@@ -118,6 +118,8 @@ export class VoxelLightVolume {
     this.partialUploads = 0;
     this.built = false;
     this.disposed = false;
+    this._worker = null;
+    this._workerReject = null;
     this.buildMs = 0; this.classifyMs = 0; this.bakeMs = 0; this.bakeMode = null;
   }
 
@@ -191,8 +193,8 @@ export class VoxelLightVolume {
         this.finishBuild(started, started, 'worker-classify');
         return this.buildMs;
       } catch (error) {
-        console.warn('[vb] light classify worker failed; classifying on the main thread', error);
         if (this.disposed) return this.buildMs;
+        console.warn('[vb] light classify worker failed; classifying on the main thread', error);
         this.state = null;
         this.data = new Uint8Array(this.N * 4);
         this.texture.image.data = this.data;
@@ -208,8 +210,8 @@ export class VoxelLightVolume {
         await this.bakeInWorker(s);
         mode = 'worker';
       } catch (error) {
-        console.warn('[vb] light bake worker failed; baking on the main thread', error);
         if (this.disposed) return this.buildMs;
+        console.warn('[vb] light bake worker failed; baking on the main thread', error);
         // The transferred arrays are gone with the worker: start the grid over.
         this.state = null;
         this.data = new Uint8Array(this.N * 4);
@@ -253,15 +255,26 @@ export class VoxelLightVolume {
 
   /** Bake `s` in a module worker; with `blocks` (a disposable copy) the worker classifies too. */
   bakeInWorker(s, blocks = null) {
+    if (this.disposed) return Promise.reject(new Error('light volume disposed'));
     let postedAt = performance.timeOrigin + performance.now();
     return new Promise((resolve, reject) => {
       let worker;
       try {
         worker = takeLightWorker();
       } catch (error) { reject(error); return; }
+      let settled = false;
       const finish = (error, message) => {
+        if (settled) return;
+        settled = true;
+        if (this._worker === worker) {
+          this._worker = null;
+          this._workerReject = null;
+        }
         worker.terminate();
-        if (error) { reject(error); return; }
+        if (error || this.disposed) {
+          reject(error || new Error('light volume disposed'));
+          return;
+        }
         // The arrays come back transferred; rebind them to the live state.
         s.cls = message.cls; s.sky = message.sky; s.sun = message.sun; s.block = message.block; s.hue = message.hue;
         s.data = message.data;
@@ -278,6 +291,8 @@ export class VoxelLightVolume {
         }
         resolve();
       };
+      this._worker = worker;
+      this._workerReject = (error) => finish(error);
       worker.onmessage = (event) => {
         if (event.data?.type === 'baked') finish(null, event.data);
         else finish(new Error(event.data?.message || 'light bake failed'));
@@ -288,9 +303,13 @@ export class VoxelLightVolume {
       // Transfer the class grid and texture bytes: nothing is copied twice.
       const voxels = blocks ? { blocks, sx: this.dims.sx, sy: this.dims.sy, sz: this.dims.sz } : null;
       postedAt = performance.timeOrigin + performance.now();
-      worker.postMessage({ type: 'bake', id: 1, state, ...(voxels ? { voxels } : {}) },
-        blocks ? [s.cls.buffer, s.data.buffer, blocks.buffer] : [s.cls.buffer, s.data.buffer]);
-      s.cls = null; s.data = null;
+      try {
+        worker.postMessage({ type: 'bake', id: 1, state, ...(voxels ? { voxels } : {}) },
+          blocks ? [s.cls.buffer, s.data.buffer, blocks.buffer] : [s.cls.buffer, s.data.buffer]);
+        s.cls = null; s.data = null;
+      } catch (error) {
+        finish(error);
+      }
     });
   }
 
@@ -449,7 +468,7 @@ export class VoxelLightVolume {
 
   /** Trilinear CPU sample for props, avatars and the viewmodel: {sky,sun,block,hue} 0..1. */
   sample(x, y, z, out = { sky: 1, sun: 1, block: 0, hue: 0 }) {
-    if (!this.built) { out.sky = 1; out.sun = 1; out.block = 0; out.hue = 0; return out; }
+    if (this.disposed || !this.built || !this.data) { out.sky = 1; out.sun = 1; out.block = 0; out.hue = 0; return out; }
     const { W, H, D, data, cell } = this;
     const fx = Math.max(0, Math.min(W - 1.001, x / cell - 0.5));
     const fy = Math.max(0, Math.min(H - 1.001, y / cell - 0.5));
@@ -478,9 +497,18 @@ export class VoxelLightVolume {
   }
 
   dispose() {
+    if (this.disposed) return;
     this.disposed = true;
+    this._workerReject?.(new Error('light volume disposed'));
+    this._worker = null;
+    this._workerReject = null;
     this.texture.dispose();
     this.state = null;
+    this.data = null;
+    this.pending = null;
+    this.lateCells = null;
+    this.sunColumns.clear();
+    this.voxelSource = null;
   }
 }
 

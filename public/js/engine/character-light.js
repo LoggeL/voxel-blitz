@@ -249,8 +249,10 @@ export function updateCharacterProbe(volume, position, dt) {
   if (!volume?.built || !position) { params.x = 0; return; }
   const s = volume.sample(position.x, position.y, position.z, probe.sample);
   let sky = s.sky, sun = s.sun;
+  const [ex, ey, ez] = volume.extent
+    || [volume.W * (volume.cell || 1), volume.H * (volume.cell || 1), volume.D * (volume.cell || 1)];
   // Above the top or beyond the sides there is only open sky, as in the shader.
-  if (position.y >= volume.H || position.x <= 0 || position.z <= 0 || position.x >= volume.W || position.z >= volume.D) {
+  if (position.y >= ey || position.x <= 0 || position.z <= 0 || position.x >= ex || position.z >= ez) {
     sky = 1; sun = 1;
   }
   const out = characterLightUniforms.charProbe.value;

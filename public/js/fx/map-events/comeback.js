@@ -88,7 +88,7 @@ export const COMEBACK_FX = {
     if (t < pass.from) return;
     if (t > pass.until) { this._dropJet(kit); return; }
     if (!jet.model) {
-      const scene = kit.scene ?? kit.camera()?.parent ?? null;
+      const scene = (typeof kit.scene === 'function' ? kit.scene() : kit.scene) ?? kit.camera()?.parent ?? null;
       if (!scene) return;
       jet.model = makePlaneModel({ team: 'neutral' });
       jet.model.group.rotation.y = -Math.atan2(pass.dir.x, -pass.dir.z);
@@ -102,8 +102,17 @@ export const COMEBACK_FX = {
 
   _dropJet() {
     const jet = this.jet;
-    // The voxel parts are the plane's shared blueprint (real hulls use them too): remove, never dispose.
-    if (jet?.model) jet.scene?.remove?.(jet.model.group);
+    // The voxel parts are the plane's shared blueprint (real hulls use them too): keep cached geometries,
+    // only detach and free per-instance materials/instanced matrices.
+    if (jet?.model) {
+      const kit = jet.model.kit;
+      jet.scene?.remove?.(jet.model.group);
+      for (const entry of kit?.instanced || []) entry.mesh?.dispose?.();
+      for (const mesh of kit?.extraMeshes || []) if (mesh.userData?.ownedGeometry) mesh.geometry?.dispose?.();
+      kit?.material?.dispose?.();
+      kit?.glass?.dispose?.();
+      kit?.blur?.dispose?.();
+    }
     this.jet = null;
   },
 

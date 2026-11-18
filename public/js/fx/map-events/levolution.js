@@ -43,7 +43,13 @@ export function levolutionFx({ material = 'metal' } = {}) {
       if (fresh && event.phase === 'warning') fxFor(kit, event.id)?.stage('failing', { leftMs: event.leftMs });
     },
     update(dt, kit) { for (const fx of perKit.get(kit)?.values() ?? []) fx.update(dt); },
-    end(kit) { for (const fx of perKit.get(kit)?.values() ?? []) fx.clear(); },
+    end(kit, id) {
+      const byId = perKit.get(kit);
+      if (!byId) return;
+      if (id) { byId.get(id)?.clear(); byId.delete(id); return; }
+      for (const fx of byId.values()) fx.clear();
+      byId.clear();
+    },
     clear(kit) { for (const fx of perKit.get(kit)?.values() ?? []) fx.clear(); perKit.delete(kit); },
   });
 }

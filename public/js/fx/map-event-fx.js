@@ -174,7 +174,7 @@ export class MapEventFx {
   /** The event `id` went quiet: its emitters (keys `<id>:...`) stop and its hook's `end` runs. */
   end(id) {
     for (const key of [...this.emitters.keys()]) if (key.startsWith(`${id}:`)) this.stopEmitter(key);
-    this.hook(id)?.end?.(this);
+    this.hook(id)?.end?.(this, id);
   }
 
   /** Match end, rematch, leave: every standing source goes, the hooks reset. */

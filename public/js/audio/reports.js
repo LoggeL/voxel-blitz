@@ -74,6 +74,10 @@ const FIRE_REPORT_PROFILES = Object.freeze({
   doppler: Object.freeze({
     lifetime: 0.82, sampleGain: 0.82, sampleRate: 1, layerGain: 0.2,
   }),
+  // KV-9 VANGUARD: heavy HMG battle-rifle profile.
+  vanguard: Object.freeze({
+    lifetime: 0.92, sampleGain: 0.84, sampleRate: 0.88, layerGain: 0.28,
+  }),
 });
 
 export function fireReportProfile(key) {
@@ -518,6 +522,18 @@ export function shotKnife(out, primitives) {
   });
 }
 
+export function shotVanguard(out, primitives) {
+  primitives.tone(out, {
+    type: 'square', f0: 92, f1: 34, dec: 0.12, g: 0.32, att: 0.001,
+  });
+  primitives.hiss(out, {
+    filter: 'lowpass', f: 1450, sweepTo: 340, sweepMs: 0.12, dec: 0.14, g: 0.52,
+  });
+  primitives.tone(out, {
+    type: 'sine', f0: 42, f1: 30, dec: 0.22, g: 0.44, att: 0.001,
+  });
+}
+
 /** Render the weapon-specific synthetic transient and mechanical tail. */
 export function renderFireReport(
   key,
@@ -528,7 +544,8 @@ export function renderFireReport(
   cleanupOwner = out,
   { includeMechanics = true, charge = 1, rounds = 2 } = {},
 ) {
-  if (key === 'flamethrower') {
+  if (key === 'vanguard') shotVanguard(out, primitives);
+  else if (key === 'flamethrower') {
     primitives.hiss(out, { filter: 'lowpass', f: 1800, sweepTo: 450, sweepMs: 0.3, dec: 0.32, att: 0.025, g: 0.6 });
     primitives.tone(out, { type: 'sine', f0: 75, f1: 40, dec: 0.25, att: 0.02, g: 0.2 });
   } else if (key === 'shotgun') shotShotgun(out, primitives, includeMechanics);

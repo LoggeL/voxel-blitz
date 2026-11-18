@@ -129,8 +129,11 @@ void main() {
 #ifdef FLUID_WATER
   if (floodClipOn > 0.5 && vWorldPos.x >= floodClipBox.x && vWorldPos.z >= floodClipBox.y
     && vWorldPos.x < floodClipBox.z && vWorldPos.z < floodClipBox.w && vWorldPos.y < floodClipLake.w + 0.2) {
-    vec2 cell = (vWorldPos.xz - floodClipBox.xy) / (floodClipBox.zw - floodClipBox.xy);
-    float riffle = floodClipLake.y + floodClipLake.z * (1.0 - clamp((vWorldPos.z - floodClipRiffle.x) / (floodClipRiffle.y - floodClipRiffle.x), 0.0, 1.0));
+    vec2 boxSpan = max(floodClipBox.zw - floodClipBox.xy, vec2(1e-4));
+    vec2 cell = (vWorldPos.xz - floodClipBox.xy) / boxSpan;
+    float riffleSpan = floodClipRiffle.y - floodClipRiffle.x;
+    float riffleT = abs(riffleSpan) > 1e-4 ? (vWorldPos.z - floodClipRiffle.x) / riffleSpan : 0.0;
+    float riffle = floodClipLake.y + floodClipLake.z * (1.0 - clamp(riffleT, 0.0, 1.0));
     if (texture2D(floodClipMask, cell).r > 0.5 && vWorldPos.y > max(floodClipLake.x, riffle) + 0.04) discard;
   }
 #endif

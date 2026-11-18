@@ -16,16 +16,17 @@ export const STRUCTURE_GROAN = Object.freeze({
  * stick-slip ticks (wood, metal) or grinding grit (stone) that speed up
  * toward the break. `seconds` is the warning before the fall; `size` 0..1.
  */
-export function renderStructureGroan(output, primitives, { seconds = 0.45, material = 'stone', size = 0.3, gain = 1 } = {}) {
+export function renderStructureGroan(output, primitives, addCleanup, { seconds = 0.45, material = 'stone', size = 0.3, gain = 1 } = {}) {
   const voice = STRUCTURE_GROAN[material] || STRUCTURE_GROAN.stone;
   const t0 = primitives.nowT();
-  const length = Math.max(0.3, seconds) + 0.35;
-  const f = voice.f * (1.15 - 0.35 * Math.min(1, size));
+  const s = Math.max(0.01, Number.isFinite(size) ? size : 0.3);
+  const dur = Math.max(0.3, Number.isFinite(seconds) ? seconds : 0.45);
+  const length = dur + 0.35;
+  const f = voice.f * (1.15 - 0.35 * Math.min(1, s));
   const osc = primitives.createOscillator();
   osc.type = 'sawtooth';
   osc.frequency.setValueAtTime(f * 1.06, t0);
   osc.frequency.exponentialRampToValueAtTime(f * 0.82, t0 + length);
-  // Slow uneven wobble: the material catching and letting go.
   const lfo = primitives.createOscillator();
   lfo.type = 'triangle';
   lfo.frequency.setValueAtTime(voice.wobble * 0.6, t0);
@@ -35,25 +36,28 @@ export function renderStructureGroan(output, primitives, { seconds = 0.45, mater
   lfo.connect(depth).connect(osc.frequency);
   const band = primitives.biquad('bandpass', f * voice.res, voice.q);
   band.frequency.setValueAtTime(f * voice.res, t0);
-  band.frequency.exponentialRampToValueAtTime(f * voice.res * 0.7, t0 + length);
+  band.frequency.exponentialRampToValueAtTime(Math.max(20, f * voice.res * 0.7), t0 + length);
   const env = primitives.createGain();
-  const peak = 0.16 * gain * (0.6 + 0.6 * Math.min(1, size));
+  const peak = Math.max(0.0002, 0.16 * Math.max(0, gain) * (0.6 + 0.6 * Math.min(1, s)));
   env.gain.setValueAtTime(0.0001, t0);
   env.gain.exponentialRampToValueAtTime(peak, t0 + 0.09);
-  env.gain.setValueAtTime(peak, t0 + Math.max(0.1, seconds * 0.8));
-  env.gain.exponentialRampToValueAtTime(peak * 1.4, t0 + Math.max(0.12, seconds));
+  env.gain.setValueAtTime(peak, t0 + Math.max(0.1, dur * 0.8));
+  env.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak * 1.4), t0 + Math.max(0.12, dur));
   env.gain.exponentialRampToValueAtTime(0.0001, t0 + length);
   osc.connect(band).connect(env).connect(output);
   osc.start(t0); lfo.start(t0);
   osc.stop(t0 + length + 0.05); lfo.stop(t0 + length + 0.05);
-  // Ticks accelerate toward the break.
-  const ticks = Math.round(5 + 10 * Math.min(1, size) + seconds * 8);
+  addCleanup(output, () => {
+    try { osc.stop(); lfo.stop(); } catch (_) {}
+    osc.disconnect(); lfo.disconnect(); band.disconnect(); env.disconnect();
+  });
+  const ticks = Math.round(5 + 10 * Math.min(1, s) + dur * 8);
   for (let i = 0; i < ticks; i++) {
     const k = i / ticks;
-    const at = t0 + 0.04 + seconds * (1 - (1 - k) * (1 - k)) * (0.9 + primitives.rnd(-0.05, 0.05));
+    const at = t0 + 0.04 + dur * (1 - (1 - k) * (1 - k)) * (0.9 + primitives.rnd(-0.05, 0.05));
     primitives.hiss(output, {
       t0: at, filter: voice.tick, f: voice.tickF * primitives.rnd(0.75, 1.3), q: material === 'stone' ? 0.7 : 5,
-      att: 0.002, dec: material === 'stone' ? 0.05 : 0.025, g: (0.05 + 0.1 * k) * gain,
+      att: 0.002, dec: material === 'stone' ? 0.05 : 0.025, g: (0.05 + 0.1 * k) * Math.max(0, gain),
     });
   }
 }

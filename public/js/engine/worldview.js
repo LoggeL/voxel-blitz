@@ -410,10 +410,11 @@ export class WorldView {
     if (options) await buildInitialMesh(this.chunkStore, { radius: SPAWN_MESH_RADIUS, sliceMs: 16, ...options });
     else this.chunkStore.buildAll();
     try { performance.mark('vb:join:mesh'); } catch { /* no User Timing */ }
-    if (options && options.isActive?.() === false) return this;
+    if (this._disposed || (options && options.isActive?.() === false)) return this;
     this.buildFarTerrain();
     try { performance.mark('vb:join:far'); } catch { /* no User Timing */ }
     await light;
+    if (this._disposed || (options && options.isActive?.() === false)) return this;
     try { performance.mark('vb:join:light'); } catch { /* no User Timing */ }
     bindVoxelLightVolume(this.lightUniforms, this.lightVolume, { ...this.palette.light, adaptation: !!this.graphics?.hdr });
     this.farTerrain?.syncChunks(this.chunkStore);
@@ -462,6 +463,7 @@ export class WorldView {
    * Each entry is {x,y,z,v}; dirty chunks remesh within the per-frame budget.
    */
   applyDeltas(deltas) {
+    if (this._disposed) return;
     if (this.replayTerrain) {
       this.rememberReplayDeltas(deltas);
       return;
@@ -584,11 +586,13 @@ export class WorldView {
 
   /** Call with the authoritative player/vehicle position before ready(). */
   setViewPosition(position) {
+    if (this._disposed) return;
     this.chunkStore.setViewPosition(position, { ensureNear: !!this._ready });
   }
 
   /** Per-frame tick: drains the chunk remesh budget and drifts the clouds. */
   update(dt, camera = null, { targetFps = 0 } = {}) {
+    if (this._disposed) return;
     if (camera && dt > 0) {
       const at = performance.now();
       if (this.lastDetailFrameAt != null) this.chunkStore.updateStreamingRange((at - this.lastDetailFrameAt) / 1000, { targetFps });
@@ -615,6 +619,9 @@ export class WorldView {
   dispose() {
     if (this._disposed) return;
     this._disposed = true;
+    this._ready = false;
+    this.replayTerrain = null;
+    this.replayTouched.clear();
     this.releaseFarFog?.();
     this.releaseShaderWarmup();
     this.chunkStore.dispose();

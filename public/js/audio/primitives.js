@@ -23,11 +23,28 @@ export function createVoices(engine) {
     return ctx.createOscillator();
   }
 
+  function finite(value, fallback) {
+    return Number.isFinite(value) ? value : fallback;
+  }
+
+  function maxFilterHz() {
+    const sr = ctx?.sampleRate;
+    return Number.isFinite(sr) && sr > 0 ? Math.max(2000, sr * 0.49) : 22000;
+  }
+
+  function disconnectOnEnd(source, ...nodes) {
+    source.onended = () => {
+      source.onended = null;
+      source.disconnect?.();
+      for (const node of nodes) node?.disconnect?.();
+    };
+  }
+
   function biquad(type, frequency, q) {
     const filter = ctx.createBiquadFilter();
     filter.type = type;
-    filter.frequency.value = Math.max(20, frequency);
-    if (q != null) filter.Q.value = q;
+    filter.frequency.value = Math.min(maxFilterHz(), Math.max(20, finite(frequency, 1000)));
+    if (q != null) filter.Q.value = Math.max(0.0001, finite(q, 1));
     return filter;
   }
 
@@ -35,9 +52,11 @@ export function createVoices(engine) {
     const waveShaper = ctx.createWaveShaper();
     const length = 256;
     const curve = new Float32Array(length);
+    const d = Math.max(0.01, finite(drive, 1));
+    const norm = Math.tanh(d);
     for (let i = 0; i < length; i++) {
       const x = (i / (length - 1)) * 2 - 1;
-      curve[i] = Math.tanh(x * drive) / Math.tanh(drive);
+      curve[i] = Math.tanh(x * d) / norm;
     }
     waveShaper.curve = curve;
     return waveShaper;
@@ -46,62 +65,72 @@ export function createVoices(engine) {
   function envGain(t0, peak, attackSec, decaySec) {
     const gain = ctx.createGain();
     const param = gain.gain;
-    param.setValueAtTime(0.0001, t0);
-    param.linearRampToValueAtTime(Math.max(0.0002, peak), t0 + attackSec);
+    const start = Math.max(0, finite(t0, nowT()));
+    const attack = Math.max(0.001, finite(attackSec, 0.003));
+    const decay = Math.max(0.002, finite(decaySec, 0.08));
+    param.setValueAtTime(0.0001, start);
+    param.linearRampToValueAtTime(Math.max(0.0002, finite(peak, 0.0002)), start + attack);
     param.exponentialRampToValueAtTime(
       0.0001,
-      t0 + attackSec + decaySec,
+      start + attack + decay,
     );
     return gain;
   }
 
   // o={t0,type,f0,f1,detune,g,att,dec}
-  function tone(dest, o) {
-    const t0 = o.t0 ?? nowT();
-    const attack = o.att ?? 0.003;
-    const decay = o.dec ?? 0.1;
+  function tone(dest, o = {}) {
+    if (!dest) return;
+    const t0 = Math.max(0, finite(o.t0, nowT()));
+    const attack = Math.max(0.001, finite(o.att, 0.003));
+    const decay = Math.max(0.002, finite(o.dec, 0.1));
     const oscillator = ctx.createOscillator();
     oscillator.type = o.type || 'sine';
-    oscillator.frequency.setValueAtTime(Math.max(1, o.f0), t0);
-    if (o.f1) {
+    oscillator.frequency.setValueAtTime(Math.max(1, finite(o.f0, 220)), t0);
+    if (Number.isFinite(o.f1) && o.f1 > 0) {
       oscillator.frequency.exponentialRampToValueAtTime(
         Math.max(1, o.f1),
         t0 + decay,
       );
     }
-    if (o.detune) oscillator.detune.value = o.detune;
+    if (Number.isFinite(o.detune) && o.detune !== 0) oscillator.detune.value = o.detune;
     const gain = envGain(t0, o.g ?? 0.3, attack, decay);
     oscillator.connect(gain).connect(dest);
+    disconnectOnEnd(oscillator, gain);
     oscillator.start(t0);
     oscillator.stop(t0 + attack + decay + 0.03);
   }
 
   // o={t0,filter,f,q,sweepTo,sweepMs,rate,g,att,dec,pan}
-  function hiss(dest, o) {
-    const t0 = o.t0 ?? nowT();
-    const attack = o.att ?? 0.001;
-    const decay = o.dec ?? 0.08;
+  function hiss(dest, o = {}) {
+    if (!dest) return;
+    const t0 = Math.max(0, finite(o.t0, nowT()));
+    const attack = Math.max(0.001, finite(o.att, 0.001));
+    const decay = Math.max(0.002, finite(o.dec, 0.08));
     const source = ctx.createBufferSource();
     source.buffer = noiseBuffer;
     source.loop = true;
-    if (o.rate) source.playbackRate.value = o.rate;
-    const filter = biquad(o.filter || 'bandpass', o.f ?? 1200, o.q ?? 1);
-    if (o.sweepTo) {
+    if (Number.isFinite(o.rate) && o.rate > 0) source.playbackRate.value = o.rate;
+    const startFreq = Math.min(maxFilterHz(), Math.max(20, finite(o.f, 1200)));
+    const filter = biquad(o.filter || 'bandpass', startFreq, o.q ?? 1);
+    if (Number.isFinite(o.sweepTo) && o.sweepTo > 0) {
+      const sweepDur = Math.max(0.002, finite(o.sweepMs, decay));
+      filter.frequency.setValueAtTime(startFreq, t0);
       filter.frequency.exponentialRampToValueAtTime(
-        Math.max(30, o.sweepTo),
-        t0 + (o.sweepMs ?? decay),
+        Math.min(maxFilterHz(), Math.max(30, o.sweepTo)),
+        t0 + sweepDur,
       );
     }
     const gain = envGain(t0, o.g ?? 0.3, attack, decay);
     let last = gain;
-    if (o.pan && ctx.createStereoPanner) {
+    if (Number.isFinite(o.pan) && o.pan !== 0 && ctx.createStereoPanner) {
       const stereo = ctx.createStereoPanner();
-      stereo.pan.value = o.pan;
+      stereo.pan.value = Math.max(-1, Math.min(1, o.pan));
       gain.connect(stereo);
       last = stereo;
     }
     source.connect(filter).connect(gain);
     last.connect(dest);
+    disconnectOnEnd(source, filter, gain, last !== gain ? last : null);
     source.start(t0);
     source.stop(t0 + attack + decay + 0.05);
   }

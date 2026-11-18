@@ -408,6 +408,7 @@ class Game {
     } catch (error) {
       this.player?.dispose();
       this.post?.dispose();
+      this.shaderMonitor?.dispose?.();
       this.renderer?.dispose();
       this.player = this.post = this.renderer = this.camera = this.clock = null;
       this.shaderMonitor = this.graphics = this._graphicsKey = null;
@@ -755,8 +756,8 @@ class Game {
         ? [...rt.VEHICLE_WARMUP_MATERIALS, ...(isBattlefieldMap(this.mapMeta?.id) ? rt.WORLD_WARMUP_MATERIALS : [])] : null,
     });
     joinMark('shaders');
-    this.worldview.releaseShaderWarmup?.();
     if (!isActive()) return;
+    this.worldview?.releaseShaderWarmup?.();
     if (!net.isOpen()) return this.session.handleDisconnect();
 
     complete({
@@ -1407,7 +1408,7 @@ class Game {
     if (document.body.dataset.fpvHandset !== String(handsetUp)) document.body.dataset.fpvHandset = String(handsetUp);
     if (this._battlefieldFog && this.worldview?.scene.fog) {
       const row = this.vehicleController?.vehicle;
-      const flying = seated && ['helicopter', 'transport', 'plane'].includes(row.type) && row.grounded === false;
+      const flying = seated && ['helicopter', 'transport', 'plane'].includes(row?.type) && row?.grounded === false;
       const density = (flying ? this.worldview.renderDistanceProfile.fogAirDensity : this._conquestGroundFogDensity)
         * (this.weatherView?.fogScale(flying) ?? 1);
       this.worldview.scene.fog.density += (density - this.worldview.scene.fog.density) * (1 - Math.exp(-Math.max(0, dt) * 2));
@@ -1863,7 +1864,12 @@ class Game {
       this.worldview?.scene.remove(this.ownBody.group);
       this.rt.disposeFirstPersonBody(this.ownBody);
     }
-    if (this.rig) this.rig.onReloadClick = null;
+    if (this.rig) {
+      this.rig.onReloadClick = null;
+      this.rig.onShellEject = null;
+      this.rig.onBoltClack = null;
+      this.rig.onGrenadeCue = null;
+    }
     this.rig?.dispose();
     this.effects?.dispose();
     this.worldview?.dispose();
@@ -1871,7 +1877,22 @@ class Game {
     this.input?.cancelGrenade?.('reset');
     this.grenadePouch?.reset();
     this.input?.consumeGrenadeUiEvents?.(); // stale pulses must not flash in the next session
+    this.input?.setSpectatorEnabled?.(false);
+    this.input?.setUiCapture?.(null);
+    this.input?.setBuildMode?.(false);
     this._grenadeNextTickMs = 0;
+    this._grenadeFeedback = this._grenadeFeedback || { denied: 0, advanced: 0, readiedAt: null, pinBackAt: null, pinBackReason: null };
+    Object.assign(this._grenadeFeedback, { denied: 0, advanced: 0, readiedAt: null, pinBackAt: null, pinBackReason: null });
+    this._launcherRangefinder = null;
+    this._fpvFrozen = null;
+    this._presentedPlayers = null;
+    this._replayHold = false;
+    this._fpvFireLatch = false;
+    this._seatReloadQueued = false;
+    this._inputVehicleSeatKey = '';
+    this._battlefieldFog = false;
+    this._padScoreboard = false;
+    this._deviceKey = '';
     this.feedback = this.spectator = this.roster = this.weapon = this.ownBody = null;
     this.runHud = null;
     this.rig = this.effects = this.worldview = this.mapMeta = null;
@@ -1891,6 +1912,8 @@ class Game {
     this.player?.dispose();
     this.post?.dispose();
     this.post = null;
+    this.shaderMonitor?.dispose?.();
+    this.shaderMonitor = null;
     this.renderer?.dispose();
   }
 }

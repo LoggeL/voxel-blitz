@@ -353,7 +353,10 @@ void main() {
   vec3 l = p - viewAt(uv - vec2(depthTexel.x, 0.0));
   vec3 u = viewAt(uv + vec2(0.0, depthTexel.y)) - p;
   vec3 d = p - viewAt(uv - vec2(0.0, depthTexel.y));
-  vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d));
+  vec3 c = cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d);
+  float c2 = dot(c, c);
+  if (c2 < 1e-12) { gl_FragColor = vec4(1.0); return; }
+  vec3 n = c * inversesqrt(c2);
   float radius = min(aoRadius, dist * 0.35);
   float pixels = min(radius * cameraProjection[1][1] * 0.5 * aoResolution.y / dist, 64.0);
   if (pixels < 1.0) { gl_FragColor = vec4(1.0); return; }
@@ -927,6 +930,7 @@ export class CombatPostProcess {
       this.adaptation.lumMaterial.dispose();
       this.adaptation.adaptMaterial.dispose();
     }
+    this.target.depthTexture?.dispose?.();
     this.target.dispose();
     this.scene.clear();
     if (this.renderer?.info && this._rendererInfoAutoReset !== undefined) {

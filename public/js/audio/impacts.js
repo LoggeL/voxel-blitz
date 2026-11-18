@@ -71,13 +71,14 @@ export function genericImpact(
   volume,
   t0 = primitives.nowT(),
 ) {
+  const g = Math.max(0, Number.isFinite(volume) ? volume : 0);
   primitives.hiss(out, {
     t0,
     filter: params.nzFilter,
     f: params.nzF,
     q: params.nzQ,
     dec: params.ms / 1000,
-    g: params.g * volume,
+    g: params.g * g,
   });
   if (params.knock) {
     primitives.tone(out, {
@@ -86,7 +87,7 @@ export function genericImpact(
       f0: params.knock.f,
       f1: params.knock.f * 0.82,
       dec: params.knock.ms / 1000,
-      g: params.knock.g * volume,
+      g: params.knock.g * g,
     });
   }
 }

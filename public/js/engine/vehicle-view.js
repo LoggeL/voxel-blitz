@@ -497,6 +497,7 @@ export class VehicleView {
       this._direction.set(dir[0], dir[1], dir[2]).applyQuaternion(this._quaternion);
       const localYaw = Math.atan2(-this._direction.x, -this._direction.z);
       const localPitch = Math.atan2(this._direction.y, Math.hypot(this._direction.x, this._direction.z));
+      if (!Number.isFinite(localYaw) || !Number.isFinite(localPitch)) continue;
       if (!state.seeded) { state.yaw = localYaw; state.pitch = localPitch; state.seeded = true; }
       else { state.yaw += angleDelta(localYaw, state.yaw) * k; state.pitch += (localPitch - state.pitch) * k; }
       if (!driven.has(rig.yawNode)) {
@@ -643,6 +644,8 @@ export class VehicleView {
     if (this._disposed) return;
     this._disposed = true;
     for (const id of [...this.items.keys()]) this.remove(id);
+    for (const entry of this._warmup.model?.kit?.instanced || []) entry.mesh?.dispose?.();
+    for (const mesh of this._warmup.model?.kit?.extraMeshes || []) if (mesh.userData?.ownedGeometry) mesh.geometry?.dispose?.();
     for (const material of this._warmup.materials) material.dispose();
     for (const geometry of this._warmup.geometries) geometry.dispose();
     this._warmup.group.removeFromParent();

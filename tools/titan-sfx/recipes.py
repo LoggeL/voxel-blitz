@@ -6,12 +6,12 @@ import numpy as np
 from dsp import *
 
 # ---------------------------------------------------------------- helpers
-def thump(dur=0.4, f0=80, f1=40, decay=0.1, drive=1.0):
-    """Original synthesized sub thump: pitch-dropping sine with exponential decay (optional soft saturation)."""
+def thump(dur=0.4, f0=80, f1=40, decay=0.1, drive=1.6):
+    """Synthesized sub thump: pitch-dropping sine with exponential decay (soft saturation)."""
     t = np.arange(int(dur*SR)) / SR
     f = f1 + (f0 - f1) * np.exp(-t / 0.05)
     y = np.sin(2*np.pi*np.cumsum(f)/SR) * np.exp(-t/decay) * (1 - np.exp(-t/0.0015))
-    return soft(y, drive) if drive > 1 else y
+    return soft(y, drive * 1.5)
 def ev(c, name, t, dur, note='', pre=0.004):
     return fade(c.seg(name, max(0.0, t - pre), t + dur, note), 0.0005, 0.008)
 def nrm(x, p=1.0): return x / (np.abs(x).max() + 1e-12) * p
@@ -48,7 +48,7 @@ def splitter_fire(c, rifle, plasma, zp_, r=0.92, dur=0.28, chirp=(3000, 750)):
     zp = hp(shot(c, *zp_), 1800)
     ion = zap(0.08, chirp[0], chirp[1], 0.03)
     y = mix(dur, [(0, pl, 0), (0, ion, -5), (0, decay_after(crack, 0.04, 0.05), -4), (0.004, fade(zp, 0.001, 0.06), -11),
-                  (0, thump(0.2, 210, 95, 0.035, 1.4), -5)])
+                  (0, thump(0.2, 210, 95, 0.035, 1.8), -4)])
     y = hp(shelf(y, 8000, -5, 'high'), 65)
     return fade(decay_after(y, 0.08, 0.06), 0.0008, 0.08), dict(synth=SYN_THUMP + '; synthesized ion chirp (sine sweep with 3rd harmonic)')
 

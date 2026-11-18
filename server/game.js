@@ -419,6 +419,9 @@ export class GameEngine {
       this.tickBlockDamage.set(`${row.x},${row.y},${row.z}`, { ...row, progress: 0 });
     }
     this.blockDamage.clear(); this.blockHp.clear(); this.blockMining.clear();
+    this.projectiles.clear();
+    this.flames.clear();
+    this.flyingRounds.length = 0;
   }
 
   /** Transfer one live bot entity to a human without resetting its sim state. */

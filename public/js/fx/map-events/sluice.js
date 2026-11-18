@@ -77,7 +77,7 @@ export function sluiceFx() {
         }
       }
     },
-    end(kit) { base.end(kit); stopAll(kit); },
+    end(kit, id) { base.end(kit, id); if (id) stop(kit, id); else stopAll(kit); },
     clear(kit) { base.clear(kit); stopAll(kit); },
   });
 }

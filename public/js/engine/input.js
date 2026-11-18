@@ -593,6 +593,8 @@ export class Input {
       // Build mode owns G/H: a held grenade goes back in the pouch and the pouch closes.
       this.cancelGrenade('build');
       this._closeGrenadePouch();
+      this._pouchKeyHeld = false;
+      this._pouchKeySpent = false;
     }
   }
 
@@ -661,6 +663,8 @@ export class Input {
       this.cancelGrenade('wheel');
       this._grenadeThrowQueued = null;
       this._closeGrenadePouch();
+      this._pouchKeyHeld = false;
+      this._pouchKeySpent = false;
       this._zoomStepQueue = 0;
       this._switchQueue = 0;
       this._pendingSlot = null;
@@ -1828,7 +1832,7 @@ export class Input {
       case 'fire': this._keyboardFire = this._actionHeld(action); break;
       case 'ads': this._keyboardAds = this._actionHeld(action); break;
       case 'grenade': case 'grenadeFrag': case 'grenadeClaymore': case 'grenadePulse':
-      case 'grenadeMolotov': case 'grenadeSmoke':
+      case 'grenadeMolotov': case 'grenadeSmoke': case 'grenadeAtMine':
         // Only the action that began the hold releases it.
         if (this._grenadeHeld && this._grenadeHoldSource === action && !this._actionHeld(action)) {
           this._releaseGrenade(eventTime(e));
@@ -1840,7 +1844,9 @@ export class Input {
         this._updatePouchKeyHold(at);
         this._pouchKeyHeld = false;
         if (this._pouchOpen) this.setGrenadePouchOpen(false, { confirm: true });
-        else if (!this._pouchKeySpent && at - this._pouchKeyDownAt < GRENADE_POUCH_HOLD_MS) this.cycleGrenadeType(1);
+        else if (!this._wheelOpen && !this._buildMode && !this._pouchKeySpent && at - this._pouchKeyDownAt < GRENADE_POUCH_HOLD_MS) {
+          this.cycleGrenadeType(1);
+        }
         this._pouchKeySpent = false;
         break;
       }

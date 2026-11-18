@@ -269,4 +269,13 @@ export class ShaderErrorMonitor {
     }
     return count;
   }
+
+  /** Detach the shader error hook before disposing the renderer. */
+  dispose() {
+    if (this.renderer?.debug) this.renderer.debug.onShaderError = null;
+    this.renderer = null;
+    this.getPost = () => null;
+    this.getRoots = () => [];
+    this._seen.clear();
+  }
 }

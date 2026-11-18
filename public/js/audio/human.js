@@ -4,26 +4,28 @@
 // A pitched source is split across resonant vocal bands. Two differently
 // shaped bursts create glottal grit without samples or long-lived nodes.
 export function vocalBurst(out, primitives, addCleanup, {
-  t0,
-  type,
-  f0,
-  f1,
-  duration,
-  gain,
-  formants,
-}) {
-  const attack = Math.min(0.035, duration * 0.12);
+  t0 = primitives.nowT(),
+  type = 'sine',
+  f0 = 100,
+  f1 = 100,
+  duration = 0.5,
+  gain = 0.5,
+  formants = [1000, 2000, 3000],
+} = {}) {
+  const g = Math.max(0, Number.isFinite(gain) ? gain : 0);
+  const dur = Math.max(0.01, Number.isFinite(duration) ? duration : 0.5);
+  const attack = Math.min(0.035, dur * 0.12);
   const osc = primitives.createOscillator();
   osc.type = type;
   osc.frequency.setValueAtTime(Math.max(45, f0), t0);
-  osc.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t0 + duration);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t0 + dur);
 
   const throat = primitives.biquad(
     'lowpass',
     primitives.rnd(2600, 3900),
     0.8,
   );
-  const envelope = primitives.envGain(t0, gain, attack, duration);
+  const envelope = primitives.envGain(t0, g, attack, dur);
   const nodes = [osc, throat, envelope];
   osc.connect(throat);
   for (let i = 0; i < formants.length; i++) {
@@ -39,7 +41,7 @@ export function vocalBurst(out, primitives, addCleanup, {
   }
   envelope.connect(out);
   osc.start(t0);
-  osc.stop(t0 + attack + duration + 0.04);
+  osc.stop(t0 + attack + dur + 0.04);
   addCleanup(out, () => {
     try { osc.stop(); } catch (_) {}
     for (const node of nodes) {

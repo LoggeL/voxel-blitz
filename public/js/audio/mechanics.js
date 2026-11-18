@@ -5,6 +5,7 @@
 export const WEP_TONE = {
   rifle: 1,
   doppler: 0.94,
+  vanguard: 0.86,
   smg: 1.16,
   shotgun: 0.86,
   sniper: 1.05,
@@ -20,6 +21,7 @@ export const WEP_TONE = {
 // Cloth-rustle draw length per weapon.
 export const DRAW_LEN = {
   rifle: 0.11,
+  vanguard: 0.18,
   smg: 0.085,
   shotgun: 0.17,
   sniper: 0.21,

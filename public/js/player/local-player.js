@@ -369,11 +369,24 @@ export class LocalPlayer {
     this._resetRecoil();
     this._resetReconcileOffset();
     this._scopeZoom = 0;
+    this._scopeKey = null;
     this.adsT = 0;
     this.wantAds = false;
     this._movementAds = false;
     this._concussedS = 0;
     this.scopeActive = false;
+    this.soakUntil = 0;
+    this._tttTeleportSeq = null;
+    this._portalSeq = null;
+    this._jumpSeq = 0;
+    this._pilotStim = false;
+    this._pilotRodeo = false;
+    this._pilotRodeoId = null;
+    this._rodeoPending = null;
+    this._rodeoPosed = false;
+    this._pilotJumpHeld = false;
+    this._pilotAdoptPending = false;
+    this.pilotSnapNow = null;
     this.deathElapsed = 0;
     this.deathRoll = 0;
     this.deathPitch = 0;
@@ -694,8 +707,9 @@ export class LocalPlayer {
     if (!this._alive) return;
     // Look and movement consume the full input. Carry inertia follows this view
     // later in the frame and only changes the weapon/shot direction.
-    const dx = delta.dx * this._lookScale;
-    const dy = delta.dy * this._lookScale;
+    const dx = Number(delta.dx) * this._lookScale;
+    const dy = Number(delta.dy) * this._lookScale;
+    if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
     this.view.yaw -= dx;
     this.view.pitch -= dy;
     this.view.pitch = clampPitch(this.view.pitch);
@@ -1339,11 +1353,13 @@ export class LocalPlayer {
       if (!(this._scopeZoom > 0)) this._scopeZoom = Number(weaponDef.zoom) || 1;
     } else this._scopeZoom = 0;
     const adsFov = this._scopeZoom > 0 ? fovForZoom(this._scopeZoom, baseFov)
-      : bracedAim ? fovForZoom(weaponDef.zoom, baseFov) : weaponDef.adsFov;
+      : bracedAim ? fovForZoom(weaponDef.zoom, baseFov)
+        : (Number.isFinite(weaponDef.adsFov) ? weaponDef.adsFov : baseFov);
+    const stepDt = Math.max(0, Number.isFinite(dt) ? dt : 0);
     const targetFov = baseFov + (adsFov - baseFov) * adsBlend +
       (!this.wantAds && this.keys && this.keys.sprint && this.currentSpeedXZ > 5 ? 4 : 0) +
       (this._alive && Number.isFinite(pilotView?.fov) ? pilotView.fov : 0);
-    camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 14);
+    if (Number.isFinite(targetFov)) camera.fov += (targetFov - camera.fov) * Math.min(1, stepDt * 14);
     camera.updateProjectionMatrix();
 
     updateFirstPersonBody(
@@ -1372,5 +1388,10 @@ export class LocalPlayer {
     this.setGameplayInputEnabled(false);
     this._disposed = true;
     this.body = null;
+    this.pilotCamera = null;
+    this.pilotAnim = null;
+    this.pilotSelfFrameFor = null;
+    this.rodeoContactFor = null;
+    this.rodeoPoseFor = null;
   }
 }

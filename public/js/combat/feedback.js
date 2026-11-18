@@ -37,6 +37,8 @@ export function deathRecapText({ weapon, headshot, longRange, noScope, distance,
   return parts.join(' · ');
 }
 
+const _projVec = new THREE.Vector3();
+
 function validImpact(ev) {
   return !!ev && Number.isFinite(Number(ev.vx)) &&
     Number.isFinite(Number(ev.vy)) && Number.isFinite(Number(ev.vz));
@@ -425,7 +427,8 @@ export class CombatFeedback {
   }
 
   spawnDamageNumber(ev, impactVisible = this.isImpactVisible(ev)) {
-    const v = new THREE.Vector3(ev.vx, ev.vy, ev.vz).project(this.camera);
+    if (!validImpact(ev) || !this.camera) return;
+    const v = _projVec.set(Number(ev.vx), Number(ev.vy), Number(ev.vz)).project(this.camera);
     const behind = v.z > 1;
     const x = (v.x * 0.5 + 0.5) * this.viewport.innerWidth;
     const y = (-v.y * 0.5 + 0.5) * this.viewport.innerHeight;
@@ -566,5 +569,8 @@ export class CombatFeedback {
     this.isRunning = null;
     this.respawnLocal = null;
     this.onLocalDeath = null;
+    this.onLocalMine = null;
+    this.onLocalMeleeHit = null;
+    this.onLocalFlinch = null;
   }
 }
