@@ -1,6 +1,7 @@
 // Procedural firearm report graphs. The caller owns output voice lifetime and
 // injects the primitive builders; this module never owns an AudioContext.
 
+import { pullFilament } from './selvedge.js';
 import { cycleActionClick } from './mechanics.js';
 import { MINIGUN_REPORT } from './minigun-motor.js';
 
@@ -70,13 +71,12 @@ const FIRE_REPORT_PROFILES = Object.freeze({
   thunderbolt: Object.freeze({
     lifetime: 0.85, sampleGain: 1, sampleRate: 1, layerGain: 0.3,
   }),
+  selvedge: Object.freeze({
+    lifetime: 0.65, sampleGain: 0.90, sampleRate: 1, layerGain: 0.35,
+  }),
   // SP-2 DOPPLER: the recording already holds both reports of the doublet.
   doppler: Object.freeze({
     lifetime: 0.82, sampleGain: 0.82, sampleRate: 1, layerGain: 0.2,
-  }),
-  // KV-9 VANGUARD: heavy HMG battle-rifle profile.
-  vanguard: Object.freeze({
-    lifetime: 0.92, sampleGain: 0.84, sampleRate: 0.88, layerGain: 0.28,
   }),
 });
 
@@ -522,18 +522,6 @@ export function shotKnife(out, primitives) {
   });
 }
 
-export function shotVanguard(out, primitives) {
-  primitives.tone(out, {
-    type: 'square', f0: 92, f1: 34, dec: 0.12, g: 0.32, att: 0.001,
-  });
-  primitives.hiss(out, {
-    filter: 'lowpass', f: 1450, sweepTo: 340, sweepMs: 0.12, dec: 0.14, g: 0.52,
-  });
-  primitives.tone(out, {
-    type: 'sine', f0: 42, f1: 30, dec: 0.22, g: 0.44, att: 0.001,
-  });
-}
-
 /** Render the weapon-specific synthetic transient and mechanical tail. */
 export function renderFireReport(
   key,
@@ -542,10 +530,9 @@ export function renderFireReport(
   echoIn,
   addCleanup,
   cleanupOwner = out,
-  { includeMechanics = true, charge = 1, rounds = 2 } = {},
+  { includeMechanics = true, charge = 1, rounds = 2, sampled = false } = {},
 ) {
-  if (key === 'vanguard') shotVanguard(out, primitives);
-  else if (key === 'flamethrower') {
+  if (key === 'flamethrower') {
     primitives.hiss(out, { filter: 'lowpass', f: 1800, sweepTo: 450, sweepMs: 0.3, dec: 0.32, att: 0.025, g: 0.6 });
     primitives.tone(out, { type: 'sine', f0: 75, f1: 40, dec: 0.25, att: 0.02, g: 0.2 });
   } else if (key === 'shotgun') shotShotgun(out, primitives, includeMechanics);
@@ -561,6 +548,7 @@ export function renderFireReport(
   else if (key === 'thunderbolt') shotThunderbolt(out, primitives, includeMechanics);
   else if (key === 'glaive') shotGlaive(out, primitives);
   else if (key === 'bubble') shotBubble(out, primitives, charge);
+  else if (key === 'selvedge') pullFilament(out, primitives, sampled);
   else if (key === 'doppler') shotDoppler(out, primitives, rounds, includeMechanics);
   else shotRifleSmg(out, primitives, FIRE_PARAMS[key] || FIRE_PARAMS.rifle);
 }
