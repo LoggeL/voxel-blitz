@@ -43,6 +43,22 @@ function shadowed(ctx, draw) {
   draw();
 }
 
+/**
+ * The width left free between the side panels over the rows `top`..`bottom`:
+ * on phones the thumb columns (MAP / SPOT / COMMS / VIEW, FLARES / DOWN /
+ * SEAT / UP, or the left-handed mirror), on desktop the vehicle card. Rects
+ * near the middle do not narrow it.
+ */
+function freeBand(rects, width, top, bottom) {
+  let left = 0, right = width;
+  for (const b of rects) {
+    if (b.bottom <= top || b.top >= bottom) continue;
+    if (b.right < width * 0.4) left = Math.max(left, b.right);
+    else if (b.left > width * 0.6) right = Math.min(right, b.left);
+  }
+  return { left, right };
+}
+
 export class Reticles {
   constructor(parent) {
     this.canvas = el('canvas', 'cq-reticles', parent);
@@ -55,6 +71,8 @@ export class Reticles {
     this.hullBox = null;
     /** Screen rects of the tank driver's periscope instruments ({ bar, tape }) after the last draw, else null. */
     this.driverBoxes = null;
+    /** Screen rects of the pilot tapes ({ speed, altitude, throttle }) after the last draw, else null. */
+    this.flightBoxes = null;
   }
 
   _resize(width, height) {
@@ -71,6 +89,7 @@ export class Reticles {
     this.reserved = [];
     this.hullBox = null;
     this.driverBoxes = null;
+    this.flightBoxes = null;
     if (this._blank || !this.context) return;
     this.context.setTransform(1, 0, 0, 1, 0, 0);
     this.context.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -79,11 +98,16 @@ export class Reticles {
 
   /**
    * `touch` lays the gimbal box out for phones (beside the crosshair in
-   * landscape, above the tap-to-exit prompt in portrait). After a draw,
+   * landscape, above the tap-to-exit prompt in portrait); `keepClear` are the
+   * screen rects the pilot tapes stay between (touch buttons, or the desktop
+   * vehicle card). After a draw,
    * `reserved` lists the screen rects of the fixed instruments (gimbal box,
    * jet tapes) that edge-clamped flag markers keep clear of.
    */
-  draw(model, locker, width, height, { touch = false, card = null } = {}) {
+  draw(model, locker, width, height, { touch = false, keepClear = [], card = null } = {}) {
+    this._keepClear = keepClear;
+    this._card = card;
+    this.flightBoxes = null;
     this.reserved = [];
     this.hullBox = null;
     this.driverBoxes = null;
@@ -886,31 +910,23 @@ export class Reticles {
    * side) and height above ground (right, with the climb rate under it), and
    * the stall warning above the aim. `f` is flightInstruments().
    */
-  _instruments(ctx, f, width, height, card = null) {
-    // Phones: narrower tapes (portrait) and shorter ones set a little lower,
-    // clear of the vehicle card (landscape).
-    const narrow = width < 600, low = height < 500;
-    const half = narrow ? 26 : 34, box = narrow ? 24 : 30;
+  _instruments(ctx, f, width, height) {
+    // Phones: shorter tapes set a little lower, clear of the vehicle card
+    // (landscape), and narrower ones where the screen or the free band between
+    // the thumb columns is tight.
+    const low = height < 500;
     let tapeH = low ? Math.min(130, height * 0.32) : Math.min(220, height * 0.36);
-    let mid = low ? height / 2 + 26 : height / 2;
-    const gap = Math.min(260, width * (narrow ? 0.3 : 0.26));
-    const left = width / 2 - gap, right = width / 2 + gap;
-    // Where the vehicle card reaches into the altitude tape's column, both tapes move clear of it:
-    // down below a card in the top half (phones), else shorter and up until the climb rate
-    // clears a card at the bottom (low desktop windows).
-    if (card && card.left < right + half) {
-      if (card.top + card.bottom < height) mid = Math.max(mid, card.bottom + 16 + tapeH / 2);
-      else if (mid + tapeH / 2 > card.top - 22) {
-        tapeH = Math.min(tapeH, 170);
-        mid = Math.min(mid, card.top - 22 - tapeH / 2);
-      }
-    }
-    const top = mid - tapeH / 2;
+    let mid = low ? height / 2 + 26 : height / 2, top = mid - tapeH / 2;
+    const band = freeBand(this._keepClear ?? [], width, top - 14, top + tapeH + 18);
+    const narrow = width < 600 || band.right - band.left < 400;
+    const half = narrow ? 26 : 34, box = narrow ? 24 : 30;
     const tape = (x, value, step, unit, align) => {
       this.reserved.push({ left: x - half, top: top - 18, right: x + half, bottom: top + tapeH + 18 });
       ctx.save();
       ctx.beginPath(); ctx.rect(x - half, top, half * 2, tapeH); ctx.clip();
       ctx.fillStyle = '#05090cb0'; ctx.fillRect(x - half, top, half * 2, tapeH);
+      // Scale spine on the tick side.
+      ctx.fillStyle = '#7ef29a50'; ctx.fillRect(align === 'left' ? x + half - 1 : x - half, top, 1, tapeH);
       ctx.strokeStyle = '#7ef29a90'; ctx.lineWidth = 1; ctx.fillStyle = '#c9f7d6';
       ctx.font = '600 10px "Rajdhani", system-ui, sans-serif'; ctx.textAlign = align === 'left' ? 'right' : 'left';
       const known = Number.isFinite(value), shown = known ? value : 0;
@@ -918,7 +934,10 @@ export class Reticles {
       const base = Math.floor(shown / step) * step;
       for (let k = -4; k <= 4 && known; k++) {
         const v = base + k * step, y = mid - (v - shown) * pxPer;
-        if (Math.abs(y - mid) < 13) continue;
+        // No half-cut numbers: ticks fade out towards the tape ends.
+        const inset = Math.min(y - top, top + tapeH - y);
+        if (Math.abs(y - mid) < 13 || inset < 5) continue;
+        ctx.globalAlpha = Math.min(1, 0.3 + (inset - 5) / 22);
         const tick = align === 'left' ? x + half : x - half, dir = align === 'left' ? -1 : 1;
         ctx.beginPath(); ctx.moveTo(tick, y); ctx.lineTo(tick + dir * 7, y); ctx.stroke();
         // A label on the tape's edge would be cut in half under the unit label.
@@ -931,6 +950,28 @@ export class Reticles {
       ctx.fillText(known ? String(Math.round(value)) : '--', x, mid + 5);
       ctx.font = '700 10px "Rajdhani", system-ui, sans-serif';
       this._text(ctx, unit, x, top - 6, '#c9f7d6');
+    };
+    // Symmetric about the aim, pulled in until neither tape sits on a button or
+    // the vehicle card, but never into the crosshair.
+    const gap = Math.max(40 + half, Math.min(260, width * (narrow ? 0.3 : 0.26),
+      width / 2 - band.left - half - 4, band.right - width / 2 - half - 4));
+    const left = width / 2 - gap, right = width / 2 + gap;
+    // Fallback where the free band cannot take the tapes past the vehicle card: move them
+    // below a card in the top half, else shorter and up until the climb rate clears it.
+    const card = this._card;
+    if (card && card.left < right + half && card.right > right - half
+        && card.top < top + tapeH + 18 && card.bottom > top - 14) {
+      if (card.top + card.bottom < height) mid = Math.max(mid, card.bottom + 16 + tapeH / 2);
+      else {
+        tapeH = Math.min(tapeH, 170);
+        mid = Math.min(mid, card.top - 22 - tapeH / 2);
+      }
+      top = mid - tapeH / 2;
+    }
+    this.flightBoxes = {
+      speed: { left: left - half, top: top - 14, right: left + half, bottom: top + tapeH },
+      altitude: { left: right - half, top: top - 14, right: right + half, bottom: top + tapeH + 16 },
+      throttle: null,
     };
     tape(left, f.speedKmh, 50, 'KM/H', 'left');
     // Height above ground; the absolute height only when no ground cast is available.
@@ -947,6 +988,7 @@ export class Reticles {
       // Throttle bar on the inner side of the speed tape.
       const bx = left + half + 6, bw = narrow ? 6 : 8, fill = Math.max(0, Math.min(1, f.throttle));
       this.reserved.push({ left: bx - 2, top: top - 18, right: bx + bw + 16, bottom: top + tapeH + 18 });
+      this.flightBoxes.throttle = { left: bx, top, right: bx + bw, bottom: top + tapeH };
       ctx.fillStyle = '#05090cb0'; ctx.fillRect(bx, top, bw, tapeH);
       ctx.fillStyle = fill > 0.95 ? AMBER : GREEN; ctx.fillRect(bx, top + tapeH * (1 - fill), bw, tapeH * fill);
       ctx.strokeStyle = '#7ef29a90'; ctx.lineWidth = 1; ctx.strokeRect(bx + 0.5, top + 0.5, bw - 1, tapeH - 1);

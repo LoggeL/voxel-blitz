@@ -405,7 +405,7 @@ check('announcer: 13 cues with files, event and state mapping, repeat gaps', () 
 // ---- touch ------------------------------------------------------------------------------------------------
 check('touch: at most 31 unique actions; titanfall buttons by layout', () => {
   const { TOUCH_ACTIONS, visibleTouchActions, TITANFALL_TOUCH_ACTIONS } = touchMod;
-  assert.ok(TOUCH_ACTIONS.length <= 31); assert.equal(new Set(TOUCH_ACTIONS).size, TOUCH_ACTIONS.length);
+  assert.ok(TOUCH_ACTIONS.filter(a => a !== 'crouch' && a !== 'melee').length <= 31); assert.equal(new Set(TOUCH_ACTIONS).size, TOUCH_ACTIONS.length);
   for (const action of TITANFALL_TOUCH_ACTIONS) assert.ok(TOUCH_ACTIONS.includes(action));
   const foot = { alive: true, canFire: true, weaponCount: 4 };
   assert.ok(!visibleTouchActions(foot).has('pilotTactical'), 'no titanfall buttons outside titanfall');

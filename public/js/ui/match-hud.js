@@ -419,6 +419,8 @@ export class MatchHud {
         owned: selfRow.owned || [],
         chaosUpgrades: selfRow.chaosUpgrades || {},
         bastion: match?.bastion, bastionSelf: selfRow.bastion,
+        prepRemainingMs: curMode === 'snd' && phase === 'prep' && Number.isFinite(match?.phaseEndsAt) && !match.waiting
+          ? Math.max(0, match.phaseEndsAt - sNow) : null,
       });
     } else {
       setStyle(m.creditsBox, 'display', 'none');

@@ -254,6 +254,27 @@ const panelOf = f => state.vehiclePanelModel(seatedOf(f), { selfId: 'me', player
     const deg = Math.PI / 180;
     const withView = id => { const f = byId(id); return state.reticleModel(seatedOf(f), { projector: projectorFor(f), players: f.players,
       vehicles: f.vehicles, selfTeam: f.selfTeam, viewYaw: f.camera.yaw }); };
+    // The pilot tapes stay between the thumb columns (here a 667x375 phone's MAP / SPOT and FLARES / DOWN).
+    {
+      const { Reticles } = await import('../public/js/ui/conquest/reticles.js');
+      const phone = new Reticles(document.body);
+      const buttons = [{ left: 124, right: 168, top: 124, bottom: 324 }, { left: 531, right: 579, top: 171, bottom: 279 }];
+      for (const id of ['heli-pilot', 'jet']) {
+        const model = withView(id);
+        assert.ok(model.flight, `${id} flies with instruments`);
+        const hits = () => phone.reserved.filter(r => buttons.some(b => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top));
+        phone.draw(model, null, 667, 375, { touch: true });
+        assert.ok(hits().length > 0, 'without the button rects the tapes sit where the columns are');
+        phone.draw(model, null, 667, 375, { touch: true, keepClear: buttons });
+        assert.deepEqual(hits(), [], `${id}: no tape on a touch button`);
+        // Desktop 720p: the vehicle card reaches into the tape rows, so the tapes move in beside it.
+        const card = { left: 850, right: 1258, top: 420, bottom: 654 };
+        phone.draw(model, null, 1280, 720, { keepClear: [card] });
+        assert.ok(phone.flightBoxes.altitude.right <= card.left, `${id}: altitude tape left of the vehicle card`);
+        assert.equal(phone.flightBoxes.speed.left + phone.flightBoxes.altitude.right, 1280, `${id}: tapes stay symmetric`);
+      }
+      ok();
+    }
     const driver = withView('tank-driver').hull, commander = withView('tank-commander').hull;
     assert.ok(Math.abs(driver.hull - 50 * deg) < 1e-3 && driver.offset === 50, `driver hull 50° left of the view (${driver.offset}°)`);
     assert.ok(Math.abs(driver.turret - 0.12) < 1e-3, 'the turret trails the view by its own offset');

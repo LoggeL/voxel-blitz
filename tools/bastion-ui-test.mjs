@@ -217,6 +217,14 @@ const { BuyMenuController } = await import('../public/js/ui/buy-menu.js');
     assert.equal(document.listeners.length, 0);document.body.textContent = '';document.activeElement = null;
   }
   console.log('ok: armory Tab order across snd/ttt/bastion rebuilds');
+  // The S&D armory covers the match clock, so it carries the prep countdown itself.
+  const shop = new BuyMenuController({ mode: () => 'snd', isAlive: () => true, settingsOpen: () => false, isLobbyOpen: () => false });
+  shop.setupBuyMenu({});
+  shop.setBuyMenuState({ open: true, phase: 'prep', credits: 800, owned: [], prepRemainingMs: 6400 });
+  assert.equal(shop.buyDom.countdown.textContent, '0:07', 'prep time left, formatted like the match clock');
+  shop.setBuyMenuState({ prepRemainingMs: 900 });
+  assert.equal(shop.buyDom.countdown.textContent, '0:01', 'it ticks without an economy change');
+  shop.dispose();document.body.textContent = '';document.activeElement = null;
 }
 {
   // Straggler markers: one per revealed hostile, from the presented body when the roster has it, hidden off the live row.

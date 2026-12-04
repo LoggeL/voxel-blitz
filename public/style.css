@@ -1879,6 +1879,169 @@ h1.vb-title::after {
   color: var(--sub);
 }
 
+/* S&D prep countdown, in the dialog because the dialog covers the match clock. */
+.vb-buy-header { position: relative; }
+.vb-buy-countdown {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--amber-hi);
+}
+.vb-buy-countdown.is-urgent { color: var(--danger); }
+.vb-buy-timebar { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; }
+.vb-buy-timebar > i {
+  display: block;
+  height: 100%;
+  background: var(--amber);
+  transform-origin: left;
+  transition: transform 100ms linear;
+}
+.vb-buy-art { display: none; }
+/* The S&D armory is only open during prep, so the countdown stands in for the status badge;
+   with both, every header label wrapped. */
+.vb-snd-shop .vb-buy-status { display: none; }
+.vb-snd-shop .vb-buy-meta-row { flex: none; gap: 20px; }
+.vb-snd-shop .vb-buy-meta-row :is(.vb-label, .vb-buy-close-btn) { white-space: nowrap; }
+
+/* ---------- buy menu on touch: no key hints, large close ---------- */
+
+.vb-touch-mode .vb-buy-key-badge,
+.vb-touch-mode .vb-buy-close-key,
+.vb-touch-mode #buy-menu:is(.vb-snd-shop, .vb-chaos-shop) .vb-buy-footer { display: none; }
+.vb-touch-mode #buy-menu:is(.vb-snd-shop, .vb-chaos-shop) .vb-buy-close-btn { flex: none; min-width: 48px; min-height: 48px; }
+
+/* S&D has a 10 s buy window: the whole armory on one phone screen, a tap on a row buys it. */
+.vb-touch-mode #buy-menu.vb-snd-shop {
+  padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 980px;
+  height: 100%;
+  max-height: 660px;
+  overflow: hidden;
+  padding: 8px;
+  background:
+    linear-gradient(180deg, rgba(38, 46, 56, 0.97), rgba(17, 21, 27, 0.98) 64px, rgba(10, 12, 16, 0.98));
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-header {
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 0 0 7px 4px;
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-titles .vb-title { margin: 0; font-size: 20px; letter-spacing: 0.08em; }
+.vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-titles .vb-sub, .vb-buy-title-long, .vb-label, .vb-buy-close-text) { display: none; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-meta-row { flex: 1; width: auto; min-width: 0; gap: 12px; justify-content: flex-end; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-time { align-items: center; margin: 0 auto; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-countdown { font-size: 26px; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-credits-val { white-space: nowrap; letter-spacing: 0.02em; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-meta-item:has(.vb-buy-credits-val) { order: 1; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-close-btn { order: 2; padding: 0; font-size: 20px; color: var(--txt); }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-timebar { height: 3px; }
+
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  margin: 0;
+  gap: 6px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: minmax(50px, 92px);
+  align-content: start;
+}
+@media (orientation: portrait) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-panel { max-height: 780px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  transform: none;
+  background:
+    radial-gradient(30% 11% at 28% 82%, rgba(0, 0, 0, 0.75), transparent),
+    radial-gradient(48% 82% at 28% 46%, rgba(188, 208, 235, 0.27), transparent),
+    linear-gradient(180deg, #1c242f, #0b0f14);
+  box-shadow: inset 0 1px 0 rgba(232, 236, 241, 0.07), inset 0 -8px 14px rgba(0, 0, 0, 0.35);
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.can-buy { border-color: rgba(255, 159, 28, 0.6); }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-owned { border-color: var(--ok); }
+/* Dim the unaffordable row's art and name, not the whole row: its price must stay legible. */
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable { opacity: 1; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable .vb-buy-art {
+  opacity: 0.85;
+  filter: brightness(1.6) saturate(0.4) drop-shadow(0 3px 2px rgba(0, 0, 0, 0.8));
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable .vb-buy-wname { color: var(--sub); }
+.vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-card-top, .vb-buy-wclass, .vb-buy-wstats) { display: none; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card-body { min-width: 0; width: 100%; margin: 0; padding: 5px 5px 0 42%; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-art {
+  display: block;
+  position: absolute;
+  left: 1px;
+  top: 9px;
+  width: 55%;
+  height: calc(100% - 10px);
+  object-fit: contain;
+  /* The renders are lit for a bright backdrop; lift them off the dark row. */
+  filter: brightness(1.95) contrast(1.08) drop-shadow(0 3px 2px rgba(0, 0, 0, 0.8));
+}
+/* Narrow landscape rows leave the art less room beside long names. */
+@media (orientation: landscape) and (max-width: 760px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-art { width: 45%; }
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-wname {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  position: relative;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  text-align: right;
+  text-shadow: 0 1px 2px #000, 0 0 4px #000;
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card-bottom { margin: 0; }
+/* The button is the whole card; its label (price / state) sits in the lower right corner. */
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-btn {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0 5px 5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0;
+  text-indent: 0;
+  white-space: nowrap;
+  color: var(--amber-hi);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  transform: none;
+  opacity: 1;
+  touch-action: pan-y;
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-btn[disabled] { color: #9aa6b4; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-owned .vb-buy-btn { color: var(--ok); }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-btn:not([disabled]):active { background: rgba(255, 159, 28, 0.22); }
+
 /* ---------- crosshair ---------- */
 
 #crosshair {
@@ -4752,8 +4915,28 @@ body.is-dying .vb-spectator { visibility: hidden; }
   #weapon-wheel.is-kit .vb-wheel-hub-hint { font-size: 7px; padding-top: 4px; }
 }
 
-/* Touch has no slot keys: drag toward a segment and lift. */
-.vb-touch-mode #weapon-wheel.is-kit .vb-wheel-key { display: none; }
+/* Touch has no slot keys or mouse cursor: tap or drag to a weapon and lift. */
+.vb-touch-mode #weapon-wheel :is(.vb-wheel-key, .vb-wheel-cursor) { display: none; }
+/* The mouse's flick guide runs off a phone screen. */
+.vb-touch-mode #weapon-wheel:not(.is-kit) .vb-wheel-ring::after { display: none; }
+/* Small dark gun renders need a lit plate to be told apart in daylight. */
+.vb-touch-mode #weapon-wheel:not(.is-kit) .vb-wheel-slot:not(.is-hl, .is-current, .is-locked) .vb-wheel-icon-frame {
+  border-color: rgba(190, 208, 232, 0.26);
+  background: radial-gradient(120% 110% at 50% 20%, rgba(150, 170, 198, 0.42), rgba(44, 54, 70, 0.66) 62%, rgba(18, 23, 31, 0.8));
+  box-shadow: inset 0 1px 0 rgba(235, 244, 255, 0.14), 0 3px 8px rgba(0, 0, 0, 0.5);
+}
+.vb-touch-mode #weapon-wheel:not(.is-kit) .vb-wheel-slot:not(.is-locked) .vb-wheel-icon {
+  opacity: 1;
+  filter: brightness(1.45) saturate(1.1) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.8));
+}
+/* A thumb needs the whole roster apart: a wider ring on phones than the mouse wheel uses. */
+@media (max-width: 600px), (max-height: 600px) {
+  .vb-touch-mode #weapon-wheel:not(.is-kit) .vb-wheel-ring { --vb-wheel-r: calc(min(82vmin, 460px) / 2); }
+}
+@media (max-width: 380px) {
+  .vb-touch-mode #weapon-wheel:not(.is-kit) .vb-wheel-icon-frame { width: 46px; }
+  .vb-touch-mode #weapon-wheel:not(.is-kit) .vb-wheel-icon { width: 42px; }
+}
 
 /* Minigun: a fixed 65% threshold makes controlled bursts readable at a glance. */
 #charge-meter.is-thermal { width: 210px; }

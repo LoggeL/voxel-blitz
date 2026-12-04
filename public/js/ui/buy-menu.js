@@ -3,7 +3,7 @@ import { matchesBinding } from '../keybindings.js';
 import { buildBastionArmory, syncBastionArmory, bastionPurchaseId } from './bastion-armory.js';
 import { WEAPONS } from '../../../shared/combatmath.js';
 import { CHAOS_UPGRADES, chaosLevel, chaosPurchaseId } from '../../../shared/chaos.js';
-import { WEAPON_PRICES, buyWindowOpen } from '../../../shared/modes.js';
+import { MODE_RULES, WEAPON_PRICES, buyWindowOpen } from '../../../shared/modes.js';
 import {
   el,
   GLYPH,
@@ -14,6 +14,7 @@ import {
   GRENADE_HUD_ICONS,
   weaponImagePath,
   weaponCardStats,
+  formatClock,
 } from './hud-support.js';
 import { GRENADE_TYPE_IDS } from '../../../shared/grenade-rules.js';
 
@@ -64,6 +65,8 @@ export class BuyMenuController {
     root.innerHTML = '';
     // Every shop reuses this root; drop the previous builder's key handler.
     root.onkeydown = null;
+    // Touch lays the S&D armory out as one screen of tap-to-buy rows (style.css).
+    root.classList.toggle('vb-snd-shop', mode === 'snd');
     if (mode === 'ttt') {
       root.style.display = 'none';
       this.buyDom = buildTttShop(root, item => { if (this._isAdmitted()) this._buyMenuCallbacks?.onBuy?.(`ttt:${item}`); }, () => this.toggleBuyMenu(false));
@@ -88,7 +91,9 @@ export class BuyMenuController {
 
     const titlesBox = el('div', 'vb-buy-titles', header);
     const title = el('h2', 'vb-title', titlesBox, 'buy-title');
-    title.textContent = mode === 'chaos' ? 'CHAOS LAB' : 'ARMORY REQUISITION';
+    title.textContent = mode === 'chaos' ? 'CHAOS LAB' : 'ARMORY';
+    // Narrow touch headers keep the first word only.
+    if (mode !== 'chaos') el('span', 'vb-buy-title-long', title).textContent = ' REQUISITION';
     const sub = el('div', 'vb-sub', titlesBox);
     sub.textContent = mode === 'chaos' ? 'Find hidden cash or earn credits from kills. Upgrades survive death.' : 'Tactical weapons procurement · Prep phase only';
 
@@ -99,14 +104,26 @@ export class BuyMenuController {
     const credVal = el('span', 'vb-buy-credits-val', credMeta, 'buy-credits-val');
     credVal.textContent = '$ 800';
 
-    const phaseMeta = el('div', 'vb-buy-meta-item', metaBox);
+    // Time left to buy, from the authoritative prep deadline: the dialog covers the match clock.
+    let countdown = null, timeBar = null;
+    if (mode === 'snd') {
+      const timeMeta = el('div', 'vb-buy-meta-item vb-buy-time', metaBox);
+      el('span', 'vb-label', timeMeta).textContent = 'TIME LEFT';
+      countdown = el('span', 'vb-buy-countdown', timeMeta, 'buy-countdown');
+      countdown.textContent = '--';
+      timeBar = el('i', '', el('div', 'vb-buy-timebar', header), 'buy-timebar');
+    }
+
+    const phaseMeta = el('div', 'vb-buy-meta-item vb-buy-status', metaBox);
     el('span', 'vb-label', phaseMeta).textContent = 'STATUS';
     const phaseVal = el('span', 'vb-buy-phase-val', phaseMeta, 'buy-phase-val');
     phaseVal.textContent = 'PREP PHASE';
 
     const closeBtn = el('button', 'vb-buy-close-btn', metaBox, 'buy-close-btn');
     closeBtn.type = 'button';
-    closeBtn.textContent = '✕ CLOSE [ESC]';
+    el('span', 'vb-buy-close-x', closeBtn).textContent = '✕';
+    el('span', 'vb-buy-close-text', closeBtn).textContent = ' CLOSE';
+    el('span', 'vb-buy-close-key', closeBtn).textContent = ' [ESC]';
     closeBtn.setAttribute('aria-label', mode === 'chaos' ? 'Close Chaos Lab' : 'Close Armory Requisition');
 
     const grid = el('div', 'vb-buy-grid', panel, 'buy-grid');
@@ -143,6 +160,16 @@ export class BuyMenuController {
 
       const statsEl = el('div', 'vb-buy-wstats', cardBody);
       statsEl.textContent = weaponCardStats(def);
+
+      if (mode === 'snd') {
+        // Shown by the touch layout only; lazy, so hidden desktop art is never fetched.
+        const art = el('img', 'vb-buy-art vb-weapon-art', cardBody);
+        art.loading = 'lazy';
+        art.src = weaponImagePath(wid);
+        art.dataset.weaponId = wid;
+        art.alt = '';
+        art.draggable = false;
+      }
 
       const stages = [];
       if (mode === 'chaos') {
@@ -197,6 +224,8 @@ export class BuyMenuController {
       panel,
       credVal,
       phaseVal,
+      countdown,
+      timeBar,
       closeBtn,
       cards,
     };
@@ -290,7 +319,8 @@ export class BuyMenuController {
     return this._buyMenuCallbacks?.onBuy?.(id) !== false;
   }
 
-  setBuyMenuState({ ttt, open, phase, credits, owned, chaosUpgrades, bastion, bastionSelf } = {}) {
+  setBuyMenuState({ ttt, open, phase, credits, owned, chaosUpgrades, bastion, bastionSelf, prepRemainingMs } = {}) {
+    if (prepRemainingMs !== undefined) this._buyMenuState.prepRemainingMs = prepRemainingMs;
     if (ttt !== undefined) this._buyMenuState.ttt = ttt;
     if (bastion !== undefined) this._buyMenuState.bastion = bastion;
     if (bastionSelf !== undefined) this._buyMenuState.bastionSelf = bastionSelf;
@@ -415,6 +445,9 @@ export class BuyMenuController {
     const dom = this.buyDom;
     if (!dom.root) return;
 
+    // The countdown ticks on its own, outside the economy repaint below.
+    if (this._buyMenuOpen) this._syncCountdown();
+
     // Store incoming state while closed, and repaint an open dialog only when
     // the fields it actually presents change. Successive snapshots often
     // contain the same authoritative economy.
@@ -499,6 +532,20 @@ export class BuyMenuController {
           : `Claim free ${weaponName}`;
       }
     }
+  }
+
+  _syncCountdown() {
+    const { countdown, timeBar } = this.buyDom;
+    if (!countdown) return;
+    const remaining = this._buyMenuState.phase === 'prep' ? this._buyMenuState.prepRemainingMs : null;
+    const known = Number.isFinite(remaining);
+    // Same formatting as the match clock, so the two never disagree.
+    const text = known ? formatClock(remaining / 1000) : '--';
+    if (countdown.textContent !== text) countdown.textContent = text;
+    countdown.classList.toggle('is-urgent', known && remaining <= 3000);
+    const left = known ? Math.min(1, Math.max(0, remaining / MODE_RULES.snd.prepMs)) : 0;
+    const transform = `scaleX(${left.toFixed(3)})`;
+    if (timeBar.style.transform !== transform) timeBar.style.transform = transform;
   }
 
   _syncChaosUI() {

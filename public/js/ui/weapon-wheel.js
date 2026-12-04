@@ -512,26 +512,27 @@ export class WeaponWheelController {
     const dom = this.dom;
     if (!dom.hub) return;
     const entry = this._highlight >= 0 ? this._entries[this._highlight] : null;
+    const touch = touchMode();
     if (isKitLayout(this._entries)) {
-      const touch = touchMode();
       const wheelKey = bindingLabel('weaponWheel');
-      _setText(dom.hubName, entry ? entry.name || '' : 'MOVE TO SELECT');
+      _setText(dom.hubName, entry ? entry.name || '' : touch ? 'PICK A WEAPON' : 'MOVE TO SELECT');
       _setText(dom.hubCls, entry ? (entry.current ? 'EQUIPPED' : entry.ammo || '') : '');
       _setText(dom.hubHint, touch
-        ? (entry ? 'LIFT TO EQUIP' : 'DRAG TO A WEAPON')
+        ? (entry ? 'LIFT TO EQUIP' : 'TAP OR DRAG\nCENTRE CANCELS')
         : (entry ? `RELEASE ${wheelKey} TO EQUIP\nESC CANCEL` : `FLICK OR RELEASE ${wheelKey}\nESC CANCEL`));
       return;
     }
     if (!entry) {
-      _setText(dom.hubName, 'MOVE TO SELECT');
-      _setText(dom.hubCls, 'ESC CANCEL');
-      _setText(dom.hubHint, `OUTER RING / RELEASE ${bindingLabel('weaponWheel')}`);
+      _setText(dom.hubName, touch ? 'PICK A WEAPON' : 'MOVE TO SELECT');
+      _setText(dom.hubCls, touch ? 'TAP OR DRAG' : 'ESC CANCEL');
+      _setText(dom.hubHint, touch ? 'CENTRE CANCELS' : `OUTER RING / RELEASE ${bindingLabel('weaponWheel')}`);
       return;
     }
     const locked = !entry.owned;
     _setText(dom.hubName, entry.name || '');
     _setText(dom.hubCls, locked ? 'LOCKED · NOT OWNED' : entry.cls || '');
-    _setText(dom.hubHint, locked ? 'ESC CANCEL' : `OUTER RING / RELEASE ${bindingLabel('weaponWheel')} · CLICK / RT`);
+    _setText(dom.hubHint, touch ? (locked ? 'CENTRE CANCELS' : 'LIFT TO EQUIP')
+      : locked ? 'ESC CANCEL' : `OUTER RING / RELEASE ${bindingLabel('weaponWheel')} · CLICK / RT`);
   }
 
   /** Re-measures the ring radius used to normalize pointer deltas. @private */

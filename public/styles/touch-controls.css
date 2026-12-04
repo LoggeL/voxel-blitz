@@ -93,6 +93,19 @@
 .vb-touch-fire { width: var(--touch-fire); height: var(--touch-fire); border-color: #ffffffaa; font-size: 12px; }
 .vb-touch-ads { --touch-column: calc(var(--touch-fire) + 12px); }
 .vb-touch-jump { --touch-row: calc(var(--touch-fire) + 12px); }
+/* Third thumb column: CROUCH beside AIM, quick MELEE above it. */
+.vb-touch-crouch,
+.vb-touch-melee { --touch-column: calc(var(--touch-fire) + var(--touch-button) + 24px); font-size: 9px; letter-spacing: 0; }
+.vb-touch-melee { --touch-row: calc(var(--touch-fire) + 12px); }
+.vb-touch-crouch.is-latched { background: #ffc36b40; border-color: #ffc36b; color: #ffe4b0; }
+/* The titanfall pilot's tactical and context chips own that column: one further in. */
+.vb-touch-controls[data-titanfall="pilot"] :is(.vb-touch-crouch, .vb-touch-melee) { --touch-column: calc(var(--touch-fire) + var(--touch-button) * 2 + 52px); }
+/* Upright phones have no room further in (it lands on the stick): a fourth row instead. */
+@media (orientation: portrait) {
+  .vb-touch-controls[data-titanfall="pilot"] :is(.vb-touch-crouch, .vb-touch-melee) { --touch-row: calc(var(--touch-fire) + var(--touch-button) * 2 + 36px); }
+  .vb-touch-controls[data-titanfall="pilot"] .vb-touch-crouch { --touch-column: calc(var(--touch-fire) + var(--touch-button) + 24px); }
+  .vb-touch-controls[data-titanfall="pilot"] .vb-touch-melee { --touch-column: 0px; }
+}
 .vb-touch-reload { --touch-column: calc(var(--touch-fire) + 12px); --touch-row: calc(var(--touch-fire) + 12px); }
 .vb-touch-medkit { --touch-column: calc(var(--touch-fire) + 12px); --touch-row: calc(var(--touch-fire) + var(--touch-button) * 2 + 36px); color: #a1edc0; }
 /* Grenade sits above reload; its face is the ready type's icon and count. */
@@ -149,7 +162,7 @@
 .vb-touch-grenade-power,
 .vb-touch-pin-back { position: absolute; z-index: 3; display: none; }
 .vb-touch-controls.is-grenade-held :is(.vb-touch-grenade-power, .vb-touch-pin-back) { display: flex; }
-.vb-touch-controls.is-grenade-held :is(.vb-touch-pouch, .vb-touch-medkit) { display: none; }
+.vb-touch-controls.is-grenade-held :is(.vb-touch-pouch, .vb-touch-medkit, .vb-touch-crouch, .vb-touch-melee) { display: none; }
 .vb-touch-grenade-power {
   right: calc(var(--touch-edge-r) + var(--touch-fire) + var(--touch-button) + 24px);
   bottom: var(--touch-edge-y);
@@ -203,10 +216,38 @@
   align-items: end;
   padding: 8px;
   font-size: 18px;
+  overflow: hidden;
 }
+/* Says the card has a second action, and fills while the finger holds toward it. */
+.vb-touch-weapon::before {
+  content: 'HOLD: WHEEL';
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  color: #ffffff8c;
+  font: 600 8px/1 var(--font-ui);
+  letter-spacing: 0.04em;
+}
+.vb-touch-weapon::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 3px;
+  background: var(--amber);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.vb-touch-weapon.is-held::after { transform: scaleX(1); transition: transform 320ms linear; }
+/* While pressed the card names the drag; past the threshold it confirms what a lift draws. */
+.vb-touch-weapon.is-held::before { content: 'SLIDE \25BE\A0LAST'; color: #fff; }
+.vb-touch-weapon.is-swipe { box-shadow: inset 0 0 0 1px var(--amber), inset 0 -18px 18px -10px #ff9f1c66; }
+.vb-touch-weapon.is-swipe::before { content: '\25BE\A0LAST WEAPON'; color: var(--amber-hi); }
+.vb-touch-weapon.is-swipe::after { transform: scaleX(0); transition: none; }
 .vb-touch-controls.is-left-handed .vb-touch-move-zone { left: auto; right: 0; }
 .vb-touch-controls.is-left-handed .vb-touch-stick-base { left: auto; right: var(--touch-edge-r); }
-.vb-touch-controls.is-left-handed :is(.vb-touch-fire, .vb-touch-ads, .vb-touch-jump, .vb-touch-reload, .vb-touch-interact, .vb-touch-buy, .vb-touch-medkit, .vb-touch-grenade, .vb-touch-pouch) {
+.vb-touch-controls.is-left-handed :is(.vb-touch-fire, .vb-touch-ads, .vb-touch-jump, .vb-touch-crouch, .vb-touch-melee, .vb-touch-reload, .vb-touch-interact, .vb-touch-buy, .vb-touch-medkit, .vb-touch-grenade, .vb-touch-pouch) {
   right: auto;
   left: calc(var(--touch-edge-x) + var(--touch-column));
 }

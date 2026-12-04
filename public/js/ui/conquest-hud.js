@@ -705,7 +705,12 @@ export class ConquestHud {
     setData(this.root, 'bombSight', String(!!reticle && reticle.ccip !== undefined));
     const locker = projector ? lockerModel(self, { projector, vehicles, selfTeam, seated, lockScale: cq?.weather?.lock ?? 1,
       camera: angles && eye ? { ...eye, yaw: angles.yaw, pitch: angles.pitch } : null }) : null;
-    this.reticles.draw(reticle, locker, width, height, { touch, card: reticle?.flight ? this._vehicleCardRect(width, height) : null });
+    // Pilot tapes keep between the thumb columns; while they show, a short phone's vehicle card drops its duplicate telemetry.
+    setData(this.root, 'flightTapes', String(!!reticle?.flight));
+    // On desktop the tapes keep left of the vehicle card (it reaches into their rows at 720p).
+    const keepClear = reticle?.flight ? this._markerObstacles(width, height, touch).filter(r => (touch ? r.button : r.vehicle)) : [];
+    this.reticles.draw(reticle, locker, width, height, { touch, keepClear,
+      card: reticle?.flight ? this._vehicleCardRect(width, height) : null });
     // Markers after the reticles: edge-clamped flags keep clear of the panels, the crosshair and the drawn instruments.
     const insets = !touch ? MARKER_INSETS_DESKTOP : width > height && height <= 500 ? MARKER_INSETS_TOUCH_LANDSCAPE : MARKER_INSETS_TOUCH;
     // Map event hexagons share the flags' edge spread, so an edge-clamped event never sits on a flag marker.
@@ -785,7 +790,8 @@ export class ConquestHud {
     for (const node of globalThis.document?.querySelectorAll?.(MARKER_OBSTACLES) ?? []) {
       if (node.hidden || node.closest?.('[hidden]')) continue;
       const r = node.getBoundingClientRect?.();
-      if (r && r.width > 0 && r.height > 0) rects.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+      if (r && r.width > 0 && r.height > 0) rects.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom,
+        button: node.classList?.contains('vb-touch-button') === true, vehicle: node.classList?.contains('cq-vehicle') === true });
     }
     this._obstacleCache = { key, at, rects };
     return rects;

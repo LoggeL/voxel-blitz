@@ -920,8 +920,14 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
 }
 @media (orientation: landscape) and (max-height: 500px) {
   /* Phone landscape: the SEAT / FLARES row sits ~150 px above the bottom edge, so the
-     vehicle card moves up beside the top bar (which is centred and narrower than the gap). */
-  .vb-touch-mode .cq-vehicle { top: max(8px, env(safe-area-inset-top)); max-height: calc(100vh - 240px); overflow: hidden; }
+     vehicle card moves up beside the top bar, no wider than the room right of that
+     centred 264 px bar (small phones would cover the enemy tickets). */
+  .vb-touch-mode .cq-vehicle { top: max(8px, env(safe-area-inset-top)); max-height: calc(100vh - 240px); overflow: hidden;
+    width: clamp(140px, calc(50vw - 136px - max(12px, env(safe-area-inset-right))), 196px); }
+  .vb-touch-mode .cq-weapon { grid-template-columns: minmax(0, 1fr) 24px 48px; gap: 4px; }
+  .vb-touch-mode .cq-weapon > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* A pilot reads speed, height and throttle off the tapes: the card keeps the room for its weapons and flares. */
+  .vb-touch-mode .vb-conquest-hud[data-flight-tapes="true"] .cq-vehicle-telemetry { display: none; }
   .vb-touch-mode .cq-vehicle-main { grid-template-columns: 22px 1fr; }
   .vb-touch-mode .cq-hull { width: 22px; height: 32px; }
   .vb-touch-mode .cq-ring { top: calc(50% + 22px); }
@@ -981,6 +987,17 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
   .cq-kit.is-locked .cq-kit-pick { grid-template-columns: 24px 1fr 16px; }
   .cq-kit-icon { width: 22px; height: 22px; }
   .cq-kit-name b { font-size: 12px; }
+}
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 600px) {
+  /* The narrowest card: weapon name and ammo only (the ammo text already says RELOAD), a little taller. */
+  .vb-touch-mode .cq-vehicle { max-height: calc(100vh - 212px); }
+  .vb-touch-mode .cq-vehicle-main { grid-template-columns: minmax(0, 1fr); }
+  .vb-touch-mode .cq-hull, .vb-touch-mode .cq-weapon-meter { display: none; }
+  /* A single-seat hull (the jet) needs no seat chip: its flares row fits instead. */
+  .vb-touch-mode .cq-vehicle-seats:has(> .cq-seat:only-child) { display: none; }
+  .vb-touch-mode .cq-weapon { grid-template-columns: minmax(0, 1fr) auto; font-size: 9px; }
+  /* The exit prompt drops under the tapes' THR / climb readouts. */
+  .vb-touch-mode .vb-conquest-hud[data-flight-tapes="true"]:not([data-bomb-sight="true"]) .cq-interact { bottom: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cq-chip, .cq-chip::after, .cq-ring-dial, .cq-banner.is-in, .cq-view, .cq-lock, .cq-restricted-seconds, .cq-unit-glyph, .cq-team .cq-ticket-fill, .cq-sector-tag { animation: none !important; }

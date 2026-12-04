@@ -628,14 +628,20 @@ crouching without holding Ctrl.
 
 On touch/coarse-pointer devices, the game runs without pointer lock. The left
 stick follows your thumb and auto-sprints at its outer edge. Drag the screen to
-aim, or drag FIRE to aim while shooting. AIM supports tapping to toggle or holding.
-JUMP and FIRE stay near the right thumb; LOAD appears when you can reload. Tap
-the ammo panel to swap weapons. USE appears during live S&D rounds and BUY during
+aim, or drag FIRE to aim while shooting. AIM and CROUCH support tapping to toggle
+or holding. JUMP and FIRE stay near the right thumb, with CROUCH and MELEE (the
+quick pickaxe hit) in the next column; LOAD appears when you can reload. The ammo
+panel is the weapon control: tap it for the next weapon, drag it down for the
+previous one (the pressed card names the drag and confirms it), or hold it to open
+the weapon wheel. The wheel stays open after the
+lift; tap or drag to a weapon and lift to equip it, or tap the centre to cancel. USE appears during live S&D rounds and BUY during
 S&D prep. Pause stays in the upper-left corner. Controls disappear while dead,
 spectating, or in a menu.
 
 The mobile HUD keeps health, ammo, match status, and objectives. Extra grenade,
-crouch, zoom, and weapon-wheel touch controls are omitted. A tap on the aim
+prone, lean and zoom touch controls are omitted. CROUCH and MELEE show only on foot,
+MELEE only while attacking is allowed; a latched crouch stays down while the wheel,
+grenade pouch or scoreboard is up. A tap on the aim
 surface never fires. There are no automatic fullscreen or rotation requests,
 rotation banners, or vibration effects. Settings retain control size, handedness,
 and look sensitivity. All three sizes keep touch targets at least 44 pixels and

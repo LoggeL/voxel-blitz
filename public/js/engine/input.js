@@ -222,7 +222,7 @@ export class Input {
     };
     // Touch and keyboard holds survive the other device's release on hybrids.
     this._touchKeys = { forward: false, back: false, left: false, right: false,
-      jump: false, sprint: false, interact: false, flightUp: false, flightDown: false, flightBrake: false };
+      jump: false, sprint: false, crouch: false, interact: false, flightUp: false, flightDown: false, flightBrake: false };
 
     // Gamepad state lives beside the keyboard so both can be held at once.
     this._pad = new GamepadInput();
@@ -925,7 +925,7 @@ export class Input {
       flightBrake: !!(k.crouch || p.crouch || t.flightBrake),
       flightYawLeft: !!k.leanLeft,
       flightYawRight: !!k.leanRight,
-      crouch: k.crouch || p.crouch,
+      crouch: k.crouch || p.crouch || !!t.crouch,
       prone: !!k.prone,
       leanLeft: !!k.leanLeft,
       leanRight: !!k.leanRight,
@@ -1635,6 +1635,7 @@ export class Input {
         break;
       case 'ads': this._touchAds = down; break;
       case 'jump': this._touchKeys.jump = down; break;
+      case 'crouch': this._touchKeys.crouch = down; break;
       case 'flightUp': this._touchKeys.flightUp = down; break;
       case 'flightDown': this._touchKeys.flightDown = down; break;
       case 'flightBrake': this._touchKeys.flightBrake = down; break;
@@ -1652,6 +1653,9 @@ export class Input {
     }
     else if (action === 'medkit') this._medkitQueued = true;
     else if (action === 'weapon') this._switchQueue += 1;
+    else if (action === 'lastWeapon') this._lastWeaponReq = true;
+    else if (action === 'weaponWheel') { if (!this._pouchOpen) this._wheelOpenQueued = true; }
+    else if (action === 'melee') this._quickMeleeQueued = true;
     else if (action === 'buy') this._buyMenuQueued = true;
     else if (action === 'build') this._buildToggleQueued = true;
     else if (action === 'grenadeCancel') this.cancelGrenade('pinBack');

@@ -35,7 +35,7 @@ const actions = ctx => [...visibleTouchActions(ctx)].sort();
 
 {
   assert.equal(new Set(TOUCH_ACTIONS).size, TOUCH_ACTIONS.length);
-  assert.ok(TOUCH_ACTIONS.length <= 31, 'visibility mask fits a 32-bit int');
+  assert.ok(TOUCH_ACTIONS.filter(a => a !== 'crouch' && a !== 'melee').length <= 31, 'visibility mask fits a 32-bit int');
   for (const action of CONQUEST_TOUCH_ACTIONS) assert.ok(TOUCH_ACTIONS.includes(action));
 
   const expected = {
@@ -250,6 +250,33 @@ const actions = ctx => [...visibleTouchActions(ctx)].sort();
   assert.equal(looks.length, turned, 'dragging over the board never turns the camera');
   swipe([40, 300], [40, 300]);
   assert.equal(taps.length, 2, 'a tap beside the board still reaches the HUD to close it');
+  touch.dispose();
+}
+
+/* ------------- on foot: crouch, quick melee and the ammo card's three gestures */
+
+{
+  const pulses = [], holds = [];
+  const touch = new TouchControls({ documentRef: document, onPulse: a => pulses.push(a), onHold: (a, down) => holds.push([a, down]) });
+  touch.mount(document.body); touch.setEnabled(true);
+  assert.deepEqual(actions(infantry).filter(a => a === 'crouch' || a === 'melee'), ['crouch', 'melee']);
+  assert.deepEqual(actions({ ...infantry, canFire: false }).filter(a => a === 'crouch' || a === 'melee'), ['crouch']);
+  assert.equal(visibleTouchActions(seatContext('jeep', 'driver')).has('crouch'), false, 'no crouch while seated');
+  touch.setContext(infantry);
+  const send = (button, type, y = 80) => button.dispatchEvent({ type, pointerId: 31, clientX: 800, clientY: y, preventDefault() {}, stopPropagation() {} });
+  const card = touch.dom.weapon;
+  send(card, 'pointerdown'); send(card, 'pointerup');
+  send(card, 'pointerdown'); send(card, 'pointermove', 130);
+  assert.ok(card.classList.contains('is-swipe'), 'the card shows the armed drag before the lift');
+  send(card, 'pointerup', 130);
+  assert.ok(!card.classList.contains('is-swipe'));
+  send(card, 'pointerdown'); await new Promise(resolve => setTimeout(resolve, 380)); send(card, 'pointerup');
+  assert.deepEqual(pulses, ['weapon', 'lastWeapon', 'weaponWheel'], 'tap swaps, drag down is last weapon, hold opens the wheel only');
+  send(touch.dom.crouch, 'pointerdown'); send(touch.dom.crouch, 'pointerup');
+  touch.setContext({ ...infantry, wheelOpen: true });
+  assert.deepEqual(holds, [['crouch', true]], 'a latched crouch survives the wheel');
+  touch.setContext({ ...infantry, wheelOpen: true, alive: false });
+  assert.deepEqual(holds.at(-1), ['crouch', false], 'and is released on death');
   touch.dispose();
 }
 

@@ -234,6 +234,9 @@ function boxes() {
     'map-hint': one('.cq-map-hint'), vehicle: one('.cq-vehicle'), mortar: one('.cq-mortar:not([hidden])'), interact: one('.cq-interact'), lock: one('.cq-lock'), restricted: one('.cq-restricted'),
     // Drawn on the reticle canvas: the tank hull indicator.
     hull: conquest?.reticles?.hullBox ?? null,
+    // Drawn on the reticle canvas: the pilot tapes and the jet's throttle bar.
+    'speed-tape': conquest?.reticles?.flightBoxes?.speed ?? null, 'alt-tape': conquest?.reticles?.flightBoxes?.altitude ?? null,
+    throttle: conquest?.reticles?.flightBoxes?.throttle ?? null,
     'driver-bar': conquest?.reticles?.driverBoxes?.bar ?? null, 'driver-tape': conquest?.reticles?.driverBoxes?.tape ?? null,
     healthbar: one('#healthbar'), ammo: one('#ammo'), grenades: one('#grenade-count'), 'reload-hint': one('#reload-hint'), killfeed: one('#killfeed'),
     // The result panel fills phone screens: its header texts are what must clear the pause button.
