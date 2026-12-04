@@ -117,7 +117,8 @@
 :is(#scoreboard, #match-result-scoreboard) :is(th, td):last-child { text-align: right; padding-left: 8px; }
 :is(#scoreboard, #match-result-scoreboard).vb-mode-scoreboard td.vb-sb-name { width: 100%; text-align: left; overflow-wrap: anywhere; }
 :is(#scoreboard, #match-result-scoreboard) .vb-sb-rank { width: 24px; color: var(--sub); }
-:is(#scoreboard, #match-result-scoreboard) .vb-sb-number { min-width: 38px; }
+/* The name column takes all spare width, so values such as "12 ms" must not break to fit the rest. */
+:is(#scoreboard, #match-result-scoreboard) .vb-sb-number { min-width: 38px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 :is(#scoreboard, #match-result-scoreboard)[data-mode="fun"] th:nth-child(2), :is(#scoreboard, #match-result-scoreboard)[data-mode="gungame"] th:nth-child(2) { text-align: left; }
 :is(#scoreboard, #match-result-scoreboard) .vb-sb-progress { min-width: 128px; }
 .vb-sb-progress strong { color: var(--amber-hi); font-size: 16px; }
@@ -190,7 +191,6 @@
 #match-result-scoreboard th { padding: 12px 8px; font-size: 10px; font-weight: 500; }
 #match-result-scoreboard td { padding: 12px 8px; font-size: 15px; }
 #match-result-scoreboard tr.vb-me { background: #153143b0; box-shadow: inset 3px 0 #28bcee; }
-#match-result-scoreboard .vb-sb-number { white-space: nowrap; }
 #match-result-scoreboard .vb-me .vb-sb-name { font-weight: 700; }
 #match-result-scoreboard .vb-sb-you { color: var(--ok); }
 #match-result-scoreboard.vb-mode-scoreboard:not([data-mode="ttt"]) th:nth-child(2) { text-align: left; }

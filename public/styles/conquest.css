@@ -987,7 +987,6 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
 /* The base board styles cells through #scoreboard (id specificity); these carry it too. */
 :is(#scoreboard, #match-result-scoreboard).vb-mode-scoreboard[data-mode="conquest"] .vb-sb-squad-row td { padding: 12px 8px 3px; text-align: left; font-size: 10px; font-weight: 800; letter-spacing: 2px; color: #7ef29a; border-bottom: 1px solid #7ef29a33; }
 :is(#scoreboard, #match-result-scoreboard).vb-mode-scoreboard[data-mode="conquest"] td.vb-sb-squad { width: 22px; text-align: center; font-weight: 800; color: #7ef29a; }
-:is(#scoreboard, #match-result-scoreboard).vb-mode-scoreboard[data-mode="conquest"] td.vb-sb-ping { white-space: nowrap; }
 /* Held Tab board: below the ticket bar, and the world layer (drawn above #hud) steps aside. */
 #scoreboard.vb-mode-scoreboard[data-mode="conquest"] {
   top: calc(max(14px, env(safe-area-inset-top)) + 84px); transform: translateX(-50%);

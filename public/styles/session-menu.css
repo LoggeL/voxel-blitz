@@ -177,3 +177,74 @@
 @media (max-width: 760px) {
   #settings-overlay .vb-respawn-btn { min-height: 56px; padding-block: 10px; }
 }
+
+/* Pause menu viewport fit: RESUME and QUIT never leave the screen. The shell is
+   bounded by the viewport and only the settings list scrolls (keyboard bindings
+   are far taller than any display). */
+#settings-overlay { overflow: hidden; }
+#settings-overlay .vb-pause-shell { height: min(860px,100%); grid-template-rows: minmax(0,1fr); }
+#settings-overlay .vb-pause-rail { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#settings-overlay .vb-settings-panel { min-height: 0; max-height: none; overflow: hidden; }
+#settings-overlay .vb-settings-panel > * { flex-shrink: 0; }
+/* The 5px inset keeps focus outlines of full-width controls inside the scroller. */
+#settings-overlay .vb-settings-controls { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-inline: -5px 0; padding: 0 12px 0 5px; scrollbar-width: thin; scrollbar-color: #ffbc4299 #0b121899; }
+@media (min-width: 761px) and (max-height: 940px) {
+  #settings-overlay { padding-block: 20px; }
+  #settings-overlay .vb-setting-row { min-height: 54px; padding-block: 6px; }
+}
+@media (min-width: 761px) and (max-height: 800px) {
+  #settings-overlay .vb-setting-row { min-height: 44px; padding-block: 5px; }
+}
+@media (max-width: 760px) {
+  #settings-overlay .vb-pause-shell { height: 100%; grid-template-rows: auto minmax(0,1fr); gap: 10px; }
+  /* A compact action bar: the two exits share one row above the settings. */
+  #settings-overlay .vb-pause-rail { flex-direction: row; flex-wrap: wrap; align-content: flex-start; gap: 8px; max-height: 46dvh; padding: 12px; }
+  #settings-overlay .vb-pause-rail > * { flex: 1 1 100%; margin: 0; }
+  #settings-overlay .vb-pause-rail > :is(.vb-resume-btn,.vb-respawn-btn,.vb-leave-match-btn) { flex: 1 1 40%; width: auto; min-height: 48px; margin: 0; padding: 10px 12px; font-size: 14px; }
+  #settings-overlay .vb-pause-rail > :is(.vb-pause-brand,.vb-pause-nav-current,.vb-settings-hint) { display: none; }
+  #settings-overlay .vb-pause-rail .vb-title { font-size: 28px; margin: 0; }
+  #settings-overlay .vb-pause-match-name { padding: 0; border: 0; margin: 0; }
+  #settings-overlay .vb-pause-notice { order: 1; }
+  #settings-overlay .vb-pause-rail > .vb-music-control { margin: 0; order: 2; }
+  #settings-overlay :is(.vb-settings-heading,.vb-settings-subtitle) { display: none; }
+  #settings-overlay .vb-pause-match-card { padding-top: 8px; }
+}
+@media (max-width: 460px) {
+  #settings-overlay .vb-settings-tabs { gap: 6px; padding-bottom: 6px; }
+  #settings-overlay .vb-settings-tab { flex-basis: calc(33.333% - 6px); padding: 8px 4px; font-size: 12px; }
+}
+/* Five tabs beside the rail: CONNECTION needs the smaller type to stay inside. */
+@media (min-width: 761px) and (max-width: 1000px) {
+  #settings-overlay .vb-settings-tabs { gap: 5px; }
+  #settings-overlay .vb-settings-tab { padding-inline: 2px; font-size: 12px; }
+}
+/* Landscape phones: drop the display type so both columns fit without hiding an action. */
+@media (min-width: 761px) and (max-height: 560px) {
+  #settings-overlay { padding-block: 8px; }
+  #settings-overlay :is(.vb-pause-rail,.vb-settings-panel) { padding: 12px 16px; }
+  #settings-overlay :is(.vb-pause-brand,.vb-pause-nav-current,.vb-settings-heading,.vb-settings-subtitle,.vb-pause-match-card) { display: none; }
+  #settings-overlay .vb-pause-rail .vb-settings-hint { display: none; }
+  #settings-overlay .vb-pause-rail .vb-title { font-size: 28px; margin: 0 0 4px; }
+  #settings-overlay .vb-pause-match-name { padding-top: 6px; margin-bottom: 10px; }
+  #settings-overlay :is(.vb-resume-btn,.vb-respawn-btn,.vb-leave-match-btn) { flex-shrink: 0; min-height: 44px; margin-bottom: 8px; padding: 8px 12px; font-size: 14px; }
+  #settings-overlay .vb-pause-notice { margin: 0 0 8px; line-height: 1.4; }
+  #settings-overlay .vb-pause-rail > .vb-music-control { flex-shrink: 0; padding: 8px 12px 4px; }
+  #settings-overlay .vb-settings-controls { margin-block: 8px 0; }
+}
+/* Small phones in landscape (under 761px wide): stacked, the list would get only a
+   few dozen pixels, so the exits keep their own column beside it. */
+@media (max-width: 760px) and (max-height: 500px) {
+  #settings-overlay { padding: 8px; }
+  #settings-overlay .vb-pause-shell { grid-template-columns: 190px minmax(0,1fr); grid-template-rows: minmax(0,1fr); gap: 8px; }
+  #settings-overlay .vb-pause-rail { max-height: none; padding: 10px; }
+  #settings-overlay .vb-pause-rail > :is(.vb-resume-btn,.vb-respawn-btn,.vb-leave-match-btn) { flex-basis: 100%; min-height: 44px; }
+  #settings-overlay .vb-settings-panel { padding: 10px; }
+  #settings-overlay .vb-settings-tabs { gap: 4px; }
+  #settings-overlay .vb-settings-tab { min-width: 0; padding-inline: 2px; font-size: 11px; letter-spacing: 0; }
+  #settings-overlay .vb-pause-match-card { display: none; }
+}
+/* Conquest adds RESPAWN as a third exit: on short desktops drop the decorative
+   SETTINGS marker so the rail still fits without scrolling. */
+@media (min-width: 761px) and (max-height: 800px) {
+  #settings-overlay .vb-pause-rail:has(> .vb-respawn-btn:not([hidden])) > .vb-pause-nav-current { display: none; }
+}

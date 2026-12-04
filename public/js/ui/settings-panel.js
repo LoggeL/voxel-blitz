@@ -422,6 +422,7 @@ export class SettingsController {
         button.tabIndex = button.dataset.group === key ? 0 : -1;
       }
       controls.setAttribute('aria-labelledby', `settings-tab-${key}`);
+      controls.scrollTop = 0;
     };
     controls.id = 'settings-category-panel';
     controls.setAttribute('role', 'tabpanel');

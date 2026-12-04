@@ -67,6 +67,15 @@ try {
     assert.ok(await page.evaluate(`document.getElementById('settings-overlay').scrollWidth <= innerWidth`));
     if (width === 390) await capture('ingame-menu-mobile');
   }
+  // A long tab scrolls inside its panel; RESUME stays on screen.
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  await page.evaluate(`document.getElementById('settings-tab-keyboard').click()`);
+  assert.ok(await page.evaluate(`(() => {
+    const list = document.getElementById('settings-category-panel');
+    list.scrollTop = list.scrollHeight;
+    const resume = document.getElementById('settings-resume-btn').getBoundingClientRect();
+    return list.scrollTop > 0 && resume.top >= 0 && resume.bottom <= innerHeight;
+  })()`), 'resume stays visible while keyboard bindings scroll');
   await page.evaluate(`document.getElementById('settings-resume-btn').click()`);
   await page.waitFor(`!window.__vb.stats.settingsOpen`);
   console.log('SESSION MENU DESIGN: OK (host setup, ready/start, tabs, keyboard navigation, responsive layout, resume)');
