@@ -144,7 +144,7 @@ Conquest and Breakthrough replace the one full-heal medkit with bandages (`BANDA
 
 ### Supply crates
 
-Rules, placement, the shot box and the row codec in `shared/supply-crates.js` (`SUPPLY_CRATE_RULES`), the authority in `server/modes/conquest/supply-crates.js` (`SupplyCrates`, owned by `ConquestPolicy`), the bots in `server/bot-crates.js`, the world model in `public/js/engine/supply-crate-view.js`.
+Rules, placement, the shot box and the row codec in `shared/supply-crates.js` (`SUPPLY_CRATE_RULES`), the authority in `server/modes/conquest/supply-crates.js` (`SupplyCrates`, owned by `ConquestPolicy`), the bots in `server/bot-crates.js`, the world model in `public/js/engine/supply-crate-view.js` (the detailed textured meshes of the crates, pouch, AT mine, beacon and sensor are built in `public/js/engine/gadget-models.js`).
 
 - **Gadgets**: the Support carries the **AMMO CRATE** (gadget 0, the new default; the M-81 MORTAR stays gadget 1) and the Medic the **MEDICAL CRATE** (its only gadget, shown as one toggle on the deploy card). `CRATE_TYPE_IDS = ['ammocrate', 'medcrate']`; `kitDeployable` names them, `kitCrate` picks out the crate. A crate adds no weapon.
 - **Placing**: key 3, the kit wheel's gadget segment (PLACE) or the touch AMMO / MED button send the `crate` intent. The crate goes on the ground 1.4 m ahead by the mortar's rule (a floor within 1.1 m up / 2.5 m down, one free voxel over it, no wall between the feet and the spot). Refusals (`supply_crate` `refused`): `kit`, `state` (down, seated, parachuting, airborne), `cooldown` (3 s between placements), `ground`, `blocked`. **One crate per owner**: placing again moves it (`moved`).

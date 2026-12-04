@@ -14,7 +14,9 @@ import { SUPPLY_CRATE_RULES as R, decodeSupplyCrates, encodeSupplyCrates, placeC
 import { decodeConquestMatch } from '../shared/conquest.js';
 import { attachBots } from '../server/bots.js';
 import * as THREE from '../public/js/vendor/three.module.js';
-import { SupplyCrateView } from '../public/js/engine/supply-crate-view.js';
+import { SupplyCrateView, buildSupplyCrateModel } from '../public/js/engine/supply-crate-view.js';
+import { prepareCharacterTree } from '../public/js/engine/character-light.js';
+import { ThrowableHands } from '../public/js/guns/throwable-hands.js';
 import { DEPLOYABLE_ART } from '../public/js/ui/hud-support.js';
 import { conquestTouchFields, crateMapItems, crateMarkerModels, kitCards, supplyCrateBanner } from '../public/js/ui/conquest-hud-state.js';
 
@@ -268,6 +270,20 @@ function fixture() {
   assert.deepEqual(cards.find(c => c.id === 'support').gadgets.map(g => g.weapon), ['ammocrate', 'mortar']);
   const touch = d => conquestTouchFields({ active: true, deployable: d });
   assert.deepEqual([touch('ammocrate').mortarLabel, touch('medcrate').mortarLabel, touch('ammocrate').canMortar], ['AMMO', 'MED', true]);
+}
+
+// ---------------------------------------------------------------- held gadgets keep their own materials
+{
+  // The viewmodel patches its materials for character light; the placed crate
+  // shares its trim paints with the gadget models and must stay stock-lit.
+  const parent = new THREE.Group(), hands = new ThrowableHands(parent);
+  assert.ok(prepareCharacterTree(parent, false) > 0, 'the viewmodel is patched');
+  for (const kind of CRATE_TYPE_IDS) {
+    buildSupplyCrateModel(kind).traverse((o) => {
+      if (o.isMesh) assert.ok(!Object.hasOwn(o.material, 'onBeforeCompile'), `${kind} ${o.material.name} stays unpatched`);
+    });
+  }
+  hands.dispose();
 }
 
 console.log('conquest supply crates: ok');
