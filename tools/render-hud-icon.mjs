@@ -30,6 +30,7 @@ const BLENDER_HUD_ASSETS = Object.freeze({
   lmg: 'bison', revolver: 'fang', rocket: 'torch', longarc: 'halo',
   lance: 'pike', flamethrower: 'ifrit', minigun: 'hydra', glaive: 'skua',
   mgl: 'skipjack', thunderbolt: 'thunderbolt', doppler: 'doppler', selvedge: 'selvedge',
+  kraber: 'kraber', chargerifle: 'chargerifle', archer: 'archer',
 });
 const SUPERSAMPLE = 3;
 const MARGIN = 1.06;

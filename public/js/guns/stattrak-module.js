@@ -11,6 +11,8 @@ const PLATE = { x: -0.052, y: 0.055, z: -0.02, length: 0.11, height: 0.032, thic
 // rear head arm (seat and tilt from body.userData.pickaxe.plate), readable from
 // either face; the fallback seat matches the default iron-pickaxe build.
 const KNIFE_PLATE = { x: 0.01, y: 0.1406, z: 0.0311, rx: 25 * Math.PI / 180, length: 0.09, height: 0.03, thick: 0.046 };
+// The default seat lies inside the ARCHER's tube, so that launcher carries the plate on its skin.
+const PLATE_SEATS = { archer: { x: -0.079 } };
 const MAX_DISPLAY = 999999;
 
 function makeCounterTexture(kills) {
@@ -53,7 +55,7 @@ export function applyStattrakModule(model, id, value, kills) {
     model.stattrakGroup = null;
   }
   if (key === 'standard') return;
-  const plate = id === 'knife' ? { ...KNIFE_PLATE, ...model.body.userData.pickaxe?.plate } : PLATE;
+  const plate = id === 'knife' ? { ...KNIFE_PLATE, ...model.body.userData.pickaxe?.plate } : { ...PLATE, ...PLATE_SEATS[id] };
   const group = new THREE.Group(); group.name = 'stattrak';
   const gunmetal = imagegenMap('worn-gunmetal');
   const housingMat = new THREE.MeshStandardMaterial({ color: 0x9aa1a8, roughness: 0.6, metalness: 0.5 });
