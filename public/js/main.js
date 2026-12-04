@@ -14,6 +14,7 @@ import { AccountMenu } from './ui/account-menu.js';
 import { applyReticle, applyLocalPresentation, resetLocalPresentation } from './cosmetics/local-presentation.js';
 import { bastionRepairAvailable } from '../../shared/bastion.js';
 import { FrameRateController } from './engine/frame-rate.js';
+import { AdaptiveResolution, dynamicResolution } from './engine/adaptive-resolution.js';
 import { WEAPON_IDS, HITSCAN_REACH } from '../../shared/combatmath.js';
 import { decodeConquestPlayer } from '../../shared/conquest-contract.js';
 import { TITANFALL_PLAYER_FLAGS } from '../../shared/titan-contract.js';
@@ -77,6 +78,10 @@ class Game {
     this.clock = null;
     this.player = null;
     this.frameRate = new FrameRateController();
+    this.resolution = new AdaptiveResolution();
+    this._renderScale = 1;
+    this._lastRenderAt = 0;
+    this._lastCpuSeconds = 0;
     this._onFrameVisibility = () => {
       this.frameRate.reset(undefined, document.hidden);
       if (document.hidden) { sfx.stopCosmetics(); sfx.stopAnnouncer(); }
@@ -331,7 +336,9 @@ class Game {
     if (!this.renderer || !this.camera) return;
     // The canvas shares the scene target's grid: no wasted HiDPI backbuffer
     // and one resample, done by the browser compositor.
-    const size = this.post?.setSize(innerWidth, innerHeight, devicePixelRatio);
+    this._renderScale = this.resolution.scale;
+    const size = this.post?.setSize(innerWidth, innerHeight,
+      Math.min(devicePixelRatio, this.post.maxPixelRatio) * this._renderScale);
     this.renderer.setPixelRatio(size ? size.pixelRatio : Math.min(devicePixelRatio, 2));
     this.renderer.setSize(innerWidth, innerHeight);
     this.camera.aspect = innerWidth / innerHeight;
@@ -763,7 +770,7 @@ class Game {
     if (!net.isOpen()) return this.session.handleDisconnect();
 
     complete({
-      activateLive: () => { this.running = true; joinMark('running'); this.clock.start(); this.frameRate.reset(); renderAssetStatus(); },
+      activateLive: () => { this.running = true; joinMark('running'); this.clock.start(); this.frameRate.reset(); this.resolution.reset(); renderAssetStatus(); },
       flushQueuedSnapshots: () => this.flushPendingAuthoritativeSnapshots(),
       consumeLatestAuthoritativeState: () => this.consumeLatestAuthoritativeState(),
       startLoop: () => {
@@ -1373,6 +1380,7 @@ class Game {
     this._rafId = requestAnimationFrame(at => { this._rafId = 0; this.loop(generation, at); });
     const cpuStart = performance.now();
     const renderFrame = this.frameRate.begin(frameAt, document.hidden);
+    if (renderFrame) this.adaptResolution(frameAt);
     const frameDt = Math.min(0.25, this.clock.getDelta());
     const dt = Math.min(0.05, frameDt);
     const now = nowMs();
@@ -1809,7 +1817,20 @@ class Game {
     } else if (renderFrame) this.post.render(this.worldview.scene, this.camera, this._postFrame);
     const cpuEnd = performance.now();
     const frameStats = this.frameRate.end(cpuEnd - cpuStart, renderFrame ? cpuEnd - renderStart : 0);
+    if (renderFrame) this._lastCpuSeconds = (cpuEnd - cpuStart) / 1000;
+    if (frameStats.ready) frameStats.renderScale = this._renderScale;
     this.hud.setTelemetry(frameDt, this.net?.networkStats, now, frameStats);
+  }
+
+  /** Dynamic resolution. Runs before the frame draws, because resizing clears the canvas. */
+  adaptResolution(at) {
+    const seconds = (at - this._lastRenderAt) / 1000;
+    this._lastRenderAt = at;
+    // A failed post chain retries on every size change; leave it alone.
+    if (this.post.failed) return;
+    if (!dynamicResolution()) this.resolution.reset();
+    else this.resolution.update(seconds, { cpuSeconds: this._lastCpuSeconds, targetFps: this.frameRate.targetFps });
+    if (this.resolution.scale !== this._renderScale) this.resize();
   }
 
   phaseError(phase, error) {

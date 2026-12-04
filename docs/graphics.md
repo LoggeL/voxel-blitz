@@ -29,6 +29,22 @@ no HDR without renderable half floats, never MSAA on touch).
 Always on: voxel light volume, per-map atmosphere and grade, contact blobs,
 muzzle/tracer/explosion effects, backdrops, shader warm-up.
 
+## Dynamic resolution
+
+`engine/adaptive-resolution.js` lowers the tier's pixel ratio while frames miss
+their budget (60 FPS, or the selected lower cap): 100 %, 85 %, 72 % or 60 % per
+axis. It judges one second of frames at a time and drops the longest tenth, so
+single hitches do not count. The browser gives no GPU time, so a step down is a
+probe that stays only if frames get at least 8 % shorter or hit the budget; a
+second step is tried before giving up, because display sync can hide the first.
+A useless probe is undone and the next one waits 30 s, doubling up to 8 min.
+Frames dominated by script time never trigger it. After 8 s on budget it tries
+one step up again, waiting longer each time that fails.
+
+A step resizes the canvas and the post chain before the frame draws; no shader
+recompiles. Players can switch it off in the display settings (applies at
+once), and the frame diagnostics there show the reduced percentage.
+
 ## Frame structure
 
 1. **Scene pass** into the post target (`combat-post-process.js`). The scene

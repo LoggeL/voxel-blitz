@@ -86,7 +86,7 @@
     "feedback:browser": "node tools/player-feedback-test.mjs",
     "connection:test": "node tools/connection-diagnostics-test.mjs && node tools/network-transport-test.mjs && node tools/snapshot-owner-fields-test.mjs && node tools/tick-backpressure-test.mjs && node tools/own-feedback-test.mjs && node tools/invite-url-test.mjs && node tools/session-lifecycle-test.mjs && node tools/netclient-lifecycle-test.mjs",
     "profile:gameplay": "node tools/profile-gameplay.mjs",
-    "fps:test": "node tools/frame-rate-test.mjs",
+    "fps:test": "node tools/frame-rate-test.mjs && node tools/adaptive-resolution-test.mjs",
     "graphics:test": "node tools/graphics-quality-test.mjs && node tools/advanced-lighting-test.mjs && node tools/character-light-test.mjs && node tools/chunk-meshing-performance-test.mjs",
     "weapons:reload:test": "node tools/reload-state-test.mjs && node tools/reload-network-test.mjs && node tools/reload-animation-test.mjs && node tools/reload-presentation-test.mjs && node tools/havoc-reload-test.mjs && node tools/archer-reload-test.mjs && node tools/archer-avatar-test.mjs && node tools/skipjack-ammo-test.mjs && npm run stress:test",
     "conditions:test": "node tools/condition-recovery-test.mjs && node tools/condition-wire-test.mjs && node tools/suppression-test.mjs && node tools/condition-presentation-test.mjs && node tools/suppression-performance-test.mjs",
