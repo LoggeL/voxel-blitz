@@ -76,7 +76,7 @@ html:not(.vb-touch-mode) body[data-titanfall="titan"] .vb-career-badge { top: 24
   html:not(.vb-touch-mode) body[data-titanfall="titan"] #killfeed > :nth-child(n+4) { display: none; }
 }
 @media (orientation: portrait) {
-  /* Touch keeps the kill feed hidden (touch-controls.css); the badge clears the AT chip and the CORE tile. */
+  /* The badge clears the AT chip and the CORE tile (the touch kill feed sits below it). */
   .vb-touch-mode body[data-titanfall="pilot"] .vb-career-badge { top: calc(max(10px, env(safe-area-inset-top)) + 156px); }
   .vb-touch-mode body[data-titanfall="titan"] .vb-career-badge { top: calc(max(10px, env(safe-area-inset-top)) + 162px); right: max(12px, env(safe-area-inset-right)); }
 }
@@ -699,6 +699,12 @@ body[data-titanfall-wrist] .tf-hud .tf-tactical { display: none !important; }
    keeps the weapon, core gauge, health arc and the doomed / eject chip above the button row. */
 .vb-touch-mode .tf-titan :is(.tf-abilities, .tf-smoke, .tf-dash) { display: none; }
 .vb-touch-mode .tf-top { top: max(10px, env(safe-area-inset-top)); }
+/* Touch: the score bar opens the scoreboard (the chevron sits inside its clipped shape). */
+.vb-touch-mode .tf-top .tf-clock span::after { content: ' \25BE'; color: var(--tf-amber); }
+@media (orientation: portrait) {
+  /* Below the AT chip, the CORE tile and the career badge. */
+  .vb-touch-mode body[data-titanfall]:has(#hud) #killfeed { top: calc(max(10px, env(safe-area-inset-top)) + 196px); }
+}
 .vb-touch-mode .tf-doom {
   top: auto;
   right: auto;

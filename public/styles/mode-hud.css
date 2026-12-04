@@ -96,6 +96,13 @@
 #player-status-strip .vb-player-status-card { display: flex; min-width: 0; width: 10px; padding: 0; background: none; border: 0; clip-path: none; box-shadow: none; }
 #player-status-strip .vb-player-status-dot { font-size: 10px; color: var(--status-team); text-shadow: none; }
 
+/* Touch-only header leader and the close button of a tapped-open board. */
+.vb-match-leader, .vb-scoreboard-close { display: none; }
+#scoreboard.is-touch-open .vb-scoreboard-close {
+  display: grid; place-items: center; flex: 0 0 auto; width: 44px; height: 40px; margin: 0; padding: 0;
+  border: 0; background: none; color: #fff; font: 600 17px/1 var(--font-ui); cursor: pointer; pointer-events: auto;
+}
+
 :is(#scoreboard, #match-result-scoreboard).vb-mode-scoreboard {
   box-sizing: border-box; top: 50%; min-width: 0; width: min(620px, calc(100vw - 24px));
   max-width: none; max-height: calc(100dvh - 100px); padding: 20px;
@@ -147,6 +154,37 @@
 .vb-touch-mode #match-header .vb-match-mode-chip { font-size: 9px; }
 .vb-touch-mode #match-header:is([data-mode="fun"], [data-mode="gungame"]) .vb-match-center { gap: 10px; }
 .vb-touch-mode #match-header .vb-match-team { gap: 2px; }
+
+/* Touch: the header opens the scoreboard, shown by a list glyph and a chevron tab. */
+.vb-touch-mode #match-header[data-scoreboard-toggle] { min-height: 34px; padding-left: 28px; padding-right: 12px; }
+.vb-touch-mode #match-header[data-scoreboard-toggle]::before {
+  content: ''; position: absolute; left: 10px; top: 50%; width: 11px; height: 10px; margin-top: -5px;
+  background:
+    repeating-linear-gradient(var(--amber) 0 2px, transparent 2px 4px) left / 2px 100% no-repeat,
+    repeating-linear-gradient(var(--amber) 0 2px, transparent 2px 4px) right / 7px 100% no-repeat;
+}
+.vb-touch-mode #match-header[data-scoreboard-toggle]::after {
+  content: ''; position: absolute; left: 50%; top: 100%; width: 28px; height: 9px; margin-left: -14px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='9'%3E%3Cpath d='M0 0h28l-6 9H6z' fill='%230b1014' fill-opacity='.79'/%3E%3Cpath d='M10 2.2l4 3.4 4-3.4' fill='none' stroke='%23ffb224' stroke-width='1.7'/%3E%3C/svg%3E") no-repeat;
+}
+/* The Bastion header already fills a phone: the chevron alone, no extra width for the glyph. */
+.vb-touch-mode #match-header[data-scoreboard-toggle][data-mode="bastion"] { padding-left: 8px; padding-right: 8px; }
+.vb-touch-mode #match-header[data-scoreboard-toggle][data-mode="bastion"]::before { display: none; }
+/* Free-for-all races: mode | own standing | leader in one row. */
+.vb-touch-mode #match-header:is([data-mode="fun"], [data-mode="gungame"], [data-mode="chaos"]) .vb-match-center { flex-direction: row; align-items: center; gap: 9px; }
+.vb-touch-mode #match-header .vb-match-leader:not([hidden]) { display: flex; align-items: baseline; gap: 5px; font-size: 12px; letter-spacing: .04em; white-space: nowrap; }
+.vb-touch-mode #match-header:is([data-mode="fun"], [data-mode="gungame"], [data-mode="chaos"]) :is(.vb-match-clock-box, .vb-match-leader) { padding-left: 9px; border-left: 1px solid #ffb22470; }
+.vb-touch-mode #match-header .vb-match-phase-label { font-size: 12px; }
+.vb-match-leader-label { color: var(--sub); font-size: 10px; }
+.vb-match-leader-name { max-width: 11ch; overflow: hidden; text-overflow: ellipsis; color: var(--txt); }
+.vb-match-leader-name:empty { display: none; }
+.vb-match-leader-score { color: var(--amber-hi); font-weight: 700; }
+@media (orientation: portrait) and (max-width: 640px) {
+  /* Narrow phones: the leader takes a second line under the own standing. */
+  /* A grid, not a wrapping row: the header's max-content width then follows the wider line. */
+  .vb-touch-mode #match-header:is([data-mode="fun"], [data-mode="gungame"], [data-mode="chaos"]) .vb-match-center { display: grid; grid-template-columns: auto auto; justify-content: center; justify-items: center; gap: 3px 9px; }
+  .vb-touch-mode #match-header:is([data-mode="fun"], [data-mode="gungame"], [data-mode="chaos"]) .vb-match-leader:not([hidden]) { grid-column: 1 / -1; padding-left: 0; border-left: 0; }
+}
 
 /* Round-result design reference: docs/design/round-result/a-wide-debrief.png. */
 .vb-match-result { pointer-events: auto; padding: 12px; box-sizing: border-box; }

@@ -8,7 +8,7 @@ import {
   formatClock,
   vitalsDock,
 } from './hud-support.js';
-import { MODE_TITLES, gunLevel, rankPlayers } from './mode-presentation.js';
+import { MODE_TITLES, gunLevel, matchLeader, rankPlayers } from './mode-presentation.js';
 import { MatchResultOverlay } from './match-result-overlay.js';
 import { PlayerStatusStrip } from './player-status-strip.js';
 
@@ -106,6 +106,8 @@ export class MatchHud {
 
     const matchHeader = el('div', 'vb-match-header', hud, 'match-header');
     m.header = matchHeader;
+    // Touch: tapping the header opens the scoreboard (GameplayHud.touchTap).
+    matchHeader.dataset.scoreboardToggle = '';
 
     const alphaBlock = el('div', 'vb-match-team vb-team-alpha', matchHeader, 'match-team-alpha');
     const alphaLeft = el('div', 'vb-team-details', alphaBlock);
@@ -132,6 +134,14 @@ export class MatchHud {
     clock.textContent = '0:00';
     const phaseLabel = el('div', 'vb-match-phase-label', clockBox, 'match-phase-label');
     phaseLabel.textContent = 'PREP PHASE';
+
+    // Free-for-all leader (styled for touch only, where no scoreboard key exists).
+    const leader = el('div', 'vb-match-leader', centerBlock, 'match-leader');
+    leader.hidden = true;
+    m.leader = leader;
+    m.leaderLabel = el('span', 'vb-match-leader-label', leader);
+    m.leaderName = el('span', 'vb-match-leader-name', leader);
+    m.leaderScore = el('b', 'vb-match-leader-score', leader);
 
     const bombBanner = el('div', 'vb-match-bomb-banner', centerBlock, 'match-bomb-banner');
     bombBanner.style.display = 'none';
@@ -278,6 +288,16 @@ export class MatchHud {
         setText(m.phaseLabel, `${rank >= 0 ? `#${rank + 1} · ` : ''}${selfRow?.kills | 0} KILLS`);
       }
       setData(m.phaseLabel, 'compact', m.phaseLabel.textContent);
+    }
+
+    if (m.leader) {
+      const lead = matchLeader(this._latestPlayers, curMode, selfRow?.id);
+      if (m.leader.hidden !== !lead) m.leader.hidden = !lead;
+      if (lead) {
+        setText(m.leaderLabel, lead.self ? 'YOU LEAD' : 'LEAD');
+        setText(m.leaderName, lead.self ? '' : lead.name);
+        setText(m.leaderScore, lead.score);
+      }
     }
 
     if (curMode === 'duel') {

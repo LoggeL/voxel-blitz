@@ -62,6 +62,20 @@ const GRENADE_READIED_MS = 1200;
 const GRENADE_PINBACK_MS = 700;
 const noop = () => {};
 
+/** Minimum touch target of the match header (and the Conquest / Titanfall score bars) that opens the board. */
+const TOUCH_HEADER_HIT_PX = 44;
+
+/** True when (x, y) lands on a visible `[data-scoreboard-toggle]` bar, grown to a thumb-sized target. */
+function onScoreboardToggle(x, y) {
+  for (const node of document.querySelectorAll('[data-scoreboard-toggle]')) {
+    const rect = node.getBoundingClientRect();
+    if (!(rect.width > 0) || getComputedStyle(node).visibility === 'hidden') continue;
+    const grow = Math.max(6, (TOUCH_HEADER_HIT_PX - rect.height) / 2);
+    if (x >= rect.left - 6 && x <= rect.right + 6 && y >= rect.top - grow && y <= rect.bottom + grow) return true;
+  }
+  return false;
+}
+
 function clearBag(bag) {
   for (const key of Object.keys(bag)) delete bag[key];
 }
@@ -91,6 +105,7 @@ export class GameplayHud {
     this.scoreboard = new Scoreboard();
     this.scoreboardMatch = null;
     this.scoreboardSelfId = null;
+    this.touchScoreboardOpen = false;
 
     this.compassRAF = 0;
     this.ringOn = false;
@@ -286,6 +301,13 @@ export class GameplayHud {
     d.dmglayer = el('div', '', hud, 'dmglayer');
 
     d.sb = this.scoreboard.build(hud);
+    this.touchScoreboardOpen = false;
+    // Shown only while a tap opened the board; a held key or pad button needs no close button.
+    d.sbClose = el('button', 'vb-scoreboard-close', this.scoreboard.heading);
+    d.sbClose.type = 'button';
+    d.sbClose.textContent = '\u2715';
+    d.sbClose.setAttribute('aria-label', 'Close scoreboard');
+    d.sbClose.addEventListener('click', () => this.setTouchScoreboard(false));
 
     d.hitmarker = el('div', '', hud, 'hitmarker');
     d.lowhp = el('div', '', hud, 'lowhp-vignette');
@@ -830,6 +852,37 @@ export class GameplayHud {
     sb.style.display = on ? 'block' : 'none';
     // Mode layers above #hud (Conquest markers, minimap, ring) step aside while it is held.
     sb.classList.toggle('is-open', !!on);
+    if (!on) {
+      this.touchScoreboardOpen = false;
+      sb.classList.toggle('is-touch-open', false);
+    }
+  }
+
+  /**
+   * Touch has no scoreboard key: a tap on the match header opens the board and it
+   * stays until a tap outside it, on its close button, or on the header again.
+   */
+  setTouchScoreboard(on) {
+    const sb = this.dom.sb;
+    if (!sb) return;
+    this.setScoreboard(on);
+    this.touchScoreboardOpen = !!on;
+    sb.classList.toggle('is-touch-open', !!on);
+    if (!on) return;
+    // Long boards scroll: start with the own row in view.
+    const own = sb.querySelector?.('tr.vb-me');
+    if (!own) return;
+    sb.scrollTop = 0;
+    const box = sb.getBoundingClientRect();
+    const row = own.getBoundingClientRect();
+    if (row.bottom > box.bottom) sb.scrollTop = row.top - box.top - box.height / 2;
+  }
+
+  /** A short touch tap on the world (not on a button). Returns true when it opened or closed the board. */
+  touchTap(x, y) {
+    if (!this.touchScoreboardOpen && !onScoreboardToggle(x, y)) return false;
+    this.setTouchScoreboard(!this.touchScoreboardOpen);
+    return true;
   }
 
   setTelemetry(frameDt, stats, atMs, frameStats = null) {

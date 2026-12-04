@@ -736,6 +736,11 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
 .vb-touch-mode .vb-conquest-hud { --cq-minimap: 104px; }
 /* Phones: one 44 px row between the pause button and the HP / ammo cards (top + 54 px), at most 262 px wide. */
 .vb-touch-mode .cq-top { top: max(10px, env(safe-area-inset-top)); grid-template-columns: 62px auto 62px; gap: 6px; padding: 4px 6px 4px; }
+/* Touch: the bar opens the scoreboard, shown by a chevron tab. */
+.vb-touch-mode .cq-top[data-scoreboard-toggle]::after {
+  content: ''; position: absolute; left: 50%; top: 100%; width: 28px; height: 9px; margin-left: -14px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='9'%3E%3Cpath d='M0 0h28l-6 9H6z' fill='%23090f14' fill-opacity='.86'/%3E%3Cpath d='M10 2.2l4 3.4 4-3.4' fill='none' stroke='%23ffb224' stroke-width='1.7'/%3E%3C/svg%3E") no-repeat;
+}
 .vb-touch-mode .cq-team { gap: 2px; }
 .vb-touch-mode .cq-team-name { font-size: 9px; letter-spacing: 0.4px; }
 .vb-touch-mode .cq-tickets { font-size: 17px; }
@@ -996,7 +1001,12 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
   top: calc(max(10px, env(safe-area-inset-top)) + 70px);
   max-height: calc(100dvh - max(10px, env(safe-area-inset-top)) - 80px);
 }
-body:has(#scoreboard.is-open[data-mode="conquest"]) :is(.vb-conquest-hud :is(.cq-world, .cq-reticles, .cq-ring, .cq-ticker, .cq-minimap, .cq-squad, .cq-order, .cq-radio, .cq-rose, .cq-vehicle, .cq-view, .cq-interact, .cq-map-hint, .cq-banner, .cq-lock, .cq-lock-bearing, .cq-restricted, .cq-spot-flash, .cq-hit-callout), .vb-touch-controls > :not(.vb-touch-pause)) { visibility: hidden; }
+/* Seated, the hull panel takes the top-right corner: the touch kill feed moves beside pause. */
+.vb-touch-mode body[data-vehicle-seated="true"] #killfeed { left: calc(max(12px, env(safe-area-inset-left)) + 52px); right: auto; align-items: flex-start; }
+@media (orientation: portrait) {
+  .vb-touch-mode body[data-vehicle-seated="true"]:has(#hud) #killfeed { top: calc(max(10px, env(safe-area-inset-top)) + 216px); left: auto; right: max(12px, env(safe-area-inset-right)); align-items: flex-end; }
+}
+body:has(#scoreboard.is-open[data-mode="conquest"]) :is(.vb-conquest-hud :is(.cq-world, .cq-reticles, .cq-ring, .cq-ticker, .cq-minimap, .cq-squad, .cq-order, .cq-radio, .cq-rose, .cq-vehicle, .cq-view, .cq-interact, .cq-map-hint, .cq-banner, .cq-lock, .cq-lock-bearing, .cq-restricted, .cq-spot-flash, .cq-hit-callout), .vb-touch-controls > :not(.vb-touch-pause, .vb-touch-look-zone)) { visibility: hidden; }
 /* Phone portrait board: drop the ping column and tighten cells so names stay on one line. */
 @media (max-width: 520px) {
   #scoreboard.vb-mode-scoreboard[data-mode="conquest"] { min-width: 0; width: calc(100vw - 20px); max-width: none; padding: 12px 8px 14px; }

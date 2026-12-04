@@ -142,7 +142,7 @@ export class CombatHudController {
     return this.names.get(key) ?? (key.startsWith('struct-') ? 'SENTRY' : key);
   }
 
-  killfeed(ev) {
+  killfeed(ev, selfId = null) {
     const kf = this.dom.kf;
     if (!kf || !ev || this._disposed) return;
     // Titanfall attrition minions (ids `tfg<n>`): minion-on-minion kills stay out of the feed.
@@ -151,6 +151,9 @@ export class CombatHudController {
     const classes = ['kf-row'];
     if (ev.hs) classes.push('kf-hs');
     if (ev.ns) classes.push('kf-no-scope');
+    // The own kills and deaths stand out in the short touch feed.
+    if (selfId != null && String(ev.killer) === String(selfId)) classes.push('kf-own-kill');
+    if (selfId != null && String(ev.victim) === String(selfId)) classes.push('kf-own-death');
     const row = el('div', classes.join(' '));
     const killer = el('b', '', row);
     killer.textContent = this.nameFor(ev.killer);

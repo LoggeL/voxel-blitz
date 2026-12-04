@@ -225,5 +225,33 @@ const actions = ctx => [...visibleTouchActions(ctx)].sort();
   assert.equal(hiddenAt(EXIT_PROMPT_MS + 3), false, 'a new seat shows it again');
 }
 
+/* ------------------- touch scoreboard: look-zone taps, masked controls */
+
+{
+  const taps = [], looks = [];
+  const touch = new TouchControls({ documentRef: document, onTap: (x, y) => taps.push([x, y]), onLook: (dx, dy) => looks.push([dx, dy]) });
+  touch.mount(document.body); touch.setEnabled(true);
+  const swipe = (from, to) => {
+    for (const [type, [x, y]] of [['pointerdown', from], ['pointermove', to], ['pointerup', to]]) {
+      touch.dom.look.dispatchEvent({ type, pointerId: 21, clientX: x, clientY: y, preventDefault() {} });
+    }
+  };
+  touch.setContext({ ...infantry, conquest: true });
+  swipe([420, 30], [422, 31]);
+  assert.deepEqual(taps, [[420, 30]], 'a still tap on the look zone reaches the HUD (match header)');
+  swipe([100, 100], [170, 100]);
+  assert.equal(taps.length, 1, 'a look drag is not a tap');
+  assert.ok(looks.length >= 2);
+  const board = { ...infantry, conquest: true, scoreboardOpen: true };
+  assert.equal(visibleTouchActions(board).size, 0, 'the open scoreboard hides every thumb button');
+  touch.setContext(board);
+  const turned = looks.length;
+  swipe([100, 100], [170, 100]);
+  assert.equal(looks.length, turned, 'dragging over the board never turns the camera');
+  swipe([40, 300], [40, 300]);
+  assert.equal(taps.length, 2, 'a tap beside the board still reaches the HUD to close it');
+  touch.dispose();
+}
+
 dom.restore();
 console.log('Conquest vehicle touch: per-seat buttons, seat cycle, view cycle, countermeasure, map and spot routing, seat-change release, MORTAR passed');

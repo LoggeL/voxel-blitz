@@ -151,6 +151,10 @@ export class HUD {
   }
   setState(state) { return this.gameplay.setState(state); }
   setScoreboard(visible) { return this.gameplay.setScoreboard(visible); }
+  /** Touch tap on the world: opens the scoreboard from the match header, or closes it again. */
+  touchTap(x, y) { return this.gameplay.touchTap(x, y); }
+  closeTouchScoreboard() { return this.gameplay.setTouchScoreboard(false); }
+  get touchScoreboardOpen() { return this.gameplay.touchScoreboardOpen; }
   setTelemetry(frameDt, stats, atMs, frameStats = null) {
     this.settings.connection.frame(atMs, this.settingsOpen);
     if (this.settingsOpen) this.settings.frameRate.update(frameStats);
@@ -159,7 +163,7 @@ export class HUD {
   setScope(visible) { return this.gameplay.setScope(visible); }
 
   bodyIdentified(event) { if (this._tttKillfeedHidden) return this.combat.bodyIdentified(event); }
-  killfeed(event) { if (!this._tttKillfeedHidden) return this.combat.killfeed(event); }
+  killfeed(event) { if (!this._tttKillfeedHidden) return this.combat.killfeed(event, this.gameplay.scoreboardSelfId); }
   hitmark(headshot) { return this.combat.hitmark(headshot); }
   powerup(event) { return this.gameplay.powerups.collected(event); }
   clearPowerups() { return this.gameplay.powerups.reset(); }

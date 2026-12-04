@@ -214,7 +214,7 @@
 .vb-touch-controls.is-left-handed .vb-touch-pin-back { right: auto; left: var(--touch-edge-x); }
 
 /* Remove desktop ornaments and keyboard-only hints from mobile play. */
-.vb-touch-mode :is(#compass, #player-status-strip, #weapon-icon, #killfeed, .vb-breath-hint, .vb-interaction-hint, #hud-buy-prompt, #match-map-chip) { display: none !important; }
+.vb-touch-mode :is(#compass, #player-status-strip, #weapon-icon, .vb-breath-hint, .vb-interaction-hint, #hud-buy-prompt, #match-map-chip) { display: none !important; }
 /* Compact Ready Card: icon plus count only, left of the ammo readout. The HUD marks
    the parts it keeps with data-touch-compact; key badges, name and pouch dots drop. */
 .vb-touch-mode #grenade-count {
@@ -285,7 +285,7 @@
 .vb-touch-mode #interaction-bar { bottom: calc(max(20px, env(safe-area-inset-bottom)) + 200px); width: min(260px, calc(100vw - 40px)); }
 
 .vb-touch-mode .vb-match-center { order: 0; width: auto; margin: 0; gap: 1px; }
-.vb-touch-mode #match-header:is([data-mode="fun"], [data-mode="training"]) .vb-match-clock-box { display: none; }
+.vb-touch-mode #match-header[data-mode="training"] .vb-match-clock-box { display: none; }
 .vb-touch-mode .vb-match-bomb-banner { font-size: 8px; letter-spacing: 0; padding: 1px 2px; margin: 0; border: 0; }
 .vb-touch-mode .vb-run-hud { top: 128px; left: max(12px, env(safe-area-inset-left)); min-width: 0; max-width: 210px; padding: 8px; border: 0; border-radius: 6px; box-shadow: none; }
 .vb-touch-mode .vb-run-hint { font-size: 9px; letter-spacing: 0; }
@@ -307,3 +307,85 @@
 @media (orientation: landscape) and (max-height: 480px) {
   .vb-touch-medkit { --touch-column: calc(var(--touch-fire) + var(--touch-button) + 24px); }
 }
+
+/* Kill feed: the two newest rows in the free top-right corner, weapon icons instead of names. */
+.vb-touch-mode #killfeed {
+  top: max(10px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  gap: 4px;
+  max-width: calc(50vw - 160px - env(safe-area-inset-right));
+}
+.vb-touch-mode #killfeed > :nth-child(n+3) { display: none; }
+.vb-touch-mode .kf-row {
+  max-width: 100%;
+  min-height: 22px;
+  gap: 6px;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  border: 0;
+  border-radius: 4px;
+  background: #0b0e12b8;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.vb-touch-mode .kf-row > :not(.kf-weapon) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vb-touch-mode .kf-row.kf-own-kill { background: #33250bd9; box-shadow: inset 2px 0 var(--amber); }
+.vb-touch-mode .kf-row.kf-own-death { background: #3a1016d9; box-shadow: inset 2px 0 var(--danger); }
+.vb-touch-mode .kf-row .kf-weapon { flex: 0 0 auto; min-width: 0; padding: 0; border: 0; background: none; }
+/* Light silhouettes: the dark weapon renders vanish at this size. */
+.vb-touch-mode .kf-weapon-icon { width: 34px; height: 14px; filter: brightness(0) invert(0.9) drop-shadow(0 1px 1px #000a); }
+.vb-touch-mode .kf-grenade-icon { width: 14px; height: 14px; }
+.vb-touch-mode .kf-row:not(.kf-vehicle-destroyed) :is(.kf-weapon-name, .kf-marker) { display: none; }
+.vb-touch-mode .kf-row.kf-body-found { flex-wrap: wrap; justify-content: flex-end; row-gap: 0; white-space: normal; text-align: right; }
+@media (orientation: landscape) {
+  /* Bastion's header is far wider than the other modes'. */
+  .vb-touch-mode #hud[data-mode="bastion"] #killfeed { max-width: calc(50vw - 240px - env(safe-area-inset-right)); }
+}
+@media (orientation: portrait) {
+  /* No room beside the header: below the health / ammo row and the career badge. */
+  .vb-touch-mode #killfeed { top: calc(max(10px, env(safe-area-inset-top)) + 146px); max-width: min(240px, calc(100vw - 188px)); }
+  .vb-touch-mode body:has(#charge-meter.is-visible) #killfeed { top: calc(max(10px, env(safe-area-inset-top)) + 178px); }
+}
+
+/* Scoreboard: opened by tapping the match header, it hangs below it and scrolls; only pause stays. */
+.vb-touch-mode #scoreboard.vb-mode-scoreboard {
+  top: calc(max(10px, env(safe-area-inset-top)) + 54px);
+  transform: translateX(-50%);
+  max-height: calc(100dvh - max(10px, env(safe-area-inset-top)) - 62px);
+  padding: 0 10px 8px;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+}
+.vb-touch-mode #scoreboard .vb-scoreboard-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 40px;
+  margin: 0 -10px 4px;
+  padding: 2px 4px 2px 12px;
+  border-bottom: 1px solid #ffb22455;
+  background: #0b1014;
+}
+.vb-touch-mode #scoreboard .vb-scoreboard-heading h2 { font-size: 14px; }
+.vb-touch-mode #scoreboard .vb-scoreboard-heading > span { margin-left: auto; font-size: 9px; }
+.vb-touch-mode #scoreboard.vb-mode-scoreboard th { padding: 3px 6px; font-size: 9px; }
+.vb-touch-mode #scoreboard.vb-mode-scoreboard td { padding: 5px 6px; font-size: 12px; }
+.vb-touch-mode #scoreboard.vb-mode-scoreboard td.vb-sb-ping { white-space: nowrap; }
+.vb-touch-mode #scoreboard.vb-mode-scoreboard tr.vb-me td { color: var(--amber-hi); background: #ffb2241f; }
+.vb-touch-mode #scoreboard .vb-scoreboard-team + .vb-scoreboard-team { margin-top: 8px; }
+.vb-touch-mode #scoreboard .vb-sb-team-heading { margin-bottom: 2px; padding: 4px 8px; font-size: 12px; }
+@media (orientation: landscape) {
+  /* Two teams side by side, so a full roster fits a short screen. */
+  .vb-touch-mode #scoreboard.vb-mode-scoreboard:is([data-mode="tdm"], [data-mode="snd"], [data-mode="titanfall"]) { width: min(800px, calc(100vw - 24px)); }
+  .vb-touch-mode #scoreboard:is([data-mode="tdm"], [data-mode="snd"], [data-mode="titanfall"]) #scores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+  .vb-touch-mode #scoreboard:is([data-mode="tdm"], [data-mode="snd"], [data-mode="titanfall"]) .vb-scoreboard-team { margin: 0; }
+}
+/* A tapped-open board rises above the thumb controls so it can be scrolled and closed. */
+.vb-touch-mode body:has(#scoreboard.is-touch-open) #hud { z-index: calc(var(--z-menu) - 5); }
+.vb-touch-mode body:has(#scoreboard.is-open) #killfeed { visibility: hidden; }

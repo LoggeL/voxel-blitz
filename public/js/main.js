@@ -1239,6 +1239,11 @@ class Game {
     ctx.grenadeReady = this.activeGrenadeIndex();
     ctx.grenadePowerIndex = this.input.getGrenadePowerIndex?.();
     ctx.pouchOpen = this.grenadePouch.open;
+    // The tapped-open scoreboard is modal (only pause stays) and gives way to any other screen.
+    if (this.hud.touchScoreboardOpen && (this.hud.settingsOpen || this.hud.isBuyMenuOpen?.() || this.matchState?.phase === 'post')) {
+      this.hud.closeTouchScoreboard();
+    }
+    ctx.scoreboardOpen = !!this.hud.touchScoreboardOpen;
     // Conquest MAP, SPOT, DEPLOY, SEAT and FLARES/SMOKE buttons. ctx persists, so the
     // fallback lists every key: a missing one would keep a stale value.
     Object.assign(ctx, this.conquestHud ? this.conquestHud.touchContextFields() : { conquest: false, deployOpen: false, deployValid: true,

@@ -11,7 +11,7 @@ export const TOUCH_MOVE_THRESHOLD = 0.2;
 export const TOUCH_SPRINT_THRESHOLD = 0.86;
 /** Slop around the PIN BACK chip so a lift at its edge still cancels. */
 const PIN_BACK_SLOP_PX = 10;
-/** A look-zone lift within this travel counts as a tap (closes the open pouch). */
+/** A look-zone lift within this travel counts as a tap (closes the open pouch, or goes to the HUD). */
 const TAP_TRAVEL_PX = 12;
 
 function clamp(value, min, max) {
@@ -131,13 +131,13 @@ const AIRCRAFT_TYPES = new Set(['helicopter', 'transport', 'plane']);
 /**
  * Which touch buttons a gameplay context earns. Null context (menu, dead, spectating)
  * shows nothing but pause; a wheelOpen or pouchOpen context keeps only pause while a
- * radial is up (the grenade pouch draws its own slots). Pure so the rule is
- * contract-testable without DOM.
+ * radial is up (the grenade pouch draws its own slots), as does scoreboardOpen. Pure
+ * so the rule is contract-testable without DOM.
  */
 function visibleTouchMask(context) {
   // The Conquest deploy screen replaces every gameplay control with one DEPLOY button.
   if (context?.deployOpen === true) return ACTION_BITS.deploy;
-  if (!context || context.alive === false || context.wheelOpen || context.pouchOpen) return 0;
+  if (!context || context.alive === false || context.wheelOpen || context.pouchOpen || context.scoreboardOpen) return 0;
   let mask = ACTION_BITS.jump;
   const conquest = context.conquest === true ? ACTION_BITS.bigMap | ACTION_BITS.spot | ACTION_BITS.comms : 0;
   const titanfall = context.titanfall && typeof context.titanfall === 'object' ? context.titanfall : null;
@@ -222,6 +222,7 @@ export class TouchControls {
     onHold = () => {},
     onPulse = () => {},
     onPause = () => {},
+    onTap = () => {},
     onConquest = null,
   } = {}) {
     this.document = documentRef;
@@ -231,6 +232,7 @@ export class TouchControls {
     this.onHold = onHold;
     this.onPulse = onPulse;
     this.onPause = onPause;
+    this.onTap = onTap;
     this.root = null;
     this.dom = {};
     this.enabled = false;
@@ -293,7 +295,7 @@ export class TouchControls {
       this._visibilityMask = mask;
     }
     this._context = next;
-    const canMove = !next?.vehicleSeated || vehicleCanDrive(next);
+    const canMove = !next?.scoreboardOpen && (!next?.vehicleSeated || vehicleCanDrive(next));
     if (!canMove && this._movePointer !== null) {
       this._resetMove();
       this.onMove?.({x:0,y:0,magnitude:0});
@@ -302,7 +304,7 @@ export class TouchControls {
       this.dom.move.hidden = !canMove;
       this.dom.move.setAttribute('aria-hidden', canMove ? 'false' : 'true');
     }
-    const flying = next?.vehicleSeated && canMove && AIRCRAFT_TYPES.has(next.vehicleType);
+    const flying = next?.vehicleSeated && vehicleCanDrive(next) && AIRCRAFT_TYPES.has(next.vehicleType);
     this.root?.classList.toggle('is-aircraft', !!flying);
     if (this.root) this.root.dataset.vehicleType = next?.vehicleSeated ? next.vehicleType || '' : '';
     for (const action of changed) {
@@ -602,7 +604,7 @@ export class TouchControls {
     const zone = this.dom.move;
     const base = this.dom.moveBase;
     const update = (event) => {
-      if (!this.enabled || event.pointerId !== this._movePointer || !this._moveCenter ||
+      if (!this.enabled || event.pointerId !== this._movePointer || !this._moveCenter || this._context?.scoreboardOpen ||
           (this._context?.vehicleSeated && !vehicleCanDrive(this._context))) return;
       event.preventDefault();
       const vector = joystickVector(
@@ -624,7 +626,7 @@ export class TouchControls {
       this.onMove({ x: 0, y: 0, magnitude: 0 });
     };
     this._listen(zone, 'pointerdown', (event) => {
-      if (!this.enabled || this._spectating || this._movePointer !== null ||
+      if (!this.enabled || this._spectating || this._movePointer !== null || this._context?.scoreboardOpen ||
           (this._context?.vehicleSeated && !vehicleCanDrive(this._context))) return;
       event.preventDefault();
       this._movePointer = event.pointerId;
@@ -658,10 +660,14 @@ export class TouchControls {
       this._lookPoint = null;
       this._lookTap = null;
       zone.classList.remove('is-engaged');
+      if (!tap || event.type !== 'pointerup' || !this.enabled
+          || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > TAP_TRAVEL_PX) return;
       // Tapping outside the open pouch closes it (the 'pouch' pulse toggles it).
-      if (tap && event.type === 'pointerup' && this.enabled && this._context?.pouchOpen
-          && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= TAP_TRAVEL_PX) {
-        this.onPulse('pouch');
+      if (tap.pouch) {
+        if (this._context?.pouchOpen) this.onPulse('pouch');
+      } else {
+        // Any other tap goes to the HUD: the match header opens the scoreboard.
+        this.onTap(tap.x, tap.y);
       }
     };
     this._listen(zone, 'pointerdown', (event) => {
@@ -669,7 +675,7 @@ export class TouchControls {
       event.preventDefault();
       this._lookPointer = event.pointerId;
       this._lookPoint = { x: event.clientX, y: event.clientY };
-      this._lookTap = this._context?.pouchOpen ? { x: event.clientX, y: event.clientY } : null;
+      this._lookTap = { x: event.clientX, y: event.clientY, pouch: !!this._context?.pouchOpen };
       zone.classList.add('is-engaged');
       this._capture(zone, event);
     });
@@ -688,7 +694,8 @@ export class TouchControls {
     const dy = clamp(event.clientY - point.y, -LOOK_DELTA_CLAMP_PX, LOOK_DELTA_CLAMP_PX);
     point.x = event.clientX;
     point.y = event.clientY;
-    if (dx !== 0 || dy !== 0) this.onLook(dx, dy);
+    // A drag over the open scoreboard never turns the camera.
+    if ((dx !== 0 || dy !== 0) && !this._context?.scoreboardOpen) this.onLook(dx, dy);
   }
 
   _setPressed(button, action, held) {

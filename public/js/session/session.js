@@ -267,6 +267,7 @@ export class Session {
       },
     });
     this.input.setPauseHandler?.(() => this._gameplayUi.pauseFromKeyboard());
+    this.input.setTouchTapHandler?.((x, y) => this.hud.touchTap?.(x, y));
 
     this.input.setGameplayEnabled(false);
 

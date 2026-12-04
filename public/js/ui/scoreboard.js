@@ -25,6 +25,7 @@ export class Scoreboard {
     this.voteCells = new Map();
     this.root.style.display = 'none';
     const header = el('div', 'vb-scoreboard-heading', this.root);
+    this.heading = header;
     this.title = el('h2', '', header);
     this.context = el('span', '', header);
     this.body = el('div', '', this.root, bodyId);

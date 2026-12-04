@@ -145,6 +145,7 @@ export class Input {
     this._vehicleSeatKey = '';
     this._padSeatTriggerBlocked = false;
     this._pauseHandler = null;
+    this._touchTapHandler = null;
     this._accDX = 0;          // pending scaled look delta (radians)
     this._accDY = 0;
     // The pointer (mouse/trackpad) share of _accDX/_accDY. Mouse flight turns only
@@ -338,6 +339,11 @@ export class Input {
 
   setPauseHandler(handler) {
     this._pauseHandler = typeof handler === 'function' ? handler : null;
+  }
+
+  /** Short touch taps on the world, as (clientX, clientY), for tappable HUD readouts. */
+  setTouchTapHandler(handler) {
+    this._touchTapHandler = typeof handler === 'function' ? handler : null;
   }
 
   requestLock() {
@@ -1539,6 +1545,7 @@ export class Input {
     }
     this.onLockChange = null;
     this._pauseHandler = null;
+    this._touchTapHandler = null;
     this._touchControls?.dispose();
     this._touchControls = null;
     this._locked = false;
@@ -1563,6 +1570,9 @@ export class Input {
       onPulse: (action) => this._onTouchPulse(action),
       onPause: () => {
         if (this._gameplayEnabled || this._spectatorEnabled) this._pauseHandler?.();
+      },
+      onTap: (x, y) => {
+        if ((this._gameplayEnabled || this._spectatorEnabled) && !this._wheelOpen) this._touchTapHandler?.(x, y);
       },
     });
     this._touchControls.mount(document.body);
