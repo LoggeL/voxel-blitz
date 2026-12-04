@@ -28,6 +28,9 @@ import {
 } from '../input-settings.js';
 import { buildMenuShell, setMenuBackdrop, disposeMenuBackdrop } from './menu-chrome.js';
 
+const LEAVE_CONFIRM_MS = 4000;
+const LEAVE_PROMPT = 'PRESS ESC AGAIN TO LEAVE';
+
 const NOOP = () => {};
 const QUICK_PLAY_BOTS = 5;
 
@@ -470,6 +473,13 @@ export class MenuLobbyController {
         if (this.host.isBuyMenuOpen()) return;
         if (event.key === 'Escape') {
           event.preventDefault();
+          // A held key must not count as the confirming second press.
+          if (event.repeat) return;
+          if (!this._leaveTimer) {
+            this._armLeave();
+            return;
+          }
+          this._disarmLeave();
           if (this._lobbyCallbacks && typeof this._lobbyCallbacks.onLeave === 'function') {
             this._lobbyCallbacks.onLeave();
           }
@@ -486,6 +496,7 @@ export class MenuLobbyController {
     if (this.host.isBuyMenuOpen()) this.host.toggleBuyMenu(false);
     else this.host.closeBuyMenuDirect();
 
+    this._disarmLeave();
     this._lobbyCallbacks = { onReady, onStart, onLeave, onConfigure, onTeam, onBotDifficulty };
     this.navigation?.open(this, () => this._lobbyCallbacks?.onLeave?.());
     const menu = document.getElementById('menu');
@@ -572,7 +583,31 @@ export class MenuLobbyController {
     }
   }
 
+  /** Esc is easy to hit by accident, so the first press only asks. */
+  _armLeave() {
+    const button = this.lobbyDom.leaveBtn;
+    if (!button) return;
+    button.textContent = 'LEAVE?';
+    button.classList.add('is-armed');
+    this.showLobbyStatus(LEAVE_PROMPT, 'err');
+    this._leaveTimer = setTimeout(() => this._disarmLeave(), LEAVE_CONFIRM_MS);
+  }
+
+  _disarmLeave() {
+    if (!this._leaveTimer) return;
+    clearTimeout(this._leaveTimer);
+    this._leaveTimer = null;
+    const button = this.lobbyDom.leaveBtn;
+    if (button) {
+      button.textContent = 'LEAVE';
+      button.classList.remove('is-armed');
+    }
+    // A newer copy or launch message stays.
+    if (this.lobbyDom.status?.textContent === LEAVE_PROMPT) this.showLobbyStatus('');
+  }
+
   hideLobby() {
+    this._disarmLeave();
     this.lobbyDom.qr?.close();
     this.navigation?.close(this);
     const root = document.getElementById('lobby');

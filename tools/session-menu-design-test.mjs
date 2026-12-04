@@ -42,6 +42,18 @@ try {
     if (width === 390) await capture('waiting-lobby-mobile');
   }
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1536, height: 1024, deviceScaleFactor: 1, mobile: false });
+  // The invite link keeps its real casing, and one Esc only asks before leaving.
+  await page.evaluate(`document.getElementById('lobby-qr-btn').click()`);
+  await page.waitFor(`document.getElementById('lobby-qr-dialog')?.open`);
+  assert.ok(await page.evaluate(`document.querySelector('.vb-invite-qr-link').innerText.includes('?lobby=')`), 'QR dialog prints the link as it is');
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: false });
+  assert.ok(await page.evaluate(`(() => { const d = document.getElementById('lobby-qr-dialog'); return d.scrollHeight <= d.clientHeight + 1; })()`),
+    'the whole QR dialog is visible on a landscape phone');
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 1536, height: 1024, deviceScaleFactor: 1, mobile: false });
+  await page.evaluate(`document.getElementById('lobby-qr-close').click()`);
+  for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  assert.deepEqual(await page.evaluate(`[document.getElementById('lobby').getAttribute('aria-hidden'), document.getElementById('lobby-leave-btn').textContent]`),
+    ['false', 'LEAVE?'], 'the first Esc keeps the lobby and asks for confirmation');
   await page.evaluate(`document.getElementById('lobby-ready-btn').click()`);
   await page.waitFor(`!document.getElementById('lobby-start-btn').disabled`);
   await page.evaluate(`document.getElementById('lobby-start-btn').click()`);

@@ -41,12 +41,13 @@
 .vb-account-dialog > .vb-music-control { box-sizing: border-box; width: 100%; margin-top: 20px; border-width: 1px 0 0; padding: 14px 0 0; background: transparent; grid-template-columns: auto auto minmax(80px,1fr); align-items: center; }
 .vb-account-dialog > .vb-music-control input[type=range] { grid-column: 3; grid-row: 1; }
 @media (max-height: 760px) and (min-width: 761px) { #menu .vb-account-strip { padding: 20px; } #menu .vb-account-strip strong { font-size: 34px; } #menu .vb-account-strip p { margin: 10px 0 14px; } }
-@media (max-width: 760px) { #menu .vb-account-strip { padding: 22px; } #menu .vb-account-strip strong { font-size: 34px; } #menu .vb-account-strip p { font-size: 12px; } }
 #menu .vb-account-strip p { text-transform: none; letter-spacing: normal; }
 .vb-account-dialog p, .vb-account-field small { text-transform: none; letter-spacing: normal; }
 
 #menu .vb-account-mobile-prompt { display: none; }
 @media (max-width: 760px) {
+  /* The prompt above the play buttons replaces the showcase card, so phones offer one CREATE ACCOUNT. */
+  #menu .vb-account-strip { display: none; }
   #menu .vb-account-mobile-prompt:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; padding: 10px 0; border-block: 1px solid #ac844962; }
   #menu .vb-account-mobile-prompt > span { color: #c0ced8; font: 600 9px/1.4 Arial,sans-serif; letter-spacing: .08em; }
   #menu .vb-account-mobile-prompt .vb-account-button { min-height: 36px; padding: 9px 12px; color: #1b1407; background: #ffbd52; border-color: #ffdb93; font-size: 10px; }

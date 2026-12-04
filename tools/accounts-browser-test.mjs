@@ -124,7 +124,8 @@ try {
   await page.evaluate(`document.getElementById('career-close').click()`);
   await open(page);
   await page.evaluate(`document.getElementById('account-guest').click()`);
-  assert.equal(await page.evaluate(`document.getElementById('account-strip').scrollWidth <= document.getElementById('account-strip').clientWidth`), true, '390px account strip fits');
+  assert.deepEqual(await page.evaluate(`['account-mobile-open', 'account-open'].filter(id => document.getElementById(id).getClientRects().length)`),
+    await page.evaluate(`innerWidth <= 760 ? ['account-mobile-open'] : ['account-open']`), 'the main menu offers one account registration button');
   assert.equal(await page.evaluate(`document.getElementById('menu').scrollWidth <= document.getElementById('menu').clientWidth`), true, 'account strip does not overflow the main menu');
   await assertGuest(page);
   const warningView = await page.evaluate(`(async () => {
