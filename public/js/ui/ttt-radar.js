@@ -1,6 +1,9 @@
 import * as THREE from '../vendor/three.module.js';
 import { el } from './hud-support.js';
 
+// HUD cards that edge markers must never cover or hide behind.
+const HUD_ZONES = '#healthbar, #hud-buy-prompt, #ammo, #match-header, #ttt-controls, .vb-ttt-prompts, .vb-ttt-radar-panel, .vb-career-badge, #grenade-count, #touch-controls button, .vb-touch-stick-base';
+
 /** Frozen server scan positions; only their projection follows the local camera. */
 export class TttRadar {
   constructor() {
@@ -39,8 +42,14 @@ export class TttRadar {
     game.camera.updateMatrixWorld();
     const { x, y, z } = game.player.pos, yaw = game.player.view.yaw;
     const width = window.innerWidth, height = window.innerHeight;
-    this.panel.style.top = width <= 700 ? `${Math.max(350,game.tttControls.root.getBoundingClientRect().bottom+12)}px` : '';
-    const occupied = [], panelRect = this.panel.getBoundingClientRect();
+    this.panel.style.top = width <= 700 && height > 500 ? `${Math.max(260,game.tttControls.root.getBoundingClientRect().bottom+12)}px` : '';
+    const occupied = [];
+    // Layout reads only while there is a marker to place.
+    const zones = contacts.length ? [...document.querySelectorAll(HUD_ZONES)]
+      .map(node => node.getBoundingClientRect()).filter(r => r.width && r.height) : [];
+    // Marker boxes are centred on their anchor, 24 px high and at most 160 px wide.
+    const free = (x, y, half) => !occupied.some(p => Math.abs(p.x-x)<p.half+half+6 && Math.abs(p.y-y)<23)
+      && !zones.some(r => x+half>r.left && x-half<r.right && y+12>r.top && y-12<r.bottom);
     for (let i = 0; i < contacts.length; i++) {
       const c = contacts[i];
       const dx = c.x-x, dz = c.z-z;
@@ -60,17 +69,20 @@ export class TttRadar {
       const edge = behind || sx<44 || sx>width-44 || sy<90 || sy>height-100;
       sx = Math.max(88,Math.min(width-88,sx));
       sy = Math.max(90,Math.min(height-100,sy));
-      if (scan && sx > panelRect.left-30 && sy > panelRect.top-15 && sy < panelRect.bottom+15) sy=panelRect.bottom+20;
-      for (let attempt=0;attempt<contacts.length;attempt++) {
-        if (!occupied.some(p=>Math.abs(p.x-sx)<170&&Math.abs(p.y-sy)<23)) break;
-        sy += 24;
-        if (sy>height-100) sy=90;
+      // Measured only when the label changes, so a short distance label can use a narrow gap.
+      const text = `${edge ? (rx >= 0 ? '›' : '‹') : '◇'} ${c.name?c.name+' · ':''}${Math.round(Math.hypot(dx,c.y-y,dz))} m`;
+      if (marker.textContent !== text || !marker.halfWidth) { marker.textContent = text; marker.halfWidth = marker.offsetWidth / 2; }
+      const half = marker.halfWidth || 80;
+      // Nearest free row above or below the projected height.
+      const base = sy;
+      for (let step=1; !free(sx,sy,half) && step*48<height*2; step++) {
+        const next = [base+step*24, base-step*24].find(y => y>=90 && y<=height-24 && free(sx,y,half));
+        if (next !== undefined) sy = next;
       }
-      occupied.push({x:sx,y:sy});
+      occupied.push({x:sx,y:sy,half});
       marker.style.left = `${sx}px`;
       marker.style.top = `${sy}px`;
       marker.style.color=color;
-      marker.textContent=`${edge ? (rx >= 0 ? '›' : '‹') : '◇'} ${c.name?c.name+' · ':''}${Math.round(Math.hypot(dx,c.y-y,dz))} m`;
       marker.title=c.bomb?c.name:c.live?`${c.name} · Mit-Traitor`:c.ally?'Mit-Traitor · Letzter Scan':'Lebenszeichen · Letzter Scan';
     }
     for (let i=contacts.length;i<this.markers.length;i++)this.markers[i].hidden=true;

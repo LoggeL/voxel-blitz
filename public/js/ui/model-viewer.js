@@ -18,6 +18,23 @@ const element = (tag, parent, className, text = '') => {
   return node;
 };
 
+/** One textured quad facing up: the radial contact shadow under the previewed model. */
+function contactShadow() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  const gradient = context.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (const [stop, alpha] of [[0, 0.8], [0.35, 0.55], [0.7, 0.16], [1, 0]]) gradient.addColorStop(stop, `rgba(0,0,0,${alpha})`);
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 128, 128);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, depthWrite: false, toneMapped: false }));
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.name = 'contact_shadow';
+  return mesh;
+}
+
 /** An isolated, on-demand viewer of the same models used in matches. */
 export class ModelViewer {
   constructor(container) {
@@ -33,7 +50,9 @@ export class ModelViewer {
     this.canvas.tabIndex = 0;
     this.canvas.setAttribute('role', 'img');
     this.stage.append(this.canvas);
-    element('span', this.stage, 'vb-model-hint', 'DRAG SIDEWAYS TO ROTATE · SCROLL / PINCH TO ZOOM');
+    // Touch gets its own wording, short enough for one line under a phone-sized model.
+    element('span', this.stage, 'vb-model-hint', window.matchMedia?.('(pointer: coarse)').matches
+      ? 'SWIPE SIDEWAYS TO ROTATE · PINCH TO ZOOM' : 'DRAG SIDEWAYS TO ROTATE · SCROLL / PINCH TO ZOOM');
     this.status = element('span', this.stage, 'vb-model-status');
     this.status.setAttribute('role', 'status');
     const toolbar = element('div', this.element, 'vb-model-toolbar');
@@ -64,6 +83,8 @@ export class ModelViewer {
       light.position.set(...position);
       this.scene.add(light);
     }
+    this.shadow = contactShadow();
+    if (this.shadow) this.scene.add(this.shadow);
     this.pointers = new Map();
     // No idle spin or eased camera moves when the player asks for less motion.
     this.reducedMotion = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -190,6 +211,14 @@ export class ModelViewer {
     const center = bounds.getCenter(new THREE.Vector3());
     this.root.position.sub(center);
     bounds.translate(center.negate());
+    if (this.shadow) {
+      // A soft footprint at the model's lowest point; it is decoration, so it never affects framing.
+      const size = bounds.getSize(new THREE.Vector3());
+      this.shadow.position.set(0, bounds.min.y - size.y * 0.004, 0);
+      this.shadow.scale.set(Math.max(size.x, size.y * 0.22) * 1.35, Math.max(size.z, size.y * 0.22) * 1.35, 1);
+      // A standing operator touches the ground; a weapon hangs above its bench, so lighter.
+      this.shadow.material.opacity = this.weapon ? 0.55 : 0.85;
+    }
     this.corners = [];
     for (const x of [bounds.min.x, bounds.max.x]) for (const y of [bounds.min.y, bounds.max.y]) for (const z of [bounds.min.z, bounds.max.z]) {
       this.corners.push(new THREE.Vector3(x, y, z));
@@ -246,6 +275,11 @@ export class ModelViewer {
     this.resize.disconnect();
     this.pointers.clear();
     this.clearModel();
+    if (this.shadow) {
+      this.shadow.geometry.dispose();
+      this.shadow.material.map.dispose();
+      this.shadow.material.dispose();
+    }
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.element.remove();

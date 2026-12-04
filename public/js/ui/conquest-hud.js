@@ -45,7 +45,7 @@ import { FpvFeed, fpvBanner, fpvFeedModel } from './conquest/fpv-feed.js';
 import { RibbonToast, ribbonToastEntry } from './conquest/ribbons.js';
 import { WeatherChip } from './conquest/weather-chip.js';
 import { bridgeBanner, bridgeChipBadge, bridgeMapModel, bridgeStateBanner } from './conquest/bridge-hud.js';
-import { mapEventBanner, mapEventHud, mapEventMapItems, mapEventMarkerModels, mapEventPoint, syncMapEventPhases, whereText } from './conquest/map-events.js';
+import { declutterEventMarkers, mapEventBanner, mapEventHud, mapEventMapItems, mapEventMarkerModels, mapEventPoint, syncMapEventPhases, whereText } from './conquest/map-events.js';
 import { MAP_EVENT_DEFS, MAP_EVENT_KIND } from '../../../shared/conquest-map-events.js';
 
 const clockNow = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
@@ -58,7 +58,7 @@ const MARKER_INSETS_TOUCH = Object.freeze({ top: 124, bottom: 150, left: 28, rig
 const MARKER_INSETS_TOUCH_LANDSCAPE = Object.freeze({ top: 124, bottom: 150, left: 196, right: 28 });
 /** Fixed HUD panels edge-clamped flag markers keep clear of (re-measured at most every OBSTACLE_MS). */
 const MARKER_OBSTACLES = ['.cq-minimap', '.cq-squad', '.cq-order', '.cq-radio', '.cq-map-hint', '.cq-vehicle', '.cq-top', '.cq-weather', '.cq-view', '.cq-banner', '.cq-ring', '.cq-interact', '.cq-lock',
-  '.cq-restricted', '.cq-mortar', '#healthbar', '#ammo', '#grenade-count', '.vb-touch-button'].join(', ');
+  '.cq-restricted', '.cq-mortar', '#healthbar', '#ammo', '#grenade-count', '.vb-career-badge', '.vb-touch-button'].join(', ');
 const OBSTACLE_MS = 400;
 /** The crosshair and its reticle labels (vehicle ammo, lock, pipper): clamped edge markers stay out of it. */
 const crosshairZone = (width, height) => ({ left: width / 2 - 70, right: width / 2 + 70, top: height / 2 - 50, bottom: height / 2 + 60 });
@@ -709,7 +709,7 @@ export class ConquestHud {
     // Markers after the reticles: edge-clamped flags keep clear of the panels, the crosshair and the drawn instruments.
     const insets = !touch ? MARKER_INSETS_DESKTOP : width > height && height <= 500 ? MARKER_INSETS_TOUCH_LANDSCAPE : MARKER_INSETS_TOUCH;
     // Map event hexagons share the flags' edge spread, so an edge-clamped event never sits on a flag marker.
-    const eventMarkers = projector ? mapEventMarkerModels(cq, { self, selfTeam, projector, insets, nowMs: now }) : [];
+    const eventMarkers = projector ? declutterEventMarkers(mapEventMarkerModels(cq, { self, selfTeam, projector, insets, nowMs: now }), { width, height }) : [];
     const spread = projector ? spreadEdgeMarkers([...flagMarkerModels(cq, self, selfTeam, projector, insets), ...eventMarkers.filter(m => m.kind === 'event')],
       { width, height, insets, obstacles: [...this._markerObstacles(width, height, touch), crosshairZone(width, height), ...this.reticles.reserved] }) : [];
     this.markers.update(

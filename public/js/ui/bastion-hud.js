@@ -94,7 +94,6 @@ export function updateBastionHud(m,match,self,now,ctx={}) {
   m.clock.textContent=`${Math.max(0,Math.ceil((endsAt-now)/1000))}s`;
   m.clock.classList.toggle('vb-clock-urgent',withdrawAt!=null&&withdrawAt-now<=10000);
   const marked=phase==='live'&&b.stragglers?.length?` · ${b.stragglers.length} HOSTILES MARKED`:'';
-  m.bombBanner.style.display='block';
   const laneName=bastionLaneName(ctx.laneNames,stage?.lane||b.lanes?.[0]);
   const repairStatus=bastionRepairStatus(match,self);
   const waiting=self?.bastion?.waiting;
@@ -107,10 +106,14 @@ export function updateBastionHud(m,match,self,now,ctx={}) {
     :repairStatus==='limit'?`REPAIRS USED · ${BASTION_RULES.repairLimit} PER BREAK`
     :repairStatus==='credits'?`REPAIR NEEDS $${BASTION_RULES.repairPrice}`
     :`${b.ready}/${b.defenders} READY · [${bindingLabel('buy')}] SUPPLY · [${bindingLabel('build')}] BUILD`;
-  m.bombBanner.className='vb-match-bomb-banner vb-bastion-banner'+(transient?' vb-bastion-banner-alert':'');
+  // After the run the line would only repeat the stage name, so no plate then.
+  m.bombBanner.style.display=phase==='post'&&!waiting&&!b.returnAt&&!transient?'none':'block';
+  m.bombBanner.className='vb-match-bomb-banner vb-bastion-banner';
+  // Colour follows the same precedence as the copy above: the return countdown is an alarm,
+  // breaches and event reads are warnings, break hints stay calm.
+  m.bombBanner.dataset.urgency=waiting?'info':b.returnAt?'critical':transient||phase==='live'?'warning':'info';
   m.creditsBox.style.display='flex';m.creditsVal.textContent=`$ ${b.credits}`;
   const buildable=buyWindowOpen(match.mode,phase)&&self?.state==='alive';
-  m.buyPrompt.textContent=`[${bindingLabel('buy')}] SUPPLY · LOADOUT / UPGRADES / READY`;
   m.buyPrompt.style.display=buildable?'block':'none';
   if(!m.buildPrompt) m.buildPrompt=el('div','vb-build-prompt',m.buyPrompt.parentNode);
   const build=ctx.build;

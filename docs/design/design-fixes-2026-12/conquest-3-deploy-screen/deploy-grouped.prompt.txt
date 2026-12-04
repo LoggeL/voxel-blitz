@@ -1,0 +1,7 @@
+UI mockup, flat front-on screenshot of a 1280x720 deploy screen in a military voxel FPS, "Conquest" mode. Dark navy translucent overlay over a dimmed battlefield, condensed bold uppercase sans-serif, cyan = own team, amber = selected, restrained realistic tactical-tablet look with thin hairlines, subtle depth, no neon clutter.
+Layout, show two alternatives side by side on one canvas, labelled A and B:
+Header row: "DEPLOY", team "WEST", "AUTO-DEPLOY IN 11 S".
+Left: a LARGE square top-down voxel tactical map (about 55% of the screen height or more) with flag diamonds A B C D E, one HQ icon, a few well separated vehicle pins.
+Right of the map: the spawn list, ALL of 18 spawn points visible at once without scrolling, compact tiles in two or three columns, grouped under small headers "BASE & FLAGS" (West HQ, Flag A, Flag B), "SQUAD" (3 squadmates), "VEHICLES" (12: tank, IFV, jeep, boat, helicopter, jet; some tiles have small seat buttons DRIVER GUNNER). Each tile: icon, name, one short subline; selected tile amber outline.
+Below: tabs CLASSES / VEHICLES, a row of five class cards ASSAULT MEDIC ENGINEER SUPPORT RECON, a slim loadout row, a row of four small locked unlock cards, and a big amber button "DEPLOY - WEST HQ" bottom right.
+Alternative A: map left, grouped two-column list right. Alternative B: map as a tall full-height left column, grouped list and classes in the right column.

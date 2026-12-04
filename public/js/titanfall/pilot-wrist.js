@@ -8,7 +8,7 @@
 //            a glass under compactPx wide on screen (phones, wide FOVs) draws the compact face: bigger name, cells
 //            and timer, no key cap, IN RANGE as a lit frame
 //   housing  one merged gunmetal mesh (bezel, back plate, cradle onto the sleeve, strap)
-//   offHand  a stand-in left fist for weapons built without a support glove (SMG, revolver, the knife): the rig
+//   offHand  a stand-in left fist for weapons built without a support glove (revolver, the knife): the rig
 //            poses the left arm from it (ViewmodelArms.offHand, eased to the gun's own reload hand and back), so
 //            the display is on screen with every pilot weapon; it follows a damped share of the gun's motion
 //
@@ -60,7 +60,7 @@ export const PILOT_WRIST = Object.freeze({
     thunderbolt: Object.freeze([0, -0.055]), lmg: Object.freeze([-0.05, -0.065]) }),
   // Grown slabs (phones, wide FOVs) grow leftward from the glass's right edge, away from the gun body.
   growAnchor: 1,
-  radius: 0.056,        // sleeve surface from the forearm axis (m; the Blender sleeve, not the procedural box)
+  radius: 0.052,        // sleeve surface from the forearm axis (m; the Blender sleeve, not the procedural box)
   tilt: 0.75,           // share of the turn from the sleeve surface toward the eye
   upright: 0.75,        // share of the turn from the forearm direction toward the screen's horizontal
   // Readability: small viewports and wide FOVs grow the slab (the viewmodel keeps its angular size, the screen

@@ -9,6 +9,8 @@ import { scoreboardRow, squadName } from './conquest/scoring.js';
 /** Conquest live columns: squad, score, kills, deaths, objective score, vehicles destroyed, revives. */
 const CONQUEST_COLUMNS = Object.freeze(['SQ', 'PLAYER', 'SCORE', 'K', 'D', 'OBJ', 'VEH', 'REV']);
 const COLUMN_LABELS = Object.freeze({ K: 'Kills', D: 'Deaths', SQ: 'Squad', OBJ: 'Objective score', VEH: 'Vehicles destroyed', REV: 'Revives', TITANS: 'Titans destroyed' });
+/** Largest result group (one team, or a solo-mode board) listed without folding its bots. */
+const RESULT_INLINE_ROWS = 8;
 /** Titanfall (docs/titanfall.md §8.3): team flavour names and the titan-kill column (`tf[7]`). */
 const TITANFALL_TEAMS = Object.freeze({ alpha: 'MILITIA', bravo: 'IMC' });
 const titanKills = player => Array.isArray(player?.tf) ? Math.max(0, player.tf[7] | 0) : 0;
@@ -91,14 +93,16 @@ export class Scoreboard {
   }
 
   resultGroup(parent, players, mode, selfId, label) {
-    const humans = players.filter(p => !p.bot);
-    const bots = players.filter(p => p.bot);
+    // Arena-sized rosters show everyone in ranked order; only big boards fold bots away.
+    const inline = players.length <= RESULT_INLINE_ROWS;
+    const humans = inline ? players : players.filter(p => !p.bot);
+    const bots = inline ? [] : players.filter(p => p.bot);
     const roster = el('div', 'vb-result-roster', parent);
     roster.tabIndex = 0;
     roster.setAttribute('role', 'region');
     roster.setAttribute('aria-label', `${label} players`);
     this.table(roster, humans, mode, selfId);
-    if (!humans.length) el('p', 'vb-result-empty', roster).textContent = 'NO HUMAN PLAYERS';
+    if (!humans.length) el('p', 'vb-result-empty', roster).textContent = bots.length ? 'NO HUMAN PLAYERS' : 'NO PLAYERS';
     if (!bots.length) return;
     const group = el('details', 'vb-result-bots', parent);
     const summary = el('summary', '', group);

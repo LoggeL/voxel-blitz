@@ -1,5 +1,5 @@
-// Blast presentation for every projectile end: an HDR core flash and shock
-// ring (instanced, opacity carried by the per-instance colour under additive
+// Blast presentation for every projectile end: an HDR core flash and a thin
+// pressure-wave ring (instanced, opacity carried by the per-instance colour under additive
 // blending, so each blast fades on its own clock), a fireball-and-smoke
 // billboard batch over a procedurally generated puff atlas, scorch decals on
 // the ground under real explosions, and the light envelope that
@@ -12,6 +12,15 @@ const GLAIVE_COLOR = 0xff3fd0;
 export const BLAST_CAPACITY = 96;
 const FIRE_CAPACITY = 192;
 const SMOKE_CAPACITY = 320;
+const DUST_CAPACITY = 144;
+const DUST_PER_BLAST = 18;
+// Pressure wave cross-section: [metres from the front radius, metres above the
+// ring plane, brightness]. Fixed in world units, so a wide blast never turns into
+// a thick slab; the low fading lip keeps the front readable at grazing angles.
+const WAVE_PROFILE = Object.freeze([[-0.5, 0, 0], [-0.14, 0.02, 0.22], [0, 0.04, 1], [0.03, 0.24, 0]]);
+const WAVE_SEGMENTS = 64;
+// Explosive waves are compressed air and dust: keep only a hint of the style hue.
+const WAVE_AIR = new THREE.Color(0xfff0d8);
 const ATLAS_CELL = 128;
 const ATLAS_CELLS = 2; // 2 x 2 puff variants
 
@@ -345,6 +354,43 @@ function createSpritePool(capacity, kind) {
   }));
 }
 
+/* ----------------------------------------------------------------- wave -- */
+
+/** Flat unit circle with soft edges; `edge` holds each row's offset in metres. */
+function createWaveGeometry() {
+  const rows = WAVE_PROFILE.length;
+  const positions = [], colors = [], edges = [], index = [];
+  for (let i = 0; i <= WAVE_SEGMENTS; i++) {
+    const a = (i / WAVE_SEGMENTS) * Math.PI * 2;
+    for (const [edge, height, level] of WAVE_PROFILE) {
+      positions.push(Math.cos(a), height, Math.sin(a));
+      colors.push(level, level, level);
+      edges.push(edge);
+    }
+  }
+  for (let i = 0; i < WAVE_SEGMENTS; i++) {
+    for (let r = 0; r < rows - 1; r++) {
+      const a = i * rows + r, b = a + rows;
+      index.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('edge', new THREE.Float32BufferAttribute(edges, 1));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+/** The instance scale is the front radius; keep each row's offsets in metres. */
+function widenWave(shader) {
+  shader.vertexShader = `attribute float edge;\n${shader.vertexShader.replace('#include <begin_vertex>',
+    `#include <begin_vertex>
+    float front = max(0.001, length(instanceMatrix[0].xyz));
+    transformed.xz *= max(0.0, 1.0 + edge / front);
+    transformed.y /= front;`)}`;
+}
+
 /* --------------------------------------------------------------- class -- */
 
 export class ExplosionFX {
@@ -371,10 +417,9 @@ export class ExplosionFX {
     }));
     this._freeBlasts = this._blastPool.slice();
 
-    // Flash core, the pulse's wire core and the shock ring: one instanced draw each.
+    // Flash core, the pulse's wire core and the pressure wave: one instanced draw each.
     this.coreGeometry = new THREE.IcosahedronGeometry(1, 2);
-    this.ringGeometry = new THREE.TorusGeometry(1, 0.032, 5, 48);
-    this.ringGeometry.rotateX(Math.PI / 2);
+    this.ringGeometry = createWaveGeometry();
     const additive = (wireframe) => new THREE.MeshBasicMaterial({
       color: 0xffffff, transparent: true, depthWrite: false, wireframe,
       blending: THREE.AdditiveBlending, toneMapped: false, fog: false,
@@ -382,16 +427,24 @@ export class ExplosionFX {
     this.coreMaterial = additive(false);
     this.wireMaterial = additive(true);
     this.ringMaterial = additive(false);
+    this.ringMaterial.vertexColors = true;
+    this.ringMaterial.side = THREE.DoubleSide;
+    this.ringMaterial.forceSinglePass = true;
+    this.ringMaterial.onBeforeCompile = widenWave;
+    this.ringMaterial.customProgramCacheKey = () => 'explosion-wave';
     this.cores = this._instanced(this.coreGeometry, this.coreMaterial, 'explosion-core');
     this.wires = this._instanced(this.coreGeometry, this.wireMaterial, 'explosion-wire');
     this.rings = this._instanced(this.ringGeometry, this.ringMaterial, 'explosion-ring');
 
-    // Fireball + smoke billboards: one draw, smoke written first, fire over it.
+    // Fireball + smoke billboards: one draw; dust, then smoke, fire over both.
     this.fire = createSpritePool(FIRE_CAPACITY, 0);
     this.smoke = createSpritePool(SMOKE_CAPACITY, 1);
     this._fireCursor = 0;
     this._smokeCursor = 0;
-    const capacity = FIRE_CAPACITY + SMOKE_CAPACITY;
+    // Ground dust has its own pool so it never evicts a smoke column.
+    this.dust = createSpritePool(DUST_CAPACITY, 1);
+    this._dustCursor = 0;
+    const capacity = FIRE_CAPACITY + SMOKE_CAPACITY + DUST_CAPACITY;
     this.spriteGeometry = new THREE.InstancedBufferGeometry();
     const plane = new THREE.PlaneGeometry(1, 1);
     this.spriteGeometry.index = plane.index.clone();
@@ -483,6 +536,7 @@ export class ExplosionFX {
     this._color.setHex(style.color);
     blast.r = this._color.r; blast.g = this._color.g; blast.b = this._color.b;
     this._color.setHex(style.ringColor ?? style.color);
+    if (style.fire) this._color.lerp(WAVE_AIR, 0.65);
     blast.rr = this._color.r; blast.rg = this._color.g; blast.rb = this._color.b;
     this.blasts.push(blast);
 
@@ -500,6 +554,8 @@ export class ExplosionFX {
       this._spawnSmoke(blast, style.smoke, scale, thin, 0.4 + 0.6 * this._skyOpenness(x, y, z),
         0.45 + 0.55 * close, 0.6 + 0.4 * close);
     }
+    // Only ground blasts big enough to light the room kick up dust.
+    if (style.ring && style.light) this._spawnDust(blast, thin, eye);
     if (style.scorch) {
       this.scorch.place(x, y, z, style.scorch * Math.sqrt(scale), 0.95, this._rand() * Math.PI * 2,
         Math.max(2, Math.round(size * 0.55)));
@@ -572,6 +628,49 @@ export class ExplosionFX {
   }
 
   /**
+   * Low dust racing out behind the pressure wave. Skipped in the air, and per
+   * direction where there is no floor or a wall in the way.
+   */
+  _spawnDust(blast, thin, eye) {
+    let floor = null;
+    for (let drop = 0; drop <= 1.5 && floor === null; drop += 0.25) {
+      if (this.isSolid(blast.x, blast.y - drop, blast.z)) floor = Math.floor(blast.y - drop) + 1;
+    }
+    if (floor === null) return;
+    const count = Math.max(4, Math.round(DUST_PER_BLAST * thin));
+    const reach = Math.min(1, blast.radius / 7.5);
+    const ambient = 0.4 + 0.6 * this._skyOpenness(blast.x, floor + 0.3, blast.z);
+    const d = eye ? Math.sqrt((blast.x - eye.x) ** 2 + (blast.y - eye.y) ** 2 + (blast.z - eye.z) ** 2) : Infinity;
+    const density = 0.45 + 0.55 * Math.max(0, Math.min(1, (d - blast.radius * 0.25) / (blast.radius * 0.5)));
+    for (let i = 0; i < count; i++) {
+      const theta = ((i + this._rand() * 0.8) / count) * Math.PI * 2;
+      const cos = Math.cos(theta), sin = Math.sin(theta);
+      const start = (0.7 + this._rand() * 0.7) * reach;
+      const x = blast.x + cos * start, z = blast.z + sin * start;
+      if (!this.isSolid(x, floor - 0.5, z) || this.isSolid(x, floor + 0.4, z)) continue;
+      const p = this.dust[this._dustCursor];
+      this._dustCursor = (this._dustCursor + 1) % DUST_CAPACITY;
+      const speed = (9 + this._rand() * 6) * reach;
+      p.active = true;
+      p.age = -this._rand() * 0.04;
+      p.life = 0.9 + this._rand() * 0.5;
+      p.vx = cos * speed; p.vy = 0.2 + this._rand() * 0.4; p.vz = sin * speed;
+      p.x = x; p.y = floor + 0.22; p.z = z;
+      p.size0 = (0.4 + this._rand() * 0.3) * Math.max(0.6, reach);
+      p.size1 = p.size0 * (2.4 + this._rand() * 0.8);
+      p.rotation = this._rand() * Math.PI * 2;
+      p.spin = (this._rand() - 0.5) * 0.9;
+      p.cell = Math.floor(this._rand() * 4);
+      const shade = 0.5 * ambient * (0.85 + this._rand() * 0.3);
+      p.r = shade; p.g = shade * 0.89; p.b = shade * 0.72;
+      p.opacity = (0.3 + this._rand() * 0.14) * density;
+      p.drag = 3.4;
+      p.rise = 0.35;
+      p.glow = 0;
+    }
+  }
+
+  /**
    * Share of five upward probes (straight up and four 45-degree leans, 24 m)
    * that reach open sky. Smoke under a roof is lit by the room, not the sun,
    * so it spawns darker. Runs once per blast, never per frame.
@@ -617,7 +716,7 @@ export class ExplosionFX {
       if (blast.age >= blast.span) { this._freeBlasts.push(blast); continue; }
       blasts[write++] = blast;
       const style = blast.style;
-      // Readability: a point-blank flash and ring dim instead of whiting out the screen.
+      // Readability: a point-blank flash and wave dim instead of whiting out the screen.
       const near = eye ? Math.max(0.3, Math.min(1, (Math.sqrt((blast.x - eye.x) ** 2
         + (blast.y - eye.y) ** 2 + (blast.z - eye.z) ** 2) - 0.5) / 3)) : 1;
       const t = Math.min(1, blast.age / blast.flashLife);
@@ -638,9 +737,9 @@ export class ExplosionFX {
         if (rt < 1) {
           const eased = 1 - Math.pow(1 - rt, 3);
           const scale = 0.1 + blast.radius * 1.1 * eased;
-          // A fireball carries explosives; their ring stays a faint shock cue.
+          // A faint cue, not a surface: energy bursts read a touch brighter.
           const fade = 1 - rt;
-          const level = (style.fire ? fade * fade * fade * (style.ringPeak || 0.3) : fade * 0.8) * near;
+          const level = fade * fade * (style.fire ? style.ringPeak || 0.55 : 0.8) * near;
           this._matrix.makeScale(scale, scale, scale).setPosition(blast.x, blast.y + 0.15, blast.z);
           this._color.setRGB(blast.rr * level, blast.rg * level, blast.rb * level);
           this.rings.setMatrixAt(rings, this._matrix);
@@ -664,6 +763,7 @@ export class ExplosionFX {
 
   _updateSprites(step) {
     let count = 0;
+    count = this._writeSprites(this.dust, step, count);
     count = this._writeSprites(this.smoke, step, count);
     count = this._writeSprites(this.fire, step, count);
     this.spriteGeometry.instanceCount = count;
@@ -718,6 +818,7 @@ export class ExplosionFX {
     this.blasts.length = 0;
     for (const p of this.fire) p.active = false;
     for (const p of this.smoke) p.active = false;
+    for (const p of this.dust) p.active = false;
     this.cores.count = this.wires.count = this.rings.count = 0;
     this.spriteGeometry.instanceCount = 0;
     this._recent = 0;

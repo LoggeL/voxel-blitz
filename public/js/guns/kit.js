@@ -32,23 +32,40 @@ const TEN_SEGMENTS = Object.freeze({ seg: 10 });
 
 // Gun-space placement of the Blender-authored gloves (HANDS study). The
 // geometry is authored glove-local: back of the hand +y, knuckles -z, thumb
-// -x, forearm +z. `back` is where the back of the hand faces in gun space,
-// `fingers` the wrist-to-knuckle direction (orthogonalised against `back`),
-// `offset` a palm-centre nudge from the shared anchor sheet. The support
-// glove is the same right-hand geometry mirrored in x before this frame
-// applies, so its thumb side is +x_local.
-const BLENDER_HAND_FRAMES = Object.freeze({
-  grip: { back: [0.90, 0.25, 0.35], fingers: [0.05, 0.40, -0.91], offset: [-0.030, -0.085, -0.010] },
-  support: { back: [-0.60, -0.62, 0.30], fingers: [0.42, 0.70, -0.58], offset: [0.012, -0.028, 0.0] },
+// -x, forearm +z. `pose` picks the authored hand, `back` is where the back of
+// the hand faces in gun space, `fingers` the wrist-to-knuckle direction
+// (orthogonalised against `back`), `offset` a palm-centre nudge from the
+// shared anchor sheet. A support glove is the same right-hand geometry
+// mirrored in x before this frame applies, so its thumb side is +x_local.
+const BLENDER_HAND_STYLES = Object.freeze({
+  // Dominant hand on a pistol grip, index reaching along the trigger.
+  trigger: { pose: 'trigger', back: [0.90, 0.25, 0.35], fingers: [0.05, 0.40, -0.91], offset: [-0.030, -0.085, -0.010] },
+  // A full fist for what has no trigger (the pickaxe stick).
+  fist: { pose: 'grip', back: [0.90, 0.25, 0.35], fingers: [0.05, 0.40, -0.91], offset: [-0.030, -0.085, -0.010] },
+  // Support hand clamping the fore-end from its near side: knuckles toward the eye, fingers curled over it.
+  // (A palm-under cradle disappears behind its own forearm from the eye.)
+  cradle: { pose: 'cradle', back: [-0.95, -0.15, 0.25], fingers: [0.20, 0.45, -0.87], offset: [-0.010, -0.010, 0.020] },
+  // Support fist around a vertical foregrip or the handle under a launch tube.
+  handle: { pose: 'grip', back: [-0.92, 0.16, 0.34], fingers: [-0.06, 0.34, -0.94], offset: [0.030, -0.070, -0.004] },
+  // The hidden second glove of guns without a support anchor: it only appears to carry rounds on reload.
+  carry: { pose: 'support', back: [-0.60, -0.62, 0.30], fingers: [0.42, 0.70, -0.58], offset: [0.012, -0.028, 0.0] },
 });
 
-// Per-weapon palm-centre nudges where the shared anchor sheet was tuned for
-// the old box mitt rather than a wrapped fist: short revolver grip; the IRON
-// PICK fist slides ~2.9 sprite pixels down the stick from HANDS.knife.grip, the
-// stick running through the curled fingers with a pixel of butt below them.
+// Support hands that wrap a vertical handle instead of clamping a fore-end.
+const SUPPORT_STYLES = Object.freeze({ glaive: 'handle', bubble: 'handle' });
+
+// Support glove x offsets: how far each fore-end's near face sits from the shared anchor.
+const SUPPORT_REACH = Object.freeze({
+  smg: -0.020, shotgun: -0.006, sniper: -0.020, lmg: -0.036, minigun: -0.044, selvedge: -0.018,
+  flamethrower: 0.012, rocket: -0.022, lance: -0.026, mgl: -0.046, stinger: -0.022, archer: 0.016,
+  thunderbolt: 0.012, doppler: 0.004, kraber: -0.002,
+});
+
+// Per-weapon palm-centre offsets (gun-local, from the anchor the assembler passes), fitted to each
+// model's own fore-end and grip. A role without an entry takes its style's offset.
 const BLENDER_HAND_OFFSETS = Object.freeze({
   revolver: { grip: [-0.025, -0.045, 0.0] },
-  selvedge: { grip: [-0.010, -0.024, 0.005], support: [0.010, -0.012, 0] },
+  selvedge: { grip: [-0.010, -0.024, 0.005] },
   knife: { grip: [-0.012, -0.100, 0.050] },
 });
 // Per-weapon glove scale: the one-handed pick reads as a big fist on a small item.
@@ -67,15 +84,20 @@ const BLENDER_HAND_PALETTE = Object.freeze({
   'glove leather': 0x22252a, 'ceramic armor': 0x15171a, webbing: 0xb09a72,
 });
 
-function orientBlenderHand(group, pose, weaponId) {
-  const frame = BLENDER_HAND_WEAPON_FRAMES[weaponId]?.[pose] || BLENDER_HAND_FRAMES[pose];
+function handStyle(role, weaponId, carry) {
+  if (role === 'grip') return weaponId === 'knife' ? 'fist' : 'trigger';
+  return carry ? 'carry' : SUPPORT_STYLES[weaponId] || 'cradle';
+}
+
+function orientBlenderHand(group, style, role, weaponId) {
+  const frame = BLENDER_HAND_WEAPON_FRAMES[weaponId]?.[role] || BLENDER_HAND_STYLES[style];
   const z = new THREE.Vector3().fromArray(frame.fingers).normalize().negate();
   const y = new THREE.Vector3().fromArray(frame.back);
   y.addScaledVector(z, -y.dot(z)).normalize();
   const x = new THREE.Vector3().crossVectors(y, z);
   group.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
-  const offset = BLENDER_HAND_OFFSETS[weaponId]?.[pose] || frame.offset;
-  group.position.x += offset[0];
+  const offset = (style !== 'carry' && BLENDER_HAND_OFFSETS[weaponId]?.[role]) || BLENDER_HAND_STYLES[style].offset;
+  group.position.x += style === 'cradle' ? SUPPORT_REACH[weaponId] ?? offset[0] : offset[0];
   group.position.y += offset[1];
   group.position.z += offset[2];
 }
@@ -227,8 +249,8 @@ export function makeKit(cache) {
     box(parent, 0.008, bladeHeight, 0.014, 0, height - bladeHeight / 2, frontZ, accent);
   }
 
-  /** Static glove pose: deliberately no runtime IK or per-frame work. */
-  function glove(parent, anchorX, anchorY, anchorZ, kind, mirror, weaponId = null) {
+  /** Static glove pose: deliberately no runtime IK or per-frame work. `kind` is the hand's role. */
+  function glove(parent, anchorX, anchorY, anchorZ, kind, mirror, weaponId = null, { carry = false } = {}) {
     const group = new THREE.Group();
     group.position.set(anchorX, anchorY, anchorZ);
     group.rotation.set(
@@ -236,7 +258,9 @@ export function makeKit(cache) {
       mirror * 0.22,
       kind === 'support' ? 0.15 : 0.05,
     );
-    const pose = kind === 'support' ? 'support' : 'grip';
+    const role = kind === 'support' ? 'support' : 'grip';
+    const style = handStyle(role, weaponId, carry);
+    const { pose } = BLENDER_HAND_STYLES[style];
     const blenderNode = createBlenderParts('hands', { names: [pose] })?.[pose];
     if (blenderNode) {
       // Blender-authored glove hand: the meshes are cloned straight in and the
@@ -251,8 +275,8 @@ export function makeKit(cache) {
       group.userData.blenderAsset = 'hands';
       group.userData.handPose = pose;
       if (mirror < 0) group.scale.x = -1;
-      group.scale.multiplyScalar(BLENDER_HAND_SCALES[weaponId]?.[pose] || 1);
-      orientBlenderHand(group, pose, weaponId);
+      group.scale.multiplyScalar(BLENDER_HAND_SCALES[weaponId]?.[role] || 1);
+      orientBlenderHand(group, style, role, weaponId);
       for (const mesh of blenderNode.children) {
         for (const material of [].concat(mesh.material)) {
           const key = BLENDER_HAND_PALETTE[material.userData.partMaterial];

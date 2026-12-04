@@ -1423,6 +1423,19 @@ function paintTile(tile, write) {
   }
 }
 
+const tileColors = new Map();
+
+/** Mean opaque colour of one tile (sRGB 0xRRGGBB), so debris matches its block; null without one. */
+export function tileColor(tile) {
+  if (tileColors.has(tile)) return tileColors.get(tile);
+  let r = 0, g = 0, b = 0, n = 0;
+  if (TILE_PAINTERS[tile]) paintTile(tile, (px, py, c) => { if (c[3] > 0) { r += c[0]; g += c[1]; b += c[2]; n++; } });
+  const mean = sum => Math.max(0, Math.min(255, Math.round(sum / n)));
+  const color = n ? (mean(r) << 16) | (mean(g) << 8) | mean(b) : null;
+  tileColors.set(tile, color);
+  return color;
+}
+
 function paintSheet(data) {
   for (const key of Object.keys(TILE_PAINTERS)) {
     const tile = Number(key);

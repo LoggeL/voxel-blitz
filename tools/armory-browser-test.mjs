@@ -162,6 +162,21 @@ try {
       await noOverflow(`${size} sheet`);
       await screenshot(`sheet-${size}`);
       await page.evaluate(`document.querySelector('.vb-armory-sheet-toggle').click()`);
+      // A tall sheet scrolls instead of squashing its rows, and a weapon's bar shows the weapon.
+      await openTab('weapons');
+      await page.waitFor(`document.querySelector('.vb-armory-sheet-thumb img.vb-armory-sheet-weapon')?.naturalWidth > 0`, { label: `${size} weapon thumbnail` });
+      await $click('.vb-armory-sheet-toggle');
+      await waitSettled();
+      const rows = await page.evaluate(`(() => { const i = document.getElementById('armory-inspector');
+        return { stage: i.querySelector('.vb-armory-stage').getBoundingClientRect().height, overflows: i.scrollHeight > i.clientHeight,
+          title: i.querySelector('.vb-armory-sheet-name').getBoundingClientRect().height,
+          squashed: [...i.children].filter(e => !e.hidden && getComputedStyle(e).position !== 'absolute' && getComputedStyle(e).display !== 'none'
+            && e.getBoundingClientRect().height < e.scrollHeight - 1).map(e => e.className) }; })()`);
+      assert.ok(rows.overflows && rows.title > 0 && rows.stage >= 190, `${size}: the weapon sheet scrolls and keeps title and stage: ${JSON.stringify(rows)}`);
+      assert.deepEqual(rows.squashed, [], `${size}: no weapon sheet row is squashed`);
+      assert.ok(Number(await page.evaluate(`getComputedStyle(document.querySelector('.vb-armory-panel:not([hidden])')).opacity`)) < 0.5,
+        `${size}: the page behind the open sheet is dimmed`);
+      await $click('.vb-armory-sheet-toggle');
     }
     await $click('#career-close');
     await page.waitFor(`!document.getElementById('career-shop').open`);

@@ -146,6 +146,7 @@ const { BuyMenuController } = await import('../public/js/ui/buy-menu.js');
   assert.equal(hud(match('live', { stage: { ...extract, holdEndsAt: 5000 } }), self(1)).phaseLabel.textContent, 'SHUTTLE HERE · GET TO THE BEACON');
   m = hud(match('post'), self(1));
   assert.equal(m.phaseLabel.textContent, 'RUN COMPLETE');assert.equal(m.bombBanner.textContent, 'REACTOR');
+  assert.equal(m.bombBanner.style.display, 'none', 'no alert plate once the run is over');assert.equal(m.bombBanner.dataset?.urgency, 'info');
   assert.equal(hud(match('prep'), self(2), { banner: { text: 'STRUCTURE LOST', until: 1 } }).bombBanner.textContent, 'STRUCTURE LOST');
   // Straggler failsafe: the live clock counts down to the withdrawal, never the stale phaseEndsAt.
   m = hud(match('live', { withdrawAt: 40000 }), self(1));

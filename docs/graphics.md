@@ -134,6 +134,17 @@ mid-match. Captures: `render-map-scenes.mjs --weather storm [--flash]`.
 - Muzzle flashes: procedural pixel-art atlas, HDR cores that bloom.
 - Tracers: camera-facing gaussian ribbons with a bright head; remote tracers
   stay pinned to the shooter's muzzle.
+- Debris and sparks (`weapons/impacts.js`): one Lambert batch lit like the
+  world (voxel light volume, sun, blast lights) with a per-instance self-light
+  share (blood and foam keep most of theirs); irregular fragments in the
+  struck or blasted material's tint (after the map's tile remap) with one
+  brightness per chip, pickaxe and collapse chips stay shaded little blocks.
+  Sparks and glints are additive HDR streaks along their velocity in a second
+  batch (the impact-cue program), widened with distance to about a pixel.
+- Pressure wave (`explosion-fx.js`): a soft annulus with a low fading lip,
+  sized in metres at every blast radius (never scaled into a slab); explosive
+  waves are pale dust-white, energy waves keep their hue. Ground blasts that
+  take a light also kick up low dust from their own pool in the sprite draw.
 - Explosions (`explosion-fx.js`, `scorch-decals.js`): blasts take the
   highest-priority slot in the fixed four projectile point lights, instanced
   fireball and lingering smoke sprites, ground scorch that fades over ~20 s.

@@ -6,6 +6,7 @@ import {
   clamp01,
   el,
   formatClock,
+  vitalsDock,
 } from './hud-support.js';
 import { MODE_TITLES, gunLevel, rankPlayers } from './mode-presentation.js';
 import { MatchResultOverlay } from './match-result-overlay.js';
@@ -172,7 +173,7 @@ export class MatchHud {
     m.interactLabel = interactLabel;
     m.interactFill = interactFill;
 
-    const econCluster = el('div', 'vb-econ-cluster', hud, 'econ-cluster');
+    const econCluster = el('div', 'vb-econ-cluster', vitalsDock(hud), 'econ-cluster');
     const creditsBox = el('div', 'vb-hud-credits', econCluster, 'hud-credits');
     el('span', 'vb-hud-credits-label', creditsBox).textContent = 'CREDITS';
     const creditsVal = el('span', 'vb-hud-credits-val', creditsBox, 'hud-credits-val');
@@ -222,6 +223,10 @@ export class MatchHud {
     const phase = match?.phase || 'live';
     const isTeamMode = curMode === 'tdm' || curMode === 'snd' || curMode === 'titanfall';
     this.playerStatus.update(this._latestPlayers, curMode, selfRow?.id);
+    // The viewer's own side comes from the authoritative self row (style: mode-hud.css).
+    const ownTeam = isTeamMode ? selfRow?.team : null;
+    setData(m.alphaBlock, 'own', String(ownTeam === 'alpha'));
+    setData(m.bravoBlock, 'own', String(ownTeam === 'bravo'));
 
     if (m.modeBadge) {
       setText(m.modeBadge, curMode === 'fun' ? 'FFA' : (MODE_TITLES[curMode] || curMode.toUpperCase()));
@@ -377,7 +382,13 @@ export class MatchHud {
           && this.readModel.dead !== true
           && selfRow.hp > 0
           && selfRow.state !== 'dead';
-        setText(m.buyPrompt, curMode === 'ttt' ? `[${bindingLabel('buy')}] TRAITOR-SHOP` : curMode === 'chaos' ? `[${bindingLabel('buy')}] CHAOS LAB · BUY UPGRADES` : `[${bindingLabel('buy')}] ARMORY OPEN`);
+        const buyKey = bindingLabel('buy');
+        const buyLabel = curMode === 'ttt' ? 'TRAITOR-SHOP' : curMode === 'chaos' ? 'CHAOS LAB · BUY UPGRADES'
+          : curMode === 'bastion' ? 'SUPPLY · LOADOUT / UPGRADES / READY' : 'ARMORY OPEN';
+        setText(m.buyPrompt, `[${buyKey}] ${buyLabel}`);
+        // Desktop draws the key as a key cap (style.css); the text stays the readable form.
+        setData(m.buyPrompt, 'key', buyKey);
+        setData(m.buyPrompt, 'label', buyLabel);
         setStyle(m.buyPrompt, 'display', canBuy ? 'block' : 'none');
       }
 

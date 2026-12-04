@@ -211,9 +211,9 @@ check('on a ViewmodelRig: forearm, stand-in fist, hidden when not worn', () => {
       `whole glass on screen, lower half (${JSON.stringify(box)})`);
     assert.ok(box.width > 110 && box.height > 80, 'readable at 1080p, FOV 75');
     assert.equal(wrist.compact, false, 'full face at 1080p');
-    rig.setWeapon('smg');
+    rig.setWeapon('revolver');
     settle(rig, wrist, tacticalOf('grapple-2'));
-    assert.equal(wrist.group.visible, true, 'one-handed SMG: the slab still shows');
+    assert.equal(wrist.group.visible, true, 'one-handed revolver: the slab still shows');
     assert.equal(wrist.debug().offHand, true, 'on the stand-in left fist');
     assert.equal(wrist.offHandGlove.visible, true);
     // Not worn (titan layout, spectating): slab, fist and the borrowed left arm go.
@@ -245,7 +245,7 @@ check('ADS: the support-arm slab hands back to the chip, the stand-in fist follo
       settle(rig, wrist, tacticalOf('grapple-1'), {}, 60);
       assert.equal(wrist.live, true, `${id} back to the hip`);
     }
-    rig.setWeapon('smg'); rig.ads(0);
+    rig.setWeapon('revolver'); rig.ads(0);
     settle(rig, wrist, tacticalOf('grapple-1'));
     const hipFist = wrist.offHand.position.clone();
     assert.ok(hipFist.distanceTo(wrist.offHandRest.position) < 0.01, 'hip rest: the fist sits at its guard pose');
@@ -267,7 +267,7 @@ check('reloads: two-handed guns never take the stand-in; one-handed ones ease wi
     for (const id of ['rifle', 'lmg', 'shotgun', 'smg', 'revolver']) {
       rig.setWeapon(id);
       settle(rig, wrist, tacticalOf('grapple-1'), {}, 150);
-      const oneHanded = id === 'smg' || id === 'revolver';
+      const oneHanded = id === 'revolver';
       const def = WEAPONS[id];
       rig.reload(def.reloadTime, 'full', def.reloadStages ?? null);
       // The slab rides the forearm: per live frame it moves about as far as its seat on the forearm, never a jump of
@@ -301,7 +301,7 @@ check('reloads: two-handed guns never take the stand-in; one-handed ones ease wi
 });
 
 const PILOT_WEAPONS = [...TITAN_PILOT_PRIMARIES, ...TITAN_PILOT_AT, TITAN_PILOT_SIDEARM, TITAN_PILOT_MELEE];
-const ONE_HANDED = ['smg', 'revolver', 'knife'];
+const ONE_HANDED = ['revolver', 'knife'];
 
 check('every pilot weapon at desktop, phone landscape and phone portrait', () => {
   assert.equal(PILOT_WEAPONS.length, 11);

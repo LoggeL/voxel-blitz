@@ -57,6 +57,24 @@ try {
     Object.assign(match, { mode: 'snd', phase: 'prep', round: 2,
       phaseEndsAt: 10000, scores: { alpha: 1, bravo: 2 }, attackers: 'alpha' });
     paint();
+    const ownSides = () => [m.alphaBlock.dataset.own, m.bravoBlock.dataset.own].join();
+    expect(ownSides() === 'true,false', 'header marks the viewer team');
+    self.team = 'bravo';
+    paint();
+    expect(ownSides() === 'false,true', 'header follows a team switch');
+    self.team = 'alpha';
+    paint();
+    const { SiteMarkers } = await import('/js/engine/site-markers.js');
+    const { PerspectiveCamera } = await import('/js/vendor/three.module.js');
+    const markers = new SiteMarkers([{ id: 'A', minX: 0, maxX: 4, minZ: 0, maxZ: 4, y: 1 }]);
+    const [marker] = markers.group.children;
+    for (const fov of [75, 18]) {
+      const camera = new PerspectiveCamera(fov, 1.6, 0.1, 100);
+      marker.onBeforeRender(null, null, camera);
+      const viewShare = marker.scale.x * camera.projectionMatrix.elements[5] / 2;
+      expect(!marker.material.sizeAttenuation && viewShare < 0.06, 'site marker stays small at range and under zoom');
+    }
+    markers.dispose();
     expect(m.clock.textContent === '0:09' && m.phaseLabel.textContent === 'R2 · BUY', 'SND prep clock and round');
     expect(m.alphaRole.classList.contains('vb-role-attack'), 'SND attack role styling');
     const idleSndMutations = mutations(document.getElementById('hud'), () => {
@@ -156,6 +174,30 @@ try {
     expect(!scope.classList.contains('active') && !scope.classList.contains('exiting')
       && scope.style.opacity === '' && scope.style.transform === '', 'death hides scope and clears transition residue');
     hud.dispose();
+
+    // Bottom-left corner: economy rows stack above the health card, one fill colour per HP band.
+    await Promise.all(['/style.css', '/styles/medkit.css'].map(href => new Promise((resolve, reject) => {
+      const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href, onload: resolve, onerror: reject });
+      document.head.appendChild(link);
+    })));
+    const corner = new HUD();
+    corner.buildHUD();
+    corner.setMatchState({ mode: 'snd', phase: 'prep', round: 1, phaseEndsAt: 10000 },
+      { ...self, hp: 49, credits: 4200, bomb: true }, players, 1000);
+    corner.setState({ hp: 49, alive: true, armor: 62, medkit: { remaining: 1 } });
+    const rects = ['hud-credits', 'hud-carrier-badge', 'hud-buy-prompt', 'healthbar']
+      .map(id => document.getElementById(id).getBoundingClientRect());
+    expect(rects.every((r, i) => r.height > 0 && (i === 0 || r.top >= rects[i - 1].bottom)),
+      'credits, bomb carrier and armory rows stack above the health card');
+    const fill = () => getComputedStyle(document.getElementById('hpfill')).backgroundImage;
+    const bands = [100, 49, 22].map(hp => {
+      corner.setState({ hp });
+      return [document.getElementById('healthbar').dataset.band, fill()];
+    });
+    expect(bands.map(b => b[0]).join() === 'healthy,hurt,critical' && new Set(bands.map(b => b[1])).size === 3,
+      'health fill changes colour as a whole by band');
+    corner.dispose();
+    document.head.querySelectorAll('link').forEach(link => link.remove());
 
     for (const setting of ['showPing', 'showFps', 'showNetwork']) setDisplaySetting(setting, true);
     const net = new NetworkHud();

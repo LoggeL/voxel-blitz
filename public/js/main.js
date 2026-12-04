@@ -558,6 +558,7 @@ class Game {
     }
     this.worldview.dynamicShadows?.addCasterRoot(this.liveAvatarsGroup, { coarse: true });
     this.effects = new rt.Effects(this.liveEffectsGroup, this.camera, getBlock, {
+      mapId: this.mapMeta?.id,
       // RIPTIDE discs home on their owner: the local body or a presented remote avatar.
       getEntityPosition: (id) => {
         if (id === this.myId) {
@@ -684,7 +685,7 @@ class Game {
     rt.attachRemoteMuzzleBridge(this.effects, () => this.roster);
     this.roster.setBurnFX(this.effects.flames);
     this.killcam = new rt.Killcam({ scene: this.worldview.scene, getBlock, worldview: this.worldview,
-      mapBytes: worldBlocks(), blockDamage: [...net.blockDamage.values()],
+      mapBytes: worldBlocks(), blockDamage: [...net.blockDamage.values()], mapId: this.mapMeta?.id,
       terrainTime: net.latestSnapshots.at(-1)?.serverNow ?? -Infinity, audio: sfx, now: nowMs,
       // The replay shows recorded terrain: live collapse proxies give their cells back first.
       onActivate: () => this.structureFx?.clear(), structureTier: graphics.tier,

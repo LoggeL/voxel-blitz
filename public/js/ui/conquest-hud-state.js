@@ -918,12 +918,15 @@ export function lockerModel(self, { projector = null, vehicles = [], selfTeam = 
 
 /* ----------------------------------------------------------------- markers */
 
+/** Flag markers beyond this many metres that are no current objective draw small and faint (`quiet`). */
+export const QUIET_FLAG_M = 150;
+
 /** Screen-space flag markers: letter, distance, progress arc, edge clamp, contested pulse. */
 export function flagMarkerModels(cq, self, selfTeam, projector, insets) {
   if (!cq || !projector) return [];
   const chips = new Map(flagChipModels(cq, selfTeam).map(c => [c.id, c]));
   const eye = { x: finite(self?.x), y: finite(self?.y), z: finite(self?.z) };
-  return cq.flags.filter(f => Number.isFinite(f.x) && Number.isFinite(f.z)).map(flag => {
+  const models = cq.flags.filter(f => Number.isFinite(f.x) && Number.isFinite(f.z)).map(flag => {
     const y = Number.isFinite(flag.y) ? flag.y + 6 : eye.y;
     const p = projector.project(flag.x, y, flag.z);
     const placed = clampToEdge(p, projector.width, projector.height, insets);
@@ -932,6 +935,10 @@ export function flagMarkerModels(cq, self, selfTeam, projector, insets) {
       distance: Math.round(Math.hypot(flag.x - eye.x, flag.z - eye.z)), owner: chip.owner, lean: chip.lean,
       fill: chip.fill, contested: chip.contested, moving: chip.moving, inside: zoneAt(cq, self)?.id === flag.id, role: chip.role };
   });
+  // The next target: the nearest flag still to take (Breakthrough: never a locked or finished one).
+  const target = models.filter(m => m.owner !== 'own' && m.role !== 'locked' && m.role !== 'captured')
+    .reduce((best, m) => (!best || m.distance < best.distance ? m : best), null);
+  return models.map(m => ({ ...m, quiet: m.distance > QUIET_FLAG_M && m !== target && !m.contested && !m.moving && m.role !== 'active' }));
 }
 
 /** Screen box of one flag marker around its centre: the 40 px diamond plus the distance label below it. */

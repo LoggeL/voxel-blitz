@@ -253,7 +253,7 @@ export class CombatFeedback {
           this.roster.hit(ev.victim, ev);
           // Bastion vehicles are player rows too: their armour rings instead of bleeding.
           const vehicle = !!victimRow?.npcVehicle;
-          if (!lethal && !vehicle) this.effects.gore(ev, { lethal: false, local: false });
+          if (!lethal && !vehicle) this.effects.gore(ev, { lethal: false });
           if (vehicle) this.sfx.impact('metal', Math.min(1, (Number(ev.dmg) || 0) / 40 + 0.35), impactPosition(ev));
           else this.sfx.pain({
             damage: ev.dmg,
@@ -263,7 +263,8 @@ export class CombatFeedback {
             local: false,
           });
         }
-        this.effects.impact(ev);
+        // World impact effects sit on the body; the victim's own body is inches from the eye.
+        if (!localVictim) this.effects.impact(ev);
         // A RIPTIDE cut: steel slice, with the ring on a headshot.
         if (ev.w === 'glaive') this.sfx.glaiveCue?.('slice', { pos: impactPosition(ev), head: !!ev.hs });
         // An IRON PICK hit: attack cue per kind, crit stars and the wrist rebound.
@@ -452,14 +453,14 @@ export class CombatFeedback {
     if (!hit) return false;
 
     const angleDeg = this.attackerBearing(ev);
-    this.hud.setPainImpulse(angleDeg == null
-      ? hit.painImpulse
-      : { intensity: hit.painImpulse, angleDeg });
     const healthDamage = Number.isFinite(hit.healthDamage) ? hit.healthDamage : hit.damage;
+    // Own wounds are HUD blood at the screen edges, never world gore at the eye;
+    // an armor-only hit stings without blood.
+    this.hud.setPainImpulse({ intensity: hit.painImpulse, wound: healthDamage, headshot: !!ev.hs,
+      ...(angleDeg == null ? null : { angleDeg }) });
     // An IRON PICK hit was already voiced by its attack cue (meleeHit).
     const voiced = ev.w === 'knife';
     if (healthDamage > 0) {
-      this.effects.gore(ev, { lethal: false, local: true });
       if (!voiced) this.sfx.impact('flesh', Math.min(0.5, healthDamage / 60), null);
       this.sfx.pain({
         damage: healthDamage,
@@ -499,13 +500,8 @@ export class CombatFeedback {
     const headshot = !!transition.headshot;
     this.hud.setPainImpulse(1);
     this.hud.setDeathBrutality(headshot ? 1 : 0.82);
-    this.effects?.gore(transition.goreImpact, { lethal: true, local: true });
-    // The head leaves with the camera: the stump spurts where the eye was. A wound
-    // profile, not a lethal burst, so the flying eye still sees the body through it.
-    const neck = transition.neck;
-    if (neck && [neck.x, neck.y, neck.z].every(Number.isFinite)) {
-      this.effects?.gore({ vx: neck.x, vy: neck.y, vz: neck.z, healthDamage: 40 }, { lethal: false });
-    }
+    // No world gore for the own death either: the death view starts at the wound,
+    // so any burst there fills the screen. Others see this death on their own clients.
     this.sfx.deathSelf({ headshot });
     const killer = killerId && killerId !== this.getMyId() ? this.getPlayersCache().find(row => row.id === killerId) : null;
     const cosmetics = killerId && killerId !== this.getMyId() ? event?.cosmetics || killer?.cosmetics : null;

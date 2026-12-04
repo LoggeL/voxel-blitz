@@ -6,7 +6,7 @@ export const HANDS = {
   },
   smg: {
     grip: { x: 0.045, y: -0.010, z: -0.06 },
-    support: null,                                          // compact PDW: one visible hand.
+    support: null,                                          // compact PDW: one hand for remote avatars (first person adds its own, assemble.js).
   },
   shotgun: {
     grip: { x: 0.045, y: 0.010, z: -0.11 },

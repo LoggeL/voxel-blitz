@@ -1,8 +1,13 @@
 // Bounded hit confirmations, material-aware voxel debris, and block shatter FX.
+// Debris is lit like the world (sun, sky, block light, blast lights); hot sparks
+// and glints are additive streaks in their own batch.
 import { footstepMaterial } from '../audio/footsteps.js';
 import { pickaxeMaterial } from '../audio/pickaxe.js';
+import { DEFAULT_BLOCK_TILES, faceTile, mapSurface, tileColor } from '../engine/atlas.js';
 import { removedDamageCells } from '../engine/block-damage-geometry.js';
+import { characterLightUniforms } from '../engine/character-light.js';
 import { FACE_SHADE } from '../engine/chunks.js';
+import { patchVoxelLitMaterial } from '../engine/voxel-light.js';
 import * as THREE from '../vendor/three.module.js';
 import { FLUID_BLOCKS, GLASS, LEAVES, MC_GHOST_SOLID, MC_GLASS, MC_LEAVES, isSolidBlock } from '../../../shared/world/blocks.js';
 import { freeOldestIndex, hideInstance, makeImpactCrossGeometry } from './instancing.js';
@@ -50,26 +55,38 @@ export const BLOCK_TINTS = Object.freeze({
   91: 0x7d93a6, 92: 0x8a5a3c, 93: 0x6b5238, 94: 0x5d6b70, 95: 0x9fb4c0,
 });
 
+// `self` is the share of a particle's colour that ignores scene light. Blood keeps
+// most of it: it is a hit confirmation and has to read in shade too.
 const NORMAL_IMPACT_PARTICLES = Object.freeze({
-  speed: 2.2, gravity: 14, size: 1.5, life: 0.42, softness: true,
+  speed: 2.2, gravity: 14, size: 1.5, life: 0.42, softness: true, self: 0.75,
 });
 const HEAD_IMPACT_PARTICLES = Object.freeze({
-  speed: 2.7, gravity: 14, size: 1.65, life: 0.46, softness: true,
+  speed: 2.7, gravity: 14, size: 1.65, life: 0.46, softness: true, self: 0.75,
 });
+const DEBRIS_SELF = 0.1;
 const METAL_PARTICLES = Object.freeze({
-  speed: 5, gravity: 18, size: 0.7, life: 0.3, sparks: true,
+  speed: 5, gravity: 18, size: 1.05, life: 0.32, sparks: true,
 });
+// Spark width per metre of view distance, so a distant hit stays about a pixel wide.
+const SPARK_MIN_WIDTH = 0.0022;
+// `debris` fragments are irregular, mostly crumbs with a few chunks, tumble and
+// come to rest; `thin` flattens them into shards.
 const GLASS_PARTICLES = Object.freeze({
-  speed: 3, gravity: 16, size: 1, life: 0.5,
+  speed: 3, gravity: 16, size: 1.1, life: 0.55, debris: true, thin: true, self: 0.35,
 });
 const DUST_PARTICLES = Object.freeze({
-  speed: 1.8, gravity: 16, size: 1, life: 0.5,
+  speed: 1.8, gravity: 16, size: 1.15, life: 0.55, debris: true,
+});
+const PUFF_PARTICLES = Object.freeze({
+  speed: 1.8, gravity: 16, size: 1, life: 0.5, softness: true, self: 0.45,
 });
 const GLINT_PARTICLES = Object.freeze({
   speed: 0.4, gravity: 0, size: 3, life: 0.16, spriteGlint: true,
 });
+// The strike flash of a bullet on steel.
+const STRIKE_PARTICLES = Object.freeze({ ...GLINT_PARTICLES, size: 2.8, life: 0.11 });
 const SHARD_PARTICLES = Object.freeze({
-  speed: 4.4, gravity: 22, size: 2.6, life: 0.75, shards: true,
+  speed: 4.4, gravity: 22, size: 2, life: 0.9, debris: true,
 });
 // Minecraft terrain particles: small unspun squares of the block colour that
 // keep their shade, drift under air drag, fall at 16 m/s² and settle on floors.
@@ -78,6 +95,44 @@ const BLOCK_PARTICLES = Object.freeze({
 });
 // Minecraft crit sparkle: a pale pixel star bursting out and braking hard.
 const CRIT_TINT = 0xf4f1e6, BACKSTAB_TINT = 0xd8243c;
+
+// Eight corners of the shared chip, as a share of the cube's half-size. Pushing
+// them in and out turns the cube into an irregular broken fragment.
+const CHIP_CORNERS = [1.12, 0.74, 0.9, 1.08, 0.8, 1.1, 0.96, 0.72];
+const CHIP_HALF = 0.045;
+
+/** Per-vertex offset from cube to fragment; equal corners move together, so faces stay closed. */
+function chipJitterAttribute(position) {
+  const jitter = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+    const corner = (x > 0 ? 1 : 0) + (y > 0 ? 2 : 0) + (z > 0 ? 4 : 0);
+    const k = CHIP_CORNERS[corner] - 1;
+    jitter[i * 3] = x * k + CHIP_HALF * ((corner % 3) - 1) * 0.3;
+    jitter[i * 3 + 1] = y * k;
+    jitter[i * 3 + 2] = z * k - CHIP_HALF * ((corner % 4) - 1.5) * 0.2;
+  }
+  return new THREE.BufferAttribute(jitter, 3);
+}
+
+/**
+ * Fragment colour of a block: the mean of the texture on the broken face, after
+ * the map's tile remap (BLOCK_TINTS for blocks without a texture).
+ */
+export function debrisTint(blockType, face = 0, remap = null) {
+  const type = MC_GHOST_SOLID[blockType] ?? blockType;
+  if (DEFAULT_BLOCK_TILES[type]) {
+    const tile = faceTile(type, face);
+    const color = tileColor(remap?.[tile] ?? tile);
+    if (color) return color;
+  }
+  return BLOCK_TINTS[type] || 0x999999;
+}
+
+// Where a blast looks for the material it dug into: below first, then walls and ceiling.
+const BLAST_PROBES = Object.freeze([
+  [0, -0.4, 0], [0, -1.4, 0], [0.5, 0, 0], [-0.5, 0, 0], [0, 0, 0.5], [0, 0, -0.5], [0, 0.5, 0],
+]);
 
 /** Impact bank (glass/wood/metal/stone). Wood and metal come from the footstep material
  * table so every surface cue agrees; foliage snaps like wood rather than thudding like stone. */
@@ -112,7 +167,9 @@ function makePixelStarGeometry() {
 }
 
 export class ImpactFX {
-  constructor(scene, camera, worldGetBlockFn) {
+  constructor(scene, camera, worldGetBlockFn, mapId = null) {
+    // The map's tile remap, so fragments match what the terrain actually draws.
+    this.remap = mapSurface(mapId).remap;
     this.scene = scene;
     this.camera = camera;
     this.getBlockFn = worldGetBlockFn || (() => 0);
@@ -125,31 +182,39 @@ export class ImpactFX {
     this._s = new THREE.Vector3();
     this._col = new THREE.Color();
     this._e = new THREE.Euler();
+    this._dir = new THREE.Vector3();
+    this._forward = new THREE.Vector3(0, 0, 1);
 
-    const particleGeometry = new THREE.BoxGeometry(0.09, 0.09, 0.09);
-    // Block debris carries the terrain's fixed per-face shade (BoxGeometry faces
-    // run +X -X +Y -Y +Z -Z, four vertices each, exactly the FACE_SHADE order),
-    // so chips read as little lit blocks. The pool is shared with blood, sparks,
-    // glass and dust, so a per-instance weight (1 for blocky chips, 0 for every
-    // other particle) mixes the shade in; one fixed program for all of them.
+    const particleGeometry = new THREE.BoxGeometry(CHIP_HALF * 2, CHIP_HALF * 2, CHIP_HALF * 2);
+    // Pickaxe and collapse chips stay little blocks with the terrain's fixed
+    // per-face shade (BoxGeometry faces run +X -X +Y -Y +Z -Z, four vertices
+    // each, exactly the FACE_SHADE order). Every other particle is a broken
+    // fragment. The pool is shared, so per instance x = blocky weight and
+    // y = self-light; one fixed program for all of them.
     const chipShade = new Float32Array(particleGeometry.attributes.position.count * 3);
     for (let i = 0; i < chipShade.length / 3; i++) chipShade.fill(FACE_SHADE[(i >> 2) % 6], i * 3, i * 3 + 3);
     particleGeometry.setAttribute('color', new THREE.BufferAttribute(chipShade, 3));
-    this.partShade = new THREE.InstancedBufferAttribute(new Float32Array(PARTICLE_POOL_SIZE), 1);
-    particleGeometry.setAttribute('chipShadeWeight', this.partShade);
-    const particleMaterial = new THREE.MeshBasicMaterial({ toneMapped: false, vertexColors: true });
+    particleGeometry.setAttribute('chipJitter', chipJitterAttribute(particleGeometry.attributes.position));
+    this.partShade = new THREE.InstancedBufferAttribute(new Float32Array(PARTICLE_POOL_SIZE * 2), 2);
+    particleGeometry.setAttribute('chipLook', this.partShade);
+    const particleMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     particleMaterial.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float chipShadeWeight;')
+        .replace('#include <common>', '#include <common>\nattribute vec2 chipLook;\nattribute vec3 chipJitter;\nvarying float vChipSelf;')
         .replace('#include <color_vertex>', [
           'vColor = vec3( 1.0 );',
-          'vColor *= mix( vec3( 1.0 ), color, chipShadeWeight );',
+          'vColor *= mix( vec3( 1.0 ), color, chipLook.x );',
           '#ifdef USE_INSTANCING_COLOR',
           '  vColor *= instanceColor.xyz;',
           '#endif',
-        ].join('\n'));
+          'vChipSelf = chipLook.y;',
+        ].join('\n'))
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += chipJitter * ( 1.0 - chipLook.x );');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vChipSelf;')
+        .replace('#include <opaque_fragment>', 'outgoingLight = mix( outgoingLight, diffuseColor.rgb, vChipSelf );\n#include <opaque_fragment>');
     };
-    particleMaterial.customProgramCacheKey = () => 'vb-debris-chip-shade';
+    patchVoxelLitMaterial(particleMaterial, characterLightUniforms, 'vb-debris-chip');
     this.partMesh = new THREE.InstancedMesh(
       particleGeometry, particleMaterial, PARTICLE_POOL_SIZE,
     );
@@ -165,6 +230,27 @@ export class ImpactFX {
       this.partMesh.setColorAt(i, this._col.setHex(0xffffff));
     }
     scene.add(this.partMesh);
+
+    const impactMaterial = () => new THREE.MeshBasicMaterial({
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: true,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    // Sparks and glints: tapered additive streaks, packed fresh every update.
+    // Same program as the impact cues.
+    const sparkMaterial = impactMaterial();
+    sparkMaterial.forceSinglePass = true;
+    this.sparkMesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.5, 0), sparkMaterial, PARTICLE_POOL_SIZE);
+    this.sparkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.sparkMesh.frustumCulled = false;
+    this.sparkMesh.renderOrder = 8;
+    for (let i = 0; i < PARTICLE_POOL_SIZE; i++) this.sparkMesh.setColorAt(i, this._col.setHex(0xffffff));
+    this.sparkMesh.count = 0;
+    this.sparkMesh.visible = false;
+    scene.add(this.sparkMesh);
 
     // Crit stars: a flat pixel-plus that faces the camera.
     this.starsSpawned = 0;
@@ -186,14 +272,6 @@ export class ImpactFX {
     }
     scene.add(this.starMesh);
 
-    const impactMaterial = () => new THREE.MeshBasicMaterial({
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      depthTest: true,
-      side: THREE.DoubleSide,
-      toneMapped: false,
-    });
     this.impactCoreMesh = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(1, 1), impactMaterial(), IMPACT_POOL_SIZE,
     );
@@ -312,17 +390,21 @@ export class ImpactFX {
     const x = point[0] + hit.nx * 0.01;
     const y = point[1] + hit.ny * 0.01;
     const z = point[2] + hit.nz * 0.01;
-    const tint = BLOCK_TINTS[blockType] || 0x999999;
+    const tint = debrisTint(blockType, hit.ny > 0 ? 2 : hit.ny < 0 ? 3 : 0, this.remap);
     const kind = blockSoundFor(blockType);
+    const outward = [hit.nx * 0.25, hit.ny * 0.25, hit.nz * 0.25];
     if (kind === 'metal') {
-      this.spawnParticles(x, y, z, 6, 0xffd76a, METAL_PARTICLES);
+      // Flash, sparks and a few flecks of the struck paint, so a hit on steel reads at range.
+      this.spawnParticles(x, y, z, 7, 0xffd76a, { ...METAL_PARTICLES, outward });
+      this.spawnParticles(x, y, z, 1, 0xffe3a8, STRIKE_PARTICLES);
+      this.spawnParticles(x, y, z, 3, tint, { ...DUST_PARTICLES, outward });
       return;
     }
     if (kind === 'glass') {
-      this.spawnParticles(x, y, z, 8, tint, GLASS_PARTICLES);
+      this.spawnParticles(x, y, z, 9, tint, { ...GLASS_PARTICLES, outward });
       this.spawnParticles(x, y, z, 2, 0xffffff, GLINT_PARTICLES);
     } else {
-      this.spawnParticles(x, y, z, 6, tint, DUST_PARTICLES);
+      this.spawnParticles(x, y, z, 9, tint, { ...DUST_PARTICLES, outward });
     }
   }
 
@@ -334,7 +416,7 @@ export class ImpactFX {
   mine(ev) {
     if (this._disposed) return;
     const material = pickaxeMaterial(ev.from);
-    const tint = BLOCK_TINTS[ev.from] || 0x999999;
+    const tint = debrisTint(ev.from, ev.ny > 0 ? 2 : ev.ny < 0 ? 3 : 0, this.remap);
     const broken = ev.progress >= 1;
     const x = ev.x + 0.5 + ev.nx * (broken ? 0 : 0.53);
     const y = ev.y + 0.5 + ev.ny * (broken ? 0 : 0.53);
@@ -360,7 +442,7 @@ export class ImpactFX {
     if (kind === 'crit') this.spawnStars(x, y, z, CRIT_STARS, CRIT_TINT);
     else if (kind === 'backstab') this.spawnStars(x, y, z, BACKSTAB_STARS, BACKSTAB_TINT);
     else if (kind === 'armor') this.spawnParticles(x, y, z, 6, 0xffd78a, METAL_PARTICLES);
-    else if (kind === 'knockback') this.spawnParticles(x, y - 0.5, z, 6, 0xe6e2da, { ...DUST_PARTICLES, softness: true });
+    else if (kind === 'knockback') this.spawnParticles(x, y - 0.5, z, 6, 0xe6e2da, PUFF_PARTICLES);
   }
 
   spawnStars(x, y, z, count, tint) {
@@ -401,19 +483,38 @@ export class ImpactFX {
     const cells = removedDamageCells(ev.x, ev.y, ev.z, ev.previousProgress || 0, ev.progress);
     for (const [x, y, z] of cells) {
       this.spawnParticles(ev.x + x, ev.y + y, ev.z + z, 1,
-        BLOCK_TINTS[ev.v] || 0x999999, {
-          speed: 1.5, gravity: 15, size: 2.4, life: 0.85,
+        debrisTint(ev.v, 0, this.remap), {
+          speed: 1.5, gravity: 15, size: 2, life: 0.85, debris: true,
           outward: [x - 0.5, y - 0.5, z - 0.5],
         });
     }
   }
 
   explodeBlock(x, y, z, blockId) {
-    const tint = BLOCK_TINTS[blockId] || 0x999999;
+    const tint = debrisTint(blockId, 0, this.remap);
     this.spawnParticles(
       x + 0.5, y + 0.5, z + 0.5,
       14, tint, SHARD_PARTICLES,
     );
+  }
+
+  /**
+   * Fragments a burst throws out, in the colour of the ground, wall or ceiling it
+   * struck (with a share of charred pieces). Airbursts only shed a few.
+   */
+  blastDebris(x, y, z) {
+    if (this._disposed || ![x, y, z].every(Number.isFinite)) return;
+    let struck = 0;
+    for (let i = 0; i < BLAST_PROBES.length && !isSolidBlock(struck); i++) {
+      const [dx, dy, dz] = BLAST_PROBES[i];
+      struck = this.getBlockFn(Math.floor(x + dx), Math.floor(y + dy), Math.floor(z + dz));
+    }
+    const solid = isSolidBlock(struck);
+    // The underside tile: a blast through grass throws up soil, not turf paint.
+    const tint = solid ? debrisTint(struck, 3, this.remap) : 0x4a453f;
+    const burst = { speed: 6.2, gravity: 17, size: 1.05, life: 1.25, debris: true };
+    this.spawnParticles(x, y, z, solid ? 28 : 8, tint, burst);
+    this.spawnParticles(x, y, z, solid ? 12 : 4, 0x35302b, { ...burst, speed: 7.5, size: 0.8 });
   }
 
   spawnParticles(x, y, z, count, tint, opt) {
@@ -426,15 +527,19 @@ export class ImpactFX {
       p.active = true;
       p.t = 0;
       p.life = opt.life * (0.6 + Math.random() * 0.8);
-      p.size = opt.size * (0.6 + Math.random() * 0.9);
+      p.debris = !!opt.debris;
+      // Broken material is mostly crumbs with a few larger chunks.
+      p.size = opt.size * (p.debris ? 0.4 + Math.random() ** 3 * 0.95 : 0.6 + Math.random() * 0.9);
+      p.sx = p.debris ? 0.75 + Math.random() * 0.55 : 1;
+      p.sy = !p.debris ? 1 : opt.thin ? 0.16 : 0.5 + Math.random() * 0.5;
+      p.sz = p.debris ? 0.75 + Math.random() * 0.55 : 1;
+      p.spark = !!opt.sparks;
       p.gravity = opt.gravity ?? 20;
       p.softness = !!opt.softness;
       p.glint = !!opt.spriteGlint;
       p.blocky = !!opt.blocky;
-      if (this.partShade.array[idx] !== (p.blocky ? 1 : 0)) {
-        this.partShade.array[idx] = p.blocky ? 1 : 0;
-        this.partShade.needsUpdate = true;
-      }
+      p.self = Math.fround(opt.self ?? DEBRIS_SELF);
+      this._setLook(idx, p);
       p.x = x;
       p.y = y;
       p.z = z;
@@ -469,11 +574,13 @@ export class ImpactFX {
       p.spinY = p.blocky ? 0 : (Math.random() - 0.5) * 12;
       p.rx = p.blocky ? 0 : Math.random() * TAU;
       p.ry = p.blocky ? 0 : Math.random() * TAU;
-      // Texture-fragment shading: blocky chips vary more, one shade per chip.
-      const shade = p.blocky ? 0.68 + Math.random() * 0.42 : 0;
-      p.colR = col.r * (shade || 0.8 + Math.random() * 0.35);
-      p.colG = col.g * (shade || 0.8 + Math.random() * 0.35);
-      p.colB = col.b * (shade || 0.8 + Math.random() * 0.35);
+      p.rz = p.blocky ? 0 : Math.random() * TAU;
+      // One brightness per chip: separate channel noise turned grey stone lilac and mint.
+      // Broken faces are a little lighter than the weathered surface, so hits still read.
+      const shade = p.blocky ? 0.68 + Math.random() * 0.42 : p.debris ? 0.85 + Math.random() * 0.5 : 0.75 + Math.random() * 0.4;
+      p.colR = col.r * shade;
+      p.colG = col.g * shade;
+      p.colB = col.b * shade;
       this.particlesSpawned++;
     }
     this.partMesh.count = this._partCount;
@@ -507,7 +614,9 @@ export class ImpactFX {
 
     let particlesDirty = false;
     const chipDrag = Math.pow(0.667, dt); // Minecraft's 0.98 per tick
+    const sparkDrag = Math.exp(-1.8 * dt);
     let partCount = 0;
+    let sparkCount = 0;
     for (let read = 0; read < this._partCount; read++) {
       const p = this.parts[read];
       particlesDirty = true;
@@ -522,38 +631,39 @@ export class ImpactFX {
       if (i !== read) {
         this.parts[read] = this.parts[i];
         this.parts[i] = p;
-        if (this.partShade.array[i] !== (p.blocky ? 1 : 0)) {
-          this.partShade.array[i] = p.blocky ? 1 : 0;
-          this.partShade.needsUpdate = true;
-        }
+        this._setLook(i, p);
       }
       if (p.glint) {
-        const k = p.t / p.life;
-        this._s.setScalar(p.size * (0.4 + k * 2));
-        this._m4.compose(
-          this._v.set(p.x, p.y, p.z), this._q.identity(), this._s,
-        );
-        this.partMesh.setMatrixAt(i, this._m4);
-        this.partMesh.setColorAt(i, this._col.setRGB(p.colR, p.colG, p.colB));
+        const k = p.t / p.life, glow = 2.4 * (1 - k);
+        this._hideChip(i, p);
+        this._s.setScalar(0.03 * p.size * (0.6 + k));
+        this._m4.compose(this._v.set(p.x, p.y, p.z), this._q.identity(), this._s);
+        this.sparkMesh.setMatrixAt(sparkCount, this._m4);
+        this.sparkMesh.setColorAt(sparkCount++, this._col.setRGB(p.colR * glow, p.colG * glow, p.colB * glow));
         continue;
       }
       const wasVy = p.vy;
       p.vy -= p.gravity * dt;
       if (p.blocky) {
         p.vx *= chipDrag; p.vy *= chipDrag; p.vz *= chipDrag;
+      } else if (p.spark) {
+        p.vx *= sparkDrag; p.vy *= sparkDrag; p.vz *= sparkDrag;
       }
       const prevX = p.x, prevY = p.y, prevZ = p.z;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
-      if (p.blocky) {
-        const floorY = Math.floor(p.y - 0.04);
+      if (p.blocky || p.debris) {
+        const half = p.blocky ? 0.04 : p.size * p.sy * CHIP_HALF * 0.8;
+        const floorY = Math.floor(p.y - half);
         if (p.vy < 0 && prevY >= floorY + 1 && isSolidBlock(this.getBlockFn(Math.floor(p.x), floorY, Math.floor(p.z)))) {
           // Chips that came down through a top face rest there and slide to a stop.
-          p.y = floorY + 1.04;
-          p.vy = 0;
+          // Hard-landing fragments hop once or twice first, then lie still.
+          p.y = floorY + 1 + half;
+          p.vy = p.debris && p.vy < -2.5 ? p.vy * -0.28 : 0;
           p.vx *= 0.7;
           p.vz *= 0.7;
+          if (p.debris && !p.vy) { p.spinX = 0; p.spinY = 0; p.rx = 0; p.rz = 0; }
         } else if (this._solidParticleAt(p.x, p.y, p.z)) {
           // Entered a wall or ceiling from the side or below: never lift it onto
           // that block's top. Side hits lose their drift; ceiling hits stop rising.
@@ -572,20 +682,24 @@ export class ImpactFX {
           p.vz *= 0.6;
         }
       }
+      if (p.spark) {
+        this._hideChip(i, p);
+        this._writeSpark(sparkCount++, p);
+        continue;
+      }
       p.rx += p.spinX * dt;
       p.ry += p.spinY * dt;
-      const fade = p.blocky ? 1 : 1 - p.t / p.life;
-      // Blocky chips keep size and shade, then pop out over their last 60 ms.
+      const left = 1 - p.t / p.life;
+      // Solid chips keep their colour: blocky ones pop out over their last 60 ms,
+      // fragments shrink away at the end, soft droplets shrink all along.
       const scale = p.size * (p.blocky ? Math.min(1, (p.life - p.t) / 0.06)
-        : p.softness ? fade * fade : 0.6 + fade * 0.6);
-      this._e.set(p.rx, p.ry, 0);
+        : p.softness ? left * left : p.debris ? Math.min(1, left * 4) : 0.4 + left * 0.6);
+      this._e.set(p.rx, p.ry, p.rz);
       this._q.setFromEuler(this._e);
-      this._s.setScalar(scale);
+      this._s.set(scale * p.sx, scale * p.sy, scale * p.sz);
       this._m4.compose(this._v.set(p.x, p.y, p.z), this._q, this._s);
       this.partMesh.setMatrixAt(i, this._m4);
-      this.partMesh.setColorAt(
-        i, this._col.setRGB(p.colR * fade, p.colG * fade, p.colB * fade),
-      );
+      this.partMesh.setColorAt(i, this._col.setRGB(p.colR, p.colG, p.colB));
     }
     if (particlesDirty) {
       for (let i = partCount; i < this._partCount; i++) hideInstance(this.partMesh, i);
@@ -594,8 +708,55 @@ export class ImpactFX {
       this.partMesh.visible = this._partCount > 0;
       this.partMesh.instanceMatrix.needsUpdate = true;
       if (this.partMesh.instanceColor) this.partMesh.instanceColor.needsUpdate = true;
+      this.sparkMesh.count = sparkCount;
+      this.sparkMesh.visible = sparkCount > 0;
+      if (sparkCount) {
+        this.sparkMesh.instanceMatrix.needsUpdate = true;
+        this.sparkMesh.instanceColor.needsUpdate = true;
+      }
     }
     this._updateStars(dt);
+  }
+
+  _setLook(i, p) {
+    const look = this.partShade.array, blocky = p.blocky ? 1 : 0;
+    if (look[i * 2] === blocky && look[i * 2 + 1] === p.self) return;
+    look[i * 2] = blocky;
+    look[i * 2 + 1] = p.self;
+    this.partShade.needsUpdate = true;
+  }
+
+  /** A glowing record draws in the spark batch; its chip slot collapses in place. */
+  _hideChip(i, p) {
+    this._m4.compose(this._v.set(p.x, p.y, p.z), this._q.identity(), this._s.setScalar(0));
+    this.partMesh.setMatrixAt(i, this._m4);
+    this.partMesh.setColorAt(i, this._col.setRGB(p.colR, p.colG, p.colB));
+  }
+
+  /** A thin streak along the velocity, white-hot at birth and cooling towards red. */
+  _writeSpark(slot, p) {
+    const k = p.t / p.life, left = 1 - k;
+    const speed = Math.hypot(p.vx, p.vy, p.vz);
+    const length = Math.max(0.02, Math.min(0.4, speed * 0.032)) * (1 - k * 0.5);
+    const eye = this.camera?.position;
+    const far = eye ? Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) * SPARK_MIN_WIDTH : 0;
+    const width = Math.max(0.012 * p.size, far) * (1 - k * 0.5);
+    if (speed > 1e-3) this._dir.set(p.vx / speed, p.vy / speed, p.vz / speed);
+    else this._dir.set(0, 1, 0);
+    this._q.setFromUnitVectors(this._forward, this._dir);
+    this._v.set(p.x, p.y, p.z).addScaledVector(this._dir, -length * 0.4);
+    this._s.set(width, width, length);
+    this._m4.compose(this._v, this._q, this._s);
+    this.sparkMesh.setMatrixAt(slot, this._m4);
+    // HDR for the bloom pass. Only warm sparks redden; energy sparks keep their hue.
+    const heat = 0.4 * left + 2.4 * left * left;
+    const warm = Math.max(0, Math.min(1, (p.colR - p.colB) * 2));
+    const core = Math.max(0, 1 - k * 4) * 0.7;
+    this.sparkMesh.setColorAt(slot, this._col.setRGB(
+      p.colR * heat + core,
+      p.colG * heat * (1 - warm * 0.6 * k) + core,
+      p.colB * heat * (1 - warm * 0.85 * k) + core,
+    ));
   }
 
   _updateStars(dt) {
@@ -647,7 +808,7 @@ export class ImpactFX {
   dispose() {
     if (this._disposed) return;
     this._disposed = true;
-    for (const mesh of [this.partMesh, this.starMesh, ...this.impactMeshes]) {
+    for (const mesh of [this.partMesh, this.sparkMesh, this.starMesh, ...this.impactMeshes]) {
       this.scene.remove(mesh);
       mesh.dispose();
       mesh.geometry.dispose();

@@ -1309,7 +1309,7 @@ comparison and captures: `docs/design/titanfall/wrist/README.md`.
   screen), on a 0.03 m cradle off the sleeve (0.056 m radius) and turned 75 % from the sleeve normal toward the eye,
   its x axis 75 % toward the screen horizontal. The housing (bezel, back plate, cradle, strap bands with their sides
   down to the sleeve) is one merged mesh. Weapons built without a support glove (no `hand_l`, or only the hidden
-  reload glove on `extra`: SMG, revolver, knife) get a stand-in fist (the mirrored Blender grip glove) in a guard
+  reload glove on `extra`: revolver, knife) get a stand-in fist (the mirrored Blender grip glove) in a guard
   pose: `ViewmodelArms.offHand` poses the left arm from it, so the display shows with every pilot weapon. The choice is
   per built weapon, so a two-handed gun that hides its support hand mid-reload never shows the stand-in. The fist
   hangs under the rig's grip-pivot frame (bob, sway, kick) and takes 50 % of the gun content's move from its hip rest
@@ -1323,7 +1323,8 @@ comparison and captures: `docs/design/titanfall/wrist/README.md`.
   touch layout the glass must stay above the button cluster (NDC y −0.53): it slides to the cuff (0.01 m), then over
   the back of the hand (−0.05 m), else it hides and the DOM chip returns. Portrait fallback, all 11 pilot weapons
   captured: FOV 75 only the shotgun (pump hand under the buttons); FOV 65 rifle, shotgun, LMG, charge rifle, ARCHER,
-  THUNDERBOLT and SKIPJACK (KRABER, SMG, revolver and knife keep the wrist); FOV 100 none.
+  THUNDERBOLT and SKIPJACK (KRABER, revolver and knife keep the wrist; the SMG was not re-captured since it gained its
+  first-person support glove); FOV 100 none.
 - **Gating.** `titan-ui.js` builds the wrist at init on `app.rig` and calls `syncWrist` every frame after the gun
   display: shown only for layout `pilot` and not spectating. The rig root's own visibility (scoped, third person,
   dying, seated) hides it with the weapon. The screen is live when it is placed, at least 75 % of the glass is inside

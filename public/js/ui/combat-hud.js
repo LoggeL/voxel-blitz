@@ -24,6 +24,11 @@ const KILLFEED_HOLD_MS = 4000;
 const KILLFEED_REMOVE_MS = 320;
 const HITMARK_MS = 210;
 const KILLMARK_MS = 520;
+/** Health damage in one hit that paints the heaviest screen blood. */
+const WOUND_FULL_DAMAGE = 40;
+/** Screen blood outlasts the pain flash: linear fade per second, shown at 1.4x so it holds first. */
+const BLOOD_FADE_PER_S = 0.75;
+const bloodOpacity = (value) => Math.min(1, value * 1.4);
 
 const EMPTY = Object.freeze({});
 const VEHICLE_TYPE_LABELS = Object.freeze({ jeep: 'JEEP', tank: 'TANK', helicopter: 'ATTACK HELI', transport: 'TRANSPORT', plane: 'JET', jeep_at: 'AT JEEP',
@@ -82,6 +87,7 @@ export class CombatHudController {
     this.flashV = 0;
     this.flashRAF = 0;
     this.painImpulse = 0;
+    this.bloodV = 0;
     this.painDirectionSeed = 0;
     this.hmTimer = 0;
     this._hitmarkerNode = null;
@@ -350,15 +356,42 @@ export class CombatHudController {
     this.painImpulse = Math.max(this.painImpulse, intensity);
     const flash = this.dom.flash;
     if (flash) {
-      flash.style.setProperty('--pain-x', `${(50 + x * 48).toFixed(2)}%`);
-      flash.style.setProperty('--pain-y', `${(50 + y * 48).toFixed(2)}%`);
+      // Hug the screen border: a diagonal hit lands near its corner, not inside it.
+      const reach = Math.max(Math.abs(x), Math.abs(y)) ** 0.8;
+      flash.style.setProperty('--pain-x', `${(50 + x / reach * 48).toFixed(2)}%`);
+      flash.style.setProperty('--pain-y', `${(50 + y / reach * 48).toFixed(2)}%`);
       flash.style.setProperty('--pain-rotation', `${(Math.atan2(y, x) * 180 / Math.PI).toFixed(2)}deg`);
-      flash.style.opacity = String(this.flashV);
     }
+    // Only wounds bleed: near misses and armor-absorbed hits stay a vignette.
+    if (detail && Number(detail.wound) > 0) this._bleed(Number(detail.wound), !!detail.headshot, x);
+    this._paintOwnDamage();
     if (!this._isBuilt() || this.flashRAF) return;
 
     this._painLastAt = this._now();
     this.flashRAF = this._requestFrame(this._onPainFrame);
+  }
+
+  /** Blood on the attacker's side; hard hits and follow-up rounds also spatter the top corners. */
+  _bleed(healthDamage, headshot, side) {
+    const severity = clamp01(healthDamage / WOUND_FULL_DAMAGE + (headshot ? 0.35 : 0));
+    const fresh = this.bloodV <= 0;
+    const heavy = severity >= 0.55 || !fresh;
+    this.bloodV = Math.max(this.bloodV, 0.6 + 0.4 * severity);
+    const { flash, painSpatterLeft: left, painSpatterRight: right } = this.dom;
+    flash?.style.setProperty('--pain-scale', (0.85 + 0.25 * severity).toFixed(2));
+    flash?.style.setProperty('--pain-flip', this._random() < 0.5 ? '-1' : '1');
+    for (const [node, away] of [[left, side > 0.35], [right, side < -0.35]]) {
+      if (!node) continue;
+      if (fresh) node.style.opacity = '0';
+      if (heavy && !away) node.style.opacity = (0.55 + 0.45 * severity).toFixed(2);
+    }
+  }
+
+  _paintOwnDamage() {
+    const { flash, painEdge, painBlood } = this.dom;
+    if (flash) flash.style.opacity = this.flashV > 0 || this.bloodV > 0 ? '1' : '0';
+    if (painEdge) painEdge.style.opacity = Math.min(1, this.flashV).toFixed(3);
+    if (painBlood) painBlood.style.opacity = bloodOpacity(this.bloodV).toFixed(3);
   }
 
   _stepPain() {
@@ -367,28 +400,29 @@ export class CombatHudController {
     this._painLastAt = now;
     this.flashV = Math.max(0, this.flashV * Math.exp(-dt * 6.5) - dt * 0.22);
     this.painImpulse = Math.max(0, this.painImpulse * Math.exp(-dt * 4.8) - dt * 0.1);
-    const flash = this.dom.flash;
-    if (flash) flash.style.opacity = Math.min(1, this.flashV).toFixed(3);
+    this.bloodV = Math.max(0, this.bloodV - dt * BLOOD_FADE_PER_S);
     this._stress();
-    if (this.flashV <= 0.001 && this.painImpulse <= 0.001) {
+    if (this.flashV <= 0.001 && this.painImpulse <= 0.001 && this.bloodV <= 0.001) {
       this.flashV = 0;
       this.painImpulse = 0;
-      if (flash) flash.style.opacity = '0';
+      this.bloodV = 0;
+      this._paintOwnDamage();
       this.flashRAF = 0;
       return;
     }
+    this._paintOwnDamage();
     this.flashRAF = this._requestFrame(this._onPainFrame);
   }
 
   clearOwnDamage() {
     this.flashV = 0;
     this.painImpulse = 0;
+    this.bloodV = 0;
     if (this.flashRAF) {
       this._cancelFrame(this.flashRAF);
       this.flashRAF = 0;
     }
-    const flash = this.dom.flash;
-    if (flash) flash.style.opacity = '0';
+    this._paintOwnDamage();
     this._stress();
   }
 
@@ -459,6 +493,7 @@ export class CombatHudController {
     this.dead = false;
     this.flashV = 0;
     this.painImpulse = 0;
+    this.bloodV = 0;
     this.painDirectionSeed = 0;
     this._painLastAt = 0;
     this._disposed = false;

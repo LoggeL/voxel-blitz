@@ -133,10 +133,49 @@ body:has(#scoreboard.is-open[data-mode="conquest"]) .vb-conquest-hud .cq-ribbon 
 /* The Conquest card scrolls as one column of sections (graph, debrief, rosters); the vote footer stays pinned at its bottom. */
 .vb-match-result[data-mode="conquest"] .vb-match-result-panel { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #52646d #10191f; }
 .vb-match-result[data-mode="conquest"] .vb-match-result-panel > * { flex-shrink: 0; }
-.vb-match-result[data-mode="conquest"][data-large-roster="true"] #match-result-scoreboard { flex: 0 0 auto; overflow: visible; }
-.vb-match-result[data-mode="conquest"][data-large-roster="true"] #match-result-scores { height: auto; }
-.vb-match-result[data-mode="conquest"] .vb-match-result-footer { position: sticky; bottom: -28px; z-index: 1; padding-bottom: 6px; background: linear-gradient(180deg, #0b1218f0, #090f13 30%); }
+/* The rosters therefore take their content height at every roster size, undoing the fit-to-card rules of mode-hud.css: in an
+   auto-height card a flex-basis 0 table collapses to nothing and a shrinkable board squashes to a strip. The z-index and
+   backdrop-filter of the floating live board (style.css) are dropped: on this flex item they paint over the footer. */
+.vb-match-result[data-mode="conquest"] #match-result-scoreboard.vb-mode-scoreboard { flex: 0 0 auto; overflow: visible; z-index: auto; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.vb-match-result[data-mode="conquest"] #match-result-scores { height: auto; grid-auto-rows: auto; }
+.vb-match-result[data-mode="conquest"] :is(.vb-result-roster, .vb-result-bot-roster, .vb-result-bots[open]) { flex: 0 0 auto; max-height: none; overscroll-behavior-y: auto; }
+/* Opening the bots on a phone must not swap the human table (with your own row) out. */
+.vb-match-result[data-mode="conquest"] .vb-scoreboard-team:has(.vb-result-bots[open]) > .vb-result-roster { display: block; }
+/* Both teams and their bot tables share one set of columns. Left to auto layout each table sizes itself, so a team without
+   humans spreads its headers evenly and WEST and EAST no longer line up. PLAYER takes the rest; phones keep auto layout. */
+@media (min-width: 701px) {
+  .vb-match-result[data-mode="conquest"] #match-result-scoreboard table { table-layout: fixed; width: 100%; }
+  .vb-match-result[data-mode="conquest"] #match-result-scoreboard th { box-sizing: border-box; width: 54px; }
+  .vb-match-result[data-mode="conquest"] #match-result-scoreboard th:nth-child(1) { width: 34px; }
+  .vb-match-result[data-mode="conquest"] #match-result-scoreboard th:nth-child(2) { width: auto; }
+  .vb-match-result[data-mode="conquest"] #match-result-scoreboard th:is(:nth-child(3), :nth-child(9)) { width: 72px; }
+  .vb-match-result[data-mode="conquest"] #match-result-scoreboard th:is(:nth-child(4), :nth-child(5)) { width: 42px; }
+}
+@media (min-width: 1101px) {
+  .vb-match-result[data-mode="conquest"] #match-result-scoreboard th { width: 80px; }
+  .vb-match-result[data-mode="conquest"] #match-result-scoreboard th:nth-child(1) { width: 44px; }
+  .vb-match-result[data-mode="conquest"] #match-result-scoreboard th:nth-child(2) { width: auto; }
+  .vb-match-result[data-mode="conquest"] #match-result-scoreboard th:is(:nth-child(3), :nth-child(9)) { width: 96px; }
+  .vb-match-result[data-mode="conquest"] #match-result-scoreboard th:is(:nth-child(4), :nth-child(5)) { width: 68px; }
+}
+/* Ten columns on a phone: tight side padding avoids sideways scrolling and leaves names room. A team without humans
+   drops its header row there, which auto layout would space differently from the other team's. */
+@media (max-width: 700px) {
+  .vb-match-result[data-mode="conquest"] #match-result-scoreboard :is(th, td) { padding-left: 3px; padding-right: 3px; }
+  .vb-match-result[data-mode="conquest"] .vb-result-roster:has(> .vb-result-empty) > table { display: none; }
+}
+/* Docked to the card's edges: spread shadows carry the fill and its top line across the card padding without adding scroll area. */
+.vb-match-result[data-mode="conquest"] .vb-match-result-footer { position: sticky; bottom: -28px; z-index: 1; padding-bottom: 6px; border-top: 0; background: #0d161c; box-shadow: 0 40px 0 40px #0d161c, 0 39px 0 40px #34444d, 0 -14px 18px -4px #000c; }
+/* A keyboard-focused bot group scrolls clear of the bar instead of hiding under it. */
+.vb-match-result[data-mode="conquest"] .vb-result-bots summary { scroll-margin-bottom: 120px; }
 .vb-match-result[data-mode="conquest"][data-large-roster="true"] .vb-match-result-footer { bottom: -18px; }
+/* Short screens (720p): a slimmer vote bar leaves more of the debrief visible above it. */
+@media (max-height: 800px) and (min-width: 701px) {
+  .vb-match-result[data-mode="conquest"] .vb-match-result-footer, .vb-match-result[data-mode="conquest"][data-large-roster="true"] .vb-match-result-footer { margin-top: 8px; padding-top: 10px; }
+  .vb-match-result[data-mode="conquest"] .vb-match-result-meter { height: 8px; margin: 8px 0 22px; }
+  .vb-match-result[data-mode="conquest"] .vb-match-result-approve { margin-bottom: 8px; }
+}
+@media (max-width: 700px) { .vb-match-result[data-mode="conquest"] .vb-result-bots summary { scroll-margin-bottom: 190px; } }
 @media (max-width: 1100px) { .vb-result-debrief { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .vb-debrief-awards { grid-column: 1 / -1; } }
 @media (max-width: 700px), (max-height: 500px) {
   .vb-match-result[data-mode="conquest"] .vb-match-result-footer, .vb-match-result[data-mode="conquest"][data-large-roster="true"] .vb-match-result-footer { bottom: -12px; }

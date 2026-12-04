@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../public/js/vendor/three.module.js';
-import { ImpactFX } from '../public/js/weapons/impacts.js';
-import { AIR, MC_WATER, MC_PORTAL, MC_GHOST_STONE } from '../shared/world/blocks.js';
+import { mapSurface } from '../public/js/engine/atlas.js';
+import { ImpactFX, debrisTint } from '../public/js/weapons/impacts.js';
+import { AIR, SAND, STONE, MC_WATER, MC_PORTAL, MC_GHOST_STONE } from '../shared/world/blocks.js';
 
 const camera = new THREE.PerspectiveCamera();
 const matrix = new THREE.Matrix4();
@@ -129,6 +130,34 @@ try {
   }
 } finally {
   Math.random = originalRandom;
+}
+
+{
+  // Debris keeps its material hue (one brightness per chip, never per-channel
+  // noise); sparks leave the chip batch and draw as streaks along their velocity.
+  const fx = new ImpactFX(new THREE.Scene(), camera, () => AIR);
+  const grey = new THREE.Color(0x8a8f94);
+  fx.spawnParticles(0, 5, 0, 24, 0x8a8f94, { speed: 2, gravity: 10, size: 1, life: 1, debris: true });
+  for (const p of fx.parts.slice(0, 24)) {
+    near(p.colR / grey.r, p.colG / grey.g); near(p.colR / grey.r, p.colB / grey.b);
+  }
+  fx.spawnParticles(0, 5, 0, 3, 0xffaa33, { speed: 6, gravity: 10, size: 1, life: 1, sparks: true });
+  fx.update(1 / 60);
+  assert.ok(fx.sparkMesh.visible && fx.sparkMesh.count === 3, 'sparks draw in the streak batch');
+  fx.partMesh.getMatrixAt(24, matrix);
+  assert.equal(matrix.elements[0], 0, 'a spark has no solid chip');
+  fx.update(3);
+  assert.ok(!fx.sparkMesh.visible && fx.sparkMesh.count === 0, 'expired sparks submit no draw');
+  fx.dispose();
+}
+
+{
+  // Fragments follow the map's tile remap, and a blast beside a wall throws wall material.
+  assert.notEqual(debrisTint(SAND, 2, mapSurface('redrock').remap), debrisTint(SAND, 2));
+  const fx = new ImpactFX(new THREE.Scene(), camera, x => (x >= 1 ? STONE : AIR));
+  fx.blastDebris(0.7, 5, 0.5);
+  assert.equal(fx.particlesSpawned, 40, 'a wall burst is not an airburst');
+  fx.dispose();
 }
 
 console.log('ok - active impact draw ranges, dense particles, fixed star lifecycle order, shade/color coherence, overflow, passable cells, idle uploads and disposal');

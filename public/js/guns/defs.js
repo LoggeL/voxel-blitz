@@ -60,6 +60,7 @@ export const TIMERS = {
     ejectOnFire: true,
     magTimeline: { start: 0.18, home: 0.70, clickAt: 0.85, type: 'mag' }, // snappier slap.
     adsOffset: { x: 0.0, y: -0.112, z: -0.58 },              // compact notch/blade sight picture.
+    hipOffset: { x: 0.18, y: -0.205, z: -0.46 },             // carried higher: both gloves stay on screen.
     kick: { stiffness: 300, damping: 24, yawWobble: 1.25 },  // stiffer buzz with extra jitter.
   },
   shotgun: {

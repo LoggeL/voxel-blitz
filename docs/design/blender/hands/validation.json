@@ -1,138 +1,73 @@
 {
   "asset": "HANDS",
-  "revision": 4,
-  "glb": "docs/design/blender/hands/hands.glb",
+  "revision": 5,
   "passed": true,
   "failures": [],
-  "advisory": [],
   "measured": {
-    "extent": {
-      "x": [
-        -0.090709,
-        0.064924
-      ],
-      "y": [
-        -0.068289,
-        0.067549
-      ],
-      "z": [
-        -0.08906,
-        0.375274
-      ]
-    },
     "palm_bounds": {
       "grip": {
         "min": [
-          -0.0429,
-          -0.0196,
-          -0.049
+          -0.055841,
+          -0.057021,
+          -0.067823
         ],
         "max": [
-          0.0419,
-          0.0167,
-          0.039
+          0.041355,
+          0.018755,
+          0.064
+        ]
+      },
+      "trigger": {
+        "min": [
+          -0.056945,
+          -0.051767,
+          -0.084883
+        ],
+        "max": [
+          0.041344,
+          0.018755,
+          0.064
         ]
       },
       "support": {
         "min": [
-          -0.0429,
-          -0.0196,
-          -0.049
+          -0.081549,
+          -0.053862,
+          -0.116484
         ],
         "max": [
-          0.0419,
-          0.0167,
-          0.039
+          0.041934,
+          0.018755,
+          0.064
+        ]
+      },
+      "cradle": {
+        "min": [
+          -0.09418,
+          -0.066681,
+          -0.08744
+        ],
+        "max": [
+          0.041335,
+          0.018755,
+          0.064
         ]
       }
     },
     "cuff_min_z": {
-      "grip": 0.025,
-      "support": 0.025
+      "grip": 0.0465,
+      "trigger": 0.0465,
+      "support": 0.0465,
+      "cradle": 0.0465
     },
-    "glb_nodes": [
-      "forearm",
-      "forearm | ceramic armor",
-      "forearm | glove liner",
-      "forearm | knuckle plate",
-      "forearm | suit fabric",
-      "grip",
-      "grip | ceramic armor",
-      "grip | glove leather",
-      "grip | glove liner",
-      "grip | hardware",
-      "grip | knuckle plate",
-      "grip | webbing",
-      "shoulder",
-      "shoulder | glove liner",
-      "shoulder | suit fabric",
-      "support",
-      "support | ceramic armor",
-      "support | glove leather",
-      "support | glove liner",
-      "support | hardware",
-      "support | knuckle plate",
-      "support | webbing",
-      "upperarm",
-      "upperarm | glove liner",
-      "upperarm | knuckle plate",
-      "upperarm | patrol blue",
-      "upperarm | suit fabric",
-      "upperarm | transfer"
-    ],
-    "node:grip": "present",
-    "node:support": "present",
-    "node:forearm": "present",
-    "node:upperarm": "present",
-    "node:shoulder": "present",
-    "arm_bounds": {
-      "forearm": {
-        "z": [
-          -0.011853,
-          0.372
-        ],
-        "radius": 0.063368
-      },
-      "upperarm": {
-        "z": [
-          -0.026,
-          0.375274
-        ],
-        "radius": 0.070621
-      },
-      "shoulder": {
-        "z": [
-          -0.077,
-          0.058
-        ],
-        "radius": 0.059
-      }
-    },
-    "triangles": 31644,
-    "triangles_per_primitive": {
-      "forearm | ceramic armor": 280,
-      "forearm | glove liner": 936,
-      "forearm | knuckle plate": 44,
-      "forearm | suit fabric": 3440,
-      "grip | ceramic armor": 864,
-      "grip | glove leather": 5064,
-      "grip | glove liner": 3936,
-      "grip | hardware": 44,
-      "grip | knuckle plate": 44,
-      "grip | webbing": 220,
-      "shoulder | glove liner": 288,
-      "shoulder | suit fabric": 428,
-      "support | ceramic armor": 864,
-      "support | glove leather": 5064,
-      "support | glove liner": 3936,
-      "support | hardware": 44,
-      "support | knuckle plate": 44,
-      "support | webbing": 220,
-      "upperarm | glove liner": 1276,
-      "upperarm | knuckle plate": 32,
-      "upperarm | patrol blue": 960,
-      "upperarm | suit fabric": 3524,
-      "upperarm | transfer": 92
+    "triangles_per_part": {
+      "grip": 11242,
+      "trigger": 11242,
+      "support": 11242,
+      "cradle": 11242,
+      "forearm": 10818,
+      "upperarm": 3676,
+      "shoulder": 500
     }
   }
 }

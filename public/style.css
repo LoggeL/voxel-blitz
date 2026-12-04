@@ -1496,10 +1496,41 @@ h1.vb-title::after {
 
 /* ---------- economy & prompt cluster ---------- */
 
-.vb-econ-cluster {
+/* Bottom-left dock: the economy rows sit in the same column as the health card, above
+   it, however tall the card grows (medkit, armour, pain, panic). Design:
+   docs/design/design-fixes-2026-12/hud-2-health-corner/. */
+.vb-vitals-dock {
   position: absolute;
   left: 22px;
-  bottom: 84px;
+  bottom: 22px;
+  width: 244px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  /* No z-index: the dock dims with the damage and death treatments like the ammo card. */
+  filter: drop-shadow(0 5px 9px rgba(0, 0, 0, 0.42));
+}
+
+/* Touch and Conquest place the health card themselves. */
+.vb-touch-mode .vb-vitals-dock,
+#hud[data-mode="conquest"] .vb-vitals-dock { display: contents; }
+
+/* A see-through carrier tag washes out over bright sky on small screens. */
+.vb-touch-mode .vb-vitals-dock .vb-carrier-badge {
+  color: #1b1105;
+  background: linear-gradient(180deg, #ffb844, #e8890d);
+  border-color: #ffc46a;
+  box-shadow: none;
+}
+/* Short landscape phones: tighter rows keep them clear of the move stick below. */
+@media (max-height: 450px) {
+  .vb-touch-mode .vb-vitals-dock .vb-econ-cluster { gap: 3px; }
+  .vb-touch-mode .vb-vitals-dock .vb-hud-credits { padding-block: 2px; }
+  .vb-touch-mode .vb-vitals-dock .vb-build-prompt { margin-top: 0; padding-block: 3px; }
+}
+
+.vb-econ-cluster {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -2137,16 +2168,12 @@ h1.vb-title::after {
   border-radius: 1px;
 }
 
-#hpfill {
-  background: linear-gradient(
-    90deg,
-    var(--ok) 0 58%,
-    var(--amber) 58% 80%,
-    var(--danger) 80% 100%
-  );
-  background-size: 194px 100%;
-  background-repeat: no-repeat;
-}
+/* The whole fill takes the colour of the current HP band (data-band, gameplay-hud.js). */
+#healthbar { --hp-hi: #a2ea84; --hp-lo: #58a941; }
+#healthbar[data-band="hurt"] { --hp-hi: #ffca62; --hp-lo: #e8870a; }
+#healthbar[data-band="critical"] { --hp-hi: #ff6a7f; --hp-lo: #d61c3b; }
+
+#hpfill { background: linear-gradient(180deg, var(--hp-hi), var(--hp-lo)); }
 
 #healthbar .hp-track #hpfill { height: 100%; }
 
@@ -2166,6 +2193,199 @@ h1.vb-title::after {
 
 #healthbar.critical::before { color: var(--danger); }
 
+/* Desktop vitals plates (Conquest has its own cards, touch its compact card):
+   machined dark metal, key caps, a segmented health bar. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar,
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock :is(.vb-hud-credits, .vb-buy-prompt) {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0) 20px),
+    repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, rgba(27, 33, 42, 0.93), rgba(10, 13, 17, 0.93));
+  border: 1px solid rgba(138, 154, 174, 0.3);
+  box-shadow: inset 0 1px 0 rgba(232, 236, 241, 0.1), inset 0 -2px 0 rgba(0, 0, 0, 0.4);
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar {
+  position: relative;
+  inset: auto;
+  width: auto;
+  display: grid;
+  grid-template-columns: 20px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px 12px;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar.critical {
+  border-color: rgba(255, 51, 85, 0.65);
+}
+/* Medical cross in the band colour, in place of the INTEGRITY caption. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar::before {
+  content: '';
+  grid-area: 1 / 1;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  background:
+    linear-gradient(var(--hp-hi), var(--hp-lo)) center / 20px 7px no-repeat,
+    linear-gradient(var(--hp-hi), var(--hp-lo)) center / 7px 20px no-repeat;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar::after {
+  position: static;
+  grid-area: 1 / 2;
+  min-width: 3ch;
+  font: 800 28px/1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar.critical::after {
+  color: #ff6a7f;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar > .hp-track {
+  grid-area: 1 / 3;
+  height: 14px;
+  background: rgba(150, 166, 186, 0.17);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(232, 236, 241, 0.09);
+}
+/* Ten cells: the gaps are cut over both the fill and the empty track. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar > .hp-track::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent calc(100% - 2px), #0b0e12 0) 0 0 / 10% 100%;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock #hpfill {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -2px 0 rgba(0, 0, 0, 0.22);
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar > :not(.hp-track) {
+  grid-column: 1 / -1;
+}
+/* Armour, pain and panic: label, value and bar on one line each. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar > :is(.vb-armor, .vb-condition-meter):not([hidden]) {
+  grid-template-columns: 46px 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 0 8px;
+  margin: 0;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock :is(.vb-armor, .vb-condition-meter) > b {
+  text-align: right;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock :is(.vb-armor-track, .vb-condition-track) {
+  grid-area: 1 / 3;
+  height: 5px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-medkit-inventory:not([hidden]) {
+  order: 1; /* footer, below armour, pain and panic */
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid rgba(138, 154, 174, 0.22);
+  font-size: 0;
+  white-space: nowrap;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-medkit-inventory::after {
+  content: attr(data-compact) attr(data-note);
+  margin-left: 9px;
+  font: 700 11px/1 var(--font-mono);
+  letter-spacing: 0.06em;
+}
+/* Key caps for the medkit and the buy prompt. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock :is(.vb-medkit-inventory, .vb-buy-prompt)::before {
+  content: attr(data-key);
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 4px;
+  font: 700 11px/17px var(--font-mono);
+  letter-spacing: 0;
+  text-align: center;
+  color: var(--txt);
+  background: linear-gradient(180deg, #333e4a, #171d24);
+  border: 1px solid rgba(170, 186, 204, 0.45);
+  border-radius: 3px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.6);
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-medkit-inventory[data-key=""]::before {
+  display: none;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-hud-credits {
+  width: auto;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 12px;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-hud-credits-val {
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+/* Stamped warning tag with a hazard edge. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-carrier-badge {
+  width: auto;
+  padding: 7px 12px 7px 40px;
+  color: #1b1105;
+  background:
+    repeating-linear-gradient(135deg, #1b1105 0 5px, #f7a01f 5px 10px) left / 28px 100% no-repeat,
+    linear-gradient(180deg, #ffb844, #e8890d);
+  border-color: #ffc46a;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -2px 0 rgba(0, 0, 0, 0.25);
+}
+/* The key and label come from data attributes so long labels wrap beside the cap. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-buy-prompt {
+  position: relative;
+  width: auto;
+  min-height: 31px;
+  box-sizing: border-box;
+  padding: 7px 8px 7px 40px;
+  font-size: 0;
+  line-height: 0;
+  border-color: rgba(255, 159, 28, 0.6);
+  animation: none;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-buy-prompt::before {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--amber-hi);
+  border-color: var(--amber);
+  animation: promptBlink 1200ms infinite alternate;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-buy-prompt::after {
+  content: attr(data-label);
+  font: 700 11px/15px var(--font-mono);
+  letter-spacing: 0.1em;
+  color: var(--amber-hi);
+}
+/* Bastion's build line may run wider than the column. */
+html:not(.vb-touch-mode) .vb-vitals-dock .vb-build-prompt {
+  box-sizing: border-box;
+  margin-top: 0;
+  align-self: flex-start;
+  width: max-content;
+  min-width: 100%;
+}
+/* The idle budget row is one more plate: all three counts on one line (up to 48/48). */
+html:not(.vb-touch-mode) .vb-vitals-dock .vb-build-prompt[data-state="budget"] {
+  width: auto;
+  padding: 7px 4px 7px 7px;
+  font: 700 10px/15px var(--font-mono);
+  letter-spacing: 0;
+  background: linear-gradient(180deg, rgba(27, 33, 42, 0.93), rgba(10, 13, 17, 0.93));
+  box-shadow: inset 0 1px 0 rgba(232, 236, 241, 0.1), inset 0 -2px 0 rgba(0, 0, 0, 0.4);
+}
+html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animation: none; }
+@media (max-width: 520px) {
+  html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar {
+    grid-template-columns: 0 auto minmax(0, 1fr);
+    gap: 8px 4px;
+    padding-inline: 8px;
+  }
+  html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar::before { visibility: hidden; width: 0; }
+  html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-medkit-inventory::after { content: attr(data-compact); }
+}
+
 .vb-armor {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -2179,11 +2399,6 @@ h1.vb-title::after {
 .vb-armor b { font-weight: 500; letter-spacing: 0; }
 .vb-armor-track { grid-column: 1 / -1; height: 4px; background: #66cfff22; }
 .vb-armor-track i { display: block; height: 100%; background: #66cfff; }
-#hud:has(#armor-status:not([hidden])) .vb-econ-cluster { bottom: 120px; }
-.vb-touch-mode #hud:has(#armor-status:not([hidden])) #econ-cluster {
-  top: calc(max(10px, env(safe-area-inset-top)) + 140px);
-  bottom: auto;
-}
 .vb-powerup-toast {
   position: absolute;
   left: 50%;
@@ -2706,6 +2921,15 @@ h1.vb-title::after {
     0 var(--cut)
   );
   z-index: var(--z-feed);
+}
+
+/* The result card lays the board out inside its own column, so it drops the held overlay's layer and glass:
+   otherwise it paints over, and blurs, the card's pinned vote footer. `isolation` keeps the sticky table heads inside. */
+#match-result-scoreboard {
+  z-index: auto;
+  isolation: isolate;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 :is(#scoreboard, #match-result-scoreboard)::before {
@@ -3292,33 +3516,73 @@ h1.vb-title::after {
   );
 }
 
-/* ---------- own damage hitflash ---------- */
+/* ---------- own damage: pain vignette and blood at the screen edges ---------- */
 
+/* The mask keeps the aiming area clear whatever the layers inside draw. */
 #hitflash {
   position: fixed;
   inset: 0;
   z-index: var(--z-lowhp);
+  overflow: hidden;
   pointer-events: none;
   opacity: 0;
   --pain-x: 98%;
   --pain-y: 50%;
   --pain-rotation: 0deg;
-  background:
-    radial-gradient(circle at var(--pain-x) var(--pain-y), rgba(195, 5, 28, 0.82) 0, rgba(142, 0, 20, 0.54) 8%, rgba(95, 0, 16, 0.12) 21%, transparent 35%),
-    radial-gradient(ellipse at 50% 50%, transparent 43%, rgba(122, 0, 17, 0.18) 73%, rgba(72, 0, 12, 0.62) 100%);
-  mix-blend-mode: normal;
+  --pain-flip: 1;
+  --pain-scale: 1;
+  -webkit-mask: radial-gradient(ellipse closest-side at 50% 50%, transparent 60%, rgba(0, 0, 0, 0.55) 80%, #000 100%);
+  mask: radial-gradient(ellipse closest-side at 50% 50%, transparent 60%, rgba(0, 0, 0, 0.55) 80%, #000 100%);
+}
+
+.vb-pain-edge,
+.vb-pain-blood {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
   will-change: opacity;
 }
 
-#hitflash::before {
-  content: '';
-  position: absolute;
-  inset: -8%;
+.vb-pain-edge {
   background:
-    repeating-conic-gradient(from var(--pain-rotation) at var(--pain-x) var(--pain-y), rgba(111, 0, 17, 0.58) 0 1.5deg, transparent 2deg 7deg),
-    radial-gradient(circle at var(--pain-x) var(--pain-y), rgba(218, 16, 38, 0.72) 0 3%, transparent 27%);
-  -webkit-mask: radial-gradient(circle at var(--pain-x) var(--pain-y), #000 0 8%, rgba(0, 0, 0, 0.72) 17%, transparent 42%);
-  mask: radial-gradient(circle at var(--pain-x) var(--pain-y), #000 0 8%, rgba(0, 0, 0, 0.72) 17%, transparent 42%);
+    radial-gradient(ellipse 44% 66% at var(--pain-x) var(--pain-y), rgba(150, 6, 14, 0.78) 0, rgba(112, 0, 10, 0.4) 42%, transparent 100%),
+    radial-gradient(ellipse at 50% 50%, transparent 46%, rgba(92, 0, 8, 0.32) 70%, rgba(36, 0, 4, 0.78) 100%);
+}
+
+/* Shade under the blood: it lingers with the wound after the pain flash is gone. */
+.vb-pain-blood {
+  background:
+    radial-gradient(ellipse 32% 50% at var(--pain-x) var(--pain-y), rgba(74, 0, 7, 0.62) 0, rgba(62, 0, 6, 0.28) 48%, transparent 100%),
+    radial-gradient(ellipse at 50% 50%, transparent 54%, rgba(52, 0, 6, 0.2) 74%, rgba(28, 0, 3, 0.55) 100%);
+}
+
+/* Wet smear: its bulge faces outward at --pain-rotation 0, so it arcs toward the attacker. */
+.vb-pain-smear {
+  position: absolute;
+  left: var(--pain-x);
+  top: var(--pain-y);
+  height: calc(min(80vh, 100vw) * var(--pain-scale));
+  aspect-ratio: 516 / 1024;
+  background: url('./assets/fx/pain-smear.webp') center / contain no-repeat;
+  transform: translate(-50%, -50%) rotate(var(--pain-rotation)) translateX(-34%) scaleY(var(--pain-flip));
+  opacity: 0.92;
+}
+
+/* Drips run downward, so spatter only ever sits in the top corners. */
+.vb-pain-spatter {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: min(32vw, 52vh);
+  aspect-ratio: 778 / 560;
+  background: url('./assets/fx/pain-spatter.webp') top right / contain no-repeat;
+  opacity: 0;
+}
+
+.vb-pain-spatter-left {
+  right: auto;
+  left: 0;
+  transform: scaleX(-1);
 }
 
 .vb-death-fx {
@@ -3707,7 +3971,6 @@ body.is-dying .vb-spectator { visibility: hidden; }
 }
 .vb-touch-mode #hud #healthbar,
 .vb-touch-mode #hud #econ-cluster,
-.vb-touch-mode #hud:has(#armor-status:not([hidden])) #econ-cluster,
 .vb-touch-mode #hud .vb-run-hud,
 .vb-touch-mode #hud #net-meter {
   position: relative;
@@ -3897,21 +4160,20 @@ body.is-dying .vb-spectator { visibility: hidden; }
     padding: 12px 14px;
   }
 
-  .vb-econ-cluster {
-    bottom: 96px;
-  }
 }
 
 @media (max-width: 520px) {
+  .vb-vitals-dock {
+    left: 10px;
+    bottom: 12px;
+    width: 160px;
+  }
+
   #healthbar {
     left: 10px;
     bottom: 12px;
     width: 138px;
     padding-inline: 10px;
-  }
-
-  #hpfill {
-    background-size: 116px 100%;
   }
 
   #ammo {
@@ -4554,7 +4816,6 @@ body.is-dying .vb-spectator { visibility: hidden; }
 
 /* The in-game preference also works independently of the operating system. */
 html[data-reduced-motion="true"] #hitflash { filter: opacity(0.55); }
-html[data-reduced-motion="true"] #hitflash::before { display: none; }
 html[data-reduced-motion="true"] .vb-condition-track > i { transition: none; }
 
 .vb-killcam > .sniper-scope{z-index:0}

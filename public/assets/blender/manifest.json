@@ -44,10 +44,10 @@
     },
     {
       "asset": "hands",
-      "source_parts": 132,
-      "draws": 23,
-      "triangles": 31644,
-      "geometry_bytes": 1177104
+      "source_parts": 7,
+      "draws": 19,
+      "triangles": 59962,
+      "geometry_bytes": 1663868
     },
     {
       "asset": "hydra",

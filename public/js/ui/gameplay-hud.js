@@ -11,6 +11,7 @@ import {
   glaiveDiscSlots,
   weaponImagePath,
   GRENADE_HUD_ICONS,
+  vitalsDock,
 } from './hud-support.js';
 import { Scoreboard } from './scoreboard.js';
 import { MatchHud } from './match-hud.js';
@@ -181,7 +182,7 @@ export class GameplayHud {
       this.setSpread(this.st.bloomPx);
     }
 
-    d.hb = el('div', '', hud, 'healthbar');
+    d.hb = el('div', '', vitalsDock(hud), 'healthbar');
     d.track = el('div', 'hp-track', d.hb);
     d.hpf = el('div', '', d.track, 'hpfill');
     this.powerups.build(hud, d.hb);
@@ -290,8 +291,15 @@ export class GameplayHud {
     d.lowhp = el('div', '', hud, 'lowhp-vignette');
     d.lowhp.style.opacity = '0';
 
+    // Own damage: pain vignette plus blood toward the attacker, centre masked clear (style.css).
     d.flash = el('div', '', hud, 'hitflash');
     d.flash.style.opacity = '0';
+    d.flash.setAttribute('aria-hidden', 'true');
+    d.painEdge = el('div', 'vb-pain-edge', d.flash);
+    d.painBlood = el('div', 'vb-pain-blood', d.flash);
+    el('i', 'vb-pain-smear', d.painBlood);
+    d.painSpatterLeft = el('i', 'vb-pain-spatter vb-pain-spatter-left', d.painBlood);
+    d.painSpatterRight = el('i', 'vb-pain-spatter', d.painBlood);
 
     d.deathFx = el('div', 'vb-death-fx', hud, 'death-fx');
     d.deathFx.style.setProperty('--death-opacity', '0.58');
@@ -383,6 +391,8 @@ export class GameplayHud {
         painted.hp = hp;
         d.hpf.style.width = `${hp}%`;
         d.hb.dataset.hp = String(Math.round(hp));
+        // One colour for the whole fill, picked by band.
+        d.hb.dataset.band = hp < 30 ? 'critical' : hp <= 60 ? 'hurt' : 'healthy';
         d.hb.classList.toggle('critical', hp < 30);
       }
       const low = alive && hp < 35;

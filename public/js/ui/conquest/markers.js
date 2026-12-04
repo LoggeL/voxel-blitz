@@ -69,6 +69,9 @@ export class WorldMarkers {
       const near = !m.edge && viewWidth > 0 && Math.abs(m.x - viewWidth / 2) < NEAR_CROSSHAIR_PX && Math.abs(m.y - viewHeight / 2) < NEAR_CROSSHAIR_PX;
       if (n.dataset.near !== String(near)) n.dataset.near = String(near);
       n.dataset.moving = m.moving || '';
+      // Non-objective distant flags step back; aiming at one or ordering it brings it forward.
+      const quiet = String(!!m.quiet && !m.order && !near);
+      if (n.dataset.quiet !== quiet) n.dataset.quiet = quiet;
       const order = m.order || '';
       if (n.dataset.order !== order) { n.dataset.order = order; n.order.textContent = order.toUpperCase(); }
       const dist = `${m.distance} m`;
@@ -112,7 +115,8 @@ export class WorldMarkers {
       if (n.dataset.align !== align) n.dataset.align = align;
       n.style.transform = `translate(${m.x.toFixed(1)}px, ${m.y.toFixed(1)}px) translateX(${UNIT_SHIFT[align]})`;
       if (n.dataset.tone !== (m.tone || '')) n.dataset.tone = m.tone || '';
-      const text = m.kind === 'down' ? `${m.name ? `${m.name} · ` : ''}${m.distance} m` : m.kind === 'squad' ? m.name
+      if (n.dataset.quiet !== String(!!m.quiet)) n.dataset.quiet = String(!!m.quiet);
+      const text = m.quiet ? '' : m.kind === 'down' ? `${m.name ? `${m.name} · ` : ''}${m.distance} m` : m.kind === 'squad' ? m.name
         : m.kind === 'spotted-vehicle' || m.kind === 'request' || mapEvent ? `${m.name} ${m.distance} m` : m.kind === 'crate' ? `${m.distance} m` : '';
       if (n.label.textContent !== text) n.label.textContent = text;
     }

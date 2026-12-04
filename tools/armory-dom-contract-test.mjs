@@ -145,6 +145,27 @@ try {
   assert.deepEqual(posts.at(-1).body, { item: 'arctic', equipOnly: true });
   assert.equal(posts.at(-1).headers['X-VB-Career'], '1');
 
+  // A status line belongs to its subject: previews hide it, a new selection ends it.
+  const { inspector } = armory, status = () => text($('#armory-status'));
+  inspector.inspect('orchid');
+  assert.equal(status(), '', 'another item never wears the message');
+  inspector.inspect('arctic');
+  assert.equal(status(), 'Arctic equipped', 'it returns with its own item');
+  $('.vb-armory-slot[data-slot=nameplate]').click();
+  $('.vb-armory-slot[data-slot=theme]').click();
+  assert.equal(status(), '', 'selecting something else ends it');
+  inspector.showWeapon({ weapon: 'rifle', title: 'RIFLE' });
+  inspector.setStatus('Locked part', 'info', { weaponView: true, weapon: 'rifle', option: 'optic:scope4' });
+  assert.equal(status(), 'Locked part');
+  inspector.showWeapon({ weapon: 'rifle', option: 'grip:angled', title: 'RIFLE' });
+  assert.equal(status(), '', 'not under another part');
+  inspector.showWeapon({ weapon: 'smg', title: 'SMG' });
+  inspector.showWeapon({ weapon: 'rifle', title: 'RIFLE' });
+  assert.equal(status(), '', 'another weapon ends it');
+  inspector.setError('Could not save.', { weaponView: true, weapon: 'smg' }, 'HORNET SMG');
+  assert.equal(status(), 'HORNET SMG: Could not save.', 'a failure that lands elsewhere names its subject');
+  inspector.setStatus('');
+
   // A collapsed MASTERY group never takes the options grid's only tab stop.
   $('.vb-armory-slot[data-slot=nameplate]').click();
   const masteryGroup = $('#armory-panel-loadout details.vb-armory-mastery-options');

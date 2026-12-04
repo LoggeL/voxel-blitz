@@ -43,6 +43,7 @@ export class MedkitHud {
     this.inventory.textContent = remaining ? `${key} · ${label}${hp >= 100 ? ' · FULL HEALTH' : ''}` : label;
     // Touch: no key to name and a 100 px HP card (styles/medkit.css shows this instead).
     this.inventory.dataset.compact = label;
+    this.inventory.dataset.note = remaining && hp >= 100 ? ' · FULL HEALTH' : '';
     // The key on its own, for cards that draw it as a key badge (Conquest health row).
     this.inventory.dataset.key = remaining ? key : '';
     this.inventory.classList.toggle('is-spent', !remaining);

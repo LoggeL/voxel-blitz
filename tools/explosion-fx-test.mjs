@@ -36,6 +36,11 @@ for (const mesh of [explosions.cores, explosions.wires, explosions.rings]) {
 }
 assert.ok(!scene.children.some((child) => child.isInstancedMesh && child.name.startsWith('explosion')),
   'blast batches live under their own group');
+// Pressure wave: its cross-section is metres, not a share of the blast radius.
+const waveEdge = explosions.ringGeometry.getAttribute('edge').array;
+const waveRise = explosions.ringGeometry.getAttribute('position').array.filter((_, i) => i % 3 === 1);
+assert.ok(Math.max(...waveEdge.map(Math.abs)) <= 0.6 && Math.max(...waveRise) <= 0.3,
+  'the wave stays a thin front at any radius, never a slab');
 
 // Four near rockets hold the pool until a far blast outranks them.
 for (let i = 0; i < 4; i++) fx.launch({ pid: `r${i}`, type: 'rocket', o: [i, FLOOR + 3, 0], v: [0, 0, 0.001], fuse: 10000 });

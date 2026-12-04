@@ -73,6 +73,7 @@ assert.equal(document.getElementById('armory-inspector').dataset.featuredItem, n
 
 // A failed equip keeps the friendly wording in the status line and focus inside the dialog.
 globalThis.fetch = async () => htmlError();
+career.inspector.inspect('arctic', { pin: true }); // as in the UI: the equipped reward is on screen
 await career.equip('arctic');
 assert.equal(document.getElementById('armory-status').textContent, 'Career service unavailable. Try again.');
 assert.ok(career.dialog.contains(document.activeElement), 'focus stays inside the dialog');

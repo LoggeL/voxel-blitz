@@ -1,5 +1,5 @@
 import { el, formatClock, MAP_LABELS } from './hud-support.js';
-import { isTeamMode } from '../../../shared/modes.js';
+import { isTeamMode, MODE_RULES } from '../../../shared/modes.js';
 import { Scoreboard } from './scoreboard.js';
 import { MODE_TITLES } from './mode-presentation.js';
 import { TEAM_DISPLAY } from '../../../shared/conquest-contract.js';
@@ -122,12 +122,14 @@ export class MatchResultOverlay {
       : this._nameFor(winner, results);
 
     this.dom.eyebrow.textContent = roundOnly ? `ROUND ${match.round} COMPLETE` : mode === 'snd' ? 'OPERATION COMPLETE' : 'MATCH COMPLETE';
+    // A won round is not a won match: say which one this banner is about.
     this.dom.title.textContent = outcome === 'victory'
-      ? 'VICTORY'
-      : (outcome === 'defeat' ? 'DEFEAT' : 'RESULT');
+      ? (roundOnly && mode === 'snd' ? 'ROUND WON' : 'VICTORY')
+      : (outcome === 'defeat' ? (roundOnly && mode === 'snd' ? 'ROUND LOST' : 'DEFEAT') : 'RESULT');
     this.dom.detail.textContent = teamMode
       ? `${winnerName} SECURED THE ${roundOnly ? 'ROUND' : 'MATCH'}`
       : mode === 'duel' ? `${winnerName} WON THE DUEL` : `${winnerName} COMPLETED THE ARSENAL`;
+    if (mode === 'snd' && roundOnly) this.dom.detail.textContent += ` · FIRST TO ${MODE_RULES.snd.roundWins}`;
     this.dom.score.textContent = teamMode
       ? `${match?.scores?.alpha ?? 0}  —  ${match?.scores?.bravo ?? 0}`
       : mode === 'duel' ? `FIRST TO ${match.killLimit} KILLS` : 'GUN GAME WINNER';
@@ -194,9 +196,15 @@ export class MatchResultOverlay {
         : reason === 'abandoned' ? 'RUN ABANDONED'
         : reason === 'core' ? 'REACTOR DESTROYED' : 'DEFENDERS ELIMINATED';
       const stage = b.stage;
-      this.dom.score.textContent = stage
-        ? `STAGE ${(stage.index ?? 0) + 1} / ${stage.count || 1} · WAVE ${b.wave || 1}`
-        : `WAVE ${b.wave || 1}`;
+      // A progress line, not a score pair: the giant team-score type wrapped it into three rows.
+      this.dom.score.classList.remove('is-team-score');
+      // Unbreakable halves (see mode-hud.css), so a narrow column only wraps between stage and wave.
+      this.dom.score.textContent = '';
+      if (stage) {
+        el('span', '', this.dom.score).textContent = `STAGE ${(stage.index ?? 0) + 1} / ${stage.count || 1} · `;
+        el('wbr', '', this.dom.score);
+      }
+      el('span', '', this.dom.score).textContent = `WAVE ${b.wave || 1}`;
     }
 
     this.scoreboard.update(results, match, selfId);
@@ -228,6 +236,16 @@ export class MatchResultOverlay {
     this.dom.countdown.textContent = remaining === null
       ? 'WAITING FOR APPROVALS'
       : `NEXT ${roundOnly ? 'ROUND' : 'MATCH'} IN ${formatClock(remaining)}`;
+    // A lone human has no vote to count: drop the quorum wording, keep the same continue rule.
+    const solo = continuation?.eligible === 1 && !!selfId && !selfIsBot;
+    this.dom.root.dataset.solo = String(solo);
+    if (solo) {
+      const next = roundOnly ? 'ROUND' : 'MATCH';
+      const seconds = Math.round((continuation.countdownMs ?? 5000) / 1000);
+      this.dom.approvals.textContent = approved ? `NEXT ${next} CONFIRMED` : `CONTINUE WHEN YOU ARE READY`;
+      this.dom.countdownHint.textContent = `The next ${next.toLowerCase()} starts ${seconds}s after you continue`;
+      if (remaining === null) this.dom.countdown.textContent = 'NO TIME LIMIT';
+    }
 
     this.dom.root.className = `vb-match-result is-${outcome}`;
     this.dom.root.setAttribute('aria-hidden', 'false');

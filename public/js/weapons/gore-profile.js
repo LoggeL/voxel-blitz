@@ -29,7 +29,5 @@ export function goreProfile(event = {}, { lethal = false } = {}) {
     stainSize: lethal ? 0.13 + 0.23 * intensity : (headshot ? 0.24 : 0.15) * blood,
     chunkScale: 0.48 + 0.52 * intensity,
     chunkSpeed: 0.45 + 0.55 * intensity,
-    veilCount: lethal ? Math.round(2 + 4 * intensity) : Math.round((headshot ? 5 : 3) * blood),
-    veilSize: lethal ? 0.032 + 0.016 * intensity : 0.035,
   };
 }

@@ -56,6 +56,13 @@ try {
     spectator.sync({ self: tttSelf, players: [tttSelf, ally, other], match: { mode: 'ttt', phase }, serverNow: 1000 });
     assert.equal(presentation.respawnText, text, `TTT ${phase} spectator text`);
   }
+  // Bastion follows the match's return clock (not the row's kill-cam-padded respawnAt).
+  for (const [returnAt, bastion, text] of [[2200, undefined, 'EMERGENCY RETURN IN 2s'],
+    [null, undefined, 'RETURN AT NEXT SUPPLY'], [2200, { waiting: true }, 'JOINING AT NEXT BREAK']]) {
+    spectator.sync({ self: { ...self, bastion }, players: [self, ally], serverNow: 1000,
+      match: { mode: 'bastion', phase: 'live', bastion: { returnAt } } });
+    assert.equal(presentation.respawnText, text, 'Bastion spectator text');
+  }
   sync();
   spectator.update(presented, 1 / 60);
   near(camera.position.distanceTo(focus(ally)), 4.6, 'starts in third person');

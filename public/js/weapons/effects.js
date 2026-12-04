@@ -71,6 +71,7 @@ export class Effects {
   constructor(scene, camera, worldGetBlockFn, {
     getEntityPosition = null, onBounce = null, onGlaiveFlip = null, onGlaiveFlight = null,
     getGlaiveSeekBodies = null, onWallImpact = null, onMineArmed = null, onStitchArrival = null,
+    mapId = null,
   } = {}) {
     this.scene = scene;
     this.camera = camera;
@@ -78,7 +79,7 @@ export class Effects {
     this._disposed = false;
     this._trauma = 0;
 
-    this.impacts = new ImpactFX(scene, camera, this.getBlockFn);
+    this.impacts = new ImpactFX(scene, camera, this.getBlockFn, mapId);
     this.tracers = new TracerFX(
       scene,
       this.getBlockFn,
@@ -256,7 +257,7 @@ export class Effects {
     const eye = this.camera?.position;
     if (eye && Math.hypot(eye.x - x, eye.y - y, eye.z - z) > BUBBLE_TRAIL_RANGE) return;
     this.impacts.spawnParticles(x, y, z, projectile.chargeMix > 0.5 ? 3 : 1, 0xdff8ff,
-      { speed: 0.4, gravity: -2.5, size: 1.1, life: 0.8, softness: true });
+      { speed: 0.4, gravity: -2.5, size: 1.1, life: 0.8, softness: true, self: 0.65 });
   }
 
   /** Hot metal and grit leave the real contact face when a shell skips. */
@@ -319,7 +320,7 @@ export class Effects {
     this.impacts.spawnParticles(x, y, z, 9, 0xffd6f4, { speed: 6, gravity: 12, size: 0.8, life: 0.3, sparks: true });
     this.impacts.spawnParticles(
       x + (contact?.nx || 0) * 0.05, y + (contact?.ny || 0) * 0.05, z + (contact?.nz || 0) * 0.05,
-      5, 0x7b7670, { speed: 2.8, gravity: 16, size: 1.4, life: 0.55, softness: true },
+      5, 0x7b7670, { speed: 2.8, gravity: 16, size: 1.2, life: 0.55, debris: true },
     );
   }
 
@@ -449,22 +450,18 @@ export class Effects {
     if (event?.type === 'bubble') {
       // Foam puffs float up off whatever the bubble popped on.
       this.impacts.spawnParticles(Number(event.x), Number(event.y), Number(event.z), mini ? 3 : 6, 0xffffff,
-        { speed: 0.8, gravity: -1.2, size: mini ? 0.8 : 1.6, life: 0.9, softness: true });
+        { speed: 0.8, gravity: -1.2, size: mini ? 0.8 : 1.6, life: 0.9, softness: true, self: 0.65 });
       // The flash, film ring and cartoon pop strokes come from ProjectileFX.explode.
     }
     if (event?.type === 'frag' || event?.type === 'limpet' || event?.type === 'rocket' || event?.type === 'shell'
       || event?.type === 'archer' || event?.type === 'atmine') {
-      // Dirt burst: the blast throws soil up around the sparks — slower,
-      // longer-lived and soft. Energy blasts (pulse/bolt) throw none.
-      this.impacts.spawnParticles(
-        Number(event.x), Number(event.y), Number(event.z),
-        26, 0x6e5136,
-        { speed: 5.2, gravity: 17, size: 2.3, life: 1.15, softness: true },
-      );
+      // Ground burst: fragments of whatever the blast dug into, around the sparks.
+      // Energy blasts (pulse/bolt) throw none.
+      this.impacts.blastDebris(Number(event.x), Number(event.y), Number(event.z));
     } else if (event?.type === 'mgl') {
       // Compact fragments sit between the hot flash and the rising smoke.
       this.impacts.spawnParticles(Number(event.x), Number(event.y), Number(event.z),
-        12, 0x51545a, { speed: 5.5, gravity: 18, size: 0.9, life: 0.65, blocky: true });
+        14, 0x51545a, { speed: 5.5, gravity: 18, size: 0.9, life: 0.65, debris: true });
     }
     const position = this.camera?.position;
     if (position) {

@@ -83,7 +83,7 @@
 
 /* ---------- inspector ---------- */
 .vb-armory-inspector { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; overflow: auto; padding: 16px 20px 24px; border-left: 1px solid #3a4e5f; background: radial-gradient(ellipse at 30% 0, color-mix(in srgb, var(--item-color, #ffc568) 12%, transparent), transparent 55%), #0f1820; }
-.vb-armory-sheetbar { display: none; }
+.vb-armory-sheetbar, .vb-armory-sheet-title { display: none; }
 .vb-armory-stage { position: relative; display: grid; flex: none; aspect-ratio: 16 / 10; max-height: 300px; width: 100%; overflow: hidden; border: 1px solid color-mix(in srgb, var(--item-color, #ffc568) 35%, #26394a); background: radial-gradient(ellipse at center, #253746, transparent 72%), #0b141e; }
 .vb-armory-stage > * { grid-area: 1 / 1; min-width: 0; min-height: 0; }
 .vb-armory-stage-art { display: grid; place-items: center; width: 100%; height: 100%; }
@@ -114,6 +114,12 @@
 .vb-career-status { min-height: 0; margin: 0; color: var(--career-accent, #ffb347); font-size: 13px; }
 .vb-career-status[data-tone=error] { color: #ff9a8a; }
 .vb-career-status:empty { display: none; }
+/* WEAPONS puts HANDLING and MASTERY above the status: pin it, or lock reasons and save results land below the fold.
+ * (The <=640 bottom bar already shows it.) */
+@media (min-width: 641px) {
+  .vb-armory[data-tab=weapons] .vb-armory-actions { position: sticky; bottom: -16px; z-index: 2; }
+  .vb-armory[data-tab=weapons] .vb-career-status:not(:empty) { padding: 10px 12px; border: 1px solid #3a4e5f; border-left: 3px solid currentColor; line-height: 1.4; background: #0b141e; box-shadow: 0 12px 0 8px #0f1820, 0 -10px 22px #000b; }
+}
 .vb-armory-secondary { display: grid; gap: 8px; }
 .vb-armory-auditions { display: flex; gap: 6px; }
 .vb-armory-audition { flex: 1; min-width: 0; }
@@ -353,28 +359,61 @@
   .vb-armory-panel { padding: 14px 16px 24px; }
   .vb-armory-panel-loadout { overflow: auto; }
   /* Inspector: a 64px bar that opens into a bottom sheet. */
-  .vb-armory-inspector { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; grid-template-areas: 'thumb name action toggle' 'thumb state status status'; align-items: center; gap: 2px 10px; min-height: 64px; max-height: 96px; overflow: hidden; padding: 8px 16px; border-left: 0; border-top: 1px solid #52616c; background: #0d151c; }
+  .vb-armory-inspector { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; grid-template-areas: 'thumb name action toggle' 'thumb state action toggle' 'status status status status'; align-items: center; gap: 2px 10px; min-height: 64px; max-height: 112px; overflow: hidden; padding: 8px 16px; border-left: 0; border-top: 1px solid #52616c; background: #0d151c; }
   .vb-armory-sheetbar, .vb-armory-actions { display: contents; }
-  .vb-armory-sheet-thumb { grid-area: thumb; }
+  .vb-armory-sheet-thumb { grid-area: thumb; display: grid; place-items: center; width: 56px; height: 46px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--item-color, #ffc568) 38%, #2c3f50); background: radial-gradient(ellipse 90% 100% at 50% 0, #3d5468, #111a23 85%); }
+  .vb-armory-sheet-thumb .vb-armory-art { background: transparent; }
+  /* Skin renders have wide margins and a flat backdrop: fill the tile and frame the subject. */
+  .vb-armory-sheet-thumb:has(.vb-cosmetic-render) :is(.vb-armory-art, .vb-cosmetic-reward-art) { width: 100%; height: 100%; max-height: none; aspect-ratio: auto; }
+  .vb-armory-sheet-thumb [data-kind=weaponSkin] .vb-cosmetic-render { object-fit: cover; transform: scale(1.15); filter: brightness(1.35); }
+  .vb-armory-sheet-thumb [data-kind=characterSkin] .vb-cosmetic-render { object-fit: cover; transform: scale(1.9); transform-origin: 50% 34%; filter: brightness(1.25); }
+  .vb-armory-sheet-weapon { width: 100%; height: 100%; min-height: 0; padding: 2px; object-fit: contain; filter: brightness(1.6) drop-shadow(0 3px 2px #000b); }
   .vb-armory-sheet-toggle { grid-area: toggle; min-height: 44px; margin: 0; padding: 0 10px; border: 1px solid #4a5f71; background: #141f29; color: #dce6ee; font: 800 11px/1 Arial, sans-serif; letter-spacing: .06em; }
-  .vb-armory-inspector > .vb-armory-name { grid-area: name; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
-  .vb-armory-inspector > .vb-armory-state { grid-area: state; min-width: 0; margin: 0; overflow: hidden; font-size: 11px; white-space: nowrap; }
+  /* Long names take a second line before they are cut; the status line has the whole width below. */
+  .vb-armory-inspector > .vb-armory-name { grid-area: name; align-self: end; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15px; line-height: 1.15; }
+  .vb-armory-inspector > .vb-armory-state { grid-area: state; align-self: start; min-width: 0; margin: 0; overflow: hidden; font-size: 11px; white-space: nowrap; }
+  .vb-armory-inspector:has(> .vb-armory-state:empty) > .vb-armory-name { grid-row: 1 / span 2; align-self: center; }
   .vb-armory-state > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .vb-armory-inspector:not([data-sheet=open]) > .vb-armory-state[data-short] > .vb-armory-state-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .vb-armory-inspector:not([data-sheet=open]) > .vb-armory-state[data-short] > .vb-armory-state-short { display: inline; }
   .vb-armory .vb-armory-action { grid-area: action; width: auto; min-width: 88px; padding-inline: 10px; }
-  .vb-armory-inspector .vb-career-status { grid-area: status; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+  .vb-armory-inspector .vb-career-status { grid-area: status; min-width: 0; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
   .vb-armory-inspector:not([data-sheet=open]) .vb-armory-action:disabled { display: none; }
   .vb-armory-inspector:not([data-sheet=open]) > :is(.vb-armory-stage, .vb-armory-kicker, .vb-armory-audience, .vb-armory-detail, .vb-armory-reqs, .vb-armory-extra, .vb-armory-secondary) { display: none; }
-  .vb-armory-inspector[data-sheet=open] { position: absolute; inset: auto 0 0; z-index: 5; display: flex; align-items: stretch; max-height: 72dvh; overflow: auto; padding: 12px 16px 20px; box-shadow: 0 -16px 32px #000a; }
-  .vb-armory-inspector[data-sheet=open] .vb-armory-sheetbar { position: sticky; top: -12px; z-index: 1; display: flex; flex: none; justify-content: flex-end; margin: -12px -16px 0; padding: 8px 16px; background: #0d151c; }
-  .vb-armory-inspector[data-sheet=open] .vb-armory-sheet-thumb { display: none; }
-  .vb-armory-inspector[data-sheet=open] .vb-armory-actions { display: grid; }
-  .vb-armory-inspector[data-sheet=open] :is(.vb-armory-action, .vb-career-status, .vb-armory-name, .vb-armory-state) { grid-area: auto; }
+  /* The page behind the open sheet recedes, so the cut-off rows above it do not read as sheet text. */
+  .vb-armory-body:has(> .vb-armory-inspector[data-sheet=open]) > .vb-armory-panel { opacity: .22; }
+  /* Open sheet: sticky header, lit stage with its controls, details, action pinned below.
+     Every row keeps its own height (flex: none) so the sheet scrolls instead of squashing text. */
+  .vb-armory-inspector[data-sheet=open] { position: absolute; inset: auto 0 0; z-index: 5; display: flex; align-items: stretch; gap: 10px; max-height: min(80dvh, calc(100% - 12px)); overflow: auto; overscroll-behavior: contain; padding: 0 16px; border-top: 2px solid color-mix(in srgb, var(--item-color, #ffc568) 70%, #2c3f50); box-shadow: 0 -18px 36px #000c; }
+  .vb-armory-inspector[data-sheet=open] > * { flex: none; }
+  .vb-armory-inspector[data-sheet=open] .vb-armory-sheetbar { position: sticky; top: 0; z-index: 3; order: -3; display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 12px; margin: 0 -16px -10px; padding: 10px 16px; border-bottom: 1px solid #2c3f50; background: linear-gradient(180deg, #17232e, #0e171f); box-shadow: 0 8px 14px -8px #000d; }
+  .vb-armory-inspector[data-sheet=open] .vb-armory-sheet-thumb { grid-area: auto; height: 52px; }
+  .vb-armory-inspector[data-sheet=open] .vb-armory-sheet-title { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+  .vb-armory-sheet-kicker { color: var(--item-color, var(--armory-gold)); font: 700 11px/1.35 var(--font-mono, monospace); letter-spacing: .1em; }
+  .vb-armory-sheet-name { color: #fff; font: 800 20px/1.12 Arial, sans-serif; letter-spacing: .04em; }
+  .vb-armory-inspector[data-sheet=open] .vb-armory-sheet-toggle { grid-area: auto; }
+  .vb-armory-inspector[data-sheet=open] > :is(.vb-armory-kicker, .vb-armory-name) { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+  .vb-armory-inspector[data-sheet=open] .vb-armory-stage { order: -2; width: auto; height: 236px; max-height: none; aspect-ratio: auto; margin: 0 -16px; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--item-color, #ffc568) 28%, #26394a); background: radial-gradient(ellipse 52% 78% at 50% -8%, #cfe4ff2b, transparent 72%), radial-gradient(ellipse 62% 20% at 50% 91%, #6f879b40, transparent 72%), radial-gradient(ellipse 80% 90% at 50% 48%, color-mix(in srgb, var(--item-color, #ffc568) 9%, #223443), #090f15 82%); box-shadow: inset 0 -26px 30px -18px #000c; }
+  /* Flat artwork needs less room than a model, so more of the details show above the action. */
+  .vb-armory-inspector[data-sheet=open] .vb-armory-stage:not([data-kind=characterSkin], [data-kind=weaponSkin], [data-kind=weapon], [data-kind=attachment]) { height: 196px; }
+  .vb-armory-inspector[data-sheet=open] .vb-armory-stage .vb-plate-icon { width: 84px; }
+  .vb-armory-inspector[data-sheet=open] .vb-model-viewer, .vb-armory-inspector[data-sheet=open] .vb-model-stage { background: transparent; }
+  .vb-armory-inspector[data-sheet=open] .vb-model-hint { padding: 12px 8px 5px; background: linear-gradient(0deg, #070c11cc 40%, #070c1100); text-align: center; }
+  .vb-armory-inspector[data-sheet=open] .vb-armory-secondary { order: -1; gap: 6px; }
+  .vb-armory-inspector[data-sheet=open] .vb-armory-secondary:not(:has(> :not([hidden], :empty))) { display: none; }
+  .vb-armory-inspector[data-sheet=open] .vb-armory-auditions > * { flex: 1 1 auto; padding-inline: 4px; white-space: nowrap; }
+  .vb-armory-inspector[data-sheet=open] .vb-model-toolbar { flex-wrap: nowrap; padding: 0; border: 0; background: transparent; }
+  .vb-armory-inspector[data-sheet=open] .vb-model-label { display: none; }
+  .vb-armory-inspector[data-sheet=open] .vb-model-toolbar .vb-model-control:not([data-viewer-action^=zoom]) { flex: 1 1 auto; }
+  .vb-armory-inspector[data-sheet=open] > .vb-armory-state { min-width: 0; margin: 0; font-size: 12px; white-space: normal; overflow: visible; }
+  .vb-armory-inspector[data-sheet=open] > .vb-armory-state:empty { display: none; }
+  .vb-armory-inspector[data-sheet=open] .vb-armory-actions { position: sticky; bottom: 0; z-index: 3; order: 1; display: grid; gap: 6px; margin: 0 -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid #2c3f50; background: #0e171f; box-shadow: 0 -8px 14px -8px #000d; }
+  .vb-armory-inspector[data-sheet=open] :is(.vb-armory-action, .vb-career-status) { grid-area: auto; }
   .vb-armory .vb-armory-inspector[data-sheet=open] .vb-armory-action { width: 100%; }
-  .vb-armory-inspector[data-sheet=open] .vb-armory-stage { height: 220px; max-height: 220px; aspect-ratio: auto; }
-  .vb-armory-inspector[data-sheet=open] > .vb-armory-name { font-size: 24px; white-space: normal; }
   .vb-armory-inspector[data-sheet=open] .vb-career-status { white-space: normal; }
+  /* Weapon setups have no action button: without a status the footer would be an empty strip. */
+  .vb-armory-inspector[data-sheet=open] .vb-armory-actions:has(> .vb-armory-action[hidden]):has(> .vb-career-status:empty) { display: none; }
+  .vb-armory-inspector[data-sheet=open]:has(.vb-armory-action[hidden]):has(.vb-career-status:empty)::after { content: ''; flex: none; height: 6px; }
   /* LOADOUT: slot list, then a pushed options view. */
   .vb-armory-loadout { display: block; height: auto; }
   .vb-armory-slots { padding: 0; border: 0; background: transparent; overflow: visible; }
@@ -400,6 +439,25 @@
   #menu .vb-career-menu-preview { gap: 10px; padding-right: 12px; }
 }
 
+/* Narrow phones: an EQUIP button beside the name leaves little width, so the closed bar tightens up. */
+@media (max-width: 380px) {
+  .vb-armory-inspector:not([data-sheet=open]) { column-gap: 8px; padding-inline: 12px; }
+  .vb-armory-inspector:not([data-sheet=open]) > .vb-armory-name { font-size: 14px; letter-spacing: 0; }
+  .vb-armory .vb-armory-inspector:not([data-sheet=open]) .vb-armory-action { min-width: 72px; padding-inline: 8px; }
+}
+/* Phone landscape keeps the side inspector: a shorter stage, with name and unlock state directly under it. */
+@media (min-width: 641px) and (max-height: 500px) {
+  .vb-armory-inspector { gap: 6px; padding: 10px 14px 16px; }
+  .vb-armory-inspector .vb-armory-stage { height: 136px; aspect-ratio: auto; }
+  .vb-armory-inspector .vb-armory-stage .vb-model-stage { min-height: 0; }
+  .vb-armory-inspector .vb-armory-stage .vb-model-hint { padding: 8px 4px 3px; font-size: 9px; letter-spacing: 0; text-align: center; }
+  .vb-armory-inspector .vb-armory-stage .vb-nameplate-mock { width: 96%; gap: 6px; padding-inline: 7px; }
+  .vb-armory-inspector .vb-armory-stage .vb-nameplate-mock-name { font-size: 12px; letter-spacing: 0; }
+  .vb-armory-inspector > .vb-armory-stage { order: -4; }
+  .vb-armory-inspector > .vb-armory-kicker { order: -3; }
+  .vb-armory-inspector > .vb-armory-name { order: -2; margin: 0; font-size: 19px; }
+  .vb-armory-inspector > .vb-armory-state { order: -1; margin: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   .vb-armory *, .vb-career-menu-preview { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }

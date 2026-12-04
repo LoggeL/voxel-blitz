@@ -29,6 +29,9 @@ export function apply(model, ctx) {
   const body = ctx.group(model.body, 'overdrive_receiver_and_handguard');
   const magazine = ctx.group(model.mag, 'overdrive_magazine');
   const bolt = ctx.group(model.bolt, 'overdrive_charging_handle');
+  // Inlays on the butt frame fold with it when first-person aim tucks the stock.
+  const stock = ctx.group(model.body, 'overdrive_stock_inlay');
+  stock.userData.stockTrim = true;
 
   // Fine detail is grouped by material and animation owner, so a weave, a vent bank
   // or a whole engraved serial adds instances instead of one draw per tiny mark.
@@ -122,8 +125,8 @@ export function apply(model, ctx) {
       block(body, edge, [0.0012, 0.004, 0.004], [side * 0.061, 0.037, z + 0.022]);
     }
     // Stock gets a thin, faceted inlay. The open butt frame stays open.
-    block(body, violet, [0.003, 0.010, 0.080], [side * 0.0362, 0.101, 0.147]);
-    block(body, cyan, [0.0008, 0.0015, 0.043], [side * 0.0381, 0.102, 0.157]);
+    block(stock, violet, [0.003, 0.010, 0.080], [side * 0.0362, 0.101, 0.147]);
+    block(stock, cyan, [0.0008, 0.0015, 0.043], [side * 0.0381, 0.102, 0.157]);
   }
 
   // An actual geometry serial, not random decorative bars. Seven-segment glyphs

@@ -272,6 +272,13 @@ export function el(tag, cls, parent, id) {
   return node;
 }
 
+/** The bottom-left column that holds the economy rows above the health card, so they
+ *  stack instead of overlapping. Touch and Conquest dissolve it (style.css). */
+export function vitalsDock(hud) {
+  return Array.from(hud.children ?? []).find((node) => node.id === 'vitals-dock')
+    ?? el('div', 'vb-vitals-dock', hud, 'vitals-dock');
+}
+
 export function clamp01(value) {
   return Math.min(1, Math.max(0, Number(value) || 0));
 }

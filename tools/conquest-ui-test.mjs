@@ -484,6 +484,12 @@ const panelOf = f => state.vehiclePanelModel(seatedOf(f), { selfId: 'me', player
     assert.ok(m.x >= 48 - 1e-6 && m.x <= VIEW.width - 48 + 1e-6 && m.y >= 96 - 1e-6 && m.y <= VIEW.height - 120 + 1e-6, `${m.id} clamped inside the insets`);
   }
   assert.equal(flags.find(m => m.id === 'C').inside, true, 'the flag we stand in hides its marker');
+  // Declutter: only far non-objective flags step back; far idle events leave the screen edges and lose their label.
+  assert.ok(flags.every(m => !m.quiet || (m.distance > state.QUIET_FLAG_M && !m.contested && !m.moving)), 'objective flags never go quiet');
+  const { declutterEventMarkers } = await import('../public/js/ui/conquest/map-events.js');
+  const idle = { kind: 'event', distance: 400, phase: 'active', tone: 'own', x: 100, y: 100, edge: false };
+  const shown = declutterEventMarkers([{ ...idle, edge: true }, idle, { ...idle, edge: true, urgent: true }, { ...idle, edge: true, distance: 60 }], { width: 1440, height: 900 });
+  assert.deepEqual(shown.map(m => [!!m.quiet, m.edge]), [[true, false], [false, true], [false, true]]);
   assert.ok(flags.some(m => m.edge), 'flags behind the camera clamp to the edge');
   assert.equal(flags.find(m => m.id === 'A').distance, Math.round(Math.hypot(232 - f.self.x, 248 - f.self.z)));
   const edge = clampToEdge({ x: 3000, y: 450, inside: false }, 1440, 900);

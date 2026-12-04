@@ -88,7 +88,8 @@ export class Killcam {
    */
   constructor({ scene, getBlock, worldview = null, mapBytes = null, blockDamage = [],
     terrainTime = -Infinity, audio = null, now = () => performance.now(), onActivate = null, structureTier = 'medium',
-    createVehicleView = null, presentation = null }) {
+    createVehicleView = null, presentation = null, mapId = null }) {
+    this.mapId = mapId;
     this.scene = scene;
     this.getBlock = (x, y, z) => this.clip?.terrain
       ? this.clip.terrain.getBlock(x, y, z) : getBlock(x, y, z);
@@ -221,7 +222,7 @@ export class Killcam {
         const player = this.sample?.players?.get(String(id));
         return player ? { x: player.x, y: player.y, z: player.z } : this.roster?.positionOf(id) || null;
       } });
-    this.impacts = new ImpactFX(this.group, this.camera, this.getBlock);
+    this.impacts = new ImpactFX(this.group, this.camera, this.getBlock, this.mapId);
     // Recorded collapses: the replay terrain and the events advance together, so no proxies.
     const chunkStore = this.worldview?.chunkStore;
     if (chunkStore && this.worldview.dimensions) {
@@ -358,7 +359,8 @@ export class Killcam {
         this.audio?.explosion?.([event.x, event.y, event.z], event.type);
       } else if (event.kind === 'hit') {
         if (event.w === 'selvedge') this._stitches().tag([event.vx, event.vy, event.vz]);
-        else this.impacts.impact(event);
+        // The replay looks through the killer's eye: wounds they took would sit on the lens.
+        else if (event.victim !== this.clip.killer) this.impacts.impact(event);
         this.roster.hit(event.victim, event);
         if (event.w === 'knife') {
           // IRON PICK: the same attack cue per kind and crit/backstab stars as live play.

@@ -8,8 +8,6 @@
 #lobby .vb-brand-rail { padding: 16px 4%; background: #070b10b0; border-bottom: 1px solid #a8b4c450; }
 #lobby .vb-brand-lockup { font: italic 900 30px/1 Arial,sans-serif; gap: 12px; }
 #lobby .vb-brand-context { font: italic 500 26px/1 Impact,sans-serif; color: #e4e8ec; }
-#lobby .vb-menu-stage { padding: 28px 3%; align-items: start; }
-#lobby .vb-lobby-panel { width: 100%; max-width: 1500px; grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); grid-template-areas:'title title' 'subtitle subtitle' 'mission invite' 'mission roster' 'actions actions' 'status status'; grid-template-rows:auto auto auto 1fr auto auto; gap: 16px 20px; }
 #lobby .vb-lobby-panel > .vb-title { font: italic 500 clamp(38px,4.4vw,68px)/1 Impact,sans-serif; margin: 0 0 0 5%; letter-spacing: .02em; }
 #lobby .vb-lobby-panel > .vb-title::after { display: none; }
 #lobby .vb-lobby-panel > .vb-sub { margin: -8px 0 12px 5%; font: 500 clamp(14px,1.4vw,22px)/1.4 'Helvetica Neue',Arial,sans-serif; letter-spacing: .01em; text-transform: none; color: #b3c2d0; }
@@ -17,16 +15,12 @@
 #lobby .vb-lobby-meta-header,#lobby .vb-roster-header { padding-bottom: 14px; border-bottom: 1px solid #7d8b9855; }
 #lobby .vb-lobby-meta-header .vb-label,#lobby .vb-roster-header .vb-label,.vb-lobby-section-title { margin: 0; font: italic 500 clamp(22px,2.2vw,34px)/1.1 Impact,sans-serif; color: #ebedef; letter-spacing: .015em; }
 .vb-lobby-section-title { padding-bottom: 14px; margin-bottom: 18px; border-bottom: 1px solid #7d8b9855; }
-#lobby .vb-lobby-mission-image { aspect-ratio: 2.65; margin: 14px 0 20px; filter: none; border: 1px solid #8593a060; }
-#lobby .vb-lobby-settings { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px 22px; }
 #lobby .vb-lobby-settings [hidden] { display: none; }
 #lobby .vb-menu-field-group { min-width: 0; margin: 0; }
 #lobby .vb-label { font: 600 13px/1.3 'Helvetica Neue',Arial,sans-serif; letter-spacing: .06em; color: #c3ced9; }
 #lobby .vb-select { width: 100%; min-width: 0; min-height: 48px; padding: 12px; font: 600 16px/1.2 'Helvetica Neue',Arial,sans-serif; background: #090f16; border: 1px solid #8294a5; color: #e9eef2; border-radius: 3px; }
 #lobby .vb-field-desc { font: 400 13px/1.5 'Helvetica Neue',Arial,sans-serif; text-transform: none; letter-spacing: 0; color: #aebdca; margin: 0; }
 #lobby .vb-field-desc:empty { display: none; }
-#lobby .vb-lobby-chips-row { display: none; }
-#lobby .vb-lobby-mission-status { margin-top: 16px; }
 #lobby .vb-lobby-code-row { display: grid; gap: 8px; }
 #lobby .vb-lobby-code-val { font: 700 46px/1.2 var(--font-mono); letter-spacing: .2em; text-align: center; color: #ffbd2d; border: 1px solid #8593a070; background: #090f17a0; padding: 4px 16px; }
 #lobby .vb-invite-row { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 8px; margin-top: 18px; }
@@ -114,23 +108,10 @@
   #settings-overlay .vb-pause-shell { grid-template-columns: 230px minmax(0,1fr); }
   #settings-overlay :is(.vb-pause-rail,.vb-settings-panel) { padding: 18px; }
   #settings-overlay .vb-pause-rail .vb-title { font-size: 48px; }
-  #lobby .vb-invite-row { grid-template-columns: 1fr 1fr; }
-  #lobby .vb-invite-input { grid-column: 1/-1; }
   #lobby .vb-roster-item { grid-template-columns: 30px minmax(0,1fr); }
   #lobby .vb-roster-right { grid-column: 2; }
 }
 @media (max-width: 760px) {
-  #lobby .vb-brand-rail { flex-wrap: wrap; gap: 14px; }
-  #lobby .vb-brand-rail > .vb-music-control { margin-left: auto; }
-  #lobby .vb-menu-stage { padding: 20px 14px; }
-  #lobby .vb-lobby-panel { grid-template-columns: minmax(0,1fr); grid-template-areas:'title' 'subtitle' 'mission' 'invite' 'roster' 'actions' 'status'; }
-  #lobby .vb-lobby-panel > :is(.vb-title,.vb-sub) { margin-left: 0; }
-  #lobby .vb-lobby-card { padding: 16px; }
-  #lobby .vb-lobby-settings { gap: 12px; }
-  #lobby .vb-select { font-size: 13px; }
-  #lobby .vb-lobby-actions { flex-wrap: wrap; gap: 10px; padding: 14px; }
-  #lobby .vb-lobby-actions .vb-btn { min-width: 0; flex: 1 1 130px; font-size: 20px; }
-  #lobby .vb-lobby-actions .vb-btn-leave { width: auto !important; }
   #settings-overlay .vb-pause-shell { grid-template-columns: minmax(0,1fr); }
   #settings-overlay .vb-pause-rail { min-height: 0; }
   #settings-overlay .vb-pause-rail .vb-title { text-align: left; font-size: 40px; }
@@ -140,13 +121,6 @@
   #settings-overlay .vb-settings-heading { font-size: 42px; }
 }
 @media (min-width: 761px) and (max-height: 800px) {
-  #lobby .vb-menu-stage { padding-block: 16px; }
-  #lobby .vb-lobby-panel { gap: 10px 16px; }
-  #lobby .vb-lobby-mission-image { aspect-ratio: 3.6; margin-block: 10px; }
-  #lobby .vb-lobby-card { padding: 14px; }
-  #lobby .vb-roster-list { max-height: 180px; }
-  #lobby .vb-lobby-code-val { font-size: 32px; }
-  #lobby .vb-lobby-settings { gap: 10px; }
   #settings-overlay .vb-pause-rail { min-height: 0; }
   #settings-overlay .vb-setting-row { min-height: 42px; padding-block: 5px; }
 }
@@ -154,14 +128,8 @@
 /* Edge treatment and control scale shared by the two generated references. */
 #lobby .vb-lobby-card,#settings-overlay :is(.vb-pause-rail,.vb-settings-panel) { position: relative; }
 #lobby .vb-lobby-card::before,#settings-overlay :is(.vb-pause-rail,.vb-settings-panel)::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(135deg,transparent 11px,#ffbb47 12px 16px,transparent 17px) top left / 28px 28px no-repeat,linear-gradient(225deg,transparent 11px,#ffbb47 12px 16px,transparent 17px) top right / 28px 28px no-repeat,linear-gradient(315deg,transparent 11px,#71818f 12px 14px,transparent 15px) bottom right / 28px 28px no-repeat; }
-#lobby .vb-lobby-panel > .vb-title { transform: scaleX(1.18); transform-origin: left; width: 80%; }
-#lobby .vb-lobby-code-row { justify-content: stretch; }
-#lobby .vb-lobby-code-val { width: min(100%,340px); }
 #lobby .vb-roster-header { flex-wrap: wrap; gap: 10px; }
 #lobby .vb-ready-count { font-size: 12px; letter-spacing: .03em; }
-#lobby .vb-lobby-actions .vb-btn { flex: 0 0 auto; width: auto; }
-#lobby .vb-lobby-actions .vb-btn-start { width: 30%; }
-#lobby .vb-lobby-mission-image { aspect-ratio: 2.9; }
 #settings-overlay .vb-pause-shell { grid-template-columns: 340px minmax(0,1fr); }
 #settings-overlay .vb-pause-rail .vb-title { font-size: 64px; }
 #settings-overlay .vb-setting-header .vb-label { font-size: 14px; }
@@ -193,13 +161,9 @@
 @media (max-width: 760px) {
   #settings-overlay .vb-pause-shell { grid-template-columns: minmax(0,1fr); }
   #settings-overlay .vb-pause-rail .vb-title { font-size: 40px; }
-  #lobby .vb-lobby-panel > .vb-title { transform: none; width: 100%; }
-  #lobby .vb-lobby-settings { grid-template-columns: minmax(0,1fr); }
-  #lobby .vb-lobby-actions .vb-btn { flex: 1 1 130px; width: auto; }
 }
 @media (min-width: 761px) and (max-height: 800px) {
   #settings-overlay .vb-setting-row { min-height: 44px; }
-  #lobby .vb-lobby-mission-image { aspect-ratio: 3.6; }
 }
 
 #lobby .vb-bot-difficulty-label { color: #f7c76e; font-size: 12px; }

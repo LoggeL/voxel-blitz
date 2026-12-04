@@ -9,6 +9,8 @@ try {
   const port = await server.port;
   browser = await launchCdpSession(`http://127.0.0.1:${port}/`);
   const page = browser.page;
+  // The imports resolve against the page URL: wait for the navigation (it can still be on about:blank).
+  await page.waitFor(`location.protocol === 'http:' && document.readyState === 'complete'`, { timeoutMs: 120000, label: 'page load' });
   await page.evaluate(`(async () => {
     await import('/js/main.js');
     document.body.innerHTML = '<div id="hud" style="display:block"></div>';
@@ -85,7 +87,7 @@ try {
     return { approved, countdown, duplicateSent, hidden, round, duel };
   })()`);
   assert.deepEqual(state, { approved: true, countdown: 'NEXT MATCH IN 0:05', duplicateSent: false,
-    hidden: 'true', round: ['DEFEAT', 'ROUND 2 COMPLETE', 'NEXT ROUND IN 0:04'],
+    hidden: 'true', round: ['ROUND LOST', 'ROUND 2 COMPLETE', 'NEXT ROUND IN 0:04'],
     duel: { title: '1V1 DUEL', columns: 6, cells: [6, 6] } });
 
   // Use the same five-player fixture as the ImageGen reference for visual comparison.

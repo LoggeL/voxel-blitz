@@ -44,6 +44,8 @@ export class SpectatorCamera {
     this.serverNow = null;
     this.observedAt = 0;
     this.respawnAt = null;
+    this.returnAt = null; // Bastion solo emergency return
+    this.waiting = false; // Bastion mid-wave joiner
     this._cameraSeeded = false;
     this._fallbackTarget = null;
     this._yaw = 0;
@@ -74,6 +76,10 @@ export class SpectatorCamera {
     this.serverNow = Number.isFinite(serverNow) ? serverNow : null;
     this.observedAt = this.now();
     this.candidates = livingCandidates(players, self, this.mode);
+    // Bastion resupplies on the match's own return clock; the row's respawnAt can
+    // be pushed later by the kill cam, so the card follows the same value as the HUD.
+    this.returnAt = Number.isFinite(match?.bastion?.returnAt) ? match.bastion.returnAt : null;
+    this.waiting = !!self?.bastion?.waiting;
 
     if (!this.active) {
       this.targetId = null;
@@ -232,7 +238,12 @@ export class SpectatorCamera {
     // TTT never respawns mid-round and its post phase leads into the next round.
     if (this.mode === 'ttt') return this.phase === 'post' ? 'ROUND OVER' : 'RESPAWN NEXT ROUND';
     if (this.phase === 'post' && this.mode !== 'snd') return 'MATCH OVER';
-    if (this.mode === 'bastion') return 'RETURN AT NEXT SUPPLY';
+    if (this.mode === 'bastion') {
+      if (this.waiting) return 'JOINING AT NEXT BREAK';
+      const now = this._estimatedServerNow();
+      if (this.returnAt === null || now === null) return 'RETURN AT NEXT SUPPLY';
+      return `EMERGENCY RETURN IN ${Math.max(0, Math.ceil((this.returnAt - now) / 1000))}s`;
+    }
     if (this.mode === 'snd') return this.phase === 'prep' ? 'ROUND STARTING' : 'RESPAWN NEXT ROUND';
     const estimated = this._estimatedServerNow();
     if (estimated === null || this.respawnAt === null) return 'RESPAWNING';

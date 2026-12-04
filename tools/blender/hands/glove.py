@@ -1,233 +1,458 @@
-"""Field gloves in the viewmodel's palm frame: dorsal +Y, fingertips -Z."""
+"""Tactical field gloves in the viewmodel's palm frame: dorsal +Y, fingertips -Z, thumb -X.
 
-from math import cos, radians, sin, tau
+Each pose is built the way a moulded glove reads: palm, thenar and hypothenar pads, the
+thumb web, knuckles and tapered finger stalls are separate closed volumes that the build
+script fuses into one skin (voxel union), so no daylight opens between neighbouring
+parts. The hard details (knuckle guard, finger armour, cuff, strap) are then laid onto
+that skin by sampling it with rays.
+
+Poses:
+  grip     full fist (vertical foregrips, tube handles, pickaxe, grenades, medkit)
+  trigger  firing hand: index hooked into the trigger guard, thumb high on the back strap
+  support  relaxed open hand (ledges, tablet, open palm)
+  cradle   support hand under a fore-end: fingers wrap up the far side, thumb runs
+           forward along the near side
+"""
+from math import cos, exp, pi, radians, sin, sqrt, tau
 
 from rivet.model import cross, dot, unit
 
+KNUCKLE_Y = 0.003
 
-# Palm mounting and grasp dimensions shared with existing weapon animations.
+# name, knuckle x, knuckle z, phalanx lengths, radii at the three joints
 FINGERS = [
-    ('index', -.030, -.046, (.031, .021, .017), .0165, .0150),
-    ('middle', -.010, -.049, (.034, .024, .018), .0170, .0155),
-    ('ring', .010, -.047, (.032, .022, .017), .0165, .0150),
-    ('pinky', .030, -.040, (.025, .017, .014), .0145, .0135),
+    ('index', -.0310, -.0440, (.036, .023, .021), (.0108, .0099, .0089)),
+    ('middle', -.0102, -.0480, (.040, .026, .022), (.0110, .0101, .0090)),
+    ('ring', .0103, -.0455, (.037, .025, .021), (.0106, .0097, .0087)),
+    ('pinky', .0300, -.0395, (.029, .019, .019), (.0097, .0089, .0080)),
 ]
-THUMB_BASE = (-.036, -.004, .012)
 
+# Thumb metacarpal root, buried in the palm.
+THUMB_BASE = (-.026, -.008, .024)
+THUMB_LENGTHS = (.032, .031, .025)
+THUMB_RADII = (.0150, .0126, .0111, .0094)
+
+# flexion per joint (degrees), splay per finger (degrees, negative toward the thumb),
+# thumb segment directions
 POSES = {
     'grip': (
-        [(72, 84, 42), (76, 90, 46), (78, 90, 46), (80, 86, 44)],
-        [-1, 0, 1, 2.5],
-        [((-.20, -.56, -.80), .036), ((.55, -.28, -.79), .028), ((.82, -.08, -.56), .022)],
+        [(68, 82, 46), (74, 88, 48), (77, 90, 48), (80, 88, 46)],
+        [-1.0, 0.0, 1.0, 2.5],
+        [(-.56, -.46, -.69), (.02, -.58, -.81), (.66, -.36, -.66)],
+    ),
+    # The index hooks back into the trigger guard: a straighter one pokes out of the gun's far
+    # side as a loose finger, because the receiver hides its root from the eye.
+    'trigger': (
+        [(26, 80, 56), (72, 88, 48), (76, 90, 48), (79, 88, 46)],
+        [-2.0, 0.0, 1.0, 2.5],
+        [(-.58, -.30, -.76), (-.05, -.40, -.91), (.40, -.22, -.89)],
     ),
     'support': (
-        [(28, 42, 18), (32, 46, 22), (30, 46, 22), (36, 48, 24)],
-        [-6, -2, 2, 7],
-        [((-.72, .04, -.69), .040), ((-.48, .02, -.88), .028), ((-.32, 0, -.95), .022)],
+        [(16, 26, 14), (20, 30, 16), (22, 32, 16), (26, 36, 18)],
+        [-5.0, -1.5, 2.0, 6.0],
+        [(-.74, -.10, -.66), (-.52, -.06, -.85), (-.34, -.06, -.94)],
+    ),
+    'cradle': (
+        [(34, 58, 36), (40, 62, 38), (44, 64, 38), (48, 64, 36)],
+        [-2.5, -0.5, 1.5, 4.0],
+        [(-.82, -.32, -.47), (-.68, -.24, -.69), (-.60, -.12, -.79)],
     ),
 }
+
 # z, half width, dorsal radius, palm radius, offset toward the thumb.
 PALM = [
-    (-.049, .029, .0085, .0073, -.002), (-.046, .037, .0131, .0118, -.0018),
-    (-.041, .041, .0157, .0146, -.001), (-.033, .0423, .0164, .0162, -.0004),
-    (-.020, .0419, .0167, .0178, -.001), (-.004, .0408, .0159, .0189, -.002),
-    (.007, .0392, .0152, .0196, -.0023), (.017, .0363, .0149, .0175, -.0017),
-    (.029, .0328, .0149, .0147, -.0006), (.039, .0319, .0143, .0139, 0),
+    (-.047, .0330, .0090, .0085, -.0006), (-.042, .0405, .0128, .0125, -.0008),
+    (-.033, .0420, .0150, .0158, -.0006), (-.020, .0418, .0158, .0172, -.0010),
+    (-.004, .0405, .0156, .0182, -.0016), (.010, .0385, .0158, .0188, -.0018),
+    (.022, .0350, .0166, .0182, -.0008), (.034, .0328, .0174, .0170, 0),
+    (.048, .0322, .0182, .0172, 0), (.060, .0326, .0188, .0178, 0),
+    (.064, .0300, .0172, .0162, 0),
 ]
+
+CUFF_Z0, CUFF_Z1 = .0465, .0760
+
+
+def add(a, b):
+    return (a[0]+b[0], a[1]+b[1], a[2]+b[2])
+
+
+def sub(a, b):
+    return (a[0]-b[0], a[1]-b[1], a[2]-b[2])
+
+
+def mul(a, s):
+    return (a[0]*s, a[1]*s, a[2]*s)
 
 
 def along(p, d, t):
-    return tuple(p[i] + d[i]*t for i in range(3))
+    return (p[0]+d[0]*t, p[1]+d[1]*t, p[2]+d[2]*t)
 
 
-def section(m, part, name, mat, rings):
-    """Closed sleeve of sections; sections around +Z are counterclockwise."""
-    n = len(rings[0])
-    verts = [v for row in rings for v in row]
-    faces = [(j*n+i, j*n+(i+1)%n, (j+1)*n+(i+1)%n, (j+1)*n+i)
-             for j in range(len(rings)-1) for i in range(n)]
-    faces.extend([tuple(range(n-1, -1, -1)), tuple(range(len(verts)-n, len(verts)))])
-    return m.mesh(part, name, mat, verts, faces)
+def length(a):
+    return sqrt(dot(a, a))
 
 
-def palm_dims(z):
-    for low, high in zip(PALM, PALM[1:]):
-        if z <= high[0]:
-            t = min(1, max(0, (z-low[0])/(high[0]-low[0])))
-            return [a + (b-a)*t for a, b in zip(low[1:], high[1:])]
-    return PALM[-1][1:]
+def lerp(a, b, t):
+    return a + (b-a)*t
 
 
-def palm_height(x, z, side):
-    width, back, heel, shift = palm_dims(z)
-    # The edge rolls toward the palm. A gentle central arch follows the dorsal
-    # tendons, with greater volume by the thumb adductor on the palmar side.
-    fraction = min(.9999, abs((x-shift)/width))
-    return side * (back if side > 0 else heel) * (1-fraction**2.8)**(1/2.8)
+# --- skeleton ------------------------------------------------------------------
+
+def finger_chain(index, pose):
+    """Joint points of one finger (knuckle, PIP, DIP, tip) and its lateral axis."""
+    name, x, z, lengths, radii = FINGERS[index]
+    bends, yaws, _ = POSES[pose]
+    yaw = radians(yaws[index])
+    points = [(x, KNUCKLE_Y, z)]
+    flex = 0.0
+    for bend, span in zip(bends[index], lengths):
+        flex += radians(bend)
+        d = (sin(yaw)*cos(flex), -sin(flex), -cos(yaw)*cos(flex))
+        points.append(along(points[-1], d, span))
+    lateral = (cos(yaw), 0.0, sin(yaw))
+    return {'name': name, 'points': points, 'radii': (radii[0], radii[1], radii[2], radii[2]*.86),
+            'lateral': lateral}
 
 
-def pad(m, part, title, name, mat, cx, cz, width, length, rise, side=1, skew=0):
-    """Sewn or molded overlay fitted to the actual surface of the palm."""
-    n = 20
+def thumb_chain(pose):
+    dirs = [unit(d) for d in POSES[pose][2]]
+    points = [THUMB_BASE]
+    for d, span in zip(dirs, THUMB_LENGTHS):
+        points.append(along(points[-1], d, span))
+    # The nail faces up and away from the palm; the lateral axis closes the frame.
+    nail = unit((-.55, .80, .22))
+    lateral = unit(cross(nail, dirs[1]))
+    if lateral[0] < 0:
+        lateral = mul(lateral, -1)
+    return {'name': 'thumb', 'points': points, 'radii': THUMB_RADII, 'lateral': lateral}
+
+
+def skeleton(pose):
+    return [finger_chain(i, pose) for i in range(4)] + [thumb_chain(pose)]
+
+
+def frame_at(tangent, lateral):
+    """Orthonormal (lateral, dorsal) for a station whose tube runs along `tangent`."""
+    side = unit(sub(lateral, mul(tangent, dot(lateral, tangent))))
+    return side, unit(cross(side, tangent))
+
+
+def path_samples(chain, step=.0016, smooth=.0048):
+    """Resample a joint polyline, round its corners; returns (point, tangent, radius, s) and knots."""
+    points = chain['points']
+    radii = chain['radii']
+    knots, total = [0.0], 0.0
+    for a, b in zip(points, points[1:]):
+        total += length(sub(b, a))
+        knots.append(total)
+
+    def segment(s):
+        for k in range(len(points)-1):
+            if s <= knots[k+1] or k == len(points)-2:
+                return k, (s-knots[k]) / max(1e-9, knots[k+1]-knots[k])
+
+    def at(s):
+        s = min(max(s, 0.0), total)
+        k, t = segment(s)
+        return tuple(lerp(points[k][i], points[k+1][i], t) for i in range(3))
+
+    weights = [1, 2, 3, 4, 5, 4, 3, 2, 1]
+
+    def smoothed(s):
+        window = [at(s + smooth*(j/4.0)) for j in range(-4, 5)]
+        return tuple(sum(w*p[i] for w, p in zip(weights, window))/25.0 for i in range(3))
+
+    count = int(total/step) + 1
+    stations = [(smoothed(total*j/count) if 0 < j < count else at(total*j/count), total*j/count)
+                for j in range(count+1)]
+    out = []
+    for j, (p, s) in enumerate(stations):
+        tangent = unit(sub(stations[min(count, j+1)][0], stations[max(0, j-1)][0]))
+        k, t = segment(s)
+        r = lerp(radii[k], radii[k+1], t)
+        # Knuckles swell a little and the soft stall between them necks in.
+        for knot in knots[1:-1]:
+            r *= 1 + .055*exp(-((s-knot)/.0042)**2)
+        for a, b in zip(knots, knots[1:]):
+            r *= 1 - .030*exp(-((s-(a+b)/2)/.0060)**2)
+        out.append((p, tangent, r, s))
+    return out, knots
+
+
+# --- closed volumes for the union ----------------------------------------------
+
+def tube_volume(samples, lateral, sides=28, depth=.93, pad=.97):
+    """A closed tube with rounded ends along `samples` of (point, tangent, radius, s)."""
     rings = []
-    for size, offset in [(.015, -.002), (.92, -.002), (1, -.0007), (.94, .0009),
-                         (.75, rise*.85), (.45, rise), (.035, rise*1.02)]:
-        row = []
-        for i in range(n):
-            a = -side*i*tau/n
-            x = cx + width*size*cos(a)
-            z = cz + length*size*sin(a) + (x-cx)*skew
-            row.append((x, palm_height(x,z,side)+side*offset, z))
-        rings.append(row)
-    section(m,part,title+' '+name,mat,rings)
+    first, last = samples[0], samples[-1]
+    for k in range(4, 0, -1):
+        a = k/5 * pi/2
+        p, t, r, _ = first
+        rings.append((along(p, t, -r*.8*sin(a)), t, r*cos(a)))
+    rings += [(p, t, r) for p, t, r, _ in samples]
+    for k in range(1, 6):
+        a = k/5.4 * pi/2
+        p, t, r, _ = last
+        rings.append((along(p, t, r*.95*sin(a)), t, r*cos(a)))
+    verts = []
+    for p, t, r in rings:
+        side, dorsal = frame_at(t, lateral)
+        for i in range(sides):
+            a = i*tau/sides
+            u = cos(a)*r
+            v = sin(a)*r*(depth if sin(a) >= 0 else depth*pad)
+            verts.append(tuple(p[k] + side[k]*u + dorsal[k]*v for k in range(3)))
+    faces = []
+    for j in range(len(rings)-1):
+        for i in range(sides):
+            a, b = j*sides+i, j*sides+(i+1) % sides
+            faces.append((a, a+sides, b+sides, b))
+    faces.append(tuple(range(sides)))
+    faces.append(tuple(reversed(range(len(verts)-sides, len(verts)))))
+    return verts, faces
 
 
-def back_panel(m, part, title, name, material, outline, height):
-    """A turned leather or rubber pattern cut from a polygon on the dorsal surface."""
-    cx = sum(x for x,z in outline)/len(outline)
-    cz = sum(z for x,z in outline)/len(outline)
-    area = sum(x1*z2-x2*z1 for (x1,z1),(x2,z2) in zip(outline,outline[1:]+outline[:1]))
-    if area > 0:
-        outline = outline[::-1]
+def capsule(points, radii, lateral=(1, 0, 0), depth=1.0, sides=24):
+    samples, _ = path_samples({'points': points, 'radii': radii, 'lateral': lateral},
+                              step=.003, smooth=.003)
+    return tube_volume(samples, lateral, sides, depth, 1.0)
+
+
+def ellipsoid_volume(center, radii, segments=24, rings=14):
+    cx, cy, cz = center
+    verts = [(cx, cy-radii[1], cz)]
+    for j in range(1, rings):
+        phi = -pi/2 + j*pi/rings
+        for i in range(segments):
+            a = i*tau/segments
+            verts.append((cx+radii[0]*cos(phi)*sin(a), cy+radii[1]*sin(phi), cz-radii[2]*cos(phi)*cos(a)))
+    top = len(verts)
+    verts.append((cx, cy+radii[1], cz))
+    faces = []
+    for i in range(segments):
+        a, b = 1+i, 1+(i+1) % segments
+        faces.append((0, a, b))
+        for j in range(rings-2):
+            faces.append((a, a+segments, b+segments, b))
+            a, b = a+segments, b+segments
+        faces.append((a, top, b))
+    return verts, faces
+
+
+def superellipse_loft(sections, sides=48, power=2.6):
+    """Closed loft along Z of (z, half width, top, bottom, x shift) sections."""
+    verts = []
+    for z, width, top, bottom, shift in sections:
+        for i in range(sides):
+            a = i*tau/sides
+            c, s = cos(a), sin(a)
+            x = shift + width*(1 if c >= 0 else -1)*abs(c)**(2/power)
+            y = (top if s >= 0 else -bottom)*abs(s)**(2/power)
+            verts.append((x, y, z))
+    faces = []
+    for j in range(len(sections)-1):
+        for i in range(sides):
+            a, b = j*sides+i, j*sides+(i+1) % sides
+            faces.append((a, b, b+sides, a+sides))
+    faces.append(tuple(reversed(range(sides))))
+    faces.append(tuple(range(len(verts)-sides, len(verts))))
+    return verts, faces
+
+
+def glove_volumes(pose):
+    """Closed shells the build fuses into the glove skin."""
+    chains = skeleton(pose)
+    volumes = [superellipse_loft(PALM)]
+    for chain in chains[:4]:
+        points = chain['points']
+        # Root each stall well inside the palm so the knuckle flows into it, and pull the
+        # tip back by the rounded cap so the finger keeps its true length.
+        start = add(points[0], (0, -.001, .016))
+        tip = points[-1]
+        short = along(tip, unit(sub(tip, points[-2])), -chain['radii'][3]*.55)
+        rooted = dict(chain, points=[start] + points[:-1] + [short],
+                      radii=(chain['radii'][0]*.96,) + chain['radii'])
+        samples, _ = path_samples(rooted)
+        volumes.append(tube_volume(samples, chain['lateral']))
+        volumes.append(ellipsoid_volume(add(points[0], (0, .0042, .0035)), (.0086, .0086, .0115)))
+    thumb = chains[4]
+    points = thumb['points']
+    short = along(points[-1], unit(sub(points[-1], points[-2])), -THUMB_RADII[3]*.55)
+    samples, _ = path_samples(dict(thumb, points=points[:-1] + [short]))
+    volumes.append(tube_volume(samples, thumb['lateral'], depth=.90))
+    joint1, joint2 = points[1], points[2]
+    # Thenar eminence, hypothenar edge, the web between thumb and index.
+    volumes.append(capsule([(-.014, -.012, .036), (-.027, -.0115, .013), joint1], (.0120, .0158, .0124)))
+    volumes.append(capsule([(.019, -.009, .036), (.029, -.0075, .004), (.030, -.004, -.028)],
+                           (.0128, .0118, .0090)))
+    web_end = (FINGERS[0][1]+.002, -.001, FINGERS[0][2]+.020)
+    middle = tuple(lerp(joint1[i], joint2[i], .45) for i in range(3))
+    volumes.append(capsule([middle, tuple((middle[i]+web_end[i])/2 for i in range(3)), web_end],
+                           (.0086, .0080, .0086), depth=.62))
+    volumes.append(capsule([joint1, (-.024, -.004, -.014), (-.014, -.004, -.026)],
+                           (.0100, .0100, .0092), depth=.7))
+    return volumes
+
+
+# --- details laid onto the fused skin --------------------------------------------
+
+def smooth_window(t, edge):
+    """1 inside [edge, 1-edge], easing to 0 at both ends of a unit interval."""
+    t = min(max(min(t, 1-t)/edge, 0.0), 1.0)
+    return t*t*(3-2*t)
+
+
+def grid_surface(rows):
+    h, w = len(rows), len(rows[0])
+    verts = [p for row in rows for p in row]
+    faces = []
+    for y in range(h-1):
+        for x in range(w-1):
+            i = y*w+x
+            faces.append((i, i+1, i+w+1, i+w))
+    return verts, faces
+
+
+def orient(verts, faces, outward):
+    """Wind every face so its normal follows `outward(centroid)`."""
+    out = []
+    for face in faces:
+        a, b, c = (verts[i] for i in face[:3])
+        normal = cross(sub(b, a), sub(c, a))
+        centroid = tuple(sum(verts[i][k] for i in face)/len(face) for k in range(3))
+        out.append(face if dot(normal, outward(centroid)) >= 0 else tuple(reversed(face)))
+    return out
+
+
+def knuckle_z(x):
+    xs = [f[1] for f in FINGERS]
+    zs = [f[2] for f in FINGERS]
+    if x <= xs[0]:
+        return zs[0]
+    for k in range(3):
+        if x <= xs[k+1]:
+            return lerp(zs[k], zs[k+1], (x-xs[k])/(xs[k+1]-xs[k]))
+    return zs[3]
+
+
+def knuckle_guard(cast):
+    """Moulded guard with four low domes across the knuckles, bedded into the skin."""
+    columns, lines = 48, 14
+    x0, x1 = -.0405, .0385
+    xs = [f[1] for f in FINGERS]
     rows = []
-    for scale,lift in [(.97,-.0012),(1,-.0002),(.98,.0007),(.87,height),(.42,height*1.17),(.05,height)]:
+    for j in range(lines):
+        v = j/(lines-1)
         row = []
-        for x,z in outline:
-            px,pz = cx+scale*(x-cx),cz+scale*(z-cz)
-            row.append((px,palm_height(px,pz,1)+lift,pz))
+        for i in range(columns):
+            u = i/(columns-1)
+            x = lerp(x0, x1, u)
+            base = knuckle_z(x)
+            # Scalloped outline: the guard reaches a little further over each knuckle.
+            dome = max(exp(-((x-fx)/.0062)**2) for fx in xs)
+            z = lerp(base - .0045 - .0022*dome, base + .0150 - .0010*(1-dome), v)
+            hit = cast((x, .08, z), (0, -1, 0))
+            y = hit[0][1] if hit else .008
+            relief = .0014 + .0038*dome*exp(-((z-base-.0035)/.0074)**2)
+            window = smooth_window(u, .10)*smooth_window(v, .18)
+            row.append((x, y - .0009 + (relief+.0009)*window, z))
         rows.append(row)
-    section(m,part,title+' '+name,material,rows)
+    verts, faces = grid_surface(rows)
+    return verts, orient(verts, faces, lambda c: (0, 1, 0))
 
 
-def build_palm(m, part, title):
-    rings = []
-    for z, width, back, heel, shift in PALM:
-        ring = []
-        for i in range(40):
-            angle = i*tau/40
-            x = shift + width * (1 if cos(angle)>=0 else -1)*abs(cos(angle))**(2/2.8)
-            y = (back if sin(angle)>=0 else -heel)*abs(sin(angle))**(2/2.8)
-            ring.append((x,y,z))
-        rings.append(ring)
-    section(m,part,title+' palm','glove liner',rings)
-
-    for label, cx, cz, rx, rz, skew in [
-        ('thenar suede',-.021,-.001,.014,.026,-.51),
-        ('heel suede',.021,.003,.0115,.025,.46),
-        ('grip welt',.001,-.031,.031,.006,-.025),
-    ]:
-        pad(m,part,title,label,'glove leather',cx,cz,rx,rz,.0024,-1,skew)
-
-    # A four-lobed strip protects the MCP knuckles. The intervening channels
-    # expose stretch knit so the palm can close around the grip.
-    back_panel(m,part,title,'dorsal leather','glove leather',[
-        (-.032,-.035),(-.018,-.041),(.008,-.040),(.031,-.031),(.034,-.020),
-        (.030,-.011),(.021,-.004),(.023,.006),(.015,.019),(.002,.026),
-        (-.013,.020),(-.021,.012),(-.019,.003),(-.032,-.010),(-.036,-.022),
-    ],.0016)
-    for i, (_,x,z,*_) in enumerate(FINGERS):
-        cx,cz = x*.93,z+.010
-        width = .0072 if i==3 else .0086
-        points = [(cx+width*a,cz+.009*b) for a,b in [
-            (-1,-.33),(-.83,-.83),(-.30,-1),(.57,-.84),(.94,-.46),
-            (1,.21),(.64,.78),(.18,1.03),(-.70,.84),(-.93,.49)]]
-        back_panel(m,part,title,'metacarpal guard '+str(i+1),'ceramic armor',points,.0029)
-    # Two articulated leather stays extend from the outer knuckles toward the
-    # wrist. The inset fork between them is a stretch panel, not a rigid plate.
-    for i,(outer,base,tip) in enumerate([(-.029,-.008,-.009),(.027,.007,.010)]):
-        back_panel(m,part,title,'dorsal stay '+str(i+1),'glove leather',[
-            (outer,-.028),(outer*.86,-.032),(base,-.024),(tip,-.002),
-            (tip*.57,.012),(tip*.21,.014),(tip*.44,-.003),(base*.72,-.020)
-        ],.0026)
-    for i, sign in enumerate([-1,1]):
-        path = [(sign*x,z) for x,z in [(.029,-.026),(.026,-.021),(.022,-.016),
-                                         (.018,-.011),(.014,-.006),(.011,-.001)]]
-        for j,(a,b) in enumerate(zip(path,path[1:])):
-            x,z = a
-            x1,z1 = x+(b[0]-x)*.58,z+(b[1]-z)*.58
-            line = [(xx,palm_height(xx,zz,1)+.00235,zz) for xx,zz in [(x,z),(x1,z1)]]
-            m.tube(part,title+' saddle stitch '+str(i+1)+' '+str(j+1),'glove liner',line,.00043,5)
-
-    # Taper the cuff into the stock forearm frame. Its turned edge just clears
-    # the wrist so an extended arm still meets the fingers.
-    def loop(z, width, height, cy=0, count=28):
-        return [(width*cos(tau*i/count),cy+height*sin(tau*i/count),z) for i in range(count)]
-    section(m,part,title+' wrist','glove leather',
-            [loop(.025,.0320,.0150),loop(.033,.0348,.0165),loop(.043,.0350,.0177),
-             loop(.057,.0357,.0188),loop(.071,.0361,.0196),loop(.075,.0344,.0182)])
-    section(m,part,title+' wrist strap','webbing',
-            [loop(.042,.0349,.0175),loop(.043,.0368,.0191),
-             loop(.052,.0371,.0198),loop(.053,.0357,.0186)])
-    for k, z in enumerate([.0440,.0512]):
-        a = loop(z,.0367,.0192)
-        m.tube(part,title+' strap piping '+str(k+1),'glove liner',a+[a[0]],.00055,5)
-    m.box(part,title+' strap buckle','hardware',(-.005,.0193,.048),(.016,.0028,.013),.0011)
-    m.box(part,title+' strap tab','glove leather',(-.005,.0204,.048),(.009,.0015,.009),.0005)
-    m.box(part,title+' rescue bartack','knuckle plate',(-.006,.0211,.048),(.006,.0012,.0022),.0005)
-
-
-def digit(m, part, title, name, start, chain, width, thick):
-    """Sweep one continuous fourchette around its flexed phalanges."""
-    stations = []
-    for k, (direction,length) in enumerate(chain):
-        prev_dir = chain[max(k-1,0)][0]
-        joint_dir = unit(tuple(a+b for a,b in zip(prev_dir,direction)))
-        # Near the crease the tangent blends across the joint, while the
-        # section retreats slightly on each side of the reinforced fold.
-        profile = ([(0,1),(.10,1.00),(.27,1.04),(.49,.995),(.70,1.00),(.87,.96),(.96,.92)]
-                   if k < 2 else [(0,.95),(.15,.99),(.37,.97),(.63,.91),(.83,.78),(.94,.54),(1,.22)])
-        if k == 0:
-            stations.append((along(start,direction,-.006),direction,.76))
-        for f, scale in profile:
-            t = joint_dir if f==0 else direction
-            if f>.85 and k<2:
-                blend = (f-.85)/.15*.42
-                t = unit(tuple(a*(1-blend)+b*blend for a,b in zip(direction,chain[k+1][0])))
-            taper = 1 - (.075*k + f*.075)
-            stations.append((along(start,direction,length*f),t,scale*taper))
-        start = along(start,direction,length)
-
-    n = 16
-    rings, frames = [], []
-    for center,tangent,scale in stations:
-        guide = (1,0,0)
-        width_axis = unit(tuple(a-b*dot(guide,tangent) for a,b in zip(guide,tangent)))
-        dorsal = unit(cross(width_axis,tangent))
-        def point(angle, lift=0, c=center, u=width_axis, v=dorsal, r=scale):
-            return tuple(c[i] + u[i]*cos(angle)*(r*width/2+lift)
-                         + v[i]*sin(angle)*(r*thick/2+lift) for i in range(3))
-        rings.append([point(-tau*i/n) for i in range(n)])
-        frames.append(point)
-    section(m,part,title+' '+name,'glove leather',rings)
-
-    # High-abrasion contact area is wrapped around the fingertip and the
-    # flat of the distal finger. The darker material also delineates the curl.
-    for label, indices, midpoint, mat in [
-        ('tip grip',range(len(frames)-7,len(frames)-1),-1.57,'ceramic armor'),
-        ('dorsal reinforcement',range(2,7),1.57,'glove liner'),
-        ('middle reinforcement',range(10,14),1.57,'glove liner'),
-    ]:
+def finger_pads(chain, cast, spans):
+    """Moulded armour segments on the back of one finger."""
+    pads = []
+    samples, knots = path_samples(chain)
+    for label, (segment, t0, t1, half_angle, height) in spans.items():
+        s0 = lerp(knots[segment], knots[segment+1], t0)
+        s1 = lerp(knots[segment], knots[segment+1], t1)
+        columns, lines = 9, 9
         rows = []
-        ids = list(indices)
-        for j, idx in enumerate(ids):
-            narrow = .57 if j in (0,len(ids)-1) else 1
-            edge = .84*narrow
-            rows.append([frames[idx](midpoint+a*edge/4, .00035) for a in range(-4,5)])
-        m.surface(part,title+' '+name+' '+label,mat,rows)
-    for flank, angle in [('radial', .15),('ulnar',3.0)]:
-        line = [f(angle,.00012) for f in frames[1:-2]]
-        m.tube(part,title+' '+name+' '+flank+' seam','glove liner',line,.00048,5)
+        for j in range(lines):
+            s = lerp(s0, s1, j/(lines-1))
+            nearest = min(samples, key=lambda item: abs(item[3]-s))
+            p, tangent, r, at = nearest
+            p = along(p, tangent, s - at)
+            side, dorsal = frame_at(tangent, chain['lateral'])
+            row = []
+            for i in range(columns):
+                u = i/(columns-1)
+                angle = lerp(-half_angle, half_angle, u)
+                outward = tuple(side[k]*sin(angle) + dorsal[k]*cos(angle) for k in range(3))
+                hit = cast(along(p, outward, .030), mul(outward, -1))
+                surface = hit[0] if hit and length(sub(hit[0], p)) < r*1.7 else along(p, outward, r*.93)
+                window = smooth_window(u, .24)*smooth_window(j/(lines-1), .24)
+                row.append(along(surface, outward, -.0007 + (height+.0007)*window))
+            rows.append(row)
+        verts, faces = grid_surface(rows)
+        line = [item[0] for item in samples]
+
+        def outward_of(c, line=line):
+            return sub(c, min(line, key=lambda q: length(sub(c, q))))
+        pads.append((label, verts, orient(verts, faces, outward_of)))
+    return pads
 
 
-def build_gloves(m):
-    for part, (angles, yaws, thumb) in POSES.items():
-        title = part.title()
-        build_palm(m,part,title)
-        for (name,x,z,lengths,w,t), bends, yaw in zip(FINGERS,angles,yaws):
-            chain, flex = [], 0
-            for bend,length in zip(bends,lengths):
-                flex += radians(bend)
-                a = radians(yaw)
-                chain.append(((sin(a)*cos(flex),-sin(flex),-cos(a)*cos(flex)),length))
-            digit(m,part,title,name,(x,.003,z),chain,w,t)
-        digit(m,part,title,'thumb',THUMB_BASE,[(unit(d),l) for d,l in thumb],.021,.018)
+def ring_loft(sections, sides=48):
+    """Closed elliptical loft along Z of (z, rx, ry, cy)."""
+    verts = []
+    for z, rx, ry, cy in sections:
+        for i in range(sides):
+            a = i*tau/sides
+            verts.append((rx*cos(a), cy+ry*sin(a), z))
+    faces = []
+    for j in range(len(sections)-1):
+        for i in range(sides):
+            a, b = j*sides+i, j*sides+(i+1) % sides
+            faces.append((a, b, b+sides, a+sides))
+    faces.append(tuple(reversed(range(sides))))
+    faces.append(tuple(range(len(verts)-sides, len(verts))))
+    return verts, faces
+
+
+def build_gloves(model, fuse):
+    """Add all four glove poses. `fuse(volumes, name)` returns (verts, faces, cast)."""
+    for pose in POSES:
+        title = pose.title()
+        verts, faces, cast = fuse(glove_volumes(pose), title)
+        model.mesh(pose, title+' palm shell', 'glove leather', verts, faces)
+        chains = skeleton(pose)
+        model.mesh(pose, title+' knuckle guard', 'ceramic armor', *knuckle_guard(cast))
+        for chain in chains[:4]:
+            spans = {'proximal armour': (0, .42, .86, .70, .0018),
+                     'middle armour': (1, .24, .76, .60, .0014)}
+            for label, pad_verts, pad_faces in finger_pads(chain, cast, spans):
+                model.mesh(pose, f'{title} {chain["name"]} {label}', 'ceramic armor', pad_verts, pad_faces)
+        for label, pad_verts, pad_faces in finger_pads(
+                chains[4], cast, {'thumb armour': (1, .45, .92, .55, .0011)}):
+            model.mesh(pose, f'{title} {label}', 'ceramic armor', pad_verts, pad_faces)
+
+        # Neoprene cuff: it closes the end of the skin and carries the strap.
+        model.mesh(pose, title+' wrist cuff', 'glove liner', *ring_loft([
+            (CUFF_Z0, .0312, .0180, 0), (CUFF_Z0+.0015, .0340, .0204, 0), (.056, .0348, .0212, 0),
+            (.070, .0352, .0218, 0), (CUFF_Z1-.0014, .0345, .0212, 0), (CUFF_Z1, .0316, .0188, 0)]))
+        model.mesh(pose, title+' wrist strap', 'webbing', *ring_loft([
+            (.0522, .0346, .0210, 0), (.0530, .0361, .0227, 0), (.0636, .0364, .0231, 0),
+            (.0644, .0350, .0216, 0)]))
+        # Hook-and-loop closure folded back over the strap, on the back of the wrist.
+        columns, lines = 18, 9
+        rows = []
+        for j in range(lines):
+            v = j/(lines-1)
+            z = lerp(.0500, .0668, v)
+            row = []
+            for i in range(columns):
+                u = i/(columns-1)
+                a = lerp(radians(58), radians(140), u)
+                lift = .0014*smooth_window(u, .10)*smooth_window(v, .14) - .0002
+                row.append(((.0362+lift)*cos(a), (.0229+lift)*sin(a), z))
+            rows.append(row)
+        tab_verts, tab_faces = grid_surface(rows)
+        model.mesh(pose, title+' strap closure', 'webbing', tab_verts,
+                   orient(tab_verts, tab_faces, lambda c: (c[0], c[1], 0)))
+        # Moulded pull tab at the free end of the closure.
+        a = radians(58)
+        model.box(pose, title+' strap pull tab', 'ceramic armor',
+                  (.0372*cos(a), .0237*sin(a), .0584), (.0046, .0036, .0100), .0012)

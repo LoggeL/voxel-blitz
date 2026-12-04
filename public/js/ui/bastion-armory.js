@@ -54,7 +54,9 @@ export function buildBastionArmory(root, purchase, close, onSelectStructure = nu
     button.onclick = () => { if (!button.disabled) onSelectStructure?.(kind); };
     structureCards[kind] = { card, budget, button };
   }
-  const ready = el('button','vb-bastion-ready',panel); ready.onclick=()=>purchase('ready');
+  // Pinned to the bottom of the scrolling panel so READY never sits below the fold.
+  const footer = el('div','vb-bastion-footer',panel);
+  const ready = el('button','vb-bastion-ready',footer); ready.onclick=()=>purchase('ready');
   // Property, not listener: every shop rebuild on the shared root replaces the previous owner.
   root.onkeydown = event=>{
     if (event.key==='Escape' || matchesBinding(event, 'buy')) { event.preventDefault();event.stopPropagation();if(!event.repeat)close(); }

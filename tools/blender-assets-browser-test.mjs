@@ -182,7 +182,7 @@ try {
     must(handR.scale.x===1 && handL.scale.x===-1,'support glove is the mirrored right hand');
     const gloveMaterials = handR.children.map(m=>m.material);
     const leather = gloveMaterials.find(m=>m.userData.partMaterial==='glove leather');
-    must(leather?.map?.name==='textures/rivet/nubuck.jpg' && leather.userData.paletteColor===0x22252a,'glove leather keeps its delivered map and skin-palette key');
+    must(leather?.map?.name==='textures/hands/hands-albedo.webp' && leather.userData.paletteColor===0x22252a,'glove leather keeps its delivered map and skin-palette key');
     must(gloveMaterials.find(m=>m.userData.partMaterial==='webbing')?.userData.paletteColor===0xb09a72,'wrist strap keyed to the cuff palette');
     must(gloveMaterials.some(m=>m.userData.partMaterial==='ceramic armor' && m.userData.paletteColor===0x15171a),
       'impact pads retain the protective glove cosmetic slot');

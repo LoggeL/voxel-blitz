@@ -714,7 +714,7 @@ export async function runHudContracts(ok, installGlobals) {
 
       hud.setPainImpulse({ intensity: 0.8, angleDeg: 90 });
       const hitFlash = document.getElementById('hitflash');
-      const flashShown = Number(hitFlash.style.opacity) === 0.8
+      const flashShown = Number(hitFlash.querySelector('.vb-pain-edge').style.opacity) === 0.8
         && hitFlash.style.getPropertyValue('--pain-x') === '98.00%';
       hud.spawnDamage(25, 100, 100, true, false, 'target');
       hud.spawnDamage(15, 100, 100, true, true, 'target');

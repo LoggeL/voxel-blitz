@@ -107,6 +107,25 @@ for (const id of ['salvager','revenant']) {
  for(const [object,saved] of original)assert.equal(object.material,saved.material,'character reset restores original material');
  disposeAvatar(avatar);
 }
+// Orange is bravo's colour: blue repaints the enamel and mirror, and both legs carry the accent.
+{
+ const avatar=makeAvatar('operator-2','TEST','alpha');
+ const [accent,visor]=avatar.finishes.map(finish=>finish.material);
+ const paint=()=>[accent.color.getHex(),visor.color.getHex()];
+ const blue=[TEAM_AVATAR_COLORS.alpha.accent,TEAM_AVATAR_COLORS.alpha.visor];
+ for(const leg of [avatar.lLeg,avatar.rLeg]){
+  let marked=false;leg.traverse(object=>{if(object.material===accent)marked=true;});
+  assert.ok(marked,'each leg carries the team accent');
+ }
+ assert.deepEqual(paint(),blue);
+ for(const team of ['bravo',null]){
+  setAvatarTeam(avatar,team);
+  assert.deepEqual(paint(),[0xb85029,0xb57134],`${team} keeps the authored orange`);
+  setAvatarTeam(avatar,'alpha');
+  assert.deepEqual(paint(),blue);
+ }
+ disposeAvatar(avatar);
+}
 delete globalThis.document;
 assert.equal(cosmeticSoundUrl('../../private','death'),null);assert.equal(cosmeticSoundUrl('arcade','unknown'),null);
 let starts=0,stops=0;

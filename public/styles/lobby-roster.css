@@ -1,32 +1,107 @@
-/* Reference: docs/design/lobby-roster/overview-reference.png. */
+/* Waiting lobby. Layout: docs/design/design-fixes-2026-12/menus-1-lobby-fit/ (briefing header);
+   roster views: docs/design/lobby-roster/overview-reference.png. */
 #lobby { isolation: isolate; background: #0b1014; }
 .vb-lobby-backdrop { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: -1; }
 .vb-lobby-backdrop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .vb-lobby-backdrop::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#060a1060, #060a10d9); }
 .vb-crossfade-incoming { will-change: opacity, transform; }
-#lobby .vb-menu-stage { padding: 18px 3%; }
-#lobby .vb-lobby-panel { max-width: 1640px; grid-template-columns: minmax(270px,.9fr) minmax(0,2.5fr); grid-template-areas: 'title title' 'subtitle subtitle' 'mission roster' 'invite roster' 'actions actions' 'status status'; grid-template-rows: auto auto auto 1fr auto auto; gap: 12px 18px; }
-#lobby .vb-lobby-panel > .vb-title { margin: 0; font-size: clamp(28px,3vw,42px); }
-#lobby .vb-lobby-panel > .vb-sub { margin: -4px 0 4px; font-size: 14px; }
-#lobby .vb-lobby-card { padding: 16px; margin: 0; }
-#lobby .vb-lobby-meta-header { padding-bottom: 10px; }
-#lobby .vb-lobby-meta-header .vb-label, #lobby .vb-roster-header .vb-label, #lobby .vb-lobby-section-title { font-size: 25px; }
-#lobby .vb-lobby-mission-frame { position: relative; aspect-ratio: 2; overflow: hidden; margin: 12px 0 16px; border: 1px solid #8593a060; background: #0a1119; }
+/* ---------- one-screen briefing (desktop and tablet) ----------
+   The panel fills the viewport under the brand rail. Mission and roster cards
+   scroll inside themselves, so title, room code and Start/Ready/Leave never
+   leave the screen. Short landscape and portrait phones override below. */
+#lobby {
+  --lobby-plate: linear-gradient(176deg,#2a343cf2 0%,#171f26f6 34%,#0c1115f8 100%);
+  scroll-padding-bottom: 96px;
+}
+#lobby .vb-menu-shell { height: 100%; min-height: 0; }
+#lobby .vb-brand-rail { gap: 18px; padding: 9px 3%; background: linear-gradient(#0b1015f2,#070b10d9); box-shadow: 0 8px 20px #0007; }
+#lobby .vb-brand-lockup { font-size: 28px; }
+#lobby .vb-brand-context { margin-right: auto; padding-left: 18px; border-left: 1px solid #a8b4c455; font-size: 24px; }
+#lobby .vb-brand-rail > .vb-music-control { grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 12px; width: 270px; margin: 0; padding: 4px 12px; background: #080d11b8; }
+#lobby .vb-brand-rail > .vb-music-control label { grid-area: 1 / 1; }
+#lobby .vb-brand-rail > .vb-music-control input[type='range'] { grid-area: 1 / 2; height: 30px; }
+#lobby .vb-brand-rail > .vb-music-control output { grid-area: 1 / 3; min-width: 4ch; text-align: right; }
+
+#lobby .vb-menu-stage { align-items: stretch; min-height: 0; padding: 14px 3% 24px; }
+#lobby .vb-lobby-panel {
+  width: 100%; max-width: 1640px; min-height: 0; margin: 0 auto;
+  grid-template-columns: minmax(0,1fr) minmax(0,1.7fr);
+  grid-template-areas: 'title invite' 'subtitle invite' 'mission roster' 'actions actions';
+  grid-template-rows: auto auto minmax(0,1fr) auto;
+  align-items: stretch; gap: 12px 18px;
+}
+#lobby .vb-lobby-panel > .vb-title { grid-area: title; align-self: end; width: auto; margin: 0; transform: none; font: italic 500 clamp(34px,3.7vw,58px)/.95 Impact,'Arial Black',sans-serif; letter-spacing: .02em; white-space: nowrap; text-shadow: 0 2px 0 #000b,0 10px 26px #000d; }
+#lobby .vb-lobby-panel > .vb-sub { grid-area: subtitle; align-self: start; margin: -7px 0 0; font-size: 15px; text-shadow: 0 1px 8px #000; }
+
+/* Steel cards with a lit top edge and a corner screw. No full-card patterns or
+   large blurs: they stall the map crossfade on software-composited machines. */
+#lobby .vb-lobby-card { min-width: 0; min-height: 0; margin: 0; padding: 14px 16px; background: var(--lobby-plate); box-shadow: inset 0 1px 0 #ffffff24, inset 0 -2px 0 #000a; }
+#lobby .vb-lobby-card::after { content: ''; position: absolute; left: 5px; bottom: 5px; width: 8px; height: 8px; pointer-events: none; background: radial-gradient(circle,#c3ccd3 0 .8px,#56626b 1.4px 2.6px,#05080a 3.2px 3.8px,transparent 4.2px); }
+
+/* Invite strip: room code readout, link and share buttons. */
+#lobby .vb-lobby-invite-card { grid-area: invite; align-self: stretch; display: grid; grid-template-columns: auto minmax(0,1fr); grid-template-areas: 'code heading' 'code link'; align-content: center; align-items: center; gap: 6px 18px; padding: 9px 16px; }
+#lobby .vb-lobby-code-row { grid-area: code; display: grid; justify-items: center; gap: 3px; margin: 0; }
+#lobby .vb-lobby-code-row .vb-label { margin: 0; }
+#lobby .vb-lobby-code-val { width: auto; padding: 3px 10px 3px 18px; font: 700 36px/1.2 var(--font-mono); letter-spacing: .18em; white-space: nowrap; background: linear-gradient(#03060a,#0b1117); border: 1px solid #8593a070; box-shadow: inset 0 3px 10px #000, 0 1px 0 #ffffff17; text-shadow: 0 0 14px #ffae1f66; }
+#lobby .vb-lobby-section-title { grid-area: heading; align-self: end; margin: 0; padding: 0; border: 0; color: #ffcb61; font: 700 11px/1.3 'Helvetica Neue',Arial,sans-serif; letter-spacing: .14em; }
+#lobby .vb-invite-row { grid-area: link; align-self: start; display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 8px; margin: 0; }
+#lobby .vb-invite-input { min-width: 0; min-height: 40px; box-shadow: inset 0 2px 8px #000b; }
+#lobby .vb-btn-copy { min-height: 40px; padding: 8px 14px; white-space: nowrap; background: linear-gradient(#2b3641,#161d24); box-shadow: inset 0 1px 0 #ffffff1f, 0 3px 8px #0007; }
+
+/* Mission setup: the map preview takes the spare height and gives it up first. */
+#lobby .vb-lobby-meta-card { grid-area: mission; display: flex; flex-direction: column; overflow: hidden auto; container-type: inline-size; }
+#lobby .vb-lobby-meta-header { display: flex; flex-wrap: wrap; flex-shrink: 0; align-items: baseline; justify-content: space-between; gap: 6px 12px; margin: 0; padding-bottom: 8px; }
+#lobby .vb-lobby-meta-header .vb-label, #lobby .vb-roster-header .vb-label { font-size: 26px; }
+#lobby .vb-lobby-mission-status { margin: 0; }
+#lobby .vb-lobby-mission-frame { position: relative; flex: 1 1 0; min-height: 66px; max-height: 260px; margin: 9px 0; overflow: hidden; border: 1px solid #8593a070; background: #0a1119; box-shadow: 0 6px 14px #0008; }
 #lobby .vb-lobby-mission-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; margin: 0; border: 0; }
-#lobby .vb-lobby-settings { grid-template-columns: minmax(0,1fr); gap: 10px; margin: 10px 0; }
-#lobby .vb-label { margin: 0 0 5px; font-size: 11px; }
-#lobby .vb-select { min-height: 42px; padding: 10px 30px 10px 10px; font-size: 13px; margin: 0; }
-#lobby .vb-map-capacity { padding: 9px 10px; border-left: 2px solid #ffbc42; background: #ffbc420c; color: #ffce64; font: 600 12px/1.3 'Helvetica Neue',Arial,sans-serif; letter-spacing: .03em; }
+#lobby .vb-lobby-mission-frame::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(transparent 40%,#05090ecc); }
+#lobby .vb-lobby-chips-row { position: absolute; left: 0; bottom: 0; z-index: 2; display: flex; flex-direction: column-reverse; gap: 1px; max-width: calc(100% - 16px); padding: 6px 28px 6px 12px; background: linear-gradient(120deg,#0a0f14f2,#1b252df0); border-top: 1px solid #ffffff2e; border-right: 3px solid #ffb62d; clip-path: polygon(0 0,calc(100% - 13px) 0,100% 13px,100% 100%,0 100%); }
+#lobby .vb-lobby-chip { display: block; flex: none; padding: 0; background: none; border: 0; }
+#lobby .vb-chip-label { display: none; }
+#lobby .vb-chip-val { display: block; padding-right: 5px; }
+#lobby .vb-lobby-map-chip .vb-chip-val { color: #f1f3f4; font: italic 500 22px/1.15 Impact,'Arial Black',sans-serif; letter-spacing: .03em; }
+#lobby .vb-lobby-mode-chip .vb-chip-val { color: #ffcb61; font: 700 10px/1.35 'Helvetica Neue',Arial,sans-serif; letter-spacing: .1em; }
+
+/* The settings block is the only mission part that scrolls: selects stay on top. */
+#lobby .vb-lobby-settings { display: grid; flex: 0 1 auto; min-height: 0; overflow: hidden auto; grid-template-columns: repeat(6,minmax(0,1fr)); align-content: start; gap: 8px 10px; margin: -4px; padding: 4px; scrollbar-width: thin; scrollbar-color: #8c9dad #0b131c; }
+#lobby .vb-lobby-settings > * { grid-column: 1 / -1; min-width: 0; }
+/* Bots shares its row with the 1v1 or TTT menu, except on short landscape (one menu per row). */
+@media (min-height: 600px), (max-width: 599px) {
+  #lobby .vb-lobby-settings [data-field='bots']:has(~ [data-field]:not([data-field='conquestVariant'], [hidden])) { grid-column: span 2; }
+  #lobby .vb-lobby-settings [data-field='bots'] ~ [data-field]:not([data-field='conquestVariant']) { grid-column: span 4; }
+}
+@container (min-width: 500px) {
+  #lobby .vb-lobby-settings :is([data-field='gameMode'],[data-field='map']) { grid-column: span 3; }
+}
+/* Conquest has four menus but short mode names: pair them into two rows so the
+   preview and rules text keep their height. Not on short landscape screens. */
+@media (min-height: 600px) {
+  @container (min-width: 380px) {
+    #lobby .vb-lobby-settings:has(> [data-field='conquestVariant']:not([hidden])) > [data-field='gameMode'] { grid-column: span 2; }
+    #lobby .vb-lobby-settings:has(> [data-field='conquestVariant']:not([hidden])) > [data-field='map'] { grid-column: span 4; }
+    #lobby .vb-lobby-settings:has(> [data-field='conquestVariant']:not([hidden])) > [data-field='bots'] { grid-column: span 1; }
+    #lobby .vb-lobby-settings > [data-field='conquestVariant']:not([hidden]) { grid-column: span 5; }
+    #lobby .vb-lobby-settings > [data-field='conquestVariant'] .vb-select { font-size: 12px; }
+    #lobby .vb-lobby-settings > [data-field='bots'] .vb-select { padding-right: 20px; }
+  }
+}
+#lobby .vb-label { margin: 0 0 4px; font-size: 11px; }
+#lobby .vb-select { min-height: 40px; margin: 0; padding: 8px 28px 8px 10px; font-size: 13px; letter-spacing: .01em; text-overflow: ellipsis; background-color: #070c12; box-shadow: inset 0 2px 8px #000a, 0 1px 0 #ffffff14; }
+#lobby .vb-map-capacity { padding: 7px 10px; border-left: 3px solid #ffbc42; background: linear-gradient(90deg,#ffbc4221,#ffbc4208); color: #ffce64; font: 600 12px/1.3 'Helvetica Neue',Arial,sans-serif; letter-spacing: .03em; }
 #lobby .vb-field-desc { font-size: 12px; }
-#lobby .vb-lobby-mission-status { margin-top: 12px; }
-#lobby .vb-lobby-section-title { margin: 0 0 10px; padding-bottom: 10px; }
-#lobby .vb-lobby-code-val { font-size: 30px; padding: 4px 10px; }
-#lobby .vb-invite-row { margin-top: 10px; grid-template-columns: 1fr 1fr; }
-#lobby .vb-invite-input { grid-column: 1/-1; min-height: 36px; }
-#lobby .vb-roster-card { min-width: 0; display: flex; flex-direction: column; }
-#lobby .vb-roster-header { flex-wrap: wrap; gap: 8px; margin: 0; padding-bottom: 10px; }
+#lobby .vb-menu-field-group .vb-field-desc { margin-top: 6px; }
+/* Long mode rules stay folded away so the menus keep the card. */
+#lobby .vb-lobby-brief { border-top: 1px solid #8593a038; }
+#lobby .vb-lobby-brief summary { min-height: 32px; cursor: pointer; color: #ffcb61; font: 600 11px/32px 'Helvetica Neue',Arial,sans-serif; letter-spacing: .06em; }
+#lobby .vb-lobby-brief p { padding-bottom: 4px; }
+
+/* Operators */
+#lobby .vb-roster-card { grid-area: roster; display: flex; flex-direction: column; overflow: hidden auto; }
+#lobby .vb-roster-card > * { flex-shrink: 0; }
+#lobby .vb-roster-header { flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin: 0; padding-bottom: 8px; }
 #lobby .vb-ready-count { font-size: 11px; letter-spacing: .035em; line-height: 1.5; }
-#lobby .vb-roster-summary { color: #a8b9c9; font: 500 11px/1.4 'Helvetica Neue',Arial,sans-serif; letter-spacing: .04em; margin: 8px 0 10px; }
+#lobby .vb-roster-summary { color: #a8b9c9; font: 500 11px/1.4 'Helvetica Neue',Arial,sans-serif; letter-spacing: .04em; margin: 6px 0 8px; }
 #lobby .vb-roster-toolbar { display: flex; flex-wrap: wrap; gap: 10px; }
 #lobby .vb-roster-views { display: flex; flex: 1 1 240px; }
 #lobby .vb-roster-view, #lobby .vb-roster-filters button { min-height: 40px; padding: 8px 12px; border: 1px solid #697f9170; background: #09111b; color: #c6d2dd; font: 600 11px/1.2 'Helvetica Neue',Arial,sans-serif; letter-spacing: .04em; cursor: pointer; }
@@ -34,11 +109,11 @@
 #lobby .vb-roster-view[aria-pressed='true'] { background: linear-gradient(120deg,#ffd154,#eda10e); color: #16120a; border-color: #ffcf6a; }
 #lobby .vb-roster-view:disabled { opacity: .4; cursor: default; }
 #lobby .vb-roster-search { flex: 1 1 180px; min-width: 0; width: 100%; min-height: 40px; padding: 10px; margin: 0; border: 1px solid #697f9190; border-radius: 0; background: #09111b; color: #e8edf2; font: 13px/1.3 'Helvetica Neue',Arial,sans-serif; letter-spacing: 0; }
-#lobby .vb-roster-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 0; }
+#lobby .vb-roster-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; }
 #lobby .vb-roster-filters button { font-size: 10px; min-height: 32px; padding: 6px 10px; }
 #lobby .vb-roster-filters button[aria-pressed='true'] { border-color: #ffc34c; color: #ffc34c; background: #ffbe2f0d; }
 #lobby .vb-roster-results { margin-left: auto; color: #b0bfca; font: 11px/1.4 'Helvetica Neue',Arial,sans-serif; }
-#lobby .vb-roster-list { display: grid; grid-template-columns: minmax(0,1fr); align-content: start; max-height: 590px; min-height: 160px; gap: 6px; padding: 3px; margin-top: 12px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #8c9dad #0b131c; }
+#lobby .vb-roster-list { display: grid; grid-template-columns: minmax(0,1fr); align-content: start; flex: 1 1 0; max-height: none; min-height: 104px; gap: 6px; padding: 3px; margin-top: 12px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #8c9dad #0b131c; }
 #lobby .vb-roster-item { position: relative; grid-template-columns: 28px minmax(0,1fr) auto; min-height: 50px; padding: 8px; gap: 8px; border-radius: 2px; }
 #lobby .vb-roster-item.is-self { border-color: #e6ae46; background: #bd842811; }
 #lobby .vb-roster-item:focus { outline: 2px solid #ffcf6a; outline-offset: 1px; }
@@ -52,7 +127,8 @@
 #lobby .vb-team-select, #lobby .vb-bot-difficulty { font: 11px/1.2 'Helvetica Neue',Arial,sans-serif; max-width: 88px; padding: 5px; }
 #lobby .vb-roster-compact, #lobby .vb-roster-inspect { display: none; }
 #lobby [data-view='overview'] .vb-roster-list { grid-template-columns: repeat(4,minmax(0,1fr)); }
-#lobby [data-view='overview'] .vb-roster-item { grid-template-columns: 24px minmax(0,1fr); grid-template-rows: auto auto; gap: 4px 7px; min-height: 60px; padding: 7px; }
+#lobby [data-view='overview'] .vb-roster-list { gap: 5px; }
+#lobby [data-view='overview'] .vb-roster-item { grid-template-columns: 24px minmax(0,1fr); grid-template-rows: auto auto; gap: 4px 7px; min-height: 52px; padding: 5px 7px; }
 #lobby [data-view='overview'] .vb-operator-icon { grid-row: 1/3; }
 #lobby [data-view='overview'] .vb-roster-name { font-size: 11px; }
 #lobby [data-view='overview'] .vb-roster-right, #lobby [data-view='overview'] .vb-badge-bot { display: none; }
@@ -76,40 +152,176 @@
 #lobby [data-view='teams'] .vb-ready-pill { font-size: 8px; padding: 3px; }
 #lobby [data-view='teams'] .vb-team-select, #lobby [data-view='teams'] .vb-bot-difficulty { min-height: 24px; max-width: 65px; padding: 2px; font-size: 10px; }
 #lobby .vb-roster-empty { color: #bcc8d3; grid-column: 1/-1; padding: 20px 8px; font: 13px/1.5 'Helvetica Neue',Arial,sans-serif; }
-#lobby .vb-lobby-team-hint { margin-top: 12px; font-size: 11px; text-transform: none; letter-spacing: 0; }
-#lobby .vb-lobby-actions { padding: 12px; gap: 12px; }
-#lobby .vb-lobby-actions .vb-btn { min-height: 48px; padding: 12px 22px; font-size: 22px; margin-top: 0; }
-#lobby .vb-lobby-actions .vb-btn-start { min-width: 220px; }
-#lobby #lobby-status:empty { display: none; }
+#lobby .vb-lobby-team-hint { margin-top: 6px; font-size: 11px; text-transform: none; letter-spacing: 0; }
+
+/* ---------- action bar: pinned on every screen size ---------- */
+#lobby .vb-lobby-actions { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: nowrap; align-items: center; gap: 14px; margin: 0; padding: 10px 16px; background: var(--lobby-plate); border: 1px solid #a3aebc4d; border-top-color: #c9d3dd80; box-shadow: 0 -4px 10px #0007, inset 0 1px 0 #ffffff1a, inset 0 -2px 0 #000a; clip-path: none; }
+#lobby .vb-lobby-actions .vb-btn { flex: 0 0 auto; width: auto; min-width: 160px; min-height: 52px; margin: 0; padding: 12px 24px; font-size: 24px; }
+#lobby .vb-lobby-actions .vb-btn-leave { order: 0; width: auto !important; margin: 0; }
+#lobby #lobby-status { display: block; order: 1; flex: 1 1 0; min-width: 0; min-height: 0; margin: 0; font: 600 12px/1.4 'Helvetica Neue',Arial,sans-serif; letter-spacing: .08em; overflow-wrap: anywhere; }
+#lobby .vb-lobby-waiting-hint { order: 2; flex: 0 1 auto; margin: 0; }
+#lobby .vb-lobby-actions .vb-btn-ready { order: 3; }
+#lobby .vb-lobby-actions .vb-btn-start { order: 4; width: 28%; min-width: 220px; box-shadow: inset 0 2px 0 #ffffff6e, inset 0 -4px 0 #7a4a0066; }
+
 @media (max-width: 1200px) {
-  #lobby .vb-lobby-panel { grid-template-columns: 280px minmax(0,1fr); }
+  #lobby .vb-lobby-panel { grid-template-columns: minmax(0,1fr) minmax(0,1.5fr); }
   #lobby [data-view='overview'] .vb-roster-list { grid-template-columns: repeat(3,minmax(0,1fr)); }
   #lobby .vb-roster-item { grid-template-columns: 24px minmax(0,1fr); }
   #lobby .vb-roster-right { grid-column: 2; justify-content: flex-start; }
+}
+@media (max-width: 1060px) {
+  #lobby .vb-lobby-panel { grid-template-columns: minmax(0,1fr) minmax(0,1.25fr); }
+  #lobby .vb-lobby-panel > .vb-title { font-size: clamp(30px,4vw,44px); }
+  #lobby .vb-lobby-panel > .vb-sub { font-size: 12px; }
+  #lobby .vb-lobby-code-val { font-size: 28px; }
+  #lobby .vb-invite-row { grid-template-columns: 1fr 1fr; gap: 6px; }
+  #lobby .vb-invite-input { grid-column: 1 / -1; min-height: 32px; }
+  #lobby .vb-btn-copy { min-height: 34px; }
+  #lobby .vb-lobby-meta-header .vb-label, #lobby .vb-roster-header .vb-label { font-size: 22px; }
 }
 @media (max-width: 900px) {
   #lobby [data-view='overview'] .vb-roster-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
   #lobby [data-view='teams'] .vb-roster-list { grid-template-columns: minmax(0,1fr); }
 }
-@media (max-width: 760px) {
-  #lobby .vb-menu-stage { padding: 14px 10px; }
-  #lobby .vb-lobby-panel { grid-template-columns: minmax(0,1fr); grid-template-areas: 'title' 'subtitle' 'mission' 'roster' 'invite' 'actions' 'status'; }
+/* Laptop heights (720-800 px): tighter chrome so the roster keeps its rows. */
+@media (min-width: 761px) and (min-height: 600px) and (max-height: 800px) {
+  #lobby .vb-menu-stage { padding-top: 10px; padding-bottom: 22px; }
+  #lobby .vb-lobby-panel { row-gap: 9px; }
+  #lobby .vb-lobby-card { padding: 11px 14px; }
+  #lobby .vb-lobby-invite-card { padding-block: 7px; }
+  #lobby .vb-lobby-meta-header, #lobby .vb-roster-header { padding-bottom: 6px; }
+  #lobby .vb-lobby-meta-header .vb-label, #lobby .vb-roster-header .vb-label { font-size: 22px; }
+  #lobby .vb-lobby-mission-frame { min-height: 96px; margin-block: 7px; }
+  #lobby .vb-lobby-map-chip .vb-chip-val { font-size: 18px; }
+  #lobby .vb-lobby-settings { row-gap: 6px; }
+  #lobby .vb-select { min-height: 36px; padding-block: 6px; }
+  #lobby .vb-roster-summary { margin: 4px 0 6px; }
+  #lobby .vb-roster-view { min-height: 34px; padding-block: 6px; }
+  #lobby .vb-roster-search { min-height: 34px; padding-block: 6px; }
+  #lobby .vb-roster-filters { margin-top: 6px; }
+  #lobby .vb-roster-filters button { min-height: 30px; padding-block: 5px; }
+  #lobby .vb-roster-list { margin-top: 6px; gap: 5px; }
+  #lobby [data-view='overview'] .vb-roster-item { min-height: 52px; padding-block: 5px; }
+  #lobby .vb-lobby-actions { padding-block: 8px; }
+  #lobby .vb-lobby-actions .vb-btn { min-height: 46px; padding-block: 9px; font-size: 22px; }
+}
+
+/* ---------- short landscape (phones on their side, squat windows) ----------
+   Still one screen: slim header, two columns that scroll, 44 px actions. */
+@media (min-width: 600px) and (max-height: 599px) {
+  #lobby .vb-brand-rail { flex-wrap: nowrap; gap: 12px; padding: 2px max(12px,env(safe-area-inset-right)) 2px max(12px,env(safe-area-inset-left)); }
+  #lobby .vb-brand-lockup { gap: 7px; font-size: 19px; }
+  #lobby .vb-brand-context { padding-left: 12px; font-size: 17px; }
+  #lobby .vb-brand-rail > .vb-music-control { width: 230px; padding-block: 0; }
+  #lobby .vb-menu-stage { display: flex; padding: 6px max(10px,env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left)); }
+  #lobby .vb-lobby-panel {
+    grid-template-columns: minmax(0,1fr) minmax(0,1.35fr);
+    grid-template-areas: 'title invite' 'mission roster' 'actions actions';
+    grid-template-rows: auto minmax(0,1fr) auto;
+    gap: 6px 8px;
+  }
+  #lobby .vb-lobby-panel > .vb-title { align-self: center; font-size: clamp(22px,3.4vw,34px); }
+  #lobby .vb-lobby-panel > .vb-sub, #lobby .vb-build-version { display: none; }
+  #lobby .vb-lobby-card { padding: 7px 10px; }
+  #lobby .vb-lobby-invite-card { grid-template-areas: 'code link'; gap: 0 8px; padding: 4px 10px 4px 16px; }
+  #lobby .vb-lobby-invite-card .vb-lobby-section-title, #lobby .vb-lobby-code-row .vb-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #lobby .vb-lobby-code-val { padding: 4px 6px 4px 10px; font-size: 22px; }
+  #lobby .vb-invite-row { align-self: center; grid-template-columns: minmax(0,1fr) auto auto; gap: 6px; }
+  #lobby .vb-invite-input { grid-column: auto; min-height: 44px; }
+  #lobby .vb-btn-copy { min-height: 44px; padding-inline: 10px; }
+  #lobby .vb-lobby-meta-card, #lobby .vb-roster-card { overscroll-behavior: contain; scrollbar-width: thin; }
+  #lobby .vb-lobby-meta-card::before, #lobby .vb-lobby-meta-card::after, #lobby .vb-roster-card::before, #lobby .vb-roster-card::after { display: none; }
+  #lobby .vb-lobby-meta-header, #lobby .vb-lobby-mission-frame, #lobby .vb-roster-summary { display: none; }
+  #lobby .vb-lobby-settings { flex: none; overflow: visible; row-gap: 6px; }
+  #lobby .vb-lobby-settings [data-field] { display: grid; grid-column: 1 / -1; grid-template-columns: 74px minmax(0,1fr); align-items: center; column-gap: 8px; }
+  #lobby .vb-lobby-settings [data-field][hidden] { display: none; }
+  /* Map and rules names are long: give those menus the whole column, label above. */
+  #lobby .vb-lobby-settings :is([data-field='map'],[data-field='conquestVariant']):not([hidden]) { grid-template-columns: minmax(0,1fr); row-gap: 3px; }
+  #lobby .vb-lobby-settings [data-field] .vb-label { margin: 0; font-size: 10px; letter-spacing: .04em; }
+  #lobby .vb-lobby-settings [data-field] .vb-field-desc { grid-column: 1 / -1; }
+  #lobby .vb-select { min-height: 40px; font-size: 12px; }
+  #lobby .vb-roster-header { padding-bottom: 5px; }
+  #lobby .vb-roster-header .vb-label { font-size: 17px; }
+  #lobby .vb-roster-views { flex-basis: 200px; }
+  #lobby .vb-roster-search { flex-basis: 120px; }
+  #lobby .vb-roster-view, #lobby .vb-roster-search { min-height: 40px; padding-block: 6px; }
+  #lobby .vb-roster-filters { margin-top: 6px; }
+  #lobby .vb-roster-filters button { min-height: 36px; padding-inline: 8px; }
+  #lobby .vb-roster-list { flex: none; min-height: 0; overflow: visible; margin-top: 6px; }
+  #lobby [data-view='overview'] .vb-roster-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #lobby [data-view='overview'] .vb-roster-item { min-height: 50px; }
+  #lobby [data-view='teams'] .vb-roster-list { grid-template-columns: minmax(0,1fr); }
+  #lobby .vb-roster-team h4 { position: static; }
+  #lobby .vb-team-select, #lobby .vb-bot-difficulty { min-height: 40px; }
+  #lobby .vb-lobby-actions { gap: 10px; padding: 5px 10px max(5px,env(safe-area-inset-bottom)); }
+  #lobby .vb-lobby-actions .vb-btn { min-width: 120px; min-height: 44px; padding: 8px 16px; font-size: 19px; }
+  #lobby .vb-lobby-actions .vb-btn-start { min-width: 180px; }
+}
+
+/* Narrowest landscape phones: smaller code and buttons keep the link selectable. */
+@media (min-width: 600px) and (max-width: 720px) and (max-height: 599px) {
+  #lobby .vb-lobby-invite-card { gap: 0 6px; padding-inline: 12px 8px; }
+  #lobby .vb-lobby-code-val { padding-inline: 6px 4px; font-size: 18px; letter-spacing: .12em; }
+  #lobby .vb-btn-copy { padding-inline: 6px; font-size: 10px; letter-spacing: .04em; }
+  #lobby .vb-lobby-settings [data-field] { grid-template-columns: 58px minmax(0,1fr); column-gap: 6px; }
+  #lobby .vb-select { padding-left: 8px; padding-right: 20px; font-size: 11px; letter-spacing: 0; }
+  /* The longest mode names need the whole column here. */
+  #lobby .vb-lobby-settings [data-field='gameMode']:not([hidden]) { grid-template-columns: minmax(0,1fr); row-gap: 3px; }
+}
+
+/* ---------- portrait phones and narrow windows ----------
+   The page scrolls; title and room code lead, actions stay stuck to the bottom. */
+@media (max-width: 599px), (max-width: 760px) and (min-height: 600px) {
+  #lobby .vb-menu-shell { height: auto; min-height: 100%; }
+  #lobby .vb-brand-rail { flex-wrap: wrap; gap: 8px 12px; padding: 8px 14px; }
+  #lobby .vb-brand-lockup { font-size: 24px; }
+  #lobby .vb-brand-context { display: none; }
+  #lobby .vb-brand-rail > .vb-music-control { width: 168px; margin-left: auto; gap: 8px; padding-inline: 8px; }
+  #lobby .vb-brand-rail > .vb-music-control label { display: none; }
+  #lobby .vb-brand-rail > .vb-music-control input[type='range'] { grid-area: 1 / 1 / 2 / 3; }
+  #lobby .vb-menu-stage { display: block; padding: 12px 10px 10px; }
+  #lobby .vb-lobby-panel {
+    grid-template-columns: minmax(0,1fr);
+    grid-template-areas: 'title' 'subtitle' 'invite' 'mission' 'roster' 'actions';
+    grid-template-rows: none; gap: 10px;
+  }
+  #lobby .vb-lobby-panel > .vb-title { font-size: clamp(30px,10vw,40px); }
+  #lobby .vb-lobby-panel > .vb-sub { margin-top: -5px; font-size: 13px; }
   #lobby .vb-lobby-card { padding: 12px; }
-  #lobby .vb-lobby-settings { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  #lobby .vb-lobby-settings .vb-field-desc, #lobby .vb-map-capacity { grid-column: 1/-1; }
-  #lobby .vb-lobby-mission-frame { aspect-ratio: 3; }
-  #lobby .vb-roster-list { max-height: 460px; }
+  #lobby .vb-lobby-invite-card { grid-template-areas: 'heading heading' 'code link'; gap: 8px 12px; padding-top: 10px; }
+  #lobby .vb-lobby-section-title { padding-left: 10px; }
+  #lobby .vb-lobby-code-val { padding: 4px 6px 4px 10px; font-size: 27px; }
+  #lobby .vb-invite-row { grid-template-columns: 1fr 1fr; gap: 6px; }
+  #lobby .vb-invite-input { grid-column: 1 / -1; min-height: 34px; }
+  #lobby .vb-btn-copy { min-height: 44px; padding-inline: 4px; }
+  #lobby .vb-lobby-meta-card, #lobby .vb-roster-card { overflow: visible; }
+  #lobby .vb-lobby-meta-header .vb-label, #lobby .vb-roster-header .vb-label { font-size: 22px; }
+  #lobby .vb-lobby-mission-frame { flex: none; width: 100%; aspect-ratio: 2.6; min-height: 0; }
+  #lobby .vb-lobby-settings { flex: none; overflow: visible; }
+  #lobby .vb-roster-list { flex: none; max-height: 460px; min-height: 0; }
   #lobby .vb-roster-views { flex-basis: 100%; }
+  #lobby .vb-roster-view, #lobby .vb-roster-search { min-height: 40px; }
   #lobby .vb-roster-filters button { min-height: 40px; }
-  #lobby .vb-lobby-actions { position: sticky; bottom: 0; z-index: 2; flex-wrap: wrap; gap: 8px; background: #101820fa; clip-path: none; }
-  #lobby .vb-lobby-actions .vb-btn { min-width: 0; flex: 1 1 0; padding: 10px 8px; font-size: 17px; }
-  #lobby .vb-lobby-actions .vb-btn-start { min-width: 0; }
   #lobby .vb-roster-name { font-size: 12px; }
   #lobby .vb-team-select, #lobby .vb-bot-difficulty { min-height: 40px; }
   #lobby [data-view='teams'] .vb-roster-item { grid-template-columns: 24px minmax(0,1fr); padding: 8px; }
   #lobby [data-view='teams'] .vb-roster-right { grid-column: 2; justify-content: flex-start; flex-wrap: wrap; }
   #lobby [data-view='teams'] .vb-roster-name { font-size: 12px; }
   #lobby [data-view='teams'] .vb-team-select, #lobby [data-view='teams'] .vb-bot-difficulty { min-height: 40px; max-width: 88px; font-size: 11px; }
+  #lobby .vb-lobby-actions { flex-wrap: wrap; gap: 8px; padding: 10px 10px max(10px,env(safe-area-inset-bottom)); }
+  #lobby .vb-lobby-actions .vb-btn { flex: 1.5 1 0; min-width: 0; padding: 10px 4px; font-size: 17px; letter-spacing: 0; white-space: nowrap; }
+  #lobby .vb-lobby-actions .vb-btn-leave { flex: 1 1 0; }
+  #lobby .vb-lobby-actions .vb-btn-start { width: auto; min-width: 0; }
+  #lobby #lobby-status { order: -1; flex: 1 0 100%; text-align: center; }
+  #lobby #lobby-status:empty { display: none; }
+  #lobby .vb-lobby-waiting-hint { order: -1; flex: 1 0 100%; padding: 6px 8px; }
+}
+@media (max-width: 359px) {
+  #lobby .vb-brand-lockup { font-size: 20px; }
+  #lobby .vb-brand-rail > .vb-music-control { width: 128px; }
+  #lobby .vb-lobby-actions { gap: 6px; padding-inline: 7px; }
+  #lobby .vb-lobby-actions .vb-btn { padding-inline: 2px; font-size: 15px; letter-spacing: 0; }
+  #lobby .vb-lobby-invite-card { grid-template-columns: minmax(0,1fr); grid-template-areas: 'heading' 'code' 'link'; }
 }
 @media (prefers-reduced-motion: reduce) {
   #lobby .vb-crossfade-incoming { will-change: auto; }
