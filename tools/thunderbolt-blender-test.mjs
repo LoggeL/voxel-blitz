@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { WEBP_TEXTURES } from './optimize-assets.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const runtimeRoot = path.join(root, 'public/assets/blender');
@@ -117,12 +118,14 @@ assert.ok(texturedTriangles > triangles * 0.6, 'most of the weapon surface uses 
 assert.ok(mappedTriangles / texturedTriangles > 0.98, 'textured triangles have usable UV area');
 assert.ok(doc.images.length >= 4, 'receiver, insulation, conductors and grips have real surface maps');
 const imageBytes = await Promise.all(doc.images.map(async image => {
-  assert.match(image.uri, /^textures\/[a-z0-9/_-]+\.(?:jpg|jpeg|png)$/);
+  assert.match(image.uri, /^textures\/[a-z0-9/_-]+\.(?:jpg|jpeg|png|webp)$/);
   const bytes = await fs.readFile(path.join(runtimeRoot, image.uri));
   assert.ok(bytes.length > 4000, `${image.uri}: real texture data`);
   if (image.uri.endsWith('.png')) {
     assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', `${image.uri}: PNG signature`);
     assert.ok(bytes.readUInt32BE(16) >= 128 && bytes.readUInt32BE(20) >= 128, 'texture resolution is usable');
+  } else if (image.uri.endsWith('.webp')) {
+    assert.equal(bytes.toString('latin1', 8, 12), 'WEBP', `${image.uri}: WebP signature`);
   } else assert.equal(bytes.readUInt16BE(0), 0xffd8, `${image.uri}: JPEG signature`);
   return bytes;
 }));
@@ -197,11 +200,20 @@ assert.ok(embedded.subarray(0, binary.length).equals(binary), 'portable and runt
 for (const key of ['nodes', 'meshes', 'accessors', 'scenes', 'materials', 'textures']) {
   assert.deepEqual(portable[key], doc[key], `portable ${key} match runtime`);
 }
+// The portable GLB is the unoptimized export: it embeds the JPEG/PNG that a
+// delivered WebP (tools/optimize-assets.mjs) was made from.
+const exported = await Promise.all(doc.images.map(async (image, i) => {
+  if (!image.uri.endsWith('.webp')) return { uri: image.uri, bytes: imageBytes[i] };
+  const uri = WEBP_TEXTURES.map(source => source.replace('assets/blender/', ''))
+    .find(source => source.replace(/\.(png|jpe?g)$/, '.webp') === image.uri);
+  assert.ok(uri, `${image.uri}: delivered WebP has a listed source`);
+  return { uri, bytes: await fs.readFile(path.join(runtimeRoot, uri)) };
+}));
 portable.images.forEach((image, i) => {
   assert.equal(image.uri, undefined, 'portable GLB embeds every image');
-  assert.equal(image.mimeType, doc.images[i].uri.endsWith('.png') ? 'image/png' : 'image/jpeg');
+  assert.equal(image.mimeType, exported[i].uri.endsWith('.png') ? 'image/png' : 'image/jpeg');
   const view = portable.bufferViews[image.bufferView];
-  assert.ok(embedded.subarray(view.byteOffset, view.byteOffset + view.byteLength).equals(imageBytes[i]), 'portable image pixels match runtime texture');
+  assert.ok(embedded.subarray(view.byteOffset, view.byteOffset + view.byteLength).equals(exported[i].bytes), 'portable image pixels match runtime texture');
 });
 assert.equal(report.geometry_sha256, crypto.createHash('sha256').update(binary).digest('hex'));
 assert.equal(report.triangles, triangles);

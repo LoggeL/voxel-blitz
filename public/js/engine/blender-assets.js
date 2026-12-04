@@ -5,11 +5,12 @@ import { loadingScreen } from '../ui/loading-screen.js';
 
 const ASSET_IDS = Object.freeze(['rivet', 'kestrel', 'peregrine', 'bison', 'fang', 'halo', 'hydra', 'ifrit', 'mastiff', 'pike', 'torch', 'wasp', 'skua', 'skipjack', 'thunderbolt', 'doppler', 'doppler-world', 'selvedge', 'selvedge-world', 'kraber', 'kraber-world', 'chargerifle', 'chargerifle-world', 'archer', 'archer-world', 'hands', 'grenades']);
 // Procedural models use Three's UV origin. The tintable mirror shares the
-// exported goggle's glTF UVs, which run top to bottom.
+// exported goggle's glTF UVs, which run top to bottom. `ext` is the delivered
+// file (tools/optimize-assets.mjs); the `.jpg` texture key is only a name.
 const STANDALONE_MAPS = [
-  { name: 'archer-olive', flipY: true },
-  { name: 'archer-tan', flipY: true },
-  { name: 'rivet/silver-lens', flipY: false },
+  { name: 'archer-olive', flipY: true, ext: 'webp' },
+  { name: 'archer-tan', flipY: true, ext: 'webp' },
+  { name: 'rivet/silver-lens', flipY: false, ext: 'jpg' },
 ];
 
 // Geometry and decoded ImageGen maps belong to the page, not to a player or a
@@ -46,9 +47,9 @@ export function loadBlenderAssets() {
     loadingScreen?.step('models', { status: 'active', done: 0, total: 1, detail: 'REQUESTING MODEL LIBRARY' });
     // Procedural articulated models can use the same page-owned image library
     // without a glTF wrapper. Missing images retain their flat-color fallback.
-    const mapLoads = Promise.allSettled(STANDALONE_MAPS.map(async ({ name, flipY }) => {
+    const mapLoads = Promise.allSettled(STANDALONE_MAPS.map(async ({ name, flipY, ext }) => {
       const key = `textures/${name}.jpg`;
-      const map = await textureLoader.loadAsync(new URL(`../../assets/blender/${key}`, import.meta.url).href);
+      const map = await textureLoader.loadAsync(new URL(`../../assets/blender/textures/${name}.${ext}`, import.meta.url).href);
       map.name = key;
       map.flipY = flipY;
       map.colorSpace = THREE.SRGBColorSpace;

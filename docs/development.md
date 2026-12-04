@@ -993,6 +993,17 @@ requests and 9.7 MB. A warm start reaches the menu after about 130 ms with
 0.1 MB. Menu music starts after the first paint because `new AudioContext()`
 can block on the previous page's context teardown right after a reload.
 
+### Asset delivery pass
+
+After exporting a Blender asset run `node tools/optimize-assets.mjs` (needs
+`cwebp` on `PATH`). It rounds normals and UVs to a fine grid so the server's
+brotli finds more redundancy, and writes WebP siblings for the listed large
+textures. The Blender builders keep reading the JPEG/PNG originals.
+`npm run static:test` fails while the pass is outstanding. Positions are never
+rounded: the aiming stock tuck splits pieces by authored coordinates. TB-4
+geometry is left as exported because its test compares it byte for byte with
+the portable GLB.
+
 ### Joining a large map
 
 `Game.bootLive` (`main.js`) turns the map frame into a playable first frame.

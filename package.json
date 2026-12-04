@@ -34,7 +34,7 @@
     "bench:network": "node tools/network-latency-bench.mjs",
     "bench:load": "node tools/load-spike-bench.mjs",
     "preload:build": "node tools/build-module-preload.mjs",
-    "static:test": "node tools/static-server-test.mjs && node tools/build-version-test.mjs && node tools/build-module-preload.mjs --check && node tools/loading-screen-test.mjs && node tools/fluid-material-test.mjs",
+    "static:test": "node tools/static-server-test.mjs && node tools/build-version-test.mjs && node tools/build-module-preload.mjs --check && node tools/loading-screen-test.mjs && node tools/fluid-material-test.mjs && node tools/optimize-assets.mjs --check",
     "weapons:capture": "node tools/render-weapon-scenes.mjs",
     "weapons:icons": "node tools/render-hud-icon.mjs --all",
     "sniper:test": "node tools/sniper-test.mjs && node tools/sniper-ballistics-test.mjs && node tools/discrete-shot-network-test.mjs",
