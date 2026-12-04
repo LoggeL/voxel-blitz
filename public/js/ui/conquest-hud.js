@@ -705,7 +705,7 @@ export class ConquestHud {
     setData(this.root, 'bombSight', String(!!reticle && reticle.ccip !== undefined));
     const locker = projector ? lockerModel(self, { projector, vehicles, selfTeam, seated, lockScale: cq?.weather?.lock ?? 1,
       camera: angles && eye ? { ...eye, yaw: angles.yaw, pitch: angles.pitch } : null }) : null;
-    this.reticles.draw(reticle, locker, width, height, { touch });
+    this.reticles.draw(reticle, locker, width, height, { touch, card: reticle?.flight ? this._vehicleCardRect(width, height) : null });
     // Markers after the reticles: edge-clamped flags keep clear of the panels, the crosshair and the drawn instruments.
     const insets = !touch ? MARKER_INSETS_DESKTOP : width > height && height <= 500 ? MARKER_INSETS_TOUCH_LANDSCAPE : MARKER_INSETS_TOUCH;
     // Map event hexagons share the flags' edge spread, so an edge-clamped event never sits on a flag marker.
@@ -749,7 +749,18 @@ export class ConquestHud {
   }
 
   /** Forget the measured HUD panel rects (after a layout change the caller knows about). */
-  invalidateLayout() { this._obstacleCache = null; }
+  invalidateLayout() { this._obstacleCache = null; this._cardCache = null; }
+
+  /** The vehicle card's screen rect for the pilot tapes, cached like the marker obstacles. */
+  _vehicleCardRect(width, height) {
+    const key = `${width}x${height}`, at = clockNow(), cache = this._cardCache;
+    if (cache && cache.key === key && at - cache.at < OBSTACLE_MS) return cache.rect;
+    const r = this.vehiclePanel.root.getBoundingClientRect?.();
+    const rect = r && r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, bottom: r.bottom } : null;
+    // Not laid out yet: measure again next frame.
+    if (rect) this._cardCache = { key, at, rect };
+    return rect;
+  }
 
   /** Screen rects of the visible fixed HUD panels, cached per layout and refreshed a few times a second. */
   /**

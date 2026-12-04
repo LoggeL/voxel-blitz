@@ -212,5 +212,18 @@ const actions = ctx => [...visibleTouchActions(ctx)].sort();
   touch.dispose();
 }
 
+{
+  // The seated EXIT reminder leaves on desktop after a few seconds; on touch it is the exit button and stays.
+  const { InteractPrompt, EXIT_PROMPT_MS } = await import('../public/js/ui/conquest/interact.js');
+  const prompt = new InteractPrompt(document.body);
+  const exit = { type: 'exit', label: 'EXIT JET' };
+  const hiddenAt = (nowMs, touch = false, model = exit) => { prompt.update(model, { nowMs, touch }); return prompt.root.hidden; };
+  assert.equal(hiddenAt(0), false);
+  assert.equal(hiddenAt(EXIT_PROMPT_MS), true, 'the desktop reminder times out');
+  assert.equal(hiddenAt(EXIT_PROMPT_MS + 1, true), false, 'touch keeps the exit button');
+  assert.equal(hiddenAt(EXIT_PROMPT_MS + 2, false, null), true);
+  assert.equal(hiddenAt(EXIT_PROMPT_MS + 3), false, 'a new seat shows it again');
+}
+
 dom.restore();
 console.log('Conquest vehicle touch: per-seat buttons, seat cycle, view cycle, countermeasure, map and spot routing, seat-change release, MORTAR passed');

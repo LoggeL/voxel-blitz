@@ -15,7 +15,9 @@ import { WEAPONS, WEAPON_IDS, reloadPlan } from '../../../shared/combatmath.js';
 import { SWIM } from '../../../shared/player-stance.js';
 import { buildGun, disposeGunModels } from '../guns/assemble.js';
 import { HANDS } from '../guns/defs.js';
-import { pickaxeChopPitch } from '../guns/pickaxe-swing.js';
+import { pickaxeChopPitch, pickaxeCarryWeight, PICKAXE_REMOTE_CARRY_PITCH,
+  PICKAXE_REMOTE_CARRY_YAW, PICKAXE_REMOTE_CARRY_ROLL, PICKAXE_REMOTE_PRONE_PITCH,
+  PICKAXE_REMOTE_PRONE_ROLL } from '../guns/pickaxe-swing.js';
 import { MaterialCache } from '../guns/kit.js';
 
 const BASE_POSITION = new THREE.Vector3(0.15, 1.30, -0.21);
@@ -24,7 +26,6 @@ const ADS_SIGHT_X = 0.055;
 const ADS_SIGHT_Y = 1.62;
 const ADS_DEPTH_OFFSET = -0.045;
 const MAX_PITCH = (80 * Math.PI) / 180;
-const X_AXIS = new THREE.Vector3(1, 0, 0);
 // Remote RIPTIDE discs: without their authoritative flight the mount assumes the natural
 // return (out leg plus the curve home, measured at about 1.45 s) and replays the catch.
 // Lost-event guard only: remote discs resolve from the authoritative explode/stock events.
@@ -249,14 +250,24 @@ export class AvatarWeaponModel {
       -swing * stride * 0.025 * (1 - this._ads * 0.72) + this._reload * 0.28 +
         (SWIM.weaponRoll + swimSway * 0.04) * carry,
     );
-    if (chop) {
-      // Rx(chop) premultiplies the mount rotation; shift the mount so the fist
-      // (HANDS.knife.grip) stays put and the solved arms follow the chop exactly.
+    if (melee) {
+      // Low carry between swings, the overhead chop during one. The carry ignores
+      // downward aim (the pick would fold into the legs), follows a fifth of
+      // upward aim, eases when swimming and lies flat when prone. Everything turns
+      // about the fist (HANDS.knife.grip), so the solved arms and hit zones do not move.
+      const low = pickaxeCarryWeight(this.meleeSwing);
       const g = this._chopGrip.copy(this._profile.hands.grip).multiplyScalar(MODEL_SCALE)
         .applyEuler(this.root.rotation);
       this.root.position.add(g);
-      this.root.position.sub(g.applyAxisAngle(X_AXIS, chop));
-      this.root.rotation.x += chop;
+      const pitched = THREE.MathUtils.lerp(PICKAXE_REMOTE_CARRY_PITCH * (1 - 0.2 * carry),
+        PICKAXE_REMOTE_PRONE_PITCH, prone);
+      this.root.rotation.x += chop + low * (pitched - aimPitch * (aimPitch < 0 ? 1 : 0.8));
+      this.root.rotation.y += low * PICKAXE_REMOTE_CARRY_YAW;
+      // The outward cant stays on through the chop, swinging it beside the face.
+      this.root.rotation.z += PICKAXE_REMOTE_CARRY_ROLL +
+        low * prone * (PICKAXE_REMOTE_PRONE_ROLL - PICKAXE_REMOTE_CARRY_ROLL);
+      this.root.position.sub(g.copy(this._profile.hands.grip).multiplyScalar(MODEL_SCALE)
+        .applyEuler(this.root.rotation));
     }
     this._model.root.position.y = -raise * 0.14;
     this._model.root.rotation.x = -raise * 0.5;

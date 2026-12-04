@@ -87,6 +87,8 @@ export class SiteMarkers {
         sprite.scale.set(size, size, 1);
         sprite.updateMatrixWorld();
       };
+      // Culling would use the tiny unattenuated scale and pop the marker at the screen edge.
+      sprite.frustumCulled = false;
       sprite.renderOrder = 4;
       this.group.add(sprite);
       this._resources.push({ texture, material });

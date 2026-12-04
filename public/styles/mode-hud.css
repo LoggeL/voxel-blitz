@@ -17,12 +17,15 @@
 #match-header .vb-team-name { font-size: 10px; letter-spacing: .08em; }
 #match-header .vb-team-score { font-size: 26px; line-height: 1; text-shadow: none; }
 #match-header .vb-team-role { font-size: 8px; letter-spacing: .08em; }
-/* Your side: a YOU tag under the team name and a team-coloured rule. */
+/* Your side: a YOU tag beside the team name (score side) and a team-coloured rule.
+   Inline so both team names and both roles keep a shared baseline. */
 #match-header .vb-match-team[data-own="true"] { --own-team: var(--team-alpha); position: relative; }
 #match-header .vb-team-bravo[data-own="true"] { --own-team: var(--team-bravo); }
 #match-header .vb-match-team[data-own="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -5px; height: 3px; border-radius: 2px; background: var(--own-team); }
-#match-header .vb-match-team[data-own="true"] .vb-team-name::after { content: "YOU"; display: block; width: max-content; margin-top: 3px; padding: 1px 4px; border-radius: 2px; font-size: 8px; font-weight: 800; letter-spacing: .08em; color: #0b1014; background: var(--own-team); }
-#match-header .vb-team-bravo[data-own="true"] .vb-team-name::after { margin-left: auto; }
+#match-header .vb-team-alpha[data-own="true"] .vb-team-name::after,
+#match-header .vb-team-bravo[data-own="true"] .vb-team-name::before { content: "YOU"; display: inline-block; vertical-align: 1px; padding: 0 3px; border-radius: 2px; font-size: 8px; line-height: 10px; font-weight: 800; letter-spacing: .08em; color: #0b1014; background: var(--own-team); }
+#match-header .vb-team-alpha[data-own="true"] .vb-team-name::after { margin-left: 4px; }
+#match-header .vb-team-bravo[data-own="true"] .vb-team-name::before { margin-right: 4px; }
 #match-header:is([data-mode="fun"], [data-mode="gungame"]) .vb-match-center { flex-direction: row; gap: 16px; }
 #match-header:is([data-mode="tdm"], [data-mode="snd"], [data-mode="titanfall"]) .vb-match-meta-bar { display: none; }
 #match-header .vb-match-bomb-banner { padding: 0; margin: 0; border: 0; background: none; font-size: 9px; letter-spacing: .04em; animation: none; color: var(--danger); }
@@ -143,8 +146,6 @@
 .vb-touch-mode #match-header .vb-match-mode-chip { font-size: 9px; }
 .vb-touch-mode #match-header:is([data-mode="fun"], [data-mode="gungame"]) .vb-match-center { gap: 10px; }
 .vb-touch-mode #match-header .vb-match-team { gap: 2px; }
-/* Touch headers sit just above the weapon cards: keep the YOU tag on the name's line. */
-.vb-touch-mode #match-header .vb-match-team[data-own="true"] .vb-team-name::after { display: inline-block; margin: 0 0 0 3px; padding: 0 3px; }
 
 /* Round-result design reference: docs/design/round-result/a-wide-debrief.png. */
 .vb-match-result { pointer-events: auto; padding: 12px; box-sizing: border-box; }

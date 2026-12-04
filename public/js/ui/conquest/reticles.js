@@ -83,7 +83,7 @@ export class Reticles {
    * `reserved` lists the screen rects of the fixed instruments (gimbal box,
    * jet tapes) that edge-clamped flag markers keep clear of.
    */
-  draw(model, locker, width, height, { touch = false } = {}) {
+  draw(model, locker, width, height, { touch = false, card = null } = {}) {
     this.reserved = [];
     this.hullBox = null;
     this.driverBoxes = null;
@@ -100,7 +100,7 @@ export class Reticles {
     this._blank = false;
     if (model) {
       // Pilot instruments first, so projected symbology stays on top.
-      if (model.flight) this._instruments(ctx, model.flight, width, height);
+      if (model.flight) this._instruments(ctx, model.flight, width, height, card);
       switch (model.kind) {
         case 'tank': if (model.periscope) this._periscope(ctx, model, width, height, touch); else this._tank(ctx, model); break;
         case 'pods': this._pods(ctx, model); break;
@@ -886,13 +886,26 @@ export class Reticles {
    * side) and height above ground (right, with the climb rate under it), and
    * the stall warning above the aim. `f` is flightInstruments().
    */
-  _instruments(ctx, f, width, height) {
+  _instruments(ctx, f, width, height, card = null) {
     // Phones: narrower tapes (portrait) and shorter ones set a little lower,
     // clear of the vehicle card (landscape).
     const narrow = width < 600, low = height < 500;
     const half = narrow ? 26 : 34, box = narrow ? 24 : 30;
-    const tapeH = low ? Math.min(130, height * 0.32) : Math.min(220, height * 0.36);
-    const mid = low ? height / 2 + 26 : height / 2, top = mid - tapeH / 2;
+    let tapeH = low ? Math.min(130, height * 0.32) : Math.min(220, height * 0.36);
+    let mid = low ? height / 2 + 26 : height / 2;
+    const gap = Math.min(260, width * (narrow ? 0.3 : 0.26));
+    const left = width / 2 - gap, right = width / 2 + gap;
+    // Where the vehicle card reaches into the altitude tape's column, both tapes move clear of it:
+    // down below a card in the top half (phones), else shorter and up until the climb rate
+    // clears a card at the bottom (low desktop windows).
+    if (card && card.left < right + half) {
+      if (card.top + card.bottom < height) mid = Math.max(mid, card.bottom + 16 + tapeH / 2);
+      else if (mid + tapeH / 2 > card.top - 22) {
+        tapeH = Math.min(tapeH, 170);
+        mid = Math.min(mid, card.top - 22 - tapeH / 2);
+      }
+    }
+    const top = mid - tapeH / 2;
     const tape = (x, value, step, unit, align) => {
       this.reserved.push({ left: x - half, top: top - 18, right: x + half, bottom: top + tapeH + 18 });
       ctx.save();
@@ -908,7 +921,8 @@ export class Reticles {
         if (Math.abs(y - mid) < 13) continue;
         const tick = align === 'left' ? x + half : x - half, dir = align === 'left' ? -1 : 1;
         ctx.beginPath(); ctx.moveTo(tick, y); ctx.lineTo(tick + dir * 7, y); ctx.stroke();
-        if (v >= 0) ctx.fillText(String(v), tick + dir * 10, y + 3);
+        // A label on the tape's edge would be cut in half under the unit label.
+        if (v >= 0 && y > top + 6 && y < top + tapeH - 4) ctx.fillText(String(v), tick + dir * 10, y + 3);
       }
       ctx.restore();
       ctx.fillStyle = '#0b1218'; ctx.strokeStyle = GREEN; ctx.lineWidth = 1.5;
@@ -918,8 +932,6 @@ export class Reticles {
       ctx.font = '700 10px "Rajdhani", system-ui, sans-serif';
       this._text(ctx, unit, x, top - 6, '#c9f7d6');
     };
-    const gap = Math.min(260, width * (narrow ? 0.3 : 0.26));
-    const left = width / 2 - gap, right = width / 2 + gap;
     tape(left, f.speedKmh, 50, 'KM/H', 'left');
     // Height above ground; the absolute height only when no ground cast is available.
     const agl = Number.isFinite(f.agl);

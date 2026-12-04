@@ -434,6 +434,9 @@ body:has(.vb-conquest-hud:not([hidden]) .cq-ring:not([hidden])) #reload-hint { t
   color: #fff; background: var(--cq-panel); border: 1px solid #ffcf5c99; border-radius: 4px; font: 800 13px/1 var(--font-ui); letter-spacing: 1px;
 }
 .cq-interact:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+/* The seated EXIT reminder leaves after a few seconds (desktop). */
+.cq-interact[data-type="exit"] { transition: opacity 0.6s ease; }
+.cq-interact.is-fading { opacity: 0; }
 .cq-interact-ringbox { position: relative; width: 34px; height: 34px; }
 .cq-interact-ring { width: 100%; height: 100%; }
 .cq-interact-track { fill: none; stroke: #ffffff22; stroke-width: 4; }
@@ -446,7 +449,9 @@ body:has(.vb-conquest-hud:not([hidden]) .cq-ring:not([hidden])) #reload-hint { t
 .cq-flight-hint {
   position: absolute; left: 50%; bottom: max(22px, calc(env(safe-area-inset-bottom) + 12px)); transform: translateX(-50%);
   display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 0; padding: 7px 14px;
-  max-width: min(640px, calc(100vw - 720px)); min-width: 320px;
+  /* Centred, so it keeps the width of the right card stack (conquest-cards.css) free on both sides. */
+  box-sizing: border-box; width: max-content; min-width: 260px;
+  max-width: min(640px, calc(100vw - 2 * (var(--cqc-width, 408px) + var(--cqc-right, 22px) + 10px)));
   background: var(--cq-panel); border: 1px solid var(--cq-line); border-radius: 6px; box-shadow: 0 4px 14px #0007;
   font: 700 12px/1 var(--font-ui); letter-spacing: 1.2px; color: var(--cq-text); white-space: nowrap;
   transition: opacity 500ms ease-out; animation: cq-flight-hint-in 200ms ease-out;
@@ -462,6 +467,12 @@ body:has(.vb-conquest-hud:not([hidden]) .cq-ring:not([hidden])) #reload-hint { t
 .cq-flight-hint-text { color: var(--cq-sub); }
 .cq-flight-hint-item:first-child .cq-flight-hint-text { color: #fff; }
 .vb-touch-mode .cq-flight-hint { display: none; }
+/* Narrower windows: a two-column legend, so no line wraps behind a stray separator. */
+@media (max-width: 1599px) {
+  .cq-flight-hint { display: grid; grid-template-columns: auto auto; justify-content: center; justify-items: start; gap: 7px 6px; }
+  .cq-flight-hint-item[data-sep="true"]::before { display: none; }
+}
+@media (max-width: 1239px) { .cq-flight-hint { grid-template-columns: auto; } }
 .cq-vehicle-telemetry[data-stall="true"] { color: #ff4b4b; }
 /* The tank driver's DRIVER periscope draws its own phosphor console (reticles.js) in the card's place. */
 .vb-conquest-hud[data-vehicle-view="driver"] .cq-vehicle { display: none; }

@@ -85,6 +85,24 @@ try {
     assert.equal(av.motion.landing, 0);
   } finally { disposeAvatar(av); }
 
+  // The settled third-person pick rides below eye height, so it never masks the face,
+  // and a prone carrier does not bury its head in the floor.
+  const picker = makeAvatar('pick-fixture', 'Pick');
+  try {
+    for (const [crouching, proneT] of [[false, 0], [true, 0], [false, 1]]) {
+      for (let frame = 0; frame < 90; frame++) {
+        updateAvatarWeaponPose(picker, { weapon: WEAPON_IDS.indexOf('knife'), crouching, proneT, dt: 1 / 60 });
+        updateAvatarStancePose(picker);
+      }
+      picker.group.updateMatrixWorld(true);
+      const box = new THREE.Box3();
+      picker.weaponModel.modelRoot.traverseVisible(mesh => { if (mesh.isMesh) box.expandByObject(mesh, true); });
+      const headY = picker.head.getWorldPosition(new THREE.Vector3()).y;
+      if (proneT) assert.ok(box.min.y > 0, `prone pick stays above the floor: ${box.min.y}`);
+      else assert.ok(box.max.y < headY - 0.02, `held pick stays below the face (crouch ${crouching}): ${box.max.y} vs ${headY}`);
+    }
+  } finally { disposeAvatar(picker); }
+
   const scene = new THREE.Scene();
   const roster = new AvatarRoster({ scene });
   try {

@@ -151,3 +151,21 @@ export function pickaxeChopPitch(seconds) {
   const { chop } = pickaxeSwingChannels(seconds / PICKAXE_SWING_SECONDS);
   return chop > 0 ? chop * 3.15 : chop * 3.3;
 }
+
+// Third-person carry about the fist: the stick points forward and down, canted
+// outward, so the head rides below the chin and never masks the face (an enemy's
+// read, and where headshots are aimed). The yaw opens the flat head toward
+// three-quarter viewers so it still reads as a pick, not a rod. Visual only.
+export const PICKAXE_REMOTE_CARRY_PITCH = -2.15;
+export const PICKAXE_REMOTE_CARRY_YAW = -0.25;
+export const PICKAXE_REMOTE_CARRY_ROLL = -0.4;
+// Prone has no room below the fist: the pick lies level with its head flat, clear of the ground.
+export const PICKAXE_REMOTE_PRONE_PITCH = -0.5;
+export const PICKAXE_REMOTE_PRONE_ROLL = -1.3;
+
+/** 1 = settled low carry, 0 = overhead chop in full; eases out into the lift and back after impact. */
+export function pickaxeCarryWeight(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0 || seconds >= PICKAXE_SWING_SECONDS) return 1;
+  const p = seconds / PICKAXE_SWING_SECONDS;
+  return 1 - ease(Math.min(p / PICKAXE_LIFT_AT, (1 - p) / (1 - PICKAXE_IMPACT_AT)));
+}
