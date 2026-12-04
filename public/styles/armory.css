@@ -251,15 +251,16 @@
 .vb-mastery-sort { display: flex; gap: 6px; }
 .vb-mastery-sort-button { min-height: 36px; margin: 0; padding: 8px 12px; border: 1px solid #415563; background: #141f29; color: #c9d6df; font: 800 11px/1.3 Arial, sans-serif; letter-spacing: .08em; cursor: pointer; }
 .vb-mastery-sort-button[aria-pressed=true] { border-color: #e6ae55; color: #17130e; background: #e9b664; }
-.vb-mastery-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.vb-mastery-card { position: relative; display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 12px; width: 100%; height: 100%; margin: 0; padding: 12px; border: 1px solid #2c3f50; background: var(--armory-panel); color: inherit; text-align: left; cursor: pointer; }
+.vb-mastery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); grid-auto-flow: row dense; gap: 10px; }
+.vb-mastery-ladder-row { grid-column: 1 / -1; min-width: 0; container: vb-ladder / inline-size; }
+.vb-mastery-card { position: relative; display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 12px; width: 100%; height: 100%; margin: 0; padding: 12px; border: 1px solid #2c3f50; background: var(--armory-panel); color: inherit; text-align: left; cursor: pointer; scroll-margin-top: 12px; }
 .vb-mastery-card:hover { border-color: #6c8295; }
 .vb-mastery-card[aria-expanded=true] { border-color: var(--career-accent, #ffb347); background: var(--armory-raise); }
 .vb-mastery-card[data-new]::after { content: ''; position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--career-accent, #ffb347); }
 .vb-mastery-icon { width: 64px; height: 40px; object-fit: contain; }
-.vb-mastery-copy { display: grid; gap: 4px; min-width: 0; }
+.vb-mastery-copy { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .vb-mastery-name { overflow: hidden; font: 800 14px/1.25 Arial, sans-serif; text-overflow: ellipsis; white-space: nowrap; }
-.vb-mastery-pips { display: flex; gap: 4px; }
+.vb-mastery-pips { display: flex; flex-wrap: wrap; gap: 4px; }
 .vb-mastery-pip { display: grid; place-items: center; min-width: 26px; height: 20px; padding: 0 4px; border: 1px solid #4d6378; color: #b8c7d2; font: 800 11px/1 var(--font-mono, monospace); }
 .vb-mastery-pip[data-reached=true] { border-color: var(--tier-color); background: color-mix(in srgb, var(--tier-color) 26%, #10161d); color: #fff; }
 /* Generated tier badges (docs/design/armory-v2/icons): decoration beside the numeral. */
@@ -276,19 +277,42 @@
 :is(.vb-mastery-pip, .vb-bench-pip, .vb-mastery-tier)[data-tier=master] { --tier-icon: url('/assets/ui/armory/icons/tier-master.webp'); }
 .vb-mastery-score, .vb-mastery-next { color: var(--armory-muted); font: 600 11px/1.3 var(--font-mono, monospace); }
 .vb-mastery-next { color: #dbe5ec; }
-.vb-mastery-detail { padding: 16px; border: 1px solid #3a5064; background: #111b24; }
-.vb-mastery-ladder { display: grid; gap: 10px; margin-top: 12px !important; }
-.vb-mastery-tier { padding: 10px 12px; border-left: 3px solid #4d6378; background: #141f29; }
+.vb-mastery-detail { padding: 14px; scroll-margin-top: 8px; border: 1px solid #3a5064; border-top: 2px solid var(--career-accent, #ffb347); background: #111b24; box-shadow: inset 0 14px 22px -18px #000, 0 10px 24px #0006; }
+.vb-mastery-ladder { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 10px !important; }
+.vb-mastery-tier { position: relative; min-width: 0; padding: 10px 8px; border-left: 3px solid #4d6378; background: #141f29; }
 .vb-mastery-tier[data-reached=true] { border-left-color: var(--tier-color); }
 .vb-mastery-tier-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .vb-mastery-tier-head h4 { color: var(--tier-color); font: 800 13px/1.3 Arial, sans-serif; letter-spacing: .1em; }
 .vb-mastery-threshold { color: var(--armory-muted); font: 700 12px/1.3 var(--font-mono, monospace); }
-.vb-mastery-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.vb-mastery-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 8px; }
+.vb-mastery-ladder .vb-mastery-tile { grid-template-columns: 32px minmax(0, 1fr); align-content: start; gap: 6px 8px; padding: 8px 6px; overflow-wrap: anywhere; }
+.vb-mastery-ladder .vb-armory-art-thumb { width: 32px; height: 32px; }
+.vb-mastery-ladder .vb-armory-chip { gap: 3px; letter-spacing: 0; }
+.vb-mastery-ladder .vb-armory-chip > span { white-space: normal; }
 .vb-mastery-tile-name { font: 800 13px/1.25 Arial, sans-serif; }
 .vb-mastery-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
 .vb-mastery-stats > div { display: flex; flex-direction: column-reverse; padding: 8px 10px; background: #0f1820; }
 .vb-mastery-stats dt { color: var(--armory-dim); font: 700 11px/1.3 var(--font-mono, monospace); letter-spacing: .06em; }
 .vb-mastery-stats dd { margin: 0; font: 800 18px/1.2 Arial, sans-serif; }
+/* The ladder is a track (docs/design/design-fixes-2026-12/armory-4-mastery-layout): medals joined by a rail,
+ * two tiers a row where they fit, all four side by side on wide panels, a plain stack below that. */
+@container vb-ladder (min-width: 330px) {
+  .vb-mastery-ladder { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vb-mastery-tier { display: flex; flex-direction: column; border-left: 0; border-top: 3px solid #4d6378; }
+  .vb-mastery-tier[data-reached=true] { border-top-color: var(--tier-color); }
+  .vb-mastery-tier-head { flex-direction: column; gap: 2px; }
+  .vb-mastery-tier[data-tier] .vb-mastery-tier-head h4 { flex-direction: column; align-items: flex-start; gap: 6px; font-size: 12px; letter-spacing: .05em; }
+  .vb-mastery-tier[data-tier] .vb-mastery-tier-head h4::before { width: 32px; height: 32px; }
+  .vb-mastery-tier:nth-child(odd)::after { content: ''; position: absolute; z-index: 1; top: 24px; left: 44px; right: -12px; height: 4px; background: linear-gradient(90deg, var(--career-accent, #ffb347) calc(var(--rail, 0) * 100%), #34485a 0); box-shadow: 0 1px 2px #000a; pointer-events: none; }
+}
+@container vb-ladder (min-width: 660px) {
+  .vb-mastery-ladder { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .vb-mastery-tier:nth-child(even):not(:last-child)::after { content: ''; position: absolute; z-index: 1; top: 24px; left: 44px; right: -12px; height: 4px; background: linear-gradient(90deg, var(--career-accent, #ffb347) calc(var(--rail, 0) * 100%), #34485a 0); box-shadow: 0 1px 2px #000a; pointer-events: none; }
+  .vb-mastery-detail:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
+  .vb-mastery-detail > :is(h3, .vb-mastery-ladder) { grid-column: 1 / -1; }
+  .vb-mastery-detail > .vb-mastery-stats { margin: 8px 0 0; gap: 8px; }
+  .vb-mastery-detail > .vb-btn { align-self: stretch; margin: 8px 0 0; }
+}
 
 /* ---------- main menu: nav badge and career card ---------- */
 #career-open { position: relative; gap: 6px; }
@@ -306,6 +330,10 @@
 .vb-career-menu-link { align-self: end; padding-bottom: 4px; color: #e1c392; font: 800 11px/1.5 Arial, sans-serif; white-space: nowrap; }
 
 /* ---------- 641-1099 ---------- */
+/* Four arsenal tiles abreast spill their words just above 1100px: two by two until there is room. */
+@media (max-width: 1199px) {
+  .vb-arsenal-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 1099px) {
   .vb-armory-brand { display: none; }
   .vb-armory-header { gap: 12px; padding: 0 14px; }
@@ -318,8 +346,6 @@
   .vb-armory-panel { padding: 16px 16px 28px; }
   .vb-armory-goal-list { grid-template-columns: minmax(0, 1fr); }
   .vb-tree { grid-template-columns: minmax(0, 1fr); }
-  .vb-mastery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .vb-arsenal-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .vb-armory-record { gap: 2px 12px; }
   .vb-armory-record dd { font-size: 14px; }
   .vb-armory-cue { grid-template-columns: minmax(60px, 1fr) 56px 76px; }
@@ -431,7 +457,7 @@
   .vb-tree-filter { flex-basis: 40%; }
   .vb-tree-node { min-height: 52px; }
   .vb-journey-chip { min-height: 44px; }
-  .vb-arsenal-list, .vb-mastery-grid { grid-template-columns: minmax(0, 1fr); }
+  .vb-arsenal-list { grid-template-columns: minmax(0, 1fr); }
   .vb-mastery-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .vb-mastery-tiles { grid-template-columns: minmax(0, 1fr); }
   .vb-armory .vb-btn { min-height: 44px; }

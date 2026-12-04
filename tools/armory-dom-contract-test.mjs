@@ -275,6 +275,9 @@ try {
   $('.vb-mastery-card[data-weapon-mastery=rifle]').click();
   assert.equal($('#armory-mastery-detail').hidden, false);
   assert.equal($('.vb-mastery-card[data-weapon-mastery=rifle]').getAttribute('aria-expanded'), 'true');
+  const gridRows = $$('#armory-mastery-grid > li');
+  const ladderAt = gridRows.indexOf($('#armory-mastery-detail').parentElement);
+  assert.equal(gridRows[ladderAt - 1]?.querySelector('.vb-mastery-card')?.dataset.weaponMastery, 'rifle', 'the ladder opens inline, right after its weapon card');
   assert.deepEqual($$('#armory-mastery-detail .vb-mastery-threshold').map(text), MASTERY_TIERS.map(tier => `${tier.score.toLocaleString('en-US')} SCORE`));
   assert.ok($('#armory-mastery-detail [data-mastery-node=rifle-overdrive]'), 'the legacy rifle skin sits on its tier');
   assert.equal($('#armory-mastery-detail [data-open-weapon]').dataset.openWeapon, 'rifle');
