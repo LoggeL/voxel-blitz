@@ -2,12 +2,14 @@
 // arena walls, merged into ONE vertex-coloured mesh per map (one draw, one
 // program with a fixed key).
 //
-// Landforms are a seeded voxel heightfield on a ring `near..near+depth` metres
-// beyond the map rectangle: small cells (so the faces read as terrain, never as
-// one big placeholder slab), strata bands on the walls, lighter caps, per-cell
-// brightness jitter. Every height is capped by `maxRise` x its distance to the
-// rectangle, so from inside the map a ridge only ever peeks a few degrees over
-// the arena wall and never fills the sky or reads as reachable geometry.
+// Landforms are a seeded heightfield on a ring `near..near+depth` metres
+// beyond the map rectangle, drawn as a smooth surface: craggy ridgelines,
+// per-vertex relief light, gullies darker than spurs, strata on the steep
+// faces, woods, bare rock and snow by slope and height. `blocky: true`
+// (Minecraft, Bikini Bottom) keeps the voxel columns with banded walls. Every
+// height is capped by `maxRise` x its distance to the rectangle, so from inside
+// the map a ridge only ever peeks a few degrees over the arena wall and never
+// fills the sky or reads as reachable geometry.
 // Skylines and industry use the same builder: floor/window bands and ribs are
 // vertex colour, so detail costs no textures and no extra draws.
 //
@@ -28,6 +30,7 @@
 
 import * as THREE from '../vendor/three.module.js';
 import { fbm2, mulberry32 } from '../../../shared/noise.js';
+import { createSkyNoiseTexture } from './sky-noise.js';
 import { FAR_FADE_START, FAR_FADE_END } from './fog-chunk.js';
 
 /** Ground and sea rings reach this far beyond the map rectangle. */
@@ -263,14 +266,16 @@ function between(rng, [lo, hi]) { return lo + rng() * (hi - lo); }
 // ------------------------------------------------------------ landforms
 
 /**
- * Voxel heightfield ring. Shapes: `mesa` (terraced benches and cliffs),
+ * Heightfield ring (smooth, or voxel columns with `cfg.blocky`). Shapes: `mesa` (terraced benches and cliffs),
  * `hills` (rolling, grass lip), `peaks` (ridged), `islands` (land patches on
  * a sea). Optional `volcano` adds a terraced cone with a glowing crater and
  * lava streaks facing the map.
  */
 function landforms(b, frame, cfg, palette) {
   const seed = ((cfg.seed ?? 1) * 7919) | 0;
-  const cell = cfg.cell ?? 5;
+  const blocky = cfg.blocky === true;
+  // The smooth surface samples a little finer: ridgelines are what is seen.
+  const cell = (cfg.cell ?? 5) * (blocky ? 1 : 0.8);
   const stepY = cfg.step ?? 2;
   const near = cfg.near ?? 100;
   const rise = cfg.rise ?? 50;
@@ -350,10 +355,12 @@ function landforms(b, frame, cfg, palette) {
       const off = Math.abs(da + 0.12 * fbm2(d / 14, s * 7, seed + 23, 2)) * d;
       const len = vol.radius * (0.55 + 0.2 * (s + 0.5));
       const t = (d - vol.crater) / (len - vol.crater);
-      const width = 2.9 * (1 - 0.55 * t);
+      // The smooth surface needs a ribbon at least a vertex wide, and unbroken:
+      // narrower or gappy flows turn into separate orange smudges.
+      const width = Math.max(blocky ? 0 : cell * 0.8, 2.9 * (1 - 0.55 * t));
       if (off < width && t < 1) {
-        const broken = fbm2(d / 7, s * 13, seed + 41, 2);
-        const k = (1 - t) * smooth(-0.35, 0.1, broken);
+        const broken = smooth(-0.35, 0.1, fbm2(d / 7, s * 13, seed + 41, 2));
+        const k = (1 - t) * (blocky ? broken : 0.6 + 0.4 * broken);
         best = Math.max(best, k);
       }
     }
@@ -406,8 +413,13 @@ function landforms(b, frame, cfg, palette) {
     for (let i = 0; i < nx; i++) {
       const x = (gx0 + i + 0.5) * cell, z = (gz0 + j + 0.5) * cell;
       const r = heightAt(x, z);
-      let h = Math.round(r.h / stepY) * stepY;
-      if (h < stepY) h = shape === 'islands' && r.h > 0.5 ? stepY * 0.5 : 0;
+      let h;
+      if (blocky) {
+        h = Math.round(r.h / stepY) * stepY;
+        if (h < stepY) h = shape === 'islands' && r.h > 0.5 ? stepY * 0.5 : 0;
+      } else {
+        h = r.h > 0.5 ? r.h : 0;
+      }
       H[j * nx + i] = h;
       if (rangeHaze) rangeHaze[j * nx + i] = r.haze || 0;
       if (r.volcano) info[j * nx + i] = r;
@@ -434,7 +446,7 @@ function landforms(b, frame, cfg, palette) {
           if (j + 1 < nz && G[k + nx] < g) m = Math.min(m, H[k + nx]);
           if (j > 0 && G[k - nx] < g) m = Math.min(m, H[k - nx]);
           m += rise;
-          if (H[k] > m) { H[k] = Math.round(m / stepY) * stepY; changed++; }
+          if (H[k] > m + 1e-3) { H[k] = blocky ? Math.round(m / stepY) * stepY : m; changed++; }
         }
       }
       if (!changed) break;
@@ -458,6 +470,29 @@ function landforms(b, frame, cfg, palette) {
         }
       }
     }
+  }
+
+  if (!blocky) {
+    // Crags: finer ridged noise breaks the large noise's rounded crests. Flat
+    // mesa tops stay flatter; the height cap still holds.
+    const crag = cfg.crag ?? (shape === 'mesa' ? 0.07 : shape === 'peaks' ? 0.2 : 0.12);
+    const grain = cell * 3.2;
+    for (let j = 0; j < nz; j++) {
+      for (let i = 0; i < nx; i++) {
+        const k = j * nx + i;
+        if (H[k] <= 0 || info[k]) continue;
+        const x = (gx0 + i + 0.5) * cell, z = (gz0 + j + 0.5) * cell;
+        const spur = 0.5 - Math.abs(fbm2(x / grain, z / grain, seed + 57, 3)) * 1.6;
+        H[k] = Math.max(0.6, Math.min(H[k] * (1 + crag * spur), capAt(frame.gap(x, z))));
+      }
+    }
+    smoothSurface(b, {
+      H, info, rangeHaze, nx, nz, gx0, gz0, cell, y0, sink, seed, band, jitter, strata, topA, topB,
+      rock, rockAbove: cfg.rockAbove ?? Infinity, sand, sandBelow: cfg.sandBelow ?? 0, forest, snow,
+      volcano: vol && { ...vol, crust: lin(cfg.crater || cfg.colors[0]) },
+    });
+    b.extraHaze = 0;
+    return;
   }
 
   // Lava stays under the tone curve's roll-off knee in its brightest channel,
@@ -561,6 +596,89 @@ function landforms(b, frame, cfg, palette) {
     }
   }
   b.extraHaze = 0;
+}
+
+/**
+ * The landform grid as one continuous surface: a vertex per cell centre with a
+ * slope normal and baked colour, two triangles per quad. Cells at height 0 sink
+ * below the ground ring, so the foot of every slope meets the ground cleanly.
+ */
+function smoothSurface(b, g) {
+  const { H, info, nx, nz, cell, y0, sink, seed, band, strata } = g;
+  const raised = (i, j) => (i >= 0 && j >= 0 && i < nx && j < nz && H[j * nx + i] > 0 ? 1 : 0);
+  const Y = (i, j) => {
+    const k = Math.min(nz - 1, Math.max(0, j)) * nx + Math.min(nx - 1, Math.max(0, i));
+    return H[k] > 0 ? y0 + H[k] : y0 - sink;
+  };
+  const ids = new Int32Array(nx * nz).fill(-1);
+  const vertex = (i, j) => {
+    const k = j * nx + i;
+    if (ids[k] >= 0) return ids[k];
+    const x = (g.gx0 + i + 0.5) * cell, z = (g.gz0 + j + 0.5) * cell, y = Y(i, j);
+    const h = Math.max(0, y - y0);
+    const gx = (Y(i + 1, j) - Y(i - 1, j)) / (2 * cell), gz = (Y(i, j + 1) - Y(i, j - 1)) / (2 * cell);
+    const steep = smooth(0.45, 1.15, Math.hypot(gx, gz));
+    // Spurs catch the light, gullies hold shade.
+    const curve = (y - (Y(i + 2, j) + Y(i - 2, j) + Y(i, j + 2) + Y(i, j - 2)) / 4) / (cell * 2);
+    const relief = Math.min(1.2, Math.max(0.68, 1 + curve * 0.5));
+    // Relief light reads from far away with a slightly exaggerated slope.
+    const len = Math.hypot(gx * 1.4, 1, gz * 1.4);
+    const n = [-gx * 1.4 / len, 1 / len, -gz * 1.4 / len];
+    const broad = fbm2(x / 31, z / 31, seed + 5, 2), patch = fbm2(x / 17, z / 17, seed + 17, 3);
+
+    let c = mix(g.topA, g.topB, smooth(0.35, 0.65, 0.5 + 0.5 * broad));
+    if (g.sand && h <= g.sandBelow) c = g.sand;
+    if (g.rock) c = mix(c, g.rock, smooth(g.rockAbove * 0.82, g.rockAbove * 1.18, h + patch * 18));
+    // Strata show where the ground is too steep to hold soil; the layers
+    // wander with low-frequency noise instead of ruling the face like paper.
+    const bandPos = (h + band * 1.6 * fbm2(x / 70, z / 70, seed + 29, 2)) / band;
+    const lo = Math.floor(bandPos), count = strata.length;
+    const layer = mix(strata[((lo % count) + count) % count], strata[(((lo + 1) % count) + count) % count],
+      smooth(0.65, 1, bandPos - lo));
+    c = mix(c, layer, steep);
+    if (g.forest) {
+      const line = g.forest.below * (0.75 + 0.5 * patch);
+      const woods = (1 - smooth(line * 0.85, line, h)) * smooth(-0.28, 0.12, patch + broad * 0.5) * (1 - steep * 0.65);
+      c = mix(c, mul(g.forest.c, 1 + 0.2 * fbm2(x / 9, z / 9, seed + 19, 2)), woods);
+    }
+    if (g.snow) {
+      const cap = smooth(g.snow.above * 0.9, g.snow.above * 1.1, h + patch * g.snow.above * 0.2);
+      c = mix(c, g.snow.c, cap * (1 - steep * 0.6) * Math.min(1, relief));
+    }
+    // Scrub and scree patches, so a bare slope is never one smooth tone.
+    c = mul(c, (1 - 0.2 * smooth(0, 0.35, patch - broad * 0.4) * (1 - steep)) * (1 + g.jitter * 2.2 * fbm2(x / 13, z / 13, seed + 3, 2)));
+
+    let glow = 0, color = null;
+    const inf = info[k], vol = g.volcano;
+    if (inf?.volcano && vol) {
+      // Crater lake glows; flows fade from the lip into scorched rock.
+      if (inf.crater) {
+        color = mul(vol.glow, 0.88);
+        glow = 1;
+      } else {
+        c = mix(c, vol.crust, 0.55 + 0.35 * smooth(vol.height * 0.35, vol.height, h));
+        const flow = smooth(0.12, 0.7, inf.lava || 0);
+        if (flow > 0) {
+          const lit = b.shade(c, n[0], n[1], n[2], relief);
+          color = mix(lit, mul(vol.glow, 0.45 + 0.45 * flow), flow);
+          glow = flow;
+        }
+      }
+    }
+    b.extraHaze = g.rangeHaze ? g.rangeHaze[k] : 0;
+    ids[k] = b.position.length / 3;
+    b.vertex(x, y, z, n[0], n[1], n[2], color || b.shade(c, n[0], n[1], n[2], relief), b.hazeAt(y), glow);
+    return ids[k];
+  };
+  for (let j = 0; j + 1 < nz; j++) {
+    for (let i = 0; i + 1 < nx; i++) {
+      if (!(raised(i, j) || raised(i + 1, j) || raised(i, j + 1) || raised(i + 1, j + 1))) continue;
+      const a = vertex(i, j), c = vertex(i + 1, j), d = vertex(i, j + 1), e = vertex(i + 1, j + 1);
+      // Split along the diagonal with the smaller step, so crests stay sharp.
+      if (Math.abs(Y(i, j) - Y(i + 1, j + 1)) <= Math.abs(Y(i + 1, j) - Y(i, j + 1))) b.index.push(a, d, e, a, e, c);
+      else b.index.push(a, d, c, c, d, e);
+    }
+  }
 }
 
 /** Wall with an optional extra cut (the grass lip). */
@@ -783,7 +901,7 @@ const STYLES = {
 
   /** Minecraft-style voxel islands scattered on the sea. */
   islands(b, rng, frame, cfg, palette) {
-    landforms(b, frame, { ...cfg, shape: 'islands', lip: 0.6 }, palette);
+    landforms(b, frame, { ...cfg, shape: 'islands', lip: 0.6, blocky: true }, palette);
   },
 
   /** Nuketown's desert ring: the original eighteen frustums, now one draw. */
@@ -860,6 +978,18 @@ function groundRing(b, frame, y, color, { sides = null, skirt = 0, haze = [0, 0]
   }
 }
 
+/**
+ * Ground texture for the unlit landforms, before the air: broad world-space
+ * patches (woodland, scree, strata) and fine grain, so far ridges read as
+ * terrain at scale instead of flat cut-outs.
+ */
+const SURFACE_DETAIL = /* glsl */ `
+  vec2 vbSide = vec2( vBackdropPos.x + vBackdropPos.z, vBackdropPos.y * 2.6 );
+  float vbPatch = texture2D( backdropNoise, vBackdropPos.xz * 0.0061 ).r - 0.5;
+  float vbStrata = texture2D( backdropNoise, vbSide * 0.0043 ).b - 0.5;
+  float vbGrain = texture2D( backdropNoise, ( vBackdropPos.xz + vbSide ) * 0.021 ).g - 0.5;
+  gl_FragColor.rgb *= clamp( 1.0 + ( vbPatch * 0.42 + vbStrata * 0.3 + vbGrain * 0.3 ) * ( 1.0 - vBackdropFx.y ), 0.66, 1.3 );`;
+
 const AIR_FOG = /* glsl */ `
 #ifdef USE_FOG
   vec3 vbKeep = gl_FragColor.rgb;
@@ -919,7 +1049,7 @@ export function backdropBuilder(palette, cfg) {
  * Unlit vertex-colour material with the aerial-perspective fog (AIR_FOG) a
  * backdrop config describes. `key` names the program (fixed per map).
  */
-export function backdropAirMaterial(cfg, key = 'backdrop-air-v5') {
+export function backdropAirMaterial(cfg, key = 'backdrop-air-v6') {
   // `skyline: [h0, h1]` fades the whole backdrop out while the camera rises
   // from h0 to h1 metres above the backdrop ground (overview cameras). The
   // material is then blended; its transparency is fixed at map load.
@@ -932,16 +1062,19 @@ export function backdropAirMaterial(cfg, key = 'backdrop-air-v5') {
   const tint = { value: new THREE.Vector4(hazeColor.r, hazeColor.g, hazeColor.b, cfg.hazeColor ? cfg.hazeTint ?? 0.6 : 0) };
   // Runtime blends (Conquest weather) move the air fog share (w) and strength (x).
   material.userData.backdropAir = uniform;
+  const noise = createSkyNoiseTexture();
+  material.addEventListener('dispose', () => noise.dispose());
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.backdropNoise = { value: noise };
     shader.uniforms.backdropAir = uniform;
     shader.uniforms.backdropHaze = tint;
     shader.uniforms.backdropFade = fade;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec2 backdropFx;\nvarying vec2 vBackdropFx;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBackdropFx = backdropFx;');
+      .replace('#include <common>', '#include <common>\nattribute vec2 backdropFx;\nvarying vec2 vBackdropFx;\nvarying vec3 vBackdropPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBackdropFx = backdropFx;\n  vBackdropPos = ( modelMatrix * vec4( position, 1.0 ) ).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec4 backdropAir;\nuniform vec4 backdropHaze;\nuniform vec3 backdropFade;\nvarying vec2 vBackdropFx;')
-      .replace('#include <fog_fragment>', AIR_FOG);
+      .replace('#include <common>', '#include <common>\nuniform vec4 backdropAir;\nuniform vec4 backdropHaze;\nuniform vec3 backdropFade;\nuniform sampler2D backdropNoise;\nvarying vec2 vBackdropFx;\nvarying vec3 vBackdropPos;')
+      .replace('#include <fog_fragment>', SURFACE_DETAIL + AIR_FOG);
   };
   material.customProgramCacheKey = () => key;
   return material;

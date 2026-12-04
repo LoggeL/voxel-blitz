@@ -10,6 +10,8 @@ import { describeGraphicsTier, graphicsSettingsSummary } from '../public/js/ui/g
 import * as THREE from '../public/js/vendor/three.module.js';
 import { CHARACTER_LIGHT_KEY, ShaderErrorMonitor, warmShaders } from '../public/js/engine/shader-warmup.js';
 import { patchCharacterMaterial, setCharacterLightEnabled } from '../public/js/engine/character-light.js';
+import { mapAtmosphere } from '../public/js/engine/map-atmosphere.js';
+import { buildMapBackdrop } from '../public/js/engine/map-backdrop.js';
 
 let checks = 0;
 const check = (fn) => { fn(); checks++; };
@@ -382,6 +384,37 @@ function warmupRenderer({ never = false, programs = 3 } = {}) {
     setCharacterLightEnabled(true);
     post.dispose();
   }
+}
+
+// --- distant ridges ---------------------------------------------------------------
+{
+  const palette = mapAtmosphere('causeway');
+  const mesh = (config) => buildMapBackdrop({ ...palette, backdrop: { ...palette.backdrop, sea: null, groundColor: null, ...config } },
+    { sx: 128, sy: 48, sz: 128 });
+  // Share of triangles standing exactly upright: voxel columns have walls, a surface has none.
+  const upright = (built) => {
+    const { position, color } = built.group.children[0].geometry.attributes;
+    const index = built.group.children[0].geometry.index;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    let walls = 0, down = 0, bad = 0;
+    for (let i = 0; i < index.count; i += 3) {
+      a.fromBufferAttribute(position, index.getX(i));
+      b.fromBufferAttribute(position, index.getX(i + 1)).sub(a);
+      c.fromBufferAttribute(position, index.getX(i + 2)).sub(a);
+      const y = b.cross(c).normalize().y;
+      if (Math.abs(y) < 1e-6) walls++;
+      else if (y < 0) down++;
+    }
+    for (const v of [...position.array, ...color.array]) if (!Number.isFinite(v)) bad++;
+    return { walls: walls / (index.count / 3), down, bad };
+  };
+  const smooth = mesh({}), blocky = mesh({ blocky: true });
+  const surface = upright(smooth);
+  check(() => assert.deepEqual(surface, { walls: 0, down: 0, bad: 0 }, 'ridges are one upward-facing surface (front faces seen)'));
+  check(() => assert.ok(upright(blocky).walls > 0.3, 'blocky landforms keep their walls'));
+  check(() => assert.ok(smooth.stats.vertices < blocky.stats.vertices / 3, 'the surface is far cheaper than the columns'));
+  smooth.dispose();
+  blocky.dispose();
 }
 
 console.log(`graphics-quality-test: ${checks} checks passed`);

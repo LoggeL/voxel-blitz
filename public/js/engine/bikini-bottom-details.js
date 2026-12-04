@@ -505,7 +505,7 @@ export function buildBikiniBottomDetails(meta, getBlock = () => AIR) {
   const atmosphere = mapAtmosphere('bikini_bottom');
   const backdrop = buildMapBackdrop({
     ...atmosphere,
-    backdrop: { style: 'mesa', seed: 22, ground: 14.95, groundColor: '#d9c79a', colors: ['#b8828c', '#9c7078', '#c99a8e'],
+    backdrop: { style: 'mesa', blocky: true, seed: 22, ground: 14.95, groundColor: '#d9c79a', colors: ['#b8828c', '#9c7078', '#c99a8e'],
       top: '#d98fa4', height: [58, 108], gap: [70, 140], count: 13, haze: 0.08, shape: { width: [50, 110], depth: [34, 60] } },
   }, dims);
   if (backdrop) { group.add(backdrop.group); draws++; }

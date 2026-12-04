@@ -13,7 +13,7 @@
 export const REDROCK_WEATHER = Object.freeze(['desert', 'dusk']);
 
 const REDROCK_SCENERY = {
-  skybox: null, density: 0.002,
+  density: 0.002,
   clouds: false,
   backdrop: Object.freeze({ style: 'terrain', shape: 'peaks', seed: 33, ground: 34,
     colors: ['#a4553a', '#9a4f36', '#b4673f', '#8d4630'], top: '#c98d5c', top2: '#d6a46c', rock: '#b06a48', rockAbove: 70,
@@ -44,7 +44,7 @@ const REDROCK_SCENERY = {
 const REDROCK_PRESETS = {
   desert: { skyTop: '#5f8fcb', skyHorizon: '#f0c9a0', skyMid: '#e9dcc8', skyMidAt: 0.3, fog: '#e2c4a2', skyHaze: 0.16,
     horizonGlow: '#ffb070', horizonGlowStrength: 0.1, sunGlow: 0.25,
-    cloudLayer: { cover: 0.2, lit: '#fff1dc', shade: '#c9a990' }, cloud: '#fff0dc',
+    cloudLayer: { cover: 0.2, lit: '#fff1dc', shade: '#c9a990' }, cloud: '#fff0dc', cirrus: 0.7,
     skyLight: '#a9c2e2', groundLight: '#a0603c', sun: '#fff0d2', ambient: 0.6, sunlight: 2.2,
     sunDir: [-48, 74, 34], sunDisc: 1.2, envIntensity: 0.42, fogScale: 0.4, airFogScale: 1,
     grade: { highlightTint: [0.03, 0.012, -0.018], shadowTint: [0.004, -0.004, 0.016], saturation: 1.12, contrast: 1.06 },

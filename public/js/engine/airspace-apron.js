@@ -125,7 +125,7 @@ export function buildAirspaceApron(palette = {}, apron, dimensions) {
   const geometry = b.build({ normals: false });
   // The apron fogs like the map's own terrain (full scene fog, little extra
   // air), so the map does not stand out as a hazier box from the apron.
-  const material = backdropAirMaterial({ ...cfg, air: { strength: 0.12, near: 500, far: 1600, fog: 1, ...style.air } }, 'backdrop-air-v5');
+  const material = backdropAirMaterial({ ...cfg, air: { strength: 0.12, near: 500, far: 1600, fog: 1, ...style.air } }, 'backdrop-air-v6');
   material.name = 'airspace-apron';
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'airspace-apron';

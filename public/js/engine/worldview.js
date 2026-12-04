@@ -359,13 +359,9 @@ export class WorldView {
     });
     if (this.ambience) this.scene.add(this.ambience.points);
 
-    // Fog takes the panorama's horizon tone, so distant geometry melts into the
-    // sky behind it; the palette colour keeps a say for readability.
-    this.skyUpdate = installSky(this.scene, palette, dimensions, {
-      onHorizon: (horizon) => {
-        if (!this._disposed) this.scene.fog.color.set(palette.fog).lerp(horizon, 0.6);
-      },
-    });
+    // The dome's ground haze takes the live fog colour, so distant geometry
+    // melts into the sky behind it.
+    this.skyUpdate = installSky(this.scene, palette, dimensions, { detail: graphics.tier !== 'low' });
 
     this.ladderVisuals = buildLadderVisuals(mapMeta || storeRef.meta || null);
     if (this.ladderVisuals) this.scene.add(this.ladderVisuals.group);
