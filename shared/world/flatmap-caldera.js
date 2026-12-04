@@ -6,8 +6,10 @@ import {
   CONCRETE,
   GROUND,
   METAL,
+  MOLTEN,
   PALE,
   RUST,
+  SLIDE_BLUE,
   STONE,
   SX,
   SZ,
@@ -45,19 +47,28 @@ export function generateCalderaInto(world, blocks, heights) {
   buildLaneMarkers(world);
   addCalderaSetpieces(world);
   polishCalderaGround(world);
+  pourLavaChannels(world);
+  raiseBasaltCover(world);
 }
 
-// Lava-cut retaining faces reuse the inner boundary cells. The solid outer
-// metal shell is unchanged, including its height and collision footprint.
+// Lava-cut retaining faces reuse the inner boundary cells: basalt cliff with
+// ash buttresses, lava falls, and swallow-tailed banners in each team side's
+// colour on steel rails (south/alpha blue, north/bravo orange). The solid outer metal shell is
+// unchanged, including its height and collision footprint.
+const sideColour = (z) => (z < SZ / 2 ? ACCENT : SLIDE_BLUE);
+
 function dressCalderaBoundary(world) {
   const face = (x, z, along) => {
     for (let y = GROUND + 1; y <= SY - 8; y++) {
       const rise = y - GROUND;
-      const coolingEdge = 3 + Math.floor(2 * Math.sin(along * 0.21));
-      let material = rise <= coolingEdge ? BRICK : STONE;
-      if (along % 20 <= 1) material = CONCRETE;
-      if (rise === 7 || rise === 15) material = RUST;
-      if (rise === 8 && along % 20 === 10) material = ACCENT;
+      const bay = along % 24;
+      let material = STONE;
+      if (bay <= 1) material = CONCRETE;
+      else if (rise === 7 && bay >= 4 && bay <= 9) material = METAL;
+      else if (bay >= 5 && bay <= 8 && rise >= 3 && rise <= 6 && !(rise === 3 && (bay === 6 || bay === 7))) material = sideColour(z);
+      else if (bay === 16 && rise <= 7) material = MOLTEN;
+      else if (Math.abs(bay - 16) === 1 && rise <= 2) material = MOLTEN; // splash
+      if (rise === 8) material = RUST;
       world.setBlock(x, y, z, material);
     }
   };
@@ -72,14 +83,13 @@ function dressCalderaBoundary(world) {
 }
 
 // ---------------------------------------------------------------------------
-// Lava-crust floor inlay: FLAT paint at T only, zero height delta.
-// Basalt CONCRETE lanes, RUST/ACCENT/BRICK ember checker around the vent
-// (x56-72 z40-56), ACCENT lane guides.
+// Floor inlay: FLAT paint at T only, zero height delta. A basalt field
+// (STONE) with ash-paved lanes (CONCRETE) reading as routes on top.
 // ---------------------------------------------------------------------------
 
 function buildLavaCrustFloor(world) {
   const T = GROUND;
-  // Dark basalt field first; light CONCRETE lanes read as guides on top.
+  // Dark basalt field first; the ash lanes lie on top.
   paintFloor(world, 3, 3, SX - 4, SZ - 4, T, STONE);
   paintFloor(world, 22, 8, 32, 88, T, CONCRETE);
   paintFloor(world, 59, 8, 69, 88, T, CONCRETE);
@@ -89,27 +99,107 @@ function buildLavaCrustFloor(world) {
   paintFloor(world, 8, 20, 119, 26, T, CONCRETE);
   paintFloor(world, 8, 70, 119, 76, T, CONCRETE);
   paintFloor(world, 8, 44, 87, 52, T, CONCRETE);
+}
 
-  // Ember checker around the central vent.
-  for (let z = 40; z <= 56; z++) {
-    for (let x = 56; x <= 72; x++) {
-      const m = (x + z) % 4;
-      if (m === 0) world.setBlock(x, T, z, ACCENT);
-      else if (m === 1) world.setBlock(x, T, z, RUST);
-      else if (m === 2) world.setBlock(x, T, z, BRICK);
+// ---------------------------------------------------------------------------
+// Lava channels: FLAT floor recolour at T (solid, walkable, harmless) from the
+// vent's moat out through the crust to the cliffs. Where a flow crosses a
+// paved lane it runs under a steel bridge plate.
+// ---------------------------------------------------------------------------
+
+const LAVA_FLOWS = [
+  [[62, 42], [60, 36], [53, 33], [51, 26], [44, 17], [34, 15], [22, 14], [14, 17], [3, 14]],
+  [[67, 42], [71, 35], [78, 29], [80, 21], [87, 15], [99, 14], [112, 12], [124, 16]],
+  [[62, 54], [58, 61], [50, 66], [48, 74], [38, 80], [26, 81], [14, 78], [3, 82]],
+  [[67, 54], [74, 59], [77, 66], [87, 73], [93, 81], [108, 82], [124, 78]],
+  [[14, 17], [13, 28], [8, 37], [11, 47], [8, 58], [13, 67], [14, 78]],
+  [[112, 12], [119, 24], [117, 36], [121, 48], [117, 60], [118, 70], [112, 82]],
+  [[45, 48], [49, 44], [55, 46]],
+  [[34, 37], [42, 36], [45, 42], [45, 53], [40, 59], [34, 58]],
+];
+
+function pourLavaChannels(world) {
+  const T = GROUND;
+  const rng = mulberry32(20261204);
+  const pour = (x, z) => {
+    if (x < 3 || z < 3 || x > SX - 4 || z > SZ - 4) return;
+    if (x >= 19 && x <= 32 && z >= 41 && z <= 54) return; // site A floor
+    if (ANCHOR_CELLS.some(([ax, az]) => Math.max(Math.abs(x - ax), Math.abs(z - az)) <= 2)) return;
+    if (world.getBlock(x, T + 1, z) !== AIR) return;
+    const floor = world.getBlock(x, T, z);
+    if (floor !== PALE) world.setBlock(x, T, z, floor === CONCRETE ? METAL : MOLTEN);
+  };
+  for (const flow of LAVA_FLOWS) {
+    for (let i = 1; i < flow.length; i++) {
+      const [x0, z0] = flow[i - 1], [x1, z1] = flow[i];
+      const steps = Math.max(Math.abs(x1 - x0), Math.abs(z1 - z0));
+      for (let k = 0; k <= steps; k++) {
+        const x = Math.round(x0 + (x1 - x0) * k / steps), z = Math.round(z0 + (z1 - z0) * k / steps);
+        pour(x, z);
+        pour(x + (Math.abs(z1 - z0) > Math.abs(x1 - x0) ? 1 : 0), z + (Math.abs(z1 - z0) > Math.abs(x1 - x0) ? 0 : 1));
+        if (rng() < 0.18) pour(x - 1, z - 1);
+      }
     }
   }
-
-  // ACCENT lane-guide dashes down the west/east lane centers.
-  for (let z = 10; z <= 86; z += 4) {
-    if (z >= 39 && z <= 57) continue; // keep the vent checker legible
-    world.setBlock(27, T, z, ACCENT);
-    if (z < 34 || z > 63) world.setBlock(101, T, z, ACCENT);
+  // The vent stands in a broken moat of molten rock.
+  for (let z = 39; z <= 57; z++) {
+    for (let x = 55; x <= 73; x++) {
+      const d = Math.hypot(x - 64, z - 48);
+      if (d >= 5.5 && d <= 8.5 && rng() < 0.7) pour(x, z);
+    }
   }
-  // East/west guide ticks along the north/south bands.
-  for (let x = 12; x <= 116; x += 6) {
-    world.setBlock(x, T, 23, ACCENT);
-    world.setBlock(x, T, 73, ACCENT);
+  // Pools at the foot of each lava fall.
+  for (let along = 16; along < SX - 4; along += 24) {
+    for (let k = -1; k <= 2; k++) { pour(along + k, 3); pour(along + k, SZ - 4); }
+    pour(along, 4); pour(along + 1, SZ - 5);
+    if (along < SZ - 4) for (let k = -1; k <= 2; k++) { pour(3, along + k); pour(SX - 4, along + k); }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Broken basalt columns give the bare outer ring something to move between.
+// Placed only where nothing else offers cover within 4 m, mirrored north/south
+// so neither team side is favoured, and spaced so no route can close.
+// ---------------------------------------------------------------------------
+
+const COLUMN_SHAPES = [
+  [[0, 0, 2], [1, 0, 3], [1, 1, 1]],
+  [[0, 0, 1], [1, 0, 2], [2, 0, 2]],
+  [[0, 0, 3], [0, 1, 2], [1, 1, 1]],
+  [[0, 0, 2], [0, 1, 2], [0, 2, 1]],
+];
+
+function raiseBasaltCover(world) {
+  const T = GROUND;
+  const inRect = (x, z, x0, z0, x1, z1) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
+  const open = (x, z) => x >= 5 && z >= 5 && x <= SX - 6 && z <= SZ - 6
+    && !inRect(x, z, 16, 38, 35, 57) // site A and its walls
+    && !inRect(x, z, 76, 31, 116, 66) // refinery massif, stairs and landings
+    && !inRect(x, z, 26, 27, 39, 34) && !inRect(x, z, 89, 62, 102, 70) // tank stairs
+    && !ANCHOR_CELLS.some(([ax, az]) => Math.max(Math.abs(x - ax), Math.abs(z - az)) <= 3)
+    && world.getBlock(x, T + 1, z) === AIR && world.getBlock(x, T + 2, z) === AIR;
+  const bare = (cx, cz, reach) => {
+    for (let z = cz - reach; z <= cz + reach; z++) {
+      for (let x = cx - reach; x <= cx + reach; x++) {
+        if (x >= 0 && z >= 0 && x < SX && z < SZ && world.getBlock(x, T + 1, z) !== AIR) return false;
+      }
+    }
+    return true;
+  };
+  let index = 0;
+  for (let z = 7; z <= 44; z += 2) {
+    for (let x = 6; x <= SX - 8; x += 2) {
+      const shape = COLUMN_SHAPES[index % COLUMN_SHAPES.length];
+      const mz = SZ - 1 - z;
+      const cells = shape.flatMap(([dx, dz, h]) => [[x + dx, z + dz, h], [x + dx, mz - dz, h]]);
+      // A clear ring around every cell keeps each cluster walkable on all sides.
+      if (!cells.every(([cx, cz]) => open(cx, cz) && bare(cx, cz, 2))) continue;
+      if (!bare(x, z, 4) || !bare(x, mz, 4)) continue;
+      for (const [cx, cz, h] of cells) {
+        fillBox(world, cx, T + 1, cz, cx, T + h, cz, STONE);
+      }
+      index++;
+    }
   }
 }
 
@@ -261,6 +351,6 @@ function polishCalderaGround(world) {
     if (nearSpawn(x, z)) continue;
     if (world.getBlock(x, T, z) !== CONCRETE && world.getBlock(x, T, z) !== STONE) continue;
     if (world.getBlock(x, T + 1, z) !== AIR) continue;
-    world.setBlock(x, T, z, rng() < 0.7 ? STONE : RUST);
+    world.setBlock(x, T, z, STONE);
   }
 }

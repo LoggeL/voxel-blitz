@@ -378,18 +378,16 @@ function inLane(x, z) {
   return false;
 }
 
-/** Ember veins, ash shrubs, pyres and supply stacks in the off-lane crust. */
+/** Basalt rubble, pyres and supply stacks in the off-lane crust. */
 function dressCaldera(world) {
   const T = GROUND;
   for (let z = 20; z <= 34; z++) {
     for (let x = 36; x <= 92; x++) {
-      veinC(world, x, z);
       shrubC(world, x, z);
     }
   }
   for (let z = 62; z <= 76; z++) {
     for (let x = 36; x <= 92; x++) {
-      veinC(world, x, z);
       shrubC(world, x, z);
     }
   }
@@ -415,22 +413,8 @@ function dressCaldera(world) {
 }
 
 /**
- * Flat 1-high ember vein: a floor recolor at y=T on flat CONCRETE ground,
- * so it can never block a lane by construction.
- */
-function veinC(world, x, z) {
-  const T = GROUND;
-  if (nearAnchor(x, z, 3)) return;
-  if (inLane(x, z)) return;
-  if (world.getBlock(x, T, z) !== CONCRETE && world.getBlock(x, T, z) !== STONE) return;
-  const h = hashC(x, 7, z);
-  if (h < 0.05) world.setBlock(x, T, z, ACCENT);
-  else if (h < 0.15) world.setBlock(x, T, z, RUST);
-}
-
-/**
- * Basalt rubble with an ember-rock tip on open ground deep in the off-lane
- * bands (4+ from any lane edge). STONE/RUST never chain-collapse, so the
+ * Basalt rubble, now and then two high, on open ground deep in the off-lane
+ * bands (4+ from any lane edge). STONE never chain-collapses, so the
  * dressing is strictly safer than foliage here.
  */
 function shrubC(world, x, z) {
@@ -443,5 +427,5 @@ function shrubC(world, x, z) {
   const h = hashC(x, 99, z);
   if (h >= 0.035) return;
   world.setBlock(x, T + 1, z, STONE);
-  if (h < 0.012) world.setBlock(x, T + 2, z, RUST);
+  if (h < 0.012) world.setBlock(x, T + 2, z, STONE);
 }

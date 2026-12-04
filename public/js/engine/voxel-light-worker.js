@@ -20,7 +20,7 @@
 
 import {
   AIR, GLASS, LEAVES, MC_GLASS, MC_LEAVES, MC_WATER, MC_LAVA, MC_PORTAL,
-  MC_GLOWSTONE, MC_GHOST_GLOWSTONE, PINE_LEAVES,
+  MC_GLOWSTONE, MC_GHOST_GLOWSTONE, PINE_LEAVES, MOLTEN,
 } from '../../../shared/world/blocks.js';
 
 export const LIGHT_MAX = 15;
@@ -35,6 +35,7 @@ export const LIGHT_EMITTERS = new Map([
   [MC_GHOST_GLOWSTONE, { level: 15, hue: LIGHT_HUE.warm }],
   [MC_LAVA, { level: 14, hue: LIGHT_HUE.lava }],
   [MC_PORTAL, { level: 11, hue: LIGHT_HUE.portal }],
+  [MOLTEN, { level: 8, hue: LIGHT_HUE.lava }],
 ]);
 
 // Frontier foliage (WP4 blocks) shades like leaves once those ids exist.

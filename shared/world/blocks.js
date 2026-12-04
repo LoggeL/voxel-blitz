@@ -116,6 +116,9 @@ export const COBBLE_WALL = 107;
 export const TIMBER = 108;
 export const CORRUGATED_STEEL = 109;
 export const SOOT_BRICK = 110;
+// Caldera's lava channels and falls: glowing crust, solid rock to the rules
+// (STONE's toughness, no damage of its own).
+export const MOLTEN = 111;
 
 /** Ghost block -> the solid material it imitates (shared by textures and balance). */
 export const MC_GHOST_SOLID = Object.freeze({
@@ -185,6 +188,7 @@ export const BLOCK_HP = {
   [POOL_TILE_BLUE]: 200, [POOL_TILE_WHITE]: 200, [POOL_FLOOR]: 240,
   [SLIDE_BLUE]: 90, [SLIDE_YELLOW]: 90, [POOL_PANEL]: 420,
   [BARRICADE]: 480,
+  [MOLTEN]: 320,
   [BB_SAND]: 70, [BB_CORAL]: 220, [BB_PINEAPPLE]: 120, [BB_PINE_LEAF]: 30, [BB_KELP]: 10,
   [BB_MOAI]: 320, [BB_ROCK]: 380, [BB_HULL]: 110, [BB_CHUM]: 420, [BB_ROAD]: 300,
   ...frontierTable(0),
@@ -204,6 +208,7 @@ export const BLOCK_HARDNESS = Object.freeze({
   [DUST_CRATE]: 25, [DUST_WOOD]: 32,
   [POOL_TILE_BLUE]: 55, [POOL_TILE_WHITE]: 55, [POOL_FLOOR]: 70, [SLIDE_BLUE]: 22, [SLIDE_YELLOW]: 22, [POOL_PANEL]: 110,
   [BARRICADE]: 120,
+  [MOLTEN]: 90,
   [BB_SAND]: 16, [BB_CORAL]: 65, [BB_PINEAPPLE]: 32, [BB_PINE_LEAF]: 8, [BB_KELP]: 4,
   [BB_MOAI]: 90, [BB_ROCK]: 100, [BB_HULL]: 30, [BB_CHUM]: 110, [BB_ROAD]: 85,
   ...frontierTable(1),
@@ -239,6 +244,7 @@ export const GRENADE_RESISTANCE = Object.freeze({
   [DUST_CRATE]: 62,
   [DUST_WOOD]: 72,
   [POOL_TILE_BLUE]: 94, [POOL_TILE_WHITE]: 94, [POOL_FLOOR]: 100, [SLIDE_BLUE]: 40, [SLIDE_YELLOW]: 40, [POOL_PANEL]: 130,
+  [MOLTEN]: 92,
   [BARRICADE]: 180,   // rockets (210) and pulse (200) carve it; frags (165) do not
   [BB_SAND]: 16, [BB_CORAL]: 82, [BB_PINEAPPLE]: 42, [BB_PINE_LEAF]: 10, [BB_KELP]: 6,
   [BB_MOAI]: 110, [BB_ROCK]: 120, [BB_HULL]: 40, [BB_ROAD]: 112,
@@ -299,6 +305,7 @@ export const MINING_HITS = Object.freeze({
   [DUST_CRATE]: 5, [DUST_WOOD]: 6,
   [POOL_TILE_BLUE]: 6, [POOL_TILE_WHITE]: 6, [POOL_FLOOR]: 7, [SLIDE_BLUE]: 3, [SLIDE_YELLOW]: 3, [POOL_PANEL]: 9,
   [BARRICADE]: 6,
+  [MOLTEN]: 6,
   [BB_SAND]: 2, [BB_CORAL]: 5, [BB_PINEAPPLE]: 4, [BB_PINE_LEAF]: 1, [BB_KELP]: 1,
   [BB_MOAI]: 7, [BB_ROCK]: 8, [BB_HULL]: 3, [BB_CHUM]: 8, [BB_ROAD]: 8,
   ...frontierTable(3),
@@ -314,7 +321,7 @@ export const MINING_HITS = Object.freeze({
  * blocks (air, fluids, ghosts) neither need nor give support.
  */
 export const STRUCTURE_GROUND = Object.freeze(new Set([
-  BEDROCK, GRASS, DIRT, STONE, SAND, DUST_ROCK, DUST_SANDSTONE,
+  BEDROCK, GRASS, DIRT, STONE, SAND, DUST_ROCK, DUST_SANDSTONE, MOLTEN,
   MC_GRASS, MC_DIRT, MC_STONE, MC_SAND, MC_GRAVEL, MC_CLAY, MC_NETHERRACK, MC_COAL_ORE, MC_DIAMOND_ORE,
   BB_SAND, BB_ROCK,
   MEADOW, DRY_GRASS, FIELD_WHEAT, MUD, SCORCHED_EARTH, GRAVEL, PINE_NEEDLES,

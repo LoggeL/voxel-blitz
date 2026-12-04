@@ -11,7 +11,7 @@ import * as THREE from '../vendor/three.module.js';
 import {
   AIR, GRASS, DIRT, LEAVES, GLASS, MC_GRASS, MC_GLASS, MC_LEAVES, MC_WATER, MC_LAVA, MC_PORTAL,
   MC_GHOST_GRASS, MC_GLOWSTONE, MC_GHOST_GLOWSTONE,
-  BB_PINE_LEAF, BB_KELP,
+  BB_PINE_LEAF, BB_KELP, MOLTEN,
 } from '../../../shared/worlddata.js';
 import { createFluidMaterial } from './fluid-material.js';
 import { AdaptiveChunkRange } from './render-distance.js';
@@ -73,7 +73,7 @@ const isSeeThrough = (v) => CUTOUT.has(v) || TRANSLUCENT.has(v) || v === MC_LAVA
 const NO_OCCLUDE = new Set([AIR, MC_WATER, MC_PORTAL]);
 const GRASS_TOPS = new Set([GRASS, MC_GRASS, MC_GHOST_GRASS]);
 /** Self-lit blocks: no AO or face shade, an HDR emissive term in the shader. */
-const EMISSIVE = new Set([MC_GLOWSTONE, MC_GHOST_GLOWSTONE, MC_PORTAL]);
+const EMISSIVE = new Set([MC_GLOWSTONE, MC_GHOST_GLOWSTONE, MC_PORTAL, MOLTEN]);
 
 /** Isotropic tiles: tops and bottoms rotate per block so fields never tile. */
 const ROTATABLE = new Set([
@@ -82,6 +82,7 @@ const ROTATABLE = new Set([
   TILE.MC_CLAY, TILE.MC_NETHERRACK, TILE.MC_OBSIDIAN, TILE.MC_COBBLE, TILE.MC_MOSSY, TILE.MC_LEAVES,
   TILE.DUST_PLASTER, TILE.DUST_FLOOR, TILE.MC_CLOUD, TILE.MC_WOOL_WHITE, TILE.MC_WOOL_RED,
   TILE.ARMOR_CONCRETE,
+  TILE.MOLTEN, TILE.BASALT, TILE.ASH_PAVING,
   TILE.MEADOW_TOP, TILE.DRY_GRASS_TOP, TILE.MUD, TILE.SCORCHED_EARTH, TILE.GRAVEL, TILE.PINE_NEEDLES,
 ]);
 /** Side tiles with lettering or handed detail keep their orientation. */
@@ -89,6 +90,8 @@ const NO_MIRROR = new Set([
   TILE.MC_TNT_SIDE, TILE.AIR_DEBUG,
   // Facade ribs and hazard stripes must line up across neighbouring blocks.
   TILE.FACADE_PANEL, TILE.FACADE_JOINT, TILE.FACADE_PILLAR, TILE.FACADE_BASE,
+  // Basalt prisms must run on unbroken from block to block.
+  TILE.BASALT_COLUMN,
 ]);
 
 /** Boundary skins cover cells this close to the map edge... */
@@ -384,8 +387,13 @@ export class ChunkStore {
     const surface = mapSurface(mapId);
     this.surface = surface;
     const remap = surface.remap;
+    const sides = surface.sides;
     const baseTile = remap
-      ? (id, face) => { const tile = atlas.faceTile(id, face); return remap[tile] ?? tile; }
+      ? (id, face) => {
+        const tile = atlas.faceTile(id, face);
+        const skin = remap[tile] ?? tile;
+        return face === 2 || face === 3 ? skin : sides?.[skin] ?? skin;
+      }
       : (id, face) => atlas.faceTile(id, face);
     // Column cache for boundary walls: -2 unknown, -1 not a wall, else base y.
     // Decided once from the map as it stands when the view is built and never

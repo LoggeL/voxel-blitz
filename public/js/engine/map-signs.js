@@ -74,6 +74,7 @@ const SIGNS = {
   causeway: [
     ['CAUSEWAY / 07', 'EAST GATE', 156, 20, 44, 14, 1.4, '+z'],
     ['PUMP HOUSE', 'STAGE 2', 112, 20, 44, 10, 1.2, '+z'],
+    ['SLUICE YARD', 'STAGE 3', 80, 20, 44, 10, 1.2, '+z'],
     ['EXTRACTION', 'PAD 1', 16, 20, 44, 10, 1.2, '+z'],
   ],
   // Krusty Krab sign on its single-thickness PLANK gable (breakable backing),

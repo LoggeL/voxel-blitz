@@ -142,6 +142,11 @@ Ein Betondamm (192 × 144) zwischen zwei Felsmassiven. Gegner drücken von Osten
 nach Westen; die Seitendurchbrüche wechseln zwischen Nord- und Südkammern, dazu
 führt eine Fahrzeugstraße über den Damm.
 
+Jeder Abschnitt hat seine eigene Wandfarbe (Ziegel, türkiser Stahl, Sandstein,
+weißer Putz, Oliv) und beginnt an einem Portalrahmen. Lackierte Frachtcontainer und
+versetzte, zwei Blöcke hohe Sperren geben Deckung, abseits der Fahrzeugrouten,
+Durchbrüche und Verteidigerpunkte.
+
 | Stufe | Ziel | HP | Gegnerrichtung | Bauzone | Wellen |
 | --- | --- | ---: | --- | --- | --- |
 | 1 · EAST GATE | GATE GENERATOR (146, 72) | 800 | Ost, EAST GATE | x 149–163 | probe, push |

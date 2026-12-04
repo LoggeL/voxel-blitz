@@ -1,8 +1,25 @@
-import { AIR, BEDROCK, CONCRETE, METAL, STONE, PALE, RUST, ACCENT, WOOD, GROUND } from './blocks.js';
+import { AIR, BEDROCK, CONCRETE, METAL, STONE, PALE, RUST, ACCENT, GROUND,
+  BRICK, TEAL_SIDING, DUST_SANDSTONE, BUS_YELLOW, WHITE_PLASTER, TRUCK_RED, DUST_CRATE, YELLOW_SIDING,
+  CORRUGATED_STEEL, TIMBER } from './blocks.js';
 import { fillBox, paintFloor } from './flatmaps.js';
 import { CAUSEWAY_LAYOUT } from './causeway-layout.js';
 
 const G = GROUND;
+
+/**
+ * One material family per stage, east to west in play order, so a defender can
+ * tell where on the dam they are at a glance: red brick gatehouse, teal pump
+ * works, sandstone sluice, white-and-red tower yard, olive extraction pad.
+ * `from` is the western edge of the stage's stretch of corridor.
+ */
+const STAGE_SKINS = Object.freeze([
+  Object.freeze({ from: 129, panel: BRICK, band: TRUCK_RED, box: TRUCK_RED, stripe: TRUCK_RED }),
+  Object.freeze({ from: 95, panel: TEAL_SIDING, band: PALE, box: CORRUGATED_STEEL, stripe: TEAL_SIDING }),
+  Object.freeze({ from: 57, panel: DUST_SANDSTONE, band: BUS_YELLOW, box: BUS_YELLOW, stripe: BUS_YELLOW }),
+  Object.freeze({ from: 29, panel: WHITE_PLASTER, band: TRUCK_RED, box: CORRUGATED_STEEL, stripe: TRUCK_RED }),
+  Object.freeze({ from: 0, panel: DUST_CRATE, band: YELLOW_SIDING, box: CORRUGATED_STEEL, stripe: YELLOW_SIDING }),
+]);
+const skinAt = (x) => STAGE_SKINS.find((skin) => x >= skin.from);
 
 /**
  * Causeway: an overcast concrete dam crossing between two rock masses.
@@ -78,7 +95,9 @@ export function generateCausewayInto(world, blocks, heights) {
   for (const z of [64, 80]) fillBox(world, 104, G + 4, z, 120, G + 4, z, ACCENT);
   // Sluice walls either side of the control yard.
   for (const z of [60, 82]) {
-    fillBox(world, 70, G + 1, z, 82, G + 3, z + 2, STONE);
+    // Sandstone over a stone footing: the sluice yard's own masonry.
+    fillBox(world, 70, G + 1, z, 82, G + 1, z + 2, STONE);
+    fillBox(world, 70, G + 2, z, 82, G + 3, z + 2, DUST_SANDSTONE);
     fillBox(world, 70, G + 4, z, 82, G + 4, z + 2, METAL);
   }
   // Tower base ring; the mast itself is rendered by the client.
@@ -99,26 +118,77 @@ export function generateCausewayInto(world, blocks, heights) {
   fillBox(world, 30, G + 1, 60, 34, G + 1, 60, RUST);
   fillBox(world, 30, G + 1, 84, 34, G + 1, 84, RUST);
   crateStack(world, 36, 50); crateStack(world, 36, 90);
+  stageCover(world);
+  stageGantries(world);
   protectLayout(world, CAUSEWAY_LAYOUT);
 }
 
 function skinRockFaces(world) {
-  const strata = (n, y) => (y === G + 7 ? PALE : n % 3 === 0 ? CONCRETE : STONE);
+  // Concrete pilasters every sixth column keep the dam's rhythm; `x` picks the
+  // stage skin, `n` the column along the wall.
+  const strata = (x, n, y) => {
+    const skin = skinAt(x);
+    if (y >= G + 6 && y <= G + 7) return skin.band;
+    return n % 6 === 0 ? CONCRETE : y === G + 1 ? STONE : skin.panel;
+  };
   const flank = (x, mouths) => mouths.some(([a, b]) => (x >= a - 3 && x <= a - 1) || (x >= b + 1 && x <= b + 3));
   for (const [z, mouths] of [[43, [[134, 141], [62, 69]]], [100, [[102, 109], [30, 37]]]]) {
     for (let x = 4; x <= 183; x++) {
       if (flank(x, mouths)) continue;
-      for (let y = G + 1; y <= G + 10; y++) world.setBlock(x, y, z, strata(x, y));
+      for (let y = G + 1; y <= G + 10; y++) world.setBlock(x, y, z, strata(x, x, y));
     }
   }
-  for (let z = 44; z <= 99; z++) for (let y = G + 1; y <= G + 10; y++) world.setBlock(184, y, z, strata(z, y));
+  for (let z = 44; z <= 99; z++) for (let y = G + 1; y <= G + 10; y++) world.setBlock(184, y, z, strata(184, z, y));
   for (const [x0, z0, x1, z1] of [[4, 4, 187, 43], [4, 100, 187, 139], [184, 44, 187, 99]]) paintFloor(world, x0, z0, x1, z1, G + 10, STONE);
+}
+
+/**
+ * Extra cover between the authored props: in each stretch a tall freight
+ * container and staggered two-high barriers across the long east-west lines,
+ * all clear of passages, defender points and vehicle routes.
+ */
+function stageCover(world) {
+  // [x, z] of each container's north-west corner (3 wide, 7 long, 3 high).
+  for (const [x, z] of [[149, 85], [118, 48], [86, 87], [47, 86], [22, 48]]) {
+    // One livery per box with ribbed steel doors at both ends.
+    const { box, stripe } = skinAt(x);
+    fillBox(world, x, G + 1, z, x + 2, G + 3, z + 6, box);
+    fillBox(world, x, G + 2, z, x + 2, G + 2, z + 6, stripe);
+    for (const end of [z, z + 6]) fillBox(world, x, G + 1, end, x + 2, G + 3, end, CORRUGATED_STEEL);
+  }
+  // [x, z] of each barrier's north end (1 wide, 5 long, 2 high).
+  for (const [x, z] of [
+    [175, 64], [160, 75], [149, 52], [143, 48], [133, 90],
+    [119, 87], [108, 53], [108, 87], [92, 64],
+    [86, 54], [80, 86], [68, 64], [68, 76],
+    [47, 54], [34, 50], [50, 76],
+    [24, 63], [24, 91], [9, 52], [9, 86],
+  ]) {
+    fillBox(world, x, G + 1, z, x, G + 1, z + 4, CONCRETE);
+    fillBox(world, x, G + 2, z, x, G + 2, z + 4, STONE);
+    for (const end of [z, z + 4]) world.setBlock(x, G + 2, end, skinAt(x).band);
+  }
+}
+
+/** A portal frame in the stage colour marks where each stretch of the dam begins. */
+function stageGantries(world) {
+  for (const x of [129, 95, 57, 29]) {
+    const { panel, band } = skinAt(x);
+    // Posts hug the corridor walls, clear of every vehicle route.
+    for (const z of [46, 96]) {
+      fillBox(world, x, G + 1, z, x + 1, G + 7, z + 1, panel);
+      fillBox(world, x, G + 1, z, x + 1, G + 1, z + 1, METAL);
+      fillBox(world, x, G + 6, z, x + 1, G + 7, z + 1, band);
+    }
+    fillBox(world, x, G + 8, 46, x, G + 8, 97, CORRUGATED_STEEL);
+    fillBox(world, x, G + 7, 48, x, G + 7, 95, band);
+  }
 }
 
 function crateStack(world, x, z) {
   fillBox(world, x, G + 1, z, x + 3, G + 1, z + 2, RUST);
-  fillBox(world, x + 1, G + 2, z, x + 2, G + 2, z + 1, WOOD);
-  world.setBlock(x, G + 2, z + 2, PALE);
+  fillBox(world, x + 1, G + 2, z, x + 2, G + 2, z + 1, TIMBER);
+  world.setBlock(x, G + 2, z + 2, CORRUGATED_STEEL);
 }
 
 function tank(world, x, z) {

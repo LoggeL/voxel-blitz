@@ -53,6 +53,8 @@ export const BLOCK_TINTS = Object.freeze({
   // Bikini Bottom materials.
   86: 0xe8dcb0, 87: 0xe87a8c, 88: 0xf0a030, 89: 0x3f9a4a, 90: 0x2f6f3a,
   91: 0x7d93a6, 92: 0x8a5a3c, 93: 0x6b5238, 94: 0x5d6b70, 95: 0x9fb4c0,
+  // Caldera's lava crust.
+  111: 0xc4561c,
 });
 
 // `self` is the share of a particle's colour that ignores scene light. Blood keeps

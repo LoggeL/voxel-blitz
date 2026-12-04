@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
 import { BastionStructureView } from './bastion-structures.js';
+import { bastionSurfaces, mergeParts, tiledBox } from './bastion-surfaces.js';
 
 // Visual peers of the authoritative Bastion layout (`mapMeta.bastion`): one
 // objective model per stage, ingress fields, lane beacons, the active build
@@ -23,7 +24,12 @@ export class BastionWorld {
     this.materials = []; this.geometries = []; this.textures = []; this.lanes = new Map(); this.stages = [];
     this.clock = 0; this.lastWave = null; this.laneRedUntil = 0; this.holdRemainingMs = null; this.phase = null;
     this.structures = new BastionStructureView(); this.group.add(this.structures.group);
-    this.metal = this.material(0x24394b); this.pale = this.material(0xd2e7df); this.dark = this.material(0x1a2430);
+    const surfaces = this.surfaces = bastionSurfaces();
+    this.textures.push(...Object.values(surfaces).filter(Boolean));
+    this.metal = this.painted(0x566b7a, surfaces.steel); this.pale = this.painted(0xc4cdc7, surfaces.steel);
+    this.dark = this.painted(0x343c43, surfaces.steel); this.hazard = this.painted(0xffffff, surfaces.hazard, 0.1);
+    this.olive = this.painted(0x6d784b, surfaces.steel, 0.25); this.red = this.painted(0xa8382c, surfaces.steel, 0.3);
+    this.stencil = this.painted(0xffffff, surfaces.stencil, 0.1);
     const stages = Array.isArray(this.layout.stages) ? this.layout.stages : [];
     const floorY = stages[0]?.objective?.y ?? 15.02;
     // Ingress fields sit OVERLAY_INSET inside every block plane, so walls hide them
@@ -44,40 +50,98 @@ export class BastionWorld {
     const o = stage.objective, root = new THREE.Group(); root.position.set(o.x, o.y, o.z); this.group.add(root);
     const glow = this.material(COLOR.future, COLOR.future), s = { id: stage.id, stage, root, glow, discs: [], strobe: null, ring: null, ringMat: null, state: 'future' };
     let top = 3.6;
+    const parts = new Map(), add = this.collect(parts);
     switch (o.model) {
-      case 'pump':
-        this.box(root, [0, 0.15, 0], [2.8, 0.3, 2.8], this.metal);
-        this.mesh(root, new THREE.CylinderGeometry(1.1, 1.1, 1.6, 20), glow, [0, 1.1, 0]);
-        for (const z of [-0.9, 0.9]) this.box(root, [0, 1.2, z], [3.2, 0.4, 0.4], this.metal);
-        this.box(root, [0, 2.0, 0], [1.2, 0.2, 1.2], this.pale); top = 2.4; break;
+      case 'pump': {
+        add(this.hazard, tiledBox(2.8, 0.16, 2.8), [0, 0.08, 0]);
+        add(this.dark, tiledBox(2.5, 0.18, 2.5), [0, 0.24, 0]);
+        this.mesh(root, new THREE.CylinderGeometry(1.0, 1.0, 1.5, 24), glow, [0, 1.1, 0]);
+        // Bolted flanges and tie rods cage the lit pump casing.
+        for (const y of [0.42, 1.1, 1.8]) add(this.metal, new THREE.CylinderGeometry(1.12, 1.12, 0.13, 24), [0, y, 0]);
+        for (let i = 0; i < 8; i++) {
+          const a = i * Math.PI / 4;
+          add(this.dark, new THREE.CylinderGeometry(0.05, 0.05, 1.55, 8), [Math.cos(a) * 1.08, 1.1, Math.sin(a) * 1.08]);
+        }
+        for (const z of [-0.9, 0.9]) {
+          add(this.metal, new THREE.CylinderGeometry(0.2, 0.2, 3.0, 12).rotateZ(Math.PI / 2), [0, 1.2, z * 1.25]);
+          for (const x of [-1.45, 1.45]) add(this.dark, new THREE.CylinderGeometry(0.29, 0.29, 0.14, 12).rotateZ(Math.PI / 2), [x, 1.2, z * 1.25]);
+        }
+        add(this.pale, new THREE.CylinderGeometry(0.62, 0.72, 0.26, 20), [0, 1.99, 0]);
+        add(this.dark, new THREE.CylinderGeometry(0.06, 0.06, 0.34, 8), [0, 2.28, 0]);
+        add(this.red, new THREE.TorusGeometry(0.34, 0.045, 8, 24).rotateX(Math.PI / 2), [0, 2.44, 0]);
+        for (const turn of [0, Math.PI / 2]) add(this.red, tiledBox(0.66, 0.04, 0.06).rotateY(turn), [0, 2.44, 0]);
+        top = 2.5; break;
+      }
       case 'generator':
-        this.box(root, [0, 0.9, 0], [2.2, 1.8, 2.2], this.metal);
-        for (const x of [-1.2, 1.2]) { const g = new THREE.CylinderGeometry(0.7, 0.7, 0.15, 16); g.rotateZ(Math.PI / 2); s.discs.push(this.mesh(root, g, glow, [x, 1.0, 0])); }
-        this.box(root, [0, 1.9, 0], [1.6, 0.2, 1.6], this.pale); top = 2.4; break;
+        add(this.hazard, tiledBox(2.5, 0.14, 2.5), [0, 0.07, 0]);
+        add(this.olive, tiledBox(2.2, 1.65, 2.2), [0, 0.96, 0]);
+        // Radiator louvres, corner posts and an exhaust stack.
+        for (const z of [-1.12, 1.12]) for (let n = 0; n < 6; n++) add(this.dark, tiledBox(1.5, 0.08, 0.06), [0, 0.55 + n * 0.17, z]);
+        for (const x of [-1.1, 1.1]) for (const z of [-1.1, 1.1]) add(this.dark, tiledBox(0.14, 1.75, 0.14), [x, 1.0, z]);
+        for (const x of [-1.2, 1.2]) { const g = new THREE.CylinderGeometry(0.62, 0.62, 0.15, 24); g.rotateZ(Math.PI / 2); s.discs.push(this.mesh(root, g, glow, [x, 1.0, 0]));
+          add(this.dark, new THREE.TorusGeometry(0.7, 0.07, 8, 28).rotateY(Math.PI / 2), [x, 1.0, 0]); }
+        add(this.pale, tiledBox(1.6, 0.2, 1.6), [0, 1.9, 0]);
+        add(this.dark, new THREE.CylinderGeometry(0.13, 0.13, 0.7, 12), [0.55, 2.3, 0.55]);
+        add(this.metal, new THREE.CylinderGeometry(0.19, 0.19, 0.08, 12), [0.55, 2.66, 0.55]);
+        top = 2.7; break;
       case 'tower':
-        this.box(root, [0, 0.15, 0], [2.4, 0.3, 2.4], this.metal);
-        this.box(root, [0, 3.0, 0], [0.6, 6, 0.6], this.pale);
-        { const dish = new THREE.ConeGeometry(0.9, 0.5, 16, 1, true); dish.rotateZ(-Math.PI / 2); this.mesh(root, dish, this.metal, [0.75, 5.2, 0]); }
-        this.box(root, [0, 6.15, 0], [0.3, 0.3, 0.3], glow); top = 6.6; break;
+        add(this.hazard, tiledBox(2.4, 0.14, 2.4), [0, 0.07, 0]);
+        add(this.dark, tiledBox(1.7, 0.2, 1.7), [0, 0.24, 0]);
+        add(this.pale, tiledBox(0.3, 6, 0.3), [0, 3.0, 0]);
+        // Lattice mast: four legs with ring braces every metre.
+        for (const x of [-0.34, 0.34]) for (const z of [-0.34, 0.34]) add(this.metal, tiledBox(0.08, 5.6, 0.08), [x, 3.0, z]);
+        for (let n = 0; n < 6; n++) {
+          const y = 0.8 + n * 0.98;
+          for (const side of [-0.34, 0.34]) { add(this.metal, tiledBox(0.76, 0.06, 0.06), [0, y, side]); add(this.metal, tiledBox(0.06, 0.06, 0.76), [side, y, 0]); }
+        }
+        { const dish = new THREE.ConeGeometry(0.9, 0.5, 24, 1, true); dish.rotateZ(-Math.PI / 2); this.mesh(root, dish, this.pale, [0.85, 5.2, 0]); }
+        add(this.red, tiledBox(0.46, 0.3, 0.46), [0, 5.9, 0]);
+        this.box(root, [0, 6.2, 0], [0.3, 0.3, 0.3], glow); top = 6.6; break;
       case 'beacon':
-        this.box(root, [0, 0.1, 0], [1.6, 0.2, 1.6], this.metal);
-        this.box(root, [0, 1.8, 0], [0.4, 3.2, 0.4], this.pale);
+        add(this.hazard, tiledBox(1.6, 0.14, 1.6), [0, 0.07, 0]);
+        add(this.olive, tiledBox(0.8, 0.5, 0.8), [0, 0.38, 0]);
+        add(this.pale, new THREE.CylinderGeometry(0.14, 0.2, 3.0, 14), [0, 2.0, 0]);
+        for (const y of [1.2, 2.2, 3.1]) add(this.dark, new THREE.CylinderGeometry(0.23, 0.23, 0.12, 14), [0, y, 0]);
+        add(this.dark, new THREE.CylinderGeometry(0.3, 0.24, 0.14, 14), [0, 3.6, 0]);
         { const torus = new THREE.TorusGeometry(0.6, 0.06, 8, 24); torus.rotateX(Math.PI / 2); s.strobe = this.mesh(root, torus, glow, [0, 3.4, 0]); }
         { const r = stage.extractRadius ?? 8; s.ringMat = this.overlay(COLOR.amber, OVERLAY_OPACITY.ring, -1);
           const ring = new THREE.RingGeometry(Math.max(0.5, r - 0.35), r, 48); ring.rotateX(-Math.PI / 2); s.ring = this.mesh(root, ring, s.ringMat, [0, Math.floor(o.y) - o.y + OVERLAY_INSET, 0]); s.ring.visible = false; }
         top = 3.9; break;
       default: // 'core': the reactor stack
-        this.box(root, [0, 0.22, 0], [2.8, 0.44, 2.8], this.metal);
-        this.box(root, [0, 1.7, 0], [1.7, 2.8, 1.7], glow);
-        for (const x of [-1.15, 1.15]) for (const z of [-1.15, 1.15]) this.box(root, [x, 1.8, z], [0.35, 3.6, 0.35], this.pale);
-        this.box(root, [0, 3.4, 0], [2.8, 0.4, 2.8], this.metal);
+        add(this.hazard, tiledBox(2.8, 0.18, 2.8), [0, 0.09, 0]);
+        add(this.dark, tiledBox(2.55, 0.26, 2.55), [0, 0.31, 0]);
+        this.mesh(root, new THREE.CylinderGeometry(0.82, 0.82, 2.8, 24), glow, [0, 1.7, 0]);
+        // Containment rings and rods keep the glow readable between them.
+        for (const y of [0.6, 1.3, 2.1, 2.9]) add(this.metal, new THREE.CylinderGeometry(0.93, 0.93, 0.15, 24), [0, y, 0]);
+        for (let i = 0; i < 6; i++) {
+          const a = i * Math.PI / 3;
+          add(this.dark, new THREE.CylinderGeometry(0.055, 0.055, 2.8, 8), [Math.cos(a) * 0.93, 1.7, Math.sin(a) * 0.93]);
+        }
+        for (const x of [-1.15, 1.15]) for (const z of [-1.15, 1.15]) {
+          add(this.pale, tiledBox(0.3, 3.2, 0.3), [x, 1.8, z]);
+          add(this.dark, tiledBox(0.42, 0.22, 0.42), [x, 0.52, z]);
+        }
+        add(this.metal, tiledBox(2.8, 0.4, 2.8), [0, 3.4, 0]);
         this.box(root, [0, 3.68, 0], [1.8, 0.16, 1.8], glow); top = 4.2;
     }
+    this.flush(root, parts);
     s.label = this.label(stage.name ?? o.name ?? 'OBJECTIVE', [o.x, o.y + top + 1.2, o.z], 0x66ffdc, 3);
     if (stage.supply) {
       const p = stage.supply, supply = new THREE.Group(); supply.position.set(p.x, p.y, p.z); this.group.add(supply);
-      this.box(supply, [0, 0.5, 0], [2, 1, 1.5], this.metal);
-      s.supplyGlow = this.material(0x45716c, 0x102b29); this.box(supply, [0, 1.1, 0], [1.7, 0.2, 1.2], s.supplyGlow);
+      const kit = new Map(), add = this.collect(kit);
+      // An olive field locker on skids: lid, straps, latches, corner guards and a stencil.
+      for (const z of [-0.55, 0.55]) add(this.dark, tiledBox(2.0, 0.12, 0.2), [0, 0.06, z]);
+      add(this.olive, tiledBox(1.9, 0.72, 1.4), [0, 0.48, 0]);
+      add(this.olive, tiledBox(1.98, 0.2, 1.48), [0, 0.95, 0]);
+      add(this.dark, tiledBox(1.94, 0.05, 1.44), [0, 0.84, 0]);
+      for (const x of [-0.62, 0.62]) add(this.dark, tiledBox(0.12, 0.96, 1.52), [x, 0.57, 0]);
+      for (const x of [-0.95, 0.95]) for (const z of [-0.7, 0.7]) add(this.metal, tiledBox(0.11, 0.95, 0.11), [x, 0.58, z]);
+      for (const z of [-0.76, 0.76]) for (const x of [-0.35, 0.35]) add(this.pale, tiledBox(0.14, 0.18, 0.05), [x, 0.82, z]);
+      for (const x of [-0.99, 0.99]) add(this.dark, tiledBox(0.07, 0.09, 0.55), [x, 0.64, 0]);
+      for (const [z, turn] of [[0.706, 0], [-0.706, Math.PI]]) add(this.stencil, new THREE.PlaneGeometry(0.98, 0.37).rotateY(turn), [0, 0.45, z]);
+      this.flush(supply, kit);
+      s.supplyGlow = this.material(0x45716c, 0x102b29); this.box(supply, [0, 1.09, 0], [0.9, 0.08, 0.9], s.supplyGlow);
+      for (const z of [-0.6, 0.6]) this.box(supply, [0, 1.08, z], [1.6, 0.05, 0.06], s.supplyGlow);
       s.supplyLabel = this.label('SUPPLY', [p.x, p.y + 3.2, p.z], 0x83f0dd, 3.5);
     }
     const z = stage.buildZone;
@@ -97,6 +161,18 @@ export class BastionWorld {
     this.materials.push(m); return m;
   }
   material(color, emissive = 0) { const m = new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: 0.8, roughness: 0.55, metalness: 0.4 }); this.materials.push(m); return m; }
+  painted(color, map, metalness = 0.45) {
+    const m = new THREE.MeshStandardMaterial({ color, map, roughness: 0.62, metalness }); this.materials.push(m); return m;
+  }
+  /** Gathers static detail by material; `flush` draws each group as one mesh. */
+  collect(parts) {
+    return (material, geometry, pos) => {
+      geometry.translate(...pos);
+      if (!parts.has(material)) parts.set(material, []);
+      parts.get(material).push(geometry);
+    };
+  }
+  flush(parent, parts) { for (const [material, list] of parts) this.mesh(parent, mergeParts(list), material, [0, 0, 0]); }
   mesh(parent, geometry, material, pos) { this.geometries.push(geometry); const mesh = new THREE.Mesh(geometry, material); mesh.position.set(...pos); parent.add(mesh); return mesh; }
   box(parent, pos, size, material) { return this.mesh(parent, new THREE.BoxGeometry(...size), material, pos); }
   label(text, pos, color, width) {

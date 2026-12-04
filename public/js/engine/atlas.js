@@ -21,7 +21,7 @@ import {
 } from '../../../shared/world/blocks.js';
 import {
   MEADOW, DRY_GRASS, FIELD_WHEAT, MUD, SCORCHED_EARTH, GRAVEL, PINE_NEEDLES, PINE_LEAVES,
-  BIRCH_LOG, WHITE_PLASTER, TERRACOTTA_ROOF, COBBLE_WALL, TIMBER, CORRUGATED_STEEL, SOOT_BRICK,
+  BIRCH_LOG, WHITE_PLASTER, TERRACOTTA_ROOF, COBBLE_WALL, TIMBER, CORRUGATED_STEEL, SOOT_BRICK, MOLTEN,
 } from '../../../shared/world/blocks.js';
 
 export const ATLAS_SIZE = 256;
@@ -69,6 +69,9 @@ export const TILE = {
   // desert sand (SAND), cream cap-rock bands (DUST_SANDSTONE) and grey-green
   // sage scrub and palm fronds (LEAVES).
   REDROCK_STRATA: 115, REDROCK_SAND: 116, REDROCK_BAND: 117, REDROCK_SAGE: 118,
+  // Caldera: glowing crust, and its per-map STONE and CONCRETE remaps
+  // (STONE keeps hexagonal plates on top and vertical prisms on its sides).
+  MOLTEN: 119, BASALT: 120, ASH_PAVING: 121, BASALT_COLUMN: 122,
 };
 
 /** Deterministic integer wobble -> 0..k-1. The atlas' only "randomness". */
@@ -703,6 +706,83 @@ function mcPortal(x, y) {
   return [r, g, b, 196];
 }
 
+// Caldera's volcanic ground. Plates are the cells of a few fixed seeds on a
+// wrapping tile; the seam is where the two nearest seeds are equally far.
+const PLATE_SEEDS = [[2, 2], [9, 1], [14, 6], [6, 7], [1, 11], [11, 11], [7, 14]];
+function plateAt(x, y) {
+  let first = Infinity, second = Infinity, id = 0;
+  PLATE_SEEDS.forEach(([sx, sy], i) => {
+    const dx = Math.min(Math.abs(x - sx), 16 - Math.abs(x - sx));
+    const dy = Math.min(Math.abs(y - sy), 16 - Math.abs(y - sy));
+    const d = Math.hypot(dx, dy);
+    if (d < first) { second = first; first = d; id = i; } else if (d < second) second = d;
+  });
+  return { seam: second - first, id };
+}
+
+/** Dark basalt seen from above: charcoal plates, black joints, grey vesicles. */
+function basalt(x, y) {
+  const { seam, id } = plateAt(x, y);
+  const g = (dustGrain(x, y, 201, 11) - 5) >> 1;
+  const v = seam < 0.7 ? 62 + g : 84 + (id % 3) * 4 + g + (dustGrain(x, y, 202, 29) < 2 ? 9 : 0);
+  return dustColor([v + 5, v, v - 1], 0);
+}
+
+/** Trodden ash paving: warm mid-grey grit, a step lighter than the basalt. */
+function ashPaving(x, y) {
+  const g = dustGrain(x, y, 203, 13) - 6;
+  const patch = dustGrain(x >> 2, y >> 2, 204, 9) - 4;
+  const grit = dustGrain(x, y, 205, 31) < 2 ? -22 : 0;
+  return dustColor([120, 108, 98], g + patch + grit);
+}
+
+/**
+ * Columnar basalt seen from the side: four weathered upright prisms, each
+ * lighter on its left arris and shaded towards its right. Joints run the full
+ * height, so stacked blocks read as tall columns; two prisms carry a fracture.
+ */
+const PRISMS = [
+  { x: 0, w: 5, tone: 116, crack: 11 }, { x: 5, w: 4, tone: 107, crack: null },
+  { x: 9, w: 5, tone: 112, crack: 4 }, { x: 14, w: 2, tone: 104, crack: null },
+];
+function basaltColumn(x, y) {
+  const prism = PRISMS.findLast((p) => x >= p.x);
+  const u = x - prism.x;
+  const g = dustGrain(x, y, 207, 15) - 7;
+  let v = prism.tone + g + (dustGrain(x >> 1, y >> 2, 208, 5) - 2) * 3;
+  if (u === 0) v = 78 + (g >> 1);
+  else if (u === 1) v += 7;
+  else if (u === prism.w - 1) v -= 7;
+  // A broken, one-pixel-jittered fracture rather than a ruled course line.
+  if (u && prism.crack !== null && y === prism.crack + (u > 2 ? 1 : 0)) v -= 22;
+  if (dustGrain(x, y, 212, 31) < 2) v += 12; // grey vesicles
+  return dustColor([v + 5, v, v - 3], 0);
+}
+
+/** Smooth value noise over a lattice that wraps with the tile, 0..1. */
+function lavaNoise(x, y, cells, salt) {
+  const k = TILE_PX / cells;
+  const x0 = Math.floor(x / k), y0 = Math.floor(y / k), fx = x / k - x0, fy = y / k - y0;
+  const at = (i, j) => dustGrain(i % cells, j % cells, salt, 1000) / 999;
+  const top = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * fx;
+  const bottom = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * fx;
+  return top + (bottom - top) * fy;
+}
+
+/** Heat levels (about the 30th, 50th and 84th percentile of the noise). */
+const MOLTEN_HEAT = Object.freeze({ rim: 0.43, melt: 0.49, hot: 0.62 });
+
+/** Lava: irregular dark cooled rafts floating in a hot orange melt. */
+function molten(x, y) {
+  const heat = lavaNoise(x, y, 4, 209) * 0.7 + lavaNoise(x, y, 8, 210) * 0.3;
+  const g = dustGrain(x, y, 206, 13) - 6;
+  // Kept deep: the terrain shader adds this colour again as HDR emission.
+  if (heat > MOLTEN_HEAT.hot) return dustColor([244, 142, 22], g);
+  if (heat > MOLTEN_HEAT.melt) return dustColor([214, 82, 8], g * 2);
+  if (heat > MOLTEN_HEAT.rim) return dustColor([138, 34, 6], g);
+  return dustColor([54, 24, 20], g);
+}
+
 /** Tile-id -> painter registry. Keys are TILE slot values. */
 // Leith Waterworld: glazed pool tiles, small white deck tiles, beige ceramic
 // floors and the glossy plastic flumes.
@@ -1182,6 +1262,10 @@ export const TILE_PAINTERS = Object.freeze({
   [TILE.TIMBER]: timber,
   [TILE.CORRUGATED_STEEL]: corrugatedSteel,
   [TILE.SOOT_BRICK]: sootBrick,
+  [TILE.MOLTEN]: molten,
+  [TILE.BASALT]: basalt,
+  [TILE.ASH_PAVING]: ashPaving,
+  [TILE.BASALT_COLUMN]: basaltColumn,
 });
 
 // ------------------------------------------------------------- face mapping
@@ -1286,6 +1370,7 @@ export const DEFAULT_BLOCK_TILES = Object.freeze({
   [TIMBER]: { top: TILE.WOOD_RINGS, bottom: TILE.WOOD_RINGS, side: TILE.TIMBER },
   [CORRUGATED_STEEL]: { all: TILE.CORRUGATED_STEEL },
   [SOOT_BRICK]: { all: TILE.SOOT_BRICK },
+  [MOLTEN]: { all: TILE.MOLTEN },
   ...MC_BLOCK_TILES,
   // Ghost blocks look exactly like the material they imitate.
   ...Object.fromEntries(Object.entries(MC_GHOST_SOLID).map(([ghost, solid]) => [ghost, MC_BLOCK_TILES[solid]])),
@@ -1313,7 +1398,13 @@ export const MAP_SURFACES = Object.freeze({
   reactor: Object.freeze({ remap: Object.freeze({ [TILE.BEDROCK]: TILE.ARMOR_CONCRETE }), boundary: true, pilasterEvery: 8 }),
   causeway: Object.freeze({ remap: Object.freeze({ [TILE.BEDROCK]: TILE.ARMOR_CONCRETE }), boundary: true, pilasterEvery: 8 }),
   killhouse: Object.freeze({ remap: null, boundary: true, pilasterEvery: 0 }),
-  caldera: Object.freeze({ remap: null, boundary: true, pilasterEvery: 0 }),
+  // Volcanic ground: STONE reads as columnar basalt and CONCRETE as trodden
+  // ash, on the floor, structures and lava-cut boundary alike (looks only).
+  // `sides` re-skins vertical faces after the remap.
+  caldera: Object.freeze({
+    remap: Object.freeze({ [TILE.STONE]: TILE.BASALT, [TILE.CONCRETE]: TILE.ASH_PAVING }),
+    sides: Object.freeze({ [TILE.BASALT]: TILE.BASALT_COLUMN }), boundary: true, pilasterEvery: 0,
+  }),
   // The METAL shell (parapet and the cells behind wall kelp) reads as reef
   // rock; GLASS drops the global streaked pane for a clean one. Safe while the
   // map authors no METAL inside the reef (tools/bikini-bottom-test.mjs).
@@ -1396,7 +1487,7 @@ const NO_RING_DARKEN = new Set([
   TILE.MEADOW_TOP, TILE.MEADOW_SIDE, TILE.DRY_GRASS_TOP, TILE.DRY_GRASS_SIDE, TILE.FIELD_WHEAT_TOP,
   TILE.FIELD_WHEAT_SIDE, TILE.MUD, TILE.SCORCHED_EARTH, TILE.GRAVEL, TILE.PINE_NEEDLES, TILE.PINE_LEAVES,
   TILE.BIRCH_LOG_SIDE, TILE.BIRCH_LOG_TOP, TILE.WHITE_PLASTER, TILE.TERRACOTTA_ROOF, TILE.COBBLE_WALL,
-  TILE.TIMBER, TILE.CORRUGATED_STEEL, TILE.SOOT_BRICK,
+  TILE.TIMBER, TILE.CORRUGATED_STEEL, TILE.SOOT_BRICK, TILE.MOLTEN, TILE.BASALT, TILE.ASH_PAVING, TILE.BASALT_COLUMN,
   // Redrock's strata, sand, cap rock and sage are natural surfaces too.
   TILE.REDROCK_STRATA, TILE.REDROCK_SAND, TILE.REDROCK_BAND, TILE.REDROCK_SAGE,
   ...Object.entries(TILE).filter(([name]) => name.startsWith('MC_')).map(([, slot]) => slot),
