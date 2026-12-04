@@ -167,7 +167,9 @@ function makePixelStarGeometry() {
 }
 
 export class ImpactFX {
-  constructor(scene, camera, worldGetBlockFn, mapId = null) {
+  /** `rim`: the map's drawn shell rim; hits on its hidden courses throw no debris into the open air. */
+  constructor(scene, camera, worldGetBlockFn, mapId = null, rim = null) {
+    this.rim = rim;
     // The map's tile remap, so fragments match what the terrain actually draws.
     this.remap = mapSurface(mapId).remap;
     this.scene = scene;
@@ -414,7 +416,7 @@ export class ImpactFX {
    * like Minecraft's 4x4x4 break shower. Metal and glass add two contact glints.
    */
   mine(ev) {
-    if (this._disposed) return;
+    if (this._disposed || this.rim?.hides(ev.x, ev.y, ev.z)) return;
     const material = pickaxeMaterial(ev.from);
     const tint = debrisTint(ev.from, ev.ny > 0 ? 2 : ev.ny < 0 ? 3 : 0, this.remap);
     const broken = ev.progress >= 1;
@@ -479,7 +481,7 @@ export class ImpactFX {
 
   /** Debris follows exactly the cells removed by the persistent chunk mesh. */
   chipBlock(ev) {
-    if (this._disposed || this.getBlockFn(ev.x, ev.y, ev.z) !== ev.v) return;
+    if (this._disposed || this.getBlockFn(ev.x, ev.y, ev.z) !== ev.v || this.rim?.hides(ev.x, ev.y, ev.z)) return;
     const cells = removedDamageCells(ev.x, ev.y, ev.z, ev.previousProgress || 0, ev.progress);
     for (const [x, y, z] of cells) {
       this.spawnParticles(ev.x + x, ev.y + y, ev.z + z, 1,
@@ -491,6 +493,7 @@ export class ImpactFX {
   }
 
   explodeBlock(x, y, z, blockId) {
+    if (this.rim?.hides(x, y, z)) return;
     const tint = debrisTint(blockId, 0, this.remap);
     this.spawnParticles(
       x + 0.5, y + 0.5, z + 0.5,

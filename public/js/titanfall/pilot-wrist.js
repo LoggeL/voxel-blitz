@@ -138,10 +138,10 @@ const faceClass = face => face ? `${face.tone}|${face.glyph}|${face.label}|${fac
  * its anchor (0.05 m off the face) at least the release distance from the chest, and the pull's line from the head
  * clear (grappleLineClear). `body` is the feet position (default: `EYE_HEIGHT` under the eye).
  */
-export function grappleInRange(solidAt, origin, dir, body = null, rules = PILOT_RULES.grapple) {
+export function grappleInRange(solidAt, origin, dir, body = null, rules = PILOT_RULES.grapple, hidden = null) {
   if (typeof solidAt !== 'function' || !origin || !dir) return false;
   const hit = raycastVoxels(solidAt, origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, rules.range);
-  if (!hit || hit.t > rules.range || hit.t <= 0.3) return false;
+  if (!hit || hit.t > rules.range || hit.t <= 0.3 || hidden?.(hit.x, hit.y, hit.z)) return false;
   const len = Math.hypot(dir.x, dir.y, dir.z) || 1, pad = 0.05;
   const anchor = [origin.x + dir.x / len * hit.t + hit.nx * pad, origin.y + dir.y / len * hit.t + hit.ny * pad,
     origin.z + dir.z / len * hit.t + hit.nz * pad];
@@ -380,9 +380,13 @@ function buildOffHand() {
 }
 
 export class PilotWrist {
-  /** `solidAt(x, y, z)`: the client world for IN RANGE (omit to drive it from update's `inRange`). */
-  constructor({ solidAt = null } = {}) {
+  /**
+   * `solidAt(x, y, z)`: the client world for IN RANGE (omit to drive it from update's `inRange`);
+   * `hidden(x, y, z)`: solid cells the map does not draw, which the hook refuses.
+   */
+  constructor({ solidAt = null, hidden = null } = {}) {
     this.solidAt = solidAt;
+    this.hidden = hidden;
     this.rig = null;
     this.show = false;
     this.face = null;
@@ -463,7 +467,7 @@ export class PilotWrist {
         const cp = Math.cos(aim.shotPitch);
         _axis.set(-Math.sin(aim.shotYaw) * cp, Math.sin(aim.shotPitch), -Math.cos(aim.shotYaw) * cp);
       } else camera.getWorldDirection(_axis);
-      this.inRange = grappleInRange(this.solidAt, _wrist, _axis, aim?.pos ?? null);
+      this.inRange = grappleInRange(this.solidAt, _wrist, _axis, aim?.pos ?? null, undefined, this.hidden);
     }
     if (!this.show) return;
     const face = wristFace(tactical, { inRange: this.inRange, touch, compact: this.compact });

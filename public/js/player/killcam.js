@@ -215,14 +215,15 @@ export class Killcam {
     const first = replaySubject(clip, sampleKillcam(clip, this.replayStart, this.replayStart));
     const at = first?.kind === 'seat' ? first.row : first?.target;
     if (at && [at.x, at.z].every(Number.isFinite)) this.worldview?.setViewPosition?.({ x: at.x, y: at.y, z: at.z });
-    this.tracers = new TracerFX(this.group, this.getBlock, () => {});
+    const rim = this.worldview?.rim ?? null;
+    this.tracers = new TracerFX(this.group, rim ? rim.wrap(this.getBlock) : this.getBlock, () => {});
     // Replayed discs steer home toward their owner's sampled position (the killer's too).
     this.projectiles = new ProjectileFX(this.group, this.getBlock, { camera: this.camera,
       getEntityPosition: (id) => {
         const player = this.sample?.players?.get(String(id));
         return player ? { x: player.x, y: player.y, z: player.z } : this.roster?.positionOf(id) || null;
       } });
-    this.impacts = new ImpactFX(this.group, this.camera, this.getBlock, this.mapId);
+    this.impacts = new ImpactFX(this.group, this.camera, this.getBlock, this.mapId, rim);
     // Recorded collapses: the replay terrain and the events advance together, so no proxies.
     const chunkStore = this.worldview?.chunkStore;
     if (chunkStore && this.worldview.dimensions) {

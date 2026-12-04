@@ -64,6 +64,12 @@ Any post shader failure falls back to direct rendering for good
   distant voxel shell are built in `ready()` after those chunks; their load-time
   scans read the raw voxel array, and the shell only sweeps the layers that hold
   drawn cells in each 16 m record.
+- **Arena shell rim** (`shared/world/boundary-rim.js`): the perimeter shell
+  stays solid to the ceiling for containment, but only its lower 6-12 m are
+  drawn; the courses above are left out of the meshes and the light bake so the
+  sky and backdrop show. Cosmetic impacts skip hidden cells and the Titanfall
+  grapple refuses them. `boundary-dressing.js` puts coping on the rim, plus a
+  chain-link security fence (not on LOW), a guard rail or Citadel capstones.
 
 ## Voxel light volume
 

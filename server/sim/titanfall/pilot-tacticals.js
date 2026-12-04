@@ -5,7 +5,8 @@
  *
  * - GRAPPLE: 2 charges, each recharging in `recharge` s (readyAt = the next
  *   charge). The hook is an eye ray of `range` m onto a solid voxel or a titan
- *   hull; the pull itself is pilot movement (`p.pilot.grapple`, shared/pilot-movement.js),
+ *   hull (never a shell course above the drawn rim, which looks like open sky);
+ *   the pull itself is pilot movement (`p.pilot.grapple`, shared/pilot-movement.js),
  *   predicted by the client from the `tf[6]` anchor. A titan anchor follows its hull.
  * - STIM: `seconds` of ×speedMul speed and regen without delay at `regen` hp/s;
  *   cooldown counted from activation.
@@ -17,6 +18,7 @@
 import { TITAN_PILOT_TACTICALS, TITANFALL_PLAYER_FLAGS, isTitanType } from '../../../shared/titan-contract.js';
 import { PILOT_RULES, createPilotState, resetPilotMotion, pilotJumpSeq, grappleLineClear } from '../../../shared/pilot-movement.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
+import { boundaryRim } from '../../../shared/world/boundary-rim.js';
 import { noteExposure } from './perception.js';
 
 const G = PILOT_RULES.grapple, STIM = PILOT_RULES.stim, CLOAK = PILOT_RULES.cloak, REGEN = PILOT_RULES.regen;
@@ -49,7 +51,8 @@ export function grappleTarget(policy, p) {
     Number.isFinite(p.eyeZ) ? p.eyeZ : p.z];
   if (!finiteVec(origin)) return null;
   const voxel = raycastVoxels(solidAt, origin[0], origin[1], origin[2], dir[0], dir[1], dir[2], G.range);
-  let best = voxel && voxel.t <= G.range && voxel.t > 0.3 ? { t: voxel.t, normal: [voxel.nx, voxel.ny, voxel.nz], vehicle: null } : null;
+  const unseen = voxel && boundaryRim(policy.engine.mapMeta?.id)?.hides(voxel.x, voxel.y, voxel.z);
+  let best = voxel && !unseen && voxel.t <= G.range && voxel.t > 0.3 ? { t: voxel.t, normal: [voxel.nx, voxel.ny, voxel.nz], vehicle: null } : null;
   const hull = policy.engine?.vehicles?.rayHit?.(origin, dir, best ? best.t : G.range, p.vehicleId ?? null);
   if (hull && isTitanType(hull.vehicle?.type) && hull.vehicle.hp > 0 && hull.distance > 0.3 && (!best || hull.distance < best.t)) {
     best = { t: hull.distance, normal: [-dir[0], -dir[1], -dir[2]], vehicle: hull.vehicle };

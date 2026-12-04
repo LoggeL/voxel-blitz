@@ -71,7 +71,7 @@ export class Effects {
   constructor(scene, camera, worldGetBlockFn, {
     getEntityPosition = null, onBounce = null, onGlaiveFlip = null, onGlaiveFlight = null,
     getGlaiveSeekBodies = null, onWallImpact = null, onMineArmed = null, onStitchArrival = null,
-    mapId = null,
+    mapId = null, rim = null,
   } = {}) {
     this.scene = scene;
     this.camera = camera;
@@ -79,11 +79,14 @@ export class Effects {
     this._disposed = false;
     this._trauma = 0;
 
-    this.impacts = new ImpactFX(scene, camera, this.getBlockFn, mapId);
+    this.impacts = new ImpactFX(scene, camera, this.getBlockFn, mapId, rim);
+    // Predicted tracers fly on over the drawn rim of the shell, and rounds the
+    // authority stops in its hidden courses leave no dust or ring there.
     this.tracers = new TracerFX(
       scene,
-      this.getBlockFn,
+      rim ? rim.wrap(this.getBlockFn) : this.getBlockFn,
       (hit, local, contactPoint) => {
+        if (rim?.hides(hit.x, hit.y, hit.z)) return;
         // Callers with only a voxel and normal can still place feedback on the struck face.
         const point = contactPoint ?? [
           hit.x + 0.5 + hit.nx * 0.5,

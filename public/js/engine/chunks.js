@@ -359,6 +359,7 @@ export class ChunkStore {
    */
   constructor(scene, atlas, getBlockFn, getBlockDamage = () => 0, dimensions = DEFAULT_DIMENSIONS, {
     lightUniforms = createVoxelLightUniforms(), edgeShading = true, mapId = null, streamRange = null,
+    rim = null,
   } = {}) {
     this.dimensions = dimensions;
     this.width = Math.ceil(dimensions.sx / CHUNK_X);
@@ -374,6 +375,10 @@ export class ChunkStore {
     this.atlas = atlas;
     this.getBlock = getBlockFn;
     this.getBlockDamage = getBlockDamage;
+    // Perimeter shell cells above the drawn rim (shared/world/boundary-rim.js)
+    // are meshed as air; the boundary-skin scan still reads the whole wall.
+    this.rim = rim;
+    this.drawnBlock = rim ? rim.wrap(getBlockFn) : getBlockFn;
     // FACE_MAP aligned with the atlas sheet via the atlas' own registry, then
     // the map's own surface treatment: whole-tile remaps and boundary skins.
     const surface = mapSurface(mapId);
@@ -652,7 +657,7 @@ export class ChunkStore {
     const resolveTile = this.FACE_MAP.resolveTile;
     for (let i = 0; i + 3 < cells.length; i += 4) {
       const wx = cells[i], wy = cells[i + 1], wz = cells[i + 2], id = cells[i + 3];
-      if (id === AIR || FLUID_BUCKETS[id]) continue;
+      if (id === AIR || FLUID_BUCKETS[id] || this.rim?.hides(wx, wy, wz)) continue;
       const bucket = TRANSLUCENT.has(id) ? buckets.glass : CUTOUT.has(id) ? buckets.cutout : buckets.opaque;
       for (let f = 0; f < 6; f++) {
         const n = FACES[f].n;
@@ -788,7 +793,7 @@ export class ChunkStore {
     // store's out-of-range wall must not darken shoreline AO or cull the
     // outer faces an outside camera (spectator, captures) can see.
     const { sx: SX, sz: SZ } = this.dimensions;
-    const store = this.getBlock, hidden = this.hidden, SXZ = SX * SZ;
+    const store = this.drawnBlock, hidden = this.hidden, SXZ = SX * SZ;
     const inner = hidden.size
       ? (x, y, z) => (y >= 0 && hidden.has(x + SX * z + SXZ * y) ? AIR : store(x, y, z))
       : store;

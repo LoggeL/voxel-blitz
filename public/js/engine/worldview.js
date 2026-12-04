@@ -27,6 +27,8 @@ import { buildMapBackdrop } from './map-backdrop.js';
 import { buildAirspaceApron } from './airspace-apron.js';
 import { mapApron } from '../../../shared/world/state.js';
 import { isBattlefieldMap } from '../../../shared/world/battlefields.js';
+import { boundaryRim } from '../../../shared/world/boundary-rim.js';
+import { BoundaryDressing } from './boundary-dressing.js';
 import { buildMapAmbience } from './map-ambience.js';
 import { buildMapSigns } from './map-signs.js';
 import { buildMapLights } from './map-lights.js';
@@ -261,11 +263,15 @@ export class WorldView {
 
     this.atlas = buildAtlas({ anisotropy: graphics.anisotropy, normals: graphics.normalMaps });
     this.lightUniforms = createVoxelLightUniforms();
+    // Arena shells are drawn only up to their rim; the hidden courses above cast
+    // no baked shade either (they stay solid for movement and projectiles).
+    this.rim = boundaryRim(meta?.id);
+    const litBlock = this.rim ? this.rim.wrap(visualBlock) : visualBlock;
     // Large worlds bake a coarse volume (2-voxel cells, 4 on Low) in a worker;
     // arena maps keep one cell per voxel. Same shaders, same program keys.
     const lightOptions = { sunDir: this.sunDir, emitters: () => this.mapLights?.emitters?.() || [], renderer };
     try {
-      this.lightVolume = new VoxelLightVolume(visualBlock, dimensions, this.largeWorld ? {
+      this.lightVolume = new VoxelLightVolume(litBlock, dimensions, this.largeWorld ? {
         ...lightOptions,
         // The raw voxels behind visualBlock (none while a replay shows other terrain).
         voxels: () => (this.replayTerrain ? null : this.store.voxels?.() ?? null), cell: largeWorldLightCell(dimensions, { tier: graphics.tier, max3DTextureSize: max3DTextureSize(renderer) }),
@@ -282,7 +288,12 @@ export class WorldView {
       edgeShading: graphics.edgeShading,
       mapId: meta?.id,
       streamRange: this.renderDistanceProfile.detail,
+      rim: this.rim,
     });
+    // Coping, security fence or guard rail on top of the drawn rim.
+    this.boundaryDressing = this.rim ? new BoundaryDressing(this.scene, this.rim, visualBlock, {
+      lightUniforms: this.lightUniforms, tier: graphics.tier,
+    }) : null;
     this.grassTufts = new GrassTufts(this.scene, visualBlock, visualDamage, dimensions, {
       density: this.largeWorld ? graphics.grassDensity * LARGE_WORLD_TUFT_DENSITY : graphics.grassDensity,
       streaming: this.largeWorld, lightUniforms: this.lightUniforms, receiveShadow: !!this.dynamicShadows,
@@ -477,6 +488,7 @@ export class WorldView {
     }
     this.farTerrain?.applyDeltas(deltas);
     this.conquest?.applyDeltas(deltas);
+    this.boundaryDressing?.applyDeltas(deltas);
     this.lightVolume.applyDeltas(deltas);
     if (deltas.length) {
       refreshLadderSupport(this.ladderVisuals, this._ladderSolid, deltas);
@@ -622,6 +634,7 @@ export class WorldView {
     this.grassTufts.dispose();
     this.bastion?.dispose();
     this.conquest?.dispose();
+    this.boundaryDressing?.dispose();
     if (this.ladderVisuals) {
       this.scene.remove(this.ladderVisuals.group);
       this.ladderVisuals.mesh.dispose();

@@ -399,7 +399,7 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
     caldera: '8454f327',
     nuketown: 'eac51fd4',
     dust2: '7efc9f29',
-    killhouse: '395d8d45',
+    killhouse: '629dc11d',
     minecraft_b5: '5516e8c9',
     waterworld: 'dab98505',
     causeway: 'fdf3f10d',

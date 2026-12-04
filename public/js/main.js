@@ -559,6 +559,7 @@ class Game {
     this.worldview.dynamicShadows?.addCasterRoot(this.liveAvatarsGroup, { coarse: true });
     this.effects = new rt.Effects(this.liveEffectsGroup, this.camera, getBlock, {
       mapId: this.mapMeta?.id,
+      rim: this.worldview.rim,
       // RIPTIDE discs home on their owner: the local body or a presented remote avatar.
       getEntityPosition: (id) => {
         if (id === this.myId) {
