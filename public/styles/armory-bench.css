@@ -122,9 +122,9 @@
 .vb-bench-weapon:hover { border-color:#5f7689; background:#172735; }
 .vb-bench-weapon[aria-pressed=true] { border-color:var(--career-accent,#ffb347); background:linear-gradient(90deg,color-mix(in srgb,var(--career-accent,#ffb347) 20%,#121e29),#121e29); color:#fff; box-shadow:inset 3px 0 var(--career-accent,#ffb347); }
 .vb-bench-weapon:focus-visible, .vb-bench-option:focus-visible, .vb-bench-factory:focus-visible { outline:2px solid var(--career-accent,#ffb347); outline-offset:2px; }
-/* the dark weapon renders are lifted off the dark card: brighter, slightly larger (their art has
-   its own margin), on a soft backlight with a grounding shadow */
-.vb-bench-weapon-icon { grid-area:icon; width:56px; height:28px; object-fit:contain; transform:scale(1.15); background:radial-gradient(ellipse closest-side,#8fabc23d,transparent); filter:brightness(1.45) contrast(1.05) drop-shadow(0 2px 2px #000c); }
+/* the weapon renders stand off the dark card: slightly larger (their art has its own margin), on a
+   soft backlight with a grounding shadow. The art is already lit; much more gain would clip it */
+.vb-bench-weapon-icon { grid-area:icon; width:56px; height:28px; object-fit:contain; transform:scale(1.15); background:radial-gradient(ellipse closest-side,#8fabc23d,transparent); filter:brightness(1.2) drop-shadow(0 2px 2px #000c); }
 /* names wrap between words only; the mastery badge has its own row so it never squeezes them */
 .vb-bench-weapon-name { grid-area:name; min-width:0; }
 .vb-bench-word { white-space:nowrap; }

@@ -1,13 +1,19 @@
+import { existsSync } from 'node:fs';
 import { MODE_IDS, GUN_GAME_WEAPON_ORDER, WEAPON_PRICES } from '../../shared/modes.js';
 import { GRENADE_TYPE_IDS } from '../../shared/grenade-rules.js';
 import { makeSnapshot } from '../../server/protocol/snapshot.js';
-import { WEAPONS } from '../../shared/combatmath.js';
+import { WEAPONS, WEAPON_IDS } from '../../shared/combatmath.js';
 import { combatDamage } from '../../shared/combat-balance.js';
 import { ROCKET_RULES } from '../../shared/rocket-rules.js';
-import { glaiveDiscSlots, WEAPON_NAMES } from '../../public/js/ui/hud-support.js';
+import { DEPLOYABLE_ART, GRENADE_HUD_ICONS, glaiveDiscSlots, WEAPON_NAMES, weaponImagePath } from '../../public/js/ui/hud-support.js';
+import { HUD_ICON_IDS, iconSpec } from '../render-hud-icon.mjs';
 import { grenadePouchSlotFromVector } from '../../public/js/ui/grenade-pouch.js';
 
 export async function runHudContracts(ok, installGlobals) {
+  const rendered = new Set(HUD_ICON_IDS.map(id => `./assets/${iconSpec(id).file}`));
+  ok([...WEAPON_IDS.map(weaponImagePath), ...Object.values(GRENADE_HUD_ICONS), ...Object.values(DEPLOYABLE_ART)]
+    .every(path => rendered.has(path) && existsSync(new URL(`../../public/${path.slice(2)}`, import.meta.url))),
+  'every weapon, throwable and deployable icon is a render of its live model (npm run weapons:icons)');
   // HUD: just enough DOM to execute the shipped settings and scope paths.
   {
     class FakeEventTarget {
@@ -896,7 +902,7 @@ export async function runHudContracts(ok, installGlobals) {
         && card.querySelector('.vb-grenade-flash').textContent === 'NEXT · M-18 SMOKE'
         && document.getElementById('grenade-readied').classList.contains('is-visible')
         && document.getElementById('grenade-readied').textContent.includes('→ M-18 SMOKE')
-        && document.getElementById('grenade-readied').querySelector('img').src === './assets/grenades/hud/smoke.svg',
+        && document.getElementById('grenade-readied').querySelector('img').src === './assets/grenades/hud/smoke.png',
       'the card dims for an empty pouch, shakes on a denied press, and flashes NEXT plus the readied tag on auto-advance');
       hud.setState({ grenades: [0, 1, 0, 0, 1], grenadeReady: 1, grenadeType: 1, grenadePinBackAt: 1, grenadePinBackReason: 'noWall' });
       const noWallNote = document.getElementById('grenade-readied').textContent.includes('NO WALL')

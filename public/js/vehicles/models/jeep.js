@@ -2,6 +2,7 @@ import * as THREE from '../../vendor/three.module.js';
 import { VoxelPart } from '../voxel-model/dsl.js';
 import { VEHICLE_DEFS } from '../../../../shared/vehicle-defs.js';
 import { blueprint, createKit, buildSeatAnchors, buildMounts, lightAnchor, finishModel } from './common.js';
+import { JEEP_WHEEL } from '../jeep-cockpit.js';
 
 export const JEEP_WHEELS = Object.freeze([
   { x: -0.94, z: -1.18, front: true }, { x: 0.94, z: -1.18, front: true },
@@ -91,9 +92,10 @@ function buildParts(type = 'jeep') {
   cushion([0.4, seats['front-passenger'][1], 0.0]);
   hull.box([-0.8, 0.8, 1.2], [-0.2, seats['rear-left'][1] - 0.15, 1.6], 'seat');
   hull.box([-0.8, seats['rear-left'][1] - 0.15, 1.6], [-0.2, seats['rear-left'][1] + 0.35, 1.8], 'seat');
-  // Roll cage: a hoop behind the front seats, a rear hoop and side rails. Its
-  // own part: the side rails run at seated eye height, so from the local
-  // first-person seats it folds away like the windscreen.
+  // Roll cage: a hoop behind the front seats, a rear hoop and side rails, and
+  // the two antenna posts at the rear corners. Its own part: the side rails run
+  // at seated eye height and the posts stand beside the rear seats' heads, so
+  // from the local first-person seats it folds away like the windscreen.
   const rollcage = new VoxelPart('jeep-rollcage');
   for (const side of [-1, 1]) {
     const x0 = side < 0 ? -1.0 : 0.8, x1 = side < 0 ? -0.8 : 1.0;
@@ -102,30 +104,31 @@ function buildParts(type = 'jeep') {
     rollcage.box([x0, 1.8, -0.4], [x1, 2.0, 1.8], 'gunmetal', { tag: 'rollbar' });
   }
   rollcage.box([-0.8, 1.8, 0.4], [0.8, 2.0, 0.6], 'gunmetal', { tag: 'rollbar' });
-  rollcage.userData.priority = { rollbar: 60 };
+  for (const side of [-1, 1]) {
+    for (let y = 1.4; y < 2.4; y += 0.2) rollcage.box([side < 0 ? -1.0 : 0.8, y, 1.8], [side < 0 ? -0.8 : 1.0, y + 0.2, 2.0], 'dark', { tag: 'antenna' });
+  }
+  rollcage.userData.priority = { rollbar: 60, antenna: 20 };
   // The pintle post on the rear bed and the gunner's standing plate behind it.
   hull.box([pintle.pivot[0] - 0.2, 0.8, pintle.pivot[2] - 0.2], [pintle.pivot[0] + 0.2, 1.0, pintle.pivot[2] + 0.2], 'gunmetal');
   hull.box([pintle.pivot[0] - 0.1, 1.0, pintle.pivot[2] - 0.1], [pintle.pivot[0] + 0.1, 1.9, pintle.pivot[2] + 0.1], 'gunmetal');
   hull.box([-0.2, 0.8, 0.8], [0.2, 0.9, 1.4], 'dark');
-  // Radio set and two antenna whips at the rear corners.
+  // Radio set (its antennas stand with the roll cage below).
   hull.box([0.4, 0.8, 1.4], [0.8, 1.2, 1.8], 'drab');
   // AT jeep: two spare TOW rounds stowed in a rack beside the gunner.
   if (type === 'jeep_at') {
     hull.box([0.4, 0.8, 0.4], [0.8, 1.0, 1.4], 'drab');
     hull.box([0.4, 1.0, 0.4], [0.8, 1.2, 0.6], 'warhead');
   }
-  for (const side of [-1, 1]) {
-    for (let y = 1.4; y < 2.4; y += 0.2) hull.box([side < 0 ? -1.0 : 0.8, y, 1.8], [side < 0 ? -0.8 : 1.0, y + 0.2, 2.0], 'dark', { tag: 'antenna' });
-  }
   // Air recognition: the whole bonnet top in the team colour, roundel on it.
   hull.skin([-0.8, 1.2, -1.8], [0.8, 1.4, -0.6], 'recog', { normal: [0, 1, 0], where: material => material === 'panel' });
   hull.roundel([0, 1.4, -1.2], 0.42, [0, 1, 0]);
-  hull.userData.priority = { hood: 80, tailgate: 50, spare: 70, jerrycan: 40, antenna: 20,
+  hull.userData.priority = { hood: 80, tailgate: 50, spare: 70, jerrycan: 40,
     'fender-front-left': 45, 'fender-front-right': 45, 'fender-rear-left': 45, 'fender-rear-right': 45 };
 
   // Steering wheel (spins with the steer input).
-  const steering = new VoxelPart('jeep-steering', { pivot: [-0.4, 1.5, -0.3] });
-  steering.box([-0.6, 1.4, -0.4], [-0.2, 1.6, -0.2], 'dark');
+  const [sx, sy, sz] = JEEP_WHEEL.pivot;
+  const steering = new VoxelPart('jeep-steering', { pivot: [sx, sy, sz], grid: [0, sy - 0.1, sz - 0.1] });
+  steering.box([sx - 0.2, sy - 0.1, sz - 0.1], [sx + 0.2, sy + 0.1, sz + 0.1], 'dark');
 
   // Pintle: swivel ring (yaw) and the .50 HMG with its gun shield, ammo can
   // and spade grips (pitch).
@@ -178,15 +181,21 @@ export function makeJeepModel(options = {}, type = 'jeep') {
   kit.part(rollcage, parts.rollcage);
   const steering = kit.node(body, 'steering-wheel', parts.steering.pivot);
   kit.part(steering, parts.steering);
-  steering.rotation.x = -0.6;
+  steering.rotation.x = JEEP_WHEEL.tilt;
   const pintle = VEHICLE_DEFS[type].mounts.pintle;
   const swivel = kit.node(body, 'jeep-pintle-yaw', parts.swivel.pivot);
-  kit.part(swivel, parts.swivel);
+  // Ring and weapon have nodes of their own: they sit within arm's length of the
+  // seats, so first person swaps them for the cockpit's detailed ones.
+  const firstPersonRing = kit.node(swivel, 'jeep-pintle-ring', parts.swivel.pivot);
+  kit.part(firstPersonRing, parts.swivel);
   const cradle = kit.node(swivel, 'jeep-pintle-pitch', pintle.pivot);
-  kit.part(cradle, parts.hmg);
+  const firstPersonPintle = kit.node(cradle, 'jeep-pintle-weapon', pintle.pivot);
+  kit.part(firstPersonPintle, parts.hmg);
   // The TOW round in the tube mouth: shown while the box holds one (animate railAmmo).
+  // Its shell folds away with the launcher; the node keeps saying whether one is up.
   const round = parts.round ? kit.node(cradle, 'jeep-at-round', pintle.pivot) : null;
-  if (round) kit.part(round, parts.round);
+  const roundShell = round ? kit.node(round, 'jeep-at-round-shell', pintle.pivot) : null;
+  if (roundShell) kit.part(roundShell, parts.round);
   const grips = {
     left: kit.anchor(cradle, 'pintle-grip-left', [pintle.pivot[0] - 0.14, pintle.pivot[1] - 0.05, pintle.pivot[2] + 0.28]),
     right: kit.anchor(cradle, 'pintle-grip-right', [pintle.pivot[0] + 0.14, pintle.pivot[1] - 0.05, pintle.pivot[2] + 0.28]),
@@ -195,8 +204,10 @@ export function makeJeepModel(options = {}, type = 'jeep') {
   const wheels = kit.instances(group, parts.wheel, wheelTransforms, 'jeep-wheels');
   const seatAnchors = buildSeatAnchors(kit, type, { body });
   const mounts = buildMounts(kit, type, { pintle: { yawNode: swivel, pitchNode: cradle, grips } });
-  const wheelControls = { left: kit.anchor(steering, 'steering-grip-left', [-0.57, 1.5, -0.3]),
-    right: kit.anchor(steering, 'steering-grip-right', [-0.23, 1.5, -0.3]) };
+  // Hands at a quarter to three, so the instruments read between them.
+  const [wx, wy, wz] = JEEP_WHEEL.pivot, gripX = JEEP_WHEEL.radius * Math.cos(JEEP_WHEEL.grip), gripY = JEEP_WHEEL.radius * Math.sin(JEEP_WHEEL.grip);
+  const wheelControls = { left: kit.anchor(steering, 'steering-grip-left', [wx - gripX, wy + gripY, wz]),
+    right: kit.anchor(steering, 'steering-grip-right', [wx + gripX, wy + gripY, wz]) };
   const emitters = {
     exhaust: [{ node: kit.anchor(body, 'exhaust', [0.7, 0.5, 2.0]), direction: [0.2, 0, 1] }],
     dust: JEEP_WHEELS.filter(wheel => !wheel.front).map(wheel => kit.anchor(group, 'wheel-contact', [wheel.x, 0.05, wheel.z + 0.3])),
@@ -228,7 +239,7 @@ export function makeJeepModel(options = {}, type = 'jeep') {
     const lastSpin = spin, lastSteer = steer;
     if (dt > 0 && Number.isFinite(speed)) spin = (spin - speed * dt / JEEP_WHEEL_RADIUS) % (Math.PI * 2);
     steer = Number.isFinite(visualSteer) ? Math.max(-0.6, Math.min(0.6, visualSteer)) : 0;
-    steering.rotation.z = -steer * 1.8;
+    steering.rotation.z = -steer * JEEP_WHEEL.spin;
     // Parked jeeps keep their wheel pose without re-uploading the instances.
     if (spin !== lastSpin || steer !== lastSteer) write();
   };
@@ -236,8 +247,10 @@ export function makeJeepModel(options = {}, type = 'jeep') {
     body, mounts, seatAnchors, emitters, contacts, wheels: [wheels], animate,
     turret: swivel, gun: cradle, steeringWheel: steering, wheelControls,
     floorTop: 0.8,
-    // Folded away from the local first-person seats (see VehicleView).
-    windscreen, rollcage, firstPersonHidden: [windscreen, rollcage],
+    // Folded away from the local first-person seats (see VehicleView), where
+    // jeep-cockpit.js draws its own frame, antennas, steering wheel, pintle ring and weapon.
+    windscreen, rollcage, firstPersonRing, firstPersonPintle, towRound: round,
+    firstPersonHidden: [windscreen, rollcage, steering, firstPersonRing, firstPersonPintle, ...(roundShell ? [roundShell] : [])],
   });
 }
 

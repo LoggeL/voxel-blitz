@@ -314,7 +314,7 @@ const armTicks = Math.ceil(AT_MINE_RULES.armMs / TICK) + 2;
   fx.setPreview(null);
   assert.ok(!fx.atMinePreview.group.visible);
   assert.equal(THROWABLE_NAMES.atmine, 'AT MINE');
-  assert.ok(GRENADE_HUD_ICONS.atmine.endsWith('atmine.svg'), 'kill feed and pouch icon');
+  assert.ok(GRENADE_HUD_ICONS.atmine.endsWith('atmine.png'), 'kill feed and pouch icon');
   assert.ok(grenadeRoleLine('atmine').startsWith('Floor mine'), `pouch role line: ${grenadeRoleLine('atmine')}`);
   fx.dispose?.(); late.dispose?.();
 }

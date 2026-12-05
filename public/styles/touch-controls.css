@@ -132,10 +132,13 @@
   filter: drop-shadow(0 1px 1px #0009);
 }
 .vb-touch-grenade[data-type="frag"] .vb-touch-grenade-icon { background-image: url('../assets/grenades/hud/frag.png'); }
-.vb-touch-grenade[data-type="limpet"] .vb-touch-grenade-icon { background-image: url('../assets/grenades/hud/limpet.svg'); }
+.vb-touch-grenade[data-type="limpet"] .vb-touch-grenade-icon { background-image: url('../assets/grenades/hud/limpet.png'); }
 .vb-touch-grenade[data-type="pulse"] .vb-touch-grenade-icon { background-image: url('../assets/grenades/hud/pulse.png'); }
 .vb-touch-grenade[data-type="molotov"] .vb-touch-grenade-icon { background-image: url('../assets/grenades/hud/molotov.png'); }
-.vb-touch-grenade[data-type="smoke"] .vb-touch-grenade-icon { background-image: url('../assets/grenades/hud/smoke.svg'); }
+.vb-touch-grenade[data-type="smoke"] .vb-touch-grenade-icon { background-image: url('../assets/grenades/hud/smoke.png'); }
+.vb-touch-grenade[data-type="atmine"] .vb-touch-grenade-icon { background-image: url('../assets/grenades/hud/atmine.png'); }
+.vb-touch-grenade[data-type="beacon"] .vb-touch-grenade-icon { background-image: url('../assets/grenades/hud/beacon.png'); }
+.vb-touch-grenade[data-type="sensor"] .vb-touch-grenade-icon { background-image: url('../assets/grenades/hud/sensor.png'); }
 .vb-touch-grenade-count { font: 700 10px/1 var(--font-mono, var(--font-ui)); letter-spacing: 0; }
 .vb-touch-grenade.is-held { background: #ffc36b40; border-color: #ffc36b; }
 /* Pouch: a small bag beside the grenade button; tapping opens the radial. */

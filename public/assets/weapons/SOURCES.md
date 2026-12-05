@@ -1,46 +1,29 @@
 # Weapon model references
 
-## Heavy weapon inventory illustrations
+## Item icons
 
-`hud/minigun-illustrated.png` and `hud/flamethrower-illustrated.png` were generated
-with the built-in Imagegen tool on 2026-09-08, using the existing procedural side
-renders as references. Brighter lighting and metal edge highlights make the weapons
-readable on dark inventory panels. The original model renders remain alongside them.
+Every weapon slot icon in `hud/` (including the Conquest deployables `mortar.png`,
+`fpv.png`, `ammocrate.png` and `medcrate.png`) and every throwable and gadget icon
+in `../grenades/hud/` (`*.png`) is rendered from the live game model by
+`npm run weapons:icons` (`tools/render-hud-icon.mjs`, muted headless browser): one
+studio with a warm key, cool rim, softbox environment and a light silhouette edge
+for the dark HUD panels. Re-render after any model change (`--weapon <id>` for one
+item). Guns are side profiles with the muzzle to the right; throwables, gadgets and
+deployables are three-quarter views, the deployables in the WEST olive scheme. The
+IRON PICK keeps flat pixel colour. The art is already lit for dark panels: a CSS
+`brightness()` on it stays at about 1.25 or less, more clips the highlights flat.
 
-The Chaos shop, weapon wheel, HUD and kill feed use these illustrations through
-`weaponImagePath()` in `public/js/ui/hud-support.js`. The exact prompts are stored in
-[`hud/heavy-imagegen-prompts.json`](./hud/heavy-imagegen-prompts.json).
+The ImageGen illustrations used before (`hud/*-illustrated.png`, 2026-09-08, prompts
+in [`hud/heavy-imagegen-prompts.json`](./hud/heavy-imagegen-prompts.json); the
+deployable art of 2026-10-20, prompts under `docs/design/conquest/*/icons/`) showed
+other objects than the models and are no longer used.
 
-## Conquest deployables
-
-`hud/fpv.png` (the Engineer's FPV drone) and `hud/mortar.png` (the Support's M-81
-MORTAR) were generated with gpt-image-2 through the Codex image helper on 2026-10-20
-and processed by `tools/imagegen-hud-icon.py` (alpha cleanup, fit to the launchers'
-box on 480 by 240, 256-colour quantize). They are not weapon slots: `DEPLOYABLE_ART` in
-`public/js/ui/hud-support.js` hands them to the kit wheel, the deploy-screen gadget
-toggles, the touch button and the kill feed. Prompts and the rejected alternatives are in
-`docs/design/conquest/fpv/icons/` and `docs/design/conquest/mortar/icons/`.
-
-## Model reference images
-
-The eight HUD illustrations in [`hud/`](./hud/) are the canonical visual
-references for the procedural weapon models:
-
-- `rifle.png`
-- `smg.png`
-- `shotgun.png`
-- `sniper.png`
-- `lmg.png`
-- `revolver.png`
-- `longarc.png` (side-profile render of the procedural `longarc` model, 480 px wide)
-- `rocket.png` (side-profile render of the TORCH Blender model — BULWARK
-  revision 2 — via `node tools/render-hud-icon.mjs --weapon rocket`, 480 px wide)
+## Model changes
 
 Model changes should preserve the recognizable side-profile proportions,
-materials, furniture, sights, feeding system, and muzzle treatment shown in the
-matching illustration. The same geometry is rendered in first-person and on
-remote avatars, so it must also remain fully visible in the deterministic
-weapon and avatar capture matrices.
+materials, furniture, sights, feeding system, and muzzle treatment. The same
+geometry is rendered in first-person and on remote avatars, so it must also remain
+fully visible in the deterministic weapon and avatar capture matrices.
 
 Weapon audio sources are recorded in
 [`../audio/LICENSES.md`](../audio/LICENSES.md); the GV-4 RIPTIDE (`glaive`) throw

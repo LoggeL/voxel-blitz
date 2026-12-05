@@ -1897,9 +1897,7 @@ h1.vb-title::after {
 /* ---------- S&D armory, desktop (docs/design/wave-2026-12-05/hud-4-buymenu) ----------
    The whole armory on one screen for the 10 s buy window: a 6 x 3 tile grid in digit
    order plus an inspector for the hovered, focused or key-bought weapon. */
-.vb-snd-shop .vb-buy-art { --vb-art-light: 1.85; }
-.vb-snd-shop :is(.vb-buy-art, .vb-buy-insp-art):is([data-weapon-id='glaive'], [data-weapon-id='selvedge'], [data-weapon-id='mgl']) { --vb-art-light: 1.4; }
-.vb-snd-shop :is(.vb-buy-art, .vb-buy-insp-art):is([data-weapon-id='flamethrower'], [data-weapon-id='minigun'], [data-weapon-id='bubble'], [data-weapon-id='knife']) { --vb-art-light: 1.05; }
+.vb-snd-shop .vb-buy-art { --vb-art-light: 1.2; }
 .vb-buy-dmg-bar { display: block; flex: 1; height: 5px; overflow: hidden; background: rgba(147, 160, 173, 0.18); }
 .vb-buy-dmg-bar > i { display: block; height: 100%; background: linear-gradient(90deg, #d97b0c, var(--amber-hi)); transform-origin: left; }
 
@@ -1998,7 +1996,7 @@ html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable {
 }
 html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable .vb-buy-art {
   opacity: 0.9;
-  filter: brightness(var(--vb-art-light)) saturate(0.2) drop-shadow(0 4px 3px rgba(0, 0, 0, 0.75));
+  filter: brightness(calc(var(--vb-art-light, 1.2) * 0.75)) saturate(0.3) drop-shadow(0 4px 3px rgba(0, 0, 0, 0.75));
 }
 html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable :is(.vb-buy-wname, .vb-buy-dmg-val) { color: #7f8b98; }
 html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable .vb-buy-dmg-bar > i { background: #5d6875; }
@@ -2120,7 +2118,7 @@ html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-inspector {
   justify-content: center;
   background: radial-gradient(60% 55% at 50% 52%, rgba(255, 190, 110, 0.22), transparent 100%);
 }
-.vb-buy-insp-art { width: 100%; height: 100%; min-height: 0; object-fit: contain; filter: brightness(var(--vb-art-light, 1.85)) contrast(1.06) drop-shadow(0 6px 5px rgba(0, 0, 0, 0.75)); }
+.vb-buy-insp-art { width: 100%; height: 100%; min-height: 0; object-fit: contain; filter: brightness(var(--vb-art-light, 1.2)) contrast(1.06) drop-shadow(0 6px 5px rgba(0, 0, 0, 0.75)); }
 .vb-buy-insp-stats { display: grid; grid-template-columns: auto minmax(0, 1fr); margin: 0; }
 .vb-buy-insp-stats :is(dt, dd) { margin: 0; padding: 4px 0; border-bottom: 1px solid var(--line-dim); line-height: 1.25; }
 .vb-buy-insp-stats dt { padding-right: 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; color: var(--sub); }
@@ -2257,7 +2255,7 @@ html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-footer { flex: none; marg
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable { opacity: 1; }
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable .vb-buy-art {
   opacity: 0.85;
-  filter: brightness(var(--vb-art-light)) saturate(0.2) drop-shadow(0 3px 2px rgba(0, 0, 0, 0.8));
+  filter: brightness(calc(var(--vb-art-light, 1.2) * 0.75)) saturate(0.3) drop-shadow(0 3px 2px rgba(0, 0, 0, 0.8));
 }
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable :is(.vb-buy-wname, .vb-buy-dmg-val) { color: #8a96a3; }
 /* The chosen row: what the confirm button acts on. */
@@ -2287,7 +2285,7 @@ html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-footer { flex: none; marg
   width: calc(31% - 4px);
   height: calc(100% - 4px);
   object-fit: contain;
-  /* The renders are lit for a bright backdrop; lift them off the dark row. */
+  /* The icon renders are lit for the dark HUD (tools/render-hud-icon.mjs): much more gain clips them. */
   filter: brightness(var(--vb-art-light)) contrast(1.08) drop-shadow(0 3px 2px rgba(0, 0, 0, 0.8));
 }
 .vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-wname, .vb-buy-wclass) {
@@ -3054,16 +3052,16 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
 .vb-weapon-art[data-weapon-id='shotgun'] { --vb-weapon-art-scale: 1.18; }
 .vb-weapon-art[data-weapon-id='rifle'] { --vb-weapon-art-scale: 1.01; }
 .vb-weapon-art[data-weapon-id='lmg'] { --vb-weapon-art-scale: 1.07; }
-.vb-weapon-art[data-weapon-id='minigun'] { --vb-weapon-art-scale: 0.77; }
+.vb-weapon-art[data-weapon-id='minigun'] { --vb-weapon-art-scale: 0.82; }
 .vb-weapon-art[data-weapon-id='sniper'] { --vb-weapon-art-scale: 1.07; }
 .vb-weapon-art[data-weapon-id='longarc'] { --vb-weapon-art-scale: 1.06; }
 .vb-weapon-art[data-weapon-id='rocket'] { --vb-weapon-art-scale: 0.93; }
 .vb-weapon-art[data-weapon-id='lance'] { --vb-weapon-art-scale: 1.13; }
 .vb-weapon-art[data-weapon-id='knife'] { --vb-weapon-art-scale: 0.72; }
-.vb-weapon-art[data-weapon-id='flamethrower'] { --vb-weapon-art-scale: 0.73; }
+.vb-weapon-art[data-weapon-id='flamethrower'] { --vb-weapon-art-scale: 1; }
 .vb-weapon-art[data-weapon-id='glaive'] { --vb-weapon-art-scale: 0.76; }
 .vb-weapon-art[data-weapon-id='bubble'] { --vb-weapon-art-scale: 0.98; }
-.vb-weapon-art[data-weapon-id='mgl'] { --vb-weapon-art-scale: 0.74; }
+.vb-weapon-art[data-weapon-id='mgl'] { --vb-weapon-art-scale: 0.9; }
 
 /* Grenade Ready Card, readied tag, aim reticle and pouch: styles/grenade-pouch.css. */
 
@@ -5230,12 +5228,7 @@ body:has(.cq-deploy:not([hidden])) :is(#deathnote, #deathrecap) { visibility: hi
 }
 .vb-wheel-icon { width: 100%; height: 100%; object-fit: contain; }
 #weapon-wheel .vb-weapon-art {
-  filter: brightness(2.05) contrast(0.92) saturate(1.25) drop-shadow(0 0 1px rgba(214, 230, 248, 0.75)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85));
-}
-/* Art that is already bright would burn out under the same lift. */
-#weapon-wheel .vb-weapon-art:is([data-weapon-id='bubble'], [data-weapon-id='knife'], [data-weapon-id='flamethrower'],
-  [data-weapon-id='minigun'], [data-weapon-id='medcrate'], [data-weapon-id='ammocrate']) {
-  filter: brightness(1.08) drop-shadow(0 0 1px rgba(214, 230, 248, 0.5)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85));
+  filter: brightness(1.2) saturate(1.1) drop-shadow(0 0 1px rgba(214, 230, 248, 0.75)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85));
 }
 .vb-wheel-hub-icon:not([data-weapon-id]) { visibility: hidden; }
 

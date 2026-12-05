@@ -531,7 +531,7 @@ function fixture({ walls = [] } = {}) {
   assert.ok(!fx.beaconPreview.group.visible);
   fx.dispose?.();
   assert.equal(THROWABLE_NAMES.beacon, 'SPAWN BEACON'); assert.equal(THROWABLE_NAMES.sensor, 'MOTION SENSOR');
-  assert.ok(GRENADE_HUD_ICONS.beacon.endsWith('beacon.svg') && GRENADE_HUD_ICONS.sensor.endsWith('sensor.svg'));
+  assert.ok(GRENADE_HUD_ICONS.beacon.endsWith('beacon.png') && GRENADE_HUD_ICONS.sensor.endsWith('sensor.png'));
   assert.ok(ICON_PATHS.beacon && ICON_PATHS.sensor, 'map glyphs');
   assert.ok(grenadeRoleLine('sensor').includes('motion reveal'), grenadeRoleLine('sensor'));
   assert.ok(grenadeRoleLine('beacon').includes('squad spawn'), grenadeRoleLine('beacon'));

@@ -249,12 +249,11 @@ front, profile, firing, ADS-profile, crouched-profile, prone-profile and
 swim-profile views, plus one representative ally-spectator shot and one
 treading-water shot. The matrix is written to `.artifacts/avatar-renders/`.
 
-The project-owned illustrations in `public/assets/weapons/hud/` are the
-canonical silhouette and material references for all ten procedural models.
-`npm run weapons:icons` regenerates them from the procedural models with a
-browser-free software rasterizer (`tools/render-hud-icon.mjs`).
-The capture flows validate that each reference-faithful model still fits both
-the first-person view and remote-avatar presentation.
+`npm run weapons:icons` renders the weapon, throwable, gadget and Conquest
+deployable icons from the live models in a muted headless browser
+(`tools/render-hud-icon.mjs`).
+The capture flows validate that each model still fits both the first-person view
+and remote-avatar presentation.
 
 The audio audit inventories all 13 shipped fire, reload, and music assets,
 measures runtime gain/playback-rate profiles, and writes waveforms,

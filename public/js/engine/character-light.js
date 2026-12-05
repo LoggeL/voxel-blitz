@@ -84,10 +84,11 @@ export function setCharacterNearRoots(roots) {
   nearRoots = roots || NO_ROOTS;
 }
 
-/** True when `object` hangs under the render camera or a registered near root. */
+/** True when `object` hangs under the render camera, a registered near root or a group flagged `characterNear`. */
 export function isNearCharacterObject(object, camera) {
   for (let node = object; node; node = node.parent) {
-    if (node === camera) return true;
+    // `characterNear`: a first-person interior around the eye (the jeep cockpit).
+    if (node === camera || node.userData?.characterNear) return true;
     for (let i = 0; i < nearRoots.length; i++) if (node === nearRoots[i]) return true;
   }
   return false;

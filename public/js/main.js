@@ -2157,7 +2157,7 @@ function observeResources(pattern, report, run) {
 
 /** Warm the HTTP cache for the skyboxes and HUD icons the first match will request. */
 async function prefetchArt(report) {
-  const grenadeIcon = (id) => `./assets/grenades/hud/${id}.${['smoke', 'limpet', 'atmine', 'beacon', 'sensor'].includes(id) ? 'svg' : 'png'}`;
+  const grenadeIcon = (id) => `./assets/grenades/hud/${id}.png`;
   const urls = [...new Set([
     ...Object.keys(MAP_LABELS).map((map) => mapAtmosphere(map)?.skybox).filter(Boolean),
     ...WEAPON_IDS.map(weaponImagePath),

@@ -888,7 +888,7 @@ Every new id must be added to **every per-id table** in the same change:
 | `SFX_ALIAS` | `public/js/audio/sfx.js` |
 | projectile/effect type branches | `public/js/weapons/effects.js`, `public/js/weapons/explosion-fx.js` (type branches only) |
 | client projectile views | `public/js/titanfall/pilot-projectile-views.js` (registry, §6.1) |
-| HUD icon | `node tools/render-hud-icon.mjs --weapon <id>` for the 4 new ids only (headless node rasterizer; never `--all`, which overwrites Blender-rendered PNGs) |
+| HUD icon | `node tools/render-hud-icon.mjs --weapon <id>` for the 4 new ids only (renders the live model in a muted headless browser; `--all` re-renders every item icon) |
 
 Tests that pin ids and must be updated in the same change: `tools/smoke.mjs` (ids, weights,
 tracer whitelist, unique `yawPattern`), the weapon-wheel contract, `tools/audio-mix-smoke.mjs`,

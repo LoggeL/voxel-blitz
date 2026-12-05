@@ -532,9 +532,9 @@ body[data-titanfall-wrist] .tf-hud .tf-tactical { display: none !important; }
 }
 .tf-lo-chip:hover, .tf-lo-card:hover { border-color: #93a0ad; }
 .tf-lo-chip.is-selected, .tf-lo-card.is-selected { border: 2px solid var(--tf-own); background: #0c4a6e44; box-shadow: 0 0 14px rgba(56, 189, 248, 0.35); }
-.tf-lo-weapon { width: 84%; max-width: 92px; height: 38px; object-fit: contain; filter: grayscale(1) brightness(1.5) opacity(0.8); }
-/* The source art is dark: the selected pick is the brightest, with a team-blue glow. */
-.tf-lo-chip.is-selected .tf-lo-weapon { filter: grayscale(1) brightness(2.2) drop-shadow(0 0 6px #38bdf880); }
+.tf-lo-weapon { width: 84%; max-width: 92px; height: 38px; object-fit: contain; filter: grayscale(1) brightness(1.05) opacity(0.8); }
+/* The selected pick is the brightest, with a team-blue glow; more gain would clip the lit icon art flat. */
+.tf-lo-chip.is-selected .tf-lo-weapon { filter: grayscale(1) brightness(1.5) drop-shadow(0 0 6px #38bdf880); }
 .tf-lo-chip > span { text-align: center; line-height: 1.15; }
 .tf-lo-tac-icon { width: 32px; height: 32px; fill: none; stroke: #e8ecf1; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
 .tf-tac-cloak { stroke-dasharray: 3 2; }

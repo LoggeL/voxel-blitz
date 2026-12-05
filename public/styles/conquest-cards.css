@@ -283,3 +283,18 @@ body:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-condition-track { grid
 }
 .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-condition-meter > b { display: none; }
 .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-condition-track { height: 3px; }
+
+/* ------------------------------------------------------------------- jeep */
+/* The jeep cockpit's speedometer sits where the EXIT prompt stood: on touch it
+   stands under the vehicle card (height in --cq-vehicle-h), the desktop entry
+   reminder above the instrument binnacle. */
+html:not(.vb-touch-mode) .vb-conquest-hud[data-seated^="jeep"] .cq-interact[data-type="exit"] { bottom: calc(50% - 130px); }
+.vb-touch-mode .vb-conquest-hud[data-seated^="jeep"] .cq-interact[data-type="exit"] {
+  top: calc(max(10px, env(safe-area-inset-top)) + 62px + var(--cq-vehicle-h, 90px)); bottom: auto;
+  left: auto; right: max(12px, env(safe-area-inset-right)); transform: none;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .vb-touch-mode .vb-conquest-hud[data-seated^="jeep"] .cq-interact[data-type="exit"] {
+    top: calc(max(8px, env(safe-area-inset-top)) + 8px + var(--cq-vehicle-h, 90px));
+  }
+}

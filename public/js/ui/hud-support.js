@@ -88,19 +88,19 @@ export const VEHICLE_KILL_KEYS = Object.freeze([...Object.keys(VEHICLE_WEAPON_ME
   ...Object.keys(MAP_EVENT_KILL_KEYS)]);
 export const isVehicleKillKey = key => typeof key === 'string' && VEHICLE_KILL_KEYS.includes(key);
 
+/** Slot art, rendered from the live gun model by tools/render-hud-icon.mjs. */
 export function weaponImagePath(weaponId) {
-  const suffix = weaponId === 'minigun' || weaponId === 'flamethrower' ? '-illustrated' : '';
-  return `./assets/weapons/hud/${weaponId}${suffix}.png`;
+  return `./assets/weapons/hud/${weaponId}.png`;
 }
 
 /**
  * Slot art of the Conquest deployables (the Support's M-81 MORTAR, the
  * Engineer's FPV drone): they are no weapon slots, but the weapon wheel, the
- * deploy-screen gadget toggles, the touch button and the kill feed show them
- * in the weapon art's style (docs/design/conquest/fpv/icons/, .../mortar/icons/).
+ * deploy-screen gadget toggles, the touch button and the kill feed show them.
+ * Rendered from the world models, like the weapon art.
  */
 export const DEPLOYABLE_ART = Object.freeze({ mortar: weaponImagePath('mortar'), fpv: weaponImagePath('fpv'),
-  // The supply crates (docs/design/conquest/supply/icons/).
+  // The supply crates.
   ammocrate: weaponImagePath('ammocrate'), medcrate: weaponImagePath('medcrate') });
 /** Kill keys drawn with a deployable's art in the kill feed (the drone's charge, the mortar's shell). */
 export const DEPLOYABLE_KILL_ART = Object.freeze({ fpv: DEPLOYABLE_ART.fpv, mortarHE: DEPLOYABLE_ART.mortar });
@@ -121,13 +121,13 @@ export const THROWABLE_NAMES = Object.freeze({
 /** One icon per throwable for the Ready Card, pouch, shop and kill feed. */
 export const GRENADE_HUD_ICONS = Object.freeze({
   frag: './assets/grenades/hud/frag.png',
-  limpet: './assets/grenades/hud/limpet.svg',
+  limpet: './assets/grenades/hud/limpet.png',
   pulse: './assets/grenades/hud/pulse.png',
   molotov: './assets/grenades/hud/molotov.png',
-  smoke: './assets/grenades/hud/smoke.svg',
-  atmine: './assets/grenades/hud/atmine.svg',
-  beacon: './assets/grenades/hud/beacon.svg',
-  sensor: './assets/grenades/hud/sensor.svg',
+  smoke: './assets/grenades/hud/smoke.png',
+  atmine: './assets/grenades/hud/atmine.png',
+  beacon: './assets/grenades/hud/beacon.png',
+  sensor: './assets/grenades/hud/sensor.png',
 });
 
 export const WEAPON_CLASSES = Object.freeze({

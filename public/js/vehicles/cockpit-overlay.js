@@ -9,6 +9,7 @@ import * as THREE from '../vendor/three.module.js';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
 import { isTitanType } from '../../../shared/titan-contract.js';
 import { VEHICLE_HULL_VARIANTS } from '../../../shared/conquest-contract.js';
+import { makeJeepCockpit } from './jeep-cockpit.js';
 
 const FRAME = 0x1b1f22, PANEL = 0x24282b, COAMING = 0x141618, GRIP = 0x101112, CONSOLE = 0x2c3134;
 /** Display atlas tiles (4 x 2 grid of 128 px squares). */
@@ -140,12 +141,6 @@ const BUILDERS = {
     b.bar([-0.36, 0.72, -1.3], [-0.36, 1.57, -1.35], 0.04, GRIP);
     b.bar([-0.62, 0.9, -0.72], [-0.66, 1.53, -0.98], 0.045, GRIP);
   },
-  jeep(b) {
-    // A dash plate under the cowl with the two round gauges.
-    b.slab([-0.8, 1.12, -0.42], [0.8, 1.4, -0.38], PANEL);
-    b.screen([0.02, 1.27, -0.375], [0.15, 0.15], TILE.gauge);
-    b.screen([0.22, 1.27, -0.375], [0.15, 0.15], TILE.rpm);
-  },
   artillery(b) {
     // Rocket truck cab: gauges before the driver, the fire-control displays before the launcher operator.
     b.slab([-1.0, 1.5, -2.99], [1.0, 1.8, -2.95], PANEL);
@@ -237,9 +232,12 @@ function displayAtlas() {
 }
 
 /** True when a hull type has first-person cockpit dressing. */
-// A hull variant (the AT jeep) sits in its hull's cockpit, unless it has its own (the rocket truck's cab).
+// A hull variant sits in its hull's cockpit, unless it has its own.
 for (const [variant, hull] of Object.entries(VEHICLE_HULL_VARIANTS)) if (BUILDERS[hull] && !BUILDERS[variant]) BUILDERS[variant] = BUILDERS[hull];
-export const hasCockpitOverlay = type => Object.hasOwn(BUILDERS, type) || isTitanType(type);
+// The jeep and AT jeep have a full interior of their own (jeep-cockpit.js). The
+// rocket truck is a jeep variant too (drive stepper) but keeps its own cab above.
+const isJeep = type => !Object.hasOwn(BUILDERS, type) && (VEHICLE_HULL_VARIANTS[type] ?? type) === 'jeep';
+export const hasCockpitOverlay = type => Object.hasOwn(BUILDERS, type) || isJeep(type) || isTitanType(type);
 
 /**
  * The titan cockpit (public/js/titanfall/titan-cockpit.js, installed by the lazily loaded
@@ -254,10 +252,12 @@ export function setTitanCockpitBuilder(build) {
 }
 
 /**
- * Build the dressing for one hull type: { group, dispose } or null. The group
- * is in hull metres: parent it to the model body (whose pivot is the origin).
+ * Build the dressing for one hull type: { group, update?, dispose } or null.
+ * The group is in hull metres: parent it to the model body (whose pivot is the
+ * origin). `options.team` paints the parts that carry the hull's livery.
  */
-export function makeCockpitOverlay(type) {
+export function makeCockpitOverlay(type, options = {}) {
+  if (isJeep(type)) return makeJeepCockpit(options);
   if (!Object.hasOwn(BUILDERS, type) && isTitanType(type)) return titanCockpitBuilder?.(type) ?? null;
   const build = BUILDERS[type];
   if (!build) return null;

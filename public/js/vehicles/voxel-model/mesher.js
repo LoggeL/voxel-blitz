@@ -30,6 +30,7 @@ export function meshVoxelPart(part, resolve, { include = null, pivot = part.pivo
   const glassGrid = new Uint8Array(count);
   const entries = [];
   const entryIndex = new Map();
+  let hasGlass = false;
   const index = (x, y, z) => ((x - min[0]) * dims[1] + (y - min[1])) * dims[2] + (z - min[2]);
   for (const [x, y, z, material, tag] of part.voxels()) {
     if (include && !include(tag)) continue;
@@ -38,7 +39,7 @@ export function meshVoxelPart(part, resolve, { include = null, pivot = part.pivo
     if (id === undefined) { id = entries.length; entries.push(entry); entryIndex.set(entry, id); }
     const i = index(x, y, z);
     cells[i] = id;
-    if (entry.glass) glassGrid[i] = 1;
+    if (entry.glass) { glassGrid[i] = 1; hasGlass = true; }
   }
   const inside = (x, y, z) => x >= min[0] && y >= min[1] && z >= min[2] && x < max[0] && y < max[1] && z < max[2];
   const opaqueAt = (x, y, z) => inside(x, y, z) && cells[index(x, y, z)] >= 0 && !glassGrid[index(x, y, z)];
@@ -159,6 +160,7 @@ export function meshVoxelPart(part, resolve, { include = null, pivot = part.pivo
     return geometry;
   };
 
-  const opaque = build(false), glass = build(true);
+  // Most parts have no glass: their second sweep over the whole grid would find nothing.
+  const opaque = build(false), glass = hasGlass ? build(true) : null;
   return { opaque, glass, triangles: (opaque?.userData.triangles || 0) + (glass?.userData.triangles || 0) };
 }

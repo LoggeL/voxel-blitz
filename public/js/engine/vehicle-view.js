@@ -176,9 +176,11 @@ export class VehicleView {
     addFrontFaces(blur); addFrontFaces(glass);
     const bar = createHpBar();
     bar.visible = true;
-    group.add(model.group, fragment, blur, glass, bar);
+    // The jeep interior is built on first use mid-match: its textured steel program links here.
+    const cockpit = makeCockpitOverlay('jeep');
+    group.add(model.group, fragment, blur, glass, bar, cockpit.group);
     this.group.add(group);
-    return { group, model, materials: [model.kit.material, blur.material, glass.material], geometries: [blur.geometry, glass.geometry, bar.geometry] };
+    return { group, model, cockpit, materials: [model.kit.material, blur.material, glass.material], geometries: [blur.geometry, glass.geometry, bar.geometry] };
   }
 
   sync(rows = [], players = [], self = null, { events = [], snapSeq = null } = {}) {
@@ -539,13 +541,13 @@ export class VehicleView {
   /** First-person cockpit dressing (frames, panel, displays) on the local hull only, built on first use. */
   _cockpitOverlay(item, wanted) {
     if (wanted && !item.cockpit && hasCockpitOverlay(item.kind)) {
-      item.cockpit = makeCockpitOverlay(item.kind);
+      item.cockpit = makeCockpitOverlay(item.kind, { team: item.team, model: item.model });
       if (item.cockpit) (item.model.body || item.model.group).add(item.cockpit.group);
     }
     if (item.cockpit) item.cockpit.group.visible = wanted;
     // Live cockpits (the titan's MFDs and warning lamps) follow the presented row.
     if (wanted) item.cockpit?.update?.(item.row);
-    // Frames that would box in a first-person seat (the jeep windscreen) fold away.
+    // Voxel parts the dressing replaces or that would box in a first-person seat (the jeep windscreen) fold away.
     for (const node of item.model.firstPersonHidden || []) node.visible = !wanted;
   }
 
@@ -643,6 +645,7 @@ export class VehicleView {
     if (this._disposed) return;
     this._disposed = true;
     for (const id of [...this.items.keys()]) this.remove(id);
+    this._warmup.cockpit.dispose();
     for (const material of this._warmup.materials) material.dispose();
     for (const geometry of this._warmup.geometries) geometry.dispose();
     this._warmup.group.removeFromParent();
