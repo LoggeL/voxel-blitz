@@ -37,8 +37,9 @@ const GATE = !args.includes('--no-gate');
 // engine clock starts at a fixed epoch, so a run is reproducible bit for bit
 // and a behaviour regression shows up as a changed report. --seed n explores.
 const SEED = Number(option('seed', 1));
-// Weather draws a separate random seed. Compare repeated matches in the same conditions.
-process.env.VB_CONQUEST_WEATHER ??= 'clear';
+// Weather draws a separate random seed. Compare repeated matches in the same conditions:
+// 'off' is calm clear weather ('clear' is not a state id and still drew a random timeline).
+process.env.VB_CONQUEST_WEATHER ??= 'off';
 const MAP = option('map', 'frontier');
 const EPOCH = 1_800_000_000_000;
 Math.random = mulberry32(SEED);

@@ -14,6 +14,7 @@ import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { brotliCompress, constants as zlibConstants, gzip } from 'node:zlib';
 import { promisify } from 'node:util';
+import { isCompressible, readPrecompressed } from './precompressed.js';
 
 const gzipAsync = promisify(gzip);
 const brotliAsync = promisify(brotliCompress);
@@ -45,12 +46,9 @@ const MIME = {
 
 const INDEX_HTML = 'index.html';
 
-// Text, module and geometry payloads shrink three to five times; images and
-// audio are already compressed. Compressed bodies are cached in memory per
-// (path, size, mtime) so a reload never re-encodes an unchanged file.
-const COMPRESSIBLE = new Set(['.html', '.css', '.js', '.mjs', '.gltf', '.bin', '.json', '.map', '.svg', '.wasm']);
-const COMPRESS_MIN_BYTES = 1024;
-const COMPRESS_MAX_BYTES = 24 * 1024 * 1024;
+// Compressed bodies are cached in memory per (path, size, mtime) so a reload
+// never re-encodes an unchanged file. Brotli comes from the copy the Docker
+// build prepared (precompressed.js) when there is one.
 const encodedBodies = new Map();
 const pendingEncodings = new Map();
 let encodedBytes = 0;
@@ -100,7 +98,7 @@ async function encodedBody(filePath, stats, encoding) {
 async function buildEncodedBody(filePath, encoding, key) {
   const raw = await readFile(filePath);
   const body = encoding === 'br'
-    ? await brotliAsync(raw, { params: {
+    ? await readPrecompressed(raw) ?? await brotliAsync(raw, { params: {
       [zlibConstants.BROTLI_PARAM_QUALITY]: 5,
       [zlibConstants.BROTLI_PARAM_SIZE_HINT]: raw.length,
     } })
@@ -163,7 +161,7 @@ export async function staticHandler(req, res) {
     'ETag': etag,
     'Vary': 'Accept-Encoding',
   };
-  const encoding = pickEncoding(req, COMPRESSIBLE.has(ext) && stats.size >= COMPRESS_MIN_BYTES && stats.size <= COMPRESS_MAX_BYTES);
+  const encoding = pickEncoding(req, isCompressible(filePath, stats.size));
   if (!encoding) {
     if (typeof res.writeHead === 'function') res.writeHead(406, { 'Cache-Control': 'no-store', 'Vary': 'Accept-Encoding', 'Content-Length': 0 });
     if (typeof res.end === 'function') res.end();

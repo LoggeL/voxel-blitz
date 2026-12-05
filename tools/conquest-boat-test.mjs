@@ -30,6 +30,12 @@ import { VEHICLE_MODEL_FACTORIES } from '../public/js/engine/vehicle-view.js';
 import { BOAT_TOP } from '../public/js/vehicles/models/boat.js';
 
 Math.random = mulberry32(Number(process.env.VB_TEST_SEED ?? 1));
+// A seeded match is only reproducible with a pinned clock and calm weather: the engine clock starts at
+// Date.now() and every match draws its weather (wind drift) from the platform CSPRNG.
+process.env.VB_CONQUEST_WEATHER ??= 'off';
+const EPOCH = 1_800_000_000_000;
+/** Build an engine whose clock starts at the fixed epoch (GameEngine reads Date.now once). */
+const atEpoch = build => { const real = Date.now; Date.now = () => EPOCH; try { return build(); } finally { Date.now = real; } };
 const meta = getMapMeta('frontier'), world = createMapState('frontier');
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const WATER_FACE = meta.conquest.waterways[0].points[0][1];
@@ -268,7 +274,7 @@ const run = (vehicles, seconds, each = null) => { for (let i = 0; i < Math.round
 // ------------------------------------------------------------------ deploy seats
 {
   const events = [];
-  const game = new GameEngine({ mode: 'conquest', world, mapMeta: meta, broadcast: snap => events.push(...(snap.events ?? [])) });
+  const game = atEpoch(() => new GameEngine({ mode: 'conquest', world, mapMeta: meta, broadcast: snap => events.push(...(snap.events ?? [])) }));
   game.addClient('deployer', 'Deployer');
   const human = game.entities.get('deployer');
   const team = human.team;
@@ -317,7 +323,7 @@ const run = (vehicles, seconds, each = null) => { for (let i = 0; i < Math.round
   // The commander's patrol booking: both boat seats inside the crew cap (in
   // the jet's budget slot while the helicopter is down), sorties of sortieMs,
   // then restMs with the boat at its mooring and no booking, then a new sortie.
-  const game = new GameEngine({ mode: 'conquest', world, mapMeta: meta, broadcast: () => {} });
+  const game = atEpoch(() => new GameEngine({ mode: 'conquest', world, mapMeta: meta, broadcast: () => {} }));
   const bots = attachBots(game, 16);
   game.step(TICK_MS);
   const commander = bots.commander, C = meta.conquest.flags.find(f => f.id === 'C');
@@ -372,7 +378,7 @@ const run = (vehicles, seconds, each = null) => { for (let i = 0; i < Math.round
 }
 {
   // A live crew: sails the lane to its station by the Iron Bridge and works the bow gun on an enemy on the bank.
-  const game = new GameEngine({ mode: 'conquest', world, mapMeta: meta, broadcast: () => {} });
+  const game = atEpoch(() => new GameEngine({ mode: 'conquest', world, mapMeta: meta, broadcast: () => {} }));
   const bots = attachBots(game, 16);
   game.step(TICK_MS);
   const flag = meta.conquest.flags.find(f => f.id === 'C');

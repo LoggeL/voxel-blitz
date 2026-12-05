@@ -1129,6 +1129,31 @@ it does not isolate Cloudflare, the ISP, TLS, or another individual hop.
 
 ## Container deployment
 
+### Precompressed static files
+
+The Docker build writes a Brotli quality 11 copy of every compressible static
+file (`node server/precompressed.js`, into `precompressed/`), and
+`server/static.js` serves it instead of compressing at quality 5 on the first
+request. Copies are named by the SHA-256 of the source bytes, so a changed file
+never gets an old copy and image-layer timestamps do not matter. Without a copy
+(`npm start`, gzip clients, anything outside the build) the server compresses on
+the fly as before; ETag, `Vary`, 304 and traversal behaviour are the same.
+
+Blender geometry and the vendor bundles are compressed in their own build stage,
+which Docker caches until one of them, the compressor or the base image changes;
+the final stage compresses only the remaining files. The step uses half the cores
+(at most four jobs) because the production host runs the game while it builds,
+and prints its time and peak memory in the build log.
+
+Measured on 2026-12-05: 759 files, 42.7 MB raw, 10.59 MB at quality 5 and
+8.52 MB at quality 11. A cold `npm run boot:profile` load transfers about 2 MB
+less: geometry (`.bin`) 6.83 to 5.21 and JavaScript 2.57 to 2.31 in the tool's
+MiB. Compare those rows, not the "all assets" total, which varies with how many
+PNG thumbnails had loaded. On a loaded M5 Pro with three jobs the cached stage
+took about 14 s (39 CPU seconds, 240 MB peak RSS) and the per-deploy step 3.3 s
+(150 MB). Neither the Alpine image build nor the Haswell production host has been
+measured; the build log has the figures.
+
 ### Version tag
 
 The main menu and the lobby show `v<version> · <build>` in the corner (on phones at

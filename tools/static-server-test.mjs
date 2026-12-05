@@ -1,11 +1,19 @@
 // Static delivery contract: compressed modules and geometry, ETag revalidation,
-// immutable vendor bundles, HEAD parity, and the traversal guard.
+// immutable vendor bundles, HEAD parity, the Docker build's prepared Brotli
+// copies, and the traversal guard.
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { gunzipSync, brotliDecompressSync } from 'node:zlib';
 import zlib from 'node:zlib';
 import { syncBuiltinESMExports } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// A throwaway copy directory: a local precompressed/ must not change what is tested.
+const copies = mkdtempSync(path.join(os.tmpdir(), 'vb-br-'));
+process.env.VB_PRECOMPRESSED_DIR = copies;
 
 // Count real zlib work while retaining its native callback/compression behavior.
 const originalBrotli = zlib.brotliCompress;
@@ -13,6 +21,7 @@ let brotliJobs = 0;
 zlib.brotliCompress = (...args) => { brotliJobs++; return originalBrotli(...args); };
 syncBuiltinESMExports();
 const { staticHandler } = await import('../server/static.js');
+const { precompress } = await import('../server/precompressed.js');
 zlib.brotliCompress = originalBrotli;
 syncBuiltinESMExports();
 
@@ -169,6 +178,28 @@ try {
   assert.equal(shared.headers.get('content-encoding'), 'gzip');
   assert.equal(shared.headers.get('cache-control'), 'no-cache');
 
+  // A prepared copy replaces request-time Brotli for exactly the bytes it was made from.
+  {
+    const file = new URL('../shared/worlddata.js', import.meta.url);
+    const source = readFileSync(file);
+    assert.equal((await precompress([fileURLToPath(file)])).written, 1);
+    assert.equal((await precompress([fileURLToPath(file)])).written, 0, 'a second run keeps the copy');
+    const [name] = readdirSync(copies);
+    const copy = readFileSync(path.join(copies, name));
+    assert.ok(copy.length < zlib.brotliCompressSync(source, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } }).length,
+      'the copy is smaller than the request-time encoding');
+    const jobs = brotliJobs;
+    const prepared = await get('/shared/worlddata.js', { 'accept-encoding': 'br' });
+    assert.equal(prepared.status, 200);
+    assert.equal(prepared.headers.get('content-encoding'), 'br');
+    assert.equal(prepared.headers.get('content-length'), String(copy.length));
+    assert.deepEqual(Buffer.from(await prepared.arrayBuffer()), copy, 'the prepared copy is served');
+    assert.deepEqual(brotliDecompressSync(copy), source);
+    assert.equal(brotliJobs, jobs, 'nothing is compressed at request time');
+    const identity = await get('/shared/worlddata.js', { 'accept-encoding': 'identity' });
+    assert.equal(prepared.headers.get('etag'), identity.headers.get('etag'), 'the validator still describes the source');
+  }
+
   // Vendored bundles stay immutable; HEAD mirrors GET headers without a body.
   const vendor = await get('/js/vendor/three.module.js', { 'accept-encoding': 'gzip' }, 'HEAD');
   assert.equal(vendor.status, 200);
@@ -189,7 +220,8 @@ try {
     const res = await get(path, { 'accept-encoding': 'gzip' });
     assert.equal(res.status, 404, `${path} is refused`);
   }
-  console.log('static server: shared cold compression, encoding quality/refusal, ETag revalidation, identity fallback, immutable vendor, HEAD parity and traversal guard passed');
+  console.log('static server: shared cold compression, encoding quality/refusal, ETag revalidation, identity fallback, prepared copies, immutable vendor, HEAD parity and traversal guard passed');
 } finally {
   server.close();
+  rmSync(copies, { recursive: true, force: true });
 }

@@ -157,8 +157,9 @@ room/client interfaces below; do not fork their logic into a second convention.
   fire graph for every weapon in Chromium; and
   `npm run container:smoke` validates HTTP plus WebSocket behavior against
   `BASE_URL` or localhost.
-- `npm run static:test` checks static delivery (gzip/brotli bodies, weak ETag
-  revalidation with `no-cache`, immutable vendor bundles, traversal guard), that
+- `npm run static:test` checks static delivery (gzip/brotli bodies, the Docker
+  build's prepared Brotli copies, weak ETag revalidation with `no-cache`,
+  immutable vendor bundles, traversal guard), that
   the generated `modulepreload` block in `public/index.html` is current
   (`npm run preload:build` regenerates it after adding or removing a module),
   the startup screen's weighted stage progress and the fluid surface shader

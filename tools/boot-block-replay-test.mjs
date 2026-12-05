@@ -8,6 +8,7 @@ import {
 } from '../shared/worlddata.js';
 import { isMapFrame, parseMapFrame } from '../shared/world/serialize.js';
 import { MapCache } from '../public/js/engine/map-cache.js';
+import { AdaptiveResolution } from '../public/js/engine/adaptive-resolution.js';
 
 // Use the exact Game tick/boot methods without starting its browser constructor.
 const mainSource = readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
@@ -153,6 +154,8 @@ for (let y = 1; solid.length < 90; y++) {
   const game = Object.create(RuntimeGame.prototype);
   Object.assign(game, {
     rt: null, renderer: null, post: null, camera: null, clock: null, player: null, _disposed: false,
+    // Constructor state that resize() reads while the runtime is built.
+    resolution: new AdaptiveResolution(),
     input: { canvas: {} },
     session: { baseFov: 75, gameplayInputEnabled: false },
   });

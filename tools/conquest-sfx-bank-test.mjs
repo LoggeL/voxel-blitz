@@ -568,13 +568,22 @@ const named = (sfx, name) => sfx.calls.filter(call => call[0] === name);
   effects.tracers.onWallImpact({ x: 4, y: 10, z: -6, nx: 0, ny: 0, nz: 1 }, false);
   check(() => assert.deepEqual(sounds, [['stone', [4.5, 10.5, -5]]], 'a vehicle gun round into stone plays the stone impact at the struck face'));
   block = METAL;
+  // One contact is one burst. Its size is art direction, so read it from wallDust instead of pinning a number.
+  const burstSize = type => {
+    const before = effects.impacts.particlesSpawned;
+    effects.impacts.wallDust(type, { nx: 0, ny: 0, nz: 1 }, [0, 0, 0]);
+    effects.impacts.update(2);
+    return effects.impacts.particlesSpawned - before;
+  };
+  const metalBurst = burstSize(METAL), glassBurst = burstSize(GLASS);
   for (const x of [4.05, 4.95]) {
     effects.impacts.update(1);
     effects.tracers.shoot({ w: 'rifle', o: [x, 10.8, 0], d: [0, 0, -2] }, { local: true });
     check(() => assert.deepEqual(sounds.at(-1), ['metal', [x, 10.8, -5]], 'a predicted shot locates sound at the contact on the face'));
     const sparks = effects.impacts.parts.filter(p => p.active);
-    check(() => assert.ok(sparks.length === 6 && sparks.every(p => p.x === x && p.y === 10.8 && p.z === -4.99),
-      'all sparks originate at the same edge as the sound, just outside the hit face'));
+    check(() => assert.ok(sparks.length === metalBurst && sparks.some(p => p.spark)
+      && sparks.every(p => p.x === x && p.y === 10.8 && p.z === -4.99),
+      'sparks, flash and flecks originate at the same edge as the sound, just outside the hit face'));
   }
   // Seen from the offset barrel this ray would miss the block entirely.
   effects.tracers.remoteMuzzleProvider = (_id, target) => target.set(3.85, 10.45, -0.6);
@@ -590,7 +599,8 @@ const named = (sfx, name) => sfx.calls.filter(call => call[0] === name);
   }]] });
   check(() => assert.deepEqual(sounds.at(-1), ['glass', end], 'a resolved contact uses the server endpoint'));
   const glass = effects.impacts.parts.filter(p => p.active);
-  check(() => assert.ok(glass.length === 10 && glass.every(p => p.x === end[0] && p.y === end[1] && p.z === -6.01),
+  check(() => assert.ok(glass.length === glassBurst && glass.some(p => p.debris) && glass.some(p => p.glint)
+    && glass.every(p => p.x === end[0] && p.y === end[1] && p.z === -6.01),
     'glass splinters and glints both start at the reported point on the back face'));
   effects.impacts.update(1);
   sounds.length = 0;
@@ -603,7 +613,7 @@ const named = (sfx, name) => sfx.calls.filter(call => call[0] === name);
   effects.confirmShot({ w: 'rifle', paths: [[{ o: [4.05, 10.8, 0], end: accepted, hit }]] });
   check(() => assert.deepEqual(sounds, [['metal', accepted]], 'one sound uses the accepted point and original block material'));
   const confirmed = effects.impacts.parts.filter(p => p.active);
-  check(() => assert.ok(confirmed.length === 6 && confirmed.every(p => p.x === accepted[0] && p.y === accepted[1]),
+  check(() => assert.ok(confirmed.length === metalBurst && confirmed.some(p => p.spark) && confirmed.every(p => p.x === accepted[0] && p.y === accepted[1]),
     'metal sparks follow the confirmed spread even after the block breaks'));
   effects.dispose?.();
 }
