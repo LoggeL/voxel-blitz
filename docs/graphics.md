@@ -256,6 +256,15 @@ mid-match. Captures: `render-map-scenes.mjs --weather storm [--flash]`.
   sized in metres at every blast radius (never scaled into a slab); explosive
   waves are pale dust-white, energy waves keep their hue. Ground blasts that
   take a light also kick up low dust from their own pool in the sprite draw.
+- Dust front (`explosion-fx.js`, one extra instanced draw): the flat ring reads
+  as a hairline from eye height, so grounded explosive blasts also raise a
+  billowing band, about 0.7-1.4 m high, that rides the ring's radius, hangs for
+  1.4 ring lives and fades seen from above or close up. Each of its 16 sectors
+  stops at a wall or at the edge of a roof or platform. Air bursts and energy
+  blasts raise none. The client digs a blast's crater before its effects spawn
+  (blocks and events share a snapshot), so front and ring take their height from
+  the ground around the hole, not from the cell under the blast, and the front
+  runs across the crater.
 - Explosions (`explosion-fx.js`, `scorch-decals.js`): blasts take the
   highest-priority slot in the fixed four projectile point lights, instanced
   fireball and lingering smoke sprites, ground scorch that fades over ~20 s.

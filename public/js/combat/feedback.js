@@ -9,20 +9,9 @@ import { WEAPONS } from '../../../shared/combatmath.js';
 import { GRENADE_TYPE_IDS } from '../../../shared/grenade-rules.js';
 import { FLUID_BLOCKS } from '../../../shared/world/blocks.js';
 import { closestBulletFlyby, BULLET_FLYBY_COOLDOWN_MS, BULLET_FLYBY_RADIUS } from './bullet-flyby.js';
+import { bearingDeg } from '../ui/damage-direction.js';
 
-/**
- * Screen-space bearing (degrees, 0 = ahead, 90 = right) from the viewer at `from`
- * looking along `yaw` toward `to`; null when either point is incomplete.
- */
-export function bearingDeg(from, yaw, to) {
-  if (!from || !to || ![from.x, from.z, to.x, to.z, yaw].every(Number.isFinite)) return null;
-  const dx = to.x - from.x;
-  const dz = to.z - from.z;
-  if (Math.hypot(dx, dz) < 1e-6) return null;
-  const forward = dx * -Math.sin(yaw) + dz * -Math.cos(yaw);
-  const right = dx * Math.cos(yaw) + dz * -Math.sin(yaw);
-  return Math.atan2(right, forward) * 180 / Math.PI;
-}
+export { bearingDeg };
 
 /** One-line death recap: weapon, markers, range, and what the killer had left. */
 export function deathRecapText({ weapon, headshot, longRange, noScope, distance, killerHp } = {}) {
@@ -144,6 +133,7 @@ export class CombatFeedback {
     this._presentedDeaths = new WeakSet();
     this._minedBreak = null;
     this._lastBulletFlybyAt = -Infinity;
+    this._lookDirection = new THREE.Vector3();
   }
 
   /**
@@ -438,12 +428,31 @@ export class CombatFeedback {
     this.hud.spawnDamage(ev.dmg, x, y, !!visible, ev.hs, ev.victim ?? null);
   }
 
-  /** Where the damage came from, relative to the current view, for the pain vignette. */
-  attackerBearing(ev) {
-    const attacker = this.getPlayersCache().find((row) => row.id === ev?.attacker);
-    const pos = this.player?.pos;
-    const yaw = this.player?.view?.yaw;
-    return bearingDeg(pos, yaw, attacker);
+  /**
+   * World point { x, z } a hit came from, or null when it has no direction. The
+   * server's `from` wins (blast centre, shooter at the hit; null: fire, falls);
+   * without it the shooter's row stands in.
+   */
+  damageSource(ev) {
+    if (ev?.from === null) return null;
+    let from = null;
+    if (Array.isArray(ev?.from)) from = { x: ev.from[0], z: ev.from[1] };
+    else if (ev?.attacker && ev.attacker !== ev.victim) {
+      from = this.getPlayersCache().find((row) => row.id === ev.attacker);
+    }
+    return from && Number.isFinite(from.x) && Number.isFinite(from.z) ? { x: from.x, z: from.z } : null;
+  }
+
+  /** Own position and view yaw right now; seated, the seat's camera looks where the view yaw does not. */
+  viewPose() {
+    const self = this.getSelfRow?.();
+    const seated = self?.vehicleId != null;
+    const at = seated ? self : this.player?.pos;
+    if (!at) return null;
+    let yaw = this.player?.view?.yaw;
+    const look = seated ? this.camera?.getWorldDirection?.(this._lookDirection) : null;
+    if (look && Math.hypot(look.x, look.z) > 0.05) yaw = Math.atan2(-look.x, -look.z);
+    return { x: at.x, z: at.z, yaw };
   }
 
   applyLocalHit(ev) {
@@ -451,12 +460,18 @@ export class CombatFeedback {
     const hit = this.player.applyHit(ev);
     if (!hit) return false;
 
-    const angleDeg = this.attackerBearing(ev);
+    const source = this.damageSource(ev);
+    const pose = source ? this.viewPose() : null;
+    const angleDeg = pose ? bearingDeg(pose, pose.yaw, source) : null;
     const healthDamage = Number.isFinite(hit.healthDamage) ? hit.healthDamage : hit.damage;
     // Own wounds are HUD blood at the screen edges, never world gore at the eye;
     // an armor-only hit stings without blood.
     this.hud.setPainImpulse({ intensity: hit.painImpulse, wound: healthDamage, headshot: !!ev.hs,
-      ...(angleDeg == null ? null : { angleDeg }) });
+      ...(angleDeg == null ? { undirected: true } : { angleDeg }) });
+    if (angleDeg != null && hit.damage > 0) {
+      this.hud.showDamageDirection?.({ ...source, key: String(ev.attacker || ''), damage: hit.damage,
+        armor: healthDamage <= 0, headshot: !!ev.hs }, () => this.viewPose());
+    }
     // An IRON PICK hit was already voiced by its attack cue (meleeHit).
     const voiced = ev.w === 'knife';
     if (healthDamage > 0) {

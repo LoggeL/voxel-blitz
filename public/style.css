@@ -63,7 +63,7 @@
 
   /* layers */
   --z-scene:   0;
-  --z-lowhp:   30;
+  --z-lowhp:   -1;  /* inside #hud: own-damage overlays lie under every readout */
   --z-hud:     40;
   --z-feed:    45;
   --z-scope:   60;
@@ -4148,6 +4148,17 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
     radial-gradient(ellipse at 50% 50%, transparent 54%, rgba(52, 0, 6, 0.2) 74%, rgba(28, 0, 3, 0.55) 100%);
 }
 
+/* Damage without a source: the border darkens evenly, no hot spot and no smear.
+   !important: the last directed hit left its position inline on the node. */
+#hitflash.vb-pain-undirected {
+  --pain-x: -100% !important;
+  --pain-y: -100% !important;
+}
+
+#hitflash.vb-pain-undirected .vb-pain-smear {
+  display: none;
+}
+
 /* Wet smear: its bulge faces outward at --pain-rotation 0, so it arcs toward the attacker. */
 .vb-pain-smear {
   position: absolute;
@@ -4175,6 +4186,80 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
   right: auto;
   left: 0;
   transform: scaleX(-1);
+}
+
+/* ---------- damage direction: one blade per source around the crosshair ---------- */
+
+#damage-direction {
+  position: fixed;
+  inset: 0;
+  /* Under the held scoreboard and the feeds; the scope rule below lifts it over the scope mask. */
+  z-index: calc(var(--z-feed) - 1);
+  overflow: hidden;
+  pointer-events: none;
+  /* Thin blades on a ring well outside the aiming area; the ring is 100 of the blade's 240 units. */
+  --dmgdir-size: calc(clamp(112px, 27vmin, 300px) * 2.4);
+}
+
+#hud:has(> .sniper-scope:is(.active, .exiting)) > #damage-direction {
+  z-index: calc(var(--z-scope) + 1);
+}
+
+.vb-dmgdir {
+  position: absolute;
+  left: calc(50% - var(--dmgdir-size) / 2);
+  top: calc(50% - var(--dmgdir-size) / 2);
+  width: var(--dmgdir-size);
+  height: var(--dmgdir-size);
+  will-change: transform, opacity;
+  --blade: #ff3b20;
+  --blade-deep: #a30806;
+  --blade-core: #ffd9ae;
+  --blade-glow: rgba(255, 44, 20, 0.3);
+}
+
+.vb-dmgdir[data-kind="armor"] {
+  --blade: #7bdcff;
+  --blade-deep: #1769a8;
+  --blade-core: #f2fcff;
+  --blade-glow: rgba(102, 207, 255, 0.3);
+}
+
+.vb-dmgdir svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.vb-dmgdir-shape { display: none; }
+.vb-dmgdir[data-weight="1"] .vb-dmgdir-w1,
+.vb-dmgdir[data-weight="2"] .vb-dmgdir-w2,
+.vb-dmgdir[data-weight="3"] .vb-dmgdir-w3 { display: inline; }
+
+.vb-dmgdir-glow {
+  fill: none;
+  stroke: var(--blade-glow);
+  stroke-width: 9;
+  stroke-linejoin: round;
+}
+
+/* The dark rim keeps the blade legible on bright sky, sand and red walls. */
+.vb-dmgdir-edge {
+  fill: none;
+  stroke: rgba(16, 0, 3, 0.85);
+  stroke-width: 2.8;
+  stroke-linejoin: round;
+}
+
+.vb-dmgdir-body { stop-color: var(--blade); }
+.vb-dmgdir-deep { stop-color: var(--blade-deep); }
+
+.vb-dmgdir-core {
+  fill: none;
+  stroke: var(--blade-core);
+  stroke-width: 1.7;
+  stroke-linecap: round;
 }
 
 .vb-death-fx {
@@ -4241,12 +4326,17 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
 
 /* ---------- death banner ---------- */
 
+/* Death banner: the note stands on one line and the recap hangs under it, so
+   wrapped text on narrow screens never overlaps. */
+#hud { --death-line: calc(56% + 22px); }
+
 #deathrecap {
   display: none;
   position: absolute;
   left: 50%;
-  top: calc(56% + 42px);
-  transform: translate(-50%, -50%);
+  top: calc(var(--death-line) + 4px);
+  width: max-content;
+  transform: translateX(-50%);
   padding: 6px 16px;
   max-width: min(680px, calc(100vw - 48px));
   text-align: center;
@@ -4327,6 +4417,10 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
 .vb-killcam-progress { grid-column: 1 / -1; height: 3px; margin-top: 6px; background: #48525b; }
 .vb-killcam-progress i { display: block; height: 100%; background: #ff8768; transform-origin: left; }
 body.is-replaying #hud, body.is-replaying .vb-touch-controls, body.is-replaying .vb-conquest-hud { visibility: hidden; }
+/* .vb-death-fx.vb-active sets visibility itself, so the hidden #hud alone would leave its grey veil on the replay. */
+body.is-replaying .vb-death-fx { visibility: hidden; }
+/* Keyboard and gamepad hint of the skip button. */
+.vb-touch-mode .vb-killcam button small { display: none; }
 /* Local death cut: the severed-head flight blacks out before the killcam or spectator view. */
 .vb-death-fade {
   position: fixed; inset: 0; z-index: calc(var(--z-scope) + 2); pointer-events: none;
@@ -4338,13 +4432,21 @@ body.is-dying .vb-spectator { visibility: hidden; }
   .vb-killcam-bottom { bottom: 16px; }
   .vb-killcam-name { font-size: 16px; }
 }
+/* Landscape phones: a slim replay frame, so the lower third of the shot stays visible. */
+@media (max-height: 480px) {
+  .vb-killcam-top { padding: 10px 20px; }
+  .vb-killcam-bottom { bottom: 8px; padding: 8px 14px; gap: 3px 14px; }
+  .vb-killcam-name { font-size: 15px; }
+  .vb-killcam-progress { margin-top: 3px; }
+}
 
 #deathnote {
   display: none;
   position: absolute;
   left: 50%;
-  top: 56%;
-  transform: translate(-50%, -50%);
+  top: var(--death-line);
+  width: max-content;
+  transform: translate(-50%, -100%);
   padding: 12px 28px;
   max-width: min(680px, calc(100vw - 48px));
   line-height: 1.35;
@@ -4374,9 +4476,39 @@ body.is-dying .vb-spectator { visibility: hidden; }
 }
 
 @keyframes deathPop {
-  0%   { opacity: 0; transform: translate(-50%, -45%) scale(0.92); }
-  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  0%   { opacity: 0; transform: translate(-50%, -95%) scale(0.92); }
+  100% { opacity: 1; transform: translate(-50%, -100%) scale(1); }
 }
+
+/* The weapon is gone with its owner: no ammo, grenades or rank chip while dead. */
+#hud:has(> #crosshair.vb-dead) > :is(#ammo, #grenade-count, .vb-career-badge) { visibility: hidden; }
+
+/* The spectator view frames its target mid-screen: the banner moves up under the match header. */
+body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)) { --death-line: max(22%, 104px); }
+@media (orientation: portrait) and (max-width: 600px) {
+  body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)) { --death-line: 31%; }
+}
+@media (max-height: 480px) {
+  #deathnote { padding: 8px 18px; font-size: 12px; }
+  /* 112px clears the two-row Search and Destroy header. */
+  body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)) { --death-line: 112px; }
+  .vb-spectator { bottom: 8px; padding: 6px 14px 8px; }
+  .vb-spectator-respawn { margin-bottom: 2px; font-size: 14px; }
+  .vb-spectator-target { font-size: 16px; }
+  .vb-spectator-controls { margin-top: 6px; }
+}
+.vb-touch-mode .vb-spectator-cycle { min-width: 96px; min-height: 34px; }
+/* A killer's signature card (styles/cosmetics.css) makes the banner tall: the line
+   comes down so its top still clears the match header (and the phone's credits chip). */
+body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)):has(> #deathnote .vb-death-signature) { --death-line: max(31%, 290px); }
+@media (max-height: 480px) {
+  #hud #deathnote .vb-death-signature { min-height: 0; margin-top: 6px; padding: 5px 16px; }
+  #hud #deathnote .vb-death-signature svg { width: 28px; height: 28px; }
+  #hud #deathnote .vb-death-signature strong { font-size: 16px; }
+  body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)):has(> #deathnote .vb-death-signature) { --death-line: 178px; }
+}
+/* Conquest's deploy screen names the killer itself (Titanfall's loadout does the same). */
+body:has(.cq-deploy:not([hidden])) :is(#deathnote, #deathrecap) { visibility: hidden; }
 
 /* ---------- settings overlay ---------- */
 

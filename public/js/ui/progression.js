@@ -74,8 +74,11 @@ export class ProgressionTree {
     this.mastery = new MasteryPanel(this.panels.mastery, this);
     this.benchNote = node('p', this.panels.weapons, 'LOADING WEAPONS', 'vb-armory-empty');
     this.stale = new Set(TAB_IDS);
-    this.badge = node('div', document.body, '', 'vb-career-badge');
+    // The rank chip is a HUD readout: inside #hud, so own-damage overlays stay under it and the
+    // scoreboard, death view and replay cover or hide it with the rest. HUD rebuilds keep it.
+    this.badge = node('div', document.getElementById('hud') || document.body, '', 'vb-career-badge');
     this.badge.id = 'career-badge';
+    this.badge.dataset.hudPersist = '';
     this.dialog.addEventListener('keydown', event => event.stopPropagation());
     // Escape and BACK close through close(), which settles focus at once: a 'close'
     // event can arrive late (or, in headless Chrome, not at all) after the dialog shuts.

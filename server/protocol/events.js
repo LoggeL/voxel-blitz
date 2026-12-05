@@ -51,6 +51,25 @@ export function evHit(attacker, victim, dmg, hs, v, damage = null) {
   };
 }
 
+/*
+ * `from` on a hit (optional, additive) is the world point [x, z] the damage came
+ * from, or null when it has no direction (fire, falls, collapses). Emitters with
+ * another origin than the attacker (blasts) set it themselves.
+ */
+export function hitFrom(x, z) {
+  return Number.isFinite(x) && Number.isFinite(z) ? [round(x, D2), round(z, D2)] : null;
+}
+
+/** Give every other hit its attacker's position at this tick (bots, minions and players alike). */
+export function stampHitSources(events, bodies) {
+  for (const event of events) {
+    if (event?.kind !== 'hit' || event.from !== undefined) continue;
+    if (!event.attacker || event.attacker === event.victim) continue;
+    const body = bodies.get(event.attacker);
+    if (body) event.from = hitFrom(body.x, body.z);
+  }
+}
+
 /** Killfeed row with authoritative shot traits; `dist` is the lethal shot length (ray kills only). */
 export function evKill(killer, victim, w, hs, markers = null) {
   return {

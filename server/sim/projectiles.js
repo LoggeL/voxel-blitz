@@ -30,6 +30,7 @@ import {
   evProjectileLaunch,
   evProjectileStick,
   evProjectileUpdate,
+  hitFrom,
 } from '../protocol/events.js';
 import { fwdFromYawPitch, markLaunched } from './player.js';
 import {
@@ -1826,6 +1827,8 @@ export class ProjectileSystem {
         damage = combatDamage(damage);
         lethal = victim.takeDamage(damage, false, owner, projectile.type);
         const hit = evHit(owner?.id || '', victim.id, damage, false, target, victim.lastDamage);
+        // A blast comes from where it went off, not from whoever threw it.
+        hit.from = hitFrom(origin[0], origin[2]);
         // `soak` lets the victim's client predict the bubble slow instead of rubber-banding.
         if (projectile.type === 'bubble' && rules.concussMs > 0 && !isSelf) hit.soak = Math.round(rules.concussMs);
         ctx.pushEvent(hit);

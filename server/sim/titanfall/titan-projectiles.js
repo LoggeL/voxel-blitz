@@ -152,6 +152,8 @@ function remove(system, p, ctx, point, radius) {
 /** Contact: { point, hull? (a live titan or other hull), victim? (a pilot), voxel? }. */
 function impact(system, p, ctx, { point, hull = null, victim = null }) {
   const titans = titansOf(ctx), owner = p.owner, source = titans?.vehicles.vehicles.get(p.titanId) ?? null, mul = p.damageMul;
+  // A direct round comes from the titan that fired it, not from its owner on foot.
+  const muzzle = source ? [source.x, source.y, source.z] : null;
   if (!Array.isArray(point) || !point.every(Number.isFinite)) {
     // Never deal damage, burn or burst at a non-finite point: the projectile just goes.
     ctx.pushEvent?.(evProjectileExplode(p.ownerId, p.id, TITAN_PROJECTILES[p.tf]?.type ?? 't203', [p.x, p.y, p.z].map(n => Number.isFinite(n) ? n : 0), 0.15));
@@ -163,7 +165,7 @@ function impact(system, p, ctx, { point, hull = null, victim = null }) {
     const W = TITAN_WEAPONS.leadwall;
     let dealt = 0;
     if (hull) dealt += hurtHull(titans, owner, hull, W.damage * mul, W.cls, { point });
-    else if (victim) dealt += hurtPilot(titans, owner, victim, W.infantryDamage * mul, W.key, point);
+    else if (victim) dealt += hurtPilot(titans, owner, victim, W.infantryDamage * mul, W.key, point, muzzle);
     creditCore(titans, source, dealt);
     return remove(system, p, ctx, point, 0.15);
   }
@@ -171,7 +173,7 @@ function impact(system, p, ctx, { point, hull = null, victim = null }) {
     const W = TITAN_WEAPONS.t203;
     let dealt = 0;
     if (hull) dealt += hurtHull(titans, owner, hull, W.damage * mul, W.cls, { point });
-    else if (victim) dealt += hurtPilot(titans, owner, victim, W.infantryDamage * mul, W.key, point);
+    else if (victim) dealt += hurtPilot(titans, owner, victim, W.infantryDamage * mul, W.key, point, muzzle);
     creditCore(titans, source, dealt);
     blastAt(titans, source, owner, point, { radius: W.splashRadius, hull: W.splash * mul, infantry: W.infantrySplash * mul,
       key: W.key, cls: W.splashCls, ignoreId: hull?.id ?? null, ignoreBody: victim });

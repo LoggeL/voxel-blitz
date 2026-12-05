@@ -96,13 +96,14 @@ export class TttPolicy extends FunPolicy {
   /**
    * One recipient's tick. Only their own row carries private state. Until the
    * round ends nobody learns who killed whom: no kill events, no foreign
-   * kill/death/score counters, and bystanders see hits without the attacker.
+   * kill/death/score counters, and bystanders see hits without the attacker
+   * and without the point it came from.
    */
   viewFor(recipientId, tick) {
     const self = String(recipientId), secret = tick.match?.phase !== 'post';
     return { ...tick,
       events: tick.events?.filter(event => event.kind !== 'kill').map(event =>
-        secret && event.kind === 'hit' && event.attacker !== self && event.victim !== self ? { ...event, attacker: '' } : event),
+        secret && event.kind === 'hit' && event.attacker !== self && event.victim !== self ? { ...event, attacker: '', from: null } : event),
       players: tick.players.map(p => String(p.id) === self ? { ...p, ttt: this.privateState(self) }
         : { ...p, disguised: this.equipment.isDisguised(p.id), ...(secret ? { kills: 0, deaths: 0, score: 0 } : {}) }) };
   }

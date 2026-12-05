@@ -23,7 +23,7 @@ import { KILLCAM, isTitanHullKillKey, killcamEligible } from '../shared/killcam-
 import { makeSnapshot } from './protocol/snapshot.js';
 import { medkitMovement, medkitCombat, medkitRulesFor } from '../shared/medkit.js';
 import { interruptMedkit, updateMedkit } from './sim/medkit.js';
-import { evKill, evRespawn, evDie, evHit } from './protocol/events.js';
+import { evKill, evRespawn, evDie, evHit, stampHitSources } from './protocol/events.js';
 import { KillAnnouncer } from './sim/kill-announcer.js';
 import { ModeController } from './modes.js';
 import {
@@ -341,6 +341,7 @@ export class GameEngine {
     // Titanfall minions ride compactly in match.titanfall.npc, not as player rows.
     if (this.npcs.size && this.mode.mode === 'titanfall') players = players.filter(player => !player.tfNpc);
     for (const player of players) Object.assign(player, this.mode.playerSnapshot(player));
+    stampHitSources(this.tickEvents, this.combatants);
     const snapshot = makeSnapshot(
       players,
       this.tickBlocks,

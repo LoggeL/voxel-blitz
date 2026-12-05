@@ -752,7 +752,9 @@ export class TitanSystem {
     const attacker = this.vehicles.seatOccupant(v, 'driver') ?? this.attackerFor(v);
     const damage = dps * dt;
     const lethal = typeof rider.takeDamage === 'function' && rider.takeDamage(damage, false, attacker, 'electricSmoke');
-    this.engine.tickEvents?.push(evHit(attacker?.id ?? '', rider.id, damage, false, [rider.x, rider.y + 0.8, rider.z], rider.lastDamage));
+    // The smoke is all around the rider: no direction (an auto-titan's owner stands elsewhere).
+    this.engine.tickEvents?.push(Object.assign(evHit(attacker?.id ?? '', rider.id, damage, false, [rider.x, rider.y + 0.8, rider.z], rider.lastDamage),
+      { from: null }));
     if (lethal) { this.engine.killPlayer?.(rider, attacker, 'electricSmoke', false); return 1; }
     return 0;
   }

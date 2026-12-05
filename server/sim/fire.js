@@ -127,8 +127,9 @@ export function updateBurn(victim, dt, ctx) {
     const damage = combatDamage(rules.damagePerS * burn.elapsed * occupantDamageScale(victim));
     burn.elapsed = 0;
     const lethal = victim.takeDamage(damage, false, owner, source);
-    ctx.pushEvent(evHit(owner ? owner.id : '', victim.id, damage, false,
-      [victim.x, victim.eyeY, victim.z], victim.lastDamage));
+    // The flames are on the victim: no direction (and no running trace of whoever lit them).
+    ctx.pushEvent(Object.assign(evHit(owner ? owner.id : '', victim.id, damage, false,
+      [victim.x, victim.eyeY, victim.z], victim.lastDamage), { from: null }));
     if (lethal) ctx.killPlayer(victim, owner, source, false);
   }
   if (burn.remaining <= 0 || victim.state !== 'alive') {

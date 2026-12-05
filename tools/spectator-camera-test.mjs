@@ -195,6 +195,20 @@ try {
   assert.deepEqual(input.consumeDelta(), { dx: 0, dy: 0, mouseDx: 0, mouseDy: 0 }, 'respawn clears spectator look');
   sync([ally], { ...self, state: 'alive' });
   assert.equal(spectator.update(null, 1 / 60), false, 'respawn releases camera ownership');
+  // Walled in: a new target is framed from an open side, and a blocked orbit looks over it
+  // instead of from inside it (the lens used to end up in the killer's head).
+  let block = direction => (direction.z > 0.5 ? { t: 0.4 } : null);
+  const boxed = new SpectatorCamera({ camera, now: () => 1000, raycast: (_, direction) => block(direction) });
+  const lone = { ...ally, id: 'lone', yaw: 0 };
+  boxed.sync({ self, players: [self, lone], match: { mode: 'fun', phase: 'live' }, serverNow: 1000 });
+  boxed.update(null, 1 / 60);
+  near(camera.position.distanceTo(focus(lone)), 4.6, 'a wall behind the target seeds an open side view');
+  block = direction => (direction.y < 0.6 ? { t: 0.4 } : null);
+  boxed.update(null, 1 / 60);
+  boxed.update(null, 1);
+  assert.ok(camera.position.distanceTo(focus(lone)) > 1.5 && camera.position.y > lone.y + 2.5,
+    'a closed-in orbit lifts over the target');
+  boxed.dispose();
   console.log('Spectator contracts passed: mouse/pad/touch orbit, pad scoreboard, target changes, walls, no-target fallback, input isolation, pause/resume and respawn.');
 } finally {
   spectator.dispose();

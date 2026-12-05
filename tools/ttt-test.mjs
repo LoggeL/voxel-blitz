@@ -111,6 +111,9 @@ assert.equal(lethalHit(bystander.id).attacker,'','bystanders see the hit but not
 assert.equal(lethalHit(bystander.id).lethal,true);
 assert.equal(lethalHit(killer.id).attacker,killer.id,'the attacker keeps hit confirmation');
 assert.equal(lethalHit(victim.id).attacker,killer.id,'the victim keeps damage direction');
+// The hit's origin is the shooter's position: as secret as the shooter himself.
+assert.equal(lethalHit(bystander.id).from,null,'bystanders do not learn where the shot came from');
+assert.ok(lethalHit(victim.id).from?.length===2&&lethalHit(killer.id).from?.length===2,'both parties keep the origin');
 const row=(viewer,id)=>seen(viewer).players.find(p=>p.id===id);
 assert.equal(row(bystander.id,killer.id).kills,0,'foreign kill counters stay hidden');
 assert.equal(row(bystander.id,killer.id).score,0);

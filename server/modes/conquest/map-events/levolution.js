@@ -195,7 +195,7 @@ export class Levolution {
       const credited = killer && killer !== victim && !this.canDamage(killer, victim) ? null : killer;
       if (killer && killer !== victim && !credited) continue;
       const lethal = victim.takeDamage(infantry, false, credited, weapon);
-      engine.tickEvents.push(evHit(credited ? credited.id : '', victim.id, infantry, false, [victim.x, victim.y + 1, victim.z], victim.lastDamage));
+      engine.tickEvents.push(Object.assign(evHit(credited ? credited.id : '', victim.id, infantry, false, [victim.x, victim.y + 1, victim.z], victim.lastDamage), { from: null }));
       if (lethal) engine.killPlayer(victim, credited, weapon, false, null);
     }
     for (const hull of engine.vehicles?.vehicles?.values?.() ?? []) {

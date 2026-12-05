@@ -184,6 +184,38 @@ assert.equal(explosions.activeSprites, 0);
   assert.ok(released, 'scorch dispose frees its InstancedMesh');
 }
 
+// Dust front: only a grounded explosion raises it, a wall or a ledge stops its sector,
+// it still stands on the old ground when the blast's crater is already dug (terrain
+// deltas arrive before the event), and it outlives the light ring a little.
+{
+  // Ground east of x = -3 (a drop beyond it), a wall at x = 4, a crater at (20, 20).
+  const crater = (x, y, z) => y >= FLOOR - 2 && Math.hypot(x + 0.5 - 20.5, z + 0.5 - 20.5) < 2;
+  const wall = (x, y, z) => (y < FLOOR && x >= -3 && !crater(x, y, z)) || (Math.floor(x) === 4 && y < FLOOR + 3);
+  const local = new ProjectileFX(new THREE.Scene(), (x, y, z) => (wall(x, y, z) ? 1 : 0), { camera });
+  const dust = local.explosions.frontGeometry;
+  local.explode({ pid: 'air', type: 'frag', x: 0.5, y: FLOOR + 9, z: 0.5, radius: FRAG_R });
+  local.explode({ pid: 'energy', type: 'pulse', x: 0.5, y: FLOOR + 0.25, z: 20.5, radius: GRENADE_TYPES.pulse.damageRadius });
+  local.update(1 / 60);
+  assert.equal(dust.instanceCount, 0, 'air bursts and energy waves raise no dust');
+  local.explode({ pid: 'ground', type: 'frag', x: 0.5, y: FLOOR + 0.25, z: 0.5, radius: FRAG_R });
+  local.update(1 / 60);
+  assert.equal(dust.instanceCount, 1);
+  assert.equal(dust.getAttribute('center').getY(0), FLOOR, 'the front stands on the floor');
+  const reach = dust.getAttribute('reach0').getX(0);
+  assert.ok(reach > 2.5 && reach < 4, `the wall 3.5 m out stops its sector (${reach.toFixed(2)})`);
+  assert.ok(dust.getAttribute('reach2').getX(0) < 4.5, 'the dust stops at a ledge instead of hanging over it');
+  assert.ok(dust.getAttribute('reach1').getX(0) > FRAG_R, 'the open side runs the full wave');
+  for (let t = 0; t < BLAST_STYLE.frag.life; t += 1 / 60) local.update(1 / 60);
+  assert.equal(dust.instanceCount, 1, 'dust hangs after the flash of air');
+  for (let t = 0; t < BLAST_STYLE.frag.life; t += 1 / 60) local.update(1 / 60);
+  assert.equal(dust.instanceCount, 0);
+  local.explode({ pid: 'dug', type: 'frag', x: 20.5, y: FLOOR + 0.25, z: 20.5, radius: FRAG_R });
+  local.update(1 / 60);
+  assert.equal(dust.getAttribute('center').getY(0), FLOOR, 'a dug crater keeps the wave on the old ground');
+  assert.ok(dust.getAttribute('reach1').getX(0) > FRAG_R, 'and the wave runs out of it');
+  local.explosions.dispose();
+}
+
 // Real terrain damage: the server's crater (ProjectileSystem.explode incl.
 // _destroyTerrain) lands before the mark seats, on real maps.
 for (const [map, type, x, y, z] of [['dust2', 'frag', 98.5, 15.25, 45.19], ['dust2', 'rocket', 98.5, 15.05, 45.19],

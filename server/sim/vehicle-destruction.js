@@ -2,7 +2,7 @@ import { combatDamage } from '../../shared/combat-balance.js';
 import { raycastVoxels } from '../../shared/raycast.js';
 import { VEHICLE_DEFS, vehicleDef } from '../../shared/vehicle-defs.js';
 import { isSolidBlock } from '../../shared/worlddata.js';
-import { evHit } from '../protocol/events.js';
+import { evHit, hitFrom } from '../protocol/events.js';
 import { occupantShielded, occupantBodyCenter, occupantDamageScale } from './vehicle-damage.js';
 
 /** Wreck blasts retain terrain, so cover remains effective through chain reactions. */
@@ -57,7 +57,8 @@ export function vehicleDestructionBlast(system, vehicle, attacker = null, { sour
     const damage = combatDamage(Math.round(rules.damage * falloff * occupantDamageScale(victim) * 10) / 10);
     if (!(damage > 0)) continue;
     const lethal = victim.takeDamage(damage, false, attacker, 'vehicle');
-    engine.tickEvents?.push(evHit(attacker?.id || '', victim.id, damage, false, target, victim.lastDamage));
+    engine.tickEvents?.push(Object.assign(evHit(attacker?.id || '', victim.id, damage, false, target, victim.lastDamage),
+      { from: hitFrom(origin[0], origin[2]) }));
     if (lethal) engine.killPlayer?.(victim, attacker, 'vehicle', false, null);
   }
   system.explosion(origin, rules.radius, rules.damage, attacker, {

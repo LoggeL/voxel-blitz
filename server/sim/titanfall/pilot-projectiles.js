@@ -24,7 +24,7 @@ import { ROCKET_RULES, stepRocket } from '../../../shared/rocket-rules.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
 import { nearestHullPoint, vehicleHullParts } from '../../../shared/vehicle-collision.js';
 import { TITAN_TYPE_IDS, isTitanType } from '../../../shared/titan-contract.js';
-import { evHit, evProjectileLaunch, evProjectileUpdate } from '../../protocol/events.js';
+import { evHit, evProjectileLaunch, evProjectileUpdate, hitFrom } from '../../protocol/events.js';
 import { occupantBodyCenter, occupantDamageScale, occupantShielded } from '../vehicle-damage.js';
 
 export const TF_PILOT_PROJECTILES = Object.freeze(['archer', 'thunderbolt', 'mgl']);
@@ -282,7 +282,8 @@ export function zap(system, projectile, ctx) {
     const victim = target.victim;
     const damage = combatDamage(raw(rules.zapPilot)) * occupantDamageScale(victim);
     const lethal = victim.takeDamage(damage, false, owner, 'thunderbolt');
-    ctx.pushEvent(evHit(owner?.id ?? '', victim.id, damage, false, target.point, victim.lastDamage));
+    ctx.pushEvent(Object.assign(evHit(owner?.id ?? '', victim.id, damage, false, target.point, victim.lastDamage),
+      { from: hitFrom(origin[0], origin[2]) }));
     if (lethal) ctx.killPlayer(victim, owner, 'thunderbolt', false, null);
   }
   projectile.zaps++;

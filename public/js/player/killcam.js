@@ -110,9 +110,14 @@ export class Killcam {
     this.group.name = 'killcam-replay';
     this.group.visible = false;
     scene.add(this.group);
+    // The character-lit part of the replay (bodies, hulls, the replay viewmodel). Replayed effects
+    // stay outside, like the live ones, so they reuse the programs linked at match load.
+    this.actors = new THREE.Group();
+    this.actors.name = 'killcam-actors';
+    this.group.add(this.actors);
     this.camera = new THREE.PerspectiveCamera(80, 1, 0.04, 1500);
     this.camera.rotation.order = 'YXZ';
-    this.group.add(this.camera);
+    this.actors.add(this.camera);
     // Seated killers and followed hulls: the stock seat cameras, wall-safe against the replay terrain.
     this.seatCamera = new VehicleCamera({ camera: this.camera, storage: null, getBaseFov: () => this._baseFov,
       raycast: (origin, direction, distance) => raycastVoxels(this.getBlock,
@@ -207,14 +212,14 @@ export class Killcam {
     // A followed hull is not the killer's eye: the killer's own body (if anywhere) stays visible.
     const ownId = clip.follow === 'vehicle' ? null : clip.killer;
     try {
-      this.presentation = this.presentationFactory?.({ parent: this.group, getBlock: this.getBlock,
+      this.presentation = this.presentationFactory?.({ parent: this.actors, getBlock: this.getBlock,
         viewerTeam: () => this.sample?.players?.get(clip.killer)?.team ?? null }) ?? null;
     } catch (error) { this.presentation = null; console.warn('[vb] killcam presentation', error); }
-    this.roster = new AvatarRoster({ scene: this.group, getBlock: this.getBlock, getMyId: () => ownId, presentation: this.presentation });
+    this.roster = new AvatarRoster({ scene: this.actors, getBlock: this.getBlock, getMyId: () => ownId, presentation: this.presentation });
     if (!this.vehicles && this.createVehicleView && clip.frames.some(frame => frame.vehicles?.length)) {
       try {
         this.vehicles = this.createVehicleView({ getBlock: this.getBlock });
-        this.group.add(this.vehicles.group);
+        this.actors.add(this.vehicles.group);
       } catch (error) { this.vehicles = null; console.warn('[vb] killcam vehicles', error); }
     }
     // Large maps stream chunks around the view: load the replay's ground before its first frame.

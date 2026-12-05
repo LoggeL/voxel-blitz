@@ -1038,7 +1038,8 @@ export class StructureSystem {
     const { killer, refused } = this.credit(chunk, victim);
     if (refused) return;
     const lethal = victim.takeDamage(damage, false, killer, COLLAPSE_WEAPON);
-    engine.tickEvents.push(evHit(killer ? killer.id : '', victim.id, damage, false, point, victim.lastDamage));
+    // Falling rubble: the demolisher's position is not where it came from.
+    engine.tickEvents.push(Object.assign(evHit(killer ? killer.id : '', victim.id, damage, false, point, victim.lastDamage), { from: null }));
     this.stats.hits++;
     if (lethal) engine.killPlayer(victim, killer, COLLAPSE_WEAPON, false, null);
   }

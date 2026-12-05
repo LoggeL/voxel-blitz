@@ -181,8 +181,8 @@ export class MolotovFireSystem {
       this.pending.delete(victim.id);
       pending.damage = combatDamage(pending.damage);
       const lethal = victim.takeDamage(pending.damage, false, pending.owner, pending.key ?? 'molotov');
-      ctx.pushEvent(evHit(pending.owner?.id || '', victim.id, pending.damage, false,
-        [victim.x, victim.y + 0.22, victim.z], victim.lastDamage));
+      ctx.pushEvent(Object.assign(evHit(pending.owner?.id || '', victim.id, pending.damage, false,
+        [victim.x, victim.y + 0.22, victim.z], victim.lastDamage), { from: null }));
       if (lethal) {
         victim.molotovBurning = 0;
         this.exposed.delete(victim.id);

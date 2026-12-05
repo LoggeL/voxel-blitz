@@ -62,6 +62,12 @@ const GRENADE_ADVANCE_MS = 1200;
 const GRENADE_READIED_MS = 1200;
 const GRENADE_PINBACK_MS = 700;
 const noop = () => {};
+/** Empties #hud but keeps nodes other owners parked in it (data-hud-persist, e.g. the rank chip). */
+function clearHudRoot(hud) {
+  const keep = Array.from(hud.children || []).filter((node) => node.dataset?.hudPersist != null);
+  hud.innerHTML = '';
+  for (const node of keep) hud.appendChild(node);
+}
 
 /** Minimum touch target of the match header (and the Conquest / Titanfall score bars) that opens the board. */
 const TOUCH_HEADER_HIT_PX = 44;
@@ -160,7 +166,7 @@ export class GameplayHud {
     this.chGap = undefined;
 
     const hud = this._root('hud');
-    hud.innerHTML = '';
+    clearHudRoot(hud);
     const d = this.dom;
 
     this.match.build(hud);
@@ -323,6 +329,9 @@ export class GameplayHud {
     el('i', 'vb-pain-smear', d.painBlood);
     d.painSpatterLeft = el('i', 'vb-pain-spatter vb-pain-spatter-left', d.painBlood);
     d.painSpatterRight = el('i', 'vb-pain-spatter', d.painBlood);
+    // One blade per damage source around the crosshair (damage-direction.js), above the scope.
+    d.damageDir = el('div', '', hud, 'damage-direction');
+    d.damageDir.setAttribute('aria-hidden', 'true');
 
     d.deathFx = el('div', 'vb-death-fx', hud, 'death-fx');
     d.deathFx.style.setProperty('--death-opacity', '0.58');
@@ -1230,7 +1239,7 @@ export class GameplayHud {
       this._ownedHudRoot.remove();
       this._ownedHudRoot = null;
     } else if (hud) {
-      hud.innerHTML = '';
+      clearHudRoot(hud);
     }
 
     clearBag(this.dom);

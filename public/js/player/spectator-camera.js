@@ -6,6 +6,13 @@ const CAMERA_DISTANCE = 4.6;
 const CAMERA_PITCH = -0.24;
 const PITCH_LIMIT = 1.2;
 const WALL_MARGIN = 0.28;
+/** A shorter boom puts the lens inside the target's head and gear. */
+const MIN_BOOM = 1.5;
+/** Looks from higher up, tried in order while the player's own orbit is that close to the target. */
+const BOOM_LIFTS = [-0.75, -1.15];
+/** Yaw offsets tried once per new target while the view from behind it is walled in. */
+const SEED_OFFSETS = [Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2, Math.PI * 0.75, -Math.PI * 0.75, Math.PI];
+const SEED_ROOM = 2.6;
 /** How long the kill cam follows the killer before the spectator rotation takes over. */
 export const KILL_CAM_MS = 2600;
 
@@ -51,6 +58,7 @@ export class SpectatorCamera {
     this._yaw = 0;
     this._pitch = CAMERA_PITCH;
     this._distance = CAMERA_DISTANCE;
+    this._lift = null;
     this._lastPresentationKey = '';
     this._focus = new THREE.Vector3();
     this._direction = new THREE.Vector3();
@@ -172,28 +180,35 @@ export class SpectatorCamera {
       return false;
     }
 
+    this._focus.set(target.x, target.y + 1.35, target.z);
     if (!this._cameraSeeded) {
-      this._yaw = target.yaw;
+      this._yaw = this._openYaw(target.yaw);
       this._pitch = CAMERA_PITCH;
       this._distance = CAMERA_DISTANCE;
+      this._lift = null;
     }
     if (Number.isFinite(look?.dx)) this._yaw -= look.dx;
     if (Number.isFinite(look?.dy)) {
       this._pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, this._pitch - look.dy));
     }
     const yaw = this._yaw;
-    const pitch = this._pitch;
-    this._focus.set(target.x, target.y + 1.35, target.z);
-    this._direction.set(
-      Math.sin(yaw) * Math.cos(pitch),
-      -Math.sin(pitch),
-      Math.cos(yaw) * Math.cos(pitch),
-    );
-    let distance = CAMERA_DISTANCE;
-    const hit = this.raycast(this._focus, this._direction, distance);
-    if (hit && Number.isFinite(hit.t) && hit.t < distance) {
-      distance = Math.max(0, hit.t - WALL_MARGIN);
+    let pitch = this._pitch;
+    let distance = this._room(yaw, pitch);
+    // Walled in: look over the target instead of from inside it. The lift holds until the
+    // player's own look has clear room again, so it does not flicker along a wall.
+    const needed = this._lift === null ? MIN_BOOM : MIN_BOOM + 0.6;
+    this._lift = null;
+    if (distance < needed) {
+      for (const lift of BOOM_LIFTS) {
+        if (lift >= this._pitch) continue;
+        const room = this._room(yaw, lift);
+        if (room <= distance + 0.25) continue;
+        distance = room;
+        pitch = this._lift = lift;
+        if (room >= MIN_BOOM) break;
+      }
     }
+    this._boomDirection(yaw, pitch);
     // Snap inward before rendering a wall; ease outward as cover clears. The
     // target already comes from network interpolation, so orbiting stays direct.
     if (!this._cameraSeeded || distance < this._distance) {
@@ -207,6 +222,28 @@ export class SpectatorCamera {
     this.camera.lookAt(this._focus);
     this._present();
     return true;
+  }
+
+  _boomDirection(yaw, pitch) {
+    return this._direction.set(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  }
+
+  /** Free boom length from the focus along this orbit, short of the first wall. */
+  _room(yaw, pitch) {
+    const hit = this.raycast(this._focus, this._boomDirection(yaw, pitch), CAMERA_DISTANCE);
+    return hit && Number.isFinite(hit.t) && hit.t < CAMERA_DISTANCE
+      ? Math.max(0, hit.t - WALL_MARGIN) : CAMERA_DISTANCE;
+  }
+
+  /** Behind the target when that view is open, else the nearest yaw with clearly more room. */
+  _openYaw(yaw) {
+    let best = yaw, room = this._room(yaw, CAMERA_PITCH);
+    for (const offset of SEED_OFFSETS) {
+      if (room >= SEED_ROOM) break;
+      const next = this._room(yaw + offset, CAMERA_PITCH);
+      if (next > room + 0.5) { best = yaw + offset; room = next; }
+    }
+    return best;
   }
 
   reset() {

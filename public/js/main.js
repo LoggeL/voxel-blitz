@@ -703,7 +703,7 @@ class Game {
       presentation: (options) => this.titanfall?.createReplayPresentation?.({ ...options, THREE: rt.THREE }) ?? null });
     this.deathFade = new rt.DeathFade();
     this._deathAt = null;
-    this.worldview.addCharacterRoots?.(this.liveAvatarsGroup, this.rig.root, this.killcam.group);
+    this.worldview.addCharacterRoots?.(this.liveAvatarsGroup, this.rig.root, this.killcam.actors);
     this.worldview.addNearCharacterRoots?.(this.ownBody.group);
     this.worldview.dynamicShadows?.addCasterRoot(this.killcam.group, { coarse: true });
     this.spectator = new rt.SpectatorCamera({

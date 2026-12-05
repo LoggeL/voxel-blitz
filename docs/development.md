@@ -948,6 +948,39 @@ killer's remaining health) and the spectator camera opens as a 2.6 s kill cam
 on the killer before rotating. Remote players show reload and weapon-draw poses
 alongside firing, ADS, and crouch.
 
+Own-damage overlays are the lowest layer of `#hud` (`--z-lowhp`), so every
+readout, the rank chip included (it lives in `#hud` with `data-hud-persist`),
+stays above the blood. While dead, ammo, grenades and the rank chip hide; the
+replay also hides the grey death veil. Once the spectator card is up, the death
+note and recap move under the match header (`--death-line`) so the killer stays
+visible. A killer's death signature card makes the note taller, so that line
+then sits lower (with a smaller card on short screens). Conquest's deploy screen
+names the killer itself and hides note and recap while it is open. The spectator
+camera picks an open side for a new target and looks over it when walls would put
+the lens inside it. Only `killcam.actors` (bodies,
+hulls, replay viewmodel) takes character lighting; replayed effects stay stock
+like the live ones, so they reuse the programs linked at match load.
+
+Damage direction (`public/js/ui/damage-direction.js`) draws one blade per source
+on a ring around the crosshair: red for wounds, steel blue for hits armour
+absorbed, three weights by damage, up to six at once, full for 0.9–1.5 s and
+then fading over 0.8 s. The source is a world point fixed at the hit, so the
+blade turns with your view but never tracks an enemy who has moved. The layer
+sits under the held scoreboard and rises over the sniper scope.
+
+The point is the optional `from` of the `hit` event, `[x, z]` or `null`. Name it
+at the emitter whenever the damage does not come from the attacker's body:
+blasts (their centre), mounted and titan beams (the muzzle; an auto-titan's
+owner stands elsewhere), direct titan rounds, titan smoke, melee, thermal shield
+and travelling waves (the hull or launch point) and a travelling SELVEDGE seam
+(its first pin). `null` means no direction: burns, Molotov fire, the burning
+titan firewall, electric smoke on a rider, collapses, flood and map hazards.
+`stampHitSources` gives every remaining hit its attacker's position at that
+tick; drowning, lava and falls have no attacker. TTT bystanders get neither the
+attacker nor `from` before the round ends. Directionless damage darkens the
+border evenly, but leaves a directed wound that is still showing where it is.
+Hits on a vehicle hull use the vehicle panel's zone flash instead.
+
 Server corrections land on the predicted body immediately while the camera
 eases through a decaying offset (about 75 ms, 140 ms for a hard snap), and a
 locally started reload survives snapshots that predate its input for 400 ms so

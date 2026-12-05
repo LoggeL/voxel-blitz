@@ -38,7 +38,7 @@ import {
 import { clearReload, reloadIdentified, reloadRequestEdge } from './movement.js';
 import { raycastVoxels } from '../../shared/raycast.js';
 import { NETWORK_PRESENTATION } from '../../shared/networking.js';
-import { evShoot, evHit, evBlock, evBullet } from '../protocol/events.js';
+import { evShoot, evHit, evBlock, evBullet, hitFrom } from '../protocol/events.js';
 import { BALLISTIC_STEP_S, ballisticLaunch, ballisticProfile } from '../../shared/bullet-ballistics.js';
 import { occupantShielded, occupantHitPose, occupantDamageScale } from './vehicle-damage.js';
 import { infantryDamageClass } from '../../shared/vehicle-armor.js';
@@ -913,8 +913,10 @@ export function stepFlyingRounds(rounds, dt, ctx) {
  * rewound for human shooters exactly like infantry fire; hulls are not.
  * The firing hull (`vehicleId`) never stops its own round. Returns the end
  * point, the voxel contact and what was hit, for the shoot event path.
+ * `source` is the muzzle a victim's hit names (a piercing beam restarts `origin`
+ * behind each body it passes); the shooter may stand elsewhere (auto-titans).
  */
-export function fireMountedRay(owner, origin, dir, weapon, ctx, { vehicleId = owner?.vehicleId ?? null } = {}) {
+export function fireMountedRay(owner, origin, dir, weapon, ctx, { vehicleId = owner?.vehicleId ?? null, source = origin } = {}) {
   const d = { x: dir[0], y: dir[1], z: dir[2] }, reach = Number.isFinite(weapon.range) ? weapon.range : 300;
   const hit = raycastVoxels(ctx.solidAt, ...origin, d.x, d.y, d.z, reach);
   const wallT = hit ? hit.t : reach;
@@ -930,7 +932,8 @@ export function fireMountedRay(owner, origin, dir, weapon, ctx, { vehicleId = ow
     const headshot = !!target.coreHit && target.zone === 'head';
     const damage = combatDamage(Math.round((weapon.infantryDamage ?? weapon.damage) * (headshot ? weapon.headMult ?? 1 : 1) * occupantDamageScale(target.victim) * 10) / 10);
     const lethal = target.victim.takeDamage(damage, headshot, owner, weapon.key);
-    ctx.pushEvent(evHit(owner.id, target.victim.id, damage, headshot, end, target.victim.lastDamage));
+    ctx.pushEvent(Object.assign(evHit(owner.id, target.victim.id, damage, headshot, end, target.victim.lastDamage),
+      { from: hitFrom(source[0], source[2]) }));
     if (lethal) ctx.killPlayer(target.victim, owner, weapon.key, headshot, { longRange: target.t >= LONG_RANGE_KILL_DISTANCE, noScope: false, dist: target.t });
     hitVictims.add(target.victim);
     result = { end, victimId: target.victim.id };
