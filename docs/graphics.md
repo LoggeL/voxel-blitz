@@ -26,6 +26,7 @@ no HDR without renderable half floats, never MSAA on touch).
 | Sky: cirrus and cloud self-shadow | – | on | on | on |
 | Airspace apron: surface detail / pines | – / – | on / – | on / on | on / on |
 | Organic ground (shapes, borders, debris) | – | – | on, not on touch | on, not on touch |
+| Organic ring on streamed maps (chunks) | – | – | 2 | 4 |
 | Ambient particles | 250 | 600 | 1200 | 1500 |
 | Sun shadow map (terrain, scenery, bodies) | – | – | 2048 | 4096 |
 | SSAO | – | – | on | on |
@@ -57,8 +58,10 @@ once), and the frame diagnostics there show the reduced percentage.
 2. **Post chain**: SSAO (HIGH/ULTRA; half resolution, at most 600 rows, 10
    samples; occlusion under 8 % is ignored so open ground and operators keep
    their value, creases and contacts darken by up to 82 %; the composite reads
-   it once per pixel), eye adaptation (log-luminance mip
-   average, brighten-only up to 1.75×), bloom (soft-knee bright pass above 1.0,
+   it once per pixel and fades it by the scene alpha: water writes no depth,
+   so it leaves its transmittance there (`writeTransmittanceAlpha`) and
+   submerged corners never print dark bars onto the surface), eye adaptation
+   (log-luminance mip average, brighten-only up to 1.75×), bloom (soft-knee bright pass above 1.0,
    dual-filter mips), then the composite: highlight roll-off (identity below
    0.76), FXAA or MSAA-resolved detail recovery, per-map grade (its contrast
    curve fades out towards black and white, so it never clips either end),
@@ -108,15 +111,20 @@ Any post shader failure falls back to direct rendering for good
     pin the points they touch.
     Built blocks get a rounded arris by shading only (`TERRAIN_ARRIS`).
   - Borders: on natural ground only, the stronger material creeps raggedly up
-    to ~0.2 block onto its neighbour (`TERRAIN_SPILL`). Paving, floors, walls
-    and other built blocks never give or receive.
+    to ~0.2 block onto its neighbour (`TERRAIN_SPILL`). One material creeps
+    per face, and an edge neighbour outranks a corner one. Paving, floors,
+    walls and other built blocks never give or receive; Citadel's bailey turf,
+    straw, earth and gravel count as natural ground.
   - Debris: pebbles, foot rubble, hanging grass and leaf cards, only on natural
     cells, in separate meshes hidden beyond 46 m. Leaf cards only grow into
     open air. Falling structure pieces are plain voxels.
-  - Budget: streamed maps shape only the 4 chunks around the camera (debris 3).
-    A flying viewer (no block within 24 m below) leaves those rings where they
-    are. Edit remeshes get 5 ms a frame (at least one chunk), ring changes what
-    is left up to 2.5 ms, nearest first; a replay flush rebuilds one ring chunk.
+  - Budget: streamed maps shape the chunks around the camera (`organicRadius`:
+    HIGH 2, ULTRA 4), debris included. Chunks left behind stay shaped (only
+    their debris goes, one chunk further out), so a crossing remeshes about 10
+    chunks on HIGH. A flying viewer (no block within 24 m below) leaves the
+    ring where it is. Edit remeshes get 5 ms a frame (at least one chunk); the
+    ring takes one chunk a frame, nearest first, and only when nothing else was
+    rebuilt in that frame.
 - **Grass tufts** (`grass-tufts.js`): ≤0.22 m crossed blades on exposed grass,
   merged per 64×64 region, lit by the voxel volume.
 - **Streaming** (Frontier): a live boot meshes the 9 × 9 chunks around the
@@ -287,10 +295,16 @@ mid-match. Captures: `render-map-scenes.mjs --weather storm [--flash]`.
 - Sun shadow map (`dynamic-shadows.js`, HIGH/ULTRA): one camera-following ortho
   box (36 m half extent). Opaque and leaf chunk meshes, map details, ladders,
   avatars, vehicles, structures and dropped items cast; glass and fluids do
-  not. Scenery beyond the walls (backdrops, Bikini Bottom's skyline, kelp,
-  boats and fish) is marked `userData.noShadow`. Leaf blocks cast solid (no
+  not, nor do Harbor's roof lights (meshed into the `sheet` bucket: the opaque
+  material without casting, matching the bake that lets the sun through).
+  Scenery beyond the walls (backdrops, Bikini Bottom's skyline, kelp, boats
+  and fish) is marked `userData.noShadow`. Leaf blocks cast solid (no
   alpha test in the depth pass). Its strength follows `light.shadow`, also
   during Conquest weather. Faces turned away from the sun skip the lookup.
+  Cost rules: level ground chunks do not cast (the pass draws back faces, so
+  they throw nothing), and leaf chunks carry their own depth material. three
+  copies every caster's `alphaTest` into its shared one, so mixing alpha-tested
+  and solid casters would re-resolve the depth program at almost every draw.
 
 ## Program-key rules
 

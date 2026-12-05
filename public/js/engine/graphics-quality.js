@@ -32,12 +32,12 @@ export const GRAPHICS_PROFILES = Object.freeze({
   }),
   high: Object.freeze({
     tier: 'high', renderScale: 1.35, msaa: 4, hdr: true, bloomLevels: 5, ibl: true,
-    anisotropy: 8, edgeShading: true, normalMaps: true, terrainDetail: true, organicShapes: true, grassDensity: 1,
+    anisotropy: 8, edgeShading: true, normalMaps: true, terrainDetail: true, organicShapes: true, organicRadius: 2, grassDensity: 1,
     ambientParticles: 1200, shadowMapSize: 2048, ssao: true,
   }),
   ultra: Object.freeze({
     tier: 'ultra', renderScale: 2, msaa: 4, hdr: true, bloomLevels: 5, ibl: true,
-    anisotropy: 16, edgeShading: true, normalMaps: true, terrainDetail: true, organicShapes: true, grassDensity: 1,
+    anisotropy: 16, edgeShading: true, normalMaps: true, terrainDetail: true, organicShapes: true, organicRadius: 4, grassDensity: 1,
     ambientParticles: 1500, shadowMapSize: 4096, ssao: true,
   }),
 });

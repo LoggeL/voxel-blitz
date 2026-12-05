@@ -18,7 +18,7 @@ import { AdaptiveChunkRange } from './render-distance.js';
 import { DAMAGE_GRID, damageStage, damageCells } from './block-damage-geometry.js';
 import { TILE, mapSurface, BOUNDARY_SKIN } from './atlas.js';
 import {
-  OrganicShapes, shapeTable, SHAPE, SPILL_FRAGMENT, ARRIS_FRAGMENT, DEBRIS_RANGE, SHAPE_RADIUS, DEBRIS_RADIUS,
+  OrganicShapes, shapeTable, SHAPE, SPILL_FRAGMENT, ARRIS_FRAGMENT, DEBRIS_RANGE, SHAPE_RADIUS,
 } from './organic-shapes.js';
 import {
   createVoxelLightUniforms, VOXEL_LIGHT_PARS, VOXEL_LIGHT_SAMPLE, VOXEL_LIGHT_MODULATE,
@@ -29,13 +29,15 @@ export const CHUNK_X = 16;
 export const CHUNK_Z = 16;
 /** Frame budget: at most this many chunk rebuilds drained per update() call. */
 export const MAX_REBUILDS_PER_FRAME = 3;
-// Organic chunks mesh slower: with them on, no further edit rebuild or detail
-// ring rebuild starts once update() has spent this long (the first always runs).
+// Organic chunks mesh slower: with them on, no further edit rebuild starts once
+// update() has spent this long (the first always runs).
 const ORGANIC_EDIT_MS = 5;
-const ORGANIC_RING_MS = 2.5;
 // A viewer with nothing this far below him is flying: the sub-block detail is
 // not visible from there, so the detail rings stay where they are.
 const ALOFT_METRES = 24;
+// Ground this level throws no shadow: the shadow pass draws back faces, and a
+// plain top face has none towards the sun.
+const FLAT_CASTER_METRES = 0.3;
 
 /** AO brightness by occupied-sample count (0..3). */
 export const AO_LEVELS = [0.42, 0.62, 0.82, 1.0];
@@ -90,6 +92,12 @@ const EMISSIVE = new Set([MC_GLOWSTONE, MC_GHOST_GLOWSTONE, MC_PORTAL, MOLTEN]);
  * AO or face shade either. Every other face is lit like any block.
  */
 const BACKLIT = new Map([[ROOFLIGHT, 56]]);
+/**
+ * The light bake lets the sun through these. With a shadow map they therefore
+ * mesh apart (bucket `sheet`: the opaque material, casting nothing), or the
+ * mapped sun near the viewer would disagree with the baked sun beyond it.
+ */
+const SUN_THROUGH = new Set([ROOFLIGHT]);
 const glowByte = (id, face) => (EMISSIVE.has(id) ? 255 : face === 3 ? BACKLIT.get(id) ?? 0 : 0);
 
 /** Isotropic tiles: tops and bottoms rotate per block so fields never tile. */
@@ -461,15 +469,16 @@ export class ChunkStore {
    */
   constructor(scene, atlas, getBlockFn, getBlockDamage = () => 0, dimensions = DEFAULT_DIMENSIONS, {
     lightUniforms = createVoxelLightUniforms(), edgeShading = true, mapId = null, streamRange = null,
-    rim = null, castShadows = false, organic = false,
+    rim = null, castShadows = false, organic = false, shapeRadius = SHAPE_RADIUS,
   } = {}) {
     // High/Ultra: solid and foliage meshes cast into the sun's shadow map.
     this.castShadows = !!castShadows;
     this.dimensions = dimensions;
     // High/Ultra organic terrain (organic-shapes.js): render only. Streamed
-    // maps shape just the chunks around `focus`; the rest stay plain voxels.
+    // maps shape the chunks `focus` comes near; the rest stay plain voxels.
     this.mapId = mapId;
     this.organicTable = organic ? shapeTable(mapId) : null;
+    this.shapeRadius = shapeRadius;
     // Whether rock is masonry depends on the cells around it, so edits next to
     // a chunk border reach one cell further.
     this.editReach = this.organicTable?.includes(SHAPE.ROCK) ? 1 : 0;
@@ -537,6 +546,11 @@ export class ChunkStore {
     this.hidden = new Map();
     this.serial = 0;
 
+    // three hands every plain caster ONE depth material and copies each caster's
+    // alphaTest into it. Alpha-tested leaves would bump its version at every
+    // switch to or from solid ground, re-resolving the program for most draws.
+    this.cutoutDepth = this.castShadows ? new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }) : null;
+
     const tex = atlas.texture();
     const terrain = atlas.terrainTextures?.() || { map: null, normalMap: null };
     const terrainOptions = { ...terrain, lightUniforms, edgeShading, organic: !!this.organicTable };
@@ -548,6 +562,27 @@ export class ChunkStore {
       water: createFluidMaterial('water', { map: tex, tileRect: atlas.tileRect(atlas.faceTile(MC_WATER, 2)) }),
       lava: createFluidMaterial('lava', { map: tex, tileRect: atlas.tileRect(atlas.faceTile(MC_LAVA, 2)) }),
     };
+  }
+
+  /** The bucket of a solid, opaque block. */
+  solidBucket(buckets, id) {
+    return this.castShadows && SUN_THROUGH.has(id) ? buckets.sheet : buckets.opaque;
+  }
+
+  materialFor(bucketName) { return this.materials[bucketName === 'sheet' ? 'opaque' : bucketName]; }
+
+  /** Shadow flags of one terrain mesh: solid ground and leaves cast, level ground need not. */
+  setShadowFlags(mesh, bucketName) {
+    mesh.receiveShadow = true;
+    if (!this.castShadows) return;
+    if (bucketName === 'cutout') {
+      mesh.castShadow = true;
+      mesh.customDepthMaterial = this.cutoutDepth;
+    } else if (bucketName === 'opaque') {
+      mesh.geometry.computeBoundingBox();
+      const { min, max } = mesh.geometry.boundingBox;
+      mesh.castShadow = max.y - min.y >= FLAT_CASTER_METRES;
+    }
   }
 
   chunkKey(cx, cz) { return cx + ',' + cz; }
@@ -598,28 +633,30 @@ export class ChunkStore {
     // cannot see would cost a rebuild every frame. It recentres on the way down.
     if (follow && this.focus && this.aloft(position)) return;
     this.focus = { cx, cz };
-    const previous = this.levels;
-    this.levels = new Map();
-    const reach = SHAPE_RADIUS + 1;
-    for (let z = cz - reach; z <= cz + reach; z++) {
-      for (let x = cx - reach; x <= cx + reach; x++) {
-        const key = this.chunkKey(x, z);
-        const level = this.wantedLevel(x, z, previous.get(key) || 0);
-        if (level) this.levels.set(key, level);
-      }
-    }
-    // A chunk that turns shaped or plain also moves the borders of its shaped
-    // neighbours. Plain ones pin every point they have, whatever lies beside.
-    for (const key of new Set([...previous.keys(), ...this.levels.keys()])) {
-      const before = previous.get(key) || 0, after = this.levels.get(key) || 0;
-      if (before === after) continue;
-      if (this.chunks.has(key)) this.detailQueue.add(key);
-      if ((before > 0) === (after > 0)) continue;
+    // Chunks left behind keep their shape and shed only their debris: meshing
+    // them plain again, and their neighbours with them, is work nobody sees.
+    for (const [key, level] of this.levels) {
+      if (level !== 2) continue;
       const [x, z] = key.split(',').map(Number);
-      for (let dz = -1; dz <= 1; dz++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const other = this.chunkKey(x + dx, z + dz);
-          if (this.levels.has(other) && this.chunks.has(other)) this.detailQueue.add(other);
+      if (Math.max(Math.abs(x - cx), Math.abs(z - cz)) <= this.shapeRadius + 1) continue;
+      this.levels.set(key, 1);
+      this.disposeDebris(this.chunks.get(key));
+    }
+    // A chunk entering the ring is shaped and gets its debris in one rebuild.
+    for (let z = cz - this.shapeRadius; z <= cz + this.shapeRadius; z++) {
+      for (let x = cx - this.shapeRadius; x <= cx + this.shapeRadius; x++) {
+        const key = this.chunkKey(x, z), before = this.levels.get(key) || 0;
+        if (before === 2) continue;
+        this.levels.set(key, 2);
+        if (this.chunks.has(key)) this.detailQueue.add(key);
+        if (before) continue;
+        // A chunk that turns shaped also moves the borders of its shaped
+        // neighbours. Plain ones pin every point they have, whatever lies beside.
+        for (let dz = -1; dz <= 1; dz++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const other = this.chunkKey(x + dx, z + dz);
+            if (this.levels.has(other) && this.chunks.has(other)) this.detailQueue.add(other);
+          }
         }
       }
     }
@@ -629,12 +666,6 @@ export class ChunkStore {
     };
     this.detailQueue = new Set([...this.detailQueue].filter((key) => this.chunks.has(key))
       .sort((a, b) => distance(a) - distance(b)));
-  }
-
-  wantedLevel(cx, cz, current) {
-    const d = Math.max(Math.abs(cx - this.focus.cx), Math.abs(cz - this.focus.cz));
-    if (d > SHAPE_RADIUS + (current ? 1 : 0)) return 0;
-    return d <= DEBRIS_RADIUS + (current === 2 ? 1 : 0) ? 2 : 1;
   }
 
   /** 0 plain voxels, 1 organic shapes, 2 shapes and debris. */
@@ -861,7 +892,7 @@ export class ChunkStore {
     for (let i = 0; i + 3 < cells.length; i += 4) {
       const wx = cells[i], wy = cells[i + 1], wz = cells[i + 2], id = cells[i + 3];
       if (id === AIR || FLUID_BUCKETS[id] || this.rim?.hides(wx, wy, wz)) continue;
-      const bucket = TRANSLUCENT.has(id) ? buckets.glass : CUTOUT.has(id) ? buckets.cutout : buckets.opaque;
+      const bucket = TRANSLUCENT.has(id) ? buckets.glass : CUTOUT.has(id) ? buckets.cutout : this.solidBucket(buckets, id);
       for (let f = 0; f < 6; f++) {
         const n = FACES[f].n;
         const nb = getBlock(wx + n[0], wy + n[1], wz + n[2]);
@@ -872,13 +903,12 @@ export class ChunkStore {
       }
     }
     const meshes = [];
-    for (const name of ['opaque', 'cutout', 'glass']) {
+    for (const name of ['opaque', 'sheet', 'cutout', 'glass']) {
       const b = buckets[name];
       if (b.index.length === 0) continue;
-      const mesh = buildMesh(b, this.materials[name]);
+      const mesh = buildMesh(b, this.materialFor(name));
       mesh.name = `structure-${name}`;
-      mesh.receiveShadow = true;
-      mesh.castShadow = this.castShadows && name !== 'glass';
+      this.setShadowFlags(mesh, name);
       if (name === 'glass') mesh.renderOrder = 2;
       meshes.push(mesh);
     }
@@ -944,17 +974,17 @@ export class ChunkStore {
       const row = this.loadQueue.shift();
       if (!this.chunks.has(this.chunkKey(row.x, row.z))) { this.rebuildChunk(row.x, row.z); n++; }
     }
-    // Detail-ring changes are cosmetic: they take what edits and loads leave of
-    // the frame, nearest first, and a replay flush never drains them at once.
-    let rings = 0;
-    for (const key of this.detailQueue) {
-      if (n >= maxRebuilds || spent(ORGANIC_RING_MS) || (rings && maxRebuilds === Infinity)) break;
-      this.detailQueue.delete(key);
-      const c = this.chunks.get(key);
-      if (c === undefined) continue;
-      this.rebuildChunk(c.cx, c.cz);
-      n++;
-      rings++;
+    // Detail-ring changes are cosmetic: one a frame, nearest first, and only in
+    // a frame that rebuilt nothing else. A replay flush never drains them at once.
+    if (!n || maxRebuilds === Infinity) {
+      for (const key of this.detailQueue) {
+        this.detailQueue.delete(key);
+        const c = this.chunks.get(key);
+        if (c === undefined) continue;
+        this.rebuildChunk(c.cx, c.cz);
+        n++;
+        break;
+      }
     }
     return n;
   }
@@ -983,7 +1013,7 @@ export class ChunkStore {
     group.name = 'terrain-warmup';
     group.matrixAutoUpdate = false;
     const buckets = newBuckets();
-    for (const name of Object.keys(buckets)) {
+    for (const name of Object.keys(this.materials)) {
       const b = buckets[name];
       for (let i = 0; i < 3; i++) {
         b.pos.push(0, -64, 0); b.nrm.push(0, 1, 0); b.col.push(1, 1, 1); b.uv.push(0, 0);
@@ -1009,6 +1039,7 @@ export class ChunkStore {
     this.detailQueue.clear();
     this.scene.remove(this.group);
     for (const m of Object.values(this.materials)) m.dispose();
+    this.cutoutDepth?.dispose();
   }
 
   disposeRecord(rec) {
@@ -1017,6 +1048,11 @@ export class ChunkStore {
       mesh.geometry.dispose();
     }
     rec.meshes.length = 0;
+    this.disposeDebris(rec);
+  }
+
+  disposeDebris(rec) {
+    if (!rec) return;
     for (const lod of rec.debris || []) {
       this.group.remove(lod);
       lod.levels[0].object.geometry.dispose();
@@ -1039,7 +1075,9 @@ export class ChunkStore {
     mesh.position.copy(center).negate();
     mesh.updateMatrix();
     lod.addLevel(mesh, 0);
-    lod.addLevel(new THREE.Object3D(), DEBRIS_RANGE);
+    const hidden = new THREE.Object3D();
+    hidden.matrixAutoUpdate = false;
+    lod.addLevel(hidden, DEBRIS_RANGE);
     (rec.debris ||= []).push(lod);
     this.group.add(lod);
   }
@@ -1100,7 +1138,7 @@ export class ChunkStore {
           if (id === AIR) continue;
           const bucket = FLUID_BUCKETS[id] ? buckets[FLUID_BUCKETS[id]]
             : TRANSLUCENT.has(id) ? buckets.glass
-              : CUTOUT.has(id) ? buckets.cutout : buckets.opaque;
+              : CUTOUT.has(id) ? buckets.cutout : this.solidBucket(buckets, id);
           const shape = shapeAt(wx, ly, wz);
           if (shape) {
             emitDamagedBlock(bucket, wx, ly, wz, id, shape, rectOf, resolveTile, gb, shapeAt);
@@ -1127,12 +1165,11 @@ export class ChunkStore {
     for (const name of Object.keys(buckets)) {
       const b = buckets[name];
       if (b.index.length === 0) continue;
-      const mesh = buildMesh(b, this.materials[name]);
+      const mesh = buildMesh(b, this.materialFor(name));
       mesh.name = name;
       // The voxel light volume bakes the terrain's shade; with a shadow map the
       // solid and leaf meshes also cast, so near shadows have exact edges.
-      mesh.receiveShadow = true;
-      mesh.castShadow = this.castShadows && (name === 'opaque' || name === 'cutout');
+      this.setShadowFlags(mesh, name);
       if (name === 'glass') mesh.renderOrder = 2;
       if (name === 'water') mesh.renderOrder = 3;
       rec.meshes.push(mesh);
@@ -1151,7 +1188,7 @@ function newBucket(flags = {}) {
 
 function newBuckets() {
   return {
-    opaque: newBucket(), cutout: newBucket({ cutout: true }), glass: newBucket({ glass: true }),
+    opaque: newBucket(), sheet: newBucket(), cutout: newBucket({ cutout: true }), glass: newBucket({ glass: true }),
     water: newBucket({ atlasUv: true }), lava: newBucket({ atlasUv: true }),
   };
 }

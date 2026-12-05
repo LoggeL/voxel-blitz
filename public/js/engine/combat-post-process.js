@@ -126,12 +126,15 @@ float pixelOcclusion = 0.0;
 #endif
 
 vec3 sceneRaw(vec2 uv) {
-  vec3 c = texture2D(sceneTexture, uv).rgb;
+  vec4 scene = texture2D(sceneTexture, uv);
+  vec3 c = scene.rgb;
 #ifdef USE_SSAO
   // Occlusion is an ambient term: sunlit texels keep more of their value
-  // than the shade, so creases deepen without greying lit walls.
+  // than the shade, so creases deepen without greying lit walls. Alpha is the
+  // share of the depth's surface that shows through: below 1 only under water,
+  // whose occlusion would belong to the pool floor (fluid-material.js).
   float lit = smoothstep(0.35, 1.1, dot(c, vec3(0.2126, 0.7152, 0.0722)));
-  c *= 1.0 - pixelOcclusion * (1.0 - 0.45 * lit);
+  c *= 1.0 - pixelOcclusion * clamp(scene.a, 0.0, 1.0) * (1.0 - 0.45 * lit);
 #endif
   return c;
 }

@@ -294,6 +294,7 @@ export class WorldView {
       rim: this.rim,
       castShadows: !!this.dynamicShadows,
       organic: graphics.organicShapes,
+      shapeRadius: graphics.organicRadius,
     });
     this.lightUniforms.voxelSunMap.value = this.dynamicShadows ? 1 : 0;
     // Coping, security fence or guard rail on top of the drawn rim.

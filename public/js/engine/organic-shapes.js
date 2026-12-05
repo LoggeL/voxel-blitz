@@ -14,6 +14,7 @@
 import {
   AIR, GRASS, DIRT, STONE, SAND, LEAVES, DUST_ROCK, DUST_SANDSTONE, BB_SAND, BB_ROCK,
   MEADOW, DRY_GRASS, FIELD_WHEAT, MUD, SCORCHED_EARTH, GRAVEL, PINE_NEEDLES, PINE_LEAVES, BEDROCK, FLUID_BLOCKS,
+  BAILEY_TURF, BAILEY_STRAW, BAILEY_EARTH, BAILEY_GRAVEL,
 } from '../../../shared/world/blocks.js';
 import { TILE } from './atlas.js';
 
@@ -24,12 +25,13 @@ const REACH = 0.12;
 /** Debris (pebbles, fringes, leaf clumps) is drawn within this camera distance. */
 export const DEBRIS_RANGE = 46;
 /**
- * Streamed battlefields shape only the chunks this close to the viewer (square
- * ring, in 16 m chunks) and build debris closer still; farther out a shape is
- * about two pixels. One extra ring of hysteresis stops churn at a border.
+ * Streamed battlefields shape the chunks this close to the viewer (square ring,
+ * in 16 m chunks), debris included; farther out a shape is about two pixels.
+ * Chunks left behind stay shaped and drop their debris past one ring more.
+ * This is the ULTRA ring; HIGH passes its smaller `organicRadius`, which keeps
+ * the ring's remeshes and triangles within the frame budget.
  */
 export const SHAPE_RADIUS = 4;
-export const DEBRIS_RADIUS = 3;
 
 export const SHAPE = Object.freeze({
   AIR: 0, CRISP: 1, TURF: 2, SOIL: 3, SAND: 4, GRAVEL: 5, ROCK: 6, FOLIAGE: 7,
@@ -43,8 +45,10 @@ const ROUGH = [0, 0, 0.000, 0.045, 0.000, 0.000, 0.080, 0.000];
 const LEVEL_DAMP = [0, 0, 1, 1, 1, 1, 0.7, 0];
 const RAGGED = [0, 0, 0.55, 0.60, 0.30, 0.70, 0.70, 0.55];
 
-const TURF_IDS = [GRASS, MEADOW, DRY_GRASS, FIELD_WHEAT, PINE_NEEDLES];
-const SOIL_IDS = [DIRT, MUD, SCORCHED_EARTH];
+// BAILEY_* (Citadel's ward) is concrete to the rules but is drawn as the ground
+// it looks like.
+const TURF_IDS = [GRASS, MEADOW, DRY_GRASS, FIELD_WHEAT, PINE_NEEDLES, BAILEY_TURF, BAILEY_STRAW];
+const SOIL_IDS = [DIRT, MUD, SCORCHED_EARTH, BAILEY_EARTH];
 /** Stone is architecture on arena maps; these maps use it as landscape. */
 const ROCK_BY_MAP = Object.freeze({
   frontier: [STONE, DUST_ROCK],
@@ -65,7 +69,7 @@ export function shapeTable(mapId = null) {
   for (const id of TURF_IDS) table[id] = SHAPE.TURF;
   for (const id of SOIL_IDS) table[id] = SHAPE.SOIL;
   table[SAND] = table[BB_SAND] = SHAPE.SAND;
-  table[GRAVEL] = SHAPE.GRAVEL;
+  table[GRAVEL] = table[BAILEY_GRAVEL] = SHAPE.GRAVEL;
   table[LEAVES] = table[PINE_LEAVES] = SHAPE.FOLIAGE;
   for (const id of ROCK_BY_MAP[mapId] || []) table[id] = SHAPE.ROCK;
   return table;
@@ -77,6 +81,7 @@ for (const [id, rank] of [
   [GRASS, 16], [MEADOW, 16], [FIELD_WHEAT, 15], [DRY_GRASS, 14], [PINE_NEEDLES, 12],
   [MUD, 10], [SCORCHED_EARTH, 9], [DIRT, 8], [SAND, 6], [BB_SAND, 6], [GRAVEL, 4],
   [STONE, 2], [DUST_SANDSTONE, 2], [DUST_ROCK, 1],
+  [BAILEY_TURF, 16], [BAILEY_STRAW, 14], [BAILEY_EARTH, 8], [BAILEY_GRAVEL, 4],
 ]) SPILL_RANK[id] = rank;
 /** Ranks below this only receive (rock never creeps over anything). */
 const MIN_GIVER = 4;
@@ -376,7 +381,10 @@ export class OrganicShapes {
       if (this.getBlock(x + nx, y + ny, z + nz) !== AIR || this.built(x, y, z, other)) return;
       const skin = resolveTile(other, f, x, y, z);
       if (skin === tile) return;
-      if (theirs > best) { best = theirs; layer = skin; mask = 0; }
+      // One material per face. An edge neighbour outranks any corner one, or a
+      // stronger corner blob would leave a whole side of the face straight.
+      const score = bit < 16 ? theirs + 32 : theirs;
+      if (score > best) { best = score; layer = skin; mask = 0; }
       if (skin === layer) mask |= bit;
     };
     if (up) {

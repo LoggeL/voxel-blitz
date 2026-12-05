@@ -322,6 +322,21 @@ function waterDefines(detail) {
 }
 
 /**
+ * See-through water leaves its transmittance in the scene target's alpha (1
+ * everywhere else); colour blends as usual. The post chain's SSAO is built
+ * from the depth under the surface (water writes none) and fades with it, so
+ * submerged corners never print dark bars onto the water.
+ */
+export function writeTransmittanceAlpha(material) {
+  material.blending = THREE.CustomBlending;
+  material.blendSrc = THREE.SrcAlphaFactor;
+  material.blendDst = THREE.OneMinusSrcAlphaFactor;
+  material.blendSrcAlpha = THREE.ZeroFactor;
+  material.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+  return material;
+}
+
+/**
  * @param {'water'|'lava'} kind
  * @param {{ map: THREE.Texture, tileRect: {u0,v0,u1,v1} }} atlas the atlas texture and the fluid's tile
  */
@@ -372,6 +387,7 @@ export function createFluidMaterial(kind, { map = null, tileRect = { u0: 0, v0: 
     defines: kind === 'water' ? waterDefines(waterDetail) : {},
   });
   material.uniforms.map.value = map;
+  if (preset.transparent) writeTransmittanceAlpha(material);
   if (kind === 'water') {
     // Assigned after the merge: UniformsUtils would clone the texture per material.
     material.uniforms.waveMap.value = waveSheet ??= createSkyNoiseTexture();

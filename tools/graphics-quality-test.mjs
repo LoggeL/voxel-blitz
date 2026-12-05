@@ -8,7 +8,6 @@ import {
 import { CombatPostProcess, DEFAULT_GRADE } from '../public/js/engine/combat-post-process.js';
 import { describeGraphicsTier, graphicsSettingsSummary } from '../public/js/ui/graphics-settings.js';
 import * as THREE from '../public/js/vendor/three.module.js';
-import { DETAIL_PX, paintDetailLayers } from '../public/js/engine/terrain-detail.js';
 import { CHARACTER_LIGHT_KEY, ShaderErrorMonitor, warmShaders } from '../public/js/engine/shader-warmup.js';
 import { patchCharacterMaterial, setCharacterLightEnabled } from '../public/js/engine/character-light.js';
 import { mapAtmosphere } from '../public/js/engine/map-atmosphere.js';
