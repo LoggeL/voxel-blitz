@@ -22,22 +22,22 @@ export const GRAPHICS_TIERS = Object.freeze([
 export const GRAPHICS_PROFILES = Object.freeze({
   low: Object.freeze({
     tier: 'low', renderScale: 1, msaa: 0, hdr: false, bloomLevels: 0, ibl: false,
-    anisotropy: 4, edgeShading: false, normalMaps: false, terrainDetail: false, grassDensity: 0,
+    anisotropy: 4, edgeShading: false, normalMaps: false, terrainDetail: false, organicShapes: false, grassDensity: 0,
     ambientParticles: 250, shadowMapSize: 0, ssao: false,
   }),
   medium: Object.freeze({
     tier: 'medium', renderScale: 1, msaa: 2, hdr: true, bloomLevels: 3, ibl: true,
-    anisotropy: 4, edgeShading: true, normalMaps: false, terrainDetail: false, grassDensity: 0.45,
+    anisotropy: 4, edgeShading: true, normalMaps: false, terrainDetail: false, organicShapes: false, grassDensity: 0.45,
     ambientParticles: 600, shadowMapSize: 0, ssao: false,
   }),
   high: Object.freeze({
     tier: 'high', renderScale: 1.35, msaa: 4, hdr: true, bloomLevels: 5, ibl: true,
-    anisotropy: 8, edgeShading: true, normalMaps: true, terrainDetail: true, grassDensity: 1,
+    anisotropy: 8, edgeShading: true, normalMaps: true, terrainDetail: true, organicShapes: true, grassDensity: 1,
     ambientParticles: 1200, shadowMapSize: 2048, ssao: true,
   }),
   ultra: Object.freeze({
     tier: 'ultra', renderScale: 2, msaa: 4, hdr: true, bloomLevels: 5, ibl: true,
-    anisotropy: 16, edgeShading: true, normalMaps: true, terrainDetail: true, grassDensity: 1,
+    anisotropy: 16, edgeShading: true, normalMaps: true, terrainDetail: true, organicShapes: true, grassDensity: 1,
     ambientParticles: 1500, shadowMapSize: 4096, ssao: true,
   }),
 });
@@ -81,6 +81,8 @@ export function resolveGraphicsProfile(value = preference, env = {}) {
   return Object.freeze({
     ...base,
     preference: pref,
+    // Touch GPUs keep the plain voxel faces even on a forced High/Ultra.
+    organicShapes: base.organicShapes && !env.touch,
     msaa,
     hdr,
     bloomLevels: hdr ? base.bloomLevels : 0,

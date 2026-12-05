@@ -83,6 +83,8 @@ post?.setGrade(worldview.palette.grade);
 const lookFrom = new THREE.Vector3().fromArray(shot.position), lookAt = new THREE.Vector3().fromArray(shot.target);
 const detailCenter = overview ? lookAt : lookFrom.clone().lerp(lookAt, Math.min(0.5, 96 / Math.max(1, lookFrom.distanceTo(lookAt))));
 worldview.setViewPosition(detailCenter);
+// Organic detail follows the player in a match, so here it centres on the camera.
+if (!overview) worldview.chunkStore.setDetailFocus?.(lookFrom);
 await worldview.ready();
 await worldview.skyUpdate.ready;
 worldview.setGameMode(shot.mode);

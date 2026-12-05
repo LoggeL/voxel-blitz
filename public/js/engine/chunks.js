@@ -18,6 +18,9 @@ import { AdaptiveChunkRange } from './render-distance.js';
 import { DAMAGE_GRID, damageStage, damageCells } from './block-damage-geometry.js';
 import { TILE, mapSurface, BOUNDARY_SKIN } from './atlas.js';
 import {
+  OrganicShapes, shapeTable, SHAPE, SPILL_FRAGMENT, ARRIS_FRAGMENT, DEBRIS_RANGE, SHAPE_RADIUS, DEBRIS_RADIUS,
+} from './organic-shapes.js';
+import {
   createVoxelLightUniforms, VOXEL_LIGHT_PARS, VOXEL_LIGHT_SAMPLE, VOXEL_LIGHT_MODULATE,
   voxelLightsFragmentBegin,
 } from './voxel-light.js';
@@ -26,6 +29,13 @@ export const CHUNK_X = 16;
 export const CHUNK_Z = 16;
 /** Frame budget: at most this many chunk rebuilds drained per update() call. */
 export const MAX_REBUILDS_PER_FRAME = 3;
+// Organic chunks mesh slower: with them on, no further edit rebuild or detail
+// ring rebuild starts once update() has spent this long (the first always runs).
+const ORGANIC_EDIT_MS = 5;
+const ORGANIC_RING_MS = 2.5;
+// A viewer with nothing this far below him is flying: the sub-block detail is
+// not visible from there, so the detail rings stay where they are.
+const ALOFT_METRES = 24;
 
 /** AO brightness by occupied-sample count (0..3). */
 export const AO_LEVELS = [0.42, 0.62, 0.82, 1.0];
@@ -202,6 +212,7 @@ ${VOXEL_LIGHT_PARS}
 `;
 
 const TERRAIN_MAP = /* glsl */ `
+float terrainCreep = 0.0;
 vec4 terrainTexel = texture( terrainMap, vTerrainUv );
 #ifdef TERRAIN_CUTOUT
   // Mip levels average leaf holes into half-alpha; lift alpha with the mip
@@ -211,6 +222,7 @@ vec4 terrainTexel = texture( terrainMap, vTerrainUv );
   float terrainLod = max( 0.0, 0.5 * log2( max( dot( tdx, tdx ), dot( tdy, tdy ) ) ) );
   terrainTexel.a *= 1.0 + terrainLod * 0.35;
 #endif
+${SPILL_FRAGMENT}
 diffuseColor *= terrainTexel;
 #ifdef TERRAIN_DETAIL
 {
@@ -247,7 +259,11 @@ const TERRAIN_EDGES = /* glsl */ `
   #ifdef TERRAIN_DETAIL
     // Finer, softer lip: the relief maps already carry the block seams.
     float lip = 1.0 - smoothstep( 0.035 - aa, 0.035 + aa, edge );
-    diffuseColor.rgb *= 1.0 + lip * 0.11;
+    #ifdef TERRAIN_ARRIS
+      diffuseColor.rgb *= 1.0 + lip * 0.07;
+    #else
+      diffuseColor.rgb *= 1.0 + lip * 0.11;
+    #endif
   #else
     float lip = 1.0 - smoothstep( 0.0625 - aa, 0.0625 + aa, edge );
     diffuseColor.rgb *= 1.0 + lip * 0.17;
@@ -280,6 +296,10 @@ float terrainGloss = 0.0;
     float tone = fract( ( cell.x + cell.y ) * cell.z ) - 0.5;
     diffuseColor.rgb *= 1.0 + surfaceTexel.z * tone * vec3( 0.13, 0.11, 0.09 );
   #endif
+  // Creeping material hides the relief and shine underneath it.
+  mapN.xy *= 1.0 - terrainCreep;
+  terrainGloss *= 1.0 - terrainCreep;
+${ARRIS_FRAGMENT}
   normal = normalize( mat3( T * scale, B * scale, normal ) * mapN );
 }
 #endif
@@ -357,6 +377,7 @@ export const TERRAIN_WET = { value: 0 };
  */
 export function createTerrainMaterial(kind, {
   map = null, normalMap = null, macroMap = null, lightUniforms = createVoxelLightUniforms(), edgeShading = true,
+  organic = false,
 } = {}) {
   const material = new THREE.MeshLambertMaterial({
     vertexColors: true,
@@ -383,6 +404,8 @@ export function createTerrainMaterial(kind, {
     edgeShading && kind === 'opaque' ? '#define TERRAIN_EDGES' : '',
     normalMap && kind !== 'glass' ? '#define TERRAIN_NORMALS' : '',
     macroMap && kind !== 'glass' ? '#define TERRAIN_DETAIL' : '',
+    organic && macroMap && kind === 'opaque' ? '#define TERRAIN_SPILL' : '',
+    organic && normalMap && kind === 'opaque' ? '#define TERRAIN_ARRIS' : '',
     kind === 'glass' ? '#define TERRAIN_GLASS' : '',
   ].filter(Boolean).join('\n');
   material.onBeforeCompile = (shader) => {
@@ -430,11 +453,22 @@ export class ChunkStore {
    */
   constructor(scene, atlas, getBlockFn, getBlockDamage = () => 0, dimensions = DEFAULT_DIMENSIONS, {
     lightUniforms = createVoxelLightUniforms(), edgeShading = true, mapId = null, streamRange = null,
-    rim = null, castShadows = false,
+    rim = null, castShadows = false, organic = false,
   } = {}) {
     // High/Ultra: solid and foliage meshes cast into the sun's shadow map.
     this.castShadows = !!castShadows;
     this.dimensions = dimensions;
+    // High/Ultra organic terrain (organic-shapes.js): render only. Streamed
+    // maps shape just the chunks around `focus`; the rest stay plain voxels.
+    this.mapId = mapId;
+    this.organicTable = organic ? shapeTable(mapId) : null;
+    // Whether rock is masonry depends on the cells around it, so edits next to
+    // a chunk border reach one cell further.
+    this.editReach = this.organicTable?.includes(SHAPE.ROCK) ? 1 : 0;
+    this.focus = null;               // { cx, cz } the detail rings centre on
+    this.focusPinned = false;
+    this.levels = new Map();         // chunk key -> 0 plain, 1 shaped, 2 + debris
+    this.detailQueue = new Set();
     this.width = Math.ceil(dimensions.sx / CHUNK_X);
     this.depth = Math.ceil(dimensions.sz / CHUNK_Z);
     this.streaming = this.width * this.depth > 512;
@@ -493,7 +527,7 @@ export class ChunkStore {
 
     const tex = atlas.texture();
     const terrain = atlas.terrainTextures?.() || { map: null, normalMap: null };
-    const terrainOptions = { ...terrain, lightUniforms, edgeShading };
+    const terrainOptions = { ...terrain, lightUniforms, edgeShading, organic: !!this.organicTable };
     this.lightUniforms = lightUniforms;
     this.materials = {
       opaque: createTerrainMaterial('opaque', terrainOptions),
@@ -523,7 +557,82 @@ export class ChunkStore {
     return rows;
   }
 
+  /**
+   * Centre organic detail somewhere other than the streaming point (captures
+   * stream ahead of their camera). Follows setViewPosition until called.
+   */
+  setDetailFocus(position) {
+    this.focusPinned = true;
+    this.moveFocus(position);
+  }
+
+  /** True when no voxel lies within ALOFT_METRES below `position`. */
+  aloft({ x, y, z }) {
+    const bottom = Math.floor(y) - ALOFT_METRES;
+    if (!(bottom > 0)) return false;
+    const bx = Math.floor(x), bz = Math.floor(z);
+    for (let by = Math.min(this.dimensions.sy - 1, Math.floor(y)); by >= bottom; by--) {
+      if (this.drawnBlock(bx, by, bz) !== AIR) return false;
+    }
+    return true;
+  }
+
+  moveFocus(position, { follow = false } = {}) {
+    if (!this.organicTable || !this.streaming) return;
+    if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.z)) return;
+    const cx = Math.floor(position.x / CHUNK_X), cz = Math.floor(position.z / CHUNK_Z);
+    if (this.focus?.cx === cx && this.focus?.cz === cz) return;
+    // An aircraft crosses a chunk several times a second; remeshing a ring it
+    // cannot see would cost a rebuild every frame. It recentres on the way down.
+    if (follow && this.focus && this.aloft(position)) return;
+    this.focus = { cx, cz };
+    const previous = this.levels;
+    this.levels = new Map();
+    const reach = SHAPE_RADIUS + 1;
+    for (let z = cz - reach; z <= cz + reach; z++) {
+      for (let x = cx - reach; x <= cx + reach; x++) {
+        const key = this.chunkKey(x, z);
+        const level = this.wantedLevel(x, z, previous.get(key) || 0);
+        if (level) this.levels.set(key, level);
+      }
+    }
+    // A chunk that turns shaped or plain also moves the borders of its shaped
+    // neighbours. Plain ones pin every point they have, whatever lies beside.
+    for (const key of new Set([...previous.keys(), ...this.levels.keys()])) {
+      const before = previous.get(key) || 0, after = this.levels.get(key) || 0;
+      if (before === after) continue;
+      if (this.chunks.has(key)) this.detailQueue.add(key);
+      if ((before > 0) === (after > 0)) continue;
+      const [x, z] = key.split(',').map(Number);
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const other = this.chunkKey(x + dx, z + dz);
+          if (this.levels.has(other) && this.chunks.has(other)) this.detailQueue.add(other);
+        }
+      }
+    }
+    const distance = (key) => {
+      const c = this.chunks.get(key);
+      return (c.cx - cx) ** 2 + (c.cz - cz) ** 2;
+    };
+    this.detailQueue = new Set([...this.detailQueue].filter((key) => this.chunks.has(key))
+      .sort((a, b) => distance(a) - distance(b)));
+  }
+
+  wantedLevel(cx, cz, current) {
+    const d = Math.max(Math.abs(cx - this.focus.cx), Math.abs(cz - this.focus.cz));
+    if (d > SHAPE_RADIUS + (current ? 1 : 0)) return 0;
+    return d <= DEBRIS_RADIUS + (current === 2 ? 1 : 0) ? 2 : 1;
+  }
+
+  /** 0 plain voxels, 1 organic shapes, 2 shapes and debris. */
+  levelOf(cx, cz) {
+    if (!this.streaming) return 2;
+    return this.levels.get(this.chunkKey(cx, cz)) || 0;
+  }
+
   setViewPosition(position, { ensureNear = true } = {}) {
+    if (!this.focusPinned) this.moveFocus(position, { follow: true });
     if (!this.streaming || !position || !Number.isFinite(position.x) || !Number.isFinite(position.z)) return;
     this.viewPosition = { x: position.x, z: position.z };
     const cx = Math.max(0, Math.min(this.width - 1, Math.floor(position.x / CHUNK_X)));
@@ -579,15 +688,13 @@ export class ChunkStore {
     if (x < 0 || z < 0 || x >= SX || z >= SZ || y < 0 || y >= SY) return;
     const cx = x >> 4, cz = z >> 4;
     this.markDirty(cx, cz);
-    const lx = x & 15, lz = z & 15;
-    if (lx === 0) this.markDirty(cx - 1, cz);
-    else if (lx === 15) this.markDirty(cx + 1, cz);
-    if (lz === 0) this.markDirty(cx, cz - 1);
-    else if (lz === 15) this.markDirty(cx, cz + 1);
+    const lx = x & 15, lz = z & 15, reach = this.editReach;
+    const dx = lx <= reach ? -1 : lx >= 15 - reach ? 1 : 0;
+    const dz = lz <= reach ? -1 : lz >= 15 - reach ? 1 : 0;
+    if (dx) this.markDirty(cx + dx, cz);
+    if (dz) this.markDirty(cx, cz + dz);
     // Corner edits also feed the AO corner sample of the DIAGONAL chunk.
-    if ((lx === 0 || lx === 15) && (lz === 0 || lz === 15)) {
-      this.markDirty(cx + (lx ? 1 : -1), cz + (lz ? 1 : -1));
-    }
+    if (dx && dz) this.markDirty(cx + dx, cz + dz);
   }
 
   /** Resolves every perimeter column's wall base up front (initial map state). */
@@ -729,10 +836,16 @@ export class ChunkStore {
    * look exactly like the chunk it covers, only the listed cells for a piece
    * that has broken loose. `cells` is a flat [x, y, z, type, ...] list.
    */
-  meshCells(cells, getBlock) {
+  meshCells(cells, getBlock, { loose = false } = {}) {
     const buckets = newBuckets();
     const rectOf = this.atlas.tileRect;
     const resolveTile = this.FACE_MAP.resolveTile;
+    // A piece that broke loose is plain voxels: it tumbles in dust, and shapes,
+    // debris and creeping material belong to the ground it left.
+    // Damaged cells pin their points here as they do in the terrain around a
+    // proxy, or the two would part along the seam.
+    const shapes = loose ? null : this.organicShapes(getBlock, (x, y, z) => damageStage(this.getBlockDamage(x, y, z)) > 0);
+    const details = shapes ? { solid: buckets.opaque, leaf: buckets.cutout } : null;
     for (let i = 0; i + 3 < cells.length; i += 4) {
       const wx = cells[i], wy = cells[i + 1], wz = cells[i + 2], id = cells[i + 3];
       if (id === AIR || FLUID_BUCKETS[id] || this.rim?.hides(wx, wy, wz)) continue;
@@ -740,7 +853,10 @@ export class ChunkStore {
       for (let f = 0; f < 6; f++) {
         const n = FACES[f].n;
         const nb = getBlock(wx + n[0], wy + n[1], wz + n[2]);
-        if (nb === AIR || (isSeeThrough(nb) && nb !== id)) emitFace(bucket, wx, wy, wz, f, id, rectOf, resolveTile, getBlock);
+        if (nb === AIR || (isSeeThrough(nb) && nb !== id)) {
+          if (shapes) emitOrganicFace(shapes, details, bucket, wx, wy, wz, f, id, rectOf, resolveTile, getBlock);
+          else emitFace(bucket, wx, wy, wz, f, id, rectOf, resolveTile, getBlock);
+        }
       }
     }
     const meshes = [];
@@ -755,6 +871,27 @@ export class ChunkStore {
       meshes.push(mesh);
     }
     return meshes;
+  }
+
+  /** Shape sampler over one voxel view, or null on Low/Medium. */
+  organicShapes(getBlock, damagedAt = null) {
+    if (!this.organicTable) return null;
+    const wall = this.wallBase, far = this.streaming;
+    return new OrganicShapes({
+      mapId: this.mapId,
+      table: this.organicTable,
+      dimensions: this.dimensions,
+      getBlock,
+      // Damaged cells, clad boundary walls and chunks outside the detail ring
+      // keep their exact faces; points they touch are pinned from both sides.
+      isPinned: damagedAt || wall || far ? (x, y, z) => {
+        if (far && !this.levelOf(x >> 4, z >> 4)) return true;
+        if (damagedAt?.(x, y, z)) return true;
+        if (!wall) return false;
+        const base = this.wallBaseAt(x, z);
+        return base >= 0 && y >= base;
+      } : null,
+    });
   }
 
   markDirty(cx, cz) {
@@ -773,6 +910,9 @@ export class ChunkStore {
    */
   update(maxRebuilds = MAX_REBUILDS_PER_FRAME) {
     let n = 0;
+    const budgeted = !!this.organicTable && maxRebuilds !== Infinity;
+    const started = budgeted ? performance.now() : 0;
+    const spent = (ms) => budgeted && n > 0 && performance.now() - started >= ms;
     if (this.streaming && this.viewChunk && this.dirtyQueue.length > 1) {
       const { cx, cz } = this.viewChunk;
       const distance = (key) => {
@@ -781,7 +921,7 @@ export class ChunkStore {
       };
       this.dirtyQueue.sort((a, b) => distance(a) - distance(b));
     }
-    while (this.dirtyQueue.length > 0 && n < maxRebuilds) {
+    while (this.dirtyQueue.length > 0 && n < maxRebuilds && !spent(ORGANIC_EDIT_MS)) {
       const key = this.dirtyQueue.shift();
       this.queued.delete(key);
       const c = this.chunks.get(key);
@@ -791,6 +931,18 @@ export class ChunkStore {
     while (this.loadQueue.length && n < maxRebuilds) {
       const row = this.loadQueue.shift();
       if (!this.chunks.has(this.chunkKey(row.x, row.z))) { this.rebuildChunk(row.x, row.z); n++; }
+    }
+    // Detail-ring changes are cosmetic: they take what edits and loads leave of
+    // the frame, nearest first, and a replay flush never drains them at once.
+    let rings = 0;
+    for (const key of this.detailQueue) {
+      if (n >= maxRebuilds || spent(ORGANIC_RING_MS) || (rings && maxRebuilds === Infinity)) break;
+      this.detailQueue.delete(key);
+      const c = this.chunks.get(key);
+      if (c === undefined) continue;
+      this.rebuildChunk(c.cx, c.cz);
+      n++;
+      rings++;
     }
     return n;
   }
@@ -841,6 +993,8 @@ export class ChunkStore {
     this.dirtyQueue.length = 0;
     this.queued.clear();
     this.hidden.clear();
+    this.levels.clear();
+    this.detailQueue.clear();
     this.scene.remove(this.group);
     for (const m of Object.values(this.materials)) m.dispose();
   }
@@ -851,6 +1005,31 @@ export class ChunkStore {
       mesh.geometry.dispose();
     }
     rec.meshes.length = 0;
+    for (const lod of rec.debris || []) {
+      this.group.remove(lod);
+      lod.levels[0].object.geometry.dispose();
+    }
+    rec.debris = null;
+  }
+
+  /** Debris is its own draw behind a distance LOD, dropped beyond DEBRIS_RANGE. */
+  addDebris(rec, bucket, material) {
+    if (bucket.index.length === 0) return;
+    const mesh = buildMesh(bucket, material);
+    mesh.name = 'debris';
+    mesh.receiveShadow = true;
+    const center = mesh.geometry.boundingSphere.center;
+    const lod = new THREE.LOD();
+    lod.name = 'debris-lod';
+    lod.position.copy(center);
+    lod.matrixAutoUpdate = false;
+    lod.updateMatrix();
+    mesh.position.copy(center).negate();
+    mesh.updateMatrix();
+    lod.addLevel(mesh, 0);
+    lod.addLevel(new THREE.Object3D(), DEBRIS_RANGE);
+    (rec.debris ||= []).push(lod);
+    this.group.add(lod);
   }
 
   rebuildChunk(cx, cz) {
@@ -865,6 +1044,7 @@ export class ChunkStore {
       this.disposeRecord(rec);          // dispose-safe: old geometry freed first
     }
     rec.serial = ++this.serial;
+    this.detailQueue.delete(key);     // any rebuild applies the current level
 
     const buckets = newBuckets();
     const x0 = cx << 4, z0 = cz << 4;
@@ -892,6 +1072,12 @@ export class ChunkStore {
       }
       return stage > 0 ? damageCells(x, y, z, stage) : null;
     };
+    // Shapes see the store including hidden cells, so a structure proxy and
+    // the terrain around it agree on every shared point. The damage halo is one
+    // cell wide, which is as far as the sampler asks about pinning.
+    const solid = hidden.size ? (x, y, z) => (x < 0 || z < 0 || x >= SX || z >= SZ ? AIR : store(x, y, z)) : gb;
+    const organic = this.organicShapes(solid, (x, y, z) => shapeAt(x, y, z) !== null)?.beginChunk(x0, z0);
+    const details = organic && this.levelOf(cx, cz) === 2 ? { solid: newBucket(), leaf: newBucket({ cutout: true }) } : null;
 
     for (let ly = 0; ly < SY; ly++) {
       for (let lz = 0; lz < CHUNK_Z; lz++) {
@@ -914,7 +1100,8 @@ export class ChunkStore {
             const nx = wx + fd.n[0], ny = ly + fd.n[1], nz = wz + fd.n[2];
             const nb = gb(nx, ny, nz);
             if (nb === AIR || (isSeeThrough(nb) && nb !== id)) {
-              emitFace(bucket, wx, ly, wz, f, id, rectOf, resolveTile, gb);
+              if (organic) emitOrganicFace(organic, details, bucket, wx, ly, wz, f, id, rectOf, resolveTile, gb);
+              else emitFace(bucket, wx, ly, wz, f, id, rectOf, resolveTile, gb);
             } else if (shapeAt(nx, ny, nz)) {
               // A chipped neighbour exposes parts of this otherwise hidden
               // intact face. Cover those holes, including across chunk seams.
@@ -939,14 +1126,21 @@ export class ChunkStore {
       rec.meshes.push(mesh);
       this.group.add(mesh);
     }
+    if (details) {
+      this.addDebris(rec, details.solid, this.materials.opaque);
+      this.addDebris(rec, details.leaf, this.materials.cutout);
+    }
   }
 }
 
+function newBucket(flags = {}) {
+  return { pos: [], nrm: [], col: [], uv: [], layer: [], aux: [], index: [], verts: 0, ...flags };
+}
+
 function newBuckets() {
-  const mk = (flags = {}) => ({ pos: [], nrm: [], col: [], uv: [], layer: [], aux: [], index: [], verts: 0, ...flags });
   return {
-    opaque: mk(), cutout: mk({ cutout: true }), glass: mk({ glass: true }),
-    water: mk({ atlasUv: true }), lava: mk({ atlasUv: true }),
+    opaque: newBucket(), cutout: newBucket({ cutout: true }), glass: newBucket({ glass: true }),
+    water: newBucket({ atlasUv: true }), lava: newBucket({ atlasUv: true }),
   };
 }
 
@@ -1051,6 +1245,102 @@ function emitCellFace(bucket, wx, wy, wz, x, y, z, f, id, tileRectFn, resolveTil
   bucket.verts += 4;
 }
 
+/**
+ * One visible face on High/Ultra: natural ground may take creeping material,
+ * a subdivided organic shape and debris; everything else stays the plain quad.
+ */
+function emitOrganicFace(organic, details, bucket, wx, wy, wz, f, id, tileRectFn, resolveTile, gb) {
+  if (bucket.atlasUv || bucket.glass || EMISSIVE.has(id)) {
+    emitFace(bucket, wx, wy, wz, f, id, tileRectFn, resolveTile, gb);
+    return;
+  }
+  const fd = FACES[f];
+  const spill = bucket.cutout ? null : organic.spill(wx, wy, wz, f, fd, id, resolveTile);
+  const grid = organic.cell(wx, wy, wz) !== SHAPE.CRISP ? organic.faceGrid(wx, wy, wz, fd) : null;
+  if (grid) emitGridFace(bucket, wx, wy, wz, f, id, resolveTile, gb, grid, spill);
+  // Natural ground gets no ruled edge lip, whether or not this face moved.
+  else emitFace(bucket, wx, wy, wz, f, id, tileRectFn, resolveTile, gb, spill, !organic.built(wx, wy, wz, id));
+  if (!details) return;
+  // Both paths leave this face's corner AO in AO_SCRATCH.
+  const light = FACE_SHADE[f] * (AO_SCRATCH[0] + AO_SCRATCH[1] + AO_SCRATCH[2] + AO_SCRATCH[3]) / 4;
+  organic.debris(details.solid, details.leaf, wx, wy, wz, f, fd, id, resolveTile, light);
+}
+
+/** Creeping-material bits from face-frame edges/corners into tile UV space. */
+function tileSpillMask(mask, cornerUv) {
+  let out = 0;
+  for (let e = 0; e < 4; e++) {
+    if (!(mask & (1 << e))) continue;
+    const [a, b] = FACE_EDGES[e];
+    const A = cornerUv[a], B = cornerUv[b];
+    out |= A[0] === B[0] ? (A[0] < 0.5 ? 1 : 2) : (A[1] < 0.5 ? 4 : 8);
+  }
+  for (let c = 0; c < 4; c++) {
+    if (!(mask & (16 << c))) continue;
+    const t = cornerUv[c];
+    out |= 16 << (t[0] > 0.5 ? (t[1] > 0.5 ? 2 : 1) : (t[1] > 0.5 ? 3 : 0));
+  }
+  return out;
+}
+
+/** A face subdivided by organic-shapes.js: same shading as emitFace, per vertex. */
+function emitGridFace(bucket, wx, wy, wz, f, id, resolveTile, gb, grid, spill) {
+  const fd = FACES[f];
+  const tile = resolveTile(id, f, wx, wy, wz);
+  const sx = wx + fd.n[0], sy = wy + fd.n[1], sz = wz + fd.n[2];
+  const ux = fd.u[0], uy = fd.u[1], uz = fd.u[2];
+  const vx = fd.v[0], vy = fd.v[1], vz = fd.v[2];
+  const grassTopFace = GRASS_TOPS.has(id) && f === 2;
+  const shade = FACE_SHADE[f] * (1 + (grassTopFace ? (posJitter(wx, wy, wz) - 50) * 0.0006 : 0));
+  const side = f !== 2 && f !== 3 && !bucket.cutout;
+  const grimeBottom = side && occ(gb, sx, sy - 1, sz) ? GRIME_FLOOR : 1;
+  const grimeTop = side && occ(gb, sx, sy + 1, sz) ? GRIME_CEILING : 1;
+  const transform = faceUvTransform(wx, wy, wz, f, tile);
+  const ao = AO_SCRATCH;
+  for (let c = 0; c < 4; c++) {
+    const su = CORNER_UV[c][0] ? 1 : -1, sv = CORNER_UV[c][1] ? 1 : -1;
+    ao[c] = aoLevel(
+      occ(gb, sx + su * ux, sy + su * uy, sz + su * uz),
+      occ(gb, sx + sv * vx, sy + sv * vy, sz + sv * vz),
+      occ(gb, sx + su * ux + sv * vx, sy + su * uy + sv * vy, sz + su * uz + sv * vz));
+    transformUv(CORNER_UV[c][0], 1 - CORNER_UV[c][1], transform, CORNER_T[c]);
+  }
+  const creep = spill ? tileSpillMask(spill.mask, CORNER_T) : 0;
+  const layer = spill ? spill.layer : 0;
+
+  const { U, V, points } = grid;
+  const base = bucket.verts;
+  let p = 0;
+  for (let j = 0; j < V.length; j++) {
+    for (let i = 0; i < U.length; i++, p += 7) {
+      const cu = U[i] / 4, cv = V[j] / 4;
+      const px = wx + fd.o[0] + cu * ux + cv * vx + points[p];
+      const py = wy + fd.o[1] + cu * uy + cv * vy + points[p + 1];
+      const pz = wz + fd.o[2] + cu * uz + cv * vz + points[p + 2];
+      bucket.pos.push(px, py, pz);
+      bucket.nrm.push(points[p + 3], points[p + 4], points[p + 5]);
+      const level = (1 - cv) * ((1 - cu) * ao[0] + cu * ao[1]) + cv * ((1 - cu) * ao[3] + cu * ao[2]);
+      const k = level * shade * (1 + macroTone(px, py, pz) * MACRO_AMPLITUDE)
+        * (grimeBottom + (grimeTop - grimeBottom) * cv) * points[p + 6];
+      bucket.col.push(k * (grassTopFace ? 1.02 : 1), k, k * (grassTopFace ? 0.94 : 1));
+      transformUv(cu, 1 - cv, transform, UV_SCRATCH);
+      bucket.uv.push(UV_SCRATCH[0], UV_SCRATCH[1]);
+      bucket.layer.push(tile);
+      bucket.aux.push(0, 0, layer, creep);
+    }
+  }
+  const row = U.length;
+  for (let j = 0; j + 1 < V.length; j++) {
+    for (let i = 0; i + 1 < row; i++) {
+      const a = base + i + j * row, b = a + 1, c = b + row, d = a + row;
+      // Split each cell towards the face centre, so rounded corners stay symmetric.
+      if ((U[i] < 2) === (V[j] < 2)) bucket.index.push(a, b, c, a, c, d);
+      else bucket.index.push(a, b, d, b, c, d);
+    }
+  }
+  bucket.verts += U.length * V.length;
+}
+
 const UV_SCRATCH = [0, 0];
 const AO_SCRATCH = [0, 0, 0, 0];
 const CORNER_T = [[0, 0], [0, 0], [0, 0], [0, 0]];
@@ -1064,7 +1354,7 @@ const FACE_EDGES = [[0, 3], [1, 2], [0, 1], [3, 2]];
  * through the block's hashed rotation/mirror; aux carries the convex-edge
  * mask and the emissive flag for the terrain shader.
  */
-function emitFace(bucket, wx, wy, wz, f, id, tileRectFn, resolveTile, gb) {
+function emitFace(bucket, wx, wy, wz, f, id, tileRectFn, resolveTile, gb, spill = null, noLip = false) {
   const fd = FACES[f];
   const tile = resolveTile(id, f, wx, wy, wz);
   const rect = tileRectFn(tile);
@@ -1122,7 +1412,7 @@ function emitFace(bucket, wx, wy, wz, f, id, tileRectFn, resolveTile, gb) {
   }
 
   let edgeMask = 0;
-  if (solidBucket) {
+  if (solidBucket && !noLip) {
     // A face edge is convex when the block beside it along that edge is open.
     for (let e = 0; e < 4; e++) {
       const du = e === 0 ? -1 : e === 1 ? 1 : 0;
@@ -1133,9 +1423,10 @@ function emitFace(bucket, wx, wy, wz, f, id, tileRectFn, resolveTile, gb) {
       edgeMask |= A[0] === B[0] ? (A[0] < 0.5 ? 1 : 2) : (A[1] < 0.5 ? 4 : 8);
     }
   }
+  const creep = spill ? tileSpillMask(spill.mask, CORNER_T) : 0;
   for (let c = 0; c < 4; c++) {
     bucket.layer.push(tile);
-    bucket.aux.push(edgeMask, emissive ? 255 : 0, 0, 0);
+    bucket.aux.push(edgeMask, emissive ? 255 : 0, spill ? spill.layer : 0, creep);
   }
 
   // Standard anisotropy fix: flip the split diagonal so AO gradients interpolate cleanly.

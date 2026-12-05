@@ -309,10 +309,11 @@ export class StructureFx {
     const local = chunk.local;
     chunk.local = null;
     // Broken loose: only the chunk's own blocks hide faces and shade corners.
+    // Plain voxels, no organic detail: it tumbles in its own dust.
     const meshes = this.mesher.meshCells(chunk.cells, (x, y, z) => {
       if (x < 0 || y < 0 || z < 0 || x >= this.SX || y >= this.SY || z >= this.SZ) return AIR;
       return local.get(this.index(x, y, z)) ?? AIR;
-    });
+    }, { loose: true });
     if (!meshes.length) { this.liveChunkMeshes--; return; }
     const group = new THREE.Group();
     group.name = `structure-chunk-${chunk.id}`;

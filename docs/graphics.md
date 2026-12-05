@@ -25,6 +25,7 @@ no HDR without renderable half floats, never MSAA on touch).
 | Grass tufts | – | 45 % | full | full |
 | Sky: cirrus and cloud self-shadow | – | on | on | on |
 | Airspace apron: surface detail / pines | – / – | on / – | on / on | on / on |
+| Organic ground (shapes, borders, debris) | – | – | on, not on touch | on, not on touch |
 | Ambient particles | 250 | 600 | 1200 | 1500 |
 | Sun shadow map (terrain, scenery, bodies) | – | – | 2048 | 4096 |
 | SSAO | – | – | on | on |
@@ -92,6 +93,29 @@ Any post shader failure falls back to direct rendering for good
   (tops) or mirror (sides), 11-voxel macro tone, wall-base grime and ceiling
   soot, vertex AO, convex-edge mask (a one-texel highlight lip), emissive flag
   for glowstone and portals, perimeter facade skins and per-map tile remaps.
+- **Organic ground** (`organic-shapes.js`, `organicShapes` flag: HIGH/ULTRA on
+  pointer devices): render only; collision, hits, damage, building, bots and
+  the wire stay at one block, and no drawn point leaves the voxel surface by
+  more than 0.125 block (Euclidean, corners included).
+  - Shapes: turf, soil, sand, gravel, per-map rock and foliage get rounded
+    edges, small slopes and rough rock on a quarter-block grid. An offset is a
+    pure function of the surface point and the cells around it, so faces and
+    chunks stay closed without stitching.
+  - Crisp: manufactured blocks, damaged cells, fluids, glass, the boundary
+    shell and rock used as masonry (touching a built block, in no solid 2x2
+    footprint, or inside the Canyon aqueduct footprint) keep exact faces and
+    pin the points they touch.
+    Built blocks get a rounded arris by shading only (`TERRAIN_ARRIS`).
+  - Borders: on natural ground only, the stronger material creeps raggedly up
+    to ~0.2 block onto its neighbour (`TERRAIN_SPILL`). Paving, floors, walls
+    and other built blocks never give or receive.
+  - Debris: pebbles, foot rubble, hanging grass and leaf cards, only on natural
+    cells, in separate meshes hidden beyond 46 m. Leaf cards only grow into
+    open air. Falling structure pieces are plain voxels.
+  - Budget: streamed maps shape only the 4 chunks around the camera (debris 3).
+    A flying viewer (no block within 24 m below) leaves those rings where they
+    are. Edit remeshes get 5 ms a frame (at least one chunk), ring changes what
+    is left up to 2.5 ms, nearest first; a replay flush rebuilds one ring chunk.
 - **Grass tufts** (`grass-tufts.js`): ≤0.22 m crossed blades on exposed grass,
   merged per 64×64 region, lit by the voxel volume.
 - **Streaming** (Frontier): a live boot meshes the 9 × 9 chunks around the
@@ -270,5 +294,8 @@ mid-match. Captures: `render-map-scenes.mjs --weather storm [--flash]`.
 
 - `npm run graphics:test`: tier rules, post pass structure, lighting math.
 - `node tools/atlastest.mjs`: client contracts including the mesher.
+- `node tools/organic-shapes-test.mjs` (part of `graphics:test`): organic
+  ground stays closed, within 0.125 block and in step with edits; built blocks
+  stay exact; off on LOW, MEDIUM and touch.
 - `npm run maps:capture`: renders every map shot through the live post chain;
   `capture.html?quality=low|medium|high|ultra` selects a tier.
