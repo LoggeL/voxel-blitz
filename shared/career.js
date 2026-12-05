@@ -239,12 +239,16 @@ export const CAREER_REWARDS = Object.freeze({
   kill: { xp: 25 }, botKill: { xp: 10 },
   objective: { xp: 75 }, activeMinute: { xp: 20 },
   match: { xp: 100 }, victory: { xp: 50 },
-  /** Conquest `score` reasons: major teamplay pays majorXp each; minor ones minorXp, capped per minute.
-   * Hull kills and disables are major and hull damage is minor; crew deaths already pay kill XP. */
+  /** Conquest `score` reasons, flat XP per award whatever its score points: major objective work pays majorXp;
+   * kill assists and kill or objective bonuses bonusXp; small and passive support minorXp, capped per minute.
+   * Hull kills and disables are major and hull damage is minor. In no list: `kill` and `vehicle_crew` (the
+   * `kill` events already pay kill XP) and `ribbon` (conquestRibbon). */
   conquestObjective: Object.freeze({
     major: Object.freeze(['revive', 'capture', 'neutralize', 'defend', 'order_capture', 'order_defend', 'map_event',
-      'vehicle_destroyed', 'vehicle_disabled']), majorXp: 15,
-    minor: Object.freeze(['heal', 'repair', 'resupply', 'vehicle_damage']), minorXp: 3, minorCapPerMinute: 30,
+      'bridge_destroyed', 'vehicle_destroyed', 'vehicle_disabled']), majorXp: 15,
+    bonus: Object.freeze(['assist', 'headshot', 'attacker_kill', 'defender_kill', 'capture_assist', 'gadget_destroyed']), bonusXp: 5,
+    minor: Object.freeze(['heal', 'repair', 'resupply', 'vehicle_damage', 'driver_assist', 'spot_assist', 'squad_spawn',
+      'beacon_spawn']), minorXp: 3, minorCapPerMinute: 30,
   }),
   /** Conquest ribbons (a `score` with reason `ribbon`) and end-of-match medals (`medal` events). */
   conquestRibbon: Object.freeze({ xp: 20 }),
@@ -254,8 +258,9 @@ export const CAREER_REWARDS = Object.freeze({
 export const CAREER_REWARD_RULES = Object.freeze([
   { id: 'kill', label: 'Human kill' }, { id: 'botKill', label: 'Bot kill' }, { id: 'activeMinute', label: 'Active minute' },
   { id: 'objective', label: 'Bomb plant or defuse' }, { id: 'match', label: 'Completed match (10 s active)' }, { id: 'victory', label: 'Win bonus' },
-  { id: 'conquestObjective', label: 'Conquest revive, capture, defend, vehicle kill', xp: CAREER_REWARDS.conquestObjective.majorXp },
-  { id: 'conquestObjective', label: `Conquest heal, repair, resupply, vehicle damage (up to ${CAREER_REWARDS.conquestObjective.minorCapPerMinute} XP a minute)`,
+  { id: 'conquestObjective', label: 'Conquest revive, capture, defend, map objective, vehicle kill or disable', xp: CAREER_REWARDS.conquestObjective.majorXp },
+  { id: 'conquestObjective', label: 'Conquest kill assist, headshot, flag-zone kill, capture assist, gadget destroyed', xp: CAREER_REWARDS.conquestObjective.bonusXp },
+  { id: 'conquestObjective', label: `Conquest heal, repair, resupply, vehicle damage, driver or spot assist, spawn on you (up to ${CAREER_REWARDS.conquestObjective.minorCapPerMinute} XP a minute)`,
     xp: CAREER_REWARDS.conquestObjective.minorXp },
   { id: 'conquestRibbon', label: 'Conquest ribbon' }, { id: 'conquestMedal', label: 'Conquest medal' },
 ].map(rule => Object.freeze({ xp: CAREER_REWARDS[rule.id].xp, ...rule })));

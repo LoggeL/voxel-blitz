@@ -45,7 +45,7 @@ import {
 } from '../../shared/grenade-rules.js';
 import { ROCKET_RULES, rocketLaunch, stepRocket } from '../../shared/rocket-rules.js';
 import { vehicleWeaponBlast } from '../../shared/weapon-aircraft-projectiles.js';
-import { VEHICLE_WEAPONS, CONQUEST_ROCKET_PROFILE, STINGER_RULES } from '../../shared/vehicle-defs.js';
+import { VEHICLE_WEAPONS, CONQUEST_ROCKET_PROFILE, STINGER_RULES, BEAM_JAM_RULES } from '../../shared/vehicle-defs.js';
 import { infantryDamageClass } from '../../shared/vehicle-armor.js';
 import { nearestHullPoint, vehicleHullParts } from '../../shared/vehicle-collision.js';
 import { flakFuse } from './flak-fuse.js';
@@ -347,6 +347,12 @@ export class ProjectileSystem {
       if (t !== null) best = {mine, t};
     }
     return best;
+  }
+
+  /** A round of `by` struck a placed mine: it goes off, credited to `by` as its clearer. */
+  shootMine(mine, by, ctx) {
+    mine.clearedBy = by;
+    return this.explode(mine, ctx);
   }
 
   /**
@@ -665,7 +671,7 @@ export class ProjectileSystem {
           }
           if (!contact) {
             const mine = this.nearestClaymore([from.x,from.y,from.z], dir, hull.distance, 0, BOLT_RULES.radius);
-            if (mine) { this.explode(mine.mine, ctx); this._fizzleBolt(projectile, ctx); return true; }
+            if (mine) { this.shootMine(mine.mine, projectile.ownerId, ctx); this._fizzleBolt(projectile, ctx); return true; }
             [projectile.x, projectile.y, projectile.z] = hull.point;
             applyNearMisses(collectNearMisses(projectile.owner, [from.x, from.y, from.z], hull.point, ctx), null, ctx);
             const traveled = (projectile.traveled || 0) + hull.distance;
@@ -678,7 +684,7 @@ export class ProjectileSystem {
         const mine = dir && this.nearestClaymore([from.x,from.y,from.z],dir,
           contact ? Math.hypot(contact.x-from.x,contact.y-from.y,contact.z-from.z) : length, 0, BOLT_RULES.radius);
         if (mine) {
-          this.explode(mine.mine,ctx);
+          this.shootMine(mine.mine,projectile.ownerId,ctx);
           this._fizzleBolt(projectile,ctx);
           return true;
         }
@@ -822,7 +828,7 @@ export class ProjectileSystem {
     if (length > 0) {
       const dir = { x: (end.x - from.x) / length, y: (end.y - from.y) / length, z: (end.z - from.z) / length };
       const mine = this.nearestClaymore([from.x, from.y, from.z], dir, length, 0, rules.radius);
-      if (mine) this.explode(mine.mine, ctx);
+      if (mine) this.shootMine(mine.mine, disc.ownerId, ctx);
     }
     applyNearMisses(collectNearMisses(owner,
       [from.x, from.y, from.z], [end.x, end.y, end.z], ctx), hits.size ? hits : null, ctx);
@@ -1340,7 +1346,10 @@ export class ProjectileSystem {
    * then flies down it; the heading turns at most `turnRate` rad/s. Guidance
    * ends for good (the missile flies straight on) once the gunner left that
    * seat, died, or the hull is destroyed; a last correction goes out then.
-   * No target id, no lock: flares never touch it.
+   * No target id, no lock. Aircraft flares can blind the tracker for a moment
+   * (`blind`, VehicleLocks.blindBeams): the missile then steers `breakOff` m
+   * beside the flaring hull, and once past that point holds its heading until
+   * the tracker reacquires it.
    */
   _rideBeam(projectile, dt, ctx) {
     const b = projectile.beam;
@@ -1355,9 +1364,20 @@ export class ProjectileSystem {
     }
     const speed = Math.hypot(projectile.vx, projectile.vy, projectile.vz);
     if (!(speed > 0.1)) return;
-    const o = pose.pivot, d = pose.dir, p = [projectile.x - o[0], projectile.y - o[1], projectile.z - o[2]];
-    const along = Math.max(0, p[0] * d[0] + p[1] * d[1] + p[2] * d[2]) + b.lead;
-    const want = [o[0] + d[0] * along - projectile.x, o[1] + d[1] * along - projectile.y, o[2] + d[2] * along - projectile.z];
+    if (b.blind && ctx.now >= b.blind.until) b.blind = null;
+    let want;
+    if (b.blind && ctx.now >= b.blind.from) {
+      const target = vehicles.vehicles.get(b.blind.targetId);
+      if (!target) return;
+      const center = vehicles.hullCenter(target), side = b.blind.side;
+      want = [center[0] + side[0] * BEAM_JAM_RULES.breakOff - projectile.x, center[1] + side[1] * BEAM_JAM_RULES.breakOff - projectile.y,
+        center[2] + side[2] * BEAM_JAM_RULES.breakOff - projectile.z];
+      if (want[0] * projectile.vx + want[1] * projectile.vy + want[2] * projectile.vz <= 0) return;
+    } else {
+      const o = pose.pivot, d = pose.dir, p = [projectile.x - o[0], projectile.y - o[1], projectile.z - o[2]];
+      const along = Math.max(0, p[0] * d[0] + p[1] * d[1] + p[2] * d[2]) + b.lead;
+      want = [o[0] + d[0] * along - projectile.x, o[1] + d[1] * along - projectile.y, o[2] + d[2] * along - projectile.z];
+    }
     const wl = Math.hypot(...want);
     if (!(wl > 1e-6)) return;
     const heading = [projectile.vx / speed, projectile.vy / speed, projectile.vz / speed], next = want.map(n => n / wl);
@@ -1745,6 +1765,7 @@ export class ProjectileSystem {
     }
     // A shot or chained AT MINE still lands its belly charge on a hull standing over it.
     if (projectile.type === 'atmine' && !projectile.directVehicleId) this._atMineHull(projectile, ctx);
+    if (projectile.clearedBy != null) ctx.mineCleared?.(projectile, projectile.clearedBy);
     const hitVictims = new Set();
     this._damagePlayers(owner, origin, rules, projectile, ctx, hitVictims);
     if (ctx.grenadeDamage !== false || projectile.type === 'rocket' || projectile.type === 'mgl') {
@@ -1919,6 +1940,8 @@ export class ProjectileSystem {
       if (!visibleTo(ctx, origin, [other.x, other.y, other.z])) continue;
       other.explodeAt = ctx.now;
       other.chained = true;
+      // A mine set off by a blast was cleared by that blast's owner; a chain of mines keeps the first clearer.
+      if (isMine(other)) other.clearedBy = isMine(source) ? source.clearedBy : source.ownerId;
     }
   }
 }

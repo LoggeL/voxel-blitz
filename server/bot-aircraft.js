@@ -14,7 +14,8 @@
 //    out, dive toward the target down to 60 m above ground firing the cannon,
 //    then extend and climb back out. Air targets get the AA missile once the
 //    lock completes.
-//  - Reflexes: lk >= 2 releases flares after the difficulty's reaction time.
+//  - Reflexes: lk >= 2 releases flares after the difficulty's reaction time; an
+//    incoming sight-guided missile (`msl`) at the difficulty's flare timing.
 //  - Sight from the canopy reaches 250 m on every difficulty.
 
 import { VEHICLE_RULES, vehicleDirection, vehicleMuzzlePose } from '../shared/vehicles.js';
@@ -247,6 +248,31 @@ function structureAim(game, v, order) {
   return { yaw, pitch, distance, fire, reachable, weapon, structure: true };
 }
 
+/**
+ * Flares against an incoming sight-guided missile (`v.msl`, BEAM_JAM_RULES):
+ * the pilot notices it with the difficulty's `flareChance` and then picks a pop
+ * time (seconds to impact) from its `flareTti` range, so an easy pilot often
+ * misses it or pops too early or too late while a hard one hits the window;
+ * never before its reaction time has passed. `plans` is the caller's per-bot
+ * memory. True when the flare input is set.
+ */
+export function beamCountermeasure(plans, br, v, now, inp) {
+  const threat = v.msl;
+  if (!threat) { plans.delete(br.id); return false; }
+  if (threat.jammed) return false;
+  const profile = botDifficulty(br.difficulty);
+  let plan = plans.get(br.id);
+  if (plan?.pid !== threat.pid) {
+    const [lo, hi] = profile.flareTti;
+    plans.set(br.id, plan = { pid: threat.pid, ready: now + profile.countermeasureMs, tti: lo + br.rng() * (hi - lo),
+      done: br.rng() >= profile.flareChance });
+  }
+  if (plan.done || now < plan.ready || threat.tti > plan.tti || inp.vehicleAction || !countermeasureReady(v, now)) return false;
+  plan.done = true;
+  inp.vehicleAction = { type: 'cm' };
+  return true;
+}
+
 /** Riders leave an airborne hull that has had no pilot this long. */
 export const BAIL_PILOTLESS_MS = 1500;
 
@@ -255,10 +281,11 @@ export class ConquestAircraftDriving {
   constructor(game, manager = null) {
     this.game = game; this.manager = manager;
     this.drivers = new Map(); this.boarding = new Map(); this.reflex = new Map(); this.pilotless = new Map();
+    this.beamPlans = new Map();
   }
   get commander() { return this.manager?.commander ?? null; }
-  release(id) { this.drivers.delete(id); this.boarding.delete(id); this.reflex.delete(id); }
-  clear() { this.drivers.clear(); this.boarding.clear(); this.reflex.clear(); this.pilotless.clear(); }
+  release(id) { this.drivers.delete(id); this.boarding.delete(id); this.reflex.delete(id); this.beamPlans.delete(id); }
+  clear() { this.drivers.clear(); this.boarding.clear(); this.reflex.clear(); this.pilotless.clear(); this.beamPlans.clear(); }
   /**
    * Riders bail out of an airborne hull that has had no pilot for
    * BAIL_PILOTLESS_MS (a human pilot ejected or bailed). The server opens the
@@ -317,6 +344,7 @@ export class ConquestAircraftDriving {
   }
 
   countermeasure(br, v, now, inp) {
+    if (beamCountermeasure(this.beamPlans, br, v, now, inp)) return;
     if ((v.lk | 0) < 2) { this.reflex.delete(br.id); return; }
     let due = this.reflex.get(br.id);
     if (due == null) { due = now + botDifficulty(br.difficulty).countermeasureMs; this.reflex.set(br.id, due); }

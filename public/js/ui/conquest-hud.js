@@ -18,7 +18,7 @@ import { upgradeSpot } from '../../../shared/vehicle-upgrades.js';
 import { CONQUEST_TOUCH_EVENT } from '../engine/touch-controls.js';
 import { el } from './hud-support.js';
 import { BigMap } from './conquest/big-map.js';
-import { Banners, LockWarning, RestrictedOverlay } from './conquest/banners.js';
+import { Banners, LockWarning, MissileWarning, RestrictedOverlay } from './conquest/banners.js';
 import { CaptureRing } from './conquest/capture-ring.js';
 import { DeployScreen } from './conquest/deploy-screen.js';
 import { InteractPrompt } from './conquest/interact.js';
@@ -75,7 +75,7 @@ export function landscapeRails(safe = {}, mirrored = false) {
     right: (mirrored ? base.left : base.right) + Math.max(0, right - 12) };
 }
 /** Fixed HUD panels edge-clamped flag markers keep clear of (re-measured at most every OBSTACLE_MS). */
-const MARKER_OBSTACLES = ['.cq-minimap', '.cq-squad', '.cq-order', '.cq-radio', '.cq-map-hint', '.cq-vehicle', '.cq-top', '.cq-weather', '.cq-view', '.cq-banner', '.cq-ring', '.cq-interact', '.cq-lock',
+const MARKER_OBSTACLES = ['.cq-minimap', '.cq-squad', '.cq-order', '.cq-radio', '.cq-map-hint', '.cq-vehicle', '.cq-top', '.cq-weather', '.cq-view', '.cq-banner', '.cq-ring', '.cq-interact', '.cq-lock', '.cq-missile',
   '.cq-restricted', '.cq-mortar', '.cq-flight-hint', '#healthbar', '#ammo', '#grenade-count', '#charge-meter', '#medkit-progress', '.vb-career-badge', '.vb-touch-button', '.vb-touch-stick-base'].join(', ');
 const OBSTACLE_MS = 400;
 /** The crosshair and its reticle labels (vehicle ammo, lock, pipper): clamped edge markers stay out of it. */
@@ -162,6 +162,7 @@ export class ConquestHud {
     this.ring = new CaptureRing(this.root);
     this.ticker = new ScoreTicker(this.root);
     this.lock = new LockWarning(this.root);
+    this.missile = new MissileWarning(this.root);
     this.restricted = new RestrictedOverlay(this.root);
     this.minimap = new Minimap(this.root, { onOpen: () => this.toggleBigMap(true) });
     this.squadList = new SquadList(this.root);
@@ -667,6 +668,7 @@ export class ConquestHud {
       this.flightHint.update(null);
       this.interact.update(null, { nowMs: now });
       this.lock.update(null);
+      this.missile.update(null);
       this.restricted.update(null);
       this.reticles.clear();
       this.mortarSight.hide();
@@ -700,7 +702,9 @@ export class ConquestHud {
     this.vehiclePanel.update(panel, now);
     // V / D-pad down: the seat's camera views, shown briefly after a change.
     this.viewStrip.update(seated ? viewStripModel(this.vehicleController?.viewState?.(), clockNow(), bindingLabel('vehicleView')) : null);
-    this.lock.update(panel?.lock ?? null);
+    // An incoming sight-guided missile takes the warning slot (it carries the flare timing).
+    this.lock.update(panel?.missile ? null : panel?.lock ?? null);
+    this.missile.update(panel?.missile ?? null, { key: touch ? '' : bindingLabel('vehicleCountermeasure') });
     // A mount sight (the chin gunner's gimbal sensor) reads range, heading and zoom from this camera.
     const sight = seated && eye && angles && this.vehicleController?.sightActive === true
       ? { ...eye, yaw: angles.yaw, pitch: angles.pitch, zoom: this.vehicleController?.view?.zoom ?? 1 } : null;
@@ -956,6 +960,7 @@ export class ConquestHud {
         if (callout) {
           this.hitCallout.textContent = callout.text;
           this.hitCallout.dataset.tone = callout.tone;
+          this.hitCallout.dataset.slot = '';
           this._calloutUntil = now + (callout.tone === 'bad' ? 2200 : 1300);
           this.hitCallout.hidden = false;
         }
@@ -963,6 +968,16 @@ export class ConquestHud {
       }
       case 'vehicle_destroyed':
         this.combatHud?.vehicleDestroyed?.(ev);
+        break;
+      case 'beam_jammed':
+        // The gunner learns why his round broke away (above the aim, clear of his sight labels).
+        if (String(ev.owner) === String(selfId)) {
+          this.hitCallout.textContent = 'FLARES · TRACKER BLINDED';
+          this.hitCallout.dataset.tone = 'bad';
+          this.hitCallout.dataset.slot = 'above';
+          this._calloutUntil = now + Math.max(900, Number(ev.ms) || 0);
+          this.hitCallout.hidden = false;
+        }
         break;
       case 'weather_strike':
         // Lightning: the weather tab flashes with the sky (ConquestWeatherView owns the bolt and the light).

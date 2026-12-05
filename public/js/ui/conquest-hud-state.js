@@ -481,6 +481,29 @@ export function lockWarning(row, players = [], selfTeam, yaw) {
     bearing: source && Number.isFinite(yaw) ? bearingTo(row, yaw, source) : null, distance: source ? best : null };
 }
 
+/** Seconds before impact the missile warning's gauge spans. */
+export const MISSILE_GAUGE_SECONDS = 3;
+
+/**
+ * Sight-guided missile coming for our aircraft, from the row's `msl`
+ * ([metres, time to impact 1/100 s, x, z, tracker blinded]). `phase` follows
+ * BEAM_JAM_RULES.window and the hull's flare readiness: `hold` (too early),
+ * `now`, `late`, `blinded` or `reloading`. A homing missile inbound on top
+ * (`lk` 3, `homing`) breaks on flares at once, so ready flares always read
+ * `now` then. `at` and `window` are gauge fractions (0 = impact); `bearing`
+ * points at the guided missile from the view yaw.
+ */
+export function missileWarning(row, { yaw = null, drives = false } = {}) {
+  if (!Array.isArray(row?.msl)) return null;
+  const [distance, hundredths, x, z, blinded] = row.msl.map(value => finite(value));
+  const tti = hundredths / 100, [low, high] = vehicleDefs.BEAM_JAM_RULES.window;
+  const homing = (row.lk | 0) >= 3, ready = finite(row.cmr) >= 100;
+  const phase = homing && ready ? 'now' : blinded ? 'blinded' : !ready ? 'reloading' : tti > high ? 'hold' : tti >= low ? 'now' : 'late';
+  return { distance: Math.round(distance), tti, phase, drives, homing, at: clamp01(tti / MISSILE_GAUGE_SECONDS),
+    window: [low / MISSILE_GAUGE_SECONDS, high / MISSILE_GAUGE_SECONDS],
+    bearing: Number.isFinite(yaw) ? bearingTo(row, yaw, { x, z }) : null };
+}
+
 /** The vehicle panel: seats, hull HP and badges, weapons, countermeasure and lock state. */
 /**
  * Height above ground of an aircraft row: 0 while landed, else the distance to
@@ -542,6 +565,7 @@ export function vehiclePanelModel(seated, { selfId, players = [], selfTeam = nul
     cm: cmKind && drives ? { kind: cmKind, label: cmKind === 'smoke' ? 'SMOKE' : 'FLARES',
       ready: clamp01(finite(row.cmr) / 100), available: finite(row.cmr) >= 100, active: status[cmKind] === true } : null,
     lock: lockWarning(row, players, selfTeam, yaw),
+    missile: missileWarning(row, { yaw, drives }),
     // Height above ground (AGL); the absolute height only without a world cast.
     speedKmh: Math.round(speed * 3.6), altitude: isAircraftType(row.type) && Number.isFinite(row.y) ? Math.round(row.y) : null,
     agl: aircraftAgl(row, raycast),

@@ -258,6 +258,11 @@ export function evCountermeasure(vehicleId, kind) {
   return { t: 'ev', kind: 'countermeasure', vehicleId: String(vehicleId), cm: String(kind) };
 }
 
+/** Flares blinded the tracker of gunner `ownerId`'s sight-guided missile `pid` for `ms` (BEAM_JAM_RULES). */
+export function evBeamJammed(pid, ownerId, vehicleId, ms) {
+  return { t: 'ev', kind: 'beam_jammed', pid: String(pid), owner: String(ownerId), vehicleId: String(vehicleId), ms: Math.max(0, Math.round(ms)) };
+}
+
 /**
  * Structural integrity events (docs/structural-physics.md). Blocks travel as
  * `o` (integer origin, the cells' minimum corner) plus `b`, a flat list of

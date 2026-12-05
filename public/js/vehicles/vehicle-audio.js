@@ -217,7 +217,8 @@ export class VehicleAudio {
     if (alarm && AIRCRAFT.has(row.type)) this.sfx.vehicleAlarm?.(true, { air: true });
     else this.sfx.vehicleAlarm?.(alarm);
     // A lock on the own hull outranks the own seeker.
-    const threat = LOCK_MODES[Math.max(0, Math.min(3, finite(row.lk) | 0))];
+    // An incoming sight-guided missile (row `msl`) sounds like a missile inbound.
+    const threat = row.msl ? 'inbound' : LOCK_MODES[Math.max(0, Math.min(3, finite(row.lk) | 0))];
     this.sfx.vehicleLockTone?.(threat || this._lockerMode(self));
     // Reload complete: the seat's mount reload counter returns to zero.
     const order = vehicleMountOrder(row.type);

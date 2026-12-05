@@ -352,6 +352,7 @@ body:has(.vb-conquest-hud:not([hidden]) .cq-ring:not([hidden])) #reload-hint { t
   font-size: 12px; font-weight: 800; letter-spacing: 2px; color: #f4f7f9; text-shadow: 0 1px 3px #000, 0 0 6px #000a; }
 .cq-hit-callout[data-tone="good"] { color: #ffcf5c; }
 .cq-hit-callout[data-tone="bad"] { color: #ff6b6b; }
+.cq-hit-callout[data-slot="above"] { top: calc(50% - 70px); padding: 3px 10px; background: #12161bd9; border: 1px solid #ff6b6b99; border-radius: 3px; }
 .cq-hit-callout:not([hidden]) { animation: cq-callout-in 160ms ease-out; }
 @keyframes cq-callout-in { from { opacity: 0; transform: translate(-50%, 4px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @media (prefers-reduced-motion: reduce) { .cq-hit-callout:not([hidden]) { animation: none; } }
@@ -443,6 +444,44 @@ body:has(.vb-conquest-hud:not([hidden]) .cq-ring:not([hidden])) #reload-hint { t
 .cq-lock-bearing i { position: absolute; left: 50%; top: 0; margin-left: -10px; border: 10px solid transparent; border-bottom: 16px solid var(--cq-danger); border-top: 0; filter: drop-shadow(0 0 4px #ff4b4b); }
 .cq-lock-bearing[data-state="1"] i { border-bottom-color: #ffcf5c; }
 @keyframes cq-blink { 50% { opacity: 0.45; } }
+
+/* Incoming sight-guided missile: gauge runs right to left into IMPACT, flare window marked. */
+.cq-missile { position: absolute; left: 50%; bottom: calc(50% + 92px); transform: translateX(-50%); width: 264px; box-sizing: border-box;
+  display: grid; background: #12161be0; border: 1px solid #ff6b6b; border-radius: 3px; text-transform: uppercase; font-weight: 800; color: #fff; }
+.cq-missile-head { padding: 4px 8px; text-align: center; font-size: 15px; letter-spacing: 2px; background: #b3201fe6; white-space: nowrap; }
+.cq-missile-gauge { display: flex; align-items: center; gap: 8px; padding: 7px 12px 3px; }
+.cq-missile-impact { font-size: 9px; letter-spacing: 1px; color: #ff9a9a; }
+.cq-missile-track { position: relative; flex: 1; height: 12px; background: linear-gradient(#ffffff66, #ffffff66) center / 100% 2px no-repeat; }
+.cq-missile-track::before { content: ''; position: absolute; left: 0; top: -2px; bottom: -2px; width: 3px; background: #ff4b4b; }
+.cq-missile-window { position: absolute; top: 0; bottom: 0; background: #3fd96a73; border: 1px solid #7ef29a; box-sizing: border-box; }
+.cq-missile-marker { position: absolute; top: -3px; margin-left: -9px; border-top: 9px solid transparent; border-bottom: 9px solid transparent;
+  border-right: 14px solid #fff; filter: drop-shadow(0 0 3px #000); transition: left 60ms linear; }
+.cq-missile-action { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 2px 8px 5px; font-size: 15px; letter-spacing: 2px; white-space: nowrap; }
+.cq-missile-key { min-width: 20px; padding: 0 5px; border: 1px solid currentColor; border-radius: 3px; font: inherit; font-size: 13px; text-align: center; }
+.cq-missile[data-phase="hold"] .cq-missile-action, .cq-missile[data-phase="reloading"] .cq-missile-action { color: #ffcf5c; }
+.cq-missile[data-phase="now"] { border-color: #7ef29a; }
+.cq-missile[data-phase="now"] .cq-missile-action { color: #7ef29a; font-size: 20px; animation: cq-blink 0.2s steps(2) infinite; }
+.cq-missile[data-phase="blinded"] { border-color: #7ef29a; }
+.cq-missile[data-phase="blinded"] .cq-missile-head { background: #1f7a3ce6; }
+.cq-missile[data-phase="blinded"] .cq-missile-action { color: #7ef29a; font-size: 12px; letter-spacing: 1.4px; }
+.cq-missile[data-phase="late"] .cq-missile-action { color: #ff6b6b; }
+.cq-missile[data-phase="reloading"] .cq-missile-action { font-size: 12px; letter-spacing: 1.4px; }
+/* A notched arrowhead, not the lock chevron's near-equilateral triangle: its direction reads at any angle. */
+.cq-missile-bearing { filter: drop-shadow(0 0 3px #000c); }
+.cq-lock-bearing.cq-missile-bearing i { width: 24px; height: 26px; margin-left: -12px; border: 0; background: var(--cq-danger);
+  clip-path: polygon(50% 0, 100% 100%, 50% 70%, 0 100%); filter: none; }
+.cq-lock-bearing.cq-missile-bearing[data-phase="blinded"] i { background: #7ef29a; }
+body:has(.vb-conquest-hud:not([hidden]) .cq-missile[data-phase="now"]:not([hidden])) .vb-touch-countermeasure { animation: cq-blink 0.2s steps(2) infinite; background: #1f7a3cd0; border-color: #7ef29a; color: #fff; }
+/* The flare timing keeps its slot: the view strip waits and an OUT OF BOUNDS countdown moves under the aim. */
+.vb-conquest-hud:has(.cq-missile:not([hidden])) .cq-view { visibility: hidden; }
+html:not(.vb-touch-mode) .vb-conquest-hud:has(.cq-missile:not([hidden])) .cq-restricted { top: calc(50% + 56px); }
+.vb-conquest-hud:has(.cq-missile:not([hidden])):has(.cq-restricted:not([hidden])) .cq-interact { visibility: hidden; }
+/* Phone landscape has one lane under the top bar and one under the aim. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .vb-touch-mode .vb-conquest-hud:has(.cq-missile:not([hidden])) .cq-banner { visibility: hidden; }
+  .vb-touch-mode .vb-conquest-hud:has(.cq-missile:not([hidden])) .cq-restricted { top: calc(50% + 24px); padding-block: 4px 6px; }
+  .vb-touch-mode .vb-conquest-hud:has(.cq-missile:not([hidden])) .cq-restricted-seconds { font-size: 28px; }
+}
 .cq-restricted { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; padding: 12px 34px 14px;
   width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; text-align: center;
   background: radial-gradient(ellipse at center, #3a0b0bd8, #1a0505b0 70%, transparent); text-shadow: 0 2px 6px #000; }
@@ -848,6 +887,20 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
 .vb-touch-mode .vb-conquest-hud:has(.cq-interact:not([hidden])) .cq-ticker { top: auto; bottom: calc(50% + 70px); }
 .vb-touch-mode .cq-lock { top: calc(50% - 96px); font-size: 12px; }
 .vb-touch-mode .cq-lock-bearing { width: 130px; height: 130px; }
+.vb-touch-mode .cq-lock-bearing.cq-missile-bearing i { width: 18px; height: 20px; margin-left: -9px; }
+.vb-touch-mode .cq-missile { width: 236px; bottom: calc(50% + 70px); }
+.vb-touch-mode .cq-missile-head { font-size: 12px; padding: 2px 6px; }
+.vb-touch-mode .cq-missile-gauge { padding: 5px 9px 1px; }
+.vb-touch-mode .cq-missile-action { font-size: 12px; padding-bottom: 3px; letter-spacing: 1.4px; }
+.vb-touch-mode .cq-missile[data-phase="now"] .cq-missile-action { font-size: 15px; }
+.vb-touch-mode .cq-missile:is([data-phase="blinded"], [data-phase="reloading"]) .cq-missile-action { font-size: 10px; letter-spacing: 0.6px; }
+/* Portrait: between the pilot tapes, under the aim (the touch column fills the space above). */
+@media (orientation: portrait) {
+  .vb-touch-mode .cq-missile { width: 176px; bottom: auto; top: calc(50% + 62px); }
+  .vb-touch-mode .cq-missile-head { font-size: 11px; letter-spacing: 1px; padding: 2px 3px; }
+  .vb-touch-mode .cq-missile-gauge { padding: 5px 6px 1px; gap: 5px; }
+  .vb-touch-mode .cq-missile:is([data-phase="blinded"], [data-phase="reloading"]) .cq-missile-action { font-size: 9px; letter-spacing: 0.2px; padding-inline: 2px; }
+}
 /* At most 168 px above the centre, never over COMMS (MAP / SPOT / COMMS end at 262 px). */
 .vb-touch-mode .cq-restricted { top: max(calc(50% - 168px), calc(max(10px, env(safe-area-inset-top)) + 270px)); }
 .vb-touch-mode .cq-restricted-seconds { font-size: 44px; }
@@ -1074,7 +1127,7 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
   .cq-spawn-group[data-group="vehicle"] .cq-spawn { flex-basis: calc((100% - 4px) / 2); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cq-chip, .cq-chip::after, .cq-ring-dial, .cq-banner.is-in, .cq-view, .cq-lock, .cq-restricted-seconds, .cq-unit-glyph, .cq-team .cq-ticket-fill, .cq-sector-tag { animation: none !important; }
+  .cq-chip, .cq-chip::after, .cq-ring-dial, .cq-banner.is-in, .cq-view, .cq-lock, .cq-missile-action, .cq-missile-marker, .vb-touch-countermeasure, .cq-restricted-seconds, .cq-unit-glyph, .cq-team .cq-ticket-fill, .cq-sector-tag { animation: none !important; }
 }
 
 /* --------------------------------------------- scoreboard + result (conquest) */
@@ -1107,7 +1160,7 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
 @media (orientation: portrait) {
   .vb-touch-mode body[data-vehicle-seated="true"]:has(#hud) #killfeed { top: calc(max(10px, env(safe-area-inset-top)) + 216px); left: auto; right: max(12px, env(safe-area-inset-right)); align-items: flex-end; }
 }
-body:has(#scoreboard.is-open[data-mode="conquest"]) :is(.vb-conquest-hud :is(.cq-world, .cq-reticles, .cq-ring, .cq-ticker, .cq-minimap, .cq-squad, .cq-order, .cq-radio, .cq-rose, .cq-vehicle, .cq-view, .cq-interact, .cq-map-hint, .cq-banner, .cq-lock, .cq-lock-bearing, .cq-restricted, .cq-spot-flash, .cq-hit-callout), .vb-touch-controls > :not(.vb-touch-pause, .vb-touch-look-zone)) { visibility: hidden; }
+body:has(#scoreboard.is-open[data-mode="conquest"]) :is(.vb-conquest-hud :is(.cq-world, .cq-reticles, .cq-ring, .cq-ticker, .cq-minimap, .cq-squad, .cq-order, .cq-radio, .cq-rose, .cq-vehicle, .cq-view, .cq-interact, .cq-map-hint, .cq-banner, .cq-lock, .cq-lock-bearing, .cq-missile, .cq-restricted, .cq-spot-flash, .cq-hit-callout), .vb-touch-controls > :not(.vb-touch-pause, .vb-touch-look-zone)) { visibility: hidden; }
 /* The live board's second column is the callsign (after SQ): its header sits over the names. */
 #scoreboard.vb-mode-scoreboard[data-mode="conquest"] th:nth-child(2) { text-align: left; }
 /* Phone portrait board: drop the ping column and tighten cells. A long callsign wraps

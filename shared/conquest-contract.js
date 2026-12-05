@@ -1,7 +1,7 @@
 /** Frozen cross-package contract for Conquest v2. Edit only through the integrator (WP9). */
 // Titanfall additive helpers (docs/titanfall.md §2.3): conquest types resolve first, titan types second.
 import { TITAN_TOPOLOGY, TITAN_WEAPON_META } from './titan-contract.js';
-export const CONQUEST_CONTRACT_VERSION = 9;
+export const CONQUEST_CONTRACT_VERSION = 10;
 export const CONQUEST_TEAMS = Object.freeze(['alpha', 'bravo']);
 export const TEAM_DISPLAY = Object.freeze({ alpha: 'WEST', bravo: 'EAST' });
 
@@ -251,6 +251,7 @@ export const CONQUEST_EVENT_KINDS = Object.freeze([
   'fpv',               // {id, state:'launched'|'refused'|'cut'|'detonated'|'lost', vehicleId?, reason?, waitMs?, pos?}  Engineer FPV drone (shared/fpv-rules.js; v7)
   'ammo_pouch',        // {id, pouch, rounds}            `id` took ammo pouch `pouch` (one magazine, `rounds` reserve); the list rides match.conquest.pch (shared/ammo-pouches.js; v8)
   'supply_crate',      // {id, crate:'ammocrate'|'medcrate', owner, team, state:'placed'|'moved'|'refused'|'destroyed'|'expired'|'removed', pos?, reason?, waitMs?, by?}  (shared/supply-crates.js; v8)
+  'beam_jammed',       // {pid, owner, vehicleId, ms}    flares of `vehicleId` blinded gunner `owner`'s sight-guided missile `pid` for `ms` (v10; the row's `msl` warns the aircraft)
   // existing kinds kept: 'vehicle_destroyed' gains {type, attacker, assists:[ids], crewKilled}; 'shoot' gains {vehicleId, mount, vehicleWeapon, tracer}
 ]);
 export const REMOVED_EVENT_KINDS = Object.freeze(['flag_capture']);
@@ -343,7 +344,8 @@ export const VEHICLE_WEAPON_META = Object.freeze({
   jetBomb:          Object.freeze({ label: 'BOMB',       kind: 'bomb',    cls: 'at',         speed: 0,   gravity: 9.8, rate: 1 / 10,  presentation: 'bomb' }),
   // Sight-guided AT missiles (SACLOS): no lock, the missile rides the gunner's
   // line of sight (the heli's chin gimbal, the AT jeep's launcher) while he
-  // stays in the seat. Not IR: flares never decoy them.
+  // stays in the seat. Aircraft flares can blind the gunner's tracker for a
+  // moment (BEAM_JAM_RULES; v10: vehicle row `msl`, event `beam_jammed`).
   guidedMissile:    Object.freeze({ label: 'GUIDED MSL', kind: 'missile', cls: 'at',         speed: 75,  gravity: 0, rate: 1 / 1.5, presentation: 'rocket' }),
   towMissile:       Object.freeze({ label: 'TOW MSL',    kind: 'missile', cls: 'at',         speed: 65,  gravity: 0, rate: 1 / 2,   presentation: 'rocket' }),
   // Support mortar: a finned HE bomb (`bomb` presentation) lobbed on a high arc.

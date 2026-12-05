@@ -101,6 +101,8 @@ function stepFlightDynamics(state, input, dt) {
     // so a nose-up stall can be recovered even after axial flow reverses.
     const pitchAuthority = Math.max(authority, clamp(Math.hypot(state.vx, state.vy, state.vz) / r.takeoffSpeed, 0, 1) ** 2 * 0.35);
     let pitchControl = elevator, rollControl = aileron, yawControl = rudder;
+    // The instructor's cruise trim of the wing incidence (<= 0, see below).
+    let trimLift = 0;
     if (active && manual && !grounded && pitchControl > 0) {
       // Alpha limiter (stick flight): a nose-up stick fades out as the angle
       // of attack, led by the pitch rate, nears the stall.
@@ -112,7 +114,8 @@ function stepFlightDynamics(state, input, dt) {
     if (active && !manual) {
       // The mouse-aim instructor (and the boundary safety pilot) request an
       // attitude: the nose to a world yaw/pitch. It moves the same control
-      // surfaces and obeys the same inertia/aerodynamics as a human stick.
+      // surfaces and obeys the same inertia/aerodynamics as a human stick
+      // (apart from the instructor's cruise trim of the lift below).
       // Bank-to-turn: the bank whose coordinated turn rate closes the heading
       // error, wings level once the nose is on the aim; a short rudder trims
       // the last degrees. A/D (steer) override the bank.
@@ -160,13 +163,22 @@ function stepFlightDynamics(state, input, dt) {
       // vertical, so in a turn the nose trims toward holding the flight path
       // on the aim pitch (it would sink or balloon otherwise). Straight
       // flight keeps the nose on the aim.
+      // Cruise trim: above 45 m/s the wing's built-in incidence lifts more
+      // than 1 g with the nose on the path (1.75 g at top speed), so a level
+      // nose climbed 1.5 degrees. In straight flight the instructor sheds that
+      // excess (an automatic flap schedule): the flight path follows the nose,
+      // and the nose with the fixed guns stays on the aim. input.plainWing
+      // keeps the untrimmed wing: the boundary safety pilot's pitch law is
+      // built on it.
       if (!grounded) {
         const bankWeight = clamp((1 - Math.cos(state.roll)) / (1 - Math.cos(r.maxBank)), 0, 1);
         pitchTarget += clamp((targetPitch - path) * AIM_INSTRUCTOR.turnPathGain, -AIM_INSTRUCTOR.turnPathMax, AIM_INSTRUCTOR.turnPathMax) * bankWeight;
+        if (input?.plainWing !== true) trimLift = Math.min(0, Math.cos(path) * (r.takeoffSpeed / pathSpeed) ** 2 - r.liftIncidence)
+          * (1 - bankWeight) * (1 - groundUrgency);
       }
       if (groundFloor > -Math.PI / 2) {
         // The nose that holds the path on the floor (1 g of lift) plus groundGain x the path error.
-        const trim = clamp(((r.takeoffSpeed / Math.max(1, forwardSpeed)) ** 2 - r.liftIncidence) / r.liftSlope, -0.1, r.stallAngle * 0.8);
+        const trim = clamp(((r.takeoffSpeed / Math.max(1, forwardSpeed)) ** 2 - r.liftIncidence - trimLift) / r.liftSlope, -0.1, r.stallAngle * 0.8);
         pitchTarget = Math.max(pitchTarget, Math.min(path + r.stallAngle * 0.8, groundFloor + trim + (groundFloor - path) * AIM_INSTRUCTOR.groundGain));
       }
       const trend = r.acceleration * state.enginePower - r.gravity * Math.sin(path) - (0.6 + forwardSpeed * forwardSpeed * 0.0025);
@@ -218,7 +230,7 @@ function stepFlightDynamics(state, input, dt) {
     const angleOfAttack = Math.atan2(-upFlow, Math.max(0.001, flow));
     const dynamicPressure = (flow / r.takeoffSpeed) ** 2;
     const stallLoss = 1 - clamp((Math.abs(angleOfAttack) - r.stallAngle) / 0.28, 0, 1) * 0.88;
-    const coefficient = clamp(r.liftIncidence + r.liftSlope * angleOfAttack, -1.5, 2.3) * stallLoss;
+    const coefficient = clamp(r.liftIncidence + trimLift + r.liftSlope * angleOfAttack, -1.5, 2.3) * stallLoss;
     const lift = clamp(r.gravity * dynamicPressure * coefficient, -r.gravity * r.maxLiftLoad, r.gravity * r.maxLiftLoad);
     const drag = 0.6 + speed * speed * 0.0025 + Math.abs(lift / r.gravity) * 0.22 + dynamicPressure * angleOfAttack * angleOfAttack * 5;
     // speedBrake (0..1, the server's map-edge guidance) adds airbrake drag
@@ -270,7 +282,9 @@ function stepFlightDynamics(state, input, dt) {
  * flight ceiling. W/S adjusts persistent throttle. Optional pitchControl,
  * rollControl and yawControl use signed [-1, 1] control surfaces. Released
  * controls damp angular rates while retaining attitude. Lift assists elevator.
- * Legacy yaw/pitch requests use an attitude autopilot over the same dynamics.
+ * Legacy yaw/pitch requests use an attitude autopilot over the same dynamics,
+ * which also sheds the excess cruise lift so the flight path follows the nose
+ * (not with plainWing).
  * Neither pitch nor Space can supply wing lift without forward airspeed.
  */
 export function stepPlaneFlight(state, input = {}, dt = 0) {

@@ -2,10 +2,13 @@
 // GUIDED MSL (cycled with the chin cannon, steered by the chin gimbal) and the
 // AT jeep's TOW on the pintle. The missile leaves along the launcher, then
 // rides the gunner's live sight ray; it flies straight on once the gunner
-// leaves the seat, and flares (an IR decoy) never touch it.
+// leaves the seat. Aircraft flares popped at the right moment blind the
+// gunner's tracker (BEAM_JAM_RULES).
 import assert from 'node:assert/strict';
 import { GameEngine } from '../server/game.js';
-import { VEHICLE_WEAPONS, VEHICLE_DEFS, vehicleMaxHp } from '../shared/vehicle-defs.js';
+import { beamCountermeasure } from '../server/bot-aircraft.js';
+import { missileWarning } from '../public/js/ui/conquest-hud-state.js';
+import { VEHICLE_WEAPONS, VEHICLE_DEFS, BEAM_JAM_RULES, vehicleMaxHp } from '../shared/vehicle-defs.js';
 import { CONQUEST_CONTRACT_VERSION, VEHICLE_TYPE_IDS, seatWeaponList, vehicleHullType, vehicleMountOrder } from '../shared/conquest-contract.js';
 
 const TICK = 1000 / 60;
@@ -52,7 +55,7 @@ function hold(f, p, aim, ticks, { fire = false } = {}) {
 const heliSpawns = extra => [{ id: 'heli', type: 'helicopter', team: 'alpha', x: 300, y: 1, z: 400, yaw: 0 }, ...extra];
 
 test('contract: version 6, the gunner cycles chin cannon and guided missile, the AT jeep is a jeep hull with a TOW', () => {
-  assert.equal(CONQUEST_CONTRACT_VERSION, 9);
+  assert.equal(CONQUEST_CONTRACT_VERSION, 10);
   assert.deepEqual(seatWeaponList('helicopter', 'gunner'), [{ mount: 'chin', weapon: 'chinCannon' }, { mount: 'atgm', weapon: 'guidedMissile' }]);
   assert.deepEqual(vehicleMountOrder('helicopter'), ['driver:pods', 'gunner:chin', 'gunner:atgm'], 'the new mount is appended');
   assert.ok(VEHICLE_TYPE_IDS.includes('jeep_at'));
@@ -131,26 +134,69 @@ test('guidance ends when the gunner leaves the seat: the missile flies straight 
   assert.equal(tank.hp, vehicleMaxHp('tank'), 'the unguided missile misses the tank off its heading');
 });
 
-test('flares do not decoy a sight-guided missile', () => {
-  const f = fixture(heliSpawns([{ id: 'enemy', type: 'helicopter', team: 'bravo', x: 300, y: 1, z: 220, yaw: 0 }]));
-  const heli = f.vehicle('heli'), enemy = f.vehicle('enemy');
-  const pilot = f.board(f.player('pilot', 'bravo'), 'enemy', 'driver');
-  const gunner = f.board(f.player('gunner', 'alpha'), 'heli', 'gunner');
-  const pin = () => Object.assign(enemy, { x: 300, y: 12, z: 220, vx: 0, vy: 0, vz: 0, speed: 0, grounded: false, rotorSpeed: 1, pitch: 0, roll: 0 });
-  pin();
-  f.game.applyInput(gunner.id, { keys: {}, yaw: 0, pitch: 0, vehicleAction: { type: 'weapon', index: 1 } });
-  const target = () => { pin(); return aimAt(f, heli, 'gunner', 'chin', f.game.vehicles.hullCenter(enemy)); };
-  hold(f, gunner, target, 40);
-  hold(f, gunner, target, 1, { fire: true });
-  const [missile] = missiles(f);
-  hold(f, gunner, target, 20);
-  f.game.applyInput(pilot.id, { keys: {}, yaw: 0, pitch: 0, vehicleAction: { type: 'cm' } });
-  pin(); f.game.step(TICK);
-  assert.deepEqual(f.events('countermeasure').map(e => [e.vehicleId, e.cm]), [['enemy', 'flares']]);
-  assert.ok(missile.beam && !missile.guidance, 'still riding the sight after the flares');
-  const hp = enemy.hp;
-  for (let i = 0; i < 400 && f.game.projectiles.active.has(missile.id); i++) hold(f, gunner, target, 1);
-  assert.ok(hp - enemy.hp > 200, `the flared helicopter is hit (${hp - enemy.hp})`);
+test('aircraft flares blind the tracker only when timed: warned, too early and too late still hit, in the window misses', () => {
+  // A GUIDED MSL at a hovering enemy helicopter (340 m out unless `at` says otherwise); its pilot flares once the
+  // warning reads `popAt` s to impact. `at.high` hangs the shooter that high, for a dive onto the target.
+  const run = (popAt, brain = null, at = { range: 340, y: 20, high: 0 }) => {
+    const f = fixture(heliSpawns([{ id: 'enemy', type: 'helicopter', team: 'bravo', x: 300, y: 1, z: 400 - at.range, yaw: 0 }]));
+    const heli = f.vehicle('heli'), enemy = f.vehicle('enemy');
+    const pilot = f.board(f.player('pilot', 'bravo'), 'enemy', 'driver');
+    const gunner = f.board(f.player('gunner', 'alpha'), 'heli', 'gunner');
+    const air = { vx: 0, vy: 0, vz: 0, speed: 0, grounded: false, rotorSpeed: 1, pitch: 0, roll: 0 };
+    const pin = () => {
+      Object.assign(enemy, { x: 300, y: at.y, z: 400 - at.range, ...air });
+      if (at.high) Object.assign(heli, { x: 300, y: at.high, z: 400, yaw: 0, engineOn: true, ...air });
+    };
+    pin();
+    f.game.applyInput(gunner.id, { keys: {}, yaw: 0, pitch: 0, vehicleAction: { type: 'weapon', index: 1 } });
+    const target = () => { pin(); return aimAt(f, heli, 'gunner', 'chin', f.game.vehicles.hullCenter(enemy)); };
+    hold(f, gunner, target, 40);
+    hold(f, gunner, target, 1, { fire: true });
+    const [missile] = missiles(f);
+    const hp = enemy.hp, plans = new Map();
+    let warned = null, popped = null, blinded = false, closest = Infinity;
+    for (let i = 0; i < 480 && f.game.projectiles.active.has(missile.id); i++) {
+      const input = { keys: {}, yaw: 0, pitch: 0 };
+      if (brain) beamCountermeasure(plans, brain, enemy, f.game.now, input);
+      else if (popAt != null && !popped && enemy.msl?.tti <= popAt) input.vehicleAction = { type: 'cm' };
+      if (input.vehicleAction) { popped = enemy.msl.tti; f.game.applyInput(pilot.id, input); }
+      hold(f, gunner, target, 1);
+      const c = f.game.vehicles.hullCenter(enemy);
+      closest = Math.min(closest, Math.hypot(missile.x - c[0], missile.y - c[1], missile.z - c[2]));
+      const row = f.frames.at(-1).vehicles.find(r => r.id === 'enemy');
+      warned ??= row.msl ?? null;
+      blinded ||= row.msl?.[4] === 1;
+      assert.equal(f.frames.at(-1).vehicles.find(r => r.id === 'heli').msl, undefined, 'the shooter is not warned');
+    }
+    assert.ok((popped != null || popAt == null && !brain) && warned, 'the aircraft was warned, and flared when it meant to');
+    return { f, hit: hp - enemy.hp > 200, warned, popped, blinded, missile, closest };
+  };
+  const [low, high] = BEAM_JAM_RULES.window;
+  const timed = run((low + high) / 2);
+  assert.ok(!timed.hit, 'flares in the window beat the missile');
+  assert.ok(timed.blinded, 'the row says the tracker is blinded');
+  assert.equal(timed.warned.length, 5);
+  assert.ok(timed.warned[0] > 200 && timed.warned[1] > 200 && timed.warned[4] === 0, `warning: metres, time to impact, position (${timed.warned})`);
+  assert.deepEqual(timed.f.events('beam_jammed').map(e => [e.pid, e.owner, e.vehicleId]), [[timed.missile.id, 'gunner', 'enemy']]);
+  assert.ok(run(9).hit, 'flares at launch: the tracker reacquires and the missile comes back');
+  assert.ok(run(0.25).hit, 'flares in the last quarter second are too late');
+  const ace = run(null, { id: 'pilot', difficulty: 'hard', rng: () => 0.5 });
+  assert.ok(!ace.hit && ace.popped >= low && ace.popped <= high, `a hard bot pilot flares inside the window (${ace.popped})`);
+  // A steep dive: the flares fall behind the hull, on the far side from the round, so it must not be steered at them.
+  const dive = { range: 60, y: 10, high: 80 };
+  const [bare, flared] = [run(null, null, dive), run(1.2, null, dive)];
+  assert.ok(!flared.hit && flared.closest > 5, `the blinded round of a dive passes wide (${flared.closest.toFixed(1)} m)`);
+});
+
+test('the pilot prompt follows the window and flare readiness, and never holds flares against a homing missile', () => {
+  const [low, high] = BEAM_JAM_RULES.window;
+  const phase = (tti, row = {}) => missileWarning({ msl: [100, Math.round(tti * 100), 0, 0, 0], cmr: 100, ...row }).phase;
+  assert.deepEqual([phase(high + 0.2), phase(high), phase(low), phase(low - 0.2)], ['hold', 'now', 'now', 'late']);
+  assert.equal(phase(1.2, { cmr: 40 }), 'reloading');
+  assert.equal(missileWarning({ msl: [100, 120, 0, 0, 1], cmr: 40 }).phase, 'blinded');
+  assert.equal(phase(high + 1, { lk: 3 }), 'now', 'a Stinger in flight on top: flare at once');
+  assert.equal(phase(high + 1, { lk: 2 }), 'hold', 'a mere lock does not');
+  assert.equal(missileWarning({ cmr: 100 }), null);
 });
 
 test('the AT jeep gunner fires the TOW from the pintle; it rides the launcher sight and the box reloads after three', () => {

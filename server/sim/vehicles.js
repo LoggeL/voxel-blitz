@@ -232,7 +232,7 @@ export class VehicleSystem {
   }
   freshCondition(v) {
     Object.assign(v, { disabled: false, burning: false, disabledBy: null, lastDamagedAt: -Infinity, damageLog: new Map(),
-      lk: 0, spotted: {}, cmReadyAt: 0, flaresUntil: 0, smokeUntil: 0, crewlessFor: 0, padBlockedFor: 0, stuckFor: 0, crewRepairUntil: 0,
+      lk: 0, msl: null, spotted: {}, cmReadyAt: 0, flaresUntil: 0, smokeUntil: 0, crewlessFor: 0, padBlockedFor: 0, stuckFor: 0, crewRepairUntil: 0,
       depotServiceUntil: 0, scraping: false, padInactive: false, sleepRevision: null });
   }
   /** Metres of airspace beyond the map rectangle (shared/world/airspace.js), 0 without an apron. */
@@ -1093,6 +1093,8 @@ export class VehicleSystem {
             const aoa=clamp((coefficient-def.liftIncidence)/def.liftSlope,-.12,.2);
             const flightPath=Math.atan2(v.vy,Math.max(1,horizontal));
             flightInput.pitch=clamp(flightPath+aoa/cosBank,def.minPitch,def.maxPitch);
+            // That pitch law assumes the untrimmed wing (plane.js cruise trim).
+            flightInput.plainWing=true;
             flightInput.lift=0;
             flightInput.throttle=v.speed>48?-1:v.speed<40?1:0;
             flightInput.brake=0;
@@ -1924,7 +1926,7 @@ export class VehicleSystem {
     this.damageModel.emit('vehicle_destroyed', {t:'ev',kind:'vehicle_destroyed',vehicleId:v.id,vehicleType:v.type,type:v.type,team:v.team,
       pos:[q(v.x,100),q(v.y,100),q(v.z,100)],velocity:[q(velocity.vx,100),q(velocity.vy,100),q(velocity.vz,100)],blastRadius:vehicleDef(v).destruction.radius,
       attacker:killer?.id ?? null,assists,crewKilled}, v);
-    Object.assign(v, { disabled: false, burning: false, disabledBy: null, lk: 0, subsystems: null });
+    Object.assign(v, { disabled: false, burning: false, disabledBy: null, lk: 0, msl: null, subsystems: null });
     v.damageLog.clear();
     this.locks.breakLocks(v);
     this.titans?.onDestroyed(v, killer);
@@ -2045,7 +2047,7 @@ export class VehicleSystem {
    * grounded only as false (aircraft in flight), vx/vy/vz only for aircraft
    * and only when non-zero, sel only for a non-default selection.
    * seatOccupants lists occupied seats only. lk/sp/st are omitted at 0; cmr
-   * only for countermeasure hulls.
+   * only for countermeasure hulls; msl only while a sight-guided missile comes in.
    */
   row(v, now) {
     const def = vehicleDef(v), air = isAircraft(v.type), handling = def.handling;
@@ -2084,6 +2086,9 @@ export class VehicleSystem {
     }
     const st = this.status(v, now); if (st) row.st = st;
     if (v.lk > 0) row.lk = v.lk;
+    // Incoming sight-guided missile: [metres, time to impact in 1/100 s, x, z, tracker blinded 0|1].
+    const msl = v.msl;
+    if (msl) row.msl = [Math.round(msl.distance), Math.round(msl.tti * 100), Math.round(msl.x), Math.round(msl.z), msl.jammed ? 1 : 0];
     const enemy = v.team === 'alpha' ? 'bravo' : v.team === 'bravo' ? 'alpha' : null;
     if (enemy && v.spotted?.[enemy] > now) row.sp = 1;
     const cmr = this.locks.readiness(v); if (cmr != null) row.cmr = cmr;

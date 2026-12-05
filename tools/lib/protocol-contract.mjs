@@ -63,7 +63,8 @@ export function conquestMatchBytes(matchConquest) {
 // v8: infantry supply; the supply crates (shared/supply-crates.js): Support gadget 0 `ammocrate`, Medic gadget 0 `medcrate`, the `crate` intent, the `supply_crate` event, `match.conquest.crates` rows.
 // v9: the rocket artillery truck: vehicle type `artillery` (appended to VEHICLE_TYPE_IDS), weapons artyRocket / artyCluster / artyBomblet,
 // the `burst` flag on the cluster carrier's explode event.
-export const CONQUEST_CONTRACT = Object.freeze({ version: 9 });
+// v10: aircraft flares against sight-guided missiles: the vehicle row's `msl` missile warning and the `beam_jammed` event.
+export const CONQUEST_CONTRACT = Object.freeze({ version: 10 });
 export const CONQUEST_KIT_IDS = 'assault,engineer,support,recon,medic,pyro,grenadier,raider,marksman';
 /** Event kinds added by the classes update: the Medic aura `heal {id, by, hp}` and `kit_unlocks {id, level, unlocked, newly}`. */
 export const CONQUEST_CLASS_EVENT_KINDS = 'heal,kit_unlocks';

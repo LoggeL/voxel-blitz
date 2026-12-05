@@ -137,6 +137,25 @@ export const COUNTERMEASURE_RULES = freeze({
 });
 
 /**
+ * Aircraft flares against the sight-guided missiles (TOW, GUIDED MSL). The
+ * launcher steers its round by tracking the flare in the round's tail, and an
+ * aircraft's flare burst near that line of sight blinds the tracker:
+ * - a missile is `coming for` an aircraft when it is closing on the hull and
+ *   the hull lies within `cone` (at least `radius` m) of its gunner's sight line;
+ * - flares popped then bloom for `bloomSeconds`, after which the tracker is
+ *   blind for `blindSeconds`: the round is thrown wide, toward a point
+ *   `breakOff` m beside the hull (below it with the falling flares; sideways
+ *   against a steep dive; never across the hull);
+ * - then the tracker reacquires it and it flies back onto the sight line.
+ * So the pilot has to time it: too early and the round has time to come back,
+ * too late and it is already on him. `window` is the time to impact (s) in
+ * which flares reliably beat a missile (measured, docs/conquest.md "Flares
+ * against guided missiles"); the pilot HUD marks it. The gunner's answer is
+ * to fire again while the flares reload.
+ */
+export const BEAM_JAM_RULES = freeze({ cone: 6 * Math.PI / 180, radius: 10, bloomSeconds: 0.25, blindSeconds: 1.6, breakOff: 12, window: [0.7, 1.8] });
+
+/**
  * Weapon numbers before the armour matrix (spec §5.2). `cooldown` is seconds
  * between shots; `magazine` rounds before `reloadSeconds`; `rearmSeconds`
  * refills one round per rail after each launch; heat weapons lock out for

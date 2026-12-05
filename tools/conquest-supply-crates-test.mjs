@@ -22,11 +22,11 @@ import { conquestTouchFields, crateMapItems, crateMarkerModels, kitCards, supply
 
 // ---------------------------------------------------------------- contract, kits, rules, codec
 {
-  assert.equal(CONQUEST_CONTRACT_VERSION, 9);
+  assert.equal(CONQUEST_CONTRACT_VERSION, 10);
   assert.deepEqual(KITS.support.gadgets, ['ammocrate', 'mortar'], 'the ammo crate is the Support default');
   assert.deepEqual(KITS.medic.gadgets, ['medcrate']);
   assert.deepEqual(CRATE_TYPE_IDS, ['ammocrate', 'medcrate']);
-  assert.equal(CONQUEST_EVENT_KINDS.at(-1), 'supply_crate', 'appended');
+  assert.deepEqual(CONQUEST_EVENT_KINDS.slice(-2), ['supply_crate', 'beam_jammed'], 'appended');
   assert.equal(CONQUEST_INTENT_SHAPE.crate, '1');
   assert.deepEqual(parseConquestIntent({ t: 'conquest', crate: 1 }), { type: 'crate' });
   assert.equal(parseConquestIntent({ t: 'conquest', crate: 2 }), null);

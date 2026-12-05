@@ -34,7 +34,7 @@ export function createSimulationContexts(engine) {
       return x >= 0 && z >= 0 && x < sx && z < sz;
     },
     nearestClaymore: (...args) => engine.projectiles.nearestClaymore(...args),
-    shootClaymore: mine => engine.projectiles.explode(mine, projectiles),
+    shootClaymore: (mine, shooter) => engine.projectiles.shootMine(mine, shooter?.id, projectiles),
     // Conquest Recon gadgets (server/modes/conquest/recon-gadgets.js); other modes have none.
     // Supply crates (server/modes/conquest/supply-crates.js) stop rounds too: the nearer of the two wins.
     nearestGadget: (shooter, origin, d, limit, minT, radius) => {
@@ -94,6 +94,8 @@ export function createSimulationContexts(engine) {
     canDamage: combat.canDamage,
     killPlayer: combat.killPlayer,
     pushEvent: combat.pushEvent,
+    // A placed mine set off by a round or blast: Conquest pays an enemy clearing it.
+    mineCleared: (mine, by) => engine.mode?.policy?.onMineCleared?.(mine, by),
     // Conquest Recon gadgets: the pouch beacon is laid and a settled sensor handed over (else refused).
     placeBeacon: (player, dir, index) => engine.mode?.policy?.reconGadgets?.placeBeacon(player, dir, index) ?? null,
     deploySensor: (projectile) => engine.mode?.policy?.reconGadgets?.deploySensor(projectile) ?? false,

@@ -265,12 +265,25 @@ and `nextGoals` feed the ARMORY's goals, journey and mastery ladder.
 ## Rewards and bots
 
 `CAREER_REWARDS` pays XP only: human kill 25, bot kill 10, active minute 20,
-bomb plant or defuse 75, completed match 100, win 50. Conquest adds teamplay XP
-(`conquestObjective`): 15 XP per revive, capture, neutralize, defend, squad
-order bonus, map event, **vehicle destroyed and vehicle disabled**; 3 XP per
-heal, repair, resupply and **vehicle damage** award, at most 30 XP a minute;
-ribbons 20 XP and medals 50 XP. Crew deaths pay kill XP already, so
-`vehicle_crew` pays nothing extra. `CAREER_REWARD_RULES` holds the UI labels and
+bomb plant or defuse 75, completed match 100, win 50. Conquest adds XP for the
+server's `score` awards (`conquestObjective`), flat per award whatever its score
+points:
+
+| Tier | XP | Score reasons |
+| --- | ---: | --- |
+| major | 15 | `revive`, `capture`, `neutralize`, `defend`, `order_capture`, `order_defend`, `map_event`, `bridge_destroyed`, `vehicle_destroyed`, `vehicle_disabled` |
+| bonus | 5 | `assist`, `headshot`, `attacker_kill`, `defender_kill`, `capture_assist`, `gadget_destroyed` |
+| minor, together at most 30 XP a minute | 3 | `heal`, `repair`, `resupply`, `vehicle_damage`, `driver_assist`, `spot_assist`, `squad_spawn`, `beacon_spawn` |
+
+Ribbons pay 20 XP and medals 50 XP. `kill` and `vehicle_crew` are in no tier:
+their `kill` events already pay kill XP. The bonus tier comes on top of that kill
+XP, so a headshot in a flag zone pays 35 XP on a human and 20 on a bot. The
+passive reasons (somebody else spawns on you, kills from your hull or on your
+spot) share the per-minute cap, which bounds what standing around can collect.
+`gadget_destroyed` covers beacons, sensors, crates, mortars, FPV drones and
+enemy claymores and AT mines. `conquest-score-test`
+fails when a score reason is in no tier. All of this is Conquest only: other
+modes pay no assist or headshot XP. `CAREER_REWARD_RULES` holds the UI labels and
 reads every value from `CAREER_REWARDS`; the ARMORY's HOW TO EARN XP table is
 built from it. A non-team kill of a bot or Bastion
 NPC with a real weapon also adds `mastery[w].botKills`, capped at 40 per weapon

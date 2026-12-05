@@ -714,7 +714,7 @@ function walkRoundLeg(p, def, round, legLength, ctx) {
       }
       if (mine) {
         path.push({ o: round.segStart, end: along(origin, d, mine.t) });
-        ctx.shootClaymore(mine.mine);
+        ctx.shootClaymore(mine.mine, p);
         stopped = true;
         break;
       }

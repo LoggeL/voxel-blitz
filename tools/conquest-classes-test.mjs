@@ -84,7 +84,7 @@ const eq = (a, b, message) => { assert.deepEqual(a, b, message); checks++; };
   ok(CONQUEST_EVENT_KINDS.includes('heal') && CONQUEST_EVENT_KINDS.includes('kit_unlocks'), 'heal and kit_unlocks are Conquest events');
   // Pinned protocol contract.
   eq(CONQUEST_CONTRACT_VERSION, CONQUEST_CONTRACT.version, 'contract version pinned');
-  eq(CONQUEST_CONTRACT_VERSION, 9);
+  eq(CONQUEST_CONTRACT_VERSION, 10);
   eq([...KIT_IDS], CONQUEST_KIT_IDS.split(','), 'KIT_IDS pinned in the protocol contract');
   for (const kind of CONQUEST_CLASS_EVENT_KINDS.split(',')) ok(CONQUEST_EVENT_KINDS.includes(kind), `${kind} pinned`);
 }
@@ -456,16 +456,19 @@ function fixture() {
     tick(1100, [{ kind: 'score', id: 'p1', pts: 100, reason: 'revive' }, { kind: 'score', id: 'other', pts: 100, reason: 'revive' }]);
     eq(service.profile(id).xp, CAREER_REWARDS.conquestObjective.majorXp, 'a revive pays conquestObjective major XP');
     const minor = CAREER_REWARDS.conquestObjective;
-    const events = Array.from({ length: 20 }, () => ({ kind: 'score', id: 'p1', pts: 10, reason: 'heal' }));
+    // Passive support (a mate spawning on you, spotting and driving assists) shares the heal cap, so it cannot be idled.
+    const events = ['heal', 'spot_assist', 'squad_spawn', 'beacon_spawn', 'driver_assist']
+      .flatMap(reason => Array.from({ length: 4 }, () => ({ kind: 'score', id: 'p1', pts: 10, reason })));
     tick(1200, events);
-    eq(service.profile(id).xp, minor.majorXp + minor.minorCapPerMinute, 'heal XP is capped per minute');
+    eq(service.profile(id).xp, minor.majorXp + minor.minorCapPerMinute, 'minor XP is capped per minute');
     tick(62000, [{ kind: 'score', id: 'p1', pts: 10, reason: 'repair' }]);
     eq(service.profile(id).xp, minor.majorXp + minor.minorCapPerMinute + minor.minorXp, 'the cap resets after a minute');
-    // Anti-vehicle work pays career XP; crew kills already pay kill XP and gadget kills pay none.
+    // Anti-vehicle work pays career XP; crew kills already pay kill XP.
     const beforeVehicles = service.profile(id).xp;
     tick(62050, ['vehicle_destroyed', 'vehicle_disabled', 'vehicle_damage', 'vehicle_crew', 'gadget_destroyed']
       .map(reason => ({ kind: 'score', id: 'p1', pts: 50, reason })));
-    eq(service.profile(id).xp - beforeVehicles, 2 * minor.majorXp + minor.minorXp, 'vehicle destroyed/disabled pay major XP, vehicle damage minor XP');
+    eq(service.profile(id).xp - beforeVehicles, 2 * minor.majorXp + minor.minorXp + minor.bonusXp,
+      'vehicle destroyed/disabled pay major XP, vehicle damage minor XP, a gadget bonus XP');
     // Level-ups reach the live entity through the mode policy.
     const capture = Array.from({ length: 30 }, () => ({ kind: 'score', id: 'p1', pts: 250, reason: 'capture' }));
     tick(62100, capture);

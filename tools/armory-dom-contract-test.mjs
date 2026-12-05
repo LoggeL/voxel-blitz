@@ -262,8 +262,8 @@ try {
   // HOW TO EARN XP comes from CAREER_REWARDS.
   const rows = $$('.vb-armory-earn tr');
   assert.deepEqual(rows.map(row => row.dataset.reward), CAREER_REWARD_RULES.map(rule => rule.id));
-  const { majorXp, minorXp } = CAREER_REWARDS.conquestObjective;
-  const expectedXp = (id, at) => id === 'conquestObjective' ? [majorXp, minorXp][rows.slice(0, at).filter(row => row.dataset.reward === id).length]
+  const { majorXp, bonusXp, minorXp } = CAREER_REWARDS.conquestObjective;
+  const expectedXp = (id, at) => id === 'conquestObjective' ? [majorXp, bonusXp, minorXp][rows.slice(0, at).filter(row => row.dataset.reward === id).length]
     : CAREER_REWARDS[id].xp;
   rows.forEach((row, at) => assert.equal(text(row.querySelector('td')), `+${expectedXp(row.dataset.reward, at)} XP`));
   assert.ok($$('.vb-goal-card[data-goal]').length >= 2, 'goals render');

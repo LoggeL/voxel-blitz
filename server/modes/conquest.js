@@ -737,6 +737,12 @@ export class ConquestPolicy extends TdmPolicy {
     this.roles.onVehicleEvent(kind, payload);
   }
 
+  /** A claymore or AT mine set off by a round or blast: an enemy of the layer's side earns `gadget_destroyed`. */
+  onMineCleared(mine, by) {
+    const clearer = this._entity(by), team = mine.team ?? this.teamFor(mine.owner);
+    if (clearer && team && this.teamFor(clearer) && this.teamFor(clearer) !== team) this.award(clearer.id, 'gadget_destroyed');
+  }
+
   refundTicket(team) { return this.ledger.refund(team, this.rules.deathTicketCost); }
 
   award(playerId, reason, scale = 1) {
