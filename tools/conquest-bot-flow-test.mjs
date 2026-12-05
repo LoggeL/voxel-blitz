@@ -135,6 +135,16 @@ const ok = (value, message) => { assert.ok(value, message); checks++; };
     'a revive run is only taken while the down window outlasts the sprint and the hold');
 }
 
+// A crater under an overhang: the escape does not plan a hop from under the ceiling.
+{
+  // Floor cells (feet y) in a rim at 10; the start cell has a block right above the head.
+  const floor = new Map([['0,0', 7], ['1,0', 8], ['0,1', 7], ['1,1', 7]]);
+  const solid = (x, y, z) => y < (floor.get(`${x},${z}`) ?? 10) || (x === 0 && z === 0 && y === 9);
+  const nav = { startNode: () => 0, nodeAt: () => 0, height: [10], component: [0] };
+  const escape = pitEscape(nav, solid, { x: 0.5, y: 7, z: 0.5 });
+  ok(escape?.path[0].z === 1.5 && escape.stand.y === 8, 'the way to the step runs round the overhang, not straight up under it');
+}
+
 // --------------------------------------------------------- live fixtures --
 const meta = getMapMeta('frontier');
 const world = createMapState('frontier');

@@ -198,7 +198,7 @@ export class MapEventController {
   listed() { return false; }
   /** Up to MAP_EVENT_RULES.wire.extraMax small integers for `ev[i][5]` (a gauge per tank, a water level), or null. */
   wireExtra() { return null; }
-  /** Bot tasks for `team` (see server/bot-map-events.js): [{id, kind, point, pointKey?, radius, priority, squad, range?}]. */
+  /** Bot tasks for `team` (see server/bot-map-events.js): [{id, kind, point, pointKey?, radius, priority, squad, range?, join?, alert?}]. */
   botTasks(_team, _view) { return []; }
   /** An event's own scripted blast (`blast.salvo`) as the structures take it ({...blast, key, strike}), or null: not ours. */
   structureBlast(_blast) { return null; }

@@ -3,7 +3,11 @@
 //
 // Tasks: every 2 Hz commander plan, each event's controller posts tasks per
 // team (`botTasks(team)`: {id, kind, point, pointKey?, radius, priority,
-// squad, range?, arrive?, until?, kits?}). `planMapEventTasks` books the nearest
+// squad, range?, join?, arrive?, until?, kits?, alert?}; `alert`: only posted
+// while the team knows (or knew within ALERT_HOLD_MS) an enemy within that
+// many metres of the point, so nobody stands guard where nothing threatens;
+// `join`: only bots that near are newly booked, a booked one stays up to
+// `range`, so a walk round a wall does not book and release it in turn). `planMapEventTasks` books the nearest
 // free bots for each task, highest priority first, up to its squad size:
 // bots on foot within TASK_RANGE (120 m) of the point that crew no hull, ride no hitch, are not bound by a human
 // leader's order and are not taking a flag (standing in a zone their team
@@ -32,9 +36,10 @@
 // Structures (the Iron Bridge and every levolution event): one number,
 // `crossingDenialValue`, says what closing (or opening) a crossing is worth
 // to a side in road metres. Above DEMOLISH_RULES.minValue the side posts a
-// `demolish` task on the structure (two launcher bots and one hull or
-// aircraft crew fire on its supports); below -minValue it holds the
-// bridgeheads instead (see "Structures" below).
+// `demolish` task on the structure (two bots with a launcher or AT mines,
+// server/bot-demolish.js, and one hull or aircraft crew fire on its
+// supports); below -minValue it holds the bridgeheads while the enemy is
+// shooting at the supports (see "Structures" below).
 import { MAP_EVENT_RULES, MAP_EVENT_SUPPORT, zoneContains, zoneExit, zoneExitToward } from '../shared/conquest-map-events.js';
 import { WEAPON_IDS, WEAPONS } from '../shared/combatmath.js';
 import { ROCKET_RULES } from '../shared/rocket-rules.js';
@@ -46,6 +51,7 @@ import { ballisticAim, seatWeapons } from './bot-vehicle-combat.js';
 import { committedFlag, passingFlag } from './bot-flag-flow.js';
 import { roadGraph } from './bot-vehicle-driving.js';
 import { closedCrossings } from './bot-bridge.js';
+import { canDemolishWithMines, mineDemolishGoal } from './bot-demolish.js';
 
 /** A task at or above this priority may take bots out of a human-led squad's order. */
 export const HUMAN_ORDER_PRIORITY = 10;
@@ -57,6 +63,10 @@ export const HUMAN_ORDER_PRIORITY = 10;
 export const TASK_RANGE = 120;
 /** Extra metres of "distance" a Medic pays for a task (it is picked last; revives come first). */
 const MEDIC_TASK_PENALTY = 80;
+/** Extra metres of "distance" a demolisher with only AT mines pays (a launcher fires from the standoff, mines are walked in). */
+const MINE_TASK_PENALTY = 30;
+/** An `alert` task stays posted this long after the last enemy known near it (sightings flicker). */
+const ALERT_HOLD_MS = 10000;
 const EMPTY = Object.freeze({ active: false, tasks: { alpha: [], bravo: [] }, hazards: [], closed: new Set(), structures: [], events: [] });
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -122,7 +132,14 @@ export function goalOutOfHazards(game, goal, p, team) {
  */
 export function planMapEventTasks(commander, ts, now, view = commander.view) {
   const posted = [...(mapEventsView(commander.game).tasks?.[ts.team] ?? []), ...planStructureTasks(commander, ts, now)];
-  const tasks = posted.filter(t => t.kind !== 'shoot').sort((a, b) => b.priority - a.priority);
+  const structures = new Map(structureViews(commander.game).map(s => [s.id, s]));
+  const alerts = ts.eventAlerts ??= new Map();
+  const alerted = t => {
+    if (!Number.isFinite(t.alert)) return true;
+    if (ts.knowledge?.some(k => flat(k, t.point) <= t.alert)) alerts.set(t.id, now + ALERT_HOLD_MS);
+    return now < (alerts.get(t.id) ?? -Infinity);
+  };
+  const tasks = posted.filter(t => t.kind !== 'shoot' && alerted(t)).sort((a, b) => b.priority - a.priority);
   const prior = ts.eventAssign ?? new Map();
   ts.eventTasks = new Map(tasks.map(t => [t.id, t]));
   ts.eventAssign = new Map();
@@ -139,25 +156,39 @@ export function planMapEventTasks(commander, ts, now, view = commander.view) {
       ?? (order?.stance === 'defend' || order?.human ? null : passingFlag(commander, p, ts, view, null))));
     return taking.get(id);
   };
-  const eligible = (p, task) => {
+  // A flag next to a task's point that is there for the taking comes first: a bot walking in would be
+  // released at its edge and booked again, walking to and fro (a launcher fires from the standoff).
+  // Only new bookings ask this: a booked bot is released by takingFlag once it gets there.
+  const besideOpenFlag = new Map();
+  const walksPastFlag = (p, task, order) => {
+    if (!view?.flags || order?.stance === 'defend' || order?.human) return false;
+    if (task.kind === 'demolish' && carriesLauncher(p, task.launchers)) return false;
+    if (!besideOpenFlag.has(task)) besideOpenFlag.set(task, !!passingFlag(commander, task.point, ts, view, null));
+    return besideOpenFlag.get(task);
+  };
+  const eligible = (p, task, kept = false) => {
     if (!p?.bot || p.state !== 'alive' || p.vehicleId) return false;
     const id = String(p.id);
     if (ts.crews?.has?.(id) || ts.hitches?.has?.(id)) return false;
     const squad = ts.memberSquad?.get(id);
     if (task.priority < HUMAN_ORDER_PRIORITY && humanSquads.has(squad?.id)) return false;
-    if (task.priority < HUMAN_ORDER_PRIORITY && takingFlag(p, squad?.order ?? null)) return false;
+    const order = squad?.order ?? null;
+    if (task.priority < HUMAN_ORDER_PRIORITY && (takingFlag(p, order) || (!kept && walksPastFlag(p, task, order)))) return false;
     const kit = commander.kitOf(p);
     if (Array.isArray(task.kits) ? !task.kits.includes(kit) : kit === 'medic' && task.kind !== 'use') return false;
-    if (task.launchers && !carriesLauncher(p, task.launchers)) return false;
-    return flat(p, task.point) <= Math.min(task.range ?? TASK_RANGE, TASK_RANGE);
+    // Mines are walked right up to the support: TASK_RANGE bounds that walk, not the one to the standoff.
+    if (task.launchers && !carriesLauncher(p, task.launchers) && !(task.mines && flat(p, task.aim) <= TASK_RANGE
+      && canDemolishWithMines(commander.game, p, structures.get(task.structure)))) return false;
+    return flat(p, task.point) <= Math.min((kept ? null : task.join) ?? task.range ?? TASK_RANGE, TASK_RANGE);
   };
   const bots = commander.teamBrains(ts.team).map(br => commander.game.entities.get(String(br.id))).filter(Boolean);
   const booked = new Set();
   for (const task of tasks) {
     const want = Math.max(1, task.squad | 0);
-    const keep = bots.filter(p => prior.get(String(p.id)) === task.id && !booked.has(String(p.id)) && eligible(p, task)).slice(0, want);
+    const keep = bots.filter(p => prior.get(String(p.id)) === task.id && !booked.has(String(p.id)) && eligible(p, task, true)).slice(0, want);
     const fresh = bots.filter(p => !booked.has(String(p.id)) && !keep.includes(p) && eligible(p, task))
-      .map(p => ({ p, d: flat(p, task.point) + (commander.kitOf(p) === 'medic' ? MEDIC_TASK_PENALTY : 0) }))
+      .map(p => ({ p, d: flat(p, task.point) + (commander.kitOf(p) === 'medic' ? MEDIC_TASK_PENALTY : 0)
+        + (task.mines && !carriesLauncher(p, task.launchers) ? MINE_TASK_PENALTY : 0) }))
       .sort((a, b) => a.d - b.d).slice(0, Math.max(0, want - keep.length)).map(row => row.p);
     for (const p of [...keep, ...fresh]) { booked.add(String(p.id)); ts.eventAssign.set(String(p.id), task.id); }
   }
@@ -177,6 +208,10 @@ export function mapEventGoal(commander, p, ts) {
       support: { type: 'support', support: MAP_EVENT_SUPPORT, targetId: task.pointKey } };
   }
   if (task.kind === 'demolish' && task.aim) {
+    // No launcher round left (or none carried): walk the AT mines in and set them off (server/bot-demolish.js).
+    const mines = task.mines && !carriesLauncher(p, task.launchers)
+      ? mineDemolishGoal(commander.game, p, task, structureViews(commander.game).find(s => s.id === task.structure)) : null;
+    if (mines) return mines;
     // Stand off on the own side and face the aimed support: mapEventShoot fires the launcher from there.
     return { kind: 'capture', target: point, interact: false, stance: 'attack', point, event: task.id, arrive: task.arrive ?? radius * 0.6,
       lookYaw: Math.atan2(-(task.aim.x - p.x), -(task.aim.z - p.z)) };
@@ -272,11 +307,13 @@ export function mapEventShoot(game, br, p, inp, now, dtS, ownedSlots, turnRate, 
  *  cacheMs      a value is reused this long while flag ownership, the closed
  *               crossings and the hull counts stay the same
  *  unreachableM a route the closure cuts entirely counts as this many metres
- *  infantry / hulls  the demolish task's squad: launcher bots on foot and one
- *               hull or aircraft crew (both booked within TASK_RANGE)
- *  standoff     the infantry fire from this far off the aimed support, toward
- *               their own HQ (inside the RX-8's 25..120 m shoot band)
- *  hold         the defenders' bridgehead posts: one bot each within `radius`
+ *  infantry / hulls  the demolish task's squad: bots on foot with a launcher
+ *               round or AT mines and one hull or aircraft crew (both booked
+ *               within TASK_RANGE)
+ *  standoff     the launcher bots fire from this far off the aimed support,
+ *               toward their own HQ (inside the RX-8's 25..120 m shoot band)
+ *  hold         the defenders' bridgehead posts: one bot each within `radius`,
+ *               only while the supports took an enemy hit within `evidenceMs`
  *  hullFire     per hull type, in booking preference (a tank's HE and a jet's
  *               bombs first, the helicopter's rockets last): the weapons that
  *               wear supports down (the most supportDamage first) and the fire
@@ -291,7 +328,7 @@ export const DEMOLISH_RULES = Object.freeze({
   hulls: 1,
   priority: 6,
   standoff: 40,
-  hold: Object.freeze({ radius: 12, squad: 1, priority: 5 }),
+  hold: Object.freeze({ radius: 12, squad: 1, priority: 5, evidenceMs: 30000 }),
   shoot: Object.freeze({ minRange: 25, range: 120, hitWithin: 3, projectiles: Object.freeze(['rocket']) }),
   hullFire: Object.freeze({
     tank: Object.freeze({ weapons: Object.freeze(['tankHE', 'tankAP']), min: 40, max: 200 }),
@@ -459,22 +496,39 @@ function aimSupport(structure, from) {
 }
 
 /**
+ * True while the enemy is at a structure's supports: they took damage within
+ * hold.evidenceMs and the last dealer is not of `team` (an unknown dealer
+ * counts). Without it a bridgehead post only parks bots away from the flags.
+ */
+export function structureUnderAttack(game, team, view, now = game?.now ?? 0, rules = DEMOLISH_RULES) {
+  if (!Number.isFinite(view?.hitAt) || now - view.hitAt > rules.hold.evidenceMs) return false;
+  const by = view.by != null ? game.entities.get(String(view.by)) : null;
+  return !by || game.mode.teamFor?.(by) !== team;
+}
+
+/**
  * The structure tasks of `ts.team` (part of planMapEventTasks; kept on
- * `ts.structureTasks`, the values on `ts.structureValues`): per standing
- * structure with a road crossing, `demolish` when closing it is worth more
- * than minValue, else a `hold` on each bridgehead when it is worth less than
- * -minValue.
+ * `ts.structureTasks`, the values on `ts.structureValues`): of the standing
+ * structures with a road crossing, `demolish` on one whose closing is worth
+ * more than minValue (`ts.demolishing`: kept while it qualifies, else the one
+ * worth most), and a `hold` on each bridgehead of one worth less than
+ * -minValue while the enemy is shooting at it (structureUnderAttack).
  */
 export function planStructureTasks(commander, ts, now, rules = DEMOLISH_RULES) {
   const game = commander.game, team = ts.team;
   const tasks = [];
   ts.structureValues = new Map();
   const base = game.mapMeta?.conquest?.bases?.[team];
-  for (const s of structureViews(game)) {
-    if (!s?.standing || !s.crossing || !base) continue;
-    const value = crossingDenialValue(game, team, { close: s.crossing }, rules);
-    ts.structureValues.set(s.id, value);
-    if (value > rules.minValue) {
+  const standing = structureViews(game).filter(s => s?.standing && s.crossing && base);
+  for (const s of standing) ts.structureValues.set(s.id, crossingDenialValue(game, team, { close: s.crossing }, rules));
+  // One structure at a time: the one on the side's task, else the one worth most (spread over three, none falls).
+  const worth = standing.filter(s => ts.structureValues.get(s.id) > rules.minValue);
+  const target = worth.find(s => s.id === ts.demolishing)
+    ?? worth.sort((a, b) => ts.structureValues.get(b.id) - ts.structureValues.get(a.id))[0] ?? null;
+  ts.demolishing = target?.id ?? null;
+  for (const s of standing) {
+    const value = ts.structureValues.get(s.id);
+    if (s === target) {
       const aim = aimSupport(s, base);
       if (!aim) continue;
       const d = Math.max(1, flat(base, aim)), k = Math.min(rules.standoff, d) / d;
@@ -482,10 +536,10 @@ export function planStructureTasks(commander, ts, now, rules = DEMOLISH_RULES) {
       const point = { x: aim.x, y: aim.y, z: aim.z };
       tasks.push({ id: `demolish:${s.id}`, kind: 'demolish', structure: s.id, value,
         point: { x, y: groundAt(game, x, z), z }, radius: 8, squad: rules.infantry, priority: rules.priority,
-        launchers: rules.shoot.projectiles, aim: point, support: aim.support, hulls: rules.hulls,
+        launchers: rules.shoot.projectiles, mines: true, aim: point, support: aim.support, hulls: rules.hulls,
         shoot: { kind: 'shoot', point, minRange: rules.shoot.minRange, range: rules.shoot.range,
           hitWithin: rules.shoot.hitWithin, projectiles: rules.shoot.projectiles } });
-    } else if (value < -rules.minValue) {
+    } else if (value < -rules.minValue && structureUnderAttack(game, team, s, game.now, rules)) {
       (s.heads ?? []).forEach((head, i) => tasks.push({ id: `hold:${s.id}:${i}`, kind: 'hold', structure: s.id, value,
         point: { x: head.x, y: head.y, z: head.z }, radius: rules.hold.radius, squad: rules.hold.squad, priority: rules.hold.priority }));
     }

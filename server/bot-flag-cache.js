@@ -1,19 +1,27 @@
-// Conquest bots and the flag supply caches (docs/conquest.md "Infantry
-// supply" -> "Flag caches"; server/modes/conquest/flag-caches.js). A bot on
-// foot that runs low (primary reserve under FLAG_CACHE_RULES.botReserveShare
-// of its issue, or no bandage left under botBandageHp) walks to the cache of
-// the nearest flag its side holds within botRange, when nothing urgent holds
-// it: no squad all-in order and not standing in a zone its side is taking.
-// It stays at the cache until it is topped up (or the run times out); the
-// cache going quiet (the flag contested or lost) ends the run.
-import { FLAG_CACHE_RULES } from '../shared/flag-cache.js';
+// Conquest bots restocking (docs/conquest.md "Infantry supply"): the flag
+// supply caches (server/modes/conquest/flag-caches.js) and the friendly supply
+// crates (server/modes/conquest/supply-crates.js). A bot on foot that runs low
+// (primary reserve under FLAG_CACHE_RULES.botReserveShare of its issue, or no
+// bandage left under botBandageHp) walks to a supply source: low on ammo to a
+// friendly ammo crate within CRATE_RANGE, else to the cache of the nearest flag
+// its side holds within botRange; for the bandage alone to a friendly medical
+// crate within CRATE_RANGE first. A run does not start under a squad all-in
+// order or in a zone the bot's side is taking. The bot stays until it is topped
+// up (at the latest STAY_MS after it arrived); the cache going quiet (the flag
+// contested or lost) or the crate gone ends the run.
+import { FLAG_CACHE_RULES, inFlagCacheReach } from '../shared/flag-cache.js';
+import { inCrateReach } from '../shared/supply-crates.js';
 import { kitLoadout } from '../shared/conquest-kits.js';
 
 /** Topped up again: the run ends once the reserve is back over this share. */
 const FULL_SHARE = 0.9;
-/** ms a run may last (walk up to botRange plus a few pay ticks). */
+/** ms a run may take to arrive (walk up to botRange). */
 const RUN_MS = 45000;
-/** m: the walk ends this close to the cache (well inside the 4 m reach). */
+/** ms at the supply once there (a pay tick every 3 s, one magazine each). */
+const STAY_MS = 20000;
+/** m: a friendly crate this close comes before any flag cache. */
+const CRATE_RANGE = 40;
+/** m: the walk ends this close to the cache or crate (well inside its reach). */
 const ARRIVE = 1.5;
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -27,9 +35,20 @@ export function botSupplyState(p, loadout) {
   return { share: cap > 0 ? reserve / cap : 1, bandages: Math.max(0, Math.trunc(Number(p.medkit?.remaining) || 0)), hp: p.hp };
 }
 
+/** The nearest friendly crate of `kind` (the one of a run: `crateId`) within CRATE_RANGE, or null. */
+function nearestCrate(crates, p, team, kind, crateId = null) {
+  let best = null, bestD = CRATE_RANGE;
+  for (const crate of crates?.crates.values() ?? []) {
+    if (crate.team !== team || crate.kind !== kind || (crateId != null && crate.id !== crateId)) continue;
+    const d = flat(crate, p);
+    if (d <= bestD && Math.abs(crate.y - p.y) <= 4) { best = crate; bestD = d; }
+  }
+  return best;
+}
+
 /**
- * The cache run goal of bot `p` on `team` (a commander goal), or null.
- * `runs` is the commander's Map of live runs (id -> {flagId, until}).
+ * The restock run goal of bot `p` on `team` (a commander goal), or null.
+ * `runs` is the commander's Map of live runs (id -> {flagId | crateId, until}).
  */
 export function flagCacheGoal(commander, p, team, { order = null, runs, now }) {
   const policy = commander.game.mode?.policy, caches = policy?.flagCaches;
@@ -39,26 +58,56 @@ export function flagCacheGoal(commander, p, team, { order = null, runs, now }) {
   if (!state) return null;
   const needBandage = state.bandages === 0 && state.hp < R.botBandageHp;
   let run = runs.get(id);
-  if (run && (now > run.until || (state.share >= FULL_SHARE && !needBandage))) { runs.delete(id); run = null; }
+  // A medical crate owes the bandage, an ammo crate the ammo, a flag cache both.
+  const topped = run && (run.kind === 'medcrate' ? !needBandage
+    : state.share >= FULL_SHARE && (run.kind === 'ammocrate' || !needBandage));
+  if (run && (now > run.until || topped)) { runs.delete(id); run = null; }
+  const needAmmo = state.share < (run ? FULL_SHARE : R.botReserveShare);
   if (!run) {
-    if (state.share >= R.botReserveShare && !needBandage) return null;
+    if (!needAmmo && !needBandage) return null;
     // Something urgent comes first: an all-in order, or a zone the bot's side is taking.
     if (order?.allIn) return null;
     if (policy.capture.flags.some(f => f.owner !== team && flat(f, p) <= f.radius * 0.85 && Math.abs(p.y - f.y) <= 8)) return null;
   }
-  let best = null;
-  for (const flag of policy.capture.flags) {
-    if (!flag.cache || caches.servingTeam(flag) !== team) continue;
-    if (run && run.flagId !== flag.id) continue;
-    const d = flat(flag.cache, p);
-    if (d > R.botRange || (best && d >= best.d)) continue;
-    best = { flag, d };
+  const goalAt = (target, at, lookYaw) => {
+    const point = commander.walkablePoint?.({ x: at.x, y: at.y, z: at.z }) ?? { x: at.x, y: at.y, z: at.z };
+    return { kind: 'capture', target, interact: false, stance: 'defend', role: 'supply', point, arrive: ARRIVE, lookYaw };
+  };
+  // From the moment it is served the run has STAY_MS to fill up, however long the walk took.
+  const served = there => { if (there && !run.served) { run.served = true; run.until = now + STAY_MS; } };
+  const toCrate = crate => {
+    if (!run) runs.set(id, run = { crateId: crate.id, kind: crate.kind, until: now + RUN_MS });
+    served(inCrateReach(crate, p));
+    return goalAt({ x: crate.x, y: crate.y, z: crate.z }, crate);
+  };
+  const toCache = () => {
+    let best = null;
+    for (const flag of policy.capture.flags) {
+      if (!flag.cache || caches.servingTeam(flag) !== team || (run && run.flagId !== flag.id)) continue;
+      const d = flat(flag.cache, p);
+      if (d <= R.botRange && (!best || d < best.d)) best = { flag, d };
+    }
+    if (!best) return null;
+    const { flag } = best, c = flag.cache;
+    if (!run) runs.set(id, run = { flagId: flag.id, until: now + RUN_MS });
+    served(inFlagCacheReach(c, p));
+    const target = { id: flag.id, x: flag.x, y: flag.y, z: flag.z, radius: flag.radius, owner: flag.owner, state: flag.state };
+    return goalAt(target, c, Math.atan2(-(c.x - flag.x), -(c.z - flag.z)));
+  };
+
+  let goal = null;
+  if (run?.crateId != null) {
+    const crate = nearestCrate(policy.supplyCrates, p, team, run.kind, run.crateId);
+    goal = crate && toCrate(crate);
+  } else if (run) goal = toCache();
+  else {
+    // Ammo first (an ammo crate close by, else a flag cache, which hands bandages back too);
+    // a medical crate for the bandage alone, or when no ammo is to be had.
+    const ammoCrate = needAmmo && nearestCrate(policy.supplyCrates, p, team, 'ammocrate');
+    const medCrate = needBandage && nearestCrate(policy.supplyCrates, p, team, 'medcrate');
+    goal = ammoCrate ? toCrate(ammoCrate)
+      : (needAmmo ? toCache() : null) ?? (medCrate ? toCrate(medCrate) : needAmmo ? null : toCache());
   }
-  if (!best) { runs.delete(id); return null; }
-  if (!run) runs.set(id, run = { flagId: best.flag.id, until: now + RUN_MS });
-  const { flag } = best, c = flag.cache;
-  const target = { id: flag.id, x: flag.x, y: flag.y, z: flag.z, radius: flag.radius, owner: flag.owner, state: flag.state };
-  const point = commander.walkablePoint?.({ x: c.x, y: c.y, z: c.z }) ?? { x: c.x, y: c.y, z: c.z };
-  return { kind: 'capture', target, interact: false, stance: 'defend', role: 'supply', point, arrive: ARRIVE,
-    lookYaw: Math.atan2(-(c.x - flag.x), -(c.z - flag.z)) };
+  if (!goal) runs.delete(id);
+  return goal;
 }

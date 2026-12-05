@@ -55,7 +55,8 @@ import { ConquestFpvBots } from './bot-fpv.js';
 import { TitanfallBots } from './bot-titanfall.js';
 import { BotRecon } from './bot-recon.js';
 import { BotCrates } from './bot-crates.js';
-import { hullStructureFire, mapEventShoot, structureFireOrder } from './bot-map-events.js';
+import { hazardAt, hullStructureFire, mapEventShoot, structureFireOrder } from './bot-map-events.js';
+import { mineLay, mineShoot } from './bot-demolish.js';
 import { isTitanType } from '../shared/titan-contract.js';
 import { PILOT_AT_RULES } from './sim/titanfall/pilot-projectiles.js';
 import { applyConquestVehicleCombat, applyMountedCombat, ballisticAim, bestWeaponFor, clearFlight, infantryArmorEffect, pickBotThreat, vehicleHullRules, STINGER_ENGAGE_RANGE } from './bot-vehicle-combat.js';
@@ -65,7 +66,7 @@ import { TerrainWatch } from './bot-surface-nav.js';
 import { isAircraft } from '../shared/vehicles.js';
 import { ROCKET_RULES } from '../shared/rocket-rules.js';
 import { ballisticIntercept, ballisticProfile } from '../shared/bullet-ballistics.js';
-import { MEDIC_BOT_RULES } from './bot-medic.js';
+import { MEDIC_BOT_RULES, healerGoal } from './bot-medic.js';
 import { pouchGoal } from './bot-pouches.js';
 
 const TAU = Math.PI * 2;
@@ -170,7 +171,7 @@ const MGL_MAX_RANGE = 52;          // reliable lower-arc reach with room for lea
 const SUPPORT_HOLD_MARGIN = 0.4;  // m: a revive/repair hold stops the legs this far inside the 3D reach ...
 const SUPPORT_HOLD_FLAT = 1.2;    // m: ... or this close on the flat (a body on a step above)
 const MEDKIT_BOT_HP = 60;         // Conquest bots bandage (J) below this HP (a second bandage if still under) ...
-const MEDKIT_QUIET_MS = 2000;     // ... once no contact has been seen this long
+const MEDKIT_QUIET_MS = 2000;     // ... once no contact has been seen (and no damage taken) this long
 const FLAME_SLOT = WEAPON_IDS.indexOf('flamethrower');
 // F-4 FIRESTORM bands (hysteresis): any packet that lands sets the target alight, so a
 // Pyro bot burns out to the stream's reach and only gives way to the revolver well past it.
@@ -1239,6 +1240,8 @@ class BotManager {
 
     // Low on primary ammo with no enemy in sight: a pouch of the fallen within reach (server/bot-pouches.js).
     if (cq && !tf) goal = pouchGoal(this.game, br, p, goal, now) ?? goal;
+    // Hurt with a Medic or medical crate close by: walk into its reach (server/bot-medic.js).
+    if (cq && !tf) goal = healerGoal(this.commander, br, p, goal, now, hazardAt) ?? goal;
     const objective = (cq && goalPoint({ target: goal.point })) || goalPoint(goal);
     const objectiveFlatDist = objective ? Math.hypot(objective.x - p.x, objective.z - p.z) : Infinity;
     const objectiveDist = objective
@@ -1276,7 +1279,8 @@ class BotManager {
     if (!combatAllowed) { br.resetCombat(); br.danger = null; }
     const enemy = !combatAllowed ? null : cq ? this.pickThreat(p, br, ownedSlots, now) : this.pickTarget(p, br);
     const hullTarget = enemy?.kind === 'hull';
-    if (cq && !tf && !enemy && !this.layMine(br, p, goal, inp, now) && !this.recon.use(br, p, goal, inp, now)) this.crates.use(br, p, goal, now);
+    if (cq && !tf && !enemy && !mineLay(this.game, br, p, goal, inp, now) && !this.layMine(br, p, goal, inp, now)
+        && !this.recon.use(br, p, goal, inp, now)) this.crates.use(br, p, goal, now);
 
     if (enemy) {
       if (br.noticeId !== enemy.id) {
@@ -1944,10 +1948,12 @@ class BotManager {
       inp.keys.f = inp.keys.b = inp.keys.l = inp.keys.r = false;
       inp.keys.sprint = false;
     // Conquest: an enemy FPV drone in reach is shot down (even mid-fight when it is close);
-    // with nobody to fight, an enemy spawn beacon or motion sensor in sight is shot.
+    // with nobody to fight, an enemy spawn beacon or motion sensor in sight is shot, and a
+    // demolisher sets off its AT mines on a structure (server/bot-demolish.js).
     } else if (cq && !tf && combatAllowed && !inp.throwGrenade
         && ((!objectiveUrgent && this.fpvBots.shoot(br, p, inp, now, dtS, ownedSlots, turnRate, pitchTurnRate, fightNow))
-          || (!fightNow && !objectiveUrgent && this.recon.shoot(br, p, inp, now, dtS, ownedSlots, turnRate, pitchTurnRate)))) {
+          || (!fightNow && !objectiveUrgent && (this.recon.shoot(br, p, inp, now, dtS, ownedSlots, turnRate, pitchTurnRate)
+            || mineShoot(this.game, br, p, goal, inp, now, dtS, ownedSlots, turnRate, pitchTurnRate))))) {
       moving = false; br.moveWish = null;
       inp.keys.f = inp.keys.b = inp.keys.l = inp.keys.r = false;
       inp.keys.sprint = false;
@@ -1990,13 +1996,14 @@ class BotManager {
     // surface and climb out over the bank (never tread water into drowning).
     if (swimming) inp.keys.jump = true;
 
-    // Bandage (J): below MEDKIT_BOT_HP and out of contact, stand still and use one until it
-    // finishes or a fight starts again; still under, the next one follows. Assault ADRENALINE
+    // Bandage (J): below MEDKIT_BOT_HP, out of contact and not under fire (damage cancels it,
+    // and a bot standing still for a shooter it cannot see dies there), stand still and use one
+    // until it finishes or a fight starts again; still under, the next one follows. Assault ADRENALINE
     // kills, the Medic aura and the supply sources hand bandages back between fights.
     if (cq && enemy) br.contactAt = now;
     if (cq && !p.vehicleId && p.medkit && !enemy && !objectiveUrgent && !swimming
         && (p.medkit.active || (p.medkit.remaining >= 1 && p.hp < MEDKIT_BOT_HP && p.grounded
-          && now - (br.contactAt ?? -Infinity) >= MEDKIT_QUIET_MS))) {
+          && now - (br.contactAt ?? -Infinity) >= MEDKIT_QUIET_MS && now - (br.hurtAt ?? -Infinity) >= MEDKIT_QUIET_MS))) {
       for (const key of ['f', 'b', 'l', 'r', 'jump', 'sprint', 'crouch', 'prone', 'interact']) inp.keys[key] = false;
       inp.wantFire = false; inp.wantAds = false; inp.reload = false; inp.switchTo = undefined;
       moving = false; br.moveWish = null;

@@ -67,7 +67,6 @@ const SQUAD_SPAWN_PENALTY = 45;   // m a squad spawn must beat the best flag spa
 /** A Recon spawn beacon stands still and never dies under the spawn: a lighter penalty than a squad mate. */
 const BEACON_SPAWN_PENALTY = 6;
 const CREW_WALK_MAX = 200;        // m a living bot walks to man a hull (HQ spawns to runway)
-const MEDIC_CREW_PENALTY = 1000;   // crew score added for a Medic (picked last for a seat)
 const RIDE_COOLDOWN_MS = 60000;
 const TRANSIT_BOARD_MS = 25000;  // a ride whose driver has not boarded by then is called off
 const STAGE_GATHER_RADIUS = 20;
@@ -750,7 +749,7 @@ export class BotCommander {
     for (const [id, crew] of ts.crews) {
       const key = `${crew.vehicleId}:${crew.seatId}`;
       const p = this.game.entities.get(id);
-      if (!p || this.teamOf(p) !== team || !wanted.has(key)) continue;
+      if (!p || this.teamOf(p) !== team || !wanted.has(key) || (this.isMedic(p) && p.vehicleId !== crew.vehicleId)) continue;
       crews.set(id, { ...crew, slot: wanted.get(key) });
       wanted.delete(key);
     }
@@ -766,8 +765,9 @@ export class BotCommander {
         let score;
         if (p.state !== 'alive') score = view.deployOptions ? 5 : 400 + flat(view.bases?.[team] ?? p, slot.v);
         else { const d = flat(p, slot.v); if (d > (slot.patrol ? BOAT_PATROL.walkMax : CREW_WALK_MAX)) continue; score = d + (p.vehicleId === slot.v.id ? -50 : 0); }
-        // Medics are the squads' revivers: they man a hull only when nobody else can.
-        if (KITS[p.state === 'alive' ? this.kitOf(p) : this.kitFor(p)]?.ability === 'revive') score += MEDIC_CREW_PENALTY;
+        // Medics are the squads' revivers and healers: no crew seat of their own (seated, the aura
+        // is off). One already aboard this hull (a squad ride, a human's swap) may keep it.
+        if (this.isMedic(p) && p.vehicleId !== slot.v.id) continue;
         if (score < bestScore) { bestScore = score; best = id; }
       }
       if (best) crews.set(best, { vehicleId: slot.v.id, seatId: slot.seat, prio: slot.prio, since: now, slot });
@@ -792,11 +792,16 @@ export class BotCommander {
       if (!p) continue;
       const booked = ts.crews.get(String(id));
       if (p.vehicleId === v.id || booked?.vehicleId === v.id) count++;
-      else if (booked || ts.hitches.has(String(id)) || riding.has(String(id))) continue;
+      else if (booked || ts.hitches.has(String(id)) || riding.has(String(id)) || this.isMedic(p)) continue;
       else if (p.state !== 'alive' ? !!view.deployOptions : !p.vehicleId && flat(p, v) <= BOAT_PATROL.walkMax) count++;
       if (count >= 2) return true;
     }
     return false;
+  }
+
+  /** A Medic bot: by the kit of this life, or of the next one while it waits to deploy. */
+  isMedic(p) {
+    return KITS[p.state === 'alive' ? this.kitOf(p) : this.kitFor(p)]?.ability === 'revive';
   }
 
   /** Squad rides: a free jeep or transport near a squad that has far to go. */
@@ -1294,7 +1299,10 @@ export class BotCommander {
         // (the 4 s damage lock) or on its spawn cooldown is no choice at all.
         if (this.game.mode?.policy?.deploy?.validate?.(p, spawn)?.ok === false) continue;
         point = this.game.entities.get(spawn.slice(6));
-        penalty = KITS[kit]?.aura === 'heal' ? MEDIC_BOT_RULES.squadSpawnPenalty : SQUAD_SPAWN_PENALTY;
+        const medic = KITS[kit]?.aura === 'heal';
+        // A squad spawn on a flying mate seats the bot aboard: no choice for a Medic.
+        if (medic && isAircraftType(this.game.vehicles?.vehicles.get(point?.vehicleId)?.type)) continue;
+        penalty = medic ? MEDIC_BOT_RULES.squadSpawnPenalty : SQUAD_SPAWN_PENALTY;
       }
       else if (spawn.startsWith('beacon:')) { point = this.game.mode?.policy?.reconGadgets?.beacon(spawn.slice(7)); penalty = BEACON_SPAWN_PENALTY; }
       else continue;
@@ -1374,7 +1382,7 @@ export class BotCommander {
     // The Iron Bridge groans: anyone on the span runs for the bank first (the fall kills
     // at once, the front's out-of-bounds timer below only after its grace).
     const escape = spanEscape(this.game, p);
-    if (escape) return { kind: 'capture', target: null, interact: false, stance: 'attack', point: escape, arrive: 1.5, lookYaw: bearing(p, escape) };
+    if (escape) return { kind: 'capture', target: null, interact: false, stance: 'attack', point: escape, arrive: 1.5, lookYaw: bearing(p, escape), escape: true };
     // A map event hazard (open or about to open) around the bot: run out of it first.
     const flee = hazardEscape(this.game, p, team);
     if (flee) return flee;

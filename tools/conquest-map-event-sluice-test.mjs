@@ -162,7 +162,7 @@ fx.update(0.1, kit);
 assert(sounds.includes('puff'), 'the bore front throws spray');
 fx.clear(kit);
 
-// ---------------------------------------------------------------- bots: the overrun side blows it, the attacker holds
+// ---------------------------------------------------------------- bots: the overrun side blows it, the other holds it under attack
 policy.reset();
 F.run(TICK_MS * 2);
 const again = system.instance('sluice-north');
@@ -174,7 +174,10 @@ Object.assign(westTank, { x: fordN.x - 30, z: fordN.z, y: groundY(world, fordN.x
 for (const v of game.vehicles.vehicles.values()) if (v !== westTank && v.team === 'bravo' && Math.hypot(v.x - fordN.x, v.z - fordN.z) < 160) Object.assign(v, { hp: 0, respawnIn: 1e9 });
 F.place(crew, westTank.x, westTank.z);
 assert(game.vehicles.enter(crew, westTank.id, 'driver'));
-const east = again.controller.botTasks('bravo').map(t => t.id), west = again.controller.botTasks('alpha').map(t => t.id);
+const east = again.controller.botTasks('bravo').map(t => t.id);
 assert.deepEqual(east, ['demolish:sluice-north'], `EAST, run over by a WEST tank at the ford, blows the sluice (${east})`);
-assert.deepEqual(west, ['hold:sluice-north:0', 'hold:sluice-north:1'], `WEST holds the ford's bank ends (${west})`);
+assert.deepEqual(again.controller.botTasks('alpha'), [], 'nobody shoots at the sluice: WEST posts no guard');
+system.targets.damage(again.controller.target('supports'), 100, 's');
+const west = again.controller.botTasks('alpha').map(t => t.id);
+assert.deepEqual(west, ['hold:sluice-north:0', 'hold:sluice-north:1'], `an EAST hit: WEST holds the ford's bank ends (${west})`);
 console.log(`conquest sluice: ok (${(performance.now() - t0).toFixed(0)} ms): ${notes.join('; ')}`);

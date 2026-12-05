@@ -75,6 +75,9 @@ export function pitEscape(nav, solidAt, p, next = null) {
       const nx = x + dx, nz = z + dz, key = `${nx},${nz}`;
       if (seen.has(key) || Math.hypot(nx - x0, nz - z0) > r.escapeRadius) continue;
       const nf = feetAt(solidAt, nx, nz, fy);
+      // A hop lifts the head a voxel above the cell it leaves: no step up from under an
+      // overhang (another way into that cell may still have the headroom).
+      if (nf === fy + 1 && solidAt(x, fy + 2, z)) continue;
       seen.set(key, nf);
       // Floor that steps up by more than one voxel is the rim, found by the vault check above.
       if (!Number.isFinite(nf) || nf > fy + 1) continue;
