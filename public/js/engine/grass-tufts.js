@@ -44,7 +44,7 @@ const GRASS_BLOCKS = new Set([GRASS, MC_GRASS, ...LARGE_WORLD_GRASS]);
 // Linear base tones taken from each grass top tile's average colour: the
 // blade roots melt into the tile, the tips catch a little more light.
 const TONES = new Map([
-  [GRASS, new THREE.Color().setRGB(78 / 255, 140 / 255, 47 / 255, THREE.SRGBColorSpace)],
+  [GRASS, new THREE.Color().setRGB(83 / 255, 128 / 255, 51 / 255, THREE.SRGBColorSpace)], // atlas grassTop base
   [MC_GRASS, new THREE.Color().setRGB(104 / 255, 158 / 255, 66 / 255, THREE.SRGBColorSpace)],
 ]);
 for (const id of LARGE_WORLD_GRASS) {

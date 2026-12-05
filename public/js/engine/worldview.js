@@ -261,7 +261,9 @@ export class WorldView {
       this.scene.environmentIntensity = palette.envIntensity;
     }
 
-    this.atlas = buildAtlas({ anisotropy: graphics.anisotropy, normals: graphics.normalMaps });
+    this.atlas = buildAtlas({
+      anisotropy: graphics.anisotropy, normals: graphics.normalMaps, detail: graphics.terrainDetail,
+    });
     this.lightUniforms = createVoxelLightUniforms();
     // Arena shells are drawn only up to their rim; the hidden courses above cast
     // no baked shade either (they stay solid for movement and projectiles).

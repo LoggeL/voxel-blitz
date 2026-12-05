@@ -21,6 +21,7 @@ no HDR without renderable half floats, never MSAA on touch).
 | Image-based light (PMREM) | – | on | on | on |
 | Anisotropy | 4 | 4 | 8 | 16 |
 | Edge lip / pixel normal maps | – / – | on / – | on / on | on / on |
+| 64 px detail materials | – | – | on | on |
 | Grass tufts | – | 45 % | full | full |
 | Ambient particles | 250 | 600 | 1200 | 1500 |
 | Dynamic sun shadows (avatars, props) | – | – | 2048 | 4096 |
@@ -66,8 +67,21 @@ Any post shader failure falls back to direct rendering for good
 
 - **Textures** (`atlas.js`): procedural 16 px painters built on tile-wrapped
   value noise, uploaded as a `DataArrayTexture` (one layer per tile) so mips
-  never bleed between tiles. HIGH/ULTRA add a pixel normal array derived from
-  each layer's luminance. The 2D sheet remains for fluids, debris and props.
+  never bleed between tiles. LOW/MEDIUM draw these 16 px layers; the 2D sheet
+  remains for fluids, debris and props.
+- **Detail materials** (HIGH/ULTRA, `terrain-detail.js`): every 16 px tile is
+  upsampled to 64 px at load (about 0.15 to 0.2 s on an M-series Mac) and painted per
+  material class. The tile stays the identity: upsampling never blends across
+  joints, seams, bolts or large colour steps (`atlas.js` `tileStructure` marks
+  the structure next to the painters), cutout coverage is copied exactly and
+  each layer ends on the tile's mean colour, so debris and the far shell match.
+  Tiles without a material class (Minecraft, pool, Bikini Bottom, Ashfall rock)
+  stay plain pixel art and keep the relief of their 16 px normals.
+  A second array holds the normal, a per-block panel tone flag and sun gloss.
+  The shader adds macro variation and a finer edge lip, both from the position
+  the block was meshed at, so a falling structure chunk keeps its look. Keep
+  grain restrained: lone bright flecks, regular dot grids, deep round clods and
+  long fibres read as speckle, bubble wrap, sponge or wood and shimmer in motion.
 - **Mesher** (`chunks.js`): face-local UVs through a per-block hashed rotation
   (tops) or mirror (sides), 11-voxel macro tone, wall-base grime and ceiling
   soot, vertex AO, convex-edge mask (a one-texel highlight lip), emissive flag

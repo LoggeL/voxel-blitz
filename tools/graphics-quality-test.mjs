@@ -12,6 +12,8 @@ import { CHARACTER_LIGHT_KEY, ShaderErrorMonitor, warmShaders } from '../public/
 import { patchCharacterMaterial, setCharacterLightEnabled } from '../public/js/engine/character-light.js';
 import { mapAtmosphere } from '../public/js/engine/map-atmosphere.js';
 import { buildMapBackdrop } from '../public/js/engine/map-backdrop.js';
+import { paintTerrainLayers, paintTerrainNormals, tileStructure, TILE, TILE_PX } from '../public/js/engine/atlas.js';
+import { DETAIL_PX, paintDetailLayers } from '../public/js/engine/terrain-detail.js';
 
 let checks = 0;
 const check = (fn) => { fn(); checks++; };
@@ -415,6 +417,62 @@ function warmupRenderer({ never = false, programs = 3 } = {}) {
   check(() => assert.ok(smooth.stats.vertices < blocky.stats.vertices / 3, 'the surface is far cheaper than the columns'));
   smooth.dispose();
   blocky.dispose();
+}
+
+// --- terrain detail materials ------------------------------------------------
+// HIGH/ULTRA materials must stay the 16 px block: same cutout holes, same mean
+// colour (debris, far shell) and joints as clear as in the tile.
+{
+  const names = [];
+  for (const [name, slot] of Object.entries(TILE)) names[slot] = name;
+  const base = paintTerrainLayers();
+  const normals = paintTerrainNormals(base);
+  const { albedo, surface } = paintDetailLayers(base, TILE_PX, names, tileStructure, normals);
+  const scale = DETAIL_PX / TILE_PX;
+  const holes = [], drifted = [], faded = [];
+  for (const [name, layer] of Object.entries(TILE)) {
+    const bits = tileStructure(layer);
+    // Per side (16 px, detail): colour sums, then [luma sum, count] off/on joints.
+    const sides = [0, 1].map(() => ({ rgb: [0, 0, 0], n: 0, lum: [[0, 0], [0, 0]] }));
+    for (let y = 0; y < DETAIL_PX; y++) {
+      for (let x = 0; x < DETAIL_PX; x++) {
+        const texel = Math.floor(y / scale) * TILE_PX + Math.floor(x / scale);
+        const from = (layer * TILE_PX * TILE_PX + texel) * 4;
+        const to = (layer * DETAIL_PX * DETAIL_PX + y * DETAIL_PX + x) * 4;
+        if (albedo[to + 3] !== base[from + 3]) holes.push(name);
+        if (!base[from + 3]) continue;
+        for (const [side, data, o] of [[sides[0], base, from], [sides[1], albedo, to]]) {
+          for (let c = 0; c < 3; c++) side.rgb[c] += data[o + c];
+          side.n++;
+          const bucket = side.lum[bits ? bits[texel] & 1 : 0];
+          bucket[0] += data[o] * 0.299 + data[o + 1] * 0.587 + data[o + 2] * 0.114;
+          bucket[1]++;
+        }
+      }
+    }
+    const [a, b] = sides;
+    if (!a.n) continue;
+    if (a.rgb.some((v, c) => Math.abs(v / a.n - b.rgb[c] / b.n) > 1.5)) drifted.push(name);
+    if (!a.lum[1][1]) continue;
+    const contrast = (side) => side.lum[0][0] / side.lum[0][1] - side.lum[1][0] / side.lum[1][1];
+    if (contrast(b) / contrast(a) < 0.8) faded.push(name);
+  }
+  check(() => assert.deepEqual([...new Set(holes)], [], 'detail layers keep the cutout holes'));
+  check(() => assert.deepEqual(drifted, [], 'detail layers keep each tile mean colour'));
+  check(() => assert.deepEqual(faded, [], 'detail layers keep joints and seams as clear as the tile'));
+  // Unclassed pixel art (Minecraft, pool, Bikini Bottom) keeps its Low/Medium relief.
+  const tilt = (data, size, layer) => {
+    let sum = 0;
+    for (let i = 0; i < size * size; i++) {
+      const o = (layer * size * size + i) * 4;
+      sum += Math.abs(data[o] - 127.5) + Math.abs(data[o + 1] - 127.5);
+    }
+    return sum / (size * size);
+  };
+  for (const name of ['MC_BRICK', 'MC_PLANKS', 'POOL_TILE_WHITE']) {
+    const ratio = tilt(surface, DETAIL_PX, TILE[name]) / tilt(normals, TILE_PX, TILE[name]);
+    check(() => assert.ok(ratio > 0.8 && ratio < 1.2, `${name} keeps its pixel relief (${ratio.toFixed(2)})`));
+  }
 }
 
 console.log(`graphics-quality-test: ${checks} checks passed`);

@@ -174,12 +174,23 @@ varying vec3 vTerrainUv;
 varying vec4 vTerrainAux;
 varying vec3 vVoxelWorld;
 varying vec3 vVoxelNormal;
+#ifdef TERRAIN_DETAIL
+// The block as meshed: chunk meshes sit at the origin, so this is the world;
+// a falling structure chunk keeps its own tones and patches while it moves.
+varying vec3 vTerrainRest;
+varying vec3 vTerrainFace;
+#endif
 `;
 
 const TERRAIN_FRAGMENT_PARS = /* glsl */ `
 uniform highp sampler2DArray terrainMap;
 #ifdef TERRAIN_NORMALS
 uniform highp sampler2DArray terrainNormalMap;
+#endif
+#ifdef TERRAIN_DETAIL
+uniform sampler2D terrainMacroMap;
+varying vec3 vTerrainRest;
+varying vec3 vTerrainFace;
 #endif
 uniform float terrainEmissive;
 uniform float terrainWet;
@@ -201,6 +212,23 @@ vec4 terrainTexel = texture( terrainMap, vTerrainUv );
   terrainTexel.a *= 1.0 + terrainLod * 0.35;
 #endif
 diffuseColor *= terrainTexel;
+#ifdef TERRAIN_DETAIL
+{
+  // World-space variation over many blocks hides the per-block repeat: broad
+  // dry/damp patches, mid blotches and runoff streaks down walls.
+  vec3 faceAxis = abs( vTerrainFace );
+  vec2 macroUv = faceAxis.y > 0.5 ? vTerrainRest.xz : vec2( vTerrainRest.x + vTerrainRest.z, vTerrainRest.y );
+  float lit = 1.0 - step( 0.5, vTerrainAux.y );
+  float broad = ( texture( terrainMacroMap, macroUv / 41.0 ).r - 0.5 ) * lit;
+  float patchy = ( texture( terrainMacroMap, macroUv / 11.0 + 0.37 ).g - 0.5 ) * lit;
+  float streak = texture( terrainMacroMap, vec2( macroUv.x / 9.0, macroUv.y / 31.0 ) ).b;
+  diffuseColor.rgb *= 1.0 + broad * 0.24 + patchy * 0.12;
+  diffuseColor.rgb *= vec3( 1.0 + broad * 0.06, 1.0, 1.0 - broad * 0.08 );
+  // Break the streaks up along the wall height so they never read as stripes.
+  float run = smoothstep( 0.38, 0.66, texture( terrainMacroMap, macroUv / 17.0 + 0.71 ).g );
+  diffuseColor.rgb *= 1.0 - ( 1.0 - faceAxis.y ) * smoothstep( 0.6, 0.86, streak ) * run * 0.12 * lit;
+}
+#endif
 `;
 
 // Convex block edges catch a one-texel highlight lip, anti-aliased with fwidth.
@@ -216,14 +244,21 @@ const TERRAIN_EDGES = /* glsl */ `
   if ( mod( floor( mask * 0.25 ), 2.0 ) >= 1.0 ) edge = min( edge, tuv.y );
   if ( mod( floor( mask * 0.125 ), 2.0 ) >= 1.0 ) edge = min( edge, 1.0 - tuv.y );
   float aa = fwidth( edge ) + 1e-4;
-  float lip = 1.0 - smoothstep( 0.0625 - aa, 0.0625 + aa, edge );
-  diffuseColor.rgb *= 1.0 + lip * 0.17;
+  #ifdef TERRAIN_DETAIL
+    // Finer, softer lip: the relief maps already carry the block seams.
+    float lip = 1.0 - smoothstep( 0.035 - aa, 0.035 + aa, edge );
+    diffuseColor.rgb *= 1.0 + lip * 0.11;
+  #else
+    float lip = 1.0 - smoothstep( 0.0625 - aa, 0.0625 + aa, edge );
+    diffuseColor.rgb *= 1.0 + lip * 0.17;
+  #endif
 }
 #endif
 `;
 
 // Pixel relief from the per-layer normal array, in a derivative tangent frame.
 const TERRAIN_NORMAL_MAP = /* glsl */ `
+float terrainGloss = 0.0;
 #ifdef TERRAIN_NORMALS
 {
   vec3 q0 = dFdx( - vViewPosition ), q1 = dFdy( - vViewPosition );
@@ -233,7 +268,18 @@ const TERRAIN_NORMAL_MAP = /* glsl */ `
   vec3 B = q1perp * st0.y + q0perp * st1.y;
   float det = max( dot( T, T ), dot( B, B ) );
   float scale = det == 0.0 ? 0.0 : inversesqrt( det );
-  vec3 mapN = texture( terrainNormalMap, vTerrainUv ).xyz * 2.0 - 1.0;
+  vec4 surfaceTexel = texture( terrainNormalMap, vTerrainUv );
+  vec3 mapN = surfaceTexel.xyz * 2.0 - 1.0;
+  #ifdef TERRAIN_DETAIL
+    terrainGloss = surfaceTexel.a;
+    mapN.z = sqrt( max( 1.0 - dot( mapN.xy, mapN.xy ), 0.0 ) );
+    // Panels (blue flag) differ block by block, so a metal wall or a crate
+    // stack stops reading as one repeated stamp. Natural ground stays even.
+    vec3 cell = fract( floor( vTerrainRest - vTerrainFace * 0.5 ) * 0.1031 );
+    cell += dot( cell, cell.yzx + 33.33 );
+    float tone = fract( ( cell.x + cell.y ) * cell.z ) - 0.5;
+    diffuseColor.rgb *= 1.0 + surfaceTexel.z * tone * vec3( 0.13, 0.11, 0.09 );
+  #endif
   normal = normalize( mat3( T * scale, B * scale, normal ) * mapN );
 }
 #endif
@@ -243,6 +289,21 @@ const TERRAIN_NORMAL_MAP = /* glsl */ `
 // (Schlick fresnel). Head-on panes keep their tile alpha, so sight lines
 // through windows stay readable; the alpha lift is capped at +0.25.
 const TERRAIN_GLASS_FRESNEL = /* glsl */ `
+#if defined( TERRAIN_DETAIL ) && NUM_DIR_LIGHTS > 0
+{
+  // Per-material sun glint. The lit share of the sun's diffuse term carries the
+  // baked and mapped shadows, so shaded faces never sparkle.
+  vec3 sunDirection = directionalLights[ 0 ].direction;
+  float sunFacing = max( dot( normal, sunDirection ), 0.0 );
+  vec3 unshadowed = BRDF_Lambert( diffuseColor.rgb ) * directionalLights[ 0 ].color * sunFacing;
+  float sunShare = clamp( dot( reflectedLight.directDiffuse, vec3( 1.0 ) ) / max( dot( unshadowed, vec3( 1.0 ) ), 1e-4 ), 0.0, 1.0 );
+  // Muzzle flashes and blasts add direct light too: they must not light the
+  // sun's glint inside baked shade.
+  sunShare = min( sunShare, voxelLight.sun );
+  float glint = pow( max( dot( normal, normalize( sunDirection + normalize( vViewPosition ) ) ), 0.0 ), mix( 8.0, 56.0, terrainGloss ) );
+  outgoingLight += directionalLights[ 0 ].color * glint * terrainGloss * terrainGloss * sunShare * step( 0.001, sunFacing ) * 0.45;
+}
+#endif
 #ifndef TERRAIN_GLASS
 // Rain-soaked ground (Conquest weather, TERRAIN_WET): open faces darken, up
 // faces most, and pick up a grazing sky sheen; covered cells stay dry.
@@ -295,7 +356,7 @@ export const TERRAIN_WET = { value: 0 };
  * per bucket kind; the cache key never changes during a match.
  */
 export function createTerrainMaterial(kind, {
-  map = null, normalMap = null, lightUniforms = createVoxelLightUniforms(), edgeShading = true,
+  map = null, normalMap = null, macroMap = null, lightUniforms = createVoxelLightUniforms(), edgeShading = true,
 } = {}) {
   const material = new THREE.MeshLambertMaterial({
     vertexColors: true,
@@ -307,6 +368,7 @@ export function createTerrainMaterial(kind, {
   const uniforms = {
     terrainMap: { value: map },
     terrainNormalMap: { value: normalMap },
+    terrainMacroMap: { value: macroMap },
     terrainEmissive: { value: 1.7 },
     terrainWet: TERRAIN_WET,
     voxelLightMap: lightUniforms.voxelLightMap,
@@ -319,19 +381,24 @@ export function createTerrainMaterial(kind, {
     kind === 'cutout' ? '#define TERRAIN_CUTOUT' : '',
     edgeShading && kind === 'opaque' ? '#define TERRAIN_EDGES' : '',
     normalMap && kind !== 'glass' ? '#define TERRAIN_NORMALS' : '',
+    macroMap && kind !== 'glass' ? '#define TERRAIN_DETAIL' : '',
     kind === 'glass' ? '#define TERRAIN_GLASS' : '',
   ].filter(Boolean).join('\n');
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${TERRAIN_VERTEX_PARS}`)
+      .replace('#include <common>', `${defines}\n#include <common>\n${TERRAIN_VERTEX_PARS}`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
   vTerrainUv = vec3( uv, terrainLayer );
   vTerrainAux = terrainAux;
   // Chunk meshes sit at the origin (identity model matrix); falling structure
   // chunks (structure-fx.js) share these materials and move by their matrix.
   vVoxelWorld = ( modelMatrix * vec4( position, 1.0 ) ).xyz;
-  vVoxelNormal = mat3( modelMatrix ) * normal;`);
+  vVoxelNormal = mat3( modelMatrix ) * normal;
+  #ifdef TERRAIN_DETAIL
+    vTerrainRest = position;
+    vTerrainFace = normal;
+  #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `${defines}\n#include <common>\n${TERRAIN_FRAGMENT_PARS}`)
       .replace('#include <map_fragment>', TERRAIN_MAP)

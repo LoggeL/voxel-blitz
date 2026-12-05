@@ -4,6 +4,7 @@
 // on every boot and fully testable headless without a canvas.
 
 import * as THREE from '../vendor/three.module.js';
+import { DETAIL_PX, MACRO_PX, paintDetailLayers, paintMacroNoise } from './terrain-detail.js';
 import {
   AIR, BEDROCK, GRASS, DIRT, STONE, SAND, WOOD, LEAVES,
   CONCRETE, METAL, ACCENT, PLANK, GLASS, PALE, RUST, BRICK,
@@ -85,6 +86,24 @@ const clamp255 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v | 0);
 // ------------------------------------------------------------------ painters
 // Each painter is a pure (x, y) -> [r, g, b, a] over one 16px tile.
 
+// Joint and seam texels of the structured tiles. The painters draw from them and
+// the High/Ultra materials keep exactly these crisp and recessed.
+const brickJoint = (x, y) => (y & 3) === 3 || ((x + ((y >> 2) & 1) * 4) & 7) === 0;
+const sootBrickJoint = (x, y) => (y & 3) === 3 || ((x + ((y >> 2) & 1) * 4) & 7) === 0;
+const sandstoneJoint = (x, y) => (y & 7) === 7 || ((x + (y >> 3) * 8) & 15) === 0;
+const cobbleShift = (y) => grain(y >> 2, 0, 221, 4);
+const cobbleJoint = (x, y) => {
+  const shifted = x + cobbleShift(y);
+  return (y & 3) === 3 || shifted % 5 === 0 || (shifted + (y >> 2)) % 7 === 0;
+};
+const roofJoint = (x, y) => y % 4 === 3 || (x + (Math.floor(y / 4) % 2) * 8) % 16 === 0;
+const dustTileJoint = (x, y) => (x & 7) === 7 || (y & 7) === 7;
+const boardRowJoint = (x, y) => (y & 3) === 3;
+const boardColumnJoint = (x) => (x & 3) === 3;
+const sidingJoint = (x, y) => y % 8 === 7;
+const metalSeam = (x, y) => (x & 7) === 0 || (y & 7) === 0;
+const metalBolt = (x, y) => Math.abs((x & 7) - 6) <= 1 && Math.abs((y & 7) - 2) <= 1;
+
 function airDebug(x, y) {
   return (((x >> 2) + (y >> 2)) & 1) ? [34, 34, 38, 255] : [255, 0, 222, 255];
 }
@@ -117,11 +136,11 @@ function mottle(x, y, salt) {
 function grassTop(x, y) {
   const m = mottle(x, y, 1);
   const g = grain(x, y, 2, 17) - 8;
-  let r = 78 + m * 10 + (g >> 1);
-  let gr = 140 + m * 14 + g;
-  let b = 47 + m * 6 + (g >> 2);
+  let r = 83 + m * 10 + (g >> 1);
+  let gr = 128 + m * 14 + g;
+  let b = 51 + m * 6 + (g >> 2);
   if (grain(x, y, 3, 29) < 2) { r *= 0.8; gr *= 0.84; b *= 0.78; }                 // damp shade
-  if (grain(x, y, 4, 23) < 2) { r = 118 + m * 8; gr = 184 + m * 8; b = 80; }        // blade flecks
+  if (grain(x, y, 4, 23) < 2) { r = 124 + m * 8; gr = 166 + m * 8; b = 80; }        // blade flecks
   return [clamp255(r), clamp255(gr), clamp255(b), 255];
 }
 
@@ -131,7 +150,7 @@ function dirtPix(x, y) {
   let r = 120 + m * 12 + g;
   let gr = 86 + m * 9 + (g * 0.7);
   let b = 58 + m * 6 + (g >> 1);
-  if (grain(x, y, 7, 37) < 2) { r = 146; gr = 134; b = 120; }  // pebbles
+  if (grain(x, y, 7, 37) < 2) { r = 134; gr = 109; b = 87; }   // pebbles, kept low: bright ones sparkle in motion
   return [clamp255(r), clamp255(gr), clamp255(b), 255];
 }
 
@@ -142,7 +161,7 @@ function grassSide(x, y) {
     const p = grassTop(x, y);
     return [p[0] * 0.92 | 0, p[1] * 0.94 | 0, p[2] * 0.9 | 0, 255];
   }
-  if (y < lip) return [60, 106, 42, 255];    // dark fringe underside
+  if (y < lip) return [63, 97, 43, 255];    // dark fringe underside
   return dirtPix(x, y);
 }
 
@@ -228,9 +247,9 @@ function metal(x, y) {
   const m = mottle(x, y, 26) * 4;
   let r = 106 + panel * 7 + m, g = 121 + panel * 8 + m, b = 138 + panel * 9 + m;
   const lx = x & 7, ly = y & 7;
-  if (lx === 0 || ly === 0) { r = 62; g = 72; b = 86; }          // cross seams
+  if (metalSeam(x, y)) { r = 62; g = 72; b = 86; }               // cross seams
   else if (lx === 1 || ly === 1) { r += 14; g += 14; b += 14; }  // seam catch-light
-  if (Math.abs(lx - 6) <= 1 && Math.abs(ly - 2) <= 1) {          // corner bolt per panel
+  if (metalBolt(x, y)) {                                         // corner bolt per panel
     if (Math.abs(lx - 6) === 1 || Math.abs(ly - 2) === 1) { r = 52; g = 60; b = 74; }
     else { r = 186; g = 198; b = 212; }
   }
@@ -255,7 +274,7 @@ function plank(x, y) {
   let r = 168 + tone * 4 - (board & 1) * 10;
   let g = 122 + tone * 3 - (board & 1) * 8;
   let b = 78 + tone * 2;
-  if ((y & 3) === 3) { r = 104; g = 72; b = 44; }                // board seam gap
+  if (boardRowJoint(x, y)) { r = 104; g = 72; b = 44; }          // board seam gap
   else {
     const fiber = tileNoise(x, y * 4 + board * 5, 4, 26) - 0.5;  // stretched grain
     r += fiber * 22 + grain(x, y, 27, 7) - 3;
@@ -368,8 +387,7 @@ function facadeBase(x, y) {
 function brick(x, y) {
   const course = (y >> 2) & 7;
   const headOff = (course & 1) * 4;                     // half-brick stagger per course
-  const mortar = (y & 3) === 3 || ((x + headOff) & 7) === 0;
-  if (mortar) {
+  if (brickJoint(x, y)) {
     const m = grain(x, y, 33, 9) - 4;
     return [clamp255(170 + m), clamp255(166 + m), clamp255(160 + m), 255];
   }
@@ -395,7 +413,7 @@ function asphalt(x, y) {
 }
 
 function roof(x, y) {
-  const seam = y % 4 === 3 || (x + (Math.floor(y / 4) % 2) * 8) % 16 === 0;
+  const seam = roofJoint(x, y);
   const n = seam ? -14 : grain(x, y, 42, 9) - 4 + mottle(x, y, 46) * 6;
   return [clamp255(91 + n), clamp255(74 + n), clamp255(62 + n), 255];
 }
@@ -414,9 +432,7 @@ function dustColor(base, shade) {
 }
 
 function dustSandstone(x, y) {
-  const course = y >> 3;
-  const jointX = (x + course * 8) & 15;
-  const joint = (y & 7) === 7 || jointX === 0;
+  const joint = sandstoneJoint(x, y);
   let shade = dustGrain(x, y, 51, 11) - 5;
   shade += dustGrain(x >> 2, y >> 1, 52, 7) - 3;
   if (joint) return dustColor([162, 139, 104], shade >> 1);
@@ -455,7 +471,7 @@ function dustTrim(x, y) {
 }
 
 function dustTile(x, y) {
-  const grout = (x & 7) === 7 || (y & 7) === 7;
+  const grout = dustTileJoint(x, y);
   const grain = dustGrain(x, y, 63, 7) - 3;
   if (grout) return dustColor([171, 175, 155], grain);
   const glaze = dustGrain(x >> 3, y >> 3, 64, 9) - 4;
@@ -905,7 +921,7 @@ function frontierSoil(x, y, salt) {
   const m = mottle(x, y, salt);
   const g = grain(x, y, salt + 1, 15) - 7;
   let r = 112 + m * 10 + g, gr = 84 + m * 8 + g * 0.7, b = 58 + m * 5 + (g >> 1);
-  if (grain(x, y, salt + 2, 41) < 2) { r = 138; gr = 124; b = 104; }      // pebbles
+  if (grain(x, y, salt + 2, 41) < 2) { r = 125; gr = 104; b = 82; }       // pebbles, low contrast
   return [clamp255(r), clamp255(gr), clamp255(b), 255];
 }
 
@@ -1101,9 +1117,8 @@ function terracottaRoof(x, y) {
 /** Dry-laid field stone: irregular grey cobbles with dark joints. */
 function cobbleWall(x, y) {
   const course = y >> 2;
-  const shift = grain(course, 0, 221, 4);
-  const jx = (x + shift) % 5 === 0 || (x + shift + course) % 7 === 0;
-  if ((y & 3) === 3 || jx) return dustColor([70, 68, 64], grain(x, y, 222, 7) - 3);
+  const shift = cobbleShift(y);
+  if (cobbleJoint(x, y)) return dustColor([70, 68, 64], grain(x, y, 222, 7) - 3);
   const stoneTone = grain((x + shift) >> 2, course, 223, 5) * 9;
   const base = grain((x + shift) >> 2, course, 224, 3) === 0 ? [150, 138, 118] : [132, 132, 128];
   return dustColor(base, stoneTone - 18 + grain(x, y, 225, 9) - 4 + ((y & 3) === 0 ? 10 : 0));
@@ -1114,7 +1129,7 @@ function timber(x, y) {
   const board = x >> 2;
   const tone = grain(board, 0, 227, 7) * 5;
   let r = 120 + tone, gr = 84 + tone * 0.8, b = 52 + tone * 0.4;
-  if ((x & 3) === 3) { r = 64; gr = 44; b = 28; }                              // board seam
+  if (boardColumnJoint(x)) { r = 64; gr = 44; b = 28; }                        // board seam
   else { const fiber = tileNoise(x * 4 + board, y, 4, 228) - 0.5; r += fiber * 26; gr += fiber * 18; }
   if ((x & 3) === 1 && (y === 2 || y === 13)) { r = 72; gr = 74; b = 78; }      // spikes
   return [clamp255(r), clamp255(gr), clamp255(b), 255];
@@ -1136,7 +1151,7 @@ function corrugatedSteel(x, y) {
 function sootBrick(x, y) {
   const row = y >> 2;
   const offset = (row & 1) * 4;
-  if ((y & 3) === 3 || ((x + offset) & 7) === 0) return dustColor([46, 40, 38], grain(x, y, 233, 5) - 2);
+  if (sootBrickJoint(x, y)) return dustColor([46, 40, 38], grain(x, y, 233, 5) - 2);
   const brickTone = grain((x + offset) >> 3, row, 234, 5) * 6;
   const soot = tileNoise(x, y, 8, 235) * 46;
   return dustColor([132 - soot, 70 - soot * 0.5, 54 - soot * 0.4], brickTone - 12 + grain(x, y, 236, 7) - 3);
@@ -1500,10 +1515,49 @@ const RING_DARKEN = 0.9;
 const SOFT_RING = new Map([[TILE.CONCRETE, 0.95], [TILE.PALE, 0.95], [TILE.STONE, 0.94], [TILE.ARMOR_CONCRETE, 0.95],
   [TILE.BB_ROCK, 0.96], [TILE.BB_CORAL, 0.96]]);
 
+const ringOf = (tile) => (NO_RING_DARKEN.has(tile) ? 1 : SOFT_RING.get(tile) ?? RING_DARKEN);
+
+const JOINTS = new Map([
+  [TILE.BRICK, brickJoint], [TILE.SOOT_BRICK, sootBrickJoint], [TILE.DUST_SANDSTONE, sandstoneJoint],
+  [TILE.COBBLE_WALL, cobbleJoint], [TILE.ROOF, roofJoint], [TILE.TERRACOTTA_ROOF, boardRowJoint],
+  [TILE.DUST_TILE, dustTileJoint], [TILE.PLANK, boardRowJoint], [TILE.TIMBER, boardColumnJoint],
+  // Only the iron bands: with the shallow column seams recessed too, doors and
+  // palm trunks turn into a grid of puffed squares.
+  [TILE.DUST_WOOD, (x, y) => y === 4 || y === 11],
+  [TILE.BARRICADE, boardRowJoint],
+  [TILE.YELLOW_SIDING, sidingJoint], [TILE.TEAL_SIDING, sidingJoint], [TILE.BUS_YELLOW, sidingJoint], [TILE.TRUCK_RED, sidingJoint],
+  [TILE.METAL, metalSeam], [TILE.RUST, (x, y) => y === 15], [TILE.FIELD_WHEAT_TOP, (x) => (x & 3) === 0],
+  [TILE.FACADE_PANEL, (x) => (x & 7) === 0], [TILE.FACADE_PILLAR, (x) => (x & 7) === 0],
+  [TILE.FACADE_JOINT, (x, y) => (x & 7) === 0 || y === 15], [TILE.FACADE_BASE, (x, y) => y === 9 || (y < 9 && (x & 7) === 0)],
+]);
+/** Texels raised above their surroundings: bolt heads and crate slats. */
+const RAISED = new Map([
+  [TILE.METAL, metalBolt],
+  [TILE.DUST_CRATE, (x, y) => x === 2 || x === 13 || y === 2 || y === 13],
+]);
+
+/**
+ * Structure bits per texel for terrain-detail.js: 1 joint, 2 block-edge ring,
+ * 4 raised; null for tiles that are one continuous surface.
+ */
+export function tileStructure(tile) {
+  const joint = JOINTS.get(tile), raised = RAISED.get(tile), ring = ringOf(tile) < 1;
+  if (!joint && !raised && !ring) return null;
+  const bits = new Uint8Array(TILE_PX * TILE_PX);
+  for (let y = 0; y < TILE_PX; y++) {
+    for (let x = 0; x < TILE_PX; x++) {
+      const edge = x === 0 || y === 0 || x === TILE_PX - 1 || y === TILE_PX - 1;
+      const up = raised?.(x, y);
+      bits[y * TILE_PX + x] = (joint?.(x, y) && !up ? 1 : 0) | (ring && edge ? 2 : 0) | (up ? 4 : 0);
+    }
+  }
+  return bits;
+}
+
 /** Paint one tile, ring darkening included, through write(px, py, rgba). */
 function paintTile(tile, write) {
   const paint = TILE_PAINTERS[tile];
-  const ring = NO_RING_DARKEN.has(tile) ? 1 : SOFT_RING.get(tile) ?? RING_DARKEN;
+  const ring = ringOf(tile);
   for (let py = 0; py < TILE_PX; py++) {
     for (let px = 0; px < TILE_PX; px++) {
       const c = paint(px, py);
@@ -1589,8 +1643,8 @@ export function paintTerrainNormals(albedo, strength = 1.0) {
   return data;
 }
 
-function arrayTexture(data, colorSpace, anisotropy) {
-  const texture = new THREE.DataArrayTexture(data, TILE_PX, TILE_PX, TERRAIN_LAYERS);
+function arrayTexture(data, colorSpace, anisotropy, size = TILE_PX) {
+  const texture = new THREE.DataArrayTexture(data, size, size, TERRAIN_LAYERS);
   texture.format = THREE.RGBAFormat;
   texture.type = THREE.UnsignedByteType;
   texture.magFilter = THREE.NearestFilter;
@@ -1608,8 +1662,11 @@ function arrayTexture(data, colorSpace, anisotropy) {
  * Terrain texture arrays: every tile is its own layer, so mip levels never
  * bleed across neighbouring tiles and anisotropic filtering stays clean at
  * grazing angles. The 2D sheet remains for fluids, debris and detail props.
+ * `detail` (High/Ultra) re-synthesises each layer at DETAIL_PX with per-material
+ * relief and gloss, plus the world-space macro variation sheet.
  */
-export function buildTerrainTextures({ anisotropy = 4, normals = false } = {}) {
+export function buildTerrainTextures({ anisotropy = 4, normals = false, detail = false } = {}) {
+  if (detail && normals) return buildDetailTextures(anisotropy);
   const albedo = paintTerrainLayers();
   const map = arrayTexture(albedo, THREE.SRGBColorSpace, anisotropy);
   map.name = 'terrain-albedo';
@@ -1619,14 +1676,37 @@ export function buildTerrainTextures({ anisotropy = 4, normals = false } = {}) {
     normalMap.magFilter = THREE.LinearFilter;
     normalMap.minFilter = THREE.LinearMipmapLinearFilter;
   }
-  return { map, normalMap };
+  return { map, normalMap, macroMap: null };
+}
+
+function buildDetailTextures(anisotropy) {
+  const names = [];
+  for (const [name, slot] of Object.entries(TILE)) names[slot] = name;
+  const base = paintTerrainLayers();
+  const { albedo, surface } = paintDetailLayers(base, TILE_PX, names, tileStructure, paintTerrainNormals(base));
+  const map = arrayTexture(albedo, THREE.SRGBColorSpace, anisotropy, DETAIL_PX);
+  const normalMap = arrayTexture(surface, THREE.NoColorSpace, anisotropy, DETAIL_PX);
+  map.name = 'terrain-albedo';
+  normalMap.name = 'terrain-normals';
+  for (const texture of [map, normalMap]) {
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+  }
+  const macroMap = new THREE.DataTexture(paintMacroNoise(), MACRO_PX, MACRO_PX);
+  macroMap.name = 'terrain-macro';
+  macroMap.wrapS = macroMap.wrapT = THREE.RepeatWrapping;
+  macroMap.magFilter = THREE.LinearFilter;
+  macroMap.minFilter = THREE.LinearMipmapLinearFilter;
+  macroMap.generateMipmaps = true;
+  macroMap.needsUpdate = true;
+  return { map, normalMap, macroMap };
 }
 
 /**
  * Paint every tile into a fresh canvas, wrap it in a THREE.CanvasTexture and
  * hand back the accessor surface the mesher/renderer needs.
  */
-export function buildAtlas({ anisotropy = 4, normals = false } = {}) {
+export function buildAtlas({ anisotropy = 4, normals = false, detail = false } = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = ATLAS_SIZE;
   canvas.height = ATLAS_SIZE;
@@ -1650,7 +1730,7 @@ export function buildAtlas({ anisotropy = 4, normals = false } = {}) {
     texture() { return tex; },
     /** Lazily built texture arrays for the chunk mesher's terrain material. */
     terrainTextures() {
-      terrain ??= buildTerrainTextures({ anisotropy, normals });
+      terrain ??= buildTerrainTextures({ anisotropy, normals, detail });
       return terrain;
     },
     dispose() {
@@ -1659,6 +1739,7 @@ export function buildAtlas({ anisotropy = 4, normals = false } = {}) {
       tex.dispose();
       terrain?.map.dispose();
       terrain?.normalMap?.dispose();
+      terrain?.macroMap?.dispose();
     },
     tileRect,
     faceTile,
