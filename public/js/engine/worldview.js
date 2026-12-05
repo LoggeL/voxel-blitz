@@ -21,6 +21,7 @@ import { buildNuketownDetails } from './nuketown-details.js';
 import { buildMinecraftB5Details } from './minecraft-b5-details.js';
 import { buildWaterworldDetails } from './waterworld-details.js';
 import { buildBikiniBottomDetails } from './bikini-bottom-details.js';
+import { buildDepotDetails } from './depot-details.js';
 import { tickFluidMaterials, applyWaterPalette, configureFluidQuality } from './fluid-material.js';
 import { mapAtmosphere, resolveWeather } from './map-atmosphere.js';
 import { buildMapBackdrop } from './map-backdrop.js';
@@ -316,7 +317,8 @@ export class WorldView {
     this.mapDetails = meta?.id === 'nuketown' ? buildNuketownDetails()
       : meta?.id === 'minecraft_b5' ? buildMinecraftB5Details(meta, this.atlas)
         : meta?.id === 'waterworld' ? buildWaterworldDetails(meta)
-          : meta?.id === 'bikini_bottom' ? buildBikiniBottomDetails(meta, visualBlock) : null;
+          : meta?.id === 'bikini_bottom' ? buildBikiniBottomDetails(meta, visualBlock)
+            : meta?.id === 'depot' ? buildDepotDetails(visualBlock, { lightUniforms: this.lightUniforms, tier: graphics.tier }) : null;
     if (this.mapDetails) this.scene.add(this.mapDetails.group);
     applyWaterPalette(palette);
     this.mapSigns = buildMapSigns(meta?.id, visualBlock);
@@ -493,6 +495,7 @@ export class WorldView {
     this.farTerrain?.applyDeltas(deltas);
     this.conquest?.applyDeltas(deltas);
     this.boundaryDressing?.applyDeltas(deltas);
+    this.mapDetails?.applyDeltas?.(deltas);
     this.lightVolume.applyDeltas(deltas);
     if (deltas.length) {
       refreshLadderSupport(this.ladderVisuals, this._ladderSolid, deltas);

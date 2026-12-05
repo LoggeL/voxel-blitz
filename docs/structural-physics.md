@@ -97,7 +97,7 @@ Per map (template): demoted ground cells, pins and the pins that are props
 | Map | demoted | pins (props) | | Map | demoted | pins (props) |
 |---|---|---|---|---|---|---|
 | foundry | 3761 | 19 (11) | | killhouse | 3074 | 25 (25) |
-| depot | 5360 | 172 (144) | | harbor | 64 | 598 (598) |
+| depot | 178 | 6 (6) | | harbor | 64 | 598 (598) |
 | citadel | 3915 | 34 (24) | | canyon | 20794 | 234 (232) |
 | solstice | 11111 | 644 (644) | | minecraft_b5 | 12535 | 236 (89) |
 | caldera | 6297 | 44 (44) | | waterworld | 0 | 2270 (2270) |

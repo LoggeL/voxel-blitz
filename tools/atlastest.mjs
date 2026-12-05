@@ -427,7 +427,7 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
     harbor: '98e73738', canyon: 'b8e254a7',
     reactor: 'b16fd13e',
     foundry: 'db04cb71',
-    depot: '41bc3abe',
+    depot: 'fac09e5c',
     citadel: '88c4d85a',
     solstice: '58d6eaad',
     caldera: '7f18e312',

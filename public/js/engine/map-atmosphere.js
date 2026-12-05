@@ -42,7 +42,11 @@ const PALETTES = {
     sunDir: [-55, 85, 45], grade: { highlightTint: [0.022, 0.01, -0.01], saturation: 1.0 } },
   foundry: { skyTop: '#367ab9', skyHorizon: '#b7dced', groundLight: '#869277',
     sunDir: [50, 95, -40] },
-  depot: { skyTop: '#477fb8', skyHorizon: '#c6e0f1', groundLight: '#928d84', sunDir: [-45, 95, 30] },
+  // Afternoon over the goods yard: a warm sun from the south side, so neither team
+  // faces into it. The open fill keeps players readable in the shade of the
+  // containers and under LOW's baked light.
+  depot: { skyTop: '#4a7fb4', skyHorizon: '#e4dccb', groundLight: '#a8a092', sunDir: [-18, 92, 56], sun: '#ffe3bd',
+    ambient: 1.14, sunlight: 2.4, light: { minSky: 0.68, shadow: 0.7 } },
   citadel: { skyTop: '#377fc1', skyHorizon: '#bcdef2', groundLight: '#8b9078',
     sunDir: [40, 90, 55], grade: { saturation: 0.99 } },
   solstice: { cloudLayer: clouds(0.2, '#fff6e8', '#b3aca8'), cirrus: 0.75, skyTop: '#378bc9', skyHorizon: '#bce5f7',
@@ -149,7 +153,7 @@ const SCENERY = {
   depot: {
     backdrop: { style: 'industrial', seed: 7, ground: 14.95, hills: ['#6d7468', '#62685f', '#777d6c'], hillTop: '#768560',
       gap: [125, 165], hillHeight: [22, 52], hillNear: 125, maxRise: 0.36, groundColor: '#6f726d', groundHaze: [0.06, 0.9], baseHaze: 0.45, sheds: ['#7f8386', '#8b6c57', '#5f6f7a', '#a19a8a'], shedCount: 14,
-      stacks: [[228, 150, 44, 5]], cranes: [[262, 128, 34], [288, 136, 34], [92, 130, 34], [120, 140, 34]] } },
+      stacks: [[228, 150, 44, 5], [96, 148, 38, 5]] } },
   reactor: { ambience: { kind: 'sparse', color: '#e6ece6' },
     backdrop: { style: 'industrial', seed: 8, ground: 14.95, hills: ['#687169', '#5c645d', '#737a70'], hillTop: '#6d7a64',
       gap: [125, 170], hillHeight: [22, 50], hillNear: 125, maxRise: 0.36, groundColor: '#62685f', groundHaze: [0.06, 0.9], baseHaze: 0.45, sheds: ['#8b8e8a', '#6e726f'], shedCount: 8, concrete: '#b0b2ad',

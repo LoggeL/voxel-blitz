@@ -1,0 +1,7 @@
+In-game screenshot concept for a voxel first-person shooter map, eye height 1.6 m, wide view. The world is built from 1 m textured cubes with a realistic, high-quality renderer (soft shadows, ambient occlusion, light haze) plus a few thin non-cube props (rails, cables, railings, lamp heads).
+
+Map: "Depot 07", a compact walled intermodal container terminal and rail transfer yard, about 128 x 96 m, bright clear midday after rain. Strong colour identity and plenty of chest-high cover.
+
+Show: standing at a team spawn at the west end looking east. Dark wet asphalt yard with bold yellow lane markings and hazard stripes; many shipping containers in saturated orange, teal, yellow and red forming a maze of lanes, some stacked three high with numbers painted on them; two big yellow rail-mounted gantry cranes spanning the lanes; a freight train of flatcars with containers on two tracks; a red and white fuel tank farm in one corner; a control tower with glass cabin in the centre; concrete jersey barriers and pallet stacks near the spawn. Perimeter wall of dark brick with loading doors, chain-link fence and floodlights.
+
+No HUD, no text overlay, no characters, no weapons.

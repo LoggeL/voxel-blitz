@@ -206,7 +206,7 @@ export const MAP_LANDMARKS = Object.freeze({
   ],
   depot: [
     { id: 'west-bay', name: 'West Loading Bay', x: 15, z: 48 },
-    { id: 'plaza', name: 'Central Plaza', x: 64, z: 48 },
+    { id: 'plaza', name: 'Signal Box', x: 64, z: 42 },
     { id: 'east-bay', name: 'East Loading Bay', x: 112, z: 47 },
   ],
   citadel: [

@@ -9,7 +9,7 @@ external assets, compositing or retouching is included in these previews.
 | Map | Active file | Source capture |
 | --- | --- | --- |
 | foundry | `foundry-concept.webp` | `.artifacts/map-rich-pass/foundry-furnace-yard.png` |
-| depot | `depot-concept.webp` | `.artifacts/map-rich-pass/depot-freight-truck.png` |
+| depot | `depot-concept.webp` | `capture.html?map=depot&shot=hero` at 1200 x 650, HIGH, `cwebp -q 88` (2026-12-05, rail goods yard rebuild) |
 | citadel | `citadel-concept.webp` | `node tools/render-map-scenes.mjs --map citadel --shot market-tower --width 1200 --height 650` (2026-12-05; `cwebp -q 82 -metadata none`; with the dressed outer ward) |
 | solstice | `solstice-concept.webp` | `.artifacts/map-rich-pass/solstice-solar-receiver.png` |
 | caldera | `caldera-concept.webp` | `.artifacts/map-rich-pass/caldera-reactor-deck.png` |

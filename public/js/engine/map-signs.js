@@ -26,10 +26,11 @@ const SIGNS = {
     ['FOUNDRY', 'HEAVY LIFT', 65.5, 24.5, 47, 7, 0.8, '+z'],
   ],
   depot: [
-    ['DEPOT / 07', 'FREIGHT HANDLING', 64, 26.5, 52, 12, 0.8, '+z'],
-    ['DEPOT / 07', 'FREIGHT HANDLING', 64, 26.5, 44, 12, 0.8, '-z'],
-    ['WEST LOADING', 'BAY 01', 18.5, 22.5, 38, 12, 0.8, '+z'],
-    ['EAST LOADING', 'BAY 02', 109.5, 22.5, 58, 12, 0.8, '-z'],
+    // The signal cabin sill on both faces and the two goods sheds.
+    ['DEPOT 07', 'SIGNAL BOX', 64, 24.5, 52, 5, 0.9, '+z'],
+    ['DEPOT 07', 'SIGNAL BOX', 64, 24.5, 44, 5, 0.9, '-z'],
+    ['DEPOT 07', 'WEST GOODS SHED', 34.5, 20.5, 13, 7, 0.9, '+z'],
+    ['DEPOT 07', 'EAST GOODS SHED', 93.5, 20.5, 83, 7, 0.9, '-z'],
   ],
   citadel: [
     ['THE KEEP', 'SOUTH COURT', 52, 22, 66, 5.6, 1.5, '+z'],

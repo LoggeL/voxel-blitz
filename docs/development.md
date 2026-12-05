@@ -541,7 +541,7 @@ Harbor, Canyon and Causeway are 192 × 144 × 40 voxels; Minecraft B5 is 128 × 
 | `reactor` | Bastion | staged core defense: North Gate pump, reactor ring and Service Bay extraction behind three shielded ingress galleries with destructible courtyard cover |
 | `causeway` | Bastion | linear five-objective causeway with alternating side breaches and a vehicle road |
 | `foundry` | Fun, TDM, S&D, Gun Game | industrial Foundry with A/B sites |
-| `depot` | Fun, TDM, Gun Game | point-symmetric cargo Depot |
+| `depot` | Fun, TDM, Gun Game | Depot 07, a point-symmetric rail goods yard (`docs/maps/depot.md`): signal box, two freight tracks, goods sheds, container yards under gantry cranes |
 | `citadel` | Fun, TDM, S&D, Gun Game | Citadel with Courtyard A and elevated Compound B |
 | `solstice` | Fun, TDM, S&D, Gun Game | desert solar observatory with a biodome, heliostat ring, and turbine hall |
 | `caldera` | Fun, TDM, S&D, Gun Game | volcanic caldera with Obsidian Gate A and elevated Ember Refinery B |

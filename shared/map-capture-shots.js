@@ -229,10 +229,10 @@ export const MAP_CAPTURE_SHOTS = Object.freeze([
   shot('foundry', 'snd-site-a', [50, 20.5, 83], [50, 18, 72], 70, 'snd'),
   shot('foundry', 'snd-site-b', [80, 20.5, 35], [80, 18, 24], 70, 'snd'),
 
-  shot('depot', 'hero', [63.5, 16.64, 83.5], [64, 27, 48]),
-  shot('depot', 'west-bay', [17.5, 19.5, 68.5], [43, 22, 35]),
-  shot('depot', 'east-bay', [110.5, 18.5, 29.5], [84, 22, 67]),
-  shot('depot', 'freight-truck', [50, 22, 30], [35, 19, 20], 76),
+  shot('depot', 'hero', [50.5, 24.5, 91.5], [64, 19, 46], 72),
+  shot('depot', 'west-bay', [6.5, 22.5, 66.5], [38, 17, 40]),
+  shot('depot', 'east-bay', [121.5, 22.5, 29.5], [90, 17, 56]),
+  shot('depot', 'freight-truck', [50.5, 20.5, 28.5], [34, 17.5, 17], 76),
 
   shot('citadel', 'hero', [64.5, 16.64, 86.5], [63, 22, 28]),
   shot('citadel', 'market-tower', [40, 24, 84], [62, 25, 63], 70),

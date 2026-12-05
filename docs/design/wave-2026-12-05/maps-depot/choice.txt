@@ -1,0 +1,12 @@
+Depot 07 redesign, 2026-12-05 (gpt-image-2, 1536x1024, high).
+
+Chosen: concept A (warm brick rail goods yard). It gives the strongest identity
+that the existing block set can build (brick sheds, signal tower, shunter and
+wagons, yellow gantry, water tower) and readable chest-high cover at spawns.
+Concept B (wet container terminal) was rejected: it depends on wet-asphalt
+shading and painted container numbers and would have read as a second Harbor.
+
+Differences in the build: central signal box with a solid base instead of an
+offset tower, point-symmetric layout (both halves share every landmark type),
+and thin details (rails, sleepers, ribs, wheels, braces, cables) as separate
+non-colliding geometry on top of the one-metre voxels.
