@@ -239,6 +239,7 @@ function boxes() {
     throttle: conquest?.reticles?.flightBoxes?.throttle ?? null,
     'driver-bar': conquest?.reticles?.driverBoxes?.bar ?? null, 'driver-tape': conquest?.reticles?.driverBoxes?.tape ?? null,
     healthbar: one('#healthbar'), ammo: one('#ammo'), grenades: one('#grenade-count'), 'reload-hint': one('#reload-hint'), killfeed: one('#killfeed'),
+    'charge-meter': one('#charge-meter'), bandaging: one('#medkit-progress'),
     // The result panel fills phone screens: its header texts are what must clear the pause button.
     scoreboard: one('#scoreboard.is-open'),
     result: one('#match-result-screen:not(.hidden)') ? union(textRect('#match-result-eyebrow'), textRect('#match-result-title')) : null,

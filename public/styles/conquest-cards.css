@@ -85,9 +85,6 @@ html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-grenade-
 html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-grenade-pouch { grid-column: 3; grid-row: 3; }
 html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-grenade-flash { left: 8px; right: 8px; top: 44px; }
 
-/* Charge, heat and fuel meter (LONGARC, minigun, flamethrower) over the weapon card. */
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #charge-meter { right: calc(var(--cqc-right) + var(--cqc-grenade-w) + var(--cqc-gap) + 4px); bottom: calc(var(--cqc-stack) + var(--cqc-card-h) + 8px); }
-
 /* Seated: the vehicle panel takes the weapon and grenade cards' place, on the health row. */
 html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-conquest-hud .cq-vehicle { bottom: var(--cqc-stack); width: var(--cqc-width); }
 /* Support mortar fire control: on the vehicle card (its height measured into --cq-vehicle-h by ConquestHud). */
@@ -138,3 +135,151 @@ body:has(> .vb-conquest-hud:not([hidden])) #healthbar.critical::before { --cqc-h
 @media (orientation: portrait) {
   .vb-touch-mode body:has(:is(.vb-touch-vehicleView, .vb-touch-mortar):not(.is-hidden)) .cq-restricted { top: max(calc(50% - 168px), calc(max(10px, env(safe-area-inset-top)) + 322px)); }
 }
+
+/* ------------------------------------------------------- card companions */
+/* Design: docs/design/wave-2026-12-05/conquest-cards-restyle/ (alternative A,
+   "docked strips"): the weapon gauge (#charge-meter: heat, fuel, coil, pin)
+   docks on the weapon card, the bandage progress on top of the stack (off the
+   capture ring and score ticker), pain / panic sit side by side in the health
+   card and RIPTIDE's disc pips stay off the weapon art. Display only: every
+   value is the shared HUD state's. */
+body:has(> .vb-conquest-hud:not([hidden])) { --cqc-meter-h: 34px; }
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) { --cqc-meter-h: 32px; }
+
+/* Gauge: label over a 6 px bar; display stays with #charge-meter.is-visible. */
+body:has(> .vb-conquest-hud:not([hidden])) #charge-meter {
+  --cqc-tone: var(--cqc-own); box-sizing: border-box; height: var(--cqc-meter-h); flex-direction: column-reverse; align-items: stretch; justify-content: center;
+  gap: 6px; padding: 0 10px; background: var(--cqc-panel); border-radius: 6px; box-shadow: inset 0 0 0 1px var(--cqc-line), 0 6px 18px #0008;
+}
+body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-full { --cqc-tone: #dffbff; }
+body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-thermal { --cqc-tone: var(--cqc-amber); }
+body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-fuel { --cqc-tone: #ff9f54; }
+body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-stitch { --cqc-tone: var(--w-selvedge); }
+body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-critical { --cqc-tone: var(--cqc-danger); }
+body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-overheated { --cqc-tone: var(--cqc-danger); }
+body:has(> .vb-conquest-hud:not([hidden])) #charge-meter .vb-charge-label {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 800 11px/1.1 var(--font-ui); letter-spacing: 1px; color: var(--cqc-tone); text-shadow: none;
+}
+body:has(> .vb-conquest-hud:not([hidden])) #charge-meter .vb-charge-track { height: 6px; flex: none; border: 0; border-radius: 3px; background: #ffffff17; box-shadow: none; }
+/* Minigun zones: sweet spot from 65 % (the tick), danger from 90 %. */
+body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-thermal .vb-charge-track { background: linear-gradient(90deg, #ffffff17 65%, #ffd16645 65% 90%, #ff4b4b66 90%); }
+body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-thermal .vb-charge-track::after { background: var(--cqc-text); }
+body:has(> .vb-conquest-hud:not([hidden])) #charge-meter .vb-charge-track i:first-child { box-shadow: none; }
+html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #charge-meter {
+  right: calc(var(--cqc-right) + var(--cqc-grenade-w) + var(--cqc-gap)); bottom: calc(var(--cqc-stack) + var(--cqc-card-h) + var(--cqc-gap));
+  width: calc(var(--cqc-width) - var(--cqc-grenade-w) - var(--cqc-gap));
+}
+/* Phones: under the weapon card at its width, in the card face with the own-blue edge. */
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #charge-meter {
+  width: 132px; padding: 0 6px 0 8px; gap: 5px; border-radius: 8px; background: rgba(9, 15, 20, 0.8);
+  box-shadow: inset 2px 0 0 var(--cqc-own), inset 0 0 0 1px var(--cqc-line), 0 4px 12px #0006;
+}
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #charge-meter .vb-charge-label { font-size: 9px; letter-spacing: 0; }
+
+/* Bandage progress: [cross] BANDAGING [bar] 1.1s over the cancel hint. */
+body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress {
+  left: auto; transform: none; box-sizing: border-box; background: var(--cqc-panel); border: 1px solid #7ef29a66; border-radius: 6px;
+  color: var(--cqc-text); font: 800 13px/1 var(--font-ui); box-shadow: 0 6px 18px #0008;
+}
+body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress:not([hidden]) {
+  display: grid; grid-template-columns: 14px auto minmax(0, 1fr) auto; align-items: center; column-gap: 10px; row-gap: 6px; padding: 9px 12px 8px;
+}
+body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress::before {
+  content: ''; grid-column: 1; grid-row: 1; width: 14px; height: 14px;
+  background: linear-gradient(var(--cqc-heal), var(--cqc-heal)) center / 14px 4px no-repeat, linear-gradient(var(--cqc-heal), var(--cqc-heal)) center / 4px 14px no-repeat;
+}
+body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress strong { grid-column: 2; grid-row: 1; letter-spacing: 1.4px; }
+body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress .vb-medkit-track { grid-column: 3; grid-row: 1; height: 6px; margin: 0; background: #ffffff17; }
+body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress .vb-medkit-track i { background: linear-gradient(90deg, #3fbf6b, var(--cqc-heal)); }
+body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress > span { grid-column: 4; grid-row: 1; float: none; font-variant-numeric: tabular-nums; }
+body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress small {
+  grid-column: 2 / -1; grid-row: 2; margin: 0; text-align: left; line-height: 1.1; letter-spacing: 1px; color: var(--cqc-sub);
+}
+html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress {
+  top: auto; right: var(--cqc-right); bottom: calc(var(--cqc-stack) + var(--cqc-card-h) + var(--cqc-gap)); width: var(--cqc-width);
+}
+html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])):has(#charge-meter.is-visible) .vb-medkit-progress {
+  bottom: calc(var(--cqc-stack) + var(--cqc-card-h) + var(--cqc-meter-h) + 2 * var(--cqc-gap));
+}
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress {
+  top: calc(max(10px, env(safe-area-inset-top)) + 110px); right: max(12px, env(safe-area-inset-right)); width: 132px; border-radius: 8px; font-size: 11px;
+}
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])):has(#charge-meter.is-visible) .vb-medkit-progress {
+  top: calc(max(10px, env(safe-area-inset-top)) + 114px + var(--cqc-meter-h));
+}
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress:not([hidden]) {
+  grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; padding: 6px 6px 6px 8px;
+}
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress::before { display: none; }
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress strong { grid-column: 1; }
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress > span { grid-column: 2; }
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress .vb-medkit-track { grid-column: 1 / -1; grid-row: 2; height: 5px; }
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress small { grid-column: 1 / -1; grid-row: 3; letter-spacing: 0; text-align: center; white-space: nowrap; }
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress small::after { font-size: 8px; }
+html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress small { font-size: 10px; }
+/* Landscape phones: one strip under the weapon card. The progress takes the gauge's place while it runs
+   (any fire, aim or reload input cancels the bandage anyway); stacked, the two reached the grenade button
+   (171 px down on 667 x 375). */
+@media (orientation: landscape) and (max-height: 500px) {
+  .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress,
+  .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])):has(#charge-meter.is-visible) .vb-medkit-progress {
+    top: calc(max(10px, env(safe-area-inset-top)) + 110px);
+  }
+  .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])):has(#medkit-progress:not([hidden])) #charge-meter { visibility: hidden; }
+}
+/* Below 373 px the thumb buttons stand higher still: both strips tighten to 28 px and the cancel hint goes. */
+@media (orientation: landscape) and (max-height: 372px) {
+  .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) { --cqc-meter-h: 28px; }
+  .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress:not([hidden]) { padding-block: 3px; row-gap: 3px; }
+  .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress small { display: none; }
+}
+/* The cosmetic rank badge stands under the weapon card on portrait phones and tablets (cosmetics.css): it
+   steps out while the progress takes that place. */
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])):has(#medkit-progress:not([hidden])) .vb-career-badge { visibility: hidden; }
+/* Portrait phones: the kill feed steps below the strips under the weapon card. */
+@media (orientation: portrait) {
+  .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])):has(#medkit-progress:not([hidden])) #hud #killfeed { top: calc(max(10px, env(safe-area-inset-top)) + 162px); }
+  .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])):has(#charge-meter.is-visible):has(#medkit-progress:not([hidden])) #hud #killfeed {
+    top: calc(max(10px, env(safe-area-inset-top)) + 200px);
+  }
+}
+
+/* RIPTIDE: the pips and the return key take the magazine's corner, never the art. */
+html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #ammo.is-discs { flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 5px; }
+body:has(> .vb-conquest-hud:not([hidden])) #ammo .vb-disc-pips { gap: 8px; min-height: 0; }
+html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #ammo .vb-disc-pip { width: 28px; height: 28px; }
+body:has(> .vb-conquest-hud:not([hidden])) #ammo .vb-disc-return {
+  align-self: flex-end; padding: 2px 6px; border-radius: 3px; font: 800 9px/1.2 var(--font-ui); letter-spacing: 1px;
+}
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #ammo.is-discs { flex-direction: row; align-items: flex-end; justify-content: flex-start; gap: 5px; }
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #ammo .vb-disc-pips { gap: 5px; }
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #ammo .vb-disc-pip { width: 18px; height: 18px; }
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #ammo .vb-disc-pip::before { border-width: 2px; }
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #ammo .vb-disc-pip:not(.is-embedded)::after { inset: 6px; }
+/* Touch has no disc recall (R only: the LOAD button needs spare magazines, the RIPTIDE has none), so no hint. */
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #ammo .vb-disc-return { display: none; }
+
+/* Phones: the medkit line fills the card's bottom row, so the server's "+2.5 HP"
+   tick takes the free middle of the title row instead of covering BANDAGE ×N. */
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #healthbar .cq-heal-tick { top: 4px; right: 28px; bottom: auto; padding: 0 2px; font-size: 9px; letter-spacing: 0; }
+
+/* Pain / panic (opt-in): one thin line in the health card instead of two rows. */
+html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-condition-meter:not([hidden]) {
+  grid-row: 2; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; margin: 0; font: 800 9px/1 var(--font-ui);
+}
+html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-condition-pain { grid-column: 1 / 3; }
+html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-condition-panic { grid-column: 3 / -1; }
+body:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-condition-meter > span { grid-column: 1; grid-row: 1; }
+body:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-condition-meter > b { grid-column: 3; grid-row: 1; }
+body:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-condition-track { grid-column: 2; grid-row: 1; border-radius: 2px; background: #ffffff17; }
+/* Phones: both share one row of the 100 px card (bar only), so the card stays above the minimap. */
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #hud #healthbar:has(.vb-condition-meter:not([hidden])) {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 6px; padding-top: 6px; padding-bottom: 3px;
+}
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #hud #healthbar:has(.vb-condition-meter:not([hidden]))::before,
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #hud #healthbar:has(.vb-condition-meter:not([hidden])) > :where(:not(.cq-heal-tick)) { grid-column: 1 / -1; }
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #hud #healthbar .vb-condition-meter:not([hidden]) {
+  grid-column: auto; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 3px; margin: 2px 0 0; font: 800 8px/1 var(--font-ui); letter-spacing: 0;
+}
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-condition-meter > b { display: none; }
+.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-condition-track { height: 3px; }

@@ -272,6 +272,15 @@ const panelOf = f => state.vehiclePanelModel(seatedOf(f), { selfId: 'me', player
         phone.draw(model, null, 1280, 720, { keepClear: [card] });
         assert.ok(phone.flightBoxes.altitude.right <= card.left, `${id}: altitude tape left of the vehicle card`);
         assert.equal(phone.flightBoxes.speed.left + phone.flightBoxes.altitude.right, 1280, `${id}: tapes stay symmetric`);
+        // Narrow desktop windows: no room beside the card (as the HUD measures it), so the tapes stay wide and move up over it.
+        const { ConquestHud } = await import('../public/js/ui/conquest-hud.js');
+        for (const [width, height, left, top] of [[1024, 600, 594, 299], [1100, 720, 670, 419]]) {
+          const rect = { left, top, right: left + 408, bottom: top + 235, width: 408, height: 235 };
+          const measured = ConquestHud.prototype._vehicleCardRect.call({ vehiclePanel: { root: { getBoundingClientRect: () => rect } } }, width, height);
+          phone.draw(model, null, width, height, { card: measured, keepClear: [{ ...measured, vehicle: true }] });
+          const alt = phone.flightBoxes.altitude;
+          assert.ok(alt.bottom <= top && alt.left - width / 2 > 150, `${id} ${width}x${height}: altitude tape clears the card, ${JSON.stringify(alt)}`);
+        }
       }
       ok();
     }
@@ -565,6 +574,36 @@ const panelOf = f => state.vehiclePanelModel(seatedOf(f), { selfId: 'me', player
     const a = crowded[i], b = crowded[j];
     assert.ok(Math.abs(a.x - b.x) >= box.left + box.right || Math.abs(a.y - b.y) >= box.top + box.bottom, `${a.id} and ${b.id} do not stack`);
   }
+
+  // A flag in view behind the opaque use / exit prompt steps above it; elsewhere it stays on its point.
+  const prompt = { left: 380, right: 460, top: 280, bottom: 322, solid: true };
+  const lifted = state.spreadEdgeMarkers([{ id: 'C', x: 420, y: 300, edge: false, inside: false }, { id: 'A', x: 600, y: 300, edge: false, inside: false }],
+    { width: 844, height: 390, obstacles: [prompt] });
+  assert.deepEqual(lifted.map(m => [m.x, m.y]), [[420, prompt.top - box.bottom], [600, 300]]);
+
+  // Spotted-vehicle tags: the nearest and close hulls are named, far ones are badges, stacked ones are
+  // counted (never silently dropped), and a hull the reticle boxes keeps a badge above the box.
+  const tag = (id, distance, x, y) => ({ kind: 'spotted-vehicle', id, name: 'TANK', distance, x, y });
+  const tags = state.declutterVehicleMarkers([tag('near', 90, 300, 300), tag('far', 400, 1000, 300), tag('stack', 420, 1006, 302),
+    tag('boxed', 80, 720, 450), { kind: 'team', id: 't', x: 5, y: 5 }], { width: 1440, height: 900, tracked: ['boxed', null] });
+  const tagOf = id => tags.find(m => m.id === id);
+  assert.deepEqual([tagOf('near').quiet, tagOf('far').quiet, tagOf('far').more, tagOf('stack')], [false, true, 1, undefined]);
+  assert.deepEqual([tagOf('boxed').quiet, tagOf('boxed').tracked, tagOf('boxed').y < 450, tags.some(m => m.id === 't')], [true, true, true, true]);
+  // A badge a name would cover is counted on it; a tag at the top or a side stays on screen.
+  const edged = state.declutterVehicleMarkers([tag('named', 90, 300, 300), tag('under', 400, 330, 300), tag('high', 90, 700, 6), tag('side', 90, 3, 500)],
+    { width: 1440, height: 900 });
+  assert.deepEqual(edged.map(m => m.id).sort(), ['high', 'named', 'side']);
+  assert.equal(edged.find(m => m.id === 'named').more, 1);
+  assert.ok(edged.find(m => m.id === 'high').y >= 24 && edged.find(m => m.id === 'side').x >= 11);
+  // Phone landscape: off-screen flags are small unless they are the objective, and the rails reach the screen edges.
+  const { MARKER_INSETS_TOUCH_LANDSCAPE: rails, landscapeRails } = await import('../public/js/ui/conquest-hud.js');
+  assert.deepEqual(landscapeRails({}), { ...rails });
+  assert.deepEqual(landscapeRails({ bottom: 21, left: 47, right: 47 }), { top: 96, bottom: 55, left: 231, right: 63 }, 'a notched phone moves the rails in');
+  assert.ok(rails.bottom + rails.top < 390 * 0.4, 'the side rails leave most of a 390 px screen between them');
+  assert.ok(390 - rails.bottom + box.bottom <= 390, 'a full marker on the bottom rail keeps its distance on screen');
+  const compact = state.flagMarkerModels(cqOf(f), f.self, 'alpha', projector, rails, { compactEdges: true });
+  assert.ok(compact.some(m => m.edge && m.quiet && m.distance < state.QUIET_FLAG_M * 1.5), 'a near off-screen flag steps back too');
+  assert.ok(compact.filter(m => m.edge && !m.quiet && !m.moving && !m.contested).length <= 1, 'only the next target stays full size on the rails');
 
   // Squad list beside the minimap.
   const squadFix = byId('capturing');

@@ -184,3 +184,35 @@ body:has(#scoreboard.is-open[data-mode="conquest"]) .vb-conquest-hud .cq-ribbon 
   .vb-result-debrief { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .vb-debrief-awards { grid-column: auto; }
 }
+/* Phones: the vote bar is one compact row (tally and meter left, CONTINUE with its countdown right), so the debrief
+   keeps the screen (design docs/design/wave-2026-12-05/conquest-layout-notes/, variant A). The id outranks the shared
+   footer rules for large rosters and short screens. */
+@media (max-width: 700px), (max-height: 500px) {
+  #match-result-screen[data-mode="conquest"] .vb-match-result-footer { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; margin-top: 8px; padding: 8px 0 6px; }
+  #match-result-screen[data-mode="conquest"] .vb-match-result-approvals { margin: 0; font-size: 9px; line-height: 13px; letter-spacing: 0; }
+  #match-result-screen[data-mode="conquest"] .vb-match-result-needed { font-size: 9px; }
+  /* A lone human has no tally: the one line of guidance stays a readable size. */
+  #match-result-screen[data-mode="conquest"][data-solo="true"] .vb-match-result-approvals { font-size: 11px; margin-bottom: 3px; }
+  #match-result-screen[data-mode="conquest"] .vb-match-result-meter { height: 6px; margin: 6px 0 3px; }
+  /* The 40% tick stays; the figure is already in the tally line. */
+  #match-result-screen[data-mode="conquest"] .vb-match-result-threshold { top: -4px; height: 12px; padding: 0; font-size: 0; }
+  #match-result-screen[data-mode="conquest"]:not([data-solo="true"]) .vb-match-result-voting-hint { display: none; }
+  #match-result-screen[data-mode="conquest"] .vb-match-result-voting-hint { font-size: 9px; line-height: 12px; }
+  #match-result-screen[data-mode="conquest"] .vb-match-result-action { border-left: 0; padding-left: 0; }
+  #match-result-screen[data-mode="conquest"] .vb-match-result-approve { min-width: 136px; min-height: 44px; margin: 0 0 3px; padding: 6px 14px; font-size: 15px; }
+  #match-result-screen[data-mode="conquest"] .vb-match-result-countdown { font-size: 9px; letter-spacing: .04em; }
+  #match-result-screen[data-mode="conquest"] .vb-result-bots summary { scroll-margin-bottom: 100px; }
+}
+/* Narrow portrait: tally, meter and the still-needed count stack beside the button. */
+@media (max-width: 559px) {
+  #match-result-screen[data-mode="conquest"] .vb-match-result-voting { display: grid; align-content: center; }
+  #match-result-screen[data-mode="conquest"] .vb-match-result-vote-counts { display: contents; }
+  #match-result-screen[data-mode="conquest"] .vb-match-result-meter { order: 1; }
+  #match-result-screen[data-mode="conquest"] .vb-match-result-needed { order: 2; line-height: 12px; }
+  #match-result-screen[data-mode="conquest"] .vb-match-result-voting-hint { order: 3; }
+}
+/* Phone landscape: the countdown stands beside CONTINUE. */
+@media (max-height: 500px) and (min-width: 560px) {
+  #match-result-screen[data-mode="conquest"] .vb-match-result-action { display: flex; flex-direction: row-reverse; align-items: center; gap: 10px; }
+  #match-result-screen[data-mode="conquest"] .vb-match-result-approve { width: 150px; margin: 0; }
+}

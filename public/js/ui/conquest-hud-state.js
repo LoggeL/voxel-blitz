@@ -921,8 +921,12 @@ export function lockerModel(self, { projector = null, vehicles = [], selfTeam = 
 /** Flag markers beyond this many metres that are no current objective draw small and faint (`quiet`). */
 export const QUIET_FLAG_M = 150;
 
-/** Screen-space flag markers: letter, distance, progress arc, edge clamp, contested pulse. */
-export function flagMarkerModels(cq, self, selfTeam, projector, insets) {
+/**
+ * Screen-space flag markers: letter, distance, progress arc, edge clamp, contested pulse.
+ * `compactEdges` (phone landscape) also draws every off-screen flag small, whatever its
+ * distance, unless it is the next target, contested, changing hands or the active sector.
+ */
+export function flagMarkerModels(cq, self, selfTeam, projector, insets, { compactEdges = false } = {}) {
   if (!cq || !projector) return [];
   const chips = new Map(flagChipModels(cq, selfTeam).map(c => [c.id, c]));
   const eye = { x: finite(self?.x), y: finite(self?.y), z: finite(self?.z) };
@@ -938,14 +942,22 @@ export function flagMarkerModels(cq, self, selfTeam, projector, insets) {
   // The next target: the nearest flag still to take (Breakthrough: never a locked or finished one).
   const target = models.filter(m => m.owner !== 'own' && m.role !== 'locked' && m.role !== 'captured')
     .reduce((best, m) => (!best || m.distance < best.distance ? m : best), null);
-  return models.map(m => ({ ...m, quiet: m.distance > QUIET_FLAG_M && m !== target && !m.contested && !m.moving && m.role !== 'active' }));
+  return models.map(m => ({ ...m,
+    quiet: (m.distance > QUIET_FLAG_M || (compactEdges && m.edge)) && m !== target && !m.contested && !m.moving && m.role !== 'active' }));
 }
 
 /** Screen box of one flag marker around its centre: the 40 px diamond plus the distance label below it. */
 export const FLAG_MARKER_BOX = Object.freeze({ left: 24, right: 24, top: 22, bottom: 36 });
+/** The same box of a small (`quiet`) flag marker: the shrunk diamond with its distance close under it. */
+export const QUIET_MARKER_BOX = Object.freeze({ left: 20, right: 20, top: 20, bottom: 26 });
+/** A marker's direction arrow reaches this far past its box (full size, small); it keeps that much off the panels too. */
+const EDGE_ARROW_REACH = 8, QUIET_ARROW_REACH = 3;
 /** Clear space kept between two flag markers, so a column of edge markers reads as separate markers. */
 export const EDGE_MARKER_GAP = 10;
 const EDGE_STEP = 4;
+const DIAMOND_HALF = 14;
+
+const rectsHit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 /**
  * Edge-clamped flag markers slide along their border so they never stack on
@@ -956,21 +968,30 @@ const EDGE_STEP = 4;
  * is full moves to the nearest free slot on another border; when no slot clears
  * the panels it still keeps clear of the other markers (a marker over a panel
  * edge reads better than two piled markers). On-screen markers are
- * world-anchored: they never move but are avoided.
+ * world-anchored: they are avoided and only step up above a `solid` obstacle
+ * (the use / exit prompt) that would hide their diamond.
  */
-export function spreadEdgeMarkers(models, { width, height, insets = {}, obstacles = [], box = FLAG_MARKER_BOX, gap = EDGE_MARKER_GAP } = {}) {
-  if (!Array.isArray(models) || !models.some(m => m.edge && !m.inside)) return models;
+export function spreadEdgeMarkers(models, { width, height, insets = {}, obstacles = [], box = FLAG_MARKER_BOX, quietBox = QUIET_MARKER_BOX, gap = EDGE_MARKER_GAP } = {}) {
+  if (!Array.isArray(models) || !(models.some(m => m.edge && !m.inside) || obstacles.some(o => o?.solid))) return models;
   const { top = 72, bottom = 96, left = 40, right = 40 } = insets;
   const minX = left, maxX = width - right, minY = top, maxY = height - bottom;
   const pad = gap / 2;
-  const rectAt = (x, y, grow = 0) => ({ left: x - box.left - grow, right: x + box.right + grow, top: y - box.top - grow, bottom: y + box.bottom + grow });
-  const hits = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const rectAt = (m, x, y, grow = 0) => {
+    const b = m.quiet ? quietBox : box;
+    return { left: x - b.left - grow, right: x + b.right + grow, top: y - b.top - grow, bottom: y + b.bottom + grow };
+  };
   const out = models.map(m => ({ ...m }));
+  for (const m of out) {
+    if (m.edge || m.inside) continue;
+    // Only a covered diamond moves; a prompt grazing the distance label leaves the marker on its point.
+    const diamond = { left: m.x - DIAMOND_HALF, right: m.x + DIAMOND_HALF, top: m.y - DIAMOND_HALF, bottom: m.y + DIAMOND_HALF };
+    for (const o of obstacles) if (o?.solid && rectsHit(diamond, o)) m.y = o.top - (m.quiet ? quietBox : box).bottom;
+  }
   // Marker rects carry half the gap each, so two neighbours keep `gap` px between them.
-  const placed = out.filter(m => !m.edge && !m.inside).map(m => rectAt(m.x, m.y, pad));
-  const clearOfMarkers = (x, y) => { const r = rectAt(x, y, pad); return !placed.some(p => hits(r, p)); };
-  const clearOfPanels = (x, y) => { const r = rectAt(x, y); return !obstacles.some(o => o && hits(r, o)); };
-  const free = (x, y) => clearOfPanels(x, y) && clearOfMarkers(x, y);
+  const placed = out.filter(m => !m.edge && !m.inside).map(m => rectAt(m, m.x, m.y, pad));
+  const clearOfMarkers = (m, x, y) => { const r = rectAt(m, x, y, pad); return !placed.some(p => rectsHit(r, p)); };
+  const clearOfPanels = (m, x, y) => { const r = rectAt(m, x, y, m.quiet ? QUIET_ARROW_REACH : EDGE_ARROW_REACH); return !obstacles.some(o => o && rectsHit(r, o)); };
+  const free = (m, x, y) => clearOfPanels(m, x, y) && clearOfMarkers(m, x, y);
   const onBorder = [];
   const order = out.filter(m => m.edge && !m.inside).sort((a, b) => a.distance - b.distance || String(a.id).localeCompare(String(b.id)));
   const around = [];
@@ -991,14 +1012,14 @@ export function spreadEdgeMarkers(models, { width, height, insets = {}, obstacle
       for (const along of d === 0 ? [start] : [start + d * dir, start - d * dir]) {
         if (along < lo || along > hi) continue;
         const x = vertical ? m.x : along, y = vertical ? along : m.y;
-        if (free(x, y)) { spot = { x, y }; break; }
+        if (free(m, x, y)) { spot = { x, y }; break; }
       }
     }
-    // A full border (phone landscape has room for about two per side): take the nearest free slot on the others,
+    // A full border (phone landscape's side rails are mostly HUD): take the nearest free slot on the others,
     // then the nearest slot that at least clears the other markers.
-    if (!spot) spot = nearestOf(around.filter(p => free(p.x, p.y)), m) ?? nearestOf(around.filter(p => clearOfMarkers(p.x, p.y)), m);
+    if (!spot) spot = nearestOf(around.filter(p => free(m, p.x, p.y)), m) ?? nearestOf(around.filter(p => clearOfMarkers(m, p.x, p.y)), m);
     if (spot) { m.x = spot.x; m.y = spot.y; }
-    placed.push(rectAt(m.x, m.y, pad));
+    placed.push(rectAt(m, m.x, m.y, pad));
     onBorder.push({ side, along: start });
   }
   return out;
@@ -1060,6 +1081,85 @@ export function unitMarkerModels({ self, players = [], vehicles = [], selfTeam, 
     if (s) out.push({ kind: 'spotted-vehicle', id: String(v.id), vehicleType: v.type, name: VEHICLE_LABELS[v.type] || '', distance: Math.round(distance), ...s });
   }
   return out;
+}
+
+/** Spotted enemy hulls within this range keep their name tag; farther ones step back to the icon. */
+export const VEHICLE_LABEL_M = 150;
+/** A hull this close to the crosshair names itself again, so aiming identifies and ranges it. */
+const VEHICLE_AIM_PX = 70;
+/** A tag whose hull a reticle already boxes (lock, radar track) stands this much higher, clear of that box. */
+const VEHICLE_TRACKED_LIFT = 30;
+/** Highest a tag climbs to stand clear of a flag marker it would otherwise cover. */
+const VEHICLE_FLAG_LIFT = 60;
+/** A badge may reach this far under or over a neighbouring tag before it is counted on it instead. */
+const VEHICLE_TAG_OVERLAP = 5;
+/** Unit labels within this many px of a screen side hang inward (markers.js). */
+export const UNIT_EDGE_PX = 70;
+/**
+ * Tag geometry (conquest.css spotted-vehicle): it stands VEHICLE_TAG_TAIL px above its point
+ * on a pointer; hanging inward, the pointer sits VEHICLE_TAG_INSET px from the tag's end.
+ */
+const VEHICLE_TAG_TAIL = 5, VEHICLE_TAG_H = 18, VEHICLE_BADGE_W = 22, VEHICLE_TAG_PAD = 28, VEHICLE_CHAR_W = 6, VEHICLE_TAG_INSET = 11;
+
+/**
+ * Spotted-vehicle tags with a hierarchy (unitMarkerModels order is otherwise flat):
+ * the hull under the crosshair, the nearest one and those within VEHICLE_LABEL_M carry
+ * "TYPE distance"; the rest are icon badges (`quiet`). A name that would overlap a
+ * better tag drops, a badge that would sit on another tag is counted on it (`more`),
+ * a tag steps above a flag marker it would cover, and a hull the reticle already boxes
+ * (`tracked` vehicle ids) keeps only a badge above that box. Tags stay on screen at the
+ * top and sides. No spotted hull loses its marker except into a counted one.
+ * `near` marks a tag over the crosshair. Tags are listed back to front.
+ */
+export function declutterVehicleMarkers(units, { width = 0, height = 0, flags = [], tracked = [] } = {}) {
+  const vehicles = units.filter(m => m.kind === 'spotted-vehicle');
+  if (!vehicles.length) return units;
+  const boxed = new Set(tracked.filter(id => id != null).map(String));
+  const cx = width / 2, cy = height / 2;
+  const aimed = m => Math.hypot(m.x - cx, m.y - cy) <= VEHICLE_AIM_PX;
+  const nearest = vehicles.filter(m => !boxed.has(m.id)).reduce((best, m) => (!best || m.distance < best.distance ? m : best), null);
+  // Lowest flags first, so one lift can clear a stack.
+  const flagRects = flags.filter(f => !f.inside).map(f => {
+    const b = f.quiet && !f.order ? QUIET_MARKER_BOX : FLAG_MARKER_BOX;
+    return { left: f.x - b.left, right: f.x + b.right, top: f.y - b.top - (f.order ? 20 : 0), bottom: f.y + b.bottom };
+  }).sort((a, b) => b.top - a.top);
+  const minY = VEHICLE_TAG_TAIL + VEHICLE_TAG_H + 1;
+  const tagRect = (x, y, text) => {
+    const w = text ? VEHICLE_TAG_PAD + text.length * VEHICLE_CHAR_W : VEHICLE_BADGE_W;
+    const left = width > 0 && x > width - UNIT_EDGE_PX ? x + VEHICLE_TAG_INSET - w : width > 0 && x < UNIT_EDGE_PX ? x - VEHICLE_TAG_INSET : x - w / 2;
+    return { left, right: left + w, top: y - VEHICLE_TAG_TAIL - VEHICLE_TAG_H, bottom: y - VEHICLE_TAG_TAIL };
+  };
+  const labelOf = m => [m.quiet ? '' : `${m.name} ${m.distance} m`, m.more ? `+${m.more}` : ''].filter(Boolean).join(' ');
+  const placed = [];
+  const order = [...vehicles].sort((a, b) => aimed(b) - aimed(a) || a.distance - b.distance || a.id.localeCompare(b.id));
+  for (const v of order) {
+    const isTracked = boxed.has(v.id);
+    let quiet = isTracked || !(aimed(v) || v === nearest || v.distance <= VEHICLE_LABEL_M);
+    const text = () => (quiet ? '' : `${v.name} ${v.distance} m`);
+    const x = width > 0 ? Math.min(Math.max(v.x, VEHICLE_TAG_INSET), width - VEHICLE_TAG_INSET) : v.x;
+    const anchor = Math.max(minY, v.y - (isTracked ? VEHICLE_TRACKED_LIFT : 0));
+    const clearOfFlags = () => flagRects.reduce((y, f) => (rectsHit(tagRect(x, y, text()), f)
+      && anchor - (f.top + VEHICLE_TAG_TAIL) <= VEHICLE_FLAG_LIFT ? Math.max(minY, f.top + VEHICLE_TAG_TAIL) : y), anchor);
+    let y = clearOfFlags();
+    // A name needs room of its own; a badge only gives way to a tag that would hide it.
+    if (!quiet && placed.some(p => rectsHit(tagRect(x, y, text()), p.rect))) { quiet = true; y = clearOfFlags(); }
+    const host = quiet ? placed.find(p => {
+      const a = tagRect(x, y, ''), b = p.rect;
+      return Math.min(a.right, b.right) - Math.max(a.left, b.left) > VEHICLE_TAG_OVERLAP
+        && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > VEHICLE_TAG_OVERLAP;
+    }) : null;
+    if (host) {
+      host.model.more = (host.model.more || 0) + 1;
+      host.rect = tagRect(host.model.x, host.model.y, labelOf(host.model));
+      continue;
+    }
+    const rect = tagRect(x, y, text());
+    const near = rectsHit(rect, { left: cx - 14, right: cx + 14, top: cy - 14, bottom: cy + 14 });
+    placed.push({ rect, model: { ...v, x, y, quiet, near, tracked: isTracked } });
+  }
+  // Farthest badges first, named tags last: the better tag paints over the worse one.
+  const tags = placed.map(p => p.model).reverse().sort((a, b) => b.quiet - a.quiet);
+  return [...units.filter(m => m.kind !== 'spotted-vehicle'), ...tags];
 }
 
 /* ----------------------------------------------------------------- minimap */

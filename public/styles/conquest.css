@@ -245,7 +245,8 @@ body:has(.vb-conquest-hud:not([hidden]) .cq-ring:not([hidden])) #reload-hint { t
 @keyframes cq-tick-in { from { opacity: 0; transform: translateY(6px); } }
 
 /* --------------------------------------------------------- world markers */
-.cq-world { position: absolute; inset: 0; overflow: hidden; }
+.cq-world { position: absolute; inset: 0; overflow: hidden; isolation: isolate; }
+.cq-safe-probe { position: absolute; visibility: hidden; pointer-events: none; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 .cq-flag-marker {
   --tone: var(--cq-neutral); --lean: var(--cq-neutral);
   position: absolute; left: 0; top: 0; width: 40px; height: 40px; margin: -20px 0 0 -20px; will-change: transform;
@@ -279,18 +280,39 @@ body:has(.vb-conquest-hud:not([hidden]) .cq-ring:not([hidden])) #reload-hint { t
 .cq-unit-marker[data-kind="team"] .cq-unit-glyph { width: 7px; height: 7px; margin: -3px 0 0; border-radius: 50%; background: var(--cq-own); box-shadow: 0 0 0 1.5px #071016; }
 .cq-unit-marker[data-kind="squad"] .cq-unit-glyph { width: 9px; height: 9px; margin: -4px 0 0; border-radius: 50%; background: var(--cq-squad); box-shadow: 0 0 0 1.5px #071016; }
 .cq-unit-marker[data-kind="spotted"] .cq-unit-glyph { width: 11px; height: 11px; margin: -5px 0 0; transform: rotate(45deg); background: var(--cq-danger); box-shadow: 0 0 0 1.5px #1a0505, 0 0 8px #ff4b4b99; }
-.cq-unit-marker[data-kind="down"] .cq-unit-glyph, .cq-unit-marker[data-kind="spotted-vehicle"] .cq-unit-glyph { width: 22px; height: 22px; margin: -11px 0 0; }
+.cq-unit-marker[data-kind="down"] .cq-unit-glyph { width: 22px; height: 22px; margin: -11px 0 0; }
 /* Own supply crates (docs/conquest.md "Infantry supply"): a small glyph on a dark chip, the ammo stencil yellow or the medical red. */
 .cq-unit-marker[data-kind="crate"] .cq-unit-glyph { width: 15px; height: 15px; margin: -8px 0 0; padding: 2px; border-radius: 3px; background: #0b1218cc; color: #ffd166; box-shadow: 0 0 0 1px #ffd16666; }
 .cq-unit-marker[data-kind="crate"][data-comm="medcrate"] .cq-unit-glyph { color: #ff6b6b; box-shadow: 0 0 0 1px #ff6b6b66; }
 .cq-unit-marker[data-kind="crate"] .cq-unit-label { font-size: 9px; opacity: 0.8; }
 .cq-unit-marker[data-kind="down"] .cq-unit-glyph { color: #ff6b6b; filter: drop-shadow(0 0 3px #000); animation: cq-down 1s ease-in-out infinite; }
-.cq-unit-marker[data-kind="spotted-vehicle"] .cq-unit-glyph { color: var(--cq-danger); border: 1.5px solid var(--cq-danger); border-radius: 4px; background: #1a0505b0; padding: 2px; }
 .cq-unit-icon { width: 100%; height: 100%; display: block; }
 .cq-unit-label { margin-top: 2px; font-size: 10px; font-weight: 700; color: #f2f6f8; white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
 .cq-unit-marker[data-kind="squad"] .cq-unit-label { color: var(--cq-squad); }
 .cq-unit-marker[data-kind="down"] .cq-unit-label { color: #ffb3b3; }
-.cq-unit-marker[data-kind="spotted-vehicle"] .cq-unit-label { color: #ffb0a8; }
+/* Spotted enemy vehicles: a red tag standing above the hull (never on it), its pointer on the vehicle.
+   Named for the aimed, nearest and close ones; the rest are icon badges (declutterVehicleMarkers). */
+.cq-unit-marker[data-kind="spotted-vehicle"] {
+  display: flex; align-items: center; gap: 3px; box-sizing: border-box; height: 18px; padding: 0 4px 0 3px; translate: 0 calc(-100% - 5px);
+  border: 1px solid var(--cq-danger); border-radius: 3px; background: #6e1512e6; box-shadow: 0 0 0 1px #14040499, 0 1px 4px #000a;
+}
+.cq-unit-marker[data-kind="spotted-vehicle"]::after {
+  content: ''; position: absolute; top: 100%; left: 50%; margin: 1px 0 0 -4px; border: 4px solid transparent; border-top-color: var(--cq-danger); border-bottom: 0;
+  filter: drop-shadow(0 1px 1px #000);
+}
+.cq-unit-marker[data-kind="spotted-vehicle"] .cq-unit-glyph { width: 16px; height: 16px; flex: none; color: #fff; }
+.cq-unit-marker[data-kind="spotted-vehicle"] .cq-unit-label { margin: 0; line-height: 12px; color: #fff; text-shadow: 0 1px 1px #000; }
+.cq-unit-marker[data-kind="spotted-vehicle"] .cq-unit-label:empty { display: none; }
+.cq-unit-marker[data-kind="spotted-vehicle"][data-quiet="true"] { padding: 0 2px; background: #6e1512c4; }
+.cq-unit-marker[data-kind="spotted-vehicle"][data-near="true"] { opacity: 0.55; }
+/* Downed and wounded mates, requests, events and enemy diamonds stay on top of the vehicle tags. */
+.cq-unit-marker:is([data-kind="down"], [data-kind="wounded"], [data-kind="request"], [data-kind="spotted"], [data-kind="event"], [data-kind="event-point"]) { z-index: 1; }
+/* Near a screen side the tag hangs inward and the pointer stays on the vehicle. */
+.cq-unit-marker[data-kind="spotted-vehicle"][data-align="start"] { margin-left: -11px; }
+.cq-unit-marker[data-kind="spotted-vehicle"][data-align="end"] { margin-left: 11px; }
+.cq-unit-marker[data-kind="spotted-vehicle"][data-align="start"]::after { left: 11px; }
+.cq-unit-marker[data-kind="spotted-vehicle"][data-align="end"]::after { left: calc(100% - 11px); }
+.cq-unit-marker[data-kind="spotted-vehicle"]:is([data-align="start"], [data-align="end"]) .cq-unit-glyph { translate: none; }
 @keyframes cq-down { 50% { transform: scale(1.12); } }
 
 /* ---------------------------------------------------------------- minimap */
@@ -457,7 +479,7 @@ body:has(.vb-conquest-hud:not([hidden]) .cq-ring:not([hidden])) #reload-hint { t
   font: 700 12px/1 var(--font-ui); letter-spacing: 1.2px; color: var(--cq-text); white-space: nowrap;
   transition: opacity 500ms ease-out; animation: cq-flight-hint-in 200ms ease-out;
 }
-@keyframes cq-flight-hint-in { from { opacity: 0; transform: translateX(-50%) translateY(4px); } }
+@keyframes cq-flight-hint-in { from { opacity: 0; translate: 0 4px; } }
 .cq-flight-hint[data-fading="true"] { opacity: 0; }
 .cq-flight-hint-item { display: inline-flex; align-items: center; gap: 5px; position: relative; padding: 0 10px; }
 .cq-flight-hint-item[data-sep="true"]::before { content: "\00b7"; position: absolute; left: -3px; color: #ffffff50; }
@@ -474,6 +496,14 @@ body:has(.vb-conquest-hud:not([hidden]) .cq-ring:not([hidden])) #reload-hint { t
   .cq-flight-hint-item[data-sep="true"]::before { display: none; }
 }
 @media (max-width: 1239px) { .cq-flight-hint { grid-template-columns: auto; } }
+/* Below 1140 px the room between the two cards is narrower than the hint's 260 px: it stops being centred and
+   stands just left of the vehicle card. Below 1040 px the squad list is there, so it moves up onto the card. */
+@media (max-width: 1139px) {
+  .cq-flight-hint { left: auto; right: calc(var(--cqc-right, 22px) + var(--cqc-width, 408px) + 10px); transform: none; min-width: 0; max-width: none; }
+}
+@media (max-width: 1039px) {
+  .cq-flight-hint { right: var(--cqc-right, 22px); bottom: calc(var(--cqc-stack, 66px) + var(--cq-vehicle-h, 235px) + 8px); }
+}
 .cq-vehicle-telemetry[data-stall="true"] { color: #ff4b4b; }
 /* The tank driver's DRIVER periscope draws its own phosphor console (reticles.js) in the card's place. */
 .vb-conquest-hud[data-vehicle-view="driver"] .cq-vehicle { display: none; }
@@ -891,7 +921,6 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
     font-size: 11px; line-height: 15px; letter-spacing: 1px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .cq-deploy-killer { margin-left: 0; width: 100%; padding: 6px 10px; justify-content: start; }
   .cq-deploy-mapcol { grid-template-columns: 1fr; }
-  /* Portrait: a smaller map and a short scrolling spawn list keep the classes near the top. */
   .cq-deploy-map { width: min(100%, 220px, 28vh); justify-self: center; }
   .cq-deploy-spawns { max-height: clamp(156px, 27vh, 260px); }
   .cq-spawn-grid { grid-template-columns: 1fr 1fr; }
@@ -999,6 +1028,50 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
   .vb-touch-mode .cq-weapon { grid-template-columns: minmax(0, 1fr) auto; font-size: 9px; }
   /* The exit prompt drops under the tapes' THR / climb readouts. */
   .vb-touch-mode .vb-conquest-hud[data-flight-tapes="true"]:not([data-bomb-sight="true"]) .cq-interact { bottom: 16px; }
+}
+/* Phones: every hull in one pass. They stand three a row as compact tiles, and only the picked hull's seats
+   show, in one full-width bar under the tiles whose room is always kept (design
+   docs/design/wave-2026-12-05/conquest-layout-notes/, variant A). */
+@media (max-width: 700px), (orientation: landscape) and (max-height: 500px) {
+  .cq-spawn-group[data-group="vehicle"] .cq-spawn-grid { display: flex; flex-wrap: wrap; align-items: stretch; }
+  .cq-spawn-group[data-group="vehicle"] .cq-spawn-row { display: contents; }
+  .cq-spawn-group[data-group="vehicle"] .cq-spawn { flex: 0 0 calc((100% - 8px) / 3); min-width: 0; box-sizing: border-box;
+    grid-template-columns: 18px minmax(0, 1fr); gap: 4px; padding: 3px 3px 3px 5px; }
+  .cq-spawn-group[data-group="vehicle"] .cq-spawn-icon { width: 18px; height: 18px; }
+  .cq-spawn-group[data-group="vehicle"] .cq-spawn-text b { white-space: normal; line-height: 1.05; }
+  .cq-spawn-group[data-group="vehicle"] .cq-spawn-text small { font-size: 9px; letter-spacing: 0; }
+  .cq-spawn-group[data-group="vehicle"] .cq-spawn-seats { order: 1; flex: 0 0 100%; box-sizing: border-box; align-items: center; gap: 3px;
+    padding: 3px; border: 1px solid #ffd16688; border-radius: 3px; background: #1d1a0ff7; }
+  .cq-spawn-group[data-group="vehicle"] .cq-spawn-seats::before { content: attr(data-vehicle); padding: 0 3px; color: #ffd166; font: 800 10px var(--font-ui); letter-spacing: 1px; }
+  .cq-spawn-group[data-group="vehicle"] .cq-spawn:not(.is-selected) + .cq-spawn-seats { display: none; }
+  .cq-spawn-group[data-group="vehicle"] .cq-spawn-grid::after { content: 'PICK A VEHICLE TO CHOOSE ITS SEAT'; order: 2; flex: 0 0 100%;
+    display: grid; place-items: center; box-sizing: border-box; min-height: 40px; border: 1px dashed var(--cq-line); border-radius: 3px;
+    color: #6f8494; font: 800 10px var(--font-ui); letter-spacing: 1.2px; text-align: center; }
+  .cq-spawn-group[data-group="vehicle"] .cq-spawn-grid:has(.cq-spawn.is-selected[data-ok="true"])::after { content: 'ONE SEAT TO TAKE: IT IS YOURS'; }
+  .cq-spawn-group[data-group="vehicle"] .cq-spawn-grid:has(.cq-spawn.is-selected + .cq-spawn-seats)::after { content: none; }
+}
+/* Phone portrait: no list inside the page. The whole spawn list is laid out, the page scrolls once
+   and DEPLOY stays pinned to the bottom edge (a pick scrolled into view stays above it). The map keeps the
+   220 px of the narrow layout: below that big-map.js drops the flag names. */
+@media (orientation: portrait) and (max-width: 700px) {
+  /* A flex column: a sticky grid item could not leave its row. */
+  .cq-deploy { padding-bottom: 0; scroll-padding-bottom: 76px; }
+  .cq-deploy-body { display: flex; flex-direction: column; align-items: stretch; }
+  .cq-deploy-spawns { max-height: none; overflow: visible; gap: 4px; }
+  .cq-deploy-foot { position: sticky; bottom: 0; z-index: 3; align-self: stretch; margin: 0 -12px; padding: 10px 12px max(10px, env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, #050b1000, #050b10f5 10px); }
+}
+/* Phone landscape: the seat bar sticks to the foot of the scrolling spawn column. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .cq-deploy-spawns { scroll-padding-bottom: 46px; }
+  .cq-spawn-group[data-group="vehicle"] .cq-spawn-seats { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 -10px 12px -2px #050b10; }
+}
+/* Small phones in landscape (667 x 375): the spawn column takes the room the small map leaves, the hulls
+   stand two a row, and the status line's extra header row comes off the columns so DEPLOY stays on screen. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 700px) {
+  .cq-deploy-mapcol { grid-template-columns: auto minmax(0, 1fr); }
+  .cq-deploy-spawns, .cq-deploy-side { max-height: calc(100vh - 190px); }
+  .cq-spawn-group[data-group="vehicle"] .cq-spawn { flex-basis: calc((100% - 4px) / 2); }
 }
 @media (prefers-reduced-motion: reduce) {
   .cq-chip, .cq-chip::after, .cq-ring-dial, .cq-banner.is-in, .cq-view, .cq-lock, .cq-restricted-seconds, .cq-unit-glyph, .cq-team .cq-ticket-fill, .cq-sector-tag { animation: none !important; }

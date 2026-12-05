@@ -355,6 +355,16 @@ export class DeployScreen {
     return model;
   }
 
+  /** Phone landscape: the seat bar stuck to the foot of the spawn list must not cover the hull just picked. */
+  _revealPick() {
+    const picked = this.spawnList.querySelector('.cq-spawn.is-selected');
+    const bar = picked?.nextElementSibling?.getBoundingClientRect?.();
+    if (!bar?.height) return;
+    // Elsewhere the seats stand under the tile (or under the whole grid), so nothing is covered.
+    const covered = picked.getBoundingClientRect().bottom - bar.top;
+    if (covered > 0) this.spawnList.scrollTop += covered + 2;
+  }
+
   _render(model) {
     this.teamLabel.textContent = `${model.teamName}${model.down ? ' · AWAITING REVIVE' : ''}`;
     const call = model.down ? downedMedicModel(this._modelArgs?.self, this._modelArgs?.players) : null;
@@ -406,6 +416,8 @@ export class DeployScreen {
         const seatIds = option.kind === 'vehicle' && option.ok ? option.seatChoices || option.seats || [] : [];
         if (seatIds.length > 1) {
           const seats = el('div', 'cq-spawn-seats', row);
+          // Phones show only the picked hull's seats, in one bar headed by this name.
+          seats.dataset.vehicle = option.label;
           for (const seatId of seatIds) {
             const chip = el('button', 'cq-spawn-seat', seats);
             chip.type = 'button';
@@ -421,6 +433,7 @@ export class DeployScreen {
         }
       }
       this.spawnList.scrollTop = scrolled;
+      if (this._shownPick !== model.selectedKey) { this._shownPick = model.selectedKey; this._revealPick(); }
     }
     const upgradeSig = (model.upgrades || []).map(card => [card.type, card.selected, card.spawn, card.options.map(o => o.unlocked)]);
     const kitSig = JSON.stringify([this.tab, this.padHull, model.kit, model.variant, model.gadget, model.kits.map(card => [card.unlocked, card.progress?.xp ?? null]), [...this.newKits], upgradeSig]);

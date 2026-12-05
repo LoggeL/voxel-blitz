@@ -1,0 +1,15 @@
+Use case: ui-mockup. Asset type: phone HUD design reference sheet for a browser voxel first-person shooter with a Battlefield-style capture mode. One wide image with three clearly separate, labelled alternatives (ALTERNATIVE A, B, C). Each alternative shows two phone screens side by side: portrait 390 x 844 and landscape 844 x 390, first-person view of a blocky voxel valley.
+
+Existing phone HUD identity that must be kept exactly (already implemented): charcoal translucent cards rgba(9,15,20,0.8) with a 2 px own-blue #4cc3ff left accent and 8 px rounded corners, condensed bold uppercase sans-serif, tabular numbers. A compact ticket bar top centre. Top left a 100 px wide health card (green cross, "HP 52", a thin bar, "BANDAGE x2"), under it a 104 px round minimap, MAP / SPOT / COMMS square buttons to the right of the minimap. Top right a 60 px grenade card and a 132 px weapon card (large magazine number, small spare count, weapon name, swap arrows icon). Round touch buttons FIRE, AIM, JUMP, CROUCH bottom right, move stick bottom left. The centre of the screen holds a capture ring and score messages and must stay clear.
+
+Design ONLY these companion elements so they belong to the same card family and cover nothing:
+1. weapon status gauge: heat bar with a mark at 65 percent, label "SWEET SPOT 72% · +18% DMG" (also fuel, charge and "PIN FIRST SURFACE" variants);
+2. disc launcher weapon card: two round magenta disc pips instead of the number, with a small return hint, fitting inside the 132 x 52 px card without covering the swap icon;
+3. bandaging progress "BANDAGING 1.1s" with a green bar;
+4. optional PAIN and PANIC gauges inside the health card that barely make it taller.
+
+ALTERNATIVE A, "docked under the cards": the gauge is a 132 px card directly under the weapon card; bandaging progress is a second 132 px card under it; pain and panic are two tiny half-width bars side by side inside the health card.
+ALTERNATIVE B: gauge inside the weapon card bottom edge; bandaging replaces the health card's bandage line.
+ALTERNATIVE C: gauges and progress as a bar across the bottom centre between the thumb controls.
+
+Clean flat vector UI, practical to build with HTML and CSS, readable text, no real game brands or logos. A one-line caption under each alternative.

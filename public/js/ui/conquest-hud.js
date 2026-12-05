@@ -7,7 +7,7 @@
  */
 import { bindingLabel, isTypingTarget, matchesBinding } from '../keybindings.js';
 import {
-  bannerForEvent, hijackBanner, reconGadgetBanner, supplyCrateBanner, crateMarkerModels, captureRingModel, chutePromptModel, conquestTouchFields, flagChipModels, flagMarkerModels, hullZoneFlash, interactModel, isAircraftType,
+  bannerForEvent, hijackBanner, reconGadgetBanner, supplyCrateBanner, crateMarkerModels, captureRingModel, chutePromptModel, conquestTouchFields, declutterVehicleMarkers, flagChipModels, flagMarkerModels, hullZoneFlash, interactModel, isAircraftType,
   killerCard, kitUnlockBanner, kitUnlockState, lockerModel, mapItems, matchEndBanner, nextFreeSeatIndex, ownKitUnlocks, readConquest,
   restrictedModel, reticleModel, scoreEntry, seatedVehicle, spreadEdgeMarkers, squadListModel, tankHitCallout, ticketModel, unitMarkerModels,
   vehicleHitMark, vehiclePanelModel, weatherChipModel,
@@ -54,13 +54,29 @@ const setData = (node, key, value) => { if (node.dataset[key] !== value) node.da
 const setHidden = (node, hidden) => { if (node.hidden !== hidden) node.hidden = hidden; };
 const MARKER_INSETS_DESKTOP = Object.freeze({ top: 96, bottom: 120, left: 48, right: 48 });
 const MARKER_INSETS_TOUCH = Object.freeze({ top: 124, bottom: 150, left: 28, right: 28 });
-/** Phone landscape: HP card, minimap and MAP / SPOT fill the left edge, so left markers clamp right of them. */
-const MARKER_INSETS_TOUCH_LANDSCAPE = Object.freeze({ top: 124, bottom: 150, left: 196, right: 28 });
-/** The left-handed layout moves that column to the right (styles/conquest.css), and the wide inset with it. */
-const MARKER_INSETS_TOUCH_LEFT_HANDED = Object.freeze({ top: 124, bottom: 150, left: 28, right: 196 });
+/**
+ * Phone landscape: the rails sit on the true screen edges, under the ticket bar (clear of an
+ * order tag) and along the bottom between the stick and the fire buttons; HUD panels on them
+ * are obstacles. HP card, minimap and MAP / SPOT fill the left edge, so the left rail runs beside them.
+ */
+export const MARKER_INSETS_TOUCH_LANDSCAPE = Object.freeze({ top: 96, bottom: 38, left: 196, right: 28 });
+/** Distance label of a full marker below its centre: the bottom rail keeps it above the home indicator. */
+const RAIL_LABEL_PX = 34;
+/**
+ * The phone-landscape rails inside the device's safe area (index.html uses viewport-fit=cover):
+ * past a notch the side columns move in by what exceeds the touch controls' own 12 px edge.
+ * LEFT HANDED moves the minimap column to the right (styles/conquest.css), and the wide inset with it.
+ */
+export function landscapeRails(safe = {}, mirrored = false) {
+  const { bottom = 0, left = 0, right = 0 } = safe;
+  const base = MARKER_INSETS_TOUCH_LANDSCAPE;
+  return { top: base.top, bottom: Math.max(base.bottom, bottom + RAIL_LABEL_PX),
+    left: (mirrored ? base.right : base.left) + Math.max(0, left - 12),
+    right: (mirrored ? base.left : base.right) + Math.max(0, right - 12) };
+}
 /** Fixed HUD panels edge-clamped flag markers keep clear of (re-measured at most every OBSTACLE_MS). */
 const MARKER_OBSTACLES = ['.cq-minimap', '.cq-squad', '.cq-order', '.cq-radio', '.cq-map-hint', '.cq-vehicle', '.cq-top', '.cq-weather', '.cq-view', '.cq-banner', '.cq-ring', '.cq-interact', '.cq-lock',
-  '.cq-restricted', '.cq-mortar', '#healthbar', '#ammo', '#grenade-count', '.vb-career-badge', '.vb-touch-button'].join(', ');
+  '.cq-restricted', '.cq-mortar', '.cq-flight-hint', '#healthbar', '#ammo', '#grenade-count', '#charge-meter', '#medkit-progress', '.vb-career-badge', '.vb-touch-button', '.vb-touch-stick-base'].join(', ');
 const OBSTACLE_MS = 400;
 /** The crosshair and its reticle labels (vehicle ammo, lock, pipper): clamped edge markers stay out of it. */
 const crosshairZone = (width, height) => ({ left: width / 2 - 70, right: width / 2 + 70, top: height / 2 - 50, bottom: height / 2 + 60 });
@@ -132,6 +148,8 @@ export class ConquestHud {
     this.scope = el('div', 'cq-scope', this.root);
     this.scope.setAttribute('aria-hidden', 'true');
     this.scope.hidden = true;
+    // env(safe-area-inset-*) as computed paddings (conquest.css), for the marker rails.
+    this.safeProbe = el('i', 'cq-safe-probe', this.root);
     this.markers = new WorldMarkers(this.root);
     this.reticles = new Reticles(this.root);
     this.topBar = new TopBar(this.root);
@@ -709,23 +727,32 @@ export class ConquestHud {
       camera: angles && eye ? { ...eye, yaw: angles.yaw, pitch: angles.pitch } : null }) : null;
     // Pilot tapes keep between the thumb columns; while they show, a short phone's vehicle card drops its duplicate telemetry.
     setData(this.root, 'flightTapes', String(!!reticle?.flight));
-    // On desktop the tapes keep left of the vehicle card (it reaches into their rows at 720p).
-    const keepClear = reticle?.flight ? this._markerObstacles(width, height, touch).filter(r => (touch ? r.button : r.vehicle)) : [];
+    // On desktop the tapes keep left of the vehicle card (it reaches into their rows at 720p) and of the
+    // control hint standing on it (narrow windows).
+    const keepClear = reticle?.flight ? this._markerObstacles(width, height, touch).filter(r => (touch ? r.button : r.vehicle || r.hint)) : [];
     const phoneLandscape = touch && width > height && height <= 500;
     // LEFT HANDED on a phone held sideways mirrors the minimap column to the right (styles/conquest.css).
     const mirrored = phoneLandscape && !!doc?.querySelector?.('.vb-touch-controls.is-left-handed');
     this.reticles.draw(reticle, locker, width, height, { touch, mirrored, keepClear,
       card: reticle?.flight ? this._vehicleCardRect(width, height) : null });
     // Markers after the reticles: edge-clamped flags keep clear of the panels, the crosshair and the drawn instruments.
-    const insets = !touch ? MARKER_INSETS_DESKTOP : !phoneLandscape ? MARKER_INSETS_TOUCH
-      : mirrored ? MARKER_INSETS_TOUCH_LEFT_HANDED : MARKER_INSETS_TOUCH_LANDSCAPE;
+    const insets = !touch ? MARKER_INSETS_DESKTOP : phoneLandscape ? landscapeRails(this._safeArea(width, height), mirrored) : MARKER_INSETS_TOUCH;
+    // Downed-mate crosses are not spread around the thumb buttons: on a landscape phone they stay above them.
+    const unitInsets = phoneLandscape ? { ...insets, top: MARKER_INSETS_TOUCH.top, bottom: MARKER_INSETS_TOUCH.bottom } : insets;
     // Map event hexagons share the flags' edge spread, so an edge-clamped event never sits on a flag marker.
     const eventMarkers = projector ? declutterEventMarkers(mapEventMarkerModels(cq, { self, selfTeam, projector, insets, nowMs: now }), { width, height }) : [];
-    const spread = projector ? spreadEdgeMarkers([...flagMarkerModels(cq, self, selfTeam, projector, insets), ...eventMarkers.filter(m => m.kind === 'event')],
+    // The ordered flag carries its tag (and its full size) into the spread.
+    const flagModels = flagMarkerModels(cq, self, selfTeam, projector, insets, { compactEdges: phoneLandscape })
+      .map(m => (order && m.id === order.flagId ? { ...m, order: order.stance, quiet: false } : m));
+    const spread = projector ? spreadEdgeMarkers([...flagModels, ...eventMarkers.filter(m => m.kind === 'event')],
       { width, height, insets, obstacles: [...this._markerObstacles(width, height, touch), crosshairZone(width, height), ...this.reticles.reserved] }) : [];
+    const flags = spread.filter(m => m.kind !== 'event');
+    // Hulls the reticle canvas already boxes: the jet's missile target, the AA track, a lock in progress.
+    const boxed = [reticle?.target?.id, reticle?.track?.box ? reticle.track.id : null, locker?.box ? locker.targetId : null];
     this.markers.update(
-      spread.filter(m => m.kind !== 'event').map(m => (order && m.id === order.flagId ? { ...m, order: order.stance } : m)),
-      projector ? [...this._unitMarkers(unitMarkerModels({ self, players, vehicles, selfTeam, projector, insets }), requestMarkerModels(requests, { projector })),
+      flags,
+      projector ? [...declutterVehicleMarkers(this._unitMarkers(unitMarkerModels({ self, players, vehicles, selfTeam, projector, insets: unitInsets }), requestMarkerModels(requests, { projector })),
+        { width, height, flags, tracked: boxed }),
         ...crateMarkerModels({ cq, self, selfTeam, projector }),
         ...spread.filter(m => m.kind === 'event'), ...eventMarkers.filter(m => m.kind !== 'event')] : [],
     );
@@ -760,14 +787,14 @@ export class ConquestHud {
   }
 
   /** Forget the measured HUD panel rects (after a layout change the caller knows about). */
-  invalidateLayout() { this._obstacleCache = null; this._cardCache = null; }
+  invalidateLayout() { this._obstacleCache = null; this._cardCache = null; this._safeCache = null; }
 
   /** The vehicle card's screen rect for the pilot tapes, cached like the marker obstacles. */
   _vehicleCardRect(width, height) {
     const key = `${width}x${height}`, at = clockNow(), cache = this._cardCache;
     if (cache && cache.key === key && at - cache.at < OBSTACLE_MS) return cache.rect;
     const r = this.vehiclePanel.root.getBoundingClientRect?.();
-    const rect = r && r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, bottom: r.bottom } : null;
+    const rect = r && r.width > 0 && r.height > 0 ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
     // Not laid out yet: measure again next frame.
     if (rect) this._cardCache = { key, at, rect };
     return rect;
@@ -787,6 +814,17 @@ export class ConquestHud {
     if (body?.dataset) body.dataset.vehicleSight = kind;
   }
 
+  /** The device safe area in px, read once per viewport size (rotation changes it). */
+  _safeArea(width, height) {
+    const key = `${width}x${height}`;
+    if (this._safeCache?.key === key) return this._safeCache.safe;
+    const style = globalThis.getComputedStyle?.(this.safeProbe);
+    const px = value => Number.parseFloat(value) || 0;
+    const safe = { bottom: px(style?.paddingBottom), left: px(style?.paddingLeft), right: px(style?.paddingRight) };
+    this._safeCache = { key, safe };
+    return safe;
+  }
+
   _markerObstacles(width, height, touch) {
     const key = `${width}x${height}:${touch}`;
     const at = clockNow();
@@ -797,7 +835,10 @@ export class ConquestHud {
       if (node.hidden || node.closest?.('[hidden]')) continue;
       const r = node.getBoundingClientRect?.();
       if (r && r.width > 0 && r.height > 0) rects.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom,
-        button: node.classList?.contains('vb-touch-button') === true, vehicle: node.classList?.contains('cq-vehicle') === true });
+        button: node.classList?.contains('vb-touch-button') === true, vehicle: node.classList?.contains('cq-vehicle') === true,
+        hint: node.classList?.contains('cq-flight-hint') === true,
+        // The opaque use / exit prompt: even a world-anchored flag marker steps above it.
+        solid: node.classList?.contains('cq-interact') === true });
     }
     this._obstacleCache = { key, at, rects };
     return rects;

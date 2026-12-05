@@ -44,7 +44,7 @@ export const CAPTURE_SIZES = Object.freeze({
 const sizes = (arg('--sizes', 'desktop,portrait,landscape')).split(',').map(s => s.trim()).filter(s => CAPTURE_SIZES[s]);
 
 /** #hud panels the held scoreboard and the result screen intentionally cover (they sit above them in #hud). */
-const COVERED_BY_OVERLAY = new Set(['healthbar', 'ammo', 'grenades', 'killfeed', 'reload-hint']);
+const COVERED_BY_OVERLAY = new Set(['healthbar', 'ammo', 'grenades', 'charge-meter', 'bandaging', 'killfeed', 'reload-hint']);
 const OVERLAYS = new Set(['scoreboard', 'result']);
 /** Designed nestings: the touch weapon-swap chip lives inside the ammo card's reserved right edge. */
 const INTENDED = new Set(['ammo × touch:weapon']);

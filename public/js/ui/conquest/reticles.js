@@ -59,6 +59,9 @@ function freeBand(rects, width, top, bottom) {
   return { left, right };
 }
 
+/** Desktop pilot tapes: the closest they come to the aim to pass beside the vehicle card, and the highest they move above it. */
+const TAPES_MIN_GAP = 150, TAPES_MIN_TOP = 105;
+
 export class Reticles {
   constructor(parent) {
     this.canvas = el('canvas', 'cq-reticles', parent);
@@ -931,7 +934,12 @@ export class Reticles {
     const low = height < 500;
     let tapeH = low ? Math.min(130, height * 0.32) : Math.min(220, height * 0.36);
     let mid = low ? height / 2 + 26 : height / 2, top = mid - tapeH / 2;
-    const band = freeBand(this._keepClear ?? [], width, top - 14, top + tapeH + 18);
+    // Desktop: pulled in beside a card that reaches this far across, the tapes would crowd the aim (and the
+    // lock warning would sit on them). With room above it they stay wide and move up instead (below).
+    const card = this._card;
+    const roomAbove = card && card.top - 22 - 170 >= TAPES_MIN_TOP;
+    const band = freeBand((this._keepClear ?? []).filter(b => !(roomAbove && b.vehicle && b.left - width / 2 - 38 < TAPES_MIN_GAP)),
+      width, top - 14, top + tapeH + 18);
     const narrow = width < 600 || band.right - band.left < 400;
     const half = narrow ? 26 : 34, box = narrow ? 24 : 30;
     const tape = (x, value, step, unit, align) => {
@@ -970,16 +978,13 @@ export class Reticles {
     const gap = Math.max(40 + half, Math.min(260, width * (narrow ? 0.3 : 0.26),
       width / 2 - band.left - half - 4, band.right - width / 2 - half - 4));
     const left = width / 2 - gap, right = width / 2 + gap;
-    // Fallback where the free band cannot take the tapes past the vehicle card: move them
-    // below a card in the top half, else shorter and up until the climb rate clears it.
-    const card = this._card;
+    // Fallback where the free band cannot take the tapes past the vehicle card: shorter, and moved
+    // below a card in the top half, else up until the climb rate clears it.
     if (card && card.left < right + half && card.right > right - half
         && card.top < top + tapeH + 18 && card.bottom > top - 14) {
+      tapeH = Math.min(tapeH, 170);
       if (card.top + card.bottom < height) mid = Math.max(mid, card.bottom + 16 + tapeH / 2);
-      else {
-        tapeH = Math.min(tapeH, 170);
-        mid = Math.min(mid, card.top - 22 - tapeH / 2);
-      }
+      else mid = Math.min(mid, card.top - 22 - tapeH / 2);
       top = mid - tapeH / 2;
     }
     this.flightBoxes = {

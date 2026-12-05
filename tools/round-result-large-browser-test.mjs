@@ -205,6 +205,21 @@ try {
   assert.deepEqual(snd, { closed: true, fits: true, cells: 7 });
   await shot('snd-320x568');
 
+  // Conquest on phones: the vote bar is one compact row with a full touch target for CONTINUE.
+  for (const [width, height, maxFooter] of [[390, 844, 90], [844, 390, 66]]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    const bar = await page.evaluate(`(() => {
+      renderResult({ ...match, mode: 'conquest', map: 'frontier', results: roster.slice(0, 16), continuation: { ...match.continuation, id: 'phone-bar' } });
+      document.querySelector('.vb-match-result-panel').scrollTop = 0;
+      const footer = document.querySelector('.vb-match-result-footer').getBoundingClientRect();
+      const button = document.getElementById('match-result-approve'), r = button.getBoundingClientRect();
+      return { footer: Math.round(footer.height), button: Math.round(r.height),
+        hit: button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) };
+    })()`);
+    await shot(`conquest-bar-${width}x${height}`);
+    assert.ok(bar.footer <= maxFooter && bar.button >= 44 && bar.hit, `${width}x${height}: compact vote bar ${JSON.stringify(bar)}`);
+  }
+
   // Conquest scrolls debrief and rosters in one card: small and large rosters keep every table at its content
   // height, also with the bots open on a phone, the pinned vote button stays on top, and above phone width every
   // human and bot table of both teams shares one set of columns.
