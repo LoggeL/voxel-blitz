@@ -23,7 +23,7 @@ try {
   await capture('waiting-lobby-redesign');
   // The waiting lobby opens at the top and, except on portrait phones, fits one screen.
   assert.equal(await page.evaluate(`document.getElementById('lobby').scrollTop`), 0, 'lobby opens at the top');
-  for (const [width, height, oneScreen] of [[1440, 900, true], [1280, 720, true], [844, 390, true], [390, 844, false]]) {
+  for (const [width, height, oneScreen] of [[1440, 900, true], [1280, 720, true], [844, 390, true], [667, 375, true], [390, 844, false]]) {
     await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     const fit = await page.evaluate(`(() => {
       const lobby = document.getElementById('lobby');
@@ -31,10 +31,12 @@ try {
       const outside = ['lobby-title', 'lobby-code-val', 'lobby-copy-btn', 'lobby-leave-btn', 'lobby-ready-btn', 'lobby-start-btn']
         .filter(id => { const r = document.getElementById(id).getBoundingClientRect();
           return r.top < 0 || r.left < 0 || r.bottom > innerHeight + .5 || r.right > innerWidth + .5; });
-      return { outside, overflow: lobby.scrollHeight - lobby.clientHeight };
+      const preview = document.querySelector('.vb-lobby-mission-frame').getBoundingClientRect();
+      return { outside, overflow: lobby.scrollHeight - lobby.clientHeight, preview: Math.min(preview.width, preview.height) };
     })()`);
     assert.deepEqual(fit.outside, [], `title, room code and actions are on screen at ${width}x${height}`);
     if (oneScreen) assert.ok(fit.overflow <= 1, `no page scroll at ${width}x${height} (overflow ${fit.overflow})`);
+    assert.ok(fit.preview >= 90, `the map preview shows at ${width}x${height} (${fit.preview}px)`);
   }
   for (const width of [1280, 800, 390, 320]) {
     await page.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });

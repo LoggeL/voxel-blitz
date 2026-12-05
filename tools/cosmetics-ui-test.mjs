@@ -171,7 +171,7 @@ try {
   const container = new Element('div');
   const preview = cosmeticArtwork(container, rifle);
   assert.equal(preview.className, 'vb-cosmetic-reward-art');
-  assert.equal(preview.children[0].src, '/assets/cosmetics/rifle-overdrive.png');
+  assert.equal(preview.children[0].src, '/assets/cosmetics/rifle-overdrive.webp');
   preview.children[0].events.error();
   assert.equal(preview.children[0].hidden, true);
   assert.match(preview.children[1].textContent, /preview unavailable/);

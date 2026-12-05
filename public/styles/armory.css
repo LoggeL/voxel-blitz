@@ -91,7 +91,6 @@
 .vb-armory-stage-viewer, .vb-armory-stage-viewer .vb-model-viewer { width: 100%; height: 100%; }
 .vb-armory-stage .vb-model-stage canvas { touch-action: pan-y; }
 .vb-armory-weapon-art { width: 82%; max-height: 80%; object-fit: contain; filter: drop-shadow(0 10px 10px #0008); }
-.vb-armory-plate { color: #d8e3eb; font: 800 14px/1.2 var(--font-mono, monospace); letter-spacing: .14em; }
 .vb-armory-stage-note { align-self: end; justify-self: start; margin: 8px; padding: 4px 8px; background: #081119d9; color: #dce7ee; font: 700 11px/1.3 var(--font-mono, monospace); letter-spacing: .06em; pointer-events: none; }
 .vb-armory-stage-note:empty { display: none; }
 .vb-armory-kicker { margin: 6px 0 0; color: var(--item-color, var(--armory-gold)); font: 700 11px/1.4 var(--font-mono, monospace); letter-spacing: .12em; }
@@ -389,10 +388,8 @@
   .vb-armory-sheetbar, .vb-armory-actions { display: contents; }
   .vb-armory-sheet-thumb { grid-area: thumb; display: grid; place-items: center; width: 56px; height: 46px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--item-color, #ffc568) 38%, #2c3f50); background: radial-gradient(ellipse 90% 100% at 50% 0, #3d5468, #111a23 85%); }
   .vb-armory-sheet-thumb .vb-armory-art { background: transparent; }
-  /* Skin renders have wide margins and a flat backdrop: fill the tile and frame the subject. */
+  /* Skin renders are tight cut-outs: they fill the small tile, the operator as a bust. */
   .vb-armory-sheet-thumb:has(.vb-cosmetic-render) :is(.vb-armory-art, .vb-cosmetic-reward-art) { width: 100%; height: 100%; max-height: none; aspect-ratio: auto; }
-  .vb-armory-sheet-thumb [data-kind=weaponSkin] .vb-cosmetic-render { object-fit: cover; transform: scale(1.15); filter: brightness(1.35); }
-  .vb-armory-sheet-thumb [data-kind=characterSkin] .vb-cosmetic-render { object-fit: cover; transform: scale(1.9); transform-origin: 50% 34%; filter: brightness(1.25); }
   .vb-armory-sheet-weapon { width: 100%; height: 100%; min-height: 0; padding: 2px; object-fit: contain; filter: brightness(1.6) drop-shadow(0 3px 2px #000b); }
   .vb-armory-sheet-toggle { grid-area: toggle; min-height: 44px; margin: 0; padding: 0 10px; border: 1px solid #4a5f71; background: #141f29; color: #dce6ee; font: 800 11px/1 Arial, sans-serif; letter-spacing: .06em; }
   /* Long names take a second line before they are cut; the status line has the whole width below. */

@@ -46,6 +46,14 @@ export const ARMORY_ICONS = Object.freeze([
   'class-pyro', 'class-grenadier', 'class-raider', 'class-marksman',
 ]);
 const ICON_NAMES = new Set(ARMORY_ICONS);
+/** Factory pictures shown beside the skins (tools/render-cosmetic-previews.mjs). */
+const STANDARD_RENDERS = Object.freeze({ rifle: 'standard-rifle', revolver: 'standard-revolver',
+  minigun: 'standard-minigun', knife: 'standard-knife' });
+export function standardRender(kind, weapon = null) {
+  const name = kind === 'characterSkin' ? 'standard-operator'
+    : kind === 'weaponSkin' && Object.hasOwn(STANDARD_RENDERS, weapon) ? STANDARD_RENDERS[weapon] : null;
+  return name ? `/assets/cosmetics/${name}.webp` : null;
+}
 const STANDARD_ICONS = Object.freeze({ characterSkin: 'std-operator', signature: 'std-signature', sound: 'std-sound', nameplate: 'std-nameplate' });
 const iconUrl = name => ICON_NAMES.has(name) ? `${ARMORY_ICON_ROOT}${name}.webp` : null;
 
@@ -116,8 +124,9 @@ function themeMock(parent) {
 }
 
 /** New rewards always use their own artwork. Legacy atlas positions are stable IDs.
- * `size` is `thumb` (slot and option tiles; the container sets 44 or 132 px) or
- * `stage` (the inspector). Standard targets pass `{ id: 'standard', kind }`. */
+ * `size` is `thumb` (slot and option tiles; the container sets 44 or 132 px), `card`
+ * (the bench's skin cards) or `stage` (the inspector). Standard targets pass
+ * `{ id: 'standard', kind }`, with a `preview` when the slot has a factory render. */
 export function cosmeticArtwork(parent, item, className = '', { size = 'stage' } = {}) {
   const container = className ? append('div', parent, '', className) : parent;
   const legacy = LEGACY_ART.indexOf(item?.id);
@@ -129,27 +138,30 @@ export function cosmeticArtwork(parent, item, className = '', { size = 'stage' }
     return className ? container : art;
   }
   const standard = !item || item.id === 'standard';
+  // Skins always show their model render; a factory slot only when one exists for it.
+  const render = (item?.kind === 'weaponSkin' || item?.kind === 'characterSkin') && (!standard || !!item.preview);
   const art = append('div', container, '', 'vb-cosmetic-reward-art');
   art.dataset.kind = item?.kind || 'standard';
   art.dataset.design = item?.id || 'standard';
   art.dataset.size = size;
   art.style.setProperty('--item-color', item?.color || '#b0c6d6');
-  const icon = cosmeticIcon(standard ? { id: 'standard', kind: item?.kind } : item);
+  const icon = render ? null : cosmeticIcon(standard ? { id: 'standard', kind: item?.kind } : item);
   if (icon && size === 'thumb') {
     // Thumbs show the icon over the plate; the plate stays as the no-image fallback.
     art.dataset.icon = 'true';
     iconImage(art, icon);
   }
-  if (standard && item?.kind !== 'reticle' && item?.kind !== 'nameplate') {
+  if (standard && !render && item?.kind !== 'reticle' && item?.kind !== 'nameplate') {
     const plate = append('div', art, '', 'vb-standard-plate');
     plate.setAttribute('aria-hidden', 'true');
     if (icon && size !== 'thumb') iconImage(plate, icon, 'vb-plate-icon');
     append('strong', plate, 'STANDARD');
     append('span', plate, KIND_WORDS[item?.kind] || 'ISSUE');
-  } else if (item.kind === 'weaponSkin' || item.kind === 'characterSkin') {
+  } else if (render) {
     const image = append('img', art, '', 'vb-cosmetic-render');
-    image.src = item.preview || `/assets/cosmetics/${item.id}.png`;
-    image.alt = `${item.name} ${item.kind === 'weaponSkin' ? 'weapon' : 'character'} skin`;
+    image.src = item.preview || `/assets/cosmetics/${item.id}.webp`;
+    image.alt = standard ? `Standard ${item.kind === 'weaponSkin' ? 'finish' : 'operator'}`
+      : `${item.name} ${item.kind === 'weaponSkin' ? 'weapon' : 'character'} skin`;
     image.decoding = 'async';
     image.addEventListener('error', () => {
       image.hidden = true;

@@ -105,7 +105,7 @@ legacy.forEach((id, at) => {
 });
 const overdrive = cosmeticArtwork(new Node('div'), treeNode('rifle-overdrive'));
 assert.equal(overdrive.children[0].tagName, 'IMG');
-assert.equal(overdrive.children[0].src, '/assets/cosmetics/rifle-overdrive.png');
+assert.equal(overdrive.children[0].src, '/assets/cosmetics/rifle-overdrive.webp');
 overdrive.children[0].dispatch('error');
 assert.equal(overdrive.children[0].hidden, true);
 assert.match(overdrive.children[1].textContent, /preview unavailable/);

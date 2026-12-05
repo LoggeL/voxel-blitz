@@ -3,7 +3,7 @@
 import { KIND_LABELS, MASTERY_TIERS, careerItemState, treeNode } from '../../../../shared/career.js';
 import { ATTACHMENT_SLOTS } from '../../../../shared/weapon-attachments.js';
 import { FREE_WEAPON_IDS } from '../../../../shared/combatmath.js';
-import { cosmeticArtwork, CosmeticAudition } from '../cosmetic-preview.js';
+import { cosmeticArtwork, CosmeticAudition, standardRender } from '../cosmetic-preview.js';
 import { weaponImagePath } from '../hud-support.js';
 import { equippable, format, slotOf, weaponName } from './armory-model.js';
 
@@ -45,7 +45,8 @@ export function glyph(parent, name) {
 }
 
 /** A standard slot has no catalog node; previews get a neutral stand-in. */
-export const standardItem = slot => ({ id: 'standard', kind: slot, name: 'Standard', color: '#b0c6d6', detail: '' });
+export const standardItem = (slot, weapon = null) => ({ id: 'standard', kind: slot, name: 'Standard', color: '#b0c6d6', detail: '',
+  preview: standardRender(slot, weapon) });
 
 /** Artwork that can never break the armory, whatever a preview renderer throws. */
 export function art(parent, item, size = 'thumb', className = '') {
@@ -368,7 +369,6 @@ export class Inspector {
     }
     if (spec) spec.mastery = this.profile?.mastery || {};
     if (spec?.weapon && (!item || item.kind === 'attachment')) this.showWeaponArt(spec.weapon);
-    else if (!item && kind === 'characterSkin') this.showPlate('STANDARD OPERATOR');
     else this.showArt(item || standardItem(kind));
     if (!spec) { this.stageNote.textContent = ''; this.hideViewer(); return; }
     this.show3d(spec, version);
@@ -383,12 +383,6 @@ export class Inspector {
   showWeaponArt(weapon) {
     this.artHost.replaceChildren();
     weaponImage(this.artHost, weapon, 'vb-armory-weapon-art');
-    this.artHost.hidden = false;
-  }
-
-  showPlate(text) {
-    this.artHost.replaceChildren();
-    node('span', this.artHost, text, 'vb-armory-plate');
     this.artHost.hidden = false;
   }
 

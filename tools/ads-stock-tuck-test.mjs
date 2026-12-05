@@ -33,7 +33,10 @@ try {
     assert.deepEqual(tuck.items.map(({ part }) => part.position.toArray()
       .map((v) => Math.round(v * 1e6))), rest.map((p) => p.map((v) => Math.round(v * 1e6))), `${id} unfolds exactly`);
   }
-  // Skin inlays on the butt frame, added after the split, leave with the stock.
+  // Skin inlays on the butt frame, added after the split, leave with the stock. They mount
+  // on the Blender KESTREL only, which Node cannot load, so the stand-in carries its name.
+  rig.setWeapon('rifle');
+  rig._cur.body.userData.blenderAsset = 'kestrel';
   rig.setCosmetics({ weaponSkins: { rifle: 'rifle-overdrive' } });
   rig.setWeapon('rifle'); rig.ads(0); step();
   const inlay = rig._cur.body.getObjectByName('overdrive_stock_inlay');

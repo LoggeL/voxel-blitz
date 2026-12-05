@@ -35,6 +35,58 @@ for(const item of CAREER_CATALOG.filter(i=>i.kind==='weaponSkin')) {
  for(const [object,material] of own)assert.equal(object.material,material,'standard restores original material identity');
  disposeGunModels([model],cache);disposeGunModels([control],controlCache);
 }
+// Gun skin details are authored against the shipped Blender guns, whose parts Node cannot load: read
+// their extents from the glTF and hold every detail to the part that carries it (they once floated off).
+{
+ const gltfBounds=asset=>{
+  const gltf=JSON.parse(readFileSync(new URL(`../public/assets/blender/${asset}.gltf`,import.meta.url),'utf8'));
+  const boxes=new Map();
+  const walk=(index,offset,part)=>{
+   const node=gltf.nodes[index],at=offset.clone().add(new THREE.Vector3(...(node.translation||[0,0,0])));
+   if(node.mesh!==undefined)for(const primitive of gltf.meshes[node.mesh].primitives){
+    const {min,max}=gltf.accessors[primitive.attributes.POSITION];
+    const key=/cylinder/i.test(node.name)&&!/crane/i.test(node.name)?'cylinder':part;
+    if(!boxes.has(key))boxes.set(key,new THREE.Box3());
+    boxes.get(key).union(new THREE.Box3(new THREE.Vector3(...min).add(at),new THREE.Vector3(...max).add(at)));
+   }
+   for(const child of node.children||[])walk(child,at,part);
+  };
+  for(const index of gltf.scenes[0].nodes)walk(index,new THREE.Vector3(),gltf.nodes[index].name);
+  return boxes;
+ };
+ for(const [skin,weapon,asset] of [['rifle-overdrive','rifle','kestrel'],['revolver-high-noon','revolver','fang'],['minigun-foundry','minigun','hydra']]){
+  const cache=new MaterialCache(),model=buildGun(weapon,cache),parts=gltfBounds(asset);
+  // The procedural stand-in (a glTF that failed to load) takes the paint but none of the details.
+  applyGunCosmetics(model,weapon,{weaponSkins:{[weapon]:skin}});
+  assert.equal(model._skinLayer.groups.length,0,`${skin} mounts no detail on the procedural stand-in`);
+  assert.ok(model._skinLayer.originals.size>0,`${skin} still paints the procedural stand-in`);
+  applyGunCosmetics(model,weapon,{weaponSkins:{}});
+  model.body.userData.blenderAsset=asset;
+  applyGunCosmetics(model,weapon,{weaponSkins:{[weapon]:skin}});
+  let checked=0;
+  for(const group of model._skinLayer.groups){
+   // Chain local transforms up to the part that owns the group (a rotor adds its bore height).
+   const matrix=new THREE.Matrix4();let owner=group;
+   while(owner&&![model.body,model.mag,model.bolt].includes(owner)&&owner.name!=='cylinder'){
+    owner.updateMatrix();matrix.premultiply(owner.matrix);owner=owner.parent;
+   }
+   const key=owner.name==='cylinder'?'cylinder':owner===model.mag?'mag':owner===model.bolt?'bolt':'body';
+   const allowed=parts.get(key).clone();
+   if(key==='body'&&parts.has('extra'))allowed.union(parts.get('extra'));
+   if(key==='cylinder')allowed.translate(allowed.getCenter(new THREE.Vector3()).negate());
+   allowed.expandByScalar(0.012);
+   for(const mesh of group.children){
+    mesh.updateMatrix();
+    const source=mesh.isInstancedMesh?mesh:mesh.geometry;source.computeBoundingBox();
+    const box=source.boundingBox.clone().applyMatrix4(mesh.matrix).applyMatrix4(matrix);
+    assert.ok(allowed.containsBox(box),`${skin}: ${group.name}/${mesh.name||mesh.geometry.type} leaves the ${asset} ${key} ${JSON.stringify([box,allowed])}`);
+    checked++;
+   }
+  }
+  assert.ok(checked>8,`${skin} has measured detail`);
+  disposeGunModels([model],cache);
+ }
+}
 // BLOCKWORKS pickaxe tiers repaint only the eight sprite roles; the enchant glint is an
 // owned additive overlay on cloned geometry, so clearing it never frees the page-owned sprite.
 {

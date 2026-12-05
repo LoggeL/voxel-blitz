@@ -53,9 +53,15 @@
 .vb-cosmetic-reward-art[data-size=thumb] .vb-reticle-crosshair { scale:1.4; }
 /* 32 px tree and journey tiles are smaller than the 44 px frame minimum, which clipped the reticle off centre */
 .vb-cosmetic-reward-art[data-size=thumb] :is(.vb-reticle-preview,.vb-theme-mock) { min-height:0; aspect-ratio:1; }
-/* skin renders carry wide empty margins: crop thumbs to the subject so skins can be told apart */
-.vb-cosmetic-reward-art[data-size=thumb][data-kind=weaponSkin] .vb-cosmetic-render { object-fit:contain; transform:scale(1.4); filter:brightness(1.3); }
-.vb-cosmetic-reward-art[data-size=thumb][data-kind=characterSkin] .vb-cosmetic-render { object-fit:cover; transform:scale(1.9); transform-origin:50% 34%; filter:brightness(1.2); }
+/* skin pictures are tight cut-outs on transparency; the operator is a full figure, so small
+   square thumbs frame head and torso while the option tiles show all of it */
+.vb-cosmetic-reward-art:is([data-kind=weaponSkin],[data-kind=characterSkin]) { grid-template-rows:minmax(0,1fr); }
+.vb-cosmetic-reward-art[data-size=thumb] .vb-cosmetic-render { filter:brightness(1.3) drop-shadow(0 2px 2px #000c); }
+/* a long gun would be a sliver in a square tile: crop to the receiver, where the finish shows */
+.vb-cosmetic-reward-art[data-size=thumb][data-kind=weaponSkin] .vb-cosmetic-render { object-fit:cover; object-position:55% 50%; }
+.vb-cosmetic-reward-art[data-size=thumb][data-design=revolver-high-noon] .vb-cosmetic-render { object-position:80% 50%; }
+.vb-cosmetic-reward-art[data-size=thumb][data-kind=characterSkin] .vb-cosmetic-render { object-fit:cover; object-position:50% 0; }
+.vb-armory-option-art .vb-cosmetic-reward-art[data-size=thumb][data-kind=characterSkin] .vb-cosmetic-render { object-fit:contain; object-position:50% 50%; }
 
 /* theme: crosshair, ammo pill and career badge in the theme colour */
 .vb-theme-mock { position:relative; width:100%; height:100%; min-height:44px; background:linear-gradient(170deg,#23384a,#101a24 60%); }
@@ -145,6 +151,18 @@
 .vb-bench-option[aria-pressed=true] .vb-bench-chip { color:var(--career-accent,#ffb347); }
 .vb-bench-option[data-locked=true] .vb-bench-chip { color:#dfe7ee; }
 .vb-bench-glyph { flex:none; width:12px; height:12px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+/* skin cards: the render over a collection-tinted glow and grid, then name, state and detail */
+.vb-bench-group[data-group=skin] .vb-bench-list { grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); }
+.vb-bench-option[data-picture] { flex-flow:row wrap; align-content:flex-start; align-items:center; gap:6px 8px; padding:0 12px 12px; }
+.vb-bench-option[data-picture] > .vb-bench-option-art { flex:0 0 calc(100% + 24px); width:calc(100% + 24px); aspect-ratio:2 / 1; margin:0 -12px 2px; border-radius:0; background:#0b131b; }
+.vb-bench-option-art .vb-cosmetic-reward-art { width:100%; height:100%; background:repeating-linear-gradient(90deg,#7d9ab814 0 1px,transparent 1px 22px),repeating-linear-gradient(0deg,#7d9ab814 0 1px,transparent 1px 22px); }
+.vb-bench-option-art .vb-cosmetic-reward-art::before { inset:4% 8%; background:radial-gradient(ellipse closest-side,color-mix(in srgb,var(--item-color) 30%,transparent),transparent); }
+.vb-bench-option-art .vb-cosmetic-render { box-sizing:border-box; padding:3%; filter:brightness(1.12) drop-shadow(0 8px 7px #000a); }
+/* a locked finish stays readable: players choose what to earn by looking at it */
+.vb-bench-option[data-locked=true] .vb-cosmetic-render { filter:saturate(.7) brightness(.92) drop-shadow(0 8px 7px #000a); }
+.vb-bench-option[data-picture] > .vb-bench-option-name { flex:1 1 auto; }
+.vb-bench-option[data-picture] > .vb-bench-chip { order:1; margin:0; }
+.vb-bench-option[data-picture] > .vb-bench-option-detail { order:2; flex:0 0 100%; }
 .vb-bench-fixed { margin:8px 0 0; color:#b7c6d3; font:12px/1.45 var(--font-mono,monospace); }
 .vb-bench-footer { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding-top:12px; border-top:1px solid #2f4252; }
 .vb-bench-factory { width:auto; min-height:44px; margin:0; padding:10px 16px; border:1px solid #56697a; border-radius:2px; background:#1a2836; color:#e6eef4; font:800 12px/1.2 var(--font-mono,monospace); letter-spacing:.08em; cursor:pointer; box-shadow:none; clip-path:none; }
@@ -192,6 +210,28 @@
   .vb-bench-weapon .vb-bench-pip { align-self:end; margin-top:0; }
   .vb-bench-title { font-size:22px; }
   .vb-bench-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .vb-bench-group[data-group=skin] .vb-bench-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .vb-bench-option { min-height:64px; padding:10px; }
+  .vb-bench-option[data-picture] { padding:0 10px 10px; }
+  .vb-bench-option[data-picture] > .vb-bench-option-art { flex-basis:calc(100% + 20px); width:calc(100% + 20px); aspect-ratio:3 / 2; margin:0 -10px 2px; }
   .vb-bench-footer .vb-bench-factory { flex:1; }
+}
+/* short landscape: a lower picture across the whole card keeps the gun large and still
+   shows the next finish below it (a side column left a long gun some 40 px tall) */
+@media (max-height:500px) and (orientation:landscape) {
+  .vb-bench-option[data-picture] > .vb-bench-option-art { aspect-ratio:5 / 2; }
+}
+/* a narrow panel beside the inspector (smaller phones on their side, small windows): the side
+   rail would leave the finishes a 70 px column that cuts their pictures, so the weapons move
+   into a strip above them, as on an upright phone */
+.vb-armory-panel-weapons { container:vb-bench-panel / inline-size; }
+@media (min-width:641px) {
+  @container vb-bench-panel (max-width:400px) {
+    .vb-bench { grid-template-columns:minmax(0,1fr); }
+    .vb-bench-rail { flex-direction:row; overflow-x:auto; overflow-y:hidden; scroll-snap-type:x mandatory; touch-action:pan-x; padding-bottom:4px; overscroll-behavior-x:contain; }
+    .vb-bench-weapon { flex:none; width:136px; min-height:52px; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:'icon pip' 'name name'; align-content:start; row-gap:5px; scroll-snap-align:start; }
+    .vb-bench-weapon-icon { width:100%; height:34px; }
+    .vb-bench-weapon .vb-bench-pip { align-self:end; margin-top:0; }
+    .vb-bench-title { font-size:22px; }
+  }
 }

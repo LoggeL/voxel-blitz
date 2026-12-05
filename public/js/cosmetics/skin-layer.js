@@ -18,7 +18,9 @@ export class SkinLayer {
     return mat;
   }
 
-  /** Match original palette colors, cloning once per source material, never recoloring another player's gun. */
+  /** Match original palette colors, cloning once per source material, never recoloring another player's gun.
+   * Blender-authored materials are white over a scanned map, so they match by their exported
+   * `partMaterial` role instead; `paint.texture` swaps the scan so the new hue can read. */
   tint(root, palette, { includeHands = false } = {}) {
     root.traverse(object => {
       if (!object.isMesh || !object.material) return;
@@ -30,19 +32,29 @@ export class SkinLayer {
       }
       const replace = original => {
         if (!original.color || original.isShaderMaterial) return original;
-        const hex = original.userData.paletteColor ?? original.color.getHex();
-        if (!Object.hasOwn(palette, hex)) return original;
-        if (!this.clones.has(original)) {
+        const role = original.userData.partMaterial;
+        const key = role && Object.hasOwn(palette, role) ? role
+          : original.userData.paletteColor ?? original.color.getHex();
+        if (!Object.hasOwn(palette, key)) return original;
+        const paint = palette[key];
+        // Parts share source materials (a drum and its frame), so the paint is part of the key.
+        const finish = typeof paint === 'object' ? JSON.stringify(paint) : paint;
+        if (!this.clones.has(original)) this.clones.set(original, new Map());
+        const finishes = this.clones.get(original);
+        if (!finishes.has(finish)) {
           const mat = original.clone();
-          const paint = palette[hex];
           mat.color.setHex(typeof paint === 'object' ? paint.color : paint);
           // Repaint the optical reflection independently of its copper coating.
           // Other pigmented hard surfaces use the shared neutral ceramic scan.
-          if (original.userData.repaintTexture && original.map) {
+          if (paint.texture && original.map) {
+            mat.map = imagegenMap(paint.texture) || original.map;
+          } else if (original.userData.repaintTexture && original.map) {
             mat.map = imagegenMap(original.userData.repaintTexture) || original.map;
           } else if (original.userData.paletteColor && original.map && original.metalness > .1) {
             mat.map = imagegenMap('ivory-armor') || original.map;
           }
+          // A scan that doubles as height detail follows the swapped map.
+          if (mat.map !== original.map && original.bumpMap === original.map) mat.bumpMap = mat.map;
           if (typeof paint === 'object') {
             if (paint.roughness !== undefined) mat.roughness = paint.roughness;
             if (paint.metalness !== undefined) mat.metalness = paint.metalness;
@@ -53,10 +65,10 @@ export class SkinLayer {
               mat.userData.cosmeticGlow = true;
             }
           }
-          this.clones.set(original, mat);
+          finishes.set(finish, mat);
           this.materials.add(mat);
         }
-        return this.clones.get(original);
+        return finishes.get(finish);
       };
       const next = Array.isArray(object.material) ? object.material.map(replace) : replace(object.material);
       if (next !== object.material) {

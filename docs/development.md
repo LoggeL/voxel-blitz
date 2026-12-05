@@ -170,6 +170,25 @@ case-insensitive, uppercase on the wire, and use
 code for the full invite URL. Escape, Close or clicking the backdrop returns to
 the lobby without disconnecting.
 
+On landscape phones and other short windows (600 px or wider, under 600 px
+tall) the lobby stays on one screen and the map preview sits beside the mission
+menus: each menu is a 44 px field with its caption inside, and only that menu
+column scrolls. Up to 1000 px wide the mission card also takes some width from
+the roster; long map, mode and operator names wrap there instead of being cut.
+`node tools/session-menu-design-test.mjs` checks that preview, room code and
+Start/Ready/Leave are on screen.
+
+The Operators card offers Overview, List and, in team modes, Teams views
+(`public/styles/lobby-roster.css`). Roster text is 11 px or larger, and the
+roster never nests two scroll areas: desktop and tablet scroll the list, short
+landscape scrolls the card, portrait phones scroll the page. On phones, name and
+ready state stack beside the 40 px menus (below 360 px the menus drop under the
+name). Above 900 px the Teams view keeps both teams side by side on screens at
+least 600 px tall: container queries on the roster card first drop the bots'
+constant AUTO-READY tag and then move the menus under the names. Narrower windows
+and phones list the teams below each other. `npm run lobby:large:browser` checks
+text size, row height, reachability and the side-by-side teams.
+
 Lobby passwords are case-sensitive, support up to 64 characters, and are
 checked by the server on every join, including invite links. The server keeps
 salted scrypt hashes in memory and never includes passwords in directory or

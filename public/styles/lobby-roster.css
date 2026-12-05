@@ -97,7 +97,7 @@
 #lobby .vb-lobby-brief p { padding-bottom: 4px; }
 
 /* Operators */
-#lobby .vb-roster-card { grid-area: roster; display: flex; flex-direction: column; overflow: hidden auto; }
+#lobby .vb-roster-card { grid-area: roster; display: flex; flex-direction: column; overflow: hidden auto; container: vb-roster / inline-size; }
 #lobby .vb-roster-card > * { flex-shrink: 0; }
 #lobby .vb-roster-header { flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin: 0; padding-bottom: 8px; }
 #lobby .vb-ready-count { font-size: 11px; letter-spacing: .035em; line-height: 1.5; }
@@ -110,31 +110,41 @@
 #lobby .vb-roster-view:disabled { opacity: .4; cursor: default; }
 #lobby .vb-roster-search { flex: 1 1 180px; min-width: 0; width: 100%; min-height: 40px; padding: 10px; margin: 0; border: 1px solid #697f9190; border-radius: 0; background: #09111b; color: #e8edf2; font: 13px/1.3 'Helvetica Neue',Arial,sans-serif; letter-spacing: 0; }
 #lobby .vb-roster-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; }
-#lobby .vb-roster-filters button { font-size: 10px; min-height: 32px; padding: 6px 10px; }
+#lobby .vb-roster-filters button { font-size: 11px; min-height: 32px; padding: 6px 9px; }
 #lobby .vb-roster-filters button[aria-pressed='true'] { border-color: #ffc34c; color: #ffc34c; background: #ffbe2f0d; }
 #lobby .vb-roster-results { margin-left: auto; color: #b0bfca; font: 11px/1.4 'Helvetica Neue',Arial,sans-serif; }
-#lobby .vb-roster-list { display: grid; grid-template-columns: minmax(0,1fr); align-content: start; flex: 1 1 0; max-height: none; min-height: 104px; gap: 6px; padding: 3px; margin-top: 12px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #8c9dad #0b131c; }
+/* Rows keep their content height: a capped list must scroll, never squeeze rows into each other. */
+#lobby .vb-roster-list { display: grid; grid-auto-rows: max-content; grid-template-columns: minmax(0,1fr); align-content: start; flex: 1 1 0; max-height: none; min-height: 104px; gap: 6px; padding: 3px; margin-top: 12px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #8c9dad #0b131c; }
 #lobby .vb-roster-item { position: relative; grid-template-columns: 28px minmax(0,1fr) auto; min-height: 50px; padding: 8px; gap: 8px; border-radius: 2px; }
 #lobby .vb-roster-item.is-self { border-color: #e6ae46; background: #bd842811; }
 #lobby .vb-roster-item:focus { outline: 2px solid #ffcf6a; outline-offset: 1px; }
 #lobby .vb-operator-icon { width: 24px; height: 29px; }
 #lobby .vb-roster-left { gap: 4px; }
 #lobby .vb-roster-name { width: 100%; font: 600 13px/1.3 'Helvetica Neue',Arial,sans-serif; letter-spacing: .01em; white-space: nowrap; }
-#lobby .vb-badge { padding: 1px 3px; font-size: 8px; letter-spacing: .03em; }
+/* Roster text never goes below 11 px. */
+#lobby .vb-badge { padding: 1px 4px; font-size: 11px; line-height: 1.25; letter-spacing: .02em; }
 #lobby .vb-roster-right { grid-column: auto; gap: 5px; justify-content: flex-end; }
-#lobby .vb-ready-pill { padding: 5px; font-size: 9px; letter-spacing: .02em; white-space: nowrap; }
-#lobby .vb-roster-ping { font-size: 10px; }
+#lobby .vb-roster-status { display: flex; align-items: center; gap: inherit; min-width: 0; }
+#lobby .vb-ready-pill { padding: 4px 5px; font-size: 11px; line-height: 1.25; letter-spacing: 0; white-space: nowrap; }
+#lobby .vb-roster-ping { font-size: 11px; }
+/* Bots are always ready: plain, legible text so human status pills stand out. */
+#lobby .vb-ready-pill.bot { color: #93a2b1; border-color: transparent; background: none; box-shadow: none; }
 #lobby .vb-team-select, #lobby .vb-bot-difficulty { font: 11px/1.2 'Helvetica Neue',Arial,sans-serif; max-width: 88px; padding: 5px; }
+/* List view: tags follow the name, so readable tags do not cost a visible row. */
+#lobby [data-view='list'] .vb-roster-item { padding-block: 6px; }
+#lobby [data-view='list'] .vb-roster-name { width: auto; max-width: 100%; }
 #lobby .vb-roster-compact, #lobby .vb-roster-inspect { display: none; }
 #lobby [data-view='overview'] .vb-roster-list { grid-template-columns: repeat(4,minmax(0,1fr)); }
-#lobby [data-view='overview'] .vb-roster-list { gap: 5px; }
-#lobby [data-view='overview'] .vb-roster-item { grid-template-columns: 24px minmax(0,1fr); grid-template-rows: auto auto; gap: 4px 7px; min-height: 52px; padding: 5px 7px; }
+/* Tight cards: the 11 px tag line on your own card must not cost a grid row. */
+#lobby [data-view='overview'] .vb-roster-list { gap: 4px; }
+#lobby [data-view='overview'] .vb-roster-item { grid-template-columns: 24px minmax(0,1fr); grid-template-rows: auto auto; gap: 2px 7px; min-height: 50px; padding: 4px 7px; }
+#lobby [data-view='overview'] .vb-roster-left { gap: 2px 4px; }
 #lobby [data-view='overview'] .vb-operator-icon { grid-row: 1/3; }
 #lobby [data-view='overview'] .vb-roster-name { font-size: 11px; }
 #lobby [data-view='overview'] .vb-roster-right, #lobby [data-view='overview'] .vb-badge-bot { display: none; }
-#lobby [data-view='overview'] .vb-roster-compact { display: flex; grid-column: 2; align-items: center; flex-wrap: wrap; gap: 4px 6px; font: 9px/1.25 'Helvetica Neue',Arial,sans-serif; color: #a5b6c7; }
-#lobby .vb-roster-compact .vb-team-label { font-size: 9px; }
-#lobby .vb-compact-status { margin-left: auto; font-size: 8px; letter-spacing: .02em; }
+#lobby [data-view='overview'] .vb-roster-compact { display: flex; grid-column: 2; align-items: center; flex-wrap: wrap; gap: 3px 5px; font: 11px/1.25 'Helvetica Neue',Arial,sans-serif; color: #a5b6c7; }
+#lobby .vb-roster-compact .vb-team-label { font-size: 11px; }
+#lobby .vb-compact-status { margin-left: auto; font-size: 11px; letter-spacing: 0; }
 #lobby .vb-compact-status.waiting { color: #ffcd65; }
 #lobby .vb-compact-status.ready { color: #9adf80; }
 #lobby [data-view='overview'] .vb-roster-inspect { display: block; position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; cursor: pointer; }
@@ -148,9 +158,9 @@
 #lobby [data-view='teams'] .vb-roster-right { grid-column: auto; justify-content: flex-end; flex-wrap: nowrap; gap: 3px; }
 #lobby [data-view='teams'] .vb-badge { display: none; }
 #lobby [data-view='teams'] .vb-operator-icon { width: 18px; height: 22px; }
-#lobby [data-view='teams'] .vb-roster-name { font-size: 10px; }
-#lobby [data-view='teams'] .vb-ready-pill { font-size: 8px; padding: 3px; }
-#lobby [data-view='teams'] .vb-team-select, #lobby [data-view='teams'] .vb-bot-difficulty { min-height: 24px; max-width: 65px; padding: 2px; font-size: 10px; }
+#lobby [data-view='teams'] .vb-roster-name { font-size: 11px; }
+#lobby [data-view='teams'] .vb-ready-pill { padding: 3px 4px; }
+#lobby [data-view='teams'] .vb-team-select, #lobby [data-view='teams'] .vb-bot-difficulty { min-height: 24px; max-width: 68px; padding: 2px; font-size: 11px; }
 #lobby .vb-roster-empty { color: #bcc8d3; grid-column: 1/-1; padding: 20px 8px; font: 13px/1.5 'Helvetica Neue',Arial,sans-serif; }
 #lobby .vb-lobby-team-hint { margin-top: 6px; font-size: 11px; text-transform: none; letter-spacing: 0; }
 
@@ -202,13 +212,13 @@
   #lobby .vb-roster-filters { margin-top: 6px; }
   #lobby .vb-roster-filters button { min-height: 30px; padding-block: 5px; }
   #lobby .vb-roster-list { margin-top: 6px; gap: 5px; }
-  #lobby [data-view='overview'] .vb-roster-item { min-height: 52px; padding-block: 5px; }
   #lobby .vb-lobby-actions { padding-block: 8px; }
   #lobby .vb-lobby-actions .vb-btn { min-height: 46px; padding-block: 9px; font-size: 22px; }
 }
 
 /* ---------- short landscape (phones on their side, squat windows) ----------
-   Still one screen: slim header, two columns that scroll, 44 px actions. */
+   Still one screen: slim header, map preview beside the menus, menu column and
+   roster scroll, 44 px actions. docs/design/wave-2026-12-05/menus-1-mappreview/ */
 @media (min-width: 600px) and (max-height: 599px) {
   #lobby .vb-brand-rail { flex-wrap: nowrap; gap: 12px; padding: 2px max(12px,env(safe-area-inset-right)) 2px max(12px,env(safe-area-inset-left)); }
   #lobby .vb-brand-lockup { gap: 7px; font-size: 19px; }
@@ -230,22 +240,44 @@
   #lobby .vb-invite-row { align-self: center; grid-template-columns: minmax(0,1fr) auto auto; gap: 6px; }
   #lobby .vb-invite-input { grid-column: auto; min-height: 44px; }
   #lobby .vb-btn-copy { min-height: 44px; padding-inline: 10px; }
-  #lobby .vb-lobby-meta-card, #lobby .vb-roster-card { overscroll-behavior: contain; scrollbar-width: thin; }
+  #lobby .vb-roster-card { overscroll-behavior: contain; scrollbar-width: thin; }
   #lobby .vb-lobby-meta-card::before, #lobby .vb-lobby-meta-card::after, #lobby .vb-roster-card::before, #lobby .vb-roster-card::after { display: none; }
-  #lobby .vb-lobby-meta-header, #lobby .vb-lobby-mission-frame, #lobby .vb-roster-summary { display: none; }
-  #lobby .vb-lobby-settings { flex: none; overflow: visible; row-gap: 6px; }
-  #lobby .vb-lobby-settings [data-field] { display: grid; grid-column: 1 / -1; grid-template-columns: 74px minmax(0,1fr); align-items: center; column-gap: 8px; }
-  #lobby .vb-lobby-settings [data-field][hidden] { display: none; }
-  /* Map and rules names are long: give those menus the whole column, label above. */
-  #lobby .vb-lobby-settings :is([data-field='map'],[data-field='conquestVariant']):not([hidden]) { grid-template-columns: minmax(0,1fr); row-gap: 3px; }
-  #lobby .vb-lobby-settings [data-field] .vb-label { margin: 0; font-size: 10px; letter-spacing: .04em; }
-  #lobby .vb-lobby-settings [data-field] .vb-field-desc { grid-column: 1 / -1; }
-  #lobby .vb-select { min-height: 40px; font-size: 12px; }
+  #lobby .vb-lobby-meta-header, #lobby .vb-roster-summary { display: none; }
+  /* The map preview sits beside the menus, so it costs width instead of height.
+     Only the menu column scrolls; the preview stays put. */
+  #lobby .vb-lobby-meta-card { flex-direction: row; gap: 8px; padding: 7px; overflow: hidden; }
+  #lobby .vb-lobby-mission-frame { flex: 1 1 0; min-width: 0; min-height: 0; max-height: none; margin: 0; }
+  /* A small preview needs more light than the large desktop one to stay readable. */
+  #lobby .vb-lobby-mission-frame img { filter: brightness(.86) saturate(.92) contrast(1.08); }
+  #lobby .vb-lobby-chips-row { max-width: 100%; padding: 4px 11px 5px 7px; }
+  /* Long names wrap on the narrow plate instead of being cut. The base right padding
+     stays: without it the italic map name loses the edge of its last letter. */
+  #lobby .vb-lobby-chip .vb-chip-val { white-space: normal; text-wrap: balance; }
+  #lobby .vb-lobby-map-chip .vb-chip-val { font-size: 15px; letter-spacing: .02em; }
+  #lobby .vb-lobby-mode-chip .vb-chip-val { font-size: 10px; letter-spacing: .02em; }
+  /* On the narrowest cards a point less keeps names like HARBOR · LARGE on one line. */
+  @container (max-width: 310px) {
+    #lobby .vb-lobby-map-chip .vb-chip-val { font-size: 14px; }
+  }
+  /* 3 px of bleed keeps the menus' focus rings inside the scroller. */
+  #lobby .vb-lobby-settings { flex: 0 0 clamp(172px,52%,248px); margin: -3px; padding: 3px; row-gap: 4px; overscroll-behavior: contain; }
+  /* One 44 px field per menu with its caption inside. */
+  #lobby .vb-lobby-settings [data-field] { position: relative; grid-column: 1 / -1; }
+  #lobby .vb-lobby-settings [data-field] .vb-label { position: absolute; z-index: 1; top: 6px; left: 7px; margin: 0; color: #93a6b8; font-size: 10px; line-height: 1; letter-spacing: .04em; pointer-events: none; }
+  /* Condensed values: long map and mode names have to fit half a card. */
+  #lobby .vb-lobby-settings .vb-select { min-height: 44px; padding: 17px 14px 4px 6px; font: 600 12px/1.2 'Avenir Next Condensed','Roboto Condensed',sans-serif-condensed,'Arial Narrow',sans-serif; letter-spacing: -.015em; background: #070c12 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M.7.7 4 4l3.3-3.3' stroke='%23ffc34c' stroke-width='1.4' fill='none'/%3E%3C/svg%3E") no-repeat right 5px center; }
+  #lobby .vb-lobby-settings .vb-select:disabled { background-image: none; padding-right: 8px; }
+  #lobby .vb-lobby-settings .vb-field-desc { font-size: 11px; line-height: 1.4; }
+  #lobby .vb-lobby-settings [data-field] .vb-field-desc { margin-top: 4px; }
+  #lobby .vb-map-capacity { padding: 5px 7px; font: 600 11px/1.3 'Avenir Next Condensed','Roboto Condensed',sans-serif-condensed,'Arial Narrow',sans-serif; letter-spacing: 0; }
+  #lobby .vb-lobby-brief p { margin: 0; }
   #lobby .vb-roster-header { padding-bottom: 5px; }
   #lobby .vb-roster-header .vb-label { font-size: 17px; }
-  #lobby .vb-roster-views { flex-basis: 200px; }
-  #lobby .vb-roster-search { flex-basis: 120px; }
+  #lobby .vb-roster-views { flex-basis: 170px; }
+  #lobby .vb-roster-search { flex-basis: 80px; }
   #lobby .vb-roster-view, #lobby .vb-roster-search { min-height: 40px; padding-block: 6px; }
+  #lobby .vb-roster-view { padding-inline: 6px; }
+  #lobby .vb-roster-search { padding-inline: 8px; text-overflow: ellipsis; }
   #lobby .vb-roster-filters { margin-top: 6px; }
   #lobby .vb-roster-filters button { min-height: 36px; padding-inline: 8px; }
   #lobby .vb-roster-list { flex: none; min-height: 0; overflow: visible; margin-top: 6px; }
@@ -254,9 +286,29 @@
   #lobby [data-view='teams'] .vb-roster-list { grid-template-columns: minmax(0,1fr); }
   #lobby .vb-roster-team h4 { position: static; }
   #lobby .vb-team-select, #lobby .vb-bot-difficulty { min-height: 40px; }
+  /* A long name wraps rather than losing the bot number. */
+  #lobby .vb-roster-card .vb-roster-name { white-space: normal; overflow-wrap: break-word; }
+  /* Slim cards (640-667 px phones, or wider ones with side notches): a smaller
+     portrait keeps Overview names on one line. Measured on the card, not the window. */
+  @container vb-roster (max-width: 300px) {
+    #lobby [data-view='overview'] .vb-roster-item { grid-template-columns: 18px minmax(0,1fr); gap: 2px 5px; padding-inline: 5px; }
+    #lobby [data-view='overview'] .vb-operator-icon { width: 18px; height: 22px; }
+  }
   #lobby .vb-lobby-actions { gap: 10px; padding: 5px 10px max(5px,env(safe-area-inset-bottom)); }
   #lobby .vb-lobby-actions .vb-btn { min-width: 120px; min-height: 44px; padding: 8px 16px; font-size: 19px; }
   #lobby .vb-lobby-actions .vb-btn-start { min-width: 180px; }
+}
+
+/* Phones: the mission card borrows width from the roster for the preview, while
+   the invite strip above keeps its own so the link stays selectable. */
+@media (min-width: 600px) and (max-width: 1000px) and (max-height: 599px) {
+  #lobby .vb-lobby-panel { grid-template-columns: minmax(0,1fr) minmax(0,.2fr) minmax(0,1.15fr); grid-template-areas: 'title invite invite' 'mission mission roster' 'actions actions actions'; }
+  /* The slimmer roster keeps its count and filters on one line each, so the first operators stay in view. */
+  #lobby .vb-ready-count { font-family: 'Avenir Next Condensed','Roboto Condensed',sans-serif-condensed,'Arial Narrow',sans-serif; letter-spacing: .02em; }
+  #lobby .vb-roster-filters { gap: 4px; }
+  #lobby .vb-roster-filters button { flex: 1 1 auto; padding-inline: 3px; letter-spacing: 0; }
+  /* Unfiltered, the count repeats the ALL chip: keep it for screen readers only. */
+  #lobby .vb-roster-card:has(.vb-roster-search:placeholder-shown) .vb-roster-filters:has(> button:first-child[aria-pressed='true']) .vb-roster-results { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
 /* Narrowest landscape phones: smaller code and buttons keep the link selectable. */
@@ -264,16 +316,13 @@
   #lobby .vb-lobby-invite-card { gap: 0 6px; padding-inline: 12px 8px; }
   #lobby .vb-lobby-code-val { padding-inline: 6px 4px; font-size: 18px; letter-spacing: .12em; }
   #lobby .vb-btn-copy { padding-inline: 6px; font-size: 10px; letter-spacing: .04em; }
-  #lobby .vb-lobby-settings [data-field] { grid-template-columns: 58px minmax(0,1fr); column-gap: 6px; }
-  #lobby .vb-select { padding-left: 8px; padding-right: 20px; font-size: 11px; letter-spacing: 0; }
-  /* The longest mode names need the whole column here. */
-  #lobby .vb-lobby-settings [data-field='gameMode']:not([hidden]) { grid-template-columns: minmax(0,1fr); row-gap: 3px; }
 }
 
 /* ---------- portrait phones and narrow windows ----------
    The page scrolls; title and room code lead, actions stay stuck to the bottom. */
 @media (max-width: 599px), (max-width: 760px) and (min-height: 600px) {
-  #lobby .vb-menu-shell { height: auto; min-height: 100%; }
+  /* flex-start: a stretched shell stays one screen high and drops the build tag onto the roster. */
+  #lobby .vb-menu-shell { align-self: flex-start; height: auto; min-height: 100%; }
   #lobby .vb-brand-rail { flex-wrap: wrap; gap: 8px 12px; padding: 8px 14px; }
   #lobby .vb-brand-lockup { font-size: 24px; }
   #lobby .vb-brand-context { display: none; }
@@ -299,14 +348,16 @@
   #lobby .vb-lobby-meta-header .vb-label, #lobby .vb-roster-header .vb-label { font-size: 22px; }
   #lobby .vb-lobby-mission-frame { flex: none; width: 100%; aspect-ratio: 2.6; min-height: 0; }
   #lobby .vb-lobby-settings { flex: none; overflow: visible; }
-  #lobby .vb-roster-list { flex: none; max-height: 460px; min-height: 0; }
+  /* One scroller on phones: the page. A boxed list hid the second team. */
+  #lobby .vb-roster-list { flex: none; max-height: none; min-height: 0; overflow: visible; overscroll-behavior: auto; }
+  #lobby .vb-roster-team h4 { top: 0; }
   #lobby .vb-roster-views { flex-basis: 100%; }
   #lobby .vb-roster-view, #lobby .vb-roster-search { min-height: 40px; }
   #lobby .vb-roster-filters button { min-height: 40px; }
   #lobby .vb-roster-name { font-size: 12px; }
   #lobby .vb-team-select, #lobby .vb-bot-difficulty { min-height: 40px; }
-  #lobby [data-view='teams'] .vb-roster-item { grid-template-columns: 24px minmax(0,1fr); padding: 8px; }
-  #lobby [data-view='teams'] .vb-roster-right { grid-column: 2; justify-content: flex-start; flex-wrap: wrap; }
+  /* Single team column: one line per operator, so the second team is closer. */
+  #lobby [data-view='teams'] .vb-roster-item { padding: 4px 6px; }
   #lobby [data-view='teams'] .vb-roster-name { font-size: 12px; }
   #lobby [data-view='teams'] .vb-team-select, #lobby [data-view='teams'] .vb-bot-difficulty { min-height: 40px; max-width: 88px; font-size: 11px; }
   #lobby .vb-lobby-actions { flex-wrap: wrap; gap: 8px; padding: 10px 10px max(10px,env(safe-area-inset-bottom)); }
@@ -317,7 +368,69 @@
   #lobby #lobby-status:empty { display: none; }
   #lobby .vb-lobby-waiting-hint { order: -1; flex: 1 0 100%; padding: 6px 8px; }
 }
+/* ---------- narrow roster card on desktop and tablet ----------
+   Both teams stay side by side, so the rows give way instead of the columns. */
+@media (min-width: 901px) and (min-height: 600px) {
+  /* Under 340 px a column: bots drop the constant AUTO-READY tag, humans put their controls under the name. */
+  @container vb-roster (max-width: 691px) {
+    #lobby [data-view='teams'] .vb-roster-item.is-bot .vb-roster-status { display: none; }
+    #lobby [data-view='teams'] .vb-roster-item:not(.is-bot) { grid-template-columns: 18px minmax(0,1fr); gap: 2px 5px; }
+    #lobby [data-view='teams'] .vb-roster-item:not(.is-bot) .vb-operator-icon { grid-row: 1 / 3; }
+    /* Wraps so a long "Measuring..." ping never leaves the row. */
+    #lobby [data-view='teams'] .vb-roster-item:not(.is-bot) .vb-roster-right { grid-column: 2; justify-content: flex-start; flex-wrap: wrap; }
+  }
+  /* Under 270 px a column (1024 px tablets): bots put their menus under the name too. */
+  @container vb-roster (max-width: 559px) {
+    #lobby [data-view='teams'] .vb-roster-item.is-bot { grid-template-columns: 18px minmax(0,1fr); gap: 2px 5px; }
+    #lobby [data-view='teams'] .vb-roster-item.is-bot .vb-operator-icon { grid-row: 1 / 3; }
+    #lobby [data-view='teams'] .vb-roster-item.is-bot .vb-roster-right { grid-column: 2; justify-content: flex-start; }
+  }
+  /* Three Overview cards would cut the bot names. */
+  @container vb-roster (max-width: 449px) {
+    #lobby [data-view='overview'] .vb-roster-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  }
+}
+/* Slimmest two-card window (761-800 px): the bot names need the AUTO-READY space. */
+@media (min-width: 761px) and (max-width: 900px) and (min-height: 600px) {
+  @container vb-roster (max-width: 379px) {
+    #lobby [data-view='teams'] .vb-roster-item.is-bot .vb-roster-status { display: none; }
+  }
+}
+/* Narrow windows and tablets, List view: menus beside the name instead of a second 100 px row. */
+@media (min-width: 600px) and (max-width: 1200px) and (min-height: 600px) {
+  #lobby [data-view='list'] .vb-roster-item { grid-template-columns: 24px minmax(0,1fr) auto auto; grid-template-rows: auto auto; align-content: center; align-items: center; gap: 2px 8px; min-height: 52px; padding-block: 5px; }
+  #lobby [data-view='list'] .vb-operator-icon { grid-column: 1; grid-row: 1 / 3; }
+  #lobby [data-view='list'] .vb-roster-left { grid-column: 2; grid-row: 1; }
+  #lobby [data-view='list'] .vb-badge-bot { display: none; }
+  #lobby [data-view='list'] .vb-roster-right { display: contents; }
+  #lobby [data-view='list'] .vb-roster-status { grid-column: 2; grid-row: 2; flex-wrap: wrap; gap: 2px 6px; }
+  #lobby [data-view='list'] .vb-roster-right > :is(.vb-bot-difficulty,.vb-bot-difficulty-label) { grid-column: 3; grid-row: 1 / 3; }
+  #lobby [data-view='list'] .vb-roster-right > :is(.vb-team-select,.vb-team-label) { grid-column: 4; grid-row: 1 / 3; }
+  #lobby [data-view='list'] .vb-roster-right > select { width: 78px; padding-inline: 3px; }
+}
+/* ---------- phones, both ways up: one compact row per operator ----------
+   Name and status stack on the left; the 40 px menus sit beside them. */
+@media (max-width: 599px), (max-height: 599px) {
+  #lobby :is([data-view='teams'],[data-view='list']) .vb-roster-item { grid-template-columns: 18px minmax(0,1fr) auto auto; grid-template-rows: auto auto; align-content: center; align-items: center; gap: 2px 6px; min-height: 52px; padding: 5px 6px; }
+  #lobby :is([data-view='teams'],[data-view='list']) .vb-operator-icon { grid-column: 1; grid-row: 1 / 3; width: 18px; height: 22px; }
+  #lobby :is([data-view='teams'],[data-view='list']) .vb-roster-left { grid-column: 2; grid-row: 1; flex-wrap: wrap; gap: 2px 4px; }
+  #lobby :is([data-view='teams'],[data-view='list']) .vb-roster-name { width: auto; max-width: 100%; font-size: 12px; }
+  #lobby [data-view='list'] .vb-badge-bot { display: none; }
+  #lobby :is([data-view='teams'],[data-view='list']) .vb-roster-right { display: contents; }
+  #lobby :is([data-view='teams'],[data-view='list']) .vb-roster-status { grid-column: 2; grid-row: 2; flex-wrap: wrap; gap: 2px 5px; }
+  #lobby :is([data-view='teams'],[data-view='list']) .vb-ready-pill.bot { padding-inline: 0; border-width: 0; }
+  #lobby :is([data-view='teams'],[data-view='list']) .vb-roster-right > :is(.vb-bot-difficulty,.vb-bot-difficulty-label) { grid-column: 3; grid-row: 1 / 3; }
+  #lobby :is([data-view='teams'],[data-view='list']) .vb-roster-right > :is(.vb-team-select,.vb-team-label) { grid-column: 4; grid-row: 1 / 3; }
+  #lobby :is([data-view='teams'],[data-view='list']) .vb-roster-right > select { width: 72px; max-width: 72px; min-height: 40px; padding: 2px; font-size: 11px; }
+}
 @media (max-width: 359px) {
+  #lobby [data-view='overview'] .vb-roster-item { grid-template-columns: 18px minmax(0,1fr); gap: 2px 5px; padding-inline: 5px; }
+  #lobby [data-view='overview'] .vb-operator-icon { width: 18px; height: 22px; }
+  #lobby [data-view='overview'] .vb-roster-name { white-space: normal; overflow-wrap: anywhere; }
+  /* Narrowest phones: the menus drop under the name so it stays readable. */
+  #lobby :is([data-view='teams'],[data-view='list']) .vb-roster-left { grid-column: 2 / -1; }
+  #lobby :is([data-view='teams'],[data-view='list']) .vb-roster-right > :is(select,.vb-bot-difficulty-label,.vb-team-label) { grid-row: 2; }
+  #lobby :is([data-view='teams'],[data-view='list']) .vb-roster-right > select { width: 66px; max-width: 66px; }
   #lobby .vb-brand-lockup { font-size: 20px; }
   #lobby .vb-brand-rail > .vb-music-control { width: 128px; }
   #lobby .vb-lobby-actions { gap: 6px; padding-inline: 7px; }

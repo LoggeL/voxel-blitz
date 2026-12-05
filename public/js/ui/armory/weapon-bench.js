@@ -3,6 +3,7 @@ import { OPTICS, GRIPS, COUNTERS, ATTACHMENT_SLOTS, normalizeAttachments, normal
 import { HANDLING_LIMITS, weaponTurnProfile } from '../../../../shared/weapon-handling.js';
 import { PROGRESSION_TREE, MASTERY_TIERS, careerItemState, masteryTracks, treeNode } from '../../../../shared/career.js';
 import { WEAPON_NAMES, weaponImagePath } from '../hud-support.js';
+import { art, standardItem } from './inspector.js';
 
 /** Save-on-select: the last choice inside this window wins. */
 export const BENCH_SAVE_DELAY = 250;
@@ -246,7 +247,7 @@ export class WeaponBench {
     return { section, list };
   }
 
-  option(list, key, name, detail, { pressed, state, chip, chipGlyph, locked, fresh = null, seenChip = '' }) {
+  option(list, key, name, detail, { pressed, state, chip, chipGlyph, locked, fresh = null, seenChip = '', picture = null }) {
     const button = el('button', list, '', 'vb-bench-option');
     button.type = 'button';
     button.dataset.focusKey = key;
@@ -254,6 +255,11 @@ export class WeaponBench {
     button.setAttribute('aria-pressed', String(!!pressed));
     if (locked) { button.dataset.locked = 'true'; button.setAttribute('aria-disabled', 'true'); }
     if (this.busy.has(key)) button.setAttribute('aria-busy', 'true');
+    // Skin cards lead with the render; decorative, the name beside it says which finish it is.
+    if (picture) {
+      button.dataset.picture = 'true';
+      art(button, picture, 'card', 'vb-bench-option-art');
+    }
     el('span', button, name, 'vb-bench-option-name');
     if (detail) el('span', button, detail, 'vb-bench-option-detail');
     const setChip = (text, name) => {
@@ -289,7 +295,7 @@ export class WeaponBench {
     const current = this.skin(weapon);
     const standard = this.option(list, 'skin:standard', 'Standard', 'Factory finish.', {
       pressed: current === 'standard', state: current === 'standard' ? 'equipped' : 'owned',
-      chip: current === 'standard' ? 'EQUIPPED' : '', chipGlyph: 'check' });
+      chip: current === 'standard' ? 'EQUIPPED' : '', chipGlyph: 'check', picture: standardItem('weaponSkin', weapon) });
     standard.dataset.skinOption = 'standard';
     standard.addEventListener('click', () => this.chooseSkin('standard', standard));
     for (const item of skins) {
@@ -298,7 +304,8 @@ export class WeaponBench {
       const button = this.option(list, `skin:${item.id}`, item.name, item.detail, {
         pressed: state.status === 'equipped', state: state.status, locked: !open,
         chip: state.status === 'equipped' ? 'EQUIPPED' : open ? 'UNLOCKED' : lockChip(item, state),
-        chipGlyph: open ? 'check' : 'lock', fresh: open && this.host?.isNew?.(item.id) ? item.id : null, seenChip: 'UNLOCKED' });
+        chipGlyph: open ? 'check' : 'lock', fresh: open && this.host?.isNew?.(item.id) ? item.id : null, seenChip: 'UNLOCKED',
+        picture: item });
       button.dataset.skinOption = item.id;
       button.addEventListener('click', () => this.chooseSkin(item.id, button));
     }
