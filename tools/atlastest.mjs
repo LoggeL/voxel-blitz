@@ -435,7 +435,7 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
     dust2: '7efc9f29',
     killhouse: '629dc11d',
     minecraft_b5: '5516e8c9',
-    waterworld: 'dab98505',
+    waterworld: '2e8cdeee',
     causeway: 'f08f6181',
     bikini_bottom: 'c8eada2b',
   };

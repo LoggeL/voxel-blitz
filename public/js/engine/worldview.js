@@ -316,7 +316,10 @@ export class WorldView {
 
     this.mapDetails = meta?.id === 'nuketown' ? buildNuketownDetails()
       : meta?.id === 'minecraft_b5' ? buildMinecraftB5Details(meta, this.atlas)
-        : meta?.id === 'waterworld' ? buildWaterworldDetails(meta)
+        : meta?.id === 'waterworld' ? buildWaterworldDetails(meta, {
+          getBlock: visualBlock, getBlockDamage: visualDamage, chunkStore: this.chunkStore,
+          lightUniforms: this.lightUniforms, dimensions, tier: graphics.tier,
+        })
           : meta?.id === 'bikini_bottom' ? buildBikiniBottomDetails(meta, visualBlock)
             : meta?.id === 'depot' ? buildDepotDetails(visualBlock, { lightUniforms: this.lightUniforms, tier: graphics.tier }) : null;
     if (this.mapDetails) this.scene.add(this.mapDetails.group);

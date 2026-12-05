@@ -17,7 +17,7 @@ external assets, compositing or retouching is included in these previews.
 | dust2 | `dust2.webp` | `.artifacts/map-renders/dust2-hero.png` |
 | killhouse | `killhouse-range.webp` | `.artifacts/map-rich-pass/killhouse-control-yard.png` |
 | minecraft_b5 | `minecraft-b5.webp` | `.artifacts/map-renders/minecraft_b5-hero.png` (2026-09-14, `node tools/render-map-scenes.mjs --map minecraft_b5`) |
-| waterworld | `waterworld.webp` | `.artifacts/map-renders/waterworld-hero.png` (2026-09-15, `node tools/render-map-scenes.mjs --map waterworld`) |
+| waterworld | `waterworld.webp` | `capture.html?map=waterworld&quality=high` at 1600x800, camera (58, 13.5, 104) looking at (98, 13, 62), field of view 68 (2026-12-05, after the dressing pass; `cwebp -q 82 -metadata none`) |
 | reactor | `reactor-preview.webp` | `.artifacts/map-renders/reactor-hero.png` (2026-09-22, `node tools/render-map-scenes.mjs --map reactor`; re-rendered after the staged Bastion layout, objective pads and route strips) |
 | causeway | `causeway.webp` | `.artifacts/map-renders/causeway-hero.png` (2026-09-22, `node tools/render-map-scenes.mjs --map causeway`; low shot west along the corridor from the east gate after the rock faces were skinned in stone strata) |
 | bikini_bottom | `bikini-bottom.webp` | `.artifacts/map-renders/bikini_bottom-hero.png` (2026-09-22, `node tools/render-map-scenes.mjs --map bikini_bottom`; `cwebp -q 82 -metadata none`) |

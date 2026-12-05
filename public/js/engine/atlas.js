@@ -82,6 +82,10 @@ export const TILE = {
   QUAY_STAIN: 130, QUAY_LINE: 131, QUAY_SOFFIT: 132,
   // Translucent roof lights: the weathered sheet, and daylight through it from below.
   ROOFLIGHT: 133, ROOFLIGHT_GLOW: 134,
+  // Leith Waterworld's per-map remaps (150 up leaves room for other maps).
+  WW_STEEL: 150, WW_CLADDING: 151, WW_MOSAIC: 152, WW_DECK: 153, WW_CERAMIC: 154,
+  WW_SLIDE_BLUE: 155, WW_SLIDE_YELLOW: 156, WW_RENDER: 157, WW_GLASS: 158,
+  WW_PALM_BARK: 159, WW_PALM_TOP: 160, WW_PLANTER: 161, WW_KIOSK: 162, WW_MATS: 163, WW_COUNTER: 164,
 };
 
 /** Deterministic integer wobble -> 0..k-1. The atlas' only "randomness". */
@@ -919,6 +923,76 @@ function slidePlastic(base, x, y, salt) {
   return dustColor(base, highlight + dustGrain(x, y >> 2, salt, 5) - 2);
 }
 
+// Waterworld's own finishes: soft grout and low grain, so large walls, decks
+// and basins read as smooth surfaces rather than a grid of noisy cubes.
+const wwShade = (x, y, salt, range) => dustGrain(x, y, salt, range) - (range >> 1);
+/** White painted structural steel: a top catch-light and a soft underside. */
+function wwSteel(x, y) {
+  const light = y === 0 ? 14 : y === 15 ? -30 : y === 14 ? -14 : 0;
+  return dustColor([218, 226, 232], light + wwShade(x >> 2, y >> 2, 241, 3));
+}
+/** Powder-coated wall and roof panels, two courses per block. */
+function wwCladding(x, y) {
+  if (y === 7 || y === 15) return dustColor([190, 202, 208], wwShade(x >> 2, y, 242, 3));
+  const light = y === 0 || y === 8 ? 8 : 0;
+  return dustColor(x === 0 ? [205, 215, 220] : [214, 223, 227], light + wwShade(x >> 2, y >> 2, 243, 3));
+}
+/** Glass mosaic: four small tiles per metre in close blues. */
+function wwMosaic(x, y) {
+  if ((x & 3) === 3 || (y & 3) === 3) return dustColor([102, 174, 204], wwShade(x, y, 244, 3));
+  const tones = [[62, 150, 192], [68, 156, 196], [74, 162, 200], [80, 168, 204]];
+  return dustColor(tones[dustGrain(x >> 2, y >> 2, 245, 4)], (x & 3) === 0 || (y & 3) === 0 ? 5 : 0);
+}
+/** Pale non-slip deck tiles with a quiet joint. */
+function wwDeck(x, y) {
+  if ((x & 7) === 7 || (y & 7) === 7) return dustColor([194, 202, 200], wwShade(x, y, 246, 3));
+  return dustColor([216, 221, 217], wwShade(x >> 3, y >> 3, 247, 7) + wwShade(x >> 1, y >> 1, 248, 5));
+}
+/** Warm sand ceramic of the foyer and changing rooms. */
+function wwCeramic(x, y) {
+  if ((x & 7) === 7 || (y & 7) === 7) return dustColor([188, 176, 155], wwShade(x, y, 249, 3));
+  return dustColor([201, 190, 168], wwShade(x >> 3, y >> 3, 250, 7) + wwShade(x >> 1, y >> 1, 251, 3));
+}
+/** Moulded flume plastic: one even colour with a faint moulded rib. */
+const wwFlume = (base, salt) => (x, y) => dustColor(base, (y === 2 || y === 3 ? 12 : y === 15 ? -12 : 0) + wwShade(x >> 3, y >> 3, salt, 3));
+/** Warm painted render on the masonry walls. */
+function wwRender(x, y) {
+  return dustColor([222, 207, 180], wwShade(x >> 2, y >> 2, 252, 5) + wwShade(x, y, 253, 3));
+}
+/** Clear hall glazing: a faint pane with a thin glazing bar on two edges. */
+function wwGlass(x, y) {
+  if (x === 0 || y === 0) return [232, 244, 248, 190];
+  return [186, 226, 242, 62];
+}
+function wwPalmBark(x, y) {
+  const ring = (y + (dustGrain(x >> 2, y >> 2, 254, 2))) % 4;
+  return dustColor(ring === 3 ? [108, 78, 50] : ring === 0 ? [164, 124, 82] : [142, 104, 68], wwShade(x, y >> 1, 255, 9));
+}
+function wwPalmTop(x, y) {
+  const d = Math.hypot(x - 7.5, y - 7.5);
+  return dustColor((d | 0) % 3 === 0 ? [138, 104, 66] : [176, 140, 96], wwShade(x, y, 256, 7));
+}
+function wwPlanter(x, y) {
+  if (y < 3) return dustColor([206, 128, 90], y === 0 ? 14 : y === 2 ? -22 : 0);
+  return dustColor([184, 104, 72], wwShade(x >> 2, y >> 2, 257, 7));
+}
+function wwKiosk(x, y) {
+  return dustColor((x & 3) === 3 ? [150, 108, 68] : [198, 150, 98], wwShade(x >> 2, y >> 3, 258, 11));
+}
+/** A stack of foam float mats, one colour per layer. */
+function wwMats(x, y) {
+  if ((y & 3) === 3) return dustColor([60, 70, 82], 0);
+  const layers = [[34, 146, 208], [240, 184, 42], [222, 84, 66], [66, 170, 112]];
+  return dustColor(layers[y >> 2], (y & 3) === 0 ? 18 : wwShade(x >> 2, y, 259, 5));
+}
+
+/** The foyer reception counter: glossy white front, teal kick band. */
+function wwCounter(x, y) {
+  if (y < 2) return dustColor([244, 248, 247], y === 0 ? 6 : -4);
+  if (y > 11) return dustColor([24, 128, 150], y === 12 ? 22 : 0);
+  return dustColor(x === 0 ? [208, 222, 224] : [228, 236, 236], wwShade(x >> 2, y >> 2, 262, 3));
+}
+
 // Bikini Bottom: flat cartoon colours with few grain levels, like the
 // Waterworld finishes. Flecks, pits and chips come from a pure pixel hash.
 const bbHash = (x, y, salt) => dustGrain(x, y, salt, 1000) / 1000;
@@ -1383,6 +1457,21 @@ export const TILE_PAINTERS = Object.freeze({
   [TILE.BASALT]: basalt,
   [TILE.ASH_PAVING]: ashPaving,
   [TILE.BASALT_COLUMN]: basaltColumn,
+  [TILE.WW_STEEL]: wwSteel,
+  [TILE.WW_CLADDING]: wwCladding,
+  [TILE.WW_MOSAIC]: wwMosaic,
+  [TILE.WW_DECK]: wwDeck,
+  [TILE.WW_CERAMIC]: wwCeramic,
+  [TILE.WW_SLIDE_BLUE]: wwFlume([30, 148, 224], 260),
+  [TILE.WW_SLIDE_YELLOW]: wwFlume([248, 194, 36], 261),
+  [TILE.WW_RENDER]: wwRender,
+  [TILE.WW_GLASS]: wwGlass,
+  [TILE.WW_PALM_BARK]: wwPalmBark,
+  [TILE.WW_PALM_TOP]: wwPalmTop,
+  [TILE.WW_PLANTER]: wwPlanter,
+  [TILE.WW_KIOSK]: wwKiosk,
+  [TILE.WW_MATS]: wwMats,
+  [TILE.WW_COUNTER]: wwCounter,
 });
 
 // ------------------------------------------------------------- face mapping
@@ -1581,6 +1670,20 @@ export const MAP_SURFACES = Object.freeze({
     remap: Object.freeze({ [TILE.GRASS_TOP]: TILE.MEADOW_TOP, [TILE.GRASS_SIDE]: TILE.MEADOW_SIDE, [TILE.LEAVES]: TILE.FRONTIER_LEAVES }),
     boundary: false, pilasterEvery: 0,
   }),
+  // Leith Waterworld: white hall steel, powder-coated cladding, warm render,
+  // glass mosaic basins, pale deck tiles, smooth flume plastic, clear glazing
+  // and the reception counter (PALE). The wood, brick, plank and accent blocks
+  // only occur in its cover pieces (shared/world/waterworld-dressing.js).
+  waterworld: Object.freeze({
+    remap: Object.freeze({
+      [TILE.METAL]: TILE.WW_STEEL, [TILE.POOL_PANEL]: TILE.WW_CLADDING, [TILE.CONCRETE]: TILE.WW_RENDER,
+      [TILE.POOL_TILE_BLUE]: TILE.WW_MOSAIC, [TILE.POOL_TILE_WHITE]: TILE.WW_DECK, [TILE.POOL_FLOOR]: TILE.WW_CERAMIC,
+      [TILE.SLIDE_BLUE]: TILE.WW_SLIDE_BLUE, [TILE.SLIDE_YELLOW]: TILE.WW_SLIDE_YELLOW, [TILE.GLASS]: TILE.WW_GLASS,
+      [TILE.WOOD_BARK]: TILE.WW_PALM_BARK, [TILE.WOOD_RINGS]: TILE.WW_PALM_TOP, [TILE.BRICK]: TILE.WW_PLANTER,
+      [TILE.PLANK]: TILE.WW_KIOSK, [TILE.ACCENT]: TILE.WW_MATS, [TILE.PALE]: TILE.WW_COUNTER,
+    }),
+    boundary: false, pilasterEvery: 0,
+  }),
   // Redrock Canyon's desert palette: the canyon walls, mesas and slickrock
   // (DUST_ROCK) turn red, DUST_SANDSTONE becomes the natural cream cap-rock
   // band (also the sites' masonry), SAND the orange desert floor and LEAVES
@@ -1654,6 +1757,8 @@ const NO_RING_DARKEN = new Set([
   TILE.QUAY_STAIN, TILE.QUAY_LINE, TILE.QUAY_SOFFIT, TILE.ROOFLIGHT, TILE.ROOFLIGHT_GLOW,
   // Redrock's strata, sand, cap rock and sage are natural surfaces too.
   TILE.REDROCK_STRATA, TILE.REDROCK_SAND, TILE.REDROCK_BAND, TILE.REDROCK_SAGE,
+  // Waterworld's finishes carry their own joints, or none at all.
+  ...Object.entries(TILE).filter(([name]) => name.startsWith('WW_')).map(([, slot]) => slot),
   ...Object.entries(TILE).filter(([name]) => name.startsWith('MC_')).map(([, slot]) => slot),
 ]);
 const RING_DARKEN = 0.9;

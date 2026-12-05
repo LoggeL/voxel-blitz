@@ -71,14 +71,19 @@ const PALETTES = {
   // Bright overworld day; the fog colour matches the map's env_fog_controller (173 199 255).
   minecraft_b5: { clouds: true, cloudLayer: null, cirrus: 0, skyTop: '#3d8fe0', skyHorizon: '#c4dcff', fog: '#adc7ff', groundLight: '#86a06c',
     sun: '#fff0d8', ambient: 0.94, sunlight: 2.3, density: 0.0022, grade: { saturation: 1.02, contrast: 1.03 }, light: { minSky: 0.44 } },
-  // Bright seaside day over the glass foyer roof; the hall's windows and the
+  // Bright seaside day through the foyer glazing and the roof skylights; the
   // long pool sight lines want thin, cool fog (sky_camera fog 225 242 237).
-  waterworld: { skyTop: '#3d95dc', skyHorizon: '#cfe7f7', fog: '#e1f2ed', groundLight: '#7f929b',
-    skyLight: '#e0f0fc', sun: '#fff0d8', ambient: 1.0, sunlight: 1.85, density: 0.0014,
-    // The pools are indoors: only a faint sky sheen, never a blue mirror under a roof,
-    // and a thin, dim foam lip (the fluid pass has no voxel light to darken it).
-    light: { minSky: 0.6 }, envIntensity: 0.55,
-    water: { reflection: 0.12, foam: 0.3, foamLight: 0.5 } },
+  // A warm sun over pale aqua bounce light keeps the roofed hall airy.
+  waterworld: { skyTop: '#3d95dc', skyHorizon: '#cfe7f7', fog: '#d6ecec', groundLight: '#a9c3c4',
+    skyLight: '#eef8ff', sun: '#fff0d4', ambient: 1.08, sunlight: 2.15, density: 0.0014,
+    sunDir: [45, 95, 40],
+    grade: { saturation: 1.02, shadowTint: [-0.006, 0.003, 0.012], highlightTint: [0.014, 0.006, -0.006] },
+    light: { minSky: 0.62 }, envIntensity: 0.6,
+    // Turquoise pool water. Under a roof it mirrors only a little sky and no
+    // clouds, with a narrow dim foam lip (the fluid pass has no voxel light).
+    // The body colours stay this deep so swimmers keep their contrast.
+    water: { reflection: 0.22, clouds: 0, foam: 0.5, foamLight: 0.68,
+      shallow: '#7fd2ce', deep: '#136c90', tile: 0.16, specular: 0.9 } },
   // Industrial reactor yard: grey-green haze, cool grade, softened sun.
   reactor: { cloudLayer: clouds(0.66, '#e6ebe8', '#74858f'), cirrus: 0.15, skyTop: '#4d6f86', skyHorizon: '#b9c9cf', fog: '#aebcbf', groundLight: '#5f6a66', skyHaze: 0.5,
     skyLight: '#c6d8e4', sun: '#f8ead6', ambient: 0.92, sunlight: 2.05, density: 0.0032, sunDisc: 0.6,

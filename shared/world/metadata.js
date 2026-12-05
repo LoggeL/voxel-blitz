@@ -11,6 +11,7 @@ import { CAUSEWAY_LAYOUT } from './causeway-layout.js';
 import { BASTION_LAYOUTS } from './bastion-layouts.js';
 import { MINECRAFT_B5_ANCHORS } from './minecraft-b5-data.js';
 import { WATERWORLD_ANCHORS } from './waterworld-data.js';
+import { waterworldDressing } from './waterworld-dressing.js';
 import { BIKINI_BOTTOM_FLUME } from './bikini-bottom-data.js';
 import { ASHFALL_SPAWN_ANCHORS, ASHFALL_LANDMARKS, ASHFALL_LADDERS, ASHFALL_PERCHES, ASHFALL_BATTERY_CACHES } from './ashfall-layout.js';
 import {
@@ -421,6 +422,7 @@ export function createMapMetadata(id, world) {
       tester: structuredClone(WATERWORLD_ANCHORS.tester),
       slides: structuredClone(WATERWORLD_ANCHORS.slides),
       props: structuredClone(WATERWORLD_ANCHORS.props),
+      dressing: structuredClone(waterworldDressing()),
     } : {}),
     // Bastion maps carry their staged layout; spawn bounds come from the layout.
     ...(MAP_MODE_COMPATIBILITY[id].includes('bastion') ? {

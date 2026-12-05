@@ -388,7 +388,8 @@ export function createFluidMaterial(kind, { map = null, tileRect = { u0: 0, v0: 
 /**
  * Point every live water surface (chunk buckets, the B5 far sea) at a map
  * palette: its sky colours for the fresnel reflection, `palette.water`
- * reflection and foam strengths, the foam light level (`foamLight`) and,
+ * reflection and foam strengths, the mirrored cloud cover (`clouds`),
+ * the foam light level (`foamLight`) and,
  * optionally, the body colours (`shallow`, `deep`), the pixel-art tile weight
  * (`tile`) and the sun glint (`specular`); maps without them keep the preset.
  * Later water materials start from it too.
@@ -396,8 +397,10 @@ export function createFluidMaterial(kind, { map = null, tileRect = { u0: 0, v0: 
 export function applyWaterPalette(palette = {}) {
   const water = palette.water || {};
   waterSky = {
-    // Weather blends pass no cloud layer: the map's own stays.
-    clouds: palette.cloudLayer === undefined ? waterSky.clouds ?? 0 : palette.cloudLayer?.cover ?? 0,
+    // Weather blends pass no cloud layer: the map's own stays. `water.clouds`
+    // overrides what the surface mirrors (roofed pools see none).
+    clouds: Number.isFinite(water.clouds) ? water.clouds
+      : palette.cloudLayer === undefined ? waterSky.clouds ?? 0 : palette.cloudLayer?.cover ?? 0,
     skyColor: palette.skyTop ?? PRESETS.water.skyColor,
     horizonColor: palette.skyHorizon ?? PRESETS.water.horizonColor,
     reflection: Number.isFinite(water.reflection) ? water.reflection : PRESETS.water.reflection,
