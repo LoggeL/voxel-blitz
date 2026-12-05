@@ -120,6 +120,8 @@ function recordPose(p, now) {
   p.hist.push({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch,
     crouch: p.crouch, proneT: p.proneT, leanT: p.leanT || 0, ads: p.ads, reloading: p.reloading, weapon: p.weapon,
     vx: p.vx, vz: p.vz, bodyScale: p.bodyScale, combatBox: p.combatBox, t: now });
+  // Bastion vehicles rewind their hull boxes, not a humanoid body.
+  if (p.npcVehicle) Object.assign(p.hist.at(-1), { npcVehicle: true, npcRole: p.npcRole });
   if (p.hist.length > HISTORY_SAMPLES) p.hist.shift();
 }
 

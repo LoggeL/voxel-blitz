@@ -1,7 +1,7 @@
 import { applyAvatarCosmetics } from '../cosmetics/skins.js';
 import { footstepVolume, gaitPhaseRate, strideCrossed } from '../audio/footsteps.js';
-import { applyBastionSignal, updateBastionAvatar } from './bastion-avatar.js';
-import { makeVehicleAvatar } from './bastion-vehicle.js';
+import { applyBastionSignal, prebuildBastionArmor, updateBastionAvatar } from './bastion-avatar.js';
+import { bastionWarmupRig, makeVehicleAvatar } from './bastion-vehicle.js';
 import { BASTION_ENEMIES } from '../../../shared/bastion.js';
 import * as THREE from '../vendor/three.module.js';
 import { isTeamMode } from '../../../shared/modes.js';
@@ -61,6 +61,8 @@ export class AvatarRoster {
     this._now = now;
     this._avatars = new Map();
     this._burnFX = null;
+    this._vehicleFx = null;
+    this._warmupRig = null;
     this._pendingHits = new Map();
     this._remoteImpacts = new Map();
     this._pendingDeaths = new Map();
@@ -108,6 +110,20 @@ export class AvatarRoster {
     this._burnFX = flames || null;
   }
 
+  /** ParticleField for Bastion vehicle smoke, fire and debris (borrowed, not owned). */
+  setVehicleFx(field) {
+    this._vehicleFx = field || null;
+  }
+
+  /** Hidden Bastion enemy meshes for the loading screen's shader warm-up; the
+   *  cached enemy geometry is built here too, so first spawns do not hitch. */
+  warmupRoot() {
+    if (this._disposed) return null;
+    if (!this._warmupRig) prebuildBastionArmor();
+    this._warmupRig ??= bastionWarmupRig();
+    return this._warmupRig.group;
+  }
+
   get size() {
     return this._avatars.size;
   }
@@ -148,8 +164,9 @@ export class AvatarRoster {
       return;
     }
     if (avatar.vehicle) {
-      // Vehicles keep their hull: no limb physics, the presenter tilts it over.
+      // Vehicles keep their hull: no limb physics, the presenter burns it out.
       // No gore either: a destroyed hull is not a body.
+      avatar.fx = this._vehicleFx;
       if (!avatar.beginDeath?.()) return;
       avatar.deathForcedUntil = Math.max(avatar.deathForcedUntil || 0, now + 1420);
       this._pendingDeaths.delete(id);
@@ -249,7 +266,7 @@ export class AvatarRoster {
       corpse.elapsed += step;
       if (corpse.elapsed >= CORPSE_SECONDS) { this._dropCorpse(id); continue; }
       this._counters.dyingAvatars++;
-      if (corpse.avatar.vehicle) corpse.avatar.update?.(step, null);
+      if (corpse.avatar.vehicle) { corpse.avatar.fx = this._vehicleFx; corpse.avatar.update?.(step, null); }
       if (!corpse.settled) {
         updateAvatarDeath(corpse.avatar, step, corpse.elapsed / CORPSE_SECONDS, this._solidAt);
         corpse.settled = corpse.avatar.limbStates.every(limb =>
@@ -503,6 +520,7 @@ export class AvatarRoster {
     setAvatarOpacity(avatar, 1);
     const hit01 = avatar.hitT > 0 ? avatar.hitT / 0.18 : 0;
     avatar.hitT = Math.max(0, avatar.hitT - dt);
+    avatar.fx = this._vehicleFx;
     avatar.update?.(dt, remote);
     setAvatarFlash(avatar, hit01);
     if (remote.hp != null && remote.hp !== avatar.lastHp) {
@@ -563,6 +581,9 @@ export class AvatarRoster {
     this._getMyId = null;
     this._now = null;
     this._burnFX = null;
+    this._vehicleFx = null;
+    this._warmupRig?.dispose();
+    this._warmupRig = null;
     this._footstep = null;
     this._vehicleSfx = null;
   }

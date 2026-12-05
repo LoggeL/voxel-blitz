@@ -2,7 +2,7 @@ import { combatDamage } from '../../shared/combat-balance.js';
 // Authoritative travelling fire packets. Every packet can hit one body once.
 import { WEAPONS, damageAtDistance } from '../../shared/combatmath.js';
 import { FLAME_RULES, flamePanicFloor } from '../../shared/flame-rules.js';
-import { rayPlayerHitboxes } from '../../shared/player-hitboxes.js';
+import { rayPlayerHitboxes, vehicleBounds } from '../../shared/player-hitboxes.js';
 import { raycastVoxels } from '../../shared/raycast.js';
 import { evHit } from '../protocol/events.js';
 import { visibleBodyContact } from './body-contact.js';
@@ -41,7 +41,8 @@ export class FlameSystem {
         for (const victim of (ctx.targets || ctx.entities).values()) {
           // A fire-immune body (Conquest Pyro) lets the stream through: no hit, burn or panic.
           if (victim.fireImmune === true || occupantShielded(victim) || victim === packet.owner || victim.state !== 'alive' || !ctx.canDamage(packet.owner, victim)) continue;
-          if (Math.hypot(victim.x - origin[0], victim.y - origin[1], victim.z - origin[2]) > 3 + radius + limit) continue;
+          const bodyReach = victim.npcVehicle ? vehicleBounds(victim)?.fromFeet ?? 3 : 3;
+          if (Math.hypot(victim.x - origin[0], victim.y - origin[1], victim.z - origin[2]) > Math.max(3, bodyReach) + radius + limit) continue;
           const pose = occupantHitPose(victim);
           const hit = rayPlayerHitboxes(origin, dir, pose, limit, { radius });
           if (!hit || (nearest && hit.t >= nearest.t) || (wall && hit.t >= wall.t)

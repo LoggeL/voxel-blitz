@@ -1,6 +1,6 @@
 import { combatDamage } from '../../shared/combat-balance.js';
 import { collectNearMisses, applyNearMisses, suppressExplosion } from './suppression.js';
-import { rayPlayerHitboxes } from '../../shared/player-hitboxes.js';
+import { rayPlayerHitboxes, vehicleBounds } from '../../shared/player-hitboxes.js';
 import { chaosLevel, chaosWeaponDef } from '../../shared/chaos.js';
 import { chaosGlaiveContact } from './chaos-combat.js';
 // Room-scoped authoritative projectile simulation: five throwable types, the
@@ -194,6 +194,9 @@ function hullRaycast(ctx, probe) {
       nx, ny, nz, t: hull.distance, vehicleId: hull.id };
   };
 }
+
+/** Where a homing round steers: chest height, or the middle of a Bastion vehicle hull. */
+const homingHeight = v => v.y + (v.npcVehicle ? vehicleBounds(v)?.cy ?? 1 : 1);
 
 function visibleTo(ctx, origin, target, endMargin = 0.18) {
   const dx = target[0] - origin[0];
@@ -1606,7 +1609,7 @@ export class ProjectileSystem {
     candidates.length = 0;
     for (const v of ctx.entities.values()) {
       if (v === projectile.owner || v.state !== 'alive' || !ctx.canDamage(projectile.owner, v)) continue;
-      const dx = v.x - projectile.x, dy = v.y + 1 - projectile.y, dz = v.z - projectile.z;
+      const dx = v.x - projectile.x, dy = homingHeight(v) - projectile.y, dz = v.z - projectile.z;
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 < 0.01 || d2 >= 42 * 42) continue;
       const d = Math.sqrt(d2);
@@ -1617,7 +1620,7 @@ export class ProjectileSystem {
     // every progressively closer enemy; stable sorting preserves distance ties.
     candidates.sort((a, b) => a.d - b.d);
     for (const { v, dx, dy, dz, d } of candidates) {
-      if (!visibleTo(ctx, [projectile.x, projectile.y, projectile.z], [v.x, v.y + 1, v.z])) continue;
+      if (!visibleTo(ctx, [projectile.x, projectile.y, projectile.z], [v.x, homingHeight(v), v.z])) continue;
       const t = Math.min(1, Math.max(0, dt) * 5);
       const x = projectile.vx / speed * (1 - t) + dx / d * t;
       const y = projectile.vy / speed * (1 - t) + dy / d * t;

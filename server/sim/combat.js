@@ -3,7 +3,7 @@ import { combatDamage } from '../../shared/combat-balance.js';
 import { collectNearMisses, applyNearMisses } from './suppression.js';
 import { beginReload, reloadPhase } from '../../shared/reload.js';
 import { createMinigunState, stepMinigun, heatMinigun, minigunDamageMult } from '../../shared/minigun.js';
-import { rayPlayerHitboxes } from '../../shared/player-hitboxes.js';
+import { rayPlayerHitboxes, vehicleBounds } from '../../shared/player-hitboxes.js';
 import { chaosShot, chaosHit } from './chaos-combat.js';
 import { chaosWeaponDef } from '../../shared/chaos.js';
 import { QUICK_MELEE_SECONDS } from '../../shared/quick-melee.js';
@@ -406,9 +406,10 @@ function rewindVictim(v, now, viewAgeMs = NETWORK_PRESENTATION.defaultViewAgeMs)
 
 /** True when every hitbox of `pos` is out of reach of the segment o + d·[0, limit]. */
 function segmentFar(o, d, limit, pos, radius) {
+  const hull = pos.npcVehicle ? vehicleBounds(pos) : null;
   const box = pos.combatBox;
-  const reach = (box ? Math.hypot(box[0], box[1] * 2, box[2]) : 2.5 * (pos.bodyScale || 1)) + radius;
-  const cx = pos.x - o[0], cy = pos.y + (box ? box[1] : 0.95) - o[1], cz = pos.z - o[2];
+  const reach = (hull ? hull.reach : box ? Math.hypot(box[0], box[1] * 2, box[2]) : 2.5 * (pos.bodyScale || 1)) + radius;
+  const cx = pos.x - o[0], cy = pos.y + (hull ? hull.cy : box ? box[1] : 0.95) - o[1], cz = pos.z - o[2];
   const t = Math.max(0, Math.min(limit, cx * d.x + cy * d.y + cz * d.z));
   const dx = cx - d.x * t, dy = cy - d.y * t, dz = cz - d.z * t;
   return dx * dx + dy * dy + dz * dz > reach * reach;

@@ -197,8 +197,9 @@ Stufe. Am Ende des Zielrings (ein Feldminimum, etwa am Metallsockel des
 Uplink-Turms) bleibt ein Läufer stehen und schlägt von dort zu.
 
 **Fahrzeuge** folgen der Fahrzeugroute ihrer Stufe, halten im Standabstand vor
-dem Ziel und schießen von dort. Sie sind NPC-Einträge mit einem großen
-Trefferkasten (`npcVehicle`), Rumpfdrehung zählt für Treffer nicht. Zerstörbare
+dem Ziel und schießen von dort. Sie sind NPC-Einträge (`npcVehicle`); getroffen
+wird der sichtbare Rumpf (siehe »Aussehen und Trefferflächen«), Bewegung, Rammen
+und Strukturschäden rechnen weiter mit dem Kasten `combatBox`. Zerstörbare
 Blöcke und Bauten im Weg werden gerammt (alle 250 ms ein Viertel des
 Rammschadens; ein Barrikadenblock mit 480 HP fällt so nach rund 3 s beim BUGGY,
 1,25 s beim APC und 1 s beim WALKER), Bedrock und Metall werden umfahren; nach
@@ -216,6 +217,48 @@ Zünder) auf die zuletzt gesehene Verteidigerposition.
 Molotow, Flammenwerfer, Longarc, Lance und Sniper durchschlagen voll. Treffer von
 hinten zählen 1,5-fach (BUGGY, APC) beziehungsweise doppelt (WALKER); der APC
 zeigt dafür eine rot leuchtende Heckluke, der WALKER einen orangen Kern.
+
+## Aussehen und Trefferflächen
+
+**Trefferflächen der Fahrzeuge** stehen in `shared/bastion-hulls.js` als mehrere
+Quader im Rumpfsystem (Ursprung am Boden, vorn ist -Z) und drehen mit der
+Fahrzeugrichtung; Server (Kugeln, Geschosstreffer, Flammen, Claymores,
+Lag-Kompensation, Suchköpfe) und Modell lesen dieselben Maße. Flächenschaden von
+Explosionen misst wie bei allen Körpern Abstand und Sicht zu einem Punkt 1,05 m
+über dem Fahrzeugursprung, nicht zu den Quadern. Ungefähre
+Außenmaße (Breite × Höhe × Länge): BUGGY 2,22 × 1,96 × 3,32 m, APC 2,82 × 2,32 ×
+4,04 m, WALKER 3,39 × 4,25 × 3,78 m. Zwischen den Beinen des WALKER und in den
+Fenstern des offenen BUGGY-Käfigs ist offene Luft. Nicht treffbar ist nur die
+dünne Antenne des APC; Wracks sind keine Ziele. Während des Laufens und beim
+Lenken ragen WALKER-Oberschenkel und Räder an den Extremen bis etwa 13 cm aus
+den (ruhenden) Quadern. Nahkampf misst weiterhin zur Fahrzeugmitte.
+
+**Modelle.** Fahrzeuge (`avatar/bastion-vehicle-models.js`) bestehen aus gefasten
+Teilen auf einem feineren Raster mit Lackabrieb, Staub und Rost auf dem
+gemeinsamen Fahrzeugmaterial; Räder und WALKER-Beine sind instanziert, die
+Geometrie je Art liegt einmal im Speicher. Räder drehen und lenken, die Beine
+laufen aus den Positionsänderungen (die Zeilengeschwindigkeit der Rümpfe ist
+immer 0), Geschütze folgen `pitch`. Rolleninfanterie trägt Panzerteile
+(`avatar/bastion-armor.js`): gewölbte, an Helm, Rumpf und Gliedmaßen des
+Operators angepasste Schalen mit Nieten, Pressfugen und Dreck, dazu Rückenlasten
+und Ketten, innerhalb der normalen Körperzonen. Kein Teil schwebt frei.
+Angriffsankündigungen leuchten auf einem Streifen über dem Visier und auf der
+Brust.
+
+**Schadensbilder** folgen den Serverwerten: Fahrzeuge verlieren bei 66 % und
+33 % HP je eine Panzerplatte (beim BUGGY zuerst die Motorhaube, dann die
+Kotflügel; die Seitenschirme bleiben, weil ihre Trefferquader bleiben),
+verrußen, rauchen und brennen im letzten Drittel (wer später dazukommt, sieht
+den Zustand ohne Abplatz-Effekt); das Wrack sackt ab (der WALKER knickt ein) und brennt aus. Bei Infanterie dunkeln
+die Platten mit dem HP-Verlust ab (Farbton bleibt); ist die Panzerung
+aufgebraucht, fallen die losen Platten ab (HEAVY, BRUTE, JUGGERNAUT). Alle Gegnerprogramme und -geometrien
+werden auf dem Ladebildschirm vorbereitet.
+
+`public/bastion-capture.html` zeigt die Gegner stumm für Aufnahmen
+(`set=vehicles|infantry|heavies|crowd`, `hp`, `armor`, `walk`, `dead`,
+`hitbox=1`, `map`); `tools/bastion-model-test.mjs` hält Modell und
+Trefferflächen aneinander und prüft, dass jedes Rüstungsteil am ausgelieferten
+Operator (`rivet.gltf`) anliegt.
 
 ## Wellen
 
@@ -367,7 +410,8 @@ der Extraktionsstufe gibt es keine Pause mehr, in der sie zurückkehren könnten
   und Durchbruch, Doppelfeld-Navigation, Fahrzeugfahrer, Bauten und Türme.
 - Client: `engine/bastion-world.js` und `bastion-structures.js` (Ziele,
   Zugänge, Bauzone, Bauten), `avatar/bastion-avatar.js` und `bastion-vehicle.js`
-  (Gegnersilhouetten und Fahrzeuge), `player/build-controller.js` (Baumodus und
+  (Gegnerrüstung und Fahrzeuge, dazu `bastion-armor.js`,
+  `bastion-vehicle-models.js` und `bastion-geometry.js`), `player/build-controller.js` (Baumodus und
   Geist), `ui/bastion-hud.js` (inklusive Rückzugs-Countdown), `bastion-armory.js`
   und `bastion-stragglers.js` (Markierungen der Nachzügler).
 

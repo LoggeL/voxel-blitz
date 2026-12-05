@@ -1,4 +1,4 @@
-import { pointPlayerDistance, rayPlayerHitboxes } from '../../shared/player-hitboxes.js';
+import { pointPlayerDistance, rayPlayerHitboxes, vehicleBounds } from '../../shared/player-hitboxes.js';
 
 /** First body touched by a swept projectile, independent of entity insertion order. */
 export function sweepPlayers(from, to, radius, entities, canHit) {
@@ -13,9 +13,12 @@ export function sweepPlayers(from, to, radius, entities, canHit) {
     if (!canHit(victim)) continue;
     // Conservative envelope around the feet covers every animated combat pose.
     // Reject distant segments before building and intersecting eleven body boxes.
-    if (victim.x < minX || victim.x > maxX
-      || victim.y < minY || victim.y > maxY
-      || victim.z < minZ || victim.z > maxZ) continue;
+    // Vehicle hulls are wider and taller than that envelope.
+    const hull = victim.npcVehicle ? vehicleBounds(victim) : null;
+    const side = hull ? Math.max(0, hull.radius - 3) : 0, up = hull ? Math.max(0, hull.maxY - 3) : 0;
+    if (victim.x < minX - side || victim.x > maxX + side
+      || victim.y < minY - up || victim.y > maxY
+      || victim.z < minZ - side || victim.z > maxZ + side) continue;
     const hit = rayPlayerHitboxes(origin, direction, victim, 1, { radius });
     if (!hit || (nearest && hit.t >= nearest.t)) continue;
     const { t, zone } = hit;
@@ -36,14 +39,15 @@ export function touchesPlayer(point, radius, victim) {
   // envelope is conservative across poses; scaled bodies scale it as well.
   // Static objectives use their explicit box, whose centre is above the feet.
   const scale = Number.isFinite(victim.bodyScale) && victim.bodyScale > 0 ? victim.bodyScale : 1;
-  const box = victim.combatBox;
+  const hull = victim.npcVehicle ? vehicleBounds(victim) : null;
+  const box = hull ? [hull.radius, (hull.maxY - hull.minY) / 2, hull.radius] : victim.combatBox;
   // Leave tangencies to the exact test despite floating-point reassociation.
   const reach = radius + 1e-9;
   const x = (box ? box[0] : 3 * scale) + reach;
   const y = (box ? box[1] : 3 * scale) + reach;
   const z = (box ? box[2] : 3 * scale) + reach;
   if (Math.abs(point.x - victim.x) > x
-    || Math.abs(point.y - (victim.y + (box ? box[1] : 0))) > y
+    || Math.abs(point.y - (victim.y + (hull ? hull.cy : box ? box[1] : 0))) > y
     || Math.abs(point.z - victim.z) > z) return false;
   return pointPlayerDistance([point.x, point.y, point.z], victim) <= radius;
 }

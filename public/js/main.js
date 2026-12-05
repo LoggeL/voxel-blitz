@@ -692,6 +692,7 @@ class Game {
     this.hud.setStructureCallback((kind) => { this.build?.select(kind); });
     rt.attachRemoteMuzzleBridge(this.effects, () => this.roster);
     this.roster.setBurnFX(this.effects.flames);
+    this.roster.setVehicleFx(this.particleField);
     this.killcam = new rt.Killcam({ scene: this.worldview.scene, getBlock, worldview: this.worldview,
       mapBytes: worldBlocks(), blockDamage: [...net.blockDamage.values()], mapId: this.mapMeta?.id,
       terrainTime: net.latestSnapshots.at(-1)?.serverNow ?? -Infinity, audio: sfx, now: nowMs,
@@ -757,9 +758,12 @@ class Game {
     this.worldview.syncFarFog();
     joinMark('loadout');
     showStatus('warming up shaders…', 'ok');
+    // Bastion enemy paint (vehicles and role armour) links before the first spawn;
+    // as a character root it gets the same lighting patch as the real enemies.
+    const enemyRig = welcome.gameMode === 'bastion' ? this.roster.warmupRoot() : null;
     this.shaderWarmup = await rt.warmShaders({
       renderer: this.renderer, scene: this.worldview.scene, camera: this.camera,
-      post: this.post, characterRoots: this.worldview.characterRoots || [],
+      post: this.post, characterRoots: [...(this.worldview.characterRoots || []), ...(enemyRig ? [enemyRig] : [])],
       shadows: this.worldview.dynamicShadows,
       expectMaterials: welcome.gameMode === 'conquest'
         ? [...rt.VEHICLE_WARMUP_MATERIALS, ...(isBattlefieldMap(this.mapMeta?.id) ? rt.WORLD_WARMUP_MATERIALS : [])] : null,
