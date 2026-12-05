@@ -311,7 +311,7 @@ materialFx.dispose();
 {
   // A pick break throws only its block-chip shower: the following authoritative
   // block mutation adds no grenade shards and no second break sound.
-  const { CombatFeedback } = await import('../public/js/combat/feedback.js');
+  const { CombatFeedback, applySnapshotBlocks } = await import('../public/js/combat/feedback.js');
   const calls = [];
   const log = (name) => (...args) => calls.push({ name, args });
   const cells = new Map();
@@ -332,5 +332,10 @@ materialFx.dispose();
   feedback.handleEvent({ kind: 'block', x: 7, y: 5, z: 6, v: 0, from: 3 });
   assert.deepEqual(calls.filter(c => c.name === 'explode').map(c => c.args.slice(0, 3)), [[7, 5, 6]],
     'other block breaks still explode');
+  // Deltas apply as the snapshot arrives; rubble can land in the broken cell in that
+  // same tick, and the break event follows later on the interpolated clock.
+  applySnapshotBlocks({ blocks: [{ i: 0, v: 12 }] }, { ...world, dimensions: { sx: 8, sy: 8, sz: 8 } });
+  feedback.handleEvent({ kind: 'block', x: 0, y: 0, z: 0, v: 0, from: 3 });
+  assert.equal(world.getBlock(0, 0, 0), 12, 'a late break event never undoes a newer terrain delta');
 }
 console.log('Pickaxe contact: phase-aware rebound, quick-melee pull-in/stow/return, swap reset, drawn-pick V, material glints, melee hit feedback, single local contact and break dedupe passed.');

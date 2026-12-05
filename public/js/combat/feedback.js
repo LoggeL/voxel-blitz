@@ -319,10 +319,9 @@ export class CombatFeedback {
       case 'block': {
         const nextType = ev.v | 0;
         const fromType = ev.from | 0;
-        if (this.world.getBlock(ev.x, ev.y, ev.z) !== nextType) {
-          this.world.setBlock(ev.x, ev.y, ev.z, nextType);
-          this.world.applyDeltas([{ x: ev.x, y: ev.y, z: ev.z, v: nextType }]);
-        }
+        // Effects only. The cell arrived with its snapshot's delta; writing it again
+        // here, on the delayed event clock, would undo a newer one (rubble that
+        // landed in the broken cell in the same tick).
         if (nextType === 0 && fromType !== 0) {
           // A pick break already threw its block-chip shower and break sound.
           if (!minedBreak || minedBreak.x !== ev.x || minedBreak.y !== ev.y || minedBreak.z !== ev.z) {
