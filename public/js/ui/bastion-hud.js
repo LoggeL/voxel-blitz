@@ -56,6 +56,22 @@ export function bastionStragglerLabel(kind, meters, edge, side) {
   return `${edge ? (side === 'left' ? '‹' : '›') : '◇'} ${name} · ${Math.round(meters)} m`;
 }
 
+/** The three build limits, one element each so the touch portrait strip can set them side by
+ *  side (styles/mode-hud.css); read as text they stay one line. Rebuilt only on change. */
+function paintBudget(m, budget) {
+  const cells=[['WALLS',budget.barricadeVoxels],['TURRETS',budget.turrets],['CRATE',budget.crates]]
+    .map(([label,row])=>[label,`${row?.used??0}/${row?.max??0}`]);
+  const key=cells.join();
+  // The build-mode line sets another state, so coming back from it repaints.
+  if(m.buildPrompt.dataset.state==='budget'&&m.budgetKey===key) return;
+  m.budgetKey=key;m.buildPrompt.textContent='';m.buildPrompt.dataset.state='budget';
+  cells.forEach(([label,value],i)=>{
+    if(i) el('span','vb-budget-sep',m.buildPrompt).textContent=' · ';
+    const cell=el('span','vb-budget-cell',m.buildPrompt);
+    cell.textContent=`${label} `;el('b','',cell).textContent=value;
+  });
+}
+
 /**
  * @param {object} m         MatchHud dom bag
  * @param {object} match     match snapshot (mode bastion)
@@ -125,9 +141,7 @@ export function updateBastionHud(m,match,self,now,ctx={}) {
       :`BUILD · ${build.name} $${build.price} · ${build.reason||'CLICK TO PLACE'} · [${bindingLabel('reload')}] ROTATE · [${bindingLabel('build')}] NEXT · [ESC] EXIT`;
     m.buildPrompt.dataset.state=build.reason?'blocked':'ok';
   } else if(buildable&&b.budget) {
-    const g=b.budget;
-    m.buildPrompt.textContent=`WALLS ${g.barricadeVoxels?.used??0}/${g.barricadeVoxels?.max??0} · TURRETS ${g.turrets?.used??0}/${g.turrets?.max??0} · CRATE ${g.crates?.used??0}/${g.crates?.max??0}`;
-    m.buildPrompt.dataset.state='budget';
+    paintBudget(m,b.budget);
   }
   m.buildPrompt.style.display=build?.active||(buildable&&b.budget)?'block':'none';
   const repair=self?.interaction?.kind==='repair';m.interactBar.style.display=repair?'block':'none';

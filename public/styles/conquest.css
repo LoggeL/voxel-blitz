@@ -1035,13 +1035,21 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
   .vb-touch-mode body[data-vehicle-seated="true"]:has(#hud) #killfeed { top: calc(max(10px, env(safe-area-inset-top)) + 216px); left: auto; right: max(12px, env(safe-area-inset-right)); align-items: flex-end; }
 }
 body:has(#scoreboard.is-open[data-mode="conquest"]) :is(.vb-conquest-hud :is(.cq-world, .cq-reticles, .cq-ring, .cq-ticker, .cq-minimap, .cq-squad, .cq-order, .cq-radio, .cq-rose, .cq-vehicle, .cq-view, .cq-interact, .cq-map-hint, .cq-banner, .cq-lock, .cq-lock-bearing, .cq-restricted, .cq-spot-flash, .cq-hit-callout), .vb-touch-controls > :not(.vb-touch-pause, .vb-touch-look-zone)) { visibility: hidden; }
-/* Phone portrait board: drop the ping column and tighten cells so names stay on one line. */
+/* The live board's second column is the callsign (after SQ): its header sits over the names. */
+#scoreboard.vb-mode-scoreboard[data-mode="conquest"] th:nth-child(2) { text-align: left; }
+/* Phone portrait board: drop the ping column and tighten cells. A long callsign wraps
+   in its own cell instead of pushing the last columns off the card. */
 @media (max-width: 520px) {
   #scoreboard.vb-mode-scoreboard[data-mode="conquest"] { min-width: 0; width: calc(100vw - 20px); max-width: none; padding: 12px 8px 14px; }
   #scoreboard.vb-mode-scoreboard[data-mode="conquest"] :is(th, td) { padding-left: 4px; padding-right: 4px; letter-spacing: 0.06em; }
   #scoreboard.vb-mode-scoreboard[data-mode="conquest"] td { font-size: 12px; }
-  #scoreboard.vb-mode-scoreboard[data-mode="conquest"] td.vb-sb-name { white-space: nowrap; }
   #scoreboard.vb-mode-scoreboard[data-mode="conquest"] :is(th:last-child, td.vb-sb-ping) { display: none; }
+  /* Touch: the sticky heading bleeds exactly across these narrower paddings (no sideways scroll). */
+  .vb-touch-mode #scoreboard.vb-mode-scoreboard[data-mode="conquest"] { padding-top: 0; }
+  .vb-touch-mode #scoreboard.vb-mode-scoreboard[data-mode="conquest"] .vb-scoreboard-heading { margin-inline: -8px; }
+}
+@media (max-width: 380px) {
+  #scoreboard.vb-mode-scoreboard[data-mode="conquest"] :is(th, td) { padding-left: 2px; padding-right: 2px; letter-spacing: 0; }
 }
 /* The result screen replaces the live HUD: the world layer, banners and touch buttons (drawn above #hud) step aside. */
 body:has(#match-result-screen[data-mode="conquest"]:not(.hidden)) :is(.vb-conquest-hud, .vb-touch-controls > :not(.vb-touch-pause)) { visibility: hidden; }

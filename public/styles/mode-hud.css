@@ -36,7 +36,7 @@
    Reference: docs/design/design-fixes-2026-12/modes-3-bastion-critical-info/. */
 #match-header .vb-match-bomb-banner.vb-bastion-banner {
   --bb-accent: #4fd8b4;
-  position: absolute; top: calc(100% + 28px); left: 50%; transform: translateX(-50%);
+  position: absolute; top: calc(100% + 40px); left: 50%; transform: translateX(-50%);
   box-sizing: border-box; width: max-content; max-width: min(640px, calc(100vw - 32px));
   padding: 8px 38px 8px 42px; border: 1px solid color-mix(in srgb, var(--bb-accent) 40%, #0000);
   border-left: 5px solid var(--bb-accent); border-radius: 3px;
@@ -65,7 +65,7 @@
   #match-header .vb-match-bomb-banner.vb-bastion-banner[data-urgency="critical"] { animation: none; }
 }
 /* Touch: no squad row. Landscape sits under the level chip between health and ammo;
-   portrait drops below the health, credits and build-budget rows. */
+   portrait drops below the health card and the credits strip, however tall they are. */
 .vb-touch-mode #match-header .vb-match-bomb-banner.vb-bastion-banner {
   top: calc(100% + 34px); max-width: max(220px, min(420px, calc(100vw - 316px)));
   padding: 5px 12px 5px 28px; font-size: 11px; letter-spacing: .03em;
@@ -73,7 +73,9 @@
 .vb-touch-mode #match-header .vb-bastion-banner::before { left: 9px; width: 8px; height: 8px; margin-top: -4px; }
 .vb-touch-mode #match-header .vb-bastion-banner::after { display: none; }
 @media (orientation: portrait) and (max-width: 600px) {
-  .vb-touch-mode #match-header .vb-match-bomb-banner.vb-bastion-banner { top: calc(100% + 180px); max-width: calc(100vw - 24px); }
+  .vb-touch-mode #match-header .vb-match-bomb-banner.vb-bastion-banner {
+    top: calc(var(--vb-vitals-clear, 194px) + 6px - max(10px, env(safe-area-inset-top))); max-width: calc(100vw - 24px);
+  }
   /* Narrow phones: the header takes the room right of the pause button (as the team modes do)
      and the stage line and hostile counts wrap inside their own columns instead of printing
      over each other. The plate stays centred on the screen, not on the shifted header. */
@@ -88,7 +90,99 @@
   .vb-touch-mode #match-header[data-mode="bastion"] .vb-match-phase-label::after { display: block; line-height: 1.2; text-wrap: balance; }
   .vb-touch-mode #match-header[data-mode="bastion"] .vb-team-name { font-size: 8px; white-space: nowrap; }
   .vb-touch-mode #match-header[data-mode="bastion"] .vb-team-role { max-width: 72px; white-space: normal; text-align: center; line-height: 1.15; }
+  /* Three tight lines a column, so the header ends above the health card. */
+  .vb-touch-mode #match-header[data-mode="bastion"] .vb-match-team { gap: 1px; }
+  .vb-touch-mode #match-header[data-mode="bastion"] .vb-team-score { font-size: 15px; line-height: 1; }
+  .vb-touch-mode #match-header[data-mode="bastion"] :is(.vb-team-name, .vb-team-role) { line-height: 1.1; }
+  .vb-touch-mode #match-header[data-mode="bastion"] .vb-team-details { gap: 0; margin: 0; }
+  .vb-touch-mode #match-header[data-mode="bastion"] .vb-match-clock { font-size: 15px; line-height: 1; }
+  .vb-touch-mode #match-header[data-mode="bastion"] .vb-match-phase-label { font-size: 10px; line-height: 1.15; }
+  .vb-touch-mode #match-header[data-mode="bastion"] .vb-core-health { bottom: -3px; height: 3px; }
+  .vb-touch-mode #match-header[data-mode="bastion"][data-scoreboard-toggle]::after { height: 6px; }
+
+  /* Credits and the three build limits share one instrument strip under both card columns;
+     the longer build-mode line takes a row of its own below the credits. */
+  .vb-touch-mode #hud[data-mode="bastion"] #econ-cluster {
+    flex-direction: row; flex-wrap: wrap; align-items: stretch; gap: 4px;
+    width: calc(100vw - max(12px, env(safe-area-inset-left)) - max(12px, env(safe-area-inset-right)));
+  }
+  .vb-touch-mode #hud[data-mode="bastion"] #hud-credits {
+    flex-direction: column; justify-content: center; gap: 1px; box-sizing: border-box; min-height: 34px;
+    padding: 3px 10px; border: 0; border-radius: 6px; background: #0b0e12b3;
+  }
+  .vb-touch-mode #hud[data-mode="bastion"] #hud-credits .vb-hud-credits-label { font-size: 8px; letter-spacing: .1em; }
+  .vb-touch-mode #hud[data-mode="bastion"] #hud-credits .vb-hud-credits-val { font-size: 14px; line-height: 1.1; letter-spacing: .02em; }
+  .vb-touch-mode #hud[data-mode="bastion"] .vb-vitals-dock .vb-build-prompt {
+    flex: 1 1 100%; max-width: none; margin: 0; border-radius: 6px; background: #0b0e12b3;
+  }
+  .vb-touch-mode #hud[data-mode="bastion"] .vb-vitals-dock .vb-build-prompt[data-state="budget"] {
+    flex: 1 1 0; min-width: 0; padding: 3px 0; border: 0;
+    font-size: 9px; letter-spacing: .04em; text-align: center; white-space: nowrap;
+  }
+  .vb-touch-mode #hud[data-mode="bastion"] .vb-budget-sep { display: none; }
+  .vb-touch-mode #hud[data-mode="bastion"] .vb-budget-cell {
+    display: inline-flex; flex-direction: column; align-items: center; justify-content: center; vertical-align: top;
+    box-sizing: border-box; width: 33.33%; height: 28px; border-left: 1px solid #ffffff26;
+  }
+  .vb-touch-mode #hud[data-mode="bastion"] .vb-budget-cell b { font-size: 13px; line-height: 1.2; color: #f1f5f7; }
+  /* Feed under the strip and the alert plate. */
+  .vb-touch-mode body #hud[data-mode="bastion"] #killfeed { top: calc(var(--vb-vitals-clear, 194px) + 50px); }
 }
+/* The bold counts are a touch-strip detail; the desktop line stays even. */
+.vb-budget-cell b { font-weight: inherit; }
+
+/* Touch Bastion and TTT: one line per value (health, armor, pain, panic, medkit), a little
+   wider but much lower, so the credits strip or the role card below has a clear band.
+   Design: docs/design/wave-2026-12-05/hud-2-touch-bastion-ttt/. */
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) 28px; grid-auto-rows: min-content;
+  align-content: space-evenly; align-items: center; gap: 5px 4px; box-sizing: border-box;
+  /* Ends left of the grenade card, which hangs 217 px in from the right edge. */
+  width: clamp(100px, calc(100vw - 240px), 156px); padding: 7px 7px 6px;
+}
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar::before { grid-area: 1 / 1; margin: 0; font-size: 9px; line-height: 12px; }
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar::after {
+  position: static; grid-area: 1 / 3; justify-self: end; font-size: 12px; line-height: 12px;
+}
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar.critical::after { color: var(--danger); font-weight: 700; }
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar .hp-track { grid-area: 1 / 2; }
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar > :is(.vb-armor, .vb-condition-meter):not([hidden]) {
+  display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center;
+  margin: 0; font-size: 9px; line-height: 11px; letter-spacing: .02em;
+}
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar :is(.vb-armor, .vb-condition-meter) > span { grid-area: 1 / 1; }
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar :is(.vb-armor, .vb-condition-meter) > b { grid-area: 1 / 3; justify-self: end; }
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar :is(.vb-armor-track, .vb-condition-track) { grid-area: 1 / 2; }
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar :is(.hp-track, .vb-armor-track, .vb-condition-track) {
+  width: auto; height: 6px; -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 1.5px), #0000 0 10%);
+  mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 1.5px), #0000 0 10%);
+}
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar > .vb-medkit-inventory { grid-column: 1 / -1; margin: 0; }
+@media (orientation: portrait) {
+  /* Level with the rank card on the right (styles/cosmetics.css), lower with a charge meter. */
+  .vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar { min-height: 86px; }
+  .vb-touch-mode:has(#charge-meter.is-visible) #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar { min-height: 118px; }
+}
+
+/* Left hand, landscape: HEAL sits right of the health card, which ends short of it. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar { width: 124px; }
+}
+
+/* Short landscape: the build-mode line wraps instead of running across the view. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .vb-touch-mode .vb-vitals-dock .vb-build-prompt:not([data-state="budget"]) { max-width: 280px; }
+}
+
+/* Bastion solo return: the countdown and the rule behind it. */
+.vb-spectator.is-solo-return :is(.vb-spectator-label, .vb-spectator-target, .vb-spectator-hint, .vb-spectator-controls) { display: none !important; }
+.vb-spectator.is-solo-return .vb-spectator-respawn { margin: 0; letter-spacing: .1em; text-wrap: balance; }
+.vb-spectator.is-solo-return .vb-spectator-respawn::after {
+  content: 'ONE SOLO RETURN PER RUN'; display: block; margin-top: 4px;
+  font-size: 10px; font-weight: 500; letter-spacing: .12em; color: var(--sub);
+}
+/* The result screen has its own title; the spectator card would sit behind and across it. */
+#hud:has(#match-result-screen:not(.hidden)) #spectator-overlay { visibility: hidden; }
 #player-status-strip { top: 72px; width: max-content; min-width: 0; max-width: calc(100vw - 24px); gap: 16px; }
 /* Each side sits on the header's dark plate so the count survives a bright sky. */
 #player-status-strip .vb-player-status-group { flex: 0 1 auto; gap: 5px; padding: 4px 8px; border: 1px solid #ffffff18; border-radius: 5px; background: #0b1014d9; }

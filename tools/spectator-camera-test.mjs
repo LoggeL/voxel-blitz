@@ -52,7 +52,7 @@ try {
   assert.equal(presentation.respawnText, 'RESPAWN IN 3.0s');
   // TTT never sends a respawn time (respawnAt is Infinity server-side).
   const tttSelf = { ...self, respawnAt: undefined };
-  for (const [phase, text] of [['live', 'RESPAWN NEXT ROUND'], ['post', 'ROUND OVER']]) {
+  for (const [phase, text] of [['prep', 'ROUND STARTING'], ['live', 'RESPAWN NEXT ROUND'], ['post', 'ROUND OVER']]) {
     spectator.sync({ self: tttSelf, players: [tttSelf, ally, other], match: { mode: 'ttt', phase }, serverNow: 1000 });
     assert.equal(presentation.respawnText, text, `TTT ${phase} spectator text`);
   }
@@ -62,6 +62,11 @@ try {
     spectator.sync({ self: { ...self, bastion }, players: [self, ally], serverNow: 1000,
       match: { mode: 'bastion', phase: 'live', bastion: { returnAt } } });
     assert.equal(presentation.respawnText, text, 'Bastion spectator text');
+  }
+  // The solo return has nobody to follow: the card drops its "no living players" lines.
+  for (const [players, returnAt, solo] of [[[self], 2200, true], [[self, ally], 2200, false], [[self], null, false]]) {
+    spectator.sync({ self, players, serverNow: 1000, match: { mode: 'bastion', phase: 'live', bastion: { returnAt } } });
+    assert.equal(presentation.soloReturn, solo, 'solo return card');
   }
   sync();
   spectator.update(presented, 1 / 60);

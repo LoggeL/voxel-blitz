@@ -12,6 +12,7 @@ import {
   weaponImagePath,
   GRENADE_HUD_ICONS,
   vitalsDock,
+  watchVitalsClear,
 } from './hud-support.js';
 import { Scoreboard } from './scoreboard.js';
 import { MatchHud } from './match-hud.js';
@@ -348,6 +349,8 @@ export class GameplayHud {
 
     this.ensureSettings();
     this.ensureBuyMenu();
+    this._unwatchVitals?.();
+    this._unwatchVitals = watchVitalsClear(hud);
 
     if (!this.tabBound) {
       this.tabBound = true;
@@ -1213,6 +1216,8 @@ export class GameplayHud {
     this.onKD = null;
     this.onKU = null;
 
+    this._unwatchVitals?.();
+    this._unwatchVitals = null;
     this.match.dispose();
     this.scoreboard.dispose();
     this.network.dispose();

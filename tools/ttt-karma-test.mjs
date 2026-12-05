@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { GameEngine } from '../server/game.js';
 import { karmaDamageFactor, karmaBanRemaining } from '../server/modes/ttt-karma.js';
+import { installFakeDom } from './lib/fake-dom.mjs';
 const close = (a,b) => assert.ok(Math.abs(a-b)<1e-8, `${a} != ${b}`);
 const game = new GameEngine({mode:'ttt'});
 for (const id of ['a','b','c','d']) game.addClient(id,id);
@@ -41,4 +42,29 @@ const wireGame=new GameEngine({mode:'ttt',broadcast:value=>snapshot=value});
 wireGame.addClient('wire','Wire');wireGame.step(50);
 assert.equal(snapshot.players[0].karma,1000);
 assert.equal(snapshot.players[0].tttKarma,undefined,'live changes must not reveal roles on the wire');
-console.log('TTT karma: original penalties/rewards, strict damage curve, knife/C4 exceptions, round rebasing, reconnect memory, 450 threshold/60-minute ban and private wire passed.');
+// A spectator's chip reads standing, karma and damage factor from his own wire row, and nothing at
+// the death spot (identified own body, a weapon) follows him there.
+let tick;
+const dead=new GameEngine({mode:'ttt',broadcast:value=>tick=value});
+for (const id of ['a','b','c','d']) dead.addClient(id,id);
+const round=dead.mode.policy,[victim,,killer]=[...dead.entities.values()];
+victim.tttKarma.base=victim.tttKarma.live=870;
+dead.now=round.phaseEndsAt;dead.mode.tick();
+round.roles=new Map([['a','innocent'],['b','innocent'],['c','traitor'],['d','traitor']]); // the round goes on
+dead.killPlayer(victim,killer,'rifle',false);
+[...round.corpses.values()][0].identified=true;
+Object.assign([...round.pickups.values()][0],{x:victim.x,y:victim.y,z:victim.z});
+dead.step(50);
+const view=round.viewFor('a',tick),dom=installFakeDom();
+const { TttControls }=await import('../public/js/ui/ttt-controls.js');
+const chip=new TttControls({});
+chip.sync(view.match,view.players.find(row=>row.id==='a'),view.players);
+assert.equal(chip.root.hidden,false);
+assert.deepEqual([chip.roleLabel,chip.info,chip.gearInfo].map(node=>node.textContent),
+  ['ZUSCHAUER','Nächste Runde abwarten','Karma: 870 · Schaden: 88 %']);
+assert.ok([chip.report,chip.inspect,chip.pickup,chip.trapButton,chip.drop].every(node=>node.hidden),'no spectator prompts');
+assert.equal(chip.interactAction(),'');
+chip.sync({...view.match,phase:'prep'},view.players.find(row=>row.id==='a'),view.players);
+assert.equal(chip.info.textContent,'Rundenstart abwarten','a preparation death is undone at the round start');
+chip.dispose();dom.restore();
+console.log('TTT karma: original penalties/rewards, strict damage curve, knife/C4 exceptions, round rebasing, reconnect memory, 450 threshold/60-minute ban, private wire and spectator chip passed.');

@@ -59,15 +59,17 @@ export class TttControls {
   fire() { if(this.trap&&!this.trapButton.disabled)this.send(`ttt:trap:${this.trap.id}`); }
   trapTriggered(event) { if(this.game.selfRow?.ttt?.role==='traitor'){this.note=`${event.name} ausgelöst`;this.noteUntil=Date.now()+4000;} }
   sync(match,self,players) {
-    // Spectators get the shared spectator card; nothing here is actionable for them.
-    this.root.hidden=match?.mode!=='ttt'||match.phase==='post'||self?.state==='dead';
-    if(match?.mode!=='ttt'||match.phase==='post')return;
-    this.root.dataset.role=self?.ttt?.role||'';
+    this.root.hidden=match?.mode!=='ttt'||match.phase==='post';
+    if(this.root.hidden)return;
+    // A spectator keeps the chip for his standing, karma and damage factor. His row still sits at the
+    // death spot, so nothing there is in reach: no prompt or body report follows him.
+    const spectator=self?.state==='dead',actor=spectator?null:self;
+    this.root.dataset.role=spectator?'spectator':self?.ttt?.role||'';
     const rows=match.weaponPickups||[];
     const usable=p=>p.grenade?(self?.grenades?.[GRENADE_TYPE_IDS.indexOf(p.grenade)]||0)<TTT_GRENADE_CAP:!self?.owned?.length;
-    this.nearest=self?rows.filter(p=>Math.hypot(p.x-self.x,p.y-self.y,p.z-self.z)<=2.4)
+    this.nearest=actor?rows.filter(p=>Math.hypot(p.x-self.x,p.y-self.y,p.z-self.z)<=2.4)
       .sort((a,b)=>Number(usable(b))-Number(usable(a))||Math.hypot(a.x-self.x,a.z-self.z)-Math.hypot(b.x-self.x,b.z-self.z))[0]:null;
-    this.body=self?(match.corpses||[]).filter(p=>Math.hypot(p.x-self.x,p.y-self.y,p.z-self.z)<=2.4)
+    this.body=actor?(match.corpses||[]).filter(p=>Math.hypot(p.x-self.x,p.y-self.y,p.z-self.z)<=2.4)
       .sort((a,b)=>Math.hypot(a.x-self.x,a.z-self.z)-Math.hypot(b.x-self.x,b.z-self.z))[0]:null;
     this.inspect.disabled=!this.body||self?.state!=='alive'||match.phase!=='live';
     this.inspect.hidden=this.inspect.disabled;
@@ -76,7 +78,7 @@ export class TttControls {
     this.report.hidden=!this.body?.identified;
     this.report.textContent=this.body?.identified?`${this.body.name} · ${this.body.role==='traitor'?'TRAITOR':'INNOCENT'} · Todesursache: ${(this.body.weapon==='c4'?'C4':this.body.weapon==='trap'?'Falle':WEAPON_NAMES[this.body.weapon]||THROWABLE_NAMES[this.body.weapon]||'Umgebung')}`:'';
     const traps=self?.ttt?.traps||[];
-    this.trap=self?traps.filter(t=>Math.hypot(t.x+.5-self.x,t.z+.5-self.z)<=TRAP_RULES.useRange&&Math.abs(t.y-self.y)<=1.2)
+    this.trap=actor?traps.filter(t=>Math.hypot(t.x+.5-self.x,t.z+.5-self.z)<=TRAP_RULES.useRange&&Math.abs(t.y-self.y)<=1.2)
       .sort((a,b)=>Math.hypot(a.x+.5-self.x,a.z+.5-self.z)-Math.hypot(b.x+.5-self.x,b.z+.5-self.z))[0]:null;
     const trapState=t=>t.state==='ready'?'bereit':t.state==='cooldown'?`in ${t.cooldown} s`:'verbraucht';
     this.trapButton.hidden=!this.trap;
@@ -88,10 +90,11 @@ export class TttControls {
     this.trapInfo.textContent=traps.length?note||`Fallen: ${traps.filter(t=>t.state==='ready').length}/${traps.length} bereit`:'';
     const weapon=self?.owned?.[0];
     const allies=self?.ttt?.allies?.filter(id=>id!==self.id).map(id=>players.find(p=>p.id===id)?.name).filter(Boolean);
-    const role=match.phase==='prep'?'':self?.ttt?.role||'';
-    this.roleLabel.textContent=role==='traitor'?'TRAITOR':role==='innocent'?'INNOCENT':'';
+    const role=spectator?'spectator':match.phase==='prep'?'':self?.ttt?.role||'';
+    this.roleLabel.textContent={traitor:'TRAITOR',innocent:'INNOCENT',spectator:'ZUSCHAUER'}[role]||'';
     this.roleLabel.hidden=!role;
-    this.info.textContent=match.phase==='prep'?(players.filter(p=>p.state==='alive').length<2?'Waffen suchen. Mindestens 2 Spieler für die Rollenvergabe.':'Waffen suchen. Noch keine Rollen, noch kein Schaden.'):
+    // A death before the roles exist costs nothing: the server brings him back at the round start.
+    this.info.textContent=spectator?(match.phase==='prep'?'Rundenstart abwarten':'Nächste Runde abwarten'):match.phase==='prep'?(players.filter(p=>p.state==='alive').length<2?'Waffen suchen. Mindestens 2 Spieler für die Rollenvergabe.':'Waffen suchen. Noch keine Rollen, noch kein Schaden.'):
       role==='traitor'?'Eliminiere die Innocents.':'Finde und stoppe die Traitors.';
     const gear=[];
     if(role==='traitor')gear.push(`${self.ttt.credits} Credits`);

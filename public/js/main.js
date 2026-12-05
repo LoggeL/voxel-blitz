@@ -933,9 +933,10 @@ class Game {
       }
     }
     // Conquest: a body the server holds on the deploy screen before a spawn (join, bot takeover,
-    // rematch) never died: no death event and no new death on its row, so no death presentation.
+    // rematch) never died, and neither did a TTT mid-round joiner: no death event and no new death
+    // on its row, so no death presentation.
     const selfDeaths = self ? self.deaths | 0 : null;
-    if (match?.mode === 'conquest' && self?.state === 'dead' && !deathEvent && this.player.alive
+    if ((match?.mode === 'conquest' || match?.mode === 'ttt') && self?.state === 'dead' && !deathEvent && this.player.alive
         && !(Number.isFinite(this._conquestSelfDeaths) && selfDeaths > this._conquestSelfDeaths)
         && this.player.holdUnspawned?.()) {
       this.weapon?.deathReset();
@@ -1550,7 +1551,8 @@ class Game {
     const deathMs = !this.player.alive && this._deathAt !== null ? now - this._deathAt : null;
     const dying = deathMs !== null && deathMs < this.rt.DEATH_HEAD.introMs;
     this.player.deathCamMotion = displaySettings().reducedMotion ? 0.15 : 1;
-    this.deathFade?.set(deathMs === null ? 0 : this.rt.deathFadeOpacity(deathMs), dying);
+    // A death that ends the match goes straight to the result screen, never fading it to black.
+    this.deathFade?.set(deathMs === null || this.matchState?.phase === 'post' ? 0 : this.rt.deathFadeOpacity(deathMs), dying);
     this.cameraShake?.setReducedMotion(displaySettings().reducedMotion);
     // The vehicle camera applies the shake bus itself; the infantry camera applies it below.
     // Seated, the hulls are presented first so the camera rides this frame's

@@ -279,6 +279,32 @@ export function vitalsDock(hud) {
     ?? el('div', 'vb-vitals-dock', hud, 'vitals-dock');
 }
 
+/** Publishes `--vb-vitals-clear`: the lowest edge of the health card, the economy rows and the
+ *  network readout. The touch Bastion and TTT chips and alert plates sit below it instead of at
+ *  offsets guessed for one card height (styles/mode-hud.css, ttt.css). Returns the cleanup. */
+export function watchVitalsClear(hud) {
+  const style = globalThis.document?.documentElement?.style;
+  if (typeof ResizeObserver !== 'function' || typeof window === 'undefined' || !style) return null;
+  const nodes = ['#healthbar', '#econ-cluster', '#net-meter'].map((id) => hud.querySelector?.(id)).filter(Boolean);
+  if (!nodes.length) return null;
+  // A node moving another one resizes at least one of them, so all rects are read together.
+  // A readout set beside the health card's column (short landscape) is not under it.
+  const publish = () => {
+    const [card, ...rest] = nodes.map((node) => node.getBoundingClientRect());
+    const bottoms = [card, ...rest.filter((r) => r.left < card.right)].filter((r) => r.height).map((r) => r.bottom);
+    if (bottoms.length) style.setProperty('--vb-vitals-clear', `${Math.ceil(Math.max(...bottoms))}px`);
+    else style.removeProperty('--vb-vitals-clear');
+  };
+  const observer = new ResizeObserver(publish);
+  for (const node of nodes) observer.observe(node, { box: 'border-box' });
+  window.addEventListener('resize', publish);
+  return () => {
+    observer.disconnect();
+    window.removeEventListener('resize', publish);
+    style.removeProperty('--vb-vitals-clear');
+  };
+}
+
 export function clamp01(value) {
   return Math.min(1, Math.max(0, Number(value) || 0));
 }

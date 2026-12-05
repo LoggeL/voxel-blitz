@@ -262,6 +262,16 @@ through a bounded combat post-process with subtle detail recovery and
 pain/panic feedback; DOM HUD stays untouched, and `?shader=off` exercises the
 direct-render fallback.
 
+The pause menu's left rail (title, match line, exits, notice, music) is meant to
+fit without scrolling, with Conquest's RESPAWN as the third exit, from 568×320
+landscape and 320×568 portrait up to desktop (`public/styles/session-menu.css`,
+`tools/session-menu-design-test.mjs`). The match line leaves out the battlefield
+size. Short screens put the music control on one row, tighten the exits and, at
+toolbar heights (about 360 px), drop the multiplayer note. Beside the settings a
+rail that is still too short scrolls rather than squashing a button. The live
+Conquest board wraps a long callsign on a portrait phone instead of cutting off
+VEH and REV.
+
 ## Multiplayer lifecycle
 
 Every admitted client receives a JSON `welcome` carrying the authoritative
@@ -567,6 +577,16 @@ The top summary and Tab scoreboard use each mode's own rules:
 Clocks only appear in the S&D match summary. Final-result countdowns and Training
 run timing remain with their respective overlays. The compass and permanent
 roster cards are omitted; S&D keeps a compact remaining-lives strip on desktop.
+
+In TTT a role chip (`public/js/ui/ttt-controls.js`) shows the role, objective,
+karma and damage factor from the player's own wire row. A dead player or late
+joiner keeps the chip as `ZUSCHAUER · Nächste Runde abwarten` with karma and
+damage factor, without any action prompt or body report; the shared spectator
+card still names the followed player. A death during preparation is undone at the
+round start, so there the chip says `Rundenstart abwarten` and the card
+`ROUND STARTING`. The chip is hidden during the death cut and after the round.
+A mid-round joiner has no death on his row, so like a held Conquest body he gets
+no death cut and no `ELIMINATED` note (`public/js/main.js`).
 
 ## Controls
 

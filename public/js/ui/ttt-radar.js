@@ -2,7 +2,7 @@ import * as THREE from '../vendor/three.module.js';
 import { el } from './hud-support.js';
 
 // HUD cards that edge markers must never cover or hide behind.
-const HUD_ZONES = '#healthbar, #hud-buy-prompt, #ammo, #match-header, #ttt-controls, .vb-ttt-prompts, .vb-ttt-radar-panel, .vb-career-badge, #grenade-count, #touch-controls button, .vb-touch-stick-base';
+const HUD_ZONES = '#healthbar, #hud-buy-prompt, #ammo, #match-header, #ttt-controls, .vb-ttt-prompts, .vb-ttt-radar-panel, .vb-career-badge, #grenade-count, #net-meter, #touch-controls button, .vb-touch-stick-base';
 
 /** Frozen server scan positions; only their projection follows the local camera. */
 export class TttRadar {

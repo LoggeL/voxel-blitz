@@ -235,8 +235,8 @@ export class SpectatorCamera {
   }
 
   _respawnText() {
-    // TTT never respawns mid-round and its post phase leads into the next round.
-    if (this.mode === 'ttt') return this.phase === 'post' ? 'ROUND OVER' : 'RESPAWN NEXT ROUND';
+    // TTT's post phase leads into the next round.
+    if (this.mode === 'ttt' && this.phase === 'post') return 'ROUND OVER';
     if (this.phase === 'post' && this.mode !== 'snd') return 'MATCH OVER';
     if (this.mode === 'bastion') {
       if (this.waiting) return 'JOINING AT NEXT BREAK';
@@ -244,7 +244,9 @@ export class SpectatorCamera {
       if (this.returnAt === null || now === null) return 'RETURN AT NEXT SUPPLY';
       return `EMERGENCY RETURN IN ${Math.max(0, Math.ceil((this.returnAt - now) / 1000))}s`;
     }
-    if (this.mode === 'snd') return this.phase === 'prep' ? 'ROUND STARTING' : 'RESPAWN NEXT ROUND';
+    // Neither round mode respawns mid-round. TTT also undoes a preparation death at the round
+    // start (server/modes/ttt.js).
+    if (this.mode === 'snd' || this.mode === 'ttt') return this.phase === 'prep' ? 'ROUND STARTING' : 'RESPAWN NEXT ROUND';
     const estimated = this._estimatedServerNow();
     if (estimated === null || this.respawnAt === null) return 'RESPAWNING';
     const seconds = Math.max(0, (this.respawnAt - estimated) / 1000);
@@ -261,6 +263,9 @@ export class SpectatorCamera {
       canCycle: this.candidates.length > 1,
       teamOnly: isTeamMode(this.mode),
       respawnText: this.active ? this._respawnText() : '',
+      // Bastion's one solo return: nobody to follow, so the card is the countdown alone.
+      soloReturn: this.active && this.mode === 'bastion' && this.phase !== 'post'
+        && this.returnAt !== null && !this.waiting && !target,
     };
     const key = Object.values(state).join('|');
     if (key === this._lastPresentationKey) return;

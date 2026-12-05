@@ -38,8 +38,37 @@
 .vb-ttt-controls .vb-ttt-trap-list{color:#ffb4ad;font-size:10px;white-space:normal}.vb-ttt-trap-list[hidden],#ttt-trap[hidden]{display:none!important}
 .vb-ttt-traps{margin-top:16px;padding-top:14px;border-top:1px solid #35434d}.vb-ttt-traps[hidden]{display:none!important}.vb-ttt-trap-rows{display:grid;gap:5px}
 .vb-ttt-trap-row{font:12px/1.5 monospace;color:#e5edf3;margin:0;text-transform:none}.vb-ttt-trap-row[data-state=ready]{color:#ffb4ad}.vb-ttt-trap-row[data-state=used]{opacity:.5}
+/* Touch, tablets included: the role card hangs under the health card, never over it or pause. */
+.vb-touch-mode .vb-ttt-controls{top:calc(var(--vb-vitals-clear,150px) + 8px);left:max(12px,env(safe-area-inset-left))}
+/* Upright tablets: the radar keeps the right edge under the career badge, the feed below it. */
+@media (orientation:portrait) and (min-width:701px){.vb-touch-mode body #hud[data-mode="ttt"] #killfeed{top:380px}}
 /* Landscape phones: pause and health own the top-left corner and the thumb buttons the right edge. */
-@media (orientation:landscape) and (max-height:500px){.vb-touch-mode .vb-ttt-controls{top:150px;left:max(12px,env(safe-area-inset-left));max-width:230px;padding:6px 10px}.vb-touch-mode .vb-ttt-role{font-size:15px}.vb-touch-mode .vb-ttt-radar-panel{top:142px;right:max(140px,calc(env(safe-area-inset-right) + 140px));width:112px;padding:5px}.vb-touch-mode .vb-ttt-radar-panel canvas{width:84px!important;height:84px!important}.vb-touch-mode .vb-ttt-radar-panel .vb-ttt-eyebrow{font-size:8px}}
+@media (orientation:landscape) and (max-height:500px){.vb-touch-mode .vb-ttt-controls{top:calc(var(--vb-vitals-clear,142px) + 8px);left:max(12px,env(safe-area-inset-left));max-width:290px;padding:6px 10px}.vb-touch-mode .vb-ttt-controls .vb-ttt-gear-status{line-height:1.35}.vb-touch-mode .vb-ttt-role{font-size:14px;letter-spacing:.1em}.vb-touch-mode .vb-ttt-radar-panel{top:96px;right:max(232px,calc(env(safe-area-inset-right) + 232px));width:112px;padding:5px}.vb-touch-mode .vb-ttt-radar-panel canvas{width:84px!important;height:84px!important}.vb-touch-mode .vb-ttt-radar-panel .vb-ttt-eyebrow{font-size:8px}}
+/* Phones: the role and objective share the first line, so the card stays short. */
+@media (orientation:portrait) and (max-width:600px),(orientation:landscape) and (max-height:500px){.vb-touch-mode .vb-ttt-controls:not([hidden]){display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px}.vb-touch-mode .vb-ttt-controls .vb-ttt-objective{flex:1 1 0;min-width:0}.vb-touch-mode .vb-ttt-controls :is(.vb-ttt-gear-status,.vb-ttt-trap-list){flex-basis:100%}}
+/* Upright phones: the role card spans the width under the health and right-hand cards instead of
+   covering their rows; the radar hangs below it on the left (ttt-radar.js), the feed on the right. */
+@media (orientation:portrait) and (max-width:600px){.vb-touch-mode .vb-ttt-controls{top:calc(var(--vb-vitals-clear,150px) + 8px);left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));width:auto;max-width:none}.vb-touch-mode .vb-ttt-radar-panel{left:max(10px,env(safe-area-inset-left));right:auto}.vb-touch-mode body #hud[data-mode="ttt"] #killfeed{top:calc(var(--vb-vitals-clear,150px) + 120px)}}
+/* Short upright phones: a smaller radar, so it ends above the prompts under the crosshair. */
+@media (orientation:portrait) and (max-width:600px) and (max-height:780px){.vb-touch-mode .vb-ttt-radar-panel{width:96px;padding:5px}.vb-touch-mode .vb-ttt-radar-panel canvas{width:64px!important;height:64px!important}.vb-touch-mode .vb-ttt-radar-panel p{font-size:9px;line-height:1.35}}
+/* There the prompts under the crosshair sit a little lower, clear of the radar; while HEAL shows
+   they take the column beside the thumb buttons (mirrored for the left hand). */
+@media (orientation:portrait) and (max-width:600px) and (max-height:780px){.vb-touch-mode .vb-ttt-prompts{top:calc(50% + 62px)}.vb-touch-mode .vb-ttt-prompt{justify-content:center;text-align:center}.vb-touch-mode body:has(.vb-touch-medkit:not(.is-hidden)) .vb-ttt-prompts{left:12px;transform:none;width:calc(100vw - 164px);max-width:none}.vb-touch-mode body:has(.vb-touch-controls.is-left-handed):has(.vb-touch-medkit:not(.is-hidden)) .vb-ttt-prompts{left:auto;right:12px}}
+/* Upright phones: the network readout leaves the stack (it pushed the radar into the prompts) and
+   sits at the right edge under the two feed rows. */
+@media (orientation:portrait) and (max-width:600px){.vb-touch-mode #hud[data-mode="ttt"] #net-meter{position:absolute;margin:0;top:calc(var(--vb-vitals-clear,150px) + 176px);left:auto;right:max(12px,env(safe-area-inset-right))}}
+/* The long preparation and waiting lines do not fit between the edges: the header moves right of
+   the pause button, as the team modes do. */
+@media (orientation:portrait) and (max-width:600px){.vb-touch-mode #match-header[data-mode="ttt"]:has([data-compact^="VORBEREITUNG"],[data-compact^="WARTE"]){left:auto;right:max(12px,env(safe-area-inset-right));transform:none;max-width:calc(100vw - 72px)}}
+/* Left hand, landscape: the thumb buttons own the left edge, so the card moves under the weapon card. */
+@media (orientation:landscape) and (max-height:500px){.vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .vb-ttt-controls{left:auto;right:max(12px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 112px);max-width:212px}}
+/* Short landscape: the network readout takes the free room beside the health card, not the role card's. */
+@media (orientation:landscape) and (max-height:500px) and (min-width:600px){.vb-touch-mode #hud[data-mode="ttt"] #net-meter{position:absolute;margin:0;top:calc(max(10px,env(safe-area-inset-top)) + 54px);left:calc(max(12px,env(safe-area-inset-left)) + 164px)}}
+/* Spectating: a neutral chip (standing, karma, damage factor); the death cut stays black. */
+.vb-ttt-controls[data-role="spectator"]{border-color:#8fa6b8}.vb-ttt-controls[data-role="spectator"] .vb-ttt-role{color:#c9d8e4}
+/* Beside the long standing the second line moves below instead of breaking word by word (phones). */
+.vb-touch-mode .vb-ttt-controls[data-role="spectator"] .vb-ttt-objective{flex-basis:auto}
+body.is-dying .vb-ttt-controls{visibility:hidden}
 /* The held scoreboard owns the screen. */
 body:has(#scoreboard.is-open) :is(.vb-ttt-controls,.vb-ttt-controls .vb-ttt-prompt,#ttt-radar){visibility:hidden}
 .vb-touch-mode .vb-ttt-prompt kbd{display:none}.vb-touch-mode .vb-ttt-prompt{padding-left:11px;min-height:40px}

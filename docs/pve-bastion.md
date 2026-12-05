@@ -58,6 +58,14 @@ weitere Spieler beitreten.
 - Gamepad: Es gibt keine freie Taste für den Baumodus. Er wird über die
   Befestigungskarte in der Armory betreten (Steuerkreuz rechts öffnet sie);
   `RT` platziert, `X` dreht, Steuerkreuz rechts oder `Esc` beendet ihn.
+- Touch-HUD (auch TTT): Die Lebenskarte hat eine Zeile je Wert (HP, Rüstung, Schmerz,
+  Panik, Medkit). Hochkant stehen Credits und Baubudget als eine Leiste darunter;
+  Alarmbanner bzw. TTT-Rollenkarte folgen ihr über `--vb-vitals-clear`
+  (`watchVitalsClear` in `hud-support.js`), nicht über feste Abstände. Die TTT-Karte
+  hängt auch auf Tablets unter der Lebenskarte; hochkant steht die Netzanzeige in TTT
+  rechts am Rand, und auf kurzen Telefonen weichen die Aktionsprompts dem HEAL-Knopf
+  aus. Sind Armory und Reparatur zugleich möglich, rückt USE in den freien
+  Granatenplatz neben BUY.
 - Nach Sieg oder Niederlage startet nach Bestätigung ein frischer Lauf.
   Über das Pausenmenü lässt sich die Partie verlassen.
 
@@ -387,6 +395,9 @@ Gefallene Koop-Spieler beobachten ihr Team bis zur nächsten Pause. Ein allein
 gestarteter Lauf erlaubt genau eine Notfall-Rückkehr nach fünf Sekunden mit 100 HP,
 null Rüstung und Grundausrüstung. Das Ziel bleibt dabei verwundbar. Mit einem
 zweiten aktiven Verteidiger verfällt eine ungenutzte Solo-Rückkehr dauerhaft.
+Während der Solo-Rückkehr zeigt die Todeskarte nur den Countdown und
+`ONE SOLO RETURN PER RUN`; ein Tod, der den Lauf beendet, wird nicht schwarz
+geblendet, sondern führt direkt zum Ergebnisbild.
 
 Beitritt und Reconnect während einer Welle führen bis zur nächsten Pause in die
 Zuschauerrolle und vergeben kein zusätzliches Leben. Während Vorbereitung,

@@ -79,6 +79,21 @@ try {
     assert.ok(await page.evaluate(`document.getElementById('settings-overlay').scrollWidth <= innerWidth`));
     if (width === 390) await capture('ingame-menu-mobile');
   }
+  // With Conquest's RESPAWN as a third exit and its longest match line, the rail down to the
+  // music slider fits without scrolling, no exit is squashed under its text and no tab is cut.
+  await page.evaluate(`Object.assign(document.getElementById('settings-respawn-btn'), { hidden: false }).style.display = '';
+    document.querySelector('#settings-overlay .vb-pause-match-name').textContent = 'CONQUEST · REDROCK CANYON'`);
+  for (const [width, height] of [[568, 320], [667, 375], [800, 360], [844, 390], [800, 600], [761, 701], [390, 844], [1280, 580], [1280, 720]]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    const fit = await page.evaluate(`(() => {
+      const rail = document.querySelector('#settings-overlay .vb-pause-rail');
+      const cut = [...document.querySelectorAll('#settings-overlay :is(.vb-resume-btn,.vb-respawn-btn,.vb-leave-match-btn,.vb-settings-tab)')]
+        .filter(b => b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1).map(b => b.textContent);
+      return { over: rail.scrollHeight - rail.clientHeight, cut };
+    })()`);
+    assert.ok(fit.over <= 1, `pause rail fits ${width}x${height} (overflow ${fit.over}px)`);
+    assert.deepEqual(fit.cut, [], `exits and tabs hold their labels at ${width}x${height}`);
+  }
   // A long tab scrolls inside its panel; RESUME stays on screen.
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
   await page.evaluate(`document.getElementById('settings-tab-keyboard').click()`);

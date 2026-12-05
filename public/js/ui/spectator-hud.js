@@ -66,6 +66,8 @@ export class SpectatorHud {
     dom.root.dataset.suppressed = String(this.suppressed);
     dom.root.classList.toggle('hidden', !active);
     dom.root.classList.toggle('is-killcam', !!state.killCam);
+    // Bastion solo return: the target and hint lines would only say nobody is left (mode-hud.css).
+    dom.root.classList.toggle('is-solo-return', !!state.soloReturn);
     dom.respawn.textContent = String(state.respawnText || 'RESPAWNING');
     if (dom.label) dom.label.textContent = state.killCam ? 'KILL CAM' : 'SPECTATING';
     dom.target.textContent = state.hasTarget ? String(state.targetName || 'OPERATOR') : 'NO LIVING PLAYERS';
