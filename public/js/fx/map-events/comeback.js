@@ -4,7 +4,9 @@
  * heading], the phase clock) and the `map_event` events.
  *
  *   telegraph  a red smoke column on the target through the warning (and the
- *              strike); the objective cues play the alarm stinger
+ *              strike); an air-raid siren there during the warning
+ *              (procedural, audio/field-cues.js); the objective cues play the
+ *              alarm stinger
  *   bomber     a visual-only jet (the strike jet's voxel model, no hull)
  *              crossing the target on the plan's line at the release height,
  *              timed so it passes each release point as the server drops that
@@ -14,8 +16,7 @@
  *              crater come from the projectile and vehicle effects
  *
  * A joiner mid-telegraph or mid-run gets the smoke and the jet from the same
- * row (`sync` with `fresh`). There is no siren recording: the alarm stinger
- * and the shells' own whistles carry the warning.
+ * row (`sync` with `fresh`). The shells keep their own whistles.
  */
 import { VEHICLE_WEAPON_META } from '../../../../shared/conquest-contract.js';
 import { COMEBACK_TUNING, comebackZoneOf } from '../../../../shared/map-events/comeback.js';
@@ -55,6 +56,7 @@ export const COMEBACK_FX = {
     const plan = comebackZoneOf(event);
     if (!plan) return;
     const at = [event.anchor.x, Number.isFinite(event.anchor.y) ? event.anchor.y : 30, event.anchor.z];
+    if (event.phase === 'warning') kit.audio?.airRaidSiren?.('comeback', [at[0], at[1] + 8, at[2]]);
     const key = `${event.extra?.[0]}:${Math.round(at[0])}:${Math.round(at[2])}`;
     if (key !== this.key || fresh) {
       this.key = key;

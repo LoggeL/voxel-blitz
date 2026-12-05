@@ -18,9 +18,9 @@
  *  - Conquest dynamic weather (setWeather, shared/conquest-weather.js): the
  *    wind follows the mix, rain plays as a bed and thunder follows each
  *    lightning strike by distance / 343 m/s. There is no recorded rain or
- *    thunder take yet: the rain bed reuses the river-flow loop and thunder the
- *    distant-boom takes pitched down (cq.distant; a near strike adds the
- *    airburst crack), see docs/audio/conquest-sfx.md.
+ *    thunder take: the rain bed is generated (field-cues.js createRainStream),
+ *    thunder reuses the distant-boom takes pitched down (cq.distant; a near
+ *    strike adds the airburst crack), see docs/audio/conquest-sfx.md.
  *
  * Long beds play through two crossfading media elements from a fetched Blob (never decoded to PCM); one-shots
  * use the decoded Conquest bank (sfx.conquestAudio()). Zones are mixed with a
@@ -29,13 +29,12 @@
  * context, a media element or the bank, the soundscape stays silent.
  */
 import { CONQUEST_STREAMS } from './conquest-bank.js';
+import { createRainStream } from './field-cues.js';
 import { FRONTIER_PLAN } from '../../../shared/conquest-contract.js';
 import { REDROCK_PLAN } from '../../../shared/world/redrock-plan.js';
 
 /** Wind factor per weather preset (same values as ConquestAmbience's WEATHER looks); storm is the dynamic weather's. */
 const WEATHER_WIND = Object.freeze({ golden: 1.6, mist: 0.8, overcast: 2.2, desert: 1.9, storm: 2.2 });
-/** Bed keys without a stream of their own reuse one (the rain bed is the river-flow loop until a rain take exists). */
-const BED_STREAMS = Object.freeze({ ...CONQUEST_STREAMS, rain: CONQUEST_STREAMS.river });
 /**
  * Where each battlefield's zones sit: the plan (river, crossings, flags, HQs),
  * the two songbird flags (their calm keys), the bell flag and the industrial
@@ -257,10 +256,11 @@ function defaultStream(ctx, url) {
 export class ConquestSoundscape {
   /**
    * @param {{ audio: {engine, getBuffer, pick}, weather?: string, wrecks?: Array<{x,y,z}>,
-   *   random?: Function, createStream?: Function, mapId?: string }} options `audio` is sfx.conquestAudio();
-   *   `wrecks` the ConquestAmbience wreck props; `mapId` picks the battlefield's sound sites.
+   *   random?: Function, createStream?: Function, createRain?: Function, mapId?: string }} options `audio` is
+   *   sfx.conquestAudio(); `wrecks` the ConquestAmbience wreck props; `mapId` picks the battlefield's sound sites.
    */
-  constructor({ audio = null, weather = 'golden', wrecks = [], random = Math.random, createStream = defaultStream, mapId = 'frontier' } = {}) {
+  constructor({ audio = null, weather = 'golden', wrecks = [], random = Math.random, createStream = defaultStream,
+    createRain = createRainStream, mapId = 'frontier' } = {}) {
     this.audio = audio;
     this.sites = soundscapeSites(mapId);
     this.wind = WEATHER_WIND[weather] ?? WEATHER_WIND.golden;
@@ -268,6 +268,7 @@ export class ConquestSoundscape {
     this.wrecks = Array.isArray(wrecks) ? wrecks.filter(w => Number.isFinite(w?.x) && Number.isFinite(w?.z)) : [];
     this.random = typeof random === 'function' ? random : Math.random;
     this.createStream = createStream;
+    this.createRain = createRain;
     this.ctx = null;
     this.bus = null;
     this.beds = new Map();
@@ -389,9 +390,10 @@ export class ConquestSoundscape {
     let bed = this.beds.get(key);
     const audible = target.gain > 0.002;
     if (!bed) {
-      if (!audible || !BED_STREAMS[key]) return;
+      const url = CONQUEST_STREAMS[key];
+      if (!audible || (!url && key !== 'rain')) return;
       let stream = null;
-      try { stream = this.createStream(ctx, BED_STREAMS[key]); } catch { stream = null; }
+      try { stream = url ? this.createStream(ctx, url) : this.createRain(ctx); } catch { stream = null; }
       if (!stream) { this.beds.set(key, { failed: true }); return; }
       const gain = ctx.createGain();
       gain.gain.value = 0;

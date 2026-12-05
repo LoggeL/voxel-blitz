@@ -53,6 +53,7 @@ take one of the 24 positional voices.
 | … jeep | idle and drive crossfaded, revving through four gear bands; gravel tyres and suspension rattle by speed | `cq.jeep.idle/drive/tyres/rattle` |
 | … helicopter / transport | outside loop pitched by `rotorSpeed`, crossfading to the distant thump from 60 to 150 m; cockpit or cabin loop for the crew (`self`, in the head); Doppler from `vx/vy/vz` | `cq.heli.*`, `cq.transport.*` |
 | … plane | low and full turbine crossfaded by `enginePower`; afterburner layer above 80 %; low-passed for the pilot; Doppler | `cq.jet.ext/low/burner` |
+| … patrol boat | procedural twin outboards (below), revs and prop wash by speed; in the head for the crew; the water rush is the wade loop | none (procedural) |
 | `rotorSpeed` leaves rest / slows on an empty rotor | spool-up / spool-down | `cq.rotor.spoolUp/Down` |
 | Plane closest approach within 110 m and 4.6 s | flyby with its loudest moment aligned to the pass | `cq.jet.flyby` (peaks in `JET_FLYBY_PEAKS`) |
 | Change in main-gun yaw relative to the hull (`mountAim`) | servo loop scaled by traverse rate; stop clunk | `cq.tank.turret`, `cq.tank.turretStop` |
@@ -64,6 +65,7 @@ take one of the 24 positional voices.
 | Shoot `doorMinigun` | motor loop while firing; spin-down after the last round | `cq.gun.doorMinigun(Stop)` |
 | Shoot `planeCannon` | burst take, or the ground-heard take past 120 m; restarts every 1.2 s, fades when firing stops | `cq.gun.planeCannon(Far)` |
 | Shoot `chinCannon` / pods / `aaMissile` | 25 mm pop / rocket ripple / rail launch | `cq.chin`, `cq.pod`, `cq.aa.launch` |
+| Shoot `flak35` and its `projectileExplode` | procedural 35 mm report and dry airburst (below); a shell into water keeps the water geyser | none (procedural) |
 | Shoot `artyRocket` / `artyCluster` (rocket truck) | HIMARS launch: ignition crack and motor roar / the same take pitched down with a louder concussion layer | `cq.arty.launch` (3 takes), `cq.arty.cluster` |
 | AA missile in flight | motor loop | `cq.aa.flight` |
 | `projectileExplode` | frag, limpet, rocket, AA airburst, 25 mm pop, tank AP (2.5 m radius or `vehicleWeapon`) and HE; water geyser over a fluid block; distant boom past 150 m, aligned with the near take between 150 and 260 m; the distant boom holds its voice for 3 s (`FAR_BOOM_HOLD`) so gunfire can take the voice back. AA airbursts are trimmed up toward the rocket blasts | `cq.blast.*`, `cq.distant` |
@@ -77,8 +79,35 @@ take one of the 24 positional voices.
 | `ejection`, `cq[7]` canopy | ejection seat; canopy snap; descent wind loop | `cq.eject`, `cq.chute.*` |
 | Objective events (`objective-cues.js`) | synthesized capture-start, neutralized, captured, lost and low-tickets cues; a capture tick loop while the player stands in a moving zone (radius and, like the server, within `presenceDy` of the flag height from the map metadata). The announcer lines stay, and victory and defeat stay procedural. An own ribbon (`ribbon` event) reuses the capture-start take until a dedicated award sample exists (procedural fallback `ribbon`) | `cq.flag.*` |
 | `ConquestSoundscape` | battle bed (low and high crossfaded by flag activity, kills and blasts); wind by weather and height; river and ford rapids; birds at A and B (silenced by nearby combat, scatter after a blast); crows; church bell (three tolls at match start and end, occasional single tolls); Kessler Works drone, steam and clanks; fire crackle at wreck props; radio chatter near the own HQ or in a vehicle | streams + `cq.amb.*` |
-| Conquest weather (`setWeather`, `weather_strike` → `thunder`) | wind blends the states' wind factors (storm 2.2); a rain bed by the mix's rain (half as loud aloft) and storm gusts up to 1.8× as often; thunder after each strike, delayed by distance / 343 m/s, attenuated over 1.8 km down to a 0.2 floor, with an airburst crack inside 350 m. **Gap**: there is no recorded rain or thunder take yet, so the rain bed reuses the river-flow loop and the thunder the distant-boom takes pitched to 0.5-0.66 | `river` stream, `cq.distant`, `cq.blast.airburst` |
+| Conquest weather (`setWeather`, `weather_strike` → `thunder`) | wind blends the states' wind factors (storm 2.2); a rain bed by the mix's rain (half as loud aloft) and storm gusts up to 1.8× as often; thunder after each strike, delayed by distance / 343 m/s, attenuated over 1.8 km down to a 0.2 floor, with an airburst crack inside 350 m. The rain bed is generated (below). **Gap**: there is no thunder take, so thunder uses the distant-boom takes pitched to 0.5-0.66 | generated rain, `cq.distant`, `cq.blast.airburst` |
 | `ConquestAmbience` salvo flash (`onArtillery`) | distant artillery boom delayed by distance / 343 m/s, attenuated over 900 m down to a 0.15 floor (no second range fade, so salvos past 600 m stay audible) | `cq.amb.artillery` |
+
+## Procedural field voices (no recording)
+
+`public/js/audio/field-cues.js` synthesizes what has no take. `sfx.js` owns pooling, culling,
+budgets and loop lifetimes (`fieldCue`, `airRaidSiren`, `floodRoar`, the boat branch of
+`vehicleLoop`), so every voice ends in the master bus and follows the volume setting.
+**Nothing here has been auditioned**: levels, timbres and timing are untested by ear;
+`tools/field-audio-test.mjs` only checks the node graph on a mock AudioContext.
+
+| Sound | Trigger | Audible to | Notes |
+|---|---|---|---|
+| Patrol boat outboards | `VehicleAudio` engine loop of a `boat` | the engine-loop range (90 m) | two detuned saws and a sub (38 to 114 Hz by speed), chopped exhaust noise, prop wash (`BOAT_ENGINE`) |
+| Boat boarding | hatch cue of a `boat` | 40 m (hatch cue range) | hull knock and slosh instead of a door |
+| Boat destroyed | `vehicle_destroyed` of a `boat` | 400 m | water burst over the jeep destruction take |
+| Flak report | shoot `flak35` | 400 m, 3 per 250 ms (own gun unbudgeted) | late and muffled past 150 m |
+| Flak airburst | `projectileExplode` with `vehicleWeapon: 'flak35'` | 400 m, 3 per 250 ms | replaces the 25 mm blast take |
+| Bridge collapse | `BridgeFx` stages of a steel span (Iron Bridge, trestle): damaged, failing, down | 400 m | steel groans, rivets, girder clangs, water slam; on top of the structure voices |
+| Rain | weather `rain` above 0 | everywhere (soundscape bus) | seeded 3.1 s loop played twice, left and right (`renderRainSamples`) |
+| Air-raid siren | dam warning (`carry`: also quiet in the head everywhere), comeback warning | 400 m | winding wail; anchor voice priority, so gunfire cannot evict it and restart the wind-up |
+| Water burst, flood roar | dam breach, wave front and standing cascade; sluice gates and bore front | 400 m / 260 m | |
+| Fuel whoomph | depot tank `burst` | 400 m | under the bomb blast take |
+| Radar ping, power-down | a radar sweep starts; its warning (groan) | 220 m | |
+| Bandage | the own medkit's progress (wrapper, wraps at 25/50/75 %) and the spent bandage (clip) | self only | remote players' bandaging is owner-only state, so it is silent |
+| Resupply | own reserve, grenades or FPV drones rise within one life of a live round (ammo crate, flag cache, Support aura, Grenadier ordnance) | self, at the ammo crate or flag cache in reach | magazine rattle; at most one per 1.2 s (`audio/supply-audio.js`); the Assault's ADRENALINE refund on an own kill is silent |
+| Bandage restock | only the own bandages rise (medical crate, flag cache, Medic aura) | self, at the medical crate or flag cache in reach | soft rustle and snap (`bandage_restock`); shares the 1.2 s limit |
+| Ammo pouch | own `ammo_pouch` | self | replaces the Bastion pickup chime |
+| Crates | `supply_crate` placed or moved, destroyed; own refused | 45 m / 70 m / self | |
 
 ## Structural collapses (every mode)
 

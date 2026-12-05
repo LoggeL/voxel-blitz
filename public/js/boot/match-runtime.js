@@ -48,6 +48,7 @@ export { CameraShake } from "../engine/camera-shake.js";
 export { ConquestHud } from "../ui/conquest-hud.js";
 export { createObjectiveCues } from "../audio/objective-cues.js";
 export { ConquestSoundscape } from "../audio/conquest-soundscape.js";
+export { SupplyAudio } from "../audio/supply-audio.js";
 export { CONQUEST_SAMPLE_MANIFEST, CONQUEST_SAMPLE_MANIFEST_LITE, STRUCTURE_SAMPLE_MANIFEST } from "../audio/conquest-bank.js";
 export { FRONTIER_PLAN } from "../../../shared/conquest-contract.js";
 export { conquestPlanFor } from "../../../shared/world/battlefield-plans.js";

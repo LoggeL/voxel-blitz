@@ -488,11 +488,12 @@ export class VehicleFx {
       return true;
     }
     if (weapon === 'chinCannon' || weapon === 'flak35') {
-      // The AA's 35 mm: a bigger muzzle puff, the hull's gun kicks back (no own sample yet: the chin cannon's).
+      // The AA's 35 mm: a bigger muzzle puff, the hull's gun kicks back, its own procedural report (audio/field-cues.js).
       const flak = weapon === 'flak35';
       this.fx?.emit('smoke', origin, { count: flak ? 3 : 2, dir, speed: 1.5, scale: flak ? 0.55 : 0.4 });
       if (flak) { this.view?.kick(ev.vehicleId, ev.mount, 0.35); this._flashLight(origin, 0.35); }
-      this.sfx?.vehicleAutocannon?.(origin, { self });
+      if (flak) this.sfx?.fieldCue?.('flak_shot', origin, { self });
+      else this.sfx?.vehicleAutocannon?.(origin, { self });
       if (self) this.shake?.add(flak ? 0.05 : 0.04);
       return true;
     }

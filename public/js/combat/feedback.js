@@ -184,9 +184,9 @@ export class CombatFeedback {
         break;
       }
       case 'ammo_pouch': {
-        // Conquest ammo pouch of the fallen: the bastion pickup chime and a short '+1 MAG' toast.
+        // Conquest ammo pouch of the fallen: the pouch rustle and mag clack, and a short '+1 MAG' toast.
         if (String(ev.id) === String(myId)) {
-          this.sfx.bastionCue?.('bastion_pickup');
+          this.sfx.fieldCue?.('pouch');
           this.hud.powerup?.({ type: 'ammo', label: '+1 MAG' });
         }
         break;
@@ -359,12 +359,18 @@ export class CombatFeedback {
         // A laid Recon SPAWN BEACON chirps where it stands (a sensor pings on its settle blast).
         if (ev.gadget === 'beacon' && ev.state === 'placed' && Array.isArray(ev.pos)) this.sfx.reconGadget?.(ev.pos, 'beacon');
         break;
-      case 'supply_crate':
+      case 'supply_crate': {
+        const at = Array.isArray(ev.pos) && ev.pos.every(Number.isFinite) ? ev.pos : null;
+        // A crate set down or moved thuds where it stands; a refused one blips for its owner only.
+        if (at && (ev.state === 'placed' || ev.state === 'moved')) this.sfx.fieldCue?.('crate_placed', at, { medical: ev.crate === 'medcrate' });
+        else if (ev.state === 'refused' && String(ev.owner) === String(myId)) this.sfx.fieldCue?.('refused');
         // A destroyed supply crate bursts into a puff of its own colour (olive crate wood, the white medical box).
-        if (ev.state === 'destroyed' && Array.isArray(ev.pos) && ev.pos.every(Number.isFinite)) {
-          this.effects.explodeBlock?.(Math.floor(ev.pos[0]), Math.floor(ev.pos[1]), Math.floor(ev.pos[2]), ev.crate === 'medcrate' ? MC_WOOL_WHITE : DUST_CRATE);
+        else if (ev.state === 'destroyed' && at) {
+          this.sfx.fieldCue?.('crate_destroyed', at);
+          this.effects.explodeBlock?.(Math.floor(at[0]), Math.floor(at[1]), Math.floor(at[2]), ev.crate === 'medcrate' ? MC_WOOL_WHITE : DUST_CRATE);
         }
         break;
+      }
       case 'glaiveStock': {
         // One owner's embedded RIPTIDE discs and fabrication queue.
         const own = ev.id === myId;

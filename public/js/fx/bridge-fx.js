@@ -3,9 +3,11 @@
 // creak, the falling chunks and their landing); this adds what only the
 // `bridge` events know: a metal groan when the supports give, the long groan
 // with grit raining off the deck and a rising shake through the warning
-// window, and the river burst and rumble as the span goes. Sounds reuse the
-// structure voices (structureCreak / structureImpact, material 'metal');
-// there is no dedicated recording or announcer line for the bridge.
+// window, and the river burst and rumble as the span goes. Sounds are the
+// structure voices (structureCreak / structureImpact) plus, for a steel span
+// (material 'metal'), the procedural collapse voices of audio/field-cues.js
+// (fieldCue bridge_damaged / _failing / _down); there is no recording or
+// announcer line for the bridge.
 //
 // The same effects serve every levolution (a span, `deckY`, `waterY` and the
 // material are options; ./map-events/levolution.js drives one per event from
@@ -35,7 +37,7 @@ function hash01(n) {
 export class BridgeFx {
   /**
    * @param {object} options
-   * @param {object|null} options.audio        sfx facade (structureCreak / structureImpact)
+   * @param {object|null} options.audio        sfx facade (structureCreak / structureImpact / fieldCue)
    * @param {object|null} options.cameraShake  CameraShake bus
    * @param {() => object|null} options.getCamera
    * @param {object|null} options.fx           ParticleField (grit, dust, water)
@@ -77,14 +79,17 @@ export class BridgeFx {
     const ground = this.waterY ?? this.deckY - 6;
     if (name === 'damaged') {
       this.audio?.structureCreak?.(this.center, { n: 160, material: this.material, seconds: 0.9 });
+      this._steel(name);
       this._shake(BRIDGE_FX.shake.damaged);
       this._grit(BRIDGE_FX.grit);
     } else if (name === 'failing') {
       const total = this.rules.warnMs / 1000, left = Number.isFinite(leftMs) ? Math.max(0, Math.min(total, leftMs / 1000)) : total;
       this.groan = { left, total, next: 0 };
+      this._steel(name, { seconds: left });
     } else if (name === 'down') {
       this.groan = null;
       this.audio?.structureImpact?.(this.center, { n: Math.max(200, blocks | 0), speed: 12, material: this.material });
+      this._steel(name, { water: this.waterY != null });
       this._shake(BRIDGE_FX.shake.down);
       for (let i = 0; i < BRIDGE_FX.dust; i++) this._puff('dust', this._spanPoint(ground + 1.5), 4, 2.2, 1.2);
       if (this.waterY != null) for (let i = 0; i < BRIDGE_FX.water; i++) this._puff('water', this._spanPoint(this.waterY + 0.6), 10, 1.6, 1.4);
@@ -109,6 +114,10 @@ export class BridgeFx {
   }
 
   clear() { this.groan = null; }
+
+  _steel(stage, options) {
+    if (this.material === 'metal') this.audio?.fieldCue?.(`bridge_${stage}`, this.center, options);
+  }
 
   _shake(trauma) {
     const f = this.falloff();

@@ -3,8 +3,8 @@
  * presentation only, from `map_event` events and the snapshot's `ev` row.
  *
  *   armed    a fuse beep at each planted charge, faster in the last 10 s
- *   warning  the siren (the procedural alarm triad, repeated) across the
- *            dam and a rising rumble with grit off the crest and shake
+ *   warning  an air-raid siren on the dam (quietly heard everywhere) and a
+ *            rising rumble with grit off the crest and shake
  *   active   the blast at the crest, a heavy shake, then the flood: the
  *            client's own build of the flood field (shared/world/flood-field.js,
  *            from its world before the breach: the same tables the server runs)
@@ -17,9 +17,9 @@
  *            committed voxels show the new water), a thin cascade and mist stay
  *
  * The field's clock is the snapshot's seconds since the breach (ev extra
- * [mask, sinceDs]), so a joiner picks the wave up where it is. No dedicated
- * recording: the alarm, explosion and structure voices stand in
- * (docs/audio/conquest-sfx.md lists the gap).
+ * [mask, sinceDs]), so a joiner picks the wave up where it is. Sound: the
+ * explosion and structure voices plus the procedural siren, water burst and
+ * flood roar (audio/field-cues.js); no recording (docs/audio/conquest-sfx.md).
  */
 import { DAM_TUNING } from '../../../../shared/map-events/dam.js';
 import { LOCAL_FLOOD, buildDamFlood } from '../../../../shared/world/flood-field.js';
@@ -103,6 +103,7 @@ export const DAM_FX = Object.freeze({
       kit.sound.blast(crest, 'bomb');
       kit.sound.blast([GAP.x - 6, 24, 383.5], 'rocket');
       kit.sound.impact(crest, { n: 420, speed: 14 });
+      kit.audio?.fieldCue?.('water_burst', [GAP.x, GAP.sillY + 2, GAP.z1 + 2], { size: 1.7 });
       kit.shake(crest, DAM_FX_RULES.breachTrauma, DAM_FX_RULES.breachRangeM);
       for (let i = 0; i < 14; i++) kit.puff('dust', kit.ring(crest, 10, GAP.crestY), { count: 6, scale: 3, speed: 1.6 });
       for (let i = 0; i < 8; i++) kit.puff('water', kit.ring([GAP.x, 24, GAP.z1 + 2], 8, 24), { count: 10, scale: 2.4, speed: 2 });
@@ -140,8 +141,7 @@ export const DAM_FX = Object.freeze({
     if (event.phase === 'warning') {
       if (now - state.lastSiren >= DAM_FX_RULES.sirenMs) {
         state.lastSiren = now;
-        kit.audio?.bastionCue?.('bastion_alarm', [GAP.x, GAP.crestY + 8, 384]);
-        kit.audio?.bastionCue?.('bastion_alarm', null);
+        kit.audio?.airRaidSiren?.('dam', [GAP.x, GAP.crestY + 8, 384], { carry: true });
       }
       if (now - state.lastRumble >= DAM_FX_RULES.rumbleMs) {
         state.lastRumble = now;
@@ -150,12 +150,17 @@ export const DAM_FX = Object.freeze({
         kit.puff('grit', kit.ring([GAP.x, GAP.crestY, 384], 9, GAP.crestY - 1), { count: 5, scale: 1.2 });
       }
     }
+    // The water pouring through the gap, then the thin cascade that stays.
+    if (event.phase === 'active' || event.phase === 'done') {
+      kit.audio?.floodRoar?.('dam:gap', [GAP.x, GAP.sillY + 2, GAP.z1 + 2], event.phase === 'done' ? 0.3 : 1);
+    }
     if (event.phase === 'active' && front > DAM_TUNING.flood.canyon.z0 && front < DAM_TUNING.flood.canyon.z1 && now - state.lastRumble >= DAM_FX_RULES.rumbleMs) {
       state.lastRumble = now;
       const at = [riverCentreX(front), state.field.rowLevel(front - 4, t) + 0.5, front];
       kit.shake(at, DAM_FX_RULES.waveTrauma, DAM_FX_RULES.waveRangeM);
       for (let i = 0; i < 4; i++) kit.puff('water', kit.ring(at, 9, at[1]), { count: 12, scale: 2.2, speed: 2.4 });
       kit.sound.impact(at, { n: 160, speed: 6, material: 'stone' });
+      kit.audio?.floodRoar?.('dam:front', at, 1);
     }
   },
 

@@ -614,6 +614,8 @@ class Game {
     // Conquest map events (docs/conquest.md "Map events"): each event's world effects and the generic strike.
     if (welcome.gameMode === 'conquest') this.mapEventFx = new rt.MapEventFx({ audio: sfx, cameraShake: this.cameraShake,
       getCamera: () => this.camera, fx: this.particleField, scene: this.worldview.scene, tier: graphics.tier });
+    // The own bandage and resupply sounds (docs/audio/conquest-sfx.md).
+    if (welcome.gameMode === 'conquest') this.supplyAudio = new rt.SupplyAudio(sfx);
     this.interactProps = new rt.InteractProps({ scene: this.worldview.scene });
     this.worldview.scene.add(this.camera);
     this.ownBody = rt.makeFirstPersonBody();
@@ -873,6 +875,7 @@ class Game {
     this.worldview?.tttTraps?.sync(self?.ttt?.traps || []);
     this.worldview?.setPowerups(snapshot.powerups);
     this.selfRow = self;
+    this.supplyAudio?.sync(self, { match, mapMeta: this.mapMeta, events: snapshot.events });
     this.vehicleView?.sync(snapshot.vehicles, players, self, { events: snapshot.events, snapSeq: snapshot.snapSeq });
     this.vehicleDestructionFX?.sync(snapshot.vehicles);
     // Conquest and Breakthrough carry bandages; every other mode the one full-heal medkit.
@@ -1666,6 +1669,7 @@ class Game {
       // After the terrain rebuild budget: proxies swap in the frame their chunk rebuilt.
       this.structureFx?.update(frameDt, this.net?.presentedServerTime?.(performance.now()) ?? null);
       this.bridgeFx?.update(frameDt);
+      this.supplyAudio?.update(this.player?.medkit);
       this.mapEventFx?.update(frameDt, { match: this.matchState, mapId: this.mapMeta?.id ?? null, selfTeam: this.selfRow?.team ?? null,
         reducedMotion: displaySettings().reducedMotion });
       this.interactProps?.update({ match: this.matchState, mapId: this.mapMeta?.id ?? null, nowMs: now,
@@ -1883,6 +1887,7 @@ class Game {
     if (this.conquestSoundscape) { this.conquestSoundscape.dispose(); this.conquestSoundscape = null; sfx.unloadConquestBank?.(); }
     this.structureFx?.dispose(); this.structureFx = null;
     this.bridgeFx?.clear(); this.bridgeFx = null;
+    this.supplyAudio = null;
     this.mapEventFx?.clear(); this.mapEventFx = null;
     this.interactProps?.clear(); this.interactProps = null; this.interactAnim = null;
     this.particleField?.dispose(); this.particleField = null;
