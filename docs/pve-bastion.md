@@ -51,8 +51,10 @@ weitere Spieler beitreten.
   Das Banner zeigt die Reparatur nur in Reichweite und nennt, wenn die Pausengrenze
   erreicht ist oder das Geld fehlt; dieselbe Prüfung (`bastionRepairStatus`) sperrt die Eingabe.
 - Waffenrad: Hauptwaffe, Revolver und Spitzhacke. Eine Rauchgranate ist immer dabei.
-- Touch: Armory-, Use- und Build-Chips erscheinen im passenden Spielzustand;
-  der Build-Chip schaltet den Bauplan weiter, der Feuer-Chip platziert.
+- Touch: Armory-, Use- und Build-Chips erscheinen im passenden Spielzustand.
+  Im Baumodus heißen die Knöpfe PLACE (Feuer), ROTATE (Nachladen) und NEXT (Build);
+  NEXT hinter dem letzten Bauplan verlässt den Modus. Sind Armory und Reparatur
+  zugleich möglich, rückt USE neben BUY.
 - Gamepad: Es gibt keine freie Taste für den Baumodus. Er wird über die
   Befestigungskarte in der Armory betreten (Steuerkreuz rechts öffnet sie);
   `RT` platziert, `X` dreht, Steuerkreuz rechts oder `Esc` beendet ihn.

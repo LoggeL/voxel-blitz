@@ -56,6 +56,8 @@ const MARKER_INSETS_DESKTOP = Object.freeze({ top: 96, bottom: 120, left: 48, ri
 const MARKER_INSETS_TOUCH = Object.freeze({ top: 124, bottom: 150, left: 28, right: 28 });
 /** Phone landscape: HP card, minimap and MAP / SPOT fill the left edge, so left markers clamp right of them. */
 const MARKER_INSETS_TOUCH_LANDSCAPE = Object.freeze({ top: 124, bottom: 150, left: 196, right: 28 });
+/** The left-handed layout moves that column to the right (styles/conquest.css), and the wide inset with it. */
+const MARKER_INSETS_TOUCH_LEFT_HANDED = Object.freeze({ top: 124, bottom: 150, left: 28, right: 196 });
 /** Fixed HUD panels edge-clamped flag markers keep clear of (re-measured at most every OBSTACLE_MS). */
 const MARKER_OBSTACLES = ['.cq-minimap', '.cq-squad', '.cq-order', '.cq-radio', '.cq-map-hint', '.cq-vehicle', '.cq-top', '.cq-weather', '.cq-view', '.cq-banner', '.cq-ring', '.cq-interact', '.cq-lock',
   '.cq-restricted', '.cq-mortar', '#healthbar', '#ammo', '#grenade-count', '.vb-career-badge', '.vb-touch-button'].join(', ');
@@ -709,10 +711,14 @@ export class ConquestHud {
     setData(this.root, 'flightTapes', String(!!reticle?.flight));
     // On desktop the tapes keep left of the vehicle card (it reaches into their rows at 720p).
     const keepClear = reticle?.flight ? this._markerObstacles(width, height, touch).filter(r => (touch ? r.button : r.vehicle)) : [];
-    this.reticles.draw(reticle, locker, width, height, { touch, keepClear,
+    const phoneLandscape = touch && width > height && height <= 500;
+    // LEFT HANDED on a phone held sideways mirrors the minimap column to the right (styles/conquest.css).
+    const mirrored = phoneLandscape && !!doc?.querySelector?.('.vb-touch-controls.is-left-handed');
+    this.reticles.draw(reticle, locker, width, height, { touch, mirrored, keepClear,
       card: reticle?.flight ? this._vehicleCardRect(width, height) : null });
     // Markers after the reticles: edge-clamped flags keep clear of the panels, the crosshair and the drawn instruments.
-    const insets = !touch ? MARKER_INSETS_DESKTOP : width > height && height <= 500 ? MARKER_INSETS_TOUCH_LANDSCAPE : MARKER_INSETS_TOUCH;
+    const insets = !touch ? MARKER_INSETS_DESKTOP : !phoneLandscape ? MARKER_INSETS_TOUCH
+      : mirrored ? MARKER_INSETS_TOUCH_LEFT_HANDED : MARKER_INSETS_TOUCH_LANDSCAPE;
     // Map event hexagons share the flags' edge spread, so an edge-clamped event never sits on a flag marker.
     const eventMarkers = projector ? declutterEventMarkers(mapEventMarkerModels(cq, { self, selfTeam, projector, insets, nowMs: now }), { width, height }) : [];
     const spread = projector ? spreadEdgeMarkers([...flagMarkerModels(cq, self, selfTeam, projector, insets), ...eventMarkers.filter(m => m.kind === 'event')],

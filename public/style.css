@@ -3859,6 +3859,41 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
   font: inherit; font-size: 11px;
 }
 .vb-killcam button small { display: block; margin-top: 5px; color: #adc0ca; }
+.vb-killcam button small:empty { display: none; }
+/* Touch: finger-sized replay and spectator controls, no keyboard lines or tab. */
+.vb-touch-mode .vb-killcam button { min-width: 132px; min-height: 52px; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; touch-action: manipulation; }
+.vb-touch-mode .vb-killcam button:active { background: #46586a; }
+.vb-touch-mode .vb-spectator-cycle { min-width: 112px; min-height: 48px; font-size: 13px; touch-action: manipulation; }
+.vb-touch-mode .vb-spectator-cycle:active { color: #111317; background: var(--amber-hi); }
+.vb-touch-mode .vb-spectator-controls { gap: 16px; }
+/* A tap leaves :hover behind on touch; only the finger that is down lights the button. */
+.vb-touch-mode .vb-spectator-cycle:hover:not(:active) { color: var(--amber-hi); background: rgba(255, 159, 28, 0.09); }
+/* At left: 50% a banner only gets half the screen to wrap in: phones size it to its text, and the
+   recap hangs below "eliminated by" so wrapped lines never cross. */
+.vb-touch-mode #deathnote:not(:has(.vb-death-signature)),
+.vb-touch-mode #deathrecap { width: max-content; }
+.vb-touch-mode #deathrecap { top: calc(56% + 36px); transform: translateX(-50%); }
+.vb-touch-mode .vb-spectator-hint { font-size: 11px; text-wrap: balance; }
+/* Short landscape phones: both banners sit above a tighter spectator card, not under it. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .vb-touch-mode #deathnote:not(:has(.vb-death-signature)) { top: 33%; }
+  .vb-touch-mode #deathrecap { top: calc(33% + 28px); }
+  /* A death signature (styles/cosmetics.css) is a tall card anchored by its foot: compact, and
+     its recap still fits between it and the spectator card. */
+  .vb-touch-mode #deathnote:has(.vb-death-signature) { top: 42%; padding-block: 6px; }
+  .vb-touch-mode .vb-death-signature { min-height: 52px; margin-top: 6px; padding-block: 6px; }
+  .vb-touch-mode:has(#deathnote .vb-death-signature) #deathrecap { top: calc(42% + 4px); }
+  .vb-touch-mode .vb-spectator { padding: 8px 18px 10px; }
+  .vb-touch-mode .vb-spectator-controls { margin-top: 8px; }
+}
+.vb-touch-mode #settings-overlay .vb-resume-hint { display: none; }
+/* The disc prompt names a key; touch gets a RETURN button in the thumb cluster instead. */
+.vb-touch-mode:not(.vb-pad-active) .vb-disc-return { display: none; }
+.vb-touch-mode:not(.vb-keyboard-seen) #settings-tab-keyboard { display: none; }
+/* Upright phones: the four remaining tabs pair up instead of wrapping three and one. */
+@media (max-width: 460px) {
+  .vb-touch-mode:not(.vb-keyboard-seen) #settings-overlay .vb-settings-tab { flex-basis: calc(50% - 6px); }
+}
 .vb-killcam button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .vb-killcam-progress { grid-column: 1 / -1; height: 3px; margin-top: 6px; background: #48525b; }
 .vb-killcam-progress i { display: block; height: 100%; background: #ff8768; transform-origin: left; }

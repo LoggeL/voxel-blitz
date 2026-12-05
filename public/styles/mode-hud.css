@@ -99,7 +99,7 @@
 /* Touch-only header leader and the close button of a tapped-open board. */
 .vb-match-leader, .vb-scoreboard-close { display: none; }
 #scoreboard.is-touch-open .vb-scoreboard-close {
-  display: grid; place-items: center; flex: 0 0 auto; width: 44px; height: 40px; margin: 0; padding: 0;
+  display: grid; place-items: center; flex: 0 0 auto; width: 44px; height: 44px; margin: 0; padding: 0;
   border: 0; background: none; color: #fff; font: 600 17px/1 var(--font-ui); cursor: pointer; pointer-events: auto;
 }
 
@@ -126,7 +126,8 @@
 :is(#scoreboard, #match-result-scoreboard) .vb-sb-rank { width: 24px; color: var(--sub); }
 /* The name column takes all spare width, so values such as "12 ms" must not break to fit the rest. */
 :is(#scoreboard, #match-result-scoreboard) .vb-sb-number { min-width: 38px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-:is(#scoreboard, #match-result-scoreboard)[data-mode="fun"] th:nth-child(2), :is(#scoreboard, #match-result-scoreboard)[data-mode="gungame"] th:nth-child(2) { text-align: left; }
+/* The name column reads left like its names (style.css right-aligns inner header cells). */
+:is(#scoreboard, #match-result-scoreboard).vb-mode-scoreboard th.vb-sb-player { text-align: left; }
 :is(#scoreboard, #match-result-scoreboard) .vb-sb-progress { min-width: 128px; }
 .vb-sb-progress strong { color: var(--amber-hi); font-size: 16px; }
 .vb-sb-progress span { display: block; color: var(--sub); font-size: 9px; margin-top: 3px; }

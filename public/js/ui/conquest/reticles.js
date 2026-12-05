@@ -98,13 +98,16 @@ export class Reticles {
 
   /**
    * `touch` lays the gimbal box out for phones (beside the crosshair in
-   * landscape, above the tap-to-exit prompt in portrait); `keepClear` are the
+   * landscape, above the tap-to-exit prompt in portrait); `mirrored` (the
+   * left-handed phone-landscape layout, whose MAP column and minimap stand
+   * right of the crosshair) puts it on the left. `keepClear` are the
    * screen rects the pilot tapes stay between (touch buttons, or the desktop
    * vehicle card). After a draw,
    * `reserved` lists the screen rects of the fixed instruments (gimbal box,
    * jet tapes) that edge-clamped flag markers keep clear of.
    */
-  draw(model, locker, width, height, { touch = false, keepClear = [], card = null } = {}) {
+  draw(model, locker, width, height, { touch = false, mirrored = false, keepClear = [], card = null } = {}) {
+    this._mirrored = mirrored;
     this._keepClear = keepClear;
     this._card = card;
     this.flightBoxes = null;
@@ -600,8 +603,13 @@ export class Reticles {
     } else {
       // Phones: one compact console in the vehicle card's slot (top right):
       // a heading header (portrait), speed | turret, the armament chips with
-      // the load or heat bar, and the hull / smoke / crew line.
-      const pw = Math.min(204, width * 0.52), head = landscape ? 0 : 16, rowA = 56, rowB = 48, rowC = 36;
+      // the load or heat bar, and the hull / smoke / crew line. At the full 148 px
+      // it would cover MAP, SEAT or the left-handed minimap on screens up to
+      // 372 px high: those take shorter rows, ending at 116 px. 375 px phones keep the full rows and only
+      // trim the last one (ending at 145 px). Up to 376 px the console also keeps right of the ticket bar.
+      const short = landscape && height <= 372, snug = landscape && height <= 376;
+      const pw = snug ? Math.max(140, Math.min(204, width / 2 - 148)) : Math.min(204, width * 0.52);
+      const head = landscape ? 0 : 16, rowA = short ? 44 : 56, rowB = short ? 38 : 48, rowC = short ? 26 : snug ? 33 : 36;
       const ph = head + rowA + rowB + rowC;
       const px = width - 12 - pw, py = landscape ? 8 : 64;
       panel(px, py, pw, ph);
@@ -614,11 +622,11 @@ export class Reticles {
       }
       const half = pw / 2;
       frame(px + 3, y + 2, half - 4, rowA - 3); frame(px + half + 1, y + 2, half - 4, rowA - 3);
-      text(String(d.speedKmh), px + half / 2, y + 24, PHOS, 22, 'center', 800);
-      text('KM/H', px + half / 2, y + 33, PHOS_PALE, 8, 'center');
-      gears(px + half / 2, y + rowA - 17, 14, 12, 3, 10);
-      this._phosphorTank(ctx, px + half + half / 2, y + rowA / 2 - 5, 0.42, d.turret, d.gear === 'D' ? 1 : d.gear === 'R' ? -1 : 0);
-      text(gunText, px + half + half / 2, y + rowA - 5, PHOS, 10, 'center', 800);
+      text(String(d.speedKmh), px + half / 2, y + (short ? 19 : 24), PHOS, short ? 18 : 22, 'center', 800);
+      text('KM/H', px + half / 2, y + (short ? 27 : 33), PHOS_PALE, 8, 'center');
+      gears(px + half / 2, y + rowA - (short ? 15 : 17), 14, short ? 11 : 12, 3, short ? 9 : 10);
+      this._phosphorTank(ctx, px + half + half / 2, y + rowA / 2 - (short ? 4 : 5), short ? 0.32 : 0.42, d.turret, d.gear === 'D' ? 1 : d.gear === 'R' ? -1 : 0);
+      text(gunText, px + half + half / 2, y + rowA - (short ? 4 : 5), PHOS, short ? 9 : 10, 'center', 800);
       y += rowA;
       // Armament chips (the selected one lit) and the load or heat of the selected weapon.
       const n = Math.max(1, d.weapons.length), chipW = (pw - 16 - (n - 1) * 4) / n;
@@ -635,20 +643,26 @@ export class Reticles {
       if (selected) {
         const heat = selected.kind === 'hitscan';
         const fill = heat ? selected.heat : gunFill, tone = heat ? (selected.overheated ? RED : PHOS) : gunTone;
-        bar(px + 8, y + 24, pw - 70, 6, fill, tone, 10);
-        text(heat ? `${Math.round(selected.heat * 100)}%` : selected.ready ? 'RDY' : `${Math.round(gunFill * 100)}%`, px + pw - 8, y + 31, tone, 10, 'right', 800);
-        text(selected.label, px + 8, y + 43, PHOS_PALE, 9, 'left', 700);
-        text(heat ? (selected.overheated ? 'OVERHEAT' : 'HEAT') : selected.ready ? 'READY' : 'LOADING', px + pw - 8, y + 43, tone, 9, 'right', 800);
+        bar(px + 8, y + (short ? 21 : 24), pw - (short ? 46 : 70), 6, fill, tone, 10);
+        text(heat ? `${Math.round(selected.heat * 100)}%` : selected.ready ? 'RDY' : `${Math.round(gunFill * 100)}%`, px + pw - 8, y + (short ? 27 : 31), tone, 10, 'right', 800);
+        text(selected.label, px + 8, y + (short ? 36 : 43), PHOS_PALE, 9, 'left', 700);
+        text(heat ? (selected.overheated ? 'OVERHEAT' : 'HEAT') : selected.ready ? 'READY' : 'LOADING', px + pw - 8, y + (short ? 36 : 43), tone, 9, 'right', 800);
       }
       ctx.save(); ctx.fillStyle = PHOS_DIM; ctx.fillRect(px + 4, y + rowB - 1, pw - 8, 1); ctx.restore();
       y += rowB;
       // Hull, smoke, then a lock / badge alert or the crew.
-      text('HULL', px + 8, y + 12, PHOS_PALE, 9, 'left', 800);
-      text(`${Math.ceil(d.hp)}`, px + 14 + ctx.measureText('HULL').width, y + 12, hullTone, 9, 'left', 800);
-      if (smokeText) text(d.smoke.active ? 'SMOKE ON' : d.smoke.available ? 'SMOKE RDY' : smokeText, px + pw - 8, y + 12, d.smoke.available ? PHOS : PHOS_PALE, 9, 'right', 800);
-      bar(px + 8, y + 16, pw - 16, 4, d.fraction ?? 1, hullTone, 12);
-      if (alert) text(alert.label, px + 8, y + 31, alert.tone, 9, 'left', 800);
-      else if (d.crew[0]) text(crewText(d.crew[0]), px + 8, y + 31, d.crew[0].name ? PHOS_PALE : PHOS_DIM, 9, 'left', 800);
+      const hullY = y + (short ? 10 : 12), noteY = y + (short ? 24 : 31);
+      text('HULL', px + 8, hullY, PHOS_PALE, 9, 'left', 800);
+      text(`${Math.ceil(d.hp)}`, px + 14 + ctx.measureText('HULL').width, hullY, hullTone, 9, 'left', 800);
+      // The narrow console abbreviates SMOKE, or it runs into the hull value.
+      const smoke = !smokeText ? null : d.smoke.active ? 'SMOKE ON' : d.smoke.available ? 'SMOKE RDY' : smokeText;
+      if (smoke) text(short ? smoke.replace('SMOKE', 'SMK') : smoke, px + pw - 8, hullY, d.smoke.available ? PHOS : PHOS_PALE, 9, 'right', 800);
+      bar(px + 8, y + (short ? 13 : 16), pw - 16, short ? 3 : 4, d.fraction ?? 1, hullTone, 12);
+      if (alert) text(alert.label, px + 8, noteY, alert.tone, 9, 'left', 800);
+      else if (d.crew[0]) {
+        const crew = crewText(d.crew[0]);
+        text(short && crew.length > 19 ? `${crew.slice(0, 18)}\u2026` : crew, px + 8, noteY, d.crew[0].name ? PHOS_PALE : PHOS_DIM, 9, 'left', 800);
+      }
       consoleBox = { left: px, top: py, right: px + pw, bottom: py + ph };
     }
     boxes.bar = consoleBox;
@@ -689,7 +703,7 @@ export class Reticles {
     // the bottom), so the box goes beside the crosshair (landscape) or ends above the prompt.
     const bw = touch ? Math.min(120, width * 0.3) : Math.min(170, width * 0.3), bh = bw * 0.42;
     const beside = touch && width > height;
-    const bx = beside ? x + 80 : x - bw / 2;
+    const bx = beside ? (this._mirrored ? x - 80 - bw : x + 80) : x - bw / 2;
     const by = beside ? y - bh / 2 + 24 : touch ? Math.min(y + 70, height / 2 + 120 - bh - 18) : Math.min(height - bh - 24, y + 70);
     this._gimbalBox(ctx, m, bx, by, bw, bh);
   }
@@ -774,9 +788,9 @@ export class Reticles {
     // Turret envelope and heat under the frame (phones: the touch layout of the plain gimbal box).
     const bw = touch ? Math.min(120, width * 0.3) : Math.min(170, width * 0.3), bh = bw * 0.42;
     const beside = touch && width > height;
-    const bx = beside ? right + 18 : x - bw / 2;
+    const bx = beside ? (this._mirrored ? left - 18 - bw : right + 18) : x - bw / 2;
     const by = beside ? y - bh / 2 + 24 : touch ? Math.min(bottom + 26, height / 2 + 120 - bh - 18) : Math.min(height - bh - 24, bottom + 30);
-    this._gimbalBox(ctx, m, Math.min(bx, width - bw - 8), by, bw, bh, 'TURRET ENVELOPE');
+    this._gimbalBox(ctx, m, Math.max(8, Math.min(bx, width - bw - 8)), by, bw, bh, 'TURRET ENVELOPE');
   }
 
   _door(ctx, m, width) {

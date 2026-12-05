@@ -142,8 +142,9 @@ export class Scoreboard {
       : mode === 'training' ? ['PLAYER']
       : mode === 'gungame' ? ['#', 'PLAYER', 'WEAPON']
         : mode === 'snd' ? ['PLAYER', 'K', 'D', 'STATUS']
-          : mode === 'tdm' ? ['PLAYER', 'KILLS', 'DEATHS']
-            : mode === 'ttt' ? ['PLAYER']
+          : mode === 'ttt' ? ['PLAYER']
+            // Team boards (TDM, Bastion) have no rank column, matching the rows below.
+            : isTeamMode(mode) ? ['PLAYER', 'KILLS', 'DEATHS']
             : ['#', 'PLAYER', 'KILLS', 'DEATHS'];
     if (mode === 'ttt') columns.push('STATUS', 'KARMA');
     columns.push('PING');
@@ -152,6 +153,7 @@ export class Scoreboard {
       const th = el('th', '', head);
       th.scope = 'col';
       th.textContent = column;
+      if (column === 'PLAYER') th.className = 'vb-sb-player';
       if (COLUMN_LABELS[column]) th.setAttribute('aria-label', COLUMN_LABELS[column]);
     }
     const body = el('tbody', '', table);

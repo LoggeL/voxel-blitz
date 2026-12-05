@@ -1,4 +1,4 @@
-import { bindingLabel } from '../keybindings.js';
+import { bindingLabel, hintDevice, promptLabel } from '../keybindings.js';
 import { BASTION_ENEMIES, BASTION_RULES, bastionRepairStatus } from '../../../shared/bastion.js';
 import { BASTION_BREAK_PHASES, buyWindowOpen } from '../../../shared/modes.js';
 import { el } from './hud-support.js';
@@ -102,9 +102,10 @@ export function updateBastionHud(m,match,self,now,ctx={}) {
   m.bombBanner.textContent=waiting?'JOINING AT NEXT BREAK':b.returnAt?`EMERGENCY RETURN · ${Math.max(0,Math.ceil((b.returnAt-now)/1000))}s`
     :transient?transient
     :phase==='post'?stageName:phase==='live'?`${laneName} BREACH${b.supply?.active&&!self?.bastion?.supplyUsed?' · SUPPLY OPEN':''}${marked}`
-    :repairStatus==='ok'?`HOLD ${bindingLabel('interact')} TO REPAIR ($${BASTION_RULES.repairPrice})`
+    :repairStatus==='ok'?`HOLD ${promptLabel('interact',{touch:'USE'})} TO REPAIR ($${BASTION_RULES.repairPrice})`
     :repairStatus==='limit'?`REPAIRS USED · ${BASTION_RULES.repairLimit} PER BREAK`
     :repairStatus==='credits'?`REPAIR NEEDS $${BASTION_RULES.repairPrice}`
+    :hintDevice()==='touch'?`${b.ready}/${b.defenders} READY · TAP BUY${ctx.build?.active?'':' OR BUILD'}`
     :`${b.ready}/${b.defenders} READY · [${bindingLabel('buy')}] SUPPLY · [${bindingLabel('build')}] BUILD`;
   // After the run the line would only repeat the stage name, so no plate then.
   m.bombBanner.style.display=phase==='post'&&!waiting&&!b.returnAt&&!transient?'none':'block';
@@ -118,7 +119,10 @@ export function updateBastionHud(m,match,self,now,ctx={}) {
   if(!m.buildPrompt) m.buildPrompt=el('div','vb-build-prompt',m.buyPrompt.parentNode);
   const build=ctx.build;
   if(build?.active) {
-    m.buildPrompt.textContent=`BUILD · ${build.name} $${build.price} · ${build.reason||'CLICK TO PLACE'} · [${bindingLabel('reload')}] ROTATE · [${bindingLabel('build')}] NEXT · [ESC] EXIT`;
+    // Touch: the buttons themselves read PLACE, ROTATE and NEXT in build mode.
+    m.buildPrompt.textContent=hintDevice()==='touch'
+      ?`BUILD · ${build.name} $${build.price} · ${build.reason||'TAP PLACE'}`
+      :`BUILD · ${build.name} $${build.price} · ${build.reason||'CLICK TO PLACE'} · [${bindingLabel('reload')}] ROTATE · [${bindingLabel('build')}] NEXT · [ESC] EXIT`;
     m.buildPrompt.dataset.state=build.reason?'blocked':'ok';
   } else if(buildable&&b.budget) {
     const g=b.budget;

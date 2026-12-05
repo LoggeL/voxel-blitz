@@ -221,7 +221,11 @@ export class CombatHudController {
     el('span', 'kf-weapon-name', weapon).textContent = ev.attacker != null ? 'DESTROYED' : 'WRECKED';
     el('span', 'kf-vehicle-type', row).textContent = typeLabel;
     const crew = Math.max(0, Number(ev.crewKilled) | 0);
-    if (crew > 0) el('em', 'kf-marker', row).textContent = `+${crew} CREW`;
+    if (crew > 0) {
+      const marker = el('em', 'kf-marker', row);
+      marker.textContent = `+${crew} CREW`;
+      marker.setAttribute('data-compact', `+${crew}`); // touch rows show the short form (styles/touch-controls.css)
+    }
     row.setAttribute('role', 'status');
     this._appendFeedRow(row);
   }

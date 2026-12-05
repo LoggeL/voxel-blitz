@@ -172,6 +172,20 @@ export function keyCodeLabel(code) {
 export function bindingLabel(actionId, bindings = (cachedBindings || readKeybindings())) {
   return bindings[actionId]?.map(keyCodeLabel).join(' / ') || 'UNBOUND';
 }
+/**
+ * What on-screen prompts speak to, from the flags on <html>: `vb-pad-active` (Hud.setDeviceInfo)
+ * outranks `vb-touch-mode` (the touch layout); otherwise the keyboard.
+ */
+export function hintDevice() {
+  const flags = globalThis.document?.documentElement?.classList;
+  if (flags?.contains?.('vb-pad-active')) return 'pad';
+  return flags?.contains?.('vb-touch-mode') ? 'touch' : 'keyboard';
+}
+/** The prompt name of an action: `touch` (the on-screen button) or `pad` where given, else the bound key. */
+export function promptLabel(actionId, { touch, pad } = {}) {
+  const device = hintDevice();
+  return (device === 'touch' ? touch : device === 'pad' ? pad : undefined) ?? bindingLabel(actionId);
+}
 export function isTypingTarget(target) {
   return !!target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || '') || target.isContentEditable === true);
 }

@@ -190,6 +190,13 @@ function visibleTouchMask(context) {
   return mask;
 }
 
+/** Buttons whose job changes, as [text, aria]: normally, in Bastion build mode, with a RIPTIDE disc to turn. */
+const CONTEXT_LABELS = Object.freeze([
+  ['fire', ['FIRE', 'Fire weapon; drag to aim while firing'], ['PLACE', 'Place the blueprint; drag to aim']],
+  ['reload', ['LOAD', 'Reload'], ['ROTATE', 'Rotate the blueprint'], ['RETURN', 'Call the thrown discs back']],
+  ['build', ['BUILD', 'Cycle build blueprint (Bastion)'], ['NEXT', 'Next blueprint, or leave build mode']],
+]);
+
 /** Crouch whenever the player is up on foot; quick melee whenever they may also attack. */
 function footMask(context) {
   if (!context || context.deployOpen === true || context.alive === false || context.vehicleSeated || isOverlayOpen(context)) return 0;
@@ -349,6 +356,13 @@ export class TouchControls {
         : next?.chute === 'open' ? ['CUT', 'Cut parachute'] : ['JUMP', 'Jump'];
       if (this.dom.jump.textContent !== text) this.dom.jump.textContent = text;
       this.dom.jump.setAttribute('aria-label', aria);
+    }
+    for (const [action, normal, build, discs] of CONTEXT_LABELS) {
+      const button = this.dom[action];
+      const [text, aria] = (next?.buildMode && build) || (next?.discReturn && discs) || normal;
+      if (!button || button.textContent === text) continue;
+      button.textContent = text;
+      button.setAttribute('aria-label', aria);
     }
     this.root?.classList.toggle('is-deploying', next?.deployOpen === true);
     this._paintDeploying();

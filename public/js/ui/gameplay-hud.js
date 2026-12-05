@@ -1,4 +1,4 @@
-import { bindingLabel, matchesBinding, isTypingTarget, subscribeKeybindings } from '../keybindings.js';
+import { bindingLabel, promptLabel, matchesBinding, isTypingTarget, subscribeKeybindings } from '../keybindings.js';
 import { isScopeActive } from '../guns/scope-state.js';
 import { WEAPONS, WEAPON_IDS } from '../../../shared/combatmath.js';
 import {
@@ -293,7 +293,7 @@ export class GameplayHud {
     d.discs.setAttribute('role', 'img');
     d.discs.hidden = true;
     d.discReturn = el('span', 'vb-disc-return', d.ammo);
-    d.discReturn.textContent = `${bindingLabel('reload')} · RETURN`;
+    d.discReturn.textContent = `${promptLabel('reload', { pad: 'X' })} · RETURN`;
     d.discReturn.title = `Return every disc on its out leg (${bindingLabel('reload')})`;
     d.discReturn.hidden = true;
 
@@ -372,7 +372,6 @@ export class GameplayHud {
     this._unsubscribeBindings = subscribeKeybindings(() => {
       this.setScoreboard(false);
       this.setDeviceLabels(this._device);
-      d.discReturn.textContent = `${bindingLabel('reload')} · RETURN`;
       d.discReturn.title = `Return every disc on its out leg (${bindingLabel('reload')})`;
     });
     this.apply();
@@ -927,6 +926,7 @@ export class GameplayHud {
     if (!d.grenadeKey) return;
     const pad = !!this._device.padActive;
     const touch = !!this._device.touch && !pad;
+    if (d.discReturn) d.discReturn.textContent = `${promptLabel('reload', { pad: 'X' })} · RETURN`;
     d.grenadeKey.textContent = pad ? 'RB' : bindingLabel('grenade');
     d.grenadeKey.hidden = touch;
     d.grenadePouchKeyBadge.textContent = pad ? 'D▼' : bindingLabel('grenadeType');

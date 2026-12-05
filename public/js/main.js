@@ -1230,7 +1230,11 @@ class Game {
     ctx.canFire = ctx.vehicleSeated
       ? this.session.gameplayInputEnabled && this.vehicleController.canFire
       : this.isAuthoritativeFireAllowed() || !!this.build?.active;
-    ctx.canReload = !!(ammo && def && ammo.mag < def.magSize && ammo.reserve > 0
+    // The reload chip is also ROTATE in build mode and, for the reserve-less RIPTIDE, RETURN
+    // while a thrown disc can still be turned (out leg); both show without a magazine to reload.
+    ctx.buildMode = alive && !!this.build?.active;
+    ctx.discReturn = alive && !!def?.glaive && this.effects?.glaiveHudState?.().outLeg > 0;
+    ctx.canReload = ctx.buildMode || ctx.discReturn || !!(ammo && def && ammo.mag < def.magSize && ammo.reserve > 0
       && !this.weapon.isReloading);
     ctx.canInteract = this.isAuthoritativeInteractAllowed();
     ctx.weaponCount = Array.isArray(owned) ? owned.length + (this.matchState?.mode === 'ttt' ? 1 : 0) : WEAPON_IDS.length;

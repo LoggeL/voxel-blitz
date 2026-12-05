@@ -3,7 +3,7 @@ import { TRAP_RULES } from '../../../shared/world/traps.js';
 import { GRENADE_TYPE_IDS } from '../../../shared/grenade-rules.js';
 import { TttRadar } from './ttt-radar.js';
 import { el, WEAPON_NAMES, THROWABLE_NAMES } from './hud-support.js';
-import { bindingLabel, matchesBinding } from '../keybindings.js';
+import { bindingLabel, promptLabel, matchesBinding } from '../keybindings.js';
 export class TttControls {
   constructor(game) {
     this.game=game;
@@ -97,10 +97,12 @@ export class TttControls {
     if(role==='traitor')gear.push(`${self.ttt.credits} Credits`);
     gear.push(`Karma: ${self?.karma ?? 1000}`,`Schaden: ${Math.round((self?.ttt?.damageFactor ?? 1) * 100)} %`);
     if(role==='traitor'&&allies?.length)gear.push(`Verbündete: ${allies.join(', ')}`);
-    if(self?.ttt?.c4)gear.push(`C4 bereit · ${bindingLabel('buy')} zum Platzieren`);
-    if(self?.ttt?.equipment?.includes('fakebody'))gear.push(self.ttt.fakeBodies?`Fake-Leiche bereit · ${bindingLabel('buy')} zum Legen`:'Fake-Leiche gelegt');
+    // Touch has no key to name: the gear opens from the BUY button.
+    const buyKey=promptLabel('buy',{touch:'BUY'});
+    if(self?.ttt?.c4)gear.push(`C4 bereit · ${buyKey} zum Platzieren`);
+    if(self?.ttt?.equipment?.includes('fakebody'))gear.push(self.ttt.fakeBodies?`Fake-Leiche bereit · ${buyKey} zum Legen`:'Fake-Leiche gelegt');
     if(self?.ttt?.equipment?.includes('disguiser'))gear.push(self.ttt.disguised?'Identität verborgen':'Identität sichtbar');
-    if(self?.ttt?.teleporter)gear.push(`Teleporter: ${self.ttt.teleporter.uses} Ladungen · ${bindingLabel('buy')} für Steuerung`);
+    if(self?.ttt?.teleporter)gear.push(`Teleporter: ${self.ttt.teleporter.uses} Ladungen · ${buyKey} für Steuerung`);
     this.gearInfo.textContent=gear.join(' · ');
     this.pickup.disabled=!this.nearest||(this.nearest.grenade?(self?.grenades?.[GRENADE_TYPE_IDS.indexOf(this.nearest.grenade)]||0)>=TTT_GRENADE_CAP:!!weapon)||self?.state!=='alive';
     this.pickup.hidden=this.pickup.disabled;

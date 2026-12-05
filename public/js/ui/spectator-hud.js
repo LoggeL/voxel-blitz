@@ -1,4 +1,4 @@
-import { bindingLabel } from '../keybindings.js';
+import { bindingLabel, hintDevice } from '../keybindings.js';
 import { el } from './hud-support.js';
 
 /** Presentation-only spectator and respawn overlay. */
@@ -35,17 +35,23 @@ export class SpectatorHud {
     const controls = el('div', 'vb-spectator-controls', root);
     const previous = el('button', 'vb-spectator-cycle', controls, 'spectator-previous');
     previous.type = 'button';
-    previous.textContent = `‹ ${bindingLabel('spectatePrevious')}`;
     previous.setAttribute('aria-label', 'Spectate previous player');
     const next = el('button', 'vb-spectator-cycle', controls, 'spectator-next');
     next.type = 'button';
-    next.textContent = `${bindingLabel('spectateNext')} ›`;
     next.setAttribute('aria-label', 'Spectate next player');
     previous.addEventListener('click', () => this.onCycle?.(-1));
     next.addEventListener('click', () => this.onCycle?.(1));
 
     this.dom = { root, respawn, label, target, hint, controls, previous, next };
+    this._syncCycleLabels(hintDevice());
     return root;
+  }
+
+  /** Bound keys on keyboard; touch taps the buttons and pads have no cycle binding. */
+  _syncCycleLabels(device) {
+    const keys = device === 'keyboard';
+    this.dom.previous.textContent = `‹ ${keys ? bindingLabel('spectatePrevious') : 'PREV'}`;
+    this.dom.next.textContent = `${keys ? bindingLabel('spectateNext') : 'NEXT'} ›`;
   }
 
   setup({ onCycle } = {}) {
@@ -63,13 +69,18 @@ export class SpectatorHud {
     dom.respawn.textContent = String(state.respawnText || 'RESPAWNING');
     if (dom.label) dom.label.textContent = state.killCam ? 'KILL CAM' : 'SPECTATING';
     dom.target.textContent = state.hasTarget ? String(state.targetName || 'OPERATOR') : 'NO LIVING PLAYERS';
+    const device = hintDevice();
+    // Touch keeps it short: the buttons below already read PREV and NEXT.
+    const others = !state.canCycle ? ''
+      : device === 'keyboard' ? ` · ${bindingLabel('spectatePrevious')} / ${bindingLabel('spectateNext')} TO SPECTATE OTHERS`
+        : device === 'touch' ? ' · PREV\u00a0/\u00a0NEXT FOR OTHERS' : '';
+    const orbit = { keyboard: 'MOUSE TO ORBIT', touch: 'DRAG TO LOOK', pad: 'RIGHT STICK TO ORBIT' }[device];
     dom.hint.textContent = state.killCam
-      ? `YOUR KILLER · ${bindingLabel('spectatePrevious')} / ${bindingLabel('spectateNext')} TO SPECTATE OTHERS`
+      ? `YOUR KILLER${others}`
       : state.hasTarget
-        ? `${state.teamOnly ? 'FOLLOWING LIVING TEAMMATE' : 'FOLLOWING LIVING PLAYER'} · MOUSE TO ORBIT`
+        ? `${state.teamOnly ? 'FOLLOWING LIVING TEAMMATE' : 'FOLLOWING LIVING PLAYER'} · ${orbit}`
         : (state.teamOnly ? 'NO LIVING TEAMMATES' : 'WAITING FOR A LIVING PLAYER');
-    dom.previous.textContent = `‹ ${bindingLabel('spectatePrevious')}`;
-    dom.next.textContent = `${bindingLabel('spectateNext')} ›`;
+    this._syncCycleLabels(device);
     dom.controls.style.display = state.canCycle ? 'flex' : 'none';
   }
 

@@ -645,7 +645,25 @@ grenade pouch or scoreboard is up. A tap on the aim
 surface never fires. There are no automatic fullscreen or rotation requests,
 rotation banners, or vibration effects. Settings retain control size, handedness,
 and look sensitivity. All three sizes keep touch targets at least 44 pixels and
-support portrait and landscape. Append `?touch=1` for desktop QA.
+support portrait and landscape. On landscape screens up to 332 px high (568x320)
+LARGE takes 66 px FIRE and 48 px buttons, because its full stack reached the pause
+button and the top cards. Append `?touch=1` for desktop QA.
+
+Tapping the match header (or the Titanfall / Conquest score bar) opens the
+scoreboard; X or any tap closes it. Its title and column labels stay on top while
+it scrolls, and the cards behind it hide. The touch kill feed shows two rows with
+weapon icons in the top-right corner. A destroyed vehicle reads as hull icon, red
+cross and crew count (`+2`); narrow phones drop the type name. Bastion on screens
+up to 760 px wide shows one row below its header.
+
+On-screen prompts follow the device in use: an active pad, then touch, then the
+keyboard (`hintDevice` / `promptLabel` in `public/js/keybindings.js`; write new
+prompts through them instead of calling `bindingLabel` alone). Touch prompts name
+the on-screen button or nothing: the killcam shows only SKIP REPLAY, the spectator
+card PREV and NEXT (only while there is someone to cycle to), and the pause rail
+no ESC line. The KEYBOARD settings tab stays hidden on touch devices until a
+hardware key is pressed. The LOAD button turns into ROTATE in Bastion build mode
+and into RETURN while a RIPTIDE disc is on its out leg.
 
 ## The guns
 

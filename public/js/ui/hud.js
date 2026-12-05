@@ -97,6 +97,7 @@ export class HUD {
   openSettings() { return this.settings.openSettings(); }
   closeSettings() { return this.settings.closeSettings(); }
   setDeviceInfo(device = {}) {
+    globalThis.document?.documentElement?.classList?.toggle('vb-pad-active', !!device.padActive);
     this.gameplay.setDeviceLabels(device);
     return this.settings.setDeviceInfo(device);
   }

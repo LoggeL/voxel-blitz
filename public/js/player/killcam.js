@@ -3,7 +3,7 @@ import { ballisticProfile } from '../../../shared/bullet-ballistics.js';
 import { isScopeActive } from '../guns/scope-state.js';
 import { configuredWeapon } from '../../../shared/weapon-attachments.js';
 import { fovForZoom } from './local-player.js';
-import { bindingLabel, matchesBinding, isTypingTarget } from '../keybindings.js';
+import { promptLabel, matchesBinding, isTypingTarget } from '../keybindings.js';
 import * as THREE from '../vendor/three.module.js';
 import { KillcamHistory, sampleKillcam } from './killcam-history.js';
 import { KILLCAM } from '../../../shared/killcam-rules.js';
@@ -125,7 +125,7 @@ export class Killcam {
     this.root.innerHTML = `<div class="vb-killcam-hitmarker" aria-hidden="true"></div>
       <div class="vb-killcam-top"><span>REPLAY</span><b>KILLCAM</b><span class="vb-killcam-time"></span></div>
       <div class="vb-killcam-bottom"><span class="vb-killcam-name"></span><span class="vb-killcam-weapon"></span>
-      <button type="button" id="killcam-skip">SKIP REPLAY <small>SPACE / A</small></button>
+      <button type="button" id="killcam-skip">SKIP REPLAY <small></small></button>
       <div class="vb-killcam-progress"><i></i></div></div>`;
     this.scope = createSniperScope(this.root, 'killcam-');
     this.scopeActive = false;
@@ -164,6 +164,12 @@ export class Killcam {
 
   get pending() { return this.pendingAt != null; }
 
+  /** The skip button names the key or pad button in use; on touch the button itself is the control. */
+  _syncSkipLabel() {
+    const label = promptLabel('skipReplay', { touch: '', pad: 'A' });
+    this.root.querySelector('#killcam-skip small').textContent = label;
+  }
+
   _activate() {
     const clip = this.clip;
     this.pendingAt = null;
@@ -193,7 +199,7 @@ export class Killcam {
     this.active = true;
     this.group.visible = true;
     this.root.classList.remove('hidden');
-    this.root.querySelector('#killcam-skip small').textContent = `${bindingLabel('skipReplay')} / A`;
+    this._syncSkipLabel();
     document.body.classList.add('is-replaying');
     this.root.querySelector('.vb-killcam-name').textContent = clip.name;
     this.root.querySelector('.vb-killcam-weapon').textContent =

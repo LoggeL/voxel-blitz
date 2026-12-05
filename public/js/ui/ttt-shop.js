@@ -123,7 +123,7 @@ export function syncTttShop(dom, state) {
     dom.trapRowsKey = rows;
     dom.trapRows.replaceChildren(...traps.map(t => {
       const row = el('p', 'vb-ttt-trap-row'); row.dataset.state = t.state;
-      row.textContent = `${t.name} — ${t.detail} · ${t.state === 'ready' ? 'BEREIT' : t.state === 'cooldown' ? `BEREIT IN ${t.cooldown} S` : 'VERBRAUCHT'} · Taste am Schalter`;
+      row.textContent = `${t.name} — ${t.detail} · ${t.state === 'ready' ? 'BEREIT' : t.state === 'cooldown' ? `BEREIT IN ${t.cooldown} S` : 'VERBRAUCHT'} · Auslösen am Schalter`;
       return row;
     }));
   }

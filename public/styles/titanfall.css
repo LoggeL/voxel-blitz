@@ -738,7 +738,7 @@ body[data-titanfall-wrist] .tf-hud .tf-tactical { display: none !important; }
 .vb-touch-mode .tf-rodeo-icon { left: 20px; }
 .vb-touch-mode .tf-rodeo-text b { font-size: 13px; }
 .vb-touch-mode .tf-key { min-width: 16px; height: 16px; font-size: 10px; }
-.vb-touch-mode :is(.tf-tactical, .tf-core, .tf-rodeo, .tf-call) .tf-key { display: none; }
+.vb-touch-mode :is(.tf-tactical, .tf-core, .tf-rodeo, .tf-call, .tf-dash) .tf-key { display: none; }
 
 /* Titanfall touch buttons (public/js/engine/touch-controls.js). --ready is 0..1. */
 .vb-touch-titanfall {
@@ -809,6 +809,16 @@ body[data-titanfall-wrist] .tf-hud .tf-tactical { display: none !important; }
   .tf-banner { top: 112px; }
 }
 .vb-touch-mode .tf-eject .tf-key { display: none; }
+/* Touch, phone landscape: the score bar clears pause and leaves the kill feed its corner. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .vb-touch-mode .tf-top { width: min(420px, calc(100vw - 288px)); }
+  .vb-touch-mode body[data-titanfall] #killfeed { max-width: calc(50vw - min(210px, 50vw - 144px) - 18px - env(safe-area-inset-right)); }
+}
+/* Short phones (320-375 px high), right-handed: the grenade and pouch buttons sat on the AT card, so it moves
+   under the score bar. */
+@media (orientation: landscape) and (max-height: 376px) {
+  .vb-touch-mode body:has(.vb-touch-controls:not(.is-left-handed)) .tf-at { top: calc(max(10px, env(safe-area-inset-top)) + 44px); right: calc(50% - 52px); }
+}
 
 /* Narrow keyboard / mouse windows (phone-sized, no touch): the touch layout's placements, so the stock
    ammo / grenade cards, the meter dock, the AT chip and the rodeo prompt stop stacking on each other.

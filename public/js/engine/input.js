@@ -1699,6 +1699,8 @@ export class Input {
   }
 
   _onKeyDown(e) {
+    // A hardware keyboard on a touch device earns the keyboard settings tab back (style.css).
+    if (this._touchMode && e.code && !isTypingTarget(e.target)) globalThis.document?.documentElement?.classList?.add('vb-keyboard-seen');
     if (this._disposed || !this._canReadDevices() || e.defaultPrevented || isTypingTarget(e.target) || e.target?.closest?.('#settings-overlay')) return;
     const action = this._keyboardAction(e.code);
     if (this._canReadGameplay() && action) e.preventDefault();

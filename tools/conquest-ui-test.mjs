@@ -366,6 +366,14 @@ const panelOf = f => state.vehiclePanelModel(seatedOf(f), { selfId: 'me', player
     for (const text of ['AP', 'HE', 'COAX', 'LOADING', 'SMOKE RDY', 'CMDR BRANNOCK']) assert.ok(textsDrawn(drawn.context).includes(text), `phone console draws ${text}`);
     drawn.draw(scope, null, 844, 390, { touch: true });
     assert.ok(drawn.driverBoxes.tape && drawn.driverBoxes.bar.right <= 844 - 12 + 1e-9);
+    // Left-handed phones put MAP and the minimap right of the crosshair, from 120 px down at 568x320:
+    // the short console ends above them and the chin gunner's gimbal box takes the other side.
+    drawn.draw(scope, null, 568, 320, { touch: true });
+    assert.ok(drawn.driverBoxes.bar.bottom <= 116, `short phones: compact console (${drawn.driverBoxes.bar.bottom})`);
+    const g = byId('heli-gunner');
+    const gimbal = state.reticleModel(seatedOf(g), { projector: projectorFor(g), players: g.players, vehicles: g.vehicles, selfTeam: g.selfTeam, viewYaw: g.camera.yaw });
+    const gimbalBox = mirrored => { drawn.draw(gimbal, null, 844, 390, { touch: true, mirrored }); return drawn.reserved[0]; };
+    assert.ok(gimbalBox(false).left > gimbal.center.x && gimbalBox(true).right < gimbal.center.x, 'left-handed: the gimbal box mirrors');
     drawn.clear();
     assert.equal(drawn.driverBoxes, null);
     ok();
@@ -679,6 +687,7 @@ function quietCombat(domParts) {
   combat.vehicleDestroyed({ kind: 'vehicle_destroyed', vehicleId: 'bravo-tank', type: 'tank', attacker: 'me', assists: [], crewKilled: 2 });
   const destroyed = kf.querySelectorAll('.kf-vehicle-destroyed').at(-1);
   assert.equal(destroyed.textContent, 'YouDESTROYEDTANK+2 CREW');
+  assert.equal(destroyed.querySelector('.kf-marker').getAttribute('data-compact'), '+2'); // phone rows print only the count
   combat.dispose?.();
   ok();
 }
