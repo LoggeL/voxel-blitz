@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { access, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { FREE_WEAPON_IDS } from '../shared/combatmath.js';
 import { launchCdpSession } from './lib/cdp-session.mjs';
 import { startServer, stopServer, waitForHttp } from './lib/server-process.mjs';
 
@@ -67,21 +66,41 @@ async function openWheel(page) {
   await key(page, 'keyDown');
   await page.waitFor(`window.__vb.wheelOpen &&
     document.getElementById('weapon-wheel')?.getAttribute('aria-hidden') === 'false' &&
-    document.querySelectorAll('#weapon-wheel .vb-wheel-slot').length === ${FREE_WEAPON_IDS.length}`, {
-    label: 'held K opens the complete weapon wheel',
+    document.querySelectorAll('#weapon-wheel .vb-wheel-slot').length === 8`, {
+    label: 'held K opens the category weapon wheel',
   });
 }
 
-async function geometry(page, slot) {
+/** The ring plus the segment that holds weapon `id`. */
+const segmentOf = id => `document.querySelector('#weapon-wheel .vb-wheel-slot[data-members~="${id}"]')`;
+const cardOf = id => `document.querySelector('#weapon-wheel .vb-wheel-tray:not(.hidden) .vb-wheel-card[data-weapon-id="${id}"]')`;
+
+async function geometry(page, id) {
   return page.evaluate(`(() => {
     const ring = document.querySelector('#weapon-wheel .vb-wheel-ring').getBoundingClientRect();
-    const card = document.querySelectorAll('#weapon-wheel .vb-wheel-slot')[${slot}].getBoundingClientRect();
+    const slot = ${segmentOf(id)}.getBoundingClientRect();
     return {
       center: { x: ring.left + ring.width / 2, y: ring.top + ring.height / 2 },
       radius: ring.width / 2,
-      card: { x: card.left + card.width / 2, y: card.top + card.height / 2 },
+      slot: { x: slot.left + slot.width / 2, y: slot.top + slot.height / 2 },
     };
   })()`);
+}
+
+/** Hovers `id`: its category segment, then its tray card when it shares one. */
+async function hover(page, id) {
+  const wheel = await geometry(page, id);
+  await mouse(page, wheel.slot);
+  await page.waitFor(`${segmentOf(id)}.classList.contains('is-hl')`, { label: `${id} segment is highlighted by pointer hover` });
+  const card = await page.evaluate(`(() => {
+    const box = ${cardOf(id)}?.getBoundingClientRect();
+    return box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : null;
+  })()`);
+  if (card) {
+    await mouse(page, card);
+    await page.waitFor(`${cardOf(id)}.classList.contains('is-hl')`, { label: `${id} tray card is highlighted by pointer hover` });
+  }
+  return wheel;
 }
 
 async function expectSelection(page, id, label) {
@@ -116,17 +135,12 @@ try {
     'K repeat and an ordinary movement key do not cancel the wheel');
   console.log('ok - K repeat and movement keys keep the wheel open');
 
-  const knifeSlot = FREE_WEAPON_IDS.indexOf('knife');
-  const rightWeapon = FREE_WEAPON_IDS[Math.round(FREE_WEAPON_IDS.length / 4)];
-  const leftSlot = Math.round(3 * FREE_WEAPON_IDS.length / 4);
-  const leftWeapon = FREE_WEAPON_IDS[leftSlot];
-  let wheel = await geometry(page, knifeSlot);
-  await mouse(page, wheel.card);
-  await page.waitFor(`document.querySelectorAll('#weapon-wheel .vb-wheel-slot')[${knifeSlot}].classList.contains('is-hl')`, {
-    label: 'actual knife card is highlighted by pointer hover',
-  });
+  // Left is the one-weapon SIDEARM segment, right the PRECISION category.
+  const leftWeapon = 'revolver';
+  const rightWeapon = 'sniper';
+  let wheel = await hover(page, 'knife');
   assert.equal(await page.evaluate('window.__vb.stats.weapon'), before,
-    'hovering a card previews without equipping before K release');
+    'hovering a segment previews without equipping before K release');
   assert.equal(await page.evaluate('window.__vb.wheelOpen'), true);
   if (process.env.WEAPON_WHEEL_SCREENSHOT) {
     const screenshot = await page.send('Page.captureScreenshot', { format: 'png' }, 15_000);
@@ -136,42 +150,44 @@ try {
   await expectSelection(page, 'knife', 'K release equips the visibly highlighted card');
 
   await openWheel(page);
-  const selvedgeSlot = FREE_WEAPON_IDS.indexOf('selvedge');
-  wheel = await geometry(page, selvedgeSlot);
-  await mouse(page, wheel.card);
-  await page.waitFor(`document.querySelectorAll('#weapon-wheel .vb-wheel-slot')[${selvedgeSlot}].classList.contains('is-hl')`);
+  await hover(page, 'selvedge');
   assert.equal(await page.evaluate("document.querySelector('#weapon-wheel .vb-wheel-hub-cls').textContent"), 'PIN TWO SURFACES TO SEND A PULSE');
   await key(page, 'keyUp');
-  await expectSelection(page, 'selvedge', 'K release equips the SELVEDGE from the expanded wheel');
+  await expectSelection(page, 'selvedge', 'K release equips the SELVEDGE from its category tray');
 
   await openWheel(page);
   await mouse(page, { x: wheel.center.x + wheel.radius * 1.55, y: wheel.center.y });
-  await expectSelection(page, rightWeapon, 'outward radial mouse movement equips before K release');
+  await frames(page);
+  assert.equal(await page.evaluate('window.__vb.wheelOpen'), true, 'a flick toward a category waits for the choice');
+  await key(page, 'keyUp');
+  await expectSelection(page, rightWeapon, 'K release takes the pointed category\'s weapon');
+
+  await openWheel(page);
+  await mouse(page, { x: wheel.center.x - wheel.radius * 1.55, y: wheel.center.y });
+  await expectSelection(page, leftWeapon, 'outward radial mouse movement equips before K release');
   for (let i = 0; i < 3; i++) await key(page, 'keyDown', 'KeyK', true);
   await frames(page);
   assert.equal(await page.evaluate('window.__vb.wheelOpen'), false,
     'a continued K hold does not reopen after radial selection');
   await key(page, 'keyUp');
   await frames(page);
-  assert.equal(await page.evaluate('window.__vb.stats.weapon'), rightWeapon);
+  assert.equal(await page.evaluate('window.__vb.stats.weapon'), leftWeapon);
   console.log('ok - radial selection stays closed until the held K is released');
 
   await openWheel(page);
-  wheel = await geometry(page, knifeSlot);
+  wheel = await geometry(page, 'knife');
   await mouse(page, wheel.center);
   await key(page, 'keyUp');
-  await expectSelection(page, rightWeapon, 'releasing K in the center keeps the current weapon');
+  await expectSelection(page, leftWeapon, 'releasing K in the center keeps the current weapon');
   await openWheel(page);
   await key(page, 'keyDown', 'Escape');
   await key(page, 'keyUp', 'Escape');
   await key(page, 'keyUp');
-  await expectSelection(page, rightWeapon, 'Escape cancels selection without changing the weapon');
+  await expectSelection(page, leftWeapon, 'Escape cancels selection without changing the weapon');
   assert.equal(await page.evaluate('window.__vb.stats.settingsOpen'), false,
     'wheel Escape does not also open the pause menu');
   await openWheel(page);
-  wheel = await geometry(page, knifeSlot);
-  await mouse(page, wheel.card);
-  await page.waitFor(`document.querySelectorAll('#weapon-wheel .vb-wheel-slot')[${knifeSlot}].classList.contains('is-hl')`);
+  wheel = await hover(page, 'knife');
   await page.evaluate(`(() => {
     window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyK', key: 'k', bubbles: true }));
     document.getElementById('weapon-wheel').dispatchEvent(new PointerEvent('pointermove', {
@@ -179,7 +195,7 @@ try {
       clientY: ${wheel.center.y}, bubbles: true,
     }));
   })()`);
-  await expectSelection(page, 'knife', 'unlocked pointer movement after K release preserves the released card');
+  await expectSelection(page, 'knife', 'unlocked pointer movement after K release preserves the released choice');
 
   await browser.close();
   // Chromium headless rejects native pointer lock, so this phase uses a
@@ -202,25 +218,35 @@ try {
   await frames(page);
   const aim = await page.evaluate('({ yaw: window.__vb.stats.yaw, pitch: window.__vb.stats.pitch })');
   await openWheel(page);
-  wheel = await geometry(page, leftSlot);
+  wheel = await geometry(page, leftWeapon);
   await mouse(page, { x: center.x - wheel.radius, y: center.y });
-  await page.waitFor(`document.querySelectorAll('#weapon-wheel .vb-wheel-slot')[${leftSlot}].classList.contains('is-hl')`, {
-    label: 'locked movement highlights the left card at its visible radius',
+  await page.waitFor(`${segmentOf(leftWeapon)}.classList.contains('is-hl')`, {
+    label: 'locked movement highlights the left segment at its visible radius',
   });
   assert.equal(await page.evaluate('window.__vb.wheelOpen'), true,
-    'locked movement to the card waits for release');
+    'locked movement to the segment waits for release');
   await key(page, 'keyUp');
-  await expectSelection(page, leftWeapon, 'locked pointer hover and K release equip the left card');
+  await expectSelection(page, leftWeapon, 'locked pointer hover and K release equip the left segment');
   const aimAfter = await page.evaluate('({ yaw: window.__vb.stats.yaw, pitch: window.__vb.stats.pitch })');
   assert.deepEqual(aimAfter, aim, 'steering the locked wheel does not turn the player view');
 
+  const steer = dx => page.evaluate(`document.dispatchEvent(new MouseEvent('mousemove', { movementX: ${dx}, movementY: 0, bubbles: true }))`);
+  // The category on the right never commits on a flick; K release takes its weapon.
+  const takeRight = async () => {
+    await openWheel(page);
+    await steer(wheel.radius);
+    await key(page, 'keyUp');
+    await expectSelection(page, rightWeapon, 'locked movement to a category and K release take its weapon');
+  };
+  await takeRight();
   await openWheel(page);
-  await mouse(page, { x: center.x + wheel.radius * 0.55, y: center.y });
-  await expectSelection(page, rightWeapon, 'one fast locked radial motion keeps its full distance and equips');
+  await steer(-wheel.radius * 1.55);
+  await expectSelection(page, leftWeapon, 'one fast locked radial motion keeps its full distance and equips');
   await key(page, 'keyDown', 'KeyK', true);
   await frames(page);
   assert.equal(await page.evaluate('window.__vb.wheelOpen'), false);
   await key(page, 'keyUp');
+  await takeRight();
 
   // One task delivers all three events before the next animation frame. The
   // queued mouse delta and release must survive opening on that later frame.

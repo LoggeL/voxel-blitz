@@ -713,10 +713,19 @@ and exposes `quickPlay(meta,name,bots?)`,
   pointerInteractive})`, `isWeaponWheelOpen()`, `requestWheelCancel()` (a
   guarded onCancel), and `weaponWheelHighlight()` own the
   radial weapon wheel. Entries are `{id,name,cls,icon,key,ammo,owned,current}`
-  with a `slot` for the weapon’s wire index. The wheel renders the full roster for
-  the current mode. Unowned entries appear locked. `pointerInteractive` enables the touch pointer-capture path
-  (drag to highlight, release to pick). Setup or the first entries update
-  creates the wheel's DOM.
+  with a `slot` for the weapon’s wire index, `dry`/`empty` ammo flags, and either
+  a kit `role` or a category `group`/`groupLabel`/`order`. The session lists only
+  weapons that can be drawn (the authoritative `owned` list in inventory modes,
+  else the free roster) and does not open the wheel for an empty list.
+  `wheelSegments(entries)` gives the ring one segment per entry, or, above
+  `WHEEL_SEGMENT_LIMIT` (8) grouped entries, one per category with a tray for its
+  other weapons. Highlight, `highlight` and `onPick` speak entry indices into the
+  list last handed to the HUD; the session commits by that entry's id, so an
+  inventory change under the open wheel never shifts a pick. Hover
+  waits for release; a flick past `WHEEL_COMMIT_RADIUS` confirms only a
+  one-weapon segment. `pointerInteractive` enables the touch pointer-capture path
+  (release picks; on a category the first release opens its tray). Setup or the
+  first entries update creates the wheel's DOM.
 - `setMatchState(match,selfRow,players,serverNow)` renders mode/map, team scores,
   phase clock, S&D round/role/bomb state, interaction progress, credits, and the
   compact alive/dead player status strip from authoritative state. Team colors

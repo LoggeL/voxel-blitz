@@ -635,7 +635,7 @@ no death cut and no `ELIMINATED` note (`public/js/main.js`).
 | `1-9` / `0` / wheel | weapon slots (`1-9` and `0` also pick directly while the weapon wheel is open) |
 | hold `Q` / `E` | lean left / right: the upper body rolls about the hips so head and weapon peek ~0.3 m past cover (0.22 s in or out); walls limit it, and a forward sprint, prone, swimming, vaulting or ladders hold you upright. The leaned head is a real target and shots leave from the leaned eye |
 | `Q` / `E` while dead | previous / next spectator target |
-| hold `K` / middle mouse | open the radial weapon wheel: aim freezes, mouse motion or scroll highlights a wedge, releasing the held control or clicking equips it, and a centered release, `Esc`, or right mouse cancels |
+| hold `K` / middle mouse | open the radial weapon wheel: aim freezes, mouse motion points at a segment, scroll steps through weapons (inside a pointed category, through its weapons), releasing the held control or clicking equips, and a centered release, `Esc`, or right mouse cancels. It lists only carried weapons with magazine / spare ammo; more than eight are grouped into eight categories (RIFLES, CLOSE, PRECISION, HEAVY, LAUNCHERS, SPECIAL, SIDEARM, MELEE) whose weapons show in a tray beside the ring. A flick past the outer ring equips at once only on a one-weapon segment |
 | `T` | hold S&D interaction |
 | arrow keys while dead | previous / next spectator target |
 | `B` | open/close the S&D buy menu |
@@ -647,8 +647,8 @@ left stick moves (`L3` sprints, full deflection auto-sprints), right stick aims
 with a dead zone and expo curve, `RT` fires, `LT` aims, `A` jumps, `B` taps to
 toggle crouch or holds, `X` reloads, a quick `Y` tap swaps or — while `RB`
 grenade is held — cycles the throwable, holding `Y` opens the radial weapon
-wheel (d-pad up/down or the right stick highlights a wedge, releasing `Y`
-equips it, `B` cancels), `LB` returns to the previous weapon, `RB` holds a
+wheel (the right stick points at a segment, d-pad up/down steps through weapons,
+`RT` equips, `B` or `Y` again cancels), `LB` returns to the previous weapon, `RB` holds a
 grenade charge, `R3` steps scope zoom, the d-pad cycles
 slots (up/down), holds the S&D interaction (left) and opens the armory (right),
 `Back` shows the scoreboard, and `Start` pauses. Look Sensitivity scales mouse,
@@ -680,7 +680,9 @@ quick pickaxe hit) in the next column; LOAD appears when you can reload. The amm
 panel is the weapon control: tap it for the next weapon, drag it down for the
 previous one (the pressed card names the drag and confirms it), or hold it to open
 the weapon wheel. The wheel stays open after the
-lift; tap or drag to a weapon and lift to equip it, or tap the centre to cancel. USE appears during live S&D rounds and BUY during
+lift; tap or drag to a one-weapon segment and lift to equip it. Lifting on a
+category opens its tray instead: tap a card (or the category again) to equip.
+Tap the centre to cancel. USE appears during live S&D rounds and BUY during
 S&D prep. Pause stays in the upper-left corner. Controls disappear while dead,
 spectating, or in a menu.
 

@@ -255,18 +255,18 @@ function boxes() {
  * 'conquest' renders the unchanged full wheel for comparison.
  */
 async function wheel({ fixture = 'defending', kit = 'engineer', variant = 0, gadget = 0, mode = 'conquest',
-  current = 'primary', hover = 1, touch: touchMode = false } = {}) {
+  current = 'primary', hover = 1, touch: touchMode = false, owned = null, equippedId = null, highlightId = null } = {}) {
   await render(fixture, { touch: touchMode });
   const h = ensureHud();
   const loadout = kitLoadout(kit, variant, gadget);
   const ammo = Object.fromEntries(WEAPON_IDS.map((id, slot) => [id, { mag: loadout.mag[slot], reserve: loadout.reserve[slot] }]));
-  const equipped = loadout[current] || loadout.primary;
+  const equipped = equippedId || loadout[current] || loadout.primary;
   const context = {
-    match: { mode }, self: { owned: mode === 'conquest' ? loadout.owned : undefined, state: 'alive' },
+    match: { mode }, self: { owned: mode === 'conquest' ? loadout.owned : owned ?? undefined, state: 'alive' },
     enabled: true, alive: true, spectating: false,
     // The Support's M-81 MORTAR (a deployable) takes the gadget segment, as main.js passes it.
     deployable: mode === 'conquest' ? kitDeployable(kit, gadget) : null,
-    weapon: { slot: WEAPON_IDS.indexOf(equipped), ammoOf: id => (mode === 'conquest' ? ammo[id] : { mag: WEAPONS[id].magSize, reserve: 3 }), forceWeapon() {} },
+    weapon: { slot: WEAPON_IDS.indexOf(equipped), ammoOf: id => (mode === 'conquest' ? ammo[id] : { mag: WEAPONS[id].magSize, reserve: WEAPONS[id].spareRounds ?? WEAPONS[id].spareMags }), forceWeapon() {} },
   };
   h.setWeaponWheelState({ open: false });
   const picks = [];
@@ -285,6 +285,8 @@ async function wheel({ fixture = 'defending', kit = 'engineer', variant = 0, gad
     const rad = wheelAngleForSlot(hover, count) * Math.PI / 180;
     h.setWeaponWheelState({ x: Math.cos(rad) * 0.62, y: Math.sin(rad) * 0.62 });
   }
+  // Another weapon of the pointed category, as the scroll wheel would pick it from the tray.
+  if (highlightId) h.setWeaponWheelState({ highlight: session.entries().findIndex(entry => entry.id === highlightId) });
   await frame();
   label.textContent = `weapon wheel · ${mode} · ${kit} · ${innerWidth}×${innerHeight}`;
   const root = document.getElementById('weapon-wheel');
@@ -296,7 +298,7 @@ async function wheel({ fixture = 'defending', kit = 'engineer', variant = 0, gad
   /** Flicks past the commit ring toward segment `index`; returns what got equipped. */
   const flick = async (index) => {
     if (!session.open) session.openWheel();
-    const n = session.entries().length;
+    const n = document.querySelectorAll('#weapon-wheel .vb-wheel-slot').length;
     const rad = wheelAngleForSlot(index, n) * Math.PI / 180;
     h.setWeaponWheelState({ x: 0, y: 0 });
     h.setWeaponWheelState({ x: Math.cos(rad) * 1.5, y: Math.sin(rad) * 1.5 });

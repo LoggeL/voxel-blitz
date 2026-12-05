@@ -55,33 +55,65 @@ export async function runWeaponWheelContracts(ok) {
     getContext: () => context,
   });
   const entries = controller.entries();
-  ok(WEAPON_IDS.slice(0, 14).join() === 'rifle,smg,shotgun,sniper,lmg,revolver,longarc,rocket,lance,knife,minigun,flamethrower,glaive,bubble'
-      && WEAPON_IDS[14] === 'mgl' && entries.map(entry => entry.id).join() === FREE_WEAPON_IDS.join()
-      // The sixteenth free weapon sits behind the gadget block: wheel index 15, wire slot 20.
-      && entries[15].id === 'doppler' && entries[15].slot === WEAPON_IDS.indexOf('doppler') && entries[15].key === '[WHEEL]'
-      && entries[9].key === '[0]' && entries[9].ammo === '∞'
-      && entries[14].id === 'mgl' && entries[14].name === 'GL-3 SKIPJACK'
-      && entries[14].key === '[WHEEL]' && entries[14].ammo === '—' && !entries[14].owned
-      && !entries[0].owned && entries[5].owned,
-    'wheel appends SKIPJACK without changing legacy numeric slots and uses authoritative ownership');
+  ok(entries.map(entry => `${entry.id}:${entry.key}:${entry.ammo}:${entry.slot}`).join(' ') === 'revolver:6:6 / 3:5 knife:0:∞:9',
+    'an inventory mode lists only the carried weapons, with their global keys and live ammo');
+  ok(controller.directIndex(5) === 0 && controller.directIndex(9) === 1 && controller.directIndex(0) === -1,
+    'a slot key pressed in the wheel picks the carried weapon of that slot');
   controller.openWheel();
   controller.commit(0);
   controller.openWheel();
-  controller.commit(9);
+  controller.commit(1);
   ok(!controller.open && picks.length === 1 && picks[0] === 9,
-    'wheel confirmation ignores locked slots and equips an owned selection once');
+    'wheel confirmation keeps the equipped weapon and equips another selection once');
 
   for (const mode of ['ttt', 'bastion', 'snd', 'gungame', 'duel']) {
     context.match.mode = mode;
     context.self.owned = [];
-    ok(controller.entries().every(entry => entry.owned === (mode === 'ttt' && entry.id === 'knife')), `${mode}: an empty authoritative inventory keeps only the TTT knife available`);
+    ok(controller.entries().map(entry => entry.id).join() === (mode === 'ttt' ? 'knife' : ''), `${mode}: an empty authoritative inventory keeps only the TTT knife`);
+    if (mode !== 'ttt') ok(!controller.openWheel() && !controller.open, `${mode}: nothing carried, no wheel holds the aim`);
     context.self.owned = ['rifle'];
-    ok(controller.entries().filter(entry => entry.owned).map(entry => entry.id).join() === (mode === 'ttt' ? 'rifle,knife' : 'rifle'),
-      `${mode}: only the carried weapon is selectable`);
+    ok(controller.entries().map(entry => entry.id).join() === (mode === 'ttt' ? 'rifle,knife' : 'rifle'),
+      `${mode}: only the carried weapon is listed`);
   }
   for (const mode of ['fun', 'chaos', 'tdm', 'training']) {
     context.match.mode = mode;
-    ok(controller.entries().every(entry => entry.owned), `${mode}: the wheel opens without restricting the loadout`);
+    ok(controller.entries().map(entry => entry.id).join() === FREE_WEAPON_IDS.join(), `${mode}: the wheel opens without restricting the loadout`);
+  }
+
+  // Categories: every weapon id has exactly one, and a long roster folds into them.
+  {
+    const { WHEEL_GROUPS } = await import('../../public/js/session/weapon-wheel-controller.js');
+    const { wheelSegments, WHEEL_SEGMENT_LIMIT } = await import('../../public/js/ui/weapon-wheel.js');
+    ok(WHEEL_GROUPS.flatMap(group => group.ids).sort().join() === [...WEAPON_IDS].sort().join()
+        && WHEEL_GROUPS.length <= WHEEL_SEGMENT_LIMIT, 'every weapon belongs to exactly one of at most eight wheel categories');
+    context.match.mode = 'fun';
+    context.weapon.ammoOf = id => (id === 'sniper' ? { mag: 0, reserve: 0 } : { mag: 6, reserve: 3 });
+    const full = controller.entries();
+    const segments = wheelSegments(full);
+    ok(segments.map(segment => segment.caption).join() === WHEEL_GROUPS.map(group => group.label).join()
+        && segments.flatMap(segment => segment.members).length === FREE_WEAPON_IDS.length
+        && segments[3].members.map(index => full[index].id).join() === 'lmg,minigun,flamethrower',
+      'the full roster shares eight category segments clockwise from the rifles');
+    const sniper = full.find(entry => entry.id === 'sniper');
+    ok(sniper.empty && sniper.dry && !full.find(entry => entry.id === 'rifle').empty, 'a weapon with nothing left reads empty');
+    context.match.mode = 'snd'; context.self.owned = ['knife', 'revolver', 'rifle'];
+    const carried = controller.entries();
+    ok(wheelSegments(carried).map(segment => `${segment.caption}=${segment.members.map(index => carried[index].id).join('+')}`).join() === 'RIFLES=rifle,SIDEARM=revolver,MELEE=knife',
+      'a short roster keeps one segment per weapon in category order');
+    context.weapon.ammoOf = () => ({ mag: 6, reserve: 3 });
+    // A pick counts in the list on screen: a weapon gained since then must not shift it.
+    context.self.owned = ['revolver', 'knife'];
+    controller.openWheel();
+    const before = picks.length;
+    context.self.owned = ['rifle', 'revolver', 'knife'];
+    controller.commit(1);
+    ok(!controller.open && picks.length === before + 1 && picks.at(-1) === WEAPON_IDS.indexOf('knife'),
+      'a pick keeps its weapon when the inventory changes under the open wheel');
+    picks.length = before;
+    context.weapon.ammoOf = () => ({ mag: 0, reserve: 0 });
+    context.self.owned = ['glaive'];
+    ok(controller.entries()[0].dry && !controller.entries()[0].empty, 'a RIPTIDE with its discs out is dry, never spent');
+    context.weapon.ammoOf = () => ({ mag: 6, reserve: 3 });
   }
   context.match.mode = 'snd'; context.self.owned = ['revolver', 'knife'];
 
@@ -160,9 +192,10 @@ export async function runWeaponWheelContracts(ok) {
     for (const mode of ['snd', 'tdm', 'ttt']) {
       kitContext.match.mode = mode;
       kitContext.self.owned = ['rifle', 'revolver', 'knife'];
-      ok(kitWheel.entries().length === FREE_WEAPON_IDS.length && kitWheel.entries().every((e, i) => !e.role && e.id === FREE_WEAPON_IDS[i] && e.slot === WEAPON_IDS.indexOf(e.id))
-          && kitWheel.directIndex(4) === 4,
-        `${mode}: the full wheel maps each free weapon to its wire slot`);
+      const listed = mode === 'tdm' ? FREE_WEAPON_IDS : kitContext.self.owned;
+      ok(kitWheel.entries().length === listed.length && kitWheel.entries().every((e, i) => !e.role && e.id === listed[i] && e.slot === WEAPON_IDS.indexOf(e.id))
+          && kitWheel.directIndex(5) === listed.indexOf('revolver'),
+        `${mode}: each listed weapon maps to its wire slot`);
     }
   }
 

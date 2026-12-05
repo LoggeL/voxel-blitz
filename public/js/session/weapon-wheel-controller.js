@@ -11,6 +11,26 @@ export const KIT_WHEEL_ROLES = Object.freeze(['primary', 'gadget', 'sidearm', 'm
 /** Titanfall kit wheel segment order (docs/titanfall.md §6.2): the AT weapon takes the gadget segment. */
 export const TITANFALL_WHEEL_ROLES = Object.freeze(['primary', 'at', 'sidearm', 'melee']);
 
+/**
+ * Wheel categories outside the kit wheels, clockwise from the top. A roster too
+ * long for one segment per weapon shares one segment per category. Every weapon
+ * id belongs to exactly one (pinned by tools/contracts/weapon-wheel-contracts.mjs).
+ */
+export const WHEEL_GROUPS = Object.freeze([
+  ['rifle', 'RIFLES', ['rifle', 'doppler']],
+  ['close', 'CLOSE', ['smg', 'shotgun']],
+  ['precision', 'PRECISION', ['sniper', 'lance', 'kraber', 'chargerifle']],
+  ['heavy', 'HEAVY', ['lmg', 'minigun', 'flamethrower']],
+  ['launcher', 'LAUNCHERS', ['rocket', 'mgl', 'glaive', 'stinger', 'archer']],
+  ['special', 'SPECIAL', ['longarc', 'bubble', 'selvedge', 'thunderbolt']],
+  ['sidearm', 'SIDEARM', ['revolver']],
+  ['melee', 'MELEE', ['knife']],
+].map(([group, label, ids]) => Object.freeze({ group, label, ids: Object.freeze(ids) })));
+
+/** Category fields of a wheel entry; `order` is the place clockwise around the wheel. */
+const WHEEL_PLACE = new Map(WHEEL_GROUPS.flatMap(({ group, label, ids }, at) =>
+  ids.map((id, index) => [id, { group, groupLabel: label, order: at * 100 + index }])));
+
 /** Kit-relative slot binding that equips `id` in Conquest (`slot1` primary … `slot4` melee). */
 function kitSlotAction(id) {
   const index = kitWeaponDigit(id);
@@ -49,11 +69,31 @@ function deployableEntry(id) {
   };
 }
 
-/** Wheel ammo text for one weapon id in the given mode. */
-function ammoLabel(context, id, mode) {
-  if (WEAPONS[id].mode === 'melee') return '∞';
-  const ammo = context.weapon?.ammoOf(id);
-  return `${ammo?.mag || 0} / ${mode === 'gungame' ? '∞' : ammo?.reserve || 0}`;
+/**
+ * Wheel entry for a carried weapon: HUD names, art and live ammunition. `dry` is
+ * an unloaded weapon, `empty` one with nothing left to load either.
+ */
+function weaponEntry(context, id, mode) {
+  const melee = WEAPONS[id].mode === 'melee';
+  const ammo = melee ? null : context.weapon?.ammoOf(id);
+  const infinite = mode === 'gungame';
+  const mag = ammo?.mag || 0;
+  const reserve = ammo?.reserve || 0;
+  // The RIPTIDE carries no reserve and builds its discs back: dry, never spent.
+  const refills = !!WEAPONS[id].glaive;
+  const slot = WEAPON_IDS.indexOf(id);
+  return {
+    id,
+    name: WEAPON_NAMES[id] || id.toUpperCase(),
+    cls: WEAPON_CLASSES[id] || '',
+    icon: weaponImagePath(id),
+    ammo: melee ? '∞' : `${mag} / ${infinite ? '∞' : reserve}`,
+    dry: !melee && mag <= 0,
+    empty: !melee && !refills && mag <= 0 && !infinite && reserve <= 0,
+    owned: true,
+    current: context.weapon?.slot === slot,
+    slot,
+  };
 }
 
 /** Coordinates wheel input, ownership, and HUD presentation for one live session. */
@@ -70,12 +110,14 @@ export class WeaponWheelController {
     this.forceOpen = forceOpen;
     this.open = false;
     this._entriesSig = '';
+    /** The list last handed to the overlay: its picks are indices into this one. */
+    this._shown = [];
   }
 
   /**
-   * Wheel entries for every weapon slot: display name/class from the HUD support
-   * tables, live ammo, and per-slot ownership. Ownership is only authoritative in
-   * inventory-based modes when the server sent an owned list; otherwise every slot is usable.
+   * Wheel entries for what can be drawn right now, in weapon-slot order. In
+   * inventory-based modes with a server owned list that is the list (plus the
+   * TTT knife); elsewhere the free roster. `key` is the global slot key.
    */
   entries() {
     const context = this.getContext();
@@ -84,24 +126,12 @@ export class WeaponWheelController {
     if (authoritative && mode === 'conquest') return this.kitEntries(context);
     if (authoritative && mode === 'titanfall') return this.kitEntries(context, 'titanfall');
     // Kit-only gadgets (the STINGER) only appear when the authoritative kit owns them.
-    // The first fifteen entries keep index == slot (the digit keys); a free weapon appended
-    // behind the gadget block (SP-2 DOPPLER) carries its own wire slot, which commit() uses.
-    const shown = WEAPON_IDS.filter(id => !WEAPONS[id].gadgetOnly || (authoritative && context.self.owned.includes(id)));
-    return shown.map((id) => {
-      const slot = WEAPON_IDS.indexOf(id);
-      const locked = authoritative && !context.self.owned.includes(id) && !(mode === 'ttt' && id === 'knife');
-      const ammo = context.weapon?.ammoOf(id);
-      return {
-        id,
-        name: WEAPON_NAMES[id] || id.toUpperCase(),
-        cls: WEAPON_CLASSES[id] || '',
-        icon: weaponImagePath(id),
-        key: slot < 10 ? `[${(slot + 1) % 10}]` : '[WHEEL]',
-        ammo: locked ? '—' : ammoLabel(context, id, mode),
-        owned: !locked,
-        current: context.weapon?.slot === slot,
-        slot,
-      };
+    const usable = WEAPON_IDS.filter(id => (authoritative
+      ? context.self.owned.includes(id) || (mode === 'ttt' && id === 'knife')
+      : !WEAPONS[id].gadgetOnly));
+    return usable.map((id) => {
+      const entry = weaponEntry(context, id, mode);
+      return { ...entry, key: entry.slot < 10 ? bindingLabel(`slot${entry.slot + 1}`) : '', ...WHEEL_PLACE.get(id) };
     });
   }
 
@@ -122,21 +152,13 @@ export class WeaponWheelController {
     const deployable = !titanfall && typeof context.deployable === 'string' && !ordered.some(id => roleOf(id) === 'gadget')
       ? deployableEntry(context.deployable) : null;
     const entries = ordered.map((id) => {
-      const slot = WEAPON_IDS.indexOf(id);
       const role = roleOf(id);
       const digit = titanfall ? TITANFALL_DIGIT_ROLES.indexOf(role) : -1;
       const action = titanfall ? (digit >= 0 ? `slot${digit + 1}` : null) : kitSlotAction(id);
       const gadgetRole = role === 'gadget' ? KIT_GADGET_LABELS[id]?.role : null;
       return {
-        id,
-        name: WEAPON_NAMES[id] || id.toUpperCase(),
-        cls: WEAPON_CLASSES[id] || '',
-        icon: weaponImagePath(id),
+        ...weaponEntry(context, id, 'conquest'),
         key: action ? bindingLabel(action) : '',
-        ammo: ammoLabel(context, id, 'conquest'),
-        owned: true,
-        current: context.weapon?.slot === slot,
-        slot,
         role: gadgetRole ? `${role.toUpperCase()} · ${gadgetRole}` : role === 'at' ? 'AT' : role.toUpperCase(),
       };
     });
@@ -149,13 +171,13 @@ export class WeaponWheelController {
   }
 
   /**
-   * Wheel index a slot key pressed while the wheel is open selects. The full
-   * wheel lists weapons in slot order, so the key is the index; the kit wheel
-   * finds the entry that kit-relative key equips outside it (1 primary,
-   * 2 sidearm, 3 gadget, 4 melee). -1 when the kit carries nothing on that key.
+   * Entry index a slot key pressed while the wheel is open selects: the weapon
+   * of that global slot, or on the kit wheel the entry that kit-relative key
+   * equips outside it (1 primary, 2 sidearm, 3 gadget, 4 melee). -1 when
+   * nothing carried answers the key.
    */
   directIndex(digitSlot, entries = this.entries()) {
-    if (!entries.some(entry => entry.role)) return digitSlot;
+    if (!entries.some(entry => entry.role)) return entries.findIndex(entry => entry.slot === digitSlot);
     if (this.getContext()?.match?.mode === 'titanfall') {
       return entries.findIndex(entry => TITANFALL_DIGIT_ROLES.indexOf(titanWeaponRole(entry.id)) === digitSlot);
     }
@@ -169,11 +191,15 @@ export class WeaponWheelController {
   openWheel() {
     const context = this.getContext();
     if (!context.weapon || this.open) return false;
+    const entries = this.entries();
+    // Nothing carried: there is no wheel to hold the aim for.
+    if (!entries.length) return false;
     this.open = true;
+    this._shown = entries;
     this.input.setWeaponWheelOpen(true);
     this.hud.setWeaponWheelState({
       open: true,
-      entries: this.entries(),
+      entries,
       pointerInteractive: true,
       canMovePointer: () => !this.input.isWeaponWheelClosing(),
     });
@@ -198,24 +224,26 @@ export class WeaponWheelController {
   }
 
   /**
-   * Confirm a wheel pick by wheel index (digit, gamepad confirm, touch/pointer
-   * release); the entry's `slot` is what gets equipped. A locked or
-   * already-current weapon, or an index without an entry, just closes.
+   * Confirm a wheel pick by entry index (digit, gamepad confirm, touch/pointer
+   * release); the entry's `slot` is what gets equipped. The index counts in the
+   * list on screen, so a weapon gained or lost since the last frame cannot shift
+   * the pick onto a neighbour. An already-current weapon, one no longer carried,
+   * or an index without an entry, just closes.
    */
   commit(index) {
     const context = this.getContext();
     if (!this.open) return;
-    const entry = this.entries()[index];
+    const picked = this._shown[index];
+    const entry = picked && this.entries().find(candidate => candidate.id === picked.id);
     if (entry?.deployable) {
       this.close();
       this.onDeployable?.(entry.deployable);
       return;
     }
-    const slot = entry?.slot ?? index;
-    if (!entry?.owned || entry.current || slot === context.weapon?.slot) {
+    if (!entry?.owned || entry.current || entry.slot === context.weapon?.slot) {
       this.close();
     } else {
-      this.close(slot);
+      this.close(entry.slot);
     }
   }
 
@@ -246,7 +274,7 @@ export class WeaponWheelController {
     }
     const direct = this.input.takeWheelDirectSlot();
     if (direct !== null) {
-      this.commit(this.directIndex(direct));
+      this.commit(this.directIndex(direct, this._shown));
       return;
     }
     const steps = this.input.takeWheelSteps();
@@ -267,6 +295,7 @@ export class WeaponWheelController {
       `${entry.id}|${entry.name}|${entry.ammo}|${entry.key}|${entry.owned ? 1 : 0}|${entry.current ? 1 : 0}`).join(';');
     if (sig !== this._entriesSig) {
       this._entriesSig = sig;
+      this._shown = entries;
       this.hud.setWeaponWheelState({ entries });
     }
   }
@@ -274,6 +303,7 @@ export class WeaponWheelController {
   reset() {
     this.open = false;
     this._entriesSig = '';
+    this._shown = [];
     this.input.setWeaponWheelOpen(false);
     this.hud.setWeaponWheelState({ open: false });
   }
