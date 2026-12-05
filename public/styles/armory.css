@@ -390,7 +390,7 @@
   .vb-armory-sheet-thumb .vb-armory-art { background: transparent; }
   /* Skin renders are tight cut-outs: they fill the small tile, the operator as a bust. */
   .vb-armory-sheet-thumb:has(.vb-cosmetic-render) :is(.vb-armory-art, .vb-cosmetic-reward-art) { width: 100%; height: 100%; max-height: none; aspect-ratio: auto; }
-  .vb-armory-sheet-weapon { width: 100%; height: 100%; min-height: 0; padding: 2px; object-fit: contain; filter: brightness(1.2) drop-shadow(0 3px 2px #000b); }
+  .vb-armory-sheet-weapon { width: 100%; height: 100%; min-height: 0; padding: 2px; object-fit: contain; filter: brightness(var(--vb-art-light, 1.2)) drop-shadow(0 3px 2px #000b); }
   .vb-armory-sheet-toggle { grid-area: toggle; min-height: 44px; margin: 0; padding: 0 10px; border: 1px solid #4a5f71; background: #141f29; color: #dce6ee; font: 800 11px/1 Arial, sans-serif; letter-spacing: .06em; }
   /* Long names take a second line before they are cut; the status line has the whole width below. */
   .vb-armory-inspector > .vb-armory-name { grid-area: name; align-self: end; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15px; line-height: 1.15; }

@@ -61,6 +61,7 @@ export function art(parent, item, size = 'thumb', className = '') {
 function weaponImage(parent, weapon, className) {
   const image = node('img', parent, '', className);
   image.src = weaponImagePath(weapon);
+  image.dataset.weaponId = weapon;
   image.alt = '';
   image.decoding = 'async';
   return image;

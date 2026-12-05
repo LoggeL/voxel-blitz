@@ -1897,7 +1897,6 @@ h1.vb-title::after {
 /* ---------- S&D armory, desktop (docs/design/wave-2026-12-05/hud-4-buymenu) ----------
    The whole armory on one screen for the 10 s buy window: a 6 x 3 tile grid in digit
    order plus an inspector for the hovered, focused or key-bought weapon. */
-.vb-snd-shop .vb-buy-art { --vb-art-light: 1.2; }
 .vb-buy-dmg-bar { display: block; flex: 1; height: 5px; overflow: hidden; background: rgba(147, 160, 173, 0.18); }
 .vb-buy-dmg-bar > i { display: block; height: 100%; background: linear-gradient(90deg, #d97b0c, var(--amber-hi)); transform-origin: left; }
 
@@ -1996,7 +1995,7 @@ html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable {
 }
 html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable .vb-buy-art {
   opacity: 0.9;
-  filter: brightness(calc(var(--vb-art-light, 1.2) * 0.75)) saturate(0.3) drop-shadow(0 4px 3px rgba(0, 0, 0, 0.75));
+  filter: brightness(calc(var(--vb-art-light, 1.2) * 0.85)) saturate(0.3) drop-shadow(0 4px 3px rgba(0, 0, 0, 0.75));
 }
 html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable :is(.vb-buy-wname, .vb-buy-dmg-val) { color: #7f8b98; }
 html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable .vb-buy-dmg-bar > i { background: #5d6875; }
@@ -2044,8 +2043,8 @@ html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-art {
   width: 100%;
   min-height: 0;
   object-fit: contain;
-  /* The renders are lit for a bright backdrop; lift them off the dark tile. */
-  filter: brightness(var(--vb-art-light)) contrast(1.06) drop-shadow(0 4px 3px rgba(0, 0, 0, 0.75));
+  /* A small lift off the dark tile (--vb-art-light: next to .vb-weapon-art). */
+  filter: brightness(var(--vb-art-light, 1.2)) contrast(1.06) drop-shadow(0 4px 3px rgba(0, 0, 0, 0.75));
 }
 html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-wname {
   overflow: hidden;
@@ -2254,8 +2253,8 @@ html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-footer { flex: none; marg
 /* Dim the unaffordable row's art and name, not the whole row: its price must stay legible. */
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable { opacity: 1; }
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable .vb-buy-art {
-  opacity: 0.85;
-  filter: brightness(calc(var(--vb-art-light, 1.2) * 0.75)) saturate(0.3) drop-shadow(0 3px 2px rgba(0, 0, 0, 0.8));
+  opacity: 0.9;
+  filter: brightness(calc(var(--vb-art-light, 1.2) * 0.85)) saturate(0.3) drop-shadow(0 3px 2px rgba(0, 0, 0, 0.8));
 }
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable :is(.vb-buy-wname, .vb-buy-dmg-val) { color: #8a96a3; }
 /* The chosen row: what the confirm button acts on. */
@@ -2286,7 +2285,7 @@ html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-footer { flex: none; marg
   height: calc(100% - 4px);
   object-fit: contain;
   /* The icon renders are lit for the dark HUD (tools/render-hud-icon.mjs): much more gain clips them. */
-  filter: brightness(var(--vb-art-light)) contrast(1.08) drop-shadow(0 3px 2px rgba(0, 0, 0, 0.8));
+  filter: brightness(var(--vb-art-light, 1.2)) contrast(1.08) drop-shadow(0 3px 2px rgba(0, 0, 0, 0.8));
 }
 .vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-wname, .vb-buy-wclass) {
   overflow: hidden;
@@ -3041,27 +3040,38 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
 }
 
 /* The HUD PNGs share a 2:1 canvas, but their visible silhouettes do not. Keep
-   their optical height aligned across the wheel, HUD, kill feed and shop. */
+   their optical size aligned across the wheel, HUD, kill feed and shop. The long
+   guns already fill 92.5% of the canvas width, so a scale above 1.08 cuts muzzle
+   and stock off in tiles that clip. */
 .vb-weapon-art {
   transform: scale(var(--vb-weapon-art-scale, 1));
   transform-origin: center;
 }
 
 .vb-weapon-art[data-weapon-id='revolver'] { --vb-weapon-art-scale: 1; }
-.vb-weapon-art[data-weapon-id='smg'] { --vb-weapon-art-scale: 0.77; }
-.vb-weapon-art[data-weapon-id='shotgun'] { --vb-weapon-art-scale: 1.18; }
+.vb-weapon-art[data-weapon-id='smg'] { --vb-weapon-art-scale: 0.82; }
+.vb-weapon-art[data-weapon-id='shotgun'] { --vb-weapon-art-scale: 1.06; }
 .vb-weapon-art[data-weapon-id='rifle'] { --vb-weapon-art-scale: 1.01; }
-.vb-weapon-art[data-weapon-id='lmg'] { --vb-weapon-art-scale: 1.07; }
+.vb-weapon-art[data-weapon-id='doppler'] { --vb-weapon-art-scale: 0.88; }
+.vb-weapon-art[data-weapon-id='lmg'] { --vb-weapon-art-scale: 1.06; }
 .vb-weapon-art[data-weapon-id='minigun'] { --vb-weapon-art-scale: 0.82; }
-.vb-weapon-art[data-weapon-id='sniper'] { --vb-weapon-art-scale: 1.07; }
+.vb-weapon-art[data-weapon-id='sniper'] { --vb-weapon-art-scale: 1.06; }
 .vb-weapon-art[data-weapon-id='longarc'] { --vb-weapon-art-scale: 1.06; }
 .vb-weapon-art[data-weapon-id='rocket'] { --vb-weapon-art-scale: 0.93; }
-.vb-weapon-art[data-weapon-id='lance'] { --vb-weapon-art-scale: 1.13; }
+.vb-weapon-art[data-weapon-id='lance'] { --vb-weapon-art-scale: 1.06; }
 .vb-weapon-art[data-weapon-id='knife'] { --vb-weapon-art-scale: 0.72; }
 .vb-weapon-art[data-weapon-id='flamethrower'] { --vb-weapon-art-scale: 1; }
-.vb-weapon-art[data-weapon-id='glaive'] { --vb-weapon-art-scale: 0.76; }
+.vb-weapon-art[data-weapon-id='glaive'] { --vb-weapon-art-scale: 0.8; }
 .vb-weapon-art[data-weapon-id='bubble'] { --vb-weapon-art-scale: 0.98; }
 .vb-weapon-art[data-weapon-id='mgl'] { --vb-weapon-art-scale: 0.9; }
+
+/* Gain for these renders on the dark menu tiles (shop, wheel, armory), which all
+   read var(--vb-art-light, 1.2). The renders are already lit for the dark HUD
+   (tools/render-hud-icon.mjs); pale bodies clip to white first and take less.
+   [data-weapon] is the armory's weapon rail button. */
+:is([data-weapon-id='bubble'], [data-weapon-id='medcrate'], [data-weapon='bubble']) { --vb-art-light: 1; }
+:is([data-weapon-id='glaive'], [data-weapon-id='knife'], [data-weapon-id='thunderbolt'],
+  [data-weapon='glaive'], [data-weapon='knife']) { --vb-art-light: 1.05; }
 
 /* Grenade Ready Card, readied tag, aim reticle and pouch: styles/grenade-pouch.css. */
 
@@ -5223,12 +5233,12 @@ body:has(.cq-deploy:not([hidden])) :is(#deathnote, #deathrecap) { visibility: hi
   justify-content: center;
   width: 100%;
   height: calc(var(--vb-wheel-r) * 0.175);
-  /* A soft light behind the dark gun renders so silhouettes read. */
+  /* A soft light behind the gun renders so their dark parts stay readable. */
   background: radial-gradient(closest-side, rgba(150, 176, 210, 0.26), rgba(150, 176, 210, 0.08) 65%, transparent);
 }
 .vb-wheel-icon { width: 100%; height: 100%; object-fit: contain; }
 #weapon-wheel .vb-weapon-art {
-  filter: brightness(1.2) saturate(1.1) drop-shadow(0 0 1px rgba(214, 230, 248, 0.75)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85));
+  filter: brightness(var(--vb-art-light, 1.2)) saturate(1.1) drop-shadow(0 0 1px rgba(214, 230, 248, 0.4)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85));
 }
 .vb-wheel-hub-icon:not([data-weapon-id]) { visibility: hidden; }
 

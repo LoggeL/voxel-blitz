@@ -12,6 +12,9 @@ item). Guns are side profiles with the muzzle to the right; throwables, gadgets 
 deployables are three-quarter views, the deployables in the WEST olive scheme. The
 IRON PICK keeps flat pixel colour. The art is already lit for dark panels: a CSS
 `brightness()` on it stays at about 1.25 or less, more clips the highlights flat.
+Shop, wheel and armory read `--vb-art-light` (default 1.2; 1.0 or 1.05 for the pale
+bodies) and `--vb-weapon-art-scale` (at most 1.08, or tiles cut the long guns), both
+next to `.vb-weapon-art` in `public/style.css`.
 
 The ImageGen illustrations used before (`hud/*-illustrated.png`, 2026-09-08, prompts
 in [`hud/heavy-imagegen-prompts.json`](./hud/heavy-imagegen-prompts.json); the
