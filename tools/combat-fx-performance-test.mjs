@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import * as THREE from '../public/js/vendor/three.module.js';
 import { mapSurface } from '../public/js/engine/atlas.js';
 import { ImpactFX, debrisTint } from '../public/js/weapons/impacts.js';
-import { AIR, SAND, STONE, MC_WATER, MC_PORTAL, MC_GHOST_STONE } from '../shared/world/blocks.js';
+import { AIR, SAND, STONE, TEAL_SIDING, MC_WATER, MC_PORTAL, MC_GHOST_STONE } from '../shared/world/blocks.js';
 
 const camera = new THREE.PerspectiveCamera();
 const matrix = new THREE.Matrix4();
@@ -158,6 +158,10 @@ try {
   fx.blastDebris(0.7, 5, 0.5);
   assert.equal(fx.particlesSpawned, 40, 'a wall burst is not an airburst');
   fx.dispose();
+  // Harbor re-skins sidings by quadrant; the chips of a cell follow its quadrant.
+  const harbor = new ImpactFX(new THREE.Scene(), camera, () => AIR, 'harbor');
+  assert.notEqual(harbor.tintAt(TEAL_SIDING, 0, 10, 8, 10), harbor.tintAt(TEAL_SIDING, 0, 10, 8, 130));
+  harbor.dispose();
 }
 
 console.log('ok - active impact draw ranges, dense particles, fixed star lifecycle order, shade/color coherence, overflow, passable cells, idle uploads and disposal');

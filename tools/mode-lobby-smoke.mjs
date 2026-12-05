@@ -559,13 +559,23 @@ async function stageSndWestLane(host, guest, initialTick, geometry, signal) {
       sprint: true,
     });
   }
+  // Each player stops at the lane: running on while the other still walks would
+  // end against the curtain wall, behind the outer ward's lean-tos.
+  const halted = new Set();
   tick = await waitForSndStage(
     host,
     participants,
     geometry,
     entryTargets,
     mark,
-    (next) => participants.every((client) => playerRow(next, client)?.x <= plan.laneX),
+    (next) => {
+      for (const client of participants) {
+        if (halted.has(client) || !(playerRow(next, client)?.x <= plan.laneX)) continue;
+        halted.add(client);
+        client.input(11, { yaw: Math.PI / 2, weapon: REVOLVER_SLOT });
+      }
+      return halted.size === participants.length;
+    },
     'S&D players enter the map-clear west lane',
     signal,
     stagingTimeoutMs(entryDistance),

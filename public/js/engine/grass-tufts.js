@@ -38,7 +38,8 @@ const STREAM_BUILDS_PER_FRAME = 2;
 export const TUFT_STREAM_RADIUS = 3;
 
 // Frontier's meadow, dry grass and wheat (WP4 blocks) once those ids exist.
-const LARGE_WORLD_GRASS = [WORLD_BLOCKS.MEADOW, WORLD_BLOCKS.DRY_GRASS, WORLD_BLOCKS.FIELD_WHEAT].filter(Number.isInteger);
+const LARGE_WORLD_GRASS = [WORLD_BLOCKS.MEADOW, WORLD_BLOCKS.DRY_GRASS, WORLD_BLOCKS.FIELD_WHEAT,
+  WORLD_BLOCKS.BAILEY_TURF, WORLD_BLOCKS.BAILEY_STRAW].filter(Number.isInteger);
 const GRASS_BLOCKS = new Set([GRASS, MC_GRASS, ...LARGE_WORLD_GRASS]);
 
 // Linear base tones taken from each grass top tile's average colour: the

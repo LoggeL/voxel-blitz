@@ -384,6 +384,9 @@ export function createMapMetadata(id, world) {
     id,
     name: MAP_NAMES[id],
     dimensions: world.dimensions,
+    // Citadel: walls, buttresses and the raised Site B. Bots route on the 2.5D
+    // surface graph in two-metre cells (server/bot-surface-nav.js).
+    ...(id === 'citadel' ? { navigation: { mode: 'surface', cell: 2, maxStep: 1 } } : {}),
     ...(['harbor', 'canyon'].includes(id) ? { navigationFloor: GROUND, spawnBounds: {
       minX: 4, maxX: 187, minZ: 4, maxZ: 139, minY: GROUND + 1, maxY: GROUND + 1.1,
     } } : {}),

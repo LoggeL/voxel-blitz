@@ -10,7 +10,7 @@ external assets, compositing or retouching is included in these previews.
 | --- | --- | --- |
 | foundry | `foundry-concept.webp` | `.artifacts/map-rich-pass/foundry-furnace-yard.png` |
 | depot | `depot-concept.webp` | `.artifacts/map-rich-pass/depot-freight-truck.png` |
-| citadel | `citadel-concept.webp` | `.artifacts/map-rich-pass/citadel-market-tower.png` |
+| citadel | `citadel-concept.webp` | `node tools/render-map-scenes.mjs --map citadel --shot market-tower --width 1200 --height 650` (2026-12-05; `cwebp -q 82 -metadata none`; with the dressed outer ward) |
 | solstice | `solstice-concept.webp` | `.artifacts/map-rich-pass/solstice-solar-receiver.png` |
 | caldera | `caldera-concept.webp` | `.artifacts/map-rich-pass/caldera-reactor-deck.png` |
 | nuketown | `nuketown.webp` | `.artifacts/map-rich-pass/nuketown-hero.png` |
@@ -22,6 +22,7 @@ external assets, compositing or retouching is included in these previews.
 | causeway | `causeway.webp` | `.artifacts/map-renders/causeway-hero.png` (2026-09-22, `node tools/render-map-scenes.mjs --map causeway`; low shot west along the corridor from the east gate after the rock faces were skinned in stone strata) |
 | bikini_bottom | `bikini-bottom.webp` | `.artifacts/map-renders/bikini_bottom-hero.png` (2026-09-22, `node tools/render-map-scenes.mjs --map bikini_bottom`; `cwebp -q 82 -metadata none`) |
 | ashfall | `ashfall.webp` | `node tools/render-map-scenes.mjs --map ashfall --shot hero --width 1440 --height 900` (2026-10-13; `cwebp -q 82 -metadata none`; desktop and mobile captures in `docs/design/titanfall/map/captures/`) |
+| harbor | `harbor.webp` | `node tools/render-map-scenes.mjs --map harbor --shot hero --width 1440 --height 900` (2026-12-05; `cwebp -q 82 -metadata none`; after the slabbed quay paving, sheet roofs, quadrant colours and spawn roof lights) |
 
 Capture command:
 

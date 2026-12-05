@@ -10,8 +10,8 @@ const SIGNS = {
   harbor: [
     ['HARBOR / A', 'NORTH FREIGHT', 44.5, 24.5, 48, 12.6, 2.6, '+z', 'cyan', groundedPosts([37, 51], 47, 25)],
     ['HARBOR / B', 'EAST LOADING', 148.5, 24.5, 48, 12.6, 2.6, '+z', 'amber', groundedPosts([141, 155], 47, 25)],
-    ['HARBOR / C', 'WEST LOADING', 44.5, 24.5, 96, 12.6, 2.6, '-z', 'amber', groundedPosts([37, 51], 96, 25)],
-    ['HARBOR / D', 'SOUTH FREIGHT', 148.5, 24.5, 96, 12.6, 2.6, '-z', 'cyan', groundedPosts([141, 155], 96, 25)],
+    ['HARBOR / C', 'WEST LOADING', 44.5, 24.5, 96, 12.6, 2.6, '-z', 'red', groundedPosts([37, 51], 96, 25)],
+    ['HARBOR / D', 'SOUTH FREIGHT', 148.5, 24.5, 96, 12.6, 2.6, '-z', 'blue', groundedPosts([141, 155], 96, 25)],
   ],
   canyon: [
     ['WEST CAMP', 'SURVEY / A', 30.5, 19.5, 62, 4.8, 1.8, '+z', 'warm', groundedPosts([27, 33], 61, 20)],
@@ -107,6 +107,8 @@ const COLORS = {
   bikini_bottom: ['#fff1c9', '#1d5f86'],
   ashfall: ['#3a2a26', '#ffcf94'],
 };
+// Lit sign frames; Harbor's match its quadrant colours.
+const GLOWS = { cyan: '#b9f4ff', amber: '#ffda94', red: '#ffa892', blue: '#9ec8ff' };
 const supportsPaint = type => type !== AIR && type !== GLASS;
 
 export function buildMapSigns(mapId, getBlock) {
@@ -134,7 +136,7 @@ export function buildMapSigns(mapId, getBlock) {
     canvas.width = 1024;
     canvas.height = 256;
     const ctx = canvas.getContext('2d');
-    const glow = luminous === 'cyan' ? '#b9f4ff' : '#ffda94';
+    const glow = GLOWS[luminous] || GLOWS.amber;
     ctx.fillStyle = luminous ? '#16272b' : paper;
     ctx.fillRect(0, 0, 1024, 256);
     if (luminous) {

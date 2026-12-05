@@ -750,7 +750,7 @@ export class StructureFx {
       this._pos[0] = m[0] * x + m[1] * y + m[2] * z + m[3];
       this._pos[1] = m[4] * x + m[5] * y + m[6] * z + m[7];
       this._pos[2] = m[8] * x + m[9] * y + m[10] * z + m[11];
-      this.chips?.spawnParticles(this._pos[0], this._pos[1], this._pos[2], 1, debrisTint(chunk.cells[c + 3], 0, this.chips?.remap), this._chipOpt);
+      this.chips?.spawnParticles(this._pos[0], this._pos[1], this._pos[2], 1, this._chipTint(chunk.cells, c), this._chipOpt);
     }
     if (chunk.rubble && this.masking) {
       this.mesher.showCells(chunk.rubble);
@@ -759,6 +759,11 @@ export class StructureFx {
       return;
     }
     this._finishChunk(chunk);
+  }
+
+  /** Chip colour of the cell stored at `cells[c..c+3]` (x, y, z, block). */
+  _chipTint(cells, c) {
+    return this.chips.tintAt?.(cells[c + 3], 0, cells[c], cells[c + 1], cells[c + 2]) ?? debrisTint(cells[c + 3]);
   }
 
   _finishChunk(chunk) {
@@ -825,7 +830,7 @@ export class StructureFx {
     for (let i = 0; i < chips; i++) {
       const c = Math.floor(this._rand() * count) * 4;
       this.chips?.spawnParticles(cells[c] + 0.5, cells[c + 1] + 0.5, cells[c + 2] + 0.5, 1,
-        debrisTint(cells[c + 3], 0, this.chips?.remap), this._chipOpt);
+        this._chipTint(cells, c), this._chipOpt);
     }
     const puffs = Math.max(1, Math.round(Math.min(STRUCTURE_FX.crumbleDust, 2 + Math.sqrt(count) * 1.5) * this.limits.particles));
     const tint = this._dustTint(blockTintLinear(cells[3]));

@@ -6,8 +6,8 @@ import { isBattlefieldMap } from '../shared/world/battlefields.js';
 
 // Two navigation models share this facade: the flat-floor grid of maps with a
 // navigationFloor (legacy large maps) and the 2.5D surface graph of maps that
-// declare navigation {mode:'surface'} (Frontier v2, see bot-surface-nav.js).
-// Every other map keeps straight-line steering.
+// declare navigation {mode:'surface'} (the battlefields and Citadel, see
+// bot-surface-nav.js). Every other map keeps straight-line steering.
 export { surfaceNavigation } from './bot-surface-nav.js';
 
 const GRIDS = new WeakMap();

@@ -16,8 +16,9 @@ for (const [surface, names] of Object.entries({
   metal: ['METAL', 'ACCENT', 'RUST', 'BUS_YELLOW', 'TRUCK_RED', 'MC_IRON', 'MC_GOLD', 'MC_DIAMOND', 'POOL_PANEL',
     'BB_CHUM', 'CORRUGATED_STEEL'],
   grass: ['GRASS', 'DIRT', 'LEAVES', 'MC_GRASS', 'MC_DIRT', 'MC_LEAVES', 'MC_CACTUS', 'MC_CLAY',
-    'BB_PINE_LEAF', 'BB_KELP', 'MEADOW', 'DRY_GRASS', 'FIELD_WHEAT', 'MUD', 'SCORCHED_EARTH', 'PINE_NEEDLES', 'PINE_LEAVES'],
-  gravel: ['MC_GRAVEL', 'GRAVEL'],
+    'BB_PINE_LEAF', 'BB_KELP', 'MEADOW', 'DRY_GRASS', 'FIELD_WHEAT', 'MUD', 'SCORCHED_EARTH', 'PINE_NEEDLES', 'PINE_LEAVES',
+    'BAILEY_TURF', 'BAILEY_STRAW', 'BAILEY_EARTH'],
+  gravel: ['MC_GRAVEL', 'GRAVEL', 'BAILEY_GRAVEL'],
   sand: ['SAND', 'MC_SAND', 'BB_SAND'],
   cloth: ['MC_WOOL_WHITE', 'MC_WOOL_RED', 'MC_CLOUD', 'BARRICADE'],
 })) for (const name of names) MATERIALS.set(BLOCK[name], surface);

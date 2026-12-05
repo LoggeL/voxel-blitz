@@ -11,7 +11,7 @@ import * as THREE from '../vendor/three.module.js';
 import {
   AIR, GRASS, DIRT, LEAVES, GLASS, MC_GRASS, MC_GLASS, MC_LEAVES, MC_WATER, MC_LAVA, MC_PORTAL,
   MC_GHOST_GRASS, MC_GLOWSTONE, MC_GHOST_GLOWSTONE,
-  BB_PINE_LEAF, BB_KELP, MOLTEN,
+  BB_PINE_LEAF, BB_KELP, MOLTEN, ROOFLIGHT,
 } from '../../../shared/worlddata.js';
 import { createFluidMaterial } from './fluid-material.js';
 import { AdaptiveChunkRange } from './render-distance.js';
@@ -84,6 +84,13 @@ const NO_OCCLUDE = new Set([AIR, MC_WATER, MC_PORTAL]);
 const GRASS_TOPS = new Set([GRASS, MC_GRASS, MC_GHOST_GRASS]);
 /** Self-lit blocks: no AO or face shade, an HDR emissive term in the shader. */
 const EMISSIVE = new Set([MC_GLOWSTONE, MC_GHOST_GLOWSTONE, MC_PORTAL, MOLTEN]);
+/**
+ * Translucent sheets glow on their underside with the daylight behind them: a
+ * partial emissive term (share of the full one, as an aux byte), evenly, so no
+ * AO or face shade either. Every other face is lit like any block.
+ */
+const BACKLIT = new Map([[ROOFLIGHT, 56]]);
+const glowByte = (id, face) => (EMISSIVE.has(id) ? 255 : face === 3 ? BACKLIT.get(id) ?? 0 : 0);
 
 /** Isotropic tiles: tops and bottoms rotate per block so fields never tile. */
 const ROTATABLE = new Set([
@@ -93,6 +100,7 @@ const ROTATABLE = new Set([
   TILE.DUST_PLASTER, TILE.DUST_FLOOR, TILE.MC_CLOUD, TILE.MC_WOOL_WHITE, TILE.MC_WOOL_RED,
   TILE.ARMOR_CONCRETE,
   TILE.MOLTEN, TILE.BASALT, TILE.ASH_PAVING,
+  TILE.QUAY_PAVING, TILE.QUAY_PATCH, TILE.QUAY_STAIN, TILE.QUAY_LINE,
   TILE.MEADOW_TOP, TILE.DRY_GRASS_TOP, TILE.MUD, TILE.SCORCHED_EARTH, TILE.GRAVEL, TILE.PINE_NEEDLES,
 ]);
 /** Side tiles with lettering or handed detail keep their orientation. */
@@ -505,10 +513,14 @@ export class ChunkStore {
     // removes its own faces instead of un-skinning its whole column.
     this.wallBase = surface.boundary ? new Int16Array(dimensions.sx * dimensions.sz).fill(-2) : null;
     if (this.wallBase) this.scanBoundaryWalls();
+    const skinTile = surface.boundary
+      ? (id, face, x, y, z) => this.boundaryTile(baseTile(id, face), face, x, y, z)
+      : baseTile;
+    const zone = surface.zone;
     this.FACE_MAP = {
-      resolveTile: surface.boundary
-        ? (id, face, x, y, z) => this.boundaryTile(baseTile(id, face), face, x, y, z)
-        : baseTile,
+      resolveTile: zone
+        ? (id, face, x, y, z) => zone(skinTile(id, face, x, y, z), x, z, dimensions, face, y)
+        : skinTile,
     };
 
     this.group = new THREE.Group();
@@ -1201,7 +1213,8 @@ function emitCellFace(bucket, wx, wy, wz, x, y, z, f, id, tileRectFn, resolveTil
   const transform = faceUvTransform(wx, wy, wz, f, tile);
   const base = bucket.verts;
   const grassTop = GRASS_TOPS.has(id) && f === 2 && !isCut;
-  const emissive = EMISSIVE.has(id);
+  const glow = glowByte(id, f);
+  const emissive = glow > 0;
   const shade = emissive ? 1 : FACE_SHADE[f] * (isCut ? 0.82 : 1)
     * (1 + (grassTop ? (posJitter(wx, wy, wz) - 50) * 0.0006 : 0));
   const sx = wx * DAMAGE_GRID + x + fd.n[0], sy = wy * DAMAGE_GRID + y + fd.n[1];
@@ -1235,7 +1248,7 @@ function emitCellFace(bucket, wx, wy, wz, x, y, z, f, id, tileRectFn, resolveTil
       bucket.uv.push(UV_SCRATCH[0], UV_SCRATCH[1]);
     }
     bucket.layer.push(tile);
-    bucket.aux.push(0, emissive ? 255 : 0, 0, 0);
+    bucket.aux.push(0, glow, 0, 0);
   }
   if (ao[0] + ao[2] > ao[1] + ao[3]) {
     bucket.index.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
@@ -1365,7 +1378,8 @@ function emitFace(bucket, wx, wy, wz, f, id, tileRectFn, resolveTile, gb, spill 
   const ux = fd.u[0], uy = fd.u[1], uz = fd.u[2];
   const vx = fd.v[0], vy = fd.v[1], vz = fd.v[2];
 
-  const emissive = EMISSIVE.has(id);
+  const glow = glowByte(id, f);
+  const emissive = glow > 0;
   const shade = emissive ? 1 : FACE_SHADE[f];
   const grassTopFace = GRASS_TOPS.has(id) && f === 2;
   const warmR = grassTopFace ? 1.02 : 1;
@@ -1426,7 +1440,7 @@ function emitFace(bucket, wx, wy, wz, f, id, tileRectFn, resolveTile, gb, spill 
   const creep = spill ? tileSpillMask(spill.mask, CORNER_T) : 0;
   for (let c = 0; c < 4; c++) {
     bucket.layer.push(tile);
-    bucket.aux.push(edgeMask, emissive ? 255 : 0, spill ? spill.layer : 0, creep);
+    bucket.aux.push(edgeMask, glow, spill ? spill.layer : 0, creep);
   }
 
   // Standard anisotropy fix: flip the split diagonal so AO gradients interpolate cleanly.

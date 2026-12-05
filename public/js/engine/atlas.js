@@ -23,6 +23,7 @@ import {
 import {
   MEADOW, DRY_GRASS, FIELD_WHEAT, MUD, SCORCHED_EARTH, GRAVEL, PINE_NEEDLES, PINE_LEAVES,
   BIRCH_LOG, WHITE_PLASTER, TERRACOTTA_ROOF, COBBLE_WALL, TIMBER, CORRUGATED_STEEL, SOOT_BRICK, MOLTEN,
+  BAILEY_TURF, BAILEY_STRAW, BAILEY_EARTH, BAILEY_GRAVEL, GROUND, ROOFLIGHT,
 } from '../../../shared/world/blocks.js';
 
 export const ATLAS_SIZE = 256;
@@ -73,6 +74,14 @@ export const TILE = {
   // Caldera: glowing crust, and its per-map STONE and CONCRETE remaps
   // (STONE keeps hexagonal plates on top and vertical prisms on its sides).
   MOLTEN: 119, BASALT: 120, ASH_PAVING: 121, BASALT_COLUMN: 122,
+  // Harbor: sun-bleached quay paving and the two extra quadrant sidings, then
+  // the quay's slab joints (along the low-x and/or low-z edge), resurfaced
+  // slabs, oil stains, worn lane paint and the pale roof soffit.
+  QUAY_PAVING: 123, OXIDE_SIDING: 124, MARINE_SIDING: 125,
+  QUAY_JOINT_X: 126, QUAY_JOINT_Z: 127, QUAY_JOINT_XZ: 128, QUAY_PATCH: 129,
+  QUAY_STAIN: 130, QUAY_LINE: 131, QUAY_SOFFIT: 132,
+  // Translucent roof lights: the weathered sheet, and daylight through it from below.
+  ROOFLIGHT: 133, ROOFLIGHT_GLOW: 134,
 };
 
 /** Deterministic integer wobble -> 0..k-1. The atlas' only "randomness". */
@@ -416,6 +425,87 @@ function roof(x, y) {
   const seam = roofJoint(x, y);
   const n = seam ? -14 : grain(x, y, 42, 9) - 4 + mottle(x, y, 46) * 6;
   return [clamp255(91 + n), clamp255(74 + n), clamp255(62 + n), 255];
+}
+
+/**
+ * Harbor's quay: sun-bleached, salt-stained asphalt-concrete with fine
+ * aggregate, pale chippings and dark pores. Seamless, mid-grey, so soldiers
+ * stand out against it and the painted lane lines still read.
+ */
+function quayPaving(x, y) {
+  const n = grain(x, y, 301, 9) - 4 + mottle(x, y, 302) * 4;
+  const speck = grain(x, y, 303, 29);
+  const v = n + (speck === 0 ? 14 : speck === 1 ? -13 : 0);
+  return [clamp255(126 + v), clamp255(126 + v), clamp255(121 + v), 255];
+}
+
+/**
+ * Paving with an expansion joint: a dark sealed gap and a lit arris beside it.
+ * On top faces u runs along world +z and the last row lies on the low-x edge,
+ * so `alongX` (the edge at low x) is that row and `alongZ` is column 0.
+ */
+function quayJoint(x, y, alongX, alongZ) {
+  const c = quayPaving(x, y);
+  const gap = (alongX && y === 15) || (alongZ && x === 0);
+  const arris = (alongX && y === 14) || (alongZ && x === 1);
+  const d = gap ? -38 + grain(x, y, 304, 9) : arris ? 11 : 0;
+  return [clamp255(c[0] + d), clamp255(c[1] + d), clamp255(c[2] + d), 255];
+}
+
+/** A resurfaced slab: newer, finer and a step darker than the quay around it. */
+function quayPatch(x, y) {
+  const v = grain(x, y, 305, 7) - 3 + mottle(x, y, 306) * 3;
+  return [clamp255(110 + v), clamp255(111 + v), clamp255(109 + v), 255];
+}
+
+/** A soft-edged drip of old oil soaked into the paving. */
+function quayStain(x, y) {
+  const c = quayPaving(x, y);
+  const reach = Math.hypot((x - 7) * 1.1, y - 8) + (tileNoise(x, y, 4, 307) - 0.5) * 7;
+  const dark = Math.max(0, Math.min(1, (6.5 - reach) / 3)) * 30;
+  return [clamp255(c[0] - dark), clamp255(c[1] - dark), clamp255(c[2] - dark * 0.85), 255];
+}
+
+/** Weathered road paint on the quay: dulled, with a few chips down to the paving. */
+function quayLine(x, y) {
+  if (grain(x, y, 308, 47) === 0) return quayPaving(x, y);
+  const v = grain(x, y, 309, 7) - 3 + mottle(x, y, 310) * 5;
+  return [clamp255(178 + v), clamp255(177 + v), clamp255(167 + v), 255];
+}
+
+/**
+ * Underside of the sheet roofs: white-lined sheeting with shallow ribs. It only
+ * ever sees skylight and bounce, so it is pale enough not to read as a slab.
+ */
+function quaySoffit(x, y) {
+  const ridge = x & 3;
+  const v = (ridge === 0 ? -26 : ridge === 2 ? 10 : 0) + grain(x, y, 312, 7) - 3 + mottle(x, y, 313) * 4;
+  return [clamp255(222 + v), clamp255(224 + v), clamp255(217 + v), 255];
+}
+
+/**
+ * Translucent roof light from outside and on its edges: milky fibreglass sheet
+ * on the steel sheet's 4 px rib pitch, with dirt settled in the troughs.
+ */
+function rooflight(x, y) {
+  const ridge = x & 3;
+  const rib = ridge === 0 ? -34 : ridge === 2 ? 20 : 0;
+  const v = rib + grain(x, y, 315, 7) - 3 + mottle(x, y, 316) * 7;
+  const dirt = ridge === 0 && grain(x, y, 317, 5) === 0 ? -20 : 0;
+  return [clamp255(178 + v + dirt), clamp255(196 + v + dirt), clamp255(188 + v + dirt), 255];
+}
+
+/**
+ * The same sheet from below, glowing with the daylight behind it: soft ribs, one
+ * purlin showing through as a shadow and a faint sheet joint per metre.
+ */
+function rooflightGlow(x, y) {
+  const ridge = x & 3;
+  const rib = ridge === 0 ? -20 : ridge === 2 ? 10 : 0;
+  const purlin = y === 7 || y === 8 ? -34 : y === 6 || y === 9 ? -10 : 0;
+  const joint = y === 0 ? -26 : 0;
+  const v = rib + purlin + joint + grain(x, y, 318, 5) - 2 + mottle(x, y, 319) * 5;
+  return [clamp255(216 + v), clamp255(234 + v), clamp255(228 + v), 255];
 }
 
 // Dust II's Kasbah stone and sun-faded plaster have soft mineral variation.
@@ -1177,6 +1267,18 @@ export const TILE_PAINTERS = Object.freeze({
   [TILE.BRICK]: brick,
   [TILE.YELLOW_SIDING]: (x,y) => siding([226,190,87],x,y),
   [TILE.TEAL_SIDING]: (x,y) => siding([93,177,156],x,y),
+  [TILE.QUAY_PAVING]: quayPaving,
+  [TILE.QUAY_JOINT_X]: (x,y) => quayJoint(x, y, true, false),
+  [TILE.QUAY_JOINT_Z]: (x,y) => quayJoint(x, y, false, true),
+  [TILE.QUAY_JOINT_XZ]: (x,y) => quayJoint(x, y, true, true),
+  [TILE.QUAY_PATCH]: quayPatch,
+  [TILE.QUAY_STAIN]: quayStain,
+  [TILE.QUAY_LINE]: quayLine,
+  [TILE.QUAY_SOFFIT]: quaySoffit,
+  [TILE.ROOFLIGHT]: rooflight,
+  [TILE.ROOFLIGHT_GLOW]: rooflightGlow,
+  [TILE.OXIDE_SIDING]: (x,y) => siding([180,82,62],x,y),
+  [TILE.MARINE_SIDING]: (x,y) => siding([76,122,184],x,y),
   [TILE.ASPHALT]: asphalt,
   [TILE.ROOF]: roof,
   [TILE.BUS_YELLOW]: (x,y) => siding([242,177,38],x,y),
@@ -1386,6 +1488,12 @@ export const DEFAULT_BLOCK_TILES = Object.freeze({
   [CORRUGATED_STEEL]: { all: TILE.CORRUGATED_STEEL },
   [SOOT_BRICK]: { all: TILE.SOOT_BRICK },
   [MOLTEN]: { all: TILE.MOLTEN },
+  // Citadel's ward ground reuses the natural tiles (see blocks.js).
+  [BAILEY_TURF]: { top: TILE.MEADOW_TOP, bottom: TILE.DIRT, side: TILE.MEADOW_SIDE },
+  [BAILEY_STRAW]: { top: TILE.DRY_GRASS_TOP, bottom: TILE.DIRT, side: TILE.DRY_GRASS_SIDE },
+  [BAILEY_EARTH]: { all: TILE.DIRT },
+  [BAILEY_GRAVEL]: { all: TILE.GRAVEL },
+  [ROOFLIGHT]: { top: TILE.ROOFLIGHT, bottom: TILE.ROOFLIGHT_GLOW, side: TILE.ROOFLIGHT },
   ...MC_BLOCK_TILES,
   // Ghost blocks look exactly like the material they imitate.
   ...Object.fromEntries(Object.entries(MC_GHOST_SOLID).map(([ghost, solid]) => [ghost, MC_BLOCK_TILES[solid]])),
@@ -1404,15 +1512,54 @@ export function faceTile(blockId, face) {
 }
 
 /**
+ * Harbor's quadrant landmark colours, [north-west, north-east, south-west,
+ * south-east]: every painted siding (halls, containers, quay wall) takes its
+ * quadrant's colour. The central gantry yard keeps its authored paint.
+ */
+const HARBOR_QUADRANTS = Object.freeze([TILE.TEAL_SIDING, TILE.YELLOW_SIDING, TILE.OXIDE_SIDING, TILE.MARINE_SIDING]);
+/** Quay slabs are this many blocks square, jointed on their low-x and low-z edges. */
+const QUAY_SLAB = 4;
+const QUAY_JOINTS = Object.freeze([null, TILE.QUAY_JOINT_X, TILE.QUAY_JOINT_Z, TILE.QUAY_JOINT_XZ]);
+/** Fixed position hash: the same slabs are patched and stained on every client. */
+const quayHash = (x, z, salt) => grain(x, z, salt, 1000);
+
+/**
+ * Harbor's looks that depend on place and face (blocks stay what they are):
+ * quadrant sidings, a slabbed quay with patches and stains, worn lane paint
+ * on the floor and pale undersides on the roofs.
+ */
+function harborSurface(tile, x, z, { sx, sz }, face, y) {
+  if (tile === TILE.TEAL_SIDING || tile === TILE.YELLOW_SIDING) {
+    if (Math.abs(x + 0.5 - sx / 2) < 14 && Math.abs(z + 0.5 - sz / 2) < 8) return tile;
+    return HARBOR_QUADRANTS[(x < sx / 2 ? 0 : 1) + (z < sz / 2 ? 0 : 2)];
+  }
+  if (tile === TILE.CORRUGATED_STEEL) return face === 3 ? TILE.QUAY_SOFFIT : tile;
+  if (face !== 2) return tile;
+  if (tile === TILE.PALE) return y === GROUND ? TILE.QUAY_LINE : tile;
+  if (tile !== TILE.QUAY_PAVING) return tile;
+  const joint = (x % QUAY_SLAB === 0 ? 1 : 0) + (z % QUAY_SLAB === 0 ? 2 : 0);
+  if (joint) return QUAY_JOINTS[joint];
+  if (quayHash(Math.floor(x / QUAY_SLAB), Math.floor(z / QUAY_SLAB), 314) < 110) return TILE.QUAY_PATCH;
+  return quayHash(x, z, 315) < 22 ? TILE.QUAY_STAIN : tile;
+}
+
+/**
  * Per-map surface treatment, applied by the chunk mesher on top of faceTile:
  * `remap` swaps whole tiles (for example the near-black BEDROCK streets of
  * Reactor and Causeway), `boundary` opts the map into boundary skins on its
- * tall perimeter shell. Maps without an entry render the default tiles.
+ * tall perimeter shell, `zone` re-skins a tile by where it stands. Maps
+ * without an entry render the default tiles.
  */
 export const MAP_SURFACES = Object.freeze({
   reactor: Object.freeze({ remap: Object.freeze({ [TILE.BEDROCK]: TILE.ARMOR_CONCRETE }), boundary: true, pilasterEvery: 8 }),
   causeway: Object.freeze({ remap: Object.freeze({ [TILE.BEDROCK]: TILE.ARMOR_CONCRETE }), boundary: true, pilasterEvery: 8 }),
   killhouse: Object.freeze({ remap: null, boundary: true, pilasterEvery: 0 }),
+  // Pale slabbed quay and galvanised sheet roofs instead of near-black asphalt
+  // and brown slabs, plus one siding colour per quadrant (looks only).
+  harbor: Object.freeze({
+    remap: Object.freeze({ [TILE.ASPHALT]: TILE.QUAY_PAVING, [TILE.ROOF]: TILE.CORRUGATED_STEEL }),
+    zone: harborSurface, boundary: false, pilasterEvery: 0,
+  }),
   // Volcanic ground: STONE reads as columnar basalt and CONCRETE as trodden
   // ash, on the floor, structures and lava-cut boundary alike (looks only).
   // `sides` re-skins vertical faces after the remap.
@@ -1503,6 +1650,8 @@ const NO_RING_DARKEN = new Set([
   TILE.FIELD_WHEAT_SIDE, TILE.MUD, TILE.SCORCHED_EARTH, TILE.GRAVEL, TILE.PINE_NEEDLES, TILE.PINE_LEAVES,
   TILE.BIRCH_LOG_SIDE, TILE.BIRCH_LOG_TOP, TILE.WHITE_PLASTER, TILE.TERRACOTTA_ROOF, TILE.COBBLE_WALL,
   TILE.TIMBER, TILE.CORRUGATED_STEEL, TILE.SOOT_BRICK, TILE.MOLTEN, TILE.BASALT, TILE.ASH_PAVING, TILE.BASALT_COLUMN,
+  TILE.QUAY_PAVING, TILE.QUAY_JOINT_X, TILE.QUAY_JOINT_Z, TILE.QUAY_JOINT_XZ, TILE.QUAY_PATCH,
+  TILE.QUAY_STAIN, TILE.QUAY_LINE, TILE.QUAY_SOFFIT, TILE.ROOFLIGHT, TILE.ROOFLIGHT_GLOW,
   // Redrock's strata, sand, cap rock and sage are natural surfaces too.
   TILE.REDROCK_STRATA, TILE.REDROCK_SAND, TILE.REDROCK_BAND, TILE.REDROCK_SAGE,
   ...Object.entries(TILE).filter(([name]) => name.startsWith('MC_')).map(([, slot]) => slot),

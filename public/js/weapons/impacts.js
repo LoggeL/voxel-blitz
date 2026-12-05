@@ -10,6 +10,7 @@ import { FACE_SHADE } from '../engine/chunks.js';
 import { patchVoxelLitMaterial } from '../engine/voxel-light.js';
 import * as THREE from '../vendor/three.module.js';
 import { FLUID_BLOCKS, GLASS, LEAVES, MC_GHOST_SOLID, MC_GLASS, MC_LEAVES, isSolidBlock } from '../../../shared/world/blocks.js';
+import { getMapDimensions } from '../../../shared/world/dimensions.js';
 import { freeOldestIndex, hideInstance, makeImpactCrossGeometry } from './instancing.js';
 
 const TAU = Math.PI * 2;
@@ -55,6 +56,8 @@ export const BLOCK_TINTS = Object.freeze({
   91: 0x7d93a6, 92: 0x8a5a3c, 93: 0x6b5238, 94: 0x5d6b70, 95: 0x9fb4c0,
   // Caldera's lava crust.
   111: 0xc4561c,
+  // Harbor's translucent roof lights.
+  116: 0xc6d8d0,
 });
 
 // `self` is the share of a particle's colour that ignores scene light. Blood keeps
@@ -119,13 +122,15 @@ function chipJitterAttribute(position) {
 
 /**
  * Fragment colour of a block: the mean of the texture on the broken face, after
- * the map's tile remap (BLOCK_TINTS for blocks without a texture).
+ * the map's tile remap and, where given, its place-based `skin` (tile => tile)
+ * (BLOCK_TINTS for blocks without a texture).
  */
-export function debrisTint(blockType, face = 0, remap = null) {
+export function debrisTint(blockType, face = 0, remap = null, skin = null) {
   const type = MC_GHOST_SOLID[blockType] ?? blockType;
   if (DEFAULT_BLOCK_TILES[type]) {
-    const tile = faceTile(type, face);
-    const color = tileColor(remap?.[tile] ?? tile);
+    let tile = faceTile(type, face);
+    tile = remap?.[tile] ?? tile;
+    const color = tileColor(skin ? skin(tile) : tile);
     if (color) return color;
   }
   return BLOCK_TINTS[type] || 0x999999;
@@ -172,8 +177,11 @@ export class ImpactFX {
   /** `rim`: the map's drawn shell rim; hits on its hidden courses throw no debris into the open air. */
   constructor(scene, camera, worldGetBlockFn, mapId = null, rim = null) {
     this.rim = rim;
-    // The map's tile remap, so fragments match what the terrain actually draws.
-    this.remap = mapSurface(mapId).remap;
+    // The map's tile remap and place skins, so fragments match what the terrain actually draws.
+    const surface = mapSurface(mapId);
+    this.remap = surface.remap;
+    this.zone = surface.zone;
+    this.dimensions = getMapDimensions(mapId);
     this.scene = scene;
     this.camera = camera;
     this.getBlockFn = worldGetBlockFn || (() => 0);
@@ -389,12 +397,19 @@ export class ImpactFX {
     this.impactCrossMesh.setColorAt(idx, this._col);
   }
 
+  /** debrisTint of the cell at (x, y, z), so place-skinned maps (Harbor) match too. */
+  tintAt(blockType, face, x, y, z) {
+    const { zone, dimensions } = this;
+    return debrisTint(blockType, face, this.remap, zone
+      && (tile => zone(tile, Math.floor(x), Math.floor(z), dimensions, face, Math.floor(y))));
+  }
+
   wallDust(blockType, hit, point) {
     // Lift particles a centimetre out of the surface so the voxel doesn't hide their first frame.
     const x = point[0] + hit.nx * 0.01;
     const y = point[1] + hit.ny * 0.01;
     const z = point[2] + hit.nz * 0.01;
-    const tint = debrisTint(blockType, hit.ny > 0 ? 2 : hit.ny < 0 ? 3 : 0, this.remap);
+    const tint = this.tintAt(blockType, hit.ny > 0 ? 2 : hit.ny < 0 ? 3 : 0, hit.x, hit.y, hit.z);
     const kind = blockSoundFor(blockType);
     const outward = [hit.nx * 0.25, hit.ny * 0.25, hit.nz * 0.25];
     if (kind === 'metal') {
@@ -420,7 +435,7 @@ export class ImpactFX {
   mine(ev) {
     if (this._disposed || this.rim?.hides(ev.x, ev.y, ev.z)) return;
     const material = pickaxeMaterial(ev.from);
-    const tint = debrisTint(ev.from, ev.ny > 0 ? 2 : ev.ny < 0 ? 3 : 0, this.remap);
+    const tint = this.tintAt(ev.from, ev.ny > 0 ? 2 : ev.ny < 0 ? 3 : 0, ev.x, ev.y, ev.z);
     const broken = ev.progress >= 1;
     const x = ev.x + 0.5 + ev.nx * (broken ? 0 : 0.53);
     const y = ev.y + 0.5 + ev.ny * (broken ? 0 : 0.53);
@@ -487,7 +502,7 @@ export class ImpactFX {
     const cells = removedDamageCells(ev.x, ev.y, ev.z, ev.previousProgress || 0, ev.progress);
     for (const [x, y, z] of cells) {
       this.spawnParticles(ev.x + x, ev.y + y, ev.z + z, 1,
-        debrisTint(ev.v, 0, this.remap), {
+        this.tintAt(ev.v, 0, ev.x, ev.y, ev.z), {
           speed: 1.5, gravity: 15, size: 2, life: 0.85, debris: true,
           outward: [x - 0.5, y - 0.5, z - 0.5],
         });
@@ -496,7 +511,7 @@ export class ImpactFX {
 
   explodeBlock(x, y, z, blockId) {
     if (this.rim?.hides(x, y, z)) return;
-    const tint = debrisTint(blockId, 0, this.remap);
+    const tint = this.tintAt(blockId, 0, x, y, z);
     this.spawnParticles(
       x + 0.5, y + 0.5, z + 0.5,
       14, tint, SHARD_PARTICLES,
@@ -509,14 +524,15 @@ export class ImpactFX {
    */
   blastDebris(x, y, z) {
     if (this._disposed || ![x, y, z].every(Number.isFinite)) return;
-    let struck = 0;
+    let struck = 0, sx = x, sy = y, sz = z;
     for (let i = 0; i < BLAST_PROBES.length && !isSolidBlock(struck); i++) {
       const [dx, dy, dz] = BLAST_PROBES[i];
-      struck = this.getBlockFn(Math.floor(x + dx), Math.floor(y + dy), Math.floor(z + dz));
+      sx = Math.floor(x + dx); sy = Math.floor(y + dy); sz = Math.floor(z + dz);
+      struck = this.getBlockFn(sx, sy, sz);
     }
     const solid = isSolidBlock(struck);
     // The underside tile: a blast through grass throws up soil, not turf paint.
-    const tint = solid ? debrisTint(struck, 3, this.remap) : 0x4a453f;
+    const tint = solid ? this.tintAt(struck, 3, sx, sy, sz) : 0x4a453f;
     const burst = { speed: 6.2, gravity: 17, size: 1.05, life: 1.25, debris: true };
     this.spawnParticles(x, y, z, solid ? 28 : 8, tint, burst);
     this.spawnParticles(x, y, z, solid ? 12 : 4, 0x35302b, { ...burst, speed: 7.5, size: 0.8 });

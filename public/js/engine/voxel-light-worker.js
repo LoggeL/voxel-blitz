@@ -20,7 +20,7 @@
 
 import {
   AIR, GLASS, LEAVES, MC_GLASS, MC_LEAVES, MC_WATER, MC_LAVA, MC_PORTAL,
-  MC_GLOWSTONE, MC_GHOST_GLOWSTONE, PINE_LEAVES, MOLTEN,
+  MC_GLOWSTONE, MC_GHOST_GLOWSTONE, PINE_LEAVES, MOLTEN, ROOFLIGHT,
 } from '../../../shared/world/blocks.js';
 
 export const LIGHT_MAX = 15;
@@ -42,7 +42,8 @@ export const LIGHT_EMITTERS = new Map([
 const FOLIAGE_IDS = new Set([LEAVES, MC_LEAVES, PINE_LEAVES].filter(Number.isInteger));
 
 export function lightClass(id) {
-  if (id === AIR || id === GLASS || id === MC_GLASS || id === MC_PORTAL) return CLEAR;
+  // Translucent roof lights are solid to everything but daylight.
+  if (id === AIR || id === GLASS || id === MC_GLASS || id === MC_PORTAL || id === ROOFLIGHT) return CLEAR;
   if (FOLIAGE_IDS.has(id)) return FOLIAGE;
   if (id === MC_WATER) return WATER;
   return OPAQUE;

@@ -23,7 +23,8 @@ materials(['LEAVES', 'MC_LEAVES', 'MC_CLOUD', 'BB_PINE_LEAF', 'BB_KELP', 'PINE_L
 materials(['MC_WOOL_WHITE', 'MC_WOOL_RED'], 0.58, 0.08);
 materials(['GRASS', 'DIRT', 'SAND', 'MC_GRASS', 'MC_DIRT', 'MC_SAND', 'MC_GRAVEL',
   'MC_CLAY', 'BB_SAND', 'MEADOW', 'DRY_GRASS', 'FIELD_WHEAT', 'MUD', 'SCORCHED_EARTH',
-  'GRAVEL', 'PINE_NEEDLES', 'BARRICADE'], 1.25, 0.2);
+  'GRAVEL', 'PINE_NEEDLES', 'BARRICADE',
+  'BAILEY_TURF', 'BAILEY_STRAW', 'BAILEY_EARTH', 'BAILEY_GRAVEL'], 1.25, 0.2);
 
 const PROBES = Object.freeze([
   [0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1],

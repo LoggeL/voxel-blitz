@@ -192,7 +192,7 @@ function buildSouthMarket(world) {
     }
     for (let x = x0 + 2; x <= x1 - 2; x += 3) {
       world.setBlock(x, T + 3, 67, x % 2 === 0 ? ACCENT : LEAVES);
-      world.setBlock(x, T + 2, 71, PLANK);
+      if (x <= x1 - 3) world.setBlock(x, T + 2, 71, PLANK); // only on the counter
     }
     // Timber valance ties the fabric roof to the supporting posts.
     fillBox(world, x0, T + 5, 71, x1, T + 5, 71, WOOD);
@@ -360,12 +360,12 @@ function buildKeep(world) {
   // High battlement bridges linking the towers; overhead, so the ground
   // rotations beneath stay open.
   fillBox(world, 56, T + 8, 25, 70, T + 9, 27, CONCRETE);
-  merlonLineZ(world, 25, T + 10, 56, 70);
-  merlonLineZ(world, 27, T + 10, 56, 70);
+  merlonLineX(world, 25, T + 10, 56, 70);
+  merlonLineX(world, 27, T + 10, 56, 70);
   banner(world, 63, T + 10, 26, 0, 1);
   fillBox(world, 56, T + 7, 63, 70, T + 8, 65, CONCRETE);
-  merlonLineZ(world, 63, T + 9, 56, 70);
-  merlonLineZ(world, 65, T + 9, 56, 70);
+  merlonLineX(world, 63, T + 9, 56, 70);
+  merlonLineX(world, 65, T + 9, 56, 70);
   banner(world, 63, T + 9, 64, 0, -1);
 
   // Inner court: pale processional path between the gates, monument, green.

@@ -1,5 +1,5 @@
-// 2.5D surface navigation for large heightfield maps (mapMeta.navigation
-// {mode:'surface', cell, maxStep}).
+// 2.5D surface navigation for large heightfield maps and for arenas with
+// raised decks (mapMeta.navigation {mode:'surface', cell, maxStep}).
 //
 // The world is cut into square cells (4 voxels on Frontier). Each cell holds
 // up to two standable layers found from real voxels: the ground (or a bridge
@@ -44,6 +44,7 @@ const REVERSE_PROBE_NODES = 2048;    // reverse flood from a goal in another com
 const PARTIAL_SEARCH_NODES = 4096;   // A* budget toward a goal known to be unreachable
 const DETOUR_PROBE_NODES = 2048;     // flood proving a link a terrain change cut still has a way round
 const CHANGE_LOG = 32;               // applyChanges entries kept for route invalidation
+const SLIVER_NODES = 4;              // fine grids: smaller regions are no snap target (see nodeAt)
 const UNREACHED_TARGET_SLACK = 8;    // m an unreachable (partial) route's target may move before a replan
 
 const NODE_NONE = -1;
@@ -80,6 +81,7 @@ export class SurfaceNav {
     this.edges = new Uint16Array(this.nodes);   // 8 directions x 2 bits: target layer 0 / 1
     this.component = new Int32Array(this.nodes).fill(-1);
     this.seeds = new Int32Array(this.nodes);    // first (lowest) node of each label, ascending
+    this.sizes = new Int32Array(this.nodes);    // nodes in each label's region
     this.labels = 0;
     this.revision = 0;
     this.buildMs = 0;
@@ -133,13 +135,14 @@ export class SurfaceNav {
       this.build();
       if (!PRISTINE_GRAPHS.has(template)) PRISTINE_GRAPHS.set(template, new Map());
       PRISTINE_GRAPHS.get(template).set(key, { height: this.height.slice(), flags: this.flags.slice(),
-        edges: this.edges.slice(), component: this.component.slice(), seeds: this.seeds.slice(0, this.labels) });
+        edges: this.edges.slice(), component: this.component.slice(), seeds: this.seeds.slice(0, this.labels),
+        sizes: this.sizes.slice(0, this.labels) });
       return this;
     }
     const start = performance.now();
     this.height.set(cached.height); this.flags.set(cached.flags);
     this.edges.set(cached.edges); this.component.set(cached.component);
-    this.seeds.set(cached.seeds); this.labels = cached.seeds.length;
+    this.seeds.set(cached.seeds); this.sizes.set(cached.sizes); this.labels = cached.seeds.length;
     this.buildMs = performance.now() - start;
     return this;
   }
@@ -201,6 +204,17 @@ export class SurfaceNav {
       if (cols >= 2) clusters.push(Math.round(sum / n));
       i = j;
     }
+    // Fine grids (arenas, cells under 4): a layer stands where its centre does.
+    // Otherwise it can sit inside a wall or a hedge, where no route reaches and
+    // a body beside it still snaps.
+    if (cell < 4) {
+      const [px, pz] = this.cellCenter(c);
+      for (let k = clusters.length - 1; k >= 0; k--) {
+        const feet = this.floorNear(px, pz, clusters[k], 1, 1);
+        if (Number.isNaN(feet)) clusters.splice(k, 1);
+        else clusters[k] = feet;
+      }
+    }
     // Two layers per cell, by importance: the lowest walkable floor (ground,
     // bridge deck, interior floor); then an open water surface at least three
     // voxels below it (the river under a deck) or, failing that, the highest
@@ -257,10 +271,18 @@ export class SurfaceNav {
       const t = i / steps, px = ax + dx * t, pz = az + dz * t;
       const vx = Math.floor(px), vz = Math.floor(pz);
       if (vx === lastX && vz === lastZ && i < steps) continue;
+      const fromX = lastX, fromZ = lastZ;
       lastX = vx; lastZ = vz;
       const next = this.floorNear(px, pz, h, this.maxClimb, MAX_DROP);
       if (Number.isNaN(next)) return null;
       const delta = next - h;
+      // Fine grids: a hop needs jump headroom over both columns, a drop the old
+      // head height over the landing, or a canopy or awning pins the body.
+      if (this.cell < 4 && delta) {
+        const top = delta > 0 ? h + 3 : h + 1;
+        for (let y = h + 2; delta > 0 && y <= top; y++) if (!passable(getBlock(fromX, y, fromZ))) return null;
+        for (let y = next + 2; y <= top; y++) if (!passable(getBlock(vx, y, vz))) return null;
+      }
       if (delta > rise) rise = delta;
       if (-delta > drop) drop = -delta;
       h = next;
@@ -270,6 +292,9 @@ export class SurfaceNav {
         const sx = Math.floor(px + nx * side), sz = Math.floor(pz + nz * side);
         if (sx === vx && sz === vz) continue;
         if (!passable(getBlock(sx, h + 1, sz)) && !FLUID_BLOCKS.has(getBlock(sx, h + 1, sz))) return null;
+        // Fine grids: a vault needs the whole body clear where it lands, so a
+        // shelf item beside the landing (a stall counter) blocks it.
+        if (this.cell < 4 && delta > 1 && !passable(getBlock(sx, h, sz))) return null;
       }
     }
     return { h, rise, drop, water };
@@ -352,6 +377,7 @@ export class SurfaceNav {
           if ((bits & 2) && component[next + 1] < 0) { component[next + 1] = label; queue[write++] = next + 1; }
         }
       }
+      this.sizes[label] = write;
       label++;
     }
     this.labels = label;
@@ -379,6 +405,9 @@ export class SurfaceNav {
         for (let l = 0; l < 2; l++) {
           const node = c * 2 + l;
           if (!this.flags[node]) continue;
+          // Fine grids: a sliver (a one-voxel lane behind a stall counter) is no
+          // snap target, so a body in it routes out over the open floor beside it.
+          if (this.cell < 4 && this.sizes[this.component[node]] < SLIVER_NODES) continue;
           const dh = Number.isFinite(y) ? Math.abs(this.height[node] - y) : 0;
           if (Number.isFinite(y) && dh > 4 + r) continue;
           const [px, pz] = this.cellCenter(c);
@@ -666,7 +695,13 @@ export class SurfaceNav {
     const points = route.points;
     if (!points.length) return { x: from.x, y: from.y, z: from.z };
     // Drop nodes already passed, then look ahead along clear straight walks.
-    while (points.length > 1 && Math.hypot(points[0].x - from.x, points[0].z - from.z) < this.cell * 0.6) points.shift();
+    // Fine grids walk on to a near node first when the next one lies round a
+    // corner from here.
+    while (points.length > 1) {
+      const near = Math.hypot(points[0].x - from.x, points[0].z - from.z);
+      if (near >= this.cell * 0.6 || (this.cell < 4 && near >= 0.45 && !this.segmentWalkable(from, points[1]))) break;
+      points.shift();
+    }
     // Farthest first: in open country the first check succeeds.
     let last = 0;
     while (last + 1 < points.length && last < 7

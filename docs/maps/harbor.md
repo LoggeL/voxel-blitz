@@ -21,6 +21,28 @@ A route that cannot reach its destination holds position rather than steering
 straight through the obstruction. The existing navigation behavior on maps
 without a ground-network height is unchanged.
 
+## Landmark colours and quay surface
+
+`MAP_SURFACES.harbor` (`public/js/engine/atlas.js`) is looks only: blocks stay
+what they are. Painted sidings take their quadrant's colour (north-west teal,
+north-east yellow, south-west red, south-east blue; the central gantry yard
+keeps its authored paint), the asphalt reads as a slabbed quay with patches and
+stains, roofs as galvanised sheet. Debris uses the same skin
+(`ImpactFX.tintAt`).
+
+## Roof lights over the spawns
+
+Both roof strips of every arrival bay carry translucent roof lights (block
+`ROOFLIGHT`, 640 cells in all) instead of openings. To players, bots, bullets,
+blasts, tools, hulls and structure physics they are the roof: the same values in
+every table of `shared/world/blocks.js`, solid and opaque to sight. Only the
+client treats them differently: the light bake lets sky light and sun through
+(`lightClass`), so the floor is lit as if the roof were open, and their
+undersides glow with a partial emissive term (`BACKLIT` in `chunks.js`; no new
+lights, shader programs or draw buckets). All 32 team spawns keep a roof
+overhead; `tools/atlastest.mjs` pins that. A destroyed roof light leaves a real
+hole, like any roof block.
+
 ## Checked routes
 
 `tools/large-map-navigation-test.mjs` checks all 32 spawn bodies and every spawn

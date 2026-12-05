@@ -119,6 +119,20 @@ export const SOOT_BRICK = 110;
 // Caldera's lava channels and falls: glowing crust, solid rock to the rules
 // (STONE's toughness, no damage of its own).
 export const MOLTEN = 111;
+// Citadel's outer ward: garrison ground that looks like turf, straw, trodden
+// earth and gravel, but is hardcore underneath. CONCRETE to every damage,
+// mining and structure rule, so dressing the ward changed no balance.
+export const BAILEY_TURF = 112;
+export const BAILEY_STRAW = 113;
+export const BAILEY_EARTH = 114;
+export const BAILEY_GRAVEL = 115;
+const baileyTable = (value) => Object.fromEntries(
+  [BAILEY_TURF, BAILEY_STRAW, BAILEY_EARTH, BAILEY_GRAVEL].map((type) => [type, value]),
+);
+// Harbor's translucent roof lights over the arrival bays. ROOF to every damage,
+// blast, mining, ramming and structure rule, and just as solid and opaque to
+// sight; only the client's light bake lets daylight through it.
+export const ROOFLIGHT = 116;
 
 /** Ghost block -> the solid material it imitates (shared by textures and balance). */
 export const MC_GHOST_SOLID = Object.freeze({
@@ -174,7 +188,8 @@ const mcTable = (column) => Object.fromEntries([
 export const BLOCK_HP = {
   [GRASS]: 100, [DIRT]: 100, [SAND]: 70, [WOOD]: 120,
   [STONE]: 320, [CONCRETE]: 420, [METAL]: 600, [PALE]: 320,
-  [RUST]: 360, [BRICK]: 220, [ASPHALT]: 300, [ROOF]: 180,
+  ...baileyTable(420),
+  [RUST]: 360, [BRICK]: 220, [ASPHALT]: 300, [ROOF]: 180, [ROOFLIGHT]: 180,
   [BUS_YELLOW]: 420, [TRUCK_RED]: 420,
   [DUST_SANDSTONE]: 280, [DUST_PLASTER]: 220, [DUST_ROCK]: 380,
   [DUST_FLOOR]: 340, [DUST_TRIM]: 280, [DUST_TILE]: 200,
@@ -200,9 +215,10 @@ export const BLOCK_HARDNESS = Object.freeze({
   [BEDROCK]: Infinity,
   [GRASS]: 24, [DIRT]: 24, [STONE]: 90, [SAND]: 16,
   [WOOD]: 32, [LEAVES]: 2, [CONCRETE]: 110, [METAL]: 150,
+  ...baileyTable(110),
   [ACCENT]: 28, [PLANK]: 18, [GLASS]: 5, [PALE]: 90,
   [RUST]: 105, [BRICK]: 65, [YELLOW_SIDING]: 22, [TEAL_SIDING]: 22,
-  [ASPHALT]: 85, [ROOF]: 50, [BUS_YELLOW]: 120, [TRUCK_RED]: 120,
+  [ASPHALT]: 85, [ROOF]: 50, [ROOFLIGHT]: 50, [BUS_YELLOW]: 120, [TRUCK_RED]: 120,
   [DUST_SANDSTONE]: 75, [DUST_PLASTER]: 60, [DUST_ROCK]: 100,
   [DUST_FLOOR]: 95, [DUST_TRIM]: 75, [DUST_TILE]: 55,
   [DUST_CRATE]: 25, [DUST_WOOD]: 32,
@@ -220,7 +236,7 @@ export const BLOCK_HARDNESS = Object.freeze({
 export const GRENADE_RESISTANCE = Object.freeze({
   [BEDROCK]: Infinity,
   [YELLOW_SIDING]: 52, [TEAL_SIDING]: 52, [ASPHALT]: 112,
-  [ROOF]: 82, [BUS_YELLOW]: 160, [TRUCK_RED]: 160,
+  [ROOF]: 82, [ROOFLIGHT]: 82, [BUS_YELLOW]: 160, [TRUCK_RED]: 160,
   [GRASS]: 20,
   [DIRT]: 24,
   [STONE]: 92,
@@ -228,6 +244,7 @@ export const GRENADE_RESISTANCE = Object.freeze({
   [WOOD]: 42,
   [LEAVES]: 8,
   [CONCRETE]: 112,
+  ...baileyTable(112),
   [METAL]: Infinity,
   [ACCENT]: 52,
   [PLANK]: 28,
@@ -272,7 +289,7 @@ export const RAM_CLASS = Object.freeze({
   [YELLOW_SIDING]: 'thin', [TEAL_SIDING]: 'thin', [ACCENT]: 'thin', [CORRUGATED_STEEL]: 'thin',
   // Plaster, brick and roof tiles (a tank at speed).
   [WHITE_PLASTER]: 'masonry', [DUST_PLASTER]: 'masonry', [BRICK]: 'masonry', [SOOT_BRICK]: 'masonry',
-  [MC_BRICK]: 'masonry', [TERRACOTTA_ROOF]: 'masonry', [ROOF]: 'masonry',
+  [MC_BRICK]: 'masonry', [TERRACOTTA_ROOF]: 'masonry', [ROOF]: 'masonry', [ROOFLIGHT]: 'masonry',
   // Dry-stone field walls and farm footings.
   [COBBLE_WALL]: 'masonry',
 });
@@ -296,10 +313,11 @@ export const idx = (x, y, z) => ((y * SZ) + z) * SX + x;
 /** Accepted pickaxe swings per block; independent of bullet damage. */
 export const MINING_HITS = Object.freeze({
   [YELLOW_SIDING]: 4, [TEAL_SIDING]: 4, [ASPHALT]: 8,
-  [ROOF]: 5, [BUS_YELLOW]: 10, [TRUCK_RED]: 10,
+  [ROOF]: 5, [ROOFLIGHT]: 5, [BUS_YELLOW]: 10, [TRUCK_RED]: 10,
   [GLASS]: 1, [LEAVES]: 1, [SAND]: 2, [DIRT]: 2, [GRASS]: 2,
   [PLANK]: 3, [WOOD]: 4, [ACCENT]: 4, [BRICK]: 5,
   [STONE]: 6, [PALE]: 6, [RUST]: 7, [CONCRETE]: 8, [METAL]: 12,
+  ...baileyTable(8),
   [DUST_SANDSTONE]: 7, [DUST_PLASTER]: 7, [DUST_ROCK]: 8,
   [DUST_FLOOR]: 8, [DUST_TRIM]: 7, [DUST_TILE]: 6,
   [DUST_CRATE]: 5, [DUST_WOOD]: 6,
@@ -349,6 +367,7 @@ export const STRUCTURE_CLASS = Object.freeze({
   [BIRCH_LOG]: 'wood', [BB_HULL]: 'wood', [BB_PINEAPPLE]: 'wood', [SLIDE_BLUE]: 'wood', [SLIDE_YELLOW]: 'wood',
   [MC_WOOL_WHITE]: 'wood', [MC_WOOL_RED]: 'wood',
   [YELLOW_SIDING]: 'thin', [TEAL_SIDING]: 'thin', [ACCENT]: 'thin',
+  ...baileyTable('heavy'),
   [CONCRETE]: 'heavy', [METAL]: 'heavy', [RUST]: 'heavy', [ASPHALT]: 'heavy', [BUS_YELLOW]: 'heavy',
   [TRUCK_RED]: 'heavy', [POOL_FLOOR]: 'heavy', [POOL_PANEL]: 'heavy', [CORRUGATED_STEEL]: 'heavy',
   [BB_CHUM]: 'heavy', [BB_ROAD]: 'heavy', [MC_IRON]: 'heavy', [MC_GOLD]: 'heavy', [MC_DIAMOND]: 'heavy',
