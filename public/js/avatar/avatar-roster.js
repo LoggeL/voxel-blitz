@@ -218,7 +218,10 @@ export class AvatarRoster {
       if (avatar.vehicle) {
         const box = BASTION_ENEMIES[avatar.kind]?.combatBox;
         shadows.add(p.x, p.y, p.z, (box ? Math.max(box[0], box[2]) : 1) * 1.25, 0.6);
-      } else shadows.add(p.x, p.y, p.z, 0.58 * (avatar.bodyScale || 1), 0.7);
+      } else {
+        shadows.add(p.x, p.y, p.z, 0.58 * (avatar.bodyScale || 1), 0.7);
+        shadows.addFeet(avatar);
+      }
     }
   }
 

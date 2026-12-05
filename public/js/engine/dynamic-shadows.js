@@ -1,8 +1,9 @@
-// Sun shadows for DYNAMIC casters only (High/Ultra). Terrain shade already
-// comes from the voxel light volume, so the shadow map holds just avatars,
-// vehicles, built structures, corpses and dropped weapons: terrain chunks
-// receive but never cast. One orthographic box follows the viewer, snapped to
-// whole shadow texels so edges do not shimmer while the camera moves.
+// The sun's shadow map (High/Ultra): terrain and leaf chunks, scenery,
+// avatars, vehicles, built structures, corpses and dropped weapons cast into
+// it. One orthographic box follows the viewer, snapped to whole shadow texels
+// so edges do not shimmer while the camera moves. Inside the box the terrain
+// shader takes the map's exact edges; outside it (and on lower tiers) the voxel
+// light volume's baked sun carries the shade (voxel-light.js voxelSunCover).
 //
 // Program keys: the sun's castShadow and the renderer's shadow flag/type are
 // decided once per map (WorldView construction), before any world material
@@ -27,15 +28,15 @@
 import * as THREE from '../vendor/three.module.js';
 
 export const SHADOW_PROFILE = Object.freeze({
-  radius: 28,          // half extent of the ortho box, metres
-  lead: 8,             // box centre sits this far ahead of the viewer, on the ground plane
+  radius: 36,          // half extent of the ortho box, metres
+  lead: 12,            // box centre sits this far ahead of the viewer, on the ground plane
   depth: 90,           // light distance from the box centre along the sun direction
   sweepSeconds: 0.25,  // caster flag refresh cadence (new avatars, fades, drops)
   coarseDistance: 24,  // coarse casters farther than this from the viewer never cast
   coarseMinRadius: 0.15, // a joint's silhouette mesh needs at least this bounding radius, metres
   coarseLargeRadius: 0.6, // meshes this big always cast under coarse roots (vehicle hulls)
   bias: -0.00025,
-  normalBias: 0.025,
+  normalBias: 0.035,
 });
 
 /**
@@ -102,7 +103,7 @@ export class DynamicShadows {
    * @param {THREE.Scene} scene the world scene (its onBeforeRender drives the follow)
    * @param {THREE.DirectionalLight} sun the palette sun; its direction never changes
    * @param {{size:number, sunDir:THREE.Vector3, intensity?:number}} options
-   *   intensity matches the voxel volume's baked shadow strength so a dynamic
+   *   intensity matches the voxel volume's baked shadow strength so a mapped
    *   shadow and a baked one read equally dark.
    */
   constructor(scene, sun, { size = 2048, sunDir, intensity = 0.75 } = {}) {
@@ -112,6 +113,7 @@ export class DynamicShadows {
     this.sunDir = (sunDir ? sunDir.clone() : sun.position.clone().sub(sun.target.position)).normalize();
     this.casterRoots = [];              // an array: the sweep iterates without allocating
     this.coarseRoots = [];              // parallel flags: coarse silhouette + distance cap
+    this.staticRoots = [];              // flagged once; kept for the depth warm-up
     this.eye = new THREE.Vector3();
     this.hasEye = false;
     this.sweepClock = Infinity;
@@ -180,8 +182,16 @@ export class DynamicShadows {
     if (index >= 0) { this.casterRoots.splice(index, 1); this.coarseRoots.splice(index, 1); }
   }
 
-  /** One-time receive flag for static meshes (details, ladders, structures). */
+  /** One-time receive flag for static meshes that must not cast. */
   markReceivers(root) { root?.traverse(this._markReceiver); }
+
+  /** Static scenery (map details, ladders): casts and receives, flagged once. */
+  addStaticRoot(root) {
+    if (!root) return;
+    this.staticRoots.push(root);
+    root.traverse(this._markReceiver);
+    root.traverse(this._markCaster);
+  }
 
   /**
    * Centre the shadow box a little ahead of the viewer on the sun's texel
@@ -263,28 +273,32 @@ export class DynamicShadows {
     texel.needsUpdate = true;
     const synthetic = [new THREE.MeshStandardMaterial({ map: texel })];
     const keys = new Set();
-    const addProxy = (material) => {
+    const instances = [];
+    const addProxy = (material, instanced = false) => {
       if (!material || material.visible === false) return;
       // Mirrors WebGLShadowMap.getDepthMaterial: which materials get their own depth clone.
       const own = (material.alphaMap && material.alphaTest > 0) || (material.map && material.alphaTest > 0)
         || material.alphaToCoverage === true || (material.displacementMap && material.displacementScale !== 0);
-      const key = own
+      const key = `${instanced ? 'instanced|' : ''}${own
         ? `${material.shadowSide ?? material.side}|${!!material.map}|${!!material.alphaMap}|${!!material.displacementMap}`
-        : 'shared';
+        : 'shared'}`;
       if (keys.has(key)) return;
       keys.add(key);
-      const mesh = new THREE.Mesh(geometry, material);
+      const mesh = instanced ? new THREE.InstancedMesh(geometry, material, 1) : new THREE.Mesh(geometry, material);
+      if (instanced) { mesh.setMatrixAt(0, new THREE.Matrix4()); instances.push(mesh); }
       mesh.position.set((keys.size % 8) - 4, 0, 50);
       mesh.castShadow = true;
       scene.add(mesh);
     };
     for (const material of synthetic) addProxy(material);
     const collect = (object) => {
-      if (!object.isMesh || object.isInstancedMesh || object.isSkinnedMesh || object.isSprite) return;
-      if (Array.isArray(object.material)) { for (const m of object.material) addProxy(m); return; }
-      if (castsShadow(object)) addProxy(object.material);
+      if (!object.isMesh || object.isSkinnedMesh || object.isSprite) return;
+      const instanced = !!object.isInstancedMesh;
+      if (Array.isArray(object.material)) { for (const m of object.material) addProxy(m, instanced); return; }
+      if (castsShadow(object)) addProxy(object.material, instanced);
     };
     for (const root of this.casterRoots) root.traverse(collect);
+    for (const root of this.staticRoots) root.traverse(collect);
     for (const root of extraRoots) root?.traverse?.(collect);
 
     const previousTarget = renderer.getRenderTarget?.() ?? null;
@@ -301,6 +315,7 @@ export class DynamicShadows {
       light.shadow.dispose();
       geometry.dispose();
       texel.dispose();
+      for (const mesh of instances) mesh.dispose();
       for (const material of synthetic) material.dispose();
     }
     return proxies;
@@ -312,6 +327,7 @@ export class DynamicShadows {
     }
     this.casterRoots.length = 0;
     this.coarseRoots.length = 0;
+    this.staticRoots.length = 0;
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
   }

@@ -23,9 +23,11 @@ no HDR without renderable half floats, never MSAA on touch).
 | Edge lip / pixel normal maps | – / – | on / – | on / on | on / on |
 | 64 px detail materials | – | – | on | on |
 | Grass tufts | – | 45 % | full | full |
+| Sky: cirrus and cloud self-shadow | – | on | on | on |
+| Airspace apron: surface detail / pines | – / – | on / – | on / on | on / on |
 | Ambient particles | 250 | 600 | 1200 | 1500 |
-| Dynamic sun shadows (avatars, props) | – | – | 2048 | 4096 |
-| SSAO | – | – | – | on |
+| Sun shadow map (terrain, scenery, bodies) | – | – | 2048 | 4096 |
+| SSAO | – | – | on | on |
 
 Always on: voxel light volume, per-map atmosphere and grade, contact blobs,
 muzzle/tracer/explosion effects, backdrops, shader warm-up.
@@ -51,11 +53,15 @@ once), and the frame diagnostics there show the reduced percentage.
 1. **Scene pass** into the post target (`combat-post-process.js`). The scene
    never renders straight to the canvas: switching would change every
    material's output colour space and recompile the scene mid-fight.
-2. **Post chain**: optional SSAO (ULTRA), eye adaptation (log-luminance mip
+2. **Post chain**: SSAO (HIGH/ULTRA; half resolution, at most 600 rows, 10
+   samples; occlusion under 8 % is ignored so open ground and operators keep
+   their value, creases and contacts darken by up to 82 %; the composite reads
+   it once per pixel), eye adaptation (log-luminance mip
    average, brighten-only up to 1.75×), bloom (soft-knee bright pass above 1.0,
    dual-filter mips), then the composite: highlight roll-off (identity below
-   0.76), FXAA or MSAA-resolved detail recovery, per-map grade, vignette,
-   condition feedback (panic, pain, burning) and volumetric smoke.
+   0.76), FXAA or MSAA-resolved detail recovery, per-map grade (its contrast
+   curve fades out towards black and white, so it never clips either end),
+   vignette, condition feedback (panic, pain, burning) and volumetric smoke.
 3. The canvas pixel ratio equals the target ratio, so the browser does the
    only resample.
 
@@ -114,7 +120,11 @@ Any post shader failure falls back to direct rendering for good
   to `LDR_VIEW_EXPOSURE` (+90 %) when the camera is deep inside, so the
   occlusion contrast within the frame is kept.
 - **G sun visibility**: one sweep along sheared sun columns gives
-  block-exact shadows from roofs, walls and trees (75 % strength by default).
+  cell-sized shadows from roofs, walls and trees; the shader steepens the
+  trilinear edge. `light.shadow` sets their strength (88 % by default). With a
+  sun shadow map (HIGH/ULTRA, below) the map alone decides inside its box and
+  the baked value takes over again at the rim and beyond (`voxelSunCover`,
+  uniform `voxelSunMap`).
 - **B/A block light and hue**: glowstone, lava, portals and map lamps.
 
 Large worlds bake in a module worker (`voxel-light-worker.js`). When the store
@@ -133,17 +143,56 @@ a camera probe. `lightVolume.sample()` is the CPU trilinear lookup.
 ## Atmosphere per map
 
 `map-atmosphere.js` holds each map's mood: sky and fog colours, hemisphere and
-sun colours, `sunDir` (elevation ≥ ~45°), `sunDisc`, the post `grade`,
-`light.minSky` and `envIntensity`. Fog takes 60 % of the panorama's horizon
-tone and always saturates before the 400 m far plane (`fog-chunk.js`).
+sun colours, `sunDir`, `sunDisc`, the sky (`cloudLayer`, `cirrus`), the post `grade`, `light.minSky`,
+`light.shadow` and `envIntensity`. The daylight balance is a strong warm sun
+over a cool sky fill with a warm ground bounce. On an open floor the sunlit to
+shaded ratio is about 2.5-3 on the arenas (dusk 3, overcast and underwater
+about 1.5), while the shade itself stays near the level it had before the
+retune: the contrast comes from a brighter sun, not from darker shade. Keep it
+that way when retuning (compare the dark percentiles of captures and the
+avatar-to-surround contrast). Fog always saturates before the 400 m far
+plane (`fog-chunk.js`).
+
+The sky (`sky.js`) is painted in the dome from one 512 px tileable noise sheet
+(`sky-noise.js`): gradient with zenith deepening, sun disc and corona, cirrus,
+cumulus on a curved shell (self-shadowed toward the sun, aerial perspective
+toward the horizon) and the overcast deck. The fine cumulus octaves only round
+and fray a mass's rim, far banks read blurred mips, and a cloud core keeps a
+share of the lit colour (a belly in the bare shade tone read as a hole torn
+through the cloud under a dark zenith); billows shade the lumps strongly at the
+rim and softly in the core. Its lowest degrees take the live fog
+colour, so terrain melts into it. Minecraft and Bikini Bottom keep blocky puffs
+(`clouds: true`). Low skips cirrus and self-shadow (3 texture reads, as many as
+the retired image panoramas). Under an overcast deck the haze band climbs
+higher, so fogged ridges never stand paler than the sky. The same sheet gives
+water its wind waves, cloud reflections and sun glitter (a soft sheen, plus
+small flecks from Medium up), and the unlit backdrop landforms their surface
+patches and strata.
 `environment-map.js` bakes a PMREM environment from the palette once per map
-for PBR weapons and props. `map-backdrop.js` adds one merged silhouette mesh
-beyond the arena walls; `map-ambience.js` one point-sprite draw of dust, embers,
+for PBR weapons and props. `map-backdrop.js` adds one merged mesh beyond the
+arena walls: landforms are a smooth heightfield (craggy crests, slope-lit
+vertex colour, strata, woods, snow, soft lava flows), industry and cities stay
+boxes, and Minecraft and Bikini Bottom keep voxel columns (`blocky`). The
+smooth ridges need 3-10x fewer vertices than the columns did.
+`map-ambience.js` adds one point-sprite draw of dust, embers,
 pollen, mist or drizzle. On Frontier the ranges stand beyond the 800 m airspace
 apron (`buildMapBackdrop(..., { airspace })`, coarser cells from the config's
 `airspace` block) and `airspace-apron.js` draws the apron itself as one indexed
 heightfield with the same baked light and aerial fog (Frontier's far plane is
-2.8 km, see docs/conquest.md, Airspace).
+2.8 km, see docs/conquest.md, Airspace). Its vertex colours carry only the
+light: the ground is picked per pixel from a one-texel-per-cell kind map with a
+noise-warped lookup. From Medium up the shader paints tree crowns, strip fields,
+tufts, rock beds, sand ripples and close-range clumps from the shared noise
+sheet (its own copy, anisotropy 2 on Medium and 4 on High/Ultra; Low reads one
+clump octave). Steep faces switch to broken rock over a narrow, stone-edged
+step. High/Ultra also stand about 8500 instanced pines (24 triangles each, one
+draw per map side) on the forest cells within 220 m of the map: small crowns
+sunk into the canopy surface, because they are drawn only and no tip may stand
+more than 3 m (`APRON_TREE_TIP`) over the canopy aircraft collide with. The
+apron and pines skip the backdrop's three surface-noise reads. Measured at
+1080p on an M5 Pro, views over the apron cost 0.4-0.7 ms more on High, 0.1-0.4
+ms on Medium and under 0.1 ms on Low than the old vertex-coloured apron; views
+from inside the map are unchanged.
 
 Conquest dynamic weather (`conquest-weather-view.js`, docs/conquest.md,
 Weather) blends Frontier's four mood presets (`golden`, `overcast`, `mist`,
@@ -197,8 +246,16 @@ mid-match. Captures: `render-map-scenes.mjs --weather storm [--flash]`.
   a running flood only changes uniforms: voxel water over the draining basin
   above the field's level is discarded, never remeshed.
 - Contact shadows (`contact-shadows.js`): one instanced draw of soft blobs under
-  avatars, vehicles and pickups; HIGH/ULTRA add a camera-following sun shadow
-  map for dynamic casters only (`dynamic-shadows.js`).
+  avatars, vehicles and pickups (95 % strength next to the shadow map, 100 %
+  without it). Avatars within 26 m also get a tight patch under each boot
+  (`FOOT_CONTACT`) that fades as the boot lifts, on every tier.
+- Sun shadow map (`dynamic-shadows.js`, HIGH/ULTRA): one camera-following ortho
+  box (36 m half extent). Opaque and leaf chunk meshes, map details, ladders,
+  avatars, vehicles, structures and dropped items cast; glass and fluids do
+  not. Scenery beyond the walls (backdrops, Bikini Bottom's skyline, kelp,
+  boats and fish) is marked `userData.noShadow`. Leaf blocks cast solid (no
+  alpha test in the depth pass). Its strength follows `light.shadow`, also
+  during Conquest weather. Faces turned away from the sun skip the lookup.
 
 ## Program-key rules
 

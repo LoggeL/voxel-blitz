@@ -65,11 +65,17 @@ uniform float midAt;
 varying vec3 vDir;
 // Cumulus: x = signed density (broad masses, rounded billows, ragged fine
 // edges), y = the billow value, which also shades the lumps inside a cloud.
-vec2 cumulus(vec2 p, float threshold) {
-  float mass = texture2D(noiseMap, p * 0.115).r;
-  float billow = texture2D(noiseMap, p * 0.31 + vec2(0.37, 0.11)).g;
-  float fine = texture2D(noiseMap, p * 1.07 + vec2(0.71, 0.53)).g;
-  return vec2(mass + (billow - 0.5) * 0.33 + (fine - 0.5) * 0.1 - threshold, billow);
+// Billows and fine grain only round and fray the rim of a mass: far outside
+// one they would scatter loose confetti, deep inside they would punch
+// pinholes. soft (a mip bias) blurs far banks, so their foreshortened detail
+// never combs into streaks.
+vec2 cumulus(vec2 p, float threshold, float soft) {
+  float base = texture2D(noiseMap, p * 0.115, soft * 0.5).r - threshold;
+  float billow = texture2D(noiseMap, p * 0.31 + vec2(0.37, 0.11), soft).g;
+  float fine = texture2D(noiseMap, p * 1.07 + vec2(0.71, 0.53), soft).g;
+  float detail = (billow - 0.5) * 0.33 + (fine - 0.5) * 0.1;
+  detail *= detail > 0.0 ? smoothstep(-0.11, 0.0, base) : 1.0 - smoothstep(0.05, 0.2, base);
+  return vec2(base + detail, billow);
 }
 void main() {
   vec3 d = normalize(vDir);
@@ -108,8 +114,10 @@ void main() {
   // an overcast deck: layered grey cloud base projected on a plane overhead;
   if (overcast > 0.0) {
     vec2 p = d.xz / (y + 0.12) * 1.4 + drift;
-    float n = texture2D(noiseMap, p * 0.13).r * 0.62 + texture2D(noiseMap, p * 0.37 + 0.31).g * 0.23
-      + texture2D(noiseMap, p * 0.95 - 0.17).b * 0.15;
+    // Toward the horizon the two finer octaves read blurred mips (no combed grain).
+    float soft = (1.0 - smoothstep(0.12, 0.5, y)) * 1.6;
+    float n = texture2D(noiseMap, p * 0.13).r * 0.62 + texture2D(noiseMap, p * 0.37 + 0.31, soft * 0.6).g * 0.23
+      + texture2D(noiseMap, p * 0.95 - 0.17, soft).b * 0.15;
     // Heavy bellies and thin bright seams; the hidden sun lights its quarter.
     vec3 deck = deckColor * (0.5 + n * n * 1.9) + deckColor * pow(sd, 5.0) * 0.3;
     float above = smoothstep(-0.02, 0.22, d.y);
@@ -118,24 +126,31 @@ void main() {
   // cumulus on a curved shell, so banks shrink and crowd toward the horizon;
   float veil = 0.0;
   if (cloudCover > 0.0) {
-    // Distance to the shell in layer heights: 1 overhead, 9 at the horizon.
-    float reach = sqrt(1600.0 * y * y + 81.0) - 40.0 * y;
+    // Distance to the shell in layer heights: 1 overhead, 7 at the horizon (a
+    // tighter curve than a flat sheet, so low banks are not squashed to slivers).
+    float reach = sqrt(576.0 * y * y + 49.0) - 24.0 * y;
     vec2 p = d.xz * reach * 1.55 + drift * 3.0;
-    float threshold = mix(0.84, 0.36, cloudCover);
-    vec2 here = cumulus(p, threshold);
+    float threshold = mix(0.833, 0.353, cloudCover);
+    float soft = smoothstep(1.5, 3.6, reach) * 1.3;
+    vec2 here = cumulus(p, threshold, soft);
     float body = here.x;
-    float density = smoothstep(0.0, 0.17, body);
+    float density = smoothstep(0.0, 0.2, body);
     // Self shadow: how much cloud lies between this point and the sun.
     vec2 toSun = sunDir.xz / max(length(sunDir.xz), 1e-4);
     float thick = smoothstep(0.04, 0.36, body);
     float shadow = thick;
-    if (skyDetail > 0.5) shadow = smoothstep(-0.03, 0.3, cumulus(p + toSun * 0.4, threshold).x);
-    float lit = clamp(1.0 - 0.62 * shadow - 0.5 * thick + 0.3 * (1.0 - density) + (here.y - 0.5) * 0.45, 0.0, 1.0);
-    vec3 cloud = mix(cloudShade, cloudLit, lit);
+    if (skyDetail > 0.5) shadow = smoothstep(-0.03, 0.3, cumulus(p + toSun * 0.4, threshold, soft).x);
+    // Billows shade the lumps: strongly at the rim, softly inside, where the
+    // full strength printed round light dots across a dark belly.
+    float lumps = (here.y - 0.5) * mix(0.7, 0.35, thick);
+    float lit = clamp(1.0 - 0.56 * shadow - 0.38 * thick + 0.3 * (1.0 - density) + lumps, 0.0, 1.0);
+    // The core keeps a share of the sunlit colour: a belly in the bare shade
+    // tone matches a dusk zenith and reads as a hole torn through the cloud.
+    vec3 cloud = mix(cloudShade, cloudLit, 0.18 + 0.82 * lit);
     // Silver lining: thin rims light up around the sun.
     cloud += cloudLit * pow(sd, 9.0) * (1.0 - thick) * 0.55 * min(sunDisc, 1.0);
     // Aerial perspective: far banks take the colour of the air in front of them.
-    cloud = mix(cloud, col, smoothstep(1.6, 8.0, reach) * 0.78);
+    cloud = mix(cloud, col, smoothstep(1.5, 6.4, reach) * 0.78);
     veil = density * smoothstep(0.012, 0.1, d.y) * 0.97;
     col = mix(col, cloud, veil);
   }

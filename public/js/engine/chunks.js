@@ -375,6 +375,7 @@ export function createTerrainMaterial(kind, {
     voxelLightSize: lightUniforms.voxelLightSize,
     voxelLightParams: lightUniforms.voxelLightParams,
     voxelLightView: lightUniforms.voxelLightView,
+    voxelSunMap: lightUniforms.voxelSunMap,
   };
   material.userData.terrainUniforms = uniforms;
   const defines = [
@@ -429,8 +430,10 @@ export class ChunkStore {
    */
   constructor(scene, atlas, getBlockFn, getBlockDamage = () => 0, dimensions = DEFAULT_DIMENSIONS, {
     lightUniforms = createVoxelLightUniforms(), edgeShading = true, mapId = null, streamRange = null,
-    rim = null,
+    rim = null, castShadows = false,
   } = {}) {
+    // High/Ultra: solid and foliage meshes cast into the sun's shadow map.
+    this.castShadows = !!castShadows;
     this.dimensions = dimensions;
     this.width = Math.ceil(dimensions.sx / CHUNK_X);
     this.depth = Math.ceil(dimensions.sz / CHUNK_Z);
@@ -747,6 +750,7 @@ export class ChunkStore {
       const mesh = buildMesh(b, this.materials[name]);
       mesh.name = `structure-${name}`;
       mesh.receiveShadow = true;
+      mesh.castShadow = this.castShadows && name !== 'glass';
       if (name === 'glass') mesh.renderOrder = 2;
       meshes.push(mesh);
     }
@@ -926,8 +930,10 @@ export class ChunkStore {
       if (b.index.length === 0) continue;
       const mesh = buildMesh(b, this.materials[name]);
       mesh.name = name;
-      // Terrain only receives the dynamic-caster shadow map; the voxel light volume carries its own shade.
+      // The voxel light volume bakes the terrain's shade; with a shadow map the
+      // solid and leaf meshes also cast, so near shadows have exact edges.
       mesh.receiveShadow = true;
+      mesh.castShadow = this.castShadows && (name === 'opaque' || name === 'cutout');
       if (name === 'glass') mesh.renderOrder = 2;
       if (name === 'water') mesh.renderOrder = 3;
       rec.meshes.push(mesh);

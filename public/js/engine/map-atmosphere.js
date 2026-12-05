@@ -13,19 +13,20 @@ import { redrockAtmosphere, resolveRedrockWeather } from './redrock-atmosphere.j
  *             skyHorizon; horizonGlow + horizonGlowStrength add a warm band;
  *             overcast 0..1 lays a grey deck (deckColor) over a panorama-free sky
  *   grade     post-process grade (combat-post-process.js resolveGrade)
- *   light     voxel light: minSky floor for fully enclosed rooms
+ *   light     voxel light: minSky floor for fully enclosed rooms; shadow = share
+ *             of the sun a baked or mapped shadow takes away
  *   envIntensity  image-based light on PBR weapons and props
  *   water     fluid surfaces: sky `reflection` (fresnel weight), bank `foam` and
  *             `foamLight` (foam brightness for the map's light level; indoor < 1)
  */
 const DEFAULT = Object.freeze({
   fog: '#b4cde1', density: 0.0036, skyTop: '#397fc4', skyHorizon: '#b3ddf5',
-  skyLight: '#d2e5fa', groundLight: '#6e7775', sun: '#fff9f0',
-  ambient: 0.78, sunlight: 1.35, cloud: '#ffffff',
+  skyLight: '#c2dafc', groundLight: '#948873', sun: '#ffedd2',
+  ambient: 0.9, sunlight: 2.4, cloud: '#ffffff',
   sunDir: Object.freeze([60, 90, 20]), sunDisc: 1, envIntensity: 0.45,
   // Clear daylight keeps colour in the buildings and props, without a sepia cast.
   grade: Object.freeze({}),
-  light: Object.freeze({ minSky: 0.5 }),
+  light: Object.freeze({ minSky: 0.5, shadow: 0.88 }),
   water: Object.freeze({ reflection: 0.5, foam: 0.85, foamLight: 1 }),
 });
 /** Fair-weather sky of the arenas (the battlefields author their own). */
@@ -33,59 +34,59 @@ const clouds = (cover, lit = '#fffbf5', shade = '#8da2c0') => Object.freeze({ co
 const DAY_SKY = Object.freeze({ clouds: false, cloudLayer: clouds(0.42), cirrus: 0.45 });
 const PALETTES = {
   harbor: { cloudLayer: clouds(0.54, '#fbfbf8', '#7f93ab'), cirrus: 0.3, skyTop: '#467d99', skyHorizon: '#bedbe8', fog: '#bbd7e2',
-    groundLight: '#66858c', skyLight: '#d3eafa', sun: '#fff6e5', ambient: 0.86, sunlight: 1.42, density: 0.0018,
+    groundLight: '#66858c', skyLight: '#c8e4fa', sun: '#ffeccc', ambient: 0.94, sunlight: 2.6, density: 0.0018,
     // Cool morning over the water: low-ish eastern sun, teal shadows.
-    sunDir: [85, 95, -35], grade: { shadowTint: [-0.005, 0.003, 0.01], saturation: 1.04 } },
+    sunDir: [85, 95, -35], grade: { shadowTint: [-0.007, 0.002, 0.012], saturation: 0.97 } },
   canyon: { cloudLayer: clouds(0.2, '#fff6e8', '#b3aca8'), cirrus: 0.75, fog: '#dfd3b9', groundLight: '#b49872',
-    skyLight: '#dde9f1', sun: '#fff0d6', ambient: 0.86, sunlight: 1.48, density: 0.0018,
-    sunDir: [-55, 85, 45], grade: { highlightTint: [0.022, 0.01, -0.01], saturation: 1.07 } },
-  foundry: { skyTop: '#367ab9', skyHorizon: '#b7dced', groundLight: '#697660',
-    sunDir: [50, 95, -40], grade: { highlightTint: [0.018, 0.008, -0.006] } },
-  depot: { skyTop: '#477fb8', skyHorizon: '#c6e0f1', groundLight: '#737b80', sunDir: [-45, 95, 30] },
-  citadel: { skyTop: '#377fc1', skyHorizon: '#bcdef2', groundLight: '#6d7b60',
-    sunDir: [40, 90, 55], grade: { highlightTint: [0.02, 0.009, -0.006], saturation: 1.06 } },
+    skyLight: '#cfdff2', sun: '#ffe7c0', ambient: 0.92, sunlight: 2.7, density: 0.0018,
+    sunDir: [-55, 85, 45], grade: { highlightTint: [0.022, 0.01, -0.01], saturation: 1.0 } },
+  foundry: { skyTop: '#367ab9', skyHorizon: '#b7dced', groundLight: '#869277',
+    sunDir: [50, 95, -40] },
+  depot: { skyTop: '#477fb8', skyHorizon: '#c6e0f1', groundLight: '#928d84', sunDir: [-45, 95, 30] },
+  citadel: { skyTop: '#377fc1', skyHorizon: '#bcdef2', groundLight: '#8b9078',
+    sunDir: [40, 90, 55], grade: { saturation: 0.99 } },
   solstice: { cloudLayer: clouds(0.2, '#fff6e8', '#b3aca8'), cirrus: 0.75, skyTop: '#378bc9', skyHorizon: '#bce5f7',
-    groundLight: '#817f6b', density: 0.003, sunDir: [30, 110, 25], sunlight: 1.45,
-    grade: { highlightTint: [0.02, 0.012, -0.004], saturation: 1.06 } },
+    groundLight: '#a39a80', density: 0.003, sunDir: [30, 110, 25], sunlight: 2.4,
+    grade: { highlightTint: [0.02, 0.012, -0.006], saturation: 0.99 } },
   caldera: { cloudLayer: clouds(0.68, '#f4e6da', '#67606a'), cirrus: 0.2, skyTop: '#5686b4', skyHorizon: '#c1d7e8',
-    groundLight: '#73747e', sunDisc: 0.55, sunDir: [-60, 85, -30],
+    groundLight: '#8e8486', sun: '#ffdcb4', sunlight: 2.2, sunDisc: 0.55, sunDir: [-60, 85, -30],
     // Warm ash glow low on the horizon; the fog follows it so the volcano ridge melts in.
     fog: '#c3beb8', horizonGlow: '#ff8a45', horizonGlowStrength: 0.16,
     // Ash haze: warmer highlights, desaturated shadows with only a faint warm lean
     // (no contrast boost: the dark basalt under the overhangs must keep its grout).
     grade: { highlightTint: [0.028, 0.008, -0.012], shadowTint: [0.002, 0.001, 0.0], saturation: 1.0 } },
-  nuketown: { cloudLayer: clouds(0.3, '#fff6ea', '#98a6bd'), cirrus: 0.65, skyTop: '#3987c9', skyHorizon: '#bee6fa', groundLight: '#73805f', density: 0.003,
-    sunDir: [55, 100, 35], grade: { saturation: 1.08 } },
+  nuketown: { cloudLayer: clouds(0.3, '#fff6ea', '#98a6bd'), cirrus: 0.65, skyTop: '#3987c9', skyHorizon: '#bee6fa', groundLight: '#999474', density: 0.003,
+    sunDir: [55, 100, 35], grade: { saturation: 1.0 } },
   dust2: { cloudLayer: clouds(0.2, '#fff6e8', '#b3aca8'), cirrus: 0.75, skyTop: '#438fc9', skyHorizon: '#d5e6ec',
-    groundLight: '#9a8668', sun: '#fff3df', density: 0.0028, sunDir: [70, 85, -30],
-    grade: { highlightTint: [0.024, 0.012, -0.008], shadowTint: [-0.004, 0.002, 0.008], saturation: 1.06 },
+    groundLight: '#bb9e76', sun: '#ffe8c4', density: 0.0028, sunlight: 2.6, sunDir: [70, 85, -30],
+    grade: { highlightTint: [0.024, 0.012, -0.01], shadowTint: [-0.006, 0.0, 0.012], saturation: 0.99 },
     // Sandstone tunnels and stairwells: a higher enclosed floor keeps treads readable.
     light: { minSky: 0.62 } },
-  killhouse: { skyTop: '#4e8dc5', skyHorizon: '#c9e5f5', groundLight: '#78838a', ambient: 0.82,
+  killhouse: { skyTop: '#4e8dc5', skyHorizon: '#c9e5f5', groundLight: '#948e82', ambient: 0.92,
     sunDir: [45, 100, 50] },
   // Bright overworld day; the fog colour matches the map's env_fog_controller (173 199 255).
-  minecraft_b5: { clouds: true, cloudLayer: null, cirrus: 0, skyTop: '#3d8fe0', skyHorizon: '#c4dcff', fog: '#adc7ff', groundLight: '#6f8a5c',
-    ambient: 0.9, sunlight: 1.36, density: 0.0022, grade: { saturation: 1.08 }, light: { minSky: 0.44 } },
+  minecraft_b5: { clouds: true, cloudLayer: null, cirrus: 0, skyTop: '#3d8fe0', skyHorizon: '#c4dcff', fog: '#adc7ff', groundLight: '#86a06c',
+    sun: '#fff0d8', ambient: 0.94, sunlight: 2.3, density: 0.0022, grade: { saturation: 1.02, contrast: 1.03 }, light: { minSky: 0.44 } },
   // Bright seaside day over the glass foyer roof; the hall's windows and the
   // long pool sight lines want thin, cool fog (sky_camera fog 225 242 237).
   waterworld: { skyTop: '#3d95dc', skyHorizon: '#cfe7f7', fog: '#e1f2ed', groundLight: '#7f929b',
-    skyLight: '#e8f4fc', sun: '#fff8ea', ambient: 0.96, sunlight: 1.3, density: 0.0014,
+    skyLight: '#e0f0fc', sun: '#fff0d8', ambient: 1.0, sunlight: 1.85, density: 0.0014,
     // The pools are indoors: only a faint sky sheen, never a blue mirror under a roof,
     // and a thin, dim foam lip (the fluid pass has no voxel light to darken it).
     light: { minSky: 0.6 }, envIntensity: 0.55,
     water: { reflection: 0.12, foam: 0.3, foamLight: 0.5 } },
   // Industrial reactor yard: grey-green haze, cool grade, softened sun.
   reactor: { cloudLayer: clouds(0.66, '#e6ebe8', '#74858f'), cirrus: 0.15, skyTop: '#4d6f86', skyHorizon: '#b9c9cf', fog: '#aebcbf', groundLight: '#5f6a66', skyHaze: 0.5,
-    skyLight: '#cfdde2', sun: '#f4f1e6', ambient: 0.84, sunlight: 1.2, density: 0.0032, sunDisc: 0.6,
+    skyLight: '#c6d8e4', sun: '#f8ead6', ambient: 0.92, sunlight: 2.05, density: 0.0032, sunDisc: 0.6,
     sunDir: [-40, 95, -45],
     grade: { shadowTint: [-0.002, 0.005, 0.006], highlightTint: [0.006, 0.008, 0.0], saturation: 0.98 } },
   // Overcast dam crossing: procedural grey deck (no panorama, no sun disc),
   // grey scud for the voxel clouds and fog matched to the horizon.
   causeway: { cloudLayer: clouds(0.55, '#bcc5cc', '#67737e'), cirrus: 0, skyTop: '#87949c', skyHorizon: '#bac4c9', fog: '#b8c2c7', density: 0.0026, groundLight: '#5d6e70',
     overcast: 0.85, deckColor: '#a7b1b7', cloud: '#b1babf',
-    ambient: 0.9, sunlight: 0.95, sunDisc: 0, sunDir: [20, 120, 30],
-    grade: { saturation: 0.94, shadowTint: [-0.003, 0.002, 0.008], highlightTint: [0.0, 0.004, 0.008] },
-    light: { minSky: 0.54 } },
+    sun: '#fff9f0', ambient: 0.96, sunlight: 0.95, sunDisc: 0, sunDir: [20, 120, 30],
+    grade: { saturation: 0.92, contrast: 1.02, shadowTint: [-0.003, 0.002, 0.008], highlightTint: [0.0, 0.004, 0.008] },
+    light: { minSky: 0.54, shadow: 0.55 } },
   // Sunlit shallow sea: teal gradient, pink puff clouds read as "sky flowers",
   // soft overhead surface glow. skybox: null keeps the clouds visible; fog
   // stays under the 0.007 bot-fairness cap (bots see through client fog).
@@ -93,7 +94,7 @@ const PALETTES = {
     skyLight: '#c8f6ff', groundLight: '#d8c48c', sun: '#eafcff', ambient: 0.98, sunlight: 1.05, cloud: '#ffd6ec',
     sunDisc: 0.35, sunDir: [20, 120, 10],
     grade: { shadowTint: [-0.01, 0.008, 0.02], highlightTint: [0.0, 0.01, 0.012], saturation: 1.1 },
-    light: { minSky: 0.4 }, envIntensity: 0.55 },
+    light: { minSky: 0.4, shadow: 0.6 }, envIntensity: 0.55 },
   // Ashfall: smelter-colony dusk. Deep violet zenith over a burning orange
   // horizon, a low western sun (about 34 degrees: long shadows, the alleys still
   // readable), ember haze, warm highlights and cool violet shadows dark enough
@@ -102,10 +103,11 @@ const PALETTES = {
     fog: '#8d5a4a', density: 0.002, horizonGlow: '#ff6a1e', horizonGlowStrength: 0.32, sunGlow: 0.45,
     // Heavy dusk banks lit from below the western sun.
     cloudLayer: { cover: 0.42, lit: '#ff9f62', shade: '#4c3656' }, cloud: '#e48a60',
-    skyLight: '#8f80bc', groundLight: '#6e4232', sun: '#ffa35e', ambient: 0.54, sunlight: 1.75,
+    skyLight: '#8f80bc', groundLight: '#6e4232', sun: '#ffa35e', ambient: 0.7, sunlight: 2.0,
     sunDir: [-75, 56, 22], sunDisc: 1.4, envIntensity: 0.38,
     grade: { highlightTint: [0.05, 0.012, -0.03], shadowTint: [-0.01, -0.006, 0.026], saturation: 1.14, contrast: 1.08 },
-    light: { minSky: 0.38 } },
+    // Violet shade stays soft: a deeper shadow reads as a purple glow round bodies.
+    light: { minSky: 0.38, shadow: 0.78 } },
 };
 /**
  * Scenery beyond the walls and in the air (map-backdrop.js, map-ambience.js).
@@ -268,7 +270,7 @@ const FRONTIER_PRESETS = {
     skyLight: '#a3b3d8', groundLight: '#7a5d3c', sun: '#ffc888', ambient: 0.62, sunlight: 2.0,
     sunDir: [-62, 52, 38], sunDisc: 1.4, envIntensity: 0.42, fogScale: 0.36, airFogScale: 1,
     grade: { highlightTint: [0.04, 0.016, -0.02], shadowTint: [-0.01, -0.002, 0.02], saturation: 1.1, contrast: 1.06 },
-    light: { minSky: 0.42, shadow: 0.84 },
+    light: { minSky: 0.42, shadow: 0.8 },
     ambience: { kind: 'pollen', floor: 20, band: 46, color: '#ffe0a3', color2: '#fff4dc', density: 0.55, sunlit: 0.85 },
     water: { reflection: 0.7, shallow: '#2f4a55', deep: '#132a33', tile: 0.2, specular: 1.1 },
     backdropHaze: '#9da0c8', backdropHazeTint: 0.85, backdropLight: { sun: '#ffd2a6', sky: '#9aa2c2' } },

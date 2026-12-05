@@ -245,7 +245,7 @@ export class WorldView {
     sun.castShadow = false;              // the voxel light volume bakes sun visibility
     this.scene.add(sun, sun.target);
     this.sun = sun;
-    // High/Ultra add a shadow map for dynamic casters only; decided here, before
+    // High/Ultra add a sun shadow map (terrain, scenery and bodies); decided here, before
     // any world program compiles, and never toggled for the life of this map.
     configureFluidQuality(graphics);     // water shader detail, before any water material exists
     this.dynamicShadows = configureShadowRenderer(renderer, graphics)
@@ -291,7 +291,9 @@ export class WorldView {
       mapId: meta?.id,
       streamRange: this.renderDistanceProfile.detail,
       rim: this.rim,
+      castShadows: !!this.dynamicShadows,
     });
+    this.lightUniforms.voxelSunMap.value = this.dynamicShadows ? 1 : 0;
     // Coping, security fence or guard rail on top of the drawn rim.
     this.boundaryDressing = this.rim ? new BoundaryDressing(this.scene, this.rim, visualBlock, {
       lightUniforms: this.lightUniforms, tier: graphics.tier,
@@ -350,10 +352,13 @@ export class WorldView {
     // Distant skyline or horizon mountain ring (one merged draw) and the air (one points draw).
     // Frontier's airspace apron (the outer valley aircraft fly over) is its
     // own draw, between the map and the ranges that now stand beyond it.
+    // Surface detail from Medium up, pines over its nearest woods on High/Ultra.
     const apron = mapApron(meta?.id, dimensions);
     this.backdrop = buildMapBackdrop(palette, dimensions, { airspace: apron?.limit ?? 0 });
     if (this.backdrop) this.scene.add(this.backdrop.group);
-    this.apron = apron ? buildAirspaceApron(palette, apron, dimensions) : null;
+    this.apron = apron ? buildAirspaceApron(palette, apron, dimensions, {
+      detail: graphics.tier !== 'low', trees: graphics.tier === 'high' || graphics.tier === 'ultra',
+    }) : null;
     if (this.apron) this.scene.add(this.apron.group);
     this.ambience = buildMapAmbience(palette, {
       graphics, lightUniforms: this.lightUniforms,
@@ -382,7 +387,7 @@ export class WorldView {
     this.powerups = new PowerupView();
     this.scene.add(this.powerups.group);
     // Blob contact shadows (one draw) and character lighting from the light volume.
-    this.contactShadows = new ContactShadows(visualBlock, { strength: this.dynamicShadows ? 0.8 : 1 });
+    this.contactShadows = new ContactShadows(visualBlock, { strength: this.dynamicShadows ? 0.95 : 1 });
     this.scene.add(this.contactShadows.mesh);
     bindCharacterLight(this.lightUniforms);
     this.characterRoots = [this.tttWeapons.group, this.tttCorpses.group];
@@ -391,7 +396,7 @@ export class WorldView {
       // Corpses and dropped guns are avatar-grade part lists: one silhouette per joint.
       for (const group of [this.tttWeapons.group, this.tttCorpses.group]) this.dynamicShadows.addCasterRoot(group, { coarse: true });
       for (const group of [this.tttSupplies.group, this.bastion?.group, this.conquest?.group]) this.dynamicShadows.addCasterRoot(group);
-      for (const group of [this.mapDetails?.group, this.ladderVisuals?.group]) this.dynamicShadows.markReceivers(group);
+      for (const group of [this.mapDetails?.group, this.ladderVisuals?.group]) this.dynamicShadows.addStaticRoot(group);
     }
     this.releaseFarFog = configureSceneFarFog(this.scene, this.renderDistanceProfile);
   }

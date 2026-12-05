@@ -45,6 +45,8 @@ export const characterLightUniforms = Object.freeze({
   voxelLightSize: { get value() { return source ? source.voxelLightSize.value : fallbackSize; } },
   voxelLightParams: { get value() { return source ? source.voxelLightParams.value : fallbackParams; } },
   voxelLightView: { get value() { return source?.voxelLightView ? source.voxelLightView.value : 0; } },
+  // Bodies keep their own sun floor: they never replace the baked sun with the map.
+  voxelSunMap: { value: 0 },
   charLight: { value: new THREE.Vector4(CHARACTER_LIGHT.skyLift, CHARACTER_LIGHT.sunFloor,
     CHARACTER_LIGHT.rim, CHARACTER_LIGHT.rimPower) },
   charRim: { value: new THREE.Vector3(...CHARACTER_LIGHT.rimColor) },
@@ -180,6 +182,7 @@ export function patchCharacterMaterial(material) {
       voxelLightSize: uniforms.voxelLightSize,
       voxelLightParams: uniforms.voxelLightParams,
       voxelLightView: uniforms.voxelLightView,
+      voxelSunMap: uniforms.voxelSunMap,
       charLight: uniforms.charLight,
       charRim: uniforms.charRim,
       charProbe: uniforms.charProbe,

@@ -8,6 +8,7 @@ import {
 import { CombatPostProcess, DEFAULT_GRADE } from '../public/js/engine/combat-post-process.js';
 import { describeGraphicsTier, graphicsSettingsSummary } from '../public/js/ui/graphics-settings.js';
 import * as THREE from '../public/js/vendor/three.module.js';
+import { DETAIL_PX, paintDetailLayers } from '../public/js/engine/terrain-detail.js';
 import { CHARACTER_LIGHT_KEY, ShaderErrorMonitor, warmShaders } from '../public/js/engine/shader-warmup.js';
 import { patchCharacterMaterial, setCharacterLightEnabled } from '../public/js/engine/character-light.js';
 import { mapAtmosphere } from '../public/js/engine/map-atmosphere.js';
@@ -87,9 +88,9 @@ check(() => assert.deepEqual(rendererCapabilities({
   check(() => assert.match(forced.help, /^AUTO picks HIGH on this device\. ULTRA: 4× MSAA/));
   check(() => assert.match(describeGraphicsTier('low'), /^FXAA · no bloom/));
   check(() => assert.equal(describeGraphicsTier('nope'), ''));
-  // What separates HIGH from ULTRA is named: shadow map size and SSAO.
-  check(() => assert.match(describeGraphicsTier('high'), /sun shadows 2048px/));
-  check(() => assert.doesNotMatch(describeGraphicsTier('high'), /ambient occlusion/));
+  // What separates the tiers is named: HIGH adds the shadow map and SSAO, ULTRA sharpens both.
+  check(() => assert.match(describeGraphicsTier('high'), /sun shadows 2048px · ambient occlusion/));
+  check(() => assert.doesNotMatch(describeGraphicsTier('medium'), /ambient occlusion/));
   check(() => assert.match(describeGraphicsTier('ultra'), /sun shadows 4096px · ambient occlusion/));
   check(() => assert.match(describeGraphicsTier('medium'), /baked shadows only/));
   // Touch never multisamples, so the card must not promise MSAA there.
@@ -386,6 +387,28 @@ function warmupRenderer({ never = false, programs = 3 } = {}) {
     setCharacterLightEnabled(true);
     post.dispose();
   }
+}
+
+// High/Ultra terrain materials: Low/Medium keep the flat tiles, painting is
+// deterministic, cutout coverage (what you can see through leaves) survives the
+// upscale, and only manufactured panels get the per-block tone flag.
+{
+  check(() => assert.deepEqual(
+    ['low', 'medium', 'high', 'ultra'].map((tier) => GRAPHICS_PROFILES[tier].terrainDetail),
+    [false, false, true, true],
+  ));
+  const names = ['LEAVES', 'METAL', 'RUST'];
+  const base = Uint8Array.from({ length: 16 * 16 * 4 * names.length }, (_, i) => (
+    i % 4 === 3 ? (i < 16 * 16 * 4 && (i >> 2) % 5 === 0 ? 0 : 255) : (i * 7) % 200
+  ));
+  const first = paintDetailLayers(base, 16, names);
+  const again = paintDetailLayers(base, 16, names);
+  check(() => assert.ok(Buffer.from(first.albedo).equals(Buffer.from(again.albedo))
+    && Buffer.from(first.surface).equals(Buffer.from(again.surface)), 'deterministic'));
+  const layerBytes = DETAIL_PX * DETAIL_PX * 4;
+  const holes = (data, from, to) => { let n = 0; for (let i = from + 3; i < to; i += 4) n += data[i] === 0 ? 1 : 0; return n; };
+  check(() => assert.equal(holes(first.albedo, 0, layerBytes), holes(base, 0, 16 * 16 * 4) * (DETAIL_PX / 16) ** 2));
+  check(() => assert.deepEqual(names.map((_, layer) => first.surface[layer * layerBytes + 2]), [0, 255, 255]));
 }
 
 // --- distant ridges ---------------------------------------------------------------

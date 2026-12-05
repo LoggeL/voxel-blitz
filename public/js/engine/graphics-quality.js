@@ -33,7 +33,7 @@ export const GRAPHICS_PROFILES = Object.freeze({
   high: Object.freeze({
     tier: 'high', renderScale: 1.35, msaa: 4, hdr: true, bloomLevels: 5, ibl: true,
     anisotropy: 8, edgeShading: true, normalMaps: true, terrainDetail: true, grassDensity: 1,
-    ambientParticles: 1200, shadowMapSize: 2048, ssao: false,
+    ambientParticles: 1200, shadowMapSize: 2048, ssao: true,
   }),
   ultra: Object.freeze({
     tier: 'ultra', renderScale: 2, msaa: 4, hdr: true, bloomLevels: 5, ibl: true,

@@ -1049,7 +1049,7 @@ export function backdropBuilder(palette, cfg) {
  * Unlit vertex-colour material with the aerial-perspective fog (AIR_FOG) a
  * backdrop config describes. `key` names the program (fixed per map).
  */
-export function backdropAirMaterial(cfg, key = 'backdrop-air-v6') {
+export function backdropAirMaterial(cfg, key = 'backdrop-air-v6', { surface = true } = {}) {
   // `skyline: [h0, h1]` fades the whole backdrop out while the camera rises
   // from h0 to h1 metres above the backdrop ground (overview cameras). The
   // material is then blended; its transparency is fixed at map load.
@@ -1071,10 +1071,16 @@ export function backdropAirMaterial(cfg, key = 'backdrop-air-v6') {
     shader.uniforms.backdropFade = fade;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 backdropFx;\nvarying vec2 vBackdropFx;\nvarying vec3 vBackdropPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vBackdropFx = backdropFx;\n  vBackdropPos = ( modelMatrix * vec4( position, 1.0 ) ).xyz;');
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+  vBackdropFx = backdropFx;
+  vec4 vbWorld = vec4( transformed, 1.0 );
+  #ifdef USE_INSTANCING
+    vbWorld = instanceMatrix * vbWorld;   // the airspace apron's pines
+  #endif
+  vBackdropPos = ( modelMatrix * vbWorld ).xyz;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec4 backdropAir;\nuniform vec4 backdropHaze;\nuniform vec3 backdropFade;\nuniform sampler2D backdropNoise;\nvarying vec2 vBackdropFx;\nvarying vec3 vBackdropPos;')
-      .replace('#include <fog_fragment>', SURFACE_DETAIL + AIR_FOG);
+      .replace('#include <fog_fragment>', (surface ? SURFACE_DETAIL : '') + AIR_FOG);
   };
   material.customProgramCacheKey = () => key;
   return material;

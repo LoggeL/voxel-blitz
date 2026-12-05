@@ -1,6 +1,7 @@
 // Blob contact shadows: one instanced, depth-tested quad per grounded body
-// (avatars, the local player, pickups) and per vehicle wheel or track pair
-// (stretched along the hull's yaw). The ground under each blob is
+// (avatars, the local player, pickups), a tight patch under each nearby boot
+// and one per vehicle wheel or track pair (stretched along the hull's yaw).
+// The ground under each blob is
 // found by scanning the voxel column below it; the blob fades with height
 // (quadratically over `reach`, so a full-strength avatar blob is gone by about
 // 2.5 m) and hides over fluids or when nothing solid lies within reach. One draw call on
@@ -12,11 +13,22 @@ import { AIR, FLUID_BLOCKS, MC_PORTAL } from '../../../shared/worlddata.js';
 import { prepareCharacterTree, setCharacterNearRoots, updateCharacterProbe } from './character-light.js';
 
 export const CONTACT_SHADOW = Object.freeze({
-  capacity: 96,        // 64 bodies plus ~2 blobs per hull for a 15-hull fleet
+  capacity: 224,       // 64 bodies with two boots each plus ~2 blobs per hull for a 15-hull fleet
   reach: 3,            // column-scan depth and fade length; (1 - h/reach)^2 culls avatars near 2.5 m
   maxDistance: 72,     // blobs beyond this from the camera are skipped (fog eats them)
   lift: 0.018,         // metres above the ground face, on top of polygon offset
   renderOrder: 1,      // after opaque, below glass (2) and water (3)
+});
+
+/** Boot patches: what makes a body stand on the ground instead of hovering. */
+export const FOOT_CONTACT = Object.freeze({
+  radius: 0.18,        // half width; the patch is `stretch` times as long as wide
+  stretch: 1.5,
+  strength: 0.78,
+  toe: 0.05,           // the sole reaches this far ahead of the ankle joint
+  ankle: 0.09,         // ankle joint height of a planted boot above the feet position
+  release: 0.22,       // a boot raised this far above it casts no patch
+  maxDistance: 26,     // farther patches are a pixel or two; skip them
 });
 
 /** Soft radial falloff in the green channel, which alphaMap reads. */
@@ -169,6 +181,43 @@ export class ContactShadows {
     this.mesh.setColorAt(slot, this._color);
     this.count = slot + 1;
     return true;
+  }
+
+  /**
+   * Patches under one operator body's boots (avatar.js rig: lLeg/rLeg carry
+   * userData.joints.boot). A walking boot loses its patch as it lifts, a
+   * jumping body loses both.
+   */
+  addFeet(avatar) {
+    const root = avatar?.group;
+    if (!root) return;
+    const p = root.position;
+    if (this._hasOrigin) {
+      const dx = p.x - this._ox, dz = p.z - this._oz;
+      if (dx * dx + dz * dz > FOOT_CONTACT.maxDistance * FOOT_CONTACT.maxDistance) return;
+    }
+    const scale = avatar.bodyScale || 1;
+    this._addFoot(avatar.lLeg, p.y, scale);
+    this._addFoot(avatar.rLeg, p.y, scale);
+  }
+
+  _addFoot(leg, feetY, scale) {
+    const boot = leg?.userData?.joints?.boot;
+    if (!boot) return;
+    boot.updateWorldMatrix(true, false);
+    const m = boot.matrixWorld.elements;
+    // The boot's local -Z is its toe.
+    const length = Math.hypot(m[8], m[10]) || 1;
+    const toe = FOOT_CONTACT.toe * scale / length;
+    const x = m[12] - m[8] * toe, z = m[14] - m[10] * toe;
+    // Lift of the sole off the ground: a raised step or a jump (NaN over
+    // water or a drop). The slot is cached, so add() does not scan again.
+    const raise = Math.max(0, m[13] - feetY - FOOT_CONTACT.ankle * scale)
+      + Math.max(0, feetY - this.groundBelow(x, feetY, z, this.count));
+    const planted = 1 - raise / (FOOT_CONTACT.release * scale);
+    if (!(planted > 0) || this.count >= CONTACT_SHADOW.capacity) return;
+    this.add(x, feetY, z, FOOT_CONTACT.radius * scale,
+      FOOT_CONTACT.strength * planted, FOOT_CONTACT.stretch, Math.atan2(m[8], m[10]));
   }
 
   /** Array form: [{x,y,z,radius,strength}], allocation-free for reused rows. */

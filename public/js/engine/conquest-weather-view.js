@@ -252,6 +252,8 @@ export class ConquestWeatherView {
     if (this.worldview.environment) this.scene.environmentIntensity = look.envIntensity;
     const params = this.worldview.lightUniforms?.voxelLightParams?.value;
     if (params) { params.x = look.minSky; params.w = look.shadow; }
+    // The shadow map decides the near terrain shade, so it must follow the same strength.
+    if (this.worldview.dynamicShadows && sun) sun.shadow.intensity = Math.max(0, Math.min(1, look.shadow));
     const u = this.post?.uniforms;
     if (u?.exposure) {
       u.exposure.value = look.exposure * (1 + flash * F.exposure);

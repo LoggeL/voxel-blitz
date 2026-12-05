@@ -514,6 +514,8 @@ export function createVoxelLightUniforms() {
     voxelLightParams: { value: new THREE.Vector4(0.5, 0.93, 1.6, 1) },
     // Extra exposure an enclosed viewpoint gives indirect light (0: none).
     voxelLightView: { value: 0 },
+    // 1 when the terrain casts into the sun's shadow map (High/Ultra).
+    voxelSunMap: { value: 0 },
     _fallback: fallback,
   };
 }
@@ -564,6 +566,16 @@ uniform highp sampler3D voxelLightMap;
 uniform vec3 voxelLightSize;
 uniform vec4 voxelLightParams;
 uniform float voxelLightView;
+uniform float voxelSunMap;
+// 0..1 share of this fragment's sun shadow the shadow map decides: 1 inside
+// the box that follows the viewer, fading to the baked sun at its rim and
+// beyond. Takes the sun's shadow coordinate.
+float voxelSunCover( vec4 coord ) {
+  if ( voxelSunMap <= 0.0 ) return 0.0;
+  vec3 c = coord.xyz / coord.w;
+  vec2 rim = min( c.xy, 1.0 - c.xy );
+  return voxelSunMap * smoothstep( 0.0, 0.07, min( rim.x, rim.y ) ) * step( c.z, 1.0 );
+}
 // Extra exposure of the current viewpoint, 0 in the open. The CPU samples the
 // sky level at the camera and eases it (updateViewExposure), so walking
 // through a doorway brightens over a moment instead of popping.
@@ -586,7 +598,9 @@ VoxelLight voxelLightAt(vec3 worldPos, vec3 worldNormal) {
   VoxelLight light;
   light.open = L.r;
   light.sky = max(voxelLightParams.x, pow(voxelLightParams.y, 15.0 * (1.0 - L.r)));
-  light.sun = mix(1.0, L.g, voxelLightParams.w);
+  // The trilinear cell edge is steepened: shade starts at a readable line
+  // instead of smearing over a whole voxel.
+  light.sun = mix(1.0, smoothstep(0.12, 0.88, L.g), voxelLightParams.w);
   // Squared falloff keeps lamps tight: a pool of light, not a flat wash.
   light.block = voxelBlockColor(L.a) * L.b * L.b * voxelLightParams.z;
   return light;
@@ -598,17 +612,32 @@ export const VOXEL_LIGHT_SAMPLE = /* glsl */ `
 VoxelLight voxelLight = voxelLightAt(vVoxelWorld, normalize(vVoxelNormal));
 `;
 
-/** lights_fragment_begin with the sun (the only directional light) shadowed. */
+/**
+ * lights_fragment_begin with the sun (the only directional light) shadowed.
+ * Baked sun and shadow map combine as min(), not a product: an avatar's shadow
+ * inside a building's shade must not darken it twice (color * sun *
+ * min(1, map / sun) == color * min(sun, map)). Where the terrain itself casts
+ * into the map (voxelSunMap), the map alone decides inside its box: its edges
+ * are exact, and the cell-sized baked shadow would only add a second fringe.
+ */
 export function voxelLightsFragmentBegin() {
   const chunk = THREE.ShaderChunk.lights_fragment_begin;
   const hook = 'getDirectionalLightInfo( directionalLight, directLight );';
-  if (!chunk.includes(hook)) throw new Error('voxel-light: lights_fragment_begin hook missing');
-  // The dynamic-caster shadow map (High/Ultra) combines with the baked sun as
-  // min(), not a product: an avatar's shadow inside a building's shade must not
-  // darken it twice. color * sun * min(1, map / sun) == color * min(sun, map).
   const dirShadow = 'getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] )';
-  return chunk.replace(hook, `${hook}\n\t\tdirectLight.color *= voxelLight.sun;`)
-    .replace(dirShadow, `min( 1.0, ${dirShadow} / max( voxelLight.sun, 0.05 ) )`);
+  const gate = `( directLight.visible && receiveShadow ) ? ${dirShadow}`;
+  if (!chunk.includes(hook) || !chunk.includes(gate)) throw new Error('voxel-light: lights_fragment_begin hook missing');
+  const patched = chunk.replace(hook, `${hook}
+		#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
+		voxelCover = receiveShadow ? voxelSunCover( vDirectionalShadowCoord[ i ] ) : 0.0;
+		#endif
+		voxelBaked = mix( voxelLight.sun, 1.0, voxelCover );
+		directLight.color *= voxelBaked;`)
+    // A face turned away from the sun gets no direct light, so it skips the
+    // 16-tap map lookup.
+    .replace(gate, `( directLight.visible && receiveShadow && dot( geometryNormal, directLight.direction ) > 0.0 ) ? min( 1.0, ${dirShadow} / max( voxelBaked, 0.05 ) )`);
+  // Declared outside the unrolled loop, so preview scenes with a second
+  // directional light do not declare them twice.
+  return `float voxelCover = 0.0;\nfloat voxelBaked = 1.0;\n${patched}`;
 }
 
 /**
@@ -651,6 +680,7 @@ export function patchVoxelLitMaterial(material, uniforms, key = 'voxel-lit') {
       voxelLightSize: uniforms.voxelLightSize,
       voxelLightParams: uniforms.voxelLightParams,
       voxelLightView: uniforms.voxelLightView,
+      voxelSunMap: uniforms.voxelSunMap,
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vVoxelWorld;\nvarying vec3 vVoxelNormal;')

@@ -10,7 +10,7 @@ import { mapAtmosphere, resolveWeather, FRONTIER_WEATHER } from '../public/js/en
 import { frontierSurfaceY } from '../shared/world/frontier-terrain.js';
 import { FRONTIER_PLAN } from '../shared/conquest-contract.js';
 import { collectProgramVariants } from '../public/js/engine/shader-warmup.js';
-import { buildAirspaceApron } from '../public/js/engine/airspace-apron.js';
+import { buildAirspaceApron, APRON_TREE_REACH, APRON_TREE_TIP } from '../public/js/engine/airspace-apron.js';
 
 const legacy = renderDistanceProfile('foundry', 'ultra');
 assert.deepEqual([legacy.cameraFar, legacy.fadeStart, legacy.fadeEnd], [400, 290, 392]);
@@ -274,6 +274,24 @@ for (const weather of FRONTIER_WEATHER) {
   }
   assert(rim > 300 && worst < 4, `apron vertices on the map edge meet the rim (${rim} vertices, worst ${worst.toFixed(1)} m)`);
   mesh.dispose();
+
+  // High/Ultra pines: at most one instanced draw per map side, near the map only,
+  // and (drawn only) no tip higher over the collision canopy than the tip limit,
+  // so nobody flies through a tree that looks solid.
+  const wooded = buildAirspaceApron(mapAtmosphere('frontier'), apron, world.dimensions, { trees: true });
+  const stands = wooded.group.children.slice(1), at = new THREE.Matrix4(), position = new THREE.Vector3(), scale = new THREE.Vector3();
+  assert(stands.length > 0 && stands.length <= 4 && wooded.stats.draws === 1 + stands.length, `pine draws are bounded (${stands.length})`);
+  assert(wooded.stats.trees > 1000 && wooded.stats.trees < 12000, `pine count is bounded (${wooded.stats.trees})`);
+  let reach = 0, tip = -Infinity;
+  for (const stand of stands) for (let i = 0; i < stand.count; i++) {
+    stand.getMatrixAt(i, at);
+    position.setFromMatrixPosition(at); scale.setFromMatrixScale(at);
+    reach = Math.max(reach, -position.x, position.x - sx, -position.z, position.z - sz);
+    tip = Math.max(tip, position.y + scale.y - apron.groundAt(position.x, position.z));
+  }
+  assert(reach <= APRON_TREE_REACH + apron.cell, `pines stay near the map (${reach.toFixed(0)} m)`);
+  assert(APRON_TREE_TIP <= 3 && tip <= APRON_TREE_TIP + 1e-3, `pine tips stay at the collision canopy (${tip.toFixed(1)} m)`);
+  wooded.dispose();
 }
 
 // Weather: authored in mapMeta, overridable for captures, uniforms only.

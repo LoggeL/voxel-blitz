@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../public/js/vendor/three.module.js';
 import { AIR, STONE, MC_WATER } from '../shared/worlddata.js';
-import { ContactShadows, CONTACT_SHADOW } from '../public/js/engine/contact-shadows.js';
+import { ContactShadows, CONTACT_SHADOW, FOOT_CONTACT } from '../public/js/engine/contact-shadows.js';
 import {
   characterLightUniforms, isNearCharacterObject, patchCharacterMaterial, setCharacterNearRoots,
 } from '../public/js/engine/character-light.js';
@@ -74,6 +74,35 @@ const blobAlpha = (shadows, i) => shadows.mesh.instanceColor.array[i * 3];
   check(() => assert.equal(shadows.count, 0));
   shadows.strength = 0;
   check(() => assert.equal(shadows.add(1.5, 10, 1.5, 0.5, 0.7), false, 'global strength 0 hides blobs'));
+  shadows.dispose();
+}
+
+// --- boot patches: under planted boots only, and only near the viewer -------------
+{
+  const shadows = new ContactShadows(makeWorld().getBlock);
+  const group = new THREE.Group();
+  group.position.set(1.5, 10, 1.5);
+  const leg = (x, ankle) => {
+    const carrier = new THREE.Group(), boot = new THREE.Group();
+    boot.position.set(x, ankle, 0);
+    carrier.add(boot);
+    group.add(carrier);
+    carrier.userData.joints = { boot };
+    return carrier;
+  };
+  const avatar = { group, lLeg: leg(-0.15, 0.08), rLeg: leg(0.15, 0.6) };
+  shadows.begin(new THREE.Vector3(1.5, 11.6, 4));
+  shadows.addFeet(avatar);
+  check(() => assert.equal(shadows.count, 1, 'a lifted boot casts no patch'));
+  check(() => assert.ok(Math.abs(blobY(shadows, 0) - (10 + CONTACT_SHADOW.lift)) < 1e-6));
+  group.position.y = 11;
+  shadows.begin(new THREE.Vector3(1.5, 12.6, 4));
+  shadows.addFeet(avatar);
+  check(() => assert.equal(shadows.count, 0, 'a jumping body keeps no boot patch'));
+  group.position.y = 10;
+  shadows.begin(new THREE.Vector3(1.5, 11.6, 1.5 + FOOT_CONTACT.maxDistance + 1));
+  shadows.addFeet(avatar);
+  check(() => assert.equal(shadows.count, 0, 'distant boots are skipped'));
   shadows.dispose();
 }
 

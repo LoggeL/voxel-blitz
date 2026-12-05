@@ -65,6 +65,11 @@ export async function placeCaptureAvatars(worldview, camera, getBlock, params = 
   forward.normalize();
   const right = new THREE.Vector3(-forward.z, 0, forward.x);
   const avatars = [];
+  // As in a match (main.js liveAvatarsGroup): one group, so the sun's shadow map
+  // draws the same coarse joint silhouettes.
+  const crowd = new THREE.Group();
+  crowd.name = 'capture-avatars';
+  worldview.scene.add(crowd);
   const spots = params.get('melee') === '1' ? [...SPOTS, MELEE_SPOT] : SPOTS;
   for (let i = 0; i < spots.length; i++) {
     const spot = spots[i];
@@ -85,7 +90,7 @@ export async function placeCaptureAvatars(worldview, camera, getBlock, params = 
       updateAvatarWeaponPose(avatar, { weapon: 'rifle', dt: 1 / 60, blend: 1 });
       updateAvatarStancePose(avatar, { blend: 1 });
     }
-    worldview.scene.add(avatar.group);
+    crowd.add(avatar.group);
     prepareCharacterTree(avatar.group, false);
     avatars.push({ avatar, lift: spot.lift });
   }
@@ -94,6 +99,7 @@ export async function placeCaptureAvatars(worldview, camera, getBlock, params = 
       for (const { avatar } of avatars) {
         const p = avatar.group.position;
         shadows.add(p.x, p.y, p.z, 0.58 * blobScale, 0.7);
+        shadows.addFeet(avatar);
       }
     },
   };
@@ -106,6 +112,7 @@ export async function placeCaptureAvatars(worldview, camera, getBlock, params = 
     for (let frame = 0; frame < 300; frame++) rig.update(1 / 60, pose);
     worldview.addCharacterRoots(rig.root);   // under the camera, so it takes the probe
   }
+  worldview.dynamicShadows?.addCasterRoot(crowd, { coarse: true });
   worldview.presentCharacters({ camera, dt: 0, roster, bodyPosition: null });
   return avatars.map(({ avatar }) => avatar.group.position.toArray().map(v => Math.round(v * 100) / 100));
 }
