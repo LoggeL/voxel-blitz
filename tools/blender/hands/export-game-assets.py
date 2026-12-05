@@ -9,6 +9,7 @@ glove- or joint-local space (the authoring frame is the consumed frame), one pri
 per material slot, all sampling the shared baked atlas under `textures/hands/`.
 """
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -19,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'tools/blender/lib'))
 from runtime_gltf import Writer                          # noqa: E402
 
-DOCS = ROOT / 'docs/design/blender/hands'
+DOCS = Path(os.environ.get('HANDS_STUDY') or ROOT / 'docs/design/blender/hands').resolve()
 OUT = ROOT / 'public/assets/blender'
 BLEND = DOCS / 'hands.blend'
 if not any(o.get('groups') for o in bpy.data.objects):
@@ -28,6 +29,7 @@ joined = next(o for o in bpy.data.objects if o.get('groups'))
 groups = json.loads(joined['groups'])
 slots = json.loads(joined['slots'])
 layout = json.loads(joined['layout'])
+skeletons = json.loads(joined['skeletons'])
 
 me = joined.data
 me.calc_loop_triangles()
@@ -83,7 +85,7 @@ for part_index, part in enumerate(groups):
         primitives.append(primitive)
     if not primitives:
         raise SystemExit(f'part {part} has no geometry')
-    writer.node(part, primitives)
+    writer.node(part, primitives, extras={'skeleton': skeletons[part]} if part in skeletons else None)
 
 size = writer.write(OUT / 'hands.gltf')
 (OUT / 'hands.gltf').write_text((OUT / 'hands.gltf').read_text() + '\n')

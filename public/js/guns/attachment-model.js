@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { normalizeAttachments } from '../../../shared/weapon-attachments.js';
 import { HANDS } from './defs.js';
+import { PUMP_REST } from './models/common.js';
 import { disposeObjectTrees } from '../engine/dispose.js';
 import { imagegenMap } from '../engine/blender-assets.js';
 
@@ -31,17 +32,22 @@ export function applyAttachmentModel(model, id, value) {
   if (model.attachmentKey === key) return;
   model.attachmentKey = key;
   if (model.attachmentGroup) {
-    disposeObjectTrees([model.attachmentGroup]);
+    disposeObjectTrees([model.attachmentGroup, model.attachmentPumpGrip]);
     model.attachmentGroup.removeFromParent();
+    model.attachmentPumpGrip?.removeFromParent();
+    model.attachmentPumpGrip = null;
   }
   model.body.traverse(o => { if (o.name === 'factory-optic') o.visible = config.optic === 'standard'; });
   const group = new THREE.Group(); group.name = 'attachments';
   model.attachmentGroup = group; model.body.add(group);
   const [metal, rubber, amber, cyber] = attachmentMaterials();
   const materials = [metal, rubber, amber, cyber];
+  // The optic hangs in its own sub-group: aiming lifts it above the settled gun while the grip stays put.
+  const optic = new THREE.Group(); optic.name = 'attachment-optic';
+  let parent = optic; group.add(optic);
   const box = (w,h,d,x,y,z,mat=metal,angle=0) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
-    m.position.set(x,y,z); m.rotation.x = angle; group.add(m); return m;
+    m.position.set(x,y,z); m.rotation.x = angle; parent.add(m); return m;
   };
   const baseHeight = model.body.userData.sightHeight || 0.155;
   const height = Math.max(baseHeight, 0.18);
@@ -69,13 +75,13 @@ export function applyAttachmentModel(model, id, value) {
       box(0.012,0.004,0.02,0,height+0.014,z,cyber);
       const cyberGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.058,0.05),
         new THREE.MeshBasicMaterial({ color: 0x7dfcff, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
-      cyberGlass.position.set(0,height,z-0.019); group.add(cyberGlass);
+      cyberGlass.position.set(0,height,z-0.019); optic.add(cyberGlass);
       const cyberDot = new THREE.Mesh(new THREE.CircleGeometry(0.0022,12),
         new THREE.MeshBasicMaterial({ color: 0x9ffbff, side: THREE.DoubleSide }));
-      cyberDot.position.set(0,height,z-0.018); group.add(cyberDot);
+      cyberDot.position.set(0,height,z-0.018); optic.add(cyberDot);
       const cyberRing = new THREE.Mesh(new THREE.RingGeometry(0.008,0.010,24),
         new THREE.MeshBasicMaterial({ color: 0x35f0ff, transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
-      cyberRing.position.set(0,height,z-0.018); group.add(cyberRing);
+      cyberRing.position.set(0,height,z-0.018); optic.add(cyberRing);
     } else {
       const length = config.optic === 'scope10' ? 0.38 : config.optic === 'scope4' ? 0.26 : 0.14;
       for (const x of [-1,1]) box(0.012,0.07,length,x*0.037,height,z,rubber);
@@ -86,12 +92,18 @@ export function applyAttachmentModel(model, id, value) {
     if (config.optic !== 'cyber') {
       const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.058,0.053),
         new THREE.MeshBasicMaterial({ color: 0x72cadd, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
-      glass.position.set(0,height,z-0.019); group.add(glass);
+      glass.position.set(0,height,z-0.019); optic.add(glass);
       const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0018,8),new THREE.MeshBasicMaterial({color:0xff543f,side:THREE.DoubleSide}));
-      dot.position.set(0,height,z-0.018); group.add(dot);
+      dot.position.set(0,height,z-0.018); optic.add(dot);
     }
   }
+  parent = group;
   if (config.grip !== 'standard') {
+    // A pump gun's foregrip is clamped to the pump: it travels with the hand that holds it.
+    if (model.pump) {
+      parent = model.attachmentPumpGrip = new THREE.Group(); parent.name = 'attachment-pump-grip';
+      parent.position.copy(PUMP_REST).negate(); model.pump.add(parent);
+    }
     const z = HANDS[id]?.support?.z || -0.35;
     // The SP-2's truss fore-end hangs lower than a handguard: seat the grip clamp on its belly.
     const y = id === 'lmg' ? -0.1 : id === 'doppler' ? -0.0245 : -0.045;
@@ -102,6 +114,7 @@ export function applyAttachmentModel(model, id, value) {
     if (config.grip === 'precision') box(0.11,0.019,0.07,0,y-0.155,z,metal);
   }
   // Materials that a particular configuration did not use have no tree owner.
-  const used = new Set(); group.traverse(o => { if (o.material) used.add(o.material); });
+  const used = new Set();
+  for (const root of [group, model.attachmentPumpGrip]) root?.traverse(o => { if (o.material) used.add(o.material); });
   for (const material of materials) if (!used.has(material)) material.dispose();
 }

@@ -18,7 +18,7 @@ import { palette as revenantPalette } from '../cosmetics/skins/revenant.js';
 // the forearm / outer side of the upper arm. The left arm is the same geometry
 // mirrored in x (three.js flips frontFace for negative determinants).
 export const ARM = Object.freeze({
-  wristZ: 0.070,                 // glove-local z of the wrist joint the forearm mounts on
+  wristZ: 0.076,                 // glove-local z of the wrist joint the forearm mounts on
   forearm: 0.31,                 // authored wrist -> elbow length (m)
   upperArm: 0.34,                // authored elbow -> shoulder length (m)
   shoulder: Object.freeze([0.25, -0.23, 0.06]), // right shoulder from the eye, body frame (+x right, +z back)

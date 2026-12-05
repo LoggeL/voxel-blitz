@@ -587,9 +587,9 @@ export class GameplayHud {
     this.setBreath(s, alive, adsT);
     this.setMeleeMeter(s, alive);
     this.setConditionMeters(s, alive);
-    // The pick has no sight (its ADS pose sits off the aim axis): keep the
-    // crosshair and the attack meter up while it zooms.
-    this.hideCrosshairForAds(!alive || (adsT > 0.35 && WEAPONS[key]?.mode !== 'melee'));
+    // The pick (ADS pose off the aim axis) and the minigun have no sight to aim
+    // along: keep the crosshair up while they zoom.
+    this.hideCrosshairForAds(!alive || (adsT > 0.35 && WEAPONS[key]?.mode !== 'melee' && key !== 'minigun'));
     if (alive !== painted.alive) {
       painted.alive = alive;
       d.ch.classList.toggle('vb-dead', !alive);

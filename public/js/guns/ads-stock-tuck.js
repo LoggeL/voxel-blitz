@@ -13,7 +13,7 @@ const KEEP_WHOLE = new Set(['knife', 'bubble', 'glaive']);
 const FROM = 0.15, TO = 0.85;
 
 /** Vertex -> connected piece (shared triangles or welded positions). */
-function pieces(geometry) {
+export function pieces(geometry) {
   const position = geometry.attributes.position, index = geometry.index;
   const parent = new Int32Array(position.count).map((_, i) => i);
   const find = (i) => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
@@ -34,7 +34,7 @@ function pieces(geometry) {
 }
 
 /** Same vertex buffers, a subset of the triangles. */
-function subset(source, indices) {
+export function subset(source, indices) {
   const geometry = new THREE.BufferGeometry();
   for (const [name, attribute] of Object.entries(source.attributes)) geometry.setAttribute(name, attribute);
   geometry.setIndex(indices);

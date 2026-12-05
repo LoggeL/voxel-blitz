@@ -291,11 +291,23 @@ def paint_hardware(p, nrm):
     return layer
 
 
-CAMO = [srgb_to_linear(h) for h in ('46535e', '333e48', '5a6368')]
+# Close tones: a loud pattern flattens the creases that give the sleeve its shape.
+CAMO = [srgb_to_linear(h) for h in ('44515c', '3b4651', '4d5861')]
 CUFF_CLOTH = srgb_to_linear('3d4954')
 PATCH_CLOTH = srgb_to_linear('333b43')
 TAB_CLOTH = srgb_to_linear('2c333a')
 FADED = srgb_to_linear('747b7e')
+
+
+def fold_relief(folds, z, a):
+    """The mesh creases of field_sleeves.fold_height, per texel (metres, without the fine noise)."""
+    total = np.zeros(len(z))
+    for z0, deg, spread, tilt, depth, width in folds:
+        delta = (a - np.radians(deg) + np.pi) % TAU - np.pi
+        along = z - z0 - tilt*np.sin(delta)*2.0
+        total += depth*np.exp(-(delta/spread)**2)*(np.exp(-(along/width)**2)
+                                                  - .55*np.exp(-((along - 1.35*width)/width)**2))
+    return total
 
 
 def paint_sleeve(part, p, nrm):
@@ -362,6 +374,10 @@ def paint_sleeve(part, p, nrm):
         d = np.abs((a - angle + np.pi) % TAU - np.pi)*.045
         layer.groove(d, .0008, .0006, .24)
         stitch_lines += [(np.abs(d-.0022), z), (np.abs(d-.0046), z)]
+
+    # Baked crease light: under flat sky light the folds would otherwise vanish into a tube.
+    folds = field_sleeves.FOREARM_FOLDS if part == 'forearm' else field_sleeves.UPPER_FOLDS
+    shade = shade*(1 + .34*np.clip(fold_relief(folds, z, a)/.0048, -1, .8))
 
     worn = np.clip(fade, 0, 1)*smooth(.38, .72, noise(q, .006, 97))
     colour = cloth(worn*.5, FADED)

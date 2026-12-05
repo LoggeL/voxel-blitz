@@ -51,7 +51,7 @@ console.log('Pickaxe: all materials, persistent shared damage, aim, reach, fire 
 
 const THREE = await import('../public/js/vendor/three.module.js');
 const swingModule = await import('../public/js/guns/pickaxe-swing.js');
-const { pickaxeSwingPose, pickaxeChopPitch, PICKAXE_SWING_SECONDS, PICKAXE_LIFT_AT, PICKAXE_STRIKE_AT,
+const { pickaxeSwingPose, pickaxeRemoteSwing, PICKAXE_SWING_SECONDS, PICKAXE_LIFT_AT, PICKAXE_STRIKE_AT,
   PICKAXE_IMPACT_AT, PICKAXE_CARRY_PITCH, PICKAXE_CARRY_YAW, PICKAXE_CARRY_ROLL, PICKAXE_CARRY_OFFSET } = swingModule;
 const { HANDS, TIMERS } = await import('../public/js/guns/defs.js');
 // Gun-local point -> content-parent space under one pose (content Euler 'XYZ').
@@ -94,10 +94,12 @@ for (const t of [PICKAXE_LIFT_AT, PICKAXE_STRIKE_AT, PICKAXE_IMPACT_AT, 0.7]) {
   assert.ok(moved.distanceTo(new THREE.Vector3(drift.x, drift.y, drift.z)) < 1e-9,
     `the chop pivots about HANDS.knife.grip at ${t}`);
 }
-assert.ok(pickaxeChopPitch(PICKAXE_LIFT_AT * PICKAXE_SWING_SECONDS) > 0.4
-  && pickaxeChopPitch(PICKAXE_STRIKE_AT * PICKAXE_SWING_SECONDS) < -0.8
-  && pickaxeChopPitch(null) === 0 && pickaxeChopPitch(PICKAXE_SWING_SECONDS) === 0,
-'third person raises overhead, chops down, and rests outside the swing');
+const [wound, struck, low] = [PICKAXE_LIFT_AT, PICKAXE_STRIKE_AT, PICKAXE_IMPACT_AT]
+  .map((phase) => pickaxeRemoteSwing(phase * PICKAXE_SWING_SECONDS));
+assert.ok(wound.azimuth > 1.4 && struck.azimuth < wound.azimuth - 1 && low.azimuth < 0
+  && low.elevation < wound.elevation && wound.elevation < 0
+  && pickaxeRemoteSwing(null) === null && pickaxeRemoteSwing(PICKAXE_SWING_SECONDS) === null,
+'third person winds up outside the shoulder, cuts across and down without rising, and rests outside the swing');
 const { ImpactFX, MINE_HIT_PARTICLES, MINE_BREAK_PARTICLES, CRIT_STARS, BACKSTAB_STARS } =
   await import('../public/js/weapons/impacts.js');
 const scene = new THREE.Scene();

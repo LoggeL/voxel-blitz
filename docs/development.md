@@ -770,6 +770,17 @@ stride. Each boot samples the floor beneath it. On landing, the downward speed
 at contact sets the knee bend, weapon settle and strength of the surface sound.
 The horizon and aim stay steady.
 
+Remote carriers hold the IRON PICK low and swing it as a side-arm cut from outside
+the right shoulder, across the chest, to low on the left (`pickaxeRemoteSwing` in
+`public/js/guns/pickaxe-swing.js`). The pick stays under the chin throughout: the
+fist rides right of and ahead of the face, so a raised pick would hide the face
+from viewers on that side. Aiming down brings the fist up to the throat, so the
+cut then ends out to the right instead of crossing the chest.
+`tools/avatar-motion-test.mjs` checks the height through the whole swing, the
+chest clearance while aiming down, and that going prone mid-swing turns the head
+without a jump. This is presentation only; the first-person swing, hit
+zones and melee rules do not depend on it.
+
 For infantry gunfire in a live match, the local firing animation starts on the
 trigger pull. Wall particles and their associated audio use the contact point
 and material from the server, including when a hit destroys the block.

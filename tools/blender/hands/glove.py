@@ -21,10 +21,10 @@ KNUCKLE_Y = 0.003
 
 # name, knuckle x, knuckle z, phalanx lengths, radii at the three joints
 FINGERS = [
-    ('index', -.0310, -.0440, (.036, .023, .021), (.0108, .0099, .0089)),
-    ('middle', -.0102, -.0480, (.040, .026, .022), (.0110, .0101, .0090)),
-    ('ring', .0103, -.0455, (.037, .025, .021), (.0106, .0097, .0087)),
-    ('pinky', .0300, -.0395, (.029, .019, .019), (.0097, .0089, .0080)),
+    ('index', -.0310, -.0440, (.036, .023, .021), (.0112, .0098, .0086)),
+    ('middle', -.0102, -.0480, (.040, .026, .022), (.0114, .0100, .0087)),
+    ('ring', .0103, -.0455, (.037, .025, .021), (.0109, .0096, .0084)),
+    ('pinky', .0300, -.0395, (.029, .019, .019), (.0099, .0087, .0076)),
 ]
 
 # Thumb metacarpal root, buried in the palm.
@@ -110,7 +110,7 @@ def finger_chain(index, pose):
         d = (sin(yaw)*cos(flex), -sin(flex), -cos(yaw)*cos(flex))
         points.append(along(points[-1], d, span))
     lateral = (cos(yaw), 0.0, sin(yaw))
-    return {'name': name, 'points': points, 'radii': (radii[0], radii[1], radii[2], radii[2]*.86),
+    return {'name': name, 'points': points, 'radii': (radii[0], radii[1], radii[2], radii[2]*.83),
             'lateral': lateral}
 
 
@@ -169,20 +169,20 @@ def path_samples(chain, step=.0016, smooth=.0048):
     for j, (p, s) in enumerate(stations):
         tangent = unit(sub(stations[min(count, j+1)][0], stations[max(0, j-1)][0]))
         k, t = segment(s)
+        # A stall tapers smoothly: bulging joints with necked links read as sausages.
         r = lerp(radii[k], radii[k+1], t)
-        # Knuckles swell a little and the soft stall between them necks in.
-        for knot in knots[1:-1]:
-            r *= 1 + .055*exp(-((s-knot)/.0042)**2)
-        for a, b in zip(knots, knots[1:]):
-            r *= 1 - .030*exp(-((s-(a+b)/2)/.0060)**2)
         out.append((p, tangent, r, s))
     return out, knots
 
 
 # --- closed volumes for the union ----------------------------------------------
 
-def tube_volume(samples, lateral, sides=28, depth=.93, pad=.97):
-    """A closed tube with rounded ends along `samples` of (point, tangent, radius, s)."""
+def tube_volume(samples, lateral, sides=28, depth=.93, pad=.97, joints=()):
+    """A closed tube with rounded ends along `samples` of (point, tangent, radius, s).
+
+    `joints` are arc lengths where a finger bends: a low knuckle on the back and a narrow
+    crease on the palm side, which is what makes a stall read as a jointed finger.
+    """
     rings = []
     first, last = samples[0], samples[-1]
     for k in range(4, 0, -1):
@@ -190,17 +190,20 @@ def tube_volume(samples, lateral, sides=28, depth=.93, pad=.97):
         p, t, r, _ = first
         rings.append((along(p, t, -r*.8*sin(a)), t, r*cos(a)))
     rings += [(p, t, r) for p, t, r, _ in samples]
+    arcs = [first[3]]*4 + [item[3] for item in samples] + [last[3]]*5
     for k in range(1, 6):
         a = k/5.4 * pi/2
         p, t, r, _ = last
         rings.append((along(p, t, r*.95*sin(a)), t, r*cos(a)))
     verts = []
-    for p, t, r in rings:
+    for (p, t, r), at in zip(rings, arcs):
         side, dorsal = frame_at(t, lateral)
+        knuckle = 1 + sum(.065*exp(-((at-j)/.0046)**2) for j in joints)
+        crease = 1 - sum(.13*exp(-((at-j)/.0021)**2) for j in joints)
         for i in range(sides):
             a = i*tau/sides
             u = cos(a)*r
-            v = sin(a)*r*(depth if sin(a) >= 0 else depth*pad)
+            v = sin(a)*r*(depth*knuckle if sin(a) >= 0 else depth*pad*crease)
             verts.append(tuple(p[k] + side[k]*u + dorsal[k]*v for k in range(3)))
     faces = []
     for j in range(len(rings)-1):
@@ -272,14 +275,14 @@ def glove_volumes(pose):
         short = along(tip, unit(sub(tip, points[-2])), -chain['radii'][3]*.55)
         rooted = dict(chain, points=[start] + points[:-1] + [short],
                       radii=(chain['radii'][0]*.96,) + chain['radii'])
-        samples, _ = path_samples(rooted)
-        volumes.append(tube_volume(samples, chain['lateral']))
+        samples, knots = path_samples(rooted)
+        volumes.append(tube_volume(samples, chain['lateral'], depth=.87, joints=knots[2:-1]))
         volumes.append(ellipsoid_volume(add(points[0], (0, .0042, .0035)), (.0086, .0086, .0115)))
     thumb = chains[4]
     points = thumb['points']
     short = along(points[-1], unit(sub(points[-1], points[-2])), -THUMB_RADII[3]*.55)
-    samples, _ = path_samples(dict(thumb, points=points[:-1] + [short]))
-    volumes.append(tube_volume(samples, thumb['lateral'], depth=.90))
+    samples, knots = path_samples(dict(thumb, points=points[:-1] + [short]))
+    volumes.append(tube_volume(samples, thumb['lateral'], depth=.86, joints=knots[2:-1]))
     joint1, joint2 = points[1], points[2]
     # Thenar eminence, hypothenar edge, the web between thumb and index.
     volumes.append(capsule([(-.014, -.012, .036), (-.027, -.0115, .013), joint1], (.0120, .0158, .0124)))
@@ -336,7 +339,7 @@ def knuckle_z(x):
 
 
 def knuckle_guard(cast):
-    """Moulded guard with four low domes across the knuckles, bedded into the skin."""
+    """Moulded guard with soft domes over the knuckles, bedded into the skin."""
     columns, lines = 48, 14
     x0, x1 = -.0405, .0385
     xs = [f[1] for f in FINGERS]
@@ -349,11 +352,11 @@ def knuckle_guard(cast):
             x = lerp(x0, x1, u)
             base = knuckle_z(x)
             # Scalloped outline: the guard reaches a little further over each knuckle.
-            dome = max(exp(-((x-fx)/.0062)**2) for fx in xs)
-            z = lerp(base - .0045 - .0022*dome, base + .0150 - .0010*(1-dome), v)
+            dome = max(exp(-((x-fx)/.0090)**2) for fx in xs)
+            z = lerp(base - .0036 - .0012*dome, base + .0132 - .0006*(1-dome), v)
             hit = cast((x, .08, z), (0, -1, 0))
             y = hit[0][1] if hit else .008
-            relief = .0014 + .0038*dome*exp(-((z-base-.0035)/.0074)**2)
+            relief = .0011 + .0015*dome*exp(-((z-base-.0035)/.0074)**2)
             window = smooth_window(u, .10)*smooth_window(v, .18)
             row.append((x, y - .0009 + (relief+.0009)*window, z))
         rows.append(row)
@@ -421,12 +424,12 @@ def build_gloves(model, fuse):
         chains = skeleton(pose)
         model.mesh(pose, title+' knuckle guard', 'ceramic armor', *knuckle_guard(cast))
         for chain in chains[:4]:
-            spans = {'proximal armour': (0, .42, .86, .70, .0018),
-                     'middle armour': (1, .24, .76, .60, .0014)}
+            # One thin panel per finger; a bead on every phalanx reads as knotted sausages.
+            spans = {'proximal armour': (0, .30, .88, .98, .0009)}
             for label, pad_verts, pad_faces in finger_pads(chain, cast, spans):
                 model.mesh(pose, f'{title} {chain["name"]} {label}', 'ceramic armor', pad_verts, pad_faces)
         for label, pad_verts, pad_faces in finger_pads(
-                chains[4], cast, {'thumb armour': (1, .45, .92, .55, .0011)}):
+                chains[4], cast, {'thumb armour': (1, .40, .92, .80, .0008)}):
             model.mesh(pose, f'{title} {label}', 'ceramic armor', pad_verts, pad_faces)
 
         # Neoprene cuff: it closes the end of the skin and carries the strap.

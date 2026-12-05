@@ -137,6 +137,7 @@ export function buildGun(id, cache, { lod = null } = {}) {
   if (!melee && id !== 'selvedge' && id !== 'doppler' && id !== 'revolver' && id !== 'glaive' && id !== 'bubble' && id !== 'mgl' && id !== 'thunderbolt' && id !== 'archer' && id !== 'stinger' && id !== 'minigun' && id !== 'lance' && id !== 'rocket') {
     const capZ = BOLT_HOME[id];
     const cap = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.012), glow);
+    cap.name = 'bolt_glow';
     cap.position.set(-0.02, 0.07, capZ + 0.052);
     bolt.add(cap);
   }

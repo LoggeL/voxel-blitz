@@ -1216,7 +1216,9 @@ seated screens face the hip eye at cos 0.94–0.97.
   | mgl | (−.015, .138, .030) | deck | receiver deck, `pod` 0.05 |
 
   On screen at 1920×1080 and FOV 75, the counter is about 80–130 px wide from the hip, with digits about 35–50 px tall.
-  While aiming it sits 1.3–4° below the aim point (SKIPJACK 11°). The stock comb hides the reserve row on the rifle and
+  While aiming, the sight mount sinks the gun
+  (docs/weapon-customization.md), so a live counter sits lower, at full size: IRONCLAD about 7° below the aim point,
+  CR-6 about 12°, SKIPJACK just inside the bottom edge. The stock comb hides the reserve row on the rifle and
   the M-DOCK in ADS. The ARCHER counter would cover its rear sight ring, so it keeps `adsHidden`. The SKIPJACK no
   longer needs `adsHidden`. The smg, shotgun, lmg and thunderbolt centres were moved from the first survey so that
   they clear the bottom edge and the bottom-right HUD block from the hip at FOV 65.

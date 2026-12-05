@@ -5,6 +5,7 @@ import { AvatarRoster } from '../public/js/avatar/avatar-roster.js';
 import { makeAvatar, updateAvatarWeaponPose, updateAvatarStancePose, resetAvatarPose, disposeAvatar } from '../public/js/avatar/avatar.js';
 import { WEAPON_IDS } from '../shared/combatmath.js';
 import { playerHitboxes, pointPlayerDistance } from '../shared/player-hitboxes.js';
+import { PICKAXE_SWING_SECONDS } from '../public/js/guns/pickaxe-swing.js';
 
 const previousDocument = globalThis.document;
 globalThis.document = { createElement: () => ({ getContext: () => new Proxy({}, {
@@ -85,7 +86,8 @@ try {
     assert.equal(av.motion.landing, 0);
   } finally { disposeAvatar(av); }
 
-  // The settled third-person pick rides below eye height, so it never masks the face,
+  // The third-person pick, settled and through its whole swing, stays under the face (the
+  // fist rides right of and ahead of it, so anything higher masks it from that side),
   // and a prone carrier does not bury its head in the floor.
   const picker = makeAvatar('pick-fixture', 'Pick');
   try {
@@ -94,12 +96,55 @@ try {
         updateAvatarWeaponPose(picker, { weapon: WEAPON_IDS.indexOf('knife'), crouching, proneT, dt: 1 / 60 });
         updateAvatarStancePose(picker);
       }
+      for (let step = -1; step * 0.016 < PICKAXE_SWING_SECONDS; step++) {
+        const seconds = step < 0 ? null : step * 0.016;
+        picker.weaponModel.meleeSwing = seconds;
+        updateAvatarWeaponPose(picker, { weapon: WEAPON_IDS.indexOf('knife'), crouching, proneT, dt: 0 });
+        picker.group.updateMatrixWorld(true);
+        const box = new THREE.Box3();
+        picker.weaponModel.modelRoot.traverseVisible(mesh => { if (mesh.isMesh) box.expandByObject(mesh, true); });
+        const headY = picker.head.getWorldPosition(new THREE.Vector3()).y;
+        const at = `crouch ${crouching}, prone ${proneT}, swing ${seconds}`;
+        assert.ok(box.max.y < headY - 0.12, `pick stays under the face (${at}): ${box.max.y} vs ${headY}`);
+        if (proneT) assert.ok(box.min.y > 0, `prone pick stays above the floor (${at}): ${box.min.y}`);
+      }
+      picker.weaponModel.meleeSwing = null;
+    }
+
+    const headPoints = () => {
       picker.group.updateMatrixWorld(true);
-      const box = new THREE.Box3();
-      picker.weaponModel.modelRoot.traverseVisible(mesh => { if (mesh.isMesh) box.expandByObject(mesh, true); });
-      const headY = picker.head.getWorldPosition(new THREE.Vector3()).y;
-      if (proneT) assert.ok(box.min.y > 0, `prone pick stays above the floor: ${box.min.y}`);
-      else assert.ok(box.max.y < headY - 0.02, `held pick stays below the face (crouch ${crouching}): ${box.max.y} vs ${headY}`);
+      const points = [];
+      picker.weaponModel.modelRoot.getObjectByName('pickaxe_head').traverse(mesh => {
+        const position = mesh.geometry?.attributes.position;
+        for (let i = 0; i < (position?.count || 0); i++) {
+          points.push(new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld));
+        }
+      });
+      return points;
+    };
+    // Mining downward the fist rides at the throat: the cut still stays clear of the chest.
+    const torso = playerHitboxes({ x: 0, y: 0, z: 0, yaw: 0, pitch: -1.4, weapon: WEAPON_IDS.indexOf('knife') })
+      .find(zone => zone.zone === 'torso');
+    for (let step = 0; step * 0.016 < PICKAXE_SWING_SECONDS; step++) {
+      picker.weaponModel.meleeSwing = step * 0.016;
+      updateAvatarWeaponPose(picker, { weapon: WEAPON_IDS.indexOf('knife'), pitch: -1.4, dt: 0 });
+      // The zones are generous around the visible body, so count only 6 cm inside them
+      // and let a corner graze.
+      const points = headPoints();
+      const buried = points.filter(point => torso.basis.every((axis, k) => Math.abs((point.x - torso.center[0]) * axis[0] +
+        (point.y - torso.center[1]) * axis[1] + (point.z - torso.center[2]) * axis[2]) < torso.half[k] - 0.06));
+      assert.ok(buried.length < points.length * 0.02,
+        `pick head stays out of the chest while aiming down (swing ${step * 0.016}): ${buried.length}/${points.length}`);
+    }
+    // Going prone in the middle of a swing turns the head gradually, never in one pop.
+    picker.weaponModel.meleeSwing = 0.048;
+    let previous = null;
+    for (let step = 0; step <= 50; step++) {
+      picker.weaponModel.update({ weapon: 'knife', pitch: -0.45, prone: step / 50, dt: 0 });
+      const points = headPoints();
+      if (previous) assert.ok(points.every((point, i) => point.distanceTo(previous[i]) < 0.1),
+        `no pop in the pick head going prone (${step / 50})`);
+      previous = points;
     }
   } finally { disposeAvatar(picker); }
 

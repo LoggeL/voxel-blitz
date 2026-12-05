@@ -4,10 +4,11 @@
 // back, a fast down-and-inward dip that is mostly screen-plane travel (a short
 // chop about the diagonal wrist axis plus a counter-clockwise roll, so the head
 // keeps its lit face), a beat at the bottom, then a sine-eased return.
-// Pure math: the viewmodel, the third-person mount and the capture page all
-// read the same keyframe table, so stills and tests name phases, not seconds.
+// Pure math: the viewmodel, the third-person mount and the capture page share
+// the phase keys, so stills and tests name phases, not seconds.
 import { HANDS } from '../../../shared/avatar-hands.js';
 import { HIP } from './models/common.js';
+import { PICKAXE_TILT } from './models/iron-pickaxe.js';
 
 // Carry: yawed ~60° and rolled back ~57° so the lit sprite face tilts up toward
 // the key light, the stick rises ~57° up-left from the fist and both crescent
@@ -140,16 +141,49 @@ export function pickaxeSwingPose(progress, contact = false, out = {}, aspect) {
   return out;
 }
 
+// Third-person swing: a side-arm cut from outside the right shoulder, across the
+// chest, to low on the left. It stays under the chin: the fist rides right of and
+// ahead of the face, so anything held higher hides the face from some viewer on
+// that side. [t, azimuth, elevation, bank]: where the stick points (azimuth + is out
+// to the carrier's right, elevation + is up) and the head's roll about the stick
+// (the head is mirror-symmetric about the stick, so bank repeats every half turn;
+// pickaxeRemoteSwing adds the half turn that lies next to the carry's own roll).
+const REMOTE_KEYS = Object.freeze([
+  [PICKAXE_LIFT_AT, 1.66, -0.46, -0.36],    // wound up out to the side, the head's face open all round
+  [PICKAXE_STRIKE_AT, 0.35, -0.50, -0.30],  // through the front of the body
+  [PICKAXE_IMPACT_AT, -0.38, -0.66, -0.34], // follow-through low across
+]);
+// Prone has no room below the fist: the cut stays level and flat over the ground.
+const REMOTE_PRONE_ELEVATION = -0.05;
+// Aiming down swings the fist up to the throat, so a cut across would pass through the
+// neck and chest: it keeps this share less of its sweep and ends out to the right.
+const REMOTE_DOWN_NARROWING = 0.4;
+/** Sprite frame -> stick pointing forward with the head flat ([x, y, z, w]). The
+ * swing orientation is Euler 'YXZ' (elevation, -azimuth, bank) times this. */
+export const PICKAXE_REMOTE_BASE = Object.freeze(
+  qMul(qAxis(0, 0, 1, -Math.PI / 2), qAxis(1, 0, 0, PICKAXE_TILT - Math.PI / 2)));
+
 /**
- * Third-person overhead chop: pitch about the grip for a remote swing `seconds`
- * after it started (null/out of range = no swing). The lift reads bigger from
- * outside (remotes keep a ~0.63 rad overhead lift), the strike reaches ~0.99 rad
- * down, short of the carrier's own feet.
+ * Third-person stick angles `{ azimuth, elevation, bank }` for a remote swing
+ * `seconds` after it started, before the blend out of the carry
+ * (pickaxeCarryWeight); null outside a swing. `prone` 0..1 flattens the cut and
+ * a downward `aimPitch` (radians, negative) narrows its sweep.
  */
-export function pickaxeChopPitch(seconds) {
-  if (!Number.isFinite(seconds) || seconds < 0 || seconds >= PICKAXE_SWING_SECONDS) return 0;
-  const { chop } = pickaxeSwingChannels(seconds / PICKAXE_SWING_SECONDS);
-  return chop > 0 ? chop * 3.15 : chop * 3.3;
+export function pickaxeRemoteSwing(seconds, prone = 0, out = {}, aimPitch = 0) {
+  if (!Number.isFinite(seconds) || seconds < 0 || seconds >= PICKAXE_SWING_SECONDS) return null;
+  const p = seconds / PICKAXE_SWING_SECONDS;
+  let i = 1;
+  while (i < REMOTE_KEYS.length - 1 && p > REMOTE_KEYS[i][0]) i++;
+  const a = REMOTE_KEYS[i - 1], b = REMOTE_KEYS[i];
+  const e = ease((p - a[0]) / (b[0] - a[0]));
+  const at = (k) => a[k] + (b[k] - a[k]) * e;
+  const flat = Math.max(0, Math.min(1, prone));
+  const down = Math.max(0, Math.min(1, (-aimPitch - 0.35) / 0.6));
+  const windUp = REMOTE_KEYS[0][1];
+  out.azimuth = windUp - (windUp - at(1)) * (1 - REMOTE_DOWN_NARROWING * down);
+  out.elevation = at(2) + (REMOTE_PRONE_ELEVATION - at(2)) * flat;
+  out.bank = (Math.PI + at(3)) * (1 - flat);
+  return out;
 }
 
 // Third-person carry about the fist: the stick points forward and down, canted
@@ -159,11 +193,12 @@ export function pickaxeChopPitch(seconds) {
 export const PICKAXE_REMOTE_CARRY_PITCH = -2.15;
 export const PICKAXE_REMOTE_CARRY_YAW = -0.25;
 export const PICKAXE_REMOTE_CARRY_ROLL = -0.4;
-// Prone has no room below the fist: the pick lies level with its head flat, clear of the ground.
-export const PICKAXE_REMOTE_PRONE_PITCH = -0.5;
-export const PICKAXE_REMOTE_PRONE_ROLL = -1.3;
+// Prone has no room below the fist: the pick lies level with its head flat, clear of the
+// ground and under the face from the side.
+export const PICKAXE_REMOTE_PRONE_PITCH = -0.2;
+export const PICKAXE_REMOTE_PRONE_ROLL = -1.75;
 
-/** 1 = settled low carry, 0 = overhead chop in full; eases out into the lift and back after impact. */
+/** 1 = settled low carry, 0 = the swing in full; eases out into the wind-up and back after impact. */
 export function pickaxeCarryWeight(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0 || seconds >= PICKAXE_SWING_SECONDS) return 1;
   const p = seconds / PICKAXE_SWING_SECONDS;

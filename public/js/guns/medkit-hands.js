@@ -25,8 +25,8 @@ export const MEDKIT_POSE = Object.freeze({
   wraps: 6,
   wrapStartZ: 0.035,             // forearm-local z of the first turn (wrist at 0)
   wrapPitch: 0.026,              // spacing between turns along the forearm
-  wrapRadius: 0.045,             // radius of the first turn at the wrist
-  wrapGrowth: 0.0041,            // the woven sleeve widens toward the elbow
+  wrapRadius: 0.042,             // radius of the first turn at the wrist
+  wrapGrowth: 0.0014,            // the woven sleeve widens toward the elbow
   orbit: 0.115,                  // right palm distance from the forearm axis
   orbitHz: 1.5,                  // wraps per second
 });

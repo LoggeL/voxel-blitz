@@ -130,6 +130,7 @@ export function createBlenderParts(id, { names, materialFor } = {}) {
     const part = new THREE.Group();
     part.name = source.name;
     part.userData.blenderAsset = id;
+    if (source.userData.skeleton) part.userData.skeleton = source.userData.skeleton;
     // Flatten glTF's primitive wrapper so arm extension scales each rigid mesh.
     // The runtime export writes translation-only intermediate nodes (rounds,
     // gate leaves, cover leaves); the loader splits multi-primitive meshes and

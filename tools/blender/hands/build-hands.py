@@ -14,6 +14,7 @@ import bpy
 import bmesh
 import json
 import math
+import os
 import sys
 import time
 from pathlib import Path
@@ -34,7 +35,8 @@ from rivet.model import MeshModel                        # noqa: E402
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 FAST = '--fast' in argv
 ATLAS = 1024 if FAST else 2048
-DOCS = ROOT / 'docs/design/blender/hands'
+# HANDS_STUDY redirects the study (blend, renders, reports) without touching the stored one.
+DOCS = Path(os.environ.get('HANDS_STUDY') or ROOT / 'docs/design/blender/hands').resolve()
 TEXTURES = ROOT / 'public/assets/blender/textures/hands'
 DOCS.mkdir(parents=True, exist_ok=True)
 TEXTURES.mkdir(parents=True, exist_ok=True)
@@ -44,12 +46,12 @@ SCENE_NAME = f'{ASSET} | Voxel Blitz hands study'
 POSE_PARTS = list(POSES)
 ARM_PARTS = ['forearm', 'upperarm', 'shoulder']
 GROUPS = POSE_PARTS + ARM_PARTS
-REVISION = 5
+REVISION = 6
 
 # --- arm segment contract (metres, each part in its own joint frame) --------
 FOREARM_LEN = 0.31
 UPPER_LEN = 0.34
-WRIST_Z = 0.070
+WRIST_Z = 0.076
 ARM_RADIUS = 0.080
 SHOULDER_REACH = 0.16
 CUFF_MIN_Z = 0.018
@@ -58,7 +60,7 @@ REACH = 0.25
 # Material slots the skin system addresses: sRGB design colour, the painted mid value
 # the texture multiplies it by, and the atlas texel weight.
 SLOTS = {
-    'glove leather': ('3b3d41', .70), 'ceramic armor': ('26272a', .74),
+    'glove leather': ('484b50', .70), 'ceramic armor': ('2c2e32', .74),
     'webbing': ('7a6546', .74), 'glove liner': ('2a2c30', .70), 'suit fabric': ('ffffff', 1.0),
 }
 TEXEL = {'trigger': 1.0, 'cradle': 1.0, 'grip': .82, 'support': .82,
@@ -524,6 +526,12 @@ for slot, material in zip(SLOTS, joined.data.materials):
 joined['groups'] = json.dumps(GROUPS)
 joined['slots'] = json.dumps(list(SLOTS))
 joined['layout'] = json.dumps(LAYOUT)
+# Finger joints of every pose: the game re-curls the stalls around each weapon (hand-fit.js).
+joined['skeletons'] = json.dumps({pose: [
+    {'points': [[round(v, 6) for v in p] for p in chain['points']],
+     'radii': [round(v, 6) for v in chain['radii']],
+     'lateral': [round(v, 6) for v in chain['lateral']]} for chain in skeleton(pose)]
+    for pose in POSE_PARTS})
 scene['asset_id'] = 'hands'
 scene['revision'] = REVISION
 BLEND = DOCS / 'hands.blend'

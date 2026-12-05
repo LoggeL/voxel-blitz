@@ -74,8 +74,8 @@
       "asset": "hands",
       "source_parts": 7,
       "draws": 19,
-      "triangles": 59962,
-      "geometry_bytes": 1663868
+      "triangles": 57914,
+      "geometry_bytes": 1594716
     },
     {
       "asset": "hydra",
