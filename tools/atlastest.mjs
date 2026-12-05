@@ -292,6 +292,8 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
       liveMs: 90000,
       roundsPerHalf: 6,
       roundWins: 7,
+      roundResultMs: 6000,
+      roundResultMinMs: 1500,
       pickupRadius: 1.4,
       plantMs: 3000,
       defuseRadius: 2,

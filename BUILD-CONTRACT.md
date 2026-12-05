@@ -1049,7 +1049,9 @@ bots:difficulty:browser` checks real host/member controls and match launch.
 - **Search and Destroy (`snd`):** persistent `alpha`/`bravo` teams map to
   attackers/defenders, friendly fire is disabled, and roles swap after 6
   completed rounds. First to 7 round wins wins the match. Each round is
-  `prep 10000 ms`, `live 90000 ms`, and `post` (40% human approval + `5000 ms`); firing is disabled
+  `prep 10000 ms`, `live 90000 ms`, and `post`. A round's `post` ends by itself after `6000 ms`;
+  40% human approval skips the rest, no earlier than `1500 ms`. The deciding round's `post` is
+  40% human approval + `5000 ms`. Firing is disabled
   during prep and there is no round respawn. Every participant respawns at
   round start.
 - **S&D objective:** one attacker carries the bomb. A carrier holds interact

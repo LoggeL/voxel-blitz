@@ -36,6 +36,7 @@ import {
   serializeWorld,
 } from '../shared/worlddata.js';
 import { GameEngine } from '../server/game.js';
+import { MODE_RULES } from '../shared/modes.js';
 import { attachBots } from '../server/bots.js';
 import { TICK_MS } from '../server/protocol/admission.js';
 import { evDie, evRespawn } from '../server/protocol/events.js';
@@ -1855,7 +1856,7 @@ function runDirectContracts() {
     const beforeNextRound = stepModeAt(sndLifecycle, postEndsAt - 1);
     const nextRound = stepModeAt(sndLifecycle, postEndsAt);
     firstHalfLifecycle = firstHalfLifecycle
-      && postEndsAt - roundTick.now === 5000
+      && postEndsAt - roundTick.now === MODE_RULES.snd.roundResultMinMs
       && beforeNextRound.match.phase === 'post'
       && nextRound.match.phase === 'prep'
       && nextRound.match.round === round + 1

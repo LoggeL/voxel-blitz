@@ -42,6 +42,15 @@ export class SndPolicy extends TeamPolicy {
 
   get bomb() { return this._objective.bomb; }
 
+  /**
+   * Between rounds the result continues on its own (RoundContinuation); the result
+   * of a decided match still waits for the vote.
+   */
+  get resultAutoContinue() {
+    if (this.matchWinner) return null;
+    return { ms: this.rules.roundResultMs, minMs: this.rules.roundResultMinMs };
+  }
+
   tick() {
     if (this.phase === 'post') {
       if (Number.isFinite(this.phaseEndsAt) && this.now >= this.phaseEndsAt) this._startNextRound();

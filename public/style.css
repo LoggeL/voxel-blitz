@@ -1778,16 +1778,6 @@ h1.vb-title::after {
   border-radius: 1px;
 }
 
-.vb-buy-glyph-badge {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  padding: 2px 6px;
-  border-radius: 1px;
-  background: rgba(255, 255, 255, 0.06);
-}
-
 .vb-buy-price-badge {
   font-family: var(--font-mono);
   font-size: 12px;
@@ -1897,12 +1887,290 @@ h1.vb-title::after {
   transform-origin: left;
   transition: transform 100ms linear;
 }
-.vb-buy-art { display: none; }
+.vb-buy-art, .vb-buy-dmg, .vb-buy-owned-tag, .vb-buy-inspector, .vb-buy-insp-confirm { display: none; }
 /* The S&D armory is only open during prep, so the countdown stands in for the status badge;
    with both, every header label wrapped. */
 .vb-snd-shop .vb-buy-status { display: none; }
 .vb-snd-shop .vb-buy-meta-row { flex: none; gap: 20px; }
 .vb-snd-shop .vb-buy-meta-row :is(.vb-label, .vb-buy-close-btn) { white-space: nowrap; }
+
+/* ---------- S&D armory, desktop (docs/design/wave-2026-12-05/hud-4-buymenu) ----------
+   The whole armory on one screen for the 10 s buy window: a 6 x 3 tile grid in digit
+   order plus an inspector for the hovered, focused or key-bought weapon. */
+.vb-snd-shop .vb-buy-art { --vb-art-light: 1.85; }
+.vb-snd-shop :is(.vb-buy-art, .vb-buy-insp-art):is([data-weapon-id='glaive'], [data-weapon-id='selvedge'], [data-weapon-id='mgl']) { --vb-art-light: 1.4; }
+.vb-snd-shop :is(.vb-buy-art, .vb-buy-insp-art):is([data-weapon-id='flamethrower'], [data-weapon-id='minigun'], [data-weapon-id='bubble'], [data-weapon-id='knife']) { --vb-art-light: 1.05; }
+.vb-buy-dmg-bar { display: block; flex: 1; height: 5px; overflow: hidden; background: rgba(147, 160, 173, 0.18); }
+.vb-buy-dmg-bar > i { display: block; height: 100%; background: linear-gradient(90deg, #d97b0c, var(--amber-hi)); transform-origin: left; }
+
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(1420px, calc(100vw - 28px));
+  height: min(860px, calc(100vh - 24px));
+  max-height: none;
+  overflow: hidden;
+  padding: 12px 14px 8px;
+  background: linear-gradient(180deg, rgba(30, 37, 47, 0.97), rgba(13, 17, 23, 0.98) 96px, rgba(9, 11, 15, 0.98));
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  grid-template-areas: 'titles time credits close';
+  align-items: center;
+  flex: none;
+  gap: 18px;
+  margin: 0 0 10px;
+  padding: 0 0 16px;
+  border-bottom: 0;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-meta-row { display: contents; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-titles { grid-area: titles; min-width: 0; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-titles .vb-title { margin: 0; font-size: 38px; line-height: 1; letter-spacing: 0.08em; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-title-long { display: none; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-titles .vb-sub { margin-top: 4px; font-size: 11px; color: var(--amber-hi); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-time { grid-area: time; flex-direction: row; align-items: center; gap: 14px; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-time .vb-label { font-size: 12px; text-align: right; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-countdown {
+  min-width: 3.4ch;
+  font-size: clamp(48px, 7.4vh, 68px);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-shadow: 0 0 18px rgba(255, 159, 28, 0.35);
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-countdown.is-urgent {
+  color: var(--danger);
+  text-shadow: 0 0 22px rgba(255, 51, 85, 0.6);
+  animation: vb-buy-urgent 1s steps(2, jump-none) infinite;
+}
+@keyframes vb-buy-urgent { 50% { opacity: 0.72; } }
+/* As specific as the rule that starts the blink, plus the attribute, so it really stops. */
+html[data-reduced-motion="true"] #buy-menu.vb-snd-shop .vb-buy-countdown.is-urgent { animation: none; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-meta-item:has(.vb-buy-credits-val) { grid-area: credits; justify-self: end; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-credits-val { font-size: 32px; line-height: 1.1; letter-spacing: 0.04em; white-space: nowrap; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-close-btn { grid-area: close; padding: 10px 12px; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-timebar { height: 8px; bottom: 0; background: rgba(147, 160, 173, 0.16); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-timebar > i.is-urgent { background: var(--danger); }
+
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(248px, 22vw, 320px);
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows: minmax(150px, 1fr);
+  gap: 8px;
+  min-height: 0;
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 6px 8px 7px;
+  overflow: hidden;
+  transform: none;
+  background:
+    radial-gradient(62% 36% at 50% 40%, rgba(176, 198, 228, 0.20), transparent 100%),
+    linear-gradient(180deg, #1a212c, #0c1016);
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.can-buy { border-color: rgba(255, 159, 28, 0.55); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-owned {
+  border-color: var(--ok);
+  background:
+    radial-gradient(62% 36% at 50% 40%, rgba(160, 230, 140, 0.22), transparent 100%),
+    linear-gradient(180deg, #172619, #0c120e);
+}
+/* Unaffordable tiles lose their colour and amber frame, not their picture or price:
+   in the opening round almost every tile is one. */
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable {
+  opacity: 1;
+  border-color: var(--line-dim);
+  background:
+    radial-gradient(64% 38% at 50% 40%, rgba(150, 168, 192, 0.17), transparent 100%),
+    linear-gradient(180deg, #141a22, #0b0e13);
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable .vb-buy-art {
+  opacity: 0.9;
+  filter: brightness(var(--vb-art-light)) saturate(0.2) drop-shadow(0 4px 3px rgba(0, 0, 0, 0.75));
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable :is(.vb-buy-wname, .vb-buy-dmg-val) { color: #7f8b98; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable .vb-buy-dmg-bar > i { background: #5d6875; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-locked { opacity: 0.6; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-inspected {
+  box-shadow: 0 0 0 1px var(--amber-hi), 0 0 18px rgba(255, 159, 28, 0.28);
+  border-color: var(--amber-hi);
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-owned.is-inspected { box-shadow: 0 0 0 1px var(--ok), 0 0 18px rgba(127, 208, 105, 0.3); border-color: var(--ok); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable.is-inspected { box-shadow: 0 0 0 1px #8794a3; border-color: #8794a3; }
+
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card-top { margin: 0; min-height: 22px; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-key-bracket { display: none; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-key-badge {
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  font-size: 14px;
+  color: var(--txt);
+  letter-spacing: 0;
+  background: linear-gradient(180deg, #2b3441, #1a212b);
+  border: 1px solid #66738a;
+  border-bottom-width: 3px;
+  border-radius: 4px;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-key-badge.is-click {
+  height: auto;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: var(--sub);
+  background: none;
+  border: 0;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-price-badge { font-size: 15px; letter-spacing: 0.02em; color: #8d99a6; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.can-buy .vb-buy-price-badge { color: var(--amber-hi); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-owned .vb-buy-price-badge { color: var(--ok); }
+
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card-body { display: flex; flex-direction: column; flex: 1; min-height: 0; margin: 0; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-art {
+  display: block;
+  order: -1;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+  /* The renders are lit for a bright backdrop; lift them off the dark tile. */
+  filter: brightness(var(--vb-art-light)) contrast(1.06) drop-shadow(0 4px 3px rgba(0, 0, 0, 0.75));
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-wname {
+  overflow: hidden;
+  margin: 0;
+  font-size: clamp(12px, 1.05vw, 15px);
+  line-height: 1.2;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-wclass { overflow: hidden; margin: 0 0 3px; font-size: 11px; letter-spacing: 0.08em; color: #9db0c6; white-space: nowrap; text-overflow: ellipsis; }
+/* The full stat line stays as the buy button's accessible description. */
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-wstats { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-dmg { display: flex; align-items: center; gap: 7px; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-dmg-val { font: 700 11px/1.2 var(--font-mono); color: var(--txt); white-space: nowrap; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-owned-tag:not(:empty) {
+  display: block;
+  position: absolute;
+  top: 32px;
+  right: 6px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #0c1a0b;
+  background: var(--ok);
+  pointer-events: none;
+}
+/* The button is the whole tile: a click anywhere on it buys. */
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card-bottom { margin: 0; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card .vb-buy-btn {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-size: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  opacity: 1;
+  transform: none;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-btn:not([disabled]):hover { background: rgba(255, 159, 28, 0.07); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-btn:not([disabled]):active { background: rgba(255, 159, 28, 0.2); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-btn:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+/* Disabled tiles still report hover, so the inspector can explain them. */
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-btn[disabled] { pointer-events: none; }
+
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px 14px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #182029, #0b0f15);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--amber);
+}
+.vb-buy-insp-name { margin: 0; font-size: 26px; line-height: 1.05; letter-spacing: 0.05em; color: var(--txt); }
+.vb-buy-insp-class { margin-top: -4px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; line-height: 1.35; color: #9db0c6; }
+.vb-buy-insp-stage {
+  display: flex;
+  flex: 1;
+  min-height: 56px;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(60% 55% at 50% 52%, rgba(255, 190, 110, 0.22), transparent 100%);
+}
+.vb-buy-insp-art { width: 100%; height: 100%; min-height: 0; object-fit: contain; filter: brightness(var(--vb-art-light, 1.85)) contrast(1.06) drop-shadow(0 6px 5px rgba(0, 0, 0, 0.75)); }
+.vb-buy-insp-stats { display: grid; grid-template-columns: auto minmax(0, 1fr); margin: 0; }
+.vb-buy-insp-stats :is(dt, dd) { margin: 0; padding: 4px 0; border-bottom: 1px solid var(--line-dim); line-height: 1.25; }
+.vb-buy-insp-stats dt { padding-right: 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; color: var(--sub); }
+.vb-buy-insp-stats dd { font: 700 12px/1.25 var(--font-mono); text-align: right; text-transform: none; letter-spacing: 0.02em; color: var(--txt); }
+.vb-buy-insp-health { display: flex; flex-direction: column; gap: 4px; }
+.vb-buy-insp-health .vb-buy-dmg-bar { flex: none; height: 8px; }
+.vb-buy-insp-kill { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--amber-hi); }
+.vb-buy-insp-status {
+  padding: 9px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.35;
+  text-align: center;
+  color: #131313;
+  background: var(--amber);
+}
+.vb-buy-insp-status[data-tone="owned"] { color: #0c1a0b; background: var(--ok); }
+.vb-buy-insp-status[data-tone="short"], .vb-buy-insp-status[data-tone="locked"] { color: #c4ced9; background: #232c38; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-footer { flex: none; margin-top: 8px; padding-top: 6px; }
+
+/* Smaller desktop windows. */
+@media (max-height: 760px) {
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-inspector { gap: 6px; padding: 9px 12px; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-insp-name { font-size: 21px; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-insp-stats :is(dt, dd) { padding: 2px 0; }
+}
+@media (max-height: 700px) {
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-grid { grid-auto-rows: minmax(124px, 1fr); }
+}
+/* Narrow but tall windows trade a column for height; short ones keep three rows. */
+@media (max-width: 1150px) and (min-height: 700px) {
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: minmax(124px, 1fr); }
+}
+@media (max-width: 1150px) {
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-titles .vb-sub { display: none; }
+}
+@media (max-width: 900px) {
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-main { grid-template-columns: minmax(0, 1fr); }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-inspector { display: none; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-header { gap: 10px; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-titles .vb-title { font-size: 22px; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop :is(.vb-buy-time .vb-label, .vb-buy-footer) { display: none; }
+}
+@media (max-width: 640px) {
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-countdown { font-size: 34px; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-credits-val { font-size: 18px; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop :is(.vb-label, .vb-buy-close-text, .vb-buy-close-key) { display: none; }
+}
 
 /* ---------- buy menu on touch: no key hints, large close ---------- */
 
@@ -1911,7 +2179,10 @@ h1.vb-title::after {
 .vb-touch-mode #buy-menu:is(.vb-snd-shop, .vb-chaos-shop) .vb-buy-footer { display: none; }
 .vb-touch-mode #buy-menu:is(.vb-snd-shop, .vb-chaos-shop) .vb-buy-close-btn { flex: none; min-width: 48px; min-height: 48px; }
 
-/* S&D has a 10 s buy window: the whole armory on one phone screen, a tap on a row buys it. */
+/* S&D has a 10 s buy window: the whole armory on one phone screen. A row tap only
+   selects; the button in the inspector beside the rows (portrait: below them) buys.
+   Same class, damage and stats as the desktop armory
+   (docs/design/wave-2026-12-05/mobile-2-notes). */
 .vb-touch-mode #buy-menu.vb-snd-shop {
   padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
     max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
@@ -1941,38 +2212,44 @@ h1.vb-title::after {
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-meta-row { flex: 1; width: auto; min-width: 0; gap: 12px; justify-content: flex-end; }
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-time { align-items: center; margin: 0 auto; }
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-countdown { font-size: 26px; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-countdown.is-urgent { color: var(--danger); }
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-credits-val { white-space: nowrap; letter-spacing: 0.02em; }
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-meta-item:has(.vb-buy-credits-val) { order: 1; }
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-close-btn { order: 2; padding: 0; font-size: 20px; color: var(--txt); }
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-timebar { height: 3px; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-timebar > i.is-urgent { background: var(--danger); }
 
-.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-grid {
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(188px, 28vw, 264px);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 7px;
   flex: 1;
+  min-height: 0;
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-grid {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
   margin: 0;
-  gap: 6px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-auto-rows: minmax(50px, 92px);
-  align-content: start;
-}
-@media (orientation: portrait) {
-  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-panel { max-height: 780px; }
-  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  padding: 0;
+  gap: 5px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(42px, 1fr);
 }
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card {
   position: relative;
+  container-type: inline-size;
   min-width: 0;
+  min-height: 0;
   overflow: hidden;
   padding: 0;
   transform: none;
   background:
-    radial-gradient(30% 11% at 28% 82%, rgba(0, 0, 0, 0.75), transparent),
-    radial-gradient(48% 82% at 28% 46%, rgba(188, 208, 235, 0.27), transparent),
+    radial-gradient(34% 78% at 17% 50%, rgba(188, 208, 235, 0.24), transparent),
     linear-gradient(180deg, #1c242f, #0b0f14);
-  box-shadow: inset 0 1px 0 rgba(232, 236, 241, 0.07), inset 0 -8px 14px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 1px 0 rgba(232, 236, 241, 0.07);
 }
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.can-buy { border-color: rgba(255, 159, 28, 0.6); }
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-owned { border-color: var(--ok); }
@@ -1980,42 +2257,53 @@ h1.vb-title::after {
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable { opacity: 1; }
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable .vb-buy-art {
   opacity: 0.85;
-  filter: brightness(1.6) saturate(0.4) drop-shadow(0 3px 2px rgba(0, 0, 0, 0.8));
+  filter: brightness(var(--vb-art-light)) saturate(0.2) drop-shadow(0 3px 2px rgba(0, 0, 0, 0.8));
 }
-.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable .vb-buy-wname { color: var(--sub); }
-.vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-card-top, .vb-buy-wclass, .vb-buy-wstats) { display: none; }
-.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card-body { min-width: 0; width: 100%; margin: 0; padding: 5px 5px 0 42%; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable :is(.vb-buy-wname, .vb-buy-dmg-val) { color: #8a96a3; }
+/* The chosen row: what the confirm button acts on. */
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-inspected {
+  border-color: #fff;
+  box-shadow: inset 0 0 0 1px #fff, inset 0 0 16px rgba(255, 184, 77, 0.55);
+  background: linear-gradient(180deg, #4a3514, #241a0b);
+}
+.vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-card-top, .vb-buy-wstats, .vb-buy-owned-tag, .vb-buy-dmg-bar) { display: none; }
+/* Text sits on the bottom edge, so the damage line and the price share one line. */
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 1px 4px 2px 31%;
+}
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-art {
   display: block;
   position: absolute;
-  left: 1px;
-  top: 9px;
-  width: 55%;
-  height: calc(100% - 10px);
+  left: 2px;
+  top: 2px;
+  width: calc(31% - 4px);
+  height: calc(100% - 4px);
   object-fit: contain;
   /* The renders are lit for a bright backdrop; lift them off the dark row. */
-  filter: brightness(1.95) contrast(1.08) drop-shadow(0 3px 2px rgba(0, 0, 0, 0.8));
+  filter: brightness(var(--vb-art-light)) contrast(1.08) drop-shadow(0 3px 2px rgba(0, 0, 0, 0.8));
 }
-/* Narrow landscape rows leave the art less room beside long names. */
-@media (orientation: landscape) and (max-width: 760px) {
-  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-art { width: 45%; }
-}
-.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-wname {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+.vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-wname, .vb-buy-wclass) {
   overflow: hidden;
-  position: relative;
   margin: 0;
-  font-size: 11px;
-  line-height: 1.2;
-  letter-spacing: 0.04em;
-  text-align: right;
-  text-shadow: 0 1px 2px #000, 0 0 4px #000;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px #000;
 }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-wname { font-size: 11px; line-height: 1.2; letter-spacing: 0.02em; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-wclass { font-size: 9px; line-height: 1.25; letter-spacing: 0.04em; color: #9db0c6; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-dmg { display: flex; margin: 0; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-dmg-val { font: 700 9px/1.3 var(--font-mono); letter-spacing: 0; color: var(--txt); white-space: nowrap; }
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card-bottom { margin: 0; }
-/* The button is the whole card; its label (price / state) sits in the lower right corner. */
-.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-btn {
+/* The button is the whole row and only selects; its label (price / owned) sits lower right. */
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card .vb-buy-btn {
   position: absolute;
   inset: 0;
   display: flex;
@@ -2024,13 +2312,15 @@ h1.vb-title::after {
   width: 100%;
   height: 100%;
   margin: 0;
-  padding: 0 5px 5px;
+  padding: 0 4px 2px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10.5px;
+  line-height: 1.2;
   letter-spacing: 0;
   text-indent: 0;
+  text-shadow: 0 1px 2px #000;
   white-space: nowrap;
-  color: var(--amber-hi);
+  color: #9aa6b4;
   background: transparent;
   border: 0;
   box-shadow: none;
@@ -2038,9 +2328,148 @@ h1.vb-title::after {
   opacity: 1;
   touch-action: pan-y;
 }
-.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-btn[disabled] { color: #9aa6b4; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.can-buy .vb-buy-btn { color: var(--amber-hi); }
 .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-owned .vb-buy-btn { color: var(--ok); }
-.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-btn:not([disabled]):active { background: rgba(255, 159, 28, 0.22); }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card .vb-buy-btn:active { background: rgba(255, 159, 28, 0.2); }
+/* Narrow rows give the art up so class, damage and price never collide. */
+@container (max-width: 164px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-art { display: none; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card-body { padding-left: 5px; }
+}
+@container (max-width: 124px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-wname { font-size: 10px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-wclass, .vb-buy-dmg-val) { font-size: 8px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card .vb-buy-btn { font-size: 9.5px; }
+}
+
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  padding: 7px 8px 8px 9px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #182029, #0b0f15);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--amber);
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-name { overflow: hidden; font-size: 17px; white-space: nowrap; text-overflow: ellipsis; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-class { margin-top: -2px; font-size: 9px; letter-spacing: 0.08em; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stage { flex: 1 1 0; min-height: 0; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats { flex: 0 1 auto; min-height: 0; overflow-y: auto; align-content: start; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats :is(dt, dd) { padding: 1px 0; line-height: 1.25; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dt { padding-right: 6px; font-size: 9px; letter-spacing: 0.08em; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dd { font-size: 10px; letter-spacing: 0; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-health { flex: none; gap: 3px; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-kill { font-size: 9.5px; letter-spacing: 0.05em; line-height: 1.25; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-health .vb-buy-dmg-bar { height: 5px; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-status { display: none; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 52px;
+  margin: auto 0 0;
+  padding: 4px 6px;
+  font-family: var(--font-ui);
+  line-height: 1.15;
+  text-align: center;
+  text-transform: uppercase;
+  color: #131313;
+  background: var(--amber);
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 14px rgba(255, 159, 28, 0.25);
+  touch-action: manipulation;
+}
+.vb-buy-insp-confirm strong { font-size: 16px; font-weight: 800; letter-spacing: 0.07em; }
+.vb-buy-insp-confirm span { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm[data-tone="owned"] { color: #0c1a0b; background: var(--ok); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm:disabled { color: #c4ced9; background: #232c38; border-color: var(--line); box-shadow: none; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm:not(:disabled):active { filter: brightness(1.18); }
+
+@media (orientation: portrait) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-panel { max-height: 800px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* A fixed height: the rows above must not move when the chosen weapon has more stats. */
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-inspector {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 36%;
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'name art' 'class art' 'stats stats' 'health health' 'confirm confirm';
+    gap: 3px 8px;
+    height: 214px;
+    border-left-width: 1px;
+    border-top: 3px solid var(--amber);
+  }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-name { grid-area: name; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-class { grid-area: class; margin: 0; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stage { grid-area: art; height: 40px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats { grid-area: stats; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); column-gap: 0; }
+  /* Damage can read "43.2 OUT · 57.6 BACK": it takes the whole first line. */
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dt:first-of-type + dd { grid-column: span 3; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dt:nth-of-type(odd):not(:first-of-type) { padding-left: 9px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-health { grid-area: health; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm { grid-area: confirm; margin: 3px 0 0; }
+}
+/* Tablets have room for larger rows. */
+@media (min-width: 900px) and (min-height: 620px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-wname { font-size: 13px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-wclass, .vb-buy-dmg-val) { font-size: 11px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card .vb-buy-btn { padding: 0 6px 3px; font-size: 13px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card-body { justify-content: flex-end; padding-bottom: 3px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats :is(dt, dd) { padding: 4px 0; font-size: 12px; }
+}
+/* Short phones: the inspector drops its meter, never the confirm button. */
+@media (orientation: portrait) and (max-height: 700px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-grid { grid-auto-rows: minmax(34px, 1fr); gap: 4px; }
+  /* No class line here: the rows already name the class, the stats need the room. */
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-inspector {
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'name art' 'stats stats' 'health health' 'confirm confirm';
+    height: 190px;
+    padding-bottom: 6px;
+  }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-class { display: none; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stage { height: 22px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats :is(dt, dd) { padding: 0; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-health .vb-buy-dmg-bar { display: none; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm { min-height: 48px; margin: 0; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-wclass { font-size: 8.5px; line-height: 1.15; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-dmg-val { line-height: 1.15; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card .vb-buy-btn { font-size: 10px; line-height: 1.1; padding-bottom: 2px; }
+}
+@media (orientation: landscape) and (max-height: 380px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-header { margin-bottom: 5px; padding-bottom: 5px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-inspector { gap: 4px; padding-top: 5px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm { min-height: 48px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-grid { grid-auto-rows: minmax(38px, 1fr); gap: 4px; }
+}
+/* Very short landscape: all rows stay on screen. The rows already name the class, and a
+   picture this flat would only be a smudge. */
+@media (orientation: landscape) and (max-height: 340px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-header { margin-bottom: 3px; padding-bottom: 4px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-grid { grid-auto-rows: minmax(36px, 1fr); gap: 3px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-insp-class, .vb-buy-insp-stage) { display: none; }
+}
+/* 320 px phones: a smaller header keeps the countdown off the title, and the paired
+   stats keep to one line each. */
+@media (max-width: 340px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-header { gap: 5px; padding-left: 1px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-titles .vb-title { font-size: 15px; letter-spacing: 0.04em; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-meta-row { gap: 6px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-countdown { font-size: 20px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-credits-val { font-size: 15px; letter-spacing: 0; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dt { padding-right: 3px; font-size: 8px; letter-spacing: 0.02em; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dd { font-size: 9px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dt:nth-of-type(odd):not(:first-of-type) { padding-left: 5px; }
+}
 
 /* ---------- crosshair ---------- */
 

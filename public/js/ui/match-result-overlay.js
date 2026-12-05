@@ -13,7 +13,7 @@ function upper(value, fallback) {
   return String(value || fallback).toUpperCase();
 }
 
-/** Snapshot-driven final match presentation. It owns no timers or match state. */
+/** Snapshot-driven round and match result presentation. It owns no timers or match state. */
 export class MatchResultOverlay {
   constructor({ onContinue = () => false } = {}) {
     this.dom = {};
@@ -228,7 +228,11 @@ export class MatchResultOverlay {
     this.dom.meter.setAttribute('aria-valuenow', String(Math.round(approvalPercent)));
     this.dom.meter.setAttribute('aria-valuetext', this.dom.approvals.textContent);
     this.dom.threshold.textContent = `${thresholdPercent}%`;
-    this.dom.countdownHint.textContent = `${Math.round((continuation?.countdownMs ?? 5000) / 1000)}s countdown at ${thresholdPercent}%`;
+    // autoMs: the server is already counting down and a passed vote only skips the wait (S&D rounds).
+    const autoMs = continuation?.autoMs > 0 ? continuation.autoMs : null;
+    this.dom.countdownHint.textContent = autoMs
+      ? `${thresholdPercent}% approval skips the countdown`
+      : `${Math.round((continuation?.countdownMs ?? 5000) / 1000)}s countdown at ${thresholdPercent}%`;
     const now = Number.isFinite(serverNow) ? serverNow : Date.now();
     const remaining = Number.isFinite(match.phaseEndsAt)
       ? Math.max(0, (match.phaseEndsAt - now) / 1000)
@@ -236,14 +240,20 @@ export class MatchResultOverlay {
     this.dom.countdown.textContent = remaining === null
       ? 'WAITING FOR APPROVALS'
       : `NEXT ${roundOnly ? 'ROUND' : 'MATCH'} IN ${formatClock(remaining)}`;
+    // Share of the automatic countdown still left, drawn along the CONTINUE button.
+    this.dom.root.dataset.auto = String(!!autoMs);
+    this.dom.root.style.setProperty('--result-countdown',
+      autoMs && remaining !== null ? Math.min(1, remaining * 1000 / autoMs).toFixed(3) : '0');
     // A lone human has no vote to count: drop the quorum wording, keep the same continue rule.
     const solo = continuation?.eligible === 1 && !!selfId && !selfIsBot;
     this.dom.root.dataset.solo = String(solo);
     if (solo) {
       const next = roundOnly ? 'ROUND' : 'MATCH';
       const seconds = Math.round((continuation.countdownMs ?? 5000) / 1000);
-      this.dom.approvals.textContent = approved ? `NEXT ${next} CONFIRMED` : `CONTINUE WHEN YOU ARE READY`;
-      this.dom.countdownHint.textContent = `The next ${next.toLowerCase()} starts ${seconds}s after you continue`;
+      this.dom.approvals.textContent = approved ? `NEXT ${next} CONFIRMED`
+        : autoMs ? `NEXT ${next} STARTS AUTOMATICALLY` : `CONTINUE WHEN YOU ARE READY`;
+      this.dom.countdownHint.textContent = autoMs ? approved ? 'Countdown cut short' : 'Continue skips the countdown'
+        : `The next ${next.toLowerCase()} starts ${seconds}s after you continue`;
       if (remaining === null) this.dom.countdown.textContent = 'NO TIME LIMIT';
     }
 

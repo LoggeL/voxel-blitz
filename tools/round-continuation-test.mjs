@@ -87,7 +87,11 @@ for (const mode of ['duel', 'tdm', 'gungame', 'snd', 'bastion']) {
       const killer = engine.entities.get('human'); killer.kills = 4;
       engine.killPlayer(engine.entities.get('guest'), killer, 'rifle', false);
     } else if (mode === 'bastion') policy.finish(false, 'team');
-    else if (mode === 'snd') { policy._startLive(); policy._finishRound('alpha', 'elimination'); }
+    else if (mode === 'snd') {
+      // The deciding round: only round results between rounds continue on their own (below).
+      policy.scores.alpha = policy.rules.roundWins - 1;
+      policy._startLive(); policy._finishRound('alpha', 'elimination');
+    }
     else policy._finishMatch(mode === 'tdm' ? 'alpha' : 'human');
     const result = engine.mode.matchSnapshot();
     assert.equal(result.phase, 'post', mode);
@@ -107,6 +111,38 @@ for (const mode of ['duel', 'tdm', 'gungame', 'snd', 'bastion']) {
     assert.equal(engine.mode.phase, ['snd', 'bastion'].includes(mode) ? 'prep' : 'live', mode);
     assert.equal(engine.mode.matchSnapshot().continuation, undefined);
     assert.equal(engine.mode.approveContinuation('human', result.continuation.id), false);
+  } finally { engine.stop(); }
+}
+
+{
+  const engine = new GameEngine({ mode: 'snd' });
+  try {
+    engine.addClient('human', 'Human'); engine.addClient('guest', 'Guest');
+    const policy = engine.mode.policy, { roundResultMs, roundResultMinMs } = policy.rules;
+    let began;
+    const finishRound = () => {
+      began = engine.now; policy._startLive(); policy._finishRound('alpha', 'elimination');
+      return engine.mode.matchSnapshot();
+    };
+    const phaseAt = at => { engine.now = at; engine.mode.tick(); return engine.mode.phase; };
+
+    let result = finishRound();
+    assert.equal(result.phaseEndsAt, began + roundResultMs, 'an S&D round result counts down without a vote');
+    assert.equal(result.continuation.autoMs, roundResultMs);
+    assert.equal(phaseAt(began + roundResultMs - 1), 'post');
+    assert.equal(phaseAt(began + roundResultMs), 'prep');
+
+    result = finishRound();
+    assert.equal(engine.mode.approveContinuation('guest', result.continuation.id), true);
+    assert.equal(engine.mode.phaseEndsAt, began + roundResultMinMs, 'a passed vote skips, but the result is never a flash');
+    assert.equal(phaseAt(began + roundResultMinMs - 1), 'post');
+    assert.equal(phaseAt(began + roundResultMinMs), 'prep');
+
+    result = finishRound();
+    engine.now = began + 3000;
+    engine.mode.approveContinuation('human', result.continuation.id);
+    assert.equal(engine.mode.phaseEndsAt, engine.now, 'a later vote starts the next round at once');
+    assert.equal(phaseAt(engine.now), 'prep');
   } finally { engine.stop(); }
 }
 
@@ -164,4 +200,4 @@ try {
   client.isOpen = () => false;
   assert.equal(client.approveContinuation('round-token'), false);
 }
-console.log('Round continuation passed: thresholds, duplicate/stale/forged votes, joins/disconnects, frozen scores, all five modes, input and wire contract.');
+console.log('Round continuation passed: thresholds, duplicate/stale/forged votes, joins/disconnects, frozen scores, all five modes, S&D auto-continue, input and wire contract.');

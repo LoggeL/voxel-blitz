@@ -12,6 +12,7 @@ import { AIR, createMapState } from '../shared/worlddata.js';
 import { WEAPON_IDS } from '../shared/combatmath.js';
 import { raycastVoxels } from '../shared/raycast.js';
 import { PHYSICS } from '../shared/player-movement.js';
+import { MODE_RULES } from '../shared/modes.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FRAME_TIMEOUT_MS = 5_000;
@@ -1412,19 +1413,25 @@ async function runSndCitadel(port, depotBytes, signal) {
     signal,
   );
   const approvalId = roundEnd.match.continuation.id;
-  pass(roundEnd.match.phaseEndsAt === null && roundEnd.match.continuation.required === 2,
-    'three connected humans need two approvals before the countdown starts');
+  const resultEndsAt = roundEnd.match.phaseEndsAt;
+  // The wire rounds `now` to whole milliseconds; the deadline keeps the engine clock's fraction.
+  pass(resultEndsAt > roundEnd.now && resultEndsAt - roundEnd.now <= MODE_RULES.snd.roundResultMs + 1 &&
+    roundEnd.match.continuation.autoMs === MODE_RULES.snd.roundResultMs &&
+    roundEnd.match.continuation.required === 2,
+  'the S&D round result counts down on its own; skipping it takes two of three connected humans');
   const approvalMark = host.mark();
   host.send({ t: 'continue', roundId: approvalId });
   host.send({ t: 'continue', roundId: approvalId });
   const oneApproval = await nextTick(host, approvalMark,
     tick => tick.match?.continuation?.approved.length === 1, 'first round approval', signal);
-  pass(oneApproval.match.phaseEndsAt === null, 'duplicate host votes do not satisfy the quorum');
+  pass(oneApproval.match.phaseEndsAt === resultEndsAt, 'duplicate host votes do not satisfy the quorum');
   guest.send({ t: 'continue', roundId: approvalId });
+  // A vote after roundResultMinMs starts the next round before another post tick goes out.
   const approved = await nextTick(host, host.mark(),
-    tick => tick.match?.continuation?.approved.length === 2, 'second round approval', signal);
-  pass(approved.match.phaseEndsAt > approved.now && approved.match.phaseEndsAt - approved.now <= 5000,
-    'the dead guest approval starts the server countdown');
+    tick => tick.match?.continuation?.approved.length === 2 || tick.match?.phase === 'prep',
+    'second round approval', signal);
+  pass(approved.match.phase === 'prep' ? approved.now < resultEndsAt : approved.match.phaseEndsAt < resultEndsAt,
+    'the dead guest approval skips the rest of the countdown');
   const nextRoundFrame = await nextTickFrame(
     late,
     latePostFrame.seq,

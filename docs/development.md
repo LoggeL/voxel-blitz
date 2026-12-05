@@ -403,7 +403,7 @@ live phase.
 Search and Destroy assigns persistent `alpha`/`bravo` teams to attacker and
 defender roles and disables friendly fire. Roles swap after **6 completed
 rounds**; the first persistent team to **7 round wins** wins the match. Each
-round is **10000 ms prep**, **90000 ms live**, followed by the result approval phase. Players do
+round is **10000 ms prep**, **90000 ms live**, followed by the result screen (see below). Players do
 not respawn during a round; late joins during live spectate until the next
 round.
 
@@ -417,6 +417,15 @@ and restarts with five seconds once enough players approve. Results preserve
 players and scores from the round end even if someone leaves. The client sends
 `{t: "continue", roundId}` using the token in `match.continuation`; the server
 identifies the voter from the admitted socket and rejects old round tokens.
+
+S&D results **between rounds** do not wait for that vote. They continue on their
+own after **6000 ms** (`MODE_RULES.snd.roundResultMs`, sent as
+`match.continuation.autoMs`), shown as `NEXT ROUND IN` with the time left
+draining along **Continue**. The same 40% vote skips the rest of the countdown,
+at the earliest **1500 ms** after the round ended (`roundResultMinMs`), so a
+jump key on the focused button cannot make the result flash past. A vote that
+drops below quorum again restores the automatic deadline. The result of the
+deciding round (match won) waits for the vote as described above.
 
 One attacker carries the bomb. An attacker holds **E** inside A or B for
 **3000 ms** to plant. A defender holds **E** within 2 world units for **5000 ms**
@@ -451,6 +460,23 @@ owns and refills the weapon:
 
 Dead/new players begin the next round with the revolver. Round survivors retain
 their purchases and remaining ammunition. Weapons cannot fire during prep.
+
+The desktop armory shows all seventeen weapons at once as picture tiles in digit
+order (`1`-`9`, `0`; the rest by click or Tab + Enter) with price, short class and
+damage meter, plus an inspector for the hovered, focused or key-bought weapon
+(damage, headshot, fire rate, ammunition, reload, falloff, close-range hits to
+kill, and what a purchase leaves or still needs). The prep countdown at the top
+turns red for the last three seconds. Every number comes from the shared weapon
+rules (`public/js/ui/snd-armory.js`, `docs/design/wave-2026-12-05/hud-4-buymenu/`).
+
+On touch the same armory is one screen of rows (picture, name, short class,
+damage, price or `OWNED`) with that inspector beside them, below them in
+portrait. A row tap only selects; nothing is bought until the inspector's confirm
+button (`BUY`, `REFILL` or `EQUIP` with price and what is left) is tapped. One
+row tap arms it for one order: it is inert after opening and again after every
+purchase, because the server charges a repeat purchase in full even for a full
+weapon. Digit keys still buy at once
+(`docs/design/wave-2026-12-05/mobile-2-notes/`).
 
 ### Gun Game
 

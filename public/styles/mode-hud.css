@@ -366,6 +366,20 @@
 .vb-match-result-approve:focus-visible { outline: 2px solid var(--txt); outline-offset: 3px; }
 .vb-match-result-approve:disabled { background: #18291e; border-color: #6bbf78; color: #97dfa0; box-shadow: none; cursor: default; }
 .vb-match-result-countdown { color: #a8bac3; font-size: 10px; letter-spacing: .12em; line-height: 1.4; }
+/* Automatic countdown (S&D rounds): the time left drains along the button, the clock reads louder. */
+.vb-match-result[data-auto="true"] .vb-match-result-approve { position: relative; overflow: hidden; }
+.vb-match-result[data-auto="true"] .vb-match-result-approve::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: #171c1db3;
+  transform: scaleX(var(--result-countdown, 0)); transform-origin: left; transition: transform .1s linear;
+}
+.vb-match-result[data-auto="true"] .vb-match-result-approve:disabled::after { background: #97dfa0; }
+.vb-match-result[data-auto="true"] .vb-match-result-countdown { color: #e6eef2; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  .vb-match-result[data-auto="true"] .vb-match-result-approve::after { transition: none; }
+}
+@media (max-width: 700px), (max-height: 500px) {
+  .vb-match-result[data-auto="true"] .vb-match-result-countdown { font-size: 11px; }
+}
 @media (max-width: 700px) {
   .vb-match-result-panel { padding: 16px; }
   .vb-match-result-hero { grid-template-columns: minmax(0, 1fr) minmax(100px, .65fr); gap: 12px; margin: 0 0 16px; }

@@ -176,22 +176,45 @@ export const WEAPON_BUY_ORDER = Object.freeze([
   'minigun',
 ]);
 
+/** Short class names for the armory tiles; WEAPON_CLASSES holds the full line. */
+export const WEAPON_SHORT_CLASSES = Object.freeze({
+  revolver: 'SIDEARM',
+  smg: 'SUBMACHINE GUN',
+  shotgun: 'SHOTGUN',
+  bubble: 'BUBBLE LAUNCHER',
+  rifle: 'ASSAULT RIFLE',
+  doppler: 'BATTLE RIFLE',
+  lmg: 'MACHINE GUN',
+  selvedge: 'VOXEL STITCHER',
+  sniper: 'SNIPER RIFLE',
+  longarc: 'AUTO COILGUN',
+  glaive: 'DISC LAUNCHER',
+  lance: 'SIEGE LANCE',
+  rocket: 'ROCKET LAUNCHER',
+  mgl: 'GRENADE LAUNCHER',
+  flamethrower: 'FLAMETHROWER',
+  knife: 'PICKAXE',
+  minigun: 'MINIGUN',
+});
+
+const shownDamage = (value) => Number(combatDamage(value).toFixed(1));
+
 /**
- * Armory card stat line from the rules that resolve damage: a rocket and a
- * tap-fired SUDSBLASTER Soap Shot show their direct hit (impact plus full
- * splash), pellet weapons show per-pellet damage times the pellet count, melee weapons carry no ammunition fields, and the
- * RIPTIDE's returning discs show out/back leg damage and the disc count (there
- * is no reserve).
+ * Damage of one trigger pull at close range, from the rules that resolve it: a
+ * rocket and a tap-fired SUDSBLASTER Soap Shot count their direct hit (impact
+ * plus full splash), pellet weapons every pellet, the SELVEDGE its tag round
+ * and the RIPTIDE its outbound disc. `text` is the armory notation, `perShot`
+ * the health points removed when all of it lands on one body.
  */
-export function weaponCardStats(def) {
+export function weaponCardDamage(def) {
   if (def.stitch) {
-    const tag = Number(combatDamage(def.damage[0]).toFixed(1));
-    const pulse = Number(combatDamage(def.stitch.damage).toFixed(1));
-    return `TAG ${tag} · PULSE ${pulse} · ${def.stitch.maxSpan} m SPAN · ${def.magSize} PINS`;
+    return { text: `${shownDamage(def.damage[0])}`, perShot: combatDamage(def.damage[0]) };
   }
   if (def.glaive) {
-    const leg = (value) => Number(combatDamage(value).toFixed(1));
-    return `DMG ${leg(def.glaive.outDamage)}/${leg(def.glaive.backDamage)} · ${def.magSize || 0} DISCS · RETURNING`;
+    return {
+      text: `${shownDamage(def.glaive.outDamage)}/${shownDamage(def.glaive.backDamage)}`,
+      perShot: combatDamage(def.glaive.outDamage),
+    };
   }
   const close = Array.isArray(def.damage) ? def.damage[0] : (def.damage || 0);
   const soapShot = def.projectile === 'bubble' ? bubbleProfile(0) : null;
@@ -199,11 +222,25 @@ export function weaponCardStats(def) {
     : def.projectile === 'mgl' ? MGL_RULES.directDamage + MGL_RULES.splashDamage
       : soapShot ? soapShot.directDamage + soapShot.splashDamage
         : close;
-  const pellets = def.pellets > 1 ? `×${def.pellets}` : '';
+  const pellets = def.pellets > 1 ? def.pellets : 1;
+  return { text: `${shownDamage(base)}${pellets > 1 ? `×${pellets}` : ''}`, perShot: combatDamage(base) * pellets };
+}
+
+/**
+ * Armory card stat line: weaponCardDamage's notation, then fire rate and
+ * ammunition. Melee weapons carry no ammunition fields, and the RIPTIDE's
+ * returning discs show the disc count (there is no reserve).
+ */
+export function weaponCardStats(def) {
+  if (def.stitch) {
+    return `TAG ${weaponCardDamage(def).text} · PULSE ${shownDamage(def.stitch.damage)} · ${def.stitch.maxSpan} m SPAN · ${def.magSize} PINS`;
+  }
+  const damage = `DMG ${weaponCardDamage(def).text}`;
+  if (def.glaive) return `${damage} · ${def.magSize || 0} DISCS · RETURNING`;
   const rpm = def.rpm ? ` · ${def.rpm} RPM` : '';
-  if (def.mode === 'melee') return `DMG ${Number(combatDamage(base).toFixed(1))}${rpm}`;
+  if (def.mode === 'melee') return `${damage}${rpm}`;
   const spare = (def.spareRounds ?? def.spareMags) || 0;
-  return `DMG ${Number(combatDamage(base).toFixed(1))}${pellets}${rpm} · ${def.magSize || 0} RDS · ${spare} ${def.spareRounds != null ? 'SHELLS' : 'MAGS'}`;
+  return `${damage}${rpm} · ${def.magSize || 0} RDS · ${spare} ${def.spareRounds != null ? 'SHELLS' : 'MAGS'}`;
 }
 
 export const MODE_LABELS = Object.freeze({
