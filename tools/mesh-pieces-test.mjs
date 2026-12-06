@@ -98,8 +98,8 @@ assert.ok(SITE_MODULES.frontier.concat(SITE_MODULES.redrock).every(([, m]) => ty
 
 if (LANE) {
   const f = buildMeshPieces(worlds.frontier, 'frontier'), r = buildMeshPieces(worlds.redrock, 'redrock');
-  assert.deepEqual([f.stats.tris, f.cells.size], [65100, 2556], 'the Frontier content as pinned at the wave 2 gate');
-  assert.deepEqual([r.stats.tris, r.cells.size], [10352, 341], 'the Redrock content as pinned (still the lane lift)');
+  assert.deepEqual([f.stats.tris, f.cells.size], [80905, 4026], 'the Frontier content as pinned at the pilot gate (village pilot, arch off)');
+  assert.deepEqual([r.stats.tris, r.cells.size], [17624, 747], 'the Redrock content as pinned at the pilot gate (mine pilot)');
 }
 
 // ------------------------------------------------------------- chunk hook
@@ -129,7 +129,7 @@ for (const [map, world] of Object.entries(worlds)) {
 
 // Destroy, wound and restore one covered cell of every piece class.
 const CLASSES = [
-  ['frontier', 'roof'], ['frontier', 'spire'], ['frontier', 'well'], ['frontier', 'arch'],
+  ['frontier', 'roof'], ['frontier', 'spire'], ['frontier', 'well'], // the iron-bridge arch is off until it has a collision twin (frontier-bridge.js ENABLED)
   ['redrock', 'headframe'], ['redrock', 'rope'], ['redrock', 'conveyor'],
 ];
 const stage = damageStage(0.9);

@@ -47,6 +47,10 @@ export const GRAPHICS_PROFILES = Object.freeze({
   }),
 });
 
+/** Vehicle geometry (voxel-model/geometry-profile.js, plan D6): LOW and touch get coarser round parts and no skin. */
+export const VEHICLE_GEOMETRY = Object.freeze({ full: Object.freeze({ round: true, roundDetail: 'full', skin: true }),
+  low: Object.freeze({ round: true, roundDetail: 'low', skin: false }) });
+
 export function normalizeGraphicsQuality(value) {
   return GRAPHICS_TIERS.some(tier => tier.value === value) ? value : 'auto';
 }
@@ -94,6 +98,7 @@ export function resolveGraphicsProfile(value = preference, env = {}) {
     // courses and eaves only on High/Ultra; touch GPUs keep the plain planes. Pure geometry: no
     // shader program key, no light count, no draw call changes with it.
     meshPieces: env.touch && base.meshPieces ? 'planes' : base.meshPieces,
+    vehicleGeometry: tier === 'low' || env.touch ? VEHICLE_GEOMETRY.low : VEHICLE_GEOMETRY.full,
     msaa,
     hdr,
     bloomLevels: hdr ? base.bloomLevels : 0,

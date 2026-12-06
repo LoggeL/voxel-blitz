@@ -54,7 +54,8 @@ for (let i = 0; i < p.count; i++) {
   if (z < tip + 0.45) tipWidth = Math.max(tipWidth, x);
   else if (z > tip + 0.65 && z < -3.05) tubeWidth = Math.max(tubeWidth, x);
 }
-check(() => assert.ok(tipWidth > tubeWidth + 0.15, `muzzle brake (${tipWidth.toFixed(2)} vs ${tubeWidth.toFixed(2)})`));
+// Ratio, not a fixed margin: the round-parts gun (lathe brake, slimmer tube) and today's voxel gun both pass.
+check(() => assert.ok(tipWidth > tubeWidth * 1.5, `muzzle brake (${tipWidth.toFixed(2)} vs ${tubeWidth.toFixed(2)})`));
 
 // Running gear: 12 roadwheels and 2 x 28 cleats, instanced; belts animate per side.
 check(() => assert.equal(model.wheels[0].count, 12));

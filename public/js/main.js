@@ -369,6 +369,8 @@ class Game {
     });
     // Shadow programs are decided before any world material compiles (WorldView re-asserts it).
     this.renderer.shadowMap.enabled = profile.shadowMapSize > 0;
+    // Vehicle geometry is fixed at map load like the program keys (geometry-profile.js).
+    rt.setVehicleGeometryProfile?.(profile.vehicleGeometry);
     const key = JSON.stringify(profile);
     if (this.post && this._graphicsKey === key) return profile;
     this.post?.dispose();
@@ -898,6 +900,8 @@ class Game {
     this.selfRow = self;
     this.supplyAudio?.sync(self, { match, mapMeta: this.mapMeta, events: snapshot.events });
     this.vehicleView?.sync(snapshot.vehicles, players, self, { events: snapshot.events, snapSeq: snapshot.snapSeq });
+    // After the first spawn the hulls on the map mesh their wreck and fragment variants when idle.
+    if (self?.state === 'alive' && this.running && this.vehicleView && !this.vehicleView.prewarmStarted) this.vehicleView.prewarmGeometry();
     this.vehicleDestructionFX?.sync(snapshot.vehicles);
     // Conquest and Breakthrough carry bandages; every other mode the one full-heal medkit.
     if (this.player?.medkit) this.player.medkit.rules = medkitRulesFor(match?.mode);
@@ -2008,6 +2012,7 @@ window.__vb = {
       } : null,
       vehicles: game.net?.latestSnapshots?.at(-1)?.vehicles || [],
       vehicleDestruction: game.vehicleDestructionFX?.stats || null,
+      vehiclePrewarm: game.vehicleView?.prewarmStats ?? null,
       vehicleDrivers: [...(game.vehicleView?.items?.values() || [])].filter(item => item.driver).map(item => ({
         vehicleId: item.row?.id,
         playerId: item.driver.playerId,

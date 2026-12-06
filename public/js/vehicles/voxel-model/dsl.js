@@ -4,6 +4,12 @@
 // the hull rotates about its own ring. Each voxel stores a palette material
 // name and an optional fragment tag: tagged voxels render with the intact hull
 // and break away as their own voxel chunk when the hull is destroyed.
+// A part can also carry round primitives (`part.rounds`, round.js: lathe, tube, sweep, ...) that mesh
+// into the same geometry, and a surface skin mode (`part.skin('smooth' | 'bevel')`, skin.js); both
+// only take effect when the vehicle geometry profile allows them (geometry-profile.js).
+import { RoundSet } from './round.js';
+
+const SKIN_MODES = Object.freeze(['smooth', 'bevel']);
 
 export const VOXEL = 0.2;
 const HALF = 1 << 9;
@@ -28,7 +34,12 @@ export class VoxelPart {
     this.cells = new Map();
     // priority: { [tag]: number } orders break-away pieces; breaks: instanced copies hide on wreck.
     this.userData = { priority: {}, breaks: false };
+    // Round primitives (created on first use of `rounds`).
+    this.round = null;
   }
+
+  /** Round primitives of this part (lathe, tube, sweep, prism, box, sphere, torus, disc; round.js). */
+  get rounds() { return this.round ??= new RoundSet(); }
 
   get size() { return this.cells.size; }
 
@@ -183,8 +194,17 @@ export class VoxelPart {
   /**
    * Paint only the exposed outer layer of a box (decals, stripes, roundels);
    * `where(material, tag)` filters which voxels take the paint.
+   * Called as `skin(mode, { clamp, sigma, ... })` instead it sets the part's surface skin mode
+   * ('smooth' | 'bevel' | false) in `userData.skin` (meshed only when the profile allows it).
    */
   skin(min, max, material, { normal = null, where = null } = {}) {
+    // `part.skin(mode, options)`: surface skin of the whole part ('smooth' | 'bevel'; false/null = off).
+    if (!Array.isArray(min)) {
+      // Stored as given; the mesher fills the mode's defaults (skin.js skinSpec). No import of skin.js
+      // here: it imports this module.
+      this.userData.skin = SKIN_MODES.includes(min) ? Object.freeze({ ...(max || {}), mode: min }) : null;
+      return this;
+    }
     const [x0, y0, z0] = this.cells3(min), [x1, y1, z1] = this.cells3(max);
     for (const [k, voxel] of this.cells) {
       const [x, y, z] = unkey(k);
@@ -257,6 +277,7 @@ export class VoxelPart {
   tags() {
     const tags = new Set();
     for (const voxel of this.cells.values()) if (voxel.tag) tags.add(voxel.tag);
+    for (const tag of this.round?.tags() ?? []) tags.add(tag);
     return [...tags];
   }
 }

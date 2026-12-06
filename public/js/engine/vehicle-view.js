@@ -20,6 +20,7 @@ import { hasCockpitOverlay, makeCockpitOverlay } from '../vehicles/cockpit-overl
 import { createVehicleFragments, fragmentMaterial } from '../vehicles/vehicle-fragments.js';
 import { addFrontFaces, createVehicleMaterial, createVehicleGlassMaterial, createRotorBlurMaterial, setVehicleMaterialState } from '../vehicles/voxel-model/material.js';
 import { canonicalMountKey, isAircraftType, rowMaxHp, mountIndex, TITAN_TYPES, isWalkerType } from '../vehicles/voxel-model/anchors.js';
+import { prewarmVehicleGeometry, prioritize as prioritizePrewarm, vehiclePrewarmStats } from '../vehicles/voxel-model/prewarm.js';
 
 // Titanfall walkers (docs/titanfall.md §7): the lazily loaded titanfall client installs its
 // presentation `{ createModel(type, options), update(item, row, dt) }` here
@@ -76,6 +77,7 @@ export const VEHICLE_VIEW = Object.freeze({
   // hidden tab) can never be presented, so the hull turns into a wreck then.
   destructionHorizon: 32,
   insideGlassOpacity: 0.07, // canopy glass seen from the local first-person seat
+  prewarmPriorityHp: 0.3,   // below this hp ratio a hull's wreck and fragments are prebuilt first
 });
 
 const destructionEvent = event => event?.kind === 'vehicle_destroyed' || (event?.kind === 'explosion' && event.type === 'vehicle');
@@ -147,6 +149,55 @@ export class VehicleView {
     this._quaternion = new THREE.Quaternion(); this._cameraRotation = new THREE.Quaternion();
     this._direction = new THREE.Vector3(); this._vector = new THREE.Vector3();
     this._warmup = this._createWarmup();
+    /** Idle geometry prebuild (prewarmGeometry): types handed to it, its promise, last stats or error. */
+    this._prewarm = { types: new Set(), promise: null, runs: 0, finished: new Set(), error: null };
+  }
+
+  /**
+   * Prebuild the geometry (intact for every team, then wreck, then fragment variants) of `types`,
+   * by default the kinds of the hulls on the map, when the page is idle (prewarm.js, plan D4).
+   * main.js calls it after the first spawn; hulls of a new kind join the running prebuild.
+   * Walkers are left to their own presentation. Never throws: a failing prebuild leaves today's
+   * synchronous build at destruction time.
+   */
+  prewarmGeometry(types = null, options = {}) {
+    if (this._disposed) return null;
+    const state = this._prewarm;
+    const wanted = (types ?? [...this.items.values()].map(item => item.kind))
+      .filter(kind => typeof kind === 'string' && !isWalkerType(kind) && Object.hasOwn(modelFactories, kind));
+    for (const kind of wanted) state.types.add(kind);
+    state.runs++;
+    const promise = prewarmVehicleGeometry([...new Set(wanted)], {
+      factories: modelFactories,
+      modelFor: (kind, team) => { for (const item of this.items.values()) if (item.kind === kind && item.team === team) return item.model; return null; },
+      isActive: () => !this._disposed,
+      ...options,
+    }).then(stats => { if (stats) state.finished.add(stats); return stats; },
+      error => { state.error = error; console.warn('vehicle-view: geometry prebuild failed', error); return null; });
+    state.promise = promise;
+    return promise;
+  }
+
+  /** True once prewarmGeometry ran in this view (one view per match). */
+  get prewarmStarted() { return this._prewarm.runs > 0; }
+
+  /**
+   * Prebuild progress for tests and window.__vb.stats (null before it started): the latest job's
+   * stats (live while it runs), plus `jobs` and `total` over this view's finished jobs (a kind that
+   * shows up after the first job finished runs a small job of its own).
+   */
+  get prewarmStats() {
+    const state = this._prewarm;
+    if (!state.runs) return null;
+    const finished = [...state.finished];
+    const total = { built: 0, units: 0, slices: 0, workMs: 0, maxSliceMs: 0, maxUnitMs: 0 };
+    for (const stats of finished) {
+      for (const key of ['built', 'units', 'slices', 'workMs']) total[key] += stats[key] || 0;
+      total.maxSliceMs = Math.max(total.maxSliceMs, stats.maxSliceMs || 0);
+      total.maxUnitMs = Math.max(total.maxUnitMs, stats.maxUnitMs || 0);
+    }
+    return { ...(vehiclePrewarmStats() || finished.at(-1) || {}), runs: state.runs, jobs: finished.length, total,
+      types: [...state.types], error: state.error ? String(state.error?.message || state.error) : null };
   }
 
   /** The group to register with worldview.addCharacterRoots (voxel lighting). */
@@ -212,6 +263,8 @@ export class VehicleView {
         item = this.create(row.kind, teamKey(row.team));
         item.id = id;
         this.items.set(id, item); this.group.add(item.root);
+        // A kind that appears after the prebuild started (a deployed mortar) joins it.
+        if (this._prewarm.runs && !this._prewarm.types.has(item.kind)) this.prewarmGeometry([item.kind]);
         item.root.position.set(row.x, row.y, row.z);
         item.root.rotation.set(aircraft ? row.pitch : 0, row.yaw, aircraft ? row.roll : 0, 'YXZ');
       }
@@ -327,6 +380,10 @@ export class VehicleView {
     item.lampLevel = wreck ? 0 : engine ? 1 : 0.18;
     setVehicleMaterialState(item.materials.material, { soot, lamps: item.lampLevel });
     item.ratio = ratio;
+    // A badly hit hull meshes its wreck and fragments next, ahead of the rest of the prebuild.
+    if (!wreck && ratio < VEHICLE_VIEW.prewarmPriorityHp) {
+      if (!item.prewarmPriority && this._prewarm.runs) { item.prewarmPriority = true; prioritizePrewarm(item.kind, item.team); }
+    } else if (!wreck) item.prewarmPriority = false;
     item.status = status;
     item.occupied = occupied;
     // A ground wreck slumps onto its burst left side: the right wheels or

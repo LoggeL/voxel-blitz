@@ -6,6 +6,11 @@ import { ModelKit } from '../voxel-model/assemble.js';
 import { VOXEL, VoxelPart } from '../voxel-model/dsl.js';
 import { createVehicleMaterial, createVehicleGlassMaterial, createRotorBlurMaterial } from '../voxel-model/material.js';
 import { modelSeats, mountAnchors } from '../voxel-model/anchors.js';
+import { vehicleGeometryKey } from '../voxel-model/geometry-profile.js';
+
+// Models branch on the geometry profile while they author their blueprint:
+// `const geo = vehicleGeometryProfile(type); if (geo.round) { ...round parts } else { ...today's voxels }`.
+export { vehicleGeometryProfile } from '../voxel-model/geometry-profile.js';
 
 const AXIS = Object.freeze({ x: 0, y: 1, z: 2 });
 
@@ -58,16 +63,20 @@ export function vehicleMaterials(options = {}) {
   };
 }
 
-/** Lazily built, team-independent voxel parts per type. */
+/**
+ * Lazily built, team-independent voxel parts per type and geometry profile (a blueprint authored
+ * under one profile never serves another: the key carries vehicleGeometryKey(type)).
+ */
 const blueprints = new Map();
 export function blueprint(type, build) {
-  let parts = blueprints.get(type);
-  if (!parts) { parts = build(); blueprints.set(type, parts); }
+  const key = `${type}|${vehicleGeometryKey(type)}`;
+  let parts = blueprints.get(key);
+  if (!parts) { parts = build(); blueprints.set(key, parts); }
   return parts;
 }
 /** Forget the blueprints of the types `matchType(type)` accepts (titanfall on leaving the match). */
 export function forgetBlueprints(matchType) {
-  for (const type of [...blueprints.keys()]) if (matchType(type)) blueprints.delete(type);
+  for (const key of [...blueprints.keys()]) if (matchType(key.slice(0, key.lastIndexOf('|')))) blueprints.delete(key);
 }
 export const blueprintCount = () => blueprints.size;
 

@@ -2,7 +2,8 @@ import * as THREE from '../../vendor/three.module.js';
 import { VoxelPart } from '../voxel-model/dsl.js';
 import { VEHICLE_DEFS } from '../../../../shared/vehicle-defs.js';
 import { TANK_TURRET_PIVOT } from '../voxel-model/anchors.js';
-import { blueprint, createKit, buildSeatAnchors, buildMounts, lightAnchor, finishModel } from './common.js';
+import { blueprint, createKit, buildSeatAnchors, buildMounts, lightAnchor, finishModel, vehicleGeometryProfile } from './common.js';
+import { barrel as roundBarrel, lamp, roadWheel, sprocket, whip } from './round-parts.js';
 
 /** Outer belt outline in (z, y), shared by the voxel belt and the moving cleats. */
 export const TANK_TRACK_PATH = Object.freeze([[-2.2, 0], [2.2, 0], [2.6, 0.45], [2.45, 0.95], [-2.45, 0.95], [-2.6, 0.5]]);
@@ -11,9 +12,15 @@ const ROADWHEEL_Z = Object.freeze([-1.75, -1.05, -0.35, 0.35, 1.05, 1.75]);
 const CLEATS_PER_SIDE = 28;
 
 const CAMO = material => material === 'paint' || material === 'panel';
+// Skin of hull and turret with round parts on (see buildParts).
+const TANK_SKIN = Object.freeze({ clamp: 0.5, sigma: 0.6 });
 
 // Hull-frame boxes snap to the 0.2 m grid: symmetric pairs use even tenths.
+// With the geometry profile's round parts (plan P-TANK) the pixel hardware becomes real round
+// hardware (lathed gun, road wheels, toothed sprocket, cupola, discharger tubes, whips, lamps) and
+// the hull and turret get the bevel skin; `round: false` (`?vehgeo=0`) builds today's voxels.
 function buildParts() {
+  const geo = vehicleGeometryProfile('tank');
   const main = VEHICLE_DEFS.tank.mounts.main, rws = VEHICLE_DEFS.tank.mounts.rws, coax = VEHICLE_DEFS.tank.mounts.coax;
   // Running gear: belts, drive sprocket and idler stay on the ground frame (no
   // suspension bob). They stay on the wreck, which rests on its belts.
@@ -23,6 +30,11 @@ function buildParts() {
     running.prism('x', TANK_TRACK_PATH, [x0, x1], 'track', { shell: 0.15, tag });
     // Drive sprocket at the rear and idler at the front, inside the belt loop.
     for (const z of [-2.3, 2.3]) {
+      if (geo.round) {
+        // Lathed idler (front) and a toothed drive sprocket (rear), both with a domed hub.
+        sprocket(running.rounds, [side * 1.3, 0.5, z], { radius: 0.31, teeth: z > 0 ? 10 : 0, tag });
+        continue;
+      }
       running.cyl([side * 1.3, 0.5, z], 0.32, 0.4, 'x', 'gunmetal', { tag });
       running.cyl([side * 1.3, 0.5, z], 0.12, 0.6, 'x', 'dark', { tag });
     }
@@ -45,16 +57,25 @@ function buildParts() {
     const x0 = side < 0 ? -1.8 : 1.6, x1 = side < 0 ? -1.6 : 1.8;
     hull.box([x0, 0.8, -2.2], [x1, 1.4, 2.4], 'paint', { tag });
     hull.wedge([x0, 0.6, -2.6], [x1, 1.4, -2.2], 'panel', { along: 'z', slope: 'y', from: 0.5, to: 1, anchor: 1, tag });
-    for (const z of [-1.4, -0.2, 1.0]) hull.carve([x0, 0.8, z], [x1, 1.0, z + 0.2]);
+    // Panel joints along the bottom edge: notches today; dark joints with the skin (a skinned notch turns into a sawtooth).
+    for (const z of [-1.4, -0.2, 1.0]) {
+      if (geo.round) hull.paint([x0, 0.8, z], [x1, 1.0, z + 0.2], 'dark');
+      else hull.carve([x0, 0.8, z], [x1, 1.0, z + 0.2]);
+    }
     hull.skin([x0, 1.2, -2.6], [x1, 1.4, 2.4], 'panel', { normal: [side, 0, 0], where: CAMO });
     // Stowage bins on the sponson tops, aft of the turret ring.
     hull.box([side < 0 ? -1.6 : 1.2, 1.6, 0.6], [side < 0 ? -1.2 : 1.6, 1.8, 2.2], 'canvas', { tag: side < 0 ? 'tools-left' : 'tools-right' });
     // Exhaust grilles and tail lamps on the rear plate.
     hull.box([side < 0 ? -1.4 : 1.0, 1.0, 2.8], [side < 0 ? -1.0 : 1.4, 1.4, 3.0], 'exhaust');
-    hull.box([side < 0 ? -1.6 : 1.4, 1.2, 2.8], [side < 0 ? -1.4 : 1.6, 1.4, 3.0], 'tail');
+    if (geo.round) {
+      // Round tail lamp in a short can set into the rear plate (a lone skinned voxel lamp turns into a spike).
+      hull.rounds.tube({ points: [[side * 1.5, 1.3, 2.7], [side * 1.5, 1.3, 2.93]], r: 0.085, seg: 8, material: 'dark' });
+      lamp(hull.rounds, [side * 1.5, 1.3, 2.92], { dir: 1, r: 0.07, lens: 'tail', seg: 10 });
+    } else hull.box([side < 0 ? -1.6 : 1.4, 1.2, 2.8], [side < 0 ? -1.4 : 1.6, 1.4, 3.0], 'tail');
     // Headlights in boxed guards at the glacis corners, tow hooks fore and aft.
     hull.box([side < 0 ? -1.6 : 1.2, 1.2, -2.6], [side < 0 ? -1.2 : 1.6, 1.4, -2.4], 'dark');
-    hull.box([side < 0 ? -1.4 : 1.2, 1.2, -2.8], [side < 0 ? -1.2 : 1.4, 1.4, -2.6], 'head');
+    hull.box([side < 0 ? -1.4 : 1.2, 1.2, -2.8], [side < 0 ? -1.2 : 1.4, 1.4, -2.6], geo.round ? 'dark' : 'head');
+    if (geo.round) lamp(hull.rounds, [side * 1.3, 1.3, -2.8], { r: 0.085 });
     hull.box([side < 0 ? -1.6 : 1.4, 1.2, -2.8], [side < 0 ? -1.4 : 1.6, 1.4, -2.6], 'dark');
     hull.box([side < 0 ? -0.8 : 0.6, 0.4, -2.8], [side < 0 ? -0.6 : 0.8, 0.6, -2.6], 'dark');
     hull.box([side < 0 ? -0.8 : 0.6, 0.6, 2.8], [side < 0 ? -0.6 : 0.8, 0.8, 3.0], 'dark');
@@ -75,6 +96,11 @@ function buildParts() {
   }
   hull.skin([-1.6, 1.0, 2.6], [1.6, 1.4, 2.8], 'recog', { normal: [0, 0, 1], where: CAMO });
   hull.userData.priority = { 'skirt-left': 55, 'stowage-rear': 40, 'tools-left': 30, 'tools-right': 30 };
+  // Bevel skin (plan D3) with a wider clamp (0.5 voxel) and a tighter normal blur: the one-voxel stairs
+  // of the glacis, nose and turret cheeks land on their plane (real sloped plates) while the crease
+  // test keeps box edges hard. The default 3 cm bevel left those stairs as ripples; 'smooth' turned the
+  // turret into a pillow (P-TANK captures, _meta/shots/veh-tank).
+  if (geo.round) hull.skin('bevel', TANK_SKIN);
 
   // Turret: low, wide hull with arrow-head add-on cheeks either side of a
   // recessed mantlet, a rear bustle and stowage basket.
@@ -94,12 +120,26 @@ function buildParts() {
   turret.box([-1.0, 2.0, 2.0], [1.0, 2.2, 2.2], 'canvas', { tag: 'turret' });
   // Commander hatch: an open ring the exposed commander stands in.
   turret.carve([0.4, 2.2, 0.2], [0.8, 2.6, 0.6]);
-  turret.box([0.2, 2.6, 0.6], [1.0, 2.8, 0.8], 'panel', { tag: 'turret' });
-  turret.box([0.2, 2.6, 0.0], [0.4, 2.8, 0.8], 'dark', { tag: 'turret' });
-  // Loader hatch and the gunner's primary sight with its dark window.
-  turret.box([-1.0, 2.6, 0.2], [-0.4, 2.8, 0.8], 'panel', { tag: 'turret' });
-  turret.box([-1.0, 2.6, -1.0], [-0.6, 3.0, -0.4], 'panel', { tag: 'turret' });
-  turret.box([-1.0, 2.8, -1.2], [-0.6, 3.0, -1.0], 'dark', { tag: 'turret' });
+  const tag = 'turret';
+  if (geo.round) {
+    // Round commander's cupola with its lid lying open on the roof (standing up it filled the
+    // commander's first-person view), a domed loader hatch and a bevelled sight head.
+    const tr = turret.rounds;
+    tr.lathe({ at: [0.6, 2.6, 0.4], axis: 'y', seg: 16, tag, material: 'panel', profile: [[0, 0.36, 0.8], [0.1, 0.36, 1], [0.15, 0.31, 1], [0.15, 0.23, 1, 'dark'], [0.0, 0.23, 0.6, 'dark']] });
+    // The lid lies folded inboard (folded back it covered the air recognition panel on the bustle roof).
+    tr.lathe({ at: [-0.03, 2.6, 0.4], axis: 'y', seg: 16, tag, material: 'panel', profile: [[0, 0.29], [0.05, 0.29], [0.07, 0.25], [0.07, 0]] });
+    tr.lathe({ at: [-0.7, 2.6, 0.5], axis: 'y', seg: 16, tag, material: 'panel', profile: [[0, 0.31, 0.8], [0.08, 0.31], [0.12, 0.25], [0.14, 0.1], [0.14, 0]] });
+    tr.box({ min: [-0.98, 2.6, -1.0], max: [-0.62, 2.98, -0.42], bevel: 0.05, material: 'panel', tag });
+    tr.box({ min: [-0.98, 2.76, -1.18], max: [-0.62, 2.98, -0.98], bevel: 0.03, axis: 'z', material: 'dark', tag });
+    tr.box({ min: [-0.93, 2.8, -1.2], max: [-0.67, 2.94, -1.18], bevel: 0, axis: 'z', material: 'steel', tag });
+  } else {
+    turret.box([0.2, 2.6, 0.6], [1.0, 2.8, 0.8], 'panel', { tag: 'turret' });
+    turret.box([0.2, 2.6, 0.0], [0.4, 2.8, 0.8], 'dark', { tag: 'turret' });
+    // Loader hatch and the gunner's primary sight with its dark window.
+    turret.box([-1.0, 2.6, 0.2], [-0.4, 2.8, 0.8], 'panel', { tag: 'turret' });
+    turret.box([-1.0, 2.6, -1.0], [-0.6, 3.0, -0.4], 'panel', { tag: 'turret' });
+    turret.box([-1.0, 2.8, -1.2], [-0.6, 3.0, -1.0], 'dark', { tag: 'turret' });
+  }
   for (const side of [-1, 1]) {
     // Smoke launcher bank: three stepped tubes at each front corner with dark
     // mouths facing forward (the smoke pop emits from them).
@@ -107,6 +147,14 @@ function buildParts() {
     turret.box([x0, 1.8, -0.8], [x1, 2.4, -0.2], 'panel', { tag: 'turret' });
     for (let i = 0; i < 3; i++) {
       const y = 1.8 + i * 0.2, z = -1.2 + (i % 2) * 0.2;
+      if (geo.round) {
+        // Discharger tubes canted out and up, dark mouths.
+        const xc = (x0 + x1) / 2, yc = 1.92 + i * 0.18, a = [xc, yc, -0.78], b = [xc + side * 0.05, yc + 0.07, -1.18 + (i % 2) * 0.1];
+        turret.rounds.tube({ points: [a, b], r: 0.07, seg: 10, material: 'gunmetal', tag });
+        const d = b.map((n, k) => n - a[k]), l = Math.hypot(...d);
+        turret.rounds.disc({ at: b.map((n, k) => n + d[k] / l * 0.003), normal: d.map(n => n / l), r: 0.052, seg: 10, material: 'exhaust', tag });
+        continue;
+      }
       turret.box([x0, y, z + 0.2], [x1, y + 0.2, -0.8], 'gunmetal', { tag: 'turret' });
       turret.box([x0, y, z], [x1, y + 0.2, z + 0.2], 'dark', { tag: 'turret' });
     }
@@ -114,21 +162,33 @@ function buildParts() {
     turret.box([x0, 1.8, 0.4], [x1, 2.2, 1.6], 'canvas', { tag: side < 0 ? 'stowage-left' : 'stowage-right' });
     // Recognition band round the turret flanks, roundel on the stowage box.
     turret.skin([side < 0 ? -1.8 : 0.4, 1.8, -2.4], [side < 0 ? -0.4 : 1.8, 2.2, 2.0], 'recog', { normal: [side, 0, 0], where: CAMO });
+    // With the skin the cheek stairs become one sloped plate: the band covers their front steps too, so it
+    // runs on as a band instead of breaking into stripes.
+    if (geo.round) turret.skin([side < 0 ? -1.4 : 0.4, 1.8, -2.4], [side < 0 ? -0.4 : 1.4, 2.2, -0.8], 'recog', { normal: [0, 0, -1], where: CAMO });
     turret.roundel([side * 1.6, 2.0, 1.0], 0.3, [side, 0, 0], { depth: 0.2 });
     // Antenna whips at the rear corners.
-    for (let y = 2.4; y < 3.4; y += 0.2) turret.box([side < 0 ? -1.0 : 0.8, y, 1.8], [side < 0 ? -0.8 : 1.0, y + 0.2, 2.0], 'dark', { tag: 'turret' });
+    // A little thicker than the kit default (2 / 0.7 cm): the whips stay a continuous line at 60 m.
+    if (geo.round) whip(turret.rounds, [side * 0.9, 2.4, 1.9], 1.45, { tag, lean: [side * 0.04, 0.1], r: [0.028, 0.012] });
+    else for (let y = 2.4; y < 3.4; y += 0.2) turret.box([side < 0 ? -1.0 : 0.8, y, 1.8], [side < 0 ? -0.8 : 1.0, y + 0.2, 2.0], 'dark', { tag: 'turret' });
   }
   // Air recognition: the band runs on round the bustle and a roof panel carries the roundel.
   turret.skin([-1.2, 1.8, 1.8], [1.2, 2.2, 2.0], 'recog', { normal: [0, 0, 1], where: CAMO });
   turret.skin([-1.2, 2.4, 0.8], [1.2, 2.6, 1.6], 'recog', { normal: [0, 1, 0], where: CAMO });
   turret.roundel([-0.5, 2.6, 1.2], 0.36, [0, 1, 0], { depth: 0.2 });
   turret.userData.priority = { turret: 110, 'stowage-left': 45, 'stowage-right': 45 };
+  if (geo.round) turret.skin('bevel', TANK_SKIN);
 
   // Gun cradle: mantlet and coax port; pitches about the main pivot.
   const gunPivot = main.pivot;
   const gun = new VoxelPart('tank-gun', { pivot: gunPivot, grid: [0.1, gunPivot[1] - 0.1, 0] });
-  gun.box([-0.3, gunPivot[1] - 0.3, -1.8], [0.3, gunPivot[1] + 0.3, -1.0], 'panel', { tag: 'gun' });
-  gun.box([coax.pivot[0] - 0.1, coax.pivot[1] - 0.1, -2.4], [coax.pivot[0] + 0.1, coax.pivot[1] + 0.1, -1.6], 'gunmetal', { tag: 'gun' });
+  if (geo.round) {
+    // Bevelled mantlet (never skinned) and a round coax barrel.
+    gun.rounds.box({ min: [-0.32, gunPivot[1] - 0.3, -1.82], max: [0.32, gunPivot[1] + 0.3, -1.0], bevel: 0.08, axis: 'z', material: 'panel', tag: 'gun' });
+    roundBarrel(gun.rounds, [coax.pivot[0], coax.pivot[1], -1.6], [[0, 0.05], [0.12, 0.05], [0.14, 0.03], [0.8, 0.03]], { tag: 'gun', seg: 8 });
+  } else {
+    gun.box([-0.3, gunPivot[1] - 0.3, -1.8], [0.3, gunPivot[1] + 0.3, -1.0], 'panel', { tag: 'gun' });
+    gun.box([coax.pivot[0] - 0.1, coax.pivot[1] - 0.1, -2.4], [coax.pivot[0] + 0.1, coax.pivot[1] + 0.1, -1.6], 'gunmetal', { tag: 'gun' });
+  }
   gun.userData.priority = { gun: 90 };
 
   // Barrel: a 0.4 m tube centred on the pivot with a thermal collar, a fume
@@ -140,13 +200,28 @@ function buildParts() {
     barrel.box([-0.4, y - 0.2, z0], [0.4, y + 0.2, z1], material, { tag: 'barrel' });
     barrel.box([-0.2, y - 0.4, z0], [0.2, y + 0.4, z1], material, { tag: 'barrel' });
   };
-  barrel.box([-0.2, y - 0.2, tip + 0.4], [0.2, y + 0.2, -1.6], 'paint', { tag: 'barrel' });
-  sleeve(-2.2, -1.8, 'panel');
-  sleeve(-3.0, -2.4, 'paint');
-  barrel.box([-0.4, y - 0.2, tip], [0.4, y + 0.2, tip + 0.6], 'panel', { tag: 'barrel' });
-  barrel.carve([-0.4, y - 0.2, tip + 0.2], [-0.2, y + 0.2, tip + 0.4]);
-  barrel.carve([0.2, y - 0.2, tip + 0.2], [0.4, y + 0.2, tip + 0.4]);
-  barrel.paint([-0.2, y - 0.2, tip], [0.2, y + 0.2, tip + 0.2], 'exhaust');
+  if (geo.round) {
+    // Lathed gun tube (no voxel cells: the turret toss carries the lathe): thermal sleeve, a smooth
+    // fume-extractor bulge, a slight taper (stations every ~0.3 m so the camo still breaks up along
+    // it), a two-baffle muzzle brake and a dark bore.
+    const t0 = 1.55, T = -tip - t0;
+    const taper = [];
+    for (let t = 1.75; t < T - 0.5; t += 0.3) taper.push([t, 0.125 - (t - 1.46) * 0.015, 'paint']);
+    roundBarrel(barrel.rounds, [0, y, -t0], [[0, 0.15, 'paint'], [0.25, 0.15, 'paint'], [0.26, 0.185, 'panel'], [0.62, 0.185, 'panel'], [0.64, 0.135, 'paint'],
+      [0.82, 0.135, 'paint'], [0.92, 0.195, 'panel'], [1.36, 0.195, 'panel'], [1.46, 0.125, 'paint'], ...taper, [T - 0.5, 0.1, 'gunmetal'], [T, 0.1, 'gunmetal']],
+    { tag: 'barrel', seg: 14, bore: 0.62 });
+    for (const [z0, z1] of [[tip + 0.03, tip + 0.18], [tip + 0.32, tip + 0.48]]) {
+      barrel.rounds.box({ min: [-0.21, y - 0.14, z0], max: [0.21, y + 0.14, z1], bevel: 0.035, axis: 'z', material: 'panel', tag: 'barrel' });
+    }
+  } else {
+    barrel.box([-0.2, y - 0.2, tip + 0.4], [0.2, y + 0.2, -1.6], 'paint', { tag: 'barrel' });
+    sleeve(-2.2, -1.8, 'panel');
+    sleeve(-3.0, -2.4, 'paint');
+    barrel.box([-0.4, y - 0.2, tip], [0.4, y + 0.2, tip + 0.6], 'panel', { tag: 'barrel' });
+    barrel.carve([-0.4, y - 0.2, tip + 0.2], [-0.2, y + 0.2, tip + 0.4]);
+    barrel.carve([0.2, y - 0.2, tip + 0.2], [0.4, y + 0.2, tip + 0.4]);
+    barrel.paint([-0.2, y - 0.2, tip], [0.2, y + 0.2, tip + 0.2], 'exhaust');
+  }
   barrel.userData.priority = { barrel: 120 };
 
   // Remote weapon station: base ring (yaw) and the HMG cradle with its
@@ -158,8 +233,12 @@ function buildParts() {
   const rwsGun = new VoxelPart('tank-rws-gun', { pivot: rws.pivot, grid: [rws.pivot[0] - 0.1, rws.pivot[1] - 0.1, rws.pivot[2]] });
   const [rx, ry, rz] = rws.pivot;
   rwsGun.box([rx - 0.1, ry - 0.1, rz - 0.4], [rx + 0.1, ry + 0.1, rz + 0.2], 'dark', { tag: 'rws' });
-  rwsGun.box([rx - 0.1, ry - 0.1, rz - rws.muzzle + 0.2], [rx + 0.1, ry + 0.1, rz - 0.4], 'gunmetal', { tag: 'rws' });
-  rwsGun.box([rx - 0.1, ry - 0.1, rz - rws.muzzle], [rx + 0.1, ry + 0.1, rz - rws.muzzle + 0.2], 'dark', { tag: 'rws' });
+  if (geo.round) {
+    roundBarrel(rwsGun.rounds, [rx, ry, rz - 0.38], [[0, 0.055], [0.2, 0.055], [0.22, 0.032], [rws.muzzle - 0.62, 0.032], [rws.muzzle - 0.6, 0.045, 'dark'], [rws.muzzle - 0.38, 0.048, 'dark']], { tag: 'rws', seg: 10 });
+  } else {
+    rwsGun.box([rx - 0.1, ry - 0.1, rz - rws.muzzle + 0.2], [rx + 0.1, ry + 0.1, rz - 0.4], 'gunmetal', { tag: 'rws' });
+    rwsGun.box([rx - 0.1, ry - 0.1, rz - rws.muzzle], [rx + 0.1, ry + 0.1, rz - rws.muzzle + 0.2], 'dark', { tag: 'rws' });
+  }
   rwsGun.box([rx + 0.1, ry - 0.1, rz - 0.4], [rx + 0.3, ry + 0.1, rz], 'panel', { tag: 'rws' });
   rwsGun.box([rx - 0.1, ry + 0.1, rz - 0.4], [rx + 0.1, ry + 0.3, rz - 0.2], 'panel', { tag: 'rws' });
   rwsGun.box([rx - 0.1, ry + 0.1, rz - 0.6], [rx + 0.1, ry + 0.3, rz - 0.4], 'dark', { tag: 'rws' });
@@ -169,16 +248,24 @@ function buildParts() {
   return { running, hull, turret, gun, barrel, rwsBase, rwsGun, wheel, cleat, rwsBasePivot };
 }
 
-/** The instanced roadwheel and belt cleat of a tracked hull (`prefix`-wheel parts; the mobile AA shares them). */
+/**
+ * The instanced roadwheel and belt cleat of a tracked hull (`prefix`-wheel parts; the mobile AA shares
+ * them). With round parts in `prefix`'s geometry profile the roadwheel is a lathe (true metres).
+ */
 export function trackGearParts(prefix) {
   // Roadwheel (instanced): authored at twice its size and meshed at half
   // scale, so the 0.1 m voxels give a round tyre, a painted dish and a hub.
   const wheel = new VoxelPart(`${prefix}-roadwheel`, { grid: [0, 0.1, 0.1] });
   wheel.userData.scale = 0.5;
-  // Flat faces keep the instanced wheel cheap (no AO rings to split quads).
-  wheel.cyl([0, 0, 0], 0.66, 0.8, 'x', 'rubber');
-  wheel.cyl([0, 0, 0], 0.46, 0.8, 'x', 'drab');
-  wheel.cyl([0, 0, 0], 0.16, 0.8, 'x', 'dark');
+  if (vehicleGeometryProfile(prefix).round) {
+    // 10-sided lathe: rubber tyre with rounded shoulders, a dished drab disc and a dark hub.
+    roadWheel(wheel.rounds, [0, 0, 0], { radius: 0.33, width: 0.4, seg: 10 });
+  } else {
+    // Flat faces keep the instanced wheel cheap (no AO rings to split quads).
+    wheel.cyl([0, 0, 0], 0.66, 0.8, 'x', 'rubber');
+    wheel.cyl([0, 0, 0], 0.46, 0.8, 'x', 'drab');
+    wheel.cyl([0, 0, 0], 0.16, 0.8, 'x', 'dark');
+  }
   const cleat = new VoxelPart(`${prefix}-cleat`, { grid: [0.1, -0.1, -0.1] });
   cleat.box([-0.3, -0.1, -0.1], [0.3, 0.1, 0.1], 'track');
   return { wheel, cleat };

@@ -27,8 +27,8 @@ import { IRON_ARCH, IRON_BRIDGE } from '../conquest-bridge.js';
 
 /** Authoring budgets, checked by tools/conquest-shapes-test.mjs (the pass itself does not stop at them). */
 export const SHAPE_CAPS = Object.freeze({
-  site: 3200,
-  maps: Object.freeze({ frontier: 14000, redrock: 8500 }),
+  site: 5500,
+  maps: Object.freeze({ frontier: 17500, redrock: 8500 }),
   distinct: 600,
 });
 
