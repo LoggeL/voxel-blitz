@@ -20,7 +20,7 @@ import { decodeConquestPlayer } from '../../shared/conquest-contract.js';
 import { TITANFALL_PLAYER_FLAGS } from '../../shared/titan-contract.js';
 import { VAULT_SECONDS } from '../../shared/player-movement.js';
 import { medkitRulesFor } from '../../shared/medkit.js';
-import { deserializeWorld, worldBlocks, getBlock, getMapMeta, getMapDimensions, setBlock, setCell, shapeAt } from '../../shared/worlddata.js';
+import { deserializeWorld, worldBlocks, getBlock, getMapMeta, getMapDimensions, setBlock, setCell, shapeAt, shapesIn } from '../../shared/worlddata.js';
 import { isMapFrame, parseMapFrame } from '../../shared/world/serialize.js';
 import { mapCache } from './engine/map-cache.js';
 import { prewarmFrontierMetadata, frontierMetadataPrewarm } from './engine/map-meta-prewarm.js';
@@ -153,6 +153,8 @@ class Game {
       get selfRow() { return game.selfRow; },
     });
     this._acousticRevision = 0;
+    // ?pieces=0 (plain mesh, for A/B and smoke runs) | planes | full | 1 overrides the tier's mesh piece detail.
+    this._piecesParam = new URLSearchParams(location.search).get('pieces');
     this._acousticsAppliedRevision = 0;
     // Block or shape changed (shapes are interned, so equal codes mean the same cell).
     const edit = (x, y, z, write) => {
@@ -167,6 +169,8 @@ class Game {
       get mutationCount() { return game._acousticRevision; },
       getBlock,
       shapeAt,
+      // The shaped cells of a 16 x 16 column: the mesh pieces' builder reads this world, not the bare getter.
+      shapesIn,
       get hasShapes() { return getBlock.hasShapes?.() ?? false; },
       groundField: () => getBlock.groundField?.() ?? null,
       setBlock: (x, y, z, value) => edit(x, y, z, () => setBlock(x, y, z, value)),
@@ -474,12 +478,24 @@ class Game {
 
     showStatus('building voxel mesh…', 'ok');
     const graphics = this.ensureGraphicsProfile();
+    const yieldControl = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+    // Mesh pieces (roofs, towers, lattices; render-only, engine/mesh-pieces): built once per join in slices, from the
+    // map's pristine template where the frame names one (the client's own state keeps no template), so every client
+    // builds the same pieces whatever damage it joined into: a piece draws only while its cells are as generated, so
+    // destroyed cells show their voxel body and a restore (rematch) brings the piece back. The live world is the
+    // fallback for plain map bytes.
+    const meshPieces = await rt.WorldView.buildMeshPieces(this._world, this.mapMeta?.id ?? welcome.map, graphics, {
+      param: this._piecesParam, mapBytes, resolveTemplate: (fingerprint) => mapCache.get(fingerprint), yieldControl, isActive,
+    });
+    joinMark('pieces');
+    if (!isActive()) return;
+    if (!net.isOpen()) return this.session.handleDisconnect();
     this.worldview = new rt.WorldView({
       getBlock,
       shapeAt,
       getBlockDamage: (x, y, z) => net.getBlockDamage(x, y, z),
       voxels: worldBlocks,
-    }, this.mapMeta, { graphics, renderer: this.renderer });
+    }, this.mapMeta, { graphics, renderer: this.renderer, meshPieces });
     sfx.setWorld(this._world);
     this.camera.far = this.worldview.renderDistanceProfile?.cameraFar ?? 400;
     this.camera.updateProjectionMatrix();
@@ -489,9 +505,7 @@ class Game {
     this.worldview.setViewPosition(welcome.spawn);
     this.post.setGrade(this.worldview.palette.grade);
     joinMark('worldview');
-    await this.worldview.ready({ isActive, onProgress: showProgress,
-      yieldControl: () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0))),
-    });
+    await this.worldview.ready({ isActive, onProgress: showProgress, yieldControl });
     if (!isActive()) return;
     if (!net.isOpen()) return this.session.handleDisconnect();
     this.worldview.setGameMode(welcome.gameMode);
@@ -2062,6 +2076,10 @@ window.__vb = {
       geometries: info.memory.geometries ?? 0,
       textures: info.memory.textures ?? 0,
       drawCalls: info.render.calls ?? 0,
+      triangles: info.render.triangles ?? 0,
+      // The mesh pieces of this join (engine/mesh-pieces), null on other maps or with ?pieces=0.
+      pieces: game.worldview?.meshPieces ? (({ cells, tris, verts, bytes, ms }) => ({
+        tier: game.worldview.meshPieces.tier ?? null, cells, tris, verts, bytes, ms: Math.round(ms) }))(game.worldview.meshPieces.stats) : null,
       sceneObjects: game.worldview?.scene.children.length || 0,
       hist,
       ringLen: snapshots.length,

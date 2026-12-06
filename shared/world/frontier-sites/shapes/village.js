@@ -3,8 +3,16 @@
 // barge boards and rafter tails, windows recessed behind stone sills and
 // lintels, louvred shutters, dressed corner stones and door surrounds, a
 // patch of bare masonry here and there; the church adds its tracery, belfry
-// surrounds and a tapered spire; the square its well and capped field walls.
-// The sixteen closed houses on the hill stay full blocks (cell budget).
+// surrounds and the spire; the square its well and capped field walls.
+// The sixteen closed houses on the hill get the same tiled roof courses
+// (HILL_ROOFS, owner decision 3 of _meta/bldg-study/plan.md: site cap 5,500);
+// their walls stay full blocks.
+//
+// The spire is a parts list (shared/world/lattice-parts.js, kind 'revolve'):
+// the largest square pyramid that fits inside its stacked tile rings, written
+// as the twin through writeParts. The mesh pieces (public/js/engine/mesh-pieces/
+// sites/frontier-village.js) read the same list (spireParts) and draw the
+// smooth flanks from the twin's cells, so picture and collision agree (plan D2).
 //
 // A bullet meets the painted material: dressed sandstone (75) stops more than
 // plaster (60) and a little less than the cobble (85) of corners and copings it
@@ -18,16 +26,33 @@ import {
 import { createShape, isGlassMaterial, shapeHasMaterial } from '../../voxel-shapes.js';
 import { flight, member, roofPitch, slopeShape } from '../../shape-brushes.js';
 import { lineCells } from '../props.js';
+import { writeParts } from '../../lattice-parts.js';
 
 export const ENABLED = true;
 /** Where this site writes: an inclusive voxel box. */
 export const BOX = Object.freeze({ x0: 191, y0: 1, z0: 464, x1: 334, y1: 79, z1: 603 });
+/**
+ * The hill houses' stair roofs become tiled courses (2,300 cells; off: they stay 1 m stairs). Their gables' lean-to
+ * strips stay blocks: with them the site would need 5,745 cells, over the 5,500 site cap of owner decision 3.
+ */
+export const HILL_ROOFS = true;
+/** Where the spire's tile rings stand (a search box: the rings themselves give axis, base and tip). */
+export const SPIRE_SEARCH = Object.freeze({ x0: 254, x1: 270, z0: 538, z1: 555, y0: 52, y1: 90 });
+/** The covered well on the square (frontier-sites/village.js WELL): the mesh pieces look for its kerb here. */
+export const WELL_AT = Object.freeze({ x: 278.5, z: 523.5 });
 
 const Q = 4;
 const TRIM = DUST_SANDSTONE; // warm dressed stone: sills, lintels, quoins, casings, copings
 const SHUTTER = BARRICADE;   // olive louvred boards
 const FRAME = TIMBER;
 const ROOFING = Object.freeze({ materials: TERRACOTTA_ROOF, eave: 2, ridge: SOOT_BRICK, rafters: TIMBER, verge: TIMBER });
+/**
+ * The gable overhang rows: the same courses without rafter tails and barge board (both hang under the board, one per
+ * metre course, and drew a 1 m staircase of dark timber down every gable), and a board one quarter thick: a cell's
+ * board cannot reach into the air cell under it, so a half-metre board steps up a quarter at every course, a quarter
+ * board runs as one even staircase under the verge.
+ */
+const VERGE = Object.freeze({ materials: TERRACOTTA_ROOF, eave: 1, ridge: SOOT_BRICK });
 const WALLS = new Set([WHITE_PLASTER, COBBLE_WALL]);
 
 /** Position hash in 0..1 (no rng: the same map shapes the same way). */
@@ -247,24 +272,64 @@ function climbsAlongX(pass, b) {
 }
 
 /**
- * The tiled roof of a building: courses, the lean-to strip under each gable,
- * and the two plaster stubs at the ridge ends as tiled ridge and chimney.
+ * roofPitch over a building's roof box: the gable overhang rows as plain verges, the rest with the full trim. Then the
+ * gable fill: the tile courses that sit on a gable wall show their stepped flank on the gable face under the verge
+ * board, a 1 m staircase of tile between the plaster and the board. That flank's outer quarter becomes plaster up to
+ * the board's underside (the top quarter stays tile, hidden behind the board), so the gable reads as one plaster
+ * triangle under a straight verge. Materials only: no sub-voxel is added or removed.
  */
-function houseRoof(pass, b, chimney) {
-  const box = [b.minX - 1, b.eave + 1, b.minZ - 1, b.maxX + 1, b.ridge + 1, b.maxZ + 1];
+function pitchRoof(pass, b, alongX) {
+  const [x0, y0, z0, x1, y1, z1] = [b.minX - 1, b.eave + 1, b.minZ - 1, b.maxX + 1, b.ridge + 1, b.maxZ + 1];
+  const written = new Map();
+  const record = {
+    get: pass.get, solid: pass.solid,
+    put(x, y, z, shape) {
+      const ok = pass.put(x, y, z, shape);
+      if (ok) written.set(`${x},${y},${z}`, shape);
+      return ok;
+    },
+  };
+  const verges = alongX ? [[x0, y0, z0, x1, y1, z0], [x0, y0, z1, x1, y1, z1]] : [[x0, y0, z0, x0, y1, z1], [x1, y0, z0, x1, y1, z1]];
+  for (const row of verges) roofPitch(pass, row, VERGE);
+  roofPitch(record, alongX ? [x0, y0, z0 + 1, x1, y1, z1 - 1] : [x0 + 1, y0, z0, x1 - 1, y1, z1], ROOFING);
+  // The gable walls: [line, outward step] along the axis the courses do not climb.
+  const gables = alongX ? [[b.minZ, -1], [b.maxZ, 1]] : [[b.minX, -1], [b.maxX, 1]];
+  for (const [line, out] of gables) {
+    for (const [key, shape] of written) {
+      const [x, y, z] = key.split(',').map(Number);
+      if (shape.res !== Q || (alongX ? z : x) !== line || !WALLS.has(pass.get(x, y - 1, z))) continue;
+      const face = out < 0 ? 0 : Q - 1, cells = shape.cells.slice();
+      const at = (u, iy) => (alongX ? u + Q * (iy + Q * face) : face + Q * (iy + Q * u));
+      for (let u = 0; u < Q; u++) {
+        let top = Q - 1;
+        while (top >= 0 && !cells[at(u, top)]) top--;
+        for (let iy = 0; iy < top; iy++) if (cells[at(u, iy)] === TERRACOTTA_ROOF) cells[at(u, iy)] = WHITE_PLASTER;
+      }
+      const filled = createShape(Q, cells);
+      if (filled && filled.code !== shape.code && shapeHasMaterial(filled, TERRACOTTA_ROOF)) pass.put(x, y, z, filled);
+    }
+  }
+}
+
+/**
+ * The tiled roof of a building: courses, the lean-to strip under each gable
+ * (unless `strips` is false: it stays a row of blocks, cell budget), and the
+ * two plaster stubs at the ridge ends as tiled ridge and chimney.
+ */
+function houseRoof(pass, b, chimney, strips = true) {
   const alongX = climbsAlongX(pass, b);
   // The gable ends' lean-to strip: a slab one course high, rising to the wall.
   const y = b.eave + 1;
-  const strips = alongX
+  const lean = !strips ? [] : alongX
     ? [[b.minZ - 1, '+z'], [b.maxZ + 1, '-z']].map(([line, rise]) => ({ rise, cells: span(b.minX + 1, b.maxX - 1).map((x) => [x, y, line]) }))
     : [[b.minX - 1, '+x'], [b.maxX + 1, '-x']].map(([line, rise]) => ({ rise, cells: span(b.minZ + 1, b.maxZ - 1).map((z) => [line, y, z]) }));
-  for (const { rise, cells } of strips) {
+  for (const { rise, cells } of lean) {
     for (const [x, cy, z] of cells) {
       if (pass.get(x, cy, z) !== TERRACOTTA_ROOF || pass.solid(x, cy + 1, z)) continue;
       pass.put(x, cy, z, leanTo(rise));
     }
   }
-  roofPitch(pass, box, ROOFING);
+  pitchRoof(pass, b, alongX);
   ridgeEnds(pass, b, alongX, chimney);
 }
 
@@ -362,52 +427,57 @@ function roseWindow(face, c0, c1, r0, r1) {
   }
 }
 
-/** The spire's stacked square rings become one tapering tiled pyramid. */
-function spire(pass, paint, y0, y1, cx, cz) {
-  const reach = 6;
-  /** Half extents of the tiles of one layer about the spire's own middle. */
-  const layer = (y) => {
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-    for (let x = Math.floor(cx) - reach; x <= Math.floor(cx) + reach; x++) {
-      for (let z = Math.floor(cz) - reach; z <= Math.floor(cz) + reach; z++) {
-        if (pass.get(x, y, z) !== TERRACOTTA_ROOF) continue;
-        minX = Math.min(minX, x); maxX = Math.max(maxX, x + 1); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z + 1);
-      }
+/**
+ * The spire as a parts list: one square `revolve` part, a straight pyramid
+ * carved out of the stacked tile rings in `box` (both the twin and the picture
+ * read it). `idAt(x, y, z)` is the block id of a cell; ids stay the same when
+ * cells are shaped, so the shaped world gives the same list as the pass.
+ *
+ * The rings are one metre thick and step in by a metre every few layers, so a
+ * flank that stays inside every ring would cut some ring cells away entirely
+ * (the hollow shows through as a dark slit). The flank is therefore the
+ * smallest pyramid that still leaves every ring cell matter in its top quarter
+ * layer, with the taper (searched in 1/256 steps) that pokes least past the
+ * rings' outer faces: about one eighth of a metre at each ring's foot. Axis:
+ * the middle of the lowest ring. Empty when no spire is found.
+ */
+export function spireParts(idAt, box = SPIRE_SEARCH) {
+  const levels = [];
+  for (let y = box.y0; y <= box.y1; y++) {
+    const cells = [];
+    for (let z = box.z0; z <= box.z1; z++) {
+      for (let x = box.x0; x <= box.x1; x++) if (idAt(x, y, z) === TERRACOTTA_ROOF) cells.push([x, z]);
     }
-    return minX <= maxX ? { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2, half: (maxX - minX) / 2 } : null;
-  };
-  const layers = new Map();
-  for (let y = y0; y <= y1; y++) layers.set(y, layer(y));
-  const bottom = layers.get(y0);
-  if (!bottom) return;
-  const levels = y1 - y0 + 1;
-  for (let y = y0; y <= y1; y++) {
-    const own = layers.get(y);
-    if (!own) continue;
-    for (let x = Math.floor(cx) - reach; x <= Math.floor(cx) + reach; x++) {
-      for (let z = Math.floor(cz) - reach; z <= Math.floor(cz) + reach; z++) {
-        if (pass.get(x, y, z) !== TERRACOTTA_ROOF) continue;
-        paint.sculpt(x, y, z, (ix, iy, iz) => {
-          // One straight flank from the eaves to the tip.
-          const height = y - y0 + (iy + 0.5) / Q;
-          const half = Math.max(0.5, (bottom.half + 0.15) - height * (bottom.half - 0.35) / levels);
-          const px = x + (ix + 0.5) / Q, pz = z + (iz + 0.5) / Q;
-          const outside = Math.max(Math.abs(px - own.x), Math.abs(pz - own.z)) > Math.min(own.half, half);
-          if (!outside) return undefined;
-          // Never open the shell: what touches the hollow inside stays.
-          const inner = [[-1, 0], [1, 0], [0, -1], [0, 1]].some(([dx, dz]) => {
-            if (dx < 0 && ix !== 0) return false;
-            if (dx > 0 && ix !== Q - 1) return false;
-            if (dz < 0 && iz !== 0) return false;
-            if (dz > 0 && iz !== Q - 1) return false;
-            const nx = x + dx, nz = z + dz;
-            return !pass.solid(nx, y, nz) && Math.max(Math.abs(nx + 0.5 - own.x), Math.abs(nz + 0.5 - own.z)) < own.half - 1;
-          });
-          return inner ? undefined : 0;
-        });
-      }
-    }
+    if (cells.length) levels.push({ y, cells });
+    else if (levels.length) break;
   }
+  // A spire is a tall stack (the church roof's own tiles lie outside the box).
+  if (levels.length < 6) return [];
+  const y0 = levels[0].y, q = 1 / Q, half = q / 2;
+  const xs = levels[0].cells.map((c) => c[0]), zs = levels[0].cells.map((c) => c[1]);
+  const axis = [(Math.min(...xs) + Math.max(...xs) + 1) / 2, (Math.min(...zs) + Math.max(...zs) + 1) / 2];
+  /** Chebyshev distance from the axis of a cell's nearest sub-voxel centre. */
+  const nearest = (x, z) => Math.max(...[[x, axis[0]], [z, axis[1]]].map(([c, a]) => Math.max(0, Math.abs(Math.min(Math.max(a, c + half), c + 1 - half) - a))));
+  const rings = levels.map(({ y, cells }) => {
+    const x0 = Math.min(...cells.map((c) => c[0])), x1 = Math.max(...cells.map((c) => c[0])) + 1;
+    const z0 = Math.min(...cells.map((c) => c[1])), z1 = Math.max(...cells.map((c) => c[1])) + 1;
+    return {
+      y, outer: Math.min(x1 - axis[0], axis[0] - x0, z1 - axis[1], axis[1] - z0),
+      need: Math.max(...cells.map(([x, z]) => nearest(x, z))),
+    };
+  });
+  let best = null;
+  for (let k = 38; k <= 90; k++) {
+    const slope = k / 256;
+    // Every cell keeps matter: at its top quarter layer's middle the flank reaches its nearest sub-voxel centre.
+    const r0 = Math.ceil(Math.max(...rings.map((l) => l.need + slope * (l.y + 1 - half - y0))) * 8) / 8;
+    const over = Math.max(...rings.filter((l) => l.outer > 0).map((l) => r0 - slope * (l.y - y0) - l.outer));
+    if (!best || over < best.over - 1e-9) best = { r0, slope, over };
+  }
+  const height = Math.round((best.r0 / best.slope) * 8) / 8;
+  return [{
+    kind: 'revolve', section: 'square', axis, y0, profile: [[best.r0, 0], [0, height]], id: TERRACOTTA_ROOF, group: 'spire',
+  }];
 }
 
 function church(pass, paint, b, square) {
@@ -447,7 +517,7 @@ function church(pass, paint, b, square) {
       }
     }
   }
-  roofPitch(pass, [b.minX - 1, b.eave + 1, b.minZ - 1, b.maxX + 1, b.ridge + 1, b.maxZ + 1], ROOFING);
+  pitchRoof(pass, b, climbsAlongX(pass, b));
   // Ridge-end stub on the east gable.
   for (let z = b.minZ; z <= b.maxZ; z++) {
     const y = b.ridge;
@@ -455,7 +525,7 @@ function church(pass, paint, b, square) {
   }
 }
 
-/** The bell tower: light quoins, lancet and louvre surrounds, a cornice, the spire, mast and cross. */
+/** The bell tower: light quoins, lancet and louvre surrounds and a cornice (the spire is its parts list, mast and cross ironwork). */
 function tower(pass, paint, b) {
   const x0 = b.minX - 8, x1 = b.minX - 1, z0 = b.minZ + 2, z1 = z0 + 8;
   // The belfry row is the cornice, the first layer that juts out past the shaft.
@@ -499,21 +569,6 @@ function tower(pass, paint, b) {
   for (const f of cornice) {
     f.box(0, f.length * Q, 0, 1, 0);
     f.box(0, f.length * Q, 3, 4, TRIM);
-  }
-  const cx = (x0 + x1 + 1) / 2, cz = (z0 + z1 + 1) / 2;
-  spire(pass, paint, belfry + 1, belfry + 15, cx, cz);
-  // The last tile beside the cross leans into it as a point instead of a stump.
-  const tip = belfry + 15;
-  for (let x = x0; x <= x1; x++) {
-    for (let z = z0; z <= z1; z++) {
-      if (pass.get(x, tip, z) !== TERRACOTTA_ROOF) continue;
-      const side = pass.get(x - 1, tip, z) === METAL ? 1 : pass.get(x + 1, tip, z) === METAL ? -1 : 0;
-      if (!side) continue;
-      paint.sculpt(x, tip, z, (ix, iy, iz) => {
-        const u = side > 0 ? ix : Q - 1 - ix;
-        return iy < Q - u && (u === 0 || (iz > 0 && iz < Q - 1)) ? undefined : 0;
-      });
-    }
   }
   return { x0, x1, z0, z1, belfry };
 }
@@ -650,14 +705,17 @@ export function shapeSite(pass, kit) {
     paint.commit();
     const bell = tower(pass, paint, nave);
     paint.commit();
+    // The spire's twin: replace-only, so the pyramid is carved out of the tile rings.
+    writeParts(pass, spireParts((x, y, z) => (pass.solid(x, y, z) ? pass.get(x, y, z) : 0)));
     const cross = { x0: Math.floor((bell.x0 + bell.x1) / 2) - 1, x1: Math.floor((bell.x0 + bell.x1) / 2) + 1, cz: Math.floor((bell.z0 + bell.z1) / 2), belfry: bell.belfry };
     ironwork(pass, paint, bell, cross);
     paint.commit();
   }
 
-  // The closed hill houses keep their blocks; only their white ridge stubs become chimneys.
+  // The closed hill houses: tiled roof courses like the square's (their walls stay blocks), every other one a chimney.
   for (const [i, b] of kit.features.filter((f) => f.kind === 'building' && within(f) && !f.enterable).entries()) {
-    ridgeEnds(pass, b, climbsAlongX(pass, b), i % 2 === 0);
+    if (HILL_ROOFS) houseRoof(pass, b, i % 2 === 0, false);
+    else ridgeEnds(pass, b, climbsAlongX(pass, b), i % 2 === 0);
   }
 
   const spring = kit.features.find((f) => f.kind === 'cover' && f.cover === 'well');

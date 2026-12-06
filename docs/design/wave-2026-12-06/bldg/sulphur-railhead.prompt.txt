@@ -1,0 +1,16 @@
+In-game screenshot concept for an original browser voxel first-person shooter. First-person eye height (1.6 m), wide 90 degree lens, no HUD, no text, no logos, no characters, no weapons.
+
+Scene: the end of a desert branch line in warm late afternoon light, seen from head height about 40 m from a tall steel water tower. The tower is about 24 m high: four slim legs with cross braces and diagonal bracing carrying a big round tank with yellow and dark bands and a conical roof. Beside it a red brick station house with a flat parapet roof and tall windows, and on the right a long grey corrugated engine shed with a steep gable roof, a row of small roof vents and two big doors. Gravel yard with thin steel rails on timber sleepers, a few boxcars in rust red and teal, bright yellow sulphur heaps, wooden crates, saguaro cacti, orange sand with darker brown patches, distant red and cream banded mesas, pale warm sky.
+
+Strict art style: this is a VOXEL game, not photorealism and not smooth modelling. Everything sits on a 1 metre cube grid, and only selected cubes are subdivided into smaller 25 cm cubes (4 x 4 x 4 per metre). Every edge is axis aligned or stair-stepped in those 25 cm steps. Round things look round only through fine 25 cm stair steps. No smooth curves, no smooth slopes, no triangles, no polygon models. Textures are crisp low resolution pixel art (about 64 pixels per metre).
+
+What stays as big 1 metre cubes: the ground, the sulphur heaps, the mass of the brick walls and the boxcars.
+
+What the 25 cm sub-voxels are used for, clearly visible:
+- the water tower as a see-through frame of slim legs and braces with a clearly rounded tank and conical roof in fine 25 cm steps
+- the engine shed roof pitching in fine corrugated courses with a thin overhanging eave and small vents
+- windows recessed 25 cm with thin frames, a flat station roof with a thin coping
+- rail tracks as low thin steel rails on flat timber sleepers in a gravel bed
+- thin ladder rungs on the tower and a slim platform railing
+
+Gameplay readability: open yard with clear sight lines, cover at waist and chest height, dark readable doorways, strong long shadows, gentle haze. Mid-level game graphics quality that a web engine can render: flat ambient light plus one low sun, soft contact shading in corners.

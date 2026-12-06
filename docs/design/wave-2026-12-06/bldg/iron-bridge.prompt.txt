@@ -1,0 +1,16 @@
+In-game screenshot concept for an original browser voxel first-person shooter. First-person eye height (1.6 m), wide 90 degree lens, no HUD, no text, no logos, no characters, no weapons.
+
+Scene: standing on a paved river quay at head height, about 40 m from a steel bowstring arch truss bridge that crosses a calm 20 m wide river in a European valley at golden hour. The bridge is seen almost from the side: one tall steel arch about 18 m high above a dark concrete deck, a regular fan of thin vertical hangers and stepped diagonal braces between the arch and the deck, with open gaps you can see the sky through. Sandbagged bridgeheads at both ends. On the left bank a rusty steel water tower on four slim legs with a round tank and a conical roof, behind a ruined red brick house with broken wall tops. On the right bank a roofless brick toll house with arched windows and a long low cobble quay wall along the water. Cobbled quay road in the foreground, a few sandbags and wooden crates, riverside willows and pines, hazy blue mountains far away, a warm pink and orange sunset sky.
+
+Strict art style: this is a VOXEL game, not photorealism and not smooth modelling. Everything sits on a 1 metre cube grid, and only selected cubes are subdivided into smaller 25 cm cubes (4 x 4 x 4 per metre). Every edge is axis aligned or stair-stepped in those 25 cm steps. Round things look round only through fine 25 cm stair steps. No smooth curves, no smooth slopes, no triangles, no polygon models. Textures are crisp low resolution pixel art (about 64 pixels per metre).
+
+What stays as big 1 metre cubes: the river banks, the quay walls, the bridge deck and abutments, the brick walls of the ruins.
+
+What the 25 cm sub-voxels are used for, clearly visible:
+- the arch as a see-through bowstring truss of slim steel members with thin vertical hangers and stepped diagonal braces, round only through fine 25 cm steps
+- the water tower legs, cross braces and a round tank with a conical roof in fine 25 cm steps
+- thin deck railings with posts and two rails
+- broken brick wall tops of the ruins with uneven 25 cm bites and a few empty window openings
+- sandbag rows with rounded tops
+
+Gameplay readability: open quay with clear sight lines along the water, cover at waist and chest height, dark readable doorways, strong long evening shadows, gentle haze. Mid-level game graphics quality that a web engine can render: flat ambient light plus one low sun, soft contact shading in corners.

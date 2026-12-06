@@ -183,6 +183,8 @@ export class GrassTufts {
     this.time = 0;
     this.group = new THREE.Group();
     this.group.name = 'grass-tufts';
+    // Stays at the origin: no per-frame matrix work for it and its regions.
+    this.group.matrixAutoUpdate = false;
     this.material = this.enabled ? createTuftMaterial(lightUniforms) : null;
     this.uniforms = this.material?.userData.tuftUniforms || null;
     // Streamed regions appear as the player moves; a zero-draw mesh with the

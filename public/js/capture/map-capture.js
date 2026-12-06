@@ -14,6 +14,9 @@ import { rendererCapabilities, resolveGraphicsProfile } from '../engine/graphics
 // the Conquest weather view pinned at that state (rain, wet ground; ?flash=1 freezes
 // a lightning strike at its peak); ?ambience=1 adds the Conquest chimney plumes,
 // wreck columns and off-map salvos through the shared ParticleField;
+// ?pieces=0 (today's plain mesh, the A/B base) | planes | full | 1 sets the detail of the mesh pieces
+// (engine/mesh-pieces; absent follows the tier's `meshPieces` knob, 1 that knob or 'full'; a list such as
+// roof,arch draws only those piece keys); ?wound=halo tests the wound variant (default: per cell);
 // ?avatars=1 and ?explosion= as before. Any failed request fails the capture.
 
 const params = new URLSearchParams(location.search);
@@ -76,8 +79,13 @@ camera.position.fromArray(shot.position);
 camera.lookAt(new THREE.Vector3().fromArray(shot.target));
 camera.updateProjectionMatrix();
 
+// The mesh pieces of the pristine map, built the way a match builds them.
+const piecesParam = params.get('pieces');
+const meshPieces = await WorldView.buildMeshPieces(world, map, graphics, {
+  param: piecesParam, wound: params.get('wound') === 'halo' ? 'halo' : 'cell', strict: true,
+});
 const worldview = new WorldView({ getBlock: world.getBlock, meta: world.meta }, world.meta, {
-  graphics, renderer, captureTerrainStep: overview ? 8 : null, weather: params.get('weather'),
+  graphics, renderer, captureTerrainStep: overview ? 8 : null, weather: params.get('weather'), meshPieces,
 });
 post?.setGrade(worldview.palette.grade);
 // Detail streams around a point a little ahead of the camera, so both the
@@ -239,6 +247,7 @@ window.__vbCapture = Object.freeze({
   particles: particles?.stats || null,
   vehicles: vehicles ? world.meta.conquest.vehicleSpawns.length : 0,
   graphics,
+  pieces: meshPieces ? { tier: meshPieces.tier ?? null, ...meshPieces.stats } : null,
   post: post?.stats || null,
   avatars: captureAvatars,
   explosion,

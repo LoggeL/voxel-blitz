@@ -153,5 +153,20 @@ for (const direction of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1]
   assert.ok(hit, `cavity wall drawn towards ${direction}`);
 }
 
+// The chunk surfaces are drawn merged (GROUND_REGION chunks a side): each chunk keeps
+// its own surface mesh as its record, not drawn; what a render rebuilds before it
+// culls (the scene's matrix update) holds exactly the current chunks' triangles,
+// after every rebuild above, and leaves with the store.
+const scene = store.group.parent;
+scene.updateMatrixWorld();
+const own = [], merged = [];
+store.group.traverse((mesh) => { if (mesh.name === 'ground') own.push(mesh); });
+scene.getObjectByName('ground-regions')?.traverse((mesh) => { if (mesh.isMesh) merged.push(mesh); });
+assert.ok(own.length === 4 && own.every((mesh) => !mesh.visible), 'chunk surfaces are records, not draws');
+assert.equal(merged.length, 1, 'the four chunks of one region draw once');
+assert.ok(merged[0].visible && merged[0].receiveShadow, 'the region draw is visible and lit like the chunks');
+const count = (meshes) => meshes.reduce((n, mesh) => n + mesh.geometry.index.count, 0);
+assert.equal(count(merged), count(own), 'the region draw holds exactly its chunks\' surface triangles');
 store.dispose();
+assert.equal(scene.getObjectByName('ground-regions'), undefined, 'the merged draws leave with the store');
 console.log(`ground surface ok: ${first.triangles} triangles, ${pebbles} pebble vertices, ${after.skirts} skirt corners after the pit`);

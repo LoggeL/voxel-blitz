@@ -1,18 +1,25 @@
-// Server-side cost of shaped cells on the Conquest maps (docs/voxel-shapes.md):
-// join payload, map cache, room memory, creation time, largest rematch message,
-// a paired movement/ray microbenchmark and the 16-bot server tick, lane against
-// a clean base checkout in the same session.
+// Server-side and join cost of shaped cells on the Conquest maps
+// (docs/voxel-shapes.md, bldg-study plan section 5): join payload, map cache,
+// room memory, creation time, largest rematch message, a paired movement/ray
+// microbenchmark and the 16-bot server tick, lane against a clean base
+// checkout in the same session. Mesh pieces are render-only, so nothing here
+// changes with them (by construction); the rows catch the twin shapes.
 //
-//   node tools/conquest-shapes-bench.mjs [--root <lane>] [--base <clean tree>]
+//   node tools/conquest-shapes-bench.mjs [--root <lane>] [--base <clean tree>] [--unshaped <tree|none>]
 //     [--map frontier|redrock|both] [--sections payload,rematch,memory,create,micro,tick]
 //     [--pairs 3] [--seconds 60] [--aa] [--aa-file <out of an --aa run>] [--out <file.json>]
 //
-// --root defaults to this checkout, --base to a sibling `cqgrid-base`. --aa runs
-// base against base (noise): save it with --out and pass it as --aa-file to the
-// A/B run, which then marks a row `inconclusive` when the A/A difference is more
-// than half its budget. Every measurement runs in its own child process; A and B
-// alternate. Exit code 1 when a row is FAIL. One map with all sections takes a
-// few minutes. Mesh, shape-count and client rows: conquest-shapes-stats.mjs.
+// --root defaults to this checkout, --base (the A/B base for every row) to a
+// sibling `bldg-base`, else `cqgrid-base`. --unshaped is the main tree without
+// any Conquest shapes (default: a sibling `cqgrid-base`): the join payload
+// rows are budgeted against it (the cqgrid rows: Frontier +150 / +60 KB raw /
+// deflate, Redrock +90 / +35 KB) and the plan-content projection rows use it.
+// --aa runs base against base (noise): save it with --out and pass it as
+// --aa-file to the A/B run, which then marks a row `inconclusive` when the A/A
+// difference is more than half its budget. Every measurement runs in its own
+// child process; A and B alternate. Exit code 1 when a row is FAIL. One map
+// with all sections takes a few minutes. Mesh, shape-count and client rows:
+// conquest-shapes-stats.mjs; mesh piece rows: pieces-bench.mjs.
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -61,19 +68,27 @@ export function parseArgs(argv, flags = []) {
   return args;
 }
 
-/** Lane, base and map choice shared by both shaped-cell tools. */
+/**
+ * Lane, base, unshaped reference and map choice shared by the shaped-cell and
+ * mesh piece tools. `base` is the A/B base (same tree without the change),
+ * `unshaped` the main tree without any Conquest shapes (null when absent, or
+ * in A/A mode, where only the noise of the base is measured).
+ */
 export function resolveSides(args) {
   const lane = path.resolve(args.root ?? TOOL_ROOT);
-  const sibling = path.resolve(TOOL_ROOT, '..', 'cqgrid-base');
-  const base = args.base ? path.resolve(args.base) : existsSync(sibling) ? sibling : null;
+  const sibling = (name) => path.resolve(TOOL_ROOT, '..', name);
+  const base = args.base ? path.resolve(args.base) : ['bldg-base', 'cqgrid-base'].map(sibling).find((dir) => existsSync(dir)) ?? null;
   if (!base) throw new Error('no clean base tree: pass --base <dir>');
-  for (const root of [lane, base]) {
+  const unshapedDir = args.unshaped === 'none' ? null : args.unshaped ? path.resolve(args.unshaped)
+    : existsSync(sibling('cqgrid-base')) ? sibling('cqgrid-base') : null;
+  const unshaped = unshapedDir && unshapedDir !== base && !args.aa ? unshapedDir : null;
+  for (const root of [lane, base, unshaped].filter(Boolean)) {
     if (!existsSync(path.join(root, 'shared/world/templates.js'))) throw new Error(`not a game tree: ${root}`);
   }
   const map = args.map ?? 'both';
   if (map !== 'both' && !MAPS.includes(map)) throw new Error(`unknown map ${map}`);
   // A/A: both sides are the base.
-  return { base, lane: args.aa ? base : lane, maps: map === 'both' ? MAPS : [map] };
+  return { base, lane: args.aa ? base : lane, unshaped, maps: map === 'both' ? MAPS : [map] };
 }
 
 /** One measurement in a fresh process of `tool`: its `--worker` branch prints the result. */
@@ -195,11 +210,20 @@ const workers = {
     const template = state.serializeWorld();
     // What a first join downloads (lobby.js mapFrameFor, nothing cached).
     const frame = state.mapFrame?.() ?? template;
-    return {
+    const out = {
       template: template.byteLength, raw: frame.byteLength,
       deflate: deflateRawSync(frame, { level: 1, memLevel: 8, windowBits: 15 }).length,
       shapes: state.shapeCount ?? 0,
     };
+    // The shape section alone (serialize.js): 2 + table (2 + bytes per distinct shape) + 4 + 6 per cell.
+    if (out.shapes) {
+      const { encodeShapeSection } = await load(root, 'shared/world/serialize.js');
+      const section = encodeShapeSection(state.shapeEntries());
+      const distinct = new Set([...state.shapeEntries()].map(([, shape]) => shape.code)).size;
+      out.section = { bytes: section.byteLength, distinct, tableBytes: section.byteLength - 6 - 6 * out.shapes,
+        deflate: deflateRawSync(section, { level: 1, memLevel: 8, windowBits: 15 }).length };
+    }
+    return out;
   },
 
   async rematch({ root, map }) {
@@ -412,6 +436,10 @@ const workers = {
 const SECTIONS = Object.freeze(['payload', 'rematch', 'memory', 'create', 'micro', 'tick']);
 const MB = 1e6;
 const PAYLOAD_LIMITS = Object.freeze({ frontier: { raw: 150_000, deflate: 60_000 }, redrock: { raw: 90_000, deflate: 35_000 } });
+/** Shaped cells of the whole plan (bldg-study plan section 6, an estimate): the projection rows extrapolate to these. */
+export const PLAN_CELLS = Object.freeze({ frontier: 16_700, redrock: 5_900 });
+/** Distinct shapes per map the plan allows (the cqgrid budget). */
+export const DISTINCT_CAP = 600;
 
 async function main() {
   const args = parseArgs(process.argv.slice(2), ['aa']);
@@ -439,7 +467,8 @@ async function main() {
   const payloads = {};
   for (const map of MAPS) {
     const [[base], [lane]] = await paired('payload', { map }, 1);
-    payloads[map] = { base, lane };
+    const unshaped = sides.unshaped ? await worker('payload', { root: sides.unshaped, map }) : null;
+    payloads[map] = { base, lane, unshaped };
   }
   raw.payload = payloads;
 
@@ -448,9 +477,43 @@ async function main() {
     const result = (raw[map] = { shapes });
     console.log(`[${map}] ${shapes} shaped cells on the lane`);
     if (sections.includes('payload')) {
-      const { base, lane } = payloads[map];
-      table.row(map, 'join payload raw', { unit: 'B', base: base.raw, lane: lane.raw, limit: PAYLOAD_LIMITS[map].raw });
-      table.row(map, 'join payload deflate-1', { unit: 'B', base: base.deflate, lane: lane.deflate, limit: PAYLOAD_LIMITS[map].deflate });
+      const { base, lane, unshaped } = payloads[map];
+      // The cqgrid join rows are budgeted against the main tree without shapes.
+      const ref = unshaped ?? base;
+      const against = unshaped ? 'against the unshaped main tree (cqgrid rows)' : 'against the base tree (no unshaped tree given)';
+      table.row(map, 'join payload raw', { unit: 'B', base: ref.raw, lane: lane.raw, limit: PAYLOAD_LIMITS[map].raw, note: against });
+      table.row(map, 'join payload deflate-1', { unit: 'B', base: ref.deflate, lane: lane.deflate, limit: PAYLOAD_LIMITS[map].deflate });
+      if (unshaped) {
+        table.row(map, 'join payload raw, vs base tree', { unit: 'B', base: base.raw, lane: lane.raw,
+          note: 'information: what the lane adds to the A/B base (mesh pieces add nothing, twin shapes do)' });
+        table.row(map, 'join payload deflate-1, vs base tree', { unit: 'B', base: base.deflate, lane: lane.deflate });
+      }
+      const added = lane.shapes - ref.shapes;
+      if (lane.section) {
+        const { bytes, distinct, tableBytes } = lane.section;
+        table.row(map, 'shape section raw', { unit: 'B', lane: bytes,
+          note: `${lane.shapes} cells x 6 B = ${lane.shapes * 6} B, ${distinct} distinct shapes = ${tableBytes} B table (${(tableBytes / distinct).toFixed(1)} B each); deflate-1 ${lane.section.deflate} B` });
+      }
+      // The section is 6 B per cell plus ~40 B per distinct shape: the plan's content at the distinct cap, same compression.
+      if (lane.section && added > 0 && PLAN_CELLS[map]) {
+        const { bytes, distinct, tableBytes } = lane.section;
+        const section = 8 + 6 * PLAN_CELLS[map] + (tableBytes / distinct) * DISTINCT_CAP;
+        for (const [key, name] of [['raw', 'raw'], ['deflate', 'deflate-1']]) {
+          const own = key === 'raw' ? bytes : lane.section.deflate, projected = own * section / bytes - own;
+          table.row(map, `join payload ${name}, plan content (split model)`, { unit: 'B', base: ref[key], lane: lane[key] + projected,
+            note: `information: ${PLAN_CELLS[map]} cells x 6 B + ${DISTINCT_CAP} distinct x ${(tableBytes / distinct).toFixed(1)} B = ${Math.round(section)} B section, +${
+              Math.round(lane[key] + projected - ref[key])} B over ${unshaped ? 'the unshaped tree' : 'the base'} against +${PAYLOAD_LIMITS[map][key]}` });
+        }
+      }
+      // Crude linear extrapolation from this lane's cells to the plan's full content; information, not a gate.
+      if (added > 0 && PLAN_CELLS[map]) {
+        for (const [key, name] of [['raw', 'raw'], ['deflate', 'deflate-1']]) {
+          const perCell = (lane[key] - ref[key]) / added, projected = perCell * PLAN_CELLS[map], limit = PAYLOAD_LIMITS[map][key];
+          table.row(map, `join payload ${name}, plan content (projected)`, { unit: 'B', base: ref[key], lane: ref[key] + projected,
+            note: `linear extrapolation, ${perCell.toFixed(2)} B per shaped cell x ${PLAN_CELLS[map]} cells = +${Math.round(projected)} B against +${limit}: ${
+              Math.abs(projected / limit - 1) < 0.005 ? 'at' : `${Math.abs((projected / limit - 1) * 100).toFixed(0)} % ${projected > limit ? 'over' : 'under'}`} the row` });
+        }
+      }
     }
     if (sections.includes('rematch')) {
       const [[base], [lane]] = await paired('rematch', { map }, 1);

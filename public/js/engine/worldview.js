@@ -37,10 +37,12 @@ import { buildMapLights } from './map-lights.js';
 import { SiteMarkers } from './site-markers.js';
 import { PowerupView } from './powerup-view.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
-import { isSolidBlock } from '../../../shared/world/blocks.js';
+import { AIR, BEDROCK, METAL, isSolidBlock } from '../../../shared/world/blocks.js';
+import { deserializeBlocks, isMapFrame, parseMapFrame } from '../../../shared/world/serialize.js';
 import { groundViewAccessor } from '../../../shared/world/ground-field.js';
-import { solidFrom } from '../../../shared/world/voxel-shapes.js';
+import { createShapeColumns, solidFrom } from '../../../shared/world/voxel-shapes.js';
 import { GRAPHICS_PROFILES } from './graphics-quality.js';
+import { buildMeshPiecesAsync } from './mesh-pieces/index.js';
 import {
   OutdoorLightVolume, VoxelLightVolume, createVoxelLightUniforms, bindVoxelLightVolume, updateViewExposure, largeWorldLightCell, prewarmLightWorker,
 } from './voxel-light.js';
@@ -64,6 +66,62 @@ export const LARGE_WORLD_TUFT_DENSITY = 0.6;
  * a coarse surface under every chunk still queued.
  */
 export const SPAWN_MESH_RADIUS = 4;
+
+const PIECE_KEYWORDS = Object.freeze(['0', 'off', '1', 'planes', 'full']);
+
+/**
+ * Detail of the mesh pieces (engine/mesh-pieces) this map and tier draw: 'full' (tile courses, hero
+ * pieces), 'planes' (smooth planes without courses) or false. Only the two Conquest battlefields
+ * have piece sites; every other map keeps today's mesh vertex for vertex. `param` is a capture's or a
+ * debug join's `?pieces=`: 0 | off (none), planes, full, 1 (the tier's knob, else full), or a list of
+ * piece keys (roof,arch,...: only those, at the tier's detail); absent follows the tier's `meshPieces`
+ * knob (graphics-quality.js).
+ */
+export function meshPieceTier(graphics, mapId, param = null) {
+  const own = graphics?.meshPieces === 'full' || graphics?.meshPieces === 'planes' ? graphics.meshPieces : false;
+  const tier = param === 'planes' || param === 'full' ? param
+    : param === '0' || param === 'off' ? false
+      : param ? own || 'full' : own;
+  return isBattlefieldMap(mapId) ? tier : false;
+}
+
+/**
+ * A read-only world (getBlock, shapeAt, shapesIn, dimensions) over a decoded map template
+ * (`deserializeBlocks`): what the mesh pieces are built from, so a client builds the same pieces
+ * whatever damage it joined into and a restored cell finds its piece again.
+ */
+export function templateWorld({ blocks, shapes, dimensions }) {
+  const { sx, sy, sz } = dimensions;
+  let columns = null;
+  const getBlock = (x, y, z) => {
+    x |= 0; y |= 0; z |= 0;
+    if (y < 0) return BEDROCK;
+    if (y >= sy) return AIR;
+    if (x < 0 || x >= sx || z < 0 || z >= sz) return METAL;
+    return blocks[(y * sz + z) * sx + x];
+  };
+  const inMap = (x, y, z) => x >= 0 && x < sx && y >= 0 && y < sy && z >= 0 && z < sz;
+  const shapeAt = (x, y, z) => (shapes.size && inMap(x |= 0, y |= 0, z |= 0) ? shapes.get((y * sz + z) * sx + x) ?? null : null);
+  const shapesIn = (cx, cz, visit) => {
+    if (!shapes.size) return;
+    if (!columns) {
+      columns = createShapeColumns(dimensions);
+      for (const [index, shape] of shapes) columns.set(index, shape);
+    }
+    columns.visit(cx, cz, visit);
+  };
+  getBlock.shapeAt = shapeAt;
+  getBlock.shapesIn = shapesIn;
+  getBlock.hasShapes = () => shapes.size > 0;
+  return { getBlock, shapeAt, shapesIn, dimensions, hasShapes: shapes.size > 0 };
+}
+
+/** The piece keys a `?pieces=` list names (null: all of them). */
+export function meshPieceKeys(param) {
+  if (typeof param !== 'string' || !param || PIECE_KEYWORDS.includes(param)) return null;
+  const keys = param.split(',').map(key => key.trim()).filter(Boolean);
+  return keys.length ? keys : null;
+}
 
 /** Large worlds bake light in a worker: start it before the map is decoded. */
 export function prewarmWorldView(mapMeta) {
@@ -195,17 +253,22 @@ export class WorldView {
   /**
    * @param {{getBlock:Function,getBlockDamage?:Function,meta?:object}} storeRef
    * @param {object|null} mapMeta
-   * @param {{graphics?:object,renderer?:object,weather?:string|null}} options graphics tier knobs
-   *   (graphics-quality.js), the WebGLRenderer used for one-off bakes and texture patches, and an
-   *   optional weather override (captures' ?weather=); else mapMeta.conquest.weather decides.
+   * @param {{graphics?:object,renderer?:object,weather?:string|null,meshPieces?:object|null}} options graphics
+   *   tier knobs (graphics-quality.js), the WebGLRenderer used for one-off bakes and texture patches, an
+   *   optional weather override (captures' ?weather=; else mapMeta.conquest.weather decides) and the
+   *   map's mesh pieces (WorldView.buildMeshPieces, built before the first chunk meshes; null = none).
    */
   constructor(storeRef, mapMeta = null, {
     graphics = GRAPHICS_PROFILES.medium, renderer = null, captureTerrainStep = null, weather = null,
+    meshPieces = null,
   } = {}) {
     if (!storeRef || typeof storeRef.getBlock !== 'function') {
       throw new TypeError('WorldView requires { getBlock }');
     }
     this.store = storeRef;
+    // Render-only: a piece draws while the cells under it are as generated (chunks.js), so the
+    // store survives rematch, restore and the killcam copy as is and is only dropped on dispose.
+    this.meshPieces = meshPieces;
     this.replayTerrain = null;
     this.replayTouched = new Map();
     const visualBlock = (x, y, z) => (this.replayTerrain || this.store).getBlock(x, y, z);
@@ -326,6 +389,7 @@ export class WorldView {
       shapeAt: visualShape,
       shapesIn: visualShapesIn,
       foliage: graphics.foliageRadius > 0,
+      meshPieces,
     });
     this.foliage = this.chunkStore.foliage ? new FoliageTufts(this.scene, this.chunkStore, {
       mapId: meta.id, radius: graphics.foliageRadius, lightUniforms: this.lightUniforms,
@@ -454,6 +518,52 @@ export class WorldView {
    */
   syncFarFog() {
     return this.releaseFarFog?.sync?.() ?? 0;
+  }
+
+  /**
+   * The pristine template a V3 map frame names (inline, or from `resolveTemplate(fingerprint)`, the map
+   * cache) as a read-only world for `buildMeshPieces`; null for plain map bytes, an unavailable template
+   * or a malformed one (the caller then builds from the live world). The client's own state keeps no
+   * template (its template accessors fall back to the live cell), so this is the one decode of it
+   * (about 15 ms and one transient 47 MB array on a battlefield).
+   */
+  static templateWorld(mapBytes, resolveTemplate = null) {
+    try {
+      if (!isMapFrame(mapBytes)) return null;
+      const frame = parseMapFrame(mapBytes);
+      const template = frame.template || resolveTemplate?.(frame.fingerprint) || null;
+      return template ? templateWorld(deserializeBlocks(template)) : null;
+    } catch (error) {
+      console.warn('[vb] map template unreadable for mesh pieces', error);
+      return null;
+    }
+  }
+
+  /**
+   * The mesh pieces of a map, built once per world for the WorldView constructor (null when the tier or
+   * the map has none, or `isActive` turned false while it was slicing). `world` needs getBlock, shapeAt,
+   * shapesIn and dimensions (the live world object, not the bare getBlock closure the store gets); with
+   * `mapBytes` (the join's V3 frame) the pieces are built from its pristine template instead (templateWorld).
+   * `yieldControl` (the boot's frame yield, as in ready()) is awaited between slices of about 16 ms.
+   * Pieces are cosmetic: a failing build leaves the plain mesh and a warning, unless `strict` (captures).
+   */
+  static async buildMeshPieces(world, mapId, graphics, {
+    param = null, wound = 'cell', mapBytes = null, resolveTemplate = null, yieldControl = null, isActive = null, strict = false,
+  } = {}) {
+    const tier = meshPieceTier(graphics, mapId, param);
+    if (!tier) return null;
+    try {
+      const source = (mapBytes && WorldView.templateWorld(mapBytes, resolveTemplate)) || world;
+      const store = await buildMeshPiecesAsync(source, mapId, {
+        tier, only: meshPieceKeys(param), wound, yieldControl, isActive,
+      });
+      if (store && store.tier === undefined) store.tier = tier;   // what stats and captures report
+      return store ?? null;
+    } catch (error) {
+      if (strict) throw error;
+      console.warn('[vb] mesh pieces unavailable; plain voxel mesh', error);
+      return null;
+    }
   }
 
   /** Builds every initial chunk column; resolves when the world is renderable. */
@@ -686,6 +796,7 @@ export class WorldView {
   dispose() {
     if (this._disposed) return;
     this._disposed = true;
+    this.meshPieces = null;
     this.releaseFarFog?.();
     this.releaseShaderWarmup();
     this.chunkStore.dispose();

@@ -17,31 +17,32 @@ export const GRAPHICS_TIERS = Object.freeze([
 /**
  * Per-tier knobs. renderScale caps the scene pixel ratio (the device ratio
  * still bounds it); ultra renders at the device ratio for integer-exact
- * texels on HiDPI screens.
+ * texels on HiDPI screens. meshPieces ('planes' | 'full' | false) picks the
+ * detail of the procedural mesh pieces built once at map load.
  */
 export const GRAPHICS_PROFILES = Object.freeze({
   low: Object.freeze({
     tier: 'low', renderScale: 1, msaa: 0, hdr: false, bloomLevels: 0, ibl: false,
     anisotropy: 4, edgeShading: false, normalMaps: false, terrainDetail: false, organicShapes: false, grassDensity: 0,
-    foliageRadius: 0,
+    foliageRadius: 0, meshPieces: 'planes',
     ambientParticles: 250, shadowMapSize: 0, ssao: false,
   }),
   medium: Object.freeze({
     tier: 'medium', renderScale: 1, msaa: 2, hdr: true, bloomLevels: 3, ibl: true,
     anisotropy: 4, edgeShading: true, normalMaps: false, terrainDetail: false, organicShapes: false, grassDensity: 0.45,
-    foliageRadius: 3,
+    foliageRadius: 3, meshPieces: 'planes',
     ambientParticles: 600, shadowMapSize: 0, ssao: false,
   }),
   high: Object.freeze({
     tier: 'high', renderScale: 1.35, msaa: 4, hdr: true, bloomLevels: 5, ibl: true,
     anisotropy: 8, edgeShading: true, normalMaps: true, terrainDetail: true, organicShapes: true, organicRadius: 2, grassDensity: 1,
-    foliageRadius: 5,
+    foliageRadius: 5, meshPieces: 'full',
     ambientParticles: 1200, shadowMapSize: 2048, ssao: true,
   }),
   ultra: Object.freeze({
     tier: 'ultra', renderScale: 2, msaa: 4, hdr: true, bloomLevels: 5, ibl: true,
     anisotropy: 16, edgeShading: true, normalMaps: true, terrainDetail: true, organicShapes: true, organicRadius: 4, grassDensity: 1,
-    foliageRadius: 8,
+    foliageRadius: 8, meshPieces: 'full',
     ambientParticles: 1500, shadowMapSize: 4096, ssao: true,
   }),
 });
@@ -89,6 +90,10 @@ export function resolveGraphicsProfile(value = preference, env = {}) {
     organicShapes: base.organicShapes && !env.touch,
     // Rounded plants and leaf tufts (foliage.js): radius of the tufts in chunks.
     foliageRadius: env.touch ? 0 : base.foliageRadius,
+    // Procedural mesh pieces (engine/mesh-pieces): smooth roof planes and lattices on every tier, tile
+    // courses and eaves only on High/Ultra; touch GPUs keep the plain planes. Pure geometry: no
+    // shader program key, no light count, no draw call changes with it.
+    meshPieces: env.touch && base.meshPieces ? 'planes' : base.meshPieces,
     msaa,
     hdr,
     bloomLevels: hdr ? base.bloomLevels : 0,

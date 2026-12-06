@@ -337,17 +337,166 @@ export function createGroundMaterial({
 
 const newBucket = () => ({ pos: [], nrm: [], shade: [], index: [], verts: 0 });
 
-/** Geometry of one chunk's surface bucket: 20 bytes a vertex, 16 bit indices. */
-export function buildGroundMesh(bucket, material) {
+/**
+ * Chunks per side of one merged surface draw. The mesher still builds and keeps
+ * one surface mesh per chunk (its record, tests and fingerprints read it), but
+ * that mesh is not drawn: the surfaces of a GROUND_REGION x GROUND_REGION block
+ * of chunks are drawn as one mesh (GroundRegions). Per-chunk surface draws were
+ * about a third of all terrain draw calls on Frontier and Redrock, and in a live
+ * match each one costs CPU time in culling, the shadow pass and submission.
+ */
+export const GROUND_REGION = 4;
+
+function groundGeometry(bucket) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(bucket.pos, 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(bucket.nrm), 4, true));
   geometry.setAttribute('groundShade', new THREE.BufferAttribute(new Uint8Array(bucket.shade), 4, true));
   geometry.setIndex(new THREE.BufferAttribute(new Uint16Array(bucket.index), 1));
   geometry.computeBoundingSphere();
-  const mesh = new THREE.Mesh(geometry, material);
+  return geometry;
+}
+
+/**
+ * Geometry of one chunk's surface bucket: 20 bytes a vertex, 16 bit indices.
+ * A bucket from GroundSurface.emit joins its store's merged region draw: the
+ * mesh returned is then the chunk's record of its surface (same geometry, never
+ * drawn itself); disposing its geometry takes it out of the region again.
+ */
+export function buildGroundMesh(bucket, material) {
+  const mesh = new THREE.Mesh(groundGeometry(bucket), material);
   mesh.matrixAutoUpdate = false;
+  bucket.regions?.join(mesh, bucket.x0, bucket.z0);
   return mesh;
+}
+
+/**
+ * The merged surface draws of one chunk store. Chunk surface meshes join by
+ * their chunk origin; a changed region is rebuilt once, right before the next
+ * render traverses the scene (the group's updateMatrixWorld, which
+ * WebGLRenderer.render runs ahead of culling and the shadow pass). The group
+ * hangs beside the store's chunk group in the same scene.
+ */
+export class GroundRegions {
+  constructor() {
+    this.regions = new Map();     // region key -> { members: Map<chunk key, mesh>, mesh }
+    this.dirty = new Set();
+    this.group = new THREE.Group();
+    this.group.name = 'ground-regions';
+    this.group.matrixAutoUpdate = false;
+    const update = this.group.updateMatrixWorld;
+    this.group.updateMatrixWorld = (force) => {
+      if (this.dirty.size) this.flush();
+      update.call(this.group, force);
+    };
+    this.rebuilds = 0;
+  }
+
+  /** Take chunk (x0, z0)'s surface mesh into its region; it stops being drawn on its own. */
+  join(mesh, x0, z0) {
+    const size = GROUND_REGION * 16;
+    const rx = Math.floor(x0 / size), rz = Math.floor(z0 / size);
+    const key = rx + ',' + rz, member = x0 + ',' + z0;
+    let region = this.regions.get(key);
+    if (!region) this.regions.set(key, region = { members: new Map(), mesh: null });
+    region.members.set(member, mesh);
+    // Not drawn, and never moved: culling and the per-frame matrix pass skip it.
+    mesh.visible = false;
+    mesh.matrixWorldAutoUpdate = false;
+    this.dirty.add(key);
+    const leave = () => {
+      mesh.geometry.removeEventListener('dispose', leave);
+      if (region.members.get(member) !== mesh) return;
+      region.members.delete(member);
+      this.dirty.add(key);
+    };
+    mesh.geometry.addEventListener('dispose', leave);
+    // The chunk group's scene carries the merged draws.
+    const attach = () => {
+      mesh.removeEventListener('added', attach);
+      const scene = mesh.parent?.parent;
+      if (scene && this.group.parent !== scene) scene.add(this.group);
+    };
+    if (!this.group.parent) mesh.addEventListener('added', attach);
+  }
+
+  /** Rebuild every changed region from its members' geometry. */
+  flush() {
+    for (const key of this.dirty) this.rebuild(key);
+    this.dirty.clear();
+  }
+
+  rebuild(key) {
+    const region = this.regions.get(key);
+    if (!region) return;
+    let verts = 0, indices = 0, cast = false, material = null;
+    for (const mesh of region.members.values()) {
+      verts += mesh.geometry.attributes.position.count;
+      indices += mesh.geometry.index.count;
+      cast ||= mesh.castShadow;
+      material = mesh.material;
+    }
+    if (!indices) {
+      if (region.mesh) {
+        this.group.remove(region.mesh);
+        region.mesh.geometry.dispose();
+      }
+      if (!region.members.size) this.regions.delete(key);
+      else region.mesh = null;
+      return;
+    }
+    const pos = new Float32Array(verts * 3), nrm = new Int8Array(verts * 4), shade = new Uint8Array(verts * 4);
+    const index = verts > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
+    let v = 0, i = 0;
+    for (const mesh of region.members.values()) {
+      const { attributes, index: own } = mesh.geometry;
+      pos.set(attributes.position.array, v * 3);
+      nrm.set(attributes.normal.array, v * 4);
+      shade.set(attributes.groundShade.array, v * 4);
+      const src = own.array;
+      for (let k = 0; k < src.length; k++) index[i + k] = src[k] + v;
+      v += attributes.position.count;
+      i += src.length;
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(nrm, 4, true));
+    geometry.setAttribute('groundShade', new THREE.BufferAttribute(shade, 4, true));
+    geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    geometry.computeBoundingSphere();
+    if (!region.mesh) {
+      region.mesh = new THREE.Mesh(geometry, material);
+      region.mesh.name = 'ground';
+      region.mesh.matrixAutoUpdate = false;
+      region.mesh.receiveShadow = true;
+      this.group.add(region.mesh);
+    } else {
+      region.mesh.geometry.dispose();
+      region.mesh.geometry = geometry;
+      region.mesh.material = material;
+    }
+    // A region casts where any of its chunks would have: flat ground has no
+    // back face towards the sun, so the flat ones it adds draw no shadow.
+    region.mesh.castShadow = cast;
+    this.rebuilds++;
+  }
+
+  get stats() {
+    let draws = 0, members = 0;
+    for (const region of this.regions.values()) {
+      if (region.mesh) draws++;
+      members += region.members.size;
+    }
+    return { regions: this.regions.size, draws, members, rebuilds: this.rebuilds, dirty: this.dirty.size };
+  }
+
+  dispose() {
+    for (const region of this.regions.values()) region.mesh?.geometry.dispose();
+    this.regions.clear();
+    this.dirty.clear();
+    this.group.clear();
+    this.group.removeFromParent();
+  }
 }
 
 export class GroundSurface {
@@ -375,6 +524,8 @@ export class GroundSurface {
     this.uploaded = false;
     this.texture = this.createTexture();
     GROUND_COLUMNS.value = this.texture;
+    // The surfaces this store meshes are drawn merged (buildGroundMesh).
+    this.regions = new GroundRegions();
   }
 
   /** Top voxel y of a smooth column in `getBlock`'s view, or -1 (GroundField.topY's rule). */
@@ -585,7 +736,11 @@ export class GroundSurface {
         }
       }
     }
-    return bucket.index.length ? bucket : null;
+    if (!bucket.index.length) return null;
+    bucket.regions = this.regions;
+    bucket.x0 = x0;
+    bucket.z0 = z0;
+    return bucket;
   }
 
   /** The side of the wedge over one edge: the turf rim of the column's own side tile. */
@@ -616,5 +771,6 @@ export class GroundSurface {
   dispose() {
     if (GROUND_COLUMNS.value === this.texture) GROUND_COLUMNS.value = NO_COLUMNS;
     this.texture.dispose();
+    this.regions.dispose();
   }
 }

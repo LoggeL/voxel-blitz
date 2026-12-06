@@ -41,6 +41,15 @@ const groundShot = (id, from, to, fov, options = {}) => {
   });
 };
 
+/**
+ * Building study (docs/design/wave-2026-12-06/bldg): head-height cameras. The eye stands 1.6 m over the planned
+ * surface, `range` is the nominal distance to the site's main structure (`at` = its x, z), so the same view can be
+ * captured before and after every building change. Ids end in -40m / -90m.
+ */
+export const BLDG_HEAD_HEIGHT = 1.6;
+const headShot = (map, id, range, at, from, to, fov) => groundShot(id, [from[0], from[1], BLDG_HEAD_HEIGHT], to, fov,
+  { map, ...(map === 'redrock' ? { surface: 'redrock' } : {}), bldg: Object.freeze({ range, at: Object.freeze(at) }) });
+
 function resolveAnchors(from, to, surfaceY) {
   const at = ([x, z, lift]) => Object.freeze([x, surfaceY(x, z) + lift, z]);
   return { position: at(from), target: at(to) };
@@ -107,6 +116,34 @@ const FRONTIER_SHOTS = [
   groundShot('bridge-close', [C.x - 12, C.z + 3, 2], [C.x - 26, C.z - 15, 4], 68),
   groundShot('trenches-close', [D.x - 27, D.z - 14, 2.6], [D.x - 13, D.z - 8, 0.8], 70),
   groundShot('works-close', [E.x - 4, E.z - 9, 2], [E.x + 16, E.z + 14, 9], 72),
+  // Building study cameras (docs/design/wave-2026-12-06/bldg): St. Aldric's well, spire, church and roofs, the Iron Bridge
+  // arch from the quay, the farm's wall at arm's length. Same ids as the study lanes, so their sheets stay comparable.
+  groundShot('mesh-well', [271, 529, 1.8], [278.5, 523.5, 2.6], 62),
+  groundShot('mesh-spire', [262, 506, 1.7], [263, 546.5, 31], 64),
+  groundShot('mesh-roofs', [B.x - 40, B.z - 36, 26], [B.x - 4, B.z + 22, 10], 66),
+  groundShot('mesh-bridge', [372, 405, 8], [384, 384, 12], 70),
+  groundShot('fine-church', [274, 524, 2.2], [268, 546, 14], 66),
+  groundShot('dress-roofs', [B.x - 50, B.z + 54, 24], [B.x + 2, B.z - 4, 7], 58),
+  groundShot('dress-farm-wall', [A.x - 19, A.z + 9, 2.2], [A.x - 29, A.z - 1, 3.4], 62),
+  // Head-height cameras, two per site: about 40 m and 90 m from the main structure, eye 1.6 m over the ground.
+  headShot('frontier', 'farm-40m', 40, [224, 214], [244, 249], [222, 212, 9], 66),
+  headShot('frontier', 'farm-90m', 90, [235, 228], [183, 302], [235, 222, 10], 52),
+  headShot('frontier', 'village-40m', 40, [268, 538], [244.5, 503.5], [266, 540, 16], 66),
+  headShot('frontier', 'village-90m', 90, [268, 525], [199, 467], [268, 525, 16], 52),
+  headShot('frontier', 'bridge-40m', 40, [384, 384], [400, 423], [384, 384, 8], 66),
+  headShot('frontier', 'bridge-90m', 90, [384, 384], [406, 470], [384, 384, 10], 52),
+  headShot('frontier', 'bunkers-40m', 40, [514, 232], [483, 258], [514, 232, 12], 66),
+  headShot('frontier', 'bunkers-90m', 90, [512.5, 232.5], [513, 322], [505, 236, 12], 52),
+  headShot('frontier', 'works-40m', 40, [508.5, 557.5], [470, 556], [508.5, 557.5, 18], 66),
+  headShot('frontier', 'works-90m', 90, [540, 548], [462, 503], [545, 548, 18], 52),
+  headShot('frontier', 'halt-40m', 40, [272, 333], [237, 353], [272, 333, 9], 66),
+  headShot('frontier', 'halt-90m', 90, [265, 330], [220, 408], [265, 330, 9], 52),
+  headShot('frontier', 'depot-40m', 40, [512, 425], [520, 462], [512, 426, 6], 66),
+  headShot('frontier', 'depot-90m', 90, [500, 428], [457, 502], [505, 428, 8], 52),
+  headShot('frontier', 'signal-rock-40m', 40, [470, 167], [431, 174], [470, 167, 14], 66),
+  headShot('frontier', 'signal-rock-90m', 90, [470, 167], [454, 78], [470, 167, 14], 52),
+  headShot('frontier', 'quarry-40m', 40, [281, 596], [246, 616], [281, 596, 10], 66),
+  headShot('frontier', 'quarry-90m', 80, [281, 596], [345, 640], [282, 596, 10], 52),
 ];
 
 /** Frontier camera re-resolved against the loaded world (surface probe, mapMeta subjects). */
@@ -149,7 +186,7 @@ export const MAP_CAPTURE_SHOTS = Object.freeze([
   // Square north-up frame over the whole authoritative extent.
   frontierOverview(),
   // Redrock Canyon (shared/redrock-capture-shots.js), overview included.
-  ...redrockCaptureShots({ groundShot, overview: () => battlefieldOverview('redrock') }),
+  ...redrockCaptureShots({ groundShot, headShot, overview: () => battlefieldOverview('redrock') }),
   shot('harbor', 'hero', [174, 80, 136], [94, 18, 68], 64),
   shot('harbor', 'cargo-lanes', [75, 19, 104], [98, 25, 61], 78),
   shot('harbor', 'freight-lightboxes', [65, 16.62, 61], [43, 23, 46], 76),
@@ -285,3 +322,47 @@ export const MAP_CAPTURE_SHOTS = Object.freeze([
 export function findMapCaptureShot(map, id = 'hero') {
   return MAP_CAPTURE_SHOTS.find((entry) => entry.map === map && entry.id === id) || null;
 }
+
+const site = (map, id, name, pkg, heads, study, pilot = false, flag = null) => Object.freeze({
+  map, id, name, package: pkg, pilot, flag, heads: Object.freeze(heads), study: Object.freeze(study),
+});
+const pair = (id) => [`${id}-40m`, `${id}-90m`];
+
+/**
+ * The twelve building-study sites (docs/design/wave-2026-12-06/bldg): `heads` are the two head-height cameras
+ * (about 40 m and 90 m), `study` the older cameras of the same site (the study lanes' ids, today's flag shots and
+ * close shots). tools/pieces-capture.mjs selects cameras through this table; the Frontier and Redrock "places"
+ * sites carry one camera pair per location. Pilots first (their shapes exist today).
+ */
+export const BLDG_CAPTURE_SITES = Object.freeze([
+  site('frontier', 'village', 'St. Aldric', 'S-FB', pair('village'),
+    ['village-street', 'village-close', 'mesh-well', 'mesh-spire', 'mesh-roofs', 'fine-church', 'dress-roofs'], true, 'B'),
+  site('redrock', 'mine', 'Copperhead Mine', 'S-RB', pair('mine'),
+    ['mine', 'mine-close', 'mesh-headframe', 'mesh-conveyor', 'mesh-mill', 'dress-yard'], true, 'B'),
+  site('frontier', 'bridge', 'Iron Bridge', 'S-FC', pair('bridge'), ['bridge', 'bridge-close', 'mesh-bridge', 'river-iron-bridge'], false, 'C'),
+  site('frontier', 'works', 'Kessler Works', 'S-FE', pair('works'), ['works', 'works-close'], false, 'E'),
+  site('redrock', 'dam', 'Redrock Dam', 'S-RC', pair('dam'), ['dam', 'dam-crest', 'dam-close'], false, 'C'),
+  site('redrock', 'railhead', 'Sulphur Railhead', 'S-RE', pair('railhead'), ['railhead', 'railhead-close'], false, 'E'),
+  site('frontier', 'farm', 'Kestrel Farm', 'S-FA', pair('farm'), ['farm', 'farm-close', 'dress-farm-wall'], false, 'A'),
+  site('redrock', 'radar', 'Mesa Radar', 'S-RD', pair('radar'), ['radar', 'radar-close'], false, 'D'),
+  site('redrock', 'oasis', 'Palmera Oasis', 'S-RA', pair('oasis'), ['oasis', 'oasis-close'], false, 'A'),
+  site('frontier', 'bunkers', 'Ridge Bunkers', 'S-FD', pair('bunkers'), ['trenches', 'trenches-close'], false, 'D'),
+  site('frontier', 'places', 'Frontier places', 'S-FP',
+    [...pair('halt'), ...pair('depot'), ...pair('signal-rock'), ...pair('quarry')], [], false, null),
+  site('redrock', 'places', 'Redrock places', 'S-RP', [...pair('well'), ...pair('post'), ...pair('butte')], [], false, null),
+]);
+
+/** The V0 capture matrix: desktop on HIGH, phone sizes on LOW with touch emulation. */
+export const BLDG_CAPTURE_MATRIX = Object.freeze([
+  Object.freeze({ quality: 'high', size: '1440x900', touch: false }),
+  Object.freeze({ quality: 'high', size: '1280x720', touch: false }),
+  Object.freeze({ quality: 'low', size: '844x390', touch: true }),
+  Object.freeze({ quality: 'low', size: '390x844', touch: true }),
+]);
+
+/** Names the package briefs use for study cameras (`frontier/church` is `frontier/fine-church`). */
+export const BLDG_SHOT_ALIASES = Object.freeze({
+  'frontier/church': 'fine-church', 'frontier/roofs': 'mesh-roofs', 'frontier/spire': 'mesh-spire', 'frontier/well': 'mesh-well',
+  'frontier/arch': 'mesh-bridge', 'frontier/farm-wall': 'dress-farm-wall',
+  'redrock/headframe': 'mesh-headframe', 'redrock/conveyor': 'mesh-conveyor', 'redrock/mill': 'mesh-mill', 'redrock/yard': 'dress-yard',
+});

@@ -8,7 +8,8 @@ import {
   OutdoorLightVolume, VoxelLightVolume, largeWorldLightCell, createVoxelLightUniforms, bindVoxelLightVolume,
 } from '../public/js/engine/voxel-light.js';
 import { SCORCH_CAPACITY, SCORCH_CAPACITY_LARGE, ScorchDecals, configureScorchPool } from '../public/js/weapons/scorch-decals.js';
-import { AIR, GRASS, STONE } from '../shared/worlddata.js';
+import { AIR, GRASS, STONE, createMapState } from '../shared/worlddata.js';
+import { execFileSync } from 'node:child_process';
 
 const atlas = { texture: () => null, faceTile: () => 0, tileRect: () => ({ u0: 0, u1: 1, v0: 0, v1: 1 }) };
 
@@ -228,8 +229,13 @@ console.log('Scorch pool passed: 24 on arenas, 256 on Frontier, resized in place
   const ids = MAP_CAPTURE_SHOTS.filter(shot => shot.map === 'frontier').map(shot => shot.id);
   assert.deepEqual(ids, ['vista', 'farm', 'village-street', 'bridge', 'trenches', 'works', 'tank-forest', 'heli-river', 'jet-sky', 'wreck-column',
     'boat-river', 'river-reach', 'river-ford', 'river-iron-bridge', 'airspace-west', 'airspace-return', 'airspace-river', 'airspace-edge',
-    'farm-close', 'village-close', 'bridge-close', 'trenches-close', 'works-close', 'overview'],
-    'the old Frontier shots are replaced by the v2 set');
+    'farm-close', 'village-close', 'bridge-close', 'trenches-close', 'works-close',
+    // Building study (docs/design/wave-2026-12-06/bldg): the study lanes' cameras, then two head-height cameras per site.
+    'mesh-well', 'mesh-spire', 'mesh-roofs', 'mesh-bridge', 'fine-church', 'dress-roofs', 'dress-farm-wall',
+    'farm-40m', 'farm-90m', 'village-40m', 'village-90m', 'bridge-40m', 'bridge-90m', 'bunkers-40m', 'bunkers-90m', 'works-40m', 'works-90m',
+    'halt-40m', 'halt-90m', 'depot-40m', 'depot-90m', 'signal-rock-40m', 'signal-rock-90m', 'quarry-40m', 'quarry-90m',
+    'overview'],
+    'the old Frontier shots are replaced by the v2 set plus the building study cameras');
   // Every flag of both battlefields has one close shot standing inside its site.
   const { REDROCK_PLAN } = await import('../shared/world/redrock-plan.js');
   const { FRONTIER_PLAN } = await import('../shared/conquest-contract.js');
@@ -278,4 +284,62 @@ console.log('Scorch pool passed: 24 on arenas, 256 on Frontier, resized in place
   assert.equal(stormUrl.searchParams.get('weather'), 'storm', 'the Conquest storm is a capture mood');
   assert.equal(stormUrl.searchParams.get('flash'), '1', '--flash freezes a lightning strike');
   console.log(`Capture shots passed: ${ids.length} Frontier v2 shots on the terrain, wreck and tank subjects from metadata, --vehicles/--weather/--flash passthrough.`);
+}
+
+// --- Building study cameras (package V0) --------------------------------------------------------
+{
+  const { MAP_CAPTURE_SHOTS, resolveMapCaptureShot, findMapCaptureShot, BLDG_CAPTURE_SITES, BLDG_CAPTURE_MATRIX, BLDG_SHOT_ALIASES, BLDG_HEAD_HEIGHT } =
+    await import('../shared/map-capture-shots.js');
+  const { frontierSurfaceY } = await import('../shared/world/frontier-terrain.js');
+  const { redrockSurfaceY } = await import('../shared/world/redrock-terrain.js');
+  const { MC_WATER } = await import('../shared/world/blocks.js');
+  assert.equal(BLDG_HEAD_HEIGHT, 1.6, 'the study eye stands 1.6 m over the ground');
+  assert.deepEqual(BLDG_CAPTURE_SITES.map(site => `${site.map}/${site.id}`), [
+    'frontier/village', 'redrock/mine', 'frontier/bridge', 'frontier/works', 'redrock/dam', 'redrock/railhead', 'frontier/farm', 'redrock/radar',
+    'redrock/oasis', 'frontier/bunkers', 'frontier/places', 'redrock/places'], 'twelve sites, the two shaped pilots first');
+  assert.deepEqual(BLDG_CAPTURE_SITES.filter(site => site.pilot).map(site => site.id), ['village', 'mine']);
+  assert.deepEqual(BLDG_CAPTURE_MATRIX.map(({ quality, size, touch }) => `${quality}@${size}${touch ? '+touch' : ''}`),
+    ['high@1440x900', 'high@1280x720', 'low@844x390+touch', 'low@390x844+touch'], 'the V0 capture matrix');
+  for (const [alias, target] of Object.entries(BLDG_SHOT_ALIASES)) {
+    const [map] = alias.split('/');
+    assert.ok(findMapCaptureShot(map, target), `alias ${alias} points at a real camera (${target})`);
+  }
+
+  const worlds = { frontier: createMapState('frontier'), redrock: createMapState('redrock') };
+  const surfaces = { frontier: frontierSurfaceY, redrock: redrockSurfaceY };
+  let heads = 0;
+  for (const site of BLDG_CAPTURE_SITES) {
+    const own = MAP_CAPTURE_SHOTS.filter(shot => shot.map === site.map);
+    for (const id of [...site.heads, ...site.study]) assert.ok(own.some(shot => shot.id === id), `${site.map}/${site.id}: camera ${id} exists on ${site.map}`);
+    assert.ok(site.heads.length >= 2 && site.heads.length % 2 === 0, `${site.id} has paired 40 m / 90 m cameras`);
+    for (const [i, id] of site.heads.entries()) assert.ok(id.endsWith(i % 2 ? '-90m' : '-40m'), `${id} is the ${i % 2 ? '90' : '40'} m camera of its pair`);
+    for (const id of site.heads) {
+      const authored = findMapCaptureShot(site.map, id);
+      const { range, at } = authored.bldg;
+      assert.ok(range === 40 && id.endsWith('-40m') || range >= 80 && range <= 90 && id.endsWith('-90m'), `${id} nominal range ${range} m`);
+      assert.equal(authored.anchor.from[2], BLDG_HEAD_HEIGHT, `${id} is a head-height camera`);
+      assert.equal(authored.mode, 'conquest');
+      const shot = resolveMapCaptureShot(authored, { meta: worlds[site.map].meta });
+      const [px, py, pz] = shot.position;
+      const away = Math.hypot(px - at[0], pz - at[1]);
+      assert.ok(Math.abs(away - range) <= 0.15 * range, `${id} stands ${away.toFixed(1)} m from its subject, nominal ${range} m`);
+      // The eye is in open air on dry ground, not inside a wall, hedge or tree (same world the capture page builds).
+      const world = worlds[site.map];
+      const ground = surfaces[site.map](px, pz);
+      assert.ok(Math.abs(py - (ground + BLDG_HEAD_HEIGHT)) < 1e-9, `${id} eye height over the planned surface`);
+      const cell = (y) => world.getBlock(Math.floor(px), Math.floor(y), Math.floor(pz));
+      assert.equal(cell(py), AIR, `${id}: the eye cell is open air`);
+      assert.equal(cell(py - 0.8), AIR, `${id}: the body cell is open air`);
+      assert.notEqual(cell(ground - 1), AIR, `${id}: solid ground under the camera`);
+      assert.notEqual(cell(ground - 1), MC_WATER, `${id}: the camera does not stand in water`);
+      heads++;
+    }
+  }
+  assert.equal(heads, 34, '34 head-height cameras: 18 on Frontier, 16 on Redrock');
+  // The capture rig reads the same catalog; --list needs no browser and fails on an unknown camera.
+  const listing = execFileSync(process.execPath, [new URL('./pieces-capture.mjs', import.meta.url).pathname, '--list'], { encoding: 'utf8' });
+  assert.match(listing, /V0 matrix: high@1440x900/);
+  assert.match(listing, /frontier\/village {2}St\. Aldric {2}\[S-FB, pilot\]/);
+  assert.match(listing, /redrock\/places/);
+  console.log(`Building study cameras passed: ${BLDG_CAPTURE_SITES.length} sites, ${heads} head-height cameras (1.6 m, about 40 m and 90 m from the subject, open air on dry ground), V0 matrix and aliases, pieces-capture --list.`);
 }

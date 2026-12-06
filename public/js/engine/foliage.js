@@ -648,8 +648,11 @@ export class FoliageTufts {
     this.regions = new Map();     // chunk key -> {serial, mesh, faces}
     this.pending = [];
     this.queued = 0;
+    this.seen = { serial: -1, size: -1, cx: NaN, cz: NaN };
     this.group = new THREE.Group();
     this.group.name = 'foliage-tufts';
+    // Stays at the origin: no per-frame matrix work for it and its regions.
+    this.group.matrixAutoUpdate = false;
     this.texture = tuftTexture(mapId, store.FACE_MAP.resolveTile);
     const material = new THREE.MeshLambertMaterial({
       map: this.texture, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide,
@@ -748,6 +751,12 @@ export class FoliageTufts {
     const view = this.store.viewChunk;
     if (!view) return;
     const chunks = this.store.chunks;
+    // Nothing remeshed, loaded or dropped, the view chunk the same and nothing
+    // left to build: the regions are current (most frames).
+    const { serial } = this.store;
+    if (budget !== Infinity && !this.queued && this.seen.serial === serial && this.seen.size === chunks.size
+      && this.seen.cx === view.cx && this.seen.cz === view.cz) return;
+    Object.assign(this.seen, { serial, size: chunks.size, cx: view.cx, cz: view.cz });
     const reach = (rec) => Math.max(Math.abs(rec.cx - view.cx), Math.abs(rec.cz - view.cz));
     for (const key of this.regions.keys()) {
       const rec = chunks.get(key);

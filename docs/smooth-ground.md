@@ -178,6 +178,14 @@ Geometry is the same on every tier; only the shading differs.
   collision diagonal, a relief normal, one byte each of contact/curvature shade
   and block damage. Voxel faces under it are not meshed; walls below a
   neighbouring column's top stay, so cavities under the surface are closed.
+- Drawn merged: the chunk keeps its `ground` mesh as its record (hidden), and
+  the surfaces of 4 x 4 chunks (`GROUND_REGION`) are one draw in the
+  `ground-regions` group beside the chunk group. A changed region is rebuilt
+  once, when the next render updates the scene's matrices (before culling and
+  the shadow pass). Per-chunk draws had made the draw calls 30-40 % more than
+  on blocks, which cost CPU time in live matches; merged, there are fewer than
+  before smooth ground, for about 6-9 % more triangles (coarser culling). A
+  region casts a shadow if any of its chunks would.
 - Skirts (ordinary terrain quads) close edges where the surface rises above the
   block top beside an open voxel column. Walls under turf show soil.
 - Materials come from an RGBA8 texture with one texel per column (tile, flags,

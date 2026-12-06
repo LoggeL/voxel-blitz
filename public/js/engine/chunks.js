@@ -20,6 +20,7 @@ import { createFluidMaterial } from './fluid-material.js';
 import { AdaptiveChunkRange } from './render-distance.js';
 import { DAMAGE_GRID, damageStage, damageCells } from './block-damage-geometry.js';
 import { CUT, boundaryRects, erodedShape, pitchFace, shapePitch, shapeRects } from './shape-mesh.js';
+import { dressChunk, DRESSABLE, DRESS_MAPS, DRESS_RADIUS } from './dress-mesh.js';
 import { GroundSurface, buildGroundMesh, createGroundMaterial, underOf } from './ground-surface.js';
 import { TILE, mapSurface, BOUNDARY_SKIN } from './atlas.js';
 import {
@@ -601,10 +602,13 @@ export class ChunkStore {
   constructor(scene, atlas, getBlockFn, getBlockDamage = () => 0, dimensions = DEFAULT_DIMENSIONS, {
     lightUniforms = createVoxelLightUniforms(), edgeShading = true, mapId = null, streamRange = null,
     rim = null, castShadows = false, organic = false, shapeRadius = SHAPE_RADIUS, shapeAt = null,
-    shapesIn = null, foliage = false,
+    shapesIn = null, foliage = false, meshPieces = null, dress = null, dressRadius = 0,
   } = {}) {
     // Rounded leaf shading and chamfered trunks (foliage.js), render only.
     this.foliage = !!foliage && FOLIAGE_MAPS.has(mapId);
+    // Procedural mesh pieces (mesh-pieces/): they replace the picture of the cells they cover while those cells are
+    // as generated; a changed, damaged or wounded cell shows its voxel body again. Render only, null = off.
+    this.meshPieces = meshPieces;
     // High/Ultra: solid and foliage meshes cast into the sun's shadow map.
     this.castShadows = !!castShadows;
     this.dimensions = dimensions;
@@ -616,7 +620,15 @@ export class ChunkStore {
     // Whether rock is masonry depends on the cells around it, so edits next to
     // a chunk border reach one cell further.
     this.editReach = this.organicTable?.includes(SHAPE.ROCK) ? 1 : 0;
+    // Wound mode 'halo' of the mesh pieces looks at the covered cells around a wound: one cell further.
+    if (this.meshPieces?.wound === 'halo') this.editReach = Math.max(this.editReach, 1);
     this.focus = null;               // { cx, cz } the detail rings centre on
+    // Render-only trim on plain built walls (dress-mesh.js): 'full' | 'lite' | null, the ring in chunks around the focus.
+    this.dress = dressMode(mapId, dress);
+    this.dressRadius = this.dress ? (dressRadius > 0 ? dressRadius : DRESS_RADIUS[this.dress]) : 0;
+    this.dressSets = null;           // test and capture hook: TRIM_SETS bits instead of the mode's
+    this.dressed = new Set();        // chunks that came into the ring; they keep their trim until dressRing sheds it
+    this.dressStats = { boxes: 0, quads: 0, ms: 0, chunks: 0 };
     this.focusPinned = false;
     this.levels = new Map();         // chunk key -> 0 plain, 1 shaped, 2 + debris
     this.detailQueue = new Set();
@@ -791,8 +803,62 @@ export class ChunkStore {
     return true;
   }
 
+  /**
+   * Switch the trim of plain walls (dress-mesh.js) to `mode` ('full', 'lite' or null/false) with `radius` chunks of
+   * ring (default per mode). Chunks keep the mesh they have until they are rebuilt: the ones that carry trim and
+   * the new ring are queued like any detail-ring change (a store that does not stream: all of them). A map that is
+   * not dressed ignores it.
+   */
+  setDress(mode, radius = 0) {
+    const next = dressMode(this.mapId, mode);
+    const nextRadius = next ? (radius > 0 ? radius : DRESS_RADIUS[next]) : 0;
+    if (next === this.dress && nextRadius === this.dressRadius) return;
+    const was = this.dress;
+    for (const key of this.dressed) if (this.chunks.has(key)) this.detailQueue.add(key);
+    this.dressed.clear();
+    this.dress = next;
+    this.dressRadius = nextRadius;
+    if (!this.streaming) {
+      if (next || was) for (const key of this.chunks.keys()) this.detailQueue.add(key);
+      return;
+    }
+    // Without an organic ring the focus was never kept (moveFocus had nothing to do): the view chunk stands in.
+    const at = this.focus ?? this.viewChunk;
+    if (at) this.dressRing(at.cx, at.cz);
+  }
+
+  /**
+   * Chunks that come within the trim radius of the focus get their trim in one rebuild and keep it until they are
+   * DRESS_SHED chunks beyond the ring: then one rebuild sheds it, so the trim drawn stays bounded by the ring however far
+   * a match walks.
+   */
+  dressRing(cx, cz) {
+    if (!this.dress) return;
+    const r = this.dressRadius;
+    for (const key of this.dressed) {
+      const [x, z] = key.split(',').map(Number);
+      if (Math.max(Math.abs(x - cx), Math.abs(z - cz)) <= r + DRESS_SHED) continue;
+      this.dressed.delete(key);
+      if (this.chunks.has(key)) this.detailQueue.add(key);
+    }
+    for (let z = cz - r; z <= cz + r; z++) {
+      for (let x = cx - r; x <= cx + r; x++) {
+        const key = this.chunkKey(x, z);
+        if (this.dressed.has(key)) continue;
+        this.dressed.add(key);
+        if (this.chunks.has(key)) this.detailQueue.add(key);
+      }
+    }
+    // Nearest first, as the organic ring does (it sorts again below when there is one).
+    this.detailQueue = new Set([...this.detailQueue].filter((key) => this.chunks.has(key))
+      .sort((a, b) => {
+        const p = this.chunks.get(a), q = this.chunks.get(b);
+        return (p.cx - cx) ** 2 + (p.cz - cz) ** 2 - (q.cx - cx) ** 2 - (q.cz - cz) ** 2;
+      }));
+  }
+
   moveFocus(position, { follow = false } = {}) {
-    if (!this.organicTable || !this.streaming) return;
+    if ((!this.organicTable && !this.dress) || !this.streaming) return;
     if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.z)) return;
     const cx = Math.floor(position.x / CHUNK_X), cz = Math.floor(position.z / CHUNK_Z);
     if (this.focus?.cx === cx && this.focus?.cz === cz) return;
@@ -800,6 +866,8 @@ export class ChunkStore {
     // cannot see would cost a rebuild every frame. It recentres on the way down.
     if (follow && this.focus && this.aloft(position)) return;
     this.focus = { cx, cz };
+    this.dressRing(cx, cz);
+    if (!this.organicTable) return;
     // Chunks left behind keep their shape and shed only their debris: meshing
     // them plain again, and their neighbours with them, is work nobody sees.
     for (const [key, level] of this.levels) {
@@ -1309,6 +1377,7 @@ export class ChunkStore {
     this.hidden.clear();
     this.levels.clear();
     this.detailQueue.clear();
+    this.dressed.clear();
     this.shapeScratch = null;
     this.scene.remove(this.group);
     for (const m of Object.values(this.materials)) m.dispose();
@@ -1514,7 +1583,16 @@ export class ChunkStore {
     // The tuft layer replaces the loose leaf clumps of the organic debris.
     if (crowns && organic) organic.leafClumps = false;
     const whole = (x, y, z) => !damageAt(x, y, z) && !damageAt.grid?.(x, y, z);
+    // Mesh pieces of this chunk (null: none). A piece stands while its cell is as generated (same block, same shape,
+    // no damage); wound mode 'halo' also wants the covered cells around it as generated.
+    const pieces = this.meshPieces?.chunkHas(cx, cz) ? this.meshPieces : null;
+    const around = pieces?.wound === 'halo' ? (x, y, z) => {
+      const at = fine ? fine.slot[x - x0 + 1 + strideX * (z - z0 + 1 + strideZ * (y + 1))] : 0;
+      return { id: gb(x, y, z), shape: at ? fine.list[at - 1] : null, damaged: at ? false : !!damageAt(x, y, z) };
+    } : null;
 
+    // Trim (dress-mesh.js) once the chunk has come within the trim ring: this pass lists the cells it may dress.
+    const dressCells = this.dress && (!this.streaming || this.dressed.has(key)) ? [] : null;
     for (let ly = first; ly <= last; ly++) {
       for (let lz = 0; lz < CHUNK_Z; lz++) {
         const wz = z0 + lz;
@@ -1522,10 +1600,20 @@ export class ChunkStore {
           const wx = x0 + lx;
           const id = gb(wx, ly, wz);
           if (id === AIR) continue;
+          if (dressCells !== null && DRESSABLE[id]) dressCells.push(wx, ly, wz);
           const at = lx + 1 + strideX * (lz + 1 + strideZ * (ly + 1));
           const slot = fine ? fine.slot[at] : 0;
+          // A mesh piece draws instead of the cell's own faces (all of them, or the faces its skip lists).
+          let skip = null;
+          const piece = pieces ? pieces.pieceAt(wx, ly, wz) : undefined;
+          if (piece && piece.id === id && pieces.intact(piece, slot ? fine.list[slot - 1] : null, slot ? false : !!damageAt(wx, ly, wz))
+            && (!around || pieces.intactAround(piece, around))) {
+            pieces.emit(this.bucketOf(buckets, id), piece, resolveTile, macroTone, MACRO_AMPLITUDE);
+            if (piece.skip.all) continue;
+            skip = piece.skip;
+          }
           if (slot) {
-            emitShapedCell(wx, ly, wz, fine.list[slot - 1], fine, rectOf, resolveTile, damageAt);
+            emitShapedCell(wx, ly, wz, fine.list[slot - 1], fine, rectOf, resolveTile, damageAt, skip);
             continue;
           }
           const bucket = this.bucketOf(buckets, id);
@@ -1593,6 +1681,28 @@ export class ChunkStore {
       }
     }
 
+    // Render-only trim on plain built walls (dress-mesh.js), once the chunk has come within the trim ring. A cell that is
+    // shaped, damaged or covered by a mesh piece keeps its own picture; the rules read one cell around a cell.
+    if (dressCells !== null) {
+      const started = performance.now(), store = this.meshPieces, quads = buckets.opaque.verts;
+      const skipDress = (x, y, z) => {
+        if (store && store.pieceAt(x, y, z)) return true;
+        // Beyond the one-cell halo the build's arrays know nothing: ask the store.
+        if (x < x0 - 1 || z < z0 - 1 || x > x0 + CHUNK_X || z > z0 + CHUNK_Z) {
+          return !!lookup?.(x, y, z) || damageStage(this.getBlockDamage(x, y, z)) > 0;
+        }
+        return !!fine?.grid(x, y, z) || damageAt(x, y, z) !== null;
+      };
+      const stats = this.dressStats;
+      stats.boxes += dressChunk({
+        bucket: buckets.opaque, gb, x0, z0, first, last, lite: this.dress === 'lite', flags: this.dressSets,
+        skip: skipDress, tileOf: resolveTile, piece: store ? (x, y, z) => !!store.pieceAt(x, y, z) : null, cells: dressCells,
+      });
+      stats.quads += (buckets.opaque.verts - quads) / 4;
+      stats.ms += performance.now() - started;
+      stats.chunks++;
+    }
+
     if (smooth) {
       // The surface itself; its skirts join the opaque bucket.
       const covered = (x, y, z) => {
@@ -1638,6 +1748,14 @@ export class ChunkStore {
       this.addDebris(rec, details.leaf, this.materials.cutout);
     }
   }
+}
+
+/** Chunks beyond the trim ring a chunk keeps its trim before a rebuild sheds it (hysteresis against churn). */
+const DRESS_SHED = 2;
+
+/** The trim mode a map gets for a request ('full' | 'lite' | null): only the dressed maps, only known modes. */
+function dressMode(mapId, mode) {
+  return DRESS_MAPS.has(mapId) && (mode === 'full' || mode === 'lite') ? mode : null;
 }
 
 /** Skirt UVs with the same per-block mirror as the whole face (ground-surface.js). */
@@ -2033,12 +2151,15 @@ function wholeBlock(id) {
 }
 
 /** The visible faces of a shaped cell: cached quads inside it, culled quads on its boundary. */
-function emitShapedCell(wx, wy, wz, shape, fine, rectOf, resolveTile, damageAt) {
+function emitShapedCell(wx, wy, wz, shape, fine, rectOf, resolveTile, damageAt, skip = null) {
   const cached = shapeRects(shape, isSeeThrough);
   const pitch = shapePitch(shape);
   for (let f = 0; f < 6; f++) {
     const marked = pitchFace(pitch, f) ? pitch : 0;
-    emitShapeRects(wx, wy, wz, f, cached.inner[f], fine, rectOf, resolveTile, marked);
+    // Mesh pieces: faces (of the listed materials) the piece draws instead.
+    const hideInner = skip && ((skip.faces | skip.inner) >> f) & 1;
+    const hideOpen = skip && (skip.faces >> f) & 1;
+    if (!hideInner || skip.mats) emitShapeRects(wx, wy, wz, f, cached.inner[f], fine, rectOf, resolveTile, marked, hideInner ? skip.mats : null);
     const n = FACES[f].n;
     const nx = wx + n[0], ny = wy + n[1], nz = wz + n[2];
     const other = fine.grid(nx, ny, nz);
@@ -2054,14 +2175,15 @@ function emitShapedCell(wx, wy, wz, shape, fine, rectOf, resolveTile, damageAt) 
         } else if (isSeeThrough(nb)) rects = boundaryRects(shape, f, wholeBlock(nb), isSeeThrough);
       }
     }
-    if (rects) emitShapeRects(wx, wy, wz, f, rects, fine, rectOf, resolveTile, marked);
+    if (rects && (!hideOpen || skip.mats)) emitShapeRects(wx, wy, wz, f, rects, fine, rectOf, resolveTile, marked, hideOpen ? skip.mats : null);
   }
 }
 
 /** The rectangles of a shaped cell, each in the bucket of its own material. */
-function emitShapeRects(wx, wy, wz, f, rects, fine, rectOf, resolveTile, pitch = 0) {
+function emitShapeRects(wx, wy, wz, f, rects, fine, rectOf, resolveTile, pitch = 0, hide = null) {
   for (let i = 0; i < rects.length; i += 6) {
     const material = rects[i + 5] & (CUT - 1);
+    if (hide && hide.has(material)) continue;
     // Natural ground gets no ruled edge lip, shaped or not.
     const noLip = !!fine.organic && fine.organic.natural(wx, wy, wz, material);
     emitRect(fine.bucketOf(material), wx, wy, wz, f, rects, i, fine, rectOf, resolveTile, null, noLip, pitch);

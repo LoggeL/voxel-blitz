@@ -1,12 +1,15 @@
 // Shaped cells of Copperhead Mine (flag B):
-// docs/voxel-shapes.md, "Authoring". Replace-only art over ../mine.js: a slim
-// lattice headframe with latticed girders, a railed head platform, round sheave
-// wheels, a thin hoist cable and raking back legs, a closed inclined conveyor, a
-// sheet metal eave on the hoist house with its winding drum and round boiler
-// stack, the mill's pitched roof, windows and door frames, the adobe office with
-// recessed windows, timber lintels, round vigas and a worn coping, and the yard
-// things (ore walls, wrecked truck, powder magazine). The lowest 2 m of every
-// structural leg stay full blocks.
+// docs/voxel-shapes.md, "Authoring". Replace-only art over ../mine.js. The
+// steelwork (the lattice headframe with its Warren ring girders, the railed head
+// platform, the round sheave wheels on their posts, the raking back legs, the
+// taut hoist rope and the closed belt gallery to the mill) is one parts list,
+// `mineParts()`, carved by shared/world/lattice-parts.js writeParts and drawn
+// from the same list by the mesh pieces (plan _meta/bldg-study/plan.md, S-RB).
+// Drafted cells: a sheet metal eave on the hoist house with its winding drum
+// and round boiler stack, the mill's pitched roof, windows and door frames, the
+// adobe office with recessed windows, timber lintels, round vigas and a worn
+// coping, and the yard things (ore walls, wrecked truck, powder magazine). The
+// lowest 2 m of every structural leg stay full blocks.
 
 import {
   ASPHALT, BRICK, CONCRETE, CORRUGATED_STEEL, DUST_SANDSTONE, DUST_WOOD, GLASS, METAL, PLANK, RUST, SOOT_BRICK,
@@ -14,6 +17,8 @@ import {
 } from '../../blocks.js';
 import { createShape } from '../../voxel-shapes.js';
 import { coping, recessWindow, roofPitch } from '../../shape-brushes.js';
+import { writeParts } from '../../lattice-parts.js';
+import { MINE_SITE } from '../mine.js';
 
 export const ENABLED = true;
 /** Where this site writes: an inclusive voxel box. */
@@ -73,57 +78,6 @@ function wallQ(face, ix, iz) {
 
 /** The cell `u` along a wall facing `face` that stands in row `line`. */
 const wallCell = (face, u, line) => (face[1] === 'z' ? [u, line] : [line, u]);
-
-/** Start of a `width` quarter window whose centre is `delta` metres off the cell's middle. */
-const slide = (delta, width) => Math.max(0, Math.min(4 - width, Math.round((delta + 0.5) * 4 - width / 2)));
-
-/** The cells ../mine.js's kit.line writes between two cells. */
-function lineCells(a, b) {
-  const n = Math.max(1, Math.ceil(Math.max(...a.map((v, i) => Math.abs(b[i] - v)))));
-  return Array.from({ length: n + 1 }, (_, i) => a.map((v, axis) => Math.round(v + (b[axis] - v) * i / n)));
-}
-
-/**
- * Where a part following a block line crosses from cell `a` into cell `b` on
- * `axis`: their shared edge when the line steps sideways there, else the true
- * line's value `ideal`, held inside the cell.
- */
-function joint(a, b, axis, ideal) {
-  if (a[axis] !== b[axis]) return Math.max(a[axis], b[axis]);
-  return Math.max(a[axis], Math.min(a[axis] + 1, ideal));
-}
-
-/**
- * A straight strut `width` quarters square down the block line from `from` to
- * `to` (one cell per layer). In every cell it runs from where it comes in above
- * to where it leaves below, so both pieces reach the shared edge where the line
- * steps sideways (the block line only touches there). Cells under `floor` are
- * left alone.
- */
-function strut(draft, from, to, width, material, floor = 0) {
-  const cells = lineCells(from, to);
-  const ideal = (axis, height) => from[axis] + 0.5 + (to[axis] - from[axis]) * (from[1] + 0.5 - height) / (from[1] - to[1]);
-  cells.forEach((cell, i) => {
-    const [x, y, z] = cell;
-    if (y < floor) return;
-    const above = cells[i - 1] ?? cell, below = cells[i + 1] ?? cell;
-    const ends = [0, 2].map((axis) => [joint(cell, below, axis, ideal(axis, y)), joint(cell, above, axis, ideal(axis, y + 1))]);
-    const at = (axis, iy) => {
-      const [low, high] = ends[axis];
-      return slide(low + (high - low) * (iy + 0.5) / 4 - (axis ? z : x) - 0.5, width);
-    };
-    draft.add(x, y, z, (ix, iy, iz) => {
-      const xs = at(0, iy), zs = at(1, iy);
-      if (ix >= xs && ix < xs + width && iz >= zs && iz < zs + width) return material;
-      if (width > 1 || iy === 3) return 0;
-      // A one quarter cable: join this layer to the one above, side by side.
-      const nx = at(0, iy + 1), nz = at(1, iy + 1);
-      const alongX = iz === zs && ix >= Math.min(xs, nx) && ix <= Math.max(xs, nx);
-      const alongZ = ix === nx && iz >= Math.min(zs, nz) && iz <= Math.max(zs, nz);
-      return alongX || alongZ ? material : 0;
-    });
-  });
-}
 
 /**
  * A door frame in the wall around the opening u0..u1, y0..y1 (never written):
@@ -185,184 +139,145 @@ function blindWindow(draft, { face, line, u0, u1, y0, y1, frame }) {
   }
 }
 
-// ----------------------------------------------------------------- headframe
+// ------------------------------------------------- steelwork: the parts list
+//
+// The head frame, the hoist rope and the belt gallery are ONE parts list
+// (shared/world/lattice-parts.js): writeParts carves it into the steel cells of
+// ../mine.js as the collision twin, and the mesh pieces
+// (public/js/engine/mesh-pieces/sites/redrock-mine.js) draw the same list, so
+// picture and collision cannot drift apart (plan D2/D3 of
+// _meta/bldg-study/plan.md, package S-RB). The parts follow the voxel skeleton
+// of ../mine.js: a part only carves cells that are steel already, and the
+// picture shows only what the twin holds. Where a block line of the skeleton
+// steps sideways its cells touch at an edge only, so a straight member is cut
+// back to that edge there (a notch in the picture and in the collision alike).
 
-// The lattice tower of ../mine.js: axis cell (230, 552), legs from y 33, 24
-// high, four cells out at the foot and one at the head.
-const HX = 230, HZ = 552, HEAD = G + 23;
-const taper = (k) => Math.round(k / 24 * 3);
-/** Leg axis distance from the tower axis at `h` metres above the foot. */
-const reach = (h) => 4 - (h - 0.5) / 8;
-const ringLevel = (k) => k % 4 === 3;
-const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+/** Layout read from ../mine.js: the head frame axis cell, the head layer, the hoist house and the mill. */
+const [HOIST, MILL] = MINE_SITE.buildings;
+const FRAME = MINE_SITE.landmarks.find((l) => l.id === 'copperhead-headframe');
+const HX = Math.floor(FRAME.x), HZ = Math.floor(FRAME.z), HEAD = G + 23;
+/** The mill's eave and the hoist house's eave layers (floor G - 1, ../mine.js mill() and hoistHouse()). */
+export const MINE_LAYOUT = Object.freeze({
+  hx: HX, hz: HZ, ground: G, head: HEAD,
+  hoist: Object.freeze({ ...HOIST, floorY: G - 1, eave: G + 5 }),
+  mill: Object.freeze({ ...MILL, floorY: G - 1, eave: G + 8 }),
+});
 
-/** Slim legs leaning in smoothly, knee braces under and over every girder. */
-function headframeLegs(draft) {
-  for (const [sx, sz] of CORNERS) {
-    // The lowest 2 m (k 0 and 1) stay full: cover.
-    for (let k = 2; k < 24; k++) {
-      const out = 4 - taper(k), x = HX + sx * out, z = HZ + sz * out, y = G + k;
-      // One position per cell, so the lean steps in few repeating shapes.
-      const lean = reach(k + 0.5) - out, xs = slide(sx * lean, 2), zs = slide(sz * lean, 2);
-      const knee = (iy) => (k % 4 === 2 ? iy - 1 : k % 4 === 0 ? 2 - iy : 0);
-      draft.add(x, y, z, (ix, iy, iz) => {
-        const legX = ix >= xs && ix < xs + 2, legZ = iz >= zs && iz < zs + 2;
-        if (legX && legZ) return ringLevel(k) && (iy === 0 || iy === 3) ? METAL : RUST;   // joint plates
-        if (k === 2 && iy === 0) return RUST;                     // base plate on the full footing
-        const inX = sx > 0 ? xs - ix : ix - (xs + 1), inZ = sz > 0 ? zs - iz : iz - (zs + 1);
-        if (ringLevel(k)) {
-          // The joint: gusset plates and the stubs of both girders' chords.
-          const px = sx > 0 ? xs + 1 : xs, pz = sz > 0 ? zs + 1 : zs;
-          if (iz === pz && inX > 0 && (iy === 0 || iy === 3 || inX === 1)) return METAL;
-          if (ix === px && inZ > 0 && (iy === 0 || iy === 3 || inZ === 1)) return METAL;
-          return 0;
-        }
-        const brace = knee(iy);
-        if (brace > 0 && ((legZ && inX > 0 && inX <= brace) || (legX && inZ > 0 && inZ <= brace))) return RUST;
-        return 0;
-      });
+/**
+ * Leg runs of latticeTower (../props.js): the leg cell steps one cell in at
+ * the layers 4, 12 and 20 above the foot (`out` cells from the axis). Inside a
+ * run a leg leans in from a quarter outside the cell middle to a quarter
+ * inside; the step between runs is a diagonal one (x and z), so the legs meet
+ * at the girder corner. The lowest 2 m stay full blocks.
+ */
+const LEG_RUNS = Object.freeze([[G + 2, G + 4, 4], [G + 4, G + 12, 3], [G + 12, G + 20, 2], [G + 20, G + 24, 1]]);
+/** Ring girder layers (every fourth layer from the fourth) and their half width in cells. */
+const GIRDERS = Object.freeze([[G + 3, 4], [G + 7, 3], [G + 11, 3], [G + 15, 2], [G + 19, 2], [G + 23, 1]]);
+/** The sheave wheels: the circle that best runs through the 16 rim cells of ../mine.js (95 % of its rim). */
+const SHEAVE_PART = Object.freeze({ y: HEAD + 4.625, z: HZ + 0.625, R: 2.5, r: 0.25 });
+
+const legDistance = (y) => {
+  for (const [y0, y1, out] of LEG_RUNS) if (y >= y0 && y <= y1) return out + 0.25 - 0.5 * (y - y0) / (y1 - y0);
+  return null;
+};
+/** A point at height y on the straight line through two cell centres. */
+const along = (a, b, y) => {
+  const t = (a[1] - y) / (a[1] - b[1]);
+  return [a[0] + (b[0] - a[0]) * t, y, a[2] + (b[2] - a[2]) * t];
+};
+const centre = (cell) => cell.map((v) => v + 0.5);
+/** The eighth grid line nearest v that lies in the middle of a quarter (where a 0.25 m member is centred). */
+const quarterMiddle = (v) => Math.round((v - 0.125) / 0.25) * 0.25 + 0.125;
+
+/**
+ * The steelwork of Copperhead Mine as two parts lists that share no cell
+ * (plain data, fresh lists on every call): `frame` (legs, ring girders, head
+ * platform and rail, sheave wheels and posts, back legs, and the hoist rope,
+ * which runs through the deck and crosses a back leg) and `gallery` (the belt
+ * gallery). Deviation groups 'headframe', 'rope' and 'conveyor'. Lists that
+ * share no cell may be drawn one by one (mesh-pieces/lattice.js drawParts needs
+ * the parts that share a cell in one call).
+ */
+export function mineSteel(layout = MINE_LAYOUT) {
+  const { hx, hz, ground, head, hoist, mill } = layout;
+  const cx = hx + 0.5, cz = hz + 0.5, deck = ground + 24;
+  const rust = { id: [RUST, METAL], mat: RUST, group: 'headframe' };
+  const iron = { id: [METAL, RUST], mat: METAL, group: 'headframe' };
+  const frame = [], gallery = [];
+  let parts = frame;
+  // Four legs, 0.5 m square, one straight member per run.
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    for (const [y0, y1, out] of LEG_RUNS) {
+      const d0 = out + 0.25, d1 = out - 0.25;
+      parts.push({ kind: 'member', a: [cx + sx * d0, y0, cz + sz * d0], b: [cx + sx * d1, y1, cz + sz * d1], w: 0.5, h: 0.5, up: [0, 0, 1], ...rust });
     }
   }
-}
-
-/** The ring girders as 1 m deep Warren trusses: two chords and a zigzag web. */
-function headframeGirders(draft) {
-  for (let k = 3; k < 24; k += 4) {
-    const out = 4 - taper(k), y = G + k;
-    const lean = reach(k + 0.5) - out;
-    for (let s = -out + 1; s < out; s++) {
-      for (const side of [-1, 1]) {
-        // The outer face of the legs' joint on that side.
-        const plane = side > 0 ? slide(lean, 2) + 1 : slide(-lean, 2);
-        const rising = (s + k) & 1;
-        // Iron bottom flange, rusty top chord and diagonals.
-        const web = (u, iy) => (iy === 0 ? METAL : iy === 3 || iy === (rising ? u : 3 - u) ? RUST : 0);
-        draft.add(HX + s, y, HZ + side * out, (ix, iy, iz) => (iz === plane ? web(ix, iy) : 0));
-        draft.add(HX + side * out, y, HZ + s, (ix, iy, iz) => (ix === plane ? web(iz, iy) : 0));
+  // Ring girders: Warren trusses 1 m deep in the plane of the legs, iron bottom flange, rusty top chord and web.
+  for (const [y, half] of GIRDERS) {
+    const d = Math.max(half - 0.375, Math.min(half + 0.375, quarterMiddle(legDistance(y + 0.5))));
+    const low = y + 0.125, high = y + 0.875, panels = Math.max(2, Math.round(2 * d));
+    for (const side of [0, 1, 2, 3]) {
+      const at = (s, yy) => (side < 2 ? [cx + s, yy, cz + (side ? d : -d)] : [cx + (side === 3 ? d : -d), yy, cz + s]);
+      const plane = side < 2 ? [0, 0, 1] : [1, 0, 0];
+      parts.push({ kind: 'member', a: at(-d, low), b: at(d, low), w: 0.25, h: 0.25, ...iron });
+      parts.push({ kind: 'member', a: at(-d, high), b: at(d, high), w: 0.25, h: 0.25, ...rust });
+      for (let i = 0; i < panels; i++) {
+        const s0 = -d + (2 * d * i) / panels, s1 = -d + (2 * d * (i + 1)) / panels, rising = (i + side) & 1;
+        parts.push({ kind: 'brace', a: at(s0, rising ? low : high), b: at(s1, rising ? high : low), w: 0.25, h: 0.25, up: plane, ...rust, tone: 0.95 });
       }
     }
   }
-}
-
-/** The head platform: a thin deck with a guard rail round the full machine deck. */
-function headPlatform(draft) {
-  const y = HEAD + 1;
-  for (let z = HZ - 3; z <= HZ + 3; z++) {
-    for (let x = HX - 3; x <= HX + 3; x++) {
-      const edges = [x === HX - 3, x === HX + 3, z === HZ - 3, z === HZ + 3];
-      // The middle stays full: the machine deck the wheel posts stand on.
-      if (!edges.includes(true)) continue;
-      draft.add(x, y, z, (ix, iy, iz) => {
-        if (iy === 0) return METAL;
-        // Handrail along the open edge, a stanchion every half metre.
-        const rails = [[ix, iz], [3 - ix, iz], [iz, ix], [3 - iz, ix]];
-        for (let e = 0; e < 4; e++) {
-          const [d, u] = rails[e];
-          if (edges[e] && d === 0 && (iy === 3 || u === 1)) return RUST;
-        }
-        return 0;
-      });
-    }
-  }
-}
-
-// The sheave ring ../mine.js draws (16 points on radius 2.5, rounded) and the
-// circle that runs through those cells.
-const SHEAVE = Object.freeze({ y: 60.75, z: 552.75, r: 2.5 });
-
-function sheaveCells() {
-  const cells = new Set();
-  for (let k = 0; k < 16; k++) {
-    const a = k * Math.PI / 8;
-    cells.add(`${HEAD + 4 + Math.round(Math.sin(a) * 2.5)},${HZ + Math.round(Math.cos(a) * 2.5)}`);
-  }
-  for (let y = HEAD + 2; y <= HEAD + 4; y++) cells.add(`${y},${HZ}`);
-  return cells;
-}
-
-/** The rim, its eight spokes and the hub as quarter pixels 'qy,qz' of the wheel plane. */
-function sheavePixels(cells) {
-  const rim = new Set(), spokes = new Set();
-  const place = (set, angle, radius) => {
-    const py = SHEAVE.y + Math.sin(angle) * radius, pz = SHEAVE.z + Math.cos(angle) * radius;
-    if (!cells.has(`${Math.floor(py)},${Math.floor(pz)}`)) return false;
-    set.add(`${Math.floor(py * 4)},${Math.floor(pz * 4)}`);
-    return true;
-  };
-  for (let i = 0; i < 360; i++) {
-    const angle = i * Math.PI / 180;
-    // Where the true circle runs through air, bend to the nearest cell there is.
-    for (const bend of [0, -0.25, 0.25, -0.5, 0.5]) {
-      if (!place(rim, angle, SHEAVE.r + bend)) continue;
-      place(rim, angle, SHEAVE.r + bend - 0.22);
-      break;
-    }
-  }
-  for (let spoke = 0; spoke < 8; spoke++) {
-    for (let radius = 0.3; radius < SHEAVE.r; radius += 0.12) place(spokes, spoke * Math.PI / 4, radius);
-  }
-  return { rim, spokes };
-}
-
-/** Twin sheave wheels with their A posts. */
-function sheaveWheels(draft) {
-  const cells = sheaveCells(), { rim, spokes } = sheavePixels(cells);
-  for (const x of [HX - 2, HX + 2]) {
-    for (const key of cells) {
-      const [y, z] = key.split(',').map(Number);
-      draft.add(x, y, z, (ix, iy, iz, px, py, pz, id) => {
-        const pixel = `${y * 4 + iy},${z * 4 + iz}`;
-        const r = Math.hypot(py - SHEAVE.y, pz - SHEAVE.z);
-        if (r < 0.45) return METAL;                                  // the axle through the hub
-        if (rim.has(pixel) && (ix === 1 || ix === 2)) return RUST;
-        if (spokes.has(pixel) && ix === 1) return RUST;
-        if (z === HZ && y <= HEAD + 3 && (ix === 1 || ix === 2) && iz >= 2) return id;  // the post
-        return 0;
-      });
-    }
-  }
-}
-
-/** The two raking back legs: straight struts, full in their lowest 2 m. */
-function backLegs(draft) {
-  strut(draft, [227, HEAD, 555], [237, G, 559], 3, RUST, G + 2);
-  strut(draft, [233, HEAD, 555], [241, G, 559], 3, RUST, G + 2);
-}
-
-/** The hoist cable, 0.25 thick and taut from the head to the drum house. */
-function hoistCable(draft) {
-  strut(draft, [HX, HEAD + 4, HZ + 2], [241, G + 6, 560], 1, METAL);
-}
-
-// ------------------------------------------------------------------ conveyor
-
-/**
- * The conveyor from the headframe to the mill gable: a closed belt gallery
- * (iron chord, rusty sides, corrugated cover), falling evenly where
- * the block lines step by a whole metre. Open lattice read as a chain from below.
- */
-function conveyor(draft, mill) {
-  const from = [235, G + 8, 554], to = [mill.minX, mill.eave - 1, mill.minZ + 4];
-  const cells = lineCells(from, to);
-  const ideal = (x) => from[2] + 0.5 + (to[2] - from[2]) * (x - from[0] - 0.5) / (to[0] - from[0]);
-  cells.forEach((cell, i) => {
-    const [x, y, z] = cell;
-    if (x >= mill.minX) return;                                   // the end is the mill wall
-    const before = cells[i - 1] ?? cell, after = cells[i + 1] ?? cell;
-    const z0 = joint(cell, before, 2, ideal(x)), z1 = joint(cell, after, 2, ideal(x + 1));
-    // The gantry's foot in quarters, held for the whole cell and inside it.
-    const fall = (x - from[0]) / (to[0] - from[0]);
-    const bottom = Math.max(y * 4, Math.min(y * 4 + 3, Math.round((from[1] + 0.75 - 1.75 * fall) * 4)));
-    for (const level of [y, y + 1]) {
-      draft.add(x, level, z, (ix, iy, iz) => {
-        const row = level * 4 + iy - bottom;
-        const w = iz - slide(z0 + (z1 - z0) * (ix + 0.5) / 4 - z - 0.5, 3);
-        if (row < 0 || row > 4 || w < 0 || w > 2) return 0;
-        // Iron bottom chord, rusty sides, a pale sheet cover on top.
-        return row === 0 ? METAL : row < 3 ? RUST : CORRUGATED_STEEL;
-      });
-    }
+  // The head platform: a thin plate over the whole deck with a hand rail round it.
+  parts.push({ kind: 'platform', min: [hx - 3, deck, hz - 3], max: [hx + 4, deck + 0.25, hz + 4], ...iron, id: [METAL] });
+  const e = 0.125, rim = [[hx - 3 + e, hz - 3 + e], [hx + 4 - e, hz - 3 + e], [hx + 4 - e, hz + 4 - e], [hx - 3 + e, hz + 4 - e]];
+  parts.push({
+    kind: 'rail', path: rim.map(([x, z]) => [x, deck + 0.25, z]), closed: true, rails: [0.625], w: 0.25, postEvery: 1, postH: 0.75,
+    ...rust, id: [METAL],
   });
+  // Twin sheave wheels (rim and hub; the skeleton has no cells for spokes) on their posts.
+  for (const wx of [hx - 2, hx + 2]) {
+    const c = [wx + 0.5, SHEAVE_PART.y, SHEAVE_PART.z];
+    parts.push({ kind: 'wheel', c, axis: 'x', R: SHEAVE_PART.R, r: SHEAVE_PART.r, spokes: 0, hubR: 0.375, hubL: 0.5, ...rust });
+    parts.push({ kind: 'member', a: [c[0], deck + 0.25, c[2]], b: c, w: 0.5, h: 0.5, up: [0, 0, 1], ...iron, id: [METAL] });
+  }
+  // The raking back legs: straight 0.75 m struts from under the deck down to their full feet (lowest 2 m).
+  for (const dx of [-3, 3]) {
+    const top = centre([hx + dx, head, hz + 3]), foot = centre([hoist.minX + (dx < 0 ? 1 : 5), ground, hoist.minZ - 1]);
+    parts.push({ kind: 'member', a: along(top, foot, deck), b: along(top, foot, ground + 2), w: 0.75, h: 0.75, ...rust, id: [RUST, METAL] });
+  }
+  // The hoist rope, taut from between the sheaves down onto the hoist house roof (a quarter off the block line's
+  // centres: it then stays inside its cells over 92 % of its length).
+  {
+    const a = centre([hx, head + 4, hz + 2]), b = centre([(hoist.minX + hoist.maxX) >> 1, ground + 6, hoist.minZ]);
+    a[0] += 0.25; b[0] -= 0.25;
+    parts.push({ kind: 'rope', a, b: along(a, b, hoist.eave + 2), r: 0.125, id: [METAL], group: 'rope' });
+  }
+  // The belt gallery to the mill gable: iron bottom chord, rusty sides, corrugated cover, 0.75 m wide and 1.5 m
+  // high, straight along its two block lines (they fall one layer half way) and ending at the mill wall.
+  parts = gallery;
+  {
+    const from = [hx + 5, ground + 8, hz + 2], to = [mill.minX, mill.eave - 1, mill.minZ + 4];
+    const span = to[0] - from[0], z = (x) => from[2] + 0.5 + ((to[2] - from[2]) * (x - from[0] - 0.5)) / span;
+    const foot = (x) => from[1] + 0.25 - ((from[1] - to[1]) * (x - from[0] - 0.5)) / span;
+    const x0 = from[0], x1 = to[0];
+    for (const [lo, hi, mat] of [[0, 0.25, METAL], [0.25, 1.25, RUST], [1.25, 1.5, CORRUGATED_STEEL]]) {
+      const mid = (lo + hi) / 2;
+      parts.push({
+        kind: 'member', a: [x0, foot(x0) + mid, z(x0)], b: [x1, foot(x1) + mid, z(x1)], w: 0.75, h: hi - lo,
+        id: [METAL, CORRUGATED_STEEL], mat, group: 'conveyor', tone: mat === RUST ? 0.95 : 1,
+      });
+    }
+  }
+  return { frame, gallery };
+}
+
+/** The whole steelwork as one parts list (what the twin writes). */
+export const mineParts = (layout = MINE_LAYOUT) => Object.values(mineSteel(layout)).flat();
+
+/** Whether the site kit's buildings are where MINE_LAYOUT expects them (else the steel keeps its voxel twin). */
+function layoutMatches(hoist, mill) {
+  const { hoist: h, mill: m } = MINE_LAYOUT;
+  return ['minX', 'maxX', 'minZ', 'maxZ', 'floorY', 'eave'].every((k) => hoist[k] === h[k] && mill[k] === m[k]);
 }
 
 // ----------------------------------------------------------------- hoist house
@@ -598,14 +513,7 @@ export function shapeSite(pass, kit) {
   for (const [face, x] of [['-x', 279], ['+x', 281]]) recessWindow(pass, [x, 35, 543, x, 35, 543], { face, frame: RUST });
 
   const draft = createDraft(pass);
-  headframeLegs(draft);
-  headframeGirders(draft);
-  headPlatform(draft);
-  sheaveWheels(draft);
-  backLegs(draft);
-  conveyor(draft, mill);
   hoistEave(draft, hoist);
-  hoistCable(draft);                                     // after the eave it runs into
   hoistWalls(draft, pass, hoist);
   windingDrum(draft, hoist);
   boilerStack(draft, hoist);
@@ -616,4 +524,6 @@ export function shapeSite(pass, kit) {
   wreck(draft);
   magazine(draft);
   draft.commit();
+  // The steelwork twin (its cells are not drafted above).
+  if (layoutMatches(hoist, mill)) writeParts(pass, mineParts());
 }
