@@ -116,9 +116,10 @@ function tuftCount(x, y, z, perBlock) {
 /**
  * Write one tuft's blades for the grass top at block (x, y, z) into the
  * region arrays at vertex offset `v`. Colour and sway always, positions only
- * when `pos` is given.
+ * when `pos` is given. On smooth ground (`ground`, the field whose column top
+ * is this block) every blade roots on the surface.
  */
-function writeTuft(pos, col, sway, v, x, y, z, k, tone) {
+function writeTuft(pos, col, sway, v, x, y, z, k, tone, ground = null) {
   const cx = x + 0.14 + hash(x, y, z, 11 + k) * 0.72;
   const cz = z + 0.14 + hash(x, y, z, 23 + k) * 0.72;
   const top = y + 1.002;
@@ -134,11 +135,12 @@ function writeTuft(pos, col, sway, v, x, y, z, k, tone) {
       const width = 0.032 + 0.02 * hash(x, y + b, z, 71 + k);
       const lean = bladeHeight * (0.25 + 0.3 * hash(x, y + b, z, 73 + k));
       const bx = cx + dx * 0.04, bz = cz + dz * 0.04;
+      const root = ground ? ground.surfaceY(bx, bz) + 0.002 : top;
       // Root pair across the blade, tip leaning outwards.
       const o = v * 3;
-      pos[o] = bx - dz * width; pos[o + 1] = top; pos[o + 2] = bz + dx * width;
-      pos[o + 3] = bx + dz * width; pos[o + 4] = top; pos[o + 5] = bz - dx * width;
-      pos[o + 6] = bx + dx * lean; pos[o + 7] = top + bladeHeight; pos[o + 8] = bz + dz * lean;
+      pos[o] = bx - dz * width; pos[o + 1] = root; pos[o + 2] = bz + dx * width;
+      pos[o + 3] = bx + dz * width; pos[o + 4] = root; pos[o + 5] = bz - dx * width;
+      pos[o + 6] = bx + dx * lean; pos[o + 7] = root + bladeHeight; pos[o + 8] = bz + dz * lean;
     }
     if (col) {
       const o = v * 3;
@@ -212,16 +214,23 @@ export class GrassTufts {
     return (y * this.dimensions.sz + z) * this.dimensions.sx + x;
   }
 
+  /** The smooth ground to root on when block (x, y, z) tops a smooth column. */
+  groundAt(x, y, z) {
+    const field = this.getBlock.groundField?.();
+    return field && field.topY(x, z) === y ? field : null;
+  }
+
   regionOf(x, z) {
     if (this.streaming) return this.streamed.get(`${(x / STREAM_REGION) | 0},${(z / STREAM_REGION) | 0}`);
     return this.regions[((z / TUFT_REGION) | 0) * this.width + ((x / TUFT_REGION) | 0)];
   }
 
-  /** Grass top that may carry tufts right now: open air above, no damage. */
+  /** Grass top that may carry tufts right now: open air above, no damage, a whole block. */
   exposed(x, y, z) {
     return GRASS_BLOCKS.has(this.getBlock(x, y, z))
       && y + 1 < this.dimensions.sy && this.getBlock(x, y + 1, z) === AIR
-      && !(this.getBlockDamage(x, y, z) > 0);
+      && !(this.getBlockDamage(x, y, z) > 0)
+      && !this.getBlock.shapeAt?.(x, y, z);
   }
 
   /** Scan the world once for grass blocks, then lay out every region. */
@@ -282,7 +291,7 @@ export class GrassTufts {
       const color = geometry.attributes.color;
       for (let k = 0; k < slot.count; k++) {
         writeTuft(position.array, color.array, geometry.attributes.tuftSway.array,
-          slot.start + k * VERTS_PER_TUFT, x, y, z, k, TONES.get(id));
+          slot.start + k * VERTS_PER_TUFT, x, y, z, k, TONES.get(id), this.groundAt(x, y, z));
       }
       color.addUpdateRange(slot.start * 3, count * 3);
       color.needsUpdate = true;
@@ -342,8 +351,9 @@ export class GrassTufts {
       const z = ((cell / SX) | 0) % SZ;
       const y = (cell / (SX * SZ)) | 0;
       const tone = TONES.get(this.getBlock(x, y, z));
+      const ground = this.groundAt(x, y, z);
       for (let k = 0; k < slot.count; k++) {
-        writeTuft(pos, col, sway, slot.start + k * VERTS_PER_TUFT, x, y, z, k, tone);
+        writeTuft(pos, col, sway, slot.start + k * VERTS_PER_TUFT, x, y, z, k, tone, ground);
       }
     }
     const geometry = new THREE.BufferGeometry();

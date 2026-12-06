@@ -28,6 +28,7 @@
 // the strike's kills and a structure it finishes are the score.
 import { AIR } from '../../../../shared/world/blocks.js';
 import { worldDimensions } from '../../../../shared/world/dimensions.js';
+import { liftToGround } from '../../../../shared/world/ground-field.js';
 import { VEHICLE_WEAPON_META } from '../../../../shared/conquest-contract.js';
 import {
   COMEBACK_TUNING, comebackBreakthroughTeams, comebackEarningTeam, comebackHeadingDeg, comebackKindCode, comebackStrikePlan,
@@ -148,7 +149,7 @@ export class ComebackController extends MapEventController {
     const world = this.system.engine?.world;
     if (!world) return 0;
     const xi = Math.floor(x), zi = Math.floor(z);
-    for (let y = worldDimensions(world).sy - 1; y > 0; y--) if (world.getBlock(xi, y, zi) !== AIR) return y + 1;
+    for (let y = worldDimensions(world).sy - 1; y > 0; y--) if (world.getBlock(xi, y, zi) !== AIR) return liftToGround(world, x, z, y + 1);
     return 0;
   }
 

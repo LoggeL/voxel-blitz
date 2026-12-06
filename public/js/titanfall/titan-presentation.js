@@ -25,6 +25,8 @@ import { decodeTitanRow, TITAN_PHASE, TITAN_WEAPON_META, isTitanType } from '../
 import { TITAN_RULES } from '../../../shared/vehicle-handling/titan.js';
 import { vehicleOccupiedSeats } from '../../../shared/vehicle-seats.js';
 import { isSolidBlock } from '../../../shared/worlddata.js';
+import { pointSolid, shapeTopAt, solidFrom } from '../../../shared/world/voxel-shapes.js';
+import { surfaceAbove } from '../engine/shape-mesh.js';
 import { makeAvatar, setAvatarTeam, disposeAvatar } from '../avatar/avatar.js';
 import { fragmentMaterial } from '../vehicles/vehicle-fragments.js';
 import * as abilityFx from './titan-ability-fx.js';
@@ -80,7 +82,7 @@ export const TITAN_PRESENTATION = Object.freeze({
 // World hooks: the rig's ground probe, the FX sinks (particles, effects group,
 // camera shake, vehicle audio) and match lookups. The match sets them in init();
 // the capture page calls setTitanWorld directly.
-const world = { getBlock: null, fx: null, shake: null, scene: null, audio: null, view: null, camera: null,
+const world = { getBlock: null, solid: null, fx: null, shake: null, scene: null, audio: null, view: null, camera: null,
   selfId: () => null, teamOf: () => null };
 let probe = null;
 
@@ -91,6 +93,7 @@ let probe = null;
 export function setTitanWorld({ getBlock = null, fx = null, shake = null, scene = null, audio = null, view = null, camera = null,
   selfId = null, teamOf = null } = {}) {
   world.getBlock = typeof getBlock === 'function' ? getBlock : null;
+  world.solid = world.getBlock ? solidFrom(world.getBlock, isSolidBlock) : null;
   world.fx = fx || null;
   world.shake = shake || null;
   world.scene = scene || null;
@@ -127,11 +130,22 @@ function cockpitWarmup() {
   return warmCockpit;
 }
 
-/** Top of the ground column at (x, z) within ±2.5 m of `y`, or null. */
+/**
+ * Top of the ground column at (x, z) within ±2.5 m of `y`, or null. Where the cell is shaped, or
+ * under smooth ground, it is the real surface under the point, so a presented foot lands on it
+ * (the hull itself still rides its highest support).
+ */
 function groundProbe(getBlock) {
   return (x, z, y) => {
     const bx = Math.floor(x), bz = Math.floor(z), top = Math.floor(y + 1.5);
-    for (let by = top; by >= Math.floor(y - 2.5); by--) if (isSolidBlock(getBlock(bx, by, bz))) return by + 1;
+    const field = getBlock.groundField?.() ?? null;
+    for (let by = top; by >= Math.floor(y - 2.5); by--) {
+      if (!isSolidBlock(getBlock(bx, by, bz))) continue;
+      if (field && by === field.topY(bx, bz)) return field.surfaceY(x, z);
+      const shape = getBlock.shapeAt?.(bx, by, bz);
+      const height = shape ? shapeTopAt(shape, x - bx, z - bz) : 1;
+      if (height > 0) return by + height;
+    }
     return null;
   };
 }
@@ -624,9 +638,9 @@ function stepFragments(dt) {
     f.vy -= P.hatchGravity * dt;
     const g = f.group.position;
     const nx = g.x + f.vx * dt, ny = g.y + f.vy * dt, nz = g.z + f.vz * dt;
-    const floor = world.getBlock && f.vy < 0 && isSolidBlock(world.getBlock(Math.floor(nx), Math.floor(ny - 0.3), Math.floor(nz)));
+    const floor = world.solid && f.vy < 0 && pointSolid(world.solid, nx, ny - 0.3, nz);
     if (floor) {
-      g.set(nx, Math.floor(ny - 0.3) + 1.3, nz);
+      g.set(nx, surfaceAbove(world.getBlock.shapeAt, nx, ny - 0.3, nz) + 0.3, nz);
       world.fx?.emit?.('dust', g.toArray(), { count: 6, speed: 2, scale: 1.2 });
       f.grounded = true;
       continue;

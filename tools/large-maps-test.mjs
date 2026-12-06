@@ -122,7 +122,10 @@ for (const id of ['harbor', 'canyon']) {
   assert.deepEqual(world.dimensions, FRONTIER_DIMENSIONS);
   const { sx, sy, sz } = world.dimensions;
   const bytes = world.serializeWorld();
-  assert.deepEqual([...bytes.slice(0, 4)], [86, 66, 2, 1]);
+  // Frontier has shaped cells (village, mine; docs/voxel-shapes.md): the V4 wrapper around the RLE V2 coarse voxels.
+  assert.ok(world.hasShapes);
+  assert.deepEqual([...bytes.slice(0, 5)], [86, 66, 4, 1, 0]);
+  assert.deepEqual([...bytes.slice(9, 13)], [86, 66, 2, 1]);
   assert.ok(bytes.length <= 3 * 1024 * 1024);
   assert.deepEqual(createMapState('frontier', bytes).serializeWorld(), bytes);
   assert.throws(() => createMapState('harbor', bytes), /dim mismatch/);

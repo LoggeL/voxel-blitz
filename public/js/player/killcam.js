@@ -23,6 +23,8 @@ import { ParticleField } from '../fx/particle-field.js';
 import { VehicleCamera, seatViews } from '../session/vehicle-camera.js';
 import { vehicleDef, mountAim } from '../../../shared/vehicle-defs.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
+import { withShapes } from '../../../shared/world/voxel-shapes.js';
+import { groundViewAccessor } from '../../../shared/world/ground-field.js';
 
 /** Replay dust slots: one small particle field while a replay runs. */
 const REPLAY_PARTICLES = 1024;
@@ -93,6 +95,12 @@ export class Killcam {
     this.scene = scene;
     this.getBlock = (x, y, z) => this.clip?.terrain
       ? this.clip.terrain.getBlock(x, y, z) : getBlock(x, y, z);
+    // Shapes follow the same source as the blocks (docs/voxel-shapes.md).
+    this.getBlock.shapeAt = (x, y, z) => this.clip?.terrain
+      ? this.clip.terrain.shapeAt(x, y, z) : getBlock.shapeAt?.(x, y, z) ?? null;
+    this.getBlock.hasShapes = () => (this.clip?.terrain
+      ? this.clip.terrain.hasShapes : getBlock.hasShapes?.() ?? false);
+    this.getBlock.groundField = groundViewAccessor(() => getBlock.groundField?.() ?? null, this.getBlock);
     this.worldview = worldview;
     this.audio = audio;
     this.now = now;
@@ -120,8 +128,13 @@ export class Killcam {
     this.actors.add(this.camera);
     // Seated killers and followed hulls: the stock seat cameras, wall-safe against the replay terrain.
     this.seatCamera = new VehicleCamera({ camera: this.camera, storage: null, getBaseFov: () => this._baseFov,
-      raycast: (origin, direction, distance) => raycastVoxels(this.getBlock,
-        origin.x, origin.y, origin.z, direction.x, direction.y, direction.z, distance) });
+      raycast: (origin, direction, distance) => {
+        const hit = raycastVoxels(this.getBlock,
+          origin.x, origin.y, origin.z, direction.x, direction.y, direction.z, distance);
+        // As WorldView.pickCameraRay: the boom looks past slender shaped parts by their fill.
+        if (hit?.sub) hit.fill = this.getBlock.shapeAt(hit.x, hit.y, hit.z).fill;
+        return hit;
+      } });
     this._seatKey = null;
     this.root = document.createElement('section');
     this.root.className = 'vb-killcam hidden';
@@ -227,7 +240,7 @@ export class Killcam {
     const at = first?.kind === 'seat' ? first.row : first?.target;
     if (at && [at.x, at.z].every(Number.isFinite)) this.worldview?.setViewPosition?.({ x: at.x, y: at.y, z: at.z });
     const rim = this.worldview?.rim ?? null;
-    this.tracers = new TracerFX(this.group, rim ? rim.wrap(this.getBlock) : this.getBlock, () => {});
+    this.tracers = new TracerFX(this.group, rim ? withShapes(rim.wrap(this.getBlock), this.getBlock) : this.getBlock, () => {});
     // Replayed discs steer home toward their owner's sampled position (the killer's too).
     this.projectiles = new ProjectileFX(this.group, this.getBlock, { camera: this.camera,
       getEntityPosition: (id) => {

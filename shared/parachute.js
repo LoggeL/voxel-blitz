@@ -48,16 +48,43 @@ export function fallDamage(speed) {
   return Math.min(maxDamage, maxDamage * (speed - safeSpeed) / (lethalSpeed - safeSpeed));
 }
 
+/**
+ * The first surface at or below height `y` in the point column (x, z), looking
+ * `depth` blocks down: a whole block by its top face, a shaped cell
+ * (shared/world/voxel-shapes.js, a `solidAt` carrying .shapeAt) by the
+ * sub-voxels under the point, so an empty part is passed through. `fluidAt`,
+ * when given, counts water too. Returns { top (height), cell (its block row,
+ * -1 for the ground below the world) } or null. A whole block under the smooth
+ * ground (a `solidAt` carrying .groundField) answers with the surface.
+ */
+export function surfaceUnder(solidAt, x, y, z, depth = PARACHUTE.scanDepth, fluidAt = null) {
+  const bx = Math.floor(x), bz = Math.floor(z), first = Math.floor(y - 1e-4);
+  for (let by = first; by >= first - depth; by--) {
+    if (by < 0) return { top: 0, cell: -1 };
+    if (solidAt(bx, by, bz)) {
+      const shape = solidAt.shapeAt ? solidAt.shapeAt(bx, by, bz) : null;
+      if (!shape) {
+        const field = solidAt.groundField?.();
+        return { top: field ? field.groundY(x, z, by + 1) : by + 1, cell: by };
+      }
+      const { res, cells } = shape;
+      const sub = v => Math.max(0, Math.min(res - 1, Math.floor(v * res)));
+      const column = sub(x - bx) + res * res * sub(z - bz);
+      // Sub-voxels that begin below `y`; one starting at it is above the point.
+      for (let iy = Math.min(res, Math.ceil((y - by) * res - 1e-6)) - 1; iy >= 0; iy--) {
+        if (cells[column + res * iy]) return { top: by + (iy + 1) / res, cell: by };
+      }
+    } else if (typeof fluidAt === 'function' && fluidAt(bx, by, bz)) return { top: by + 1, cell: by };
+  }
+  return null;
+}
+
 /** Free height under feet at (x, y, z): distance to the first solid or fluid
- * top below, Infinity when nothing is found within `depth` blocks. */
+ * surface below, Infinity when nothing is found within `depth` blocks. */
 export function groundClearance(solidAt, fluidAt, x, y, z, depth = PARACHUTE.scanDepth) {
   if (![x, y, z].every(Number.isFinite)) return 0;
-  const bx = Math.floor(x), bz = Math.floor(z), top = Math.floor(y - 1e-4);
-  for (let by = top; by >= top - depth; by--) {
-    if (by < 0) return y;
-    if (solidAt(bx, by, bz) || (typeof fluidAt === 'function' && fluidAt(bx, by, bz))) return y - (by + 1);
-  }
-  return Infinity;
+  const surface = surfaceUnder(solidAt, x, y, z, depth, fluidAt);
+  return surface ? y - surface.top : Infinity;
 }
 
 /** Fluid blocks stacked from the landing block upward (water landing depth). */

@@ -64,7 +64,8 @@ export function conquestMatchBytes(matchConquest) {
 // v9: the rocket artillery truck: vehicle type `artillery` (appended to VEHICLE_TYPE_IDS), weapons artyRocket / artyCluster / artyBomblet,
 // the `burst` flag on the cluster carrier's explode event.
 // v10: aircraft flares against sight-guided missiles: the vehicle row's `msl` missile warning and the `beam_jammed` event.
-export const CONQUEST_CONTRACT = Object.freeze({ version: 10 });
+// v11: shaped cells on the battlefields (docs/voxel-shapes.md).
+export const CONQUEST_CONTRACT = Object.freeze({ version: 11 });
 export const CONQUEST_KIT_IDS = 'assault,engineer,support,recon,medic,pyro,grenadier,raider,marksman';
 /** Event kinds added by the classes update: the Medic aura `heal {id, by, hp}` and `kit_unlocks {id, level, unlocked, newly}`. */
 export const CONQUEST_CLASS_EVENT_KINDS = 'heal,kit_unlocks';
@@ -86,7 +87,7 @@ export const TITAN_TW_LENGTH = 6;
 export const TITAN_AB_LENGTH = 4;
 export const TITAN_MOUNT_TUPLE_LENGTH = 6;
 export const TITANFALL_MATCH_BUDGET_BYTES = 400;
-export const TITANFALL_CONTRACT = Object.freeze({ version: 1 });
+export const TITANFALL_CONTRACT = Object.freeze({ version: 2 });
 
 /** Structural integrity events (docs/structural-physics.md): sorted keys per kind. */
 export const STRUCTURE_EVENT_KEYS = Object.freeze({

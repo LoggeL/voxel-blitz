@@ -15,6 +15,7 @@ import {
   getMapMeta, MAP_IDS as WORLD_MAP_IDS,
 } from '../shared/worlddata.js';
 import * as BLOCKS from '../shared/world/blocks.js';
+import { MAP_SHAPED_HEADER_BYTES, MAP_SHAPED_VERSION, VOXEL_SHAPE_VERSION } from '../shared/world/serialize.js';
 import { lightClass } from '../public/js/engine/voxel-light-worker.js';
 import {
   MODE_IDS, TEAM_IDS, MAP_IDS, MODE_RULES, WEAPON_PRICES,
@@ -469,18 +470,24 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
     const { sx: SX, sy: SY, sz: SZ } = roomA.dimensions;
     const bytes = roomA.serializeWorld();
     pristineBytes.set(mapId, bytes);
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     // The battlefields ship run-length encoded (VB v2); every other map is raw v1.
     const rleLength = { frontier: 2018094, redrock: 1565649 }[mapId];
+    // A battlefield with shaped cells ships VB v4 around those v2 bytes (shaped
+    // cells keep their block ids), so its pins stay on that coarse base.
+    const shaped = rleLength !== undefined && bytes[0] === 86 && bytes[1] === 66
+      && bytes[2] === MAP_SHAPED_VERSION && bytes[3] === VOXEL_SHAPE_VERSION && bytes[4] === 0;
+    const base = shaped ? bytes.subarray(MAP_SHAPED_HEADER_BYTES,
+      MAP_SHAPED_HEADER_BYTES + new DataView(bytes.buffer, bytes.byteOffset).getUint32(5, true)) : bytes;
+    const view = new DataView(base.buffer, base.byteOffset, base.byteLength);
     const exactHeader = rleLength
-      ? bytes.length === rleLength && bytes[0] === 86 && bytes[1] === 66
-        && bytes[2] === 2 && bytes[3] === 1 && view.getUint16(4, true) === SX
+      ? base.length === rleLength && base[0] === 86 && base[1] === 66
+        && base[2] === 2 && base[3] === 1 && view.getUint16(4, true) === SX
         && view.getUint16(6, true) === SZ && view.getUint16(8, true) === SY
-        && view.getUint32(10, true) === bytes.length - 14
-      : bytes.length === 6 + SX * SY * SZ
-      && bytes[0] === 86 && bytes[1] === 66 && bytes[2] === 1
-      && bytes[3] === SX && bytes[4] === SZ && bytes[5] === SY;
-    ok(exactHeader && fnv1a(bytes) === expectedMapHashes[mapId],
+        && view.getUint32(10, true) === base.length - 14
+      : base.length === 6 + SX * SY * SZ
+      && base[0] === 86 && base[1] === 66 && base[2] === 1
+      && base[3] === SX && base[4] === SZ && base[5] === SY;
+    ok(exactHeader && fnv1a(base) === expectedMapHashes[mapId],
     `${mapId} template keeps its exact VB header, length, and byte fingerprint`);
 
     const meta = getMapMeta(mapId);

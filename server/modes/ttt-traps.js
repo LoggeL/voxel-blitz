@@ -121,7 +121,7 @@ export class TttTraps {
         this.eachCell(effect.region, (x, y, z) => {
           const from = this.engine.world.getBlock(x, y, z);
           if (!isSolidBlock(from) || from === BEDROCK) return;
-          cells.push({ x, y, z, from, placed: AIR });
+          cells.push({ x, y, z, from, shape: this.engine.world.shapeAt?.(x, y, z) ?? null, placed: AIR });
           this.setBlock(x, y, z, AIR);
         });
         this.fills.push({ cells, restoreAt: now + effect.durationMs });
@@ -160,8 +160,9 @@ export class TttTraps {
     }
   }
 
-  setBlock(x, y, z, value) {
-    this.engine.world.setBlock(x, y, z, value);
+  setBlock(x, y, z, value, shape = null) {
+    if (shape) this.engine.world.setCell(x, y, z, value, shape);
+    else this.engine.world.setBlock(x, y, z, value);
     this.engine.pushBlockDelta(x, y, z, value);
   }
 
@@ -179,7 +180,11 @@ export class TttTraps {
   restore(fill, force = false) {
     fill.cells = fill.cells.filter((cell) => {
       if (!force && isSolidBlock(cell.from) && this.occupied(cell.x, cell.y, cell.z)) return true;
-      if (this.engine.world.getBlock(cell.x, cell.y, cell.z) !== cell.from) this.setBlock(cell.x, cell.y, cell.z, cell.from);
+      // A detail cell comes back with its shape, not as a whole block.
+      const shape = this.engine.world.shapeAt?.(cell.x, cell.y, cell.z) ?? null;
+      if (this.engine.world.getBlock(cell.x, cell.y, cell.z) !== cell.from || shape?.code !== cell.shape?.code) {
+        this.setBlock(cell.x, cell.y, cell.z, cell.from, cell.shape);
+      }
       return false;
     });
   }

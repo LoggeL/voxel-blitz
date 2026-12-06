@@ -1,4 +1,5 @@
 import { raycastVoxels } from './raycast.js';
+import { liftToGround } from './world/ground-field.js';
 import { placeAtMine } from './at-mine-rules.js';
 
 /**
@@ -86,7 +87,8 @@ export function placeBeacon({ x, eyeY, z, dir }, solidAt) {
   if (!floor || !solidAt) return null;
   const [mx, my, mz] = floor.mount;
   for (let dy = 1; dy <= RECON_GADGET_RULES.beacon.headroom; dy++) if (solidAt(mx, my + dy, mz)) return null;
-  return { type: 'beacon', x: floor.x, y: my + 1, z: floor.z, vx: 0, vy: 0, vz: 0, charge: 0, n: [0, 1, 0], mount: [mx, my, mz] };
+  const y = liftToGround(solidAt, floor.x, floor.z, my + 1);
+  return { type: 'beacon', x: floor.x, y, z: floor.z, vx: 0, vy: 0, vz: 0, charge: 0, n: [0, 1, 0], mount: [mx, my, mz] };
 }
 
 /**

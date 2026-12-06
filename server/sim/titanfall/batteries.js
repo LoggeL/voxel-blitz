@@ -13,10 +13,24 @@ import { TITAN_RULES } from '../../../shared/vehicle-handling/titan.js';
 import { PHYSICS } from '../../../shared/player-movement.js';
 import { isSolidBlock } from '../../../shared/worlddata.js';
 import { BATTERY_CACHE_MS } from '../../../shared/world/ashfall-layout.js';
+import { liftToGround } from '../../../shared/world/ground-field.js';
 
 const tenths = n => Math.round(n * 10);
 /** Metres a dropped battery may fall onto the ground below its drop point. */
 const DROP_PROBE = 48;
+
+/**
+ * Local height of the highest part of a shaped cell (shared/world/voxel-shapes.js) under the point (lx, ly, lz),
+ * or null where its column is empty there.
+ */
+function surfaceBelow(shape, lx, ly, lz) {
+  const { res, cells } = shape;
+  const ix = Math.min(res - 1, Math.floor(lx * res)), iz = Math.min(res - 1, Math.floor(lz * res));
+  for (let iy = Math.min(res, Math.ceil(ly * res)) - 1; iy >= 0; iy--) {
+    if (cells[ix + res * (iy + res * iz)]) return (iy + 1) / res;
+  }
+  return null;
+}
 
 export class TitanBatteries {
   constructor(titans) { this.titans = titans; this.list = []; this.nextId = 0; this.caches = []; }
@@ -54,7 +68,14 @@ export class TitanBatteries {
     if (!world?.getBlock) return y;
     const bx = Math.floor(x), bz = Math.floor(z);
     for (let by = Math.floor(y + 0.5); by >= Math.max(0, Math.floor(y - DROP_PROBE)); by--) {
-      if (isSolidBlock(world.getBlock(bx, by, bz))) return Math.min(y, by + 1);
+      if (!isSolidBlock(world.getBlock(bx, by, bz))) continue;
+      const shape = world.shapeAt?.(bx, by, bz);
+      // A shaped cell carries the pickup on its own surface, or lets it fall through its open part.
+      const top = shape ? surfaceBelow(shape, x - bx, y - by, z - bz) : 1;
+      if (top == null) continue;
+      // On smooth ground the pickup lies on the surface over that block, even from a drop point inside it.
+      const rest = liftToGround(world, x, z, by + top);
+      return rest > by + top ? rest : Math.min(y, by + top);
     }
     return y;
   }

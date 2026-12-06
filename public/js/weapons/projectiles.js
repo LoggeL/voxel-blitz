@@ -1,4 +1,5 @@
 import { isSolidBlock } from '../../../shared/world/blocks.js';
+import { pointSolid, withShapes } from '../../../shared/world/voxel-shapes.js';
 import * as THREE from '../vendor/three.module.js';
 import { buildReconGadgetModel } from '../engine/recon-gadget-view.js';
 import { atMineMeshes } from '../engine/gadget-models.js';
@@ -193,10 +194,10 @@ export class ProjectileFX {
       return light;
     });
     this._localSeq = 0;
-    this.isSolid = (x, y, z) => isSolidBlock(this.getBlock(Math.floor(x), Math.floor(y), Math.floor(z)));
-    this.raycast = (ox, oy, oz, dx, dy, dz, max) => raycastVoxels(
-      (x, y, z) => isSolidBlock(this.getBlock(x, y, z)), ox, oy, oz, dx, dy, dz, max,
-    );
+    // Whole cells for rays, world points for physics and effects; both see shapes.
+    this.cellSolid = withShapes((x, y, z) => isSolidBlock(this.getBlock(x, y, z)), this.getBlock);
+    this.isSolid = withShapes((x, y, z) => pointSolid(this.cellSolid, x, y, z), this.getBlock);
+    this.raycast = (ox, oy, oz, dx, dy, dz, max) => raycastVoxels(this.cellSolid, ox, oy, oz, dx, dy, dz, max);
     // Instanced flash/ring/fireball/smoke/scorch batch; `blasts` is its live record list.
     this.explosions = new ExplosionFX(this.scene, this.isSolid);
     this.blasts = this.explosions.blasts;
@@ -1242,9 +1243,13 @@ export class ProjectileFX {
     let ringY = landing[1];
     if (!prediction.rests) {
       ringY = null;
-      for (let y = Math.floor(landing[1]); y >= Math.floor(landing[1]) - PREVIEW_FLOOR_PROBE; y--) {
-        if (this.isSolid(landing[0], y - 0.5, landing[2])) { ringY = y + 0.16; break; }
+      // Quarter steps find curbs and treads; on whole blocks the first hit is the same top.
+      for (let y = Math.floor(landing[1]); y >= Math.floor(landing[1]) - PREVIEW_FLOOR_PROBE; y -= 0.25) {
+        if (this.isSolid(landing[0], y - 0.125, landing[2])) { ringY = y + 0.16; break; }
       }
+      // On smooth ground the floor is the surface over that block.
+      const field = ringY === null ? null : this.isSolid.groundField?.();
+      if (field) ringY = field.groundY(landing[0], landing[2], ringY - 0.16) + 0.16;
     }
     this.landingRing.visible = ringY != null;
     if (ringY != null) {
@@ -1281,7 +1286,7 @@ export class ProjectileFX {
     // The AT MINE lies flat and has no laser.
     if (mine.type === 'atmine') return;
     group.lookAt(mine.x + mine.n[0], mine.y, mine.z + mine.n[2]);
-    const beam = claymoreBeam(mine, this.isSolid);
+    const beam = claymoreBeam(mine, this.cellSolid);
     const length = Math.max(0, beam.length - 0.10);
     const laser = group.userData.laser;
     laser.position.set(0, 0, 0.10 + length / 2);

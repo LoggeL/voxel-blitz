@@ -2,6 +2,7 @@ import * as THREE from '../vendor/three.module.js';
 import { createFireAtlas, FIRE_SPRITE_GLSL } from './fire-sprite.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
 import { isSolidBlock } from '../../../shared/world/blocks.js';
+import { solidFrom } from '../../../shared/world/voxel-shapes.js';
 import { FLAME_RULES } from '../../../shared/flame-rules.js';
 
 const CAPACITY = 512;
@@ -13,7 +14,7 @@ export class FlameFX {
   constructor(scene, getBlock) {
     this.getBlock = getBlock;
     // Occlusion matches the server flame: fluids, portals and ghost blocks never block it.
-    this.solidAt = (x, y, z) => isSolidBlock(this.getBlock(x, y, z));
+    this.solidAt = solidFrom(getBlock, isSolidBlock);
     this.remoteMuzzleProvider = null;
     this._remoteMuzzle = new THREE.Vector3();
     this.origin = new THREE.Vector3();

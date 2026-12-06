@@ -165,6 +165,9 @@ void main() {
 }
 `;
 
+// Scratch for marks tilted onto smooth ground.
+const TILT = new THREE.Quaternion(), UP = new THREE.Vector3();
+
 /** Ring buffer of flat quads (track/tyre marks on the ground, scorch marks on hulls). */
 export class DecalLayer {
   constructor(scene, { capacity, fade, name }) {
@@ -381,13 +384,20 @@ export class VehicleFx {
 
   _count(kind) { this.counts[kind] = (this.counts[kind] || 0) + 1; }
 
-  /** Top solid block at or below y within `depth`: { y (surface), block, fluid } or null. */
+  /**
+   * Top solid block at or below y within `depth`: { y (surface), block, fluid }
+   * or null. On smooth ground y is the surface at (x, z) and `field` is set.
+   */
   ground(x, y, z, depth = 16) {
     const bx = Math.floor(x), bz = Math.floor(z);
     let by = Math.floor(y);
     for (let i = 0; i <= depth; i++, by--) {
       const block = this.getBlock(bx, by, bz);
-      if (block && block !== AIR) return { y: by + 1, block, fluid: FLUID_BLOCKS.has(block) };
+      if (block && block !== AIR) {
+        const field = this.getBlock.groundField?.() ?? null;
+        if (field && field.topY(bx, bz) === by) return { y: field.surfaceY(x, z), block, fluid: false, field };
+        return { y: by + 1, block, fluid: FLUID_BLOCKS.has(block) };
+      }
     }
     return null;
   }
@@ -1107,8 +1117,13 @@ export class VehicleFx {
       if (!below || below.fluid) return;
       const yaw = Math.atan2(at[0] - last[0], at[2] - last[2]);
       this._q.setFromAxisAngle(this._w.set(0, 1, 0), yaw);
+      // Marks lie flat on the surface under them, tilted with the ground.
+      const x = (at[0] + last[0]) / 2, z = (at[2] + last[2]) / 2;
+      const normal = below.field?.normalAt(x, z) ?? null;
+      if (normal) this._q.premultiply(TILT.setFromUnitVectors(this._w, UP.set(normal.x, normal.y, normal.z)));
+      const y = below.field?.surfaceY(x, z) ?? below.y;
       this._s.set(tracked ? 0.62 : 0.3, 1, moved + 0.04);
-      this._m.compose(this._v.set((at[0] + last[0]) / 2, below.y + 0.025, (at[2] + last[2]) / 2), this._q, this._s);
+      this._m.compose(this._v.set(x, y + (normal ? 0.04 : 0.025), z), this._q, this._s);
       const tint = blockDustTint(below.block).map(v => v * 0.38);
       this.decals.add(this._m, tint, tracked ? 0.55 : 0.42);
       this._count('decal');

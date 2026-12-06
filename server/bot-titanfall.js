@@ -35,10 +35,12 @@ import { vehicleLocalPoint } from '../shared/vehicles.js';
 import { isSolidBlock } from '../shared/worlddata.js';
 import { FLUID_BLOCKS } from '../shared/world/blocks.js';
 import { raycastVoxels } from '../shared/raycast.js';
+import { shapeTopAt } from '../shared/world/voxel-shapes.js';
 import { mulberry32 } from '../shared/noise.js';
 import { botDifficulty } from '../shared/bot-difficulty.js';
 import { insertDistance } from './sim/titanfall/rodeo.js';
 import { abilityReadiness } from './sim/titanfall/titan-abilities.js';
+import { titanCallSolid } from './sim/titans.js';
 import { PILOT_RULES } from '../shared/pilot-movement.js';
 import { PHYSICS } from '../shared/player-movement.js';
 import { WALKER, boardingGoal, walkerControls, walkerWaypoint } from './bot-vehicle-driving.js';
@@ -411,7 +413,7 @@ export class TitanfallBots {
     const world = this.game.world, area = this.titans.area(), b = area?.bounds;
     const eye = [p.eyeX ?? p.x, p.eyeY ?? p.y + 1.62, p.eyeZ ?? p.z];
     const block = (x, y, z) => world.getBlock(x, y, z);
-    const solid = (x, y, z) => { const v = block(x, y, z); return isSolidBlock(v) || FLUID_BLOCKS.has(v); };
+    const solid = titanCallSolid(world);   // the ray TitanSystem.call() traces
     const sy = Number.isFinite(area?.sy) ? area.sy : world.dimensions?.sy ?? 80;
     const top = (x, z, from) => {
       for (let y = Math.min(sy - 1, Math.floor(from) + 4); y >= Math.max(0, Math.floor(from) - 8); y--) {
@@ -430,7 +432,9 @@ export class TitanfallBots {
         const y = top(x, z, p.y);
         if (y == null || !this.openGround(x, y, z)) continue;
         const dx = x - eye[0], dz = z - eye[2], dist = Math.hypot(dx, dz);
-        const pitch = Math.atan2(y - eye[1], dist);
+        // Aim at what is really there: a shaped ground cell can lie open below its face.
+        const bx = Math.floor(x), bz = Math.floor(z), shape = world.shapeAt?.(bx, y - 1, bz);
+        const pitch = Math.atan2((shape ? y - 1 + shapeTopAt(shape, x - bx, z - bz) : y) - eye[1], dist);
         const dy = Math.sin(pitch), c = Math.cos(pitch);
         const hit = raycastVoxels(solid, ...eye, fx * c, dy, fz * c, 160);
         if (!hit || FLUID_BLOCKS.has(block(hit.x, hit.y, hit.z))) continue;

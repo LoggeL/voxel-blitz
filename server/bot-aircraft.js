@@ -334,13 +334,16 @@ export class ConquestAircraftDriving {
   landingPoint(v, goal) {
     const planned = [...this.drivers.values()].filter(state => state.vehicle !== v && ROTOR.has(state.vehicle.type)
       && state.vehicle.hp > 0 && state.landing).map(state => state.landing);
+    // The skids rest on smooth ground above the block top (VehicleSystem.liftOnto).
+    const rest = (point, y) => this.game.vehicles.liftOnto({ ...v, x: point.x, y, z: point.z }).y;
     for (const [dx, dz] of [[0, 0], [18, 0], [-18, 0], [0, 18], [0, -18], [14, 14], [-14, -14], [14, -14], [-14, 14], [28, 0], [-28, 0], [0, 28], [0, -28]]) {
-      const point = { x: goal.x + dx, z: goal.z + dz }, y = this.groundHeight(point);
+      const point = { x: goal.x + dx, z: goal.z + dz }, top = this.groundHeight(point);
       if (planned.some(other => flatDistance(point, other) < 17.5)) continue;
-      if (this.game.fluidAt(Math.floor(point.x), y - 1, Math.floor(point.z))) continue;
+      if (this.game.fluidAt(Math.floor(point.x), top - 1, Math.floor(point.z))) continue;
+      const y = rest(point, top);
       if (this.game.vehicles.clearHull(v, point.x, y + 0.02, point.z)) return { ...point, y: y + 0.02 };
     }
-    return { x: goal.x, y: this.groundHeight(goal) + 0.02, z: goal.z };
+    return { x: goal.x, y: rest(goal, this.groundHeight(goal)) + 0.02, z: goal.z };
   }
 
   countermeasure(br, v, now, inp) {

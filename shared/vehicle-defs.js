@@ -586,9 +586,8 @@ export function vehicleWorldToLocal(vehicle, point) {
 }
 /** World direction of a hull-local direction (attitude only). */
 export function vehicleLocalDirection(vehicle, x, y, z) {
-  const origin = vehicleLocalPoint({ ...vehicle, x: 0, y: 0, z: 0 }, 0, 0, 0);
-  const point = vehicleLocalPoint({ ...vehicle, x: 0, y: 0, z: 0 }, x, y, z);
-  return [point[0] - origin[0], point[1] - origin[1], point[2] - origin[2]];
+  // vehicleLocalPoint of the attitude alone, placed at the origin.
+  return vehicleLocalPoint({ x: 0, y: 0, z: 0, yaw: vehicle.yaw, pitch: vehicle.pitch, roll: vehicle.roll }, x, y, z);
 }
 export function vehicleDirection(yaw, pitch = 0) {
   yaw = finite(yaw); pitch = finite(pitch);

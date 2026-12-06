@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { DEFAULT_DIMENSIONS, FRONTIER_DIMENSIONS } from '../shared/world/dimensions.js';
 import { createMapState } from '../shared/world/templates.js';
-import { serializeBlocks, deserializeBlocks, validateSerializedWorld, MAP_V2_HEADER_BYTES } from '../shared/world/serialize.js';
+import {
+  serializeBlocks, deserializeBlocks, validateSerializedWorld, MAP_SHAPED_HEADER_BYTES, MAP_SHAPED_VERSION, MAP_V2_HEADER_BYTES,
+} from '../shared/world/serialize.js';
 import { KillcamTerrain } from '../public/js/player/killcam-terrain.js';
 
 const legacy = new Uint8Array(DEFAULT_DIMENSIONS.sx * DEFAULT_DIMENSIONS.sy * DEFAULT_DIMENSIONS.sz);
@@ -49,7 +51,9 @@ assert.throws(() => deserializeBlocks(terrain, DEFAULT_DIMENSIONS));
 // The real Frontier world: run-length payload within the 3.0 MB budget, exact decode.
 const frontier = createMapState('frontier');
 const frontierBytes = frontier.serializeWorld();
-assert.equal(frontierBytes[2], 2); assert.equal(frontierBytes[3], 1, 'Frontier ships run-length records');
+// Shaped cells wrap the coarse V2 bytes in V4 (docs/voxel-shapes.md).
+const coarseBytes = frontierBytes[2] === MAP_SHAPED_VERSION ? frontierBytes.subarray(MAP_SHAPED_HEADER_BYTES) : frontierBytes;
+assert.equal(coarseBytes[2], 2); assert.equal(coarseBytes[3], 1, 'Frontier ships run-length records');
 assert.ok(frontierBytes.length <= 3 * 1024 * 1024, `Frontier payload ${frontierBytes.length}`);
 assert.deepEqual(validateSerializedWorld(frontierBytes, dimensions), { sx: 768, sz: 768, sy: 80 });
 const decoded = new KillcamTerrain(frontierBytes).blocks;

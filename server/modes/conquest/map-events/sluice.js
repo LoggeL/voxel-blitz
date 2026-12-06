@@ -31,6 +31,7 @@ import { AIR, MC_WATER, RUST, isSolidBlock } from '../../../../shared/world/bloc
 import { vehicleDef } from '../../../../shared/vehicle-defs.js';
 import { sluiceBore } from '../../../../shared/map-events/sluice.js';
 import { floodSet } from '../../../../shared/world/flood-field.js';
+import { liftToGround } from '../../../../shared/world/ground-field.js';
 import { sillStone } from '../../../../shared/world/frontier-sites/weir.js';
 import { DEMOLISH_RULES, crossingDenialValue, structureUnderAttack } from '../../../bot-map-events.js';
 import { LevolutionController } from './levolution.js';
@@ -44,8 +45,8 @@ function solidBelow(world, x, z, y) {
   return 0;
 }
 
-/** Feet height over the highest solid voxel of a column (under y40). */
-const groundY = (world, x, z) => solidBelow(world, Math.floor(x), Math.floor(z), 40) + 1.02;
+/** Feet height over the highest solid voxel of a column (under y40), on smooth ground its surface. */
+const groundY = (world, x, z) => liftToGround(world, x, z, solidBelow(world, Math.floor(x), Math.floor(z), 40) + 1.02);
 
 /** The pond's top voxel row as drain cells [x, y, z, AIR, ...]: every pond water cell, nearest the gates first. */
 export function sluiceDrainCells(world, weir) {

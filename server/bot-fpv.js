@@ -36,6 +36,8 @@ export class ConquestFpvBots {
     this.game = game; this.bots = bots; this.state = new Map();
     const world = game.world;
     this.solidAt = world ? (x, y, z) => world.getBlock(x, y, z) !== AIR : () => false;
+    // Sight and flight lines stop at the smooth ground as the player's rays do.
+    this.solidAt.groundField = () => world?.groundField?.() ?? null;
   }
   get system() { return this.game.mode?.mode === 'conquest' ? this.game.vehicles?.fpv ?? null : null; }
   clear() { this.state.clear(); }

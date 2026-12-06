@@ -1,4 +1,5 @@
 import { raycastVoxels } from './raycast.js';
+import { liftToGround } from './world/ground-field.js';
 
 /**
  * Conquest anti-vehicle mine (the Engineer's AT MINE, pouch type `atmine`).
@@ -8,7 +9,9 @@ import { raycastVoxels } from './raycast.js';
  * and in GRENADE_TYPES.atmine (the infantry blast); docs/conquest.md "AT mines".
  *
  * - Placed, never thrown: on the floor face under the crosshair within
- *   `placementRange`, else dropped onto the floor `dropReach` ahead.
+ *   `placementRange`, else dropped onto the floor `dropReach` ahead. Never on
+ *   a shaped cell (shared/world/voxel-shapes.js): the floor is a whole block,
+ *   or the smooth ground above it (up to about 45 degrees).
  * - Arms after `armMs`; a live mine detonates only under a live enemy ground
  *   hull (wheeled or tracked handling). Infantry, aircraft, wrecks and friendly
  *   hulls never set it off.
@@ -51,14 +54,18 @@ export const AT_MINE_RULES = Object.freeze({
 /** Hull handling that sets off an AT mine: ground hulls, never aircraft or walkers. */
 export const AT_MINE_TRIGGER_HANDLING = Object.freeze(['wheeled', 'tracked']);
 
+/** A ray hit that is a floor: a block's top face, or smooth ground no steeper than about 45 degrees. */
+const isFloor = hit => (hit.ground ? hit.ny >= 0.7 : hit.ny === 1);
+
 function onFloor(solidAt, hit, x, z) {
   // Below-world counts as a floor for the ray; never for a mine (its mount must be a real voxel).
-  if (!hit || hit.ny !== 1 || hit.y < 0) return null;
+  // A hit inside a shaped cell (`sub`) is no whole block face: the disc would hang over its carved part.
+  if (!hit || hit.sub || !isFloor(hit) || hit.y < 0) return null;
   // The disc needs open air above its voxel.
   if (solidAt(hit.x, hit.y + 1, hit.z)) return null;
   const px = Math.max(hit.x + 0.26, Math.min(hit.x + 0.74, x));
   const pz = Math.max(hit.z + 0.26, Math.min(hit.z + 0.74, z));
-  return { type: 'atmine', x: px, y: hit.y + 1 + AT_MINE_RULES.surfaceOffset, z: pz,
+  return { type: 'atmine', x: px, y: liftToGround(solidAt, px, pz, hit.y + 1) + AT_MINE_RULES.surfaceOffset, z: pz,
     vx: 0, vy: 0, vz: 0, charge: 0, n: [0, 1, 0], mount: [hit.x, hit.y, hit.z] };
 }
 
@@ -72,7 +79,7 @@ export function placeAtMine({ x, eyeY, z, dir }, solidAt) {
   if (![x, eyeY, z, length].every(Number.isFinite) || !(length > 0) || !solidAt) return null;
   const d = [dir.x / length, dir.y / length, dir.z / length];
   const aimed = raycastVoxels(solidAt, x, eyeY, z, ...d, AT_MINE_RULES.placementRange);
-  if (aimed && aimed.ny === 1 && aimed.t >= 0.3) {
+  if (aimed && isFloor(aimed) && aimed.t >= 0.3) {
     return onFloor(solidAt, aimed, x + d[0] * aimed.t, z + d[2] * aimed.t);
   }
   const flat = Math.hypot(d[0], d[2]);

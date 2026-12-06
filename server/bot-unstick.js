@@ -13,7 +13,9 @@
 // reach) lands at least that high on surface the graph knows. The bot walks
 // there and vaults out (BotManager.followEscape).
 
-import { findVault } from '../shared/player-movement.js';
+import { boxCollides, findVault } from '../shared/player-movement.js';
+import { raycastVoxels } from '../shared/raycast.js';
+import { usesShapes } from '../shared/world/voxel-shapes.js';
 
 export const UNSTICK_RULES = Object.freeze({
   /** m: the route's start node this far above the feet marks a pit under the graph. */
@@ -39,6 +41,22 @@ function feetAt(solidAt, x, z, y, up = 1) {
   return NaN;
 }
 
+/** True when a level line at height y from the body to (x, z) meets matter. */
+function walled(solidAt, p, x, y, z) {
+  const dx = x - p.x, dz = z - p.z, length = Math.hypot(dx, dz);
+  return length > 1e-6 && !!raycastVoxels(solidAt, p.x, y, p.z, dx, 0, dz, length);
+}
+
+/**
+ * True while the body stands clear in the empty part of a shaped cell at its feet or
+ * chest level (on a part-height surface, beside a thin part, in a recess). The flood
+ * reads whole cells and would take it to be embedded there.
+ */
+function insideShapedCell(solidAt, p, x, z, y) {
+  return usesShapes(solidAt) && !!(solidAt.shapeAt(x, y, z) || solidAt.shapeAt(x, y + 1, z))
+    && !boxCollides(solidAt, p.x, p.y, p.z);
+}
+
 /**
  * A way out of a pit the surface graph does not cover, or null (`next`: the
  * route's next point, when the body follows one):
@@ -53,16 +71,18 @@ export function pitEscape(nav, solidAt, p, next = null) {
   if (rimY - p.y < r.pitDepth) return null;
   const component = nav.component[start];
   const x0 = Math.floor(p.x), z0 = Math.floor(p.z), y0 = Math.floor(p.y + 0.05);
-  const feet0 = feetAt(solidAt, x0, z0, y0, 0);
+  const carved = insideShapedCell(solidAt, p, x0, z0, y0);
+  const feet0 = carved ? y0 : feetAt(solidAt, x0, z0, y0, 0);
   if (!Number.isFinite(feet0)) return null;
   const seen = new Map([[`${x0},${z0}`, feet0]]);
   const queue = [[x0, z0, feet0, -1]];
   for (let head = 0; head < queue.length && head < r.escapeCells; head++) {
     const [x, z, fy] = queue[head];
-    const from = { x: x + 0.5, y: fy, z: z + 0.5 };
+    // A body in a carved cell grabs from where it really stands.
+    const from = { x: x + 0.5, y: carved && head === 0 ? p.y : fy, z: z + 0.5 };
     for (const [dx, dz] of DIRS8) {
-      const vault = findVault(solidAt, from, { x: dx, z: dz }, fy, null, 1);
-      if (!vault || vault.to.y < fy + 1.5 || vault.to.y < rimY - 1.2) continue;
+      const vault = findVault(solidAt, from, { x: dx, z: dz }, from.y, null, 1);
+      if (!vault || vault.to.y < from.y + 1.5 || vault.to.y < rimY - 1.2) continue;
       // The landing must be ground the graph routes from, in the start's region.
       const node = nav.nodeAt(vault.to, 1);
       if (node < 0 || Math.abs(nav.height[node] - vault.to.y) > 1.2 || nav.component[node] !== component) continue;
@@ -75,6 +95,8 @@ export function pitEscape(nav, solidAt, p, next = null) {
       const nx = x + dx, nz = z + dz, key = `${nx},${nz}`;
       if (seen.has(key) || Math.hypot(nx - x0, nz - z0) > r.escapeRadius) continue;
       const nf = feetAt(solidAt, nx, nz, fy);
+      // The flood treats the body's own carved cell as open: not through the part standing in it.
+      if (carved && head === 0 && Number.isFinite(nf) && walled(solidAt, p, nx + 0.5, Math.max(p.y, nf) + 0.6, nz + 0.5)) continue;
       // A hop lifts the head a voxel above the cell it leaves: no step up from under an
       // overhang (another way into that cell may still have the headroom).
       if (nf === fy + 1 && solidAt(x, fy + 2, z)) continue;

@@ -1,6 +1,7 @@
 import { combatDamage } from '../../shared/combat-balance.js';
 import { rayPlayerHitboxes } from '../../shared/player-hitboxes.js';
 import { raycastVoxels } from '../../shared/raycast.js';
+import { pointSolid } from '../../shared/world/voxel-shapes.js';
 import { evHit, hitFrom } from '../protocol/events.js';
 import { visibleBodyContact } from './body-contact.js';
 import { occupantHitPose, occupantShielded, occupantDamageScale } from './vehicle-damage.js';
@@ -27,7 +28,7 @@ export function stitchHit(owner, victim, rawDamage, headshot, point, ctx, marker
 
 function validPin(pin, ctx) {
   return pin && ctx.now < pin.expires && ctx.solidAt(...pin.cell)
-    && !ctx.solidAt(...pin.a.map(Math.floor));
+    && !pointSolid(ctx.solidAt, ...pin.a);
 }
 
 /** At most one waiting pin and one moving seam per wielder, including bots. */
@@ -71,7 +72,8 @@ export class SelvedgeSystem {
     if (hit.y < 0 || ctx.inMap?.(hit.x, hit.z) === false || !(hit.nx || hit.ny || hit.nz)) return;
     const normal = [hit.nx, hit.ny, hit.nz];
     const a = pointOn(point, normal, 0.06);
-    if (ctx.solidAt(...a.map(Math.floor))) return;
+    // In a shaped cell the point just off the face is free although its cell is solid.
+    if (pointSolid(ctx.solidAt, ...a)) return;
     const rules = owner.def.stitch;
     let state = this.owners.get(owner.id);
     if (!state) {

@@ -7,6 +7,7 @@
 import { VEHICLE_DAMAGE_RULES, VEHICLE_WEAPONS, vehicleDef, mountPose, clampMountAim, seatWeaponList, bombReleaseVelocity } from '../../shared/vehicle-defs.js';
 import { TANK_SUBSYSTEMS } from '../../shared/tank-armor.js';
 import { raycastVoxels } from '../../shared/raycast.js';
+import { solidPoint } from '../../shared/world/ground-field.js';
 import { artilleryFlatImpact, artilleryTargetRefusal } from '../../shared/artillery-rules.js';
 import { fireMountedRay } from './combat.js';
 import { evVehicleShoot } from '../protocol/events.js';
@@ -194,9 +195,9 @@ export class VehicleMounts {
 
   /** The barrel between its pivot and muzzle must not pass through terrain. */
   obstructed(pose) {
-    const solid = (x, y, z) => this.system.solid(x, y, z, true);
+    const solid = this.system.airBodySolidAt;   // shaped cells and smooth ground count
     const delta = pose.origin.map((n, i) => n - pose.pivot[i]), length = Math.hypot(...delta);
-    if (solid(...pose.origin)) return true;
+    if (solidPoint(solid, ...pose.origin)) return true;
     return length > 0.05 && !!raycastVoxels(solid, ...pose.pivot, ...delta.map(n => n / length), length);
   }
 

@@ -100,6 +100,13 @@ const FRONTIER_SHOTS = [
   airShot('airspace-river', [430, 120, 1040], [384, 40, 640], 64),
   // Standing at the west map edge, looking out.
   airShot('airspace-edge', [3.5, 58.7, 300], [-160, 62, 290], 74),
+  // One close shot per flag, at head height among the built things (walls,
+  // windows, roofs, steel), where shaped cells show (docs/voxel-shapes.md).
+  groundShot('farm-close', [A.x - 12, A.z + 14, 1.8], [A.x - 28, A.z - 1, 4], 68),
+  groundShot('village-close', [B.x - 2, B.z - 10, 1.7], [B.x + 4, B.z + 14, 4], 72),
+  groundShot('bridge-close', [C.x - 12, C.z + 3, 2], [C.x - 26, C.z - 15, 4], 68),
+  groundShot('trenches-close', [D.x - 27, D.z - 14, 2.6], [D.x - 13, D.z - 8, 0.8], 70),
+  groundShot('works-close', [E.x - 4, E.z - 9, 2], [E.x + 16, E.z + 14, 9], 72),
 ];
 
 /** Frontier camera re-resolved against the loaded world (surface probe, mapMeta subjects). */

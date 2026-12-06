@@ -38,6 +38,7 @@ import { vehicleDef, mountPose, vehicleDirection, vehicleLocalPoint, turretLocal
 import { vehicleSeatPose } from '../../../shared/vehicles.js';
 import { mortarFlatRange } from '../../../shared/mortar-rules.js';
 import { indirectFireRules } from '../../../shared/artillery-rules.js';
+import { clearCameraGround } from '../../../shared/raycast.js';
 
 /** Camera tuning (presentation only). */
 export const VEHICLE_CAMERA = Object.freeze({
@@ -49,6 +50,8 @@ export const VEHICLE_CAMERA = Object.freeze({
   freeLookPitch: [-0.9, 0.7],
   boresightRange: 160,    // aircraft aim point distance
   clearance: 0.3,
+  thinFill: 0.35,         // shaped cells filled less than this (rails, posts) do not stop a boom or sight line
+  thinSkips: 16,          // at most this many of them per ray
   action: { distance: 0.62, height: 0.45, focus: 0.62 },  // action chase: share of the chase distance, height and focus height
   cockpitYaw: 2.5,        // head turn limit inside a cockpit (radians either side)
   cockpitPitch: [-0.9, 0.8],
@@ -229,6 +232,7 @@ export class VehicleCamera {
     this._head = new THREE.Quaternion();
     this._euler = new THREE.Euler(0, 0, 0, 'YXZ');
     this._forward = new THREE.Vector3();
+    this._from = new THREE.Vector3();
     /** Mortar view: the flat-ground impact [x, y, z] of the aimed elevation (null otherwise). */
     this.mortarImpact = null;
   }
@@ -593,7 +597,7 @@ export class VehicleCamera {
       // Keep a clear line of sight from the aircraft to the point.
       const to = this._eye.copy(point).sub(target);
       const length = to.length();
-      const hit = length > 1e-3 ? this.raycast(target, to.divideScalar(length), length) : null;
+      const hit = length > 1e-3 ? this._sightHit(target, to.divideScalar(length), length) : null;
       if (Number.isFinite(hit?.t)) point.copy(target).addScaledVector(to, Math.max(2, hit.t - 1.5));
       this._fly = { point, age: 0, side: flip };
     }
@@ -639,18 +643,37 @@ export class VehicleCamera {
   }
 
   /**
+   * What stops the camera along a ray (unit `direction`). Slender shaped parts
+   * (the hit's `fill`, WorldView.pickCameraRay) are looked past, so the boom
+   * does not snap in at every railing it sweeps.
+   */
+  _sightHit(origin, direction, distance) {
+    const from = this._from.copy(origin);
+    let travelled = 0, hit = this.raycast(origin, direction, distance);
+    for (let skip = 0; skip < VEHICLE_CAMERA.thinSkips && hit?.fill < VEHICLE_CAMERA.thinFill; skip++) {
+      // On from where the ray leaves that part's matter.
+      const past = (hit.exit ?? hit.t) + 1e-3;
+      travelled += past;
+      if (travelled >= distance) return null;
+      hit = this.raycast(from.addScaledVector(direction, past), direction, distance - travelled);
+    }
+    return hit && travelled ? { ...hit, t: hit.t + travelled } : hit;
+  }
+
+  /**
    * Wall-safe boom (orbit and mortar views): the camera out from `focus` along
    * `_direction`, at most `distance` m and short of the first wall; it pulls in
    * at once and eases back out.
    */
   _boom(focus, distance, step) {
     let reach = distance;
-    const hit = this.raycast(focus, this._direction, distance);
+    const hit = this._sightHit(focus, this._direction, distance);
     if (Number.isFinite(hit?.t)) reach = clamp(hit.t - VEHICLE_CAMERA.clearance, 0, distance);
     if (!this._seeded || reach < this._distance) this._distance = reach;
     else this._distance += (reach - this._distance) * (1 - Math.exp(-step * 8));
     this._seeded = true;
     this.camera.position.copy(focus).addScaledVector(this._direction, this._distance);
+    clearCameraGround(this.camera.position, this.raycast);
     this.camera.up.set(0, 1, 0);
   }
 

@@ -78,9 +78,8 @@ export class VehicleLocks {
   }
 
   lineOfSight(eye, center, distance) {
-    const solid = (x, y, z) => this.system.solid(x, y, z, true);
     const dir = center.map((n, i) => (n - eye[i]) / distance);
-    if (raycastVoxels(solid, ...eye, ...dir, Math.max(0, distance - 2.5))) return false;
+    if (raycastVoxels(this.system.airBodySolidAt, ...eye, ...dir, Math.max(0, distance - 2.5))) return false;
     return !this.engine.projectiles?.smoke?.blocksSight?.(eye, center, this.system.nowMs());
   }
 

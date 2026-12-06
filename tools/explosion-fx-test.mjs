@@ -10,6 +10,7 @@ import { SCORCH_CAPACITY, ScorchDecals } from '../public/js/weapons/scorch-decal
 import { GRENADE_TYPES } from '../shared/grenade-rules.js';
 import { ROCKET_RULES } from '../shared/rocket-rules.js';
 import { createMapState } from '../shared/worlddata.js';
+import { shapeFromBoxes } from '../shared/world/voxel-shapes.js';
 import { ProjectileSystem } from '../server/sim/projectiles.js';
 import { PlayerEntity } from '../server/sim/player.js';
 
@@ -214,6 +215,30 @@ assert.equal(explosions.activeSprites, 0);
   assert.equal(dust.getAttribute('center').getY(0), FLOOR, 'a dug crater keeps the wave on the old ground');
   assert.ok(dust.getAttribute('reach1').getX(0) > FRAG_R, 'and the wave runs out of it');
   local.explosions.dispose();
+}
+
+// Shaped cells (docs/voxel-shapes.md): on a quarter-high curb the front and the dust stand on
+// the curb, not inside it, and a quarter-thick fence that the whole-block probe spacing would
+// step over still stops its sector.
+{
+  const curb = shapeFromBoxes([[0, 0, 0, 4, 1, 4, 1]]);
+  const fence = shapeFromBoxes([[0, 0, 0, 1, 4, 4, 1]]);
+  const shapeAt = (x, y, z) => (y !== FLOOR ? null : x === 3 ? fence : Math.abs(x) <= 1 && Math.abs(z) <= 1 ? curb : null);
+  const block = (x, y, z) => (y < FLOOR || shapeAt(x, y, z) ? 1 : 0);
+  block.shapeAt = shapeAt;
+  const local = new ProjectileFX(new THREE.Scene(), block, { camera });
+  const front = local.explosions.frontGeometry;
+  local.explode({ pid: 'curb', type: 'frag', x: 0.5, y: FLOOR + 0.5, z: 0.5, radius: FRAG_R });
+  // As spawned, 0.22 m above the surface it rises from.
+  const puffs = local.explosions.dust.filter((p) => p.active);
+  assert.ok(puffs.length > 4 && puffs.every((p) => Math.abs(p.y - (FLOOR + 0.47)) < 1e-6), 'the ground dust leaves from the curb');
+  local.update(1 / 60);
+  assert.equal(front.instanceCount, 1);
+  assert.equal(front.getAttribute('center').getY(0), FLOOR + 0.25, 'the front stands on the curb');
+  const reach = front.getAttribute('reach0').getX(0);
+  assert.ok(reach > 2 && reach < 3, `the thin fence 2.5 m out stops its sector (${reach.toFixed(2)})`);
+  assert.ok(front.getAttribute('reach2').getX(0) > FRAG_R, 'the dust runs off the curb onto the ground below');
+  local.dispose();
 }
 
 // Real terrain damage: the server's crater (ProjectileSystem.explode incl.

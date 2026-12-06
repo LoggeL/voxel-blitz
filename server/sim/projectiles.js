@@ -17,6 +17,7 @@ import {
   worldDimensions,
 } from '../../shared/worlddata.js';
 import { raycastVoxels } from '../../shared/raycast.js';
+import { carveBlastFringe, impactAt, raySolid, voxelPoint } from './voxel-damage.js';
 import {
   WEAPONS,
   WEAPON_IDS,
@@ -163,13 +164,22 @@ export const PROJECTILE_RULES = Object.freeze({
 const finitePoint = (x, y, z) =>
   Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z);
 
-function solid(ctx, x, y, z) {
-  return ctx.getBlock(Math.floor(x), Math.floor(y), Math.floor(z)) !== AIR;
+/** What a bolt or disc bounced off, for fine damage: the cast that found `contact`. */
+function bounceImpact(ctx, cast, contact, type) {
+  if (!ctx.fineDamage || !cast?.hit || cast.hit.x !== contact.x || cast.hit.y !== contact.y
+    || cast.hit.z !== contact.z) return null;
+  const length = Math.hypot(...cast.d) || 1, d = cast.d.map(v => v / length);
+  return impactAt(cast.hit, cast.o.map((v, i) => v + d[i] * cast.hit.t), d, type);
 }
 
-/** Grenade solidity: voxels plus every solid hull except the thrower's own seat. */
+/**
+ * Grenade solidity: voxels plus every solid hull except the thrower's own seat.
+ * The smooth ground rides along as .groundField (stepGrenade bounces off it).
+ */
 function grenadeSolid(ctx, ignoreId = null) {
-  return (x, y, z) => solid(ctx, x, y, z) || !!ctx.vehicles?.hullContains?.(x, y, z, ignoreId);
+  const solidAt = (x, y, z) => voxelPoint(ctx, x, y, z) || !!ctx.vehicles?.hullContains?.(x, y, z, ignoreId);
+  solidAt.groundField = () => (ctx.solidAt ?? ctx.getBlock)?.groundField?.() ?? null;
+  return solidAt;
 }
 
 /**
@@ -179,9 +189,10 @@ function grenadeSolid(ctx, ignoreId = null) {
  * contact of the latest cast (null when a voxel or nothing was nearer).
  */
 function hullRaycast(ctx, probe) {
-  const solidAt = ctx.solidAt || ((x, y, z) => ctx.getBlock(x, y, z) !== AIR);
+  const solidAt = raySolid(ctx);
   return (ox, oy, oz, dx, dy, dz, max) => {
     const voxel = raycastVoxels(solidAt, ox, oy, oz, dx, dy, dz, max);
+    probe.voxel = { hit: voxel, o: [ox, oy, oz], d: [dx, dy, dz] };
     probe.hull = null;
     const length = Math.hypot(dx, dy, dz);
     if (!ctx.vehicles?.projectileHit || !(length > 0)) return voxel;
@@ -206,7 +217,7 @@ function visibleTo(ctx, origin, target, endMargin = 0.18) {
   const distance = Math.hypot(dx, dy, dz);
   if (distance <= endMargin) return true;
   return !raycastVoxels(
-    ctx.solidAt || ((x, y, z) => ctx.getBlock(x, y, z) !== AIR),
+    raySolid(ctx),
     origin[0], origin[1], origin[2], dx, dy, dz,
     distance - endMargin,
   );
@@ -385,7 +396,7 @@ export class ProjectileSystem {
 
   _placeAtMine(player, ctx, direction, index) {
     const placement = placeAtMine({ x: player.eyeX ?? player.x, eyeY: player.eyeY, z: player.eyeZ ?? player.z, dir: direction },
-      ctx.solidAt || ((x, y, z) => ctx.getBlock(x, y, z) !== AIR));
+      raySolid(ctx));
     if (!placement || !(player.grenades[index] > 0)) return null;
     // Per-owner cap across lives: the oldest live mine makes room (map order is placement order).
     const owned = [...this.active.values()].filter(p => p.type === 'atmine' && p.ownerId === String(player.id));
@@ -415,7 +426,7 @@ export class ProjectileSystem {
       return;
     }
     if (ctx.now < mine.armedAt || (ctx.canAffectWorld && !ctx.canAffectWorld())) return;
-    const beam = claymoreBeam(mine, ctx.solidAt || ((x, y, z) => ctx.getBlock(x, y, z) !== AIR));
+    const beam = claymoreBeam(mine, raySolid(ctx));
     for (const victim of ctx.entities.values()) {
       if (victim === mine.owner || victim.state !== 'alive' || victim.spawnProtectedUntil > ctx.now
         || !ctx.canDamage(mine.owner, victim)) continue;
@@ -428,7 +439,7 @@ export class ProjectileSystem {
 
   _placeClaymore(player, ctx, direction, index) {
     const placement = placeClaymore({ x: player.eyeX ?? player.x, eyeY: player.eyeY, z: player.eyeZ ?? player.z, dir: direction },
-      ctx.solidAt || ((x, y, z) => ctx.getBlock(x, y, z) !== AIR));
+      raySolid(ctx));
     if (!placement || !(player.grenades[index] > 0)) return null;
     const owned = [...this.active.values()].filter(p => p.type === 'limpet' && p.ownerId === String(player.id));
     if (owned.length >= CLAYMORE_RULES.maxPerOwner) this.active.delete(owned[0].id);
@@ -712,7 +723,8 @@ export class ProjectileSystem {
         if (projectile.chaosLevel >= 3) this.chaosBlast(projectile.owner, [projectile.x, projectile.y, projectile.z], 'pulse', 3, 25, 12, ctx, projectile.weaponKey);
         const type = ctx.getBlock(contact.x, contact.y, contact.z);
         if (BLOCK_HP[type] != null) {
-          ctx.damageBlock?.(contact.x, contact.y, contact.z, type, BOLT_RULES.blockDamage, projectile.ownerId);
+          ctx.damageBlock?.(contact.x, contact.y, contact.z, type, BOLT_RULES.blockDamage, projectile.ownerId,
+            bounceImpact(ctx, projectile.voxelCast, contact, type));
         }
       },
     });
@@ -748,7 +760,8 @@ export class ProjectileSystem {
         if (typeof ctx.canAffectWorld === 'function' && !ctx.canAffectWorld()) return;
         const type = ctx.getBlock(contact.x, contact.y, contact.z);
         if (BLOCK_HP[type] != null) {
-          ctx.damageBlock?.(contact.x, contact.y, contact.z, type, rules.blockDamage, owner?.id);
+          ctx.damageBlock?.(contact.x, contact.y, contact.z, type, rules.blockDamage, owner?.id,
+            bounceImpact(ctx, disc.hullProbe?.voxel, contact, type));
         }
         chaosGlaiveContact(owner, [disc.x, disc.y, disc.z], this._chaosPort(ctx));
       },
@@ -1082,7 +1095,7 @@ export class ProjectileSystem {
     const launch = grenadeLaunch({
       x: player.eyeX ?? player.x, y: player.y, z: player.eyeZ ?? player.z, eyeY: player.eyeY,
       vx: player.vx, vy: player.vy, vz: player.vz,
-      dir: direction, charge, type: type.id,
+      dir: direction, charge, type: type.id, solidAt: raySolid(ctx),
     });
     const fuseMs = grenadeThrowFuseMs(type, cookMs);
     const id = `g${this._nextId++}`;
@@ -1135,7 +1148,7 @@ export class ProjectileSystem {
       explodeAt: ctx.now,
       stuck: true,
       hitSolid: false,
-      isSolid: (x, y, z) => solid(ctx, x, y, z),
+      isSolid: (x, y, z) => voxelPoint(ctx, x, y, z),
     };
     player.grenades[index]--;
     player.spawnProtectedUntil = 0;
@@ -1174,9 +1187,7 @@ export class ProjectileSystem {
       stuck: false,
       hit: null,
       directVictim: null,
-      raycast: (ox, oy, oz, dx, dy, dz, max) => raycastVoxels(
-        ctx.solidAt || ((x, y, z) => ctx.getBlock(x, y, z) !== AIR), ox, oy, oz, dx, dy, dz, max,
-      ),
+      raycast: (ox, oy, oz, dx, dy, dz, max) => raycastVoxels(raySolid(ctx), ox, oy, oz, dx, dy, dz, max),
     };
     if (weaponKey) projectile.weaponKey = weaponKey;
     // Conquest: the RX-8 is the Engineer's dumb-fire AT weapon (hull numbers at
@@ -1229,9 +1240,7 @@ export class ProjectileSystem {
       blastRules: vehicleWeaponBlast(rules), chaosLevel: 0, chaosHoming: false,
       hullSplash: 0, hullCls: rules.cls, hullDamageByType: rules.hullDamage,
       guidance: { targetId, turnRate: rules.turnRate, navConstant: rules.navConstant, proximity: rules.proximity },
-      raycast: (ox, oy, oz, dx, dy, dz, max) => raycastVoxels(
-        ctx.solidAt || ((x, y, z) => ctx.getBlock(x, y, z) !== AIR), ox, oy, oz, dx, dy, dz, max,
-      ),
+      raycast: (ox, oy, oz, dx, dy, dz, max) => raycastVoxels(raySolid(ctx), ox, oy, oz, dx, dy, dz, max),
     };
     this.active.set(id, projectile);
     ctx.pushEvent(Object.assign(evProjectileLaunch(player.id, id, 'rocket', origin,
@@ -1269,9 +1278,7 @@ export class ProjectileSystem {
       launchedAt: ctx.now, explodeAt: ctx.now + rules.lifetimeMs,
       stuck: false, hit: null, directVictim: null,
       blastRules: vehicleWeaponBlast(rules), chaosLevel: 0, chaosHoming: false,
-      raycast: (ox, oy, oz, dx, dy, dz, max) => raycastVoxels(
-        ctx.solidAt || ((x, y, z) => ctx.getBlock(x, y, z) !== AIR), ox, oy, oz, dx, dy, dz, max,
-      ),
+      raycast: (ox, oy, oz, dx, dy, dz, max) => raycastVoxels(raySolid(ctx), ox, oy, oz, dx, dy, dz, max),
     };
     if (targetId) projectile.guidance = { targetId, turnRate: rules.turnRate, navConstant: rules.navConstant, proximity: rules.proximity };
     if (rules.infantrySplashScale != null) projectile.infantrySplashScale = rules.infantrySplashScale;
@@ -1544,9 +1551,11 @@ export class ProjectileSystem {
       traveled: 0,
       // A passenger's own hull never stops the bolt it fires.
       vehicleId: player.vehicleId ?? null,
-      raycast: (ox, oy, oz, dx, dy, dz, max) => raycastVoxels(
-        ctx.solidAt || ((x, y, z) => ctx.getBlock(x, y, z) !== AIR), ox, oy, oz, dx, dy, dz, max,
-      ),
+      raycast: (ox, oy, oz, dx, dy, dz, max) => {
+        const hit = raycastVoxels(raySolid(ctx), ox, oy, oz, dx, dy, dz, max);
+        projectile.voxelCast = { hit, o: [ox, oy, oz], d: [dx, dy, dz] };
+        return hit;
+      },
     };
     this._configureChaos(projectile);
     this.active.set(id, projectile);
@@ -1884,7 +1893,10 @@ export class ProjectileSystem {
     const radius = rules.terrainRadius;
     const radiusSquared = radius * radius;
     const candidates = [];
-    const solidAt = ctx.solidAt || ((x, y, z) => ctx.getBlock(x, y, z) !== AIR);
+    // Fine-damage maps: cells the blast leaves standing may still lose sub-voxels.
+    const fine = ctx.fineDamage === true;
+    const fringe = [];
+    const solidAt = raySolid(ctx);
     const minX = Math.max(0, Math.floor(origin[0] - radius));
     const maxX = Math.min(SX - 1, Math.ceil(origin[0] + radius));
     const minY = Math.max(1, Math.floor(origin[1] - radius));
@@ -1900,30 +1912,35 @@ export class ProjectileSystem {
           if (dx * dx + dy * dy + dz * dz > radiusSquared + 1e-9) continue;
           const type = ctx.getBlock(x, y, z);
           const resistance = GRENADE_RESISTANCE[type];
-          if (!Number.isFinite(resistance)) continue;
+          // A hard coarse cell may still hold softer sub-voxels.
+          const hard = !Number.isFinite(resistance);
+          if (hard && (!fine || type === AIR)) continue;
           const distance = Math.hypot(dx, dy, dz);
           if (distance > radius) continue;
           const power = rules.terrainPower * Math.pow(Math.max(0, 1 - distance / radius), 0.58);
-          if (power >= resistance) candidates.push({ x, y, z, distance });
+          if (!hard && power >= resistance) candidates.push({ x, y, z, distance });
+          else if (fine) fringe.push({ x, y, z, distance });
         }
       }
     }
     candidates.sort((left, right) => left.distance - right.distance);
+    // The blast reaches a cell when no other stands on the way to its centre.
+    const reaches = (block) => {
+      const hit = raycastVoxels(
+        solidAt,
+        origin[0], origin[1], origin[2],
+        block.x + 0.5 - origin[0], block.y + 0.5 - origin[1], block.z + 0.5 - origin[2],
+        block.distance + 0.2,
+      );
+      return !hit || (hit.x === block.x && hit.y === block.y && hit.z === block.z);
+    };
     let destroyed = 0;
     for (const block of candidates) {
       if (destroyed >= rules.maxDestroyedBlocks) break;
-      const target = [block.x + 0.5, block.y + 0.5, block.z + 0.5];
-      const dx = target[0] - origin[0];
-      const dy = target[1] - origin[1];
-      const dz = target[2] - origin[2];
-      const hit = raycastVoxels(
-        solidAt,
-        origin[0], origin[1], origin[2], dx, dy, dz,
-        block.distance + 0.2,
-      );
-      if (hit && (hit.x !== block.x || hit.y !== block.y || hit.z !== block.z)) continue;
+      if (!reaches(block)) continue;
       if (ctx.destroyBlock(block.x, block.y, block.z, cause)) destroyed++;
     }
+    if (fringe.length) carveBlastFringe(fringe, origin, rules, cause, ctx, reaches);
   }
 
   /** Any other live explosive inside the blast (with line of sight) goes off next tick. */

@@ -139,7 +139,7 @@ produce **exactly** the `VEHICLE_TOPOLOGY` row shape from `conquest-contract.js`
 `S(id, role, drives, exposed, personalWeapons, mounts)` and `M(id, weapons)`.
 
 ```js
-export const TITANFALL_CONTRACT_VERSION = 1;
+export const TITANFALL_CONTRACT_VERSION = 2; // 2: shaped cells on Frontier (docs/voxel-shapes.md)
 export const TITAN_TYPE_IDS = ['titan_ion', 'titan_scorch', 'titan_northstar', 'titan_ronin', 'titan_legion'];
 export const TITAN_CHASSIS = { titan_ion: 'atlas', titan_scorch: 'ogre', titan_northstar: 'stryder',
                                titan_ronin: 'stryder', titan_legion: 'ogre' };

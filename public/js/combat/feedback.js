@@ -3,6 +3,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { DUST_CRATE, MC_WOOL_WHITE, worldDimensions } from '../../../shared/worlddata.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
+import { decodeShape, shapeHasMaterial, withShapes } from '../../../shared/world/voxel-shapes.js';
 import { blockSoundFor } from '../weapons/effects.js';
 import { THROWABLE_NAMES, WEAPON_NAMES } from '../ui/hud-support.js';
 import { WEAPONS } from '../../../shared/combatmath.js';
@@ -52,7 +53,7 @@ export function isWorldPointVisible(world, camera, point, endMargin = 0.12) {
   if (!Number.isFinite(distance)) return false;
   if (distance <= endMargin) return true;
   return !raycastVoxels(
-    (x, y, z) => world.getBlock(x, y, z),
+    withShapes((x, y, z) => world.getBlock(x, y, z), world),
     Number(origin.x),
     Number(origin.y),
     Number(origin.z),
@@ -75,8 +76,15 @@ export function applySnapshotBlocks(msg, world) {
     const x = i % SX;
     const z = ((i / SX) | 0) % SZ;
     const y = (i / (SX * SZ)) | 0;
-    if (world.getBlock(x, y, z) === v) continue;
-    world.setBlock(x, y, z, v);
+    // `s` is the cell's shape after the change; none (or a malformed one) means a full block or air.
+    let shape = null;
+    if (typeof d.s === 'string' && v !== 0) {
+      try { shape = decodeShape(d.s); } catch { /* ignored: the cell stays full */ }
+      if (!shapeHasMaterial(shape, v)) shape = null;
+    }
+    if (world.getBlock(x, y, z) === v && (world.shapeAt?.(x, y, z)?.code ?? null) === (shape?.code ?? null)) continue;
+    if (world.setCell) world.setCell(x, y, z, v, shape);
+    else world.setBlock(x, y, z, v);
     touched.push({ x, y, z, v });
   }
 

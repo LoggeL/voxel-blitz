@@ -24,6 +24,7 @@
 import { CRATE_TYPE_IDS } from './conquest-contract.js';
 import { MORTAR_RULES, mortarPlacementPoint } from './mortar-rules.js';
 import { raycastVoxels } from './raycast.js';
+import { liftToGround } from './world/ground-field.js';
 
 export const SUPPLY_CRATE_RULES = Object.freeze({
   hp: 120,
@@ -75,10 +76,12 @@ export function placeCrate(pose, solidAt, rules = SUPPLY_CRATE_RULES) {
   }
   if (floor === null) return { reason: 'ground' };
   if (solidAt(bx, floor + 1, bz)) return { reason: 'blocked' };
-  const from = [pose.x, pose.y + 0.6, pose.z], to = [spot.x, floor + 1 + 0.6, spot.z];
+  // On smooth ground the crate stands on the surface above the floor block.
+  const top = liftToGround(solidAt, spot.x, spot.z, floor + 1);
+  const from = [pose.x, pose.y + 0.6, pose.z], to = [spot.x, top + 0.6, spot.z];
   const d = to.map((v, i) => v - from[i]), length = Math.hypot(...d);
   if (length > 1e-3 && raycastVoxels(solidAt, ...from, ...d.map(v => v / length), length)) return { reason: 'blocked' };
-  return { x: spot.x, y: floor + 1, z: spot.z, yaw: spot.yaw, mount: [bx, floor, bz] };
+  return { x: spot.x, y: top, z: spot.z, yaw: spot.yaw, mount: [bx, floor, bz] };
 }
 
 /** Centre of a crate's shot box. */

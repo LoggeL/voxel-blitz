@@ -8,7 +8,8 @@
 // rough-wall parity); one double jump; a wall-jump restores it; slide boost,
 // cooldown and duration; a 30 s slide-hop + strafe run never beats the clamp;
 // jumpSeq presses; grapple charges and pull; stim, cloak and perception;
-// regen; client adoption of the `tfs` frame; and prediction/authority parity:
+// regen; client adoption of the `tfs` frame; no wallrun on the empty part of a
+// shaped cell; and prediction/authority parity:
 // `stepPilot` on a server body and on the client's physics view over 2000
 // random ticks (bit-equal), plus the full integrators (stepMovement vs
 // PlayerPhysics.step) over 2000 random ticks at 60, 20 and 120 Hz (bit-equal).
@@ -28,6 +29,8 @@ import { LocalPlayer } from '../public/js/player/local-player.js';
 import { airborneEntry, runProfile, irregularRun, chainRun, falsePositiveRuns, mantleRun, cameraRun, cameraIrregular, cameraEyeRun, wallWorld,
   ashfallSolid, ashfallRun } from './titanfall-wallrun-measure.mjs';
 import { playerHullContact } from '../shared/player-vehicle-collision.js';
+import { shapeFromBoxes } from '../shared/world/voxel-shapes.js';
+import { STONE } from '../shared/world/blocks.js';
 
 const R = PILOT_RULES;
 const DT = 1 / 60;
@@ -1164,6 +1167,25 @@ for (const hz of [60, 20, 120]) {
   }
   ok(proneTicks > 100, `prone parity run goes prone (${proneTicks} ticks at ${hz} Hz)`);
   eq(worst, 0, `pilot integrators bit-equal through prone and stand-ups at ${hz} Hz`);
+}
+
+/* ---------------------------------------------------------------- shaped cells: the probes read sub-voxels */
+{
+  // A wall column at x = 30 (its -X face runs) whose cells all hold `boxes` (sub-voxel units).
+  const enter = (x, ...boxes) => {
+    const shape = shapeFromBoxes(boxes.map(box => [...box, STONE]));
+    const solid = (cx, cy, cz) => cy < 10 || (cx === 30 && cz >= 0 && cz < 40 && cy < 40);
+    solid.shapeAt = (cx, cy) => (cx === 30 && cy >= 10 ? shape : null);
+    solid.hasShapes = () => true;
+    const body = { x, y: 20, z: 12.5, vx: 0, vy: 0, vz: 8, grounded: false, coyote: 0 };
+    const state = createPilotState(); state.lastGroundY = 14;
+    stepPilot(state, body, { wishX: 0, wishZ: 1 }, { solidAt: solid }, DT);
+    return state.wall;
+  };
+  eq(enter(29.6, [0, 0, 0, 1, 4, 4]), -1, 'a thin wall on the near face of its cell is run');
+  eq(enter(29.6, [0, 0, 0, 4, 2, 4]), 0, 'no wallrun on the empty upper half of a shaped cell');
+  eq(enter(29.6, [0, 0, 0, 4, 4, 1]), 0, 'no wallrun on the empty part beside a post');
+  eq(enter(30.75 - PHYSICS.halfW - 1e-3, [3, 0, 0, 4, 4, 4]), -1, 'a hull in the open part of a cell runs the thin wall on its far side');
 }
 
 /* ---------------------------------------------------------------- tfs adoption never rewinds a run */

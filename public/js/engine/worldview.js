@@ -15,6 +15,7 @@ import { buildAtlas, mapSurface } from './atlas.js';
 import { ChunkStore } from './chunks.js';
 import { FarTerrain } from './far-terrain.js';
 import { GrassTufts } from './grass-tufts.js';
+import { FoliageTufts } from './foliage.js';
 import { buildInitialMesh } from './initial-mesh.js';
 import { installSky } from './sky.js';
 import { buildNuketownDetails } from './nuketown-details.js';
@@ -37,6 +38,8 @@ import { SiteMarkers } from './site-markers.js';
 import { PowerupView } from './powerup-view.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
 import { isSolidBlock } from '../../../shared/world/blocks.js';
+import { groundViewAccessor } from '../../../shared/world/ground-field.js';
+import { solidFrom } from '../../../shared/world/voxel-shapes.js';
 import { GRAPHICS_PROFILES } from './graphics-quality.js';
 import {
   OutdoorLightVolume, VoxelLightVolume, createVoxelLightUniforms, bindVoxelLightVolume, updateViewExposure, largeWorldLightCell, prewarmLightWorker,
@@ -207,6 +210,29 @@ export class WorldView {
     this.replayTouched = new Map();
     const visualBlock = (x, y, z) => (this.replayTerrain || this.store).getBlock(x, y, z);
     const visualDamage = (x, y, z) => (this.replayTerrain || this.store).getBlockDamage?.(x, y, z) || 0;
+    // Shaped cells travel with the getter (docs/voxel-shapes.md); a store may
+    // also offer the lookup itself.
+    const visualShape = (x, y, z) => {
+      const source = this.replayTerrain || this.store;
+      return source.shapeAt ? source.shapeAt(x, y, z) : source.getBlock.shapeAt?.(x, y, z) ?? null;
+    };
+    visualShape.hasShapes = () => {
+      const source = this.replayTerrain || this.store;
+      return source.getBlock.hasShapes?.() ?? (typeof source.shapeAt === 'function' && source.hasShapes !== false);
+    };
+    visualBlock.shapeAt = visualShape;
+    visualBlock.hasShapes = visualShape.hasShapes;
+    // The smooth ground (shared/world/ground-field.js) as the drawn voxels have it, replay terrain included.
+    visualBlock.groundField = groundViewAccessor(() => this.store.getBlock.groundField?.() ?? null, visualBlock);
+    // And per 16 x 16 chunk column for the mesher, which cannot see the store's
+    // index behind these closures and would scan every chunk of a shaped map.
+    // A store without an index leaves the mesher to that scan.
+    const visualShapesIn = typeof (storeRef.shapesIn ?? storeRef.getBlock.shapesIn) === 'function' ? (cx, cz, visit) => {
+      const source = this.replayTerrain || this.store;
+      if (source.shapesIn) source.shapesIn(cx, cz, visit);
+      else source.getBlock.shapesIn(cx, cz, visit);
+    } : null;
+    if (visualShapesIn) visualBlock.shapesIn = visualShapesIn;
     const meta = mapMeta || storeRef.meta;
     this.weather = isBattlefieldMap(meta?.id) ? resolveWeather(meta, weather) : null;
     const palette = mapAtmosphere(meta?.id, { weather: this.weather });
@@ -272,7 +298,9 @@ export class WorldView {
     const litBlock = this.rim ? this.rim.wrap(visualBlock) : visualBlock;
     // Large worlds bake a coarse volume (2-voxel cells, 4 on Low) in a worker;
     // arena maps keep one cell per voxel. Same shaders, same program keys.
-    const lightOptions = { sunDir: this.sunDir, emitters: () => this.mapLights?.emitters?.() || [], renderer };
+    const lightOptions = {
+      sunDir: this.sunDir, emitters: () => this.mapLights?.emitters?.() || [], renderer, shapeAt: visualShape,
+    };
     try {
       this.lightVolume = new VoxelLightVolume(litBlock, dimensions, this.largeWorld ? {
         ...lightOptions,
@@ -295,7 +323,14 @@ export class WorldView {
       castShadows: !!this.dynamicShadows,
       organic: graphics.organicShapes,
       shapeRadius: graphics.organicRadius,
+      shapeAt: visualShape,
+      shapesIn: visualShapesIn,
+      foliage: graphics.foliageRadius > 0,
     });
+    this.foliage = this.chunkStore.foliage ? new FoliageTufts(this.scene, this.chunkStore, {
+      mapId: meta.id, radius: graphics.foliageRadius, lightUniforms: this.lightUniforms,
+      receiveShadow: !!this.dynamicShadows,
+    }) : null;
     this.lightUniforms.voxelSunMap.value = this.dynamicShadows ? 1 : 0;
     // Coping, security fence or guard rail on top of the drawn rim.
     this.boundaryDressing = this.rim ? new BoundaryDressing(this.scene, this.rim, visualBlock, {
@@ -354,6 +389,7 @@ export class WorldView {
       lightUniforms: this.lightUniforms,
       remap: mapSurface(meta?.id).remap,
       voxels: () => this.store.voxels?.() ?? null,
+      ground: () => this._visualBlock.groundField?.() ?? null,
     } : null;
     this._visualBlock = visualBlock;
     // Distant skyline or horizon mountain ring (one merged draw) and the air (one points draw).
@@ -379,6 +415,8 @@ export class WorldView {
 
     this.ladderVisuals = buildLadderVisuals(mapMeta || storeRef.meta || null);
     if (this.ladderVisuals) this.scene.add(this.ladderVisuals.group);
+    // Whole cells on purpose: the rule (ladderSupported) counts cells, and ladder
+    // support columns are never shaped.
     this._ladderSolid = (x, y, z) => isSolidBlock(this.store.getBlock(x, y, z));
     refreshLadderSupport(this.ladderVisuals, this._ladderSolid);
     this.siteMarkers = new SiteMarkers((mapMeta || storeRef.meta || null)?.sites);
@@ -441,6 +479,8 @@ export class WorldView {
     this.grassTufts.build();
     // Streamed tufts for every initial chunk near the view, then two chunks a frame.
     this.grassTufts.syncChunks(this.chunkStore, { budget: Infinity });
+    // Leaf tufts nearest the view at once, the rest a few chunks a frame.
+    this.foliage?.syncChunks(32);
     this._ready = true;
     return this;
   }
@@ -524,6 +564,7 @@ export class WorldView {
     this.chunkStore.update(Infinity);
     this.farTerrain?.flush();
     this.grassTufts.flush();
+    this.foliage?.flush();
     this.lightVolume.flush();
     if (!terrain) this.replayTouched.clear();
   }
@@ -535,20 +576,27 @@ export class WorldView {
     this.chunkStore.update(Infinity);
     this.farTerrain?.flush();
     this.grassTufts.flush();
+    this.foliage?.flush();
     this.lightVolume.flush();
   }
 
   /**
-   * Straight-through shared DDA cast against the CURRENT store.
+   * Straight-through shared DDA cast against the CURRENT store. The store's
+   * getter carries its shaped cells, so a ray passes their empty parts; a hit
+   * inside one also gets `fill` (its solid share 0..1), by which a camera boom
+   * looks past slender parts.
    * @returns {{x,y,z,nx,ny,nz,t}|null} shared/raycast hit shape.
    */
   pickCameraRay(origin, dir, maxDist) {
-    return raycastVoxels(
-      this.store.getBlock,
+    const getBlock = this.store.getBlock;
+    const hit = raycastVoxels(
+      getBlock,
       origin.x, origin.y, origin.z,
       dir.x, dir.y, dir.z,
       maxDist,
     );
+    if (hit?.sub) hit.fill = getBlock.shapeAt(hit.x, hit.y, hit.z).fill;
+    return hit;
   }
 
   /**
@@ -556,9 +604,8 @@ export class WorldView {
    * passed), matching the server's projectile cast (ctx.solidAt = isSolidBlock).
    */
   pickSolidRay(origin, dir, maxDist) {
-    const getBlock = this.store.getBlock;
     return raycastVoxels(
-      (x, y, z) => isSolidBlock(getBlock(x, y, z)),
+      solidFrom(this.store.getBlock, isSolidBlock),
       origin.x, origin.y, origin.z,
       dir.x, dir.y, dir.z,
       maxDist,
@@ -623,6 +670,7 @@ export class WorldView {
     this.farTerrain?.update();
     this.grassTufts.syncChunks(this.chunkStore);
     this.grassTufts.update(dt);
+    this.foliage?.syncChunks();
     this.lightVolume.update(typeof performance !== 'undefined' ? performance.now() : 0);
     if (camera) updateViewExposure(this.lightUniforms, this.lightVolume, camera.position, dt);
     tickFluidMaterials(dt);
@@ -643,6 +691,7 @@ export class WorldView {
     this.chunkStore.dispose();
     this.farTerrain?.dispose();
     this.grassTufts.dispose();
+    this.foliage?.dispose();
     this.bastion?.dispose();
     this.conquest?.dispose();
     this.boundaryDressing?.dispose();

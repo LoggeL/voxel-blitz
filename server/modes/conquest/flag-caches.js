@@ -12,6 +12,7 @@
 // it goes quiet when the floor under it is gone (the Iron Bridge span or the
 // dam crest after a breach).
 import { isSolidBlock } from '../../../shared/world/blocks.js';
+import { shapeTopAt } from '../../../shared/world/voxel-shapes.js';
 import { FLAG_CACHE_RULES, flagCacheTeam, inFlagCacheReach } from '../../../shared/flag-cache.js';
 
 export class FlagCaches {
@@ -32,11 +33,17 @@ export class FlagCaches {
     return team && this.floorStands(flag.cache) ? team : null;
   }
 
-  /** True while the voxel under the cache is solid (true without a world). */
+  /**
+   * True while the voxel under the cache is solid (true without a world). A
+   * shaped cell there must still hold something under the cache's centre.
+   */
   floorStands(cache) {
     const world = this.policy.engine?.world;
     if (typeof world?.getBlock !== 'function') return true;
-    return isSolidBlock(world.getBlock(Math.floor(cache.x), Math.floor(cache.y + 0.01) - 1, Math.floor(cache.z)));
+    const x = Math.floor(cache.x), y = Math.floor(cache.y + 0.01) - 1, z = Math.floor(cache.z);
+    if (!isSolidBlock(world.getBlock(x, y, z))) return false;
+    const shape = world.shapeAt?.(x, y, z);
+    return !shape || shapeTopAt(shape, cache.x - x, cache.z - z) > 0;
   }
 
   tick(now) {

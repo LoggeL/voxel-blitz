@@ -23,11 +23,17 @@
  *
  * Wall codes (`state.wall`, `tfs[3]`): the axis and sign of the wall's outward
  * normal: ±1 = ±X, ±2 = ±Z. A wall on the runner's +X side is -1.
+ * Shaped cells (world/voxel-shapes.js): every probe reads sub-voxels, so the
+ * empty part of a cell neither holds a run nor blocks the air or grapple probes.
+ * The run itself stays on the cell's face, as on a full wall.
  * Every operation is plain IEEE arithmetic in a fixed order, so the server and
  * the client produce bit-equal results for equal inputs.
  */
 import { PHYSICS, MOVEMENT_RULES, slidePlayerAxis, solidBelow } from './player-movement.js';
 import { playerHullContact } from './player-vehicle-collision.js';
+import { raycastVoxels } from './raycast.js';
+import { usesShapes } from './world/voxel-shapes.js';
+import { solidPoint } from './world/ground-field.js';
 
 export const PILOT_RULES = Object.freeze({
   walk: 5.2, sprint: 8.5, crouch: 2.6,
@@ -80,6 +86,8 @@ export const PILOT_STEP_S = 1 / 60;
 const R = PILOT_RULES, W = R.wallrun, WJ = R.wallJump, S = R.slide, G = R.grapple;
 const HALF_W = PHYSICS.halfW, GRAVITY = PHYSICS.gravity, TERMINAL_VY = MOVEMENT_RULES.terminalVy;
 const WALL_HEIGHTS = [0.3, 1.0, 1.8];
+// Slack for a wall face the hull rests against (slidePlayerAxis keeps a hair more).
+const FLUSH = 0.01;
 
 /** Hidden pilot state carried on the body as `body.pilot` (mirrored in the `tfs` frame). */
 export function createPilotState() {
@@ -386,7 +394,15 @@ export function pilotVertical(state, body, ctx, dt) {
   return true;
 }
 
-const solid = (ctx, x, y, z) => !!ctx.solidAt(Math.floor(x), Math.floor(y), Math.floor(z));
+/** A world-space point inside solid matter (in a shaped cell: inside one of its sub-voxels), smooth ground included. */
+const solid = (ctx, x, y, z) => solidPoint(ctx.solidAt, x, y, z);
+
+/** `solidAt` reduced to its shaped cells, for a ray that only has to find those. */
+function shapedOnly(solidAt) {
+  const only = (x, y, z) => !!solidAt(x, y, z) && !!solidAt.shapeAt(x, y, z);
+  only.shapeAt = (x, y, z) => solidAt.shapeAt(x, y, z);
+  return only;
+}
 
 /** True when a clear line runs from the pilot's head to the grapple anchor (voxels only). */
 export function grappleLineClear(ctx, body, anchor) {
@@ -399,6 +415,40 @@ export function grappleLineClear(ctx, body, anchor) {
     const t = (i * G.losStep) / d;
     if (solid(ctx, ox + dx * t, oy + dy * t, oz + dz * t)) return false;
   }
+  // A thin shaped part can sit between two samples: shaped cells are walked exactly.
+  return !(d > 0.6 && usesShapes(ctx.solidAt) && raycastVoxels(shapedOnly(ctx.solidAt), ox, oy, oz, dx, dy, dz, d - 0.6));
+}
+
+/**
+ * Wall matter of the plane cell `plane` (outward normal `code`) at height y and tangent coordinate t:
+ * a full cell, or in a shaped cell a sub-voxel on the line through it along the normal. Only matter
+ * whose face toward the runner lies in from..to counts.
+ */
+function wallMatter(ctx, code, plane, y, t, from = -Infinity, to = Infinity) {
+  const xAxis = axisOf(code) === 'x';
+  const cy = Math.floor(y), ct = Math.floor(t);
+  const x = xAxis ? plane : ct, z = xAxis ? ct : plane;
+  const { solidAt } = ctx;
+  if (!solidAt(x, cy, z)) return false;
+  const shape = solidAt.shapeAt ? solidAt.shapeAt(x, cy, z) : null;
+  // A part's face toward the runner is its far side along the axis for a normal of +1, else its near side.
+  const out = code > 0 ? 1 : 0;
+  if (!shape) return plane + out >= from && plane + out <= to;
+  const { res, cells } = shape;
+  const iy = Math.min(res - 1, Math.floor((y - cy) * res)), it = Math.min(res - 1, Math.floor((t - ct) * res));
+  for (let k = 0; k < res; k++) {
+    if (!cells[(xAxis ? k : it) + res * (iy + res * (xAxis ? it : k))]) continue;
+    const face = plane + (k + out) / res;
+    if (face >= from && face <= to) return true;
+  }
+  return false;
+}
+
+/** wallMatter at all three probe heights. */
+function wallOnAll(ctx, body, code, plane, t, from, to) {
+  for (let i = 0; i < WALL_HEIGHTS.length; i++) {
+    if (!wallMatter(ctx, code, plane, body.y + WALL_HEIGHTS[i], t, from, to)) return false;
+  }
   return true;
 }
 
@@ -407,23 +457,25 @@ export function grappleLineClear(ctx, body, anchor) {
  * heights, `along` m ahead on the tangent, else false.
  */
 function probeWall(ctx, body, code, along = 0) {
-  const ax = axisOf(code), n = code > 0 ? 1 : -1;
+  const xAxis = axisOf(code) === 'x', n = code > 0 ? 1 : -1;
+  const at = xAxis ? body.x : body.z, t = (xAxis ? body.z : body.x) + along;
   // The wall lies opposite its outward normal.
-  const reach = ax === 'x' ? body.x - n * (HALF_W + W.probe) : body.z - n * (HALF_W + W.probe);
+  const reach = at - n * (HALF_W + W.probe);
   const plane = Math.floor(reach);
-  for (let i = 0; i < WALL_HEIGHTS.length; i++) {
-    const y = body.y + WALL_HEIGHTS[i];
-    if (ax === 'x' ? !solid(ctx, plane, y, body.z + along) : !solid(ctx, body.x + along, y, plane)) return false;
+  // A hull can stand in the carved part of the nearer cell (a thin wall on its far side):
+  // that cell first, for matter between the end of the probe and the hull's face.
+  if (usesShapes(ctx.solidAt)) {
+    const face = at - n * (HALF_W - FLUSH);
+    if (wallOnAll(ctx, body, code, plane + n, t, Math.min(reach, face), Math.max(reach, face))) return plane + n;
   }
-  return plane;
+  return wallOnAll(ctx, body, code, plane, t, n > 0 ? reach : -Infinity, n > 0 ? Infinity : reach) ? plane : false;
 }
 
 /** A wall voxel in plane cell `plane` (outward normal `code`) at any of the probe heights, `along` m ahead on the tangent. */
 function wallAt(ctx, body, code, plane, along = 0) {
-  const xAxis = axisOf(code) === 'x';
+  const t = (axisOf(code) === 'x' ? body.z : body.x) + along;
   for (let i = 0; i < WALL_HEIGHTS.length; i++) {
-    const y = body.y + WALL_HEIGHTS[i];
-    if (xAxis ? solid(ctx, plane, y, body.z + along) : solid(ctx, body.x + along, y, plane)) return true;
+    if (wallMatter(ctx, code, plane, body.y + WALL_HEIGHTS[i], t)) return true;
   }
   return false;
 }
@@ -490,7 +542,9 @@ function stepAroundWall(ctx, body, state, dt) {
 
 /** No solid within minAir under the feet at (x, z). */
 function airBelow(ctx, body, x, z) {
-  for (let d = 0.05; d <= W.minAir + 1e-9; d += 0.35) if (solid(ctx, x, body.y - d, z)) return false;
+  // A shaped part can be one 0.25 m sub-voxel thick: sample closer where cells are shaped.
+  const gap = usesShapes(ctx.solidAt) ? 0.2 : 0.35;
+  for (let d = 0.05; d <= W.minAir + 1e-9; d += gap) if (solid(ctx, x, body.y - d, z)) return false;
   return !solid(ctx, x, body.y - W.minAir, z);
 }
 
@@ -519,10 +573,9 @@ function tryEnterWall(state, body, ctx) {
     if (state.wallSpentN === code && state.wallSpentPlane === plane) continue;
     // At least minLength of the next `span` voxels along the run are wall (a lone post or crate is not).
     const y = body.y + 1.0;
+    const t0 = tx === 'z' ? body.z : body.x;
     let walled = 0;
-    for (let k = 0; k < W.span; k++) {
-      if (tx === 'z' ? solid(ctx, plane, y, body.z + step * k) : solid(ctx, body.x + step * k, y, plane)) walled++;
-    }
+    for (let k = 0; k < W.span; k++) if (wallMatter(ctx, code, plane, y, t0 + step * k)) walled++;
     if (walled < W.minLength) continue;
     // Air ahead too (every metre up to `ahead`): a stair climb along a wall never starts a run.
     let clear = true;

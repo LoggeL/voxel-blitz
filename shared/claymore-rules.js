@@ -1,5 +1,6 @@
 import { raycastVoxels } from './raycast.js';
 import { rayPlayerHitboxes, vehicleBounds } from './player-hitboxes.js';
+import { pointSolid } from './world/voxel-shapes.js';
 
 // The inventory/network id remains `limpet` so existing loadouts keep their slot.
 export const CLAYMORE_RULES = Object.freeze({
@@ -11,13 +12,17 @@ export const CLAYMORE_RULES = Object.freeze({
   maxPerOwner: 4,
 });
 
-/** First visible voxel face in arm's reach. Floors, ceilings and embedded eyes fail. */
+/**
+ * First visible voxel face in arm's reach. Floors, ceilings, embedded eyes and
+ * shaped cells (the housing needs a whole block face) fail.
+ */
 export function placeClaymore({ x, eyeY, z, dir }, solidAt) {
   const length = dir && Math.hypot(dir.x, dir.y, dir.z);
   if (![x, eyeY, z, length].every(Number.isFinite) || !(length > 0) || !solidAt) return null;
   const d = [dir.x / length, dir.y / length, dir.z / length];
   const hit = raycastVoxels(solidAt, x, eyeY, z, ...d, CLAYMORE_RULES.placementRange);
-  if (!hit || hit.ny !== 0 || Math.abs(hit.nx) + Math.abs(hit.nz) !== 1 || hit.t < 0.15) return null;
+  // The flank of smooth ground is no block face either.
+  if (!hit || hit.sub || hit.ground || hit.ny !== 0 || Math.abs(hit.nx) + Math.abs(hit.nz) !== 1 || hit.t < 0.15) return null;
   const n = [hit.nx, 0, hit.nz];
   const origin = [x, eyeY, z].map((v, i) => v + d[i] * hit.t + n[i] * CLAYMORE_RULES.surfaceOffset);
   // Keep the housing on the supporting face when aiming at a voxel edge.
@@ -25,6 +30,8 @@ export function placeClaymore({ x, eyeY, z, dir }, solidAt) {
   const tangent = hit.nx ? 2 : 0;
   const cell = hit.nx ? hit.z : hit.x;
   origin[tangent] = Math.max(cell + 0.24, Math.min(cell + 0.76, origin[tangent]));
+  // Next to detail cells the clamped housing could end up inside matter.
+  if (pointSolid(solidAt, ...origin)) return null;
   return { type: 'limpet', x: origin[0], y: origin[1], z: origin[2],
     vx: 0, vy: 0, vz: 0, charge: 0, n, mount: [hit.x, hit.y, hit.z] };
 }

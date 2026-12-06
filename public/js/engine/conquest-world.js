@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { decodeConquestMatch } from '../../../shared/conquest.js';
 import { FLAG_STATES } from '../../../shared/conquest-contract.js';
+import { shapeTopAt } from '../../../shared/world/voxel-shapes.js';
 import { patchVoxelLitMaterial } from './voxel-light.js';
 import { disposeObjectTree } from './dispose.js';
 import { ReconGadgetView } from './recon-gadget-view.js';
@@ -474,7 +475,7 @@ export class ConquestWorld {
   /**
    * Flag supply caches (shared/flag-cache.js): the crate stacks in one
    * instanced draw and the holders' colour strips in another, seated on the
-   * voxel floor under the metadata spot (hidden while that floor is gone).
+   * real top of the floor under the metadata spot (hidden while it is gone).
    */
   buildCaches(lightUniforms) {
     const withCache = this.order.filter(flag => flag.cache);
@@ -499,8 +500,13 @@ export class ConquestWorld {
   seatCache(flag) {
     const c = flag.cache, floor = Math.floor(c.y + 0.01);
     const ground = this.getBlock ? this.groundAt(c.x, c.z, floor) : floor;
+    // The cell under that surface; a carved top lies inside it. As the server
+    // (FlagCaches.floorStands): a shaped floor open under the centre carries nothing.
+    const ix = Math.floor(c.x), iz = Math.floor(c.z);
+    const floorShape = this.getBlock?.shapeAt?.(ix, floor - 1, iz);
     const standing = Math.abs(ground - floor) <= 1
-      && (!this.getBlock || this.getBlock(Math.floor(c.x), ground - 1, Math.floor(c.z)) !== 0);
+      && !(floorShape && shapeTopAt(floorShape, c.x - ix, c.z - iz) === 0)
+      && (!this.getBlock || this.getBlock(ix, this.carrier(ix, iz, ground), iz) !== 0);
     _rotation.makeRotationY(c.yaw);
     _matrix.makeTranslation(c.x, ground + 0.01, c.z).multiply(_rotation);
     if (!standing) _matrix.makeScale(0, 0, 0);
@@ -553,24 +559,53 @@ export class ConquestWorld {
   }
 
   /**
+   * How high cell (ix, y, iz) stands under the point (x, z): 0 for air and the
+   * empty part of a shaped cell, 1 for a whole block.
+   */
+  topIn(ix, y, iz, x, z) {
+    if (this.getBlock(ix, y, iz) === 0) return 0;
+    const shape = this.getBlock.shapeAt?.(ix, y, iz);
+    return shape ? shapeTopAt(shape, x - ix, z - iz) : 1;
+  }
+
+  /** Surface height under (x, z) where the column is smooth and near `ground`, else `ground`. */
+  surfaceNear(x, z, ground) {
+    const surface = this.getBlock?.groundField?.()?.surfaceY(x, z) ?? null;
+    return surface !== null && Math.abs(surface - ground) <= 1 ? surface : ground;
+  }
+
+  /** The cell carrying a floor at height `ground`: on smooth ground the column's top block. */
+  carrier(ix, iz, ground) {
+    const top = this.getBlock.groundField?.()?.topY(ix, iz) ?? -1;
+    return top >= 0 && ground >= top + 1 && ground <= top + 2 ? top : Math.ceil(ground) - 1;
+  }
+
+  /**
    * Ground top near (x, z): the open-above surface within a few metres of the
    * flag foot that is closest to `ref` (the neighbouring ring point), so the
-   * ring follows the terrain and floors instead of hopping onto roofs.
+   * ring follows the terrain and floors instead of hopping onto roofs. On a
+   * shaped cell it is the real top under the point.
    */
   groundAt(x, z, near, ref = near) {
     if (!this.getBlock) return near;
     const ix = Math.floor(x), iz = Math.floor(z);
     const high = Math.floor(near) + 8, low = Math.floor(near) - 10;
-    let best = null, solidSeen = false;
+    let best = null, solidSeen = false, above = this.topIn(ix, high, iz, x, z);
     for (let y = high; y > low; y--) {
-      if (this.getBlock(ix, y - 1, iz) === 0) continue;
+      const below = this.topIn(ix, y - 1, iz, x, z), covered = below === 1 && above > 0;
+      above = below;
+      if (below === 0) continue;
       solidSeen = true;
-      if (this.getBlock(ix, y, iz) !== 0) continue;
-      if (best === null || Math.abs(y - ref) < Math.abs(best - ref)) best = y;
+      if (covered) continue;
+      // A smooth column's top carries the surface above it.
+      const smooth = this.getBlock.groundField?.()?.topY(ix, iz) === y - 1;
+      const surface = smooth ? this.getBlock.groundField().surfaceY(x, z) : y - 1 + below;
+      if (best === null || Math.abs(surface - ref) < Math.abs(best - ref)) best = surface;
     }
     if (best !== null) return best;
     if (!solidSeen) return near;
     // Buried in a solid column (a wall on the ring): climb to its open top.
+    // Whole cells will do: the ring drops the segments that climb it.
     let y = high, climb = 0;
     while (climb < 6 && this.getBlock(ix, y, iz) !== 0) { y++; climb++; }
     return y;
@@ -595,7 +630,9 @@ export class ConquestWorld {
         for (let side = 0; side < 2; side++) {
           const r = flag.radius + (side ? RING_WIDTH / 2 : -RING_WIDTH / 2);
           const v = base + s * 4 + end * 2 + side;
-          array.set([flag.x + dx * r, ground, flag.z + dz * r], v * 3);
+          const px = flag.x + dx * r, pz = flag.z + dz * r;
+          // On smooth ground each edge follows the surface under it.
+          array.set([px, this.surfaceNear(px, pz, grounds[s + end]) + 0.06, pz], v * 3);
           show[v] = visible;
         }
       }

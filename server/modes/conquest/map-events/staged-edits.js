@@ -34,7 +34,9 @@ import { pack } from '../../../sim/structure-field.js';
 /**
  * A deterministic edit list for a box: every cell (x, then z, then y from
  * `order` 'top' down or 'bottom' up) whose current block passes `from`
- * becomes `to`. Returns a flat Int32Array [x, y, z, v, ...].
+ * becomes `to`. Returns a flat Int32Array [x, y, z, v, ...]. An edit writes
+ * whole cells, so a shaped cell of the target id (shared/world/voxel-shapes.js)
+ * is listed too.
  */
 export function planBoxEdit(world, box, { from = () => true, to = AIR, order = 'top' } = {}) {
   const out = [];
@@ -43,7 +45,9 @@ export function planBoxEdit(world, box, { from = () => true, to = AIR, order = '
   if (order === 'top') ys.reverse();
   for (const y of ys) for (let z = box.z0; z <= box.z1; z++) for (let x = box.x0; x <= box.x1; x++) {
     const block = world.getBlock(x, y, z);
-    if (block !== to && from(block, x, y, z)) out.push(x, y, z, typeof to === 'function' ? to(block, x, y, z) : to);
+    if ((block !== to || world.shapeAt?.(x, y, z)) && from(block, x, y, z)) {
+      out.push(x, y, z, typeof to === 'function' ? to(block, x, y, z) : to);
+    }
   }
   return Int32Array.from(out);
 }
@@ -113,8 +117,9 @@ export class StagedEdits {
           while (n < share && job.next < job.cells.length) {
             const x = job.cells[job.next], y = job.cells[job.next + 1], z = job.cells[job.next + 2], v = job.cells[job.next + 3];
             job.next += 4;
-            // A cell already at its value (dug out, flooded by a neighbour job) costs no budget.
-            if (world.getBlock(x, y, z) === v) continue;
+            // A cell already at its value (dug out, flooded by a neighbour job) costs no budget;
+            // a shaped cell of that id is not there yet: setBlock makes it whole.
+            if (world.getBlock(x, y, z) === v && !world.shapeAt?.(x, y, z)) continue;
             n++;
             world.setBlock(x, y, z, v);
             engine.pushBlockDelta(x, y, z, v);

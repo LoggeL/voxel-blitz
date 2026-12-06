@@ -28,7 +28,9 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
 renderer.toneMapping = THREE.NeutralToneMapping;
 // Captures review the live look: the same tier knobs and post chain as a match.
 // ?quality=low|medium|high|ultra picks a tier (default high), ?post=0 the raw scene.
-const graphics = resolveGraphicsProfile(params.get('quality') || 'high', rendererCapabilities(renderer));
+const profile = resolveGraphicsProfile(params.get('quality') || 'high', rendererCapabilities(renderer));
+// ?trees=0 keeps cubic plants, for before/after and cost comparisons (foliage.js).
+const graphics = params.get('trees') === '0' ? { ...profile, foliageRadius: 0 } : profile;
 const post = params.get('post') === '0' ? null : new CombatPostProcess(renderer, {
   maxPixelRatio: 1,
   msaa: graphics.msaa,

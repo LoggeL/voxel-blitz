@@ -23,21 +23,25 @@ export const GRAPHICS_PROFILES = Object.freeze({
   low: Object.freeze({
     tier: 'low', renderScale: 1, msaa: 0, hdr: false, bloomLevels: 0, ibl: false,
     anisotropy: 4, edgeShading: false, normalMaps: false, terrainDetail: false, organicShapes: false, grassDensity: 0,
+    foliageRadius: 0,
     ambientParticles: 250, shadowMapSize: 0, ssao: false,
   }),
   medium: Object.freeze({
     tier: 'medium', renderScale: 1, msaa: 2, hdr: true, bloomLevels: 3, ibl: true,
     anisotropy: 4, edgeShading: true, normalMaps: false, terrainDetail: false, organicShapes: false, grassDensity: 0.45,
+    foliageRadius: 3,
     ambientParticles: 600, shadowMapSize: 0, ssao: false,
   }),
   high: Object.freeze({
     tier: 'high', renderScale: 1.35, msaa: 4, hdr: true, bloomLevels: 5, ibl: true,
     anisotropy: 8, edgeShading: true, normalMaps: true, terrainDetail: true, organicShapes: true, organicRadius: 2, grassDensity: 1,
+    foliageRadius: 5,
     ambientParticles: 1200, shadowMapSize: 2048, ssao: true,
   }),
   ultra: Object.freeze({
     tier: 'ultra', renderScale: 2, msaa: 4, hdr: true, bloomLevels: 5, ibl: true,
     anisotropy: 16, edgeShading: true, normalMaps: true, terrainDetail: true, organicShapes: true, organicRadius: 4, grassDensity: 1,
+    foliageRadius: 8,
     ambientParticles: 1500, shadowMapSize: 4096, ssao: true,
   }),
 });
@@ -83,6 +87,8 @@ export function resolveGraphicsProfile(value = preference, env = {}) {
     preference: pref,
     // Touch GPUs keep the plain voxel faces even on a forced High/Ultra.
     organicShapes: base.organicShapes && !env.touch,
+    // Rounded plants and leaf tufts (foliage.js): radius of the tufts in chunks.
+    foliageRadius: env.touch ? 0 : base.foliageRadius,
     msaa,
     hdr,
     bloomLevels: hdr ? base.bloomLevels : 0,

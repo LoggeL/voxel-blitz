@@ -77,17 +77,21 @@ export class VoxelLightVolume {
    * @param getBlock live voxel getter (x,y,z)->id
    * @param {{sx:number,sy:number,sz:number}} dims map extents
    * @param {{sunDir?:THREE.Vector3, emitters?:()=>Array<{x,y,z,level,hue}>, cell?:number,
-   *   renderer?:THREE.WebGLRenderer, worker?:boolean, voxels?:()=>({blocks:Uint8Array,dimensions:object}|null)}} options
+   *   renderer?:THREE.WebGLRenderer, worker?:boolean, voxels?:()=>({blocks:Uint8Array,dimensions:object}|null),
+   *   shapeAt?:Function}} options
    *   cell is the light cell edge in voxels (1 on arena maps); renderer enables sub-box
    *   texture uploads for patches; voxels returns the raw y/z/x array behind getBlock
    *   (or null), which lets the async bake classify in its worker as well.
+   *   shapeAt returns the Shape of a shaped cell (one-voxel grids only; large
+   *   worlds classify at their coarse cell size and ignore shapes).
    */
   constructor(getBlock, dims, {
     sunDir = new THREE.Vector3(60, 90, 20).normalize(), emitters = () => [], cell = 1, renderer = null, worker = true,
-    voxels = null,
+    voxels = null, shapeAt = null,
   } = {}) {
     if (!Number.isInteger(cell) || cell < 1) throw new RangeError('VoxelLightVolume cell must be a positive integer');
     this.getBlock = getBlock;
+    this.shapeAt = shapeAt;
     this.dims = { sx: dims.sx, sy: dims.sy, sz: dims.sz };
     this.cell = cell;
     this.W = Math.ceil(dims.sx / cell); this.H = Math.ceil(dims.sy / cell); this.D = Math.ceil(dims.sz / cell);

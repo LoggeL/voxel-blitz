@@ -26,6 +26,8 @@ const DEFAULT_SEND_HZ = 60;
 const DEFAULT_FOV = 75;
 // Reach 95% of the crouched camera height in about 0.2 seconds.
 const CROUCH_CAMERA_FOLLOW = 15;
+// How fast the camera catches up after walking up or down a ledge (1/s).
+const STEP_CAMERA_DECAY = 14;
 const EMPTY_RECONCILE = Object.freeze({ applied: false, transition: null });
 
 // Camera recoil is a critically-ish damped spring driven by velocity impulses rather
@@ -342,6 +344,7 @@ export class LocalPlayer {
     this.physics.jumpGroundY = null;
     this.physics.jumpWasHeld = false;
     this.physics.lastImpulseSeq = 0;
+    this.physics.stepOffset = 0;
     this.physics._crouching = false;
     this._cameraCrouch = 0;
     this.physics.proneT = 0;
@@ -1236,6 +1239,13 @@ export class LocalPlayer {
         pos.x += cx;
         pos.y += cy;
         pos.z += cz;
+        // Shaped terrain only: never leave the corrected body inside a tread or thin wall.
+        const freed = this.physics.unembed?.(me);
+        if (freed) {
+          cx += freed.x;
+          cy += freed.y;
+          cz += freed.z;
+        }
         if (this._alive) {
           // The camera stays put and eases into the corrected body over the next frames.
           const offset = this._reconcileOffset;
@@ -1291,6 +1301,16 @@ export class LocalPlayer {
     if (Math.hypot(offset.x, offset.y, offset.z) < 0.002) this._resetReconcileOffset();
   }
 
+  /** The camera's remaining lag behind ledge steps, decayed by this frame. */
+  _decayStepOffset(dt) {
+    let offset = this.physics.stepOffset || 0;
+    if (!offset) return 0;
+    offset *= Math.exp(-Math.max(0, dt) * STEP_CAMERA_DECAY);
+    if (Math.abs(offset) < 0.002) offset = 0;
+    this.physics.stepOffset = offset;
+    return offset;
+  }
+
   /** Update camera, scope visibility and the first-person body in that order. */
   updateCamera(dt, camera, weaponDef, adsT = this.adsT, baseFov = this.baseFov, scopeActive = null, reducedMotion = false) {
     if (!camera || !weaponDef) return this.scopeActive;
@@ -1316,7 +1336,10 @@ export class LocalPlayer {
     const lerp = this.physics.pilotRules && this.physics.pilotLerp ? this.physics.pilotLerp : NO_PILOT_LERP;
     // Titanfall: the pilot camera's offset off a wallrun wall / out of a rodeo host's mesh (0 otherwise).
     const pov = this._alive && pilotView ? pilotView : NO_PILOT_LERP;
-    camera.position.set(pos.x + lean.x + offset.x + lerp.x + (pov.ox ?? 0), cameraEyeY + offset.y + lerp.y + (pov.oy ?? 0),
+    // Presentation only: shots and hits still start at the physics eye.
+    const stepLag = this._decayStepOffset(dt);
+    camera.position.set(pos.x + lean.x + offset.x + lerp.x + (pov.ox ?? 0),
+      cameraEyeY + offset.y + lerp.y + (pov.oy ?? 0) + (this._alive ? stepLag : 0),
       pos.z + lean.z + offset.z + lerp.z + (pov.oz ?? 0));
     if (this._alive) {
       this.deathElapsed = 0;
@@ -1326,7 +1349,7 @@ export class LocalPlayer {
       this.deathElapsed = Math.min(1.4, this.deathElapsed + dt);
       const head = this.deathHead;
       if (head.active) {
-        head.step(dt, (x, y, z) => this.physics.solid(x, y, z));
+        head.step(dt, this.physics._solidAt ?? ((x, y, z) => this.physics.solid(x, y, z)));
         camera.position.set(head.pos.x, head.pos.y, head.pos.z);
         this.deathPitch = 0;
         this.deathRoll = 0;

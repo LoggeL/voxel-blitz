@@ -8,7 +8,10 @@
 
 import { GRENADE_TYPES } from '../../../shared/grenade-rules.js';
 import { KIT_ROLE_RULES, kitCrate } from '../../../shared/conquest-kits.js';
+import { surfaceUnder } from '../../../shared/parachute.js';
+import { raycastVoxels } from '../../../shared/raycast.js';
 import { SUPPLY_CRATE_RULES, crateCenter, encodeSupplyCrates, inCrateReach, placeCrate, rayCrate } from '../../../shared/supply-crates.js';
+import { boxHitsShape, pointSolid, withShapes } from '../../../shared/world/voxel-shapes.js';
 import { AIR } from '../../../shared/worlddata.js';
 import { PROJECTILE_RULES } from '../../sim/projectiles.js';
 
@@ -16,6 +19,44 @@ const idOf = value => value && typeof value === 'object' ? String(value.id ?? ''
 /** Blast types that never hurt a crate (clouds, fire fields, the Recon gadgets). */
 const HARMLESS_BLASTS = new Set(['smoke', 'molotov', 'sensor', 'beacon', 'glaive']);
 const R = SUPPLY_CRATE_RULES;
+
+/** True when a part of a shaped cell stands inside the crate's box with its feet at `y`. */
+function shapedPartInBox(solidAt, spot, y) {
+  const c = Math.abs(Math.cos(spot.yaw)), s = Math.abs(Math.sin(spot.yaw));
+  const hx = c * R.half[0] + s * R.half[2], hz = s * R.half[0] + c * R.half[2];
+  const x0 = spot.x - hx, x1 = spot.x + hx, y0 = y + 0.01, y1 = y + 2 * R.half[1], z0 = spot.z - hz, z1 = spot.z + hz;
+  for (let by = Math.floor(y0); by <= Math.floor(y1); by++) {
+    for (let bz = Math.floor(z0); bz <= Math.floor(z1); bz++) {
+      for (let bx = Math.floor(x0); bx <= Math.floor(x1); bx++) {
+        const shape = solidAt(bx, by, bz) ? solidAt.shapeAt(bx, by, bz) : null;
+        if (shape && boxHitsShape(shape, x0 - bx, y0 - by, z0 - bz, x1 - bx, y1 - by, z1 - bz)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * placeCrate reads whole cells, so its spot rests on a block face. Where that
+ * floor cell is shaped, the crate goes onto the real surface under its centre
+ * instead, or is refused: `{reason}` 'ground' (no surface in reach) or
+ * 'blocked' (a higher part of a shaped cell inside the box, or a part between
+ * the feet and the lowered spot). A whole floor cell keeps the spot as it is.
+ */
+function onRealFloor(pose, spot, solidAt) {
+  if (!solidAt.shapeAt?.(...spot.mount)) return spot;
+  const lowest = Math.floor(pose.y - R.placeDrop);
+  const surface = surfaceUnder(solidAt, spot.x, spot.y, spot.z, Math.max(0, spot.mount[1] - lowest));
+  if (!surface || surface.cell < 0) return { reason: 'ground' };
+  const y = surface.top;
+  if (shapedPartInBox(solidAt, spot, y)) return { reason: 'blocked' };
+  if (y < spot.y) {
+    const from = [pose.x, pose.y + 0.6, pose.z];
+    const d = [spot.x - from[0], y + 0.6 - from[1], spot.z - from[2]], length = Math.hypot(...d);
+    if (length > 1e-3 && raycastVoxels(solidAt, ...from, ...d, length)) return { reason: 'blocked' };
+  }
+  return { ...spot, y, mount: [spot.mount[0], surface.cell, spot.mount[2]] };
+}
 
 export class SupplyCrates {
   /** `policy` is the owning ConquestPolicy (clock, teams, entities, engine, roles, award, emit). */
@@ -45,7 +86,14 @@ export class SupplyCrates {
   _teamOf(entity) { return entity ? this.policy?.teamFor?.(entity) ?? entity.team ?? null : null; }
   _solidAt() {
     const engine = this.engine;
-    return engine?.solidAt ?? (engine?.world ? (x, y, z) => engine.world.getBlock(x, y, z) !== AIR : null);
+    return engine?.solidAt ?? (engine?.world ? withShapes((x, y, z) => engine.world.getBlock(x, y, z) !== AIR, engine.world) : null);
+  }
+
+  /** The floor of a placed crate is gone: its voxel, or the part of a shaped cell it stands on. */
+  _floorGone(crate) {
+    if (this.engine.world.getBlock(...crate.mount) === AIR) return true;
+    const solidAt = this._solidAt();
+    return !!solidAt.shapeAt?.(...crate.mount) && !pointSolid(solidAt, crate.x, crate.y - 0.05, crate.z);
   }
 
   _emit(crate, state, extra = {}) {
@@ -86,7 +134,9 @@ export class SupplyCrates {
     const ownerId = idOf(entity), now = this.now;
     const wait = (this.readyAt.get(ownerId) ?? -Infinity) - now;
     if (wait > 0) return this._refuse(entity, kind, 'cooldown', wait);
-    const spot = placeCrate(entity, this._solidAt());
+    const solidAt = this._solidAt();
+    let spot = placeCrate(entity, solidAt);
+    if (!spot.reason) spot = onRealFloor(entity, spot, solidAt);
     if (spot.reason) return this._refuse(entity, kind, spot.reason);
     const prior = this.crateOf(ownerId);
     if (prior) this.crates.delete(prior.id);
@@ -180,11 +230,10 @@ export class SupplyCrates {
     for (const ev of Array.isArray(this.engine?.tickEvents) ? this.engine.tickEvents : []) {
       if (ev?.kind === 'projectileExplode') this._blast(ev);
     }
-    const getBlock = this.engine?.world ? (x, y, z) => this.engine.world.getBlock(x, y, z) : null;
     for (const crate of [...this.crates.values()]) {
       const owner = this._entity(crate.ownerId);
       if (!owner || this._teamOf(owner) !== crate.team) { this.remove(crate, 'removed'); continue; }
-      if (getBlock && crate.mount && getBlock(...crate.mount) === AIR) { this.remove(crate, 'destroyed'); continue; }
+      if (this.engine?.world && crate.mount && this._floorGone(crate)) { this.remove(crate, 'destroyed'); continue; }
       if (Number.isFinite(crate.expiresAt) && now >= crate.expiresAt) { this.remove(crate, 'expired'); continue; }
       if (now < crate.nextPulseAt) continue;
       crate.nextPulseAt = now + (crate.kind === 'medcrate' ? R.med.intervalMs : R.ammo.intervalMs);

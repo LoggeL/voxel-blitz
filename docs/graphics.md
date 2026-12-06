@@ -27,6 +27,7 @@ no HDR without renderable half floats, never MSAA on touch).
 | Airspace apron: surface detail / pines | – / – | on / – | on / on | on / on |
 | Organic ground (shapes, borders, debris) | – | – | on, not on touch | on, not on touch |
 | Organic ring on streamed maps (chunks) | – | – | 2 | 4 |
+| Foliage on Frontier/Redrock, tuft radius (chunks), not on touch | – | 3 | 5 | 8 |
 | Ambient particles | 250 | 600 | 1200 | 1500 |
 | Sun shadow map (terrain, scenery, bodies) | – | – | 2048 | 4096 |
 | SSAO | – | – | on | on |
@@ -117,7 +118,8 @@ Any post shader failure falls back to direct rendering for good
     straw, earth and gravel count as natural ground.
   - Debris: pebbles, foot rubble, hanging grass and leaf cards, only on natural
     cells, in separate meshes hidden beyond 46 m. Leaf cards only grow into
-    open air. Falling structure pieces are plain voxels.
+    open air; Frontier and Redrock use the foliage tufts instead. Falling
+    structure pieces are plain voxels.
   - Budget: streamed maps shape the chunks around the camera (`organicRadius`:
     HIGH 2, ULTRA 4), debris included. Chunks left behind stay shaped (only
     their debris goes, one chunk further out), so a crossing remeshes about 10
@@ -125,8 +127,14 @@ Any post shader failure falls back to direct rendering for good
     ring where it is. Edit remeshes get 5 ms a frame (at least one chunk); the
     ring takes one chunk a frame, nearest first, and only when nothing else was
     rebuilt in that frame.
+- **Smooth ground** (`ground-surface.js`, Frontier and Redrock, every tier):
+  walkable ground is drawn as one surface mesh per chunk with warped material
+  borders; organic rounding stays off the top voxel it covers. See
+  docs/smooth-ground.md, Drawing.
 - **Grass tufts** (`grass-tufts.js`): ≤0.22 m crossed blades on exposed grass,
   merged per 64×64 region, lit by the voxel volume.
+- **Foliage** (`foliage.js`, Frontier and Redrock; see "Foliage" below):
+  rounded crowns, leaf tufts and chamfered trunks.
 - **Streaming** (Frontier): a live boot meshes the 9 × 9 chunks around the
   spawn (`SPAWN_MESH_RADIUS` in `worldview.js`); the rest of the adaptive detail
   range streams in nearest first, three chunks a frame. The far terrain and the
@@ -139,6 +147,74 @@ Any post shader failure falls back to direct rendering for good
   sky and backdrop show. Cosmetic impacts skip hidden cells and the Titanfall
   grapple refuses them. `boundary-dressing.js` puts coping on the rim, plus a
   chain-link security fence (not on LOW), a guard rail or Citadel capstones.
+
+## Foliage
+
+Less cubic trees, bushes, palms and cacti, render only: collision, damage,
+bullets and bot sight keep whole voxels. LOW and touch stay cubic.
+
+- Chunk meshing shades leaf faces with normals of the whole leaf mass, a
+  matching continuous shade and a little mottling; no face is moved or dropped.
+- A side layer adds one four-triangle leaf tuft per leaf face into air, per
+  16 m chunk within `foliageRadius`, rebuilt when the chunk remeshes (budget
+  1.2 ms a frame). Never on an underside, never below its cell; cracked cells
+  have none. Reach past the cell: 8 cm sideways / 7 cm up where the cell top is
+  within 2.6 m of the ground, 17 / 14 cm (20 cm out) above that.
+- Sight: a tuft fragment follows its view ray to its own leaf face and drops
+  out where that texture has a hole, so players still see through crowns as
+  before. Only the fringe past the cube outline covers anything new.
+- Trunks and cacti: edges free in air on both sides are cut 13 cm and shaded
+  round, with caps where the cell above or below stays square. Log walls,
+  beams, posts under roofs and cracked cells stay exact.
+- The tuft material's program is linked at load by an empty warm-up mesh.
+
+## Shaped cells
+
+Cells with a shape (`docs/voxel-shapes.md`) are drawn from their sub-voxels;
+a world without shapes takes the whole-block paths and builds the same bytes.
+
+- **Geometry** (`shape-mesh.js`, `chunks.js`): greedy-merged rectangles per
+  face plane and material, cached per shape. Faces on the cell boundary are
+  culled against the neighbour at the finer resolution of the two (see-through
+  rules per sub-voxel material); whole blocks beside a shaped cell are culled,
+  shaded and lipped the same way, across chunk seams. A whole face with no
+  shape in reach is emitted by the unchanged `emitFace`.
+- **Textures**: every rectangle takes the matching sub-rectangle of the block's
+  tile with the block's rotation or mirror, so surfaces run on across a
+  subdivided block. Turf cut sideways or downwards inside a cell shows soil; a
+  cut facing up (a notched step) stays turf.
+- **Organic ground** (High/Ultra): every cell within one cell of a shaped one
+  (Chebyshev distance 1) is pinned flat, so no gap opens between displaced
+  ground and a shape. Natural blocks there keep creeping material and get no
+  ruled edge lip.
+- **AO and edges**: corner, grime and lip samples read sub-voxels, so a railing
+  darkens like a railing, not like a block.
+- **Steps from far off** (every tier): once a 0.25 m step covers only a few
+  pixels, lit treads and dark risers alias into moire. `shapePitch` marks the
+  treads and downhill risers of stair cells (roofs, flights, buttress slopes)
+  in the high bits of `terrainAux.x`; the opaque terrain shader
+  (`TERRAIN_PITCH`) blends them between 4 and 2 pixels per step towards one
+  shade, the visible-area average of both (normal, face shade, corner shade,
+  light sample, edge lip). The step size in pixels comes from the view rays, so
+  resolution and zoom count, not a fixed distance. Shading only: geometry,
+  triangles and hits are unchanged.
+  Check the far colour as the eye sums it (linear light), not as a mean of
+  encoded pixels; `PITCH_TOE` gives back what the tone mapper's toe would take
+  from dark roofs (Redrock's corrugated mill).
+- **Light** (`voxel-light-worker.js`): arena maps classify a shaped cell with
+  `shapeLightClass`: walls (also thin ones) block light and take the light of
+  the side their air leans to; curbs, stairs, windows and fences let it through.
+  Large-world classification from raw voxels ignores shapes.
+- **Damage**: the authoritative cells are the damage picture; shaped cells get
+  no render-only erosion. A `blockDamage` event adds a few chips in the struck
+  material's colour from the emptied pockets, a broken pane a shard burst.
+- **Elsewhere**: tracers, predicted projectiles, flames, gore, brass, particles,
+  scorch marks (level tops only), contact shadows, structure proxies and the
+  killcam read the same shapes. No grass tufts on a shaped cell. Ragdolls stay
+  at cell level.
+- **Cost** (prototype with a shaped Nuketown that did not ship, Apple M5 Pro,
+  1440x900 HIGH): about 124k terrain triangles instead of 91k, full mesh
+  build about 1.6x, frame time +0.1 to +0.2 ms; no new shader programs.
 
 ## Voxel light volume
 
@@ -322,5 +398,8 @@ mid-match. Captures: `render-map-scenes.mjs --weather storm [--flash]`.
 - `node tools/organic-shapes-test.mjs` (part of `graphics:test`): organic
   ground stays closed, within 0.125 block and in step with edits; built blocks
   stay exact; off on LOW, MEDIUM and touch.
+- `node tools/foliage-test.mjs` (part of `graphics:test`): tuft reach limits,
+  no tuft below its cell or under it, trunk selection and closed notches.
 - `npm run maps:capture`: renders every map shot through the live post chain;
+  `?trees=0` keeps cubic plants for comparisons.
   `capture.html?quality=low|medium|high|ultra` selects a tier.

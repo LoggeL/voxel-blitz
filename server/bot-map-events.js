@@ -52,6 +52,7 @@ import { committedFlag, passingFlag } from './bot-flag-flow.js';
 import { roadGraph } from './bot-vehicle-driving.js';
 import { closedCrossings } from './bot-bridge.js';
 import { canDemolishWithMines, mineDemolishGoal } from './bot-demolish.js';
+import { liftToGround } from '../shared/world/ground-field.js';
 
 /** A task at or above this priority may take bots out of a human-led squad's order. */
 export const HUMAN_ORDER_PRIORITY = 10;
@@ -479,7 +480,7 @@ function groundAt(game, x, z) {
   let y = game.world?.heightAt?.(ix, iz);
   if (!Number.isFinite(y)) return game.mapMeta?.groundLevel ?? 20;
   while (y > 0 && !game.solidAt(ix, y, iz) && !game.fluidAt?.(ix, y, iz)) y--;
-  return y + 1;
+  return liftToGround(game.solidAt, x, z, y + 1);
 }
 
 /** A support's aim point: the middle of its top block row (a pier or foot stands mostly below its bank's edge). */
@@ -541,7 +542,7 @@ export function planStructureTasks(commander, ts, now, rules = DEMOLISH_RULES) {
           hitWithin: rules.shoot.hitWithin, projectiles: rules.shoot.projectiles } });
     } else if (value < -rules.minValue && structureUnderAttack(game, team, s, game.now, rules)) {
       (s.heads ?? []).forEach((head, i) => tasks.push({ id: `hold:${s.id}:${i}`, kind: 'hold', structure: s.id, value,
-        point: { x: head.x, y: head.y, z: head.z }, radius: rules.hold.radius, squad: rules.hold.squad, priority: rules.hold.priority }));
+        point: { x: head.x, y: liftToGround(game.world, head.x, head.z, head.y), z: head.z }, radius: rules.hold.radius, squad: rules.hold.squad, priority: rules.hold.priority }));
     }
   }
   ts.structureTasks = tasks;

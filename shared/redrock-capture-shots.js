@@ -34,6 +34,13 @@ export function redrockCaptureShots({ groundShot, overview }) {
     shot('trestle', [C.x + 4, 548, 2.6], [C.x, 500, 10], 70),
     // The reservoir from the north-west shore toward the dam.
     shot('reservoir', [C.x - 60, 250, 8], [C.x, C.z - 6, 4], 64),
+    // One close shot per flag, at head height among the built things (walls,
+    // windows, parapets, steel), where shaped cells show (docs/voxel-shapes.md).
+    shot('oasis-close', [A.x + 13, A.z + 4, 1.8], [A.x + 30, A.z + 18, 5], 70),
+    shot('mine-close', [B.x + 4, B.z - 16, 1.8], [B.x - 12, B.z + 16, 7], 72),
+    shot('dam-close', [C.x - 26, C.z + 3, 2.2], [C.x + 4, C.z - 2, 4], 72),
+    shot('radar-close', [D.x + 12, D.z + 6, 2], [D.x + 32, D.z + 14, 7], 68),
+    shot('railhead-close', [E.x + 8, E.z - 4, 2], [E.x + 18, E.z + 20, 6], 70),
     overview(),
   ];
 }

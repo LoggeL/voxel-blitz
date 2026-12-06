@@ -8,6 +8,7 @@
 // Every pool is fixed at construction; update() allocates nothing.
 import * as THREE from '../vendor/three.module.js';
 import { ScorchDecals } from './scorch-decals.js';
+import { usesShapes } from '../../../shared/world/voxel-shapes.js';
 
 const GLAIVE_COLOR = 0xff3fd0;
 export const BLAST_CAPACITY = 96;
@@ -790,9 +791,19 @@ export class ExplosionFX {
     }
   }
 
-  /** Ground to run on: a block at the level, with room above it. */
+  /** Ground to run on: matter just under the level, room just above it. */
   _standsOn(x, level, z) {
-    return this.isSolid(x, level - 0.5, z) && !this.isSolid(x, level + 0.5, z);
+    return this.isSolid(x, level - 0.125, z) && !this.isSolid(x, level + 0.125, z);
+  }
+
+  /**
+   * Something carries the dust within `drop` (1 or 2) metres under `floor`:
+   * one probe per whole block, every quarter height where cells may be shaped.
+   */
+  _carries(x, floor, z, drop) {
+    if (!usesShapes(this.isSolid)) return this.isSolid(x, floor - 0.5, z) || (drop > 1 && this.isSolid(x, floor - 1.5, z));
+    for (let depth = 0.125; depth < drop; depth += 0.25) if (this.isSolid(x, floor - depth, z)) return true;
+    return false;
   }
 
   /**
@@ -801,9 +812,17 @@ export class ExplosionFX {
    * then the highest level the surroundings stand on is the ground.
    */
   _groundUnder(blast) {
-    const high = Math.floor(blast.y + 0.25);
-    if (this._standsOn(blast.x, high, blast.z)) return high;
-    for (let level = high; level >= blast.y - 1.5; level--) {
+    // A blast on smooth ground (ground-field.js) went off on its surface.
+    const surface = this.isSolid.groundField?.()?.surfaceY(blast.x, blast.z) ?? null;
+    if (surface !== null && blast.y > surface - 0.5 && blast.y < surface + 0.75) return surface;
+    // Shaped ground (curbs, slabs) has its surfaces between the cell tops.
+    const per = usesShapes(this.isSolid) ? 4 : 1;
+    const high = Math.floor((blast.y + 0.25) * per);
+    // Straight under the blast first; on shaped ground also a curb up to 0.75 m below it.
+    const near = per > 1 ? Math.ceil((blast.y - 0.75) * per) : high;
+    for (let step = high; step >= near; step--) if (this._standsOn(blast.x, step / per, blast.z)) return step / per;
+    for (let step = high; step >= (blast.y - 1.5) * per; step--) {
+      const level = step / per;
       let support = 0;
       for (const [dx, dz] of GROUND_PROBES) {
         if (this._standsOn(blast.x + dx, level, blast.z + dz) && ++support === GROUND_SUPPORT) return level;
@@ -818,18 +837,23 @@ export class ExplosionFX {
    */
   _raiseFront(blast, floor) {
     const max = blast.radius * 1.1 + 0.1;
-    const intact = this.isSolid(blast.x, floor - 0.5, blast.z);
+    const intact = this._carries(blast.x, floor, blast.z, 1);
+    // A shaped wall may be a quarter block thin: probe for it every 0.2 m there.
+    const parts = usesShapes(this.isSolid) ? 3 : 1;
     for (let i = 0; i < FRONT_SECTORS; i++) {
       const angle = (i / FRONT_SECTORS) * Math.PI * 2;
       const cos = Math.cos(angle), sin = Math.sin(angle);
       let open = max + 1, grounded = intact;
-      for (let t = 0.6; t <= max; t += 0.6) {
-        const x = blast.x + cos * t, z = blast.z + sin * t;
-        const ground = this.isSolid(x, floor - 0.5, z) || this.isSolid(x, floor - 1.5, z);
-        if (this.isSolid(x, floor + 0.5, z) || (!ground && (grounded || t > CRATER_REACH))) {
-          open = t - 0.3;
+      for (let t = 0.6; t <= max && open > max; t += 0.6) {
+        for (let part = 1; part <= parts; part++) {
+          const d = t - (parts - part) * 0.6 / parts;
+          if (!this.isSolid(blast.x + cos * d, floor + 0.5, blast.z + sin * d)) continue;
+          open = d - 0.3 / parts;
           break;
         }
+        if (open <= max) break;
+        const ground = this._carries(blast.x + cos * t, floor, blast.z + sin * t, 2);
+        if (!ground && (grounded || t > CRATER_REACH)) open = t - 0.3;
         grounded ||= ground;
       }
       blast.reach[i] = open;
@@ -855,8 +879,7 @@ export class ExplosionFX {
       const start = (0.7 + this._rand() * 0.7) * reach;
       const x = blast.x + cos * start, z = blast.z + sin * start;
       // Over the blast's own crater the dust boils up out of it.
-      if (!(this.isSolid(x, floor - 0.5, z) || this.isSolid(x, floor - 1.5, z))
-        || this.isSolid(x, floor + 0.4, z)) continue;
+      if (!this._carries(x, floor, z, 2) || this.isSolid(x, floor + 0.4, z)) continue;
       const p = this.dust[this._dustCursor];
       this._dustCursor = (this._dustCursor + 1) % DUST_CAPACITY;
       const speed = (9 + this._rand() * 6) * reach;
@@ -864,7 +887,7 @@ export class ExplosionFX {
       p.age = -this._rand() * 0.04;
       p.life = 0.9 + this._rand() * 0.5;
       p.vx = cos * speed; p.vy = 0.2 + this._rand() * 0.4; p.vz = sin * speed;
-      p.x = x; p.y = floor + 0.22; p.z = z;
+      p.x = x; p.y = (this.isSolid.groundField?.()?.groundY(x, z, floor) ?? floor) + 0.22; p.z = z;
       p.size0 = (0.4 + this._rand() * 0.3) * Math.max(0.6, reach);
       p.size1 = p.size0 * (2.4 + this._rand() * 0.8);
       p.rotation = this._rand() * Math.PI * 2;

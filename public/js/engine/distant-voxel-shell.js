@@ -84,7 +84,7 @@ export function rawVoxelReader(voxels, dimensions) {
  */
 export class DistantVoxelShell {
   constructor(scene, getBlock, dimensions, {
-    step = 2, groundHeight = 11, floor = null, lightUniforms = null, remap = null, voxels = null,
+    step = 2, groundHeight = 11, floor = null, lightUniforms = null, remap = null, voxels = null, buriedTop = null,
   } = {}) {
     if (!Number.isInteger(step) || step < 1 || CHUNK_SIZE % step !== 0) {
       throw new RangeError('Distant voxel step must be a positive divisor of 16');
@@ -97,6 +97,9 @@ export class DistantVoxelShell {
     const started = performance.now();
     this.scene = scene; this.getBlock = getBlock; this.dimensions = dimensions;
     this.remap = remap;
+    // (x, z) => the highest voxel of a column that the far terrain draws as
+    // smooth ground, -1 for none: those cells are not the shell's terraces.
+    this.buriedTop = typeof buriedTop === 'function' ? buriedTop : null;
     // Every shell corner is an integer world coordinate. Unsigned shorts
     // preserve these exactly on Frontier and reduce cached and GPU positions;
     // Three converts non-normalized attributes to floating-point shader inputs.
@@ -153,12 +156,15 @@ export class DistantVoxelShell {
     const wx = x * this.step, wz = z * this.step;
     const x1 = Math.min(this.dimensions.sx, wx + this.step);
     const z1 = Math.min(this.dimensions.sz, wz + this.step);
+    let covered = false;
     for (let zz = wz; zz < z1; zz++) for (let xx = wx; xx < x1; xx++) {
       this.sampleReads++;
       const id = this.getBlock(xx, y + this.groundHeight, zz);
-      if (id !== AIR) return id;
+      if (id === AIR) continue;
+      if (!this.buriedTop || y + this.groundHeight > this.buriedTop(xx, zz)) return id;
+      covered = true;
     }
-    return AIR;
+    return covered ? BURIED : AIR;
   }
 
   /**
@@ -170,6 +176,11 @@ export class DistantVoxelShell {
     // sequential. Air cells need four reads; occupied cells stop at one.
     const rows = Array.from(this.records.values());
     const { sx, sz } = this.dimensions, step = this.step;
+    let tops = null;
+    if (blocks && this.buriedTop) {
+      tops = new Int16Array(sx * sz);
+      for (let z = 0, k = 0; z < sz; z++) for (let x = 0; x < sx; x++, k++) tops[k] = this.buriedTop(x, z);
+    }
     for (let y = 0; y < this.height; y++) for (let z = 0; z < this.depth; z++) {
       const row = Math.floor(z / this.cellsPerChunk) * this.chunkWidth;
       const layer = (y + this.groundHeight) * sx * sz;
@@ -185,7 +196,10 @@ export class DistantVoxelShell {
             const base = layer + zz * sx;
             for (let xx = wx; xx < x1; xx++) {
               this.sampleReads++;
-              if (blocks[base + xx] !== AIR) { id = blocks[base + xx]; break scan; }
+              if (blocks[base + xx] === AIR) continue;
+              if (tops && y + this.groundHeight <= tops[zz * sx + xx]) { id = BURIED; continue; }
+              id = blocks[base + xx];
+              break scan;
             }
           }
         }

@@ -30,6 +30,7 @@ import { IronBridge } from './conquest/bridge.js';
 import { MapEventSystem, mapEventsOptionFromEnv } from './conquest/map-events/system.js';
 import { MAP_EVENT_SUPPORT } from '../../shared/conquest-map-events.js';
 import { interactKindOfVerb } from '../../shared/interact-anim.js';
+import { liftToGround } from '../../shared/world/ground-field.js';
 
 /** Kill key of a fall death (kill feed "FELL"); see shared/conquest-contract.js DEATH_KEYS. */
 export const FALL_KILL_KEY = 'fall';
@@ -366,6 +367,7 @@ export class ConquestPolicy extends TdmPolicy {
       let y = 0;
       if (typeof solidAt === 'function') {
         for (let probe = 120; probe > 0; probe--) if (solidAt(strike.x, probe - 1, strike.z)) { y = probe; break; }
+        y = liftToGround(solidAt, strike.x, strike.z, y);
       }
       this._emit('weather_strike', { x: strike.x, y, z: strike.z });
     }

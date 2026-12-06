@@ -276,6 +276,21 @@ export class SurfaceNav {
       const next = this.floorNear(px, pz, h, this.maxClimb, MAX_DROP);
       if (Number.isNaN(next)) return null;
       const delta = next - h;
+      // Coarse grids take single steps as they come, but a vault or a two-block drop under a
+      // lintel pins the body. A node's height is the mean of its columns, so the line may leave
+      // from a lower floor than `ah`: its first column is judged by the floor really there.
+      if (this.cell >= 4) {
+        let from = h;
+        if (fromX === Math.floor(ax) && fromZ === Math.floor(az)) {
+          const real = this.floorNear(ax, az, ah, 0, 1);
+          if (!Number.isNaN(real)) from = real;
+        }
+        if (next - from > 1) {
+          for (let y = from + 2; y <= next + 1; y++) if (!passable(getBlock(fromX, y, fromZ))) return null;
+        } else if (from - next > 1) {
+          for (let y = next + 2; y <= from + 1; y++) if (!passable(getBlock(vx, y, vz))) return null;
+        }
+      }
       // Fine grids: a hop needs jump headroom over both columns, a drop the old
       // head height over the landing, or a canopy or awning pins the body.
       if (this.cell < 4 && delta) {
@@ -385,6 +400,21 @@ export class SurfaceNav {
 
   // --------------------------------------------------------------- queries --
 
+  /**
+   * A feet height on smooth ground (shared/world/ground-field.js) read as the
+   * block face under it: the graph is built on whole cells, so a body or goal up
+   * on the surface is the same spot as one on that face. Other heights pass.
+   */
+  faceY(x, z, y) {
+    const field = this.world.groundField?.();
+    // Nav points (a whole height + 0.02) are block faces already.
+    if (!field || !Number.isFinite(y) || Math.abs(y - Math.round(y) - 0.02) < 1e-6) return y;
+    const cx = Math.floor(x), cz = Math.floor(z), h = field.topY(cx, cz);
+    // Up to a little over h + 2: a footprint reaches onto the higher side of a slope.
+    if (h < 0 || y < h + 1 || y > h + 2.35 || isSolidBlock(this.world.getBlock(cx, h + 1, cz))) return y;
+    return h + 1;
+  }
+
   nodePoint(node) {
     const c = node >> 1, [x, z] = this.cellCenter(c);
     return { x, y: this.height[node] + 0.02, z };
@@ -393,7 +423,7 @@ export class SurfaceNav {
   /** The node for a world position: its cell's layer nearest in height, else a nearby cell. */
   nodeAt(point, radiusCells = 3) {
     if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.z)) return NODE_NONE;
-    const y = Number.isFinite(point.y) ? point.y : NaN;
+    const y = Number.isFinite(point.y) ? this.faceY(point.x, point.z, point.y) : NaN;
     const cx = Math.floor(point.x / this.cell), cz = Math.floor(point.z / this.cell);
     let best = NODE_NONE, bestScore = Infinity;
     for (let r = 0; r <= radiusCells; r++) {
@@ -572,7 +602,7 @@ export class SurfaceNav {
       for (let l = 0; l < 2; l++) {
         const node = (z * this.gw + x) * 2 + l;
         if (!this.flags[node] || node === picked) continue;
-        const dh = Math.abs(this.height[node] - from.y);
+        const dh = Math.abs(this.height[node] - this.faceY(from.x, from.z, from.y));
         if (dh > 4) continue;
         const [px, pz] = this.cellCenter(node >> 1);
         const water = !!(this.flags[node] & F_WATER);
@@ -638,7 +668,7 @@ export class SurfaceNav {
 
   /** Whether a body can walk a straight line between two feet positions. */
   segmentWalkable(from, to) {
-    const h = Math.round(from.y - 0.02);
+    const h = Math.round(this.faceY(from.x, from.z, from.y) - 0.02);
     const start = this.floorNear(from.x, from.z, h, 1, 2);
     if (Number.isNaN(start)) return false;
     const walk = this.walkLine(from.x, from.z, start, to.x, to.z);
@@ -646,7 +676,7 @@ export class SurfaceNav {
     // A dry walker never shortcuts through water: swims are only taken where
     // the graph routes them (expensive water nodes), not by a straight line.
     if (walk.water > 0 && !FLUID_BLOCKS.has(this.world.getBlock(Math.floor(from.x), start, Math.floor(from.z)))) return false;
-    return !Number.isFinite(to.y) || Math.abs(walk.h - Math.round(to.y - 0.02)) <= 1;
+    return !Number.isFinite(to.y) || Math.abs(walk.h - Math.round(this.faceY(to.x, to.z, to.y) - 0.02)) <= 1;
   }
 
   /** Next steering point for a follower, refreshing the cached route as needed. */

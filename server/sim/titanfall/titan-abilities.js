@@ -128,7 +128,7 @@ export function titanLookYaw(titans, v) {
 export function anchorAim(titans, v, origin, range = 300) {
   const f = titanFrame(v), dir = titanAimDir(v), eye = primaryPose(v)?.origin ?? vehicleLocalPoint(v, 0, f.eye, -f.hl * 0.55);
   let reach = range;
-  const voxel = raycastVoxels((x, y, z) => titans.vehicles.solid(x, y, z, true), ...eye, ...dir, range);
+  const voxel = raycastVoxels(titans.vehicles.airBodySolidAt, ...eye, ...dir, range);
   if (voxel) reach = Math.min(reach, voxel.t);
   const hull = titans.vehicles.rayHit(eye, dir, reach, v.id);
   if (hull) reach = Math.min(reach, hull.distance);
@@ -166,18 +166,19 @@ function* enemyPilots(titans, attacker) {
 }
 function clearLine(titans, from, to) {
   const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], len = Math.hypot(...d);
-  return len < 0.05 || !raycastVoxels((x, y, z) => titans.vehicles.solid(x, y, z, true), ...from, d[0] / len, d[1] / len, d[2] / len, len - 0.05);
+  return len < 0.05 || !raycastVoxels(titans.vehicles.airBodySolidAt, ...from, d[0] / len, d[1] / len, d[2] / len, len - 0.05);
 }
 /**
  * Standing surface in the column (x, z) near height `y`: the first solid voxel
  * from `y + rise` down to `y - fall`, which must have air above it (a wall taller
- * than the rise blocks: null), as the y of its top face.
+ * than the rise blocks: null), as the y of its top face (or the smooth ground on it).
  */
 export function surfaceNear(titans, x, z, y, rise, fall) {
   const solid = (yy) => titans.vehicles.solid(x, yy + 0.5, z);
   for (let by = Math.floor(y + rise); by >= Math.floor(y - fall); by--) {
     if (!solid(by)) continue;
-    return solid(by + 1) || by + 1 > y + rise + 1e-6 ? null : by + 1;
+    // On smooth ground the standing surface is above the block face.
+    return solid(by + 1) || by + 1 > y + rise + 1e-6 ? null : titans.vehicles.groundView?.()?.groundY(x, z, by + 1) ?? by + 1;
   }
   return null;
 }
@@ -686,7 +687,7 @@ function pushAbilityShoot(titans, v, attacker, origin, dir, ability, results, lo
   event.ability = ability;
   event.paths = results.filter(r => Array.isArray(r?.end)).map(r => {
     const segment = { o: event.o, end: r.end.map(round2) };
-    if (r.hit) segment.hit = { x: r.hit.x | 0, y: r.hit.y | 0, z: r.hit.z | 0, nx: r.hit.nx | 0, ny: r.hit.ny | 0, nz: r.hit.nz | 0 };
+    if (r.hit) segment.hit = { x: r.hit.x | 0, y: r.hit.y | 0, z: r.hit.z | 0, nx: Math.round(r.hit.nx), ny: Math.round(r.hit.ny), nz: Math.round(r.hit.nz) };
     return [segment];
   });
   titans.engine.tickEvents?.push(event);

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
  * Conquest join profile: how long a player waits from clicking JOIN on an
- * invite to a playable first frame on Frontier, broken down by stage.
+ * invite to a playable first frame on a Conquest battlefield (--map frontier,
+ * the default, or redrock), broken down by stage.
  *
  * Starts the game server on a free port, hosts a live Conquest match on
- * Frontier from a headless protocol client (15 bots), then opens ONE muted
+ * that map from a headless protocol client (15 bots), then opens ONE muted
  * headless CDP browser on the invite URL and joins it --runs times. The first
  * join runs on an empty profile (cold: no map cache); every later join reloads
  * the page in the same profile (warm: HTTP cache and map cache filled). Each
@@ -13,9 +14,12 @@
  * tasks and the first seconds of play: the slowest frames and when the
  * streamed spawn area (chunk load queue) was complete.
  *
- *   node tools/conquest-join-profile.mjs [--runs 3] [--bots 15] [--json] [--software] [--cpu]
+ *   node tools/conquest-join-profile.mjs [--map frontier|redrock] [--root <tree>]
+ *       [--runs 3] [--bots 15] [--json] [--software] [--cpu]
  *       [--out <report.json>] [--shots <dir>] [--play-ms 6000]
  *
+ * --root serves and speaks the protocol of another checkout (an A/B base);
+ * --out and --shots stay relative to this tool's checkout.
  * --cpu adds the busiest functions per stage (CDP sampling profiler); --shots
  * saves the first live frame and the view after --play-ms for each join.
  *
@@ -24,22 +28,26 @@
  * (needs a local Chromium); run it through .conquest-work/heavy.sh on a shared
  * machine.
  */
-import { CONQUEST_CONTRACT_VERSION } from '../shared/conquest-contract.js';
 import { writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import WebSocket from 'ws';
 
 import { launchCdpSession } from './lib/cdp-session.mjs';
 import { startServer, stopServer, waitForHttp } from './lib/server-process.mjs';
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const TOOL_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const argv = process.argv.slice(2);
 const option = (name, fallback) => {
   const index = argv.indexOf(`--${name}`);
   return index >= 0 && argv[index + 1] ? argv[index + 1] : fallback;
 };
+const ROOT = path.resolve(option('root', TOOL_ROOT));
+const MAP = option('map', 'frontier');
+if (!['frontier', 'redrock'].includes(MAP)) throw new Error(`invalid --map: ${MAP}`);
+/** A module of the measured checkout (its contract version and map, not this one's). */
+const fromRoot = relative => import(pathToFileURL(path.join(ROOT, relative)).href);
 const RUNS = Math.max(1, Number(option('runs', 3)));
 const BOTS = Number(option('bots', 15));
 const SOFTWARE = argv.includes('--software');
@@ -51,15 +59,16 @@ const SHOTS = option('shots', null);
 async function shot(page, name) {
   if (!SHOTS) return null;
   const capture = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }, 30_000);
-  const file = path.resolve(ROOT, SHOTS, `${name}.png`);
+  const file = path.resolve(TOOL_ROOT, SHOTS, `${name}.png`);
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, Buffer.from(capture.data, 'base64'));
-  return path.relative(ROOT, file);
+  return path.relative(TOOL_ROOT, file);
 }
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-/** Host a live Conquest room on Frontier; resolves with its code and the socket. */
+/** Host a live Conquest room on MAP; resolves with its code and the socket. */
 async function hostMatch(port) {
+  const { CONQUEST_CONTRACT_VERSION } = await fromRoot('shared/conquest-contract.js');
   const ws = new WebSocket(`ws://127.0.0.1:${port}`, { perMessageDeflate: true });
   const frames = { text: [], binary: [] };
   ws.on('message', (data, isBinary) => {
@@ -68,7 +77,7 @@ async function hostMatch(port) {
     if (msg.t !== 'tick') frames.text.push(msg);
   });
   await new Promise((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
-  ws.send(JSON.stringify({ t: 'create', name: 'Host', bots: BOTS, gameMode: 'conquest', map: 'frontier', contract: CONQUEST_CONTRACT_VERSION }));
+  ws.send(JSON.stringify({ t: 'create', name: 'Host', bots: BOTS, gameMode: 'conquest', map: MAP, contract: CONQUEST_CONTRACT_VERSION }));
   const waitText = async (predicate, label) => {
     const deadline = Date.now() + 20_000;
     while (Date.now() < deadline) {
@@ -210,7 +219,7 @@ function transferEstimate(bytes, { mbps, rttMs }) {
 async function main() {
   const server = startServer({ cwd: ROOT, failureContext: 'join profile', ringBuffer: 32_000, portTimeout: 30_000 });
   let browser = null, host = null;
-  const report = { started: new Date().toISOString(), bots: BOTS, runs: [] };
+  const report = { started: new Date().toISOString(), map: MAP, root: ROOT, bots: BOTS, runs: [] };
   try {
     const port = await server.port;
     await waitForHttp(port);
@@ -227,7 +236,7 @@ async function main() {
       report.runs.push({ label, ...result });
       if (!JSON_OUT) {
         const m = result.marks;
-        console.log(`[${label}] click→running ${m.running} ms · map frame ${result.mapFrameBytes} B · long tasks ${result.longTasks.count} (${result.longTasks.totalMs} ms, max ${result.longTasks.maxMs})`);
+        console.log(`[${MAP} ${label}] click→running ${m.running} ms · map frame ${result.mapFrameBytes} B · long tasks ${result.longTasks.count} (${result.longTasks.totalMs} ms, max ${result.longTasks.maxMs})`);
         console.log(`  ${stageTable(m).map(([k, v]) => `${k} ${v}`).join(' · ')}`);
         console.log(`  play ${PLAY_MS} ms: ${result.play.frames} frames, worst ${result.play.worstMs.join('/')} ms, ${result.play.over50} >50 ms, spawn area complete ${result.play.areaCompleteMs} ms after running`);
         if (result.mapCache) console.log(`  map cache ${JSON.stringify(result.mapCache)}`);
@@ -236,8 +245,8 @@ async function main() {
       }
     }
     // Wire estimate for the full-map frame (what a cold join downloads).
-    const { createMapState } = await import('../shared/worlddata.js');
-    const full = createMapState('frontier').serializeWorld();
+    const { createMapState } = await fromRoot('shared/worlddata.js');
+    const full = createMapState(MAP).serializeWorld();
     const deflated = zlib.deflateRawSync(full, { level: 1, memLevel: 8, windowBits: 15 }).byteLength;
     report.wire = { fullFrameBytes: full.byteLength, deflatedBytes: deflated,
       estimates: [{ mbps: 16, rttMs: 40 }, { mbps: 50, rttMs: 25 }, { mbps: 250, rttMs: 15 }]
@@ -251,8 +260,8 @@ async function main() {
       console.log(`wire: full frame ${full.byteLength} B → ${deflated} B deflated; ${report.wire.estimates.map(e => `${e.mbps} Mbit/s ${e.rttMs} ms RTT ≈ ${e.ms} ms`).join(' · ')}`);
     } else console.log(JSON.stringify(report, null, 1));
     if (OUT) {
-      await mkdir(path.dirname(path.resolve(ROOT, OUT)), { recursive: true });
-      await writeFile(path.resolve(ROOT, OUT), JSON.stringify(report, null, 1));
+      await mkdir(path.dirname(path.resolve(TOOL_ROOT, OUT)), { recursive: true });
+      await writeFile(path.resolve(TOOL_ROOT, OUT), JSON.stringify(report, null, 1));
     }
     const errors = browser.page.errors.filter(e => !/favicon/i.test(e));
     if (errors.length) { console.error('browser errors:', errors.slice(0, 10).join(' | ')); process.exitCode = 1; }

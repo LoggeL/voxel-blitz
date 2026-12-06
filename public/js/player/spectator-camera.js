@@ -1,6 +1,7 @@
 import { matchesBinding, isTypingTarget } from '../keybindings.js';
 import * as THREE from '../vendor/three.module.js';
 import { isTeamMode } from '../../../shared/modes.js';
+import { clearCameraGround } from '../../../shared/raycast.js';
 
 const CAMERA_DISTANCE = 4.6;
 const CAMERA_PITCH = -0.24;
@@ -218,6 +219,7 @@ export class SpectatorCamera {
     }
     this._cameraSeeded = true;
     this.camera.position.copy(this._focus).addScaledVector(this._direction, this._distance);
+    clearCameraGround(this.camera.position, this.raycast);
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this._focus);
     this._present();

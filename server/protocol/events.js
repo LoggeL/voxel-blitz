@@ -194,7 +194,7 @@ export function evVehicleShoot(id, origin, dir, presentation, { vehicleId, mount
   if (side != null) event.side = side ? 1 : 0;
   if (Array.isArray(end) && end.length === 3) {
     const segment = { o: event.o, end: end.map(value => round(value, D2)) };
-    if (hit) segment.hit = { x: hit.x | 0, y: hit.y | 0, z: hit.z | 0, nx: hit.nx | 0, ny: hit.ny | 0, nz: hit.nz | 0 };
+    if (hit) segment.hit = { x: hit.x | 0, y: hit.y | 0, z: hit.z | 0, nx: Math.round(hit.nx), ny: Math.round(hit.ny), nz: Math.round(hit.nz) };
     event.paths = [[segment]];
   }
   return event;

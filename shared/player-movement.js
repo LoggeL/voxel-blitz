@@ -1,5 +1,6 @@
 import { EYE_HEIGHT, GRAVITY, PLAYER_HALF } from './combatmath.js';
 import { stepProne } from './player-stance.js';
+import { boxHitsShape, usesShapes } from './world/voxel-shapes.js';
 
 /** Movement and collision geometry shared by prediction and authority. */
 export const PHYSICS = Object.freeze({
@@ -11,10 +12,14 @@ export const MOVEMENT_RULES = Object.freeze({
   coyoteS: 0.08, terminalVy: -60, ladderUp: 3.4, ladderDown: 2.4,
   // A pulse concussion scales the capped move speed until its deadline.
   concussedSpeedMult: 0.6,
+  // Highest ledge walked up without a jump, only where cells are shaped (terrain-steps.js).
+  stepHeight: 0.5,
 });
 /** Shared swimming contract for fluid voxels (Minecraft B5 ocean, streams and lava). */
 export const SWIM_RULES = Object.freeze({
   speed: 2.6, up: 3.1, down: -3.1, sink: -1.4, drag: 7, surfaceLift: 4.6,
+  // Smooth battlefields: an underwater step up to `ledge` m over the feet is ridden up at `ledgeRise` m/s.
+  ledge: 1.2, ledgeRise: 2.4,
 });
 
 /** True while the body centre of a player at feet position (px,py,pz) is inside a fluid voxel. */
@@ -39,24 +44,132 @@ export function swimVerticalVelocity(vy, wantUp, wantDown, dt, fluidAt, px, py, 
   }
   return vy + (target - vy) * blend;
 }
+
+/**
+ * Is a swimmer, stopped while moving along `axis` ('x' or 'z', direction of
+ * `push`), at an underwater step it may ride up? Without this the move passes or
+ * fails on a few centimetres of sinking depth, which prediction and the 60 Hz
+ * authority do not share: one ran on over the edge, the other stayed below it
+ * and pulled it back. The step must have water on it (a dry bank stays a jump or
+ * a swim exit) and room for the body. Smooth battlefields only, as the walked
+ * ledge steps (terrain-steps.js).
+ */
+export function swimStepAhead(solidAt, fluidAt, position, axis, push, height = PHYSICS.height) {
+  const sign = Math.sign(push);
+  if (!sign || typeof fluidAt !== 'function' || !solidAt.groundField?.()) return false;
+  const half = PHYSICS.halfW, along = axis === 'x';
+  const x = position.x + (along ? sign * 0.1 : 0), z = position.z + (along ? 0 : sign * 0.1);
+  // The row just past the leading edge, and three spots across the body.
+  const ahead = Math.floor(position[axis] + sign * (half + 0.1)), side = along ? position.z : position.x;
+  for (let y = Math.floor(position.y) + 1; y <= position.y + SWIM_RULES.ledge; y++) {
+    if (boxCollides(solidAt, x, y, z, height)) continue;
+    return [-half + 1e-3, 0, half - 1e-3].some(offset => {
+      const across = Math.floor(side + offset), cx = along ? ahead : across, cz = along ? across : ahead;
+      return solidAt(cx, y - 1, cz) && !!fluidAt(cx, y, cz);
+    });
+  }
+  return false;
+}
+
 const HALF_W = PHYSICS.halfW;
 const P_HEIGHT = PHYSICS.height;
 const EPS = 1e-3;
 const SHRINK = 1e-4;
 const MAX_STEP = 0.45;
+// A blocking face may sit this far behind the leading edge it was resting against.
+const FACE_SLACK = 2 * SHRINK;
+// Smooth ground (shared/world/ground-field.js, a `solidAt` carrying .groundField):
+// one horizontal sub-step lifts the body by what continuous ground can rise (at
+// most 1 m per metre on each axis) plus a small lip; a higher flank is a wall.
+const GROUND_SLOPE = 1.05;
+const GROUND_LIP = 0.12;
 
+/** True when the body overlaps voxels, shaped parts or the smooth ground. */
 export function boxCollides(solidAt, px, py, pz, height = P_HEIGHT, halfW = HALF_W) {
+  if (voxelCollides(solidAt, px, py, pz, height, halfW)) return true;
+  const field = solidAt.groundField?.();
+  return !!field && field.boxHits(px - halfW + SHRINK, py + SHRINK, pz - halfW + SHRINK,
+    px + halfW - SHRINK, py + height - SHRINK, pz + halfW - SHRINK);
+}
+
+/** The highest smooth ground under a footprint, over columns whose block top is below `below`. */
+function groundUnder(field, px, pz, halfW, below) {
+  return field.footprintY(px - halfW + SHRINK, pz - halfW + SHRINK, px + halfW - SHRINK, pz + halfW - SHRINK, below);
+}
+
+/** True when the feet rest on the smooth ground (not on a higher voxel or shaped part). */
+export function onSmoothGround(solidAt, position, halfW = HALF_W) {
+  const field = solidAt.groundField?.();
+  return !!field && Math.abs(groundUnder(field, position.x, position.z, halfW, position.y + SHRINK) - position.y) < 0.02;
+}
+
+/** boxCollides without the smooth ground. */
+function voxelCollides(solidAt, px, py, pz, height, halfW) {
   const x0 = Math.floor(px - halfW + SHRINK), x1 = Math.floor(px + halfW - SHRINK);
   const y0 = Math.floor(py + SHRINK), y1 = Math.floor(py + height - SHRINK);
   const z0 = Math.floor(pz - halfW + SHRINK), z1 = Math.floor(pz + halfW - SHRINK);
   for (let y = y0; y <= y1; y++) {
     for (let z = z0; z <= z1; z++) {
       for (let x = x0; x <= x1; x++) {
-        if (solidAt(x, y, z)) return true;
+        // Whole cells answer at once; only a world with shapes looks inside them.
+        if (solidAt(x, y, z)) return !usesShapes(solidAt) || fineBoxCollides(solidAt, px, py, pz, height, halfW);
       }
     }
   }
   return false;
+}
+
+/** boxCollides at sub-voxel level inside shaped cells. */
+function fineBoxCollides(solidAt, px, py, pz, height, halfW) {
+  const bx0 = px - halfW + SHRINK, by0 = py + SHRINK, bz0 = pz - halfW + SHRINK;
+  const bx1 = px + halfW - SHRINK, by1 = py + height - SHRINK, bz1 = pz + halfW - SHRINK;
+  for (let y = Math.floor(by0); y <= Math.floor(by1); y++) {
+    for (let z = Math.floor(bz0); z <= Math.floor(bz1); z++) {
+      for (let x = Math.floor(bx0); x <= Math.floor(bx1); x++) {
+        if (!solidAt(x, y, z)) continue;
+        const shape = solidAt.shapeAt ? solidAt.shapeAt(x, y, z) : null;
+        if (!shape || boxHitsShape(shape, bx0 - x, by0 - y, bz0 - z, bx1 - x, by1 - y, bz1 - z)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * The nearest face along `axis` (0, 1, 2) among the solid boxes (whole cells,
+ * or the sub-voxels of shaped ones) overlapping the query box: the lowest min
+ * face ahead of `lead` moving up, the highest max face moving down.
+ */
+function nearestFace(solidAt, axis, sign, lead, bx0, by0, bz0, bx1, by1, bz1) {
+  let face = null;
+  const consider = (lo, hi) => {
+    const f = sign > 0 ? lo : hi;
+    if (sign > 0 ? f < lead - FACE_SLACK : f > lead + FACE_SLACK) return;
+    if (face === null || (sign > 0 ? f < face : f > face)) face = f;
+  };
+  for (let y = Math.floor(by0); y <= Math.floor(by1); y++) {
+    for (let z = Math.floor(bz0); z <= Math.floor(bz1); z++) {
+      for (let x = Math.floor(bx0); x <= Math.floor(bx1); x++) {
+        if (!solidAt(x, y, z)) continue;
+        const cell = axis === 0 ? x : axis === 1 ? y : z;
+        const shape = solidAt.shapeAt ? solidAt.shapeAt(x, y, z) : null;
+        if (!shape) { consider(cell, cell + 1); continue; }
+        const { res, cells } = shape;
+        const from = (v, c) => Math.max(0, Math.floor((v - c) * res));
+        const to = (v, c) => Math.min(res - 1, Math.ceil((v - c) * res) - 1);
+        for (let iz = from(bz0, z); iz <= to(bz1, z); iz++) {
+          for (let iy = from(by0, y); iy <= to(by1, y); iy++) {
+            for (let ix = from(bx0, x); ix <= to(bx1, x); ix++) {
+              if (!cells[ix + res * (iy + res * iz)]) continue;
+              const i = axis === 0 ? ix : axis === 1 ? iy : iz;
+              consider(cell + i / res, cell + (i + 1) / res);
+            }
+          }
+        }
+      }
+    }
+  }
+  return face;
 }
 
 /** Stay low until the entire standing body fits, including at tunnel edges. */
@@ -79,38 +192,135 @@ export function solidBelow(solidAt, px, py, pz, halfW = HALF_W) {
   const x0 = Math.floor(px - halfW + SHRINK), x1 = Math.floor(px + halfW - SHRINK);
   const z0 = Math.floor(pz - halfW + SHRINK), z1 = Math.floor(pz + halfW - SHRINK);
   const cellY = Math.floor(yy);
-  if (solidAt(x0, cellY, z0)) return true;
-  if (solidAt(x0, cellY, z1)) return true;
-  if (solidAt(x1, cellY, z0)) return true;
-  if (solidAt(x1, cellY, z1)) return true;
+  // Shaped cells test the whole footprint: a thin post can stand between the corners.
+  if ((solidAt(x0, cellY, z0) || solidAt(x0, cellY, z1) || solidAt(x1, cellY, z0) || solidAt(x1, cellY, z1))
+      && (!usesShapes(solidAt) || footprintSupported(solidAt, px, yy, pz, halfW))) return true;
+  const field = solidAt.groundField?.();
+  return !!field && groundUnder(field, px, pz, halfW, py + SHRINK) > yy;
+}
+
+function footprintSupported(solidAt, px, yy, pz, halfW) {
+  const bx0 = px - halfW + SHRINK, bx1 = px + halfW - SHRINK;
+  const bz0 = pz - halfW + SHRINK, bz1 = pz + halfW - SHRINK;
+  const y = Math.floor(yy);
+  for (let z = Math.floor(bz0); z <= Math.floor(bz1); z++) {
+    for (let x = Math.floor(bx0); x <= Math.floor(bx1); x++) {
+      if (!solidAt(x, y, z)) continue;
+      const shape = solidAt.shapeAt ? solidAt.shapeAt(x, y, z) : null;
+      if (!shape || boxHitsShape(shape, bx0 - x, yy - y, bz0 - z, bx1 - x, yy + SHRINK - y, bz1 - z)) return true;
+    }
+  }
   return false;
 }
 
 /**
  * Move along one axis in <=MAX_STEP sub-steps, sliding flush against the
- * first obstructing voxel face. Returns true when a collision occurred.
+ * first obstructing voxel face. On smooth ground a horizontal move walks up the
+ * slope by itself and a downward move comes to rest on the surface (also pushing
+ * up feet that ended up below it; without room for that they keep their height,
+ * never sink, and may still move out). Returns true when a collision occurred.
  */
 export function slidePlayerAxis(position, axis, amount, solidAt, height = P_HEIGHT, halfW = HALF_W) {
   if (!Number.isFinite(amount) || amount === 0) return false;
   const sign = amount < 0 ? -1 : 1;
   let remaining = Math.abs(amount);
+  // A sub-step no longer than the body cannot jump over a thin part.
+  const extent = axis === 'y' ? height : 2 * halfW;
+  const slice = extent < MAX_STEP && usesShapes(solidAt) ? extent : MAX_STEP;
+  const field = solidAt.groundField?.() ?? null;
   while (remaining > 1e-9) {
-    const delta = Math.min(MAX_STEP, remaining) * sign;
+    const delta = Math.min(slice, remaining) * sign;
     remaining -= Math.abs(delta);
-    const before = position[axis];
-    position[axis] += delta;
-    if (!boxCollides(solidAt, position.x, position.y, position.z, height, halfW)) continue;
-    if (axis === 'y') {
-      const cell = Math.floor(sign > 0 ? position.y + height : position.y);
-      position.y = sign > 0 ? cell - height - EPS : cell + 1;
-    } else {
-      const wall = Math.floor(position[axis] + sign * halfW);
-      position[axis] = sign > 0 ? wall - halfW - EPS : wall + 1 + halfW + EPS;
-    }
-    if (boxCollides(solidAt, position.x, position.y, position.z, height, halfW)) position[axis] = before;
-    return true;
+    if (field === null || (axis === 'y' && sign > 0)) {
+      // The ground lies on top of its blocks: moving up never meets it.
+      if (slideVoxels(position, axis, delta, solidAt, height, halfW)) return true;
+    } else if (axis === 'y') {
+      const before = position.y;
+      const hit = slideVoxels(position, axis, delta, solidAt, height, halfW);
+      const ground = groundUnder(field, position.x, position.z, halfW, before + height);
+      if (ground > position.y + SHRINK) {
+        position.y = ground;
+        // No room under a ceiling: hold the height, rather than drop onto the block inside the ground.
+        if (voxelCollides(solidAt, position.x, position.y, position.z, height, halfW)) position.y = before;
+        return true;
+      }
+      if (hit) return true;
+    } else if (slideOverGround(field, position, axis, delta, solidAt, height, halfW)) return true;
   }
   return false;
+}
+
+/** One horizontal sub-step over smooth ground; true when the body was stopped. */
+function slideOverGround(field, position, axis, delta, solidAt, height, halfW) {
+  const before = position[axis], feet = position.y;
+  position[axis] = before + delta;
+  // Lift first: a ramp into a higher column is no wall, although its block is.
+  const ground = groundUnder(field, position.x, position.z, halfW, feet + height);
+  let walkable = true;
+  if (ground > feet + SHRINK) {
+    const limit = Math.abs(delta) * GROUND_SLOPE + GROUND_LIP;
+    walkable = ground - feet <= limit;
+    if (!walkable) {
+      // Feet already below the surface are measured from where they should be.
+      const held = groundUnder(field, axis === 'x' ? before : position.x, axis === 'z' ? before : position.z,
+        halfW, feet + height);
+      walkable = held > feet && ground - held <= limit;
+    }
+    if (walkable) position.y = ground;
+  }
+  if (walkable && !voxelCollides(solidAt, position.x, position.y, position.z, height, halfW)) return false;
+  position.y = feet;
+  position[axis] = before;
+  const was = groundUnder(field, position.x, position.z, halfW, feet + height);
+  slideVoxels(position, axis, delta, solidAt, height, halfW);
+  const now = groundUnder(field, position.x, position.z, halfW, feet + height);
+  // Never into the ground; a body that already is inside may move where it is not deeper.
+  if (now > feet + SHRINK && (!(was > feet + SHRINK) || now > was + SHRINK)) position[axis] = before;
+  return true;
+}
+
+/** One sub-step against voxels and shaped parts; true when the body was stopped. */
+function slideVoxels(position, axis, delta, solidAt, height, halfW) {
+  const sign = delta < 0 ? -1 : 1;
+  const before = position[axis];
+  position[axis] += delta;
+  if (!voxelCollides(solidAt, position.x, position.y, position.z, height, halfW)) return false;
+  const moved = position[axis];
+  const fine = usesShapes(solidAt);
+  let clear = false;
+  if (fine) {
+    // Rest against the nearest blocking sub-voxel face rather than the cell's.
+    const lead = before + (axis !== 'y' ? sign * halfW : sign > 0 ? height : 0);
+    const face = nearestFace(solidAt, axis === 'x' ? 0 : axis === 'y' ? 1 : 2, sign, lead,
+      position.x - halfW + SHRINK, position.y + SHRINK, position.z - halfW + SHRINK,
+      position.x + halfW - SHRINK, position.y + height - SHRINK, position.z + halfW - SHRINK);
+    if (face !== null) {
+      position[axis] = axis !== 'y' ? face - sign * (halfW + EPS) : sign > 0 ? face - height - EPS : face;
+      clear = !voxelCollides(solidAt, position.x, position.y, position.z, height, halfW);
+    }
+  }
+  if (!clear) {
+    position[axis] = before;
+    // Whole-cell worlds snap to the cell's face. So does a body that already
+    // was inside matter (rubble, a restored block): it is pushed out as ever.
+    if (!fine || voxelCollides(solidAt, position.x, position.y, position.z, height, halfW)) {
+      position[axis] = moved;
+      snapToCell(position, axis, sign, height, halfW);
+      if (voxelCollides(solidAt, position.x, position.y, position.z, height, halfW)) position[axis] = before;
+    }
+  }
+  return true;
+}
+
+/** Put the body flush against the face of the cell its leading edge moved into. */
+function snapToCell(position, axis, sign, height, halfW) {
+  if (axis === 'y') {
+    const cell = Math.floor(sign > 0 ? position.y + height : position.y);
+    position.y = sign > 0 ? cell - height - EPS : cell + 1;
+  } else {
+    const wall = Math.floor(position[axis] + sign * halfW);
+    position[axis] = sign > 0 ? wall - halfW - EPS : wall + 1 + halfW + EPS;
+  }
 }
 
 export const VAULT_SECONDS = 0.48;
@@ -137,12 +347,34 @@ export function findVault(solidAt, position, wish, reachY = position.y, yaw = nu
   else if (Number.isFinite(yaw)) { dx = -Math.sin(yaw); dz = -Math.cos(yaw); }
   else return null;
   const tx = position.x + dx * 0.95, tz = position.z + dz * 0.95;
-  const maxTop = Math.floor(Math.min(reachY, position.y) + VAULT_REACH);
+  const reach = Math.min(reachY, position.y) + VAULT_REACH;
+  const fine = usesShapes(solidAt);
+  const field = solidAt.groundField?.() ?? null;
+  const measured = fine || field !== null;
+  const maxTop = fine ? Math.ceil(reach) : Math.floor(reach);
   for (let top = Math.floor(position.y + 0.1) + 1; top <= maxTop; top++) {
-    if (top <= reachY + minRise + EPS) continue;
-    if (!solidAt(Math.floor(tx), top - 1, Math.floor(tz)) ||
-        boxCollides(solidAt, tx, top, tz)) continue;
-    const vault = { from: { x: position.x, y: position.y, z: position.z }, to: { x: tx, y: top, z: tz }, elapsed: 0 };
+    if (!measured && top <= reachY + minRise + EPS) continue;
+    if (!solidAt(Math.floor(tx), top - 1, Math.floor(tz))) continue;
+    // Smooth ground raises the ledge, and the way onto it, above the block tops.
+    const lifted = field === null ? top : Math.max(top, field.footprintY(
+      Math.min(position.x, tx) - HALF_W, Math.min(position.z, tz) - HALF_W,
+      Math.max(position.x, tx) + HALF_W, Math.max(position.z, tz) + HALF_W, top + P_HEIGHT));
+    if (boxCollides(solidAt, tx, lifted, tz)) continue;
+    let ledge = lifted;
+    if (measured) {
+      // The real surface may be part-way down a shaped cell (or a candidate empty).
+      const body = { x: tx, y: lifted, z: tz };
+      if (!slidePlayerAxis(body, 'y', -1.01, solidAt)) continue;
+      // On smooth ground the pull stays above the whole way it crosses.
+      ledge = field === null ? body.y : Math.max(body.y, lifted);
+      // The arms reach for the block ledge; the smooth ground on top of it (at
+      // most 1 m) comes with the pull, so a crater the blocks allow out of stays so.
+      const highest = field !== null && top <= reach + EPS ? reach + 1 : reach;
+      if (ledge <= reachY + minRise + EPS || ledge <= position.y + 0.1 || ledge > highest + EPS) continue;
+      // A slope the walk climbs by itself is a jump, not a ledge.
+      if (field !== null && walksUp(solidAt, position, tx, body.y, tz)) continue;
+    }
+    const vault = { from: { x: position.x, y: position.y, z: position.z }, to: { x: tx, y: ledge, z: tz }, elapsed: 0 };
     // Check the complete lift and pull path, including headroom above takeoff.
     let clear = true;
     for (let i = 0; i <= 20; i++) {
@@ -152,6 +384,16 @@ export function findVault(solidAt, position, wish, reachY = position.y, yaw = nu
     if (clear) return vault;
   }
   return null;
+}
+
+/** True when walking straight from `from` to (x, z) reaches height `y` without a ledge. */
+function walksUp(solidAt, from, x, y, z) {
+  const body = { x: from.x, y: from.y, z: from.z };
+  for (let i = 0; i < 4; i++) {
+    slidePlayerAxis(body, 'x', (x - from.x) / 4, solidAt);
+    slidePlayerAxis(body, 'z', (z - from.z) / 4, solidAt);
+  }
+  return Math.hypot(body.x - x, body.z - z) < 0.05 && body.y >= y - 0.05;
 }
 
 /**

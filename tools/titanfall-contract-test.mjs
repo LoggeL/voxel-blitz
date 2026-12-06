@@ -47,7 +47,7 @@ const hasExports = (mod, names, label) => {
 {
   const source = readFileSync(new URL('../shared/titan-contract.js', import.meta.url), 'utf8');
   ok(!/^\s*import\b/m.test(source) && !/\bimport\s*\(/.test(source) && !/\brequire\s*\(/.test(source), 'titan-contract.js has no imports');
-  eq(TITANFALL_CONTRACT_VERSION, 1, 'contract version');
+  eq(TITANFALL_CONTRACT_VERSION, 2, 'contract version');
   for (const [name, value] of Object.entries(contract)) {
     if (value && typeof value === 'object') ok(deeplyFrozen(value), `${name} is deeply frozen`);
   }

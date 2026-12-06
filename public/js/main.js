@@ -20,7 +20,7 @@ import { decodeConquestPlayer } from '../../shared/conquest-contract.js';
 import { TITANFALL_PLAYER_FLAGS } from '../../shared/titan-contract.js';
 import { VAULT_SECONDS } from '../../shared/player-movement.js';
 import { medkitRulesFor } from '../../shared/medkit.js';
-import { deserializeWorld, worldBlocks, getBlock, getMapMeta, getMapDimensions, setBlock } from '../../shared/worlddata.js';
+import { deserializeWorld, worldBlocks, getBlock, getMapMeta, getMapDimensions, setBlock, setCell, shapeAt } from '../../shared/worlddata.js';
 import { isMapFrame, parseMapFrame } from '../../shared/world/serialize.js';
 import { mapCache } from './engine/map-cache.js';
 import { prewarmFrontierMetadata, frontierMetadataPrewarm } from './engine/map-meta-prewarm.js';
@@ -154,17 +154,23 @@ class Game {
     });
     this._acousticRevision = 0;
     this._acousticsAppliedRevision = 0;
+    // Block or shape changed (shapes are interned, so equal codes mean the same cell).
+    const edit = (x, y, z, write) => {
+      const block = getBlock(x, y, z), shape = shapeAt(x, y, z)?.code;
+      const result = write();
+      if (block !== getBlock(x, y, z) || shape !== shapeAt(x, y, z)?.code) game._acousticRevision++;
+      return result;
+    };
     this._world = Object.freeze({
       get meta() { return game.mapMeta; },
       get dimensions() { return getMapDimensions(game.mapMeta?.id); },
       get mutationCount() { return game._acousticRevision; },
       getBlock,
-      setBlock: (x, y, z, value) => {
-        const before = getBlock(x, y, z);
-        const result = setBlock(x, y, z, value);
-        if (before !== getBlock(x, y, z)) game._acousticRevision++;
-        return result;
-      },
+      shapeAt,
+      get hasShapes() { return getBlock.hasShapes?.() ?? false; },
+      groundField: () => getBlock.groundField?.() ?? null,
+      setBlock: (x, y, z, value) => edit(x, y, z, () => setBlock(x, y, z, value)),
+      setCell: (x, y, z, value, shape) => edit(x, y, z, () => setCell(x, y, z, value, shape)),
       applyDeltas: (deltas) => {
         this.worldview?.applyDeltas(deltas);
         // Damage chips retain collision until the voxel is actually replaced.
@@ -470,6 +476,7 @@ class Game {
     const graphics = this.ensureGraphicsProfile();
     this.worldview = new rt.WorldView({
       getBlock,
+      shapeAt,
       getBlockDamage: (x, y, z) => net.getBlockDamage(x, y, z),
       voxels: worldBlocks,
     }, this.mapMeta, { graphics, renderer: this.renderer });

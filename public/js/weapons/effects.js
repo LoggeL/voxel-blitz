@@ -12,6 +12,7 @@ import { RailBeamFX } from './rail-beam.js';
 import { SelvedgeFX } from './selvedge-fx.js';
 import { BOLT_RULES } from '../../../shared/bolt-rules.js';
 import { WEAPONS } from '../../../shared/combatmath.js';
+import { withShapes } from '../../../shared/world/voxel-shapes.js';
 import { rocketLaunch } from '../../../shared/rocket-rules.js';
 import { GLAIVE_RULES, glaiveLaunch } from '../../../shared/glaive-rules.js';
 import { bubbleLaunch } from '../../../shared/bubble-rules.js';
@@ -84,7 +85,7 @@ export class Effects {
     // authority stops in its hidden courses leave no dust or ring there.
     this.tracers = new TracerFX(
       scene,
-      rim ? rim.wrap(this.getBlockFn) : this.getBlockFn,
+      rim ? withShapes(rim.wrap(this.getBlockFn), this.getBlockFn) : this.getBlockFn,
       (hit, local, contactPoint) => {
         if (rim?.hides(hit.x, hit.y, hit.z)) return;
         // Callers with only a voxel and normal can still place feedback on the struck face.
@@ -93,7 +94,8 @@ export class Effects {
           hit.y + 0.5 + hit.ny * 0.5,
           hit.z + 0.5 + hit.nz * 0.5,
         ];
-        const block = hit.type ?? this.getBlockFn(hit.x, hit.y, hit.z);
+        // A predicted hit in a shaped cell names the sub-voxel's material.
+        const block = hit.type ?? hit.mat ?? this.getBlockFn(hit.x, hit.y, hit.z);
         this.impacts.wallDust(block, hit, point);
         if (typeof onWallImpact === 'function') {
           onWallImpact(bulletSurfaceFor(block), point, local);

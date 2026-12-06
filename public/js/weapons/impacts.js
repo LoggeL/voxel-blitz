@@ -5,12 +5,15 @@ import { footstepMaterial } from '../audio/footsteps.js';
 import { pickaxeMaterial } from '../audio/pickaxe.js';
 import { DEFAULT_BLOCK_TILES, faceTile, mapSurface, tileColor } from '../engine/atlas.js';
 import { removedDamageCells } from '../engine/block-damage-geometry.js';
+import { surfaceAbove } from '../engine/shape-mesh.js';
 import { characterLightUniforms } from '../engine/character-light.js';
 import { FACE_SHADE } from '../engine/chunks.js';
 import { patchVoxelLitMaterial } from '../engine/voxel-light.js';
 import * as THREE from '../vendor/three.module.js';
 import { FLUID_BLOCKS, GLASS, LEAVES, MC_GHOST_SOLID, MC_GLASS, MC_LEAVES, isSolidBlock } from '../../../shared/world/blocks.js';
 import { getMapDimensions } from '../../../shared/world/dimensions.js';
+import { isGlassMaterial, pointSolid, solidFrom } from '../../../shared/world/voxel-shapes.js';
+import { solidPoint } from '../../../shared/world/ground-field.js';
 import { freeOldestIndex, hideInstance, makeImpactCrossGeometry } from './instancing.js';
 
 const TAU = Math.PI * 2;
@@ -173,6 +176,8 @@ function makePixelStarGeometry() {
   return geometry;
 }
 
+const CHIP_NEIGHBOURS = Object.freeze([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]);
+
 export class ImpactFX {
   /** `rim`: the map's drawn shell rim; hits on its hidden courses throw no debris into the open air. */
   constructor(scene, camera, worldGetBlockFn, mapId = null, rim = null) {
@@ -185,6 +190,7 @@ export class ImpactFX {
     this.scene = scene;
     this.camera = camera;
     this.getBlockFn = worldGetBlockFn || (() => 0);
+    this._solidAt = solidFrom(this.getBlockFn, isSolidBlock);
     this.particlesSpawned = 0;
     this._disposed = false;
 
@@ -437,15 +443,21 @@ export class ImpactFX {
     const material = pickaxeMaterial(ev.from);
     const tint = this.tintAt(ev.from, ev.ny > 0 ? 2 : ev.ny < 0 ? 3 : 0, ev.x, ev.y, ev.z);
     const broken = ev.progress >= 1;
-    const x = ev.x + 0.5 + ev.nx * (broken ? 0 : 0.53);
-    const y = ev.y + 0.5 + ev.ny * (broken ? 0 : 0.53);
-    const z = ev.z + 0.5 + ev.nz * (broken ? 0 : 0.53);
+    // A shaped cell's surface can lie inside the cell.
+    const depth = broken ? 0 : this._faceDepth(ev);
+    const x = ev.x + 0.5 + ev.nx * (broken ? 0 : 0.53 - depth);
+    const z = ev.z + 0.5 + ev.nz * (broken ? 0 : 0.53 - depth);
+    let y = ev.y + 0.5 + ev.ny * (broken ? 0 : 0.53 - depth);
+    // Digging into smooth ground: the chips come off the surface over the block.
+    if (!broken && ev.ny > 0) y = Math.max(y, (this._surfaceOver(x, y, z) ?? y - 0.03) + 0.03);
     const outward = [ev.nx * 0.18, ev.ny * 0.18, ev.nz * 0.18];
     this.spawnParticles(x, y, z, broken ? MINE_BREAK_PARTICLES : MINE_HIT_PARTICLES, tint, broken
       ? { ...BLOCK_PARTICLES, spread: 0.42, radial: 3.2, speed: 0.6 }
       : { ...BLOCK_PARTICLES, outward, spread: 0.3, flat: [ev.nx, ev.ny, ev.nz] });
     if (material === 'glass' || material === 'metal') {
-      const gx = ev.x + 0.5 + ev.nx * 0.53, gy = ev.y + 0.5 + ev.ny * 0.53, gz = ev.z + 0.5 + ev.nz * 0.53;
+      const inset = this._faceDepth(ev);
+      const gx = ev.x + 0.5 + ev.nx * (0.53 - inset), gy = ev.y + 0.5 + ev.ny * (0.53 - inset);
+      const gz = ev.z + 0.5 + ev.nz * (0.53 - inset);
       this.spawnParticles(gx, gy, gz, 2, 0xfff1cf, GLINT_PARTICLES);
     }
   }
@@ -496,9 +508,65 @@ export class ImpactFX {
     this.starMesh.visible = this._starCount > 0;
   }
 
+  /** How far behind the struck face of a shaped cell its first matter lies, along the face centre. */
+  _faceDepth(ev) {
+    const shape = this.getBlockFn.shapeAt?.(ev.x, ev.y, ev.z);
+    if (!shape) return 0;
+    const step = 1 / shape.res;
+    for (let depth = 0; depth < 1; depth += step) {
+      const inward = 0.5 - depth - step / 2;
+      if (pointSolid(this._solidAt, ev.x + 0.5 + ev.nx * inward, ev.y + 0.5 + ev.ny * inward,
+        ev.z + 0.5 + ev.nz * inward)) return depth;
+    }
+    return 0;
+  }
+
+  /**
+   * Fine damage removes real sub-voxels: chips fly from the cell's pockets (the
+   * emptied sub-voxels with the most matter around) in the colour of the struck
+   * material (`ev.from`), more for a hit that crossed more of the cell's health.
+   * A pane that gives way bursts into shards.
+   */
+  _chipShape(ev, shape) {
+    const { res, cells } = shape;
+    if (isGlassMaterial(ev.from) && ev.progress >= 1) {
+      this.spawnParticles(ev.x + 0.5, ev.y + 0.5, ev.z + 0.5, 14, this.tintAt(ev.from, 0, ev.x, ev.y, ev.z), SHARD_PARTICLES);
+      return;
+    }
+    const pockets = [];
+    for (let i = 0; i < cells.length; i++) {
+      if (cells[i]) continue;
+      const x = i % res, y = ((i / res) | 0) % res, z = (i / (res * res)) | 0;
+      let near = 0, material = 0;
+      for (const [dx, dy, dz] of CHIP_NEIGHBOURS) {
+        const a = x + dx, b = y + dy, c = z + dz;
+        if (a < 0 || b < 0 || c < 0 || a >= res || b >= res || c >= res) continue;
+        const id = cells[a + res * (b + res * c)];
+        if (id) { near++; material = id; }
+      }
+      if (material) pockets.push({ x, y, z, near, material });
+    }
+    pockets.sort((a, b) => b.near - a.near);
+    const crossed = Math.floor(ev.progress * 16) - Math.floor((ev.previousProgress || 0) * 16);
+    // Bounded: one blast can carve dozens of cells in the same frame.
+    const count = Math.min(pockets.length, Math.max(1, Math.min(3, crossed)));
+    for (let i = 0; i < count; i++) {
+      const pocket = pockets[i];
+      const x = (pocket.x + 0.5) / res, y = (pocket.y + 0.5) / res, z = (pocket.z + 0.5) / res;
+      this.spawnParticles(ev.x + x, ev.y + y, ev.z + z, 2, this.tintAt(ev.from || pocket.material, 0, ev.x, ev.y, ev.z), {
+        speed: 1.5, gravity: 15, size: 1.6, life: 0.85, debris: true,
+        outward: [x - 0.5, y - 0.5, z - 0.5],
+      });
+    }
+  }
+
   /** Debris follows exactly the cells removed by the persistent chunk mesh. */
   chipBlock(ev) {
-    if (this._disposed || this.getBlockFn(ev.x, ev.y, ev.z) !== ev.v || this.rim?.hides(ev.x, ev.y, ev.z)) return;
+    if (this._disposed || this.rim?.hides(ev.x, ev.y, ev.z)) return;
+    // A shaped cell may have changed its main material with this very hit.
+    const shape = this.getBlockFn.shapeAt?.(ev.x, ev.y, ev.z);
+    if (shape) { this._chipShape(ev, shape); return; }
+    if (this.getBlockFn(ev.x, ev.y, ev.z) !== ev.v) return;
     const cells = removedDamageCells(ev.x, ev.y, ev.z, ev.previousProgress || 0, ev.progress);
     for (const [x, y, z] of cells) {
       this.spawnParticles(ev.x + x, ev.y + y, ev.z + z, 1,
@@ -676,11 +744,16 @@ export class ImpactFX {
       p.z += p.vz * dt;
       if (p.blocky || p.debris) {
         const half = p.blocky ? 0.04 : p.size * p.sy * CHIP_HALF * 0.8;
-        const floorY = Math.floor(p.y - half);
-        if (p.vy < 0 && prevY >= floorY + 1 && isSolidBlock(this.getBlockFn(Math.floor(p.x), floorY, Math.floor(p.z)))) {
+        const bottom = p.y - half;
+        // The surface under the chip: the cell top, or a curb or tread inside it.
+        const ground = p.vy < 0 ? this._surfaceOver(p.x, bottom, p.z) : null;
+        const top = ground ?? (p.vy < 0 && pointSolid(this._solidAt, p.x, bottom, p.z)
+          ? surfaceAbove(this.getBlockFn.shapeAt, p.x, bottom, p.z) : NaN);
+        // A chip skimming up a slope counts as landing on it.
+        if (prevY >= top - (ground === null ? 0 : 0.3)) {
           // Chips that came down through a top face rest there and slide to a stop.
           // Hard-landing fragments hop once or twice first, then lie still.
-          p.y = floorY + 1 + half;
+          p.y = top + half;
           p.vy = p.debris && p.vy < -2.5 ? p.vy * -0.28 : 0;
           p.vx *= 0.7;
           p.vz *= 0.7;
@@ -693,10 +766,7 @@ export class ImpactFX {
           if (this._solidParticleAt(p.x, p.y, p.z)) p.t = p.life;
         }
       } else if (p.vy < 0 && wasVy < 0) {
-        const below = this.getBlockFn(
-          Math.floor(p.x), Math.floor(p.y - 0.04), Math.floor(p.z),
-        );
-        if (isSolidBlock(below)) {
+        if (solidPoint(this._solidAt, p.x, p.y - 0.04, p.z)) {
           p.y += 0.05;
           p.vy *= -0.35;
           p.vx *= 0.6;
@@ -823,7 +893,13 @@ export class ImpactFX {
   }
 
   _solidParticleAt(x, y, z) {
-    return isSolidBlock(this.getBlockFn(Math.floor(x), Math.floor(y), Math.floor(z)));
+    return solidPoint(this._solidAt, x, y, z);
+  }
+
+  /** The smooth surface (ground-field.js) over a point just below it, else null. */
+  _surfaceOver(x, y, z) {
+    const surface = this._solidAt.groundField?.()?.surfaceY(x, z) ?? null;
+    return surface !== null && y < surface && y > surface - 1.5 ? surface : null;
   }
 
   dispose() {

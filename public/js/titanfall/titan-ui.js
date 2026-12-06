@@ -29,6 +29,7 @@ import * as titanPredict from './titan-predict.js';
 import { setTitanfallTouchSource, TITANFALL_TOUCH_EVENT } from '../engine/touch-controls.js';
 import { PilotWrist, wristShown, wristLive, resetWrist } from './pilot-wrist.js';
 import { getBlock, isSolidBlock } from '../../../shared/worlddata.js';
+import { solidFrom } from '../../../shared/world/voxel-shapes.js';
 import { boundaryRim } from '../../../shared/world/boundary-rim.js';
 import { createWeaponDisplayModel, weaponDisplayModel } from '../guns/weapon-display.js';
 
@@ -398,7 +399,8 @@ function syncGunDisplay(layout, tfs) {
 
 // ---- pilot wrist display --------------------------------------------------------------------------
 
-const wristSolidAt = (x, y, z) => isSolidBlock(getBlock(x, y, z));
+// Shape-aware like the server's grapple test, so IN RANGE passes the openings of shaped cells.
+const wristSolidAt = solidFrom(getBlock, isSolidBlock);
 
 /** The wrist display on the match's first-person rig (built at init, so the load-time shader warm-up links it). */
 function createWrist(app) {

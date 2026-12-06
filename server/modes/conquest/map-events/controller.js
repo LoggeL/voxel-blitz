@@ -13,6 +13,7 @@
 // `map_event {event, phase, reason?, ...}` and rides `match.conquest.ev`;
 // `announce(note)` sends a `map_event` with `note` and no phase change.
 import { MAP_EVENT_PHASE } from '../../../../shared/conquest-map-events.js';
+import { liftToGround } from '../../../../shared/world/ground-field.js';
 
 export class MapEventInstance {
   /**
@@ -232,7 +233,9 @@ export class MapEventController {
 
   /** A bot task to stand inside `radius` of a point and fight from there (`kind` 'hold'), or to close on it ('attack'). */
   areaTask(id, point, { kind = 'hold', radius = 6, priority = 1, squad = 2, ...extra } = {}) {
-    return { id, kind, point: { x: point.x, y: point.y, z: point.z }, radius, priority, squad, ...extra };
+    // Authored points are block heights (a bridgehead among them): on smooth ground the task sits on the surface.
+    const y = liftToGround(this.system?.engine?.world, point.x, point.z, point.y);
+    return { id, kind, point: { x: point.x, y, z: point.z }, radius, priority, squad, ...extra };
   }
 
   /** Default hazard kill key: the definition's first `killKeys` entry ('collapse' without one). */

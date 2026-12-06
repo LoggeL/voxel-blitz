@@ -2,6 +2,8 @@
 import * as THREE from '../vendor/three.module.js';
 import { hideInstance } from './instancing.js';
 import { isSolidBlock } from '../../../shared/world/blocks.js';
+import { pointSolid, solidFrom } from '../../../shared/world/voxel-shapes.js';
+import { surfaceAbove } from '../engine/shape-mesh.js';
 
 const BRASS_POOL_SIZE = 32;
 const NO_BLOCK = () => 0;
@@ -11,6 +13,7 @@ export class BrassPool {
   constructor(scene, worldGetBlockFn) {
     this.scene = scene;
     this.getBlockFn = worldGetBlockFn || NO_BLOCK;
+    this.solidAt = solidFrom(this.getBlockFn, isSolidBlock);
     this.mesh = new THREE.InstancedMesh(
       new THREE.BoxGeometry(0.02, 0.05, 0.02),
       new THREE.MeshStandardMaterial({ color: 0xd4a942, roughness: 0.35, metalness: 0.8 }),
@@ -100,12 +103,14 @@ export class BrassPool {
       shell.rotation.y += shell.spin.y * dt;
       shell.rotation.z += shell.spin.z * dt;
 
-      const gy = Math.floor(shell.position.y);
-      const gx = Math.floor(shell.position.x);
-      const gz = Math.floor(shell.position.z);
-      const collided = isSolidBlock(this.getBlockFn(gx, gy, gz));
+      const { x, y, z } = shell.position;
+      // The smooth ground above the block tops holds casings too.
+      const field = this.solidAt.groundField?.() ?? null;
+      const inGround = !!field?.inGround(x, y, z);
+      const collided = inGround || pointSolid(this.solidAt, x, y, z);
       if (collided) {
-        shell.position.y = gy + 1.03;
+        const top = inGround ? field.surfaceY(x, z) : surfaceAbove(this.getBlockFn.shapeAt, x, y, z);
+        shell.position.y = (field ? field.groundY(x, z, top) : top) + 0.03;
         shell.vel.set(0, 0, 0);
         shell.spin.set(0, 0, 0);
       }

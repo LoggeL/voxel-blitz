@@ -227,8 +227,19 @@ console.log('Scorch pool passed: 24 on arenas, 256 on Frontier, resized in place
   const meta = createFrontierMetadata();
   const ids = MAP_CAPTURE_SHOTS.filter(shot => shot.map === 'frontier').map(shot => shot.id);
   assert.deepEqual(ids, ['vista', 'farm', 'village-street', 'bridge', 'trenches', 'works', 'tank-forest', 'heli-river', 'jet-sky', 'wreck-column',
-    'boat-river', 'river-reach', 'river-ford', 'river-iron-bridge', 'airspace-west', 'airspace-return', 'airspace-river', 'airspace-edge', 'overview'],
+    'boat-river', 'river-reach', 'river-ford', 'river-iron-bridge', 'airspace-west', 'airspace-return', 'airspace-river', 'airspace-edge',
+    'farm-close', 'village-close', 'bridge-close', 'trenches-close', 'works-close', 'overview'],
     'the old Frontier shots are replaced by the v2 set');
+  // Every flag of both battlefields has one close shot standing inside its site.
+  const { REDROCK_PLAN } = await import('../shared/world/redrock-plan.js');
+  const { FRONTIER_PLAN } = await import('../shared/conquest-contract.js');
+  for (const [map, plan] of [['frontier', FRONTIER_PLAN], ['redrock', REDROCK_PLAN]]) {
+    const close = MAP_CAPTURE_SHOTS.filter(shot => shot.map === map && shot.id.endsWith('-close'));
+    for (const flag of plan.flags) {
+      assert.equal(close.filter(({ position }) => Math.hypot(position[0] - flag.x, position[2] - flag.z) <= flag.radius + 12).length, 1,
+        `${map} flag ${flag.id} has one close shot`);
+    }
+  }
   const { sx, sz } = meta.dimensions;
   const { mapApron } = await import('../shared/world/state.js');
   const apron = mapApron('frontier', meta.dimensions);

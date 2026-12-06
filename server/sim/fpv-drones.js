@@ -125,7 +125,7 @@ export class FpvSystem {
     const spot = [p.x + look[0] * FPV_RULES.launchForward, p.y + FPV_RULES.launchUp, p.z + look[2] * FPV_RULES.launchForward];
     // Room over the head: the eye sees the spot and the frame's cells are open.
     const eye = [p.x, p.y + 1.5, p.z], delta = spot.map((n, i) => n - eye[i]), length = Math.hypot(...delta);
-    const solid = (x, y, z) => vehicles.solid(x, y, z, true);
+    const solid = this._solidity();
     if (raycastVoxels(solid, ...eye, ...delta.map(n => n / length), length + 0.3)) return this._refuse(p, 'blocked');
     for (const dx of [-0.35, 0.35]) for (const dz of [-0.35, 0.35]) {
       if (solid(Math.floor(spot[0] + dx), Math.floor(spot[1] + HEIGHT), Math.floor(spot[2] + dz))) return this._refuse(p, 'blocked');
@@ -236,11 +236,19 @@ export class FpvSystem {
     this._move(v, dt, owner, now);
   }
 
+  /** Airframe solidity for rays: the vehicles' voxel test, with the smooth ground. */
+  _solidity() {
+    const vehicles = this.vehicles;
+    const solid = (x, y, z) => vehicles.solid(x, y, z, true);
+    solid.groundField = () => this.engine.world.groundField?.() ?? null;
+    return solid;
+  }
+
   /** True when terrain stands on the line from the operator's head to the drone (the last metre, round the frame, is open). */
   _occluded(head, at, length) {
     if (!(length > 1.5)) return false;
-    const vehicles = this.vehicles, dir = at.map((n, i) => (n - head[i]) / length);
-    return !!raycastVoxels((x, y, z) => vehicles.solid(x, y, z, true), ...head, ...dir, length - 1);
+    const dir = at.map((n, i) => (n - head[i]) / length);
+    return !!raycastVoxels(this._solidity(), ...head, ...dir, length - 1);
   }
 
   /** Sweep the frame's centre along its velocity: voxels, hulls and bodies stop it or fire the charge. */
@@ -251,7 +259,7 @@ export class FpvSystem {
     const dir = delta.map(n => n / length), armed = now - v.launchedAt >= FPV_RULES.armMs || v.cutAt != null;
     const reach = length + 0.2;
     const hull = vehicles.rayHit(from, dir, reach, v.id);
-    const voxel = raycastVoxels((x, y, z) => vehicles.solid(x, y, z, true), ...from, ...dir, reach);
+    const voxel = raycastVoxels(this._solidity(), ...from, ...dir, reach);
     const body = armed ? this._bodyOnPath(from, dir, reach, owner, v) : null;
     const voxelT = voxel ? voxel.t : Infinity, hullT = hull ? hull.distance : Infinity, bodyT = body ? body.t : Infinity;
     const first = Math.min(voxelT, hullT, bodyT);
@@ -260,6 +268,13 @@ export class FpvSystem {
       if (hullT === first) { this.detonate(v, { point, vehicleId: hull.wreck ? null : hull.id }); return; }
       if (bodyT === first) { this.detonate(v, { point, victim: body.victim }); return; }
       if (armed && (v.speed >= FPV_RULES.impactSpeed || v.cutAt != null)) { this.detonate(v, { point }); return; }
+      // A slow bump on the smooth ground: the frame slides along the slope.
+      if (voxel.ground) {
+        const into = Math.min(0, v.vx * voxel.nx + v.vy * voxel.ny + v.vz * voxel.nz);
+        v.vx -= into * voxel.nx; v.vy -= into * voxel.ny; v.vz -= into * voxel.nz;
+        if (!into) v.vx = v.vy = v.vz = 0;
+        return;
+      }
       // A slow bump: the frame stops against the voxel face.
       if (voxel.nx) v.vx = 0; if (voxel.ny) v.vy = 0; if (voxel.nz) v.vz = 0;
       if (!voxel.nx && !voxel.ny && !voxel.nz) v.vx = v.vy = v.vz = 0;

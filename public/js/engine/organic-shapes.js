@@ -9,7 +9,8 @@
 // the mesh closed across blocks and chunks without any stitching. Any
 // manufactured, architectural, damaged, fluid or map-border voxel at a point
 // pins it to the voxel surface, so built things keep crisp edges and nothing
-// can open a gap.
+// can open a gap. A shaped cell (docs/voxel-shapes.md) pins every cell around
+// it too: its sub-voxel faces lie exactly on the voxel surface.
 
 import {
   AIR, GRASS, DIRT, STONE, SAND, LEAVES, DUST_ROCK, DUST_SANDSTONE, BB_SAND, BB_ROCK,
@@ -106,15 +107,18 @@ const EPS = 0.004;
  * Shape sampler over one voxel view. `getBlock` is the view being meshed
  * (AIR outside the map), `isPinned(x, y, z)` marks cells that must stay exact
  * for this build (damage, boundary skins, chunks outside the detail ring).
+ * `isShaped(x, y, z)` tells which cells carry a sub-voxel shape, at any
+ * distance from the cells meshed; null when none does.
  * All lattice coordinates `q` are in quarter blocks.
  */
 export class OrganicShapes {
-  constructor({ mapId = null, table = shapeTable(mapId), dimensions, getBlock, isPinned = null }) {
+  constructor({ mapId = null, table = shapeTable(mapId), dimensions, getBlock, isPinned = null, isShaped = null }) {
     this.table = table;
     this.masonry = MASONRY_BY_MAP[mapId] || null;
     this.dimensions = dimensions;
     this.getBlock = getBlock;
     this.isPinned = isPinned;
+    this.isShaped = isShaped;
     this.cache = null;
     this.scratch = new Float64Array(8);   // dx, dy, dz, shape sign, dir xyz, rough amplitude
   }
@@ -149,8 +153,20 @@ export class OrganicShapes {
     if (y >= SY || x < 0 || z < 0 || x >= SX || z >= SZ) return SHAPE.AIR;
     const id = this.getBlock(x, y, z);
     if (id === AIR) return SHAPE.AIR;
-    if (this.isPinned?.(x, y, z) || this.architectural(x, y, z, id)) return SHAPE.CRISP;
+    if (this.isPinned?.(x, y, z) || this.besideShaped(x, y, z) || this.architectural(x, y, z, id)) return SHAPE.CRISP;
     return this.table[id] ?? SHAPE.CRISP;
+  }
+
+  /** A shaped cell within Chebyshev distance 1 (the cell itself included). */
+  besideShaped(x, y, z) {
+    const isShaped = this.isShaped;
+    if (!isShaped) return false;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) if (isShaped(x + dx, y + dy, z + dz)) return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -178,9 +194,18 @@ export class OrganicShapes {
     return true;
   }
 
-  /** True for blocks that are built: they keep flat faces and the edge lip. */
+  /** True for natural ground material (not rock used as masonry): drawn without the ruled edge lip. */
+  natural(x, y, z, id) {
+    return this.table[id] !== SHAPE.CRISP && !this.architectural(x, y, z, id);
+  }
+
+  /**
+   * True for blocks that are built: they keep flat faces and the edge lip, and
+   * no material creeps onto or from them. Every shaped cell counts, so spill and
+   * debris never grow on a sill or a curb.
+   */
   built(x, y, z, id) {
-    return this.table[id] === SHAPE.CRISP || this.architectural(x, y, z, id);
+    return !!this.isShaped?.(x, y, z) || !this.natural(x, y, z, id);
   }
 
   /**
@@ -412,7 +437,9 @@ export class OrganicShapes {
       // Only into open air: a canopy face against glass or other leaves is
       // drawn too, and a clump there would stick into that block.
       const [nx, ny, nz] = fd.n;
-      if (this.getBlock(wx + nx, wy + ny, wz + nz) === AIR) this.clumps(leaf, wx, wy, wz, f, fd, id, resolveTile, light);
+      if (this.leafClumps !== false && this.getBlock(wx + nx, wy + ny, wz + nz) === AIR) {
+        this.clumps(leaf, wx, wy, wz, f, fd, id, resolveTile, light);
+      }
       return;
     }
     if (f !== 2 || this.getBlock(wx, wy + 1, wz) !== AIR) return;
@@ -433,14 +460,37 @@ export class OrganicShapes {
         }
       }
     }
-    const kind = DEBRIS[shape];
-    const count = Math.floor(kind.count) + (hash(wx, wy, wz, 40) < kind.count % 1 ? 1 : 0);
     // Keep clear of rounded edges, where the surface drops away, and of the
     // strip a stronger neighbour creeps onto.
     const rank = SPILL_RANK[this.getBlock(wx, wy, wz)];
     const inset = (dx, dz) => (this.cell(wx + dx, wy, wz + dz) === SHAPE.AIR
       || SPILL_RANK[this.getBlock(wx + dx, wy, wz + dz)] > Math.max(rank, MIN_GIVER - 1) ? 0.26 : 0.06);
-    const x0 = inset(-1, 0), x1 = 1 - inset(1, 0), z0 = inset(0, -1), z1 = 1 - inset(0, 1);
+    this.pebbles(solid, wx, wy, wz, DEBRIS[shape], tile, light,
+      inset(-1, 0), 1 - inset(1, 0), inset(0, -1), 1 - inset(0, 1));
+  }
+
+  /**
+   * Pebbles and foot rubble of a smooth column's surface (docs/smooth-ground.md,
+   * its top voxel is pinned): placed as on a flat top at h + 1, then each vertex
+   * is raised by `lift(x, z)`, the surface height above that level.
+   */
+  scatter(bucket, wx, h, wz, id, resolveTile, light, lift) {
+    const shape = this.table[id] ?? SHAPE.CRISP, kind = DEBRIS[shape];
+    if (!kind) return;
+    const first = bucket.verts;
+    for (let d = 0; d < 4; d++) {
+      const [dx, dz] = SIDE_DIRS[d];
+      const wall = this.cell(wx + dx, h + 1, wz + dz);
+      if (wall === SHAPE.ROCK || wall === SHAPE.SOIL || wall === SHAPE.GRAVEL || wall === SHAPE.TURF) {
+        this.footRubble(bucket, wx, h, wz, dx, dz, wall, this.getBlock(wx + dx, h + 1, wz + dz), resolveTile, light);
+      }
+    }
+    this.pebbles(bucket, wx, h, wz, kind, resolveTile(id, 2, wx, h, wz), light, 0.06, 0.94, 0.06, 0.94);
+    for (let v = first; v < bucket.verts; v++) bucket.pos[v * 3 + 1] += lift(bucket.pos[v * 3], bucket.pos[v * 3 + 2]);
+  }
+
+  pebbles(bucket, wx, wy, wz, kind, tile, light, x0, x1, z0, z1) {
+    const count = Math.floor(kind.count) + (hash(wx, wy, wz, 40) < kind.count % 1 ? 1 : 0);
     for (let n = 0; n < count; n++) {
       const salt = 50 + n * 7;
       const size = hash(wx, wy, wz, salt + 2);
@@ -448,7 +498,7 @@ export class OrganicShapes {
       const x = wx + x0 + hash(wx, wy, wz, salt) * (x1 - x0);
       const z = wz + z0 + hash(wx, wy, wz, salt + 1) * (z1 - z0);
       const shade = light * (kind.tone[0] + hash(wx, wy, wz, salt + 3) * (kind.tone[1] - kind.tone[0]));
-      pebble(solid, x, wy + 1, z, r, Math.min(MAX_DEVIATION - 0.012, r * (0.4 + 0.3 * hash(wx, wy, wz, salt + 4))),
+      pebble(bucket, x, wy + 1, z, r, Math.min(MAX_DEVIATION - 0.012, r * (0.4 + 0.3 * hash(wx, wy, wz, salt + 4))),
         kind.layer ?? tile, shade, kind.tint, wx * 92821 + wy * 68917 + wz * 31337 + salt);
     }
   }

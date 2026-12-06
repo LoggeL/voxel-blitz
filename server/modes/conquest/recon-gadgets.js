@@ -7,9 +7,12 @@
 // and the wire codec live in shared/recon-gadgets.js.
 
 import { GRENADE_TYPES } from '../../../shared/grenade-rules.js';
+import { surfaceUnder } from '../../../shared/parachute.js';
 import {
   RECON_GADGET_RULES, beaconRestricted, encodeReconGadgets, placeBeacon, rayReconGadget, reconGadgetCenter, sensorDetects,
 } from '../../../shared/recon-gadgets.js';
+import { pointSolid, withShapes } from '../../../shared/world/voxel-shapes.js';
+import { solidPoint } from '../../../shared/world/ground-field.js';
 import { AIR } from '../../../shared/worlddata.js';
 import { PROJECTILE_RULES } from '../../sim/projectiles.js';
 
@@ -50,7 +53,14 @@ export class ReconGadgets {
   _teamOf(entity) { return entity ? this.policy?.teamFor?.(entity) ?? entity.team ?? null : null; }
   _solidAt() {
     const engine = this.engine;
-    return engine?.solidAt ?? (engine?.world ? (x, y, z) => engine.world.getBlock(x, y, z) !== AIR : null);
+    return engine?.solidAt ?? (engine?.world ? withShapes((x, y, z) => engine.world.getBlock(x, y, z) !== AIR, engine.world) : null);
+  }
+
+  /** A beacon's floor is gone: its voxel, or the part of a shaped cell it stands on. */
+  _floorGone(beacon) {
+    if (this.engine.world.getBlock(...beacon.mount) === AIR) return true;
+    const solidAt = this._solidAt();
+    return !!solidAt.shapeAt?.(...beacon.mount) && !pointSolid(solidAt, beacon.x, beacon.y - 0.05, beacon.z);
   }
 
   _emit(gadget, state, extra = {}) {
@@ -108,14 +118,15 @@ export class ReconGadgets {
     const own = [...this.sensors.values()].filter(s => s.ownerId === ownerId);
     for (let i = 0; i <= own.length - r.maxPerOwner; i++) this.remove(own[i], 'removed');
     // The grenade's centre rides its collision radius above the floor; the sensor's feet sit on it.
-    // One still in the air when its fuse runs out drops onto the floor below (within SENSOR_DROP_MAX).
+    // One still in the air when its fuse runs out drops onto the surface below (within SENSOR_DROP_MAX),
+    // the real one inside a shaped cell.
     const radius = GRENADE_TYPES.sensor.physics.radius;
     let y = projectile.y - radius;
     const solidAt = this._solidAt();
-    if (solidAt && !solidAt(Math.floor(projectile.x), Math.floor(y - 0.05), Math.floor(projectile.z))) {
-      for (let cell = Math.floor(y) - 1; cell >= Math.floor(y) - SENSOR_DROP_MAX; cell--) {
-        if (solidAt(Math.floor(projectile.x), cell, Math.floor(projectile.z))) { y = cell + 1; break; }
-      }
+    if (solidAt && !solidPoint(solidAt, projectile.x, y - 0.05, projectile.z)) {
+      // The lowest cell looked at stays SENSOR_DROP_MAX under the cell of the sensor's feet.
+      const from = y - 0.05, depth = Math.floor(from - 1e-4) - (Math.floor(y) - SENSOR_DROP_MAX);
+      y = surfaceUnder(solidAt, projectile.x, from, projectile.z, depth)?.top ?? y;
     }
     const sensor = { kind: 'sensor', id: `rs${this._nextId++}`, ownerId, team, x: projectile.x, y,
       z: projectile.z, hp: r.hp, until: this.now + r.lifeMs };
@@ -213,12 +224,11 @@ export class ReconGadgets {
     for (const ev of Array.isArray(this.engine?.tickEvents) ? this.engine.tickEvents : []) {
       if (ev?.kind === 'projectileExplode') this._blast(ev);
     }
-    const getBlock = this.engine?.world ? (x, y, z) => this.engine.world.getBlock(x, y, z) : null;
     for (const beacon of [...this.beacons.values()]) {
       const owner = this._entity(beacon.ownerId);
       if (!owner || this._teamOf(owner) !== beacon.team) { this.remove(beacon, 'removed'); continue; }
-      // A beacon whose floor voxel was blown away falls with it.
-      if (getBlock && beacon.mount && getBlock(...beacon.mount) === AIR) { this.remove(beacon, 'destroyed'); continue; }
+      // A beacon whose floor was blown away falls with it.
+      if (this.engine?.world && beacon.mount && this._floorGone(beacon)) { this.remove(beacon, 'destroyed'); continue; }
       if (beacon.spottedBy && !(beacon.spottedUntil > now)) beacon.spottedBy = null;
     }
     for (const sensor of [...this.sensors.values()]) {

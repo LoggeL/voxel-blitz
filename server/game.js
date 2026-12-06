@@ -6,6 +6,7 @@ import { FlameSystem, extinguish, igniteFromLava, updateBurn } from './sim/fire.
 // movement, combat and spawn selection.
 
 import {
+  AIR,
   MC_LAVA,
   MC_WATER,
   FLUID_BLOCKS,
@@ -15,6 +16,7 @@ import {
   createMapState,
   getMapMeta,
 } from '../shared/worlddata.js';
+import { shapeHasMaterial } from '../shared/world/voxel-shapes.js';
 import { DEFAULT_MAP_ID, isTitanfall, modeHasVehicles } from '../shared/modes.js';
 import { NETWORK_PRESENTATION } from '../shared/networking.js';
 import { TICK_MS } from './protocol/admission.js';
@@ -115,6 +117,14 @@ export class GameEngine {
     this.world = callbacks.world || createMapState(fallbackMapId);
     this.mapMeta = callbacks.mapMeta || this.world.meta || getMapMeta(fallbackMapId);
     this.solidAt = (x, y, z) => isSolidBlock(this.world.getBlock(x, y, z));
+    // Shaped cells travel with the getter (shared/world/voxel-shapes.js). Set on this
+    // closure itself: bots capture `solidAt` once. Ad-hoc worlds may lack shapes.
+    this.solidAt.shapeAt = (x, y, z) => this.world.shapeAt?.(x, y, z) ?? null;
+    this.solidAt.hasShapes = () => this.world.hasShapes === true;
+    // Smooth battlefield ground (shared/world/ground-field.js) travels the same way;
+    // derive it at room creation, not in the first tick.
+    this.solidAt.groundField = () => this.world.groundField?.() ?? null;
+    this.solidAt.groundField();
     // A running flood field (world.flood, shared/world/flood-field.js) answers for the cells it covers.
     this.fluidAt = (x, y, z) => {
       const flood = this.world.flood;
@@ -124,8 +134,12 @@ export class GameEngine {
     this.teleportSerial = 0;
 
     // Bastion defenders collide with the layout's invisible gates; a bare {id} meta falls back to the registry.
-    this.defenderSolidAt = (x,y,z) => this.solidAt(x,y,z)
-      || bastionDefenderSolid(this.mapMeta?.bastion ?? BASTION_LAYOUTS[this.mapMeta?.id], x, y, z);
+    const gateAt = (x,y,z) => bastionDefenderSolid(this.mapMeta?.bastion ?? BASTION_LAYOUTS[this.mapMeta?.id], x, y, z);
+    this.defenderSolidAt = (x,y,z) => this.solidAt(x,y,z) || gateAt(x, y, z);
+    // A gate cell is solid whole, whatever voxel is behind it.
+    this.defenderSolidAt.shapeAt = (x,y,z) => (gateAt(x, y, z) ? null : this.solidAt.shapeAt(x, y, z));
+    this.defenderSolidAt.hasShapes = this.solidAt.hasShapes;
+    this.defenderSolidAt.groundField = this.solidAt.groundField;
 
     this.entities = new Map();
     this.npcs = new Map();
@@ -160,6 +174,8 @@ export class GameEngine {
         + phaseSummary(this.tickPhases) });
     this.blockHp = new Map();
     this.blockMining = new Map();
+    // Glass damage inside a shaped cell whose coarse material is something else, keyed like blockHp.
+    this.blockGlass = new Map();
     this.blockDamage = new Map();
     this.tickBlockDamage = new Map();
     this.tickBlocks = [];
@@ -403,16 +419,17 @@ export class GameEngine {
   restoreWorld() {
     this.selvedge.clear(this.contexts?.combat);
     const { sx: SX, sz: SZ } = worldDimensions(this.world);
-    // Template-backed worlds read their pristine voxels in place; others copy
-    // the map's pristine voxels, which is only worth it once something broke.
-    const pristine = !this.changedBlocks.size ? null
-      : this.world.templateBlocks && this.world.mapId === this.mapMeta.id ? { getBlock: (x, y, z) => this.world.templateBlock(x, y, z) }
-        : createMapState(this.mapMeta.id);
+    // Template-backed worlds restore their pristine voxels and shapes in place; others
+    // copy the map's pristine state, which is only worth it once something broke.
+    const inPlace = !!this.world.templateBlocks && this.world.mapId === this.mapMeta.id;
+    const source = inPlace || !this.changedBlocks.size ? null : createMapState(this.mapMeta.id);
     this.structure.beginBulk();
     for (const i of [...this.changedBlocks]) {
       const x = i % SX, z = Math.floor(i / SX) % SZ, y = Math.floor(i / (SX * SZ));
-      const value = pristine.getBlock(x, y, z);
-      this.world.setBlock(x, y, z, value);
+      const value = inPlace ? this.world.templateBlock(x, y, z) : source.getBlock(x, y, z);
+      if (inPlace && this.world.restoreCell) this.world.restoreCell(x, y, z);
+      else if (this.world.setCell) this.world.setCell(x, y, z, value, source?.shapeAt(x, y, z) ?? null);
+      else this.world.setBlock(x, y, z, value);
       this.pushBlockDelta(x, y, z, value);
     }
     this.changedBlocks.clear();
@@ -425,7 +442,7 @@ export class GameEngine {
     for (const row of this.blockDamage.values()) {
       this.tickBlockDamage.set(`${row.x},${row.y},${row.z}`, { ...row, progress: 0 });
     }
-    this.blockDamage.clear(); this.blockHp.clear(); this.blockMining.clear();
+    this.blockDamage.clear(); this.blockHp.clear(); this.blockMining.clear(); this.blockGlass.clear();
   }
 
   /** Transfer one live bot entity to a human without resetting its sim state. */
@@ -753,15 +770,44 @@ export class GameEngine {
     const key = `${x},${y},${z}`;
     this.blockHp.delete(key);
     this.blockMining.delete(key);
+    this.blockGlass.delete(key);
+    this.clearBlockDamageRow(key, x, y, z, value);
+    this.recordBlockChange(x, y, z, value);
+  }
+
+  /**
+   * Publish a cell whose shape changed (world.setShape first). The cell lives on,
+   * so its accumulated damage stays; only a visible damage row is cleared. A cell
+   * carved to air forgets its damage like any replaced block.
+   */
+  pushShapeDelta(x, y, z) {
+    const value = this.world.getBlock(x, y, z);
+    const key = `${x},${y},${z}`;
+    if (value === AIR) {
+      this.blockHp.delete(key);
+      this.blockMining.delete(key);
+      this.blockGlass.delete(key);
+    }
+    this.clearBlockDamageRow(key, x, y, z, value);
+    this.recordBlockChange(x, y, z, value);
+  }
+
+  clearBlockDamageRow(key, x, y, z, value) {
     if (this.blockDamage.delete(key)) {
       this.tickBlockDamage.set(key, { x, y, z, v: value, progress: 0 });
     }
+  }
+
+  /** The wire delta `{ i, v, s? }` and the watchers' journal for one changed cell. */
+  recordBlockChange(x, y, z, value) {
     const { sx: SX, sy: SY, sz: SZ } = worldDimensions(this.world);
     // An out-of-map cell would wrap onto a real voxel's flat index.
     if (x < 0 || z < 0 || y < 0 || x >= SX || z >= SZ || y >= SY) return;
     const i = ((y * SZ) + z) * SX + x;
     this.changedBlocks.add(i);
-    this.tickBlocks.push({ i, v: value });
+    // `s` is the shape after the change; without it the cell is a full block or air.
+    const shape = this.world.shapeAt?.(x, y, z);
+    this.tickBlocks.push(shapeHasMaterial(shape, value) ? { i, v: value, s: shape.code } : { i, v: value });
     this.blockRevision++;
     this.blockJournal.push(this.blockRevision, i);
     if (this.blockJournal.length > 16384) this.blockJournal.splice(0, 8192);

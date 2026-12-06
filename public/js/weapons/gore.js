@@ -5,6 +5,7 @@ import { freeOldestIndex, hideInstance } from './instancing.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
 import { goreProfile } from './gore-profile.js';
 import { isSolidBlock } from '../../../shared/world/blocks.js';
+import { withShapes } from '../../../shared/world/voxel-shapes.js';
 
 const TAU = Math.PI * 2;
 const GORE_MIST_POOL_SIZE = 256;
@@ -19,10 +20,10 @@ export class GoreFX {
     this.scene = scene;
     this.camera = camera;
     this.getBlockFn = worldGetBlockFn || (() => 0);
-    this._solidAt = (x, y, z) => {
+    this._solidAt = withShapes((x, y, z) => {
       const type = this.getBlockFn(x, y, z);
       return !!type && isSolidBlock(type);
-    };
+    }, this.getBlockFn);
     this._disposed = false;
 
     this._m4 = new THREE.Matrix4();

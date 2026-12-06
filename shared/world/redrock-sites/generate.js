@@ -5,6 +5,8 @@
 // and the desert flora. Finally it re-opens every reserved cell (spawns,
 // vehicle pads, roads) so no set piece can block an authoritative spawn or
 // route (the Frontier passes, shared through frontier-sites/generate.js).
+// Last, the shape pass (shared/world/shape-pass.js) carves the built things,
+// one module per site in ./shapes/.
 
 import {
   AIR, BEDROCK, STONE, DIRT, SAND, DUST_ROCK, DUST_SANDSTONE, MC_WATER, MC_GRAVEL, MC_CLAY, GRAVEL, MUD,
@@ -21,6 +23,19 @@ import { buildRailhead } from './railhead.js';
 import { buildRedrockLocations } from './locations.js';
 import { buildRedrockFlora } from './flora.js';
 import { redrockReservedCells } from './layout.js';
+import { runShapeSites } from '../shape-pass.js';
+import * as oasisShapes from './shapes/oasis.js';
+import * as mineShapes from './shapes/mine.js';
+import * as damShapes from './shapes/dam.js';
+import * as radarShapes from './shapes/radar.js';
+import * as railheadShapes from './shapes/railhead.js';
+import * as placeShapes from './shapes/places.js';
+
+/** Shape pass order: the flag sites, then the places. */
+const SHAPE_SITES = Object.freeze([
+  ['oasis', oasisShapes], ['mine', mineShapes], ['dam', damShapes],
+  ['radar', radarShapes], ['railhead', railheadShapes], ['places', placeShapes],
+]);
 
 /** Fill terrain columns: red strata in cliffs and rock, sand and dirt under the plains. */
 export function fillRedrockTerrain(blocks, dimensions, terrain) {
@@ -74,6 +89,7 @@ export function generateRedrockInto(world, blocks, heights) {
   buildEntrances(kit);
   reopenRoads(kit);
   reopenReserved(kit, [...redrockReservedCells(), ...kit.reserved]);
+  runShapeSites({ world, blocks, dimensions, mapId: 'redrock', kit, sites: SHAPE_SITES });
   if (heights) heights.set(terrain.heights);
   return kit;
 }

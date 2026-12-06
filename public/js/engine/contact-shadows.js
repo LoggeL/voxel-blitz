@@ -11,6 +11,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { AIR, FLUID_BLOCKS, MC_PORTAL } from '../../../shared/worlddata.js';
 import { prepareCharacterTree, setCharacterNearRoots, updateCharacterProbe } from './character-light.js';
+import { columnTopBelow } from './shape-mesh.js';
 
 export const CONTACT_SHADOW = Object.freeze({
   capacity: 224,       // 64 bodies with two boots each plus ~2 blobs per hull for a 15-hull fleet
@@ -95,6 +96,7 @@ export class ContactShadows {
     this.mesh.matrixAutoUpdate = false;
     this._matrix = new THREE.Matrix4();
     this._color = new THREE.Color(0, 0, 0);
+    this._normal = { x: 0, y: 1, z: 0 };
     // Fix the instanced-colour define before the first compile.
     for (let i = 0; i < capacity; i++) this.mesh.setColorAt(i, this._color);
     this.mesh.count = 0;
@@ -123,12 +125,17 @@ export class ContactShadows {
 
   /**
    * Top of the first solid block at or below (x,y,z) within `reach`, NaN when
-   * nothing solid is in reach or the column meets a fluid first.
+   * nothing solid is in reach or the column meets a fluid first. In a shaped
+   * cell it is the top of the sub-voxel column under the point.
    */
   groundBelow(x, y, z, slot = -1) {
+    const shaped = this.getBlock.hasShapes?.() ?? false;
+    // With shaped cells the ground depends on the sub-voxel column and height.
     const cx = Math.floor(x), cz = Math.floor(z), top = Math.floor(y + 0.1);
+    const key = shaped
+      ? 64 * Math.floor((y + 0.1) * 8) + 8 * Math.floor((x - cx) * 8) + Math.floor((z - cz) * 8) : top;
     if (slot >= 0 && this._cacheX[slot] === cx && this._cacheZ[slot] === cz
-      && this._cacheY[slot] === top && this._cacheGen[slot] === this.generation) {
+      && this._cacheY[slot] === key && this._cacheGen[slot] === this.generation) {
       return this._cacheGround[slot];
     }
     let ground = NaN;
@@ -136,11 +143,19 @@ export class ContactShadows {
     for (let cy = top; cy >= bottom && cy >= 0; cy--) {
       const id = this.getBlock(cx, cy, cz);
       if (id === AIR || id === MC_PORTAL || !id) continue;
-      if (!FLUID_BLOCKS.has(id)) ground = cy + 1;
+      if (!FLUID_BLOCKS.has(id)) {
+        const shape = shaped ? this.getBlock.shapeAt(cx, cy, cz) : null;
+        if (!shape) ground = cy + 1;
+        else {
+          const height = columnTopBelow(shape, x - cx, y + 0.1 - cy, z - cz);
+          if (!height) continue;   // empty column under the point: look further down
+          ground = cy + height;
+        }
+      }
       break;
     }
     if (slot >= 0) {
-      this._cacheX[slot] = cx; this._cacheY[slot] = top; this._cacheZ[slot] = cz;
+      this._cacheX[slot] = cx; this._cacheY[slot] = key; this._cacheZ[slot] = cz;
       this._cacheGen[slot] = this.generation; this._cacheGround[slot] = ground;
     }
     return ground;
@@ -159,8 +174,15 @@ export class ContactShadows {
       const dx = x - this._ox, dz = z - this._oz;
       if (dx * dx + dz * dz > CONTACT_SHADOW.maxDistance * CONTACT_SHADOW.maxDistance) return false;
     }
-    const ground = this.groundBelow(x, y, z, slot);
+    let ground = this.groundBelow(x, y, z, slot);
     if (!Number.isFinite(ground)) return false;
+    // On smooth ground the blob lies on the surface and tilts with it.
+    const field = this.getBlock.groundField?.() ?? null;
+    let slope = null;
+    if (field && field.topY(Math.floor(x), Math.floor(z)) === ground - 1) {
+      ground = field.surfaceY(x, z);
+      slope = field.normalAt(x, z, this._normal);
+    }
     const height = y - ground;
     if (height < -0.35 || height > CONTACT_SHADOW.reach) return false;
     const lift = Math.max(0, height) / CONTACT_SHADOW.reach;
@@ -176,6 +198,12 @@ export class ContactShadows {
     e[4] = 0; e[5] = 1; e[6] = 0; e[7] = 0;
     e[8] = length * s; e[9] = 0; e[10] = length * c; e[11] = 0;
     e[12] = x; e[13] = ground + CONTACT_SHADOW.lift; e[14] = z; e[15] = 1;
+    if (slope) {
+      e[1] = -(slope.x * e[0] + slope.z * e[2]) / slope.y;
+      e[9] = -(slope.x * e[8] + slope.z * e[10]) / slope.y;
+      e[4] = slope.x; e[5] = slope.y; e[6] = slope.z;
+      e[13] += 0.012;     // a flat quad over a surface that bends under it
+    }
     this.mesh.setMatrixAt(slot, this._matrix);
     this._color.setRGB(alpha, alpha, alpha);
     this.mesh.setColorAt(slot, this._color);
