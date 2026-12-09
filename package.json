@@ -1,6 +1,6 @@
 {
   "name": "voxel-blitz",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Browser multiplayer voxel arena shooter with a three.js client, authoritative ws server, sixteen weapons, five throwables, and a full feedback stack.",
