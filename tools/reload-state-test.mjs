@@ -217,10 +217,9 @@ for (const id of WEAPON_IDS.filter(id => WEAPONS[id].mode !== 'melee' && !WEAPON
       state.tickReload(now);
     }
     assert.equal(accepted, true, `${id}: request survives delayed acceptance`);
-    // SKIPJACK seats one of three fresh rounds in the chamber; other chambered
-    // weapons may have a smaller delivered load after an empty swap.
-    const expectedMag = id === 'mgl' ? WEAPONS[id].magSize
-      : WEAPONS[id].magSize - (WEAPONS[id].chamber || 0);
+    // Chambered weapons may deliver a smaller load after an empty swap; the
+    // DANDELION has no chamber, so its tube always fills completely.
+    const expectedMag = WEAPONS[id].magSize - (WEAPONS[id].chamber || 0);
     assert.equal(authority.mag[slot], expectedMag);
     assert.deepEqual(state.ammoOf(id), { mag: authority.mag[slot], reserve: authority.reserve[slot] });
     assert.equal(state.reloadRequested, false);

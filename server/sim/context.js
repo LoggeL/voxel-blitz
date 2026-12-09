@@ -66,7 +66,7 @@ export function createSimulationContexts(engine) {
       engine.projectiles.chaosBlast(player, origin, type, radius, damage, knockback, projectiles, weaponKey)
     ),
     launchRocket: (player, dir, source) => engine.projectiles.launchRocket(player, projectiles, dir, source),
-    launchMgl: (player, dir) => engine.projectiles.launchMgl(player, projectiles, dir),
+    launchSeed: (player, dir) => engine.projectiles.launchSeed(player, projectiles, dir),
     launchStinger: (player, dir, targetId) => engine.projectiles.launchStinger(player, projectiles, dir, targetId),
     stingerTarget: (player) => engine.vehicles?.locks?.lockedTarget?.(player, 'stinger') ?? null,
     launchBolt: (player, dir, charge, source) => engine.projectiles.launchBolt(player, projectiles, dir, charge, false, source),

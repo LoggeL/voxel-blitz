@@ -4,7 +4,7 @@ import { rayPlayerHitboxes } from '../../shared/player-hitboxes.js';
 import { chaosLevel, chaosWeaponDef } from '../../shared/chaos.js';
 import { chaosGlaiveContact } from './chaos-combat.js';
 // Room-scoped authoritative projectile simulation: five throwable types, the
-// rocket, the SKIPJACK round, the LONGARC bolt, the RIPTIDE disc and the
+// rocket, the DANDELION seed pod, the LONGARC bolt, the RIPTIDE disc and the
 // SUDSBLASTER bubble. One system owns flight, claymore mounting, bubble clinging,
 // detonation, blast damage, knockback, concussion, terrain carving, sympathetic (chain)
 // detonation, bolt ricochets and disc returns so every projectile follows the
@@ -50,7 +50,7 @@ import { nearestHullPoint, vehicleHullParts } from '../../shared/vehicle-collisi
 import { flakFuse } from './flak-fuse.js';
 import { clusterFuse } from './cluster-fuse.js';
 import { occupantShielded, occupantExposed, occupantHitPose, occupantBodyCenter, occupantDamageScale } from './vehicle-damage.js';
-import { MGL_RULES, mglLaunch, stepMgl } from '../../shared/mgl-rules.js';
+import { SEED_RULES, seedLaunch, stepSeed } from '../../shared/seed-rules.js';
 import { BOLT_RULES, boltLaunch, stepBolt } from '../../shared/bolt-rules.js';
 import {
   glaiveCanThrow,
@@ -104,7 +104,7 @@ export function glaiveDef(player) {
 }
 
 /** Damage class a blast deals to hulls when its rules carry none (shared/vehicle-armor.js). */
-const HULL_BLAST_CLASSES = Object.freeze({ rocket: 'at', mgl: 'explosive', frag: 'explosive', limpet: 'explosive',
+const HULL_BLAST_CLASSES = Object.freeze({ rocket: 'at', seed: 'explosive', frag: 'explosive', limpet: 'explosive',
   pulse: 'explosive', bubble: 'explosive', atmine: 'explosive' });
 
 /** Blast profile per projectile type, read by tests and the explosion path alike. */
@@ -135,29 +135,58 @@ export const PROJECTILE_RULES = Object.freeze({
     concussPanic: 0,
     directDamage: ROCKET_RULES.directDamage,
   }),
-  mgl: Object.freeze({
-    id: 'mgl',
-    name: 'GL-3 SKIPJACK',
-    fuseMs: MGL_RULES.fuseMs,
-    damage: MGL_RULES.splashDamage,
-    damageRadius: MGL_RULES.damageRadius,
-    damageFalloffExponent: MGL_RULES.damageFalloffExponent,
-    selfDamage: MGL_RULES.selfDamage,
-    knockback: MGL_RULES.knockback,
-    selfKnockback: MGL_RULES.selfKnockback,
-    knockbackRadius: MGL_RULES.knockbackRadius,
-    knockbackFalloff: MGL_RULES.knockbackFalloff,
-    terrainRadius: MGL_RULES.terrainRadius,
-    terrainPower: MGL_RULES.terrainPower,
-    maxDestroyedBlocks: MGL_RULES.maxDestroyedBlocks,
+  seed: Object.freeze({
+    id: 'seed',
+    name: 'SP-9 DANDELION',
+    fuseMs: SEED_RULES.fuseMs,
+    damage: 0,
+    damageRadius: 0,
+    damageFalloffExponent: SEED_RULES.damageFalloffExponent,
+    selfDamage: SEED_RULES.selfDamage,
+    knockback: 0,
+    selfKnockback: 0,
+    knockbackRadius: 0,
+    knockbackFalloff: SEED_RULES.knockbackFalloff,
+    terrainRadius: 0,
+    terrainPower: 0,
+    maxDestroyedBlocks: 0,
     concussMs: 0,
     concussPanic: 0,
-    directDamage: MGL_RULES.directDamage,
+    directDamage: 0,
   }),
   // Static Soap Shot profile: the fallback for scatter/chaos spreads. Every live
   // bubble carries its own charge-interpolated `blastRules`.
   bubble: Object.freeze(bubbleBlastRules(bubbleProfile(0))),
 });
+
+/** Blast profile every burst seedlet carries (Chaos 2 widens it; see seedletBlastRules). */
+const SEEDLET_PROFILE = Object.freeze({
+  id: 'seed',
+  name: 'SP-9 DANDELION seedlet',
+  fuseMs: SEED_RULES.seedletFuseMs,
+  damage: SEED_RULES.seedletDamage,
+  damageRadius: SEED_RULES.seedletRadius,
+  damageFalloffExponent: SEED_RULES.damageFalloffExponent,
+  selfDamage: SEED_RULES.selfDamage,
+  knockback: SEED_RULES.knockback,
+  selfKnockback: SEED_RULES.knockback,
+  knockbackRadius: SEED_RULES.knockbackRadius,
+  knockbackFalloff: SEED_RULES.knockbackFalloff,
+  terrainRadius: SEED_RULES.seedletTerrainRadius,
+  terrainPower: SEED_RULES.seedletTerrainPower,
+  maxDestroyedBlocks: SEED_RULES.seedletMaxBlocks,
+  concussMs: 0,
+  concussPanic: 0,
+  directDamage: 0,
+});
+
+/** The seedlet blast profile; Chaos 2 ("Wide burst") hits harder and reaches farther. */
+function seedletBlastRules(wide = false) {
+  return wide ? Object.freeze({ ...SEEDLET_PROFILE,
+    damage: SEED_RULES.seedletDamage * 1.15,
+    damageRadius: SEED_RULES.seedletRadius + 0.3,
+    knockbackRadius: SEED_RULES.seedletRadius + 0.3 }) : SEEDLET_PROFILE;
+}
 
 const finitePoint = (x, y, z) =>
   Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z);
@@ -303,7 +332,7 @@ export class ProjectileSystem {
       if (projectile.type === 'pulse' && projectile.chaosLevel >= 1 && !projectile.child) this._pull(projectile, dt, ctx);
       const flakFrom = projectile.flak ? [projectile.x, projectile.y, projectile.z] : null;
       if (projectile.type === 'rocket') this._flyRocket(projectile, stepSeconds * substeps, ctx);
-      else if (projectile.type === 'mgl') this._flyMgl(projectile, stepSeconds, substeps, ctx);
+      else if (projectile.type === 'seed') this._flySeed(projectile, stepSeconds, substeps, ctx);
       else if (projectile.type === 'bolt') this._flyBolt(projectile, stepSeconds * substeps, ctx);
       else if (projectile.type === 'glaive') this._flyGlaive(projectile, stepSeconds * substeps, ctx);
       else if (projectile.type === 'bubble') this._flyBubble(projectile, stepSeconds * substeps, ctx);
@@ -511,39 +540,101 @@ export class ProjectileSystem {
     return false;
   }
 
-  _flyMgl(projectile, stepSeconds, substeps, ctx) {
-    if (projectile.explodeAt <= ctx.now) return this.explode(projectile, ctx);
-    const armed = ctx.now >= projectile.armedAt;
+  /**
+   * One DANDELION pod or seedlet on the shared seed integrator. Unarmed, both
+   * bank off solid faces harmlessly. Armed, a body, hull or solid contact ends
+   * the carrier in a burst (no blast of its own) and a seedlet in its blast.
+   */
+  _flySeed(projectile, stepSeconds, substeps, ctx) {
+    if (projectile.explodeAt <= ctx.now) return projectile.child ? this.explode(projectile, ctx) : this._burstSeed(projectile, ctx);
     for (let i = 0; i < substeps; i++) {
       const from = { x: projectile.x, y: projectile.y, z: projectile.z };
       const before = projectile.bouncesLeft;
+      projectile.armed = ctx.now >= (projectile.armedAt ?? Infinity);
       if (projectile.hullProbe) projectile.hullProbe.first = null;
-      stepMgl(projectile, stepSeconds, projectile.raycast);
-      if (projectile.bouncesLeft !== before) {
+      stepSeed(projectile, stepSeconds, projectile.raycast);
+      if (projectile.bouncesLeft !== before || projectile.bounced) {
         ctx.pushEvent(evProjectileUpdate(projectile.id,
           [projectile.x, projectile.y, projectile.z],
           [projectile.vx, projectile.vy, projectile.vz], projectile.bouncesLeft));
       }
-      // An unarmed round skips off a hull like any face; an armed one
-      // detonates on it as a direct hit, exactly like on an armed body contact.
-      const hull = armed ? projectile.hullProbe?.first : null;
-      if (!armed) continue;
-      const contact = this._sweepVictim(from, projectile, MGL_RULES.radius, ctx, projectile);
+      if (!projectile.armed) continue;
+      // An unarmed pod skips off a hull like any face; an armed one bursts on
+      // it, exactly like on an armed body contact. A seedlet blasts instead.
+      const detonate = () => projectile.child ? this.explode(projectile, ctx) : this._burstSeed(projectile, ctx);
+      const hull = projectile.hullProbe?.first;
+      const contact = this._sweepVictim(from, projectile, SEED_RULES.radius, ctx, projectile);
       const reach = point => Math.hypot(point[0] - from.x, point[1] - from.y, point[2] - from.z);
       if (contact && !(hull && reach(hull.point) < reach([contact.x, contact.y, contact.z]))) {
         projectile.x = contact.x; projectile.y = contact.y; projectile.z = contact.z;
         projectile.directVictim = contact.victim;
-        return this.explode(projectile, ctx);
+        return detonate();
       }
       if (hull) {
         [projectile.x, projectile.y, projectile.z] = hull.point;
         projectile.directVehicleId = hull.live ? hull.id : null;
         projectile.directPoint = [...hull.point];
-        return this.explode(projectile, ctx);
+        return detonate();
       }
-      if (projectile.hitSolid) return this.explode(projectile, ctx);
+      if (projectile.hitSolid) return detonate();
     }
     return false;
+  }
+
+  /**
+   * The carrier bursts: an explode event with no blast of its own (the
+   * cluster-fuse pattern), then `seedletCount` seedlets fan around the
+   * carrier's velocity on one shared salvo, staggered fuses. A carrier with
+   * a burstHook (the titanfall seed pod) hands the burst to that hook instead
+   * of spawning children.
+   */
+  _burstSeed(carrier, ctx) {
+    if (!this.active.delete(carrier.id)) return false;
+    const origin = [carrier.x, carrier.y, carrier.z];
+    const owner = carrier.owner || ctx.entities?.get?.(carrier.ownerId) || null;
+    const burst = evProjectileExplode(owner?.id ?? carrier.ownerId, carrier.id,
+      carrier.eventType || carrier.type, origin, SEED_RULES.seedletRadius);
+    burst.burst = 1;
+    if (carrier.vehicleWeapon) burst.vehicleWeapon = carrier.vehicleWeapon;
+    if (carrier.tf) burst.tf = carrier.tf;
+    ctx.pushEvent(burst);
+    if (carrier.burstHook) return carrier.burstHook(this, carrier, ctx);
+    if (!owner || (typeof ctx.canAffectWorld === 'function' && !ctx.canAffectWorld())) return true;
+    const count = carrier.seedletCount ?? SEED_RULES.seedletCount;
+    const salvo = `seed:${carrier.id}`;
+    const rules = carrier.seedletBlastRules || seedletBlastRules((carrier.chaosLevel || 0) >= 2);
+    const speed = Math.hypot(carrier.vx, carrier.vy, carrier.vz);
+    const dir = speed > 0.1 ? [carrier.vx / speed, carrier.vy / speed, carrier.vz / speed] : [0, 0, -1];
+    const ref = Math.abs(dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+    const uRaw = [dir[1] * ref[2] - dir[2] * ref[1], dir[2] * ref[0] - dir[0] * ref[2], dir[0] * ref[1] - dir[1] * ref[0]];
+    const uLen = Math.hypot(...uRaw) || 1, u = uRaw.map(n => n / uLen);
+    const v = [dir[1] * u[2] - dir[2] * u[1], dir[2] * u[0] - dir[0] * u[2], dir[0] * u[1] - dir[1] * u[0]];
+    for (let i = 0; i < count && this._hasRoom(true); i++) {
+      const angle = i / count * Math.PI * 2;
+      const spread = SEED_RULES.seedletSpreadSpeed;
+      const velocity = [
+        dir[0] * speed * 0.45 + (u[0] * Math.cos(angle) + v[0] * Math.sin(angle)) * spread,
+        dir[1] * speed * 0.45 + (u[1] * Math.cos(angle) + v[1] * Math.sin(angle)) * spread + 2,
+        dir[2] * speed * 0.45 + (u[2] * Math.cos(angle) + v[2] * Math.sin(angle)) * spread];
+      const id = `s${this._nextId++}`;
+      const child = {
+        id, type: 'seed', child: true, salvo,
+        ownerId: carrier.ownerId, owner, vehicleId: carrier.vehicleId ?? null,
+        x: origin[0], y: origin[1], z: origin[2],
+        vx: velocity[0], vy: velocity[1], vz: velocity[2],
+        bouncesLeft: 0, armed: false, radius: SEED_RULES.radius,
+        launchedAt: ctx.now, armedAt: ctx.now + SEED_RULES.seedletArmMs,
+        explodeAt: ctx.now + SEED_RULES.seedletFuseMs + i * SEED_RULES.seedletStaggerMs,
+        blastRules: rules, chaosLevel: carrier.chaosLevel || 0, chaosHoming: false,
+        hit: null, hitSolid: false, directVictim: null, stuck: false, chained: false,
+        hullProbe: carrier.hullProbe, raycast: carrier.raycast,
+      };
+      this.active.set(id, child);
+      ctx.pushEvent(Object.assign(evProjectileLaunch(child.ownerId, id, 'seed',
+        [child.x, child.y, child.z], [child.vx, child.vy, child.vz], child.explodeAt - ctx.now, 0),
+        { arm: SEED_RULES.seedletArmMs, chaos: child.chaosLevel || 0, child: true }));
+    }
+    return true;
   }
 
   /**
@@ -1389,38 +1480,36 @@ export class ProjectileSystem {
     return false;
   }
 
-  /** Launch one armed-timed bouncing 40 mm round from the SKIPJACK. */
-  launchMgl(player, ctx, dir) {
+  /** Launch one bank-then-burst seed pod from the DANDELION. */
+  launchSeed(player, ctx, dir) {
     if (!this._hasRoom()) return null;
-    const launch = mglLaunch({
+    const launch = seedLaunch({
       x: player.eyeX ?? player.x, y: player.eyeY, z: player.eyeZ ?? player.z, dir,
     });
-    const id = `m${this._nextId++}`;
+    const id = `s${this._nextId++}`;
     const projectile = {
       ...launch,
       id,
       ownerId: String(player.id),
       owner: player,
       launchedAt: ctx.now,
-      armedAt: ctx.now + MGL_RULES.armMs,
-      explodeAt: ctx.now + MGL_RULES.fuseMs,
+      armedAt: ctx.now + SEED_RULES.armMs,
+      explodeAt: ctx.now + SEED_RULES.fuseMs,
       directVictim: null,
       vehicleId: player.vehicleId ?? null,
     };
     projectile.hullProbe = { ignoreId: projectile.vehicleId, hull: null };
     projectile.raycast = hullRaycast(ctx, projectile.hullProbe);
     this._configureChaos(projectile);
-    if (projectile.chaosLevel >= 1) projectile.bouncesLeft += 2;
-    if (projectile.chaosLevel >= 2) projectile.blastRules = {
-      ...PROJECTILE_RULES.mgl,
-      damage: MGL_RULES.splashDamage * 1.1,
-      damageRadius: MGL_RULES.damageRadius + 0.3,
-    };
+    // Chaos 1 "Extra seed" bursts one more seedlet; Chaos 2 "Wide burst"
+    // widens every seedlet's blast (stored for the burst's children).
+    projectile.seedletCount = SEED_RULES.seedletCount + (projectile.chaosLevel >= 1 ? 1 : 0);
+    projectile.seedletBlastRules = seedletBlastRules(projectile.chaosLevel >= 2);
     this.active.set(id, projectile);
     ctx.pushEvent(Object.assign(evProjectileLaunch(
-      player.id, id, 'mgl', [projectile.x, projectile.y, projectile.z],
-      [projectile.vx, projectile.vy, projectile.vz], MGL_RULES.fuseMs, projectile.bouncesLeft,
-    ), { arm: MGL_RULES.armMs, chaos: projectile.chaosLevel || 0 }));
+      player.id, id, 'seed', [projectile.x, projectile.y, projectile.z],
+      [projectile.vx, projectile.vy, projectile.vz], SEED_RULES.fuseMs, projectile.bouncesLeft,
+    ), { arm: SEED_RULES.armMs, chaos: projectile.chaosLevel || 0, seedlets: projectile.seedletCount }));
     return projectile;
   }
 
@@ -1588,7 +1677,7 @@ export class ProjectileSystem {
   _configureChaos(projectile) {
     if (projectile.child) return;
     const p = projectile.owner;
-    projectile.chaosLevel = chaosLevel(p, projectile.type === 'bolt' ? 'longarc' : projectile.type);
+    projectile.chaosLevel = chaosLevel(p, projectile.type === 'bolt' ? 'longarc' : projectile.type === 'seed' ? 'mgl' : projectile.type);
     if (projectile.type === 'bolt' && p?.chaosUpgrades && (projectile.chaosLevel > 0 || p.def.id !== 'longarc')) {
       projectile.chaosLevel = Math.max(1, projectile.chaosLevel);
       projectile.bouncesLeft = 8;
@@ -1700,6 +1789,8 @@ export class ProjectileSystem {
   explode(projectile, ctx) {
     if (projectile.type === 'bolt') return this._fizzleBolt(projectile, ctx);
     if (projectile.type === 'glaive') return this._endGlaive(projectile, ctx, 'expire');
+    // A seed carrier never blasts: fuse, chain or expiry all burst it instead.
+    if (projectile.type === 'seed' && !projectile.child) return this._burstSeed(projectile, ctx);
     if (!this.active.delete(projectile.id)) return false;
     const baseRules = PROJECTILE_RULES[projectile.type] || PROJECTILE_RULES.frag;
     const level = projectile.chaosLevel || 0;
@@ -1743,7 +1834,7 @@ export class ProjectileSystem {
     if (projectile.type === 'atmine' && !projectile.directVehicleId) this._atMineHull(projectile, ctx);
     const hitVictims = new Set();
     this._damagePlayers(owner, origin, rules, projectile, ctx, hitVictims);
-    if (ctx.grenadeDamage !== false || projectile.type === 'rocket' || projectile.type === 'mgl') {
+    if (ctx.grenadeDamage !== false || projectile.type === 'rocket' || projectile.type === 'seed') {
       // Hull classes come from the weapon (vehicle rounds), the Conquest rocket
       // profile, or the blast type; the zone follows the blast or impact point.
       const splashCls = projectile.hullCls ?? rules.splashCls ?? HULL_BLAST_CLASSES[projectile.type] ?? 'explosive';
@@ -1760,7 +1851,7 @@ export class ProjectileSystem {
           dir: projectile.directDir ?? null, weapon: projectile.weaponKey ?? projectile.type });
       }
     }
-    if (ctx.grenadeDamage !== false || projectile.type === 'rocket' || projectile.type === 'mgl'
+    if (ctx.grenadeDamage !== false || projectile.type === 'rocket' || projectile.type === 'seed'
       || projectile.type === 'pulse' || projectile.type === 'bubble') {
       suppressExplosion(owner, origin, rules.damageRadius, hitVictims, ctx);
     }
@@ -1786,7 +1877,7 @@ export class ProjectileSystem {
 
   _damagePlayers(owner, origin, rules, projectile, ctx, hitVictims = new Set()) {
     const damageEnabled = ctx.grenadeDamage !== false || projectile.type === 'rocket'
-      || projectile.type === 'mgl' || projectile.type === 'bubble';
+      || projectile.type === 'seed' || projectile.type === 'bubble';
     if (!damageEnabled && projectile.type !== 'pulse') return;
     // Damage rules key on the blast type; kill credit goes to the source weapon.
     const weaponKey = projectile.weaponKey || projectile.type;

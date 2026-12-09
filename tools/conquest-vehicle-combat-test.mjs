@@ -512,14 +512,17 @@ for (const type of VEHICLE_TYPE_IDS) {
     return { x: d[0] / l, y: d[1] / l, z: d[2] / l };
   };
   const fly = (projectile, ticks = 150) => { for (let i = 0; i < ticks && f.game.projectiles.active.has(projectile.id); i++) f.tick(); };
-  // An armed SKIPJACK round detonates on the jeep's side as a direct hit.
+  // An armed DANDELION pod bursts on the jeep's side; its seedlets blast the hull.
   const jeep = f.vehicle('j'), side = VEHICLE_DEFS.jeep.collider.halfWidth;
-  const round = f.game.projectiles.launchMgl(shooter, ctx, aimAt(vehicleLocalPoint(jeep, side, 1.4, 0), [jeep.x + side + 10, jeep.z]));
-  assert(round, 'the MGL round launches');
+  const round = f.game.projectiles.launchSeed(shooter, ctx, aimAt(vehicleLocalPoint(jeep, side, 1.4, 0), [jeep.x + side + 10, jeep.z]));
+  assert(round, 'the DANDELION pod launches');
   fly(round);
-  const blast = f.events('projectileExplode').find(event => event.pid === round.id);
-  assert(blast && Math.abs(blast.x - (jeep.x + side)) < 0.5, `the round explodes on the hull face, not behind it (${blast?.x})`);
-  assert(jeep.hp < VEHICLE_DEFS.jeep.hp, 'the direct MGL hit damages the jeep');
+  for (let i = 0; i < 240 && [...f.game.projectiles.active.values()].some(p => p.type === 'seed'); i++) f.tick();
+  const burst = f.events('projectileExplode').find(event => event.pid === round.id && event.burst);
+  assert(burst && Math.abs(burst.x - (jeep.x + side)) < 0.5, `the pod bursts on the hull face, not behind it (${burst?.x})`);
+  const seedChildren = f.events('projectileLaunch').filter(event => event.type === 'seed' && event.child);
+  assert(seedChildren.length >= 3, `the burst throws seedlets at the hull (got ${seedChildren.length})`);
+  assert(jeep.hp < VEHICLE_DEFS.jeep.hp, 'seedlet blasts damage the jeep');
   // A LONGARC bolt stops at the tank's face: the body behind the hull is covered.
   const tank = f.vehicle('t'), tankSide = VEHICLE_DEFS.tank.collider.halfWidth;
   Object.assign(behind, { x: tank.x - tankSide - 1.2, y: 1, z: tank.z, hp: 100, grounded: true });

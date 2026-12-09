@@ -60,10 +60,10 @@ export async function runWeaponWheelContracts(ok) {
       // The sixteenth free weapon sits behind the gadget block: wheel index 15, wire slot 20.
       && entries[15].id === 'doppler' && entries[15].slot === WEAPON_IDS.indexOf('doppler') && entries[15].key === '[WHEEL]'
       && entries[9].key === '[0]' && entries[9].ammo === '∞'
-      && entries[14].id === 'mgl' && entries[14].name === 'GL-3 SKIPJACK'
+      && entries[14].id === 'mgl' && entries[14].name === 'SP-9 DANDELION'
       && entries[14].key === '[WHEEL]' && entries[14].ammo === '—' && !entries[14].owned
       && !entries[0].owned && entries[5].owned,
-    'wheel appends SKIPJACK without changing legacy numeric slots and uses authoritative ownership');
+    'wheel appends DANDELION without changing legacy numeric slots and uses authoritative ownership');
   controller.openWheel();
   controller.commit(0);
   controller.openWheel();

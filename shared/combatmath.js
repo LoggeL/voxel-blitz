@@ -78,7 +78,7 @@ export const CONDITION_RULES = Object.freeze({
  * @property {object} handling      ergonomics, sway amplitude/rate, vertical/horizontal recoil
  * @property {string} sfx           bank key for the audio engine
  * @property {{reach:number,coneDeg:number,backstabMult:number,backstabDot:number}} [melee] melee profile: swing hits enemies within `reach` meters inside a `coneDeg` arc; damage multiplies by `backstabMult` when the swing direction aligns with the victim's facing beyond `backstabDot`
- * @property {'rocket'|'bolt'|'glaive'|'bubble'|'mgl'|'stinger'|'archer'|'thunderbolt'} [projectile]  when set, the shot launches an authoritative projectile instead of firing hitscan rays
+ * @property {'rocket'|'bolt'|'glaive'|'bubble'|'seed'|'stinger'|'archer'|'thunderbolt'} [projectile]  when set, the shot launches an authoritative projectile instead of firing hitscan rays
  * @property {{ms:number,holdMaxMs:number,minDamageMult:number,damageExponent?:number,fullOnly?:boolean,retainMs?:number,decayMs?:number}} [charge]  charge-fire profile;
  *                              `fullOnly` shots leave only at a full charge (`chargeReleaseFires`)
  * @property {number} [hullDamage] hitscan damage a hull takes instead of `damage` (before armour)
@@ -409,31 +409,27 @@ export const WEAPONS = {
     },
   },
   mgl: {
-    // GL-3 SKIPJACK: three rapid arcing rounds, with a brief safe arm, four surface
-    // bounces, body-contact detonation and a timed airburst. Blast caps at 64 scaled
-    // damage, so landing a round still takes aim and a follow-up.
-    // One round rides in the closed chamber; the flank cassette displays the
-    // remaining rounds. An empty swap brings in three and chambers the top one;
-    // a tactical swap keeps its chambered round and skips the charging stroke.
-    // The starting load and two spare cassettes total nine rounds per life.
-    id: 'mgl', name: 'GL-3 SKIPJACK', mode: 'semi',
-    weightKg: 5.6,
-    rpm: 115, magSize: 3, spareMags: 2, chamber: 1,
-    damage: [80, 80, 19], falloffStart: 18, // display only: direct damage is the full base blast plus its bonus
+    // SP-9 DANDELION: a lobbed seed pod banks off surfaces while unarmed, then
+    // bursts on armed contact (or at its fuse) into five seedlets. The carrier
+    // itself never blasts; each seedlet carries the damage.
+    id: 'mgl', name: 'SP-9 DANDELION', mode: 'semi',
+    weightKg: 6.4,
+    rpm: 130, magSize: 4, spareMags: 3,
+    damage: [34, 34, 12], falloffStart: 14,
     headMult: 1, pellets: 1, penetration: 0,
-    spreadDeg: { hip: 1.0, ads: 0.18 }, bloomDeg: 0.35, bloomMaxDeg: 1.8,
-    bloomRecover: 4.2, moveSpreadDeg: 1.6,
-    crouchSpreadMult: 0.78,
+    spreadDeg: { hip: 2.2, ads: 0.9 }, bloomDeg: 0.3, bloomMaxDeg: 1.4,
+    bloomRecover: 4.5, moveSpreadDeg: 2.0,
+    crouchSpreadMult: 0.8,
     recoil: {
-      pitch: 2.3, pitchRamp: 0, maxPitchRamp: 0,
-      yaw: 0.62, yawPattern: [-0.45, 0.38, 0.58, -0.3],
-      jitter: 0.08, resetMs: 950, adsMult: 0.72, recovery: 0.62,
+      pitch: 3.1, pitchRamp: 0, maxPitchRamp: 0,
+      yaw: 0.7, yawPattern: [-0.45, 0.38, 0.58, -0.3],
+      jitter: 0.1, resetMs: 1000, adsMult: 0.75, recovery: 0.6,
     },
-    adsFov: 58, zoom: 1.25, adsTime: 0.2,
-    reloadTime: 2.8, tacTime: 2.3, deployTime: 0.58,
+    adsFov: 60, zoom: 1.2, adsTime: 0.24,
+    reloadTime: 2.6, tacTime: 2.1, deployTime: 0.62,
     tracer: null,
-    sfx: 'mgl',
-    projectile: 'mgl',
+    sfx: 'seed',
+    projectile: 'seed',
   },
   stinger: {
     // AX-9 STINGER: Conquest Engineer anti-air gadget. Aim down the sights at an
@@ -735,8 +731,7 @@ export function reloadPlan(def, mag, reserve = Infinity, panic01 = 0) {
     return {
       staged: false,
       chambered,
-      rounds: def.id === 'mgl' ? def.magSize
-        : chamber > 0 && !chambered ? def.magSize - chamber : def.magSize,
+      rounds: chamber > 0 && !chambered ? def.magSize - chamber : def.magSize,
       seconds: (inMag > 0 ? def.tacTime : def.reloadTime) * scale,
       startSeconds: 0,
       perRoundSeconds: 0,

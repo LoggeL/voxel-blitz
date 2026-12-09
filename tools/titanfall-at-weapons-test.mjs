@@ -3,7 +3,7 @@
 // (titans only, only in titanfall; phase and electric smoke break it), the CR-6
 // LONGBOW full-charge rule, every AT weapon needs ≥ 20 s of continuous fire to
 // doom an Atlas with its drop shield, THUNDERBOLT zaps (≤ 3 targets per pulse,
-// each once) and its DPS through a 5-pilot cluster, the magnetic SKIPJACK, the
+// each once) and its DPS through a 5-pilot cluster, the magnetic DANDELION seed pod, the
 // KRABER one-shot, the loadout fill (mag/reserve, owned list) and the bastion
 // lists without gadgetOnly ids. Node only, headless, no audio.
 import assert from 'node:assert/strict';
@@ -280,7 +280,7 @@ for (const [id, distance, options, side = 'front'] of [['chargerifle', 30, {}], 
   const archer = hit('archer', 30);
   near(archer, PILOT_AT_RULES.archer.titanDamage, 1e-6, `archer: ${PILOT_AT_RULES.archer.titanDamage} to the titan front`);
   const mgl = hit('mgl', 16, { aimUp: 1.2 });
-  near(mgl, PILOT_AT_RULES.mgl.titanDamage, 1e-6, 'skipjack: 70 at to a titan (direct)');
+  near(mgl, PILOT_AT_RULES.seed.titanDamage, 1e-6, 'dandelion: 70 at to a titan (direct)');
   const kraber = hit('kraber', 40, { ads: true });
   near(kraber, 40, 1e-6, 'kraber: 40 to a titan');
   const orb = hit('thunderbolt', 20);
@@ -440,7 +440,7 @@ for (const [id, distance, options, side = 'front'] of [['chargerifle', 30, {}], 
   f.engine.stop();
 }
 
-/* ================================================================ magnetic skipjack */
+/* ================================================================ magnetic dandelion pod */
 {
   const f = arena([['a1', 'alpha'], ['b1', 'bravo']]);
   const v = pilotedAtlas(f, 110.5, 73.5);
@@ -452,7 +452,7 @@ for (const [id, distance, options, side = 'front'] of [['chargerifle', 30, {}], 
   const aside = center(v); aside[2] += titanFrame(v).hw + 3.2; aside[1] += 1.2;
   for (let i = 0; i < 2; i++) { hold(a1, v); aimAt(b1, aside, { wantFire: i === 0 }); f.step(1); }
   for (let i = 0; i < ticks(2.5); i++) { hold(a1, v); f.step(1); }
-  near(before - total(v), PILOT_AT_RULES.mgl.titanDamage, 1e-6, 'a near miss within 4 m is pulled onto the titan (70)');
+  near(before - total(v), PILOT_AT_RULES.seed.titanDamage, 1e-6, 'a near miss within 4 m is pulled onto the titan (70)');
   ok(f.events.slice(events).some(e => e.kind === 'projectileUpdate'), 'magnetised flight streams updates');
   f.engine.stop();
 }

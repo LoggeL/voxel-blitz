@@ -44,7 +44,7 @@
   --w-knife:    #b9c6cf;
   --w-glaive:   #ff3fd0;
   --w-bubble:   #9fe9ff;
-  --w-mgl:      #d3ba58;
+  --w-mgl:      #b78cff;
   --w-doppler:  #39cfc0;
   --w-selvedge: #ffab70;
   --w-stinger:  #9cff6b;
@@ -2256,7 +2256,7 @@ h1.vb-title::after {
 .vb-weapon-art[data-weapon-id='flamethrower'] { --vb-weapon-art-scale: 0.73; }
 .vb-weapon-art[data-weapon-id='glaive'] { --vb-weapon-art-scale: 0.76; }
 .vb-weapon-art[data-weapon-id='bubble'] { --vb-weapon-art-scale: 0.98; }
-.vb-weapon-art[data-weapon-id='mgl'] { --vb-weapon-art-scale: 0.74; }
+.vb-weapon-art[data-weapon-id='mgl'] { --vb-weapon-art-scale: 0.8; }
 
 /* Grenade Ready Card, readied tag, aim reticle and pouch: styles/grenade-pouch.css. */
 

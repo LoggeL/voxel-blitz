@@ -80,7 +80,7 @@ Experiments include Tesla chain hits, shotgun bowling bolts, wall-piercing explo
 sniper rounds, rocket-fed LMG salvos, revolver pinball rings, eight-bounce LONGARC
 multiball with explosive bumpers, homing cluster rockets, tunnel rails, pickaxe
 shockwaves, frag offspring, long-wire claymores, vacuum-to-launch pulse bombs and the
-SKIPJACK's longer skips, wider bursts and spare chamber. SELVEDGE upgrades keep its first pin in place longer, extend the span, and widen the pulse.
+DANDELION's extra seedlet, wider bursts and spare pod. SELVEDGE upgrades keep its first pin in place longer, extend the span, and widen the pulse.
 The shop describes all 66 stages before purchase, with artwork for every weapon and
 grenade. Cluster children cannot reproduce;
 rooms cap live projectiles at 192 and clients retain at most 96 blast visuals.

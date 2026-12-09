@@ -15,7 +15,7 @@ import { WEAPONS } from '../../../shared/combatmath.js';
 import { rocketLaunch } from '../../../shared/rocket-rules.js';
 import { GLAIVE_RULES, glaiveLaunch } from '../../../shared/glaive-rules.js';
 import { bubbleLaunch } from '../../../shared/bubble-rules.js';
-import { MGL_RULES, mglLaunch } from '../../../shared/mgl-rules.js';
+import { SEED_RULES, seedLaunch } from '../../../shared/seed-rules.js';
 
 export { blockSoundFor, bulletSurfaceFor };
 
@@ -44,7 +44,7 @@ const BLAST_PARTICLES = Object.freeze({
   pulse: Object.freeze({ count: 26, tint: 0x9ff4ff, speed: 11, size: 1.2, life: 0.45, shake: 0.7, reach: 24 }),
   rocket: Object.freeze({ count: 52, tint: 0xffb347, speed: 10.5, size: 1.8, life: 0.85, shake: 1.15, reach: 32 }),
   atmine: Object.freeze({ count: 50, tint: 0xffb347, speed: 10, size: 1.8, life: 0.85, shake: 1.2, reach: 32 }),
-  mgl: Object.freeze({ count: 34, tint: 0xffa443, speed: 9.2, size: 1.3, life: 0.62, shake: 0.72, reach: 24 }),
+  seed: Object.freeze({ count: 26, tint: 0xb78cff, speed: 8, size: 1.1, life: 0.5, shake: 0.5, reach: 20 }),
   // Tank shells: VehicleFx adds the ground shock ring and its own camera shake.
   shell: Object.freeze({ count: 46, tint: 0xffc070, speed: 12, size: 1.7, life: 0.7, shake: 0.9, reach: 30 }),
   bolt: Object.freeze({ count: 10, tint: 0x7dfcff, speed: 5.5, size: 1.0, life: 0.4, shake: 0.18, reach: 14 }),
@@ -124,7 +124,7 @@ export class Effects {
       onBounce: (x, y, z, type, contact) => {
         // RIPTIDE wall contact: bright sparks plus a stone chip off the bitten face.
         if (type === 'glaive') this._glaiveSparks(x, y, z, contact);
-        if (type === 'mgl') this._mglSparks(x, y, z, contact);
+        if (type === 'seed') this._seedSparks(x, y, z, contact);
         if (typeof onBounce === 'function') onBounce(x, y, z, type, contact);
       },
       onGlaiveFlip: (disc, reason) => {
@@ -232,21 +232,21 @@ export class Effects {
         v: [launch.vx, launch.vy, launch.vz],
         charge: launch.charge,
       }, { local: true });
-    } else if (options.local && definition?.projectile === 'mgl' && Array.isArray(event.o)) {
+    } else if (options.local && definition?.projectile === 'seed' && Array.isArray(event.o)) {
       const dir = event.spread || event.d;
       const direction = Array.isArray(dir)
         ? { x: dir[0], y: dir[1], z: dir[2] }
         : dir;
       const aim = Array.isArray(event.d) ? { x: event.d[0], y: event.d[1], z: event.d[2] }
         : direction || { x: 0, y: 0, z: -1 };
-      const launch = mglLaunch({ x: event.o[0] - aim.x * 0.25,
+      const launch = seedLaunch({ x: event.o[0] - aim.x * 0.25,
         y: event.o[1] + 0.15 - aim.y * 0.25, z: event.o[2] - aim.z * 0.25, dir: direction });
       this.projectiles.launch({
-        type: 'mgl',
+        type: 'seed',
         o: [launch.x, launch.y, launch.z],
         v: [launch.vx, launch.vy, launch.vz],
         bn: launch.bouncesLeft,
-        arm: MGL_RULES.armMs,
+        arm: SEED_RULES.armMs,
       }, { local: true });
     }
   }
@@ -259,14 +259,14 @@ export class Effects {
       { speed: 0.4, gravity: -2.5, size: 1.1, life: 0.8, softness: true });
   }
 
-  /** Hot metal and grit leave the real contact face when a shell skips. */
-  _mglSparks(x, y, z, contact) {
+  /** Violet sparks leave the real contact face when a pod banks off it unarmed. */
+  _seedSparks(x, y, z, contact) {
     const nx = contact?.nx || 0, ny = contact?.ny || 0, nz = contact?.nz || 0;
     const outward = [nx, ny, nz];
     const count = ny > 0.5 ? 12 : 9;
     this.impacts.spawnParticles(x + nx * 0.04, y + ny * 0.04, z + nz * 0.04,
-      count, 0xffa23a, { speed: 5.8, gravity: 14, size: 0.8, life: 0.32, sparks: true, outward });
-    this.impacts.spawnParticles(x, y, z, 4, 0xffe2a2,
+      count, 0xa678ff, { speed: 5.8, gravity: 14, size: 0.8, life: 0.32, sparks: true, outward });
+    this.impacts.spawnParticles(x, y, z, 4, 0xe6d7ff,
       { speed: 3.7, gravity: 12, size: 0.65, life: 0.2, sparks: true, outward });
   }
 
@@ -439,6 +439,13 @@ export class Effects {
     this.projectiles.explode(event);
     // Smoke, a spent Leadwall pellet and a Recon MOTION SENSOR settling throw no blast.
     if (event?.type === 'smoke' || event?.type === 'sensor' || (event?.type === 'leadwall' && !(Number(event.radius) > 0))) return;
+    if (event?.burst) {
+      // A seed carrier bursting into seedlets: a small violet puff only (the
+      // cluster precedent) — no full blast particles and no shake.
+      this.impacts.spawnParticles(Number(event.x), Number(event.y), Number(event.z),
+        10, 0xb78cff, { speed: 3.5, gravity: 4, size: 1.1, life: 0.4, sparks: true });
+      return;
+    }
     const style = BLAST_PARTICLES[event?.type] || BLAST_PARTICLES.frag;
     this.impacts.spawnParticles(
       Number(event.x), Number(event.y), Number(event.z),
@@ -461,10 +468,10 @@ export class Effects {
         26, 0x6e5136,
         { speed: 5.2, gravity: 17, size: 2.3, life: 1.15, softness: true },
       );
-    } else if (event?.type === 'mgl') {
-      // Compact fragments sit between the hot flash and the rising smoke.
+    } else if (event?.type === 'seed') {
+      // Violet-grey seedlet fragments sit between the flash and the rising smoke.
       this.impacts.spawnParticles(Number(event.x), Number(event.y), Number(event.z),
-        12, 0x51545a, { speed: 5.5, gravity: 18, size: 0.9, life: 0.65, blocky: true });
+        12, 0x7a6a94, { speed: 5.5, gravity: 18, size: 0.9, life: 0.65, blocky: true });
     }
     const position = this.camera?.position;
     if (position) {

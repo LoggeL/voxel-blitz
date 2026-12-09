@@ -23,7 +23,7 @@ for (const weapon of MASTERY_WEAPON_IDS) if (!WEAPON_IDS.includes(weapon) || WEA
   throw new Error(`Mastery weapon ${weapon} must be a free-pick weapon`);
 export const MASTERY_BADGES = Object.freeze({ rifle: 'RAPTOR', smg: 'HORNET', shotgun: 'M-DOCK', sniper: 'LONGSHOT', lmg: 'BASTION',
   revolver: 'IRONCLAD', longarc: 'LONGARC', rocket: 'HAVOC', lance: 'VOLTLANCE', knife: 'PICK',
-  minigun: 'FURNACE', flamethrower: 'FIRESTORM', glaive: 'RIPTIDE', bubble: 'SUDSBLASTER', mgl: 'SKIPJACK',
+  minigun: 'FURNACE', flamethrower: 'FIRESTORM', glaive: 'RIPTIDE', bubble: 'SUDSBLASTER', mgl: 'DANDELION',
   doppler: 'DOPPLER', selvedge: 'SELVEDGE' });
 
 const count = value => Number.isSafeInteger(value) && value > 0 ? value : 0;

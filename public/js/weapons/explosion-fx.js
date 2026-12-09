@@ -17,6 +17,7 @@ const ATLAS_CELLS = 2; // 2 x 2 puff variants
 
 const FIRE_HOT = Object.freeze([1, 1, 1]);
 const FIRE_OILY = Object.freeze([1, 0.82, 0.62]);
+const FIRE_VIOLET = Object.freeze([0.38, 0.09, 2.3]);
 
 /**
  * Blast presentation per projectile type. `color/grow/life/ring/ringColor/wireframe`
@@ -86,12 +87,15 @@ export const BLAST_STYLE = Object.freeze({
     light: Object.freeze({ color: 0xffa040, range: 22, intensity: 30, life: 0.8 }),
     scorch: 5,
   }),
-  mgl: Object.freeze({
-    color: 0xffe2a2, grow: 0.5, life: 0.38, ring: true, ringColor: 0xff8a2c,
-    ringPeak: 0.65, flash: 3.1, flashLife: 0.095,
-    fire: Object.freeze({ count: 9, size: 1.35, speed: 6.4, life: 0.52, tint: FIRE_HOT }),
-    smoke: Object.freeze({ count: 11, size: 1.35, speed: 2.8, life: 1.8, shade: 0.15 }),
-    light: Object.freeze({ color: 0xff9b43, range: 7, intensity: 15, life: 0.42 }),
+  // Seedlet blast: the sprite shader's fire ramp is orange by construction and
+  // the style tint multiplies it per channel, so FIRE_VIOLET crushes green and
+  // boosts blue hard to land on violet; the flash core is saturated violet too.
+  seed: Object.freeze({
+    color: 0xb78cff, grow: 0.35, life: 0.3, ring: true, ringColor: 0xa06bff,
+    ringPeak: 0.55, flash: 2.0, flashLife: 0.08,
+    fire: Object.freeze({ count: 7, size: 1.2, speed: 5.5, life: 0.45, tint: FIRE_VIOLET }),
+    smoke: Object.freeze({ count: 8, size: 1.2, speed: 2.4, life: 1.5, shade: 0.2, tint: Object.freeze([0.6, 0.5, 1.2]) }),
+    light: Object.freeze({ color: 0xa678ff, range: 6, intensity: 12, life: 0.35 }),
     scorch: 0,
   }),
   // Titanfall AT rounds (WP4). ARCHER: a rocket blast with a cyan shock ring.
@@ -563,7 +567,8 @@ export class ExplosionFX {
       p.spin = (this._rand() - 0.5) * 0.8;
       p.cell = Math.floor(this._rand() * 4);
       const shade = smoke.shade * ambient * (0.85 + this._rand() * 0.3);
-      p.r = shade; p.g = shade * 0.97; p.b = shade * 0.93;
+      const tint = smoke.tint;
+      p.r = shade * (tint ? tint[0] : 1); p.g = shade * (tint ? tint[1] : 0.97); p.b = shade * (tint ? tint[2] : 0.93);
       p.opacity = (0.5 + this._rand() * 0.2) * density;
       p.drag = 2.1;
       p.rise = 0.45;

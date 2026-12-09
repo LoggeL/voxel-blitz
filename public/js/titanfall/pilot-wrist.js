@@ -52,7 +52,7 @@ export const PILOT_WRIST = Object.freeze({
   cuffAlong: 0.01,      // portrait fallback: the slab right at the cuff
   handAlong: -0.05,     // last portrait fallback: over the back of the hand (gauntlet), past the wrist joint
   touchFloor: -0.53,    // portrait touch: lowest NDC y of the glass (the button cluster starts below)
-  // Per-weapon seat [wide, portrait] (m along the screen x): the SKIPJACK's launcher body hides the support
+  // Per-weapon seat [wide, portrait] (m along the screen x): the DANDELION's launcher body hides the support
   // forearm, the slab moves off it to the left (further on a portrait screen, where the body fills the middle);
   // the ARCHER and THUNDERBOLT bodies cover the right half of the portrait back-of-hand seat, the LMG's bipod
   // stub the right cell.

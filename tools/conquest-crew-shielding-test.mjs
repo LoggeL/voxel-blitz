@@ -178,7 +178,7 @@ for (const type of ['jeep', 'tank']) {
 // seats stay protected from direct splash; exposed seats take the crew share.
 // No seated body is ever moved by the impulse.
 for (const type of TYPES) {
-  for (const blast of ['frag', 'pulse', 'rocket', 'mgl', 'bubble']) {
+  for (const blast of ['frag', 'pulse', 'rocket', 'seed', 'bubble']) {
     const f = fixture(type);
     for (const p of f.crew) f.board(p);
     Object.assign(f.control, { x: 203, y: 1, z: 200 });

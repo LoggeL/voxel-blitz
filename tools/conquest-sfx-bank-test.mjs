@@ -211,7 +211,7 @@ try {
   check(() => assert.equal(conquestBlastGroup('shell', { radius: 5.5 }), 'cq.blast.he'));
   check(() => assert.equal(conquestBlastGroup('shell', { radius: 2.5 }), 'cq.blast.ap'));
   check(() => assert.equal(conquestBlastGroup('rocket', { vehicleWeapon: 'aaMissile' }), 'cq.blast.airburst'));
-  check(() => assert.equal(conquestBlastGroup('mgl', { vehicleWeapon: 'chinCannon' }), 'cq.blast.autocannon'));
+  check(() => assert.equal(conquestBlastGroup('seed', { vehicleWeapon: 'chinCannon' }), 'cq.blast.autocannon'));
   check(() => assert.equal(conquestBlastGroup('frag', { fluid: true }), 'cq.blast.water'));
   check(() => assert.equal(conquestBlastGroup('pulse', null), null, 'Chaos pulse keeps its own voice'));
   for (const [type, detail, group] of [['shell', { vehicleWeapon: 'tankHE', radius: 5.5 }, 'cq.blast.he'], ['frag', null, 'cq.blast.frag'],

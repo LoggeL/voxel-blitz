@@ -70,7 +70,7 @@ export const IRON_BRIDGE_RULES = Object.freeze({
   minReach: 1.5,
   supportDamage: Object.freeze({
     rocket: 100, guidedMissile: 100, towMissile: 100, tankAP: 65, tankHE: 120, jetBomb: 420,
-    helicopterRocket: 30, atmine: 150, limpet: 10, mgl: 25, frag: 15,
+    helicopterRocket: 30, atmine: 150, limpet: 10, seed: 25, frag: 15,
     // The Support's M-81 mortar (a plunging HE bomb with a small charge: 25
     // rounds, five magazines) and the mobile AA's 35 mm flak (a small fused
     // shell at 8 rounds/s: 250 hits, half a minute of fire on one support).

@@ -19,7 +19,7 @@ import { DOPPLER_BUFFER_S, dopplerPresentationFor } from './doppler-presentation
 import { BOB, DEPLOY, TIMERS } from './defs.js';
 import { FootstepCadence } from '../audio/footsteps.js';
 import { buildGun, disposeGunModels } from './assemble.js';
-import { WeaponActions, syncArcherAmmo, syncSkipjackAmmo } from './actions.js';
+import { WeaponActions, syncArcherAmmo, syncDandelionPods } from './actions.js';
 import { syncRocketAmmo } from './rocket-presentation.js';
 import { MaterialCache } from './kit.js';
 import { D2R, HIP, VM_FOV_BASE } from './models/common.js';
@@ -110,7 +110,7 @@ export class ViewmodelRig {
     this._selvedge = null;
     this._doppler = null;              // recoiling unit, sheaves and cartridge stack of the drawn SP-2
     this._dopplerState = null;         // {mag, magSize} from WeaponState
-    this._skipjackState = null;        // total chambered + cassette rounds from WeaponState
+    this._dandelionState = null;      // authoritative {mag, magSize} from WeaponState
     this._archerState = null;          // chambered missile count from WeaponState
     this._rocketState = null;          // chambered warhead count from WeaponState
     this._weaponDisplay = null;        // titanfall on-gun display model (weapon-display.js), else null
@@ -257,7 +257,7 @@ export class ViewmodelRig {
     this._selvedge?.reset();
     this._doppler = key === 'doppler' ? dopplerPresentationFor(next) : null;
     this._doppler?.reset(this._dopplerState?.mag, this._dopplerState?.magSize);
-    this._restoreSkipjack();
+    if (this._dandelionState) this.setDandelion(this._dandelionState);
     if (this._archerState) this.setArcher(this._archerState);
     if (this._rocketState) this.setRocket(this._rocketState);
     next.muzzleMarker.add(this._chargeOrb);
@@ -431,7 +431,6 @@ export class ViewmodelRig {
       cur.muzzleMarker.getWorldQuaternion(this._tmpQ);
       this.onMuzzleFlash(this._tmpV.clone(), this._tmpQ.clone());
     }
-    if (this._id === 'mgl') this._actions.beginSkipjackShot(cur, this._skipjackState?.mag);
     if (this._id === 'archer' && cur.extra.userData.archer?.round) {
       this.setArcher({ mag: Math.max(0,
         (this._archerState?.mag ?? cur.extra.userData.archer.authoritativeMag) - 1) });
@@ -518,20 +517,11 @@ export class ViewmodelRig {
     if (rocket) syncRocketAmmo(rocket, this._rocketState.mag);
   }
 
-  /** One round is already chambered; the cassette shows only the remaining rounds. */
-  setSkipjack(state) {
-    if (!state) {
-      this._skipjackState = null;
-      return;
-    }
-    if (!this._skipjackState) this._skipjackState = { mag: 0, magSize: 0 };
-    this._skipjackState.mag = state.mag;
-    this._skipjackState.magSize = state.magSize;
-    const skipjack = this._models.mgl?.extra.userData.skipjack;
-    if (!skipjack) return;
-    // A running transfer keeps its traveling shell visible until it seats;
-    // divergent authority cancels the transfer and restores the real count.
-    syncSkipjackAmmo(skipjack, state.mag);
+  /** Visible tube pods are the magazine count (there is no chambered round). */
+  setDandelion(state) {
+    this._dandelionState = state ? { mag: state.mag, magSize: state.magSize } : null;
+    const dandelion = this._models.mgl?.extra.userData.dandelion;
+    if (dandelion && state) syncDandelionPods(dandelion, state.mag);
   }
 
   /** SP-2 cartridge stack follows the accepted/predicted magazine. */
@@ -574,19 +564,6 @@ export class ViewmodelRig {
   /** Magazine, belt box, tube, stripper, or cylinder reload choreography. */
   reload(dur, type, stages = null, elapsed = 0) {
     if (!this._cur) return;
-    const skipjack = this._cur.extra.userData.skipjack;
-    if (skipjack) {
-      skipjack.shot = null;
-      syncSkipjackAmmo(skipjack, this._skipjackState?.mag);
-      // The slots still show the pre-swap reserve here; one round rides in the
-      // chamber. A tactical swap keeps it; an empty swap strips a fresh round.
-      const shown = skipjack.rounds.filter((round) => round.visible).length;
-      const magSize = Math.max(1, Math.floor(Number(this._skipjackState?.magSize) || WEAPONS.mgl.magSize));
-      const chambered = Math.floor(Number(this._skipjackState?.mag) || 0) > 0;
-      skipjack.reload = { shown,
-        fresh: Math.min(skipjack.rounds.length, magSize - (chambered ? 1 : 0)),
-        chambered, fullLoad: magSize };
-    }
     const started = this._actions.startReload(this._now - elapsed, dur, type, this._cur.T, stages,
       this._selvedge ? elapsed : 0);
     if (started && this._selvedge && elapsed > 0) {
@@ -621,18 +598,9 @@ export class ViewmodelRig {
     if (this._thunderbolt && this._thunderboltState) this._thunderboltState.reloading = false;
     const cancelled = this._actions.cancelReload(this._cur, { smooth: true });
     this._stinger?.reset({ ...this._stingerState, lockProgress: 0, reloading: false });
-    this._restoreSkipjack();
     if (this._archerState) this.setArcher(this._archerState);
     if (this._rocketState) this.setRocket(this._rocketState);
     return cancelled;
-  }
-
-  /** Drop a SKIPJACK swap plan and show the authoritative reserve again. */
-  _restoreSkipjack() {
-    const skipjack = this._models.mgl?.extra.userData.skipjack;
-    if (!skipjack) return;
-    skipjack.reload = null;
-    if (this._skipjackState) this.setSkipjack(this._skipjackState);
   }
 
   /**

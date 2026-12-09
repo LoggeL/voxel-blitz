@@ -2,7 +2,7 @@ import { startServer, stopServer } from '../lib/server-process.mjs';
 import { launchCdpSession } from '../lib/cdp-session.mjs';
 
 /** Render a textured runtime model into a transparent HUD icon. */
-// `side: 'left'` renders the left flank (e.g. SKIPJACK's cassette) and mirrors the
+// `side: 'left'` renders the left flank (e.g. a left tube magazine) and mirrors the
 // image so the muzzle still points right like every other HUD icon.
 export async function renderBlenderHud({ asset = null, weapon, width = 480, height = 240, side = 'right' } = {}) {
   if (!weapon || (!asset && weapon !== 'stinger')) throw new TypeError('renderBlenderHud requires an asset or the textured Stinger');

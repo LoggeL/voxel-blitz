@@ -21,7 +21,7 @@ export const CHAOS_UPGRADES = Object.freeze({
   flamethrower: ladder(['Three-alarm fire', 'Two extra travelling flame jets widen every burst.'], ['Backdraft', 'Every tenth burst also erupts in a forward shockwave.'], ['Dragon breath', 'Every twentieth burst also launches a rocket.']),
   glaive: ladder(['Third plate', 'Carry a third disc.'], ['Razor wake', 'Every wall contact and every catch emits a shockwave.'], ['Long tether', 'Discs fly out 27 metres and pierce 5 bodies.']),
   bubble: ladder(['Double bubble', 'Every trigger pull blows a free second bubble off to the side.'], ['Clingfilm', 'Bubbles that touch a wall or ceiling stick for 5 seconds as proximity mines.'], ['Foam party', 'Every pop scatters five mini bubbles.']),
-  mgl: ladder(['Long skip', 'Rounds can bounce two extra times.'], ['Wide burst', 'Blasts gain 10% damage and 0.3 metres of radius.'], ['Spare chamber', 'Carry one additional SKIPJACK round.']),
+  mgl: ladder(['Extra seed', 'Bursts scatter one extra seedlet.'], ['Wide burst', 'Seedlets gain 15% damage and 0.3 metres of radius.'], ['Spare chamber', 'Carry one additional DANDELION pod.']),
   doppler: ladder(['Triplet', 'Every pull fires a third round.'], ['Echo', 'Every pull is answered by two ricocheting bolts.'], ['Sonic boom', 'Every third pull detonates a forward shockwave.']),
   selvedge: ladder(
     ['Holdfast', `The first pin holds for ${HOLDFAST_MS / 1000} seconds.`],

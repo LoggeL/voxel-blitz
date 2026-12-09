@@ -11,7 +11,7 @@ import { MAP_IDS, isModeMapCompatible, mapForMode } from '../shared/modes.js';
 import { CHAOS_UPGRADES, CHAOS_START_CREDITS, CHAOS_KILL_CREDITS, chaosPurchaseId, parseChaosPurchase, chaosWeaponDef } from '../shared/chaos.js';
 import { chaosShot, chaosHit, chaosGlaiveContact } from '../server/sim/chaos-combat.js';
 import { MAX_ACTIVE_PROJECTILES, PRIMARY_PROJECTILE_RESERVE, ProjectileSystem } from '../server/sim/projectiles.js';
-import { MGL_RULES } from '../shared/mgl-rules.js';
+import { SEED_RULES } from '../shared/seed-rules.js';
 import { SelvedgeSystem } from '../server/sim/selvedge.js';
 
 const SECONDARY_PROJECTILE_CAP = MAX_ACTIVE_PROJECTILES - PRIMARY_PROJECTILE_RESERVE;
@@ -61,32 +61,53 @@ assert.equal(Object.values(CHAOS_UPGRADES).flat().length, 66);
   assert.equal(glaive(3).glaive.pierce, 5);
   assert.equal(glaive(3).glaive.speedOut, WEAPONS.glaive.glaive.speedOut);
 }
-// SKIPJACK ladder: longer bounces, a restrained blast bump, then one extra round.
+// DANDELION ladder: one extra seedlet, a wider seedlet blast, then one extra pod.
 {
   const mgl = (level) => chaosWeaponDef({ chaosUpgrades: { mgl: level } }, WEAPONS.mgl);
-  assert.equal(mgl(1).magSize, 3);
-  assert.equal(mgl(2).magSize, 3);
-  assert.equal(mgl(3).magSize, 4);
+  assert.equal(mgl(1).magSize, 4);
+  assert.equal(mgl(2).magSize, 4);
+  assert.equal(mgl(3).magSize, 5);
+  assert.deepEqual(CHAOS_UPGRADES.mgl.map((row) => row.name),
+    ['Extra seed', 'Wide burst', 'Spare chamber']);
   assert.deepEqual(CHAOS_UPGRADES.mgl.map((row) => row.price), [300, 600, 900]);
 }
 {
   const events = [], system = new ProjectileSystem();
-  const owner = { id: 'skipjack', x: 20, y: 10, z: 20, eyeY: 11.6, chaosUpgrades: {} };
+  const owner = { id: 'dandelion', x: 20, y: 10, z: 20, eyeY: 11.6, eyeX: 20, eyeZ: 20, chaosUpgrades: {} };
   const ctx = { now: 1000, entities: new Map([[owner.id, owner]]), pushEvent: (event) => events.push(event),
     solidAt: () => false, getBlock: () => 0 };
-  const roundAt = (level) => {
+  const burstAt = (level) => {
     owner.chaosUpgrades.mgl = level;
-    return system.launchMgl(owner, ctx, { x: 0, y: 0, z: -1 });
+    const carrier = system.launchSeed(owner, ctx, { x: 0, y: 0, z: -1 });
+    const launchEvent = events.at(-1);
+    ctx.now = carrier.explodeAt;
+    system.step(1 / 60, ctx);
+    const children = [...system.active.values()]
+      .filter((p) => p.child === true && p.salvo === `seed:${carrier.id}`);
+    return { carrier, launchEvent, children };
   };
-  assert.equal(roundAt(0).bouncesLeft, MGL_RULES.maxBounces);
-  assert.equal(roundAt(1).bouncesLeft, MGL_RULES.maxBounces + 2);
-  const enhanced = roundAt(2);
-  assert.equal(enhanced.blastRules.damage, MGL_RULES.splashDamage * 1.1);
-  assert.equal(enhanced.blastRules.damageRadius, MGL_RULES.damageRadius + 0.3);
-  assert.equal(enhanced.blastRules.terrainRadius, MGL_RULES.terrainRadius);
-  assert.equal(roundAt(3).blastRules.damageRadius, MGL_RULES.damageRadius + 0.3,
-    'later upgrades retain the blast improvement');
-  assert.equal(events.at(-1).bn, MGL_RULES.maxBounces + 2, 'the longer skip budget is published to clients');
+  // The pre-arm bank budget never changes; the ladder spends on the burst instead.
+  for (const level of [0, 1, 2, 3]) {
+    const { carrier, launchEvent } = burstAt(level);
+    assert.equal(carrier.bouncesLeft, SEED_RULES.preArmBounces);
+    assert.equal(launchEvent.type, 'seed');
+    assert.equal(launchEvent.bn, SEED_RULES.preArmBounces, 'the bank budget is published to clients');
+    assert.equal(launchEvent.seedlets, SEED_RULES.seedletCount + (level >= 1 ? 1 : 0),
+      'the burst size is published to clients');
+  }
+  assert.equal(burstAt(0).children.length, SEED_RULES.seedletCount);
+  assert.equal(burstAt(1).children.length, SEED_RULES.seedletCount + 1, 'Extra seed scatters one more seedlet');
+  const wide = burstAt(2);
+  assert.equal(wide.children.length, SEED_RULES.seedletCount + 1, 'Wide burst keeps the extra seedlet');
+  assert.equal(wide.carrier.seedletBlastRules.damage, SEED_RULES.seedletDamage * 1.15);
+  assert.equal(wide.carrier.seedletBlastRules.damageRadius, SEED_RULES.seedletRadius + 0.3);
+  assert.equal(wide.children[0].blastRules.damage, SEED_RULES.seedletDamage * 1.15,
+    'seedlets inherit the wide blast');
+  assert.equal(wide.children[0].blastRules.damageRadius, SEED_RULES.seedletRadius + 0.3);
+  assert.equal(wide.children[0].blastRules.terrainRadius, SEED_RULES.seedletTerrainRadius,
+    'the wide burst does not widen the crater');
+  assert.equal(burstAt(3).children[0].blastRules.damageRadius, SEED_RULES.seedletRadius + 0.3,
+    'later upgrades retain the wide seedlet blast');
 }
 for (const rows of Object.values(CHAOS_UPGRADES)) {
   assert.deepEqual(rows.map(r => r.price), [300, 600, 900]);
@@ -140,21 +161,22 @@ for (const [item, rows] of Object.entries(CHAOS_UPGRADES)) {
   assert.equal(buy(chaosPurchaseId(item, 3)), false, 'max tier cannot overflow');
 }
 assert.equal(buyer.mag[WEAPON_IDS.indexOf('mgl')], WEAPONS.mgl.magSize + 1,
-  'Spare chamber seats its fourth round when purchased');
+  'Spare chamber seats its extra pod when purchased');
 const boughtUpgrades = { ...buyer.chaosUpgrades }, creditsBeforeRespawn = buyer.credits;
 engine.killPlayer(buyer, buyer, 'rocket', false);
 engine.respawnPlayer(buyer);
 engine.mode.onPlayerRespawn(buyer);
 assert.deepEqual(buyer.chaosUpgrades, boughtUpgrades, 'all 66 purchases survive a fresh life');
 assert.equal(buyer.mag[WEAPON_IDS.indexOf('mgl')], WEAPONS.mgl.magSize + 1,
-  'respawning with Spare chamber starts with all four rounds');
+  'respawning with Spare chamber starts with the full upgraded tube');
 assert.equal(buyer.credits, creditsBeforeRespawn);
 const snapshot = makeSnapshot([buyer], [], [], engine.now, engine.mode.matchSnapshot());
 assert.equal(snapshot.match.mode, 'chaos');
 assert.deepEqual(snapshot.players[0].chaosUpgrades, buyer.chaosUpgrades);
 snapshot.players[0].chaosUpgrades.rifle = 0;
 assert.equal(buyer.chaosUpgrades.rifle, 3, 'snapshot does not alias authority state');
-assert.equal(buyer.mag[WEAPON_IDS.indexOf('mgl')], 4, 'the fourth SKIPJACK round survives purchase and respawn');
+assert.equal(buyer.mag[WEAPON_IDS.indexOf('mgl')], WEAPONS.mgl.magSize + 1,
+  'the extra DANDELION pod survives purchase and respawn');
 const normal = new GameEngine({ mode: 'fun' });
 normal.addClient('normal', 'Normal');
 const vanilla = normal.entities.get('normal');

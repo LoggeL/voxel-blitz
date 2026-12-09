@@ -351,109 +351,18 @@ try {
       && round.position.equals(round.userData.homePosition),
       'cancelled rocket reload restores the TORCH rest pose');
     actions.dispose();
-    const { ViewmodelRig } = await import('/js/guns/viewmodel.js');
-    const skipjackRig = new ViewmodelRig(new T.PerspectiveCamera());
-    skipjackRig.setWeapon('mgl');
-    const skipjack = skipjackRig._models.mgl.extra.userData.skipjack;
-    must(skipjack?.rounds.length === 3, 'SKIPJACK provides three reserve slots for the ammo upgrade');
-    const stock = skipjackRig._models.mgl.body;
-    const stockBridge = stock.getObjectByName('skipjack_stock_bridge');
-    const stockRails = stock.children.filter(part => part.name === 'skipjack_stock_upper_rail' ||
-      part.name === 'skipjack_stock_lower_rail');
-    must(stockBridge && stockRails.length === 4 &&
-      stockRails.every(rail => new T.Box3().setFromObject(stockBridge)
-        .intersectsBox(new T.Box3().setFromObject(rail))),
-    'SKIPJACK stock bridge physically joins all four rails');
-    const { TIMERS, HANDS } = await import('/js/guns/defs.js');
-    const skipjackDoc = await (await fetch('/assets/blender/skipjack.gltf')).json();
-    for (const key of ['grip', 'support']) {
-      const mount = skipjackDoc.nodes.find(n => n.name === key).translation;
-      const hand = HANDS.mgl[key];
-      must(new T.Vector3(...mount).distanceTo(new T.Vector3(hand.x, hand.y, hand.z)) < 1e-6,
-        'SKIPJACK '+key+' hand follows the reference model anchor');
-    }
-    const sight = skipjackDoc.nodes.find(n => n.name === 'sight').translation;
-    must(Math.abs(sight[1] + TIMERS.mgl.adsOffset.y) < 1e-6 &&
-      Math.abs(sight[1] - skipjackRig._models.mgl.body.userData.sightHeight) < 1e-6,
-      'SKIPJACK compact optic and ADS use the same height');
-    const skipjackSource = createBlenderParts('skipjack');
-    skipjackSource.body.updateMatrixWorld(true);
-    const sightRay = new T.Raycaster(new T.Vector3(0, sight[1], .4), new T.Vector3(0, 0, -1), 0, 2);
-    const sightBlockers = sightRay.intersectObject(skipjackSource.body, true)
-      .filter(hit => !hit.object.material?.name?.includes('optic glass'));
-    must(sightBlockers.length === 0, 'SKIPJACK sight ray clears the actual exported housing');
-    disposeObjectTrees(Object.values(skipjackSource));
-    const skipjackMaps = new Set();
-    skipjackRig._models.mgl.body.traverse(o => {
-      for (const material of [].concat(o.material || [])) if (material.map) skipjackMaps.add(material.map.name);
-    });
-    must(skipjackMaps.has('textures/palette/skipjack-olive-armor.jpg') &&
-      skipjackMaps.has('textures/palette/skipjack-dark-steel.jpg'),
-      'SKIPJACK receiver delivers its two dedicated surface textures');
-    must(skipjack.rounds.every(r => r.children.some(mesh => mesh.material?.map?.name ===
-      'textures/palette/skipjack-shell.jpg')), 'all SKIPJACK rounds use the shell surface texture');
-    for (const [ammo, expected] of [[4,'111'],[3,'011'],[2,'001'],[1,'000'],[0,'000']]) {
-      skipjackRig.setSkipjack({mag:ammo,magSize:Math.max(3,ammo)});
-      must(skipjack.rounds.map(r=>Number(r.visible)).join('') === expected,
-        'SKIPJACK chambered round leaves only external reserve '+ammo);
-    }
-    skipjackRig.setSkipjack({mag:3,magSize:3});
-    const beforeShot=skipjack.rounds.map(r=>r.position.clone());
-    must(skipjackRig.fire(), 'SKIPJACK fires its chambered round');
-    skipjackRig.setSkipjack({mag:2,magSize:3});
-    for(let i=0;i<12;i++) skipjackRig.update(0.01,{speed:0,vaulting:false,grounded:true,aimSwayScale:0});
-    must(skipjack.rounds[1].position.distanceTo(beforeShot[1])>0.01,
-      'shot lifts the next physical shell out of the cassette');
-    must(skipjack.rounds[2].position.y>beforeShot[2].y,
-      'follower pushes the lower shell up while the top shell chambers');
-    for(let i=0;i<20;i++) skipjackRig.update(0.01,{speed:0,vaulting:false,grounded:true,aimSwayScale:0});
-    must(skipjack.rounds.map(r=>Number(r.visible)).join('')==='001',
-      'settled first shot leaves one visible external round');
-    skipjackRig.setSkipjack({mag:3,magSize:3});
-    // Real runtime swaps: sample the running cassette animation, not a static pose.
-    const pose = { speed: 0, vaulting: false, grounded: true, aimSwayScale: 0 };
-    const slots = () => skipjack.rounds.map(r=>Number(r.visible)).join('');
-    const run = (seconds) => { for (let t = 0; t < seconds - 1e-9; t += 0.01) skipjackRig.update(0.01, pose); };
-    const cassette = skipjack.cassette, home = cassette.userData.homePosition;
-    const swapCheck = (mag, magSize, expected) => {
-      for (let i = 0; i < 40; i++) skipjackRig.update(0.05, pose);
-      skipjackRig.setSkipjack({mag, magSize});
-      skipjackRig.reload(1, 'magswap');
-      const seen = [];
-      let swung = 0;
-      for (const until of [0.30, 0.50, 0.62, 0.86, 0.97]) {
-        run(until - (seen.length ? [0.30, 0.50, 0.62, 0.86, 0.97][seen.length - 1] : 0));
-        skipjackRig.setSkipjack({mag: Math.min(mag, 1), magSize}); // authority mid-swap
-        seen.push(cassette.visible ? slots() : 'away');
-        swung = Math.max(swung, Math.abs(cassette.rotation.y));
-      }
-      must(seen.join(',') === expected, 'SKIPJACK swap ' + mag + '/' + magSize + ' slots ' + seen.join(',') + ' (want ' + expected + ')');
-      must(swung > 0.6, 'the cassette swings open on its front hinge');
-      run(0.1);
-      must(cassette.position.equals(home) && cassette.rotation.y === 0 && skipjack.reload === null,
-        'a finished swap leaves the cassette seated');
-    };
-    swapCheck(2, 3, '001,away,011,011,011');  // tactical: chamber kept, 2 fresh
-    swapCheck(0, 3, '000,away,111,111,011');  // empty: three arrive, then one chambers
-    swapCheck(1, 4, '000,away,111,111,111');  // upgraded tactical swap
-    skipjackRig.setSkipjack({mag:3,magSize:3});
-    skipjackRig.reload(1, 'magswap');
-    run(0.40);
-    skipjackRig.setSkipjack({mag:1,magSize:3});
-    skipjackRig.cancelReload();
-    must(cassette.visible && cassette.position.equals(home) && cassette.rotation.y === 0 &&
-      slots() === '000',
-      'a cancelled swap seats the cassette and shows the authoritative reserve');
-    skipjackRig.setSkipjack({mag:3,magSize:3});
-    skipjackRig.reload(1, 'magswap');
-    run(0.40);
-    skipjackRig.setWeapon('rifle');
-    skipjackRig.setSkipjack({mag:1,magSize:3});
-    skipjackRig.setWeapon('mgl');
-    must(cassette.position.equals(home) && cassette.rotation.y === 0 && cassette.visible &&
-      slots() === '000' && skipjackRig._models.mgl.bolt.position.z === 0,
-      'a weapon swap mid-reload leaves no open cassette, rack or stale reserve');
-    skipjackRig.dispose();
+    // The DANDELION is procedural: the retired Blender asset is gone
+    // from the loader roster and the manifest, and slot 14 builds no Blender body.
+    const { hasBlenderAsset } = await import('/js/engine/blender-assets.js');
+    must(!hasBlenderAsset('skipjack'), 'no skipjack Blender asset is registered');
+    const manifest = await (await fetch('/assets/blender/manifest.json')).json();
+    must(!JSON.stringify(manifest).toLowerCase().includes('skipjack'),
+      'the loader manifest has no skipjack entry');
+    const dandelionGun = buildGun('mgl', cache);
+    must(dandelionGun.extra.userData.dandelion?.pods.length === 4,
+      'DANDELION builds procedurally with four pods');
+    must(dandelionGun.body.userData.blenderAsset !== 'skipjack',
+      'DANDELION carries no Blender asset id');
     // SKUA (GV-4 RIPTIDE): the wrapper must re-hang the cassette's spare disc as the
     // reload round and the catch horns on their authored hinges.
     const glaive = buildGun('glaive', cache);

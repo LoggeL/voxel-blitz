@@ -31,9 +31,9 @@ export function advanceReload(reload, def, ammo, dt, infinite = false) {
   if (reload.elapsed + 1e-9 >= reload.seconds) {
     reload.done = true;
     if (!reload.staged && (infinite || ammo.reserve > 0)) {
-      // SKIPJACK feeds the top of three fresh rounds into the chamber while the
-      // other two remain in the cassette. Its full load still has three shots.
-      ammo.mag = reload.chambered || !chamberOf(def) || def.id === 'mgl'
+      // A chambered weapon feeds the top fresh round into its chamber; every
+      // other weapon (this one included) simply takes the full magazine.
+      ammo.mag = reload.chambered || !chamberOf(def)
         ? def.magSize : def.magSize - chamberOf(def);
       if (!infinite) ammo.reserve--;
     }

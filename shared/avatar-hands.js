@@ -57,8 +57,8 @@ export const HANDS = {
     support: { x: 0, y: -0.058, z: -0.345, on: 'body' },    // palm cups the bamboo foregrip pole.
   },
   mgl: {
-    grip: { x: 0.041, y: -0.112, z: -0.332 },
-    support: { x: -0.052, y: 0.006, z: -0.478, on: 'body' },
+    grip: { x: 0.042, y: -0.095, z: -0.300 },              // palm wraps the raked pistol grip.
+    support: { x: -0.052, y: -0.050, z: -0.52, on: 'body' }, // palm under the barrel foregrip.
   },
   stinger: {
     grip: { x: 0.045, y: -0.03, z: -0.07 },                 // pistol grip under the gripstock.

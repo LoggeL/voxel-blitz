@@ -26,7 +26,7 @@ import { build as buildFlamethrower } from './models/flamethrower.js';
 import { build as buildKnife } from './models/knife.js';
 import { build as buildGlaive } from './models/glaive.js';
 import { build as buildBubble } from './models/bubble.js';
-import { buildSkipjack } from './models/skipjack.js';
+import { buildDandelion } from './models/dandelion.js';
 import { build as buildStinger } from './models/stinger.js';
 import { build as buildChargerifle } from './models/chargerifle.js';
 import { build as buildArcher } from './models/archer.js';
@@ -50,7 +50,7 @@ const MODELS = Object.freeze({
   flamethrower: buildFlamethrower,
   glaive: buildGlaive,
   bubble: buildBubble,
-  mgl: buildSkipjack,
+  mgl: buildDandelion,
   stinger: buildStinger,
   chargerifle: buildChargerifle,
   archer: buildArcher,
@@ -124,8 +124,8 @@ export function buildGun(id, cache, { lod = null } = {}) {
   const uni = fx.uniforms;
   const glow = fx.material;
   // The glaive's bolt is the open flywheel drum and the bubble's plunger sits outside
-  // any receiver: nothing would hide the cap there. SKIPJACK's closed chamber has only
-  // the external charging pawl; its rounded stock would leave the cap in plain view.
+  // any receiver: nothing would hide the cap there. DANDELION's mechanism is the
+  // exposed side plunger; a generic cap would sit in plain view beside it.
   // ARCHER opens the receiver during loading; a generic cap would fill its trough.
   // FURNACE's open stock likewise exposes it; heat belongs to its six barrels.
   // VOLTLANCE uses its fitted induction strips; the cap floats beside PIKE's open rail.

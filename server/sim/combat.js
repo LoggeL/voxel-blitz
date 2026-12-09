@@ -576,9 +576,9 @@ export function fireOneShot(p, ctx, charge = 1, aim = null) {
     if (!target || !ctx.launchStinger?.(p, [fwd.x, fwd.y, fwd.z], target)) p.mag[p.weapon]++;
     return;
   }
-  if (def.projectile === 'mgl') {
+  if (def.projectile === 'seed') {
     // A capped room projectile budget must not eat a paid drum round.
-    if (!ctx.launchMgl?.(p, firstDir)) p.mag[p.weapon]++;
+    if (!ctx.launchSeed?.(p, firstDir)) p.mag[p.weapon]++;
     return;
   }
   if (def.projectile === 'bolt' && typeof ctx.launchBolt === 'function') {

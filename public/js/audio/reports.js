@@ -65,8 +65,8 @@ const FIRE_REPORT_PROFILES = Object.freeze({
   bubble: Object.freeze({
     lifetime: 0.4, sampleGain: 0.9, sampleRate: 1.06, layerGain: 0.3,
   }),
-  mgl: Object.freeze({
-    lifetime: 0.95, sampleGain: 1.02, sampleRate: 0.93, layerGain: 0.36,
+  seed: Object.freeze({
+    lifetime: 0.8, sampleGain: 1.0, sampleRate: 0.95, layerGain: 0.38,
   }),
   thunderbolt: Object.freeze({
     lifetime: 0.85, sampleGain: 1, sampleRate: 1, layerGain: 0.3,
@@ -280,23 +280,19 @@ export function shotRocket(out, primitives) {
   });
 }
 
-/** GL-3 SKIPJACK launch: pressure ram, hard muzzle crack and two mechanical contacts. */
-export function shotMgl(out, primitives, includeMechanics = true) {
+/** SP-9 DANDELION launch: a deep pod thump under a lowpassed rush, then two mechanical clicks. */
+export function shotSeed(out, primitives, includeMechanics = true) {
   const t0 = primitives.nowT();
   primitives.tone(out, {
-    t0, type: 'sine', f0: 148, f1: 44, att: 0.001, dec: 0.32, g: 0.78,
+    t0, type: 'sine', f0: 110, f1: 38, att: 0.001, dec: 0.3, g: 0.8,
   });
   primitives.tone(out, {
-    t0: t0 + 0.004, type: 'square', f0: 440, f1: 92, dec: 0.09, g: 0.25,
+    t0: t0 + 0.004, type: 'square', f0: 320, f1: 70, dec: 0.12, g: 0.22,
   });
   primitives.hiss(out, {
-    t0, filter: 'lowpass', f: 1200, sweepTo: 220, sweepMs: 0.3, q: 0.7, dec: 0.32, g: 0.48,
-  });
-  primitives.hiss(out, {
-    t0: t0 + 0.006, filter: 'highpass', f: 3100, q: 0.6, dec: 0.045, g: 0.32,
+    t0, filter: 'lowpass', f: 1000, sweepTo: 200, sweepMs: 0.28, q: 0.7, dec: 0.3, g: 0.45,
   });
   if (includeMechanics) {
-    // The local rig emits its own bolt contacts; remote reports need their own tail.
     primitives.tone(out, {
       t0: t0 + 0.14, type: 'triangle', f0: 1460, f1: 610, dec: 0.065, g: 0.1,
     });
@@ -544,7 +540,7 @@ export function renderFireReport(
   else if (key === 'lance') shotLance(out, primitives, charge);
   else if (key === 'knife') shotKnife(out, primitives);
   else if (key === 'rocket') shotRocket(out, primitives);
-  else if (key === 'mgl') shotMgl(out, primitives, includeMechanics);
+  else if (key === 'seed') shotSeed(out, primitives, includeMechanics);
   else if (key === 'thunderbolt') shotThunderbolt(out, primitives, includeMechanics);
   else if (key === 'glaive') shotGlaive(out, primitives);
   else if (key === 'bubble') shotBubble(out, primitives, charge);

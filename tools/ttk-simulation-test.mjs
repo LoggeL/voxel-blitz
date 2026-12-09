@@ -21,15 +21,23 @@ close(rocket.firstAttackDamage, 184);
 assert.equal(rocket.killMs, 216.66666666666669);
 assert.equal(rocket.damageWindowMs, 0);
 assert.ok(simulateFight({ weapon: 'rocket', distance: 80 }).killMs > rocket.killMs);
+// DANDELION at 10 m: the carrier bursts on the target, but in this open-sky
+// fixture (no surfaces anywhere) every seedlet fuses out in a ring ~5 m wide
+// around the burst axis and ~11 m past the burst point — outside the 2.6 m
+// seedlet radius, so no damage is credited. Seedlets connect on surface
+// contact in real fights; the open-sky sim honestly reports no kill.
 const mgl = simulateFight({ weapon: 'mgl', distance: 10 });
-assert.equal(mgl.firstAttackDamage, 64);
-assert.equal(mgl.shots, 2, 'the GL-3 needs two center hits against 100 HP');
-assert.ok(mgl.killMs >= 700 && mgl.killMs <= 900, `SKIPJACK flight and cadence are counted (${mgl.killMs} ms)`);
+assert.equal(mgl.killMs, null, 'no open-sky seedlet connects at 10 m');
+assert.equal(mgl.hits, 0, 'seedlets fuse past the target without a surface to burst on');
 const mglSalvo = simulateFight({ weapon: 'mgl', distance: 20, trace: true });
-assert.deepEqual(mglSalvo.events.filter((event) => event.kind === 'shoot').map((event) => event.ms),
-  [0, 516.6666666666667, 1033.3333333333335], 'all three chambered shots can leave in about one second');
+const salvoMs = mglSalvo.events.filter((event) => event.kind === 'shoot').map((event) => event.ms);
+assert.ok(salvoMs.length >= 3 && Math.abs(salvoMs[0]) < 20
+  && Math.abs(salvoMs[1] - 60000 / 130) < 25 && Math.abs(salvoMs[2] - 2 * 60000 / 130) < 25,
+  `the four-pod tube leaves at 130 rpm (${salvoMs.slice(0, 3)})`);
 assert.equal(simulateFight({ weapon: 'mgl', distance: 56, maxSeconds: 8 }).killMs, null,
-  'the SKIPJACK is not credited with hits beyond its reliable lower-arc reach');
+  'the DANDELION is not credited with hits beyond its reliable lower-arc reach');
+assert.equal(simulateFight({ weapon: 'mgl', distance: 80, maxSeconds: 8 }).killMs, null,
+  'the carrier fuse ends well short of 80 m');
 const bolt = simulateFight({ weapon: 'longarc', distance: 80, scenario: 'ideal-head' });
 assert.equal(bolt.headHits, 1, 'ballistic compensation must actually reach the head');
 assert.equal(bolt.damageWindowMs, 0);

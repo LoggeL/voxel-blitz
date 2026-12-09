@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { simulateFight } from './lib/ttk-simulation.mjs';
 import { simulateBlast } from './lib/blast-simulation.mjs';
 import { ROCKET_RULES } from '../shared/rocket-rules.js';
-import { MGL_RULES, mglLaunch, stepMgl } from '../shared/mgl-rules.js';
+import { SEED_RULES, seedLaunch, stepSeed } from '../shared/seed-rules.js';
 import { runBlastImpulseContracts } from './contracts/blast-impulse-contracts.mjs';
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
@@ -35,11 +35,25 @@ assert.equal(simulateBlast({ distance: 5 }).impulse, 0, 'added damage reach must
 assert.equal(ROCKET_RULES.terrainRadius, 4.4);
 assert.ok(simulateBlast({ distance: 2, self: true }).damage < simulateBlast({ distance: 2 }).damage);
 assert.ok(simulateBlast({ distance: 2, self: true }).impulse > simulateBlast({ distance: 2 }).impulse);
-close(simulateBlast({ type: 'mgl', direct: true }).damage, 64);
-close(simulateBlast({ type: 'mgl', distance: 0 }).damage, 48);
-assert.equal(simulateBlast({ type: 'mgl', direct: true }).hpLeft, 36, 'a direct round cannot one-shot');
-assert.equal(simulateBlast({ type: 'mgl', distance: MGL_RULES.damageRadius }).damage, 0);
-assert.equal(MGL_RULES.terrainRadius, 2.8, 'SKIPJACK blasts open a small crater');
+
+// DANDELION: one seedlet at point blank is 34 raw (27.2 through the global
+// multiplier) — a burst needs several seedlets or a follow-up pod to kill.
+const SEEDLET_BLAST = Object.freeze({
+  damage: SEED_RULES.seedletDamage, damageRadius: SEED_RULES.seedletRadius,
+  damageFalloffExponent: SEED_RULES.damageFalloffExponent, selfDamage: SEED_RULES.selfDamage,
+  knockback: SEED_RULES.knockback, selfKnockback: SEED_RULES.knockback,
+  knockbackRadius: SEED_RULES.knockbackRadius, knockbackFalloff: SEED_RULES.knockbackFalloff,
+  terrainRadius: SEED_RULES.seedletTerrainRadius, terrainPower: SEED_RULES.seedletTerrainPower,
+  maxDestroyedBlocks: SEED_RULES.seedletMaxBlocks, directDamage: 0,
+});
+const seedletBlast = (opts) => simulateBlast({ type: 'seed', child: true, blastRules: SEEDLET_BLAST, ...opts });
+close(seedletBlast({ direct: true }).damage, SEED_RULES.seedletDamage * 0.8);
+close(seedletBlast({ distance: 0 }).damage, SEED_RULES.seedletDamage * 0.8);
+assert.ok(seedletBlast({ direct: true }).hpLeft > 0, 'one seedlet cannot one-shot');
+close(seedletBlast({ direct: true }).hpLeft, 100 - SEED_RULES.seedletDamage * 0.8);
+assert.equal(seedletBlast({ distance: SEED_RULES.seedletRadius }).damage, 0,
+  'seedlet damage ends at its radius');
+assert.equal(SEED_RULES.seedletTerrainRadius, 1.6, 'seedlets chip a small crater');
 {
   const wallZ = -0.6;
   const wallRay = (ox, _oy, oz, _dx, _dy, dz, max) => {
@@ -47,15 +61,17 @@ assert.equal(MGL_RULES.terrainRadius, 2.8, 'SKIPJACK blasts open a small crater'
     const t = (wallZ - oz) / dz;
     return t >= 0 && t <= max ? { t, x: 0, y: 0, z: -1, nx: 0, ny: 0, nz: 1 } : null;
   };
-  const bouncing = mglLaunch({ x: 0, y: 10, z: 0, dir: { x: 0, y: 0, z: -1 } });
-  stepMgl(bouncing, 0.05, wallRay);
-  assert.equal(bouncing.bouncesLeft, MGL_RULES.maxBounces - 1);
+  const bouncing = seedLaunch({ x: 0, y: 10, z: 0, dir: { x: 0, y: 0, z: -1 } });
+  stepSeed(bouncing, 0.05, wallRay);
+  assert.equal(bouncing.bouncesLeft, SEED_RULES.preArmBounces - 1);
   assert.ok(bouncing.vz > 0 && bouncing.z > wallZ && bouncing.vy < 0,
-    'the round clears the wall, reflects, and follows gravity');
-  const spent = mglLaunch({ x: 0, y: 10, z: 0, dir: { x: 0, y: 0, z: -1 } });
+    'the unarmed pod clears the wall, banks harmlessly, and follows gravity');
+  const spent = seedLaunch({ x: 0, y: 10, z: 0, dir: { x: 0, y: 0, z: -1 } });
   spent.bouncesLeft = 0;
-  stepMgl(spent, 0.05, wallRay);
-  assert.equal(spent.hitSolid, true, 'a round stops at its next surface after spending its bounce budget');
+  stepSeed(spent, 0.05, wallRay);
+  assert.equal(spent.hitSolid, false,
+    'a spent unarmed pod still banks harmlessly instead of bursting');
+  assert.equal(spent.bounced, true);
 }
 const armored = simulateBlast({ direct: true, armor: 100 });
 close(armored.hpLeft, 16);
@@ -67,4 +83,4 @@ for (let distance = 0; distance <= 8; distance += 0.125) {
 }
 // Existing grenade/rocket pressure, cover, and client impulse reconciliation.
 runBlastImpulseContracts((value, message) => assert.ok(value, message));
-console.log('Weapon balance: near/far kill boundaries, minigun bonus, flame buff, bubble reach, SKIPJACK blast and bounce balance, curved falloff, radius cutoff, cover, armor and preserved rocket-jump pressure passed.');
+console.log('Weapon balance: near/far kill boundaries, minigun bonus, flame buff, bubble reach, DANDELION seedlet blast and bank balance, curved falloff, radius cutoff, cover, armor and preserved rocket-jump pressure passed.');

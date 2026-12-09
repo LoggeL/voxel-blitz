@@ -132,11 +132,13 @@ try {
     a.action.reset(a.model); c.action.reset(c.model);
     a.action.startJerk(id, a.model, a.model.T.boltTravel, 0.05);
     c.action.startJerk(id, c.model, c.model.T.boltTravel, 0.05);
+    const tubeHome = a.model.extra.userData.dandelion?.tube.position.clone();
     for (let i = 0; i < 25; i++) {
       a.cycleStep(0.01); c.cycleStep(0.01);
       near(c.model.bolt.position.z, a.model.bolt.position.z, `${id}: automatic bolt stays mechanical`);
-      if (c.model.extra.userData.skipjack) near(c.model.extra.userData.skipjack.feed.rotation.z,
-        a.model.extra.userData.skipjack.feed.rotation.z, 'automatic cassette indexing ignores stress');
+      if (c.model.extra.userData.dandelion) assert.ok(
+        c.model.extra.userData.dandelion.tube.position.distanceTo(tubeHome) < 1e-8,
+        'automatic fire leaves the DANDELION tube seated under stress');
     }
   }
 

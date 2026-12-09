@@ -1,6 +1,6 @@
 /**
  * Pilot AT projectiles (docs/titanfall.md §6): archer, thunderbolt, magnetic
- * mgl. WP4 owns the bodies; WP0 froze the exports. combat.js routes
+ * seed pod. WP4 owns the bodies; WP0 froze the exports. combat.js routes
  * fireOneShot for these ids here first (titanfall only); `false` falls through
  * to the stock path.
  *
@@ -13,8 +13,10 @@
  *   each at most once per interval (45 `at` per titan zap); it bursts on contact
  *   (4 m blast, 160 `at` hull splash). Spec 300/60, lowered so the rear ×1.3 zone
  *   keeps the ≥ 20 s solo-doom rule.
- * - GL-3 SKIPJACK in titanfall: the stock round with a 4 m magnet toward enemy
- *   titans and a 70 `at` direct hit on a titan (no hull splash).
+ * - SP-9 DANDELION in titanfall: the stock seed pod (weapon id 'mgl', the AT
+ *   slot key) with a magnet pull toward enemy titans; within 4 m of a titan
+ *   hull (or on any armed contact) it bursts for 70 `at` to that titan and a
+ *   seedlet ring to pilots in the burst radius.
  *
  * Pilot numbers are final (after combatDamage, ×0.8): the raw values below are
  * divided by COMBAT_DAMAGE_SCALE.
@@ -26,6 +28,7 @@ import { nearestHullPoint, vehicleHullParts } from '../../../shared/vehicle-coll
 import { TITAN_TYPE_IDS, isTitanType } from '../../../shared/titan-contract.js';
 import { evHit, evProjectileLaunch, evProjectileUpdate } from '../../protocol/events.js';
 import { occupantBodyCenter, occupantDamageScale, occupantShielded } from '../vehicle-damage.js';
+import { SEED_RULES } from '../../../shared/seed-rules.js';
 
 export const TF_PILOT_PROJECTILES = Object.freeze(['archer', 'thunderbolt', 'mgl']);
 
@@ -50,11 +53,10 @@ export const PILOT_AT_RULES = Object.freeze({
     blast: blast({ id: 'arcball', name: 'TB-4 THUNDERBOLT', damage: raw(40), damageRadius: 4, damageFalloffExponent: 0.8,
       knockback: 6, selfKnockback: 6, knockbackRadius: 4 }),
   }),
-  mgl: Object.freeze({ titanDamage: 70, cls: 'at', magnetRadius: 4, magnetTurn: 12, magnetMinSpeed: 14, syncMs: 100 }),
+  seed: Object.freeze({ speed: SEED_RULES.speed, titanDamage: 70, cls: 'at', proximity: 4, magnetRadius: 7, magnetTurn: 12, magnetMinSpeed: 14, syncMs: 100 }),
 });
 
 const ARCHER_DAMAGE = byTitanType(PILOT_AT_RULES.archer.titanDamage);
-const MGL_DAMAGE = byTitanType(PILOT_AT_RULES.mgl.titanDamage);
 const round2 = n => Math.round(n * 100) / 100;
 const unit = dir => {
   const d = Array.isArray(dir) ? dir : [dir?.x, dir?.y, dir?.z];
@@ -128,7 +130,7 @@ export function launchPilotProjectile(system, kind, opts, ctx) {
   if (!system || !ctx || !owner || !d || typeof system._hasRoom !== 'function' || !system._hasRoom()) return null;
   if (kind === 'archer') return launchArcher(system, owner, d, opts.targetId ?? null, ctx);
   if (kind === 'thunderbolt') return launchArcball(system, owner, d, ctx);
-  if (kind === 'mgl') return launchMagneticMgl(system, owner, d, ctx);
+  if (kind === 'mgl') return launchSeedPod(system, owner, d, ctx);
   return null;
 }
 
@@ -180,13 +182,13 @@ function launchArcball(system, owner, d, ctx) {
   return projectile;
 }
 
-function launchMagneticMgl(system, owner, d, ctx) {
-  const projectile = system.launchMgl?.(owner, ctx, { x: d[0], y: d[1], z: d[2] });
+function launchSeedPod(system, owner, d, ctx) {
+  const projectile = system.launchSeed?.(owner, ctx, { x: d[0], y: d[1], z: d[2] });
   if (!projectile) return null;
-  const rules = PILOT_AT_RULES.mgl;
-  // Titanfall SKIPJACK: the router flies it (magnet), the stock blast hits pilots and
-  // a direct titan hit deals the AT number; no hull splash.
-  Object.assign(projectile, { tf: 'mgl', weaponKey: 'mgl', hullDamageByType: MGL_DAMAGE, hullCls: rules.cls, hullSplash: 0,
+  // Titanfall DANDELION: the router flies it (magnet, then a proximity burst
+  // handed to burstPilotSeed); tf/weaponKey stay the weapon id 'mgl' so the
+  // router keeps routing it, while the projectile type is 'seed'.
+  Object.assign(projectile, { tf: 'mgl', weaponKey: 'mgl', burstHook: burstPilotSeed,
     chaosLevel: 0, chaosHoming: false });
   return projectile;
 }
@@ -199,7 +201,7 @@ export function stepPilotProjectile(system, projectile, stepSeconds, substeps, c
   if (typeof system?._flyRocket !== 'function') return undefined;
   if (projectile.tf === 'archer') return stepArcher(system, projectile, stepSeconds * substeps, ctx);
   if (projectile.tf === 'thunderbolt') return stepArcball(system, projectile, stepSeconds, substeps, ctx);
-  if (projectile.tf === 'mgl') return stepMagneticMgl(system, projectile, stepSeconds, substeps, ctx);
+  if (projectile.tf === 'mgl') return stepSeedPod(system, projectile, stepSeconds, substeps, ctx);
   return undefined;
 }
 
@@ -291,13 +293,18 @@ export function zap(system, projectile, ctx) {
   return struck;
 }
 
-function stepMagneticMgl(system, projectile, stepSeconds, substeps, ctx) {
-  const rules = PILOT_AT_RULES.mgl, owner = projectile.owner || null;
+function stepSeedPod(system, projectile, stepSeconds, substeps, ctx) {
+  const rules = PILOT_AT_RULES.seed, owner = projectile.owner || null;
   const at = [projectile.x, projectile.y, projectile.z];
   let best = null;
   for (const v of enemyTitans(ctx, owner)) {
     const near = nearestOnHull(v, at);
-    if (near && near.distance <= rules.magnetRadius && (!best || near.distance < best.distance)) best = near;
+    if (near && near.distance <= rules.magnetRadius && (!best || near.distance < best.distance)) best = { vehicle: v, ...near };
+  }
+  if (best && best.distance <= rules.proximity && typeof system._burstSeed === 'function') {
+    projectile.directVehicleId = best.vehicle.id;
+    projectile.directPoint = [...best.point];
+    return system._burstSeed(projectile, ctx);
   }
   const speed = Math.hypot(projectile.vx, projectile.vy, projectile.vz);
   if (best && best.distance > 0.05 && speed > 0.5) {
@@ -313,9 +320,46 @@ function stepMagneticMgl(system, projectile, stepSeconds, substeps, ctx) {
     [projectile.vx, projectile.vy, projectile.vz] = mix.map(n => n * keep);
     projectile.magnetized = true;
   }
-  system._flyMgl(projectile, stepSeconds, substeps, ctx);
+  system._flySeed(projectile, stepSeconds, substeps, ctx);
   if (projectile.magnetized && system.active.has(projectile.id)) pushUpdate(projectile, ctx, rules.syncMs);
   return false;
+}
+
+/**
+ * The titanfall seed pod's burst (the stock _burstSeed already emitted the
+ * burst event and removed the carrier): its titanDamage lands once on the
+ * titan it burst against (direct or nearest within proximity), and pilots
+ * inside the seedlet radius take one seedlet ring. No seedlets spawn.
+ */
+function burstPilotSeed(system, projectile, ctx) {
+  const rules = PILOT_AT_RULES.seed;
+  const origin = [projectile.x, projectile.y, projectile.z];
+  const owner = projectile.owner || ctx.entities?.get?.(projectile.ownerId) || null;
+  let titan = projectile.directVehicleId ? ctx.vehicles?.vehicles?.get?.(projectile.directVehicleId) : null;
+  let point = projectile.directPoint || origin;
+  if (!titan || !(titan.hp > 0)) {
+    titan = null;
+    let best = null;
+    for (const v of enemyTitans(ctx, owner)) {
+      const near = nearestOnHull(v, origin);
+      if (near && near.distance <= rules.proximity && (!best || near.distance < best.distance)) best = { vehicle: v, ...near };
+    }
+    if (best) { titan = best.vehicle; point = best.point; }
+  }
+  if (titan && titan.hp > 0) ctx.vehicles?.damage?.(titan.id, rules.titanDamage, owner, { cls: rules.cls, point, weapon: 'mgl' });
+  for (const victim of (ctx.targets || ctx.entities)?.values?.() ?? []) {
+    if (victim === owner || victim.state !== 'alive' || occupantShielded(victim)) continue;
+    if (Number.isFinite(victim.spawnProtectedUntil) && victim.spawnProtectedUntil > ctx.now) continue;
+    if (!ctx.canDamage?.(owner, victim)) continue;
+    const center = occupantBodyCenter(victim);
+    const distance = Math.hypot(center[0] - origin[0], center[1] - origin[1], center[2] - origin[2]);
+    if (distance > SEED_RULES.seedletRadius || !clearLine(ctx, origin, center)) continue;
+    const damage = combatDamage(SEED_RULES.seedletDamage) * occupantDamageScale(victim);
+    const lethal = victim.takeDamage(damage, false, owner, 'mgl');
+    ctx.pushEvent(evHit(owner?.id ?? '', victim.id, damage, false, center, victim.lastDamage));
+    if (lethal) ctx.killPlayer(victim, owner, 'mgl', false, null);
+  }
+  return true;
 }
 
 /** Router expiry hook (fuse or out of world): the blast; the router deletes afterwards. */

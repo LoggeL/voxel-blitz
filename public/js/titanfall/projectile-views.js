@@ -10,7 +10,7 @@ import { PROJECTILE_VIEWS as PILOT_VIEWS } from './pilot-projectile-views.js';
 import { PROJECTILE_VIEWS as TITAN_VIEWS } from './titan-projectile-views.js';
 
 /** Event types ProjectileFX draws itself. */
-export const STOCK_PROJECTILE_TYPES = Object.freeze(['rocket', 'shell', 'bolt', 'glaive', 'mgl', 'bubble', ...Object.keys(GRENADE_TYPES)]);
+export const STOCK_PROJECTILE_TYPES = Object.freeze(['rocket', 'shell', 'bolt', 'glaive', 'seed', 'bubble', ...Object.keys(GRENADE_TYPES)]);
 
 function merge(sources) {
   const views = new Map();

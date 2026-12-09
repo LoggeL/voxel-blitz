@@ -107,7 +107,7 @@ Every mastery weapon pays out at every tier. Badges come from `MASTERY_BADGES`
 (rifle RAPTOR, smg HORNET, shotgun M-DOCK, sniper LONGSHOT, lmg BASTION, revolver
 IRONCLAD, longarc LONGARC, rocket HAVOC, lance VOLTLANCE, knife PICK, minigun
 FURNACE, flamethrower FIRESTORM, glaive RIPTIDE, bubble SUDSBLASTER, mgl
-SKIPJACK, doppler DOPPLER, selvedge SELVEDGE):
+DANDELION, doppler DOPPLER, selvedge SELVEDGE):
 
 | id | Kind | Gate | Reward |
 | --- | --- | --- | --- |

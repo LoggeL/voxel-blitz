@@ -13,7 +13,8 @@ import { ROCKET_RULES, stepRocket } from '../../../shared/rocket-rules.js';
 import { BOLT_RULES, stepBolt } from '../../../shared/bolt-rules.js';
 import { GLAIVE_CHEST_DROP, GLAIVE_RULES, glaiveFlip, glaiveSeek, stepGlaive } from '../../../shared/glaive-rules.js';
 import { bubbleProfile, stepBubble } from '../../../shared/bubble-rules.js';
-import { MGL_RULES, stepMgl } from '../../../shared/mgl-rules.js';
+import { SEED_RULES, stepSeed } from '../../../shared/seed-rules.js';
+import { getDandelionMaps } from '../guns/models/dandelion-textures.js';
 import { EYE_HEIGHT } from '../../../shared/combatmath.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
 import { createBlenderParts } from '../engine/blender-assets.js';
@@ -42,9 +43,9 @@ const PREVIEW_FLOOR_PROBE = 12;
 const CAP_LIT = 0xffd27a;
 const CAP_DIM = 0xff5a1c;
 const ROCKET_TRAIL_INTERVAL_S = 0.028;
-const MGL_TRAIL_POINTS = 14;
-const MGL_TRAIL_LIMIT = 32;
-const MGL_TRAIL_HALF_WIDTH = 0.095;
+const SEED_TRAIL_POINTS = 14;
+const SEED_TRAIL_LIMIT = 32;
+const SEED_TRAIL_HALF_WIDTH = 0.095;
 const PROJECTILE_LIGHT_LIMIT = 4;
 // Conquest tank shell: a bright tracer streak (no body, no exhaust, no smoke
 // trail) stretched behind the head along the flight path, growing from the
@@ -221,12 +222,13 @@ export class ProjectileFX {
     this.rocketNoseGeometry.rotateX(-Math.PI / 2);
     this.exhaustGeometry = new THREE.ConeGeometry(0.11, 0.42, 8, 1, true);
     this.exhaustGeometry.rotateX(Math.PI / 2);
-    this.mglBodyGeometry = new THREE.CylinderGeometry(0.09, 0.09, 0.32, 12);
-    this.mglBodyGeometry.rotateX(Math.PI / 2);
-    this.mglNoseGeometry = new THREE.ConeGeometry(0.09, 0.1, 12);
-    this.mglNoseGeometry.rotateX(-Math.PI / 2);
-    this.mglBandGeometry = new THREE.TorusGeometry(0.09, 0.012, 5, 12);
-    this.mglCoreGeometry = new THREE.IcosahedronGeometry(0.055, 1);
+    this.seedBodyGeometry = new THREE.SphereGeometry(0.11, 14, 10);
+    this.seedBodyGeometry.scale(1, 1, 1.4);
+    this.seedNoseGeometry = new THREE.ConeGeometry(0.075, 0.12, 12);
+    this.seedNoseGeometry.rotateX(-Math.PI / 2);
+    this.seedBandGeometry = new THREE.TorusGeometry(0.105, 0.014, 5, 14);
+    this.seedCoreGeometry = new THREE.SphereGeometry(0.055, 10, 8);
+    this.seedFinGeometry = new THREE.BoxGeometry(0.012, 0.09, 0.12);
     this.fragMaterial = new THREE.MeshStandardMaterial({
       color: 0x20242a, roughness: 0.48, metalness: 0.78,
     });
@@ -251,19 +253,28 @@ export class ProjectileFX {
     this.rocketNoseMaterial = new THREE.MeshStandardMaterial({
       color: 0xff6f1c, roughness: 0.5, metalness: 0.4,
     });
-    this.mglBodyMaterial = new THREE.MeshStandardMaterial({ color: 0x313943, roughness: 0.48, metalness: 0.82 });
-    this.mglNoseMaterial = new THREE.MeshStandardMaterial({ color: MGL_RULES.color, roughness: 0.32, metalness: 0.5,
-      emissive: MGL_RULES.color, emissiveIntensity: 0.35 });
-    this.mglBandMaterial = new THREE.MeshStandardMaterial({ color: 0xffc36b, roughness: 0.3, metalness: 0.45,
-      emissive: MGL_RULES.color, emissiveIntensity: 2.4 });
-    this.mglCoreMaterial = new THREE.MeshBasicMaterial({ color: 0xffd997, toneMapped: false });
-    this.mglCoreMaterial.color.multiplyScalar(1.8);
-    this.mglTrailMaterial = new THREE.MeshBasicMaterial({
+    const podMaps = getDandelionMaps(THREE) || {};
+    const podMap = podMaps.map || podMaps.colorMap || podMaps.albedo || null;
+    this.seedBodyMaterial = new THREE.MeshPhysicalMaterial({
+      color: podMap ? 0xffffff : 0x1f2b2e,
+      map: podMap, roughnessMap: podMaps.roughnessMap || null,
+      bumpMap: podMaps.bumpMap || null, bumpScale: 0.4,
+      roughness: 0.55, metalness: 0.1,
+      clearcoat: 0.85, clearcoatRoughness: 0.3, envMapIntensity: 1.0,
+    });
+    this.seedFinMaterial = new THREE.MeshPhysicalMaterial({ color: 0x3a4148, metalness: 0.85, roughness: 0.38, envMapIntensity: 1.0 });
+    this.seedNoseMaterial = new THREE.MeshStandardMaterial({ color: SEED_RULES.color, roughness: 0.35, metalness: 0.45,
+      emissive: SEED_RULES.color, emissiveIntensity: 0.55 });
+    this.seedBandMaterial = new THREE.MeshStandardMaterial({ color: 0xd8cfb8, roughness: 0.4, metalness: 0.35,
+      emissive: SEED_RULES.color, emissiveIntensity: 0.9 });
+    this.seedCoreMaterial = new THREE.MeshBasicMaterial({ color: 0xc9a6ff, toneMapped: false });
+    this.seedCoreMaterial.color.multiplyScalar(1.8);
+    this.seedTrailMaterial = new THREE.MeshBasicMaterial({
       vertexColors: true, transparent: true, toneMapped: false,
       blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
     });
-    this._mglTrailIndex = glaiveTrailIndex(MGL_TRAIL_POINTS);
-    this._mglTrailCount = 0;
+    this._seedTrailIndex = glaiveTrailIndex(SEED_TRAIL_POINTS);
+    this._seedTrailCount = 0;
     this.exhaustMaterial = new THREE.MeshBasicMaterial({
       color: 0xffb347, transparent: true, opacity: 0.85,
       blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
@@ -552,17 +563,23 @@ export class ProjectileFX {
       exhaust.position.z = 0.45;
       group.add(body, nose, exhaust);
       group.userData.exhaust = exhaust;
-    } else if (type === 'mgl') {
-      const body = new THREE.Mesh(this.mglBodyGeometry, this.mglBodyMaterial);
-      const nose = new THREE.Mesh(this.mglNoseGeometry, this.mglNoseMaterial);
-      nose.position.z = -0.205;
-      const band = new THREE.Mesh(this.mglBandGeometry, this.mglBandMaterial);
-      band.position.z = 0.055;
-      const frontBand = new THREE.Mesh(this.mglBandGeometry, this.mglBandMaterial);
-      frontBand.position.z = -0.115;
-      const core = new THREE.Mesh(this.mglCoreGeometry, this.mglCoreMaterial);
-      core.position.z = -0.272;
-      group.add(body, nose, band, frontBand, core);
+    } else if (type === 'seed') {
+      const body = new THREE.Mesh(this.seedBodyGeometry, this.seedBodyMaterial);
+      const nose = new THREE.Mesh(this.seedNoseGeometry, this.seedNoseMaterial);
+      nose.position.z = -0.19;
+      const core = new THREE.Mesh(this.seedCoreGeometry, this.seedCoreMaterial);
+      core.position.z = -0.185;
+      core.scale.set(1, 1, 0.7);
+      const band = new THREE.Mesh(this.seedBandGeometry, this.seedBandMaterial);
+      band.position.z = 0.02;
+      group.add(body, nose, core, band);
+      for (let i = 0; i !== 3; i++) {
+        const a = i * Math.PI * 2 / 3;
+        const fin = new THREE.Mesh(this.seedFinGeometry, this.seedFinMaterial);
+        fin.position.set(Math.cos(a) * 0.09, Math.sin(a) * 0.09, 0.14);
+        fin.rotation.z = a - Math.PI / 2;
+        group.add(fin);
+      }
     } else if (type === 'smoke') {
       const authored = this._authoredGrenade('smoke');
       if (authored) {
@@ -767,7 +784,7 @@ export class ProjectileFX {
     if (!values.every(Number.isFinite)) return false;
     if (modeProjectileViews?.has(event.type)) return modeProjectileViews.get(event.type).launch(this, event, { local, fromSelf });
     const type = event.type === 'rocket' || event.type === 'shell' || event.type === 'bomb' || event.type === 'bolt' || event.type === 'glaive'
-      || event.type === 'mgl' || event.type === 'bubble' || GRENADE_TYPES[event.type]
+      || event.type === 'seed' || event.type === 'bubble' || GRENADE_TYPES[event.type]
       ? event.type
       : 'frag';
     if (type === 'limpet' && (!Array.isArray(event.n) || event.n.length !== 3
@@ -775,7 +792,7 @@ export class ProjectileFX {
     if (isMineType(type) && !local && this._mineIds && !this._mineIds.has(String(event.pid))) return false;
     const fallbackFuse = type === 'rocket' || type === 'shell' || type === 'bomb'
       ? ROCKET_RULES.lifetimeMs
-      : type === 'mgl' ? MGL_RULES.fuseMs
+      : type === 'seed' ? (event.child ? SEED_RULES.seedletFuseMs : SEED_RULES.fuseMs)
       : type === 'bolt' ? BOLT_RULES.lifetimeMs
         : type === 'glaive' ? GLAIVE_RULES.lifetimeMs
           : type === 'bubble' ? bubbleProfile(Number(event.charge) || 0, !!event.child).lifetimeMs
@@ -788,7 +805,7 @@ export class ProjectileFX {
     const bouncesLeft = type === 'bolt'
       ? Number.isFinite(bn) ? Math.max(0, Math.floor(bn)) : BOLT_RULES.bounces
       : type === 'glaive' ? Number.isFinite(bn) ? Math.max(0, Math.floor(bn)) : GLAIVE_RULES.bounces
-        : type === 'mgl' ? Number.isFinite(bn) ? Math.max(0, Math.floor(bn)) : MGL_RULES.maxBounces
+        : type === 'seed' ? Number.isFinite(bn) ? Math.max(0, Math.floor(bn)) : SEED_RULES.preArmBounces
           : 0;
 
     if (!local) {
@@ -801,9 +818,9 @@ export class ProjectileFX {
           this._configureGlaive(adopted, event, true);
           return true;
         }
-        if (type === 'mgl') {
-          // The launch reports the original authority budget (Chaos can add two).
-          // Carry only bounces spent by the local prediction into that budget.
+        if (type === 'seed') {
+          // The launch reports the original authority budget. Carry only pre-arm
+          // bounces spent by the local prediction into that budget.
           const spent = Math.max(0, adopted.launchBounceBudget - adopted.bouncesLeft);
           adopted.bouncesLeft = Math.max(0, bouncesLeft - spent);
           adopted.launchBounceBudget = bouncesLeft;
@@ -820,6 +837,7 @@ export class ProjectileFX {
     const { group, capMaterial } = this._buildVisual(type);
     group.position.set(values[0], values[1], values[2]);
     if (type === 'rocket' && event.chaos) group.scale.setScalar(2.2);
+    if (type === 'seed' && event.child) group.scale.setScalar(0.55);
     if (type !== 'rocket') this.scene.add(group);
     this.projectiles.set(id, {
       id,
@@ -831,24 +849,25 @@ export class ProjectileFX {
       age: 0,
       fuse,
       bouncesLeft,
-      launchBounceBudget: type === 'mgl' ? bouncesLeft : 0,
+      launchBounceBudget: type === 'seed' ? bouncesLeft : 0,
       chaos: event.chaos || 0,
       // Vehicle shells fly the shared rocket integrator with their own gravity (server stepRocket).
       ...(typeof event.vehicleWeapon === 'string' && Number.isFinite(Number(event.g)) ? { gravity: Number(event.g), vehicleShell: true } : {}),
       ...(type === 'shell' ? { gravity: Number.isFinite(Number(event.g)) ? Number(event.g) : 9.8, vehicleShell: true, travelled: 0 } : {}),
       child: !!event.child,
-      armAge: type === 'mgl' ? Math.max(0, Number(event.arm) || MGL_RULES.armMs) / 1000 : 0,
+      armed: false,
+      armAge: type === 'seed' ? Math.max(0, Number(event.arm) || (event.child ? SEED_RULES.seedletArmMs : SEED_RULES.armMs)) / 1000 : 0,
       local,
       stuck: isMineType(type),
       trailAt: 0,
     });
-    if (type === 'mgl' && this._mglTrailCount < MGL_TRAIL_LIMIT) {
-      this.projectiles.get(id).mglTrail = this._createMglTrail(this.projectiles.get(id));
+    if (type === 'seed' && SEED_TRAIL_LIMIT > this._seedTrailCount) {
+      this.projectiles.get(id).seedTrail = this._createSeedTrail(this.projectiles.get(id));
     }
     if (isMineType(type)) this._configureMine(this.projectiles.get(id), event);
     if (type === 'glaive') this._configureGlaive(this.projectiles.get(id), event, local || fromSelf);
     if (type === 'bubble') this._configureBubble(this.projectiles.get(id), event);
-    if (type === 'rocket' || type === 'shell' || type === 'bomb' || type === 'bolt' || type === 'glaive' || type === 'mgl') this._orientRocket(this.projectiles.get(id));
+    if (type === 'rocket' || type === 'shell' || type === 'bomb' || type === 'bolt' || type === 'glaive' || type === 'seed') this._orientRocket(this.projectiles.get(id));
     return true;
   }
 
@@ -946,26 +965,26 @@ export class ProjectileFX {
     return { mesh, geometry, positions, colors, points: [{ x: disc.x, y: disc.y, z: disc.z, rx: 1, rz: 0 }] };
   }
 
-  /** One fixed, world-space wake per visible shell; all points and buffers are reused in flight. */
-  _createMglTrail(shell) {
-    const positions = new Float32Array(MGL_TRAIL_POINTS * 6);
-    const colors = new Float32Array(MGL_TRAIL_POINTS * 6);
+  /** One fixed, world-space wake per visible pod; all points and buffers are reused in flight. */
+  _createSeedTrail(shell) {
+    const positions = new Float32Array(SEED_TRAIL_POINTS * 6);
+    const colors = new Float32Array(SEED_TRAIL_POINTS * 6);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
     geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3).setUsage(THREE.DynamicDrawUsage));
-    geometry.setIndex(this._mglTrailIndex);
+    geometry.setIndex(this._seedTrailIndex);
     geometry.setDrawRange(0, 0);
-    const mesh = new THREE.Mesh(geometry, this.mglTrailMaterial);
+    const mesh = new THREE.Mesh(geometry, this.seedTrailMaterial);
     mesh.frustumCulled = false;
     mesh.renderOrder = 7;
     this.scene.add(mesh);
-    this._mglTrailCount++;
-    const points = Array.from({ length: MGL_TRAIL_POINTS }, () => ({ x: shell.x, y: shell.y, z: shell.z, rx: 1, ry: 0, rz: 0 }));
+    this._seedTrailCount++;
+    const points = Array.from({ length: SEED_TRAIL_POINTS }, () => ({ x: shell.x, y: shell.y, z: shell.z, rx: 1, ry: 0, rz: 0 }));
     return { mesh, geometry, positions, colors, points, count: 1 };
   }
 
-  _resetMglTrail(shell) {
-    const trail = shell.mglTrail;
+  _resetSeedTrail(shell) {
+    const trail = shell.seedTrail;
     if (!trail) return;
     trail.count = 1;
     trail.points[0].x = shell.x;
@@ -974,8 +993,8 @@ export class ProjectileFX {
     trail.geometry.setDrawRange(0, 0);
   }
 
-  _updateMglTrail(shell) {
-    const trail = shell.mglTrail;
+  _updateSeedTrail(shell) {
+    const trail = shell.seedTrail;
     if (!trail) return;
     const { points, positions, colors } = trail;
     // The width faces the viewer, so a level shot does not collapse to an edge-on line.
@@ -998,18 +1017,18 @@ export class ProjectileFX {
     tail.x = shell.x; tail.y = shell.y; tail.z = shell.z;
     tail.rx = rx; tail.ry = ry; tail.rz = rz;
     points.unshift(tail);
-    trail.count = Math.min(MGL_TRAIL_POINTS, trail.count + 1);
-    for (let i = 0; i < trail.count; i++) {
+    trail.count = Math.min(SEED_TRAIL_POINTS, trail.count + 1);
+    for (let i = 0; trail.count > i; i++) {
       const p = points[i];
-      const fade = (1 - i / MGL_TRAIL_POINTS) ** 2;
-      const width = MGL_TRAIL_HALF_WIDTH * (0.3 + fade * 0.7);
+      const fade = (1 - i / SEED_TRAIL_POINTS) ** 2;
+      const width = SEED_TRAIL_HALF_WIDTH * (0.3 + fade * 0.7);
       const heat = fade * (0.86 + Math.sin(shell.age * 43 - i * 0.8) * 0.14);
       const o = i * 6;
       positions[o] = p.x + p.rx * width; positions[o + 1] = p.y + p.ry * width; positions[o + 2] = p.z + p.rz * width;
       positions[o + 3] = p.x - p.rx * width; positions[o + 4] = p.y - p.ry * width; positions[o + 5] = p.z - p.rz * width;
-      colors[o] = colors[o + 3] = heat * 1.45;
-      colors[o + 1] = colors[o + 4] = heat * 0.42;
-      colors[o + 2] = colors[o + 5] = heat * 0.08;
+      colors[o] = colors[o + 3] = heat * 1.25;
+      colors[o + 1] = colors[o + 4] = heat * 0.55;
+      colors[o + 2] = colors[o + 5] = heat * 1.6;
     }
     trail.geometry.attributes.position.needsUpdate = true;
     trail.geometry.attributes.color.needsUpdate = true;
@@ -1058,12 +1077,12 @@ export class ProjectileFX {
       // RTT; only a disc clearly outside the catch reach is still flying.
       if (p.parked && p.caught && p.own && this._glaiveNearOwner(p, event.o)) return true;
     }
-    const mglCorrection = p.type === 'mgl' && Math.hypot(
+    const seedCorrection = p.type === 'seed' && Math.hypot(
       p.x - event.o[0], p.y - event.o[1], p.z - event.o[2],
     ) > 0.6;
     [p.x, p.y, p.z] = event.o;
     [p.vx, p.vy, p.vz] = event.v;
-    if (mglCorrection) this._resetMglTrail(p);
+    if (seedCorrection) this._resetSeedTrail(p);
     if (Number.isFinite(event.bn)) p.bouncesLeft = event.bn;
     if (p.type === 'glaive') {
       if (back && p.phase === 'out') {
@@ -1158,10 +1177,10 @@ export class ProjectileFX {
       this.projectiles.set(pid, oldest);
       return true;
     }
-    if (type === 'mgl') {
-      // This event contains the launch state. Keep the shell's already integrated
+    if (type === 'seed') {
+      // This event contains the launch state. Keep the pod's already integrated
       // flight and bounce leg; an authority update can correct later drift.
-      if (oldest.age < 0.05 && oldest.bouncesLeft === oldest.launchBounceBudget) {
+      if (0.05 > oldest.age && oldest.bouncesLeft === oldest.launchBounceBudget) {
         oldest.vx = values[3]; oldest.vy = values[4]; oldest.vz = values[5];
       }
       oldest.fuse = fuse + oldest.age;
@@ -1354,6 +1373,12 @@ export class ProjectileFX {
       this._spawnPopLines(x, y, z, scale);
       return true;
     }
+    if (event?.burst) {
+      // A seed carrier bursting into seedlets (the cluster-carrier precedent): a
+      // small violet puff only — the seedlets carry the blasts that follow.
+      this._spawnBlast(x, y, z, style, 0.55);
+      return true;
+    }
     this._spawnBlast(x, y, z, style, Number(event.radius) || style.grow * 12);
     return true;
   }
@@ -1509,13 +1534,16 @@ export class ProjectileFX {
           this._trailCandidates.push(projectile);
         }
         if (projectile.hit && !projectile.local && !projectile.chaos) projectile.fuse = Math.min(projectile.fuse, projectile.age + 0.25);
-      } else if (projectile.type === 'mgl') {
+      } else if (projectile.type === 'seed') {
         const before = projectile.bouncesLeft;
-        stepMgl(projectile, step, this.raycast);
+        projectile.armed = projectile.age >= projectile.armAge;
+        stepSeed(projectile, step, this.raycast);
         this._orientRocket(projectile);
-        this._updateMglTrail(projectile);
-        if (projectile.bouncesLeft !== before) this.onBounce?.(projectile.x, projectile.y, projectile.z, 'mgl', projectile.hit);
-        if (projectile.hitSolid && projectile.age >= projectile.armAge) {
+        this._updateSeedTrail(projectile);
+        if (projectile.bouncesLeft !== before && !projectile.armed) this.onBounce?.(projectile.x, projectile.y, projectile.z, 'seed', projectile.hit);
+        if (projectile.hitSolid && projectile.armed) {
+          // The authority burst event resolves the carrier as a puff; the local
+          // pod only waits for it to arrive.
           projectile.fuse = Math.min(projectile.fuse, projectile.age + 0.25);
         }
       } else if (projectile.type === 'bolt') {
@@ -1872,11 +1900,11 @@ export class ProjectileFX {
       this._insertLightCandidate(blast);
     }
     for (const p of this.projectiles.values()) {
-      if (p.type !== 'rocket' && p.type !== 'shell' && p.type !== 'pulse' && p.type !== 'bolt' && p.type !== 'glaive' && p.type !== 'mgl') continue;
+      if (p.type !== 'rocket' && p.type !== 'shell' && p.type !== 'pulse' && p.type !== 'bolt' && p.type !== 'glaive' && p.type !== 'seed') continue;
       if (p.parked) continue;
       p.lightRank = p.type === 'rocket' ? -lightWeight(1.84, 7, p, eye)
         : p.type === 'shell' ? -lightWeight(2.2, 8, p, eye)
-        : p.type === 'mgl' ? -lightWeight(1.25, 4, p, eye)
+        : p.type === 'seed' ? -lightWeight(1.25, 4, p, eye)
         : p.type === 'pulse' ? -lightWeight(0.9, 5, p, eye) : -lightWeight(p.type === 'glaive' ? 0.8 : 1, 4, p, eye);
       this._insertLightCandidate(p);
     }
@@ -1894,12 +1922,12 @@ export class ProjectileFX {
         continue;
       }
       light.position.set(p.x, p.y, p.z);
-      light.color.setHex(p.type === 'rocket' ? 0xffa040 : p.type === 'shell' ? 0xffb35a : p.type === 'mgl' ? 0xff8a2c : p.type === 'pulse' ? 0x59e8ff
+      light.color.setHex(p.type === 'rocket' ? 0xffa040 : p.type === 'shell' ? 0xffb35a : p.type === 'seed' ? 0xa06bff : p.type === 'pulse' ? 0x59e8ff
         : p.type === 'glaive' ? GLAIVE_COLOR : 0x7dfcff);
       light.distance = p.type === 'rocket' ? 7 : p.type === 'shell' ? 8 : p.type === 'pulse' ? 5 : 4;
       light.intensity = p.type === 'rocket' ? 1.84 + Math.sin(p.age * 90) * 0.16
         : p.type === 'shell' ? 2.2
-        : p.type === 'mgl' ? 1.25 + Math.sin(p.age * 52) * 0.12
+        : p.type === 'seed' ? 1.25 + Math.sin(p.age * 52) * 0.12
         : p.type === 'pulse' ? 0.9 : p.type === 'glaive' ? 0.8 : 1;
     }
   }
@@ -1924,10 +1952,10 @@ export class ProjectileFX {
       this.scene.remove(projectile.trail.mesh);
       projectile.trail.geometry.dispose();
     }
-    if (projectile.mglTrail) {
-      this.scene.remove(projectile.mglTrail.mesh);
-      projectile.mglTrail.geometry.dispose();
-      this._mglTrailCount--;
+    if (projectile.seedTrail) {
+      this.scene.remove(projectile.seedTrail.mesh);
+      projectile.seedTrail.geometry.dispose();
+      this._seedTrailCount--;
     }
     projectile.capMaterial?.dispose();
     for (const material of projectile.group.userData.authoredMaterials || []) material.dispose();
@@ -1988,7 +2016,7 @@ export class ProjectileFX {
       this.bottleGeometry, this.bottleNeckGeometry, this.bottleFlameGeometry,
       this.rocketBodyGeometry, this.rocketNoseGeometry, this.exhaustGeometry, this.shellStreakGeometry,
       this.bombBodyGeometry, this.bombNoseGeometry, this.bombBandGeometry, this.bombFinGeometry,
-      this.mglBodyGeometry, this.mglNoseGeometry, this.mglBandGeometry, this.mglCoreGeometry, this.bubbleGeometry,
+      this.seedBodyGeometry, this.seedNoseGeometry, this.seedBandGeometry, this.seedCoreGeometry, this.seedFinGeometry, this.bubbleGeometry,
       this.bubbleShineGeometry,
       this.glaiveDiscGeometry, this.glaiveHubGeometry, this.glaiveRimGeometry, this.glaiveCrescentGeometry,
     ]) geometry.dispose();
@@ -1998,7 +2026,7 @@ export class ProjectileFX {
       this.rocketNoseMaterial, this.exhaustMaterial, this.shellCoreMaterial, this.shellGlowMaterial,
       this.bombMaterial, this.bombBandMaterial,
       this.boltCoreMaterial, this.boltGlowMaterial,
-      this.mglBodyMaterial, this.mglNoseMaterial, this.mglBandMaterial, this.mglCoreMaterial, this.mglTrailMaterial,
+      this.seedBodyMaterial, this.seedNoseMaterial, this.seedBandMaterial, this.seedCoreMaterial, this.seedTrailMaterial, this.seedFinMaterial,
       ...this.bubbleFilms, ...this.bubbleTellFilms, this.bubbleInnerMaterial, this.bubbleShineMaterial,
       this.glaiveBladeMaterial, this.glaiveHubMaterial, this.glaiveGlowMaterial, this.glaiveTrailMaterial,
       this.glaiveOutlineMaterial, this.glaiveGhostMaterial,

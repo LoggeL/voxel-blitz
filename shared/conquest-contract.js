@@ -334,7 +334,7 @@ export const VEHICLE_WEAPON_META = Object.freeze({
   coaxMG:           Object.freeze({ label: 'COAX 7.62',  kind: 'hitscan', cls: 'mg',         speed: 0,   gravity: 0, rate: 10,      presentation: 'lmg' }),
   hmg:              Object.freeze({ label: '.50 HMG',    kind: 'hitscan', cls: 'hmg',        speed: 0,   gravity: 0, rate: 8,       presentation: 'lmg' }),
   helicopterRocket: Object.freeze({ label: 'ROCKET POD', kind: 'rocket',  cls: 'he',         speed: 90,  gravity: 0, rate: 5,       presentation: 'rocket' }),
-  chinCannon:       Object.freeze({ label: '25MM CHIN',  kind: 'shell',   cls: 'autocannon', speed: 260, gravity: 2, rate: 5,       presentation: 'mgl' }),
+  chinCannon:       Object.freeze({ label: '25MM CHIN',  kind: 'shell',   cls: 'autocannon', speed: 260, gravity: 2, rate: 5,       presentation: 'seed' }),
   doorMinigun:      Object.freeze({ label: 'DOOR GUN',   kind: 'hitscan', cls: 'mg',         speed: 0,   gravity: 0, rate: 18,      presentation: 'minigun' }),
   planeCannon:      Object.freeze({ label: '20MM CANNON',kind: 'hitscan', cls: 'autocannon', speed: 0,   gravity: 0, rate: 14,      presentation: 'minigun' }),
   aaMissile:        Object.freeze({ label: 'AA MISSILE', kind: 'missile', cls: 'aa',         speed: 150, gravity: 0, rate: 1 / 7.5, presentation: 'rocket' }),
@@ -350,7 +350,7 @@ export const VEHICLE_WEAPON_META = Object.freeze({
   mortarHE:         Object.freeze({ label: 'MORTAR HE',  kind: 'shell',   cls: 'he',         speed: 59,  gravity: 14, rate: 1 / 2,   presentation: 'bomb' }),
   // Mobile AA twin 35 mm: radar-proximity-fused flak shells (VEHICLE_WEAPONS.flak35.flak),
   // `aa` class (strong on aircraft, weak on ground armour), the left and right gun in turn.
-  flak35:           Object.freeze({ label: '35MM FLAK',  kind: 'shell',   cls: 'aa',         speed: 320, gravity: 4, rate: 8,       presentation: 'mgl' }),
+  flak35:           Object.freeze({ label: '35MM FLAK',  kind: 'shell',   cls: 'aa',         speed: 320, gravity: 4, rate: 8,       presentation: 'seed' }),
   // Rocket artillery truck (v9, shared/artillery-rules.js): the pod's HE rocket and its cluster
   // carrier fly one ballistic arc (same speed and gravity, so one sight solves both). The carrier
   // bursts over the ground into `artyBomblet`s (VEHICLE_WEAPONS.artyCluster.cluster), which no seat fires.

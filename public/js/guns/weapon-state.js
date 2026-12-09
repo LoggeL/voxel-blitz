@@ -650,7 +650,7 @@ export class WeaponState {
     this._syncStinger();
     this._rig.setFlame?.(this.flameFiring, def.flame ? (this._ammo[def.id]?.mag ?? 0) / def.magSize : 0);
     if (def.id === 'mgl') {
-      this._rig.setSkipjack?.({ mag: this._ammo.mgl?.mag ?? 0, magSize: def.magSize });
+      this._rig.setDandelion?.({ mag: this._ammo.mgl?.mag ?? 0, magSize: def.magSize });
     }
     if (def.id === 'archer') {
       this._rig.setArcher?.({ mag: this._ammo.archer?.mag ?? 0 });

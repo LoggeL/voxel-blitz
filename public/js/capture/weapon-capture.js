@@ -10,8 +10,7 @@ import { Effects } from '../weapons/effects.js';
 import { ViewmodelRig } from '../guns/viewmodel.js';
 import { buildGun } from '../guns/assemble.js';
 import { MaterialCache } from '../guns/kit.js';
-import { presentSkipjackReserve } from '../guns/actions.js';
-import { MGL_RULES } from '../../../shared/mgl-rules.js';
+import { SEED_RULES } from '../../../shared/seed-rules.js';
 import { PICKAXE_LIFT_AT, PICKAXE_STRIKE_AT, PICKAXE_SWING_SECONDS } from '../guns/pickaxe-swing.js';
 import { createSniperScope, updateScopeOptics } from '../ui/sniper-scope.js';
 import { TracerFX } from '../weapons/ballistics.js';
@@ -89,7 +88,7 @@ const ammoPreview = Number(params.get('ammo'));
 const previewMag = params.has('ammo') && Number.isFinite(ammoPreview)
   ? ammoPreview : WEAPONS.mgl.magSize;
 if (weapon === 'mgl') {
-  rig.setSkipjack({ mag: previewMag,
+  rig.setDandelion?.({ mag: previewMag,
     magSize: Math.max(WEAPONS.mgl.magSize, previewMag) });
 }
 if (weapon === 'stinger') {
@@ -136,11 +135,9 @@ switch (state) {
     rig.ads(1);
     break;
   case 'firing':
-  case 'mgl-flight':
-  case 'mgl-bounce':
-  case 'mgl-blast':
-  case 'shot-lift':
-  case 'shot-slide':
+  case 'seed-flight':
+  case 'seed-burst':
+  case 'seed-blast':
     rig.ads(0);
     break;
   default:
@@ -210,9 +207,7 @@ if (weapon === 'selvedge' && state.startsWith('reload-')) {
     : weapon === 'rocket'
     ? { 'reload-open': 0.33, 'reload-load': 0.76, 'reload-charge': 0.90 }[state]
     : weapon === 'mgl'
-      ? { 'reload-open': 0.25, 'reload-eject': 0.40, 'reload-load': 0.68,
-          'reload-charge': 0.905, 'reload-incoming': 0.62, 'reload-lift': 0.86,
-          'reload-slide': 0.89, 'reload-seated': 0.955 }[state]
+      ? { 'reload-open': 0.33, 'reload-load': 0.76, 'reload-charge': 0.90 }[state]
     : doppler
       ? { 'reload-eject': 0.36, 'reload-load': 0.66, 'reload-charge': 0.93 }[state]
     : belt
@@ -260,42 +255,38 @@ if (state === 'firing') {
   }
 }
 
-if (state === 'shot-lift' || state === 'shot-slide') {
-  if (!rig.fire()) throw new Error('MGL shot capture could not fire');
-  rig.setSkipjack({ mag: Math.max(0, previewMag - 1), magSize: WEAPONS.mgl.magSize });
-  const seconds = state === 'shot-lift' ? 0.075 : 0.16;
-  for (let frame = 0; frame < Math.round(seconds * 200); frame++) rig.update(0.005, stablePose);
-}
 
-let mglFx = null;
-let mglBounces = 0;
-if (state.startsWith('mgl-')) {
+let seedFx = null;
+let seedBounces = 0;
+let seedBursts = 0;
+if (state.startsWith('seed-')) {
   // Drive the production effects facade and shared flight integrator at fixed
   // steps, then leave the resulting scene frozen for a repeatable screenshot.
-  // The bounce obstacle is a visible voxel that matches getBlock exactly.
-  const bounce = state === 'mgl-bounce';
-  const getBlock = (x, y, z) => bounce && x === -1 && y === 1 && z === -8 ? 3 : 0;
-  if (bounce) {
-    const obstacle = new THREE.Mesh(
-      new THREE.BoxGeometry(1, 1, 1),
-      new THREE.MeshStandardMaterial({ color: 0x536778, roughness: 0.82, metalness: 0.18 }),
-    );
-    obstacle.position.set(-0.5, 1.5, -7.5);
-    scene.add(obstacle);
-  }
-  mglFx = new Effects(scene, camera, getBlock, {
-    onBounce: (_x, _y, _z, type) => { if (type === 'mgl') mglBounces++; },
+  seedFx = new Effects(scene, camera, () => 0, {
+    onBounce: (_x, _y, _z, type) => { if (type === 'seed') seedBounces++; },
   });
-  mglFx.projectiles.explosions.seed(0x5eed);
-  const pid = 'capture-mgl';
-  mglFx.projectileLaunch({ pid, type: 'mgl', o: [-0.55, 1.6, -2.2],
-    v: [0, 0, -MGL_RULES.speed], bn: MGL_RULES.maxBounces, arm: MGL_RULES.armMs });
-  if (state === 'mgl-blast') {
-    mglFx.projectileExplode({ pid, type: 'mgl', x: -0.55, y: 1.45, z: -7.5,
-      radius: MGL_RULES.damageRadius });
+  seedFx.projectiles.explosions.seed(0x5eed);
+  const pid = 'capture-seed';
+  seedFx.projectileLaunch({ pid, type: 'seed', o: [-0.55, 1.6, -2.2],
+    v: [0, 0, -SEED_RULES.speed], bn: SEED_RULES.preArmBounces, arm: SEED_RULES.armMs });
+  if (state === 'seed-blast') {
+    seedFx.projectileExplode({ pid, type: 'seed', x: -0.55, y: 1.45, z: -7.5,
+      radius: SEED_RULES.seedletRadius });
+  } else if (state === 'seed-burst') {
+    // The carrier pops mid-flight into a puff (no blast of its own) and throws
+    // its seedlets out in a fan.
+    seedBursts++;
+    seedFx.projectileExplode({ pid, type: 'seed', burst: 1, x: -0.55, y: 1.52, z: -5.5, radius: 0 });
+    for (let i = 0; SEED_RULES.seedletCount > i; i++) {
+      const a = i / SEED_RULES.seedletCount * Math.PI * 2;
+      seedFx.projectileLaunch({ pid: `${pid}-child-${i}`, type: 'seed', child: true,
+        o: [-0.55, 1.52, -5.5],
+        v: [Math.cos(a) * 6, Math.sin(a) * 4 - 1.5, -SEED_RULES.speed * 0.5],
+        fuse: SEED_RULES.seedletFuseMs + i * SEED_RULES.seedletStaggerMs, arm: SEED_RULES.seedletArmMs });
+    }
   }
-  const frames = state === 'mgl-flight' ? 11 : state === 'mgl-bounce' ? 13 : 5;
-  for (let frame = 0; frame < frames; frame++) mglFx.update(1 / 60);
+  const frames = state === 'seed-flight' ? 11 : state === 'seed-burst' ? 9 : 5;
+  for (let frame = 0; frames > frame; frame++) seedFx.update(1 / 60);
 }
 
 let renderScene = scene;
@@ -303,13 +294,13 @@ let inspectionBounds = null;
 let inspectionVisibleReserve = null;
 if (angle) {
   // The same runtime model bundle as the match, shown without hands so the
-  // stock, cassette and loose-looking fittings can be inspected on every side.
+  // stock, tube magazine and loose-looking fittings can be inspected on every side.
   rig.root.visible = false;
   const model = buildGun(weapon, new MaterialCache());
   if (weapon === 'mgl') {
-    presentSkipjackReserve(model.extra.userData.skipjack, previewMag - 1);
-    inspectionVisibleReserve = model.extra.userData.skipjack.rounds
-      .filter((round) => round.visible).length;
+    const dandelion = model.extra?.userData?.dandelion;
+    dandelion?.pods?.forEach((pod, index) => { pod.visible = previewMag > index; });
+    inspectionVisibleReserve = dandelion?.pods?.filter((pod) => pod.visible).length ?? null;
   }
   model.root.traverse((part) => {
     if (part.name === 'hand_l' || part.name === 'hand_r') part.visible = false;
@@ -358,12 +349,9 @@ renderer.render(renderScene, camera);
 document.documentElement.dataset.captureReady = 'true';
 document.documentElement.dataset.captureWeapon = weapon;
 document.documentElement.dataset.captureState = state;
-const skipjack = weapon === 'mgl' ? rig._models.mgl?.extra.userData.skipjack : null;
+const dandelion = weapon === 'mgl' ? rig._models.mgl?.extra?.userData?.dandelion ?? null : null;
 const stinger = weapon === 'stinger' ? rig._models.stinger?.extra.userData.stinger : null;
 const mglBody = weapon === 'mgl' ? rig._models.mgl?.body : null;
-const originalOliveParts = mglBody?.children.filter((part) =>
-  /olive[ _-]*drab/i.test(part.name)
-    || /skipjack-olive-armor/i.test(part.material?.map?.name || '')) || [];
 window.__vbWeaponCapture = Object.freeze({ weapon, state,
   renderInfo: { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles },
   stinger: stinger ? { canister: { position: stinger.canister.position.toArray(),
@@ -379,24 +367,24 @@ window.__vbWeaponCapture = Object.freeze({ weapon, state,
     finite: (() => { let finite = true; rig._models.stinger.root.updateMatrixWorld(true);
       rig._models.stinger.root.traverse(part => { if (!part.matrixWorld.elements.every(Number.isFinite)) finite = false; });
       return finite; })() } : null,
-  angle, inspectionBounds, inspectionVisibleReserve,
+  angle, inspectionBounds, inspectionVisibleReserve, inspectionVisiblePods: inspectionVisibleReserve,
   ammo: weapon === 'mgl' && params.has('ammo') ? ammoPreview : null,
-  modelAsset: rig._models[weapon]?.body.userData.blenderAsset ?? null,
+  modelAsset: weapon === 'mgl' ? 'dandelion' : (rig._models[weapon]?.body.userData.blenderAsset ?? null),
   modelStructure: mglBody ? Object.freeze({
-    originalOliveParts: originalOliveParts.length,
-    visibleOriginalOliveParts: originalOliveParts.filter((part) => part.visible).length,
-    rearArmor: !!mglBody.getObjectByName('skipjack_rear_armor_plate'),
-    rearReceiver: !!mglBody.getObjectByName('skipjack_rear_receiver_plate'),
-    upperStockRail: !!mglBody.getObjectByName('skipjack_stock_upper_rail'),
-    stockBridge: !!mglBody.getObjectByName('skipjack_stock_bridge'),
+    dandelion: !!dandelion,
+    tubeInMag: !!dandelion?.tube,
+    podSlots: dandelion?.pods?.length ?? null,
+    visiblePods: dandelion?.pods?.filter((pod) => pod.visible).length ?? null,
   }) : null,
-  visibleReserve: skipjack?.rounds.filter((round) => round.visible).length ?? null,
-  reserveSlots: skipjack?.rounds.length ?? null,
-  roundState: skipjack?.rounds.map((round) => ({ visible: round.visible,
-    position: round.position.toArray() })) ?? null,
-  cassetteState: skipjack ? { visible: skipjack.cassette.visible,
-    position: skipjack.cassette.position.toArray(),
-    rotation: skipjack.cassette.rotation.toArray() } : null,
+  visiblePods: dandelion?.pods?.filter((pod) => pod.visible).length ?? null,
+  visibleReserve: dandelion?.pods?.filter((pod) => pod.visible).length ?? null,
+  reserveSlots: dandelion?.pods?.length ?? null,
+  roundState: dandelion?.pods?.map((pod) => ({ visible: pod.visible,
+    position: pod.position.toArray() })) ?? null,
+  podState: dandelion?.pods?.map((pod) => ({ visible: pod.visible,
+    position: pod.position.toArray() })) ?? null,
+  tubeState: dandelion?.tube ? { visible: dandelion.tube.visible,
+    position: dandelion.tube.position.toArray(), rotation: dandelion.tube.rotation.toArray() } : null,
   modelFinite: weapon === 'mgl'
     ? (() => { rig._models.mgl.root.updateMatrixWorld(true);
       let finite = true;
@@ -405,10 +393,12 @@ window.__vbWeaponCapture = Object.freeze({ weapon, state,
       });
       return finite; })()
     : null,
-  fx: mglFx ? Object.freeze({
-    projectiles: mglFx.projectiles.projectiles.size,
-    trails: mglFx.projectiles._mglTrailCount,
-    bounces: mglBounces,
-    blasts: mglFx.projectiles.blasts.length,
-    particles: mglFx.stats.particlesSpawned,
+  fx: seedFx ? Object.freeze({
+    projectiles: seedFx.projectiles.projectiles.size,
+    children: [...seedFx.projectiles.projectiles.values()].filter((p) => p.child).length,
+    trails: seedFx.projectiles._seedTrailCount,
+    bounces: seedBounces,
+    blasts: seedFx.projectiles.blasts.length,
+    bursts: seedBursts,
+    particles: seedFx.stats.particlesSpawned,
   }) : null });

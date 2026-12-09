@@ -336,19 +336,20 @@ TIMERS.bubble = {
 };
 
 TIMERS.mgl = {
-  // GL-3 SKIPJACK: under-slung three-round cassette and 40 mm tube.
+  // SP-9 DANDELION: cluster-seed launcher; the side tube is the magazine and
+  // the side plunger is the bolt. Magazine-visible pods are the ammo count.
   rof: WEAPONS.mgl.rpm,
   adsTime: WEAPONS.mgl.adsTime,
   deployTime: WEAPONS.mgl.deployTime,
   weightKg: WEAPONS.mgl.weightKg,
   viewKick: { pitchDeg: WEAPONS.mgl.recoil.pitch, yawDeg: WEAPONS.mgl.recoil.yaw },
-  muzzle: [0, 0.075, -0.782],
+  muzzle: [0, 0.075, -0.72],
   portY: 0.13,
   ejectRight: -0.04,
-  barrelLen: 0.44,
+  barrelLen: 0.42,
   heatLen: [0.62, 0.96],
   boltTravel: 0.058,
-  rechargeDur: 0.18,
+  rechargeDur: 0.16,
   pumpMag: 0,
   cycleBack: false,
   cycleKind: null,
@@ -356,8 +357,8 @@ TIMERS.mgl = {
   magTimeline: { start: 0.16, home: 0.80, clickAt: 0.90, type: 'mag' },
   hipOffset: { x: 0.18, y: -0.24, z: -0.44 },
   hipYaw: 0.22,
-  adsOffset: { x: 0, y: -0.216, z: -0.32 }, // Eye behind the compact optic, stock below the view.
-  kick: { stiffness: 175, damping: 19, yawWobble: 0.48 },
+  adsOffset: { x: 0, y: -0.155, z: -0.30 }, // y = -SIGHT_HEIGHT (model sight line).
+  kick: { stiffness: 190, damping: 20, yawWobble: 0.5 },
 };
 
 TIMERS.stinger = {

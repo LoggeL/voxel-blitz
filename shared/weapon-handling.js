@@ -18,7 +18,7 @@ export const WEAPON_HANDLING_PROFILES = Object.freeze({
   lance: profile(34, 0.16, 0.16), knife: profile(100, 0.08, 0.50),
   minigun: profile(8, 0.10, 0.10), flamethrower: profile(28, 0.18, 0.17),
   glaive: profile(70, 0.35, 0.9), bubble: profile(82, 0.26, 0.55),
-  mgl: profile(46, 0.2, 0.2), stinger: profile(10, 0.2, 0.12),
+  mgl: profile(50, 0.24, 0.22), stinger: profile(10, 0.2, 0.12),
   chargerifle: profile(36, 0.15, 0.15), archer: profile(14, 0.21, 0.13),
   thunderbolt: profile(30, 0.19, 0.16), kraber: profile(26, 0.2, 0.1),
   doppler: profile(54, 0.15, 0.19),

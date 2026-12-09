@@ -361,10 +361,16 @@ export class CombatFeedback {
           break;
         }
         this.effects.projectileExplode(ev);
-        // radius tells a Big Bubble apart and a tank AP from an HE shell; the Conquest
-        // bank also reads the vehicle weapon and a water geyser over a fluid block.
-        this.sfx.explosion([ev.x, ev.y, ev.z], ev.type, { radius: ev.radius, vehicleWeapon: ev.vehicleWeapon ?? null,
-          fluid: this.isFluidAt(ev.x, ev.y, ev.z) });
+        // A stock seed carrier bursting into seedlets throws no blast of its
+        // own (the seedlets pop individually), so its burst event stays silent
+        // here; a titanfall pod's burst IS its blast (burst.tf, no seedlets
+        // follow), and every other type keeps the full explosion voice (radius
+        // tells a Big Bubble apart and a tank AP from an HE shell; the Conquest
+        // bank also reads the vehicle weapon and a water geyser over a fluid block).
+        if (!(ev.burst && ev.type === 'seed' && !ev.tf)) {
+          this.sfx.explosion([ev.x, ev.y, ev.z], ev.type, { radius: ev.radius, vehicleWeapon: ev.vehicleWeapon ?? null,
+            fluid: this.isFluidAt(ev.x, ev.y, ev.z) });
+        }
         break;
       }
       case 'recon_gadget':

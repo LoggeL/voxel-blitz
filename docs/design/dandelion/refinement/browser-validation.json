@@ -1,0 +1,2300 @@
+{
+  "captures": {
+    "desktop/held": {
+      "bytes": 128124,
+      "pods": 3,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": null
+    },
+    "desktop/scoped": {
+      "bytes": 103075,
+      "pods": 3,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": null
+    },
+    "desktop/firing": {
+      "bytes": 128848,
+      "pods": 3,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": null
+    },
+    "desktop/reload-open": {
+      "bytes": 239123,
+      "pods": 2,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": null
+    },
+    "desktop/reload-load": {
+      "bytes": 236718,
+      "pods": 2,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": null
+    },
+    "desktop/reload-charge": {
+      "bytes": 188540,
+      "pods": 2,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": null
+    },
+    "desktop/seed-flight": {
+      "bytes": 130447,
+      "pods": 3,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": {
+        "projectiles": 1,
+        "children": 0,
+        "trails": 1,
+        "bounces": 0,
+        "blasts": 0,
+        "bursts": 0,
+        "particles": 0
+      }
+    },
+    "desktop/seed-burst": {
+      "bytes": 150963,
+      "pods": 3,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": {
+        "projectiles": 5,
+        "children": 5,
+        "trails": 5,
+        "bounces": 0,
+        "blasts": 1,
+        "bursts": 1,
+        "particles": 10
+      }
+    },
+    "desktop/seed-blast": {
+      "bytes": 139926,
+      "pods": 3,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": {
+        "projectiles": 0,
+        "children": 0,
+        "trails": 0,
+        "bounces": 0,
+        "blasts": 1,
+        "bursts": 0,
+        "particles": 38
+      }
+    },
+    "mobile/held": {
+      "bytes": 93567,
+      "pods": 3,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": null
+    },
+    "mobile/scoped": {
+      "bytes": 104630,
+      "pods": 3,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": null
+    },
+    "mobile/firing": {
+      "bytes": 94379,
+      "pods": 3,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": null
+    },
+    "mobile/reload-open": {
+      "bytes": 140520,
+      "pods": 2,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": null
+    },
+    "mobile/reload-load": {
+      "bytes": 140178,
+      "pods": 2,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": null
+    },
+    "mobile/reload-charge": {
+      "bytes": 127065,
+      "pods": 2,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": null
+    },
+    "mobile/seed-flight": {
+      "bytes": 96158,
+      "pods": 3,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": {
+        "projectiles": 1,
+        "children": 0,
+        "trails": 1,
+        "bounces": 0,
+        "blasts": 0,
+        "bursts": 0,
+        "particles": 0
+      }
+    },
+    "mobile/seed-burst": {
+      "bytes": 116688,
+      "pods": 3,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": {
+        "projectiles": 5,
+        "children": 5,
+        "trails": 5,
+        "bounces": 0,
+        "blasts": 1,
+        "bursts": 1,
+        "particles": 10
+      }
+    },
+    "mobile/seed-blast": {
+      "bytes": 105031,
+      "pods": 3,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": {
+        "projectiles": 0,
+        "children": 0,
+        "trails": 0,
+        "bounces": 0,
+        "blasts": 1,
+        "bursts": 0,
+        "particles": 38
+      }
+    },
+    "landscape/held": {
+      "bytes": 47884,
+      "pods": 3,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": null
+    },
+    "landscape/scoped": {
+      "bytes": 36720,
+      "pods": 3,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": null
+    },
+    "landscape/firing": {
+      "bytes": 48226,
+      "pods": 3,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": null
+    },
+    "landscape/reload-open": {
+      "bytes": 85563,
+      "pods": 2,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": null
+    },
+    "landscape/reload-load": {
+      "bytes": 84923,
+      "pods": 2,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": null
+    },
+    "landscape/reload-charge": {
+      "bytes": 68183,
+      "pods": 2,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": null
+    },
+    "landscape/seed-flight": {
+      "bytes": 48939,
+      "pods": 3,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": {
+        "projectiles": 1,
+        "children": 0,
+        "trails": 1,
+        "bounces": 0,
+        "blasts": 0,
+        "bursts": 0,
+        "particles": 0
+      }
+    },
+    "landscape/seed-burst": {
+      "bytes": 57413,
+      "pods": 3,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": {
+        "projectiles": 5,
+        "children": 5,
+        "trails": 5,
+        "bounces": 0,
+        "blasts": 1,
+        "bursts": 1,
+        "particles": 10
+      }
+    },
+    "landscape/seed-blast": {
+      "bytes": 53331,
+      "pods": 3,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": {
+        "projectiles": 0,
+        "children": 0,
+        "trails": 0,
+        "bounces": 0,
+        "blasts": 1,
+        "bursts": 0,
+        "particles": 38
+      }
+    },
+    "desktop/held-ammo-2": {
+      "bytes": 128093,
+      "pods": 2,
+      "podState": [
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": true,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": null
+    },
+    "desktop/held-ammo-0": {
+      "bytes": 127792,
+      "pods": 0,
+      "podState": [
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            0.135
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            0.04500000000000001
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.044999999999999984
+          ]
+        },
+        {
+          "visible": false,
+          "position": [
+            0,
+            0,
+            -0.135
+          ]
+        }
+      ],
+      "tubeState": {
+        "visible": true,
+        "position": [
+          -0.085,
+          0.048,
+          -0.4
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          "XYZ"
+        ]
+      },
+      "fx": null
+    }
+  },
+  "dynamic": {
+    "podsByMag": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "completed": true,
+    "reloadedPods": 4,
+    "cancelled": true,
+    "shotRecovery": true,
+    "maxTrails": 1,
+    "bounded": true,
+    "disposed": true
+  },
+  "inspection": {
+    "hero": {
+      "bytes": 75895,
+      "visiblePods": 3
+    },
+    "front": {
+      "bytes": 33058,
+      "visiblePods": 3
+    },
+    "left": {
+      "bytes": 55437,
+      "visiblePods": 3
+    },
+    "right": {
+      "bytes": 52272,
+      "visiblePods": 3
+    },
+    "rear": {
+      "bytes": 25101,
+      "visiblePods": 3
+    },
+    "top": {
+      "bytes": 59319,
+      "visiblePods": 3
+    }
+  },
+  "live": {
+    "mag": 4,
+    "weapon": "mgl",
+    "map": "KILLHOUSE",
+    "running": true,
+    "feet": {
+      "x": 40.5,
+      "y": 15,
+      "z": 86.5
+    },
+    "yaw": 0,
+    "pitch": 0,
+    "blocksBefore": 948,
+    "magAfter": 3,
+    "confirmedLaunches": 1,
+    "destruction": {
+      "blocksAfter": 935,
+      "blockRegion": {
+        "x0": 34,
+        "x1": 46,
+        "y0": 14,
+        "y1": 24,
+        "z0": 49,
+        "z1": 89
+      },
+      "carrierLaunches": [
+        {
+          "t": "ev",
+          "kind": "projectileLaunch",
+          "id": "p1_y26fwi",
+          "pid": "s1",
+          "type": "seed",
+          "o": [
+            40.49,
+            16.51,
+            85.95
+          ],
+          "v": [
+            -0.51,
+            -0.71,
+            -33.99
+          ],
+          "fuse": 1400,
+          "bn": 2,
+          "arm": 150,
+          "chaos": 0,
+          "seedlets": 5
+        },
+        {
+          "t": "ev",
+          "kind": "projectileLaunch",
+          "id": "p1_y26fwi",
+          "pid": "s7",
+          "type": "seed",
+          "o": [
+            40.5,
+            16.5,
+            85.95
+          ],
+          "v": [
+            0.25,
+            -0.99,
+            -33.98
+          ],
+          "fuse": 1400,
+          "bn": 2,
+          "arm": 150,
+          "chaos": 0,
+          "seedlets": 5
+        }
+      ],
+      "childLaunches": [
+        {
+          "t": "ev",
+          "kind": "projectileLaunch",
+          "id": "p1_y26fwi",
+          "pid": "s2",
+          "type": "seed",
+          "o": [
+            40.24,
+            15.02,
+            68.95
+          ],
+          "v": [
+            7,
+            2,
+            0
+          ],
+          "fuse": 700,
+          "bn": 0,
+          "arm": 120,
+          "chaos": 0,
+          "child": true
+        },
+        {
+          "t": "ev",
+          "kind": "projectileLaunch",
+          "id": "p1_y26fwi",
+          "pid": "s3",
+          "type": "seed",
+          "o": [
+            40.24,
+            15.02,
+            68.95
+          ],
+          "v": [
+            2.16,
+            -4.66,
+            0
+          ],
+          "fuse": 765,
+          "bn": 0,
+          "arm": 120,
+          "chaos": 0,
+          "child": true
+        },
+        {
+          "t": "ev",
+          "kind": "projectileLaunch",
+          "id": "p1_y26fwi",
+          "pid": "s4",
+          "type": "seed",
+          "o": [
+            40.24,
+            15.02,
+            68.95
+          ],
+          "v": [
+            -5.66,
+            -2.11,
+            0
+          ],
+          "fuse": 830,
+          "bn": 0,
+          "arm": 120,
+          "chaos": 0,
+          "child": true
+        },
+        {
+          "t": "ev",
+          "kind": "projectileLaunch",
+          "id": "p1_y26fwi",
+          "pid": "s5",
+          "type": "seed",
+          "o": [
+            40.24,
+            15.02,
+            68.95
+          ],
+          "v": [
+            -5.66,
+            6.11,
+            0
+          ],
+          "fuse": 895,
+          "bn": 0,
+          "arm": 120,
+          "chaos": 0,
+          "child": true
+        },
+        {
+          "t": "ev",
+          "kind": "projectileLaunch",
+          "id": "p1_y26fwi",
+          "pid": "s6",
+          "type": "seed",
+          "o": [
+            40.24,
+            15.02,
+            68.95
+          ],
+          "v": [
+            2.16,
+            8.66,
+            0
+          ],
+          "fuse": 960,
+          "bn": 0,
+          "arm": 120,
+          "chaos": 0,
+          "child": true
+        },
+        {
+          "t": "ev",
+          "kind": "projectileLaunch",
+          "id": "p1_y26fwi",
+          "pid": "s8",
+          "type": "seed",
+          "o": [
+            40.62,
+            15.02,
+            69.85
+          ],
+          "v": [
+            7,
+            2,
+            0
+          ],
+          "fuse": 700,
+          "bn": 0,
+          "arm": 120,
+          "chaos": 0,
+          "child": true
+        },
+        {
+          "t": "ev",
+          "kind": "projectileLaunch",
+          "id": "p1_y26fwi",
+          "pid": "s9",
+          "type": "seed",
+          "o": [
+            40.62,
+            15.02,
+            69.85
+          ],
+          "v": [
+            2.16,
+            -4.66,
+            0
+          ],
+          "fuse": 765,
+          "bn": 0,
+          "arm": 120,
+          "chaos": 0,
+          "child": true
+        },
+        {
+          "t": "ev",
+          "kind": "projectileLaunch",
+          "id": "p1_y26fwi",
+          "pid": "s10",
+          "type": "seed",
+          "o": [
+            40.62,
+            15.02,
+            69.85
+          ],
+          "v": [
+            -5.66,
+            -2.11,
+            0
+          ],
+          "fuse": 830,
+          "bn": 0,
+          "arm": 120,
+          "chaos": 0,
+          "child": true
+        },
+        {
+          "t": "ev",
+          "kind": "projectileLaunch",
+          "id": "p1_y26fwi",
+          "pid": "s11",
+          "type": "seed",
+          "o": [
+            40.62,
+            15.02,
+            69.85
+          ],
+          "v": [
+            -5.66,
+            6.11,
+            0
+          ],
+          "fuse": 895,
+          "bn": 0,
+          "arm": 120,
+          "chaos": 0,
+          "child": true
+        },
+        {
+          "t": "ev",
+          "kind": "projectileLaunch",
+          "id": "p1_y26fwi",
+          "pid": "s12",
+          "type": "seed",
+          "o": [
+            40.62,
+            15.02,
+            69.85
+          ],
+          "v": [
+            2.16,
+            8.66,
+            0
+          ],
+          "fuse": 960,
+          "bn": 0,
+          "arm": 120,
+          "chaos": 0,
+          "child": true
+        }
+      ],
+      "explosions": [
+        {
+          "t": "ev",
+          "kind": "projectileExplode",
+          "id": "p1_y26fwi",
+          "pid": "s1",
+          "type": "seed",
+          "x": 40.24,
+          "y": 15.02,
+          "z": 68.95,
+          "radius": 2.6,
+          "burst": 1
+        },
+        {
+          "t": "ev",
+          "kind": "projectileExplode",
+          "id": "p1_y26fwi",
+          "pid": "s4",
+          "type": "seed",
+          "x": 39.13,
+          "y": 15.03,
+          "z": 68.95,
+          "radius": 2.6
+        },
+        {
+          "t": "ev",
+          "kind": "projectileExplode",
+          "id": "p1_y26fwi",
+          "pid": "s2",
+          "type": "seed",
+          "x": 43.24,
+          "y": 15.03,
+          "z": 68.95,
+          "radius": 2.6
+        },
+        {
+          "t": "ev",
+          "kind": "projectileExplode",
+          "id": "p1_y26fwi",
+          "pid": "s3",
+          "type": "seed",
+          "x": 41.14,
+          "y": 15.1,
+          "z": 68.95,
+          "radius": 2.6
+        },
+        {
+          "t": "ev",
+          "kind": "projectileExplode",
+          "id": "p1_y26fwi",
+          "pid": "s5",
+          "type": "seed",
+          "x": 35.24,
+          "y": 16.88,
+          "z": 68.95,
+          "radius": 2.6
+        },
+        {
+          "t": "ev",
+          "kind": "projectileExplode",
+          "id": "p1_y26fwi",
+          "pid": "s6",
+          "type": "seed",
+          "x": 42.29,
+          "y": 19.15,
+          "z": 68.95,
+          "radius": 2.6
+        },
+        {
+          "t": "ev",
+          "kind": "projectileExplode",
+          "id": "p1_y26fwi",
+          "pid": "s7",
+          "type": "seed",
+          "x": 40.62,
+          "y": 15.02,
+          "z": 69.85,
+          "radius": 2.6,
+          "burst": 1
+        },
+        {
+          "t": "ev",
+          "kind": "projectileExplode",
+          "id": "p1_y26fwi",
+          "pid": "s10",
+          "type": "seed",
+          "x": 39.12,
+          "y": 14.9,
+          "z": 69.85,
+          "radius": 2.6
+        },
+        {
+          "t": "ev",
+          "kind": "projectileExplode",
+          "id": "p1_y26fwi",
+          "pid": "s8",
+          "type": "seed",
+          "x": 43.88,
+          "y": 14.96,
+          "z": 69.85,
+          "radius": 2.6
+        },
+        {
+          "t": "ev",
+          "kind": "projectileExplode",
+          "id": "p1_y26fwi",
+          "pid": "s9",
+          "type": "seed",
+          "x": 41.87,
+          "y": 14.45,
+          "z": 69.85,
+          "radius": 2.6
+        },
+        {
+          "t": "ev",
+          "kind": "projectileExplode",
+          "id": "p1_y26fwi",
+          "pid": "s11",
+          "type": "seed",
+          "x": 35.62,
+          "y": 16.88,
+          "z": 69.85,
+          "radius": 2.6
+        },
+        {
+          "t": "ev",
+          "kind": "projectileExplode",
+          "id": "p1_y26fwi",
+          "pid": "s12",
+          "type": "seed",
+          "x": 42.68,
+          "y": 19.15,
+          "z": 69.85,
+          "radius": 2.6
+        }
+      ],
+      "removedBlocks": [
+        {
+          "t": "ev",
+          "kind": "block",
+          "x": 39,
+          "y": 14,
+          "z": 68,
+          "v": 0,
+          "from": 3
+        },
+        {
+          "t": "ev",
+          "kind": "block",
+          "x": 39,
+          "y": 14,
+          "z": 69,
+          "v": 0,
+          "from": 3
+        },
+        {
+          "t": "ev",
+          "kind": "block",
+          "x": 43,
+          "y": 14,
+          "z": 68,
+          "v": 0,
+          "from": 3
+        },
+        {
+          "t": "ev",
+          "kind": "block",
+          "x": 43,
+          "y": 14,
+          "z": 69,
+          "v": 0,
+          "from": 3
+        },
+        {
+          "t": "ev",
+          "kind": "block",
+          "x": 41,
+          "y": 14,
+          "z": 68,
+          "v": 0,
+          "from": 3
+        },
+        {
+          "t": "ev",
+          "kind": "block",
+          "x": 41,
+          "y": 14,
+          "z": 69,
+          "v": 0,
+          "from": 3
+        },
+        {
+          "t": "ev",
+          "kind": "block",
+          "x": 38,
+          "y": 14,
+          "z": 69,
+          "v": 0,
+          "from": 3
+        },
+        {
+          "t": "ev",
+          "kind": "block",
+          "x": 39,
+          "y": 14,
+          "z": 70,
+          "v": 0,
+          "from": 3
+        },
+        {
+          "t": "ev",
+          "kind": "block",
+          "x": 44,
+          "y": 14,
+          "z": 69,
+          "v": 0,
+          "from": 3
+        },
+        {
+          "t": "ev",
+          "kind": "block",
+          "x": 43,
+          "y": 14,
+          "z": 70,
+          "v": 0,
+          "from": 3
+        },
+        {
+          "t": "ev",
+          "kind": "block",
+          "x": 42,
+          "y": 14,
+          "z": 69,
+          "v": 0,
+          "from": 3
+        },
+        {
+          "t": "ev",
+          "kind": "block",
+          "x": 41,
+          "y": 14,
+          "z": 70,
+          "v": 0,
+          "from": 12
+        },
+        {
+          "t": "ev",
+          "kind": "block",
+          "x": 42,
+          "y": 14,
+          "z": 70,
+          "v": 0,
+          "from": 3
+        }
+      ],
+      "localBlockReadback": [
+        {
+          "x": 39,
+          "y": 14,
+          "z": 68,
+          "value": 0
+        },
+        {
+          "x": 39,
+          "y": 14,
+          "z": 69,
+          "value": 0
+        },
+        {
+          "x": 43,
+          "y": 14,
+          "z": 68,
+          "value": 0
+        },
+        {
+          "x": 43,
+          "y": 14,
+          "z": 69,
+          "value": 0
+        },
+        {
+          "x": 41,
+          "y": 14,
+          "z": 68,
+          "value": 0
+        },
+        {
+          "x": 41,
+          "y": 14,
+          "z": 69,
+          "value": 0
+        },
+        {
+          "x": 38,
+          "y": 14,
+          "z": 69,
+          "value": 0
+        },
+        {
+          "x": 39,
+          "y": 14,
+          "z": 70,
+          "value": 0
+        },
+        {
+          "x": 44,
+          "y": 14,
+          "z": 69,
+          "value": 0
+        },
+        {
+          "x": 43,
+          "y": 14,
+          "z": 70,
+          "value": 0
+        },
+        {
+          "x": 42,
+          "y": 14,
+          "z": 69,
+          "value": 0
+        },
+        {
+          "x": 41,
+          "y": 14,
+          "z": 70,
+          "value": 0
+        },
+        {
+          "x": 42,
+          "y": 14,
+          "z": 70,
+          "value": 0
+        }
+      ],
+      "debris": {
+        "calls": 7,
+        "particles": 98,
+        "materials": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          12,
+          3
+        ]
+      }
+    }
+  },
+  "browserErrors": [],
+  "cleanupSuccessful": true
+}

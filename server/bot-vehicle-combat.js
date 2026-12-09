@@ -295,7 +295,7 @@ function usableSlots(p, ownedSlots, distance, target = null) {
     // Titanfall AT launchers (titanfall loadouts only): the ARCHER inside its lock range, the THUNDERBOLT orb's reach.
     if (def.projectile === 'archer' && distance > ARCHER_ENGAGE_RANGE) continue;
     if (def.projectile === 'thunderbolt' && distance > THUNDERBOLT_ENGAGE_RANGE) continue;
-    if (def.projectile && def.projectile !== 'rocket' && def.projectile !== 'mgl' && def.projectile !== 'stinger'
+    if (def.projectile && def.projectile !== 'rocket' && def.projectile !== 'seed' && def.projectile !== 'stinger'
       && def.projectile !== 'archer' && def.projectile !== 'thunderbolt') continue;
     out.push({ slot, id, cls: weaponDamageClass(id), loaded: p.mag[slot] > 0 });
   }

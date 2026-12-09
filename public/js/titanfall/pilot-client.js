@@ -126,24 +126,24 @@ export async function prepare(appRef) {
     } catch (error) { if (typeof console !== 'undefined') console.warn(`titanfall: ${kind} warm-up failed`, error); }
   }
   parent.add(group);
-  // The SKIPJACK (mgl) round and its wake are stock ProjectileFX visuals with their own materials;
+  // The DANDELION (mgl) seed pod and its wake are stock ProjectileFX visuals with their own materials;
   // titanfall hands the launcher out as an anti-titan pick, so its programs are warmed with the
   // match. Hung in the effects group (not a character root: the shared materials keep their key).
   let rounds = null, trailGeometry = null;
   const projectileFx = appRef.effects?.projectiles;
-  if (appRef.liveEffectsGroup && typeof projectileFx?._buildVisual === 'function' && projectileFx.mglTrailMaterial) {
+  if (appRef.liveEffectsGroup && typeof projectileFx?._buildVisual === 'function' && projectileFx.seedTrailMaterial) {
     try {
       rounds = new THREE.Group();
-      rounds.name = 'titanfall-mgl-round-warmup';
+      rounds.name = 'titanfall-seed-round-warmup';
       rounds.visible = false;
-      rounds.add(projectileFx._buildVisual('mgl').group);
+      rounds.add(projectileFx._buildVisual('seed').group);
       trailGeometry = new THREE.BufferGeometry();
       trailGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
       trailGeometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(6), 3));
-      rounds.add(new THREE.Mesh(trailGeometry, projectileFx.mglTrailMaterial));
+      rounds.add(new THREE.Mesh(trailGeometry, projectileFx.seedTrailMaterial));
       rounds.traverse(node => { node.frustumCulled = false; });
       appRef.liveEffectsGroup.add(rounds);
-    } catch (error) { rounds = null; if (typeof console !== 'undefined') console.warn('titanfall: mgl warm-up failed', error); }
+    } catch (error) { rounds = null; if (typeof console !== 'undefined') console.warn('titanfall: seed warm-up failed', error); }
   }
   weaponWarmup = { group, models, npcs, disposeAvatar: avatars.disposeAvatar, rounds, trailGeometry };
   // Grapple ropes: built with the match (visible, empty) so the warm-up links the line program.

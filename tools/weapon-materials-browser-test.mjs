@@ -5,7 +5,9 @@ import { startServer, stopServer } from './lib/server-process.mjs';
 import { launchCdpSession } from './lib/cdp-session.mjs';
 const out=path.resolve('.artifacts/weapon-materials');
 const config=JSON.parse(await readFile('docs/design/blender/material-library/materials.json','utf8'));
-const weaponIds={bison:'lmg',fang:'revolver',halo:'longarc',hydra:'minigun',ifrit:'flamethrower',kestrel:'rifle',mastiff:'shotgun',peregrine:'sniper',pike:'lance',skipjack:'mgl',skua:'glaive',torch:'rocket',wasp:'smg'};
+const weaponIds={bison:'lmg',fang:'revolver',halo:'longarc',hydra:'minigun',ifrit:'flamethrower',kestrel:'rifle',mastiff:'shotgun',peregrine:'sniper',pike:'lance',skua:'glaive',torch:'rocket',wasp:'smg'};
+// The DANDELION is procedural now: its retired Blender asset leaves the gallery.
+const assets=config.assets.filter((asset)=>weaponIds[asset]);
 const server=startServer({entry:'tools/capture-server.mjs'});
 await mkdir(out,{recursive:true});
 let browser;
@@ -24,7 +26,7 @@ try {
   const must=(v,m)=>{if(!v)throw Error(m)};
   const maps=new Map(),results=[];
   window.__materialGallery={};
-  for(const asset of ${JSON.stringify(config.assets)}) {
+  for(const asset of ${JSON.stringify(assets)}) {
    const parts=createBlenderParts(asset),root=new T.Group();must(parts,asset+' missing');
    root.add(...Object.values(parts));
    const materials=new Set();
@@ -67,7 +69,7 @@ try {
  })()`},30000);
  assert.equal(result.exceptionDetails,undefined,JSON.stringify(result.exceptionDetails));
  const report=result.result.value;
- for(const asset of config.assets){
+ for(const asset of assets){
   const data=await page.evaluate(`__materialGallery[${JSON.stringify(asset)}].split(',')[1]`);
   await writeFile(path.join(out,asset+'.png'),Buffer.from(data,'base64'));
  }

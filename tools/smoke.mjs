@@ -153,7 +153,7 @@ function runDirectContracts() {
   // The Conquest STINGER and four Titanfall pilot weapons occupy slots 15 through 19.
   const expectedWeaponIds = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'revolver', 'longarc', 'rocket', 'lance', 'knife', 'minigun', 'flamethrower', 'glaive', 'bubble', 'mgl', 'stinger',
     'chargerifle', 'archer', 'thunderbolt', 'kraber', 'doppler', 'selvedge'];
-  const expectedWeights = [3.4, 2.3, 3.6, 5.2, 8.4, 1.4, 4.1, 9.6, 3.8, 0.9, 11.8, 5.8, 3.1, 2.6, 5.6, 10.4, 4.4, 7.2, 6.8, 7.6, 4.3, 3.4];
+  const expectedWeights = [3.4, 2.3, 3.6, 5.2, 8.4, 1.4, 4.1, 9.6, 3.8, 0.9, 11.8, 5.8, 3.1, 2.6, 6.4, 10.4, 4.4, 7.2, 6.8, 7.6, 4.3, 3.4];
   ok(JSON.stringify(WEAPON_IDS) === JSON.stringify(expectedWeaponIds)
     && JSON.stringify(FREE_WEAPON_IDS) === JSON.stringify(expectedWeaponIds.filter(id => !['stinger', 'chargerifle', 'archer', 'thunderbolt', 'kraber'].includes(id))),
     'weapon roster exposes the exact seventeen free slots plus the kit-only STINGER and Titanfall AT ids');
@@ -182,7 +182,7 @@ function runDirectContracts() {
       && Number.isFinite(def.recoil?.resetMs) && def.recoil.resetMs > 0
       && def.recoil.resetMs > 60000 / def.rpm
       && Number.isFinite(def.recoil?.adsMult) && def.recoil.adsMult > 0 && def.recoil.adsMult <= 1
-      && (def.mode === 'melee' || def.id === 'longarc' || def.id === 'lance' || def.id === 'glaive' || def.id === 'bubble' || def.id === 'mgl' || def.id === 'stinger'
+      && (def.mode === 'melee' || def.id === 'longarc' || def.id === 'lance' || def.id === 'glaive' || def.id === 'bubble' || def.projectile === 'seed' || def.id === 'stinger'
         || def.id === 'chargerifle' || def.id === 'archer' || def.id === 'thunderbolt' || !!def.stitch
         ? def.tracer === null
         : (typeof def.tracer?.color === 'string' && Number.isFinite(def.tracer?.width)

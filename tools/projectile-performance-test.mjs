@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../public/js/vendor/three.module.js';
 import { ProjectileFX } from '../public/js/weapons/projectiles.js';
+import { SEED_RULES } from '../shared/seed-rules.js';
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera();
@@ -48,58 +49,59 @@ assert.ok(scene.children.filter(o => o.isInstancedMesh).every(o => o.count === 3
 fx.dispose();
 assert.equal(scene.children.length, 0, 'dispose removes all projectile resources from scene');
 
-// A shell's camera-facing wake uses a fixed active budget and never bridges a sync jump.
-const mglScene = new THREE.Scene();
-const mglCamera = new THREE.PerspectiveCamera();
-mglCamera.position.set(0, 4, 10);
-mglCamera.lookAt(0, 4, 0);
-mglCamera.updateMatrixWorld();
-const mglFx = new ProjectileFX(mglScene, () => 0, { camera: mglCamera });
-for (let i = 0; i < 40; i++) mglFx.launch({ pid: `m${i}`, type: 'mgl', o: [i, 4, 0], v: [0, 0, -32] });
-assert.equal(mglFx._mglTrailCount, 32, 'shell wake has a fixed active limit');
-for (let frame = 0; frame < 8; frame++) mglFx.update(1 / 60);
-const shell = mglFx.projectiles.get('m0');
-assert.ok(shell.mglTrail.geometry.drawRange.count > 0, 'moving shell draws its wake');
-assert.ok(Math.abs(shell.mglTrail.positions[0] - shell.mglTrail.positions[3]) > 0.15,
-  'wake keeps visible width when the shell flies toward the camera');
-mglFx.updateAuthority({ pid: 'm0', o: [12, 4, -4], v: [0, 0, -32] });
-assert.equal(shell.mglTrail.geometry.drawRange.count, 0, 'authority correction clears the old path');
-mglFx.update(1 / 60);
-assert.equal(shell.mglTrail.geometry.drawRange.count, 6, 'new wake starts from corrected position');
-mglFx.clear();
-mglFx.launch({ type: 'mgl', o: [0, 4, 0], v: [0, 0, -32] }, { local: true });
-for (let frame = 0; frame < 6; frame++) mglFx.update(1 / 60);
-const predicted = [...mglFx.projectiles.values()].find(p => p.local && p.type === 'mgl');
+// A seed pod's camera-facing wake uses a fixed active budget and never bridges a sync jump.
+const seedScene = new THREE.Scene();
+const seedCamera = new THREE.PerspectiveCamera();
+seedCamera.position.set(0, 4, 10);
+seedCamera.lookAt(0, 4, 0);
+seedCamera.updateMatrixWorld();
+const seedFx = new ProjectileFX(seedScene, () => 0, { camera: seedCamera });
+for (let i = 0; i < 40; i++) seedFx.launch({ pid: `s${i}`, type: 'seed', o: [i, 4, 0], v: [0, 0, -34] });
+assert.equal(seedFx._seedTrailCount, 32, 'seed wake has a fixed active limit');
+for (let frame = 0; frame < 8; frame++) seedFx.update(1 / 60);
+const shell = seedFx.projectiles.get('s0');
+assert.ok(shell.seedTrail.geometry.drawRange.count > 0, 'moving pod draws its wake');
+assert.ok(Math.abs(shell.seedTrail.positions[0] - shell.seedTrail.positions[3]) > 0.15,
+  'wake keeps visible width when the pod flies toward the camera');
+seedFx.updateAuthority({ pid: 's0', o: [12, 4, -4], v: [0, 0, -34] });
+assert.equal(shell.seedTrail.geometry.drawRange.count, 0, 'authority correction clears the old path');
+seedFx.update(1 / 60);
+assert.equal(shell.seedTrail.geometry.drawRange.count, 6, 'new wake starts from corrected position');
+seedFx.clear();
+seedFx.launch({ type: 'seed', o: [0, 4, 0], v: [0, 0, -34] }, { local: true });
+for (let frame = 0; frame < 6; frame++) seedFx.update(1 / 60);
+const predicted = [...seedFx.projectiles.values()].find(p => p.local && p.type === 'seed');
 const predictedZ = predicted.z;
-assert.ok(mglFx.launch({ pid: 'adopted', type: 'mgl', o: [0, 4, 0], v: [0, 0, -32], bn: 6 }, { fromSelf: true }));
-assert.ok(Math.abs(mglFx.projectiles.get('adopted').z - predictedZ) < 1e-6,
-  'authority launch adopts the advanced shell without snapping to its old muzzle');
-assert.equal(mglFx.projectiles.get('adopted').bouncesLeft, 6,
-  'unspent local prediction receives the full Chaos bounce budget');
-const adopted = mglFx.projectiles.get('adopted');
-mglFx.updateAuthority({ pid: 'adopted', o: [adopted.x, adopted.y, adopted.z],
+assert.ok(seedFx.launch({ pid: 'adopted', type: 'seed', o: [0, 4, 0], v: [0, 0, -34], bn: 6 }, { fromSelf: true }));
+assert.ok(Math.abs(seedFx.projectiles.get('adopted').z - predictedZ) < 1e-6,
+  'authority launch adopts the advanced pod without snapping to its old muzzle');
+assert.equal(seedFx.projectiles.get('adopted').bouncesLeft, 6,
+  'unspent local prediction receives the full authority bounce budget');
+const adopted = seedFx.projectiles.get('adopted');
+seedFx.updateAuthority({ pid: 'adopted', o: [adopted.x, adopted.y, adopted.z],
   v: [adopted.vx, adopted.vy, adopted.vz], bn: 2 });
 assert.equal(adopted.bouncesLeft, 2, 'later authority update owns the exact remaining budget');
 
-mglFx.clear();
+seedFx.clear();
 let contactMade = false;
-mglFx.raycast = (_x, _y, z) => {
+seedFx.raycast = (_x, _y, z) => {
   if (contactMade || z > -0.45) return null;
   contactMade = true;
   return { x: 0, y: 4, z: -0.5, nx: 0, ny: 0, nz: 1, t: 0.01 };
 };
-mglFx.launch({ type: 'mgl', o: [0, 4, 0], v: [0, 0, -32] }, { local: true });
-for (let frame = 0; frame < 12 && !contactMade; frame++) mglFx.update(1 / 60);
-const bounced = [...mglFx.projectiles.values()].find(p => p.local && p.type === 'mgl');
-assert.ok(contactMade && bounced.bouncesLeft === 3 && bounced.vz > 0, 'shared flight spends one bounce and reflects the shell');
+seedFx.launch({ type: 'seed', o: [0, 4, 0], v: [0, 0, -34] }, { local: true });
+for (let frame = 0; frame < 12 && !contactMade; frame++) seedFx.update(1 / 60);
+const bounced = [...seedFx.projectiles.values()].find(p => p.local && p.type === 'seed');
+assert.ok(contactMade && bounced.bouncesLeft === SEED_RULES.preArmBounces - 1 && bounced.vz > 0,
+  'shared flight spends one pre-arm bounce and reflects the pod');
 const reflectedVz = bounced.vz;
-assert.ok(mglFx.launch({ pid: 'bounced', type: 'mgl', o: [0, 4, 0], v: [0, 0, -32], bn: 6 }, { fromSelf: true }));
-assert.equal(mglFx.projectiles.get('bounced').bouncesLeft, 5,
-  'Chaos authority budget retains the bounce already spent by prediction');
-assert.equal(mglFx.projectiles.get('bounced').vz, reflectedVz,
+assert.ok(seedFx.launch({ pid: 'bounced', type: 'seed', o: [0, 4, 0], v: [0, 0, -34], bn: 6 }, { fromSelf: true }));
+assert.equal(seedFx.projectiles.get('bounced').bouncesLeft, 5,
+  'authority budget retains the bounce already spent by prediction');
+assert.equal(seedFx.projectiles.get('bounced').vz, reflectedVz,
   'authority launch does not overwrite the reflected velocity with launch velocity');
-mglFx.dispose();
-assert.equal(mglScene.children.length, 0, 'shell wake resources are released');
+seedFx.dispose();
+assert.equal(seedScene.children.length, 0, 'seed wake resources are released');
 
 // Conquest tank shell: a tracer streak on the ballistic integrator, no rocket body, exhaust or smoke trail.
 {

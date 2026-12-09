@@ -122,6 +122,7 @@ class ChaosPolicy extends FunPolicy {
     p.chaosUpgrades[item] = level;
     // Third plate seats its extra RIPTIDE disc at once; the normaliser keeps the cap.
     if (item === 'glaive' && level === 1 && Array.isArray(p.mag)) p.mag[WEAPON_IDS.indexOf('glaive')]++;
+    // Spare chamber seats the DANDELION's extra tube pod at once (durable id 'mgl').
     if (item === 'mgl' && level === 3 && Array.isArray(p.mag)) {
       const slot = WEAPON_IDS.indexOf('mgl');
       p.mag[slot] = Math.min(WEAPONS.mgl.magSize + 1, Math.max(0, p.mag[slot] | 0) + 1);

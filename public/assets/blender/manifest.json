@@ -115,13 +115,6 @@
       "geometry_bytes": 613872
     },
     {
-      "asset": "skipjack",
-      "source_parts": 132,
-      "draws": 21,
-      "triangles": 19254,
-      "geometry_bytes": 908936
-    },
-    {
       "asset": "skua",
       "source_parts": 205,
       "draws": 19,

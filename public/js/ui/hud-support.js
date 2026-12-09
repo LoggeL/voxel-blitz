@@ -3,7 +3,7 @@ import { combatDamage } from '../../../shared/combat-balance.js';
 import { ROCKET_RULES } from '../../../shared/rocket-rules.js';
 import { BOLT_RULES } from '../../../shared/bolt-rules.js';
 import { bubbleProfile } from '../../../shared/bubble-rules.js';
-import { MGL_RULES } from '../../../shared/mgl-rules.js';
+import { SEED_RULES } from '../../../shared/seed-rules.js';
 import { VEHICLE_WEAPON_META } from '../../../shared/conquest-contract.js';
 import { TITAN_WEAPON_META, TITAN_KILL_KEYS } from '../../../shared/titan-contract.js';
 import { MAP_EVENT_KILL_KEYS } from '../../../shared/conquest-map-events.js';
@@ -24,7 +24,7 @@ export const GLYPH = Object.freeze({
   grenade: 'GRN',
   glaive: 'GV',
   bubble: 'SB',
-  mgl: 'GL3',
+  mgl: 'SP9',
   stinger: 'AA',
   // Titanfall AT weapons (WP4 region).
   chargerifle: 'CR',
@@ -50,7 +50,7 @@ export const WEAPON_NAMES = Object.freeze({
   flamethrower: 'F-4 FIRESTORM',
   glaive: 'GV-4 RIPTIDE',
   bubble: 'SB-1 SUDSBLASTER',
-  mgl: 'GL-3 SKIPJACK',
+  mgl: 'SP-9 DANDELION',
   stinger: 'AX-9 STINGER',
   // Titanfall AT weapons (docs/titanfall.md §6, WP4 region).
   chargerifle: 'CR-6 LONGBOW',
@@ -145,7 +145,7 @@ export const WEAPON_CLASSES = Object.freeze({
   flamethrower: 'FLAME JET · BUILD AFTERBURN · 28m',
   glaive: `DISC LAUNCHER · RETURN PIERCE ×${WEAPONS.glaive.glaive.pierce}`,
   bubble: 'BUBBLE LAUNCHER · TAP OR HOLD · FLOATS UP',
-  mgl: `GRENADE LAUNCHER · ARC & BOUNCE · ${MGL_RULES.maxBounces} SURFACE BOUNCES`,
+  mgl: `CLUSTER LAUNCHER · BURST SEEDS x${SEED_RULES.seedletCount} · BANK THE POD, THEN POP IT`,
   stinger: 'AA LAUNCHER · LOCK ON AIRCRAFT · FLARES DECOY',
   // Titanfall AT weapons (WP4 region).
   chargerifle: 'CHARGE RIFLE · FULL CHARGE ONLY · PIERCE',
@@ -196,7 +196,7 @@ export function weaponCardStats(def) {
   const close = Array.isArray(def.damage) ? def.damage[0] : (def.damage || 0);
   const soapShot = def.projectile === 'bubble' ? bubbleProfile(0) : null;
   const base = def.projectile === 'rocket' ? ROCKET_RULES.directDamage + ROCKET_RULES.splashDamage
-    : def.projectile === 'mgl' ? MGL_RULES.directDamage + MGL_RULES.splashDamage
+    : def.projectile === 'seed' ? SEED_RULES.seedletDamage
       : soapShot ? soapShot.directDamage + soapShot.splashDamage
         : close;
   const pellets = def.pellets > 1 ? `×${def.pellets}` : '';

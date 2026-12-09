@@ -22,34 +22,11 @@ export function syncArcherAmmo(archer, mag) {
   archer.chambered.visible = archer.authoritativeMag > 0;
 }
 
-/** Place the remaining cassette shells in consecutive slots, starting at the top. */
-export function presentSkipjackReserve(skipjack, reserve) {
-  const rounds = skipjack.rounds;
-  const count = Math.max(0, Math.min(rounds.length, Math.trunc(Number(reserve) || 0)));
-  const first = rounds.length - count;
-  const rise = first * (skipjack.roundPitch || 0.063);
-  for (let i = 0; i < rounds.length; i++) {
-    const round = rounds[i];
-    round.position.copy(round.userData.homePosition);
-    round.visible = i >= first;
-    if (round.visible) round.position.y += rise;
-  }
-}
-
-/** Keep the current transfer until the accepted shot reaches its chamber. */
-export function syncSkipjackAmmo(skipjack, mag) {
-  skipjack.authoritativeMag = Math.max(0, Math.trunc(Number(mag) || 0));
-  if (skipjack.reload) return;
-  const shot = skipjack.shot;
-  if (shot) {
-    if (skipjack.authoritativeMag === shot.expectedMag) {
-      shot.confirmed = true;
-      return;
-    }
-    if (skipjack.authoritativeMag === shot.fromMag && !shot.confirmed) return;
-    skipjack.shot = null;
-  }
-  presentSkipjackReserve(skipjack, skipjack.authoritativeMag - 1);
+/** Visible tube pods are the magazine count; the first `mag` pods (feed end first) show. */
+export function syncDandelionPods(dandelion, mag) {
+  if (!dandelion?.pods) return;
+  const count = Math.max(0, Math.min(dandelion.pods.length, Math.trunc(Number(mag) || 0)));
+  for (let i = 0; i < dandelion.pods.length; i++) dandelion.pods[i].visible = i < count;
 }
 
 // Receiver presentation, spent-ammo exit and fresh-ammo entry differ with the
@@ -157,30 +134,15 @@ export class WeaponActions {
     return true;
   }
 
-  /** Latch the pre-shot cassette count before the ammo authority decrements it. */
-  beginSkipjackShot(model, mag) {
-    const skipjack = model?.extra.userData.skipjack;
-    if (this._disposed || !skipjack || skipjack.reload || skipjack.shot) return false;
-    const fromMag = Math.trunc(Number(mag) || 0);
-    const fromReserve = Math.min(skipjack.rounds.length, fromMag - 1);
-    if (fromReserve <= 0) return false;
-    skipjack.shot = { fromMag, expectedMag: fromMag - 1, fromReserve, confirmed: false };
-    return true;
-  }
-
   /** Start the short automatic bolt/hammer reciprocation used by non-cycleBack weapons. */
   startJerk(weaponId, model, travel, dur) {
     if (this._disposed || !model) return false;
     const revolver = weaponId === 'revolver';
-    const skipjack = weaponId === 'mgl' && model.extra.userData.skipjack?.feed
-      ? model.extra.userData.skipjack : null;
     this._jerk = {
       t: 0,
-      dur: revolver ? Math.max(0.11, dur) : skipjack ? Math.max(0.23, dur) : dur,
+      dur: revolver ? Math.max(0.11, dur) : dur,
       travel,
       revolver,
-      skipjack,
-      feedStart: skipjack ? skipjack.feed.rotation.z % (Math.PI * 2) : 0,
       cylinderStart: revolver ? (model.extra.userData.revolver?.cylinder.rotation.z ?? model.mag.rotation.z) : 0,
     };
     if (revolver && model.extra.userData.revolver) {
@@ -231,7 +193,7 @@ export class WeaponActions {
       if (this._reload) addHandlingPose(motion, frac, this._stress, this._pain,
         this._variant, gripBeat);
     }
-    // Springs, automatic bolts and cassette feeds run mechanically; fear only
+    // Springs and automatic bolts run mechanically; fear only
     // reshapes the hands' reload route and the explicit manual cycle below.
     this._phaseStress = 0;
     if (this._jerk) this._stepJerk(model, dt);
@@ -288,15 +250,6 @@ export class WeaponActions {
       archer.round.rotation.set(0, 0, 0);
       syncArcherAmmo(archer, archer.authoritativeMag);
     }
-    const skipjack = model.extra.userData.skipjack;
-    if (skipjack) {
-      skipjack.cassette.position.copy(skipjack.cassette.userData.homePosition);
-      skipjack.cassette.rotation.set(0, 0, 0);
-      skipjack.cassette.visible = true;
-      skipjack.reload = null;
-      skipjack.shot = null;
-      presentSkipjackReserve(skipjack, skipjack.authoritativeMag - 1);
-    }
     const rounds = model.extra.userData.reloadRounds;
     if (rounds) {
       rounds.visible = false;
@@ -322,7 +275,6 @@ export class WeaponActions {
     }
     model.bolt.position.set(0, 0, 0);
     model.bolt.rotation.set(0, 0, 0);
-    if (model.extra.userData.skipjack?.feed) model.extra.userData.skipjack.feed.rotation.z = 0;
     model.triggerGroup.rotation.set(0, 0, 0);
     if (model.pump) model.pump.position.copy(PUMP_REST);
   }
@@ -331,9 +283,7 @@ export class WeaponActions {
     const jerk = this._jerk;
     jerk.t += dt;
     const u = Math.min(1, jerk.t / jerk.dur);
-    const stroke = jerk.skipjack
-      ? this._phase(u, 0, 0.16) * (1 - this._phase(u, 0.25, 0.72))
-      : Math.sin(Math.PI * u);
+    const stroke = Math.sin(Math.PI * u);
     model.triggerGroup.rotation.x = 0.20 * stroke;
     if (jerk.revolver) {
       const revolver = model.extra.userData.revolver;
@@ -343,16 +293,6 @@ export class WeaponActions {
         model.bolt.rotation.x = -0.70 * stroke;
         model.mag.rotation.z = jerk.cylinderStart + (Math.PI / 3) * this._smooth01(u);
       }
-    } else if (jerk.skipjack) {
-      // The rotary feed advances one chamber as the exposed charging pawl
-      // punches back, then settles before the next shot at full fire rate.
-      const index = this._phase(u, 0.05, 0.37);
-      const settle = this._contact(u, 0.37, 0.28);
-      jerk.skipjack.feed.rotation.z = jerk.feedStart + Math.PI / 3 * index + 0.045 * settle;
-      model.bolt.position.z = stroke * jerk.travel;
-      model.bolt.rotation.x = -0.22 * stroke;
-      if (jerk.skipjack.shot) this._animateSkipjackFeed(jerk.skipjack,
-        jerk.skipjack.shot.fromReserve, u);
     } else {
       model.bolt.position.z = stroke * jerk.travel;
     }
@@ -360,37 +300,8 @@ export class WeaponActions {
       model.bolt.position.z = 0;
       model.bolt.rotation.x = 0;
       model.triggerGroup.rotation.x = 0;
-      if (jerk.skipjack?.shot) {
-        jerk.skipjack.shot = null;
-        presentSkipjackReserve(jerk.skipjack, jerk.skipjack.authoritativeMag - 1);
-      }
       this._jerk = null;
     }
-  }
-
-  /** The top shell lifts clear, slides into the receiver, and lower shells rise behind it. */
-  _animateSkipjackFeed(skipjack, fromReserve, u) {
-    if (fromReserve <= 0) return;
-    const rounds = skipjack.rounds;
-    const first = rounds.length - fromReserve;
-    const pitch = skipjack.roundPitch || 0.063;
-    const source = rounds[first];
-    const home = source.userData.homePosition;
-    const center = source.userData.homeCenter;
-    const target = skipjack.chamberAnchor;
-    presentSkipjackReserve(skipjack, fromReserve);
-    const push = this._phase(u, 0.12, 0.67);
-    for (let i = first + 1; i < rounds.length; i++) rounds[i].position.y += pitch * push;
-    const lift = this._phase(u, 0.03, 0.34) * (1 - this._phase(u, 0.34, 0.66));
-    // Seat before the visibility handoff, including at 30 FPS: the last visible
-    // pose is inside the bore rather than a shell floating above the receiver.
-    const slide = this._phase(u, 0.32, 0.70);
-    const fromY = center.y + first * pitch;
-    source.position.set(home.x + (target.x - center.x) * slide,
-      home.y + first * pitch + pitch * 0.75 * lift + (target.y - fromY) * slide,
-      home.z + (target.z - center.z) * slide);
-    source.visible = u < 0.84;
-    if (u >= 0.84) presentSkipjackReserve(skipjack, fromReserve - 1);
   }
 
   _stepCycle(model, T, dt, out) {
@@ -531,17 +442,6 @@ export class WeaponActions {
 
     if (model.extra.userData.rocketReload) {
       this._rocketPresentation.update(frac, model, out);
-      reload.lastFrac = frac;
-      if (frac >= 1) {
-        this._resetReloadPose(model);
-        this._reload = null;
-        this._clearMotion();
-      }
-      return;
-    }
-
-    if (model.extra.userData.skipjack) {
-      this._updateSkipjackReload(frac, model, T, out);
       reload.lastFrac = frac;
       if (frac >= 1) {
         this._resetReloadPose(model);
@@ -835,99 +735,6 @@ export class WeaponActions {
 
   _blendTargets(from, to, t) {
     return [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, from[2] + (to[2] - from[2]) * t];
-  }
-
-  /**
-   * SKIPJACK cassette swap, all beats on the left flank under the camera:
-   * PRESENT the flank, trip the orange paddle (click 1), SWING the cassette out
-   * on its vertical front hinge, LIFT it off the pin and carry it away, bring the
-   * loaded cassette in, drop it on the pin and SWING it shut (click 2). An empty
-   * swap then racks the charging pawl, lifting and sliding the top fresh round
-   * into the chamber (click 3); a tactical swap keeps its chambered round and
-   * only pats the closed cassette. The remaining shells rise into the top slots.
-   */
-  _updateSkipjackReload(frac, model, T, out) {
-    const reload = this._reload;
-    const { start, home, clickAt } = T.magTimeline;
-    const skipjack = model.extra.userData.skipjack;
-    const cassette = skipjack.cassette;
-    const atHome = cassette.userData.homePosition;
-    const plan = skipjack.reload;
-    let shown = plan?.shown;
-    if (shown === undefined) {
-      shown = 0;
-      for (let i = 0; i < skipjack.rounds.length; i++) {
-        if (skipjack.rounds[i].visible) shown++;
-      }
-    }
-    const fresh = plan?.fresh ?? skipjack.rounds.length;
-    const racks = !plan?.chambered;
-
-    const present = this._phase(frac, 0.02, start) * (1 - this._phase(frac, 0.91, 1));
-    const open = this._phase(frac, start, 0.27) * (1 - this._phase(frac, 0.70, home));
-    const swingKick = this._contact(frac, 0.27, 0.05);
-    const lifted = this._phase(frac, 0.30, 0.36) * (1 - this._phase(frac, 0.66, 0.70));
-    const away = this._phase(frac, 0.36, 0.46) * (1 - this._phase(frac, 0.56, 0.66));
-    const tug = this._contact(frac, 0.33, 0.06);
-    const pinDrop = this._contact(frac, 0.70, 0.05);
-    const seat = this._contact(frac, home, 0.06);
-    const latch = this._contact(frac, home + 0.045, 0.075);
-    const rack = racks ? this._phase(frac, clickAt - 0.03, clickAt + 0.02) *
-      (1 - this._phase(frac, clickAt + 0.04, 0.98)) : 0;
-    const rackHit = racks ? this._contact(frac, clickAt + 0.02, 0.05) : 0;
-    const pat = racks ? 0 : this._contact(frac, 0.86, 0.05);
-
-    // Rear edge swings out (-x) about the vertical hub; lift clears the pin.
-    cassette.rotation.set(0, -(0.92 * open + 0.07 * swingKick + 0.035 * latch), 0.10 * away);
-    cassette.position.set(atHome.x - 0.15 * away, atHome.y + 0.05 * lifted - 0.30 * away,
-      atHome.z + 0.05 * away);
-    const swapped = frac >= 0.56;
-    cassette.visible = frac < 0.46 || swapped;
-    presentSkipjackReserve(skipjack, !swapped ? shown : fresh);
-    // The Chaos fourth round exceeds the three modeled cassette slots. Its
-    // chambered shell is implied, leaving all three exterior shells in place.
-    if (swapped && racks && fresh > 0 &&
-        (plan?.fullLoad ?? skipjack.rounds.length) <= skipjack.rounds.length) {
-      this._animateSkipjackFeed(skipjack, fresh,
-        this._phase(frac, clickAt - 0.085, clickAt + 0.055));
-    }
-    model.bolt.position.z = T.boltTravel * rack;
-    model.bolt.rotation.x = -0.18 * rack;
-
-    out.dip = 0.050 * present + 0.018 * tug - 0.012 * pinDrop + 0.022 * seat + 0.012 * rackHit;
-    out.rock = 0.24 * present + 0.09 * open - 0.05 * tug - 0.10 * seat +
-      0.045 * latch + 0.06 * rackHit - 0.03 * pat;
-    out.x = -0.030 * present - 0.012 * open;
-    out.push = 0.040 * present + 0.016 * away - 0.040 * seat + 0.012 * latch + 0.016 * rackHit;
-    out.yaw = -0.20 * present - 0.05 * open;
-    out.roll = 0.14 * present + 0.08 * open - 0.04 * seat - 0.03 * rackHit;
-
-    // Left hand follows the moving cassette edge through the swing and lift,
-    // then reaches the charging pawl or pats the latch before returning home.
-    // Keep this numeric: the action runs every frame for the whole reload.
-    const angle = cassette.rotation.y;
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    const gripX = cassette.position.x - 0.070 * cos + 0.200 * sin;
-    const gripY = cassette.position.y - 0.045;
-    const gripZ = cassette.position.z + 0.070 * sin + 0.200 * cos;
-    const finishX = racks ? 0.068 : cassette.position.x - 0.058 * cos + 0.120 * sin;
-    const finishY = racks ? 0.128 : cassette.position.y - 0.010;
-    const finishZ = racks ? -0.292 + model.bolt.position.z
-      : cassette.position.z + 0.058 * sin + 0.120 * cos;
-    const take = this._phase(frac, start + 0.01, 0.24);
-    const finish = this._phase(frac, home + 0.01, racks ? clickAt - 0.03 : 0.85);
-    const targetX = -0.188 + (gripX + 0.188) * take;
-    const targetY = -0.118 + (gripY + 0.118) * take;
-    const targetZ = -0.082 + (gripZ + 0.082) * take;
-    const blend = this._phase(frac, 0.02, start - 0.02) * (1 - this._phase(frac, 0.93, 0.995));
-    this._moveReloadHand(model, targetX + (finishX - targetX) * finish,
-      targetY + (finishY - targetY) * finish,
-      targetZ + (finishZ - targetZ) * finish, blend, true);
-
-    if (frac >= start && reload.lastFrac < start) this._callbacks.onReloadClick(1);
-    if (frac >= home && reload.lastFrac < home) this._callbacks.onReloadClick(2);
-    if (racks && frac >= clickAt && reload.lastFrac < clickAt) this._callbacks.onReloadClick(3);
   }
 
   _updateCylinderReload(frac, model, out) {

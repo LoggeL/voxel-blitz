@@ -304,7 +304,7 @@ function fixture() {
   f.run(KIT_ROLE_RULES.ordnanceIntervalMs - 500);
   eq(g.reserve[slot('mgl')], 0, 'nothing before the ordnance interval');
   f.run(600);
-  ok(g.reserve[slot('mgl')] > 0, 'one SKIPJACK reload comes back on the ordnance clock');
+  ok(g.reserve[slot('mgl')] > 0, 'one DANDELION tube comes back on the ordnance clock');
   eq(g.grenades[gslot('frag')], 1, 'and one grenade of the largest deficit');
   ok(!f.policy.awards.length, 'ordnance awards nothing');
 }

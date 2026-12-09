@@ -19,7 +19,7 @@ import { GLOW_ACCENT, MaterialCache } from '../public/js/guns/kit.js';
 import { PICKAXE_TILT } from '../public/js/guns/models/iron-pickaxe.js';
 import { renderBlenderHud } from './blender/render-hud.mjs';
 
-// SKIPJACK is named for its left-flank cassette; show that side (mirrored, muzzle right).
+// DANDELION is named for its left-flank tube magazine; show that side (mirrored, muzzle right).
 const HUD_SIDE = Object.freeze({ mgl: 'left', stinger: 'left', thunderbolt: 'left', selvedge: 'left' });
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -29,7 +29,7 @@ const BLENDER_HUD_ASSETS = Object.freeze({
   rifle: 'kestrel', smg: 'wasp', shotgun: 'mastiff', sniper: 'peregrine',
   lmg: 'bison', revolver: 'fang', rocket: 'torch', longarc: 'halo',
   lance: 'pike', flamethrower: 'ifrit', minigun: 'hydra', glaive: 'skua',
-  mgl: 'skipjack', thunderbolt: 'thunderbolt', doppler: 'doppler', selvedge: 'selvedge',
+  thunderbolt: 'thunderbolt', doppler: 'doppler', selvedge: 'selvedge',
 });
 const SUPERSAMPLE = 3;
 const MARGIN = 1.06;

@@ -4,7 +4,7 @@ import { ProjectileSystem, PROJECTILE_RULES } from '../../server/sim/projectiles
 // Measure one real authority explosion. Distance is from the impact to the
 // player's damage sample at feet + 1.05 m, not to the body surface.
 export function simulateBlast({ distance = 0, direct = false, blocked = false,
-  self = false, armor = 0, type = 'rocket' } = {}) {
+  self = false, armor = 0, type = 'rocket', child = false, blastRules = null } = {}) {
   if (!Number.isFinite(distance) || distance < 0 || distance > 30)
     throw new Error('Invalid blast distance');
   const owner = new PlayerEntity('blast-owner', 'Owner', { x: 60, y: 20, z: 100 });
@@ -12,8 +12,9 @@ export function simulateBlast({ distance = 0, direct = false, blocked = false,
   target.armor = armor;
   const system = new ProjectileSystem();
   const shooter = self ? target : owner;
-  const projectile = { id: 'blast-fixture', type, owner: shooter, ownerId: shooter.id,
-    x: 100, y: 21.05, z: 100, directVictim: direct ? target : null };
+  const projectile = { id: 'blast-fixture', type, child, owner: shooter, ownerId: shooter.id,
+    x: 100, y: 21.05, z: 100, directVictim: direct ? target : null,
+    ...(blastRules ? { blastRules } : {}) };
   let damage = 0;
   const takeDamage = target.takeDamage.bind(target);
   target.takeDamage = (amount, ...args) => { damage += amount; return takeDamage(amount, ...args); };

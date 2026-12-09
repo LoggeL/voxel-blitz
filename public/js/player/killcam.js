@@ -355,7 +355,7 @@ export class Killcam {
       else if (event.kind === 'projectileStick') this.projectiles.stick(event);
       else if (event.kind === 'projectileExplode') {
         this.projectiles.explode(event);
-        this.audio?.explosion?.([event.x, event.y, event.z], event.type);
+        if (!(event.burst && event.type === 'seed' && !event.tf)) this.audio?.explosion?.([event.x, event.y, event.z], event.type);
       } else if (event.kind === 'hit') {
         if (event.w === 'selvedge') this._stitches().tag([event.vx, event.vy, event.vz]);
         else this.impacts.impact(event);

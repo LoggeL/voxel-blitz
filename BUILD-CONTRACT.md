@@ -488,7 +488,7 @@ Damage is flat to 20 world units by default; the shotgun starts falloff at 12
 and the lance at 45. It then falls linearly to the table's far value at the
 listed end.
 
-`WEAPON_IDS` continues past the table: 14 `mgl` (GL-3 SKIPJACK), 15 `stinger` (AX-9 STINGER, Conquest Engineer kit only), then the four
+`WEAPON_IDS` continues past the table: 14 `mgl` (SP-9 DANDELION), 15 `stinger` (AX-9 STINGER, Conquest Engineer kit only), then the four
 Titanfall anti-titan pilot weapons (`docs/titanfall.md` §6): 16 `chargerifle`
 (CR-6 LONGBOW, `charge`, fires only at full charge — `chargeReleaseFires(def,
 charge01)` — 50 to a pilot, `hullDamage` 300 to a titan), 17 `archer` (AT-12
