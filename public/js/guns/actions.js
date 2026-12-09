@@ -252,6 +252,12 @@ export class WeaponActions {
       archer.round.rotation.set(0, 0, 0);
       syncArcherAmmo(archer, archer.authoritativeMag);
     }
+    const dandelion = model.extra.userData.dandelion;
+    if (dandelion?.tube) {
+      dandelion.tube.position.copy(dandelion.tube.userData.homePosition);
+      dandelion.tube.rotation.set(0, 0, 0);
+      dandelion.tube.visible = true;
+    }
     const rounds = model.extra.userData.reloadRounds;
     if (rounds) {
       rounds.visible = false;
@@ -455,6 +461,17 @@ export class WeaponActions {
 
     if (model.extra.userData.stinger?.canister) {
       this._updateStingerReload(frac, model, T, out);
+      reload.lastFrac = frac;
+      if (frac >= 1) {
+        this._resetReloadPose(model);
+        this._reload = null;
+        this._clearMotion();
+      }
+      return;
+    }
+
+    if (model.extra.userData.dandelion?.tube) {
+      this._updateDandelionReload(frac, model, T, out);
       reload.lastFrac = frac;
       if (frac >= 1) {
         this._resetReloadPose(model);
@@ -737,6 +754,57 @@ export class WeaponActions {
 
   _blendTargets(from, to, t) {
     return [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, from[2] + (to[2] - from[2]) * t];
+  }
+
+  /**
+   * DANDELION slide-out tube swap, beats on TIMERS.magTimeline (start/home/clickAt):
+   * PRESENT the support hand onto the tube underside, SLIDE the whole tube
+   * rearward off its booking rails (hand tracking the grab point every frame),
+   * swap hidden at full travel, SLIDE the fresh tube home, then latch and rack
+   * the plunger as the hand returns to the foregrip. Pods ride the tube whole;
+   * the authoritative count re-syncs via setDandelion.
+   */
+  _updateDandelionReload(frac, model, T, out) {
+    const reload = this._reload;
+    const { start, home, clickAt } = T.magTimeline;
+    const tube = model.extra.userData.dandelion.tube;
+    const atHome = tube.userData.homePosition;
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+    const easeOut = (k) => 1 - (1 - k) * (1 - k);
+
+    const present = this._phase(frac, 0.02, start) * (1 - this._phase(frac, 0.91, 1));
+    const slideOutK = clamp01((frac - start) / Math.max(0.001, 0.46 - start));
+    const slideInK = clamp01((frac - 0.60) / Math.max(0.001, home - 0.60));
+    const away = frac < 0.60 ? easeOut(slideOutK) : 1 - easeOut(slideInK);
+    const tug = this._contact(frac, start + 0.04, 0.06);
+    const seat = this._contact(frac, home, 0.06);
+    const latch = this._contact(frac, home + 0.04, 0.07);
+    const rack = this._phase(frac, clickAt - 0.03, clickAt + 0.02) *
+      (1 - this._phase(frac, clickAt + 0.035, clickAt + 0.06));
+
+    tube.position.set(atHome.x - 0.03 * away, atHome.y - 0.05 * away, atHome.z + 0.30 * away);
+    tube.rotation.set(0.14 * away, -0.07 * away, 0);
+    tube.visible = frac < 0.46 || frac >= 0.60;
+
+    model.bolt.position.z = T.boltTravel * rack;
+    model.bolt.rotation.x = -0.18 * rack;
+
+    out.dip = 0.045 * present + 0.016 * tug - 0.010 * seat + 0.012 * latch;
+    out.rock = 0.24 * present + 0.07 * away - 0.04 * tug - 0.09 * seat + 0.04 * latch;
+    out.x = -0.028 * present - 0.010 * away;
+    out.push = 0.035 * present + 0.020 * away - 0.035 * seat + 0.010 * latch;
+    out.yaw = -0.18 * present - 0.05 * away;
+    out.roll = 0.10 * present + 0.05 * away - 0.03 * seat;
+
+    // Support hand rides the tube underside at its grab point (tube mid)
+    // through present/slide/swap/seat, then blends home to the foregrip.
+    const blend = this._phase(frac, 0.02, start) * (1 - this._phase(frac, home + 0.02, 0.98));
+    this._moveReloadHand(model, tube.position.x - 0.010, tube.position.y - 0.040,
+      tube.position.z + 0.02, blend, true);
+
+    if (frac >= start && reload.lastFrac < start) this._callbacks.onReloadClick(1);
+    if (frac >= home && reload.lastFrac < home) this._callbacks.onReloadClick(2);
+    if (frac >= clickAt && reload.lastFrac < clickAt) this._callbacks.onReloadClick(3);
   }
 
   _updateCylinderReload(frac, model, out) {

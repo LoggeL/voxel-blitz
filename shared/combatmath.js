@@ -410,12 +410,13 @@ export const WEAPONS = {
   },
   mgl: {
     // SP-9 DANDELION: a lobbed seed pod banks off surfaces while unarmed, then
-    // bursts on armed contact (or at its fuse) into five seedlets. The carrier
-    // itself never blasts; each seedlet carries the damage.
+    // bursts on armed contact (or at its fuse) into five seedlets. A contact
+    // burst also lands its payload at the burst point: 38 burst damage plus a
+    // 55-damage seedlet at the centre is the 93 maximum against one victim.
     id: 'mgl', name: 'SP-9 DANDELION', mode: 'semi',
     weightKg: 6.4,
     rpm: 130, magSize: 4, spareMags: 3,
-    damage: [34, 34, 12], falloffStart: 14,
+    damage: [93, 93, 22], falloffStart: 14,
     headMult: 1, pellets: 1, penetration: 0,
     spreadDeg: { hip: 2.2, ads: 0.9 }, bloomDeg: 0.3, bloomMaxDeg: 1.4,
     bloomRecover: 4.5, moveSpreadDeg: 2.0,

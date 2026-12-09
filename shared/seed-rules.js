@@ -3,8 +3,9 @@
  * A launched seed pod follows a real lobbed arc, banks harmlessly off solid
  * faces while unarmed (two bounces), and once armed bursts on the first
  * solid, hull or body contact — or at its fuse — into a ring of slower
- * seedlets. The carrier itself never blasts: each seedlet arms shortly
- * after the burst, then explodes on contact or at its own fuse.
+ * seedlets. A contact burst also lands a small payload at the burst point;
+ * a fuse burst does not. The seedlets arm shortly after the burst, then
+ * explode on contact or at their own fuse.
  */
 export const SEED_RULES = Object.freeze({
   speed: 34,
@@ -15,19 +16,22 @@ export const SEED_RULES = Object.freeze({
   preArmBounces: 2,
   bounce: 0.55,
   seedletCount: 5,
-  seedletDamage: 34,
-  seedletRadius: 2.6,
-  seedletFuseMs: 700,
-  seedletStaggerMs: 65,
+  seedletDamage: 55,
+  seedletRadius: 3.1,
+  seedletFuseMs: 480,
+  seedletStaggerMs: 45,
   seedletArmMs: 120,
   seedletTerrainRadius: 1.6,
   seedletTerrainPower: 150,
   seedletMaxBlocks: 10,
-  seedletSpreadSpeed: 7,
+  seedletSpreadSpeed: 3.2,
+  seedletCarrierFactor: 0.18,
+  burstDamage: 38,
+  burstRadius: 2.1,
   damageFalloffExponent: 1.15,
   selfDamage: 0.35,
   knockback: 7,
-  knockbackRadius: 2.6,
+  knockbackRadius: 3.1,
   knockbackFalloff: 0.65,
   floorFriction: 0.78,
   wallDamping: 0.86,

@@ -582,7 +582,7 @@ export class ProjectileSystem {
       if (!projectile.armed) continue;
       // An unarmed pod skips off a hull like any face; an armed one bursts on
       // it, exactly like on an armed body contact. A seedlet blasts instead.
-      const detonate = () => projectile.child ? this.explode(projectile, ctx) : this._burstSeed(projectile, ctx);
+      const detonate = () => { projectile.burstDirect = true; return projectile.child ? this.explode(projectile, ctx) : this._burstSeed(projectile, ctx); };
       const hull = projectile.hullProbe?.first;
       const contact = this._sweepVictim(from, projectile, SEED_RULES.radius, ctx, projectile);
       const reach = point => Math.hypot(point[0] - from.x, point[1] - from.y, point[2] - from.z);
@@ -621,6 +621,14 @@ export class ProjectileSystem {
     ctx.pushEvent(burst);
     if (carrier.burstHook) return carrier.burstHook(this, carrier, ctx);
     if (!owner || (typeof ctx.canAffectWorld === 'function' && !ctx.canAffectWorld())) return true;
+    // A contact burst lands its payload at the burst point before the seedlets
+    // scatter (a fuse burst carries no payload; the TF hook returned above).
+    if (carrier.burstDirect) this._damagePlayers(owner, origin, {
+      damage: SEED_RULES.burstDamage, damageRadius: SEED_RULES.burstRadius,
+      damageFalloffExponent: SEED_RULES.damageFalloffExponent, selfDamage: SEED_RULES.selfDamage,
+      knockback: 5, knockbackRadius: SEED_RULES.burstRadius, knockbackFalloff: SEED_RULES.knockbackFalloff,
+      directDamage: 0, concussMs: 0,
+    }, carrier, ctx);
     const count = carrier.seedletCount ?? SEED_RULES.seedletCount;
     const salvo = `seed:${carrier.id}`;
     const rules = carrier.seedletBlastRules || seedletBlastRules((carrier.chaosLevel || 0) >= 2);
@@ -634,9 +642,9 @@ export class ProjectileSystem {
       const angle = i / count * Math.PI * 2;
       const spread = SEED_RULES.seedletSpreadSpeed;
       const velocity = [
-        dir[0] * speed * 0.45 + (u[0] * Math.cos(angle) + v[0] * Math.sin(angle)) * spread,
-        dir[1] * speed * 0.45 + (u[1] * Math.cos(angle) + v[1] * Math.sin(angle)) * spread + 2,
-        dir[2] * speed * 0.45 + (u[2] * Math.cos(angle) + v[2] * Math.sin(angle)) * spread];
+        dir[0] * speed * SEED_RULES.seedletCarrierFactor + (u[0] * Math.cos(angle) + v[0] * Math.sin(angle)) * spread,
+        dir[1] * speed * SEED_RULES.seedletCarrierFactor + (u[1] * Math.cos(angle) + v[1] * Math.sin(angle)) * spread + 2,
+        dir[2] * speed * SEED_RULES.seedletCarrierFactor + (u[2] * Math.cos(angle) + v[2] * Math.sin(angle)) * spread];
       const id = `s${this._nextId++}`;
       const child = {
         id, type: 'seed', child: true, salvo,

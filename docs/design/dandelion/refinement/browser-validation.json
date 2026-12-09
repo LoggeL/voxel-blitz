@@ -160,7 +160,7 @@
       "fx": null
     },
     "desktop/reload-open": {
-      "bytes": 235216,
+      "bytes": 123916,
       "pods": 2,
       "podState": [
         {
@@ -199,13 +199,13 @@
       "tubeState": {
         "visible": true,
         "position": [
-          -0.085,
-          0.048,
-          -0.4
+          -0.10936666666666606,
+          0.007388888888889909,
+          -0.1563333333333395
         ],
         "rotation": [
-          0,
-          0,
+          0.11371111111110825,
+          -0.056855555555554126,
           0,
           "XYZ"
         ]
@@ -213,7 +213,7 @@
       "fx": null
     },
     "desktop/reload-load": {
-      "bytes": 232157,
+      "bytes": 145965,
       "pods": 2,
       "podState": [
         {
@@ -252,13 +252,13 @@
       "tubeState": {
         "visible": true,
         "position": [
-          -0.085,
-          0.048,
-          -0.4
+          -0.08620000000000098,
+          0.045999999999998376,
+          -0.3879999999999903
         ],
         "rotation": [
-          0,
-          0,
+          0.005600000000004544,
+          -0.002800000000002272,
           0,
           "XYZ"
         ]
@@ -266,7 +266,7 @@
       "fx": null
     },
     "desktop/reload-charge": {
-      "bytes": 188305,
+      "bytes": 148376,
       "pods": 2,
       "podState": [
         {
@@ -380,7 +380,7 @@
       }
     },
     "desktop/seed-burst": {
-      "bytes": 162570,
+      "bytes": 162505,
       "pods": 3,
       "podState": [
         {
@@ -441,7 +441,7 @@
       }
     },
     "desktop/seed-blast": {
-      "bytes": 152726,
+      "bytes": 154483,
       "pods": 3,
       "podState": [
         {
@@ -661,7 +661,7 @@
       "fx": null
     },
     "mobile/reload-open": {
-      "bytes": 149463,
+      "bytes": 105434,
       "pods": 2,
       "podState": [
         {
@@ -700,13 +700,13 @@
       "tubeState": {
         "visible": true,
         "position": [
-          -0.085,
-          0.048,
-          -0.4
+          -0.10936666666666606,
+          0.007388888888889909,
+          -0.1563333333333395
         ],
         "rotation": [
-          0,
-          0,
+          0.11371111111110825,
+          -0.056855555555554126,
           0,
           "XYZ"
         ]
@@ -714,7 +714,7 @@
       "fx": null
     },
     "mobile/reload-load": {
-      "bytes": 149260,
+      "bytes": 111951,
       "pods": 2,
       "podState": [
         {
@@ -753,13 +753,13 @@
       "tubeState": {
         "visible": true,
         "position": [
-          -0.085,
-          0.048,
-          -0.4
+          -0.08620000000000098,
+          0.045999999999998376,
+          -0.3879999999999903
         ],
         "rotation": [
-          0,
-          0,
+          0.005600000000004544,
+          -0.002800000000002272,
           0,
           "XYZ"
         ]
@@ -767,7 +767,7 @@
       "fx": null
     },
     "mobile/reload-charge": {
-      "bytes": 135301,
+      "bytes": 111753,
       "pods": 2,
       "podState": [
         {
@@ -881,7 +881,7 @@
       }
     },
     "mobile/seed-burst": {
-      "bytes": 129539,
+      "bytes": 129496,
       "pods": 3,
       "podState": [
         {
@@ -942,7 +942,7 @@
       }
     },
     "mobile/seed-blast": {
-      "bytes": 119517,
+      "bytes": 121010,
       "pods": 3,
       "podState": [
         {
@@ -1162,7 +1162,7 @@
       "fx": null
     },
     "landscape/reload-open": {
-      "bytes": 85811,
+      "bytes": 46967,
       "pods": 2,
       "podState": [
         {
@@ -1201,13 +1201,13 @@
       "tubeState": {
         "visible": true,
         "position": [
-          -0.085,
-          0.048,
-          -0.4
+          -0.10936666666666606,
+          0.007388888888889909,
+          -0.1563333333333395
         ],
         "rotation": [
-          0,
-          0,
+          0.11371111111110825,
+          -0.056855555555554126,
           0,
           "XYZ"
         ]
@@ -1215,7 +1215,7 @@
       "fx": null
     },
     "landscape/reload-load": {
-      "bytes": 85146,
+      "bytes": 54574,
       "pods": 2,
       "podState": [
         {
@@ -1254,13 +1254,13 @@
       "tubeState": {
         "visible": true,
         "position": [
-          -0.085,
-          0.048,
-          -0.4
+          -0.08620000000000098,
+          0.045999999999998376,
+          -0.3879999999999903
         ],
         "rotation": [
-          0,
-          0,
+          0.005600000000004544,
+          -0.002800000000002272,
           0,
           "XYZ"
         ]
@@ -1268,7 +1268,7 @@
       "fx": null
     },
     "landscape/reload-charge": {
-      "bytes": 68836,
+      "bytes": 55560,
       "pods": 2,
       "podState": [
         {
@@ -1382,7 +1382,7 @@
       }
     },
     "landscape/seed-burst": {
-      "bytes": 61267,
+      "bytes": 61270,
       "pods": 3,
       "podState": [
         {
@@ -1443,7 +1443,7 @@
       }
     },
     "landscape/seed-blast": {
-      "bytes": 57152,
+      "bytes": 57754,
       "pods": 3,
       "podState": [
         {
@@ -1668,7 +1668,7 @@
     "magAfter": 3,
     "confirmedLaunches": 6,
     "destruction": {
-      "blocksAfter": 938,
+      "blocksAfter": 937,
       "blockRegion": {
         "x0": 34,
         "x1": 46,
@@ -1681,7 +1681,7 @@
         {
           "t": "ev",
           "kind": "projectileLaunch",
-          "id": "p1_c4araa",
+          "id": "p1_2q0znz",
           "pid": "s1",
           "type": "seed",
           "o": [
@@ -1690,8 +1690,8 @@
             85.95
           ],
           "v": [
-            0.29,
-            -0.05,
+            0.19,
+            0.1,
             -34
           ],
           "fuse": 1400,
@@ -1703,17 +1703,17 @@
         {
           "t": "ev",
           "kind": "projectileLaunch",
-          "id": "p1_c4araa",
+          "id": "p1_2q0znz",
           "pid": "s7",
           "type": "seed",
           "o": [
-            40.51,
+            40.5,
             16.51,
             85.95
           ],
           "v": [
-            0.81,
-            -0.45,
+            0.26,
+            -0.69,
             -33.99
           ],
           "fuse": 1400,
@@ -1727,20 +1727,20 @@
         {
           "t": "ev",
           "kind": "projectileLaunch",
-          "id": "p1_c4araa",
+          "id": "p1_2q0znz",
           "pid": "s2",
           "type": "seed",
           "o": [
-            40.67,
+            40.61,
             15.02,
-            66.53
+            65.97
           ],
           "v": [
-            7,
+            3.2,
             2,
             0
           ],
-          "fuse": 700,
+          "fuse": 480,
           "bn": 0,
           "arm": 120,
           "chaos": 0,
@@ -1749,20 +1749,20 @@
         {
           "t": "ev",
           "kind": "projectileLaunch",
-          "id": "p1_c4araa",
+          "id": "p1_2q0znz",
           "pid": "s3",
           "type": "seed",
           "o": [
-            40.67,
+            40.61,
             15.02,
-            66.53
+            65.97
           ],
           "v": [
-            2.16,
-            -4.66,
+            0.99,
+            -1.04,
             0
           ],
-          "fuse": 765,
+          "fuse": 525,
           "bn": 0,
           "arm": 120,
           "chaos": 0,
@@ -1771,20 +1771,20 @@
         {
           "t": "ev",
           "kind": "projectileLaunch",
-          "id": "p1_c4araa",
+          "id": "p1_2q0znz",
           "pid": "s4",
           "type": "seed",
           "o": [
-            40.67,
+            40.61,
             15.02,
-            66.53
+            65.97
           ],
           "v": [
-            -5.66,
-            -2.11,
+            -2.59,
+            0.12,
             0
           ],
-          "fuse": 830,
+          "fuse": 570,
           "bn": 0,
           "arm": 120,
           "chaos": 0,
@@ -1793,20 +1793,20 @@
         {
           "t": "ev",
           "kind": "projectileLaunch",
-          "id": "p1_c4araa",
+          "id": "p1_2q0znz",
           "pid": "s5",
           "type": "seed",
           "o": [
-            40.67,
+            40.61,
             15.02,
-            66.53
+            65.97
           ],
           "v": [
-            -5.66,
-            6.11,
+            -2.59,
+            3.88,
             0
           ],
-          "fuse": 895,
+          "fuse": 615,
           "bn": 0,
           "arm": 120,
           "chaos": 0,
@@ -1815,20 +1815,20 @@
         {
           "t": "ev",
           "kind": "projectileLaunch",
-          "id": "p1_c4araa",
+          "id": "p1_2q0znz",
           "pid": "s6",
           "type": "seed",
           "o": [
-            40.67,
+            40.61,
             15.02,
-            66.53
+            65.97
           ],
           "v": [
-            2.16,
-            8.66,
+            0.99,
+            5.04,
             0
           ],
-          "fuse": 960,
+          "fuse": 660,
           "bn": 0,
           "arm": 120,
           "chaos": 0,
@@ -1837,20 +1837,20 @@
         {
           "t": "ev",
           "kind": "projectileLaunch",
-          "id": "p1_c4araa",
+          "id": "p1_2q0znz",
           "pid": "s8",
           "type": "seed",
           "o": [
-            40.94,
+            40.63,
             15.02,
-            68.03
+            68.86
           ],
           "v": [
-            7,
+            3.2,
             2,
             0
           ],
-          "fuse": 700,
+          "fuse": 480,
           "bn": 0,
           "arm": 120,
           "chaos": 0,
@@ -1859,20 +1859,20 @@
         {
           "t": "ev",
           "kind": "projectileLaunch",
-          "id": "p1_c4araa",
+          "id": "p1_2q0znz",
           "pid": "s9",
           "type": "seed",
           "o": [
-            40.94,
+            40.63,
             15.02,
-            68.03
+            68.86
           ],
           "v": [
-            2.16,
-            -4.66,
+            0.99,
+            -1.04,
             0
           ],
-          "fuse": 765,
+          "fuse": 525,
           "bn": 0,
           "arm": 120,
           "chaos": 0,
@@ -1881,20 +1881,20 @@
         {
           "t": "ev",
           "kind": "projectileLaunch",
-          "id": "p1_c4araa",
+          "id": "p1_2q0znz",
           "pid": "s10",
           "type": "seed",
           "o": [
-            40.94,
+            40.63,
             15.02,
-            68.03
+            68.86
           ],
           "v": [
-            -5.66,
-            -2.11,
+            -2.59,
+            0.12,
             0
           ],
-          "fuse": 830,
+          "fuse": 570,
           "bn": 0,
           "arm": 120,
           "chaos": 0,
@@ -1903,20 +1903,20 @@
         {
           "t": "ev",
           "kind": "projectileLaunch",
-          "id": "p1_c4araa",
+          "id": "p1_2q0znz",
           "pid": "s11",
           "type": "seed",
           "o": [
-            40.94,
+            40.63,
             15.02,
-            68.03
+            68.86
           ],
           "v": [
-            -5.66,
-            6.11,
+            -2.59,
+            3.88,
             0
           ],
-          "fuse": 895,
+          "fuse": 615,
           "bn": 0,
           "arm": 120,
           "chaos": 0,
@@ -1925,20 +1925,20 @@
         {
           "t": "ev",
           "kind": "projectileLaunch",
-          "id": "p1_c4araa",
+          "id": "p1_2q0znz",
           "pid": "s12",
           "type": "seed",
           "o": [
-            40.94,
+            40.63,
             15.02,
-            68.03
+            68.86
           ],
           "v": [
-            2.16,
-            8.66,
+            0.99,
+            5.04,
             0
           ],
-          "fuse": 960,
+          "fuse": 660,
           "bn": 0,
           "arm": 120,
           "chaos": 0,
@@ -1949,143 +1949,152 @@
         {
           "t": "ev",
           "kind": "projectileExplode",
-          "id": "p1_c4araa",
+          "id": "p1_2q0znz",
           "pid": "s1",
           "type": "seed",
-          "x": 40.67,
+          "x": 40.61,
           "y": 15.02,
-          "z": 66.53,
-          "radius": 2.6,
+          "z": 65.97,
+          "radius": 3.1,
           "burst": 1
         },
         {
           "t": "ev",
           "kind": "projectileExplode",
-          "id": "p1_c4araa",
-          "pid": "s4",
-          "type": "seed",
-          "x": 39.57,
-          "y": 15.03,
-          "z": 66.53,
-          "radius": 2.6
-        },
-        {
-          "t": "ev",
-          "kind": "projectileExplode",
-          "id": "p1_c4araa",
-          "pid": "s2",
-          "type": "seed",
-          "x": 43.67,
-          "y": 15.03,
-          "z": 66.53,
-          "radius": 2.6
-        },
-        {
-          "t": "ev",
-          "kind": "projectileExplode",
-          "id": "p1_c4araa",
+          "id": "p1_2q0znz",
           "pid": "s3",
           "type": "seed",
-          "x": 41.57,
-          "y": 15.1,
-          "z": 66.53,
-          "radius": 2.6
+          "x": 40.62,
+          "y": 15.02,
+          "z": 65.97,
+          "radius": 3.1
         },
         {
           "t": "ev",
           "kind": "projectileExplode",
-          "id": "p1_c4araa",
+          "id": "p1_2q0znz",
+          "pid": "s2",
+          "type": "seed",
+          "x": 41.93,
+          "y": 15.06,
+          "z": 65.97,
+          "radius": 3.1
+        },
+        {
+          "t": "ev",
+          "kind": "projectileExplode",
+          "id": "p1_2q0znz",
+          "pid": "s4",
+          "type": "seed",
+          "x": 40.03,
+          "y": 14.16,
+          "z": 65.97,
+          "radius": 3.1
+        },
+        {
+          "t": "ev",
+          "kind": "projectileExplode",
+          "id": "p1_2q0znz",
           "pid": "s5",
           "type": "seed",
-          "x": 35.67,
-          "y": 16.88,
-          "z": 66.53,
-          "radius": 2.6
+          "x": 39.06,
+          "y": 15.71,
+          "z": 65.97,
+          "radius": 3.1
         },
         {
           "t": "ev",
           "kind": "projectileExplode",
-          "id": "p1_c4araa",
+          "id": "p1_2q0znz",
           "pid": "s6",
           "type": "seed",
-          "x": 42.73,
-          "y": 19.15,
-          "z": 66.53,
-          "radius": 2.6
+          "x": 41.26,
+          "y": 16.37,
+          "z": 65.97,
+          "radius": 3.1
         },
         {
           "t": "ev",
           "kind": "projectileExplode",
-          "id": "p1_c4araa",
+          "id": "p1_2q0znz",
           "pid": "s7",
           "type": "seed",
-          "x": 40.94,
+          "x": 40.63,
           "y": 15.02,
-          "z": 68.03,
-          "radius": 2.6,
+          "z": 68.86,
+          "radius": 3.1,
           "burst": 1
         },
         {
           "t": "ev",
           "kind": "projectileExplode",
-          "id": "p1_c4araa",
-          "pid": "s10",
-          "type": "seed",
-          "x": 39.83,
-          "y": 15.03,
-          "z": 68.03,
-          "radius": 2.6
-        },
-        {
-          "t": "ev",
-          "kind": "projectileExplode",
-          "id": "p1_c4araa",
-          "pid": "s8",
-          "type": "seed",
-          "x": 43.94,
-          "y": 15.03,
-          "z": 68.03,
-          "radius": 2.6
-        },
-        {
-          "t": "ev",
-          "kind": "projectileExplode",
-          "id": "p1_c4araa",
+          "id": "p1_2q0znz",
           "pid": "s9",
           "type": "seed",
-          "x": 41.84,
-          "y": 15.1,
-          "z": 68.03,
-          "radius": 2.6
+          "x": 40.65,
+          "y": 15.02,
+          "z": 68.86,
+          "radius": 3.1
         },
         {
           "t": "ev",
           "kind": "projectileExplode",
-          "id": "p1_c4araa",
+          "id": "p1_2q0znz",
+          "pid": "s8",
+          "type": "seed",
+          "x": 41.96,
+          "y": 15.06,
+          "z": 68.86,
+          "radius": 3.1
+        },
+        {
+          "t": "ev",
+          "kind": "projectileExplode",
+          "id": "p1_2q0znz",
+          "pid": "s10",
+          "type": "seed",
+          "x": 40.04,
+          "y": 14.13,
+          "z": 68.86,
+          "radius": 3.1
+        },
+        {
+          "t": "ev",
+          "kind": "projectileExplode",
+          "id": "p1_2q0znz",
           "pid": "s11",
           "type": "seed",
-          "x": 35.94,
-          "y": 16.88,
-          "z": 68.03,
-          "radius": 2.6
+          "x": 39.08,
+          "y": 15.71,
+          "z": 68.86,
+          "radius": 3.1
         },
         {
           "t": "ev",
           "kind": "projectileExplode",
-          "id": "p1_c4araa",
+          "id": "p1_2q0znz",
           "pid": "s12",
           "type": "seed",
-          "x": 42.99,
-          "y": 19.15,
-          "z": 68.03,
-          "radius": 2.6
+          "x": 41.28,
+          "y": 16.37,
+          "z": 68.86,
+          "radius": 3.1
         }
       ],
       "removedBlocks": [
         {
           "t": "ev",
           "kind": "block",
-          "x": 39,
+          "x": 40,
+          "y": 14,
+          "z": 65,
+          "v": 0,
+          "from": 3
+        },
+        {
+          "t": "ev",
+          "kind": "block",
+          "x": 40,
           "y": 14,
           "z": 66,
           "v": 0,
@@ -2094,9 +2103,9 @@
         {
           "t": "ev",
           "kind": "block",
-          "x": 43,
+          "x": 41,
           "y": 14,
-          "z": 66,
+          "z": 65,
           "v": 0,
           "from": 3
         },
@@ -2114,6 +2123,51 @@
           "kind": "block",
           "x": 39,
           "y": 14,
+          "z": 65,
+          "v": 0,
+          "from": 3
+        },
+        {
+          "t": "ev",
+          "kind": "block",
+          "x": 39,
+          "y": 14,
+          "z": 66,
+          "v": 0,
+          "from": 3
+        },
+        {
+          "t": "ev",
+          "kind": "block",
+          "x": 40,
+          "y": 14,
+          "z": 68,
+          "v": 0,
+          "from": 3
+        },
+        {
+          "t": "ev",
+          "kind": "block",
+          "x": 40,
+          "y": 14,
+          "z": 69,
+          "v": 0,
+          "from": 3
+        },
+        {
+          "t": "ev",
+          "kind": "block",
+          "x": 41,
+          "y": 14,
+          "z": 68,
+          "v": 0,
+          "from": 3
+        },
+        {
+          "t": "ev",
+          "kind": "block",
+          "x": 42,
+          "y": 14,
           "z": 68,
           "v": 0,
           "from": 3
@@ -2123,15 +2177,6 @@
           "kind": "block",
           "x": 39,
           "y": 14,
-          "z": 67,
-          "v": 0,
-          "from": 3
-        },
-        {
-          "t": "ev",
-          "kind": "block",
-          "x": 43,
-          "y": 14,
           "z": 68,
           "v": 0,
           "from": 3
@@ -2139,17 +2184,8 @@
         {
           "t": "ev",
           "kind": "block",
-          "x": 43,
-          "y": 14,
-          "z": 67,
-          "v": 0,
-          "from": 3
-        },
-        {
-          "t": "ev",
-          "kind": "block",
-          "x": 44,
-          "y": 14,
+          "x": 40,
+          "y": 13,
           "z": 68,
           "v": 0,
           "from": 3
@@ -2157,33 +2193,30 @@
         {
           "t": "ev",
           "kind": "block",
-          "x": 41,
-          "y": 14,
+          "x": 39,
+          "y": 13,
           "z": 68,
-          "v": 0,
-          "from": 3
-        },
-        {
-          "t": "ev",
-          "kind": "block",
-          "x": 41,
-          "y": 14,
-          "z": 67,
           "v": 0,
           "from": 3
         }
       ],
       "localBlockReadback": [
         {
-          "x": 39,
+          "x": 40,
+          "y": 14,
+          "z": 65,
+          "value": 0
+        },
+        {
+          "x": 40,
           "y": 14,
           "z": 66,
           "value": 0
         },
         {
-          "x": 43,
+          "x": 41,
           "y": 14,
-          "z": 66,
+          "z": 65,
           "value": 0
         },
         {
@@ -2195,50 +2228,65 @@
         {
           "x": 39,
           "y": 14,
+          "z": 65,
+          "value": 0
+        },
+        {
+          "x": 39,
+          "y": 14,
+          "z": 66,
+          "value": 0
+        },
+        {
+          "x": 40,
+          "y": 14,
+          "z": 68,
+          "value": 0
+        },
+        {
+          "x": 40,
+          "y": 14,
+          "z": 69,
+          "value": 0
+        },
+        {
+          "x": 41,
+          "y": 14,
+          "z": 68,
+          "value": 0
+        },
+        {
+          "x": 42,
+          "y": 14,
           "z": 68,
           "value": 0
         },
         {
           "x": 39,
           "y": 14,
-          "z": 67,
-          "value": 0
-        },
-        {
-          "x": 43,
-          "y": 14,
           "z": 68,
           "value": 0
         },
         {
-          "x": 43,
-          "y": 14,
-          "z": 67,
-          "value": 0
-        },
-        {
-          "x": 44,
-          "y": 14,
+          "x": 40,
+          "y": 13,
           "z": 68,
           "value": 0
         },
         {
-          "x": 41,
-          "y": 14,
+          "x": 39,
+          "y": 13,
           "z": 68,
-          "value": 0
-        },
-        {
-          "x": 41,
-          "y": 14,
-          "z": 67,
           "value": 0
         }
       ],
       "debris": {
-        "calls": 2,
-        "particles": 28,
+        "calls": 5,
+        "particles": 70,
         "materials": [
+          3,
+          3,
+          3,
           3,
           3
         ]

@@ -26,10 +26,16 @@ assert.equal(SEED_RULES.armMs, 150);
 assert.equal(SEED_RULES.preArmBounces, 2);
 assert.equal(SEED_RULES.bounce, 0.55);
 assert.equal(SEED_RULES.seedletCount, 5);
-assert.equal(SEED_RULES.seedletDamage, 34);
-assert.equal(SEED_RULES.seedletRadius, 2.6);
-assert.equal(SEED_RULES.seedletFuseMs, 700);
+assert.equal(SEED_RULES.seedletDamage, 55);
+assert.equal(SEED_RULES.seedletRadius, 3.1);
+assert.equal(SEED_RULES.seedletFuseMs, 480);
+assert.equal(SEED_RULES.seedletStaggerMs, 45);
 assert.equal(SEED_RULES.seedletArmMs, 120);
+assert.equal(SEED_RULES.seedletSpreadSpeed, 3.2);
+assert.equal(SEED_RULES.seedletCarrierFactor, 0.18);
+assert.equal(SEED_RULES.knockbackRadius, 3.1);
+assert.equal(SEED_RULES.burstDamage, 38);
+assert.equal(SEED_RULES.burstRadius, 2.1);
 assert.equal(SEED_RULES.seedletTerrainRadius, 1.6);
 assert.equal(SEED_RULES.seedletTerrainPower, 150);
 assert.equal(SEED_RULES.seedletMaxBlocks, 10);
@@ -146,8 +152,8 @@ function stepUntilCarrierGone(system, ctx, carrier, maxTicks = 600) {
 }
 
 {
-  // Armed body contact: the carrier bursts with NO blast of its own, then the
-  // seedlets do the damage.
+  // Armed body contact: the carrier bursts and lands its contact payload
+  // immediately, then the seedlets do the rest.
   const { owner, target, events, system, ctx } = fixture();
   const carrier = launchSeed(system, owner, ctx, { x: 0, y: 0, z: -1 });
   const launch = events.find((event) => event.kind === 'projectileLaunch');
@@ -158,9 +164,17 @@ function stepUntilCarrierGone(system, ctx, carrier, maxTicks = 600) {
     'the client receives the authoritative muzzle speed');
 
   assert.equal(stepUntilCarrierGone(system, ctx, carrier), true, 'the carrier bursts on the target');
-  assert.equal(target.hp, 100, 'the burst itself deals no blast damage');
+  const payloadTaken = 100 - target.hp;
+  assert.ok(payloadTaken > 0
+    && payloadTaken <= SEED_RULES.burstDamage * 0.8 + 1e-6
+    && payloadTaken >= SEED_RULES.burstDamage * 0.4,
+  `the armed-contact burst payload lands at the burst tick, before any seedlet (took ${payloadTaken})`);
   assert.equal(owner.hp, 100, 'a forward burst does not hurt its owner');
   const children = childrenOf(system, carrier.id);
+  for (let i = 1; i < children.length; i++) {
+    assert.equal(children[i].explodeAt - children[i - 1].explodeAt, SEED_RULES.seedletStaggerMs,
+      'seedlet fuses step by exactly the stagger');
+  }
   assert.equal(children.length, SEED_RULES.seedletCount, 'the burst spawns the seedlet ring');
   for (const child of children) {
     assert.equal(child.type, 'seed');
@@ -176,7 +190,7 @@ function stepUntilCarrierGone(system, ctx, carrier, maxTicks = 600) {
   const childLaunches = events.filter((event) => event.kind === 'projectileLaunch' && event.child === true);
   assert.equal(childLaunches.length, SEED_RULES.seedletCount, 'each seedlet launch is published');
   const burstEvents = events.filter((event) => event.kind === 'projectileExplode' && event.type === 'seed');
-  assert.equal(burstEvents.length, 1, 'the burst itself is one harmless pop');
+  assert.equal(burstEvents.length, 1, 'the burst itself is one pop');
   assert.equal(burstEvents[0].burst, 1, 'the carrier burst event is flagged as a burst, not a blast');
 
   // Seedlets arm, then explode on contact/fuse. In open sky they fuse out
@@ -213,17 +227,22 @@ function stepUntilCarrierGone(system, ctx, carrier, maxTicks = 600) {
 }
 
 {
-  // Fuse expiry bursts the carrier in mid-air, again with no carrier blast.
-  const { owner, events, system, ctx } = fixture(false);
+  // Fuse expiry bursts the carrier in mid-air with NO payload: even centred
+  // on a body at the burst tick, a fuse burst deals nothing by itself.
+  const { owner, target, events, system, ctx } = fixture();
   const carrier = launchSeed(system, owner, ctx, { x: 1, y: 0.4, z: 0 });
   Object.assign(carrier, { x: owner.x + 8, y: owner.y + 4, z: owner.z, vx: 0, vy: 6, vz: 0 });
   ctx.now = carrier.explodeAt - 1;
   system.step(1 / 60, ctx);
   assert.ok(system.active.has(carrier.id), 'the pod does not burst before its fuse');
+  // Centre the pod on the target only for the fuse tick itself, so the fuse
+  // branch (checked before integration) is what bursts it, not a contact.
+  Object.assign(carrier, { x: target.x, y: target.y + 1.05, z: target.z, vx: 0, vy: 6, vz: 0 });
   ctx.now = carrier.explodeAt;
   system.step(1 / 60, ctx);
   assert.ok(!system.active.has(carrier.id), 'the server bursts the pod at the configured fuse');
   assert.equal(childrenOf(system, carrier.id).length, SEED_RULES.seedletCount);
+  assert.equal(target.hp, 100, 'a fuse burst deals no payload, even centred on a body');
   assert.equal(owner.hp, 100, 'a fuse burst away from the owner deals no damage');
   assert.ok(events.some((event) => event.kind === 'projectileLaunch' && event.child === true),
     'the fuse burst publishes its seedlet launches');
@@ -243,6 +262,7 @@ function stepUntilCarrierGone(system, ctx, carrier, maxTicks = 600) {
   assert.ok(!system.active.has(carrier.id), 'owner contact bursts after grace');
   assert.equal(childrenOf(system, carrier.id).length, SEED_RULES.seedletCount,
     'the owner-contact burst still spawns the seedlet ring');
+  assert.ok(owner.hp < 100, 'the armed owner contact also lands the burst payload (self-damage scaled)');
 }
 
 {

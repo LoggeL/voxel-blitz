@@ -81,7 +81,7 @@ for (const fps of [60, 120]) {
   close(fireAtRate(fps), sample, `${fps} fps bolt pose at 100 ms matches 30 fps`);
 }
 
-// --- Generic magazine reload through the actions/rig seam -----------------
+// --- Slide-out tube reload through the actions/rig seam -------------------
 {
   const rig = new ViewmodelRig(new THREE.PerspectiveCamera());
   rig.setWeapon('mgl');
@@ -97,17 +97,28 @@ for (const fps of [60, 120]) {
     assert.equal(visiblePods(dandelion), mag, `setDandelion(${mag}) shows ${mag} pods`);
   }
 
-  // A generic magazine swap carries the tube away and seats it home again.
+  // Bespoke slide-out tube swap: the tube slides rearward off its booking
+  // rails (support hand tracking the grab point), swaps hidden at full
+  // travel, then the fresh tube slides home and the plunger racks.
   rig.setDandelion({ mag: 1, magSize: 4 });
   rig.reload(2.6, 'magswap');
-  run(120);
-  assert.ok(dandelion.tube.position.distanceTo(tubeHome) < 1e-6,
-    'the tube itself never leaves its cradle during the swap');
-  run(220);
+  run(90); // frac ≈0.35, inside the slide-out window (timeline start 0.16)
+  assert.ok(dandelion.tube.position.distanceTo(dandelion.tube.userData.homePosition) > 0.05,
+    'mid-reload the tube has slid off its cradle');
+  {
+    const hand = model.extra.userData.reloadHand?.hand || model.root.getObjectByName('hand_l');
+    assert.ok(hand, 'the support hand rides the tube swap');
+    model.root.updateMatrixWorld(true);
+    const handWorld = hand.getWorldPosition(new THREE.Vector3());
+    const tubeWorld = dandelion.tube.getWorldPosition(new THREE.Vector3());
+    assert.ok(handWorld.distanceTo(tubeWorld) < 0.12,
+      `support hand stays on the sliding tube (gap ${handWorld.distanceTo(tubeWorld).toFixed(3)} m)`);
+  }
+  run(250);
+  assert.ok(dandelion.tube.position.distanceTo(dandelion.tube.userData.homePosition) < 1e-6,
+    'completed reload seats the tube at its home position');
+  assert.equal(dandelion.tube.visible, true, 'the fresh tube is visible once seated');
   assert.ok(model.mag.position.distanceTo(magHome) < 1e-6, 'the magazine group returns home');
-  assert.ok(Math.abs(dandelion.tube.rotation.x) < 1e-9
-    && Math.abs(dandelion.tube.rotation.y) < 1e-9
-    && Math.abs(dandelion.tube.rotation.z) < 1e-9, 'the tube settles unrotated');
   // Authority lands the fresh tube; pods follow the new magazine count.
   rig.setDandelion({ mag: 4, magSize: 4 });
   run(10);
@@ -120,6 +131,9 @@ for (const fps of [60, 120]) {
   assert.equal(rig.cancelReload(), true);
   run(5);
   assert.ok(model.mag.position.distanceTo(magHome) < 1e-6, 'cancelled swap seats the magazine home');
+  assert.ok(dandelion.tube.position.distanceTo(dandelion.tube.userData.homePosition) < 1e-6,
+    'cancelled slide-out restores the tube to its home position');
+  assert.equal(dandelion.tube.visible, true, 'cancelled swap un-hides the tube');
   assert.equal(visiblePods(dandelion), 3, 'cancelled swap restores the authoritative pods');
 
   // Firing through the rig jerks the bolt and returns it to rest.
@@ -149,4 +163,4 @@ for (const fps of [60, 120]) {
   rig.dispose();
 }
 
-console.log('DANDELION animation: pod sync 0..4 in tube order, bolt jerk rest pose at 30/60/120 fps, generic reload tube home, cancel and swap restore passed.');
+console.log('DANDELION animation: pod sync 0..4 in tube order, bolt jerk rest pose at 30/60/120 fps, slide-out reload tube home with hand tracking, cancel and swap restore passed.');

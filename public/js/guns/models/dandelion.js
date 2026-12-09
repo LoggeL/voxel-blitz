@@ -260,7 +260,7 @@ export function buildDandelion({ kit, T, groups }) {
 
   // --- Side tube magazine (the sole `mag` child): an open bone cradle on the
   // left flank holding the seed pods exposed to the camera, strapped over the
-  // top, with lugs booking it onto the receiver face.
+  // top. Booking rails stay on the receiver; the cradle slides along them.
   const tube = new THREE.Group();
   tube.name = 'dandelion_tube';
   tube.position.set(-0.085, 0.048, -0.40);
@@ -281,10 +281,12 @@ export function buildDandelion({ kit, T, groups }) {
       mesh(tube, new THREE.TorusGeometry(0.0285, 0.0016, 6, 24), rubberMat, 0, 0, capZ + off);
     }
   }
-  for (const z of [-0.12, 0.12]) {
-    box(tube, 0.024, 0.018, 0.028, 0.034, 0, z, GUNMETAL, { mat: barrelMat });
+  // Body-side booking rails the tube books onto (they stay with the receiver
+  // while the tube slides rearward off them in the bespoke reload).
+  for (const z of [-0.28, -0.52]) {
+    box(body, 0.024, 0.018, 0.028, -0.051, 0.048, z, GUNMETAL, { mat: barrelMat });
   }
-  // Hinge pin through the rear lug, headed outboard.
+  // Hinge pin through the rear booking rail, headed outboard (rides the tube).
   const pinGeo = new THREE.CylinderGeometry(0.007, 0.007, 0.055, 14);
   pinGeo.rotateZ(Math.PI / 2);
   mesh(tube, pinGeo, barrelMat, 0.035, 0, 0.12);
@@ -315,6 +317,7 @@ export function buildDandelion({ kit, T, groups }) {
     cylZMat(pod, 0.012, 0.008, 0, 0, 0.036, rubberMat, { seg: 16 });
     pods.push(pod);
   }
+  tube.userData.homePosition = tube.position.clone();
 
   extra.userData.dandelion = { tube, pods, glowMats: [glowMat] };
 }

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { simulateFight, summarize } from './lib/ttk-simulation.mjs';
+import { SEED_RULES } from '../shared/seed-rules.js';
 
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`);
 const rifle = simulateFight({ weapon: 'rifle', distance: 10, trace: true });
@@ -21,19 +22,28 @@ close(rocket.firstAttackDamage, 184);
 assert.equal(rocket.killMs, 216.66666666666669);
 assert.equal(rocket.damageWindowMs, 0);
 assert.ok(simulateFight({ weapon: 'rocket', distance: 80 }).killMs > rocket.killMs);
-// DANDELION at 10 m: the carrier bursts on the target, but in this open-sky
-// fixture (no surfaces anywhere) every seedlet fuses out in a ring ~5 m wide
-// around the burst axis and ~11 m past the burst point — outside the 2.6 m
-// seedlet radius, so no damage is credited. Seedlets connect on surface
-// contact in real fights; the open-sky sim honestly reports no kill.
+// DANDELION at 10–20 m (open-sky fixture, no surfaces): simulateFight drives
+// the real ProjectileSystem. Measured: three connecting pods kill at both
+// distances (10 m killMs 400, 20 m killMs 683). The burst payload dominates
+// direct hits — firstAttackDamage is exactly burstDamage×0.8 (30.4 scaled:
+// direct-victim falloff 1 at the 0.8 combat scale) — and seedlets pop
+// within ~2 m of the burst point (18% carrier carry, 3.2 m/s ring spread,
+// 480 ms fuse), adding the margin on the killing pod rather than the main
+// damage. Three payloads plus a seedlet finish exceed 100 HP.
 const mgl = simulateFight({ weapon: 'mgl', distance: 10 });
-assert.equal(mgl.killMs, null, 'no open-sky seedlet connects at 10 m');
-assert.equal(mgl.hits, 0, 'seedlets fuse past the target without a surface to burst on');
+assert.ok(mgl.killMs !== null, `three connecting pods kill at 10 m (${mgl.killMs} ms)`);
+assert.equal(mgl.hits, 3, `exactly three damaging bursts at 10 m (got ${mgl.hits})`);
+assert.ok(mgl.firstAttackDamage >= SEED_RULES.burstDamage * 0.75
+  && mgl.firstAttackDamage <= SEED_RULES.burstDamage * 0.8 + 1e-6,
+  `first damage is the direct-victim payload at centre value (${mgl.firstAttackDamage})`);
 const mglSalvo = simulateFight({ weapon: 'mgl', distance: 20, trace: true });
 const salvoMs = mglSalvo.events.filter((event) => event.kind === 'shoot').map((event) => event.ms);
-assert.ok(salvoMs.length >= 3 && Math.abs(salvoMs[0]) < 20
-  && Math.abs(salvoMs[1] - 60000 / 130) < 25 && Math.abs(salvoMs[2] - 2 * 60000 / 130) < 25,
-  `the four-pod tube leaves at 130 rpm (${salvoMs.slice(0, 3)})`);
+// Tick-quantised cadence: the 461.5 ms cooldown lands on 16.7 ms ticks, so
+// the first interval reads 450 ms (27 ticks). The target dies before a
+// third trigger pull at 20 m, so only the first interval is pinned.
+assert.ok(salvoMs.length >= 2, `at least two shots leave before the kill (${salvoMs})`);
+assert.ok(Math.abs((salvoMs[1] - salvoMs[0]) - 60000 / 130) <= 25,
+  `first interval matches 130 rpm within a tick (${salvoMs[1] - salvoMs[0]} ms)`);
 assert.equal(simulateFight({ weapon: 'mgl', distance: 56, maxSeconds: 8 }).killMs, null,
   'the DANDELION is not credited with hits beyond its reliable lower-arc reach');
 assert.equal(simulateFight({ weapon: 'mgl', distance: 80, maxSeconds: 8 }).killMs, null,
