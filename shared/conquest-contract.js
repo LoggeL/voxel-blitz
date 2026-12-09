@@ -354,7 +354,7 @@ export const VEHICLE_WEAPON_META = Object.freeze({
   // Rocket artillery truck (v9, shared/artillery-rules.js): the pod's HE rocket and its cluster
   // carrier fly one ballistic arc (same speed and gravity, so one sight solves both). The carrier
   // bursts over the ground into `artyBomblet`s (VEHICLE_WEAPONS.artyCluster.cluster), which no seat fires.
-  artyRocket:       Object.freeze({ label: 'HE ROCKET',  kind: 'rocket',  cls: 'he',         speed: 75,  gravity: 14, rate: 1 / 0.7, presentation: 'rocket' }),
+  artyRocket:       Object.freeze({ label: 'HE ROCKET',  kind: 'rocket',  cls: 'he',         speed: 75,  gravity: 14, rate: 1 / 0.5, presentation: 'rocket' }),
   artyCluster:      Object.freeze({ label: 'CLUSTER',    kind: 'rocket',  cls: 'he',         speed: 75,  gravity: 14, rate: 1,       presentation: 'rocket' }),
   artyBomblet:      Object.freeze({ label: 'BOMBLET',    kind: 'shell',   cls: 'he',         speed: 0,   gravity: 14, rate: 1,       presentation: 'bomb' }),
 });

@@ -34,9 +34,9 @@ export const ARTILLERY_RULES = freeze({
   type: 'artillery', weapon: 'artyRocket', weapons: ['artyRocket', 'artyCluster'], seat: 'launcher', mount: 'pod',
   minPitch: Math.PI / 4, maxPitch: 80 * Math.PI / 180, restPitch: 1.0,
   speed: META.speed, gravity: META.gravity,
-  snapRadius: 60, sightRange: 430,
+  snapRadius: 80, sightRange: 500,
   // No fire into either HQ: an aimed impact within this many metres of an HQ circle is refused (artilleryTargetRefusal).
-  hqPad: 25,
+  hqPad: 15,
   title: 'ROCKET FIRE-CONTROL', icon: 'artillery', lookScale: 0.35,
 });
 

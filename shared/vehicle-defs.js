@@ -214,13 +214,13 @@ export const VEHICLE_WEAPONS = freeze({
   // reloads. One rocket kills infantry inside ~4 m and hurts out to 8 m, a jeep in two direct hits;
   // armour takes the HE class (heavy x0.35). Picking the other store swaps the pod (`swapReload`,
   // server/sim/vehicle-mounts.js): the pod is empty for the new store's full reload, so swapping never beats reloading.
-  artyRocket: weapon('artyRocket', { cooldown: 0.7, magazine: 6, reloadSeconds: 14, swapReload: true, damage: 220, splash: 180, splashRadius: 8,
+  artyRocket: weapon('artyRocket', { cooldown: 0.4, magazine: 6, reloadSeconds: 10, swapReload: true, damage: 220, splash: 180, splashRadius: 8,
     splashCls: 'he', terrainRadius: 3.2, terrainPower: 200, maxDestroyedBlocks: 90, lifetimeMs: 16000, knockback: 24, spreadDeg: 0.5 }),
   // The cluster carrier: one round, a long reload. `cluster` is its fuse (server/sim/cluster-fuse.js):
   // on the way down, `height` m over the ground, it bursts into `count` bomblets (`weapon`) thrown
   // sideways at up to `spread` m/s, so they cover a ~20 m circle. A carrier that hits something
   // before the burst goes off as one warhead.
-  artyCluster: weapon('artyCluster', { cooldown: 1, magazine: 1, reloadSeconds: 22, swapReload: true, damage: 250, splash: 150, splashRadius: 6,
+  artyCluster: weapon('artyCluster', { cooldown: 0.8, magazine: 1, reloadSeconds: 18, swapReload: true, damage: 250, splash: 150, splashRadius: 6,
     splashCls: 'he', terrainRadius: 2.5, terrainPower: 160, maxDestroyedBlocks: 50, lifetimeMs: 16000, knockback: 20,
     cluster: { height: 30, count: 14, weapon: 'artyBomblet', spread: 9, sink: 6 } }),
   artyBomblet: weapon('artyBomblet', { cooldown: 1, damage: 90, splash: 110, splashRadius: 5, splashCls: 'he',
