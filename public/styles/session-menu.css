@@ -8,8 +8,6 @@
 #lobby .vb-brand-rail { padding: 16px 4%; background: #070b10b0; border-bottom: 1px solid #a8b4c450; }
 #lobby .vb-brand-lockup { font: italic 900 30px/1 Arial,sans-serif; gap: 12px; }
 #lobby .vb-brand-context { font: italic 500 26px/1 Impact,sans-serif; color: #e4e8ec; }
-#lobby .vb-menu-stage { padding: 28px 3%; align-items: start; }
-#lobby .vb-lobby-panel { width: 100%; max-width: 1500px; grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); grid-template-areas:'title title' 'subtitle subtitle' 'mission invite' 'mission roster' 'actions actions' 'status status'; grid-template-rows:auto auto auto 1fr auto auto; gap: 16px 20px; }
 #lobby .vb-lobby-panel > .vb-title { font: italic 500 clamp(38px,4.4vw,68px)/1 Impact,sans-serif; margin: 0 0 0 5%; letter-spacing: .02em; }
 #lobby .vb-lobby-panel > .vb-title::after { display: none; }
 #lobby .vb-lobby-panel > .vb-sub { margin: -8px 0 12px 5%; font: 500 clamp(14px,1.4vw,22px)/1.4 'Helvetica Neue',Arial,sans-serif; letter-spacing: .01em; text-transform: none; color: #b3c2d0; }
@@ -17,16 +15,12 @@
 #lobby .vb-lobby-meta-header,#lobby .vb-roster-header { padding-bottom: 14px; border-bottom: 1px solid #7d8b9855; }
 #lobby .vb-lobby-meta-header .vb-label,#lobby .vb-roster-header .vb-label,.vb-lobby-section-title { margin: 0; font: italic 500 clamp(22px,2.2vw,34px)/1.1 Impact,sans-serif; color: #ebedef; letter-spacing: .015em; }
 .vb-lobby-section-title { padding-bottom: 14px; margin-bottom: 18px; border-bottom: 1px solid #7d8b9855; }
-#lobby .vb-lobby-mission-image { aspect-ratio: 2.65; margin: 14px 0 20px; filter: none; border: 1px solid #8593a060; }
-#lobby .vb-lobby-settings { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px 22px; }
 #lobby .vb-lobby-settings [hidden] { display: none; }
 #lobby .vb-menu-field-group { min-width: 0; margin: 0; }
 #lobby .vb-label { font: 600 13px/1.3 'Helvetica Neue',Arial,sans-serif; letter-spacing: .06em; color: #c3ced9; }
 #lobby .vb-select { width: 100%; min-width: 0; min-height: 48px; padding: 12px; font: 600 16px/1.2 'Helvetica Neue',Arial,sans-serif; background: #090f16; border: 1px solid #8294a5; color: #e9eef2; border-radius: 3px; }
 #lobby .vb-field-desc { font: 400 13px/1.5 'Helvetica Neue',Arial,sans-serif; text-transform: none; letter-spacing: 0; color: #aebdca; margin: 0; }
 #lobby .vb-field-desc:empty { display: none; }
-#lobby .vb-lobby-chips-row { display: none; }
-#lobby .vb-lobby-mission-status { margin-top: 16px; }
 #lobby .vb-lobby-code-row { display: grid; gap: 8px; }
 #lobby .vb-lobby-code-val { font: 700 46px/1.2 var(--font-mono); letter-spacing: .2em; text-align: center; color: #ffbd2d; border: 1px solid #8593a070; background: #090f17a0; padding: 4px 16px; }
 #lobby .vb-invite-row { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 8px; margin-top: 18px; }
@@ -114,23 +108,10 @@
   #settings-overlay .vb-pause-shell { grid-template-columns: 230px minmax(0,1fr); }
   #settings-overlay :is(.vb-pause-rail,.vb-settings-panel) { padding: 18px; }
   #settings-overlay .vb-pause-rail .vb-title { font-size: 48px; }
-  #lobby .vb-invite-row { grid-template-columns: 1fr 1fr; }
-  #lobby .vb-invite-input { grid-column: 1/-1; }
   #lobby .vb-roster-item { grid-template-columns: 30px minmax(0,1fr); }
   #lobby .vb-roster-right { grid-column: 2; }
 }
 @media (max-width: 760px) {
-  #lobby .vb-brand-rail { flex-wrap: wrap; gap: 14px; }
-  #lobby .vb-brand-rail > .vb-music-control { margin-left: auto; }
-  #lobby .vb-menu-stage { padding: 20px 14px; }
-  #lobby .vb-lobby-panel { grid-template-columns: minmax(0,1fr); grid-template-areas:'title' 'subtitle' 'mission' 'invite' 'roster' 'actions' 'status'; }
-  #lobby .vb-lobby-panel > :is(.vb-title,.vb-sub) { margin-left: 0; }
-  #lobby .vb-lobby-card { padding: 16px; }
-  #lobby .vb-lobby-settings { gap: 12px; }
-  #lobby .vb-select { font-size: 13px; }
-  #lobby .vb-lobby-actions { flex-wrap: wrap; gap: 10px; padding: 14px; }
-  #lobby .vb-lobby-actions .vb-btn { min-width: 0; flex: 1 1 130px; font-size: 20px; }
-  #lobby .vb-lobby-actions .vb-btn-leave { width: auto !important; }
   #settings-overlay .vb-pause-shell { grid-template-columns: minmax(0,1fr); }
   #settings-overlay .vb-pause-rail { min-height: 0; }
   #settings-overlay .vb-pause-rail .vb-title { text-align: left; font-size: 40px; }
@@ -140,13 +121,6 @@
   #settings-overlay .vb-settings-heading { font-size: 42px; }
 }
 @media (min-width: 761px) and (max-height: 800px) {
-  #lobby .vb-menu-stage { padding-block: 16px; }
-  #lobby .vb-lobby-panel { gap: 10px 16px; }
-  #lobby .vb-lobby-mission-image { aspect-ratio: 3.6; margin-block: 10px; }
-  #lobby .vb-lobby-card { padding: 14px; }
-  #lobby .vb-roster-list { max-height: 180px; }
-  #lobby .vb-lobby-code-val { font-size: 32px; }
-  #lobby .vb-lobby-settings { gap: 10px; }
   #settings-overlay .vb-pause-rail { min-height: 0; }
   #settings-overlay .vb-setting-row { min-height: 42px; padding-block: 5px; }
 }
@@ -154,14 +128,8 @@
 /* Edge treatment and control scale shared by the two generated references. */
 #lobby .vb-lobby-card,#settings-overlay :is(.vb-pause-rail,.vb-settings-panel) { position: relative; }
 #lobby .vb-lobby-card::before,#settings-overlay :is(.vb-pause-rail,.vb-settings-panel)::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(135deg,transparent 11px,#ffbb47 12px 16px,transparent 17px) top left / 28px 28px no-repeat,linear-gradient(225deg,transparent 11px,#ffbb47 12px 16px,transparent 17px) top right / 28px 28px no-repeat,linear-gradient(315deg,transparent 11px,#71818f 12px 14px,transparent 15px) bottom right / 28px 28px no-repeat; }
-#lobby .vb-lobby-panel > .vb-title { transform: scaleX(1.18); transform-origin: left; width: 80%; }
-#lobby .vb-lobby-code-row { justify-content: stretch; }
-#lobby .vb-lobby-code-val { width: min(100%,340px); }
 #lobby .vb-roster-header { flex-wrap: wrap; gap: 10px; }
 #lobby .vb-ready-count { font-size: 12px; letter-spacing: .03em; }
-#lobby .vb-lobby-actions .vb-btn { flex: 0 0 auto; width: auto; }
-#lobby .vb-lobby-actions .vb-btn-start { width: 30%; }
-#lobby .vb-lobby-mission-image { aspect-ratio: 2.9; }
 #settings-overlay .vb-pause-shell { grid-template-columns: 340px minmax(0,1fr); }
 #settings-overlay .vb-pause-rail .vb-title { font-size: 64px; }
 #settings-overlay .vb-setting-header .vb-label { font-size: 14px; }
@@ -193,13 +161,9 @@
 @media (max-width: 760px) {
   #settings-overlay .vb-pause-shell { grid-template-columns: minmax(0,1fr); }
   #settings-overlay .vb-pause-rail .vb-title { font-size: 40px; }
-  #lobby .vb-lobby-panel > .vb-title { transform: none; width: 100%; }
-  #lobby .vb-lobby-settings { grid-template-columns: minmax(0,1fr); }
-  #lobby .vb-lobby-actions .vb-btn { flex: 1 1 130px; width: auto; }
 }
 @media (min-width: 761px) and (max-height: 800px) {
   #settings-overlay .vb-setting-row { min-height: 44px; }
-  #lobby .vb-lobby-mission-image { aspect-ratio: 3.6; }
 }
 
 #lobby .vb-bot-difficulty-label { color: #f7c76e; font-size: 12px; }
@@ -212,4 +176,144 @@
 #settings-overlay .vb-respawn-note { color: #e2bfa4; font: 400 12px/1.3 'Helvetica Neue',Arial,sans-serif; letter-spacing: .01em; }
 @media (max-width: 760px) {
   #settings-overlay .vb-respawn-btn { min-height: 56px; padding-block: 10px; }
+}
+
+/* Pause menu viewport fit: RESUME and QUIT never leave the screen. The shell is
+   bounded by the viewport and only the settings list scrolls (keyboard bindings
+   are far taller than any display). */
+#settings-overlay { overflow: hidden; }
+#settings-overlay .vb-pause-shell { height: min(860px,100%); grid-template-rows: minmax(0,1fr); }
+#settings-overlay .vb-pause-rail { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#settings-overlay .vb-settings-panel { min-height: 0; max-height: none; overflow: hidden; }
+#settings-overlay .vb-settings-panel > * { flex-shrink: 0; }
+/* The 5px inset keeps focus outlines of full-width controls inside the scroller. */
+#settings-overlay .vb-settings-controls { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-inline: -5px 0; padding: 0 12px 0 5px; scrollbar-width: thin; scrollbar-color: #ffbc4299 #0b121899; }
+@media (min-width: 761px) and (max-height: 940px) {
+  #settings-overlay { padding-block: 20px; }
+  #settings-overlay .vb-setting-row { min-height: 54px; padding-block: 6px; }
+}
+@media (min-width: 761px) and (max-height: 800px) {
+  #settings-overlay .vb-setting-row { min-height: 44px; padding-block: 5px; }
+}
+@media (max-width: 760px) {
+  #settings-overlay .vb-pause-shell { height: 100%; grid-template-rows: auto minmax(0,1fr); gap: 10px; }
+  /* A compact action bar: the two exits share one row above the settings. */
+  #settings-overlay .vb-pause-rail { flex-direction: row; flex-wrap: wrap; align-content: flex-start; gap: 8px; max-height: 46dvh; padding: 12px; }
+  #settings-overlay .vb-pause-rail > * { flex: 1 1 100%; margin: 0; }
+  #settings-overlay .vb-pause-rail > :is(.vb-resume-btn,.vb-respawn-btn,.vb-leave-match-btn) { flex: 1 1 40%; width: auto; min-height: 48px; margin: 0; padding: 10px 12px; font-size: 14px; }
+  #settings-overlay .vb-pause-rail > :is(.vb-pause-brand,.vb-pause-nav-current,.vb-settings-hint) { display: none; }
+  #settings-overlay .vb-pause-rail .vb-title { font-size: 28px; margin: 0; }
+  #settings-overlay .vb-pause-match-name { padding: 0; border: 0; margin: 0; }
+  #settings-overlay .vb-pause-notice { order: 1; }
+  #settings-overlay .vb-pause-rail > .vb-music-control { margin: 0; order: 2; }
+  #settings-overlay :is(.vb-settings-heading,.vb-settings-subtitle) { display: none; }
+  #settings-overlay .vb-pause-match-card { padding-top: 8px; }
+}
+@media (max-width: 460px) {
+  #settings-overlay .vb-settings-tabs { gap: 6px; padding-bottom: 6px; }
+  #settings-overlay .vb-settings-tab { flex-basis: calc(33.333% - 6px); padding: 8px 4px; font-size: 12px; }
+}
+/* Five tabs beside the rail: CONNECTION needs the smaller type to stay inside. */
+@media (min-width: 761px) and (max-width: 1000px) {
+  #settings-overlay .vb-settings-tabs { gap: 5px; }
+  #settings-overlay .vb-settings-tab { padding-inline: 2px; font-size: 12px; }
+}
+/* Landscape phones: drop the display type so both columns fit without hiding an action. */
+@media (min-width: 761px) and (max-height: 560px) {
+  #settings-overlay { padding-block: 8px; }
+  #settings-overlay :is(.vb-pause-rail,.vb-settings-panel) { padding: 12px 16px; }
+  #settings-overlay :is(.vb-pause-brand,.vb-pause-nav-current,.vb-settings-heading,.vb-settings-subtitle,.vb-pause-match-card) { display: none; }
+  #settings-overlay .vb-pause-rail .vb-settings-hint { display: none; }
+  #settings-overlay .vb-pause-rail .vb-title { font-size: 28px; margin: 0 0 4px; }
+  #settings-overlay .vb-pause-match-name { padding-top: 6px; margin-bottom: 10px; }
+  #settings-overlay :is(.vb-resume-btn,.vb-respawn-btn,.vb-leave-match-btn) { flex-shrink: 0; min-height: 44px; margin-bottom: 8px; padding: 8px 12px; font-size: 14px; }
+  #settings-overlay .vb-pause-notice { margin: 0 0 8px; line-height: 1.4; }
+  #settings-overlay .vb-pause-rail > .vb-music-control { flex-shrink: 0; padding: 8px 12px 4px; }
+  #settings-overlay .vb-settings-controls { margin-block: 8px 0; }
+}
+/* Small phones in landscape (under 761px wide): stacked, the list would get only a
+   few dozen pixels, so the exits keep their own column beside it. */
+@media (max-width: 760px) and (max-height: 500px) {
+  #settings-overlay { padding: 8px; }
+  #settings-overlay .vb-pause-shell { grid-template-columns: 190px minmax(0,1fr); grid-template-rows: minmax(0,1fr); gap: 8px; }
+  #settings-overlay .vb-pause-rail { max-height: none; padding: 10px; }
+  #settings-overlay .vb-pause-rail > :is(.vb-resume-btn,.vb-respawn-btn,.vb-leave-match-btn) { flex-basis: 100%; min-height: 44px; }
+  #settings-overlay .vb-settings-panel { padding: 10px; }
+  #settings-overlay .vb-settings-tabs { gap: 4px; }
+  #settings-overlay .vb-settings-tab { min-width: 0; padding-inline: 2px; font-size: 11px; letter-spacing: 0; }
+  #settings-overlay .vb-pause-match-card { display: none; }
+  /* Conquest's three exits and the music slider fit this column without scrolling. */
+  #settings-overlay .vb-pause-match-name { font-size: 11px; letter-spacing: 0; }
+  #settings-overlay .vb-pause-rail > :is(.vb-resume-btn,.vb-respawn-btn,.vb-leave-match-btn) { padding: 8px 10px; }
+  #settings-overlay .vb-pause-rail > .vb-leave-match-btn { font-size: 13px; letter-spacing: 0; }
+  #settings-overlay .vb-pause-rail > .vb-respawn-btn { min-height: 52px; }
+  #settings-overlay .vb-respawn-note { font-size: 11px; line-height: 1.25; }
+  #settings-overlay .vb-pause-notice { font-size: 11px; line-height: 1.35; }
+}
+/* Toolbar-height phones: the multiplayer note is the one line that can go. */
+@media (max-width: 760px) and (max-height: 360px) {
+  #settings-overlay .vb-pause-notice { display: none; }
+}
+/* Narrow one-row tabs follow their labels so CONNECTION stays whole. */
+@media (min-width: 461px) and (max-width: 640px) {
+  #settings-overlay .vb-settings-tab { flex-basis: auto; }
+}
+@media (min-width: 461px) and (max-width: 640px) and (max-height: 500px) {
+  #settings-overlay .vb-settings-tab { font-size: 10px; }
+}
+/* Conquest adds RESPAWN as a third exit: on short desktops drop the decorative
+   SETTINGS marker so the rail still fits without scrolling. */
+@media (min-width: 761px) and (max-height: 880px) {
+  #settings-overlay .vb-pause-rail:has(> .vb-respawn-btn:not([hidden])) > .vb-pause-nav-current { display: none; }
+}
+/* Short screens: the music control is one row, so the whole rail stays in view. */
+@media (max-width: 760px) and (max-height: 700px), (min-width: 761px) and (max-height: 760px) {
+  #settings-overlay .vb-pause-rail > .vb-music-control { grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 10px; padding: 5px 10px; }
+  #settings-overlay .vb-pause-rail > .vb-music-control label { grid-area: 1 / 1; }
+  #settings-overlay .vb-pause-rail > .vb-music-control input[type='range'] { grid-area: 1 / 2; }
+  #settings-overlay .vb-pause-rail > .vb-music-control output { grid-area: 1 / 3; }
+}
+/* Beside the settings the rail is one column: too short, it scrolls and never
+   squashes an exit under its own text. */
+@media (min-width: 761px) {
+  #settings-overlay .vb-pause-rail > * { flex-shrink: 0; }
+}
+/* Laptop windows under toolbars and small tablets: a one-line title and tighter
+   exits leave room for Conquest's third one. */
+@media (min-width: 761px) and (min-height: 561px) and (max-height: 700px) {
+  #settings-overlay .vb-pause-brand { margin: 0 0 12px; }
+  #settings-overlay .vb-pause-rail .vb-title { font-size: 40px; margin-bottom: 8px; }
+  #settings-overlay .vb-pause-match-name { padding-top: 10px; margin-bottom: 12px; }
+  #settings-overlay .vb-pause-rail > :is(.vb-resume-btn,.vb-respawn-btn,.vb-leave-match-btn) { min-height: 52px; margin-bottom: 10px; padding-block: 10px; }
+  #settings-overlay .vb-pause-rail .vb-settings-hint { padding-top: 10px; }
+}
+@media (min-width: 761px) and (max-width: 1000px) and (min-height: 561px) and (max-height: 700px) {
+  #settings-overlay .vb-pause-rail .vb-title { font-size: 32px; }
+}
+@media (min-width: 761px) and (min-height: 701px) and (max-height: 760px) {
+  #settings-overlay .vb-pause-match-name { margin-bottom: 16px; }
+  #settings-overlay .vb-pause-rail > :is(.vb-resume-btn,.vb-respawn-btn,.vb-leave-match-btn) { margin-bottom: 12px; }
+}
+/* Wide phones with browser bars (800 x 360 and the like). */
+@media (min-width: 761px) and (max-height: 400px) {
+  #settings-overlay .vb-pause-match-name { font-size: 11px; letter-spacing: 0; }
+  #settings-overlay .vb-respawn-note { font-size: 11px; line-height: 1.25; }
+}
+@media (min-width: 761px) and (max-height: 365px) {
+  #settings-overlay .vb-pause-notice { display: none; }
+}
+/* Five equal tabs are too narrow for CONNECTION until the window is wide. */
+@media (min-width: 761px) and (max-width: 1100px) {
+  #settings-overlay .vb-settings-tab { flex-basis: auto; }
+}
+/* The smallest upright phones: the multiplayer note gives its line to the settings. */
+@media (max-width: 340px) and (min-height: 501px) {
+  #settings-overlay .vb-pause-notice { display: none; }
+}
+/* Short upright phones: the player count makes room for a second settings row. */
+@media (max-width: 760px) and (min-height: 501px) and (max-height: 700px) {
+  /* The action bar takes its content's height; the settings list gives way. */
+  #settings-overlay .vb-pause-rail { max-height: none; }
+  #settings-overlay .vb-pause-match-card { display: none; }
+  #settings-overlay .vb-settings-controls { margin-block: 8px 0; }
 }

@@ -8,18 +8,25 @@
  * (respawnSeconds Infinity), never hijacked, crushed by any hull that rolls
  * over it, lost when the ground under it goes, and its operator survives its
  * destruction (VEHICLE_DEFS.mortar.crewSurvives). The wreck is removed after
- * MORTAR_RULES.wreckSeconds.
+ * MORTAR_RULES.wreckSeconds. Hulls read whole cells, so the baseplate is only
+ * laid where the shaped cells under it (shared/world/voxel-shapes.js) reach the
+ * full block height. On smooth ground (shared/world/ground-field.js) it lies on
+ * the surface; `supportY` keeps the block face that carries it.
  */
 import { MORTAR_RULES, mortarPlacementPoint } from '../../shared/mortar-rules.js';
 import { vehicleDef } from '../../shared/vehicle-defs.js';
-import { vehicleHullParts, hullBoxesOverlap, blocksHulls, solidHull } from '../../shared/vehicle-collision.js';
+import { VEHICLE_COLLIDERS, vehicleHullParts, hullBoxesOverlap, blocksHulls, solidHull } from '../../shared/vehicle-collision.js';
 import { playerHullContact } from '../../shared/player-vehicle-collision.js';
 import { isAircraft } from '../../shared/vehicles.js';
 import { raycastVoxels } from '../../shared/raycast.js';
+import { shapeTopAt, withShapes } from '../../shared/world/voxel-shapes.js';
+import { restOnGround } from '../../shared/world/ground-field.js';
 import { evMortar } from '../protocol/events.js';
 
 const TYPE = MORTAR_RULES.type;
 const isMortar = v => v?.type === TYPE;
+/** Where the floor under a baseplate is probed: its centre and near its corners, in half extents. */
+const BASE_POINTS = Object.freeze([[0, 0], [-0.8, -0.8], [-0.8, 0.8], [0.8, -0.8], [0.8, 0.8]]);
 
 export class MortarSystem {
   constructor(vehicles) {
@@ -57,13 +64,17 @@ export class MortarSystem {
     const wait = (this.readyAt.get(id) ?? -Infinity) - now;
     if (wait > 0) return this._refuse(p, 'cooldown', wait);
     const spot = mortarPlacementPoint(p);
-    const y = vehicles.ground(spot.x, spot.z, p.y, MORTAR_RULES.placeRise, MORTAR_RULES.placeDrop);
-    if (y == null) return this._refuse(p, 'ground');
+    const floor = vehicles.ground(spot.x, spot.z, p.y, MORTAR_RULES.placeRise, MORTAR_RULES.placeDrop);
+    if (floor == null || !this._seated(spot.x, floor, spot.z, spot.yaw)) return this._refuse(p, 'ground');
+    const y = restOnGround(this.engine.solidAt, spot.x, floor, spot.z, VEHICLE_COLLIDERS[TYPE].halfWidth);
     // No wall between the feet and the spot, the hull clear of voxels, hulls and bodies.
+    // The ray sees shapes: the feet may be inside the cell of the floor they stand on.
+    const wall = withShapes((x, yy, z) => vehicles.solid(x, yy, z), this.engine.world);
     const from = [p.x, p.y + 0.6, p.z], to = [spot.x, y + 0.6, spot.z], delta = to.map((n, i) => n - from[i]), length = Math.hypot(...delta);
-    if (length > 1e-3 && raycastVoxels((x, yy, z) => vehicles.solid(x, yy, z), ...from, ...delta.map(n => n / length), length)) return this._refuse(p, 'blocked');
+    if (length > 1e-3 && raycastVoxels(wall, ...from, ...delta.map(n => n / length), length)) return this._refuse(p, 'blocked');
     const hull = this._hull(`${TYPE}-${id}-${++this.serial}`, p, spot.x, y, spot.z, spot.yaw);
-    if (!vehicles.clearHull(hull, hull.x, hull.y, hull.z, hull.yaw)) return this._refuse(p, 'blocked');
+    hull.supportY = floor;
+    if (!vehicles.clearHull(hull, hull.x, floor, hull.z, hull.yaw)) return this._refuse(p, 'blocked');
     for (const other of vehicles.vehicles.values()) {
       if (!solidHull(other)) continue;
       if (vehicleHullParts(other).some(part => vehicleHullParts(hull).some(box => hullBoxesOverlap(part, box)))) return this._refuse(p, 'blocked');
@@ -80,6 +91,22 @@ export class MortarSystem {
     if (!vehicles.enter(p, hull.id, MORTAR_RULES.seat)) { this.remove(hull); return this._refuse(p, 'blocked'); }
     this.engine.tickEvents?.push(evMortar(id, 'placed', { vehicleId: hull.id }));
     return { ok: true, vehicleId: hull.id };
+  }
+
+  /**
+   * False where a shaped cell under a baseplate at feet `y` leaves it hanging:
+   * every probed point of its floor layer that is a shaped cell reaches the
+   * top face there. Whole cells and open air (a ledge) are vehicles.ground's.
+   */
+  _seated(x, y, z, yaw) {
+    const world = this.engine.world;
+    if (typeof world?.shapeAt !== 'function') return true;
+    const { halfWidth, halfLength } = VEHICLE_COLLIDERS[TYPE], c = Math.cos(yaw), s = Math.sin(yaw), floor = Math.round(y) - 1;
+    return BASE_POINTS.every(([w, l]) => {
+      const px = x + w * halfWidth * c + l * halfLength * s, pz = z - w * halfWidth * s + l * halfLength * c;
+      const bx = Math.floor(px), bz = Math.floor(pz), shape = world.shapeAt(bx, floor, bz);
+      return !shape || shapeTopAt(shape, px - bx, pz - bz) === 1;
+    });
   }
 
   /** A fresh mortar hull (the same fields VehicleSystem.reset gives a pad hull). */
@@ -112,7 +139,11 @@ export class MortarSystem {
     const revision = this.engine.blockRevision ?? 0;
     if (v.supportRevision !== revision) {
       v.supportRevision = revision;
-      if (vehicles.ground(v.x, v.z, v.y + 0.05, 0.3, 0.45) == null) { vehicles.destroy(v, null); return; }
+      const floor = v.supportY ?? v.y;
+      if (vehicles.ground(v.x, v.z, floor + 0.05, 0.3, 0.45) == null || !this._seated(v.x, floor, v.z, v.yaw)) {
+        vehicles.destroy(v, null);
+        return;
+      }
     }
     const parts = vehicleHullParts(v), h = vehicleDef(v).rules.height;
     for (const other of vehicles.vehicles.values()) {

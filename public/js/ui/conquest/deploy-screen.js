@@ -40,8 +40,11 @@ const loadUpgrades = () => {
 const LOCK_NOTE_MS = 4000;
 const fmt = n => Math.round(n).toLocaleString('en-US');
 const SEAT_SHORT = Object.freeze({ driver: 'DRIVER', gunner: 'GUNNER', commander: 'CMDR', 'front-passenger': 'PASS',
-  'rear-left': 'REAR L', 'rear-right': 'REAR R', 'door-left': 'DOOR L', 'door-right': 'DOOR R' });
+  'rear-left': 'REAR L', 'rear-right': 'REAR R', 'door-left': 'DOOR L', 'door-right': 'DOOR R', 'top-gunner': 'TOP GUN' });
 const seatLabel = id => SEAT_SHORT[id] || String(id).toUpperCase();
+/** Spawn list sections, in the deployOptions() order: [id, heading, option kinds]. */
+const SPAWN_GROUPS = Object.freeze([['base', 'BASE & FLAGS', ['hq', 'flag']], ['squad', 'SQUAD', ['squad', 'beacon']], ['vehicle', 'VEHICLES', ['vehicle']]]);
+const spawnGroup = kind => SPAWN_GROUPS.find(group => group[2].includes(kind)) ?? SPAWN_GROUPS[0];
 
 export class DeployScreen {
   constructor(parent, { onDeploy = () => {}, onOpen = () => {}, career = () => null, onCallMedic = () => {} } = {}) {
@@ -281,6 +284,8 @@ export class DeployScreen {
     // Show the pick now; the next snapshot update rebuilds the model.
     this.model = this._buildModel() || model;
     this._render(this.model);
+    // Short screens scroll the spawn list: a stepped pick stays in view.
+    if (field === 'spawn') this.spawnList.querySelector('.cq-spawn.is-selected')?.scrollIntoView?.({ block: 'nearest' });
     return true;
   }
 
@@ -350,6 +355,16 @@ export class DeployScreen {
     return model;
   }
 
+  /** Phone landscape: the seat bar stuck to the foot of the spawn list must not cover the hull just picked. */
+  _revealPick() {
+    const picked = this.spawnList.querySelector('.cq-spawn.is-selected');
+    const bar = picked?.nextElementSibling?.getBoundingClientRect?.();
+    if (!bar?.height) return;
+    // Elsewhere the seats stand under the tile (or under the whole grid), so nothing is covered.
+    const covered = picked.getBoundingClientRect().bottom - bar.top;
+    if (covered > 0) this.spawnList.scrollTop += covered + 2;
+  }
+
   _render(model) {
     this.teamLabel.textContent = `${model.teamName}${model.down ? ' · AWAITING REVIVE' : ''}`;
     const call = model.down ? downedMedicModel(this._modelArgs?.self, this._modelArgs?.players) : null;
@@ -363,9 +378,24 @@ export class DeployScreen {
     const spawnSig = JSON.stringify([model.selectedKey, this.selection.spawn, model.options.map(o => [o.spawn, o.ok, o.reason, o.label, o.detail, o.seats, o.takeoverNames])]);
     if (spawnSig !== this._spawnSig) {
       this._spawnSig = spawnSig;
+      // A rebuild (a flag falls, a seat fills) keeps the reader's place in the list.
+      const scrolled = this.spawnList.scrollTop;
       this.spawnList.textContent = '';
+      const grids = {};
+      for (const [id, title] of SPAWN_GROUPS) {
+        const count = model.options.filter(option => spawnGroup(option.kind)[0] === id).length;
+        if (!count) continue;
+        const group = el('div', 'cq-spawn-group', this.spawnList);
+        group.dataset.group = id;
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', title);
+        const head = el('h3', 'cq-spawn-head', group);
+        el('span', '', head).textContent = title;
+        el('em', '', head).textContent = String(count);
+        grids[id] = el('div', 'cq-spawn-grid', group);
+      }
       for (const option of model.options) {
-        const row = el('div', 'cq-spawn-row', this.spawnList);
+        const row = el('div', 'cq-spawn-row', grids[spawnGroup(option.kind)[0]]);
         const b = el('button', 'cq-spawn', row);
         b.type = 'button';
         b.dataset.kind = option.kind;
@@ -386,6 +416,8 @@ export class DeployScreen {
         const seatIds = option.kind === 'vehicle' && option.ok ? option.seatChoices || option.seats || [] : [];
         if (seatIds.length > 1) {
           const seats = el('div', 'cq-spawn-seats', row);
+          // Phones show only the picked hull's seats, in one bar headed by this name.
+          seats.dataset.vehicle = option.label;
           for (const seatId of seatIds) {
             const chip = el('button', 'cq-spawn-seat', seats);
             chip.type = 'button';
@@ -400,6 +432,8 @@ export class DeployScreen {
           }
         }
       }
+      this.spawnList.scrollTop = scrolled;
+      if (this._shownPick !== model.selectedKey) { this._shownPick = model.selectedKey; this._revealPick(); }
     }
     const upgradeSig = (model.upgrades || []).map(card => [card.type, card.selected, card.spawn, card.options.map(o => o.unlocked)]);
     const kitSig = JSON.stringify([this.tab, this.padHull, model.kit, model.variant, model.gadget, model.kits.map(card => [card.unlocked, card.progress?.xp ?? null]), [...this.newKits], upgradeSig]);

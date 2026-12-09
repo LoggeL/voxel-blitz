@@ -1,320 +1,542 @@
-import { ACCENT, AIR, GROUND, METAL, PALE, PLANK, RUST, STONE, GLASS, WOOD, CONCRETE, SX, SZ, TRUCK_RED } from './blocks.js';
-import { fillBox, mirroredBox } from './flatmaps.js';
+// DEPOT 07, a walled rail goods yard: the layout data and the set pieces.
+// Only the west half (x 3..63) is authored; every voxel goes through
+// mirroredBox, so the east half is its exact 180-degree counterpart.
+// Heights are metres above the yard floor (h = 1 stands on the floor).
+// public/js/engine/depot-details.js reads DEPOT_LAYOUT for the thin,
+// non-colliding detail (rails, sleepers, road paint, ribs, wheels, cables).
+import {
+  AIR, ASPHALT, BRICK, BUS_YELLOW, CONCRETE, CORRUGATED_STEEL, DUST_CRATE, GLASS, GROUND,
+  PALE, PLANK, ROOF, RUST, SOOT_BRICK, TEAL_SIDING, TIMBER, TRUCK_RED, WHITE_PLASTER, WOOD,
+} from './blocks.js';
+import { mirroredBox } from './flatmaps.js';
 
-/** Floodlight mast: lattice legs, RUST braces, ACCENT lamp head. */
-function addFloodlightPair(world, x, z) {
-  // Two lattice columns with AIR notches every other row.
-  for (const dx of [0, 1]) {
-    mirroredBox(world, x + dx, GROUND + 1, z, x + dx, GROUND + 9, z + 1, METAL);
-  }
-  for (let y = GROUND + 3; y <= GROUND + 8; y += 2) {
-    mirroredBox(world, x, y, z, x + 1, y, z + 1, AIR);
-    mirroredBox(world, x, y - 1, z + 1, x + 1, y - 1, z + 1, ACCENT);
-  }
-  // Cross braces and the lamp head.
-  mirroredBox(world, x - 1, GROUND + 8, z - 1, x + 2, GROUND + 9, z + 2, ACCENT);
-  mirroredBox(world, x - 1, GROUND + 6, z - 1, x + 2, GROUND + 6, z - 1, RUST);
-  mirroredBox(world, x - 1, GROUND + 4, z + 2, x + 2, GROUND + 4, z + 2, RUST);
+const freeze = (list) => Object.freeze(list.map((entry) => Object.freeze(entry)));
+
+export const DEPOT_LAYOUT = Object.freeze({
+  /** Lower z cell of each three-wide track bed (the pair is already symmetric). */
+  tracks: Object.freeze([38, 55]),
+  /** x range of the level crossing on the connector road. */
+  crossing: Object.freeze([59, 68]),
+  /** Haul road (east-west) and connector road (north-south), inclusive cells. */
+  haul: Object.freeze([44, 51]),
+  connector: Object.freeze([59, 68]),
+  /** Rolling stock of the west half; `z` is the track bed's lower cell. */
+  wagons: freeze([
+    { kind: 'flatcar', x0: 9, x1: 18, z: 38 },
+    { kind: 'loco', x0: 28, x1: 42, z: 38 },
+    { kind: 'boxcar', x0: 10, x1: 17, z: 55 },
+    { kind: 'tank', x0: 31, x1: 42, z: 55 },
+  ]),
+  /** Shipping containers of the west half (inclusive cells, h range). */
+  containers: freeze([
+    // North yard, between the station office and the connector road.
+    { x0: 33, z0: 27, x1: 41, z1: 29, h0: 1, h1: 3, type: TRUCK_RED },
+    { x0: 35, z0: 27, x1: 41, z1: 29, h0: 4, h1: 6, type: TEAL_SIDING },
+    { x0: 52, z0: 33, x1: 57, z1: 35, h0: 1, h1: 3, type: CORRUGATED_STEEL },
+    // The road chicane that breaks the long north-south sightline.
+    { x0: 57, z0: 29, x1: 65, z1: 31, h0: 1, h1: 3, type: TRUCK_RED },
+    // South yard under the gantry crane.
+    { x0: 20, z0: 60, x1: 22, z1: 68, h0: 1, h1: 3, type: BUS_YELLOW },
+    { x0: 28, z0: 66, x1: 36, z1: 68, h0: 1, h1: 3, type: TRUCK_RED },
+    { x0: 28, z0: 66, x1: 36, z1: 68, h0: 4, h1: 6, type: TEAL_SIDING },
+    { x0: 40, z0: 67, x1: 42, z1: 75, h0: 1, h1: 3, type: CORRUGATED_STEEL },
+    { x0: 29, z0: 74, x1: 37, z1: 76, h0: 1, h1: 3, type: BUS_YELLOW },
+    { x0: 52, z0: 61, x1: 54, z1: 69, h0: 1, h1: 3, type: TRUCK_RED },
+    { x0: 52, z0: 61, x1: 54, z1: 69, h0: 4, h1: 6, type: BUS_YELLOW },
+    { x0: 34, z0: 86, x1: 42, z1: 88, h0: 1, h1: 3, type: TRUCK_RED },
+    { x0: 34, z0: 86, x1: 42, z1: 88, h0: 4, h1: 6, type: CORRUGATED_STEEL },
+    { x0: 52, z0: 85, x1: 57, z1: 87, h0: 1, h1: 3, type: BUS_YELLOW },
+  ]),
+  /** Yard floodlight masts of the west half: foot cell and mast height. */
+  masts: freeze([
+    { x: 56, z: 15, h: 10 },
+    { x: 25, z: 90, h: 10 },
+  ]),
+  /** Portal gantry crane of the west half: leg origins (2 x 2) and beam height. */
+  crane: Object.freeze({ x0: 24, x1: 46, z0: 62, z1: 81, h: 12 }),
+  /** The central signal box (point-symmetric about the map centre). */
+  signalBox: Object.freeze({ x0: 61, x1: 66, z0: 45, z1: 50, cabin: 11, roof: 15 }),
+  /** Water tower (west half, north-west corner) and grain silo (south-west). */
+  waterTower: Object.freeze({ x0: 4, z0: 4, size: 7 }),
+  silo: Object.freeze({ x0: 4, z0: 84, size: 8, h: 15 }),
+});
+
+// ---------------------------------------------------------------- helpers
+
+export function depotPainter(world) {
+  const box = (x0, h0, z0, x1, h1, z1, type) => mirroredBox(world, x0, GROUND + h0, z0, x1, GROUND + h1, z1, type);
+  return {
+    box,
+    cell: (x, h, z, type) => box(x, h, z, x, h, z, type),
+    floor: (x0, z0, x1, z1, type) => box(x0, 0, z0, x1, 0, z1, type),
+  };
 }
 
-/** Loading-bay facade: piers, GLASS office band, RUST gutter, step shelf. */
-function addLoadingBayPair(world, x0, z0) {
-  const x1 = x0 + 16;
-  const z1 = z0 + 9;
-
-  // Tall corner piers and a recessed roof read as a loading-bay facade while
-  // leaving the full ground-level route and its spawn anchors unobstructed.
-  mirroredBox(world, x0, GROUND + 1, z0, x0 + 2, GROUND + 9, z0 + 2, METAL);
-  mirroredBox(world, x1 - 2, GROUND + 1, z0, x1, GROUND + 9, z0 + 2, METAL);
-  mirroredBox(world, x0, GROUND + 8, z0, x1, GROUND + 9, z1, STONE);
-  mirroredBox(world, x0 + 3, GROUND + 7, z0 + 1, x1 - 3, GROUND + 7, z0 + 2, ACCENT);
-
-  // GLASS clerestory windows between the piers.
-  mirroredBox(world, x0 + 4, GROUND + 5, z0, x1 - 4, GROUND + 6, z0, GLASS);
-  // RUST rain gutter and downspouts on the piers.
-  mirroredBox(world, x0 + 3, GROUND + 6, z0, x1 - 3, GROUND + 6, z0, RUST);
-  mirroredBox(world, x0 + 2, GROUND + 1, z0 + 1, x0 + 2, GROUND + 3, z0 + 1, RUST);
-  mirroredBox(world, x1 - 2, GROUND + 1, z0 + 1, x1 - 2, GROUND + 3, z0 + 1, RUST);
-
-  // Underside joists and inset skylights give the broad canopy depth.
-  for (let x = x0 + 4; x < x1 - 2; x += 4) {
-    mirroredBox(world, x, GROUND + 7, z0 + 3, x, GROUND + 7, z1 - 1, RUST);
-  }
-  mirroredBox(world, x0 + 6, GROUND + 8, z0 + 4, x0 + 9, GROUND + 9, z0 + 6, GLASS);
-  mirroredBox(world, x0 + 1, GROUND + 4, z0 + 2, x0 + 1, GROUND + 4, z0 + 2, PALE);
-  mirroredBox(world, x1 - 1, GROUND + 4, z0 + 2, x1 - 1, GROUND + 4, z0 + 2, PALE);
-
-  // Block stairs provide a readable elevated firing shelf without adding a
-  // new movement rule or ladder seam.
-  for (let step = 0; step < 4; step++) {
-    mirroredBox(
-      world,
-      x0 + 2 + step,
-      GROUND + 1,
-      z1 + step,
-      x1 - 2 - step,
-      GROUND + 1 + step,
-      z1 + step,
-      PALE,
-    );
-  }
-  // WOOD pallet + PLANK crate props at the base of each bay.
-  mirroredBox(world, x0 + 4, GROUND + 1, z1 + 1, x0 + 5, GROUND + 1, z1 + 1, WOOD);
-  mirroredBox(world, x1 - 5, GROUND + 1, z1 + 1, x1 - 4, GROUND + 2, z1 + 1, PLANK);
+/** Hollow rectangle: the four walls of a footprint between h0 and h1. */
+function walls(p, x0, z0, x1, z1, h0, h1, type) {
+  p.box(x0, h0, z0, x1, h1, z0, type);
+  p.box(x0, h0, z1, x1, h1, z1, type);
+  p.box(x0, h0, z0, x0, h1, z1, type);
+  p.box(x1, h0, z0, x1, h1, z1, type);
 }
 
-/** Gantry crane: braced legs, truss beam, RUST load, ACCENT cab. */
-function addDepotCrane(world) {
-  // Four legs and the overhead gantry are self-symmetric around the map
-  // centre. The suspended load stays high enough to preserve the plaza route.
-  for (const [x0, z0] of [[53, 38], [72, 38]]) {
-    // Leg frames with AIR lattice windows and RUST diagonal braces.
-    mirroredBox(world, x0, GROUND + 1, z0, x0 + 2, GROUND + 10, z0 + 2, METAL);
-    mirroredBox(world, x0 + 1, GROUND + 2, z0 + 1, x0 + 1, GROUND + 9, z0 + 1, AIR);
-    for (let y = GROUND + 3; y <= GROUND + 9; y += 2) {
-      mirroredBox(world, x0, y, z0 + 1, x0, y, z0 + 1, RUST);
-      mirroredBox(world, x0 + 2, y + 1, z0 + 1, x0 + 2, y + 1, z0 + 1, RUST);
+/**
+ * Whitewashed dado of the brick buildings: the two courses a player stands in
+ * front of stay light, so dark kit and both team colours read against it.
+ */
+export const DEPOT_DADO = 2;
+
+/** Square footprint with its corner cells cut: reads round at voxel scale. */
+function round(p, x0, z0, size, h0, h1, type) {
+  const x1 = x0 + size - 1, z1 = z0 + size - 1;
+  p.box(x0 + 1, h0, z0, x1 - 1, h1, z1, type);
+  p.box(x0, h0, z0 + 1, x1, h1, z1 - 1, type);
+}
+
+/** Waist-high hazard barrier: yellow and black courses, one block high. */
+function barrier(p, x0, z0, x1, z1) {
+  for (let x = x0; x <= x1; x++) {
+    for (let z = z0; z <= z1; z++) p.cell(x, 1, z, (x + z) % 2 === 0 ? BUS_YELLOW : ASPHALT);
+  }
+}
+
+/** A palletised crate stack: timber base course, lighter crates above. */
+function crates(p, x0, z0, x1, z1, h) {
+  p.box(x0, 1, z0, x1, 1, z1, WOOD);
+  if (h > 1) p.box(x0, 2, z0, x1, h, z1, DUST_CRATE);
+}
+
+// ---------------------------------------------------------------- perimeter
+
+/**
+ * The yard wall as a row of brick goods sheds: whitewashed dado, pilasters every
+ * eight metres, paired windows with a dark room behind them, a stone cornice
+ * and roller doors. The outer shell cells stay solid containment.
+ */
+export function addDepotPerimeter(world) {
+  const p = depotPainter(world);
+  const { sx, sz } = world.dimensions;
+  const material = (along, h) => {
+    const bay = along % 8;
+    if (h <= DEPOT_DADO) return WHITE_PLASTER;
+    if (h === 6) return PALE;
+    if (h >= 7 || bay === 4) return SOOT_BRICK;
+    if ((bay === 0 || bay === 1) && (h === 3 || h === 4)) return GLASS;
+    return BRICK;
+  };
+  const face = (along, h, x, z, behindX, behindZ) => {
+    const type = material(along, h);
+    p.cell(x, h, z, type);
+    if (type === GLASS) p.cell(behindX, h, behindZ, ROOF);
+  };
+  for (let h = 1; h <= 16; h++) {
+    for (let x = 3; x < sx - 3; x++) face(x, h, x, 2, x, 1);
+    for (let z = 3; z < sz - 3; z++) face(z, h, 2, z, 1, z);
+    p.cell(2, h, 2, SOOT_BRICK);
+    p.cell(2, h, sz - 3, SOOT_BRICK);
+  }
+  const door = (x0, x1, z0, z1) => {
+    p.box(x0, 1, z0, x1, 4, z1, CORRUGATED_STEEL);
+    p.box(x0, 5, z0, x1, 5, z1, BUS_YELLOW);
+  };
+  for (const z of [22, 66]) door(2, 2, z, z + 4);
+  for (const x of [50, 74, 108]) door(x, x + 5, 2, 2);
+}
+
+// ---------------------------------------------------------------- landmarks
+
+/** Timber-legged water tower with a banded rust tank: the north-west skyline. */
+function addWaterTower(world) {
+  const p = depotPainter(world);
+  const { x0, z0, size } = DEPOT_LAYOUT.waterTower;
+  const x1 = x0 + size - 1, z1 = z0 + size - 1;
+  for (const x of [x0, x1]) for (const z of [z0, z1]) p.box(x, 1, z, x, 8, z, TIMBER);
+  walls(p, x0, z0, x1, z1, 5, 5, TIMBER);
+  p.box(x0, 9, z0, x1, 9, z1, TIMBER);
+  round(p, x0, z0, size, 10, 15, RUST);
+  for (const h of [11, 14]) round(p, x0, z0, size, h, h, CORRUGATED_STEEL);
+  round(p, x0 + 1, z0 + 1, size - 2, 16, 16, ROOF);
+  p.box(x0 + 2, 17, z0 + 2, x1 - 2, 17, z1 - 2, ROOF);
+}
+
+/** Concrete grain silo with brick hoops and a rusted cap: the south-west skyline. */
+function addSilo(world) {
+  const p = depotPainter(world);
+  const { x0, z0, size, h } = DEPOT_LAYOUT.silo;
+  round(p, x0, z0, size, 1, h, PALE);
+  for (const band of [1, 5, 10, h]) round(p, x0, z0, size, band, band, SOOT_BRICK);
+  round(p, x0 + 1, z0 + 1, size - 2, h + 1, h + 1, RUST);
+  p.box(x0 + 3, h + 2, z0 + 3, x0 + size - 4, h + 3, z0 + size - 4, CORRUGATED_STEEL);
+}
+
+/**
+ * The north goods shed (its mirror stands on the south wall): brick, two
+ * three-wide yard doors with their red sliding leaves, drive-in ends, a
+ * pitched corrugated roof and crate cover inside.
+ */
+function addGoodsShed(world) {
+  const p = depotPainter(world);
+  const x0 = 24, x1 = 45, z0 = 3, z1 = 12;
+  p.floor(x0, z0, x1, z1, CONCRETE);
+  walls(p, x0, z0, x1, z1, 1, 6, BRICK);
+  walls(p, x0, z0, x1, z1, 1, DEPOT_DADO, WHITE_PLASTER);
+  for (const x of [x0, 28, 34, x1]) p.box(x, DEPOT_DADO + 1, z1, x, 6, z1, SOOT_BRICK);
+  // Open yard doors, their slid-back leaves and timber lintels.
+  for (const x of [29, 38]) {
+    p.box(x, 1, z1, x + 2, 3, z1, AIR);
+    p.box(x, 4, z1, x + 2, 4, z1, TIMBER);
+  }
+  p.box(32, 1, z1, 33, 3, z1, TRUCK_RED);
+  p.box(36, 1, z1, 37, 3, z1, TRUCK_RED);
+  for (const x of [26, 35, 42]) p.box(x, 4, z1, x + 1, 5, z1, GLASS);
+  for (const x of [x0, x1]) {
+    p.box(x, 1, 6, x, 3, 8, AIR);
+    p.box(x, 4, 6, x, 4, 8, TIMBER);
+  }
+  // Pitched roof: eaves, two courses and the ridge, brick gables below it.
+  p.box(x0, 7, z0, x1, 7, z1 + 1, CORRUGATED_STEEL);
+  p.box(x0, 8, z0 + 2, x1, 8, z1 - 2, CORRUGATED_STEEL);
+  p.box(x0, 9, z0 + 4, x1, 9, z1 - 4, CORRUGATED_STEEL);
+  for (const x of [x0, x1]) {
+    p.box(x, 8, z0 + 2, x, 8, z1 - 2, BRICK);
+    p.box(x, 9, z0 + 4, x, 9, z1 - 4, BRICK);
+  }
+  p.box(33, 10, 7, 36, 10, 8, RUST);
+  // Stacked freight inside; the door-to-door aisle stays three wide.
+  crates(p, 33, 4, 35, 5, 3);
+  crates(p, 41, 10, 43, 11, 1);
+  crates(p, 25, 10, 27, 11, 2);
+  crates(p, 43, 4, 44, 4, 2);
+}
+
+/** Brick station office beside the north-west track, with doors on three sides. */
+function addStationOffice(world) {
+  const p = depotPainter(world);
+  const x0 = 18, x1 = 26, z0 = 27, z1 = 35;
+  p.floor(x0, z0, x1, z1, PLANK);
+  walls(p, x0, z0, x1, z1, 1, 4, BRICK);
+  walls(p, x0, z0, x1, z1, 1, DEPOT_DADO, WHITE_PLASTER);
+  for (const x of [x0, x1]) for (const z of [z0, z1]) p.box(x, 1, z, x, 4, z, PALE);
+  p.box(x0, 1, 30, x0, 3, 32, AIR);
+  p.box(x1, 1, 30, x1, 3, 32, AIR);
+  p.box(21, 1, z1, 23, 3, z1, AIR);
+  for (const x of [20, 23]) p.box(x, 2, z0, x + 1, 3, z0, GLASS);
+  p.box(19, 2, z1, 19, 3, z1, GLASS);
+  p.box(25, 2, z1, 25, 3, z1, GLASS);
+  p.box(x0, 5, z0, x1, 5, z1, ROOF);
+  walls(p, x0, z0, x1, z1, 6, 6, SOOT_BRICK);
+  p.box(20, 6, 33, 21, 7, 34, SOOT_BRICK);
+  // Dispatch desk and cabinets against the north wall.
+  p.box(20, 1, 28, 23, 1, 28, PLANK);
+  p.box(24, 1, 28, 25, 2, 28, RUST);
+  // Timber platform canopy over the east door.
+  p.box(27, 4, 29, 28, 4, 33, TIMBER);
+}
+
+/** Brick gatehouse in the middle of the haul road: the spawn exit's hard cover. */
+function addGatehouse(world) {
+  const p = depotPainter(world);
+  const x0 = 28, x1 = 32, z0 = 46, z1 = 49;
+  p.box(x0, 1, z0, x1, 4, z1, BRICK);
+  p.box(x0, 1, z0, x1, DEPOT_DADO, z1, WHITE_PLASTER);
+  for (const x of [x0, x1]) for (const z of [z0, z1]) p.box(x, 2, z, x, 4, z, PALE);
+  for (const z of [z0, z1]) p.box(29, 2, z, 31, 3, z, GLASS);
+  p.box(x0, 1, 47, x0, 3, 48, TIMBER);
+  p.box(x0 - 1, 5, z0 - 1, x1 + 1, 5, z1 + 1, PALE);
+  p.box(x0 + 1, 6, z0 + 1, x1 - 1, 6, z1 - 1, ROOF);
+}
+
+/**
+ * The signal box: the map's centre landmark. A solid brick base for cover,
+ * a stone gallery, a shaft and a glazed cabin with an overhanging roof.
+ */
+function addSignalBox(world) {
+  const p = depotPainter(world);
+  const { x0, x1, z0, z1, cabin, roof } = DEPOT_LAYOUT.signalBox;
+  p.box(x0, 1, z0, x1, 5, z1, BRICK);
+  p.box(x0, 1, z0, x1, DEPOT_DADO, z1, WHITE_PLASTER);
+  for (const x of [x0, x1]) for (const z of [z0, z1]) p.box(x, 1, z, x, 5, z, PALE);
+  p.box(x0, 1, 47, x0, 3, 48, TIMBER);
+  p.box(x0 - 1, 6, z0 - 1, x1 + 1, 6, z1 + 1, PALE);
+  p.box(x0 + 1, 7, z0 + 1, x1 - 1, cabin - 2, z1 - 1, BRICK);
+  p.box(x0 + 2, 8, z0 + 1, x1 - 2, 9, z0 + 1, GLASS);
+  p.box(x0 - 1, cabin - 1, z0 - 1, x1 + 1, cabin - 1, z1 + 1, PALE);
+  // Glazed cabin with corner and mid mullions, lintel, overhanging roof.
+  walls(p, x0 - 1, z0 - 1, x1 + 1, z1 + 1, cabin, cabin + 1, GLASS);
+  for (const x of [x0 - 1, 63, x1 + 1]) {
+    for (const z of [z0 - 1, z1 + 1]) p.box(x, cabin, z, x, cabin + 1, z, SOOT_BRICK);
+  }
+  p.box(x0 - 1, cabin, 47, x0 - 1, cabin + 1, 48, SOOT_BRICK);
+  walls(p, x0 - 1, z0 - 1, x1 + 1, z1 + 1, cabin + 2, cabin + 2, PALE);
+  p.box(x0 - 2, roof - 1, z0 - 2, x1 + 2, roof - 1, z1 + 2, ROOF);
+  p.box(x0, roof, z0, x1, roof, z1, ROOF);
+  p.box(x0 + 1, roof + 1, z0 + 1, x1 - 1, roof + 1, z1 - 1, BRICK);
+}
+
+// ---------------------------------------------------------------- yard
+
+function addContainers(world) {
+  const p = depotPainter(world);
+  for (const { x0, z0, x1, z1, h0, h1, type } of DEPOT_LAYOUT.containers) p.box(x0, h0, z0, x1, h1, z1, type);
+}
+
+/** Two bogies and a dark underframe; every wagon stands on these. */
+function chassis(p, { x0, x1, z }) {
+  for (const bx of [x0 + 1, x1 - 2]) p.box(bx, 1, z, bx + 1, 1, z + 2, ASPHALT);
+  p.box(x0, 2, z, x1, 2, z + 2, ASPHALT);
+}
+
+function boxcar(p, wagon) {
+  const { x0, x1, z } = wagon;
+  chassis(p, wagon);
+  p.box(x0, 3, z, x1, 5, z + 2, TRUCK_RED);
+  const mid = (x0 + x1) >> 1;
+  for (const side of [z, z + 2]) {
+    p.box(mid - 1, 3, side, mid + 1, 5, side, TIMBER);
+    p.box(x0, 3, side, x0, 5, side, RUST);
+    p.box(x1, 3, side, x1, 5, side, RUST);
+  }
+  p.box(x0, 6, z, x1, 6, z + 2, CORRUGATED_STEEL);
+}
+
+function flatcar(p, wagon) {
+  const { x0, x1, z } = wagon;
+  chassis(p, wagon);
+  p.box(x0, 3, z, x1, 3, z + 2, PLANK);
+  p.box(x0 + 1, 4, z, x0 + 3, 5, z + 2, DUST_CRATE);
+  p.box(x0 + 5, 4, z, x1 - 1, 4, z + 2, WOOD);
+}
+
+function tankCar(p, wagon) {
+  const { x0, x1, z } = wagon;
+  chassis(p, wagon);
+  p.box(x0 + 1, 3, z, x1 - 1, 4, z + 2, PALE);
+  p.box(x0 + 1, 5, z + 1, x1 - 1, 5, z + 1, PALE);
+  for (const x of [x0 + 2, x1 - 2]) p.box(x, 3, z, x, 4, z + 2, RUST);
+  const dome = (x0 + x1) >> 1;
+  p.box(dome, 6, z + 1, dome + 1, 6, z + 1, RUST);
+}
+
+/** Yellow diesel shunter: hazard buffer beams, long hood and a glazed cab. */
+function locomotive(p, wagon) {
+  const { x0, x1, z } = wagon;
+  chassis(p, wagon);
+  p.box(x0 + 6, 1, z, x1 - 7, 1, z + 2, ASPHALT);
+  for (const x of [x0, x1]) {
+    for (let dz = 0; dz <= 2; dz++) p.cell(x, 2, z + dz, dz === 1 ? ASPHALT : BUS_YELLOW);
+  }
+  // Engine hood with side vents and the exhaust stack.
+  p.box(x0 + 1, 3, z, x1 - 6, 4, z + 2, BUS_YELLOW);
+  for (let x = x0 + 3; x <= x1 - 8; x += 2) {
+    p.cell(x, 3, z, ASPHALT);
+    p.cell(x, 3, z + 2, ASPHALT);
+  }
+  p.box(x0 + 3, 5, z + 1, x0 + 3, 6, z + 1, ASPHALT);
+  // Cab: red waist, glass all round, dark roof.
+  const c0 = x1 - 5, c1 = x1 - 1;
+  p.box(c0, 3, z, c1, 3, z + 2, TRUCK_RED);
+  p.box(c0, 4, z, c1, 5, z + 2, BUS_YELLOW);
+  p.box(c0 + 1, 5, z, c1 - 1, 5, z + 2, GLASS);
+  p.box(c0, 6, z, c1, 6, z + 2, ASPHALT);
+  p.box(x1, 3, z, x1, 3, z + 2, TRUCK_RED);
+}
+
+const WAGONS = { boxcar, flatcar, tank: tankCar, loco: locomotive };
+
+function addRollingStock(world) {
+  const p = depotPainter(world);
+  for (const wagon of DEPOT_LAYOUT.wagons) WAGONS[wagon.kind](p, wagon);
+}
+
+/** Yellow portal gantry over the south yard (its mirror covers the north-east). */
+function addGantryCrane(world) {
+  const p = depotPainter(world);
+  const { x0, x1, z0, z1, h } = DEPOT_LAYOUT.crane;
+  for (const x of [x0, x1]) {
+    for (const z of [z0, z1]) {
+      p.box(x, 1, z, x + 1, h - 1, z, BUS_YELLOW);
+      for (const stripe of [1, 3]) p.box(x, stripe, z, x + 1, stripe, z, ASPHALT);
     }
   }
-
-  // Truss beam: top and bottom chords with cutout negative space.
-  fillBox(world, 51, GROUND + 10, 44, 76, GROUND + 12, 51, METAL);
-  mirroredBox(world, 54, GROUND + 11, 46, 56, GROUND + 11, 49, AIR);
-  mirroredBox(world, 59, GROUND + 11, 46, 61, GROUND + 11, 49, AIR);
-  mirroredBox(world, 66, GROUND + 11, 46, 68, GROUND + 11, 49, AIR);
-  mirroredBox(world, 71, GROUND + 11, 46, 73, GROUND + 11, 49, AIR);
-  // Vertical truss posts between chords.
-  for (let x = 53; x <= 74; x += 3) {
-    fillBox(world, x, GROUND + 11, 47, x, GROUND + 11, 48, METAL);
-  }
-  // ACCENT warning stripes on the beam ends.
-  fillBox(world, 51, GROUND + 10, 44, 52, GROUND + 12, 45, ACCENT);
-  fillBox(world, 75, GROUND + 10, 50, 76, GROUND + 12, 51, ACCENT);
-
-  // Operator cab: GLASS face, ACCENT body, METAL hook column.
-  mirroredBox(world, 67, GROUND + 9, 51, 69, GROUND + 11, 52, ACCENT);
-  mirroredBox(world, 67, GROUND + 9, 53, 69, GROUND + 10, 53, GLASS);
-
-  // Suspended RUST load hanging from the trolley, clear of the plaza floor.
-  fillBox(world, 61, GROUND + 9, 46, 66, GROUND + 10, 49, METAL);
-  fillBox(world, 62, GROUND + 6, 46, 65, GROUND + 8, 49, RUST);
-  fillBox(world, 62, GROUND + 6, 46, 65, GROUND + 6, 49, PLANK);
-  fillBox(world, 63, GROUND + 8, 47, 64, GROUND + 8, 48, ACCENT);
+  for (const z of [z0, z1]) p.box(x0, h, z, x1 + 1, h, z, BUS_YELLOW);
+  // End ties between the two beams carry the trolley rails.
+  for (const x of [x0, x1 + 1]) p.box(x, h, z0, x, h, z1, BUS_YELLOW);
+  // Operator cab hung under the near beam.
+  p.box(34, h - 2, z0, 37, h - 1, z0, RUST);
+  p.box(35, h - 2, z0, 36, h - 2, z0, GLASS);
+  p.box(34, h + 1, z0, 37, h + 1, z0, ASPHALT);
 }
 
-/** Depot-specific landmark: maintenance gantry over the rail siding. */
-function addSidingGantry(world) {
-  // Portal frame straddling the south rail siding, plus its mirror.
-  for (const [x0, z0] of [[34, 53], [50, 53]]) {
-    mirroredBox(world, x0, GROUND + 1, z0, x0 + 1, GROUND + 7, z0 + 1, METAL);
-  }
-  mirroredBox(world, 34, GROUND + 7, 53, 51, GROUND + 8, 54, RUST);
-  mirroredBox(world, 38, GROUND + 6, 53, 47, GROUND + 6, 54, ACCENT);
-  mirroredBox(world, 41, GROUND + 1, 53, 44, GROUND + 5, 54, AIR);
-  // WOOD signal post beside the gantry.
-  mirroredBox(world, 33, GROUND + 1, 56, 33, GROUND + 4, 56, WOOD);
-  mirroredBox(world, 33, GROUND + 4, 56, 33, GROUND + 4, 56, ACCENT);
-}
-
-/** Iconic, exactly point-symmetric freight-yard silhouettes for Depot. */
-export function addDepotSetpieces(world) {
-  addLoadingBayPair(world, 10, 28);
-  addLoadingBayPair(world, 10, 58);
-  addDepotCrane(world);
-  addSidingGantry(world);
-  addFloodlightPair(world, 54, 17);
-  addFloodlightPair(world, 41, 74);
-
-  // Route beacons carry the orange concept-art rhythm through the long lanes.
-  for (const [x, z] of [[28, 47], [43, 34], [51, 61]]) {
-    mirroredBox(world, x, GROUND + 1, z, x + 1, GROUND + 3, z + 1, ACCENT);
-  }
-}
-
-
-/** A parked forklift sits beside the siding crossing, clear of its portal. */
-function addForkliftPair(world) {
-  // Compact wheels/body make low cover; the glazed cab and open mast retain
-  // visibility above it. Every part is shared, destructible voxel geometry.
-  for (const x of [36, 39]) {
-    for (const z of [58, 60]) mirroredBox(world, x, GROUND + 1, z, x, GROUND + 1, z, STONE);
-  }
-  mirroredBox(world, 37, GROUND + 1, 58, 38, GROUND + 2, 61, ACCENT);
-  mirroredBox(world, 37, GROUND + 2, 61, 38, GROUND + 2, 61, RUST);
-  for (const x of [37, 39]) {
-    mirroredBox(world, x, GROUND + 1, 55, x, GROUND + 1, 57, METAL);
-  }
-  mirroredBox(world, 37, GROUND + 2, 57, 37, GROUND + 4, 57, METAL);
-  mirroredBox(world, 39, GROUND + 2, 57, 39, GROUND + 4, 57, METAL);
-  mirroredBox(world, 38, GROUND + 4, 57, 38, GROUND + 4, 57, RUST);
-  mirroredBox(world, 37, GROUND + 3, 59, 38, GROUND + 3, 59, GLASS);
-  mirroredBox(world, 37, GROUND + 3, 60, 37, GROUND + 3, 60, METAL);
-  mirroredBox(world, 37, GROUND + 4, 59, 38, GROUND + 4, 60, METAL);
-  mirroredBox(world, 38, GROUND + 4, 60, 38, GROUND + 4, 60, ACCENT);
-}
-
-function dressDepotBoundary(world) {
-  // Panel only the exposed inner face; the indestructible outer shell stays
-  // intact. Pairing each write keeps the cargo map exactly point-symmetric.
-  for (let y = GROUND + 1; y <= GROUND + 16; y++) {
-    const material = (along) => along % 10 === 0 ? METAL
-      : y === GROUND + 7 ? PALE : y === GROUND + 8 ? RUST
-        : y < GROUND + 7 ? CONCRETE : STONE;
-    for (let x = 3; x < SX - 3; x++) {
-      mirroredBox(world, x, y, 2, x, y, 2, material(x));
-    }
-    for (let z = 3; z < SZ - 3; z++) {
-      mirroredBox(world, 2, y, z, 2, y, z, material(z));
-    }
-  }
-  // Recessed loading-door panels and hazard lintels remain solid boundary.
-  for (const x of [48, 70, 96]) {
-    mirroredBox(world, x, GROUND + 1, 2, x + 5, GROUND + 5, 2, RUST);
-    for (let dx = 0; dx <= 5; dx++) {
-      mirroredBox(world, x + dx, GROUND + 6, 2, x + dx, GROUND + 6, 2, dx % 2 === 0 ? ACCENT : METAL);
-    }
-  }
-}
-
-/** Authored operational traces finish the yard without scattering route clutter. */
-export function addDepotOperations(world) {
-  dressDepotBoundary(world);
-  addForkliftPair(world);
-  // Forklift staging grid and paired tire tracks are flush floor paint.
-  for (const z of [55, 62]) mirroredBox(world, 35, GROUND, z, 40, GROUND, z, PALE);
-  for (const x of [35, 40]) mirroredBox(world, x, GROUND, 56, x, GROUND, 61, PALE);
-  for (let z = 58; z <= 66; z++) {
-    for (const x of [36, 39]) {
-      if (z % 3 !== 0) mirroredBox(world, x, GROUND, z, x, GROUND, z, STONE);
-    }
-  }
-  // Perimeter drain grates and lane service covers are inset, never raised.
-  for (let x = 46; x <= 72; x += 4) {
-    mirroredBox(world, x, GROUND, 7, x + 1, GROUND, 7, METAL);
-  }
-  for (const [x, z] of [[48, 37], [56, 54], [81, 25]]) {
-    mirroredBox(world, x, GROUND, z, x + 1, GROUND, z + 1, METAL);
-    mirroredBox(world, x, GROUND, z, x, GROUND, z, STONE);
-  }
-  // Crane-zone chevrons frame the hoist at ground level, with no new barrier.
-  for (let x = 60; x <= 66; x += 2) {
-    mirroredBox(world, x, GROUND, 43, x, GROUND, 44, ACCENT);
-  }
-  addFreightTruckPair(world);
-  addRailFlatcarPair(world);
-  addMaintenanceGaragePair(world);
-}
-
-
-/** Full tractor-trailer pair replaces the small north/south container stack. */
-function addFreightTruckPair(world) {
-  // The original container footprint is reused. The cab extends into the yard,
-  // stopping four cells before the nearest spawn anchor at (49,20).
-  mirroredBox(world, 26, GROUND + 1, 17, 45, GROUND + 11, 23, AIR);
-  mirroredBox(world, 28, GROUND + 2, 18, 40, GROUND + 2, 22, METAL);
-  mirroredBox(world, 29, GROUND + 3, 17, 40, GROUND + 3, 23, WOOD);
+/** Road truck in the north-west yard, with a walk-up cargo trailer. */
+function addFreightTruck(world) {
+  const p = depotPainter(world);
+  p.box(28, 2, 18, 40, 2, 22, ASPHALT);
+  p.box(29, 3, 17, 40, 3, 23, WOOD);
   for (const x of [30, 31, 37, 38, 42, 43]) {
-    for (const z of [17, 23]) {
-      mirroredBox(world, x, GROUND + 1, z, x, GROUND + 2, z, STONE);
-    }
+    for (const z of [17, 23]) p.box(x, 1, z, x, 2, z, ASPHALT);
   }
-  // A hollow, accessible cargo trailer, with a bright roof and corrugated sides.
-  mirroredBox(world, 29, GROUND + 4, 17, 40, GROUND + 8, 23, PALE);
-  mirroredBox(world, 30, GROUND + 4, 18, 39, GROUND + 7, 22, AIR);
+  // A hollow, accessible trailer: pale body, steel ribs and a red stripe.
+  p.box(29, 4, 17, 40, 8, 23, PALE);
+  p.box(30, 4, 18, 39, 7, 22, AIR);
   for (const x of [29, 33, 37, 40]) {
-    for (const z of [17, 23]) {
-      mirroredBox(world, x, GROUND + 4, z, x, GROUND + 7, z, METAL);
-    }
+    for (const z of [17, 23]) p.box(x, 4, z, x, 7, z, CORRUGATED_STEEL);
   }
-  mirroredBox(world, 29, GROUND + 4, 19, 29, GROUND + 6, 21, AIR);
-  mirroredBox(world, 29, GROUND + 7, 18, 29, GROUND + 7, 22, ACCENT);
-  // Rear loading ramp is three wide and reaches the true trailer floor.
-  for (let step = 0; step < 3; step++) {
-    mirroredBox(world, 26 + step, GROUND + 1, 19, 26 + step, GROUND + 1 + step, 21, PLANK);
-  }
-  mirroredBox(world, 34, GROUND + 4, 22, 36, GROUND + 5, 22, PLANK);
-  mirroredBox(world, 38, GROUND + 4, 18, 39, GROUND + 6, 18, WOOD);
-  // Roof rails and a paired side stripe keep the long white box legible.
-  mirroredBox(world, 29, GROUND + 6, 17, 40, GROUND + 6, 17, TRUCK_RED);
-  mirroredBox(world, 29, GROUND + 6, 23, 40, GROUND + 6, 23, TRUCK_RED);
+  p.box(29, 4, 19, 29, 6, 21, AIR);
+  p.box(29, 7, 18, 29, 7, 22, BUS_YELLOW);
+  // Rear loading ramp, three wide, up to the trailer floor.
+  for (let step = 0; step < 3; step++) p.box(26 + step, 1, 19, 26 + step, 1 + step, 21, PLANK);
+  p.box(34, 4, 22, 36, 5, 22, DUST_CRATE);
+  p.box(38, 4, 18, 39, 6, 18, WOOD);
   for (const z of [17, 23]) {
-    mirroredBox(world, 29, GROUND + 8, z, 40, GROUND + 8, z, METAL);
+    p.box(29, 6, z, 40, 6, z, TRUCK_RED);
+    p.box(29, 8, z, 40, 8, z, CORRUGATED_STEEL);
   }
-  // Distinct red tractor: low chassis, glazed cab, grille and pale headlamps.
-  mirroredBox(world, 40, GROUND + 2, 18, 45, GROUND + 2, 22, METAL);
-  mirroredBox(world, 41, GROUND + 3, 18, 45, GROUND + 6, 22, TRUCK_RED);
-  mirroredBox(world, 42, GROUND + 4, 19, 44, GROUND + 5, 21, AIR);
-  mirroredBox(world, 45, GROUND + 4, 19, 45, GROUND + 5, 21, GLASS);
-  for (const z of [18, 22]) {
-    mirroredBox(world, 42, GROUND + 5, z, 44, GROUND + 5, z, GLASS);
-  }
-  mirroredBox(world, 41, GROUND + 7, 18, 45, GROUND + 7, 22, METAL);
-  mirroredBox(world, 45, GROUND + 3, 19, 45, GROUND + 3, 21, METAL);
-  for (const z of [18, 22]) mirroredBox(world, 45, GROUND + 3, z, 45, GROUND + 3, z, PALE);
-  mirroredBox(world, 40, GROUND + 4, 22, 40, GROUND + 8, 22, METAL);
+  // Red tractor: low chassis, glazed cab, grille and pale headlamps.
+  p.box(40, 2, 18, 45, 2, 22, ASPHALT);
+  p.box(41, 3, 18, 45, 6, 22, TRUCK_RED);
+  p.box(42, 4, 19, 44, 5, 21, AIR);
+  p.box(45, 4, 19, 45, 5, 21, GLASS);
+  for (const z of [18, 22]) p.box(42, 5, z, 44, 5, z, GLASS);
+  p.box(41, 7, 18, 45, 7, 22, ASPHALT);
+  p.box(45, 3, 19, 45, 3, 21, ASPHALT);
+  for (const z of [18, 22]) p.cell(45, 3, z, PALE);
+  p.box(40, 4, 22, 40, 8, 22, ASPHALT);
 }
 
-/** Loaded rail wagons sit on the existing siding, outside the haul road. */
-function addRailFlatcarPair(world) {
-  // Full wagon underframe with paired bogies and couplers at either end.
-  mirroredBox(world, 15, GROUND + 2, 52, 30, GROUND + 2, 56, METAL);
-  mirroredBox(world, 15, GROUND + 3, 52, 30, GROUND + 3, 56, PLANK);
-  for (const x of [18, 19, 26, 27]) {
-    for (const z of [52, 56]) mirroredBox(world, x, GROUND + 1, z, x, GROUND + 1, z, STONE);
-  }
-  mirroredBox(world, 14, GROUND + 2, 54, 14, GROUND + 2, 54, METAL);
-  mirroredBox(world, 31, GROUND + 2, 54, 31, GROUND + 2, 54, METAL);
-  // Bundled I-beams leave open deck ends as partial cover and firing steps.
-  for (const z of [53, 55]) {
-    mirroredBox(world, 18, GROUND + 4, z, 27, GROUND + 4, z, RUST);
-    mirroredBox(world, 18, GROUND + 5, z, 27, GROUND + 5, z, METAL);
-    mirroredBox(world, 18, GROUND + 6, z, 27, GROUND + 6, z, RUST);
-  }
-  for (const x of [20, 25]) {
-    mirroredBox(world, x, GROUND + 4, 52, x, GROUND + 6, 56, METAL);
-    mirroredBox(world, x, GROUND + 7, 53, x, GROUND + 7, 55, METAL);
-  }
-  for (const x of [15, 30]) {
-    mirroredBox(world, x, GROUND + 4, 52, x, GROUND + 4, 56, ACCENT);
+/** Diesel storage tank on cradles beside the north shed. */
+function addDieselTank(world) {
+  const p = depotPainter(world);
+  for (const x of [49, 55]) p.box(x, 1, 4, x, 1, 8, SOOT_BRICK);
+  p.box(48, 2, 4, 56, 3, 8, PALE);
+  p.box(48, 4, 5, 56, 4, 7, PALE);
+  for (const x of [50, 54]) {
+    p.box(x, 2, 4, x, 3, 8, RUST);
+    p.box(x, 4, 5, x, 4, 7, RUST);
   }
 }
 
-/** Two open workshops surround repair machinery beside the siding gantries. */
-function addMaintenanceGaragePair(world) {
-  // An open-front, drive-through workshop: x44..49 stays six wide through both
-  // ends. It does not cross the east-west road or the siding portal at z53.
-  mirroredBox(world, 40, GROUND + 1, 56, 53, GROUND + 8, 64, AIR);
-  for (const x of [40, 53]) {
-    mirroredBox(world, x, GROUND + 1, 56, x, GROUND + 7, 64, METAL);
-    mirroredBox(world, x, GROUND + 3, 58, x, GROUND + 5, 62, PALE);
+/** Parked forklift: low cover with its mast and open guard. */
+function addForklift(world) {
+  const p = depotPainter(world);
+  for (const x of [44, 46]) for (const z of [81, 83]) p.cell(x, 1, z, ASPHALT);
+  p.box(45, 1, 81, 45, 2, 83, BUS_YELLOW);
+  p.box(44, 1, 82, 46, 1, 82, BUS_YELLOW);
+  p.box(44, 2, 82, 46, 2, 83, BUS_YELLOW);
+  for (const x of [44, 46]) {
+    p.box(x, 1, 80, x, 4, 80, CORRUGATED_STEEL);
+    p.box(x, 3, 83, x, 3, 83, ASPHALT);
   }
-  mirroredBox(world, 40, GROUND + 1, 64, 53, GROUND + 6, 64, CONCRETE);
-  mirroredBox(world, 44, GROUND + 1, 64, 49, GROUND + 5, 64, AIR);
-  // Heavy roof edge, recessed corrugated deck, three long skylights.
-  mirroredBox(world, 40, GROUND + 7, 56, 53, GROUND + 7, 64, METAL);
-  mirroredBox(world, 41, GROUND + 8, 57, 52, GROUND + 8, 63, PALE);
-  for (const x of [43, 47, 51]) {
-    mirroredBox(world, x, GROUND + 7, 58, x + 1, GROUND + 8, 62, GLASS);
+  p.box(44, 4, 80, 46, 4, 80, CORRUGATED_STEEL);
+  p.box(44, 4, 82, 46, 4, 83, ASPHALT);
+}
+
+/** Flatbed of rail stock parked across half the haul road. */
+function addRailStockTrailer(world) {
+  const p = depotPainter(world);
+  for (const x of [45, 49]) p.box(x, 1, 43, x, 1, 45, ASPHALT);
+  p.box(44, 2, 43, 50, 2, 45, RUST);
+  p.box(44, 1, 44, 50, 1, 44, ASPHALT);
+  p.box(45, 3, 43, 49, 3, 45, RUST);
+}
+
+/** Relay huts and sand bins break the long lanes beside the tracks. */
+function addTrackside(world) {
+  const p = depotPainter(world);
+  // A relay hut between the north track and the haul road.
+  p.box(23, 1, 41, 25, 3, 42, CONCRETE);
+  p.box(23, 4, 41, 25, 4, 42, ROOF);
+  p.box(24, 1, 42, 24, 2, 42, TEAL_SIDING);
+  // And one between the haul road and the south track.
+  p.box(37, 1, 52, 39, 3, 53, BRICK);
+  p.box(37, 4, 52, 39, 4, 53, ROOF);
+  p.box(38, 1, 52, 38, 2, 52, TEAL_SIDING);
+  // Sand bins and stacked sleepers.
+  p.box(47, 1, 52, 48, 2, 53, SOOT_BRICK);
+  p.box(54, 1, 41, 55, 2, 42, TIMBER);
+  p.box(12, 1, 53, 14, 1, 54, TIMBER);
+}
+
+/** Freight stacks across the open lanes and in front of the road spawns. */
+function addLaneBreakers(world) {
+  const p = depotPainter(world);
+  crates(p, 33, 77, 34, 80, 3);
+  crates(p, 38, 82, 39, 83, 3);
+  // Half across the connector road, in front of the road spawns.
+  crates(p, 60, 74, 63, 75, 2);
+}
+
+/** Chest-high cover placed around every spawn anchor. */
+function addSpawnCover(world) {
+  const p = depotPainter(world);
+  // North-west: (13,18), (18,18).
+  crates(p, 21, 13, 22, 15, 3);
+  barrier(p, 14, 22, 16, 22);
+  crates(p, 21, 22, 23, 24, 2);
+  barrier(p, 10, 15, 10, 16);
+  // West gate: (13,33), (13,48), (16,48), (22,48).
+  barrier(p, 15, 36, 17, 36);
+  crates(p, 8, 29, 9, 30, 2);
+  barrier(p, 19, 45, 19, 46);
+  barrier(p, 19, 50, 19, 51);
+  crates(p, 24, 43, 25, 44, 2);
+  barrier(p, 9, 44, 11, 44);
+  crates(p, 9, 51, 10, 52, 2);
+  // South-west: (13,63), (13,78), (18,77).
+  crates(p, 16, 59, 17, 60, 2);
+  barrier(p, 9, 66, 11, 66);
+  barrier(p, 15, 72, 17, 72);
+  crates(p, 22, 74, 24, 76, 3);
+  crates(p, 15, 82, 17, 83, 2);
+  barrier(p, 9, 74, 9, 75);
+  // Yard and connector-road spawns: (49,20), (49,75), (63,83), (64,12).
+  barrier(p, 52, 18, 52, 20);
+  crates(p, 53, 23, 55, 24, 2);
+  crates(p, 45, 14, 46, 15, 3);
+  barrier(p, 46, 72, 46, 74);
+  crates(p, 47, 79, 49, 80, 2);
+  crates(p, 53, 74, 55, 75, 3);
+  crates(p, 59, 81, 60, 81, 2);
+  crates(p, 66, 85, 67, 86, 2);
+  crates(p, 59, 15, 60, 15, 2);
+}
+
+/** Pallets along the shed walls behind the spawn rows. */
+function addWallFreight(world) {
+  const p = depotPainter(world);
+  for (const z of [24, 58, 70]) crates(p, 3, z, 4, z + 1, 2);
+  for (const z of [34, 82]) crates(p, 3, z, 3, z + 1, 1);
+  for (const [x, z] of [[18, 3], [18, 91], [46, 91], [27, 90]]) crates(p, x, z, x + 1, z + 1, 1);
+}
+
+/** Tall yard floodlights (their lamp heads are drawn by depot-details). */
+function addMasts(world) {
+  const p = depotPainter(world);
+  for (const { x, z, h } of DEPOT_LAYOUT.masts) {
+    p.box(x, 1, z, x, h, z, CONCRETE);
+    p.box(x - 1, h + 1, z, x + 1, h + 1, z, ASPHALT);
   }
-  mirroredBox(world, 40, GROUND + 6, 56, 53, GROUND + 6, 56, ACCENT);
-  for (const x of [40, 43, 50, 53]) {
-    mirroredBox(world, x, GROUND + 1, 56, x, GROUND + 6, 56, METAL);
-  }
-  // Hydraulic press to the left; a generator and tool cabinets to the right.
-  mirroredBox(world, 41, GROUND + 1, 59, 43, GROUND + 1, 62, CONCRETE);
-  for (const x of [41, 43]) {
-    mirroredBox(world, x, GROUND + 2, 59, x, GROUND + 5, 62, METAL);
-  }
-  mirroredBox(world, 41, GROUND + 5, 59, 43, GROUND + 5, 62, RUST);
-  mirroredBox(world, 42, GROUND + 2, 60, 42, GROUND + 3, 61, ACCENT);
-  mirroredBox(world, 50, GROUND + 1, 59, 52, GROUND + 3, 61, METAL);
-  mirroredBox(world, 50, GROUND + 2, 59, 50, GROUND + 2, 61, RUST);
-  mirroredBox(world, 51, GROUND + 4, 60, 51, GROUND + 5, 60, METAL);
-  mirroredBox(world, 50, GROUND + 1, 63, 52, GROUND + 2, 63, PLANK);
-  // The garage joins the existing crane corner; retain the mast above its roof.
-  mirroredBox(world, 53, GROUND + 8, 56, 53, GROUND + 10, 57, METAL);
-  // Staging pallets by the rear corners leave the central return opening clear.
-  mirroredBox(world, 41, GROUND + 1, 66, 43, GROUND + 2, 67, PLANK);
-  mirroredBox(world, 50, GROUND + 1, 66, 52, GROUND + 1, 67, WOOD);
-  mirroredBox(world, 44, GROUND + 1, 56, 49, GROUND + 2, 67, AIR);
+}
+
+export function addDepotSetpieces(world) {
+  addWaterTower(world);
+  addSilo(world);
+  addGoodsShed(world);
+  addStationOffice(world);
+  addGatehouse(world);
+  addSignalBox(world);
+  addFreightTruck(world);
+  addDieselTank(world);
+  addGantryCrane(world);
+  addContainers(world);
+  addRollingStock(world);
+}
+
+export function addDepotOperations(world) {
+  addForklift(world);
+  addRailStockTrailer(world);
+  addTrackside(world);
+  addLaneBreakers(world);
+  addSpawnCover(world);
+  addWallFreight(world);
+  addMasts(world);
 }

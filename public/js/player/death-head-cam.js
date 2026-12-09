@@ -1,3 +1,5 @@
+import { pointSolid } from '../../../shared/world/voxel-shapes.js';
+
 /**
  * First-person death: the camera leaves with the severed head. It is thrown away
  * from the killer, whips back, barrel-rolls with its eyes dragged onto the headless
@@ -97,6 +99,21 @@ export class DeathHeadCam {
     return this;
   }
 
+  /** The smooth ground above the block tops (ground-field.js): the head never dips into it. */
+  _restOnGround(solid) {
+    const { pos, vel } = this, R = DEATH_HEAD;
+    const field = solid.groundField?.();
+    const cx = Math.floor(pos.x), cz = Math.floor(pos.z), top = field ? field.topY(cx, cz) : -1;
+    if (top < 0 || pos.y < top + 1) return;
+    const floor = field.surfaceY(pos.x, pos.z) + R.radius;
+    if (pos.y >= floor) return;
+    pos.y = floor;
+    if (vel.y >= 0) return;
+    vel.y = -vel.y * R.restitution;
+    vel.x *= R.friction; vel.z *= R.friction;
+    if (vel.y < 0.9) { vel.y = 0; this.grounded = true; }
+  }
+
   _substep(h, solid) {
     const R = DEATH_HEAD;
     const { pos, vel, spin } = this;
@@ -107,7 +124,7 @@ export class DeathHeadCam {
       pos[axis] += move;
       const probe = { x: pos.x, y: pos.y, z: pos.z };
       probe[axis] += Math.sign(move) * R.radius;
-      if (!solid(Math.floor(probe.x), Math.floor(probe.y), Math.floor(probe.z))) continue;
+      if (!pointSolid(solid, probe.x, probe.y, probe.z)) continue;
       pos[axis] -= move;
       const impact = Math.abs(vel[axis]);
       vel[axis] = -vel[axis] * R.restitution;
@@ -117,6 +134,7 @@ export class DeathHeadCam {
       }
       if (impact > 0.5) { spin.pitch *= R.spinLoss; spin.roll *= R.spinLoss; spin.yaw *= R.spinLoss; }
     }
+    this._restOnGround(solid);
     if (this.grounded && vel.y > 0.05) this.grounded = false;
     // Critically damped gaze: whatever the whip does, the eyes end on the body.
     const dx = this.anchor.x - pos.x, dz = this.anchor.z - pos.z;

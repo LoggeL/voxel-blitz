@@ -1,7 +1,14 @@
 // Conquest v2 score ledger: every SCORE_POINTS reason through its real source,
-// exact points, one kill payout per kill, cqs counters and the score events.
+// exact points, one kill payout per kill, cqs counters, the score events and
+// the career XP they pay.
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { CareerService } from '../server/career.js';
 import { GameEngine } from '../server/game.js';
+import { CAREER_REWARDS } from '../shared/career.js';
 import { TICK_MS } from '../server/protocol/admission.js';
 import { SCORE_POINTS, decodeConquestStats } from '../shared/conquest-contract.js';
 import { VEHICLE_RULES } from '../shared/vehicles.js';
@@ -11,7 +18,7 @@ const spot = (x, z) => ({ x: x + 0.5, y: 2, z: z + 0.5 });
 const ring = (x, z) => Array.from({ length: 12 }, (_, i) => spot(x + Math.round(Math.cos(i * Math.PI / 6) * 6), z + Math.round(Math.sin(i * Math.PI / 6) * 6)));
 const flagRow = (id, x, z, home) => ({ id, name: id, ...spot(x, z), radius: 10, home, spawns: ring(x, z) });
 
-function fixture() {
+function fixture(onSnapshot = () => {}) {
   const hq = (team, x) => ({ id: team, name: team, ...spot(x, 80), radius: 12, spawns: [spot(x, 74), spot(x, 77), spot(x, 80), spot(x, 83), spot(x, 86)] });
   const bases = { alpha: hq('alpha', 8), bravo: hq('bravo', SX - 9) };
   const vehicleSpawns = [{ id: 'alpha-jeep', team: 'alpha', type: 'jeep', x: 30.5, y: 2, z: 30.5, yaw: 0 },
@@ -23,7 +30,7 @@ function fixture() {
     findSpawns: () => [spot(20, 20)], setBlock: () => {} };
   const events = [], log = [];
   const game = new GameEngine({ mode: 'conquest', mapMeta, world,
-    broadcast: snap => { events.push(...snap.events); log.push(...snap.events); game.lastSnapshot = snap; } });
+    broadcast: snap => { events.push(...snap.events); log.push(...snap.events); game.lastSnapshot = snap; onSnapshot(snap); } });
   return { game, events, log, policy: game.mode.policy };
 }
 const run = (game, ms) => { for (let t = 0; t < ms - 1e-6; t += TICK_MS) game.step(TICK_MS); };
@@ -236,5 +243,40 @@ assert.equal(policy.phase, 'live');
 assert.equal(a4.score, 0);
 run(game, TICK_MS);
 assert.deepEqual(decodeConquestStats(game.lastSnapshot.players.find(r => r.id === a4.id)), { objective: 0, vehicles: 0, revives: 0, captures: 0 });
+
+// Career XP (docs/progression.md): every score reason is paid through exactly one tier, and a headshot kill, its
+// assist and a squad spawn reach the profiles from the real engine through CareerService.observe.
+{
+  const { major, majorXp, bonus, bonusXp, minor, minorXp } = CAREER_REWARDS.conquestObjective;
+  // `kill` and `vehicle_crew` are paid by their `kill` events, `ribbon` by conquestRibbon.
+  assert.deepEqual([...major, ...bonus, ...minor, 'kill', 'vehicle_crew', 'ribbon'].sort(), Object.keys(SCORE_POINTS).sort(),
+    'no score reason is without career XP, none is paid twice');
+  assert.deepEqual([majorXp, bonusXp, minorXp], [15, 5, 3]);
+  const directory = mkdtempSync(path.join(tmpdir(), 'vb-conquest-xp-'));
+  const service = new CareerService({ directory });
+  try {
+    const clients = [];
+    const { game } = fixture(snap => { for (const client of clients) service.observe(client, snap); });
+    for (const id of ids) game.addClient(id, id);
+    const team = side => ids.map(id => game.entities.get(id)).filter(p => p.team === side);
+    const [a1, a2] = team('alpha'), [b1, b2] = team('bravo');
+    for (const p of [a1, a2]) clients.push({ id: p.id, profileId: randomBytes(32).toString('hex'), room: { engine: game } });
+    const xp = () => clients.map(client => service.profile(client.profileId).xp);
+    run(game, TICK_MS);
+    place(a1, 20, 60); place(b1, 80, 140);
+    b1.spawnProtectedUntil = 0;
+    b1.takeDamage(40, false, a2, 'smg');
+    game.killPlayer(b1, a1, 'sniper', true);
+    run(game, TICK_MS);
+    assert.deepEqual(xp(), [CAREER_REWARDS.kill.xp + bonusXp, bonusXp], 'kill plus headshot bonus for the killer, the assist for the helper');
+    game.killPlayer(a2, b2, 'rifle', false);
+    assert(game.mode.conquestIntent(a2, { type: 'deploy', spawn: `squad:${a1.id}`, kit: 'assault', variant: 0 }));
+    run(game, 6200);
+    assert.deepEqual(xp(), [CAREER_REWARDS.kill.xp + bonusXp + minorXp, bonusXp], 'the mate spawned on earns minor XP');
+  } finally {
+    service.dispose();
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
 
 console.log(`Conquest score ledger: all ${Object.keys(SCORE_POINTS).length} SCORE_POINTS reasons fired with contracted points (assist 10..90, vehicle damage 10..150), one kill payout per kill, score events equal players[].score, cqs counters, post-match freeze, results counters and rematch reset passed.`);

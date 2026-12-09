@@ -1,5 +1,5 @@
-import { AIR, BEDROCK, CONCRETE, METAL, STONE, PALE, RUST, ACCENT, GLASS, WOOD,
-  GROUND, SX, SZ, SY } from './blocks.js';
+import { AIR, BEDROCK, CONCRETE, METAL, STONE, PALE, RUST, ACCENT, GLASS,
+  TIMBER, CORRUGATED_STEEL, YELLOW_SIDING, GROUND, SX, SZ, SY } from './blocks.js';
 import { fillBox, paintFloor } from './flatmaps.js';
 import { REACTOR_LAYOUT } from './reactor-layout.js';
 
@@ -25,7 +25,7 @@ export function generateReactorInto(world, blocks, heights, layout = REACTOR_LAY
   paintFloor(world,61,51,66,56,GROUND,BEDROCK);
   for (const [x,z] of [[59,49],[68,49],[59,58],[68,58]]) {
     fillBox(world,x,GROUND+1,z,x,GROUND+1,z,METAL);
-    world.setBlock(x,GROUND+2,z,ACCENT);
+    world.setBlock(x,GROUND+2,z,YELLOW_SIDING);
   }
   // Outer generator buildings form readable, different skyline silhouettes.
   building(world,23,12,49,27,8);
@@ -59,13 +59,13 @@ export function generateReactorInto(world, blocks, heights, layout = REACTOR_LAY
     for (let n=0;n<5;n++) {
       const px=x+(axis==='x'?n:0), pz=z+(axis==='z'?n:0);
       fillBox(world,px,GROUND+1,pz,px,GROUND+2,pz,CONCRETE);
-      world.setBlock(px,GROUND+3,pz,WOOD);
+      world.setBlock(px,GROUND+3,pz,TIMBER);
     }
   }
   for (const [x,z] of [[47,40],[79,36],[46,62],[79,62],[33,43],[96,58],[53,73],[72,74]]) {
     fillBox(world,x,GROUND+1,z,x+3,GROUND+1,z+2,RUST);
-    fillBox(world,x+1,GROUND+2,z,x+2,GROUND+2,z+1,WOOD);
-    world.setBlock(x,GROUND+2,z+2,PALE);
+    fillBox(world,x+1,GROUND+2,z,x+2,GROUND+2,z+1,TIMBER);
+    world.setBlock(x,GROUND+2,z+2,CORRUGATED_STEEL);
   }
   // A pair of short observation decks. Steps face the courtyard and their
   // sight lines cover a flank without overlooking every entrance.
@@ -96,8 +96,8 @@ export function generateReactorInto(world, blocks, heights, layout = REACTOR_LAY
   // Extra crate stacks near the northern road and the defender line.
   for (const [x,z] of [[60,28],[70,60]]) {
     fillBox(world,x,GROUND+1,z,x+3,GROUND+1,z+2,RUST);
-    fillBox(world,x+1,GROUND+2,z,x+2,GROUND+2,z+1,WOOD);
-    world.setBlock(x,GROUND+2,z+2,PALE);
+    fillBox(world,x+1,GROUND+2,z,x+2,GROUND+2,z+1,TIMBER);
+    world.setBlock(x,GROUND+2,z+2,CORRUGATED_STEEL);
   }
   // Service alcove for the mid-wave resupply run, south of the core.
   fillBox(world,56,GROUND+1,85,72,GROUND+5,86,RUST);

@@ -3,7 +3,7 @@ import { ballisticProfile } from '../../../shared/bullet-ballistics.js';
 import { isScopeActive } from '../guns/scope-state.js';
 import { configuredWeapon } from '../../../shared/weapon-attachments.js';
 import { fovForZoom } from './local-player.js';
-import { bindingLabel, matchesBinding, isTypingTarget } from '../keybindings.js';
+import { promptLabel, matchesBinding, isTypingTarget } from '../keybindings.js';
 import * as THREE from '../vendor/three.module.js';
 import { KillcamHistory, sampleKillcam } from './killcam-history.js';
 import { KILLCAM } from '../../../shared/killcam-rules.js';
@@ -23,6 +23,8 @@ import { ParticleField } from '../fx/particle-field.js';
 import { VehicleCamera, seatViews } from '../session/vehicle-camera.js';
 import { vehicleDef, mountAim } from '../../../shared/vehicle-defs.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
+import { withShapes } from '../../../shared/world/voxel-shapes.js';
+import { groundViewAccessor } from '../../../shared/world/ground-field.js';
 
 /** Replay dust slots: one small particle field while a replay runs. */
 const REPLAY_PARTICLES = 1024;
@@ -88,10 +90,17 @@ export class Killcam {
    */
   constructor({ scene, getBlock, worldview = null, mapBytes = null, blockDamage = [],
     terrainTime = -Infinity, audio = null, now = () => performance.now(), onActivate = null, structureTier = 'medium',
-    createVehicleView = null, presentation = null }) {
+    createVehicleView = null, presentation = null, mapId = null }) {
+    this.mapId = mapId;
     this.scene = scene;
     this.getBlock = (x, y, z) => this.clip?.terrain
       ? this.clip.terrain.getBlock(x, y, z) : getBlock(x, y, z);
+    // Shapes follow the same source as the blocks (docs/voxel-shapes.md).
+    this.getBlock.shapeAt = (x, y, z) => this.clip?.terrain
+      ? this.clip.terrain.shapeAt(x, y, z) : getBlock.shapeAt?.(x, y, z) ?? null;
+    this.getBlock.hasShapes = () => (this.clip?.terrain
+      ? this.clip.terrain.hasShapes : getBlock.hasShapes?.() ?? false);
+    this.getBlock.groundField = groundViewAccessor(() => getBlock.groundField?.() ?? null, this.getBlock);
     this.worldview = worldview;
     this.audio = audio;
     this.now = now;
@@ -109,13 +118,23 @@ export class Killcam {
     this.group.name = 'killcam-replay';
     this.group.visible = false;
     scene.add(this.group);
+    // The character-lit part of the replay (bodies, hulls, the replay viewmodel). Replayed effects
+    // stay outside, like the live ones, so they reuse the programs linked at match load.
+    this.actors = new THREE.Group();
+    this.actors.name = 'killcam-actors';
+    this.group.add(this.actors);
     this.camera = new THREE.PerspectiveCamera(80, 1, 0.04, 1500);
     this.camera.rotation.order = 'YXZ';
-    this.group.add(this.camera);
+    this.actors.add(this.camera);
     // Seated killers and followed hulls: the stock seat cameras, wall-safe against the replay terrain.
     this.seatCamera = new VehicleCamera({ camera: this.camera, storage: null, getBaseFov: () => this._baseFov,
-      raycast: (origin, direction, distance) => raycastVoxels(this.getBlock,
-        origin.x, origin.y, origin.z, direction.x, direction.y, direction.z, distance) });
+      raycast: (origin, direction, distance) => {
+        const hit = raycastVoxels(this.getBlock,
+          origin.x, origin.y, origin.z, direction.x, direction.y, direction.z, distance);
+        // As WorldView.pickCameraRay: the boom looks past slender shaped parts by their fill.
+        if (hit?.sub) hit.fill = this.getBlock.shapeAt(hit.x, hit.y, hit.z).fill;
+        return hit;
+      } });
     this._seatKey = null;
     this.root = document.createElement('section');
     this.root.className = 'vb-killcam hidden';
@@ -124,7 +143,7 @@ export class Killcam {
     this.root.innerHTML = `<div class="vb-killcam-hitmarker" aria-hidden="true"></div>
       <div class="vb-killcam-top"><span>REPLAY</span><b>KILLCAM</b><span class="vb-killcam-time"></span></div>
       <div class="vb-killcam-bottom"><span class="vb-killcam-name"></span><span class="vb-killcam-weapon"></span>
-      <button type="button" id="killcam-skip">SKIP REPLAY <small>SPACE / A</small></button>
+      <button type="button" id="killcam-skip">SKIP REPLAY <small></small></button>
       <div class="vb-killcam-progress"><i></i></div></div>`;
     this.scope = createSniperScope(this.root, 'killcam-');
     this.scopeActive = false;
@@ -163,6 +182,12 @@ export class Killcam {
 
   get pending() { return this.pendingAt != null; }
 
+  /** The skip button names the key or pad button in use; on touch the button itself is the control. */
+  _syncSkipLabel() {
+    const label = promptLabel('skipReplay', { touch: '', pad: 'A' });
+    this.root.querySelector('#killcam-skip small').textContent = label;
+  }
+
   _activate() {
     const clip = this.clip;
     this.pendingAt = null;
@@ -192,7 +217,7 @@ export class Killcam {
     this.active = true;
     this.group.visible = true;
     this.root.classList.remove('hidden');
-    this.root.querySelector('#killcam-skip small').textContent = `${bindingLabel('skipReplay')} / A`;
+    this._syncSkipLabel();
     document.body.classList.add('is-replaying');
     this.root.querySelector('.vb-killcam-name').textContent = clip.name;
     this.root.querySelector('.vb-killcam-weapon').textContent =
@@ -200,28 +225,29 @@ export class Killcam {
     // A followed hull is not the killer's eye: the killer's own body (if anywhere) stays visible.
     const ownId = clip.follow === 'vehicle' ? null : clip.killer;
     try {
-      this.presentation = this.presentationFactory?.({ parent: this.group, getBlock: this.getBlock,
+      this.presentation = this.presentationFactory?.({ parent: this.actors, getBlock: this.getBlock,
         viewerTeam: () => this.sample?.players?.get(clip.killer)?.team ?? null }) ?? null;
     } catch (error) { this.presentation = null; console.warn('[vb] killcam presentation', error); }
-    this.roster = new AvatarRoster({ scene: this.group, getBlock: this.getBlock, getMyId: () => ownId, presentation: this.presentation });
+    this.roster = new AvatarRoster({ scene: this.actors, getBlock: this.getBlock, getMyId: () => ownId, presentation: this.presentation });
     if (!this.vehicles && this.createVehicleView && clip.frames.some(frame => frame.vehicles?.length)) {
       try {
         this.vehicles = this.createVehicleView({ getBlock: this.getBlock });
-        this.group.add(this.vehicles.group);
+        this.actors.add(this.vehicles.group);
       } catch (error) { this.vehicles = null; console.warn('[vb] killcam vehicles', error); }
     }
     // Large maps stream chunks around the view: load the replay's ground before its first frame.
     const first = replaySubject(clip, sampleKillcam(clip, this.replayStart, this.replayStart));
     const at = first?.kind === 'seat' ? first.row : first?.target;
     if (at && [at.x, at.z].every(Number.isFinite)) this.worldview?.setViewPosition?.({ x: at.x, y: at.y, z: at.z });
-    this.tracers = new TracerFX(this.group, this.getBlock, () => {});
+    const rim = this.worldview?.rim ?? null;
+    this.tracers = new TracerFX(this.group, rim ? withShapes(rim.wrap(this.getBlock), this.getBlock) : this.getBlock, () => {});
     // Replayed discs steer home toward their owner's sampled position (the killer's too).
     this.projectiles = new ProjectileFX(this.group, this.getBlock, { camera: this.camera,
       getEntityPosition: (id) => {
         const player = this.sample?.players?.get(String(id));
         return player ? { x: player.x, y: player.y, z: player.z } : this.roster?.positionOf(id) || null;
       } });
-    this.impacts = new ImpactFX(this.group, this.camera, this.getBlock);
+    this.impacts = new ImpactFX(this.group, this.camera, this.getBlock, this.mapId, rim);
     // Recorded collapses: the replay terrain and the events advance together, so no proxies.
     const chunkStore = this.worldview?.chunkStore;
     if (chunkStore && this.worldview.dimensions) {
@@ -358,7 +384,8 @@ export class Killcam {
         if (!(event.burst && event.type === 'seed' && !event.tf)) this.audio?.explosion?.([event.x, event.y, event.z], event.type);
       } else if (event.kind === 'hit') {
         if (event.w === 'selvedge') this._stitches().tag([event.vx, event.vy, event.vz]);
-        else this.impacts.impact(event);
+        // The replay looks through the killer's eye: wounds they took would sit on the lens.
+        else if (event.victim !== this.clip.killer) this.impacts.impact(event);
         this.roster.hit(event.victim, event);
         if (event.w === 'knife') {
           // IRON PICK: the same attack cue per kind and crit/backstab stars as live play.

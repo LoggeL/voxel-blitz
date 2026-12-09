@@ -18,12 +18,19 @@ import { TITAN_LABELS } from '../../../shared/titan-contract.js';
 import { DamageNumberPool } from './damage-numbers.js';
 import { BASTION_ENEMIES } from '../../../shared/bastion.js';
 import { DeathTreatment } from './death-treatment.js';
+import { DamageDirectionIndicator } from './damage-direction.js';
+import { displaySettings } from './display-settings.js';
 
 const KILLFEED_MAX_ROWS = 5;
 const KILLFEED_HOLD_MS = 4000;
 const KILLFEED_REMOVE_MS = 320;
 const HITMARK_MS = 210;
 const KILLMARK_MS = 520;
+/** Health damage in one hit that paints the heaviest screen blood. */
+const WOUND_FULL_DAMAGE = 40;
+/** Screen blood outlasts the pain flash: linear fade per second, shown at 1.4x so it holds first. */
+const BLOOD_FADE_PER_S = 0.75;
+const bloodOpacity = (value) => Math.min(1, value * 1.4);
 
 const EMPTY = Object.freeze({});
 const VEHICLE_TYPE_LABELS = Object.freeze({ jeep: 'JEEP', tank: 'TANK', helicopter: 'ATTACK HELI', transport: 'TRANSPORT', plane: 'JET', jeep_at: 'AT JEEP',
@@ -82,6 +89,7 @@ export class CombatHudController {
     this.flashV = 0;
     this.flashRAF = 0;
     this.painImpulse = 0;
+    this.bloodV = 0;
     this.painDirectionSeed = 0;
     this.hmTimer = 0;
     this._hitmarkerNode = null;
@@ -96,6 +104,13 @@ export class CombatHudController {
       random: () => this._random(),
       requestFrame: (callback) => this._requestFrame(callback),
       cancelFrame: (handle) => this._cancelFrame(handle),
+    });
+    this._damageDirection = new DamageDirectionIndicator({
+      getLayer: () => (this._isBuilt() ? this.dom.damageDir : null),
+      now: () => this._now(),
+      requestFrame: (callback) => this._requestFrame(callback),
+      cancelFrame: (handle) => this._cancelFrame(handle),
+      reducedMotion: () => displaySettings().reducedMotion,
     });
     this._deathTreatment = new DeathTreatment({
       getDom: () => this.dom,
@@ -136,7 +151,7 @@ export class CombatHudController {
     return this.names.get(key) ?? (key.startsWith('struct-') ? 'SENTRY' : key);
   }
 
-  killfeed(ev) {
+  killfeed(ev, selfId = null) {
     const kf = this.dom.kf;
     if (!kf || !ev || this._disposed) return;
     // Titanfall attrition minions (ids `tfg<n>`): minion-on-minion kills stay out of the feed.
@@ -145,6 +160,9 @@ export class CombatHudController {
     const classes = ['kf-row'];
     if (ev.hs) classes.push('kf-hs');
     if (ev.ns) classes.push('kf-no-scope');
+    // The own kills and deaths stand out in the short touch feed.
+    if (selfId != null && String(ev.killer) === String(selfId)) classes.push('kf-own-kill');
+    if (selfId != null && String(ev.victim) === String(selfId)) classes.push('kf-own-death');
     const row = el('div', classes.join(' '));
     const killer = el('b', '', row);
     killer.textContent = this.nameFor(ev.killer);
@@ -212,7 +230,11 @@ export class CombatHudController {
     el('span', 'kf-weapon-name', weapon).textContent = ev.attacker != null ? 'DESTROYED' : 'WRECKED';
     el('span', 'kf-vehicle-type', row).textContent = typeLabel;
     const crew = Math.max(0, Number(ev.crewKilled) | 0);
-    if (crew > 0) el('em', 'kf-marker', row).textContent = `+${crew} CREW`;
+    if (crew > 0) {
+      const marker = el('em', 'kf-marker', row);
+      marker.textContent = `+${crew} CREW`;
+      marker.setAttribute('data-compact', `+${crew}`); // touch rows show the short form (styles/touch-controls.css)
+    }
     row.setAttribute('role', 'status');
     this._appendFeedRow(row);
   }
@@ -318,24 +340,36 @@ export class CombatHudController {
 
   /* -------------------------------------------- own damage / death state */
 
+  /** A blade toward one damage source (damage-direction.js); the dead view shows none. */
+  showDamageDirection(source, getPose) {
+    if (this._disposed || this.dead) return false;
+    return this._damageDirection.add(source, getPose);
+  }
+
   setPainImpulse(value) {
     if (this._disposed) return;
     const detail = value && typeof value === 'object' ? value : null;
     const raw = detail ? (detail.intensity ?? detail.value ?? detail.damage ?? 0) : value;
     const intensity = clamp01(raw);
     if (intensity === 0) {
-      this.clearOwnDamage();
+      // The scalar 0 resets (respawn, teardown); a hit that did nothing keeps what is on screen.
+      if (!detail) this.clearOwnDamage();
       return;
     }
 
     let x = detail ? Number(detail.x) : NaN;
     let y = detail ? Number(detail.y) : NaN;
+    // Damage without a source (fire, falls, water) must not point anywhere.
+    const undirected = !!detail?.undirected;
     if (detail && Number.isFinite(Number(detail.angleDeg))) {
       const angle = Number(detail.angleDeg) * Math.PI / 180;
       x = Math.sin(angle);
       y = -Math.cos(angle);
     }
-    if (!Number.isFinite(x) || !Number.isFinite(y) || Math.hypot(x, y) < 0.001) {
+    if (undirected) {
+      x = 0;
+      y = 0;
+    } else if (!Number.isFinite(x) || !Number.isFinite(y) || Math.hypot(x, y) < 0.001) {
       this.painDirectionSeed = (this.painDirectionSeed + 137.508) % 360;
       const angle = this.painDirectionSeed * Math.PI / 180;
       x = Math.cos(angle);
@@ -346,19 +380,50 @@ export class CombatHudController {
       y /= length;
     }
 
+    const flash = this.dom.flash;
+    // A fire tick between two rounds leaves the wound that is still showing where it points.
+    const keepDirection = undirected && (this.flashV > 0 || this.bloodV > 0)
+      && !flash?.classList.contains('vb-pain-undirected');
     this.flashV = Math.max(this.flashV, intensity);
     this.painImpulse = Math.max(this.painImpulse, intensity);
-    const flash = this.dom.flash;
-    if (flash) {
-      flash.style.setProperty('--pain-x', `${(50 + x * 48).toFixed(2)}%`);
-      flash.style.setProperty('--pain-y', `${(50 + y * 48).toFixed(2)}%`);
+    if (!keepDirection) flash?.classList.toggle('vb-pain-undirected', undirected);
+    if (flash && !undirected) {
+      // Hug the screen border: a diagonal hit lands near its corner, not inside it.
+      const reach = Math.max(Math.abs(x), Math.abs(y)) ** 0.8;
+      flash.style.setProperty('--pain-x', `${(50 + x / reach * 48).toFixed(2)}%`);
+      flash.style.setProperty('--pain-y', `${(50 + y / reach * 48).toFixed(2)}%`);
       flash.style.setProperty('--pain-rotation', `${(Math.atan2(y, x) * 180 / Math.PI).toFixed(2)}deg`);
-      flash.style.opacity = String(this.flashV);
     }
+    // Only wounds bleed: near misses and armor-absorbed hits stay a vignette.
+    if (!keepDirection && detail && Number(detail.wound) > 0) this._bleed(Number(detail.wound), !!detail.headshot, x);
+    this._paintOwnDamage();
     if (!this._isBuilt() || this.flashRAF) return;
 
     this._painLastAt = this._now();
     this.flashRAF = this._requestFrame(this._onPainFrame);
+  }
+
+  /** Blood on the attacker's side; hard hits and follow-up rounds also spatter the top corners. */
+  _bleed(healthDamage, headshot, side) {
+    const severity = clamp01(healthDamage / WOUND_FULL_DAMAGE + (headshot ? 0.35 : 0));
+    const fresh = this.bloodV <= 0;
+    const heavy = severity >= 0.55 || !fresh;
+    this.bloodV = Math.max(this.bloodV, 0.6 + 0.4 * severity);
+    const { flash, painSpatterLeft: left, painSpatterRight: right } = this.dom;
+    flash?.style.setProperty('--pain-scale', (0.85 + 0.25 * severity).toFixed(2));
+    flash?.style.setProperty('--pain-flip', this._random() < 0.5 ? '-1' : '1');
+    for (const [node, away] of [[left, side > 0.35], [right, side < -0.35]]) {
+      if (!node) continue;
+      if (fresh) node.style.opacity = '0';
+      if (heavy && !away) node.style.opacity = (0.55 + 0.45 * severity).toFixed(2);
+    }
+  }
+
+  _paintOwnDamage() {
+    const { flash, painEdge, painBlood } = this.dom;
+    if (flash) flash.style.opacity = this.flashV > 0 || this.bloodV > 0 ? '1' : '0';
+    if (painEdge) painEdge.style.opacity = Math.min(1, this.flashV).toFixed(3);
+    if (painBlood) painBlood.style.opacity = bloodOpacity(this.bloodV).toFixed(3);
   }
 
   _stepPain() {
@@ -367,28 +432,30 @@ export class CombatHudController {
     this._painLastAt = now;
     this.flashV = Math.max(0, this.flashV * Math.exp(-dt * 6.5) - dt * 0.22);
     this.painImpulse = Math.max(0, this.painImpulse * Math.exp(-dt * 4.8) - dt * 0.1);
-    const flash = this.dom.flash;
-    if (flash) flash.style.opacity = Math.min(1, this.flashV).toFixed(3);
+    this.bloodV = Math.max(0, this.bloodV - dt * BLOOD_FADE_PER_S);
     this._stress();
-    if (this.flashV <= 0.001 && this.painImpulse <= 0.001) {
+    if (this.flashV <= 0.001 && this.painImpulse <= 0.001 && this.bloodV <= 0.001) {
       this.flashV = 0;
       this.painImpulse = 0;
-      if (flash) flash.style.opacity = '0';
+      this.bloodV = 0;
+      this._paintOwnDamage();
       this.flashRAF = 0;
       return;
     }
+    this._paintOwnDamage();
     this.flashRAF = this._requestFrame(this._onPainFrame);
   }
 
   clearOwnDamage() {
     this.flashV = 0;
     this.painImpulse = 0;
+    this.bloodV = 0;
     if (this.flashRAF) {
       this._cancelFrame(this.flashRAF);
       this.flashRAF = 0;
     }
-    const flash = this.dom.flash;
-    if (flash) flash.style.opacity = '0';
+    this._damageDirection.clear();
+    this._paintOwnDamage();
     this._stress();
   }
 
@@ -459,6 +526,7 @@ export class CombatHudController {
     this.dead = false;
     this.flashV = 0;
     this.painImpulse = 0;
+    this.bloodV = 0;
     this.painDirectionSeed = 0;
     this._painLastAt = 0;
     this._disposed = false;
@@ -473,6 +541,7 @@ export class CombatHudController {
     this.flashV = 0;
     this.painImpulse = 0;
     this.painDirectionSeed = 0;
+    this._damageDirection.dispose();
     this._disposed = true;
 
     this.dom = this.matchDom = this.st = EMPTY;

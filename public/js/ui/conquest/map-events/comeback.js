@@ -25,6 +25,7 @@ import {
 } from '../../../../../shared/map-events/comeback.js';
 import { el } from '../../hud-support.js';
 import { svgIcon } from '../icons.js';
+import { hintDevice } from '../../../keybindings.js';
 
 export const COMEBACK_KIND_NAMES = Object.freeze({ bomber: 'BOMBER RUN', artillery: 'ARTILLERY' });
 const KIND_DETAIL = Object.freeze({
@@ -170,7 +171,10 @@ export class ComebackDesignator {
   get active() { return !!this.state && this.bigMap.open; }
 
   /** The map hint while designating (BigMap.setOrders defers to it). */
-  hint() { return this.hover?.refusal ? REFUSAL_TEXT[this.hover.refusal] : 'CLICK THE MAP TO MARK THE TARGET · ESC CANCELS'; }
+  hint() {
+    if (this.hover?.refusal) return REFUSAL_TEXT[this.hover.refusal];
+    return hintDevice() === 'touch' ? 'TAP THE MAP TO MARK THE TARGET' : 'CLICK THE MAP TO MARK THE TARGET · ESC CANCELS';
+  }
 
   /** Pointer over the map (world metres) or null. */
   hoverAt(x, z) {

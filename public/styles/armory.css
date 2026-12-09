@@ -83,7 +83,7 @@
 
 /* ---------- inspector ---------- */
 .vb-armory-inspector { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; overflow: auto; padding: 16px 20px 24px; border-left: 1px solid #3a4e5f; background: radial-gradient(ellipse at 30% 0, color-mix(in srgb, var(--item-color, #ffc568) 12%, transparent), transparent 55%), #0f1820; }
-.vb-armory-sheetbar { display: none; }
+.vb-armory-sheetbar, .vb-armory-sheet-title { display: none; }
 .vb-armory-stage { position: relative; display: grid; flex: none; aspect-ratio: 16 / 10; max-height: 300px; width: 100%; overflow: hidden; border: 1px solid color-mix(in srgb, var(--item-color, #ffc568) 35%, #26394a); background: radial-gradient(ellipse at center, #253746, transparent 72%), #0b141e; }
 .vb-armory-stage > * { grid-area: 1 / 1; min-width: 0; min-height: 0; }
 .vb-armory-stage-art { display: grid; place-items: center; width: 100%; height: 100%; }
@@ -91,7 +91,6 @@
 .vb-armory-stage-viewer, .vb-armory-stage-viewer .vb-model-viewer { width: 100%; height: 100%; }
 .vb-armory-stage .vb-model-stage canvas { touch-action: pan-y; }
 .vb-armory-weapon-art { width: 82%; max-height: 80%; object-fit: contain; filter: drop-shadow(0 10px 10px #0008); }
-.vb-armory-plate { color: #d8e3eb; font: 800 14px/1.2 var(--font-mono, monospace); letter-spacing: .14em; }
 .vb-armory-stage-note { align-self: end; justify-self: start; margin: 8px; padding: 4px 8px; background: #081119d9; color: #dce7ee; font: 700 11px/1.3 var(--font-mono, monospace); letter-spacing: .06em; pointer-events: none; }
 .vb-armory-stage-note:empty { display: none; }
 .vb-armory-kicker { margin: 6px 0 0; color: var(--item-color, var(--armory-gold)); font: 700 11px/1.4 var(--font-mono, monospace); letter-spacing: .12em; }
@@ -114,6 +113,12 @@
 .vb-career-status { min-height: 0; margin: 0; color: var(--career-accent, #ffb347); font-size: 13px; }
 .vb-career-status[data-tone=error] { color: #ff9a8a; }
 .vb-career-status:empty { display: none; }
+/* WEAPONS puts HANDLING and MASTERY above the status: pin it, or lock reasons and save results land below the fold.
+ * (The <=640 bottom bar already shows it.) */
+@media (min-width: 641px) {
+  .vb-armory[data-tab=weapons] .vb-armory-actions { position: sticky; bottom: -16px; z-index: 2; }
+  .vb-armory[data-tab=weapons] .vb-career-status:not(:empty) { padding: 10px 12px; border: 1px solid #3a4e5f; border-left: 3px solid currentColor; line-height: 1.4; background: #0b141e; box-shadow: 0 12px 0 8px #0f1820, 0 -10px 22px #000b; }
+}
 .vb-armory-secondary { display: grid; gap: 8px; }
 .vb-armory-auditions { display: flex; gap: 6px; }
 .vb-armory-audition { flex: 1; min-width: 0; }
@@ -225,7 +230,7 @@
 .vb-armory-earn-table { width: 100%; max-width: 520px; margin-top: 8px; border-collapse: collapse; }
 .vb-armory-earn-table th, .vb-armory-earn-table td { padding: 6px 0; border-bottom: 1px solid #243442; text-align: left; font-size: 13px; }
 .vb-armory-earn-table th { color: #d1dde6; font-weight: 500; }
-.vb-armory-earn-table td { text-align: right; font: 700 13px/1.3 var(--font-mono, monospace); color: var(--armory-gold); }
+.vb-armory-earn-table td { padding-left: 12px; text-align: right; white-space: nowrap; font: 700 13px/1.3 var(--font-mono, monospace); color: var(--armory-gold); }
 .vb-armory-earn-note { margin: 10px 0 0; color: var(--armory-muted); font-size: 12px; }
 .vb-armory-fairness { color: var(--armory-dim); font-size: 12px; }
 
@@ -245,15 +250,16 @@
 .vb-mastery-sort { display: flex; gap: 6px; }
 .vb-mastery-sort-button { min-height: 36px; margin: 0; padding: 8px 12px; border: 1px solid #415563; background: #141f29; color: #c9d6df; font: 800 11px/1.3 Arial, sans-serif; letter-spacing: .08em; cursor: pointer; }
 .vb-mastery-sort-button[aria-pressed=true] { border-color: #e6ae55; color: #17130e; background: #e9b664; }
-.vb-mastery-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.vb-mastery-card { position: relative; display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 12px; width: 100%; height: 100%; margin: 0; padding: 12px; border: 1px solid #2c3f50; background: var(--armory-panel); color: inherit; text-align: left; cursor: pointer; }
+.vb-mastery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); grid-auto-flow: row dense; gap: 10px; }
+.vb-mastery-ladder-row { grid-column: 1 / -1; min-width: 0; container: vb-ladder / inline-size; }
+.vb-mastery-card { position: relative; display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: 12px; width: 100%; height: 100%; margin: 0; padding: 12px; border: 1px solid #2c3f50; background: var(--armory-panel); color: inherit; text-align: left; cursor: pointer; scroll-margin-top: 12px; }
 .vb-mastery-card:hover { border-color: #6c8295; }
 .vb-mastery-card[aria-expanded=true] { border-color: var(--career-accent, #ffb347); background: var(--armory-raise); }
 .vb-mastery-card[data-new]::after { content: ''; position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--career-accent, #ffb347); }
 .vb-mastery-icon { width: 64px; height: 40px; object-fit: contain; }
-.vb-mastery-copy { display: grid; gap: 4px; min-width: 0; }
+.vb-mastery-copy { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .vb-mastery-name { overflow: hidden; font: 800 14px/1.25 Arial, sans-serif; text-overflow: ellipsis; white-space: nowrap; }
-.vb-mastery-pips { display: flex; gap: 4px; }
+.vb-mastery-pips { display: flex; flex-wrap: wrap; gap: 4px; }
 .vb-mastery-pip { display: grid; place-items: center; min-width: 26px; height: 20px; padding: 0 4px; border: 1px solid #4d6378; color: #b8c7d2; font: 800 11px/1 var(--font-mono, monospace); }
 .vb-mastery-pip[data-reached=true] { border-color: var(--tier-color); background: color-mix(in srgb, var(--tier-color) 26%, #10161d); color: #fff; }
 /* Generated tier badges (docs/design/armory-v2/icons): decoration beside the numeral. */
@@ -270,19 +276,42 @@
 :is(.vb-mastery-pip, .vb-bench-pip, .vb-mastery-tier)[data-tier=master] { --tier-icon: url('/assets/ui/armory/icons/tier-master.webp'); }
 .vb-mastery-score, .vb-mastery-next { color: var(--armory-muted); font: 600 11px/1.3 var(--font-mono, monospace); }
 .vb-mastery-next { color: #dbe5ec; }
-.vb-mastery-detail { padding: 16px; border: 1px solid #3a5064; background: #111b24; }
-.vb-mastery-ladder { display: grid; gap: 10px; margin-top: 12px !important; }
-.vb-mastery-tier { padding: 10px 12px; border-left: 3px solid #4d6378; background: #141f29; }
+.vb-mastery-detail { padding: 14px; scroll-margin-top: 8px; border: 1px solid #3a5064; border-top: 2px solid var(--career-accent, #ffb347); background: #111b24; box-shadow: inset 0 14px 22px -18px #000, 0 10px 24px #0006; }
+.vb-mastery-ladder { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 10px !important; }
+.vb-mastery-tier { position: relative; min-width: 0; padding: 10px 8px; border-left: 3px solid #4d6378; background: #141f29; }
 .vb-mastery-tier[data-reached=true] { border-left-color: var(--tier-color); }
 .vb-mastery-tier-head { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .vb-mastery-tier-head h4 { color: var(--tier-color); font: 800 13px/1.3 Arial, sans-serif; letter-spacing: .1em; }
 .vb-mastery-threshold { color: var(--armory-muted); font: 700 12px/1.3 var(--font-mono, monospace); }
-.vb-mastery-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.vb-mastery-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 8px; }
+.vb-mastery-ladder .vb-mastery-tile { grid-template-columns: 32px minmax(0, 1fr); align-content: start; gap: 6px 8px; padding: 8px 6px; overflow-wrap: anywhere; }
+.vb-mastery-ladder .vb-armory-art-thumb { width: 32px; height: 32px; }
+.vb-mastery-ladder .vb-armory-chip { gap: 3px; letter-spacing: 0; }
+.vb-mastery-ladder .vb-armory-chip > span { white-space: normal; }
 .vb-mastery-tile-name { font: 800 13px/1.25 Arial, sans-serif; }
 .vb-mastery-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
 .vb-mastery-stats > div { display: flex; flex-direction: column-reverse; padding: 8px 10px; background: #0f1820; }
 .vb-mastery-stats dt { color: var(--armory-dim); font: 700 11px/1.3 var(--font-mono, monospace); letter-spacing: .06em; }
 .vb-mastery-stats dd { margin: 0; font: 800 18px/1.2 Arial, sans-serif; }
+/* The ladder is a track (docs/design/design-fixes-2026-12/armory-4-mastery-layout): medals joined by a rail,
+ * two tiers a row where they fit, all four side by side on wide panels, a plain stack below that. */
+@container vb-ladder (min-width: 330px) {
+  .vb-mastery-ladder { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vb-mastery-tier { display: flex; flex-direction: column; border-left: 0; border-top: 3px solid #4d6378; }
+  .vb-mastery-tier[data-reached=true] { border-top-color: var(--tier-color); }
+  .vb-mastery-tier-head { flex-direction: column; gap: 2px; }
+  .vb-mastery-tier[data-tier] .vb-mastery-tier-head h4 { flex-direction: column; align-items: flex-start; gap: 6px; font-size: 12px; letter-spacing: .05em; }
+  .vb-mastery-tier[data-tier] .vb-mastery-tier-head h4::before { width: 32px; height: 32px; }
+  .vb-mastery-tier:nth-child(odd)::after { content: ''; position: absolute; z-index: 1; top: 24px; left: 44px; right: -12px; height: 4px; background: linear-gradient(90deg, var(--career-accent, #ffb347) calc(var(--rail, 0) * 100%), #34485a 0); box-shadow: 0 1px 2px #000a; pointer-events: none; }
+}
+@container vb-ladder (min-width: 660px) {
+  .vb-mastery-ladder { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .vb-mastery-tier:nth-child(even):not(:last-child)::after { content: ''; position: absolute; z-index: 1; top: 24px; left: 44px; right: -12px; height: 4px; background: linear-gradient(90deg, var(--career-accent, #ffb347) calc(var(--rail, 0) * 100%), #34485a 0); box-shadow: 0 1px 2px #000a; pointer-events: none; }
+  .vb-mastery-detail:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
+  .vb-mastery-detail > :is(h3, .vb-mastery-ladder) { grid-column: 1 / -1; }
+  .vb-mastery-detail > .vb-mastery-stats { margin: 8px 0 0; gap: 8px; }
+  .vb-mastery-detail > .vb-btn { align-self: stretch; margin: 8px 0 0; }
+}
 
 /* ---------- main menu: nav badge and career card ---------- */
 #career-open { position: relative; gap: 6px; }
@@ -300,6 +329,10 @@
 .vb-career-menu-link { align-self: end; padding-bottom: 4px; color: #e1c392; font: 800 11px/1.5 Arial, sans-serif; white-space: nowrap; }
 
 /* ---------- 641-1099 ---------- */
+/* Four arsenal tiles abreast spill their words just above 1100px: two by two until there is room. */
+@media (max-width: 1199px) {
+  .vb-arsenal-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 1099px) {
   .vb-armory-brand { display: none; }
   .vb-armory-header { gap: 12px; padding: 0 14px; }
@@ -312,8 +345,6 @@
   .vb-armory-panel { padding: 16px 16px 28px; }
   .vb-armory-goal-list { grid-template-columns: minmax(0, 1fr); }
   .vb-tree { grid-template-columns: minmax(0, 1fr); }
-  .vb-mastery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .vb-arsenal-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .vb-armory-record { gap: 2px 12px; }
   .vb-armory-record dd { font-size: 14px; }
   .vb-armory-cue { grid-template-columns: minmax(60px, 1fr) 56px 76px; }
@@ -353,28 +384,59 @@
   .vb-armory-panel { padding: 14px 16px 24px; }
   .vb-armory-panel-loadout { overflow: auto; }
   /* Inspector: a 64px bar that opens into a bottom sheet. */
-  .vb-armory-inspector { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; grid-template-areas: 'thumb name action toggle' 'thumb state status status'; align-items: center; gap: 2px 10px; min-height: 64px; max-height: 96px; overflow: hidden; padding: 8px 16px; border-left: 0; border-top: 1px solid #52616c; background: #0d151c; }
+  .vb-armory-inspector { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto auto; grid-template-areas: 'thumb name action toggle' 'thumb state action toggle' 'status status status status'; align-items: center; gap: 2px 10px; min-height: 64px; max-height: 112px; overflow: hidden; padding: 8px 16px; border-left: 0; border-top: 1px solid #52616c; background: #0d151c; }
   .vb-armory-sheetbar, .vb-armory-actions { display: contents; }
-  .vb-armory-sheet-thumb { grid-area: thumb; }
+  .vb-armory-sheet-thumb { grid-area: thumb; display: grid; place-items: center; width: 56px; height: 46px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--item-color, #ffc568) 38%, #2c3f50); background: radial-gradient(ellipse 90% 100% at 50% 0, #3d5468, #111a23 85%); }
+  .vb-armory-sheet-thumb .vb-armory-art { background: transparent; }
+  /* Skin renders are tight cut-outs: they fill the small tile, the operator as a bust. */
+  .vb-armory-sheet-thumb:has(.vb-cosmetic-render) :is(.vb-armory-art, .vb-cosmetic-reward-art) { width: 100%; height: 100%; max-height: none; aspect-ratio: auto; }
+  .vb-armory-sheet-weapon { width: 100%; height: 100%; min-height: 0; padding: 2px; object-fit: contain; filter: brightness(var(--vb-art-light, 1.2)) drop-shadow(0 3px 2px #000b); }
   .vb-armory-sheet-toggle { grid-area: toggle; min-height: 44px; margin: 0; padding: 0 10px; border: 1px solid #4a5f71; background: #141f29; color: #dce6ee; font: 800 11px/1 Arial, sans-serif; letter-spacing: .06em; }
-  .vb-armory-inspector > .vb-armory-name { grid-area: name; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
-  .vb-armory-inspector > .vb-armory-state { grid-area: state; min-width: 0; margin: 0; overflow: hidden; font-size: 11px; white-space: nowrap; }
+  /* Long names take a second line before they are cut; the status line has the whole width below. */
+  .vb-armory-inspector > .vb-armory-name { grid-area: name; align-self: end; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 15px; line-height: 1.15; }
+  .vb-armory-inspector > .vb-armory-state { grid-area: state; align-self: start; min-width: 0; margin: 0; overflow: hidden; font-size: 11px; white-space: nowrap; }
+  .vb-armory-inspector:has(> .vb-armory-state:empty) > .vb-armory-name { grid-row: 1 / span 2; align-self: center; }
   .vb-armory-state > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .vb-armory-inspector:not([data-sheet=open]) > .vb-armory-state[data-short] > .vb-armory-state-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .vb-armory-inspector:not([data-sheet=open]) > .vb-armory-state[data-short] > .vb-armory-state-short { display: inline; }
   .vb-armory .vb-armory-action { grid-area: action; width: auto; min-width: 88px; padding-inline: 10px; }
-  .vb-armory-inspector .vb-career-status { grid-area: status; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+  .vb-armory-inspector .vb-career-status { grid-area: status; min-width: 0; overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
   .vb-armory-inspector:not([data-sheet=open]) .vb-armory-action:disabled { display: none; }
   .vb-armory-inspector:not([data-sheet=open]) > :is(.vb-armory-stage, .vb-armory-kicker, .vb-armory-audience, .vb-armory-detail, .vb-armory-reqs, .vb-armory-extra, .vb-armory-secondary) { display: none; }
-  .vb-armory-inspector[data-sheet=open] { position: absolute; inset: auto 0 0; z-index: 5; display: flex; align-items: stretch; max-height: 72dvh; overflow: auto; padding: 12px 16px 20px; box-shadow: 0 -16px 32px #000a; }
-  .vb-armory-inspector[data-sheet=open] .vb-armory-sheetbar { position: sticky; top: -12px; z-index: 1; display: flex; flex: none; justify-content: flex-end; margin: -12px -16px 0; padding: 8px 16px; background: #0d151c; }
-  .vb-armory-inspector[data-sheet=open] .vb-armory-sheet-thumb { display: none; }
-  .vb-armory-inspector[data-sheet=open] .vb-armory-actions { display: grid; }
-  .vb-armory-inspector[data-sheet=open] :is(.vb-armory-action, .vb-career-status, .vb-armory-name, .vb-armory-state) { grid-area: auto; }
+  /* The page behind the open sheet recedes, so the cut-off rows above it do not read as sheet text. */
+  .vb-armory-body:has(> .vb-armory-inspector[data-sheet=open]) > .vb-armory-panel { opacity: .22; }
+  /* Open sheet: sticky header, lit stage with its controls, details, action pinned below.
+     Every row keeps its own height (flex: none) so the sheet scrolls instead of squashing text. */
+  .vb-armory-inspector[data-sheet=open] { position: absolute; inset: auto 0 0; z-index: 5; display: flex; align-items: stretch; gap: 10px; max-height: min(80dvh, calc(100% - 12px)); overflow: auto; overscroll-behavior: contain; padding: 0 16px; border-top: 2px solid color-mix(in srgb, var(--item-color, #ffc568) 70%, #2c3f50); box-shadow: 0 -18px 36px #000c; }
+  .vb-armory-inspector[data-sheet=open] > * { flex: none; }
+  .vb-armory-inspector[data-sheet=open] .vb-armory-sheetbar { position: sticky; top: 0; z-index: 3; order: -3; display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 12px; margin: 0 -16px -10px; padding: 10px 16px; border-bottom: 1px solid #2c3f50; background: linear-gradient(180deg, #17232e, #0e171f); box-shadow: 0 8px 14px -8px #000d; }
+  .vb-armory-inspector[data-sheet=open] .vb-armory-sheet-thumb { grid-area: auto; height: 52px; }
+  .vb-armory-inspector[data-sheet=open] .vb-armory-sheet-title { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+  .vb-armory-sheet-kicker { color: var(--item-color, var(--armory-gold)); font: 700 11px/1.35 var(--font-mono, monospace); letter-spacing: .1em; }
+  .vb-armory-sheet-name { color: #fff; font: 800 20px/1.12 Arial, sans-serif; letter-spacing: .04em; }
+  .vb-armory-inspector[data-sheet=open] .vb-armory-sheet-toggle { grid-area: auto; }
+  .vb-armory-inspector[data-sheet=open] > :is(.vb-armory-kicker, .vb-armory-name) { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+  .vb-armory-inspector[data-sheet=open] .vb-armory-stage { order: -2; width: auto; height: 236px; max-height: none; aspect-ratio: auto; margin: 0 -16px; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--item-color, #ffc568) 28%, #26394a); background: radial-gradient(ellipse 52% 78% at 50% -8%, #cfe4ff2b, transparent 72%), radial-gradient(ellipse 62% 20% at 50% 91%, #6f879b40, transparent 72%), radial-gradient(ellipse 80% 90% at 50% 48%, color-mix(in srgb, var(--item-color, #ffc568) 9%, #223443), #090f15 82%); box-shadow: inset 0 -26px 30px -18px #000c; }
+  /* Flat artwork needs less room than a model, so more of the details show above the action. */
+  .vb-armory-inspector[data-sheet=open] .vb-armory-stage:not([data-kind=characterSkin], [data-kind=weaponSkin], [data-kind=weapon], [data-kind=attachment]) { height: 196px; }
+  .vb-armory-inspector[data-sheet=open] .vb-armory-stage .vb-plate-icon { width: 84px; }
+  .vb-armory-inspector[data-sheet=open] .vb-model-viewer, .vb-armory-inspector[data-sheet=open] .vb-model-stage { background: transparent; }
+  .vb-armory-inspector[data-sheet=open] .vb-model-hint { padding: 12px 8px 5px; background: linear-gradient(0deg, #070c11cc 40%, #070c1100); text-align: center; }
+  .vb-armory-inspector[data-sheet=open] .vb-armory-secondary { order: -1; gap: 6px; }
+  .vb-armory-inspector[data-sheet=open] .vb-armory-secondary:not(:has(> :not([hidden], :empty))) { display: none; }
+  .vb-armory-inspector[data-sheet=open] .vb-armory-auditions > * { flex: 1 1 auto; padding-inline: 4px; white-space: nowrap; }
+  .vb-armory-inspector[data-sheet=open] .vb-model-toolbar { flex-wrap: nowrap; padding: 0; border: 0; background: transparent; }
+  .vb-armory-inspector[data-sheet=open] .vb-model-label { display: none; }
+  .vb-armory-inspector[data-sheet=open] .vb-model-toolbar .vb-model-control:not([data-viewer-action^=zoom]) { flex: 1 1 auto; }
+  .vb-armory-inspector[data-sheet=open] > .vb-armory-state { min-width: 0; margin: 0; font-size: 12px; white-space: normal; overflow: visible; }
+  .vb-armory-inspector[data-sheet=open] > .vb-armory-state:empty { display: none; }
+  .vb-armory-inspector[data-sheet=open] .vb-armory-actions { position: sticky; bottom: 0; z-index: 3; order: 1; display: grid; gap: 6px; margin: 0 -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid #2c3f50; background: #0e171f; box-shadow: 0 -8px 14px -8px #000d; }
+  .vb-armory-inspector[data-sheet=open] :is(.vb-armory-action, .vb-career-status) { grid-area: auto; }
   .vb-armory .vb-armory-inspector[data-sheet=open] .vb-armory-action { width: 100%; }
-  .vb-armory-inspector[data-sheet=open] .vb-armory-stage { height: 220px; max-height: 220px; aspect-ratio: auto; }
-  .vb-armory-inspector[data-sheet=open] > .vb-armory-name { font-size: 24px; white-space: normal; }
   .vb-armory-inspector[data-sheet=open] .vb-career-status { white-space: normal; }
+  /* Weapon setups have no action button: without a status the footer would be an empty strip. */
+  .vb-armory-inspector[data-sheet=open] .vb-armory-actions:has(> .vb-armory-action[hidden]):has(> .vb-career-status:empty) { display: none; }
+  .vb-armory-inspector[data-sheet=open]:has(.vb-armory-action[hidden]):has(.vb-career-status:empty)::after { content: ''; flex: none; height: 6px; }
   /* LOADOUT: slot list, then a pushed options view. */
   .vb-armory-loadout { display: block; height: auto; }
   .vb-armory-slots { padding: 0; border: 0; background: transparent; overflow: visible; }
@@ -392,7 +454,7 @@
   .vb-tree-filter { flex-basis: 40%; }
   .vb-tree-node { min-height: 52px; }
   .vb-journey-chip { min-height: 44px; }
-  .vb-arsenal-list, .vb-mastery-grid { grid-template-columns: minmax(0, 1fr); }
+  .vb-arsenal-list { grid-template-columns: minmax(0, 1fr); }
   .vb-mastery-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .vb-mastery-tiles { grid-template-columns: minmax(0, 1fr); }
   .vb-armory .vb-btn { min-height: 44px; }
@@ -400,6 +462,25 @@
   #menu .vb-career-menu-preview { gap: 10px; padding-right: 12px; }
 }
 
+/* Narrow phones: an EQUIP button beside the name leaves little width, so the closed bar tightens up. */
+@media (max-width: 380px) {
+  .vb-armory-inspector:not([data-sheet=open]) { column-gap: 8px; padding-inline: 12px; }
+  .vb-armory-inspector:not([data-sheet=open]) > .vb-armory-name { font-size: 14px; letter-spacing: 0; }
+  .vb-armory .vb-armory-inspector:not([data-sheet=open]) .vb-armory-action { min-width: 72px; padding-inline: 8px; }
+}
+/* Phone landscape keeps the side inspector: a shorter stage, with name and unlock state directly under it. */
+@media (min-width: 641px) and (max-height: 500px) {
+  .vb-armory-inspector { gap: 6px; padding: 10px 14px 16px; }
+  .vb-armory-inspector .vb-armory-stage { height: 136px; aspect-ratio: auto; }
+  .vb-armory-inspector .vb-armory-stage .vb-model-stage { min-height: 0; }
+  .vb-armory-inspector .vb-armory-stage .vb-model-hint { padding: 8px 4px 3px; font-size: 9px; letter-spacing: 0; text-align: center; }
+  .vb-armory-inspector .vb-armory-stage .vb-nameplate-mock { width: 96%; gap: 6px; padding-inline: 7px; }
+  .vb-armory-inspector .vb-armory-stage .vb-nameplate-mock-name { font-size: 12px; letter-spacing: 0; }
+  .vb-armory-inspector > .vb-armory-stage { order: -4; }
+  .vb-armory-inspector > .vb-armory-kicker { order: -3; }
+  .vb-armory-inspector > .vb-armory-name { order: -2; margin: 0; font-size: 19px; }
+  .vb-armory-inspector > .vb-armory-state { order: -1; margin: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   .vb-armory *, .vb-career-menu-preview { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }

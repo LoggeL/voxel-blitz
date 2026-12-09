@@ -16,15 +16,18 @@ export const POST_PROCESS_PROFILE = Object.freeze({
   lowMemoryThresholdGb: 4,
 });
 
-/** Neutral grade: the look the arenas were tuned against before per-map grades. */
+/**
+ * Base grade under every per-map grade: natural saturation, a little mid
+ * contrast, warm sunlit highlights against cool sky-filled shade.
+ */
 export const DEFAULT_GRADE = Object.freeze({
   exposure: 1,
-  saturation: 1.055,
-  contrast: 1,
+  saturation: 0.97,
+  contrast: 1.06,
   // Baked shadows made dark tones common; a strong cool lift would turn every
   // room teal, so shadows only lean faintly blue.
-  shadowTint: Object.freeze([-0.003, 0.002, 0.007]),
-  highlightTint: Object.freeze([0.014, 0.006, -0.004]),
+  shadowTint: Object.freeze([-0.005, 0.001, 0.01]),
+  highlightTint: Object.freeze([0.018, 0.007, -0.008]),
 });
 
 /** Bloom starts above the brightest lit albedo, so only emitters and the sun glow. */
@@ -39,14 +42,18 @@ export const BLOOM_STRENGTH = 0.085;
 export const ADAPTATION = Object.freeze({ key: 0.2, maxBoost: 1.75, brightenPerSecond: 1.6, darkenPerSecond: 3.2 });
 
 /**
- * Screen-space ambient occlusion (Ultra): a half-resolution pass over the
- * scene depth, depth-aware blurred, multiplied into the scene colour before
- * the highlight shoulder. The viewmodel's depth range (nearer than `near`)
- * never darkens, and distant pixels fade out before fog would reveal noise.
+ * Screen-space ambient occlusion (High/Ultra): a pass over the scene depth at
+ * half resolution (at most `maxHeight` rows, so 1440p and above cost no more
+ * than 1200p), depth-aware blurred, multiplied into the scene colour before the
+ * highlight shoulder. Occlusion below `floor` is ignored: open ground and the
+ * many small parts of an operator stay at full value, only real creases and
+ * contacts darken (by up to `strength`). The viewmodel's depth range (nearer
+ * than `near`) never darkens, and distant pixels fade out before fog would
+ * reveal noise.
  */
 export const SSAO = Object.freeze({
-  samples: 10, radius: 0.6, intensity: 4.2, bias: 0.15, strength: 0.55,
-  near: 0.3, fadeStart: 45, fadeEnd: 90,
+  samples: 10, radius: 0.9, intensity: 3.8, bias: 0.12, strength: 0.82, floor: 0.08,
+  maxHeight: 600, near: 0.3, fadeStart: 45, fadeEnd: 90,
 });
 
 const VERTEX_SHADER = /* glsl */ `
@@ -112,13 +119,22 @@ float sceneExposure() {
 #endif
 }
 
+#ifdef USE_SSAO
+// This pixel's occlusion, read once in main(): the blurred buffer is far softer
+// than the one-texel offsets of the sharpening taps, which share it.
+float pixelOcclusion = 0.0;
+#endif
+
 vec3 sceneRaw(vec2 uv) {
-  vec3 c = texture2D(sceneTexture, uv).rgb;
+  vec4 scene = texture2D(sceneTexture, uv);
+  vec3 c = scene.rgb;
 #ifdef USE_SSAO
   // Occlusion is an ambient term: sunlit texels keep more of their value
-  // than the shade, so creases deepen without greying lit walls.
+  // than the shade, so creases deepen without greying lit walls. Alpha is the
+  // share of the depth's surface that shows through: below 1 only under water,
+  // whose occlusion would belong to the pool floor (fluid-material.js).
   float lit = smoothstep(0.35, 1.1, dot(c, vec3(0.2126, 0.7152, 0.0722)));
-  c *= mix(1.0, texture2D(ssaoTexture, uv).r, ssaoStrength * (1.0 - 0.45 * lit));
+  c *= 1.0 - pixelOcclusion * clamp(scene.a, 0.0, 1.0) * (1.0 - 0.45 * lit);
 #endif
   return c;
 }
@@ -173,6 +189,9 @@ void main() {
   vignetteUv.x *= min(resolution.x / max(resolution.y, 1.0), 1.75) * 0.72;
   float edge = smoothstep(0.55, 1.34, length(vignetteUv));
 
+#ifdef USE_SSAO
+  pixelOcclusion = max(1.0 - texture2D(ssaoTexture, vUv).r - SSAO_FLOOR, 0.0) / (1.0 - SSAO_FLOOR) * ssaoStrength;
+#endif
 #ifdef USE_FXAA
   vec3 base = fxaa(vUv, texel);
 #else
@@ -203,10 +222,13 @@ void main() {
   // Every term therefore scales with the value itself: absolute offsets there
   // would clip grout to black or paint it with the tint colour.
   // Contrast pivots on mid grey in a perceptual (sqrt) space; its toe fades the
-  // curve out towards black, so no contrast setting can crush or lift black.
+  // curve out towards black and its shoulder towards white, so no contrast
+  // setting can crush or lift black, or clip clouds and sunlit walls to white.
   vec3 perceptual = sqrt(max(color, vec3(0.0)));
   const float gradePivot = 0.4242641; // sqrt(0.18)
-  perceptual += (perceptual - gradePivot) * (gradeContrast - 1.0) * min(perceptual / gradePivot, vec3(1.0));
+  vec3 toe = min(perceptual / gradePivot, vec3(1.0));
+  vec3 shoulder = clamp((1.0 - perceptual) / (1.0 - gradePivot), vec3(0.0), vec3(1.0));
+  perceptual += (perceptual - gradePivot) * (gradeContrast - 1.0) * toe * shoulder;
   color = min(perceptual * perceptual, vec3(1.0));
   luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
 
@@ -342,8 +364,9 @@ vec3 viewAt(vec2 uv, float depth) {
 vec3 viewAt(vec2 uv) { return viewAt(uv, texture2D(sceneDepth, uv).x); }
 
 void main() {
-  // A half-resolution centre falls exactly between two depth texels; snap to
-  // one so the centre and its neighbours are distinct, consistent texels.
+  // A reduced-resolution centre falls between depth texels (exactly between two
+  // at half); snap to one so the centre and its neighbours are distinct,
+  // consistent texels.
   vec2 uv = (floor(vUv / depthTexel - 0.25) + 0.5) * depthTexel;
   float depth = texture2D(sceneDepth, uv).x;
   vec3 p = viewAt(uv, depth);
@@ -606,6 +629,7 @@ export class CombatPostProcess {
     this.occlusion = this.ssao ? this._createSsao() : null;
     if (this.occlusion) {
       this.material.defines.USE_SSAO = '';
+      this.material.defines.SSAO_FLOOR = SSAO.floor.toFixed(3);
       this.uniforms.ssaoTexture.value = this.occlusion.blurred.texture;
     }
     if (this.bloomLevels) this.material.defines.USE_BLOOM = '';
@@ -769,7 +793,8 @@ export class CombatPostProcess {
       this.uniforms.resolution.value.set(next.width, next.height);
       if (this.occlusion) {
         const o = this.occlusion;
-        const hw = Math.max(1, next.width >> 1), hh = Math.max(1, next.height >> 1);
+        const scale = Math.min(0.5, SSAO.maxHeight / next.height);
+        const hw = Math.max(1, Math.floor(next.width * scale)), hh = Math.max(1, Math.floor(next.height * scale));
         o.raw.setSize(hw, hh);
         o.blurred.setSize(hw, hh);
         o.pass.uniforms.depthTexel.value.set(1 / next.width, 1 / next.height);

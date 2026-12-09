@@ -94,6 +94,8 @@ export const DAM_TUNING = Object.freeze({
   breakthrough: Object.freeze({ flag: 'C' }),
   bots: Object.freeze({
     plantPriority: 6, plantSquad: 1, escortSquad: 1, guardRadius: 7,
+    /** The planter gets an escort only while its team knows an enemy this near the charge, and only a bot already this near (m). */
+    escortAlertM: 40,
     defusePriority: 9, defuseSquad: 1, shootPriority: 4,
     /** Crossing denial (metres of road per enemy hull minus per own hull) that makes the breach worth it, or the defuse. */
     value: Object.freeze({ plant: 100, defuse: -100, cacheMs: 10000, capM: 600 }),

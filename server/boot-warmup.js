@@ -38,6 +38,8 @@ export function prepareBattlefield(id, { structural = true } = {}) {
   const world = createMapState(id);
   world.serializeWorld();
   world.mapFrame();
+  // The template's smooth ground field (~150 ms), shared by every room of the map.
+  world.groundField();
   surfaceNavigation(world);
   roadGraph({ mapMeta });
   // Cover, overwatch and armour sets of every flag (~10 ms per flag here, built

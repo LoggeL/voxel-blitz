@@ -43,6 +43,25 @@ function shadowed(ctx, draw) {
   draw();
 }
 
+/**
+ * The width left free between the side panels over the rows `top`..`bottom`:
+ * on phones the thumb columns (MAP / SPOT / COMMS / VIEW, FLARES / DOWN /
+ * SEAT / UP, or the left-handed mirror), on desktop the vehicle card. Rects
+ * near the middle do not narrow it.
+ */
+function freeBand(rects, width, top, bottom) {
+  let left = 0, right = width;
+  for (const b of rects) {
+    if (b.bottom <= top || b.top >= bottom) continue;
+    if (b.right < width * 0.4) left = Math.max(left, b.right);
+    else if (b.left > width * 0.6) right = Math.min(right, b.left);
+  }
+  return { left, right };
+}
+
+/** Desktop pilot tapes: the closest they come to the aim to pass beside the vehicle card, and the highest they move above it. */
+const TAPES_MIN_GAP = 150, TAPES_MIN_TOP = 105;
+
 export class Reticles {
   constructor(parent) {
     this.canvas = el('canvas', 'cq-reticles', parent);
@@ -55,6 +74,8 @@ export class Reticles {
     this.hullBox = null;
     /** Screen rects of the tank driver's periscope instruments ({ bar, tape }) after the last draw, else null. */
     this.driverBoxes = null;
+    /** Screen rects of the pilot tapes ({ speed, altitude, throttle }) after the last draw, else null. */
+    this.flightBoxes = null;
   }
 
   _resize(width, height) {
@@ -71,6 +92,7 @@ export class Reticles {
     this.reserved = [];
     this.hullBox = null;
     this.driverBoxes = null;
+    this.flightBoxes = null;
     if (this._blank || !this.context) return;
     this.context.setTransform(1, 0, 0, 1, 0, 0);
     this.context.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -79,11 +101,19 @@ export class Reticles {
 
   /**
    * `touch` lays the gimbal box out for phones (beside the crosshair in
-   * landscape, above the tap-to-exit prompt in portrait). After a draw,
+   * landscape, above the tap-to-exit prompt in portrait); `mirrored` (the
+   * left-handed phone-landscape layout, whose MAP column and minimap stand
+   * right of the crosshair) puts it on the left. `keepClear` are the
+   * screen rects the pilot tapes stay between (touch buttons, or the desktop
+   * vehicle card). After a draw,
    * `reserved` lists the screen rects of the fixed instruments (gimbal box,
    * jet tapes) that edge-clamped flag markers keep clear of.
    */
-  draw(model, locker, width, height, { touch = false } = {}) {
+  draw(model, locker, width, height, { touch = false, mirrored = false, keepClear = [], card = null } = {}) {
+    this._mirrored = mirrored;
+    this._keepClear = keepClear;
+    this._card = card;
+    this.flightBoxes = null;
     this.reserved = [];
     this.hullBox = null;
     this.driverBoxes = null;
@@ -100,7 +130,7 @@ export class Reticles {
     this._blank = false;
     if (model) {
       // Pilot instruments first, so projected symbology stays on top.
-      if (model.flight) this._instruments(ctx, model.flight, width, height);
+      if (model.flight) this._instruments(ctx, model.flight, width, height, card);
       switch (model.kind) {
         case 'tank': if (model.periscope) this._periscope(ctx, model, width, height, touch); else this._tank(ctx, model); break;
         case 'pods': this._pods(ctx, model); break;
@@ -576,8 +606,13 @@ export class Reticles {
     } else {
       // Phones: one compact console in the vehicle card's slot (top right):
       // a heading header (portrait), speed | turret, the armament chips with
-      // the load or heat bar, and the hull / smoke / crew line.
-      const pw = Math.min(204, width * 0.52), head = landscape ? 0 : 16, rowA = 56, rowB = 48, rowC = 36;
+      // the load or heat bar, and the hull / smoke / crew line. At the full 148 px
+      // it would cover MAP, SEAT or the left-handed minimap on screens up to
+      // 372 px high: those take shorter rows, ending at 116 px. 375 px phones keep the full rows and only
+      // trim the last one (ending at 145 px). Up to 376 px the console also keeps right of the ticket bar.
+      const short = landscape && height <= 372, snug = landscape && height <= 376;
+      const pw = snug ? Math.max(140, Math.min(204, width / 2 - 148)) : Math.min(204, width * 0.52);
+      const head = landscape ? 0 : 16, rowA = short ? 44 : 56, rowB = short ? 38 : 48, rowC = short ? 26 : snug ? 33 : 36;
       const ph = head + rowA + rowB + rowC;
       const px = width - 12 - pw, py = landscape ? 8 : 64;
       panel(px, py, pw, ph);
@@ -590,11 +625,11 @@ export class Reticles {
       }
       const half = pw / 2;
       frame(px + 3, y + 2, half - 4, rowA - 3); frame(px + half + 1, y + 2, half - 4, rowA - 3);
-      text(String(d.speedKmh), px + half / 2, y + 24, PHOS, 22, 'center', 800);
-      text('KM/H', px + half / 2, y + 33, PHOS_PALE, 8, 'center');
-      gears(px + half / 2, y + rowA - 17, 14, 12, 3, 10);
-      this._phosphorTank(ctx, px + half + half / 2, y + rowA / 2 - 5, 0.42, d.turret, d.gear === 'D' ? 1 : d.gear === 'R' ? -1 : 0);
-      text(gunText, px + half + half / 2, y + rowA - 5, PHOS, 10, 'center', 800);
+      text(String(d.speedKmh), px + half / 2, y + (short ? 19 : 24), PHOS, short ? 18 : 22, 'center', 800);
+      text('KM/H', px + half / 2, y + (short ? 27 : 33), PHOS_PALE, 8, 'center');
+      gears(px + half / 2, y + rowA - (short ? 15 : 17), 14, short ? 11 : 12, 3, short ? 9 : 10);
+      this._phosphorTank(ctx, px + half + half / 2, y + rowA / 2 - (short ? 4 : 5), short ? 0.32 : 0.42, d.turret, d.gear === 'D' ? 1 : d.gear === 'R' ? -1 : 0);
+      text(gunText, px + half + half / 2, y + rowA - (short ? 4 : 5), PHOS, short ? 9 : 10, 'center', 800);
       y += rowA;
       // Armament chips (the selected one lit) and the load or heat of the selected weapon.
       const n = Math.max(1, d.weapons.length), chipW = (pw - 16 - (n - 1) * 4) / n;
@@ -611,20 +646,26 @@ export class Reticles {
       if (selected) {
         const heat = selected.kind === 'hitscan';
         const fill = heat ? selected.heat : gunFill, tone = heat ? (selected.overheated ? RED : PHOS) : gunTone;
-        bar(px + 8, y + 24, pw - 70, 6, fill, tone, 10);
-        text(heat ? `${Math.round(selected.heat * 100)}%` : selected.ready ? 'RDY' : `${Math.round(gunFill * 100)}%`, px + pw - 8, y + 31, tone, 10, 'right', 800);
-        text(selected.label, px + 8, y + 43, PHOS_PALE, 9, 'left', 700);
-        text(heat ? (selected.overheated ? 'OVERHEAT' : 'HEAT') : selected.ready ? 'READY' : 'LOADING', px + pw - 8, y + 43, tone, 9, 'right', 800);
+        bar(px + 8, y + (short ? 21 : 24), pw - (short ? 46 : 70), 6, fill, tone, 10);
+        text(heat ? `${Math.round(selected.heat * 100)}%` : selected.ready ? 'RDY' : `${Math.round(gunFill * 100)}%`, px + pw - 8, y + (short ? 27 : 31), tone, 10, 'right', 800);
+        text(selected.label, px + 8, y + (short ? 36 : 43), PHOS_PALE, 9, 'left', 700);
+        text(heat ? (selected.overheated ? 'OVERHEAT' : 'HEAT') : selected.ready ? 'READY' : 'LOADING', px + pw - 8, y + (short ? 36 : 43), tone, 9, 'right', 800);
       }
       ctx.save(); ctx.fillStyle = PHOS_DIM; ctx.fillRect(px + 4, y + rowB - 1, pw - 8, 1); ctx.restore();
       y += rowB;
       // Hull, smoke, then a lock / badge alert or the crew.
-      text('HULL', px + 8, y + 12, PHOS_PALE, 9, 'left', 800);
-      text(`${Math.ceil(d.hp)}`, px + 14 + ctx.measureText('HULL').width, y + 12, hullTone, 9, 'left', 800);
-      if (smokeText) text(d.smoke.active ? 'SMOKE ON' : d.smoke.available ? 'SMOKE RDY' : smokeText, px + pw - 8, y + 12, d.smoke.available ? PHOS : PHOS_PALE, 9, 'right', 800);
-      bar(px + 8, y + 16, pw - 16, 4, d.fraction ?? 1, hullTone, 12);
-      if (alert) text(alert.label, px + 8, y + 31, alert.tone, 9, 'left', 800);
-      else if (d.crew[0]) text(crewText(d.crew[0]), px + 8, y + 31, d.crew[0].name ? PHOS_PALE : PHOS_DIM, 9, 'left', 800);
+      const hullY = y + (short ? 10 : 12), noteY = y + (short ? 24 : 31);
+      text('HULL', px + 8, hullY, PHOS_PALE, 9, 'left', 800);
+      text(`${Math.ceil(d.hp)}`, px + 14 + ctx.measureText('HULL').width, hullY, hullTone, 9, 'left', 800);
+      // The narrow console abbreviates SMOKE, or it runs into the hull value.
+      const smoke = !smokeText ? null : d.smoke.active ? 'SMOKE ON' : d.smoke.available ? 'SMOKE RDY' : smokeText;
+      if (smoke) text(short ? smoke.replace('SMOKE', 'SMK') : smoke, px + pw - 8, hullY, d.smoke.available ? PHOS : PHOS_PALE, 9, 'right', 800);
+      bar(px + 8, y + (short ? 13 : 16), pw - 16, short ? 3 : 4, d.fraction ?? 1, hullTone, 12);
+      if (alert) text(alert.label, px + 8, noteY, alert.tone, 9, 'left', 800);
+      else if (d.crew[0]) {
+        const crew = crewText(d.crew[0]);
+        text(short && crew.length > 19 ? `${crew.slice(0, 18)}\u2026` : crew, px + 8, noteY, d.crew[0].name ? PHOS_PALE : PHOS_DIM, 9, 'left', 800);
+      }
       consoleBox = { left: px, top: py, right: px + pw, bottom: py + ph };
     }
     boxes.bar = consoleBox;
@@ -665,7 +706,7 @@ export class Reticles {
     // the bottom), so the box goes beside the crosshair (landscape) or ends above the prompt.
     const bw = touch ? Math.min(120, width * 0.3) : Math.min(170, width * 0.3), bh = bw * 0.42;
     const beside = touch && width > height;
-    const bx = beside ? x + 80 : x - bw / 2;
+    const bx = beside ? (this._mirrored ? x - 80 - bw : x + 80) : x - bw / 2;
     const by = beside ? y - bh / 2 + 24 : touch ? Math.min(y + 70, height / 2 + 120 - bh - 18) : Math.min(height - bh - 24, y + 70);
     this._gimbalBox(ctx, m, bx, by, bw, bh);
   }
@@ -750,9 +791,9 @@ export class Reticles {
     // Turret envelope and heat under the frame (phones: the touch layout of the plain gimbal box).
     const bw = touch ? Math.min(120, width * 0.3) : Math.min(170, width * 0.3), bh = bw * 0.42;
     const beside = touch && width > height;
-    const bx = beside ? right + 18 : x - bw / 2;
+    const bx = beside ? (this._mirrored ? left - 18 - bw : right + 18) : x - bw / 2;
     const by = beside ? y - bh / 2 + 24 : touch ? Math.min(bottom + 26, height / 2 + 120 - bh - 18) : Math.min(height - bh - 24, bottom + 30);
-    this._gimbalBox(ctx, m, Math.min(bx, width - bw - 8), by, bw, bh, 'TURRET ENVELOPE');
+    this._gimbalBox(ctx, m, Math.max(8, Math.min(bx, width - bw - 8)), by, bw, bh, 'TURRET ENVELOPE');
   }
 
   _door(ctx, m, width) {
@@ -887,17 +928,27 @@ export class Reticles {
    * the stall warning above the aim. `f` is flightInstruments().
    */
   _instruments(ctx, f, width, height) {
-    // Phones: narrower tapes (portrait) and shorter ones set a little lower,
-    // clear of the vehicle card (landscape).
-    const narrow = width < 600, low = height < 500;
+    // Phones: shorter tapes set a little lower, clear of the vehicle card
+    // (landscape), and narrower ones where the screen or the free band between
+    // the thumb columns is tight.
+    const low = height < 500;
+    let tapeH = low ? Math.min(130, height * 0.32) : Math.min(220, height * 0.36);
+    let mid = low ? height / 2 + 26 : height / 2, top = mid - tapeH / 2;
+    // Desktop: pulled in beside a card that reaches this far across, the tapes would crowd the aim (and the
+    // lock warning would sit on them). With room above it they stay wide and move up instead (below).
+    const card = this._card;
+    const roomAbove = card && card.top - 22 - 170 >= TAPES_MIN_TOP;
+    const band = freeBand((this._keepClear ?? []).filter(b => !(roomAbove && b.vehicle && b.left - width / 2 - 38 < TAPES_MIN_GAP)),
+      width, top - 14, top + tapeH + 18);
+    const narrow = width < 600 || band.right - band.left < 400;
     const half = narrow ? 26 : 34, box = narrow ? 24 : 30;
-    const tapeH = low ? Math.min(130, height * 0.32) : Math.min(220, height * 0.36);
-    const mid = low ? height / 2 + 26 : height / 2, top = mid - tapeH / 2;
     const tape = (x, value, step, unit, align) => {
       this.reserved.push({ left: x - half, top: top - 18, right: x + half, bottom: top + tapeH + 18 });
       ctx.save();
       ctx.beginPath(); ctx.rect(x - half, top, half * 2, tapeH); ctx.clip();
       ctx.fillStyle = '#05090cb0'; ctx.fillRect(x - half, top, half * 2, tapeH);
+      // Scale spine on the tick side.
+      ctx.fillStyle = '#7ef29a50'; ctx.fillRect(align === 'left' ? x + half - 1 : x - half, top, 1, tapeH);
       ctx.strokeStyle = '#7ef29a90'; ctx.lineWidth = 1; ctx.fillStyle = '#c9f7d6';
       ctx.font = '600 10px "Rajdhani", system-ui, sans-serif'; ctx.textAlign = align === 'left' ? 'right' : 'left';
       const known = Number.isFinite(value), shown = known ? value : 0;
@@ -905,10 +956,14 @@ export class Reticles {
       const base = Math.floor(shown / step) * step;
       for (let k = -4; k <= 4 && known; k++) {
         const v = base + k * step, y = mid - (v - shown) * pxPer;
-        if (Math.abs(y - mid) < 13) continue;
+        // No half-cut numbers: ticks fade out towards the tape ends.
+        const inset = Math.min(y - top, top + tapeH - y);
+        if (Math.abs(y - mid) < 13 || inset < 5) continue;
+        ctx.globalAlpha = Math.min(1, 0.3 + (inset - 5) / 22);
         const tick = align === 'left' ? x + half : x - half, dir = align === 'left' ? -1 : 1;
         ctx.beginPath(); ctx.moveTo(tick, y); ctx.lineTo(tick + dir * 7, y); ctx.stroke();
-        if (v >= 0) ctx.fillText(String(v), tick + dir * 10, y + 3);
+        // A label on the tape's edge would be cut in half under the unit label.
+        if (v >= 0 && y > top + 6 && y < top + tapeH - 4) ctx.fillText(String(v), tick + dir * 10, y + 3);
       }
       ctx.restore();
       ctx.fillStyle = '#0b1218'; ctx.strokeStyle = GREEN; ctx.lineWidth = 1.5;
@@ -918,8 +973,25 @@ export class Reticles {
       ctx.font = '700 10px "Rajdhani", system-ui, sans-serif';
       this._text(ctx, unit, x, top - 6, '#c9f7d6');
     };
-    const gap = Math.min(260, width * (narrow ? 0.3 : 0.26));
+    // Symmetric about the aim, pulled in until neither tape sits on a button or
+    // the vehicle card, but never into the crosshair.
+    const gap = Math.max(40 + half, Math.min(260, width * (narrow ? 0.3 : 0.26),
+      width / 2 - band.left - half - 4, band.right - width / 2 - half - 4));
     const left = width / 2 - gap, right = width / 2 + gap;
+    // Fallback where the free band cannot take the tapes past the vehicle card: shorter, and moved
+    // below a card in the top half, else up until the climb rate clears it.
+    if (card && card.left < right + half && card.right > right - half
+        && card.top < top + tapeH + 18 && card.bottom > top - 14) {
+      tapeH = Math.min(tapeH, 170);
+      if (card.top + card.bottom < height) mid = Math.max(mid, card.bottom + 16 + tapeH / 2);
+      else mid = Math.min(mid, card.top - 22 - tapeH / 2);
+      top = mid - tapeH / 2;
+    }
+    this.flightBoxes = {
+      speed: { left: left - half, top: top - 14, right: left + half, bottom: top + tapeH },
+      altitude: { left: right - half, top: top - 14, right: right + half, bottom: top + tapeH + 16 },
+      throttle: null,
+    };
     tape(left, f.speedKmh, 50, 'KM/H', 'left');
     // Height above ground; the absolute height only when no ground cast is available.
     const agl = Number.isFinite(f.agl);
@@ -935,6 +1007,7 @@ export class Reticles {
       // Throttle bar on the inner side of the speed tape.
       const bx = left + half + 6, bw = narrow ? 6 : 8, fill = Math.max(0, Math.min(1, f.throttle));
       this.reserved.push({ left: bx - 2, top: top - 18, right: bx + bw + 16, bottom: top + tapeH + 18 });
+      this.flightBoxes.throttle = { left: bx, top, right: bx + bw, bottom: top + tapeH };
       ctx.fillStyle = '#05090cb0'; ctx.fillRect(bx, top, bw, tapeH);
       ctx.fillStyle = fill > 0.95 ? AMBER : GREEN; ctx.fillRect(bx, top + tapeH * (1 - fill), bw, tapeH * fill);
       ctx.strokeStyle = '#7ef29a90'; ctx.lineWidth = 1; ctx.strokeRect(bx + 0.5, top + 0.5, bw - 1, tapeH - 1);

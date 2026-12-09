@@ -14,6 +14,7 @@
 // bodies and hulls it sweeps, damages the blocks it lands on and leaves one
 // layer of rubble as ordinary block deltas.
 import { AIR, isSolidBlock } from '../../shared/world/blocks.js';
+import { rubbleShape } from '../../shared/world/voxel-shapes.js';
 import {
   STRUCTURE_RULES, STRUCTURE_KIND as KIND, STRUCTURE_SIDE_COST as COST, STRUCTURE_DENSITY as DENSITY,
   STRUCTURE_RUBBLE as RUBBLE, STRUCTURE_LOAD as LOAD, COLLAPSE_WEAPON,
@@ -70,6 +71,15 @@ const hash = (...values) => values.reduce((h, v) => Math.imul(h ^ (v | 0), 0x9E3
 /** True when the axis-aligned boxes [a0, a1] and [b0, b1] overlap on all axes. */
 const overlaps = (ax0, ay0, az0, ax1, ay1, az1, bx0, by0, bz0, bx1, by1, bz1) =>
   ax0 < bx1 && ax1 > bx0 && ay0 < by1 && ay1 > by0 && az0 < bz1 && az1 > bz0;
+
+/** A cell can carry rubble when at least half of its top is there (whole cells always). */
+function carriesRubble(shape) {
+  if (!shape) return true;
+  const { res, cells } = shape;
+  let top = 0;
+  for (let z = 0; z < res; z++) for (let x = 0; x < res; x++) if (cells[x + res * (res - 1 + res * z)]) top++;
+  return top * 2 >= res * res;
+}
 
 /**
  * Build a map template's cached support field now (SupportField.forWorld), so
@@ -1038,7 +1048,8 @@ export class StructureSystem {
     const { killer, refused } = this.credit(chunk, victim);
     if (refused) return;
     const lethal = victim.takeDamage(damage, false, killer, COLLAPSE_WEAPON);
-    engine.tickEvents.push(evHit(killer ? killer.id : '', victim.id, damage, false, point, victim.lastDamage));
+    // Falling rubble: the demolisher's position is not where it came from.
+    engine.tickEvents.push(Object.assign(evHit(killer ? killer.id : '', victim.id, damage, false, point, victim.lastDamage), { from: null }));
     this.stats.hits++;
     if (lethal) engine.killPlayer(victim, killer, COLLAPSE_WEAPON, false, null);
   }
@@ -1091,8 +1102,15 @@ export class StructureSystem {
       if (!this.field.inside(x, y, z) || y <= 0 || this.solidAt(x, y, z)) continue;
       for (let s = 0; s < rules.rubble.settle && y > 1 && !this.solidAt(x, y - 1, z); s++) y--;
       if (!this.solidAt(x, y - 1, z) || this.occupied(x, y, z)) continue;
-      world.setBlock(x, y, z, c.t);
-      engine.pushBlockDelta(x, y, z, c.t);
+      if (world.fineDamage) {
+        // Detail maps leave a low pile, and none that would hang over an open detail cell.
+        if (!carriesRubble(world.shapeAt(x, y - 1, z))) continue;
+        world.setShape(x, y, z, rubbleShape(c.t, hash(chunk.seed, x, y, z)));
+        engine.pushShapeDelta(x, y, z);
+      } else {
+        world.setBlock(x, y, z, c.t);
+        engine.pushBlockDelta(x, y, z, c.t);
+      }
       rubble++;
     }
     this.stats.rubble += rubble;

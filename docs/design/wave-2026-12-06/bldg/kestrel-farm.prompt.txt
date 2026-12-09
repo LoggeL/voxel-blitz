@@ -1,0 +1,16 @@
+In-game screenshot concept for an original browser voxel first-person shooter. First-person eye height (1.6 m), wide 90 degree lens, no HUD, no text, no logos, no characters, no weapons.
+
+Scene: a farm yard in a European river valley at golden hour, seen from head height about 40 m away across a muddy gravel yard. On the left a large timber barn with vertical board siding on a field-stone plinth under a grey corrugated steel gable roof with a hay hoist beam at the ridge and two big wagon doors. On the right a second barn with a terracotta tile gable roof. Between them in the distance a tall round grain silo about 28 m high with dark rust bands and a domed cap, and behind it a wooden windmill on a tapering tower with four lattice sails. A warm off-white plaster farmhouse at the far left edge, hay bales, hedgerows, golden wheat strips, a wooden rail fence, pine woods and hazy blue mountains far away, a warm pink and orange sunset sky.
+
+Strict art style: this is a VOXEL game, not photorealism and not smooth modelling. Everything sits on a 1 metre cube grid, and only selected cubes are subdivided into smaller 25 cm cubes (4 x 4 x 4 per metre). Every edge is axis aligned or stair-stepped in those 25 cm steps. Round things look round only through fine 25 cm stair steps. No smooth curves, no smooth slopes, no triangles, no polygon models. Textures are crisp low resolution pixel art (about 64 pixels per metre).
+
+What stays as big 1 metre cubes: the ground, the stone plinths and the mass of the barn walls.
+
+What the 25 cm sub-voxels are used for, clearly visible:
+- barn and house roofs pitching in fine 25 cm courses, corrugated ribs on the steel roof and rows of tiles on the clay roof, with a thin overhanging eave and a raised ridge line
+- the silo with a clearly rounded silhouette in fine 25 cm steps and thin rust bands, the windmill tower tapering in fine steps
+- the windmill sails as slim lattice arms with open gaps
+- wooden doors with a slim frame, vertical board siding, windows recessed 25 cm with a thin frame and a shutter
+- a fence made of slim posts and two thin rails with real gaps
+
+Gameplay readability: open yard with clear sight lines, cover at waist and chest height, dark readable doorways, strong long evening shadows, gentle haze. Mid-level game graphics quality that a web engine can render: flat ambient light plus one low sun, soft contact shading in corners.

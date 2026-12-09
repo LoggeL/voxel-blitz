@@ -26,7 +26,8 @@
  * Low tier: the ring only, no shell, fewer segments. Reduced motion: the
  * ring dimmer and no shell, the antenna at 40 % speed without jitter.
  * Colours are the HUD's (cyan own side, orange enemy, from the viewer).
- * No sweep sound: there is no recording for it (docs/audio/conquest-sfx.md).
+ * Sound: a soft procedural ping at the antenna as each sweep starts and a
+ * power-down whine through the groan (audio/field-cues.js); no recording.
  */
 import { RADAR_SITES, RADAR_TUNING as T, radarMountPart, radarOnline } from '../../../../shared/map-events/radar.js';
 import { RADAR_COLORS } from '../../ui/conquest/map-events/radar.js';
@@ -150,6 +151,7 @@ const RADAR_EVENT_FX = Object.freeze({
     if (!at) return true;
     const R = RADAR_FX_RULES;
     if (ev.phase === 'warning') {
+      kit.audio?.fieldCue?.('radar_down', at, { seconds: T.groanMs / 1000 });
       kit.shake(at, R.groanTrauma, R.rangeM);
       for (let i = 0; i < R.grit; i++) kit.puff('grit', kit.ring(at, 3, at[1]), { count: 3, scale: 1.2, speed: 0.8 });
     } else if (ev.phase === 'done') {
@@ -168,12 +170,19 @@ export function radarFx(id) {
     state: radarHeadState(),
     head: null,
     pose: null,
+    pinged: -Infinity,
     onEvent: RADAR_EVENT_FX.onEvent,
     update(dt, kit) {
       if (kit.mapId !== site.map) { if (this.head) this.clear(kit); return; }
       const row = kit.events?.find?.(e => e.id === id) ?? null;
       const opts = { selfTeam: kit.selfTeam ?? null, reducedMotion: !!kit.reducedMotion, tier: kit.tier ?? 'medium' };
       const pose = this.pose = stepRadarHead(this.state, row, Math.max(0, Math.min(0.25, dt || 0)), site, opts);
+      // One ping as a sweep fires (not for a joiner who walks into a wave already running).
+      if (pose.wave && pose.waveAge < 400 && this.state.t - this.pinged > 5) {
+        this.pinged = this.state.t;
+        const m = site.mount;
+        kit.audio?.fieldCue?.('radar_ping', [m.x, m.y, m.z]);
+      }
       if (pose.puff) for (let i = 0; i < 4; i++) kit.puff('dust', kit.ring(pose.puff, 2, pose.puff[1]), { count: 3, scale: 1.4, speed: 0.9 });
       const scene = kit.scene?.() ?? null;
       if (!this.head && scene) this.head = new RadarHead(scene, site, { shell: opts.tier !== 'low', segments: opts.tier === 'low' ? 64 : 128 });
@@ -183,6 +192,7 @@ export function radarFx(id) {
       this.head?.dispose();
       this.head = null;
       this.pose = null;
+      this.pinged = -Infinity;
       this.state = radarHeadState();
     },
   };

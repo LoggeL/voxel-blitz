@@ -2,6 +2,7 @@ import {
   GRAPHICS_PROFILES, GRAPHICS_TIERS, autoGraphicsTier, graphicsQuality, isTouchDevice, resolveGraphicsProfile,
   setGraphicsQuality,
 } from '../engine/graphics-quality.js';
+import { dynamicResolution, setDynamicResolution } from '../engine/adaptive-resolution.js';
 import { el } from './hud-support.js';
 
 const TIER_LABELS = Object.freeze(Object.fromEntries(GRAPHICS_TIERS.map(tier => [tier.value, tier.label])));
@@ -74,8 +75,28 @@ export class GraphicsSettings {
       setGraphicsQuality(this.select.value);
       this.update();
     });
+    this.mountDynamicResolution(this.root);
     this.update();
     return this.root;
+  }
+
+  /** Unlike the tier, this applies at once, also mid-match. */
+  mountDynamicResolution(parent) {
+    const row = el('div', 'vb-setting-row', parent);
+    const label = el('label', 'vb-label', el('div', 'vb-setting-header', row));
+    label.textContent = 'DYNAMIC RESOLUTION';
+    label.htmlFor = 'settings-dynamic-resolution';
+    const select = el('select', 'vb-select', row, 'settings-dynamic-resolution');
+    for (const [value, text] of [['1', 'ON'], ['0', 'OFF']]) {
+      const option = el('option', '', select);
+      option.value = value;
+      option.textContent = text;
+    }
+    select.value = dynamicResolution() ? '1' : '0';
+    select.setAttribute('aria-describedby', 'settings-dynamic-resolution-help');
+    select.addEventListener('change', () => setDynamicResolution(select.value === '1'));
+    el('p', 'vb-frame-help', parent, 'settings-dynamic-resolution-help').textContent =
+      'Draws fewer pixels while that actually shortens slow frames, and returns to full resolution afterwards.';
   }
 
   update() {

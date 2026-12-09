@@ -105,7 +105,7 @@ legacy.forEach((id, at) => {
 });
 const overdrive = cosmeticArtwork(new Node('div'), treeNode('rifle-overdrive'));
 assert.equal(overdrive.children[0].tagName, 'IMG');
-assert.equal(overdrive.children[0].src, '/assets/cosmetics/rifle-overdrive.png');
+assert.equal(overdrive.children[0].src, '/assets/cosmetics/rifle-overdrive.webp');
 overdrive.children[0].dispatch('error');
 assert.equal(overdrive.children[0].hidden, true);
 assert.match(overdrive.children[1].textContent, /preview unavailable/);
@@ -185,7 +185,8 @@ try {
   const view = careerView(raw);
   assert.deepEqual(view.unlockedParts.optic, ['standard', 'reflex', 'scope2']);
 
-  const inspector = { shown: [], statuses: [], showWeapon(o) { this.shown.push(o); }, setStatus(text, tone = 'info') { this.statuses.push([text, tone]); } };
+  const inspector = { shown: [], statuses: [], showWeapon(o) { this.shown.push(o); }, setStatus(text, tone = 'info') { this.statuses.push([text, tone]); },
+    setError(text) { this.statuses.push([text, 'error']); } };
   const host = {
     profile: view, saves: [], requests: [],
     saveAttachments(weapon, attachments) { return new Promise((resolve, reject) => this.saves.push({ weapon, attachments, resolve, reject })); },
@@ -195,6 +196,9 @@ try {
   const bench = new WeaponBench({ panel, inspector, host });
   assert.equal(panel.querySelectorAll('.vb-bench-weapon[data-weapon]').length, FREE_WEAPON_IDS.length, 'one rail entry per free-pick weapon');
   assert.equal(panel.querySelector('#armory-weapon-rail')?.getAttribute('aria-label'), 'Weapons');
+  const longName = panel.querySelector('[data-weapon="sniper"] .vb-bench-weapon-name');
+  assert.equal(longName.textContent, 'LONGSHOT MK-II');
+  assert.deepEqual(longName.querySelectorAll('.vb-bench-word').map(w => w.textContent), ['LONGSHOT', 'MK-II'], 'rail names wrap between words only');
   assert.equal(panel.querySelector('[data-weapon="rifle"]').getAttribute('aria-pressed'), 'true');
   assert.equal(inspector.shown.at(-1).weapon, 'rifle', 'the visible panel shows the weapon at once');
   const option = selector => panel.querySelector(selector);

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { DUEL_WEAPONS, MODE_RULES, mapForMode } from '../shared/modes.js';
+import { BREAKTHROUGH_RULES, FRONTIER_PLAN, TEAM_DISPLAY } from '../shared/conquest-contract.js';
 import { WEAPON_NAMES } from '../public/js/ui/hud-support.js';
 
 // Just enough DOM for the host controls: they only build elements and selects.
@@ -60,21 +61,30 @@ try {
   assert.ok(frontier.textContent.length <= 26, 'the Frontier option fits the closed menu');
   assert.match(settings.capacity.textContent, /FRONTIER · 768 × 768$/, 'the capacity line keeps the battlefield size');
 
-  // Conquest offers both battlefields, Frontier first (the default), and names the chosen one in the hint.
+  // Conquest offers both battlefields, Frontier first (the default): one rules line stays visible,
+  // the long copy that names the chosen one sits behind MATCH DETAILS.
   settings.update(lobby('conquest'), true);
   assert.deepEqual(settings.controls.map.options.map(option => option.value), ['frontier', 'redrock'], 'Conquest lists only the battlefields');
   assert.equal(settings.controls.map.value, 'frontier', 'Frontier stays the default Conquest map');
-  assert.match(settings.hint.textContent, /^Frontier: river valley/);
+  assert.equal(settings.brief.hidden, false, 'Conquest offers the match details');
+  assert.ok(!settings.brief.open, 'the match details start folded');
+  assert.match(settings.briefText.textContent, /^Frontier: river valley/);
+  assert.equal(settings.hint.textContent, `${FRONTIER_PLAN.flags.length} flags. Hold three or more to bleed enemy tickets.`);
   settings.update(lobby('conquest', { map: 'redrock' }), true);
   assert.equal(settings.controls.map.value, 'redrock');
   const redrock = settings.controls.map.options.find(option => option.value === 'redrock');
   assert.match(redrock.textContent, /^REDROCK CANYON · \d+ PLAYERS$/, `short Redrock option (${redrock.textContent})`);
   assert.ok(redrock.textContent.length <= 30, 'the Redrock option fits the closed menu');
   assert.match(settings.capacity.textContent, /REDROCK CANYON · 768 × 768$/);
-  assert.match(settings.hint.textContent, /^Redrock Canyon: desert canyon/);
+  assert.match(settings.briefText.textContent, /^Redrock Canyon: desert canyon/);
   // Breakthrough names the battlefield too and reads its sector table.
   settings.update(lobby('conquest', { map: 'redrock', conquestVariant: 'breakthrough' }), true);
-  assert.match(settings.hint.textContent, /^Redrock Canyon: .*Breakthrough on 768 × 768: .*3 sectors \(A \+ B → C → D \+ E\)/);
+  assert.match(settings.briefText.textContent, /^Redrock Canyon: .*Breakthrough on 768 × 768: .*3 sectors \(A \+ B → C → D \+ E\)/);
+  assert.equal(settings.hint.textContent,
+    `${TEAM_DISPLAY[BREAKTHROUGH_RULES.attackers]} attacks ${BREAKTHROUGH_RULES.sectors.redrock.length} sectors in order.`);
+  settings.update(lobby('tdm'), true);
+  assert.equal(settings.brief.hidden, true, 'other modes have no match details');
+  assert.equal(settings.briefText.textContent, '');
   settings.update(lobby('conquest', { map: 'redrock' }), true);
   settings.controls.map.value = 'redrock';
   settings.controls.map.dispatch('change');

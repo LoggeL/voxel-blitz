@@ -30,6 +30,7 @@ import { TEAM_IDS } from '../../../shared/modes.js';
 import { PlayerEntity, aimAngles, wrapAngle } from '../player.js';
 import { navigationWaypoint } from '../../bot-navigation.js';
 import { isPerceivable } from './perception.js';
+import { surfaceUnder } from './play-area.js';
 
 const ALPHA = TEAM_IDS[0], BRAVO = TEAM_IDS[1];
 
@@ -203,8 +204,9 @@ export class GruntSystem {
 
   /**
    * Feet height of a standable column (a solid block with 3 cells of air above,
-   * no fluid on top), or null. With `yHint`, the standable level nearest to it
-   * (a roof 7 m up is not the ground beside it); without, the topmost.
+   * no fluid on top; on a shaped block its real surface), or null. With `yHint`,
+   * the standable level nearest to it (a roof 7 m up is not the ground beside
+   * it); without, the topmost.
    */
   _standY(x, z, yHint = null) {
     const world = this.engine.world, sy = world?.dimensions?.sy ?? 64;
@@ -221,9 +223,10 @@ export class GruntSystem {
         const above = world.getBlock(bx, y + h, bz);
         if (isSolidBlock(above) || FLUID_BLOCKS.has(above)) clear = false;
       }
-      if (!clear) { if (best == null && !hinted) return null; continue; }
-      if (!hinted) return y + 1;
-      if (best == null || Math.abs(y + 1 - yHint) < Math.abs(best - yHint)) best = y + 1;
+      const feet = clear ? surfaceUnder(world, x, y + 1, z) : null;
+      if (feet == null) { if (best == null && !hinted) return null; continue; }
+      if (!hinted) return feet;
+      if (best == null || Math.abs(feet - yHint) < Math.abs(best - yHint)) best = feet;
       else break;   // levels only get farther from the hint below this one
     }
     return best;

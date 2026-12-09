@@ -1,11 +1,19 @@
 import { matchesBinding, isTypingTarget } from '../keybindings.js';
 import * as THREE from '../vendor/three.module.js';
 import { isTeamMode } from '../../../shared/modes.js';
+import { clearCameraGround } from '../../../shared/raycast.js';
 
 const CAMERA_DISTANCE = 4.6;
 const CAMERA_PITCH = -0.24;
 const PITCH_LIMIT = 1.2;
 const WALL_MARGIN = 0.28;
+/** A shorter boom puts the lens inside the target's head and gear. */
+const MIN_BOOM = 1.5;
+/** Looks from higher up, tried in order while the player's own orbit is that close to the target. */
+const BOOM_LIFTS = [-0.75, -1.15];
+/** Yaw offsets tried once per new target while the view from behind it is walled in. */
+const SEED_OFFSETS = [Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2, Math.PI * 0.75, -Math.PI * 0.75, Math.PI];
+const SEED_ROOM = 2.6;
 /** How long the kill cam follows the killer before the spectator rotation takes over. */
 export const KILL_CAM_MS = 2600;
 
@@ -44,11 +52,14 @@ export class SpectatorCamera {
     this.serverNow = null;
     this.observedAt = 0;
     this.respawnAt = null;
+    this.returnAt = null; // Bastion solo emergency return
+    this.waiting = false; // Bastion mid-wave joiner
     this._cameraSeeded = false;
     this._fallbackTarget = null;
     this._yaw = 0;
     this._pitch = CAMERA_PITCH;
     this._distance = CAMERA_DISTANCE;
+    this._lift = null;
     this._lastPresentationKey = '';
     this._focus = new THREE.Vector3();
     this._direction = new THREE.Vector3();
@@ -74,6 +85,10 @@ export class SpectatorCamera {
     this.serverNow = Number.isFinite(serverNow) ? serverNow : null;
     this.observedAt = this.now();
     this.candidates = livingCandidates(players, self, this.mode);
+    // Bastion resupplies on the match's own return clock; the row's respawnAt can
+    // be pushed later by the kill cam, so the card follows the same value as the HUD.
+    this.returnAt = Number.isFinite(match?.bastion?.returnAt) ? match.bastion.returnAt : null;
+    this.waiting = !!self?.bastion?.waiting;
 
     if (!this.active) {
       this.targetId = null;
@@ -166,28 +181,35 @@ export class SpectatorCamera {
       return false;
     }
 
+    this._focus.set(target.x, target.y + 1.35, target.z);
     if (!this._cameraSeeded) {
-      this._yaw = target.yaw;
+      this._yaw = this._openYaw(target.yaw);
       this._pitch = CAMERA_PITCH;
       this._distance = CAMERA_DISTANCE;
+      this._lift = null;
     }
     if (Number.isFinite(look?.dx)) this._yaw -= look.dx;
     if (Number.isFinite(look?.dy)) {
       this._pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, this._pitch - look.dy));
     }
     const yaw = this._yaw;
-    const pitch = this._pitch;
-    this._focus.set(target.x, target.y + 1.35, target.z);
-    this._direction.set(
-      Math.sin(yaw) * Math.cos(pitch),
-      -Math.sin(pitch),
-      Math.cos(yaw) * Math.cos(pitch),
-    );
-    let distance = CAMERA_DISTANCE;
-    const hit = this.raycast(this._focus, this._direction, distance);
-    if (hit && Number.isFinite(hit.t) && hit.t < distance) {
-      distance = Math.max(0, hit.t - WALL_MARGIN);
+    let pitch = this._pitch;
+    let distance = this._room(yaw, pitch);
+    // Walled in: look over the target instead of from inside it. The lift holds until the
+    // player's own look has clear room again, so it does not flicker along a wall.
+    const needed = this._lift === null ? MIN_BOOM : MIN_BOOM + 0.6;
+    this._lift = null;
+    if (distance < needed) {
+      for (const lift of BOOM_LIFTS) {
+        if (lift >= this._pitch) continue;
+        const room = this._room(yaw, lift);
+        if (room <= distance + 0.25) continue;
+        distance = room;
+        pitch = this._lift = lift;
+        if (room >= MIN_BOOM) break;
+      }
     }
+    this._boomDirection(yaw, pitch);
     // Snap inward before rendering a wall; ease outward as cover clears. The
     // target already comes from network interpolation, so orbiting stays direct.
     if (!this._cameraSeeded || distance < this._distance) {
@@ -197,10 +219,33 @@ export class SpectatorCamera {
     }
     this._cameraSeeded = true;
     this.camera.position.copy(this._focus).addScaledVector(this._direction, this._distance);
+    clearCameraGround(this.camera.position, this.raycast);
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this._focus);
     this._present();
     return true;
+  }
+
+  _boomDirection(yaw, pitch) {
+    return this._direction.set(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  }
+
+  /** Free boom length from the focus along this orbit, short of the first wall. */
+  _room(yaw, pitch) {
+    const hit = this.raycast(this._focus, this._boomDirection(yaw, pitch), CAMERA_DISTANCE);
+    return hit && Number.isFinite(hit.t) && hit.t < CAMERA_DISTANCE
+      ? Math.max(0, hit.t - WALL_MARGIN) : CAMERA_DISTANCE;
+  }
+
+  /** Behind the target when that view is open, else the nearest yaw with clearly more room. */
+  _openYaw(yaw) {
+    let best = yaw, room = this._room(yaw, CAMERA_PITCH);
+    for (const offset of SEED_OFFSETS) {
+      if (room >= SEED_ROOM) break;
+      const next = this._room(yaw + offset, CAMERA_PITCH);
+      if (next > room + 0.5) { best = yaw + offset; room = next; }
+    }
+    return best;
   }
 
   reset() {
@@ -229,11 +274,18 @@ export class SpectatorCamera {
   }
 
   _respawnText() {
-    // TTT never respawns mid-round and its post phase leads into the next round.
-    if (this.mode === 'ttt') return this.phase === 'post' ? 'ROUND OVER' : 'RESPAWN NEXT ROUND';
+    // TTT's post phase leads into the next round.
+    if (this.mode === 'ttt' && this.phase === 'post') return 'ROUND OVER';
     if (this.phase === 'post' && this.mode !== 'snd') return 'MATCH OVER';
-    if (this.mode === 'bastion') return 'RETURN AT NEXT SUPPLY';
-    if (this.mode === 'snd') return this.phase === 'prep' ? 'ROUND STARTING' : 'RESPAWN NEXT ROUND';
+    if (this.mode === 'bastion') {
+      if (this.waiting) return 'JOINING AT NEXT BREAK';
+      const now = this._estimatedServerNow();
+      if (this.returnAt === null || now === null) return 'RETURN AT NEXT SUPPLY';
+      return `EMERGENCY RETURN IN ${Math.max(0, Math.ceil((this.returnAt - now) / 1000))}s`;
+    }
+    // Neither round mode respawns mid-round. TTT also undoes a preparation death at the round
+    // start (server/modes/ttt.js).
+    if (this.mode === 'snd' || this.mode === 'ttt') return this.phase === 'prep' ? 'ROUND STARTING' : 'RESPAWN NEXT ROUND';
     const estimated = this._estimatedServerNow();
     if (estimated === null || this.respawnAt === null) return 'RESPAWNING';
     const seconds = Math.max(0, (this.respawnAt - estimated) / 1000);
@@ -250,6 +302,9 @@ export class SpectatorCamera {
       canCycle: this.candidates.length > 1,
       teamOnly: isTeamMode(this.mode),
       respawnText: this.active ? this._respawnText() : '',
+      // Bastion's one solo return: nobody to follow, so the card is the countdown alone.
+      soloReturn: this.active && this.mode === 'bastion' && this.phase !== 'post'
+        && this.returnAt !== null && !this.waiting && !target,
     };
     const key = Object.values(state).join('|');
     if (key === this._lastPresentationKey) return;

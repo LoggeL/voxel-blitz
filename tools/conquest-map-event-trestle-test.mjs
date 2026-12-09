@@ -128,7 +128,7 @@ assert.equal(mapEventBanner(fall, { defs })?.detail, 'NO SOUTHERN CROSSING', 'wi
 crestClosed = false;
 MAP_EVENT_FX.trestle.clear(kit);
 
-// Bots: EAST cornered at D wants the trestle down (its tanks keep E's road, WEST loses B-E), WEST holds the heads;
+// Bots: EAST cornered at D wants the trestle down (its tanks keep E's road, WEST loses B-E), WEST holds the heads once it is hit;
 // a bot on foot with an RX-8 east of the canyon rockets the bents.
 {
   const G = eventFixture({ map: 'redrock', defs: [TRESTLE_EVENT], controllers: { trestle: TrestleController } });
@@ -150,6 +150,7 @@ MAP_EVENT_FX.trestle.clear(kit);
   bot.owned = [...new Set([...(bot.owned ?? []), 'rocket'])]; bot.mag[slot] = 1; bot.reserve[slot] = 4;
   const lev = G.system.instance('trestle').controller.levolution;
   G.runUntil(() => { if (bot.vehicleId) G.game.vehicles.release(bot); return lev.damage > 0; }, 20000);
+  G.run(600);
   const tasks = team => (bots.commander.teams.get(team).structureTasks ?? []).map(t => t.id);
   assert(tasks('bravo').includes('demolish:trestle'), `EAST posts the demolish task (${tasks('bravo')})`);
   assert(tasks('alpha').some(id => id.startsWith('hold:trestle')), `WEST holds the heads (${tasks('alpha')})`);

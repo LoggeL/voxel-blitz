@@ -5,6 +5,8 @@ const server = startServer(); let browser;
 try {
  const port = await server.port;
  browser = await launchCdpSession(`http://127.0.0.1:${port}/`);
+ // The imports resolve against the page URL: wait for the navigation (it can still be on about:blank).
+ await browser.page.waitFor(`location.protocol === 'http:' && document.readyState === 'complete'`, { timeoutMs: 120000, label: 'page load' });
  const result = await browser.page.evaluate(`(async () => {
   document.body.innerHTML = '<div id="test-hud"></div>';
   const { MatchHud } = await import('/js/ui/match-hud.js');

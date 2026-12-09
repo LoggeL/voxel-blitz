@@ -30,6 +30,8 @@ export class BotRecon {
     this.game = game;
     const world = game.world;
     this.solidAt = world ? (x, y, z) => world.getBlock(x, y, z) !== AIR : () => false;
+    // Sight and flight lines stop at the smooth ground as the player's rays do.
+    this.solidAt.groundField = () => world?.groundField?.() ?? null;
   }
 
   get gadgets() { return this.game.mode?.policy?.reconGadgets ?? null; }

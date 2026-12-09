@@ -115,9 +115,9 @@ try {
   assert.ok(runs[0].stain < runs[2].stain, 'actual surface stains increase with excess damage');
   const scene = new THREE.Scene();
   const fx = new GoreFX(scene, new THREE.PerspectiveCamera(), () => 0);
-  fx.gore({ vx: 0, vy: 1, vz: 0, healthDamage: 0, normal: [0, 1, 0] }, { local: true });
-  assert.ok([fx.goreMist, fx.goreDroplets, fx.goreChunks, fx.goreStains, fx.goreVeil]
-    .every((pool) => pool.every((entry) => !entry.active)), 'armor-only hits emit no blood, stain, chunk or camera veil');
+  fx.gore({ vx: 0, vy: 1, vz: 0, healthDamage: 0, normal: [0, 1, 0] });
+  assert.ok([fx.goreMist, fx.goreDroplets, fx.goreChunks, fx.goreStains]
+    .every((pool) => pool.every((entry) => !entry.active)), 'armor-only hits emit no blood, stain or chunk');
   fx.dispose();
 
   const received = [];

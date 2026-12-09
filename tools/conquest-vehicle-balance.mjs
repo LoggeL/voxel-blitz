@@ -5,12 +5,14 @@
 //
 //   node tools/conquest-vehicle-balance.mjs                       # every section
 //   node tools/conquest-vehicle-balance.mjs --only ttk,beam,mine,bomb
+//   node tools/conquest-vehicle-balance.mjs --only flare
 //   node tools/conquest-vehicle-balance.mjs --only match --seeds 1,2,3,4,5,6,7,8 --seconds 240
 //   node tools/conquest-vehicle-balance.mjs --json out.json
 //
 // Sections: ttk (hits and seconds to kill per weapon and hull), beam (TOW and
 // GUIDED MSL hit rates against moving hulls, ideal operator and bot gunner),
-// mine (an AT mine under a driven hull), bomb (a two-bomb pass over a squad),
+// flare (the same missiles against a helicopter whose pilot flares: timing,
+// salvoes, the off-line approach, bot pilots), mine (an AT mine under a driven hull), bomb (a two-bomb pass over a squad),
 // match (seeded bot matches: shots, hits, kills, mines, hijacks).
 import { writeFileSync } from 'node:fs';
 import {
@@ -19,7 +21,7 @@ import {
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => { const i = args.indexOf(`--${name}`); return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback; };
-const ONLY = new Set(option('only', 'ttk,beam,mine,bomb,match').split(','));
+const ONLY = new Set(option('only', 'ttk,beam,flare,mine,bomb,match').split(','));
 const RUNS = Number(option('runs', 200));
 const SEEDS = option('seeds', '1,2,3,4').split(',').map(Number);
 const SECONDS = Number(option('seconds', 180));
@@ -82,6 +84,49 @@ if (ONLY.has('beam')) {
   console.log('Sight-guided missiles against moving hulls (3 seeds x 60 s; a hit takes 200+ HP)');
   console.table(rows);
   report.beam = rows;
+}
+
+if (ONLY.has('flare')) {
+  // [label, shooter, target speed, range, target height, extra trial options]
+  const cases = [
+    ['TOW · hover 150 m', 'jeep_at', 0, 150, 30], ['TOW · 25 m/s at 200 m', 'jeep_at', 25, 200, 30], ['TOW · hover 350 m', 'jeep_at', 0, 350, 40],
+    ['GUIDED · hover 200 m', 'helicopter', 0, 200, 30], ['GUIDED · 25 m/s at 250 m', 'helicopter', 25, 250, 30], ['GUIDED · hover 400 m', 'helicopter', 0, 400, 25],
+    ['bot TOW · hover 80 m', 'jeep_at', 0, 80, 20, { operator: 'bot' }], ['bot TOW · 8 m/s at 90 m', 'jeep_at', 8, 90, 20, { operator: 'bot' }],
+  ];
+  // The first column is also the state before flares affected these missiles.
+  const pilots = [['no flares', null], ['at launch', { flareAt: 99 }], ['in window', { flareAt: 1.2 }], ['too late', { flareAt: 0.25 }],
+    ['bot easy', { bot: 'easy' }], ['bot normal', { bot: 'normal' }], ['bot hard', { bot: 'hard' }]];
+  const rows = [], totals = pilots.map(() => [0, 0]);
+  for (const [label, shooterType, speed, range, height, extra = {}] of cases) {
+    const row = { case: label };
+    pilots.forEach(([name, pilot], k) => {
+      let hits = 0, settled = 0;
+      for (const seed of [1, 2, 3]) {
+        const r = beamTrial({ shooterType, targetType: 'helicopter', seconds: 40, targetHeight: height, seed, pilot,
+          path: targetPath({ kind: 'crossing', speed, range, phase: seed * 1.7 }), ...extra });
+        hits += r.hits; settled += r.settled;
+      }
+      totals[k][0] += hits; totals[k][1] += settled;
+      row[name] = `${hits}/${settled}`;
+    });
+    rows.push(row);
+  }
+  rows.push({ case: 'all (hit %)', ...Object.fromEntries(pilots.map(([name], k) => [name, `${Math.round(100 * totals[k][0] / Math.max(1, totals[k][1]))} %`])) });
+  console.log('Guided missiles against a flaring helicopter (3 seeds x 40 s; hits / launches; flares fresh for every missile)');
+  console.table(rows);
+  // Gunner counters, one salvo of flares: fire again while it reloads, or hold the missile high and swing on late.
+  const counters = [
+    ['GUIDED double tap · hover 200 m', { shooterType: 'helicopter', targetHeight: 30, range: 200, seconds: 8, salvo: true, pilot: { flareAt: 1.2, reload: false } }],
+    ['TOW follow-up · hover 200 m', { shooterType: 'jeep_at', targetHeight: 30, range: 200, seconds: 11, salvo: true, pilot: { flareAt: 1.2, reload: false } }],
+    ['GUIDED held 8 deg high, swing at 60 m', { shooterType: 'helicopter', targetHeight: 25, range: 300, seconds: 30, offset: 0.14, swing: 60, pilot: { flareAt: 1.2 } }],
+    ['TOW held 8 deg high, swing at 60 m', { shooterType: 'jeep_at', targetHeight: 30, range: 250, seconds: 30, offset: 0.14, swing: 60, pilot: { flareAt: 1.2 } }],
+  ].map(([label, { range, ...o }]) => {
+    const r = beamTrial({ targetType: 'helicopter', path: targetPath({ kind: 'crossing', speed: 0, range, phase: 1.7 }), ...o });
+    return { counter: label, hits: `${r.hits}/${r.settled}` };
+  });
+  console.log('Gunner counters against a pilot who flares in the window');
+  console.table(counters);
+  report.flare = { rows, counters };
 }
 
 if (ONLY.has('mine')) {

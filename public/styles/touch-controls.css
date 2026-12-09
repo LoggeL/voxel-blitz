@@ -93,7 +93,27 @@
 .vb-touch-fire { width: var(--touch-fire); height: var(--touch-fire); border-color: #ffffffaa; font-size: 12px; }
 .vb-touch-ads { --touch-column: calc(var(--touch-fire) + 12px); }
 .vb-touch-jump { --touch-row: calc(var(--touch-fire) + 12px); }
+/* Third thumb column: CROUCH beside AIM, quick MELEE above it. */
+.vb-touch-crouch,
+.vb-touch-melee { --touch-column: calc(var(--touch-fire) + var(--touch-button) + 24px); font-size: 9px; letter-spacing: 0; }
+.vb-touch-melee { --touch-row: calc(var(--touch-fire) + 12px); }
+.vb-touch-crouch.is-latched { background: #ffc36b40; border-color: #ffc36b; color: #ffe4b0; }
+/* The titanfall pilot's tactical and context chips own that column: one further in. */
+.vb-touch-controls[data-titanfall="pilot"] :is(.vb-touch-crouch, .vb-touch-melee) { --touch-column: calc(var(--touch-fire) + var(--touch-button) * 2 + 52px); }
+/* Upright phones have no room further in (it lands on the stick): a fourth row instead. */
+@media (orientation: portrait) {
+  .vb-touch-controls[data-titanfall="pilot"] :is(.vb-touch-crouch, .vb-touch-melee) { --touch-row: calc(var(--touch-fire) + var(--touch-button) * 2 + 36px); }
+  .vb-touch-controls[data-titanfall="pilot"] .vb-touch-crouch { --touch-column: calc(var(--touch-fire) + var(--touch-button) + 24px); }
+  .vb-touch-controls[data-titanfall="pilot"] .vb-touch-melee { --touch-column: 0px; }
+}
 .vb-touch-reload { --touch-column: calc(var(--touch-fire) + 12px); --touch-row: calc(var(--touch-fire) + 12px); }
+/* Two classes: bastion.css loads before the .vb-touch-button reset, which put BUILD on top of FIRE. */
+.vb-touch-controls .vb-touch-build {
+  --touch-column: calc(var(--touch-fire) + var(--touch-button) + 24px);
+  --touch-row: calc(var(--touch-fire) + var(--touch-button) + 24px);
+  width: 64px;
+  border-radius: 8px;
+}
 .vb-touch-medkit { --touch-column: calc(var(--touch-fire) + 12px); --touch-row: calc(var(--touch-fire) + var(--touch-button) * 2 + 36px); color: #a1edc0; }
 /* Grenade sits above reload; its face is the ready type's icon and count. */
 .vb-touch-grenade {
@@ -112,10 +132,13 @@
   filter: drop-shadow(0 1px 1px #0009);
 }
 .vb-touch-grenade[data-type="frag"] .vb-touch-grenade-icon { background-image: url('../assets/grenades/hud/frag.png'); }
-.vb-touch-grenade[data-type="limpet"] .vb-touch-grenade-icon { background-image: url('../assets/grenades/hud/limpet.svg'); }
+.vb-touch-grenade[data-type="limpet"] .vb-touch-grenade-icon { background-image: url('../assets/grenades/hud/limpet.png'); }
 .vb-touch-grenade[data-type="pulse"] .vb-touch-grenade-icon { background-image: url('../assets/grenades/hud/pulse.png'); }
 .vb-touch-grenade[data-type="molotov"] .vb-touch-grenade-icon { background-image: url('../assets/grenades/hud/molotov.png'); }
-.vb-touch-grenade[data-type="smoke"] .vb-touch-grenade-icon { background-image: url('../assets/grenades/hud/smoke.svg'); }
+.vb-touch-grenade[data-type="smoke"] .vb-touch-grenade-icon { background-image: url('../assets/grenades/hud/smoke.png'); }
+.vb-touch-grenade[data-type="atmine"] .vb-touch-grenade-icon { background-image: url('../assets/grenades/hud/atmine.png'); }
+.vb-touch-grenade[data-type="beacon"] .vb-touch-grenade-icon { background-image: url('../assets/grenades/hud/beacon.png'); }
+.vb-touch-grenade[data-type="sensor"] .vb-touch-grenade-icon { background-image: url('../assets/grenades/hud/sensor.png'); }
 .vb-touch-grenade-count { font: 700 10px/1 var(--font-mono, var(--font-ui)); letter-spacing: 0; }
 .vb-touch-grenade.is-held { background: #ffc36b40; border-color: #ffc36b; }
 /* Pouch: a small bag beside the grenade button; tapping opens the radial. */
@@ -149,7 +172,7 @@
 .vb-touch-grenade-power,
 .vb-touch-pin-back { position: absolute; z-index: 3; display: none; }
 .vb-touch-controls.is-grenade-held :is(.vb-touch-grenade-power, .vb-touch-pin-back) { display: flex; }
-.vb-touch-controls.is-grenade-held :is(.vb-touch-pouch, .vb-touch-medkit) { display: none; }
+.vb-touch-controls.is-grenade-held :is(.vb-touch-pouch, .vb-touch-medkit, .vb-touch-crouch, .vb-touch-melee) { display: none; }
 .vb-touch-grenade-power {
   right: calc(var(--touch-edge-r) + var(--touch-fire) + var(--touch-button) + 24px);
   bottom: var(--touch-edge-y);
@@ -189,6 +212,9 @@
 .vb-touch-pin-back.is-armed { background: #e03a3a; border-color: #fff; color: #fff; }
 .vb-touch-interact,
 .vb-touch-buy { --touch-row: calc(var(--touch-fire) + var(--touch-button) + 24px); width: 64px; border-radius: 8px; }
+/* A Bastion break offers repair and the armory at once: USE steps into the (then empty) grenade slot,
+   or BUY, drawn later in the same spot, would cover it. */
+.vb-touch-controls:has(.vb-touch-buy:not(.is-hidden)) .vb-touch-interact { --touch-column: calc(var(--touch-fire) + 12px); width: var(--touch-button); }
 .vb-touch-pause { top: max(10px, env(safe-area-inset-top)); bottom: auto; left: var(--touch-edge-x); right: auto; width: 44px; height: 44px; border-radius: 8px; font-size: 18px; }
 /* The ammo readout itself is the weapon swap target. */
 .vb-touch-weapon {
@@ -203,10 +229,38 @@
   align-items: end;
   padding: 8px;
   font-size: 18px;
+  overflow: hidden;
 }
+/* Says the card has a second action, and fills while the finger holds toward it. */
+.vb-touch-weapon::before {
+  content: 'HOLD: WHEEL';
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  color: #ffffff8c;
+  font: 600 8px/1 var(--font-ui);
+  letter-spacing: 0.04em;
+}
+.vb-touch-weapon::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 3px;
+  background: var(--amber);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.vb-touch-weapon.is-held::after { transform: scaleX(1); transition: transform 320ms linear; }
+/* While pressed the card names the drag; past the threshold it confirms what a lift draws. */
+.vb-touch-weapon.is-held::before { content: 'SLIDE \25BE\A0LAST'; color: #fff; }
+.vb-touch-weapon.is-swipe { box-shadow: inset 0 0 0 1px var(--amber), inset 0 -18px 18px -10px #ff9f1c66; }
+.vb-touch-weapon.is-swipe::before { content: '\25BE\A0LAST WEAPON'; color: var(--amber-hi); }
+.vb-touch-weapon.is-swipe::after { transform: scaleX(0); transition: none; }
 .vb-touch-controls.is-left-handed .vb-touch-move-zone { left: auto; right: 0; }
 .vb-touch-controls.is-left-handed .vb-touch-stick-base { left: auto; right: var(--touch-edge-r); }
-.vb-touch-controls.is-left-handed :is(.vb-touch-fire, .vb-touch-ads, .vb-touch-jump, .vb-touch-reload, .vb-touch-interact, .vb-touch-buy, .vb-touch-medkit, .vb-touch-grenade, .vb-touch-pouch) {
+.vb-touch-controls.is-left-handed :is(.vb-touch-fire, .vb-touch-ads, .vb-touch-jump, .vb-touch-crouch, .vb-touch-melee, .vb-touch-reload, .vb-touch-interact, .vb-touch-buy, .vb-touch-medkit, .vb-touch-grenade, .vb-touch-pouch) {
   right: auto;
   left: calc(var(--touch-edge-x) + var(--touch-column));
 }
@@ -214,7 +268,7 @@
 .vb-touch-controls.is-left-handed .vb-touch-pin-back { right: auto; left: var(--touch-edge-x); }
 
 /* Remove desktop ornaments and keyboard-only hints from mobile play. */
-.vb-touch-mode :is(#compass, #player-status-strip, #weapon-icon, #killfeed, .vb-breath-hint, .vb-interaction-hint, #hud-buy-prompt, #match-map-chip) { display: none !important; }
+.vb-touch-mode :is(#compass, #player-status-strip, #weapon-icon, .vb-breath-hint, .vb-interaction-hint, #hud-buy-prompt, #match-map-chip) { display: none !important; }
 /* Compact Ready Card: icon plus count only, left of the ammo readout. The HUD marks
    the parts it keeps with data-touch-compact; key badges, name and pouch dots drop. */
 .vb-touch-mode #grenade-count {
@@ -285,7 +339,7 @@
 .vb-touch-mode #interaction-bar { bottom: calc(max(20px, env(safe-area-inset-bottom)) + 200px); width: min(260px, calc(100vw - 40px)); }
 
 .vb-touch-mode .vb-match-center { order: 0; width: auto; margin: 0; gap: 1px; }
-.vb-touch-mode #match-header:is([data-mode="fun"], [data-mode="training"]) .vb-match-clock-box { display: none; }
+.vb-touch-mode #match-header[data-mode="training"] .vb-match-clock-box { display: none; }
 .vb-touch-mode .vb-match-bomb-banner { font-size: 8px; letter-spacing: 0; padding: 1px 2px; margin: 0; border: 0; }
 .vb-touch-mode .vb-run-hud { top: 128px; left: max(12px, env(safe-area-inset-left)); min-width: 0; max-width: 210px; padding: 8px; border: 0; border-radius: 6px; box-shadow: none; }
 .vb-touch-mode .vb-run-hint { font-size: 9px; letter-spacing: 0; }
@@ -294,7 +348,8 @@
 .vb-touch-mode .vb-run-stage, .vb-touch-mode .vb-run-result { font-size: 9px; letter-spacing: 0; }
 .vb-touch-mode .vb-run-toast { margin-top: 4px; font-size: 9px; letter-spacing: 0; }
 
-@media (max-width: 640px) {
+/* Upright only: held sideways the centred header already clears pause, and shifted right it sat under the kill feed. */
+@media (orientation: portrait) and (max-width: 640px) {
   .vb-touch-mode #match-header:is([data-mode="tdm"], [data-mode="snd"], [data-mode="titanfall"]) {
     left: auto;
     right: max(12px, env(safe-area-inset-right));
@@ -307,3 +362,122 @@
 @media (orientation: landscape) and (max-height: 480px) {
   .vb-touch-medkit { --touch-column: calc(var(--touch-fire) + var(--touch-button) + 24px); }
 }
+/* SMALL's BANDAGE reached 4 px into the weapon-swap card on 320-372 px high phones: one column step further in. */
+@media (orientation: landscape) and (max-height: 372px) {
+  .vb-touch-controls.is-size-small .vb-touch-medkit { --touch-column: calc(var(--touch-fire) + var(--touch-button) + 28px); }
+}
+/* 320 px high phones: LARGE's four-row stack reached the pause button and the HP / ammo cards, so it takes what fits. */
+@media (orientation: landscape) and (max-height: 332px) {
+  .vb-touch-controls.is-size-large { --touch-fire: 66px; --touch-button: 48px; --touch-edge-y: max(12px, env(safe-area-inset-bottom)); }
+}
+/* Short phones: LARGE's PIN BACK sits lower, clear of the ammo / HP card above it. */
+@media (orientation: landscape) and (max-height: 400px) {
+  .vb-touch-controls.is-size-large .vb-touch-pin-back { height: 32px; bottom: calc(var(--touch-edge-y) + var(--touch-fire) + var(--touch-button) * 2 + 32px); }
+}
+
+/* Kill feed: the two newest rows in the free top-right corner, weapon icons instead of names. */
+.vb-touch-mode #killfeed {
+  top: max(10px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  gap: 4px;
+  max-width: calc(50vw - 160px - env(safe-area-inset-right));
+}
+.vb-touch-mode #killfeed > :nth-child(n+3) { display: none; }
+.vb-touch-mode .kf-row {
+  max-width: 100%;
+  min-height: 22px;
+  gap: 6px;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  border: 0;
+  border-radius: 4px;
+  background: #0b0e12b8;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.vb-touch-mode .kf-row > :not(.kf-weapon) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.vb-touch-mode .kf-row.kf-own-kill { background: #33250bd9; box-shadow: inset 2px 0 var(--amber); }
+.vb-touch-mode .kf-row.kf-own-death { background: #3a1016d9; box-shadow: inset 2px 0 var(--danger); }
+.vb-touch-mode .kf-row .kf-weapon { flex: 0 0 auto; min-width: 0; padding: 0; border: 0; background: none; }
+/* Light silhouettes: the dark weapon renders vanish at this size. */
+.vb-touch-mode .kf-weapon-icon { width: 34px; height: 14px; filter: brightness(0) invert(0.9) drop-shadow(0 1px 1px #000a); }
+.vb-touch-mode .kf-grenade-icon { width: 14px; height: 14px; }
+.vb-touch-mode .kf-row :is(.kf-weapon-name, .kf-marker) { display: none; }
+/* Vehicle rows: a red cross after the hull icon says DESTROYED and the crew shrinks to its count, so names survive. */
+.vb-touch-mode .kf-vehicle-destroyed .kf-weapon::after { content: '\2715'; margin-left: 3px; color: var(--danger); font-weight: 900; }
+.vb-touch-mode .kf-row.kf-vehicle-destroyed .kf-marker { display: inline; flex: 0 0 auto; font-size: 0; }
+.vb-touch-mode .kf-vehicle-destroyed .kf-marker::after { content: attr(data-compact); font-size: 10px; }
+@media (max-width: 380px), (orientation: landscape) and (max-width: 740px) {
+  /* The hull icon already names the type. */
+  .vb-touch-mode .kf-vehicle-destroyed .kf-vehicle-type { display: none; }
+}
+/* 568x320: only ~125 px are left beside the header, which cut even "BOT-1" with a headshot dot: tighter rows. */
+@media (orientation: landscape) and (max-width: 640px) {
+  .vb-touch-mode .kf-row { gap: 4px; padding: 2px 5px; letter-spacing: 0; }
+  .vb-touch-mode .kf-weapon-icon { width: 28px; height: 12px; }
+}
+.vb-touch-mode .kf-row.kf-body-found { flex-wrap: wrap; justify-content: flex-end; row-gap: 0; white-space: normal; text-align: right; }
+@media (orientation: landscape) {
+  /* Bastion's header is far wider than the other modes'. */
+  .vb-touch-mode #hud[data-mode="bastion"] #killfeed { max-width: calc(50vw - 240px - env(safe-area-inset-right)); }
+}
+@media (orientation: landscape) and (max-width: 760px) {
+  /* Too narrow beside that header: one row in the free band between the HP and grenade cards. */
+  .vb-touch-mode #hud[data-mode="bastion"] #killfeed {
+    top: calc(max(10px, env(safe-area-inset-top)) + 54px); right: calc(max(12px, env(safe-area-inset-right)) + 232px); max-width: calc(100vw - 368px);
+  }
+  .vb-touch-mode #hud[data-mode="bastion"] #killfeed > :nth-child(n+2) { display: none; }
+  .vb-touch-mode body:has(#hud[data-mode="bastion"] #killfeed > *) .vb-career-badge { display: none; }
+}
+@media (orientation: portrait) {
+  /* No room beside the header: below the health / ammo row and the career badge. */
+  .vb-touch-mode #killfeed { top: calc(max(10px, env(safe-area-inset-top)) + 146px); max-width: min(240px, calc(100vw - 188px)); }
+  .vb-touch-mode body:has(#charge-meter.is-visible) #killfeed { top: calc(max(10px, env(safe-area-inset-top)) + 178px); }
+}
+
+/* Scoreboard: opened by tapping the match header, it hangs below it and scrolls; only pause stays. */
+.vb-touch-mode #scoreboard.vb-mode-scoreboard {
+  top: calc(max(10px, env(safe-area-inset-top)) + 54px);
+  transform: translateX(-50%);
+  max-height: calc(100dvh - max(10px, env(safe-area-inset-top)) - 62px);
+  padding: 0 10px 8px;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+}
+.vb-touch-mode #scoreboard .vb-scoreboard-heading {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  box-sizing: border-box;
+  height: 49px;
+  margin: 0 -10px 4px;
+  padding: 2px 4px 2px 12px;
+  border-bottom: 1px solid #ffb22455;
+  background: #0b1014;
+}
+.vb-touch-mode #scoreboard .vb-scoreboard-heading h2 { font-size: 14px; }
+.vb-touch-mode #scoreboard .vb-scoreboard-heading > span { margin-left: auto; font-size: 9px; }
+/* Column labels stay under the heading: opening scrolls a short board down to the own row. */
+.vb-touch-mode #scoreboard.vb-mode-scoreboard th { position: sticky; top: 49px; z-index: 1; padding: 3px 6px; font-size: 9px; background: #0b1014; }
+.vb-touch-mode #scoreboard.vb-mode-scoreboard td { padding: 5px 6px; font-size: 12px; }
+.vb-touch-mode #scoreboard.vb-mode-scoreboard td.vb-sb-ping { white-space: nowrap; }
+.vb-touch-mode #scoreboard.vb-mode-scoreboard tr.vb-me td { color: var(--amber-hi); background: #ffb2241f; }
+.vb-touch-mode #scoreboard .vb-scoreboard-team + .vb-scoreboard-team { margin-top: 8px; }
+.vb-touch-mode #scoreboard .vb-sb-team-heading { margin-bottom: 2px; padding: 4px 8px; font-size: 12px; }
+@media (orientation: landscape) {
+  /* Two teams side by side, so a full roster fits a short screen. */
+  .vb-touch-mode #scoreboard.vb-mode-scoreboard:is([data-mode="tdm"], [data-mode="snd"], [data-mode="titanfall"]) { width: min(800px, calc(100vw - 24px)); }
+  .vb-touch-mode #scoreboard:is([data-mode="tdm"], [data-mode="snd"], [data-mode="titanfall"]) #scores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+  .vb-touch-mode #scoreboard:is([data-mode="tdm"], [data-mode="snd"], [data-mode="titanfall"]) .vb-scoreboard-team { margin: 0; }
+}
+/* A tapped-open board rises above the thumb controls so it can be scrolled and closed. */
+.vb-touch-mode body:has(#scoreboard.is-touch-open) #hud { z-index: calc(var(--z-menu) - 5); }
+.vb-touch-mode body:has(#scoreboard.is-open) #killfeed { visibility: hidden; }
+/* The vitals and rank would peek out as slivers beside the raised board; the spectator bar shares its layer. */
+.vb-touch-mode body:has(#scoreboard.is-touch-open) :is(#healthbar, #ammo, #grenade-count, #econ-cluster, .vb-career-badge, .vb-spectator) { visibility: hidden !important; }

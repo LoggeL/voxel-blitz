@@ -1,5 +1,8 @@
 # CR-6 LONGBOW
 
+Im Browser lädt die CR-6 jetzt ein gebackenes Blender-Modell mit denselben Ankern und Ladezellen; siehe [Modellnotizen](../design-fixes-2026-12/models-5a-greybox-weapons/README.md).
+Das prozedurale Modell ist nur noch der Ersatz ohne Assets.
+
 Die aktuelle [Annäherung an die Imagegen-Referenz](polish/README.md) ergänzt abgestufte Zellkerne, feine Gehäusekonturen und echte Lichtabstrahlung auf Metall und Handschuhe. Dort liegen auch die neuen Browserbilder mit dem Spielrenderer auf High und Low.
 
 Die sechs Energiezellen zeigen die gespeicherte Ladung in drei gespiegelten Paaren an. Die Paare füllen sich vom hinteren Ende zum Lauf, werden heller und schieben ihre Leuchtringe bis zu 7 mm nach vorn. Entladen und Abbruch setzen Material und Position zurück. Die Anzeige funktioniert am eigenen Modell und bei anderen Spielern anhand ihrer übertragenen Ladung. Jede Waffe besitzt eigene Zellmaterialien.

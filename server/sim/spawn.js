@@ -2,7 +2,7 @@
 
 import { worldDimensions } from '../../shared/worlddata.js';
 import { EYE_HEIGHT } from '../../shared/combatmath.js';
-import { boxCollides, solidBelow } from '../../shared/player-movement.js';
+import { PHYSICS, boxCollides, solidBelow } from '../../shared/player-movement.js';
 import { raycastVoxels } from '../../shared/raycast.js';
 
 const SPAWN_RECENT_MS = 8000;
@@ -77,13 +77,15 @@ export class SpawnSelector {
       for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]) {
         const x = seed.x + dx * radius, z = seed.z + dz * radius;
         if (x < 3 || z < 3 || x >= SX - 3 || z >= SZ - 3) continue;
-        for (const dy of [0, -1, 1, -2, 2]) {
-          const y = Math.floor(seed.y) + dy;
+        // On smooth ground the cell rests on the surface, not on a whole block face.
+        const rest = this._groundRest(x, z, seed.y), faces = [0, -1, 1, -2, 2].map((dy) => Math.floor(seed.y) + dy);
+        for (const y of rest === null ? faces : [rest, ...faces]) {
           const point = { x, y, z, index: expanded.length };
           if (y < 1 || y > SY - 3 || !this.walkable(point) || this.hazardous(point) || seen.has(spawnPointKey(point))) continue;
-          const exits = [[1,0],[-1,0],[0,1],[0,-1]].filter(([ex, ez]) =>
-            !boxCollides(this.solidAt, x + ex, y, z + ez)
-            && solidBelow(this.solidAt, x + ex, y, z + ez));
+          const exits = [[1,0],[-1,0],[0,1],[0,-1]].filter(([ex, ez]) => {
+            const ey = this._groundRest(x + ex, z + ez, y) ?? y;
+            return !boxCollides(this.solidAt, x + ex, ey, z + ez) && solidBelow(this.solidAt, x + ex, ey, z + ez);
+          });
           if (exits.length < 2) continue;
           expanded.push(point);
           seen.add(spawnPointKey(point));
@@ -229,6 +231,15 @@ export class SpawnSelector {
     return best ? { ...best } : null;
   }
 
+  /** Smooth-ground standing height of a body at (x, z) within 1.5 m of `nearY`, or null. */
+  _groundRest(x, z, nearY) {
+    const field = this.solidAt.groundField?.();
+    if (!field) return null;
+    const half = PHYSICS.halfW;
+    const y = field.footprintY(x - half, z - half, x + half, z + half, nearY + 2);
+    return Math.abs(y - nearY) <= 1.5 ? y : null;
+  }
+
   /**
    * Squad spawn beside a squadmate: 12 ring positions ordered from directly
    * behind the mate outward, 1-4 m away, each a free standable cell the mate
@@ -247,8 +258,10 @@ export class SpawnSelector {
       const radius = i % 2 === 0 ? minRadius + (maxRadius - minRadius) * 0.35 : maxRadius;
       const x = mate.x + Math.sin(angle) * radius;
       const z = mate.z + Math.cos(angle) * radius;
-      for (const dy of [0, 1, -1]) {
-        const cell = { x, y: mate.y + dy, z };
+      // On smooth ground a neighbour cell rests at its own surface height.
+      const rest = this._groundRest(x, z, mate.y);
+      for (const y of [...(rest === null ? [] : [rest]), mate.y, mate.y + 1, mate.y - 1]) {
+        const cell = { x, y, z };
         if (!this.standable(cell) || this.hazardous(cell) || this._occupied(cell, player)) continue;
         const eyeY = mate.y + EYE_HEIGHT * 0.5;
         const dx = x - mate.x, dz = z - mate.z, dyy = cell.y + EYE_HEIGHT * 0.5 - eyeY;

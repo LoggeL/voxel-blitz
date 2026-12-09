@@ -27,7 +27,7 @@
 // built then, so every block stays drawn exactly once.
 import * as THREE from '../vendor/three.module.js';
 import { collapseMatrix, STRUCTURE_EVENT_KINDS, STRUCTURE_RULES } from '../../../shared/structure.js';
-import { BLOCK_TINTS, blockSoundFor } from '../weapons/impacts.js';
+import { BLOCK_TINTS, blockSoundFor, debrisTint } from '../weapons/impacts.js';
 
 const AIR = 0;
 
@@ -140,9 +140,12 @@ export class StructureFx {
     this.lands = [];
     this.crumbles = [];
     this.chunkById = new Map();
-    /** Cells drawn by proxies: index -> section, index -> block type. */
+    /** Cells drawn by proxies: index -> section, index -> block type, index -> shape (shaped cells). */
     this.cellSection = new Map();
     this.cellType = new Map();
+    this.cellShape = new Map();
+    /** A replay's shapes from before the current frame's changes (see receive). */
+    this._prior = null;
     /** Proxy cells a waiting chunk or crumble will take: their proxy may not let go before. */
     this.claimedCells = new Set();
     this.dirtySections = new Set();
@@ -176,6 +179,14 @@ export class StructureFx {
       if (this.mesher?.hidden?.has(index)) return AIR;
       return getBlock(x, y, z);
     };
+    // The shapes of that neighbourhood (docs/voxel-shapes.md): the ones captured
+    // for proxy cells, else the live ones.
+    this._proxyShape = (x, y, z) => {
+      if (x < 0 || z < 0 || y < 0 || x >= this.SX || z >= this.SZ || y >= this.SY) return null;
+      const index = x + this.SX * (z + this.SZ * y);
+      if (this.cellType.has(index)) return this.cellShape.get(index) ?? null;
+      return getBlock.shapeAt?.(x, y, z) ?? null;
+    };
     this._disposed = false;
   }
 
@@ -185,6 +196,11 @@ export class StructureFx {
   }
 
   index(x, y, z) { return x + this.SX * (z + this.SZ * y); }
+
+  /** The shape a cell had when this frame's events happened, captured before its removal. */
+  _shapeOf(x, y, z) {
+    return this._prior?.get(this.index(x, y, z)) ?? this.getBlock.shapeAt?.(x, y, z) ?? null;
+  }
 
   _rand() {
     this._seed = (this._seed + 0x6d2b79f5) | 0;
@@ -214,6 +230,16 @@ export class StructureFx {
   receive(snapshot) {
     if (this._disposed || !snapshot) return;
     const events = Array.isArray(snapshot.events) ? snapshot.events : [];
+    // Live snapshots arrive before their deltas apply. A replay applies its
+    // terrain first and hands the shapes from before along (killcam-terrain.js).
+    this._prior = null;
+    if (Array.isArray(snapshot.terrain)) {
+      for (const change of snapshot.terrain) {
+        if (!change?.shapeBefore) continue;
+        this._prior ??= new Map();
+        if (!this._prior.has(change.i)) this._prior.set(change.i, change.shapeBefore);
+      }
+    }
     if (Number.isFinite(snapshot.serverNow)) this.receivedNow = Math.max(this.receivedNow, snapshot.serverNow);
     for (let i = 0; i < events.length; i++) {
       const event = events[i];
@@ -276,10 +302,13 @@ export class StructureFx {
     this.stats.chunks++;
     const index = [];
     let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-    const local = new Map(), types = [];
+    const local = new Map(), shapes = new Map(), types = [];
     for (let i = 0; i < cells.length; i += 4) {
       const x = cells[i], y = cells[i + 1], z = cells[i + 2], k = this.index(x, y, z);
       index.push(k); local.set(k, cells[i + 3]);
+      // Taken now: by the time the chunk is meshed the store has lost the cell.
+      const shape = this.cellType.has(k) ? this.cellShape.get(k) : this._shapeOf(x, y, z);
+      if (shape) shapes.set(k, shape);
       if (types.length < 128) types.push(cells[i + 3]);
       if (x < minX) minX = x; if (y < minY) minY = y; if (z < minZ) minZ = z;
       if (x > maxX) maxX = x; if (y > maxY) maxY = y; if (z > maxZ) maxZ = z;
@@ -293,6 +322,7 @@ export class StructureFx {
     if (this.liveChunkMeshes < this.limits.maxChunks) {
       // The mesh slot is taken now; the mesh is built within the budget (at the latest when it falls).
       chunk.local = local;
+      chunk.shapes = shapes;
       chunk.meshPending = true;
       this.liveChunkMeshes++;
       this.pendingChunks.push(chunk);
@@ -306,12 +336,16 @@ export class StructureFx {
   _meshChunk(chunk) {
     if (!chunk.meshPending) return;
     chunk.meshPending = false;
-    const local = chunk.local;
-    chunk.local = null;
+    const local = chunk.local, shapes = chunk.shapes;
+    chunk.local = chunk.shapes = null;
+    const inside = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < this.SX && y < this.SY && z < this.SZ;
     // Broken loose: only the chunk's own blocks hide faces and shade corners.
-    const meshes = this.mesher.meshCells(chunk.cells, (x, y, z) => {
-      if (x < 0 || y < 0 || z < 0 || x >= this.SX || y >= this.SY || z >= this.SZ) return AIR;
-      return local.get(this.index(x, y, z)) ?? AIR;
+    // Plain voxels, no organic detail: it tumbles in its own dust.
+    const meshes = this.mesher.meshCells(chunk.cells, (x, y, z) => (
+      inside(x, y, z) ? local.get(this.index(x, y, z)) ?? AIR : AIR
+    ), {
+      loose: true,
+      shapeAt: shapes?.size ? (x, y, z) => (inside(x, y, z) ? shapes.get(this.index(x, y, z)) ?? null : null) : null,
     });
     if (!meshes.length) { this.liveChunkMeshes--; return; }
     const group = new THREE.Group();
@@ -418,6 +452,8 @@ export class StructureFx {
       section.cells.set(index, type);
       this.cellSection.set(index, section);
       this.cellType.set(index, type);
+      const shape = this._shapeOf(x, y, z);
+      if (shape) this.cellShape.set(index, shape);
       added.push(index);
       hold.cells++;
     }
@@ -450,7 +486,8 @@ export class StructureFx {
     for (const [index, type] of section.cells) {
       flat.push(index % this.SX, Math.floor(index / (this.SX * this.SZ)), Math.floor(index / this.SX) % this.SZ, type);
     }
-    const meshes = this.mesher.meshCells(flat, this._proxyBlock);
+    const shaped = this.cellShape.size > 0 || !!this.getBlock.hasShapes?.();
+    const meshes = this.mesher.meshCells(flat, this._proxyBlock, { shapeAt: shaped ? this._proxyShape : null });
     this.stats.sectionBuilds++;
     for (const mesh of meshes) { mesh.visible = section.shown; section.hold.group.add(mesh); }
     section.meshes = meshes;
@@ -487,6 +524,7 @@ export class StructureFx {
     if (section.pending) show = false;
     this.cellSection.delete(index);
     this.cellType.delete(index);
+    this.cellShape.delete(index);
     section.cells.delete(index);
     section.hold.cells--;
     if (this.claimedCells.delete(index)) section.hold.claimed--;
@@ -616,7 +654,7 @@ export class StructureFx {
     for (const section of hold.sections.slice()) {
       const index = [...section.cells.keys()], hidden = !section.pending;
       for (const k of index) {
-        this.cellSection.delete(k); this.cellType.delete(k);
+        this.cellSection.delete(k); this.cellType.delete(k); this.cellShape.delete(k);
         if (this.claimedCells.delete(k)) hold.claimed--;
       }
       section.cells.clear();
@@ -749,7 +787,7 @@ export class StructureFx {
       this._pos[0] = m[0] * x + m[1] * y + m[2] * z + m[3];
       this._pos[1] = m[4] * x + m[5] * y + m[6] * z + m[7];
       this._pos[2] = m[8] * x + m[9] * y + m[10] * z + m[11];
-      this.chips?.spawnParticles(this._pos[0], this._pos[1], this._pos[2], 1, BLOCK_TINTS[chunk.cells[c + 3]] ?? 0x999999, this._chipOpt);
+      this.chips?.spawnParticles(this._pos[0], this._pos[1], this._pos[2], 1, this._chipTint(chunk.cells, c), this._chipOpt);
     }
     if (chunk.rubble && this.masking) {
       this.mesher.showCells(chunk.rubble);
@@ -760,12 +798,17 @@ export class StructureFx {
     this._finishChunk(chunk);
   }
 
+  /** Chip colour of the cell stored at `cells[c..c+3]` (x, y, z, block). */
+  _chipTint(cells, c) {
+    return this.chips.tintAt?.(cells[c + 3], 0, cells[c], cells[c + 1], cells[c + 2]) ?? debrisTint(cells[c + 3]);
+  }
+
   _finishChunk(chunk) {
     if (chunk.state === 'done') return;
     if (chunk.state === 'waiting') this._dropCells(chunk.index);
     if (chunk.rubble && chunk.state !== 'landed' && this.masking) this.mesher.showCells(chunk.rubble);
     chunk.state = 'done';
-    if (chunk.meshPending) { chunk.meshPending = false; chunk.local = null; this.liveChunkMeshes--; }
+    if (chunk.meshPending) { chunk.meshPending = false; chunk.local = chunk.shapes = null; this.liveChunkMeshes--; }
     if (chunk.group) {
       this.stats.disposedGeometries += chunk.meshes.length;
       disposeMeshes(chunk.meshes);
@@ -824,7 +867,7 @@ export class StructureFx {
     for (let i = 0; i < chips; i++) {
       const c = Math.floor(this._rand() * count) * 4;
       this.chips?.spawnParticles(cells[c] + 0.5, cells[c + 1] + 0.5, cells[c + 2] + 0.5, 1,
-        BLOCK_TINTS[cells[c + 3]] ?? 0x999999, this._chipOpt);
+        this._chipTint(cells, c), this._chipOpt);
     }
     const puffs = Math.max(1, Math.round(Math.min(STRUCTURE_FX.crumbleDust, 2 + Math.sqrt(count) * 1.5) * this.limits.particles));
     const tint = this._dustTint(blockTintLinear(cells[3]));
@@ -871,6 +914,7 @@ export class StructureFx {
     this.holds.length = 0;
     this.cellSection.clear();
     this.cellType.clear();
+    this.cellShape.clear();
     this.claimedCells.clear();
     this.dirtySections.clear();
     this.pendingSections.length = 0;

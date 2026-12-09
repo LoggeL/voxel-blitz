@@ -76,7 +76,7 @@ html:not(.vb-touch-mode) body[data-titanfall="titan"] .vb-career-badge { top: 24
   html:not(.vb-touch-mode) body[data-titanfall="titan"] #killfeed > :nth-child(n+4) { display: none; }
 }
 @media (orientation: portrait) {
-  /* Touch keeps the kill feed hidden (touch-controls.css); the badge clears the AT chip and the CORE tile. */
+  /* The badge clears the AT chip and the CORE tile (the touch kill feed sits below it). */
   .vb-touch-mode body[data-titanfall="pilot"] .vb-career-badge { top: calc(max(10px, env(safe-area-inset-top)) + 156px); }
   .vb-touch-mode body[data-titanfall="titan"] .vb-career-badge { top: calc(max(10px, env(safe-area-inset-top)) + 162px); right: max(12px, env(safe-area-inset-right)); }
 }
@@ -532,9 +532,9 @@ body[data-titanfall-wrist] .tf-hud .tf-tactical { display: none !important; }
 }
 .tf-lo-chip:hover, .tf-lo-card:hover { border-color: #93a0ad; }
 .tf-lo-chip.is-selected, .tf-lo-card.is-selected { border: 2px solid var(--tf-own); background: #0c4a6e44; box-shadow: 0 0 14px rgba(56, 189, 248, 0.35); }
-.tf-lo-weapon { width: 84%; max-width: 92px; height: 38px; object-fit: contain; filter: grayscale(1) brightness(1.5) opacity(0.8); }
-/* The source art is dark: the selected pick is the brightest, with a team-blue glow. */
-.tf-lo-chip.is-selected .tf-lo-weapon { filter: grayscale(1) brightness(2.2) drop-shadow(0 0 6px #38bdf880); }
+.tf-lo-weapon { width: 84%; max-width: 92px; height: 38px; object-fit: contain; filter: grayscale(1) brightness(1.15) opacity(0.8); }
+/* The selected pick is the brightest, with a team-blue glow; more gain would clip the lit icon art flat. */
+.tf-lo-chip.is-selected .tf-lo-weapon { filter: grayscale(1) brightness(1.25) drop-shadow(0 0 6px #38bdf880); }
 .tf-lo-chip > span { text-align: center; line-height: 1.15; }
 .tf-lo-tac-icon { width: 32px; height: 32px; fill: none; stroke: #e8ecf1; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; opacity: 0.85; }
 .tf-tac-cloak { stroke-dasharray: 3 2; }
@@ -699,6 +699,12 @@ body[data-titanfall-wrist] .tf-hud .tf-tactical { display: none !important; }
    keeps the weapon, core gauge, health arc and the doomed / eject chip above the button row. */
 .vb-touch-mode .tf-titan :is(.tf-abilities, .tf-smoke, .tf-dash) { display: none; }
 .vb-touch-mode .tf-top { top: max(10px, env(safe-area-inset-top)); }
+/* Touch: the score bar opens the scoreboard (the chevron sits inside its clipped shape). */
+.vb-touch-mode .tf-top .tf-clock span::after { content: ' \25BE'; color: var(--tf-amber); }
+@media (orientation: portrait) {
+  /* Below the AT chip, the CORE tile and the career badge. */
+  .vb-touch-mode body[data-titanfall]:has(#hud) #killfeed { top: calc(max(10px, env(safe-area-inset-top)) + 196px); }
+}
 .vb-touch-mode .tf-doom {
   top: auto;
   right: auto;
@@ -732,7 +738,7 @@ body[data-titanfall-wrist] .tf-hud .tf-tactical { display: none !important; }
 .vb-touch-mode .tf-rodeo-icon { left: 20px; }
 .vb-touch-mode .tf-rodeo-text b { font-size: 13px; }
 .vb-touch-mode .tf-key { min-width: 16px; height: 16px; font-size: 10px; }
-.vb-touch-mode :is(.tf-tactical, .tf-core, .tf-rodeo, .tf-call) .tf-key { display: none; }
+.vb-touch-mode :is(.tf-tactical, .tf-core, .tf-rodeo, .tf-call, .tf-dash) .tf-key { display: none; }
 
 /* Titanfall touch buttons (public/js/engine/touch-controls.js). --ready is 0..1. */
 .vb-touch-titanfall {
@@ -803,6 +809,16 @@ body[data-titanfall-wrist] .tf-hud .tf-tactical { display: none !important; }
   .tf-banner { top: 112px; }
 }
 .vb-touch-mode .tf-eject .tf-key { display: none; }
+/* Touch, phone landscape: the score bar clears pause and leaves the kill feed its corner. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .vb-touch-mode .tf-top { width: min(420px, calc(100vw - 288px)); }
+  .vb-touch-mode body[data-titanfall] #killfeed { max-width: calc(50vw - min(210px, 50vw - 144px) - 18px - env(safe-area-inset-right)); }
+}
+/* Short phones (320-375 px high), right-handed: the grenade and pouch buttons sat on the AT card, so it moves
+   under the score bar. */
+@media (orientation: landscape) and (max-height: 376px) {
+  .vb-touch-mode body:has(.vb-touch-controls:not(.is-left-handed)) .tf-at { top: calc(max(10px, env(safe-area-inset-top)) + 44px); right: calc(50% - 52px); }
+}
 
 /* Narrow keyboard / mouse windows (phone-sized, no touch): the touch layout's placements, so the stock
    ammo / grenade cards, the meter dock, the AT chip and the rodeo prompt stop stacking on each other.

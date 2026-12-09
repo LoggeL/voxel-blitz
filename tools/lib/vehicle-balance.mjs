@@ -17,6 +17,7 @@
 // Every number comes from the data tables; nothing here is tuning.
 import { GameEngine } from '../../server/game.js';
 import { applyMountedCombat } from '../../server/bot-vehicle-combat.js';
+import { beamCountermeasure } from '../../server/bot-aircraft.js';
 import { mulberry32 } from '../../shared/noise.js';
 import { BOT_AIRCRAFT_SIGHT_RANGE } from '../../shared/bot-difficulty.js';
 import { WEAPONS } from '../../shared/combatmath.js';
@@ -285,9 +286,18 @@ export function targetPath({ kind = 'crossing', speed = 10, range = 150, amplitu
  * hit, so the run measures hit rate, not a kill. `beamOverride` patches the
  * `beam` numbers of each launched missile (lead sweeps); `onTick` sees every
  * tick before it is stepped.
+ *
+ * `pilot` is what an aircraft target's pilot does about the incoming missile:
+ * `{ flareAt }` pops flares once the warning's time to impact drops to that
+ * many seconds, `{ bot: difficulty }` runs the bot pilot's flare timing.
+ * Flares are ready again for every new missile, so each launch is judged on
+ * its own (`reload: false` keeps the real cooldown). `salvo` lets the ideal
+ * operator fire again while a missile is still flying. `offset` (radians)
+ * keeps the ideal sight that far above the hull until the missile is within
+ * `swing` m of it, outside the cone flares can blind.
  */
 export function beamTrial({ shooterType = 'jeep_at', targetType = 'tank', path, seconds = 40, operator = 'ideal', difficulty = 'normal',
-  hover = 25, targetHeight = 0, seed = 1, beamOverride = null, onTick = null } = {}) {
+  hover = 25, targetHeight = 0, seed = 1, beamOverride = null, onTick = null, pilot = null, salvo = false, offset = 0, swing = 0 } = {}) {
   const origin = { x: 512, z: 900 };
   const shooterSeat = 'gunner', weapon = shooterType === 'jeep_at' ? 'towMissile' : 'guidedMissile';
   const rig = flatRig([{ id: 'shooter', type: shooterType, team: 'alpha', x: origin.x, y: 1, z: origin.z, yaw: 0 },
@@ -331,6 +341,19 @@ export function beamTrial({ shooterType = 'jeep_at', targetType = 'tank', path, 
       return ok;
     };
     const br = gunner.brain;
+    const flown = new Set(), plans = new Map();
+    const pilotBrain = pilot?.bot ? { id: 'driver', difficulty: pilot.bot, rng: mulberry32(seed * 131 + 5) } : null;
+    const flarePilot = (world, hull, p) => {
+      const threat = hull.msl;
+      if (threat && !flown.has(threat.pid)) { flown.add(threat.pid); if (pilot.reload !== false) { hull.cmSlots = null; hull.cmReadyAt = 0; } }
+      const input = { keys: {}, yaw: 0, pitch: 0 };
+      if (pilotBrain) beamCountermeasure(plans, pilotBrain, hull, world.now, input);
+      else if (threat && !threat.jammed && threat.tti <= pilot.flareAt && !plans.has(threat.pid)) {
+        plans.set(threat.pid, true);
+        input.vehicleAction = { type: 'cm' };
+      }
+      if (input.vehicleAction) world.applyInput(p.id, input);
+    };
     const sightMount = shooterType === 'jeep_at' ? 'pintle' : 'chin';
     const missiles = new Map();
     let launches = 0, hits = 0, splash = 0, t = 0;
@@ -348,14 +371,18 @@ export function beamTrial({ shooterType = 'jeep_at', targetType = 'tank', path, 
         const pose = game.vehicles.mountPose(shooter, shooterSeat, sightMount);
         const centre = game.vehicles.hullCenter(target);
         const aim = aimFrom(pose.pivot, centre), now = mountPose(shooter, shooterSeat, sightMount);
-        const off = Math.acos(Math.max(-1, Math.min(1, now.dir.reduce((s, n, k) => s + n * (centre[k] - now.pivot[k]), 0)
-          / Math.hypot(...centre.map((n, k) => n - now.pivot[k])))));
+        const flying = [...missiles.values()].map(m => game.projectiles.active.get(m.id)).filter(Boolean);
+        // The off-line technique: hold high until the round is close, then swing onto the hull.
+        const held = offset && !flying.some(r => Math.hypot(r.x - centre[0], r.y - centre[1], r.z - centre[2]) < swing);
+        if (held) aim.pitch += offset;
+        const want = [-Math.sin(aim.yaw) * Math.cos(aim.pitch), Math.sin(aim.pitch), -Math.cos(aim.yaw) * Math.cos(aim.pitch)];
+        const off = Math.acos(Math.max(-1, Math.min(1, now.dir.reduce((s, n, k) => s + n * want[k], 0))));
         const mount = game.vehicles.mounts.selected(shooter, shooterSeat);
         const state = game.vehicles.mounts.state(shooter, mount.mount);
-        const flying = [...missiles.values()].some(m => game.projectiles.active.has(m.id));
-        inp = { keys: {}, ...aim, wantFire: !flying && off < 0.01 && (state?.ammo ?? 1) > 0 && !(state?.cooldown > 0) };
+        inp = { keys: {}, ...aim, wantFire: (salvo || !flying.length) && off < 0.01 && (state?.ammo ?? 1) > 0 && !(state?.cooldown > 0) };
       }
       game.applyInput(gunner.id, inp);
+      if (pilot) flarePilot(game, target, driver);
       onTick?.({ game, shooter, target, gunner, input: inp, t });
       dealt = 0;
       rig.step();

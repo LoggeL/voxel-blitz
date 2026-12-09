@@ -1,7 +1,8 @@
 import { combatDamage } from '../../shared/combat-balance.js';
 import { rayPlayerHitboxes } from '../../shared/player-hitboxes.js';
 import { raycastVoxels } from '../../shared/raycast.js';
-import { evHit } from '../protocol/events.js';
+import { pointSolid } from '../../shared/world/voxel-shapes.js';
+import { evHit, hitFrom } from '../protocol/events.js';
 import { visibleBodyContact } from './body-contact.js';
 import { occupantHitPose, occupantShielded, occupantDamageScale } from './vehicle-damage.js';
 
@@ -16,16 +17,18 @@ function obstruction(a, direction, distance, ctx) {
   return hull?.distance ?? wall?.t ?? Infinity;
 }
 
-export function stitchHit(owner, victim, rawDamage, headshot, point, ctx, markers) {
+/** `source` ([x, y, z]) overrides where the hit came from; a travelling seam outlives its wielder's position. */
+export function stitchHit(owner, victim, rawDamage, headshot, point, ctx, markers, source = null) {
   const damage = combatDamage(rawDamage * occupantDamageScale(victim));
   const lethal = victim.takeDamage(damage, headshot, owner, 'selvedge');
-  ctx.pushEvent({ ...evHit(owner.id, victim.id, damage, headshot, point, victim.lastDamage), w: 'selvedge' });
+  ctx.pushEvent({ ...evHit(owner.id, victim.id, damage, headshot, point, victim.lastDamage), w: 'selvedge',
+    ...(source ? { from: hitFrom(source[0], source[2]) } : null) });
   if (lethal) ctx.killPlayer(victim, owner, 'selvedge', headshot, markers);
 }
 
 function validPin(pin, ctx) {
   return pin && ctx.now < pin.expires && ctx.solidAt(...pin.cell)
-    && !ctx.solidAt(...pin.a.map(Math.floor));
+    && !pointSolid(ctx.solidAt, ...pin.a);
 }
 
 /** At most one waiting pin and one moving seam per wielder, including bots. */
@@ -69,7 +72,8 @@ export class SelvedgeSystem {
     if (hit.y < 0 || ctx.inMap?.(hit.x, hit.z) === false || !(hit.nx || hit.ny || hit.nz)) return;
     const normal = [hit.nx, hit.ny, hit.nz];
     const a = pointOn(point, normal, 0.06);
-    if (ctx.solidAt(...a.map(Math.floor))) return;
+    // In a shaped cell the point just off the face is free although its cell is solid.
+    if (pointSolid(ctx.solidAt, ...a)) return;
     const rules = owner.def.stitch;
     let state = this.owners.get(owner.id);
     if (!state) {
@@ -141,7 +145,7 @@ export class SelvedgeSystem {
       const reach = Math.hypot(...lateral);
       if (reach > 1e-5 && ctx.vehicles?.rayHit(center, lateral.map(v => v / reach), reach, victim.vehicleId ?? null)) continue;
       seam.hit.add(victim);
-      stitchHit(owner, victim, rules.damage, false, point, ctx);
+      stitchHit(owner, victim, rules.damage, false, point, ctx, undefined, seam.a);
     }
     seam.distance += limit;
     if (blocked <= remaining) ctx.pushEvent(event(owner.id, 'clear', { part: 'seam' }));

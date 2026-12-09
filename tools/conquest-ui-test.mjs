@@ -43,7 +43,7 @@ const ok = () => { checks++; };
 /* ------------------------------------------------------------ fixtures */
 
 const REQUIRED = ['capturing', 'neutralizing', 'contested', 'defending', 'restoring', 'east-relative', 'out-of-bounds', 'revive', 'tank-driver',
-  'tank-commander', 'tank-periscope', 'aa-driver', 'aa-overheat', 'heli-pilot', 'heli-gunner', 'transport-door', 'jet', 'jet-view', 'jet-aim',
+  'tank-commander', 'tank-periscope', 'aa-driver', 'aa-overheat', 'heli-pilot', 'heli-missile', 'heli-missile-blinded', 'heli-gunner', 'transport-door', 'jet', 'jet-view', 'jet-aim',
   'jet-bomb', 'jet-stall', 'jet-edge', 'jet-oob', 'heli-aim', 'stinger-lock', 'enter-jeep', 'big-map', 'bridge-failing', 'bridge-down', 'deploy',
   'deploy-refused', 'deploy-classes', 'deploy-locked', 'deploy-down-medic', 'medic-heal', 'deploy-aa', 'recon-deploy', 'supply-deploy', 'supply-crates', 'recon-sensor', 'ribbon',
   'ribbon-banner', 'deploy-vehicles', 'weather-storm', 'weather-fog', 'scoreboard', 'result', 'result-medals', 'orders-rose', 'orders-chip',
@@ -254,6 +254,36 @@ const panelOf = f => state.vehiclePanelModel(seatedOf(f), { selfId: 'me', player
     const deg = Math.PI / 180;
     const withView = id => { const f = byId(id); return state.reticleModel(seatedOf(f), { projector: projectorFor(f), players: f.players,
       vehicles: f.vehicles, selfTeam: f.selfTeam, viewYaw: f.camera.yaw }); };
+    // The pilot tapes stay between the thumb columns (here a 667x375 phone's MAP / SPOT and FLARES / DOWN).
+    {
+      const { Reticles } = await import('../public/js/ui/conquest/reticles.js');
+      const phone = new Reticles(document.body);
+      const buttons = [{ left: 124, right: 168, top: 124, bottom: 324 }, { left: 531, right: 579, top: 171, bottom: 279 }];
+      for (const id of ['heli-pilot', 'jet']) {
+        const model = withView(id);
+        assert.ok(model.flight, `${id} flies with instruments`);
+        const hits = () => phone.reserved.filter(r => buttons.some(b => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top));
+        phone.draw(model, null, 667, 375, { touch: true });
+        assert.ok(hits().length > 0, 'without the button rects the tapes sit where the columns are');
+        phone.draw(model, null, 667, 375, { touch: true, keepClear: buttons });
+        assert.deepEqual(hits(), [], `${id}: no tape on a touch button`);
+        // Desktop 720p: the vehicle card reaches into the tape rows, so the tapes move in beside it.
+        const card = { left: 850, right: 1258, top: 420, bottom: 654 };
+        phone.draw(model, null, 1280, 720, { keepClear: [card] });
+        assert.ok(phone.flightBoxes.altitude.right <= card.left, `${id}: altitude tape left of the vehicle card`);
+        assert.equal(phone.flightBoxes.speed.left + phone.flightBoxes.altitude.right, 1280, `${id}: tapes stay symmetric`);
+        // Narrow desktop windows: no room beside the card (as the HUD measures it), so the tapes stay wide and move up over it.
+        const { ConquestHud } = await import('../public/js/ui/conquest-hud.js');
+        for (const [width, height, left, top] of [[1024, 600, 594, 299], [1100, 720, 670, 419]]) {
+          const rect = { left, top, right: left + 408, bottom: top + 235, width: 408, height: 235 };
+          const measured = ConquestHud.prototype._vehicleCardRect.call({ vehiclePanel: { root: { getBoundingClientRect: () => rect } } }, width, height);
+          phone.draw(model, null, width, height, { card: measured, keepClear: [{ ...measured, vehicle: true }] });
+          const alt = phone.flightBoxes.altitude;
+          assert.ok(alt.bottom <= top && alt.left - width / 2 > 150, `${id} ${width}x${height}: altitude tape clears the card, ${JSON.stringify(alt)}`);
+        }
+      }
+      ok();
+    }
     const driver = withView('tank-driver').hull, commander = withView('tank-commander').hull;
     assert.ok(Math.abs(driver.hull - 50 * deg) < 1e-3 && driver.offset === 50, `driver hull 50° left of the view (${driver.offset}°)`);
     assert.ok(Math.abs(driver.turret - 0.12) < 1e-3, 'the turret trails the view by its own offset');
@@ -345,6 +375,14 @@ const panelOf = f => state.vehiclePanelModel(seatedOf(f), { selfId: 'me', player
     for (const text of ['AP', 'HE', 'COAX', 'LOADING', 'SMOKE RDY', 'CMDR BRANNOCK']) assert.ok(textsDrawn(drawn.context).includes(text), `phone console draws ${text}`);
     drawn.draw(scope, null, 844, 390, { touch: true });
     assert.ok(drawn.driverBoxes.tape && drawn.driverBoxes.bar.right <= 844 - 12 + 1e-9);
+    // Left-handed phones put MAP and the minimap right of the crosshair, from 120 px down at 568x320:
+    // the short console ends above them and the chin gunner's gimbal box takes the other side.
+    drawn.draw(scope, null, 568, 320, { touch: true });
+    assert.ok(drawn.driverBoxes.bar.bottom <= 116, `short phones: compact console (${drawn.driverBoxes.bar.bottom})`);
+    const g = byId('heli-gunner');
+    const gimbal = state.reticleModel(seatedOf(g), { projector: projectorFor(g), players: g.players, vehicles: g.vehicles, selfTeam: g.selfTeam, viewYaw: g.camera.yaw });
+    const gimbalBox = mirrored => { drawn.draw(gimbal, null, 844, 390, { touch: true, mirrored }); return drawn.reserved[0]; };
+    assert.ok(gimbalBox(false).left > gimbal.center.x && gimbalBox(true).right < gimbal.center.x, 'left-handed: the gimbal box mirrors');
     drawn.clear();
     assert.equal(drawn.driverBoxes, null);
     ok();
@@ -484,6 +522,12 @@ const panelOf = f => state.vehiclePanelModel(seatedOf(f), { selfId: 'me', player
     assert.ok(m.x >= 48 - 1e-6 && m.x <= VIEW.width - 48 + 1e-6 && m.y >= 96 - 1e-6 && m.y <= VIEW.height - 120 + 1e-6, `${m.id} clamped inside the insets`);
   }
   assert.equal(flags.find(m => m.id === 'C').inside, true, 'the flag we stand in hides its marker');
+  // Declutter: only far non-objective flags step back; far idle events leave the screen edges and lose their label.
+  assert.ok(flags.every(m => !m.quiet || (m.distance > state.QUIET_FLAG_M && !m.contested && !m.moving)), 'objective flags never go quiet');
+  const { declutterEventMarkers } = await import('../public/js/ui/conquest/map-events.js');
+  const idle = { kind: 'event', distance: 400, phase: 'active', tone: 'own', x: 100, y: 100, edge: false };
+  const shown = declutterEventMarkers([{ ...idle, edge: true }, idle, { ...idle, edge: true, urgent: true }, { ...idle, edge: true, distance: 60 }], { width: 1440, height: 900 });
+  assert.deepEqual(shown.map(m => [!!m.quiet, m.edge]), [[true, false], [false, true], [false, true]]);
   assert.ok(flags.some(m => m.edge), 'flags behind the camera clamp to the edge');
   assert.equal(flags.find(m => m.id === 'A').distance, Math.round(Math.hypot(232 - f.self.x, 248 - f.self.z)));
   const edge = clampToEdge({ x: 3000, y: 450, inside: false }, 1440, 900);
@@ -530,6 +574,36 @@ const panelOf = f => state.vehiclePanelModel(seatedOf(f), { selfId: 'me', player
     const a = crowded[i], b = crowded[j];
     assert.ok(Math.abs(a.x - b.x) >= box.left + box.right || Math.abs(a.y - b.y) >= box.top + box.bottom, `${a.id} and ${b.id} do not stack`);
   }
+
+  // A flag in view behind the opaque use / exit prompt steps above it; elsewhere it stays on its point.
+  const prompt = { left: 380, right: 460, top: 280, bottom: 322, solid: true };
+  const lifted = state.spreadEdgeMarkers([{ id: 'C', x: 420, y: 300, edge: false, inside: false }, { id: 'A', x: 600, y: 300, edge: false, inside: false }],
+    { width: 844, height: 390, obstacles: [prompt] });
+  assert.deepEqual(lifted.map(m => [m.x, m.y]), [[420, prompt.top - box.bottom], [600, 300]]);
+
+  // Spotted-vehicle tags: the nearest and close hulls are named, far ones are badges, stacked ones are
+  // counted (never silently dropped), and a hull the reticle boxes keeps a badge above the box.
+  const tag = (id, distance, x, y) => ({ kind: 'spotted-vehicle', id, name: 'TANK', distance, x, y });
+  const tags = state.declutterVehicleMarkers([tag('near', 90, 300, 300), tag('far', 400, 1000, 300), tag('stack', 420, 1006, 302),
+    tag('boxed', 80, 720, 450), { kind: 'team', id: 't', x: 5, y: 5 }], { width: 1440, height: 900, tracked: ['boxed', null] });
+  const tagOf = id => tags.find(m => m.id === id);
+  assert.deepEqual([tagOf('near').quiet, tagOf('far').quiet, tagOf('far').more, tagOf('stack')], [false, true, 1, undefined]);
+  assert.deepEqual([tagOf('boxed').quiet, tagOf('boxed').tracked, tagOf('boxed').y < 450, tags.some(m => m.id === 't')], [true, true, true, true]);
+  // A badge a name would cover is counted on it; a tag at the top or a side stays on screen.
+  const edged = state.declutterVehicleMarkers([tag('named', 90, 300, 300), tag('under', 400, 330, 300), tag('high', 90, 700, 6), tag('side', 90, 3, 500)],
+    { width: 1440, height: 900 });
+  assert.deepEqual(edged.map(m => m.id).sort(), ['high', 'named', 'side']);
+  assert.equal(edged.find(m => m.id === 'named').more, 1);
+  assert.ok(edged.find(m => m.id === 'high').y >= 24 && edged.find(m => m.id === 'side').x >= 11);
+  // Phone landscape: off-screen flags are small unless they are the objective, and the rails reach the screen edges.
+  const { MARKER_INSETS_TOUCH_LANDSCAPE: rails, landscapeRails } = await import('../public/js/ui/conquest-hud.js');
+  assert.deepEqual(landscapeRails({}), { ...rails });
+  assert.deepEqual(landscapeRails({ bottom: 21, left: 47, right: 47 }), { top: 96, bottom: 55, left: 231, right: 63 }, 'a notched phone moves the rails in');
+  assert.ok(rails.bottom + rails.top < 390 * 0.4, 'the side rails leave most of a 390 px screen between them');
+  assert.ok(390 - rails.bottom + box.bottom <= 390, 'a full marker on the bottom rail keeps its distance on screen');
+  const compact = state.flagMarkerModels(cqOf(f), f.self, 'alpha', projector, rails, { compactEdges: true });
+  assert.ok(compact.some(m => m.edge && m.quiet && m.distance < state.QUIET_FLAG_M * 1.5), 'a near off-screen flag steps back too');
+  assert.ok(compact.filter(m => m.edge && !m.quiet && !m.moving && !m.contested).length <= 1, 'only the next target stays full size on the rails');
 
   // Squad list beside the minimap.
   const squadFix = byId('capturing');
@@ -652,6 +726,7 @@ function quietCombat(domParts) {
   combat.vehicleDestroyed({ kind: 'vehicle_destroyed', vehicleId: 'bravo-tank', type: 'tank', attacker: 'me', assists: [], crewKilled: 2 });
   const destroyed = kf.querySelectorAll('.kf-vehicle-destroyed').at(-1);
   assert.equal(destroyed.textContent, 'YouDESTROYEDTANK+2 CREW');
+  assert.equal(destroyed.querySelector('.kf-marker').getAttribute('data-compact'), '+2'); // phone rows print only the count
   combat.dispose?.();
   ok();
 }

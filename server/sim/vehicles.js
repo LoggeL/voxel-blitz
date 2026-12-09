@@ -9,8 +9,11 @@ import { VEHICLE_STATUS } from '../../shared/conquest-contract.js';
 import { groundAttitude } from '../../shared/vehicle-attitude.js';
 import { playerHullContact, vehiclePlayerPush, infantryHeight } from '../../shared/player-vehicle-collision.js';
 import { evHit, evVehicleHijacked } from '../protocol/events.js';
-import { PHYSICS, boxCollides } from '../../shared/player-movement.js';
+import { PHYSICS, boxCollides, slidePlayerAxis } from '../../shared/player-movement.js';
+import { boxHitsShape, usesShapes, withShapes } from '../../shared/world/voxel-shapes.js';
 import { raycastVoxels } from '../../shared/raycast.js';
+import { restOnGround } from '../../shared/world/ground-field.js';
+import { SMOOTH_HULL_RULES, aircraftOver, floorCell, floorOver, hullFloor, smoothUnder, surfaceOver, tiltedFloor, tiltsOnGround } from './vehicle-ground.js';
 import { vehicleDestructionBlast } from './vehicle-destruction.js';
 import { VehicleDamageModel, occupantShielded as shieldedOccupant, subsystemBroken } from './vehicle-damage.js';
 import { TANK_SUBSYSTEMS, ricochetVelocity, tankArmorHit } from '../../shared/tank-armor.js';
@@ -68,6 +71,8 @@ export const SEAT_TAKEOVER_GRACE_SECONDS = 1;
 const TAKEOVER_HOLD_INPUT = Object.freeze({ keys: Object.freeze({}), vehicleThrottle: 0, vehicleSteer: 0, vehicleLift: 0, vehicleBrake: 0,
   vehiclePitchControl: 0, vehicleRollControl: 0, vehicleYawControl: 0 });
 const EJECTION_TYPES = new Set(EJECTION.types);
+/** Height of the thin box that feels for a dismounted body's footing: one sub-voxel. */
+const FOOTING_PROBE = 0.25;
 export const RUNOVER_RULES = Object.freeze({ minSpeed: 5, maxDamage: 100, cooldownSeconds: 0.75, separateSeconds: 0.12 });
 export const VEHICLE_MOMENTUM_RULES = Object.freeze({ driverCreditSeconds: 5, exitHorizontalSpeed: 16, ejectHorizontalSpeed: 36, ejectVerticalSpeed: 20 });
 /** Heavy hulls below this speed shove a pinned body sideways instead of stopping. */
@@ -112,12 +117,42 @@ function balancedSupport(points, x, z) {
   }
   return true;
 }
+/** True when contact patches under all four footprint corners bear: the centre then lies inside their hull. */
+function bearsAllCorners(hull, heights, patches, spans, supportY, slopeSpan) {
+  const corners = hull.corners;
+  let borne = 0;
+  for (let i = 0; i < heights.length; i++) {
+    if (!(supportY - heights[i] <= slopeSpan + spans[i])) continue;
+    for (const point of patches[i]) {
+      const k = corners.indexOf(point);
+      if (k >= 0) borne |= 1 << k;
+    }
+    if (borne === 15) return true;
+  }
+  return false;
+}
+/** The corners of every contact patch that bears. */
+function bearingPoints(heights, patches, spans, supportY, slopeSpan) {
+  const points = [];
+  for (let i = 0; i < heights.length; i++) if (supportY - heights[i] <= slopeSpan + spans[i]) for (const point of patches[i]) points.push(point);
+  return points;
+}
 /** Support patches per footprint, aligned with footprintCells (read-only). */
 const patchLists = new WeakMap();
 function cellPatch(hull, cells, i) {
   let patches = patchLists.get(hull);
   if (!patches) patchLists.set(hull, patches = new Array(cells.length >> 1));
   return patches[i >> 1] ??= supportPatch(hull, cells[i], cells[i + 1]);
+}
+/**
+ * The floorCell of footprint cell i under `plane` (VehicleSystem.groundPlane),
+ * sampled once per floor shape. A cell the tilted floor misses takes its height
+ * range from the flat footprint's patch.
+ */
+function planeCell(plane, hull, cells, i) {
+  return plane.cells[i >> 1]
+    ?? (plane.cells[i >> 1] = floorCell(plane.field, cells[i], cells[i + 1], plane.floor.corners, plane.a, plane.b,
+      () => cellPatch(hull, cells, i)));
 }
 /** Clip the oriented footprint to one supporting voxel's actual top face. */
 function supportPatch(hull, bx, bz) {
@@ -170,6 +205,9 @@ export class VehicleSystem {
     // Rest replay: a hull at rest whose collision pass would see exactly the
     // inputs of its last pass replays that pass's result (see advanceGround).
     this.restMemos = new WeakMap(); this.attitudeKeys = new WeakMap(); this.infantryTouches = 0;
+    this.bodySolidAt = this.shapedSolid(false); this.airBodySolidAt = this.shapedSolid(true);
+    this.groundBlock = (x, y, z) => this.engine.world.getBlock(x, y, z);
+    this.groundBlock.groundField = () => this.groundView();
     this.reset();
   }
   /** Simulation milliseconds: the engine clock plus substep progress within its tick. */
@@ -220,6 +258,7 @@ export class VehicleSystem {
           ...(padAlternate(s) ? { alt: padAlternate(s) } : {}), ...spawnRoutes(s) } };
       this.freshCondition(v);
       this.mounts.reset(v);
+      this.liftOnto(v);
       if (v.spawn.flag && (s.team == null)) Object.assign(v, { hp: 0, padInactive: true, wreckAge: Infinity });
       // A held pad (`held`, setPadHeld) starts empty and waits for its release.
       else if (s.held === true && !v.spawn.flag) Object.assign(v, { hp: 0, padInactive: true, padHeld: true, wreckAge: Infinity });
@@ -232,7 +271,7 @@ export class VehicleSystem {
   }
   freshCondition(v) {
     Object.assign(v, { disabled: false, burning: false, disabledBy: null, lastDamagedAt: -Infinity, damageLog: new Map(),
-      lk: 0, spotted: {}, cmReadyAt: 0, flaresUntil: 0, smokeUntil: 0, crewlessFor: 0, padBlockedFor: 0, stuckFor: 0, crewRepairUntil: 0,
+      lk: 0, msl: null, spotted: {}, cmReadyAt: 0, flaresUntil: 0, smokeUntil: 0, crewlessFor: 0, padBlockedFor: 0, stuckFor: 0, crewRepairUntil: 0,
       depotServiceUntil: 0, scraping: false, padInactive: false, sleepRevision: null });
   }
   /** Metres of airspace beyond the map rectangle (shared/world/airspace.js), 0 without an apron. */
@@ -259,6 +298,109 @@ export class VehicleSystem {
     if (d && y >= this.columnTop(x, z)) return !aircraft && this.onMap(x, z);
     return isSolidBlock(this.engine.world.getBlock(Math.floor(x), Math.floor(y), Math.floor(z)));
   }
+  /**
+   * `solid` for bodies on foot: the same cells, carrying their shapes
+   * (shared/world/voxel-shapes.js), so a body stands in the carved part of a
+   * cell. Hulls keep reading whole cells (solid, ground, clearHull).
+   */
+  shapedSolid(aircraft) {
+    const solidAt = (x, y, z) => this.solid(x, y, z, aircraft);
+    solidAt.shapeAt = (x, y, z) => this.engine.world.shapeAt?.(x, y, z) ?? null;
+    solidAt.hasShapes = () => this.engine.world.hasShapes === true;
+    solidAt.groundField = () => this.engine.world.groundField?.() ?? null;
+    return solidAt;
+  }
+  /**
+   * Feet height of a body set down on the coarse support `top` (a cell face):
+   * where shaped cells open that cell up, the surface really under the body.
+   */
+  footing(x, top, z) {
+    const solidAt = this.bodySolidAt;
+    let y = top;
+    if (usesShapes(solidAt)) {
+      const probe = { x, y: top, z };
+      if (slidePlayerAxis(probe, 'y', -1.01, solidAt, FOOTING_PROBE)) y = probe.y;
+    }
+    return restOnGround(this.engine.world, x, y, z, PHYSICS.halfW);
+  }
+
+  // ---- smooth ground (server/sim/vehicle-ground.js) -------------------------
+
+  /** The world's smooth ground, or null (shared/world/ground-field.js). */
+  groundView() { return this.engine.world?.groundField?.() ?? null; }
+  /** True for a wheeled or tracked hull with smooth ground under it. */
+  onSmooth(v) {
+    const field = this.groundView();
+    return !!field && tiltsOnGround(v) && smoothUnder(field, footprintCells(hullFootprint(v.type, v.x, v.z, v.yaw)));
+  }
+  /**
+   * The tilted floor a wheeled or tracked hull has at a pose over smooth ground,
+   * or null where it plays by whole cells: its own attitude where it stands, the
+   * one fitted to the ground at a point probed further away.
+   */
+  groundPlane(v, y, hull, yaw, cells) {
+    const field = this.groundView();
+    if (!field || !tiltsOnGround(v) || !smoothUnder(field, cells)) return null;
+    let { pitch, roll } = v;
+    const { x, z } = hull;
+    if (Math.abs(x - v.x) + Math.abs(z - v.z) > 1 || Math.abs(angleDelta(yaw, v.yaw)) > 0.25)
+      ({ pitch, roll } = groundAttitude(this.groundBlock, v.type, x, z, yaw, y));
+    return tiltedFloor(field, hull, cells.length >> 1, v.type, y, yaw, pitch, roll);
+  }
+  /** The surface under an aircraft's boxes at (x, v.y, z): per column and the highest, or null off smooth ground. */
+  aircraftSupport(v, x, z, cells) {
+    const field = this.groundView();
+    if (!field || !smoothUnder(field, cells)) return null;
+    const over = new Map();
+    return { field, cells: over, over: aircraftOver(field, vehicleHullParts(v, x, v.y, z, v.yaw), 3, over) };
+  }
+  /** The root height at which a hull, at its present attitude, touches the smooth ground under it; -Infinity without any. */
+  surfaceRest(v) {
+    const field = this.groundView();
+    if (!field) return -Infinity;
+    if (isAircraft(v.type)) return v.y + aircraftOver(field, vehicleHullParts(v), 3);
+    if (!tiltsOnGround(v)) return -Infinity;
+    const cells = footprintCells(hullFootprint(v.type, v.x, v.z, v.yaw));
+    const plane = hullFloor(v.type, v.x, v.y, v.z, v.yaw, v.pitch, v.roll);
+    let over = -Infinity;
+    for (let i = 0; i < cells.length; i += 2)
+      over = Math.max(over, surfaceOver(field, cells[i], cells[i + 1], supportPatch(plane.floor, cells[i], cells[i + 1]), plane));
+    return v.y + over;
+  }
+  /** Pads, spawns and probes are given on the voxels: tilt a ground hull with the slope and raise it onto the surface (never lowers). */
+  liftOnto(v) {
+    if (this.onSmooth(v)) Object.assign(v, groundAttitude(this.groundBlock, v.type, v.x, v.z, v.yaw, v.y));
+    const rest = this.surfaceRest(v);
+    if (rest > v.y && rest - v.y <= 1.25) v.y = rest;
+    return v;
+  }
+  /** A turn into rising ground lifts a standing hull instead of being refused. */
+  rideUp(v) {
+    if (!this.onSmooth(v)) return false;
+    const floor = this.placement(v, v.x, v.z);
+    if (floor == null || floor < v.y || floor - v.y > SMOOTH_HULL_RULES.rideUp) return false;
+    v.y = floor;
+    return true;
+  }
+  /** The lean of a parked aircraft with the smooth ground under it, or null off it. */
+  slopeUnder(v) {
+    const field = this.groundView();
+    if (!field || !isAircraft(v.type) || !smoothUnder(field, footprintCells(hullFootprint(v.type, v.x, v.z, v.yaw)))) return null;
+    const fit = groundAttitude(this.groundBlock, v.type, v.x, v.z, v.yaw, v.y), limit = SMOOTH_HULL_RULES.aircraftTilt;
+    return { pitch: clamp(fit.pitch, -limit, limit), roll: clamp(fit.roll, -limit, limit) };
+  }
+  /** An aircraft wreck coming to rest lies along the slope. Once it does, it is left where its
+   * sweep stopped: the support height can lie a little above that, and lifting it again every
+   * time would keep the wreck bouncing for ever. */
+  leanWreck(v) {
+    const slope = this.slopeUnder(v);
+    if (!slope || (slope.pitch === v.pitch && slope.roll === v.roll)
+        || !(Math.abs(v.pitch) < 0.5 && Math.abs(v.roll) < 0.5)) return;
+    const before = { pitch: v.pitch, roll: v.roll, y: v.y };
+    Object.assign(v, slope);
+    const y = this.placement(v, v.x, v.z);
+    if (y == null) Object.assign(v, before); else v.y = y;
+  }
   ground(x, z, around, rise = 1, fall = 3) {
     const world = this.engine.world, d = world.dimensions, limit = this.airLimit();
     if (d && (x < -limit || z < -limit || x >= d.sx + limit || z >= d.sz + limit)) return null;
@@ -282,10 +424,28 @@ export class VehicleSystem {
       || (d && (hull.minX < 0 || hull.minZ < 0 || hull.maxX > d.sx || hull.maxZ > d.sz || y < 0 || y + h > d.sy))) return false;
     // Every probed voxel lies inside the bounds checked above (or the world has
     // none), where solid() is exactly isSolidBlock(getBlock()).
-    const cells = footprintCells(hull), bottom = Math.floor(y + 0.03), top = Math.floor(y + h - 0.01), world = this.engine.world;
-    for (let i = 0; i < cells.length; i += 2)
+    const cells = footprintCells(hull), world = this.engine.world;
+    // Over smooth ground the floor tilts with the hull: each column is tested
+    // against its own slice of the box, the terrain by its surface.
+    const plane = this.groundPlane(v, y, hull, yaw, cells);
+    for (let i = 0; i < cells.length; i += 2) {
+      let bottom = Math.floor(y + 0.03), top = Math.floor(y + h - 0.01);
+      if (plane) {
+        // The terrain under a smooth surface (below its top voxel + 1) is not among the voxel layers.
+        const cell = planeCell(plane, hull, cells, i);
+        bottom = Math.floor(cell.low + plane.c + 0.03);
+        top = Math.floor(cell.high + plane.c + h - 0.01);
+        // The live column is read only where it can change the answer.
+        const dug = floorOver(cell, plane.c) > SMOOTH_HULL_RULES.overlap;
+        if (dug || !(bottom > plane.field.topAt(cells[i], cells[i + 1]))) {
+          const ground = plane.field.topY(cells[i], cells[i + 1]);
+          if (ground >= 0 && dug) return false;
+          bottom = Math.max(ground + 1, bottom);
+        }
+      }
       for (let by = bottom; by <= top; by++)
         if (isSolidBlock(world.getBlock(cells[i], by, cells[i + 1]))) return false;
+    }
     for (const other of this.vehicles.values()) {
       if (other === v || other.id === v.id || !blocksHulls(other)) continue;
       if(Math.hypot(x-other.x,z-other.z)>VEHICLE_RULES[v.type].radius+VEHICLE_RULES[other.type].radius+VEHICLE_RULES[other.type].height)continue;
@@ -300,6 +460,8 @@ export class VehicleSystem {
     if (!(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) && Number.isFinite(yaw)
       && Number.isFinite(v.pitch ?? 0) && Number.isFinite(v.roll ?? 0))) return false;
     const parts=vehicleHullParts(v,x,y,z,yaw),world=this.engine.world,d=world.dimensions,limit=this.airLimit();
+    const field=this.groundView();
+    if(field && aircraftOver(field,parts) > SMOOTH_HULL_RULES.airOverlap) return false;
     for(const part of parts) {
       const hull=part.hull;
       if(part.minY < -1e-7 || part.maxY > (VEHICLE_RULES[v.type].ceiling??180)+1e-7 || (d && (hull.minX<-limit||hull.maxX>d.sx+limit||hull.minZ<-limit||hull.maxZ>d.sz+limit)))return false;
@@ -329,29 +491,55 @@ export class VehicleSystem {
     const def = VEHICLE_RULES[v.type], hull = hullFootprint(v.type, x, z, v.yaw);
     const maxStep = def.maxStep ?? 0.25, maxSlope = def.maxSlope ?? 0.1;
     const offset = isAircraft(v.type) ? vehicleSupportOffset(v) : 0;
-    const cells=footprintCells(hull), heights=[], patches=[];
+    const cells=footprintCells(hull), heights=[], patches=[], spans=[];
+    // On smooth ground a column's support is the root height at which the hull
+    // (tilted floor, or aircraft boxes) touches its surface or its voxel top.
+    const plane=this.groundPlane(v,v.y,hull,v.yaw,cells);
+    const air=isAircraft(v.type)?this.aircraftSupport(v,x,z,cells):null;
     // A missing centre or corner is a hole, not proof that the whole chassis
     // lacks ground. Contact patches include both tracks/wheels at every yaw.
     let supportY=-Infinity;
     for(let i=0;i<cells.length;i+=2) {
-      const height=this.ground(cells[i]+0.5,cells[i+1]+0.5,v.y+offset,maxStep);
+      const bx=cells[i], bz=cells[i+1];
+      let height, rise=0;
+      if(plane) {
+        const cell=planeCell(plane,hull,cells,i), low=cell.low+plane.c, high=cell.high+plane.c;
+        const top=this.ground(bx+0.5,bz+0.5,(low+high)/2,maxStep);
+        const smooth=top!=null && top===plane.field.topY(bx,bz)+1;
+        if(top!=null) height=v.y+(smooth?floorOver(cell,plane.c):top-low);
+        if(height===-Infinity) continue;   // terrain beside the tilted floor
+        // Plain blocks bear as they would with the support on blocks too: the
+        // surface may have raised it by its wedge (a bank climbed out of a ford).
+        if(!smooth) rise=1;
+      } else {
+        height=this.ground(bx+0.5,bz+0.5,v.y+offset,maxStep);
+        if(air && height!=null && height===air.field.topY(bx,bz)+1) {
+          const over=air.cells.get(bz*air.field.sx+bx);
+          height=over===undefined?null:v.y+over+offset;
+        }
+      }
       if(height==null)continue;
-      heights.push(height); patches.push(cellPatch(hull,cells,i));
+      heights.push(height); patches.push(cellPatch(hull,cells,i)); spans.push(rise);
       supportY=Math.max(supportY,height);
     }
     if(!heights.length)return null;
-    const y=supportY-offset;
-    const slopeSpan=maxSlope*Math.min(hull.halfWidth,hull.halfLength)*2;
+    const y=air?Math.max(supportY-offset,v.y+air.over):supportY-offset;
+    const slopeSpan=(plane||air?Math.max(maxSlope,SMOOTH_HULL_RULES.balanceSlope):maxSlope)*Math.min(hull.halfWidth,hull.halfLength)*2;
     // Deep pit floors do not bear load while the opposite rim bridges the gap.
     // If the remaining contact patches cannot balance the centre, it must fall.
-    const points=[];
-    for(let i=0;i<heights.length;i++) if(supportY-heights[i]<=slopeSpan) for(const point of patches[i]) points.push(point);
-    if (!balancedSupport(points,x,z) || y-v.y>maxStep || !this.clearHull(v,x,y,z)) return null;
-    return y;
+    // A full step read off a tilted floor may come out a hair over it.
+    if (!(bearsAllCorners(hull,heights,patches,spans,supportY,slopeSpan) || balancedSupport(bearingPoints(heights,patches,spans,supportY,slopeSpan),x,z))
+        || y-v.y>maxStep+1e-6 || !this.clearHull(v,x,y,z)) return null;
+    // Heights read off the smooth surface wobble in the last bits: a resting hull keeps its y
+    // exactly, or its rest memo never hits and it is simulated every substep.
+    return Math.abs(y - v.y) < 1e-6 ? v.y : y;
   }
   /** Gravity for an unsupported ground hull. Landing above 9 m/s costs hp*(vy-9)/25. */
   settle(v, floor, dt) {
     if(floor!=null && floor>=v.y-1e-8) {this.landed(v);return floor;}
+    // Smooth ground falls away under a driving hull faster than gravity takes it down: it stays on it.
+    const run = Math.max(Math.abs(v.speed||0), Math.hypot(v.vx||0, v.vz||0)) * dt;
+    if(floor!=null && !this.fallSpeeds.has(v.id) && v.y-floor<=run*1.3+0.03 && this.onSmooth(v)) return floor;
     const speed=Math.min(60,(this.fallSpeeds.get(v.id)||0)+PHYSICS.gravity*dt);
     this.fallSpeeds.set(v.id,speed);
     const destination=Math.max(floor??0,v.y-speed*dt), distance=v.y-destination;
@@ -523,10 +711,18 @@ export class VehicleSystem {
   }
   ghost(p, v) { p.ghostVehicleId = v.id; p.ghostUntil = this.contactClock + VEHICLE_LIFECYCLE.exitNoCollideSeconds; }
   bodyClear(x, y, z, aircraft = false) {
-    for (let bx=Math.floor(x-PHYSICS.halfW);bx<=Math.floor(x+PHYSICS.halfW);bx++)
-      for(let bz=Math.floor(z-PHYSICS.halfW);bz<=Math.floor(z+PHYSICS.halfW);bz++)
-        for(let by=Math.floor(y+0.01);by<=Math.floor(y+PHYSICS.height-0.05);by++) if(this.solid(bx,by,bz,aircraft)) return false;
-    return true;
+    const solidAt = aircraft ? this.airBodySolidAt : this.bodySolidAt, shaped = usesShapes(solidAt);
+    const x0 = x - PHYSICS.halfW, x1 = x + PHYSICS.halfW, z0 = z - PHYSICS.halfW, z1 = z + PHYSICS.halfW;
+    const y0 = y + 0.01, y1 = y + PHYSICS.height - 0.05;
+    for (let bx=Math.floor(x0);bx<=Math.floor(x1);bx++)
+      for(let bz=Math.floor(z0);bz<=Math.floor(z1);bz++)
+        for(let by=Math.floor(y0);by<=Math.floor(y1);by++) {
+          if(!solidAt(bx,by,bz)) continue;
+          // A shaped cell is in the way only where its sub-voxels meet the body.
+          const shape = shaped ? solidAt.shapeAt(bx,by,bz) : null;
+          if(!shape || boxHitsShape(shape,x0-bx,y0-by,z0-bz,x1-bx,y1-by,z1-bz)) return false;
+        }
+    return !solidAt.groundField?.()?.boxHits(x0,y0,z0,x1,y1,z1);
   }
   /** Candidate dismount point: 8 angles (seat side first), the roof, then forced. */
   exitSpot(p, v, seat, airborne) {
@@ -542,8 +738,10 @@ export class VehicleSystem {
       const lx = Math.sin(angle), lz = Math.cos(angle);
       const reach = Math.min(Math.abs(lx) > 1e-6 ? halfWidth / Math.abs(lx) : Infinity, Math.abs(lz) > 1e-6 ? halfLength / Math.abs(lz) : Infinity);
       const r = reach + PHYSICS.halfW + 0.45, point = vehicleLocalPoint({ ...v, pitch: 0, roll: 0 }, lx * r, 0, lz * r);
-      const x = point[0], z = point[2], y = airborne ? seatY : this.ground(x, z, v.y + 0.5, 1.5, 3);
-      if (y == null || !free(x, y, z)) continue;
+      const x = point[0], z = point[2], top = airborne ? seatY : this.ground(x, z, v.y + 0.5, 1.5, 3);
+      if (top == null) continue;
+      const y = airborne ? top : this.footing(x, top, z);
+      if (!free(x, y, z)) continue;
       return { x, y, z, grounded: !airborne };
     }
     // A boat in open water puts its crew into the river beside the seat (they swim).
@@ -553,7 +751,8 @@ export class VehicleSystem {
     if (free(v.x, top, v.z)) return { x: v.x, y: top, z: v.z, grounded: !airborne };
     // Forced eject: the seat column, with a brief hull no-collide to walk clear.
     const pose = vehicleSeatPose(v, seat.id);
-    const y = airborne ? pose.y : Math.max(v.y + 0.02, this.ground(pose.x, pose.z, v.y + 0.5, 1.5, 3) ?? v.y);
+    const support = airborne ? null : this.ground(pose.x, pose.z, v.y + 0.5, 1.5, 3);
+    const y = airborne ? pose.y : Math.max(v.y + 0.02, support == null ? v.y : this.footing(pose.x, support, pose.z));
     return { x: pose.x, y, z: pose.z, grounded: !airborne, ghost: true };
   }
   exitVelocity(v, airborne = false) {
@@ -685,12 +884,12 @@ export class VehicleSystem {
   }
   combatContext() {
     if (this.engine.contexts?.combat) return this.engine.contexts.combat;
-    const engine = this.engine, system = this;
+    const engine = this.engine, system = this, solidAt = this.airBodySolidAt;
     return this.fallbackCombat ??= {
       get entities() { return engine.combatants || engine.entities; }, get now() { return system.nowMs(); },
       get vehicles() { return system; },
-      solidAt: (x, y, z) => this.solid(x, y, z, true),
-      getBlock: (x, y, z) => engine.world.getBlock(x, y, z), blockHp: new Map(),
+      // Rays see shaped cells, as with the engine's own context.
+      solidAt, getBlock: withShapes((x, y, z) => engine.world.getBlock(x, y, z), solidAt), blockHp: new Map(),
       canDamage: (attacker, target) => engine.mode?.canDamage?.(attacker, target) ?? this.teamOf(attacker) !== this.teamOf(target),
       killPlayer: (victim, killer, weapon, headshot, markers) => engine.killPlayer?.(victim, killer, weapon, headshot, markers),
       pushEvent: event => engine.tickEvents?.push(event),
@@ -723,6 +922,7 @@ export class VehicleSystem {
   }
   canRespawn(v, pose = this.padPosition(v)) {
     const hull = { ...v, ...(isAircraft(v.type) ? flightRest() : {}), ...pose, pitch: 0, roll: 0, hp: vehicleMaxHp(v) };
+    this.liftOnto(hull);
     if (!this.clearHull(hull, hull.x, hull.y, hull.z, hull.yaw)) return false;
     if(this.placement(hull,hull.x,hull.z)==null)return false;
     for (const p of this.engine.entities.values()) if (p.state === 'alive' && !p.vehicleId && playerHullContact(p, hull)) return false;
@@ -735,6 +935,7 @@ export class VehicleSystem {
       hp: vehicleMaxHp(v), turretYaw: pose.yaw, turretPitch: 0, engineOn: false, wreckAge: 0, respawnIn: 0,
       occupantId: null, seatOccupants: this.emptySeats(v.type) });
     this.freshCondition(v);
+    this.liftOnto(v);
     this.mounts.reset(v);
     this.lastDrivers.delete(v.id); this.fallSpeeds.delete(v.id); this.boundaryAvoidance.delete(v.id);
     if (isAircraft(v.type)) v.grounded = true;
@@ -753,7 +954,7 @@ export class VehicleSystem {
   }
   nudgeFromPad(v, pad) {
     const hull = { ...v, ...(isAircraft(v.type) ? flightRest() : {}), ...pad, pitch: 0, roll: 0, hp: vehicleMaxHp(v) };
-    const solidAt = (x, y, z) => this.solid(x, y, z), others = this.obstacles(v);
+    const solidAt = this.bodySolidAt, others = this.obstacles(v);
     for (const p of this.engine.entities.values()) {
       if (p.state !== 'alive' || p.vehicleId || !playerHullContact(p, hull)) continue;
       const push = vehiclePlayerPush(p, hull, solidAt, others);
@@ -841,7 +1042,7 @@ export class VehicleSystem {
    * chassis; a slow heavy hull shoves them sideways instead when it can. */
   resolveInfantry(v, previous, driver, dt) {
     const pushes = [], def = vehicleDef(v);
-    const solidAt = (x,y,z) => this.solid(x,y,z,isAircraft(v.type));
+    const solidAt = isAircraft(v.type) ? this.airBodySolidAt : this.bodySolidAt;
     let blocked = false, hulls = null;
     for (const body of this.engine.entities.values()) {
       if (!this.infantryInReach(v, body)) continue;
@@ -918,7 +1119,10 @@ export class VehicleSystem {
     for (const axis of ['x','y','z']) if (!Number.isFinite(v[axis])) v[axis] = v.spawn[axis];
     for (const axis of ['yaw','pitch','roll','vx','vy','vz','pitchRate','rollRate','rudderRate','yawRate']) if (!Number.isFinite(v[axis])) v[axis] = 0;
     const floor = this.placement(v, v.x, v.z);
-    v.grounded = floor != null && Math.abs(v.y - floor) < 0.08 && v.vy <= 0.2;
+    // Near smooth ground: the lean it asks for, and a contact gap wide enough for a hull taxiing downhill.
+    const slope = floor == null ? null : this.slopeUnder(v);
+    const contactGap = () => slope ? Math.max(0.08, Math.hypot(v.vx, v.vz) * dt * 0.5 + 0.02) : 0.08;
+    v.grounded = floor != null && Math.abs(v.y - floor) < contactGap() && v.vy <= 0.2;
     if (v.grounded) v.y = floor;
     let groundClearance=Infinity;
     if(fixedWing) {
@@ -1093,6 +1297,8 @@ export class VehicleSystem {
             const aoa=clamp((coefficient-def.liftIncidence)/def.liftSlope,-.12,.2);
             const flightPath=Math.atan2(v.vy,Math.max(1,horizontal));
             flightInput.pitch=clamp(flightPath+aoa/cosBank,def.minPitch,def.maxPitch);
+            // That pitch law assumes the untrimmed wing (plane.js cruise trim).
+            flightInput.plainWing=true;
             flightInput.lift=0;
             flightInput.throttle=v.speed>48?-1:v.speed<40?1:0;
             flightInput.brake=0;
@@ -1141,20 +1347,24 @@ export class VehicleSystem {
     // and has no airflow over its control surfaces: its attitude would stay
     // frozen for good. Gravity tips it back onto its wheels, where it can
     // taxi and take off again.
-    const tipping=fixedWing&&Math.hypot(v.vx,v.vy,v.vz)<4&&(v.grounded?Math.abs(v.roll)>.02:!this.clearHull(v,v.x,v.y-2,v.z));
+    const lean=slope?.roll??0;
+    const tipping=fixedWing&&Math.hypot(v.vx,v.vy,v.vz)<4&&(v.grounded?Math.abs(v.roll-lean)>.02:!this.clearHull(v,v.x,v.y-2,v.z));
     FLIGHT_STEPPERS[handling](v, flightInput, dt, vehicleDef(v));
     // The tip itself is posed after the attitude sweep below. The dug-in
     // wingtip or nose holds the airframe in place until it is on its gear,
     // and it settles there rather than dropping onto it.
     if(tipping) {
       Object.assign(v,safeAttitude);v.pitchRate=v.rollRate=v.yawRate=v.rudderRate=0;v.vy=clamp(v.vy,-2,0);
-      if(Math.abs(v.roll)>.02||Math.abs(v.pitch)>.02)v.vx=v.vz=0;
+      if(Math.abs(v.roll-lean)>.02||Math.abs(v.pitch)>.02)v.vx=v.vz=0;
     }
     if(v.grounded) {
       // Rotation is around the wheel contact, so raising the nose lifts the
       // aircraft root enough to keep its actual rear tire above the runway.
       if(fixedWing)v.pitch=controls.allowed?clamp(v.pitch,-0.08,0.16):0;
-      v.roll=0;
+      // On smooth ground a parked hull leans with it (the stepper holds a grounded rotor level).
+      const ease=SMOOTH_HULL_RULES.aircraftEase*dt;
+      if(slope&&!fixedWing){v.pitch=safeAttitude.pitch+clamp(slope.pitch-safeAttitude.pitch,-ease,ease);v.pitchRate=0;}
+      v.roll=slope?safeAttitude.roll+clamp(slope.roll-safeAttitude.roll,-ease,ease):0;
       const pivotHeight=this.placement(v,v.x,v.z);
       if(pivotHeight!=null)v.y=pivotHeight;
     }
@@ -1177,7 +1387,8 @@ export class VehicleSystem {
         pitch: safeAttitude.pitch + (requestedAttitude.pitch-safeAttitude.pitch)*t,
         roll: safeAttitude.roll + (requestedAttitude.roll-safeAttitude.roll)*t,
         y: safeAttitude.y + (requestedAttitude.y-safeAttitude.y)*t };
-      if (v.grounded) pose.y = supportY - vehicleSupportOffset(probe(pose));
+      // A tilting grounded hull keeps its lowest part's height, on smooth ground its contact with it.
+      if (v.grounded) pose.y = (slope && this.placement({ ...v, ...pose }, v.x, v.z)) ?? supportY - vehicleSupportOffset(probe(pose));
       else if(pose.y+def.radius+def.height>=flightCeiling-ceilingGap) {
         // Ceiling contact constrains the root height, not all rotation. Sweep
         // the resulting downward pivot so terrain still blocks the airframe.
@@ -1210,7 +1421,7 @@ export class VehicleSystem {
     if(tipping) {
       // Level a step toward the gear.
       const tip=1.5*dt;
-      this.easePose(v,{pitch:v.pitch+clamp(-v.pitch,-tip,tip),roll:v.roll+clamp(-v.roll,-tip,tip)},dt,driver);
+      this.easePose(v,{pitch:v.pitch+clamp(-v.pitch,-tip,tip),roll:v.roll+clamp(lean-v.roll,-tip,tip)},dt,driver);
     }
     const destination = { x: v.x + v.vx * dt, y: v.y + v.vy * dt, z: v.z + v.vz * dt };
     if(Math.max(v.y,destination.y)+def.radius+def.height>=flightCeiling-ceilingGap) {
@@ -1222,6 +1433,12 @@ export class VehicleSystem {
         destination.y=ceilingRoot;v.vy=Math.min(0,v.vy);
         if(fixedWing)v.speed=v.airspeed=Math.hypot(v.vx,v.vy,v.vz);
       }
+    }
+    // A hull taxiing up smooth ground follows it: the rise ahead is no wall.
+    if (v.grounded && slope) {
+      const run = Math.hypot(destination.x - v.x, destination.z - v.z);
+      const ahead = run > 1e-6 ? this.placement(v, destination.x, destination.z) : null;
+      if (ahead != null && ahead > destination.y && ahead - v.y <= run * 1.2 + 0.03) destination.y = ahead;
     }
     // Collide and slide. Each contact removes only the velocity along the
     // blocked axes (voxels are axis aligned), so a graze keeps its tangential
@@ -1310,8 +1527,10 @@ export class VehicleSystem {
       if (this.easePose(v, { yaw }, dt, driver)) v.yawRate = 0;
     }
     const supported = this.placement(v, v.x, v.z);
-    v.grounded = supported != null && Math.abs(v.y - supported) < 0.08 && v.vy <= 0.2;
+    v.grounded = supported != null && Math.abs(v.y - supported) < contactGap() && v.vy <= 0.2;
     if (v.grounded) { v.y = supported; v.vy = Math.max(0, v.vy); }
+    // A hull still leaning onto smooth ground stays awake (asleep).
+    if (slope && (v.pitch !== safeAttitude.pitch || v.roll !== safeAttitude.roll)) v.sleepRevision = null;
     if (p) this.sync(p, v);
   }
 
@@ -1388,7 +1607,7 @@ export class VehicleSystem {
     return Number.isFinite(limit) && this.waterDepth(v) > limit;
   }
   moveGround(v, previous, controls, def, driver, dt, startSpeed = v.speed) {
-    if (!this.clearHull(v,v.x,v.y,v.z)) { v.yaw=previous.yaw; v.yawRate=0; v.leftTrackSpeed=v.speed; v.rightTrackSpeed=v.speed; }
+    if (!this.clearHull(v,v.x,v.y,v.z) && !this.rideUp(v)) { v.yaw=previous.yaw; v.yawRate=0; v.leftTrackSpeed=v.speed; v.rightTrackSpeed=v.speed; }
     const dir=vehicleDirection(v.yaw), x=v.x+dir[0]*v.speed*dt,z=v.z+dir[2]*v.speed*dt;
     let floor=this.placement(v,x,z), open=floor!=null || this.clearHull(v,x,v.y,z), held=false;
     // Only a moving hull that is blocked rams: it breaks light voxels or shoves wrecks.
@@ -1525,14 +1744,33 @@ export class VehicleSystem {
   ramVoxels(v, x, z, ram, glancing = false) {
     const rules = VEHICLE_RULES[v.type], world = this.engine.world, d = world.dimensions, hull = hullFootprint(v.type, x, z, v.yaw);
     if (d && (hull.minX < 0 || hull.minZ < 0 || hull.maxX > d.sx || hull.maxZ > d.sz || v.y < 0 || v.y + rules.height > d.sy)) return null;
-    const speed = Math.abs(v.speed), cells = footprintCells(hull), bottom = Math.floor(v.y + 0.03), top = Math.floor(v.y + rules.height - 0.01);
+    const speed = Math.abs(v.speed), cells = footprintCells(hull);
     let found = null;
-    for (let i = 0; i < cells.length; i += 2) for (let by = bottom; by <= top; by++) {
-      const bx = cells[i], bz = cells[i + 1], type = world.getBlock(bx, by, bz);
-      if (!isSolidBlock(type)) continue;
-      const kind = RAM_CLASS[type], need = glancing && kind !== 'brush' ? undefined : ram.classes[kind];
-      if (!(speed >= need) || by <= 0 || this.ramGuarded(bx, bz)) { if (by === bottom) continue; return null; }
-      (found ??= []).push({ x: bx, y: by, z: bz, type, d: (bx + 0.5 - v.x) ** 2 + (bz + 0.5 - v.z) ** 2 });
+    const field = this.groundView();
+    // Over smooth ground the box that meets things is tilted and rides up onto the
+    // surface (clearHull): ram what that box covers, or a branch over its raised
+    // end stops the hull like masonry.
+    const plane = this.groundPlane(v, v.y, hull, v.yaw, cells);
+    let lift = 0;
+    if (plane) for (let i = 0; i < cells.length; i += 2) {
+      if (plane.field.topY(cells[i], cells[i + 1]) >= 0) lift = Math.max(lift, floorOver(planeCell(plane, hull, cells, i), plane.c));
+    }
+    for (let i = 0; i < cells.length; i += 2) {
+      const bx = cells[i], bz = cells[i + 1];
+      let bottom = Math.floor(v.y + 0.03), top = Math.floor(v.y + rules.height - 0.01);
+      if (plane) {
+        const cell = planeCell(plane, hull, cells, i);
+        bottom = Math.max(plane.field.topY(bx, bz) + 1, Math.floor(cell.low + plane.c + lift + 0.03));
+        top = Math.floor(cell.high + plane.c + lift + rules.height - 0.01);
+      }
+      for (let by = bottom; by <= top; by++) {
+        const type = world.getBlock(bx, by, bz);
+        // The terrain under a smooth surface is ground to drive on, never something to break.
+        if (!isSolidBlock(type) || field && by <= field.topY(bx, bz)) continue;
+        const kind = RAM_CLASS[type], need = glancing && kind !== 'brush' ? undefined : ram.classes[kind];
+        if (!(speed >= need) || by <= 0 || this.ramGuarded(bx, bz)) { if (by === bottom) continue; return null; }
+        (found ??= []).push({ x: bx, y: by, z: bz, type, d: (bx + 0.5 - v.x) ** 2 + (bz + 0.5 - v.z) ** 2 });
+      }
     }
     if (!found) return 'free';
     const port = this.engine.contexts?.projectiles;
@@ -1733,15 +1971,28 @@ export class VehicleSystem {
       const key = `${v.x.toFixed(3)},${v.y.toFixed(3)},${v.z.toFixed(3)},${v.yaw.toFixed(4)},${revision}`;
       if (key !== v.attitudeKey) {
         v.attitudeKey = key;
-        v.attitudeTarget = groundAttitude((x, y, z) => this.engine.world.getBlock(x, y, z), v.type, v.x, v.z, v.yaw, v.y);
+        v.attitudeTarget = groundAttitude(this.groundBlock, v.type, v.x, v.z, v.yaw, v.y);
       }
       this.attitudeKeys.set(v, { key, x: v.x, y: v.y, z: v.z, yaw: v.yaw, revision });
     }
     const target = v.attitudeTarget ?? { pitch: 0, roll: 0 }, blend = Math.min(1, dt * 12);
+    const pitch = v.pitch, roll = v.roll;
     v.pitch = finite(v.pitch) + (target.pitch - finite(v.pitch)) * blend;
     v.roll = finite(v.roll) + (target.roll - finite(v.roll)) * blend;
     if (Math.abs(v.pitch - target.pitch) < 1e-4) v.pitch = target.pitch;
     if (Math.abs(v.roll - target.roll) < 1e-4) v.roll = target.roll;
+    // The new tilt moves the floor of a hull on smooth ground: seat it again, so that no pose it is
+    // published with digs in or hovers. A tilt with no clear seat (low overhead) is not taken.
+    if ((v.pitch !== pitch || v.roll !== roll) && this.onSmooth(v)) {
+      const floor = this.fallSpeeds.has(v.id) ? null : this.placement(v, v.x, v.z);
+      if (floor != null && Math.abs(floor - v.y) < SMOOTH_HULL_RULES.rideUp) v.y = floor;
+      else if (!this.clearHull(v, v.x, v.y, v.z)) {
+        // Unless the old tilt has no seat either: then keeping it would hold the hull stuck.
+        const next = { pitch: v.pitch, roll: v.roll };
+        Object.assign(v, { pitch, roll });
+        if (!this.clearHull(v, v.x, v.y, v.z)) Object.assign(v, next);
+      }
+    }
   }
   /** Crewless hulls far from their pad, undamaged for a while, return to it quietly. */
   checkAbandoned(v, dt) {
@@ -1765,9 +2016,11 @@ export class VehicleSystem {
       const revision = this.engine.blockRevision ?? 0;
       if (v.wreckRestRevision === revision) return;
       // A shoved wreck (pushWrecks) slides on with ground friction first.
-      const y = v.y, sliding = (v.vx || v.vz) ? this.slideWreck(v, dt) : false;
+      const y = v.y, pitch = v.pitch, roll = v.roll, sliding = (v.vx || v.vz) ? this.slideWreck(v, dt) : false;
       v.y = this.settle(v, this.placement(v, v.x, v.z), dt);
-      v.wreckRestRevision = !sliding && v.y === y && !this.fallSpeeds.has(v.id) ? revision : null;
+      // A wreck shoved or dropped on smooth ground lies along it.
+      if (!this.fallSpeeds.has(v.id) && this.onSmooth(v)) this.updateAttitude(v, 1);
+      v.wreckRestRevision = !sliding && v.y === y && v.pitch === pitch && v.roll === roll && !this.fallSpeeds.has(v.id) ? revision : null;
       return;
     }
     // A wreck at rest replays its last sweep while its inputs are unchanged.
@@ -1797,6 +2050,7 @@ export class VehicleSystem {
         v.vx=v.vy=v.vz=v.speed=v.airspeed=0;
         const floor=this.placement(v,v.x,v.z);
         v.grounded=floor!=null&&Math.abs(v.y-floor)<0.08;
+        if(v.grounded)this.leanWreck(v);
         return;
       }
       Object.assign(v,point);safe=point;
@@ -1924,7 +2178,7 @@ export class VehicleSystem {
     this.damageModel.emit('vehicle_destroyed', {t:'ev',kind:'vehicle_destroyed',vehicleId:v.id,vehicleType:v.type,type:v.type,team:v.team,
       pos:[q(v.x,100),q(v.y,100),q(v.z,100)],velocity:[q(velocity.vx,100),q(velocity.vy,100),q(velocity.vz,100)],blastRadius:vehicleDef(v).destruction.radius,
       attacker:killer?.id ?? null,assists,crewKilled}, v);
-    Object.assign(v, { disabled: false, burning: false, disabledBy: null, lk: 0, subsystems: null });
+    Object.assign(v, { disabled: false, burning: false, disabledBy: null, lk: 0, msl: null, subsystems: null });
     v.damageLog.clear();
     this.locks.breakLocks(v);
     this.titans?.onDestroyed(v, killer);
@@ -1951,7 +2205,7 @@ export class VehicleSystem {
       for(const point of points) {
         const delta=point.map((n,i)=>n-origin[i]),d=Math.hypot(...delta);
         if(d>=radius||d>=distance)continue;
-        if(d>0.04&&raycastVoxels((x,y,z)=>this.solid(x,y,z,true),...origin,...delta,d-0.03))continue;
+        if(d>0.04&&raycastVoxels(this.airBodySolidAt,...origin,...delta,d-0.03))continue;
         distance=d;
       }
       if(distance<radius)this.damageModel.apply(v,damage*(1-distance/radius),attacker,{cls,origin,sourceTeam});
@@ -2045,7 +2299,7 @@ export class VehicleSystem {
    * grounded only as false (aircraft in flight), vx/vy/vz only for aircraft
    * and only when non-zero, sel only for a non-default selection.
    * seatOccupants lists occupied seats only. lk/sp/st are omitted at 0; cmr
-   * only for countermeasure hulls.
+   * only for countermeasure hulls; msl only while a sight-guided missile comes in.
    */
   row(v, now) {
     const def = vehicleDef(v), air = isAircraft(v.type), handling = def.handling;
@@ -2084,6 +2338,9 @@ export class VehicleSystem {
     }
     const st = this.status(v, now); if (st) row.st = st;
     if (v.lk > 0) row.lk = v.lk;
+    // Incoming sight-guided missile: [metres, time to impact in 1/100 s, x, z, tracker blinded 0|1].
+    const msl = v.msl;
+    if (msl) row.msl = [Math.round(msl.distance), Math.round(msl.tti * 100), Math.round(msl.x), Math.round(msl.z), msl.jammed ? 1 : 0];
     const enemy = v.team === 'alpha' ? 'bravo' : v.team === 'bravo' ? 'alpha' : null;
     if (enemy && v.spotted?.[enemy] > now) row.sp = 1;
     const cmr = this.locks.readiness(v); if (cmr != null) row.cmr = cmr;

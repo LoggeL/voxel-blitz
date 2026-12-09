@@ -1,12 +1,14 @@
 import { AIR } from './blocks.js';
 import { WATERWORLD_DIMENSIONS, WATERWORLD_RLE } from './waterworld-data.js';
+import { dressWaterworld } from './waterworld-dressing.js';
 
 /**
  * WATERWORLD is compiled from ttt_waterworld.bsp (Leith Waterworld) by
  * tools/compile-waterworld-reference.py at 32 Source units per voxel. The
  * pool hall, its pools, flumes, changing rooms, cafe mezzanine, traitor room
- * and the glass-roofed foyer all come from those bytes; simulation and
- * rendering share them unchanged.
+ * and the glass-roofed foyer all come from those bytes; waterworld-dressing.js
+ * then opens the roof skylights and adds the solid furniture and cover that
+ * simulation and rendering share.
  */
 export function generateWaterworldInto(world, blocks, heights) {
   const { sx, sy, sz } = world.dimensions;
@@ -25,4 +27,5 @@ export function generateWaterworldInto(world, blocks, heights) {
     cursor += count;
   }
   if (cursor !== sx * sy * sz) throw new Error('Invalid Waterworld voxel data');
+  dressWaterworld(blocks);
 }

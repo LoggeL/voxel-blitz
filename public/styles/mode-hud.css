@@ -17,14 +17,185 @@
 #match-header .vb-team-name { font-size: 10px; letter-spacing: .08em; }
 #match-header .vb-team-score { font-size: 26px; line-height: 1; text-shadow: none; }
 #match-header .vb-team-role { font-size: 8px; letter-spacing: .08em; }
+/* Your side: a YOU tag beside the team name (score side) and a team-coloured rule.
+   Inline so both team names and both roles keep a shared baseline. */
+#match-header .vb-match-team[data-own="true"] { --own-team: var(--team-alpha); position: relative; }
+#match-header .vb-team-bravo[data-own="true"] { --own-team: var(--team-bravo); }
+#match-header .vb-match-team[data-own="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -5px; height: 3px; border-radius: 2px; background: var(--own-team); }
+#match-header .vb-team-alpha[data-own="true"] .vb-team-name::after,
+#match-header .vb-team-bravo[data-own="true"] .vb-team-name::before { content: "YOU"; display: inline-block; vertical-align: 1px; padding: 0 3px; border-radius: 2px; font-size: 8px; line-height: 10px; font-weight: 800; letter-spacing: .08em; color: #0b1014; background: var(--own-team); }
+#match-header .vb-team-alpha[data-own="true"] .vb-team-name::after { margin-left: 4px; }
+#match-header .vb-team-bravo[data-own="true"] .vb-team-name::before { margin-right: 4px; }
 #match-header:is([data-mode="fun"], [data-mode="gungame"]) .vb-match-center { flex-direction: row; gap: 16px; }
 #match-header:is([data-mode="tdm"], [data-mode="snd"], [data-mode="titanfall"]) .vb-match-meta-bar { display: none; }
 #match-header .vb-match-bomb-banner { padding: 0; margin: 0; border: 0; background: none; font-size: 9px; letter-spacing: .04em; animation: none; color: var(--danger); }
+/* The squad count sits on open sky: keep it legible. */
+#player-status-strip .vb-player-status-summary { color: #eef4f6; text-shadow: 0 1px 2px #000, 0 0 5px #000c; }
+/* Bastion alerts: a field-console plate (accent rail, status lamp, hazard ticks) of its own
+   below the header and squad row, coloured by urgency. bastion-hud.js sets display inline.
+   Reference: docs/design/design-fixes-2026-12/modes-3-bastion-critical-info/. */
+#match-header .vb-match-bomb-banner.vb-bastion-banner {
+  --bb-accent: #4fd8b4;
+  position: absolute; top: calc(100% + 40px); left: 50%; transform: translateX(-50%);
+  box-sizing: border-box; width: max-content; max-width: min(640px, calc(100vw - 32px));
+  padding: 8px 38px 8px 42px; border: 1px solid color-mix(in srgb, var(--bb-accent) 40%, #0000);
+  border-left: 5px solid var(--bb-accent); border-radius: 3px;
+  background: linear-gradient(180deg, #1c272cf2, #0b1013eb); box-shadow: inset 0 1px #ffffff1c, 0 6px 18px #0008;
+  color: #7ff0d0; font-size: 14px; font-weight: 700; line-height: 1.35; letter-spacing: .08em;
+  white-space: normal; text-align: center; text-shadow: 0 1px 2px #000;
+}
+#match-header .vb-bastion-banner::before {
+  content: ''; position: absolute; left: 14px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, var(--bb-accent) 45%, #000a);
+  box-shadow: 0 0 0 2px #05080a, 0 0 9px var(--bb-accent);
+}
+#match-header .vb-bastion-banner::after {
+  content: ''; position: absolute; right: 9px; bottom: 6px; width: 20px; height: 7px; opacity: .55;
+  background: repeating-linear-gradient(120deg, var(--bb-accent) 0 3px, #0000 3px 7px);
+}
+#match-header .vb-match-bomb-banner.vb-bastion-banner[data-urgency="warning"] {
+  --bb-accent: #ffb33a; color: #ffd27a; background: linear-gradient(180deg, #372912f2, #171005eb);
+}
+#match-header .vb-match-bomb-banner.vb-bastion-banner[data-urgency="critical"] {
+  --bb-accent: #ff5148; color: #fff; font-size: 17px; background: linear-gradient(180deg, #6a181bf5, #320b0def);
+  animation: vb-bastion-alarm 1s ease-in-out infinite;
+}
+@keyframes vb-bastion-alarm { 50% { box-shadow: inset 0 1px #ffffff1c, 0 0 22px #ff5148b0; } }
+@media (prefers-reduced-motion: reduce) {
+  #match-header .vb-match-bomb-banner.vb-bastion-banner[data-urgency="critical"] { animation: none; }
+}
+/* Touch: no squad row. Landscape sits under the level chip between health and ammo;
+   portrait drops below the health card and the credits strip, however tall they are. */
+.vb-touch-mode #match-header .vb-match-bomb-banner.vb-bastion-banner {
+  top: calc(100% + 34px); max-width: max(220px, min(420px, calc(100vw - 316px)));
+  padding: 5px 12px 5px 28px; font-size: 11px; letter-spacing: .03em;
+}
+.vb-touch-mode #match-header .vb-bastion-banner::before { left: 9px; width: 8px; height: 8px; margin-top: -4px; }
+.vb-touch-mode #match-header .vb-bastion-banner::after { display: none; }
+@media (orientation: portrait) and (max-width: 600px) {
+  .vb-touch-mode #match-header .vb-match-bomb-banner.vb-bastion-banner {
+    top: calc(var(--vb-vitals-clear, 194px) + 6px - max(10px, env(safe-area-inset-top))); max-width: calc(100vw - 24px);
+  }
+  /* Narrow phones: the header takes the room right of the pause button (as the team modes do)
+     and the stage line and hostile counts wrap inside their own columns instead of printing
+     over each other. The plate stays centred on the screen, not on the shifted header. */
+  .vb-touch-mode #match-header[data-mode="bastion"] {
+    left: auto; right: 12px; transform: none; width: calc(100vw - 80px); max-width: none; gap: 6px; padding: 3px 6px;
+  }
+  .vb-touch-mode #match-header[data-mode="bastion"] .vb-bastion-banner { left: calc(50% - 28px); }
+  .vb-touch-mode #match-header[data-mode="bastion"] .vb-match-center { flex: 1 1 0; min-width: 0; }
+  .vb-touch-mode #match-header[data-mode="bastion"] .vb-match-meta-bar { display: none; }
+  .vb-touch-mode #match-header[data-mode="bastion"] .vb-match-clock-box { flex-direction: column; gap: 2px; }
+  .vb-touch-mode #match-header[data-mode="bastion"] .vb-match-phase-label { white-space: normal; text-align: center; }
+  .vb-touch-mode #match-header[data-mode="bastion"] .vb-match-phase-label::after { display: block; line-height: 1.2; text-wrap: balance; }
+  .vb-touch-mode #match-header[data-mode="bastion"] .vb-team-name { font-size: 8px; white-space: nowrap; }
+  .vb-touch-mode #match-header[data-mode="bastion"] .vb-team-role { max-width: 72px; white-space: normal; text-align: center; line-height: 1.15; }
+  /* Three tight lines a column, so the header ends above the health card. */
+  .vb-touch-mode #match-header[data-mode="bastion"] .vb-match-team { gap: 1px; }
+  .vb-touch-mode #match-header[data-mode="bastion"] .vb-team-score { font-size: 15px; line-height: 1; }
+  .vb-touch-mode #match-header[data-mode="bastion"] :is(.vb-team-name, .vb-team-role) { line-height: 1.1; }
+  .vb-touch-mode #match-header[data-mode="bastion"] .vb-team-details { gap: 0; margin: 0; }
+  .vb-touch-mode #match-header[data-mode="bastion"] .vb-match-clock { font-size: 15px; line-height: 1; }
+  .vb-touch-mode #match-header[data-mode="bastion"] .vb-match-phase-label { font-size: 10px; line-height: 1.15; }
+  .vb-touch-mode #match-header[data-mode="bastion"] .vb-core-health { bottom: -3px; height: 3px; }
+  .vb-touch-mode #match-header[data-mode="bastion"][data-scoreboard-toggle]::after { height: 6px; }
+
+  /* Credits and the three build limits share one instrument strip under both card columns;
+     the longer build-mode line takes a row of its own below the credits. */
+  .vb-touch-mode #hud[data-mode="bastion"] #econ-cluster {
+    flex-direction: row; flex-wrap: wrap; align-items: stretch; gap: 4px;
+    width: calc(100vw - max(12px, env(safe-area-inset-left)) - max(12px, env(safe-area-inset-right)));
+  }
+  .vb-touch-mode #hud[data-mode="bastion"] #hud-credits {
+    flex-direction: column; justify-content: center; gap: 1px; box-sizing: border-box; min-height: 34px;
+    padding: 3px 10px; border: 0; border-radius: 6px; background: #0b0e12b3;
+  }
+  .vb-touch-mode #hud[data-mode="bastion"] #hud-credits .vb-hud-credits-label { font-size: 8px; letter-spacing: .1em; }
+  .vb-touch-mode #hud[data-mode="bastion"] #hud-credits .vb-hud-credits-val { font-size: 14px; line-height: 1.1; letter-spacing: .02em; }
+  .vb-touch-mode #hud[data-mode="bastion"] .vb-vitals-dock .vb-build-prompt {
+    flex: 1 1 100%; max-width: none; margin: 0; border-radius: 6px; background: #0b0e12b3;
+  }
+  .vb-touch-mode #hud[data-mode="bastion"] .vb-vitals-dock .vb-build-prompt[data-state="budget"] {
+    flex: 1 1 0; min-width: 0; padding: 3px 0; border: 0;
+    font-size: 9px; letter-spacing: .04em; text-align: center; white-space: nowrap;
+  }
+  .vb-touch-mode #hud[data-mode="bastion"] .vb-budget-sep { display: none; }
+  .vb-touch-mode #hud[data-mode="bastion"] .vb-budget-cell {
+    display: inline-flex; flex-direction: column; align-items: center; justify-content: center; vertical-align: top;
+    box-sizing: border-box; width: 33.33%; height: 28px; border-left: 1px solid #ffffff26;
+  }
+  .vb-touch-mode #hud[data-mode="bastion"] .vb-budget-cell b { font-size: 13px; line-height: 1.2; color: #f1f5f7; }
+  /* Feed under the strip and the alert plate. */
+  .vb-touch-mode body #hud[data-mode="bastion"] #killfeed { top: calc(var(--vb-vitals-clear, 194px) + 50px); }
+}
+/* The bold counts are a touch-strip detail; the desktop line stays even. */
+.vb-budget-cell b { font-weight: inherit; }
+
+/* Touch Bastion and TTT: one line per value (health, armor, pain, panic, medkit), a little
+   wider but much lower, so the credits strip or the role card below has a clear band.
+   Design: docs/design/wave-2026-12-05/hud-2-touch-bastion-ttt/. */
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) 28px; grid-auto-rows: min-content;
+  align-content: space-evenly; align-items: center; gap: 5px 4px; box-sizing: border-box;
+  /* Ends left of the grenade card, which hangs 217 px in from the right edge. */
+  width: clamp(100px, calc(100vw - 240px), 156px); padding: 7px 7px 6px;
+}
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar::before { grid-area: 1 / 1; margin: 0; font-size: 9px; line-height: 12px; }
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar::after {
+  position: static; grid-area: 1 / 3; justify-self: end; font-size: 12px; line-height: 12px;
+}
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar.critical::after { color: var(--danger); font-weight: 700; }
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar .hp-track { grid-area: 1 / 2; }
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar > :is(.vb-armor, .vb-condition-meter):not([hidden]) {
+  display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center;
+  margin: 0; font-size: 9px; line-height: 11px; letter-spacing: .02em;
+}
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar :is(.vb-armor, .vb-condition-meter) > span { grid-area: 1 / 1; }
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar :is(.vb-armor, .vb-condition-meter) > b { grid-area: 1 / 3; justify-self: end; }
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar :is(.vb-armor-track, .vb-condition-track) { grid-area: 1 / 2; }
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar :is(.hp-track, .vb-armor-track, .vb-condition-track) {
+  width: auto; height: 6px; -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 1.5px), #0000 0 10%);
+  mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 1.5px), #0000 0 10%);
+}
+.vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar > .vb-medkit-inventory { grid-column: 1 / -1; margin: 0; }
+@media (orientation: portrait) {
+  /* Level with the rank card on the right (styles/cosmetics.css), lower with a charge meter. */
+  .vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar { min-height: 86px; }
+  .vb-touch-mode:has(#charge-meter.is-visible) #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar { min-height: 118px; }
+}
+
+/* Left hand, landscape: HEAL sits right of the health card, which ends short of it. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar { width: 124px; }
+}
+
+/* Short landscape: the build-mode line wraps instead of running across the view. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .vb-touch-mode .vb-vitals-dock .vb-build-prompt:not([data-state="budget"]) { max-width: 280px; }
+}
+
+/* Bastion solo return: the countdown and the rule behind it. */
+.vb-spectator.is-solo-return :is(.vb-spectator-label, .vb-spectator-target, .vb-spectator-hint, .vb-spectator-controls) { display: none !important; }
+.vb-spectator.is-solo-return .vb-spectator-respawn { margin: 0; letter-spacing: .1em; text-wrap: balance; }
+.vb-spectator.is-solo-return .vb-spectator-respawn::after {
+  content: 'ONE SOLO RETURN PER RUN'; display: block; margin-top: 4px;
+  font-size: 10px; font-weight: 500; letter-spacing: .12em; color: var(--sub);
+}
+/* The result screen has its own title; the spectator card would sit behind and across it. */
+#hud:has(#match-result-screen:not(.hidden)) #spectator-overlay { visibility: hidden; }
 #player-status-strip { top: 72px; width: max-content; min-width: 0; max-width: calc(100vw - 24px); gap: 16px; }
-#player-status-strip .vb-player-status-group { flex: 0 1 auto; gap: 5px; }
-#player-status-strip .vb-player-status-summary { padding: 0 4px; background: none; border: 0; font-size: 9px; }
+/* Each side sits on the header's dark plate so the count survives a bright sky. */
+#player-status-strip .vb-player-status-group { flex: 0 1 auto; gap: 5px; padding: 4px 8px; border: 1px solid #ffffff18; border-radius: 5px; background: #0b1014d9; }
+#player-status-strip .vb-player-status-summary { padding: 0 4px; background: none; border: 0; font-size: 11px; color: #f1f5f7; text-shadow: 0 1px 2px #000; }
 #player-status-strip .vb-player-status-card { display: flex; min-width: 0; width: 10px; padding: 0; background: none; border: 0; clip-path: none; box-shadow: none; }
 #player-status-strip .vb-player-status-dot { font-size: 10px; color: var(--status-team); text-shadow: none; }
+
+/* Touch-only header leader and the close button of a tapped-open board. */
+.vb-match-leader, .vb-scoreboard-close { display: none; }
+#scoreboard.is-touch-open .vb-scoreboard-close {
+  display: grid; place-items: center; flex: 0 0 auto; width: 44px; height: 44px; margin: 0; padding: 0;
+  border: 0; background: none; color: #fff; font: 600 17px/1 var(--font-ui); cursor: pointer; pointer-events: auto;
+}
 
 :is(#scoreboard, #match-result-scoreboard).vb-mode-scoreboard {
   box-sizing: border-box; top: 50%; min-width: 0; width: min(620px, calc(100vw - 24px));
@@ -47,8 +218,10 @@
 :is(#scoreboard, #match-result-scoreboard) :is(th, td):last-child { text-align: right; padding-left: 8px; }
 :is(#scoreboard, #match-result-scoreboard).vb-mode-scoreboard td.vb-sb-name { width: 100%; text-align: left; overflow-wrap: anywhere; }
 :is(#scoreboard, #match-result-scoreboard) .vb-sb-rank { width: 24px; color: var(--sub); }
-:is(#scoreboard, #match-result-scoreboard) .vb-sb-number { min-width: 38px; }
-:is(#scoreboard, #match-result-scoreboard)[data-mode="fun"] th:nth-child(2), :is(#scoreboard, #match-result-scoreboard)[data-mode="gungame"] th:nth-child(2) { text-align: left; }
+/* The name column takes all spare width, so values such as "12 ms" must not break to fit the rest. */
+:is(#scoreboard, #match-result-scoreboard) .vb-sb-number { min-width: 38px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The name column reads left like its names (style.css right-aligns inner header cells). */
+:is(#scoreboard, #match-result-scoreboard).vb-mode-scoreboard th.vb-sb-player { text-align: left; }
 :is(#scoreboard, #match-result-scoreboard) .vb-sb-progress { min-width: 128px; }
 .vb-sb-progress strong { color: var(--amber-hi); font-size: 16px; }
 .vb-sb-progress span { display: block; color: var(--sub); font-size: 9px; margin-top: 3px; }
@@ -77,6 +250,37 @@
 .vb-touch-mode #match-header:is([data-mode="fun"], [data-mode="gungame"]) .vb-match-center { gap: 10px; }
 .vb-touch-mode #match-header .vb-match-team { gap: 2px; }
 
+/* Touch: the header opens the scoreboard, shown by a list glyph and a chevron tab. */
+.vb-touch-mode #match-header[data-scoreboard-toggle] { min-height: 34px; padding-left: 28px; padding-right: 12px; }
+.vb-touch-mode #match-header[data-scoreboard-toggle]::before {
+  content: ''; position: absolute; left: 10px; top: 50%; width: 11px; height: 10px; margin-top: -5px;
+  background:
+    repeating-linear-gradient(var(--amber) 0 2px, transparent 2px 4px) left / 2px 100% no-repeat,
+    repeating-linear-gradient(var(--amber) 0 2px, transparent 2px 4px) right / 7px 100% no-repeat;
+}
+.vb-touch-mode #match-header[data-scoreboard-toggle]::after {
+  content: ''; position: absolute; left: 50%; top: 100%; width: 28px; height: 9px; margin-left: -14px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='9'%3E%3Cpath d='M0 0h28l-6 9H6z' fill='%230b1014' fill-opacity='.79'/%3E%3Cpath d='M10 2.2l4 3.4 4-3.4' fill='none' stroke='%23ffb224' stroke-width='1.7'/%3E%3C/svg%3E") no-repeat;
+}
+/* The Bastion header already fills a phone: the chevron alone, no extra width for the glyph. */
+.vb-touch-mode #match-header[data-scoreboard-toggle][data-mode="bastion"] { padding-left: 8px; padding-right: 8px; }
+.vb-touch-mode #match-header[data-scoreboard-toggle][data-mode="bastion"]::before { display: none; }
+/* Free-for-all races: mode | own standing | leader in one row. */
+.vb-touch-mode #match-header:is([data-mode="fun"], [data-mode="gungame"], [data-mode="chaos"]) .vb-match-center { flex-direction: row; align-items: center; gap: 9px; }
+.vb-touch-mode #match-header .vb-match-leader:not([hidden]) { display: flex; align-items: baseline; gap: 5px; font-size: 12px; letter-spacing: .04em; white-space: nowrap; }
+.vb-touch-mode #match-header:is([data-mode="fun"], [data-mode="gungame"], [data-mode="chaos"]) :is(.vb-match-clock-box, .vb-match-leader) { padding-left: 9px; border-left: 1px solid #ffb22470; }
+.vb-touch-mode #match-header .vb-match-phase-label { font-size: 12px; }
+.vb-match-leader-label { color: var(--sub); font-size: 10px; }
+.vb-match-leader-name { max-width: 11ch; overflow: hidden; text-overflow: ellipsis; color: var(--txt); }
+.vb-match-leader-name:empty { display: none; }
+.vb-match-leader-score { color: var(--amber-hi); font-weight: 700; }
+@media (orientation: portrait) and (max-width: 640px) {
+  /* Narrow phones: the leader takes a second line under the own standing. */
+  /* A grid, not a wrapping row: the header's max-content width then follows the wider line. */
+  .vb-touch-mode #match-header:is([data-mode="fun"], [data-mode="gungame"], [data-mode="chaos"]) .vb-match-center { display: grid; grid-template-columns: auto auto; justify-content: center; justify-items: center; gap: 3px 9px; }
+  .vb-touch-mode #match-header:is([data-mode="fun"], [data-mode="gungame"], [data-mode="chaos"]) .vb-match-leader:not([hidden]) { grid-column: 1 / -1; padding-left: 0; border-left: 0; }
+}
+
 /* Round-result design reference: docs/design/round-result/a-wide-debrief.png. */
 .vb-match-result { pointer-events: auto; padding: 12px; box-sizing: border-box; }
 .vb-match-result-scan { pointer-events: none; opacity: .06; }
@@ -99,6 +303,8 @@
 .vb-match-result-roster-count { margin-top: 7px; color: #a8bac3; font: 10px/1.4 var(--font-mono); letter-spacing: 0; white-space: nowrap; }
 .vb-match-result-score { font-size: 21px; line-height: 1.2; letter-spacing: .04em; margin: 14px 0; }
 .vb-match-result-score.is-team-score { display: flex; justify-content: center; gap: 12px; font: 800 clamp(40px, 6vw, 76px)/1 var(--font-ui); }
+.vb-match-result[data-mode="bastion"] .vb-match-result-score { font: 800 clamp(13px, 2.4vw, 28px)/1.25 var(--font-ui); letter-spacing: .06em; text-wrap: balance; font-variant-numeric: tabular-nums; }
+.vb-match-result[data-mode="bastion"] .vb-match-result-score span { white-space: nowrap; }
 .vb-result-alpha-score { color: #28bcee; }
 .vb-result-bravo-score { color: #ff944d; }
 .vb-result-score-separator { color: #a8bac3; }
@@ -118,7 +324,6 @@
 #match-result-scoreboard th { padding: 12px 8px; font-size: 10px; font-weight: 500; }
 #match-result-scoreboard td { padding: 12px 8px; font-size: 15px; }
 #match-result-scoreboard tr.vb-me { background: #153143b0; box-shadow: inset 3px 0 #28bcee; }
-#match-result-scoreboard .vb-sb-number { white-space: nowrap; }
 #match-result-scoreboard .vb-me .vb-sb-name { font-weight: 700; }
 #match-result-scoreboard .vb-sb-you { color: var(--ok); }
 #match-result-scoreboard.vb-mode-scoreboard:not([data-mode="ttt"]) th:nth-child(2) { text-align: left; }
@@ -161,6 +366,20 @@
 .vb-match-result-approve:focus-visible { outline: 2px solid var(--txt); outline-offset: 3px; }
 .vb-match-result-approve:disabled { background: #18291e; border-color: #6bbf78; color: #97dfa0; box-shadow: none; cursor: default; }
 .vb-match-result-countdown { color: #a8bac3; font-size: 10px; letter-spacing: .12em; line-height: 1.4; }
+/* Automatic countdown (S&D rounds): the time left drains along the button, the clock reads louder. */
+.vb-match-result[data-auto="true"] .vb-match-result-approve { position: relative; overflow: hidden; }
+.vb-match-result[data-auto="true"] .vb-match-result-approve::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: #171c1db3;
+  transform: scaleX(var(--result-countdown, 0)); transform-origin: left; transition: transform .1s linear;
+}
+.vb-match-result[data-auto="true"] .vb-match-result-approve:disabled::after { background: #97dfa0; }
+.vb-match-result[data-auto="true"] .vb-match-result-countdown { color: #e6eef2; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  .vb-match-result[data-auto="true"] .vb-match-result-approve::after { transition: none; }
+}
+@media (max-width: 700px), (max-height: 500px) {
+  .vb-match-result[data-auto="true"] .vb-match-result-countdown { font-size: 11px; }
+}
 @media (max-width: 700px) {
   .vb-match-result-panel { padding: 16px; }
   .vb-match-result-hero { grid-template-columns: minmax(0, 1fr) minmax(100px, .65fr); gap: 12px; margin: 0 0 16px; }
@@ -272,4 +491,19 @@
   .vb-match-result[data-large-roster="true"] .vb-match-result-vote-counts { row-gap: 2px; }
   .vb-match-result[data-large-roster="true"] .vb-match-result-voting-hint { gap: 4px 8px; letter-spacing: 0; }
   .vb-match-result[data-large-roster="true"] .vb-match-result-approve { margin-bottom: 6px; }
+}
+/* One connected human: nothing to tally, so no quorum meter, vote column or bot-vote note. */
+.vb-match-result[data-solo="true"] :is(.vb-match-result-needed, .vb-match-result-meter, .vb-match-result-bot-note, .vb-result-no-vote) { display: none; }
+.vb-match-result[data-solo="true"] #match-result-scoreboard :is(thead th:last-child, .vb-sb-vote) { display: none; }
+.vb-match-result[data-solo="true"] .vb-match-result-approvals { margin-bottom: 8px; color: #e6eef2; font-size: 13px; }
+#match-result-scoreboard tr[data-bot="true"]:not(.vb-me) td { color: #a8bac3; }
+/* Eliminated rows stay readable after the round; the STATUS column already says who is out. */
+#match-result-scoreboard tbody tr.dead td { opacity: .88; }
+/* Landscape phones: four listed rows per team must fit above the continue button. */
+@media (max-height: 500px) and (min-width: 701px) {
+  .vb-match-result[data-large-roster="false"] .vb-match-result-hero { margin-bottom: 6px; }
+  .vb-match-result[data-large-roster="false"] #match-result-scoreboard .vb-scoreboard-team { padding: 3px 6px; }
+  .vb-match-result[data-large-roster="false"] #match-result-scoreboard .vb-sb-team-heading { font-size: 15px; padding-bottom: 2px; }
+  .vb-match-result[data-large-roster="false"] #match-result-scoreboard :is(th, td) { padding: 1px 8px; line-height: 18px; font-size: 12px; }
+  .vb-match-result[data-large-roster="false"] .vb-match-result-footer { margin-top: 6px; padding-top: 8px; }
 }

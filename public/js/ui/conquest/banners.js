@@ -178,3 +178,55 @@ export class LockWarning {
     }
   }
 }
+
+/** What the missile warning asks for, per phase (`missileWarning` in conquest-hud-state.js). */
+const MISSILE_PROMPTS = Object.freeze({
+  hold: 'HOLD FLARES', now: 'FLARE NOW', late: 'TOO LATE · BRACE', blinded: 'TRACKER BLINDED · BREAK AWAY', reloading: 'FLARES RELOADING · BREAK AWAY',
+});
+
+/**
+ * Sight-guided missile coming in (design docs/design/wave-2026-12-05/vehicles-missile-counter/):
+ * distance, a time-to-impact gauge with the flare window marked, the action
+ * and an arrowhead around the crosshair toward the missile.
+ */
+export class MissileWarning {
+  constructor(parent) {
+    this.root = el('div', 'cq-missile', parent);
+    this.root.hidden = true;
+    this.root.setAttribute('role', 'alert');
+    this.head = el('div', 'cq-missile-head', this.root);
+    const gauge = el('div', 'cq-missile-gauge', this.root);
+    el('span', 'cq-missile-impact', gauge).textContent = 'IMPACT';
+    const track = el('div', 'cq-missile-track', gauge);
+    this.band = el('i', 'cq-missile-window', track);
+    this.marker = el('i', 'cq-missile-marker', track);
+    const action = el('div', 'cq-missile-action', this.root);
+    this.prompt = el('span', 'cq-missile-prompt', action);
+    this.key = el('kbd', 'cq-missile-key', action);
+    this.bearing = el('div', 'cq-lock-bearing cq-missile-bearing', parent);
+    this.bearing.dataset.state = '3';
+    this.bearing.hidden = true;
+    el('i', '', this.bearing);
+  }
+
+  /** `key` is the countermeasure key label (empty on touch, where the FLARES button pulses). */
+  update(model, { key = '' } = {}) {
+    if (!model) { this.root.hidden = true; this.bearing.hidden = true; return; }
+    this.root.hidden = false;
+    this.root.dataset.phase = model.phase;
+    this.bearing.dataset.phase = model.phase;
+    const head = `${model.homing ? '2 MISSILES' : 'GUIDED MISSILE'} · ${model.distance} M`;
+    if (this.head.textContent !== head) this.head.textContent = head;
+    this.band.style.left = `${(model.window[0] * 100).toFixed(1)}%`;
+    this.band.style.width = `${((model.window[1] - model.window[0]) * 100).toFixed(1)}%`;
+    this.marker.style.left = `${(model.at * 100).toFixed(1)}%`;
+    const mine = model.drives || model.phase === 'blinded';
+    const prompt = mine ? MISSILE_PROMPTS[model.phase] : model.phase === 'now' ? 'PILOT: FLARES NOW' : 'INCOMING';
+    if (this.prompt.textContent !== prompt) this.prompt.textContent = prompt;
+    const cap = mine && (model.phase === 'now' || model.phase === 'hold') ? key : '';
+    if (this.key.textContent !== cap) this.key.textContent = cap;
+    this.key.hidden = !cap;
+    this.bearing.hidden = !Number.isFinite(model.bearing);
+    if (Number.isFinite(model.bearing)) this.bearing.style.transform = `translate(-50%, -50%) rotate(${(model.bearing * 180 / Math.PI).toFixed(1)}deg)`;
+  }
+}

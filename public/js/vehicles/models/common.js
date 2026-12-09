@@ -3,8 +3,56 @@
 // shape { group, body, mounts, seatAnchors, emitters, ... } VehicleView uses.
 import * as THREE from '../../vendor/three.module.js';
 import { ModelKit } from '../voxel-model/assemble.js';
+import { VOXEL, VoxelPart } from '../voxel-model/dsl.js';
 import { createVehicleMaterial, createVehicleGlassMaterial, createRotorBlurMaterial } from '../voxel-model/material.js';
 import { modelSeats, mountAnchors } from '../voxel-model/anchors.js';
+import { vehicleGeometryKey } from '../voxel-model/geometry-profile.js';
+
+// Models branch on the geometry profile while they author their blueprint:
+// `const geo = vehicleGeometryProfile(type); if (geo.round) { ...round parts } else { ...today's voxels }`.
+export { vehicleGeometryProfile } from '../voxel-model/geometry-profile.js';
+
+const AXIS = Object.freeze({ x: 0, y: 1, z: 2 });
+
+/**
+ * A part for small hardware (the deployables): shapes are given in real metres
+ * from `pivot` and meshed with `voxel`-metre cells (the 0.2 m hull grid shrunk
+ * about the pivot). A cell belongs to a shape when its centre lies inside it.
+ */
+export function finePart(name, voxel, pivot = [0, 0, 0]) {
+  const grid = pivot.map(n => ((n % VOXEL) + VOXEL) % VOXEL);
+  const part = new VoxelPart(name, { pivot, grid });
+  part.userData.scale = voxel / VOXEL;
+  const base = pivot.map((n, i) => Math.round((n - grid[i]) / VOXEL));
+  const fill = (min, max, material, inside = null) => {
+    const lo = min.map(n => Math.ceil(n / voxel - 0.5 - 1e-6)), hi = max.map(n => Math.floor(n / voxel - 0.5 + 1e-6));
+    for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) {
+      if (inside && !inside([(x + 0.5) * voxel, (y + 0.5) * voxel, (z + 0.5) * voxel])) continue;
+      part.setCell(base[0] + x, base[1] + y, base[2] + z, material);
+    }
+  };
+  return {
+    part,
+    box: (min, max, material) => fill(min, max, material),
+    /** Cylinder along `axis`; `inner` bores it out. */
+    cyl(centre, radius, length, axis, material, inner = 0) {
+      const a = AXIS[axis], half = [radius, radius, radius];
+      half[a] = length / 2;
+      fill(centre.map((n, i) => n - half[i]), centre.map((n, i) => n + half[i]), material, p => {
+        const r = Math.hypot(...p.map((n, i) => (i === a ? 0 : n - centre[i])));
+        return r <= radius && r >= inner;
+      });
+    },
+    /** A round bar from `a` to `b` (legs, arms, wires). */
+    rod(a, b, radius, material) {
+      const d = b.map((n, i) => n - a[i]), length = d.reduce((sum, n) => sum + n * n, 0) || 1;
+      fill(a.map((n, i) => Math.min(n, b[i]) - radius), a.map((n, i) => Math.max(n, b[i]) + radius), material, p => {
+        const t = Math.max(0, Math.min(1, p.reduce((sum, n, i) => sum + (n - a[i]) * d[i], 0) / length));
+        return Math.hypot(...p.map((n, i) => n - a[i] - d[i] * t)) <= radius;
+      });
+    },
+  };
+}
 
 /** Materials for one hull: shared program, per-hull uniforms. */
 export function vehicleMaterials(options = {}) {
@@ -15,16 +63,20 @@ export function vehicleMaterials(options = {}) {
   };
 }
 
-/** Lazily built, team-independent voxel parts per type. */
+/**
+ * Lazily built, team-independent voxel parts per type and geometry profile (a blueprint authored
+ * under one profile never serves another: the key carries vehicleGeometryKey(type)).
+ */
 const blueprints = new Map();
 export function blueprint(type, build) {
-  let parts = blueprints.get(type);
-  if (!parts) { parts = build(); blueprints.set(type, parts); }
+  const key = `${type}|${vehicleGeometryKey(type)}`;
+  let parts = blueprints.get(key);
+  if (!parts) { parts = build(); blueprints.set(key, parts); }
   return parts;
 }
 /** Forget the blueprints of the types `matchType(type)` accepts (titanfall on leaving the match). */
 export function forgetBlueprints(matchType) {
-  for (const type of [...blueprints.keys()]) if (matchType(type)) blueprints.delete(type);
+  for (const key of [...blueprints.keys()]) if (matchType(key.slice(0, key.lastIndexOf('|')))) blueprints.delete(key);
 }
 export const blueprintCount = () => blueprints.size;
 

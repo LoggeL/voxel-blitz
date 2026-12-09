@@ -96,13 +96,14 @@ export class TttPolicy extends FunPolicy {
   /**
    * One recipient's tick. Only their own row carries private state. Until the
    * round ends nobody learns who killed whom: no kill events, no foreign
-   * kill/death/score counters, and bystanders see hits without the attacker.
+   * kill/death/score counters, and bystanders see hits without the attacker
+   * and without the point it came from.
    */
   viewFor(recipientId, tick) {
     const self = String(recipientId), secret = tick.match?.phase !== 'post';
     return { ...tick,
       events: tick.events?.filter(event => event.kind !== 'kill').map(event =>
-        secret && event.kind === 'hit' && event.attacker !== self && event.victim !== self ? { ...event, attacker: '' } : event),
+        secret && event.kind === 'hit' && event.attacker !== self && event.victim !== self ? { ...event, attacker: '', from: null } : event),
       players: tick.players.map(p => String(p.id) === self ? { ...p, ttt: this.privateState(self) }
         : { ...p, disguised: this.equipment.isDisguised(p.id), ...(secret ? { kills: 0, deaths: 0, score: 0 } : {}) }) };
   }
@@ -205,12 +206,23 @@ export class TttPolicy extends FunPolicy {
     }
     return true;
   }
-  tick() {
-    for (const item of [...this.pickups.values(),...this.corpses.values()]) {
-      const floor = Math.floor(item.y);
-      if (this.engine.solidAt(Math.floor(item.x), floor - 1, Math.floor(item.z))) item.y = floor + .02;
-      else item.y = Math.max(1.02, item.y - .5);
+  /** Loot and bodies rest on the floor and fall when it goes. */
+  settle(item) {
+    const { solidAt } = this.engine;
+    // Curbs, rubble and treads of shaped cells have their top part-way up a cell.
+    if (solidAt.hasShapes?.()) {
+      const hit = raycastVoxels(solidAt, item.x, item.y + .5, item.z, 0, -1, 0, 1.8);
+      if (!hit) item.y = Math.max(1.02, item.y - .5);
+      // A hit at the origin means something solid lies over the item: it stays.
+      else if (hit.t > 0) item.y = item.y + .5 - hit.t + .02;
+      return;
     }
+    const floor = Math.floor(item.y);
+    if (solidAt(Math.floor(item.x), floor - 1, Math.floor(item.z))) item.y = floor + .02;
+    else item.y = Math.max(1.02, item.y - .5);
+  }
+  tick() {
+    for (const item of [...this.pickups.values(),...this.corpses.values()]) this.settle(item);
     if (this.phase === 'post') {
       this.phase = 'prep'; this.phaseEndsAt = this.now + this.rules.prepMs;
       this.matchWinner = null; this.roles.clear(); this.wallets.clear(); this.equipment.clear(); this.traps.clear();

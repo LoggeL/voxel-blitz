@@ -1,5 +1,7 @@
 import * as THREE from '../../vendor/three.module.js';
+import { mergeGeometries } from '../../vendor/utils/BufferGeometryUtils.js';
 import { COL, GLOW_ACCENT } from '../kit.js';
+import { authoredGun, factoryOptic } from './authored.js';
 import { BOLT_HOME, BREACH_Z, TRIGGER_Z } from './common.js';
 
 // CR-6 LONGBOW (Titanfall anti-titan charge rifle, docs/titanfall.md §6). A long, flat
@@ -8,6 +10,8 @@ import { BOLT_HOME, BREACH_Z, TRIGGER_Z } from './common.js';
 // an open emitter fork whose two prongs cradle three red focusing rings, and the bore
 // rod and the crown both end exactly on T.muzzle. The capacitor cell is the `mag`, the
 // charging sled the `bolt`. Sight line 0.165 (SIGHT_HEIGHT.chargerifle).
+// The browser mounts the baked-atlas Blender hardware (tools/blender/titan-weapons) and
+// adds every glowing element here; the primitives are the fallback without assets.
 const SIGHT_Y = 0.165;
 const RED = GLOW_ACCENT.chargerifle;
 const DARK_RED = 0x5a1410;
@@ -16,12 +20,8 @@ const DARK_RED = 0x5a1410;
 // toward the eye (Halo-style rear deck counter), size in m; `seat` names the surface it stands on.
 export const DISPLAY_MOUNT = Object.freeze({ x: -0.050, y: 0.093, z: 0.050, w: 0.045, h: 0.035, seat: 'rear' });
 
-export function build({ kit, T, groups }) {
-  groups.body.userData.displayMount = DISPLAY_MOUNT;
-  const { box, cylZ, mat, ironSights } = kit;
-  const { body, mag, bolt, trigger } = groups;
-  const [mx, my, mz] = T.muzzle;
-  const breachZ = BREACH_Z.chargerifle;
+/** Gun-owned charge materials, maps, light and the halo/ribbon sprites both builds animate. */
+function chargeGlow({ mat }, body) {
   const heatMaterial = role => {
     const material = mat(DARK_RED, 0.35, 0.1).clone();
     material.emissive.setHex(RED);
@@ -112,6 +112,158 @@ export function build({ kit, T, groups }) {
     body.add(mesh);
   };
 
+  // Three paired charge stages, rear to front. These materials belong to this gun:
+  // animating a local cell must never light another player's capacitor bank.
+  const cells = Array.from({ length: 3 }, () => {
+    const material = mat(DARK_RED, 0.35, 0.1).clone();
+    material.emissive.setHex(RED);
+    material.emissiveIntensity = 0.02;
+    material.emissiveMap = bandMap;
+    return material;
+  });
+  /** One travelling collar of the bank; the builder adds the thermal band as its first child. */
+  const cellGroup = (side, i, x, y, z) => {
+    const collar = new THREE.Group();
+    collar.name = `chargerifle_cell_${side < 0 ? 'left' : 'right'}_${i}`;
+    collar.position.set(x, y, z);
+    collar.userData.chargeCell = { stage: i, homeZ: z };
+    body.add(collar);
+    return collar;
+  };
+
+  return { glow, core, emitter, cells, cellGroup, halo, ribbon };
+}
+
+/**
+ * Glow fitted to the authored hardware: thin lit conductors sunk into its seams, vents and
+ * coils, plus the bands that make the Blender collars read as charging cells.
+ */
+function authoredGlow({ kit, T, groups }, { parts, contract }) {
+  const { box, cylZ } = kit;
+  const { body, mag, bolt } = groups;
+  const [mx, my, mz] = T.muzzle;
+  const { glow, core, emitter, cells, cellGroup, halo, ribbon } = chargeGlow(kit, body);
+  const { cellX, cellY, cellZ, ringZ, busX, ventX } = contract;
+  // Strips that never move are merged per material at the end: one draw each, not dozens.
+  const fixed = new Map();
+  const keep = mesh => {
+    if (mesh.parent === body) fixed.set(mesh.material, [...(fixed.get(mesh.material) ?? []), mesh]);
+    return mesh;
+  };
+  const lit = (parent, w, h, d, x, y, z, material) => keep(box(parent, w, h, d, x, y, z, RED, { mat: material }));
+  const band = (parent, radius, length, x, y, z, material) => {
+    const mesh = cylZ(parent, radius, length, x, y, z, DARK_RED, { seg: 28 });
+    mesh.material = material;
+    return keep(mesh);
+  };
+  // Slanted louvre window of the handguard, extruded thin in the gun's side plane.
+  const louvre = new THREE.Shape([[-0.015, -0.013], [0.003, -0.013], [0.015, 0.013], [-0.003, 0.013]]
+    .map(([u, v]) => new THREE.Vector2(u, v)));
+  const louvreGeometry = new THREE.ExtrudeGeometry(louvre, { depth: 0.0008, bevelEnabled: false });
+  louvreGeometry.rotateY(Math.PI / 2);
+  louvreGeometry.translate(-0.0004, 0, 0);
+
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < cellZ.length; i++) {
+      const collar = cellGroup(side, i, side * cellX, cellY, cellZ[i]);
+      band(collar, 0.0206, 0.0222, 0, 0, 0, cells[i]);
+      for (const mesh of parts.collar.children) collar.add(mesh.clone());
+      lit(collar, 0.008, 0.003, 0.012, side * 0.007, 0.0205, 0.021, cells[i]);
+      halo(collar, side * 0.025, 0.029, 0, 0.105, i);
+    }
+    // Deck seam under the sled walls.
+    lit(body, 0.0022, 0.0046, 0.296, side * 0.0482, 0.0896, -0.14, glow);
+    lit(body, 0.001, 0.0016, 0.292, side * 0.0494, 0.0896, -0.14, core);
+    ribbon(side * 0.0501, 0.0896, -0.14, 0.036, 0.32, [side, 0, 0]);
+    // Bus bar glow along the bank.
+    lit(body, 0.0014, 0.0036, 0.248, side * (busX + 0.0034), cellY + 0.0054, -0.145, glow);
+    lit(body, 0.0008, 0.0016, 0.244, side * (busX + 0.0043), cellY + 0.0054, -0.145, core);
+    ribbon(side * (busX + 0.0049), cellY + 0.0054, -0.145, 0.024, 0.27, [side, 0, 0]);
+    // Conductor spine: sled deck, then the handguard top plate.
+    for (const [x, y, z, length] of [[0.0385, 0.1178, -0.14, 0.29], [0.033, 0.0990, -0.42, 0.208]]) {
+      lit(body, 0.0048, 0.0022, length, side * x, y, z, glow);
+      lit(body, 0.0018, 0.001, length - 0.004, side * x, y + 0.0016, z, core);
+      ribbon(side * x, y + 0.0023, z, 0.028, length + 0.018);
+    }
+    // Heat showing through the four handguard louvres.
+    for (let i = 0; i < 4; i++) {
+      const z = -0.34 - i * 0.05;
+      const vent = new THREE.Mesh(louvreGeometry, glow);
+      vent.position.set(side * ventX, 0.054, z);
+      body.add(vent);
+      keep(vent);
+      lit(body, 0.0008, 0.020, 0.0046, side * (ventX + 0.0008), 0.054, z, core);
+    }
+    // Emitter prongs: inner rail and a bright edge along the top.
+    lit(body, 0.0018, 0.017, 0.214, side * 0.0325, my, -0.668, emitter);
+    lit(body, 0.0036, 0.001, 0.222, side * 0.040, my + 0.0192, -0.668, core);
+    ribbon(side * 0.040, my + 0.0199, -0.668, 0.022, 0.238);
+    halo(body, side * 0.055, 0.105, -0.28, 0.14);
+    halo(body, side * 0.044, my, -0.66, 0.12);
+    // Sight night-slits and the knob of the charging sled.
+    lit(body.getObjectByName('factory-optic'), 0.002, 0.021, 0.001, side * 0.013, SIGHT_Y - 0.017, 0.0096, glow);
+  }
+  // Cheek rest strip and the two rear outlines framing the ammo counter.
+  lit(body, 0.008, 0.002, 0.086, 0, 0.1136, 0.150, glow);
+  lit(body, 0.002, 0.001, 0.082, 0, 0.1148, 0.150, core);
+  ribbon(0, 0.1155, 0.150, 0.032, 0.10);
+  lit(body, 0.086, 0.0034, 0.0018, 0, 0.1040, 0.0262, glow);
+  lit(body, 0.082, 0.001, 0.001, 0, 0.1040, 0.0276, core);
+  ribbon(0, 0.104, 0.0283, 0.022, 0.096, [0, 0, 1], [1, 0, 0]);
+  lit(body, 0.042, 0.0028, 0.0018, 0.019, 0.078, 0.0408, glow);
+  lit(body, 0.038, 0.001, 0.001, 0.019, 0.078, 0.0422, core);
+  ribbon(0.019, 0.078, 0.0429, 0.022, 0.052, [0, 0, 1], [1, 0, 0]);
+  // Coil rings glow between their flanges; the crown face is the muzzle.
+  for (const z of ringZ) band(body, 0.0262, 0.0150, mx, my, z, cells[2]);
+  band(body, 0.017, 0.022, mx, my, mz + 0.012, emitter);
+  halo(body, mx, my, mz + 0.018, 0.15);
+  // Power cell charge bars and heel strip travel with the magazine.
+  for (let i = 0; i < 3; i++) lit(mag, 0.040, 0.0064, 0.002, 0, -0.050 - i * 0.020, -0.2218, glow);
+  lit(mag, 0.054, 0.003, 0.002, 0, -0.1165, -0.2232, glow);
+  lit(bolt, 0.0016, 0.0094, 0.0094, 0.0387, 0.121, -0.050, glow);
+
+  for (const [material, meshes] of fixed) {
+    const pieces = meshes.map(mesh => {
+      mesh.updateMatrix();
+      const piece = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+      return piece.applyMatrix4(mesh.matrix);
+    });
+    const merged = new THREE.Mesh(mergeGeometries(pieces), material);
+    merged.name = 'chargerifle_seams';
+    for (const piece of pieces) piece.dispose();
+    for (const mesh of meshes) {
+      mesh.geometry.dispose();
+      mesh.removeFromParent();
+    }
+    body.add(merged);
+  }
+}
+
+function buildAuthored(context, lod) {
+  const { body, mag, bolt, trigger } = context.groups;
+  const built = authoredGun('chargerifle', body, lod, ['body', 'bolt', 'trigger', 'mag', 'factory-optic', 'collar']);
+  if (!built) return false;
+  const { parts } = built;
+  body.add(...parts.body.children);
+  bolt.add(...parts.bolt.children);
+  trigger.add(...parts.trigger.children);
+  mag.add(...parts.mag.children);
+  factoryOptic(parts['factory-optic'], body);
+  body.userData.sightHeight = SIGHT_Y;
+  authoredGlow(context, built);
+  return true;
+}
+
+export function build(context) {
+  const { kit, T, groups, lod = null } = context;
+  groups.body.userData.displayMount = DISPLAY_MOUNT;
+  if (buildAuthored(context, lod)) return true;
+  const { box, cylZ, mat, ironSights } = kit;
+  const { body, mag, bolt, trigger } = groups;
+  const [mx, my, mz] = T.muzzle;
+  const breachZ = BREACH_Z.chargerifle;
+  const { glow, core, emitter, cells: cellMaterials, cellGroup, halo, ribbon } = chargeGlow(kit, body);
+
   // Receiver: long flat body with an upper deck, side plates and a rear cap that hides
   // the bolt glow cap; it runs back to z +0.04 where the stock takes over.
   box(body, 0.094, 0.086, 0.35, 0, 0.050, -0.135, COL.gunmetal);
@@ -134,15 +286,6 @@ export function build({ kit, T, groups }) {
   box(body, 0.038, 0.001, 0.001, 0.019, 0.078, 0.0425, RED, { mat: core });
   ribbon(0.019, 0.078, 0.0431, 0.024, 0.052, [0, 0, 1], [1, 0, 0]);
 
-  // Three paired charge stages, rear to front. These materials belong to this gun:
-  // animating a local cell must never light another player's capacitor bank.
-  const cellMaterials = Array.from({ length: 3 }, () => {
-    const material = mat(DARK_RED, 0.35, 0.1).clone();
-    material.emissive.setHex(RED);
-    material.emissiveIntensity = 0.02;
-    material.emissiveMap = bandMap;
-    return material;
-  });
   // Capacitor bank: three cells per side. Broad moving collars and top windows
   // expose the same stored charge even when the side is foreshortened in ADS.
   for (const side of [-1, 1]) {
@@ -150,11 +293,7 @@ export function build({ kit, T, groups }) {
       const z = -0.07 - i * 0.075;
       const x = side * 0.064;
       cylZ(body, 0.019, 0.064, x, 0.052, z, COL.blued, { seg: 24, rg: 0.38, mt: 0.6 });
-      const collar = new THREE.Group();
-      collar.name = `chargerifle_cell_${side < 0 ? 'left' : 'right'}_${i}`;
-      collar.position.set(x, 0.052, z);
-      collar.userData.chargeCell = { stage: i, homeZ: z };
-      body.add(collar);
+      const collar = cellGroup(side, i, x, 0.052, z);
       const band = cylZ(collar, 0.021, 0.021, 0, 0, 0, DARK_RED, { seg: 24 });
       band.material = cellMaterials[i];
       cylZ(collar, 0.022, 0.004, 0, 0, -0.014, COL.brake, { seg: 24 });

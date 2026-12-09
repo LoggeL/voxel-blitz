@@ -13,7 +13,8 @@
 //            while the column stands (it thins out over its last seconds), so
 //            it reads across the map; a joiner starts the same sources from
 //            its first row
-// No dedicated recording: the blasts reuse the explosion bank.
+// No dedicated recording: the blasts reuse the explosion bank, under a
+// procedural fuel whoomph per tank (audio/field-cues.js).
 import { depotSiteNear } from '../../../../shared/map-events/depot.js';
 import { depotBurstTanks, depotFireLeftMs, depotSiteOf } from '../../ui/conquest/map-events/depot.js';
 
@@ -45,6 +46,7 @@ export const DEPOT_FX = Object.freeze({
       kit.shake(at, DEPOT_FX_RULES.shake.trauma, DEPOT_FX_RULES.shake.rangeM);
       kit.sound.blast(at, 'bomb');
       kit.sound.impact(at, { n: 420, speed: 14, material: 'metal' });
+      kit.audio?.fieldCue?.('fuel_burst', at);
       return true;
     }
     if (!ev.note && (ev.phase === 'armed' || ev.phase === 'warning') && anchor) {

@@ -15,6 +15,15 @@ export function createSimulationContexts(engine) {
     get(id) { return (engine.combatants || engine.entities).get(id) || engine.objectives?.get(id); },
     has(id) { return (engine.combatants || engine.entities).has(id) || engine.objectives?.has(id) === true; },
   };
+  // Block and shape together (shared/world/voxel-shapes.js: support travels with the getter).
+  // Ad-hoc worlds may lack shapes.
+  const shapeAt = (x, y, z) => engine.world.shapeAt?.(x, y, z) ?? null;
+  const getBlock = (x, y, z) => engine.world.getBlock(x, y, z);
+  getBlock.shapeAt = shapeAt;
+  getBlock.hasShapes = () => engine.world.hasShapes === true;
+  // The smooth battlefield ground (shared/world/ground-field.js) travels with the getters.
+  const groundField = () => engine.world.groundField?.() ?? null;
+  getBlock.groundField = groundField;
   const combat = {
     targets,
     get vehicles() { return engine.vehicles; },
@@ -27,14 +36,24 @@ export function createSimulationContexts(engine) {
     get flyingRounds() { return engine.flyingRounds; },
     get mapMeta() { return engine.mapMeta; },
     solidAt: engine.solidAt,
-    getBlock: (x, y, z) => engine.world.getBlock(x, y, z),
+    getBlock,
+    groundField,
     setBlock: (x, y, z, value) => engine.world.setBlock(x, y, z, value),
+    shapeAt,
+    setShape: (x, y, z, shape) => engine.world.setShape(x, y, z, shape),
+    setCell: (x, y, z, value, shape) => engine.world.setCell(x, y, z, value, shape),
+    templateBlock: (x, y, z) => (engine.world.templateBlock ? engine.world.templateBlock(x, y, z) : engine.world.getBlock(x, y, z)),
+    templateShape: (x, y, z) => engine.world.templateShape?.(x, y, z) ?? null,
+    pushShapeDelta: (x, y, z) => engine.pushShapeDelta(x, y, z),
+    get blockGlass() { return engine.blockGlass; },
+    /** True on maps whose damage removes sub-voxels. */
+    get fineDamage() { return engine.world?.fineDamage === true; },
     inMap: (x, z) => {
       const { sx, sz } = worldDimensions(engine.world);
       return x >= 0 && z >= 0 && x < sx && z < sz;
     },
     nearestClaymore: (...args) => engine.projectiles.nearestClaymore(...args),
-    shootClaymore: mine => engine.projectiles.explode(mine, projectiles),
+    shootClaymore: (mine, shooter) => engine.projectiles.shootMine(mine, shooter?.id, projectiles),
     // Conquest Recon gadgets (server/modes/conquest/recon-gadgets.js); other modes have none.
     // Supply crates (server/modes/conquest/supply-crates.js) stop rounds too: the nearer of the two wins.
     nearestGadget: (shooter, origin, d, limit, minT, radius) => {
@@ -89,16 +108,30 @@ export function createSimulationContexts(engine) {
     get grenadeDamage() { return engine.mode.mode !== 'gungame'; },
     solidAt: combat.solidAt,
     getBlock: combat.getBlock,
+    groundField: combat.groundField,
+    shapeAt: combat.shapeAt,
+    setShape: combat.setShape,
+    setCell: combat.setCell,
+    templateBlock: combat.templateBlock,
+    templateShape: combat.templateShape,
+    pushShapeDelta: combat.pushShapeDelta,
+    get blockGlass() { return engine.blockGlass; },
+    get fineDamage() { return engine.world?.fineDamage === true; },
+    get blockHp() { return engine.blockHp; },
+    attributeBlocks: combat.attributeBlocks,
     canAffectWorld: combat.canBurn,
     canThrow: (player) => !player.vehicleId && !player.vault && (engine.mode.canThrow?.(player) ?? engine.mode.canFire(player)),
     canDamage: combat.canDamage,
     killPlayer: combat.killPlayer,
     pushEvent: combat.pushEvent,
+    // A placed mine set off by a round or blast: Conquest pays an enemy clearing it.
+    mineCleared: (mine, by) => engine.mode?.policy?.onMineCleared?.(mine, by),
     // Conquest Recon gadgets: the pouch beacon is laid and a settled sensor handed over (else refused).
     placeBeacon: (player, dir, index) => engine.mode?.policy?.reconGadgets?.placeBeacon(player, dir, index) ?? null,
     deploySensor: (projectile) => engine.mode?.policy?.reconGadgets?.deploySensor(projectile) ?? false,
     destroyBlock: (x, y, z, cause = null) => destroyBlockDirect(x, y, z, null, combat, cause),
-    damageBlock: (x, y, z, type, damage, cause = null) => damageBlock(x, y, z, type, damage, combat, cause),
+    // `impact` ({ sub, mat, d }) names the sub-voxel struck on fine-damage maps.
+    damageBlock: (x, y, z, type, damage, cause = null, impact = null) => damageBlock(x, y, z, type, damage, combat, cause, impact),
     // Every blast reaches the mode (Conquest wears the Iron Bridge supports down).
     onBlast: (origin, blast) => engine.mode?.onBlast?.(origin, blast),
   };

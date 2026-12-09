@@ -10,6 +10,10 @@ import { describeGraphicsTier, graphicsSettingsSummary } from '../public/js/ui/g
 import * as THREE from '../public/js/vendor/three.module.js';
 import { CHARACTER_LIGHT_KEY, ShaderErrorMonitor, warmShaders } from '../public/js/engine/shader-warmup.js';
 import { patchCharacterMaterial, setCharacterLightEnabled } from '../public/js/engine/character-light.js';
+import { mapAtmosphere } from '../public/js/engine/map-atmosphere.js';
+import { buildMapBackdrop } from '../public/js/engine/map-backdrop.js';
+import { paintTerrainLayers, paintTerrainNormals, tileStructure, TILE, TILE_PX } from '../public/js/engine/atlas.js';
+import { DETAIL_PX, paintDetailLayers } from '../public/js/engine/terrain-detail.js';
 
 let checks = 0;
 const check = (fn) => { fn(); checks++; };
@@ -83,9 +87,9 @@ check(() => assert.deepEqual(rendererCapabilities({
   check(() => assert.match(forced.help, /^AUTO picks HIGH on this device\. ULTRA: 4× MSAA/));
   check(() => assert.match(describeGraphicsTier('low'), /^FXAA · no bloom/));
   check(() => assert.equal(describeGraphicsTier('nope'), ''));
-  // What separates HIGH from ULTRA is named: shadow map size and SSAO.
-  check(() => assert.match(describeGraphicsTier('high'), /sun shadows 2048px/));
-  check(() => assert.doesNotMatch(describeGraphicsTier('high'), /ambient occlusion/));
+  // What separates the tiers is named: HIGH adds the shadow map and SSAO, ULTRA sharpens both.
+  check(() => assert.match(describeGraphicsTier('high'), /sun shadows 2048px · ambient occlusion/));
+  check(() => assert.doesNotMatch(describeGraphicsTier('medium'), /ambient occlusion/));
   check(() => assert.match(describeGraphicsTier('ultra'), /sun shadows 4096px · ambient occlusion/));
   check(() => assert.match(describeGraphicsTier('medium'), /baked shadows only/));
   // Touch never multisamples, so the card must not promise MSAA there.
@@ -381,6 +385,115 @@ function warmupRenderer({ never = false, programs = 3 } = {}) {
     console.warn = warn;
     setCharacterLightEnabled(true);
     post.dispose();
+  }
+}
+
+// High/Ultra terrain materials: Low/Medium keep the flat tiles, painting is
+// deterministic, cutout coverage (what you can see through leaves) survives the
+// upscale, and only manufactured panels get the per-block tone flag.
+{
+  check(() => assert.deepEqual(
+    ['low', 'medium', 'high', 'ultra'].map((tier) => GRAPHICS_PROFILES[tier].terrainDetail),
+    [false, false, true, true],
+  ));
+  const names = ['LEAVES', 'METAL', 'RUST'];
+  const base = Uint8Array.from({ length: 16 * 16 * 4 * names.length }, (_, i) => (
+    i % 4 === 3 ? (i < 16 * 16 * 4 && (i >> 2) % 5 === 0 ? 0 : 255) : (i * 7) % 200
+  ));
+  const first = paintDetailLayers(base, 16, names);
+  const again = paintDetailLayers(base, 16, names);
+  check(() => assert.ok(Buffer.from(first.albedo).equals(Buffer.from(again.albedo))
+    && Buffer.from(first.surface).equals(Buffer.from(again.surface)), 'deterministic'));
+  const layerBytes = DETAIL_PX * DETAIL_PX * 4;
+  const holes = (data, from, to) => { let n = 0; for (let i = from + 3; i < to; i += 4) n += data[i] === 0 ? 1 : 0; return n; };
+  check(() => assert.equal(holes(first.albedo, 0, layerBytes), holes(base, 0, 16 * 16 * 4) * (DETAIL_PX / 16) ** 2));
+  check(() => assert.deepEqual(names.map((_, layer) => first.surface[layer * layerBytes + 2]), [0, 255, 255]));
+}
+
+// --- distant ridges ---------------------------------------------------------------
+{
+  const palette = mapAtmosphere('causeway');
+  const mesh = (config) => buildMapBackdrop({ ...palette, backdrop: { ...palette.backdrop, sea: null, groundColor: null, ...config } },
+    { sx: 128, sy: 48, sz: 128 });
+  // Share of triangles standing exactly upright: voxel columns have walls, a surface has none.
+  const upright = (built) => {
+    const { position, color } = built.group.children[0].geometry.attributes;
+    const index = built.group.children[0].geometry.index;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    let walls = 0, down = 0, bad = 0;
+    for (let i = 0; i < index.count; i += 3) {
+      a.fromBufferAttribute(position, index.getX(i));
+      b.fromBufferAttribute(position, index.getX(i + 1)).sub(a);
+      c.fromBufferAttribute(position, index.getX(i + 2)).sub(a);
+      const y = b.cross(c).normalize().y;
+      if (Math.abs(y) < 1e-6) walls++;
+      else if (y < 0) down++;
+    }
+    for (const v of [...position.array, ...color.array]) if (!Number.isFinite(v)) bad++;
+    return { walls: walls / (index.count / 3), down, bad };
+  };
+  const smooth = mesh({}), blocky = mesh({ blocky: true });
+  const surface = upright(smooth);
+  check(() => assert.deepEqual(surface, { walls: 0, down: 0, bad: 0 }, 'ridges are one upward-facing surface (front faces seen)'));
+  check(() => assert.ok(upright(blocky).walls > 0.3, 'blocky landforms keep their walls'));
+  check(() => assert.ok(smooth.stats.vertices < blocky.stats.vertices / 3, 'the surface is far cheaper than the columns'));
+  smooth.dispose();
+  blocky.dispose();
+}
+
+// --- terrain detail materials ------------------------------------------------
+// HIGH/ULTRA materials must stay the 16 px block: same cutout holes, same mean
+// colour (debris, far shell) and joints as clear as in the tile.
+{
+  const names = [];
+  for (const [name, slot] of Object.entries(TILE)) names[slot] = name;
+  const base = paintTerrainLayers();
+  const normals = paintTerrainNormals(base);
+  const { albedo, surface } = paintDetailLayers(base, TILE_PX, names, tileStructure, normals);
+  const scale = DETAIL_PX / TILE_PX;
+  const holes = [], drifted = [], faded = [];
+  for (const [name, layer] of Object.entries(TILE)) {
+    const bits = tileStructure(layer);
+    // Per side (16 px, detail): colour sums, then [luma sum, count] off/on joints.
+    const sides = [0, 1].map(() => ({ rgb: [0, 0, 0], n: 0, lum: [[0, 0], [0, 0]] }));
+    for (let y = 0; y < DETAIL_PX; y++) {
+      for (let x = 0; x < DETAIL_PX; x++) {
+        const texel = Math.floor(y / scale) * TILE_PX + Math.floor(x / scale);
+        const from = (layer * TILE_PX * TILE_PX + texel) * 4;
+        const to = (layer * DETAIL_PX * DETAIL_PX + y * DETAIL_PX + x) * 4;
+        if (albedo[to + 3] !== base[from + 3]) holes.push(name);
+        if (!base[from + 3]) continue;
+        for (const [side, data, o] of [[sides[0], base, from], [sides[1], albedo, to]]) {
+          for (let c = 0; c < 3; c++) side.rgb[c] += data[o + c];
+          side.n++;
+          const bucket = side.lum[bits ? bits[texel] & 1 : 0];
+          bucket[0] += data[o] * 0.299 + data[o + 1] * 0.587 + data[o + 2] * 0.114;
+          bucket[1]++;
+        }
+      }
+    }
+    const [a, b] = sides;
+    if (!a.n) continue;
+    if (a.rgb.some((v, c) => Math.abs(v / a.n - b.rgb[c] / b.n) > 1.5)) drifted.push(name);
+    if (!a.lum[1][1]) continue;
+    const contrast = (side) => side.lum[0][0] / side.lum[0][1] - side.lum[1][0] / side.lum[1][1];
+    if (contrast(b) / contrast(a) < 0.8) faded.push(name);
+  }
+  check(() => assert.deepEqual([...new Set(holes)], [], 'detail layers keep the cutout holes'));
+  check(() => assert.deepEqual(drifted, [], 'detail layers keep each tile mean colour'));
+  check(() => assert.deepEqual(faded, [], 'detail layers keep joints and seams as clear as the tile'));
+  // Unclassed pixel art (Minecraft, pool, Bikini Bottom) keeps its Low/Medium relief.
+  const tilt = (data, size, layer) => {
+    let sum = 0;
+    for (let i = 0; i < size * size; i++) {
+      const o = (layer * size * size + i) * 4;
+      sum += Math.abs(data[o] - 127.5) + Math.abs(data[o + 1] - 127.5);
+    }
+    return sum / (size * size);
+  };
+  for (const name of ['MC_BRICK', 'MC_PLANKS', 'POOL_TILE_WHITE']) {
+    const ratio = tilt(surface, DETAIL_PX, TILE[name]) / tilt(normals, TILE_PX, TILE[name]);
+    check(() => assert.ok(ratio > 0.8 && ratio < 1.2, `${name} keeps its pixel relief (${ratio.toFixed(2)})`));
   }
 }
 

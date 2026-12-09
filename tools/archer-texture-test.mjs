@@ -4,8 +4,8 @@ import { MaterialCache } from '../public/js/guns/kit.js';
 import { startServer, stopServer } from './lib/server-process.mjs';
 import { launchCdpSession } from './lib/cdp-session.mjs';
 
-// Headless construction has no image loader. It must keep readable materials
-// and the same complete UV geometry without pretending that maps were loaded.
+// Headless construction has no image loader or glTF assets: the ARCHER's fallback must
+// keep readable materials without pretending that maps were loaded.
 const fallbackCache = new MaterialCache();
 const fallback = buildGun('archer', fallbackCache);
 const fallbackMaterials = new Set();
@@ -27,82 +27,65 @@ try {
   browser = await launchCdpSession(`${base}/weapon-capture.html?weapon=archer&state=held`, { width: 1200, height: 800 });
   const page = browser.page;
   await page.waitFor(`document.documentElement.dataset.captureReady === 'true'`, { timeoutMs: 30000 });
+  // The browser mounts the baked-atlas Blender guns (tools/blender/titan-weapons) for all
+  // three Titanfall anti-titan weapons, full for the viewmodel and reduced for avatars.
   const report = await page.evaluate(`(async () => {
     const THREE = await import('/js/vendor/three.module.js');
     const { buildGun, disposeGunModels } = await import('/js/guns/assemble.js');
     const { MaterialCache } = await import('/js/guns/kit.js');
-    const { imagegenMap } = await import('/js/engine/blender-assets.js');
+    const { SIGHT_HEIGHT } = await import('/shared/player-hitboxes.js');
+    const { animateChargeRifle } = await import('/js/guns/chargerifle-animation.js');
     const must = (condition, label) => { if (!condition) throw new Error(label); };
-    const cacheA = new MaterialCache(), cacheB = new MaterialCache();
-    const a = buildGun('archer', cacheA), b = buildGun('archer', cacheB);
-    const materials = root => {
-      const result = new Map();
-      root.traverse(object => {
-        const material = object.material;
-        if (material?.userData.imagegenTexture) result.set(material.userData.imagegenTexture, material);
+    const atlas = gun => {
+      const meshes = [];
+      gun.root.updateMatrixWorld(true);
+      gun.root.traverse(object => {
+        let hand = false;
+        for (let node = object; node; node = node.parent) hand ||= node.name === 'hand_l' || node.name === 'hand_r';
+        if (!hand && object.isMesh && object.material.map?.userData.pageOwned) meshes.push(object);
       });
-      return result;
+      return meshes;
     };
-    const am = materials(a.root), bm = materials(b.root);
-    must(am.size === 2 && bm.size === 2, 'both ImageGen surface materials are used');
-    let disposedMaps = 0, disposedMaterials = 0, texturedMeshes = 0;
-    for (const name of ['archer-olive', 'archer-tan']) {
-      const material = am.get(name), other = bm.get(name), map = imagegenMap(name);
-      must(map?.image?.width === 1024 && map.image.height === 1024, name + ' decoded delivered image');
-      must(map.colorSpace === THREE.SRGBColorSpace, name + ' sRGB albedo');
-      must(map.wrapS === THREE.RepeatWrapping && map.wrapT === THREE.RepeatWrapping, name + ' repeat wrapping');
-      must(map.userData.pageOwned, name + ' page lifetime');
-      must(material !== other, name + ' mutable materials have separate rig ownership');
-      must(material.map === map && other.map === map, name + ' decoded map shared across rigs');
-      must(material.bumpMap === map && material.bumpScale === 0.00005, name + ' shallow surface bump');
-      must(material.color.getHex() === 0xffffff, name + ' generated albedo remains untinted');
-      map.addEventListener('dispose', () => disposedMaps++);
-      material.addEventListener('dispose', () => disposedMaterials++);
-      material.opacity = 0.25;
-      must(other.opacity === 1, name + ' fading one rig leaves the other opaque');
+    const triangles = meshes => meshes.reduce((n, m) => n + (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3, 0);
+    const out = {};
+    for (const id of ['kraber', 'chargerifle', 'archer']) {
+      const caches = [new MaterialCache(), new MaterialCache(), new MaterialCache()];
+      const a = buildGun(id, caches[0]), b = buildGun(id, caches[1]), far = buildGun(id, caches[2], { lod: 'world' });
+      must(a.body.userData.blenderAsset === id && a.body.userData.blenderLod === 'full', id + ' mounts its authored mesh');
+      must(far.body.userData.blenderLod === 'world', id + ' avatars get the reduced mesh');
+      must(a.body.userData.sightHeight === SIGHT_HEIGHT[id], id + ' sight line matches the shared hitbox table');
+      const near = atlas(a), other = atlas(b);
+      must(near.length > 0 && near.every(m => m.material.normalMap && m.material.roughnessMap), id + ' baked maps');
+      must(new Set(near.map(m => m.material.map)).size === 1, id + ' one atlas per gun');
+      must(other[0].material !== near[0].material && other[0].material.map === near[0].material.map, id + ' rigs own materials and share maps');
+      const bounds = new THREE.Box3();
+      for (const mesh of near) {
+        mesh.geometry.computeBoundingBox();
+        bounds.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld));
+      }
+      must(Math.abs(bounds.min.z - a.muzzleMarker.position.z) < 0.003, id + ' muzzle face sits on the gameplay muzzle');
+      must(triangles(atlas(far)) < triangles(near) * 0.5, id + ' reduced mesh is under half the triangles');
+      if (id === 'chargerifle') {
+        const cells = [0, 1, 2].map(i => a.body.getObjectByName('chargerifle_cell_left_' + i));
+        must(cells.every(cell => cell?.children.length > 1), 'six cells carry the authored collar hardware');
+        animateChargeRifle(a.body, 0.5);
+        const lit = cells.map(cell => cell.children[0].material.emissiveIntensity);
+        must(lit[0] > lit[1] && lit[1] > lit[2] && cells[0].position.z < cells[0].userData.chargeCell.homeZ,
+          'the authored bank fills rear to front and its collars travel');
+      }
+      if (id === 'archer') {
+        const { chambered, round, gate, hinge } = a.extra.userData.archer;
+        must(round.children.length === chambered.children.length && round.children[0].geometry === chambered.children[0].geometry,
+          'the reload prop is the chambered missile');
+        must(gate.position.equals(hinge) && gate.children.length > 0, 'the lid hangs on its hinge');
+      }
+      let disposedMaps = 0;
+      near[0].material.map.addEventListener('dispose', () => disposedMaps++);
+      out[id] = { full: triangles(near), world: triangles(atlas(far)) };
+      for (const [index, gun] of [a, b, far].entries()) disposeGunModels([gun], caches[index]);
+      must(disposedMaps === 0, id + ' disposal preserves the page-owned atlas');
     }
-    a.root.traverse(object => {
-      if (!object.material?.userData.imagegenTexture) return;
-      texturedMeshes++;
-      const positions = object.geometry.getAttribute('position'), uv = object.geometry.getAttribute('uv');
-      must(uv && uv.count === positions.count, 'textured mesh has UVs for every vertex');
-      must(Array.from(uv.array).every(Number.isFinite), 'textured UVs are finite');
-      const indices = object.geometry.index?.array ?? Array.from({ length: positions.count }, (_, i) => i);
-      for (let i = 0; i < indices.length; i += 3) {
-        const [p, q, r] = [indices[i], indices[i + 1], indices[i + 2]];
-        const area = (uv.getX(q) - uv.getX(p)) * (uv.getY(r) - uv.getY(p))
-          - (uv.getY(q) - uv.getY(p)) * (uv.getX(r) - uv.getX(p));
-        must(Math.abs(area) > 1e-8, 'mapped triangle is not collapsed to a texture line');
-      }
-    });
-    // At the closed seam the upper lid uses gun-space V even though its
-    // vertices are hinge-local. Compare repeated UVs at matching seam points.
-    a.root.updateMatrixWorld(true);
-    const lower = a.body.children.find(o => o.isMesh && o.material === am.get('archer-olive') && o.geometry.getAttribute('position').count === 132);
-    const upper = a.extra.userData.archer.gate.children.find(o => o.isMesh && o.material === am.get('archer-olive'));
-    must(lower && upper, 'split olive receiver meshes available');
-    const seamSamples = mesh => {
-      const position = mesh.geometry.getAttribute('position'), uv = mesh.geometry.getAttribute('uv'), result = [];
-      for (let i = 0; i < position.count; i++) {
-        // Each shell segment emits outer, inner, front cap, then back cap.
-        // End caps intentionally use planar UVs, so only compare side faces.
-        if (i < position.count - 12 && i % 24 >= 12) continue;
-        const point = new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
-        if (Math.abs(point.y - a.extra.userData.archer.axisY) < 1e-6) result.push({ point, u: uv.getX(i), v: uv.getY(i) });
-      }
-      return result;
-    };
-    const top = seamSamples(upper), bottom = seamSamples(lower);
-    // Different lid/trough lengths use different end points. Their texture V
-    // still follows one physical origin, so their V - Z / .18 must agree.
-    must([...top, ...bottom].every(p => Math.abs(p.v - p.point.z / .18) < 1e-6), 'closed lid and trough keep their longitudinal texture origin');
-    disposeGunModels([a], cacheA);
-    must(disposedMaterials === 2, 'rig-owned textured materials are released');
-    must(disposedMaps === 0, 'disposing a rig preserves both page-owned maps');
-    for (const [name, material] of bm) must(material.map === imagegenMap(name), name + ' second rig retains its map');
-    disposeGunModels([b], cacheB);
-    must(disposedMaps === 0, 'all rig disposals preserve decoded page maps');
-    return { texturedMeshes, imagegenMaps: [...am.keys()], independentMaterials: true, pageOwnedMapsPreserved: true };
+    return out;
   })()`);
   assert.deepEqual(page.errors, []);
   console.log(JSON.stringify(report, null, 2));

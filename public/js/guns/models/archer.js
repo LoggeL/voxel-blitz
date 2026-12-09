@@ -1,11 +1,17 @@
 import * as THREE from '../../vendor/three.module.js';
 import { COL, GLOW_ACCENT } from '../kit.js';
+import { authoredGun, factoryOptic } from './authored.js';
 import { BOLT_HOME } from './common.js';
 
 // ImageGen reference and actual browser comparisons: docs/design/archer/.
 // Hollow octagonal tube, short armor saddles and a split-shell loading trough.
 // Ammo authority owns the seated prop; the support hand loads a complete rocket.
+// The browser mounts the baked-atlas Blender mesh (tools/blender/titan-weapons); the
+// primitives below are the fallback without assets (Node tests, offline).
 const SIGHT_Y = 0.19;
+// The split shell swings on its right-hand pin; the seated round sits in the trough.
+const hingeOf = axisY => new THREE.Vector3(0.061, axisY, -0.19);
+const seatOf = axisY => new THREE.Vector3(0, axisY, -0.26);
 const CYAN = GLOW_ACCENT.archer;
 const OLIVE = 0x59634b, EDGE = 0xc1aa7b, HAZARD = 0xd8ad43, ROUND = 0xc7c9bd;
 const TEXTURE_METERS = 0.18;
@@ -64,10 +70,9 @@ function shell(parent, material, outer, inner, length, x, y, z, half = 'full', u
 }
 
 /** Same complete missile shape in the chamber and the support hand. */
-function rocket(parent, kit, name) {
+function rocket(parent, kit) {
   const { cylZ, box } = kit;
   const group = new THREE.Group();
-  group.name = name;
   parent.add(group);
   cylZ(group, 0.031, 0.245, 0, 0, -0.0075, ROUND, { seg: 10, rg: 0.55, mt: 0.2 });
   // cylZ's bottom radius faces -z, the bore direction.
@@ -85,12 +90,49 @@ function rocket(parent, kit, name) {
   return group;
 }
 
-export function build({ kit, T, groups }) {
+/** Lid on its hinge, chambered round plus the reload prop, and the state the reload action drives. */
+function loadingParts(extra, { gate, hinge, chambered, round, sights, lockLamp, axisY }) {
+  const seat = seatOf(axisY);
+  gate.name = 'archer_breech_lid';
+  gate.position.copy(hinge);
+  chambered.name = 'archer_chambered_rocket';
+  chambered.position.copy(seat);
+  round.name = 'archer_reload_rocket';
+  round.position.copy(seat);
+  round.userData.homePosition = seat.clone();
+  round.visible = false;
+  lockLamp.name = 'archer_lock_lamp';
+  extra.add(gate, chambered, round);
+  extra.userData.archer = { sights, lockLamp, gate, hinge, round, chambered, axisY, seat, authoritativeMag: 1, reloading: false };
+}
+
+function buildAuthored({ body, bolt, trigger, extra }, axisY, lod) {
+  const built = authoredGun('archer', body, lod, ['body', 'bolt', 'trigger', 'factory-optic', 'lid', 'rocket', 'lamp']);
+  if (!built) return false;
+  const { parts } = built;
+  body.add(...parts.body.children);
+  bolt.add(...parts.bolt.children);
+  trigger.add(...parts.trigger.children);
+  const sights = factoryOptic(parts['factory-optic'], body);
+  const lockLamp = parts.lamp.children[0];
+  sights.add(lockLamp);
+  // The lid ships in closed gun coordinates; its group stands on the hinge.
+  const hinge = hingeOf(axisY);
+  const gate = parts.lid;
+  for (const mesh of gate.children) mesh.position.sub(hinge);
+  // One authored missile centred on the origin, instanced for the chamber and the support hand.
+  const chambered = parts.rocket;
+  loadingParts(extra, { gate, hinge, chambered, round: chambered.clone(true), sights, lockLamp, axisY });
+  return true;
+}
+
+export function build({ kit, T, groups, lod = null }) {
   const { box, cylZ, mat, imagegenMat } = kit;
   const { body, bolt, trigger, extra } = groups;
   const [mx, axisY, muzzleZ] = T.muzzle;
   body.userData.displayMount = DISPLAY_MOUNT;
   body.userData.sightHeight = SIGHT_Y;
+  if (buildAuthored(groups, axisY, lod)) return true;
   const metal = imagegenMat('archer-olive', OLIVE, 0.67, 0.24), dark = mat(COL.polyDark, 0.72, 0.22);
   const armor = imagegenMat('archer-tan', COL.tan, 0.8, 0.12), bright = mat(EDGE, 0.68, 0.18), lamp = mat(CYAN, 0.28, 0.15);
 
@@ -115,11 +157,8 @@ export function build({ kit, T, groups }) {
   box(body, 0.103, 0.025, 0.090, 0, axisY - 0.075, 0.167, COL.polymer, { rx: -0.08 });
   for (const z of [0.141, 0.166, 0.191]) box(body, 0.11, 0.006, 0.006, 0, axisY - 0.09, z, COL.steel);
 
-  const hinge = new THREE.Vector3(0.061, axisY, -0.19);
+  const hinge = hingeOf(axisY);
   const gate = new THREE.Group();
-  gate.name = 'archer_breech_lid';
-  gate.position.copy(hinge);
-  extra.add(gate);
   shell(gate, metal, 0.067, 0.052, 0.60, -hinge.x, 0, -0.245 - hinge.z, 'upper', hinge.z);
   for (const z of [-0.45, -0.105]) {
     shell(gate, dark, 0.077, 0.067, 0.067, -hinge.x, 0, z - hinge.z, 'upper', hinge.z);
@@ -168,15 +207,7 @@ export function build({ kit, T, groups }) {
     sights.add(ring);
   }
   const lockLamp = box(sights, 0.006, 0.005, 0.006, 0, SIGHT_Y + 0.025, -0.66, CYAN, { mat: lamp });
-  lockLamp.name = 'archer_lock_lamp';
 
-  const seat = new THREE.Vector3(0, axisY, -0.26);
-  const chambered = rocket(extra, kit, 'archer_chambered_rocket');
-  chambered.position.copy(seat);
-  const round = rocket(extra, kit, 'archer_reload_rocket');
-  round.position.copy(seat);
-  round.userData.homePosition = seat.clone();
-  round.visible = false;
-  extra.userData.archer = { sights, lockLamp, gate, hinge, round, chambered, axisY, seat, authoritativeMag: 1, reloading: false };
+  loadingParts(extra, { gate, hinge, chambered: rocket(extra, kit), round: rocket(extra, kit), sights, lockLamp, axisY });
   return true;
 }

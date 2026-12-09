@@ -1,11 +1,39 @@
 {
   "assets": [
     {
+      "asset": "archer",
+      "source_parts": 91,
+      "draws": 10,
+      "triangles": 22810,
+      "geometry_bytes": 1006876
+    },
+    {
+      "asset": "archer-world",
+      "source_parts": 59,
+      "draws": 10,
+      "triangles": 6180,
+      "geometry_bytes": 283448
+    },
+    {
       "asset": "bison",
       "source_parts": 215,
       "draws": 26,
       "triangles": 17928,
       "geometry_bytes": 1267168
+    },
+    {
+      "asset": "chargerifle",
+      "source_parts": 101,
+      "draws": 6,
+      "triangles": 39308,
+      "geometry_bytes": 1585128
+    },
+    {
+      "asset": "chargerifle-world",
+      "source_parts": 77,
+      "draws": 6,
+      "triangles": 12178,
+      "geometry_bytes": 538572
     },
     {
       "asset": "doppler",
@@ -44,10 +72,10 @@
     },
     {
       "asset": "hands",
-      "source_parts": 132,
-      "draws": 23,
-      "triangles": 31644,
-      "geometry_bytes": 1177104
+      "source_parts": 7,
+      "draws": 19,
+      "triangles": 57914,
+      "geometry_bytes": 1594716
     },
     {
       "asset": "hydra",
@@ -69,6 +97,20 @@
       "draws": 18,
       "triangles": 12532,
       "geometry_bytes": 888880
+    },
+    {
+      "asset": "kraber",
+      "source_parts": 102,
+      "draws": 7,
+      "triangles": 48932,
+      "geometry_bytes": 2052920
+    },
+    {
+      "asset": "kraber-world",
+      "source_parts": 67,
+      "draws": 7,
+      "triangles": 13594,
+      "geometry_bytes": 579388
     },
     {
       "asset": "mastiff",

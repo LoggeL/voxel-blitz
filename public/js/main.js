@@ -14,12 +14,13 @@ import { AccountMenu } from './ui/account-menu.js';
 import { applyReticle, applyLocalPresentation, resetLocalPresentation } from './cosmetics/local-presentation.js';
 import { bastionRepairAvailable } from '../../shared/bastion.js';
 import { FrameRateController } from './engine/frame-rate.js';
+import { AdaptiveResolution, dynamicResolution } from './engine/adaptive-resolution.js';
 import { WEAPON_IDS, HITSCAN_REACH } from '../../shared/combatmath.js';
 import { decodeConquestPlayer } from '../../shared/conquest-contract.js';
 import { TITANFALL_PLAYER_FLAGS } from '../../shared/titan-contract.js';
 import { VAULT_SECONDS } from '../../shared/player-movement.js';
 import { medkitRulesFor } from '../../shared/medkit.js';
-import { deserializeWorld, worldBlocks, getBlock, getMapMeta, getMapDimensions, setBlock } from '../../shared/worlddata.js';
+import { deserializeWorld, worldBlocks, getBlock, getMapMeta, getMapDimensions, setBlock, setCell, shapeAt, shapesIn } from '../../shared/worlddata.js';
 import { isMapFrame, parseMapFrame } from '../../shared/world/serialize.js';
 import { mapCache } from './engine/map-cache.js';
 import { prewarmFrontierMetadata, frontierMetadataPrewarm } from './engine/map-meta-prewarm.js';
@@ -77,6 +78,10 @@ class Game {
     this.clock = null;
     this.player = null;
     this.frameRate = new FrameRateController();
+    this.resolution = new AdaptiveResolution();
+    this._renderScale = 1;
+    this._lastRenderAt = 0;
+    this._lastCpuSeconds = 0;
     this._onFrameVisibility = () => {
       this.frameRate.reset(undefined, document.hidden);
       if (document.hidden) { sfx.stopCosmetics(); sfx.stopAnnouncer(); }
@@ -148,18 +153,28 @@ class Game {
       get selfRow() { return game.selfRow; },
     });
     this._acousticRevision = 0;
+    // ?pieces=0 (plain mesh, for A/B and smoke runs) | planes | full | 1 overrides the tier's mesh piece detail.
+    this._piecesParam = new URLSearchParams(location.search).get('pieces');
     this._acousticsAppliedRevision = 0;
+    // Block or shape changed (shapes are interned, so equal codes mean the same cell).
+    const edit = (x, y, z, write) => {
+      const block = getBlock(x, y, z), shape = shapeAt(x, y, z)?.code;
+      const result = write();
+      if (block !== getBlock(x, y, z) || shape !== shapeAt(x, y, z)?.code) game._acousticRevision++;
+      return result;
+    };
     this._world = Object.freeze({
       get meta() { return game.mapMeta; },
       get dimensions() { return getMapDimensions(game.mapMeta?.id); },
       get mutationCount() { return game._acousticRevision; },
       getBlock,
-      setBlock: (x, y, z, value) => {
-        const before = getBlock(x, y, z);
-        const result = setBlock(x, y, z, value);
-        if (before !== getBlock(x, y, z)) game._acousticRevision++;
-        return result;
-      },
+      shapeAt,
+      // The shaped cells of a 16 x 16 column: the mesh pieces' builder reads this world, not the bare getter.
+      shapesIn,
+      get hasShapes() { return getBlock.hasShapes?.() ?? false; },
+      groundField: () => getBlock.groundField?.() ?? null,
+      setBlock: (x, y, z, value) => edit(x, y, z, () => setBlock(x, y, z, value)),
+      setCell: (x, y, z, value, shape) => edit(x, y, z, () => setCell(x, y, z, value, shape)),
       applyDeltas: (deltas) => {
         this.worldview?.applyDeltas(deltas);
         // Damage chips retain collision until the voxel is actually replaced.
@@ -331,7 +346,9 @@ class Game {
     if (!this.renderer || !this.camera) return;
     // The canvas shares the scene target's grid: no wasted HiDPI backbuffer
     // and one resample, done by the browser compositor.
-    const size = this.post?.setSize(innerWidth, innerHeight, devicePixelRatio);
+    this._renderScale = this.resolution.scale;
+    const size = this.post?.setSize(innerWidth, innerHeight,
+      Math.min(devicePixelRatio, this.post.maxPixelRatio) * this._renderScale);
     this.renderer.setPixelRatio(size ? size.pixelRatio : Math.min(devicePixelRatio, 2));
     this.renderer.setSize(innerWidth, innerHeight);
     this.camera.aspect = innerWidth / innerHeight;
@@ -352,6 +369,8 @@ class Game {
     });
     // Shadow programs are decided before any world material compiles (WorldView re-asserts it).
     this.renderer.shadowMap.enabled = profile.shadowMapSize > 0;
+    // Vehicle geometry is fixed at map load like the program keys (geometry-profile.js).
+    rt.setVehicleGeometryProfile?.(profile.vehicleGeometry);
     const key = JSON.stringify(profile);
     if (this.post && this._graphicsKey === key) return profile;
     this.post?.dispose();
@@ -462,11 +481,24 @@ class Game {
 
     showStatus('building voxel mesh…', 'ok');
     const graphics = this.ensureGraphicsProfile();
+    const yieldControl = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+    // Mesh pieces (roofs, towers, lattices; render-only, engine/mesh-pieces): built once per join in slices, from the
+    // map's pristine template where the frame names one (the client's own state keeps no template), so every client
+    // builds the same pieces whatever damage it joined into: a piece draws only while its cells are as generated, so
+    // destroyed cells show their voxel body and a restore (rematch) brings the piece back. The live world is the
+    // fallback for plain map bytes.
+    const meshPieces = await rt.WorldView.buildMeshPieces(this._world, this.mapMeta?.id ?? welcome.map, graphics, {
+      param: this._piecesParam, mapBytes, resolveTemplate: (fingerprint) => mapCache.get(fingerprint), yieldControl, isActive,
+    });
+    joinMark('pieces');
+    if (!isActive()) return;
+    if (!net.isOpen()) return this.session.handleDisconnect();
     this.worldview = new rt.WorldView({
       getBlock,
+      shapeAt,
       getBlockDamage: (x, y, z) => net.getBlockDamage(x, y, z),
       voxels: worldBlocks,
-    }, this.mapMeta, { graphics, renderer: this.renderer });
+    }, this.mapMeta, { graphics, renderer: this.renderer, meshPieces });
     sfx.setWorld(this._world);
     this.camera.far = this.worldview.renderDistanceProfile?.cameraFar ?? 400;
     this.camera.updateProjectionMatrix();
@@ -476,9 +508,7 @@ class Game {
     this.worldview.setViewPosition(welcome.spawn);
     this.post.setGrade(this.worldview.palette.grade);
     joinMark('worldview');
-    await this.worldview.ready({ isActive, onProgress: showProgress,
-      yieldControl: () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0))),
-    });
+    await this.worldview.ready({ isActive, onProgress: showProgress, yieldControl });
     if (!isActive()) return;
     if (!net.isOpen()) return this.session.handleDisconnect();
     this.worldview.setGameMode(welcome.gameMode);
@@ -559,6 +589,8 @@ class Game {
     }
     this.worldview.dynamicShadows?.addCasterRoot(this.liveAvatarsGroup, { coarse: true });
     this.effects = new rt.Effects(this.liveEffectsGroup, this.camera, getBlock, {
+      mapId: this.mapMeta?.id,
+      rim: this.worldview.rim,
       // RIPTIDE discs home on their owner: the local body or a presented remote avatar.
       getEntityPosition: (id) => {
         if (id === this.myId) {
@@ -606,6 +638,8 @@ class Game {
     // Conquest map events (docs/conquest.md "Map events"): each event's world effects and the generic strike.
     if (welcome.gameMode === 'conquest') this.mapEventFx = new rt.MapEventFx({ audio: sfx, cameraShake: this.cameraShake,
       getCamera: () => this.camera, fx: this.particleField, scene: this.worldview.scene, tier: graphics.tier });
+    // The own bandage and resupply sounds (docs/audio/conquest-sfx.md).
+    if (welcome.gameMode === 'conquest') this.supplyAudio = new rt.SupplyAudio(sfx);
     this.interactProps = new rt.InteractProps({ scene: this.worldview.scene });
     this.worldview.scene.add(this.camera);
     this.ownBody = rt.makeFirstPersonBody();
@@ -684,8 +718,9 @@ class Game {
     this.hud.setStructureCallback((kind) => { this.build?.select(kind); });
     rt.attachRemoteMuzzleBridge(this.effects, () => this.roster);
     this.roster.setBurnFX(this.effects.flames);
+    this.roster.setVehicleFx(this.particleField);
     this.killcam = new rt.Killcam({ scene: this.worldview.scene, getBlock, worldview: this.worldview,
-      mapBytes: worldBlocks(), blockDamage: [...net.blockDamage.values()],
+      mapBytes: worldBlocks(), blockDamage: [...net.blockDamage.values()], mapId: this.mapMeta?.id,
       terrainTime: net.latestSnapshots.at(-1)?.serverNow ?? -Infinity, audio: sfx, now: nowMs,
       // The replay shows recorded terrain: live collapse proxies give their cells back first.
       onActivate: () => this.structureFx?.clear(), structureTier: graphics.tier,
@@ -694,7 +729,7 @@ class Game {
       presentation: (options) => this.titanfall?.createReplayPresentation?.({ ...options, THREE: rt.THREE }) ?? null });
     this.deathFade = new rt.DeathFade();
     this._deathAt = null;
-    this.worldview.addCharacterRoots?.(this.liveAvatarsGroup, this.rig.root, this.killcam.group);
+    this.worldview.addCharacterRoots?.(this.liveAvatarsGroup, this.rig.root, this.killcam.actors);
     this.worldview.addNearCharacterRoots?.(this.ownBody.group);
     this.worldview.dynamicShadows?.addCasterRoot(this.killcam.group, { coarse: true });
     this.spectator = new rt.SpectatorCamera({
@@ -749,9 +784,12 @@ class Game {
     this.worldview.syncFarFog();
     joinMark('loadout');
     showStatus('warming up shaders…', 'ok');
+    // Bastion enemy paint (vehicles and role armour) links before the first spawn;
+    // as a character root it gets the same lighting patch as the real enemies.
+    const enemyRig = welcome.gameMode === 'bastion' ? this.roster.warmupRoot() : null;
     this.shaderWarmup = await rt.warmShaders({
       renderer: this.renderer, scene: this.worldview.scene, camera: this.camera,
-      post: this.post, characterRoots: this.worldview.characterRoots || [],
+      post: this.post, characterRoots: [...(this.worldview.characterRoots || []), ...(enemyRig ? [enemyRig] : [])],
       shadows: this.worldview.dynamicShadows,
       expectMaterials: welcome.gameMode === 'conquest'
         ? [...rt.VEHICLE_WARMUP_MATERIALS, ...(isBattlefieldMap(this.mapMeta?.id) ? rt.WORLD_WARMUP_MATERIALS : [])] : null,
@@ -762,7 +800,7 @@ class Game {
     if (!net.isOpen()) return this.session.handleDisconnect();
 
     complete({
-      activateLive: () => { this.running = true; joinMark('running'); this.clock.start(); this.frameRate.reset(); renderAssetStatus(); },
+      activateLive: () => { this.running = true; joinMark('running'); this.clock.start(); this.frameRate.reset(); this.resolution.reset(); renderAssetStatus(); },
       flushQueuedSnapshots: () => this.flushPendingAuthoritativeSnapshots(),
       consumeLatestAuthoritativeState: () => this.consumeLatestAuthoritativeState(),
       startLoop: () => {
@@ -861,7 +899,10 @@ class Game {
     this.worldview?.tttTraps?.sync(self?.ttt?.traps || []);
     this.worldview?.setPowerups(snapshot.powerups);
     this.selfRow = self;
+    this.supplyAudio?.sync(self, { match, mapMeta: this.mapMeta, events: snapshot.events });
     this.vehicleView?.sync(snapshot.vehicles, players, self, { events: snapshot.events, snapSeq: snapshot.snapSeq });
+    // After the first spawn the hulls on the map mesh their wreck and fragment variants when idle.
+    if (self?.state === 'alive' && this.running && this.vehicleView && !this.vehicleView.prewarmStarted) this.vehicleView.prewarmGeometry();
     this.vehicleDestructionFX?.sync(snapshot.vehicles);
     // Conquest and Breakthrough carry bandages; every other mode the one full-heal medkit.
     if (this.player?.medkit) this.player.medkit.rules = medkitRulesFor(match?.mode);
@@ -921,9 +962,10 @@ class Game {
       }
     }
     // Conquest: a body the server holds on the deploy screen before a spawn (join, bot takeover,
-    // rematch) never died: no death event and no new death on its row, so no death presentation.
+    // rematch) never died, and neither did a TTT mid-round joiner: no death event and no new death
+    // on its row, so no death presentation.
     const selfDeaths = self ? self.deaths | 0 : null;
-    if (match?.mode === 'conquest' && self?.state === 'dead' && !deathEvent && this.player.alive
+    if ((match?.mode === 'conquest' || match?.mode === 'ttt') && self?.state === 'dead' && !deathEvent && this.player.alive
         && !(Number.isFinite(this._conquestSelfDeaths) && selfDeaths > this._conquestSelfDeaths)
         && this.player.holdUnspawned?.()) {
       this.weapon?.deathReset();
@@ -1218,7 +1260,11 @@ class Game {
     ctx.canFire = ctx.vehicleSeated
       ? this.session.gameplayInputEnabled && this.vehicleController.canFire
       : this.isAuthoritativeFireAllowed() || !!this.build?.active;
-    ctx.canReload = !!(ammo && def && ammo.mag < def.magSize && ammo.reserve > 0
+    // The reload chip is also ROTATE in build mode and, for the reserve-less RIPTIDE, RETURN
+    // while a thrown disc can still be turned (out leg); both show without a magazine to reload.
+    ctx.buildMode = alive && !!this.build?.active;
+    ctx.discReturn = alive && !!def?.glaive && this.effects?.glaiveHudState?.().outLeg > 0;
+    ctx.canReload = ctx.buildMode || ctx.discReturn || !!(ammo && def && ammo.mag < def.magSize && ammo.reserve > 0
       && !this.weapon.isReloading);
     ctx.canInteract = this.isAuthoritativeInteractAllowed();
     ctx.weaponCount = Array.isArray(owned) ? owned.length + (this.matchState?.mode === 'ttt' ? 1 : 0) : WEAPON_IDS.length;
@@ -1238,6 +1284,11 @@ class Game {
     ctx.grenadeReady = this.activeGrenadeIndex();
     ctx.grenadePowerIndex = this.input.getGrenadePowerIndex?.();
     ctx.pouchOpen = this.grenadePouch.open;
+    // The tapped-open scoreboard is modal (only pause stays) and gives way to any other screen.
+    if (this.hud.touchScoreboardOpen && (this.hud.settingsOpen || this.hud.isBuyMenuOpen?.() || this.matchState?.phase === 'post')) {
+      this.hud.closeTouchScoreboard();
+    }
+    ctx.scoreboardOpen = !!this.hud.touchScoreboardOpen;
     // Conquest MAP, SPOT, DEPLOY, SEAT and FLARES/SMOKE buttons. ctx persists, so the
     // fallback lists every key: a missing one would keep a stale value.
     Object.assign(ctx, this.conquestHud ? this.conquestHud.touchContextFields() : { conquest: false, deployOpen: false, deployValid: true,
@@ -1367,6 +1418,7 @@ class Game {
     this._rafId = requestAnimationFrame(at => { this._rafId = 0; this.loop(generation, at); });
     const cpuStart = performance.now();
     const renderFrame = this.frameRate.begin(frameAt, document.hidden);
+    if (renderFrame) this.adaptResolution(frameAt);
     const frameDt = Math.min(0.25, this.clock.getDelta());
     const dt = Math.min(0.05, frameDt);
     const now = nowMs();
@@ -1528,7 +1580,8 @@ class Game {
     const deathMs = !this.player.alive && this._deathAt !== null ? now - this._deathAt : null;
     const dying = deathMs !== null && deathMs < this.rt.DEATH_HEAD.introMs;
     this.player.deathCamMotion = displaySettings().reducedMotion ? 0.15 : 1;
-    this.deathFade?.set(deathMs === null ? 0 : this.rt.deathFadeOpacity(deathMs), dying);
+    // A death that ends the match goes straight to the result screen, never fading it to black.
+    this.deathFade?.set(deathMs === null || this.matchState?.phase === 'post' ? 0 : this.rt.deathFadeOpacity(deathMs), dying);
     this.cameraShake?.setReducedMotion(displaySettings().reducedMotion);
     // The vehicle camera applies the shake bus itself; the infantry camera applies it below.
     // Seated, the hulls are presented first so the camera rides this frame's
@@ -1642,6 +1695,7 @@ class Game {
       // After the terrain rebuild budget: proxies swap in the frame their chunk rebuilt.
       this.structureFx?.update(frameDt, this.net?.presentedServerTime?.(performance.now()) ?? null);
       this.bridgeFx?.update(frameDt);
+      this.supplyAudio?.update(this.player?.medkit);
       this.mapEventFx?.update(frameDt, { match: this.matchState, mapId: this.mapMeta?.id ?? null, selfTeam: this.selfRow?.team ?? null,
         reducedMotion: displaySettings().reducedMotion });
       this.interactProps?.update({ match: this.matchState, mapId: this.mapMeta?.id ?? null, nowMs: now,
@@ -1803,7 +1857,20 @@ class Game {
     } else if (renderFrame) this.post.render(this.worldview.scene, this.camera, this._postFrame);
     const cpuEnd = performance.now();
     const frameStats = this.frameRate.end(cpuEnd - cpuStart, renderFrame ? cpuEnd - renderStart : 0);
+    if (renderFrame) this._lastCpuSeconds = (cpuEnd - cpuStart) / 1000;
+    if (frameStats.ready) frameStats.renderScale = this._renderScale;
     this.hud.setTelemetry(frameDt, this.net?.networkStats, now, frameStats);
+  }
+
+  /** Dynamic resolution. Runs before the frame draws, because resizing clears the canvas. */
+  adaptResolution(at) {
+    const seconds = (at - this._lastRenderAt) / 1000;
+    this._lastRenderAt = at;
+    // A failed post chain retries on every size change; leave it alone.
+    if (this.post.failed) return;
+    if (!dynamicResolution()) this.resolution.reset();
+    else this.resolution.update(seconds, { cpuSeconds: this._lastCpuSeconds, targetFps: this.frameRate.targetFps });
+    if (this.resolution.scale !== this._renderScale) this.resize();
   }
 
   phaseError(phase, error) {
@@ -1846,6 +1913,7 @@ class Game {
     if (this.conquestSoundscape) { this.conquestSoundscape.dispose(); this.conquestSoundscape = null; sfx.unloadConquestBank?.(); }
     this.structureFx?.dispose(); this.structureFx = null;
     this.bridgeFx?.clear(); this.bridgeFx = null;
+    this.supplyAudio = null;
     this.mapEventFx?.clear(); this.mapEventFx = null;
     this.interactProps?.clear(); this.interactProps = null; this.interactAnim = null;
     this.particleField?.dispose(); this.particleField = null;
@@ -1967,6 +2035,7 @@ window.__vb = {
       } : null,
       vehicles: game.net?.latestSnapshots?.at(-1)?.vehicles || [],
       vehicleDestruction: game.vehicleDestructionFX?.stats || null,
+      vehiclePrewarm: game.vehicleView?.prewarmStats ?? null,
       vehicleDrivers: [...(game.vehicleView?.items?.values() || [])].filter(item => item.driver).map(item => ({
         vehicleId: item.row?.id,
         playerId: item.driver.playerId,
@@ -2035,6 +2104,10 @@ window.__vb = {
       geometries: info.memory.geometries ?? 0,
       textures: info.memory.textures ?? 0,
       drawCalls: info.render.calls ?? 0,
+      triangles: info.render.triangles ?? 0,
+      // The mesh pieces of this join (engine/mesh-pieces), null on other maps or with ?pieces=0.
+      pieces: game.worldview?.meshPieces ? (({ cells, tris, verts, bytes, ms }) => ({
+        tier: game.worldview.meshPieces.tier ?? null, cells, tris, verts, bytes, ms: Math.round(ms) }))(game.worldview.meshPieces.stats) : null,
       sceneObjects: game.worldview?.scene.children.length || 0,
       hist,
       ringLen: snapshots.length,
@@ -2142,7 +2215,7 @@ function observeResources(pattern, report, run) {
 
 /** Warm the HTTP cache for the skyboxes and HUD icons the first match will request. */
 async function prefetchArt(report) {
-  const grenadeIcon = (id) => `./assets/grenades/hud/${id}.${['smoke', 'limpet', 'atmine', 'beacon', 'sensor'].includes(id) ? 'svg' : 'png'}`;
+  const grenadeIcon = (id) => `./assets/grenades/hud/${id}.png`;
   const urls = [...new Set([
     ...Object.keys(MAP_LABELS).map((map) => mapAtmosphere(map)?.skybox).filter(Boolean),
     ...WEAPON_IDS.map(weaponImagePath),

@@ -97,7 +97,7 @@ Per map (template): demoted ground cells, pins and the pins that are props
 | Map | demoted | pins (props) | | Map | demoted | pins (props) |
 |---|---|---|---|---|---|---|
 | foundry | 3761 | 19 (11) | | killhouse | 3074 | 25 (25) |
-| depot | 5360 | 172 (144) | | harbor | 64 | 598 (598) |
+| depot | 178 | 6 (6) | | harbor | 64 | 598 (598) |
 | citadel | 3915 | 34 (24) | | canyon | 20794 | 234 (232) |
 | solstice | 11111 | 644 (644) | | minecraft_b5 | 12535 | 236 (89) |
 | caldera | 6297 | 44 (44) | | waterworld | 0 | 2270 (2270) |
@@ -270,6 +270,49 @@ and damage credited to `cause` like any cut. It returns the creak id, or
 null while the system is inactive. The Conquest Iron Bridge collapse uses it
 for its span (docs/conquest.md "Iron Bridge collapse", 16 chunks).
 
+## Fine damage and shaped cells
+
+Cells may carry a shape (docs/voxel-shapes.md). Support, mass, load and
+falling stay **cell level**: a thin post carries like a full block.
+
+* Rubble on a fine-damage map is a low pile (`rubbleShape`, at most 0.5 m)
+  published as a shape; none is left on a cell with less than half of its top
+  face (a rail, a curb), where it would hang in the air. Crush damage from a
+  landing chunk has no line of travel and carves from the top.
+
+**Fine damage** (`server/sim/voxel-damage.js`) is on where the map meta says
+`voxelShapes.damage` (no map does; only the test fixture runs it). Cells lose
+sub-voxels before they go; whole-cell destruction (HP, `MINING_HITS`, blast
+resistance) is unchanged. `FINE_DAMAGE_RULES` holds the numbers:
+
+* Cell HP is `BLOCK_HP` of the material times the **authored** fill of the
+  cell (at least 0.25); a full cell keeps its `BLOCK_HP`.
+* Gunfire, bolts, discs and mounted rounds: each crossed 1/16 of the cell's
+  HP removes one sub-voxel, the struck one and then along the shot.
+* Glass sharing a cell with another material has its own HP (the glass
+  block's); when it is spent every pane voxel of the cell shatters and the
+  frame stays. A pickaxe swing on such a pane shatters it and does not count
+  against the frame.
+* Pickaxe: every swing removes the half-cell cube (2x2x2) at the contact.
+* A cell with less than 25 % of its authored sub-voxels left is destroyed.
+* Blasts destroy the same whole cells as without shapes; afterwards other
+  cells in the radius lose the sub-voxels that the same power curve reaches at
+  half their resistance, glass first and then the nearest (at most 48 cells
+  per blast, same line-of-sight test). This fringe never destroys a cell: a
+  quarter of its authored sub-voxels stays.
+* Carved cells publish the shape in the block delta; the cell's accumulated
+  damage stays and no erosion row is sent.
+
+Projectiles and ground fire meet a shaped cell only where its sub-voxels are
+(any block still counts as solid for them, fluids included), so shots,
+grenades and sight lines use real holes. A thrown grenade whose release point
+would lie behind a thin part is released in front of it. Bots do not hop where
+they can simply step up (`canStepTo`).
+
+Mines and clung bubbles go only with their whole cell: a claymore cannot be
+mounted on a detail cell, but a mine on a wall that is carved later, or a
+bubble on one, can be left hanging. A selvedge pin needs only its cell.
+
 ## Round resets
 
 Conquest and Bastion rematches and every TTT round (as Garry's Mod TTT cleans
@@ -395,7 +438,9 @@ mode; `main.js` owns one per match, the killcam one per replay.
 ### Timing: deltas arrive before their events
 
 `tick.blocks` apply the moment a snapshot arrives; its events are drained one
-presentation delay later (30-180 ms, `NetClient.interpolate`). A collapse whose
+presentation delay later (30-180 ms, `NetClient.interpolate`). Events therefore
+never write terrain: the `block` event only plays debris and sound, because by
+then a newer delta (rubble in the broken cell) may own it. A collapse whose
 blocks simply vanished on arrival would leave a gap until the chunk is drawn.
 So the Game hands every snapshot to `StructureFx.receive(snapshot)` *before*
 `applySnapshotBlocks` (`main.js` `handleTick`: live phase, not during a
@@ -558,6 +603,9 @@ an interval to 57 ms (Waterworld, 46 ms).
   a floating island and bedrock stay ground, a small floating stone block is
   pinned for good, no ground rubble, later placements) and props (a deck
   whose middle is pinned falls whole once its posts are cut).
+* `tools/voxel-damage-test.mjs`: fine damage on the shaped fixture (carves,
+  holes, glass, collapse, blast fringe, restore), hazards and mines on detail
+  cells, rubble, bot hop probe, and a map without shapes staying as before.
 * `tools/ttt-traps-test.mjs`: a TTT round's craters are restored at the next
   round's start and reach clients as block deltas.
 * `tools/structure-maps-test.mjs`: every map loads with zero collapses,

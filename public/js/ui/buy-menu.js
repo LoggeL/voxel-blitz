@@ -3,19 +3,27 @@ import { matchesBinding } from '../keybindings.js';
 import { buildBastionArmory, syncBastionArmory, bastionPurchaseId } from './bastion-armory.js';
 import { WEAPONS } from '../../../shared/combatmath.js';
 import { CHAOS_UPGRADES, chaosLevel, chaosPurchaseId } from '../../../shared/chaos.js';
-import { WEAPON_PRICES, buyWindowOpen } from '../../../shared/modes.js';
+import { MODE_RULES, WEAPON_PRICES, buyWindowOpen } from '../../../shared/modes.js';
 import {
   el,
-  GLYPH,
   WEAPON_NAMES,
   THROWABLE_NAMES,
   WEAPON_CLASSES,
+  WEAPON_SHORT_CLASSES,
   WEAPON_BUY_ORDER,
   GRENADE_HUD_ICONS,
   weaponImagePath,
   weaponCardStats,
+  formatClock,
 } from './hud-support.js';
 import { GRENADE_TYPE_IDS } from '../../../shared/grenade-rules.js';
+import { buildArmoryInspector, buildDamageMeter, paintArmoryInspector } from './snd-armory.js';
+
+/**
+ * Touch: how long the confirm button reports a sent order. Re-tapping that row meanwhile
+ * cannot order it again, so the server's answer is in before it could charge twice.
+ */
+const ORDER_HOLD_MS = 900;
 
 /**
  * Owns the S&D armory dialog and all of its mutable state. The host exposes
@@ -42,6 +50,11 @@ export class BuyMenuController {
     this._ownsRoot = false;
     this._deferredTimers = new Set();
     this._paintedState = null;
+    // S&D: the weapon the inspector shows.
+    this._inspected = null;
+    // S&D touch: a row tap arms the confirm button for exactly one order.
+    this._armed = false;
+    this._sentTimer = null;
     // Bastion: an armory card hands a blueprint to the build controller.
     this._onSelectStructure = null;
     this._bastionRequest = 0;
@@ -64,6 +77,9 @@ export class BuyMenuController {
     root.innerHTML = '';
     // Every shop reuses this root; drop the previous builder's key handler.
     root.onkeydown = null;
+    // S&D lays out a tile grid with an inspector on desktop and one screen of
+    // select-then-confirm rows beside it on touch (style.css).
+    root.classList.toggle('vb-snd-shop', mode === 'snd');
     if (mode === 'ttt') {
       root.style.display = 'none';
       this.buyDom = buildTttShop(root, item => { if (this._isAdmitted()) this._buyMenuCallbacks?.onBuy?.(`ttt:${item}`); }, () => this.toggleBuyMenu(false));
@@ -88,9 +104,11 @@ export class BuyMenuController {
 
     const titlesBox = el('div', 'vb-buy-titles', header);
     const title = el('h2', 'vb-title', titlesBox, 'buy-title');
-    title.textContent = mode === 'chaos' ? 'CHAOS LAB' : 'ARMORY REQUISITION';
+    title.textContent = mode === 'chaos' ? 'CHAOS LAB' : 'ARMORY';
+    // Narrow touch headers keep the first word only.
+    if (mode !== 'chaos') el('span', 'vb-buy-title-long', title).textContent = ' REQUISITION';
     const sub = el('div', 'vb-sub', titlesBox);
-    sub.textContent = mode === 'chaos' ? 'Find hidden cash or earn credits from kills. Upgrades survive death.' : 'Tactical weapons procurement · Prep phase only';
+    sub.textContent = mode === 'chaos' ? 'Find hidden cash or earn credits from kills. Upgrades survive death.' : 'Search & Destroy · Buy before the round goes live';
 
     const metaBox = el('div', 'vb-buy-meta-row', header);
 
@@ -99,18 +117,32 @@ export class BuyMenuController {
     const credVal = el('span', 'vb-buy-credits-val', credMeta, 'buy-credits-val');
     credVal.textContent = '$ 800';
 
-    const phaseMeta = el('div', 'vb-buy-meta-item', metaBox);
+    // Time left to buy, from the authoritative prep deadline: the dialog covers the match clock.
+    let countdown = null, timeBar = null;
+    if (mode === 'snd') {
+      const timeMeta = el('div', 'vb-buy-meta-item vb-buy-time', metaBox);
+      el('span', 'vb-label', timeMeta).textContent = 'TIME LEFT';
+      countdown = el('span', 'vb-buy-countdown', timeMeta, 'buy-countdown');
+      countdown.textContent = '--';
+      timeBar = el('i', '', el('div', 'vb-buy-timebar', header), 'buy-timebar');
+    }
+
+    const phaseMeta = el('div', 'vb-buy-meta-item vb-buy-status', metaBox);
     el('span', 'vb-label', phaseMeta).textContent = 'STATUS';
     const phaseVal = el('span', 'vb-buy-phase-val', phaseMeta, 'buy-phase-val');
     phaseVal.textContent = 'PREP PHASE';
 
     const closeBtn = el('button', 'vb-buy-close-btn', metaBox, 'buy-close-btn');
     closeBtn.type = 'button';
-    closeBtn.textContent = '✕ CLOSE [ESC]';
+    el('span', 'vb-buy-close-x', closeBtn).textContent = '✕';
+    el('span', 'vb-buy-close-text', closeBtn).textContent = ' CLOSE';
+    el('span', 'vb-buy-close-key', closeBtn).textContent = ' [ESC]';
     closeBtn.setAttribute('aria-label', mode === 'chaos' ? 'Close Chaos Lab' : 'Close Armory Requisition');
 
-    const grid = el('div', 'vb-buy-grid', panel, 'buy-grid');
+    const main = mode === 'snd' ? el('div', 'vb-buy-main', panel) : panel;
+    const grid = el('div', 'vb-buy-grid', main, 'buy-grid');
     const cards = {};
+    const art = [];
 
     const itemOrder = mode === 'chaos' ? Object.keys(CHAOS_UPGRADES) : WEAPON_BUY_ORDER;
     itemOrder.forEach((wid, index) => {
@@ -125,11 +157,15 @@ export class BuyMenuController {
       const cardTop = el('div', 'vb-buy-card-top', card);
       const keyBadge = el('span', 'vb-buy-key-badge', cardTop);
       // Digits reach the first ten cards only; later cards are bought by click or Tab + Enter.
-      keyBadge.textContent = index < 10 ? `[${keyNumber}]` : 'CLICK';
-
-      const glyphBadge = el('span', `vb-buy-glyph-badge vb-w-${wid}`, cardTop);
-      glyphBadge.textContent = GLYPH[wid] || wid.toUpperCase();
-      if (mode === 'chaos') glyphBadge.remove();
+      // The S&D desktop tiles draw the digit as a key cap and hide the brackets.
+      if (index < 10) {
+        el('span', 'vb-buy-key-bracket', keyBadge).textContent = '[';
+        el('span', '', keyBadge).textContent = String(keyNumber);
+        el('span', 'vb-buy-key-bracket', keyBadge).textContent = ']';
+      } else {
+        keyBadge.textContent = 'CLICK';
+        keyBadge.classList.add('is-click');
+      }
 
       const priceBadge = el('span', 'vb-buy-price-badge', cardTop, `buy-price-${wid}`);
       priceBadge.textContent = price > 0 ? `$${price.toLocaleString()}` : 'FREE';
@@ -139,10 +175,25 @@ export class BuyMenuController {
       nameEl.textContent = WEAPON_NAMES[wid] || THROWABLE_NAMES[wid] || def.name || wid.toUpperCase();
 
       const classEl = el('div', 'vb-buy-wclass', cardBody);
-      classEl.textContent = WEAPON_CLASSES[wid] || 'TACTICAL WEAPON';
+      classEl.textContent = (mode === 'snd' && WEAPON_SHORT_CLASSES[wid]) || WEAPON_CLASSES[wid] || 'TACTICAL WEAPON';
 
-      const statsEl = el('div', 'vb-buy-wstats', cardBody);
+      const statsEl = el('div', 'vb-buy-wstats', cardBody, mode === 'snd' ? `buy-stats-${wid}` : undefined);
       statsEl.textContent = weaponCardStats(def);
+
+      let ownedTag = null;
+      if (mode === 'snd') {
+        // Lazy until a prep phase opens (setBuyMenuState): other modes build this
+        // armory too and never show it.
+        const image = el('img', 'vb-buy-art vb-weapon-art', cardBody);
+        image.loading = 'lazy';
+        image.src = weaponImagePath(wid);
+        image.dataset.weaponId = wid;
+        image.alt = '';
+        image.draggable = false;
+        art.push(image);
+        buildDamageMeter(cardBody, def);
+        ownedTag = el('span', 'vb-buy-owned-tag', card);
+      }
 
       const stages = [];
       if (mode === 'chaos') {
@@ -174,8 +225,19 @@ export class BuyMenuController {
 
       buyBtn.addEventListener('click', (event) => {
         event.preventDefault();
-        this.triggerPurchase(wid);
+        // A thumb on a scrolling list must not spend money: touch rows only select.
+        if (mode === 'snd' && this._isTouch()) this._chooseWeapon(wid);
+        else this.triggerPurchase(wid);
       });
+
+      if (mode === 'snd') {
+        buyBtn.setAttribute('aria-describedby', `buy-stats-${wid}`);
+        // Hover and focus preview on desktop only; on touch the confirm button buys what
+        // was tapped, so nothing else may move the inspector.
+        const preview = () => { if (!this._isTouch()) this._inspectWeapon(wid); };
+        card.addEventListener('pointerenter', preview);
+        card.addEventListener('focusin', preview);
+      }
 
       cards[wid] = {
         card,
@@ -183,7 +245,13 @@ export class BuyMenuController {
         buyBtn,
         price,
         stages,
+        ownedTag,
       };
+    });
+    const inspector = mode === 'snd' ? buildArmoryInspector(main) : null;
+    inspector?.confirm.addEventListener('click', (event) => {
+      event.preventDefault();
+      this._confirmChoice();
     });
 
     const footer = el('div', 'vb-buy-footer', panel);
@@ -197,8 +265,12 @@ export class BuyMenuController {
       panel,
       credVal,
       phaseVal,
+      countdown,
+      timeBar,
       closeBtn,
       cards,
+      inspector,
+      art: mode === 'snd' ? art : null,
     };
 
     closeBtn.addEventListener('click', (event) => {
@@ -247,6 +319,10 @@ export class BuyMenuController {
         if (digitIndex >= 0 && digitIndex < this.buyDom.itemOrder.length) {
           event.preventDefault();
           event.stopPropagation();
+          // A key must not leave the touch confirm button armed for another weapon.
+          this._armed = false;
+          // Show what the key asked for, so a refused purchase explains itself.
+          this._inspectWeapon(this.buyDom.itemOrder[digitIndex]);
           this.triggerPurchase(this.buyDom.itemOrder[digitIndex]);
         }
       };
@@ -290,7 +366,8 @@ export class BuyMenuController {
     return this._buyMenuCallbacks?.onBuy?.(id) !== false;
   }
 
-  setBuyMenuState({ ttt, open, phase, credits, owned, chaosUpgrades, bastion, bastionSelf } = {}) {
+  setBuyMenuState({ ttt, open, phase, credits, owned, chaosUpgrades, bastion, bastionSelf, prepRemainingMs } = {}) {
+    if (prepRemainingMs !== undefined) this._buyMenuState.prepRemainingMs = prepRemainingMs;
     if (ttt !== undefined) this._buyMenuState.ttt = ttt;
     if (bastion !== undefined) this._buyMenuState.bastion = bastion;
     if (bastionSelf !== undefined) this._buyMenuState.bastionSelf = bastionSelf;
@@ -304,6 +381,11 @@ export class BuyMenuController {
     if (this.buyDom.root && this.buyDom.mode !== this._shopMode()) {
       this.closeBuyMenuDirect();
       this.ensureBuyMenu();
+    }
+    // Fetch the tile art as the S&D buy window starts, not when B is first pressed.
+    if (this.buyDom.art && this._buyMenuState.phase === 'prep' && (this.host.mode?.() ?? 'snd') === 'snd') {
+      for (const image of this.buyDom.art) image.loading = 'eager';
+      this.buyDom.art = null;
     }
 
     const admitted = this._isAdmitted();
@@ -338,6 +420,15 @@ export class BuyMenuController {
       }
 
       this._buyPreviousFocus = document.activeElement;
+      // The inspector starts on what you carry: your most expensive weapon.
+      const owned = this._buyMenuState.owned || [];
+      const carried = (this.buyDom.itemOrder || [])
+        .filter((wid) => owned.includes(wid))
+        .sort((a, b) => (WEAPON_PRICES[b] || 0) - (WEAPON_PRICES[a] || 0))[0];
+      this._inspected = carried || 'rifle';
+      this._armed = false;
+      this._releaseOrder();
+      this._paintedState = null;
       this.syncBuyMenuUI();
 
       this._defer(() => {
@@ -390,36 +481,38 @@ export class BuyMenuController {
     return !!this._buyMenuOpen;
   }
 
+  /** Sends one purchase request; false when nothing was sent. */
   triggerPurchase(wid) {
-    if (!wid) return;
+    if (!wid) return false;
     const cardData = this.buyDom.cards && this.buyDom.cards[wid];
-    if (!cardData) return;
+    if (!cardData) return false;
 
-    if (!this._isAdmitted() || !this._buyMenuOpen) return;
+    if (!this._isAdmitted() || !this._buyMenuOpen) return false;
     if (this._isChaosMode()) {
       const level = chaosLevel(this._buyMenuState, wid);
       const upgrade = CHAOS_UPGRADES[wid]?.[level];
-      if (!upgrade || this._buyMenuState.credits < upgrade.price) return;
-      this._buyMenuCallbacks?.onBuy?.(chaosPurchaseId(wid, level));
-      return;
+      if (!upgrade || this._buyMenuState.credits < upgrade.price) return false;
+      return this._buyMenuCallbacks?.onBuy?.(chaosPurchaseId(wid, level)) !== false;
     }
 
-    if (this._buyMenuState.credits < cardData.price) return;
+    if (this._buyMenuState.credits < cardData.price) return false;
 
-    if (typeof this._buyMenuCallbacks?.onBuy === 'function') {
-      this._buyMenuCallbacks.onBuy(wid);
-    }
+    if (typeof this._buyMenuCallbacks?.onBuy !== 'function') return false;
+    return this._buyMenuCallbacks.onBuy(wid) !== false;
   }
 
   syncBuyMenuUI() {
     const dom = this.buyDom;
     if (!dom.root) return;
 
+    // The countdown ticks on its own, outside the economy repaint below.
+    if (this._buyMenuOpen) this._syncCountdown();
+
     // Store incoming state while closed, and repaint an open dialog only when
     // the fields it actually presents change. Successive snapshots often
     // contain the same authoritative economy.
     const state = this._buyMenuState;
-    const painted = JSON.stringify([dom.mode, this._isAdmitted(), this._isAlive(),
+    const painted = JSON.stringify([dom.mode, this._isAdmitted(), this._isAlive(), this._isTouch(),
       state.phase, state.credits, state.owned, state.ttt, state.chaosUpgrades, state.bastion, state.bastionSelf]);
     if (painted === this._paintedState) return;
     this._paintedState = painted;
@@ -436,6 +529,8 @@ export class BuyMenuController {
     const phase = this._buyMenuState.phase;
     const isPrep = phase === 'prep';
     const isAlive = this._isAlive();
+    const touch = this._isTouch();
+    this._paintInspector();
 
     if (dom.credVal) {
       dom.credVal.textContent = `$ ${Number(credits).toLocaleString()}`;
@@ -461,6 +556,7 @@ export class BuyMenuController {
       card.classList.toggle('is-unaffordable', !isOwned && !canAfford);
       card.classList.toggle('can-buy', !isOwned && canAfford && isPrep && isAlive);
       card.classList.toggle('is-locked', !isPrep || !isAlive);
+      if (item.ownedTag) item.ownedTag.textContent = isOwned ? 'OWNED' : '';
 
       if (!isAlive) {
         buyBtn.textContent = 'ELIMINATED';
@@ -480,14 +576,18 @@ export class BuyMenuController {
         buyBtn.setAttribute('aria-disabled', 'true');
         buyBtn.title = `Insufficient funds: need $${item.price.toLocaleString()} for ${weaponName} (balance $${credits.toLocaleString()})`;
       } else if (isOwned) {
+        // The pickaxe has no ammunition: buying it again only equips it, at full price.
+        const melee = WEAPONS[wid].mode === 'melee';
+        const verb = melee ? 'EQUIP' : 'REFILL';
         buyBtn.textContent = item.price > 0
-          ? `REFILL $${item.price.toLocaleString()}`
-          : 'REFILL FREE';
+          ? `${verb} $${item.price.toLocaleString()}`
+          : `${verb} FREE`;
         buyBtn.disabled = false;
         buyBtn.setAttribute('aria-disabled', 'false');
-        buyBtn.title = item.price > 0
-          ? `Refill ammunition for ${weaponName} ($${item.price.toLocaleString()})`
-          : `Refill free ammunition for ${weaponName}`;
+        buyBtn.title = melee ? `Equip ${weaponName} again ($${item.price.toLocaleString()})`
+          : item.price > 0
+            ? `Refill ammunition for ${weaponName} ($${item.price.toLocaleString()})`
+            : `Refill free ammunition for ${weaponName}`;
       } else {
         buyBtn.textContent = item.price > 0
           ? `BUY $${item.price.toLocaleString()}`
@@ -498,7 +598,96 @@ export class BuyMenuController {
           ? `Purchase ${weaponName} for $${item.price.toLocaleString()}`
           : `Claim free ${weaponName}`;
       }
+
+      if (!touch) {
+        buyBtn.removeAttribute('aria-label');
+        buyBtn.removeAttribute('aria-pressed');
+        continue;
+      }
+      // Touch rows select (the confirm button acts), so they stay tappable and show only
+      // what the row costs; colour carries affordability.
+      const cost = item.price > 0 ? `$${item.price.toLocaleString()}` : 'FREE';
+      buyBtn.textContent = isOwned ? 'OWNED' : cost;
+      buyBtn.disabled = false;
+      buyBtn.setAttribute('aria-disabled', 'false');
+      buyBtn.setAttribute('aria-label', `${weaponName}, ${isOwned ? `owned, ${cost}` : cost}`);
+      buyBtn.title = `Show ${weaponName}`;
     }
+  }
+
+  _inspectWeapon(wid) {
+    if (!this.buyDom.inspector || !this.buyDom.cards?.[wid]) return;
+    this._inspected = wid;
+    this._paintInspector();
+  }
+
+  /** Touch row tap: select and arm, never buy. */
+  _chooseWeapon(wid) {
+    if (wid !== this._inspected) this._releaseOrder();
+    this._armed = true;
+    this._inspectWeapon(wid);
+  }
+
+  /**
+   * Touch confirm tap: one row tap, one order. The button then stays inert until a row
+   * is tapped again, because the server charges a repeat purchase even on a full weapon.
+   */
+  _confirmChoice() {
+    if (!this._isTouch() || !this._armed || this._sentTimer !== null) return;
+    if (!this.triggerPurchase(this._inspected)) return;
+    this._armed = false;
+    this._sentTimer = this._defer(() => {
+      this._sentTimer = null;
+      this._paintInspector();
+    }, ORDER_HOLD_MS);
+    this._paintInspector();
+  }
+
+  _releaseOrder() {
+    if (this._sentTimer === null) return;
+    clearTimeout(this._sentTimer);
+    this._deferredTimers.delete(this._sentTimer);
+    this._sentTimer = null;
+  }
+
+  _paintInspector() {
+    const { inspector, cards, itemOrder } = this.buyDom;
+    if (!inspector) return;
+    const wid = cards[this._inspected] ? this._inspected : 'rifle';
+    const touch = this._isTouch();
+    // Touch highlights only a tapped row: until then the inspector shows what you carry.
+    for (const [id, item] of Object.entries(cards)) {
+      const chosen = id === wid && (!touch || this._armed);
+      item.card.classList.toggle('is-inspected', chosen);
+      if (touch) item.buyBtn.setAttribute('aria-pressed', String(chosen));
+    }
+    const index = itemOrder.indexOf(wid);
+    paintArmoryInspector(inspector, wid, WEAPONS[wid], {
+      credits: this._buyMenuState.credits,
+      owned: this._buyMenuState.owned || [],
+      alive: this._isAlive(),
+      open: this._buyMenuState.phase === 'prep',
+      key: index >= 0 && index < 10 ? (index + 1) % 10 : null,
+      touch,
+      armed: this._armed,
+      sent: this._sentTimer !== null,
+    });
+  }
+
+  _syncCountdown() {
+    const { countdown, timeBar } = this.buyDom;
+    if (!countdown) return;
+    const remaining = this._buyMenuState.phase === 'prep' ? this._buyMenuState.prepRemainingMs : null;
+    const known = Number.isFinite(remaining);
+    // Same formatting as the match clock, so the two never disagree.
+    const text = known ? formatClock(remaining / 1000) : '--';
+    if (countdown.textContent !== text) countdown.textContent = text;
+    const urgent = known && remaining <= 3000;
+    countdown.classList.toggle('is-urgent', urgent);
+    timeBar.classList.toggle('is-urgent', urgent);
+    const left = known ? Math.min(1, Math.max(0, remaining / MODE_RULES.snd.prepMs)) : 0;
+    const transform = `scaleX(${left.toFixed(3)})`;
+    if (timeBar.style.transform !== transform) timeBar.style.transform = transform;
   }
 
   _syncChaosUI() {
@@ -554,6 +743,9 @@ export class BuyMenuController {
     this._isClosingBuyMenu = false;
     this._buyMenuOpen = false;
     this._buyPreviousFocus = null;
+    this._inspected = null;
+    this._armed = false;
+    this._sentTimer = null;
     this._ownsRoot = false;
   }
 
@@ -570,15 +762,20 @@ export class BuyMenuController {
     return this.host.mode?.() === 'chaos';
   }
 
+  // The touch controls put this class on <html> while mounted; style.css lays out by it.
+  _isTouch() {
+    return !!document.documentElement?.classList?.contains('vb-touch-mode');
+  }
+
   _isAlive() {
     return this.host.isAlive?.() ?? true;
   }
 
-  _defer(callback) {
+  _defer(callback, delayMs = 0) {
     const timer = setTimeout(() => {
       this._deferredTimers.delete(timer);
       callback();
-    }, 0);
+    }, delayMs);
     this._deferredTimers.add(timer);
     return timer;
   }

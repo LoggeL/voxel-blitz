@@ -1,119 +1,88 @@
 {
   "asset": "HANDS",
   "asset_id": "hands",
-  "revision": 4,
-  "kind": "original first-person glove hands, two poses, plus rigid arm segments (visual game asset)",
+  "revision": 5,
+  "kind": "original first-person field gloves, four poses, plus rigid sleeve segments (visual game asset)",
   "blender": "5.2.1 LTS",
   "authoring_script": "tools/blender/hands/build-hands.py",
-  "source_parts": 132,
   "animation_group_nodes": [
     "grip",
+    "trigger",
     "support",
+    "cradle",
     "forearm",
     "upperarm",
     "shoulder"
   ],
-  "marker_nodes": [],
-  "batch_nodes": 23,
-  "round_nodes": [],
-  "triangles": 31644,
-  "triangles_per_primitive": {
-    "forearm | ceramic armor": 280,
-    "forearm | glove liner": 936,
-    "forearm | knuckle plate": 44,
-    "forearm | suit fabric": 3440,
-    "grip | ceramic armor": 864,
-    "grip | glove leather": 5064,
-    "grip | glove liner": 3936,
-    "grip | hardware": 44,
-    "grip | knuckle plate": 44,
-    "grip | webbing": 220,
-    "shoulder | glove liner": 288,
-    "shoulder | suit fabric": 428,
-    "support | ceramic armor": 864,
-    "support | glove leather": 5064,
-    "support | glove liner": 3936,
-    "support | hardware": 44,
-    "support | knuckle plate": 44,
-    "support | webbing": 220,
-    "upperarm | glove liner": 1276,
-    "upperarm | knuckle plate": 32,
-    "upperarm | patrol blue": 960,
-    "upperarm | suit fabric": 3524,
-    "upperarm | transfer": 92
+  "triangles": 59962,
+  "triangles_per_part": {
+    "grip": 11242,
+    "trigger": 11242,
+    "support": 11242,
+    "cradle": 11242,
+    "forearm": 10818,
+    "upperarm": 3676,
+    "shoulder": 500
   },
   "materials": [
     "glove leather",
     "ceramic armor",
-    "knuckle plate",
-    "suit fabric",
-    "glove liner",
     "webbing",
-    "hardware",
-    "patrol blue",
-    "transfer"
+    "glove liner",
+    "suit fabric"
   ],
-  "material_textures": {
-    "glove leather": "textures/rivet/nubuck.jpg",
-    "ceramic armor": "textures/palette/pebbled-rubber.jpg",
-    "knuckle plate": "textures/orange-painted-metal.jpg",
-    "suit fabric": "textures/rivet/ripstop.jpg",
-    "glove liner": "textures/rivet/ripstop.jpg",
-    "webbing": "textures/rivet/field-webbing.jpg",
-    "hardware": "textures/palette/machined-steel.jpg",
-    "patrol blue": "textures/rivet/ripstop.jpg",
-    "transfer": null
-  },
-  "material_uv_scale": {
-    "glove leather": 8,
-    "ceramic armor": 34,
-    "knuckle plate": 2.8,
-    "suit fabric": 3.2,
-    "glove liner": 5.0,
-    "webbing": 4.5,
-    "hardware": 4,
-    "patrol blue": 3.2,
-    "transfer": 1
+  "material_factors_linear": {
+    "glove leather": [
+      0.06248,
+      0.06666,
+      0.07552
+    ],
+    "ceramic armor": [
+      0.02619,
+      0.02742,
+      0.03129
+    ],
+    "webbing": [
+      0.263,
+      0.17586,
+      0.08276
+    ],
+    "glove liner": [
+      0.03308,
+      0.03598,
+      0.04222
+    ],
+    "suit fabric": [
+      1.0,
+      1.0,
+      1.0
+    ]
   },
   "textures": [
-    "textures/orange-painted-metal.jpg",
-    "textures/palette/machined-steel.jpg",
-    "textures/palette/pebbled-rubber.jpg",
-    "textures/rivet/field-webbing.jpg",
-    "textures/rivet/nubuck.jpg",
-    "textures/rivet/ripstop.jpg"
+    "textures/hands/hands-albedo.webp",
+    "textures/hands/hands-normal.webp",
+    "textures/hands/hands-orm.webp"
   ],
   "axes": {
     "authoring": "glove-local: fingers -z, back of hand +y, thumb -x, cuff +z (consumed verbatim)",
-    "after_gltf": "glove-local (export_yup off)",
-    "map": "game_x = x, game_y = y, game_z = z (identity bake); kit glove() orients the group with a per-pose basis"
-  },
-  "anchors_glove_local": {
-    "palm": "spans the origin in x, y and z",
-    "cuff": "min z +0.0250 m (must stay > 0.018)",
-    "reach": "max 0.25 m from the origin"
+    "map": "game_x = x, game_y = y, game_z = z (identity bake)"
   },
   "contract_points": {
     "knuckle_line_z": [
-      -0.046,
-      -0.049,
-      -0.047,
-      -0.04
-    ],
-    "palm_z": [
-      -0.046,
-      0.03
+      -0.044,
+      -0.048,
+      -0.0455,
+      -0.0395
     ],
     "cuff_min_z": 0.018,
     "reach": 0.25,
     "thumb_base": [
-      -0.036,
-      -0.004,
-      0.012
+      -0.026,
+      -0.008,
+      0.024
     ]
   },
   "arm_segments": {
-    "frame": "each part in its own joint frame: proximal joint at the origin, distal joint on +z, +y = back of the forearm / outer side of the upper arm and shoulder; the runtime mirrors x for the left arm and stretches z when the shoulder is out of reach",
     "wrist_z_glove_local": 0.07,
     "forearm_length": 0.31,
     "upper_arm_length": 0.34,
@@ -122,24 +91,24 @@
     "measured": {
       "forearm": {
         "z": [
-          -0.011853,
-          0.372
+          -0.006,
+          0.338
         ],
-        "radius": 0.063368
+        "radius": 0.053937
       },
       "upperarm": {
         "z": [
-          -0.026,
-          0.375274
+          -0.03,
+          0.362
         ],
-        "radius": 0.070621
+        "radius": 0.060443
       },
       "shoulder": {
         "z": [
-          -0.077,
+          -0.074,
           0.058
         ],
-        "radius": 0.059
+        "radius": 0.058
       }
     }
   },
@@ -147,29 +116,15 @@
     "blend": "docs/design/blender/hands/hands.blend",
     "glb": "docs/design/blender/hands/hands.glb",
     "renders": [
-      "render-grip-side.png",
-      "render-grip-rear-quarter.png",
+      "render-trigger-side.png",
+      "render-trigger-rear-quarter.png",
+      "render-cradle-rear-quarter.png",
+      "render-cradle-front.png",
       "render-grip-palm.png",
-      "render-support-side.png",
-      "render-support-rear-quarter.png",
-      "render-support-palm.png",
+      "render-support-back.png",
       "render-forearm-side.png",
-      "render-upperarm-side.png",
-      "render-shoulder-side.png"
+      "render-upperarm-side.png"
     ],
     "validation": "docs/design/blender/hands/validation.json"
-  },
-  "build_time_checks": {
-    "anchor_contract": "each palm spans the origin, every wrist/strap/sleeve/bracer part stays at z > 0.018, no vertex leaves a 0.25 m radius, every finger has a continuous full-length shell",
-    "part_contact": "every authored part must meet another part of its own group, either by crossing its surface or by placing a vertex within 1 mm of it; a part that only meets the model through empty space is reported as floating and fails the build",
-    "finger_gaps": "neighbouring proximal stalls keep >= 1.5 mm of air between them"
-  },
-  "geometry_audit": {
-    "floating_parts": [],
-    "finger_gaps": []
-  },
-  "notes": [
-    "The grip and support gloves use independent digit curls around the existing palm anchors.",
-    "The forearm and upper arm follow the field jacket pattern and retain the first-person IK joints."
-  ]
+  }
 }

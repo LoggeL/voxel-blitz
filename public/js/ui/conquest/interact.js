@@ -11,6 +11,8 @@ import { bindingLabel } from '../../keybindings.js';
 import { svgIcon } from './icons.js';
 
 export const SUPPORT_INTERVAL_MS = 200;
+/** Desktop: the seated EXIT prompt is a reminder on entry only (the key keeps working). Touch keeps it: it is the button. */
+export const EXIT_PROMPT_MS = 5000;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const R = 17, C = 2 * Math.PI * R;
 
@@ -36,6 +38,7 @@ export class InteractPrompt {
     this.root.hidden = true;
     this.type = null;
     this.pressedAt = null;
+    this.exitSince = null;
     // Tap enters or leaves a hull; pressing and holding the prompt (touch, mouse) is a revive / repair hold.
     this.root.addEventListener('click', () => { if (this.type === 'enter' || this.type === 'exit') onInteract(); });
     const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
@@ -73,8 +76,11 @@ export class InteractPrompt {
     const { state, send } = supportPump(this.pump, { model, heldMs, nowMs });
     this.pump = state;
     if (send) this.onSupport(send);
+    this.exitSince = this.type === 'exit' ? this.exitSince ?? nowMs : null;
     if (!model) { this.root.hidden = true; this._sig = ''; return; }
-    this.root.hidden = false;
+    const age = this.type === 'exit' && !touch ? nowMs - this.exitSince : 0;
+    this.root.hidden = age >= EXIT_PROMPT_MS;
+    this.root.classList.toggle('is-fading', age >= EXIT_PROMPT_MS - 600);
     // The parachute prompt names Jump; every other prompt is Interact.
     // NEEDS MEDIC is information only: no key to press.
     const key = touch || model.type === 'needs-medic' ? '' : bindingLabel(model.binding || 'interact');

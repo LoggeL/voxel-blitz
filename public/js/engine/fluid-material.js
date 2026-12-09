@@ -5,6 +5,7 @@
 // far sea plane animate in step. Vertex colours keep the mesher's AO/shade.
 import * as THREE from '../vendor/three.module.js';
 import { SUN_DIR } from './sky.js';
+import { createSkyNoiseTexture } from './sky-noise.js';
 
 const registry = new Set();
 let clock = 0;
@@ -15,6 +16,9 @@ let waterSky = {};
 let waterDetail = 2;
 // The running flood's clip (setFloodClip), or null.
 let floodClip = null;
+// Wave slopes and cloud reflections read the sky's noise sheet; every water
+// material shares this one for the life of the page.
+let waveSheet = null;
 
 /**
  * Pick the water shader detail for a graphics profile. WorldView calls it
@@ -100,6 +104,8 @@ uniform vec3 horizonColor;
 uniform float reflection;
 uniform float foamStrength;
 uniform float foamLight;
+uniform sampler2D waveMap;
+uniform float cloudMirror;     // the map's cloud cover, for the reflected sky
 // A running flood (shared/world/flood-field.js, public/js/fx/flood-surface.js):
 // voxel water over the draining basin above the field's level is not drawn,
 // so the lake falls smoothly under the flood surface instead of in steps.
@@ -170,7 +176,14 @@ void main() {
     // Ripples calm with distance: past a few dozen metres they would only alias
     // into rings under the fresnel and specular terms.
     float calm = 1.0 - 0.97 * smoothstep(14.0, 55.0, viewDist);
-    normal = normalize(normal + vec3(-dx, 0.0, -dz) * rippleStrength * calm);
+    // Two crossing wind-wave sheets carry the surface; the mip chain filters
+    // them, so they stay (weaker) far out where the regular swell would ring.
+    vec2 w1 = vWorldPos.xz * 0.17 + time * vec2(0.034, 0.021);
+    vec2 w2 = vWorldPos.xz * 0.58 + time * vec2(-0.055, 0.041);
+    vec3 n1 = texture2D(waveMap, w1).rgb, n2 = texture2D(waveMap, w2).rgb;
+    vec2 slope = vec2(n1.r + n2.b, n1.b + n2.r) - 1.0;
+    slope *= rippleStrength * (1.0 - 0.65 * smoothstep(20.0, 140.0, viewDist));
+    normal = normalize(normal + vec3(-dx, 0.0, -dz) * rippleStrength * calm * 0.3 + vec3(slope.x, 0.0, slope.y) * 0.5);
 #else
     normal = normalize(normal + vec3(-dx, 0.0, -dz) * rippleStrength);
 #endif
@@ -180,10 +193,11 @@ void main() {
   float fresnel = pow(1.0 - facing, 3.0);
   vec3 base = mix(deepColor, shallowColor, fresnel) * tile;
   float diffuse = 0.6 + 0.4 * max(dot(normal, sun), 0.0);
-  vec3 halfway = normalize(sun + view);
-  float spec = pow(max(dot(normal, halfway), 0.0), shininess) * specularStrength;
-  vec3 color = base * diffuse * vColorW + vec3(spec);
+  vec3 color = base * diffuse * vColorW;
 #ifndef FLUID_WATER
+  // Water takes its sun highlight as glitter below; lava keeps a plain sheen.
+  vec3 halfway = normalize(sun + view);
+  color += vec3(pow(max(dot(normal, halfway), 0.0), shininess) * specularStrength);
   // Self-emission ignores AO and sun. Molten tile texels idle under 1.0 so the
   // sea keeps its orange; crust keeps a glow floor (never a black speckle) and
   // the tile contrast settles with distance. Thin wandering veins, snapped to
@@ -218,7 +232,12 @@ void main() {
   // Sky reflection: Schlick fresnel towards the palette sky, brighter where
   // the reflected ray climbs away from the horizon. Indoor maps damp it.
   vec3 reflected = reflect(-view, normal);
+  reflected.y = abs(reflected.y);
   vec3 sky = mix(horizonColor, skyColor, smoothstep(0.0, 0.6, reflected.y));
+  // The same cloud masses the dome draws, broken up by the waves.
+  vec2 skyUv = reflected.xz / (reflected.y + 0.12) * 0.19 + time * vec2(0.0016, 0.0005);
+  float puff = smoothstep(0.76, 1.06, texture2D(waveMap, skyUv).r + 0.48 * cloudMirror);
+  sky = mix(sky, mix(horizonColor, vec3(0.86, 0.88, 0.92), 0.5), puff * step(0.01, cloudMirror) * 0.45);
   // Top surfaces only: an edge-on side face would outline the voxel sea.
   float schlick = vTop * (0.02 + 0.98 * pow(1.0 - facing, 5.0));
   // Capped well below a mirror: the water keeps its own blue and the pool
@@ -226,6 +245,21 @@ void main() {
   float mirror = clamp(schlick * reflection, 0.0, 0.55);
   color = mix(color, sky, mirror);
   alpha = mix(alpha, 0.92, mirror * 0.3);
+  // Sun glitter: a soft warm sheen under the sun and, from Medium up, small
+  // hard flecks where fine wavelets face it (HDR tiers bloom them). A broad
+  // highlight lobe would sit on the water as one white blot.
+  float glitter = pow(max(dot(reflected, sun), 0.0), 40.0) * 0.045;
+#ifdef FLUID_FOAM
+  vec3 n3 = texture2D(waveMap, vWorldPos.xz * 1.9 + time * vec2(0.071, -0.093)).rgb;
+  vec3 wavelet = normalize(normal + vec3(n3.r - 0.5, 0.0, n3.b - 0.5) * 0.8);
+  // The billow channel breaks the contour lines of the highlight into dots.
+  glitter += pow(max(dot(reflect(-view, wavelet), sun), 0.0), 500.0) * 1.5
+    * smoothstep(0.52, 0.82, n3.g) * (1.0 - smoothstep(28.0, 90.0, viewDist));
+#endif
+  // Roofed pools (low reflection) get next to none.
+  glitter *= vTop * specularStrength * smoothstep(0.15, 0.5, reflection) * smoothstep(0.7, 1.0, vColorW.g);
+  color += vec3(1.0, 0.9, 0.7) * glitter;
+  alpha = min(1.0, alpha + glitter * 0.6);
 #ifdef FLUID_FOAM
   // Foam (Medium and up): a narrow, soft, lapping lip hugging the last quarter
   // block beside a bank or wall (shore ~ 1 - distance in blocks).
@@ -291,6 +325,21 @@ function waterDefines(detail) {
 }
 
 /**
+ * See-through water leaves its transmittance in the scene target's alpha (1
+ * everywhere else); colour blends as usual. The post chain's SSAO is built
+ * from the depth under the surface (water writes none) and fades with it, so
+ * submerged corners never print dark bars onto the water.
+ */
+export function writeTransmittanceAlpha(material) {
+  material.blending = THREE.CustomBlending;
+  material.blendSrc = THREE.SrcAlphaFactor;
+  material.blendDst = THREE.OneMinusSrcAlphaFactor;
+  material.blendSrcAlpha = THREE.ZeroFactor;
+  material.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;
+  return material;
+}
+
+/**
  * @param {'water'|'lava'} kind
  * @param {{ map: THREE.Texture, tileRect: {u0,v0,u1,v1} }} atlas the atlas texture and the fluid's tile
  */
@@ -322,6 +371,8 @@ export function createFluidMaterial(kind, { map = null, tileRect = { u0: 0, v0: 
         reflection: { value: waterSky.reflection ?? preset.reflection },
         foamStrength: { value: waterSky.foam ?? preset.foamStrength },
         foamLight: { value: waterSky.foamLight ?? preset.foamLight },
+        waveMap: { value: null },
+        cloudMirror: { value: waterSky.clouds ?? 0 },
         floodClipOn: { value: floodClip ? 1 : 0 },
         floodClipBox: { value: new THREE.Vector4() },
         floodClipLake: { value: new THREE.Vector4() },
@@ -339,7 +390,12 @@ export function createFluidMaterial(kind, { map = null, tileRect = { u0: 0, v0: 
     defines: kind === 'water' ? waterDefines(waterDetail) : {},
   });
   material.uniforms.map.value = map;
-  if (kind === 'water') applyFloodClip(material);
+  if (preset.transparent) writeTransmittanceAlpha(material);
+  if (kind === 'water') {
+    // Assigned after the merge: UniformsUtils would clone the texture per material.
+    material.uniforms.waveMap.value = waveSheet ??= createSkyNoiseTexture();
+    applyFloodClip(material);
+  }
   material.name = `fluid-${kind}`;
   material.userData.fluid = kind;
   registry.add(material);
@@ -351,7 +407,8 @@ export function createFluidMaterial(kind, { map = null, tileRect = { u0: 0, v0: 
 /**
  * Point every live water surface (chunk buckets, the B5 far sea) at a map
  * palette: its sky colours for the fresnel reflection, `palette.water`
- * reflection and foam strengths, the foam light level (`foamLight`) and,
+ * reflection and foam strengths, the mirrored cloud cover (`clouds`),
+ * the foam light level (`foamLight`) and,
  * optionally, the body colours (`shallow`, `deep`), the pixel-art tile weight
  * (`tile`) and the sun glint (`specular`); maps without them keep the preset.
  * Later water materials start from it too.
@@ -359,6 +416,10 @@ export function createFluidMaterial(kind, { map = null, tileRect = { u0: 0, v0: 
 export function applyWaterPalette(palette = {}) {
   const water = palette.water || {};
   waterSky = {
+    // Weather blends pass no cloud layer: the map's own stays. `water.clouds`
+    // overrides what the surface mirrors (roofed pools see none).
+    clouds: Number.isFinite(water.clouds) ? water.clouds
+      : palette.cloudLayer === undefined ? waterSky.clouds ?? 0 : palette.cloudLayer?.cover ?? 0,
     skyColor: palette.skyTop ?? PRESETS.water.skyColor,
     horizonColor: palette.skyHorizon ?? PRESETS.water.horizonColor,
     reflection: Number.isFinite(water.reflection) ? water.reflection : PRESETS.water.reflection,
@@ -377,6 +438,7 @@ export function applyWaterPalette(palette = {}) {
     u.reflection.value = waterSky.reflection;
     u.foamStrength.value = waterSky.foam;
     u.foamLight.value = waterSky.foamLight;
+    u.cloudMirror.value = waterSky.clouds;
     u.shallowColor.value.set(waterSky.shallowColor);
     u.deepColor.value.set(waterSky.deepColor);
     u.tileWeight.value = waterSky.tileWeight;

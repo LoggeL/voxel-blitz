@@ -10,6 +10,7 @@ import { SCORCH_CAPACITY, ScorchDecals } from '../public/js/weapons/scorch-decal
 import { GRENADE_TYPES } from '../shared/grenade-rules.js';
 import { ROCKET_RULES } from '../shared/rocket-rules.js';
 import { createMapState } from '../shared/worlddata.js';
+import { shapeFromBoxes } from '../shared/world/voxel-shapes.js';
 import { ProjectileSystem } from '../server/sim/projectiles.js';
 import { PlayerEntity } from '../server/sim/player.js';
 
@@ -36,6 +37,11 @@ for (const mesh of [explosions.cores, explosions.wires, explosions.rings]) {
 }
 assert.ok(!scene.children.some((child) => child.isInstancedMesh && child.name.startsWith('explosion')),
   'blast batches live under their own group');
+// Pressure wave: its cross-section is metres, not a share of the blast radius.
+const waveEdge = explosions.ringGeometry.getAttribute('edge').array;
+const waveRise = explosions.ringGeometry.getAttribute('position').array.filter((_, i) => i % 3 === 1);
+assert.ok(Math.max(...waveEdge.map(Math.abs)) <= 0.6 && Math.max(...waveRise) <= 0.3,
+  'the wave stays a thin front at any radius, never a slab');
 
 // Four near rockets hold the pool until a far blast outranks them.
 for (let i = 0; i < 4; i++) fx.launch({ pid: `r${i}`, type: 'rocket', o: [i, FLOOR + 3, 0], v: [0, 0, 0.001], fuse: 10000 });
@@ -177,6 +183,62 @@ assert.equal(explosions.activeSprites, 0);
   decals.dispose();
   ledge.dispose();
   assert.ok(released, 'scorch dispose frees its InstancedMesh');
+}
+
+// Dust front: only a grounded explosion raises it, a wall or a ledge stops its sector,
+// it still stands on the old ground when the blast's crater is already dug (terrain
+// deltas arrive before the event), and it outlives the light ring a little.
+{
+  // Ground east of x = -3 (a drop beyond it), a wall at x = 4, a crater at (20, 20).
+  const crater = (x, y, z) => y >= FLOOR - 2 && Math.hypot(x + 0.5 - 20.5, z + 0.5 - 20.5) < 2;
+  const wall = (x, y, z) => (y < FLOOR && x >= -3 && !crater(x, y, z)) || (Math.floor(x) === 4 && y < FLOOR + 3);
+  const local = new ProjectileFX(new THREE.Scene(), (x, y, z) => (wall(x, y, z) ? 1 : 0), { camera });
+  const dust = local.explosions.frontGeometry;
+  local.explode({ pid: 'air', type: 'frag', x: 0.5, y: FLOOR + 9, z: 0.5, radius: FRAG_R });
+  local.explode({ pid: 'energy', type: 'pulse', x: 0.5, y: FLOOR + 0.25, z: 20.5, radius: GRENADE_TYPES.pulse.damageRadius });
+  local.update(1 / 60);
+  assert.equal(dust.instanceCount, 0, 'air bursts and energy waves raise no dust');
+  local.explode({ pid: 'ground', type: 'frag', x: 0.5, y: FLOOR + 0.25, z: 0.5, radius: FRAG_R });
+  local.update(1 / 60);
+  assert.equal(dust.instanceCount, 1);
+  assert.equal(dust.getAttribute('center').getY(0), FLOOR, 'the front stands on the floor');
+  const reach = dust.getAttribute('reach0').getX(0);
+  assert.ok(reach > 2.5 && reach < 4, `the wall 3.5 m out stops its sector (${reach.toFixed(2)})`);
+  assert.ok(dust.getAttribute('reach2').getX(0) < 4.5, 'the dust stops at a ledge instead of hanging over it');
+  assert.ok(dust.getAttribute('reach1').getX(0) > FRAG_R, 'the open side runs the full wave');
+  for (let t = 0; t < BLAST_STYLE.frag.life; t += 1 / 60) local.update(1 / 60);
+  assert.equal(dust.instanceCount, 1, 'dust hangs after the flash of air');
+  for (let t = 0; t < BLAST_STYLE.frag.life; t += 1 / 60) local.update(1 / 60);
+  assert.equal(dust.instanceCount, 0);
+  local.explode({ pid: 'dug', type: 'frag', x: 20.5, y: FLOOR + 0.25, z: 20.5, radius: FRAG_R });
+  local.update(1 / 60);
+  assert.equal(dust.getAttribute('center').getY(0), FLOOR, 'a dug crater keeps the wave on the old ground');
+  assert.ok(dust.getAttribute('reach1').getX(0) > FRAG_R, 'and the wave runs out of it');
+  local.explosions.dispose();
+}
+
+// Shaped cells (docs/voxel-shapes.md): on a quarter-high curb the front and the dust stand on
+// the curb, not inside it, and a quarter-thick fence that the whole-block probe spacing would
+// step over still stops its sector.
+{
+  const curb = shapeFromBoxes([[0, 0, 0, 4, 1, 4, 1]]);
+  const fence = shapeFromBoxes([[0, 0, 0, 1, 4, 4, 1]]);
+  const shapeAt = (x, y, z) => (y !== FLOOR ? null : x === 3 ? fence : Math.abs(x) <= 1 && Math.abs(z) <= 1 ? curb : null);
+  const block = (x, y, z) => (y < FLOOR || shapeAt(x, y, z) ? 1 : 0);
+  block.shapeAt = shapeAt;
+  const local = new ProjectileFX(new THREE.Scene(), block, { camera });
+  const front = local.explosions.frontGeometry;
+  local.explode({ pid: 'curb', type: 'frag', x: 0.5, y: FLOOR + 0.5, z: 0.5, radius: FRAG_R });
+  // As spawned, 0.22 m above the surface it rises from.
+  const puffs = local.explosions.dust.filter((p) => p.active);
+  assert.ok(puffs.length > 4 && puffs.every((p) => Math.abs(p.y - (FLOOR + 0.47)) < 1e-6), 'the ground dust leaves from the curb');
+  local.update(1 / 60);
+  assert.equal(front.instanceCount, 1);
+  assert.equal(front.getAttribute('center').getY(0), FLOOR + 0.25, 'the front stands on the curb');
+  const reach = front.getAttribute('reach0').getX(0);
+  assert.ok(reach > 2 && reach < 3, `the thin fence 2.5 m out stops its sector (${reach.toFixed(2)})`);
+  assert.ok(front.getAttribute('reach2').getX(0) > FRAG_R, 'the dust runs off the curb onto the ground below');
+  local.dispose();
 }
 
 // Real terrain damage: the server's crater (ProjectileSystem.explode incl.

@@ -97,6 +97,7 @@ export class HUD {
   openSettings() { return this.settings.openSettings(); }
   closeSettings() { return this.settings.closeSettings(); }
   setDeviceInfo(device = {}) {
+    globalThis.document?.documentElement?.classList?.toggle('vb-pad-active', !!device.padActive);
     this.gameplay.setDeviceLabels(device);
     return this.settings.setDeviceInfo(device);
   }
@@ -151,6 +152,10 @@ export class HUD {
   }
   setState(state) { return this.gameplay.setState(state); }
   setScoreboard(visible) { return this.gameplay.setScoreboard(visible); }
+  /** Touch tap on the world: opens the scoreboard from the match header, or closes it again. */
+  touchTap(x, y) { return this.gameplay.touchTap(x, y); }
+  closeTouchScoreboard() { return this.gameplay.setTouchScoreboard(false); }
+  get touchScoreboardOpen() { return this.gameplay.touchScoreboardOpen; }
   setTelemetry(frameDt, stats, atMs, frameStats = null) {
     this.settings.connection.frame(atMs, this.settingsOpen);
     if (this.settingsOpen) this.settings.frameRate.update(frameStats);
@@ -159,11 +164,12 @@ export class HUD {
   setScope(visible) { return this.gameplay.setScope(visible); }
 
   bodyIdentified(event) { if (this._tttKillfeedHidden) return this.combat.bodyIdentified(event); }
-  killfeed(event) { if (!this._tttKillfeedHidden) return this.combat.killfeed(event); }
+  killfeed(event) { if (!this._tttKillfeedHidden) return this.combat.killfeed(event, this.gameplay.scoreboardSelfId); }
   hitmark(headshot) { return this.combat.hitmark(headshot); }
   powerup(event) { return this.gameplay.powerups.collected(event); }
   clearPowerups() { return this.gameplay.powerups.reset(); }
   setPainImpulse(value) { return this.combat.setPainImpulse(value); }
+  showDamageDirection(source, getPose) { return this.combat.showDamageDirection(source, getPose); }
   /** A SUDSBLASTER pop soaked the local player for `ms` (server `evHit.soak`). */
   soak(ms) { return this.gameplay.bubble.soak(ms); }
   clearDamage() { return this.combat.clearDamage(); }

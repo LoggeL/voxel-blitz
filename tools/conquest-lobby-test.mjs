@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { startServer, stopServer } from './lib/server-process.mjs';
 import { Client } from './lib/ws-client.mjs';
 import { createMapState, getMapMeta } from '../shared/worlddata.js';
-import { deserializeBlocks } from '../shared/world/serialize.js';
+import { MAP_SHAPED_HEADER_BYTES, MAP_SHAPED_VERSION, deserializeBlocks } from '../shared/world/serialize.js';
 import { CONQUEST_CONTRACT_VERSION, decodeConquestPlayer, decodeConquestStats, FLAG_STATES, KIT_IDS } from '../shared/conquest-contract.js';
 import { decodeConquestMatch } from '../shared/conquest.js';
 import {
@@ -30,11 +30,14 @@ try {
   assert.equal(welcome.gameMode, 'conquest');
   assert.equal(welcome.map, 'frontier');
   const bytes = new Uint8Array(frame.value);
-  assert.equal(bytes[2], 2);
-  assert.equal(bytes[3], 1, 'large map uses compressed RLE');
+  // Shaped cells wrap the coarse V2 bytes in V4 (docs/voxel-shapes.md).
+  const coarse = bytes[2] === MAP_SHAPED_VERSION ? bytes.subarray(MAP_SHAPED_HEADER_BYTES) : bytes;
+  assert.equal(coarse[2], 2);
+  assert.equal(coarse[3], 1, 'large map uses compressed RLE');
   const decoded = deserializeBlocks(bytes), expected = deserializeBlocks(createMapState('frontier').serializeWorld());
   assert.deepEqual(decoded.dimensions, expected.dimensions);
   assert.deepEqual(decoded.blocks, expected.blocks);
+  assert.deepEqual(decoded.shapes, expected.shapes);
   const lobby = await host.waitForJson(m => m.t === 'lobbyState' && m.gameMode === 'conquest', 'Conquest lobby');
   assert.equal(lobby.bots + lobby.members.filter(p => !p.bot).length, 16);
   host.send({ t: 'input', vehicleAction: { type: 'enter', vehicleId: 'alpha-tank' }, wantFire: true, keys: { f: true } });

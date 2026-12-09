@@ -126,6 +126,7 @@ let groups = 0;
   assert.equal(flagB.disabled, true); assert.ok(flagB.textContent.includes('FLAG IS CONTESTED'));
   assert.equal(rows.find(b => b.getAttribute('aria-selected') === 'true').textContent.startsWith('AFLAG A'), true);
   assert.equal(screen.spawnList.querySelectorAll('.cq-spawn-seat').length, 2, 'tank lists its two free seats');
+  assert.equal(screen.spawnList.querySelector('.cq-spawn-seats').dataset.vehicle, 'TANK', 'the phone seat bar is headed by its hull');
   assert.equal(screen.button.textContent, 'DEPLOY · FLAG A · 3.2');
   assert.equal(screen.kits.querySelectorAll('.cq-kit').length, 9);
   assert.equal(screen.kits.querySelectorAll('.cq-kit.is-locked').length, 4, 'four level unlocks are locked at level 1');

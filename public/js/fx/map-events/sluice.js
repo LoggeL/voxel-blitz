@@ -8,8 +8,9 @@
 //            the bore's flood field joins LOCAL_FLOOD for the run, so the
 //            player physics swims in the raised reach as the server does
 //
-// A joiner who walks into the release picks the front up from the row. No
-// dedicated recording: the structure voices and the water puffs carry it.
+// A joiner who walks into the release picks the front up from the row. Sound:
+// the structure voices, a procedural water burst at the gates and a flood roar
+// that follows the front (audio/field-cues.js); no recording.
 import { mapEventDef } from '../../../../shared/conquest-map-events.js';
 import { sluiceBore } from '../../../../shared/map-events/sluice.js';
 import { LOCAL_FLOOD } from '../../../../shared/world/flood-field.js';
@@ -35,7 +36,7 @@ export function sluiceFx() {
   };
   const start = (kit, id, ms) => {
     const r = boreFor(kit, id);
-    if (r) { const run = { ...r, ms, spray: 0 }; runsOf(kit).set(id, run); join(id, run); }
+    if (r) { const run = { ...r, id, ms, spray: 0 }; runsOf(kit).set(id, run); join(id, run); }
     return r;
   };
   const stop = (kit, id) => { runs.get(kit)?.delete(id); LOCAL_FLOOD.remove(id); };
@@ -45,9 +46,10 @@ export function sluiceFx() {
       const handled = base.onEvent(ev, kit);
       if (!ev.note && ev.phase === 'active') {
         const r = start(kit, ev.event, 0);
-        if (r && kit.puff) {
+        if (r) {
           const w = r.weir, at = [(w.pass.x0 + w.pass.x1 + 1) / 2, 23, w.z1 + 1.5];
-          for (let i = 0; i < SLUICE_FX_RULES.burstPuffs; i++) kit.puff('water', kit.ring?.(at, 7, 23) ?? at, { count: 10, scale: 2.2, speed: 2 });
+          kit.audio?.fieldCue?.('water_burst', at, { size: 1.3 });
+          for (let i = 0; kit.puff && i < SLUICE_FX_RULES.burstPuffs; i++) kit.puff('water', kit.ring?.(at, 7, 23) ?? at, { count: 10, scale: 2.2, speed: 2 });
         }
       }
       if (!ev.note && ev.phase !== 'active') stop(kit, ev.event);
@@ -72,6 +74,7 @@ export function sluiceFx() {
         if (run.spray > 0) continue;
         run.spray = SLUICE_FX_RULES.sprayMs;
         const z = run.bore.zAt(d), c = run.bore.centre(z), k = run.bore.crest(d) / R.crest;
+        kit.audio?.floodRoar?.(`sluice:${run.id}`, [c, 23, z], 0.45 + 0.55 * k);
         for (let i = 0; i < SLUICE_FX_RULES.sprayPuffs; i++) {
           kit.puff('water', [c + (Math.random() * 2 - 1) * R.halfWidth * 0.7, 22.5 + k, z], { count: 4, scale: 1.2 + 1.4 * k, speed: 1 + k });
         }

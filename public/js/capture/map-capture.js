@@ -14,6 +14,9 @@ import { rendererCapabilities, resolveGraphicsProfile } from '../engine/graphics
 // the Conquest weather view pinned at that state (rain, wet ground; ?flash=1 freezes
 // a lightning strike at its peak); ?ambience=1 adds the Conquest chimney plumes,
 // wreck columns and off-map salvos through the shared ParticleField;
+// ?pieces=0 (today's plain mesh, the A/B base) | planes | full | 1 sets the detail of the mesh pieces
+// (engine/mesh-pieces; absent follows the tier's `meshPieces` knob, 1 that knob or 'full'; a list such as
+// roof,arch draws only those piece keys); ?wound=halo tests the wound variant (default: per cell);
 // ?avatars=1 and ?explosion= as before. Any failed request fails the capture.
 
 const params = new URLSearchParams(location.search);
@@ -28,7 +31,9 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
 renderer.toneMapping = THREE.NeutralToneMapping;
 // Captures review the live look: the same tier knobs and post chain as a match.
 // ?quality=low|medium|high|ultra picks a tier (default high), ?post=0 the raw scene.
-const graphics = resolveGraphicsProfile(params.get('quality') || 'high', rendererCapabilities(renderer));
+const profile = resolveGraphicsProfile(params.get('quality') || 'high', rendererCapabilities(renderer));
+// ?trees=0 keeps cubic plants, for before/after and cost comparisons (foliage.js).
+const graphics = params.get('trees') === '0' ? { ...profile, foliageRadius: 0 } : profile;
 const post = params.get('post') === '0' ? null : new CombatPostProcess(renderer, {
   maxPixelRatio: 1,
   msaa: graphics.msaa,
@@ -74,8 +79,13 @@ camera.position.fromArray(shot.position);
 camera.lookAt(new THREE.Vector3().fromArray(shot.target));
 camera.updateProjectionMatrix();
 
+// The mesh pieces of the pristine map, built the way a match builds them.
+const piecesParam = params.get('pieces');
+const meshPieces = await WorldView.buildMeshPieces(world, map, graphics, {
+  param: piecesParam, wound: params.get('wound') === 'halo' ? 'halo' : 'cell', strict: true,
+});
 const worldview = new WorldView({ getBlock: world.getBlock, meta: world.meta }, world.meta, {
-  graphics, renderer, captureTerrainStep: overview ? 8 : null, weather: params.get('weather'),
+  graphics, renderer, captureTerrainStep: overview ? 8 : null, weather: params.get('weather'), meshPieces,
 });
 post?.setGrade(worldview.palette.grade);
 // Detail streams around a point a little ahead of the camera, so both the
@@ -83,6 +93,8 @@ post?.setGrade(worldview.palette.grade);
 const lookFrom = new THREE.Vector3().fromArray(shot.position), lookAt = new THREE.Vector3().fromArray(shot.target);
 const detailCenter = overview ? lookAt : lookFrom.clone().lerp(lookAt, Math.min(0.5, 96 / Math.max(1, lookFrom.distanceTo(lookAt))));
 worldview.setViewPosition(detailCenter);
+// Organic detail follows the player in a match, so here it centres on the camera.
+if (!overview) worldview.chunkStore.setDetailFocus?.(lookFrom);
 await worldview.ready();
 await worldview.skyUpdate.ready;
 worldview.setGameMode(shot.mode);
@@ -211,7 +223,7 @@ frame();
 frame();
 
 // ?probe=1: scene handles for scripted render probes (hide a layer, re-export).
-if (params.get('probe') === '1') window.__vbProbe = { scene: worldview.scene, camera, worldview, frame, THREE, world };
+if (params.get('probe') === '1') window.__vbProbe = { scene: worldview.scene, camera, worldview, frame, THREE, world, post, renderer };
 document.documentElement.dataset.captureReady = 'true';
 document.documentElement.dataset.captureMap = map;
 document.documentElement.dataset.captureShot = shotId;
@@ -235,6 +247,7 @@ window.__vbCapture = Object.freeze({
   particles: particles?.stats || null,
   vehicles: vehicles ? world.meta.conquest.vehicleSpawns.length : 0,
   graphics,
+  pieces: meshPieces ? { tier: meshPieces.tier ?? null, ...meshPieces.stats } : null,
   post: post?.stats || null,
   avatars: captureAvatars,
   explosion,

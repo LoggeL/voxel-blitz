@@ -22,9 +22,11 @@
 //
 // Without a hook an event gets the generic strike: as a `levolution` or
 // `callin` event goes active, a shake, a ring of dust and the structure
-// rumble at its anchor. There is no dedicated recording or announcer line
-// for any map event; the objective cues (objective-cues.js) reuse the alarm
-// and hit stingers and the definition's existing announcer cues.
+// rumble at its anchor. There is no recording or announcer line for any map
+// event; the hooks add procedural voices through `audio` (fieldCue,
+// airRaidSiren, floodRoar: audio/field-cues.js) and the objective cues
+// (objective-cues.js) reuse the alarm and hit stingers and the definition's
+// existing announcer cues.
 import { MAP_EVENT_DEFS, MAP_EVENT_KIND, decodeMapEvents, mapEventAnchor, mapEventDef } from '../../../shared/conquest-map-events.js';
 import { MAP_EVENT_FX } from './map-events/registry.js';
 
@@ -46,7 +48,7 @@ function hash01(n) {
 export class MapEventFx {
   /**
    * @param {object} options
-   * @param {object|null} options.audio        sfx facade (explosion, structureCreak, structureImpact)
+   * @param {object|null} options.audio        sfx facade (explosion, structureCreak/Impact, fieldCue, airRaidSiren, floodRoar)
    * @param {object|null} options.cameraShake  CameraShake bus
    * @param {() => object|null} options.getCamera
    * @param {object|null} options.fx           ParticleField
@@ -59,6 +61,8 @@ export class MapEventFx {
     this.audio = audio; this.cameraShake = cameraShake; this.getCamera = getCamera; this.fx = fx; this._scene = scene;
     this.tier = tier; this.selfTeam = null; this.reducedMotion = false;
     this.hooks = hooks ?? {}; this.defs = defs;
+    // One hook may serve several ids (both sluices, both depots): per-frame update and clear run it once.
+    this._unique = [...new Set(Object.values(this.hooks))];
     this.mapId = null;
     this.emitters = new Map();
     this.seen = new Set();
@@ -168,7 +172,7 @@ export class MapEventFx {
         this.end(id);
       }
     }
-    for (const hook of Object.values(this.hooks ?? {})) hook?.update?.(dt, this);
+    for (const hook of this._unique) hook?.update?.(dt, this);
   }
 
   /** The event `id` went quiet: its emitters (keys `<id>:...`) stop and its hook's `end` runs. */
@@ -180,7 +184,7 @@ export class MapEventFx {
   /** Match end, rematch, leave: every standing source goes, the hooks reset. */
   clear() {
     for (const key of [...this.emitters.keys()]) this.stopEmitter(key);
-    for (const hook of Object.values(this.hooks ?? {})) hook?.clear?.(this);
+    for (const hook of this._unique) hook?.clear?.(this);
     this.seen.clear();
     this.events = [];
     this._ev = null;

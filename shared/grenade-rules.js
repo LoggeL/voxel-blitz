@@ -1,5 +1,6 @@
 import { placeClaymore } from './claymore-rules.js';
 import { placeAtMine } from './at-mine-rules.js';
+import { raycastVoxels } from './raycast.js';
 import { RECON_GADGET_RULES, placeBeacon } from './recon-gadgets.js';
 import { molotovFireProfile } from './molotov-rules.js';
 import { smokeProfile } from './smoke-rules.js';
@@ -377,9 +378,25 @@ export function grenadeThrowProfile(value) {
 }
 
 /**
+ * The hand reaches further past the eye than a thin part of a shaped cell is
+ * thick: a throw released behind one is pulled back in front of it. Whole cells
+ * keep their release point.
+ */
+function releaseInFront(solidAt, eye, launch, radius) {
+  const d = [launch.x - eye[0], launch.y - eye[1], launch.z - eye[2]];
+  const length = Math.hypot(...d);
+  if (!(length > 0)) return;
+  const hit = raycastVoxels(solidAt, ...eye, ...d, length + radius);
+  if (!hit?.sub) return;
+  const keep = Math.max(0, hit.t - radius - 0.02) / length;
+  [launch.x, launch.y, launch.z] = eye.map((v, i) => v + d[i] * keep);
+}
+
+/**
  * Launch state for a throw: release point in front of the eye plus a velocity that
  * inherits part of the thrower's body velocity. `dir` is the unit look vector.
  * Returns plain numbers so both the server entity and client prediction can copy them.
+ * `solidAt` places the gadgets and keeps a release in front of thin shaped parts.
  */
 export function grenadeLaunch({ x, y, z, eyeY, vx = 0, vy = 0, vz = 0, dir, charge, type = 'frag', solidAt = null }) {
   if (type === 'limpet') return placeClaymore({ x, eyeY, z, dir }, solidAt);
@@ -388,7 +405,7 @@ export function grenadeLaunch({ x, y, z, eyeY, vx = 0, vy = 0, vz = 0, dir, char
   const profile = grenadeThrowProfile(charge);
   const d = dir || { x: 0, y: 0, z: -1 };
   const typeId = GRENADE_TYPES[type] ? type : 'frag';
-  return {
+  const launch = {
     type: typeId,
     charge: profile.charge,
     x: x + d.x * 0.48,
@@ -398,6 +415,8 @@ export function grenadeLaunch({ x, y, z, eyeY, vx = 0, vy = 0, vz = 0, dir, char
     vy: d.y * profile.speed + profile.lift + vy * 0.2,
     vz: d.z * profile.speed + vz * 0.35,
   };
+  if (solidAt) releaseInFront(solidAt, [x, eyeY, z], launch, GRENADE_TYPES[typeId].physics.radius);
+  return launch;
 }
 
 function physicsFor(grenade) {
@@ -435,9 +454,44 @@ function moveGrenadeAxis(grenade, axis, delta, isSolid, physics) {
 }
 
 /**
+ * Keep the grenade's underside on the smooth ground (an `isSolid` carrying
+ * .groundField) and bounce it along the slope's normal; on gentle ground it
+ * comes to rest like on a floor. A flank it ran into from beside (more than
+ * three radii under the surface) stops it like a wall. Returns true on contact.
+ */
+function bounceOnGround(grenade, field, physics, fromX, fromZ) {
+  const cx = Math.floor(grenade.x), cz = Math.floor(grenade.z), top = field.topY(cx, cz);
+  if (top < 0 || grenade.y < top + 1) return false;
+  const surface = field.surfaceY(grenade.x, grenade.z);
+  const lift = surface + physics.radius - grenade.y;
+  if (!(lift > 1e-6)) return false;
+  if (lift > 3 * physics.radius) {
+    grenade.x = fromX;
+    grenade.z = fromZ;
+    grenade.vx *= -physics.bounce * physics.wallDamping;
+    grenade.vz *= -physics.bounce * physics.wallDamping;
+    return true;
+  }
+  grenade.y = surface + physics.radius;
+  const n = field.normalAt(grenade.x, grenade.z);
+  const into = grenade.vx * n.x + grenade.vy * n.y + grenade.vz * n.z;
+  if (into < 0) {
+    const kick = (1 + physics.bounce) * into;
+    grenade.vx -= kick * n.x;
+    grenade.vy -= kick * n.y;
+    grenade.vz -= kick * n.z;
+    grenade.vx *= physics.floorFriction;
+    grenade.vz *= physics.floorFriction;
+    if (n.y >= 0.7 && Math.hypot(grenade.vx, grenade.vy, grenade.vz) < 0.65) grenade.vx = grenade.vy = grenade.vz = 0;
+  }
+  return true;
+}
+
+/**
  * Advance one grenade `{type?,x,y,z,vx,vy,vz}` by `dt` seconds against `isSolid(x,y,z)`
  * in world coordinates. Mutates and returns the grenade; `hitFloor` reports a floor
- * contact and `hitSolid` any contact at all (impact types read it).
+ * contact and `hitSolid` any contact at all (impact types read it). An `isSolid`
+ * that tests voxels and carries .groundField also bounces it off the smooth ground.
  */
 export function stepGrenade(grenade, dt, isSolid) {
   const duration = Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0;
@@ -449,9 +503,11 @@ export function stepGrenade(grenade, dt, isSolid) {
   const speed = Math.hypot(grenade.vx, grenade.vy, grenade.vz) + physics.gravity * duration;
   const count = Math.max(1, Math.ceil(Math.max(duration * 120, speed * duration / physics.radius)));
   const step = duration / count;
+  const field = isSolid.groundField?.() ?? null;
   for (let i = 0; i < count; i++) {
     grenade.vy -= physics.gravity * step;
     const falling = grenade.vy < 0;
+    const fromX = grenade.x, fromZ = grenade.z;
     const hitX = moveGrenadeAxis(grenade, 'x', grenade.vx * step, isSolid, physics);
     const hitZ = moveGrenadeAxis(grenade, 'z', grenade.vz * step, isSolid, physics);
     const hitY = moveGrenadeAxis(grenade, 'y', grenade.vy * step, isSolid, physics);
@@ -461,8 +517,9 @@ export function stepGrenade(grenade, dt, isSolid) {
       if (grenade.vy < 0.65) grenade.vy = 0;
       if (Math.hypot(grenade.vx, grenade.vz) < 0.15) grenade.vx = grenade.vz = 0;
     }
-    grenade.hitFloor ||= hitY && falling;
-    grenade.hitSolid ||= hitY || hitX || hitZ;
+    const onGround = field !== null && bounceOnGround(grenade, field, physics, fromX, fromZ);
+    grenade.hitFloor ||= (hitY || onGround) && falling;
+    grenade.hitSolid ||= hitY || hitX || hitZ || onGround;
     if (grenade.hitSolid && GRENADE_TYPES[grenade.type]?.impact) {
       grenade.vx = grenade.vy = grenade.vz = 0;
       break;

@@ -1,21 +1,15 @@
-// Engineer FPV drone (shared/fpv-rules.js): a 5-inch quad frame with the
-// shaped charge strapped under it, the camera pod on its nose and a team LED
-// on its tail (the recognition colour, unlit by the scene, so it reads at
-// night and against the sky). Authored at four times its size and meshed at
-// quarter scale (0.05 m voxels). The four props are blur discs that spin up
-// while it flies; the row's pitch and roll (fpvAttitude) tilt the whole frame.
+// Engineer FPV drone (shared/fpv-rules.js): a 5-inch quad frame with its flight
+// stack and strapped battery, the camera pod on its nose, a VTX antenna, the
+// shaped charge slung under it and a team LED on its tail (the recognition
+// colour, unlit by the scene, so it reads at night and against the sky). Meshed
+// in 1.25 cm voxels (finePart). The four props are blur discs that spin up while
+// it flies; the row's pitch and roll (fpvAttitude) tilt the whole frame. The
+// HUD icon is rendered from this model (tools/render-hud-icon.mjs).
 import * as THREE from '../../vendor/three.module.js';
-import { VoxelPart } from '../voxel-model/dsl.js';
 import { teamScheme } from '../voxel-model/material.js';
-import { blueprint, createKit, finishModel } from './common.js';
+import { blueprint, createKit, finePart, finishModel } from './common.js';
 
-const FINE = 0.25;
-const at = offset => offset.map(n => n / FINE);
-const fine = name => {
-  const part = new VoxelPart(name, { pivot: [0, 0, 0], grid: [0, 0, 0] });
-  part.userData.scale = FINE;
-  return part;
-};
+const V = 0.0125;
 /** Motor centres (real metres, forward -Z). */
 const MOTORS = Object.freeze([[-0.17, 0.13, -0.17], [0.17, 0.13, -0.17], [-0.17, 0.13, 0.17], [0.17, 0.13, 0.17]]);
 const PROP_RADIUS = 0.11;
@@ -26,35 +20,56 @@ const ledMaterial = team => {
   return ledMaterials.get(team);
 };
 
-function rod(part, a, b, material, thick = 0.025) {
-  const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / 0.02));
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps, p = a.map((n, k) => n + (b[k] - n) * t);
-    part.box(at(p.map(n => n - thick / 2)), at(p.map(n => n + thick / 2)), material);
-  }
-}
-
 function buildParts() {
-  const frame = fine('fpv-frame');
-  // Centre stack and the battery strapped on top (its strap in team drab).
-  frame.box(at([-0.05, 0.1, -0.08]), at([0.05, 0.15, 0.08]), 'gunmetal');
-  frame.box(at([-0.04, 0.15, -0.05]), at([0.04, 0.2, 0.07]), 'dark');
-  frame.box(at([-0.045, 0.165, 0]), at([0.045, 0.18, 0.02]), 'drab');
-  // Arms out to the motors and the motor bells.
-  for (const m of MOTORS) {
-    rod(frame, [0, 0.12, 0], m, 'dark');
-    frame.box(at([m[0] - 0.025, m[1] - 0.01, m[2] - 0.025]), at([m[0] + 0.025, m[1] + 0.035, m[2] + 0.025]), 'steel');
+  const frame = finePart('fpv-frame', V);
+  // Two carbon plates on standoffs with the flight stack between them.
+  frame.box([-0.05, 0.1, -0.09], [0.05, 0.1125, 0.1], 'dark');
+  frame.box([-0.05, 0.15, -0.08], [0.05, 0.1625, 0.1], 'gunmetal');
+  for (const x of [-0.04, 0.04]) for (const z of [-0.07, 0.08]) frame.box([x - 0.0125, 0.1125, z - 0.0125], [x + 0.0125, 0.15, z + 0.0125], 'brass');
+  frame.box([-0.025, 0.1125, -0.025], [0.025, 0.1375, 0.05], 'interior');
+  frame.box([0.025, 0.125, 0.0125], [0.0375, 0.1375, 0.025], 'screen');
+  // Arms out to the motor bells, with a rubber skid under each tip.
+  for (const [x, y, z] of MOTORS) {
+    frame.rod([x * 0.2, 0.10625, z * 0.2], [x, 0.10625, z], 0.017, 'dark');
+    frame.cyl([x, 0.10625, z], 0.032, 0.0125, 'y', 'dark');
+    frame.cyl([x, 0.13, z], 0.031, 0.035, 'y', 'gunmetal');
+    frame.cyl([x, 0.15625, z], 0.027, 0.0125, 'y', 'steel');
+    frame.cyl([x, 0.16875, z], 0.01, 0.0125, 'y', 'brass');
+    frame.box([x - 0.0125, 0.075, z - 0.0125], [x + 0.0125, 0.1, z + 0.0125], 'rubber');
   }
-  // Camera pod on the nose, the lens glass forward.
-  frame.box(at([-0.03, 0.11, -0.12]), at([0.03, 0.16, -0.07]), 'dark');
-  frame.box(at([-0.015, 0.125, -0.13]), at([0.015, 0.15, -0.12]), 'glass');
-  // The charge: an RPG warhead slung under the frame, nose forward.
-  const charge = fine('fpv-charge');
-  charge.cyl(at([0, 0.06, -0.02]), 0.04 / FINE, 0.2 / FINE, 'z', 'warhead');
-  charge.cyl(at([0, 0.06, -0.14]), 0.025 / FINE, 0.05 / FINE, 'z', 'warhead');
-  charge.box(at([-0.045, 0.08, 0.02]), at([0.045, 0.1, 0.04]), 'hazard');
-  charge.box(at([-0.045, 0.08, -0.08]), at([0.045, 0.1, -0.06]), 'hazard');
-  return { frame, charge };
+  // Battery on top: two team-coloured straps, a label and the power lead to the stack.
+  frame.box([-0.0375, 0.1625, -0.05], [0.0375, 0.2125, 0.075], 'rotor');
+  for (const z of [-0.025, 0.05]) {
+    frame.box([-0.05, 0.1625, z - 0.0125], [-0.0375, 0.225, z + 0.0125], 'drab');
+    frame.box([0.0375, 0.1625, z - 0.0125], [0.05, 0.225, z + 0.0125], 'drab');
+    frame.box([-0.05, 0.2125, z - 0.0125], [0.05, 0.225, z + 0.0125], 'drab');
+  }
+  frame.box([-0.025, 0.2125, 0.0], [0.025, 0.225, 0.025], 'hazard');
+  frame.rod([0.025, 0.1875, 0.08125], [0.03125, 0.15625, 0.09375], 0.00875, 'marking');
+  // Camera pod between side plates on the nose, the lens glass forward.
+  for (const x of [-0.04375, 0.04375]) frame.box([x - 0.00625, 0.1125, -0.13], [x + 0.00625, 0.175, -0.08], 'drab');
+  frame.box([-0.0375, 0.12, -0.125], [0.0375, 0.1625, -0.09], 'dark');
+  frame.cyl([0, 0.14375, -0.131], 0.022, 0.0125, 'z', 'steel');
+  frame.cyl([0, 0.14375, -0.1438], 0.0125, 0.0125, 'z', 'warhead');
+  // VTX antenna with its red cap, angled up off the tail.
+  frame.rod([0, 0.16, 0.095], [0, 0.245, 0.15], 0.01, 'dark');
+  frame.rod([0, 0.245, 0.15], [0, 0.26, 0.16], 0.0125, 'marking');
+
+  // The charge: an RPG warhead slung under the frame, nose forward, tied on with two bands.
+  const charge = finePart('fpv-charge', V);
+  const along = (z, radius, depth, material) => charge.cyl([0, 0.05, z], radius, depth, 'z', material);
+  along(-0.02, 0.045, 0.15, 'drab');
+  along(-0.10625, 0.036, 0.025, 'drab');
+  along(-0.13125, 0.027, 0.025, 'warhead');
+  along(-0.15625, 0.019, 0.025, 'warhead');
+  along(-0.18125, 0.011, 0.025, 'brass');
+  along(-0.0625, 0.047, 0.025, 'hazard');
+  along(0.08, 0.022, 0.05, 'gunmetal');
+  along(0.12, 0.015, 0.05, 'gunmetal');
+  charge.box([-0.045, 0.04375, 0.11], [0.045, 0.05625, 0.14], 'steel');
+  charge.box([-0.00625, 0.0125, 0.11], [0.00625, 0.0875, 0.14], 'steel');
+  for (const z of [-0.0375, 0.0375]) charge.box([-0.0125, 0.0875, z - 0.00625], [0.0125, 0.1, z + 0.00625], 'rubber');
+  return { frame: frame.part, charge: charge.part };
 }
 
 /** The FPV drone. Options: { team, material, glass, blur }. */
@@ -73,7 +88,7 @@ export function makeFpvModel(options = {}) {
   // Team LED: an unlit cube on the tail, so a drone overhead reads friend or foe.
   const led = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.03, 0.035), ledMaterial(team));
   led.name = 'fpv-led';
-  led.position.set(0, 0.2, 0.085);
+  led.position.set(0, 0.175, 0.105);
   led.userData.ownedGeometry = true;
   body.add(led);
   kit.extraMeshes.push(led);

@@ -26,6 +26,8 @@ import { generateWaterworldInto } from './flatmap-waterworld.js';
 import { generateBikiniBottomInto } from './flatmap-bikini-bottom.js';
 import { generateAshfallInto } from './flatmap-ashfall.js';
 import { createStateApi } from './state.js';
+import { shapeHasMaterial } from './voxel-shapes.js';
+import { deriveGroundField, groundRegions } from './ground-field.js';
 import { generateFoundryInto } from './terrain-foundry.js';
 
 export { MAP_IDS };
@@ -69,10 +71,16 @@ function buildPristineTemplate(id) {
 
   blocks.fill(BEDROCK, 0, SX * SZ);
   rebuildHeights(blocks, heights, dimensions);
+  // The shapes the generator set above the bedrock layer, shared by every state.
+  let shapes = null;
+  for (const [index, shape] of world.shapeEntries()) {
+    if (index >= SX * SZ && shapeHasMaterial(shape, blocks[index])) (shapes ??= new Map()).set(index, shape);
+  }
   return Object.freeze({
     blocks,
     heights,
     meta: createMapMetadata(id, world),
+    shapes,
   });
 }
 
@@ -103,6 +111,31 @@ export function setBlock(x, y, z, value) {
   return defaultWorld.setBlock(x, y, z, value);
 }
 
+/** The singleton's shaped cell (voxel-shapes.js) or null. */
+export function shapeAt(x, y, z) {
+  return defaultWorld.shapeAt(x, y, z);
+}
+
+export function setShape(x, y, z, shape, options) {
+  return defaultWorld.setShape(x, y, z, shape, options);
+}
+
+/** Block and shape in one change (live deltas). */
+export function setCell(x, y, z, value, shape) {
+  return defaultWorld.setCell(x, y, z, value, shape);
+}
+
+/** Calls visit(x, y, z, shape) for the singleton's shaped cells of the 16x16 column (cx, cz). */
+export function shapesIn(cx, cz, visit) {
+  defaultWorld.shapesIn(cx, cz, visit);
+}
+
+// The singleton getter carries its shapes, as every world's getBlock does.
+getBlock.shapeAt = shapeAt;
+getBlock.hasShapes = () => defaultWorld.hasShapes;
+getBlock.shapesIn = shapesIn;
+getBlock.groundField = () => defaultWorld.groundField();
+
 export function heightAt(x, z) {
   return defaultWorld.heightAt(x, z);
 }
@@ -118,29 +151,56 @@ export function serializeWorld() {
 }
 
 /**
- * The legacy singleton's live voxels and dimensions (read-only by contract):
- * lets the client copy the decoded arena without re-encoding it.
+ * The legacy singleton's live voxels, dimensions and shaped cells (read-only by
+ * contract): lets the client copy the decoded arena without re-encoding it.
  */
 export function worldBlocks() {
-  return { blocks: data, dimensions: defaultWorld.dimensions };
+  return { blocks: data, dimensions: defaultWorld.dimensions, shapes: defaultWorld.shapeMap };
 }
 
 /**
  * Install a map frame as the singleton world: V1/V2 bytes, or a V3 frame whose
  * template comes from the frame or from `resolveTemplate(fingerprint)` (the
  * client's map cache). `mapId` names the map whose airspace apron answers
- * out-of-map queries. Returns the V3 fingerprint, or null.
+ * out-of-map queries and whose smooth ground (ground-field.js) is derived from
+ * the template voxels. Returns the V3 fingerprint, or null.
  */
 export function deserializeWorld(buf, { resolveTemplate = null, mapId = null } = {}) {
-  const decoded = decodeMapFrame(buf, { resolveTemplate });
+  let ground = null;
+  const decoded = decodeMapFrame(buf, { resolveTemplate, onTemplate: groundRegions(mapId).length
+    ? (template, fingerprint) => { ground = decodedGroundField(mapId, template, fingerprint); } : null });
   const { dimensions } = decoded;
   data = decoded.blocks;
   heightMap = new Int16Array(dimensions.sx * dimensions.sz);
-  defaultWorld = createStateApi(data, heightMap, null, 'foundry', null, dimensions);
+  defaultWorld = createStateApi(data, heightMap, null, 'foundry', null, dimensions, null, null, decoded.shapes);
   // The singleton keeps its legacy id; `mapId` names the airspace beyond the map.
   if (mapId) defaultWorld.setAirspaceMap(mapId);
+  // Plain V1/V2 bytes carry no template: derive from the voxels as sent.
+  if (decoded.fingerprint === null && groundRegions(mapId).length) ground = decodedGroundField(mapId, decoded, null);
+  defaultWorld.setGroundTemplate(ground);
   defaultWorld.rebuildHeightMap();
   return decoded.fingerprint;
+}
+
+// Fields of decoded templates by fingerprint, so a rejoin does not derive again.
+const decodedGrounds = new Map();
+function decodedGroundField(mapId, { blocks, shapes, dimensions }, fingerprint) {
+  const key = fingerprint && `${mapId}:${fingerprint}`;
+  let field = key ? decodedGrounds.get(key) : undefined;
+  if (field === undefined) {
+    field = deriveGroundField(mapId, blocks, dimensions, { shapes });
+    if (key) {
+      decodedGrounds.set(key, field);
+      // Both battlefields stay; older server generations drop out.
+      if (decodedGrounds.size > 2) decodedGrounds.delete(decodedGrounds.keys().next().value);
+    }
+  }
+  return field;
+}
+
+/** The singleton's smooth ground (ground-field.js GroundField), or null. */
+export function groundField() {
+  return defaultWorld.groundField();
 }
 
 export function rebuildHeightMap() {
@@ -168,17 +228,19 @@ export function createMapState(id, serializedBytes) {
   let blocks;
   let heights;
   let pristine = null;
+  let liveShapes = null;
   if (serializedBytes === undefined) {
     blocks = template.blocks.slice();
     heights = template.heights.slice();
     pristine = template.blocks;
   } else {
     validateSerializedWorld(serializedBytes, dimensions);
-    blocks = deserializeBlocks(serializedBytes, dimensions).blocks;
+    ({ blocks, shapes: liveShapes } = deserializeBlocks(serializedBytes, dimensions));
     heights = new Int16Array(dimensions.sx * dimensions.sz);
     rebuildHeights(blocks, heights, dimensions);
   }
-  return createStateApi(blocks, heights, template.meta.spawns.fun, id, template.meta, dimensions, pristine);
+  return createStateApi(blocks, heights, template.meta.spawns.fun, id, template.meta, dimensions,
+    pristine, pristine ? template.shapes : null, liveShapes);
 }
 
 export function createWorldState(serializedBytes) {

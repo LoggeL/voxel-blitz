@@ -3,9 +3,15 @@
 // team, and builds the node hierarchy (pivots, anchors, instanced wheel sets).
 // Variants: 'intact', 'wreck' (break-away tags removed) and 'frag:<tag>'
 // (one tag only, recentred about its own centre for tumbling).
+// The vehicle geometry profile (geometry-profile.js) decides per type whether a part's round
+// primitives are meshed and whether its surface skin reaches the mesher; the cache keys on it, so
+// geometry of two profiles never mixes (`?vehgeo=0` reproduces today's mesh exactly).
 import * as THREE from '../../vendor/three.module.js';
 import { meshVoxelPart } from './mesher.js';
 import { addFrontFaces, createPaletteResolver, instancedVehicleMaterial } from './material.js';
+import { arraysToGeometry, mergeVehicleGeometries } from './round.js';
+import { vehicleGeometryProfile } from './geometry-profile.js';
+import { skinOverrideKey } from './skin.js';
 
 const geometryCache = new Map();
 const resolvers = new Map();
@@ -19,15 +25,28 @@ function resolverFor(type, team) {
   return resolve;
 }
 
+// Cache key of one part variant: the profile key, plus a tool-only skin override (skin.js) when set.
+function cacheKey(type, team, part, variant, profile = vehicleGeometryProfile(type)) {
+  const skinKey = skinOverrideKey();
+  return `${type}|${team}|${part.name}|${variant}|${profile.key}${skinKey ? `|skin:${skinKey}` : ''}`;
+}
+
 /**
  * Cached geometry pair { opaque, glass, triangles, center } for one part.
  * Geometries are shared: callers must never dispose them (userData.cached).
  */
 export function partGeometry(type, team, part, variant = 'intact') {
-  const key = `${type}|${team}|${part.name}|${variant}`;
+  const profile = vehicleGeometryProfile(type);
+  const key = cacheKey(type, team, part, variant, profile);
   let entry = geometryCache.get(key);
   if (entry) return entry;
   const resolve = resolverFor(type, team);
+  const skin = profile.skin && part.userData?.skin ? part.userData.skin : null;
+  if (profile.round && part.round?.size) {
+    entry = layeredGeometry(part, resolve, variant, { skin, segmentFactor: profile.segmentFactor });
+    geometryCache.set(key, entry);
+    return entry;
+  }
   let include = null, pivot = part.pivot;
   let center = null;
   if (variant === 'wreck') include = tag => !tag;
@@ -46,7 +65,7 @@ export function partGeometry(type, team, part, variant = 'intact') {
       pivot = center;
     }
   }
-  const meshed = meshVoxelPart(part, resolve, { include, pivot });
+  const meshed = meshVoxelPart(part, resolve, skin ? { include, pivot, skin } : { include, pivot });
   // Fine parts (wheels) are authored at 1/scale size and shrunk about their pivot.
   const scale = part.userData?.scale;
   for (const geometry of [meshed.opaque, meshed.glass]) {
@@ -57,6 +76,47 @@ export function partGeometry(type, team, part, variant = 'intact') {
   entry = Object.freeze({ ...meshed, center });
   geometryCache.set(key, entry);
   return entry;
+}
+
+/** Whether a variant is already built for the current profile (prebuild bookkeeping, tests). */
+export function isPartGeometryCached(type, team, part, variant = 'intact') {
+  return geometryCache.has(cacheKey(type, team, part, variant));
+}
+
+/**
+ * A part with round primitives: its voxels (scaled about the pivot when authored fine) and its
+ * round items mesh with the same tag filter and merge into one opaque (and one glass) geometry, so
+ * a part is still one draw call. Round items are authored in true metres (never scaled). A fragment
+ * variant recentres on the bounds of everything its tag owns, voxels and round items alike.
+ */
+function layeredGeometry(part, resolve, variant, { skin = null, segmentFactor = 1 } = {}) {
+  let include = null;
+  if (variant === 'wreck') include = tag => !tag;
+  else if (variant.startsWith('frag:')) { const tag = variant.slice(5); include = value => value === tag; }
+  const pivot = part.pivot;
+  const scale = part.userData?.scale || 1;
+  const voxels = meshVoxelPart(part, resolve, skin ? { include, pivot, skin } : { include, pivot });
+  const rounds = part.round.mesh(resolve, { include, pivot, segmentFactor });
+  const geometries = {
+    opaque: mergeVehicleGeometries([{ geometry: voxels.opaque, scale }, { geometry: rounds.opaque && arraysToGeometry(rounds.opaque), scale: 1 }]),
+    glass: mergeVehicleGeometries([{ geometry: voxels.glass, scale }, { geometry: rounds.glass && arraysToGeometry(rounds.glass), scale: 1 }]),
+  };
+  let center = null;
+  if (variant.startsWith('frag:')) {
+    const box = new THREE.Box3();
+    for (const geometry of [geometries.opaque, geometries.glass]) if (geometry) { geometry.computeBoundingBox(); box.union(geometry.boundingBox); }
+    if (!box.isEmpty()) {
+      const middle = box.getCenter(new THREE.Vector3());
+      for (const geometry of [geometries.opaque, geometries.glass]) geometry?.translate(-middle.x, -middle.y, -middle.z);
+      center = [pivot[0] + middle.x, pivot[1] + middle.y, pivot[2] + middle.z];
+    }
+  }
+  for (const geometry of [geometries.opaque, geometries.glass]) {
+    if (!geometry) continue;
+    geometry.computeBoundingBox(); geometry.computeBoundingSphere();
+    geometry.userData.cached = true;
+  }
+  return Object.freeze({ ...geometries, triangles: (geometries.opaque?.userData.triangles || 0) + (geometries.glass?.userData.triangles || 0), center });
 }
 
 /**

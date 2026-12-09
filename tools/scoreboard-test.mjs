@@ -1,7 +1,7 @@
 // Scoreboard layout contracts on a minimal DOM: TTT row order and rank cells
 // must not leak kills or unseen deaths, and co-op Bastion shows one squad.
 import assert from 'node:assert/strict';
-import { rankPlayers } from '../public/js/ui/mode-presentation.js';
+import { matchLeader, rankPlayers } from '../public/js/ui/mode-presentation.js';
 
 class Element {
   constructor(tag) {
@@ -34,6 +34,12 @@ try {
   ];
   assert.deepEqual(rankPlayers(players, 'ttt').map(p => p.id), ['a', 'b', 'c'], 'TTT sorts by name only');
   assert.deepEqual(rankPlayers(players, 'fun').map(p => p.id), ['b', 'a', 'c'], 'other modes still rank by kills');
+  // The touch header's leader follows the same ranking, and only exists in solo races.
+  assert.deepEqual(matchLeader(players, 'fun', 'b'), { self: true, name: 'Bo', score: '1' });
+  assert.equal(matchLeader(players, 'fun', 'a').self, false);
+  assert.equal(matchLeader(players, 'ttt', 'a'), null, 'TTT never names a leader');
+  assert.equal(matchLeader(players, 'tdm', 'a'), null);
+  assert.equal(matchLeader(players.map(p => ({ ...p, kills: 0 })), 'fun', 'a'), null, 'nobody leads before the first kill');
   const parent = new Element('div');
   const live = new Scoreboard();
   live.build(parent);
@@ -68,6 +74,16 @@ try {
     assert.doesNotMatch(board.body.textContent, /FIRST TO|BRAVO/, `${presentation} Bastion board shows no TDM framing`);
     assert.match(sections[0].children[0].textContent, /^SQUAD/);
   }
+  // Every live board prints one cell per column (co-op Bastion once offset its headers by a missing rank).
+  for (const mode of ['fun', 'duel', 'chaos', 'gungame', 'tdm', 'snd', 'bastion', 'titanfall', 'conquest', 'training', 'ttt']) {
+    const board = new Scoreboard();
+    board.build(new Element('div'));
+    board.update(squad, { mode, phase: 'live', scores: { alpha: 0, bravo: 0 }, corpses: [] }, 'h1');
+    const table = board.body.all(node => node.tag === 'table')[0];
+    const row = table.all(node => node.tag === 'tr' && node.dataset.pid)[0];
+    assert.equal(row.children.length, table.all(node => node.tag === 'th').length, `${mode} rows line up with their headers`);
+  }
+
   const tdm = new Scoreboard();
   tdm.build(new Element('div'));
   tdm.update([{ id: 'x', name: 'X', team: 'alpha' }], { mode: 'tdm', scores: { alpha: 3, bravo: 1 } }, 'x');

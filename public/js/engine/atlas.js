@@ -4,6 +4,7 @@
 // on every boot and fully testable headless without a canvas.
 
 import * as THREE from '../vendor/three.module.js';
+import { DETAIL_PX, MACRO_PX, paintDetailLayers, paintMacroNoise } from './terrain-detail.js';
 import {
   AIR, BEDROCK, GRASS, DIRT, STONE, SAND, WOOD, LEAVES,
   CONCRETE, METAL, ACCENT, PLANK, GLASS, PALE, RUST, BRICK,
@@ -21,7 +22,8 @@ import {
 } from '../../../shared/world/blocks.js';
 import {
   MEADOW, DRY_GRASS, FIELD_WHEAT, MUD, SCORCHED_EARTH, GRAVEL, PINE_NEEDLES, PINE_LEAVES,
-  BIRCH_LOG, WHITE_PLASTER, TERRACOTTA_ROOF, COBBLE_WALL, TIMBER, CORRUGATED_STEEL, SOOT_BRICK,
+  BIRCH_LOG, WHITE_PLASTER, TERRACOTTA_ROOF, COBBLE_WALL, TIMBER, CORRUGATED_STEEL, SOOT_BRICK, MOLTEN,
+  BAILEY_TURF, BAILEY_STRAW, BAILEY_EARTH, BAILEY_GRAVEL, GROUND, ROOFLIGHT,
 } from '../../../shared/world/blocks.js';
 
 export const ATLAS_SIZE = 256;
@@ -69,6 +71,21 @@ export const TILE = {
   // desert sand (SAND), cream cap-rock bands (DUST_SANDSTONE) and grey-green
   // sage scrub and palm fronds (LEAVES).
   REDROCK_STRATA: 115, REDROCK_SAND: 116, REDROCK_BAND: 117, REDROCK_SAGE: 118,
+  // Caldera: glowing crust, and its per-map STONE and CONCRETE remaps
+  // (STONE keeps hexagonal plates on top and vertical prisms on its sides).
+  MOLTEN: 119, BASALT: 120, ASH_PAVING: 121, BASALT_COLUMN: 122,
+  // Harbor: sun-bleached quay paving and the two extra quadrant sidings, then
+  // the quay's slab joints (along the low-x and/or low-z edge), resurfaced
+  // slabs, oil stains, worn lane paint and the pale roof soffit.
+  QUAY_PAVING: 123, OXIDE_SIDING: 124, MARINE_SIDING: 125,
+  QUAY_JOINT_X: 126, QUAY_JOINT_Z: 127, QUAY_JOINT_XZ: 128, QUAY_PATCH: 129,
+  QUAY_STAIN: 130, QUAY_LINE: 131, QUAY_SOFFIT: 132,
+  // Translucent roof lights: the weathered sheet, and daylight through it from below.
+  ROOFLIGHT: 133, ROOFLIGHT_GLOW: 134,
+  // Leith Waterworld's per-map remaps (150 up leaves room for other maps).
+  WW_STEEL: 150, WW_CLADDING: 151, WW_MOSAIC: 152, WW_DECK: 153, WW_CERAMIC: 154,
+  WW_SLIDE_BLUE: 155, WW_SLIDE_YELLOW: 156, WW_RENDER: 157, WW_GLASS: 158,
+  WW_PALM_BARK: 159, WW_PALM_TOP: 160, WW_PLANTER: 161, WW_KIOSK: 162, WW_MATS: 163, WW_COUNTER: 164,
 };
 
 /** Deterministic integer wobble -> 0..k-1. The atlas' only "randomness". */
@@ -81,6 +98,24 @@ const clamp255 = (v) => (v < 0 ? 0 : v > 255 ? 255 : v | 0);
 
 // ------------------------------------------------------------------ painters
 // Each painter is a pure (x, y) -> [r, g, b, a] over one 16px tile.
+
+// Joint and seam texels of the structured tiles. The painters draw from them and
+// the High/Ultra materials keep exactly these crisp and recessed.
+const brickJoint = (x, y) => (y & 3) === 3 || ((x + ((y >> 2) & 1) * 4) & 7) === 0;
+const sootBrickJoint = (x, y) => (y & 3) === 3 || ((x + ((y >> 2) & 1) * 4) & 7) === 0;
+const sandstoneJoint = (x, y) => (y & 7) === 7 || ((x + (y >> 3) * 8) & 15) === 0;
+const cobbleShift = (y) => grain(y >> 2, 0, 221, 4);
+const cobbleJoint = (x, y) => {
+  const shifted = x + cobbleShift(y);
+  return (y & 3) === 3 || shifted % 5 === 0 || (shifted + (y >> 2)) % 7 === 0;
+};
+const roofJoint = (x, y) => y % 4 === 3 || (x + (Math.floor(y / 4) % 2) * 8) % 16 === 0;
+const dustTileJoint = (x, y) => (x & 7) === 7 || (y & 7) === 7;
+const boardRowJoint = (x, y) => (y & 3) === 3;
+const boardColumnJoint = (x) => (x & 3) === 3;
+const sidingJoint = (x, y) => y % 8 === 7;
+const metalSeam = (x, y) => (x & 7) === 0 || (y & 7) === 0;
+const metalBolt = (x, y) => Math.abs((x & 7) - 6) <= 1 && Math.abs((y & 7) - 2) <= 1;
 
 function airDebug(x, y) {
   return (((x >> 2) + (y >> 2)) & 1) ? [34, 34, 38, 255] : [255, 0, 222, 255];
@@ -114,11 +149,11 @@ function mottle(x, y, salt) {
 function grassTop(x, y) {
   const m = mottle(x, y, 1);
   const g = grain(x, y, 2, 17) - 8;
-  let r = 78 + m * 10 + (g >> 1);
-  let gr = 140 + m * 14 + g;
-  let b = 47 + m * 6 + (g >> 2);
+  let r = 83 + m * 10 + (g >> 1);
+  let gr = 128 + m * 14 + g;
+  let b = 51 + m * 6 + (g >> 2);
   if (grain(x, y, 3, 29) < 2) { r *= 0.8; gr *= 0.84; b *= 0.78; }                 // damp shade
-  if (grain(x, y, 4, 23) < 2) { r = 118 + m * 8; gr = 184 + m * 8; b = 80; }        // blade flecks
+  if (grain(x, y, 4, 23) < 2) { r = 124 + m * 8; gr = 166 + m * 8; b = 80; }        // blade flecks
   return [clamp255(r), clamp255(gr), clamp255(b), 255];
 }
 
@@ -128,7 +163,7 @@ function dirtPix(x, y) {
   let r = 120 + m * 12 + g;
   let gr = 86 + m * 9 + (g * 0.7);
   let b = 58 + m * 6 + (g >> 1);
-  if (grain(x, y, 7, 37) < 2) { r = 146; gr = 134; b = 120; }  // pebbles
+  if (grain(x, y, 7, 37) < 2) { r = 134; gr = 109; b = 87; }   // pebbles, kept low: bright ones sparkle in motion
   return [clamp255(r), clamp255(gr), clamp255(b), 255];
 }
 
@@ -139,7 +174,7 @@ function grassSide(x, y) {
     const p = grassTop(x, y);
     return [p[0] * 0.92 | 0, p[1] * 0.94 | 0, p[2] * 0.9 | 0, 255];
   }
-  if (y < lip) return [60, 106, 42, 255];    // dark fringe underside
+  if (y < lip) return [63, 97, 43, 255];    // dark fringe underside
   return dirtPix(x, y);
 }
 
@@ -225,9 +260,9 @@ function metal(x, y) {
   const m = mottle(x, y, 26) * 4;
   let r = 106 + panel * 7 + m, g = 121 + panel * 8 + m, b = 138 + panel * 9 + m;
   const lx = x & 7, ly = y & 7;
-  if (lx === 0 || ly === 0) { r = 62; g = 72; b = 86; }          // cross seams
+  if (metalSeam(x, y)) { r = 62; g = 72; b = 86; }               // cross seams
   else if (lx === 1 || ly === 1) { r += 14; g += 14; b += 14; }  // seam catch-light
-  if (Math.abs(lx - 6) <= 1 && Math.abs(ly - 2) <= 1) {          // corner bolt per panel
+  if (metalBolt(x, y)) {                                         // corner bolt per panel
     if (Math.abs(lx - 6) === 1 || Math.abs(ly - 2) === 1) { r = 52; g = 60; b = 74; }
     else { r = 186; g = 198; b = 212; }
   }
@@ -252,7 +287,7 @@ function plank(x, y) {
   let r = 168 + tone * 4 - (board & 1) * 10;
   let g = 122 + tone * 3 - (board & 1) * 8;
   let b = 78 + tone * 2;
-  if ((y & 3) === 3) { r = 104; g = 72; b = 44; }                // board seam gap
+  if (boardRowJoint(x, y)) { r = 104; g = 72; b = 44; }          // board seam gap
   else {
     const fiber = tileNoise(x, y * 4 + board * 5, 4, 26) - 0.5;  // stretched grain
     r += fiber * 22 + grain(x, y, 27, 7) - 3;
@@ -365,8 +400,7 @@ function facadeBase(x, y) {
 function brick(x, y) {
   const course = (y >> 2) & 7;
   const headOff = (course & 1) * 4;                     // half-brick stagger per course
-  const mortar = (y & 3) === 3 || ((x + headOff) & 7) === 0;
-  if (mortar) {
+  if (brickJoint(x, y)) {
     const m = grain(x, y, 33, 9) - 4;
     return [clamp255(170 + m), clamp255(166 + m), clamp255(160 + m), 255];
   }
@@ -392,9 +426,90 @@ function asphalt(x, y) {
 }
 
 function roof(x, y) {
-  const seam = y % 4 === 3 || (x + (Math.floor(y / 4) % 2) * 8) % 16 === 0;
+  const seam = roofJoint(x, y);
   const n = seam ? -14 : grain(x, y, 42, 9) - 4 + mottle(x, y, 46) * 6;
   return [clamp255(91 + n), clamp255(74 + n), clamp255(62 + n), 255];
+}
+
+/**
+ * Harbor's quay: sun-bleached, salt-stained asphalt-concrete with fine
+ * aggregate, pale chippings and dark pores. Seamless, mid-grey, so soldiers
+ * stand out against it and the painted lane lines still read.
+ */
+function quayPaving(x, y) {
+  const n = grain(x, y, 301, 9) - 4 + mottle(x, y, 302) * 4;
+  const speck = grain(x, y, 303, 29);
+  const v = n + (speck === 0 ? 14 : speck === 1 ? -13 : 0);
+  return [clamp255(126 + v), clamp255(126 + v), clamp255(121 + v), 255];
+}
+
+/**
+ * Paving with an expansion joint: a dark sealed gap and a lit arris beside it.
+ * On top faces u runs along world +z and the last row lies on the low-x edge,
+ * so `alongX` (the edge at low x) is that row and `alongZ` is column 0.
+ */
+function quayJoint(x, y, alongX, alongZ) {
+  const c = quayPaving(x, y);
+  const gap = (alongX && y === 15) || (alongZ && x === 0);
+  const arris = (alongX && y === 14) || (alongZ && x === 1);
+  const d = gap ? -38 + grain(x, y, 304, 9) : arris ? 11 : 0;
+  return [clamp255(c[0] + d), clamp255(c[1] + d), clamp255(c[2] + d), 255];
+}
+
+/** A resurfaced slab: newer, finer and a step darker than the quay around it. */
+function quayPatch(x, y) {
+  const v = grain(x, y, 305, 7) - 3 + mottle(x, y, 306) * 3;
+  return [clamp255(110 + v), clamp255(111 + v), clamp255(109 + v), 255];
+}
+
+/** A soft-edged drip of old oil soaked into the paving. */
+function quayStain(x, y) {
+  const c = quayPaving(x, y);
+  const reach = Math.hypot((x - 7) * 1.1, y - 8) + (tileNoise(x, y, 4, 307) - 0.5) * 7;
+  const dark = Math.max(0, Math.min(1, (6.5 - reach) / 3)) * 30;
+  return [clamp255(c[0] - dark), clamp255(c[1] - dark), clamp255(c[2] - dark * 0.85), 255];
+}
+
+/** Weathered road paint on the quay: dulled, with a few chips down to the paving. */
+function quayLine(x, y) {
+  if (grain(x, y, 308, 47) === 0) return quayPaving(x, y);
+  const v = grain(x, y, 309, 7) - 3 + mottle(x, y, 310) * 5;
+  return [clamp255(178 + v), clamp255(177 + v), clamp255(167 + v), 255];
+}
+
+/**
+ * Underside of the sheet roofs: white-lined sheeting with shallow ribs. It only
+ * ever sees skylight and bounce, so it is pale enough not to read as a slab.
+ */
+function quaySoffit(x, y) {
+  const ridge = x & 3;
+  const v = (ridge === 0 ? -26 : ridge === 2 ? 10 : 0) + grain(x, y, 312, 7) - 3 + mottle(x, y, 313) * 4;
+  return [clamp255(222 + v), clamp255(224 + v), clamp255(217 + v), 255];
+}
+
+/**
+ * Translucent roof light from outside and on its edges: milky fibreglass sheet
+ * on the steel sheet's 4 px rib pitch, with dirt settled in the troughs.
+ */
+function rooflight(x, y) {
+  const ridge = x & 3;
+  const rib = ridge === 0 ? -34 : ridge === 2 ? 20 : 0;
+  const v = rib + grain(x, y, 315, 7) - 3 + mottle(x, y, 316) * 7;
+  const dirt = ridge === 0 && grain(x, y, 317, 5) === 0 ? -20 : 0;
+  return [clamp255(178 + v + dirt), clamp255(196 + v + dirt), clamp255(188 + v + dirt), 255];
+}
+
+/**
+ * The same sheet from below, glowing with the daylight behind it: soft ribs, one
+ * purlin showing through as a shadow and a faint sheet joint per metre.
+ */
+function rooflightGlow(x, y) {
+  const ridge = x & 3;
+  const rib = ridge === 0 ? -20 : ridge === 2 ? 10 : 0;
+  const purlin = y === 7 || y === 8 ? -34 : y === 6 || y === 9 ? -10 : 0;
+  const joint = y === 0 ? -26 : 0;
+  const v = rib + purlin + joint + grain(x, y, 318, 5) - 2 + mottle(x, y, 319) * 5;
+  return [clamp255(216 + v), clamp255(234 + v), clamp255(228 + v), 255];
 }
 
 // Dust II's Kasbah stone and sun-faded plaster have soft mineral variation.
@@ -411,9 +526,7 @@ function dustColor(base, shade) {
 }
 
 function dustSandstone(x, y) {
-  const course = y >> 3;
-  const jointX = (x + course * 8) & 15;
-  const joint = (y & 7) === 7 || jointX === 0;
+  const joint = sandstoneJoint(x, y);
   let shade = dustGrain(x, y, 51, 11) - 5;
   shade += dustGrain(x >> 2, y >> 1, 52, 7) - 3;
   if (joint) return dustColor([162, 139, 104], shade >> 1);
@@ -452,7 +565,7 @@ function dustTrim(x, y) {
 }
 
 function dustTile(x, y) {
-  const grout = (x & 7) === 7 || (y & 7) === 7;
+  const grout = dustTileJoint(x, y);
   const grain = dustGrain(x, y, 63, 7) - 3;
   if (grout) return dustColor([171, 175, 155], grain);
   const glaze = dustGrain(x >> 3, y >> 3, 64, 9) - 4;
@@ -703,6 +816,83 @@ function mcPortal(x, y) {
   return [r, g, b, 196];
 }
 
+// Caldera's volcanic ground. Plates are the cells of a few fixed seeds on a
+// wrapping tile; the seam is where the two nearest seeds are equally far.
+const PLATE_SEEDS = [[2, 2], [9, 1], [14, 6], [6, 7], [1, 11], [11, 11], [7, 14]];
+function plateAt(x, y) {
+  let first = Infinity, second = Infinity, id = 0;
+  PLATE_SEEDS.forEach(([sx, sy], i) => {
+    const dx = Math.min(Math.abs(x - sx), 16 - Math.abs(x - sx));
+    const dy = Math.min(Math.abs(y - sy), 16 - Math.abs(y - sy));
+    const d = Math.hypot(dx, dy);
+    if (d < first) { second = first; first = d; id = i; } else if (d < second) second = d;
+  });
+  return { seam: second - first, id };
+}
+
+/** Dark basalt seen from above: charcoal plates, black joints, grey vesicles. */
+function basalt(x, y) {
+  const { seam, id } = plateAt(x, y);
+  const g = (dustGrain(x, y, 201, 11) - 5) >> 1;
+  const v = seam < 0.7 ? 62 + g : 84 + (id % 3) * 4 + g + (dustGrain(x, y, 202, 29) < 2 ? 9 : 0);
+  return dustColor([v + 5, v, v - 1], 0);
+}
+
+/** Trodden ash paving: warm mid-grey grit, a step lighter than the basalt. */
+function ashPaving(x, y) {
+  const g = dustGrain(x, y, 203, 13) - 6;
+  const patch = dustGrain(x >> 2, y >> 2, 204, 9) - 4;
+  const grit = dustGrain(x, y, 205, 31) < 2 ? -22 : 0;
+  return dustColor([120, 108, 98], g + patch + grit);
+}
+
+/**
+ * Columnar basalt seen from the side: four weathered upright prisms, each
+ * lighter on its left arris and shaded towards its right. Joints run the full
+ * height, so stacked blocks read as tall columns; two prisms carry a fracture.
+ */
+const PRISMS = [
+  { x: 0, w: 5, tone: 116, crack: 11 }, { x: 5, w: 4, tone: 107, crack: null },
+  { x: 9, w: 5, tone: 112, crack: 4 }, { x: 14, w: 2, tone: 104, crack: null },
+];
+function basaltColumn(x, y) {
+  const prism = PRISMS.findLast((p) => x >= p.x);
+  const u = x - prism.x;
+  const g = dustGrain(x, y, 207, 15) - 7;
+  let v = prism.tone + g + (dustGrain(x >> 1, y >> 2, 208, 5) - 2) * 3;
+  if (u === 0) v = 78 + (g >> 1);
+  else if (u === 1) v += 7;
+  else if (u === prism.w - 1) v -= 7;
+  // A broken, one-pixel-jittered fracture rather than a ruled course line.
+  if (u && prism.crack !== null && y === prism.crack + (u > 2 ? 1 : 0)) v -= 22;
+  if (dustGrain(x, y, 212, 31) < 2) v += 12; // grey vesicles
+  return dustColor([v + 5, v, v - 3], 0);
+}
+
+/** Smooth value noise over a lattice that wraps with the tile, 0..1. */
+function lavaNoise(x, y, cells, salt) {
+  const k = TILE_PX / cells;
+  const x0 = Math.floor(x / k), y0 = Math.floor(y / k), fx = x / k - x0, fy = y / k - y0;
+  const at = (i, j) => dustGrain(i % cells, j % cells, salt, 1000) / 999;
+  const top = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * fx;
+  const bottom = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * fx;
+  return top + (bottom - top) * fy;
+}
+
+/** Heat levels (about the 30th, 50th and 84th percentile of the noise). */
+const MOLTEN_HEAT = Object.freeze({ rim: 0.43, melt: 0.49, hot: 0.62 });
+
+/** Lava: irregular dark cooled rafts floating in a hot orange melt. */
+function molten(x, y) {
+  const heat = lavaNoise(x, y, 4, 209) * 0.7 + lavaNoise(x, y, 8, 210) * 0.3;
+  const g = dustGrain(x, y, 206, 13) - 6;
+  // Kept deep: the terrain shader adds this colour again as HDR emission.
+  if (heat > MOLTEN_HEAT.hot) return dustColor([244, 142, 22], g);
+  if (heat > MOLTEN_HEAT.melt) return dustColor([214, 82, 8], g * 2);
+  if (heat > MOLTEN_HEAT.rim) return dustColor([138, 34, 6], g);
+  return dustColor([54, 24, 20], g);
+}
+
 /** Tile-id -> painter registry. Keys are TILE slot values. */
 // Leith Waterworld: glazed pool tiles, small white deck tiles, beige ceramic
 // floors and the glossy plastic flumes.
@@ -731,6 +921,76 @@ function poolPanel(x, y) {
 function slidePlastic(base, x, y, salt) {
   const highlight = y < 2 ? 34 : y === 2 ? 12 : y > 13 ? -26 : 0;
   return dustColor(base, highlight + dustGrain(x, y >> 2, salt, 5) - 2);
+}
+
+// Waterworld's own finishes: soft grout and low grain, so large walls, decks
+// and basins read as smooth surfaces rather than a grid of noisy cubes.
+const wwShade = (x, y, salt, range) => dustGrain(x, y, salt, range) - (range >> 1);
+/** White painted structural steel: a top catch-light and a soft underside. */
+function wwSteel(x, y) {
+  const light = y === 0 ? 14 : y === 15 ? -30 : y === 14 ? -14 : 0;
+  return dustColor([218, 226, 232], light + wwShade(x >> 2, y >> 2, 241, 3));
+}
+/** Powder-coated wall and roof panels, two courses per block. */
+function wwCladding(x, y) {
+  if (y === 7 || y === 15) return dustColor([190, 202, 208], wwShade(x >> 2, y, 242, 3));
+  const light = y === 0 || y === 8 ? 8 : 0;
+  return dustColor(x === 0 ? [205, 215, 220] : [214, 223, 227], light + wwShade(x >> 2, y >> 2, 243, 3));
+}
+/** Glass mosaic: four small tiles per metre in close blues. */
+function wwMosaic(x, y) {
+  if ((x & 3) === 3 || (y & 3) === 3) return dustColor([102, 174, 204], wwShade(x, y, 244, 3));
+  const tones = [[62, 150, 192], [68, 156, 196], [74, 162, 200], [80, 168, 204]];
+  return dustColor(tones[dustGrain(x >> 2, y >> 2, 245, 4)], (x & 3) === 0 || (y & 3) === 0 ? 5 : 0);
+}
+/** Pale non-slip deck tiles with a quiet joint. */
+function wwDeck(x, y) {
+  if ((x & 7) === 7 || (y & 7) === 7) return dustColor([194, 202, 200], wwShade(x, y, 246, 3));
+  return dustColor([216, 221, 217], wwShade(x >> 3, y >> 3, 247, 7) + wwShade(x >> 1, y >> 1, 248, 5));
+}
+/** Warm sand ceramic of the foyer and changing rooms. */
+function wwCeramic(x, y) {
+  if ((x & 7) === 7 || (y & 7) === 7) return dustColor([188, 176, 155], wwShade(x, y, 249, 3));
+  return dustColor([201, 190, 168], wwShade(x >> 3, y >> 3, 250, 7) + wwShade(x >> 1, y >> 1, 251, 3));
+}
+/** Moulded flume plastic: one even colour with a faint moulded rib. */
+const wwFlume = (base, salt) => (x, y) => dustColor(base, (y === 2 || y === 3 ? 12 : y === 15 ? -12 : 0) + wwShade(x >> 3, y >> 3, salt, 3));
+/** Warm painted render on the masonry walls. */
+function wwRender(x, y) {
+  return dustColor([222, 207, 180], wwShade(x >> 2, y >> 2, 252, 5) + wwShade(x, y, 253, 3));
+}
+/** Clear hall glazing: a faint pane with a thin glazing bar on two edges. */
+function wwGlass(x, y) {
+  if (x === 0 || y === 0) return [232, 244, 248, 190];
+  return [186, 226, 242, 62];
+}
+function wwPalmBark(x, y) {
+  const ring = (y + (dustGrain(x >> 2, y >> 2, 254, 2))) % 4;
+  return dustColor(ring === 3 ? [108, 78, 50] : ring === 0 ? [164, 124, 82] : [142, 104, 68], wwShade(x, y >> 1, 255, 9));
+}
+function wwPalmTop(x, y) {
+  const d = Math.hypot(x - 7.5, y - 7.5);
+  return dustColor((d | 0) % 3 === 0 ? [138, 104, 66] : [176, 140, 96], wwShade(x, y, 256, 7));
+}
+function wwPlanter(x, y) {
+  if (y < 3) return dustColor([206, 128, 90], y === 0 ? 14 : y === 2 ? -22 : 0);
+  return dustColor([184, 104, 72], wwShade(x >> 2, y >> 2, 257, 7));
+}
+function wwKiosk(x, y) {
+  return dustColor((x & 3) === 3 ? [150, 108, 68] : [198, 150, 98], wwShade(x >> 2, y >> 3, 258, 11));
+}
+/** A stack of foam float mats, one colour per layer. */
+function wwMats(x, y) {
+  if ((y & 3) === 3) return dustColor([60, 70, 82], 0);
+  const layers = [[34, 146, 208], [240, 184, 42], [222, 84, 66], [66, 170, 112]];
+  return dustColor(layers[y >> 2], (y & 3) === 0 ? 18 : wwShade(x >> 2, y, 259, 5));
+}
+
+/** The foyer reception counter: glossy white front, teal kick band. */
+function wwCounter(x, y) {
+  if (y < 2) return dustColor([244, 248, 247], y === 0 ? 6 : -4);
+  if (y > 11) return dustColor([24, 128, 150], y === 12 ? 22 : 0);
+  return dustColor(x === 0 ? [208, 222, 224] : [228, 236, 236], wwShade(x >> 2, y >> 2, 262, 3));
 }
 
 // Bikini Bottom: flat cartoon colours with few grain levels, like the
@@ -825,7 +1085,7 @@ function frontierSoil(x, y, salt) {
   const m = mottle(x, y, salt);
   const g = grain(x, y, salt + 1, 15) - 7;
   let r = 112 + m * 10 + g, gr = 84 + m * 8 + g * 0.7, b = 58 + m * 5 + (g >> 1);
-  if (grain(x, y, salt + 2, 41) < 2) { r = 138; gr = 124; b = 104; }      // pebbles
+  if (grain(x, y, salt + 2, 41) < 2) { r = 125; gr = 104; b = 82; }       // pebbles, low contrast
   return [clamp255(r), clamp255(gr), clamp255(b), 255];
 }
 
@@ -1021,9 +1281,8 @@ function terracottaRoof(x, y) {
 /** Dry-laid field stone: irregular grey cobbles with dark joints. */
 function cobbleWall(x, y) {
   const course = y >> 2;
-  const shift = grain(course, 0, 221, 4);
-  const jx = (x + shift) % 5 === 0 || (x + shift + course) % 7 === 0;
-  if ((y & 3) === 3 || jx) return dustColor([70, 68, 64], grain(x, y, 222, 7) - 3);
+  const shift = cobbleShift(y);
+  if (cobbleJoint(x, y)) return dustColor([70, 68, 64], grain(x, y, 222, 7) - 3);
   const stoneTone = grain((x + shift) >> 2, course, 223, 5) * 9;
   const base = grain((x + shift) >> 2, course, 224, 3) === 0 ? [150, 138, 118] : [132, 132, 128];
   return dustColor(base, stoneTone - 18 + grain(x, y, 225, 9) - 4 + ((y & 3) === 0 ? 10 : 0));
@@ -1034,7 +1293,7 @@ function timber(x, y) {
   const board = x >> 2;
   const tone = grain(board, 0, 227, 7) * 5;
   let r = 120 + tone, gr = 84 + tone * 0.8, b = 52 + tone * 0.4;
-  if ((x & 3) === 3) { r = 64; gr = 44; b = 28; }                              // board seam
+  if (boardColumnJoint(x)) { r = 64; gr = 44; b = 28; }                        // board seam
   else { const fiber = tileNoise(x * 4 + board, y, 4, 228) - 0.5; r += fiber * 26; gr += fiber * 18; }
   if ((x & 3) === 1 && (y === 2 || y === 13)) { r = 72; gr = 74; b = 78; }      // spikes
   return [clamp255(r), clamp255(gr), clamp255(b), 255];
@@ -1056,7 +1315,7 @@ function corrugatedSteel(x, y) {
 function sootBrick(x, y) {
   const row = y >> 2;
   const offset = (row & 1) * 4;
-  if ((y & 3) === 3 || ((x + offset) & 7) === 0) return dustColor([46, 40, 38], grain(x, y, 233, 5) - 2);
+  if (sootBrickJoint(x, y)) return dustColor([46, 40, 38], grain(x, y, 233, 5) - 2);
   const brickTone = grain((x + offset) >> 3, row, 234, 5) * 6;
   const soot = tileNoise(x, y, 8, 235) * 46;
   return dustColor([132 - soot, 70 - soot * 0.5, 54 - soot * 0.4], brickTone - 12 + grain(x, y, 236, 7) - 3);
@@ -1082,6 +1341,18 @@ export const TILE_PAINTERS = Object.freeze({
   [TILE.BRICK]: brick,
   [TILE.YELLOW_SIDING]: (x,y) => siding([226,190,87],x,y),
   [TILE.TEAL_SIDING]: (x,y) => siding([93,177,156],x,y),
+  [TILE.QUAY_PAVING]: quayPaving,
+  [TILE.QUAY_JOINT_X]: (x,y) => quayJoint(x, y, true, false),
+  [TILE.QUAY_JOINT_Z]: (x,y) => quayJoint(x, y, false, true),
+  [TILE.QUAY_JOINT_XZ]: (x,y) => quayJoint(x, y, true, true),
+  [TILE.QUAY_PATCH]: quayPatch,
+  [TILE.QUAY_STAIN]: quayStain,
+  [TILE.QUAY_LINE]: quayLine,
+  [TILE.QUAY_SOFFIT]: quaySoffit,
+  [TILE.ROOFLIGHT]: rooflight,
+  [TILE.ROOFLIGHT_GLOW]: rooflightGlow,
+  [TILE.OXIDE_SIDING]: (x,y) => siding([180,82,62],x,y),
+  [TILE.MARINE_SIDING]: (x,y) => siding([76,122,184],x,y),
   [TILE.ASPHALT]: asphalt,
   [TILE.ROOF]: roof,
   [TILE.BUS_YELLOW]: (x,y) => siding([242,177,38],x,y),
@@ -1182,6 +1453,25 @@ export const TILE_PAINTERS = Object.freeze({
   [TILE.TIMBER]: timber,
   [TILE.CORRUGATED_STEEL]: corrugatedSteel,
   [TILE.SOOT_BRICK]: sootBrick,
+  [TILE.MOLTEN]: molten,
+  [TILE.BASALT]: basalt,
+  [TILE.ASH_PAVING]: ashPaving,
+  [TILE.BASALT_COLUMN]: basaltColumn,
+  [TILE.WW_STEEL]: wwSteel,
+  [TILE.WW_CLADDING]: wwCladding,
+  [TILE.WW_MOSAIC]: wwMosaic,
+  [TILE.WW_DECK]: wwDeck,
+  [TILE.WW_CERAMIC]: wwCeramic,
+  [TILE.WW_SLIDE_BLUE]: wwFlume([30, 148, 224], 260),
+  [TILE.WW_SLIDE_YELLOW]: wwFlume([248, 194, 36], 261),
+  [TILE.WW_RENDER]: wwRender,
+  [TILE.WW_GLASS]: wwGlass,
+  [TILE.WW_PALM_BARK]: wwPalmBark,
+  [TILE.WW_PALM_TOP]: wwPalmTop,
+  [TILE.WW_PLANTER]: wwPlanter,
+  [TILE.WW_KIOSK]: wwKiosk,
+  [TILE.WW_MATS]: wwMats,
+  [TILE.WW_COUNTER]: wwCounter,
 });
 
 // ------------------------------------------------------------- face mapping
@@ -1286,6 +1576,13 @@ export const DEFAULT_BLOCK_TILES = Object.freeze({
   [TIMBER]: { top: TILE.WOOD_RINGS, bottom: TILE.WOOD_RINGS, side: TILE.TIMBER },
   [CORRUGATED_STEEL]: { all: TILE.CORRUGATED_STEEL },
   [SOOT_BRICK]: { all: TILE.SOOT_BRICK },
+  [MOLTEN]: { all: TILE.MOLTEN },
+  // Citadel's ward ground reuses the natural tiles (see blocks.js).
+  [BAILEY_TURF]: { top: TILE.MEADOW_TOP, bottom: TILE.DIRT, side: TILE.MEADOW_SIDE },
+  [BAILEY_STRAW]: { top: TILE.DRY_GRASS_TOP, bottom: TILE.DIRT, side: TILE.DRY_GRASS_SIDE },
+  [BAILEY_EARTH]: { all: TILE.DIRT },
+  [BAILEY_GRAVEL]: { all: TILE.GRAVEL },
+  [ROOFLIGHT]: { top: TILE.ROOFLIGHT, bottom: TILE.ROOFLIGHT_GLOW, side: TILE.ROOFLIGHT },
   ...MC_BLOCK_TILES,
   // Ghost blocks look exactly like the material they imitate.
   ...Object.fromEntries(Object.entries(MC_GHOST_SOLID).map(([ghost, solid]) => [ghost, MC_BLOCK_TILES[solid]])),
@@ -1304,16 +1601,61 @@ export function faceTile(blockId, face) {
 }
 
 /**
+ * Harbor's quadrant landmark colours, [north-west, north-east, south-west,
+ * south-east]: every painted siding (halls, containers, quay wall) takes its
+ * quadrant's colour. The central gantry yard keeps its authored paint.
+ */
+const HARBOR_QUADRANTS = Object.freeze([TILE.TEAL_SIDING, TILE.YELLOW_SIDING, TILE.OXIDE_SIDING, TILE.MARINE_SIDING]);
+/** Quay slabs are this many blocks square, jointed on their low-x and low-z edges. */
+const QUAY_SLAB = 4;
+const QUAY_JOINTS = Object.freeze([null, TILE.QUAY_JOINT_X, TILE.QUAY_JOINT_Z, TILE.QUAY_JOINT_XZ]);
+/** Fixed position hash: the same slabs are patched and stained on every client. */
+const quayHash = (x, z, salt) => grain(x, z, salt, 1000);
+
+/**
+ * Harbor's looks that depend on place and face (blocks stay what they are):
+ * quadrant sidings, a slabbed quay with patches and stains, worn lane paint
+ * on the floor and pale undersides on the roofs.
+ */
+function harborSurface(tile, x, z, { sx, sz }, face, y) {
+  if (tile === TILE.TEAL_SIDING || tile === TILE.YELLOW_SIDING) {
+    if (Math.abs(x + 0.5 - sx / 2) < 14 && Math.abs(z + 0.5 - sz / 2) < 8) return tile;
+    return HARBOR_QUADRANTS[(x < sx / 2 ? 0 : 1) + (z < sz / 2 ? 0 : 2)];
+  }
+  if (tile === TILE.CORRUGATED_STEEL) return face === 3 ? TILE.QUAY_SOFFIT : tile;
+  if (face !== 2) return tile;
+  if (tile === TILE.PALE) return y === GROUND ? TILE.QUAY_LINE : tile;
+  if (tile !== TILE.QUAY_PAVING) return tile;
+  const joint = (x % QUAY_SLAB === 0 ? 1 : 0) + (z % QUAY_SLAB === 0 ? 2 : 0);
+  if (joint) return QUAY_JOINTS[joint];
+  if (quayHash(Math.floor(x / QUAY_SLAB), Math.floor(z / QUAY_SLAB), 314) < 110) return TILE.QUAY_PATCH;
+  return quayHash(x, z, 315) < 22 ? TILE.QUAY_STAIN : tile;
+}
+
+/**
  * Per-map surface treatment, applied by the chunk mesher on top of faceTile:
  * `remap` swaps whole tiles (for example the near-black BEDROCK streets of
  * Reactor and Causeway), `boundary` opts the map into boundary skins on its
- * tall perimeter shell. Maps without an entry render the default tiles.
+ * tall perimeter shell, `zone` re-skins a tile by where it stands. Maps
+ * without an entry render the default tiles.
  */
 export const MAP_SURFACES = Object.freeze({
   reactor: Object.freeze({ remap: Object.freeze({ [TILE.BEDROCK]: TILE.ARMOR_CONCRETE }), boundary: true, pilasterEvery: 8 }),
   causeway: Object.freeze({ remap: Object.freeze({ [TILE.BEDROCK]: TILE.ARMOR_CONCRETE }), boundary: true, pilasterEvery: 8 }),
   killhouse: Object.freeze({ remap: null, boundary: true, pilasterEvery: 0 }),
-  caldera: Object.freeze({ remap: null, boundary: true, pilasterEvery: 0 }),
+  // Pale slabbed quay and galvanised sheet roofs instead of near-black asphalt
+  // and brown slabs, plus one siding colour per quadrant (looks only).
+  harbor: Object.freeze({
+    remap: Object.freeze({ [TILE.ASPHALT]: TILE.QUAY_PAVING, [TILE.ROOF]: TILE.CORRUGATED_STEEL }),
+    zone: harborSurface, boundary: false, pilasterEvery: 0,
+  }),
+  // Volcanic ground: STONE reads as columnar basalt and CONCRETE as trodden
+  // ash, on the floor, structures and lava-cut boundary alike (looks only).
+  // `sides` re-skins vertical faces after the remap.
+  caldera: Object.freeze({
+    remap: Object.freeze({ [TILE.STONE]: TILE.BASALT, [TILE.CONCRETE]: TILE.ASH_PAVING }),
+    sides: Object.freeze({ [TILE.BASALT]: TILE.BASALT_COLUMN }), boundary: true, pilasterEvery: 0,
+  }),
   // The METAL shell (parapet and the cells behind wall kelp) reads as reef
   // rock; GLASS drops the global streaked pane for a clean one. Safe while the
   // map authors no METAL inside the reef (tools/bikini-bottom-test.mjs).
@@ -1326,6 +1668,20 @@ export const MAP_SURFACES = Object.freeze({
   // The open perimeter is mountains, never a tall shell, so no boundary skin.
   frontier: Object.freeze({
     remap: Object.freeze({ [TILE.GRASS_TOP]: TILE.MEADOW_TOP, [TILE.GRASS_SIDE]: TILE.MEADOW_SIDE, [TILE.LEAVES]: TILE.FRONTIER_LEAVES }),
+    boundary: false, pilasterEvery: 0,
+  }),
+  // Leith Waterworld: white hall steel, powder-coated cladding, warm render,
+  // glass mosaic basins, pale deck tiles, smooth flume plastic, clear glazing
+  // and the reception counter (PALE). The wood, brick, plank and accent blocks
+  // only occur in its cover pieces (shared/world/waterworld-dressing.js).
+  waterworld: Object.freeze({
+    remap: Object.freeze({
+      [TILE.METAL]: TILE.WW_STEEL, [TILE.POOL_PANEL]: TILE.WW_CLADDING, [TILE.CONCRETE]: TILE.WW_RENDER,
+      [TILE.POOL_TILE_BLUE]: TILE.WW_MOSAIC, [TILE.POOL_TILE_WHITE]: TILE.WW_DECK, [TILE.POOL_FLOOR]: TILE.WW_CERAMIC,
+      [TILE.SLIDE_BLUE]: TILE.WW_SLIDE_BLUE, [TILE.SLIDE_YELLOW]: TILE.WW_SLIDE_YELLOW, [TILE.GLASS]: TILE.WW_GLASS,
+      [TILE.WOOD_BARK]: TILE.WW_PALM_BARK, [TILE.WOOD_RINGS]: TILE.WW_PALM_TOP, [TILE.BRICK]: TILE.WW_PLANTER,
+      [TILE.PLANK]: TILE.WW_KIOSK, [TILE.ACCENT]: TILE.WW_MATS, [TILE.PALE]: TILE.WW_COUNTER,
+    }),
     boundary: false, pilasterEvery: 0,
   }),
   // Redrock Canyon's desert palette: the canyon walls, mesas and slickrock
@@ -1396,9 +1752,13 @@ const NO_RING_DARKEN = new Set([
   TILE.MEADOW_TOP, TILE.MEADOW_SIDE, TILE.DRY_GRASS_TOP, TILE.DRY_GRASS_SIDE, TILE.FIELD_WHEAT_TOP,
   TILE.FIELD_WHEAT_SIDE, TILE.MUD, TILE.SCORCHED_EARTH, TILE.GRAVEL, TILE.PINE_NEEDLES, TILE.PINE_LEAVES,
   TILE.BIRCH_LOG_SIDE, TILE.BIRCH_LOG_TOP, TILE.WHITE_PLASTER, TILE.TERRACOTTA_ROOF, TILE.COBBLE_WALL,
-  TILE.TIMBER, TILE.CORRUGATED_STEEL, TILE.SOOT_BRICK,
+  TILE.TIMBER, TILE.CORRUGATED_STEEL, TILE.SOOT_BRICK, TILE.MOLTEN, TILE.BASALT, TILE.ASH_PAVING, TILE.BASALT_COLUMN,
+  TILE.QUAY_PAVING, TILE.QUAY_JOINT_X, TILE.QUAY_JOINT_Z, TILE.QUAY_JOINT_XZ, TILE.QUAY_PATCH,
+  TILE.QUAY_STAIN, TILE.QUAY_LINE, TILE.QUAY_SOFFIT, TILE.ROOFLIGHT, TILE.ROOFLIGHT_GLOW,
   // Redrock's strata, sand, cap rock and sage are natural surfaces too.
   TILE.REDROCK_STRATA, TILE.REDROCK_SAND, TILE.REDROCK_BAND, TILE.REDROCK_SAGE,
+  // Waterworld's finishes carry their own joints, or none at all.
+  ...Object.entries(TILE).filter(([name]) => name.startsWith('WW_')).map(([, slot]) => slot),
   ...Object.entries(TILE).filter(([name]) => name.startsWith('MC_')).map(([, slot]) => slot),
 ]);
 const RING_DARKEN = 0.9;
@@ -1409,10 +1769,49 @@ const RING_DARKEN = 0.9;
 const SOFT_RING = new Map([[TILE.CONCRETE, 0.95], [TILE.PALE, 0.95], [TILE.STONE, 0.94], [TILE.ARMOR_CONCRETE, 0.95],
   [TILE.BB_ROCK, 0.96], [TILE.BB_CORAL, 0.96]]);
 
+const ringOf = (tile) => (NO_RING_DARKEN.has(tile) ? 1 : SOFT_RING.get(tile) ?? RING_DARKEN);
+
+const JOINTS = new Map([
+  [TILE.BRICK, brickJoint], [TILE.SOOT_BRICK, sootBrickJoint], [TILE.DUST_SANDSTONE, sandstoneJoint],
+  [TILE.COBBLE_WALL, cobbleJoint], [TILE.ROOF, roofJoint], [TILE.TERRACOTTA_ROOF, boardRowJoint],
+  [TILE.DUST_TILE, dustTileJoint], [TILE.PLANK, boardRowJoint], [TILE.TIMBER, boardColumnJoint],
+  // Only the iron bands: with the shallow column seams recessed too, doors and
+  // palm trunks turn into a grid of puffed squares.
+  [TILE.DUST_WOOD, (x, y) => y === 4 || y === 11],
+  [TILE.BARRICADE, boardRowJoint],
+  [TILE.YELLOW_SIDING, sidingJoint], [TILE.TEAL_SIDING, sidingJoint], [TILE.BUS_YELLOW, sidingJoint], [TILE.TRUCK_RED, sidingJoint],
+  [TILE.METAL, metalSeam], [TILE.RUST, (x, y) => y === 15], [TILE.FIELD_WHEAT_TOP, (x) => (x & 3) === 0],
+  [TILE.FACADE_PANEL, (x) => (x & 7) === 0], [TILE.FACADE_PILLAR, (x) => (x & 7) === 0],
+  [TILE.FACADE_JOINT, (x, y) => (x & 7) === 0 || y === 15], [TILE.FACADE_BASE, (x, y) => y === 9 || (y < 9 && (x & 7) === 0)],
+]);
+/** Texels raised above their surroundings: bolt heads and crate slats. */
+const RAISED = new Map([
+  [TILE.METAL, metalBolt],
+  [TILE.DUST_CRATE, (x, y) => x === 2 || x === 13 || y === 2 || y === 13],
+]);
+
+/**
+ * Structure bits per texel for terrain-detail.js: 1 joint, 2 block-edge ring,
+ * 4 raised; null for tiles that are one continuous surface.
+ */
+export function tileStructure(tile) {
+  const joint = JOINTS.get(tile), raised = RAISED.get(tile), ring = ringOf(tile) < 1;
+  if (!joint && !raised && !ring) return null;
+  const bits = new Uint8Array(TILE_PX * TILE_PX);
+  for (let y = 0; y < TILE_PX; y++) {
+    for (let x = 0; x < TILE_PX; x++) {
+      const edge = x === 0 || y === 0 || x === TILE_PX - 1 || y === TILE_PX - 1;
+      const up = raised?.(x, y);
+      bits[y * TILE_PX + x] = (joint?.(x, y) && !up ? 1 : 0) | (ring && edge ? 2 : 0) | (up ? 4 : 0);
+    }
+  }
+  return bits;
+}
+
 /** Paint one tile, ring darkening included, through write(px, py, rgba). */
 function paintTile(tile, write) {
   const paint = TILE_PAINTERS[tile];
-  const ring = NO_RING_DARKEN.has(tile) ? 1 : SOFT_RING.get(tile) ?? RING_DARKEN;
+  const ring = ringOf(tile);
   for (let py = 0; py < TILE_PX; py++) {
     for (let px = 0; px < TILE_PX; px++) {
       const c = paint(px, py);
@@ -1421,6 +1820,19 @@ function paintTile(tile, write) {
       } else write(px, py, c);
     }
   }
+}
+
+const tileColors = new Map();
+
+/** Mean opaque colour of one tile (sRGB 0xRRGGBB), so debris matches its block; null without one. */
+export function tileColor(tile) {
+  if (tileColors.has(tile)) return tileColors.get(tile);
+  let r = 0, g = 0, b = 0, n = 0;
+  if (TILE_PAINTERS[tile]) paintTile(tile, (px, py, c) => { if (c[3] > 0) { r += c[0]; g += c[1]; b += c[2]; n++; } });
+  const mean = sum => Math.max(0, Math.min(255, Math.round(sum / n)));
+  const color = n ? (mean(r) << 16) | (mean(g) << 8) | mean(b) : null;
+  tileColors.set(tile, color);
+  return color;
 }
 
 function paintSheet(data) {
@@ -1485,8 +1897,8 @@ export function paintTerrainNormals(albedo, strength = 1.0) {
   return data;
 }
 
-function arrayTexture(data, colorSpace, anisotropy) {
-  const texture = new THREE.DataArrayTexture(data, TILE_PX, TILE_PX, TERRAIN_LAYERS);
+function arrayTexture(data, colorSpace, anisotropy, size = TILE_PX) {
+  const texture = new THREE.DataArrayTexture(data, size, size, TERRAIN_LAYERS);
   texture.format = THREE.RGBAFormat;
   texture.type = THREE.UnsignedByteType;
   texture.magFilter = THREE.NearestFilter;
@@ -1504,8 +1916,11 @@ function arrayTexture(data, colorSpace, anisotropy) {
  * Terrain texture arrays: every tile is its own layer, so mip levels never
  * bleed across neighbouring tiles and anisotropic filtering stays clean at
  * grazing angles. The 2D sheet remains for fluids, debris and detail props.
+ * `detail` (High/Ultra) re-synthesises each layer at DETAIL_PX with per-material
+ * relief and gloss, plus the world-space macro variation sheet.
  */
-export function buildTerrainTextures({ anisotropy = 4, normals = false } = {}) {
+export function buildTerrainTextures({ anisotropy = 4, normals = false, detail = false } = {}) {
+  if (detail && normals) return buildDetailTextures(anisotropy);
   const albedo = paintTerrainLayers();
   const map = arrayTexture(albedo, THREE.SRGBColorSpace, anisotropy);
   map.name = 'terrain-albedo';
@@ -1515,14 +1930,37 @@ export function buildTerrainTextures({ anisotropy = 4, normals = false } = {}) {
     normalMap.magFilter = THREE.LinearFilter;
     normalMap.minFilter = THREE.LinearMipmapLinearFilter;
   }
-  return { map, normalMap };
+  return { map, normalMap, macroMap: null };
+}
+
+function buildDetailTextures(anisotropy) {
+  const names = [];
+  for (const [name, slot] of Object.entries(TILE)) names[slot] = name;
+  const base = paintTerrainLayers();
+  const { albedo, surface } = paintDetailLayers(base, TILE_PX, names, tileStructure, paintTerrainNormals(base));
+  const map = arrayTexture(albedo, THREE.SRGBColorSpace, anisotropy, DETAIL_PX);
+  const normalMap = arrayTexture(surface, THREE.NoColorSpace, anisotropy, DETAIL_PX);
+  map.name = 'terrain-albedo';
+  normalMap.name = 'terrain-normals';
+  for (const texture of [map, normalMap]) {
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+  }
+  const macroMap = new THREE.DataTexture(paintMacroNoise(), MACRO_PX, MACRO_PX);
+  macroMap.name = 'terrain-macro';
+  macroMap.wrapS = macroMap.wrapT = THREE.RepeatWrapping;
+  macroMap.magFilter = THREE.LinearFilter;
+  macroMap.minFilter = THREE.LinearMipmapLinearFilter;
+  macroMap.generateMipmaps = true;
+  macroMap.needsUpdate = true;
+  return { map, normalMap, macroMap };
 }
 
 /**
  * Paint every tile into a fresh canvas, wrap it in a THREE.CanvasTexture and
  * hand back the accessor surface the mesher/renderer needs.
  */
-export function buildAtlas({ anisotropy = 4, normals = false } = {}) {
+export function buildAtlas({ anisotropy = 4, normals = false, detail = false } = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = ATLAS_SIZE;
   canvas.height = ATLAS_SIZE;
@@ -1546,7 +1984,7 @@ export function buildAtlas({ anisotropy = 4, normals = false } = {}) {
     texture() { return tex; },
     /** Lazily built texture arrays for the chunk mesher's terrain material. */
     terrainTextures() {
-      terrain ??= buildTerrainTextures({ anisotropy, normals });
+      terrain ??= buildTerrainTextures({ anisotropy, normals, detail });
       return terrain;
     },
     dispose() {
@@ -1555,6 +1993,7 @@ export function buildAtlas({ anisotropy = 4, normals = false } = {}) {
       tex.dispose();
       terrain?.map.dispose();
       terrain?.normalMap?.dispose();
+      terrain?.macroMap?.dispose();
     },
     tileRect,
     faceTile,

@@ -4,6 +4,8 @@
 // A mark follows the crater its own blast digs for a moment, then hides as
 // soon as the block that carries it is destroyed or built over.
 import * as THREE from '../vendor/three.module.js';
+import { flatTop } from '../engine/shape-mesh.js';
+import { GROUND_COLUMNS, GROUND_HEIGHT_GLSL } from '../engine/ground-surface.js';
 
 export const SCORCH_CAPACITY = 24;
 /** Large battlefields (Frontier) keep many more craters charred at once. */
@@ -37,6 +39,9 @@ const SCORCH_RESEAT_WINDOW_S = 1.2;
 const SCORCH_CHECK_INTERVAL_S = 0.25;
 const SCORCH_EMBER_S = 1.6;
 const SCORCH_LIFT = 0.012;
+/** A mark on smooth ground bends with it: the quad's segments and its lift (m). */
+const SCORCH_SEGMENTS = 10;
+const SCORCH_DRAPE_LIFT = 0.035;
 /** How far a mark may slide off the blast point to stay in front of a thin wall. */
 const SCORCH_WALL_SHIFT = 1.2;
 const TEXTURE_SIZE = 128;
@@ -125,7 +130,8 @@ function createScorchTexture() {
 export class ScorchDecals {
   /**
    * @param {THREE.Object3D} parent
-   * @param {(x:number, y:number, z:number) => boolean} isSolid world-space solidity (floors itself)
+   * @param {(x:number, y:number, z:number) => boolean} isSolid world-space solidity (floors itself);
+   *   its optional .shapeAt(cx, cy, cz) seats marks on the level tops of shaped cells
    */
   constructor(parent, isSolid, { capacity = null } = {}) {
     this.isSolid = isSolid;
@@ -137,6 +143,10 @@ export class ScorchDecals {
       active: false, seated: false, age: 0, check: 0,
       ox: 0, oy: 0, oz: 0, depth: 0, size: 0, strength: 0, angle: 0,
       x: 0, y: 0, z: 0, bx: 0, by: 0, bz: 0, seatSize: 0,
+      // Height of the carrying surface inside cell by: 1 on a whole block, less on a curb.
+      top: 1,
+      // On a smooth column the mark drapes over the surface (ground-surface.js).
+      smooth: false,
       // Crater rim marks: a ring (hole = inner radius / half size) on the old surface.
       rim: false, hole: 0, rimPlaced: false, crater: false,
     }));
@@ -144,9 +154,9 @@ export class ScorchDecals {
     this._matrix = new THREE.Matrix4();
     this._rotation = new THREE.Matrix4();
 
-    const geometry = new THREE.PlaneGeometry(1, 1);
+    const geometry = new THREE.PlaneGeometry(1, 1, SCORCH_SEGMENTS, SCORCH_SEGMENTS);
     geometry.rotateX(-Math.PI / 2);
-    this.params = new THREE.InstancedBufferAttribute(new Float32Array(this.maxCapacity * 3), 3);
+    this.params = new THREE.InstancedBufferAttribute(new Float32Array(this.maxCapacity * 4), 4);
     this.params.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('scorch', this.params);
     this.material = new THREE.ShaderMaterial({
@@ -161,14 +171,22 @@ export class ScorchDecals {
       blendDstAlpha: THREE.OneFactor,
       uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { scorchMap: { value: null } }]),
       vertexShader: `
-        attribute vec3 scorch;
+        attribute vec4 scorch;
+        uniform highp sampler2D groundColumns;
         varying vec2 scorchUv;
         varying vec3 scorchFade;
         #include <fog_pars_vertex>
+        ${GROUND_HEIGHT_GLSL}
         void main() {
           scorchUv = uv;
-          scorchFade = scorch;
-          vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          scorchFade = scorch.xyz;
+          vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
+          if (scorch.w > 0.5) {
+            // Drape on the surface around its own level only: not through floors or off ledges.
+            float ground = groundHeightAt(world.xz, world.y);
+            if (abs(ground - world.y) < 1.4) world.y = ground + ${SCORCH_DRAPE_LIFT};
+          }
+          vec4 mvPosition = viewMatrix * world;
           gl_Position = projectionMatrix * mvPosition;
           #include <fog_vertex>
         }
@@ -197,6 +215,7 @@ export class ScorchDecals {
     });
     // Set after the merge: UniformsUtils.merge would clone the texture.
     this.material.uniforms.scorchMap.value = createScorchTexture();
+    this.material.uniforms.groundColumns = GROUND_COLUMNS;
     this.mesh = new THREE.InstancedMesh(geometry, this.material, this.maxCapacity);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.count = 0;
@@ -252,27 +271,51 @@ export class ScorchDecals {
     return decal;
   }
 
+  /** The level surface a cell offers a mark: 1 for a whole block, a flat slab's height, else 0. */
+  _surface(bx, by, bz) {
+    const shape = this.isSolid.shapeAt?.(bx, by, bz);
+    if (shape) return flatTop(shape);
+    return this.isSolid(bx + 0.5, by + 0.5, bz + 0.5) ? 1 : 0;
+  }
+
+  /** The surface height at (x, z) when cell (bx, by, bz) tops a smooth column, else null. */
+  _ground(bx, by, bz, x, z) {
+    const field = this.isSolid.groundField?.();
+    return field && field.topY(bx, bz) === by ? field.surfaceY(x, z) : null;
+  }
+
+  /** The smooth top of the column holding (x, z), or -1. */
+  _groundTop(x, z) {
+    return this.isSolid.groundField?.()?.topY(Math.floor(x), Math.floor(z)) ?? -1;
+  }
+
   /** Find the ground face under the blast point; false when it hangs too high. */
   _seat(decal) {
     const bx = Math.floor(decal.ox), bz = Math.floor(decal.oz);
     const top = Math.floor(decal.oy + 0.35);
     for (let by = top; by >= top - decal.depth; by--) {
-      if (!this.isSolid(bx + 0.5, by + 0.5, bz + 0.5)) continue;
+      const height = this._surface(bx, by, bz);
+      if (!height) continue;
       if (this.isSolid(bx + 0.5, by + 1.5, bz + 0.5)) return false;
       decal.bx = bx; decal.by = by; decal.bz = bz;
+      decal.top = height;
       decal.x = decal.ox;
-      decal.y = by + 1 + SCORCH_LIFT;
+      const surface = this._ground(bx, by, bz, decal.ox, decal.oz);
+      decal.smooth = surface !== null;
+      const level = surface ?? by + height;
+      decal.y = level + SCORCH_LIFT;
       decal.z = decal.oz;
       // The blast rested on a surface that is gone now: its own crater. The pit
       // mark sits on the crater floor; a ring on the old surface chars the rim.
       // The rim is the highest row above the pit floor that still rings it.
-      if (!decal.rimPlaced && by < top - 1) {
+      // A smooth column was not dug out: its surface only stands above its block.
+      if (!decal.rimPlaced && !decal.smooth && by < top - 1) {
         decal.rimPlaced = true;
         for (let level = top - 1; level > by && !decal.crater; level--) decal.crater = !!this._placeRim(decal, level);
       }
       // A blast well above the floor it scorches leaves a smaller mark (not
       // one that dug the pit it now lies in).
-      const drop = decal.crater ? 0 : Math.max(0, decal.oy - (by + 1));
+      const drop = decal.crater ? 0 : Math.max(0, decal.oy - level);
       decal.seatSize = this._fit(decal, by, decal.size * (1 - Math.min(0.5, drop / (decal.depth + 1) * 0.5)), 0);
       decal.seated = true;
       return true;
@@ -300,7 +343,8 @@ export class ScorchDecals {
           const x = bx + dx + 0.5, z = bz + dz + 0.5;
           if (holeR > 0 && Math.hypot(x - decal.ox, z - decal.oz) < holeR + 0.5) continue;
           total++;
-          if (!this.isSolid(x, by + 0.5, z)) missing++;
+          // A slope a block lower still carries a draped mark.
+          if (!this.isSolid(x, by + 0.5, z) && !(this._groundTop(x, z) >= by - 1)) missing++;
         }
       }
       if (total && missing > total * 0.25) { size = Math.min(size, ring * 1.1); break; }
@@ -339,7 +383,8 @@ export class ScorchDecals {
       if (face >= limit) break;
       // Cell k spans [face, face + 1] from the centre.
       const x = bx + dx * k + 0.5, z = bz + dz * k + 0.5;
-      if (this.isSolid(x, by + 1.5, z)) { if (wall < 0) wall = face; } else if (wall >= 0) return wall;
+      // Rising smooth ground is no wall.
+      if (this.isSolid(x, by + 1.5, z) && this._groundTop(x, z) !== by + 1) { if (wall < 0) wall = face; } else if (wall >= 0) return wall;
     }
     return Infinity;
   }
@@ -386,7 +431,10 @@ export class ScorchDecals {
     rim.angle = pit.angle + 1.3;
     // Its support is an intact rim cell, not the (gone) cell under the blast.
     rim.bx = ax; rim.by = rimBy; rim.bz = az;
-    rim.x = pit.ox; rim.y = rimBy + 1 + SCORCH_LIFT; rim.z = pit.oz;
+    rim.top = 1;
+    const surface = this._ground(ax, rimBy, az, ax + 0.5, az + 0.5);
+    rim.smooth = surface !== null;
+    rim.x = pit.ox; rim.y = (surface ?? rimBy + 1) + SCORCH_LIFT; rim.z = pit.oz;
     // The texture's soot ends near 0.78 of the half size: leave a charred band
     // about as wide as a third of the plain mark beyond the hole.
     rim.size = Math.max(pit.size, 2 * (holeR + Math.max(1, pit.size * 0.3)) / 0.78);
@@ -401,7 +449,8 @@ export class ScorchDecals {
 
   _supported(decal) {
     const x = decal.bx + 0.5, z = decal.bz + 0.5;
-    return this.isSolid(x, decal.by + 0.5, z) && !this.isSolid(x, decal.by + 1.5, z);
+    return this._surface(decal.bx, decal.by, decal.bz) === decal.top && !this.isSolid(x, decal.by + 1.5, z)
+      && (!decal.smooth || this._groundTop(x, z) === decal.by);
   }
 
   update(dt) {
@@ -435,7 +484,7 @@ export class ScorchDecals {
       this._matrix.premultiply(this._rotation.makeRotationY(decal.angle));
       this._matrix.setPosition(decal.x, decal.y, decal.z);
       this.mesh.setMatrixAt(count, this._matrix);
-      this.params.setXYZ(count, fade, ember * ember * decal.strength, decal.hole);
+      this.params.setXYZW(count, fade, ember * ember * decal.strength, decal.hole, decal.smooth ? 1 : 0);
       count++;
     }
     this.mesh.count = count;

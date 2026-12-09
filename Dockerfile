@@ -1,6 +1,18 @@
-FROM node:24-alpine@sha256:705813e7dd798f8a69a2b0d8fb958ecafe5fc3b2a52139ae03a0379246301c4a
+FROM node:24-alpine@sha256:705813e7dd798f8a69a2b0d8fb958ecafe5fc3b2a52139ae03a0379246301c4a AS base
 
 WORKDIR /app
+
+# Brotli 11 is slow and Blender geometry plus the vendor bundles are most of its
+# input, so their copies get a stage of their own: it stays cached until one of
+# those files or the compressor changes.
+FROM base AS precompress
+RUN echo '{"type":"module"}' > package.json
+COPY server/precompressed.js ./server/
+COPY public/assets/blender/*.bin public/assets/blender/*.gltf ./public/assets/blender/
+COPY public/js/vendor ./public/js/vendor
+RUN node server/precompressed.js public
+
+FROM base
 
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
@@ -8,6 +20,9 @@ RUN npm ci --omit=dev
 COPY server ./server
 COPY shared ./shared
 COPY public ./public
+# Add the copies for everything else; only files without one are compressed.
+COPY --from=precompress /app/precompressed ./precompressed
+RUN node server/precompressed.js public shared
 
 ENV NODE_ENV=production
 ENV PORT=8070

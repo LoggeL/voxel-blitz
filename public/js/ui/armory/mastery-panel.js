@@ -29,7 +29,9 @@ export class MasteryPanel {
     this.grid.id = 'armory-mastery-grid';
     this.grid.setAttribute('aria-label', 'Weapon mastery');
     rovingKeys(this.grid, '.vb-mastery-card');
-    this.detail = node('section', panel, '', 'vb-mastery-detail');
+    // The open ladder lives inside the grid, on its own line under its weapon's row.
+    this.ladderRow = node('li', this.grid, '', 'vb-mastery-ladder-row');
+    this.detail = node('section', this.ladderRow, '', 'vb-mastery-detail');
     this.detail.id = 'armory-mastery-detail';
     this.detail.hidden = true;
     // Tiles inspect; owned ones equip through #armory-action.
@@ -118,7 +120,11 @@ export class MasteryPanel {
       node('span', copy, card.next ? `${format(card.score)} / ${format(target)} SCORE` : `${format(card.score)} SCORE · MASTER`, 'vb-mastery-score');
       bar(copy, card.score, target, `${card.name}: ${format(card.score)} of ${format(target)} mastery score`);
       node('span', copy, card.nextReward ? `NEXT: ${card.nextReward.name}` : 'ALL TIERS COMPLETE', 'vb-mastery-next');
+      // Dense grid flow backfills the rest of this card's row, whatever the column count.
+      if (this.expanded === card.weapon) this.grid.append(this.ladderRow);
     }
+    // Closed: it stays (hidden) so #armory-mastery-detail always exists for aria-controls.
+    if (!this.expanded) this.grid.append(this.ladderRow);
     rovingSync(this.grid, '.vb-mastery-card', this.expanded ? this.grid.querySelector(`[data-weapon-mastery=${this.expanded}]`) : null);
   }
 
@@ -128,6 +134,7 @@ export class MasteryPanel {
     if (this.expanded) {
       const card = masteryCards(this.profile, 'all').find(entry => entry.weapon === weapon);
       this.host.inspector.inspect(card.next?.reward || card.rewards.at(-1)?.id, { pin: true });
+      this.reveal();
     }
   }
 
@@ -135,13 +142,21 @@ export class MasteryPanel {
   show(weapon) {
     this.expanded = weapon;
     this.render();
-    this.detail.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+    this.reveal();
+  }
+
+  /** The opened card goes to the top of the panel; on short screens, where it would fill it, the ladder does. */
+  reveal() {
+    const card = this.grid.querySelector(`[data-weapon-mastery=${this.expanded}]`);
+    const short = card && card.offsetHeight > this.panel.clientHeight * 0.4;
+    (short ? this.detail : card)?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
   }
 
   renderDetail(profile) {
     this.detail.replaceChildren();
     const card = this.expanded && masteryCards(profile, 'all').find(entry => entry.weapon === this.expanded);
     this.detail.hidden = !card;
+    this.ladderRow.hidden = !card;
     if (!card) return;
     node('h3', this.detail, `${card.name} MASTERY`);
     const ladder = node('ol', this.detail, '', 'vb-mastery-ladder');
@@ -150,6 +165,9 @@ export class MasteryPanel {
       row.dataset.tier = tier.id;
       row.dataset.reached = String(card.tier >= at);
       row.style.setProperty('--tier-color', tier.color);
+      // The rail to the next medal fills like the weapon card's bar: score over that tier's threshold.
+      const ahead = MASTERY_TIERS[at + 1];
+      if (ahead) row.style.setProperty('--rail', String(card.tier > at ? 1 : card.tier === at ? Math.min(1, card.score / ahead.score) : 0));
       const head = node('div', row, '', 'vb-mastery-tier-head');
       node('h4', head, `${tier.numeral} · ${tier.name}`);
       node('span', head, `${format(tier.score)} SCORE`, 'vb-mastery-threshold');

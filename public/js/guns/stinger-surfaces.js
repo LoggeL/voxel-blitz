@@ -14,7 +14,7 @@ export function loadStingerSurfaces() {
   return loading ??= (async () => {
     const loader = new THREE.TextureLoader();
     const results = await Promise.allSettled(Object.entries(SURFACES).map(async ([surface, spec]) => {
-      const url = new URL(`../../assets/weapons/textures/stinger/${spec.file}.jpg`, import.meta.url);
+      const url = new URL(`../../assets/weapons/textures/stinger/${spec.file}.webp`, import.meta.url);
       const texture = await loader.loadAsync(url.href);
       texture.name = `stinger/${spec.file}`;
       texture.colorSpace = THREE.SRGBColorSpace;

@@ -320,7 +320,8 @@ export function makeSnapshot(playersArr, blockDeltas, eventsArr, nowMs, match = 
     players: (playersArr || []).map((p) => playerRow(p, nowMs)),
     // Engines clear these scratch arrays after broadcasting, so snapshots must
     // not retain either source array.
-    blocks: (blockDeltas || []).map((b) => ({ i: b.i | 0, v: b.v | 0 })),
+    // `s` (a shaped cell's code) only when there is one: other rows keep their bytes.
+    blocks: (blockDeltas || []).map((b) => (b.s ? { i: b.i | 0, v: b.v | 0, s: String(b.s) } : { i: b.i | 0, v: b.v | 0 })),
     blockDamage: copyBlockDamage(blockDamage, dimensions),
     powerups: (Array.isArray(powerups) ? powerups : []).filter((pickup) =>
       pickup && typeof pickup.id === 'string' && Object.hasOwn(POWERUP_TYPES, pickup.type)

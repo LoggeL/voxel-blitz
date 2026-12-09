@@ -2,6 +2,7 @@ import { pronePose } from './player-stance.js';
 import { leanBodyPoint, leanRoll } from './player-lean.js';
 import { HANDS } from './avatar-hands.js';
 import { WEAPON_IDS } from './combatmath.js';
+import { BASTION_HULLS } from './bastion-hulls.js';
 
 // Combat volumes follow the avatar's proportions, independently of the movement
 // collider. Cosmetic gait/flinch uses small limb margins, never a full-body box.
@@ -195,8 +196,66 @@ function distanceSqAt(o, d, at, half) {
   return x * x + y * y + z * z;
 }
 
-/** Static objectives opt into an explicit box; combatants keep their body zones. */
+// Bastion enemy vehicles: several oriented boxes in the hull frame
+// (shared/bastion-hulls.js), turned by the hull yaw. Built once per kind.
+const localHulls = new Map();
+function localHull(kind) {
+  let hull = localHulls.get(kind);
+  if (hull) return hull;
+  const parts = BASTION_HULLS[kind].map(part => {
+    if (!part.from) return { center: part.center, half: part.half, basis: IDENTITY_BASIS };
+    // Limb segments: y runs joint to joint, z stays as fore/aft as possible.
+    const delta = part.to.map((v, i) => v - part.from[i]);
+    const length = Math.hypot(...delta);
+    const y = delta.map(v => v / length);
+    const zr = [-y[0] * y[2], -y[1] * y[2], 1 - y[2] * y[2]];
+    const zl = Math.hypot(...zr);
+    const z = zr.map(v => v / zl);
+    const x = [y[1] * z[2] - y[2] * z[1], y[2] * z[0] - y[0] * z[2], y[0] * z[1] - y[1] * z[0]];
+    return { center: part.from.map((v, i) => (v + part.to[i]) / 2),
+      half: [part.half[0], length / 2 + part.pad, part.half[1] + part.swing], basis: [x, y, z] };
+  });
+  // Yaw-invariant bounds for the broad phases.
+  let radius = 0, minY = Infinity, maxY = -Infinity;
+  const corners = [];
+  for (const { center, half, basis } of parts) {
+    for (let i = 0; i < 8; i++) {
+      const corner = add(center, rotate([i & 1 ? half[0] : -half[0], i & 2 ? half[1] : -half[1], i & 4 ? half[2] : -half[2]], basis));
+      corners.push(corner);
+      radius = Math.max(radius, Math.hypot(corner[0], corner[2]));
+      minY = Math.min(minY, corner[1]); maxY = Math.max(maxY, corner[1]);
+    }
+  }
+  const cy = (minY + maxY) / 2;
+  let reach = 0, fromFeet = 0;
+  for (const [x, y, z] of corners) {
+    reach = Math.max(reach, Math.hypot(x, y - cy, z));
+    fromFeet = Math.max(fromFeet, Math.hypot(x, y, z));
+  }
+  hull = { parts, bounds: Object.freeze({ radius, minY, maxY, cy, reach, fromFeet }) };
+  localHulls.set(kind, hull);
+  return hull;
+}
+const hullKind = p => (p.npcVehicle && Object.hasOwn(BASTION_HULLS, p.npcRole) ? p.npcRole : null);
+
+/** Yaw-invariant envelope of a vehicle hull around its feet, or null for bodies and objectives. */
+export function vehicleBounds(p) {
+  const kind = hullKind(p);
+  return kind ? localHull(kind).bounds : null;
+}
+
+function vehicleHitboxes(p, kind) {
+  const yaw = basisFor(0, p.yaw || 0, 0);
+  const feet = [p.x, p.y, p.z];
+  return localHull(kind).parts.map(({ center, half, basis }) => ({ zone: 'object',
+    center: add(feet, rotate(center, yaw)), half,
+    basis: [rotate(basis[0], yaw), rotate(basis[1], yaw), rotate(basis[2], yaw)] }));
+}
+
+/** Vehicles use their hull boxes, static objectives an explicit box, combatants their body zones. */
 export function combatHitboxes(p) {
+  const kind = hullKind(p);
+  if (kind) return vehicleHitboxes(p, kind);
   if (!p.combatBox) return playerHitboxes(p);
   return [{ zone: 'object', center: [p.x, p.y + p.combatBox[1], p.z],
     half: p.combatBox, basis: IDENTITY_BASIS }];

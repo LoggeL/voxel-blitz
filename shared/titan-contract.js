@@ -15,7 +15,7 @@ const deepFreeze = value => {
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 const clampInt = (value, lo, hi) => Math.max(lo, Math.min(hi, Math.round(finite(value))));
 
-export const TITANFALL_CONTRACT_VERSION = 1;
+export const TITANFALL_CONTRACT_VERSION = 2; // 2: shaped cells on Frontier (docs/voxel-shapes.md)
 export const TITAN_TYPE_IDS = Object.freeze(['titan_ion', 'titan_scorch', 'titan_northstar', 'titan_ronin', 'titan_legion']);
 export const TITAN_CHASSIS = Object.freeze({ titan_ion: 'atlas', titan_scorch: 'ogre', titan_northstar: 'stryder',
   titan_ronin: 'stryder', titan_legion: 'ogre' });

@@ -48,7 +48,7 @@ const level = simulate(12, { throttle: 1, pitch: 0, yaw: 0 }, takeoff.state).sta
 // 2026-10-16: top speed 60 m/s (was 72) for tighter, easier turns.
 assert.equal(rules.maxSpeed, 60);
 assert(level.speed > rules.maxSpeed - 3 && level.speed <= rules.maxSpeed + 1e-8);
-assert(Math.abs(level.vy) < 3, 'Trimmed wings sustain a shallow cruise at full power');
+assert(Math.abs(level.vy) < 0.1, `a level aim cruises level at full power (${level.vy.toFixed(2)} m/s)`);
 assert(level.z < -600 && !level.stalled);
 
 const right = run(4, { active: true, grounded: false, throttle: 1, steer: 1, yaw: 0, pitch: 0 }, { speed: 50, throttle: 1, enginePower: 1 });
@@ -70,6 +70,18 @@ assert(Math.abs(aimed.pitch - 0.12) < 0.001 && aimed.vy > 3);
 // sinks nor balloons.
 assert.deepEqual([rules.maxBank, rules.bankRate, rules.turn, rules.maxLiftLoad, rules.pitchRate, rules.minPitch], [1.36, 3, 0.9, 5.5, 1, -0.8]);
 const cruise = (speed, power) => run(20, { active: true, grounded: false, yaw: 0, pitch: 0 }, { speed, vz: -speed, throttle: power, enginePower: power }, 60);
+// Cruise trim (mouse aim): the flight path follows the nose on the aim, so a
+// level aim holds the altitude (before: +1.5 m/s at top speed). Stick flight
+// keeps the plain wing, which still climbs with a level nose.
+for (const [power, aim] of [[1, 0], [0.55, 0], [1, -0.1], [1, 0.12]]) {
+  const s = cruise(55, power), height = [];
+  for (let i = 0, y = 0; i < 10 * 60; i++) { stepPlaneFlight(s, { active: true, grounded: false, yaw: 0, pitch: aim }, 1 / 60); height.push(y += s.vy / 60); }
+  const path = Math.atan2(s.vy, Math.hypot(s.vx, s.vz));
+  assert(Math.abs(s.pitch - aim) < 0.001 && Math.abs(path - aim) < 0.002, `aim ${aim} at ${s.speed.toFixed(0)} m/s: nose ${s.pitch.toFixed(4)}, path ${path.toFixed(4)}`);
+  if (!aim) assert(Math.max(...height.map(Math.abs)) < 0.5, `a level aim at ${s.speed.toFixed(0)} m/s drifts ${height.at(-1).toFixed(1)} m in 10 s`);
+}
+for (const input of [manual, { active: true, grounded: false, yaw: 0, pitch: 0, plainWing: true }])
+  assert(run(4, input, { speed: 60, vz: -60, throttle: 1, enginePower: 1 }).vy > 1, 'stick flight and the safety pilot (plainWing) keep the untrimmed wing');
 {
   for (const [degrees, limit] of [[10, 1], [30, 2], [90, 3.8], [179, 6]]) {
     const s = cruise(rules.maxSpeed, 1), target = degrees * Math.PI / 180;

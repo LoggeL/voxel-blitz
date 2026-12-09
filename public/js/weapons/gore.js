@@ -1,15 +1,16 @@
-// Bounded blood mist, ballistic droplets, surface stains, and local camera veil.
+// Bounded blood mist, ballistic droplets, surface stains and chunks in the world.
+// Own wounds are screen-space HUD blood (ui/combat-hud.js), never particles at the eye.
 import * as THREE from '../vendor/three.module.js';
 import { freeOldestIndex, hideInstance } from './instancing.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
 import { goreProfile } from './gore-profile.js';
 import { isSolidBlock } from '../../../shared/world/blocks.js';
+import { withShapes } from '../../../shared/world/voxel-shapes.js';
 
 const TAU = Math.PI * 2;
 const GORE_MIST_POOL_SIZE = 256;
 const GORE_DROPLET_POOL_SIZE = 640;
 const GORE_STAIN_POOL_SIZE = 384;
-const GORE_VEIL_POOL_SIZE = 12;
 const GORE_CHUNK_POOL_SIZE = 192;
 const BLOOD_RED = Object.freeze({ r: 0.56, g: 0.012, b: 0.025 });
 const BLOOD_DARK = Object.freeze({ r: 0.11, g: 0.003, b: 0.005 });
@@ -19,10 +20,10 @@ export class GoreFX {
     this.scene = scene;
     this.camera = camera;
     this.getBlockFn = worldGetBlockFn || (() => 0);
-    this._solidAt = (x, y, z) => {
+    this._solidAt = withShapes((x, y, z) => {
       const type = this.getBlockFn(x, y, z);
       return !!type && isSolidBlock(type);
-    };
+    }, this.getBlockFn);
     this._disposed = false;
 
     this._m4 = new THREE.Matrix4();
@@ -34,7 +35,6 @@ export class GoreFX {
     this._e = new THREE.Euler();
     this._normal = new THREE.Vector3();
     this._forward = new THREE.Vector3();
-    this._right = new THREE.Vector3();
 
     this.goreMistMesh = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(1, 1),
@@ -86,31 +86,15 @@ export class GoreFX {
         vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, spin: 0,
         sx: 0, sy: 0, sz: 0, settled: false, trail: 0 };
     });
-    this.goreVeilMesh = new THREE.InstancedMesh(
-      new THREE.CircleGeometry(1, 12),
-      new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.28,
-        depthWrite: false,
-        depthTest: false,
-        side: THREE.DoubleSide,
-        forceSinglePass: true,
-        toneMapped: false,
-      }),
-      GORE_VEIL_POOL_SIZE,
-    );
     this.goreMeshes = [
       this.goreChunkMesh,
       this.goreMistMesh,
       this.goreDropletMesh,
       this.goreStainMesh,
-      this.goreVeilMesh,
     ];
     this.goreMist = new Array(GORE_MIST_POOL_SIZE);
     this.goreDroplets = new Array(GORE_DROPLET_POOL_SIZE);
     this.goreStains = new Array(GORE_STAIN_POOL_SIZE);
-    this.goreVeil = new Array(GORE_VEIL_POOL_SIZE);
 
     for (const mesh of this.goreMeshes) {
       mesh.count = 0;
@@ -122,12 +106,10 @@ export class GoreFX {
     for (const [pool, mesh] of [
       [this.goreChunks, this.goreChunkMesh], [this.goreMist, this.goreMistMesh],
       [this.goreDroplets, this.goreDropletMesh], [this.goreStains, this.goreStainMesh],
-      [this.goreVeil, this.goreVeilMesh],
     ]) Object.defineProperties(pool, {
       mesh: { value: mesh }, free: { value: 0, writable: true },
     });
     this.goreStainMesh.renderOrder = 2;
-    this.goreVeilMesh.renderOrder = 7;
 
     for (let i = 0; i < GORE_MIST_POOL_SIZE; i++) {
       this.goreMist[i] = {
@@ -160,20 +142,10 @@ export class GoreFX {
         i, this._col.setRGB(BLOOD_DARK.r, BLOOD_DARK.g, BLOOD_DARK.b),
       );
     }
-    for (let i = 0; i < GORE_VEIL_POOL_SIZE; i++) {
-      this.goreVeil[i] = {
-        active: false, t: 0, life: 0,
-        side: 0, lift: 0, size: 0, rot: 0,
-      };
-      hideInstance(this.goreVeilMesh, i);
-      this.goreVeilMesh.setColorAt(
-        i, this._col.setRGB(BLOOD_RED.r, BLOOD_RED.g, BLOOD_RED.b),
-      );
-    }
   }
 
   /** ev: {vx,vy,vz, hs?, nx?,ny?,nz?, normal?:[x,y,z]} */
-  gore(ev, { lethal = false, local = false } = {}) {
+  gore(ev, { lethal = false } = {}) {
     if (this._disposed) return;
     const x = ev && Number(ev.vx);
     const y = ev && Number(ev.vy);
@@ -257,21 +229,6 @@ export class GoreFX {
         this._normal.z,
         profile.stainSize,
       );
-    }
-
-    if (local && this.camera) {
-      const veilCount = profile.veilCount;
-      for (let i = 0; i < veilCount; i++) {
-        const idx = this._claimSlot(this.goreVeil);
-        const veil = this.goreVeil[idx];
-        veil.active = true;
-        veil.t = 0;
-        veil.life = (lethal ? 0.72 : 0.48) * (0.75 + Math.random() * 0.35);
-        veil.side = (i & 1 ? 1 : -1) * (0.78 + Math.random() * 0.32);
-        veil.lift = (Math.random() - 0.5) * 1.35;
-        veil.size = profile.veilSize * (0.72 + Math.random() * 0.55);
-        veil.rot = Math.random() * TAU;
-      }
     }
 
     if (mistCount) this.goreMistMesh.instanceMatrix.needsUpdate = true;
@@ -518,44 +475,6 @@ export class GoreFX {
       this.goreStainMesh.setMatrixAt(i, this._m4);
     }
     this._finishPool(this.goreStains, stainDrawCount, stainsDirty);
-
-    let veilDirty = false;
-    let veilDrawCount = 0;
-    if (this.goreVeilMesh.count && this.camera?.position && this.camera.quaternion) {
-      this.camera.getWorldDirection(this._forward);
-      this._right.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
-      this._normal.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
-      for (let i = 0; i < this.goreVeilMesh.count; i++) {
-        const veil = this.goreVeil[i];
-        if (!veil.active) continue;
-        veilDirty = true;
-        veil.t += dt;
-        if (veil.t >= veil.life) {
-          this._releaseSlot(this.goreVeil, i);
-          continue;
-        }
-        veilDrawCount = i + 1;
-        const u = veil.t / veil.life;
-        const fade = Math.min(1, (1 - u) * 3.5);
-        const side = veil.side * (1 + u * 0.16);
-        this._v.copy(this.camera.position)
-          .addScaledVector(this._forward, 0.24)
-          .addScaledVector(this._right, side * 0.115)
-          .addScaledVector(this._normal, (veil.lift + u * 0.35) * 0.07);
-        this._e.set(0, 0, veil.rot + u * 0.3);
-        this._q.setFromEuler(this._e).premultiply(this.camera.quaternion);
-        this._s.set(veil.size * 1.55 * fade, veil.size * 0.72 * fade, 1);
-        this._m4.compose(this._v, this._q, this._s);
-        this.goreVeilMesh.setMatrixAt(i, this._m4);
-      }
-    } else {
-      for (let i = 0; i < this.goreVeilMesh.count; i++) {
-        if (!this.goreVeil[i].active) continue;
-        veilDirty = true;
-        this._releaseSlot(this.goreVeil, i);
-      }
-    }
-    this._finishPool(this.goreVeil, veilDrawCount, veilDirty);
   }
 
   dispose() {

@@ -2,17 +2,20 @@
 // stage machine on a test definition over Frontier's north bridge (damaged,
 // the groan with the crossing closed, the fall with crush, payDestroyed with
 // an assist, the HUD presenter and FX hook, the rematch), then the bots on
-// the Iron Bridge: crossingDenialValue by flag ownership, the demolish task
-// and the bridgehead holds, a bot tank firing HE and a bot on foot firing an
-// RX-8 at the supports.
+// the Iron Bridge: crossingDenialValue by flag ownership, the demolish task,
+// the bridgehead holds only under enemy fire, a bot tank firing HE, a bot on
+// foot firing an RX-8, one with only AT mines laying and shooting them, and
+// that path's limits (human mines left alone, a stalled bot gives up).
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import { isSolidBlock } from '../shared/world/blocks.js';
 import { WEAPON_IDS } from '../shared/combatmath.js';
+import { GRENADE_TYPE_IDS } from '../shared/grenade-rules.js';
 import { defineLevolution } from '../shared/map-events/levolution.js';
 import { LevolutionController } from '../server/modes/conquest/map-events/levolution.js';
 import { attachBots } from '../server/bots.js';
-import { crossingDenialValue, mapEventsView, roadMetres } from '../server/bot-map-events.js';
+import { crossingDenialValue, mapEventsView, roadMetres, structureViews } from '../server/bot-map-events.js';
+import { canDemolishWithMines, mineDemolishGoal, mineDemolishPlan, mineSpot } from '../server/bot-demolish.js';
 import { closedCrossings } from '../server/bot-bridge.js';
 import { mapEventBanner } from '../public/js/ui/conquest/map-events.js';
 import { levolutionPresenter } from '../public/js/ui/conquest/map-events/levolution.js';
@@ -110,9 +113,12 @@ const DEF = defineLevolution({
   Object.assign(tank, { x: 470, y: groundY(F.world, 470, 386) + 0.05, z: 386, vx: 0, vy: 0, vz: 0, yaw: Math.PI / 2, grounded: true });
   F.place(bot, 473, 386);
   assert(game.vehicles.enter(bot, tank.id, 'driver'));
+  assert(crossingDenialValue(game, 'alpha', { close: 'iron-bridge' }) < -100 && !tasks('alpha').length,
+    `West would lose the road, but nobody shoots at the bridge: no guard (${tasks('alpha')})`);
   F.runUntil(() => bridge.damage > 0, 20000);
+  F.run(600);
   assert(tasks('bravo').includes('demolish:iron-bridge'), `East posts the demolish task (${tasks('bravo')})`);
-  assert(tasks('alpha').some(id => id.startsWith('hold:iron-bridge')), `West holds the bridgeheads (${tasks('alpha')})`);
+  assert(tasks('alpha').some(id => id.startsWith('hold:iron-bridge')), `West holds the bridgeheads under fire (${tasks('alpha')})`);
   assert(bridge.damage > 50 && bridge.by === String(bot.id), `the bot tank shells the supports (${bridge.damage.toFixed(0)})`);
   const shelled = bridge.damage;
 
@@ -125,7 +131,49 @@ const DEF = defineLevolution({
   bot.owned = [...new Set([...(bot.owned ?? []), 'rocket'])]; bot.mag[slot] = 1; bot.reserve[slot] = 4;
   F.runUntil(() => { if (bot.vehicleId) game.vehicles.release(bot); return bridge.damage > 0; }, 20000);
   assert(bridge.damage > 50 && bridge.by === String(bot.id), `the bot on foot rockets the supports (${bridge.damage.toFixed(0)})`);
-  console.log(`levolution: values E ${east} / W ${westV} (even ${even}), tank HE ${shelled.toFixed(0)}, RX-8 ${bridge.damage.toFixed(0)} of ${bridge.rules.integrity}`);
+  const rocketed = bridge.damage;
+
+  // No launcher round left: it walks its AT mines to a support, lays them, backs off and shoots them.
+  bridge.reset();
+  // C is held by its own side, so no open flag lies on the way.
+  setOwners({ A: 'alpha', B: 'alpha', C: 'bravo', D: 'alpha', E: 'bravo' });
+  game.now += 20000;
+  const mine = GRENADE_TYPE_IDS.indexOf('atmine');
+  F.place(bot, 455, 384);
+  bot.mag[slot] = 0; bot.reserve[slot] = 0; bot.grenades[mine] = 3;
+  let laid = 0;
+  F.runUntil(() => {
+    if (bot.vehicleId) game.vehicles.release(bot);
+    const lying = [...game.projectiles.active.values()].filter(m => m.type === 'atmine');
+    laid = Math.max(laid, lying.length);
+    return bridge.damage > 0 && !lying.length;
+  }, 40000);
+  assert(laid === 3 && bridge.damage > 300 && bridge.by === String(bot.id), `the bot mines a support (${laid} laid, ${bridge.damage.toFixed(0)})`);
+  assert(bot.state === 'alive' && bot.hp === 100, 'it stands clear of its own mines when they go');
+  const mined = bridge.damage;
+
+  // A human mate's mine at a support is theirs: not shot, not counted. A bot that gets nothing done gives up for a while.
+  bridge.reset();
+  game.projectiles.active.clear();
+  const view = () => structureViews(game).find(s => s.id === 'iron-bridge');
+  const spot = mineSpot(game, view(), 'bravo');
+  game.projectiles.active.set('h1', { id: 'h1', type: 'atmine', team: 'bravo', owner: other, ownerId: 'human', x: spot.x, y: spot.y, z: spot.z });
+  other.bot = false;
+  F.place(bot, 455, 384);
+  bot.grenades[mine] = 3;
+  assert.equal(mineDemolishPlan(game, bot, view()).phase, 'lay', 'a human mine is neither shot nor counted');
+  bot.grenades[mine] = 0;
+  assert(!canDemolishWithMines(game, bot, view()), 'an empty pouch and only a human mine: nothing to do');
+  other.bot = true;
+  game.projectiles.active.clear();
+  bot.grenades[mine] = 3;
+  let held = 0;
+  while (held < 120 && mineDemolishGoal(game, bot, { id: 'demolish:iron-bridge' }, view())) { game.now += 1000; held++; }
+  assert(held > 20 && held < 60 && !canDemolishWithMines(game, bot, view()), `a stalled demolisher gives up (after ${held} s)`);
+  game.now += 61000;
+  assert(canDemolishWithMines(game, bot, view()), 'and may try again later');
+  console.log(`levolution: values E ${east} / W ${westV} (even ${even}), tank HE ${shelled.toFixed(0)}, RX-8 ${rocketed.toFixed(0)}, `
+    + `${laid} AT mines ${mined.toFixed(0)} of ${bridge.rules.integrity}`);
   bots.dispose();
 }
 

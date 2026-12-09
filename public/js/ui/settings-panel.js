@@ -5,7 +5,8 @@ import { bindingLabel, subscribeKeybindings } from '../keybindings.js';
 import { ConnectionSettings } from './connection-settings.js';
 import { FrameRateSettings } from './frame-rate-settings.js';
 import { GraphicsSettings } from './graphics-settings.js';
-import { MAP_LABELS, MODE_LABELS, el, loadPref, loadPrefNum, savePref } from './hud-support.js';
+import { MODE_LABELS, el, loadPref, loadPrefNum, savePref } from './hud-support.js';
+import { mapOptionLabel } from './lobby-settings.js';
 import {
   ADS_MODES,
   FLIGHT_MODES,
@@ -96,7 +97,7 @@ export class SettingsController {
     this.frameRate = new FrameRateSettings();
     this.graphics = new GraphicsSettings();
     this.keyboard = new KeyboardSettings();
-    this._unsubscribeBindings = subscribeKeybindings(() => this._syncKeyHints());
+    this._unsubscribeBindings = subscribeKeybindings(() => this._syncDeviceRows());
   }
 
   get isOpen() {
@@ -280,7 +281,7 @@ export class SettingsController {
     leaveBtn.type = 'button';
     leaveBtn.textContent = 'QUIT TO MAIN MENU';
 
-    const hint = el('div', 'vb-settings-hint', nav);
+    const hint = el('div', 'vb-settings-hint vb-resume-hint', nav);
     hint.textContent = 'ESC · RESUME';
     el('p', 'vb-pause-notice', nav).textContent = 'Multiplayer continues while this menu is open.';
     mountMusicControl(nav);
@@ -422,6 +423,7 @@ export class SettingsController {
         button.tabIndex = button.dataset.group === key ? 0 : -1;
       }
       controls.setAttribute('aria-labelledby', `settings-tab-${key}`);
+      controls.scrollTop = 0;
     };
     controls.id = 'settings-category-panel';
     controls.setAttribute('role', 'tabpanel');
@@ -618,12 +620,12 @@ export class SettingsController {
       select.value = displaySettings()[key] ? '1' : '0';
     }
     this._syncDeviceRows();
-    this._syncKeyHints();
     this._syncRespawn();
 
     const summary = this.host.getMatchSummary?.() || {};
     const mode = MODE_LABELS[summary.mode] || String(summary.mode || 'LIVE MATCH').toUpperCase();
-    const map = MAP_LABELS[summary.map] || String(summary.map || '').toUpperCase();
+    // Without the battlefield size, which wrapped the line and pushed the music slider off short screens.
+    const map = summary.map ? mapOptionLabel(summary.map) : '';
     if (dom.matchSub) dom.matchSub.textContent = map ? `${mode} · ${map}` : mode;
     if (dom.matchPlayers) {
       const players = Math.max(0, Number(summary.players) || 0);
@@ -687,6 +689,10 @@ export class SettingsController {
       ? ''
       : `${effectivePointer === 'trackpad' ? 'TOGGLE' : 'HOLD'} · ${bindingLabel('ads')} OR RIGHT CLICK`;
 
+    // Touch names its on-screen buttons instead of keys.
+    if (dom.meleeHint) dom.meleeHint.textContent = `${device.touch ? 'MELEE' : bindingLabel('quickMelee')}: quick pickaxe hit for melee or mining. Your current weapon returns after the swing.`;
+    if (dom.medkitHint) dom.medkitHint.textContent = `${device.touch ? 'HEAL' : bindingLabel('medkit')}: use your medkit. Stand still for ${MEDKIT_SECONDS} seconds to fully heal. Moving, taking damage, or using a weapon cancels it. One kit per life, spent only after healing. Press again to cancel. Conquest: ${CONQUEST_MEDKIT_RULES.count} bandages per life, each +${CONQUEST_MEDKIT_RULES.hp} HP after ${CONQUEST_MEDKIT_RULES.seconds} seconds standing still.`;
+
     show(dom.pointerModeRow, !device.touch);
     show(dom.adsModeRow, !device.touch);
     show(dom.padSensRow, device.padActive);
@@ -698,13 +704,6 @@ export class SettingsController {
     show(dom.flightModeRow, !device.touch);
     show(dom.flightSensRow, !device.touch && config.flightMode !== 'keyboard');
     show(dom.flightInvertRow, !device.touch && config.flightMode !== 'keyboard');
-  }
-
-  _syncKeyHints() {
-    const dom = this.settingsDom;
-    if (dom.meleeHint) dom.meleeHint.textContent = `${bindingLabel('quickMelee')}: quick pickaxe hit for melee or mining. Your current weapon returns after the swing.`;
-    if (dom.medkitHint) dom.medkitHint.textContent = `${bindingLabel('medkit')}: use your medkit. Stand still for ${MEDKIT_SECONDS} seconds to fully heal. Moving, taking damage, or using a weapon cancels it. One kit per life, spent only after healing. Press again to cancel. Conquest: ${CONQUEST_MEDKIT_RULES.count} bandages per life, each +${CONQUEST_MEDKIT_RULES.hp} HP after ${CONQUEST_MEDKIT_RULES.seconds} seconds standing still.`;
-    this._syncDeviceRows();
   }
 
   dispose() {

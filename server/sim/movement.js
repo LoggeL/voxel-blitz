@@ -7,8 +7,8 @@ import { leanBlocked, leanInput, stepBodyLean } from '../../shared/player-lean.j
 import { CONDITION_RULES } from '../../shared/combatmath.js';
 import { ladderContact } from '../../shared/worlddata.js';
 import { clamp01 } from './player.js';
-import { PHYSICS, MOVEMENT_RULES, SWIM_RULES, fluidContact, swimVerticalVelocity, slidePlayerAxis, solidBelow, stepPlayerProne, canClimb, canStartVault, findVault, findSwimExit, stepVault } from '../../shared/player-movement.js';
-import { slideTerrainAxis } from '../../shared/terrain-steps.js';
+import { PHYSICS, MOVEMENT_RULES, SWIM_RULES, fluidContact, swimVerticalVelocity, slidePlayerAxis, solidBelow, stepPlayerProne, canClimb, canStartVault, findVault, findSwimExit, stepVault, swimStepAhead } from '../../shared/player-movement.js';
+import { slideTerrainAxis, settleStepDown } from '../../shared/terrain-steps.js';
 import { slideContact, stepSlideRide } from '../../shared/slide-rules.js';
 import { slidePlayerVehicleAxis, constrainPlayerVehicleMotion } from '../../shared/player-vehicle-collision.js';
 import { CHUTE, stepChuteState, stepChuteVelocity } from '../../shared/parachute.js';
@@ -120,6 +120,8 @@ function recordPose(p, now) {
   p.hist.push({ x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch,
     crouch: p.crouch, proneT: p.proneT, leanT: p.leanT || 0, ads: p.ads, reloading: p.reloading, weapon: p.weapon,
     vx: p.vx, vz: p.vz, bodyScale: p.bodyScale, combatBox: p.combatBox, t: now });
+  // Bastion vehicles rewind their hull boxes, not a humanoid body.
+  if (p.npcVehicle) Object.assign(p.hist.at(-1), { npcVehicle: true, npcRole: p.npcRole });
   if (p.hist.length > HISTORY_SAMPLES) p.hist.shift();
 }
 
@@ -316,8 +318,22 @@ export function stepMovement(p, dt, ctx) {
   // Downward travel bypasses only while its destination remains in-volume,
   // so the ordinary collision path catches the floor at the ladder foot.
   const canStepTerrain = p.grounded && !kf.jump && !p.vault && !ladderDirected && p.vy <= 0.01;
+  const pushX = p.vx, pushZ = p.vz;
   const hitX = slideAxis(p, 'x', p.vx * dt, ctx.solidAt, ctx.mapMeta, canStepTerrain, ctx.vehicles);
   const hitZ = slideAxis(p, 'z', p.vz * dt, ctx.solidAt, ctx.mapMeta, canStepTerrain, ctx.vehicles);
+  // A swimmer stopped by an underwater step keeps its push and rides up onto it (as the client).
+  if (swimming && !kf.crouch && !ladderDirected && (hitX || hitZ)) {
+    const height = stanceHeight(PHYSICS.height, p.proneT);
+    if (hitX && swimStepAhead(ctx.solidAt, ctx.fluidAt, p, 'x', pushX, height)) { p.vx = pushX; p.vy = Math.max(p.vy, SWIM_RULES.ledgeRise); }
+    if (hitZ && swimStepAhead(ctx.solidAt, ctx.fluidAt, p, 'z', pushZ, height)) { p.vz = pushZ; p.vy = Math.max(p.vy, SWIM_RULES.ledgeRise); }
+  }
+  // Walking down a ledge on shaped terrain stays on the ground.
+  if (canStepTerrain && !onLadder && !swimming && !p.chute) {
+    const from = p.y;
+    if (settleStepDown(p, ctx.solidAt, stanceHeight(PHYSICS.height, p.proneT))) {
+      slidePlayerVehicleAxis(p, 'y', from, ctx.vehicles, stanceHeight(PHYSICS.height, p.proneT));
+    }
+  }
   const dy = p.vy * dt;
   const impactVy = p.vy, wasAirborne = !p.grounded;
   const ladderBypass = ladderUp

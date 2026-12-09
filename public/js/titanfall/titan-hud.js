@@ -67,6 +67,8 @@ export class TitanHud {
 
     // Score bar (both layouts).
     const top = $.top = node(d, 'div', 'tf-top', root);
+    // Touch: tapping the bar opens the scoreboard (GameplayHud.touchTap).
+    top.setAttribute('data-scoreboard-toggle', '');
     const own = node(d, 'div', 'tf-top-side tf-own', top);
     $.ownLabel = node(d, 'span', 'tf-team', own, 'MILITIA');
     $.ownScore = node(d, 'b', 'tf-score', own, '0');

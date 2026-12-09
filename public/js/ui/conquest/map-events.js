@@ -277,7 +277,7 @@ export function mapEventMarkerModels(cq, { self, selfTeam, projector, insets = u
     const distance = Math.round(Math.hypot(p.x - self.x, y - self.y, p.z - self.z));
     const seconds = Number.isFinite(e.leftMs) && (e.phase === 'warning' || e.phase === 'armed') ? Math.ceil(e.leftMs / 1000) : null;
     let model = { kind: 'event', id: `event:${e.id}`, glyph: mapEventGlyph(e.def), tone: mapEventTone(e.def, e.phase, e.team, selfTeam),
-      name: seconds != null ? `${e.def.short} · ${seconds} S` : e.def.short, distance, phase: e.phase, ...s };
+      name: seconds != null ? `${e.def.short} · ${seconds} S` : e.def.short, distance, phase: e.phase, ...(seconds != null ? { urgent: true } : {}), ...s };
     const presenter = mapEventPresenter(e.id, presenters);
     if (typeof presenter?.marker === 'function') model = presenter.marker(model, e, { nowMs, selfTeam }) ?? model;
     if (model) out.push(model);
@@ -292,4 +292,22 @@ export function mapEventMarkerModels(cq, { self, selfTeam, projector, insets = u
       name: pt.verb, distance: Math.round(distance), progress: pt.progress, x: q.x, y: q.y, edge: false, angle: 0 });
   }
   return out;
+}
+
+/** An event hexagon within this many metres, or this many px of the crosshair, draws in full. */
+export const EVENT_MARKER_NEAR_M = 120;
+const EVENT_MARKER_AIM_PX = 90;
+
+/**
+ * World-view declutter: a countdown, a danger, a near or an aimed-at event
+ * keeps its hexagon and label. Any other one is a faint unlabelled hexagon
+ * while in view and leaves the screen edges to the flags (maps still show it).
+ */
+export function declutterEventMarkers(models, { width, height } = {}) {
+  return models.flatMap(m => {
+    if (m.kind !== 'event' || m.urgent || m.phase === 'warning' || m.tone === 'danger' || m.distance <= EVENT_MARKER_NEAR_M) return [m];
+    if (m.edge) return [];
+    const aimed = Math.abs(m.x - width / 2) < EVENT_MARKER_AIM_PX && Math.abs(m.y - height / 2) < EVENT_MARKER_AIM_PX;
+    return [aimed ? m : { ...m, quiet: true }];
+  });
 }

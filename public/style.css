@@ -63,7 +63,7 @@
 
   /* layers */
   --z-scene:   0;
-  --z-lowhp:   30;
+  --z-lowhp:   -1;  /* inside #hud: own-damage overlays lie under every readout */
   --z-hud:     40;
   --z-feed:    45;
   --z-scope:   60;
@@ -1496,10 +1496,41 @@ h1.vb-title::after {
 
 /* ---------- economy & prompt cluster ---------- */
 
-.vb-econ-cluster {
+/* Bottom-left dock: the economy rows sit in the same column as the health card, above
+   it, however tall the card grows (medkit, armour, pain, panic). Design:
+   docs/design/design-fixes-2026-12/hud-2-health-corner/. */
+.vb-vitals-dock {
   position: absolute;
   left: 22px;
-  bottom: 84px;
+  bottom: 22px;
+  width: 244px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  /* No z-index: the dock dims with the damage and death treatments like the ammo card. */
+  filter: drop-shadow(0 5px 9px rgba(0, 0, 0, 0.42));
+}
+
+/* Touch and Conquest place the health card themselves. */
+.vb-touch-mode .vb-vitals-dock,
+#hud[data-mode="conquest"] .vb-vitals-dock { display: contents; }
+
+/* A see-through carrier tag washes out over bright sky on small screens. */
+.vb-touch-mode .vb-vitals-dock .vb-carrier-badge {
+  color: #1b1105;
+  background: linear-gradient(180deg, #ffb844, #e8890d);
+  border-color: #ffc46a;
+  box-shadow: none;
+}
+/* Short landscape phones: tighter rows keep them clear of the move stick below. */
+@media (max-height: 450px) {
+  .vb-touch-mode .vb-vitals-dock .vb-econ-cluster { gap: 3px; }
+  .vb-touch-mode .vb-vitals-dock .vb-hud-credits { padding-block: 2px; }
+  .vb-touch-mode .vb-vitals-dock .vb-build-prompt { margin-top: 0; padding-block: 3px; }
+}
+
+.vb-econ-cluster {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -1747,16 +1778,6 @@ h1.vb-title::after {
   border-radius: 1px;
 }
 
-.vb-buy-glyph-badge {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  padding: 2px 6px;
-  border-radius: 1px;
-  background: rgba(255, 255, 255, 0.06);
-}
-
 .vb-buy-price-badge {
   font-family: var(--font-mono);
   font-size: 12px;
@@ -1846,6 +1867,605 @@ h1.vb-title::after {
   font-size: 10px;
   letter-spacing: 0.16em;
   color: var(--sub);
+}
+
+/* S&D prep countdown, in the dialog because the dialog covers the match clock. */
+.vb-buy-header { position: relative; }
+.vb-buy-countdown {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--amber-hi);
+}
+.vb-buy-countdown.is-urgent { color: var(--danger); }
+.vb-buy-timebar { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; }
+.vb-buy-timebar > i {
+  display: block;
+  height: 100%;
+  background: var(--amber);
+  transform-origin: left;
+  transition: transform 100ms linear;
+}
+.vb-buy-art, .vb-buy-dmg, .vb-buy-owned-tag, .vb-buy-inspector, .vb-buy-insp-confirm { display: none; }
+/* The S&D armory is only open during prep, so the countdown stands in for the status badge;
+   with both, every header label wrapped. */
+.vb-snd-shop .vb-buy-status { display: none; }
+.vb-snd-shop .vb-buy-meta-row { flex: none; gap: 20px; }
+.vb-snd-shop .vb-buy-meta-row :is(.vb-label, .vb-buy-close-btn) { white-space: nowrap; }
+
+/* ---------- S&D armory, desktop (docs/design/wave-2026-12-05/hud-4-buymenu) ----------
+   The whole armory on one screen for the 10 s buy window: a 6 x 3 tile grid in digit
+   order plus an inspector for the hovered, focused or key-bought weapon. */
+.vb-buy-dmg-bar { display: block; flex: 1; height: 5px; overflow: hidden; background: rgba(147, 160, 173, 0.18); }
+.vb-buy-dmg-bar > i { display: block; height: 100%; background: linear-gradient(90deg, #d97b0c, var(--amber-hi)); transform-origin: left; }
+
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(1420px, calc(100vw - 28px));
+  height: min(860px, calc(100vh - 24px));
+  max-height: none;
+  overflow: hidden;
+  padding: 12px 14px 8px;
+  background: linear-gradient(180deg, rgba(30, 37, 47, 0.97), rgba(13, 17, 23, 0.98) 96px, rgba(9, 11, 15, 0.98));
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  grid-template-areas: 'titles time credits close';
+  align-items: center;
+  flex: none;
+  gap: 18px;
+  margin: 0 0 10px;
+  padding: 0 0 16px;
+  border-bottom: 0;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-meta-row { display: contents; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-titles { grid-area: titles; min-width: 0; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-titles .vb-title { margin: 0; font-size: 38px; line-height: 1; letter-spacing: 0.08em; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-title-long { display: none; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-titles .vb-sub { margin-top: 4px; font-size: 11px; color: var(--amber-hi); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-time { grid-area: time; flex-direction: row; align-items: center; gap: 14px; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-time .vb-label { font-size: 12px; text-align: right; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-countdown {
+  min-width: 3.4ch;
+  font-size: clamp(48px, 7.4vh, 68px);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-shadow: 0 0 18px rgba(255, 159, 28, 0.35);
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-countdown.is-urgent {
+  color: var(--danger);
+  text-shadow: 0 0 22px rgba(255, 51, 85, 0.6);
+  animation: vb-buy-urgent 1s steps(2, jump-none) infinite;
+}
+@keyframes vb-buy-urgent { 50% { opacity: 0.72; } }
+/* As specific as the rule that starts the blink, plus the attribute, so it really stops. */
+html[data-reduced-motion="true"] #buy-menu.vb-snd-shop .vb-buy-countdown.is-urgent { animation: none; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-meta-item:has(.vb-buy-credits-val) { grid-area: credits; justify-self: end; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-credits-val { font-size: 32px; line-height: 1.1; letter-spacing: 0.04em; white-space: nowrap; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-close-btn { grid-area: close; padding: 10px 12px; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-timebar { height: 8px; bottom: 0; background: rgba(147, 160, 173, 0.16); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-timebar > i.is-urgent { background: var(--danger); }
+
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(248px, 22vw, 320px);
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows: minmax(150px, 1fr);
+  gap: 8px;
+  min-height: 0;
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 6px 8px 7px;
+  overflow: hidden;
+  transform: none;
+  background:
+    radial-gradient(62% 36% at 50% 40%, rgba(176, 198, 228, 0.20), transparent 100%),
+    linear-gradient(180deg, #1a212c, #0c1016);
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.can-buy { border-color: rgba(255, 159, 28, 0.55); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-owned {
+  border-color: var(--ok);
+  background:
+    radial-gradient(62% 36% at 50% 40%, rgba(160, 230, 140, 0.22), transparent 100%),
+    linear-gradient(180deg, #172619, #0c120e);
+}
+/* Unaffordable tiles lose their colour and amber frame, not their picture or price:
+   in the opening round almost every tile is one. */
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable {
+  opacity: 1;
+  border-color: var(--line-dim);
+  background:
+    radial-gradient(64% 38% at 50% 40%, rgba(150, 168, 192, 0.17), transparent 100%),
+    linear-gradient(180deg, #141a22, #0b0e13);
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable .vb-buy-art {
+  opacity: 0.9;
+  filter: brightness(calc(var(--vb-art-light, 1.2) * 0.85)) saturate(0.3) drop-shadow(0 4px 3px rgba(0, 0, 0, 0.75));
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable :is(.vb-buy-wname, .vb-buy-dmg-val) { color: #7f8b98; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable .vb-buy-dmg-bar > i { background: #5d6875; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-locked { opacity: 0.6; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-inspected {
+  box-shadow: 0 0 0 1px var(--amber-hi), 0 0 18px rgba(255, 159, 28, 0.28);
+  border-color: var(--amber-hi);
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-owned.is-inspected { box-shadow: 0 0 0 1px var(--ok), 0 0 18px rgba(127, 208, 105, 0.3); border-color: var(--ok); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable.is-inspected { box-shadow: 0 0 0 1px #8794a3; border-color: #8794a3; }
+
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card-top { margin: 0; min-height: 22px; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-key-bracket { display: none; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-key-badge {
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  font-size: 14px;
+  color: var(--txt);
+  letter-spacing: 0;
+  background: linear-gradient(180deg, #2b3441, #1a212b);
+  border: 1px solid #66738a;
+  border-bottom-width: 3px;
+  border-radius: 4px;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-key-badge.is-click {
+  height: auto;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: var(--sub);
+  background: none;
+  border: 0;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-price-badge { font-size: 15px; letter-spacing: 0.02em; color: #8d99a6; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.can-buy .vb-buy-price-badge { color: var(--amber-hi); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-owned .vb-buy-price-badge { color: var(--ok); }
+
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card-body { display: flex; flex-direction: column; flex: 1; min-height: 0; margin: 0; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-art {
+  display: block;
+  order: -1;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+  /* A small lift off the dark tile (--vb-art-light: next to .vb-weapon-art). */
+  filter: brightness(var(--vb-art-light, 1.2)) contrast(1.06) drop-shadow(0 4px 3px rgba(0, 0, 0, 0.75));
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-wname {
+  overflow: hidden;
+  margin: 0;
+  font-size: clamp(12px, 1.05vw, 15px);
+  line-height: 1.2;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-wclass { overflow: hidden; margin: 0 0 3px; font-size: 11px; letter-spacing: 0.08em; color: #9db0c6; white-space: nowrap; text-overflow: ellipsis; }
+/* The full stat line stays as the buy button's accessible description. */
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-wstats { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-dmg { display: flex; align-items: center; gap: 7px; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-dmg-val { font: 700 11px/1.2 var(--font-mono); color: var(--txt); white-space: nowrap; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-owned-tag:not(:empty) {
+  display: block;
+  position: absolute;
+  top: 32px;
+  right: 6px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #0c1a0b;
+  background: var(--ok);
+  pointer-events: none;
+}
+/* The button is the whole tile: a click anywhere on it buys. */
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card-bottom { margin: 0; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card .vb-buy-btn {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-size: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  opacity: 1;
+  transform: none;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-btn:not([disabled]):hover { background: rgba(255, 159, 28, 0.07); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-btn:not([disabled]):active { background: rgba(255, 159, 28, 0.2); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-btn:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+/* Disabled tiles still report hover, so the inspector can explain them. */
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-btn[disabled] { pointer-events: none; }
+
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px 14px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #182029, #0b0f15);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--amber);
+}
+.vb-buy-insp-name { margin: 0; font-size: 26px; line-height: 1.05; letter-spacing: 0.05em; color: var(--txt); }
+.vb-buy-insp-class { margin-top: -4px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; line-height: 1.35; color: #9db0c6; }
+.vb-buy-insp-stage {
+  display: flex;
+  flex: 1;
+  min-height: 56px;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(60% 55% at 50% 52%, rgba(255, 190, 110, 0.22), transparent 100%);
+}
+.vb-buy-insp-art { width: 100%; height: 100%; min-height: 0; object-fit: contain; filter: brightness(var(--vb-art-light, 1.2)) contrast(1.06) drop-shadow(0 6px 5px rgba(0, 0, 0, 0.75)); }
+.vb-buy-insp-stats { display: grid; grid-template-columns: auto minmax(0, 1fr); margin: 0; }
+.vb-buy-insp-stats :is(dt, dd) { margin: 0; padding: 4px 0; border-bottom: 1px solid var(--line-dim); line-height: 1.25; }
+.vb-buy-insp-stats dt { padding-right: 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; color: var(--sub); }
+.vb-buy-insp-stats dd { font: 700 12px/1.25 var(--font-mono); text-align: right; text-transform: none; letter-spacing: 0.02em; color: var(--txt); }
+.vb-buy-insp-health { display: flex; flex-direction: column; gap: 4px; }
+.vb-buy-insp-health .vb-buy-dmg-bar { flex: none; height: 8px; }
+.vb-buy-insp-kill { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--amber-hi); }
+.vb-buy-insp-status {
+  padding: 9px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.35;
+  text-align: center;
+  color: #131313;
+  background: var(--amber);
+}
+.vb-buy-insp-status[data-tone="owned"] { color: #0c1a0b; background: var(--ok); }
+.vb-buy-insp-status[data-tone="short"], .vb-buy-insp-status[data-tone="locked"] { color: #c4ced9; background: #232c38; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-footer { flex: none; margin-top: 8px; padding-top: 6px; }
+
+/* Smaller desktop windows. */
+@media (max-height: 760px) {
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-inspector { gap: 6px; padding: 9px 12px; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-insp-name { font-size: 21px; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-insp-stats :is(dt, dd) { padding: 2px 0; }
+}
+@media (max-height: 700px) {
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-grid { grid-auto-rows: minmax(124px, 1fr); }
+}
+/* Narrow but tall windows trade a column for height; short ones keep three rows. */
+@media (max-width: 1150px) and (min-height: 700px) {
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: minmax(124px, 1fr); }
+}
+@media (max-width: 1150px) {
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-titles .vb-sub { display: none; }
+}
+@media (max-width: 900px) {
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-main { grid-template-columns: minmax(0, 1fr); }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-inspector { display: none; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-header { gap: 10px; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-titles .vb-title { font-size: 22px; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop :is(.vb-buy-time .vb-label, .vb-buy-footer) { display: none; }
+}
+@media (max-width: 640px) {
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-countdown { font-size: 34px; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-credits-val { font-size: 18px; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop :is(.vb-label, .vb-buy-close-text, .vb-buy-close-key) { display: none; }
+}
+
+/* ---------- buy menu on touch: no key hints, large close ---------- */
+
+.vb-touch-mode .vb-buy-key-badge,
+.vb-touch-mode .vb-buy-close-key,
+.vb-touch-mode #buy-menu:is(.vb-snd-shop, .vb-chaos-shop) .vb-buy-footer { display: none; }
+.vb-touch-mode #buy-menu:is(.vb-snd-shop, .vb-chaos-shop) .vb-buy-close-btn { flex: none; min-width: 48px; min-height: 48px; }
+
+/* S&D has a 10 s buy window: the whole armory on one phone screen. A row tap only
+   selects; the button in the inspector beside the rows (portrait: below them) buys.
+   Same class, damage and stats as the desktop armory
+   (docs/design/wave-2026-12-05/mobile-2-notes). */
+.vb-touch-mode #buy-menu.vb-snd-shop {
+  padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 980px;
+  height: 100%;
+  max-height: 660px;
+  overflow: hidden;
+  padding: 8px;
+  background:
+    linear-gradient(180deg, rgba(38, 46, 56, 0.97), rgba(17, 21, 27, 0.98) 64px, rgba(10, 12, 16, 0.98));
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-header {
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 0 0 7px 4px;
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-titles .vb-title { margin: 0; font-size: 20px; letter-spacing: 0.08em; }
+.vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-titles .vb-sub, .vb-buy-title-long, .vb-label, .vb-buy-close-text) { display: none; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-meta-row { flex: 1; width: auto; min-width: 0; gap: 12px; justify-content: flex-end; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-time { align-items: center; margin: 0 auto; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-countdown { font-size: 26px; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-countdown.is-urgent { color: var(--danger); }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-credits-val { white-space: nowrap; letter-spacing: 0.02em; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-meta-item:has(.vb-buy-credits-val) { order: 1; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-close-btn { order: 2; padding: 0; font-size: 20px; color: var(--txt); }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-timebar { height: 3px; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-timebar > i.is-urgent { background: var(--danger); }
+
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(188px, 28vw, 264px);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 7px;
+  flex: 1;
+  min-height: 0;
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-grid {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  margin: 0;
+  padding: 0;
+  gap: 5px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(42px, 1fr);
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card {
+  position: relative;
+  container-type: inline-size;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+  transform: none;
+  background:
+    radial-gradient(34% 78% at 17% 50%, rgba(188, 208, 235, 0.24), transparent),
+    linear-gradient(180deg, #1c242f, #0b0f14);
+  box-shadow: inset 0 1px 0 rgba(232, 236, 241, 0.07);
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.can-buy { border-color: rgba(255, 159, 28, 0.6); }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-owned { border-color: var(--ok); }
+/* Dim the unaffordable row's art and name, not the whole row: its price must stay legible. */
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable { opacity: 1; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable .vb-buy-art {
+  opacity: 0.9;
+  filter: brightness(calc(var(--vb-art-light, 1.2) * 0.85)) saturate(0.3) drop-shadow(0 3px 2px rgba(0, 0, 0, 0.8));
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable :is(.vb-buy-wname, .vb-buy-dmg-val) { color: #8a96a3; }
+/* The chosen row: what the confirm button acts on. */
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-inspected {
+  border-color: #fff;
+  box-shadow: inset 0 0 0 1px #fff, inset 0 0 16px rgba(255, 184, 77, 0.55);
+  background: linear-gradient(180deg, #4a3514, #241a0b);
+}
+.vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-card-top, .vb-buy-wstats, .vb-buy-owned-tag, .vb-buy-dmg-bar) { display: none; }
+/* Text sits on the bottom edge, so the damage line and the price share one line. */
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 1px 4px 2px 31%;
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-art {
+  display: block;
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: calc(31% - 4px);
+  height: calc(100% - 4px);
+  object-fit: contain;
+  /* The icon renders are lit for the dark HUD (tools/render-hud-icon.mjs): much more gain clips them. */
+  filter: brightness(var(--vb-art-light, 1.2)) contrast(1.08) drop-shadow(0 3px 2px rgba(0, 0, 0, 0.8));
+}
+.vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-wname, .vb-buy-wclass) {
+  overflow: hidden;
+  margin: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px #000;
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-wname { font-size: 11px; line-height: 1.2; letter-spacing: 0.02em; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-wclass { font-size: 9px; line-height: 1.25; letter-spacing: 0.04em; color: #9db0c6; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-dmg { display: flex; margin: 0; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-dmg-val { font: 700 9px/1.3 var(--font-mono); letter-spacing: 0; color: var(--txt); white-space: nowrap; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card-bottom { margin: 0; }
+/* The button is the whole row and only selects; its label (price / owned) sits lower right. */
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card .vb-buy-btn {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0 4px 2px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-indent: 0;
+  text-shadow: 0 1px 2px #000;
+  white-space: nowrap;
+  color: #9aa6b4;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  transform: none;
+  opacity: 1;
+  touch-action: pan-y;
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.can-buy .vb-buy-btn { color: var(--amber-hi); }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-owned .vb-buy-btn { color: var(--ok); }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card .vb-buy-btn:active { background: rgba(255, 159, 28, 0.2); }
+/* Narrow rows give the art up so class, damage and price never collide. */
+@container (max-width: 164px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-art { display: none; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card-body { padding-left: 5px; }
+}
+@container (max-width: 124px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-wname { font-size: 10px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-wclass, .vb-buy-dmg-val) { font-size: 8px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card .vb-buy-btn { font-size: 9.5px; }
+}
+
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  padding: 7px 8px 8px 9px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #182029, #0b0f15);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--amber);
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-name { overflow: hidden; font-size: 17px; white-space: nowrap; text-overflow: ellipsis; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-class { margin-top: -2px; font-size: 9px; letter-spacing: 0.08em; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stage { flex: 1 1 0; min-height: 0; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats { flex: 0 1 auto; min-height: 0; overflow-y: auto; align-content: start; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats :is(dt, dd) { padding: 1px 0; line-height: 1.25; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dt { padding-right: 6px; font-size: 9px; letter-spacing: 0.08em; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dd { font-size: 10px; letter-spacing: 0; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-health { flex: none; gap: 3px; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-kill { font-size: 9.5px; letter-spacing: 0.05em; line-height: 1.25; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-health .vb-buy-dmg-bar { height: 5px; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-status { display: none; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 52px;
+  margin: auto 0 0;
+  padding: 4px 6px;
+  font-family: var(--font-ui);
+  line-height: 1.15;
+  text-align: center;
+  text-transform: uppercase;
+  color: #131313;
+  background: var(--amber);
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 14px rgba(255, 159, 28, 0.25);
+  touch-action: manipulation;
+}
+.vb-buy-insp-confirm strong { font-size: 16px; font-weight: 800; letter-spacing: 0.07em; }
+.vb-buy-insp-confirm span { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm[data-tone="owned"] { color: #0c1a0b; background: var(--ok); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm:disabled { color: #c4ced9; background: #232c38; border-color: var(--line); box-shadow: none; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm:not(:disabled):active { filter: brightness(1.18); }
+
+@media (orientation: portrait) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-panel { max-height: 800px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* A fixed height: the rows above must not move when the chosen weapon has more stats. */
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-inspector {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 36%;
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'name art' 'class art' 'stats stats' 'health health' 'confirm confirm';
+    gap: 3px 8px;
+    height: 214px;
+    border-left-width: 1px;
+    border-top: 3px solid var(--amber);
+  }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-name { grid-area: name; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-class { grid-area: class; margin: 0; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stage { grid-area: art; height: 40px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats { grid-area: stats; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); column-gap: 0; }
+  /* Damage can read "43.2 OUT · 57.6 BACK": it takes the whole first line. */
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dt:first-of-type + dd { grid-column: span 3; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dt:nth-of-type(odd):not(:first-of-type) { padding-left: 9px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-health { grid-area: health; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm { grid-area: confirm; margin: 3px 0 0; }
+}
+/* Tablets have room for larger rows. */
+@media (min-width: 900px) and (min-height: 620px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-wname { font-size: 13px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-wclass, .vb-buy-dmg-val) { font-size: 11px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card .vb-buy-btn { padding: 0 6px 3px; font-size: 13px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card-body { justify-content: flex-end; padding-bottom: 3px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats :is(dt, dd) { padding: 4px 0; font-size: 12px; }
+}
+/* Short phones: the inspector drops its meter, never the confirm button. */
+@media (orientation: portrait) and (max-height: 700px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-grid { grid-auto-rows: minmax(34px, 1fr); gap: 4px; }
+  /* No class line here: the rows already name the class, the stats need the room. */
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-inspector {
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'name art' 'stats stats' 'health health' 'confirm confirm';
+    height: 190px;
+    padding-bottom: 6px;
+  }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-class { display: none; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stage { height: 22px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats :is(dt, dd) { padding: 0; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-health .vb-buy-dmg-bar { display: none; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm { min-height: 48px; margin: 0; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-wclass { font-size: 8.5px; line-height: 1.15; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-dmg-val { line-height: 1.15; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card .vb-buy-btn { font-size: 10px; line-height: 1.1; padding-bottom: 2px; }
+}
+@media (orientation: landscape) and (max-height: 380px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-header { margin-bottom: 5px; padding-bottom: 5px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-inspector { gap: 4px; padding-top: 5px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm { min-height: 48px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-grid { grid-auto-rows: minmax(38px, 1fr); gap: 4px; }
+}
+/* Very short landscape: all rows stay on screen. The rows already name the class, and a
+   picture this flat would only be a smudge. */
+@media (orientation: landscape) and (max-height: 340px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-header { margin-bottom: 3px; padding-bottom: 4px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-grid { grid-auto-rows: minmax(36px, 1fr); gap: 3px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-insp-class, .vb-buy-insp-stage) { display: none; }
+}
+/* 320 px phones: a smaller header keeps the countdown off the title, and the paired
+   stats keep to one line each. */
+@media (max-width: 340px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-header { gap: 5px; padding-left: 1px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-titles .vb-title { font-size: 15px; letter-spacing: 0.04em; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-meta-row { gap: 6px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-countdown { font-size: 20px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-credits-val { font-size: 15px; letter-spacing: 0; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dt { padding-right: 3px; font-size: 8px; letter-spacing: 0.02em; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dd { font-size: 9px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dt:nth-of-type(odd):not(:first-of-type) { padding-left: 5px; }
 }
 
 /* ---------- crosshair ---------- */
@@ -2137,16 +2757,12 @@ h1.vb-title::after {
   border-radius: 1px;
 }
 
-#hpfill {
-  background: linear-gradient(
-    90deg,
-    var(--ok) 0 58%,
-    var(--amber) 58% 80%,
-    var(--danger) 80% 100%
-  );
-  background-size: 194px 100%;
-  background-repeat: no-repeat;
-}
+/* The whole fill takes the colour of the current HP band (data-band, gameplay-hud.js). */
+#healthbar { --hp-hi: #a2ea84; --hp-lo: #58a941; }
+#healthbar[data-band="hurt"] { --hp-hi: #ffca62; --hp-lo: #e8870a; }
+#healthbar[data-band="critical"] { --hp-hi: #ff6a7f; --hp-lo: #d61c3b; }
+
+#hpfill { background: linear-gradient(180deg, var(--hp-hi), var(--hp-lo)); }
 
 #healthbar .hp-track #hpfill { height: 100%; }
 
@@ -2166,6 +2782,199 @@ h1.vb-title::after {
 
 #healthbar.critical::before { color: var(--danger); }
 
+/* Desktop vitals plates (Conquest has its own cards, touch its compact card):
+   machined dark metal, key caps, a segmented health bar. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar,
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock :is(.vb-hud-credits, .vb-buy-prompt) {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0) 20px),
+    repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, rgba(27, 33, 42, 0.93), rgba(10, 13, 17, 0.93));
+  border: 1px solid rgba(138, 154, 174, 0.3);
+  box-shadow: inset 0 1px 0 rgba(232, 236, 241, 0.1), inset 0 -2px 0 rgba(0, 0, 0, 0.4);
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar {
+  position: relative;
+  inset: auto;
+  width: auto;
+  display: grid;
+  grid-template-columns: 20px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px 12px;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar.critical {
+  border-color: rgba(255, 51, 85, 0.65);
+}
+/* Medical cross in the band colour, in place of the INTEGRITY caption. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar::before {
+  content: '';
+  grid-area: 1 / 1;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  background:
+    linear-gradient(var(--hp-hi), var(--hp-lo)) center / 20px 7px no-repeat,
+    linear-gradient(var(--hp-hi), var(--hp-lo)) center / 7px 20px no-repeat;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar::after {
+  position: static;
+  grid-area: 1 / 2;
+  min-width: 3ch;
+  font: 800 28px/1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar.critical::after {
+  color: #ff6a7f;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar > .hp-track {
+  grid-area: 1 / 3;
+  height: 14px;
+  background: rgba(150, 166, 186, 0.17);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(232, 236, 241, 0.09);
+}
+/* Ten cells: the gaps are cut over both the fill and the empty track. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar > .hp-track::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent calc(100% - 2px), #0b0e12 0) 0 0 / 10% 100%;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock #hpfill {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -2px 0 rgba(0, 0, 0, 0.22);
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar > :not(.hp-track) {
+  grid-column: 1 / -1;
+}
+/* Armour, pain and panic: label, value and bar on one line each. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar > :is(.vb-armor, .vb-condition-meter):not([hidden]) {
+  grid-template-columns: 46px 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 0 8px;
+  margin: 0;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock :is(.vb-armor, .vb-condition-meter) > b {
+  text-align: right;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock :is(.vb-armor-track, .vb-condition-track) {
+  grid-area: 1 / 3;
+  height: 5px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-medkit-inventory:not([hidden]) {
+  order: 1; /* footer, below armour, pain and panic */
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid rgba(138, 154, 174, 0.22);
+  font-size: 0;
+  white-space: nowrap;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-medkit-inventory::after {
+  content: attr(data-compact) attr(data-note);
+  margin-left: 9px;
+  font: 700 11px/1 var(--font-mono);
+  letter-spacing: 0.06em;
+}
+/* Key caps for the medkit and the buy prompt. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock :is(.vb-medkit-inventory, .vb-buy-prompt)::before {
+  content: attr(data-key);
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 4px;
+  font: 700 11px/17px var(--font-mono);
+  letter-spacing: 0;
+  text-align: center;
+  color: var(--txt);
+  background: linear-gradient(180deg, #333e4a, #171d24);
+  border: 1px solid rgba(170, 186, 204, 0.45);
+  border-radius: 3px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.6);
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-medkit-inventory[data-key=""]::before {
+  display: none;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-hud-credits {
+  width: auto;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 12px;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-hud-credits-val {
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+/* Stamped warning tag with a hazard edge. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-carrier-badge {
+  width: auto;
+  padding: 7px 12px 7px 40px;
+  color: #1b1105;
+  background:
+    repeating-linear-gradient(135deg, #1b1105 0 5px, #f7a01f 5px 10px) left / 28px 100% no-repeat,
+    linear-gradient(180deg, #ffb844, #e8890d);
+  border-color: #ffc46a;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -2px 0 rgba(0, 0, 0, 0.25);
+}
+/* The key and label come from data attributes so long labels wrap beside the cap. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-buy-prompt {
+  position: relative;
+  width: auto;
+  min-height: 31px;
+  box-sizing: border-box;
+  padding: 7px 8px 7px 40px;
+  font-size: 0;
+  line-height: 0;
+  border-color: rgba(255, 159, 28, 0.6);
+  animation: none;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-buy-prompt::before {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--amber-hi);
+  border-color: var(--amber);
+  animation: promptBlink 1200ms infinite alternate;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-buy-prompt::after {
+  content: attr(data-label);
+  font: 700 11px/15px var(--font-mono);
+  letter-spacing: 0.1em;
+  color: var(--amber-hi);
+}
+/* Bastion's build line may run wider than the column. */
+html:not(.vb-touch-mode) .vb-vitals-dock .vb-build-prompt {
+  box-sizing: border-box;
+  margin-top: 0;
+  align-self: flex-start;
+  width: max-content;
+  min-width: 100%;
+}
+/* The idle budget row is one more plate: all three counts on one line (up to 48/48). */
+html:not(.vb-touch-mode) .vb-vitals-dock .vb-build-prompt[data-state="budget"] {
+  width: auto;
+  padding: 7px 4px 7px 7px;
+  font: 700 10px/15px var(--font-mono);
+  letter-spacing: 0;
+  background: linear-gradient(180deg, rgba(27, 33, 42, 0.93), rgba(10, 13, 17, 0.93));
+  box-shadow: inset 0 1px 0 rgba(232, 236, 241, 0.1), inset 0 -2px 0 rgba(0, 0, 0, 0.4);
+}
+html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animation: none; }
+@media (max-width: 520px) {
+  html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar {
+    grid-template-columns: 0 auto minmax(0, 1fr);
+    gap: 8px 4px;
+    padding-inline: 8px;
+  }
+  html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar::before { visibility: hidden; width: 0; }
+  html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-medkit-inventory::after { content: attr(data-compact); }
+}
+
 .vb-armor {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -2179,11 +2988,6 @@ h1.vb-title::after {
 .vb-armor b { font-weight: 500; letter-spacing: 0; }
 .vb-armor-track { grid-column: 1 / -1; height: 4px; background: #66cfff22; }
 .vb-armor-track i { display: block; height: 100%; background: #66cfff; }
-#hud:has(#armor-status:not([hidden])) .vb-econ-cluster { bottom: 120px; }
-.vb-touch-mode #hud:has(#armor-status:not([hidden])) #econ-cluster {
-  top: calc(max(10px, env(safe-area-inset-top)) + 140px);
-  bottom: auto;
-}
 .vb-powerup-toast {
   position: absolute;
   left: 50%;
@@ -2236,27 +3040,38 @@ h1.vb-title::after {
 }
 
 /* The HUD PNGs share a 2:1 canvas, but their visible silhouettes do not. Keep
-   their optical height aligned across the wheel, HUD, kill feed and shop. */
+   their optical size aligned across the wheel, HUD, kill feed and shop. The long
+   guns already fill 92.5% of the canvas width, so a scale above 1.08 cuts muzzle
+   and stock off in tiles that clip. */
 .vb-weapon-art {
   transform: scale(var(--vb-weapon-art-scale, 1));
   transform-origin: center;
 }
 
 .vb-weapon-art[data-weapon-id='revolver'] { --vb-weapon-art-scale: 1; }
-.vb-weapon-art[data-weapon-id='smg'] { --vb-weapon-art-scale: 0.77; }
-.vb-weapon-art[data-weapon-id='shotgun'] { --vb-weapon-art-scale: 1.18; }
+.vb-weapon-art[data-weapon-id='smg'] { --vb-weapon-art-scale: 0.82; }
+.vb-weapon-art[data-weapon-id='shotgun'] { --vb-weapon-art-scale: 1.06; }
 .vb-weapon-art[data-weapon-id='rifle'] { --vb-weapon-art-scale: 1.01; }
-.vb-weapon-art[data-weapon-id='lmg'] { --vb-weapon-art-scale: 1.07; }
-.vb-weapon-art[data-weapon-id='minigun'] { --vb-weapon-art-scale: 0.77; }
-.vb-weapon-art[data-weapon-id='sniper'] { --vb-weapon-art-scale: 1.07; }
+.vb-weapon-art[data-weapon-id='doppler'] { --vb-weapon-art-scale: 0.88; }
+.vb-weapon-art[data-weapon-id='lmg'] { --vb-weapon-art-scale: 1.06; }
+.vb-weapon-art[data-weapon-id='minigun'] { --vb-weapon-art-scale: 0.82; }
+.vb-weapon-art[data-weapon-id='sniper'] { --vb-weapon-art-scale: 1.06; }
 .vb-weapon-art[data-weapon-id='longarc'] { --vb-weapon-art-scale: 1.06; }
 .vb-weapon-art[data-weapon-id='rocket'] { --vb-weapon-art-scale: 0.93; }
-.vb-weapon-art[data-weapon-id='lance'] { --vb-weapon-art-scale: 1.13; }
+.vb-weapon-art[data-weapon-id='lance'] { --vb-weapon-art-scale: 1.06; }
 .vb-weapon-art[data-weapon-id='knife'] { --vb-weapon-art-scale: 0.72; }
-.vb-weapon-art[data-weapon-id='flamethrower'] { --vb-weapon-art-scale: 0.73; }
-.vb-weapon-art[data-weapon-id='glaive'] { --vb-weapon-art-scale: 0.76; }
+.vb-weapon-art[data-weapon-id='flamethrower'] { --vb-weapon-art-scale: 1; }
+.vb-weapon-art[data-weapon-id='glaive'] { --vb-weapon-art-scale: 0.8; }
 .vb-weapon-art[data-weapon-id='bubble'] { --vb-weapon-art-scale: 0.98; }
 .vb-weapon-art[data-weapon-id='mgl'] { --vb-weapon-art-scale: 0.8; }
+
+/* Gain for these renders on the dark menu tiles (shop, wheel, armory), which all
+   read var(--vb-art-light, 1.2). The renders are already lit for the dark HUD
+   (tools/render-hud-icon.mjs); pale bodies clip to white first and take less.
+   [data-weapon] is the armory's weapon rail button. */
+:is([data-weapon-id='bubble'], [data-weapon-id='medcrate'], [data-weapon='bubble']) { --vb-art-light: 1; }
+:is([data-weapon-id='glaive'], [data-weapon-id='knife'], [data-weapon-id='thunderbolt'],
+  [data-weapon='glaive'], [data-weapon='knife']) { --vb-art-light: 1.05; }
 
 /* Grenade Ready Card, readied tag, aim reticle and pouch: styles/grenade-pouch.css. */
 
@@ -2706,6 +3521,15 @@ h1.vb-title::after {
     0 var(--cut)
   );
   z-index: var(--z-feed);
+}
+
+/* The result card lays the board out inside its own column, so it drops the held overlay's layer and glass:
+   otherwise it paints over, and blurs, the card's pinned vote footer. `isolation` keeps the sticky table heads inside. */
+#match-result-scoreboard {
+  z-index: auto;
+  isolation: isolate;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 :is(#scoreboard, #match-result-scoreboard)::before {
@@ -3292,33 +4116,158 @@ h1.vb-title::after {
   );
 }
 
-/* ---------- own damage hitflash ---------- */
+/* ---------- own damage: pain vignette and blood at the screen edges ---------- */
 
+/* The mask keeps the aiming area clear whatever the layers inside draw. */
 #hitflash {
   position: fixed;
   inset: 0;
   z-index: var(--z-lowhp);
+  overflow: hidden;
   pointer-events: none;
   opacity: 0;
   --pain-x: 98%;
   --pain-y: 50%;
   --pain-rotation: 0deg;
-  background:
-    radial-gradient(circle at var(--pain-x) var(--pain-y), rgba(195, 5, 28, 0.82) 0, rgba(142, 0, 20, 0.54) 8%, rgba(95, 0, 16, 0.12) 21%, transparent 35%),
-    radial-gradient(ellipse at 50% 50%, transparent 43%, rgba(122, 0, 17, 0.18) 73%, rgba(72, 0, 12, 0.62) 100%);
-  mix-blend-mode: normal;
+  --pain-flip: 1;
+  --pain-scale: 1;
+  -webkit-mask: radial-gradient(ellipse closest-side at 50% 50%, transparent 60%, rgba(0, 0, 0, 0.55) 80%, #000 100%);
+  mask: radial-gradient(ellipse closest-side at 50% 50%, transparent 60%, rgba(0, 0, 0, 0.55) 80%, #000 100%);
+}
+
+.vb-pain-edge,
+.vb-pain-blood {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
   will-change: opacity;
 }
 
-#hitflash::before {
-  content: '';
-  position: absolute;
-  inset: -8%;
+.vb-pain-edge {
   background:
-    repeating-conic-gradient(from var(--pain-rotation) at var(--pain-x) var(--pain-y), rgba(111, 0, 17, 0.58) 0 1.5deg, transparent 2deg 7deg),
-    radial-gradient(circle at var(--pain-x) var(--pain-y), rgba(218, 16, 38, 0.72) 0 3%, transparent 27%);
-  -webkit-mask: radial-gradient(circle at var(--pain-x) var(--pain-y), #000 0 8%, rgba(0, 0, 0, 0.72) 17%, transparent 42%);
-  mask: radial-gradient(circle at var(--pain-x) var(--pain-y), #000 0 8%, rgba(0, 0, 0, 0.72) 17%, transparent 42%);
+    radial-gradient(ellipse 44% 66% at var(--pain-x) var(--pain-y), rgba(150, 6, 14, 0.78) 0, rgba(112, 0, 10, 0.4) 42%, transparent 100%),
+    radial-gradient(ellipse at 50% 50%, transparent 46%, rgba(92, 0, 8, 0.32) 70%, rgba(36, 0, 4, 0.78) 100%);
+}
+
+/* Shade under the blood: it lingers with the wound after the pain flash is gone. */
+.vb-pain-blood {
+  background:
+    radial-gradient(ellipse 32% 50% at var(--pain-x) var(--pain-y), rgba(74, 0, 7, 0.62) 0, rgba(62, 0, 6, 0.28) 48%, transparent 100%),
+    radial-gradient(ellipse at 50% 50%, transparent 54%, rgba(52, 0, 6, 0.2) 74%, rgba(28, 0, 3, 0.55) 100%);
+}
+
+/* Damage without a source: the border darkens evenly, no hot spot and no smear.
+   !important: the last directed hit left its position inline on the node. */
+#hitflash.vb-pain-undirected {
+  --pain-x: -100% !important;
+  --pain-y: -100% !important;
+}
+
+#hitflash.vb-pain-undirected .vb-pain-smear {
+  display: none;
+}
+
+/* Wet smear: its bulge faces outward at --pain-rotation 0, so it arcs toward the attacker. */
+.vb-pain-smear {
+  position: absolute;
+  left: var(--pain-x);
+  top: var(--pain-y);
+  height: calc(min(80vh, 100vw) * var(--pain-scale));
+  aspect-ratio: 516 / 1024;
+  background: url('./assets/fx/pain-smear.webp') center / contain no-repeat;
+  transform: translate(-50%, -50%) rotate(var(--pain-rotation)) translateX(-34%) scaleY(var(--pain-flip));
+  opacity: 0.92;
+}
+
+/* Drips run downward, so spatter only ever sits in the top corners. */
+.vb-pain-spatter {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: min(32vw, 52vh);
+  aspect-ratio: 778 / 560;
+  background: url('./assets/fx/pain-spatter.webp') top right / contain no-repeat;
+  opacity: 0;
+}
+
+.vb-pain-spatter-left {
+  right: auto;
+  left: 0;
+  transform: scaleX(-1);
+}
+
+/* ---------- damage direction: one blade per source around the crosshair ---------- */
+
+#damage-direction {
+  position: fixed;
+  inset: 0;
+  /* Under the held scoreboard and the feeds; the scope rule below lifts it over the scope mask. */
+  z-index: calc(var(--z-feed) - 1);
+  overflow: hidden;
+  pointer-events: none;
+  /* Thin blades on a ring well outside the aiming area; the ring is 100 of the blade's 240 units. */
+  --dmgdir-size: calc(clamp(112px, 27vmin, 300px) * 2.4);
+}
+
+#hud:has(> .sniper-scope:is(.active, .exiting)) > #damage-direction {
+  z-index: calc(var(--z-scope) + 1);
+}
+
+.vb-dmgdir {
+  position: absolute;
+  left: calc(50% - var(--dmgdir-size) / 2);
+  top: calc(50% - var(--dmgdir-size) / 2);
+  width: var(--dmgdir-size);
+  height: var(--dmgdir-size);
+  will-change: transform, opacity;
+  --blade: #ff3b20;
+  --blade-deep: #a30806;
+  --blade-core: #ffd9ae;
+  --blade-glow: rgba(255, 44, 20, 0.3);
+}
+
+.vb-dmgdir[data-kind="armor"] {
+  --blade: #7bdcff;
+  --blade-deep: #1769a8;
+  --blade-core: #f2fcff;
+  --blade-glow: rgba(102, 207, 255, 0.3);
+}
+
+.vb-dmgdir svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.vb-dmgdir-shape { display: none; }
+.vb-dmgdir[data-weight="1"] .vb-dmgdir-w1,
+.vb-dmgdir[data-weight="2"] .vb-dmgdir-w2,
+.vb-dmgdir[data-weight="3"] .vb-dmgdir-w3 { display: inline; }
+
+.vb-dmgdir-glow {
+  fill: none;
+  stroke: var(--blade-glow);
+  stroke-width: 9;
+  stroke-linejoin: round;
+}
+
+/* The dark rim keeps the blade legible on bright sky, sand and red walls. */
+.vb-dmgdir-edge {
+  fill: none;
+  stroke: rgba(16, 0, 3, 0.85);
+  stroke-width: 2.8;
+  stroke-linejoin: round;
+}
+
+.vb-dmgdir-body { stop-color: var(--blade); }
+.vb-dmgdir-deep { stop-color: var(--blade-deep); }
+
+.vb-dmgdir-core {
+  fill: none;
+  stroke: var(--blade-core);
+  stroke-width: 1.7;
+  stroke-linecap: round;
 }
 
 .vb-death-fx {
@@ -3385,12 +4334,17 @@ h1.vb-title::after {
 
 /* ---------- death banner ---------- */
 
+/* Death banner: the note stands on one line and the recap hangs under it, so
+   wrapped text on narrow screens never overlaps. */
+#hud { --death-line: calc(56% + 22px); }
+
 #deathrecap {
   display: none;
   position: absolute;
   left: 50%;
-  top: calc(56% + 42px);
-  transform: translate(-50%, -50%);
+  top: calc(var(--death-line) + 4px);
+  width: max-content;
+  transform: translateX(-50%);
   padding: 6px 16px;
   max-width: min(680px, calc(100vw - 48px));
   text-align: center;
@@ -3432,10 +4386,49 @@ h1.vb-title::after {
   font: inherit; font-size: 11px;
 }
 .vb-killcam button small { display: block; margin-top: 5px; color: #adc0ca; }
+.vb-killcam button small:empty { display: none; }
+/* Touch: finger-sized replay and spectator controls, no keyboard lines or tab. */
+.vb-touch-mode .vb-killcam button { min-width: 132px; min-height: 52px; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; touch-action: manipulation; }
+.vb-touch-mode .vb-killcam button:active { background: #46586a; }
+.vb-touch-mode .vb-spectator-cycle { min-width: 112px; min-height: 48px; font-size: 13px; touch-action: manipulation; }
+.vb-touch-mode .vb-spectator-cycle:active { color: #111317; background: var(--amber-hi); }
+.vb-touch-mode .vb-spectator-controls { gap: 16px; }
+/* A tap leaves :hover behind on touch; only the finger that is down lights the button. */
+.vb-touch-mode .vb-spectator-cycle:hover:not(:active) { color: var(--amber-hi); background: rgba(255, 159, 28, 0.09); }
+/* At left: 50% a banner only gets half the screen to wrap in: phones size it to its text, and the
+   recap hangs below "eliminated by" so wrapped lines never cross. */
+.vb-touch-mode #deathnote:not(:has(.vb-death-signature)),
+.vb-touch-mode #deathrecap { width: max-content; }
+.vb-touch-mode #deathrecap { top: calc(56% + 36px); transform: translateX(-50%); }
+.vb-touch-mode .vb-spectator-hint { font-size: 11px; text-wrap: balance; }
+/* Short landscape phones: both banners sit above a tighter spectator card, not under it. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .vb-touch-mode #deathnote:not(:has(.vb-death-signature)) { top: 33%; }
+  .vb-touch-mode #deathrecap { top: calc(33% + 28px); }
+  /* A death signature (styles/cosmetics.css) is a tall card anchored by its foot: compact, and
+     its recap still fits between it and the spectator card. */
+  .vb-touch-mode #deathnote:has(.vb-death-signature) { top: 42%; padding-block: 6px; }
+  .vb-touch-mode .vb-death-signature { min-height: 52px; margin-top: 6px; padding-block: 6px; }
+  .vb-touch-mode:has(#deathnote .vb-death-signature) #deathrecap { top: calc(42% + 4px); }
+  .vb-touch-mode .vb-spectator { padding: 8px 18px 10px; }
+  .vb-touch-mode .vb-spectator-controls { margin-top: 8px; }
+}
+.vb-touch-mode #settings-overlay .vb-resume-hint { display: none; }
+/* The disc prompt names a key; touch gets a RETURN button in the thumb cluster instead. */
+.vb-touch-mode:not(.vb-pad-active) .vb-disc-return { display: none; }
+.vb-touch-mode:not(.vb-keyboard-seen) #settings-tab-keyboard { display: none; }
+/* Upright phones: the four remaining tabs pair up instead of wrapping three and one. */
+@media (max-width: 460px) {
+  .vb-touch-mode:not(.vb-keyboard-seen) #settings-overlay .vb-settings-tab { flex-basis: calc(50% - 6px); }
+}
 .vb-killcam button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .vb-killcam-progress { grid-column: 1 / -1; height: 3px; margin-top: 6px; background: #48525b; }
 .vb-killcam-progress i { display: block; height: 100%; background: #ff8768; transform-origin: left; }
 body.is-replaying #hud, body.is-replaying .vb-touch-controls, body.is-replaying .vb-conquest-hud { visibility: hidden; }
+/* .vb-death-fx.vb-active sets visibility itself, so the hidden #hud alone would leave its grey veil on the replay. */
+body.is-replaying .vb-death-fx { visibility: hidden; }
+/* Keyboard and gamepad hint of the skip button. */
+.vb-touch-mode .vb-killcam button small { display: none; }
 /* Local death cut: the severed-head flight blacks out before the killcam or spectator view. */
 .vb-death-fade {
   position: fixed; inset: 0; z-index: calc(var(--z-scope) + 2); pointer-events: none;
@@ -3447,13 +4440,21 @@ body.is-dying .vb-spectator { visibility: hidden; }
   .vb-killcam-bottom { bottom: 16px; }
   .vb-killcam-name { font-size: 16px; }
 }
+/* Landscape phones: a slim replay frame, so the lower third of the shot stays visible. */
+@media (max-height: 480px) {
+  .vb-killcam-top { padding: 10px 20px; }
+  .vb-killcam-bottom { bottom: 8px; padding: 8px 14px; gap: 3px 14px; }
+  .vb-killcam-name { font-size: 15px; }
+  .vb-killcam-progress { margin-top: 3px; }
+}
 
 #deathnote {
   display: none;
   position: absolute;
   left: 50%;
-  top: 56%;
-  transform: translate(-50%, -50%);
+  top: var(--death-line);
+  width: max-content;
+  transform: translate(-50%, -100%);
   padding: 12px 28px;
   max-width: min(680px, calc(100vw - 48px));
   line-height: 1.35;
@@ -3483,9 +4484,39 @@ body.is-dying .vb-spectator { visibility: hidden; }
 }
 
 @keyframes deathPop {
-  0%   { opacity: 0; transform: translate(-50%, -45%) scale(0.92); }
-  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  0%   { opacity: 0; transform: translate(-50%, -95%) scale(0.92); }
+  100% { opacity: 1; transform: translate(-50%, -100%) scale(1); }
 }
+
+/* The weapon is gone with its owner: no ammo, grenades or rank chip while dead. */
+#hud:has(> #crosshair.vb-dead) > :is(#ammo, #grenade-count, .vb-career-badge) { visibility: hidden; }
+
+/* The spectator view frames its target mid-screen: the banner moves up under the match header. */
+body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)) { --death-line: max(22%, 104px); }
+@media (orientation: portrait) and (max-width: 600px) {
+  body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)) { --death-line: 31%; }
+}
+@media (max-height: 480px) {
+  #deathnote { padding: 8px 18px; font-size: 12px; }
+  /* 112px clears the two-row Search and Destroy header. */
+  body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)) { --death-line: 112px; }
+  .vb-spectator { bottom: 8px; padding: 6px 14px 8px; }
+  .vb-spectator-respawn { margin-bottom: 2px; font-size: 14px; }
+  .vb-spectator-target { font-size: 16px; }
+  .vb-spectator-controls { margin-top: 6px; }
+}
+.vb-touch-mode .vb-spectator-cycle { min-width: 96px; min-height: 34px; }
+/* A killer's signature card (styles/cosmetics.css) makes the banner tall: the line
+   comes down so its top still clears the match header (and the phone's credits chip). */
+body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)):has(> #deathnote .vb-death-signature) { --death-line: max(31%, 290px); }
+@media (max-height: 480px) {
+  #hud #deathnote .vb-death-signature { min-height: 0; margin-top: 6px; padding: 5px 16px; }
+  #hud #deathnote .vb-death-signature svg { width: 28px; height: 28px; }
+  #hud #deathnote .vb-death-signature strong { font-size: 16px; }
+  body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)):has(> #deathnote .vb-death-signature) { --death-line: 178px; }
+}
+/* Conquest's deploy screen names the killer itself (Titanfall's loadout does the same). */
+body:has(.cq-deploy:not([hidden])) :is(#deathnote, #deathrecap) { visibility: hidden; }
 
 /* ---------- settings overlay ---------- */
 
@@ -3707,7 +4738,6 @@ body.is-dying .vb-spectator { visibility: hidden; }
 }
 .vb-touch-mode #hud #healthbar,
 .vb-touch-mode #hud #econ-cluster,
-.vb-touch-mode #hud:has(#armor-status:not([hidden])) #econ-cluster,
 .vb-touch-mode #hud .vb-run-hud,
 .vb-touch-mode #hud #net-meter {
   position: relative;
@@ -3897,21 +4927,20 @@ body.is-dying .vb-spectator { visibility: hidden; }
     padding: 12px 14px;
   }
 
-  .vb-econ-cluster {
-    bottom: 96px;
-  }
 }
 
 @media (max-width: 520px) {
+  .vb-vitals-dock {
+    left: 10px;
+    bottom: 12px;
+    width: 160px;
+  }
+
   #healthbar {
     left: 10px;
     bottom: 12px;
     width: 138px;
     padding-inline: 10px;
-  }
-
-  #hpfill {
-    background-size: 116px 100%;
   }
 
   #ammo {
@@ -4024,7 +5053,12 @@ body.is-dying .vb-spectator { visibility: hidden; }
   }
 }
 
-/* ---------- weapon wheel ---------- */
+/* ---------- weapon wheel ----------
+   One donut of up to eight big segments around a readout hub, shared by every
+   mode: kit weapons (Conquest, Titanfall), the carried inventory, or the full
+   roster folded into categories with a tray of cards beside the ring. A segment
+   is exactly the selection sector of wheelSlotFromVector.
+   Reference: docs/design/wave-2026-12-05/hud-5-wheel/a-category-ring-reference.jpg */
 
 #weapon-wheel {
   position: fixed;
@@ -4035,13 +5069,25 @@ body.is-dying .vb-spectator { visibility: hidden; }
   align-items: center;
   justify-content: center;
   pointer-events: auto;
+  touch-action: none;
+  /* Notches: the ring centres in, and the tray stays inside, the safe area. */
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: radial-gradient(
-    min(72vmin, 620px) min(72vmin, 620px) at 50% 50%,
-    rgba(10, 13, 18, 0.42),
-    rgba(5, 7, 10, 0.88) 78%
+    min(96vmin, 820px) min(96vmin, 820px) at 50% 50%,
+    rgba(10, 13, 18, 0.48),
+    rgba(5, 7, 10, 0.86) 80%
   );
   -webkit-backdrop-filter: blur(6px) saturate(115%);
   backdrop-filter: blur(6px) saturate(115%);
+  /* Shared by the ring and the tray cards. --vb-vh is one percent of the height
+     the browser bars leave visible; the ring also stays clear of the notch. */
+  --vb-vh: 1vh;
+  --vb-wheel-r-max: calc(var(--vb-vh) * 50 - (env(safe-area-inset-top) + env(safe-area-inset-bottom)) / 2);
+  --vb-wheel-r: min(calc(var(--vb-vh) * 36), 320px, 48vw);
+}
+@supports (height: 1dvh) {
+  #weapon-wheel { --vb-vh: 1dvh; }
 }
 
 #weapon-wheel.is-open {
@@ -4053,18 +5099,22 @@ body.is-dying .vb-spectator { visibility: hidden; }
 }
 
 .vb-wheel-ring {
-  --vb-wheel-r: calc(min(68vmin, 460px) / 2);
+  --vb-hub-share: 0.46;   /* hub radius / ring radius */
+  --vb-seg-radius: 0.73;  /* segment content centre / ring radius */
+  --vb-seg-width: 0.56;   /* segment content width / ring radius */
   position: relative;
+  flex: 0 0 auto;
   width: calc(var(--vb-wheel-r) * 2);
   height: calc(var(--vb-wheel-r) * 2);
   border-radius: 50%;
-  background: rgba(11, 14, 18, 0.62);
-  border: 1px solid var(--line-dim);
-  box-shadow:
-    inset 0 1px 0 rgba(232, 236, 241, 0.05),
-    0 18px 50px rgba(0, 0, 0, 0.6);
+  background: rgba(11, 14, 18, 0.84);
+  border: 1px solid rgba(159, 176, 191, 0.34);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
   touch-action: none;
 }
+
+#weapon-wheel.is-many .vb-wheel-ring { --vb-seg-width: 0.46; }
+#weapon-wheel.is-few .vb-wheel-ring { --vb-seg-width: 0.64; --vb-seg-radius: 0.71; }
 
 /* Crossing this guide equips the highlighted weapon without releasing Q. */
 .vb-wheel-ring::after {
@@ -4076,247 +5126,360 @@ body.is-dying .vb-spectator { visibility: hidden; }
   height: var(--vb-wheel-commit-diameter);
   transform: translate(-50%, -50%);
   box-sizing: border-box;
-  border: 1px dashed rgba(255, 190, 80, 0.35);
+  border: 1px dashed rgba(255, 190, 80, 0.2);
   border-radius: 50%;
   pointer-events: none;
 }
+/* The tray lives where the guide would be, and a thumb needs no guide. */
+#weapon-wheel.is-grouped .vb-wheel-ring::after,
+.vb-touch-mode #weapon-wheel .vb-wheel-ring::after { display: none; }
 
-/* Per-slot separator notch pinned to the outer edge of each slot angle. */
+/* Segment separators across the donut, on the sector boundaries. */
 .vb-wheel-tick {
   position: absolute;
   left: calc(50% - 1px);
-  top: calc(50% - var(--vb-wheel-r));
+  top: 0;
   width: 2px;
-  height: 12px;
+  height: calc(var(--vb-wheel-r) * (1 - var(--vb-hub-share)));
   transform-origin: 50% var(--vb-wheel-r);
-  transform: rotate(var(--vb-wheel-angle));
-  background: var(--line-dim);
+  transform: rotate(calc(var(--vb-wheel-angle) + 90deg + var(--vb-wheel-sector) / 2));
+  background: rgba(159, 176, 191, 0.28);
   pointer-events: none;
+}
+
+/* Hovered segment: translucent amber fill plus a glowing outer edge. A lone
+   segment is the whole ring, so it keeps only the edge. */
+.vb-wheel-wedge { display: none; }
+.vb-wheel-wedge.is-on {
+  display: block;
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.vb-wheel-wedge.is-on::before,
+.vb-wheel-wedge.is-on::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from calc(var(--vb-wheel-hl) - var(--vb-wheel-sector) / 2),
+    var(--vb-wedge-color) 0 var(--vb-wheel-sector),
+    transparent var(--vb-wheel-sector)
+  );
+}
+.vb-wheel-wedge.is-on::before {
+  --vb-wedge-color: rgba(255, 184, 77, 0.2);
+  -webkit-mask: radial-gradient(circle closest-side, transparent 46%, #000 46.5%);
+  mask: radial-gradient(circle closest-side, transparent 46%, #000 46.5%);
+}
+#weapon-wheel.is-single .vb-wheel-wedge.is-on::before { display: none; }
+.vb-wheel-wedge.is-on::after {
+  --vb-wedge-color: var(--amber-hi);
+  -webkit-mask: radial-gradient(circle closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+  mask: radial-gradient(circle closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+  filter: drop-shadow(0 0 6px rgba(255, 184, 77, 0.7));
 }
 
 .vb-wheel-slot {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 120px;
-  height: 104px;
-  margin: -52px 0 0 -60px;
+  width: calc(var(--vb-wheel-r) * var(--vb-seg-width));
+  height: calc(var(--vb-wheel-r) * 0.5);
+  margin: calc(var(--vb-wheel-r) * -0.25) 0 0 calc(var(--vb-wheel-r) * var(--vb-seg-width) / -2);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   text-align: center;
+  color: var(--txt);
   pointer-events: none;
   /* --vb-wheel-angle is atan2-space (slot 0 = -90deg up); +90deg maps it to
      the CSS rotation where slot 0 sits at the top, clockwise. */
   transform:
     rotate(calc(var(--vb-wheel-angle) + 90deg))
-    translateY(calc(-1 * var(--vb-wheel-r)))
-    rotate(calc(-1 * var(--vb-wheel-angle) - 90deg));
-  transition: transform 160ms ease, color 160ms linear, opacity 160ms linear;
+    translateY(calc(var(--vb-wheel-r) * var(--vb-seg-radius) * -1))
+    rotate(calc(var(--vb-wheel-angle) * -1 - 90deg));
 }
+.vb-wheel-slot.is-hl { color: var(--amber-hi); }
 
-.vb-wheel-slot.is-hl {
-  transform:
-    rotate(calc(var(--vb-wheel-angle) + 90deg))
-    translateY(calc(-1 * var(--vb-wheel-r)))
-    rotate(calc(-1 * var(--vb-wheel-angle) - 90deg))
-    scale(1.25);
-  color: var(--amber-hi);
+.vb-wheel-role {
+  font-size: clamp(8px, calc(var(--vb-wheel-r) * 0.034), 11px);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.2em;
+  white-space: nowrap;
+  color: var(--sub);
 }
+.vb-wheel-slot.is-hl .vb-wheel-role { color: var(--amber-hi); }
+.vb-wheel-role:empty { display: none; }
+/* PRECISION has to fit a narrow segment too. */
+#weapon-wheel.is-many .vb-wheel-role { letter-spacing: 0.14em; }
 
-.vb-wheel-icon {
-  width: 64px;
-  height: 32px;
-  object-fit: contain;
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
-  opacity: 0.92;
-}
+/* One dot per weapon of a category: filled = offered, ringed = equipped. */
+.vb-wheel-pips { display: flex; gap: 5px; }
+.vb-wheel-pips:empty { display: none; }
+.vb-wheel-pips i { width: 5px; height: 5px; border-radius: 50%; background: rgba(147, 160, 173, 0.45); }
+.vb-wheel-pips i.is-current { box-shadow: 0 0 0 1px var(--txt); }
+.vb-wheel-pips i.is-chosen { background: var(--amber-hi); }
 
 .vb-wheel-icon-frame {
-  width: 74px;
-  height: 40px;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-sizing: border-box;
-  border: 1px solid rgba(159, 176, 191, 0.25);
-  border-radius: 3px;
-  background: rgba(7, 10, 14, 0.7);
-  box-shadow: inset 0 1px 0 rgba(235, 241, 245, 0.045);
-  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+  width: 100%;
+  height: calc(var(--vb-wheel-r) * 0.175);
+  /* A soft light behind the gun renders so their dark parts stay readable. */
+  background: radial-gradient(closest-side, rgba(150, 176, 210, 0.26), rgba(150, 176, 210, 0.08) 65%, transparent);
 }
+.vb-wheel-icon { width: 100%; height: 100%; object-fit: contain; }
+#weapon-wheel .vb-weapon-art {
+  filter: brightness(var(--vb-art-light, 1.2)) saturate(1.1) drop-shadow(0 0 1px rgba(214, 230, 248, 0.4)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85));
+}
+.vb-wheel-hub-icon:not([data-weapon-id]) { visibility: hidden; }
 
 .vb-wheel-name {
-  font-size: 10px;
+  font-size: clamp(8px, calc(var(--vb-wheel-r) * 0.042), 13px);
   font-weight: 700;
-  letter-spacing: 0.12em;
+  line-height: 1.15;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+.vb-wheel-slot.is-current .vb-wheel-name,
+.vb-wheel-card.is-current .vb-wheel-name { color: var(--amber); }
+
+/* Loaded rounds large, reserve small. */
+.vb-wheel-ammo,
+.vb-wheel-hub-ammo {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.vb-wheel-ammo b { font-size: clamp(14px, calc(var(--vb-wheel-r) * 0.08), 25px); color: #fff; }
+.vb-wheel-ammo i { font-size: clamp(10px, calc(var(--vb-wheel-r) * 0.045), 14px); font-style: normal; color: var(--sub); }
+.vb-wheel-ammo.is-word b,
+.vb-wheel-hub-ammo.is-word b { font-size: clamp(11px, calc(var(--vb-wheel-r) * 0.055), 17px); letter-spacing: 0.12em; }
+#weapon-wheel .is-hl .vb-wheel-ammo b { color: var(--amber-hi); }
+#weapon-wheel .is-dry .vb-wheel-ammo b,
+#weapon-wheel .vb-wheel-hub.is-empty .vb-wheel-hub-ammo b { color: var(--danger); }
+#weapon-wheel .is-empty .vb-weapon-art { filter: grayscale(1) brightness(1.1) opacity(0.6); }
+.vb-wheel-slot.is-locked,
+.vb-wheel-card.is-locked { opacity: 0.45; }
+
+.vb-wheel-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
 }
 
 .vb-wheel-key {
+  min-width: 11px;
+  padding: 0 4px;
   font-family: var(--font-mono);
   font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
   color: var(--sub);
+  border: 1px solid rgba(159, 176, 191, 0.4);
+  border-radius: 2px;
 }
+.vb-wheel-key:empty { display: none; }
+.vb-wheel-slot.is-hl .vb-wheel-key,
+.vb-wheel-card.is-hl .vb-wheel-key { color: var(--amber-hi); border-color: var(--amber-hi); }
 
-.vb-wheel-ammo {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-
-.vb-wheel-lock {
+.vb-wheel-tag {
   display: none;
-  padding: 1px 6px;
-  font-size: 9px;
-  font-weight: 700;
-  color: var(--danger);
-  border: 1px solid var(--danger);
-  background: rgba(255, 51, 85, 0.12);
-}
-
-.vb-wheel-slot.is-current {
-  color: var(--amber);
-}
-
-.vb-wheel-slot.is-current .vb-wheel-icon-frame {
-  border-color: rgba(255, 179, 71, 0.82);
-  background: rgba(255, 179, 71, 0.1);
-}
-
-.vb-wheel-slot.is-hl .vb-wheel-icon-frame {
-  border-color: var(--amber-hi);
-  background: rgba(255, 179, 71, 0.15);
-  box-shadow: 0 0 0 1px rgba(255, 190, 80, 0.2), inset 0 1px 0 rgba(255, 239, 209, 0.08);
-}
-
-.vb-wheel-slot.is-current::after {
-  content: 'EQUIPPED';
-  margin-top: 2px;
-  padding: 1px 6px;
+  padding: 0 5px;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 700;
+  line-height: 12px;
+  letter-spacing: 0.08em;
   color: #0b0e12;
   background: var(--amber);
+  border-radius: 1px;
 }
-
-.vb-wheel-slot.is-locked {
-  opacity: 0.55;
-  filter: saturate(0.35);
-}
-
-.vb-wheel-slot.is-locked .vb-wheel-icon {
-  opacity: 0.4;
-}
-
-.vb-wheel-slot.is-locked .vb-wheel-lock {
-  display: inline-block;
-}
-
-.vb-wheel-slot.is-locked.is-hl {
-  opacity: 0.8;
-}
+.is-current .vb-wheel-tag { display: block; }
 
 .vb-wheel-hub {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 34%;
-  height: 34%;
+  width: calc(var(--vb-hub-share) * 100%);
+  height: calc(var(--vb-hub-share) * 100%);
+  box-sizing: border-box;
   transform: translate(-50%, -50%);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 8px;
+  gap: calc(var(--vb-wheel-r) * 0.012);
+  padding: 6px;
   text-align: center;
   border-radius: 50%;
-  background: rgba(11, 14, 18, 0.88);
+  background: rgba(11, 14, 18, 0.95);
   border: 1px solid var(--line);
   box-shadow:
     inset 0 1px 0 rgba(232, 236, 241, 0.05),
     0 6px 24px rgba(0, 0, 0, 0.5);
   pointer-events: none;
 }
-
+.vb-wheel-hub-icon { flex: 0 0 auto; width: 72%; height: calc(var(--vb-wheel-r) * 0.19); object-fit: contain; }
 .vb-wheel-hub-name {
-  font-size: 14px;
+  max-width: 94%;
+  font-size: clamp(10px, calc(var(--vb-wheel-r) * 0.056), 18px);
   font-weight: 700;
-  letter-spacing: 0.12em;
+  line-height: 1.15;
+  letter-spacing: 0.1em;
   color: var(--amber-hi);
 }
-
+.vb-wheel-hub-ammo b { font-size: clamp(20px, calc(var(--vb-wheel-r) * 0.12), 38px); color: #fff; }
+.vb-wheel-hub-ammo i { font-size: clamp(11px, calc(var(--vb-wheel-r) * 0.058), 18px); font-style: normal; color: var(--sub); }
 .vb-wheel-hub-cls {
-  font-size: 10px;
+  max-width: 84%;
+  font-size: clamp(8px, calc(var(--vb-wheel-r) * 0.032), 10px);
   font-weight: 600;
-  letter-spacing: 0.16em;
+  line-height: 1.25;
+  letter-spacing: 0.12em;
   color: var(--sub);
 }
-
+.vb-wheel-hub-cls:empty { display: none; }
 .vb-wheel-hub-hint {
+  max-width: 80%;
+  margin-top: 2px;
+  padding-top: 4px;
   font-family: var(--font-mono);
-  font-size: 9px;
-  letter-spacing: 0.14em;
+  font-size: clamp(7px, calc(var(--vb-wheel-r) * 0.029), 9px);
+  line-height: 1.45;
+  letter-spacing: 0.08em;
+  white-space: pre-line;
   color: var(--sub);
+  border-top: 1px solid var(--line);
+}
+.vb-wheel-hub.is-idle .vb-wheel-hub-icon,
+.vb-wheel-hub.is-idle .vb-wheel-hub-ammo { display: none; }
+.vb-wheel-hub.is-idle .vb-wheel-hub-name { max-width: 70%; }
+
+.vb-wheel-cursor { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border: 1px solid white; border-radius: 50%; background: var(--amber); pointer-events: none; z-index: 5; }
+
+/* The other weapons of the pointed category: a column beside the ring, or a row
+   above or below it (placed by WeaponWheelController._placeTray). */
+.vb-wheel-tray {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: max-content;
+  pointer-events: none;
+}
+.vb-wheel-tray.is-row { flex-direction: row; flex-wrap: wrap; justify-content: center; }
+.vb-wheel-tray.hidden { display: none; }
+.vb-wheel-card {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  grid-template-areas: 'icon name' 'icon ammo';
+  align-content: center;
+  gap: 4px 8px;
+  /* --vb-card-w is the room the placement found; the figure here is the full size. */
+  width: min(244px, var(--vb-card-w, 244px));
+  height: 70px;
+  padding: 4px 10px 4px 6px;
+  color: var(--txt);
+  text-align: left;
+  background: rgba(11, 14, 18, 0.92);
+  border: 1px solid rgba(159, 176, 191, 0.34);
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.vb-wheel-card.is-hl {
+  color: var(--amber-hi);
+  background: rgba(52, 38, 18, 0.95);
+  border-color: var(--amber-hi);
+  box-shadow: 0 0 0 1px var(--amber-hi), 0 0 14px rgba(255, 184, 77, 0.35);
+}
+.vb-wheel-card .vb-wheel-icon-frame { grid-area: icon; width: 96px; height: 46px; }
+.vb-wheel-card .vb-wheel-name { grid-area: name; font-size: 12px; align-self: end; }
+.vb-wheel-card .vb-wheel-ammo { grid-area: ammo; align-self: start; }
+.vb-wheel-card .vb-wheel-ammo b { font-size: 20px; }
+.vb-wheel-card .vb-wheel-ammo i { font-size: 12px; }
+/* Badges sit on the card's top edge, clear of art and figures. */
+.vb-wheel-card .vb-wheel-foot { position: absolute; right: 6px; top: -7px; }
+.vb-wheel-card .vb-wheel-key { line-height: 12px; background: #0b0e12; }
+.vb-wheel-tray.is-row .vb-wheel-card,
+.vb-wheel-tray.is-narrow .vb-wheel-card {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'icon' 'name' 'ammo';
+  justify-items: center;
+  gap: 3px;
+  height: 84px;
+  padding: 4px;
+  text-align: center;
+}
+.vb-wheel-tray.is-row .vb-wheel-card { width: min(150px, var(--vb-card-w, 150px)); }
+.vb-wheel-tray.is-row .vb-wheel-card .vb-wheel-icon-frame { width: 100%; height: 36px; }
+/* A slim margin beside the ring: art above name above figures. */
+.vb-wheel-tray.is-narrow .vb-wheel-card { gap: 1px; width: min(150px, var(--vb-card-w, 150px)); height: 62px; }
+.vb-wheel-tray.is-narrow .vb-wheel-card .vb-wheel-icon-frame { width: 100%; height: 24px; }
+.vb-wheel-tray.is-narrow .vb-wheel-card .vb-wheel-name { font-size: 10px; letter-spacing: 0.04em; }
+.vb-wheel-tray.is-narrow .vb-wheel-card .vb-wheel-ammo b { font-size: 16px; }
+
+/* Short desktop windows: a smaller ring keeps the row above and below it. */
+@media (min-height: 501px) and (max-height: 660px) {
+  #weapon-wheel { --vb-wheel-r: min(calc(var(--vb-vh) * 34), 48vw); }
+  .vb-wheel-tray.is-row .vb-wheel-card { height: 74px; gap: 1px; }
+  .vb-wheel-tray.is-row .vb-wheel-card .vb-wheel-icon-frame { height: 30px; }
 }
 
-@media (max-width: 600px), (max-height: 600px) {
-  .vb-wheel-slot {
-    width: 52px;
-    height: 52px;
-    margin: -26px 0 0 -26px;
-    gap: 1px;
-  }
-
-  .vb-wheel-icon {
-    width: 44px;
-    height: 22px;
-  }
-
-  .vb-wheel-icon-frame {
-    width: 52px;
-    height: 26px;
-  }
-
-  .vb-wheel-name {
-    display: none; /* The highlighted weapon's full name remains in the hub. */
-  }
-
-  .vb-wheel-key { font-size: 8px; }
-  .vb-wheel-ammo { font-size: 9px; }
-
-  .vb-wheel-slot.is-current::after {
-    content: '';
-    width: 18px;
-    height: 2px;
-    margin: 0;
-    padding: 0;
-  }
-
-  .vb-wheel-hub {
-    width: 44%;
-    height: 44%;
-  }
-
-  .vb-wheel-hub-name {
-    font-size: 10px;
-  }
-
-  .vb-wheel-hub-cls {
-    font-size: 8px;
-    letter-spacing: 0.1em;
-  }
-
-  .vb-wheel-hub-hint {
-    font-size: 7px;
-    letter-spacing: 0.08em;
-  }
+/* Phones in landscape: the ring takes the height, the tray the side margin. */
+@media (max-height: 500px) {
+  #weapon-wheel { --vb-wheel-r: min(calc(var(--vb-vh) * 48), 48vw, var(--vb-wheel-r-max)); }
+  .vb-wheel-slot { gap: 1px; }
+  .vb-wheel-pips i { width: 4px; height: 4px; }
+  .vb-wheel-key { font-size: 8px; line-height: 10px; }
+  .vb-wheel-tag { font-size: 7px; line-height: 9px; }
+  .vb-wheel-card { grid-template-columns: 76px 1fr; width: min(188px, var(--vb-card-w, 188px)); height: 58px; gap: 3px 6px; }
+  .vb-wheel-card .vb-wheel-icon-frame { width: 76px; height: 38px; }
+  .vb-wheel-card .vb-wheel-name { font-size: 10px; }
+  .vb-wheel-card .vb-wheel-ammo b { font-size: 17px; }
+  .vb-wheel-tray.is-row .vb-wheel-card { width: min(120px, var(--vb-card-w, 120px)); height: 74px; }
 }
+
+/* Phones in portrait: a row of up to four cards above or below the ring. */
+@media (max-width: 600px) and (min-height: 501px) {
+  /* Tighter stack so the top segment stays inside the ring and its highlight arc. */
+  .vb-wheel-slot { gap: 1px; }
+  .vb-wheel-slot .vb-wheel-icon-frame { height: calc(var(--vb-wheel-r) * 0.16); }
+  .vb-wheel-pips i { width: 4px; height: 4px; }
+  .vb-wheel-tray.is-row { gap: 5px; }
+  .vb-wheel-tray.is-row .vb-wheel-card { width: min(91px, var(--vb-card-w, 91px)); height: 84px; }
+  .vb-wheel-tray.is-row .vb-wheel-card .vb-wheel-icon-frame { height: 34px; }
+  .vb-wheel-tray.is-row .vb-wheel-card .vb-wheel-name { max-width: 100%; overflow: hidden; font-size: 8px; letter-spacing: 0.02em; }
+  .vb-wheel-tray.is-row .vb-wheel-card .vb-wheel-ammo b { font-size: 16px; }
+  .vb-wheel-tray.is-row .vb-wheel-card .vb-wheel-ammo i { font-size: 10px; }
+}
+
+/* The smallest phones: tighter captions keep them inside their segment. */
+@media (max-width: 340px), (max-height: 340px) {
+  #weapon-wheel .vb-wheel-role { letter-spacing: 0.06em; }
+  #weapon-wheel .vb-wheel-slot .vb-wheel-tag { padding: 0 2px; letter-spacing: 0.02em; }
+}
+
+/* A line that still needs more height than there is: shorter cards. */
+#weapon-wheel .vb-wheel-tray.is-row.is-narrow .vb-wheel-card { gap: 1px; height: 58px; padding: 2px 4px; }
+#weapon-wheel .vb-wheel-tray.is-row.is-narrow .vb-wheel-card .vb-wheel-icon-frame { height: 20px; }
+
+/* Touch has no slot keys or mouse cursor: tap or drag to a weapon and lift. */
+.vb-touch-mode #weapon-wheel :is(.vb-wheel-key, .vb-wheel-cursor) { display: none; }
 
 /* Charged rail collision width, projected at the surface under the crosshair. */
 .vb-beam-reticle {
@@ -4330,168 +5493,6 @@ body.is-dying .vb-spectator { visibility: hidden; }
   box-shadow: 0 0 7px rgba(165, 112, 255, 0.4), inset 0 0 5px rgba(165, 112, 255, 0.18);
   pointer-events: none;
 }
-
-.vb-wheel-cursor { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border: 1px solid white; border-radius: 50%; background: var(--amber); pointer-events: none; z-index: 5; }
-
-/* ---------- Conquest kit wheel (#weapon-wheel.is-kit) ----------
-   Only what the kit carries: one big ring segment per weapon (primary,
-   gadget, sidearm, melee clockwise from the top). The segments are exactly
-   the selection sectors of wheelSlotFromVector, so a flick in a segment's
-   direction picks it. Reference: docs/design/conquest/weapon-wheel/option-a.jpg */
-.vb-wheel-role:empty,
-.vb-wheel-wedge { display: none; }
-
-#weapon-wheel.is-kit .vb-wheel-ring {
-  --vb-wheel-r: calc(min(64vmin, 540px) / 2);
-  --vb-wheel-hub: 36%;
-  background: rgba(11, 14, 18, 0.8);
-  border: 1px solid rgba(159, 176, 191, 0.32);
-}
-
-#weapon-wheel.is-kit .vb-wheel-ring::after {
-  border-color: rgba(255, 190, 80, 0.18);
-}
-
-/* Segment separators across the donut, on the sector boundaries. */
-#weapon-wheel.is-kit .vb-wheel-tick {
-  height: calc(var(--vb-wheel-r) * 0.64);
-  transform: rotate(calc(var(--vb-wheel-angle) + 90deg + var(--vb-wheel-sector) / 2));
-  background: rgba(159, 176, 191, 0.3);
-}
-
-/* Hovered segment: translucent amber fill plus a glowing outer edge. */
-#weapon-wheel.is-kit .vb-wheel-wedge.is-on {
-  display: block;
-  position: absolute;
-  inset: -1px;
-  border-radius: 50%;
-  pointer-events: none;
-}
-
-#weapon-wheel.is-kit .vb-wheel-wedge.is-on::before,
-#weapon-wheel.is-kit .vb-wheel-wedge.is-on::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: conic-gradient(
-    from calc(var(--vb-wheel-hl) - var(--vb-wheel-sector) / 2),
-    var(--vb-wedge-color) 0 var(--vb-wheel-sector),
-    transparent var(--vb-wheel-sector)
-  );
-}
-
-#weapon-wheel.is-kit .vb-wheel-wedge.is-on::before {
-  --vb-wedge-color: rgba(255, 184, 77, 0.17);
-  -webkit-mask: radial-gradient(circle closest-side, transparent var(--vb-wheel-hub), #000 calc(var(--vb-wheel-hub) + 0.5%));
-  mask: radial-gradient(circle closest-side, transparent var(--vb-wheel-hub), #000 calc(var(--vb-wheel-hub) + 0.5%));
-}
-
-#weapon-wheel.is-kit .vb-wheel-wedge.is-on::after {
-  --vb-wedge-color: var(--amber-hi);
-  -webkit-mask: radial-gradient(circle closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
-  mask: radial-gradient(circle closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
-  filter: drop-shadow(0 0 6px rgba(255, 184, 77, 0.7));
-}
-
-#weapon-wheel.is-kit .vb-wheel-slot {
-  width: 176px;
-  height: 170px;
-  margin: -85px 0 0 -88px;
-  gap: 4px;
-  color: var(--txt);
-  transform:
-    rotate(calc(var(--vb-wheel-angle) + 90deg))
-    translateY(calc(-0.68 * var(--vb-wheel-r)))
-    rotate(calc(-1 * var(--vb-wheel-angle) - 90deg));
-}
-
-#weapon-wheel.is-kit .vb-wheel-slot.is-hl {
-  transform:
-    rotate(calc(var(--vb-wheel-angle) + 90deg))
-    translateY(calc(-0.68 * var(--vb-wheel-r)))
-    rotate(calc(-1 * var(--vb-wheel-angle) - 90deg))
-    scale(1.06);
-  color: var(--amber-hi);
-}
-
-#weapon-wheel.is-kit .vb-wheel-role { order: 0; font-size: 10px; font-weight: 700; letter-spacing: 0.22em; color: var(--sub); }
-#weapon-wheel.is-kit .vb-wheel-slot.is-hl .vb-wheel-role { color: var(--amber-hi); }
-#weapon-wheel.is-kit .vb-wheel-icon-frame,
-#weapon-wheel.is-kit .vb-wheel-slot.is-hl .vb-wheel-icon-frame,
-#weapon-wheel.is-kit .vb-wheel-slot.is-current .vb-wheel-icon-frame {
-  order: 1;
-  width: 136px;
-  height: 68px;
-  border: 0;
-  background: none;
-  box-shadow: none;
-}
-#weapon-wheel.is-kit .vb-wheel-icon { width: 132px; height: 66px; opacity: 0.95; }
-#weapon-wheel.is-kit .vb-wheel-name { order: 2; font-size: 14px; letter-spacing: 0.14em; }
-#weapon-wheel.is-kit .vb-wheel-ammo { order: 3; font-size: 13px; color: inherit; }
-#weapon-wheel.is-kit .vb-wheel-key {
-  order: 4;
-  min-width: 12px;
-  padding: 0 5px;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 17px;
-  color: var(--txt);
-  border: 1px solid rgba(232, 236, 241, 0.55);
-  border-radius: 2px;
-}
-#weapon-wheel.is-kit .vb-wheel-slot.is-hl .vb-wheel-key { color: var(--amber-hi); border-color: var(--amber-hi); }
-#weapon-wheel.is-kit .vb-wheel-key:empty,
-#weapon-wheel.is-kit .vb-wheel-lock { display: none; }
-#weapon-wheel.is-kit .vb-wheel-slot.is-current::after { order: 5; margin-top: 0; }
-
-#weapon-wheel.is-kit .vb-wheel-hub {
-  width: var(--vb-wheel-hub);
-  height: var(--vb-wheel-hub);
-  gap: 5px;
-}
-#weapon-wheel.is-kit .vb-wheel-hub-name { font-size: 16px; }
-#weapon-wheel.is-kit .vb-wheel-hub-cls { font-family: var(--font-mono); font-size: 11px; color: var(--txt); }
-#weapon-wheel.is-kit .vb-wheel-hub-cls:empty { display: none; }
-#weapon-wheel.is-kit .vb-wheel-hub-hint {
-  max-width: 82%;
-  padding-top: 6px;
-  white-space: pre-line;
-  border-top: 1px solid var(--line);
-  line-height: 1.5;
-}
-
-@media (max-width: 600px), (max-height: 600px) {
-  #weapon-wheel.is-kit .vb-wheel-ring { --vb-wheel-r: calc(min(86vmin, 360px) / 2); }
-  #weapon-wheel.is-kit .vb-wheel-slot {
-    width: 104px;
-    height: 100px;
-    margin: -50px 0 0 -52px;
-    gap: 2px;
-  }
-  #weapon-wheel.is-kit .vb-wheel-role { font-size: 8px; letter-spacing: 0.16em; }
-  #weapon-wheel.is-kit .vb-wheel-icon-frame,
-  #weapon-wheel.is-kit .vb-wheel-slot.is-hl .vb-wheel-icon-frame,
-  #weapon-wheel.is-kit .vb-wheel-slot.is-current .vb-wheel-icon-frame { width: 80px; height: 40px; }
-  #weapon-wheel.is-kit .vb-wheel-icon { width: 78px; height: 39px; }
-  #weapon-wheel.is-kit .vb-wheel-name { display: block; font-size: 9px; letter-spacing: 0.08em; }
-  #weapon-wheel.is-kit .vb-wheel-ammo { font-size: 10px; }
-  #weapon-wheel.is-kit .vb-wheel-key { font-size: 9px; line-height: 13px; padding: 0 4px; }
-  #weapon-wheel.is-kit .vb-wheel-slot.is-current::after {
-    content: 'EQUIPPED';
-    width: auto;
-    height: auto;
-    padding: 0 4px;
-    font-size: 7px;
-  }
-  #weapon-wheel.is-kit .vb-wheel-hub-name { font-size: 11px; }
-  #weapon-wheel.is-kit .vb-wheel-hub-cls { font-size: 9px; }
-  #weapon-wheel.is-kit .vb-wheel-hub-hint { font-size: 7px; padding-top: 4px; }
-}
-
-/* Touch has no slot keys: drag toward a segment and lift. */
-.vb-touch-mode #weapon-wheel.is-kit .vb-wheel-key { display: none; }
 
 /* Minigun: a fixed 65% threshold makes controlled bursts readable at a glance. */
 #charge-meter.is-thermal { width: 210px; }
@@ -4554,7 +5555,6 @@ body.is-dying .vb-spectator { visibility: hidden; }
 
 /* The in-game preference also works independently of the operating system. */
 html[data-reduced-motion="true"] #hitflash { filter: opacity(0.55); }
-html[data-reduced-motion="true"] #hitflash::before { display: none; }
 html[data-reduced-motion="true"] .vb-condition-track > i { transition: none; }
 
 .vb-killcam > .sniper-scope{z-index:0}

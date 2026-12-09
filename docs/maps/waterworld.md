@@ -104,10 +104,11 @@ the flume tower platform at y = 30 and the hall roof at y = 34.
 - **Foyer**: the entrance building with its curved glass canopy and the
   concrete forecourt; the skybox brushes that close the forecourt become
   concrete walls and the sky above stays open.
-- **Decoration**: 125 lockers, benches, cafe tables, vending machines,
-  barrels, crates, bins and cooling tanks from the original physics and static
-  prop placements are drawn as oriented boxes, and all 71 doors are drawn
-  swung open against their frames, by `public/js/engine/waterworld-details.js`.
+- **Decoration**: the compiled data records 125 lockers, benches, cafe
+  tables, vending machines, barrels, crates, bins, cooling tanks and
+  generators from the original physics and static prop placements. The 112 that
+  stand clear on a floor become real voxels (see "Dressing" below); all 71 doors
+  are drawn swung open against their frames and do not collide.
 - **Spawns**: all 66 `info_player_deathmatch` entities stand on the foyer
   floor and remain the Trouble in Terrorist Town pool (`meta.spawns.ttt`).
   The other modes use generated spawns: from the standing cells reachable on
@@ -127,6 +128,44 @@ the flume tower platform at y = 30 and the hall roof at y = 34.
   sealed hull) and every air pocket unreachable from a spawn, the teleport
   arrival or the open sky become a backing course of the adjacent finish over
   bedrock, so mining a wall never opens onto an empty shell.
+
+## Dressing on top of the compiled map
+
+`shared/world/waterworld-dressing.js` post-processes the decoded voxels, so the
+server, prediction and the renderer agree. The compiled data is unchanged.
+
+- **Skylights**: six `GLASS` bays (z 27-33, 52-58, 72-78, 90-96, 105-111 and
+  121-127) open both roof courses between x 6 and 194, with a solid column every
+  eighth voxel. Daylight reaches the hall through the voxel light volume.
+- **Furniture** is solid: lockers, vending machines and generators are two
+  voxels high, tanks three, barrels, bins, crates, tables and benches one.
+  Before this, they were drawn only and did not stop a shot.
+- **Cover**: palm planters (one voxel high, the trunk behind it), snack kiosks,
+  lifeguard stations and foam mat stacks (two voxels) and single palm trunks on
+  the pool islands stand where spawns saw furthest. A piece is only placed on
+  solid ground with air in its cells, clear of spawns, doorways, trap buttons,
+  the portal and the flume bores, and (except the narrow mat stacks) with a free
+  one-voxel walkway around it.
+- **Blocks**: pieces use `METAL`, `PLANK`, `ACCENT`, `BRICK`, `WOOD` and
+  `CONCRETE`, so health and destruction follow the usual block rules.
+
+`public/js/engine/waterworld-details.js` draws a model over each piece
+(`waterworld-models.js`) and hides its voxels. Models fill their cells to within
+a few centimetres; only palm fronds, kiosk awnings and parasols, all above head
+height, reach beyond. The first damaged or destroyed cell of a piece brings its
+raw blocks back. The same module adds pool coping with depth markers computed
+from the voxel water (markers only where a walkway cell borders water on one
+side, so corner kerbs never cross the print), lane ropes, floating rings,
+cubicle doors, wall paintings, banners, bunting (not on Low) and pool floor
+caustics (High and Ultra); its canvas art is in `waterworld-art.js`.
+
+The map's own look is a per-map tile remap (`MAP_SURFACES.waterworld` in
+`atlas.js`: white roof steel, panel cladding, warm render, glass mosaic basins,
+clear glazing, smooth flume plastic, reception counter) and the `waterworld`
+palette in `map-atmosphere.js` (turquoise water with `water.clouds: 0`, so the
+roofed pools mirror no cloud blotches). Swimmers have to stay readable: the
+water body colours are kept deep enough, and the pool coping is 2 cm high and
+flush with the edge because it has no collider.
 
 ## What is not reproduced
 
@@ -165,7 +204,8 @@ both flumes: a body dropped into each mouth with no input passes every
 segment, lies prone, stays inside the bore, passes its tester volume, never
 stalls and splashes down in the lane water within 25 seconds, prediction
 matches the authority tick for tick, a held jump changes nothing and steering
-across the tube still ends in the lane. `node tools/waterworld-lobby-test.mjs` checks admission
-and live matches in TTT, Team Deathmatch and Fun over the wire.
-`npm run maps:capture -- --map waterworld` renders the hall, flumes, wave
-pool, foyer and traitor room views.
+across the tube still ends in the lane. The same test checks the skylight bays,
+that every authored cover piece fits and that every dressing piece is placed
+solid. `node tools/waterworld-lobby-test.mjs` checks admission and live matches
+in TTT, Team Deathmatch and Fun over the wire. `npm run maps:capture -- --map
+waterworld` renders the hall, flumes, wave pool, foyer and traitor room views.

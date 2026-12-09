@@ -117,14 +117,43 @@ try {
   for (const [width, height] of [[1440, 1000], [800, 900], [390, 844], [320, 740]]) {
     await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     assert.equal(await page.evaluate(`document.getElementById('lobby').scrollWidth <= innerWidth`), true, `32-player lobby fits ${width}px`);
+    // Wide screens scroll the list; phones have no inner scroller and scroll the page.
     assert.equal(await page.evaluate(`(() => {
       const list = document.getElementById('lobby-roster');
+      const rows = list.querySelectorAll('.vb-roster-item');
+      const last = rows[rows.length - 1];
+      if (innerWidth < 600) {
+        last.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        const box = last.getBoundingClientRect();
+        return list.scrollHeight <= list.clientHeight + 1 && box.top >= 0 && box.bottom <= innerHeight;
+      }
       list.scrollTop = list.scrollHeight;
-      const last = list.lastElementChild.getBoundingClientRect();
-      const box = list.getBoundingClientRect();
-      return list.scrollTop > 0 && last.bottom <= box.bottom + 1;
+      return list.scrollTop > 0 && last.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom + 1;
     })()`), true, `last bot remains reachable at ${width}px`);
+    // Rows keep their own height, text stays at 11 px or more, the build tag stays off the card.
+    assert.deepEqual(await page.evaluate(`(() => {
+      const rows = [...document.querySelectorAll('#lobby-roster .vb-roster-item')];
+      const squeezed = rows.filter(row => row.scrollHeight > row.clientHeight + 1).length;
+      const tiny = [...document.querySelectorAll('.vb-roster-card *')].filter(node => node.getClientRects().length
+        && [...node.childNodes].some(child => child.nodeType === 3 && child.textContent.trim())
+        && parseFloat(getComputedStyle(node).fontSize) < 11).length;
+      const card = document.querySelector('.vb-roster-card').getBoundingClientRect();
+      const tag = document.querySelector('#lobby .vb-build-version').getBoundingClientRect();
+      const tagOnCard = tag.height > 0 && tag.right > card.left && tag.left < card.right && tag.bottom > card.top && tag.top < card.bottom;
+      return { squeezed, tiny, tagOnCard };
+    })()`), { squeezed: 0, tiny: 0, tagOnCard: false }, `readable, unsqueezed roster at ${width}px`);
   }
+  // Narrow roster cards keep both teams on screen instead of burying the second one.
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false });
+  await page.evaluate(`document.getElementById('lobby-view-teams').click()`);
+  assert.deepEqual(await page.evaluate(`(() => {
+    const [alpha, bravo] = [...document.querySelectorAll('.vb-roster-team')].map(team => team.getBoundingClientRect().top);
+    const rows = [...document.querySelectorAll('#lobby-roster .vb-roster-item')];
+    const squeezed = rows.filter(row => row.scrollHeight > row.clientHeight + 1 || row.scrollWidth > row.clientWidth + 1).length;
+    const cutBots = rows.filter(row => row.classList.contains('is-bot'))
+      .filter(row => { const name = row.querySelector('.vb-roster-name'); return name.scrollWidth > name.clientWidth + 1; }).length;
+    return { sideBySide: alpha === bravo, squeezed, cutBots };
+  })()`), { sideBySide: true, squeezed: 0, cutBots: 0 }, 'both teams side by side with whole bot names at 1024px');
   await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
   for (const view of ['overview', 'teams', 'list']) {
     await page.evaluate(`document.getElementById('lobby-view-${view}').click(); document.getElementById('lobby-roster').scrollTop = 0; document.querySelector('.vb-roster-card').scrollIntoView({block:'start'})`);

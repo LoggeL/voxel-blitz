@@ -1,9 +1,12 @@
 import { stitchHit } from './selvedge.js';
+import {
+  carveByDamage, carvePickaxe, cellMaxHp, contactHp, damageGlass, impactAt, isFramedGlass, shatterGlass,
+} from './voxel-damage.js';
 import { combatDamage } from '../../shared/combat-balance.js';
 import { collectNearMisses, applyNearMisses } from './suppression.js';
 import { beginReload, reloadPhase } from '../../shared/reload.js';
 import { createMinigunState, stepMinigun, heatMinigun, minigunDamageMult } from '../../shared/minigun.js';
-import { rayPlayerHitboxes } from '../../shared/player-hitboxes.js';
+import { rayPlayerHitboxes, vehicleBounds } from '../../shared/player-hitboxes.js';
 import { chaosShot, chaosHit } from './chaos-combat.js';
 import { chaosWeaponDef } from '../../shared/chaos.js';
 import { QUICK_MELEE_SECONDS } from '../../shared/quick-melee.js';
@@ -38,7 +41,7 @@ import {
 import { clearReload, reloadIdentified, reloadRequestEdge } from './movement.js';
 import { raycastVoxels } from '../../shared/raycast.js';
 import { NETWORK_PRESENTATION } from '../../shared/networking.js';
-import { evShoot, evHit, evBlock, evBullet } from '../protocol/events.js';
+import { evShoot, evHit, evBlock, evBullet, hitFrom } from '../protocol/events.js';
 import { BALLISTIC_STEP_S, ballisticLaunch, ballisticProfile } from '../../shared/bullet-ballistics.js';
 import { occupantShielded, occupantHitPose, occupantDamageScale } from './vehicle-damage.js';
 import { infantryDamageClass } from '../../shared/vehicle-armor.js';
@@ -363,22 +366,30 @@ function mineBlock(p, eye, fwd, ctx, reach) {
   const hit = raycastVoxels(ctx.solidAt, ...eye, fwd.x, fwd.y, fwd.z, reach);
   if (!hit || hit.y <= 0) { p.mining = null; return; }
   const type = ctx.getBlock(hit.x, hit.y, hit.z);
+  const swing = (from, progress) => ctx.pushEvent({ t: 'ev', kind: 'mine', id: String(p.id),
+    x: hit.x, y: hit.y, z: hit.z, nx: hit.nx, ny: hit.ny, nz: hit.nz, from, progress });
+  // Fine damage: a pane in a framed cell shatters on its own and counts nothing against the frame.
+  if (ctx.fineDamage && hit.mat && isFramedGlass(type, hit.mat)) {
+    swing(hit.mat, 1);
+    shatterGlass(hit.x, hit.y, hit.z, p.id, ctx);
+    p.mining = null;
+    return;
+  }
   const required = MINING_HITS[type];
   if (!required) { p.mining = null; return; }
   const key = blockKey(hit.x, hit.y, hit.z);
   const mining = ctx.blockMining || (ctx.blockMining = new Map());
-  const previousProgress = blockDamageProgress(key, type, ctx);
+  const previousProgress = blockDamageProgress(hit.x, hit.y, hit.z, type, ctx);
   const hits = (mining.get(key) || 0) + 1;
   mining.set(key, hits);
   p.mining = { key, type, hits, at: ctx.now };
-  ctx.pushEvent({ t: 'ev', kind: 'mine', id: String(p.id),
-    x: hit.x, y: hit.y, z: hit.z, nx: hit.nx, ny: hit.ny, nz: hit.nz,
-    from: type, progress: Math.min(1, hits / required) });
-  if (hits >= required) {
+  swing(type, Math.min(1, hits / required));
+  const point = [eye[0] + fwd.x * hit.t, eye[1] + fwd.y * hit.t, eye[2] + fwd.z * hit.t];
+  if (hits >= required || (ctx.fineDamage && carvePickaxe(hit, point, p.id, ctx).collapsed)) {
     destroyBlock(hit.x, hit.y, hit.z, key, ctx, p.id);
     p.mining = null;
   } else {
-    publishBlockDamage(hit.x, hit.y, hit.z, type, previousProgress, ctx);
+    publishBlockDamage(hit.x, hit.y, hit.z, ctx.getBlock(hit.x, hit.y, hit.z), previousProgress, ctx);
   }
 }
 
@@ -406,9 +417,10 @@ function rewindVictim(v, now, viewAgeMs = NETWORK_PRESENTATION.defaultViewAgeMs)
 
 /** True when every hitbox of `pos` is out of reach of the segment o + d·[0, limit]. */
 function segmentFar(o, d, limit, pos, radius) {
+  const hull = pos.npcVehicle ? vehicleBounds(pos) : null;
   const box = pos.combatBox;
-  const reach = (box ? Math.hypot(box[0], box[1] * 2, box[2]) : 2.5 * (pos.bodyScale || 1)) + radius;
-  const cx = pos.x - o[0], cy = pos.y + (box ? box[1] : 0.95) - o[1], cz = pos.z - o[2];
+  const reach = (hull ? hull.reach : box ? Math.hypot(box[0], box[1] * 2, box[2]) : 2.5 * (pos.bodyScale || 1)) + radius;
+  const cx = pos.x - o[0], cy = pos.y + (hull ? hull.cy : box ? box[1] : 0.95) - o[1], cz = pos.z - o[2];
   const t = Math.max(0, Math.min(limit, cx * d.x + cy * d.y + cz * d.z));
   const dx = cx - d.x * t, dy = cy - d.y * t, dz = cz - d.z * t;
   return dx * dx + dy * dy + dz * dz > reach * reach;
@@ -483,33 +495,51 @@ export function destroyBlock(x, y, z, key, ctx, cause = null) {
   return true;
 }
 
-export function damageBlock(x, y, z, type, dmg, ctx, cause = null) {
+/**
+ * `type` is the cell's block id (getBlock). On fine-damage maps `impact`
+ * ({ sub, mat, d }, voxel-damage.impactAt) names what was struck, and the
+ * damage also removes sub-voxels there.
+ */
+export function damageBlock(x, y, z, type, dmg, ctx, cause = null, impact = null) {
   if (y <= 0 || !(dmg > 0) || !Number.isFinite(dmg) || !BLOCK_HP[type] || ctx.getBlock(x, y, z) !== type) return;
   if (ctx.inMap && !ctx.inMap(x, z)) return;
+  const fine = ctx.fineDamage === true;
+  if (fine && impact && isFramedGlass(type, impact.mat)) {
+    const pane = damageGlass(x, y, z, impact.mat, dmg, cause, ctx);
+    ctx.pushEvent({ t: 'ev', kind: 'blockDamage', x, y, z, v: type, from: impact.mat, ...pane });
+    return;
+  }
   const key = blockKey(x, y, z);
-  const previousProgress = blockDamageProgress(key, type, ctx);
-  let hp = ctx.blockHp.get(key) ?? BLOCK_HP[type];
-  hp -= dmg;
+  const previousProgress = blockDamageProgress(x, y, z, type, ctx);
+  const max = cellMaxHp(x, y, z, type, ctx);
+  const before = ctx.blockHp.get(key) ?? max;
+  const hp = before - dmg;
   if (hp <= 0) destroyBlock(x, y, z, key, ctx, cause);
   else {
     ctx.blockHp.set(key, hp);
-    publishBlockDamage(x, y, z, type, previousProgress, ctx);
+    if (fine && carveByDamage(x, y, z, max, before, hp, impact, cause, ctx).collapsed) {
+      destroyBlock(x, y, z, key, ctx, cause);
+      return;
+    }
+    publishBlockDamage(x, y, z, ctx.getBlock(x, y, z), previousProgress, ctx, impact?.mat);
   }
 }
 
 /** Bullet HP and mining retain their own balance, sharing one visible state. */
-function blockDamageProgress(key, type, ctx) {
+function blockDamageProgress(x, y, z, type, ctx) {
+  const key = blockKey(x, y, z);
   const hp = ctx.blockHp.get(key);
-  const bulletProgress = Number.isFinite(hp) && BLOCK_HP[type] ? 1 - hp / BLOCK_HP[type] : 0;
+  const bulletProgress = Number.isFinite(hp) && BLOCK_HP[type] ? 1 - hp / cellMaxHp(x, y, z, type, ctx) : 0;
   const miningProgress = (ctx.blockMining?.get(key) || 0) / (MINING_HITS[type] || Infinity);
   return Math.max(0, Math.min(1, Math.max(bulletProgress, miningProgress)));
 }
 
-function publishBlockDamage(x, y, z, type, previousProgress, ctx) {
-  const progress = blockDamageProgress(blockKey(x, y, z), type, ctx);
+function publishBlockDamage(x, y, z, type, previousProgress, ctx, struck = type) {
+  const progress = blockDamageProgress(x, y, z, type, ctx);
   if (progress <= previousProgress) return;
-  ctx.pushBlockDamage?.(x, y, z, type, progress);
-  ctx.pushEvent({ t: 'ev', kind: 'blockDamage', x, y, z, v: type, from: type,
+  // Fine-damage maps show their damage in the shape itself: chips, no erosion row.
+  if (!ctx.fineDamage) ctx.pushBlockDamage?.(x, y, z, type, progress);
+  ctx.pushEvent({ t: 'ev', kind: 'blockDamage', x, y, z, v: type, from: ctx.fineDamage ? struck : type,
     progress, previousProgress });
 }
 
@@ -713,7 +743,7 @@ function walkRoundLeg(p, def, round, legLength, ctx) {
       }
       if (mine) {
         path.push({ o: round.segStart, end: along(origin, d, mine.t) });
-        ctx.shootClaymore(mine.mine);
+        ctx.shootClaymore(mine.mine, p);
         stopped = true;
         break;
       }
@@ -781,15 +811,17 @@ function walkRoundLeg(p, def, round, legLength, ctx) {
     segment.hit = { x: hit.x, y: hit.y, z: hit.z, nx: hit.nx, ny: hit.ny, nz: hit.nz };
     if (hit.y <= 0) return true;
     const type = ctx.getBlock(hit.x, hit.y, hit.z);
-    segment.hit.type = type; // The block may already be gone when its impact reaches the client.
+    const struck = hit.mat ?? type; // A shaped cell can be struck in another material than its block id.
+    segment.hit.type = struck; // The block may already be gone when its impact reaches the client.
     const exit = voxelExitDistance(origin, d, hit);
     const dot = d.x * hit.nx + d.y * hit.ny + d.z * hit.nz;
-    const result = bulletMaterialImpact({ type, power: round.power,
+    const result = bulletMaterialImpact({ type: struck, power: round.power,
       damage: damageAtDistance(def, round.traveled + hit.t) * round.damageScale,
-      hp: ctx.blockHp.get(blockKey(hit.x, hit.y, hit.z)) ?? BLOCK_HP[type],
+      hp: contactHp(hit.x, hit.y, hit.z, type, struck, ctx),
       incidence: hit.nx || hit.ny || hit.nz ? Math.abs(dot) : 1,
       thickness: exit - hit.t, bounces: round.bounces });
-    damageBlock(hit.x, hit.y, hit.z, type, result.damage, ctx, p?.id);
+    damageBlock(hit.x, hit.y, hit.z, type, result.damage, ctx, p?.id,
+      ctx.fineDamage ? impactAt(hit, point, [d.x, d.y, d.z], type) : null);
     segment.action = result.action;
     round.power = result.power;
     round.damageScale *= result.damageScale;
@@ -912,8 +944,10 @@ export function stepFlyingRounds(rounds, dt, ctx) {
  * rewound for human shooters exactly like infantry fire; hulls are not.
  * The firing hull (`vehicleId`) never stops its own round. Returns the end
  * point, the voxel contact and what was hit, for the shoot event path.
+ * `source` is the muzzle a victim's hit names (a piercing beam restarts `origin`
+ * behind each body it passes); the shooter may stand elsewhere (auto-titans).
  */
-export function fireMountedRay(owner, origin, dir, weapon, ctx, { vehicleId = owner?.vehicleId ?? null } = {}) {
+export function fireMountedRay(owner, origin, dir, weapon, ctx, { vehicleId = owner?.vehicleId ?? null, source = origin } = {}) {
   const d = { x: dir[0], y: dir[1], z: dir[2] }, reach = Number.isFinite(weapon.range) ? weapon.range : 300;
   const hit = raycastVoxels(ctx.solidAt, ...origin, d.x, d.y, d.z, reach);
   const wallT = hit ? hit.t : reach;
@@ -929,7 +963,8 @@ export function fireMountedRay(owner, origin, dir, weapon, ctx, { vehicleId = ow
     const headshot = !!target.coreHit && target.zone === 'head';
     const damage = combatDamage(Math.round((weapon.infantryDamage ?? weapon.damage) * (headshot ? weapon.headMult ?? 1 : 1) * occupantDamageScale(target.victim) * 10) / 10);
     const lethal = target.victim.takeDamage(damage, headshot, owner, weapon.key);
-    ctx.pushEvent(evHit(owner.id, target.victim.id, damage, headshot, end, target.victim.lastDamage));
+    ctx.pushEvent(Object.assign(evHit(owner.id, target.victim.id, damage, headshot, end, target.victim.lastDamage),
+      { from: hitFrom(source[0], source[2]) }));
     if (lethal) ctx.killPlayer(target.victim, owner, weapon.key, headshot, { longRange: target.t >= LONG_RANGE_KILL_DISTANCE, noScope: false, dist: target.t });
     hitVictims.add(target.victim);
     result = { end, victimId: target.victim.id };
@@ -944,7 +979,8 @@ export function fireMountedRay(owner, origin, dir, weapon, ctx, { vehicleId = ow
       result.hit = { x: hit.x, y: hit.y, z: hit.z, nx: hit.nx, ny: hit.ny, nz: hit.nz };
       if (hit.y > 0 && ctx.setBlock && ctx.blockHp) {
         const type = ctx.getBlock(hit.x, hit.y, hit.z);
-        damageBlock(hit.x, hit.y, hit.z, type, weapon.damage, ctx, owner?.id);
+        damageBlock(hit.x, hit.y, hit.z, type, weapon.damage, ctx, owner?.id,
+          ctx.fineDamage ? impactAt(hit, end, dir, type) : null);
       }
       // A mounted round on a voxel reaches the mode as a radius-0 blast on that voxel
       // (Conquest map event targets that sustained HMG / cannon fire wears down).

@@ -7,6 +7,10 @@
  */
 import { isSolidBlock } from '../../../shared/worlddata.js';
 import { FLUID_BLOCKS } from '../../../shared/world/blocks.js';
+import { slidePlayerAxis } from '../../../shared/player-movement.js';
+import { withShapes } from '../../../shared/world/voxel-shapes.js';
+import { restOnGround } from '../../../shared/world/ground-field.js';
+import { PLAYER_HALF } from '../../../shared/combatmath.js';
 import { surfaceNavigation } from '../../bot-navigation.js';
 
 export const PLAY_AREA_RULES = Object.freeze({
@@ -21,7 +25,23 @@ function rng(seed) {
   return () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296; };
 }
 
-/** Standing height on the column (x, z): the top solid voxel + 1, or null over fluid, holes or a blocked head. */
+/** Height of the thin box that feels for footing in a shaped cell: one sub-voxel. */
+const FOOTING_PROBE = 0.25;
+
+/**
+ * Feet height of a body at (x, z) standing on the coarse support `top` (the upper face of a solid cell):
+ * `top` itself, raised onto smooth ground (shared/world/ground-field.js), or where that cell is shaped
+ * (shared/world/voxel-shapes.js) the surface really under the body; null when nothing within a metre
+ * carries it.
+ */
+export function surfaceUnder(world, x, top, z) {
+  if (!world.shapeAt?.(Math.floor(x), top - 1, Math.floor(z))) return restOnGround(world, x, top, z, PLAYER_HALF.x);
+  const solidAt = withShapes((bx, by, bz) => isSolidBlock(world.getBlock(bx, by, bz)), world);
+  const body = { x, y: top, z };
+  return slidePlayerAxis(body, 'y', -1.01, solidAt, FOOTING_PROBE) ? body.y : null;
+}
+
+/** The upper face of the column's top solid voxel, or null over fluid, holes or a blocked head. */
 function groundAt(world, x, z, sy) {
   const bx = Math.floor(x), bz = Math.floor(z);
   for (let y = sy - 1; y >= 0; y--) {
@@ -63,9 +83,11 @@ function edgeSpawns(world, rect, side, sy, random, accept = null) {
     const depth = edgeInset + random() * edgeDepth;
     const x = Math.floor(side < 0 ? rect.minX + depth : rect.maxX - depth) + 0.5;
     const z = Math.floor(rect.minZ + edgeInset + random() * (rect.maxZ - rect.minZ - 2 * edgeInset)) + 0.5;
-    const y = groundAt(world, x, z, sy);
+    const top = groundAt(world, x, z, sy), y = top == null ? null : surfaceUnder(world, x, top, z);
     if (y == null || list.some(s => Math.hypot(s.x - x, s.z - z) < 4)) continue;
-    if (accept && !accept(x, y + 0.02, z)) continue;
+    // The surface graph is built on whole cells: ask it at the cell face over the feet (smooth
+    // ground lifts the feet above that face).
+    if (accept && !accept(x, Math.min(top, Math.ceil(y)) + 0.02, z)) continue;
     list.push({ x, y: y + 0.02, z, yaw });
   }
   return list;

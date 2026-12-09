@@ -140,7 +140,7 @@ function viewState(type, seatId, view = seatViews(type, seatId)[0]) {
   const css = readFileSync(new URL('../public/styles/conquest-cards.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const scope = 'body:has(> .vb-conquest-hud';
   const rules = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].map(match => match[1].trim()).filter(sel => !sel.startsWith('@'));
-  const shared = /#(ammo|healthbar|hpfill|grenade-count|weapon-icon|weaponname|ammocount|ammoreserve|charge-meter|hud)\b|\.vb-(medkit|grenade|ammo)/;
+  const shared = /#(ammo|healthbar|hpfill|grenade-count|weapon-icon|weaponname|ammocount|ammoreserve|charge-meter|hud)\b|\.vb-(medkit|grenade|ammo|disc|condition|career)/;
   for (const selector of rules) {
     for (const part of selector.split(/,(?![^(]*\))/)) {
       if (shared.test(part)) check(part.includes(scope), `shared card selector is Conquest-scoped: ${part.trim()}`);
@@ -149,7 +149,7 @@ function viewState(type, seatId, view = seatViews(type, seatId)[0]) {
   check(!/^\s*&/m.test(css), 'flat selectors (no CSS nesting)');
   // A display value set here outranks the shared hide rules (.vb-medkit-inventory[hidden],
   // .vb-touch-button.is-hidden): every such rule must exclude the hidden state itself.
-  const hiddenBy = { '.vb-medkit-inventory': ':not([hidden])', '.vb-touch-vehicleView': ':not(.is-hidden)' };
+  const hiddenBy = { '.vb-medkit-inventory': ':not([hidden])', '.vb-medkit-progress': ':not([hidden])', '#charge-meter': '.is-visible', '.vb-touch-vehicleView': ':not(.is-hidden)' };
   for (const match of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const display = /(?:^|;)\s*display\s*:\s*([^;]+)/.exec(match[2])?.[1]?.trim();
     if (!display || display === 'none') continue;
@@ -160,6 +160,10 @@ function viewState(type, seatId, view = seatViews(type, seatId)[0]) {
       }
     }
   }
+  // The weapon gauge and the bandage strip are panels: edge-clamped markers keep off them.
+  const hudSource = readFileSync(new URL('../public/js/ui/conquest-hud.js', import.meta.url), 'utf8');
+  const obstacles = /const MARKER_OBSTACLES = \[([\s\S]*?)\]\.join/.exec(hudSource)?.[1] ?? '';
+  for (const id of ['#charge-meter', '#medkit-progress']) check(obstacles.includes(`'${id}'`), `markers keep clear of ${id}`);
   // main.js merges a literal fallback into the persistent touch context when there is no
   // ConquestHud: it must list every default key, or a stale VIEW face / count would survive.
   const main = readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');

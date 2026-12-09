@@ -16,6 +16,7 @@ import {
 } from '../shared/worlddata.js';
 import { BLOCK_HP, BLOCK_HARDNESS, MINING_HITS, GRENADE_RESISTANCE } from '../shared/world/blocks.js';
 import { WATERWORLD_ANCHORS, WATERWORLD_DIMENSIONS, WATERWORLD_RLE } from '../shared/world/waterworld-data.js';
+import { WATERWORLD_COVER_COUNT } from '../shared/world/waterworld-dressing.js';
 import { DEFAULT_BLOCK_TILES, TILE_PAINTERS } from '../public/js/engine/atlas.js';
 import { findPowerupSites } from '../shared/powerup-sites.js';
 import { findChaosCashSites } from '../shared/chaos-cash-sites.js';
@@ -326,6 +327,19 @@ assert.ok(props.boxes.length >= 100 && props.doors.length === 71, 'lockers, benc
 for (const [kind, x, y, z, hx, hy, hz, yaw] of props.boxes) {
   assert.ok(typeof kind === 'string' && x > 0 && x < SX && y > 0 && y < SY && z > 0 && z < SZ && hx > 0 && hy > 0 && hz > 0 && Number.isFinite(yaw));
 }
+// The dressing over the compiled voxels: what the renderer models is solid here.
+assert.ok(meta.dressing.filter((piece) => ['locker', 'vending', 'barrel', 'crate', 'table'].includes(piece.kind)).length >= 80,
+  'the original furniture is solid cover');
+assert.equal(meta.dressing.filter((piece) => ['palm', 'islandPalm', 'kiosk', 'tower', 'mats', 'stack'].includes(piece.kind)).length,
+  WATERWORLD_COVER_COUNT, 'every authored piece of spawn-side cover fits the compiled map');
+for (const piece of meta.dressing) {
+  for (const [x, y, z, w, h, d, type] of piece.boxes) {
+    for (let iy = y; iy < y + h; iy++) for (let iz = z; iz < z + d; iz++) for (let ix = x; ix < x + w; ix++) {
+      assert.equal(at(ix, iy, iz), type, `${piece.kind} ${piece.id} is placed`);
+    }
+  }
+}
+assert.ok([34, 35].every((y) => at(41, y, 54) === GLASS) && at(40, 34, 54) !== GLASS, 'roof skylights with solid mullions');
 for (const [x, y, z, dx, dz] of props.doors) {
   assert.ok(x > 0 && x < SX && y > 0 && y < SY && z > 0 && z < SZ && Math.abs(dx) + Math.abs(dz) === 1);
   assert.ok(!isSolidBlock(at(Math.floor(x + dx * 0.5), Math.floor(y), Math.floor(z + dz * 0.5))), 'door leaves swing into open cells');

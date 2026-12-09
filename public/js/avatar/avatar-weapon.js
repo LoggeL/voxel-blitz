@@ -15,7 +15,9 @@ import { WEAPONS, WEAPON_IDS, reloadPlan } from '../../../shared/combatmath.js';
 import { SWIM } from '../../../shared/player-stance.js';
 import { buildGun, disposeGunModels } from '../guns/assemble.js';
 import { HANDS } from '../guns/defs.js';
-import { pickaxeChopPitch } from '../guns/pickaxe-swing.js';
+import { pickaxeRemoteSwing, pickaxeCarryWeight, PICKAXE_REMOTE_CARRY_PITCH,
+  PICKAXE_REMOTE_CARRY_YAW, PICKAXE_REMOTE_CARRY_ROLL, PICKAXE_REMOTE_PRONE_PITCH,
+  PICKAXE_REMOTE_PRONE_ROLL, PICKAXE_REMOTE_BASE } from '../guns/pickaxe-swing.js';
 import { MaterialCache } from '../guns/kit.js';
 
 const BASE_POSITION = new THREE.Vector3(0.15, 1.30, -0.21);
@@ -24,7 +26,9 @@ const ADS_SIGHT_X = 0.055;
 const ADS_SIGHT_Y = 1.62;
 const ADS_DEPTH_OFFSET = -0.045;
 const MAX_PITCH = (80 * Math.PI) / 180;
-const X_AXIS = new THREE.Vector3(1, 0, 0);
+const PITCH_AXIS = new THREE.Vector3(1, 0, 0);
+const SWING_BASE = new THREE.Quaternion().fromArray(PICKAXE_REMOTE_BASE);
+const SWING_BASE_INVERSE = SWING_BASE.clone().invert();
 // Remote RIPTIDE discs: without their authoritative flight the mount assumes the natural
 // return (out leg plus the curve home, measured at about 1.45 s) and replays the catch.
 // Lost-event guard only: remote discs resolve from the authoritative explode/stock events.
@@ -74,9 +78,12 @@ export class AvatarWeaponModel {
     this._weaponId = null;
     this._recoil = 0;
     // Seconds since this carrier's current IRON PICK swing started (null = none).
-    // Set by the roster from the swing event clock; drives the overhead chop.
+    // Set by the roster from the swing event clock; drives the side-arm cut.
     this.meleeSwing = null;
-    this._chopGrip = new THREE.Vector3();
+    this._swingGrip = new THREE.Vector3();
+    this._swingTurn = new THREE.Quaternion();
+    this._swingAngles = new THREE.Euler();
+    this._swingKey = {};
     this._flash = 0;
     this._ads = 0;
     this._reload = 0;      // smoothed 0..1 reload pose weight
@@ -200,7 +207,7 @@ export class AvatarWeaponModel {
     animateHeavyWeapon(this._model.body, { dt: frameDt, time: this._machineTime,
       minigun: minigun || { spin: firing ? 1 : 0, heat: 0 },
       flameActive: this._weaponId === 'flamethrower' && !!firing });
-    // Melee (T.melee): the swing clock drives an overhead chop about the fist, not a
+    // Melee (T.melee): the swing clock drives a side-arm cut about the fist, not a
     // recoil shove, and the assembled flash stub stays dark — a pick neither flashes nor kicks.
     if (this._weaponId === 'glaive') this._animateGlaive(frameDt, !!firing, glaive);
     const bubble = this._weaponId === 'bubble';
@@ -215,7 +222,8 @@ export class AvatarWeaponModel {
     this._recoil += ((firing && !melee ? continuous ? 0.12 : 1 : 0) - this._recoil) * blend;
     // The SUDSBLASTER blows soap, not powder: its film release replaces the flash.
     this._flash = melee || continuous || bubble || this._selvedge ? 0 : (firing ? 1 : Math.max(0, this._flash - frameDt / 0.065));
-    const chop = melee ? pickaxeChopPitch(this.meleeSwing) : 0;
+    // 1 = settled low carry, 0 = the swing in full.
+    const low = melee ? pickaxeCarryWeight(this.meleeSwing) : 1;
     const adsTime = Math.max(0.05, WEAPONS[this._weaponId]?.adsTime || 0.16);
     const adsBlend = 1 - Math.exp(-frameDt * 3 / adsTime);
     this._ads += (((ads && !reloading) ? 1 : 0) - this._ads) * adsBlend;
@@ -226,7 +234,7 @@ export class AvatarWeaponModel {
     const deploy = this._deployDur > 0 ? this._deployT / this._deployDur : 0;
     // Draw raise lives on the model root, so the mount/sight contract stays intact
     // and an aimed weapon is never held below its sight line.
-    const raise = chop ? 0 : deploy * deploy * (1 - this._ads);
+    const raise = low < 1 ? 0 : deploy * deploy * (1 - this._ads);
     const reloadPulse = Math.sin(Math.PI * ((this._reloadT / 0.9) % 1));
     const crouch = clamp01(crouchT) * (1 - prone);
     const aimPitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, Number(pitch) || 0));
@@ -249,14 +257,26 @@ export class AvatarWeaponModel {
       -swing * stride * 0.025 * (1 - this._ads * 0.72) + this._reload * 0.28 +
         (SWIM.weaponRoll + swimSway * 0.04) * carry,
     );
-    if (chop) {
-      // Rx(chop) premultiplies the mount rotation; shift the mount so the fist
-      // (HANDS.knife.grip) stays put and the solved arms follow the chop exactly.
-      const g = this._chopGrip.copy(this._profile.hands.grip).multiplyScalar(MODEL_SCALE)
+    if (melee) {
+      // Low carry between swings, the cut during one. The carry follows a third of
+      // downward aim (the face looks down after it; all of it would fold the pick
+      // into the legs) and a fifth of upward aim, eases when swimming and lies flat
+      // when prone. The cut leans a little into the aim and narrows when aiming down.
+      // Everything turns about the fist (HANDS.knife.grip), so the solved arms and
+      // hit zones do not move.
+      const g = this._swingGrip.copy(this._profile.hands.grip).multiplyScalar(MODEL_SCALE)
         .applyEuler(this.root.rotation);
       this.root.position.add(g);
-      this.root.position.sub(g.applyAxisAngle(X_AXIS, chop));
-      this.root.rotation.x += chop;
+      const pitched = THREE.MathUtils.lerp(PICKAXE_REMOTE_CARRY_PITCH * (1 - 0.2 * carry),
+        PICKAXE_REMOTE_PRONE_PITCH, prone);
+      this.root.rotation.x += pitched - aimPitch * (aimPitch < 0 ? 0.65 + 0.35 * prone : 0.8);
+      this.root.rotation.y += PICKAXE_REMOTE_CARRY_YAW;
+      this.root.rotation.z += PICKAXE_REMOTE_CARRY_ROLL +
+        prone * (PICKAXE_REMOTE_PRONE_ROLL - PICKAXE_REMOTE_CARRY_ROLL);
+      const cut = low < 1 ? pickaxeRemoteSwing(this.meleeSwing, prone, this._swingKey, aimPitch) : null;
+      if (cut) this._blendSwing(cut, 1 - low, aimPitch * (aimPitch < 0 ? 0.35 * (1 - prone) : 0.1));
+      this.root.position.sub(g.copy(this._profile.hands.grip).multiplyScalar(MODEL_SCALE)
+        .applyEuler(this.root.rotation));
     }
     this._model.root.position.y = -raise * 0.14;
     this._model.root.rotation.x = -raise * 0.5;
@@ -282,6 +302,22 @@ export class AvatarWeaponModel {
     if (this._selvedge) this._animateSelvedge(frameDt, !!firing, mag, !!reloading, panic);
     if (this._weaponId === 'archer') this._animateArcher(frameDt, mag, !!reloading);
     if (this._weaponId === 'rocket') this._animateRocket(frameDt, mag, !!reloading);
+  }
+
+  /** Turn the carried pick `weight` of the way to the swing pose. Stick azimuth,
+   * elevation and head bank blend separately: a shortest-arc blend stands the head
+   * upright on the way out of the carry, right across the face. */
+  _blendSwing(cut, weight, aim) {
+    const angles = this._swingAngles.setFromQuaternion(
+      this._swingTurn.copy(this.root.quaternion).multiply(SWING_BASE_INVERSE), 'YXZ');
+    // The carry's roll runs from about 0 (prone) to just short of a half turn (standing,
+    // aimed down), so it is read in -90..270 degrees: no wrap, no pop, at any stance.
+    const roll = angles.z < -Math.PI / 2 ? angles.z + 2 * Math.PI : angles.z;
+    angles.set(angles.x + (cut.elevation - angles.x) * weight,
+      angles.y + (-cut.azimuth - angles.y) * weight,
+      roll + (cut.bank - roll) * weight, 'YXZ');
+    this.root.quaternion.setFromEuler(angles).multiply(SWING_BASE)
+      .premultiply(this._swingTurn.setFromAxisAngle(PITCH_AXIS, aim * weight));
   }
 
   _animateSelvedge(dt, firing, mag, reloading, panic) {

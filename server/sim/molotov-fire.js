@@ -8,14 +8,32 @@ import { occupantShielded, occupantHitPose, occupantDamageScale } from './vehicl
 import { hullFootprint, footprintsOverlap } from '../../shared/vehicle-collision.js';
 import { armorMultiplier } from '../../shared/vehicle-armor.js';
 import { vehicleDef } from '../../shared/vehicle-defs.js';
-
-const solid = (ctx, x, y, z) => ctx.getBlock(Math.floor(x), Math.floor(y), Math.floor(z)) !== AIR;
+import { raySolid, solidPoint as solid } from './voxel-damage.js';
+import { liftToGround } from '../../shared/world/ground-field.js';
 
 function visible(ctx, from, to) {
   const d = to.map((n, i) => n - from[i]);
   const distance = Math.hypot(...d);
-  return distance < 0.04 || !raycastVoxels(ctx.solidAt || ((x, y, z) => solid(ctx, x, y, z)),
-    ...from, ...d, distance - 0.04);
+  return distance < 0.04 || !raycastVoxels(raySolid(ctx), ...from, ...d, distance - 0.04);
+}
+
+/**
+ * Top of the matter under (x, z) in cell layer `y`, at or below `startY`: the
+ * cell's top face (groundAt raises it onto the smooth ground), or in a shaped
+ * cell the highest sub-voxel of that column.
+ * Null when there is none.
+ */
+function surfaceIn(ctx, x, y, z, startY) {
+  const cx = Math.floor(x), cz = Math.floor(z);
+  if (ctx.getBlock(cx, y, cz) === AIR) return null;
+  const shape = ctx.shapeAt?.(cx, y, cz);
+  if (!shape) return y + 1;
+  const { res, cells } = shape;
+  const ix = Math.floor((x - cx) * res), iz = Math.floor((z - cz) * res);
+  for (let iy = res - 1; iy >= 0; iy--) {
+    if (cells[ix + res * (iy + res * iz)] && y + iy / res <= startY + 0.01) return y + (iy + 1) / res;
+  }
+  return null;
 }
 
 /** First exposed supporting surface below a point, never through a floor. */
@@ -23,8 +41,10 @@ function groundAt(ctx, x, startY, z, minY = 0) {
   const { sx: SX, sy: SY, sz: SZ } = worldDimensions(ctx);
   if (x < 0 || x >= SX || z < 0 || z >= SZ || startY < 0) return null;
   for (let y = Math.min(SY - 1, Math.floor(startY)); y >= Math.max(0, Math.floor(minY)); y--) {
-    if (!solid(ctx, x, y, z)) continue;
-    return !solid(ctx, x, y + 1.05, z) && y + 1 <= startY + 0.01 ? y + 1.04 : null;
+    let top = surfaceIn(ctx, x, y, z, startY);
+    if (top === null) continue;
+    top = liftToGround(ctx.solidAt ?? ctx.getBlock, x, z, top);
+    return !solid(ctx, x, top + 0.05, z) && top <= startY + 0.01 ? top + 0.04 : null;
   }
   return null;
 }
@@ -67,7 +87,8 @@ export class MolotovFireSystem {
     if (ctx.canAffectWorld?.() === false) return null;
     const { x, y, z } = projectile;
     if (![x, y, z].every(Number.isFinite)) return null;
-    const groundY = groundAt(ctx, x, y + 0.01, z);
+    // A start point inside the smooth ground (a block-top height on a slope) burns on its surface.
+    const groundY = groundAt(ctx, x, liftToGround(ctx.solidAt ?? ctx.getBlock, x, z, y) + 0.01, z);
     if (groundY == null) return null;
     const blast = Number.isFinite(override?.rise);
     if (blast && y - groundY > (override.drop ?? Infinity)) return null;
@@ -181,8 +202,8 @@ export class MolotovFireSystem {
       this.pending.delete(victim.id);
       pending.damage = combatDamage(pending.damage);
       const lethal = victim.takeDamage(pending.damage, false, pending.owner, pending.key ?? 'molotov');
-      ctx.pushEvent(evHit(pending.owner?.id || '', victim.id, pending.damage, false,
-        [victim.x, victim.y + 0.22, victim.z], victim.lastDamage));
+      ctx.pushEvent(Object.assign(evHit(pending.owner?.id || '', victim.id, pending.damage, false,
+        [victim.x, victim.y + 0.22, victim.z], victim.lastDamage), { from: null }));
       if (lethal) {
         victim.molotovBurning = 0;
         this.exposed.delete(victim.id);

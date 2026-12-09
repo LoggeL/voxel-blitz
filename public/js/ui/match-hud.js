@@ -6,8 +6,9 @@ import {
   clamp01,
   el,
   formatClock,
+  vitalsDock,
 } from './hud-support.js';
-import { MODE_TITLES, gunLevel, rankPlayers } from './mode-presentation.js';
+import { MODE_TITLES, gunLevel, matchLeader, rankPlayers } from './mode-presentation.js';
 import { MatchResultOverlay } from './match-result-overlay.js';
 import { PlayerStatusStrip } from './player-status-strip.js';
 
@@ -105,6 +106,8 @@ export class MatchHud {
 
     const matchHeader = el('div', 'vb-match-header', hud, 'match-header');
     m.header = matchHeader;
+    // Touch: tapping the header opens the scoreboard (GameplayHud.touchTap).
+    matchHeader.dataset.scoreboardToggle = '';
 
     const alphaBlock = el('div', 'vb-match-team vb-team-alpha', matchHeader, 'match-team-alpha');
     const alphaLeft = el('div', 'vb-team-details', alphaBlock);
@@ -131,6 +134,14 @@ export class MatchHud {
     clock.textContent = '0:00';
     const phaseLabel = el('div', 'vb-match-phase-label', clockBox, 'match-phase-label');
     phaseLabel.textContent = 'PREP PHASE';
+
+    // Free-for-all leader (styled for touch only, where no scoreboard key exists).
+    const leader = el('div', 'vb-match-leader', centerBlock, 'match-leader');
+    leader.hidden = true;
+    m.leader = leader;
+    m.leaderLabel = el('span', 'vb-match-leader-label', leader);
+    m.leaderName = el('span', 'vb-match-leader-name', leader);
+    m.leaderScore = el('b', 'vb-match-leader-score', leader);
 
     const bombBanner = el('div', 'vb-match-bomb-banner', centerBlock, 'match-bomb-banner');
     bombBanner.style.display = 'none';
@@ -172,7 +183,7 @@ export class MatchHud {
     m.interactLabel = interactLabel;
     m.interactFill = interactFill;
 
-    const econCluster = el('div', 'vb-econ-cluster', hud, 'econ-cluster');
+    const econCluster = el('div', 'vb-econ-cluster', vitalsDock(hud), 'econ-cluster');
     const creditsBox = el('div', 'vb-hud-credits', econCluster, 'hud-credits');
     el('span', 'vb-hud-credits-label', creditsBox).textContent = 'CREDITS';
     const creditsVal = el('span', 'vb-hud-credits-val', creditsBox, 'hud-credits-val');
@@ -222,6 +233,10 @@ export class MatchHud {
     const phase = match?.phase || 'live';
     const isTeamMode = curMode === 'tdm' || curMode === 'snd' || curMode === 'titanfall';
     this.playerStatus.update(this._latestPlayers, curMode, selfRow?.id);
+    // The viewer's own side comes from the authoritative self row (style: mode-hud.css).
+    const ownTeam = isTeamMode ? selfRow?.team : null;
+    setData(m.alphaBlock, 'own', String(ownTeam === 'alpha'));
+    setData(m.bravoBlock, 'own', String(ownTeam === 'bravo'));
 
     if (m.modeBadge) {
       setText(m.modeBadge, curMode === 'fun' ? 'FFA' : (MODE_TITLES[curMode] || curMode.toUpperCase()));
@@ -273,6 +288,16 @@ export class MatchHud {
         setText(m.phaseLabel, `${rank >= 0 ? `#${rank + 1} · ` : ''}${selfRow?.kills | 0} KILLS`);
       }
       setData(m.phaseLabel, 'compact', m.phaseLabel.textContent);
+    }
+
+    if (m.leader) {
+      const lead = matchLeader(this._latestPlayers, curMode, selfRow?.id);
+      if (m.leader.hidden !== !lead) m.leader.hidden = !lead;
+      if (lead) {
+        setText(m.leaderLabel, lead.self ? 'YOU LEAD' : 'LEAD');
+        setText(m.leaderName, lead.self ? '' : lead.name);
+        setText(m.leaderScore, lead.score);
+      }
     }
 
     if (curMode === 'duel') {
@@ -377,7 +402,13 @@ export class MatchHud {
           && this.readModel.dead !== true
           && selfRow.hp > 0
           && selfRow.state !== 'dead';
-        setText(m.buyPrompt, curMode === 'ttt' ? `[${bindingLabel('buy')}] TRAITOR-SHOP` : curMode === 'chaos' ? `[${bindingLabel('buy')}] CHAOS LAB · BUY UPGRADES` : `[${bindingLabel('buy')}] ARMORY OPEN`);
+        const buyKey = bindingLabel('buy');
+        const buyLabel = curMode === 'ttt' ? 'TRAITOR-SHOP' : curMode === 'chaos' ? 'CHAOS LAB · BUY UPGRADES'
+          : curMode === 'bastion' ? 'SUPPLY · LOADOUT / UPGRADES / READY' : 'ARMORY OPEN';
+        setText(m.buyPrompt, `[${buyKey}] ${buyLabel}`);
+        // Desktop draws the key as a key cap (style.css); the text stays the readable form.
+        setData(m.buyPrompt, 'key', buyKey);
+        setData(m.buyPrompt, 'label', buyLabel);
         setStyle(m.buyPrompt, 'display', canBuy ? 'block' : 'none');
       }
 
@@ -388,6 +419,8 @@ export class MatchHud {
         owned: selfRow.owned || [],
         chaosUpgrades: selfRow.chaosUpgrades || {},
         bastion: match?.bastion, bastionSelf: selfRow.bastion,
+        prepRemainingMs: curMode === 'snd' && phase === 'prep' && Number.isFinite(match?.phaseEndsAt) && !match.waiting
+          ? Math.max(0, match.phaseEndsAt - sNow) : null,
       });
     } else {
       setStyle(m.creditsBox, 'display', 'none');

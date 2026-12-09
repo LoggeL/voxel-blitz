@@ -23,6 +23,7 @@ import { FootstepVariations, FOOTSTEP_SLOTS } from './footsteps.js';
 import { bodyImpact, synthPainVoice } from './human.js';
 import { IMPACT_PARAMS, genericImpact, impactGlass, impactMetal } from './impacts.js';
 import { renderStructureGroan, renderStructureThump } from './structure.js';
+import { FIELD_CUES, FIELD_LOOPS, buildFloodRoar, buildSiren, createBoatVoice, tuneBoatVoice } from './field-cues.js';
 import {
   DRAW_LEN,
   WEP_TONE,
@@ -89,7 +90,7 @@ const vehicleLoops = new Map();
 const glaiveLoops = new Map();
 
 /** Bastion vehicle drones: sawtooth fundamental per hull; the walker adds a stride thud. */
-const VEHICLE_DRONE = Object.freeze({ buggy: 140, apc: 90, walker: 60, jeep: 115, tank: 48, boat: 130, fpv: 190 });
+const VEHICLE_DRONE = Object.freeze({ buggy: 140, apc: 90, walker: 60, jeep: 115, tank: 48, fpv: 190 });
 /** FPV drone buzz (procedural, no bank): the motor pitch climbs this many Hz per m/s. */
 const FPV_BUZZ_HZ_PER_MS = 7;
 const VEHICLE_HOLD = 0.6;
@@ -173,13 +174,6 @@ function tuneAircraftVehicleVoice(voice, options, speed, at) {
     param.cancelScheduledValues(at);
     param.setTargetAtTime(value, at, 0.12);
   };
-  if (voice.kind === 'boat') {
-    // Twin outboards: one long rev climb, no gear shifts, a lighter idle.
-    const load = Math.min(1, speed / 20);
-    set(layers.idle, Math.cos(Math.min(1, speed / 3) * quarter) * 0.8, 1.15 + Math.min(1, speed / 3) * 0.15);
-    set(layers.drive, Math.sin(Math.min(1, speed / 3) * quarter), 0.95 + load * 0.55);
-    return CONQUEST_MIX.boat * (0.7 + 0.3 * load);
-  }
   if (ROTOR_KINDS.has(voice.kind)) {
     const rotor = vehicleUnit(options?.rotorSpeed);
     const moving = Math.min(1, speed / 34);
@@ -201,6 +195,21 @@ function tuneAircraftVehicleVoice(voice, options, speed, at) {
   tune(voice.tone.frequency, 190 + power * 570 + moving * 120);
   tune(voice.toneGain.gain, 0.04 + power * 0.06);
   return VEHICLE_LEVEL * power * (0.85 + moving * 0.15);
+}
+
+/** The patrol boat's outboards (audio/field-cues.js) on a pooled output; there is no bank take for them. */
+function createBoatLoop(ctx, output, key, at, self) {
+  const voice = Object.assign(createBoatVoice(ctx, output, engine.noiseBuffer, at), { key, kind: 'boat', self, last: at, end: at });
+  pool.addCleanup(output, () => {
+    voice.cleaned = true;
+    for (const source of voice.sources) {
+      try { source.stop(); } catch {}
+      source.disconnect();
+    }
+    for (const node of voice.nodes) node.disconnect();
+    if (vehicleLoops.get(voice.key) === voice) vehicleLoops.delete(voice.key);
+  });
+  return voice;
 }
 
 function positionFrom(value) {
@@ -298,6 +307,27 @@ const gunLoops = new Map();
 const burnLoops = new Map();
 const missileLoops = new Map();
 const cueLoops = new Map();
+const sirenLoops = new Map();
+const floodLoops = new Map();
+
+/**
+ * Refresh one procedural field loop (FIELD_LOOPS, audio/field-cues.js) at
+ * `pos` (null: in the head), at most every `rules.every` seconds, so callers
+ * may call it each frame. Culled past its range; the voice fades on its own.
+ */
+function fieldLoop(map, key, pos, rules, level, build) {
+  if (pos && (!pos.every(Number.isFinite) || listenerDistance(pos) > rules.range)) return false;
+  if (!engine.ensure() || engine.ctx.state !== 'running') return false;
+  run('fieldLoop', () => {
+    const live = map.get(key);
+    if (live && live.ctx === engine.ctx && engine.ctx.currentTime - live.last < rules.every) return;
+    refreshLoop(map, key, {
+      pos, priority: rules.priority, range: 'far', hold: rules.hold, fade: rules.fade, max: rules.max,
+      level: rules.level * level, create: (voice, at) => build(voice, at, engine.noiseBuffer),
+    });
+  });
+  return true;
+}
 
 /**
  * Distance from the audio listener to a world point. An unknown listener or
@@ -657,7 +687,7 @@ function loadConquestSlots(manifest, fetchImpl, generation, attempt) {
 }
 /** Decoded mix levels (bank loops sit near -18 LUFS, one-shots peak at -3.5 dBFS). */
 export const CONQUEST_MIX = Object.freeze({
-  tank: 0.55, jeep: 0.42, boat: 0.4, rotor: 0.62, plane: 0.62,
+  tank: 0.55, jeep: 0.42, rotor: 0.62, plane: 0.62,
   cannon: 1.2, cannonSelf: 0.9, distant: 0.85, blast: 1, gunShot: 0.85, gunLoop: 0.5, chin: 0.62, chinSelf: 0.5,
   burning: 0.5, cue: 0.32, missile: 0.5, turret: 0.38, wade: 0.5, descent: 0.35, bullet: 0.7, debris: 0.85,
 });
@@ -686,15 +716,12 @@ const SAMPLED_VEHICLE_LAYERS = Object.freeze({
   helicopter: Object.freeze([['ext', 'cq.heli.ext'], ['distant', 'cq.heli.distant'], ['cabin', 'cq.heli.cockpit']]),
   transport: Object.freeze([['ext', 'cq.transport.ext'], ['distant', 'cq.heli.distant'], ['cabin', 'cq.transport.cabin']]),
   plane: Object.freeze([['ext', 'cq.jet.ext'], ['low', 'cq.jet.low'], ['burner', 'cq.jet.burner']]),
-  // Patrol boat: no bank of its own yet; the jeep engine takes, revved higher
-  // like twin outboards (the hull's water rush is the wade loop, vehicle-audio.js).
-  boat: Object.freeze([['idle', 'cq.jeep.idle'], ['drive', 'cq.jeep.drive']]),
+  // No patrol boat here: its outboards are procedural (createBoatLoop); its water rush is the wade loop (vehicle-audio.js).
 });
 /** Hatch takes per hull kind: [enter, exit]. */
 const HATCH_GROUPS = Object.freeze({
   tank: ['cq.hatch.tankEnter', 'cq.hatch.tankExit'], jeep: ['cq.hatch.jeepEnter', 'cq.hatch.jeepExit'],
   transport: ['cq.hatch.cabin', 'cq.hatch.cabin'], helicopter: ['cq.hatch.canopy', 'cq.hatch.cabin'], plane: ['cq.hatch.canopy', 'cq.hatch.canopy'],
-  boat: ['cq.hatch.jeepEnter', 'cq.hatch.jeepExit'],
 });
 const DESTRUCTION_GROUPS = Object.freeze({ tank: 'cq.destroy.tank', jeep: 'cq.destroy.jeep', helicopter: 'cq.destroy.heli',
   transport: 'cq.destroy.heli', plane: 'cq.destroy.jet', boat: 'cq.destroy.jeep' });
@@ -1338,6 +1365,50 @@ export const sfx = {
   },
 
   /**
+   * One procedural one-shot of audio/field-cues.js (FIELD_CUES) at `pos`
+   * (null, or `self`: in the head). Culled past its range and budgeted per
+   * kind; past VEHICLE_SOUND.thumpFrom a heavy one arrives late (343 m/s) and
+   * muffled. `options` also go to the renderer (size, seconds, water, medical).
+   */
+  fieldCue(kind, pos = null, options = null) {
+    const cue = FIELD_CUES[kind];
+    if (!cue) return false;
+    const self = !!options?.self;
+    const at = self ? null : positionFrom(pos);
+    if (at && !at.every(Number.isFinite)) return false;
+    const distance = at ? listenerDistance(at) : 0;
+    if (distance > cue.range) return false;
+    run('fieldCue', () => {
+      if (!self && cue.budget && !cqBudget(`field.${kind}`, cue.window, cue.budget)) return;
+      const late = cue.range >= VEHICLE_SOUND.farRange && distance > VEHICLE_SOUND.thumpFrom ? distance / SOUND_SPEED : 0;
+      const life = (typeof cue.life === 'function' ? cue.life(options) : cue.life) + late;
+      const output = pool.acquire({ pos: at, priority: cue.priority, ...(cue.range > 170 ? { range: 'far' } : {}),
+        ...(late ? { lowpass: 1600 } : {}) }, life);
+      output.gain.value = cue.gain;
+      cue.render(output, primitives, options ?? {}, primitives.nowT(late));
+    });
+    return true;
+  },
+
+  /**
+   * Air-raid siren at `pos` (refresh while the warning runs); `carry` adds the
+   * quiet in-head share of a siren the whole battlefield must hear.
+   */
+  airRaidSiren(id, pos, { carry = false } = {}) {
+    const at = positionFrom(pos);
+    if (!at) return false;
+    const near = fieldLoop(sirenLoops, String(id), at, FIELD_LOOPS.siren, 1, buildSiren);
+    return (carry && fieldLoop(sirenLoops, `${id}:carry`, null, FIELD_LOOPS.sirenFar, 1, buildSiren)) || near;
+  },
+
+  /** Rushing flood water at `pos` (a breach, a bore front): refresh while it runs, `intensity` 0..1. */
+  floodRoar(id, pos, intensity = 1) {
+    const at = positionFrom(pos);
+    if (!at) return false;
+    return fieldLoop(floodLoops, String(id), at, FIELD_LOOPS.flood, vehicleUnit(intensity), buildFloodRoar);
+  },
+
+  /**
    * Refresh a positional engine drone for one vehicle; call every frame it is
    * heard. A loop that stops being refreshed fades out on the audio clock.
    */
@@ -1370,10 +1441,11 @@ export const sfx = {
       // Conquest bank loops replace the drone once every layer has decoded; the
       // crew (self) hears its own hull in the head through the interior layers.
       const sampled = sampledVehicleReady(kind);
-      const self = sampled && !!options?.self;
+      const outboard = kind === 'boat';
+      const self = (sampled || outboard) && !!options?.self;
       let voice = vehicleLoops.get(key);
       if (voice && (voice.ctx !== ctx || at >= voice.end || voice.kind !== kind
-        || !!voice.sampled !== sampled || (sampled && voice.self !== self))) {
+        || !!voice.sampled !== sampled || ((sampled || outboard) && voice.self !== self))) {
         releaseVehicleLoop(key, voice); voice = null;
       }
       if (!voice) {
@@ -1385,6 +1457,10 @@ export const sfx = {
           VEHICLE_HOLD + VEHICLE_FADE);
         if (sampled) {
           voice = createSampledVehicleVoice(ctx, output, key, kind, at, self);
+          if (voice.cleaned) return;
+          vehicleLoops.set(key, voice);
+        } else if (outboard) {
+          voice = createBoatLoop(ctx, output, key, at, self);
           if (voice.cleaned) return;
           vehicleLoops.set(key, voice);
         } else if (aircraft) {
@@ -1420,6 +1496,7 @@ export const sfx = {
         }
       }
       if (voice.sampled) targetLevel = tuneSampledVehicleVoice(voice, options, speed, trackSpeed, at, deferredPos);
+      else if (outboard) targetLevel = tuneBoatVoice(voice, speed, at);
       else if (aircraft) targetLevel = tuneAircraftVehicleVoice(voice, options, speed, at);
       const level = at >= voice.end ? 0 : voice.gain.gain.value;
       voice.last = at;
@@ -1432,7 +1509,7 @@ export const sfx = {
       g.linearRampToValueAtTime(0, voice.end);
       // WebAudio permits replacing a future stop deadline until the source ends.
       for (const source of voice.sources ?? [voice.osc, voice.sub]) source.stop(voice.end + 0.05);
-      if (!aircraft && !voice.sampled) {
+      if (!aircraft && !outboard && !voice.sampled) {
         voice.osc.frequency.setTargetAtTime(hz, at, 0.12);
         voice.sub.frequency.setTargetAtTime(kind === 'tank' ? 24 + trackSpeed * 2.8 : fpv ? hz * 1.02 : hz / 2, at, 0.12);
       }
@@ -2187,6 +2264,12 @@ export const sfx = {
     // Titan primaries play their own impacts (VehicleAudio.titanImpact via titan-projectile-views.js):
     // a Leadwall shot ends in ten pellet events, which must never be ten frag blasts.
     if (type === 't203' || type === 'leadwall') return;
+    // The mobile AA's 35 mm: a dry airburst of its own (a shell into water keeps the geyser blast).
+    if (detail?.vehicleWeapon === 'flak35' && !detail.fluid) {
+      this.fieldCue('flak_burst', deferredPos);
+      flashbangRing(deferredPos);
+      return;
+    }
     if (type === 'arcball') this.arcZap(deferredPos);
     type = BLAST_ALIAS[type] ?? type;
     // Conquest bank (when decoded): per-weapon blast takes, near/distant by range.
@@ -2614,6 +2697,8 @@ export const sfx = {
     type = vehicleHullType(type);
     const at = positionFrom(pos);
     if (!self && listenerDistance(at) > 60) return false;
+    // An open patrol boat has no door: a deck knock and slosh.
+    if (type === 'boat') return this.fieldCue('boat_board', at, { self });
     run('vehicleHatch', () => {
       const groups = HATCH_GROUPS[type];
       if (groups && cqOneShot(groups[enter ? 0 : 1], { pos: self ? null : at, priority: 0 }, { gain: self ? 0.7 : 0.9 })) return;
@@ -2710,6 +2795,8 @@ export const sfx = {
     type = vehicleHullType(type);
     const at = positionFrom(pos);
     if (listenerDistance(at) > VEHICLE_SOUND.farRange) return { near: false, far: false };
+    // A boat goes up on the water: its spray over the blast.
+    if (type === 'boat' && !secondary) this.fieldCue('water_burst', at, { size: 0.8 });
     const heavy = type === 'tank' ? 1 : type === 'jeep' || type === 'boat' ? 0.7 : 0.85;
     const near = listenerDistance(at) <= VEHICLE_SOUND.crackTo;
     const group = secondary ? 'cq.cookoff' : DESTRUCTION_GROUPS[type];
@@ -2961,7 +3048,7 @@ export const sfx = {
   },
 
   stopVehicleCues() {
-    for (const map of [gunLoops, burnLoops, missileLoops, cueLoops, turretLoops, wadeLoops, chuteLoops]) {
+    for (const map of [gunLoops, burnLoops, missileLoops, cueLoops, turretLoops, wadeLoops, chuteLoops, sirenLoops, floodLoops]) {
       for (const [key, voice] of [...map]) releaseLoop(map, key, voice, 0.05);
       map.clear();
     }

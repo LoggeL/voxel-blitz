@@ -11,6 +11,7 @@ import { CAUSEWAY_LAYOUT } from './causeway-layout.js';
 import { BASTION_LAYOUTS } from './bastion-layouts.js';
 import { MINECRAFT_B5_ANCHORS } from './minecraft-b5-data.js';
 import { WATERWORLD_ANCHORS } from './waterworld-data.js';
+import { waterworldDressing } from './waterworld-dressing.js';
 import { BIKINI_BOTTOM_FLUME } from './bikini-bottom-data.js';
 import { ASHFALL_SPAWN_ANCHORS, ASHFALL_LANDMARKS, ASHFALL_LADDERS, ASHFALL_PERCHES, ASHFALL_BATTERY_CACHES } from './ashfall-layout.js';
 import {
@@ -206,7 +207,7 @@ export const MAP_LANDMARKS = Object.freeze({
   ],
   depot: [
     { id: 'west-bay', name: 'West Loading Bay', x: 15, z: 48 },
-    { id: 'plaza', name: 'Central Plaza', x: 64, z: 48 },
+    { id: 'plaza', name: 'Signal Box', x: 64, z: 42 },
     { id: 'east-bay', name: 'East Loading Bay', x: 112, z: 47 },
   ],
   citadel: [
@@ -384,6 +385,9 @@ export function createMapMetadata(id, world) {
     id,
     name: MAP_NAMES[id],
     dimensions: world.dimensions,
+    // Citadel: walls, buttresses and the raised Site B. Bots route on the 2.5D
+    // surface graph in two-metre cells (server/bot-surface-nav.js).
+    ...(id === 'citadel' ? { navigation: { mode: 'surface', cell: 2, maxStep: 1 } } : {}),
     ...(['harbor', 'canyon'].includes(id) ? { navigationFloor: GROUND, spawnBounds: {
       minX: 4, maxX: 187, minZ: 4, maxZ: 139, minY: GROUND + 1, maxY: GROUND + 1.1,
     } } : {}),
@@ -418,6 +422,7 @@ export function createMapMetadata(id, world) {
       tester: structuredClone(WATERWORLD_ANCHORS.tester),
       slides: structuredClone(WATERWORLD_ANCHORS.slides),
       props: structuredClone(WATERWORLD_ANCHORS.props),
+      dressing: structuredClone(waterworldDressing()),
     } : {}),
     // Bastion maps carry their staged layout; spawn bounds come from the layout.
     ...(MAP_MODE_COMPATIBILITY[id].includes('bastion') ? {

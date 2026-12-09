@@ -25,7 +25,7 @@ const eq = (a, b, message) => { assert.deepEqual(a, b, message); checks++; };
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
 
 // ------------------------------------------------------------ contract --
-eq(CONQUEST_CONTRACT_VERSION, 9, 'contract v9 adds the rocket truck');
+eq(CONQUEST_CONTRACT_VERSION, 11, 'contract v9 adds the rocket truck');
 eq(VEHICLE_TYPE_IDS.at(-1), 'artillery', 'appended to the pad roster');
 eq(vehicleHullType('artillery'), 'jeep', 'rides the jeep gear');
 eq(VEHICLE_TOPOLOGY.artillery.map(s => [s.id, s.role, s.drives, s.exposed]),

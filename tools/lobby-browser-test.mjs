@@ -67,9 +67,23 @@ try {
   assert.equal(await page.evaluate(`document.getElementById('lobby-browser-refresh').disabled`), false);
   await page.evaluate(`window.__directoryFail = false; document.getElementById('lobby-browser-refresh').click()`);
   await page.waitFor(`document.querySelectorAll('.vb-browser-room').length === 3`);
+  // The banner stays slim, and narrow screens lead with the code entry.
+  const top = (selector) => page.evaluate(`document.querySelector('${selector}').getBoundingClientRect().top`);
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  assert.ok(await top('#join-code-input') < await top('.vb-browser-directory'), 'code entry precedes the directory on narrow screens');
+  assert.ok(await page.evaluate(`document.getElementById('lobby-browser').scrollTop = 0, document.querySelector('.vb-browser-room > .vb-btn').getBoundingClientRect().bottom <= innerHeight`), 'a portrait phone shows the first JOIN without scrolling');
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  assert.ok(await page.evaluate(`document.querySelector('.vb-browser-header').offsetHeight <= 120`), 'slim banner');
+  // A rejected code answers on screen, next to the field it belongs to.
+  await page.evaluate(`document.getElementById('lobby-browser').scrollTop = 0; document.getElementById('join-code-input').value = 'ZZZZZ'; document.getElementById('join-lobby-btn').click()`);
+  await page.waitFor(`document.getElementById('lobby-browser')?.open && /Unknown lobby ZZZZZ/.test(document.getElementById('lobby-browser-join-status').textContent)`, { timeoutMs: 60_000 });
+  assert.deepEqual(await page.evaluate(`(() => { const status = document.getElementById('lobby-browser-join-status'); const box = status.getBoundingClientRect();
+    return { role: status.getAttribute('role'), inForm: Boolean(status.closest('.vb-browser-code-form')), onScreen: box.height > 20 && box.top >= 0 && box.bottom <= innerHeight }; })()`),
+  { role: 'alert', inForm: true, onScreen: true });
+  await page.waitFor(`document.getElementById('browser-create-lobby-btn')?.disabled === false`);
   await page.evaluate(`document.getElementById('browser-create-lobby-btn').click()`);
   await page.waitFor(`document.getElementById('lobby')?.getAttribute('aria-hidden') === 'false'`);
-  console.log('LOBBY BROWSER UI: OK (search, modes, capacity, clear, refresh recovery, focus, responsive layouts, create lobby)');
+  console.log('LOBBY BROWSER UI: OK (search, modes, capacity, clear, refresh recovery, focus, responsive layouts, join error placement, create lobby)');
 } finally {
   await browser?.close();
   await stopServer(server);

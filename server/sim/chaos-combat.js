@@ -3,7 +3,7 @@ import { chaosLevel } from '../../shared/chaos.js';
 import { WEAPONS } from '../../shared/combatmath.js';
 import { FLAME_RULES } from '../../shared/flame-rules.js';
 import { raycastVoxels } from '../../shared/raycast.js';
-import { evHit, evShoot } from '../protocol/events.js';
+import { evHit, evShoot, hitFrom } from '../protocol/events.js';
 import { markLaunched } from './player.js';
 
 /** Chaos side projectiles credit their kills to the weapon `id` that spawned them. */
@@ -95,7 +95,9 @@ export function chaosHit(p, victim, point, ctx) {
     ctx.pushEvent({ ...evShoot(p.id, point, dir, 'lance', dir), chaosArc: true, reach: d, charge: 0.35 });
     const damage = combatDamage(28);
     const lethal = v.takeDamage(damage, false, p, id);
-    ctx.pushEvent(evHit(p.id, v.id, damage, false, [v.x, v.eyeY, v.z], v.lastDamage));
+    // The arc jumps from the struck body, not from the shooter.
+    ctx.pushEvent(Object.assign(evHit(p.id, v.id, damage, false, [v.x, v.eyeY, v.z], v.lastDamage),
+      { from: hitFrom(point[0], point[2]) }));
     if (lethal) ctx.killPlayer(v, p, id, false);
     else if (id === 'rifle' && level >= 2) { v.vy = Math.max(v.vy, 12); markLaunched(v); }
     if (++hit >= count) break;

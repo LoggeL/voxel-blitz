@@ -7,6 +7,9 @@ import {
   deathRecapText,
   isWorldPointVisible,
 } from '../../public/js/combat/feedback.js';
+import { DamageDirectionIndicator, MAX_DAMAGE_SOURCES } from '../../public/js/ui/damage-direction.js';
+import { stampHitSources } from '../../server/protocol/events.js';
+import { FakeDocument } from '../lib/fake-dom.mjs';
 
 export function runCombatFeedbackContracts(ok) {
   const goreScene = new THREE.Scene();
@@ -174,6 +177,45 @@ export function runCombatFeedbackContracts(ok) {
   const pain = pains.at(-1);
   ok(pain && typeof pain === 'object' && pain.intensity === 0.6 && Math.abs(pain.angleDeg - 90) < 1e-9,
     'local damage carries the attacker bearing so the pain vignette points at the shooter');
+  // The server's `from` outranks the shooter's row (blasts); null means no direction.
+  const blast = killFeedback.damageSource({ attacker: 'target', victim: 'self', from: [-3, 2] });
+  ok(blast?.x === -3 && blast.z === 2
+      && killFeedback.damageSource({ attacker: 'target', victim: 'self', from: null }) === null
+      && killFeedback.damageSource({ attacker: '', victim: 'self' }) === null
+      && killFeedback.damageSource({ attacker: 'self', victim: 'self' }) === null,
+  'a hit points at its authoritative origin; fire, falls and own damage point nowhere');
+  const sourced = [{ kind: 'hit', attacker: 'rival', victim: 'self' }, { kind: 'hit', attacker: 'rival', victim: 'self', from: null }];
+  stampHitSources(sourced, new Map([['rival', { x: 1.234, z: 8 }]]));
+  ok(sourced[0].from[0] === 1.23 && sourced[0].from[1] === 8 && sourced[1].from === null,
+    'the server stamps the attacker position on hits that name no origin of their own');
+
+  // One blade per source; the view turns it.
+  const layer = new FakeDocument().createElement('div');
+  let now = 1000;
+  let frame = null;
+  const pose = { x: 0, z: 0, yaw: 0 };
+  const getPose = () => pose;
+  const arcs = new DamageDirectionIndicator({ getLayer: () => layer, now: () => now,
+    requestFrame: (callback) => { frame = callback; return 1; }, cancelFrame() { frame = null; } });
+  arcs.add({ x: 10, z: 0, key: 'a', damage: 14 }, getPose);
+  arcs.add({ x: 0, z: 10, key: 'b', damage: 52 }, getPose);
+  arcs.add({ x: 10, z: 1, key: 'a', damage: 14 }, getPose);
+  arcs.add({ x: -10, z: 0, key: 'c', damage: 20, armor: true }, getPose);
+  const blades = () => layer.children.filter((node) => !node.hidden);
+  ok(blades().map((node) => `${node.dataset.kind}${node.dataset.weight}`).join() === 'wound1,wound3,armor2'
+      && Math.round(arcs.sources[0].angle) === 96 && Math.abs(Math.round(arcs.sources[1].angle)) === 180,
+  'simultaneous sources keep their own blade, weight and armour tint; one shooter refreshes his');
+  pose.yaw = -Math.PI / 2;
+  now += 100;
+  frame();
+  ok(Math.round(arcs.sources[0].angle) === 6, 'turning toward a source swings its blade to the front');
+  for (let i = 0; i < MAX_DAMAGE_SOURCES + 3; i++) arcs.add({ x: 40 + i * 20, z: 30, key: `n${i}`, damage: 9 }, getPose);
+  ok(blades().length === MAX_DAMAGE_SOURCES && layer.children.length === MAX_DAMAGE_SOURCES,
+    'blades are pooled and capped');
+  now += 4000;
+  frame();
+  ok(blades().length === 0 && arcs.sources.length === 0, 'blades fade out on their own');
+
   killFeedback.handleEvent({ kind: 'kill', killer: 'rival', victim: 'self', w: 'smg', hs: false, lr: false });
   ok(deaths.at(-1)?.[0] === true && deaths.at(-1)[1] === 'RIVAL'
       && deaths.at(-1)[2] === 'HORNET SMG · 8 M · KILLER AT 41 HP',

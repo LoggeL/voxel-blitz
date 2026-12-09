@@ -358,7 +358,8 @@ export class DamController extends MapEventController {
       // The near portal for each side (WEST the west charge); the other stays open to humans.
       const c = this.tuning.charges[team === 'alpha' ? 0 : 1];
       const task = this.useTask(`plant-${c.id}`, team, { priority: b.plantPriority, squad: b.plantSquad, range: b.range });
-      if (task) out.push(task, this.areaTask('escort', c, { kind: 'hold', radius: b.guardRadius, priority: b.plantPriority - 1, squad: b.escortSquad, range: b.range }));
+      if (task) out.push(task, this.areaTask('escort', c, { kind: 'hold', radius: b.guardRadius, priority: b.plantPriority - 1, squad: b.escortSquad,
+        range: b.range, join: b.escortAlertM, alert: b.escortAlertM }));
       if (!this._ownHullOnCrest(team) && this.spillway?.enabled) {
         const box = this.tuning.spillway.boxes[0];
         out.push({ id: 'spillway', kind: 'shoot', point: { x: (box.x0 + box.x1 + 1) / 2, y: (box.y0 + box.y1) / 2, z: box.z1 }, radius: 4,

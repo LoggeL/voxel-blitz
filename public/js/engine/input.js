@@ -145,6 +145,7 @@ export class Input {
     this._vehicleSeatKey = '';
     this._padSeatTriggerBlocked = false;
     this._pauseHandler = null;
+    this._touchTapHandler = null;
     this._accDX = 0;          // pending scaled look delta (radians)
     this._accDY = 0;
     // The pointer (mouse/trackpad) share of _accDX/_accDY. Mouse flight turns only
@@ -221,7 +222,7 @@ export class Input {
     };
     // Touch and keyboard holds survive the other device's release on hybrids.
     this._touchKeys = { forward: false, back: false, left: false, right: false,
-      jump: false, sprint: false, interact: false, flightUp: false, flightDown: false, flightBrake: false };
+      jump: false, sprint: false, crouch: false, interact: false, flightUp: false, flightDown: false, flightBrake: false };
 
     // Gamepad state lives beside the keyboard so both can be held at once.
     this._pad = new GamepadInput();
@@ -338,6 +339,11 @@ export class Input {
 
   setPauseHandler(handler) {
     this._pauseHandler = typeof handler === 'function' ? handler : null;
+  }
+
+  /** Short touch taps on the world, as (clientX, clientY), for tappable HUD readouts. */
+  setTouchTapHandler(handler) {
+    this._touchTapHandler = typeof handler === 'function' ? handler : null;
   }
 
   requestLock() {
@@ -923,7 +929,7 @@ export class Input {
       flightBrake: !!(k.crouch || p.crouch || t.flightBrake),
       flightYawLeft: !!k.leanLeft,
       flightYawRight: !!k.leanRight,
-      crouch: k.crouch || p.crouch,
+      crouch: k.crouch || p.crouch || !!t.crouch,
       prone: !!k.prone,
       leanLeft: !!k.leanLeft,
       leanRight: !!k.leanRight,
@@ -1543,6 +1549,7 @@ export class Input {
     }
     this.onLockChange = null;
     this._pauseHandler = null;
+    this._touchTapHandler = null;
     this._touchControls?.dispose();
     this._touchControls = null;
     this._locked = false;
@@ -1567,6 +1574,9 @@ export class Input {
       onPulse: (action) => this._onTouchPulse(action),
       onPause: () => {
         if (this._gameplayEnabled || this._spectatorEnabled) this._pauseHandler?.();
+      },
+      onTap: (x, y) => {
+        if ((this._gameplayEnabled || this._spectatorEnabled) && !this._wheelOpen) this._touchTapHandler?.(x, y);
       },
     });
     this._touchControls.mount(document.body);
@@ -1629,6 +1639,7 @@ export class Input {
         break;
       case 'ads': this._touchAds = down; break;
       case 'jump': this._touchKeys.jump = down; break;
+      case 'crouch': this._touchKeys.crouch = down; break;
       case 'flightUp': this._touchKeys.flightUp = down; break;
       case 'flightDown': this._touchKeys.flightDown = down; break;
       case 'flightBrake': this._touchKeys.flightBrake = down; break;
@@ -1646,6 +1657,9 @@ export class Input {
     }
     else if (action === 'medkit') this._medkitQueued = true;
     else if (action === 'weapon') this._switchQueue += 1;
+    else if (action === 'lastWeapon') this._lastWeaponReq = true;
+    else if (action === 'weaponWheel') { if (!this._pouchOpen) this._wheelOpenQueued = true; }
+    else if (action === 'melee') this._quickMeleeQueued = true;
     else if (action === 'buy') this._buyMenuQueued = true;
     else if (action === 'build') this._buildToggleQueued = true;
     else if (action === 'grenadeCancel') this.cancelGrenade('pinBack');
@@ -1689,6 +1703,8 @@ export class Input {
   }
 
   _onKeyDown(e) {
+    // A hardware keyboard on a touch device earns the keyboard settings tab back (style.css).
+    if (this._touchMode && e.code && !isTypingTarget(e.target)) globalThis.document?.documentElement?.classList?.add('vb-keyboard-seen');
     if (this._disposed || !this._canReadDevices() || e.defaultPrevented || isTypingTarget(e.target) || e.target?.closest?.('#settings-overlay')) return;
     const action = this._keyboardAction(e.code);
     if (this._canReadGameplay() && action) e.preventDefault();

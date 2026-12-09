@@ -31,8 +31,9 @@ import { AIR, MC_WATER, RUST, isSolidBlock } from '../../../../shared/world/bloc
 import { vehicleDef } from '../../../../shared/vehicle-defs.js';
 import { sluiceBore } from '../../../../shared/map-events/sluice.js';
 import { floodSet } from '../../../../shared/world/flood-field.js';
+import { liftToGround } from '../../../../shared/world/ground-field.js';
 import { sillStone } from '../../../../shared/world/frontier-sites/weir.js';
-import { DEMOLISH_RULES, crossingDenialValue } from '../../../bot-map-events.js';
+import { DEMOLISH_RULES, crossingDenialValue, structureUnderAttack } from '../../../bot-map-events.js';
 import { LevolutionController } from './levolution.js';
 
 const GROUND = new Set(['wheeled', 'tracked']);
@@ -44,8 +45,8 @@ function solidBelow(world, x, z, y) {
   return 0;
 }
 
-/** Feet height over the highest solid voxel of a column (under y40). */
-const groundY = (world, x, z) => solidBelow(world, Math.floor(x), Math.floor(z), 40) + 1.02;
+/** Feet height over the highest solid voxel of a column (under y40), on smooth ground its surface. */
+const groundY = (world, x, z) => liftToGround(world, x, z, solidBelow(world, Math.floor(x), Math.floor(z), 40) + 1.02);
 
 /** The pond's top voxel row as drain cells [x, y, z, AIR, ...]: every pond water cell, nearest the gates first. */
 export function sluiceDrainCells(world, weir) {
@@ -198,9 +199,10 @@ export class SluiceController extends LevolutionController {
   /**
    * The ford's armour on top of the crossing-denial tasks: a side run over by
    * enemy armour at the ford (and none of its own there) blows the sluice; the
-   * side whose armour uses the ford holds its bank ends. The demolish task has
-   * the crossing-denial task's id and shape, so the commander books it the
-   * same way (two RX-8 bots and one hull crew).
+   * side whose armour uses the ford holds its bank ends while the enemy is
+   * shooting at the sluice. The demolish task has the crossing-denial task's id
+   * and shape, so the commander books it the same way (two bots with an RX-8 or
+   * AT mines and one hull crew).
    */
   botTasks(team) {
     const view = this.structureView(), structure = this.structure, game = this.system.engine, D = DEMOLISH_RULES;
@@ -224,10 +226,10 @@ export class SluiceController extends LevolutionController {
       const point = { x: aim.x, y: aim.y, z: aim.z };
       return [{ id: `demolish:${structure.id}`, kind: 'demolish', structure: structure.id, value: 0, reason: 'overrun',
         point: { x, y: groundY(game.world, x, z), z }, radius: 8, squad: D.infantry, priority: D.priority, launchers: D.shoot.projectiles,
-        aim: point, support: aim.id, hulls: D.hulls,
+        mines: true, aim: point, support: aim.id, hulls: D.hulls,
         shoot: { kind: 'shoot', point, minRange: D.shoot.minRange, range: D.shoot.range, hitWithin: D.shoot.hitWithin, projectiles: D.shoot.projectiles } }];
     }
-    if (using) {
+    if (using && structureUnderAttack(game, team, view)) {
       return structure.heads.map((h, i) => this.areaTask(`hold:${structure.id}:${i}`, h,
         { kind: 'hold', radius: D.hold.radius, squad: D.hold.squad, priority: D.hold.priority }));
     }

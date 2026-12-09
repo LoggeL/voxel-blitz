@@ -3,6 +3,7 @@ import { OPTICS, GRIPS, COUNTERS, ATTACHMENT_SLOTS, normalizeAttachments, normal
 import { HANDLING_LIMITS, weaponTurnProfile } from '../../../../shared/weapon-handling.js';
 import { PROGRESSION_TREE, MASTERY_TIERS, careerItemState, masteryTracks, treeNode } from '../../../../shared/career.js';
 import { WEAPON_NAMES, weaponImagePath } from '../hud-support.js';
+import { art, standardItem } from './inspector.js';
 
 /** Save-on-select: the last choice inside this window wins. */
 export const BENCH_SAVE_DELAY = 250;
@@ -100,7 +101,12 @@ export class WeaponBench {
       button.dataset.weapon = weapon;
       const icon = el('img', button, '', 'vb-bench-weapon-icon');
       icon.src = weaponImagePath(weapon); icon.alt = ''; icon.decoding = 'async';
-      el('span', button, WEAPON_NAMES[weapon] || weapon.toUpperCase(), 'vb-bench-weapon-name');
+      // One span per word, so the name never breaks inside a designation such as MK-II.
+      const name = el('span', button, '', 'vb-bench-weapon-name');
+      (WEAPON_NAMES[weapon] || weapon.toUpperCase()).split(' ').forEach((word, i) => {
+        if (i) el('span', name, ' ');
+        el('span', name, word, 'vb-bench-word');
+      });
       button.pip = el('span', button, '', 'vb-bench-pip');
       button.addEventListener('click', () => this.select(weapon));
       this.railButtons.set(weapon, button);
@@ -160,13 +166,19 @@ export class WeaponBench {
       if (!pending || this.saveTimers.has(weapon)) continue;
       if (!sameSetup(pending, this.confirmed(weapon))) { this.flush(weapon); continue; }
       this.pending.delete(weapon);
-      this.inspector?.setStatus(`${WEAPON_NAMES[weapon] || weapon} setup saved`);
+      this.report(weapon, `${WEAPON_NAMES[weapon] || weapon} setup saved`);
     }
     const skin = this.awaitingSkin;
     this.awaitingSkin = null;
     if (skin && this.skin(skin.weapon) === skin.id)
-      this.inspector?.setStatus(skin.item ? `${skin.item.name} equipped` : `${WEAPON_NAMES[skin.weapon] || skin.weapon} skin set to standard`);
+      this.report(skin.weapon, skin.item ? `${skin.item.name} equipped` : `${WEAPON_NAMES[skin.weapon] || skin.weapon} skin set to standard`);
   }
+
+  /** A save or equip result belongs to its weapon. */
+  report(weapon, text) { this.inspector?.setStatus(text, 'info', { weaponView: true, weapon }); }
+  reportError(weapon, text) { this.inspector?.setError(text, { weaponView: true, weapon }, WEAPON_NAMES[weapon] || weapon); }
+  /** Why one option is closed: shown with that option, never under another. */
+  reportLock(option, text) { this.inspector?.setStatus(text, 'info', { weaponView: true, weapon: this.weapon, option }); }
 
   /** `part` focuses that group; with `id` (a part or skin id) it lands on that option and previews it. */
   select(weapon = this.weapon, { part, id } = {}) {
@@ -235,7 +247,7 @@ export class WeaponBench {
     return { section, list };
   }
 
-  option(list, key, name, detail, { pressed, state, chip, chipGlyph, locked, fresh = null, seenChip = '' }) {
+  option(list, key, name, detail, { pressed, state, chip, chipGlyph, locked, fresh = null, seenChip = '', picture = null }) {
     const button = el('button', list, '', 'vb-bench-option');
     button.type = 'button';
     button.dataset.focusKey = key;
@@ -243,6 +255,11 @@ export class WeaponBench {
     button.setAttribute('aria-pressed', String(!!pressed));
     if (locked) { button.dataset.locked = 'true'; button.setAttribute('aria-disabled', 'true'); }
     if (this.busy.has(key)) button.setAttribute('aria-busy', 'true');
+    // Skin cards lead with the render; decorative, the name beside it says which finish it is.
+    if (picture) {
+      button.dataset.picture = 'true';
+      art(button, picture, 'card', 'vb-bench-option-art');
+    }
     el('span', button, name, 'vb-bench-option-name');
     if (detail) el('span', button, detail, 'vb-bench-option-detail');
     const setChip = (text, name) => {
@@ -278,7 +295,7 @@ export class WeaponBench {
     const current = this.skin(weapon);
     const standard = this.option(list, 'skin:standard', 'Standard', 'Factory finish.', {
       pressed: current === 'standard', state: current === 'standard' ? 'equipped' : 'owned',
-      chip: current === 'standard' ? 'EQUIPPED' : '', chipGlyph: 'check' });
+      chip: current === 'standard' ? 'EQUIPPED' : '', chipGlyph: 'check', picture: standardItem('weaponSkin', weapon) });
     standard.dataset.skinOption = 'standard';
     standard.addEventListener('click', () => this.chooseSkin('standard', standard));
     for (const item of skins) {
@@ -287,7 +304,8 @@ export class WeaponBench {
       const button = this.option(list, `skin:${item.id}`, item.name, item.detail, {
         pressed: state.status === 'equipped', state: state.status, locked: !open,
         chip: state.status === 'equipped' ? 'EQUIPPED' : open ? 'UNLOCKED' : lockChip(item, state),
-        chipGlyph: open ? 'check' : 'lock', fresh: open && this.host?.isNew?.(item.id) ? item.id : null, seenChip: 'UNLOCKED' });
+        chipGlyph: open ? 'check' : 'lock', fresh: open && this.host?.isNew?.(item.id) ? item.id : null, seenChip: 'UNLOCKED',
+        picture: item });
       button.dataset.skinOption = item.id;
       button.addEventListener('click', () => this.chooseSkin(item.id, button));
     }
@@ -314,10 +332,10 @@ export class WeaponBench {
 
   choosePart(slot, part) {
     const weapon = this.weapon;
-    if (this.unlocked(slot, part)) this.seen(partNode(slot, part));
+    if (this.unlocked(slot, part)) { this.seen(partNode(slot, part)); this.inspector?.setStatus(''); }
     else {
       const gate = partNode(slot, part);
-      this.inspector?.setStatus(gate ? benchLockText(gate, careerItemState(this.profile, gate)) : 'This part is locked.');
+      this.reportLock(`${slot}:${part}`, gate ? benchLockText(gate, careerItemState(this.profile, gate)) : 'This part is locked.');
       return;
     }
     if (this.selection(weapon)[slot] === part) return;
@@ -365,12 +383,12 @@ export class WeaponBench {
       if (!profile) { this.awaiting.add(weapon); if (this.stamp !== stamp) this.confirmAwaiting(); return; }
       this.pending.delete(weapon);
       this.setProfile(profile);
-      this.inspector?.setStatus(`${WEAPON_NAMES[weapon] || weapon} setup saved`);
+      this.report(weapon, `${WEAPON_NAMES[weapon] || weapon} setup saved`);
     } catch (error) {
       if (!latest()) return;
       this.pending.delete(weapon);
       this.setProfile(this.profile);
-      this.inspector?.setStatus(error?.message || 'Could not save. Try again.', 'error');
+      this.reportError(weapon, error?.message || 'Could not save. Try again.');
     }
   }
 
@@ -381,9 +399,10 @@ export class WeaponBench {
     this.seen(item);
     if (item) {
       const state = careerItemState(this.profile, item);
-      if (state.locked || !state.owned) { this.inspector?.setStatus(benchLockText(item, state)); return; }
-      if (state.equipped) return;
-    } else if (this.skin(weapon) === 'standard') return;
+      if (state.locked || !state.owned) { this.reportLock(key, benchLockText(item, state)); return; }
+    }
+    this.inspector?.setStatus('');
+    if (item ? careerItemState(this.profile, item).equipped : this.skin(weapon) === 'standard') return;
     this.busy.add(key);
     button.setAttribute('aria-busy', 'true');
     const stamp = this.stamp;
@@ -393,9 +412,9 @@ export class WeaponBench {
       // Stale: the newer answer (a bench save) reports the skin once it shows it.
       if (!profile) { this.awaitingSkin = { weapon, id, item }; if (this.stamp !== stamp) this.confirmAwaiting(); return; }
       this.setProfile(profile);
-      this.inspector?.setStatus(item ? `${item.name} equipped` : `${WEAPON_NAMES[weapon] || weapon} skin set to standard`);
+      this.report(weapon, item ? `${item.name} equipped` : `${WEAPON_NAMES[weapon] || weapon} skin set to standard`);
     } catch (error) {
-      if (!this.disposed) this.inspector?.setStatus(error?.message || 'Could not equip. Try again.', 'error');
+      if (!this.disposed) this.reportError(weapon, error?.message || 'Could not equip. Try again.');
     } finally {
       this.busy.delete(key);
       button.removeAttribute('aria-busy');
@@ -423,7 +442,7 @@ export class WeaponBench {
     }
     const skinName = skin === 'standard' ? 'Standard' : treeNode(skin)?.name || skin;
     this.inspector.showWeapon({
-      weapon, skin, attachments, mastery: this.profile?.mastery || {},
+      weapon, option: key, skin, attachments, mastery: this.profile?.mastery || {},
       title: WEAPON_NAMES[weapon] || weapon.toUpperCase(),
       kicker: previewing ? `PREVIEW / ${previewing.toUpperCase()}` : 'WEAPONS / SETUP',
       detail: `${skinName} skin · ${OPTICS[attachments.optic].name} · ${GRIPS[attachments.grip].name} · ${COUNTERS[attachments.counter].name}.`,

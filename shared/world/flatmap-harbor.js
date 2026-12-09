@@ -1,5 +1,5 @@
 import { AIR, ACCENT, ASPHALT, BRICK, CONCRETE, GLASS, GROUND, METAL,
-  PALE, PLANK, ROOF, RUST, STONE, TEAL_SIDING, TRUCK_RED, WOOD, YELLOW_SIDING } from './blocks.js';
+  PALE, PLANK, ROOF, ROOFLIGHT, RUST, STONE, TEAL_SIDING, TRUCK_RED, WOOD, YELLOW_SIDING } from './blocks.js';
 import { fillBox as box, mirroredBox as pair, paintFloor } from './flatmaps.js';
 
 const T = GROUND;
@@ -142,6 +142,12 @@ function arrivalBays(world) {
     for (const px of [x, x + 34]) for (const z of [6, 22]) pair(world, px, T + 1, z, px, T + 7, z, METAL);
     pair(world, x, T + 7, 6, x + 34, T + 7, 22, ROOF);
     pair(world, x + 2, T + 7, 12, x + 32, T + 7, 17, AIR);
+    // Translucent roof lights in both strips let daylight reach the spawn floor
+    // without opening the roof: the spawns keep their overhead cover.
+    for (const px of [x + 3, x + 11, x + 20, x + 28]) {
+      pair(world, px, T + 7, 8, px + 3, T + 7, 10, ROOFLIGHT);
+      pair(world, px, T + 7, 19, px + 3, T + 7, 20, ROOFLIGHT);
+    }
     for (const px of [x + 8, x + 17, x + 26]) pair(world, px, T + 7, 12, px, T + 7, 17, METAL);
     pair(world, x, T + 8, 6, x + 34, T + 8, 6, TEAL_SIDING);
     pair(world, x, T + 8, 22, x + 34, T + 8, 22, PALE);

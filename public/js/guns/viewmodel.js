@@ -19,6 +19,9 @@ import { DOPPLER_BUFFER_S, dopplerPresentationFor } from './doppler-presentation
 import { BOB, DEPLOY, TIMERS } from './defs.js';
 import { FootstepCadence } from '../audio/footsteps.js';
 import { buildGun, disposeGunModels } from './assemble.js';
+import { createAdsStockTuck } from './ads-stock-tuck.js';
+import { createAdsSightMount } from './ads-sight-mount.js';
+import { fitHands } from './hand-fit.js';
 import { WeaponActions, syncArcherAmmo, syncDandelionPods } from './actions.js';
 import { syncRocketAmmo } from './rocket-presentation.js';
 import { MaterialCache } from './kit.js';
@@ -231,6 +234,9 @@ export class ViewmodelRig {
     const key = TIMERS[id] ? id : 'rifle';                           // forgiving: bad key stays playable
     if (!this._models[key]) {
       const model = buildGun(key, this._materials);
+      fitHands(model, key);                                         // first-person only, like the tuck
+      model.adsMount = createAdsSightMount(model, key);             // first-person only, like the tuck
+      model.adsTuck = createAdsStockTuck(model, key);               // first-person only
       this._models[key] = model;
     }
     const next = this._models[key];
@@ -494,9 +500,15 @@ export class ViewmodelRig {
    * titanfall hides the floating ammo card (titan-ui.js). Swaps and throws keep it, so the card never flickers.
    */
   get weaponDisplayLive() {
-    // A counter the sight picture hides (the ARCHER housing: mount.adsHidden) hands back to the card in ADS.
-    const hiddenInAds = this._cur?.body.userData.displayMount?.adsHidden === true && this._adsSmooth > 0.5;
+    // A counter the sight picture hides (the ARCHER housing: mount.adsHidden, or a seat on folded-away stock)
+    // hands back to the card in ADS.
+    const hiddenInAds = this._displayHiddenInAds(this._cur);
     return !!(this._weaponDisplay && this._cur?.weaponDisplay && this.root.visible && this._weaponDisplayInView && !hiddenInAds);
+  }
+
+  _displayHiddenInAds(cur) {
+    const mount = cur?.body.userData.displayMount;
+    return !!mount && this._adsSmooth > 0.5 && (mount.adsHidden === true || cur.adsTuck?.carries(mount) === true);
   }
 
   /** Ammo updates never replace a rocket while the loading hand still owns it. */
@@ -691,6 +703,7 @@ export class ViewmodelRig {
       mesh.geometry.dispose();
       mesh.material.dispose();
     }
+    this._actions.reset(this._cur);   // a mid-reload hand gets its own finger geometry back for disposal
     disposeGunModels(this._models, this._materials);
     this.content.clear();
     this.root.clear();
@@ -734,7 +747,14 @@ export class ViewmodelRig {
     const ownDef = ctx.weaponDef?.id === this._id ? ctx.weaponDef : null;
     const attachments = ownDef ? ownDef.attachments : ctx.weaponLoadout?.[this._id];
     if (cur) applyAttachmentModel(cur, this._id, attachments);
+    // A mounted or removed foregrip moves the support hand; the attachment key says when.
+    if (cur && cur.handFitKey !== cur.attachmentKey) {
+      cur.handFitKey = cur.attachmentKey;
+      fitHands(cur, this._id, cur.attachmentKey.split('/')[1]);
+    }
     if (cur) applyStattrakModule(cur, this._id, attachments, this._mastery?.[this._id]?.kills);
+    // A counter about to be built seats on the gun at rest, not on its bent aimed shape.
+    if (cur && !cur.weaponDisplay && this._weaponDisplay?.id === this._id && cur.body.userData.displayMount) cur.adsMount?.apply(0);
     if (cur) applyWeaponDisplay(cur, this._id, this._weaponDisplay);
     if (cur) animateHeavyWeapon(cur.body, { dt: elapsed, time: this._now,
       minigun: this._minigunState, flameActive: this._flameActive, fuel: this._flameFuel });
@@ -1041,6 +1061,14 @@ export class ViewmodelRig {
       swingRy + (dep.ry || 0) + (actionMotion.yaw || 0) + (T.hipYaw || 0) * (1 - adsE) + (T.adsYaw || 0) * adsE,
       swingRz + (dep.rz || 0) + this._vaultDip * 0.18 + (actionMotion.roll || 0) + swimCarry * 0.06 + stow * 0.35);
     this.content.scale.setScalar(this._id === 'knife' ? this._swingPose.s || 1 : 1 - 0.28 * launcherNarrow);
+    // The aimed gun settles below its sights; the sights move up by the same amount and keep the camera axis.
+    const mount = cur.adsMount?.apply(adsE);
+    if (mount) { this.content.position.x += mount.x; this.content.position.y += mount.y; this.content.position.z += mount.z; }
+    cur.adsTuck?.apply(adsE);
+    // A counter whose seat folded away with the stock goes with it.
+    if (cur.weaponDisplay && cur.adsTuck?.carries(cur.body.userData.displayMount)) {
+      cur.weaponDisplay.mesh.visible = !this._displayHiddenInAds(cur);
+    }
 
     /* arms: two-bone reach from each glove back to the player's own shoulders.
        Runs after the pose is composed, so it reads the final hand transforms. */

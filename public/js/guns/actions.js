@@ -8,6 +8,7 @@ import {
 import { poseSelvedgeReload } from './selvedge-presentation.js';
 import { handlingStress, handlingVariant, hesitantProgress, reloadGripBeat, addHandlingPose } from './stress-handling.js';
 import { RocketPresentation, resetRocketReload } from './rocket-presentation.js';
+import { loosenGlove } from './hand-fit.js';
 
 const NOOP = () => {};
 const MOTION_KEYS = ['dip', 'rock', 'x', 'push', 'yaw', 'roll'];
@@ -211,6 +212,7 @@ export class WeaponActions {
     if (model.extra.userData.selvedge) model.extra.userData.selvedge.latch.rotation.z = 0;
     const reloadHand = model.extra.userData.reloadHand;
     if (reloadHand) {
+      loosenGlove(reloadHand.hand, 0);
       reloadHand.hand.position.copy(reloadHand.position);
       reloadHand.hand.quaternion.copy(reloadHand.quaternion);
       reloadHand.hand.visible = reloadHand.visible;
@@ -791,6 +793,7 @@ export class WeaponActions {
     state.target.set(x, y, z).sub(state.hand.parent.position);
     state.hand.position.copy(state.position).lerp(state.target, blend);
     state.hand.quaternion.copy(state.quaternion);
+    loosenGlove(state.hand, blend);                  // a fitted first-person glove opens as it leaves
     state.hand.rotation.x += 0.22 * blend;
     state.hand.rotation.z += (this._variant < 0.5 ? -1 : 1) * 0.10 * this._gripBeat * blend;
     state.hand.visible = state.visible ? visible || blend < 0.5 : blend > 0.01 && visible;

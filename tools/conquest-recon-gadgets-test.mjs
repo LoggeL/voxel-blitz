@@ -30,7 +30,7 @@ const B = RECON_GADGET_RULES.beacon, S = RECON_GADGET_RULES.sensor;
 
 // ---------------------------------------------------------------- rules, kit and codec
 {
-  assert.equal(CONQUEST_CONTRACT_VERSION, 9);
+  assert.equal(CONQUEST_CONTRACT_VERSION, 11);
   assert.equal(CONQUEST_EVENT_KINDS[CONQUEST_EVENT_KINDS.indexOf('comm_answer') + 1], 'recon_gadget', 'recon_gadget is appended after the orders kinds');
   assert.deepEqual(GRENADE_TYPE_IDS.slice(-2), ['beacon', 'sensor'], 'the gadget pouch types are appended');
   assert.ok(!FREE_GRENADE_TYPE_IDS.includes('beacon') && !FREE_GRENADE_TYPE_IDS.includes('sensor'), 'kit-only types');
@@ -531,7 +531,7 @@ function fixture({ walls = [] } = {}) {
   assert.ok(!fx.beaconPreview.group.visible);
   fx.dispose?.();
   assert.equal(THROWABLE_NAMES.beacon, 'SPAWN BEACON'); assert.equal(THROWABLE_NAMES.sensor, 'MOTION SENSOR');
-  assert.ok(GRENADE_HUD_ICONS.beacon.endsWith('beacon.svg') && GRENADE_HUD_ICONS.sensor.endsWith('sensor.svg'));
+  assert.ok(GRENADE_HUD_ICONS.beacon.endsWith('beacon.png') && GRENADE_HUD_ICONS.sensor.endsWith('sensor.png'));
   assert.ok(ICON_PATHS.beacon && ICON_PATHS.sensor, 'map glyphs');
   assert.ok(grenadeRoleLine('sensor').includes('motion reveal'), grenadeRoleLine('sensor'));
   assert.ok(grenadeRoleLine('beacon').includes('squad spawn'), grenadeRoleLine('beacon'));

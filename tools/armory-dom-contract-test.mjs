@@ -145,6 +145,27 @@ try {
   assert.deepEqual(posts.at(-1).body, { item: 'arctic', equipOnly: true });
   assert.equal(posts.at(-1).headers['X-VB-Career'], '1');
 
+  // A status line belongs to its subject: previews hide it, a new selection ends it.
+  const { inspector } = armory, status = () => text($('#armory-status'));
+  inspector.inspect('orchid');
+  assert.equal(status(), '', 'another item never wears the message');
+  inspector.inspect('arctic');
+  assert.equal(status(), 'Arctic equipped', 'it returns with its own item');
+  $('.vb-armory-slot[data-slot=nameplate]').click();
+  $('.vb-armory-slot[data-slot=theme]').click();
+  assert.equal(status(), '', 'selecting something else ends it');
+  inspector.showWeapon({ weapon: 'rifle', title: 'RIFLE' });
+  inspector.setStatus('Locked part', 'info', { weaponView: true, weapon: 'rifle', option: 'optic:scope4' });
+  assert.equal(status(), 'Locked part');
+  inspector.showWeapon({ weapon: 'rifle', option: 'grip:angled', title: 'RIFLE' });
+  assert.equal(status(), '', 'not under another part');
+  inspector.showWeapon({ weapon: 'smg', title: 'SMG' });
+  inspector.showWeapon({ weapon: 'rifle', title: 'RIFLE' });
+  assert.equal(status(), '', 'another weapon ends it');
+  inspector.setError('Could not save.', { weaponView: true, weapon: 'smg' }, 'HORNET SMG');
+  assert.equal(status(), 'HORNET SMG: Could not save.', 'a failure that lands elsewhere names its subject');
+  inspector.setStatus('');
+
   // A collapsed MASTERY group never takes the options grid's only tab stop.
   $('.vb-armory-slot[data-slot=nameplate]').click();
   const masteryGroup = $('#armory-panel-loadout details.vb-armory-mastery-options');
@@ -241,8 +262,8 @@ try {
   // HOW TO EARN XP comes from CAREER_REWARDS.
   const rows = $$('.vb-armory-earn tr');
   assert.deepEqual(rows.map(row => row.dataset.reward), CAREER_REWARD_RULES.map(rule => rule.id));
-  const { majorXp, minorXp } = CAREER_REWARDS.conquestObjective;
-  const expectedXp = (id, at) => id === 'conquestObjective' ? [majorXp, minorXp][rows.slice(0, at).filter(row => row.dataset.reward === id).length]
+  const { majorXp, bonusXp, minorXp } = CAREER_REWARDS.conquestObjective;
+  const expectedXp = (id, at) => id === 'conquestObjective' ? [majorXp, bonusXp, minorXp][rows.slice(0, at).filter(row => row.dataset.reward === id).length]
     : CAREER_REWARDS[id].xp;
   rows.forEach((row, at) => assert.equal(text(row.querySelector('td')), `+${expectedXp(row.dataset.reward, at)} XP`));
   assert.ok($$('.vb-goal-card[data-goal]').length >= 2, 'goals render');
@@ -254,6 +275,9 @@ try {
   $('.vb-mastery-card[data-weapon-mastery=rifle]').click();
   assert.equal($('#armory-mastery-detail').hidden, false);
   assert.equal($('.vb-mastery-card[data-weapon-mastery=rifle]').getAttribute('aria-expanded'), 'true');
+  const gridRows = $$('#armory-mastery-grid > li');
+  const ladderAt = gridRows.indexOf($('#armory-mastery-detail').parentElement);
+  assert.equal(gridRows[ladderAt - 1]?.querySelector('.vb-mastery-card')?.dataset.weaponMastery, 'rifle', 'the ladder opens inline, right after its weapon card');
   assert.deepEqual($$('#armory-mastery-detail .vb-mastery-threshold').map(text), MASTERY_TIERS.map(tier => `${tier.score.toLocaleString('en-US')} SCORE`));
   assert.ok($('#armory-mastery-detail [data-mastery-node=rifle-overdrive]'), 'the legacy rifle skin sits on its tier');
   assert.equal($('#armory-mastery-detail [data-open-weapon]').dataset.openWeapon, 'rifle');

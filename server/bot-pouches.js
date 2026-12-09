@@ -16,7 +16,9 @@ const SCAN_MS = 500;
 export function pouchGoal(game, br, p, goal, now, rules = AMMO_POUCH_RULES) {
   const policy = game?.mode?.policy;
   const pouches = policy?.pouches;
-  if (!pouches?.size || p?.state !== 'alive' || p.vehicleId || goal?.support || KEEP_GOALS.has(goal?.kind)) return null;
+  // A run out of a hazard or off a failing span is never interrupted either.
+  if (!pouches?.size || p?.state !== 'alive' || p.vehicleId || goal?.support || goal?.escape || goal?.hazard
+      || KEEP_GOALS.has(goal?.kind)) return null;
   if (now - (br.contactAt ?? -Infinity) < rules.botCalmMs || br.lastSeen) return null;
   let target = br.pouchTarget != null ? pouches.pouches.get(br.pouchTarget) ?? null : null;
   if (!target && now >= (br.pouchScanAt ?? 0)) {

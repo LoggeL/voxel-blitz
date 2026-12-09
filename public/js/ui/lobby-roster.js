@@ -147,7 +147,7 @@ export class LobbyRoster {
     const isHost = state.host != null && String(member.id) === String(state.host);
     const isBot = !!member.bot;
 
-    const item = el('div', `vb-roster-item${isSelf ? ' is-self' : ''}`, parent);
+    const item = el('div', `vb-roster-item${isSelf ? ' is-self' : ''}${isBot ? ' is-bot' : ''}`, parent);
     item.setAttribute('role', 'listitem');
     item.dataset.memberId = String(member.id);
     item.dataset.team = member.team || '';
@@ -209,13 +209,15 @@ export class LobbyRoster {
         label.textContent = member.team ? teamName(member.team, state.gameMode) : 'AUTO TEAM';
       }
     }
+    // Ping and readiness travel together so narrow rows can stack them under the name.
+    const presence = el('span', 'vb-roster-status', rightColumn);
     if (!isBot) {
-      const ping = el('span', 'vb-roster-ping', rightColumn);
+      const ping = el('span', 'vb-roster-ping', presence);
       ping.dataset.memberId = String(member.id);
       ping.textContent = Number.isFinite(member.ping) ? `${member.ping} ms` : 'Measuring…';
       ping.setAttribute('aria-label', Number.isFinite(member.ping) ? `Ping: ${member.ping} milliseconds` : 'Measuring ping');
     }
-    const readyPill = el('span', 'vb-ready-pill', rightColumn);
+    const readyPill = el('span', 'vb-ready-pill', presence);
     if (isBot) {
       readyPill.classList.add('bot');
       readyPill.textContent = 'AUTO-READY';

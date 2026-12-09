@@ -51,6 +51,25 @@ export function evHit(attacker, victim, dmg, hs, v, damage = null) {
   };
 }
 
+/*
+ * `from` on a hit (optional, additive) is the world point [x, z] the damage came
+ * from, or null when it has no direction (fire, falls, collapses). Emitters with
+ * another origin than the attacker (blasts) set it themselves.
+ */
+export function hitFrom(x, z) {
+  return Number.isFinite(x) && Number.isFinite(z) ? [round(x, D2), round(z, D2)] : null;
+}
+
+/** Give every other hit its attacker's position at this tick (bots, minions and players alike). */
+export function stampHitSources(events, bodies) {
+  for (const event of events) {
+    if (event?.kind !== 'hit' || event.from !== undefined) continue;
+    if (!event.attacker || event.attacker === event.victim) continue;
+    const body = bodies.get(event.attacker);
+    if (body) event.from = hitFrom(body.x, body.z);
+  }
+}
+
 /** Killfeed row with authoritative shot traits; `dist` is the lethal shot length (ray kills only). */
 export function evKill(killer, victim, w, hs, markers = null) {
   return {
@@ -175,7 +194,7 @@ export function evVehicleShoot(id, origin, dir, presentation, { vehicleId, mount
   if (side != null) event.side = side ? 1 : 0;
   if (Array.isArray(end) && end.length === 3) {
     const segment = { o: event.o, end: end.map(value => round(value, D2)) };
-    if (hit) segment.hit = { x: hit.x | 0, y: hit.y | 0, z: hit.z | 0, nx: hit.nx | 0, ny: hit.ny | 0, nz: hit.nz | 0 };
+    if (hit) segment.hit = { x: hit.x | 0, y: hit.y | 0, z: hit.z | 0, nx: Math.round(hit.nx), ny: Math.round(hit.ny), nz: Math.round(hit.nz) };
     event.paths = [[segment]];
   }
   return event;
@@ -237,6 +256,11 @@ export function evFpv(id, state, { vehicleId = null, reason = null, waitMs = nul
 /** `kind` is taken by the event kind, so the countermeasure type travels as `cm` (flares|smoke). */
 export function evCountermeasure(vehicleId, kind) {
   return { t: 'ev', kind: 'countermeasure', vehicleId: String(vehicleId), cm: String(kind) };
+}
+
+/** Flares blinded the tracker of gunner `ownerId`'s sight-guided missile `pid` for `ms` (BEAM_JAM_RULES). */
+export function evBeamJammed(pid, ownerId, vehicleId, ms) {
+  return { t: 'ev', kind: 'beam_jammed', pid: String(pid), owner: String(ownerId), vehicleId: String(vehicleId), ms: Math.max(0, Math.round(ms)) };
 }
 
 /**

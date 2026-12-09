@@ -28,14 +28,16 @@ export class LobbyBrowser {
     this.dialog.addEventListener('cancel', (event) => { event.preventDefault(); this.close(); });
     const header = el('div', 'vb-browser-header', this.dialog);
     el('span', 'vb-step-kicker', header).textContent = 'MULTIPLAYER / ROOM DIRECTORY';
-    el('h2', '', header, 'lobby-browser-title').textContent = 'FIND A LOBBY';
+    this.title = el('h2', '', header, 'lobby-browser-title');
+    this.title.textContent = 'FIND A LOBBY';
+    this.title.tabIndex = -1;
 
     el('p', '', header).textContent = 'Find your arena. Join the fight.';
     const content = el('div', 'vb-browser-content', this.dialog);
+    // DOM order is the narrow-screen reading order (code entry first); wide screens place it with grid areas.
+    const codeForm = el('form', 'vb-browser-code-form', content);
     const directory = el('section', 'vb-browser-directory', content);
     directory.setAttribute('aria-label', 'Available lobbies');
-    const sidebar = el('aside', 'vb-browser-sidebar', content);
-    const codeForm = el('form', 'vb-browser-code-form', sidebar);
     el('h3', '', codeForm).textContent = 'JOIN WITH CODE';
     el('p', 'vb-browser-aside-copy', codeForm).textContent = 'Have an invite? Enter your 5-character room code.';
     const codeLabel = el('label', 'vb-label', codeForm);
@@ -57,6 +59,9 @@ export class LobbyBrowser {
     codeJoin.type = 'submit';
     codeJoin.textContent = 'JOIN';
     codeJoin.disabled = !this.playReady;
+    // Join results belong next to the code they answer, never below the fold.
+    this.joinStatus = el('div', 'vb-status vb-browser-join-status', codeForm, 'lobby-browser-join-status');
+    this.joinStatus.setAttribute('role', 'status');
     this.passwordOption = el('details', 'vb-password-option', codeForm);
     el('summary', '', this.passwordOption).textContent = 'This lobby has a password';
     const passwordLabel = el('label', '', this.passwordOption);
@@ -66,6 +71,8 @@ export class LobbyBrowser {
     this.codePassword.maxLength = 64;
     this.codePassword.autocomplete = 'off';
     this.codePassword.placeholder = 'Enter the lobby password';
+    this.codePassword.setAttribute('aria-describedby', 'lobby-browser-join-status');
+    this.codePassword.addEventListener('input', () => this.codePassword.setAttribute('aria-invalid', 'false'));
     codeForm.addEventListener('submit', (event) => {
       event.preventDefault();
       const code = cleanCode(this.codeInput.value);
@@ -76,11 +83,8 @@ export class LobbyBrowser {
       }
       this.join(code, this.codePassword.value, this.passwordOption.open);
     });
-    this.joinStatus = el('div', 'vb-status vb-browser-join-status', sidebar, 'lobby-browser-join-status');
-    this.joinStatus.setAttribute('role', 'status');
-    this.joinStatus.setAttribute('aria-live', 'polite');
 
-    const hostCard = el('div', 'vb-browser-host-card', sidebar);
+    const hostCard = el('aside', 'vb-browser-host-card', content);
     el('h3', '', hostCard).textContent = 'YOUR ARENA. YOUR RULES.';
     el('p', '', hostCard).textContent = 'Choose a map and mode, then bring your friends.';
     const create = this.create = el('button', 'vb-btn', hostCard, 'browser-create-lobby-btn');
@@ -134,17 +138,32 @@ export class LobbyBrowser {
     this.codePassword.value = '';
     this.passwordOption.open = passwordRequired;
     this.dialog.showModal();
+    this.dialog.scrollTop = 0;
     this.navigation?.open(this, () => this.close());
-    if (code) { this.codeInput.focus(); this.codeInput.select(); }
-    else this.search.focus();
+    // A rejected secret is discarded, so a protected room's retry starts in the password field.
+    if (code) {
+      const field = passwordRequired ? this.codePassword : this.codeInput;
+      field.focus();
+      field.select();
+    }
+    // Narrow and touch screens start at the top: focusing a field there would
+    // scroll past the code entry or raise the keyboard unasked.
+    else if (matchMedia('(max-width: 800px), (pointer: coarse)').matches) this.title.focus({ preventScroll: true });
+    else this.search.focus({ preventScroll: true });
     void this.load();
   }
 
   showJoinState(message, tone = '') {
+    // The role is set before the text so that a failure interrupts the screen reader.
+    this.joinStatus.setAttribute('role', tone === 'err' ? 'alert' : 'status');
     this.joinStatus.textContent = message || '';
     this.joinStatus.classList.toggle('ok', tone === 'ok');
     this.joinStatus.classList.toggle('err', tone === 'err');
-    this.codeInput.setAttribute('aria-invalid', String(tone === 'err'));
+    // Mark the field that was refused: the server's password rejections leave the code valid.
+    const secretRefused = tone === 'err' && /lobby password/i.test(message);
+    this.codeInput.setAttribute('aria-invalid', String(tone === 'err' && !secretRefused));
+    this.codePassword.setAttribute('aria-invalid', String(secretRefused));
+    if (tone === 'err' && this.dialog.open) this.joinStatus.scrollIntoView({ block: 'nearest' });
   }
 
   join(code, password, passwordRequired) {

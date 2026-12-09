@@ -4,10 +4,11 @@ import { bastionDefenderSolid } from '../../shared/world/bastion-layouts.js';
 import { PRONE, stanceEye, stanceHeight } from '../../shared/player-stance.js';
 import { leanBlocked, leanEyeOffset, stepBodyLean } from '../../shared/player-lean.js';
 import { EYE_HEIGHT } from '../../shared/combatmath.js';
-import { PHYSICS, MOVEMENT_RULES, SWIM_RULES, fluidContact, swimVerticalVelocity, slidePlayerAxis, solidBelow, stepPlayerProne, canStartVault, findVault, findSwimExit, stepVault } from '../../shared/player-movement.js';
+import { PHYSICS, MOVEMENT_RULES, SWIM_RULES, fluidContact, swimVerticalVelocity, slidePlayerAxis, solidBelow, boxCollides, onSmoothGround, stepPlayerProne, canStartVault, findVault, findSwimExit, stepVault, swimStepAhead } from '../../shared/player-movement.js';
 import { getBlock, ladderContact, isSolidBlock, FLUID_BLOCKS } from '../../shared/worlddata.js';
+import { solidFrom, usesShapes } from '../../shared/world/voxel-shapes.js';
 import { LOCAL_FLOOD } from '../../shared/world/flood-field.js';
-import { slideTerrainAxis } from '../../shared/terrain-steps.js';
+import { slideTerrainAxis, settleStepDown } from '../../shared/terrain-steps.js';
 import { slideContact, stepSlideRide } from '../../shared/slide-rules.js';
 import { slidePlayerVehicleAxis, constrainPlayerVehicleMotion } from '../../shared/player-vehicle-collision.js';
 import { CHUTE, EJECTION, chuteAvailable, stepChuteState, stepChuteVelocity } from '../../shared/parachute.js';
@@ -23,6 +24,8 @@ const LADDER_DOWN_SPEED = -MOVEMENT_RULES.ladderDown;
 const CHUTE_ADOPT_HOLD_S = 0.6;
 /** After a predicted grapple release, the row's anchor is not re-adopted for this long. */
 const GRAPPLE_ADOPT_HOLD_S = 0.4;
+/** Most the camera lags behind ledge steps (metres). */
+const STEP_OFFSET_LIMIT = 0.6;
 
 export class PlayerPhysics {
   constructor(mapMeta = null) {
@@ -48,13 +51,20 @@ export class PlayerPhysics {
     this.slide = null;
     this.mapMeta = null;
     this._solidAt = (x, y, z) => this.solid(x, y, z);
+    // Shaped cells, as on the server (server/game.js); a Bastion gate cell is solid whole.
+    this._solidAt.shapeAt = (x, y, z) => (this.mapMeta?.bastion && bastionDefenderSolid(this.mapMeta.bastion, x, y, z)
+      ? null : getBlock.shapeAt(x, y, z));
+    this._solidAt.hasShapes = () => getBlock.hasShapes();
+    this._solidAt.groundField = () => getBlock.groundField?.() ?? null;
+    /** Camera correction for ledge steps (LocalPlayer adds it and lets it decay). */
+    this.stepOffset = 0;
     // A running flood field (LOCAL_FLOOD, shared/world/flood-field.js) answers for the cells it covers, as on the server.
     this._fluidAt = (x, y, z) => {
       const wet = LOCAL_FLOOD.fields.length ? LOCAL_FLOOD.wetCell(x, y, z) : undefined;
       return wet ?? FLUID_BLOCKS.has(getBlock(x, y, z));
     };
     // A ladder's support column (ladderContact): plain voxels.
-    this._voxelAt = (x, y, z) => isSolidBlock(getBlock(x, y, z));
+    this._voxelAt = solidFrom(getBlock, isSolidBlock);
     this.swimming = false;
     // Conquest parachute / ejection seat (shared/parachute.js), predicted like the authority.
     this.airRules = false;
@@ -94,6 +104,32 @@ export class PlayerPhysics {
 
   solidBelow(x, y, z) {
     return solidBelow(this._solidAt, x, y, z);
+  }
+
+  /**
+   * Shaped terrain: a partial position correction can leave the body inside a
+   * tread or a thin part, where no move frees it. Take the authoritative height,
+   * and the authoritative position when that is not enough. Returns the extra
+   * shift, or null (always without shaped cells).
+   */
+  unembed(authority) {
+    const field = this._solidAt.groundField?.();
+    if (this.vault || (!usesShapes(this._solidAt) && !field)) return null;
+    const pos = this.pos, height = stanceHeight(PHYSICS.height, this.proneT);
+    if (!boxCollides(this._solidAt, pos.x, pos.y, pos.z, height)) return null;
+    const { x, y, z } = pos;
+    if (field) {
+      // A little under the smooth ground (snapshots round to 1 cm): stand on it.
+      const half = PHYSICS.halfW - 1e-4;
+      const ground = field.footprintY(x - half, z - half, x + half, z + half, y + height);
+      if (ground > y && ground - y <= MOVEMENT_RULES.stepHeight && !boxCollides(this._solidAt, x, ground, z, height)) {
+        pos.y = ground;
+        return { x: 0, y: ground - y, z: 0 };
+      }
+    }
+    if (boxCollides(this._solidAt, pos.x, authority.y, pos.z, height)) { pos.x = authority.x; pos.z = authority.z; }
+    pos.y = authority.y;
+    return { x: pos.x - x, y: pos.y - y, z: pos.z - z };
   }
 
   /**
@@ -270,6 +306,8 @@ export class PlayerPhysics {
   step(dt, wish, speedTarget, wantJump, climbAxis = 0, yaw = null) {
     const jumpPressed = !!wantJump && !this.jumpWasHeld;
     this.jumpWasHeld = !!wantJump;
+    // The held key as sent: prone drops `wantJump` below, the ledge steps must not forget it.
+    const jumpHeld = !!wantJump;
     const onLadderNow = ladderContact(this.mapMeta, this.pos.x, this.pos.y, this.pos.z, 0, this._voxelAt);
     const swimming = fluidContact(this._fluidAt, this.pos.x, this.pos.y, this.pos.z);
     const ride = swimming && !this.slide ? null
@@ -411,9 +449,34 @@ export class PlayerPhysics {
       this.vel.y = Math.max(TERMINAL_VY, this.vel.y - GRAVITY * dt);
     } else this.vel.y = Math.max(TERMINAL_VY, this.vel.y - GRAVITY * dt);
 
-    const canStepTerrain = this.grounded && !wantJump && !this.vault && !ladderDirected && this.vel.y <= 0.01;
+    // As server/sim/movement.js: a held jump key switches ledge steps off, also while prone.
+    const canStepTerrain = this.grounded && !jumpHeld && !this.vault && !ladderDirected && this.vel.y <= 0.01;
+    const walkedFromY = this.pos.y;
+    const wasOnSlope = canStepTerrain && onSmoothGround(this._solidAt, this.pos);
+    const pushX = this.vel.x, pushZ = this.vel.z;
     const hitX = this.moveAxis('x', this.vel.x * dt, canStepTerrain);
     const hitZ = this.moveAxis('z', this.vel.z * dt, canStepTerrain);
+    // A swimmer stopped by an underwater step keeps its push and rides up onto it (as the authority).
+    if (swimming && !this._crouching && !ladderDirected && (hitX || hitZ)) {
+      const height = stanceHeight(PHYSICS.height, this.proneT);
+      if (hitX && swimStepAhead(this._solidAt, this._fluidAt, this.pos, 'x', pushX, height)) { this.vel.x = pushX; this.vel.y = Math.max(this.vel.y, SWIM_RULES.ledgeRise); }
+      if (hitZ && swimStepAhead(this._solidAt, this._fluidAt, this.pos, 'z', pushZ, height)) { this.vel.z = pushZ; this.vel.y = Math.max(this.vel.y, SWIM_RULES.ledgeRise); }
+    }
+    if (canStepTerrain && !onLadder && !swimming && !this.chute) {
+      // Same order as server/sim/movement.js.
+      const from = this.pos.y, height = stanceHeight(PHYSICS.height, this.proneT);
+      if (settleStepDown(this.pos, this._solidAt, height)) {
+        slidePlayerVehicleAxis(this.pos, 'y', from, this.vehicleColliders, height);
+      }
+    }
+    // Smooth ground is continuous, so the camera follows it without lag; only ledges are smoothed.
+    if (canStepTerrain && this.pos.y !== walkedFromY && (usesShapes(this._solidAt) || this._solidAt.groundField())
+        && !(wasOnSlope && onSmoothGround(this._solidAt, this.pos))) {
+      // Never lag the camera down into the ledge: a prone eye sits only 0.48 m up.
+      const lag = Math.min(STEP_OFFSET_LIMIT, this.uprightEyeY() - this.pos.y - 0.25);
+      this.stepOffset = Math.max(-lag, Math.min(STEP_OFFSET_LIMIT,
+        this.stepOffset - (this.pos.y - walkedFromY)));
+    }
     const wasGrounded = this.grounded;
     const incomingVy = this.vel.y;
     const dy = this.vel.y * dt;

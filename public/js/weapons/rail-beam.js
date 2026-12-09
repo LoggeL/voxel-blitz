@@ -4,6 +4,7 @@ import { BLOCK_HP, isSolidBlock } from '../../../shared/world/blocks.js';
 import { BULLET_RULES, bulletPower, bulletMaterialImpact, voxelExitDistance } from '../../../shared/bullet-material.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
 import { LARGE_DIMENSIONS } from '../../../shared/world/dimensions.js';
+import { withShapes } from '../../../shared/world/voxel-shapes.js';
 
 const AXIS = new THREE.Vector3(0, 0, -1);
 const POOL_SIZE = 12;
@@ -97,15 +98,17 @@ export class RailBeamFX {
     let power = bulletPower(WEAPONS.lance, charge);
     let damageScale = chargeDamageMult(WEAPONS.lance, charge);
     for (let wall = 0; !event.resolvedEnd && wall < BULLET_RULES.maxContacts; wall++) {
-      const hit = raycastVoxels((x, y, z) =>
-        !pierced.has(`${x},${y},${z}`) && isSolidBlock(this.getBlock(x, y, z)),
+      const hit = raycastVoxels(withShapes((x, y, z) =>
+        !pierced.has(`${x},${y},${z}`) && isSolidBlock(this.getBlock(x, y, z)), this.getBlock),
         eye.x, eye.y, eye.z, direction.x, direction.y, direction.z, traceReach);
       if (!hit) break;
       length = hit.t;
       if (hit.y <= 0) break;
-      const type = this.getBlock(hit.x, hit.y, hit.z);
+      // As the server: the struck material resists, the HP is the cell's (block id).
+      const block = this.getBlock(hit.x, hit.y, hit.z);
+      const type = hit.mat ?? block;
       const exit = voxelExitDistance(event.o, direction, hit);
-      const result = bulletMaterialImpact({ type, power, hp: BLOCK_HP[type],
+      const result = bulletMaterialImpact({ type, power, hp: BLOCK_HP[block],
         damage: damageAtDistance(WEAPONS.lance, hit.t) * damageScale,
         incidence: Math.abs(direction.x * hit.nx + direction.y * hit.ny + direction.z * hit.nz),
         thickness: exit - hit.t });

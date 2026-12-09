@@ -12,9 +12,13 @@ const CONQUEST_HINT = `${FRONTIER_PLAN.dimensions.sx} × ${FRONTIER_PLAN.dimensi
   + `${FRONTIER_PLAN.flags.length} flags · kits: ${KIT_IDS.map(id => KITS[id].label.toLowerCase()).join(', ')}. `
   + 'Squads of four deploy on HQ, held flags, squadmates or vehicles. Drive jeeps and tanks, fly attack and transport helicopters and jets. '
   + 'Hold three or more flags to bleed enemy tickets.';
-const CONQUEST_VARIANT_LABELS = Object.freeze({ conquest: 'Conquest · five flags, ticket bleed', breakthrough: 'Breakthrough · attack and defend sectors' });
+const CONQUEST_VARIANT_LABELS = Object.freeze({ conquest: 'Conquest · ticket bleed', breakthrough: 'Breakthrough · sectors' });
 /** The battlefield's identity (Frontier, Redrock Canyon) that leads the Conquest and Breakthrough hints. */
 const battlefieldLead = map => (BATTLEFIELD_INFO[map] ? `${BATTLEFIELD_INFO[map].name}: ${BATTLEFIELD_INFO[map].tagline}. ` : '');
+/** The one line that stays visible under the rules menu; the full hint sits behind MATCH DETAILS. */
+const variantSummary = (variant, map) => (variant === 'breakthrough'
+  ? `${TEAM_DISPLAY[BREAKTHROUGH_RULES.attackers]} attacks ${(BREAKTHROUGH_RULES.sectors[map] ?? BREAKTHROUGH_RULES.sectors.frontier).length} sectors in order.`
+  : `${FRONTIER_PLAN.flags.length} flags. Hold three or more to bleed enemy tickets.`);
 /** The Conquest hint with the chosen battlefield's identity first (Frontier, Redrock Canyon). */
 export const conquestHint = map => battlefieldLead(map) + CONQUEST_HINT;
 /** Lobby summary of Breakthrough, read from BREAKTHROUGH_RULES and the battlefield's sector table (Frontier's by default). */
@@ -49,6 +53,7 @@ export class LobbySettings {
       ['conquestVariant', 'CONQUEST RULES', 'conquest-variant'],
     ]) {
       const field = el('div', 'vb-menu-field-group', this.root);
+      field.setAttribute('data-field', key); // lobby layout places fields by key
       const caption = el('label', 'vb-label', field);
       caption.textContent = label;
       caption.htmlFor = id;
@@ -91,6 +96,9 @@ export class LobbySettings {
     this.capacity.setAttribute('role', 'status');
     this.humanCount = 1;
     this.hint = el('div', 'vb-field-desc', this.root);
+    this.brief = el('details', 'vb-lobby-brief', this.root);
+    el('summary', '', this.brief).textContent = 'MATCH DETAILS';
+    this.briefText = el('p', 'vb-field-desc', this.brief);
   }
 
   options(select, values, labels) {
@@ -140,8 +148,12 @@ export class LobbySettings {
     this.loadout.textContent = state.gameMode === 'duel'
       ? `BASE 1V1 WEAPON SET: ${DUEL_WEAPONS.map(id => WEAPON_NAMES[id] || id).join(' · ')}. No throwables.` : '';
     this.capacity.textContent = `${state.members?.length || 0} / ${limit} SLOTS · ${MAP_LABELS[state.map] || state.map}`;
+    const variant = this.controls.conquestVariant.value;
+    this.brief.hidden = state.gameMode !== 'conquest';
+    this.briefText.textContent = this.brief.hidden ? ''
+      : variant === 'breakthrough' ? breakthroughHint(state.map) : conquestHint(state.map);
     this.hint.textContent = state.gameMode === 'conquest'
-      ? (this.controls.conquestVariant.value === 'breakthrough' ? breakthroughHint(state.map) : conquestHint(state.map)) : state.gameMode === 'titanfall'
+      ? variantSummary(variant, state.map) : state.gameMode === 'titanfall'
       ? `Attrition, MILITIA vs IMC: pilots wallrun, call titans from orbit and rodeo enemy titans. First to ${titanfallScoreLimit(1)}-${titanfallScoreLimit(8)} points (scales with team size), up to 8 v 8.` : state.gameMode === 'bastion'
       ? `1–4 players defend ${MAP_LABELS[state.map] || state.map} stage by stage: build, hold, fall back, extract. No friendly bots.` : state.gameMode === 'duel'
       ? 'Share the invite link. Two players, no bots. Both players must be ready.' : isHost

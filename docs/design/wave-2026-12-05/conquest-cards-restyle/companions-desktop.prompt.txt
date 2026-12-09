@@ -1,0 +1,15 @@
+Use case: ui-mockup. Asset type: HUD design reference sheet for a browser voxel first-person shooter with a Battlefield-style capture mode. One wide image with three clearly separate, labelled alternatives (ALTERNATIVE A, B, C). Each alternative shows the bottom-right quarter of a 1440 x 900 desktop in-match view: blocky voxel valley, grass, dirt, a voxel weapon in the lower right.
+
+Existing HUD identity that must be kept exactly (it is already implemented): charcoal translucent panels rgba(9,15,20,0.86), 1 px slate border, 6 px rounded corners, soft shadow, condensed bold uppercase sans-serif with wide letter spacing, tabular numbers, own blue #4cc3ff, amber #ffd166, heal green #7ef29a, danger red #ff4b4b. The loadout stack at the bottom right, 408 px wide: a weapon card (weapon name top left, trigger tag such as AUTO in an amber outline box top right, small grey side-view gun silhouette lower left, large magazine number and small "/ 4" spare magazines lower right), a square grenade tile to its right (G key badge, frag icon, x2, name, pouch dots), and a health row docked under both (green cross, HP bar, "52 HP", J key badge, "BANDAGE x2").
+
+Redesign ONLY the companion elements that appear around these cards, so they belong to the same card family:
+1. a weapon status gauge for the current gun: heat bar with a marked sweet spot at 65 percent and a red zone above 90 percent, label "SWEET SPOT 72% · +18% DMG"; show beside it small examples of the same gauge as fuel "FUEL 4.8s · 32M JET" (orange), coil "CHARGING" (blue) and "PIN FIRST SURFACE" (copper);
+2. a disc launcher variant of the weapon card: instead of the magazine number two round magenta disc pips (one in hand, one flying with a dashed ring) and a small "R · RETURN" key hint, never covering the gun silhouette;
+3. a bandaging progress readout: "BANDAGING", "1.1s", a green progress bar, "STAY STILL · J TO CANCEL"; it must not sit in the middle of the screen (the centre is reserved for the capture ring and score messages);
+4. optional PAIN 63% and PANIC 41% gauges that take very little height inside the health row.
+
+ALTERNATIVE A, "docked strips": the gauge is a slim panel docked flush above the weapon card with the same width; the bandaging progress is a panel docked above the whole stack, same 408 px width; pain and panic sit side by side in one thin line inside the health row.
+ALTERNATIVE B, "card-edge gauges": the gauge runs along the bottom edge inside the weapon card; bandaging replaces the health bar inside the health row.
+ALTERNATIVE C, "arc cluster": curved gauges near the crosshair.
+
+Clean flat vector UI, practical to build with HTML and CSS, crisp readable text, no real game brands or logos, no chat panels. A one-line caption under each alternative.

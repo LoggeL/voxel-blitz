@@ -116,7 +116,7 @@ export class HazardZones {
     if (credited === false) return false;
     const engine = this.engine;
     const lethal = victim.takeDamage(amount, false, credited, zone.killKey);
-    engine.tickEvents.push(evHit(credited ? credited.id : '', victim.id, amount, false, [victim.x, victim.y + 1, victim.z], victim.lastDamage));
+    engine.tickEvents.push(Object.assign(evHit(credited ? credited.id : '', victim.id, amount, false, [victim.x, victim.y + 1, victim.z], victim.lastDamage), { from: null }));
     if (lethal) engine.killPlayer(victim, credited, zone.killKey, false, null);
     return true;
   }

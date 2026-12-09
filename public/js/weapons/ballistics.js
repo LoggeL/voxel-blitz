@@ -4,6 +4,7 @@ import { WEAPONS, HITSCAN_REACH, chargeShotProfile } from '../../../shared/comba
 import { raycastVoxels } from '../../../shared/raycast.js';
 import { ballisticLaunch, ballisticPoint, ballisticProfile, traceBallistic } from '../../../shared/bullet-ballistics.js';
 import { FLUID_BLOCKS, isSolidBlock } from '../../../shared/world/blocks.js';
+import { solidFrom } from '../../../shared/world/voxel-shapes.js';
 import { freeOldestIndex, hideInstance } from './instancing.js';
 import { FLASH_FRAMES, FLASH_GAIN, flashAtlasTexture } from '../guns/kit.js';
 
@@ -181,7 +182,7 @@ export class TracerFX {
     this.scene = scene;
     this.getBlockFn = worldGetBlockFn || NO_BLOCK;
     // Fluids, portals and ghost blocks never stop authoritative bullets either.
-    this.solidAt = (x, y, z) => isSolidBlock(this.getBlockFn(x, y, z));
+    this.solidAt = solidFrom(this.getBlockFn, isSolidBlock);
     this.onWallImpact = typeof onWallImpact === 'function' ? onWallImpact : null;
     // Optional water entry hook (point, local) for rounds that cross a fluid surface
     // (rounds pass through water, so wall impacts never report it). `waterFocus`

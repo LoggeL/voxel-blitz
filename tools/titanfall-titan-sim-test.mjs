@@ -660,6 +660,9 @@ for (const loadout of [0, 2 << 12]) {
   while (b1.state === 'alive' && n < ticks(12)) { f.step(1); n++; }
   eq(b1.state, 'dead', `auto-titan kills a perceivable enemy in range (${(n / TICKS_PER_S).toFixed(1)} s)`);
   ok(f.events.some(e => e.vehicleId === v.id && e.vehicleWeapon === 'splitter'), 'auto-titan fired its primary');
+  const stung = f.events.filter(e => e.kind === 'hit' && e.victim === 'b1');
+  ok(stung.length > 0 && stung.every(e => Math.hypot(e.from[0] - v.x, e.from[1] - v.z) < 5),
+    'damage direction points at the auto-titan\'s muzzle, not at its owner\'s body');
   const targetYaw = Math.atan2(-(b1.x - v.x), -(b1.z - v.z));
   ok(Math.abs(Math.atan2(Math.sin(v.yaw - targetYaw), Math.cos(v.yaw - targetYaw))) < 0.4, 'the hull turned toward its target');
   ok(v.x === standX && v.z === standZ, 'the auto-titan does not walk');

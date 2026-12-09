@@ -274,6 +274,21 @@ export function conquestHudFixtures({ map = 'frontier' } = {}) {
     out.push(state('heli-pilot', 'Helicopter pilot · pods · LOCKING', { self, players: [...roster(self).filter(p => p.id !== 'en1'), locker],
       vehicles: [heli, spottedTank], match: baseMatch(), camera: cam(heliAt.x + Math.sin(yaw) * 13, 74, heliAt.z + Math.cos(yaw) * 13, yaw, -0.12) }));
   }
+  // 11b. The same pilot with a sight-guided missile coming in (row `msl`): the flare window, then the tracker blinded.
+  {
+    const yaw = yawTo(heliAt, C);
+    const self = meAt(heliAt.x, heliAt.z, { y: 70, vehicleId: 'alpha-helicopter', vehicleSeatId: 'driver' });
+    for (const [id, title, msl, cmr] of [['heli-missile', 'Helicopter pilot · guided missile · FLARE NOW', [86, 118, 0, 0, 0], 100],
+      ['heli-missile-blinded', 'Helicopter pilot · guided missile · tracker blinded', [44, 64, 0, 0, 1], 35]]) {
+      const heli = vehicle('alpha-helicopter', 'helicopter', 'alpha', heliAt.x, heliAt.z, { y: 70, hp: 540, yaw, pitch: -0.08,
+        seatOccupants: { driver: 'me', gunner: 'sq1' }, mounts: [[yaw, -0.08, 9, 0, 0], [yaw + 0.4, -0.3, -1, 12, 0]], cmr,
+        airspeed: 38, vx: -Math.sin(yaw) * 38, vy: 0, vz: -Math.cos(yaw) * 38, st: VEHICLE_STATUS.engine,
+        // The missile comes from the front left.
+        msl: [msl[0], msl[1], Math.round(heliAt.x - Math.sin(yaw + 1) * msl[0]), Math.round(heliAt.z - Math.cos(yaw + 1) * msl[0]), msl[4]] });
+      out.push(state(id, title, { self, players: roster(self), vehicles: [heli, spottedTank], match: baseMatch(),
+        camera: cam(heliAt.x + Math.sin(yaw) * 13, 74, heliAt.z + Math.cos(yaw) * 13, yaw, -0.12) }));
+    }
+  }
   // 12. Attack helicopter gunner: chin gun gimbal, LOCKED (lk 2).
   {
     const yaw = yawTo(heliAt, C);

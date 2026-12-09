@@ -11,8 +11,12 @@ export const TOUCH_MOVE_THRESHOLD = 0.2;
 export const TOUCH_SPRINT_THRESHOLD = 0.86;
 /** Slop around the PIN BACK chip so a lift at its edge still cancels. */
 const PIN_BACK_SLOP_PX = 10;
-/** A look-zone lift within this travel counts as a tap (closes the open pouch). */
+/** A look-zone lift within this travel counts as a tap (closes the open pouch, or goes to the HUD). */
 const TAP_TRAVEL_PX = 12;
+/** Holding the ammo card this long opens the weapon wheel instead of swapping. */
+export const TOUCH_WEAPON_HOLD_MS = 320;
+/** Dragging the ammo card down this far draws the previous weapon. */
+export const TOUCH_WEAPON_SWIPE_PX = 24;
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -76,8 +80,8 @@ export function shouldEnableTouchControls({
   }
 }
 
-/** Every contextual button; the pause button is always available. */
-export const TOUCH_ACTIONS = Object.freeze([
+/** Contextual buttons that share the 32-bit visibility mask. */
+const MASK_ACTIONS = Object.freeze([
   'fire', 'ads', 'jump', 'reload', 'interact', 'weapon', 'buy', 'medkit', 'build',
   'grenade', 'pouch', 'flightUp', 'flightDown', 'flightBrake',
   // Conquest: seat cycle, countermeasure and camera view while seated, full map, spot and the comm rose
@@ -88,7 +92,11 @@ export const TOUCH_ACTIONS = Object.freeze([
   'callTitan', 'pilotTactical', 'titanDash', 'titanDefensive', 'titanTactical', 'titanOrdnance', 'titanCore',
   'titanSmoke', 'titanEject',
 ]);
-const ACTION_BITS = Object.freeze(Object.fromEntries(TOUCH_ACTIONS.map((action, i) => [action, 1 << i])));
+const ACTION_BITS = Object.freeze(Object.fromEntries(MASK_ACTIONS.map((action, i) => [action, 1 << i])));
+/** On-foot buttons; the mask above is full, so these have their own small one (footMask). */
+const FOOT_BITS = Object.freeze({ crouch: 1, melee: 2 });
+/** Every contextual button; the pause button is always available. */
+export const TOUCH_ACTIONS = Object.freeze([...MASK_ACTIONS, ...Object.keys(FOOT_BITS)]);
 /**
  * Conquest buttons act on the Conquest HUD and the vehicle controller, not on
  * Input (whose gameplay gate is closed while dead on the deploy screen). They
@@ -131,13 +139,13 @@ const AIRCRAFT_TYPES = new Set(['helicopter', 'transport', 'plane']);
 /**
  * Which touch buttons a gameplay context earns. Null context (menu, dead, spectating)
  * shows nothing but pause; a wheelOpen or pouchOpen context keeps only pause while a
- * radial is up (the grenade pouch draws its own slots). Pure so the rule is
- * contract-testable without DOM.
+ * radial is up (the grenade pouch draws its own slots), as does scoreboardOpen. Pure
+ * so the rule is contract-testable without DOM.
  */
 function visibleTouchMask(context) {
   // The Conquest deploy screen replaces every gameplay control with one DEPLOY button.
   if (context?.deployOpen === true) return ACTION_BITS.deploy;
-  if (!context || context.alive === false || context.wheelOpen || context.pouchOpen) return 0;
+  if (!context || context.alive === false || context.wheelOpen || context.pouchOpen || context.scoreboardOpen) return 0;
   let mask = ACTION_BITS.jump;
   const conquest = context.conquest === true ? ACTION_BITS.bigMap | ACTION_BITS.spot | ACTION_BITS.comms : 0;
   const titanfall = context.titanfall && typeof context.titanfall === 'object' ? context.titanfall : null;
@@ -182,9 +190,28 @@ function visibleTouchMask(context) {
   return mask;
 }
 
+/** Buttons whose job changes, as [text, aria]: normally, in Bastion build mode, with a RIPTIDE disc to turn. */
+const CONTEXT_LABELS = Object.freeze([
+  ['fire', ['FIRE', 'Fire weapon; drag to aim while firing'], ['PLACE', 'Place the blueprint; drag to aim']],
+  ['reload', ['LOAD', 'Reload'], ['ROTATE', 'Rotate the blueprint'], ['RETURN', 'Call the thrown discs back']],
+  ['build', ['BUILD', 'Cycle build blueprint (Bastion)'], ['NEXT', 'Next blueprint, or leave build mode']],
+]);
+
+/** Crouch whenever the player is up on foot; quick melee whenever they may also attack. */
+function footMask(context) {
+  if (!context || context.deployOpen === true || context.alive === false || context.vehicleSeated || isOverlayOpen(context)) return 0;
+  return FOOT_BITS.crouch | (context.canFire !== false ? FOOT_BITS.melee : 0);
+}
+
+/** The radials and the tapped-open scoreboard cover the thumb buttons for a moment. */
+const isOverlayOpen = context => !!(context?.wheelOpen || context?.pouchOpen || context?.scoreboardOpen);
+
+const shows = (action, mask, foot) => !!(FOOT_BITS[action] ? foot & FOOT_BITS[action] : mask & ACTION_BITS[action]);
+
 export function visibleTouchActions(context) {
   const mask = visibleTouchMask(context);
-  return new Set(TOUCH_ACTIONS.filter(action => mask & ACTION_BITS[action]));
+  const foot = footMask(context);
+  return new Set(TOUCH_ACTIONS.filter(action => shows(action, mask, foot)));
 }
 
 /** Face of the grenade button: the ready type id and its count, or nulls when none is ready. */
@@ -211,8 +238,9 @@ function addElement(documentRef, tag, className, parent, text = '') {
  *
  * Layout: the look zone is the whole screen underneath everything else, so any
  * free thumb aims. The joystick floats to wherever the left thumb lands. The fire
- * button aims while held (drag to track). ADS supports tap-to-toggle or holding.
- * Each pulse button has one action; there are no hidden long-press actions.
+ * button aims while held (drag to track). ADS and crouch support tap-to-toggle or
+ * holding. Each pulse button has one action; the one exception is the ammo card
+ * (tap: next weapon, hold: weapon wheel, drag down: previous weapon).
  */
 export class TouchControls {
   constructor({
@@ -222,6 +250,7 @@ export class TouchControls {
     onHold = () => {},
     onPulse = () => {},
     onPause = () => {},
+    onTap = () => {},
     onConquest = null,
   } = {}) {
     this.document = documentRef;
@@ -231,6 +260,7 @@ export class TouchControls {
     this.onHold = onHold;
     this.onPulse = onPulse;
     this.onPause = onPause;
+    this.onTap = onTap;
     this.root = null;
     this.dom = {};
     this.enabled = false;
@@ -244,6 +274,7 @@ export class TouchControls {
     this._heldSince = new Map();
     this._latched = new Set();
     this._pulsePointers = new Map();
+    this._weaponHoldTimer = null;
     this._pinBackArmed = false;
     this._powerIndex = -1;
     this._lookTap = null;
@@ -276,24 +307,31 @@ export class TouchControls {
       this.dom.look?.classList.remove('is-engaged');
     }
     this._seatKey = seatKey;
-    const mask = this._spectating && next?.deployOpen !== true ? 0 : visibleTouchMask(next);
+    const spectatorOnly = this._spectating && next?.deployOpen !== true;
+    const mask = spectatorOnly ? 0 : visibleTouchMask(next);
+    const foot = spectatorOnly ? 0 : footMask(next);
+    const visibility = foot * 2 ** 32 + (mask >>> 0);
+    // A latched crouch stays down under a radial or the scoreboard: opening the wheel must not stand you up.
+    const keepCrouch = !spectatorOnly && next?.alive !== false && !next?.vehicleSeated && isOverlayOpen(next);
     const changed = [];
-    if (mask !== this._visibilityMask) {
+    if (visibility !== this._visibilityMask) {
       for (const action of TOUCH_ACTIONS) {
-        const hide = !(mask & ACTION_BITS[action]);
+        const hide = !shows(action, mask, foot);
         if (this._visibilityMask !== null && hide === this._hidden.has(action)) continue;
         if (hide) {
           this._hidden.add(action);
-          this._releaseAction(action);
+          if (!(action === 'crouch' && keepCrouch)) this._releaseAction(action);
         } else {
           this._hidden.delete(action);
         }
         changed.push(action);
       }
-      this._visibilityMask = mask;
+      this._visibilityMask = visibility;
     }
+    // Dying (or boarding) while a radial is up still lets the kept crouch go.
+    if (!keepCrouch && this._hidden.has('crouch') && this._latched.has('crouch')) this._releaseAction('crouch');
     this._context = next;
-    const canMove = !next?.vehicleSeated || vehicleCanDrive(next);
+    const canMove = !next?.scoreboardOpen && (!next?.vehicleSeated || vehicleCanDrive(next));
     if (!canMove && this._movePointer !== null) {
       this._resetMove();
       this.onMove?.({x:0,y:0,magnitude:0});
@@ -302,7 +340,7 @@ export class TouchControls {
       this.dom.move.hidden = !canMove;
       this.dom.move.setAttribute('aria-hidden', canMove ? 'false' : 'true');
     }
-    const flying = next?.vehicleSeated && canMove && AIRCRAFT_TYPES.has(next.vehicleType);
+    const flying = next?.vehicleSeated && vehicleCanDrive(next) && AIRCRAFT_TYPES.has(next.vehicleType);
     this.root?.classList.toggle('is-aircraft', !!flying);
     if (this.root) this.root.dataset.vehicleType = next?.vehicleSeated ? next.vehicleType || '' : '';
     for (const action of changed) {
@@ -318,6 +356,13 @@ export class TouchControls {
         : next?.chute === 'open' ? ['CUT', 'Cut parachute'] : ['JUMP', 'Jump'];
       if (this.dom.jump.textContent !== text) this.dom.jump.textContent = text;
       this.dom.jump.setAttribute('aria-label', aria);
+    }
+    for (const [action, normal, build, discs] of CONTEXT_LABELS) {
+      const button = this.dom[action];
+      const [text, aria] = (next?.buildMode && build) || (next?.discReturn && discs) || normal;
+      if (!button || button.textContent === text) continue;
+      button.textContent = text;
+      button.setAttribute('aria-label', aria);
     }
     this.root?.classList.toggle('is-deploying', next?.deployOpen === true);
     this._paintDeploying();
@@ -496,13 +541,15 @@ export class TouchControls {
     d.fire = this._button(root, 'fire', 'FIRE', 'Fire weapon; drag to aim while firing');
     d.ads = this._button(root, 'ads', 'AIM', 'Aim down sights (tap to toggle, hold to hold)');
     d.jump = this._button(root, 'jump', 'JUMP', 'Jump');
+    d.crouch = this._button(root, 'crouch', 'CROUCH', 'Crouch (tap to toggle, hold to hold)');
+    d.melee = this._button(root, 'melee', 'MELEE', 'Quick pickaxe hit');
     d.flightUp = this._button(root, 'flightUp', 'UP', 'Climb helicopter');
     d.flightDown = this._button(root, 'flightDown', 'DOWN', 'Descend helicopter');
     d.flightBrake = this._button(root, 'flightBrake', 'BRAKE', 'Brake aircraft');
     d.reload = this._button(root, 'reload', 'LOAD', 'Reload');
     d.medkit = this._button(root, 'medkit', 'HEAL', 'Use medkit or cancel healing');
     d.interact = this._button(root, 'interact', 'USE', 'Interact');
-    d.weapon = this._button(root, 'weapon', '⇄', 'Next weapon');
+    d.weapon = this._button(root, 'weapon', '⇄', 'Next weapon; hold for the weapon wheel; drag down for the previous weapon');
     d.buy = this._button(root, 'buy', 'BUY', 'Open armory');
     d.build = this._button(root, 'build', 'BUILD', 'Cycle build blueprint (Bastion)');
     d.vehicleSeat = this._button(root, 'vehicleSeat', 'SEAT', 'Switch to the next free seat');
@@ -552,13 +599,15 @@ export class TouchControls {
     this._bindHold(d.fire, 'fire', { look: true });
     this._bindHold(d.ads, 'ads', { toggle: true });
     this._bindHold(d.jump, 'jump');
+    this._bindHold(d.crouch, 'crouch', { toggle: true });
+    this._bindPulse(d.melee, 'melee');
     this._bindHold(d.flightUp, 'flightUp');
     this._bindHold(d.flightDown, 'flightDown');
     this._bindHold(d.flightBrake, 'flightBrake');
     this._bindHold(d.interact, 'interact');
     this._bindPulse(d.reload, 'reload');
     this._bindPulse(d.medkit, 'medkit');
-    this._bindPulse(d.weapon, 'weapon');
+    this._bindWeapon(d.weapon);
     this._bindPulse(d.buy, 'buy');
     this._bindPulse(d.build, 'build');
     this._bindPulse(d.pouch, 'pouch');
@@ -602,7 +651,7 @@ export class TouchControls {
     const zone = this.dom.move;
     const base = this.dom.moveBase;
     const update = (event) => {
-      if (!this.enabled || event.pointerId !== this._movePointer || !this._moveCenter ||
+      if (!this.enabled || event.pointerId !== this._movePointer || !this._moveCenter || this._context?.scoreboardOpen ||
           (this._context?.vehicleSeated && !vehicleCanDrive(this._context))) return;
       event.preventDefault();
       const vector = joystickVector(
@@ -624,7 +673,7 @@ export class TouchControls {
       this.onMove({ x: 0, y: 0, magnitude: 0 });
     };
     this._listen(zone, 'pointerdown', (event) => {
-      if (!this.enabled || this._spectating || this._movePointer !== null ||
+      if (!this.enabled || this._spectating || this._movePointer !== null || this._context?.scoreboardOpen ||
           (this._context?.vehicleSeated && !vehicleCanDrive(this._context))) return;
       event.preventDefault();
       this._movePointer = event.pointerId;
@@ -658,10 +707,14 @@ export class TouchControls {
       this._lookPoint = null;
       this._lookTap = null;
       zone.classList.remove('is-engaged');
+      if (!tap || event.type !== 'pointerup' || !this.enabled
+          || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > TAP_TRAVEL_PX) return;
       // Tapping outside the open pouch closes it (the 'pouch' pulse toggles it).
-      if (tap && event.type === 'pointerup' && this.enabled && this._context?.pouchOpen
-          && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= TAP_TRAVEL_PX) {
-        this.onPulse('pouch');
+      if (tap.pouch) {
+        if (this._context?.pouchOpen) this.onPulse('pouch');
+      } else {
+        // Any other tap goes to the HUD: the match header opens the scoreboard.
+        this.onTap(tap.x, tap.y);
       }
     };
     this._listen(zone, 'pointerdown', (event) => {
@@ -669,7 +722,7 @@ export class TouchControls {
       event.preventDefault();
       this._lookPointer = event.pointerId;
       this._lookPoint = { x: event.clientX, y: event.clientY };
-      this._lookTap = this._context?.pouchOpen ? { x: event.clientX, y: event.clientY } : null;
+      this._lookTap = { x: event.clientX, y: event.clientY, pouch: !!this._context?.pouchOpen };
       zone.classList.add('is-engaged');
       this._capture(zone, event);
     });
@@ -688,7 +741,8 @@ export class TouchControls {
     const dy = clamp(event.clientY - point.y, -LOOK_DELTA_CLAMP_PX, LOOK_DELTA_CLAMP_PX);
     point.x = event.clientX;
     point.y = event.clientY;
-    if (dx !== 0 || dy !== 0) this.onLook(dx, dy);
+    // A drag over the open scoreboard never turns the camera.
+    if ((dx !== 0 || dy !== 0) && !this._context?.scoreboardOpen) this.onLook(dx, dy);
   }
 
   _setPressed(button, action, held) {
@@ -886,6 +940,71 @@ export class TouchControls {
     this._listen(button, 'lostpointercapture', release);
   }
 
+  /**
+   * Ammo card: a tap swaps to the next weapon, a still hold opens the weapon wheel
+   * (the lift that follows does nothing, the wheel takes the next touch), and a
+   * downward drag draws the previous weapon.
+   */
+  _bindWeapon(button) {
+    const action = 'weapon';
+    let start = null;
+    let moved = false;
+    const stop = () => {
+      if (this._weaponHoldTimer !== null) clearTimeout(this._weaponHoldTimer);
+      this._weaponHoldTimer = null;
+    };
+    const swipedDown = (event) => {
+      const dx = event.clientX - start.x;
+      const dy = event.clientY - start.y;
+      return dy >= TOUCH_WEAPON_SWIPE_PX && dy > Math.abs(dx);
+    };
+    const end = () => {
+      stop();
+      button.classList.remove('is-swipe');
+      this._pulsePointers.delete(action);
+      this._setPressed(button, action, false);
+    };
+    this._listen(button, 'pointerdown', (event) => {
+      if (!this.enabled || this._hidden.has(action) || this._pulsePointers.has(action)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const id = event.pointerId;
+      this._pulsePointers.set(action, id);
+      this._setPressed(button, action, true);
+      this._capture(button, event);
+      start = { x: event.clientX, y: event.clientY };
+      moved = false;
+      stop();
+      this._weaponHoldTimer = setTimeout(() => {
+        this._weaponHoldTimer = null;
+        if (!this.enabled || moved || this._pulsePointers.get(action) !== id) return;
+        end();
+        this.onPulse('weaponWheel');
+      }, TOUCH_WEAPON_HOLD_MS);
+    });
+    this._listen(button, 'pointermove', (event) => {
+      if (this._pulsePointers.get(action) !== event.pointerId || !start) return;
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > TAP_TRAVEL_PX) {
+        moved = true;
+        stop();
+      }
+      // The card says what a lift would do now, before the finger leaves it.
+      button.classList.toggle('is-swipe', swipedDown(event));
+    });
+    const release = (event) => {
+      if (this._pulsePointers.get(action) !== event.pointerId) return;
+      event.preventDefault();
+      event.stopPropagation();
+      end();
+      if (!this.enabled || this._hidden.has(action) || event.type !== 'pointerup' || !start) return;
+      if (swipedDown(event)) this.onPulse('lastWeapon');
+      else if (!moved) this.onPulse(action);
+    };
+    this._listen(button, 'pointerup', release);
+    this._listen(button, 'pointercancel', release);
+    this._listen(button, 'lostpointercapture', release);
+  }
+
   /** Titanfall button: acts on press (a dash must not wait for the lift), reports the release. */
   _bindTitanfall(button, action) {
     this._listen(button, 'pointerdown', (event) => {
@@ -963,7 +1082,7 @@ export class TouchControls {
     this._pulsePointers.clear();
     this.dom.look?.classList.remove('is-engaged');
     for (const button of this.root?.querySelectorAll?.('.vb-touch-button') || []) {
-      button.classList.remove('is-held', 'is-latched');
+      button.classList.remove('is-held', 'is-latched', 'is-swipe');
       button.setAttribute('aria-pressed', 'false');
     }
   }

@@ -6,7 +6,7 @@ import { updateTimers } from '../server/sim/movement.js';
 
 import {
   TILE, TILE_PAINTERS, tileRect, faceTile, wob,
-  DEFAULT_BLOCK_TILES, ATLAS_SIZE, TILE_PX, GRID,
+  DEFAULT_BLOCK_TILES, ATLAS_SIZE, TILE_PX, GRID, mapSurface,
 } from '../public/js/engine/atlas.js';
 import {
   AIR, LEAVES, GLASS, GRASS, STONE, WOOD, PLANK, METAL, SX, SZ, SY, BLOCK_HP, isSolidBlock,
@@ -14,6 +14,9 @@ import {
   serializeWorld, deserializeWorld, createWorldState, createMapState,
   getMapMeta, MAP_IDS as WORLD_MAP_IDS,
 } from '../shared/worlddata.js';
+import * as BLOCKS from '../shared/world/blocks.js';
+import { MAP_SHAPED_HEADER_BYTES, MAP_SHAPED_VERSION, VOXEL_SHAPE_VERSION } from '../shared/world/serialize.js';
+import { lightClass } from '../public/js/engine/voxel-light-worker.js';
 import {
   MODE_IDS, TEAM_IDS, MAP_IDS, MODE_RULES, WEAPON_PRICES,
   GUN_GAME_WEAPON_ORDER,
@@ -123,6 +126,38 @@ ok(faceTile(GRASS, 0) === TILE.GRASS_SIDE, 'grass side lip');
 ok(faceTile(WOOD, 2) === TILE.WOOD_RINGS, 'wood top rings');
 ok(faceTile(WOOD, 4) === TILE.WOOD_BARK, 'wood side bark');
 ok(faceTile(LEAVES, 0) === TILE.LEAVES, 'leaves uniform');
+{
+  // Harbor's skins depend on place and face (looks only).
+  const skin = (tile, face, x, y, z) => mapSurface('harbor').zone(tile, x, z, { sx: 192, sz: 144 }, face, y);
+  ok(skin(TILE.QUAY_PAVING, 2, 20, 14, 40) === TILE.QUAY_JOINT_XZ && skin(TILE.QUAY_PAVING, 2, 20, 14, 41) === TILE.QUAY_JOINT_X
+    && skin(TILE.QUAY_PAVING, 2, 21, 14, 40) === TILE.QUAY_JOINT_Z, 'harbor quay slab joints');
+  ok(skin(TILE.CORRUGATED_STEEL, 3, 21, 21, 8) === TILE.QUAY_SOFFIT
+    && skin(TILE.CORRUGATED_STEEL, 2, 21, 21, 8) === TILE.CORRUGATED_STEEL, 'harbor roof soffit underneath only');
+  ok(skin(TILE.PALE, 2, 18, 14, 41) === TILE.QUAY_LINE && skin(TILE.PALE, 2, 18, 20, 41) === TILE.PALE,
+    'harbor lane paint on the floor only');
+  ok([[30, 30], [160, 30], [30, 110], [160, 110]].map(([x, z]) => skin(TILE.TEAL_SIDING, 0, x, 18, z)).join()
+    === [TILE.TEAL_SIDING, TILE.YELLOW_SIDING, TILE.OXIDE_SIDING, TILE.MARINE_SIDING].join(), 'harbor quadrant colours');
+}
+{
+  // Harbor's roof lights brighten the spawn floor without costing cover: the roof
+  // to every rule, clear only to daylight, and every spawn still has a roof over it.
+  const tables = ['BLOCK_HP', 'BLOCK_HARDNESS', 'GRENADE_RESISTANCE', 'MINING_HITS', 'RAM_CLASS', 'STRUCTURE_CLASS'];
+  ok(tables.every((name) => BLOCKS[name][BLOCKS.ROOFLIGHT] === BLOCKS[name][BLOCKS.ROOF])
+    && isSolidBlock(BLOCKS.ROOFLIGHT), 'roof light plays exactly like the roof');
+  ok(lightClass(BLOCKS.ROOFLIGHT) === lightClass(AIR) && lightClass(BLOCKS.ROOF) !== lightClass(AIR),
+    'roof light passes daylight');
+  const harbor = createMapState('harbor');
+  const roofed = ({ x, z }) => {
+    for (let y = BLOCKS.GROUND + 3; y < harbor.dimensions.sy; y++) {
+      if (isSolidBlock(harbor.getBlock(Math.floor(x), y, Math.floor(z)))) return true;
+    }
+    return false;
+  };
+  const spawns = [...harbor.meta.spawns.tdm.alpha, ...harbor.meta.spawns.tdm.bravo];
+  ok(spawns.length === 32 && spawns.every(roofed)
+    && spawns.some(({ x, z }) => harbor.getBlock(Math.floor(x), BLOCKS.GROUND + 7, Math.floor(z)) === BLOCKS.ROOFLIGHT),
+  'every harbor spawn keeps overhead cover, some under a roof light');
+}
 ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
 
 // ------------------------------------------------------ shared world data
@@ -258,6 +293,8 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
       liveMs: 90000,
       roundsPerHalf: 6,
       roundWins: 7,
+      roundResultMs: 6000,
+      roundResultMinMs: 1500,
       pickupRadius: 1.4,
       plantMs: 3000,
       defuseRadius: 2,
@@ -390,19 +427,19 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
     frontier: '2d3a3f6b',
     redrock: '7c47d30e',
     ashfall: 'a63d23e4',
-    harbor: 'eeb64538', canyon: 'b8e254a7',
-    reactor: 'b1104db3',
+    harbor: '98e73738', canyon: 'b8e254a7',
+    reactor: 'b16fd13e',
     foundry: 'db04cb71',
-    depot: '41bc3abe',
-    citadel: '2848ff82',
+    depot: 'fac09e5c',
+    citadel: '88c4d85a',
     solstice: '58d6eaad',
-    caldera: '8454f327',
+    caldera: '7f18e312',
     nuketown: 'eac51fd4',
     dust2: '7efc9f29',
-    killhouse: '395d8d45',
+    killhouse: '629dc11d',
     minecraft_b5: '5516e8c9',
-    waterworld: 'dab98505',
-    causeway: 'fdf3f10d',
+    waterworld: '2e8cdeee',
+    causeway: 'f08f6181',
     bikini_bottom: 'c8eada2b',
   };
   const expectedSpawnCounts = {
@@ -433,18 +470,24 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
     const { sx: SX, sy: SY, sz: SZ } = roomA.dimensions;
     const bytes = roomA.serializeWorld();
     pristineBytes.set(mapId, bytes);
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     // The battlefields ship run-length encoded (VB v2); every other map is raw v1.
     const rleLength = { frontier: 2018094, redrock: 1565649 }[mapId];
+    // A battlefield with shaped cells ships VB v4 around those v2 bytes (shaped
+    // cells keep their block ids), so its pins stay on that coarse base.
+    const shaped = rleLength !== undefined && bytes[0] === 86 && bytes[1] === 66
+      && bytes[2] === MAP_SHAPED_VERSION && bytes[3] === VOXEL_SHAPE_VERSION && bytes[4] === 0;
+    const base = shaped ? bytes.subarray(MAP_SHAPED_HEADER_BYTES,
+      MAP_SHAPED_HEADER_BYTES + new DataView(bytes.buffer, bytes.byteOffset).getUint32(5, true)) : bytes;
+    const view = new DataView(base.buffer, base.byteOffset, base.byteLength);
     const exactHeader = rleLength
-      ? bytes.length === rleLength && bytes[0] === 86 && bytes[1] === 66
-        && bytes[2] === 2 && bytes[3] === 1 && view.getUint16(4, true) === SX
+      ? base.length === rleLength && base[0] === 86 && base[1] === 66
+        && base[2] === 2 && base[3] === 1 && view.getUint16(4, true) === SX
         && view.getUint16(6, true) === SZ && view.getUint16(8, true) === SY
-        && view.getUint32(10, true) === bytes.length - 14
-      : bytes.length === 6 + SX * SY * SZ
-      && bytes[0] === 86 && bytes[1] === 66 && bytes[2] === 1
-      && bytes[3] === SX && bytes[4] === SZ && bytes[5] === SY;
-    ok(exactHeader && fnv1a(bytes) === expectedMapHashes[mapId],
+        && view.getUint32(10, true) === base.length - 14
+      : base.length === 6 + SX * SY * SZ
+      && base[0] === 86 && base[1] === 66 && base[2] === 1
+      && base[3] === SX && base[4] === SZ && base[5] === SY;
+    ok(exactHeader && fnv1a(base) === expectedMapHashes[mapId],
     `${mapId} template keeps its exact VB header, length, and byte fingerprint`);
 
     const meta = getMapMeta(mapId);

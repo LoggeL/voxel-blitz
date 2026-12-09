@@ -104,6 +104,10 @@ export function buildBikiniBottomDetails(meta, getBlock = () => AIR) {
   const check = (every, run) => checks.push({ every, wait: 0, run });
   let draws = 0;
   const add = (object) => { group.add(object); draws++; return object; };
+  // Scenery beyond the walls and high swimmers stay out of the sun's shadow
+  // map, like every other map's backdrop: their moving shadows would only cost
+  // draws and read as movement on the streets.
+  const noShadow = (object) => { object.userData.noShadow = true; return object; };
   const matrix = new THREE.Matrix4();
   const quat = new THREE.Quaternion();
   const scale = new THREE.Vector3();
@@ -329,7 +333,7 @@ export function buildBikiniBottomDetails(meta, getBlock = () => AIR) {
       });
       mesh.instanceMatrix.needsUpdate = true;
     });
-    add(mesh);
+    add(noShadow(mesh));
   }
 
   // ---- 5. God rays: seven additive tapered shafts slanting down from the
@@ -505,10 +509,10 @@ export function buildBikiniBottomDetails(meta, getBlock = () => AIR) {
   const atmosphere = mapAtmosphere('bikini_bottom');
   const backdrop = buildMapBackdrop({
     ...atmosphere,
-    backdrop: { style: 'mesa', seed: 22, ground: 14.95, groundColor: '#d9c79a', colors: ['#b8828c', '#9c7078', '#c99a8e'],
+    backdrop: { style: 'mesa', blocky: true, seed: 22, ground: 14.95, groundColor: '#d9c79a', colors: ['#b8828c', '#9c7078', '#c99a8e'],
       top: '#d98fa4', height: [58, 108], gap: [70, 140], count: 13, haze: 0.08, shape: { width: [50, 110], depth: [34, 60] } },
   }, dims);
-  if (backdrop) { group.add(backdrop.group); draws++; }
+  if (backdrop) { backdrop.group.traverse(noShadow); group.add(backdrop.group); draws++; }
   const ringPoint = (angle, gap) => {
     const dx = Math.cos(angle), dz = Math.sin(angle);
     const edge = Math.min((dims.sx / 2) / Math.max(Math.abs(dx), 1e-6), (dims.sz / 2) / Math.max(Math.abs(dz), 1e-6));
@@ -568,7 +572,7 @@ export function buildBikiniBottomDetails(meta, getBlock = () => AIR) {
     material.customProgramCacheKey = () => 'bikini-kelp-sway';
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = 'bikini-giant-kelp';
-    add(mesh);
+    add(noShadow(mesh));
   }
   {
     // Skyline: tiki heads, barrel houses and anchor towers facing the town.
@@ -622,7 +626,7 @@ export function buildBikiniBottomDetails(meta, getBlock = () => AIR) {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = 'bikini-skyline';
     mesh.matrixAutoUpdate = false;
-    add(mesh);
+    add(noShadow(mesh));
   }
   {
     // Boat-car traffic: three cars loop a high lane beyond the reef, with wakes.
@@ -656,7 +660,7 @@ export function buildBikiniBottomDetails(meta, getBlock = () => AIR) {
       }
       mesh.instanceMatrix.needsUpdate = true;
     });
-    add(mesh);
+    add(noShadow(mesh));
   }
 
   // ---- 9. Set-piece animation.

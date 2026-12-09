@@ -58,6 +58,7 @@ export class Levolution {
     this.downAt = null;
     this.crushAt = null;
     this.by = null;
+    this.hitAt = null;        // when the supports last took damage (the bots' evidence of an attack)
     this.creakId = null;
     this.strikes = null;      // scripted strike id -> integrity it took (strikeCapped)
     this.active = this._detect();
@@ -88,6 +89,7 @@ export class Levolution {
     const before = this.integrity;
     this.damage = Math.min(this.rules.integrity, this.damage + units);
     if (by != null && by !== '') this.by = String(by);
+    this.hitAt = this.now();
     const integrity = this.integrity;
     if (integrity <= 0) {
       this.stage = LEVOLUTION_STAGE.failing;
@@ -195,7 +197,7 @@ export class Levolution {
       const credited = killer && killer !== victim && !this.canDamage(killer, victim) ? null : killer;
       if (killer && killer !== victim && !credited) continue;
       const lethal = victim.takeDamage(infantry, false, credited, weapon);
-      engine.tickEvents.push(evHit(credited ? credited.id : '', victim.id, infantry, false, [victim.x, victim.y + 1, victim.z], victim.lastDamage));
+      engine.tickEvents.push(Object.assign(evHit(credited ? credited.id : '', victim.id, infantry, false, [victim.x, victim.y + 1, victim.z], victim.lastDamage), { from: null }));
       if (lethal) engine.killPlayer(victim, credited, weapon, false, null);
     }
     for (const hull of engine.vehicles?.vehicles?.values?.() ?? []) {
@@ -212,7 +214,8 @@ export class Levolution {
   /**
    * The bots' read model of the structure (server/bot-map-events.js, server/bot-bridge.js):
    * {id, crossing, flag, stage, standing, closed, down, integrity, supports, heads, x, z,
-   * span: the footprint {x0, z0, x1, z1} (upper edges exclusive) with the span's lowest block row y0, deckY, waterY, axis}.
+   * span: the footprint {x0, z0, x1, z1} (upper edges exclusive) with the span's lowest block row y0, deckY, waterY, axis,
+   * pool (the integrity units), hitAt (engine ms of the last damage, or null) and by (the last dealer's id, or null)}.
    */
   structureView(extra = {}) {
     const s = this.structure;
@@ -220,7 +223,7 @@ export class Levolution {
     return { id: s.id, crossing: s.crossing ?? null, flag: s.flag ?? null, stage: this.stage, name: LEVOLUTION_STAGES[this.stage],
       standing: this.active && this.stage < LEVOLUTION_STAGE.failing, closed: this.closed, down: this.down, integrity: this.integrity,
       supports: s.supports, heads: s.heads ?? [], x: s.x, z: s.z, span: this._footprint, deckY: s.deckY, waterY: s.waterY ?? null,
-      axis: s.axis === 'z' ? 'z' : 'x', ...extra };
+      axis: s.axis === 'z' ? 'z' : 'x', pool: this.rules.integrity, hitAt: this.hitAt, by: this.by, ...extra };
   }
 }
 

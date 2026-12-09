@@ -1,6 +1,6 @@
 import path from 'node:path';
 import jsQR from 'jsqr';
-import { FREE_WEAPON_IDS, WEAPON_IDS } from '../shared/combatmath.js';
+import { WEAPON_IDS } from '../shared/combatmath.js';
 import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -646,17 +646,25 @@ async function main() {
     await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'k', code: 'KeyK' });
     await page.waitFor('window.__vb.wheelOpen', { label: 'held K reopens wheel for selection' });
     requireCondition(await page.evaluate(`(() => {
-      const keys = [...document.querySelectorAll('#weapon-wheel .vb-wheel-key')];
-      return keys.length === ${FREE_WEAPON_IDS.length} && keys[9].textContent === '[0]';
-    })()`), 'live weapon wheel shows the full roster with the correct zero key for the knife');
-    const wheelPick = await page.evaluate(`(() => {
-      const rect = document.querySelectorAll('#weapon-wheel .vb-wheel-slot')[9].getBoundingClientRect();
-      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-    })()`);
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...wheelPick });
-    await page.waitFor(`document.querySelectorAll('#weapon-wheel .vb-wheel-slot')[9].classList.contains('is-hl')`, {
-      label: 'mouse hover highlights the knife without clicking',
-    });
+      const slots = [...document.querySelectorAll('#weapon-wheel .vb-wheel-slot')];
+      const knife = document.querySelector('#weapon-wheel .vb-wheel-slot[data-weapon-id="knife"]');
+      return slots.length === 8 && knife?.querySelector('.vb-wheel-key').textContent === '0';
+    })()`), 'live weapon wheel shows eight categories with the correct zero key for the knife');
+    // Points at a weapon: its category segment, then its tray card when it shares one.
+    const pointAtWeapon = async (id) => {
+      const segment = JSON.stringify(`#weapon-wheel .vb-wheel-slot[data-members~="${id}"]`);
+      const card = JSON.stringify(`#weapon-wheel .vb-wheel-tray:not(.hidden) .vb-wheel-card[data-weapon-id="${id}"]`);
+      for (const selector of [segment, card]) {
+        const point = await page.evaluate(`(() => {
+          const rect = document.querySelector(${selector})?.getBoundingClientRect();
+          return rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : null;
+        })()`);
+        if (!point) continue;
+        await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+        await page.waitFor(`document.querySelector(${selector}).classList.contains('is-hl')`, { label: `${id} highlighted` });
+      }
+    };
+    await pointAtWeapon('knife');
     requireCondition(await page.evaluate(`window.__vb.wheelOpen && window.__vb.stats.weapon !== 'knife'`),
       'hover previews the weapon without equipping it');
     if (process.env.BROWSER_SMOKE_SCREENSHOT) {
@@ -671,13 +679,7 @@ async function main() {
     requireCondition(true, 'wheel selection equips the knife and closes through the live controller');
     await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'k', code: 'KeyK' });
     await page.waitFor('window.__vb.wheelOpen', { label: 'flamethrower wheel selection' });
-    const flamePick = await page.evaluate(`(() => {
-      const rect = document.querySelectorAll('#weapon-wheel .vb-wheel-slot')[${FREE_WEAPON_IDS.indexOf('flamethrower')}].getBoundingClientRect();
-      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-    })()`);
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...flamePick });
-    await page.waitFor(`document.querySelectorAll('#weapon-wheel .vb-wheel-slot')[${FREE_WEAPON_IDS.indexOf('flamethrower')}].classList.contains('is-hl')`,
-      { label: 'flamethrower highlighted' });
+    await pointAtWeapon('flamethrower');
     await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'k', code: 'KeyK' });
     await page.waitFor(`!window.__vb.wheelOpen && window.__vb.stats.weapon === 'flamethrower'`,
       { label: 'flamethrower equipped' });
@@ -753,13 +755,7 @@ async function main() {
     })()`);
     await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'k', code: 'KeyK' });
     await page.waitFor('window.__vb.wheelOpen', { label: 'minigun wheel selection' });
-    const minigunPick = await page.evaluate(`(() => {
-      const rect = document.querySelectorAll('#weapon-wheel .vb-wheel-slot')[${FREE_WEAPON_IDS.indexOf('minigun')}].getBoundingClientRect();
-      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-    })()`);
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...minigunPick });
-    await page.waitFor(`document.querySelectorAll('#weapon-wheel .vb-wheel-slot')[${FREE_WEAPON_IDS.indexOf('minigun')}].classList.contains('is-hl')`,
-      { label: 'minigun highlighted' });
+    await pointAtWeapon('minigun');
     await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'k', code: 'KeyK' });
     await page.waitFor(`!window.__vb.wheelOpen && window.__vb.stats.weapon === 'minigun' &&
       window.__heavyAuthority?.weapon === ${WEAPON_IDS.indexOf('minigun')} &&

@@ -15,12 +15,8 @@ try {
   const fx = new GoreFX(scene, camera, () => 0);
   const versions = () => fx.goreMeshes.map(mesh => mesh.instanceMatrix.version);
   const idle = versions();
-  let directionReads = 0;
-  const originalDirection = camera.getWorldDirection;
-  camera.getWorldDirection = function (out) { directionReads++; return originalDirection.call(this, out); };
   for (let i = 0; i < 120; i++) fx.update(1 / 60);
   assert.deepEqual(versions(), idle);
-  assert.equal(directionReads, 0, 'empty veil performs no camera matrix work');
   assert.ok(fx.goreMeshes.every(mesh => !mesh.visible && mesh.count === 0), 'empty gore submits no draws');
 
   // The plateau is deliberately stationary. Upload exactly at spawn, fade and expiry.
@@ -76,13 +72,12 @@ try {
   fx.update(1);
   assert.equal(fx.goreChunkMesh.count, 0);
 
-  // Repeated kills retain a fixed palette and release all five bounded pools.
+  // Repeated kills retain a fixed palette and release all four bounded pools.
   const palette = fx.goreChunkMesh.instanceColor.array.slice();
-  for (let i = 0; i < 40; i++) fx.gore({ vx: 0, vy: 2, vz: 0, hs: true, overkill: 200 }, { lethal: true, local: true });
+  for (let i = 0; i < 40; i++) fx.gore({ vx: 0, vy: 2, vz: 0, hs: true, overkill: 200 }, { lethal: true });
   assert.deepEqual(fx.goreChunkMesh.instanceColor.array, palette);
   assert.ok(fx.goreMeshes.every(mesh => mesh.count <= mesh.instanceMatrix.count));
   fx.update(1 / 60);
-  assert.ok(directionReads > 0, 'a populated veil still follows the camera');
   for (let i = 0; i < 400; i++) fx.update(0.1);
   assert.ok(fx.goreMeshes.every(mesh => !mesh.visible && mesh.count === 0));
   const drained = versions();
@@ -171,7 +166,7 @@ if (process.argv.includes('--browser')) {
       const differences = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; };
       renderer.render(scene, camera);
       const idleCalls = renderer.info.render.calls;
-      fx.gore({ vx: 0, vy: 2, vz: 0, normal: [0, 0, 1], overkill: 0 }, { lethal: true, local: true });
+      fx.gore({ vx: 0, vy: 2, vz: 0, normal: [0, 0, 1], overkill: 0 }, { lethal: true });
       fx.update(1 / 60);
       renderer.render(scene, camera);
       const hit = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
@@ -210,9 +205,9 @@ if (process.argv.includes('--browser')) {
         drainedCalls, plateauPixelDifferences, plateauUpload, fadePixelDifferences, geometries, error };
     })()`);
     assert.equal(result.idleCalls, 0);
-    assert.equal(result.hit.calls, 5, 'all populated gore layers retain one draw each');
+    assert.equal(result.hit.calls, 4, 'all populated gore layers retain one draw each');
     assert.equal(result.hit.triangles, result.expectedTriangles);
-    assert.equal(result.capacityTriangles, 41104, 'fixed-capacity ranges retain the former geometry budget');
+    assert.equal(result.capacityTriangles, 40960, 'fixed-capacity ranges retain the former geometry budget');
     assert.equal(result.capacityPixelDifferences, 0, 'bounded draws preserve every pixel, palette and transparent-layer order');
     assert.ok(result.litPixels > 100);
     assert.equal(result.drainedCalls, 0);

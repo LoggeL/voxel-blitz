@@ -3,26 +3,16 @@
 import * as THREE from '../vendor/three.module.js';
 import { DUST_CRATE, MC_WOOL_WHITE, worldDimensions } from '../../../shared/worlddata.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
+import { decodeShape, shapeHasMaterial, withShapes } from '../../../shared/world/voxel-shapes.js';
 import { blockSoundFor } from '../weapons/effects.js';
 import { THROWABLE_NAMES, WEAPON_NAMES } from '../ui/hud-support.js';
 import { WEAPONS } from '../../../shared/combatmath.js';
 import { GRENADE_TYPE_IDS } from '../../../shared/grenade-rules.js';
 import { FLUID_BLOCKS } from '../../../shared/world/blocks.js';
 import { closestBulletFlyby, BULLET_FLYBY_COOLDOWN_MS, BULLET_FLYBY_RADIUS } from './bullet-flyby.js';
+import { bearingDeg } from '../ui/damage-direction.js';
 
-/**
- * Screen-space bearing (degrees, 0 = ahead, 90 = right) from the viewer at `from`
- * looking along `yaw` toward `to`; null when either point is incomplete.
- */
-export function bearingDeg(from, yaw, to) {
-  if (!from || !to || ![from.x, from.z, to.x, to.z, yaw].every(Number.isFinite)) return null;
-  const dx = to.x - from.x;
-  const dz = to.z - from.z;
-  if (Math.hypot(dx, dz) < 1e-6) return null;
-  const forward = dx * -Math.sin(yaw) + dz * -Math.cos(yaw);
-  const right = dx * Math.cos(yaw) + dz * -Math.sin(yaw);
-  return Math.atan2(right, forward) * 180 / Math.PI;
-}
+export { bearingDeg };
 
 /** One-line death recap: weapon, markers, range, and what the killer had left. */
 export function deathRecapText({ weapon, headshot, longRange, noScope, distance, killerHp } = {}) {
@@ -65,7 +55,7 @@ export function isWorldPointVisible(world, camera, point, endMargin = 0.12) {
   if (!Number.isFinite(distance)) return false;
   if (distance <= endMargin) return true;
   return !raycastVoxels(
-    (x, y, z) => world.getBlock(x, y, z),
+    withShapes((x, y, z) => world.getBlock(x, y, z), world),
     Number(origin.x),
     Number(origin.y),
     Number(origin.z),
@@ -88,8 +78,15 @@ export function applySnapshotBlocks(msg, world) {
     const x = i % SX;
     const z = ((i / SX) | 0) % SZ;
     const y = (i / (SX * SZ)) | 0;
-    if (world.getBlock(x, y, z) === v) continue;
-    world.setBlock(x, y, z, v);
+    // `s` is the cell's shape after the change; none (or a malformed one) means a full block or air.
+    let shape = null;
+    if (typeof d.s === 'string' && v !== 0) {
+      try { shape = decodeShape(d.s); } catch { /* ignored: the cell stays full */ }
+      if (!shapeHasMaterial(shape, v)) shape = null;
+    }
+    if (world.getBlock(x, y, z) === v && (world.shapeAt?.(x, y, z)?.code ?? null) === (shape?.code ?? null)) continue;
+    if (world.setCell) world.setCell(x, y, z, v, shape);
+    else world.setBlock(x, y, z, v);
     touched.push({ x, y, z, v });
   }
 
@@ -146,6 +143,7 @@ export class CombatFeedback {
     this._presentedDeaths = new WeakSet();
     this._minedBreak = null;
     this._lastBulletFlybyAt = -Infinity;
+    this._lookDirection = new THREE.Vector3();
   }
 
   /**
@@ -196,9 +194,9 @@ export class CombatFeedback {
         break;
       }
       case 'ammo_pouch': {
-        // Conquest ammo pouch of the fallen: the bastion pickup chime and a short '+1 MAG' toast.
+        // Conquest ammo pouch of the fallen: the pouch rustle and mag clack, and a short '+1 MAG' toast.
         if (String(ev.id) === String(myId)) {
-          this.sfx.bastionCue?.('bastion_pickup');
+          this.sfx.fieldCue?.('pouch');
           this.hud.powerup?.({ type: 'ammo', label: '+1 MAG' });
         }
         break;
@@ -255,7 +253,7 @@ export class CombatFeedback {
           this.roster.hit(ev.victim, ev);
           // Bastion vehicles are player rows too: their armour rings instead of bleeding.
           const vehicle = !!victimRow?.npcVehicle;
-          if (!lethal && !vehicle) this.effects.gore(ev, { lethal: false, local: false });
+          if (!lethal && !vehicle) this.effects.gore(ev, { lethal: false });
           if (vehicle) this.sfx.impact('metal', Math.min(1, (Number(ev.dmg) || 0) / 40 + 0.35), impactPosition(ev));
           else this.sfx.pain({
             damage: ev.dmg,
@@ -265,7 +263,8 @@ export class CombatFeedback {
             local: false,
           });
         }
-        this.effects.impact(ev);
+        // World impact effects sit on the body; the victim's own body is inches from the eye.
+        if (!localVictim) this.effects.impact(ev);
         // A RIPTIDE cut: steel slice, with the ring on a headshot.
         if (ev.w === 'glaive') this.sfx.glaiveCue?.('slice', { pos: impactPosition(ev), head: !!ev.hs });
         // An IRON PICK hit: attack cue per kind, crit stars and the wrist rebound.
@@ -320,10 +319,9 @@ export class CombatFeedback {
       case 'block': {
         const nextType = ev.v | 0;
         const fromType = ev.from | 0;
-        if (this.world.getBlock(ev.x, ev.y, ev.z) !== nextType) {
-          this.world.setBlock(ev.x, ev.y, ev.z, nextType);
-          this.world.applyDeltas([{ x: ev.x, y: ev.y, z: ev.z, v: nextType }]);
-        }
+        // Effects only. The cell arrived with its snapshot's delta; writing it again
+        // here, on the delayed event clock, would undo a newer one (rubble that
+        // landed in the broken cell in the same tick).
         if (nextType === 0 && fromType !== 0) {
           // A pick break already threw its block-chip shower and break sound.
           if (!minedBreak || minedBreak.x !== ev.x || minedBreak.y !== ev.y || minedBreak.z !== ev.z) {
@@ -377,12 +375,18 @@ export class CombatFeedback {
         // A laid Recon SPAWN BEACON chirps where it stands (a sensor pings on its settle blast).
         if (ev.gadget === 'beacon' && ev.state === 'placed' && Array.isArray(ev.pos)) this.sfx.reconGadget?.(ev.pos, 'beacon');
         break;
-      case 'supply_crate':
+      case 'supply_crate': {
+        const at = Array.isArray(ev.pos) && ev.pos.every(Number.isFinite) ? ev.pos : null;
+        // A crate set down or moved thuds where it stands; a refused one blips for its owner only.
+        if (at && (ev.state === 'placed' || ev.state === 'moved')) this.sfx.fieldCue?.('crate_placed', at, { medical: ev.crate === 'medcrate' });
+        else if (ev.state === 'refused' && String(ev.owner) === String(myId)) this.sfx.fieldCue?.('refused');
         // A destroyed supply crate bursts into a puff of its own colour (olive crate wood, the white medical box).
-        if (ev.state === 'destroyed' && Array.isArray(ev.pos) && ev.pos.every(Number.isFinite)) {
-          this.effects.explodeBlock?.(Math.floor(ev.pos[0]), Math.floor(ev.pos[1]), Math.floor(ev.pos[2]), ev.crate === 'medcrate' ? MC_WOOL_WHITE : DUST_CRATE);
+        else if (ev.state === 'destroyed' && at) {
+          this.sfx.fieldCue?.('crate_destroyed', at);
+          this.effects.explodeBlock?.(Math.floor(at[0]), Math.floor(at[1]), Math.floor(at[2]), ev.crate === 'medcrate' ? MC_WOOL_WHITE : DUST_CRATE);
         }
         break;
+      }
       case 'glaiveStock': {
         // One owner's embedded RIPTIDE discs and fabrication queue.
         const own = ev.id === myId;
@@ -447,12 +451,31 @@ export class CombatFeedback {
     this.hud.spawnDamage(ev.dmg, x, y, !!visible, ev.hs, ev.victim ?? null);
   }
 
-  /** Where the damage came from, relative to the current view, for the pain vignette. */
-  attackerBearing(ev) {
-    const attacker = this.getPlayersCache().find((row) => row.id === ev?.attacker);
-    const pos = this.player?.pos;
-    const yaw = this.player?.view?.yaw;
-    return bearingDeg(pos, yaw, attacker);
+  /**
+   * World point { x, z } a hit came from, or null when it has no direction. The
+   * server's `from` wins (blast centre, shooter at the hit; null: fire, falls);
+   * without it the shooter's row stands in.
+   */
+  damageSource(ev) {
+    if (ev?.from === null) return null;
+    let from = null;
+    if (Array.isArray(ev?.from)) from = { x: ev.from[0], z: ev.from[1] };
+    else if (ev?.attacker && ev.attacker !== ev.victim) {
+      from = this.getPlayersCache().find((row) => row.id === ev.attacker);
+    }
+    return from && Number.isFinite(from.x) && Number.isFinite(from.z) ? { x: from.x, z: from.z } : null;
+  }
+
+  /** Own position and view yaw right now; seated, the seat's camera looks where the view yaw does not. */
+  viewPose() {
+    const self = this.getSelfRow?.();
+    const seated = self?.vehicleId != null;
+    const at = seated ? self : this.player?.pos;
+    if (!at) return null;
+    let yaw = this.player?.view?.yaw;
+    const look = seated ? this.camera?.getWorldDirection?.(this._lookDirection) : null;
+    if (look && Math.hypot(look.x, look.z) > 0.05) yaw = Math.atan2(-look.x, -look.z);
+    return { x: at.x, z: at.z, yaw };
   }
 
   applyLocalHit(ev) {
@@ -460,15 +483,21 @@ export class CombatFeedback {
     const hit = this.player.applyHit(ev);
     if (!hit) return false;
 
-    const angleDeg = this.attackerBearing(ev);
-    this.hud.setPainImpulse(angleDeg == null
-      ? hit.painImpulse
-      : { intensity: hit.painImpulse, angleDeg });
+    const source = this.damageSource(ev);
+    const pose = source ? this.viewPose() : null;
+    const angleDeg = pose ? bearingDeg(pose, pose.yaw, source) : null;
     const healthDamage = Number.isFinite(hit.healthDamage) ? hit.healthDamage : hit.damage;
+    // Own wounds are HUD blood at the screen edges, never world gore at the eye;
+    // an armor-only hit stings without blood.
+    this.hud.setPainImpulse({ intensity: hit.painImpulse, wound: healthDamage, headshot: !!ev.hs,
+      ...(angleDeg == null ? { undirected: true } : { angleDeg }) });
+    if (angleDeg != null && hit.damage > 0) {
+      this.hud.showDamageDirection?.({ ...source, key: String(ev.attacker || ''), damage: hit.damage,
+        armor: healthDamage <= 0, headshot: !!ev.hs }, () => this.viewPose());
+    }
     // An IRON PICK hit was already voiced by its attack cue (meleeHit).
     const voiced = ev.w === 'knife';
     if (healthDamage > 0) {
-      this.effects.gore(ev, { lethal: false, local: true });
       if (!voiced) this.sfx.impact('flesh', Math.min(0.5, healthDamage / 60), null);
       this.sfx.pain({
         damage: healthDamage,
@@ -508,13 +537,8 @@ export class CombatFeedback {
     const headshot = !!transition.headshot;
     this.hud.setPainImpulse(1);
     this.hud.setDeathBrutality(headshot ? 1 : 0.82);
-    this.effects?.gore(transition.goreImpact, { lethal: true, local: true });
-    // The head leaves with the camera: the stump spurts where the eye was. A wound
-    // profile, not a lethal burst, so the flying eye still sees the body through it.
-    const neck = transition.neck;
-    if (neck && [neck.x, neck.y, neck.z].every(Number.isFinite)) {
-      this.effects?.gore({ vx: neck.x, vy: neck.y, vz: neck.z, healthDamage: 40 }, { lethal: false });
-    }
+    // No world gore for the own death either: the death view starts at the wound,
+    // so any burst there fills the screen. Others see this death on their own clients.
     this.sfx.deathSelf({ headshot });
     const killer = killerId && killerId !== this.getMyId() ? this.getPlayersCache().find(row => row.id === killerId) : null;
     const cosmetics = killerId && killerId !== this.getMyId() ? event?.cosmetics || killer?.cosmetics : null;

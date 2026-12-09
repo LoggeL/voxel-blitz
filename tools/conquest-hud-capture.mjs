@@ -44,10 +44,17 @@ export const CAPTURE_SIZES = Object.freeze({
 const sizes = (arg('--sizes', 'desktop,portrait,landscape')).split(',').map(s => s.trim()).filter(s => CAPTURE_SIZES[s]);
 
 /** #hud panels the held scoreboard and the result screen intentionally cover (they sit above them in #hud). */
-const COVERED_BY_OVERLAY = new Set(['healthbar', 'ammo', 'grenades', 'killfeed', 'reload-hint']);
+const COVERED_BY_OVERLAY = new Set(['healthbar', 'ammo', 'grenades', 'charge-meter', 'bandaging', 'killfeed', 'reload-hint']);
 const OVERLAYS = new Set(['scoreboard', 'result']);
 /** Designed nestings: the touch weapon-swap chip lives inside the ammo card's reserved right edge. */
 const INTENDED = new Set(['ammo × touch:weapon']);
+/**
+ * Canvas pilot tapes: checked against the panels and touch buttons. The OUT OF
+ * BOUNDS warning covers them by design, and an edge flag with no free slot on a
+ * crowded phone may sit under them.
+ */
+const TAPES = new Set(['speed-tape', 'alt-tape', 'throttle']);
+const underTape = (a, b) => TAPES.has(a) && (b === 'restricted' || b.startsWith('flag:') || TAPES.has(b));
 
 /**
  * Pairs of HUD boxes that must never intersect: every named panel, each
@@ -72,6 +79,7 @@ export function overlaps(boxes) {
       if (na.startsWith('touch:') && nb.startsWith('touch:')) continue;
       if ((OVERLAYS.has(na) && COVERED_BY_OVERLAY.has(nb)) || (OVERLAYS.has(nb) && COVERED_BY_OVERLAY.has(na))) continue;
       if (INTENDED.has(`${na} × ${nb}`) || INTENDED.has(`${nb} × ${na}`)) continue;
+      if (underTape(na, nb) || underTape(nb, na)) continue;
       if (intersect(a, b)) hits.push(`${na} × ${nb}`);
     }
   }

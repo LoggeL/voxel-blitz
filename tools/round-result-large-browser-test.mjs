@@ -25,6 +25,8 @@ let browser;
 try {
   browser = await launchCdpSession(`http://127.0.0.1:${await server.port}/`);
   const page = browser.page;
+  // The imports below resolve against the page URL: wait for the navigation (slow on a loaded machine).
+  await page.waitFor(`location.protocol === 'http:' && document.readyState === 'complete'`, { timeoutMs: 120_000 });
   await mkdir('.artifacts/round-continuation', { recursive: true });
   const shot = async name => {
     const { data } = await page.send('Page.captureScreenshot', { format: 'png' });
@@ -202,8 +204,80 @@ try {
   })()`);
   assert.deepEqual(snd, { closed: true, fits: true, cells: 7 });
   await shot('snd-320x568');
+
+  // Conquest on phones: the vote bar is one compact row with a full touch target for CONTINUE.
+  for (const [width, height, maxFooter] of [[390, 844, 90], [844, 390, 66]]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    const bar = await page.evaluate(`(() => {
+      renderResult({ ...match, mode: 'conquest', map: 'frontier', results: roster.slice(0, 16), continuation: { ...match.continuation, id: 'phone-bar' } });
+      document.querySelector('.vb-match-result-panel').scrollTop = 0;
+      const footer = document.querySelector('.vb-match-result-footer').getBoundingClientRect();
+      const button = document.getElementById('match-result-approve'), r = button.getBoundingClientRect();
+      return { footer: Math.round(footer.height), button: Math.round(r.height),
+        hit: button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) };
+    })()`);
+    await shot(`conquest-bar-${width}x${height}`);
+    assert.ok(bar.footer <= maxFooter && bar.button >= 44 && bar.hit, `${width}x${height}: compact vote bar ${JSON.stringify(bar)}`);
+  }
+
+  // Conquest scrolls debrief and rosters in one card: small and large rosters keep every table at its content
+  // height, also with the bots open on a phone, the pinned vote button stays on top, and above phone width every
+  // human and bot table of both teams shares one set of columns.
+  for (const [width, height] of [[1280, 720], [390, 844]]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    for (const [humans, bots] of [[3, 1], [15, 3]]) {
+      const conquest = await page.evaluate(`(() => {
+        const rows = ['alpha', 'bravo'].flatMap(team => [false, true].flatMap(bot =>
+          roster.filter(p => p.team === team && p.bot === bot).slice(0, bot ? ${bots} : ${humans})));
+        renderResult({ ...match, mode: 'conquest', map: 'frontier', results: rows });
+        const board = document.getElementById('match-result-scoreboard');
+        board.querySelectorAll('details').forEach(group => { group.open = true; });
+        const panel = document.querySelector('.vb-match-result-panel');
+        const button = document.getElementById('match-result-approve');
+        const columns = [...board.querySelectorAll('thead tr')]
+          .map(row => [...row.children].map(th => Math.round(th.getBoundingClientRect().x)).join());
+        return {
+          aligned: innerWidth <= 700 || new Set(columns).size === 1,
+          squashed: [board, ...board.querySelectorAll('.vb-result-roster, .vb-result-bot-roster')]
+            .filter(e => !e.clientHeight || e.scrollHeight > e.clientHeight + 1).map(e => e.className),
+          buttonOnTop: [0, 0.25, 0.5, 0.75, 1].every(at => {
+            panel.scrollTop = at * (panel.scrollHeight - panel.clientHeight);
+            const r = button.getBoundingClientRect();
+            return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === button;
+          }),
+        };
+      })()`);
+      await shot(`conquest-${width}x${height}-${(humans + bots) * 2}`);
+      assert.deepEqual(conquest, { aligned: true, squashed: [], buttonOnTop: true }, `conquest ${width}x${height}, ${(humans + bots) * 2} results`);
+    }
+  }
+  // Conquest scrolls the whole card under a pinned vote bar: nothing may paint over CONTINUE at any scroll position.
+  await page.evaluate(`renderResult({ ...match, mode: 'conquest', map: 'frontier', conquest: { tickets: match.scores } })`);
+  for (const [width, height] of [[1280, 720], [390, 844]]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    for (const at of [0, 0.5, 1]) {
+      assert.equal(await page.evaluate(`(() => {
+        const panel = document.querySelector('.vb-match-result-panel');
+        panel.scrollTop = (panel.scrollHeight - panel.clientHeight) * ${at};
+        const button = document.getElementById('match-result-approve'), r = button.getBoundingClientRect();
+        return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === button;
+      })()`), true, `conquest ${width}x${height} at scroll ${at}: CONTINUE is uncovered`);
+    }
+  }
+  for (const [width, height] of [[1280, 720], [390, 844]]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    assert.deepEqual(await page.evaluate(`(() => {
+      const panel = document.querySelector('.vb-match-result-panel'), footer = panel.querySelector('.vb-match-result-footer');
+      const clear = [...panel.querySelectorAll('.vb-result-bots summary')].map(summary => {
+        panel.scrollTop = 0; document.activeElement.blur(); summary.focus();
+        return summary.getBoundingClientRect().bottom <= footer.getBoundingClientRect().top;
+      });
+      return { clear: clear.length > 0 && clear.every(Boolean), sideways: panel.scrollWidth - panel.clientWidth };
+    })()`), { clear: true, sideways: 0 }, `conquest ${width}x${height}: focused bot groups stay above the vote bar`);
+  }
+  await shot('conquest-footer');
   assert.deepEqual(page.errors, []);
-  console.log('Large round result browser passed: 30 humans + 6 bots, five viewports, vote status, accessible bot groups, stable scroll, 12-vote countdown, S&D narrow layout.');
+  console.log('Large round result browser passed: 30 humans + 6 bots, five viewports, vote status, accessible bot groups, stable scroll, 12-vote countdown, S&D narrow layout, uncovered Conquest CONTINUE.');
 } finally {
   if (browser) await browser.close();
   await stopServer(server);

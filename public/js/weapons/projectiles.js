@@ -1,6 +1,8 @@
 import { isSolidBlock } from '../../../shared/world/blocks.js';
+import { pointSolid, withShapes } from '../../../shared/world/voxel-shapes.js';
 import * as THREE from '../vendor/three.module.js';
 import { buildReconGadgetModel } from '../engine/recon-gadget-view.js';
+import { atMineMeshes } from '../engine/gadget-models.js';
 import { CLAYMORE_RULES, claymoreBeam } from '../../../shared/claymore-rules.js';
 import { AT_MINE_RULES } from '../../../shared/at-mine-rules.js';
 import {
@@ -193,10 +195,10 @@ export class ProjectileFX {
       return light;
     });
     this._localSeq = 0;
-    this.isSolid = (x, y, z) => isSolidBlock(this.getBlock(Math.floor(x), Math.floor(y), Math.floor(z)));
-    this.raycast = (ox, oy, oz, dx, dy, dz, max) => raycastVoxels(
-      (x, y, z) => isSolidBlock(this.getBlock(x, y, z)), ox, oy, oz, dx, dy, dz, max,
-    );
+    // Whole cells for rays, world points for physics and effects; both see shapes.
+    this.cellSolid = withShapes((x, y, z) => isSolidBlock(this.getBlock(x, y, z)), this.getBlock);
+    this.isSolid = withShapes((x, y, z) => pointSolid(this.cellSolid, x, y, z), this.getBlock);
+    this.raycast = (ox, oy, oz, dx, dy, dz, max) => raycastVoxels(this.cellSolid, ox, oy, oz, dx, dy, dz, max);
     // Instanced flash/ring/fireball/smoke/scorch batch; `blasts` is its live record list.
     this.explosions = new ExplosionFX(this.scene, this.isSolid);
     this.blasts = this.explosions.blasts;
@@ -206,9 +208,6 @@ export class ProjectileFX {
     this.grenadeBandGeometry = new THREE.TorusGeometry(0.19, 0.018, 4, 16);
     this.capGeometry = new THREE.BoxGeometry(0.1, 0.08, 0.13);
     this.limpetGeometry = new THREE.BoxGeometry(0.44, 0.28, 0.14);
-    // AT MINE: a squat 12-sided olive disc with a raised pressure plate (AT_MINE_RULES.half).
-    this.atMineBodyGeometry = new THREE.CylinderGeometry(0.225, 0.24, 0.1, 12);
-    this.atMinePlateGeometry = new THREE.CylinderGeometry(0.11, 0.12, 0.035, 12);
     this.claymoreLaserGeometry = new THREE.BoxGeometry(1, 1, 1);
     this.claymoreLaserMaterial = new THREE.MeshBasicMaterial({ color: 0xff3428,
       transparent: true, opacity: 0.65, depthWrite: false, toneMapped: false });
@@ -235,9 +234,6 @@ export class ProjectileFX {
     this.limpetMaterial = new THREE.MeshStandardMaterial({
       color: 0x526442, roughness: 0.6, metalness: 0.35,
     });
-    // Team-neutral dark olive: a mine reads the same to both sides.
-    this.atMineMaterial = new THREE.MeshStandardMaterial({ color: 0x434a33, roughness: 0.78, metalness: 0.22 });
-    this.atMinePlateMaterial = new THREE.MeshStandardMaterial({ color: 0x2a2e22, roughness: 0.7, metalness: 0.4 });
     this.pulseMaterial = new THREE.MeshStandardMaterial({
       color: 0x0f2a33, roughness: 0.3, metalness: 0.85,
       // HDR: > 1 so the pulse core blooms on HDR tiers.
@@ -661,19 +657,9 @@ export class ProjectileFX {
       capMaterial = built.lamp;
       group.userData.disposables = built.disposables;
     } else if (type === 'atmine') {
-      const body = new THREE.Mesh(this.atMineBodyGeometry, this.atMineMaterial);
-      body.position.y = -0.01;
-      const plate = new THREE.Mesh(this.atMinePlateGeometry, this.atMinePlateMaterial);
-      plate.position.y = 0.057;
-      const handle = new THREE.Mesh(this.capGeometry, this.atMinePlateMaterial);
-      handle.scale.set(0.6, 0.35, 0.9);
-      handle.position.set(0.2, 0.04, 0);
       // Arming lamp: amber while arming, near-dark once live.
       capMaterial = new THREE.MeshBasicMaterial({ color: 0xe5ac42, toneMapped: false });
-      const lamp = new THREE.Mesh(this.capGeometry, capMaterial);
-      lamp.scale.set(0.22, 0.2, 0.22);
-      lamp.position.set(-0.13, 0.05, 0.08);
-      group.add(body, plate, handle, lamp);
+      group.add(...atMineMeshes(capMaterial));
     } else if (type === 'pulse') {
       const authored = this._authoredGrenade('pulse');
       capMaterial = new THREE.MeshBasicMaterial({
@@ -1276,9 +1262,13 @@ export class ProjectileFX {
     let ringY = landing[1];
     if (!prediction.rests) {
       ringY = null;
-      for (let y = Math.floor(landing[1]); y >= Math.floor(landing[1]) - PREVIEW_FLOOR_PROBE; y--) {
-        if (this.isSolid(landing[0], y - 0.5, landing[2])) { ringY = y + 0.16; break; }
+      // Quarter steps find curbs and treads; on whole blocks the first hit is the same top.
+      for (let y = Math.floor(landing[1]); y >= Math.floor(landing[1]) - PREVIEW_FLOOR_PROBE; y -= 0.25) {
+        if (this.isSolid(landing[0], y - 0.125, landing[2])) { ringY = y + 0.16; break; }
       }
+      // On smooth ground the floor is the surface over that block.
+      const field = ringY === null ? null : this.isSolid.groundField?.();
+      if (field) ringY = field.groundY(landing[0], landing[2], ringY - 0.16) + 0.16;
     }
     this.landingRing.visible = ringY != null;
     if (ringY != null) {
@@ -1315,7 +1305,7 @@ export class ProjectileFX {
     // The AT MINE lies flat and has no laser.
     if (mine.type === 'atmine') return;
     group.lookAt(mine.x + mine.n[0], mine.y, mine.z + mine.n[2]);
-    const beam = claymoreBeam(mine, this.isSolid);
+    const beam = claymoreBeam(mine, this.cellSolid);
     const length = Math.max(0, beam.length - 0.10);
     const laser = group.userData.laser;
     laser.position.set(0, 0, 0.10 + length / 2);
@@ -2011,7 +2001,7 @@ export class ProjectileFX {
     this.bounceDotGeometry.dispose();
     this.bounceDotMaterial.dispose();
     for (const geometry of [
-      this.fragGeometry, this.capGeometry, this.limpetGeometry, this.pulseGeometry, this.atMineBodyGeometry, this.atMinePlateGeometry,
+      this.fragGeometry, this.capGeometry, this.limpetGeometry, this.pulseGeometry,
       this.grenadeRibGeometry, this.grenadeBandGeometry,
       this.bottleGeometry, this.bottleNeckGeometry, this.bottleFlameGeometry,
       this.rocketBodyGeometry, this.rocketNoseGeometry, this.exhaustGeometry, this.shellStreakGeometry,
@@ -2021,7 +2011,7 @@ export class ProjectileFX {
       this.glaiveDiscGeometry, this.glaiveHubGeometry, this.glaiveRimGeometry, this.glaiveCrescentGeometry,
     ]) geometry.dispose();
     for (const material of [
-      this.fragMaterial, this.limpetMaterial, this.pulseMaterial, this.rocketMaterial, this.atMineMaterial, this.atMinePlateMaterial,
+      this.fragMaterial, this.limpetMaterial, this.pulseMaterial, this.rocketMaterial,
       this.bottleMaterial, this.bottleLabelMaterial,
       this.rocketNoseMaterial, this.exhaustMaterial, this.shellCoreMaterial, this.shellGlowMaterial,
       this.bombMaterial, this.bombBandMaterial,

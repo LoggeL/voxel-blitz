@@ -145,7 +145,8 @@ export class ModeController {
       throw new TypeError('ModeController requires an engine');
     }
     this.engine = engine;
-    this.continuation = new RoundContinuation(engine.entities, () => engine.now);
+    this.continuation = new RoundContinuation(engine.entities, () => engine.now,
+      () => this.policy?.resultAutoContinue ?? null);
     const modeId = normalizeModeId(mode);
     const selectedMeta = mapMeta && typeof mapMeta === 'object' ? mapMeta : null;
     if (typeof selectedMeta?.id === 'string'
@@ -229,7 +230,8 @@ export class ModeController {
 
   /**
    * The controller owns every post-phase deadline: policies enter `post` with
-   * phaseEndsAt null and RoundContinuation sets it once enough humans approve.
+   * phaseEndsAt null and RoundContinuation sets it, once enough humans approve or,
+   * where the policy offers `resultAutoContinue`, from the start.
    */
   _syncContinuation() {
     if (this.policy?.phase !== 'post') {

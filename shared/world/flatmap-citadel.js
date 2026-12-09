@@ -31,6 +31,7 @@ import {
   slitZ,
   tree,
 } from './setpiece-citadel.js';
+import { addCitadelOuterWard, paintCitadelWard } from './ward-citadel.js';
 
 // Spawn anchor cells from metadata.js — scatter keeps its distance.
 const ANCHOR_CELLS = [
@@ -47,7 +48,10 @@ export function generateCitadelInto(world, blocks, heights) {
   buildBCompound(world);
   buildLaneMarkers(world);
   addCitadelSetpieces(world);
+  // The ward floor goes down first so the authored paths are laid over it.
+  paintCitadelWard(world);
   polishCitadelGround(world);
+  addCitadelOuterWard(world);
 }
 
 // Reface the occupied inner curtain only. The outer metal shell and every

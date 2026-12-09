@@ -1,0 +1,17 @@
+Mobile UI mockup, one single portrait phone screen (390x844 CSS pixels, flat screenshot, no phone hardware, no hands), for the ARMORY screen of a realistic browser voxel first-person shooter. Dark navy-slate military UI (backgrounds #0d151c and #10161d, thin #33475a rules, white headings, amber accent #ffb347, grey-blue secondary text, bold condensed sans headings, small monospace labels). Square-ish corners (1-2px radius), restrained, no neon, no glassmorphism.
+
+Behind and above, dimmed: a header with a BACK button, the title ARMORY and a speaker icon button; four tabs LOADOUT, WEAPONS, PROGRESS, MASTERY; a level row with a circle 19 and an XP bar.
+
+In front: an item DETAIL BOTTOM SHEET covering about 72 percent of the screen height. It must contain exactly this content, all fully legible, nothing overlapping or clipped:
+- a CLOSE button (44px touch target)
+- a 3D preview stage showing a full-body voxel soldier operator in layered navy salvage armor with orange-brown details, standing on the ground with a believable contact shadow and studio lighting
+- kicker FOUNDRY / OPERATOR SKIN
+- item name SALVAGER (large)
+- line WHO SEES IT: Everyone in the match
+- description: Layered salvage armor, reinforced gauntlets and scavenged hardware.
+- unlock state in amber: LEVEL 25 - 21,600 XP TO GO
+- requirement row CAREER LEVEL  19 / 25 with a progress bar
+- a wide primary button (disabled look) LEVEL 25 - 21,600 XP TO GO
+- 3D controls: minus button, plus button, RESET VIEW, SHOW STANDARD
+
+DIRECTION A, "inspection header": the sheet has a fixed header row with a short grab handle, a small square item thumbnail, the item name SALVAGER with the kicker above it, and a compact CLOSE button on the right, so the name stays visible while the body scrolls. Below: a lit inspection stage with a soft overhead spotlight, a floor plane and a contact shadow, then the details and requirement bar. The primary button is pinned in a footer at the bottom of the sheet.

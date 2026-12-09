@@ -51,6 +51,43 @@ The rendered muzzle, aiming marker, predicted shot and network shot all use the 
 
 The handling range's 90°/180° buttons feed the same player input path. Its completion time measures weapon settling within 1°, rather than player turning speed.
 
+## Sight picture while aiming
+
+First-person presentation only: sight line, shots, hitboxes and third-person models are unchanged.
+
+- `public/js/guns/ads-sight-mount.js` has one entry per gun. While aiming, the gun sinks by `drop` (moves aside by
+  `shift`, away from the eye by `push`) and the sight pieces inside the listed boxes stay on the camera axis on sight
+  towers: an open two-leg frame under the sight nearest the eye, a tapered blade under the others, a flat bracket arm
+  on a gun moved aside. A mounted optic gets its own tower instead (only the optic rises, never the foregrip) and the
+  factory sights stay on the gun. At the hip the towers are hidden.
+- The receiver's firing glow (`bolt_glow`) is hidden while aiming, so no bright block flashes under the aim point.
+- `public/js/guns/ads-rear-taper.js` narrows the rear of a bulky gun and lowers its deck towards the eye. Only geometry
+  under the sight line moves, on private position copies; the StatTrak plate and the titanfall counter follow it
+  (the counter keeps its size, so it stays legible).
+- `public/js/guns/ads-stock-tuck.js` folds the stock away.
+- The sight boxes are gun-local coordinates of the shipped Blender assets. If any box finds no sight (asset not
+  loaded, or moved by a re-export), the gun keeps its plain aimed pose and shape; after an export, aim the gun once.
+- The minigun and the IRON PICK have no sight to aim along, so their HUD crosshair stays up while zoomed.
+
+## First-person grips
+
+Presentation only: the hand anchors in `shared/avatar-hands.js`, third-person poses and arm hitboxes are unchanged.
+
+- The Blender glove (`tools/blender/hands`) exports one finger skeleton per pose as node extras of the `hands` asset.
+- `public/js/guns/hand-fit.js` seats the support glove on a built gun and re-curls every finger around it with the
+  table in `public/js/guns/hand-fits.js`. It runs once per gun and again only when the foregrip changes; no extra
+  draws. The IRON PICK and the IRONCLAD .44 have no support entry.
+- The trigger hand is not fitted: the pose the gun builder places already wraps the pistol grip. Three guns whose hand
+  sat below its grip (GL-3 SKIPJACK, TB-4 THUNDERBOLT, SB-1 SUDSBLASTER) move it up by 5 to 6 cm (`TRIGGER_LIFT`).
+- A reload takes the support glove off the gun: `loosenGlove` hands it back to its authored orientation, size and
+  finger pose on the way out (the reload choreography is tuned on that glove) and re-seats it on the way back.
+- A mounted foregrip moves the support hand onto the handle. The shotgun's foregrip is clamped to the pump, so hand
+  and grip travel together.
+- `hand-fits.js` is generated from the built gun meshes. After changing a gun, its anchor or the glove, run
+  `node tools/fit-hand-grips.mjs [weapon ids]` and look at the weapon in a match.
+- `tools/blender/hands/rebuild.sh` rebuilds the asset. `HANDS_STUDY=<dir>` writes the study files elsewhere than the
+  tracked `docs/design/blender/hands`.
+
 ## Persistence and authority
 
 `POST /api/career/attachments` requires the existing career identity and same-origin custom header, validates all three slots against the catalog and rejects any part the profile has not unlocked. The setup is stored in `equipped.weaponAttachments`, using the existing JSON equipment field for file profiles and PostgreSQL row-locked transactions. No schema migration is required. Payloads saved before the counter slot existed omit it and still validate as a factory-counter setup.

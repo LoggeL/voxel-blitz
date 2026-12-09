@@ -18,6 +18,8 @@
 import { raycastVoxels } from '../shared/raycast.js';
 import { FLUID_BLOCKS, isSolidBlock } from '../shared/world/blocks.js';
 import { surfaceNavigation } from './bot-surface-nav.js';
+import { restOnGround } from '../shared/world/ground-field.js';
+import { PLAYER_HALF } from '../shared/combatmath.js';
 
 export const SECTORS = 8;
 export const COVER_MIN = 10, COVER_MAX = 45;
@@ -49,7 +51,12 @@ export class CoverIndex {
     this.nextRebuildAt = 0;
     this.rebuilding = null;    // { id, steps } of the flag whose sets are being rebuilt
     this.claims = new Map();   // node key -> { id, until }
+    // Rays pass the gaps of shaped cells and stop at their thin parts, as bullets and
+    // sight do: a rail a round passes over or through is no shield.
     this.solidAt = (x, y, z) => isSolidBlock(game.world.getBlock(x, y, z));
+    this.solidAt.shapeAt = (x, y, z) => game.world.shapeAt?.(x, y, z) ?? null;
+    this.solidAt.hasShapes = () => game.world.hasShapes === true;
+    this.solidAt.groundField = () => game.world.groundField?.() ?? null;
   }
 
   /** Feet y of a dry standable surface near refY in one column, or NaN. */
@@ -68,6 +75,14 @@ export class CoverIndex {
       if (isSolidBlock(getBlock(fx, feet - 1, fz)) && passable(getBlock(fx, feet, fz)) && passable(getBlock(fx, feet + 1, fz))) return feet;
     }
     return NaN;
+  }
+
+  /**
+   * Where a body on the floor face `feet` really stands: up on smooth ground, so
+   * the cover and sight rays start at the bot's own chest and eye.
+   */
+  standY(x, feet, z) {
+    return restOnGround(this.solidAt, x, feet, z, PLAYER_HALF.x);
   }
 
   /**
@@ -178,18 +193,19 @@ export class CoverIndex {
         const x = Math.floor(flag.x + Math.cos(a) * r) + 0.5, z = Math.floor(flag.z + Math.sin(a) * r) + 0.5;
         const feet = this.floorAt(x, z, flag.y);
         if (!Number.isFinite(feet) || Math.abs(feet - flag.y) > 12 || !this.reachablePoint(seen, x, feet, z)) continue;
+        const y = this.standY(x, feet, z);
         let mask = 0, peekMask = 0;
         for (let s = 0; s < SECTORS; s++) {
           const yaw = sectorYaw(s), dx = -Math.sin(yaw), dz = -Math.cos(yaw);
-          if (raycastVoxels(this.solidAt, x, feet + CHEST, z, dx, 0, dz, SHIELD_REACH)) {
+          if (raycastVoxels(this.solidAt, x, y + CHEST, z, dx, 0, dz, SHIELD_REACH)) {
             mask |= 1 << s;
-            if (!raycastVoxels(this.solidAt, x, feet + STAND_EYE + 0.1, z, dx, 0, dz, SHIELD_REACH)) peekMask |= 1 << s;
+            if (!raycastVoxels(this.solidAt, x, y + STAND_EYE + 0.1, z, dx, 0, dz, SHIELD_REACH)) peekMask |= 1 << s;
           }
         }
         if (!mask) continue;
-        const seesFlag = !this.ray([x, feet + STAND_EYE, z], center);
+        const seesFlag = !this.ray([x, y + STAND_EYE, z], center);
         if (!seesFlag && !peekMask) continue;
-        cover.push({ key: `${flag.id}:c:${x},${z}`, x, y: feet + 0.02, z, dist: r, mask, peekMask, seesFlag });
+        cover.push({ key: `${flag.id}:c:${x},${z}`, x, y: y + 0.02, z, dist: r, mask, peekMask, seesFlag });
       }
     }
     for (let r = OVERWATCH_MIN; r <= OVERWATCH_MAX; r += 10) {
@@ -200,8 +216,9 @@ export class CoverIndex {
         const x = Math.floor(flag.x + Math.cos(a) * r) + 0.5, z = Math.floor(flag.z + Math.sin(a) * r) + 0.5;
         const feet = this.floorAt(x, z, flag.y);
         if (!Number.isFinite(feet) || !this.reachablePoint(seen, x, feet, z)) continue;
-        if (this.ray([x, feet + STAND_EYE, z], center)) continue;
-        overwatch.push({ key: `${flag.id}:o:${x},${z}`, x, y: feet + 0.02, z, dist: r, height: feet - flag.y });
+        const y = this.standY(x, feet, z);
+        if (this.ray([x, y + STAND_EYE, z], center)) continue;
+        overwatch.push({ key: `${flag.id}:o:${x},${z}`, x, y: y + 0.02, z, dist: r, height: feet - flag.y });
       }
     }
     for (let r = ARMOR_MIN; r <= ARMOR_MAX; r += 8) {
@@ -212,8 +229,9 @@ export class CoverIndex {
         const x = Math.floor(flag.x + Math.cos(a) * r) + 0.5, z = Math.floor(flag.z + Math.sin(a) * r) + 0.5;
         const feet = this.floorAt(x, z, flag.y);
         if (!Number.isFinite(feet) || !this.reachablePoint(seen, x, feet, z)) continue;
-        if (this.ray([x, feet + TURRET_EYE, z], center)) continue;
-        armor.push({ key: `${flag.id}:a:${x},${z}`, x, y: feet + 0.02, z, dist: r });
+        const y = this.standY(x, feet, z);
+        if (this.ray([x, y + TURRET_EYE, z], center)) continue;
+        armor.push({ key: `${flag.id}:a:${x},${z}`, x, y: y + 0.02, z, dist: r });
       }
     }
     return { flag: { id: flag.id, x: flag.x, y: flag.y, z: flag.z, radius: flag.radius }, cover, overwatch, armor,

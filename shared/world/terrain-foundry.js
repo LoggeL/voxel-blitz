@@ -50,7 +50,8 @@ const FOUNDRY_SPAWN_ANCHORS = {
   },
 };
 
-function terrainHeight(x, z) {
+/** Ground height of a column (the highest terrain block). */
+export function terrainHeight(x, z) {
   const n1 = fbm2(x * 0.032, z * 0.032, SEED, 4);
   const n2 = fbm2(x * 0.11 + 40, z * 0.11 + 40, SEED + 7, 3);
   const h = GROUND + Math.round(n1 * 7 + n2 * 1.5);

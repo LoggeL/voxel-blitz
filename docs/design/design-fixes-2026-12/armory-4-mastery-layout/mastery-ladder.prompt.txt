@@ -1,0 +1,7 @@
+UI mockup sheet for a voxel first-person shooter's armory screen, "Mastery" tab. Show TWO alternative layouts, stacked, labelled A and B, each a flat front-on game UI screenshot about 940 px wide.
+
+Current style to keep: dark navy-slate military menu (#0f1820 background, #141f29 cards, thin #2c3f50 borders, square corners), amber accent #ffb347, condensed bold uppercase headings, small monospace labels, pixel-art circular tier medals (bronze I, silver II, gold III, violet IV).
+
+Content in both: at the top one selected weapon card with amber border (weapon thumbnail, "HORNET SMG", tier pips I II III IV, "64 / 250 SCORE", amber progress bar, "NEXT: Hornet II nameplate"). Directly below it, its mastery ladder with four tiers: "I INITIATED 50 SCORE" (reached, reward tile "Hornet I nameplate", UNLOCKED), "II SPECIALIST 250 SCORE" (next, "Hornet II nameplate", 64 / 250), "III ELITE 1,000 SCORE" (locked, "Hornet III nameplate"), "IV MASTER 2,500 SCORE" (locked, "Hornet Master"). Below that a stat strip HUMAN KILLS, BOT KILLS, HEADSHOTS, SCORE and a button "TUNE IN WEAPONS".
+
+The current ladder stacks four very tall, mostly empty full-width rows, so only two tiers are visible. Both alternatives must fit all four tiers, the stats and the button into about 300 px of height, compact, readable, premium and restrained, with a sense of a progression track (connected rail through the medals, reached part lit). A: four equal columns side by side. B: your best other compact arrangement. Crisp legible text, no 3D perspective, no decorative clutter.

@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { createBlenderParts } from '../engine/blender-assets.js';
 import { disposeObjectTree, disposeObjectTrees } from '../engine/dispose.js';
+import { atMineMeshes, reconBodyMeshes, reconLampGeometry } from '../engine/gadget-models.js';
 import { SkinLayer } from '../cosmetics/skin-layer.js';
 import { normalizeCosmeticLoadout } from '../../../shared/career.js';
 import { palette as salvager } from '../cosmetics/skins/salvager.js';
@@ -205,25 +206,21 @@ export class ThrowableHands {
         for (const side of [-1, 1]) box(model, dark, [0.024, 0.11, 0.074], [side * 0.083, 0.014, 0]);
         box(model, steel, [0.05, 0.024, 0.017], [0, 0.016, 0.037]);
         box(model, orange, [0.018, 0.018, 0.01], [0, 0.016, 0.047]);
-      } else if (id === 'atmine') {
-        // AT MINE: an olive disc held flat in the palm, pressure plate up.
-        const olive = mat(0x434a33, { metalness: 0.22 });
-        mesh(model, new THREE.CylinderGeometry(0.105, 0.112, 0.048, 12), olive, [0, 0, 0]);
-        mesh(model, new THREE.CylinderGeometry(0.05, 0.055, 0.016, 12), dark, [0, 0.031, 0]);
-        box(model, dark, [0.03, 0.014, 0.05], [0.1, 0.012, 0]);
-        box(model, orange, [0.012, 0.01, 0.012], [-0.06, 0.03, 0.04]);
-      } else if (id === 'beacon') {
-        // Recon SPAWN BEACON: a grey case with a short mast and a cyan lamp.
-        const grey = mat(0x4a535c, { metalness: 0.3 });
-        box(model, grey, [0.11, 0.07, 0.08], [0, 0, 0]);
-        box(model, dark, [0.08, 0.012, 0.004], [0, 0.012, 0.041]);
-        mesh(model, new THREE.CylinderGeometry(0.008, 0.008, 0.16, 6), steel, [0.03, 0.115, 0]);
-        mesh(model, new THREE.SphereGeometry(0.016, 8, 6), cyan, [0.03, 0.2, 0]);
-      } else if (id === 'sensor') {
-        // Recon MOTION SENSOR: a flat puck with a red lens.
-        const grey = mat(0x56606a, { metalness: 0.3 });
-        mesh(model, new THREE.CylinderGeometry(0.06, 0.064, 0.04, 12), grey, [0, 0, 0]);
-        mesh(model, new THREE.CylinderGeometry(0.022, 0.022, 0.012, 10), mat(0xff4b4b, { roughness: 0.3 }), [0, 0.024, 0]);
+      } else if (id === 'atmine' || id === 'beacon' || id === 'sensor') {
+        // The world gadget models at hand size: the AT MINE flat in the palm,
+        // the beacon case with its short held mast, the sensor puck.
+        const lamp = new THREE.MeshBasicMaterial({ color: id === 'atmine' ? 0xe5ac42 : id === 'beacon' ? 0x58e6ff : 0xff4b4b, toneMapped: false });
+        const prop = new THREE.Group();
+        const [scale, lift] = id === 'atmine' ? [0.46, 0] : id === 'beacon' ? [0.31, -0.04] : [0.48, -0.017];
+        prop.scale.setScalar(scale);
+        prop.position.y = lift;
+        if (id === 'atmine') prop.add(...atMineMeshes(lamp));
+        else prop.add(...reconBodyMeshes(id), new THREE.Mesh(reconLampGeometry(id), lamp));
+        // Own material copies: the viewmodel patches its materials for the
+        // camera-probe character light, which must not reach the placed gadgets
+        // (and the ammo crate's trim) that share the cached ones.
+        for (const part of prop.children) if (part.material !== lamp) part.material = part.material.clone();
+        model.add(prop);
       } else if (id === 'pulse') {
         mesh(model, new THREE.IcosahedronGeometry(0.081, 1), dark);
         for (let i = 0; i < 3; i++) {
@@ -250,7 +247,7 @@ export class ThrowableHands {
         wick.rotation.z = 0.43;
         buildWickFlame(model);
       }
-      if (id !== 'molotov' && id !== 'beacon' && id !== 'sensor') {
+      if (id !== 'molotov' && id !== 'atmine' && id !== 'beacon' && id !== 'sensor') {
         box(model, steel, [0.040, 0.032, 0.032], [0, 0.083, 0]);
         const lever = box(model, steel, [0.018, 0.10, 0.023], [0.051, 0.045, 0]);
         lever.rotation.z = 0.19;

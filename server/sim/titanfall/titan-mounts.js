@@ -254,7 +254,7 @@ export function fireTitanMount(mounts, v, seat, operator, mountId, weaponKey, { 
   if (ends.length > 1) {
     event.paths = ends.map(result => {
       const segment = { o: event.o, end: result.end.map(n => Math.round(n * 100) / 100) };
-      if (result.hit) segment.hit = { x: result.hit.x | 0, y: result.hit.y | 0, z: result.hit.z | 0, nx: result.hit.nx | 0, ny: result.hit.ny | 0, nz: result.hit.nz | 0 };
+      if (result.hit) segment.hit = { x: result.hit.x | 0, y: result.hit.y | 0, z: result.hit.z | 0, nx: Math.round(result.hit.nx), ny: Math.round(result.hit.ny), nz: Math.round(result.hit.nz) };
       return [segment];
     });
   }

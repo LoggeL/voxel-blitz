@@ -18,6 +18,7 @@ import {
   normalizeVariant,
 } from '../../../shared/conquest-kits.js';
 import { PLAYER_HALF, WEAPONS, WEAPON_IDS } from '../../../shared/combatmath.js';
+import { restOnGround } from '../../../shared/world/ground-field.js';
 import { nearestHullPoint, vehicleHullParts } from '../../../shared/vehicle-collision.js';
 import { infantryDamageClass } from '../../../shared/vehicle-armor.js';
 import { GRENADE_TYPE_IDS } from '../../../shared/grenade-rules.js';
@@ -96,7 +97,10 @@ export function settleBodyY(pos, solidAt, fluidAt = null) {
   // Already resting on (or stepping over) a block in its own feet cell.
   if (columns.some(([x, z]) => solidAt(x, feet, z))) return pos.y;
   for (let y = feet, i = 0; i <= BODY_SETTLE_MAX && y > 0; y--, i++) {
-    if (columns.some(([x, z]) => solidAt(x, y - 1, z))) return Math.min(pos.y, y);
+    // On smooth ground the floor is the surface over that block, not its top face.
+    if (columns.some(([x, z]) => solidAt(x, y - 1, z))) {
+      return Math.min(pos.y, restOnGround(solidAt, pos.x, y, pos.z, PLAYER_HALF.x));
+    }
     if (typeof fluidAt === 'function' && columns.some(([x, z]) => fluidAt(x, y - 1, z))) return pos.y;
   }
   return pos.y;

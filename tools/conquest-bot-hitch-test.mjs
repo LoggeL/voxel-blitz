@@ -215,7 +215,8 @@ const passengerSeats = type => (VEHICLE_TOPOLOGY[type] ?? []).filter(s => s.role
   jeep.team = f.team;
   const dir = { x: -1, z: 0 };
   let spot = null;
-  for (let r = 40; r <= 44 && !spot; r++) for (let dy = -3; dy < 6 && !spot; dy++) {
+  // Smooth ground rests hulls between block levels, so the search steps finer than a block.
+  for (let r = 40; r <= 44 && !spot; r++) for (let dy = -3; dy < 6 && !spot; dy += 0.25) {
     const x = A.x + dir.x * r, z = A.z + dir.z * r, y = Math.floor(A.y) + dy;
     if (f.game.vehicles.clearHull(jeep, x, y, z) && !f.game.vehicles.clearHull(jeep, x, y - 0.3, z)) spot = { x, y, z };
   }

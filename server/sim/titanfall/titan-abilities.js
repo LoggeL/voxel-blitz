@@ -45,7 +45,7 @@ import { raycastVoxels } from '../../../shared/raycast.js';
 import { PHYSICS } from '../../../shared/player-movement.js';
 import { fireMountedRay } from '../combat.js';
 import { occupantShielded, occupantDamageScale } from '../vehicle-damage.js';
-import { evHit, evVehicleShoot } from '../../protocol/events.js';
+import { evHit, evVehicleShoot, hitFrom } from '../../protocol/events.js';
 import { isPerceivable } from './perception.js';
 
 const deepFreeze = value => {
@@ -128,7 +128,7 @@ export function titanLookYaw(titans, v) {
 export function anchorAim(titans, v, origin, range = 300) {
   const f = titanFrame(v), dir = titanAimDir(v), eye = primaryPose(v)?.origin ?? vehicleLocalPoint(v, 0, f.eye, -f.hl * 0.55);
   let reach = range;
-  const voxel = raycastVoxels((x, y, z) => titans.vehicles.solid(x, y, z, true), ...eye, ...dir, range);
+  const voxel = raycastVoxels(titans.vehicles.airBodySolidAt, ...eye, ...dir, range);
   if (voxel) reach = Math.min(reach, voxel.t);
   const hull = titans.vehicles.rayHit(eye, dir, reach, v.id);
   if (hull) reach = Math.min(reach, hull.distance);
@@ -166,18 +166,19 @@ function* enemyPilots(titans, attacker) {
 }
 function clearLine(titans, from, to) {
   const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], len = Math.hypot(...d);
-  return len < 0.05 || !raycastVoxels((x, y, z) => titans.vehicles.solid(x, y, z, true), ...from, d[0] / len, d[1] / len, d[2] / len, len - 0.05);
+  return len < 0.05 || !raycastVoxels(titans.vehicles.airBodySolidAt, ...from, d[0] / len, d[1] / len, d[2] / len, len - 0.05);
 }
 /**
  * Standing surface in the column (x, z) near height `y`: the first solid voxel
  * from `y + rise` down to `y - fall`, which must have air above it (a wall taller
- * than the rise blocks: null), as the y of its top face.
+ * than the rise blocks: null), as the y of its top face (or the smooth ground on it).
  */
 export function surfaceNear(titans, x, z, y, rise, fall) {
   const solid = (yy) => titans.vehicles.solid(x, yy + 0.5, z);
   for (let by = Math.floor(y + rise); by >= Math.floor(y - fall); by--) {
     if (!solid(by)) continue;
-    return solid(by + 1) || by + 1 > y + rise + 1e-6 ? null : by + 1;
+    // On smooth ground the standing surface is above the block face.
+    return solid(by + 1) || by + 1 > y + rise + 1e-6 ? null : titans.vehicles.groundView?.()?.groundY(x, z, by + 1) ?? by + 1;
   }
   return null;
 }
@@ -214,14 +215,19 @@ export function hurtHull(titans, attacker, target, amount, cls, { point = null, 
   titans.vehicles.damage(target.id, amount, attacker, { cls, point, origin });
   return id ? Math.max(0, finite(target.damageLog?.get(id)?.dmg) - before) : 0;
 }
-/** One enemy pilot hit (kill key `key`); returns the health damage dealt. */
-export function hurtPilot(titans, attacker, body, amount, key, point = null) {
+/**
+ * One enemy pilot hit (kill key `key`); returns the health damage dealt. `source`
+ * is the world point the damage came from (the hit's `from`; null: no direction).
+ * The attacker is no stand-in for it: an auto-titan's owner may be anywhere.
+ */
+export function hurtPilot(titans, attacker, body, amount, key, point, source) {
   const engine = titans.engine;
   if (!body || body.state !== 'alive' || !(amount > 0) || occupantShielded(body) || !hostile(titans, attacker, body)) return 0;
   if (finite(body.spawnProtectedUntil) > nowOf(titans) || engine.mode?.canDamage?.(attacker, body) === false) return 0;
   const damage = combatDamage(amount * occupantDamageScale(body));
   const lethal = body.takeDamage(damage, false, attacker, key);
-  engine.tickEvents?.push(evHit(attacker.id, body.id, damage, false, point ?? [body.x, body.y + 0.9, body.z], body.lastDamage));
+  engine.tickEvents?.push(Object.assign(evHit(attacker.id, body.id, damage, false, point ?? [body.x, body.y + 0.9, body.z], body.lastDamage),
+    { from: source ? hitFrom(source[0], source[2]) : null }));
   const dealt = finite(body.lastDamage?.healthDamage);
   if (lethal) engine.killPlayer?.(body, attacker, key, false);
   return dealt;
@@ -251,7 +257,7 @@ export function blastAt(titans, source, attacker, point, { radius, hull = 0, inf
     for (const body of enemyPilots(titans, attacker)) {
       const at = [body.x, body.y + 0.9, body.z], d = dist3(at, point);
       if (body === ignoreBody || d >= infantryRadius || !clearLine(titans, point, at)) continue;
-      dealt += hurtPilot(titans, attacker, body, infantry * (1 - d / infantryRadius), key, at);
+      dealt += hurtPilot(titans, attacker, body, infantry * (1 - d / infantryRadius), key, at, point);
     }
   }
   if (source) creditCore(titans, source, dealt);
@@ -394,7 +400,7 @@ export function titanRay(titans, v, attacker, origin, dir, weapon, { pierce = 1 
     const guard = guardRay(titans, team, from, dir, left, v?.id ?? null);
     const reach = guard ? guard.t : left;
     const mark = titanDamageMark(titans, id);
-    const result = fireMountedRay(attacker, from, dir, reach === weapon.range ? weapon : { ...weapon, range: reach }, ctx, { vehicleId: ignore });
+    const result = fireMountedRay(attacker, from, dir, reach === weapon.range ? weapon : { ...weapon, range: reach }, ctx, { vehicleId: ignore, source: origin });
     if (result.victimId != null) dealt += finite(titans.engine.entities.get(result.victimId)?.lastDamage?.healthDamage);
     dealt += Math.max(0, titanDamageMark(titans, id) - mark);
     first ??= result;
@@ -681,7 +687,7 @@ function pushAbilityShoot(titans, v, attacker, origin, dir, ability, results, lo
   event.ability = ability;
   event.paths = results.filter(r => Array.isArray(r?.end)).map(r => {
     const segment = { o: event.o, end: r.end.map(round2) };
-    if (r.hit) segment.hit = { x: r.hit.x | 0, y: r.hit.y | 0, z: r.hit.z | 0, nx: r.hit.nx | 0, ny: r.hit.ny | 0, nz: r.hit.nz | 0 };
+    if (r.hit) segment.hit = { x: r.hit.x | 0, y: r.hit.y | 0, z: r.hit.z | 0, nx: Math.round(r.hit.nx), ny: Math.round(r.hit.ny), nz: Math.round(r.hit.nz) };
     return [segment];
   });
   titans.engine.tickEvents?.push(event);
@@ -834,7 +840,7 @@ function stepSmoke(titans, v, ab, now, dt) {
   if (!attacker) return;
   for (const body of enemyPilots(titans, attacker)) {
     if (body.rodeoVehicleId === v.id || Math.hypot(body.x - v.x, body.z - v.z) > row.radius || Math.abs(body.y - v.y) > titanFrame(v).height) continue;
-    creditCore(titans, v, hurtPilot(titans, attacker, body, row.pilotDps * T.pulse, row.key));
+    creditCore(titans, v, hurtPilot(titans, attacker, body, row.pilotDps * T.pulse, row.key, null, hullCenter(v)));
   }
 }
 
@@ -871,7 +877,7 @@ export function titanMelee(titans, v, attacker) {
   for (const body of enemyPilots(titans, attacker)) {
     const dx = body.x - v.x, dz = body.z - v.z, d = Math.hypot(dx, dz);
     if (d > row.range + f.hl + PHYSICS.halfW || d < 1e-6 || (dx * fx + dz * fz) / d < cos || body.y > v.y + f.height || body.y + PHYSICS.height < v.y - 1) continue;
-    dealt += hurtPilot(titans, attacker, body, infantry, row.key);
+    dealt += hurtPilot(titans, attacker, body, infantry, row.key, null, hullCenter(v));
   }
   creditCore(titans, v, dealt);
   const pose = primaryPose(v), seat = vehicleDef(v).seats[0];
@@ -958,10 +964,13 @@ function lineDamage(titans, v, attacker, line, now, from) {
     if (line.kind === 'firewall') {
       if (last !== undefined && now - last < 500) continue;
       line.hits.set(key, now);
-      creditCore(titans, v, hurtPilot(titans, attacker, body, row.pilotDps * 0.5, row.key));
+      // Standing in the burning wall: flames, no direction.
+      creditCore(titans, v, hurtPilot(titans, attacker, body, row.pilotDps * 0.5, row.key, null, null));
     } else if (last === undefined) {
       line.hits.set(key, now);
-      creditCore(titans, v, hurtPilot(titans, attacker, body, line.kind === 'arcWave' ? T.arcWave.infantryDamage : T.flameCore.infantryDamage, row.key));
+      // A travelling wave comes from where it was launched.
+      creditCore(titans, v, hurtPilot(titans, attacker, body, line.kind === 'arcWave' ? T.arcWave.infantryDamage : T.flameCore.infantryDamage,
+        row.key, null, [pts[0][0], 0, pts[0][2]]));
     }
   }
 }
@@ -1054,7 +1063,7 @@ function stepThermal(titans, v, ab, guard, now) {
     if (inFront(t.x, t.y + 1, t.z, titanFrame(t).hl)) creditCore(titans, v, hurtHull(titans, attacker, t, row.dps * T.pulse, row.cls, { origin: hullCenter(v) }));
   }
   for (const body of enemyPilots(titans, attacker)) {
-    if (inFront(body.x, body.y + 0.9, body.z, PHYSICS.halfW)) creditCore(titans, v, hurtPilot(titans, attacker, body, T.thermal.pilotDps * T.pulse, row.key));
+    if (inFront(body.x, body.y + 0.9, body.z, PHYSICS.halfW)) creditCore(titans, v, hurtPilot(titans, attacker, body, T.thermal.pilotDps * T.pulse, row.key, null, hullCenter(v)));
   }
   igniteTraps(titans, vehicleLocalPoint(v, 0, 0, -(f.hl + row.range * 0.6)), row.range);
 }

@@ -41,7 +41,7 @@ export class FrameRateSettings {
     this.detail.textContent = stats?.limit.detail || 'Collecting a fresh second of gameplay timing.';
     this.root.dataset.limit = stats?.limit.code || 'measuring';
     this.metrics.textContent = stats?.ready
-      ? `${Math.round(stats.renderedFps)} rendered FPS · ${stats.renderedFps > 0 ? (1000 / stats.renderedFps).toFixed(1) : '--'} ms/frame · ${Math.round(stats.callbackFps)} browser callbacks/s · ${stats.cpuMs.toFixed(1)} ms CPU/callback · ${stats.renderSubmitMs.toFixed(1)} ms render submission`
+      ? `${stats.renderScale < 1 ? `RESOLUTION ${Math.round(stats.renderScale * 100)}% · ` : ''}${Math.round(stats.renderedFps)} rendered FPS · ${stats.renderedFps > 0 ? (1000 / stats.renderedFps).toFixed(1) : '--'} ms/frame · ${Math.round(stats.callbackFps)} browser callbacks/s · ${stats.cpuMs.toFixed(1)} ms CPU/callback · ${stats.renderSubmitMs.toFixed(1)} ms render submission`
       : 'FPS -- · frame time --';
   }
 }

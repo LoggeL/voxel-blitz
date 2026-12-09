@@ -13,7 +13,7 @@
 // settled level. Presentation only.
 import * as THREE from '../vendor/three.module.js';
 import { FLOOD_KIND } from '../../../shared/world/flood-field.js';
-import { fluidClock, setFloodClip, setFloodClipLevel, waterPalette } from '../engine/fluid-material.js';
+import { fluidClock, setFloodClip, setFloodClipLevel, waterPalette, writeTransmittanceAlpha } from '../engine/fluid-material.js';
 
 export const FLOOD_SURFACE_RULES = Object.freeze({
   /** Lattice step (m) by graphics tier: Low draws a coarser plane. */
@@ -178,6 +178,7 @@ export class FloodSurface {
       }]),
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
     });
+    writeTransmittanceAlpha(material);
     if (this.sunDir) material.uniforms.sunDir.value.copy(this.sunDir);
     material.name = 'flood-surface';
     this.mesh = new THREE.Mesh(geometry, material);

@@ -194,10 +194,11 @@ function dressPerimeter(world) {
       for (const x of [2, SX - 3]) world.setBlock(x, y, z, type);
     }
   }
+  // Bay numerals sit on the drawn part of the wall (rim at T + 9, boundary-rim.js).
   for (let section = 0; section < 6; section++) {
     const x = 20 + section * 18;
-    fillBox(world, x - 1, T + 11, 2, x + 3, T + 16, 2, METAL);
-    paintNumeral(world, section + 1, x, T + 15, 2);
+    fillBox(world, x - 1, T + 2, 2, x + 3, T + 7, 2, METAL);
+    paintNumeral(world, section + 1, x, T + 6, 2);
   }
 }
 

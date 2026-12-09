@@ -1,5 +1,6 @@
 import { AIR } from './blocks.js';
 import { DEFAULT_DIMENSIONS, KNOWN_DIMENSIONS } from './dimensions.js';
+import { shapeBytes, shapeFromBytes, shapeHasMaterial, uniformMaterial } from './voxel-shapes.js';
 
 // V1: VB, version, uint8 sx/sz/sy, raw y/z/x bytes.
 export const MAP_HEADER_BYTES = 6;
@@ -8,6 +9,17 @@ export const MAP_HEADER_BYTES = 6;
 export const MAP_V2_HEADER_BYTES = 14;
 export const MAX_MAP_VOXELS = 64 * 1024 * 1024;
 const MAX_AXIS = 2048;
+// V4 (only for worlds with shaped cells, voxel-shapes.js): 'VB', 4,
+// VOXEL_SHAPE_VERSION, 0, uint32 LE base length, a V1/V2 serialization of the
+// coarse voxels, then a shape section.
+// Shape section (little endian): uint16 tableCount; tableCount x (uint16 byte
+// length, shapeBytes); uint32 recordCount; recordCount x (uint32 voxel index,
+// uint16 table index). Records are sorted by voxel index and the table is in
+// order of first appearance, so equal worlds encode to equal bytes.
+export const MAP_SHAPED_VERSION = 4;
+export const MAP_SHAPED_HEADER_BYTES = 9;
+export const VOXEL_SHAPE_VERSION = 1;
+const SHAPE_RECORD_BYTES = 6;
 
 function checkedVolume({ sx, sy, sz }) {
   if (![sx, sy, sz].every(n => Number.isInteger(n) && n > 0 && n <= MAX_AXIS)
@@ -15,7 +27,101 @@ function checkedVolume({ sx, sy, sz }) {
   return sx * sy * sz;
 }
 
-export function serializeBlocks(blocks, dimensions = DEFAULT_DIMENSIONS) {
+/** Shape section bytes of [voxel index, Shape] entries (unique indices, any order). */
+export function encodeShapeSection(entries) {
+  const records = [...entries].sort((a, b) => a[0] - b[0]);
+  const table = new Map();
+  const rows = [];
+  let tableBytes = 0;
+  for (const [, shape] of records) {
+    if (table.has(shape.code)) continue;
+    const bytes = shapeBytes(shape);
+    table.set(shape.code, rows.length);
+    rows.push(bytes);
+    tableBytes += 2 + bytes.length;
+  }
+  if (rows.length > 0xffff) throw new Error('too many shapes');
+  const out = new Uint8Array(2 + tableBytes + 4 + records.length * SHAPE_RECORD_BYTES);
+  const view = new DataView(out.buffer);
+  view.setUint16(0, rows.length, true);
+  let offset = 2;
+  for (const bytes of rows) {
+    view.setUint16(offset, bytes.length, true);
+    out.set(bytes, offset + 2);
+    offset += 2 + bytes.length;
+  }
+  view.setUint32(offset, records.length, true);
+  offset += 4;
+  for (const [index, shape] of records) {
+    view.setUint32(offset, index, true);
+    view.setUint16(offset + 4, table.get(shape.code), true);
+    offset += SHAPE_RECORD_BYTES;
+  }
+  return out;
+}
+
+/** Check the section's framing; returns its table entry offsets and record range. */
+function scanShapeSection(buf) {
+  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const need = (end) => { if (end > buf.length) throw new Error('invalid shape section'); };
+  need(2);
+  const tableCount = view.getUint16(0, true);
+  const table = [];
+  let offset = 2;
+  for (let i = 0; i < tableCount; i++) {
+    need(offset + 2);
+    const length = view.getUint16(offset, true);
+    need(offset + 2 + length);
+    table.push(buf.subarray(offset + 2, offset + 2 + length));
+    offset += 2 + length;
+  }
+  need(offset + 4);
+  const count = view.getUint32(offset, true);
+  offset += 4;
+  if (buf.length !== offset + count * SHAPE_RECORD_BYTES) throw new Error('invalid shape section');
+  return { view, table, count, offset };
+}
+
+/**
+ * Decode a shape section into Map<voxel index, Shape>. Every record must be in
+ * range, in ascending order, and its shape must hold the coarse voxel
+ * `materialAt(index)` (called with ascending indices).
+ */
+function decodeShapeSection(buf, volume, materialAt) {
+  const { view, table, count, offset: start } = scanShapeSection(buf);
+  const shapes = table.map(shapeFromBytes);
+  const out = new Map();
+  let previous = -1;
+  for (let i = 0, offset = start; i < count; i++, offset += SHAPE_RECORD_BYTES) {
+    const index = view.getUint32(offset, true);
+    const shape = shapes[view.getUint16(offset + 4, true)];
+    if (index <= previous || index >= volume || !shape || !shapeHasMaterial(shape, materialAt(index))) {
+      throw new Error('invalid shape record');
+    }
+    previous = index;
+    // A full single-material grid is a plain block.
+    if (!uniformMaterial(shape)) out.set(index, shape);
+  }
+  return out;
+}
+
+/**
+ * V1/V2 bytes of the voxels; with a non-empty `shapes` (Map<index, Shape>) the
+ * V4 wrapper that also carries them.
+ */
+export function serializeBlocks(blocks, dimensions = DEFAULT_DIMENSIONS, shapes = null) {
+  const base = serializeCoarse(blocks, dimensions);
+  if (!shapes?.size) return base;
+  const section = encodeShapeSection(shapes.entries());
+  const out = new Uint8Array(MAP_SHAPED_HEADER_BYTES + base.length + section.length);
+  out.set([86, 66, MAP_SHAPED_VERSION, VOXEL_SHAPE_VERSION, 0]);
+  new DataView(out.buffer).setUint32(5, base.length, true);
+  out.set(base, MAP_SHAPED_HEADER_BYTES);
+  out.set(section, MAP_SHAPED_HEADER_BYTES + base.length);
+  return out;
+}
+
+function serializeCoarse(blocks, dimensions) {
   const { sx, sy, sz } = dimensions;
   const volume = checkedVolume(dimensions);
   if (!(blocks instanceof Uint8Array) || blocks.length !== volume) throw new Error('map length mismatch');
@@ -47,10 +153,35 @@ export function serializeBlocks(blocks, dimensions = DEFAULT_DIMENSIONS) {
   return out;
 }
 
+/** materialAt(index) over a validated V1/V2 payload, for ascending indices. */
+function coarseReader(buf, { codec, header }) {
+  if (!codec) return (index) => buf[header + index];
+  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  let offset = header, end = view.getUint32(header, true);
+  return (index) => {
+    while (index >= end) { offset += 5; end += view.getUint32(offset, true); }
+    return buf[offset + 4];
+  };
+}
+
+function inspectShapedMap(buf, expected) {
+  if (buf.length < MAP_SHAPED_HEADER_BYTES) throw new Error('map length mismatch');
+  if (buf[3] !== VOXEL_SHAPE_VERSION || buf[4] !== 0) throw new Error('version mismatch');
+  const baseLength = new DataView(buf.buffer, buf.byteOffset, buf.byteLength).getUint32(5, true);
+  const end = MAP_SHAPED_HEADER_BYTES + baseLength;
+  if (baseLength < MAP_HEADER_BYTES || end > buf.length) throw new Error('map length mismatch');
+  const base = buf.subarray(MAP_SHAPED_HEADER_BYTES, end);
+  if (base[2] !== 1 && base[2] !== 2) throw new Error('version mismatch');
+  const info = inspectMap(base, expected);
+  const shapes = decodeShapeSection(buf.subarray(end), info.volume, coarseReader(base, info));
+  return { ...info, base, shapes };
+}
+
 function inspectMap(buf, expected) {
   if (!(buf instanceof Uint8Array)) throw new Error('invalid map buffer');
   if (buf.length < MAP_HEADER_BYTES) throw new Error('map length mismatch');
   if (buf[0] !== 86 || buf[1] !== 66) throw new Error('bad magic');
+  if (buf[2] === MAP_SHAPED_VERSION) return inspectShapedMap(buf, expected);
   let dimensions, volume, codec = 0, header = MAP_HEADER_BYTES;
   if (buf[2] === 1) {
     dimensions = KNOWN_DIMENSIONS.find(({ sx, sy, sz }) => buf[3] === sx && buf[4] === sz && buf[5] === sy);
@@ -89,19 +220,23 @@ export function validateSerializedWorld(buf, expected = null) {
   return inspectMap(buf, expected).dimensions;
 }
 
-/** Validate the complete wire payload before allocating its bounded world copy. */
+/**
+ * Validate the complete wire payload before allocating its bounded world copy.
+ * `shapes` is a fresh Map<voxel index, Shape> (empty for V1/V2).
+ */
 export function deserializeBlocks(buf, expected = null) {
-  const { dimensions, volume, codec, header } = inspectMap(buf, expected);
-  if (!codec) return { dimensions, blocks: Uint8Array.from(buf.subarray(header)) };
+  const { dimensions, volume, codec, header, base, shapes = new Map() } = inspectMap(buf, expected);
+  const raw = base ?? buf;
+  if (!codec) return { dimensions, blocks: Uint8Array.from(raw.subarray(header)), shapes };
   const blocks = new Uint8Array(volume);
-  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
   let index = 0;
-  for (let offset = header; offset < buf.length; offset += 5) {
+  for (let offset = header; offset < raw.length; offset += 5) {
     const count = view.getUint32(offset, true);
-    blocks.fill(buf[offset + 4], index, index + count);
+    blocks.fill(raw[offset + 4], index, index + count);
     index += count;
   }
-  return { dimensions, blocks };
+  return { dimensions, blocks, shapes };
 }
 
 export function rebuildHeights(blocks, heights, dimensions = DEFAULT_DIMENSIONS) {
@@ -125,10 +260,13 @@ export function rebuildHeights(blocks, heights, dimensions = DEFAULT_DIMENSIONS)
 // kind 0 carries the template, kind 1 only names it: the client rebuilds the
 // live world from its cached template plus the patch (every cell that differs
 // from the template), so a rejoin moves a few bytes instead of the whole map.
+// Kind bit 0x80: a shape section follows the patch, listing the live shape of
+// every patched cell that has one (patched cells drop the template's shape).
 export const MAP_FRAME_VERSION = 3;
 export const MAP_FRAME_HEADER_BYTES = 20;
 export const MAP_FRAME_TEMPLATE = 0;
 export const MAP_FRAME_REFERENCE = 1;
+export const MAP_FRAME_SHAPES = 0x80;
 const PATCH_RECORD_BYTES = 5;
 /** Fingerprints travel as 16 lower-case hex characters. */
 export const MAP_FINGERPRINT_PATTERN = /^[0-9a-f]{16}$/;
@@ -150,17 +288,29 @@ export function mapFingerprint(bytes) {
  * `includeTemplate`), `fingerprint` its mapFingerprint. The patch is either
  * `patch`, an iterable of [index, block] pairs, or `cells` (a Set of voxel
  * indices) read from `blocks`: the server's live path, written straight into
- * the frame without a temporary pair per cell.
+ * the frame without a temporary pair per cell. `shapes` (the live
+ * Map<index, Shape>) adds the shape section for the patched cells.
  */
-export function encodeMapFrame({ template, fingerprint, patch = [], cells = null, blocks = null, includeTemplate = true }) {
+export function encodeMapFrame({ template, fingerprint, patch = [], cells = null, blocks = null, shapes = null, includeTemplate = true }) {
   if (!(template instanceof Uint8Array) || !MAP_FINGERPRINT_PATTERN.test(fingerprint)) throw new Error('invalid map frame');
   if (cells && !(blocks instanceof Uint8Array)) throw new Error('invalid map frame');
   const records = cells ? null : Array.isArray(patch) ? patch : [...patch];
   const count = cells ? cells.size : records.length;
   const templateLength = includeTemplate ? template.length : 0;
-  const out = new Uint8Array(MAP_FRAME_HEADER_BYTES + templateLength + count * PATCH_RECORD_BYTES);
+  let section = null;
+  if (shapes?.size) {
+    const listed = new Map();
+    const list = (index) => { const shape = shapes.get(index); if (shape) listed.set(index, shape); };
+    if (cells) for (const index of cells) list(index);
+    else for (const [index] of records) list(index);
+    if (listed.size) section = encodeShapeSection(listed.entries());
+  }
+  const body = MAP_FRAME_HEADER_BYTES + templateLength + count * PATCH_RECORD_BYTES;
+  const out = new Uint8Array(body + (section?.length ?? 0));
   const view = new DataView(out.buffer);
-  out.set([86, 66, MAP_FRAME_VERSION, includeTemplate ? MAP_FRAME_TEMPLATE : MAP_FRAME_REFERENCE]);
+  out.set([86, 66, MAP_FRAME_VERSION,
+    (includeTemplate ? MAP_FRAME_TEMPLATE : MAP_FRAME_REFERENCE) | (section ? MAP_FRAME_SHAPES : 0)]);
+  if (section) out.set(section, body);
   for (let i = 0; i < 8; i++) out[4 + i] = parseInt(fingerprint.slice(i * 2, i * 2 + 2), 16);
   view.setUint32(12, templateLength, true);
   view.setUint32(16, count, true);
@@ -188,34 +338,42 @@ export function isMapFrame(buf) {
 
 /**
  * Split a V3 frame: { fingerprint, template (a subarray, or null for a
- * reference), patch (subarray of records), patchCount }. Throws on a
- * malformed frame; the template itself is validated when it is decoded.
+ * reference), patch (subarray of records), patchCount, shapeSection (subarray
+ * or null) }. Throws on a malformed frame; the template itself and the shape
+ * records are validated when it is decoded.
  */
 export function parseMapFrame(buf) {
   if (!isMapFrame(buf)) throw new Error('version mismatch');
-  const kind = buf[3];
+  const kind = buf[3] & ~MAP_FRAME_SHAPES, shaped = (buf[3] & MAP_FRAME_SHAPES) !== 0;
   if (kind !== MAP_FRAME_TEMPLATE && kind !== MAP_FRAME_REFERENCE) throw new Error('unsupported map frame');
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   let fingerprint = '';
   for (let i = 4; i < 12; i++) fingerprint += buf[i].toString(16).padStart(2, '0');
   const templateLength = view.getUint32(12, true), patchCount = view.getUint32(16, true);
+  const body = MAP_FRAME_HEADER_BYTES + templateLength + patchCount * PATCH_RECORD_BYTES;
   if ((kind === MAP_FRAME_REFERENCE) !== (templateLength === 0)
-    || buf.length !== MAP_FRAME_HEADER_BYTES + templateLength + patchCount * PATCH_RECORD_BYTES) {
+    || (shaped ? buf.length <= body : buf.length !== body)) {
     throw new Error('map length mismatch');
   }
+  const shapeSection = shaped ? buf.subarray(body) : null;
+  if (shapeSection) scanShapeSection(shapeSection);
   const template = templateLength ? buf.subarray(MAP_FRAME_HEADER_BYTES, MAP_FRAME_HEADER_BYTES + templateLength) : null;
-  const patch = buf.subarray(MAP_FRAME_HEADER_BYTES + templateLength);
-  return { fingerprint, template, patch, patchCount };
+  const patch = buf.subarray(MAP_FRAME_HEADER_BYTES + templateLength, body);
+  return { fingerprint, template, patch, patchCount, shapeSection };
 }
 
-/** Write patch records into decoded voxels (bounds-checked). Returns the records applied. */
-export function applyMapPatch(blocks, patch) {
+/**
+ * Write patch records into decoded voxels (bounds-checked); `shapes` (the
+ * template's) loses the shape of every patched cell. Returns the records applied.
+ */
+export function applyMapPatch(blocks, patch, shapes = null) {
   if (!(patch instanceof Uint8Array) || patch.length % PATCH_RECORD_BYTES) throw new Error('invalid map patch');
   const view = new DataView(patch.buffer, patch.byteOffset, patch.byteLength);
   for (let offset = 0; offset < patch.length; offset += PATCH_RECORD_BYTES) {
     const index = view.getUint32(offset, true);
     if (index >= blocks.length) throw new Error('invalid map patch');
     blocks[index] = patch[offset + 4];
+    shapes?.delete(index);
   }
   return patch.length / PATCH_RECORD_BYTES;
 }
@@ -223,14 +381,21 @@ export function applyMapPatch(blocks, patch) {
 /**
  * Decode any map frame to voxels. V1/V2 bytes decode as before; a V3 frame
  * takes its template from the frame or from `resolveTemplate(fingerprint)`
- * (the client's cache) and applies its patch.
+ * (the client's cache) and applies its patch. `onTemplate(decoded, fingerprint)`
+ * sees a V3 frame's decoded template before the patch is applied.
  */
-export function decodeMapFrame(buf, { expected = null, resolveTemplate = null } = {}) {
+export function decodeMapFrame(buf, { expected = null, resolveTemplate = null, onTemplate = null } = {}) {
   if (!isMapFrame(buf)) return { ...deserializeBlocks(buf, expected), fingerprint: null, template: null };
   const frame = parseMapFrame(buf);
   const template = frame.template || resolveTemplate?.(frame.fingerprint) || null;
   if (!template) throw new Error('map template unavailable');
   const decoded = deserializeBlocks(template, expected);
-  applyMapPatch(decoded.blocks, frame.patch);
+  // The pristine voxels, before the patch overwrites them (the client's ground field).
+  onTemplate?.(decoded, frame.fingerprint);
+  applyMapPatch(decoded.blocks, frame.patch, decoded.shapes);
+  if (frame.shapeSection) {
+    const live = decodeShapeSection(frame.shapeSection, decoded.blocks.length, (index) => decoded.blocks[index]);
+    for (const [index, shape] of live) decoded.shapes.set(index, shape);
+  }
   return { ...decoded, fingerprint: frame.fingerprint, template };
 }

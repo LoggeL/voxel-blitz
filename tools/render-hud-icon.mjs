@@ -1,272 +1,312 @@
-// Render the transparent side-profile HUD silhouette for one or more guns into
-// public/assets/weapons/hud/<weapon>.png without a browser: the real gun model is built
-// headlessly (the same assemble.js the viewmodel uses), then flat-shaded and z-buffered by
-// a tiny orthographic software rasterizer and written as an RGBA PNG.
-// The Blender-imported weapons use the browser renderer to preserve their
-// generated maps; the procedural IRON PICK (knife slot) is flat pixel colour and
-// uses the rasterizer.
+// Render the HUD item icons (weapon slots, throwables, gadgets and the Conquest
+// deployables) from the live game models in one icon studio, so all item art shares one style and shows the
+// object the player actually gets. The studio lights each model with a warm key, a cool
+// rim and a softbox environment (for the metals), then adds a light edge along the
+// silhouette so dark guns stay readable on the dark ammo panel and kill feed.
 //
-//   node tools/render-hud-icon.mjs --weapon rocket
-//   node tools/render-hud-icon.mjs --all [--out-dir DIR] [--width 480] [--height 240]
+//   node tools/render-hud-icon.mjs --weapon rocket        (any weapon, throwable or deployable id)
+//   node tools/render-hud-icon.mjs --all [--out-dir DIR]
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import zlib from 'node:zlib';
-import * as THREE from '../public/js/vendor/three.module.js';
 import { WEAPON_IDS } from '../shared/combatmath.js';
-import { buildGun } from '../public/js/guns/assemble.js';
-import { GLOW_ACCENT, MaterialCache } from '../public/js/guns/kit.js';
-import { PICKAXE_TILT } from '../public/js/guns/models/iron-pickaxe.js';
-import { renderBlenderHud } from './blender/render-hud.mjs';
-
-// DANDELION is named for its left-flank tube magazine; show that side (mirrored, muzzle right).
-const HUD_SIDE = Object.freeze({ mgl: 'left', stinger: 'left', thunderbolt: 'left', selvedge: 'left' });
+import { CRATE_TYPE_IDS, DEPLOYABLE_TYPE_IDS } from '../shared/conquest-contract.js';
+import { startServer, stopServer } from './lib/server-process.mjs';
+import { launchCdpSession } from './lib/cdp-session.mjs';
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DEFAULT_OUT_DIR = path.join(PROJECT_ROOT, 'public', 'assets', 'weapons', 'hud');
-/** Slots supplied by a Blender asset: weapon id -> asset id. Every other weapon uses the rasterizer. */
+// DANDELION is named for its left-flank tube magazine; show that side (mirrored, muzzle right).
+// The bubble gun's eyes and star sticker are on that flank too.
+const HUD_SIDE = Object.freeze({ mgl: 'left', stinger: 'left', thunderbolt: 'left', selvedge: 'left', bubble: 'left' });
+/** Slots supplied by a Blender asset: a missing asset must fail the render, not fall back. */
 const BLENDER_HUD_ASSETS = Object.freeze({
   rifle: 'kestrel', smg: 'wasp', shotgun: 'mastiff', sniper: 'peregrine',
   lmg: 'bison', revolver: 'fang', rocket: 'torch', longarc: 'halo',
   lance: 'pike', flamethrower: 'ifrit', minigun: 'hydra', glaive: 'skua',
   thunderbolt: 'thunderbolt', doppler: 'doppler', selvedge: 'selvedge',
+  kraber: 'kraber', chargerifle: 'chargerifle', archer: 'archer',
 });
-const SUPERSAMPLE = 3;
-const MARGIN = 1.06;
-/** Key light from the viewer's upper left, matching the existing illustrations. */
-const KEY_LIGHT = new THREE.Vector3(-0.55, 0.72, 0.42).normalize();
-const FILL_LIGHT = new THREE.Vector3(-0.3, -0.5, -0.8).normalize();
+/** Square three-quarter art, `[azimuth, elevation]` in radians from the model's +z face. */
+const THROWABLE_VIEWS = Object.freeze({
+  frag: [0.6, 0.28], pulse: [0.6, 0.28], smoke: [0.6, 0.28], molotov: [0.35, 0.16],
+  limpet: [0.55, 0.36], atmine: [0.5, 0.66], beacon: [0.6, 0.36], sensor: [0.5, 0.56],
+});
 
-function parseArgs(argv) {
-  const options = { weapon: null, all: false, outDir: DEFAULT_OUT_DIR, width: 480, height: 240 };
-  for (let index = 0; index < argv.length; index++) {
-    const arg = argv[index];
-    const value = () => {
-      const next = argv[index + 1];
-      if (!next || next.startsWith('--')) throw new Error(`${arg} requires a value`);
-      index++;
-      return next;
-    };
-    if (arg === '--all') options.all = true;
-    else if (arg === '--weapon') options.weapon = value();
-    else if (arg === '--out-dir') options.outDir = path.resolve(value());
-    else if (arg === '--width') options.width = Number(value());
-    else if (arg === '--height') options.height = Number(value());
-    else throw new Error(`unknown argument: ${arg}`);
-  }
-  if (!options.all && !options.weapon) throw new Error('pass --weapon <id> or --all');
-  if (options.weapon && !WEAPON_IDS.includes(options.weapon)) {
-    throw new Error(`unknown weapon: ${options.weapon}`);
-  }
-  if (!Number.isInteger(options.width) || options.width < 64) throw new Error('invalid --width');
-  if (!Number.isInteger(options.height) || options.height < 32) throw new Error('invalid --height');
-  return options;
-}
-
-/** Collect world-space triangles `{a,b,c,color,emissive}` from every opaque mesh. */
-function collectTriangles(root, accent) {
-  const triangles = [];
-  const vertex = new THREE.Vector3();
-  root.updateMatrixWorld(true);
-  root.traverseVisible((object) => {
-    if (!object.isMesh) return;
-    const material = Array.isArray(object.material) ? object.material[0] : object.material;
-    if (!material || material.transparent || material.isShaderMaterial) return;
-    const geometry = object.geometry;
-    const positions = geometry.attributes.position;
-    if (!positions) return;
-    const index = geometry.index;
-    const count = index ? index.count : positions.count;
-    const color = material.color ? material.color.clone() : new THREE.Color(0x888888);
-    const emissive = material.emissive && material.emissiveIntensity > 0
-      ? material.emissive.clone().multiplyScalar(material.emissiveIntensity)
-      : null;
-    const glow = accent && color.getHex() === accent;
-    for (let i = 0; i < count; i += 3) {
-      const corners = [];
-      for (let k = 0; k < 3; k++) {
-        const vi = index ? index.getX(i + k) : i + k;
-        vertex.fromBufferAttribute(positions, vi).applyMatrix4(object.matrixWorld);
-        corners.push(vertex.clone());
-      }
-      triangles.push({ a: corners[0], b: corners[1], c: corners[2], color, emissive, glow });
-    }
-  });
-  return triangles;
-}
+/** Throwables whose in-world body is Blender-authored (public/assets/blender/grenades.gltf). */
+const AUTHORED_THROWABLES = Object.freeze(['frag', 'limpet', 'pulse', 'molotov', 'smoke']);
 
 /**
- * Orthographic side view from the gun's left (-x): screen-right is gun -z (muzzle points
- * right) and screen-up is gun +y. Depth is gun x (smaller x is closer to the viewer).
+ * Conquest deployables, drawn in the weapon slot box (same files the wheel, deploy
+ * screen, touch button and kill feed load): three-quarter views, front to the right.
  */
-function rasterize(triangles, width, height) {
-  const bounds = new THREE.Box3();
-  for (const tri of triangles) bounds.expandByPoint(tri.a).expandByPoint(tri.b).expandByPoint(tri.c);
-  const center = bounds.getCenter(new THREE.Vector3());
-  const size = bounds.getSize(new THREE.Vector3());
-  const spanZ = size.z * MARGIN;
-  const spanY = size.y * MARGIN;
-  const scale = Math.min(width / spanZ, height / spanY);
-  const project = (p) => ({
-    x: width / 2 + (center.z - p.z) * scale,
-    y: height / 2 - (p.y - center.y) * scale,
-    depth: p.x,
-  });
-  const rgba = new Float32Array(width * height * 4);
-  const depth = new Float32Array(width * height).fill(Infinity);
-  const normal = new THREE.Vector3();
-  const edge1 = new THREE.Vector3();
-  const edge2 = new THREE.Vector3();
-  for (const tri of triangles) {
-    edge1.subVectors(tri.b, tri.a);
-    edge2.subVectors(tri.c, tri.a);
-    normal.crossVectors(edge1, edge2);
-    if (normal.lengthSq() < 1e-12) continue;
-    normal.normalize();
-    const key = Math.max(0, normal.dot(KEY_LIGHT));
-    const fill = Math.max(0, normal.dot(FILL_LIGHT));
-    const facing = Math.max(0, -normal.x);
-    const light = 0.42 + key * 0.72 + fill * 0.16 + facing * 0.1;
-    let r = tri.color.r * light;
-    let g = tri.color.g * light;
-    let b = tri.color.b * light;
-    if (tri.emissive) { r += tri.emissive.r; g += tri.emissive.g; b += tri.emissive.b; }
-    if (tri.glow) { r = Math.min(1, r * 1.15 + 0.08); g = Math.min(1, g * 1.1 + 0.04); b = Math.min(1, b * 1.05); }
-    const pa = project(tri.a), pb = project(tri.b), pc = project(tri.c);
-    const minX = Math.max(0, Math.floor(Math.min(pa.x, pb.x, pc.x)));
-    const maxX = Math.min(width - 1, Math.ceil(Math.max(pa.x, pb.x, pc.x)));
-    const minY = Math.max(0, Math.floor(Math.min(pa.y, pb.y, pc.y)));
-    const maxY = Math.min(height - 1, Math.ceil(Math.max(pa.y, pb.y, pc.y)));
-    const area = (pb.x - pa.x) * (pc.y - pa.y) - (pc.x - pa.x) * (pb.y - pa.y);
-    if (Math.abs(area) < 1e-9) continue;
-    for (let y = minY; y <= maxY; y++) {
-      const py = y + 0.5;
-      for (let x = minX; x <= maxX; x++) {
-        const px = x + 0.5;
-        const w0 = ((pb.x - px) * (pc.y - py) - (pc.x - px) * (pb.y - py)) / area;
-        const w1 = ((pc.x - px) * (pa.y - py) - (pa.x - px) * (pc.y - py)) / area;
-        const w2 = 1 - w0 - w1;
-        if (w0 < 0 || w1 < 0 || w2 < 0) continue;
-        const z = w0 * pa.depth + w1 * pb.depth + w2 * pc.depth;
-        const at = y * width + x;
-        if (z >= depth[at]) continue;
-        depth[at] = z;
-        rgba[at * 4] = r;
-        rgba[at * 4 + 1] = g;
-        rgba[at * 4 + 2] = b;
-        rgba[at * 4 + 3] = 1;
-      }
-    }
-  }
-  return rgba;
-}
-
-/** three.js colours are linear; encode the shaded result for an sRGB PNG. */
-const toSrgb = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
-
-/** Box-filter downsample with premultiplied-alpha averaging so edges stay clean. */
-function downsample(rgba, width, height, factor) {
-  const outW = width / factor;
-  const outH = height / factor;
-  const out = Buffer.alloc(outW * outH * 4);
-  for (let y = 0; y < outH; y++) {
-    for (let x = 0; x < outW; x++) {
-      let r = 0, g = 0, b = 0, a = 0;
-      for (let sy = 0; sy < factor; sy++) {
-        for (let sx = 0; sx < factor; sx++) {
-          const at = ((y * factor + sy) * width + (x * factor + sx)) * 4;
-          const alpha = rgba[at + 3];
-          r += rgba[at] * alpha;
-          g += rgba[at + 1] * alpha;
-          b += rgba[at + 2] * alpha;
-          a += alpha;
-        }
-      }
-      const o = (y * outW + x) * 4;
-      if (a > 0) {
-        out[o] = Math.round(toSrgb(Math.min(1, r / a)) * 255);
-        out[o + 1] = Math.round(toSrgb(Math.min(1, g / a)) * 255);
-        out[o + 2] = Math.round(toSrgb(Math.min(1, b / a)) * 255);
-        out[o + 3] = Math.round((a / (factor * factor)) * 255);
-      }
-    }
-  }
-  return out;
-}
-
-const CRC_TABLE = new Int32Array(256).map((_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c;
+const DEPLOYABLE_VIEWS = Object.freeze({
+  mortar: [1.78, 0.24], fpv: [2.2, 0.38], ammocrate: [0.5, 0.5], medcrate: [0.5, 0.5],
 });
+/** Every id this studio renders. */
+export const HUD_ICON_IDS = Object.freeze([...WEAPON_IDS, ...Object.keys(THROWABLE_VIEWS),
+  ...DEPLOYABLE_TYPE_IDS, ...CRATE_TYPE_IDS]);
 
-function crc32(bytes) {
-  let crc = -1;
-  for (const byte of bytes) crc = CRC_TABLE[(crc ^ byte) & 0xff] ^ (crc >>> 8);
-  return (crc ^ -1) >>> 0;
-}
-
-function chunk(type, data) {
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(data.length);
-  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(body));
-  return Buffer.concat([length, body, crc]);
-}
-
-function encodePng(pixels, width, height) {
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header[8] = 8;   // bit depth
-  header[9] = 6;   // RGBA
-  header[10] = 0;
-  header[11] = 0;
-  header[12] = 0;
-  const raw = Buffer.alloc((width * 4 + 1) * height);
-  for (let y = 0; y < height; y++) {
-    raw[y * (width * 4 + 1)] = 0;
-    pixels.copy(raw, y * (width * 4 + 1) + 1, y * width * 4, (y + 1) * width * 4);
+export function iconSpec(id) {
+  if (WEAPON_IDS.includes(id)) {
+    return { id, kind: 'weapon', width: 480, height: 240, asset: BLENDER_HUD_ASSETS[id] ?? null,
+      left: HUD_SIDE[id] === 'left', file: `weapons/hud/${id}.png` };
   }
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', header),
-    chunk('IDAT', zlib.deflateSync(raw, { level: 9 })),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
+  if (DEPLOYABLE_VIEWS[id]) {
+    return { id, kind: 'deployable', width: 480, height: 240, view: DEPLOYABLE_VIEWS[id],
+      file: `weapons/hud/${id}.png` };
+  }
+  if (THROWABLE_VIEWS[id]) {
+    return { id, kind: 'throwable', width: 256, height: 256, view: THROWABLE_VIEWS[id],
+      authored: AUTHORED_THROWABLES.includes(id), file: `grenades/hud/${id}.png` };
+  }
+  throw new Error(`unknown icon id: ${id}`);
 }
 
-export function renderHudIcon(weapon, { width = 480, height = 240 } = {}) {
+/** Runs inside weapon-capture.html (all authored assets loaded); returns a PNG as base64. */
+async function studio(spec) {
+  const T = await import('/js/vendor/three.module.js');
+  const { buildGun, disposeGunModels } = await import('/js/guns/assemble.js');
+  const { MaterialCache } = await import('/js/guns/kit.js');
+  const SS = 3, width = spec.width * SS, height = spec.height * SS;
+  const renderer = new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+  renderer.setSize(width, height, false);
+  renderer.setClearColor(0x000000, 0);
+  renderer.outputColorSpace = T.SRGBColorSpace;
+  renderer.toneMapping = T.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.12;
+
+  // Softbox room: without something to reflect, the metal parts render black.
+  const room = new T.Scene();
+  room.add(new T.Mesh(new T.BoxGeometry(10, 10, 10),
+    new T.MeshBasicMaterial({ color: new T.Color(0.2, 0.22, 0.25), side: T.BackSide })));
+  for (const [x, y, z, w, h, power] of [[0, 4.8, 0, 7, 7, 3.2], [4.8, 1, -1, 5, 2, 2.2], [-4.8, 1, 1, 5, 2, 1.4], [0, 0.5, 4.8, 3, 5, 1.2]]) {
+    const panel = new T.Mesh(new T.PlaneGeometry(w, h),
+      new T.MeshBasicMaterial({ color: new T.Color(power, power, power * 1.04), side: T.DoubleSide }));
+    panel.position.set(x, y, z);
+    panel.lookAt(0, 0, 0);
+    room.add(panel);
+  }
+  const pmrem = new T.PMREMGenerator(renderer);
+  const environment = pmrem.fromScene(room, 0.04);
+
+  const scene = new T.Scene();
+  scene.environment = environment.texture;
+  scene.environmentIntensity = 0.9;
+
+  let root, release = () => {}, flameAnchor = null, flat = false;
   const cache = new MaterialCache();
-  const model = buildGun(weapon, cache);
-  model.flash.grp.visible = false;
-  for (const name of ['hand_l', 'hand_r']) { const hand = model.root.getObjectByName(name); if (hand) hand.visible = false; }
-  // The pick is carried tilted; its icon shows the classic 45-degree inventory item.
-  if (model.body.userData.pickaxe) model.root.rotation.x = -PICKAXE_TILT;
-  const triangles = collectTriangles(model.root, GLOW_ACCENT[weapon]);
-  const superWidth = width * SUPERSAMPLE;
-  const superHeight = height * SUPERSAMPLE;
-  const rgba = rasterize(triangles, superWidth, superHeight);
-  const pixels = downsample(rgba, superWidth, superHeight, SUPERSAMPLE);
-  cache.releaseRig();
-  return { png: encodePng(pixels, width, height), triangles: triangles.length };
+  if (spec.kind === 'weapon') {
+    const gun = buildGun(spec.id, cache);
+    root = gun.root;
+    if (spec.asset && gun.body.userData.blenderAsset !== spec.asset) throw new Error(`${spec.asset} runtime asset not loaded`);
+    if (spec.id === 'stinger') {
+      const maps = new Set();
+      root.traverse(part => { if (part.material?.map?.name?.startsWith('stinger/')) maps.add(part.material.map.name); });
+      if (maps.size !== 3) throw new Error('Stinger ImageGen textures not loaded');
+    }
+    gun.flash.grp.visible = false;
+    // The game's rest pose: covers and gates stay present; loose reload rounds stay hidden.
+    for (const name of ['hand_l', 'hand_r']) { const hand = root.getObjectByName(name); if (hand) hand.visible = false; }
+    // The pick is carried tilted; its icon shows the classic 45-degree inventory item.
+    if (gun.body.userData.pickaxe) {
+      root.rotation.x = -(await import('/js/guns/models/iron-pickaxe.js')).PICKAXE_TILT;
+      // Pixel art: show the authored colours with hard pixel edges, no studio light.
+      flat = true;
+      root.traverse(part => { if (part.isMesh) part.material = new T.MeshBasicMaterial({ color: part.material.color, toneMapped: false }); });
+    }
+    release = () => disposeGunModels([gun], cache);
+  } else if (spec.kind === 'deployable') {
+    // The models the world draws, in the WEST (olive) scheme.
+    if (spec.id === 'mortar') {
+      const model = (await import('/js/vehicles/models/mortar.js')).makeMortarModel({ team: 'alpha' });
+      model.gun.rotation.x = 0.85; // a 49 degree lay: the wider silhouette reads in small slots
+      model.animate(0); // sets the elevating screw to it
+      root = model.group;
+    } else if (spec.id === 'fpv') {
+      const model = (await import('/js/vehicles/models/fpv.js')).makeFpvModel({ team: 'alpha' });
+      model.animate(0); // shows the prop blur discs, as in flight
+      root = model.group;
+    } else {
+      root = (await import('/js/engine/supply-crate-view.js')).buildSupplyCrateModel(spec.id);
+    }
+  } else {
+    const { ProjectileFX } = await import('/js/weapons/projectiles.js');
+    const fx = new ProjectileFX(new T.Scene());
+    root = fx._buildVisual(spec.id).group;
+    // The throwables with a Blender body must not silently fall back to their stand-ins.
+    if (spec.authored && !root.userData.authoredMaterials) throw new Error(`${spec.id}: authored grenade model not loaded`);
+    // The prop's flame is a plain cone; the icon paints a flame on the same wick instead.
+    const flame = root.userData.flame;
+    if (flame) {
+      flame.visible = false;
+      root.rotation.z = -0.42;
+      root.updateMatrixWorld(true);
+      flameAnchor = root.localToWorld(flame.position.clone());
+    }
+    // In-world glow shells and HDR cores (tuned for bloom) flatten a still image.
+    root.traverse(part => {
+      if (!part.isMesh) return;
+      for (const material of [].concat(part.material)) {
+        // The pulse's shock shell only; the Molotov's glass is transparent too and stays.
+        if (material.transparent && spec.id === 'pulse') part.visible = false;
+        else if (material.emissiveIntensity > 0.8) material.emissiveIntensity = 0.55;
+      }
+    });
+    release = () => fx.dispose();
+  }
+  scene.add(root);
+  root.updateMatrixWorld(true);
+
+  // Camera basis: weapons are strict side profiles, items are three-quarter views.
+  const toCamera = spec.kind === 'weapon' ? new T.Vector3(spec.left ? -1 : 1, 0, 0)
+    : new T.Vector3(Math.sin(spec.view[0]) * Math.cos(spec.view[1]), Math.sin(spec.view[1]),
+      Math.cos(spec.view[0]) * Math.cos(spec.view[1]));
+  const right = new T.Vector3(0, 1, 0).cross(toCamera).normalize();
+  const up = toCamera.clone().cross(right).normalize();
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  const point = new T.Vector3();
+  const include = (world) => {
+    [right, up, toCamera].forEach((axis, i) => {
+      const value = world.dot(axis);
+      min[i] = Math.min(min[i], value);
+      max[i] = Math.max(max[i], value);
+    });
+  };
+  root.traverseVisible(object => {
+    // Glow shells do not count for the framing; a deployable's prop discs do.
+    if (!object.isMesh || (spec.kind !== 'deployable'
+      && [].concat(object.material).every(m => m.transparent || m.isShaderMaterial))) return;
+    const position = object.geometry.attributes.position;
+    for (let i = 0; i < position.count; i++) include(point.fromBufferAttribute(position, i).applyMatrix4(object.matrixWorld));
+  });
+  if (flameAnchor) include(flameAnchor.clone().add(new T.Vector3(0, 0.15, 0)));
+  const mid = [0, 1, 2].map(i => (min[i] + max[i]) / 2);
+  const center = new T.Vector3().addScaledVector(right, mid[0]).addScaledVector(up, mid[1]).addScaledVector(toCamera, mid[2]);
+  const spanX = max[0] - min[0], spanY = max[1] - min[1], aspect = spec.width / spec.height;
+  // Weapons keep the framing the per-weapon CSS optical scales were tuned for;
+  // deployables share it, as they sit in the same slots.
+  const half = spec.kind === 'throwable' ? Math.max(spanY, spanX) * 0.535 : Math.max(spanY, spanX / aspect) * 0.54;
+  const camera = new T.OrthographicCamera(-half * aspect, half * aspect, half, -half, 0.01, 40);
+  camera.up.copy(up);
+  camera.position.copy(center).addScaledVector(toCamera, 12);
+  camera.lookAt(center);
+
+  const light = (color, intensity, x, y, z) => {
+    const lamp = new T.DirectionalLight(color, intensity);
+    // Offsets in camera space, so every view is lit from the same screen directions.
+    lamp.position.copy(center).addScaledVector(right, x).addScaledVector(up, y).addScaledVector(toCamera, z);
+    lamp.target.position.copy(center);
+    scene.add(lamp, lamp.target);
+  };
+  scene.add(new T.HemisphereLight(0xe8f1ff, 0x6b5440, 1.5));
+  light(0xffe8c8, 3.4, -2, 4, 3);       // warm key, upper left
+  light(0xa9d2ff, 4.5, 2, 3, -2.5);     // cool rim from behind
+  light(0xfff4e4, 0.8, 3, -1.5, 2);     // low fill
+  renderer.render(scene, camera);
+
+  const big = document.createElement('canvas');
+  big.width = width; big.height = height;
+  const context = big.getContext('2d', { willReadFrequently: true });
+  if (spec.kind === 'weapon' && spec.left) { context.translate(width, 0); context.scale(-1, 1); }
+  context.drawImage(renderer.domElement, 0, 0);
+  context.setTransform(1, 0, 0, 1, 0, 0);
+
+  // Grade: lift the shadows, then light the silhouette edge (strongest along the top).
+  const image = context.getImageData(0, 0, width, height), data = image.data;
+  const alpha = new Uint8Array(width * height);
+  for (let i = 0; i < alpha.length; i++) alpha[i] = data[i * 4 + 3];
+  const open = (x, y) => x < 0 || y < 0 || x >= width || y >= height || alpha[y * width + x] < 96;
+  const reach = Math.round(spec.width / 100) * SS;
+  const lift = new Uint8ClampedArray(256);
+  for (let v = 0; v < 256; v++) lift[v] = 255 * (v / 255) ** 0.84;
+  for (let y = 0; y < height && !flat; y++) for (let x = 0; x < width; x++) {
+    const i = y * width + x;
+    if (!alpha[i]) continue;
+    let top = 0, around = 0;
+    for (let d = 1; d <= reach; d++) {
+      const weight = 1 - (d - 1) / reach;
+      if (!top && (open(x, y - d) || open(x - d, y - d))) top = weight;
+      if (!around && (open(x - d, y) || open(x + d, y) || open(x, y + d))) around = weight;
+      if (top && around) break;
+    }
+    const edge = Math.min(0.72, top * 0.72 + around * 0.34);
+    [214, 230, 246].forEach((tone, c) => {
+      const lit = lift[data[i * 4 + c]];
+      data[i * 4 + c] = lit + (Math.max(lit, tone) - lit) * edge;
+    });
+  }
+  context.putImageData(image, 0, 0);
+
+  if (flameAnchor) {
+    const at = flameAnchor.clone().add(new T.Vector3(0, -0.04, 0)).project(camera);
+    const x = (at.x + 1) / 2 * width, y = (1 - at.y) / 2 * height;
+    const size = 0.19 / (half * 2) * height;
+    // Layered teardrops, deep orange outside to white-hot at the wick.
+    const tongue = (scale, lean, from, to) => {
+      const h = size * scale, w = h * 0.34;
+      const paint = context.createLinearGradient(x, y, x + lean * h, y - h);
+      paint.addColorStop(0, from); paint.addColorStop(1, to);
+      context.fillStyle = paint;
+      context.beginPath();
+      context.moveTo(x + lean * h, y - h);
+      context.bezierCurveTo(x + w * 0.25, y - h * 0.6, x + w * 1.25, y - h * 0.34, x + w * 0.6, y - h * 0.04);
+      context.quadraticCurveTo(x, y + h * 0.12, x - w * 0.6, y - h * 0.04);
+      context.bezierCurveTo(x - w * 1.2, y - h * 0.36, x - w * 0.1, y - h * 0.52, x + lean * h, y - h);
+      context.fill();
+    };
+    context.shadowColor = 'rgba(255,130,20,0.85)';
+    context.shadowBlur = size * 0.2;
+    tongue(1, 0.16, 'rgba(255,122,18,0.98)', 'rgba(214,44,8,0.15)');
+    context.shadowBlur = 0;
+    tongue(0.68, 0.08, 'rgba(255,196,52,1)', 'rgba(255,128,20,0.55)');
+    tongue(0.38, 0.02, 'rgba(255,250,222,1)', 'rgba(255,214,90,0.8)');
+  }
+
+  const output = document.createElement('canvas');
+  output.width = spec.width; output.height = spec.height;
+  const target = output.getContext('2d');
+  target.imageSmoothingQuality = 'high';
+  target.drawImage(big, 0, 0, spec.width, spec.height);
+  const png = output.toDataURL('image/png').split(',')[1];
+  const triangles = renderer.info.render.triangles;
+  environment.dispose(); pmrem.dispose(); release(); renderer.dispose(); renderer.forceContextLoss();
+  return { png, triangles };
+}
+
+/** Render `ids` in one browser session; `write(spec, png, triangles)` receives each icon. */
+export async function renderHudIcons(ids, write) {
+  const specs = ids.map(iconSpec);
+  const server = startServer({ entry: 'tools/capture-server.mjs' });
+  let browser;
+  try {
+    browser = await launchCdpSession(`http://127.0.0.1:${await server.port}/weapon-capture.html?weapon=rifle&state=held`);
+    await browser.page.waitFor(`document.documentElement.dataset.captureReady === 'true'`, { timeoutMs: 20000 });
+    for (const spec of specs) {
+      const data = await browser.page.evaluate(`(${studio.toString()})(${JSON.stringify(spec)})`);
+      if (browser.page.errors.length) throw new Error(`${spec.id}: ${browser.page.errors.join('\n')}`);
+      await write(spec, Buffer.from(data.png, 'base64'), data.triangles);
+    }
+  } finally { await browser?.close(); await stopServer(server); }
 }
 
 async function main() {
-  const options = parseArgs(process.argv.slice(2));
-  const weapons = options.all ? WEAPON_IDS.slice() : [options.weapon];
-  await mkdir(options.outDir, { recursive: true });
-  for (const weapon of weapons) {
-    const asset = BLENDER_HUD_ASSETS[weapon];
-    const { png, triangles } = asset || weapon === 'stinger'
-      ? await renderBlenderHud({ asset, weapon, width: options.width, height: options.height,
-        side: HUD_SIDE[weapon] })
-      : renderHudIcon(weapon, options);
-    const output = path.join(options.outDir, `${weapon}.png`);
-    await writeFile(output, png);
-    console.log(`hud icon: ${weapon} -> ${path.relative(PROJECT_ROOT, output)} (${triangles} triangles, ${png.length} bytes)`);
+  const argv = process.argv.slice(2);
+  const options = { ids: [], outDir: null };
+  for (let index = 0; index < argv.length; index++) {
+    const arg = argv[index];
+    if (arg === '--all') options.ids.push(...HUD_ICON_IDS);
+    else if (arg === '--weapon' && argv[index + 1]) options.ids.push(argv[++index]);
+    else if (arg === '--out-dir' && argv[index + 1]) options.outDir = path.resolve(argv[++index]);
+    else throw new Error(`unknown argument: ${arg}`);
   }
+  if (!options.ids.length) throw new Error('pass --weapon <id> or --all');
+  await renderHudIcons(options.ids, async (spec, png, triangles) => {
+    const output = options.outDir ? path.join(options.outDir, path.basename(spec.file))
+      : path.join(PROJECT_ROOT, 'public', 'assets', spec.file);
+    await mkdir(path.dirname(output), { recursive: true });
+    await writeFile(output, png);
+    console.log(`hud icon: ${spec.id} -> ${path.relative(PROJECT_ROOT, output)} (${triangles} triangles, ${png.length} bytes)`);
+  });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

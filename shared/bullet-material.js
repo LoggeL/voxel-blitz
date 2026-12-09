@@ -36,6 +36,8 @@ export function bulletMaterialImpact({ type, power, damage, hp, incidence = 1, t
 
 /** Absolute ray distance to the far face, including oblique paths and corner hits. */
 export function voxelExitDistance(origin, direction, hit) {
+  // A shaped cell's hit already knows where its solid run ends.
+  if (Number.isFinite(hit.exit)) return Math.max(hit.t, hit.exit);
   let exit = Infinity;
   for (const [index, axis] of ['x', 'y', 'z'].entries()) {
     const d = direction[axis];

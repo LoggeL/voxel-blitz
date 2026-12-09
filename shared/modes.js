@@ -91,6 +91,10 @@ export const MODE_RULES = Object.freeze({
     liveMs: 90000,
     roundsPerHalf: 6,
     roundWins: 7,
+    // Result screen between rounds: continues on its own after roundResultMs; a passed
+    // CONTINUE vote skips the rest, at the earliest roundResultMinMs after the round ended.
+    roundResultMs: 6000,
+    roundResultMinMs: 1500,
     pickupRadius: 1.4,
     plantMs: 3000,
     defuseRadius: 2,

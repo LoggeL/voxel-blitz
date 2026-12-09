@@ -13,6 +13,10 @@
  * owner, dropping, landsAt, landedUntil, legYaw, dash (pips), dashT, shield,
  * doomed, doomedBy, doomPool, embarkUntil, disembarkUntil, riderId,
  * batteryOut, dashRequest, tfMove (§5.5), tfAbility.
+ *
+ * Shaped cells (shared/world/voxel-shapes.js): the hull walks, drops and rams on
+ * whole cells, like vehicles. Sight rays and the pilots getting off, pushed
+ * aside or ejected read the sub-voxels.
  */
 import { TITAN_RULES, placeWalker, stepTitanWalk, titanFrame, createTitanMove } from '../../shared/vehicle-handling/titan.js';
 import { TITAN_PHASE, TITAN_ABILITY_BITS, encodeTitanRow, isTitanType } from '../../shared/titan-contract.js';
@@ -24,6 +28,7 @@ import { PHYSICS } from '../../shared/player-movement.js';
 import { isSolidBlock } from '../../shared/worlddata.js';
 import { FLUID_BLOCKS, MC_LAVA } from '../../shared/world/blocks.js';
 import { raycastVoxels } from '../../shared/raycast.js';
+import { boxHitsShape, withShapes } from '../../shared/world/voxel-shapes.js';
 import { evHit } from '../protocol/events.js';
 import { fwdFromYawPitch, markLaunched, aimAngles } from './player.js';
 import { applyTitanDamage } from './titanfall/titan-damage.js';
@@ -42,6 +47,21 @@ const idOf = player => player?.id == null ? null : String(player.id);
 export const TITAN_WRECK_SECONDS = 12;
 const WAY_OUT_STEPS = Object.freeze([2, 4, 6, 8, 10]);   // m a landed hull must walk out on a heading
 const WAY_OUT_HEADINGS = 16;
+/**
+ * What the titanfall call ray stops on: solid and fluid voxels, as sight sees them
+ * (it passes the open parts of shaped cells). Bots aim their call with the same one.
+ */
+export function titanCallSolid(world) {
+  return withShapes((x, y, z) => { const b = world.getBlock(x, y, z); return isSolidBlock(b) || FLUID_BLOCKS.has(b); }, world);
+}
+/** Local height of the lowest part of `shape` over x0..x1, z0..z1 that starts at or above `from`; Infinity without one. */
+function undersideOver(shape, x0, z0, x1, z1, from) {
+  const { res } = shape;
+  for (let k = Math.max(0, Math.ceil(from * res - 1e-6)); k < res; k++) {
+    if (boxHitsShape(shape, x0, k / res, z0, x1, (k + 1) / res, z1)) return k / res;
+  }
+  return Infinity;
+}
 /** FNV-1a of a string: the auto-titan's deterministic aim-noise seed. */
 const hashSeed = text => { let h = 2166136261; for (const ch of String(text)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return h || 1; };
 /** Hull-local leg box indices in TITAN_DEFS_INPUT.hullBoxes (left, right). */
@@ -77,6 +97,7 @@ export class TitanSystem {
     this.world = {
       solidAt: (x, y, z) => vehicles.solid(x, y, z),
       fluidAt: (x, y, z) => FLUID_BLOCKS.has(engine.world.getBlock(x, y, z)),
+      groundField: () => vehicles.groundView(),
       bounds: null, ceiling: Infinity,
       get revision() { return engine.blockRevision ?? 0; },
     };
@@ -129,8 +150,7 @@ export class TitanSystem {
     const dir = fwdFromYawPitch(yaw, pitch), world = this.engine.world;
     const ox = finite(p.eyeX, p.x), oy = finite(p.eyeY, p.y + 1.62), oz = finite(p.eyeZ, p.z);
     const block = (x, y, z) => world.getBlock(x, y, z);
-    const hit = raycastVoxels((x, y, z) => { const b = block(x, y, z); return isSolidBlock(b) || FLUID_BLOCKS.has(b); },
-      ox, oy, oz, dir.x, dir.y, dir.z, rules.range);
+    const hit = raycastVoxels(titanCallSolid(world), ox, oy, oz, dir.x, dir.y, dir.z, rules.range);
     if (!hit || hit.y < 0) return refuse('range');
     if (FLUID_BLOCKS.has(block(hit.x, hit.y, hit.z))) return refuse('fluid');
     const x = ox + dir.x * hit.t, z = oz + dir.z * hit.t;
@@ -256,8 +276,10 @@ export class TitanSystem {
     for (let k = 0; k < 8; k++) {
       const angle = base + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 4;
       const x = v.x + Math.cos(angle) * reach, z = v.z + Math.sin(angle) * reach;
-      const y = this.vehicles.ground(x, z, body.y + 0.5, 2, 4);
-      if (y == null || !this.vehicles.bodyClear(x, y, z)) continue;
+      const top = this.vehicles.ground(x, z, body.y + 0.5, 2, 4);
+      if (top == null) continue;
+      const y = this.vehicles.footing(x, top, z);
+      if (!this.vehicles.bodyClear(x, y, z)) continue;
       Object.assign(body, { x, y, z, vx: 0, vz: 0, vault: null, slide: null });
       return true;
     }
@@ -356,8 +378,10 @@ export class TitanSystem {
         if (this.vehicles.bodyClear(v.x, top, v.z)) { spot = { x: v.x, y: top, z: v.z, ghost: true }; break; }
         continue;
       }
-      const point = vehicleLocalPoint(flat, 0, 0, lz), y = this.vehicles.ground(point[0], point[2], v.y + 0.5, 1.5, 3);
-      if (y != null && free(point[0], y, point[2])) { spot = { x: point[0], y, z: point[2] }; break; }
+      const point = vehicleLocalPoint(flat, 0, 0, lz), top = this.vehicles.ground(point[0], point[2], v.y + 0.5, 1.5, 3);
+      if (top == null) continue;
+      const y = this.vehicles.footing(point[0], top, point[2]);
+      if (free(point[0], y, point[2])) { spot = { x: point[0], y, z: point[2] }; break; }
     }
     spot ??= { ...this.vehicles.exitSpot(p, v, seat, false) };
     this.vehicles.release(p);
@@ -397,16 +421,23 @@ export class TitanSystem {
 
   /**
    * Highest feet height a pilot body rising straight up from (x, y, z) reaches
-   * before its head meets a solid voxel (Infinity when none below the map top `sy`).
+   * before its head meets solid matter (Infinity when none below the map top `sy`).
    */
   headroom(x, y, z, sy) {
     const world = this.engine.world, half = PHYSICS.halfW, height = PHYSICS.height;
-    for (let by = Math.floor(y + height - 0.05) + 1; by < sy; by++) {
+    const head = y + height - 0.05, headCell = Math.floor(head);
+    // The cell holding the head counts only for a shaped part hanging over it.
+    for (let by = headCell; by < sy; by++) {
+      let under = Infinity;
       for (let bx = Math.floor(x - half); bx <= Math.floor(x + half); bx++) {
         for (let bz = Math.floor(z - half); bz <= Math.floor(z + half); bz++) {
-          if (isSolidBlock(world.getBlock(bx, by, bz))) return Math.max(y, by - height);
+          if (!isSolidBlock(world.getBlock(bx, by, bz))) continue;
+          const shape = world.shapeAt?.(bx, by, bz);
+          if (shape) under = Math.min(under, by + undersideOver(shape, x - half - bx, z - half - bz, x + half - bx, z + half - bz, head - by));
+          else if (by > headCell) under = by;
         }
       }
+      if (under < Infinity) return Math.max(y, under - height);
     }
     return Infinity;
   }
@@ -618,7 +649,7 @@ export class TitanSystem {
     const consider = (key, point, weight = 1) => {
       const dx = point[0] - eye[0], dy = point[1] - eye[1], dz = point[2] - eye[2], d = Math.hypot(dx, dy, dz);
       if (!(d * weight < bestD) || d < 1e-6) return;
-      if (raycastVoxels((x, y, z) => this.vehicles.solid(x, y, z, true), ...eye, dx / d, dy / d, dz / d, d - 0.3)) return;
+      if (raycastVoxels(this.vehicles.airBodySolidAt, ...eye, dx / d, dy / d, dz / d, d - 0.3)) return;
       best = key; bestD = d * weight;
     };
     // Attrition minions (WP8): fair game, after pilots and titans at a similar range.
@@ -752,7 +783,9 @@ export class TitanSystem {
     const attacker = this.vehicles.seatOccupant(v, 'driver') ?? this.attackerFor(v);
     const damage = dps * dt;
     const lethal = typeof rider.takeDamage === 'function' && rider.takeDamage(damage, false, attacker, 'electricSmoke');
-    this.engine.tickEvents?.push(evHit(attacker?.id ?? '', rider.id, damage, false, [rider.x, rider.y + 0.8, rider.z], rider.lastDamage));
+    // The smoke is all around the rider: no direction (an auto-titan's owner stands elsewhere).
+    this.engine.tickEvents?.push(Object.assign(evHit(attacker?.id ?? '', rider.id, damage, false, [rider.x, rider.y + 0.8, rider.z], rider.lastDamage),
+      { from: null }));
     if (lethal) { this.engine.killPlayer?.(rider, attacker, 'electricSmoke', false); return 1; }
     return 0;
   }

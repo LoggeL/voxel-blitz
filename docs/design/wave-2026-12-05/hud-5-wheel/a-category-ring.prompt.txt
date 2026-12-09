@@ -1,0 +1,16 @@
+Use case: ui-mockup. Asset type: in-game HUD design reference for a blocky voxel-style first-person shooter that runs in the browser. Task: redesign its weapon selection wheel.
+Background: first-person view inside a sunny voxel arena (gray stone, rust metal, olive scrub, blue sky), heavily dimmed and slightly blurred behind the overlay.
+Existing UI identity to match exactly: charcoal translucent panels (rgb 11,14,18 at about 80 percent), thin 1px steel-gray borders, warm amber accent #ffcf5c for hovered and equipped state, condensed bold uppercase sans-serif labels with wide letter spacing, monospace ammo numbers, no other accent colours, practical flat HTML/CSS look, no logos, no watermark, no title text on the board.
+Problem with the current design: one circle with 17 tiny equal slots; icons are small and dark, ammo numbers are hidden underneath neighbouring slots, nothing can be told apart at a glance.
+Content, 17 fictional game-prop weapons in 8 categories, with magazine / reserve ammo:
+RIFLES: VK-77 RAPTOR 30/6, SP-2 DOPPLER 30/5.
+CLOSE: HORNET SMG 36/6 (currently equipped), M-DOCK 12 7/42.
+PRECISION: LONGSHOT MK-II 5/6, CL-9 VOLTLANCE 1/5.
+HEAVY: BASTION LMG 60/4, M-6 FURNACE 300/4, F-4 FIRESTORM 160/5.
+LAUNCHERS: RX-8 HAVOC 1/5, GL-3 SKIPJACK 3/2, GV-4 RIPTIDE 2 DISCS.
+SPECIAL: LN-03 LONGARC 8/6, SB-1 SUDSBLASTER 12/4, SL-2 SELVEDGE 8/6.
+SIDEARM: IRONCLAD .44 6/8.
+MELEE: IRON PICK (infinity symbol).
+Requirements: weapon icons are bright, clearly lit side-view voxel gun silhouettes, large enough to tell apart; every ammo figure is fully readable, a large magazine number with a smaller reserve number, and nothing ever overlaps another item.
+The board shows a large DESKTOP 16:10 screen, plus a small PHONE PORTRAIT inset in the lower-right corner showing the same overlay adapted for touch (bigger hit areas, no keyboard hints). All text crisp and legible.
+Layout variant A, "Category ring with fan-out": a large centered donut ring about 80 percent of screen height, split into 8 big equal segments with thin gaps, one per category. Each segment shows a small category caption, the category's selected weapon with a big icon, its name and ammo, and tiny dots showing how many weapons the category holds. The HEAVY segment is hovered: it fills with translucent amber, its outer edge glows amber, and a short fan of three cards opens just outside that segment listing BASTION LMG, M-6 FURNACE and F-4 FIRESTORM each with icon and ammo, the chosen one outlined amber. The center hub shows the chosen weapon large with name, big ammo and the line SCROLL FOR NEXT IN GROUP / RELEASE TO EQUIP.

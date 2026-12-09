@@ -52,9 +52,21 @@ try {
   assert.equal(presentation.respawnText, 'RESPAWN IN 3.0s');
   // TTT never sends a respawn time (respawnAt is Infinity server-side).
   const tttSelf = { ...self, respawnAt: undefined };
-  for (const [phase, text] of [['live', 'RESPAWN NEXT ROUND'], ['post', 'ROUND OVER']]) {
+  for (const [phase, text] of [['prep', 'ROUND STARTING'], ['live', 'RESPAWN NEXT ROUND'], ['post', 'ROUND OVER']]) {
     spectator.sync({ self: tttSelf, players: [tttSelf, ally, other], match: { mode: 'ttt', phase }, serverNow: 1000 });
     assert.equal(presentation.respawnText, text, `TTT ${phase} spectator text`);
+  }
+  // Bastion follows the match's return clock (not the row's kill-cam-padded respawnAt).
+  for (const [returnAt, bastion, text] of [[2200, undefined, 'EMERGENCY RETURN IN 2s'],
+    [null, undefined, 'RETURN AT NEXT SUPPLY'], [2200, { waiting: true }, 'JOINING AT NEXT BREAK']]) {
+    spectator.sync({ self: { ...self, bastion }, players: [self, ally], serverNow: 1000,
+      match: { mode: 'bastion', phase: 'live', bastion: { returnAt } } });
+    assert.equal(presentation.respawnText, text, 'Bastion spectator text');
+  }
+  // The solo return has nobody to follow: the card drops its "no living players" lines.
+  for (const [players, returnAt, solo] of [[[self], 2200, true], [[self, ally], 2200, false], [[self], null, false]]) {
+    spectator.sync({ self, players, serverNow: 1000, match: { mode: 'bastion', phase: 'live', bastion: { returnAt } } });
+    assert.equal(presentation.soloReturn, solo, 'solo return card');
   }
   sync();
   spectator.update(presented, 1 / 60);
@@ -183,6 +195,20 @@ try {
   assert.deepEqual(input.consumeDelta(), { dx: 0, dy: 0, mouseDx: 0, mouseDy: 0 }, 'respawn clears spectator look');
   sync([ally], { ...self, state: 'alive' });
   assert.equal(spectator.update(null, 1 / 60), false, 'respawn releases camera ownership');
+  // Walled in: a new target is framed from an open side, and a blocked orbit looks over it
+  // instead of from inside it (the lens used to end up in the killer's head).
+  let block = direction => (direction.z > 0.5 ? { t: 0.4 } : null);
+  const boxed = new SpectatorCamera({ camera, now: () => 1000, raycast: (_, direction) => block(direction) });
+  const lone = { ...ally, id: 'lone', yaw: 0 };
+  boxed.sync({ self, players: [self, lone], match: { mode: 'fun', phase: 'live' }, serverNow: 1000 });
+  boxed.update(null, 1 / 60);
+  near(camera.position.distanceTo(focus(lone)), 4.6, 'a wall behind the target seeds an open side view');
+  block = direction => (direction.y < 0.6 ? { t: 0.4 } : null);
+  boxed.update(null, 1 / 60);
+  boxed.update(null, 1);
+  assert.ok(camera.position.distanceTo(focus(lone)) > 1.5 && camera.position.y > lone.y + 2.5,
+    'a closed-in orbit lifts over the target');
+  boxed.dispose();
   console.log('Spectator contracts passed: mouse/pad/touch orbit, pad scoreboard, target changes, walls, no-target fallback, input isolation, pause/resume and respawn.');
 } finally {
   spectator.dispose();

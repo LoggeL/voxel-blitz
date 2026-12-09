@@ -1,13 +1,19 @@
-import { MODE_IDS, GUN_GAME_WEAPON_ORDER } from '../../shared/modes.js';
+import { existsSync } from 'node:fs';
+import { MODE_IDS, GUN_GAME_WEAPON_ORDER, WEAPON_PRICES } from '../../shared/modes.js';
 import { GRENADE_TYPE_IDS } from '../../shared/grenade-rules.js';
 import { makeSnapshot } from '../../server/protocol/snapshot.js';
-import { WEAPONS } from '../../shared/combatmath.js';
+import { WEAPONS, WEAPON_IDS } from '../../shared/combatmath.js';
 import { combatDamage } from '../../shared/combat-balance.js';
 import { ROCKET_RULES } from '../../shared/rocket-rules.js';
-import { glaiveDiscSlots } from '../../public/js/ui/hud-support.js';
+import { DEPLOYABLE_ART, GRENADE_HUD_ICONS, glaiveDiscSlots, WEAPON_NAMES, weaponImagePath } from '../../public/js/ui/hud-support.js';
+import { HUD_ICON_IDS, iconSpec } from '../render-hud-icon.mjs';
 import { grenadePouchSlotFromVector } from '../../public/js/ui/grenade-pouch.js';
 
 export async function runHudContracts(ok, installGlobals) {
+  const rendered = new Set(HUD_ICON_IDS.map(id => `./assets/${iconSpec(id).file}`));
+  ok([...WEAPON_IDS.map(weaponImagePath), ...Object.values(GRENADE_HUD_ICONS), ...Object.values(DEPLOYABLE_ART)]
+    .every(path => rendered.has(path) && existsSync(new URL(`../../public/${path.slice(2)}`, import.meta.url))),
+  'every weapon, throwable and deployable icon is a render of its live model (npm run weapons:icons)');
   // HUD: just enough DOM to execute the shipped settings and scope paths.
   {
     class FakeEventTarget {
@@ -714,7 +720,7 @@ export async function runHudContracts(ok, installGlobals) {
 
       hud.setPainImpulse({ intensity: 0.8, angleDeg: 90 });
       const hitFlash = document.getElementById('hitflash');
-      const flashShown = Number(hitFlash.style.opacity) === 0.8
+      const flashShown = Number(hitFlash.querySelector('.vb-pain-edge').style.opacity) === 0.8
         && hitFlash.style.getPropertyValue('--pain-x') === '98.00%';
       hud.spawnDamage(25, 100, 100, true, false, 'target');
       hud.spawnDamage(15, 100, 100, true, true, 'target');
@@ -896,7 +902,7 @@ export async function runHudContracts(ok, installGlobals) {
         && card.querySelector('.vb-grenade-flash').textContent === 'NEXT · M-18 SMOKE'
         && document.getElementById('grenade-readied').classList.contains('is-visible')
         && document.getElementById('grenade-readied').textContent.includes('→ M-18 SMOKE')
-        && document.getElementById('grenade-readied').querySelector('img').src === './assets/grenades/hud/smoke.svg',
+        && document.getElementById('grenade-readied').querySelector('img').src === './assets/grenades/hud/smoke.png',
       'the card dims for an empty pouch, shakes on a denied press, and flashes NEXT plus the readied tag on auto-advance');
       hud.setState({ grenades: [0, 1, 0, 0, 1], grenadeReady: 1, grenadeType: 1, grenadePinBackAt: 1, grenadePinBackReason: 'noWall' });
       const noWallNote = document.getElementById('grenade-readied').textContent.includes('NO WALL')
@@ -1237,6 +1243,13 @@ export async function runHudContracts(ok, installGlobals) {
       }));
       ok(purchases.at(-1) === 'shotgun',
         'buy dialog maps weapon digits to guarded purchase requests');
+      buyKeyTarget.dispatchEvent(event('keydown', { key: '9', code: 'Digit9', repeat: false }));
+      ok(purchases.at(-1) === 'shotgun'
+        && document.querySelector('.vb-buy-insp-name').textContent === WEAPON_NAMES.sniper
+        && document.getElementById('buy-inspector-status').textContent === `NEED $${(WEAPON_PRICES.sniper - 2000).toLocaleString()} MORE`
+        && document.getElementById('buy-card-shotgun').querySelector('.vb-buy-dmg-val').textContent
+          === `DMG ${cardDamage(WEAPONS.shotgun.damage[0])}×${WEAPONS.shotgun.pellets}`,
+      'armory inspector explains a refused digit buy; tiles carry the rules damage');
       const buyB = event('keydown', { key: 'b', code: 'KeyB', repeat: false });
       buyKeyTarget.dispatchEvent(buyB);
       ok(hud.isBuyMenuOpen()
@@ -1257,6 +1270,34 @@ export async function runHudContracts(ok, installGlobals) {
       });
       ok(!hud.isBuyMenuOpen(),
         'buy dialog refuses to stay open outside the authoritative prep phase');
+
+      // Touch: a row only selects; the confirm button orders once, even when double-tapped.
+      document.documentElement.classList.add('vb-touch-mode');
+      hud.setBuyMenuState({ open: true, phase: 'prep', credits: 2000, owned: ['revolver'] });
+      const confirmButton = document.getElementById('buy-confirm');
+      const ordered = purchases.length;
+      const armedAtOpen = !confirmButton.disabled;
+      confirmButton.click();
+      document.getElementById('buy-btn-sniper').click();
+      const refused = confirmButton.disabled;
+      document.getElementById('buy-btn-smg').click();
+      const rowsOnlySelect = purchases.length === ordered && !confirmButton.disabled;
+      confirmButton.click();
+      confirmButton.click();
+      const oncePerDoubleTap = purchases.length === ordered + 1 && purchases.at(-1) === 'smg' && confirmButton.disabled;
+      // The server charges a repeat order in full: a late second tap must find the button disarmed.
+      hud.setBuyMenuState({ credits: 5000, owned: ['revolver', 'smg'] });
+      await new Promise((resolve) => setTimeout(resolve, 950));
+      const disarmed = confirmButton.disabled;
+      confirmButton.click();
+      const lateTapSpentNothing = purchases.length === ordered + 1;
+      document.getElementById('buy-btn-smg').click();
+      confirmButton.click();
+      ok(!armedAtOpen && refused && rowsOnlySelect && oncePerDoubleTap && disarmed && lateTapSpentNothing
+        && purchases.length === ordered + 2,
+      'touch armory rows only select; one order per row tap, none from a double or late second tap');
+      hud.toggleBuyMenu(false);
+      document.documentElement.classList.remove('vb-touch-mode');
 
       await new Promise((resolve) => setTimeout(resolve, 0));
 

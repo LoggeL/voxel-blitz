@@ -5,12 +5,12 @@
  * overlay fed by the session WeaponWheelController with each kit's
  * authoritative owned list and issued ammo (the Support's MORTAR segment too), at desktop 1440x900, phone
  * portrait 390x844 and phone landscape 844x390 (touch). A TDM case renders the
- * unchanged full wheel for comparison. No live match, no audio.
+ * eight-category wheel of the free roster for comparison. No live match, no audio.
  *
  *   node tools/conquest-weapon-wheel-capture.mjs [--out <dir>] [--sizes desktop,portrait,landscape]
  *
  * Fails (exit 1) on browser errors, on a wheel slot outside the viewport, or
- * when two Conquest wheel slots overlap.
+ * when two wheel segments overlap.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { launchCdpSession } from './lib/cdp-session.mjs';
 import { startServer, stopServer } from './lib/server-process.mjs';
 import { CAPTURE_SIZES } from './conquest-hud-capture.mjs';
+import { WHEEL_SEGMENT_LIMIT } from '../public/js/ui/weapon-wheel.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const arg = (name, fallback = null) => {
@@ -42,7 +43,7 @@ const EXPECTED = Object.freeze({
   'engineer-at': [['PRIMARY', '1'], ['GADGET · AT', '3'], ['SIDEARM', '2'], ['MELEE', '4']],
   'engineer-aa': [['PRIMARY', '1'], ['GADGET · AA', '3'], ['SIDEARM', '2'], ['MELEE', '4']],
   assault: [['PRIMARY', '1'], ['SIDEARM', '2'], ['MELEE', '4']],
-  'support-minigun': [['PRIMARY', '1'], ['SIDEARM', '2'], ['MELEE', '4']],
+  'support-minigun': [['PRIMARY', '1'], ['GADGET · AMMO', '3'], ['SIDEARM', '2'], ['MELEE', '4']],
   'support-mortar': [['PRIMARY', '1'], ['GADGET · MORTAR', '3'], ['SIDEARM', '2'], ['MELEE', '4']],
 });
 /** What a flick to each segment equips with the melee drawn (melee itself is already current). */
@@ -50,7 +51,7 @@ const FLICK = Object.freeze({
   'engineer-at': ['smg', 'rocket', 'revolver', null],
   'engineer-aa': ['shotgun', 'stinger', 'revolver', null],
   assault: ['rifle', 'revolver', null],
-  'support-minigun': ['minigun', 'revolver', null],
+  'support-minigun': ['minigun', 'ammocrate', 'revolver', null],
   // The MORTAR segment places the mortar (onDeployable) instead of drawing a weapon.
   'support-mortar': ['lmg', 'mortar', 'revolver', null],
 });
@@ -86,16 +87,14 @@ try {
         if (got !== want) problems.push(`segments ${got} != ${want}`);
         if (info.dom.some(d => d.locked)) problems.push('locked segment shown');
         if (info.dom.filter(d => d.current).length !== 1) problems.push('exactly one equipped segment expected');
-      } else if (info.kit || info.count !== 15) problems.push('full wheel changed outside Conquest');
+      } else if (info.kit || info.count !== WHEEL_SEGMENT_LIMIT) problems.push('category wheel expected outside Conquest');
       for (const [i, s] of slots.entries()) {
         if (s.left < -0.5 || s.top < -0.5 || s.right > size.width + 0.5 || s.bottom > size.height + 0.5) problems.push(`slot ${i} outside viewport`);
       }
-      if (item.mode !== 'tdm') {
-        for (let i = 0; i < slots.length; i++) {
-          for (let j = i + 1; j < slots.length; j++) {
-            const a = slots[i], b = slots[j];
-            if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) problems.push(`slots ${i} × ${j} overlap`);
-          }
+      for (let i = 0; i < slots.length; i++) {
+        for (let j = i + 1; j < slots.length; j++) {
+          const a = slots[i], b = slots[j];
+          if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) problems.push(`slots ${i} × ${j} overlap`);
         }
       }
       const shot = await page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });

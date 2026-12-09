@@ -1,4 +1,4 @@
-import { bindingLabel, matchesBinding, isTypingTarget, subscribeKeybindings } from '../keybindings.js';
+import { bindingLabel, promptLabel, matchesBinding, isTypingTarget, subscribeKeybindings } from '../keybindings.js';
 import { isScopeActive } from '../guns/scope-state.js';
 import { WEAPONS, WEAPON_IDS } from '../../../shared/combatmath.js';
 import {
@@ -11,6 +11,8 @@ import {
   glaiveDiscSlots,
   weaponImagePath,
   GRENADE_HUD_ICONS,
+  vitalsDock,
+  watchVitalsClear,
 } from './hud-support.js';
 import { Scoreboard } from './scoreboard.js';
 import { MatchHud } from './match-hud.js';
@@ -60,6 +62,26 @@ const GRENADE_ADVANCE_MS = 1200;
 const GRENADE_READIED_MS = 1200;
 const GRENADE_PINBACK_MS = 700;
 const noop = () => {};
+/** Empties #hud but keeps nodes other owners parked in it (data-hud-persist, e.g. the rank chip). */
+function clearHudRoot(hud) {
+  const keep = Array.from(hud.children || []).filter((node) => node.dataset?.hudPersist != null);
+  hud.innerHTML = '';
+  for (const node of keep) hud.appendChild(node);
+}
+
+/** Minimum touch target of the match header (and the Conquest / Titanfall score bars) that opens the board. */
+const TOUCH_HEADER_HIT_PX = 44;
+
+/** True when (x, y) lands on a visible `[data-scoreboard-toggle]` bar, grown to a thumb-sized target. */
+function onScoreboardToggle(x, y) {
+  for (const node of document.querySelectorAll('[data-scoreboard-toggle]')) {
+    const rect = node.getBoundingClientRect();
+    if (!(rect.width > 0) || getComputedStyle(node).visibility === 'hidden') continue;
+    const grow = Math.max(6, (TOUCH_HEADER_HIT_PX - rect.height) / 2);
+    if (x >= rect.left - 6 && x <= rect.right + 6 && y >= rect.top - grow && y <= rect.bottom + grow) return true;
+  }
+  return false;
+}
 
 function clearBag(bag) {
   for (const key of Object.keys(bag)) delete bag[key];
@@ -90,6 +112,7 @@ export class GameplayHud {
     this.scoreboard = new Scoreboard();
     this.scoreboardMatch = null;
     this.scoreboardSelfId = null;
+    this.touchScoreboardOpen = false;
 
     this.compassRAF = 0;
     this.ringOn = false;
@@ -143,7 +166,7 @@ export class GameplayHud {
     this.chGap = undefined;
 
     const hud = this._root('hud');
-    hud.innerHTML = '';
+    clearHudRoot(hud);
     const d = this.dom;
 
     this.match.build(hud);
@@ -181,7 +204,7 @@ export class GameplayHud {
       this.setSpread(this.st.bloomPx);
     }
 
-    d.hb = el('div', '', hud, 'healthbar');
+    d.hb = el('div', '', vitalsDock(hud), 'healthbar');
     d.track = el('div', 'hp-track', d.hb);
     d.hpf = el('div', '', d.track, 'hpfill');
     this.powerups.build(hud, d.hb);
@@ -277,7 +300,7 @@ export class GameplayHud {
     d.discs.setAttribute('role', 'img');
     d.discs.hidden = true;
     d.discReturn = el('span', 'vb-disc-return', d.ammo);
-    d.discReturn.textContent = `${bindingLabel('reload')} · RETURN`;
+    d.discReturn.textContent = `${promptLabel('reload', { pad: 'X' })} · RETURN`;
     d.discReturn.title = `Return every disc on its out leg (${bindingLabel('reload')})`;
     d.discReturn.hidden = true;
 
@@ -285,13 +308,30 @@ export class GameplayHud {
     d.dmglayer = el('div', '', hud, 'dmglayer');
 
     d.sb = this.scoreboard.build(hud);
+    this.touchScoreboardOpen = false;
+    // Shown only while a tap opened the board; a held key or pad button needs no close button.
+    d.sbClose = el('button', 'vb-scoreboard-close', this.scoreboard.heading);
+    d.sbClose.type = 'button';
+    d.sbClose.textContent = '\u2715';
+    d.sbClose.setAttribute('aria-label', 'Close scoreboard');
+    d.sbClose.addEventListener('click', () => this.setTouchScoreboard(false));
 
     d.hitmarker = el('div', '', hud, 'hitmarker');
     d.lowhp = el('div', '', hud, 'lowhp-vignette');
     d.lowhp.style.opacity = '0';
 
+    // Own damage: pain vignette plus blood toward the attacker, centre masked clear (style.css).
     d.flash = el('div', '', hud, 'hitflash');
     d.flash.style.opacity = '0';
+    d.flash.setAttribute('aria-hidden', 'true');
+    d.painEdge = el('div', 'vb-pain-edge', d.flash);
+    d.painBlood = el('div', 'vb-pain-blood', d.flash);
+    el('i', 'vb-pain-smear', d.painBlood);
+    d.painSpatterLeft = el('i', 'vb-pain-spatter vb-pain-spatter-left', d.painBlood);
+    d.painSpatterRight = el('i', 'vb-pain-spatter', d.painBlood);
+    // One blade per damage source around the crosshair (damage-direction.js), above the scope.
+    d.damageDir = el('div', '', hud, 'damage-direction');
+    d.damageDir.setAttribute('aria-hidden', 'true');
 
     d.deathFx = el('div', 'vb-death-fx', hud, 'death-fx');
     d.deathFx.style.setProperty('--death-opacity', '0.58');
@@ -318,6 +358,8 @@ export class GameplayHud {
 
     this.ensureSettings();
     this.ensureBuyMenu();
+    this._unwatchVitals?.();
+    this._unwatchVitals = watchVitalsClear(hud);
 
     if (!this.tabBound) {
       this.tabBound = true;
@@ -342,7 +384,6 @@ export class GameplayHud {
     this._unsubscribeBindings = subscribeKeybindings(() => {
       this.setScoreboard(false);
       this.setDeviceLabels(this._device);
-      d.discReturn.textContent = `${bindingLabel('reload')} · RETURN`;
       d.discReturn.title = `Return every disc on its out leg (${bindingLabel('reload')})`;
     });
     this.apply();
@@ -383,6 +424,8 @@ export class GameplayHud {
         painted.hp = hp;
         d.hpf.style.width = `${hp}%`;
         d.hb.dataset.hp = String(Math.round(hp));
+        // One colour for the whole fill, picked by band.
+        d.hb.dataset.band = hp < 30 ? 'critical' : hp <= 60 ? 'hurt' : 'healthy';
         d.hb.classList.toggle('critical', hp < 30);
       }
       const low = alive && hp < 35;
@@ -544,9 +587,9 @@ export class GameplayHud {
     this.setBreath(s, alive, adsT);
     this.setMeleeMeter(s, alive);
     this.setConditionMeters(s, alive);
-    // The pick has no sight (its ADS pose sits off the aim axis): keep the
-    // crosshair and the attack meter up while it zooms.
-    this.hideCrosshairForAds(!alive || (adsT > 0.35 && WEAPONS[key]?.mode !== 'melee'));
+    // The pick (ADS pose off the aim axis) and the minigun have no sight to aim
+    // along: keep the crosshair up while they zoom.
+    this.hideCrosshairForAds(!alive || (adsT > 0.35 && WEAPONS[key]?.mode !== 'melee' && key !== 'minigun'));
     if (alive !== painted.alive) {
       painted.alive = alive;
       d.ch.classList.toggle('vb-dead', !alive);
@@ -820,6 +863,37 @@ export class GameplayHud {
     sb.style.display = on ? 'block' : 'none';
     // Mode layers above #hud (Conquest markers, minimap, ring) step aside while it is held.
     sb.classList.toggle('is-open', !!on);
+    if (!on) {
+      this.touchScoreboardOpen = false;
+      sb.classList.toggle('is-touch-open', false);
+    }
+  }
+
+  /**
+   * Touch has no scoreboard key: a tap on the match header opens the board and it
+   * stays until a tap outside it, on its close button, or on the header again.
+   */
+  setTouchScoreboard(on) {
+    const sb = this.dom.sb;
+    if (!sb) return;
+    this.setScoreboard(on);
+    this.touchScoreboardOpen = !!on;
+    sb.classList.toggle('is-touch-open', !!on);
+    if (!on) return;
+    // Long boards scroll: start with the own row in view.
+    const own = sb.querySelector?.('tr.vb-me');
+    if (!own) return;
+    sb.scrollTop = 0;
+    const box = sb.getBoundingClientRect();
+    const row = own.getBoundingClientRect();
+    if (row.bottom > box.bottom) sb.scrollTop = row.top - box.top - box.height / 2;
+  }
+
+  /** A short touch tap on the world (not on a button). Returns true when it opened or closed the board. */
+  touchTap(x, y) {
+    if (!this.touchScoreboardOpen && !onScoreboardToggle(x, y)) return false;
+    this.setTouchScoreboard(!this.touchScoreboardOpen);
+    return true;
   }
 
   setTelemetry(frameDt, stats, atMs, frameStats = null) {
@@ -864,6 +938,7 @@ export class GameplayHud {
     if (!d.grenadeKey) return;
     const pad = !!this._device.padActive;
     const touch = !!this._device.touch && !pad;
+    if (d.discReturn) d.discReturn.textContent = `${promptLabel('reload', { pad: 'X' })} · RETURN`;
     d.grenadeKey.textContent = pad ? 'RB' : bindingLabel('grenade');
     d.grenadeKey.hidden = touch;
     d.grenadePouchKeyBadge.textContent = pad ? 'D▼' : bindingLabel('grenadeType');
@@ -1150,6 +1225,8 @@ export class GameplayHud {
     this.onKD = null;
     this.onKU = null;
 
+    this._unwatchVitals?.();
+    this._unwatchVitals = null;
     this.match.dispose();
     this.scoreboard.dispose();
     this.network.dispose();
@@ -1162,7 +1239,7 @@ export class GameplayHud {
       this._ownedHudRoot.remove();
       this._ownedHudRoot = null;
     } else if (hud) {
-      hud.innerHTML = '';
+      clearHudRoot(hud);
     }
 
     clearBag(this.dom);

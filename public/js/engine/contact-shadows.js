@@ -1,6 +1,7 @@
 // Blob contact shadows: one instanced, depth-tested quad per grounded body
-// (avatars, the local player, pickups) and per vehicle wheel or track pair
-// (stretched along the hull's yaw). The ground under each blob is
+// (avatars, the local player, pickups), a tight patch under each nearby boot
+// and one per vehicle wheel or track pair (stretched along the hull's yaw).
+// The ground under each blob is
 // found by scanning the voxel column below it; the blob fades with height
 // (quadratically over `reach`, so a full-strength avatar blob is gone by about
 // 2.5 m) and hides over fluids or when nothing solid lies within reach. One draw call on
@@ -10,13 +11,25 @@
 import * as THREE from '../vendor/three.module.js';
 import { AIR, FLUID_BLOCKS, MC_PORTAL } from '../../../shared/worlddata.js';
 import { prepareCharacterTree, setCharacterNearRoots, updateCharacterProbe } from './character-light.js';
+import { columnTopBelow } from './shape-mesh.js';
 
 export const CONTACT_SHADOW = Object.freeze({
-  capacity: 96,        // 64 bodies plus ~2 blobs per hull for a 15-hull fleet
+  capacity: 224,       // 64 bodies with two boots each plus ~2 blobs per hull for a 15-hull fleet
   reach: 3,            // column-scan depth and fade length; (1 - h/reach)^2 culls avatars near 2.5 m
   maxDistance: 72,     // blobs beyond this from the camera are skipped (fog eats them)
   lift: 0.018,         // metres above the ground face, on top of polygon offset
   renderOrder: 1,      // after opaque, below glass (2) and water (3)
+});
+
+/** Boot patches: what makes a body stand on the ground instead of hovering. */
+export const FOOT_CONTACT = Object.freeze({
+  radius: 0.18,        // half width; the patch is `stretch` times as long as wide
+  stretch: 1.5,
+  strength: 0.78,
+  toe: 0.05,           // the sole reaches this far ahead of the ankle joint
+  ankle: 0.09,         // ankle joint height of a planted boot above the feet position
+  release: 0.22,       // a boot raised this far above it casts no patch
+  maxDistance: 26,     // farther patches are a pixel or two; skip them
 });
 
 /** Soft radial falloff in the green channel, which alphaMap reads. */
@@ -83,6 +96,7 @@ export class ContactShadows {
     this.mesh.matrixAutoUpdate = false;
     this._matrix = new THREE.Matrix4();
     this._color = new THREE.Color(0, 0, 0);
+    this._normal = { x: 0, y: 1, z: 0 };
     // Fix the instanced-colour define before the first compile.
     for (let i = 0; i < capacity; i++) this.mesh.setColorAt(i, this._color);
     this.mesh.count = 0;
@@ -111,12 +125,17 @@ export class ContactShadows {
 
   /**
    * Top of the first solid block at or below (x,y,z) within `reach`, NaN when
-   * nothing solid is in reach or the column meets a fluid first.
+   * nothing solid is in reach or the column meets a fluid first. In a shaped
+   * cell it is the top of the sub-voxel column under the point.
    */
   groundBelow(x, y, z, slot = -1) {
+    const shaped = this.getBlock.hasShapes?.() ?? false;
+    // With shaped cells the ground depends on the sub-voxel column and height.
     const cx = Math.floor(x), cz = Math.floor(z), top = Math.floor(y + 0.1);
+    const key = shaped
+      ? 64 * Math.floor((y + 0.1) * 8) + 8 * Math.floor((x - cx) * 8) + Math.floor((z - cz) * 8) : top;
     if (slot >= 0 && this._cacheX[slot] === cx && this._cacheZ[slot] === cz
-      && this._cacheY[slot] === top && this._cacheGen[slot] === this.generation) {
+      && this._cacheY[slot] === key && this._cacheGen[slot] === this.generation) {
       return this._cacheGround[slot];
     }
     let ground = NaN;
@@ -124,11 +143,19 @@ export class ContactShadows {
     for (let cy = top; cy >= bottom && cy >= 0; cy--) {
       const id = this.getBlock(cx, cy, cz);
       if (id === AIR || id === MC_PORTAL || !id) continue;
-      if (!FLUID_BLOCKS.has(id)) ground = cy + 1;
+      if (!FLUID_BLOCKS.has(id)) {
+        const shape = shaped ? this.getBlock.shapeAt(cx, cy, cz) : null;
+        if (!shape) ground = cy + 1;
+        else {
+          const height = columnTopBelow(shape, x - cx, y + 0.1 - cy, z - cz);
+          if (!height) continue;   // empty column under the point: look further down
+          ground = cy + height;
+        }
+      }
       break;
     }
     if (slot >= 0) {
-      this._cacheX[slot] = cx; this._cacheY[slot] = top; this._cacheZ[slot] = cz;
+      this._cacheX[slot] = cx; this._cacheY[slot] = key; this._cacheZ[slot] = cz;
       this._cacheGen[slot] = this.generation; this._cacheGround[slot] = ground;
     }
     return ground;
@@ -147,8 +174,15 @@ export class ContactShadows {
       const dx = x - this._ox, dz = z - this._oz;
       if (dx * dx + dz * dz > CONTACT_SHADOW.maxDistance * CONTACT_SHADOW.maxDistance) return false;
     }
-    const ground = this.groundBelow(x, y, z, slot);
+    let ground = this.groundBelow(x, y, z, slot);
     if (!Number.isFinite(ground)) return false;
+    // On smooth ground the blob lies on the surface and tilts with it.
+    const field = this.getBlock.groundField?.() ?? null;
+    let slope = null;
+    if (field && field.topY(Math.floor(x), Math.floor(z)) === ground - 1) {
+      ground = field.surfaceY(x, z);
+      slope = field.normalAt(x, z, this._normal);
+    }
     const height = y - ground;
     if (height < -0.35 || height > CONTACT_SHADOW.reach) return false;
     const lift = Math.max(0, height) / CONTACT_SHADOW.reach;
@@ -164,11 +198,54 @@ export class ContactShadows {
     e[4] = 0; e[5] = 1; e[6] = 0; e[7] = 0;
     e[8] = length * s; e[9] = 0; e[10] = length * c; e[11] = 0;
     e[12] = x; e[13] = ground + CONTACT_SHADOW.lift; e[14] = z; e[15] = 1;
+    if (slope) {
+      e[1] = -(slope.x * e[0] + slope.z * e[2]) / slope.y;
+      e[9] = -(slope.x * e[8] + slope.z * e[10]) / slope.y;
+      e[4] = slope.x; e[5] = slope.y; e[6] = slope.z;
+      e[13] += 0.012;     // a flat quad over a surface that bends under it
+    }
     this.mesh.setMatrixAt(slot, this._matrix);
     this._color.setRGB(alpha, alpha, alpha);
     this.mesh.setColorAt(slot, this._color);
     this.count = slot + 1;
     return true;
+  }
+
+  /**
+   * Patches under one operator body's boots (avatar.js rig: lLeg/rLeg carry
+   * userData.joints.boot). A walking boot loses its patch as it lifts, a
+   * jumping body loses both.
+   */
+  addFeet(avatar) {
+    const root = avatar?.group;
+    if (!root) return;
+    const p = root.position;
+    if (this._hasOrigin) {
+      const dx = p.x - this._ox, dz = p.z - this._oz;
+      if (dx * dx + dz * dz > FOOT_CONTACT.maxDistance * FOOT_CONTACT.maxDistance) return;
+    }
+    const scale = avatar.bodyScale || 1;
+    this._addFoot(avatar.lLeg, p.y, scale);
+    this._addFoot(avatar.rLeg, p.y, scale);
+  }
+
+  _addFoot(leg, feetY, scale) {
+    const boot = leg?.userData?.joints?.boot;
+    if (!boot) return;
+    boot.updateWorldMatrix(true, false);
+    const m = boot.matrixWorld.elements;
+    // The boot's local -Z is its toe.
+    const length = Math.hypot(m[8], m[10]) || 1;
+    const toe = FOOT_CONTACT.toe * scale / length;
+    const x = m[12] - m[8] * toe, z = m[14] - m[10] * toe;
+    // Lift of the sole off the ground: a raised step or a jump (NaN over
+    // water or a drop). The slot is cached, so add() does not scan again.
+    const raise = Math.max(0, m[13] - feetY - FOOT_CONTACT.ankle * scale)
+      + Math.max(0, feetY - this.groundBelow(x, feetY, z, this.count));
+    const planted = 1 - raise / (FOOT_CONTACT.release * scale);
+    if (!(planted > 0) || this.count >= CONTACT_SHADOW.capacity) return;
+    this.add(x, feetY, z, FOOT_CONTACT.radius * scale,
+      FOOT_CONTACT.strength * planted, FOOT_CONTACT.stretch, Math.atan2(m[8], m[10]));
   }
 
   /** Array form: [{x,y,z,radius,strength}], allocation-free for reused rows. */

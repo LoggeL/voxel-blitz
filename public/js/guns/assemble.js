@@ -60,6 +60,10 @@ const MODELS = Object.freeze({
   selvedge: buildSelvedge,
 });
 
+// First-person only: the SMG's short barrel shroud takes a support glove on screen. The shared
+// anchor sheet keeps it one-handed for remote avatars and their hitboxes (shared/avatar-hands.js).
+const VIEW_SUPPORT = Object.freeze({ smg: { x: -0.045, y: 0.0, z: -0.285, on: 'body' } });
+
 /**
  * Melee bundles have no ballistic muzzle flash, but the flash object is part of the model
  * contract: the rig (revealFlash/flashOff/_decayFx), the avatar mount, and HUD capture all
@@ -133,6 +137,7 @@ export function buildGun(id, cache, { lod = null } = {}) {
   if (!melee && id !== 'selvedge' && id !== 'doppler' && id !== 'revolver' && id !== 'glaive' && id !== 'bubble' && id !== 'mgl' && id !== 'thunderbolt' && id !== 'archer' && id !== 'stinger' && id !== 'minigun' && id !== 'lance' && id !== 'rocket') {
     const capZ = BOLT_HOME[id];
     const cap = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.012), glow);
+    cap.name = 'bolt_glow';
     cap.position.set(-0.02, 0.07, capZ + 0.052);
     bolt.add(cap);
   }
@@ -162,15 +167,16 @@ export function buildGun(id, cache, { lod = null } = {}) {
     id,
   );
   rightHand.name = 'hand_r';
-  if (hands.support) {
-    const target = hands.support.on === 'pump' && pump ? pump : body;
-    const lx = hands.support.x - (target === pump ? PUMP_REST.x : 0);
-    const ly = hands.support.y - (target === pump ? PUMP_REST.y : 0);
-    const lz = hands.support.z - (target === pump ? PUMP_REST.z : 0);
+  const support = hands.support || VIEW_SUPPORT[id] || null;
+  if (support) {
+    const target = support.on === 'pump' && pump ? pump : body;
+    const lx = support.x - (target === pump ? PUMP_REST.x : 0);
+    const ly = support.y - (target === pump ? PUMP_REST.y : 0);
+    const lz = support.z - (target === pump ? PUMP_REST.z : 0);
     const leftHand = kit.glove(target, lx, ly, lz, 'support', -1, id);
     leftHand.name = 'hand_l';
   } else if (!melee) {
-    const leftHand = kit.glove(extra, -0.10, -0.12, -0.14, 'support', -1, id);
+    const leftHand = kit.glove(extra, -0.10, -0.12, -0.14, 'support', -1, id, { carry: true });
     leftHand.name = 'hand_l';
     leftHand.visible = false;
   }

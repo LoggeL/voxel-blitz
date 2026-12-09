@@ -135,11 +135,14 @@ export class NorthUpMap {
       else if (item.kind === 'vehicle') badges.push({ item, x: c.x, y: c.y, ox: c.x, oy: c.y, r: 9.5 * scale });
     }
     const spawnEntries = [];
+    // Phone deploy maps (150-220 px) shrink the spawn badges with the map, so they do not bury the terrain.
+    const badgeScale = scale * Math.max(0.65, Math.min(1, css / 320));
     for (const spawn of spawns || []) {
       if (!Number.isFinite(spawn.x) || !Number.isFinite(spawn.z)) continue;
       const c = toCanvas(spawn.x, spawn.z);
       const active = selected === spawn.spawn;
-      const r = (active ? 17 : 13) * scale;
+      // Hull spawns crowd the HQ apron: smaller badges leave the terrain and each other readable.
+      const r = (active ? 16 : spawn.kind === 'vehicle' ? 11 : 13) * badgeScale;
       spawnEntries.push({ spawn, active, x: c.x, y: c.y, ox: c.x, oy: c.y, r });
       // Flag and HQ spawns are the flag / HQ itself and stay put; squad and hull spawns are badges.
       if (spawn.kind === 'flag' || spawn.kind === 'hq') fixed.push({ x: c.x, y: c.y, r: r + 1 });
@@ -150,7 +153,7 @@ export class NorthUpMap {
     // Likewise a spawn beacon offered as a spawn shows as its spawn badge only.
     const spawnBeacons = new Set(spawnBadges.filter(b => b.spawn.kind === 'beacon').map(b => String(b.spawn.id)));
     const movable = [...badges.filter(b => !spawnHulls.has(String(b.item.id))), ...spawnBadges];
-    declutter(movable, fixed, { px, maxShift: 30 * scale });
+    declutter(movable, fixed, { px, maxShift: (spawnEntries.length ? 44 : 30) * scale });
     this.flagHits = [];
     for (const item of sorted) {
       if (item.kind === 'front') { paintFrontLine(ctx, item, toCanvas(item.a.x, item.a.z), toCanvas(item.b.x, item.b.z), scale); continue; }

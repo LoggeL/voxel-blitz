@@ -1,4 +1,4 @@
-// High/Ultra lighting extras without a GPU: dynamic-caster sun shadows, the
+// High/Ultra lighting extras without a GPU: the sun shadow map, the
 // SSAO passes of the post chain, and the water surface's sky/foam terms.
 import assert from 'node:assert/strict';
 import * as THREE from '../public/js/vendor/three.module.js';
@@ -6,7 +6,7 @@ import { DynamicShadows, SHADOW_PROFILE, configureShadowRenderer, isCoarseShadow
 import { warmShaders } from '../public/js/engine/shader-warmup.js';
 import { CombatPostProcess, SSAO } from '../public/js/engine/combat-post-process.js';
 import { applyWaterPalette, configureFluidQuality, createFluidMaterial } from '../public/js/engine/fluid-material.js';
-import { voxelLightsFragmentBegin } from '../public/js/engine/voxel-light.js';
+import { createVoxelLightUniforms, voxelLightsFragmentBegin } from '../public/js/engine/voxel-light.js';
 import { mapAtmosphere } from '../public/js/engine/map-atmosphere.js';
 import { GRAPHICS_PROFILES } from '../public/js/engine/graphics-quality.js';
 
@@ -128,6 +128,10 @@ const check = (fn) => { fn(); checks++; };
   const cutout = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial({ alphaTest: 0.5, map: new THREE.Texture() }));
   const extra = new THREE.Group();
   extra.add(cutout);
+  const scenery = new THREE.Group();
+  scenery.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial()));
+  shadows2.addStaticRoot(scenery);
+  check(() => assert.ok(scenery.children[0].castShadow && scenery.children[0].receiveShadow, 'static scenery casts and receives'));
   const proxies = shadows2.warm(warmRenderer, [extra]);
   check(() => assert.equal(warmScenes.length, 1));
   const warmed = warmScenes[0];
@@ -164,11 +168,15 @@ const check = (fn) => { fn(); checks++; };
 // --- baked sun and shadow map combine as min(), not a product --------------------
 {
   const chunk = voxelLightsFragmentBegin();
-  check(() => assert.match(chunk, /directLight\.color \*= voxelLight\.sun;/));
-  check(() => assert.match(chunk, /min\( 1\.0, getShadow\( directionalShadowMap\[ i \][^;]*\/ max\( voxelLight\.sun, 0\.05 \) \)/));
+  check(() => assert.match(chunk, /directLight\.color \*= voxelBaked;/));
+  check(() => assert.match(chunk, /min\( 1\.0, getShadow\( directionalShadowMap\[ i \][^;]*\/ max\( voxelBaked, 0\.05 \) \)/));
+  check(() => assert.match(chunk, /receiveShadow && dot\( geometryNormal, directLight\.direction \) > 0\.0 \) \? min/));
+  // Where terrain casts into the map, the map alone decides inside its box.
+  check(() => assert.match(chunk, /voxelBaked = mix\( voxelLight\.sun, 1\.0, voxelCover \);/));
+  check(() => assert.equal(createVoxelLightUniforms().voxelSunMap.value, 0, 'baked only until a shadow map exists'));
 }
 
-// --- SSAO: two half-resolution passes, compiled only when asked for -------------
+// --- SSAO: two reduced-resolution passes, compiled only when asked for ----------
 function mockRenderer() {
   return {
     autoClear: true, target: null, calls: [], info: { autoReset: true, reset() {} },
@@ -201,6 +209,10 @@ function mockRenderer() {
   check(() => assert.equal(on.occlusion.pass.defines.SSAO_SAMPLES, SSAO.samples));
   check(() => assert.ok(on.occlusion.pass.uniforms.cameraProjectionInverse.value.equals(camera.projectionMatrixInverse)));
   check(() => assert.equal(on.stats.ssao, true));
+  // Above 1200 rows the occlusion buffer stops growing.
+  on.setSize(2560, 1440, 1);
+  check(() => assert.equal(on.occlusion.raw.height, SSAO.maxHeight));
+  check(() => assert.equal(on.occlusion.blurred.width, Math.floor(2560 * SSAO.maxHeight / 1440)));
   on.dispose();
   off.dispose();
 }

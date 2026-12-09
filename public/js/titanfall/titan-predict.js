@@ -77,6 +77,8 @@ export function createWalkerWorld({ getBlock: blockAt, dimensions, mapId = null 
       return isSolidBlock(blockAt(Math.floor(x), Math.floor(y), Math.floor(z)));
     },
     fluidAt: (x, y, z) => FLUID_BLOCKS.has(blockAt(x, y, z)),
+    // The same smooth ground as the server walks (shared/world/ground-field.js).
+    groundField: () => blockAt.groundField?.() ?? null,
     bounds: area ? { ...area } : d ? { minX: 0, maxX: d.sx, minZ: 0, maxZ: d.sz } : null,
     ceiling: d ? d.sy : Infinity,
     revision: undefined,

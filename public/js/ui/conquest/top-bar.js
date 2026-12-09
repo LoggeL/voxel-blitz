@@ -13,6 +13,8 @@ export class TopBar {
     this.root = el('div', 'cq-top', parent);
     this.root.setAttribute('role', 'status');
     this.root.setAttribute('aria-label', 'Tickets and objectives');
+    // Touch: tapping the bar opens the scoreboard (GameplayHud.touchTap).
+    this.root.dataset.scoreboardToggle = '';
     const side = rel => {
       const box = el('div', `cq-team cq-team-${rel}`, this.root);
       const head = el('div', 'cq-team-head', box);

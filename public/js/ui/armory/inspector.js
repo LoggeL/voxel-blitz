@@ -3,7 +3,7 @@
 import { KIND_LABELS, MASTERY_TIERS, careerItemState, treeNode } from '../../../../shared/career.js';
 import { ATTACHMENT_SLOTS } from '../../../../shared/weapon-attachments.js';
 import { FREE_WEAPON_IDS } from '../../../../shared/combatmath.js';
-import { cosmeticArtwork, CosmeticAudition } from '../cosmetic-preview.js';
+import { cosmeticArtwork, CosmeticAudition, standardRender } from '../cosmetic-preview.js';
 import { weaponImagePath } from '../hud-support.js';
 import { equippable, format, slotOf, weaponName } from './armory-model.js';
 
@@ -45,7 +45,8 @@ export function glyph(parent, name) {
 }
 
 /** A standard slot has no catalog node; previews get a neutral stand-in. */
-export const standardItem = slot => ({ id: 'standard', kind: slot, name: 'Standard', color: '#b0c6d6', detail: '' });
+export const standardItem = (slot, weapon = null) => ({ id: 'standard', kind: slot, name: 'Standard', color: '#b0c6d6', detail: '',
+  preview: standardRender(slot, weapon) });
 
 /** Artwork that can never break the armory, whatever a preview renderer throws. */
 export function art(parent, item, size = 'thumb', className = '') {
@@ -54,6 +55,16 @@ export function art(parent, item, size = 'thumb', className = '') {
   try { cosmeticArtwork(host, item, '', { size }); }
   catch { node('span', host, (item?.name || 'Standard').slice(0, 2).toUpperCase(), 'vb-armory-art-fallback'); }
   return host;
+}
+
+/** The weapon's HUD render: the stage's stand-in and the phone sheet's thumbnail. */
+function weaponImage(parent, weapon, className) {
+  const image = node('img', parent, '', className);
+  image.src = weaponImagePath(weapon);
+  image.dataset.weaponId = weapon;
+  image.alt = '';
+  image.decoding = 'async';
+  return image;
 }
 
 /** A labelled bar; every bar states its value in words. */
@@ -112,12 +123,19 @@ export class Inspector {
     this.loadViewer = loadViewer;
     this.pinned = null;
     this.current = null;
+    // The status line and what it was said about (null: about the whole armory).
+    this.message = null;
     this.timer = 0;
     this.stageVersion = 0;
     this.audition = new CosmeticAudition(active => this.syncAudition(active));
     root.dataset.sheet = 'closed';
     this.bar = node('div', root, '', 'vb-armory-sheetbar');
     this.thumb = node('span', this.bar, '', 'vb-armory-sheet-thumb');
+    // The open phone sheet's sticky header repeats the kicker and name; the heading below stays the accessible one.
+    const title = node('span', this.bar, '', 'vb-armory-sheet-title');
+    title.setAttribute('aria-hidden', 'true');
+    this.sheetKicker = node('span', title, '', 'vb-armory-sheet-kicker');
+    this.sheetName = node('span', title, '', 'vb-armory-sheet-name');
     this.sheetToggle = button(this.bar, 'DETAILS', 'vb-armory-sheet-toggle', () => this.setSheet(root.dataset.sheet !== 'open'));
     this.sheetToggle.setAttribute('aria-expanded', 'false');
     this.sheetToggle.setAttribute('aria-controls', 'armory-inspector');
@@ -150,6 +168,8 @@ export class Inspector {
   get mobile() { try { return !!globalThis.matchMedia?.('(max-width: 640px)').matches; } catch { return false; } }
 
   setSheet(open) {
+    // A newly opened sheet starts at its top, not where the last item was left.
+    if (open) this.root.scrollTop = 0;
     this.root.dataset.sheet = open ? 'open' : 'closed';
     this.sheetToggle.setAttribute('aria-expanded', String(open));
     this.sheetToggle.textContent = open ? 'CLOSE' : 'DETAILS';
@@ -169,7 +189,10 @@ export class Inspector {
     const resolved = this.resolve(target);
     clearTimeout(this.timer);
     if (!resolved) return;
-    if (pin) this.pinned = resolved;
+    if (pin) {
+      this.pinned = resolved;
+      this.retireMessage(resolved);
+    }
     if (reveal && this.mobile) this.setSheet(true);
     this.current = resolved;
     this.render();
@@ -218,16 +241,25 @@ export class Inspector {
     this.audience.textContent = audience ? `WHO SEES IT: ${audience}` : '';
     this.audience.hidden = !audience;
     this.detail.textContent = item?.detail || 'The factory look. Always available.';
-    this.thumb.replaceChildren();
-    art(this.thumb, shown, 'thumb');
+    this.renderSheetHead(shown, !item && kind === 'weaponSkin' ? target.weapon : null);
     const state = item ? careerItemState(this.profile, item) : null;
     this.renderState(item, state, target);
     this.renderRequirements(state);
     this.renderAction(item, state, target);
     this.renderStage(item, target);
     this.renderAuditions(item, state);
+    this.showStatus();
     // Only an owned reward can be seen; a locked one must still read NEW once it opens.
     if (item && state.owned) this.host?.markSeen?.(item.id);
+  }
+
+  /** Header title and thumbnail; a standard weapon finish shows the weapon itself. */
+  renderSheetHead(item, weapon = null) {
+    this.sheetKicker.textContent = this.kicker.textContent;
+    this.sheetName.textContent = this.name.textContent;
+    this.thumb.replaceChildren();
+    if (weapon) weaponImage(this.thumb, weapon, 'vb-armory-sheet-weapon');
+    else art(this.thumb, item, 'thumb');
   }
 
   renderState(item, state, target) {
@@ -338,7 +370,6 @@ export class Inspector {
     }
     if (spec) spec.mastery = this.profile?.mastery || {};
     if (spec?.weapon && (!item || item.kind === 'attachment')) this.showWeaponArt(spec.weapon);
-    else if (!item && kind === 'characterSkin') this.showPlate('STANDARD OPERATOR');
     else this.showArt(item || standardItem(kind));
     if (!spec) { this.stageNote.textContent = ''; this.hideViewer(); return; }
     this.show3d(spec, version);
@@ -352,16 +383,7 @@ export class Inspector {
 
   showWeaponArt(weapon) {
     this.artHost.replaceChildren();
-    const image = node('img', this.artHost, '', 'vb-armory-weapon-art');
-    image.src = weaponImagePath(weapon);
-    image.alt = '';
-    image.decoding = 'async';
-    this.artHost.hidden = false;
-  }
-
-  showPlate(text) {
-    this.artHost.replaceChildren();
-    node('span', this.artHost, text, 'vb-armory-plate');
+    weaponImage(this.artHost, weapon, 'vb-armory-weapon-art');
     this.artHost.hidden = false;
   }
 
@@ -404,10 +426,12 @@ export class Inspector {
   }
 
   /** Called by the WEAPONS bench: its weapon in 3D with the focused option applied. */
-  showWeapon({ weapon, skin = null, attachments, mastery, title, kicker, detail, extra } = {}) {
+  showWeapon({ weapon, option = null, skin = null, attachments, mastery, title, kicker, detail, extra } = {}) {
     clearTimeout(this.timer);
     this.audition.stop();
-    this.current = { weaponView: true, weapon };
+    this.current = { weaponView: true, weapon, option };
+    this.retireMessage(this.current);
+    this.showStatus();
     const item = skin && skin !== 'standard' ? treeNode(skin) : null;
     this.root.dataset.featuredItem = item?.id || 'standard';
     this.root.style.setProperty('--item-color', item?.color || '#ffc568');
@@ -425,8 +449,7 @@ export class Inspector {
     this.auditions.replaceChildren();
     this.extra.replaceChildren();
     if (extra) this.extra.append(extra);
-    this.thumb.replaceChildren();
-    art(this.thumb, item || standardItem('weaponSkin'), 'thumb');
+    this.renderSheetHead(item, item ? null : weapon);
     this.stage.dataset.kind = 'weapon';
     const version = ++this.stageVersion;
     if (item) this.showArt(item); else this.showWeaponArt(weapon);
@@ -459,9 +482,38 @@ export class Inspector {
     }
   }
 
-  setStatus(text, tone = 'info') {
-    this.status.textContent = text || '';
-    this.status.dataset.tone = tone;
+  /** The one line under the action. It belongs to `about` (by default the shown target) and
+   * never appears under another item; `about: null` is a message about the whole armory. */
+  setStatus(text, tone = 'info', about = this.current) {
+    this.message = text ? { text, tone, about } : null;
+    this.showStatus();
+  }
+
+  /** A failed action stays with its subject; once the player has moved on, it names it instead. */
+  setError(text, about, name) {
+    const here = this.shows(about);
+    this.setStatus(here ? text : `${name}: ${text}`, 'error', here ? about : null);
+  }
+
+  /** Whether a message about this subject belongs to what is on screen. A bench message about
+   * one part also stays under the plain setup view, but not under another part. */
+  shows(about) {
+    if (!about) return true;
+    const current = this.current;
+    return sameSubject(about, current) && !(about.option && current.option && about.option !== current.option);
+  }
+
+  /** A new selection ends what was said about the previous one. */
+  retireMessage(next) {
+    if (this.message?.about && !sameSubject(this.message.about, next)) this.message = null;
+  }
+
+  showStatus() {
+    const message = this.message && this.shows(this.message.about) ? this.message : null;
+    const text = message?.text || '';
+    // Unchanged text is left alone, so a re-render never repeats the announcement.
+    if (this.status.textContent !== text) this.status.textContent = text;
+    this.status.dataset.tone = message?.tone || 'info';
   }
 
   /** Dialog close: stop sound, drop the WebGL context. The pinned target survives. */
@@ -483,4 +535,5 @@ export class Inspector {
 }
 
 const sameTarget = (a, b) => !!a && !!b && a.id === b.id && !!a.standard === !!b.standard && a.slot === b.slot && a.weapon === b.weapon;
+const sameSubject = (a, b) => sameTarget(a, b) && !!a.weaponView === !!b.weaponView;
 

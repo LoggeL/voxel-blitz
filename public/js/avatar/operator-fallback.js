@@ -71,6 +71,8 @@ function makeTemplate() {
     const sign = side === 'l' ? -1 : 1;
     profile(side + 'Thigh', 'cloth', [[-.327,.076,.082],[-.28,.083,.089],[-.15,.111,.111],
       [-.06,.122,.121],[-.003,.109,.115],[.018,.081,.092]]);
+    // Team tape, a few millimetres proud of the trouser profile.
+    profile(side + 'Thigh', 'accent', [[-.15,.117,.117],[-.095,.123,.123]]);
     profile(side + 'Thigh', 'dark', [[-.237,.036,.044],[-.216,.046,.066],[-.104,.05,.065],
       [-.092,.045,.059]], { x: sign * .084, exponent: .68 });
     profile(side + 'Knee', 'cloth', [[-.326,.066,.067],[-.277,.070,.07,.006],[-.13,.088,.088,.017],
@@ -99,10 +101,9 @@ function makeTemplate() {
 export function createFallbackOperatorParts(palette) {
   template ??= makeTemplate();
   const materials = { ...palette };
-  for (const [key, color] of [['cloth', 0x373f43], ['web', 0x7a7060], ['rubber', 0x22272a], ['accent', 0xb85029]]) {
+  for (const [key, color] of [['cloth', 0x373f43], ['web', 0x7a7060], ['rubber', 0x22272a]]) {
     materials[key] = new THREE.MeshStandardMaterial({ color, roughness: 0.85, transparent: true });
   }
-  materials.accent.name = 'Armor | rescue orange';
   const parts = {};
   for (const { part, material, geometry } of template) {
     const group = parts[part] ??= new THREE.Group();

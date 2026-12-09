@@ -32,7 +32,7 @@ import { RecordingController, TICK_MS, conquestBaseBytes, eventFixture, fixtureM
 import { CONQUEST_MATCH_BUDGET_BYTES } from './lib/protocol-contract.mjs';
 
 // ---------------------------------------------------------------- contract
-assert.equal(CONQUEST_CONTRACT_VERSION, 9, 'map events are contract v7');
+assert.equal(CONQUEST_CONTRACT_VERSION, 11, 'map events are contract v7');
 assert.deepEqual(CONQUEST_EVENT_KINDS.slice(CONQUEST_EVENT_KINDS.indexOf('map_event'), CONQUEST_EVENT_KINDS.indexOf('map_event') + 2), ['map_event', 'fpv'], 'the map_event kind is appended, the FPV drone after it');
 assert.equal(SCORE_POINTS.map_event, 200);
 assert(SCORE_CATEGORIES.objective.includes('map_event') && CAREER_REWARDS.conquestObjective.major.includes('map_event'), 'objective points, major career XP');
@@ -246,6 +246,12 @@ system.hazards.remove(zone);
   fx.mapId = 'frontier';
   assert(fx.handleEvent({ kind: 'map_event', event: 'fixture', phase: 'active', pos: [at.x, at.y, at.z] }) && trauma > 0.2, 'the generic strike shakes a camera 20 m off');
   assert.equal(groundY(F.world, at.x, at.z) > 0, true);
+  // One hook serving two ids (both sluices, both depots) is updated and cleared once.
+  let ran = 0;
+  const shared = { update: () => { ran++; }, clear: () => { ran++; } };
+  const twice = new MapEventFx({ defs, hooks: { a: shared, b: shared } });
+  twice.update(0.1); twice.clear();
+  assert.equal(ran, 2, 'a shared hook runs once per frame');
 }
 
 console.log('conquest map events: contract v7, phases and director, wire and budget, hold, integrity, hazards, bots, staged edits, rematch, HUD passed');

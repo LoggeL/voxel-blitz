@@ -45,6 +45,8 @@ export const characterLightUniforms = Object.freeze({
   voxelLightSize: { get value() { return source ? source.voxelLightSize.value : fallbackSize; } },
   voxelLightParams: { get value() { return source ? source.voxelLightParams.value : fallbackParams; } },
   voxelLightView: { get value() { return source?.voxelLightView ? source.voxelLightView.value : 0; } },
+  // Bodies keep their own sun floor: they never replace the baked sun with the map.
+  voxelSunMap: { value: 0 },
   charLight: { value: new THREE.Vector4(CHARACTER_LIGHT.skyLift, CHARACTER_LIGHT.sunFloor,
     CHARACTER_LIGHT.rim, CHARACTER_LIGHT.rimPower) },
   charRim: { value: new THREE.Vector3(...CHARACTER_LIGHT.rimColor) },
@@ -82,10 +84,11 @@ export function setCharacterNearRoots(roots) {
   nearRoots = roots || NO_ROOTS;
 }
 
-/** True when `object` hangs under the render camera or a registered near root. */
+/** True when `object` hangs under the render camera, a registered near root or a group flagged `characterNear`. */
 export function isNearCharacterObject(object, camera) {
   for (let node = object; node; node = node.parent) {
-    if (node === camera) return true;
+    // `characterNear`: a first-person interior around the eye (the jeep cockpit).
+    if (node === camera || node.userData?.characterNear) return true;
     for (let i = 0; i < nearRoots.length; i++) if (node === nearRoots[i]) return true;
   }
   return false;
@@ -180,6 +183,7 @@ export function patchCharacterMaterial(material) {
       voxelLightSize: uniforms.voxelLightSize,
       voxelLightParams: uniforms.voxelLightParams,
       voxelLightView: uniforms.voxelLightView,
+      voxelSunMap: uniforms.voxelSunMap,
       charLight: uniforms.charLight,
       charRim: uniforms.charRim,
       charProbe: uniforms.charProbe,

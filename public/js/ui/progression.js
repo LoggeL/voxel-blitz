@@ -74,8 +74,11 @@ export class ProgressionTree {
     this.mastery = new MasteryPanel(this.panels.mastery, this);
     this.benchNote = node('p', this.panels.weapons, 'LOADING WEAPONS', 'vb-armory-empty');
     this.stale = new Set(TAB_IDS);
-    this.badge = node('div', document.body, '', 'vb-career-badge');
+    // The rank chip is a HUD readout: inside #hud, so own-damage overlays stay under it and the
+    // scoreboard, death view and replay cover or hide it with the rest. HUD rebuilds keep it.
+    this.badge = node('div', document.getElementById('hud') || document.body, '', 'vb-career-badge');
     this.badge.id = 'career-badge';
+    this.badge.dataset.hudPersist = '';
     this.dialog.addEventListener('keydown', event => event.stopPropagation());
     // Escape and BACK close through close(), which settles focus at once: a 'close'
     // event can arrive late (or, in headless Chrome, not at all) after the dialog shuts.
@@ -173,7 +176,7 @@ export class ProgressionTree {
 
   async refresh() {
     try { await this.accounts?.refresh(); return await this.request(); }
-    catch (error) { this.inspector.setStatus(error.message, 'error'); return null; }
+    catch (error) { this.inspector.setStatus(error.message, 'error', null); return null; }
   }
 
   async start() {
@@ -182,7 +185,7 @@ export class ProgressionTree {
     const menu = document.getElementById('menu');
     if (menu) this.observer.observe(menu, { childList: true, subtree: true });
     // Establish the HttpOnly career cookie before the gameplay socket connects.
-    try { await this.request(); } catch (error) { this.inspector.setStatus(error.message, 'error'); }
+    try { await this.request(); } catch (error) { this.inspector.setStatus(error.message, 'error', null); }
     this.mountButton();
     this.timer = setInterval(() => {
       if (!document.hidden && !this.dialog.open && !this.accounts?.dialog?.open) {
@@ -251,13 +254,13 @@ export class ProgressionTree {
     if (weapon) this.weaponSelection = weapon;
     this.setTab(tab || (wasOpen ? this.tab : 'loadout'), { weapon, part, item, focus: !wasOpen });
     if (wasOpen) return this.profile;
-    this.inspector.setStatus('Loading career...');
+    this.inspector.setStatus('Loading career...', 'info', null);
     try {
       await this.accounts?.refresh();
       const profile = await this.request();
       if (profile) this.inspector.setStatus('');
       return profile;
-    } catch (error) { this.inspector.setStatus(error.message, 'error'); return null; }
+    } catch (error) { this.inspector.setStatus(error.message, 'error', null); return null; }
   }
 
   setTab(tab, { weapon = null, part = null, item = null, focus = false } = {}) {
@@ -368,16 +371,19 @@ export class ProgressionTree {
     this.busy = true;
     control?.setAttribute('aria-busy', 'true');
     this.inspector.action.disabled = true;
+    // The answer is about this reward, whatever the player is looking at when it arrives.
+    const about = standard ? { standard: true, slot: target.slot, ...(target.weapon ? { weapon: target.weapon } : {}) } : { id: item.id };
+    const label = !standard ? item.name
+      : target.slot === 'weaponSkin' ? `${weaponName(target.weapon)} SKIN` : slotOf(target.slot)?.label;
     try {
       const reset = standard ? { slot: target.slot, ...(target.weapon ? { weapon: target.weapon } : {}) } : null;
       const accepted = standard ? await this.request('standard', true, reset) : await this.request(item.id, true);
       if (accepted) {
-        const label = target.slot === 'weaponSkin' ? `${weaponName(target.weapon)} SKIN` : slotOf(target.slot)?.label;
-        this.inspector.setStatus(standard ? `${label} set to standard` : `${item.name} equipped`);
+        this.inspector.setStatus(standard ? `${label} set to standard` : `${label} equipped`, 'info', about);
       }
       return accepted;
     } catch (error) {
-      this.inspector.setStatus(error.message, 'error');
+      this.inspector.setError(error.message, about, label);
       return null;
     } finally {
       this.busy = false;
@@ -544,6 +550,7 @@ export class ProgressionTree {
     this.seen = null;
     this.inspector.disposeViewer();
     this.inspector.pinned = this.inspector.current = null;
+    this.inspector.setStatus('');
     this.resetting = true;
     try { this.bench?.dispose(); } finally { this.resetting = false; }
     this.bench = null;
@@ -563,7 +570,7 @@ export class ProgressionTree {
     this.syncAccount();
     this.renderMenuPreview();
     this.renderNav();
-    this.request().catch(error => this.inspector.setStatus(error.message, 'error'));
+    this.request().catch(error => this.inspector.setStatus(error.message, 'error', null));
   }
 
   dispose() {

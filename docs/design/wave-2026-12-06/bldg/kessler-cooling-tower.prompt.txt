@@ -1,0 +1,17 @@
+In-game screenshot concept for an original browser voxel first-person shooter. First-person eye height (1.6 m), wide 90 degree lens, no HUD, no text, no logos, no characters, no weapons.
+
+Scene: an old steel works in a European river valley at golden hour, seen from head height about 40 m west of a huge concrete hyperbolic cooling tower about 35 m tall. The tower is wide at the base with a dark air inlet opening and a stepped plinth, narrows to a throat about two thirds up and flares slightly at the rim. Behind it to the right the soot-dark red brick smelter hall with a corrugated steel gable roof and a raised roof monitor along the ridge, and two tall tapering brick chimneys with rust bands. In front of the hall a rail siding with two rusty open wagons, black coal heaps, a pipe rack and an inclined conveyor on steel trestles, a gravel and concrete yard, pine woods and hazy mountains behind, a warm pink and orange sunset sky.
+
+Strict art style: this is a VOXEL game, not photorealism and not smooth modelling. Everything sits on a 1 metre cube grid, and only selected cubes are subdivided into smaller 25 cm cubes (4 x 4 x 4 per metre). Every edge is axis aligned or stair-stepped in those 25 cm steps. Round things look round only through fine 25 cm stair steps. No smooth curves, no smooth slopes, no triangles, no polygon models. Textures are crisp low resolution pixel art (about 64 pixels per metre).
+
+What stays as big 1 metre cubes: the ground, the coal heaps, the brick walls of the hall and the base plinth of the tower.
+
+What the 25 cm sub-voxels are used for, clearly visible:
+- the cooling tower with a clearly rounded hyperbolic silhouette in fine 25 cm steps, subtle vertical ribs and a darker rim
+- the two chimneys tapering in fine steps with rust bands
+- corrugated roof pitch stepping in fine courses with ridged ribs and a raised monitor
+- tall industrial windows recessed 25 cm with thin dark steel frames and a few broken panes
+- the conveyor trestles, pipe rack and catwalk built from slim 25 cm to 50 cm members with open gaps you can see through
+- rail tracks as low thin steel rails on flat timber sleepers in a gravel bed
+
+Gameplay readability: open yard with clear lanes, cover at waist and chest height, dark readable doorways, strong long evening shadows, gentle haze, a little rust and soot but not muddy. Mid-level game graphics quality that a web engine can render: flat ambient light plus one low sun, soft contact shading in corners.

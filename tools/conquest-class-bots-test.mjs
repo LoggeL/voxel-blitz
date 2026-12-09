@@ -3,7 +3,9 @@
 // the last metres to a downed mate and finishes the revive even at panic HP,
 // a Pyro bot burns a close enemy with the flamethrower (and draws it again
 // from the revolver), a Medic bot walks to a hurt mate and the heal aura
-// tops it up, and the bot squad table keeps one Medic per squad.
+// tops it up, a hurt bot meets the Medic, bandages wait while under fire, an
+// empty bot restocks at a friendly ammo crate, and the bot squad table keeps
+// one Medic per squad.
 //
 //   node tools/conquest-class-bots-test.mjs
 import assert from 'node:assert/strict';
@@ -15,7 +17,9 @@ import { TICK_MS } from '../server/protocol/admission.js';
 import { mulberry32 } from '../shared/noise.js';
 import { raycastVoxels } from '../shared/raycast.js';
 import { WEAPON_IDS } from '../shared/combatmath.js';
-import { KIT_ROLE_RULES, botSquadKit } from '../shared/conquest-kits.js';
+import { KIT_ROLE_RULES, botSquadKit, kitLoadout } from '../shared/conquest-kits.js';
+import { HEAL_MEET_RULES, healerGoal } from '../server/bot-medic.js';
+import { flagCacheGoal } from '../server/bot-flag-cache.js';
 
 const meta = getMapMeta('frontier');
 const world = createMapState('frontier');
@@ -198,6 +202,58 @@ for (const panic of [false, true]) {
   f.bots.dispose(); f.game.stop?.();
 }
 
+// ---------------------------- hurt and supply-hungry bots do their part --
+{
+  const f = fixture(2, 13);
+  const [medic, mate] = f.list;
+  f.kit(medic, 'medic'); f.kit(mate, 'support');
+  const row = meta.conquest.bases.alpha.spawns;
+  const near = row.find(b => flat(row[0], b) >= 8 && flat(row[0], b) < HEAL_MEET_RULES.range && Math.abs(b.y - row[0].y) < 1);
+  f.place(medic, near); f.place(mate, row[0]);
+  f.place(f.enemy, meta.conquest.bases.bravo.spawns[0]);
+  const commander = f.bots.commander, br = f.bots.brains.find(b => b.id === mate.id), now = f.game.now;
+  Object.assign(br, { hurtAt: -Infinity, contactAt: -Infinity, lastSeen: null, meet: null, meetNextAt: 0 });
+  mate.hp = 50;
+  const walk = { kind: 'capture', target: null };
+  ok(healerGoal(commander, br, mate, walk, now)?.kind === 'heal', 'a hurt bot walks to the Medic close by');
+  ok(healerGoal(commander, br, mate, walk, br.hurtAt = now) === null, 'not while under fire');
+  br.hurtAt = -Infinity;
+  ok([{ hazard: 'flood' }, { escape: true }].every(run => healerGoal(commander, br, mate, { ...walk, ...run }, now) === null),
+    'never off a run out of a hazard or off a failing span');
+
+  // No bandage under fire (the server would cancel it and the bot would stand still).
+  const bandages = ms => {
+    mate.hp = 40;
+    for (let t = 0; t < ms; t += TICK_MS) {
+      if (ms < 1000) br.hurtAt = f.game.now;
+      f.game.step(TICK_MS);
+      if (mate.medkit.active) return true;
+    }
+    return false;
+  };
+  ok(!bandages(900), 'a bot being hit does not stop to bandage');
+  br.hurtAt = -Infinity;
+  ok(bandages(4000), 'once the fire stops it bandages');
+
+  // An ammo crate close by comes before a flag cache; once served the run gets time to fill up.
+  mate.medkit.remaining = 2; mate.grounded = true;
+  ok(f.game.mode.conquestIntent(mate, { type: 'crate' }), 'the Support places its ammo crate');
+  const crate = f.policy.supplyCrates.crateOf(mate.id);
+  const slot = kitLoadout('support').weapon;
+  mate.reserve[slot] = 0;
+  // Away from the crate: the walk takes most of the run's time.
+  f.place(mate, { x: crate.x + 25, y: crate.y, z: crate.z });
+  const runs = new Map(), at = f.game.now;
+  const goal = flagCacheGoal(commander, mate, 'alpha', { runs, now: at });
+  ok(goal?.role === 'supply' && flat(goal.point, crate) < 2, 'an empty bot walks to the friendly ammo crate');
+  const run = runs.get(String(mate.id));
+  f.place(mate, crate);
+  flagCacheGoal(commander, mate, 'alpha', { runs, now: at + 44000 });
+  ok(run.served && run.until > at + 50000, 'a long walk does not cut the fill-up short');
+  ok(commander.isMedic(medic) && !commander.isMedic(mate), 'crew seats skip the Medic by its kit');
+  f.bots.dispose(); f.game.stop?.();
+}
+
 // ----------------------------------------------------------- squad mix --
 {
   // Eight bots per team in two squads of four: two Medics per team, one per squad.
@@ -206,5 +262,5 @@ for (const panic of [false, true]) {
   ok(medics === 2, `every bot squad fields its Medic (${medics} per team of eight)`);
 }
 
-console.log(`Conquest class bots: ${checks} checks passed (Medic revive in a fight and at panic HP, Pyro flamethrower draw and burn, Medic heal seek and zone range, squad Medics).`);
+console.log(`Conquest class bots: ${checks} checks passed (Medic revive in a fight and at panic HP, Pyro flamethrower draw and burn, Medic heal seek and zone range, hurt bots meeting the Medic, no bandage under fire, ammo crate runs, squad Medics).`);
 process.exit(0);

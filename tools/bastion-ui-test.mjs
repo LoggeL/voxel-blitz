@@ -146,6 +146,7 @@ const { BuyMenuController } = await import('../public/js/ui/buy-menu.js');
   assert.equal(hud(match('live', { stage: { ...extract, holdEndsAt: 5000 } }), self(1)).phaseLabel.textContent, 'SHUTTLE HERE · GET TO THE BEACON');
   m = hud(match('post'), self(1));
   assert.equal(m.phaseLabel.textContent, 'RUN COMPLETE');assert.equal(m.bombBanner.textContent, 'REACTOR');
+  assert.equal(m.bombBanner.style.display, 'none', 'no alert plate once the run is over');assert.equal(m.bombBanner.dataset?.urgency, 'info');
   assert.equal(hud(match('prep'), self(2), { banner: { text: 'STRUCTURE LOST', until: 1 } }).bombBanner.textContent, 'STRUCTURE LOST');
   // Straggler failsafe: the live clock counts down to the withdrawal, never the stale phaseEndsAt.
   m = hud(match('live', { withdrawAt: 40000 }), self(1));
@@ -216,6 +217,14 @@ const { BuyMenuController } = await import('../public/js/ui/buy-menu.js');
     assert.equal(document.listeners.length, 0);document.body.textContent = '';document.activeElement = null;
   }
   console.log('ok: armory Tab order across snd/ttt/bastion rebuilds');
+  // The S&D armory covers the match clock, so it carries the prep countdown itself.
+  const shop = new BuyMenuController({ mode: () => 'snd', isAlive: () => true, settingsOpen: () => false, isLobbyOpen: () => false });
+  shop.setupBuyMenu({});
+  shop.setBuyMenuState({ open: true, phase: 'prep', credits: 800, owned: [], prepRemainingMs: 6400 });
+  assert.equal(shop.buyDom.countdown.textContent, '0:07', 'prep time left, formatted like the match clock');
+  shop.setBuyMenuState({ prepRemainingMs: 900 });
+  assert.equal(shop.buyDom.countdown.textContent, '0:01', 'it ticks without an economy change');
+  shop.dispose();document.body.textContent = '';document.activeElement = null;
 }
 {
   // Straggler markers: one per revealed hostile, from the presented body when the roster has it, hidden off the live row.

@@ -20,8 +20,9 @@
 
 import {
   AIR, GLASS, LEAVES, MC_GLASS, MC_LEAVES, MC_WATER, MC_LAVA, MC_PORTAL,
-  MC_GLOWSTONE, MC_GHOST_GLOWSTONE, PINE_LEAVES,
+  MC_GLOWSTONE, MC_GHOST_GLOWSTONE, PINE_LEAVES, MOLTEN, ROOFLIGHT,
 } from '../../../shared/world/blocks.js';
+import { shapeLightClass } from '../../../shared/world/voxel-shapes.js';
 
 export const LIGHT_MAX = 15;
 export const OPAQUE = 0, CLEAR = 1, FOLIAGE = 2, WATER = 3;
@@ -35,13 +36,15 @@ export const LIGHT_EMITTERS = new Map([
   [MC_GHOST_GLOWSTONE, { level: 15, hue: LIGHT_HUE.warm }],
   [MC_LAVA, { level: 14, hue: LIGHT_HUE.lava }],
   [MC_PORTAL, { level: 11, hue: LIGHT_HUE.portal }],
+  [MOLTEN, { level: 8, hue: LIGHT_HUE.lava }],
 ]);
 
 // Frontier foliage (WP4 blocks) shades like leaves once those ids exist.
 const FOLIAGE_IDS = new Set([LEAVES, MC_LEAVES, PINE_LEAVES].filter(Number.isInteger));
 
 export function lightClass(id) {
-  if (id === AIR || id === GLASS || id === MC_GLASS || id === MC_PORTAL) return CLEAR;
+  // Translucent roof lights are solid to everything but daylight.
+  if (id === AIR || id === GLASS || id === MC_GLASS || id === MC_PORTAL || id === ROOFLIGHT) return CLEAR;
   if (FOLIAGE_IDS.has(id)) return FOLIAGE;
   if (id === MC_WATER) return WATER;
   return OPAQUE;
@@ -63,7 +66,10 @@ const COVERAGE_SHARE = 0.75;
  * for a cell that is at least half solid but still holds air, the side of its
  * air in bits 2-4. Records voxel emitters (cell index -> level | hue255 << 8).
  * `ctx` holds { cell, getBlock, dims: {sx, sy, sz}, W, H } and keeps its
- * coverage scratch arrays.
+ * coverage scratch arrays. With `ctx.shapeAt`, a shaped cell of a one-voxel
+ * grid classifies by its sub-voxels (shapeLightClass): a thin wall or a mostly
+ * full block blocks light from the side its air leans to; stairs, curbs,
+ * railings and framed windows let it through.
  */
 export function classifyLightCell(ctx, cx, cy, cz, emitters) {
   const { cell, getBlock } = ctx;
@@ -75,6 +81,11 @@ export function classifyLightCell(ctx, cx, cy, cz, emitters) {
       const emitter = LIGHT_EMITTERS.get(id);
       if (emitter && classOfBlock(id) !== WATER) emitters.set(i, emitter.level | (Math.round(emitter.hue * 255) << 8));
       else emitters.delete(i);
+    }
+    const shape = id !== AIR && ctx.shapeAt ? ctx.shapeAt(cx, cy, cz) : null;
+    if (shape) {
+      const { barrier, side } = shapeLightClass(shape);
+      return barrier ? OPAQUE | (side << 2) : CLEAR;
     }
     return classOfBlock(id);
   }

@@ -6,6 +6,8 @@ import { airspaceFor, apronFor } from './airspace.js';
 import { frontierTopY } from './frontier-terrain.js';
 import { redrockTopY } from './redrock-terrain.js';
 import { isBattlefieldMap } from './battlefields.js';
+import { createShapeColumns, decodeShape, shapeHasMaterial, uniformMaterial } from './voxel-shapes.js';
+import { GroundField, templateGroundField } from './ground-field.js';
 
 /**
  * The airspace apron of a map (shared/world/airspace.js), or null: a
@@ -20,10 +22,11 @@ export function mapApron(mapId, dimensions) {
 const PRISTINE_BYTES = new WeakMap();
 const PRISTINE_FINGERPRINTS = new WeakMap();
 
-/** The template's serialization, shared by every state built from it. */
-function pristineBytes(pristine, dimensions) {
-  let bytes = PRISTINE_BYTES.get(pristine);
-  if (!bytes) PRISTINE_BYTES.set(pristine, bytes = serializeBlocks(pristine, dimensions));
+/** The template's serialization (voxels and shapes), shared by every state built from it. */
+function pristineBytes(pristine, dimensions, shapes = null) {
+  const key = shapes ?? pristine;
+  let bytes = PRISTINE_BYTES.get(key);
+  if (!bytes) PRISTINE_BYTES.set(key, bytes = serializeBlocks(pristine, dimensions, shapes));
   return bytes;
 }
 const RING = [...MAP_SPAWN_ANCHORS.foundry.fun.slice(0, 8), [64, 48]];
@@ -36,6 +39,10 @@ export function createStateApi(
   meta = null,
   dimensions = getMapDimensions(mapId),
   pristine = null,
+  // Template shapes (Map<index, Shape>, shared and read-only), and the live Map
+  // for a state decoded from bytes (owned by the state).
+  pristineShapes = null,
+  liveShapes = null,
 ) {
   const { sx: SX, sy: SY, sz: SZ } = dimensions;
   const idx = (x, y, z) => (y * SZ + z) * SX + x;
@@ -57,11 +64,54 @@ export function createStateApi(
   // derived data (wire bytes, navigation graphs) can be cached per template
   // or per mutation instead of being rebuilt from 47 M voxels.
   if (pristine && pristine.length !== blocks.length) pristine = null;
-  let divergent = 0, mutations = 0, serialized = null;
-  // Cells that differ from the template (the V3 map frame's patch) and the
-  // per-mutation frame cache: [template frame, reference frame].
+  if (!pristine || !pristineShapes?.size) pristineShapes = null;
+  let mutations = 0, serialized = null;
+  // Cells that differ from the template in block or shape (the V3 map frame's
+  // patch) and the per-mutation frame cache: [template frame, reference frame].
   const divergentCells = pristine ? new Set() : null;
   let frames = null;
+  // Shaped cells (voxel-shapes.js): sparse, voxel index -> Shape. A shaped
+  // cell's coarse voxel is always a material of its shape (shapeHasMaterial).
+  const shapes = liveShapes ?? new Map(pristineShapes);
+  // The same cells per 16x16 column for shapesIn(): built on the first call
+  // (only meshers ask, so server rooms do not pay for it), then kept current by
+  // setBlock and setShape, the only writers of `shapes`.
+  let columns = null;
+  const shapesIn = (cx, cz, visit) => {
+    if (!shapes.size) return;
+    if (!columns) {
+      columns = createShapeColumns(dimensions);
+      for (const [index, shape] of shapes) columns.set(index, shape);
+    }
+    columns.visit(cx, cz, visit);
+  };
+  const inMap = (x, y, z) => x >= 0 && z >= 0 && x < SX && z < SZ && y >= 0 && y < SY;
+  // Closures (no `this`): getters carry them as .shapeAt.
+  const shapeAt = (x, y, z) => {
+    if (!shapes.size) return null;
+    x |= 0; y |= 0; z |= 0;
+    return inMap(x, y, z) ? shapes.get(idx(x, y, z)) ?? null : null;
+  };
+  // Smooth ground (ground-field.js): this world's view of its template's field,
+  // or null. Derived on first use, once per template; the view reads the live
+  // voxels. Getters carry it as .groundField().
+  let ground;
+  const groundView = (field) => (field ? new GroundField(field, world.getBlock, shapeAt) : null);
+  const groundField = () => (ground !== undefined ? ground
+    : (ground = groundView(pristine ? templateGroundField(mapId, pristine, dimensions, pristineShapes) : null)));
+  const sameShape = (index) => (!shapes.size && !pristineShapes)
+    || (shapes.get(index)?.code ?? null) === (pristineShapes?.get(index)?.code ?? null);
+  const trackDivergence = (index) => {
+    if (!pristine) return;
+    if (blocks[index] === pristine[index] && sameShape(index)) divergentCells.delete(index);
+    else divergentCells.add(index);
+  };
+  const navigationChanged = (x, y, z) => {
+    const floor = meta?.navigationFloor;
+    if (!Number.isFinite(floor) || y < floor || y > floor + 2) return;
+    navigationChanges.push({ revision: ++navigationRevision, x, z });
+    if (navigationChanges.length > 256) navigationChanges.shift();
+  };
   const world = {
     dimensions,
     mapId,
@@ -70,14 +120,18 @@ export function createStateApi(
     get apron() { outsideBlock(-1, 0, -1); return apron; },
     /** Name the map whose airspace answers out-of-map queries (a client state decoded as the singleton). */
     setAirspaceMap(id) { airspaceMap = id; apron = undefined; },
-    /** Optional (x, y, z, before, after) observer of every replacement (the server's structure system). */
+    /** The smooth ground (ground-field.js GroundField) of this world, or null. */
+    groundField,
+    /** Attach a field derived elsewhere (a client state decoded from a map frame), or null. */
+    setGroundTemplate(field) { ground = groundView(field); },
+    /** Optional (x, y, z, before, after) observer of every coarse replacement (the server's structure system). */
     onBlockChange: null,
     /** The pristine template voxels this state started from (shared, read-only), or null. */
     get templateBlocks() { return pristine; },
-    /** Block replacements since creation (monotonic). */
+    /** Block and shape changes since creation (monotonic). */
     get mutationCount() { return mutations; },
-    /** True when every voxel equals the pristine template again (or never changed). */
-    matchesTemplate() { return pristine !== null && divergent === 0; },
+    /** True when every voxel and shape equals the pristine template again (or never changed). */
+    matchesTemplate() { return pristine !== null && divergentCells.size === 0; },
     /** The template's voxel at a cell; the live voxel for states without a template. */
     templateBlock(x, y, z) {
       if (!pristine) return world.getBlock(x, y, z);
@@ -104,31 +158,95 @@ export function createStateApi(
       return blocks[idx(x, y, z)];
     },
 
+    /** Always yields a FULL cell: a shape is dropped even when the id stays the same. */
     setBlock(x, y, z, value) {
       x |= 0;
       y |= 0;
       z |= 0;
       if (x < 0 || z < 0 || x >= SX || z >= SZ || y < 0 || y >= SY) return false;
       const index = idx(x, y, z);
+      const reshaped = shapes.size > 0 && shapes.delete(index);
+      if (reshaped) columns?.set(index, null);
       const before = blocks[index];
-      if (before === value) return true;
+      if (before === value && !reshaped) return true;
       const wasAir = before === AIR;
-      if (pristine) {
-        const original = pristine[index];
-        divergent += (value !== original) - (before !== original);
-        if (value !== original) divergentCells.add(index);
-        else divergentCells.delete(index);
-      }
-      mutations++;
       blocks[index] = value;
-      if (world.onBlockChange) world.onBlockChange(x, y, z, before, value);
-      const floor = meta?.navigationFloor;
-      if (Number.isFinite(floor) && wasAir !== (value === AIR) && y >= floor && y <= floor + 2) {
-        navigationChanges.push({ revision: ++navigationRevision, x, z });
-        if (navigationChanges.length > 256) navigationChanges.shift();
-      }
+      trackDivergence(index);
+      mutations++;
+      if (before !== value && world.onBlockChange) world.onBlockChange(x, y, z, before, value);
+      if (reshaped || wasAir !== (value === AIR)) navigationChanged(x, y, z);
       return true;
     },
+
+    /** The cell's Shape, or null for a full or empty cell and outside the map. */
+    shapeAt,
+
+    /** Calls visit(x, y, z, shape) for every shaped cell of the 16x16 column (cx, cz). */
+    shapesIn,
+
+    /**
+     * Make the cell a shaped one whose coarse voxel is `id`, a material the
+     * shape holds (default: its primary material; a framed window keeps GLASS).
+     * False, changing nothing, outside the map or when the shape does not hold
+     * `id`. A null shape is air, a full single-material shape a plain block.
+     */
+    setShape(x, y, z, shape, { id } = {}) {
+      x |= 0; y |= 0; z |= 0;
+      if (!inMap(x, y, z)) return false;
+      if (!shape) return (id ?? AIR) === AIR && world.setBlock(x, y, z, AIR);
+      const material = id ?? shape.material;
+      if (!shapeHasMaterial(shape, material)) return false;
+      if (uniformMaterial(shape)) return world.setBlock(x, y, z, material);
+      const index = idx(x, y, z);
+      const before = blocks[index];
+      if (before === material && shapes.get(index)?.code === shape.code) return true;
+      shapes.set(index, shape);
+      columns?.set(index, shape);
+      blocks[index] = material;
+      trackDivergence(index);
+      mutations++;
+      if (before !== material && world.onBlockChange) world.onBlockChange(x, y, z, before, material);
+      navigationChanged(x, y, z);
+      return true;
+    },
+
+    /**
+     * Set block and shape in one change (net apply, restore). `shape` is null, a
+     * Shape or a code string; one that is malformed or does not hold `value` is
+     * ignored and the cell becomes the full block.
+     */
+    setCell(x, y, z, value, shape = null) {
+      if (typeof shape === 'string') {
+        try { shape = decodeShape(shape); } catch { shape = null; }
+      }
+      return shapeHasMaterial(shape, value)
+        ? world.setShape(x, y, z, shape, { id: value }) : world.setBlock(x, y, z, value);
+    },
+
+    /** The template's shape at a cell; the live shape for states without a template. */
+    templateShape(x, y, z) {
+      if (!pristine) return shapeAt(x, y, z);
+      x |= 0; y |= 0; z |= 0;
+      return inMap(x, y, z) ? pristineShapes?.get(idx(x, y, z)) ?? null : null;
+    },
+
+    /** Put the template's voxel and shape back; false without a template or outside the map. */
+    restoreCell(x, y, z) {
+      x |= 0; y |= 0; z |= 0;
+      if (!pristine || !inMap(x, y, z)) return false;
+      const index = idx(x, y, z);
+      return world.setCell(x, y, z, pristine[index], pristineShapes?.get(index) ?? null);
+    },
+
+    /** True while any cell is shaped. */
+    get hasShapes() { return shapes.size > 0; },
+    get shapeCount() { return shapes.size; },
+    /** Iterator of [voxel index, Shape]. */
+    shapeEntries() { return shapes.entries(); },
+    /** The live Map<voxel index, Shape>, read-only by contract (change cells through setShape). */
+    get shapeMap() { return shapes; },
+    /** True on maps whose damage removes sub-voxels (meta.voxelShapes.damage). */
+    get fineDamage() { return meta?.voxelShapes?.damage === true; },
 
     heightAt(x, z) {
       x |= 0;
@@ -147,13 +265,13 @@ export function createStateApi(
     },
 
     serializeWorld() {
-      // Template-backed states change only through setBlock, so the encoded
-      // bytes are reused until the next replacement; an unchanged (or fully
+      // Template-backed states change only through setBlock/setShape, so the
+      // encoded bytes are reused until the next change; an unchanged (or fully
       // restored) map shares one encoding per template. Callers must treat the
       // returned bytes as read-only.
-      if (!pristine) return serializeBlocks(blocks, dimensions);
-      if (divergent === 0) return pristineBytes(pristine, dimensions);
-      if (serialized?.mutations !== mutations) serialized = { mutations, bytes: serializeBlocks(blocks, dimensions) };
+      if (!pristine) return serializeBlocks(blocks, dimensions, shapes);
+      if (divergentCells.size === 0) return pristineBytes(pristine, dimensions, pristineShapes);
+      if (serialized?.mutations !== mutations) serialized = { mutations, bytes: serializeBlocks(blocks, dimensions, shapes) };
       return serialized.bytes;
     },
 
@@ -161,7 +279,9 @@ export function createStateApi(
     get templateFingerprint() {
       if (!pristine) return null;
       let fingerprint = PRISTINE_FINGERPRINTS.get(pristine);
-      if (!fingerprint) PRISTINE_FINGERPRINTS.set(pristine, fingerprint = mapFingerprint(pristineBytes(pristine, dimensions)));
+      if (!fingerprint) {
+        PRISTINE_FINGERPRINTS.set(pristine, fingerprint = mapFingerprint(pristineBytes(pristine, dimensions, pristineShapes)));
+      }
       return fingerprint;
     },
 
@@ -176,8 +296,8 @@ export function createStateApi(
       if (frames?.mutations !== mutations) frames = { mutations, bytes: [null, null] };
       const slot = cached ? 1 : 0;
       frames.bytes[slot] ??= encodeMapFrame({
-        template: pristineBytes(pristine, dimensions), fingerprint: world.templateFingerprint,
-        cells: divergentCells, blocks, includeTemplate: !cached,
+        template: pristineBytes(pristine, dimensions, pristineShapes), fingerprint: world.templateFingerprint,
+        cells: divergentCells, blocks, shapes, includeTemplate: !cached,
       });
       return frames.bytes[slot];
     },
@@ -186,6 +306,10 @@ export function createStateApi(
       rebuildHeights(blocks, heights, dimensions);
     },
   };
+  world.getBlock.shapeAt = shapeAt;
+  world.getBlock.hasShapes = () => shapes.size > 0;
+  world.getBlock.shapesIn = shapesIn;
+  world.getBlock.groundField = groundField;
   return world;
 }
 

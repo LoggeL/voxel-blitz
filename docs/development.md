@@ -170,6 +170,25 @@ case-insensitive, uppercase on the wire, and use
 code for the full invite URL. Escape, Close or clicking the backdrop returns to
 the lobby without disconnecting.
 
+On landscape phones and other short windows (600 px or wider, under 600 px
+tall) the lobby stays on one screen and the map preview sits beside the mission
+menus: each menu is a 44 px field with its caption inside, and only that menu
+column scrolls. Up to 1000 px wide the mission card also takes some width from
+the roster; long map, mode and operator names wrap there instead of being cut.
+`node tools/session-menu-design-test.mjs` checks that preview, room code and
+Start/Ready/Leave are on screen.
+
+The Operators card offers Overview, List and, in team modes, Teams views
+(`public/styles/lobby-roster.css`). Roster text is 11 px or larger, and the
+roster never nests two scroll areas: desktop and tablet scroll the list, short
+landscape scrolls the card, portrait phones scroll the page. On phones, name and
+ready state stack beside the 40 px menus (below 360 px the menus drop under the
+name). Above 900 px the Teams view keeps both teams side by side on screens at
+least 600 px tall: container queries on the roster card first drop the bots'
+constant AUTO-READY tag and then move the menus under the names. Narrower windows
+and phones list the teams below each other. `npm run lobby:large:browser` checks
+text size, row height, reachability and the side-by-side teams.
+
 Lobby passwords are case-sensitive, support up to 64 characters, and are
 checked by the server on every join, including invite links. The server keeps
 salted scrypt hashes in memory and never includes passwords in directory or
@@ -230,12 +249,11 @@ front, profile, firing, ADS-profile, crouched-profile, prone-profile and
 swim-profile views, plus one representative ally-spectator shot and one
 treading-water shot. The matrix is written to `.artifacts/avatar-renders/`.
 
-The project-owned illustrations in `public/assets/weapons/hud/` are the
-canonical silhouette and material references for all ten procedural models.
-`npm run weapons:icons` regenerates them from the procedural models with a
-browser-free software rasterizer (`tools/render-hud-icon.mjs`).
-The capture flows validate that each reference-faithful model still fits both
-the first-person view and remote-avatar presentation.
+`npm run weapons:icons` renders the weapon, throwable, gadget and Conquest
+deployable icons from the live models in a muted headless browser
+(`tools/render-hud-icon.mjs`).
+The capture flows validate that each model still fits both the first-person view
+and remote-avatar presentation.
 
 The audio audit inventories all 13 shipped fire, reload, and music assets,
 measures runtime gain/playback-rate profiles, and writes waveforms,
@@ -261,6 +279,16 @@ states remain reachable through their normal controls. The 3D scene is graded
 through a bounded combat post-process with subtle detail recovery and
 pain/panic feedback; DOM HUD stays untouched, and `?shader=off` exercises the
 direct-render fallback.
+
+The pause menu's left rail (title, match line, exits, notice, music) is meant to
+fit without scrolling, with Conquest's RESPAWN as the third exit, from 568×320
+landscape and 320×568 portrait up to desktop (`public/styles/session-menu.css`,
+`tools/session-menu-design-test.mjs`). The match line leaves out the battlefield
+size. Short screens put the music control on one row, tighten the exits and, at
+toolbar heights (about 360 px), drop the multiplayer note. Beside the settings a
+rail that is still too short scrolls rather than squashing a button. The live
+Conquest board wraps a long callsign on a portrait phone instead of cutting off
+VEH and REV.
 
 ## Multiplayer lifecycle
 
@@ -393,7 +421,7 @@ live phase.
 Search and Destroy assigns persistent `alpha`/`bravo` teams to attacker and
 defender roles and disables friendly fire. Roles swap after **6 completed
 rounds**; the first persistent team to **7 round wins** wins the match. Each
-round is **10000 ms prep**, **90000 ms live**, followed by the result approval phase. Players do
+round is **10000 ms prep**, **90000 ms live**, followed by the result screen (see below). Players do
 not respawn during a round; late joins during live spectate until the next
 round.
 
@@ -407,6 +435,15 @@ and restarts with five seconds once enough players approve. Results preserve
 players and scores from the round end even if someone leaves. The client sends
 `{t: "continue", roundId}` using the token in `match.continuation`; the server
 identifies the voter from the admitted socket and rejects old round tokens.
+
+S&D results **between rounds** do not wait for that vote. They continue on their
+own after **6000 ms** (`MODE_RULES.snd.roundResultMs`, sent as
+`match.continuation.autoMs`), shown as `NEXT ROUND IN` with the time left
+draining along **Continue**. The same 40% vote skips the rest of the countdown,
+at the earliest **1500 ms** after the round ended (`roundResultMinMs`), so a
+jump key on the focused button cannot make the result flash past. A vote that
+drops below quorum again restores the automatic deadline. The result of the
+deciding round (match won) waits for the vote as described above.
 
 One attacker carries the bomb. An attacker holds **E** inside A or B for
 **3000 ms** to plant. A defender holds **E** within 2 world units for **5000 ms**
@@ -441,6 +478,23 @@ owns and refills the weapon:
 
 Dead/new players begin the next round with the revolver. Round survivors retain
 their purchases and remaining ammunition. Weapons cannot fire during prep.
+
+The desktop armory shows all seventeen weapons at once as picture tiles in digit
+order (`1`-`9`, `0`; the rest by click or Tab + Enter) with price, short class and
+damage meter, plus an inspector for the hovered, focused or key-bought weapon
+(damage, headshot, fire rate, ammunition, reload, falloff, close-range hits to
+kill, and what a purchase leaves or still needs). The prep countdown at the top
+turns red for the last three seconds. Every number comes from the shared weapon
+rules (`public/js/ui/snd-armory.js`, `docs/design/wave-2026-12-05/hud-4-buymenu/`).
+
+On touch the same armory is one screen of rows (picture, name, short class,
+damage, price or `OWNED`) with that inspector beside them, below them in
+portrait. A row tap only selects; nothing is bought until the inspector's confirm
+button (`BUY`, `REFILL` or `EQUIP` with price and what is left) is tapped. One
+row tap arms it for one order: it is inert after opening and again after every
+purchase, because the server charges a repeat purchase in full even for a full
+weapon. Digit keys still buy at once
+(`docs/design/wave-2026-12-05/mobile-2-notes/`).
 
 ### Gun Game
 
@@ -541,7 +595,7 @@ Harbor, Canyon and Causeway are 192 × 144 × 40 voxels; Minecraft B5 is 128 × 
 | `reactor` | Bastion | staged core defense: North Gate pump, reactor ring and Service Bay extraction behind three shielded ingress galleries with destructible courtyard cover |
 | `causeway` | Bastion | linear five-objective causeway with alternating side breaches and a vehicle road |
 | `foundry` | Fun, TDM, S&D, Gun Game | industrial Foundry with A/B sites |
-| `depot` | Fun, TDM, Gun Game | point-symmetric cargo Depot |
+| `depot` | Fun, TDM, Gun Game | Depot 07, a point-symmetric rail goods yard (`docs/maps/depot.md`): signal box, two freight tracks, goods sheds, container yards under gantry cranes |
 | `citadel` | Fun, TDM, S&D, Gun Game | Citadel with Courtyard A and elevated Compound B |
 | `solstice` | Fun, TDM, S&D, Gun Game | desert solar observatory with a biodome, heliostat ring, and turbine hall |
 | `caldera` | Fun, TDM, S&D, Gun Game | volcanic caldera with Obsidian Gate A and elevated Ember Refinery B |
@@ -568,6 +622,16 @@ Clocks only appear in the S&D match summary. Final-result countdowns and Trainin
 run timing remain with their respective overlays. The compass and permanent
 roster cards are omitted; S&D keeps a compact remaining-lives strip on desktop.
 
+In TTT a role chip (`public/js/ui/ttt-controls.js`) shows the role, objective,
+karma and damage factor from the player's own wire row. A dead player or late
+joiner keeps the chip as `ZUSCHAUER · Nächste Runde abwarten` with karma and
+damage factor, without any action prompt or body report; the shared spectator
+card still names the followed player. A death during preparation is undone at the
+round start, so there the chip says `Rundenstart abwarten` and the card
+`ROUND STARTING`. The chip is hidden during the death cut and after the round.
+A mid-round joiner has no death on his row, so like a held Conquest body he gets
+no death cut and no `ELIMINATED` note (`public/js/main.js`).
+
 ## Controls
 
 | input | action |
@@ -589,7 +653,7 @@ roster cards are omitted; S&D keeps a compact remaining-lives strip on desktop.
 | `1-9` / `0` / wheel | weapon slots (`1-9` and `0` also pick directly while the weapon wheel is open) |
 | hold `Q` / `E` | lean left / right: the upper body rolls about the hips so head and weapon peek ~0.3 m past cover (0.22 s in or out); walls limit it, and a forward sprint, prone, swimming, vaulting or ladders hold you upright. The leaned head is a real target and shots leave from the leaned eye |
 | `Q` / `E` while dead | previous / next spectator target |
-| hold `K` / middle mouse | open the radial weapon wheel: aim freezes, mouse motion or scroll highlights a wedge, releasing the held control or clicking equips it, and a centered release, `Esc`, or right mouse cancels |
+| hold `K` / middle mouse | open the radial weapon wheel: aim freezes, mouse motion points at a segment, scroll steps through weapons (inside a pointed category, through its weapons), releasing the held control or clicking equips, and a centered release, `Esc`, or right mouse cancels. It lists only carried weapons with magazine / spare ammo; more than eight are grouped into eight categories (RIFLES, CLOSE, PRECISION, HEAVY, LAUNCHERS, SPECIAL, SIDEARM, MELEE) whose weapons show in a tray beside the ring. A flick past the outer ring equips at once only on a one-weapon segment |
 | `T` | hold S&D interaction |
 | arrow keys while dead | previous / next spectator target |
 | `B` | open/close the S&D buy menu |
@@ -601,8 +665,8 @@ left stick moves (`L3` sprints, full deflection auto-sprints), right stick aims
 with a dead zone and expo curve, `RT` fires, `LT` aims, `A` jumps, `B` taps to
 toggle crouch or holds, `X` reloads, a quick `Y` tap swaps or — while `RB`
 grenade is held — cycles the throwable, holding `Y` opens the radial weapon
-wheel (d-pad up/down or the right stick highlights a wedge, releasing `Y`
-equips it, `B` cancels), `LB` returns to the previous weapon, `RB` holds a
+wheel (the right stick points at a segment, d-pad up/down steps through weapons,
+`RT` equips, `B` or `Y` again cancels), `LB` returns to the previous weapon, `RB` holds a
 grenade charge, `R3` steps scope zoom, the d-pad cycles
 slots (up/down), holds the S&D interaction (left) and opens the armory (right),
 `Back` shows the scoreboard, and `Start` pauses. Look Sensitivity scales mouse,
@@ -628,18 +692,44 @@ crouching without holding Ctrl.
 
 On touch/coarse-pointer devices, the game runs without pointer lock. The left
 stick follows your thumb and auto-sprints at its outer edge. Drag the screen to
-aim, or drag FIRE to aim while shooting. AIM supports tapping to toggle or holding.
-JUMP and FIRE stay near the right thumb; LOAD appears when you can reload. Tap
-the ammo panel to swap weapons. USE appears during live S&D rounds and BUY during
+aim, or drag FIRE to aim while shooting. AIM and CROUCH support tapping to toggle
+or holding. JUMP and FIRE stay near the right thumb, with CROUCH and MELEE (the
+quick pickaxe hit) in the next column; LOAD appears when you can reload. The ammo
+panel is the weapon control: tap it for the next weapon, drag it down for the
+previous one (the pressed card names the drag and confirms it), or hold it to open
+the weapon wheel. The wheel stays open after the
+lift; tap or drag to a one-weapon segment and lift to equip it. Lifting on a
+category opens its tray instead: tap a card (or the category again) to equip.
+Tap the centre to cancel. USE appears during live S&D rounds and BUY during
 S&D prep. Pause stays in the upper-left corner. Controls disappear while dead,
 spectating, or in a menu.
 
 The mobile HUD keeps health, ammo, match status, and objectives. Extra grenade,
-crouch, zoom, and weapon-wheel touch controls are omitted. A tap on the aim
+prone, lean and zoom touch controls are omitted. CROUCH and MELEE show only on foot,
+MELEE only while attacking is allowed; a latched crouch stays down while the wheel,
+grenade pouch or scoreboard is up. A tap on the aim
 surface never fires. There are no automatic fullscreen or rotation requests,
 rotation banners, or vibration effects. Settings retain control size, handedness,
 and look sensitivity. All three sizes keep touch targets at least 44 pixels and
-support portrait and landscape. Append `?touch=1` for desktop QA.
+support portrait and landscape. On landscape screens up to 332 px high (568x320)
+LARGE takes 66 px FIRE and 48 px buttons, because its full stack reached the pause
+button and the top cards. Append `?touch=1` for desktop QA.
+
+Tapping the match header (or the Titanfall / Conquest score bar) opens the
+scoreboard; X or any tap closes it. Its title and column labels stay on top while
+it scrolls, and the cards behind it hide. The touch kill feed shows two rows with
+weapon icons in the top-right corner. A destroyed vehicle reads as hull icon, red
+cross and crew count (`+2`); narrow phones drop the type name. Bastion on screens
+up to 760 px wide shows one row below its header.
+
+On-screen prompts follow the device in use: an active pad, then touch, then the
+keyboard (`hintDevice` / `promptLabel` in `public/js/keybindings.js`; write new
+prompts through them instead of calling `bindingLabel` alone). Touch prompts name
+the on-screen button or nothing: the killcam shows only SKIP REPLAY, the spectator
+card PREV and NEXT (only while there is someone to cycle to), and the pause rail
+no ESC line. The KEYBOARD settings tab stays hidden on touch devices until a
+hardware key is pressed. The LOAD button turns into ROTATE in Bastion build mode
+and into RETURN while a RIPTIDE disc is on its out leg.
 
 ## The guns
 
@@ -679,6 +769,17 @@ In first person, the legs, carried weapon and footstep sound follow the same
 stride. Each boot samples the floor beneath it. On landing, the downward speed
 at contact sets the knee bend, weapon settle and strength of the surface sound.
 The horizon and aim stay steady.
+
+Remote carriers hold the IRON PICK low and swing it as a side-arm cut from outside
+the right shoulder, across the chest, to low on the left (`pickaxeRemoteSwing` in
+`public/js/guns/pickaxe-swing.js`). The pick stays under the chin throughout: the
+fist rides right of and ahead of the face, so a raised pick would hide the face
+from viewers on that side. Aiming down brings the fist up to the throat, so the
+cut then ends out to the right instead of crossing the chest.
+`tools/avatar-motion-test.mjs` checks the height through the whole swing, the
+chest clearance while aiming down, and that going prone mid-swing turns the head
+without a jump. This is presentation only; the first-person swing, hit
+zones and melee rules do not depend on it.
 
 For infantry gunfire in a live match, the local firing animation starts on the
 trigger pull. Wall particles and their associated audio use the contact point
@@ -876,6 +977,39 @@ killer's remaining health) and the spectator camera opens as a 2.6 s kill cam
 on the killer before rotating. Remote players show reload and weapon-draw poses
 alongside firing, ADS, and crouch.
 
+Own-damage overlays are the lowest layer of `#hud` (`--z-lowhp`), so every
+readout, the rank chip included (it lives in `#hud` with `data-hud-persist`),
+stays above the blood. While dead, ammo, grenades and the rank chip hide; the
+replay also hides the grey death veil. Once the spectator card is up, the death
+note and recap move under the match header (`--death-line`) so the killer stays
+visible. A killer's death signature card makes the note taller, so that line
+then sits lower (with a smaller card on short screens). Conquest's deploy screen
+names the killer itself and hides note and recap while it is open. The spectator
+camera picks an open side for a new target and looks over it when walls would put
+the lens inside it. Only `killcam.actors` (bodies,
+hulls, replay viewmodel) takes character lighting; replayed effects stay stock
+like the live ones, so they reuse the programs linked at match load.
+
+Damage direction (`public/js/ui/damage-direction.js`) draws one blade per source
+on a ring around the crosshair: red for wounds, steel blue for hits armour
+absorbed, three weights by damage, up to six at once, full for 0.9–1.5 s and
+then fading over 0.8 s. The source is a world point fixed at the hit, so the
+blade turns with your view but never tracks an enemy who has moved. The layer
+sits under the held scoreboard and rises over the sniper scope.
+
+The point is the optional `from` of the `hit` event, `[x, z]` or `null`. Name it
+at the emitter whenever the damage does not come from the attacker's body:
+blasts (their centre), mounted and titan beams (the muzzle; an auto-titan's
+owner stands elsewhere), direct titan rounds, titan smoke, melee, thermal shield
+and travelling waves (the hull or launch point) and a travelling SELVEDGE seam
+(its first pin). `null` means no direction: burns, Molotov fire, the burning
+titan firewall, electric smoke on a rider, collapses, flood and map hazards.
+`stampHitSources` gives every remaining hit its attacker's position at that
+tick; drowning, lava and falls have no attacker. TTT bystanders get neither the
+attacker nor `from` before the round ends. Directionless damage darkens the
+border evenly, but leaves a directed wound that is still showing where it is.
+Hits on a vehicle hull use the vehicle panel's zone flash instead.
+
 Server corrections land on the predicted body immediately while the camera
 eases through a decaying offset (about 75 ms, 140 ms for a hard snap), and a
 locally started reload survives snapshots that predate its input for 400 ms so
@@ -986,6 +1120,17 @@ ahead of the menu); the background tasks then bring the page to about 400
 requests and 9.7 MB. A warm start reaches the menu after about 130 ms with
 0.1 MB. Menu music starts after the first paint because `new AudioContext()`
 can block on the previous page's context teardown right after a reload.
+
+### Asset delivery pass
+
+After exporting a Blender asset run `node tools/optimize-assets.mjs` (needs
+`cwebp` on `PATH`). It rounds normals and UVs to a fine grid so the server's
+brotli finds more redundancy, and writes WebP siblings for the listed large
+textures. The Blender builders keep reading the JPEG/PNG originals.
+`npm run static:test` fails while the pass is outstanding. Positions are never
+rounded: the aiming stock tuck splits pieces by authored coordinates. TB-4
+geometry is left as exported because its test compares it byte for byte with
+the portable GLB.
 
 ### Joining a large map
 
@@ -1111,6 +1256,31 @@ or browser frame stalls. A difference narrows the issue to the differing routes;
 it does not isolate Cloudflare, the ISP, TLS, or another individual hop.
 
 ## Container deployment
+
+### Precompressed static files
+
+The Docker build writes a Brotli quality 11 copy of every compressible static
+file (`node server/precompressed.js`, into `precompressed/`), and
+`server/static.js` serves it instead of compressing at quality 5 on the first
+request. Copies are named by the SHA-256 of the source bytes, so a changed file
+never gets an old copy and image-layer timestamps do not matter. Without a copy
+(`npm start`, gzip clients, anything outside the build) the server compresses on
+the fly as before; ETag, `Vary`, 304 and traversal behaviour are the same.
+
+Blender geometry and the vendor bundles are compressed in their own build stage,
+which Docker caches until one of them, the compressor or the base image changes;
+the final stage compresses only the remaining files. The step uses half the cores
+(at most four jobs) because the production host runs the game while it builds,
+and prints its time and peak memory in the build log.
+
+Measured on 2026-12-05: 759 files, 42.7 MB raw, 10.59 MB at quality 5 and
+8.52 MB at quality 11. A cold `npm run boot:profile` load transfers about 2 MB
+less: geometry (`.bin`) 6.83 to 5.21 and JavaScript 2.57 to 2.31 in the tool's
+MiB. Compare those rows, not the "all assets" total, which varies with how many
+PNG thumbnails had loaded. On a loaded M5 Pro with three jobs the cached stage
+took about 14 s (39 CPU seconds, 240 MB peak RSS) and the per-deploy step 3.3 s
+(150 MB). Neither the Alpine image build nor the Haswell production host has been
+measured; the build log has the figures.
 
 ### Version tag
 

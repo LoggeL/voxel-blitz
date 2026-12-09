@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { Input } from '../public/js/engine/input.js';
-import { KEYBINDINGS_PREF_KEY, KEYBINDING_ACTIONS, defaultKeybindings, readKeybindings, setKeybinding, resetKeybindings, bindingLabel, normalizeKeybindings } from '../public/js/keybindings.js';
+import { KEYBINDINGS_PREF_KEY, KEYBINDING_ACTIONS, defaultKeybindings, readKeybindings, setKeybinding, resetKeybindings, bindingLabel, normalizeKeybindings, promptLabel } from '../public/js/keybindings.js';
 import { runInputContracts } from './contracts/input-contracts.mjs';
 import { launchCdpSession } from './lib/cdp-session.mjs';
 import { installGlobals } from './lib/install-globals.mjs';
@@ -90,6 +90,15 @@ try {
   assert.equal(normalizeKeybindings({ forward: ['Escape'] }).forward[0], 'KeyW');
   resetKeybindings();
 } finally { input.dispose(); }
+
+// On-screen prompts follow the flags on <html>: a pad outranks touch, touch outranks the keyboard.
+const originalDocument = globalThis.document;
+const flags = (...set) => { globalThis.document = { documentElement: { classList: { contains: flag => set.includes(flag) } } }; };
+const prompt = () => promptLabel('reload', { touch: 'LOAD', pad: 'X' });
+flags(); assert.equal(prompt(), bindingLabel('reload'));
+flags('vb-touch-mode'); assert.equal(prompt(), 'LOAD'); assert.equal(promptLabel('skipReplay', { touch: '', pad: 'A' }), '');
+flags('vb-touch-mode', 'vb-pad-active'); assert.equal(prompt(), 'X');
+globalThis.document = originalDocument;
 
 // Existing desktop, trackpad, pad, touch, and wheel input behavior is preserved.
 let contracts = 0;

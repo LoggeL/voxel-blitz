@@ -1,17 +1,41 @@
-// Blast presentation for every projectile end: an HDR core flash and shock
-// ring (instanced, opacity carried by the per-instance colour under additive
-// blending, so each blast fades on its own clock), a fireball-and-smoke
+// Blast presentation for every projectile end: an HDR core flash and a thin
+// pressure-wave ring (instanced, opacity carried by the per-instance colour under additive
+// blending, so each blast fades on its own clock), a dust front that stands up behind
+// the ring where a flat view angle would swallow it, a fireball-and-smoke
 // billboard batch over a procedurally generated puff atlas, scorch decals on
 // the ground under real explosions, and the light envelope that
 // ProjectileFX feeds into its fixed projectile point-light pool.
 // Every pool is fixed at construction; update() allocates nothing.
 import * as THREE from '../vendor/three.module.js';
 import { ScorchDecals } from './scorch-decals.js';
+import { usesShapes } from '../../../shared/world/voxel-shapes.js';
 
 const GLAIVE_COLOR = 0xff3fd0;
 export const BLAST_CAPACITY = 96;
 const FIRE_CAPACITY = 192;
 const SMOKE_CAPACITY = 320;
+const DUST_CAPACITY = 144;
+const DUST_PER_BLAST = 18;
+// Pressure wave cross-section: [metres from the front radius, metres above the
+// ring plane, brightness]. Fixed in world units, so a wide blast never turns into
+// a thick slab; the low fading lip keeps the front readable at grazing angles.
+const WAVE_PROFILE = Object.freeze([[-0.5, 0, 0], [-0.14, 0.02, 0.22], [0, 0.04, 1], [0.03, 0.24, 0]]);
+const WAVE_SEGMENTS = 64;
+// Explosive waves are compressed air and dust: keep only a hint of the style hue.
+const WAVE_AIR = new THREE.Color(0xfff0d8);
+// Dust front of a ground explosion. A flat ring projects to a hairline at eye level,
+// so the wave also lifts a billowing, knee-to-waist band of dust that is alpha blended
+// (it reads on bright sand as well as on dark floors). Walls clip it per sector.
+export const FRONT_SECTORS = 16;
+const FRONT_HEIGHT = Object.freeze([0.7, 1.4]); // metres, at the blast and fully run out
+const FRONT_LIFE = 1.4; // times the style's ring life: the dust hangs after the flash of air
+const FRONT_OPACITY = 0.9;
+// Ground under a blast whose own crater is already dug: probed on three circles around
+// it (frag and rocket craters reach about 4 m), and a gap that close is the crater.
+const GROUND_PROBES = Object.freeze([2.5, 4, 5.5].flatMap((r) => Array.from({ length: 8 },
+  (_, i) => Object.freeze([Math.cos(i * Math.PI / 4) * r, Math.sin(i * Math.PI / 4) * r]))));
+const GROUND_SUPPORT = 5; // probes that make a level the ground
+const CRATER_REACH = 4.5;
 const ATLAS_CELL = 128;
 const ATLAS_CELLS = 2; // 2 x 2 puff variants
 
@@ -349,6 +373,160 @@ function createSpritePool(capacity, kind) {
   }));
 }
 
+/* ----------------------------------------------------------------- wave -- */
+
+/** Flat unit circle with soft edges; `edge` holds each row's offset in metres. */
+function createWaveGeometry() {
+  const rows = WAVE_PROFILE.length;
+  const positions = [], colors = [], edges = [], index = [];
+  for (let i = 0; i <= WAVE_SEGMENTS; i++) {
+    const a = (i / WAVE_SEGMENTS) * Math.PI * 2;
+    for (const [edge, height, level] of WAVE_PROFILE) {
+      positions.push(Math.cos(a), height, Math.sin(a));
+      colors.push(level, level, level);
+      edges.push(edge);
+    }
+  }
+  for (let i = 0; i < WAVE_SEGMENTS; i++) {
+    for (let r = 0; r < rows - 1; r++) {
+      const a = i * rows + r, b = a + rows;
+      index.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('edge', new THREE.Float32BufferAttribute(edges, 1));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+/** The instance scale is the front radius; keep each row's offsets in metres. */
+function widenWave(shader) {
+  shader.vertexShader = `attribute float edge;\n${shader.vertexShader.replace('#include <begin_vertex>',
+    `#include <begin_vertex>
+    float front = max(0.001, length(instanceMatrix[0].xyz));
+    transformed.xz *= max(0.0, 1.0 + edge / front);
+    transformed.y /= front;`)}`;
+}
+
+/* ---------------------------------------------------------------- front -- */
+
+const FRONT_VERTEX = `
+  attribute float arc;    // 0..1 around the circle
+  attribute vec3 center;  // on the floor under the blast
+  attribute vec4 front;   // radius (m), height (m), opacity, dust shade
+  attribute vec4 reach0;  // open distance (m) per 22.5 degree sector
+  attribute vec4 reach1;
+  attribute vec4 reach2;
+  attribute vec4 reach3;
+  varying vec2 dustUv;    // around the circle (in billows), up the band
+  varying float dustAlpha;
+  varying float dustShade;
+  #include <fog_pars_vertex>
+  float openAt(int sector) {
+    int i = sector % ${FRONT_SECTORS};
+    return i < 4 ? reach0[i] : i < 8 ? reach1[i - 4] : i < 12 ? reach2[i - 8] : reach3[i - 12];
+  }
+  void main() {
+    float angle = arc * 6.28318530718;
+    vec2 dir = vec2(cos(angle), sin(angle));
+    int sector = int(floor(arc * ${FRONT_SECTORS}.0));
+    float open = min(openAt(sector), openAt(sector + 1));
+    float rise = position.y;
+    // A wall or a ledge holds this stretch where it is while the open sides run on.
+    float run = min(front.x, open);
+    // The top trails the foot, like dust being thrown up and left behind.
+    float radius = max(0.05, run - rise * min(0.5, run * 0.25));
+    vec3 world = center + vec3(dir.x * radius, rise * front.y, dir.y * radius);
+    vec3 toEye = cameraPosition - world;
+    float distanceToEye = max(length(toEye), 0.001);
+    toEye /= distanceToEye;
+    // Seen from above the ring already reads; the band only matters at flat angles.
+    float grazing = 1.0 - smoothstep(0.14, 0.55, abs(toEye.y));
+    // Edge-on flanks carry it; the face between the viewer and the blast stays thinner
+    // so it never walls off whoever stands there.
+    float facing = abs(dot(dir, normalize(toEye.xz + vec2(0.00001))));
+    // Where the band turns edge-on to the eye its single sheet would end in a hard curved
+    // outline (a sail beside a close blast): thin it out towards that silhouette.
+    dustAlpha = front.z * mix(0.2, 1.0, grazing) * (1.0 - 0.35 * facing * facing)
+      * smoothstep(0.04, 0.55, facing)
+      * (1.0 - smoothstep(0.0, 2.5, front.x - open)) // what was held thins out
+      * smoothstep(1.2, 4.5, distanceToEye);
+    dustUv = vec2(arc, rise);
+    dustShade = front.w;
+    vec4 mvPosition = modelViewMatrix * vec4(world, 1.0);
+    #include <fog_vertex>
+    gl_Position = projectionMatrix * mvPosition;
+  }
+`;
+
+const FRONT_FRAGMENT = `
+  uniform sampler2D puffAtlas;
+  #include <fog_pars_fragment>
+  varying vec2 dustUv;
+  varying float dustAlpha;
+  varying float dustShade;
+  // One row of billows from the smoke atlas: each column is a puff cut at its middle, so
+  // the dense half sits on the ground and its lumpy outline makes the ragged top edge.
+  // count is a whole number of puffs around the circle, so there is no seam.
+  float billows(float count, float shift) {
+    float x = dustUv.x * count + shift;
+    float column = mod(floor(x), count);
+    // Every puff stands a different height, so the row never reads as a comb.
+    float tall = 0.6 + 0.65 * fract(sin(column * 91.7 + count) * 4375.85);
+    vec2 p = vec2(x, 0.5 + dustUv.y * 0.4 / tall);
+    float cell = mod(column, 4.0);
+    vec2 uv = (vec2(fract(p.x), min(p.y, 0.98)) + vec2(mod(cell, 2.0), floor(cell * 0.5))) * 0.5;
+    // Gradients of the unwrapped coordinates, so a column edge picks no blurry mip.
+    return textureGrad(puffAtlas, uv, dFdx(p) * 0.5, dFdy(p) * 0.5).r;
+  }
+  void main() {
+    float body = max(max(billows(13.0, 0.0), billows(9.0, 0.43)), billows(21.0, 0.71) * 0.8);
+    float a = dustAlpha * smoothstep(0.03, 0.55, body) * smoothstep(0.0, 0.05, dustUv.y)
+      * (1.0 - 0.2 * dustUv.y) * (1.0 - smoothstep(0.82, 1.0, dustUv.y));
+    if (a < 0.004) discard;
+    // Slightly shaded foot; the lifted crest catches the sky.
+    vec3 dust = vec3(1.0, 0.86, 0.66) * dustShade * mix(0.66, 1.3, dustUv.y) * (0.7 + body * 0.45);
+    gl_FragColor = vec4(dust * a, a);
+    #ifdef USE_FOG
+      #include <fog_fragment>
+      gl_FragColor = vec4(mix(dust * a, fogColor * a, fogFactor), a);
+    #endif
+  }
+`;
+
+/** Open unit band; the vertex shader places it from the per-instance attributes. */
+function createFrontGeometry() {
+  const positions = [], arcs = [], index = [];
+  for (let i = 0; i <= WAVE_SEGMENTS; i++) {
+    for (const rise of [0, 0.5, 1]) {
+      positions.push(0, rise, 0);
+      arcs.push(i / WAVE_SEGMENTS);
+    }
+  }
+  for (let i = 0; i < WAVE_SEGMENTS; i++) {
+    for (let r = 0; r < 2; r++) {
+      const a = i * 3 + r, b = a + 3;
+      index.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  const geometry = new THREE.InstancedBufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('arc', new THREE.Float32BufferAttribute(arcs, 1));
+  geometry.setIndex(index);
+  const instanced = (name, size) => {
+    const attribute = new THREE.InstancedBufferAttribute(new Float32Array(BLAST_CAPACITY * size), size);
+    attribute.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute(name, attribute);
+  };
+  instanced('center', 3);
+  instanced('front', 4);
+  for (let i = 0; i < 4; i++) instanced(`reach${i}`, 4);
+  geometry.instanceCount = 0;
+  return geometry;
+}
+
 /* --------------------------------------------------------------- class -- */
 
 export class ExplosionFX {
@@ -372,13 +550,13 @@ export class ExplosionFX {
       isBlast: true, style: null, material: null, ring: false,
       x: 0, y: 0, z: 0, age: 0, life: 0, flashLife: 0, span: 0, radius: 0, grow: 0,
       r: 1, g: 1, b: 1, rr: 1, rg: 1, rb: 1, lightRank: 0,
+      front: false, floor: 0, shade: 0, reach: new Float32Array(FRONT_SECTORS),
     }));
     this._freeBlasts = this._blastPool.slice();
 
-    // Flash core, the pulse's wire core and the shock ring: one instanced draw each.
+    // Flash core, the pulse's wire core and the pressure wave: one instanced draw each.
     this.coreGeometry = new THREE.IcosahedronGeometry(1, 2);
-    this.ringGeometry = new THREE.TorusGeometry(1, 0.032, 5, 48);
-    this.ringGeometry.rotateX(Math.PI / 2);
+    this.ringGeometry = createWaveGeometry();
     const additive = (wireframe) => new THREE.MeshBasicMaterial({
       color: 0xffffff, transparent: true, depthWrite: false, wireframe,
       blending: THREE.AdditiveBlending, toneMapped: false, fog: false,
@@ -386,16 +564,46 @@ export class ExplosionFX {
     this.coreMaterial = additive(false);
     this.wireMaterial = additive(true);
     this.ringMaterial = additive(false);
+    this.ringMaterial.vertexColors = true;
+    this.ringMaterial.side = THREE.DoubleSide;
+    this.ringMaterial.forceSinglePass = true;
+    this.ringMaterial.onBeforeCompile = widenWave;
+    this.ringMaterial.customProgramCacheKey = () => 'explosion-wave';
     this.cores = this._instanced(this.coreGeometry, this.coreMaterial, 'explosion-core');
     this.wires = this._instanced(this.coreGeometry, this.wireMaterial, 'explosion-wire');
     this.rings = this._instanced(this.ringGeometry, this.ringMaterial, 'explosion-ring');
+    // The dust front: premultiplied alpha like the sprites, one draw for every blast.
+    this.frontGeometry = createFrontGeometry();
+    this.frontMaterial = new THREE.ShaderMaterial({
+      name: 'explosion-front', transparent: true, depthTest: true, depthWrite: false, toneMapped: false,
+      fog: true, side: THREE.DoubleSide, forceSinglePass: true,
+      blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
+      blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { puffAtlas: { value: null } }]),
+      vertexShader: FRONT_VERTEX,
+      fragmentShader: FRONT_FRAGMENT,
+    });
+    this._frontCenter = this.frontGeometry.getAttribute('center');
+    this._frontShape = this.frontGeometry.getAttribute('front');
+    this._frontAttributes = [this._frontCenter, this._frontShape,
+      ...[0, 1, 2, 3].map((i) => this.frontGeometry.getAttribute(`reach${i}`))];
+    this.fronts = new THREE.Mesh(this.frontGeometry, this.frontMaterial);
+    this.fronts.frustumCulled = false;
+    this.fronts.name = 'explosion-front';
+    // Behind the fireball and smoke batch (6), which should sit in front of it.
+    this.fronts.renderOrder = 5;
+    this.root.add(this.fronts);
 
-    // Fireball + smoke billboards: one draw, smoke written first, fire over it.
+    // Fireball + smoke billboards: one draw; dust, then smoke, fire over both.
     this.fire = createSpritePool(FIRE_CAPACITY, 0);
     this.smoke = createSpritePool(SMOKE_CAPACITY, 1);
     this._fireCursor = 0;
     this._smokeCursor = 0;
-    const capacity = FIRE_CAPACITY + SMOKE_CAPACITY;
+    // Ground dust has its own pool so it never evicts a smoke column.
+    this.dust = createSpritePool(DUST_CAPACITY, 1);
+    this._dustCursor = 0;
+    const capacity = FIRE_CAPACITY + SMOKE_CAPACITY + DUST_CAPACITY;
     this.spriteGeometry = new THREE.InstancedBufferGeometry();
     const plane = new THREE.PlaneGeometry(1, 1);
     this.spriteGeometry.index = plane.index.clone();
@@ -427,6 +635,7 @@ export class ExplosionFX {
     });
     // Set after the merge: UniformsUtils.merge would clone the texture.
     this.spriteMaterial.uniforms.puffAtlas.value = createExplosionAtlas();
+    this.frontMaterial.uniforms.puffAtlas.value = this.spriteMaterial.uniforms.puffAtlas.value;
     this.sprites = new THREE.Mesh(this.spriteGeometry, this.spriteMaterial);
     this.sprites.frustumCulled = false;
     this.sprites.name = 'explosion-sprites';
@@ -481,12 +690,14 @@ export class ExplosionFX {
     blast.age = 0;
     blast.life = style.life;
     blast.flashLife = style.flashLife || style.life;
-    blast.span = Math.max(style.life, style.light?.life || 0);
+    blast.front = false;
+    blast.span = Math.max(style.life, style.light?.life || 0, style.fire && style.ring ? style.life * FRONT_LIFE : 0);
     blast.radius = size;
     blast.grow = style.grow;
     this._color.setHex(style.color);
     blast.r = this._color.r; blast.g = this._color.g; blast.b = this._color.b;
     this._color.setHex(style.ringColor ?? style.color);
+    if (style.fire) this._color.lerp(WAVE_AIR, 0.65);
     blast.rr = this._color.r; blast.rg = this._color.g; blast.rb = this._color.b;
     this.blasts.push(blast);
 
@@ -503,6 +714,15 @@ export class ExplosionFX {
       const close = Math.max(0, Math.min(1, (d - size * 0.25) / (size * 0.5)));
       this._spawnSmoke(blast, style.smoke, scale, thin, 0.4 + 0.6 * this._skyOpenness(x, y, z),
         0.45 + 0.55 * close, 0.6 + 0.4 * close);
+    }
+    // Only ground blasts big enough to light the room kick up dust.
+    if (style.ring && style.light) {
+      const floor = this._groundUnder(blast);
+      if (floor !== null) {
+        this._spawnDust(blast, floor, thin, eye);
+        // Energy waves (no fireball) keep their bare light ring.
+        if (style.fire) this._raiseFront(blast, floor);
+      }
     }
     if (style.scorch) {
       this.scorch.place(x, y, z, style.scorch * Math.sqrt(scale), 0.95, this._rand() * Math.PI * 2,
@@ -576,6 +796,117 @@ export class ExplosionFX {
     }
   }
 
+  /** Ground to run on: matter just under the level, room just above it. */
+  _standsOn(x, level, z) {
+    return this.isSolid(x, level - 0.125, z) && !this.isSolid(x, level + 0.125, z);
+  }
+
+  /**
+   * Something carries the dust within `drop` (1 or 2) metres under `floor`:
+   * one probe per whole block, every quarter height where cells may be shaped.
+   */
+  _carries(x, floor, z, drop) {
+    if (!usesShapes(this.isSolid)) return this.isSolid(x, floor - 0.5, z) || (drop > 1 && this.isSolid(x, floor - 1.5, z));
+    for (let depth = 0.125; depth < drop; depth += 0.25) if (this.isSolid(x, floor - depth, z)) return true;
+    return false;
+  }
+
+  /**
+   * Top face of the ground a blast went off on, or null in the air. Terrain deltas are
+   * applied before their blast event, so a crater may already gape under the centre:
+   * then the highest level the surroundings stand on is the ground.
+   */
+  _groundUnder(blast) {
+    // A blast on smooth ground (ground-field.js) went off on its surface.
+    const surface = this.isSolid.groundField?.()?.surfaceY(blast.x, blast.z) ?? null;
+    if (surface !== null && blast.y > surface - 0.5 && blast.y < surface + 0.75) return surface;
+    // Shaped ground (curbs, slabs) has its surfaces between the cell tops.
+    const per = usesShapes(this.isSolid) ? 4 : 1;
+    const high = Math.floor((blast.y + 0.25) * per);
+    // Straight under the blast first; on shaped ground also a curb up to 0.75 m below it.
+    const near = per > 1 ? Math.ceil((blast.y - 0.75) * per) : high;
+    for (let step = high; step >= near; step--) if (this._standsOn(blast.x, step / per, blast.z)) return step / per;
+    for (let step = high; step >= (blast.y - 1.5) * per; step--) {
+      const level = step / per;
+      let support = 0;
+      for (const [dx, dz] of GROUND_PROBES) {
+        if (this._standsOn(blast.x + dx, level, blast.z + dz) && ++support === GROUND_SUPPORT) return level;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * How far the dust front may run in each sector: a wall stops it, and so does a
+   * ledge (more than one block down), where it would hang in mid-air. Once per blast.
+   */
+  _raiseFront(blast, floor) {
+    const max = blast.radius * 1.1 + 0.1;
+    const intact = this._carries(blast.x, floor, blast.z, 1);
+    // A shaped wall may be a quarter block thin: probe for it every 0.2 m there.
+    const parts = usesShapes(this.isSolid) ? 3 : 1;
+    for (let i = 0; i < FRONT_SECTORS; i++) {
+      const angle = (i / FRONT_SECTORS) * Math.PI * 2;
+      const cos = Math.cos(angle), sin = Math.sin(angle);
+      let open = max + 1, grounded = intact;
+      for (let t = 0.6; t <= max && open > max; t += 0.6) {
+        for (let part = 1; part <= parts; part++) {
+          const d = t - (parts - part) * 0.6 / parts;
+          if (!this.isSolid(blast.x + cos * d, floor + 0.5, blast.z + sin * d)) continue;
+          open = d - 0.3 / parts;
+          break;
+        }
+        if (open <= max) break;
+        const ground = this._carries(blast.x + cos * t, floor, blast.z + sin * t, 2);
+        if (!ground && (grounded || t > CRATER_REACH)) open = t - 0.3;
+        grounded ||= ground;
+      }
+      blast.reach[i] = open;
+    }
+    blast.front = true;
+    blast.floor = floor;
+    blast.shade = 0.62 * (0.4 + 0.6 * this._skyOpenness(blast.x, floor + 0.3, blast.z));
+  }
+
+  /**
+   * Low dust racing out behind the pressure wave. Skipped per direction where
+   * there is no floor or a wall in the way.
+   */
+  _spawnDust(blast, floor, thin, eye) {
+    const count = Math.max(4, Math.round(DUST_PER_BLAST * thin));
+    const reach = Math.min(1, blast.radius / 7.5);
+    const ambient = 0.4 + 0.6 * this._skyOpenness(blast.x, floor + 0.3, blast.z);
+    const d = eye ? Math.sqrt((blast.x - eye.x) ** 2 + (blast.y - eye.y) ** 2 + (blast.z - eye.z) ** 2) : Infinity;
+    const density = 0.45 + 0.55 * Math.max(0, Math.min(1, (d - blast.radius * 0.25) / (blast.radius * 0.5)));
+    for (let i = 0; i < count; i++) {
+      const theta = ((i + this._rand() * 0.8) / count) * Math.PI * 2;
+      const cos = Math.cos(theta), sin = Math.sin(theta);
+      const start = (0.7 + this._rand() * 0.7) * reach;
+      const x = blast.x + cos * start, z = blast.z + sin * start;
+      // Over the blast's own crater the dust boils up out of it.
+      if (!this._carries(x, floor, z, 2) || this.isSolid(x, floor + 0.4, z)) continue;
+      const p = this.dust[this._dustCursor];
+      this._dustCursor = (this._dustCursor + 1) % DUST_CAPACITY;
+      const speed = (9 + this._rand() * 6) * reach;
+      p.active = true;
+      p.age = -this._rand() * 0.04;
+      p.life = 0.9 + this._rand() * 0.5;
+      p.vx = cos * speed; p.vy = 0.2 + this._rand() * 0.4; p.vz = sin * speed;
+      p.x = x; p.y = (this.isSolid.groundField?.()?.groundY(x, z, floor) ?? floor) + 0.22; p.z = z;
+      p.size0 = (0.4 + this._rand() * 0.3) * Math.max(0.6, reach);
+      p.size1 = p.size0 * (2.4 + this._rand() * 0.8);
+      p.rotation = this._rand() * Math.PI * 2;
+      p.spin = (this._rand() - 0.5) * 0.9;
+      p.cell = Math.floor(this._rand() * 4);
+      const shade = 0.5 * ambient * (0.85 + this._rand() * 0.3);
+      p.r = shade; p.g = shade * 0.89; p.b = shade * 0.72;
+      p.opacity = (0.3 + this._rand() * 0.14) * density;
+      p.drag = 3.4;
+      p.rise = 0.35;
+      p.glow = 0;
+    }
+  }
+
   /**
    * Share of five upward probes (straight up and four 45-degree leans, 24 m)
    * that reach open sky. Smoke under a roof is lit by the room, not the sun,
@@ -614,7 +945,7 @@ export class ExplosionFX {
   }
 
   _updateBlasts(step, eye) {
-    let write = 0, cores = 0, wires = 0, rings = 0;
+    let write = 0, cores = 0, wires = 0, rings = 0, fronts = 0;
     const blasts = this.blasts;
     for (let read = 0; read < blasts.length; read++) {
       const blast = blasts[read];
@@ -622,7 +953,7 @@ export class ExplosionFX {
       if (blast.age >= blast.span) { this._freeBlasts.push(blast); continue; }
       blasts[write++] = blast;
       const style = blast.style;
-      // Readability: a point-blank flash and ring dim instead of whiting out the screen.
+      // Readability: a point-blank flash and wave dim instead of whiting out the screen.
       const near = eye ? Math.max(0.3, Math.min(1, (Math.sqrt((blast.x - eye.x) ** 2
         + (blast.y - eye.y) ** 2 + (blast.z - eye.z) ** 2) - 0.5) / 3)) : 1;
       const t = Math.min(1, blast.age / blast.flashLife);
@@ -643,21 +974,45 @@ export class ExplosionFX {
         if (rt < 1) {
           const eased = 1 - Math.pow(1 - rt, 3);
           const scale = 0.1 + blast.radius * 1.1 * eased;
-          // A fireball carries explosives; their ring stays a faint shock cue.
+          // A faint cue, not a surface: energy bursts read a touch brighter.
           const fade = 1 - rt;
-          const level = (style.fire ? fade * fade * fade * (style.ringPeak || 0.3) : fade * 0.8) * near;
-          this._matrix.makeScale(scale, scale, scale).setPosition(blast.x, blast.y + 0.15, blast.z);
+          const level = fade * fade * (style.fire ? style.ringPeak || 0.55 : 0.8) * near;
+          // A grounded wave hugs the floor, so its dust stands above the crest.
+          this._matrix.makeScale(scale, scale, scale).setPosition(blast.x,
+            blast.front ? blast.floor + 0.12 : blast.y + 0.15, blast.z);
           this._color.setRGB(blast.rr * level, blast.rg * level, blast.rb * level);
           this.rings.setMatrixAt(rings, this._matrix);
           this.rings.setColorAt(rings, this._color);
           rings++;
         }
       }
+      if (blast.front) {
+        if (blast.age < blast.life * FRONT_LIFE) this._writeFront(fronts++, blast, near);
+      }
     }
     blasts.length = write;
     this._commit(this.cores, cores);
     this._commit(this.wires, wires);
     this._commit(this.rings, rings);
+    this.frontGeometry.instanceCount = fronts;
+    if (fronts) for (let i = 0; i < this._frontAttributes.length; i++) this._frontAttributes[i].needsUpdate = true;
+  }
+
+  _writeFront(index, blast, near) {
+    // Rides the ring's own curve, then keeps hanging where the ring ended.
+    const run = Math.min(1, blast.age / blast.life);
+    const eased = 1 - Math.pow(1 - run, 3);
+    const t = blast.age / (blast.life * FRONT_LIFE);
+    this._frontCenter.setXYZ(index, blast.x, blast.floor, blast.z);
+    this._frontShape.setXYZW(index,
+      0.05 + blast.radius * 1.1 * eased,
+      FRONT_HEIGHT[0] + (FRONT_HEIGHT[1] - FRONT_HEIGHT[0]) * t,
+      FRONT_OPACITY * (1 - t) * near,
+      blast.shade);
+    // reach0..reach3 hold four sectors each.
+    for (let i = 0; i < FRONT_SECTORS; i++) {
+      this._frontAttributes[2 + (i >> 2)].array[index * 4 + (i & 3)] = blast.reach[i];
+    }
   }
 
   _commit(mesh, count) {
@@ -669,6 +1024,7 @@ export class ExplosionFX {
 
   _updateSprites(step) {
     let count = 0;
+    count = this._writeSprites(this.dust, step, count);
     count = this._writeSprites(this.smoke, step, count);
     count = this._writeSprites(this.fire, step, count);
     this.spriteGeometry.instanceCount = count;
@@ -723,7 +1079,9 @@ export class ExplosionFX {
     this.blasts.length = 0;
     for (const p of this.fire) p.active = false;
     for (const p of this.smoke) p.active = false;
+    for (const p of this.dust) p.active = false;
     this.cores.count = this.wires.count = this.rings.count = 0;
+    this.frontGeometry.instanceCount = 0;
     this.spriteGeometry.instanceCount = 0;
     this._recent = 0;
     this.scorch.clear();
@@ -739,6 +1097,8 @@ export class ExplosionFX {
     this.coreMaterial.dispose();
     this.wireMaterial.dispose();
     this.ringMaterial.dispose();
+    this.frontGeometry.dispose();
+    this.frontMaterial.dispose();
     this.spriteGeometry.dispose();
     this.spriteMaterial.uniforms.puffAtlas.value.dispose();
     this.spriteMaterial.dispose();

@@ -15,6 +15,7 @@
 // frame plays the local wallrun footsteps (main.js steps only on the ground).
 import { decodeTitanfallPlayer, TITAN_PILOT_PRIMARIES, TITAN_PILOT_AT, TITAN_PILOT_SIDEARM, TITAN_PILOT_MELEE } from '../../../shared/titan-contract.js';
 import { getBlock, isSolidBlock } from '../../../shared/worlddata.js';
+import { solidFrom } from '../../../shared/world/voxel-shapes.js';
 import { FootstepCadence, footstepSurfaceAt } from '../audio/footsteps.js';
 import { PilotCamera } from './pilot-camera.js';
 import { PilotAnim, poseRemotePilot, wallSideAt } from './pilot-anim.js';
@@ -34,7 +35,9 @@ let unsubscribe = null;
 let ropes = null;   // GrappleRopes (browser only, built in prepare)
 let clockMs = 0;
 const tfById = new Map();
-const solidAt = (x, y, z) => isSolidBlock(getBlock(x, y, z));
+// For wallSideAt, which asks about whole neighbouring cells only (which way to lean
+// the presented body; the server decides the wallrun). The shapes travel along.
+const solidAt = solidFrom(getBlock, isSolidBlock);
 
 export function init(appRef, clientRef) {
   app = appRef ?? null;
@@ -220,7 +223,7 @@ const REPLAY_ROLL_RATE = 12;
  *   dispose()
  */
 export function createReplayPresentation({ parent = null, getBlock: replayGetBlock = getBlock, THREE = null, viewerTeam = null } = {}) {
-  const replaySolid = (x, y, z) => isSolidBlock(replayGetBlock(x, y, z));
+  const replaySolid = solidFrom(replayGetBlock, isSolidBlock);
   const replayRopes = parent && THREE ? new GrappleRopes(THREE, parent) : null;
   const clock = typeof performance !== 'undefined' ? () => performance.now() : () => Date.now();
   let roll = 0;

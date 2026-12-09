@@ -29,8 +29,13 @@ const solid = (x, y, z) => isSolidBlock(at(x, y, z));
 const meta = getMapMeta('frontier');
 const world = createMapState('frontier');
 
-// The template is exactly this generator's output.
-assert.deepEqual(world.serializeWorld(), serializeBlocks(blocks, dims), 'templates.js builds Frontier v2 through the site generator');
+// The template is exactly this generator's output. Shaped cells wrap those bytes in a
+// V4 header (docs/voxel-shapes.md); compared without deepEqual, whose diff of 2 MB runs out of memory.
+const serialized = world.serializeWorld();
+const coarse = world.hasShapes
+  ? serialized.subarray(9, 9 + new DataView(serialized.buffer, serialized.byteOffset + 5, 4).getUint32(0, true))
+  : serialized;
+assert.ok(Buffer.from(coarse).equals(Buffer.from(serializeBlocks(blocks, dims))), 'templates.js builds Frontier v2 through the site generator');
 
 const feature = kind => kit.features.filter(f => f.kind === kind);
 const standable = (x, y, z) => solidBelow(solid, x, y, z) && !boxCollides(solid, x, y, z);

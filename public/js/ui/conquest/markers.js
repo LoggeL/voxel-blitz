@@ -2,20 +2,19 @@
  * World-layer markers in screen space: flag markers (letter, distance,
  * progress arc, edge clamp with a direction arrow, contested pulse) and unit
  * markers (squad names, team dots, downed-teammate crosses, spotted-enemy
- * diamonds, map event hexagons and their points). Positions come from
+ * diamonds, spotted-vehicle tags above their hulls, map event hexagons and their points). Positions come from
  * flagMarkerModels / unitMarkerModels / mapEventMarkerModels.
  */
 import { el } from '../hud-support.js';
 import { svgIcon } from './icons.js';
 import { REQUEST_ICONS } from './comms-state.js';
+import { UNIT_EDGE_PX } from '../conquest-hud-state.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const ARC_R = 15;
 const ARC_C = 2 * Math.PI * ARC_R;
 /** On-screen flag markers within this many px of the crosshair dim. */
 const NEAR_CROSSHAIR_PX = 64;
-/** Unit labels within this many px of a screen side align away from it. */
-const EDGE_LABEL_PX = 70;
 const UNIT_SHIFT = Object.freeze({ start: '0%', center: '-50%', end: '-100%' });
 
 function flagNode(parent) {
@@ -69,6 +68,9 @@ export class WorldMarkers {
       const near = !m.edge && viewWidth > 0 && Math.abs(m.x - viewWidth / 2) < NEAR_CROSSHAIR_PX && Math.abs(m.y - viewHeight / 2) < NEAR_CROSSHAIR_PX;
       if (n.dataset.near !== String(near)) n.dataset.near = String(near);
       n.dataset.moving = m.moving || '';
+      // Non-objective distant flags step back; aiming at one or ordering it brings it forward.
+      const quiet = String(!!m.quiet && !m.order && !near);
+      if (n.dataset.quiet !== quiet) n.dataset.quiet = quiet;
       const order = m.order || '';
       if (n.dataset.order !== order) { n.dataset.order = order; n.order.textContent = order.toUpperCase(); }
       const dist = `${m.distance} m`;
@@ -108,12 +110,16 @@ export class WorldMarkers {
         if (icon) n.glyph.appendChild(icon);
       }
       // The glyph sits on the projected point; near a screen side the label hangs inward so it is never cut off.
-      const align = viewWidth > 0 && m.x > viewWidth - EDGE_LABEL_PX ? 'end' : viewWidth > 0 && m.x < EDGE_LABEL_PX ? 'start' : 'center';
+      const align = viewWidth > 0 && m.x > viewWidth - UNIT_EDGE_PX ? 'end' : viewWidth > 0 && m.x < UNIT_EDGE_PX ? 'start' : 'center';
       if (n.dataset.align !== align) n.dataset.align = align;
       n.style.transform = `translate(${m.x.toFixed(1)}px, ${m.y.toFixed(1)}px) translateX(${UNIT_SHIFT[align]})`;
       if (n.dataset.tone !== (m.tone || '')) n.dataset.tone = m.tone || '';
-      const text = m.kind === 'down' ? `${m.name ? `${m.name} · ` : ''}${m.distance} m` : m.kind === 'squad' ? m.name
-        : m.kind === 'spotted-vehicle' || m.kind === 'request' || mapEvent ? `${m.name} ${m.distance} m` : m.kind === 'crate' ? `${m.distance} m` : '';
+      if (n.dataset.quiet !== String(!!m.quiet)) n.dataset.quiet = String(!!m.quiet);
+      if (n.dataset.near !== String(!!m.near)) n.dataset.near = String(!!m.near);
+      // A vehicle badge still counts the hulls merged into it (declutterVehicleMarkers).
+      const text = m.kind === 'spotted-vehicle' ? [m.quiet ? '' : `${m.name} ${m.distance} m`, m.more ? `+${m.more}` : ''].filter(Boolean).join(' ')
+        : m.quiet ? '' : m.kind === 'down' ? `${m.name ? `${m.name} · ` : ''}${m.distance} m` : m.kind === 'squad' ? m.name
+          : m.kind === 'request' || mapEvent ? `${m.name} ${m.distance} m` : m.kind === 'crate' ? `${m.distance} m` : '';
       if (n.label.textContent !== text) n.label.textContent = text;
     }
     for (; i < this.units.length; i++) this.units[i].hidden = true;

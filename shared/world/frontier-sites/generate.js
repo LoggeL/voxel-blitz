@@ -3,7 +3,9 @@
 // five flag sites, the two HQ airfields, the four places between the flags,
 // the two ford sluices, the woodland and the roadside dressing on top of it.
 // Finally it re-opens every reserved cell (spawns, vehicle pads, roads) so no
-// set piece can ever block an authoritative spawn or route.
+// set piece can ever block an authoritative spawn or route. Last, the shape
+// pass (shared/world/shape-pass.js) carves the built things, one module per
+// site in ./shapes/.
 
 import {
   AIR, BEDROCK, STONE, DIRT, DUST_ROCK, MC_WATER, MC_GRAVEL, MC_CLAY, GRAVEL, MUD, COBBLE_WALL,
@@ -23,6 +25,19 @@ import { buildRoadside } from './roadside.js';
 import { buildLocations } from './locations.js';
 import { buildWeir } from './weir.js';
 import { frontierReservedCells } from './layout.js';
+import { runShapeSites } from '../shape-pass.js';
+import * as farmShapes from './shapes/farm.js';
+import * as villageShapes from './shapes/village.js';
+import * as bridgeShapes from './shapes/bridge.js';
+import * as bunkerShapes from './shapes/bunkers.js';
+import * as worksShapes from './shapes/works.js';
+import * as placeShapes from './shapes/places.js';
+
+/** Shape pass order: the flag sites, then the places between them. */
+const SHAPE_SITES = Object.freeze([
+  ['farm', farmShapes], ['village', villageShapes], ['bridge', bridgeShapes],
+  ['bunkers', bunkerShapes], ['works', worksShapes], ['places', placeShapes],
+]);
 
 /** Fill terrain columns. Deep subsoil is single-material to keep runs low. */
 export function fillFrontierTerrain(blocks, dimensions, terrain) {
@@ -84,6 +99,7 @@ export function generateFrontierV2Into(world, blocks, heights) {
   buildEntrances(kit);
   reopenRoads(kit);
   reopenReserved(kit, [...frontierReservedCells(), ...kit.reserved]);
+  runShapeSites({ world, blocks, dimensions, mapId: 'frontier', kit, sites: SHAPE_SITES });
   if (heights) heights.set(terrain.heights);
   return kit;
 }

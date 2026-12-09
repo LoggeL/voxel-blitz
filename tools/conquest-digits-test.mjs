@@ -186,12 +186,38 @@ for (const mode of ['tdm', 'fun', 'snd', 'gungame', 'ttt']) {
   }
   context.match.mode = 'tdm';
   context.self.owned = undefined;
-  overlay.setState({ open: true, entries: controller.entries() });
+  const full = controller.entries();
+  overlay.setState({ open: true, entries: full });
   check(() => assert.equal(overlay.isOpen(), true, 'tdm: the full wheel opens'));
-  check(() => assert.deepEqual(overlay.dom.slots.map(item => item.icon.dataset.weaponId), FREE_WEAPON_IDS,
-    'tdm: the overlay renders every free weapon in wheel order'));
-  check(() => assert.deepEqual(overlay.dom.slots.slice(0, 10).map(item => item.key.textContent),
-    ['[1]', '[2]', '[3]', '[4]', '[5]', '[6]', '[7]', '[8]', '[9]', '[0]'], 'tdm: the full wheel keeps the global digits'));
+  check(() => assert.deepEqual(overlay.layout().flatMap(segment => segment.ids).sort(), [...FREE_WEAPON_IDS].sort(),
+    'tdm: the overlay offers every free weapon exactly once'));
+  check(() => assert.equal(overlay.dom.slots.length, 8, 'tdm: eight category segments'));
+  check(() => assert.deepEqual(full.slice(0, 10).map(entry => entry.key),
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'], 'tdm: the full wheel keeps the global digits'));
+  // Pointing at HEAVY offers its weapons: the scroll cycles them, a flick past the ring
+  // waits there, and a one-weapon segment still confirms at once.
+  const picked = [];
+  overlay.setup({ onPick: index => picked.push(full[index].id) });
+  const aim = (segment, reach) => {
+    const angle = (-90 + segment * 45) * Math.PI / 180;
+    return overlay.point(Math.cos(angle) * reach, Math.sin(angle) * reach);
+  };
+  const names = () => full[overlay.highlightedSlot()]?.id;
+  aim(3, 0.6);
+  const walk = [names()];
+  for (let i = 0; i < 3; i++) { overlay.stepHighlight(1); walk.push(names()); }
+  check(() => assert.deepEqual(walk, ['lmg', 'minigun', 'flamethrower', 'lmg'], 'tdm: the scroll cycles the pointed category'));
+  check(() => assert.deepEqual(overlay.dom.cards.map(card => card.node.dataset.weaponId), ['lmg', 'minigun', 'flamethrower'], 'tdm: the tray lists the category'));
+  overlay.stepHighlight(1);
+  aim(3, 1.6);
+  check(() => assert.deepEqual([names(), picked], ['minigun', []], 'tdm: a category keeps the scrolled weapon and does not commit on a flick'));
+  overlay.point(0, 0);
+  overlay.stepHighlight(1);
+  check(() => assert.equal(names(), 'doppler', 'tdm: without a pointed category the scroll walks the wheel'));
+  overlay.stepHighlight(1);
+  check(() => assert.equal(names(), 'smg', 'tdm: and carries on into the next category'));
+  aim(6, 1.6);
+  check(() => assert.deepEqual(picked, ['revolver'], 'tdm: flicking past the ring takes a one-weapon segment'));
   overlay.dispose?.();
 }
 

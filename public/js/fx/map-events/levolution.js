@@ -10,7 +10,8 @@
 //
 // An event registers it in its FX slot: `trestle: levolutionFx()`, with the
 // structure voice `material` ('metal', 'stone', 'wood') as the only option.
-// No dedicated recording: the structure voices carry it.
+// No dedicated recording: the structure voices carry it, and a steel span
+// ('metal') adds BridgeFx's procedural collapse voices.
 import { mapEventDef } from '../../../../shared/conquest-map-events.js';
 import { levolutionFootprint } from '../../../../shared/map-events/levolution.js';
 import { BridgeFx } from '../bridge-fx.js';

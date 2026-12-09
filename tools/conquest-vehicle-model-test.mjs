@@ -2,7 +2,12 @@
 // material) and the five Conquest hulls: draw and triangle budgets, contract
 // mount rigs, seat anchors against vehicleSeats(), muzzles against the
 // server's mountPose, team camouflage hue separation, wreck and fragments.
+// Less-blocky vehicles (plan rows V2, V4, V5): the hue is area-weighted and pinned relative to
+// today's hulls (veh-base), and so are draw calls, the hull bounding box (without whips and
+// rotors), wheel radius and centring, seat/mount/lamp anchors and muzzle tips.
+// `--print-pins` measures the current tree and prints the PINS table instead of checking it.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import * as THREE from '../public/js/vendor/three.module.js';
 import { VoxelPart, VOXEL, snap } from '../public/js/vehicles/voxel-model/dsl.js';
 import { meshVoxelPart } from '../public/js/vehicles/voxel-model/mesher.js';
@@ -13,6 +18,8 @@ import { VEHICLE_TYPE_IDS, vehicleMountOrder } from '../shared/conquest-contract
 import { vehicleSeats } from '../shared/vehicle-seats.js';
 import { vehicleDef, mountPose } from '../shared/vehicle-defs.js';
 import { vehicleSeatPose } from '../shared/vehicles.js';
+import { JEEP_WHEEL_RADIUS } from '../public/js/vehicles/models/jeep.js';
+import { ARTILLERY_WHEEL_RADIUS } from '../public/js/vehicles/models/artillery.js';
 import { CHARACTER_LIGHT_KEY } from '../public/js/engine/shader-warmup.js';
 
 // Crew avatars draw a name label on a canvas: stub only that.
@@ -101,25 +108,224 @@ check(() => assert.equal(fragmentMaterial().userData.vehicleState.value.w, 1, 'f
 check(() => assert.equal(camoIndex(TEAM_SCHEMES.alpha.body, 1.1, 0.5, -2), camoIndex(TEAM_SCHEMES.alpha.body, 1.1, 0.5, -2)));
 
 // --- Hulls -------------------------------------------------------------------------------
+// Camo hue of the hull body, area-weighted (a finely tessellated round part must not outvote a
+// flat voxel plate): every triangle adds its vertices' saturation-weighted hue vectors times a
+// third of its area; grey (s < 0.12) vertices do not vote.
 const hueOf = (geometries) => {
-  let x = 0, y = 0, n = 0;
+  let x = 0, y = 0, area = 0;
   const hsl = {}, color = new THREE.Color();
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c3 = new THREE.Vector3();
   for (const geometry of geometries) {
-    const c = geometry.attributes.color;
-    for (let i = 0; i < c.count; i++) {
-      color.setRGB(c.getX(i), c.getY(i), c.getZ(i)).getHSL(hsl);
-      if (hsl.s < 0.12) continue;
-      x += Math.cos(hsl.h * Math.PI * 2) * hsl.s; y += Math.sin(hsl.h * Math.PI * 2) * hsl.s; n++;
+    const c = geometry.attributes.color, p = geometry.attributes.position;
+    const index = geometry.index ? geometry.index.array : Array.from({ length: p.count }, (_, i) => i);
+    for (let t = 0; t + 2 < index.length; t += 3) {
+      a.fromBufferAttribute(p, index[t]); b.fromBufferAttribute(p, index[t + 1]).sub(a); c3.fromBufferAttribute(p, index[t + 2]).sub(a);
+      const w = b.cross(c3).length() / 6;
+      for (let k = 0; k < 3; k++) {
+        const i = index[t + k];
+        color.setRGB(c.getX(i), c.getY(i), c.getZ(i)).getHSL(hsl);
+        if (hsl.s < 0.12) continue;
+        x += Math.cos(hsl.h * Math.PI * 2) * hsl.s * w; y += Math.sin(hsl.h * Math.PI * 2) * hsl.s * w; area += w;
+      }
     }
   }
-  return { hue: ((Math.atan2(y, x) / (Math.PI * 2)) + 1) % 1 * 360, n };
+  return { hue: ((Math.atan2(y, x) / (Math.PI * 2)) + 1) % 1 * 360, area };
 };
+const hueDelta = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
+
+// Today's hulls (veh-base, `--print-pins` on the base tree, 2026-12-06). Never loosen a pin to
+// make a model pass; re-pin only when today's geometry itself changes (then from veh-base).
+//   draws   draw calls per team (V5: unchanged, instancing kept)
+//   hue     area-weighted body hue, WEST and EAST (V2: within HUE_TOLERANCE, separation >= 25)
+//   box     hull bounds [minX, minY, minZ, maxX, maxY, maxZ] in the model frame without rotor
+//           nodes and transparent meshes; maxY ignores thin tips (whips, antenna posts: see
+//           hullBox). V4: no extent grows by more than BOX_GROWTH.
+//   wheel   instanced wheel radius about its axle (V4: +-WHEEL_TOLERANCE, ground contact)
+//   anchors hash of the seat, mount and emitter anchors at rest, mm (V4: identical)
+//   muzzle  geometry tip ahead of each mount muzzle along the bore, m (null: no barrel geometry
+//           on the axis). V4: |tip| <= max(MUZZLE_TIP, |base|)
+//   (wheel)  design radius per type: the models' wheel constants; tracked hulls ride their
+//            roadwheels at 0.33 m (tank.js mountTrackGear)
+const WHEEL_DESIGN = { jeep: JEEP_WHEEL_RADIUS, jeep_at: JEEP_WHEEL_RADIUS, artillery: ARTILLERY_WHEEL_RADIUS, tank: 0.33, aa: 0.33 };
+const HUE_TOLERANCE = 8, HUE_SEPARATION = 25, BOX_GROWTH = 0.05, WHEEL_TOLERANCE = 0.01, WHEEL_CENTRE = 0.001, MUZZLE_TIP = 0.02;
+const PINS = {
+  // PINS-BEGIN (generated by --print-pins on veh-base)
+  jeep: {draws: 8, hue: [109.5,21.4], box: [-1.2,0.02,-2.4,1.2,2.65,2.2], wheel: 0.45, anchors: "35641fd676a6", muzzle: {"gunner:pintle":0}},
+  tank: {draws: 9, hue: [82.6,26.3], box: [-1.8,-0.02,-4.4,1.8,3.4,3], wheel: 0.35, anchors: "c6caaf36b178", muzzle: {"driver:main":-0.231, "driver:coax":null, "commander:rws":-0.1}},
+  helicopter: {draws: 8, hue: [145.7,18.6], box: [-2,0,-3.8,2,3.2,3.8], wheel: null, anchors: "697e419d9672", muzzle: {"driver:pods":null, "gunner:chin":-0.1, "gunner:atgm":null}},
+  transport: {draws: 9, hue: [79.9,23.8], box: [-2.25,0,-3.8,2.25,3.8,4.6], wheel: null, anchors: "fb44aaa271c5", muzzle: {"door-left:door-left":0, "door-right:door-right":0}},
+  plane: {draws: 7, hue: [106.2,22.5], box: [-4.6,0,-5.2,4.6,3.4,4.8], wheel: null, anchors: "8df4b7f1c320", muzzle: {"driver:nose":null, "driver:rails":null, "driver:bombs":null}},
+  jeep_at: {draws: 9, hue: [114.4,21.6], box: [-1.2,0.02,-2.4,1.2,2.4,2.2], wheel: 0.45, anchors: "35641fd676a6", muzzle: {"gunner:pintle":-0.2}},
+  aa: {draws: 9, hue: [89.5,24.4], box: [-1.8,-0.02,-3.2,1.8,3.8,3], wheel: 0.35, anchors: "d17ccc412feb", muzzle: {"driver:main":0.06, "commander:rws":-0.1}},
+  boat: {draws: 8, hue: [157.2,19.5], box: [-1.2,0,-3.75,1.2,2.4,3.6], wheel: null, anchors: "e28c60dde488", muzzle: {"gunner:bow":0}},
+  artillery: {draws: 10, hue: [90.1,24.7], box: [-1.4,0.02,-3.8,1.4,3.7,3.6], wheel: 0.55, anchors: "571c6e13e80e", muzzle: {"launcher:pod":0, "top-gunner:ring":0}},
+  mortar: {draws: 4, hue: [80.2,33.2], box: [-0.775,-0.005,-0.58,0.4,1.118,0.775], wheel: null, anchors: "a1dbd3a15d52", muzzle: {"operator:tube":0}},
+  fpv: {draws: 7, hue: [60.7,30.8], box: [-0.2,0,-0.2,0.2,0.162,0.2], wheel: null, anchors: "da39a3ee5e6b", muzzle: {}},
+  // PINS-END
+};
+const printPins = process.argv.includes('--print-pins');
+const measured = {};
+const pinFor = (type) => {
+  const pin = PINS[type];
+  if (!printPins) check(() => assert.ok(pin, `${type} has base pins`));
+  return pin;
+};
+
+// Bounds of the hull in the model frame. Rotor nodes (main, tail, FPV props) and transparent
+// meshes are left out. The top is the highest level at which at least TIP_AREA m2 of surface,
+// projected onto the ground plane, lies at or above it: whips and their bases (a few cm2) do not
+// count, a roof, turret or cupola does. Today's 0.2 m antenna posts count (0.04 m2 each).
+const TIP_AREA = 0.02;
+function hullBox(group) {
+  group.updateMatrixWorld(true);
+  const inverse = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  const tops = [];
+  const instance = new THREE.Matrix4(), world = new THREE.Matrix4();
+  const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+  group.traverse(object => {
+    if (!object.isMesh || !object.geometry?.userData?.vehicleVoxel || object.material.transparent) return;
+    for (let o = object; o && o !== group; o = o.parent) if (/rotor|prop/i.test(o.name)) return;
+    const local = new THREE.Matrix4().multiplyMatrices(inverse, object.matrixWorld);
+    const matrices = object.isInstancedMesh
+      ? Array.from({ length: object.count }, (_, i) => { object.getMatrixAt(i, instance); return world.clone().multiplyMatrices(local, instance); })
+      : [local];
+    const p = object.geometry.attributes.position, index = object.geometry.index.array;
+    for (const matrix of matrices) {
+      for (let t = 0; t < index.length; t += 3) {
+        for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(p, index[t + k]).applyMatrix4(matrix);
+        for (const point of v) for (let axis = 0; axis < 3; axis++) {
+          const value = point.getComponent(axis);
+          if (value < min[axis]) min[axis] = value;
+          if (axis !== 1 && value > max[axis]) max[axis] = value;
+        }
+        e1.subVectors(v[1], v[0]); e2.subVectors(v[2], v[0]);
+        tops.push([Math.max(v[0].y, v[1].y, v[2].y), Math.abs(e1.cross(e2).y) / 2]);
+      }
+    }
+  });
+  tops.sort((a, b) => b[0] - a[0]);
+  let acc = 0;
+  for (const [top, area] of tops) { acc += area; if (acc >= TIP_AREA) { max[1] = top; break; } }
+  return [...min, ...max].map(value => +value.toFixed(3));
+}
+
+// Instanced wheels (axle along X): radius about the axle and the offset of the bounds centre from
+// the pivot (a wheel that is not centred wobbles when it spins).
+function wheelRows(group) {
+  const rows = [];
+  group.traverse(object => {
+    if (!object.isInstancedMesh || !/wheel/i.test(object.name)) return;
+    object.geometry.computeBoundingBox();
+    const { min, max } = object.geometry.boundingBox;
+    rows.push({ name: object.name, radius: +Math.max(-min.y, max.y, -min.z, max.z).toFixed(3),
+      offset: Math.hypot((min.y + max.y) / 2, (min.z + max.z) / 2) });
+  });
+  return rows;
+}
+
+// Seat anchors, mount nodes and muzzles, and emitter anchors at rest, in the model frame (mm).
+const mountOrder = (type, model) => { try { return vehicleMountOrder(type); } catch { return Object.keys(model.mounts || {}); } };
+function anchorHash(model, type) {
+  model.group.updateMatrixWorld(true);
+  const inverse = new THREE.Matrix4().copy(model.group.matrixWorld).invert();
+  const at = node => node.getWorldPosition(new THREE.Vector3()).applyMatrix4(inverse).toArray().map(value => Math.round(value * 1000));
+  const lines = [];
+  for (const [id, anchor] of Object.entries(model.seatAnchors || {})) lines.push(`seat ${id} ${at(anchor)}`);
+  for (const key of mountOrder(type, model)) {
+    const rig = model.mounts?.[key];
+    if (!rig) continue;
+    lines.push(`mount ${key} ${at(rig.yawNode)} ${at(rig.pitchNode)} ${(rig.muzzles || [rig.muzzle]).map(at).join(' ')}`);
+  }
+  for (const kind of Object.keys(model.emitters || {}).sort()) {
+    const value = model.emitters[kind];
+    (Array.isArray(value) ? value : value ? [value] : []).forEach((entry, i) => {
+      const node = entry?.isObject3D ? entry : entry?.node;
+      if (node?.isObject3D) lines.push(`emitter ${kind}.${i} ${at(node)}`);
+    });
+  }
+  return { hash: createHash('sha1').update(lines.join('\n')).digest('hex').slice(0, 12), lines };
+}
+
+// How far the barrel geometry reaches past (+) or short of (-) each mount's first muzzle, along the
+// bore, counting vertices of the pitch node's meshes within 0.25 m of the bore axis.
+function muzzleTips(model, type) {
+  model.group.updateMatrixWorld(true);
+  const tips = {};
+  const v = new THREE.Vector3(), lateral = new THREE.Vector3();
+  for (const key of mountOrder(type, model)) {
+    const rig = model.mounts?.[key];
+    if (!rig?.muzzle) continue;
+    const muzzle = rig.muzzle.getWorldPosition(new THREE.Vector3());
+    const dir = new THREE.Vector3(0, 0, -1).transformDirection(rig.muzzle.matrixWorld);
+    let best = -Infinity;
+    rig.pitchNode.traverse(object => {
+      if (!object.isMesh || object.isInstancedMesh || !object.geometry?.userData?.vehicleVoxel) return;
+      const p = object.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(object.matrixWorld);
+        lateral.subVectors(v, muzzle);
+        const along = lateral.dot(dir);
+        lateral.addScaledVector(dir, -along);
+        if (lateral.length() < 0.25 && along > best) best = along;
+      }
+    });
+    tips[key] = Number.isFinite(best) ? +best.toFixed(3) : null;
+  }
+  return tips;
+}
+
+/** Pin rows shared by the Conquest hulls and the deployables (mortar, FPV). */
+function checkPins(type, models) {
+  const pin = pinFor(type);
+  const alpha = models.alpha;
+  const box = hullBox(alpha.group);
+  const wheels = wheelRows(alpha.group);
+  const anchors = anchorHash(alpha, type);
+  const tips = muzzleTips(alpha, type);
+  const hues = {};
+  for (const team of ['alpha', 'bravo']) {
+    const body = [];
+    models[team].group.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o.geometry.attributes.color && !o.material.transparent) body.push(o.geometry); });
+    hues[team] = hueOf(body).hue;
+  }
+  measured[type] = {
+    draws: alpha.stats.draws, hue: [+hues.alpha.toFixed(1), +hues.bravo.toFixed(1)], box,
+    wheel: wheels.length ? wheels[0].radius : null, anchors: anchors.hash, muzzle: tips,
+  };
+  check(() => assert.ok(hueDelta(hues.alpha, hues.bravo) >= HUE_SEPARATION, `${type} WEST ${hues.alpha.toFixed(0)} vs EAST ${hues.bravo.toFixed(0)} deg`));
+  for (const team of ['alpha', 'bravo']) check(() => assert.equal(models[team].stats.draws, models.alpha.stats.draws, `${type} ${team} draws as WEST`));
+  for (const wheel of wheels) check(() => assert.ok(wheel.offset <= WHEEL_CENTRE, `${type} ${wheel.name} centred on its pivot (${(wheel.offset * 1000).toFixed(2)} mm off)`));
+  if (printPins || !pin) return;
+  check(() => assert.equal(alpha.stats.draws, pin.draws, `${type} draws ${alpha.stats.draws} vs base ${pin.draws}`));
+  ['alpha', 'bravo'].forEach((team, i) => check(() => assert.ok(hueDelta(hues[team], pin.hue[i]) <= HUE_TOLERANCE,
+    `${type} ${team} hue ${hues[team].toFixed(1)} vs base ${pin.hue[i]} (+-${HUE_TOLERANCE})`)));
+  const axes = ['minX', 'minY', 'minZ', 'maxX', 'maxY', 'maxZ'];
+  box.forEach((value, i) => {
+    const growth = i < 3 ? pin.box[i] - value : value - pin.box[i];
+    check(() => assert.ok(growth <= BOX_GROWTH + 1e-6, `${type} hull ${axes[i]} ${value} vs base ${pin.box[i]} (grows ${(growth * 100).toFixed(1)} cm)`));
+  });
+  check(() => assert.equal(wheels.length ? wheels[0].radius != null : false, pin.wheel != null, `${type} instanced wheels as base`));
+  // Ground contact: the design radius +-1 cm; today's voxel roadwheel (0.35 m bounds on a 0.33 m
+  // design) is accepted as it is.
+  const design = WHEEL_DESIGN[type];
+  for (const wheel of wheels) check(() => assert.ok(Math.abs(wheel.radius - design) <= WHEEL_TOLERANCE + 1e-6 || Math.abs(wheel.radius - pin.wheel) <= WHEEL_TOLERANCE + 1e-6,
+    `${type} ${wheel.name} radius ${wheel.radius} vs design ${design} (base ${pin.wheel})`));
+  check(() => assert.equal(anchors.hash, pin.anchors, `${type} seat, mount and emitter anchors moved:\n  ${anchors.lines.join('\n  ')}`));
+  for (const [key, base] of Object.entries(pin.muzzle || {})) {
+    if (base == null) continue;
+    const tip = tips[key];
+    check(() => assert.ok(tip != null && Math.abs(tip) <= Math.max(MUZZLE_TIP, Math.abs(base)) + 1e-6, `${type} ${key} barrel tip ${tip} m from the muzzle (base ${base})`));
+  }
+}
+
 const summary = [];
 for (const type of VEHICLE_TYPE_IDS) {
   const def = vehicleDef(type);
-  const hues = {};
+  const models = {};
   for (const team of ['alpha', 'bravo']) {
     const model = VEHICLE_MODEL_FACTORIES[type]({ team });
+    models[team] = model;
     const { draws, triangles } = model.stats;
     check(() => assert.ok(draws <= 10, `${type} ${team}: ${draws} draws`));
     check(() => assert.ok(triangles <= 12000, `${type} ${team}: ${triangles} triangles`));
@@ -214,16 +420,29 @@ for (const type of VEHICLE_TYPE_IDS) {
     let restored = 0;
     model.group.traverse(o => { if (o.isMesh && o.visible && o.geometry.userData.vehicleVoxel && !o.isInstancedMesh) restored += o.geometry.userData.triangles; });
     check(() => assert.equal(restored, intactTriangles, 'respawn restores the cached intact geometry'));
-    // Camo hue of the hull body.
-    const body = [];
-    model.group.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o.geometry.attributes.color && !o.material.transparent) body.push(o.geometry); });
-    hues[team] = hueOf(body);
     if (team === 'alpha') summary.push(`${type} ${draws}d/${triangles}t`);
   }
-  const delta = Math.abs(hues.alpha.hue - hues.bravo.hue);
-  check(() => assert.ok(Math.min(delta, 360 - delta) >= 25, `${type} WEST ${hues.alpha.hue.toFixed(0)} vs EAST ${hues.bravo.hue.toFixed(0)} deg`));
-  check(() => assert.ok(hues.alpha.hue > 55 && hues.alpha.hue < 140, `${type} WEST reads woodland green (${hues.alpha.hue.toFixed(0)})`));
-  check(() => assert.ok(hues.bravo.hue > 15 && hues.bravo.hue < 50, `${type} EAST reads desert tan (${hues.bravo.hue.toFixed(0)})`));
+  // Camo hue (area-weighted), draws, bounds, wheels, anchors and muzzle tips against today's hull.
+  checkPins(type, models);
+}
+
+// Deployables built with the same kit (mortar, FPV drone): budgets and the same pins.
+for (const type of ['mortar', 'fpv']) {
+  const make = VEHICLE_MODEL_FACTORIES[type];
+  check(() => assert.equal(typeof make, 'function', `${type} model factory`));
+  const models = { alpha: make({ team: 'alpha' }), bravo: make({ team: 'bravo' }) };
+  for (const team of ['alpha', 'bravo']) {
+    const { draws, triangles } = models[team].stats;
+    check(() => assert.ok(draws <= 10, `${type} ${team}: ${draws} draws`));
+    check(() => assert.ok(triangles <= 12000, `${type} ${team}: ${triangles} triangles`));
+  }
+  summary.push(`${type} ${models.alpha.stats.draws}d/${models.alpha.stats.triangles}t`);
+  checkPins(type, models);
+}
+
+if (printPins) {
+  const body = Object.entries(measured).map(([type, pin]) => `  ${type}: ${JSON.stringify(pin).replace(/"([a-z_]+)":/gi, '$1: ').replace(/,(?=[a-z_"])/gi, ', ')},`);
+  console.log(`  // PINS-BEGIN (generated by --print-pins on veh-base)\n${body.join('\n')}\n  // PINS-END`);
 }
 
 function isDescendant(node, ancestor) {

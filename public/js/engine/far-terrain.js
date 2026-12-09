@@ -49,13 +49,16 @@ export class FarTerrain {
    */
   constructor(scene, getBlock, dimensions, {
     step = 16, silhouetteStep = null, groundHeight = null, surfaceHint = null, lightUniforms = null, remap = null,
-    voxels = null,
+    voxels = null, ground = null,
   } = {}) {
     if (!Number.isInteger(step) || step <= 0 || 16 % step !== 0) throw new RangeError('FarTerrain step must divide a 16m detail chunk');
     this.scene = scene; this.getBlock = getBlock; this.dimensions = dimensions;
     this.step = step;
     this.groundHeight = groundHeight;
     this.remap = remap;
+    // () => the smooth ground field (ground-field.js): samples on a smooth
+    // column take its surface, so the ring of detail chunks meets this mesh.
+    this.ground = typeof ground === 'function' ? ground : null;
     this.surfaceHint = typeof surfaceHint === 'function' ? surfaceHint : null;
     this.width = Math.ceil(dimensions.sx / this.step);
     this.depth = Math.ceil(dimensions.sz / this.step);
@@ -93,6 +96,7 @@ export class FarTerrain {
     try {
       this.silhouette = silhouetteStep != null ? new DistantVoxelShell(scene, getBlock, dimensions, {
         step: silhouetteStep, groundHeight: groundHeight ?? 0,
+        buriedTop: this.ground ? (x, z) => this.coveredGround(x, z) : null,
         floor: this.shellFloor(silhouetteStep), lightUniforms, remap, voxels,
       }) : null;
     } finally { this.getBlock = getBlock; }
@@ -151,11 +155,38 @@ export class FarTerrain {
     const key = x + z * this.dimensions.sx;
     const cached = this.samples.get(key);
     if (cached) return cached;
-    const height = this.surface(x, z);
+    let height = this.surface(x, z);
     const id = height > 0 ? this.getBlock(x, height - 1, z) : AIR;
+    const field = this.ground?.() ?? null;
+    if (field && field.topY(x, z) === height - 1) height = field.surfaceY(x, z);
     const sample = { height, id };
     this.samples.set(key, sample);
     return sample;
+  }
+
+  /**
+   * The highest voxel of smooth column (x, z) that this mesh draws as ground:
+   * its top, limited to where the coarse mesh actually runs; -1 for none.
+   */
+  coveredGround(x, z) {
+    const top = this.ground?.()?.topY(x, z) ?? -1;
+    return top < 0 ? -1 : Math.min(top, Math.floor(this.meshHeight(x + 0.5, z + 0.5)));
+  }
+
+  /** Height of the drawn far mesh at (x, z): its tiles fan around their centre vertex. */
+  meshHeight(x, z) {
+    const tx = Math.min(this.width - 1, Math.floor(x / this.step)), tz = Math.min(this.depth - 1, Math.floor(z / this.step));
+    const tile = tx + tz * this.width, p = this.positions, o = tile * STRIDE * 3;
+    if (this.empty[tile]) return -1;
+    const x0 = p[o], z0 = p[o + 2], x1 = p[o + 6], z1 = p[o + 8];
+    const u = (x - x0) / (x1 - x0) - 0.5, v = (z - z0) / (z1 - z0) - 0.5;
+    const y = (i) => p[o + i * 3 + 1];
+    const along = Math.abs(u) >= Math.abs(v), reach = 2 * Math.abs(along ? u : v);
+    if (!reach) return y(4);
+    const t = (along ? v : u) / reach + 0.5;
+    // Corners 0 (x0,z0), 1 (x0,z1), 2 (x1,z1), 3 (x1,z0).
+    const a = along ? (u < 0 ? 0 : 3) : (v < 0 ? 0 : 1), b = along ? (u < 0 ? 1 : 2) : (v < 0 ? 3 : 2);
+    return y(4) * (1 - reach) + reach * (y(a) + (y(b) - y(a)) * t);
   }
 
   /**

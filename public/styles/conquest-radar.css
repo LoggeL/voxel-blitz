@@ -30,3 +30,14 @@ html:not(.vb-touch-mode) body:has(.cq-radar-chip:not([hidden])) #killfeed { marg
 .vb-touch-mode .cq-radar-glyph { width: 22px; height: 22px; }
 .vb-touch-mode .cq-radar-head { font-size: 12px; letter-spacing: 1px; }
 .vb-touch-mode .cq-radar-line { font-size: 11px; letter-spacing: 1px; }
+/* Left-handed, phone landscape: the minimap column took that slot (conquest.css), so the chip is one low
+   strip at the bottom, under the exit prompt even where that steps down for the capture ring. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .cq-radar-chip {
+    top: auto; right: auto; bottom: max(5px, calc(env(safe-area-inset-bottom) - 8px)); left: 50%; transform: translateX(-50%);
+    width: max-content; padding: 3px 7px 3px 5px; gap: 6px;
+  }
+  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .cq-radar-glyph { width: 20px; height: 20px; }
+  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .cq-radar-text { grid-template-columns: auto auto; gap: 3px 8px; }
+  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .cq-radar-track { grid-column: 1 / -1; height: 3px; }
+}

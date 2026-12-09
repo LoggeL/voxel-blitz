@@ -28,6 +28,9 @@ import {
 } from '../input-settings.js';
 import { buildMenuShell, setMenuBackdrop, disposeMenuBackdrop } from './menu-chrome.js';
 
+const LEAVE_CONFIRM_MS = 4000;
+const LEAVE_PROMPT = 'PRESS ESC AGAIN TO LEAVE';
+
 const NOOP = () => {};
 const QUICK_PLAY_BOTS = 5;
 
@@ -320,34 +323,7 @@ export class MenuLobbyController {
     const sub = el('div', 'vb-sub', panel);
     sub.textContent = 'Choose your arena. Get your squad ready.';
 
-    const metaCard = el('div', 'vb-lobby-card vb-lobby-meta-card', panel);
-    const metaHeader = el('div', 'vb-lobby-meta-header', metaCard);
-    el('span', 'vb-label', metaHeader).textContent = 'MISSION SETUP';
-
-    const missionFrame = el('div', 'vb-lobby-mission-frame', metaCard);
-    const missionPreview = el('img', 'vb-lobby-mission-image', missionFrame, 'lobby-map-preview');
-    const missionFade = new CrossfadeImage(missionFrame, missionPreview);
-    missionPreview.width = 720;
-    missionPreview.height = 360;
-
-    const settings = new LobbySettings(metaCard, (value) => this._lobbyCallbacks?.onConfigure?.(value));
-
-    const chipsRow = el('div', 'vb-lobby-chips-row', metaCard);
-
-    const modeChip = el('div', 'vb-lobby-chip vb-lobby-mode-chip', chipsRow);
-    el('span', 'vb-chip-label', modeChip).textContent = 'MODE';
-    const modeValue = el('span', 'vb-chip-val', modeChip, 'lobby-mode-val');
-    modeValue.textContent = 'SEARCH & DESTROY';
-
-    const mapChip = el('div', 'vb-lobby-chip vb-lobby-map-chip', chipsRow);
-    el('span', 'vb-chip-label', mapChip).textContent = 'MAP';
-    const mapValue = el('span', 'vb-chip-val', mapChip, 'lobby-map-val');
-    mapValue.textContent = 'CITADEL';
-
-    const missionStatus = el('div', 'vb-lobby-mission-status', metaCard);
-    el('span', 'vb-online-dot', missionStatus).setAttribute('aria-hidden', 'true');
-    el('span', '', missionStatus).textContent = 'WAITING FOR OPERATORS';
-
+    // Header row: the invite sits beside the title so the code is on screen before any scrolling.
     const inviteCard = el('div', 'vb-lobby-card vb-lobby-invite-card', panel);
     el('h3', 'vb-lobby-section-title', inviteCard).textContent = 'INVITE YOUR SQUAD';
     const codeHeader = el('div', 'vb-lobby-code-row', inviteCard);
@@ -385,6 +361,34 @@ export class MenuLobbyController {
         this.showLobbyStatus('Could not display the QR code. Please use the invite link.', 'err');
       });
     });
+
+    const metaCard = el('div', 'vb-lobby-card vb-lobby-meta-card', panel);
+    const metaHeader = el('div', 'vb-lobby-meta-header', metaCard);
+    el('span', 'vb-label', metaHeader).textContent = 'MISSION SETUP';
+    const missionStatus = el('div', 'vb-lobby-mission-status', metaHeader);
+    el('span', 'vb-online-dot', missionStatus).setAttribute('aria-hidden', 'true');
+    el('span', '', missionStatus).textContent = 'WAITING FOR OPERATORS';
+
+    const missionFrame = el('div', 'vb-lobby-mission-frame', metaCard);
+    const missionPreview = el('img', 'vb-lobby-mission-image', missionFrame, 'lobby-map-preview');
+    const missionFade = new CrossfadeImage(missionFrame, missionPreview);
+    missionPreview.width = 720;
+    missionPreview.height = 360;
+
+    const settings = new LobbySettings(metaCard, (value) => this._lobbyCallbacks?.onConfigure?.(value));
+
+    // Name plate over the map preview, filled from the authoritative lobby state.
+    const chipsRow = el('div', 'vb-lobby-chips-row', missionFrame);
+
+    const modeChip = el('div', 'vb-lobby-chip vb-lobby-mode-chip', chipsRow);
+    el('span', 'vb-chip-label', modeChip).textContent = 'MODE';
+    const modeValue = el('span', 'vb-chip-val', modeChip, 'lobby-mode-val');
+    modeValue.textContent = 'SEARCH & DESTROY';
+
+    const mapChip = el('div', 'vb-lobby-chip vb-lobby-map-chip', chipsRow);
+    el('span', 'vb-chip-label', mapChip).textContent = 'MAP';
+    const mapValue = el('span', 'vb-chip-val', mapChip, 'lobby-map-val');
+    mapValue.textContent = 'CITADEL';
 
     const rosterCard = el('div', 'vb-lobby-card vb-roster-card', panel);
     const roster = new LobbyRoster(rosterCard, {
@@ -435,7 +439,8 @@ export class MenuLobbyController {
     waitingHint.textContent = 'WAITING FOR HOST TO LAUNCH MATCH';
     waitingHint.style.display = 'none';
 
-    const status = el('div', 'vb-status', panel, 'lobby-status');
+    // Copy and launch messages live in the always-visible action bar.
+    const status = el('div', 'vb-status', actionsRow, 'lobby-status');
     status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
 
@@ -457,6 +462,7 @@ export class MenuLobbyController {
       startBtn: startButton,
       waitingHint,
       status,
+      scrollers: [metaCard, settings.root, rosterCard, roster.list],
     };
 
     if (!this._onLobbyKeyDown) {
@@ -467,6 +473,13 @@ export class MenuLobbyController {
         if (this.host.isBuyMenuOpen()) return;
         if (event.key === 'Escape') {
           event.preventDefault();
+          // A held key must not count as the confirming second press.
+          if (event.repeat) return;
+          if (!this._leaveTimer) {
+            this._armLeave();
+            return;
+          }
+          this._disarmLeave();
           if (this._lobbyCallbacks && typeof this._lobbyCallbacks.onLeave === 'function') {
             this._lobbyCallbacks.onLeave();
           }
@@ -483,6 +496,7 @@ export class MenuLobbyController {
     if (this.host.isBuyMenuOpen()) this.host.toggleBuyMenu(false);
     else this.host.closeBuyMenuDirect();
 
+    this._disarmLeave();
     this._lobbyCallbacks = { onReady, onStart, onLeave, onConfigure, onTeam, onBotDifficulty };
     this.navigation?.open(this, () => this._lobbyCallbacks?.onLeave?.());
     const menu = document.getElementById('menu');
@@ -498,6 +512,8 @@ export class MenuLobbyController {
     root.setAttribute('aria-hidden', 'false');
 
     this.updateLobby(state);
+    // A reused lobby keeps old scroll offsets; every visit starts at the top.
+    for (const scroller of [root, ...(this.lobbyDom.scrollers || [])]) scroller.scrollTop = 0;
 
     this.support.defer(() => {
       try {
@@ -505,7 +521,8 @@ export class MenuLobbyController {
           this.lobbyDom.root?.getAttribute('aria-hidden') === 'false'
           && this.lobbyDom.readyBtn
         ) {
-          this.lobbyDom.readyBtn.focus();
+          // Focusing must never scroll the briefing away from its title and invite code.
+          this.lobbyDom.readyBtn.focus({ preventScroll: true });
         }
       } catch (_) {}
     });
@@ -566,7 +583,31 @@ export class MenuLobbyController {
     }
   }
 
+  /** Esc is easy to hit by accident, so the first press only asks. */
+  _armLeave() {
+    const button = this.lobbyDom.leaveBtn;
+    if (!button) return;
+    button.textContent = 'LEAVE?';
+    button.classList.add('is-armed');
+    this.showLobbyStatus(LEAVE_PROMPT, 'err');
+    this._leaveTimer = setTimeout(() => this._disarmLeave(), LEAVE_CONFIRM_MS);
+  }
+
+  _disarmLeave() {
+    if (!this._leaveTimer) return;
+    clearTimeout(this._leaveTimer);
+    this._leaveTimer = null;
+    const button = this.lobbyDom.leaveBtn;
+    if (button) {
+      button.textContent = 'LEAVE';
+      button.classList.remove('is-armed');
+    }
+    // A newer copy or launch message stays.
+    if (this.lobbyDom.status?.textContent === LEAVE_PROMPT) this.showLobbyStatus('');
+  }
+
   hideLobby() {
+    this._disarmLeave();
     this.lobbyDom.qr?.close();
     this.navigation?.close(this);
     const root = document.getElementById('lobby');

@@ -1,5 +1,8 @@
 # AT-12 ARCHER
 
+The browser now mounts a baked-atlas Blender mesh with the same layout and anchors; see [the model notes](../design-fixes-2026-12/models-5a-greybox-weapons/README.md).
+The material and texture-test details below describe the primitive fallback and the earlier build.
+
 The launcher uses a hollow octagonal tube, short tan armor saddles, an open ring sight and a compact cheek seeker. The full missile has a pale body, pointed nose, amber collar and folded fins.
 
 The upper receiver opens on its right hinge. The support hand presents the missile broadside, aligns it above the trough, lowers it and pushes it forward before closing the lid. The magazine group no longer swaps a battery. A generic receiver glow cap is excluded so it cannot float inside the open trough.

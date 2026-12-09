@@ -1,4 +1,4 @@
-import { bindingLabel } from '../keybindings.js';
+import { bindingLabel, hintDevice, promptLabel } from '../keybindings.js';
 import { BASTION_ENEMIES, BASTION_RULES, bastionRepairStatus } from '../../../shared/bastion.js';
 import { BASTION_BREAK_PHASES, buyWindowOpen } from '../../../shared/modes.js';
 import { el } from './hud-support.js';
@@ -56,6 +56,22 @@ export function bastionStragglerLabel(kind, meters, edge, side) {
   return `${edge ? (side === 'left' ? '‹' : '›') : '◇'} ${name} · ${Math.round(meters)} m`;
 }
 
+/** The three build limits, one element each so the touch portrait strip can set them side by
+ *  side (styles/mode-hud.css); read as text they stay one line. Rebuilt only on change. */
+function paintBudget(m, budget) {
+  const cells=[['WALLS',budget.barricadeVoxels],['TURRETS',budget.turrets],['CRATE',budget.crates]]
+    .map(([label,row])=>[label,`${row?.used??0}/${row?.max??0}`]);
+  const key=cells.join();
+  // The build-mode line sets another state, so coming back from it repaints.
+  if(m.buildPrompt.dataset.state==='budget'&&m.budgetKey===key) return;
+  m.budgetKey=key;m.buildPrompt.textContent='';m.buildPrompt.dataset.state='budget';
+  cells.forEach(([label,value],i)=>{
+    if(i) el('span','vb-budget-sep',m.buildPrompt).textContent=' · ';
+    const cell=el('span','vb-budget-cell',m.buildPrompt);
+    cell.textContent=`${label} `;el('b','',cell).textContent=value;
+  });
+}
+
 /**
  * @param {object} m         MatchHud dom bag
  * @param {object} match     match snapshot (mode bastion)
@@ -94,7 +110,6 @@ export function updateBastionHud(m,match,self,now,ctx={}) {
   m.clock.textContent=`${Math.max(0,Math.ceil((endsAt-now)/1000))}s`;
   m.clock.classList.toggle('vb-clock-urgent',withdrawAt!=null&&withdrawAt-now<=10000);
   const marked=phase==='live'&&b.stragglers?.length?` · ${b.stragglers.length} HOSTILES MARKED`:'';
-  m.bombBanner.style.display='block';
   const laneName=bastionLaneName(ctx.laneNames,stage?.lane||b.lanes?.[0]);
   const repairStatus=bastionRepairStatus(match,self);
   const waiting=self?.bastion?.waiting;
@@ -103,24 +118,30 @@ export function updateBastionHud(m,match,self,now,ctx={}) {
   m.bombBanner.textContent=waiting?'JOINING AT NEXT BREAK':b.returnAt?`EMERGENCY RETURN · ${Math.max(0,Math.ceil((b.returnAt-now)/1000))}s`
     :transient?transient
     :phase==='post'?stageName:phase==='live'?`${laneName} BREACH${b.supply?.active&&!self?.bastion?.supplyUsed?' · SUPPLY OPEN':''}${marked}`
-    :repairStatus==='ok'?`HOLD ${bindingLabel('interact')} TO REPAIR ($${BASTION_RULES.repairPrice})`
+    :repairStatus==='ok'?`HOLD ${promptLabel('interact',{touch:'USE'})} TO REPAIR ($${BASTION_RULES.repairPrice})`
     :repairStatus==='limit'?`REPAIRS USED · ${BASTION_RULES.repairLimit} PER BREAK`
     :repairStatus==='credits'?`REPAIR NEEDS $${BASTION_RULES.repairPrice}`
+    :hintDevice()==='touch'?`${b.ready}/${b.defenders} READY · TAP BUY${ctx.build?.active?'':' OR BUILD'}`
     :`${b.ready}/${b.defenders} READY · [${bindingLabel('buy')}] SUPPLY · [${bindingLabel('build')}] BUILD`;
-  m.bombBanner.className='vb-match-bomb-banner vb-bastion-banner'+(transient?' vb-bastion-banner-alert':'');
+  // After the run the line would only repeat the stage name, so no plate then.
+  m.bombBanner.style.display=phase==='post'&&!waiting&&!b.returnAt&&!transient?'none':'block';
+  m.bombBanner.className='vb-match-bomb-banner vb-bastion-banner';
+  // Colour follows the same precedence as the copy above: the return countdown is an alarm,
+  // breaches and event reads are warnings, break hints stay calm.
+  m.bombBanner.dataset.urgency=waiting?'info':b.returnAt?'critical':transient||phase==='live'?'warning':'info';
   m.creditsBox.style.display='flex';m.creditsVal.textContent=`$ ${b.credits}`;
   const buildable=buyWindowOpen(match.mode,phase)&&self?.state==='alive';
-  m.buyPrompt.textContent=`[${bindingLabel('buy')}] SUPPLY · LOADOUT / UPGRADES / READY`;
   m.buyPrompt.style.display=buildable?'block':'none';
   if(!m.buildPrompt) m.buildPrompt=el('div','vb-build-prompt',m.buyPrompt.parentNode);
   const build=ctx.build;
   if(build?.active) {
-    m.buildPrompt.textContent=`BUILD · ${build.name} $${build.price} · ${build.reason||'CLICK TO PLACE'} · [${bindingLabel('reload')}] ROTATE · [${bindingLabel('build')}] NEXT · [ESC] EXIT`;
+    // Touch: the buttons themselves read PLACE, ROTATE and NEXT in build mode.
+    m.buildPrompt.textContent=hintDevice()==='touch'
+      ?`BUILD · ${build.name} $${build.price} · ${build.reason||'TAP PLACE'}`
+      :`BUILD · ${build.name} $${build.price} · ${build.reason||'CLICK TO PLACE'} · [${bindingLabel('reload')}] ROTATE · [${bindingLabel('build')}] NEXT · [ESC] EXIT`;
     m.buildPrompt.dataset.state=build.reason?'blocked':'ok';
   } else if(buildable&&b.budget) {
-    const g=b.budget;
-    m.buildPrompt.textContent=`WALLS ${g.barricadeVoxels?.used??0}/${g.barricadeVoxels?.max??0} · TURRETS ${g.turrets?.used??0}/${g.turrets?.max??0} · CRATE ${g.crates?.used??0}/${g.crates?.max??0}`;
-    m.buildPrompt.dataset.state='budget';
+    paintBudget(m,b.budget);
   }
   m.buildPrompt.style.display=build?.active||(buildable&&b.budget)?'block':'none';
   const repair=self?.interaction?.kind==='repair';m.interactBar.style.display=repair?'block':'none';

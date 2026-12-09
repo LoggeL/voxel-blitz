@@ -3,6 +3,7 @@ import { leanBodyPoint, leanRoll } from '../../../shared/player-lean.js';
 import * as THREE from '../vendor/three.module.js';
 import { disposeObjectTree } from '../engine/dispose.js';
 import { prepareCharacterTree } from '../engine/character-light.js';
+import { imagegenMap } from '../engine/blender-assets.js';
 import { bindRivetDetail } from '../engine/rivet-detail.js';
 import { clamp01 } from '../util/math.js';
 import { hashHue, hashInt } from '../util/hash.js';
@@ -16,7 +17,7 @@ const LEAN_TURN = new THREE.Quaternion();
 const LEAN_POINT = [0, 0, 0];
 
 export const TEAM_AVATAR_COLORS = Object.freeze({
-  alpha: Object.freeze({ suit: 0x38bdf8, dark: 0x0c4a6e }),
+  alpha: Object.freeze({ suit: 0x38bdf8, dark: 0x0c4a6e, accent: 0x2aa4f4, visor: 0x62c3ff }),
   bravo: Object.freeze({ suit: 0xfb923c, dark: 0x7c2d12 }),
 });
 
@@ -29,11 +30,22 @@ export function disposeAvatar(av) {
   else disposeObjectTree(av.group);
 }
 
+// The authored enamel and mirror coating are orange, bravo's colour. A team with
+// its own accent repaints both over neutral scans; other rows get the authored pair.
+function paintFinish({ material, map, color }, teamColor, neutralMap) {
+  material.color.setHex(teamColor ?? color);
+  // Only ever swap one map for another: dropping it would change the shader program.
+  if (map) material.map = teamColor === undefined ? map : imagegenMap(neutralMap) || map;
+}
+
 export function setAvatarTeam(av, team) {
   const normalized = team === 'alpha' || team === 'bravo' ? team : null;
   if (av.team === normalized) return;
   av.team = normalized;
   const palette = normalized ? TEAM_AVATAR_COLORS[normalized] : null;
+  const [accent, visor] = av.finishes;
+  paintFinish(accent, palette?.accent, 'palette/ivory-ceramic');
+  paintFinish(visor, palette?.visor, 'rivet/silver-lens');
   if (palette) {
     av.suitMaterial.color.setHex(palette.suit);
     av.darkMaterial.color.setHex(palette.dark);
@@ -345,10 +357,12 @@ function createOperator(id, name) {
   // Cosmetic slots stay stable when the operator's standard finishes change.
   armor.userData.paletteColor = 0x26323b;
   visorMat.userData.paletteColor = 0x6aa5af;
+  const accent = new THREE.MeshStandardMaterial({ color: 0xb85029, roughness: 0.85, transparent: true });
+  accent.name = 'Armor | rescue orange';
   const variant = hashInt(id) % 3;
   const skin = new THREE.MeshStandardMaterial({ color: [0xc68b67, 0x8c5b42, 0xe0ae87][variant], roughness: 0.92, transparent: true });
   const { torso, hips, head, lLeg, rLeg, lArm, rArm, lElbow, rElbow, lHand, rHand, pack, pouches } =
-    buildOperator({ suit, dark, armor, visor: visorMat, skin });
+    buildOperator({ suit, dark, armor, visor: visorMat, skin, accent });
   // Roll outermost, like the leaned hitbox zones: pitch first, then the lean.
   torso.rotation.order = head.rotation.order = 'ZYX';
 
@@ -456,6 +470,7 @@ function createOperator(id, name) {
     armorMaterial: armor,
     visorMaterial: visorMat,
     skinMaterial: skin,
+    finishes: [accent, visorMat].map(material => ({ material, map: material.map, color: material.color.getHex() })),
     fadeMaterials: [],
     flashMaterials: [],
     updateHealth,

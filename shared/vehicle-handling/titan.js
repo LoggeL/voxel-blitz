@@ -203,7 +203,9 @@ export const TITAN_DEFS_INPUT = deepFreeze(Object.fromEntries(Object.keys(TYPE_C
  * in: its feet are under the surface at its centre) wades until it is out.
  *
  * world = { solidAt(bx, by, bz) -> bool (integer voxel coords), fluidAt?(bx, by, bz) -> bool,
- *           bounds?: { minX, maxX, minZ, maxZ }, ceiling?: number (map height), revision?: any }
+ *           bounds?: { minX, maxX, minZ, maxZ }, ceiling?: number (map height), revision?: any,
+ *           groundField?() -> smooth ground (shared/world/ground-field.js) or null }
+ * Over the top voxel of a smooth column the support is the surface on it.
  */
 export function placeWalker(v, x, z, world, rules = TITAN_RULES) {
   return probeWalker(v, x, z, world, rules, true);
@@ -229,12 +231,17 @@ function probeWalker(v, x, z, world, rules, strict) {
   const ex = f.hw * ac + f.hl * as, ez = f.hw * as + f.hl * ac;
   const b = world.bounds;
   if (strict && b && (x - ex < b.minX || x + ex > b.maxX || z - ez < b.minZ || z + ez > b.maxZ)) return null;
-  const solid = world.solidAt, axisPad = 0.5 * (ac + as) - 1e-9;
+  const solid = world.solidAt, axisPad = 0.5 * (ac + as) - 1e-9, field = world.groundField?.() ?? null;
   const x0 = Math.floor(x - ex), x1 = Math.ceil(x + ex), z0 = Math.floor(z - ez), z1 = Math.ceil(z + ez);
   const top = Math.floor(v.y + rules.maxStep - 0.001), bottom = Math.floor(v.y - rules.fallProbe);
   const deep = rules.fluid.wallDepth;
   const fluid = strict && world.fluidAt && !inDeepFluid(world.fluidAt, finite(v.x, x), finite(v.z, z), v.y, deep) ? world.fluidAt : null;
-  let support = -Infinity;
+  // The footprint's corners in order, for the smooth ground under it.
+  const outline = field ? [[-1, -1], [-1, 1], [1, 1], [1, -1]]
+    .map(([w, l]) => [x + w * f.hw * c + l * f.hl * s, z - w * f.hw * s + l * f.hl * c]) : null;
+  // The step limit reads block heights: the smooth surface lies up to 1 m over its block top, and
+  // measuring the surface itself would trap a hull in a crater (voxels) rimmed by smooth ground.
+  let support = -Infinity, step = -Infinity;
   for (let bx = x0; bx < x1; bx++) for (let bz = z0; bz < z1; bz++) {
     const dx = bx + 0.5 - x, dz = bz + 0.5 - z;
     // Exact separating-axis overlap of the unit cell with the oriented footprint.
@@ -244,13 +251,20 @@ function probeWalker(v, x, z, world, rules, strict) {
     // until something other than air: wallDepth stacked fluid voxels on the
     // way are a wall (§5.1), wherever the surface is.
     for (let by = top, run = 0; by >= 0; by--) {
-      if (solid(bx, by, bz)) { if (by >= bottom && by + 1 > support) support = by + 1; break; }
+      if (solid(bx, by, bz)) {
+        if (by >= bottom) {
+          const ground = field && field.topY(bx, bz) === by ? field.outlineY(bx, bz, outline) : by + 1;
+          if (ground > support) support = ground;
+          if (Math.min(ground, by + 1) > step) step = Math.min(ground, by + 1);
+        }
+        break;
+      }
       if (!fluid) { if (by <= bottom) break; continue; }
       if (fluid(bx, by, bz)) { if (++run >= deep) return null; } else if (run > 0) break;
     }
   }
   if (!strict) return support;
-  if (support > v.y + rules.maxStep + 1e-6) return null;
+  if (step > v.y + rules.maxStep + 1e-6) return null;
   const base = Number.isFinite(support) ? support : v.y;
   const ceiling = world.ceiling;
   if (Number.isFinite(ceiling) && base + f.height > ceiling + 4) return null;
@@ -263,11 +277,12 @@ function probeWalker(v, x, z, world, rules, strict) {
   return support;
 }
 
-/** Ground height (top solid voxel + 1) of one column between `fromY + rise` and `fromY - fall`, or null. */
-function columnGround(world, x, z, fromY, rise, fall) {
+/** Ground height (top solid voxel + 1, or the smooth surface of `field` on it) of one column between
+ * `fromY + rise` and `fromY - fall`, or null. */
+function columnGround(world, x, z, fromY, rise, fall, field = null) {
   const bx = Math.floor(x), bz = Math.floor(z);
   for (let by = Math.floor(fromY + rise - 0.001), bottom = Math.floor(fromY - fall); by >= bottom && by >= 0; by--) {
-    if (world.solidAt(bx, by, bz)) return by + 1;
+    if (world.solidAt(bx, by, bz)) return field && field.topY(bx, bz) === by ? field.surfaceY(x, z) : by + 1;
   }
   return null;
 }
@@ -277,11 +292,12 @@ function columnGround(world, x, z, fromY, rise, fall) {
  * (x, z): the ground `slopeProbe` metres ahead minus the ground as far behind,
  * over twice that distance. A single curb under a long footprint reads low; a
  * one-voxel-per-metre staircase reads 1. Null where a probe finds no ground.
+ * With `field` the probes read the smooth surface instead of the block tops.
  */
-export function walkerSlope(v, x, z, dx, dz, world, rules = TITAN_RULES) {
+export function walkerSlope(v, x, z, dx, dz, world, rules = TITAN_RULES, field = null) {
   const reach = rules.slopeProbe ?? 1.5, rise = 3 * rules.maxStep;
-  const ahead = columnGround(world, x + dx * reach, z + dz * reach, v.y, rise, rules.fallProbe);
-  const behind = columnGround(world, x - dx * reach, z - dz * reach, v.y, rise, rules.fallProbe);
+  const ahead = columnGround(world, x + dx * reach, z + dz * reach, v.y, rise, rules.fallProbe, field);
+  const behind = columnGround(world, x - dx * reach, z - dz * reach, v.y, rise, rules.fallProbe, field);
   return ahead === null || behind === null ? null : (ahead - behind) / (2 * reach);
 }
 
@@ -301,7 +317,12 @@ function tryMove(v, x, z, world, rules) {
     const dx = x - v.x, dz = z - v.z, len = Math.hypot(dx, dz);
     if (len > 1e-9) {
       const slope = walkerSlope(v, x, z, dx / len, dz / len, world, rules);
-      if (slope !== null && slope > rules.maxSlope) return null;
+      if (slope !== null && slope > rules.maxSlope) {
+        // On smooth ground a climb is refused only where the surface is that steep as well.
+        const field = world.groundField?.() ?? null;
+        const surface = field ? walkerSlope(v, x, z, dx / len, dz / len, world, rules, field) : null;
+        if (surface === null || surface > rules.maxSlope) return null;
+      }
     }
   }
   v.x = x; v.z = z;
@@ -363,6 +384,7 @@ export function stepTitanWalk(v, controls, dt, world, rules = TITAN_RULES) {
   if (resting) { v.vx = 0; v.vz = 0; v.vy = 0; v.speed = 0; return v; }
   // Horizontal move with step-up, then axis-separated wall slides.
   let support = null;
+  const fromX = v.x, fromZ = v.z;
   const nx = v.x + vx * dt, nz = v.z + vz * dt;
   if (nx !== v.x || nz !== v.z) {
     support = tryMove(v, nx, nz, world, rules);
@@ -383,7 +405,9 @@ export function stepTitanWalk(v, controls, dt, world, rules = TITAN_RULES) {
     v.y += vy * dt;
     if (Number.isFinite(world.ceiling)) v.y = Math.min(v.y, world.ceiling - f.height);
     if (v.y <= support) { v.y = support; vy = 0; v.grounded = true; } else v.grounded = false;
-  } else if (support >= v.y - 1e-6) {
+  } else if (support >= v.y - 1e-6 || v.grounded === true && !!world.groundField?.()
+      && v.y - support <= Math.max(0.3, Math.hypot(v.x - fromX, v.z - fromZ) * 1.25)) {
+    // Up at once; a walking hull also stays on smooth ground falling away under it.
     v.y = support; vy = 0; v.grounded = true;
   } else {
     vy = Math.max(-60, vy - rules.gravity * dt);

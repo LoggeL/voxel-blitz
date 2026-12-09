@@ -355,18 +355,20 @@ export async function runViewmodelContracts(ok, installGlobals) {
   {
     const { HANDS } = await import('../../public/js/guns/defs.js');
     const { AvatarWeaponModel } = await import('../../public/js/avatar/avatar-weapon.js');
-    const { PICKAXE_LIFT_AT, PICKAXE_STRIKE_AT, PICKAXE_SWING_SECONDS } =
+    const { PICKAXE_LIFT_AT, PICKAXE_STRIKE_AT, PICKAXE_SWING_SECONDS, PICKAXE_REMOTE_CARRY_PITCH } =
       await import('../../public/js/guns/pickaxe-swing.js');
     const carried = new AvatarWeaponModel();
-    // Third-person IRON PICK chop: a pitch about the fist; the grip never moves.
-    // dt 0 holds every smoothed layer (aim blend, deploy) so only the chop moves.
+    // Third-person IRON PICK swing: a side-arm cut about the fist; the grip never moves.
+    // dt 0 holds every smoothed layer (aim blend, deploy) so only the swing moves.
     const chopFrame = (seconds) => {
       carried.meleeSwing = seconds;
       carried.update({ weapon: 'knife', ads: true, dt: 0 });
       carried.root.updateMatrixWorld(true);
       const g = HANDS.knife.grip;
       return { pitch: carried.root.rotation.x, grip: new THREE.Vector3(g.x, g.y, g.z)
-        .multiply(carried.modelRoot.scale).applyEuler(carried.root.rotation).add(carried.root.position) };
+        .multiply(carried.modelRoot.scale).applyEuler(carried.root.rotation).add(carried.root.position),
+      head: new THREE.Box3().setFromObject(carried.modelRoot.getObjectByName('pickaxe_head'), true)
+        .getCenter(new THREE.Vector3()) };
     };
     try {
       let valid = true;
@@ -378,11 +380,9 @@ export async function runViewmodelContracts(ok, installGlobals) {
         if ((bodyMeshCount(carried._model) > 0) === NODE_BLENDER_ONLY.has(id)) carriedGeometryMismatch.push(id);
         hipMounts.add(carried.root.position.toArray().map((value) => value.toFixed(4)).join(','));
         const grip = HANDS[id].grip;
-        const gripWorld = new THREE.Vector3(
-          carried.root.position.x + grip.x * carried.modelRoot.scale.x,
-          carried.root.position.y + grip.y * carried.modelRoot.scale.y,
-          carried.root.position.z + grip.z * carried.modelRoot.scale.z,
-        );
+        // The IRON PICK is carried rotated about the fist, so the mount rotation counts.
+        const gripWorld = new THREE.Vector3(grip.x, grip.y, grip.z)
+          .multiply(carried.modelRoot.scale).applyEuler(carried.root.rotation).add(carried.root.position);
         referenceGrip ||= gripWorld.clone();
         valid &&= gripWorld.distanceTo(referenceGrip) < 1e-6;
         for (let frame = 0; frame < 30; frame++) {
@@ -412,11 +412,11 @@ export async function runViewmodelContracts(ok, installGlobals) {
           && Number.isFinite(carried.root.position.y)
           && Number.isFinite(carried.root.rotation.x)
           // Melee carries no ballistic flash; the firing flag alone never moves the
-          // pick (the chop runs on the swing clock, checked below), not a gun sight.
+          // pick off its low carry (the chop runs on the swing clock, checked below).
           // The SUDSBLASTER blows soap, so its film release replaces the flash.
           && (isMelee
             ? (carried._model.flash.mats.length === 0
-              && Math.abs(carried.root.rotation.x) < 1e-9)
+              && Math.abs(carried.root.rotation.x - PICKAXE_REMOTE_CARRY_PITCH) < 1e-9)
             : (carried._model.flash.grp.visible === !(carried._model.T.continuous || id === 'bubble' || id === 'selvedge')
               && Math.abs(standingSightY - 1.62) < 0.02));
       }
@@ -441,10 +441,13 @@ export async function runViewmodelContracts(ok, installGlobals) {
       const lifted = chopFrame(PICKAXE_LIFT_AT * PICKAXE_SWING_SECONDS);
       const struck = chopFrame(PICKAXE_STRIKE_AT * PICKAXE_SWING_SECONDS);
       const done = chopFrame(PICKAXE_SWING_SECONDS);
-      ok(lifted.pitch > settled.pitch + 0.4 && struck.pitch < settled.pitch - 0.6
-          && Math.abs(done.pitch - settled.pitch) < 1e-9
+      // Low carry, wound up outside the shoulder, cut forward across the body and back to the carry.
+      ok(Math.abs(settled.pitch - PICKAXE_REMOTE_CARRY_PITCH) < 1e-9
+          && lifted.head.x > settled.head.x + 0.1 && struck.head.x < lifted.head.x - 0.2
+          && struck.head.z < lifted.head.z - 0.2
+          && Math.abs(done.pitch - settled.pitch) < 1e-9 && done.head.distanceTo(settled.head) < 1e-9
           && [lifted, struck, done].every((frame) => frame.grip.distanceTo(settled.grip) < 1e-9),
-        'a remote IRON PICK swing is an overhead chop about the fist, timed from the swing start');
+        'a remote IRON PICK swing is a side-arm cut about the fist, timed from the swing start');
     } finally {
       carried.dispose();
     }

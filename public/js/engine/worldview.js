@@ -15,26 +15,34 @@ import { buildAtlas, mapSurface } from './atlas.js';
 import { ChunkStore } from './chunks.js';
 import { FarTerrain } from './far-terrain.js';
 import { GrassTufts } from './grass-tufts.js';
+import { FoliageTufts } from './foliage.js';
 import { buildInitialMesh } from './initial-mesh.js';
 import { installSky } from './sky.js';
 import { buildNuketownDetails } from './nuketown-details.js';
 import { buildMinecraftB5Details } from './minecraft-b5-details.js';
 import { buildWaterworldDetails } from './waterworld-details.js';
 import { buildBikiniBottomDetails } from './bikini-bottom-details.js';
+import { buildDepotDetails } from './depot-details.js';
 import { tickFluidMaterials, applyWaterPalette, configureFluidQuality } from './fluid-material.js';
 import { mapAtmosphere, resolveWeather } from './map-atmosphere.js';
 import { buildMapBackdrop } from './map-backdrop.js';
 import { buildAirspaceApron } from './airspace-apron.js';
 import { mapApron } from '../../../shared/world/state.js';
 import { isBattlefieldMap } from '../../../shared/world/battlefields.js';
+import { boundaryRim } from '../../../shared/world/boundary-rim.js';
+import { BoundaryDressing } from './boundary-dressing.js';
 import { buildMapAmbience } from './map-ambience.js';
 import { buildMapSigns } from './map-signs.js';
 import { buildMapLights } from './map-lights.js';
 import { SiteMarkers } from './site-markers.js';
 import { PowerupView } from './powerup-view.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
-import { isSolidBlock } from '../../../shared/world/blocks.js';
+import { AIR, BEDROCK, METAL, isSolidBlock } from '../../../shared/world/blocks.js';
+import { deserializeBlocks, isMapFrame, parseMapFrame } from '../../../shared/world/serialize.js';
+import { groundViewAccessor } from '../../../shared/world/ground-field.js';
+import { createShapeColumns, solidFrom } from '../../../shared/world/voxel-shapes.js';
 import { GRAPHICS_PROFILES } from './graphics-quality.js';
+import { buildMeshPiecesAsync } from './mesh-pieces/index.js';
 import {
   OutdoorLightVolume, VoxelLightVolume, createVoxelLightUniforms, bindVoxelLightVolume, updateViewExposure, largeWorldLightCell, prewarmLightWorker,
 } from './voxel-light.js';
@@ -58,6 +66,62 @@ export const LARGE_WORLD_TUFT_DENSITY = 0.6;
  * a coarse surface under every chunk still queued.
  */
 export const SPAWN_MESH_RADIUS = 4;
+
+const PIECE_KEYWORDS = Object.freeze(['0', 'off', '1', 'planes', 'full']);
+
+/**
+ * Detail of the mesh pieces (engine/mesh-pieces) this map and tier draw: 'full' (tile courses, hero
+ * pieces), 'planes' (smooth planes without courses) or false. Only the two Conquest battlefields
+ * have piece sites; every other map keeps today's mesh vertex for vertex. `param` is a capture's or a
+ * debug join's `?pieces=`: 0 | off (none), planes, full, 1 (the tier's knob, else full), or a list of
+ * piece keys (roof,arch,...: only those, at the tier's detail); absent follows the tier's `meshPieces`
+ * knob (graphics-quality.js).
+ */
+export function meshPieceTier(graphics, mapId, param = null) {
+  const own = graphics?.meshPieces === 'full' || graphics?.meshPieces === 'planes' ? graphics.meshPieces : false;
+  const tier = param === 'planes' || param === 'full' ? param
+    : param === '0' || param === 'off' ? false
+      : param ? own || 'full' : own;
+  return isBattlefieldMap(mapId) ? tier : false;
+}
+
+/**
+ * A read-only world (getBlock, shapeAt, shapesIn, dimensions) over a decoded map template
+ * (`deserializeBlocks`): what the mesh pieces are built from, so a client builds the same pieces
+ * whatever damage it joined into and a restored cell finds its piece again.
+ */
+export function templateWorld({ blocks, shapes, dimensions }) {
+  const { sx, sy, sz } = dimensions;
+  let columns = null;
+  const getBlock = (x, y, z) => {
+    x |= 0; y |= 0; z |= 0;
+    if (y < 0) return BEDROCK;
+    if (y >= sy) return AIR;
+    if (x < 0 || x >= sx || z < 0 || z >= sz) return METAL;
+    return blocks[(y * sz + z) * sx + x];
+  };
+  const inMap = (x, y, z) => x >= 0 && x < sx && y >= 0 && y < sy && z >= 0 && z < sz;
+  const shapeAt = (x, y, z) => (shapes.size && inMap(x |= 0, y |= 0, z |= 0) ? shapes.get((y * sz + z) * sx + x) ?? null : null);
+  const shapesIn = (cx, cz, visit) => {
+    if (!shapes.size) return;
+    if (!columns) {
+      columns = createShapeColumns(dimensions);
+      for (const [index, shape] of shapes) columns.set(index, shape);
+    }
+    columns.visit(cx, cz, visit);
+  };
+  getBlock.shapeAt = shapeAt;
+  getBlock.shapesIn = shapesIn;
+  getBlock.hasShapes = () => shapes.size > 0;
+  return { getBlock, shapeAt, shapesIn, dimensions, hasShapes: shapes.size > 0 };
+}
+
+/** The piece keys a `?pieces=` list names (null: all of them). */
+export function meshPieceKeys(param) {
+  if (typeof param !== 'string' || !param || PIECE_KEYWORDS.includes(param)) return null;
+  const keys = param.split(',').map(key => key.trim()).filter(Boolean);
+  return keys.length ? keys : null;
+}
 
 /** Large worlds bake light in a worker: start it before the map is decoded. */
 export function prewarmWorldView(mapMeta) {
@@ -189,21 +253,49 @@ export class WorldView {
   /**
    * @param {{getBlock:Function,getBlockDamage?:Function,meta?:object}} storeRef
    * @param {object|null} mapMeta
-   * @param {{graphics?:object,renderer?:object,weather?:string|null}} options graphics tier knobs
-   *   (graphics-quality.js), the WebGLRenderer used for one-off bakes and texture patches, and an
-   *   optional weather override (captures' ?weather=); else mapMeta.conquest.weather decides.
+   * @param {{graphics?:object,renderer?:object,weather?:string|null,meshPieces?:object|null}} options graphics
+   *   tier knobs (graphics-quality.js), the WebGLRenderer used for one-off bakes and texture patches, an
+   *   optional weather override (captures' ?weather=; else mapMeta.conquest.weather decides) and the
+   *   map's mesh pieces (WorldView.buildMeshPieces, built before the first chunk meshes; null = none).
    */
   constructor(storeRef, mapMeta = null, {
     graphics = GRAPHICS_PROFILES.medium, renderer = null, captureTerrainStep = null, weather = null,
+    meshPieces = null,
   } = {}) {
     if (!storeRef || typeof storeRef.getBlock !== 'function') {
       throw new TypeError('WorldView requires { getBlock }');
     }
     this.store = storeRef;
+    // Render-only: a piece draws while the cells under it are as generated (chunks.js), so the
+    // store survives rematch, restore and the killcam copy as is and is only dropped on dispose.
+    this.meshPieces = meshPieces;
     this.replayTerrain = null;
     this.replayTouched = new Map();
     const visualBlock = (x, y, z) => (this.replayTerrain || this.store).getBlock(x, y, z);
     const visualDamage = (x, y, z) => (this.replayTerrain || this.store).getBlockDamage?.(x, y, z) || 0;
+    // Shaped cells travel with the getter (docs/voxel-shapes.md); a store may
+    // also offer the lookup itself.
+    const visualShape = (x, y, z) => {
+      const source = this.replayTerrain || this.store;
+      return source.shapeAt ? source.shapeAt(x, y, z) : source.getBlock.shapeAt?.(x, y, z) ?? null;
+    };
+    visualShape.hasShapes = () => {
+      const source = this.replayTerrain || this.store;
+      return source.getBlock.hasShapes?.() ?? (typeof source.shapeAt === 'function' && source.hasShapes !== false);
+    };
+    visualBlock.shapeAt = visualShape;
+    visualBlock.hasShapes = visualShape.hasShapes;
+    // The smooth ground (shared/world/ground-field.js) as the drawn voxels have it, replay terrain included.
+    visualBlock.groundField = groundViewAccessor(() => this.store.getBlock.groundField?.() ?? null, visualBlock);
+    // And per 16 x 16 chunk column for the mesher, which cannot see the store's
+    // index behind these closures and would scan every chunk of a shaped map.
+    // A store without an index leaves the mesher to that scan.
+    const visualShapesIn = typeof (storeRef.shapesIn ?? storeRef.getBlock.shapesIn) === 'function' ? (cx, cz, visit) => {
+      const source = this.replayTerrain || this.store;
+      if (source.shapesIn) source.shapesIn(cx, cz, visit);
+      else source.getBlock.shapesIn(cx, cz, visit);
+    } : null;
+    if (visualShapesIn) visualBlock.shapesIn = visualShapesIn;
     const meta = mapMeta || storeRef.meta;
     this.weather = isBattlefieldMap(meta?.id) ? resolveWeather(meta, weather) : null;
     const palette = mapAtmosphere(meta?.id, { weather: this.weather });
@@ -243,7 +335,7 @@ export class WorldView {
     sun.castShadow = false;              // the voxel light volume bakes sun visibility
     this.scene.add(sun, sun.target);
     this.sun = sun;
-    // High/Ultra add a shadow map for dynamic casters only; decided here, before
+    // High/Ultra add a sun shadow map (terrain, scenery and bodies); decided here, before
     // any world program compiles, and never toggled for the life of this map.
     configureFluidQuality(graphics);     // water shader detail, before any water material exists
     this.dynamicShadows = configureShadowRenderer(renderer, graphics)
@@ -259,13 +351,21 @@ export class WorldView {
       this.scene.environmentIntensity = palette.envIntensity;
     }
 
-    this.atlas = buildAtlas({ anisotropy: graphics.anisotropy, normals: graphics.normalMaps });
+    this.atlas = buildAtlas({
+      anisotropy: graphics.anisotropy, normals: graphics.normalMaps, detail: graphics.terrainDetail,
+    });
     this.lightUniforms = createVoxelLightUniforms();
+    // Arena shells are drawn only up to their rim; the hidden courses above cast
+    // no baked shade either (they stay solid for movement and projectiles).
+    this.rim = boundaryRim(meta?.id);
+    const litBlock = this.rim ? this.rim.wrap(visualBlock) : visualBlock;
     // Large worlds bake a coarse volume (2-voxel cells, 4 on Low) in a worker;
     // arena maps keep one cell per voxel. Same shaders, same program keys.
-    const lightOptions = { sunDir: this.sunDir, emitters: () => this.mapLights?.emitters?.() || [], renderer };
+    const lightOptions = {
+      sunDir: this.sunDir, emitters: () => this.mapLights?.emitters?.() || [], renderer, shapeAt: visualShape,
+    };
     try {
-      this.lightVolume = new VoxelLightVolume(visualBlock, dimensions, this.largeWorld ? {
+      this.lightVolume = new VoxelLightVolume(litBlock, dimensions, this.largeWorld ? {
         ...lightOptions,
         // The raw voxels behind visualBlock (none while a replay shows other terrain).
         voxels: () => (this.replayTerrain ? null : this.store.voxels?.() ?? null), cell: largeWorldLightCell(dimensions, { tier: graphics.tier, max3DTextureSize: max3DTextureSize(renderer) }),
@@ -282,7 +382,24 @@ export class WorldView {
       edgeShading: graphics.edgeShading,
       mapId: meta?.id,
       streamRange: this.renderDistanceProfile.detail,
+      rim: this.rim,
+      castShadows: !!this.dynamicShadows,
+      organic: graphics.organicShapes,
+      shapeRadius: graphics.organicRadius,
+      shapeAt: visualShape,
+      shapesIn: visualShapesIn,
+      foliage: graphics.foliageRadius > 0,
+      meshPieces,
     });
+    this.foliage = this.chunkStore.foliage ? new FoliageTufts(this.scene, this.chunkStore, {
+      mapId: meta.id, radius: graphics.foliageRadius, lightUniforms: this.lightUniforms,
+      receiveShadow: !!this.dynamicShadows,
+    }) : null;
+    this.lightUniforms.voxelSunMap.value = this.dynamicShadows ? 1 : 0;
+    // Coping, security fence or guard rail on top of the drawn rim.
+    this.boundaryDressing = this.rim ? new BoundaryDressing(this.scene, this.rim, visualBlock, {
+      lightUniforms: this.lightUniforms, tier: graphics.tier,
+    }) : null;
     this.grassTufts = new GrassTufts(this.scene, visualBlock, visualDamage, dimensions, {
       density: this.largeWorld ? graphics.grassDensity * LARGE_WORLD_TUFT_DENSITY : graphics.grassDensity,
       streaming: this.largeWorld, lightUniforms: this.lightUniforms, receiveShadow: !!this.dynamicShadows,
@@ -299,8 +416,12 @@ export class WorldView {
 
     this.mapDetails = meta?.id === 'nuketown' ? buildNuketownDetails()
       : meta?.id === 'minecraft_b5' ? buildMinecraftB5Details(meta, this.atlas)
-        : meta?.id === 'waterworld' ? buildWaterworldDetails(meta)
-          : meta?.id === 'bikini_bottom' ? buildBikiniBottomDetails(meta, visualBlock) : null;
+        : meta?.id === 'waterworld' ? buildWaterworldDetails(meta, {
+          getBlock: visualBlock, getBlockDamage: visualDamage, chunkStore: this.chunkStore,
+          lightUniforms: this.lightUniforms, dimensions, tier: graphics.tier,
+        })
+          : meta?.id === 'bikini_bottom' ? buildBikiniBottomDetails(meta, visualBlock)
+            : meta?.id === 'depot' ? buildDepotDetails(visualBlock, { lightUniforms: this.lightUniforms, tier: graphics.tier }) : null;
     if (this.mapDetails) this.scene.add(this.mapDetails.group);
     applyWaterPalette(palette);
     this.mapSigns = buildMapSigns(meta?.id, visualBlock);
@@ -332,15 +453,19 @@ export class WorldView {
       lightUniforms: this.lightUniforms,
       remap: mapSurface(meta?.id).remap,
       voxels: () => this.store.voxels?.() ?? null,
+      ground: () => this._visualBlock.groundField?.() ?? null,
     } : null;
     this._visualBlock = visualBlock;
     // Distant skyline or horizon mountain ring (one merged draw) and the air (one points draw).
     // Frontier's airspace apron (the outer valley aircraft fly over) is its
     // own draw, between the map and the ranges that now stand beyond it.
+    // Surface detail from Medium up, pines over its nearest woods on High/Ultra.
     const apron = mapApron(meta?.id, dimensions);
     this.backdrop = buildMapBackdrop(palette, dimensions, { airspace: apron?.limit ?? 0 });
     if (this.backdrop) this.scene.add(this.backdrop.group);
-    this.apron = apron ? buildAirspaceApron(palette, apron, dimensions) : null;
+    this.apron = apron ? buildAirspaceApron(palette, apron, dimensions, {
+      detail: graphics.tier !== 'low', trees: graphics.tier === 'high' || graphics.tier === 'ultra',
+    }) : null;
     if (this.apron) this.scene.add(this.apron.group);
     this.ambience = buildMapAmbience(palette, {
       graphics, lightUniforms: this.lightUniforms,
@@ -348,16 +473,14 @@ export class WorldView {
     });
     if (this.ambience) this.scene.add(this.ambience.points);
 
-    // Fog takes the panorama's horizon tone, so distant geometry melts into the
-    // sky behind it; the palette colour keeps a say for readability.
-    this.skyUpdate = installSky(this.scene, palette, dimensions, {
-      onHorizon: (horizon) => {
-        if (!this._disposed) this.scene.fog.color.set(palette.fog).lerp(horizon, 0.6);
-      },
-    });
+    // The dome's ground haze takes the live fog colour, so distant geometry
+    // melts into the sky behind it.
+    this.skyUpdate = installSky(this.scene, palette, dimensions, { detail: graphics.tier !== 'low' });
 
     this.ladderVisuals = buildLadderVisuals(mapMeta || storeRef.meta || null);
     if (this.ladderVisuals) this.scene.add(this.ladderVisuals.group);
+    // Whole cells on purpose: the rule (ladderSupported) counts cells, and ladder
+    // support columns are never shaped.
     this._ladderSolid = (x, y, z) => isSolidBlock(this.store.getBlock(x, y, z));
     refreshLadderSupport(this.ladderVisuals, this._ladderSolid);
     this.siteMarkers = new SiteMarkers((mapMeta || storeRef.meta || null)?.sites);
@@ -373,7 +496,7 @@ export class WorldView {
     this.powerups = new PowerupView();
     this.scene.add(this.powerups.group);
     // Blob contact shadows (one draw) and character lighting from the light volume.
-    this.contactShadows = new ContactShadows(visualBlock, { strength: this.dynamicShadows ? 0.8 : 1 });
+    this.contactShadows = new ContactShadows(visualBlock, { strength: this.dynamicShadows ? 0.95 : 1 });
     this.scene.add(this.contactShadows.mesh);
     bindCharacterLight(this.lightUniforms);
     this.characterRoots = [this.tttWeapons.group, this.tttCorpses.group];
@@ -382,7 +505,7 @@ export class WorldView {
       // Corpses and dropped guns are avatar-grade part lists: one silhouette per joint.
       for (const group of [this.tttWeapons.group, this.tttCorpses.group]) this.dynamicShadows.addCasterRoot(group, { coarse: true });
       for (const group of [this.tttSupplies.group, this.bastion?.group, this.conquest?.group]) this.dynamicShadows.addCasterRoot(group);
-      for (const group of [this.mapDetails?.group, this.ladderVisuals?.group]) this.dynamicShadows.markReceivers(group);
+      for (const group of [this.mapDetails?.group, this.ladderVisuals?.group]) this.dynamicShadows.addStaticRoot(group);
     }
     this.releaseFarFog = configureSceneFarFog(this.scene, this.renderDistanceProfile);
   }
@@ -395,6 +518,52 @@ export class WorldView {
    */
   syncFarFog() {
     return this.releaseFarFog?.sync?.() ?? 0;
+  }
+
+  /**
+   * The pristine template a V3 map frame names (inline, or from `resolveTemplate(fingerprint)`, the map
+   * cache) as a read-only world for `buildMeshPieces`; null for plain map bytes, an unavailable template
+   * or a malformed one (the caller then builds from the live world). The client's own state keeps no
+   * template (its template accessors fall back to the live cell), so this is the one decode of it
+   * (about 15 ms and one transient 47 MB array on a battlefield).
+   */
+  static templateWorld(mapBytes, resolveTemplate = null) {
+    try {
+      if (!isMapFrame(mapBytes)) return null;
+      const frame = parseMapFrame(mapBytes);
+      const template = frame.template || resolveTemplate?.(frame.fingerprint) || null;
+      return template ? templateWorld(deserializeBlocks(template)) : null;
+    } catch (error) {
+      console.warn('[vb] map template unreadable for mesh pieces', error);
+      return null;
+    }
+  }
+
+  /**
+   * The mesh pieces of a map, built once per world for the WorldView constructor (null when the tier or
+   * the map has none, or `isActive` turned false while it was slicing). `world` needs getBlock, shapeAt,
+   * shapesIn and dimensions (the live world object, not the bare getBlock closure the store gets); with
+   * `mapBytes` (the join's V3 frame) the pieces are built from its pristine template instead (templateWorld).
+   * `yieldControl` (the boot's frame yield, as in ready()) is awaited between slices of about 16 ms.
+   * Pieces are cosmetic: a failing build leaves the plain mesh and a warning, unless `strict` (captures).
+   */
+  static async buildMeshPieces(world, mapId, graphics, {
+    param = null, wound = 'cell', mapBytes = null, resolveTemplate = null, yieldControl = null, isActive = null, strict = false,
+  } = {}) {
+    const tier = meshPieceTier(graphics, mapId, param);
+    if (!tier) return null;
+    try {
+      const source = (mapBytes && WorldView.templateWorld(mapBytes, resolveTemplate)) || world;
+      const store = await buildMeshPiecesAsync(source, mapId, {
+        tier, only: meshPieceKeys(param), wound, yieldControl, isActive,
+      });
+      if (store && store.tier === undefined) store.tier = tier;   // what stats and captures report
+      return store ?? null;
+    } catch (error) {
+      if (strict) throw error;
+      console.warn('[vb] mesh pieces unavailable; plain voxel mesh', error);
+      return null;
+    }
   }
 
   /** Builds every initial chunk column; resolves when the world is renderable. */
@@ -421,6 +590,8 @@ export class WorldView {
     this.grassTufts.build();
     // Streamed tufts for every initial chunk near the view, then two chunks a frame.
     this.grassTufts.syncChunks(this.chunkStore, { budget: Infinity });
+    // Leaf tufts nearest the view at once, the rest a few chunks a frame.
+    this.foliage?.syncChunks(32);
     this._ready = true;
     return this;
   }
@@ -479,6 +650,8 @@ export class WorldView {
     }
     this.farTerrain?.applyDeltas(deltas);
     this.conquest?.applyDeltas(deltas);
+    this.boundaryDressing?.applyDeltas(deltas);
+    this.mapDetails?.applyDeltas?.(deltas);
     this.lightVolume.applyDeltas(deltas);
     if (deltas.length) {
       refreshLadderSupport(this.ladderVisuals, this._ladderSolid, deltas);
@@ -503,6 +676,7 @@ export class WorldView {
     this.chunkStore.update(Infinity);
     this.farTerrain?.flush();
     this.grassTufts.flush();
+    this.foliage?.flush();
     this.lightVolume.flush();
     if (!terrain) this.replayTouched.clear();
   }
@@ -514,20 +688,27 @@ export class WorldView {
     this.chunkStore.update(Infinity);
     this.farTerrain?.flush();
     this.grassTufts.flush();
+    this.foliage?.flush();
     this.lightVolume.flush();
   }
 
   /**
-   * Straight-through shared DDA cast against the CURRENT store.
+   * Straight-through shared DDA cast against the CURRENT store. The store's
+   * getter carries its shaped cells, so a ray passes their empty parts; a hit
+   * inside one also gets `fill` (its solid share 0..1), by which a camera boom
+   * looks past slender parts.
    * @returns {{x,y,z,nx,ny,nz,t}|null} shared/raycast hit shape.
    */
   pickCameraRay(origin, dir, maxDist) {
-    return raycastVoxels(
-      this.store.getBlock,
+    const getBlock = this.store.getBlock;
+    const hit = raycastVoxels(
+      getBlock,
       origin.x, origin.y, origin.z,
       dir.x, dir.y, dir.z,
       maxDist,
     );
+    if (hit?.sub) hit.fill = getBlock.shapeAt(hit.x, hit.y, hit.z).fill;
+    return hit;
   }
 
   /**
@@ -535,9 +716,8 @@ export class WorldView {
    * passed), matching the server's projectile cast (ctx.solidAt = isSolidBlock).
    */
   pickSolidRay(origin, dir, maxDist) {
-    const getBlock = this.store.getBlock;
     return raycastVoxels(
-      (x, y, z) => isSolidBlock(getBlock(x, y, z)),
+      solidFrom(this.store.getBlock, isSolidBlock),
       origin.x, origin.y, origin.z,
       dir.x, dir.y, dir.z,
       maxDist,
@@ -604,6 +784,7 @@ export class WorldView {
     this.farTerrain?.update();
     this.grassTufts.syncChunks(this.chunkStore);
     this.grassTufts.update(dt);
+    this.foliage?.syncChunks();
     this.lightVolume.update(typeof performance !== 'undefined' ? performance.now() : 0);
     if (camera) updateViewExposure(this.lightUniforms, this.lightVolume, camera.position, dt);
     tickFluidMaterials(dt);
@@ -622,13 +803,16 @@ export class WorldView {
     this._ready = false;
     this.replayTerrain = null;
     this.replayTouched.clear();
+    this.meshPieces = null;
     this.releaseFarFog?.();
     this.releaseShaderWarmup();
     this.chunkStore.dispose();
     this.farTerrain?.dispose();
     this.grassTufts.dispose();
+    this.foliage?.dispose();
     this.bastion?.dispose();
     this.conquest?.dispose();
+    this.boundaryDressing?.dispose();
     if (this.ladderVisuals) {
       this.scene.remove(this.ladderVisuals.group);
       this.ladderVisuals.mesh.dispose();

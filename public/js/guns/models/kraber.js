@@ -1,5 +1,6 @@
 import * as THREE from '../../vendor/three.module.js';
 import { COL, GLOW_ACCENT } from '../kit.js';
+import { authoredGun, factoryOptic } from './authored.js';
 import { BOLT_HOME, BREACH_Z, TRIGGER_Z } from './common.js';
 
 // KR-50 KRABER (Titanfall anti-materiel bolt rifle, docs/titanfall.md §6). A long
@@ -9,6 +10,8 @@ import { BOLT_HOME, BREACH_Z, TRIGGER_Z } from './common.js';
 // T.muzzle. The high scope sits on a rail; its tube and bells are open shells and the
 // lenses are transparent, so the sight axis (0.21, SIGHT_HEIGHT.kraber) stays clear.
 // The box magazine is the `mag`, the straight-pull bolt and its knob the `bolt`.
+// The browser mounts the baked-atlas Blender mesh (tools/blender/titan-weapons); the
+// primitives below are the fallback without assets (Node tests, offline).
 const SIGHT_Y = 0.21;
 const AMBER = GLOW_ACCENT.kraber;
 const BARREL_R = 0.020;
@@ -17,8 +20,22 @@ const BARREL_R = 0.020;
 // toward the eye (Halo-style rear deck counter), size in m; `seat` names the surface it stands on.
 export const DISPLAY_MOUNT = Object.freeze({ x: 0.000, y: 0.155, z: 0.110, w: 0.045, h: 0.035, seat: 'deck' });
 
-export function build({ kit, T, groups }) {
+function buildAuthored({ body, mag, bolt, trigger, extra }, lod) {
+  const built = authoredGun('kraber', body, lod, ['body', 'bolt', 'trigger', 'mag', 'factory-optic']);
+  if (!built) return false;
+  const { parts } = built;
+  body.add(...parts.body.children);
+  bolt.add(...parts.bolt.children);
+  trigger.add(...parts.trigger.children);
+  mag.add(...parts.mag.children);
+  body.userData.sightHeight = SIGHT_Y;
+  extra.userData.kraber = { scope: factoryOptic(parts['factory-optic'], body) };
+  return true;
+}
+
+export function build({ kit, T, groups, lod = null }) {
   groups.body.userData.displayMount = DISPLAY_MOUNT;
+  if (buildAuthored(groups, lod)) return true;
   const { box, cylZ, mat } = kit;
   const { body, mag, bolt, trigger, extra } = groups;
   const [mx, axisY, mz] = T.muzzle;

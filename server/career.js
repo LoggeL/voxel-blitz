@@ -290,6 +290,7 @@ export class CareerService {
       if (match.mode === 'conquest' && event.kind === 'score' && event.id === client.id) {
         const objective = CAREER_REWARDS.conquestObjective;
         if (objective.major.includes(event.reason)) addReward({ xp: objective.majorXp });
+        else if (objective.bonus.includes(event.reason)) addReward({ xp: objective.bonusXp });
         else if (objective.minor.includes(event.reason)) {
           if (snapshot.now - state.objectiveAt >= 60000) { state.objectiveAt = snapshot.now; state.objectiveXp = 0; }
           const xp = Math.min(objective.minorXp, objective.minorCapPerMinute - state.objectiveXp);

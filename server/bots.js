@@ -3,8 +3,9 @@ import { AT_MINE_TRIGGER_HANDLING } from '../shared/at-mine-rules.js';
 import { GRENADE_TYPE_IDS } from '../shared/grenade-rules.js';
 import { vehicleDef } from '../shared/vehicle-defs.js';
 import { groundRoute, groundSegmentClear, navigationWaypoint, surfaceNavigation } from './bot-navigation.js';
-import { canHopObstacle } from './bot-locomotion.js';
+import { canHopObstacle, walkAroundSpot } from './bot-locomotion.js';
 import { boxCollides, findVault, solidBelow } from '../shared/player-movement.js';
+import { canStepTo } from '../shared/terrain-steps.js';
 import { UNSTICK_RULES, pitEscape } from './bot-unstick.js';
 import { AimSteering } from './bot-aim.js';
 import { hearNoise } from './bot-hearing.js';
@@ -55,7 +56,8 @@ import { ConquestFpvBots } from './bot-fpv.js';
 import { TitanfallBots } from './bot-titanfall.js';
 import { BotRecon } from './bot-recon.js';
 import { BotCrates } from './bot-crates.js';
-import { hullStructureFire, mapEventShoot, structureFireOrder } from './bot-map-events.js';
+import { hazardAt, hullStructureFire, mapEventShoot, structureFireOrder } from './bot-map-events.js';
+import { mineLay, mineShoot } from './bot-demolish.js';
 import { isTitanType } from '../shared/titan-contract.js';
 import { PILOT_AT_RULES } from './sim/titanfall/pilot-projectiles.js';
 import { applyConquestVehicleCombat, applyMountedCombat, ballisticAim, bestWeaponFor, clearFlight, infantryArmorEffect, pickBotThreat, vehicleHullRules, STINGER_ENGAGE_RANGE } from './bot-vehicle-combat.js';
@@ -65,7 +67,7 @@ import { TerrainWatch } from './bot-surface-nav.js';
 import { isAircraft } from '../shared/vehicles.js';
 import { ROCKET_RULES } from '../shared/rocket-rules.js';
 import { ballisticIntercept, ballisticProfile } from '../shared/bullet-ballistics.js';
-import { MEDIC_BOT_RULES } from './bot-medic.js';
+import { MEDIC_BOT_RULES, healerGoal } from './bot-medic.js';
 import { pouchGoal } from './bot-pouches.js';
 
 const TAU = Math.PI * 2;
@@ -85,6 +87,8 @@ const RECOIL_RESET_DEFAULT_MS = 280;
 const JUMP_CD_MS = 650;           // between hops
 const STUCK_WINDOW_MS = 1000;     // displacement sample window
 const STUCK_DIST = 0.35;          // less than this over the window == wedged
+const AROUND_MS = 1200;           // shaped maps: a wedged bot walks beside the obstacle this long
+const AROUND_ARRIVE = 0.6;        // m (flat): ... or until it is this close to that spot
 const BOT_SEED = 0x00B0755;
 const DEFAULT_WEAPON_SLOT = WEAPON_IDS.indexOf(DEFAULT_WEAPON_ID);
 const BUY_PRIORITY = Object.freeze(['sniper', 'lmg', 'rocket', 'longarc', 'lance', 'doppler', 'glaive', 'rifle', 'shotgun', 'smg']);
@@ -171,7 +175,7 @@ const SEED_SWAP_RANGE = 54;        // m: swap to the revolver well past it
 const SUPPORT_HOLD_MARGIN = 0.4;  // m: a revive/repair hold stops the legs this far inside the 3D reach ...
 const SUPPORT_HOLD_FLAT = 1.2;    // m: ... or this close on the flat (a body on a step above)
 const MEDKIT_BOT_HP = 60;         // Conquest bots bandage (J) below this HP (a second bandage if still under) ...
-const MEDKIT_QUIET_MS = 2000;     // ... once no contact has been seen this long
+const MEDKIT_QUIET_MS = 2000;     // ... once no contact has been seen (and no damage taken) this long
 const FLAME_SLOT = WEAPON_IDS.indexOf('flamethrower');
 // F-4 FIRESTORM bands (hysteresis): any packet that lands sets the target alight, so a
 // Pyro bot burns out to the stream's reach and only gives way to the revolver well past it.
@@ -273,7 +277,9 @@ function projectileLead(target, dist, speed, skill = 1) {
 
 function floorNearAim(solidAt, eye, direction, distance, tolerance) {
   const hit = raycastVoxels(solidAt, ...eye, ...direction, distance + tolerance);
-  return hit?.ny === 1 && hit.y >= 0 && Math.abs(hit.t - distance) <= tolerance ? hit : null;
+  // A block's top face, or smooth ground no steeper than about 45 degrees.
+  const floor = hit?.ground ? hit.ny >= 0.7 : hit?.ny === 1;
+  return floor && hit.y >= 0 && Math.abs(hit.t - distance) <= tolerance ? hit : null;
 }
 
 /** Pick a visible floor patch beside a recognised enemy. An existing pin moves the
@@ -773,9 +779,24 @@ class BotManager {
       // graph under it) and try a jump/vault out of a lip the walk cannot step.
       br.surfaceRoute = null; br.approachNav = null;
       br.unstickUntil = now + UNSTICK_MS;
+      br.around = this.walkAround(br, p, now);
       br.stuckSince = now;
       if (br.trap) br.trap.wedges++;
     }
+  }
+
+  /**
+   * Shaped maps without a navigation graph (Nuketown): thin walls, rails and
+   * frames make nooks that straight steering never leaves, above all while it
+   * walks at a position remembered behind one. A wedged bot first walks to a
+   * spot beside it. Null on every other map.
+   */
+  walkAround(br, p, now) {
+    const world = this.game.world;
+    if (!world.hasShapes || Number.isFinite(world.meta?.navigationFloor) || surfaceNavigation(world)) return null;
+    br.aroundFlip = !br.aroundFlip;
+    const spot = walkAroundSpot(this.solidAt, p, p.input?.keys, br.aroundFlip ? 1 : -1);
+    return spot && { ...spot, until: now + AROUND_MS };
   }
 
   /**
@@ -813,8 +834,10 @@ class BotManager {
     inp.yaw = br.aim.steer('yaw', p.yaw, yaw, turnRate * 1.5, dtS);
     const facing = Math.abs(wrapAngle(yaw - p.yaw)) < 0.35;
     Object.assign(inp.keys, { f: facing, b: false, l: false, r: false, sprint: false, crouch: false });
-    // One-voxel steps on the way need a hop too (the physics does not step up on its own).
-    const step = next.y > p.y + 0.5 && d < UNSTICK_RULES.hopReach;
+    // One-voxel steps on the way need a hop too (the physics does not step up on its own;
+    // the treads of a carved flight it does walk, and a jump would switch that off).
+    const step = next.y > p.y + 0.5 && d < UNSTICK_RULES.hopReach
+      && !canStepTo(this.solidAt, p, next.x - p.x, next.z - p.z);
     inp.keys.jump = facing && !!p.grounded && (atRim || step || canHopObstacle(this.solidAt, p, inp));
     return true;
   }
@@ -1229,6 +1252,8 @@ class BotManager {
 
     // Low on primary ammo with no enemy in sight: a pouch of the fallen within reach (server/bot-pouches.js).
     if (cq && !tf) goal = pouchGoal(this.game, br, p, goal, now) ?? goal;
+    // Hurt with a Medic or medical crate close by: walk into its reach (server/bot-medic.js).
+    if (cq && !tf) goal = healerGoal(this.commander, br, p, goal, now, hazardAt) ?? goal;
     const objective = (cq && goalPoint({ target: goal.point })) || goalPoint(goal);
     const objectiveFlatDist = objective ? Math.hypot(objective.x - p.x, objective.z - p.z) : Infinity;
     const objectiveDist = objective
@@ -1266,7 +1291,8 @@ class BotManager {
     if (!combatAllowed) { br.resetCombat(); br.danger = null; }
     const enemy = !combatAllowed ? null : cq ? this.pickThreat(p, br, ownedSlots, now) : this.pickTarget(p, br);
     const hullTarget = enemy?.kind === 'hull';
-    if (cq && !tf && !enemy && !this.layMine(br, p, goal, inp, now) && !this.recon.use(br, p, goal, inp, now)) this.crates.use(br, p, goal, now);
+    if (cq && !tf && !enemy && !mineLay(this.game, br, p, goal, inp, now) && !this.layMine(br, p, goal, inp, now)
+        && !this.recon.use(br, p, goal, inp, now)) this.crates.use(br, p, goal, now);
 
     if (enemy) {
       if (br.noticeId !== enemy.id) {
@@ -1408,9 +1434,11 @@ class BotManager {
         br.roamDeadline = now + ROAM_TIMEOUT_MS;
       }
     }
-    const searching = br.state === 'search' && br.lastSeen && !objective;
-    const nav = searching ? br.lastSeen.position
-      : objective && !takingDetour ? objective : br.roamTarget;
+    if (br.around && (now >= br.around.until
+        || Math.hypot(br.around.x - p.x, br.around.z - p.z) < AROUND_ARRIVE)) br.around = null;
+    const searching = br.state === 'search' && br.lastSeen && !objective && !br.around;
+    const nav = br.around ?? (searching ? br.lastSeen.position
+      : objective && !takingDetour ? objective : br.roamTarget);
     const waypoint = navigationWaypoint(this.game.world, p, nav, br, now);
     const ndx = waypoint.x - p.x, ndz = waypoint.z - p.z;
     const navDist = Math.hypot(nav.x - p.x, nav.z - p.z) || 1;
@@ -1934,10 +1962,12 @@ class BotManager {
       inp.keys.f = inp.keys.b = inp.keys.l = inp.keys.r = false;
       inp.keys.sprint = false;
     // Conquest: an enemy FPV drone in reach is shot down (even mid-fight when it is close);
-    // with nobody to fight, an enemy spawn beacon or motion sensor in sight is shot.
+    // with nobody to fight, an enemy spawn beacon or motion sensor in sight is shot, and a
+    // demolisher sets off its AT mines on a structure (server/bot-demolish.js).
     } else if (cq && !tf && combatAllowed && !inp.throwGrenade
         && ((!objectiveUrgent && this.fpvBots.shoot(br, p, inp, now, dtS, ownedSlots, turnRate, pitchTurnRate, fightNow))
-          || (!fightNow && !objectiveUrgent && this.recon.shoot(br, p, inp, now, dtS, ownedSlots, turnRate, pitchTurnRate)))) {
+          || (!fightNow && !objectiveUrgent && (this.recon.shoot(br, p, inp, now, dtS, ownedSlots, turnRate, pitchTurnRate)
+            || mineShoot(this.game, br, p, goal, inp, now, dtS, ownedSlots, turnRate, pitchTurnRate))))) {
       moving = false; br.moveWish = null;
       inp.keys.f = inp.keys.b = inp.keys.l = inp.keys.r = false;
       inp.keys.sprint = false;
@@ -1980,13 +2010,14 @@ class BotManager {
     // surface and climb out over the bank (never tread water into drowning).
     if (swimming) inp.keys.jump = true;
 
-    // Bandage (J): below MEDKIT_BOT_HP and out of contact, stand still and use one until it
-    // finishes or a fight starts again; still under, the next one follows. Assault ADRENALINE
+    // Bandage (J): below MEDKIT_BOT_HP, out of contact and not under fire (damage cancels it,
+    // and a bot standing still for a shooter it cannot see dies there), stand still and use one
+    // until it finishes or a fight starts again; still under, the next one follows. Assault ADRENALINE
     // kills, the Medic aura and the supply sources hand bandages back between fights.
     if (cq && enemy) br.contactAt = now;
     if (cq && !p.vehicleId && p.medkit && !enemy && !objectiveUrgent && !swimming
         && (p.medkit.active || (p.medkit.remaining >= 1 && p.hp < MEDKIT_BOT_HP && p.grounded
-          && now - (br.contactAt ?? -Infinity) >= MEDKIT_QUIET_MS))) {
+          && now - (br.contactAt ?? -Infinity) >= MEDKIT_QUIET_MS && now - (br.hurtAt ?? -Infinity) >= MEDKIT_QUIET_MS))) {
       for (const key of ['f', 'b', 'l', 'r', 'jump', 'sprint', 'crouch', 'prone', 'interact']) inp.keys[key] = false;
       inp.wantFire = false; inp.wantAds = false; inp.reload = false; inp.switchTo = undefined;
       moving = false; br.moveWish = null;

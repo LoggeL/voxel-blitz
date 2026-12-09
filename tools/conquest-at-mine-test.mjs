@@ -287,6 +287,31 @@ const armTicks = Math.ceil(AT_MINE_RULES.armMs / TICK) + 2;
   assert.equal(f.mines().length, 0, 'mine leaves with its floor');
 }
 
+// ---------------------------------------------------------------- an enemy clearing a mine is paid
+{
+  const f = fixture([]);
+  const eng = f.player('eng', 'alpha'), mate = f.player('mate', 'alpha', { x: 200, z: 200 });
+  const foe = f.player('foe', 'bravo', { x: 200, z: 40 });
+  const paid = () => { f.tick(1); return f.events('score').map(e => `${e.id}:${e.reason}:${e.pts}`); };
+  f.game.contexts.combat.shootClaymore(f.place(eng, 60.5, 60.5), mate);
+  f.game.contexts.combat.shootClaymore(f.place(eng, 90.5, 60.5), eng);
+  assert.deepEqual(paid(), [], 'the own team clearing a mine earns nothing');
+  f.game.contexts.combat.shootClaymore(f.place(eng, 120.5, 60.5), foe);
+  assert.deepEqual(paid(), ['foe:gadget_destroyed:50'], 'a shot enemy mine pays gadget_destroyed');
+  eng.grenades[ATM] = 1;
+  const blasted = f.place(eng, 150.5, 60.5);
+  f.game.projectiles.chaosBlast(foe, [blasted.x + 1, blasted.y + 0.3, blasted.z], 'frag', 5, 50, 0, f.ctx);
+  assert.deepEqual(paid().slice(1), ['foe:gadget_destroyed:50'], 'so does one set off by the enemy\'s blast');
+  // A pair side by side: shooting one chain-fires the other, and each cleared mine pays.
+  eng.grenades[ATM] = 2;
+  const first = f.place(eng, 180.5, 60.5);
+  f.place(eng, 181.5, 60.5);
+  f.game.contexts.combat.shootClaymore(first, foe);
+  f.tick(1);
+  assert.equal(paid().length, 4, 'the chained mine counts for the same clearer');
+  assert.equal(f.mines().length, 0);
+}
+
 // ---------------------------------------------------------------- client presentation
 {
   const f = fixture([]);
@@ -314,7 +339,7 @@ const armTicks = Math.ceil(AT_MINE_RULES.armMs / TICK) + 2;
   fx.setPreview(null);
   assert.ok(!fx.atMinePreview.group.visible);
   assert.equal(THROWABLE_NAMES.atmine, 'AT MINE');
-  assert.ok(GRENADE_HUD_ICONS.atmine.endsWith('atmine.svg'), 'kill feed and pouch icon');
+  assert.ok(GRENADE_HUD_ICONS.atmine.endsWith('atmine.png'), 'kill feed and pouch icon');
   assert.ok(grenadeRoleLine('atmine').startsWith('Floor mine'), `pouch role line: ${grenadeRoleLine('atmine')}`);
   fx.dispose?.(); late.dispose?.();
 }

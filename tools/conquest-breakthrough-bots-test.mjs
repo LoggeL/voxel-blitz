@@ -110,7 +110,13 @@ const behindAtFall = retreating.size;
 if (!behindAtFall) console.log('No infantry defender was behind the line at capture.');
 const deadline = policy.bt.graceEndsAt + CONQUEST_RULES.outOfBoundsMs + 5000;
 const newFront = policy.front;
-while (game.now < deadline) step();
+// Who got behind the new line alive on that life; being shot there later does not undo the retreat.
+const fallen = new Set(), crossed = new Set();
+for (let seen = fallStart; game.now < deadline;) {
+  step();
+  for (; seen < events.length; seen++) if (events[seen].kind === 'kill') fallen.add(events[seen].victim);
+  for (const p of infantry) if (!fallen.has(p.id) && p.state === 'alive' && !outsideFront(newFront, p, teamOf(p), attackers)) crossed.add(p.id);
+}
 const fallEvents = events.slice(fallStart);
 // Count each defender's first death after the fall. Respawning starts a new life.
 let lostRetreating = 0;
@@ -118,10 +124,7 @@ for (const e of fallEvents) {
   if (e.kind !== 'kill' || !retreating.delete(e.victim)) continue;
   if (e.w === 'restricted') lostRetreating++;
 }
-if (seed === DEFAULT_SEED) {
-  const reachedSafety = infantry.some(p => retreating.has(p.id) && p.state === 'alive' && !outsideFront(newFront, p, teamOf(p), attackers));
-  ok(reachedSafety, 'an infantry defender crosses the new front on its original life');
-}
+if (seed === DEFAULT_SEED) ok(crossed.size > 0, 'an infantry defender crosses the new front on its original life');
 ok(lostRetreating <= Math.floor(behindAtFall / 3), `defender bots fall back (${behindAtFall} behind the line, ${lostRetreating} lost to the timer)`);
 ordersOnActive('after the fall');
 const attackerSpawns = fallEvents.filter(e => e.kind === 'respawn' && teamOf(e.id) === attackers);

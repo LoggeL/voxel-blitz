@@ -46,49 +46,49 @@ export const PROGRESSION_TREE = Object.freeze([
   optic('optic-scope2', 'scope2', 8, 'optic-reflex', '2x tube sight', 'More reach with a small handling cost.'),
   grip('grip-vertical', 'vertical', 12, 'optic-scope2', 'Vertical foregrip', 'Less upward recoil, slower turns.'),
   node('weapons', { id: 'rifle-overdrive', kind: 'weaponSkin', weapon: 'rifle', level: 12, parent: 'grip-vertical', masteryTier: 'specialist',
-    color: '#ba82ff', rarity: 'rare', collection: 'Overdrive', preview: '/assets/cosmetics/rifle-overdrive.png',
+    color: '#ba82ff', rarity: 'rare', collection: 'Overdrive', preview: '/assets/cosmetics/rifle-overdrive.webp',
     name: 'Overdrive', detail: 'Violet reactor rails and carbon armor for your rifle. A rifle Specialist mastery reward.' }),
   optic('optic-scope4', 'scope4', 18, 'grip-vertical', '4x combat scope', 'A clear magnified view for distant targets.'),
   grip('grip-precision', 'precision', 26, 'optic-scope4', 'Precision grip', 'Calmer sway and side drift, heavier handling.'),
   optic('optic-scope10', 'scope10', 34, 'grip-precision', '10x precision scope', 'Long-range precision for the sniper rifle.'),
   node('weapons', { id: 'revolver-high-noon', kind: 'weaponSkin', weapon: 'revolver', level: 34, parent: 'optic-scope10', masteryTier: 'elite',
-    color: '#edbc68', rarity: 'epic', collection: 'High Noon', preview: '/assets/cosmetics/revolver-high-noon.png',
+    color: '#edbc68', rarity: 'epic', collection: 'High Noon', preview: '/assets/cosmetics/revolver-high-noon.webp',
     name: 'High Noon', detail: 'Engraved brass, dark steel and a carved grip. An Elite revolver mastery reward.' }),
   optic('optic-cyber', 'cyber', 44, 'optic-scope10', 'CY-9 cyber scope', 'Railgun-tuned digital sight with a live charge readout.'),
   node('weapons', { id: 'minigun-foundry', kind: 'weaponSkin', weapon: 'minigun', level: 44, parent: 'optic-cyber', masteryTier: 'master',
-    color: '#ff7846', rarity: 'legendary', collection: 'Foundry', preview: '/assets/cosmetics/minigun-foundry.png',
+    color: '#ff7846', rarity: 'legendary', collection: 'Foundry', preview: '/assets/cosmetics/minigun-foundry.webp',
     name: 'Foundry', detail: 'Industrial hazard armor and furnace vents. A Master minigun mastery reward.' }),
   // BLOCKWORKS -- IRON PICK material tiers. The level tiers chain; mastery tiers are leaves at their parent's level.
   node('weapons', { id: 'pickaxe-timber', kind: 'weaponSkin', weapon: 'knife', level: 3, parent: 'optic-reflex',
-    color: '#b08a55', rarity: 'common', collection: 'Blockworks', preview: '/assets/cosmetics/pickaxe-timber.png',
+    color: '#b08a55', rarity: 'common', collection: 'Blockworks', preview: '/assets/cosmetics/pickaxe-timber.webp',
     name: 'Timber', detail: 'A plank-cut pick head for your IRON PICK. Where every dig begins.' }),
   node('weapons', { id: 'pickaxe-cobble', kind: 'weaponSkin', weapon: 'knife', level: 7, parent: 'pickaxe-timber',
-    color: '#9a9a9b', rarity: 'uncommon', collection: 'Blockworks', preview: '/assets/cosmetics/pickaxe-cobble.png',
+    color: '#9a9a9b', rarity: 'uncommon', collection: 'Blockworks', preview: '/assets/cosmetics/pickaxe-cobble.webp',
     name: 'Cobble', detail: 'A knapped stone head on a trusty stick. Heavier looking, same swing.' }),
   node('weapons', { id: 'pickaxe-gilded', kind: 'weaponSkin', weapon: 'knife', level: 20, parent: 'pickaxe-cobble',
-    color: '#f6d86a', rarity: 'rare', collection: 'Blockworks', preview: '/assets/cosmetics/pickaxe-gilded.png',
+    color: '#f6d86a', rarity: 'rare', collection: 'Blockworks', preview: '/assets/cosmetics/pickaxe-gilded.webp',
     name: 'Gilded', detail: 'Soft polished gold. Impractical underground, glorious in the arena.' }),
   node('weapons', { id: 'pickaxe-deep-diamond', kind: 'weaponSkin', weapon: 'knife', level: 40, parent: 'pickaxe-gilded',
-    color: '#74efdc', rarity: 'epic', collection: 'Blockworks', preview: '/assets/cosmetics/pickaxe-deep-diamond.png',
+    color: '#74efdc', rarity: 'epic', collection: 'Blockworks', preview: '/assets/cosmetics/pickaxe-deep-diamond.webp',
     name: 'Deep Diamond', detail: 'Cyan facets with a faint inner light, cut from the deepest layer.' }),
   node('weapons', { id: 'pickaxe-ashforged', kind: 'weaponSkin', weapon: 'knife', level: 40, parent: 'pickaxe-deep-diamond', masteryTier: 'specialist',
-    color: '#9a7f70', rarity: 'legendary', collection: 'Blockworks', preview: '/assets/cosmetics/pickaxe-ashforged.png',
+    color: '#9a7f70', rarity: 'legendary', collection: 'Blockworks', preview: '/assets/cosmetics/pickaxe-ashforged.webp',
     name: 'Ashforged', detail: 'Near-black alloy on a charred stick. An IRON PICK Specialist mastery reward.' }),
   node('weapons', { id: 'pickaxe-runebound', kind: 'weaponSkin', weapon: 'knife', level: 40, parent: 'pickaxe-deep-diamond', masteryTier: 'master',
-    color: '#9a5cff', rarity: 'legendary', collection: 'Blockworks', preview: '/assets/cosmetics/pickaxe-runebound.png',
+    color: '#9a5cff', rarity: 'legendary', collection: 'Blockworks', preview: '/assets/cosmetics/pickaxe-runebound.webp',
     name: 'Runebound', detail: 'A diamond pick wrapped in a drifting violet enchantment glint. An IRON PICK Master mastery reward.' }),
 
   // CHARACTER
   node('character', { id: 'ignition', kind: 'signature', level: 5, parent: null, color: '#ff954f', rarity: 'uncommon', collection: 'Foundry',
     name: 'Ignition', detail: 'An angular ember signature on your opponent\'s death card.' }),
   node('character', { id: 'salvager', kind: 'characterSkin', level: 25, parent: 'ignition', color: '#dbae61', rarity: 'rare', collection: 'Foundry',
-    preview: '/assets/cosmetics/salvager.png', name: 'Salvager', detail: 'Layered salvage armor, reinforced gauntlets and scavenged hardware.' }),
+    preview: '/assets/cosmetics/salvager.webp', name: 'Salvager', detail: 'Layered salvage armor, reinforced gauntlets and scavenged hardware.' }),
   node('character', { id: 'circuit', kind: 'signature', level: 25, parent: 'ignition', color: '#a682ff', rarity: 'rare', collection: 'Overdrive',
     name: 'Circuit', detail: 'A violet circuit pattern signs your eliminations.' }),
   node('character', { id: 'sovereign', kind: 'signature', level: 75, parent: 'circuit', color: '#f4d77a', rarity: 'legendary', collection: 'High Noon',
     name: 'Sovereign', detail: 'A gold crest for the arena\'s most persistent players.' }),
   node('character', { id: 'revenant', kind: 'characterSkin', level: 25, parent: 'salvager', combatScore: 10000, color: '#bb91ff', rarity: 'legendary',
-    collection: 'Overdrive', preview: '/assets/cosmetics/revenant.png',
+    collection: 'Overdrive', preview: '/assets/cosmetics/revenant.webp',
     name: 'Revenant', detail: 'Obsidian armor and violet energy channels for players with 10,000 combat score.' }),
 
   // PRESENTATION -- two roots: the starting HUD theme and the starting callsign.
@@ -239,12 +239,16 @@ export const CAREER_REWARDS = Object.freeze({
   kill: { xp: 25 }, botKill: { xp: 10 },
   objective: { xp: 75 }, activeMinute: { xp: 20 },
   match: { xp: 100 }, victory: { xp: 50 },
-  /** Conquest `score` reasons: major teamplay pays majorXp each; minor ones minorXp, capped per minute.
-   * Hull kills and disables are major and hull damage is minor; crew deaths already pay kill XP. */
+  /** Conquest `score` reasons, flat XP per award whatever its score points: major objective work pays majorXp;
+   * kill assists and kill or objective bonuses bonusXp; small and passive support minorXp, capped per minute.
+   * Hull kills and disables are major and hull damage is minor. In no list: `kill` and `vehicle_crew` (the
+   * `kill` events already pay kill XP) and `ribbon` (conquestRibbon). */
   conquestObjective: Object.freeze({
     major: Object.freeze(['revive', 'capture', 'neutralize', 'defend', 'order_capture', 'order_defend', 'map_event',
-      'vehicle_destroyed', 'vehicle_disabled']), majorXp: 15,
-    minor: Object.freeze(['heal', 'repair', 'resupply', 'vehicle_damage']), minorXp: 3, minorCapPerMinute: 30,
+      'bridge_destroyed', 'vehicle_destroyed', 'vehicle_disabled']), majorXp: 15,
+    bonus: Object.freeze(['assist', 'headshot', 'attacker_kill', 'defender_kill', 'capture_assist', 'gadget_destroyed']), bonusXp: 5,
+    minor: Object.freeze(['heal', 'repair', 'resupply', 'vehicle_damage', 'driver_assist', 'spot_assist', 'squad_spawn',
+      'beacon_spawn']), minorXp: 3, minorCapPerMinute: 30,
   }),
   /** Conquest ribbons (a `score` with reason `ribbon`) and end-of-match medals (`medal` events). */
   conquestRibbon: Object.freeze({ xp: 20 }),
@@ -254,8 +258,9 @@ export const CAREER_REWARDS = Object.freeze({
 export const CAREER_REWARD_RULES = Object.freeze([
   { id: 'kill', label: 'Human kill' }, { id: 'botKill', label: 'Bot kill' }, { id: 'activeMinute', label: 'Active minute' },
   { id: 'objective', label: 'Bomb plant or defuse' }, { id: 'match', label: 'Completed match (10 s active)' }, { id: 'victory', label: 'Win bonus' },
-  { id: 'conquestObjective', label: 'Conquest revive, capture, defend, vehicle kill', xp: CAREER_REWARDS.conquestObjective.majorXp },
-  { id: 'conquestObjective', label: `Conquest heal, repair, resupply, vehicle damage (up to ${CAREER_REWARDS.conquestObjective.minorCapPerMinute} XP a minute)`,
+  { id: 'conquestObjective', label: 'Conquest revive, capture, defend, map objective, vehicle kill or disable', xp: CAREER_REWARDS.conquestObjective.majorXp },
+  { id: 'conquestObjective', label: 'Conquest kill assist, headshot, flag-zone kill, capture assist, gadget destroyed', xp: CAREER_REWARDS.conquestObjective.bonusXp },
+  { id: 'conquestObjective', label: `Conquest heal, repair, resupply, vehicle damage, driver or spot assist, spawn on you (up to ${CAREER_REWARDS.conquestObjective.minorCapPerMinute} XP a minute)`,
     xp: CAREER_REWARDS.conquestObjective.minorXp },
   { id: 'conquestRibbon', label: 'Conquest ribbon' }, { id: 'conquestMedal', label: 'Conquest medal' },
 ].map(rule => Object.freeze({ xp: CAREER_REWARDS[rule.id].xp, ...rule })));
