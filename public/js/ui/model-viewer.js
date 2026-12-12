@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
+import { bindPreviewLight } from '../engine/character-light.js';
 import { WEAPONS } from '../../../shared/combatmath.js';
 import { normalizeCosmeticLoadout } from '../../../shared/career.js';
 import { normalizeAttachments } from '../../../shared/weapon-attachments.js';
@@ -36,11 +37,50 @@ function contactShadow() {
   return mesh;
 }
 
+// Three keeps a renderer-specific dispose listener on every uploaded resource.
+// The game's cached geometry, maps and palette outlive this dialog. Give the
+// preview its own disposable copies, once per resource within the current rig.
+function isolatePreview(root, palette) {
+  const copies = new Map();
+  function local(asset) {
+    if (!asset?.userData.pageOwned) return asset;
+    if (!copies.has(asset)) {
+      const copy = asset.clone();
+      // Geometry.clone() can share userData with its source.
+      copy.userData = { ...asset.userData, pageOwned: false };
+      copies.set(asset, copy);
+    }
+    return copies.get(asset);
+  }
+  function surface(material) {
+    if (copies.has(material)) return copies.get(material);
+    let copy = material;
+    if (palette?.has(material)) {
+      copy = material.clone();
+      // Material.clone() omits the character-light hooks.
+      for (const key of ['onBeforeCompile', 'onBeforeRender', 'customProgramCacheKey']) {
+        if (Object.hasOwn(material, key)) copy[key] = material[key];
+      }
+    }
+    copies.set(material, copy);
+    for (const [key, value] of Object.entries(copy)) {
+      if (value?.isTexture && value.userData.pageOwned) copy[key] = local(value);
+    }
+    return copy;
+  }
+  root.traverse(object => {
+    if (object.geometry) object.geometry = local(object.geometry);
+    if (object.material) object.material = Array.isArray(object.material)
+      ? object.material.map(surface) : surface(object.material);
+  });
+}
+
 /** An isolated, on-demand viewer of the same models used in matches. */
 export class ModelViewer {
   constructor(container) {
     // Create WebGL first so callers can keep their artwork if it is unavailable.
     this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+    this.releaseLight = bindPreviewLight(this.renderer);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -212,6 +252,7 @@ export class ModelViewer {
       applyAvatarCosmetics(this.avatar, loadout);
       this.root = this.avatar.group;
     }
+    isolatePreview(this.root, this.cache?.sharedMaterials);
     this.scene.add(this.root);
     this.frameModel();
   }
@@ -324,6 +365,7 @@ export class ModelViewer {
       this.shadow.material.map.dispose();
       this.shadow.material.dispose();
     }
+    this.releaseLight();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.toolbar.remove();

@@ -15,7 +15,7 @@
 // change at runtime (see GRAPHICS-BRIEF shader-variant rule).
 
 import * as THREE from '../vendor/three.module.js';
-import { VOXEL_LIGHT_PARS, voxelLightsFragmentBegin } from './voxel-light.js';
+import { VOXEL_LIGHT_PARS, createVoxelLightUniforms, voxelLightsFragmentBegin } from './voxel-light.js';
 
 const CACHE_KEY = 'character-lit-v1';
 
@@ -60,6 +60,18 @@ export const characterLightUniforms = Object.freeze({
 const NO_ROOTS = Object.freeze([]);
 let nearRoots = NO_ROOTS;
 
+// A disposable showroom renderer must never upload the game's volume or the
+// page's fallback texture. Three attaches renderer callbacks to each texture.
+const previewLights = new WeakMap();
+export function bindPreviewLight(renderer) {
+  const light = createVoxelLightUniforms();
+  previewLights.set(renderer, { ...characterLightUniforms, ...light, charProbeMix: { value: new THREE.Vector2() } });
+  return () => {
+    previewLights.delete(renderer);
+    light._fallback.dispose();
+  };
+}
+
 /** WorldView binds its light uniforms here; the previous world is released. */
 export function bindCharacterLight(lightUniforms) {
   source = lightUniforms || null;
@@ -103,7 +115,7 @@ export function isNearCharacterObject(object, camera) {
  * near/far boundaries of the render list.
  */
 function characterBeforeRender(renderer, scene, camera, geometry, object) {
-  const mix = characterLightUniforms.charProbeMix.value;
+  const mix = (previewLights.get(renderer) ?? characterLightUniforms).charProbeMix.value;
   const near = isNearCharacterObject(object, camera) ? 1 : 0;
   if (mix.y === near) return;
   mix.y = near;
@@ -176,8 +188,8 @@ function patchable(material) {
 export function patchCharacterMaterial(material) {
   if (!patchable(material)) return false;
   patched.add(material);
-  const uniforms = characterLightUniforms;
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = (shader, renderer) => {
+    const uniforms = previewLights.get(renderer) ?? characterLightUniforms;
     Object.assign(shader.uniforms, {
       voxelLightMap: uniforms.voxelLightMap,
       voxelLightSize: uniforms.voxelLightSize,

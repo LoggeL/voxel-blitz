@@ -236,12 +236,22 @@ try {
   assert.equal(await page.evaluate(`__viewers.filter(v => !v.disposed).length`), 1, 'reopening has exactly one live viewer');
   await click('#career-close');
   assert.equal(await page.evaluate(`__viewers.every(v => v.disposed && v.gun === null && v.avatar === null)`), true);
+  // A shared texture can retain an old renderer even after dispose(). Replace
+  // the test hook's strong references before checking the next live viewer.
+  await page.evaluate(`
+    window.__closedCanvases = __viewers.map(v => new WeakRef(v.canvas));
+    window.__viewer = null;
+    __viewers.length = 0;
+  `);
   // Closing while the lazy module/show operation is pending must not revive a viewer.
   await page.evaluate(`document.getElementById('career-open').click(); document.getElementById('career-shop').close()`);
   await page.waitFor(`!document.getElementById('career-shop').open && !document.querySelector('.vb-model-viewer')`);
   await page.evaluate(`new Promise(resolve => setTimeout(resolve, 150))`);
   assert.equal(await page.evaluate(`__viewers.filter(v => !v.disposed).length`), 0, 'pending preview stays closed');
   await openLoadout();
+  await page.send('HeapProfiler.collectGarbage');
+  assert.equal(await page.evaluate(`__closedCanvases.filter(ref => ref.deref()).length`), 0,
+    'earlier armory openings release their WebGL canvases while a new preview is active');
   await page.evaluate(`window.__graphicsLoss = __viewer.renderer.getContext().getExtension('WEBGL_lose_context'); __graphicsLoss.loseContext()`);
   await page.waitFor(`__viewer.contextLost && __viewer.canvas.dataset.ready === 'false'`);
   await page.evaluate(`__graphicsLoss.restoreContext()`);

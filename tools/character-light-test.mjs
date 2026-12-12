@@ -7,7 +7,7 @@ import * as THREE from '../public/js/vendor/three.module.js';
 import { AIR, STONE, MC_WATER } from '../shared/worlddata.js';
 import { ContactShadows, CONTACT_SHADOW, FOOT_CONTACT } from '../public/js/engine/contact-shadows.js';
 import {
-  characterLightUniforms, isNearCharacterObject, patchCharacterMaterial, setCharacterNearRoots,
+  bindPreviewLight, characterLightUniforms, isNearCharacterObject, patchCharacterMaterial, setCharacterNearRoots,
 } from '../public/js/engine/character-light.js';
 import { WorldView } from '../public/js/engine/worldview.js';
 
@@ -178,6 +178,24 @@ const blobAlpha = (shadows, i) => shadows.mesh.instanceColor.array[i * 3];
     check(() => assert.ok(shader.vertexShader.includes('vVoxelWorld = voxelWorld.xyz')));
     check(() => assert.equal(shader.uniforms.charProbeMix, characterLightUniforms.charProbeMix));
   }
+
+  // Closing a showroom must release its volume without touching a running game's
+  // texture or carrying the game's camera probe into the next preview.
+  const preview = {}, releaseLight = bindPreviewLight(preview);
+  const compile = target => {
+    const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
+    shared.onBeforeCompile(shader, target);
+    return shader.uniforms;
+  };
+  const isolated = compile(preview), world = compile({});
+  check(() => assert.notEqual(isolated.voxelLightMap.value, world.voxelLightMap.value));
+  check(() => assert.notEqual(isolated.charProbeMix, world.charProbeMix));
+  check(() => assert.equal(compile(preview).voxelLightMap, isolated.voxelLightMap));
+  let released = 0;
+  isolated.voxelLightMap.value.addEventListener('dispose', () => released++);
+  releaseLight();
+  check(() => assert.equal(released, 1));
+  check(() => assert.equal(compile(preview).voxelLightMap, characterLightUniforms.voxelLightMap));
 
   // Viewmodel under the camera, own body as a near root, and an enemy at knife
   // range, all drawn with the same shared gun material.
