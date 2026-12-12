@@ -19,7 +19,7 @@ const { cameraPose, createProjector, clampToEdge, leadPoint, ballisticPoint, bal
 const { supportPump, SUPPORT_INTERVAL_MS } = await import('../public/js/ui/conquest/interact.js');
 const { stackTicker, TICKER_HOLD_MS } = await import('../public/js/ui/conquest/score-ticker.js');
 const { scheduleBanner, tickBanners, BANNER_MS } = await import('../public/js/ui/conquest/banners.js');
-const { zonePaths } = await import('../public/js/ui/conquest/vehicle-panel.js');
+const { VehiclePanel, zonePaths } = await import('../public/js/ui/conquest/vehicle-panel.js');
 const { viewStripModel, VIEW_STRIP_MS } = await import('../public/js/ui/conquest/view-strip.js');
 const { FlightHint, FLIGHT_HINT, flightHintItems } = await import('../public/js/ui/conquest/flight-hint.js');
 const { declutter } = await import('../public/js/ui/conquest/big-map.js');
@@ -29,7 +29,7 @@ const { WEAPON_NAMES, VEHICLE_KILL_KEYS, DEPLOYABLE_KILL_ART, isVehicleKillKey }
 const { CombatHudController } = await import('../public/js/ui/combat-hud.js');
 const { Scoreboard, groupBySquad, squadName } = await import('../public/js/ui/scoreboard.js');
 const { MatchResultOverlay } = await import('../public/js/ui/match-result-overlay.js');
-const { KEYBINDING_ACTIONS, defaultKeybindings, normalizeKeybindings, bindingLabel } = await import('../public/js/keybindings.js');
+const { KEYBINDING_ACTIONS, defaultKeybindings, normalizeKeybindings, bindingLabel, setKeybinding, resetKeybindings } = await import('../public/js/keybindings.js');
 
 const fixtures = conquestHudFixtures();
 const mapMeta = fixtureMapMeta();
@@ -180,6 +180,67 @@ function FRONTIER_HQ_BRAVO() { return mapMeta.conquest.bases.bravo; }
 const seatedOf = f => state.seatedVehicle(f.self, f.vehicles);
 const panelOf = f => state.vehiclePanelModel(seatedOf(f), { selfId: 'me', players: f.players, selfTeam: f.selfTeam, yaw: seatedOf(f)?.row.yaw });
 {
+  const seated = seatedOf(byId('tank-driver'));
+  const { speed, reverse } = vehicleDefs.vehicleDef('tank').rules;
+  const panel = (data, input, yaw) => state.vehiclePanelModel({ ...seated, row: { ...seated.row, ...data } },
+    { selfId: 'me', driveInput: input, hullYaw: yaw });
+  const moving = panel({ speed: speed / 2, leftTrackSpeed: 3, rightTrackSpeed: 2 }, { throttle: 1 }, -Math.PI / 2);
+  assert.deepEqual(moving.drive, { gear: 'D', fraction: 0.5, heading: 90, turn: 1, braking: false, throttle: 1 });
+  const backing = panel({ speed: -reverse, yaw: 2 * Math.PI - 0.0001 }, { throttle: 1 });
+  assert.equal(backing.drive.heading, 0, 'rounded heading wraps to north');
+  assert.equal(backing.drive.gear, 'R');
+  assert.equal(backing.drive.fraction, 1, 'reverse speed uses its own limit');
+  assert.equal(backing.drive.braking, true, 'opposite throttle slows the vehicle first');
+  assert.equal(panel({ speed: speed * 2 }).drive.fraction, 1, 'overrun stays on the meter');
+  const stopped = panel({ speed: 0, yaw: NaN }, { throttle: 1 });
+  assert.equal(stopped.drive.gear, 'N', 'pressing a key does not imply movement');
+  assert.equal(stopped.drive.heading, null);
+  const pivot = panel({ speed: 0, leftTrackSpeed: -1, rightTrackSpeed: 1 });
+  assert.equal(pivot.drive.turn, -1);
+  assert.equal(panelOf(byId('tank-commander')).drive, null);
+  assert.equal(panelOf(byId('jet')).drive, null);
+
+  const card = new VehiclePanel(document.body);
+  const flags = document.documentElement.classList;
+  try {
+    card.update(moving);
+    assert.ok(!card.drive.hidden && card.telemetry.hidden);
+    assert.equal(card.role.textContent, 'E 090°');
+    assert.equal(card.role.dataset.turn, 'right');
+    assert.equal(card.speed.textContent, String(Math.round(speed / 2 * 3.6)));
+    assert.equal(card.speedFill.style.width, '50%');
+    assert.equal(card.drive.dataset.pedal, 'drive');
+    assert.equal(card.driveHint.textContent, 'SPACE · BRAKE');
+    assert.equal(setKeybinding('jump', 'ArrowUp').ok, true);
+    card.update(moving);
+    assert.equal(card.driveHint.textContent, '↑ · BRAKE');
+    flags.add('vb-pad-active');
+    card.update(moving);
+    assert.equal(card.driveHint.textContent, 'A · BRAKE');
+    flags.remove('vb-pad-active');
+    flags.add('vb-touch-mode');
+    card.update(moving);
+    assert.equal(card.driveHint.textContent, '');
+    card.update(panel({ speed: -2 }, { brake: 1 }));
+    assert.equal(card.gear.textContent, 'R');
+    assert.equal(card.drive.dataset.pedal, 'brake');
+    assert.equal(card.driveHint.textContent, 'BRAKING');
+    card.update(pivot);
+    assert.equal(card.driveHint.textContent, 'PIVOT');
+    card.update(panelOf(byId('tank-commander')));
+    assert.ok(card.drive.hidden && !card.telemetry.hidden);
+    assert.equal(card.role.dataset.turn, undefined);
+    assert.equal(card.role.textContent, 'COMMANDER');
+    card.update(pivot);
+    assert.equal(card.role.dataset.turn, 'left', 'direction restored after switching seats');
+  } finally {
+    flags.remove('vb-pad-active', 'vb-touch-mode');
+    resetKeybindings();
+    card.root.remove();
+  }
+  ok();
+}
+{
   const tank = panelOf(byId('tank-driver'));
   assert.equal(tank.name, 'TANK'); assert.equal(tank.seatId, 'driver'); assert.equal(tank.drives, true);
   assert.deepEqual(tank.seats.map(s => s.text), ['F1 DRIVER (you)', 'F2 COMMANDER']);
@@ -307,6 +368,18 @@ const panelOf = f => state.vehiclePanelModel(seatedOf(f), { selfId: 'me', player
     assert.ok(drawn.hullBox && drawn.reserved.includes(drawn.hullBox), 'flag markers keep clear of the indicator');
     drawn.draw(withView('tank-commander'), null, 390, 844, { touch: true });
     assert.ok(textsDrawn(drawn.context).some(t => t.startsWith('\u25B6 17\u00B0 \u00B7 HULL')), 'phones draw one line under the silhouette');
+    const buttons = [{ left: 124, right: 168, top: 210, bottom: 312 }];
+    drawn.draw(withView('tank-driver'), null, 568, 320, { touch: true, keepClear: buttons });
+    assert.ok(drawn.hullBox.left > 168 && drawn.hullBox.right < 247, 'short landscape: fits between HATCH and EXIT');
+    const mirror = [{ left: 400, right: 444, top: 210, bottom: 312 }];
+    drawn.draw(withView('tank-driver'), null, 568, 320, { touch: true, mirrored: true, keepClear: mirror });
+    assert.ok(drawn.hullBox.left > 321 && drawn.hullBox.right < 400, 'left-handed touch controls mirror the indicator');
+    drawn.draw(withView('tank-driver'), null, 375, 667, { touch: true,
+      keepClear: [{ left: 239, right: 287, top: 463, bottom: 511 }] });
+    assert.ok(drawn.hullBox.top > 498 && drawn.hullBox.right < 239, 'short portrait: clear of EXIT and the right control');
+    drawn.draw(withView('tank-driver'), null, 340, 680, { touch: true,
+      keepClear: [{ left: 88, right: 144, top: 452, bottom: 508 }] });
+    assert.ok(drawn.hullBox.left > 144 && drawn.hullBox.right < 220, 'large left-handed controls: clear of the stick too');
     drawn.clear();
     assert.equal(drawn.hullBox, null);
     ok();
@@ -1029,6 +1102,18 @@ ok();
   assert.ok(!tank.kf.textContent.includes('ENVIRONMENT'));
   assert.ok(tank.combat.dom.hitmarker.classList.contains('vb-armor-hit'), 'effective own hull hit: yellow armour marker');
   assert.ok(tank.hud.reticles.context.calls.length > 0, 'tank reticle painted');
+  {
+    const row = tank.hud.seated.row;
+    const vehicleController = { renderRow: { ...row, yaw: Math.PI / 2 }, driveInput: { brake: 1 } };
+    tank.hud.update({ ...tank.args, vehicleController });
+    assert.equal(panel.role.textContent, 'W 270°', 'the heading follows the presented hull');
+    assert.equal(panel.driveHint.textContent, 'BRAKING');
+    vehicleController.renderRow.id = 'previous-hull';
+    vehicleController.driveInput.brake = 0;
+    tank.hud.update({ ...tank.args, vehicleController });
+    assert.equal(panel.role.textContent, 'NE 024°', 'a previous vehicle cannot supply the heading');
+    assert.equal(panel.driveHint.textContent, 'SPACE · BRAKE');
+  }
   {
     // The impact marker casts with the HUD's solid-block shell picker, never the controller's camera picker.
     const casts = { shell: 0, camera: 0 };

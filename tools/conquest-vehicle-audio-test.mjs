@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { VehicleAudio, VEHICLE_AUDIO } from '../public/js/vehicles/vehicle-audio.js';
+import { CONQUEST_SAMPLE_MANIFEST } from '../public/js/audio/conquest-bank.js';
 import { VoicePool, MAX_POSITIONAL_VOICES, VOICE_RANGES } from '../public/js/audio/voices.js';
 import { VEHICLE_STATUS } from '../shared/conquest-contract.js';
 import { installGlobals } from './lib/install-globals.mjs';
@@ -294,6 +295,52 @@ try {
   check(() => assert.ok(lift.length === heli.length, 'transport uses the rotor graph'));
   check(() => assert.ok(blade(lift) < blade(heli), 'transport rotor chops slower'));
   sfx.stopVehicleLoops();
+
+  // Start without samples, switch to the real layer graph, then steer on
+  // gravel. A surface change and a suspension hit must reuse its output.
+  const { pool } = sfx.objectiveAudio();
+  pool.disposeAll();
+  const drive = (time, speed, self, grip = 0) => {
+    ctx.currentTime = time;
+    return fresh(() => sfx.vehicleLoop('drive', [0, 0, -6], 'tank', {
+      self, speed, occupied: true, trackSpeed: speed + grip,
+      treads: { left: speed - grip, right: speed + grip, road: { hardness: 0.78 - 0.22 * grip, grit: grip } },
+    }));
+  };
+  const fallback = sources(drive(5, 0, true));
+  check(() => assert.ok(fallback.some(node => node.buffer && node.loop), 'a buffered fallback before decode'));
+  check(() => assert.equal(pool._positional.length, 0, 'no cabin panner in world space'));
+  const manifest = Object.fromEntries(Object.entries(CONQUEST_SAMPLE_MANIFEST)
+    .filter(([slot]) => /^cq\.(?:tank\.(?:idle|rev|tracks|pivot)|jeep\.tyres)\.1$/.test(slot)));
+  ctx.decodeAudioData = async bytes => ({ url: new TextDecoder().decode(bytes), duration: 4.5, numberOfChannels: 1 });
+  const loaded = await sfx.loadConquestBank(manifest, async url => ({ ok: true, arrayBuffer: async () => new TextEncoder().encode(url) }));
+  check(() => assert.equal(loaded.loaded, 5));
+  const cabin = drive(5.05, 0, true);
+  const loops = list => sources(list).filter(node => node.loop && node.buffer?.url);
+  check(() => assert.equal(loops(cabin).length, 4));
+  check(() => assert.ok(fallback.every(node => node.stoppedAt < 5.5), 'old sources have a fade deadline'));
+  const active = pool._voices.length;
+  const pull = drive(5.1, 0.7, true, 1);
+  check(() => assert.equal(loops(pull).length, 1, 'gravel adds just one layer'));
+  const contact = sources(pull).find(node => !node.loop && node.buffer?.url);
+  check(() => assert.ok(contact && contact.stoppedAt < 5.36, 'short contact slice ends independently of the loops'));
+  check(() => assert.equal(pool._voices.length, active));
+  check(() => assert.equal(pool._positional.length, 0));
+  check(() => assert.equal(sources(drive(5.15, 0.7, true, 1)).length, 0, 'same snapshot reuses every layer'));
+  check(() => assert.ok(cabin.some(node => node.kind === 'stereo' && node.pan.events.at(-1)?.[1] > 0),
+    'faster right tread is slightly right of center'));
+  contact.onended();
+  check(() => assert.ok(contact.disconnected));
+  const outside = drive(5.4, 1, false, 1);
+  check(() => assert.equal(panners(outside).length, 1, 'one moving world panner for every tread layer'));
+  check(() => assert.equal(pool._positional.length, 1));
+  check(() => assert.equal(panners(drive(5.45, 1, false)).length, 0));
+  sfx.stopVehicleLoop('drive');
+  check(() => assert.ok(loops(outside).every(node => node.stoppedAt < 5.9)));
+  pool.disposeAll();
+  check(() => assert.ok([ ...fallback, ...loops(cabin), ...loops(pull), ...loops(outside) ].every(node => node.disconnected),
+    'retired voices release the fallback and every decoded loop'));
+  sfx.unloadConquestBank();
 } finally {
   await sfx.dispose();
   restore();

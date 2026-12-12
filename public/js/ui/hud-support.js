@@ -3,7 +3,7 @@ import { combatDamage } from '../../../shared/combat-balance.js';
 import { ROCKET_RULES } from '../../../shared/rocket-rules.js';
 import { BOLT_RULES } from '../../../shared/bolt-rules.js';
 import { bubbleProfile } from '../../../shared/bubble-rules.js';
-import { SEED_RULES } from '../../../shared/seed-rules.js';
+import { QUARRY_RULES } from '../../../shared/quarry-rules.js';
 import { VEHICLE_WEAPON_META } from '../../../shared/conquest-contract.js';
 import { TITAN_WEAPON_META, TITAN_KILL_KEYS } from '../../../shared/titan-contract.js';
 import { MAP_EVENT_KILL_KEYS } from '../../../shared/conquest-map-events.js';
@@ -24,7 +24,7 @@ export const GLYPH = Object.freeze({
   grenade: 'GRN',
   glaive: 'GV',
   bubble: 'SB',
-  mgl: 'SP9',
+  quarry: 'QV6',
   stinger: 'AA',
   // Titanfall AT weapons (WP4 region).
   chargerifle: 'CR',
@@ -32,7 +32,6 @@ export const GLYPH = Object.freeze({
   thunderbolt: 'TB',
   kraber: 'KR',
   doppler: 'SP2',
-  selvedge: 'SL2',
 });
 
 export const WEAPON_NAMES = Object.freeze({
@@ -50,7 +49,7 @@ export const WEAPON_NAMES = Object.freeze({
   flamethrower: 'F-4 FIRESTORM',
   glaive: 'GV-4 RIPTIDE',
   bubble: 'SB-1 SUDSBLASTER',
-  mgl: 'SP-9 DANDELION',
+  quarry: WEAPONS.quarry.name,
   stinger: 'AX-9 STINGER',
   // Titanfall AT weapons (docs/titanfall.md §6, WP4 region).
   chargerifle: 'CR-6 LONGBOW',
@@ -58,7 +57,6 @@ export const WEAPON_NAMES = Object.freeze({
   thunderbolt: 'TB-4 THUNDERBOLT',
   kraber: 'KR-50 KRABER',
   doppler: 'SP-2 DOPPLER',
-  selvedge: WEAPONS.selvedge.name,
   // Conquest kill keys: mounted vehicle weapons, roadkills and the restricted-area timer.
   ...Object.fromEntries(Object.entries(VEHICLE_WEAPON_META).map(([key, meta]) => [key, meta.label])),
   // Titanfall (docs/titanfall.md §2.3, WP0 region): titan mounts and the titan kill keys.
@@ -145,7 +143,7 @@ export const WEAPON_CLASSES = Object.freeze({
   flamethrower: 'FLAME JET · BUILD AFTERBURN · 28m',
   glaive: `DISC LAUNCHER · RETURN PIERCE ×${WEAPONS.glaive.glaive.pierce}`,
   bubble: 'BUBBLE LAUNCHER · TAP OR HOLD · FLOATS UP',
-  mgl: `CLUSTER LAUNCHER · BURST SEEDS x${SEED_RULES.seedletCount} · BANK THE POD, THEN POP IT`,
+  quarry: 'TAP TO PULSE · HOLD TO LIFT A BLOCK',
   stinger: 'AA LAUNCHER · LOCK ON AIRCRAFT · FLARES DECOY',
   // Titanfall AT weapons (WP4 region).
   chargerifle: 'CHARGE RIFLE · FULL CHARGE ONLY · PIERCE',
@@ -153,7 +151,6 @@ export const WEAPON_CLASSES = Object.freeze({
   thunderbolt: 'ARC LAUNCHER · ZAPS 3 IN 6m · BURSTS ON CONTACT',
   kraber: 'ANTI-MATERIEL RIFLE · BOLT · ONE SHOT',
   doppler: 'BATTLE RIFLE · 2-ROUND HYPERBURST',
-  selvedge: 'PIN TWO SURFACES TO SEND A PULSE',
 });
 
 export const WEAPON_BUY_ORDER = Object.freeze([
@@ -164,13 +161,12 @@ export const WEAPON_BUY_ORDER = Object.freeze([
   'rifle',
   'doppler',
   'lmg',
-  'selvedge',
+  'quarry',
   'sniper',
   'longarc',
   'glaive',
   'lance',
   'rocket',
-  'mgl',
   'flamethrower',
   'knife',
   'minigun',
@@ -185,13 +181,12 @@ export const WEAPON_SHORT_CLASSES = Object.freeze({
   rifle: 'ASSAULT RIFLE',
   doppler: 'BATTLE RIFLE',
   lmg: 'MACHINE GUN',
-  selvedge: 'VOXEL STITCHER',
+  quarry: 'GRAVITY TOOL',
   sniper: 'SNIPER RIFLE',
   longarc: 'AUTO COILGUN',
   glaive: 'DISC LAUNCHER',
   lance: 'SIEGE LANCE',
   rocket: 'ROCKET LAUNCHER',
-  mgl: 'GRENADE LAUNCHER',
   flamethrower: 'FLAMETHROWER',
   knife: 'PICKAXE',
   minigun: 'MINIGUN',
@@ -199,17 +194,19 @@ export const WEAPON_SHORT_CLASSES = Object.freeze({
 
 const shownDamage = (value) => Number(combatDamage(value).toFixed(1));
 
+// Only the pulse is guaranteed. Captured material determines the second figure.
+const blockHits = Object.entries(QUARRY_RULES.profiles).filter(([material]) => material !== 'air')
+  .map(([, profile]) => shownDamage(profile.damage));
+export const QUARRY_BLOCK_DAMAGE = `${Math.min(...blockHits)}-${Math.max(...blockHits)}`;
+
 /**
  * Damage of one trigger pull at close range, from the rules that resolve it: a
  * rocket and a tap-fired SUDSBLASTER Soap Shot count their direct hit (impact
- * plus full splash), pellet weapons every pellet, the SELVEDGE its tag round
+ * plus full splash), pellet weapons every pellet, the QUARRY its pressure pulse
  * and the RIPTIDE its outbound disc. `text` is the armory notation, `perShot`
  * the health points removed when all of it lands on one body.
  */
 export function weaponCardDamage(def) {
-  if (def.stitch) {
-    return { text: `${shownDamage(def.damage[0])}`, perShot: combatDamage(def.damage[0]) };
-  }
   if (def.glaive) {
     return {
       text: `${shownDamage(def.glaive.outDamage)}/${shownDamage(def.glaive.backDamage)}`,
@@ -219,7 +216,7 @@ export function weaponCardDamage(def) {
   const close = Array.isArray(def.damage) ? def.damage[0] : (def.damage || 0);
   const soapShot = def.projectile === 'bubble' ? bubbleProfile(0) : null;
   const base = def.projectile === 'rocket' ? ROCKET_RULES.directDamage + ROCKET_RULES.splashDamage
-    : def.projectile === 'seed' ? SEED_RULES.seedletDamage
+    : def.projectile === 'quarry' ? QUARRY_RULES.profiles.air.damage
       : soapShot ? soapShot.directDamage + soapShot.splashDamage
         : close;
   const pellets = def.pellets > 1 ? def.pellets : 1;
@@ -232,8 +229,8 @@ export function weaponCardDamage(def) {
  * returning discs show the disc count (there is no reserve).
  */
 export function weaponCardStats(def) {
-  if (def.stitch) {
-    return `TAG ${weaponCardDamage(def).text} · PULSE ${shownDamage(def.stitch.damage)} · ${def.stitch.maxSpan} m SPAN · ${def.magSize} PINS`;
+  if (def.projectile === 'quarry') {
+    return `PULSE ${weaponCardDamage(def).text} · BLOCK ${QUARRY_BLOCK_DAMAGE} · ${def.magSize} CELLS`;
   }
   const damage = `DMG ${weaponCardDamage(def).text}`;
   if (def.glaive) return `${damage} · ${def.magSize || 0} DISCS · RETURNING`;
@@ -504,6 +501,21 @@ export function beamReticleRadiusPx(radius, distance = 20, fov = 75, height = 80
   const angularRadius = radius / Math.max(1, distance) + Math.tan(coneDegrees * Math.PI / 180);
   const projectionScale = height / (2 * Math.tan(fov * Math.PI / 360));
   return Math.min(120, Math.max(4, angularRadius * projectionScale));
+}
+
+/**
+ * Where the centre of a free-flying core crosses a plane `distance` metres
+ * along the sight line. Resolve gravity into forward and downward components
+ * so a steeply tilted shot gets the same arc as stepQuarry. No impact guess.
+ */
+export function quarryDropPx(profile, distance, pitch = 0, fov = 75, height = 800) {
+  const { speed, gravity, lifetimeMs } = profile;
+  const discriminant = speed ** 2 - 2 * gravity * Math.sin(pitch) * distance;
+  if (!(discriminant >= 0 && distance > 0 && gravity > 0)) return null;
+  const t = 2 * distance / (speed + Math.sqrt(discriminant));
+  if (t * 1000 > lifetimeMs) return null;
+  const drop = 0.5 * gravity * Math.cos(pitch) * t ** 2;
+  return drop / distance * height / (2 * Math.tan(fov * Math.PI / 360));
 }
 
 /**

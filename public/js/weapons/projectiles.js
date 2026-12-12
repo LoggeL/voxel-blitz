@@ -15,8 +15,8 @@ import { ROCKET_RULES, stepRocket } from '../../../shared/rocket-rules.js';
 import { BOLT_RULES, stepBolt } from '../../../shared/bolt-rules.js';
 import { GLAIVE_CHEST_DROP, GLAIVE_RULES, glaiveFlip, glaiveSeek, stepGlaive } from '../../../shared/glaive-rules.js';
 import { bubbleProfile, stepBubble } from '../../../shared/bubble-rules.js';
-import { SEED_RULES, stepSeed } from '../../../shared/seed-rules.js';
-import { getDandelionMaps } from '../guns/models/dandelion-textures.js';
+import { quarryProfile } from '../../../shared/quarry-rules.js';
+import { QuarryFX } from './quarry-fx.js';
 import { EYE_HEIGHT } from '../../../shared/combatmath.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
 import { createBlenderParts } from '../engine/blender-assets.js';
@@ -45,9 +45,6 @@ const PREVIEW_FLOOR_PROBE = 12;
 const CAP_LIT = 0xffd27a;
 const CAP_DIM = 0xff5a1c;
 const ROCKET_TRAIL_INTERVAL_S = 0.028;
-const SEED_TRAIL_POINTS = 14;
-const SEED_TRAIL_LIMIT = 32;
-const SEED_TRAIL_HALF_WIDTH = 0.095;
 const PROJECTILE_LIGHT_LIMIT = 4;
 // Conquest tank shell: a bright tracer streak (no body, no exhaust, no smoke
 // trail) stretched behind the head along the flight path, growing from the
@@ -161,9 +158,15 @@ export class ProjectileFX {
   constructor(scene, getBlock = () => 0, {
     getEntityPosition = null, onTrail = null, onBounce = null, onGlaiveFlip = null, onGlaiveFlight = null,
     getGlaiveSeekBodies = null, camera = null, onMineArmed = null,
+    getMuzzle = null, impacts = null, mapId = null, atlas = null,
   } = {}) {
     this.scene = scene;
     this.getBlock = getBlock;
+    this.getMuzzle = getMuzzle;
+    this.impacts = impacts;
+    this.mapId = mapId;
+    this.atlas = atlas;
+    this.quarry = null;
     // `getEntityPosition(id)`: a remote RIPTIDE owner's presented position (catch reach).
     this.getEntityPosition = typeof getEntityPosition === 'function' ? getEntityPosition : null;
     this.onTrail = typeof onTrail === 'function' ? onTrail : null;
@@ -221,13 +224,6 @@ export class ProjectileFX {
     this.rocketNoseGeometry.rotateX(-Math.PI / 2);
     this.exhaustGeometry = new THREE.ConeGeometry(0.11, 0.42, 8, 1, true);
     this.exhaustGeometry.rotateX(Math.PI / 2);
-    this.seedBodyGeometry = new THREE.SphereGeometry(0.11, 14, 10);
-    this.seedBodyGeometry.scale(1, 1, 1.4);
-    this.seedNoseGeometry = new THREE.ConeGeometry(0.075, 0.12, 12);
-    this.seedNoseGeometry.rotateX(-Math.PI / 2);
-    this.seedBandGeometry = new THREE.TorusGeometry(0.105, 0.014, 5, 14);
-    this.seedCoreGeometry = new THREE.SphereGeometry(0.055, 10, 8);
-    this.seedFinGeometry = new THREE.BoxGeometry(0.012, 0.09, 0.12);
     this.fragMaterial = new THREE.MeshStandardMaterial({
       color: 0x20242a, roughness: 0.48, metalness: 0.78,
     });
@@ -249,28 +245,6 @@ export class ProjectileFX {
     this.rocketNoseMaterial = new THREE.MeshStandardMaterial({
       color: 0xff6f1c, roughness: 0.5, metalness: 0.4,
     });
-    const podMaps = getDandelionMaps(THREE) || {};
-    const podMap = podMaps.map || podMaps.colorMap || podMaps.albedo || null;
-    this.seedBodyMaterial = new THREE.MeshPhysicalMaterial({
-      color: podMap ? 0xffffff : 0x1f2b2e,
-      map: podMap, roughnessMap: podMaps.roughnessMap || null,
-      bumpMap: podMaps.bumpMap || null, bumpScale: 0.4,
-      roughness: 0.55, metalness: 0.1,
-      clearcoat: 0.85, clearcoatRoughness: 0.3, envMapIntensity: 1.0,
-    });
-    this.seedFinMaterial = new THREE.MeshPhysicalMaterial({ color: 0x3a4148, metalness: 0.85, roughness: 0.38, envMapIntensity: 1.0 });
-    this.seedNoseMaterial = new THREE.MeshStandardMaterial({ color: SEED_RULES.color, roughness: 0.35, metalness: 0.45,
-      emissive: SEED_RULES.color, emissiveIntensity: 0.55 });
-    this.seedBandMaterial = new THREE.MeshStandardMaterial({ color: 0xd8cfb8, roughness: 0.4, metalness: 0.35,
-      emissive: SEED_RULES.color, emissiveIntensity: 0.9 });
-    this.seedCoreMaterial = new THREE.MeshBasicMaterial({ color: 0xc9a6ff, toneMapped: false });
-    this.seedCoreMaterial.color.multiplyScalar(1.8);
-    this.seedTrailMaterial = new THREE.MeshBasicMaterial({
-      vertexColors: true, transparent: true, toneMapped: false,
-      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
-    });
-    this._seedTrailIndex = glaiveTrailIndex(SEED_TRAIL_POINTS);
-    this._seedTrailCount = 0;
     this.exhaustMaterial = new THREE.MeshBasicMaterial({
       color: 0xffb347, transparent: true, opacity: 0.85,
       blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
@@ -536,6 +510,8 @@ export class ProjectileFX {
   _buildVisual(type) {
     const group = new THREE.Group();
     let capMaterial = null;
+    // QUARRY batches every visible piece independently of its owner.
+    if (type === 'quarry') return { group, capMaterial };
     if (type === 'shell') {
       const core = new THREE.Mesh(this.shellStreakGeometry, this.shellCoreMaterial);
       const glow = new THREE.Mesh(this.shellStreakGeometry, this.shellGlowMaterial);
@@ -559,23 +535,6 @@ export class ProjectileFX {
       exhaust.position.z = 0.45;
       group.add(body, nose, exhaust);
       group.userData.exhaust = exhaust;
-    } else if (type === 'seed') {
-      const body = new THREE.Mesh(this.seedBodyGeometry, this.seedBodyMaterial);
-      const nose = new THREE.Mesh(this.seedNoseGeometry, this.seedNoseMaterial);
-      nose.position.z = -0.19;
-      const core = new THREE.Mesh(this.seedCoreGeometry, this.seedCoreMaterial);
-      core.position.z = -0.185;
-      core.scale.set(1, 1, 0.7);
-      const band = new THREE.Mesh(this.seedBandGeometry, this.seedBandMaterial);
-      band.position.z = 0.02;
-      group.add(body, nose, core, band);
-      for (let i = 0; i !== 3; i++) {
-        const a = i * Math.PI * 2 / 3;
-        const fin = new THREE.Mesh(this.seedFinGeometry, this.seedFinMaterial);
-        fin.position.set(Math.cos(a) * 0.09, Math.sin(a) * 0.09, 0.14);
-        fin.rotation.z = a - Math.PI / 2;
-        group.add(fin);
-      }
     } else if (type === 'smoke') {
       const authored = this._authoredGrenade('smoke');
       if (authored) {
@@ -759,6 +718,10 @@ export class ProjectileFX {
     return { group, capMaterial };
   }
 
+  quarryGrab(event, { fromSelf = false } = {}) {
+    return (this.quarry ??= new QuarryFX(this)).grab(event, fromSelf);
+  }
+
   /**
    * Spawn a projectile from a `projectileLaunch`-shaped event `{pid?,type,o,v,fuse}`.
    * `local:true` creates an unconfirmed prediction; `fromSelf:true` marks an authority event
@@ -767,10 +730,13 @@ export class ProjectileFX {
   launch(event, { local = false, fromSelf = false } = {}) {
     if (!event || !Array.isArray(event.o) || !Array.isArray(event.v)) return false;
     const values = [...event.o, ...event.v].map(Number);
-    if (!values.every(Number.isFinite)) return false;
+    if (event.o.length !== 3 || event.v.length !== 3 || !values.every(Number.isFinite)) return false;
     if (modeProjectileViews?.has(event.type)) return modeProjectileViews.get(event.type).launch(this, event, { local, fromSelf });
-    const type = event.type === 'rocket' || event.type === 'shell' || event.type === 'bomb' || event.type === 'bolt' || event.type === 'glaive'
-      || event.type === 'seed' || event.type === 'bubble' || GRENADE_TYPES[event.type]
+    // The Conquest autocannons' wire presentation is 'seed'; these are
+    // ballistic vehicle shells and use the exact gravity in the launch event.
+    const type = event.type === 'seed' ? 'shell'
+      : event.type === 'rocket' || event.type === 'shell' || event.type === 'bomb' || event.type === 'bolt' || event.type === 'glaive'
+      || event.type === 'quarry' || event.type === 'bubble' || GRENADE_TYPES[event.type]
       ? event.type
       : 'frag';
     if (type === 'limpet' && (!Array.isArray(event.n) || event.n.length !== 3
@@ -778,7 +744,7 @@ export class ProjectileFX {
     if (isMineType(type) && !local && this._mineIds && !this._mineIds.has(String(event.pid))) return false;
     const fallbackFuse = type === 'rocket' || type === 'shell' || type === 'bomb'
       ? ROCKET_RULES.lifetimeMs
-      : type === 'seed' ? (event.child ? SEED_RULES.seedletFuseMs : SEED_RULES.fuseMs)
+      : type === 'quarry' ? quarryProfile(event.block, event.chaos).lifetimeMs
       : type === 'bolt' ? BOLT_RULES.lifetimeMs
         : type === 'glaive' ? GLAIVE_RULES.lifetimeMs
           : type === 'bubble' ? bubbleProfile(Number(event.charge) || 0, !!event.child).lifetimeMs
@@ -791,8 +757,7 @@ export class ProjectileFX {
     const bouncesLeft = type === 'bolt'
       ? Number.isFinite(bn) ? Math.max(0, Math.floor(bn)) : BOLT_RULES.bounces
       : type === 'glaive' ? Number.isFinite(bn) ? Math.max(0, Math.floor(bn)) : GLAIVE_RULES.bounces
-        : type === 'seed' ? Number.isFinite(bn) ? Math.max(0, Math.floor(bn)) : SEED_RULES.preArmBounces
-          : 0;
+        : 0;
 
     if (!local) {
       if (!event.pid || this.projectiles.has(String(event.pid))) return false;
@@ -804,13 +769,7 @@ export class ProjectileFX {
           this._configureGlaive(adopted, event, true);
           return true;
         }
-        if (type === 'seed') {
-          // The launch reports the original authority budget. Carry only pre-arm
-          // bounces spent by the local prediction into that budget.
-          const spent = Math.max(0, adopted.launchBounceBudget - adopted.bouncesLeft);
-          adopted.bouncesLeft = Math.max(0, bouncesLeft - spent);
-          adopted.launchBounceBudget = bouncesLeft;
-        } else adopted.bouncesLeft = bouncesLeft;
+        adopted.bouncesLeft = bouncesLeft;
         adopted.chaos = event.chaos || 0;
         if (isMineType(type)) this._configureMine(adopted, event);
         if (type === 'rocket' && event.chaos) adopted.group.scale.setScalar(2.2);
@@ -823,8 +782,7 @@ export class ProjectileFX {
     const { group, capMaterial } = this._buildVisual(type);
     group.position.set(values[0], values[1], values[2]);
     if (type === 'rocket' && event.chaos) group.scale.setScalar(2.2);
-    if (type === 'seed' && event.child) group.scale.setScalar(0.55);
-    if (type !== 'rocket') this.scene.add(group);
+    if (type !== 'rocket' && type !== 'quarry') this.scene.add(group);
     this.projectiles.set(id, {
       id,
       type,
@@ -835,25 +793,20 @@ export class ProjectileFX {
       age: 0,
       fuse,
       bouncesLeft,
-      launchBounceBudget: type === 'seed' ? bouncesLeft : 0,
       chaos: event.chaos || 0,
       // Vehicle shells fly the shared rocket integrator with their own gravity (server stepRocket).
       ...(typeof event.vehicleWeapon === 'string' && Number.isFinite(Number(event.g)) ? { gravity: Number(event.g), vehicleShell: true } : {}),
       ...(type === 'shell' ? { gravity: Number.isFinite(Number(event.g)) ? Number(event.g) : 9.8, vehicleShell: true, travelled: 0 } : {}),
       child: !!event.child,
-      armed: false,
-      armAge: type === 'seed' ? Math.max(0, Number(event.arm) || (event.child ? SEED_RULES.seedletArmMs : SEED_RULES.armMs)) / 1000 : 0,
       local,
       stuck: isMineType(type),
       trailAt: 0,
     });
-    if (type === 'seed' && SEED_TRAIL_LIMIT > this._seedTrailCount) {
-      this.projectiles.get(id).seedTrail = this._createSeedTrail(this.projectiles.get(id));
-    }
     if (isMineType(type)) this._configureMine(this.projectiles.get(id), event);
+    if (type === 'quarry') (this.quarry ??= new QuarryFX(this)).launch(this.projectiles.get(id), event, local || fromSelf);
     if (type === 'glaive') this._configureGlaive(this.projectiles.get(id), event, local || fromSelf);
     if (type === 'bubble') this._configureBubble(this.projectiles.get(id), event);
-    if (type === 'rocket' || type === 'shell' || type === 'bomb' || type === 'bolt' || type === 'glaive' || type === 'seed') this._orientRocket(this.projectiles.get(id));
+    if (type === 'rocket' || type === 'shell' || type === 'bomb' || type === 'bolt' || type === 'glaive') this._orientRocket(this.projectiles.get(id));
     return true;
   }
 
@@ -951,76 +904,6 @@ export class ProjectileFX {
     return { mesh, geometry, positions, colors, points: [{ x: disc.x, y: disc.y, z: disc.z, rx: 1, rz: 0 }] };
   }
 
-  /** One fixed, world-space wake per visible pod; all points and buffers are reused in flight. */
-  _createSeedTrail(shell) {
-    const positions = new Float32Array(SEED_TRAIL_POINTS * 6);
-    const colors = new Float32Array(SEED_TRAIL_POINTS * 6);
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3).setUsage(THREE.DynamicDrawUsage));
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3).setUsage(THREE.DynamicDrawUsage));
-    geometry.setIndex(this._seedTrailIndex);
-    geometry.setDrawRange(0, 0);
-    const mesh = new THREE.Mesh(geometry, this.seedTrailMaterial);
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 7;
-    this.scene.add(mesh);
-    this._seedTrailCount++;
-    const points = Array.from({ length: SEED_TRAIL_POINTS }, () => ({ x: shell.x, y: shell.y, z: shell.z, rx: 1, ry: 0, rz: 0 }));
-    return { mesh, geometry, positions, colors, points, count: 1 };
-  }
-
-  _resetSeedTrail(shell) {
-    const trail = shell.seedTrail;
-    if (!trail) return;
-    trail.count = 1;
-    trail.points[0].x = shell.x;
-    trail.points[0].y = shell.y;
-    trail.points[0].z = shell.z;
-    trail.geometry.setDrawRange(0, 0);
-  }
-
-  _updateSeedTrail(shell) {
-    const trail = shell.seedTrail;
-    if (!trail) return;
-    const { points, positions, colors } = trail;
-    // The width faces the viewer, so a level shot does not collapse to an edge-on line.
-    const eye = this.camera?.position;
-    const ex = eye ? eye.x - shell.x : 0;
-    const ey = eye ? eye.y - shell.y : 1;
-    const ez = eye ? eye.z - shell.z : 0;
-    let rx = shell.vy * ez - shell.vz * ey;
-    let ry = shell.vz * ex - shell.vx * ez;
-    let rz = shell.vx * ey - shell.vy * ex;
-    const length = Math.hypot(rx, ry, rz);
-    if (length > 0.001) { rx /= length; ry /= length; rz /= length; }
-    else {
-      const cameraRight = this.camera?.matrixWorld?.elements;
-      rx = cameraRight?.[0] ?? 1;
-      ry = cameraRight?.[1] ?? 0;
-      rz = cameraRight?.[2] ?? 0;
-    }
-    const tail = points.pop();
-    tail.x = shell.x; tail.y = shell.y; tail.z = shell.z;
-    tail.rx = rx; tail.ry = ry; tail.rz = rz;
-    points.unshift(tail);
-    trail.count = Math.min(SEED_TRAIL_POINTS, trail.count + 1);
-    for (let i = 0; trail.count > i; i++) {
-      const p = points[i];
-      const fade = (1 - i / SEED_TRAIL_POINTS) ** 2;
-      const width = SEED_TRAIL_HALF_WIDTH * (0.3 + fade * 0.7);
-      const heat = fade * (0.86 + Math.sin(shell.age * 43 - i * 0.8) * 0.14);
-      const o = i * 6;
-      positions[o] = p.x + p.rx * width; positions[o + 1] = p.y + p.ry * width; positions[o + 2] = p.z + p.rz * width;
-      positions[o + 3] = p.x - p.rx * width; positions[o + 4] = p.y - p.ry * width; positions[o + 5] = p.z - p.rz * width;
-      colors[o] = colors[o + 3] = heat * 1.25;
-      colors[o + 1] = colors[o + 4] = heat * 0.55;
-      colors[o + 2] = colors[o + 5] = heat * 1.6;
-    }
-    trail.geometry.attributes.position.needsUpdate = true;
-    trail.geometry.attributes.color.needsUpdate = true;
-    trail.geometry.setDrawRange(0, Math.max(0, trail.count - 1) * 6);
-  }
-
   /** Turn a disc home (predicted timer/bounce, R, or an authority update). */
   _flipGlaive(disc, reason) {
     if (!glaiveFlip(disc, disc.age * 1000, reason)) return false;
@@ -1048,8 +931,9 @@ export class ProjectileFX {
   }
 
   updateAuthority(event) {
-    const p = this.projectiles.get(String(event.pid));
-    if (!p || !Array.isArray(event.o) || !Array.isArray(event.v) || ![...event.o, ...event.v].every(Number.isFinite)) return false;
+    const p = this.projectiles.get(String(event?.pid));
+    if (!p || !Array.isArray(event.o) || !Array.isArray(event.v) || event.o.length !== 3 || event.v.length !== 3
+      || ![...event.o, ...event.v].every(Number.isFinite)) return false;
     let back = false;
     if (p.type === 'glaive') {
       // Updates carry `phase` (and `flip`, the reason, on the flip itself); without it
@@ -1063,12 +947,9 @@ export class ProjectileFX {
       // RTT; only a disc clearly outside the catch reach is still flying.
       if (p.parked && p.caught && p.own && this._glaiveNearOwner(p, event.o)) return true;
     }
-    const seedCorrection = p.type === 'seed' && Math.hypot(
-      p.x - event.o[0], p.y - event.o[1], p.z - event.o[2],
-    ) > 0.6;
     [p.x, p.y, p.z] = event.o;
     [p.vx, p.vy, p.vz] = event.v;
-    if (seedCorrection) this._resetSeedTrail(p);
+    if (p.type === 'quarry') p.parked = false;
     if (Number.isFinite(event.bn)) p.bouncesLeft = event.bn;
     if (p.type === 'glaive') {
       if (back && p.phase === 'out') {
@@ -1130,6 +1011,11 @@ export class ProjectileFX {
     this.projectiles.delete(oldest.id);
     oldest.id = pid;
     oldest.local = false;
+    if (type === 'quarry') {
+      this.quarry.adopt(oldest, event, fuse);
+      this.projectiles.set(pid, oldest);
+      return true;
+    }
     if (type === 'glaive') {
       // A disc flies 34 m/s, so compare against where the launch has carried it by now
       // and leave a prediction that already bounced or turned home on its own leg.
@@ -1158,16 +1044,6 @@ export class ProjectileFX {
       if (Math.hypot(oldest.x - at.x, oldest.y - at.y, oldest.z - at.z) > 0.6) {
         oldest.x = at.x; oldest.y = at.y; oldest.z = at.z;
         oldest.group.position.set(at.x, at.y, at.z);
-      }
-      oldest.fuse = fuse + oldest.age;
-      this.projectiles.set(pid, oldest);
-      return true;
-    }
-    if (type === 'seed') {
-      // This event contains the launch state. Keep the pod's already integrated
-      // flight and bounce leg; an authority update can correct later drift.
-      if (0.05 > oldest.age && oldest.bouncesLeft === oldest.launchBounceBudget) {
-        oldest.vx = values[3]; oldest.vy = values[4]; oldest.vz = values[5];
       }
       oldest.fuse = fuse + oldest.age;
       this.projectiles.set(pid, oldest);
@@ -1349,6 +1225,10 @@ export class ProjectileFX {
     this._removeProjectile(id);
     const x = Number(event?.x), y = Number(event?.y), z = Number(event?.z);
     if (![x, y, z].every(Number.isFinite)) return false;
+    if (type === 'quarry') {
+      if (!event.expired) (this.quarry ??= new QuarryFX(this)).impact(event, existing);
+      return true;
+    }
     // Smoke and a settled MOTION SENSOR (it lives on as a match.conquest.recon row) never blast.
     if (type === 'smoke' || type === 'sensor') return true;
     // A Leadwall pellet that ran out of range in the air (radius 0) just ends.
@@ -1364,8 +1244,7 @@ export class ProjectileFX {
       return true;
     }
     if (event?.burst) {
-      // A seed carrier bursting into seedlets (the cluster-carrier precedent): a
-      // small violet puff only — the seedlets carry the blasts that follow.
+      // A cluster carrier breaks open before its bomblets land.
       this._spawnBlast(x, y, z, style, 0.55);
       return true;
     }
@@ -1486,7 +1365,7 @@ export class ProjectileFX {
     projectile.group.rotateY(Math.PI);
   }
 
-  update(dt) {
+  update(dt, elapsed = dt) {
     const step = Math.max(0, Math.min(0.05, Number(dt) || 0));
     this._trailCandidates.length = 0;
     this._trailTokens = Math.min(ROCKET_TRAIL_BURST, this._trailTokens + step * ROCKET_TRAILS_PER_SECOND);
@@ -1499,6 +1378,9 @@ export class ProjectileFX {
           projectile.armCue = false;
           this.onMineArmed?.(projectile);
         }
+      } else if (projectile.type === 'quarry') {
+        this.quarry.step(projectile, Math.min(step, projectile.fuse - projectile.age + step));
+        if (projectile.age >= projectile.fuse) projectile.parked = true;
       } else if (projectile.type === 'shell') {
         // Tank shell: ballistic flight on the shared integrator, a tracer streak, no smoke.
         const px = projectile.x, py = projectile.y, pz = projectile.z;
@@ -1524,18 +1406,6 @@ export class ProjectileFX {
           this._trailCandidates.push(projectile);
         }
         if (projectile.hit && !projectile.local && !projectile.chaos) projectile.fuse = Math.min(projectile.fuse, projectile.age + 0.25);
-      } else if (projectile.type === 'seed') {
-        const before = projectile.bouncesLeft;
-        projectile.armed = projectile.age >= projectile.armAge;
-        stepSeed(projectile, step, this.raycast);
-        this._orientRocket(projectile);
-        this._updateSeedTrail(projectile);
-        if (projectile.bouncesLeft !== before && !projectile.armed) this.onBounce?.(projectile.x, projectile.y, projectile.z, 'seed', projectile.hit);
-        if (projectile.hitSolid && projectile.armed) {
-          // The authority burst event resolves the carrier as a puff; the local
-          // pod only waits for it to arrive.
-          projectile.fuse = Math.min(projectile.fuse, projectile.age + 0.25);
-        }
       } else if (projectile.type === 'bolt') {
         stepBolt(projectile, step, this.raycast, {
           onBounce: (contact) => {
@@ -1600,6 +1470,9 @@ export class ProjectileFX {
     }
     this._trailCursor = trails.length ? (this._trailCursor + emissions) % trails.length : 0;
     this._updateGlaivePickups(step);
+    // The intake must finish on the rig's animation clock, including slow
+    // frames. Only projectile simulation uses the tighter physics step.
+    this.quarry?.update(step, Math.min(0.25, Math.max(0, elapsed || 0)));
     this._updateRocketBatches();
     // Blasts age first so the light pool sees this frame's envelope.
     this.explosions.update(step, this.camera?.position);
@@ -1890,11 +1763,11 @@ export class ProjectileFX {
       this._insertLightCandidate(blast);
     }
     for (const p of this.projectiles.values()) {
-      if (p.type !== 'rocket' && p.type !== 'shell' && p.type !== 'pulse' && p.type !== 'bolt' && p.type !== 'glaive' && p.type !== 'seed') continue;
+      if (p.type !== 'rocket' && p.type !== 'shell' && p.type !== 'pulse' && p.type !== 'bolt' && p.type !== 'glaive' && p.type !== 'quarry') continue;
       if (p.parked) continue;
       p.lightRank = p.type === 'rocket' ? -lightWeight(1.84, 7, p, eye)
         : p.type === 'shell' ? -lightWeight(2.2, 8, p, eye)
-        : p.type === 'seed' ? -lightWeight(1.25, 4, p, eye)
+        : p.type === 'quarry' ? -lightWeight(1.25, 4, p, eye)
         : p.type === 'pulse' ? -lightWeight(0.9, 5, p, eye) : -lightWeight(p.type === 'glaive' ? 0.8 : 1, 4, p, eye);
       this._insertLightCandidate(p);
     }
@@ -1912,12 +1785,12 @@ export class ProjectileFX {
         continue;
       }
       light.position.set(p.x, p.y, p.z);
-      light.color.setHex(p.type === 'rocket' ? 0xffa040 : p.type === 'shell' ? 0xffb35a : p.type === 'seed' ? 0xa06bff : p.type === 'pulse' ? 0x59e8ff
+      light.color.setHex(p.type === 'rocket' ? 0xffa040 : p.type === 'shell' ? 0xffb35a : p.type === 'quarry' ? 0x58ead9 : p.type === 'pulse' ? 0x59e8ff
         : p.type === 'glaive' ? GLAIVE_COLOR : 0x7dfcff);
       light.distance = p.type === 'rocket' ? 7 : p.type === 'shell' ? 8 : p.type === 'pulse' ? 5 : 4;
       light.intensity = p.type === 'rocket' ? 1.84 + Math.sin(p.age * 90) * 0.16
         : p.type === 'shell' ? 2.2
-        : p.type === 'seed' ? 1.25 + Math.sin(p.age * 52) * 0.12
+        : p.type === 'quarry' ? 1.25 + Math.sin(p.age * 52) * 0.12
         : p.type === 'pulse' ? 0.9 : p.type === 'glaive' ? 0.8 : 1;
     }
   }
@@ -1942,11 +1815,6 @@ export class ProjectileFX {
       this.scene.remove(projectile.trail.mesh);
       projectile.trail.geometry.dispose();
     }
-    if (projectile.seedTrail) {
-      this.scene.remove(projectile.seedTrail.mesh);
-      projectile.seedTrail.geometry.dispose();
-      this._seedTrailCount--;
-    }
     projectile.capMaterial?.dispose();
     for (const material of projectile.group.userData.authoredMaterials || []) material.dispose();
     this.projectiles.delete(id);
@@ -1959,6 +1827,7 @@ export class ProjectileFX {
     for (const decal of this._glaiveDecals || []) this._disposeGlaiveDecal(decal);
     if (this._glaiveDecals) this._glaiveDecals.length = 0;
     for (const mesh of this._rocketBatches) mesh.count = 0;
+    this.quarry?.clear();
     this.explosions.clear();
     for (const pop of this._popLines) { pop.lines.visible = false; pop.age = Infinity; }
     for (const light of this._lights) light.intensity = 0;
@@ -1974,6 +1843,7 @@ export class ProjectileFX {
     for (const decal of this._glaiveDecals || []) this._disposeGlaiveDecal(decal);
     if (this._glaiveDecals) this._glaiveDecals.length = 0;
     this.explosions.dispose();
+    this.quarry?.dispose();
     for (const pop of this._popLines) {
       this.scene.remove(pop.lines);
       pop.material.dispose();
@@ -2006,7 +1876,7 @@ export class ProjectileFX {
       this.bottleGeometry, this.bottleNeckGeometry, this.bottleFlameGeometry,
       this.rocketBodyGeometry, this.rocketNoseGeometry, this.exhaustGeometry, this.shellStreakGeometry,
       this.bombBodyGeometry, this.bombNoseGeometry, this.bombBandGeometry, this.bombFinGeometry,
-      this.seedBodyGeometry, this.seedNoseGeometry, this.seedBandGeometry, this.seedCoreGeometry, this.seedFinGeometry, this.bubbleGeometry,
+      this.bubbleGeometry,
       this.bubbleShineGeometry,
       this.glaiveDiscGeometry, this.glaiveHubGeometry, this.glaiveRimGeometry, this.glaiveCrescentGeometry,
     ]) geometry.dispose();
@@ -2016,7 +1886,6 @@ export class ProjectileFX {
       this.rocketNoseMaterial, this.exhaustMaterial, this.shellCoreMaterial, this.shellGlowMaterial,
       this.bombMaterial, this.bombBandMaterial,
       this.boltCoreMaterial, this.boltGlowMaterial,
-      this.seedBodyMaterial, this.seedNoseMaterial, this.seedBandMaterial, this.seedCoreMaterial, this.seedTrailMaterial, this.seedFinMaterial,
       ...this.bubbleFilms, ...this.bubbleTellFilms, this.bubbleInnerMaterial, this.bubbleShineMaterial,
       this.glaiveBladeMaterial, this.glaiveHubMaterial, this.glaiveGlowMaterial, this.glaiveTrailMaterial,
       this.glaiveOutlineMaterial, this.glaiveGhostMaterial,

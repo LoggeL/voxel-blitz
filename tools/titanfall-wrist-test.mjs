@@ -148,7 +148,7 @@ check('pose: the glass faces the eye and sits off the sleeve', () => {
   const shifted = wristPose(wrist, axis, back, {}, { shift: -0.05 });
   assert.ok(near(shifted.position.distanceTo(pose.position), 0.05, 1e-6), 'shift moves along the screen x');
   assert.equal(weaponShift('rifle', 1), 0);
-  assert.ok(near(weaponShift('mgl', 0), PILOT_WRIST.weaponShift.mgl[0]) && near(weaponShift('mgl', 1), PILOT_WRIST.weaponShift.mgl[1]));
+  assert.ok(near(weaponShift('lmg', 0), PILOT_WRIST.weaponShift.lmg[0]) && near(weaponShift('lmg', 1), PILOT_WRIST.weaponShift.lmg[1]));
   const housing = wristHousingGeometry();
   assert.ok(housing.attributes.position.count / 3 < 200, 'housing stays a handful of triangles');
   housing.dispose();
@@ -304,7 +304,7 @@ const PILOT_WEAPONS = [...TITAN_PILOT_PRIMARIES, ...TITAN_PILOT_AT, TITAN_PILOT_
 const ONE_HANDED = ['revolver', 'knife'];
 
 check('every pilot weapon at desktop, phone landscape and phone portrait', () => {
-  assert.equal(PILOT_WEAPONS.length, 11);
+  assert.equal(PILOT_WEAPONS.length, 10);
   const sizes = { desktop: [1920, 1080, false], landscape: [844, 390, true], portrait: [390, 844, true] };
   for (const [size, [w, h, touch]] of Object.entries(sizes)) {
     const camera = new THREE.PerspectiveCamera(75, w / h, 0.05, 100);

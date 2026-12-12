@@ -29,6 +29,7 @@ import { decodeTitanRow, TITAN_PHASE } from '../../../shared/titan-contract.js';
 import { TITAN_RULES, titanFrame } from '../../../shared/vehicle-handling/titan.js';
 import { isSolidBlock } from '../../../shared/worlddata.js';
 import { TEAM_FX_COLORS } from './titan-ability-fx.js';
+import { footstepSurfaceAt } from '../audio/footsteps.js';
 import { blockDustTint } from '../vehicles/vehicle-fx.js';
 
 const finite = (value, fallback = 0) => (Number.isFinite(value) ? value : fallback);
@@ -670,6 +671,10 @@ function falling(rec, step) {
     slam(rec, false);
     return;
   }
+  if (tau < D.jetsAt + 0.05 && !rec.brakeHeard) {
+    rec.brakeHeard = true;
+    burnSound(rec);
+  }
   if (!rig) return;
   const lift = rec.lift;
   // Fall rig rides the hull root; the streak points back up the approach.
@@ -777,7 +782,6 @@ function falling(rec, step) {
           fx2.emit('smoke', [p.x + Math.sin(a) * 1.8, p.y + f.height * 0.6, p.z + Math.cos(a) * 1.8], { count: 1, dir: [Math.sin(a), -0.2, Math.cos(a)],
             speed: 4.5, spread: 0.2, scale: 1.3, life: 0.8, alpha: 0.5, color0: [0.82, 0.84, 0.88], color1: [0.7, 0.72, 0.75] });
         }
-        burnSound(rec);
       }
       // Thruster wash kicks the dust up before the hull arrives.
       if (lift < 22) {
@@ -985,6 +989,7 @@ function aftermath(rec, step) {
 /** Steam puffs: knees and back vents of the landed hull (hull-frame points), plus a hiss. */
 function steam(rec, strength = 1) {
   const item = rec.item, fx = sink.fx;
+  steamSound(rec, strength);
   if (!fx || !item?.model?.group) return;
   const f = titanFrame(item.kind ?? item.row?.type) || { height: 7, hw: 1.4, hl: 1.1 };
   const g = item.model.group;
@@ -996,7 +1001,6 @@ function steam(rec, strength = 1) {
     fx.emit('smoke', [_w.x, _w.y, _w.z], { count: Math.round(4 * strength), dir: [_v.x, _v.y, _v.z], speed: 3.2, spread: 0.35, scale: 0.55, life: 0.55,
       alpha: 0.55, color0: [0.92, 0.94, 0.97], color1: [0.8, 0.82, 0.86] });
   }
-  steamSound(rec, strength);
 }
 
 /** The titan rises out of the hero landing (landed phase ends): one more vent. */
@@ -1009,19 +1013,13 @@ export function rise(item) {
 // ---- synthesized audio (through the TitanSynth engine; silent without a running context) ----
 const sounds = { scheduled: 0, impacts: 0, live: [] };
 function audioOut(pos, { far = true, dry = false, life = 3, gain = 1, delay = 0 } = {}) {
-  const synth = sink.audio?.titan;
-  const audio = synth?._engine?.();
-  if (!audio) return null;
-  const { engine, ctx, v } = audio, now = ctx.currentTime;
+  const synth = sink.audio?.titan, now = synth?._engine?.()?.ctx.currentTime;
+  if (!Number.isFinite(now)) return null;
   sounds.live = sounds.live.filter(end => end > now);
   if (sounds.live.length >= 8) return null;
-  sounds.live.push(now + delay + life);
-  const out = ctx.createGain();
-  out.gain.value = gain;
-  if (dry) out.connect(engine.bus);
-  else { const panner = synth._panner(ctx, pos, far); out.connect(panner).connect(engine.bus); }
-  setTimeout(() => { try { out.disconnect(); } catch { /* gone */ } }, (delay + life + 0.6) * 1000);
-  return { out, ctx, v, engine, t: v.nowT(delay) };
+  const voice = synth._out(pos ?? [0, 0, 0], { self: dry, gain, life, far, delay, priority: far ? 2 : 1, environment: !dry });
+  if (voice) sounds.live.push(now + delay + life);
+  return voice;
 }
 /** Noise through a filter whose frequency and gain ramp over [t0, t1] (exponential ramps). */
 function sweep(o, { filter = 'bandpass', f0, f1, q = 1, g0 = 0.001, g1, t0, t1, tail = 0.08, rate = 1 }) {
@@ -1037,7 +1035,8 @@ function sweep(o, { filter = 'bandpass', f0, f1, q = 1, g0 = 0.001, g1, t0, t1, 
   gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, g1), t1);
   gain.gain.exponentialRampToValueAtTime(0.0001, t1 + tail);
   src.connect(bq).connect(gain).connect(out);
-  src.start(t0); src.stop(t1 + tail + 0.05);
+  src.onended = () => { src.disconnect(); bq.disconnect(); gain.disconnect(); };
+  src.start(t0, Math.random() * src.buffer.duration); src.stop(t1 + tail + 0.05);
 }
 function rampTone(o, { type = 'sine', f0, f1, g0 = 0.001, g1, t0, t1, tail = 0.06 }) {
   const { ctx, out } = o;
@@ -1050,47 +1049,42 @@ function rampTone(o, { type = 'sine', f0, f1, g0 = 0.001, g1, t0, t1, tail = 0.0
   gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, g1), t1);
   gain.gain.exponentialRampToValueAtTime(0.0001, t1 + tail);
   osc.connect(gain).connect(out);
+  osc.onended = () => { osc.disconnect(); gain.disconnect(); };
   osc.start(t0); osc.stop(t1 + tail + 0.05);
 }
 
 /** Incoming: a rising re-entry roar and whistle that ends at impact. */
 function incomingSound(rec, seconds) {
   sounds.scheduled++;
-  const o = audioOut([rec.x, rec.y + 30, rec.z], { far: true, life: seconds + 0.2, gain: 0.9 });
+  const o = audioOut([rec.x, rec.y + 17, rec.z], { far: true, life: seconds + 0.2, gain: 1 });
   if (!o) return;
   const t0 = o.t, t1 = t0 + Math.max(0.3, seconds - 0.04);
-  sweep(o, { filter: 'bandpass', f0: 380, f1: 2100, q: 1.6, g0: 0.004, g1: 0.32, t0, t1, tail: 0.05 });
-  sweep(o, { filter: 'lowpass', f0: 140, f1: 520, q: 0.7, g0: 0.01, g1: 0.5, t0, t1, tail: 0.08 });
-  rampTone(o, { type: 'triangle', f0: 620, f1: 1450, g0: 0.002, g1: 0.07, t0: t0 + seconds * 0.25, t1, tail: 0.04 });
-  rampTone(o, { type: 'sine', f0: 640, f1: 1490, g0: 0.002, g1: 0.05, t0: t0 + seconds * 0.25, t1, tail: 0.04 });
+  sweep(o, { filter: 'bandpass', f0: 310, f1: 1560, q: 0.95, g0: 0.012, g1: 0.39, t0, t1, tail: 0.05 });
+  sweep(o, { filter: 'lowpass', f0: 130, f1: 610, q: 0.7, g0: 0.018, g1: 0.68, t0, t1, tail: 0.08 });
+  sweep(o, { f0: 740, f1: 1720, q: 7, g0: 0.007, g1: 0.34, t0: t0 + seconds * 0.25, t1, tail: 0.04 });
+  rampTone(o, { type: 'sine', f0: 540, f1: 1180, g0: 0.001, g1: 0.021, t0: t0 + seconds * 0.25, t1, tail: 0.04 });
 }
 /** The braking burn: a blast of jet noise and a low growl. */
 function burnSound(rec) {
   const o = audioOut([rec.x, rec.y + 12, rec.z], { far: true, life: 1, gain: 0.8 });
   if (!o) return;
-  o.v.hiss(o.out, { t0: o.t, filter: 'highpass', f: 900, sweepTo: 2600, q: 0.6, g: 0.4, att: 0.03, dec: 0.5 });
-  o.v.tone(o.out, { t0: o.t, type: 'sawtooth', f0: 58, f1: 92, g: 0.12, att: 0.04, dec: 0.45 });
+  o.v.hiss(o.out, { t0: o.t, filter: 'bandpass', f: 2100, sweepTo: 750, q: 0.65, g: 0.37, att: 0.035, dec: 0.72 });
+  o.v.hiss(o.out, { t0: o.t, filter: 'lowpass', f: 530, sweepTo: 200, q: 0.6, g: 0.71, att: 0.1, dec: 0.81 });
+  o.v.tone(o.out, { t0: o.t, f0: 103, f1: 71, g: 0.093, att: 0.05, dec: 0.48 });
 }
 /** Impact: sub boom, crack, armour clang, debris rattle and a rumble tail; sound travels at 343 m/s. */
 function impactSound(rec, distance) {
   sounds.impacts++;
   const near = Number.isFinite(distance) ? distance : 60;
   const delay = Math.min(0.6, near / 343);
-  const o = audioOut([rec.x, rec.y + 1, rec.z], { far: true, life: 3.2, gain: 1.25, delay });
-  if (o) {
-    const { out, v, t } = o;
-    v.tone(out, { t0: t, type: 'sine', f0: 72, f1: 24, g: 0.95, att: 0.003, dec: 1.6 });
-    v.hiss(out, { t0: t, filter: 'lowpass', f: 3400, sweepTo: 240, q: 0.5, g: 0.75, att: 0.002, dec: 0.7 });
-    v.tone(out, { t0: t + 0.01, type: 'square', f0: 176, f1: 104, g: 0.09, att: 0.002, dec: 0.28 });
-    v.hiss(out, { t0: t + 0.01, filter: 'bandpass', f: 1250, q: 2.2, g: 0.16, att: 0.002, dec: 0.18 });
-    v.hiss(out, { t0: t + 0.14, filter: 'bandpass', f: 1900, q: 0.9, sweepTo: 700, g: 0.14, att: 0.04, dec: 1.2, rate: 1.4 });
-    v.hiss(out, { t0: t + 0.05, filter: 'lowpass', f: 190, q: 0.6, g: 0.5, att: 0.06, dec: 2.6 });
-  }
+  sink.audio?.titanLanding?.([rec.x, rec.y + 1, rec.z], 2.2, {
+    titanfall: true, delay, chassis: rec.item?.model?.chassis, surface: footstepSurfaceAt(sink.getBlock, rec),
+  });
   // Close in: a dry, low-passed thump in the chest.
   if (near < D.closeRange) {
-    const c = audioOut(null, { dry: true, life: 1.2, gain: 0.9 * (1 - near / D.closeRange), delay });
+    const c = audioOut(null, { dry: true, life: 1.2, gain: 0.65 * (1 - near / D.closeRange), delay });
     if (c) {
-      c.v.tone(c.out, { t0: c.t, type: 'sine', f0: 48, f1: 20, g: 1, att: 0.002, dec: 0.9 });
+      c.v.tone(c.out, { t0: c.t, type: 'sine', f0: 58, f1: 32, g: 0.55, att: 0.002, dec: 0.9 });
       c.v.hiss(c.out, { t0: c.t, filter: 'lowpass', f: 260, sweepTo: 90, q: 0.8, g: 0.6, att: 0.002, dec: 0.6 });
     }
   }
@@ -1099,13 +1093,14 @@ function impactSound(rec, distance) {
 function steamSound(rec, strength) {
   const o = audioOut([rec.x, rec.y + 3, rec.z], { far: false, life: 0.9, gain: 0.55 * strength });
   if (!o) return;
-  o.v.hiss(o.out, { t0: o.t, filter: 'highpass', f: 3200, sweepTo: 1800, q: 0.7, g: 0.3, att: 0.02, dec: 0.6 });
+  o.v.hiss(o.out, { t0: o.t, filter: 'bandpass', f: 3000, sweepTo: 1100, q: 0.78, g: 0.23, att: 0.02, dec: 0.6 });
   o.v.hiss(o.out, { t0: o.t, filter: 'bandpass', f: 5200, q: 1.5, g: 0.12, att: 0.01, dec: 0.4 });
 }
 
 // ---- lifecycle -----------------------------------------------------------------------------
 /** Drop every live drop (leave the match, capture reset); pooled rigs keep their materials. */
 export function clear() {
+  sounds.live.length = 0;
   for (const rec of [...drops.values()]) {
     if (rec.linger) sink.fx?.removeEmitter?.(rec.linger);
     release(rec);

@@ -504,7 +504,6 @@ export function missileWarning(row, { yaw = null, drives = false } = {}) {
     bearing: Number.isFinite(yaw) ? bearingTo(row, yaw, { x, z }) : null };
 }
 
-/** The vehicle panel: seats, hull HP and badges, weapons, countermeasure and lock state. */
 /**
  * Height above ground of an aircraft row: 0 while landed, else the distance to
  * the first solid voxel straight below (`raycast(origin, dir, max)` -> { t }),
@@ -535,7 +534,34 @@ export function flightInstruments(row, { raycast = null } = {}) {
     edge: !airborne ? null : row.autopilot === true ? 'autopilot' : finite(row.edgeSteer) > 0.5 ? 'edge' : null };
 }
 
-export function vehiclePanelModel(seated, { selfId, players = [], selfTeam = null, yaw = null, raycast = null } = {}) {
+const compassDegrees = yaw => ((-yaw * 180 / Math.PI) % 360 + 360) % 360;
+const travelGear = speed => speed > 0.3 ? 'D' : speed < -0.3 ? 'R' : 'N';
+
+/**
+ * Same heading and gear as the driver view. Track speeds and road speed are
+ * the server's. The driver's key/stick press only lights the control hint,
+ * so a blocked or sliding vehicle never gets a predicted speed or turn.
+ */
+function tankDrive(row, hullYaw, driveInput) {
+  const signed = finite(row.speed);
+  const gear = travelGear(signed);
+  const yaw = finite(hullYaw, finite(row.yaw, null));
+  const rules = vehicleDefs.vehicleDef(row).rules;
+  const differential = finite(row.leftTrackSpeed) - finite(row.rightTrackSpeed);
+  const throttle = finite(driveInput?.throttle);
+  return {
+    gear,
+    heading: Number.isFinite(yaw) ? Math.round(compassDegrees(yaw)) % 360 : null,
+    turn: Math.abs(differential) <= 0.1 ? 0 : Math.sign(differential),
+    fraction: clamp01(Math.abs(signed) / (signed < 0 ? rules.reverse : rules.speed)),
+    braking: finite(driveInput?.brake) > 0 || (gear !== 'N' && throttle * signed < 0),
+    throttle: Math.sign(throttle),
+  };
+}
+
+/** The vehicle panel: seats, hull HP and badges, movement, countermeasure and lock state. */
+export function vehiclePanelModel(seated, { selfId, players = [], selfTeam = null, yaw = null, raycast = null,
+  hullYaw = null, driveInput = null } = {}) {
   if (!seated?.row) return null;
   const { row, seat } = seated;
   const status = vehicleStatus(row);
@@ -549,6 +575,7 @@ export function vehiclePanelModel(seated, { selfId, players = [], selfTeam = nul
   return {
     type: row.type, name: VEHICLE_LABELS[row.type] || String(row.type || 'VEHICLE').toUpperCase(),
     seatId: seat.id, role: seat.role, drives,
+    drive: drives && row.type === 'tank' ? tankDrive(row, hullYaw, driveInput) : null,
     seats: seatStrip(row, selfId, players),
     hp, maxHp, fraction: maxHp ? clamp01(hp / maxHp) : null,
     hpText: maxHp ? `${Math.ceil(hp)} / ${Math.ceil(maxHp)}` : `${Math.ceil(hp)}`,
@@ -621,7 +648,7 @@ export function hullIndicatorModel(row, { viewYaw = null, hullYaw = null } = {})
   const view = Number.isFinite(viewYaw) ? viewYaw : turretYaw;
   const hull = wrap(yaw - view), speed = finite(row.speed);
   return { hull, turret: wrap(turretYaw - view), offset: Math.round(hull * 180 / Math.PI),
-    heading: Math.round(((-yaw * 180 / Math.PI) % 360 + 360) % 360) % 360,
+    heading: Math.round(compassDegrees(yaw)) % 360,
     travel: speed > 0.3 ? 1 : speed < -0.3 ? -1 : 0 };
 }
 
@@ -646,13 +673,13 @@ export function driverHudModel(row, seatId = 'driver', { hullYaw = null, players
   const status = vehicleStatus(row);
   const weapons = seatWeapons(row, seatId), selected = weapons.find(w => w.selected) || weapons[0] || null;
   const cm = COUNTERMEASURES[row.type] ?? null;
-  const headingDeg = ((-yaw * 180 / Math.PI) % 360 + 360) % 360;
+  const headingDeg = compassDegrees(yaw);
   // The main gun is the shell weapon in use (AP and HE share its breech), else the first one.
   const gun = selected?.kind === 'shell' ? selected : weapons.find(w => w.kind === 'shell') ?? null;
   const coax = weapons.find(w => w.kind === 'hitscan') ?? null;
   const lockState = Math.max(0, Math.min(3, row.lk | 0));
   return {
-    speedKmh: Math.round(Math.abs(speed) * 3.6), gear: speed > 0.3 ? 'D' : speed < -0.3 ? 'R' : 'N',
+    speedKmh: Math.round(Math.abs(speed) * 3.6), gear: travelGear(speed),
     headingDeg, heading: Math.round(headingDeg) % 360, turret, gunOffset: Math.round(turret * 180 / Math.PI),
     weapon: selected ? { label: selected.label, ready: selected.ready, reload: selected.reload, ammo: selected.ammo, count: weapons.length } : null,
     weapons: weapons.map(armament), gun: gun ? armament(gun) : null, coax: coax ? armament(coax) : null,

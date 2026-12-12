@@ -49,10 +49,10 @@ export const standardItem = (slot, weapon = null) => ({ id: 'standard', kind: sl
   preview: standardRender(slot, weapon) });
 
 /** Artwork that can never break the armory, whatever a preview renderer throws. */
-export function art(parent, item, size = 'thumb', className = '') {
+export function art(parent, item, size = 'thumb', className = '', options = {}) {
   const host = node('span', parent, '', `vb-armory-art vb-armory-art-${size}${className ? ` ${className}` : ''}`);
   host.setAttribute('aria-hidden', 'true');
-  try { cosmeticArtwork(host, item, '', { size }); }
+  try { cosmeticArtwork(host, item, '', { ...options, size }); }
   catch { node('span', host, (item?.name || 'Standard').slice(0, 2).toUpperCase(), 'vb-armory-art-fallback'); }
   return host;
 }
@@ -155,6 +155,14 @@ export class Inspector {
     const actions = node('div', root, '', 'vb-armory-actions');
     this.action = button(actions, '', 'vb-btn vb-armory-action', () => this.activate());
     this.action.id = 'armory-action';
+    this.track = button(actions, '', 'vb-btn vb-armory-track', () => this.host.trackReward?.(this.current?.id));
+    this.track.id = 'armory-track';
+    this.track.hidden = true;
+    this.parent = button(actions, 'VIEW PREREQUISITE  ›', 'vb-armory-prerequisite', () => {
+      const parent = treeNode(this.current?.id)?.parent;
+      if (parent) this.host.setTab('career', { item: parent });
+    });
+    this.parent.hidden = true;
     this.status = node('p', actions, '', 'vb-career-status');
     this.status.id = 'armory-status';
     this.status.setAttribute('role', 'status');
@@ -185,7 +193,7 @@ export class Inspector {
 
   /** Show a target now; `pin` makes it the one hover and focus fall back to;
    * `reveal` (a player's selection) opens the mobile bottom sheet. */
-  inspect(target, { pin = false, reveal = false } = {}) {
+  inspect(target, { pin = false, reveal = false, acknowledge = pin } = {}) {
     const resolved = this.resolve(target);
     clearTimeout(this.timer);
     if (!resolved) return;
@@ -193,9 +201,10 @@ export class Inspector {
       this.pinned = resolved;
       this.retireMessage(resolved);
     }
-    if (reveal && this.mobile) this.setSheet(true);
+    if (reveal && this.mobile && this.host?.tab !== 'career') this.setSheet(true);
     this.current = resolved;
     this.render();
+    if (acknowledge && resolved.id && this.profile?.owned?.includes(resolved.id)) this.host?.markSeen?.(resolved.id);
   }
 
   /** Hover and focus previews follow after 120 ms, without pinning. */
@@ -249,8 +258,6 @@ export class Inspector {
     this.renderStage(item, target);
     this.renderAuditions(item, state);
     this.showStatus();
-    // Only an owned reward can be seen; a locked one must still read NEW once it opens.
-    if (item && state.owned) this.host?.markSeen?.(item.id);
   }
 
   /** Header title and thumbnail; a standard weapon finish shows the weapon itself. */
@@ -285,6 +292,7 @@ export class Inspector {
   }
 
   renderRequirements(state) {
+    this.reqs.dataset.gate = state?.gate || '';
     this.reqs.replaceChildren();
     const show = state && !(state.owned && !state.locked);
     this.reqs.hidden = !show;
@@ -309,6 +317,11 @@ export class Inspector {
 
   renderAction(item, state, target) {
     const action = this.action;
+    const pending = item && !item.retired && (!state.owned || state.locked);
+    this.root.dataset.locked = String(!!pending);
+    this.track.hidden = !pending || !this.host?.trackReward;
+    this.parent.hidden = !pending || !state.blockedByParent;
+    this.syncTrack();
     for (const name of ['item', 'reset', 'weapon', 'part']) delete action.dataset[name];
     action.dataset.featuredItem = item?.id || 'standard';
     action.removeAttribute('aria-describedby');
@@ -340,6 +353,14 @@ export class Inspector {
     action.disabled = true;
   }
 
+  syncTrack() {
+    if (this.track.hidden) return;
+    const tracked = this.host.trackedId === this.current?.id;
+    this.track.textContent = tracked ? 'STOP TRACKING' : 'TRACK REWARD';
+    this.track.setAttribute('aria-pressed', String(tracked));
+    this.track.title = tracked ? 'Remove this goal from the main menu' : 'Show this goal in the main menu on this device';
+  }
+
   activate() {
     const action = this.action;
     if (action.disabled) return;
@@ -347,6 +368,7 @@ export class Inspector {
     else if (action.dataset.reset) this.host?.equip?.({ standard: true, slot: action.dataset.reset, weapon: action.dataset.weapon });
     else if (action.dataset.part) {
       const item = treeNode(this.current?.id);
+      if (item) this.host?.markSeen?.(item.id);
       this.host?.open?.({ tab: 'weapons', weapon: action.dataset.weapon, part: item?.slot, item: item?.id });
     }
   }
@@ -368,8 +390,12 @@ export class Inspector {
       spec = { weapon, loadout: { weaponSkins: equipped.weaponSkins || {} },
         attachments: { ...(equipped.weaponAttachments?.[weapon] || {}), [item.slot]: item.part }, label: `${item.name} on ${weaponName(weapon)}` };
     }
-    if (spec) spec.mastery = this.profile?.mastery || {};
-    if (spec?.weapon && (!item || item.kind === 'attachment')) this.showWeaponArt(spec.weapon);
+    if (spec) {
+      spec.mastery = this.profile?.mastery || {};
+      spec.showcase = this.host?.tab === 'career';
+      spec.showcasePart = item?.kind === 'attachment' ? item.slot : undefined;
+    }
+    if (spec?.weapon && (!item || (item.kind === 'attachment' && !spec.showcase))) this.showWeaponArt(spec.weapon);
     else this.showArt(item || standardItem(kind));
     if (!spec) { this.stageNote.textContent = ''; this.hideViewer(); return; }
     this.show3d(spec, version);
@@ -377,7 +403,7 @@ export class Inspector {
 
   showArt(item) {
     this.artHost.replaceChildren();
-    art(this.artHost, item, 'stage');
+    art(this.artHost, item, 'stage', '', { profile: this.profile, playerName: this.host?.playerName?.textContent });
     this.artHost.hidden = false;
   }
 
@@ -446,6 +472,9 @@ export class Inspector {
     this.reqs.replaceChildren();
     this.reqs.hidden = true;
     this.action.hidden = true;
+    this.track.hidden = true;
+    this.parent.hidden = true;
+    this.root.dataset.locked = 'false';
     this.auditions.replaceChildren();
     this.extra.replaceChildren();
     if (extra) this.extra.append(extra);

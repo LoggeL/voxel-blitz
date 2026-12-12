@@ -1,5 +1,6 @@
 import { WEAPON_IDS } from './combatmath.js';
-import { MASTERY_TIERS, MASTERY_BADGES, MASTERY_WEAPON_IDS, masteryTier, masteryScore, combatScore, masteryTierIndex } from './career-mastery.js';
+import { MASTERY_TIERS, MASTERY_BADGES, MASTERY_WEAPON_IDS, RETIRED_MASTERY_BADGES, ARSENAL_WEAPON_IDS,
+  masteryTier, masteryScore, combatScore, masteryTierIndex } from './career-mastery.js';
 
 export { MASTERY_TIERS, MASTERY_BADGES, MASTERY_WEAPON_IDS, BOT_MASTERY_DIVISOR, BOT_MASTERY_CAP_PER_MATCH, COMBAT_SCORE_BOT_DIVISOR,
   MASTERY_RULES_TEXT, masteryTier, masteryScore, combatScore, arsenalCount, masteryTierIndex } from './career-mastery.js';
@@ -27,15 +28,20 @@ const reticle = (id, shape, level, parent, color, name, detail) => node('present
 const titleCase = text => text.toLowerCase().replace(/(^|[^a-z])([a-z])/g, (_, lead, letter) => lead + letter.toUpperCase());
 
 /** Per-weapon mastery rewards, one per tier. Roots at level 1: the tier is the only real gate. */
-const masteryNodes = MASTERY_WEAPON_IDS.flatMap(weapon => {
-  const badge = MASTERY_BADGES[weapon], name = titleCase(badge);
+function masteryNodes(weapon) {
+  const badge = MASTERY_BADGES[weapon] ?? RETIRED_MASTERY_BADGES[weapon], name = titleCase(badge);
   return MASTERY_TIERS.map((tier, at) => at < 3
     ? node('mastery', { id: `mastery-${weapon}-${at + 1}`, kind: 'nameplate', weapon, level: 1, masteryTier: tier.id,
       badge: `${badge} ${tier.numeral}`, color: tier.color, collection: 'Mastery', name: `${name} ${tier.numeral} nameplate`,
       detail: `The ${name} ${titleCase(tier.name)} mastery badge beside your name on the scoreboard.` })
     : node('mastery', { id: `mastery-${weapon}-master`, kind: 'title', weapon, level: 1, masteryTier: tier.id,
       color: tier.color, collection: 'Mastery', name: `${name} Master`, detail: `A callsign for players who mastered the ${name}.` }));
-});
+}
+
+// Keep old nameplates and callsigns addressable for their owners and the
+// scoreboard. Only PROGRESSION_TREE participates in unlocks and next goals.
+export const RETIRED_MASTERY_REWARDS = Object.freeze(Object.keys(RETIRED_MASTERY_BADGES).flatMap(masteryNodes)
+  .map(item => Object.freeze({ ...item, retired: true, collection: 'Legacy' })));
 
 export const PROGRESSION_TREE = Object.freeze([
   // WEAPONS -- the spine is pure handling, opened by career level alone.
@@ -140,7 +146,7 @@ export const PROGRESSION_TREE = Object.freeze([
   nameplate('nameplate-zenith', 100, 'nameplate-centurion', 'ZENITH', '#fff1a8', 'pale gold', 'legendary'),
 
   // MASTERY -- per-weapon tier rewards, then arsenal rewards across all weapons.
-  ...masteryNodes,
+  ...MASTERY_WEAPON_IDS.flatMap(masteryNodes),
   node('mastery', { id: 'armorer', kind: 'title', level: 1, arsenal: Object.freeze({ tier: 'specialist', count: 5 }), color: '#c8d2dc',
     collection: 'Mastery', name: 'Armorer', detail: 'A callsign for reaching SPECIALIST with five weapons.' }),
   node('mastery', { id: 'nameplate-arsenal', kind: 'nameplate', level: 1, arsenal: Object.freeze({ tier: 'elite', count: 15 }), badge: 'ARSENAL',
@@ -169,14 +175,14 @@ export const resolveCatalogId = id => Object.hasOwn(CATALOG_ALIASES, id) ? CATAL
 
 /** The flat view every catalog consumer already expects. */
 export const CAREER_CATALOG = PROGRESSION_TREE;
-const ITEMS = new Map(PROGRESSION_TREE.map(item => [item.id, item]));
+const ITEMS = new Map([...PROGRESSION_TREE, ...RETIRED_MASTERY_REWARDS].map(item => [item.id, item]));
 const INDEX = new Map(PROGRESSION_TREE.map((item, at) => [item.id, at]));
 const CHILDREN = new Map();
 const TRACKS = new Map(PROGRESSION_BRANCHES.map(branch => [branch.id, branch.track]));
 const RETICLES = ['dot', 'chevron', 'halo', 'gap', 'bracket', 'diamond'];
 const REQUIRED = { theme: ['color'], nameplate: ['badge', 'color'], reticle: ['reticle'], sound: ['audio'], attachment: ['slot', 'part'], weaponSkin: ['weapon'] };
 const extraGates = item => ['masteryTier', 'combatScore', 'arsenal'].filter(key => item[key] !== undefined);
-if (ITEMS.size !== PROGRESSION_TREE.length) throw new Error('Progression node IDs must be unique');
+if (ITEMS.size !== PROGRESSION_TREE.length + RETIRED_MASTERY_REWARDS.length) throw new Error('Progression node IDs must be unique');
 PROGRESSION_TREE.forEach((item, at) => {
   if (!TRACKS.has(item.branch)) throw new Error(`Progression node ${item.id} names an unknown branch`);
   if (!Number.isInteger(item.level) || item.level < 1) throw new Error(`Progression node ${item.id} needs a career level`);
@@ -301,14 +307,14 @@ export function normalizeCosmeticLoadout(value) {
   return result;
 }
 
-const badgeName = weapon => titleCase(MASTERY_BADGES[weapon] || weapon);
+const badgeName = weapon => titleCase(MASTERY_BADGES[weapon] || RETIRED_MASTERY_BADGES[weapon] || weapon);
 const gateKind = item => item.masteryTier ? 'mastery' : item.combatScore ? 'combat' : item.arsenal ? 'arsenal' : 'level';
 
 /** Everything a gate reads, computed once. Reconcile reuses one context per pass. */
 function gateContext(profile) {
   const xp = finiteXp(profile?.xp);
-  const scores = Object.fromEntries(WEAPON_IDS.map(weapon => [weapon, masteryScore(profile?.mastery?.[weapon])]));
-  const arsenal = Object.fromEntries(MASTERY_TIERS.map(tier => [tier.id, MASTERY_WEAPON_IDS.filter(weapon => scores[weapon] >= tier.score).length]));
+  const scores = Object.fromEntries(ARSENAL_WEAPON_IDS.map(weapon => [weapon, masteryScore(profile?.mastery?.[weapon])]));
+  const arsenal = Object.fromEntries(MASTERY_TIERS.map(tier => [tier.id, ARSENAL_WEAPON_IDS.filter(weapon => scores[weapon] >= tier.score).length]));
   return { profile, xp, level: careerLevel(xp), owned: new Set(profile?.owned || []), scores, arsenal, combat: combatScore(profile) };
 }
 
@@ -329,11 +335,11 @@ function itemState(item, context) {
   // equip a mastery reward the profile has not actually earned.
   const parentOwned = item.parent === null || ownedIds.has(item.parent);
   const blockedByParent = !owned && !parentOwned;
-  const eligible = !blockedByParent && requirements.every(value => value.complete);
+  const eligible = (!item.retired || owned) && !blockedByParent && requirements.every(value => value.complete);
   const locked = !eligible;
   const equipped = item.kind === 'weaponSkin' ? profile?.equipped?.weaponSkins?.[item.weapon] === item.id
     : SLOT_IDS.includes(item.kind) ? profile?.equipped?.[item.kind] === item.id : false;
-  const status = owned && !locked ? (equipped ? 'equipped' : 'owned') : !owned && parentOwned ? 'next' : 'locked';
+  const status = owned && !locked ? (equipped ? 'equipped' : 'owned') : !item.retired && !owned && parentOwned ? 'next' : 'locked';
   return { owned, equipped, eligible, blockedByParent, locked,
     progress: Math.min(...requirements.map(value => Math.min(1, value.current / value.target))), requirements,
     status, gate: gateKind(item), xpToGo: Math.max(0, xpForLevel(item.level) - context.xp) };

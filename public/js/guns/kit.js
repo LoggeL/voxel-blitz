@@ -16,10 +16,9 @@ export const GLOW_ACCENT = {
   rifle: 0xffa03c, smg: 0x59e8ff, shotgun: 0xff7433, sniper: 0x7dfcff,
   minigun: 0xff9f32, lmg: 0xffb02e, revolver: 0xff6f45, longarc: 0x35e0ff, rocket: 0xff7a1c,
   lance: 0xc9a2ff, knife: 0xb8c4d4, flamethrower: 0xff7518, glaive: 0xff3fd0,
-  bubble: 0x9fe9ff, mgl: 0xa678ff, stinger: 0x9cff6b,
+  bubble: 0x9fe9ff, quarry: 0x5df4e0, stinger: 0x9cff6b,
   chargerifle: 0xff5a3c, archer: 0x4ee6ff, thunderbolt: 0x7aa8ff, kraber: 0xffc04a,
   doppler: 0xffa54a,
-  selvedge: 0xff985b,
 };
 
 // Materials are shared across every rig, while each MaterialCache instance represents one rig's
@@ -56,8 +55,8 @@ const SUPPORT_STYLES = Object.freeze({ glaive: 'handle', bubble: 'handle' });
 
 // Support glove x offsets: how far each fore-end's near face sits from the shared anchor.
 const SUPPORT_REACH = Object.freeze({
-  smg: -0.020, shotgun: -0.006, sniper: -0.020, lmg: -0.036, minigun: -0.044, selvedge: -0.018,
-  flamethrower: 0.012, rocket: -0.022, lance: -0.026, mgl: -0.046, stinger: -0.022, archer: 0.016,
+  smg: -0.020, shotgun: -0.006, sniper: -0.020, lmg: -0.036, minigun: -0.044,
+  flamethrower: 0.012, rocket: -0.022, lance: -0.026, stinger: -0.022, archer: 0.016,
   thunderbolt: 0.012, doppler: 0.004, kraber: -0.002,
 });
 
@@ -65,7 +64,7 @@ const SUPPORT_REACH = Object.freeze({
 // model's own fore-end and grip. A role without an entry takes its style's offset.
 const BLENDER_HAND_OFFSETS = Object.freeze({
   revolver: { grip: [-0.025, -0.045, 0.0] },
-  selvedge: { grip: [-0.010, -0.024, 0.005] },
+  quarry: { grip: [0.003, -0.088, 0.028] },
   knife: { grip: [-0.012, -0.100, 0.050] },
 });
 // Per-weapon glove scale: the one-handed pick reads as a big fist on a small item.

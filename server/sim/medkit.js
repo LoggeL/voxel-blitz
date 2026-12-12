@@ -1,4 +1,5 @@
 import { MEDKIT_RULES, medkitMovement, medkitCombat, medkitRemaining } from '../../shared/medkit.js';
+import { cancelCharge } from './charge.js';
 
 /** The player's kit rule (the engine sets it from the mode; see medkitRulesFor). */
 export function medkitRulesOf(player) {
@@ -40,8 +41,7 @@ export function updateMedkit(player, dt, allowed) {
     kit.elapsed = 0;
     player.ads = false;
     player.adsT = 0;
-    player.charging = false;
-    player.chargeT = player.charge = 0;
+    cancelCharge(player);
     return;
   }
   if (!kit.active) return;

@@ -135,7 +135,7 @@ function teamEngine(map = 'harbor') {
       eq(manager._stateFor(room).members.length, 16, `${map}: capacity 16 with bots`);
       ok(await manager.join(guest, 'Guest', room.code), `${map}: current client joins`);
       eq(await manager.join(stale, 'Stale', room.code), false, `${map}: stale titanfall client refused`);
-      ok(manager.titanfall(host, { type: 'loadout', value: packTitanLoadout({ primary: 'smg', at: 'mgl', tactical: 'stim', titan: 'titan_ronin' }) }),
+      ok(manager.titanfall(host, { type: 'loadout', value: packTitanLoadout({ primary: 'smg', at: 'thunderbolt', tactical: 'stim', titan: 'titan_ronin' }) }),
         `${map}: loadout intent before the match`);
       manager.ready(host, true); manager.ready(guest, true);
       ok(manager.start(host), `${map}: started`);
@@ -148,12 +148,14 @@ function teamEngine(map = 'harbor') {
         ok(e.state === 'dead' && tf?.deploy && tf.staged && !tf.deployQueued, `${map}: ${member.id} held for DEPLOY at match start`);
       }
       ok([...engine.entities.values()].filter(e => e.bot).every(e => e.state === 'alive'), `${map}: bots spawn without deploy`);
-      ok(manager.titanfall(host, { type: 'deploy', value: packTitanLoadout({ primary: 'smg', at: 'mgl', tactical: 'stim', titan: 'titan_ronin' }) }), `${map}: host deploys`);
-      ok(manager.titanfall(guest, { type: 'deploy', value: TITAN_LOADOUT_DEFAULT_PACKED }), `${map}: guest deploys`);
+      ok(manager.titanfall(host, { type: 'deploy', value: packTitanLoadout({ primary: 'smg', at: 'thunderbolt', tactical: 'stim', titan: 'titan_ronin' }) }), `${map}: host deploys`);
+      // An older client can still send the retired fourth AT slot.
+      const restored = packTitanLoadout({ primary: 'lmg', tactical: 'cloak', titan: 'titan_northstar' });
+      ok(manager.titanfall(guest, { type: 'deploy', value: restored | (3 << 4) }), `${map}: guest deploys`);
       engine.step(TICK_MS);
       const hostEntity = engine.entities.get(host.id);
       ok(hostEntity.state === 'alive' && engine.entities.get(guest.id).state === 'alive', `${map}: both humans spawned after DEPLOY`);
-      ok(hostEntity.owned.includes('smg') && hostEntity.owned.includes('mgl') && hostEntity.pilotTac?.kind === 'stim',
+      ok(hostEntity.owned.includes('smg') && hostEntity.owned.includes('thunderbolt') && hostEntity.pilotTac?.kind === 'stim',
         `${map}: the first life runs the deployed pick (${hostEntity.owned}, ${hostEntity.pilotTac?.kind})`);
       eq(engine.mode.mode, 'titanfall', `${map}: mode`);
       eq(engine.vehicles.combatProfile, 'titanfall', `${map}: titanfall vehicle profile`);
@@ -161,6 +163,9 @@ function teamEngine(map = 'harbor') {
       eq(engine.vehicles.vehicles.size, 0, `${map}: no pre-placed vehicles`);
       eq(engine.mode.policy.viewFor, undefined, `${map}: no per-recipient tick view`);
       const policy = engine.mode.policy;
+      const guestEntity = engine.entities.get(guest.id);
+      eq(policy._state(guestEntity).loadout, restored, `${map}: stale AT slot normalizes before broadcast without losing other picks`);
+      eq(guestEntity.owned, ['lmg', 'revolver', 'chargerifle', 'knife'], `${map}: stale AT does not grant another mode's weapon`);
       if (map === 'frontier') {
         const { minX, maxX, minZ, maxZ } = PLAY_AREA_RULES.frontier;
         ok(policy.playArea.frontier && policy.playArea.spawns.alpha.length === 16 && policy.playArea.spawns.bravo.length === 16, 'frontier play-area spawns');

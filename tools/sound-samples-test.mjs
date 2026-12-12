@@ -104,6 +104,49 @@ try {
   assert.equal(throwPanner.positionX.value, 10);
   assert.equal(throwPanner.positionY.value, 2);
   assert.equal(throwPanner.positionZ.value, 5);
+  // A full hold with no captured material still fires air. The owner and
+  // observers use the same material and only differ in spatial routing.
+  const air = sampledCue(() => sfx.fire('quarry', { charge: 1, block: 0 }), 'weapons.quarry.fire');
+  assert.equal(routedTo(air, 'panner'), null);
+  const loaded = sampledCue(() => sfx.fire('quarry', { block: STONE, pos: [1, 0, -2] }), 'weapons.quarry.fire.2');
+  assert.equal(routedTo(loaded, 'panner')?.positionX.value, 1);
+  for (const [block, family] of [[STONE, 'stone'], [PLANK, 'wood'], [SAND, 'earth'], [METAL, 'metal'], [GLASS, 'glass']]) {
+    const key = `weapons.quarry.fracture.${family}`;
+    const mark = ctx.nodes.length;
+    sfx.quarryGrab(block, [3, 0, -4]);
+    const grab = ctx.nodes.slice(mark).filter(node => node.buffer?.url);
+    assert.deepEqual(grab.map(node => node.buffer.url),
+      [BUILTIN_SAMPLE_MANIFEST['weapons.quarry.grab'], BUILTIN_SAMPLE_MANIFEST[key]]);
+    assert.equal(routedTo(grab[0], 'panner'), routedTo(grab[1], 'panner'));
+    const impact = sampledCue(() => sfx.quarryImpact(block, [4, 0, -4]), key);
+    assert.equal(routedTo(impact, 'panner')?.positionX.value, 4);
+    assert.ok(impact.playbackRate.value < grab[1].playbackRate.value, 'fracture has more weight at impact');
+  }
+  for (const step of [1, 2, 3]) {
+    sampledCue(() => sfx.reloadClick(step, 'quarry'), `weapons.quarry.reload.${step}`);
+  }
+  const rotor = sampledCue(() => sfx.weaponCharge(.3, true, 'quarry'), 'weapons.quarry.loop');
+  assert.equal(rotor.loop, true);
+  assert.equal(routedTo(rotor, 'panner'), null, 'the rotor sits in the local hands');
+  const rotorNodes = ctx.nodes.length;
+  ctx.currentTime += .05;
+  sfx.weaponCharge(1, true, 'quarry', METAL);
+  assert.equal(ctx.nodes.length, rotorNodes, 'the transition to loaded uses the running bearing');
+  sfx.weaponCharge(0, false);
+  assert.ok(rotor.stoppedAt <= ctx.currentTime + .025, 'the motor brakes on release');
+  ctx.currentTime += .01;
+  sfx.weaponCharge(.1, true, 'quarry');
+  assert.ok(ctx.nodes.length === rotorNodes && rotor.stoppedAt > ctx.currentTime + .1,
+    'a quick re-press extends the live rotor instead of stacking another one');
+  ctx.state = 'suspended';
+  assert.equal(sfx.weaponCharge(.5, true, 'quarry'), false);
+  assert.ok(rotor.stoppedAt <= ctx.currentTime + .025, 'a suspended engine never queues or sustains a stale motor');
+  ctx.state = 'running';
+  ctx.currentTime += .25;
+  sfx.weaponCharge(0, false);
+  sfx.weaponCharge(.1, true, 'quarry');
+  assert.ok(rotor.disconnected, 'a later charge cannot restart an expired sample');
+  sfx.weaponCharge(0, false);
   const knife = sampledCue(() => sfx.fire('knife'), 'weapons.knife.fire');
   assert.equal(knife.playbackRate.value, fireSampleProfile('knife').rate);
   // Mining plays the block's own dig take: quiet and low while mining, full on the break.
@@ -129,11 +172,11 @@ try {
   assert.equal(minigun.playbackRate.value, MINIGUN_REPORT.rate);
   assert.equal(minigun.connections[0].gain.value, MINIGUN_REPORT.gain);
   assert.deepEqual(minigun.connections[0].connections[0].gain.events.at(-1),
-    ['ramp', 0, MINIGUN_REPORT.lifetime], 'rotary output expires audibly before a pool cleanup timer runs');
+    ['ramp', 0, minigun.startedAt + MINIGUN_REPORT.lifetime], 'rotary output expires audibly before a pool cleanup timer runs');
   assert.deepEqual(fireSampleProfile('minigun'), { gain: MINIGUN_REPORT.gain, rate: MINIGUN_REPORT.rate },
     'offline audit uses the same rotary report profile as live fire');
   for (let shot = 1; shot < 80; shot++) {
-    ctx.currentTime = shot / 20;
+    ctx.currentTime = minigun.startedAt + shot / 20;
     const choice = minigunReportChoice(shot);
     const report = sampledCue(() => sfx.fire('minigun'), choice.slot);
     assert.equal(report.playbackRate.value, choice.rate);

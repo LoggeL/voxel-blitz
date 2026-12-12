@@ -10,9 +10,8 @@ import { KILLCAM } from '../../../shared/killcam-rules.js';
 import { KillcamTerrain } from './killcam-terrain.js';
 import { AvatarRoster } from '../avatar/avatar-roster.js';
 import { TracerFX } from '../weapons/ballistics.js';
-import { SelvedgeFX } from '../weapons/selvedge-fx.js';
 import { ProjectileFX } from '../weapons/projectiles.js';
-import { ImpactFX, blockSoundFor } from '../weapons/impacts.js';
+import { ImpactFX, bulletSurfaceFor } from '../weapons/impacts.js';
 import { ViewmodelRig } from '../guns/viewmodel.js';
 import { EYE_HEIGHT, WEAPON_IDS, isScopedWeapon } from '../../../shared/combatmath.js';
 import { stanceEye } from '../../../shared/player-stance.js';
@@ -67,18 +66,21 @@ export function replaySubject(clip, sample) {
 }
 
 /** Replay the shooter's report and release using the weapon's recorded presentation. */
-export function playKillcamShot(event, { audio = null, tracers = null, stitchFx = null, roster = null, rig = null, killer = null } = {}) {
+export function playKillcamShot(event, { audio = null, tracers = null, rig = null, killer = null } = {}) {
   if (event.w === 'shell') {
     audio?.vehicleCannon?.(event.o, { weapon: event.vehicleWeapon });
     return 'cannon';
   }
-  if (event.w === 'selvedge') {
-    const muzzle = event.id === killer && rig?.root?.visible
-      ? rig.getMuzzleWorldPos() : roster?.muzzleWorldPos?.(event.id);
-    stitchFx?.shot(event, muzzle ?? undefined);
-  } else tracers?.shoot(event);
-  if (event.id === killer) rig?.fire();
-  audio?.fire(event.w, { pos: event.o, rounds: event.paths?.length });
+  if (event.w !== 'quarry') tracers?.shoot(event);
+  if (event.id === killer) {
+    // The release frame no longer holds the block. Feed the recorded catch
+    // back to the recoil spring before it chooses light or heavy motion.
+    if (event.w === 'quarry' && event.block) rig?.setQuarry?.({ block: event.block });
+    rig?.fire();
+  }
+  audio?.fire(event.w, event.w === 'quarry'
+    ? { pos: event.o, block: event.block, charge: event.charge }
+    : { pos: event.o, rounds: event.paths?.length, ...(Number.isFinite(event.charge) ? { charge: event.charge } : {}) });
   return 'fire';
 }
 
@@ -194,25 +196,13 @@ export class Killcam {
     this.onActivate?.();
     this.worldview?.setReplayTerrain(clip.terrain);
     this.previousTime = clip.start - 1;
-    let visibleStitches = clip.frames[0].stitchesBefore;
     if (this.replayStart > clip.start) {
-      // Skipped lead-in: its block edits and active stitches still happened.
+      // Apply block edits from the skipped lead-in before playing.
       const skipped = sampleKillcam(clip, this.replayStart, this.previousTime);
       clip.terrain?.apply(skipped.terrain);
       this.worldview?.updateReplayTerrain(skipped.terrain);
       this.previousTime = skipped.time;
-      visibleStitches = clip.frames.findLast(frame => frame.time <= skipped.time).stitchesAfter;
     }
-    // Reconstruct the opening frame silently, including pins older than the clip.
-    let stitchTime = null;
-    for (const { time, event } of visibleStitches) {
-      if (time + event.ms <= this.replayStart) continue;
-      if (stitchTime != null) this.stitchFx.update((time - stitchTime) / 1000);
-      this._stitches().stitch(event);
-      stitchTime = time;
-    }
-    if (stitchTime != null) this.stitchFx.update((this.replayStart - stitchTime) / 1000);
-    this.stitchTime = this.replayStart;
     this.sample = null;
     this.active = true;
     this.group.visible = true;
@@ -228,7 +218,7 @@ export class Killcam {
       this.presentation = this.presentationFactory?.({ parent: this.actors, getBlock: this.getBlock,
         viewerTeam: () => this.sample?.players?.get(clip.killer)?.team ?? null }) ?? null;
     } catch (error) { this.presentation = null; console.warn('[vb] killcam presentation', error); }
-    this.roster = new AvatarRoster({ scene: this.actors, getBlock: this.getBlock, getMyId: () => ownId, presentation: this.presentation });
+    this.roster = new AvatarRoster({ scene: this.actors, mapId: this.mapId, getBlock: this.getBlock, getMyId: () => ownId, presentation: this.presentation });
     if (!this.vehicles && this.createVehicleView && clip.frames.some(frame => frame.vehicles?.length)) {
       try {
         this.vehicles = this.createVehicleView({ getBlock: this.getBlock });
@@ -242,16 +232,20 @@ export class Killcam {
     const rim = this.worldview?.rim ?? null;
     this.tracers = new TracerFX(this.group, rim ? withShapes(rim.wrap(this.getBlock), this.getBlock) : this.getBlock, () => {});
     // Replayed discs steer home toward their owner's sampled position (the killer's too).
-    this.projectiles = new ProjectileFX(this.group, this.getBlock, { camera: this.camera,
+    this.impacts = new ImpactFX(this.group, this.camera, this.getBlock, this.mapId, rim);
+    this.projectiles = new ProjectileFX(this.group, this.getBlock, { camera: this.camera, mapId: this.mapId,
+      impacts: this.impacts, atlas: this.worldview?.atlas,
+      getMuzzle: (id, own, out) => own && this.rig?.root?.visible
+        ? this.rig.getMuzzleWorldPos(out) : this.roster?.muzzleWorldPos(id, out),
       getEntityPosition: (id) => {
         const player = this.sample?.players?.get(String(id));
         return player ? { x: player.x, y: player.y, z: player.z } : this.roster?.positionOf(id) || null;
       } });
-    this.impacts = new ImpactFX(this.group, this.camera, this.getBlock, this.mapId, rim);
     // Recorded collapses: the replay terrain and the events advance together, so no proxies.
     const chunkStore = this.worldview?.chunkStore;
     if (chunkStore && this.worldview.dimensions) {
       this.particles = new ParticleField({ scene: this.group, capacity: REPLAY_PARTICLES });
+      this.impacts.setBreakField(this.particles, this.structureTier);
       this.structure = new StructureFx({ parent: this.group, mesher: chunkStore, getBlock: this.getBlock,
         dimensions: this.worldview.dimensions, fx: this.particles, chips: this.impacts, audio: this.audio,
         tier: this.structureTier, masking: false });
@@ -317,13 +311,20 @@ export class Killcam {
     this.rig.setCosmetics(target.cosmetics);
     const weapon = WEAPON_IDS[target.weapon] || 'rifle';
     if (weapon !== this.weapon) { this.rig.setWeapon(weapon); this.weapon = weapon; }
+    if (weapon === 'quarry') {
+      // Enter a clipped hold at its recorded age. Do not repeat the intake
+      // or its sound when the extraction predates the replay's start.
+      const heldSeconds = target.quarryHeldAt < this.replayStart
+        ? (sample.time - target.quarryHeldAt) / 1000 : undefined;
+      this.rig.setQuarry({ mag: target.mag?.[target.weapon], block: target.quarryBlock ?? 0,
+        charge: target.charge ?? 0, heldSeconds });
+    }
     this.rig.ads(ads);
-    this.rig.update(dt, { speed: target.moveSpeed, crouch: target.crouch, proneT: target.proneT,
+    this.rig.update(dt, { mapId: this.mapId, speed: target.moveSpeed, crouch: target.crouch, proneT: target.proneT,
       grounded: target.grounded, shotYaw: target.yaw, shotPitch: target.pitch,
       viewRoll: this.camera.rotation.z });
     this.rig.root.visible = !this.scopeActive;
-    this.audio?.setListener({ pos: [target.x, this.camera.position.y, target.z],
-      fwd: [-Math.sin(target.yaw) * Math.cos(target.pitch), Math.sin(target.pitch), -Math.cos(target.yaw) * Math.cos(target.pitch)] });
+    this.audio?.setListener({ pos: this.camera.position.toArray(), quaternion: this.camera.quaternion });
     this.presentation?.frame?.(target, this.camera);
     this._playEvents(dt, sample, duration, elapsed);
     return true;
@@ -344,9 +345,7 @@ export class Killcam {
     this.scopeActive = false;
     this.scope.classList.toggle('active', false);
     if (this.rig) this.rig.root.visible = false;
-    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
-    const pos = this.camera.position;
-    this.audio?.setListener({ pos: [pos.x, pos.y, pos.z], fwd: [fwd.x, fwd.y, fwd.z] });
+    this.audio?.setListener({ pos: this.camera.position.toArray(), quaternion: this.camera.quaternion });
     this.presentation?.frame?.(null, this.camera);
     this._playEvents(dt, sample, this.clip.end - this.replayStart, elapsed);
     return true;
@@ -359,33 +358,27 @@ export class Killcam {
     this.vehicles?.setLocalView(null);
   }
 
-  _stitches() {
-    return this.stitchFx ??= new SelvedgeFX(this.group, pos => {
-      if (this.active) this.audio?.stitch?.('hem', pos);
-    });
-  }
-
   _playFrameEvents(events) {
     for (const event of events) {
       if (event.kind === 'shoot') {
-        playKillcamShot(event, { audio: this.audio, tracers: this.tracers, rig: this.rig, killer: this.clip.killer,
-          stitchFx: event.w === 'selvedge' ? this._stitches() : null, roster: this.roster });
-      } else if (event.kind === 'stitch') {
-        this._stitches().stitch(event);
-        if (!event.restore && !event.silent && (event.phase === 'pin' || event.phase === 'sew')) {
-          this.audio?.stitch?.(event.phase, event.a);
-        }
+        playKillcamShot(event, { audio: this.audio, tracers: this.tracers, rig: this.rig, killer: this.clip.killer });
+      } else if (event.kind === 'quarryGrab') {
+        this.projectiles.quarryGrab(event, { fromSelf: event.id === this.clip.killer });
+        this.audio?.quarryGrab?.(event.block, event.o);
       } else if (event.kind === 'bullet') this.tracers.settleRound?.(event);
-      else if (event.kind === 'projectileLaunch') this.projectiles.launch(event);
+      else if (event.kind === 'projectileLaunch') this.projectiles.launch(event,
+        { fromSelf: event.type === 'quarry' && event.id === this.clip.killer });
       else if (event.kind === 'projectileUpdate') this.projectiles.updateAuthority(event);
       else if (event.kind === 'projectileStick') this.projectiles.stick(event);
       else if (event.kind === 'projectileExplode') {
         this.projectiles.explode(event);
-        if (!(event.burst && event.type === 'seed' && !event.tf)) this.audio?.explosion?.([event.x, event.y, event.z], event.type);
+        const at = [event.x, event.y, event.z];
+        if (event.type === 'quarry') {
+          if (!event.expired) this.audio?.quarryImpact?.(event.block, at);
+        } else this.audio?.explosion?.(at, event.type);
       } else if (event.kind === 'hit') {
-        if (event.w === 'selvedge') this._stitches().tag([event.vx, event.vy, event.vz]);
         // The replay looks through the killer's eye: wounds they took would sit on the lens.
-        else if (event.victim !== this.clip.killer) this.impacts.impact(event);
+        if (event.victim !== this.clip.killer) this.impacts.impact(event);
         this.roster.hit(event.victim, event);
         if (event.w === 'knife') {
           // IRON PICK: the same attack cue per kind and crit/backstab stars as live play.
@@ -404,36 +397,30 @@ export class Killcam {
         this.impacts.mine(event);
         this.audio?.mine?.(event.from, event.progress >= 1, [event.x + 0.5, event.y + 0.5, event.z + 0.5]);
         if (event.progress >= 1) this._minedBreak = `${event.x},${event.y},${event.z}`;
-      } else if (event.kind === 'block' && event.v === 0 && event.from) {
+      } else if (event.kind === 'block' && event.v === 0 && event.from && !event.quarry) {
         // A pick break already threw its chip shower and break sound.
         const cell = `${event.x},${event.y},${event.z}`;
         if (this._minedBreak === cell) this._minedBreak = null;
         else {
           this.impacts.explodeBlock(event.x, event.y, event.z, event.from);
-          this.audio?.impact?.(blockSoundFor(event.from), 0.8, [event.x, event.y, event.z]);
+          this.audio?.impact?.(bulletSurfaceFor(event.from), 0.8, [event.x, event.y, event.z]);
         }
       }
     }
   }
 
-  _advanceStitches(time) {
-    this.stitchFx?.update(Math.max(0, time - this.stitchTime) / 1000);
-    this.stitchTime = time;
-  }
-
   /** Replayed events, hit marker, effects, bodies and the banner of one replay frame. */
   _playEvents(dt, sample, duration, elapsed) {
-    // A slow display may cross several server frames at once. The travelling
-    // stitch reaches each recorded contact at its replay timestamp.
+    for (const c of sample.terrain || []) {
+      if (c.shapeBefore || c.shape) this.impacts.breaks.cellChanged(c.x, c.y, c.z, c.before, c.shapeBefore, c.v, c.shape);
+    }
+    // Each collapse needs the shape immediately before its own recorded
+    // frame, including the opening frame already in the terrain copy.
     for (const frame of sample.eventFrames) {
-      this._advanceStitches(frame.time);
       this._playFrameEvents(frame.events);
+      this.structure?.receive(frame);
     }
-    this._advanceStitches(this.replayStart + elapsed);
-    if (this.structure) {
-      this.structure.receive(sample);
-      this.structure.update(dt, sample.time);
-    }
+    this.structure?.update(dt, sample.time);
     const mark = sample.hitmark;
     this.hitmarker.dataset.kind = mark?.kind || '';
     this.hitmarker.classList.toggle('vb-show', !!mark);
@@ -470,8 +457,6 @@ export class Killcam {
     document.body.classList.remove('is-replaying');
     this.roster?.dispose(); this.tracers?.dispose(); this.projectiles?.dispose(); this.rig?.dispose(); this.impacts?.dispose();
     this.structure?.dispose(); this.particles?.dispose();
-    this.stitchFx?.dispose();
-    this.stitchFx = null;
     this.roster = this.tracers = this.projectiles = this.rig = this.impacts = this.structure = this.particles = null;
     this.hitmarker.classList.remove('vb-show', 'vb-kill', 'vb-hs');
     this.hitmarker.dataset.kind = '';

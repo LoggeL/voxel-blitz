@@ -3,7 +3,7 @@ import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { loadRivetDetail } from './rivet-detail.js';
 import { loadingScreen } from '../ui/loading-screen.js';
 
-const ASSET_IDS = Object.freeze(['rivet', 'kestrel', 'peregrine', 'bison', 'fang', 'halo', 'hydra', 'ifrit', 'mastiff', 'pike', 'torch', 'wasp', 'skua', 'thunderbolt', 'doppler', 'doppler-world', 'selvedge', 'selvedge-world', 'kraber', 'kraber-world', 'chargerifle', 'chargerifle-world', 'archer', 'archer-world', 'hands', 'grenades']);
+const ASSET_IDS = Object.freeze(['rivet', 'kestrel', 'peregrine', 'bison', 'fang', 'halo', 'hydra', 'ifrit', 'mastiff', 'pike', 'torch', 'wasp', 'skua', 'thunderbolt', 'doppler', 'doppler-world', 'quarry', 'quarry-world', 'kraber', 'kraber-world', 'chargerifle', 'chargerifle-world', 'archer', 'archer-world', 'hands', 'grenades']);
 // Procedural models use Three's UV origin. The tintable mirror shares the
 // exported goggle's glTF UVs, which run top to bottom. `ext` is the delivered
 // file (tools/optimize-assets.mjs); the `.jpg` texture key is only a name.
@@ -18,7 +18,7 @@ const STANDALONE_MAPS = [
 const templates = new Map();
 const textures = new Map();
 const contracts = new Map();
-// Every map slot a baked-atlas asset (DOPPLER) ships besides the base colour.
+// Every map slot a baked-atlas asset ships besides the base colour.
 const DATA_MAPS = Object.freeze(['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']);
 let loading;
 
@@ -61,17 +61,24 @@ export function loadBlenderAssets() {
     const modelLoads = Promise.allSettled(ASSET_IDS.map(async id => {
       const gltf = await loader.loadAsync(new URL(`../../assets/blender/${id}.gltf`, import.meta.url).href);
       if (id === 'rivet') await loadRivetDetail(gltf);
+      const atlasId = id.replace(/-world$/, '');
       gltf.scene.traverse(object => {
         if (object.geometry) object.geometry.userData.pageOwned = true;
         for (const material of [].concat(object.material || [])) {
           if (material.userData.glass) material.depthWrite = false;
-          // Baked maps are page-owned like the base colour: a disposed rig must not
-          // release a texture every other instance of the template still samples.
+          // Both levels of detail reference the same atlas. GLTFLoader makes
+          // distinct Texture wrappers per file even when it reuses an image.
+          // Keep the normal and packed ORM textures shared on the GPU too.
           for (const slot of DATA_MAPS) {
             const data = material[slot];
             if (!data) continue;
             data.userData.pageOwned = true;
             data.anisotropy = 4;
+            if (material.userData.bakedAtlas && data.name) {
+              const key = `atlas:${atlasId}:${data.name}:${data.channel}:${data.colorSpace}`;
+              if (textures.has(key)) material[slot] = textures.get(key);
+              else textures.set(key, data);
+            }
           }
           const map = material.map;
           if (!map) continue;

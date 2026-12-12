@@ -150,14 +150,14 @@ function runDirectContracts() {
   ok(stateEvents[0]?.kind === 'die' && stateEvents[1]?.kind === 'respawn',
     'embedded die and respawn events are dispatchable by kind');
 
-  // The first fifteen wire slots and slots 20/21 are free picks.
+  // The first fifteen wire slots and slot 20 are free picks.
   // The Conquest STINGER and four Titanfall pilot weapons occupy slots 15 through 19.
-  const expectedWeaponIds = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'revolver', 'longarc', 'rocket', 'lance', 'knife', 'minigun', 'flamethrower', 'glaive', 'bubble', 'mgl', 'stinger',
-    'chargerifle', 'archer', 'thunderbolt', 'kraber', 'doppler', 'selvedge'];
-  const expectedWeights = [3.4, 2.3, 3.6, 5.2, 8.4, 1.4, 4.1, 9.6, 3.8, 0.9, 11.8, 5.8, 3.1, 2.6, 6.4, 10.4, 4.4, 7.2, 6.8, 7.6, 4.3, 3.4];
+  const expectedWeaponIds = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'revolver', 'longarc', 'rocket', 'lance', 'knife', 'minigun', 'flamethrower', 'glaive', 'bubble', 'quarry', 'stinger',
+    'chargerifle', 'archer', 'thunderbolt', 'kraber', 'doppler'];
+  const expectedWeights = [3.4, 2.3, 3.6, 5.2, 8.4, 1.4, 4.1, 9.6, 3.8, 0.9, 11.8, 5.8, 3.1, 2.6, 6.4, 10.4, 4.4, 7.2, 6.8, 7.6, 4.3];
   ok(JSON.stringify(WEAPON_IDS) === JSON.stringify(expectedWeaponIds)
     && JSON.stringify(FREE_WEAPON_IDS) === JSON.stringify(expectedWeaponIds.filter(id => !['stinger', 'chargerifle', 'archer', 'thunderbolt', 'kraber'].includes(id))),
-    'weapon roster exposes the exact seventeen free slots plus the kit-only STINGER and Titanfall AT ids');
+    'weapon roster exposes the exact sixteen free slots plus the kit-only STINGER and Titanfall AT ids');
   const definitionsComplete = WEAPON_IDS.every((id, slot) => {
     const def = WEAPONS[id];
     return def?.id === id && typeof def.name === 'string' && def.name.length > 0
@@ -183,15 +183,15 @@ function runDirectContracts() {
       && Number.isFinite(def.recoil?.resetMs) && def.recoil.resetMs > 0
       && def.recoil.resetMs > 60000 / def.rpm
       && Number.isFinite(def.recoil?.adsMult) && def.recoil.adsMult > 0 && def.recoil.adsMult <= 1
-      && (def.mode === 'melee' || def.id === 'longarc' || def.id === 'lance' || def.id === 'glaive' || def.id === 'bubble' || def.projectile === 'seed' || def.id === 'stinger'
-        || def.id === 'chargerifle' || def.id === 'archer' || def.id === 'thunderbolt' || !!def.stitch
+      && (def.mode === 'melee' || def.id === 'longarc' || def.id === 'lance' || def.id === 'glaive' || def.id === 'bubble' || def.projectile === 'quarry' || def.id === 'stinger'
+        || def.id === 'chargerifle' || def.id === 'archer' || def.id === 'thunderbolt'
         ? def.tracer === null
         : (typeof def.tracer?.color === 'string' && Number.isFinite(def.tracer?.width)
           && Number.isFinite(def.tracer?.len)))
       && typeof def.sfx === 'string'
       && def.weightKg === expectedWeights[slot];
   });
-  ok(definitionsComplete, 'all twenty-two weapon definitions carry the complete shared contract');
+  ok(definitionsComplete, 'all twenty-one weapon definitions carry the complete shared contract');
   const recoilSignatures = WEAPON_IDS.map((id) => WEAPONS[id].recoil.yawPattern.join(','));
   const rifleKick0 = computeRecoilKickDeg(WEAPONS.rifle, 0, 0, 0.5);
   const rifleKick5 = computeRecoilKickDeg(WEAPONS.rifle, 5, 0, 0.5);
@@ -856,7 +856,7 @@ function runDirectContracts() {
   slotter.deployT = 0;
   slotEngine.applyInput('slots', { ...tapInput, seq: 3, weapon: -999 });
   slotEngine.step(TICK_MS);
-  ok(gadgetSlot === 0 && highSlot === WEAPON_IDS.length - 1 && WEAPON_IDS[highSlot] === 'selvedge' && slotter.weapon === 0,
+  ok(gadgetSlot === 0 && highSlot === WEAPON_IDS.length - 1 && WEAPON_IDS[highSlot] === 'doppler' && slotter.weapon === 0,
     'authoritative slot selection clamps dynamically across the roster and refuses kit-only gadgets');
 
   const botEngine = new GameEngine();

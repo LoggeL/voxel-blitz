@@ -1,4 +1,5 @@
 import { WEAPON_IDS } from '../../shared/combatmath.js';
+import { GLASS, STONE, METAL } from '../../shared/world/blocks.js';
 
 export async function runAudioContracts(ok, installGlobals) {
   // Audio: install the recording context before module evaluation so every
@@ -273,10 +274,15 @@ export async function runAudioContracts(ok, installGlobals) {
       'per-frame vehicle drone refreshes are skipped while suspended, not queued ahead of real cues');
       const master = audio.nodes.find((node) => node.kind === 'gain');
       const limiter = master?.connections[0];
+      const headroom = limiter?.connections[0];
+      const safety = headroom?.connections[0];
       ok(master?.gain.value === 1
         && limiter?.kind === 'compressor'
-        && limiter.connections.includes(audio.destination),
-      'all audio routes through a clamped master gain and terminal limiter');
+        && headroom?.kind === 'gain' && headroom.gain.value === 0.5
+        && safety?.kind === 'waveshaper' && safety.connections.includes(audio.destination)
+        && safety === sfx.objectiveAudio().engine.masterOutput
+        && !limiter.connections.includes(audio.destination),
+      'the clamped master gain feeds the limiter and final soft ceiling without a bypass');
 
       sfx.setMasterVolume(-4);
       ok(master.gain.value === 0
@@ -352,16 +358,16 @@ export async function runAudioContracts(ok, installGlobals) {
       ].every((cue) => startedBy(cue) >= 2),
       'grenade pouch cues (dry click, ready, pin back, fuse tick, claymore clamp) start synthesized voices');
 
-      // A loaded DANDELION bank must never replace the TB-4's electric identity.
+      // A loaded separate bank must never replace the TB-4's electric identity.
       await sfx.loadSamples(Object.fromEntries(['fire', 'draw', 'reload.1', 'reload.2', 'reload.3']
-        .map(cue => [`weapons.seed.${cue}`, `/test/dandelion-${cue}.ogg`])),
+        .map(cue => [`weapons.rocket.${cue}`, `/test/rocket-${cue}.ogg`])),
       async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }));
       for (const positional of [false, true]) {
         const mark = audio.nodes.length;
         const sources = startedBy(() => sfx.fire('thunderbolt', positional ? { pos: [3, 1, -8] } : null));
         const nodes = audio.nodes.slice(mark);
         ok(sources >= 5 && !nodes.some(node => node.kind === 'buffer-source' && node.buffer?.decoded),
-          `thunderbolt ${positional ? 'remote' : 'local'} fire keeps its own electrical report with DANDELION loaded`);
+          `thunderbolt ${positional ? 'remote' : 'local'} fire keeps its own electrical report with launcher sounds loaded`);
         ok(nodes.some(node => node.kind === 'panner') === positional,
           `thunderbolt ${positional ? 'remote' : 'local'} fire retains the shared positional routing`);
         ok(nodes.some(node => node.kind === 'oscillator'
@@ -376,24 +382,47 @@ export async function runAudioContracts(ok, installGlobals) {
         ok(startedBy(() => sfx.cycleClick(step, 'thunderbolt')) === 2,
           `thunderbolt indexing contact ${step} is available to the live rig`);
       }
-      const filamentMark = audio.nodes.length;
-      ok(startedBy(() => sfx.fire('selvedge')) >= 6
-        && audio.nodes.slice(filamentMark).some(node => node.kind === 'oscillator'
-          && node.frequency.events.some(event => event[1] >= 849 && event[1] <= 955)),
-        'Selvedge keeps its ringing tine and escapement when the sample is unavailable');
-      for (const phase of ['pin', 'sew', 'hem']) {
+      const pulse = startedBy(() => sfx.fire('quarry', { block: 0 }));
+      const loaded = startedBy(() => sfx.fire('quarry', { block: STONE }));
+      ok(pulse >= 4 && loaded > pulse, 'QUARRY adds material vibration even when the bank is unavailable');
+      for (const [cue, block] of [['quarryGrab', STONE], ['quarryImpact', GLASS], ['quarryImpact', 0]]) {
         const mark = audio.nodes.length;
-        sfx.stitch(phase, [2, 1, -5]);
-        ok(audio.nodes.slice(mark).some(node => node.kind === 'panner'),
-          `Selvedge ${phase} is spatialized at the field contact`);
+        ok(startedBy(() => sfx[cue](block, [2, 1, -5])) >= 2
+          && audio.nodes.slice(mark).filter(node => node.kind === 'panner').length === 1,
+        `${cue} uses a single spatial voice for the contact`);
       }
-      ok(startedBy(() => sfx.stitch('clear', [2, 1, -5])) === 0
-        && startedBy(() => sfx.stitch('pin', [NaN, 1, -5])) === 0,
-        'Cleared or malformed pins stay silent');
+      ok(startedBy(() => sfx.quarryGrab(0, [2, 1, -5])) === 0
+        && startedBy(() => sfx.quarryImpact(STONE, [NaN, 1, -5])) === 0
+        && startedBy(() => sfx.explosion([2, 1, -5], 'quarry', { expired: true, block: STONE })) === 0,
+        'Empty grabs, invalid positions and expired pressure rings stay silent');
+      const rotorMark = audio.starts.length;
+      sfx.weaponCharge(.2, true, 'quarry');
+      const rotor = audio.starts.slice(rotorMark).map(({ node }) => node);
+      const hub = rotor.find(node => node.kind === 'oscillator');
+      const rotorNodes = audio.nodes.length;
+      for (let frame = 1; frame <= 60; frame++) {
+        audio.currentTime += 1 / 60;
+        sfx.weaponCharge(Math.min(1, .2 + frame / 24), true, 'quarry', frame > 30 ? METAL : 0);
+      }
+      const speeds = hub.frequency.events.filter(event => event[0] === 'target').map(event => event[1]);
+      ok(rotor.length > 1 && audio.nodes.length === rotorNodes && speeds[27] > speeds[0] && speeds.at(-1) < speeds[27],
+        'QUARRY rotor reuses one graph, accelerates and brakes when a block seats');
+      ok(rotor.every(source => source.stops.at(-1) < audio.currentTime + .2),
+        'A missing refresh has an audio-clock deadline');
+      sfx.weaponCharge(0, false);
+      const deadlines = rotor.map(node => node.stops.at(-1));
+      audio.currentTime += .01;
+      sfx.weaponCharge(0, false);
+      ok(rotor.every((node, at) => node.stops.at(-1) === deadlines[at] && deadlines[at] < audio.currentTime + .02),
+        'Repeated cancellation cannot extend the rotor release');
+      audio.currentTime += .5;
+      sfx.weaponCharge(.1, true, 'quarry');
+      ok(rotor.every(node => node.disconnected), 'Every expired rotor source disconnects before a new hold');
+      sfx.weaponCharge(0, false);
       const thunderboltDrawMark = audio.nodes.length;
       sfx.draw('thunderbolt');
       ok(!audio.nodes.slice(thunderboltDrawMark).some(node => node.kind === 'buffer-source' && node.buffer?.decoded),
-        'thunderbolt draw does not leak the DANDELION recording');
+        'thunderbolt draw does not leak the launcher recording');
 
       // The flamethrower owns a sustained procedural stream, not a sampled shot,
       // and the pickaxe swing is one bare recording checked on its own below.
@@ -413,14 +442,16 @@ export async function runAudioContracts(ok, installGlobals) {
         return {
           // One recording plus at least one procedural source. The number of
           // oscillators is an implementation detail (knife uses one whoosh).
-          layered: sourceCount >= 2,
+          weapon, layered: sourceCount >= 2,
           gain: sampleSource?.connections[0]?.gain.value,
           rate: sampleSource?.playbackRate.value,
         };
       });
       ok(sampleLoad.loaded === fireWeapons.length && sampleLoad.failed === 0
-          && sampleProfiles.every(({ layered, gain, rate }) => layered
-            && gain >= 0.4 && gain <= 1.5 && rate >= 0.8 && rate <= 1.2)
+          && sampleProfiles.every(({ weapon, layered, gain, rate }) => layered
+            && gain >= 0.4 && gain <= 1.5
+            // SUDS lowers only the full-size bubble, including a 2.2% pitch variation.
+            && (weapon === 'bubble' ? rate >= .69 && rate <= .73 : rate >= .8 && rate <= 1.2))
           && new Set(sampleProfiles.map(({ gain, rate }) => `${gain}/${rate}`)).size >= 4,
       'all sampled weapons use bounded distinct profiles and retain synthetic report layers');
 
@@ -562,7 +593,16 @@ export async function runAudioContracts(ok, installGlobals) {
             && node.connections[0]?.connections.includes(limiter)).length === 1,
         'reopening a menu retires its old fade before starting a new loop');
 
+      // Pulling a support out of Depot starts a warning at the loose wood.
+      const creakMark = audio.starts.length;
+      sfx.structureCreak([10, 16, 10], { n: 16, material: 'wood', seconds: .72 });
+      const creak = audio.starts.slice(creakMark).map(({ node }) => node);
+      const bend = creak.find(node => node.type === 'sawtooth');
+      ok(bend?.frequency.events[0][1] > 90 && creak.some(node => node.kind === 'buffer-source')
+        && Math.abs(bend.stops[0] - bend.starts[0] - 1.12) < .001,
+        'Removing structural wood sustains the wood groan and slip ticks through the warning');
       await sfx.dispose();
+      ok(bend?.disconnected, 'Disposing the pooled warning disconnects the bending oscillator');
       ok(audio.state === 'closed'
           && audio.closeCount === 1
           && audio.listenerCount() === 0

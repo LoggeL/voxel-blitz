@@ -24,7 +24,7 @@ export const GUN_GAME_WEAPON_ORDER = Object.freeze([
   'doppler',
   'flamethrower',
   'rocket',
-  'mgl',
+  'quarry',
   'longarc',
   'glaive',
   'bubble',
@@ -56,9 +56,8 @@ export const WEAPON_PRICES = Object.freeze({
   sniper: 4750,
   glaive: 3000,
   bubble: 2200,
-  mgl: 3900,
+  quarry: 3500,
   doppler: 3100,
-  selvedge: 2900,
 });
 
 export const MODE_RULES = Object.freeze({

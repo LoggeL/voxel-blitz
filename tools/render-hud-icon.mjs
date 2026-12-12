@@ -15,15 +15,15 @@ import { startServer, stopServer } from './lib/server-process.mjs';
 import { launchCdpSession } from './lib/cdp-session.mjs';
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// DANDELION is named for its left-flank tube magazine; show that side (mirrored, muzzle right).
-// The bubble gun's eyes and star sticker are on that flank too.
-const HUD_SIDE = Object.freeze({ mgl: 'left', stinger: 'left', thunderbolt: 'left', selvedge: 'left', bubble: 'left' });
+// Left-side profiles flip horizontally in the studio. Keep the QUARRY's
+// right-side lettering legible and show the bubble gun's eyes and star.
+const HUD_SIDE = Object.freeze({ stinger: 'left', thunderbolt: 'left', bubble: 'left' });
 /** Slots supplied by a Blender asset: a missing asset must fail the render, not fall back. */
 const BLENDER_HUD_ASSETS = Object.freeze({
   rifle: 'kestrel', smg: 'wasp', shotgun: 'mastiff', sniper: 'peregrine',
   lmg: 'bison', revolver: 'fang', rocket: 'torch', longarc: 'halo',
   lance: 'pike', flamethrower: 'ifrit', minigun: 'hydra', glaive: 'skua',
-  thunderbolt: 'thunderbolt', doppler: 'doppler', selvedge: 'selvedge',
+  thunderbolt: 'thunderbolt', doppler: 'doppler', quarry: 'quarry',
   kraber: 'kraber', chargerifle: 'chargerifle', archer: 'archer',
 });
 /** Square three-quarter art, `[azimuth, elevation]` in radians from the model's +z face. */

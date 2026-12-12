@@ -138,7 +138,7 @@ body:has(> .vb-conquest-hud:not([hidden])) #healthbar.critical::before { --cqc-h
 
 /* ------------------------------------------------------- card companions */
 /* Design: docs/design/wave-2026-12-05/conquest-cards-restyle/ (alternative A,
-   "docked strips"): the weapon gauge (#charge-meter: heat, fuel, coil, pin)
+   "docked strips"): the weapon gauge (#charge-meter: heat, fuel, coil, grab)
    docks on the weapon card, the bandage progress on top of the stack (off the
    capture ring and score ticker), pain / panic sit side by side in the health
    card and RIPTIDE's disc pips stay off the weapon art. Display only: every
@@ -154,7 +154,7 @@ body:has(> .vb-conquest-hud:not([hidden])) #charge-meter {
 body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-full { --cqc-tone: #dffbff; }
 body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-thermal { --cqc-tone: var(--cqc-amber); }
 body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-fuel { --cqc-tone: #ff9f54; }
-body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-stitch { --cqc-tone: var(--w-selvedge); }
+body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-quarry { --cqc-tone: var(--w-quarry); }
 body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-critical { --cqc-tone: var(--cqc-danger); }
 body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-overheated { --cqc-tone: var(--cqc-danger); }
 body:has(> .vb-conquest-hud:not([hidden])) #charge-meter .vb-charge-label {

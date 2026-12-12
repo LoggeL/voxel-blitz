@@ -26,7 +26,7 @@ SEED = 20261109
 GAP = 0.033
 BUFFER = 0.047
 PEAK = 0.78
-DURATION = {'fire.ogg': 0.46, 'fire-single.ogg': 0.40}
+DURATION = {'fire.ogg': .526, 'fire-single.ogg': .472}
 
 
 def band(noise, lo, hi):
@@ -49,10 +49,14 @@ def report(rng, length, pitch=1.0):
     crack = band(white, 1800 * pitch, 9000) * np.exp(-t / 0.0065)
     body = band(rng.standard_normal(length), 260 * pitch, 1500 * pitch) * np.exp(-t / 0.026)
     sweep = 2 * np.pi * np.cumsum(55 + 105 * pitch * np.exp(-t / 0.018)) / RATE
-    thump = np.sin(sweep) * np.exp(-t / 0.038)
-    tail = band(rng.standard_normal(length), 320, 2600) * np.exp(-t / 0.085) * (1 - np.exp(-t / 0.006))
+    thump = np.sin(sweep) * np.exp(-t / 0.031)
+    # Broad, unpitched pressure behind the first transient. The envelope
+    # dips before the second front and the air fades through the return.
+    bloom = band(rng.standard_normal(length), 120, 690) * np.exp(-t / .047)
+    tail = band(rng.standard_normal(length), 320, 2500) * np.exp(-t / .096) * (1 - np.exp(-t / .009))
+    air = band(rng.standard_normal(length), 105, 690) * np.exp(-t / .108) * (1 - np.exp(-t / .042))
     attack = 1 - np.exp(-t / 0.0004)
-    return attack * (0.95 * crack + 0.80 * body + 0.72 * thump + 0.16 * tail)
+    return attack * (1.01 * crack + 1.24 * body + .47 * thump + 1.22 * bloom + .46 * tail + .96 * air)
 
 
 def clack(rng, length, weight=1.0):
@@ -78,8 +82,8 @@ def synthesize(rounds, seconds):
     if rounds == 2:
         # The second round leaves with the unit already moving: a shade lower and softer.
         place(mix, 0.92 * report(rng, n, 0.94), GAP)
-        place(mix, clack(rng, int(0.06 * RATE), 0.20), BUFFER)
-        place(mix, clack(rng, int(0.05 * RATE), 0.09), BUFFER + 0.118)
+        place(mix, clack(rng, int(0.06 * RATE), 0.28), BUFFER)
+        place(mix, clack(rng, int(0.05 * RATE), 0.17), BUFFER + 0.118)
     else:
         place(mix, clack(rng, int(0.05 * RATE), 0.11), 0.018)
         place(mix, clack(rng, int(0.05 * RATE), 0.07), 0.118)
@@ -91,7 +95,7 @@ def synthesize(rounds, seconds):
 
 
 def decoded(ffmpeg, path):
-    raw = subprocess.check_output([ffmpeg, '-v', 'error', '-nostdin', '-i', str(path), '-f', 'f32le', '-ac', '1',
+    raw = subprocess.check_output([ffmpeg, '-v', 'error', '-nostdin', '-threads', '1', '-i', str(path), '-f', 'f32le', '-ac', '1',
                                    '-ar', str(RATE), '-'])
     data = np.frombuffer(raw, np.float32)
     return {'sample_peak': round(float(np.max(np.abs(data))), 4), 'rms': round(float(np.sqrt(np.mean(data ** 2))), 4),
@@ -108,7 +112,7 @@ def main():
         mix, gain = synthesize(rounds, DURATION[name])
         path = OUT / name
         subprocess.run([ffmpeg, '-v', 'error', '-nostdin', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '1', '-i', '-',
-                        '-c:a', 'libopus', '-b:a', '96k', '-map_metadata', '-1', '-fflags', '+bitexact', str(path)],
+                        '-c:a', 'libopus', '-b:a', '96k', '-threads', '1', '-map_metadata', '-1', '-fflags', '+bitexact', str(path)],
                        input=mix.tobytes(), check=True)
         metrics = decoded(ffmpeg, path)
         if metrics['sample_peak'] > 0.9 or metrics['clipped_samples']:

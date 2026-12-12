@@ -20,7 +20,6 @@ export const BREACH_Z = {
   knife: -0.02,
   glaive: -0.10,
   bubble: -0.30,   // nozzle tube start
-  mgl: -0.30,
   stinger: -0.62,
   chargerifle: -0.32,
   archer: -0.70,   // exposed launch-tube mouth
@@ -45,7 +44,6 @@ export const BARREL_R = {
   knife: 0.0075,
   glaive: 0.016,   // launch spindle
   bubble: 0.0235,  // nozzle r 0.022 plus clearance
-  mgl: 0.050,
   stinger: 0.0545,
   chargerifle: 0.0175,
   archer: 0.0605,
@@ -69,7 +67,6 @@ export const BOLT_HOME = {
   knife: -0.020,
   glaive: 0.06,    // flywheel hub
   bubble: 0.045,   // plunger rod under the bulb
-  mgl: -0.045,
   stinger: -0.040,
   chargerifle: -0.030,
   archer: -0.040,
@@ -95,7 +92,6 @@ export const TRIGGER_Z = {
   knife: -0.08,
   glaive: -0.005,
   bubble: -0.035,
-  mgl: -0.345,
   stinger: -0.11,
   chargerifle: -0.095,
   archer: -0.11,

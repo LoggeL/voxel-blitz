@@ -6,6 +6,7 @@
 //  - a bot standing in an enemy flag stays there until the flag turns, even
 //    with its squad ordered elsewhere, and the capture completes;
 //  - a bot walking past an undefended enemy flag takes it on the way;
+//  - an interrupted burst does not freeze a bot on the approach to a flag;
 //  - a Medic bot trails a walking squad mate inside the heal aura, picks a mate
 //    it can catch up with, and a revive run is only taken while it can finish;
 //  - a squad of Supports and a Medic walks onto its flag (no trailing drift back);
@@ -169,6 +170,38 @@ function fixture(n, seed = 11) {
   place(enemy, meta.conquest.bases.bravo.spawns[0], { hp: 100000 });
   const setFlag = (id, patch) => Object.assign(policy.capture.flags.find(f => f.id === id), patch);
   return { game, bots, policy, list, enemy, events, place, kit, setFlag };
+}
+
+// On the bridge approach, interrupt a real burst before its pause. The contact
+// stays visible throughout, so a lost target cannot reset the bot's burst.
+{
+  const f = fixture(1, 23);
+  const [bot] = f.list;
+  const [brain] = f.bots.brains;
+  const C = flagOf('C');
+  const bridge = offset => f.bots.commander.walkablePoint({ x: C.x + offset, y: C.y, z: C.z });
+  f.kit(bot, 'assault');
+  f.place(bot, bridge(-44), { yaw: -Math.PI / 2, pitch: 0, deployT: 0, grounded: true });
+  f.place(f.enemy, bridge(10), { hp: 100000 });
+  const moving = ({ keys }) => keys.f || keys.b || keys.l || keys.r;
+  for (let t = 0; t < 3000 && !brain.inBurst; t += TICK_MS) f.game.step(TICK_MS);
+  ok(brain.inBurst && brain.motion === 'approach' && !moving(bot.input),
+    'a ranged burst pauses the bot on the approach to C');
+  const decide = () => f.bots.think(brain, bot, f.game.now + TICK_MS, TICK_MS / 1000);
+  bot.reloading = true;
+  const reloading = decide();
+  ok(brain.motion === 'approach' && moving(reloading), 'the bot follows its route during a reload');
+  bot.reloading = false;
+  const rounds = bot.mag[bot.weapon];
+  bot.mag[bot.weapon] = 0;
+  const empty = decide();
+  ok(empty.reload && moving(empty), 'an interrupted burst also releases movement before the reload starts');
+  bot.mag[bot.weapon] = rounds;
+  bot.yaw += 0.38;
+  const turning = decide();
+  ok(brain.motion === 'approach' && !turning.wantFire && moving(turning),
+    'the route stays active while the bot turns back toward a contact');
+  f.bots.dispose(); f.game.stop?.();
 }
 
 // A bot in flag D (EAST, nobody there) stays until it is captured, even with its squad sent to C.
@@ -371,5 +404,5 @@ function fixture(n, seed = 11) {
   f.bots.dispose(); f.game.stop?.();
 }
 
-console.log(`Conquest bot flow: ${checks} checks passed (attack commitment, zone stay, passing captures, Medic trail and revive timing, late revive, trailer squads, valid squad spawns, pit escape).`);
+console.log(`Conquest bot flow: ${checks} checks passed (attack commitment, interrupted approach, zone stay, passing captures, Medic trail and revive timing, late revive, trailer squads, valid squad spawns, pit escape).`);
 process.exit(0);

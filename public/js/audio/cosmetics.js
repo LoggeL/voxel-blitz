@@ -1,4 +1,5 @@
 import { CAREER_CATALOG } from '../../../shared/career.js';
+import { shortVoice } from './short-voice.js';
 
 export const COSMETIC_AUDIO_CHANNELS = Object.freeze({
   kill: Object.freeze({ key: 'vb-cosmetic-kill-volume', volume: 0.5, seconds: 0.5 }),
@@ -9,6 +10,31 @@ export const COSMETIC_AUDIO_CHANNELS = Object.freeze({
 export function cosmeticSoundUrl(id, cue) {
   if (!Object.hasOwn(COSMETIC_AUDIO_CHANNELS, cue) || !CAREER_CATALOG.some(item => item.id === id && item.kind === 'sound')) return null;
   return `/assets/audio/cosmetics/${id}/${cue}.ogg`;
+}
+
+// These takes have similar RMS levels but very different spectra. The High
+// Noon strike is concentrated at 4 kHz, the Overdrive pulse around 50 Hz.
+export function cosmeticTrim(id, cue) {
+  if (id === 'high-noon' && cue === 'kill') return 0.61;
+  return id === 'overdrive' ? 1.16 : 1;
+}
+
+// Keep the dry sub intact. A quiet parallel saturation path makes its upper
+// harmonics audible on small speakers without triggering a second note.
+let overdriveCurve;
+function addOvertones(ctx, voice) {
+  if (!ctx.createWaveShaper || !ctx.createBiquadFilter) return [];
+  overdriveCurve ??= Float32Array.from({ length: 513 }, (_, i) => Math.tanh((i / 256 - 1) * 21));
+  const drive = ctx.createWaveShaper();
+  drive.curve = overdriveCurve;
+  const high = ctx.createBiquadFilter();
+  high.type = 'highpass';
+  high.frequency.value = 185;
+  high.Q.value = 0.5;
+  const wet = ctx.createGain();
+  wet.gain.value = 0.18;
+  voice.source.connect(drive).connect(high).connect(wet).connect(voice.gain);
+  return [drive, high, wet];
 }
 
 /** Short cosmetic cues share the game's master bus; never replay a delayed kill after loading. */
@@ -71,33 +97,30 @@ export class CosmeticAudio {
     if (!buffer || !ctx || ctx.state !== 'running' || !this.engine.bus || globalThis.document?.hidden) return false;
     // One melodic event at a time, including fast multi-kills and a kill that ends the match.
     this.stop();
-    const source = ctx.createBufferSource();
-    const gain = ctx.createGain();
-    const now = ctx.currentTime;
-    const length = Math.min(buffer.duration, config.seconds);
-    source.buffer = buffer;
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(volume * 0.65, now + Math.min(0.004, length / 4));
-    gain.gain.setValueAtTime(volume * 0.65, now + Math.max(0.004, length - 0.04));
-    gain.gain.linearRampToValueAtTime(0, now + length);
-    source.connect(gain).connect(this.engine.bus);
-    const voice = { source, gain };
+    // Let the hit tick, own injury or round stinger speak first. These starts
+    // are owned by the voice, so death, respawn or leave can still cancel them.
+    const delay = cue === 'kill' ? 0.048 : cue === 'death' ? 0.105 : 0.16;
+    let layers;
+    const voice = shortVoice(ctx, this.engine.bus, buffer, {
+      at: ctx.currentTime + delay, duration: Math.min(buffer.duration, config.seconds),
+      level: volume * 0.65 * cosmeticTrim(id, cue), attack: 0.004, release: 0.04,
+      onEnd: () => {
+        layers?.forEach(node => node.disconnect());
+        if (this.voices.get(cue) === voice) this.voices.delete(cue);
+      },
+    });
+    if (id === 'overdrive') layers = addOvertones(ctx, voice);
     this.voices.set(cue, voice);
-    source.onended = () => {
-      source.disconnect(); gain.disconnect();
-      if (this.voices.get(cue) === voice) this.voices.delete(cue);
-    };
-    source.start(now, 0, length);
     return true;
   }
 
-  stop(cue) {
+  stop(cue, fade = 0.012) {
     for (const [key, voice] of this.voices) {
       if (cue && key !== cue) continue;
-      try { voice.source.stop(); voice.source.disconnect(); voice.gain.disconnect(); } catch {}
+      voice.stop(globalThis.document?.hidden ? 0 : fade);
       this.voices.delete(key);
     }
   }
 
-  clear() { this.epoch++; this.stop(); this.buffers.clear(); this.loading.clear(); }
+  clear() { this.epoch++; this.stop(undefined, 0); this.buffers.clear(); this.loading.clear(); }
 }

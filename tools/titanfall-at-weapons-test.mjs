@@ -3,7 +3,7 @@
 // (titans only, only in titanfall; phase and electric smoke break it), the CR-6
 // LONGBOW full-charge rule, every AT weapon needs ≥ 20 s of continuous fire to
 // doom an Atlas with its drop shield, THUNDERBOLT zaps (≤ 3 targets per pulse,
-// each once) and its DPS through a 5-pilot cluster, the magnetic DANDELION seed pod, the
+// each once) and its DPS through a 5-pilot cluster, the
 // KRABER one-shot, the loadout fill (mag/reserve, owned list) and the bastion
 // lists without gadgetOnly ids. Node only, headless, no audio.
 import assert from 'node:assert/strict';
@@ -58,8 +58,9 @@ const HULL_HUNK = COMBAT_SOURCE.includes('def.hullDamage');
 
 /* ================================================================ ids and per-id tables */
 {
-  eq(WEAPON_IDS.slice(WEAPON_IDS.indexOf('stinger') + 1, WEAPON_IDS.indexOf('stinger') + 5), NEW_IDS, 'the four AT ids follow stinger in order');
-  eq(WEAPON_IDS.length, 22, '22 weapon ids (free SP-2 DOPPLER and SL-2 SELVEDGE appended behind the AT block)');
+  eq(WEAPON_IDS.slice(WEAPON_IDS.indexOf('stinger') + 1, WEAPON_IDS.indexOf('stinger') + 5), NEW_IDS, 'the four Titanfall pilot ids follow stinger in order');
+  eq(WEAPON_IDS.length, 21, 'the active roster has 21 weapon ids');
+  eq(WEAPON_IDS.slice(14, 16), ['quarry', 'stinger'], 'slot 14 replaces the former Grenadier primary without shifting the Titanfall block');
   for (const id of NEW_IDS) {
     const def = WEAPONS[id];
     ok(def?.id === id && def.gadgetOnly === true, `${id}: gadgetOnly`);
@@ -69,15 +70,15 @@ const HULL_HUNK = COMBAT_SOURCE.includes('def.hullDamage');
     ok(HANDS[id]?.grip, `${id}: hands`);
     ok(Number.isFinite(SIGHT_HEIGHT[id]), `${id}: sight height`);
   }
-  eq(FREE_WEAPON_IDS.length, 17, 'free roster holds no AT id (17 with SP-2 DOPPLER + SL-2 SELVEDGE)');
+  eq(FREE_WEAPON_IDS.length, 16, 'free roster holds no AT id');
   eq(infantryDamageClass(WEAPONS.chargerifle), 'at', 'charge rifle deals at');
   eq(infantryDamageClass(WEAPONS.kraber), 'hmg', 'kraber deals hmg');
   near(WEAPONS.kraber.damage[0] * armorMultiplier('hmg', 'titan'), 40, 1e-9, 'kraber: 200 × hmg 0.2 = 40 to a titan');
   ok(combatDamage(damageAtDistance(WEAPONS.kraber, 1e4)) >= 100, 'kraber: the far body shot still downs a 100 hp pilot');
   near(combatDamage(WEAPONS.chargerifle.damage[0]), 50, 1e-9, 'charge rifle: 50 to a pilot');
   eq(WEAPONS.chargerifle.hullDamage, 300, 'charge rifle: 300 to a titan');
-  eq(TF_PILOT_PROJECTILES, ['archer', 'thunderbolt', 'mgl'], 'router kinds');
-  eq(TITAN_PILOT_AT, ['chargerifle', 'archer', 'thunderbolt', 'mgl'], 'AT loadout choices');
+  eq(TF_PILOT_PROJECTILES, ['archer', 'thunderbolt'], 'router kinds');
+  eq(TITAN_PILOT_AT, ['chargerifle', 'archer', 'thunderbolt'], 'AT loadout choices');
   ok(TITAN_PILOT_PRIMARIES.includes('kraber'), 'kraber is a primary');
   // Charge gate helper (shared by authority and prediction).
   ok(!chargeReleaseFires(WEAPONS.chargerifle, 0.99) && chargeReleaseFires(WEAPONS.chargerifle, 1), 'charge rifle: only a full charge fires');
@@ -105,14 +106,17 @@ const HULL_HUNK = COMBAT_SOURCE.includes('def.hullDamage');
   eq([p.mag[WEAPON_IDS.indexOf('kraber')], p.reserve[WEAPON_IDS.indexOf('kraber')]], [4, 4], 'kraber: 4 + 4 magazines (16 rounds)');
   eq([p.mag[WEAPON_IDS.indexOf('thunderbolt')], p.reserve[WEAPON_IDS.indexOf('thunderbolt')]], [4, 3], 'thunderbolt: 4 + 3 magazines (12 rounds)');
   eq(titanfallOwned({ primary: 'kraber', at: 'archer' }), ['kraber', 'revolver', 'archer', 'knife'], 'owned list maps the new ids by name');
+  for (const at of ['mgl', 'quarry']) {
+    eq(titanfallOwned({ primary: 'kraber', at }), ['kraber', 'revolver', 'chargerifle', 'knife'],
+      'an unavailable AT id falls back to the charge rifle even on an unpacked loadout');
+  }
 }
 
 /* ================================================================ bastion lists */
 {
   const armory = readFileSync(new URL('../public/js/ui/bastion-armory.js', import.meta.url), 'utf8');
   ok(/!WEAPONS\[id\]\?\.gadgetOnly/.test(armory), 'bastion armory lists no gadgetOnly id');
-  // The server buy (bastion.js, orchestrator hunk) refuses exactly the four AT ids; the stinger keeps
-  // its pre-WP4 server behaviour (R1). Without the hunk a hand-built buy request gets them (duds/one-shots).
+  // Bastion refuses the four Titanfall pilot weapons and still accepts the Stinger.
   const server = readFileSync(new URL('../server/modes/bastion.js', import.meta.url), 'utf8');
   if (/'chargerifle','archer','thunderbolt','kraber'\]\.includes\(req\.item\)/.test(server)) {
     const { bastionPurchaseId } = await import('../shared/bastion.js');
@@ -124,7 +128,7 @@ const HULL_HUNK = COMBAT_SOURCE.includes('def.hullDamage');
       eq(!!accepted, item === 'stinger', `bastion buy ${item === 'stinger' ? 'still accepts the stinger' : `refuses ${item}`}`);
       engine.stop?.();
     }
-  } else pending.push('bastion.js buy filter for the four AT ids (request bastion-gadget-filter.patch; must land with the WEAPON_IDS append)');
+  } else pending.push('bastion.js buy filter for the four Titanfall pilot ids');
 }
 
 /* ================================================================ arena */
@@ -204,7 +208,7 @@ function arm(p, id) {
  * semi weapons get a press edge every other tick, the charge rifle holds to
  * the vent and releases, empty magazines reload at once, ammo is endless.
  */
-function fireUntilDoomed(f, p, v, { limit = 120, ads = false, aimUp = 0 } = {}) {
+function fireUntilDoomed(f, p, v, { limit = 120, ads = false } = {}) {
   const slot = p.weapon, start = f.engine.now, a1 = f.p('a1');
   let tick = 0, reloadId = 1, shots = 0, firstShotAt = null, lastSeq = p.shotSeq;
   while ((f.engine.now - start) / 1000 < limit && !v.doomed && v.hp > 0) {
@@ -212,7 +216,7 @@ function fireUntilDoomed(f, p, v, { limit = 120, ads = false, aimUp = 0 } = {}) 
     hold(a1, v);
     const charging = WEAPONS[WEAPON_IDS[slot]].mode === 'charge';
     const wantFire = charging ? (p.charging ? true : tick % 2 === 0) : tick % 2 === 0;
-    const target = center(v); target[1] += aimUp;
+    const target = center(v);
     const extra = { wantFire, wantAds: ads };
     if (p.mag[slot] <= 0 && !p.reloading) { extra.reload = true; extra.reloadId = ++reloadId; }
     aimAt(p, target, extra);
@@ -227,9 +231,9 @@ function fireUntilDoomed(f, p, v, { limit = 120, ads = false, aimUp = 0 } = {}) 
 /* ================================================================ solo doom ≥ 20 s (front and rear ×1.3, drop shield) */
 const doomTimes = {};
 for (const [id, distance, options, side = 'front'] of [['chargerifle', 30, {}], ['archer', 30, { ads: true }], ['thunderbolt', 25, {}],
-  ['thunderbolt', 10, {}], ['mgl', 18, { aimUp: 1.2 }], ['kraber', 40, { limit: 200, ads: true }],
+  ['thunderbolt', 10, {}], ['kraber', 40, { limit: 200, ads: true }],
   ['chargerifle', 30, {}, 'rear'], ['archer', 30, { ads: true }, 'rear'], ['thunderbolt', 25, {}, 'rear'],
-  ['thunderbolt', 10, {}, 'rear'], ['mgl', 18, { aimUp: 1.2 }, 'rear']]) {
+  ['thunderbolt', 10, {}, 'rear']]) {
   const f = arena([['a1', 'alpha'], ['b1', 'bravo']]);
   const v = pilotedAtlas(f, 110.5, 73.5);
   near(v.shield, TITAN_RULES.dropShieldFrac * vehicleMaxHp(v), 1e-6, `${id}: drop shield up`);
@@ -267,7 +271,7 @@ for (const [id, distance, options, side = 'front'] of [['chargerifle', 30, {}], 
     let fired = false;
     for (let i = 0; i < ticks(4) && total(v) === before; i++) {
       hold(a1, v);
-      const t = center(v); t[1] += options.aimUp ?? 0;
+      const t = center(v);
       const charging = WEAPONS[id].mode === 'charge';
       aimAt(b1, t, { wantFire: !fired && (charging || i % 2 === 0), wantAds: !!options.ads });
       b1.reserve[slot] = 9;
@@ -279,8 +283,6 @@ for (const [id, distance, options, side = 'front'] of [['chargerifle', 30, {}], 
   };
   const archer = hit('archer', 30);
   near(archer, PILOT_AT_RULES.archer.titanDamage, 1e-6, `archer: ${PILOT_AT_RULES.archer.titanDamage} to the titan front`);
-  const mgl = hit('mgl', 16, { aimUp: 1.2 });
-  near(mgl, PILOT_AT_RULES.seed.titanDamage, 1e-6, 'dandelion: 70 at to a titan (direct)');
   const kraber = hit('kraber', 40, { ads: true });
   near(kraber, 40, 1e-6, 'kraber: 40 to a titan');
   const orb = hit('thunderbolt', 20);
@@ -289,7 +291,7 @@ for (const [id, distance, options, side = 'front'] of [['chargerifle', 30, {}], 
   const charge = hit('chargerifle', 30);
   if (HULL_HUNK) near(charge, 300, 1e-6, 'charge rifle: 300 to the titan');
   else near(charge, WEAPONS.chargerifle.damage[0], 1e-6, 'charge rifle (pre-hunk): body damage to the titan');
-  notes.push(`one hit (front): archer ${archer}, chargerifle ${charge}, thunderbolt ${orb}, mgl ${mgl}, kraber ${kraber}`);
+  notes.push(`one hit (front): archer ${archer}, chargerifle ${charge}, thunderbolt ${orb}, kraber ${kraber}`);
   f.engine.stop();
 }
 
@@ -437,23 +439,6 @@ for (const [id, distance, options, side = 'front'] of [['chargerifle', 30, {}], 
   const struckNow = zap(system, fake, ctx);
   eq(struckNow.length, 3, 'five bodies in reach: three strikes');
   eq(new Set(struckNow.map(s => s.victim?.id)).size, 3, 'three distinct targets');
-  f.engine.stop();
-}
-
-/* ================================================================ magnetic dandelion pod */
-{
-  const f = arena([['a1', 'alpha'], ['b1', 'bravo']]);
-  const v = pilotedAtlas(f, 110.5, 73.5);
-  const b1 = f.p('b1'), a1 = f.p('a1'), fwd = vehicleDirection(v.yaw);
-  place(b1, v.x + fwd[0] * 16, v.z + fwd[2] * 16);
-  arm(b1, 'mgl');
-  const before = total(v), events = f.events.length;
-  // Aimed 3.2 m beside the hull edge: the magnet pulls the round in.
-  const aside = center(v); aside[2] += titanFrame(v).hw + 3.2; aside[1] += 1.2;
-  for (let i = 0; i < 2; i++) { hold(a1, v); aimAt(b1, aside, { wantFire: i === 0 }); f.step(1); }
-  for (let i = 0; i < ticks(2.5); i++) { hold(a1, v); f.step(1); }
-  near(before - total(v), PILOT_AT_RULES.seed.titanDamage, 1e-6, 'a near miss within 4 m is pulled onto the titan (70)');
-  ok(f.events.slice(events).some(e => e.kind === 'projectileUpdate'), 'magnetised flight streams updates');
   f.engine.stop();
 }
 

@@ -8,6 +8,7 @@ import {
   resolveKey,
   spreadFromCone,
   beamReticleRadiusPx,
+  quarryDropPx,
   glaiveDiscSlots,
   weaponImagePath,
   GRENADE_HUD_ICONS,
@@ -34,12 +35,16 @@ import {
 import { CLAYMORE_RULES } from '../../../shared/claymore-rules.js';
 import { GrenadePouchController } from './grenade-pouch.js';
 import { FLAME_RULES } from '../../../shared/flame-rules.js';
+import { QUARRY_RULES, canQuarryBlock, quarryMaterial, quarryProfile } from '../../../shared/quarry-rules.js';
 
-const PIN_MOVED_LABEL = Object.freeze({
-  short: 'TOO CLOSE · PIN MOVED',
-  long: 'TOO FAR · PIN MOVED',
-  blocked: 'PATH BLOCKED · PIN MOVED',
-});
+// Full trigger charge only starts the search. A material name means the server
+// has removed that block and it is now safe to aim away from its old position.
+function quarryHint(s, captured, seconds, critical) {
+  if (captured) return `RELEASE ${quarryMaterial(s.quarryBlock).toUpperCase()} · ${seconds.toFixed(1)}s`;
+  if (critical) return `PULSE IN ${seconds.toFixed(1)}s`;
+  if (s.charge01 > 0) return `AIM AT COVER · ${s.quarryRange ?? QUARRY_RULES.range}m`;
+  return 'TAP · HOLD ON COVER';
+}
 
 const EMPTY_READ_MODEL = Object.freeze({ dead: false, painImpulse: 0 });
 // IRON PICK attack indicator: a 16-step pixel bar (Minecraft's 16-texel
@@ -210,6 +215,14 @@ export class GameplayHud {
     this.powerups.build(hud, d.hb);
     this.medkit.build(hud, d.hb);
     this.bubble.build(hud, d.ch);
+    d.quarryLadder = el('div', '', d.ch, 'quarry-ladder');
+    d.quarryLadder.setAttribute('aria-hidden', 'true');
+    d.quarryLadder.hidden = true;
+    d.quarryMarks = [10, 20, 30].map(distance => {
+      const mark = el('i', 'vb-quarry-mark', d.quarryLadder);
+      el('span', '', mark).textContent = String(distance);
+      return { distance, mark };
+    });
     d.conditionMeters = ['pain', 'panic'].map(key => {
       const root = el('div', `vb-condition-meter vb-condition-${key}`, d.hb, `${key}-meter`);
       root.hidden = true;
@@ -414,6 +427,8 @@ export class GameplayHud {
     const alive = s.alive !== false && this.readModel.dead !== true;
     const painted = this._painted;
     const key = resolveKey(s.wid);
+    const quarry = key === 'quarry';
+    const captured = quarry && canQuarryBlock(s.quarryBlock);
     this.powerups.update(s.armor, alive);
     this.medkit.update(s.medkit, alive, s.hp);
     this.bubble.update(s, key, alive);
@@ -449,7 +464,7 @@ export class GameplayHud {
       }
       // Trigger mode from the weapon table (auto, semi, pump, bolt, charge, melee); the Conquest card shows it as a tag.
       d.ammo.dataset.fireMode = WEAPONS[key]?.mode ?? '';
-      d.res.title = WEAPONS[key]?.stitch ? 'Spare filament cassettes'
+      d.res.title = quarry ? 'Spare power packs'
         : WEAPONS[key]?.spareRounds != null ? 'Spare shells' : 'Spare magazines';
       d.res.setAttribute('aria-label', d.res.title);
       const discs = !!WEAPONS[key]?.glaive;
@@ -469,10 +484,11 @@ export class GameplayHud {
       d.sep.style.display = melee ? 'none' : '';
       d.res.style.display = melee ? 'none' : '';
     }
-    if (painted.ammoWeapon !== key || painted.ammoMag !== s.mag) {
+    if (painted.ammoWeapon !== key || painted.ammoMag !== s.mag || painted.captured !== captured) {
       painted.ammoWeapon = key;
       painted.ammoMag = s.mag;
-      this.updateAmmoLow();
+      painted.captured = captured;
+      this.updateAmmoLow(captured);
     }
     if (s.reserve != null && (s.reserve !== painted.reserve || s.infiniteMagazines !== painted.infiniteMagazines)) {
       painted.reserve = s.reserve;
@@ -488,25 +504,29 @@ export class GameplayHud {
     if (s.charge01 !== undefined) {
       const thermal = Number.isFinite(s.heat01);
       const fuel = Number.isFinite(s.fuel01);
-      const stitch = key === 'selvedge' && alive;
-      const pinMs = stitch ? Math.max(0, s.stitchPinMs || 0) : 0;
-      const chargeVisible = stitch || thermal || fuel || s.charge01 !== null && Number.isFinite(s.charge01);
-      const charge01 = clamp01(stitch ? pinMs / (s.stitchHoldMs || WEAPONS.selvedge.stitch.anchorMs)
-        : thermal ? s.heat01 : fuel ? s.fuel01 : s.charge01);
+      const chargeVisible = quarry ? alive && s.reloading01 == null && (captured || s.mag !== 0)
+        : thermal || fuel || Number.isFinite(s.charge01);
+      const charge01 = clamp01(thermal ? s.heat01 : fuel ? s.fuel01 : s.charge01);
+      const full = quarry ? captured : charge01 >= 1;
+      // Fill during spin-up, then drain until automatic release, with or without a block.
+      const remaining = quarry ? 1 - clamp01(s.quarryHold01) : 0;
+      const seconds = quarry ? Math.ceil(remaining * QUARRY_RULES.holdMaxMs / 100) / 10 : 0;
+      const fill = quarry && (captured || charge01 >= 1) ? remaining : charge01;
+      const critical = quarry ? seconds <= 1 : thermal && s.heat01 >= 0.9 && !s.overheated;
       const chargeFlags = Number(thermal) | (Number(fuel) << 1) | (Number(chargeVisible) << 2)
-        | (Number(thermal && s.heat01 >= 0.9 && !s.overheated) << 3)
+        | (Number(critical) << 3)
         | (Number(thermal && !!s.overheated) << 4) | (Number(charge01 > 0) << 5)
-        | (Number(charge01 >= 1) << 6) | (Number(stitch) << 7);
+        | (Number(full) << 6) | (Number(quarry) << 7);
       if (chargeFlags !== painted.chargeFlags) {
         painted.chargeFlags = chargeFlags;
         d.chargeMeter.classList.toggle('is-thermal', thermal);
         d.chargeMeter.classList.toggle('is-fuel', fuel);
-        d.chargeMeter.classList.toggle('is-stitch', stitch);
-        d.chargeMeter.classList.toggle('is-critical', thermal && s.heat01 >= 0.9 && !s.overheated);
+        d.chargeMeter.classList.toggle('is-quarry', quarry);
+        d.chargeMeter.classList.toggle('is-critical', critical);
         d.chargeMeter.classList.toggle('is-overheated', thermal && !!s.overheated);
         d.chargeMeter.classList.toggle('is-visible', chargeVisible);
         d.chargeMeter.classList.toggle('is-charging', charge01 > 0);
-        d.chargeMeter.classList.toggle('is-full', charge01 >= 1);
+        d.chargeMeter.classList.toggle('is-full', full);
       }
       if (chargeVisible) {
         const color = thermal ? (s.overheated || s.heat01 >= 0.9 ? '#ff5750' : s.heat01 >= 0.65 ? '#ff9f32' : '#ffd06b') : fuel ? '#ff9f54' : '';
@@ -514,14 +534,13 @@ export class GameplayHud {
           painted.chargeColor = color;
           d.chargeMeterFill.style.background = color;
         }
-        if (charge01 !== painted.chargeFill) {
-          painted.chargeFill = charge01;
-          d.chargeMeterFill.style.transform = `scaleX(${charge01})`;
+        if (fill !== painted.chargeFill) {
+          painted.chargeFill = fill;
+          d.chargeMeterFill.style.transform = `scaleX(${fill})`;
         }
         let label;
-        if (stitch) {
-          const moved = pinMs > 0 ? PIN_MOVED_LABEL[s.stitchPinReason] : null;
-          label = moved || (pinMs > 0 ? `PIN SECOND SURFACE · ${Math.ceil(pinMs / 1000)}s` : 'PIN FIRST SURFACE');
+        if (quarry) {
+          label = quarryHint(s, captured, seconds, critical);
         } else if (thermal) {
           if (s.overheated) label = 'OVERHEATED · COOLING';
           else if (s.minigunSpinningUp) label = `SPIN UP · ${Math.round(s.spin01 * 100)}%`;
@@ -561,6 +580,9 @@ export class GameplayHud {
       }
     }
     if (spread != null) this.setSpread(beamRadius > 0 ? Math.max(spread, beamRadius + 3) : spread);
+    const showDrop = captured && alive && s.reloading01 == null && !s.grenadeCharging;
+    if (showDrop === d.quarryLadder.hidden) d.quarryLadder.hidden = !showDrop;
+    if (showDrop) this.paintQuarryMarks(s);
     this.updateCrosshairStress(s.panic, s.pain, alive);
     this.setReloadProgress(s.reloading01 == null ? null : s.reloading01, !!s.reloadStaged);
     if (s.yawDeg != null) this.updateCompass(s.yawDeg);
@@ -587,12 +609,29 @@ export class GameplayHud {
     this.setBreath(s, alive, adsT);
     this.setMeleeMeter(s, alive);
     this.setConditionMeters(s, alive);
-    // The pick (ADS pose off the aim axis) and the minigun have no sight to aim
-    // along: keep the crosshair up while they zoom.
-    this.hideCrosshairForAds(!alive || (adsT > 0.35 && WEAPONS[key]?.mode !== 'melee' && key !== 'minigun'));
+    // The pick, minigun and factory QUARRY have no sight. A fitted optic
+    // replaces the crosshair and its drop marks when it comes up.
+    const unsighted = WEAPONS[key]?.mode === 'melee' || key === 'minigun'
+      || (quarry && (s.quarryOptic ?? 'standard') === 'standard' && !wantScope);
+    this.hideCrosshairForAds(!alive || (adsT > 0.35 && !unsighted));
     if (alive !== painted.alive) {
       painted.alive = alive;
       d.ch.classList.toggle('vb-dead', !alive);
+    }
+  }
+
+  /** Skip marks inside the reticle arms or too close for their labels to fit on a phone. */
+  paintQuarryMarks(s) {
+    const profile = quarryProfile(s.quarryBlock, s.quarryLevel);
+    let minY = (this.chGap || 4) + 15;
+    for (const view of this.dom.quarryMarks) {
+      const px = quarryDropPx(profile, view.distance, s.quarryPitch, s.crosshairFov, s.crosshairHeight);
+      const y = px >= minY && Number.isFinite(px) ? Math.round(px * 10) / 10 : null;
+      if (y != null) minY = y + 12;
+      if (view.y === y) continue;
+      view.y = y;
+      if (view.mark.hidden !== (y === null)) view.mark.hidden = y === null;
+      if (y != null) view.mark.style.transform = `translate(-50%, ${y}px)`;
     }
   }
 
@@ -735,12 +774,12 @@ export class GameplayHud {
     d.discReturn.classList.toggle('is-ready', returnable > 0);
   }
 
-  updateAmmoLow() {
+  updateAmmoLow(captured) {
     const def = WEAPONS[this.lastWepKey];
     const magEl = this.dom.mag;
     if (!def || !magEl) return;
-    if (def.mode === 'melee') {
-      // A knife has no magazine: never carry a stale low-ammo flag across swings.
+    if (def.mode === 'melee' || captured) {
+      // The QUARRY spends a cell on capture, but that last block is still ready to fire.
       magEl.classList.remove('vb-low');
       return;
     }
@@ -1191,6 +1230,7 @@ export class GameplayHud {
       d.ring.classList.remove('vb-reload-flash');
     }
     if (d.ringHint) d.ringHint.style.display = 'none';
+    if (d.quarryLadder) d.quarryLadder.hidden = true;
     if (d.ch) {
       d.ch.style.opacity = '1';
       d.ch.classList.remove('vb-dead');

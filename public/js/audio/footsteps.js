@@ -3,7 +3,7 @@
 // mirrors what server bots can hear (server/bot-hearing.js).
 
 import * as BLOCK from '../../../shared/world/blocks.js';
-import { PHYSICS } from '../../../shared/player-movement.js';
+import { PHYSICS, SWIM_RULES } from '../../../shared/player-movement.js';
 
 export const FOOTSTEP_SURFACES = Object.freeze(['stone', 'wood', 'metal', 'grass', 'gravel', 'sand', 'cloth']);
 export const FOOTSTEP_SLOTS = Object.freeze(Object.fromEntries(FOOTSTEP_SURFACES.map((surface) =>
@@ -35,14 +35,32 @@ export function footstepSurfaceAt(getBlock, position, boot = null) {
     || ![position.x, position.y, position.z].every(Number.isFinite)) return 'stone';
   const { x, y, z } = position;
   const half = PHYSICS.halfW - 1e-4;
-  const cellY = Math.floor(y - 0.06);
+  const floor = y - 0.06;
+  const cellY = Math.floor(floor);
+  const ground = getBlock.groundField?.();
+  function under(px, pz) {
+    const cx = Math.floor(px), cz = Math.floor(pz);
+    let block = getBlock(cx, cellY, cz);
+    const shape = getBlock.shapeAt?.(cx, cellY, cz);
+    if (shape) {
+      // Carved stairs and rubble can contain several materials or air pockets.
+      const { res, cells } = shape;
+      const index = (v) => Math.floor((v - Math.floor(v)) * res);
+      block = cells[index(px) + res * (index(floor) + res * index(pz))];
+    } else if (block === BLOCK.AIR && cellY > 0 && ground && ground.topY(cx, cz) === cellY - 1
+      && Math.abs(ground.surfaceY(px, pz) - y) < 0.45) {
+      // A smooth slope lifts the player up to a metre above its terrain voxel.
+      block = getBlock(cx, cellY - 1, cz);
+    }
+    return Number.isInteger(block) && block > 0 && BLOCK.isSolidBlock(block) ? block : null;
+  }
   if (Number.isFinite(boot?.x) && Number.isFinite(boot.z)) {
-    const block = getBlock(Math.floor(boot.x), cellY, Math.floor(boot.z));
-    if (Number.isInteger(block) && block > 0 && BLOCK.isSolidBlock(block)) return footstepMaterial(block);
+    const block = under(boot.x, boot.z);
+    if (block) return footstepMaterial(block);
   }
   for (const [dx, dz] of [[0, 0], [-half, -half], [-half, half], [half, -half], [half, half]]) {
-    const block = getBlock(Math.floor(x + dx), cellY, Math.floor(z + dz));
-    if (Number.isInteger(block) && block > 0 && BLOCK.isSolidBlock(block)) return footstepMaterial(block);
+    const block = under(x + dx, z + dz);
+    if (block) return footstepMaterial(block);
   }
   return 'stone';
 }
@@ -55,18 +73,24 @@ export class FootstepVariations {
     this.local = { side: 1, last: {} };
   }
 
-  next(surface = 'stone', body = null, random = Math.random) {
+  next(surface = 'stone', body = null, random = Math.random, available = null) {
     if (!Object.hasOwn(FOOTSTEP_SLOTS, surface)) surface = 'stone';
     let state = this.local;
     if (body && typeof body === 'object') {
       state = this.bodies.get(body);
       if (!state) this.bodies.set(body, state = { side: 1, last: {} });
     }
-    const slots = FOOTSTEP_SLOTS[surface];
-    const previous = state.last[surface];
-    const choices = slots.filter((slot) => slot !== previous);
-    const slot = choices[Math.min(choices.length - 1, Math.floor(random() * choices.length))];
-    state.last[surface] = slot;
+    const slots = available ? FOOTSTEP_SLOTS[surface].filter(available) : FOOTSTEP_SLOTS[surface];
+    const bag = state.last[surface] ??= { played: new Set(), previous: null };
+    // Shuffle all loaded takes per body, including while the bank is streaming in.
+    // Keep the last take out of the first draw after each refill.
+    if (slots.every((slot) => bag.played.has(slot))) bag.played.clear();
+    const choices = slots.filter((slot) => !bag.played.has(slot) && slot !== bag.previous);
+    const slot = choices[Math.min(choices.length - 1, Math.floor(random() * choices.length))] ?? slots[0];
+    if (slot) {
+      bag.played.add(slot);
+      bag.previous = slot;
+    }
     state.side = -state.side;
     return { slot, surface, rate: 0.975 + random() * 0.05,
       gain: 0.55 * (0.96 + random() * 0.08), pan: state.side * 0.1 };
@@ -104,13 +128,130 @@ export function strideCrossed(before, after) {
 const LANDING_MIN_SPEED = 1.5;
 const LANDING_FULL_SPEED = 13;
 
+export function landingIntensity(speed) {
+  if (!Number.isFinite(speed)) return 0;
+  return Math.max(0, Math.min(1, (speed - LANDING_MIN_SPEED) / (LANDING_FULL_SPEED - LANDING_MIN_SPEED)));
+}
+
+// Movement treats water and lava as swimmable. A flood can also wet air cells.
+export function inLava(getBlock, pos) {
+  return !!pos && getBlock?.(Math.floor(pos.x), Math.floor(pos.y + .55), Math.floor(pos.z)) === BLOCK.MC_LAVA;
+}
+
+/** Water entry follows the last dry descent. In shallow water the boots still
+ * plant, while a floating swimmer's kick uses the body's own swim cycle. */
+export class WaterCadence {
+  constructor() { this.reset(); }
+
+  reset() {
+    this.wet = null;
+    this.fall = 0;
+    this.phase = null;
+    this.hold = 0;
+  }
+
+  update(dt, motion, planted) {
+    if (!(dt > 0) || dt > .25 || motion.active === false || motion.vaulting) {
+      this.reset();
+      return null;
+    }
+    this.hold = Math.max(0, this.hold - dt);
+    const entered = this.wet === false;
+    this.wet = !!motion.swimming;
+    if (!this.wet) {
+      this.fall = Math.max(0, -motion.verticalVelocity || 0);
+      this.phase = null;
+      return null;
+    }
+    const floating = motion.grounded === false;
+    const speed = Number.isFinite(motion.speed) ? motion.speed : 0;
+    const effort = Math.max(0, Math.min(1, speed / SWIM_RULES.speed));
+    const before = this.phase;
+    this.phase = !floating ? null : Number.isFinite(motion.swimPhase)
+      ? motion.swimPhase : (before ?? 0) + dt * (2.4 + 3.4 * effort);
+    if (this.hold > 0) return null;
+    if (entered && this.fall > 2.4) {
+      this.hold = .38;
+      return { event: 'splash', strength: Math.min(1, .22 + this.fall / 15) };
+    }
+    if (speed < .65 || motion.crouch || motion.prone) return null;
+    if (floating ? before == null || !strideCrossed(before, this.phase) : !planted) return null;
+    this.hold = .22;
+    return { event: floating ? 'swim' : 'wade', strength: .28 + .72 * effort };
+  }
+}
+
+// Bake the little trapped-air pops into short mono sources per kind of
+// contact. A busy shoreline still costs one world voice per moving swimmer.
+const waterBuffers = new WeakMap();
+export function renderWaterContact(out, primitives, ctx, addCleanup, event) {
+  const splash = event === 'splash';
+  const swim = event === 'swim';
+  const duration = splash ? .66 : swim ? .45 : .31;
+  const rate = ctx.sampleRate;
+  const t0 = primitives.nowT();
+  let bank = waterBuffers.get(ctx);
+  if (!bank) waterBuffers.set(ctx, bank = new Map());
+  let takes = bank.get(event);
+  if (!takes) bank.set(event, takes = { last: -1, buffers: [] });
+  const index = (takes.last + 1 + Math.floor(Math.random() * 3)) % 4;
+  takes.last = index;
+  if (!takes.buffers[index]) {
+    const buffer = ctx.createBuffer(1, Math.ceil(rate * duration), rate);
+    const data = buffer.getChannelData(0);
+    const count = splash ? 635 : swim ? 320 : 205;
+    // The displaced water closes over the arm or boot in a second cluster
+    // after the initial contact. Larger bubbles ring lower and last longer.
+    const returning = primitives.rnd(.35, .59);
+    const base = primitives.rnd(540, 780) * (swim ? .82 : 1);
+    for (let i = 0; i < count; i++) {
+      const progress = Math.random() < .26
+        ? returning + primitives.rnd(-.12, .12) : Math.random() ** 1.2;
+      const start = Math.floor(progress * data.length * .9);
+      const hz = base + Math.random() ** 1.35 * (swim ? 3100 : 4800);
+      const length = Math.min(data.length - start, Math.round(rate * primitives.rnd(8, 24) / hz));
+      const level = primitives.rnd(.019, .123) * (1 - progress ** 2);
+      for (let j = 0; j < length; j++) {
+        const x = j / length;
+        const phase = 2 * Math.PI * hz * j / rate * (1 + x * .11);
+        data[start + j] += Math.sin(phase) * level * (1 - x) ** 3;
+      }
+    }
+    takes.buffers[index] = buffer;
+  }
+  const drops = ctx.createBufferSource();
+  drops.buffer = takes.buffers[index];
+  drops.playbackRate.value = primitives.rnd(.88, 1.12);
+  drops.connect(out);
+  drops.start(t0 + (swim ? .025 : .003));
+  addCleanup(out, () => { drops.stop(); drops.disconnect(); });
+  // The initial push and the trailing sheet of spray have different envelopes.
+  const pitch = primitives.rnd(.82, 1.14);
+  primitives.hiss(out, { t0, filter: 'lowpass', f: (splash ? 850 : 520) * pitch, q: .79, sweepTo: 230,
+    sweepMs: duration * .45, att: swim ? primitives.rnd(.04, .11) : primitives.rnd(.014, .03),
+    dec: duration * .83, g: splash ? .84 : .64, rate: primitives.rnd(.72, 1.14) });
+  primitives.hiss(out, { t0: t0 + .013, filter: 'bandpass', f: (swim ? 1270 : 3120) * pitch, q: 1.2,
+    sweepTo: 980, sweepMs: duration * .62, rate: primitives.rnd(.78, 1.15),
+    att: duration * primitives.rnd(.11, .26), dec: duration * .78, g: swim ? .129 : .19 });
+  primitives.hiss(out, { t0: t0 + duration * primitives.rnd(.14, .26), filter: 'bandpass',
+    f: (swim ? 525 : 1320) * pitch, q: .75, sweepTo: 980, sweepMs: duration * .6,
+    rate: primitives.rnd(.8, 1.08), att: duration * .25, dec: duration * .58, g: swim ? .19 : .147 });
+}
+
 /** Local ground contact, read by the legs, weapon and sound on the same frame. */
 export class FootstepCadence {
   constructor() {
+    this.waterCadence = new WaterCadence();
     this.reset();
   }
 
   reset() {
+    this.water = null;
+    this.waterCadence.reset();
+    this._resetGait();
+  }
+
+  _resetGait() {
     this.phase = 0;
     this.side = -1;
     this.stepVolume = 0;
@@ -121,9 +262,16 @@ export class FootstepCadence {
 
   /** Returns walking volume for audio-only callers (e.g. pilot wallrunning). */
   update(dt, motion = {}) {
+    this.planted = false;
+    const volume = this._walk(dt, motion);
+    this.water = this.waterCadence.update(dt, motion, this.planted);
+    return volume;
+  }
+
+  _walk(dt, motion) {
     // On a shallow bottom the feet still walk, without a dry boot sound.
     if (motion.active === false || motion.vaulting || (motion.swimming && motion.grounded === false)) {
-      this.reset();
+      this._resetGait();
       return 0;
     }
     this.stepVolume = this.landing = 0;
@@ -137,7 +285,7 @@ export class FootstepCadence {
     }
     if (this.wasGrounded === false && !motion.swimming && !motion.prone) {
       const speed = motion.landingSpeed ?? this.descentSpeed;
-      this.landing = Math.max(0, Math.min(1, (speed - LANDING_MIN_SPEED) / (LANDING_FULL_SPEED - LANDING_MIN_SPEED)));
+      this.landing = landingIntensity(speed);
     }
     this.wasGrounded = true;
     if (this.landing > 0) {
@@ -155,6 +303,7 @@ export class FootstepCadence {
     const before = this.phase;
     this.phase += dt * gaitPhaseRate(speed);
     if (strideCrossed(before, this.phase)) {
+      this.planted = true;
       this.side = strideIndex(this.phase) % 2 === 0 ? -1 : 1;
       this.stepVolume = footstepVolume(motion);
     }

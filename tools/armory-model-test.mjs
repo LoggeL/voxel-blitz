@@ -142,6 +142,17 @@ assert.equal(cards.at(-1).weapon, 'sniper', 'MASTER goes last');
 assert.equal(cards[0].nextReward.id, 'mastery-smg-2');
 assert.deepEqual(cards[0].tiers.map(tier => tier.score), MASTERY_TIERS.map(tier => tier.score));
 assert.deepEqual(masteryCards(view(1), 'all').map(card => card.weapon), MASTERY_WEAPON_IDS);
+const past = view(30, { owned: ['amber', 'rookie', 'mastery-selvedge-1', 'mastery-mgl-master'],
+  mastery: { selvedge: { kills: 50 }, mgl: { kills: 2500 } } });
+assert.deepEqual(loadoutModel(past).weapons.map(row => row.weapon), FREE_WEAPON_IDS);
+assert.deepEqual(masteryCards(past, 'all').map(card => card.weapon), MASTERY_WEAPON_IDS);
+assert.equal(masteryCards(past).find(card => card.weapon === 'quarry').score, 0);
+assert.ok(!nameplates.some(option => option.item?.retired), 'new players see no retired rewards');
+for (const [slot, id] of [['nameplate', 'mastery-selvedge-1'], ['title', 'mastery-mgl-master']]) {
+  const archived = slotOptions(past, slot).filter(option => option.item?.retired);
+  assert.deepEqual(archived.map(option => option.id), [id], 'only earned legacy cosmetics remain on LOADOUT');
+  assert.equal(archived[0].state, 'owned');
+}
 
 // ---------- seen-store ----------
 const memory = () => {
@@ -153,6 +164,8 @@ const storage = memory();
 storage.setItem(`${SEEN_PREFIX}legacy`, JSON.stringify({ ids: ['vanguard', 'mastery-vanguard-1'] }));
 const veteranSeen = new SeenStore('legacy', storage);
 assert.equal(veteranSeen.isNew('mastery-selvedge-1'), false, 'a seen reward keeps its read state after replacement');
+assert.equal(veteranSeen.isNew('mastery-mgl-master'), false, 'retired tracks do not light up an absent mastery card');
+assert.ok(!veteranSeen.newIds(past).some(id => treeNode(id).retired));
 assert.equal(veteranSeen.isNew('vanguard'), false, 'the separate callsign stays seen');
 const seen = new SeenStore(null, storage);
 assert.equal(seen.isNew('tactician'), false, 'no flags before the first sync');

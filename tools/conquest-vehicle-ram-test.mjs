@@ -163,10 +163,19 @@ const between = (n, lo, hi, message) => assert(n > lo && n < hi, `${message}: ${
   const f = fixture([['tank', 'tank', 200, 200]]);
   for (let x = 194; x <= 206; x++) for (let y = 1; y <= 3; y++) f.set(x, y, 193, STONE);
   f.board('tank'); const tank = f.hull('tank'); tank.speed = 13; f.drive(1);
-  let rebound = 0;
-  for (let i = 0; i < 60; i++) { f.tick(); rebound = Math.min(rebound, tank.speed); }
+  // With throttle held the hull rolls back, pulls forward, then rests against
+  // the wall. A single sample at one second catches the return at some launch
+  // rates. Check clearance throughout and require 100 ms of rest within 2 s.
+  let rebound = 0, resting = 0;
+  for (let i = 0; i < 120 && resting < 6; i++) {
+    const z = tank.z;
+    f.tick();
+    assert(tank.z > 196, 'the hull never passes through stone');
+    if (i < 60) rebound = Math.min(rebound, tank.speed);
+    resting = i >= 60 && Math.abs(tank.speed) < 1e-6 && Math.abs(tank.z - z) < 1e-6 ? resting + 1 : 0;
+  }
   assert.equal(f.game.tickBlocks.length, 0, 'stone never breaks');
-  assert(tank.z > 196 && tank.speed < 1, 'the tank is stopped by stone');
+  assert.equal(resting, 6, 'the tank settles against stone despite continued throttle');
   assert(tank.hp >= 1000 * (1 - WALL_CRASH_RULES.tank.maxShare) - 1e-9, `a top-speed wall crash costs a tank at most a tenth of its hull (hp ${tank.hp})`);
   between(-rebound, 13 * WALL_CRASH_RULES.tank.bounce * 0.8, 13 * WALL_CRASH_RULES.tank.bounce * 1.01, 'the tank rocks back off the wall');
 

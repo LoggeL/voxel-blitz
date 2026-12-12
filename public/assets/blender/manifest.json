@@ -134,6 +134,20 @@
       "geometry_bytes": 755296
     },
     {
+      "asset": "quarry",
+      "draws": 19,
+      "triangles": 52972,
+      "geometry_bytes": 2312712,
+      "source_parts": 135
+    },
+    {
+      "asset": "quarry-world",
+      "draws": 19,
+      "triangles": 15178,
+      "geometry_bytes": 705756,
+      "source_parts": 96
+    },
+    {
       "asset": "rivet",
       "source_parts": 425,
       "draws": 86,
@@ -141,20 +155,6 @@
       "distance_draws": 57,
       "distance_triangles": 20931,
       "geometry_bytes": 2583108
-    },
-    {
-      "asset": "selvedge",
-      "source_parts": 223,
-      "draws": 44,
-      "triangles": 33393,
-      "geometry_bytes": 1809544
-    },
-    {
-      "asset": "selvedge-world",
-      "source_parts": 136,
-      "draws": 14,
-      "triangles": 10584,
-      "geometry_bytes": 613872
     },
     {
       "asset": "skua",

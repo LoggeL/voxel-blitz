@@ -3,8 +3,7 @@
 The weapon and handling `.ogg` samples were trimmed, filtered, normalized,
 downmixed to mono, and encoded as Opus for VOXEL BLITZ. Fire samples are aligned
 to their initial report transients so their onset matches recoil and muzzle
-flash. Procedural audio remains the
-fallback whenever a browser cannot fetch or decode a sample. The menu loop is encoded as stereo Opus.
+flash. Procedural audio remains the fallback whenever a browser cannot fetch or decode a sample. The menu loop is encoded as stereo Opus.
 
 ## Weapon reports
 
@@ -12,7 +11,8 @@ fallback whenever a browser cannot fetch or decode a sample. The menu loop is en
 - Original files: `cz.wav`, `mosin.wav`, `shotty.wav`, `sks.wav`
 - License: Creative Commons Zero (CC0)
 - Source page: https://opengameart.org/content/gunshot-sounds
-- Used for the six weapon fire samples.
+- Edits of these recordings supply the six conventional reports and KRABER.
+  The processed masters are preserved under `tools/audio-sources/infantry/`.
 
 ## Weapon handling
 
@@ -24,6 +24,16 @@ fallback whenever a browser cannot fetch or decode a sample. The menu loop is en
 
 Attribution is not required by CC0, but the source record is kept here so the
 origin and license of every bundled recording remain auditable.
+
+## Infantry and handling variations
+
+The [infantry bank](weapons/infantry/README.md) lists the inputs and rights
+for each family. `tools/generate-infantry-audio.py` combines the CC0 material
+above, original synthesis and existing licensed effects. Each report, contact
+and cycling sound has its own entry in [the manifest](weapons/infantry/sources.json).
+LONGARC, LONGBOW, STINGER and ARCHER use the ElevenLabs source selections
+documented below. THUNDERBOLT and SUDSBLASTER use original synthesis.
+The license of each underlying recording continues to apply to its edits.
 
 ## Menu music
 
@@ -80,19 +90,15 @@ origin and license of every bundled recording remain auditable.
 ## Heavy rotary minigun reports
 
 - Source: ElevenLabs Sound Effects API, generated in the user's account on 2026-09-08.
-- Three reports selected from eight candidates replace the earlier 55 ms shot.
-  They last 160-180 ms, with equal decoded RMS levels, low-mid body and controlled
-  high-frequency energy. The game alternates the recordings at natural speed.
-  A shared leading attack and a 25 ms decay constant keep each shot distinct at
-  1200 RPM; 90% of each report's energy resolves within the 50 ms shot interval.
-  Rotor modulation follows the same 20 Hz cadence at full speed.
-- `elevenlabs-minigun-sources.json` records prompts, selected original/decoded
-  hashes, processing recipes, final Opus hashes and measurements.
-- Rebuild with `python tools/prepare-minigun-audio.py`; `--analyze` also regenerates
-  the candidate waveform and spectrum sheets. Original API responses and receipts
-  remain in `.artifacts/elevenlabs-minigun-2026-09-08/`.
-- Mono 48 kHz Opus, 96 kbit/s. Account/service terms govern these generated assets;
-  no CC0 license is asserted.
+- The three selected masters are in `tools/audio-sources/infantry/minigun/`.
+  See [original generation records](elevenlabs-minigun-sources.json) for the
+  prompts, source hashes and processing. The original API responses are in
+  `.artifacts/elevenlabs-minigun-2026-09-08/`.
+- `tools/prepare-minigun-audio.py` prepares the masters.
+  `tools/generate-infantry-audio.py` adds mechanical contacts and air, then
+  writes three 225 ms game takes. See [final measurements](weapons/minigun/sources.json).
+  Each contains 90% of its energy within the 50 ms interval between reports.
+- The generating ElevenLabs account terms apply to these recordings and edits.
 
 ## Hit confirmations and body impacts
 
@@ -116,24 +122,42 @@ origin and license of every bundled recording remain auditable.
 - These generated recordings are separate from the CC0 assets above; no CC0
   license is asserted for them. Account/service terms govern their use.
 - `weapons/elevenlabs-sources.json` records original filenames, SHA-256 hashes,
-  trims, mono conversion, filters, fades and normalization.
+  trims, mono conversion, filters, fades and normalization. The LONGARC master
+  goes to `tools/audio-sources/infantry/longarc-fire.ogg` before the infantry mix.
 - Rebuild: `python3 tools/prepare-elevenlabs-audio.py <downloaded-wav-directory>`.
 - Original WAVs and the twelve-variant analysis are retained locally in
   `.artifacts/elevenlabs-audio/`. The shipped files are mono 48 kHz Opus, 96 kbit/s.
 - LONGARC and VOLTLANCE sample gain follows charge; procedural reports remain
   a quiet layer and the fallback if sample loading fails.
 
+## QV-6 QUARRY
+
+The twelve clips in `weapons/quarry/` use original synthesis for this game.
+They contain no recordings or third-party samples. The two pressure reports
+and three cartridge contacts play with the rig. The grab and five material
+fractures share positional outputs with procedural layers. The rotor follows
+the local charge and held block using WebAudio.
+
+Run `python3 tools/generate-quarry-audio.py` with NumPy, SciPy and ffmpeg
+to rebuild the 48 kHz mono Ogg Opus clips. The generator writes hashes and
+decoded peak, RMS and duration to `weapons/quarry/sources.json`.
+
+## SP-2 DOPPLER
+
+The original synthesis in `tools/generate-doppler-audio.py` produces a 526 ms
+doublet and a 472 ms single with a short air tail. The doublet's two transients
+are 33 ms apart. See [the recipe and output hashes](weapons/doppler/sources.json).
+
 ## GV-4 RIPTIDE throw
 
 - Source: original procedural synthesis for this project (numpy/scipy, fixed seed);
   no recordings, sample libraries or generated-audio services are involved.
-- `weapons/glaive/fire.ogg`: a pneumatic spindle thunk, a blade whine rising to
-  about 2 kHz and an inharmonic steel "shing" tail, 0.62 s.
+- `weapons/glaive/fire.ogg` combines a 370 to 650 Hz bearing tone with
+  pulsed air at 21 to 38 Hz and a short steel scrape. The throw lasts 620 ms.
 - `weapons/glaive/sources.json` records the layer recipe, seed, normalization,
   output SHA-256 and decoded measurements. Rebuild with
   `python3 tools/generate-glaive-audio.py`.
-- Mono 48 kHz Opus, 96 kbit/s (the local ffmpeg has no libvorbis). Not auditioned
-  by ear; checked with signal metrics and `tools/analyze-weapon-audio.mjs`.
+- Mono 48 kHz Opus at 96 kbit/s. `npm run audio:audit` checks the decoded take.
 - The in-flight whirr, return, catch, embed, pickup and fabricate cues are
   procedural WebAudio graphs in `public/js/audio/`, not samples.
 
@@ -177,6 +201,20 @@ origin and license of every bundled recording remain auditable.
   using retained sources in `.artifacts/elevenlabs-hits-2026-09-08/`.
 - Mono 48 kHz Opus at 96 kbit/s. Account/service terms govern their use;
   no CC0 license is asserted. Existing kill confirmations remain active.
+
+## Movement and vocal effort
+
+ElevenLabs Sound Effects generated the sources with `eleven_text_to_sound_v2`
+on 2026-09-09 for the vocals and 2026-09-16 for the footsteps. The generating
+account's terms apply. The 21 boot sounds mix sole, heel and surface contacts
+from the same session. Nine short vocal edits combine the primary effort
+with an airy release from the recorded takes. The game also uses them for
+death reactions. Water movement uses local synthesis.
+
+- [Footstep sources, mix decisions and hashes](elevenlabs-footstep-sources.json)
+  accompany `tools/prepare-footstep-audio.py`.
+- [Vocal sources, edits and hashes](elevenlabs-pain-sources.json)
+  accompany `tools/prepare-pain-audio.py`.
 
 ## Close bullet flyby
 

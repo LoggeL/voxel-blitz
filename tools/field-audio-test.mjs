@@ -109,7 +109,7 @@ assert.equal(sfx.fieldCue('crate_placed', [Number.NaN, 0, 0]), false, 'a broken 
 assert.equal(sfx.airRaidSiren('broken', [0, Number.POSITIVE_INFINITY, 0]), false);
 ctx.currentTime += 6;
 {
-  const nodes = fresh(() => sfx.explosion([0, 20, -60], 'mgl', { vehicleWeapon: 'flak35' }));
+  const nodes = fresh(() => sfx.explosion([0, 20, -60], 'seed', { vehicleWeapon: 'flak35' }));
   audible(nodes, 'flak burst');
   assert.ok(!nodes.some(node => node.kind === 'source' && node.buffer?.duration === 2), 'no autocannon take for a flak burst');
 }
@@ -152,6 +152,13 @@ sfx.stopVehicleCues();
   scape.update(0.1, camera);
   assert.equal(rains, 1, 'one generated rain bed');
   assert.equal(new Set(streamed).size, streamed.length, 'the river loop is not played a second time as rain');
+  const nest = scape.sites.plan.flags.find(flag => scape.sites.birds.includes(flag.id));
+  const contact = { kind: 'projectileExplode', type: 'quarry', x: nest.x, y: 30, z: nest.z };
+  scape.handleEvent({ ...contact, expired: true });
+  assert.ok(scape.combat === 0 && scape.calm[nest.id] === 1,
+    'a dissolving pressure ring neither raises battle ambience nor scares birds');
+  scape.handleEvent(contact);
+  assert.ok(scape.combat > 0 && scape.calm[nest.id] === 0, 'nearby QUARRY impacts still disturb the birds');
   scape.dispose();
 }
 

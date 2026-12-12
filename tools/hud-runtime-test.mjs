@@ -6,14 +6,17 @@ import { launchCdpSession } from './lib/cdp-session.mjs';
 import { startServer, stopServer, waitForHttp } from './lib/server-process.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const server = startServer({ cwd: root, failureContext: 'HUD runtime contracts' });
+const server = startServer({ cwd: root, portTimeout: 30000, failureContext: 'HUD runtime contracts' });
 let browser;
 try {
   const port = await server.port;
   await waitForHttp(port);
   browser = await launchCdpSession(`http://127.0.0.1:${port}/js/ui/hud-support.js`);
+  // The target may be attached while the initial document is still about:blank.
+  await browser.page.waitFor(`location.pathname === '/js/ui/hud-support.js' && document.readyState === 'complete'`);
   const result = await browser.page.evaluate(`(async () => {
     const { HUD } = await import('/js/ui/hud.js');
+    const { STONE } = await import('/shared/world/blocks.js');
     const { NetworkHud } = await import('/js/ui/network-hud.js');
     const { setDisplaySetting } = await import('/js/ui/display-settings.js');
     let checks = 0;
@@ -176,7 +179,7 @@ try {
     hud.dispose();
 
     // Bottom-left corner: economy rows stack above the health card, one fill colour per HP band.
-    await Promise.all(['/style.css', '/styles/medkit.css'].map(href => new Promise((resolve, reject) => {
+    await Promise.all(['/style.css', '/styles/medkit.css', '/styles/grenade-pouch.css'].map(href => new Promise((resolve, reject) => {
       const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href, onload: resolve, onerror: reject });
       document.head.appendChild(link);
     })));
@@ -196,6 +199,34 @@ try {
     });
     expect(bands.map(b => b[0]).join() === 'healthy,hurt,critical' && new Set(bands.map(b => b[1])).size === 3,
       'health fill changes colour as a whole by band');
+    const carry = { wid: 'quarry', mag: 0, reserve: 1, charge01: 1, quarryBlock: STONE,
+      quarryHold01: 0.5, quarryPitch: 0, crosshairFov: 75, crosshairHeight: 900, crosshairConeDeg: 0.72 };
+    corner.setState(carry);
+    const gauge = document.getElementById('charge-meter'), ladder = document.getElementById('quarry-ladder');
+    const label = gauge.querySelector('.vb-charge-label');
+    expect(label.textContent.includes('STONE') && label.offsetWidth > 0 && label.offsetWidth <= gauge.offsetWidth,
+      'QUARRY names the last carried block within the gauge');
+    const [pouch, meter, pack] = ['grenade-count', 'charge-meter', 'ammo'].map(id => document.getElementById(id).getBoundingClientRect());
+    expect(pouch.height > 0 && pouch.bottom < meter.top && meter.bottom < pack.top && pouch.left >= pack.left,
+      'at laptop width the pouch docks above the QUARRY gauge and clear of the pressure dial');
+    const idleQuarryMutations = [gauge, ladder].reduce((count, el) => count + mutations(el, () => {
+      for (let frame = 0; frame < 120; frame++) corner.setState(carry);
+    }), 0);
+    expect(idleQuarryMutations === 0, 'unchanged QUARRY frames leave the gauge and range marks untouched');
+    const marks = () => [...ladder.querySelectorAll('i:not([hidden]) span')].map(e => e.getBoundingClientRect());
+    const full = marks();
+    corner.setState({ crosshairHeight: 390 });
+    const compact = marks();
+    expect(full.length === 3 && compact.length > 0 && compact.length < full.length
+      && compact.every((r, i) => r.height > 0 && (!i || r.top > compact[i - 1].bottom)),
+      'range marks stay clear of each other and the reticle on short screens');
+    corner.setState({ adsT01: 1, quarryOptic: 'standard', scopeActive: false });
+    const breath = document.getElementById('breath-meter').getBoundingClientRect();
+    expect(breath.height > 0 && breath.bottom < document.getElementById('crosshair').getBoundingClientRect().top,
+      'QUARRY breath feedback stays above the held material and drop marks');
+    corner.setState({ quarryOptic: 'scope2', scopeActive: true });
+    expect(Number(getComputedStyle(gauge).zIndex) > Number(getComputedStyle(corner.gameplay.dom.scope).zIndex),
+      'the QUARRY release countdown stays visible over the scope mask');
     corner.dispose();
     document.head.querySelectorAll('link').forEach(link => link.remove());
 
@@ -231,7 +262,7 @@ try {
     net.update(1 / 60, stats, 250, frameStats);
     expect(net.root.style.display === 'none' && document.documentElement.style.getPropertyValue('--vb-net-meter-clear') === '0px', 'hidden telemetry clears corner clearance');
     net.dispose();
-    return { checks, idleMatchMutations, idleSndMutations, idleScopeMutations, idleNetworkMutations };
+    return { checks, idleMatchMutations, idleSndMutations, idleScopeMutations, idleQuarryMutations, idleNetworkMutations };
   })()`);
   assert.ok(result.checks >= 35, 'all HUD runtime cases completed');
   console.log('HUD runtime test passed', JSON.stringify(result));

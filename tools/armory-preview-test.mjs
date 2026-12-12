@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { CAREER_CATALOG, LOADOUT_SLOTS, MASTERY_TIERS, careerView, reconcileCareerUnlocks, xpForLevel, treeNode } from '../shared/career.js';
+import { CAREER_CATALOG, LOADOUT_SLOTS, MASTERY_TIERS, careerView, reconcileCareerUnlocks, serviceStars, xpForLevel, treeNode } from '../shared/career.js';
 import { emptyProfile } from '../server/persistence/career-profile.js';
-import { FREE_WEAPON_IDS } from '../shared/combatmath.js';
+import { FREE_WEAPON_IDS, WEAPONS } from '../shared/combatmath.js';
 
 // Minimal DOM: enough for cosmeticArtwork and WeaponBench, no browser.
 const kebab = key => key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`);
@@ -131,7 +131,43 @@ for (const item of CAREER_CATALOG.filter(n => n.kind === 'nameplate')) {
   assert.equal(badge?.textContent, item.badge, `${item.id} badge`);
   assert.equal(badge.style.props['--item-color'], item.color);
 }
-assert.equal(cosmeticArtwork(new Node('div'), treeNode('ember')).querySelector('.vb-theme-mock-ammo')?.textContent, '30 / 90');
+// A profile supplies real badge text and presentation. No fabricated match rank,
+// score, ammo or level in preview or thumbnail, even while the profile loads.
+{
+  const raw = emptyProfile();
+  raw.xp = xpForLevel(137);
+  raw.equipped.title = 'warden';
+  raw.equipped.reticle = 'reticle-chevron';
+  raw.equipped.theme = 'orchid';
+  const profile = careerView(raw);
+  const playerName = '<x> Rook';
+  const stage = id => cosmeticArtwork(new Node('div'), treeNode(id), '', { profile, playerName });
+  assert.equal(stage('reticle-halo').style.props['--career-accent'], treeNode('orchid').color);
+  for (const id of ['amber', 'arctic', 'ember']) {
+    const art = stage(id);
+    const hud = art.querySelector('.vb-theme-mock');
+    assert.equal(hud.style.props['--career-accent'], treeNode(id).color);
+    assert.equal(hud.querySelector('.vb-theme-mock-badge').textContent, `LV 137 · Warden ★${serviceStars(137)}`);
+    assert.equal(hud.querySelector('.vb-reticle-preview').dataset.reticle, 'chevron');
+    assert.equal(hud.querySelector('.vb-theme-mock-ammo'), null);
+  }
+  for (const id of ['rookie', 'veteran', 'warden']) {
+    assert.equal(stage(id).querySelector('.vb-title-plate-kicker').textContent, 'LV 137 · ' + playerName);
+    assert.equal(stage(id).querySelector('.vb-title-plate strong').textContent, treeNode(id).name);
+  }
+  assert.equal(stage('rookie').querySelector('.vb-cosmetic-art').style.backgroundPosition, '0% 100%');
+  assert.equal(stage('ignition').querySelector('strong').textContent, playerName);
+  assert.equal(stage('nameplate-ranger').querySelector('.vb-nameplate-mock-name bdi').textContent, playerName);
+  for (const item of CAREER_CATALOG.filter(n => n.kind === 'sound')) {
+    assert.equal(stage(item.id).querySelector('.vb-sound-sleeve .vb-plate-icon').src, cosmeticIcon(item));
+  }
+  for (const size of ['stage', 'thumb']) {
+    for (const id of ['ember', 'nameplate-ranger']) {
+      const art = cosmeticArtwork(new Node('div'), treeNode(id), '', { size });
+      assert.doesNotMatch(art.textContent, /\d/);
+    }
+  }
+}
 
 // ---------- generated ARMORY icons: every placeholder slot maps onto a shipped file ----------
 {
@@ -366,6 +402,10 @@ try {
   const reflexOption = option('[data-optic="reflex"]');
   assert.equal(reflexOption.dataset.new, 'optic-reflex');
   assert.match(reflexOption.textContent, /NEW/);
+  reflexOption.dispatch('pointerover');
+  advance(120);
+  assert.deepEqual(seenCalls, [], 'hovering an owned reward does not acknowledge NEW');
+  assert.equal(reflexOption.dataset.new, 'optic-reflex');
   bench.showPreview('optic:reflex');
   assert.deepEqual(seenCalls, ['optic-reflex'], 'previewing an owned reward marks it seen');
   reflexOption.onSeen();
@@ -377,6 +417,13 @@ try {
   bench.select('rifle', { part: 'optic', id: 'scope2' });
   assert.equal(document.activeElement.dataset.optic, 'scope2');
   assert.equal(inspector.shown.at(-1).attachments.optic, 'scope2', 'the inspected part is previewed');
+
+  bench.select('quarry');
+  const quarry = inspector.shown.at(-1);
+  assert.equal(quarry.title, WEAPONS.quarry.name);
+  assert.ok(quarry.detail.includes(`${WEAPONS.quarry.charge.ms / 1000} s`), 'the lift instruction follows the active rules');
+  assert.match(quarry.extra.textContent, /QUARRY · 0 human · 0 bot/);
+  assert.deepEqual(panel.querySelectorAll('[data-optic]').map(node => node.dataset.optic), ['standard', 'reflex', 'scope2']);
 
   // Deep link, weapons without skins, and dispose flushing a last pick.
   bench.select('glaive', { part: 'counter' });

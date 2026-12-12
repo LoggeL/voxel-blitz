@@ -13,10 +13,17 @@ const atlas = {
   tileRect: () => ({ u0: 0.1, u1: 0.2, v0: 0.8, v1: 0.7 }),
 };
 // Captured from the pre-optimization mesher, including colours and atlas UVs.
-const expected = {
+const original = {
   'intact-floor': { hash: '18bfe1b021e2e0898a3e2233ddb11bd9dc0cd38f7ecac5ab690cf522f807c0b6', vertices: 3200, meshes: 1 },
   'chipped-floor': { hash: 'e5f8ddfe055bfd6f85ebf15d1c52d83dc4892176910a60aebbf619211f6e1427', vertices: 89624, meshes: 1 },
   'mixed-materials': { hash: '55c4bb1eb58c31f9c018b38114a251ee3e575fcf9af0616d64b708c576edb468', vertices: 24552, meshes: 4 },
+};
+// In these three fixtures there are no spills. The only intentional change
+// is bit 4 of terrainAux.z for the exposed inside of a cut.
+const withFractures = {
+  'intact-floor': original['intact-floor'].hash,
+  'chipped-floor': 'b3144f2deab2723f3dcd05801c38e48f20b0271c0afcafecef704056f31796e6',
+  'mixed-materials': '11158bc990a72d88c1db7b97d026e0bfdcbee46cd806e6e7a2f9994f98c10f51',
 };
 
 function makeFixture(kind) {
@@ -41,7 +48,7 @@ function makeFixture(kind) {
     dimensions);
 }
 
-function geometryFingerprint(store) {
+function geometryFingerprint(store, stripFracture = false) {
   const hash = createHash('sha256');
   let vertices = 0;
   for (const mesh of store.group.children) {
@@ -51,7 +58,13 @@ function geometryFingerprint(store) {
     for (const name of Object.keys(geometry.attributes).sort()) {
       const attribute = geometry.attributes[name];
       hash.update(name);
-      hash.update(Buffer.from(attribute.array.buffer, attribute.array.byteOffset, attribute.array.byteLength));
+      if (stripFracture && name === 'terrainAux') {
+        const copy = Buffer.from(attribute.array);
+        for (let i = 2; i < copy.length; i += 4) copy[i] &= ~16;
+        hash.update(copy);
+      } else {
+        hash.update(Buffer.from(attribute.array.buffer, attribute.array.byteOffset, attribute.array.byteLength));
+      }
     }
     hash.update(Buffer.from(geometry.index.array.buffer));
   }
@@ -65,7 +78,8 @@ for (const kind of ['intact-floor', 'chipped-floor', 'mixed-materials']) {
   try {
     for (let run = 0; run < 8; run++) store.rebuildChunk(0, 0);
     const fingerprint = geometryFingerprint(store);
-    assert.deepEqual(fingerprint, expected[kind], `${kind}: optimization preserves all original mesh bytes`);
+    assert.deepEqual(geometryFingerprint(store, true), original[kind], `${kind}: preserve all original bytes except the cut flag`);
+    assert.equal(fingerprint.hash, withFractures[kind], `${kind}: exact fracture mask`);
     const samples = [];
     for (let run = 0; run < repetitions; run++) {
       const start = performance.now();

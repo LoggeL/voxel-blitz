@@ -22,12 +22,16 @@ async function exchange(host, url, body, fallback) {
   const version = host.requestVersion = (host.requestVersion || 0) + 1;
   // A proxy error page, a dropped connection or a timeout reads as `fallback`,
   // never as raw parser or abort text; server errors still use payload.error.
-  const { response, payload } = await careerFetch(url, {
+  const result = await careerFetch(url, {
     method: body ? 'POST' : 'GET', credentials: 'same-origin',
     ...(body ? { headers: { ...CAREER_HEADERS }, body: JSON.stringify(body) } : {}),
     signal: AbortSignal.timeout(5000),
-  }, fallback);
+  }, fallback).catch(error => {
+    if (version !== host.requestVersion || host.disposed) return null;
+    throw error;
+  });
   if (version !== host.requestVersion || host.disposed) return null;
+  const { response, payload } = result;
   if (!response.ok) throw new Error(payload?.error || fallback);
   host.profile = payload;
   host.render();

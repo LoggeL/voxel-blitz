@@ -1,0 +1,81 @@
+{
+  "weapon": "quarry",
+  "source": "Original procedural synthesis. No recordings or third-party assets.",
+  "generator": "tools/generate-quarry-audio.py",
+  "seed": 640216,
+  "encoding": "Ogg Opus, mono 48 kHz, 96 kbit/s",
+  "files": {
+    "fire.ogg": {
+      "sha256": "21b4c5e3b1e835d7581ba953d161f361e0cae96a12b52fb21f8dd7c63bcf027a",
+      "peak": 0.706,
+      "rms": 0.1039,
+      "seconds": 0.46
+    },
+    "fire-loaded.ogg": {
+      "sha256": "ced099a9ada3881094a3a052cc22400ac846cd17ee2249e0d46ec03352ca3ca9",
+      "peak": 0.7965,
+      "rms": 0.1336,
+      "seconds": 0.56
+    },
+    "grab.ogg": {
+      "sha256": "cf5e03879897e0e3d8c305b3fd9774e05aef5761128dd5029e999d136f0dcd9f",
+      "peak": 0.6068,
+      "rms": 0.1119,
+      "seconds": 0.35
+    },
+    "fracture-wood.ogg": {
+      "sha256": "664071bd1f4ff060149a50f850510e1d83e221dbd7b16af6e415968dc7ee79cc",
+      "peak": 0.6704,
+      "rms": 0.0745,
+      "seconds": 0.62
+    },
+    "fracture-earth.ogg": {
+      "sha256": "ac6ad3d33adf522679c1f18e350e244f8ef589df9a8a10832d6be0bcb8f326aa",
+      "peak": 0.6702,
+      "rms": 0.0758,
+      "seconds": 0.62
+    },
+    "fracture-stone.ogg": {
+      "sha256": "9025c8bdf7da51b933fc051a1ea3cf9acfa488faa6383f5e55e74e220e3daa5b",
+      "peak": 0.6881,
+      "rms": 0.0826,
+      "seconds": 0.62
+    },
+    "fracture-glass.ogg": {
+      "sha256": "16389e712f08abaabe07d05ba5fe54d41a7c998e9f0966f96eea73ef5f0ec0c6",
+      "peak": 0.6803,
+      "rms": 0.0807,
+      "seconds": 0.62
+    },
+    "fracture-metal.ogg": {
+      "sha256": "d3723fd31c8255d71af3bdbb9c2ae48f26381fe74b3d2cd220b6e0ea4f837b1d",
+      "peak": 0.72,
+      "rms": 0.1033,
+      "seconds": 0.62
+    },
+    "reload-1.ogg": {
+      "sha256": "7241c4d8098f65768243a4693c493b7de8a8e4112ad1db1309cb68e7e4bd2cc0",
+      "peak": 0.3865,
+      "rms": 0.0504,
+      "seconds": 0.36
+    },
+    "reload-2.ogg": {
+      "sha256": "18eb0d9e2fe712e18b1333987c4e7ea740261a2815780e7fbec1351ecd0114b9",
+      "peak": 0.5206,
+      "rms": 0.0619,
+      "seconds": 0.36
+    },
+    "reload-3.ogg": {
+      "sha256": "ea835ea75347af66992cc3eca7ac80e241aca3484082da05043b258c024f9bd5",
+      "peak": 0.4234,
+      "rms": 0.0504,
+      "seconds": 0.36
+    },
+    "rotor.ogg": {
+      "sha256": "e4602c45167ffaf842b056974bcc064228213697ead815b835b6f798d97e5752",
+      "peak": 0.7003,
+      "rms": 0.1858,
+      "seconds": 1.0
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
 import { WEAPONS } from '../../../shared/combatmath.js';
+import { weaponWithAttachments } from '../../../shared/weapon-attachments.js';
 import { findWeaponCaptureShot } from '../../../shared/weapon-capture-shots.js';
 import { ImpactFX } from '../weapons/impacts.js';
 import { ChunkStore } from '../engine/chunks.js';
@@ -10,7 +11,9 @@ import { Effects } from '../weapons/effects.js';
 import { ViewmodelRig } from '../guns/viewmodel.js';
 import { buildGun } from '../guns/assemble.js';
 import { MaterialCache } from '../guns/kit.js';
-import { SEED_RULES } from '../../../shared/seed-rules.js';
+import { quarryProfile, canQuarryBlock } from '../../../shared/quarry-rules.js';
+import { BRICK } from '../../../shared/world/blocks.js';
+import { QuarryMotion } from '../guns/quarry-presentation.js';
 import { PICKAXE_LIFT_AT, PICKAXE_STRIKE_AT, PICKAXE_SWING_SECONDS } from '../guns/pickaxe-swing.js';
 import { createSniperScope, updateScopeOptics } from '../ui/sniper-scope.js';
 import { TracerFX } from '../weapons/ballistics.js';
@@ -23,7 +26,7 @@ const angle = params.get('angle');
 const shot = findWeaponCaptureShot(weapon, state);
 
 if (!shot) throw new Error(`unknown weapon capture: ${weapon}/${state}`);
-if (angle && (!['mgl', 'stinger', 'rocket', 'selvedge'].includes(weapon) || state !== 'held' ||
+if (angle && (!['quarry', 'stinger', 'rocket'].includes(weapon) || !['held', 'quarry-loaded'].includes(state) ||
   !['hero', 'front', 'left', 'right', 'rear', 'top'].includes(angle))) {
   throw new Error(`unknown weapon inspection angle: ${weapon}/${state}/${angle}`);
 }
@@ -32,9 +35,12 @@ const canvas = document.getElementById('capture');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(1);
 renderer.setSize(innerWidth, innerHeight, false);
+const weaponDef = weaponWithAttachments(WEAPONS[weapon], {
+  optic: params.get('optic'), grip: params.get('grip'), counter: params.get('counter'),
+});
 
 const camera = new THREE.PerspectiveCamera(
-  state === 'scoped' ? WEAPONS[weapon].adsFov : 75,
+  state === 'scoped' || state === 'quarry-scoped' ? weaponDef.adsFov : 75,
   innerWidth / innerHeight,
   0.01,
   100,
@@ -85,12 +91,13 @@ camera.add(inspectionFill);
 const rig = new ViewmodelRig(camera);
 rig.setWeapon(state.startsWith('swap-') ? (weapon === 'rifle' ? 'revolver' : 'rifle') : weapon);
 const ammoPreview = Number(params.get('ammo'));
-const previewMag = params.has('ammo') && Number.isFinite(ammoPreview)
-  ? ammoPreview : WEAPONS.mgl.magSize;
-if (weapon === 'mgl') {
-  rig.setDandelion?.({ mag: previewMag,
-    magSize: Math.max(WEAPONS.mgl.magSize, previewMag) });
-}
+const requestedBlock = Number(params.get('block'));
+const quarryBlock = canQuarryBlock(requestedBlock) ? requestedBlock : BRICK;
+const quarryLoaded = state === 'quarry-loaded' || state === 'quarry-scoped' || state === 'quarry-flight';
+const previewMag = state === 'empty' ? 0 : params.has('ammo') && Number.isFinite(ammoPreview)
+  ? Math.max(0, Math.min(WEAPONS[weapon].magSize, Math.trunc(ammoPreview)))
+  : weapon === 'quarry' && state.startsWith('reload-') ? 0 : WEAPONS[weapon].magSize - Number(quarryLoaded);
+if (weapon === 'quarry') rig.setQuarry({ mag: previewMag });
 if (weapon === 'stinger') {
   rig.setStinger({ mag: state === 'empty' || state.startsWith('reload-') ? 0 : 1,
     lockProgress: state === 'lock-acquire' ? 0.6 : state === 'lock-ready' || state === 'scoped' ? 1 : 0,
@@ -101,6 +108,7 @@ if (weapon === 'rocket') {
 }
 
 const stablePose = Object.freeze({
+  weaponDef,
   speed: 0,
   vaulting: state === 'vaulting',
   grounded: true,
@@ -132,12 +140,13 @@ switch (state) {
     rig.ads(0);
     break;
   case 'scoped':
+  case 'quarry-scoped':
     rig.ads(1);
     break;
   case 'firing':
-  case 'seed-flight':
-  case 'seed-burst':
-  case 'seed-blast':
+  case 'quarry-loaded':
+  case 'quarry-flight':
+  case 'quarry-pulse':
     rig.ads(0);
     break;
   default:
@@ -187,11 +196,15 @@ if (state.startsWith('charge-')) {
   for (let frame = 0; frame < 30; frame++) rig.update(1 / 60, stablePose);
 }
 
-if (weapon === 'selvedge' && state.startsWith('reload-')) {
-  const fraction = { 'reload-eject': 0.34, 'reload-load': 0.68, 'reload-charge': 0.86 }[state];
-  const duration = WEAPONS.selvedge.reloadTime;
+if (quarryLoaded) {
+  rig.setQuarry({ mag: previewMag, block: quarryBlock, charge: 1 });
+  for (let frame = 0; frame < 39; frame++) rig.update(1 / 60, stablePose);
+}
+
+if (weapon === 'quarry' && state.startsWith('reload-')) {
+  const fraction = { 'reload-open': 0.18, 'reload-eject': 0.335, 'reload-load': 0.645, 'reload-charge': 0.85 }[state];
+  const duration = WEAPONS.quarry.reloadTime;
   rig.reload(duration, 'magswap');
-  // Keep the release, seating and keeper poses at the same phase of the real reload.
   const frames = Math.ceil(duration * fraction * 200);
   for (let frame = 0; frame < frames; frame++) rig.update(duration * fraction / frames, stablePose);
 } else if (state.startsWith('reload-')) {
@@ -206,8 +219,6 @@ if (weapon === 'selvedge' && state.startsWith('reload-')) {
     ? { 'reload-open': 0.2, 'reload-eject': 0.45, 'reload-load': 0.73, 'reload-charge': 0.90 }[state]
     : weapon === 'rocket'
     ? { 'reload-open': 0.33, 'reload-load': 0.76, 'reload-charge': 0.90 }[state]
-    : weapon === 'mgl'
-      ? { 'reload-open': 0.33, 'reload-load': 0.76, 'reload-charge': 0.90 }[state]
     : doppler
       ? { 'reload-eject': 0.36, 'reload-load': 0.66, 'reload-charge': 0.93 }[state]
     : belt
@@ -222,7 +233,8 @@ if (state === 'firing') {
   if (!rig.fire()) throw new Error(`weapon capture could not fire: ${weapon}`);
   if (WEAPONS[weapon].mode === 'pump') rig.pumpAnim();
   if (WEAPONS[weapon].mode === 'bolt') rig.boltAnim();
-  if (weapon === 'selvedge') {
+  if (weapon === 'quarry') {
+    rig.setQuarry({ mag: Math.max(0, previewMag - 1) });
     for (let frame = 0; frame < 7; frame++) rig.update(0.005, stablePose);
   } else {
     rig.update(1 / 60, stablePose);
@@ -256,51 +268,37 @@ if (state === 'firing') {
 }
 
 
-let seedFx = null;
-let seedBounces = 0;
-let seedBursts = 0;
-if (state.startsWith('seed-')) {
-  // Drive the production effects facade and shared flight integrator at fixed
-  // steps, then leave the resulting scene frozen for a repeatable screenshot.
-  seedFx = new Effects(scene, camera, () => 0, {
-    onBounce: (_x, _y, _z, type) => { if (type === 'seed') seedBounces++; },
-  });
-  seedFx.projectiles.explosions.seed(0x5eed);
-  const pid = 'capture-seed';
-  seedFx.projectileLaunch({ pid, type: 'seed', o: [-0.55, 1.6, -2.2],
-    v: [0, 0, -SEED_RULES.speed], bn: SEED_RULES.preArmBounces, arm: SEED_RULES.armMs });
-  if (state === 'seed-blast') {
-    seedFx.projectileExplode({ pid, type: 'seed', x: -0.55, y: 1.45, z: -7.5,
-      radius: SEED_RULES.seedletRadius });
-  } else if (state === 'seed-burst') {
-    // The carrier pops mid-flight into a puff (no blast of its own) and throws
-    // its seedlets out in a fan.
-    seedBursts++;
-    seedFx.projectileExplode({ pid, type: 'seed', burst: 1, x: -0.55, y: 1.52, z: -5.5, radius: 0 });
-    for (let i = 0; SEED_RULES.seedletCount > i; i++) {
-      const a = i / SEED_RULES.seedletCount * Math.PI * 2;
-      seedFx.projectileLaunch({ pid: `${pid}-child-${i}`, type: 'seed', child: true,
-        o: [-0.55, 1.52, -5.5],
-        v: [Math.cos(a) * 6, Math.sin(a) * 4 - 1.5, -SEED_RULES.speed * 0.5],
-        fuse: SEED_RULES.seedletFuseMs + i * SEED_RULES.seedletStaggerMs, arm: SEED_RULES.seedletArmMs });
-    }
+let quarryFx = null;
+if (state === 'quarry-flight' || state === 'quarry-pulse') {
+  const block = quarryLoaded ? quarryBlock : 0;
+  const flight = 3.2 / quarryProfile(block).speed;
+  rig.setCharge(0);
+  rig.fire();
+  rig.setQuarry({ mag: quarryLoaded ? previewMag : Math.max(0, previewMag - 1), block: 0 });
+  quarryFx = new Effects(scene, camera, () => 0);
+  quarryFx.muzzleProvider = out => rig.getMuzzleWorldPos(out);
+  quarryFx.shoot({ id: 'capture', w: 'quarry', block, o: camera.position.toArray(), d: [0, 0, -1] },
+    { local: true });
+  const steps = Math.ceil(flight * 120);
+  for (let frame = 0; frame < steps; frame++) {
+    rig.update(flight / steps, stablePose);
+    quarryFx.update(flight / steps);
   }
-  const frames = state === 'seed-flight' ? 11 : state === 'seed-burst' ? 9 : 5;
-  for (let frame = 0; frames > frame; frame++) seedFx.update(1 / 60);
 }
 
 let renderScene = scene;
 let inspectionBounds = null;
-let inspectionVisibleReserve = null;
+let inspectionVisibleCells = null;
 if (angle) {
   // The same runtime model bundle as the match, shown without hands so the
-  // stock, tube magazine and loose-looking fittings can be inspected on every side.
+  // housing and moving parts can be inspected on every side.
   rig.root.visible = false;
   const model = buildGun(weapon, new MaterialCache());
-  if (weapon === 'mgl') {
-    const dandelion = model.extra?.userData?.dandelion;
-    dandelion?.pods?.forEach((pod, index) => { pod.visible = previewMag > index; });
-    inspectionVisibleReserve = dandelion?.pods?.filter((pod) => pod.visible).length ?? null;
+  if (weapon === 'quarry') {
+    const motion = new QuarryMotion(model);
+    motion.setState(previewMag, quarryLoaded ? quarryBlock : 0);
+    for (let frame = 0; frame < 39; frame++) motion.update(1 / 60, quarryLoaded ? 1 : 0);
+    inspectionVisibleCells = motion.parts.cells.filter(cell => cell.visible).length;
   }
   model.root.traverse((part) => {
     if (part.name === 'hand_l' || part.name === 'hand_r') part.visible = false;
@@ -317,7 +315,7 @@ if (angle) {
   const size = bounds.getSize(new THREE.Vector3());
   inspectionBounds = { center: center.toArray(), size: size.toArray() };
   const direction = {
-    hero: ['stinger', 'selvedge'].includes(weapon) ? [-1, 0.45, -0.55] : [-1, 0.6, -1], front: [0, 0.25, -1], left: [-1, 0.1, 0],
+    hero: ['stinger', 'quarry'].includes(weapon) ? [-1, 0.45, -0.55] : [-1, 0.6, -1], front: [0, 0.25, -1], left: [-1, 0.1, 0],
     right: [1, 0.1, 0], rear: [0, 0.15, 1], top: [0, 1, 0],
   }[angle];
   renderScene = new THREE.Scene();
@@ -337,7 +335,7 @@ if (angle) {
   camera.far = 100;
   camera.up.set(0, 0, angle === 'top' ? -1 : 0);
   if (angle !== 'top') camera.up.set(0, 1, 0);
-  const distance = Math.max(size.length() * (['stinger', 'selvedge'].includes(weapon) ? 1.18 : 1.7), 0.8);
+  const distance = Math.max(size.length() * (['stinger', 'quarry'].includes(weapon) ? 1.18 : 1.7), 0.8);
   camera.position.copy(center).add(new THREE.Vector3(...direction).normalize().multiplyScalar(distance));
   camera.lookAt(center);
   camera.updateProjectionMatrix();
@@ -346,12 +344,37 @@ if (angle) {
 renderer.render(renderScene, camera);
 renderer.render(renderScene, camera);
 
+// Probe the actual rendered geometry. The projection of a hidden core would
+// otherwise pass the same composition checks as a clearly visible one.
+function quarryVisibility(core) {
+  if (!core.visible || angle) return null;
+  const material = core.getObjectByName('quarry-material');
+  const meshes = [];
+  rig.root.traverseVisible(o => { if (o.isMesh && o.material.opacity > 0.5) meshes.push(o); });
+  const ray = new THREE.Raycaster();
+  const cameraRay = point => {
+    ray.setFromCamera(point, camera);
+    return ray.intersectObjects(meshes, false)[0]?.object;
+  };
+  const center = material.getWorldPosition(new THREE.Vector3());
+  const ndc = center.clone().project(camera);
+  const reach = 0.29 * material.getWorldScale(new THREE.Vector3()).y;
+  const radius = center.clone().add(new THREE.Vector3(0, reach, 0)).project(camera).y - ndc.y;
+  let visible = 0;
+  for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) {
+    const point = { x: ndc.x + x * radius / camera.aspect, y: ndc.y + y * radius };
+    if (cameraRay(point) === material) visible++;
+  }
+  // A mounted optic has a tiny illuminated dot on the aim axis.
+  const aim = cameraRay({ x: 0, y: 0 });
+  return { visible, clear: !aim || aim.geometry.type === 'CircleGeometry', radius };
+}
+
 document.documentElement.dataset.captureReady = 'true';
 document.documentElement.dataset.captureWeapon = weapon;
 document.documentElement.dataset.captureState = state;
-const dandelion = weapon === 'mgl' ? rig._models.mgl?.extra?.userData?.dandelion ?? null : null;
+const quarry = weapon === 'quarry' ? rig._models.quarry?.extra.userData.quarry : null;
 const stinger = weapon === 'stinger' ? rig._models.stinger?.extra.userData.stinger : null;
-const mglBody = weapon === 'mgl' ? rig._models.mgl?.body : null;
 window.__vbWeaponCapture = Object.freeze({ weapon, state,
   renderInfo: { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles },
   stinger: stinger ? { canister: { position: stinger.canister.position.toArray(),
@@ -367,38 +390,28 @@ window.__vbWeaponCapture = Object.freeze({ weapon, state,
     finite: (() => { let finite = true; rig._models.stinger.root.updateMatrixWorld(true);
       rig._models.stinger.root.traverse(part => { if (!part.matrixWorld.elements.every(Number.isFinite)) finite = false; });
       return finite; })() } : null,
-  angle, inspectionBounds, inspectionVisibleReserve, inspectionVisiblePods: inspectionVisibleReserve,
-  ammo: weapon === 'mgl' && params.has('ammo') ? ammoPreview : null,
-  modelAsset: weapon === 'mgl' ? 'dandelion' : (rig._models[weapon]?.body.userData.blenderAsset ?? null),
-  modelStructure: mglBody ? Object.freeze({
-    dandelion: !!dandelion,
-    tubeInMag: !!dandelion?.tube,
-    podSlots: dandelion?.pods?.length ?? null,
-    visiblePods: dandelion?.pods?.filter((pod) => pod.visible).length ?? null,
-  }) : null,
-  visiblePods: dandelion?.pods?.filter((pod) => pod.visible).length ?? null,
-  visibleReserve: dandelion?.pods?.filter((pod) => pod.visible).length ?? null,
-  reserveSlots: dandelion?.pods?.length ?? null,
-  roundState: dandelion?.pods?.map((pod) => ({ visible: pod.visible,
-    position: pod.position.toArray() })) ?? null,
-  podState: dandelion?.pods?.map((pod) => ({ visible: pod.visible,
-    position: pod.position.toArray() })) ?? null,
-  tubeState: dandelion?.tube ? { visible: dandelion.tube.visible,
-    position: dandelion.tube.position.toArray(), rotation: dandelion.tube.rotation.toArray() } : null,
-  modelFinite: weapon === 'mgl'
-    ? (() => { rig._models.mgl.root.updateMatrixWorld(true);
+  angle, inspectionBounds, inspectionVisibleCells,
+  ammo: weapon === 'quarry' ? rig._quarryMag : null,
+  modelAsset: rig._models[weapon]?.body.userData.blenderAsset ?? null,
+  quarry: quarry ? {
+    cells: quarry.cells.map(cell => cell.visible),
+    spread: [quarry.leftFork.rotation.y, quarry.rightFork.rotation.y],
+    core: quarry.core.visible,
+    block: rig._quarry.block,
+    coreNdc: quarry.core.getWorldPosition(new THREE.Vector3()).project(camera).toArray(),
+    visibility: quarryVisibility(quarry.core),
+    needle: quarry.needle.rotation.z,
+    latch: quarry.latch.rotation.x,
+    cartridge: quarry.mag.position.toArray(),
+    rotor: quarry.rotor.rotation.x,
+    projectiles: quarryFx?.projectiles.projectiles.size ?? 0,
+    finite: (() => {
       let finite = true;
-      rig._models.mgl.root.traverse((part) => {
+      rig._models.quarry.root.updateMatrixWorld(true);
+      rig._models.quarry.root.traverse(part => {
         if (!part.matrixWorld.elements.every(Number.isFinite)) finite = false;
       });
-      return finite; })()
-    : null,
-  fx: seedFx ? Object.freeze({
-    projectiles: seedFx.projectiles.projectiles.size,
-    children: [...seedFx.projectiles.projectiles.values()].filter((p) => p.child).length,
-    trails: seedFx.projectiles._seedTrailCount,
-    bounces: seedBounces,
-    blasts: seedFx.projectiles.blasts.length,
-    bursts: seedBursts,
-    particles: seedFx.stats.particlesSpawned,
-  }) : null });
+      return finite;
+    })(),
+  } : null,
+});

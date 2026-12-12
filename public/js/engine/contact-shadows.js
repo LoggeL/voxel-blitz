@@ -320,5 +320,8 @@ export function presentCharacterFrame(worldview, frame) {
   addPickupBlobs(shadows, worldview.powerups, 0.36, 0.38);
   addPickupBlobs(shadows, worldview.tttWeapons, 0.34, 0.34);
   addPickupBlobs(shadows, worldview.tttSupplies, 0.32, 0.34);
+  // Settled fragments use only the free tail of the shared shadow batch.
+  frame.structureFx?.addContactShadows?.(shadows);
+  frame.impacts?.addContactShadows?.(shadows);
   shadows.end();
 }

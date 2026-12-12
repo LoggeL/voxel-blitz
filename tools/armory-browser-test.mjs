@@ -1,4 +1,4 @@
-// ARMORY in a real (muted, headless) browser: one dialog, four tabs, real
+// ARMORY in a real (muted, headless) browser: one dialog, five tabs, real
 // file-backed career, desktop and mobile layouts, screenshots per tab.
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
@@ -15,18 +15,19 @@ const LEVEL_BRANCHES = PROGRESSION_BRANCHES.filter(branch => branch.track === 'l
 const FILTER_COUNTS = [...LEVEL_BRANCHES.map(id => [id, PROGRESSION_TREE.filter(item => item.branch === id).length]),
   ['all', PROGRESSION_TREE.filter(item => LEVEL_BRANCHES.includes(item.branch)).length]];
 const VIEWPORTS = [[1440, 900, false], [1280, 720, false], [390, 844, true], [360, 780, true]];
-const TABS = ['loadout', 'weapons', 'progress', 'mastery'];
+const TABS = ['career', 'loadout', 'weapons', 'progress', 'mastery'];
 
 const directory = await mkdtemp(path.join(tmpdir(), 'vb-armory-browser-'));
 const guest = randomBytes(32).toString('hex');
 await writeFile(path.join(directory, `${guest}.json`), JSON.stringify({ xp: 1100, credits: 825, kills: 64, matches: 12,
   mastery: { rifle: { kills: 40, headshots: 9 }, smg: { kills: 12, headshots: 2 } },
   owned: ['amber', 'rookie', 'arctic'], equipped: { theme: 'arctic', title: 'rookie' } }));
-const server = startServer({ cwd: process.cwd(), env: { VB_DATA_DIR: directory } });
+const server = startServer({ cwd: process.cwd(), portTimeout: 45000, env: { VB_DATA_DIR: directory } });
 let browser;
 try {
   const url = `http://127.0.0.1:${await server.port}/?debug=1&headless=1`;
-  browser = await launchCdpSession(url);
+  browser = await launchCdpSession(url, process.platform === 'darwin'
+    ? { softwareRendering: false, extraArgs: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] } : {});
   const page = browser.page;
   const js = value => JSON.stringify(value);
   const $click = selector => page.evaluate(`document.querySelector(${js(selector)}).click()`);
@@ -51,7 +52,8 @@ try {
       const wide = el => el && el.scrollWidth > el.clientWidth + 1;
       const offenders = shop.open ? [...shop.querySelectorAll('*')].filter(el => {
         const r = el.getBoundingClientRect();
-        return r.width && r.height && (r.right > innerWidth + 1 || r.left < -1) && !el.closest('.vb-journey, #armory-weapon-rail, .vb-tree, [hidden]');
+        return r.width && r.height && (r.right > innerWidth + 1 || r.left < -1)
+          && !el.closest('.vb-journey, #armory-weapon-rail, .vb-tree, .vb-reward-row, .vb-path-sets, [hidden]');
       }).slice(0, 4).map(el => el.className || el.tagName) : [];
       return { shop: shop.open && wide(shop), menu: wide(menu), doc: document.documentElement.scrollWidth > innerWidth + 1, offenders };
     })()`);
@@ -80,6 +82,7 @@ try {
       const open = document.getElementById('career-open');
       return { label: open.querySelector('.vb-nav-label')?.textContent || open.textContent, workshop: !!document.getElementById('workshop-open'),
         popup: open.getAttribute('aria-haspopup'),
+        versionTop: document.querySelector('.vb-build-version')?.getBoundingClientRect().top,
         actions: ['play-btn', 'browse-lobbies-btn', 'create-lobby-btn', 'create-duel-btn', 'training-btn', 'account-open', 'career-open', 'career-menu-preview'].map(id => {
           const r = document.getElementById(id).getBoundingClientRect(); return { id, x: r.x, y: r.y, bottom: r.bottom, width: r.width };
         }) };
@@ -90,14 +93,50 @@ try {
     // Every main-menu action, ARMORY and the career card included, stays on screen.
     if (width >= 760) for (const action of menu.actions) {
       assert.ok(action.width > 0 && action.y >= 0 && action.bottom <= height, `${size}: ${action.id} stays inside the viewport: ${JSON.stringify(action)}`);
+      if (action.id === 'career-menu-preview' && menu.versionTop) {
+        assert.ok(action.bottom < menu.versionTop, `${size}: version tag clears the career card`);
+      }
     }
     if (width === 390) assert.equal(await page.evaluate(`(() => {const r = document.getElementById('account-mobile-open').getBoundingClientRect(); return r.y > 0 && r.bottom < innerHeight;})()`), true, 'mobile registration CTA is visible in the initial viewport');
     await noOverflow(`${size} menu`);
     await screenshot(`main-${size}`);
 
     await $click('#career-open');
-    await page.waitFor(`document.getElementById('career-shop').open && document.querySelector('.vb-career-stats').textContent.includes('LEVEL 4') && document.querySelector('.vb-armory-slot')`);
-    assert.equal(await page.evaluate(`document.getElementById('armory-tab-loadout').getAttribute('aria-selected')`), 'true', `${size}: ARMORY opens on LOADOUT`);
+    await page.waitFor(`document.getElementById('career-shop').open && document.querySelector('.vb-career-stats').textContent.includes('LEVEL 4')
+      && document.querySelector('.vb-reward-card[aria-pressed=true]')`);
+    assert.equal(await page.evaluate(`document.getElementById('armory-tab-career').getAttribute('aria-selected')`), 'true', `${size}: ARMORY opens on CAREER`);
+    await waitSettled();
+    await noOverflow(`${size} career`);
+    await closeVisible(`${size} career`);
+    await bannedFree(`${size} career`);
+    await screenshot(`career-${size}`);
+    await $click('[data-group="levels"]');
+    await $click('[data-reward="warden"]');
+    await page.waitFor(`document.querySelector('#armory-inspector').dataset.featuredItem === 'warden' && !document.querySelector('#armory-track').hidden`);
+    assert.equal(await page.evaluate(`document.querySelector('#armory-action').disabled`), true);
+    if (width === 390) {
+      for (const [w, h] of [[844, 390], [320, 568], [width, height]]) {
+        await viewport(w, h, true);
+        await page.waitFor(`(() => {
+          const card = document.querySelector('[data-reward="warden"][aria-pressed=true]');
+          const r = card?.getBoundingClientRect();
+          return r?.width && r.x >= 0 && r.right <= innerWidth;
+        })()`, { label: `${w}x${h} rotation keeps the selection inside the rail` });
+        await noOverflow(`${w}x${h} career after rotation`);
+      }
+    }
+    await $click('#armory-track');
+    await page.waitFor(`document.querySelector('#career-menu-preview').textContent.includes('TRACKING: Warden')`);
+    await $click('#career-close');
+    await $click('#career-menu-preview');
+    await page.waitFor(`document.querySelector('[data-reward="warden"][aria-pressed=true][data-tracked=true]')`);
+    await $click('#armory-track');
+    await $click('[data-group="collections"]');
+    await waitSettled();
+    await noOverflow(`${size} collections`);
+    await screenshot(`collections-${size}`);
+    await openTab('loadout');
+    await page.waitFor(`document.querySelector('.vb-armory-slot')`);
     assert.equal(await page.evaluate(`document.getElementById('career-shop').dataset.tab`), 'loadout');
     await waitSettled();
     await noOverflow(`${size} loadout`);
@@ -136,9 +175,9 @@ try {
     await key('End', 'End', 35);
     await page.waitFor(`document.getElementById('armory-tab-mastery').getAttribute('aria-selected') === 'true'`, { label: `${size} End to MASTERY` });
     await key('Home', 'Home', 36);
-    await page.waitFor(`document.getElementById('armory-tab-loadout').getAttribute('aria-selected') === 'true'`, { label: `${size} Home to LOADOUT` });
+    await page.waitFor(`document.getElementById('armory-tab-career').getAttribute('aria-selected') === 'true'`, { label: `${size} Home to CAREER` });
 
-    for (const tab of TABS.slice(1)) {
+    for (const tab of TABS.slice(2)) {
       await openTab(tab);
       if (tab === 'weapons') await page.waitFor(`document.querySelectorAll('#armory-weapon-rail [data-weapon]').length === ${FREE_WEAPON_IDS.length} && document.querySelector('[data-optic]')`, { label: `${size} bench` });
       if (tab === 'progress') await page.waitFor(`document.querySelectorAll('#progression-tree [data-cosmetic]').length > 0`);
@@ -185,7 +224,8 @@ try {
   // PROGRESS filters with derived counts; a journey chip clears a hiding filter.
   await viewport(1440, 900, false);
   await $click('#career-menu-preview');
-  await page.waitFor(`document.getElementById('career-shop').open && document.getElementById('armory-tab-progress').getAttribute('aria-selected') === 'true'`, { label: 'menu card opens PROGRESS' });
+  await page.waitFor(`document.getElementById('career-shop').open && document.getElementById('armory-tab-career').getAttribute('aria-selected') === 'true'`, { label: 'menu card opens CAREER' });
+  await openTab('progress');
   await page.waitFor(`document.querySelectorAll('#progression-tree [data-cosmetic]').length === ${FILTER_COUNTS.at(-1)[1]}`);
   for (const [filter, count] of FILTER_COUNTS) {
     await $click(`[data-filter="${filter}"]`);
@@ -249,6 +289,8 @@ try {
   await $click('#career-open');
   await page.waitFor(`document.querySelector('.vb-career-player').textContent === 'ArmoryPilot' && document.getElementById('career-account').textContent === 'MANAGE ACCOUNT'`);
   await waitSettled();
+  await screenshot('career-signed-in-1440x900');
+  await openTab('loadout');
   await screenshot('loadout-signed-in-1440x900');
   await $click('#career-close');
 
@@ -268,7 +310,7 @@ try {
     return started;
   })()`), true, 'the guest shortcut starts Quick Play');
   assert.deepEqual(page.errors.filter(error => !/favicon|pointer.?lock/i.test(error)), []);
-  console.log(`Armory browser: ${VIEWPORTS.map(([w, h]) => `${w}x${h}`).join('/')} menu and four tabs without overflow, LOADOUT callsign equip, tab keys, PROGRESS filters (${FILTER_COUNTS.map(([id, n]) => `${id} ${n}`).join(', ')}) and journey jump, tab-switch focus landing, WEAPONS save-on-select across reload, ${MASTERY_WEAPON_IDS.length} mastery cards, banned-word, signed-in, login-nav and guest Quick Play shortcut checks passed.`);
+  console.log(`Armory browser: ${VIEWPORTS.map(([w, h]) => `${w}x${h}`).join('/')} menu and five tabs without overflow, LOADOUT callsign equip, tab keys, PROGRESS filters (${FILTER_COUNTS.map(([id, n]) => `${id} ${n}`).join(', ')}) and journey jump, tab-switch focus landing, WEAPONS save-on-select across reload, ${MASTERY_WEAPON_IDS.length} mastery cards, banned-word, signed-in, login-nav and guest Quick Play shortcut checks passed.`);
 } finally {
   await browser?.close(); await stopServer(server); await rm(directory, { recursive: true, force: true });
 }

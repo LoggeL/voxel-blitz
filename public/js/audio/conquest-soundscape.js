@@ -1,6 +1,5 @@
 /**
- * Conquest ambient soundscape (presentation only). Conquest had no ambient
- * audio; this adds, on its own ambience bus into the shared master:
+ * Conquest ambient soundscape on a shared ambience bus into the master:
  *
  *  - a far-off battle bed (two streamed stereo loops crossfaded by match
  *    activity: contested flags plus recent kills and blasts),
@@ -19,8 +18,8 @@
  *    wind follows the mix, rain plays as a bed and thunder follows each
  *    lightning strike by distance / 343 m/s. There is no recorded rain or
  *    thunder take: the rain bed is generated (field-cues.js createRainStream),
- *    thunder reuses the distant-boom takes pitched down (cq.distant; a near
- *    strike adds the airburst crack), see docs/audio/conquest-sfx.md.
+ *    a generated thunder roll sits over a distant boom (cq.distant) and a
+ *    nearby strike adds a short crack.
  *
  * Long beds play through two crossfading media elements from a fetched Blob (never decoded to PCM); one-shots
  * use the decoded Conquest bank (sfx.conquestAudio()). Zones are mixed with a
@@ -28,8 +27,10 @@
  * takes one of the 24 positional voices from gunfire. Without a running
  * context, a media element or the bank, the soundscape stays silent.
  */
-import { CONQUEST_STREAMS } from './conquest-bank.js';
-import { createRainStream } from './field-cues.js';
+import { AmbientBeds } from './map-soundscape.js';
+import { createThunderRoll } from './field-cues.js';
+import { riverSurfaceAt } from '../../../shared/world/battlefield-plans.js';
+export { STREAM_CROSSFADE } from './map-soundscape.js';
 import { FRONTIER_PLAN } from '../../../shared/conquest-contract.js';
 import { REDROCK_PLAN } from '../../../shared/world/redrock-plan.js';
 
@@ -52,8 +53,8 @@ export const soundscapeSites = mapId => SOUND_SITES[mapId] ?? SOUND_SITES.fronti
 const siteIn = (sites, id) => sites.plan.flags.find(flag => flag.id === id);
 
 export const SOUNDSCAPE = Object.freeze({
-  level: 0.85, fadeIn: 3, smoothing: 0.6, pauseAfter: 4,
-  battle: Object.freeze({ low: 0.5, high: 0.55, base: 0.2, flagWeight: 0.5, decayPerSecond: 0.05,
+  level: 0.57, fadeIn: 3, smoothing: 0.6, pauseAfter: 4,
+  battle: Object.freeze({ low: 0.33, high: 0.43, base: 0.15, flagWeight: 0.5, decayPerSecond: 0.05,
     events: Object.freeze({ kill: 0.08, vehicle_destroyed: 0.2, projectileExplode: 0.03, flag_captured: 0.15, flag_neutralized: 0.1 }) }),
   wind: Object.freeze({ bed: 0.28, bedPerWind: 0.12, gusty: 0.4, ridgeFrom: 38, ridgeTo: 62, ridge: 0.42, aircraftFrom: 70,
     gustEvery: Object.freeze([14, 36]), gust: 0.45 }),
@@ -66,9 +67,9 @@ export const SOUNDSCAPE = Object.freeze({
   artillery: Object.freeze({ level: 0.75, range: 900, floor: 0.15, max: 4 }),
   // Dynamic weather: the rain bed (quieter aloft), storm gusts come this much more often,
   // thunder: distant-boom takes at `rate` (a low rumble) within `range`, the airburst crack inside `near` m.
-  rain: Object.freeze({ level: 0.42, aloft: 0.5, gustRate: 1.8 }),
-  thunder: Object.freeze({ level: 0.9, range: 1800, floor: 0.2, rate: Object.freeze([0.5, 0.66]), near: 350, crack: 0.7, max: 3 }),
-  radio: Object.freeze({ every: Object.freeze([14, 34]), hqRange: 80, level: 0.32 }),
+  rain: Object.freeze({ level: 0.36, aloft: 0.5, gustRate: 1.8 }),
+  thunder: Object.freeze({ level: 0.9, range: 1800, floor: 0.2, rate: Object.freeze([0.61, 0.76]), near: 350, crack: 0.55, max: 3 }),
+  radio: Object.freeze({ every: Object.freeze([14, 34]), hqRange: 80, level: 0.21 }),
   maxOneShots: 10,
 });
 
@@ -118,11 +119,13 @@ export function soundscapeTargets(state) {
   };
   const river = plan.river;
   const bank = nearestOnPolyline(pos[0], pos[2], river.points);
-  const fromWater = Math.max(0, bank.distance - river.width / 2);
+  // Aircraft over the river should not hear the ford as if they were wading.
+  const aboveBank = Math.max(0, height - riverSurfaceAt(river, pos[2]) - 4);
+  const fromWater = Math.hypot(Math.max(0, bank.distance - river.width / 2), aboveBank);
   targets.river = { gain: S.river.level * falloff(fromWater, S.river.range, 2), pan: panTo(bank.x, bank.z) };
   let rapids = { gain: 0, pan: 0 };
   for (const crossing of plan.crossings) {
-    const d = Math.hypot(pos[0] - crossing.x, pos[2] - crossing.z);
+    const d = Math.hypot(pos[0] - crossing.x, pos[2] - crossing.z, aboveBank);
     const gain = S.river.rapids * falloff(d, S.river.rapidsRange, 2) * (crossing.kind === 'ford' ? 1 : 0.6);
     if (gain > rapids.gain) rapids = { gain, pan: panTo(crossing.x, crossing.z) };
   }
@@ -130,10 +133,11 @@ export function soundscapeTargets(state) {
   for (const [key, id] of [['birdsFarm', sites.birds[0]], ['birdsVillage', sites.birds[1]]]) {
     const flag = site(id);
     const d = Math.hypot(pos[0] - flag.x, pos[2] - flag.z);
-    targets[key] = { gain: S.birds.level * falloff(d, S.birds.range) * clamp01(state.calm?.[id] ?? 1) * (1 - aloft), pan: panTo(flag.x, flag.z) };
+    const activity = clamp01(state.calm?.[id] ?? 1) * (1 - aloft) * (1 - clamp01(state.rain));
+    targets[key] = { gain: S.birds.level * falloff(d, S.birds.range) * activity, pan: panTo(flag.x, flag.z) };
   }
   const works = site(sites.industrial);
-  targets.industrial = { gain: S.industrial.level * falloff(Math.hypot(pos[0] - works.x, pos[2] - works.z), S.industrial.range),
+  targets.industrial = { gain: S.industrial.level * falloff(Math.hypot(pos[0] - works.x, pos[2] - works.z), S.industrial.range) * (1 - aloft),
     pan: panTo(works.x, works.z) };
   let wreck = { gain: 0, pan: 0 };
   for (const w of state.wrecks || []) {
@@ -152,127 +156,22 @@ function positionOf(ev) {
   return null;
 }
 
-/** Equal-power crossfade (s) between the two media elements of a streamed bed at its loop point. */
-export const STREAM_CROSSFADE = 0.6;
-
-/**
- * Media-element bed (browser only). The compressed file is fetched once into a
- * Blob, so the elements can seek and restart without Range requests or a
- * re-fetch, and only the Opus bytes (not decoded PCM) stay in memory.
- * Media elements do not loop sample-accurately (`loop = true` can leave a gap
- * or click at the seam), so two elements share the Blob and hand over with an
- * equal-power crossfade shortly before the playing one ends. The beds are
- * noise-like, so the overlap of the end and the start is inaudible.
- */
-function defaultStream(ctx, url) {
-  if (typeof Audio !== 'function' || typeof ctx?.createMediaElementSource !== 'function'
-    || typeof fetch !== 'function' || typeof URL?.createObjectURL !== 'function') return null;
-  const output = ctx.createGain();
-  const fadeIn = new Float32Array(32), fadeOut = new Float32Array(32);
-  for (let i = 0; i < 32; i++) {
-    fadeIn[i] = Math.sin((i / 31) * Math.PI / 2);
-    fadeOut[i] = Math.cos((i / 31) * Math.PI / 2);
-  }
-  let objectUrl = null, disposed = false, wanted = false, active = 0;
-  const voices = [0, 1].map(index => {
-    const element = new Audio();
-    element.preload = 'auto';
-    const source = ctx.createMediaElementSource(element);
-    const gain = ctx.createGain();
-    gain.gain.value = index === 0 ? 1 : 0;
-    source.connect(gain).connect(output);
-    const voice = { element, source, gain, handing: false };
-    // timeupdate fires every 15-250 ms, also while the tab is hidden.
-    element.addEventListener?.('timeupdate', () => { if (index === active) handover(); });
-    // A missed handover (throttled timers): restart from the top rather than fall silent.
-    element.addEventListener?.('ended', () => {
-      if (index !== active || !wanted || disposed) return;
-      element.currentTime = 0;
-      element.play()?.catch?.(() => {});
-    });
-    return voice;
-  });
-  const ramp = (param, curve) => {
-    const now = ctx.currentTime;
-    try {
-      param.cancelScheduledValues(now);
-      param.setValueCurveAtTime(curve, now, STREAM_CROSSFADE);
-    } catch { param.value = curve[curve.length - 1]; }
-  };
-  function handover() {
-    const from = voices[active];
-    const { duration, currentTime } = from.element;
-    if (!wanted || disposed || from.handing || !(duration > STREAM_CROSSFADE * 4)) return;
-    if (currentTime < duration - STREAM_CROSSFADE - 0.3) return;
-    from.handing = true;
-    active = 1 - active;
-    const to = voices[active];
-    to.handing = false;
-    to.element.currentTime = 0;
-    Promise.resolve(to.element.play()).then(() => {
-      ramp(to.gain.gain, fadeIn);
-      ramp(from.gain.gain, fadeOut);
-      setTimeout(() => { if (voices[active] !== from) { from.element.pause(); from.handing = false; } }, (STREAM_CROSSFADE + 0.4) * 1000);
-    }).catch(() => {
-      // Autoplay refused: keep the old element and let it loop on its own.
-      active = 1 - active;
-      from.handing = false;
-      from.element.loop = true;
-    });
-  }
-  const ready = fetch(url).then(response => (response.ok ? response.blob() : null)).then(blob => {
-    if (!blob || disposed) return;
-    objectUrl = URL.createObjectURL(blob);
-    for (const voice of voices) voice.element.src = objectUrl;
-  }).catch(() => { /* stays silent */ });
-  const start = () => {
-    if (!objectUrl || disposed || !wanted) return undefined;
-    voices.forEach((voice, index) => {
-      voice.gain.gain.cancelScheduledValues?.(ctx.currentTime);
-      voice.gain.gain.value = index === active ? 1 : 0;
-    });
-    return voices[active].element.play();
-  };
-  return {
-    voices, source: output,
-    // A rejected play() (autoplay policy) lets the soundscape retry a few seconds later.
-    play: () => { wanted = true; return objectUrl ? start() : ready.then(start); },
-    pause: () => {
-      wanted = false;
-      for (const voice of voices) { voice.element.pause(); voice.handing = false; }
-    },
-    dispose: () => {
-      disposed = true;
-      wanted = false;
-      for (const voice of voices) {
-        try { voice.element.pause(); voice.element.removeAttribute('src'); voice.element.load(); } catch { /* gone */ }
-        try { voice.source.disconnect(); voice.gain.disconnect(); } catch { /* gone */ }
-      }
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    },
-  };
-}
-
-export class ConquestSoundscape {
+export class ConquestSoundscape extends AmbientBeds {
   /**
    * @param {{ audio: {engine, getBuffer, pick}, weather?: string, wrecks?: Array<{x,y,z}>,
    *   random?: Function, createStream?: Function, createRain?: Function, mapId?: string }} options `audio` is
    *   sfx.conquestAudio(); `wrecks` the ConquestAmbience wreck props; `mapId` picks the battlefield's sound sites.
    */
-  constructor({ audio = null, weather = 'golden', wrecks = [], random = Math.random, createStream = defaultStream,
-    createRain = createRainStream, mapId = 'frontier' } = {}) {
+  constructor({ audio = null, weather = 'golden', wrecks = [], random = Math.random, createStream, createRain, mapId = 'frontier' } = {}) {
+    super({ engine: audio?.engine, createStream, createRain, mix: SOUNDSCAPE });
     this.audio = audio;
     this.sites = soundscapeSites(mapId);
     this.wind = WEATHER_WIND[weather] ?? WEATHER_WIND.golden;
     this.rain = 0;
     this.wrecks = Array.isArray(wrecks) ? wrecks.filter(w => Number.isFinite(w?.x) && Number.isFinite(w?.z)) : [];
     this.random = typeof random === 'function' ? random : Math.random;
-    this.createStream = createStream;
-    this.createRain = createRain;
-    this.ctx = null;
-    this.bus = null;
-    this.beds = new Map();
-    this.oneShots = 0;
+    this.shots = new Set();
+    this.nextPan = 0;
     this.groupShots = new Map();
     this.combat = 0;
     this.calm = Object.fromEntries(this.sites.birds.map(id => [id, 1]));
@@ -285,29 +184,17 @@ export class ConquestSoundscape {
     this.listener = null;
     this.targets = null;
     this.played = [];
-    this.disposed = false;
   }
 
   _between([lo, hi]) { return lo + (hi - lo) * this.random(); }
 
-  _ready() {
-    const engine = this.audio?.engine;
-    const ctx = engine?.ctx;
-    if (this.disposed || !ctx || ctx.state !== 'running' || !engine.bus) return null;
-    if (this.ctx !== ctx) {
-      this._teardown();
-      this.ctx = ctx;
-      this.bus = ctx.createGain();
-      this.bus.gain.value = 0;
-      this.bus.connect(engine.bus);
-      this.bus.gain.setTargetAtTime(SOUNDSCAPE.level, ctx.currentTime, SOUNDSCAPE.fadeIn / 3);
-    }
-    return ctx;
-  }
+  get oneShots() { return this.shots.size; }
 
   /** Battle activity and bird calm from authoritative events (positions where they carry one). */
   handleEvent(ev) {
     if (this.disposed || !ev || typeof ev.kind !== 'string') return;
+    // A pressure ring dissipating in flight has no contact to hear.
+    if (ev.kind === 'projectileExplode' && ev.type === 'quarry' && ev.expired) return;
     const bump = SOUNDSCAPE.battle.events[ev.kind];
     if (bump) this.combat = Math.min(1, this.combat + bump);
     const pos = positionOf(ev);
@@ -356,8 +243,10 @@ export class ConquestSoundscape {
     const distance = Number.isFinite(strike.distance) ? strike.distance : Math.hypot(pos[0] - listener[0], pos[1] - listener[1], pos[2] - listener[2]);
     const gain = T.level * Math.max(T.floor, 1 - distance / T.range);
     const delay = distance / 343;
-    if (distance <= T.near) this._oneShot('cq.blast.airburst', pos, { gain: gain * T.crack, delay, rate: 0.72, range: Infinity, cap: T.max });
-    return this._oneShot('cq.distant', pos, { gain, delay: delay + 0.05, rate: this._between(T.rate), range: Infinity, cap: T.max });
+    const roll = this._oneShot('weather.roll', pos, { gain, delay, range: Infinity, cap: T.max,
+      generate: ctx => createThunderRoll(ctx, distance, this.random() * 0x100000000) });
+    if (distance <= T.near) this._oneShot('cq.blast.airburst', pos, { gain: gain * T.crack, delay, rate: 0.84, range: Infinity, cap: T.max });
+    return this._oneShot('cq.distant', pos, { gain: gain * 0.48, delay: delay + 0.05, rate: this._between(T.rate), range: Infinity, cap: T.max }) || roll;
   }
 
   /**
@@ -382,43 +271,16 @@ export class ConquestSoundscape {
     this.targets = soundscapeTargets({ pos: this.listener, fwd, wind: this.wind, rain: this.rain, intensity, calm: this.calm, wrecks: this.wrecks, sites: this.sites });
     const ctx = this._ready();
     if (!ctx) return;
+    this._shelter(ctx);
     for (const [key, target] of Object.entries(this.targets)) this._bed(key, target, ctx);
-    this._events(step, match, selfTeam, inVehicle);
-  }
-
-  _bed(key, target, ctx) {
-    let bed = this.beds.get(key);
-    const audible = target.gain > 0.002;
-    if (!bed) {
-      const url = CONQUEST_STREAMS[key];
-      if (!audible || (!url && key !== 'rain')) return;
-      let stream = null;
-      try { stream = url ? this.createStream(ctx, url) : this.createRain(ctx); } catch { stream = null; }
-      if (!stream) { this.beds.set(key, { failed: true }); return; }
-      const gain = ctx.createGain();
-      gain.gain.value = 0;
-      const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
-      stream.source.connect(gain);
-      if (pan) gain.connect(pan).connect(this.bus); else gain.connect(this.bus);
-      bed = { stream, gain, pan, playing: false, quietFor: 0, retryAt: 0 };
-      this.beds.set(key, bed);
-    }
-    if (bed.failed) return;
-    const now = ctx.currentTime;
-    bed.gain.gain.setTargetAtTime(target.gain, now, SOUNDSCAPE.smoothing);
-    bed.pan?.pan.setTargetAtTime(target.pan, now, 0.2);
-    if (audible) {
-      bed.quietFor = 0;
-      if (!bed.playing && now >= bed.retryAt) {
-        bed.playing = true;
-        try {
-          Promise.resolve(bed.stream.play()).catch(() => { bed.playing = false; bed.retryAt = (this.ctx?.currentTime || 0) + 3; });
-        } catch { bed.playing = false; bed.retryAt = now + 3; }
+    // A listener can turn between the flash and the sound, or during a long tail.
+    if (ctx.currentTime >= this.nextPan) {
+      this.nextPan = ctx.currentTime + 0.075;
+      for (const shot of this.shots) {
+        if (shot.pos && shot.pan) shot.pan.pan.setTargetAtTime(this._panTo(shot.pos), ctx.currentTime, 0.05);
       }
-    } else if (bed.playing && (bed.quietFor += this._step || 0) > SOUNDSCAPE.pauseAfter) {
-      bed.playing = false;
-      try { bed.stream.pause(); } catch { /* gone */ }
     }
+    this._events(step, match, selfTeam, inVehicle);
   }
 
   _events(step, match, selfTeam, inVehicle) {
@@ -445,7 +307,8 @@ export class ConquestSoundscape {
       t.crow = this._between(S.birds.crowEvery);
       for (const id of this.sites.birds) {
         const flag = siteIn(this.sites, id);
-        if (this.calm[id] > 0.3 && Math.hypot(pos[0] - flag.x, pos[2] - flag.z) <= S.birds.crowRange) {
+        if (this.calm[id] > 0.3 && this.rain < 0.6 && pos[1] < S.wind.aircraftFrom &&
+            Math.hypot(pos[0] - flag.x, pos[2] - flag.z) <= S.birds.crowRange) {
           this._oneShot('cq.amb.crow', [flag.x + (this.random() - 0.5) * 50, pos[1] + 8, flag.z + (this.random() - 0.5) * 50],
             { gain: S.birds.crow, range: S.birds.crowRange });
           break;
@@ -478,17 +341,18 @@ export class ConquestSoundscape {
   _tolls() {
     const church = siteIn(this.sites, this.sites.bell);
     for (let i = 0; i < SOUNDSCAPE.bell.tolls; i++) {
-      this._oneShot('cq.amb.bell', [church.x, 40, church.z], { gain: SOUNDSCAPE.bell.level, range: Infinity,
+      this._oneShot('cq.amb.bell', [church.x, 40, church.z], { gain: SOUNDSCAPE.bell.level, range: SOUNDSCAPE.bell.range,
         delay: i * SOUNDSCAPE.bell.tollSpacing, floor: 0.35 });
     }
   }
 
-  /** One decoded take through a distance gain and pan (null pos: in the head). */
-  _oneShot(group, pos, { gain = 1, delay = 0, rate = 1, range = 600, floor = 0, cap = SOUNDSCAPE.maxOneShots } = {}) {
+  /** One buffered take through a distance gain and pan (null pos: in the head). */
+  _oneShot(group, pos, { gain = 1, delay = 0, rate = 1, range = 600, floor = 0, cap = SOUNDSCAPE.maxOneShots, generate } = {}) {
+    if (this.disposed || (pos && (pos.length < 3 || !pos.every(Number.isFinite)))) return false;
     const ctx = this.ctx && this.ctx === this.audio?.engine?.ctx && this.ctx.state === 'running' ? this.ctx : this._ready();
     if (!ctx || !this.bus || this.oneShots >= SOUNDSCAPE.maxOneShots || (this.groupShots.get(group) || 0) >= cap) return false;
-    const slot = this.audio?.pick?.(group);
-    const buffer = slot ? this.audio.getBuffer(slot) : null;
+    const slot = generate ? null : this.audio?.pick?.(group);
+    const buffer = slot ? this.audio.getBuffer(slot) : generate?.(ctx);
     if (!buffer) return false;
     let level = gain, panValue = 0;
     if (Array.isArray(pos) && this.listener) {
@@ -506,10 +370,12 @@ export class ConquestSoundscape {
     amp.gain.value = level;
     source.connect(amp);
     if (pan) { pan.pan.value = panValue; amp.connect(pan).connect(this.bus); } else amp.connect(this.bus);
-    this.oneShots++;
     this.groupShots.set(group, (this.groupShots.get(group) || 0) + 1);
+    const shot = { source, pan, pos: pos?.slice() };
+    this.shots.add(shot);
     source.onended = () => {
-      this.oneShots = Math.max(0, this.oneShots - 1);
+      source.onended = null;
+      this.shots.delete(shot);
       this.groupShots.set(group, Math.max(0, (this.groupShots.get(group) || 1) - 1));
       try { source.disconnect(); amp.disconnect(); pan?.disconnect(); } catch { /* gone */ }
     };
@@ -528,29 +394,11 @@ export class ConquestSoundscape {
   }
 
   _teardown() {
-    for (const bed of this.beds.values()) {
-      if (bed.failed) continue;
-      try { bed.stream.dispose(); } catch { /* gone */ }
-      try { bed.stream.source.disconnect(); bed.gain.disconnect(); bed.pan?.disconnect(); } catch { /* gone */ }
+    for (const shot of this.shots) {
+      try { shot.source.stop(); } catch { /* context closed */ }
+      shot.source.onended?.();
     }
-    this.beds.clear();
-    try { this.bus?.disconnect(); } catch { /* gone */ }
-    this.bus = null;
-    this.ctx = null;
-    this.oneShots = 0;
-    this.groupShots.clear();
-  }
-
-  dispose() {
-    if (this.disposed) return;
-    this.disposed = true;
-    const ctx = this.ctx;
-    if (ctx && this.bus && ctx.state === 'running' && typeof setTimeout === 'function') {
-      // A short fade so leaving the match does not click, then release the streams.
-      try { this.bus.gain.setTargetAtTime(0, ctx.currentTime, 0.08); } catch { /* gone */ }
-      setTimeout(() => this._teardown(), 350);
-      return;
-    }
-    this._teardown();
+    this.nextPan = 0;
+    super._teardown();
   }
 }

@@ -169,15 +169,15 @@ export function renderMinigunReport(output, primitives, { sampled = false } = {}
     sweepMs: 0.065, dec: 0.085, g: 0.65,
   });
   primitives.hiss(output, {
-    filter: 'bandpass', f: 230, q: 0.65, sweepTo: 105,
-    sweepMs: 0.075, dec: 0.09, g: 0.55,
+    filter: 'bandpass', f: 261, q: .65, sweepTo: 115,
+    sweepMs: .075, dec: .111, g: .61,
   });
   primitives.tone(output, {
-    type: 'triangle', f0: 78, f1: 48, dec: 0.085, g: 0.22, att: 0.002,
+    type: 'sine', f0: 88, f1: 48, dec: .103, g: .25, att: .002,
   });
 }
 
-export const MINIGUN_REPORT = Object.freeze({ lifetime: 0.24, gain: 0.56, rate: 1, layerGain: 0.12 });
+export const MINIGUN_REPORT = Object.freeze({ lifetime: .26, gain: .65, rate: 1, layerGain: .18 });
 
 export const MINIGUN_REPORT_SLOTS = Object.freeze([
   'weapons.minigun.fire', 'weapons.minigun.fire.2', 'weapons.minigun.fire.3',

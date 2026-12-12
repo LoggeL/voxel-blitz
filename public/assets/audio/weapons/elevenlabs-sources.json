@@ -17,7 +17,7 @@
       "mono": "0.5L + 0.5R",
       "peak_target": 0.7,
       "normalization_gain": 0.7775984812529663,
-      "output": "public/assets/audio/weapons/longarc/fire.ogg",
+      "output": "tools/audio-sources/infantry/longarc-fire.ogg",
       "output_sha256": "e2244c6ae16daeedeff7fd98c687a3d1597e9921d79d7bc65bacecdc3df1f00d"
     },
     {

@@ -5,7 +5,7 @@ import * as THREE from '../vendor/three.module.js';
 import { animateHeavyWeapon } from '../guns/heavy-weapon-animation.js';
 import { animateChargeRifle } from '../guns/chargerifle-animation.js';
 import { animateVoltlance } from '../guns/voltlance-animation.js';
-import { SelvedgeMotion } from '../guns/selvedge-presentation.js';
+import { QuarryMotion } from '../guns/quarry-presentation.js';
 import { glaivePresentationFor } from '../guns/glaive-presentation.js';
 import { bubblePresentationFor } from '../guns/bubble-presentation.js';
 import { thunderboltAnimationFor } from '../guns/thunderbolt-animation.js';
@@ -120,7 +120,7 @@ export class AvatarWeaponModel {
   /** World-space barrel-tip anchor for remote shot presentation. */
   getMuzzleWorldPosition(out = new THREE.Vector3()) {
     if (!this._model?.muzzleMarker) return out.set(NaN, NaN, NaN);
-    return this._model.muzzleMarker.getWorldPosition(out);
+    return (this._quarry?.parts.core ?? this._model.muzzleMarker).getWorldPosition(out);
   }
 
   /** World-space sight-line anchor without exposing gun assembly internals. */
@@ -153,8 +153,8 @@ export class AvatarWeaponModel {
     this._model.root.scale.setScalar(MODEL_SCALE);
     const sightHeight = Number(this._model.body?.userData?.sightHeight);
     this._profile = mountProfile(nextId, Number.isFinite(sightHeight) ? sightHeight : 0.12);
-    if (nextId === 'selvedge') this._selvedge = new SelvedgeMotion(this._model.extra.userData.selvedge);
-    if (nextId === 'archer' || nextId === 'rocket' || this._selvedge) {
+    if (nextId === 'quarry') this._quarry = new QuarryMotion(this._model, true);
+    if (nextId === 'archer' || nextId === 'rocket' || this._quarry) {
       this._launcherActions = new WeaponActions();
       this._launcherClock = 0;
       this._launcherReloadObserved = false;
@@ -191,6 +191,8 @@ export class AvatarWeaponModel {
     swing = 0,
     dt = 0,
     charge = 0,
+    quarryBlock = 0,
+    mapId = null,
     minigun,
     swim = 0,
     swimSway = 0,
@@ -221,7 +223,7 @@ export class AvatarWeaponModel {
     const blend = 1 - Math.exp(-frameDt * (firing ? 28 : 16 / Math.sqrt(kickScale)));
     this._recoil += ((firing && !melee ? continuous ? 0.12 : 1 : 0) - this._recoil) * blend;
     // The SUDSBLASTER blows soap, not powder: its film release replaces the flash.
-    this._flash = melee || continuous || bubble || this._selvedge ? 0 : (firing ? 1 : Math.max(0, this._flash - frameDt / 0.065));
+    this._flash = melee || continuous || bubble || this._quarry ? 0 : (firing ? 1 : Math.max(0, this._flash - frameDt / 0.065));
     // 1 = settled low carry, 0 = the swing in full.
     const low = melee ? pickaxeCarryWeight(this.meleeSwing) : 1;
     const adsTime = Math.max(0.05, WEAPONS[this._weaponId]?.adsTime || 0.16);
@@ -240,7 +242,7 @@ export class AvatarWeaponModel {
     const aimPitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, Number(pitch) || 0));
     const hip = this._profile.hip;
     const aimed = this._profile.ads;
-    const recoil = melee ? 0 : this._recoil * kickScale * (this._selvedge ? 0.28 : 1);
+    const recoil = melee ? 0 : this._recoil * kickScale;
     // Swimming carries the gun low and canted at the hip; aiming lifts it back
     // to the sight line, so the arm zones keep covering the settled mount.
     const carry = clamp01(swim) * (1 - this._ads) * (1 - prone);
@@ -257,6 +259,13 @@ export class AvatarWeaponModel {
       -swing * stride * 0.025 * (1 - this._ads * 0.72) + this._reload * 0.28 +
         (SWIM.weaponRoll + swimSway * 0.04) * carry,
     );
+    if (this._quarry && this._reload) {
+      // Roll the socket toward the pouch on the left. When prone, hold the
+      // housing level and turn it onto its side so the pack clears the ground.
+      this.root.position.y += this._reload * (0.035 + 0.105 * prone);
+      this.root.rotation.x += this._reload * (0.31 + prone * (0.11 - 0.4 * aimPitch));
+      this.root.rotation.z -= this._reload * (0.56 + 0.64 * prone);
+    }
     if (melee) {
       // Low carry between swings, the cut during one. The carry follows a third of
       // downward aim (the face looks down after it; all of it would fold the pick
@@ -280,10 +289,10 @@ export class AvatarWeaponModel {
     }
     this._model.root.position.y = -raise * 0.14;
     this._model.root.rotation.x = -raise * 0.5;
-    this._model.root.rotation.z = this._selvedge ? -raise * 0.58 : 0;
+    this._model.root.rotation.z = this._quarry ? -raise * 0.58 : 0;
     this._model.bolt.position.z = continuous || this._weaponId === 'minigun' ? 0 : recoil * this._model.T.boltTravel * 0.55;
     this._model.triggerGroup.rotation.x = recoil * 0.18;
-    if (this._model.mag && !this._selvedge) {
+    if (this._model.mag && !this._quarry) {
       this._model.mag.position.y = -0.05 * reloadPulse * this._reload;
       this._model.mag.rotation.x = 0.3 * reloadPulse * this._reload;
     }
@@ -299,7 +308,7 @@ export class AvatarWeaponModel {
     if (this._weaponId === 'lance') animateVoltlance(this._model.body, charge01, this._machineTime);
     const glow = this._model.uni.uGlow;
     glow.value = Math.max(charge01, glow.value * Math.exp(-frameDt / 0.05), this._flash);
-    if (this._selvedge) this._animateSelvedge(frameDt, !!firing, mag, !!reloading, panic);
+    if (this._quarry) this._animateQuarry(frameDt, !!firing, mag, !!reloading, panic, charge01, quarryBlock, mapId);
     if (this._weaponId === 'archer') this._animateArcher(frameDt, mag, !!reloading);
     if (this._weaponId === 'rocket') this._animateRocket(frameDt, mag, !!reloading);
   }
@@ -320,20 +329,23 @@ export class AvatarWeaponModel {
       .premultiply(this._swingTurn.setFromAxisAngle(PITCH_AXIS, aim * weight));
   }
 
-  _animateSelvedge(dt, firing, mag, reloading, panic) {
-    const previousMag = this._selvedgeMag;
-    const hasCount = Number.isFinite(mag) && Number.isFinite(this._selvedgeMag);
-    if (!reloading && (hasCount ? mag < this._selvedgeMag : firing && !this._selvedgeFiring)) {
-      this._selvedge.release();
+  _animateQuarry(dt, firing, mag, reloading, panic, charge, block, mapId) {
+    const previousMag = this._quarryMag;
+    // Grabbing pays for the block immediately. A falling cell count with
+    // no catch is a pressure ring. A loaded release costs nothing further.
+    const pulse = !this._quarry.block && Number.isFinite(mag) && mag < previousMag;
+    if (!reloading && !block && (pulse || firing && !this._quarryFiring)) {
+      this._quarry.release();
     }
-    this._selvedgeMag = mag;
-    this._selvedgeFiring = firing;
-    this._selvedge.update(dt, this.deployT);
+    this._quarryMag = mag;
+    this._quarryFiring = firing;
+    this._quarry.setState(mag, reloading ? 0 : block);
+    this._quarry.update(dt, reloading ? 0 : charge, this.deployT, false, mapId);
     this._launcherClock += dt;
     if (reloading && !this._launcherReloadObserved) {
-      // Public snapshots discard the cassette at reload start. The previous
+      // Public snapshots discard the pack at reload start. The previous
       // count determines tactical vs empty, using the same panic-scaled plan.
-      const plan = reloadPlan(WEAPONS.selvedge, previousMag ?? mag, Infinity, panic);
+      const plan = reloadPlan(WEAPONS.quarry, previousMag ?? mag, Infinity, panic);
       this._launcherActions.startReload(this._launcherClock, plan.seconds, null, this._model.T);
     } else if (!reloading && this._launcherReloadObserved) {
       this._launcherActions.cancelReload(this._model);
@@ -347,11 +359,11 @@ export class AvatarWeaponModel {
     }
   }
 
-  _resetSelvedge() {
-    if (!this._selvedge) return;
-    this._selvedge.reset();
-    this._selvedgeMag = undefined;
-    this._selvedgeFiring = false;
+  _resetQuarry() {
+    if (!this._quarry) return;
+    this._quarry.reset(this._quarryMag);
+    this._quarryMag = undefined;
+    this._quarryFiring = false;
     this._launcherActions.reset(this._model);
     this._launcherReloadObserved = false;
   }
@@ -498,7 +510,7 @@ export class AvatarWeaponModel {
   resetPose() {
     this._resetArcher();
     this._resetRocket();
-    this._resetSelvedge();
+    this._resetQuarry();
     if (this._model && this._weaponId === 'glaive') glaivePresentationFor(this._model).reset();
     if (this._model && this._weaponId === 'bubble') bubblePresentationFor(this._model)?.reset();
     if (this._model && this._weaponId === 'thunderbolt') {
@@ -537,7 +549,7 @@ export class AvatarWeaponModel {
     if (!this._model) return;
     this._resetArcher();
     this._resetRocket();
-    this._resetSelvedge();
+    this._resetQuarry();
     if (this._weaponId === 'thunderbolt') {
       thunderboltAnimationFor(this._model)?.reset({ mag: this._thunderboltState?.mag ?? 0 });
     }
@@ -558,7 +570,7 @@ export class AvatarWeaponModel {
   _disposeModel() {
     this._launcherActions?.dispose(this._model);
     this._launcherActions = null;
-    this._selvedge = null;
+    this._quarry = null;
     this._launcherHandPose = null;
     if (this._model) disposeGunModels([this._model], this._cache);
     this._model = null;

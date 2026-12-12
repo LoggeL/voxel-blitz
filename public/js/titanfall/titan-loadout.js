@@ -1,6 +1,6 @@
 /**
  * Titanfall loadout screen (docs/titanfall.md §8.1; WP6). Pilot column
- * (5 primaries, 4 anti-titan weapons, 3 tacticals plus a one-line hint), five
+ * (5 primaries, 3 anti-titan weapons, 3 tacticals plus a one-line hint), five
  * titan cards with live portraits of the real titan models, the kit strip
  * (weapon, abilities, HEALTH / SPEED / DASH from the frame table) and DEPLOY.
  * Reference: docs/design/titanfall/loadout.png with the README corrections
@@ -26,7 +26,7 @@ const clockMs = doc => doc?.defaultView?.performance?.now?.() ?? Date.now();
 /** HUD weapon art per pilot item (`assets/weapons/hud/<file>.png`). */
 export const LOADOUT_ICON_FILES = Object.freeze({
   rifle: 'rifle', smg: 'smg', shotgun: 'shotgun', lmg: 'lmg', kraber: 'kraber',
-  chargerifle: 'chargerifle', archer: 'archer', thunderbolt: 'thunderbolt', mgl: 'mgl',
+  chargerifle: 'chargerifle', archer: 'archer', thunderbolt: 'thunderbolt',
 });
 export const PORTRAIT_SIZE = Object.freeze({ width: 220, height: 300 });
 /** Line glyphs (24-unit viewBox, stroked) for the pilot tacticals, in the game's line-icon style. */

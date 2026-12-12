@@ -1,11 +1,10 @@
+import { QUARRY_RULES } from './quarry-rules.js';
+
 // One cumulative upgrade ladder per weapon/throwable. Authority owns purchases.
 export const CHAOS_START_CREDITS = 600;
 export const CHAOS_KILL_CREDITS = 300;
 const CHAOS_PRICES = Object.freeze([300, 600, 900]);
 const ladder = (...rows) => Object.freeze(rows.map(([name, description], i) => Object.freeze({ name, description, price: CHAOS_PRICES[i] })));
-const HOLDFAST_MS = 10000;
-const LONG_STITCH_SPAN = 26;
-const BROAD_WEAVE_RADIUS_MULTIPLIER = 1.5;
 export const CHAOS_UPGRADES = Object.freeze({
   rifle: ladder(['Tesla rounds', 'Hits arc to 2 nearby enemies.'], ['Forklift lightning', 'Lightning forks to 4 enemies and kicks them into the air.'], ['Thunder tax', 'Every third shot also launches a ricocheting energy bolt.']),
   smg: ladder(['Pocket pinball', 'Every third shot spits out a bouncing energy bolt.'], ['Double trouble', 'Every third shot spits out two bolts in a fan.'], ['Bee problem', 'Every sixth shot also launches a homing rocket.']),
@@ -21,12 +20,11 @@ export const CHAOS_UPGRADES = Object.freeze({
   flamethrower: ladder(['Three-alarm fire', 'Two extra travelling flame jets widen every burst.'], ['Backdraft', 'Every tenth burst also erupts in a forward shockwave.'], ['Dragon breath', 'Every twentieth burst also launches a rocket.']),
   glaive: ladder(['Third plate', 'Carry a third disc.'], ['Razor wake', 'Every wall contact and every catch emits a shockwave.'], ['Long tether', 'Discs fly out 27 metres and pierce 5 bodies.']),
   bubble: ladder(['Double bubble', 'Every trigger pull blows a free second bubble off to the side.'], ['Clingfilm', 'Bubbles that touch a wall or ceiling stick for 5 seconds as proximity mines.'], ['Foam party', 'Every pop scatters five mini bubbles.']),
-  mgl: ladder(['Extra seed', 'Bursts scatter one extra seedlet.'], ['Wide burst', 'Seedlets gain 15% damage and 0.3 metres of radius.'], ['Spare chamber', 'Carry one additional DANDELION pod.']),
+  quarry: ladder(
+    ['Long reach', `Extract blocks up to ${QUARRY_RULES.maxRange} metres away.`],
+    ['Heavy shove', `Push targets ${QUARRY_RULES.shoveMultiplier}× as hard with rings and blocks.`],
+    ['Overdrive', `Send captured blocks flying at ${QUARRY_RULES.speedMultiplier}× speed.`]),
   doppler: ladder(['Triplet', 'Every pull fires a third round.'], ['Echo', 'Every pull is answered by two ricocheting bolts.'], ['Sonic boom', 'Every third pull detonates a forward shockwave.']),
-  selvedge: ladder(
-    ['Holdfast', `The first pin holds for ${HOLDFAST_MS / 1000} seconds.`],
-    ['Long stitch', `Stretch a seam across gaps up to ${LONG_STITCH_SPAN} metres wide.`],
-    ['Broad weave', `The pulse sweeps a ${BROAD_WEAVE_RADIUS_MULTIPLIER}× wider path along the seam.`]),
   frag: ladder(['Kinder surprise', 'Detonation scatters 6 live mini-frags.'], ['Extended family', '12 mini-frags scatter over a wider area.'], ['Popcorn ceiling', 'Mini-frags erupt with extra launch force and larger craters.']),
   limpet: ladder(['Long wire', 'The wall mine laser reaches 7 metres.'], ['Quick setup', 'The mine arms in 0.45 seconds.'], ['Heavy charge', 'A stronger blast reaches farther and hits harder.']),
   pulse: ladder(['Reverse sneeze', 'The grenade pulls nearby enemies inward before impact.'], ['Space programme', 'Impact launches players high into the air.'], ['Afterparty', 'Impact scatters 8 bouncing pulse bombs with a delayed second launch.']),
@@ -56,12 +54,6 @@ export function chaosWeaponDef(p, base) {
   // Cumulative ladder: the third disc stays once the tether lengthens.
   if (base.id === 'glaive') return { ...base, magSize: 3,
     glaive: level >= 3 ? Object.freeze({ ...base.glaive, outMs: 800, pierce: 5 }) : base.glaive };
-  if (base.id === 'mgl' && level >= 3) return { ...base, magSize: base.magSize + 1 };
   if (base.id === 'doppler') return { ...base, bonusRounds: 1 };
-  if (base.stitch) return { ...base, stitch: { ...base.stitch,
-    anchorMs: HOLDFAST_MS,
-    maxSpan: level >= 2 ? LONG_STITCH_SPAN : base.stitch.maxSpan,
-    radius: level >= 3 ? base.stitch.radius * BROAD_WEAVE_RADIUS_MULTIPLIER : base.stitch.radius,
-  } };
   return base;
 }

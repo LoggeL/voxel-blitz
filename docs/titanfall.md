@@ -161,7 +161,7 @@ export const TITAN_ABILITIES = { /* §5.5, data over primitives */ };
 export const TITAN_KILL_KEYS = { /* key -> label, §2.3 */ };
 export const TITAN_PILOT_TACTICALS = ['grapple', 'stim', 'cloak'];
 export const TITAN_PILOT_PRIMARIES = ['rifle', 'smg', 'shotgun', 'lmg', 'kraber'];
-export const TITAN_PILOT_AT = ['chargerifle', 'archer', 'thunderbolt', 'mgl'];
+export const TITAN_PILOT_AT = ['chargerifle', 'archer', 'thunderbolt'];
 export const isTitanType = type => Object.hasOwn(TITAN_TOPOLOGY, type);
 /** Titanfall kit role by id (not conquest's kitWeaponRole): 'primary'|'sidearm'|'at'|'melee'|null. */
 export function titanWeaponRole(id) {}
@@ -850,17 +850,16 @@ weapon alone needs ≥ 20 s of continuous fire to doom an Atlas with drop shield
 | id | Template | Pilot dmg | Titan dmg (cls) | Fire | Ammo | Special |
 |---|---|---|---|---|---|---|
 | `chargerifle` | lance | 50 | 300 (`at`) | charge 1.1 s, then 2.5 s cooldown; hitscan pierce, 4 m beam | mag 3, reserve 9 | fires at full charge only; early release retains charge for 180 ms, then loses one full charge per 700 ms; pressing again resumes the remaining charge |
-| `archer` | stinger | 150 | 400 (`at`) | lock 1.2 s on titans (§5.6), dumb-fire otherwise; reload 3 s | 1, reserve 4 | rocket 90 m/s, turnRate 1.8 rad/s, `tf` projectile |
-| `thunderbolt` | mgl/rocket | 40 contact / 15 per zap | 300 contact (4 m) / 60 per zap (`at`) | orb 30 m/s, lifetime 2.5 s, refire 1.2 s; every 0.25 s it zaps ≤ 3 targets within 6 m, each target at most once per interval | 4, reserve 12 | pilot numbers are after `combatDamage` |
+| `archer` | stinger | 150 | 330 (`at`) | lock 1.2 s on titans (§5.6), dumb-fire otherwise; reload 3 s | 1, reserve 4 | rocket 90 m/s, turnRate 1.8 rad/s, `tf` projectile |
+| `thunderbolt` | arc orb | 40 contact / 15 per zap | 160 contact (4 m) / 45 per zap (`at`) | orb 30 m/s, lifetime 2.5 s, refire 1.2 s; every 0.25 s it zaps ≤ 3 targets within 6 m, each target at most once per interval | 4, reserve 12 | pilot numbers are after `combatDamage` |
 | `kraber` | sniper | `damage [200, 160, …]` (far × 0.8 ≥ 100: one-shot) | 200 × `hmg` 0.2 = 40 | ballistic 600 m/s, bolt 1.1 s | 4, reserve 16 | primary slot, `damageClass: 'hmg'` |
 
-`mgl` (SP-9 DANDELION) already exists. In titanfall its seed pod bursts for 70 `at` to titans through a titanfall-only
-override in `pilot-projectiles.js`: the stock burst-seed pod (shared `seed-rules` flight — a lobbed arc that banks off
-while unarmed, then bursts on armed contact or its fuse into a seedlet ring; the carrier itself never blasts). If the existing DANDELION
-cadence breaks the ≥ 20 s rule, WP4 lowers the per-burst number.
+Pilot loadouts offer the charge rifle, ARCHER and THUNDERBOLT in the AT slot. If a saved selection
+contains the retired fourth AT option (index 3), the client and server restore the default charge
+rifle and keep the selected primary, tactical and titan. The QUARRY belongs to the free roster.
 
-`titanfall-at-weapons-test` asserts the ≥ 20 s solo-doom rule for all four AT weapons and the
-thunderbolt DPS through a 5-pilot cluster.
+`titanfall-at-weapons-test` checks the ≥ 20 s solo-doom rule for all three AT weapons and the
+KRABER primary. It also measures THUNDERBOLT damage through a five-pilot cluster.
 
 **Loadout fill.** `player.js` starts gadgetOnly weapons at mag 0 / reserve 0. The titanfall
 loadout resolver (`server/sim/titanfall/loadout.js`, WP4; WP0 stub) sets `mag`/`reserve` for every
@@ -899,7 +898,7 @@ conquest-kits, combat-balance, career/cosmetics mastery, bastion-ui, avatar/kill
 asset contracts).
 
 `combat.js` `fireOneShot`: the WP0 router line routes ids in `TF_PILOT_PROJECTILES =
-['archer', 'thunderbolt', 'mgl']` to `pilot-projectiles.js` **only when `isTitanfall(mode)`**.
+['archer', 'thunderbolt']` to `pilot-projectiles.js` **only when `isTitanfall(mode)`**.
 `canFire` keeps its stinger gate; the archer gate lives in the `pilot-projectiles` lock check.
 `projectiles.js` `launchRocket` (≈ L1080): WP0 widens `combatProfile === 'conquest'` to
 `=== 'conquest' || === 'titanfall'`, so rockets in titanfall use the hull profile, not
@@ -916,13 +915,10 @@ titanfallProjectileViews.get(event.type).launch(this, event, opts);`. The regist
 
 ### 6.2 Kit digits and wheel
 
-`kitWeaponRole` (conquest-kits) is wrong for titanfall (kraber would be a gadget, mgl a primary),
-and `shared/conquest-kits.js` is not touched. WP6 uses `titanWeaponRole(id)` and
-`TITANFALL_DIGIT_ROLES` from `titan-contract.js` in `weapon-state.js` `_directSlot` and
-`weapon-wheel-controller.js` `kitEntries` when `isTitanfall(mode)` (conquest keeps its gate).
-Digit order: 1 primary, 2 revolver, 3 AT, 4 knife. The wheel adds an `AT` role label and is
-suppressed while seated in a titan. The hud-state test asserts the order for kraber, mgl and
-archer loadouts.
+The number keys and wheel use `titanWeaponRole(id)` and `TITANFALL_DIGIT_ROLES` from
+`titan-contract.js`. Key 1 raises the primary, 2 the revolver, 3 the AT weapon and 4 the knife.
+The wheel labels its AT segment and stays hidden while the player sits in a titan. The HUD test
+checks all three AT choices, including two loadouts with the KRABER primary.
 
 ---
 
@@ -1072,7 +1068,7 @@ WP6's files (new unless noted):
 | `public/js/titanfall/titan-ui.js` | WP6 registry entry |
 | `public/js/titanfall/titan-hud-state.js` | **pure** model: `(snapshot, selfRow, tfsFrame, vehicleRow, now) → model`. No DOM. Unit-tested in node. |
 | `public/js/titanfall/titan-hud.js` | thin DOM render (pilot and titan layouts) |
-| `public/js/titanfall/titan-loadout.js` | loadout screen (5 primaries, 4 AT, 3 tacticals, 5 titan cards plus kit strip). localStorage key `titanfall.loadout.v1` (try/catch), sent as `{t:'titanfall', loadout}` |
+| `public/js/titanfall/titan-loadout.js` | loadout screen (5 primaries, 3 AT, 3 tacticals, 5 titan cards plus kit strip). localStorage key `titanfall.loadout.v1` (try/catch), sent as `{t:'titanfall', loadout}` |
 | `public/js/titanfall/titan-controller.js` | capture-phase key handler for the `titan` context (abilities, eject triple-tap, smoke, view, dash) |
 | `public/js/titanfall/pilot-controller.js` | capture-phase key handler for the `pilot` context (Q tactical, E callTitan); it consumes the event (`preventDefault`), so `Input` never sees Q/E as lean in titanfall |
 | `public/js/titanfall/titanfall-announcer.js` | announcer cue mapping |
@@ -1151,8 +1147,8 @@ hunk patch, R3):
 
 ### 8.6 On-gun displays
 
-Every titanfall pilot gun (`TITAN_PILOT_PRIMARIES`, the `revolver` sidearm and `TITAN_PILOT_AT`: 10 guns; the knife has
-none) carries a diegetic ammo counter, and the floating stock ammo card hides while the counter is on screen.
+All nine pilot guns carry an ammo counter. The floating ammo card hides while the counter is
+on screen. The knife has no counter.
 Design: option H1, a Halo MA5-style rear deck counter
 (`docs/design/titanfall/weapon-displays/halo/option-h1-rear-deck-reference.jpg`; H2 rear cap and H3 digits only are in
 the same folder with their prompts). It replaces the earlier left-flank panel (option A, `option-a-reference.jpg`,
@@ -1213,14 +1209,13 @@ seated screens face the hip eye at cos 0.94–0.97.
   | chargerifle | (−.050, .093, .050) | rear | rear-left receiver corner (centred, the comb hides it) |
   | archer | (−.020, .158, .120) | deck | housing top, `adsHidden` |
   | thunderbolt | (−.045, .137, .170) | deck | on the rear hump |
-  | mgl | (−.015, .138, .030) | deck | receiver deck, `pod` 0.05 |
 
   On screen at 1920×1080 and FOV 75, the counter is about 80–130 px wide from the hip, with digits about 35–50 px tall.
   While aiming, the sight mount sinks the gun
   (docs/weapon-customization.md), so a live counter sits lower, at full size: IRONCLAD about 7° below the aim point,
-  CR-6 about 12°, DANDELION just inside the bottom edge. The stock comb hides the reserve row on the rifle and
-  the M-DOCK in ADS. The ARCHER counter would cover its rear sight ring, so it keeps `adsHidden`. The DANDELION no
-  longer needs `adsHidden`. The smg, shotgun, lmg and thunderbolt centres were moved from the first survey so that
+  CR-6 about 12°. The stock comb hides the reserve row on the rifle and
+  the M-DOCK in ADS. The ARCHER counter would cover its rear sight ring, so it keeps `adsHidden`.
+  The smg, shotgun, lmg and thunderbolt centres were moved from the first survey so that
   they clear the bottom edge and the bottom-right HUD block from the hip at FOV 65.
 - **Gating.** `titan-ui.js` `syncGunDisplay` (per frame, layout `pilot` only) feeds `rig.setWeaponDisplay(model)`.
   `ViewmodelRig.update` applies it to the drawn gun after the StatTrak plate. `setWeaponDisplay(null)` (leaving the
@@ -1237,7 +1232,7 @@ seated screens face the hip eye at cos 0.94–0.97.
   count still legible. The card comes back whenever the counter is not visible, so there is always a readout:
   - scoped (KRABER), seated, third person and spectating hide the viewmodel;
   - a portrait phone (390×844) holds the gun at the right edge, where every counter except the ARCHER's falls off
-    screen (0 % in view at FOV 65 and 75; at FOV 100 the CR-6 and DANDELION come back), so the card stays there;
+    screen (0 % in view at FOV 65 and 75; at FOV 100 the CR-6 comes back), so the card stays there;
   - the ARCHER aims with `adsHidden` above 50 % ADS.
 
   Swaps and grenade throws keep the card hidden, so it never flickers. On desktop (wider than 520 px) the grenade card
@@ -1249,7 +1244,7 @@ seated screens face the hip eye at cos 0.94–0.97.
   under the stock HUD, the titanfall pilot HUD and, on phones, the touch buttons. It writes to
   `docs/design/titanfall/weapon-displays/captures/`. The images there still show the flank panel and need
   regenerating. Each shot can take a trial `mount` override (`render({ mount })`) for placement studies.
-- **Test.** `tools/titanfall-weapon-display-test.mjs` (in `titanfall:test`, 225 checks) covers:
+- **Test.** `tools/titanfall-weapon-display-test.mjs` (in `titanfall:test`) covers:
   - mounts: a top-rear mount on every pilot gun (near the centre line, compact size, `deck`/`rear` seat) and none
     elsewhere; the screen facing the hip and sight eyes (cos > 0.85, tilted up, facing back); the seat (screen clear
     of the gun surface along the seat axis, at most 3 cm off it, pod reaching into it);
@@ -1296,7 +1291,7 @@ comparison and captures: `docs/design/titanfall/wrist/README.md`.
   (full, filling with the recharge, empty), one wide cell for stim / cloak (it fills with the cooldown, and drains
   while the ability runs), the seconds under them (rounded up to 0.1 s) or `READY`. Tones: amber with a charge,
   dimmed amber without, cyan while reeling (chevrons instead of a timer), green stim, ice-blue cloak, plus a status
-  LED edge. A glass under 140 px wide on screen (`compactPx`: every phone size; on desktop the LMG, the KRABER, and the rifle and DANDELION at FOV 100)
+  LED edge. A glass under 140 px wide on screen (`compactPx`: every phone size; on desktop the LMG, the KRABER, and the rifle at FOV 100)
   draws the compact face: no key cap, the name at 50-56 units instead of 38-44, the timer at 84 instead of 74 without
   the `s`, and IN RANGE as a cyan frame round the glass instead of the 24-unit tag (the key cap and tag were 5-6 px
   tall on a phone).
@@ -1320,12 +1315,12 @@ comparison and captures: `docs/design/titanfall/wrist/README.md`.
   across the view. Small viewports and wide FOVs grow the slab (×1.45 for small screens, up to ×1.3 more for FOV
   above 75, capped at ×1.85; ×0.85 in portrait), from its right edge (`growAnchor`), so the growth goes left onto
   the forearm and not into the gun body. Per-weapon seats (`weaponShift`, m along the screen x, [wide, portrait]):
-  DANDELION −0.055 / −0.16 (the launcher covers the support forearm), LMG −0.05 / −0.065 (bipod stub over the right
+  LMG −0.05 / −0.065 (bipod stub over the right
   cell), ARCHER 0 / −0.075 and THUNDERBOLT 0 / −0.055 (their bodies cover the portrait hand seat). In the portrait
   touch layout the glass must stay above the button cluster (NDC y −0.53): it slides to the cuff (0.01 m), then over
-  the back of the hand (−0.05 m), else it hides and the DOM chip returns. Portrait fallback, all 11 pilot weapons
-  captured: FOV 75 only the shotgun (pump hand under the buttons); FOV 65 rifle, shotgun, LMG, charge rifle, ARCHER,
-  THUNDERBOLT and DANDELION (KRABER, SMG, revolver and knife keep the wrist; the SMG was not re-captured since it gained its
+  the back of the hand (−0.05 m), else it hides and the DOM chip returns. Portrait fallback, all 10 pilot weapons
+  captured: FOV 75 only the shotgun (pump hand under the buttons); FOV 65 rifle, shotgun, LMG, charge rifle, ARCHER
+  and THUNDERBOLT (KRABER, SMG, revolver and knife keep the wrist; the SMG was not re-captured since it gained its
   first-person support glove); FOV 100 none.
 - **Gating.** `titan-ui.js` builds the wrist at init on `app.rig` and calls `syncWrist` every frame after the gun
   display: shown only for layout `pilot` and not spectating. The rig root's own visibility (scoped, third person,
@@ -1349,7 +1344,7 @@ comparison and captures: `docs/design/titanfall/wrist/README.md`.
   ~60 px tall glass the name is ~12 px and the timer ~20 px tall.
 - **Captures.** `node tools/titanfall-wrist-capture.mjs` (muted CDP, `public/titanfall-wrist-capture.html`, one
   `.titan-capture.lock` slot; `--ads 0,1` for ADS) writes `docs/design/titanfall/wrist/captures/`: rifle × 7 states ×
-  desktop, landscape and portrait with screen crops, `weapons/` (the other 10 pilot weapons), `fov/` (FOV 65 and
+  desktop, landscape and portrait with screen crops, `weapons/` (the other nine pilot weapons), `fov/` (FOV 65 and
   100), `ads/` (rifle, shotgun, SMG, ARCHER aiming); `baseline/` is the game before. The capture page sets the body
   flag through `wristLive()` taken at its render, as `syncWrist` does. `--gun` also feeds the drawn gun's on-gun counter (§8.6) and sets
   its body flag from `rig.weaponDisplayLive`, so both diegetic readouts live together:
@@ -1362,7 +1357,7 @@ comparison and captures: `docs/design/titanfall/wrist/README.md`.
   sight), the pose facing the eye, `PilotWrist` on a real `ViewmodelRig` (glass on screen at 1080p, the stand-in fist
   with the SMG, no fist and no left sleeve when not worn), ADS handback and the following fist, reload sweeps
   (rifle, LMG, shotgun, SMG, revolver: no stand-in on a two-handed gun, the slab never moves further than its forearm
-  seat, live only in view), all 11 pilot weapons at desktop, landscape and portrait (stand-in choice, compact face,
+  seat, live only in view), all 10 pilot weapons at desktop, landscape and portrait (stand-in choice, compact face,
   in view, above the touch buttons), the compact face, the redraw throttle, the live flag, `titan-ui` on a fake DOM
   (body flag on a live draw, ADS, spectating and titan drop it, dispose detaches) and the `titanfall.css` rule.
 - **Open.** The stand-in fist is the stock glove, not tinted to the pilot skin. IN RANGE ignores titan hulls and
@@ -1432,7 +1427,7 @@ a WP0 stub that prints `SKIP <wp>` and exits 0.
 | `titanfall-at-weapons-test.mjs` | WP4 | the 4 ids appended after stinger, gadgetOnly; archer lock on titans only in titanfall; charge rifle needs full charge; each AT weapon needs ≥ 20 s to solo-doom an Atlas; thunderbolt cluster DPS; loadout fill sets mag/reserve; bastion lists exclude gadgetOnly |
 | `titanfall-model-budget-test.mjs` | WP5 | ≤ 24 draws and ≤ 30 k tris per titan, rig determinism, IK feet planted (drift < 0.05 m); cockpit fx ≤ 14 draws; the hatch plates, seams, sparks and glass screen through a live cockpit (ION, NORTHSTAR) |
 | `titanfall-hud-state-test.mjs` | WP6 | pure model from fixture rows (pilot, titan, doomed, rodeo, meter full, bay full, OOB); key contexts unique; digit order; dispose leaves Q as lean |
-| `titanfall-wrist-test.mjs` | wrist display | §8.7: tactical timers over the wrist fixtures, the face per state and the compact face, IN RANGE against the server grapple rules, worn only as a pilot on foot, pose, `PilotWrist` on a real `ViewmodelRig` (stand-in fist per weapon, ADS handback, reload sweeps, all 11 pilot weapons at three sizes), redraw throttle, live flag, `titan-ui` body flag and the CSS rule, dispose |
+| `titanfall-wrist-test.mjs` | wrist display | §8.7: tactical timers over the wrist fixtures, the face per state and the compact face, IN RANGE against the server grapple rules, worn only as a pilot on foot, pose, `PilotWrist` on a real `ViewmodelRig` (stand-in fist per weapon, ADS handback, reload sweeps, all 10 pilot weapons at three sizes), redraw throttle, live flag, `titan-ui` body flag and the CSS rule, dispose |
 | `titanfall-weapon-display-test.mjs` | on-gun displays | §8.6: a counter mount and seat on every pilot gun, mode gating, values from a real `WeaponState`, painting, repaint on change, strip and dispose, on screen at FOV 65–100 (and off the portrait phone's edge), `titan-ui` `syncGunDisplay` and the CSS rules |
 | `titanfall-bots-test.mjs` | WP7 | §9 (harbor, canyon, frontier and ashfall runs; rodeo scenario on all four) |
 | `ashfall-map-test.mjs` (in `maps:test`) | Ashfall | §14 |
@@ -1529,7 +1524,7 @@ npm test; echo "exit=$?"     # once, not piped through tail; diff against the §
 | **WP1 Pilot movement** | §4: wallrun, wall-jump, double jump, slide, air strafe, clamp, grapple, stim, cloak, regen, perception, camera roll, poses | `shared/pilot-movement.js` (body), *edit* `server/sim/movement.js`, *edit* `public/js/player-physics.js`, *edit* `public/js/player/local-player.js` (every titanfall-gated branch: prediction speed/sprint/crouch, `reconcile` → `adoptPilot`, `_lockMovement`, rodeo attach, `jumpSeq`), `server/sim/titanfall/{pilot-tacticals,perception}.js`, `public/js/titanfall/{pilot-client,pilot-camera,pilot-anim}.js`, `tools/titanfall-pilot-movement-test.mjs`, `BUILD-CONTRACT.md` (movement hunk) | `node tools/titanfall-pilot-movement-test.mjs && npm run animations:test && node tools/contracts/netclient-contracts.mjs && node tools/contracts/input-contracts.mjs`; `npm run conquest:test` under the heavy lock |
 | **WP2 Titan server sim** | §5.1–5.3: walker, prediction, drop, crush, auto-titan, doom/eject, rodeo, batteries, meter, damage, wreck, lifecycle bodies | `server/sim/titans.js`, `shared/vehicle-handling/titan.js`, `server/sim/titanfall/{titan-damage,rodeo,batteries,meter}.js`, `public/js/titanfall/titan-predict.js`, `tools/titanfall-titan-sim-test.mjs` | `node tools/titanfall-titan-sim-test.mjs`; `npm run conquest:test` under the heavy lock |
 | **WP3 Titan weapons and abilities** | §5.4–5.5: primaries, abilities, core, smoke, melee and execution, mount 6-tuple | `shared/vehicle-handling/titan-weapons.js`, `server/sim/titanfall/{titan-projectiles,titan-abilities}.js`, *edit* `server/sim/vehicle-mounts.js` (titan branch: 6-tuple, charge/spin, toggle), *edit* `server/sim/molotov-fire.js` (profile override param), `tools/titanfall-titan-weapons-test.mjs` | `node tools/titanfall-titan-weapons-test.mjs && npm run flamethrower:test`; `npm run conquest:test` under the heavy lock |
-| **WP4 AT pilot weapons** | §6, §5.6: 4 new `WEAPON_IDS`, every per-id table, archer lock, SP-9 DANDELION burst-seed pod, loadout fill, bastion filter, gun models, HUD icons | *edit* `shared/combatmath.js`, `shared/weapon-handling.js`, `shared/weapon-attachments.js`, `shared/avatar-hands.js`, `shared/player-hitboxes.js`, `public/js/guns/{defs,assemble,kit}.js`, `public/js/guns/models/common.js`, `public/js/audio/sfx.js`, `public/js/weapons/{effects,explosion-fx}.js` (type branches), `public/js/ui/hud-support.js` (WP4 region), `public/js/ui/bastion-armory.js`, `server/sim/vehicle-locks.js`, `public/style.css` (3 tint blocks); new `public/js/guns/models/{chargerifle,archer,thunderbolt,kraber}.js`, `server/sim/titanfall/{pilot-projectiles,loadout}.js`, `public/js/titanfall/pilot-projectile-views.js`; pinned id tests (`tools/smoke.mjs`, weapon-wheel contract, `tools/audio-mix-smoke.mjs`, viewmodel contracts); `tools/titanfall-at-weapons-test.mjs`; `BUILD-CONTRACT.md` (weapon hunk); **hunk patch for the orchestrator:** `server/modes/bastion.js:349` | `node tools/titanfall-at-weapons-test.mjs && node tools/smoke.mjs && npm run bastion:test`; then under the heavy lock `npm test; echo exit=$?` compared to the baseline; HUD icons via `node tools/render-hud-icon.mjs --weapon <id>` for the 4 ids |
+| **WP4 AT pilot weapons** | §6, §5.6: 4 new `WEAPON_IDS`, every per-id table, archer lock, loadout fill, bastion filter, gun models, HUD icons | *edit* `shared/combatmath.js`, `shared/weapon-handling.js`, `shared/weapon-attachments.js`, `shared/avatar-hands.js`, `shared/player-hitboxes.js`, `public/js/guns/{defs,assemble,kit}.js`, `public/js/guns/models/common.js`, `public/js/audio/sfx.js`, `public/js/weapons/{effects,explosion-fx}.js` (type branches), `public/js/ui/hud-support.js` (WP4 region), `public/js/ui/bastion-armory.js`, `server/sim/vehicle-locks.js`, `public/style.css` (3 tint blocks); new `public/js/guns/models/{chargerifle,archer,thunderbolt,kraber}.js`, `server/sim/titanfall/{pilot-projectiles,loadout}.js`, `public/js/titanfall/pilot-projectile-views.js`; pinned id tests (`tools/smoke.mjs`, weapon-wheel contract, `tools/audio-mix-smoke.mjs`, viewmodel contracts); `tools/titanfall-at-weapons-test.mjs`; `BUILD-CONTRACT.md` (weapon hunk); **hunk patch for the orchestrator:** `server/modes/bastion.js:349` | `node tools/titanfall-at-weapons-test.mjs && node tools/smoke.mjs && npm run bastion:test`; then under the heavy lock `npm test; echo exit=$?` compared to the baseline; HUD icons via `node tools/render-hud-icon.mjs --weapon <id>` for the 4 ids |
 | **WP5 Titan models and presentation** | §7: 5 models, IK rig, cockpit overlay, weapon fx, ability fx, drop beam, audio, capture page, budget | `public/js/vehicles/models/titan-{common,ion,scorch,northstar,ronin,legion}.js`, `public/js/titanfall/{titan-presentation,titan-ability-fx,titan-projectile-views}.js`, *edit* `public/js/vehicles/cockpit-overlay.js`, *edit* `public/js/vehicles/vehicle-fx.js` (presentations, after WP0's META line), *edit* `public/js/vehicles/vehicle-audio.js`, *edit* `public/vehicle-capture.html`, `public/js/session/vehicle-camera.js` (only if needed), `tools/titanfall-model-budget-test.mjs`, `tools/titanfall-model-capture.mjs`, `docs/design/titanfall/captures/` incl. `captures/models.md` | `node tools/titanfall-model-budget-test.mjs && npm run static:test`; `npm run graphics:test` under the heavy lock; capture under the capture lock, compare with the turnarounds |
 | **WP6 Client UI, keys, loadout, audio** | §8: HUD state and DOM, loadout, contexts and controllers, walker controls, touch, mode lists, CSS, announcer, kit digits | `public/js/titanfall/{titan-ui,titan-hud-state,titan-hud,titan-loadout,titan-controller,pilot-controller,titanfall-announcer}.js`, `public/styles/titanfall.css`, *edit* `public/js/keybindings.js`, `public/js/session/vehicle-controller.js`, `public/js/engine/touch-controls.js`, `public/js/guns/weapon-state.js`, `public/js/session/weapon-wheel-controller.js`, `public/js/ui/{mode-presentation,match-hud,scoreboard,match-result-overlay,lobby-settings,lobby-roster}.js`, `public/styles/{mode-hud,touch-controls}.css`, `shared/announcer.js` (append), `public/assets/audio/announcer/titanfall/` + `sources.json`, `tools/titanfall-hud-state-test.mjs`, `docs/design/titanfall/captures/hud.md` | `node tools/titanfall-hud-state-test.mjs && npm run keybindings:test && npm run audio:test && npm run static:test`; `npm run menus:test` under the heavy lock (it launches CDP Chromium); HUD capture at 1920×1080 and 390×844 under the capture lock, compared with `hud-*.png` and `loadout.png` |
 | **WP7 Bots** | §9 | *edit* `server/bots.js`, `server/bot-vehicle-driving.js`, `server/bot-vehicle-combat.js`, `server/bot-perception.js` (cloak gate only), `server/bot-titanfall.js` (new), `tools/titanfall-bots-test.mjs` | `node tools/titanfall-bots-test.mjs`; `npm run conquest:test && npm run modes:bots` under the heavy lock; re-run after WP2/3/4 merge |
@@ -1563,7 +1558,7 @@ A job that needs both takes the heavy lock first, then the capture lock.
 | `isPerceivable(observer, target, now)` | WP0 stub → WP1 | WP2 (auto-titan), WP3 (Smart Core), WP4 (archer lock), WP7 (bots) |
 | `tf` / `tfs` / `tw` / `ab` / `match.titanfall` encodings | WP0 | WP1, WP5, WP6, WP7 |
 | Pilot hook list (§2.6) | WP0 | WP1 |
-| Projectile router kinds (`server/sim/titanfall/index.js`) | WP0 | WP3 (`titan:*`), WP4 (`archer`, `thunderbolt`, `mgl`) |
+| Projectile router kinds (`server/sim/titanfall/index.js`) | WP0 | WP3 (`titan:*`), WP4 (`archer`, `thunderbolt`) |
 | Client projectile view registry (§6.1) | WP0 | WP4, WP5 |
 | Client module contract `{tick, frame, onEvent, dispose}` | WP0 | WP1, WP2, WP5, WP6 |
 | Rig `model.animate(step, state)` with titan fields in `state` | WP0 placeholder | WP5 |
@@ -1631,7 +1626,7 @@ Client spine (stage 2):
 - **Placeholder rig** (`public/js/vehicles/models/titan-placeholder.js`): `walker: true`, `legs: { node, left: { hip, knee }, right: { hip, knee } }`, `pelvis`, `upper`, `torso` (= `body`, the mount yaw node), `head`, `hatch`, `arms: { left, right, gun }` (right arm = mount pitch node, gun = recoil node), seat anchors under the torso, emitters `fire/cookoff/smoke/dust`, fragment tags `hatch`, `battery`, `head`, `gun`, `arm`. About 11 draws and 1.1 k triangles per titan.
 - **`VehicleView.setPredictedPose(id, { x, y, z, yaw } | null)`**: a predicted walker is presented exactly at that pose (no easing) and `presentedRow(id)` returns it; wrecks ignore it; `remove` clears it.
 - **Avatar hook**: `AvatarRoster` takes `presentation` (constructor option or `setPresentation(p)`) and calls `presentation.avatarState?.(row, avatar, dt)` for each live, unseated remote after the stock pose, so WP1 poses and shades the avatar itself. The titanfall client registers itself on `create` and unregisters on `dispose`.
-- **Projectile views**: each view module exports `PROJECTILE_VIEWS = { [eventType]: { launch(fx, event, { local, fromSelf }) -> boolean } }`; `projectile-views.js` merges them and throws on a duplicate or on a stock type (`rocket`, `shell`, `bolt`, `glaive`, `mgl`, `bubble`, grenade types).
+- **Projectile views**: each view module exports `PROJECTILE_VIEWS = { [eventType]: { launch(fx, event, { local, fromSelf }) -> boolean } }`; `projectile-views.js` merges them and throws on a duplicate or on a stock type (`rocket`, `shell`, `bolt`, `glaive`, `seed`, `bubble`, `quarry`, grenade types).
 - **Netclient**: the admission frame always carries `titanfall: TITANFALL_CONTRACT_VERSION` next to `contract` (the `tools/contracts/netclient-contracts.mjs` admission fixtures gained the field; input fixtures are unchanged). `jumpSeq` (`& 255`) and `titanHold` (`& 63`) are sent only when finite. `tfs` frames are kept as `latestTitanfallSelf` and in `titanfallSelfFrames` (last 32), looked up with `titanfallSelfFor(serverNow)`, and delivered to `onTitanfallSelf` and `net.on('tfs', fn)`. `sendTitanfall` uses the lobby's base gaps (loadout 250, call 500, eject 250, others 100 ms).
 - **`PlayerPhysics`**: `pilotRules = false`, `pilot = createPilotState()`, `pilotInput = null` (LocalPlayer may set `{ sprint, crouch, ads, stim }`), `pilotNow` (ms, for `ctx.now`). Hooks get a body view with the server field names (`x, y, z, vx, vy, vz, grounded, coyote, crouch, sprint`) and `ctx = { pilotRules, solidAt, fluidAt, vehicles, mapMeta, now }`. `pilotSpeedFor` runs after `speedScale` (as on the server); `pilotVertical` sits before stock gravity, after the client's separate jump block. `adoptPilot(frame)` returns false (WP1).
 - **main.js** compares mode strings inline (`=== 'titanfall'`, `conquest || titanfall`) instead of importing `isTitanfall`/`modeHasVehicles`: three tests (`conquest-vehicle-client-test`, `boot-block-replay-test`, `throwable-client-test`) evaluate `class Game` with a fixed set of free names. The seated send adds `titanHold` only while a titanfall client exists.

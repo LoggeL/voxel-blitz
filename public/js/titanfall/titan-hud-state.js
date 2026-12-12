@@ -35,7 +35,7 @@ export const TITANFALL_TEAM_LABELS = Object.freeze({ alpha: 'MILITIA', bravo: 'I
 /** Pilot kit labels shown by the HUD and the loadout screen. */
 export const TITANFALL_ITEM_LABELS = Object.freeze({
   rifle: 'RIFLE', smg: 'SMG', shotgun: 'SHOTGUN', lmg: 'LMG', kraber: 'KRABER',
-  chargerifle: 'CHARGE RIFLE', archer: 'ARCHER', thunderbolt: 'THUNDERBOLT', mgl: 'DANDELION',
+  chargerifle: 'CHARGE RIFLE', archer: 'ARCHER', thunderbolt: 'THUNDERBOLT',
   grapple: 'GRAPPLE', stim: 'STIM', cloak: 'CLOAK', revolver: 'REVOLVER', knife: 'KNIFE',
 });
 export const TITANFALL_TACTICAL_HINTS = Object.freeze({

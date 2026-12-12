@@ -39,6 +39,8 @@ import { vehicleSeatPose } from '../../../shared/vehicles.js';
 import { mortarFlatRange } from '../../../shared/mortar-rules.js';
 import { indirectFireRules } from '../../../shared/artillery-rules.js';
 import { clearCameraGround } from '../../../shared/raycast.js';
+import { vehicleGeometryProfile } from '../vehicles/voxel-model/geometry-profile.js';
+import { TankRide } from './tank-ride.js';
 
 /** Camera tuning (presentation only). */
 export const VEHICLE_CAMERA = Object.freeze({
@@ -78,11 +80,16 @@ const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const AIRCRAFT = new Set(['rotor', 'fixedwing']);
 const DEFAULT_PROFILE = Object.freeze({ mode: 'passenger', distance: 6, height: 2.2, optic: 1 });
 const VIEW_IDS = new Set(Object.keys(VEHICLE_VIEW_LABELS));
+// The seat definitions and the profiles are immutable. Reuse the same eye
+// and view lists for the camera, crew visibility and HUD in every frame.
+const seatProfiles = new WeakMap();
 
 /** Camera profile for one seat: mode, distance, height, RMB optic factor, V views and eye. */
 export function seatCameraProfile(type, seatId) {
   const def = vehicleDef(type);
   const seat = def?.seats.find(entry => entry.id === seatId);
+  const cached = seatProfiles.get(seat);
+  if (cached) return cached;
   const camera = seat?.camera || DEFAULT_PROFILE;
   const fallbackDistance = def ? Math.max(6, (def.collider?.halfLength ?? 3) * 2.6) : DEFAULT_PROFILE.distance;
   const mode = camera.mode || 'passenger';
@@ -94,7 +101,7 @@ export function seatCameraProfile(type, seatId) {
     .filter(view => VIEW_IDS.has(view) && (view !== 'flyby' || (aircraft && seat?.drives)) && (view !== 'action' || seat?.drives)
       && (view !== 'driver' || !!periscope));
   if (!views.includes(mode)) views.unshift(mode);
-  return Object.freeze({
+  const profile = Object.freeze({
     mode,
     distance: finite(camera.distance, fallbackDistance),
     height: finite(camera.height, DEFAULT_PROFILE.height),
@@ -105,6 +112,8 @@ export function seatCameraProfile(type, seatId) {
     sight: Object.freeze(Array.isArray(camera.sight) ? [...camera.sight] : [0, 0.25, 0]),
     ...(periscope ? { periscope } : {}),
   });
+  if (seat) seatProfiles.set(seat, profile);
+  return profile;
 }
 
 function seatEyeDefault(seat) {
@@ -233,17 +242,25 @@ export class VehicleCamera {
     this._euler = new THREE.Euler(0, 0, 0, 'YXZ');
     this._forward = new THREE.Vector3();
     this._from = new THREE.Vector3();
+    this._probe = new THREE.Vector3();
+    this._ride = new TankRide();
+    this._lowDetail = false;
     /** Mortar view: the flat-ground impact [x, y, z] of the aimed elevation (null otherwise). */
     this.mortarImpact = null;
   }
 
   /** Start a new seat: capture the base FOV and drop smoothing state. */
-  begin() {
+  begin(type, seatId) {
     if (!this.seated) this.baseFov = this.getBaseFov?.() ?? this.camera?.fov ?? this.baseFov;
     this.seated = true;
     this._seeded = false;
     this._freeYaw = 0; this._freePitch = 0;
     this._fly = null;
+    this.zoom = 1;
+    this.sight = false;
+    this._ride.reset();
+    this._lowDetail = vehicleGeometryProfile('tank').roundDetail === 'low';
+    if (type && seatId) this._syncView(type, seatId);
   }
 
   /** Leaving the vehicle restores the infantry FOV. */
@@ -262,6 +279,7 @@ export class VehicleCamera {
     this._type = this._seatId = null;
     this._fly = null;
     this.zoom = 1;
+    this._ride.reset();
   }
 
   /** Free-look offsets (radians, camera only). */
@@ -302,6 +320,10 @@ export class VehicleCamera {
     this._viewKey = key;
     this._type = type; this._seatId = seatId;
     this.view = this.storedView(type, seatId);
+    this.viewChangedAt = -Infinity;
+    this._seeded = false;
+    this._freeYaw = this._freePitch = 0;
+    this._ride.reset();
     this._fly = null;
   }
 
@@ -309,11 +331,13 @@ export class VehicleCamera {
   setView(type, seatId, view, { remember = true, nowMs = null } = {}) {
     const views = seatViews(type, seatId);
     if (!views.includes(view)) return this.view;
+    const previousKey = this._viewKey;
     this._viewKey = `${type}:${seatId}`;
     this._type = type; this._seatId = seatId;
-    if (view !== this.view) {
+    if (view !== this.view || previousKey !== this._viewKey) {
       this.view = view;
       this._seeded = false;
+      this._ride.reset();
       this._fly = null;
       this._freeYaw = this._freePitch = 0;
     }
@@ -385,6 +409,11 @@ export class VehicleCamera {
     this._syncView(type, seatId);
     const view = this.view;
     const opticFactor = optic ? profile.optic : 1;
+    const tank = type === 'tank', reduced = tank && this.shake?.reducedMotion;
+    if (tank) {
+      if (reduced) this._ride.reset();
+      else this._ride.update(row, step, def.rules.width);
+    }
     if (!freeLook) {
       const k = 1 - Math.exp(-step * VEHICLE_CAMERA.freeLookReturn);
       this._freeYaw -= this._freeYaw * k; this._freePitch -= this._freePitch * k;
@@ -393,7 +422,7 @@ export class VehicleCamera {
     // Speed FOV, then the optic divides it.
     const speed = Math.abs(finite(row.speed, Math.hypot(finite(row.vx), finite(row.vy), finite(row.vz))));
     const base = this.getBaseFov?.() ?? this.baseFov;
-    const wide = base + VEHICLE_CAMERA.speedFov * clamp(speed / topSpeed(type), 0, 1);
+    const wide = reduced ? base : base + VEHICLE_CAMERA.speedFov * clamp(speed / topSpeed(type), 0, 1);
     const targetFov = wide / opticFactor;
     // Optics snap in and out quickly; the speed FOV breathes slowly.
     const zooming = opticFactor > 1 || camera.fov < wide * 0.85;
@@ -405,6 +434,9 @@ export class VehicleCamera {
     const gimbalSight = mode === 'gimbal' && (view === 'gimbal' || optic);
     this.sight = this.sightFor(type, seatId, optic);
     if (this.sight) {
+      // Reacquire the full safe boom on release, even if the driver entered
+      // the sight before the first chase frame or moved away from a wall.
+      if (tank) this._distance = null;
       // Sight at the mount (chin gimbal sensor, tank gunner's sight): the
       // seat's `sight` offset in the frame of the aim, about the mount pivot.
       // The hull is hidden meanwhile (VehicleView), so no barrel or nose
@@ -463,11 +495,33 @@ export class VehicleCamera {
     // Orbit: behind the look direction, a little above, wall safe.
     // A mouse-aim pilot's orbit sits on the aim line, a little above it, so
     // the screen centre is the aim and the hull rides just below it.
-    const orbitPitch = aimLook ? clamp(lookPitch - VEHICLE_CAMERA.aimOrbitLift + (action ? 0.05 : 0), -1.3, 1.3)
-      : clamp(-0.18 - lookPitch * 0.35, -0.6, -0.05) - (height > 0 ? Math.atan2(height, distance) * 0.25 : 0)
-      + (action ? 0.08 : 0);
+    let orbitPitch;
+    const tankDriver = tank && seat?.drives;
+    if (tankDriver) {
+      // Pivot above the hatch so even a fully retracted boom clears the
+      // body. Looking down raises the camera to reveal the road ahead.
+      focus.y = finite(row.y) + profile.eye[1];
+      this._ride.offset(focus, finite(row.yaw), true, action);
+      // Fit a full pivot on narrow screens. Use the base lens so acceleration
+      // widens the view without also pulling the camera back and forth.
+      const halfWidth = Math.max(0.24, Math.tan(base * Math.PI / 360) * finite(camera.aspect, 1));
+      const radius = Math.hypot(def.collider.halfWidth, def.collider.halfLength) + 0.1;
+      const fit = radius * Math.hypot(1, 1 / (halfWidth * (action ? 0.91 : 0.81)));
+      distance = Math.max(profile.distance * (action ? 0.83 : 1), fit);
+      orbitPitch = clamp((action ? -0.028 : -0.15) + lookPitch * (lookPitch < 0 ? 0.96 : 0.58), -0.58, 0.045);
+    } else {
+      orbitPitch = aimLook ? clamp(lookPitch - VEHICLE_CAMERA.aimOrbitLift + (action ? 0.05 : 0), -1.3, 1.3)
+        : clamp(-0.18 - lookPitch * 0.35, -0.6, -0.05) - (height > 0 ? Math.atan2(height, distance) * 0.25 : 0)
+        + (action ? 0.08 : 0);
+    }
     this._direction.set(Math.sin(lookYaw) * Math.cos(orbitPitch), -Math.sin(orbitPitch), Math.cos(lookYaw) * Math.cos(orbitPitch));
-    this._boom(focus, distance, step);
+    if (tankDriver && this._ride.ready && !this._lowDetail && camera.aspect >= 1) {
+      const shift = this._sideRoom(focus, distance, lookYaw, step);
+      focus.x += Math.cos(lookYaw) * shift;
+      focus.z -= Math.sin(lookYaw) * shift;
+      focus.y += Math.abs(shift) * 0.42;
+    }
+    this._boom(focus, distance, step, tankDriver ? lookYaw : null);
     const bore = aircraft && seat?.drives && !freeLook && !aimLook ? aircraftBoresight(row) : null;
     if (bore) {
       // The crosshair sits on the guns' convergence point.
@@ -508,6 +562,7 @@ export class VehicleCamera {
     const camera = this.camera, type = row.type ?? row.kind;
     const eye = seatEyeWorld(row, seatId);
     camera.position.set(eye[0], eye[1], eye[2]);
+    if (type === 'tank') this._ride.offset(camera.position, finite(row.yaw), false);
     camera.up.set(0, 1, 0);
     this._seeded = true;
     if (cockpitLook(type, seatId) === 'aim') {
@@ -556,9 +611,11 @@ export class VehicleCamera {
     const camera = this.camera;
     const point = vehicleLocalPoint(row, eye[0], eye[1], eye[2]);
     camera.position.set(point[0], point[1], point[2]);
+    this._ride.offset(camera.position, finite(row.yaw), false);
     camera.up.set(0, 1, 0);
     this._seeded = true;
-    const hull = this._quaternion.setFromEuler(this._euler.set(finite(row.pitch), finite(row.yaw), finite(row.roll), 'YXZ'));
+    const hull = this._quaternion.setFromEuler(this._euler.set(finite(row.pitch) + this._ride.cabPitch * 0.32,
+      finite(row.yaw), finite(row.roll) + this._ride.cabRoll * 0.32, 'YXZ'));
     const headYaw = clamp(this._freeYaw, -VEHICLE_CAMERA.cockpitYaw, VEHICLE_CAMERA.cockpitYaw);
     const headPitch = clamp(this._freePitch, VEHICLE_CAMERA.cockpitPitch[0], VEHICLE_CAMERA.cockpitPitch[1]);
     camera.quaternion.copy(hull).multiply(this._head.setFromEuler(this._euler.set(headPitch, headYaw, 0, 'YXZ')));
@@ -660,16 +717,42 @@ export class VehicleCamera {
     return hit && travelled ? { ...hit, t: hit.t + travelled } : hit;
   }
 
+  // A low wall beside the vehicle can cover the near side without touching
+  // the lens. Ease a little toward the open side before testing the boom.
+  _sideRoom(focus, distance, yaw, step) {
+    const dx = Math.cos(yaw), dz = -Math.sin(yaw);
+    let bias = 0;
+    for (let side = -1; side <= 1; side += 2) {
+      this._probe.set(focus.x + dx * side, focus.y - 1.75, focus.z + dz * side);
+      const hit = this._sightHit(this._probe, this._direction, distance);
+      if (Number.isFinite(hit?.t)) bias -= side * clamp(1 - hit.t / distance, 0, 1);
+    }
+    const target = clamp(bias * 1.3, -0.68, 0.68);
+    this._ride.sideRoom += (target - this._ride.sideRoom) * -Math.expm1(-step * 5.5);
+    return this._ride.sideRoom;
+  }
+
   /**
    * Wall-safe boom (orbit and mortar views): the camera out from `focus` along
    * `_direction`, at most `distance` m and short of the first wall; it pulls in
    * at once and eases back out.
    */
-  _boom(focus, distance, step) {
+  _boom(focus, distance, step, probeYaw = null) {
     let reach = distance;
     const hit = this._sightHit(focus, this._direction, distance);
     if (Number.isFinite(hit?.t)) reach = clamp(hit.t - VEHICLE_CAMERA.clearance, 0, distance);
-    if (!this._seeded || reach < this._distance) this._distance = reach;
+    if (probeYaw != null && !this._lowDetail) {
+      // Wide screens can cross a wall corner before the centre ray hits.
+      // Check both near-plane edges, shortening the next ray after a hit.
+      const half = clamp(finite(this.camera.near, 0.1) * finite(this.camera.aspect, 1) * Math.tan(this.camera.fov * Math.PI / 360), 0.1, 0.28);
+      const dx = Math.cos(probeYaw) * half, dz = -Math.sin(probeYaw) * half;
+      for (let side = -1; side <= 1 && reach > 0; side += 2) {
+        this._probe.set(focus.x + dx * side, focus.y, focus.z + dz * side);
+        const edge = this._sightHit(this._probe, this._direction, Math.min(distance, reach + VEHICLE_CAMERA.clearance));
+        if (Number.isFinite(edge?.t)) reach = clamp(edge.t - VEHICLE_CAMERA.clearance, 0, reach);
+      }
+    }
+    if (!this._seeded || this._distance == null || reach < this._distance) this._distance = reach;
     else this._distance += (reach - this._distance) * (1 - Math.exp(-step * 8));
     this._seeded = true;
     this.camera.position.copy(focus).addScaledVector(this._direction, this._distance);

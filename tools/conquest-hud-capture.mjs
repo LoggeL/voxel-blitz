@@ -16,7 +16,8 @@
  * edge-clamped flag markers and every visible touch button; any overlap fails
  * the run (exit 1).
  *
- *   node tools/conquest-hud-capture.mjs [--out <dir>] [--only id,id] [--sizes desktop,portrait,landscape] [--map redrock]
+ *   node tools/conquest-hud-capture.mjs [--out <dir>] [--only id,id] [--sizes desktop,portrait,landscape,compact] [--map redrock]
+ *   node tools/conquest-hud-capture.mjs --sizes compact --only capturing,defending,enter-jeep,tank-driver,tank-commander
  *
  * Not part of conquest:test (it needs a local Chromium).
  */
@@ -39,6 +40,7 @@ const only = arg('--only') ? new Set(arg('--only').split(',').map(s => s.trim())
 export const CAPTURE_SIZES = Object.freeze({
   desktop: Object.freeze({ width: 1440, height: 900, mobile: false, touch: false }),
   portrait: Object.freeze({ width: 390, height: 844, mobile: true, touch: true }),
+  compact: Object.freeze({ width: 320, height: 640, mobile: true, touch: true }),
   landscape: Object.freeze({ width: 844, height: 390, mobile: true, touch: true }),
 });
 const sizes = (arg('--sizes', 'desktop,portrait,landscape')).split(',').map(s => s.trim()).filter(s => CAPTURE_SIZES[s]);

@@ -5,7 +5,7 @@
  * tools/titanfall-hud-state-test.mjs and the static capture page
  * public/titanfall-hud-capture.html.
  */
-import { encodeTitanfallPlayer, encodeTitanfallSelf, encodeTitanRow, packTitanLoadout, TITAN_MV, TITAN_PHASE,
+import { encodeTitanfallPlayer, encodeTitanfallSelf, encodeTitanRow, packTitanLoadout, unpackTitanLoadout, TITAN_MV, TITAN_PHASE,
   TITAN_ABILITY_BITS, TITANFALL_PLAYER_FLAGS } from '../../../shared/titan-contract.js';
 import { WEAPON_IDS, WEAPONS } from '../../../shared/combatmath.js';
 import { titanBackAnchor, TITANFALL_SCORE_LIMIT } from '../titanfall/titan-hud-state.js';
@@ -27,10 +27,8 @@ function inventory(owned) {
 /** One local pilot row. `tf` fields as in encodeTitanfallPlayer. */
 export function pilotRow({ team = 'alpha', hp = 100, state = 'alive', vehicleId = null, x = 300, y = GROUND, z = 300, tf = {}, loadout = {},
   respawnAt = null, weapon = 'rifle' } = {}) {
-  const packed = packTitanLoadout({ primary: 'rifle', at: 'chargerifle', tactical: 'grapple', titan: 'titan_ion', ...loadout });
-  const at = ['chargerifle', 'archer', 'thunderbolt', 'mgl'].find(id => id === loadout.at && WEAPON_IDS.includes(id))
-    ?? (WEAPON_IDS.includes(loadout.at ?? 'chargerifle') ? loadout.at ?? 'chargerifle' : 'rocket');
-  const primary = WEAPON_IDS.includes(loadout.primary ?? 'rifle') ? loadout.primary ?? 'rifle' : 'sniper';
+  const packed = packTitanLoadout(loadout);
+  const { primary, at } = unpackTitanLoadout(packed);
   const owned = ownedFor([primary, 'revolver', at, 'knife']);
   const { mag, reserve } = inventory(owned);
   return {

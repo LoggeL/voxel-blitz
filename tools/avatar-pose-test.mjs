@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../public/js/vendor/three.module.js';
-import { WEAPON_IDS } from '../shared/combatmath.js';
+import { WEAPONS, WEAPON_IDS } from '../shared/combatmath.js';
 import { makeAvatar, updateAvatarWeaponPose, updateAvatarStancePose, setAvatarTeam, resetAvatarPose, disposeAvatar, TEAM_AVATAR_COLORS } from '../public/js/avatar/avatar.js';
+import { UPPER_ARM } from '../public/js/avatar/operator-model.js';
 import { ENEMY_LOOKS, updateBastionAvatar } from '../public/js/avatar/bastion-avatar.js';
 import { BASTION_ENEMIES } from '../shared/bastion.js';
 
@@ -39,6 +40,24 @@ for (const id of ['operator-0', 'operator-1', 'operator-2']) {
   assert.equal(av.suitMaterial.color.getHex(), TEAM_AVATAR_COLORS.bravo.suit);
   resetAvatarPose(av);
   assert.equal(av.alive, true);
+  disposeAvatar(av);
+}
+// The carrier exchanges the QUARRY pack at a pouch within arm's reach.
+// In particular the prone pose must not send the pack below the floor.
+for (const proneT of [0, 1]) {
+  const av = makeAvatar('field', 'field', 'alpha');
+  const dt = WEAPONS.quarry.reloadTime / 100;
+  for (let frame = -50; frame <= 100; frame++) {
+    updateAvatarWeaponPose(av, { weapon: 'quarry', proneT, mag: 0, reloading: frame >= 0, dt });
+    updateAvatarStancePose(av);
+    if (frame < 30 || frame > 70) continue;
+    const shoulder = av.lArm.getWorldPosition(new THREE.Vector3());
+    const joint = av.lElbow.getWorldPosition(new THREE.Vector3());
+    const palm = av.lHand.getWorldPosition(new THREE.Vector3());
+    const pack = av.weaponModel.modelRoot.getObjectByName('mag').localToWorld(new THREE.Vector3(0, -0.071, -0.229));
+    assert.ok(shoulder.distanceTo(joint) <= UPPER_ARM + 1e-6, 'pack transfer does not stretch the arm');
+    assert.ok(pack.y > 0.075 && palm.distanceTo(pack) < 0.08, 'pack stays off the ground in the support hand');
+  }
   disposeAvatar(av);
 }
 // Bastion enemy silhouettes: every infantry look keeps the hand IK exact at its

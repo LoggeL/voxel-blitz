@@ -10,6 +10,7 @@ import { TANK_RULES } from './tank.js';
 
 export const AA_RULES = Object.freeze({
   ...TANK_RULES,
+  driveResponse: null, // Keep the lighter chassis' linear acceleration and steering.
   speed: 15, reverse: 6, acceleration: 4.4, brake: 8.5,
   turn: 0.95, turnAcceleration: 1.9, pivotTurn: 0.8,
   radius: 2.6, height: 2.7, length: 5.4, width: 3.4,

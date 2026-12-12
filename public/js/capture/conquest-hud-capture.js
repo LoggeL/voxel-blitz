@@ -272,7 +272,7 @@ async function wheel({ fixture = 'defending', kit = 'engineer', variant = 0, gad
   const picks = [];
   context.weapon.forceWeapon = slot => picks.push(WEAPON_IDS[slot]);
   const session = new WheelSession({
-    input: { setWeaponWheelOpen() {}, isWeaponWheelClosing: () => false }, hud: h, getContext: () => context,
+    input: { wheelSource: touchMode ? 'touch' : 'key', setWeaponWheelOpen() {}, isWeaponWheelClosing: () => false }, hud: h, getContext: () => context,
     // A deployable pick places it (the mortar intent in main.js): recorded by its id.
     onDeployable: id => picks.push(id),
   });

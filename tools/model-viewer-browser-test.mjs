@@ -48,7 +48,13 @@ try {
       };
     })()`);
   };
-  const ready = skin => page.waitFor(`document.querySelector('.vb-model-stage canvas[data-ready="true"]')?.dataset.skin === ${JSON.stringify(skin)}`, { label: `viewer shows ${skin}` });
+  const ready = skin => page.waitFor(`document.querySelector('.vb-armory-stage-viewer:not([hidden]) .vb-model-stage canvas[data-ready="true"]')?.dataset.skin === ${JSON.stringify(skin)}`, { label: `viewer shows ${skin}` });
+  const openLoadout = async () => {
+    await click('#career-open');
+    await click('#armory-tab-loadout');
+    await page.waitFor(`window.__viewer?.avatar && !__viewer.disposed`, { label: 'Loadout operator' });
+    await ready('salvager');
+  };
   const view = () => page.evaluate(`({ yaw: __viewer.yaw, pitch: __viewer.pitch, zoom: __viewer.zoom })`);
   const canvasPoint = () => page.evaluate(`(() => { const r = __viewer.canvas.getBoundingClientRect(); return { x: Math.round(r.x+r.width/2), y: Math.round(r.y+r.height/2) }; })()`);
   const drag = async (dx, dy) => {
@@ -79,8 +85,30 @@ try {
 
   await hook();
   await page.send('Network.enable');
+  // Inspect a standalone reward and its mounted appearance with the same rig.
+  await click('#career-open');
+  await page.waitFor(`!!document.querySelector('[data-reward="optic-reflex"]')`);
+  for (const { id, slot, part } of CAREER_CATALOG.filter(item => item.kind === 'attachment')) {
+    await click(`[data-reward="${id}"]`);
+    await page.waitFor(`window.__viewer?.canvas.dataset.detail === ${JSON.stringify(slot)} &&
+      __viewer.config[${JSON.stringify(slot)}] === ${JSON.stringify(part)}`, { label: `${id} detail` });
+    await framing(id);
+    const coverage = await page.evaluate(`Math.max(...__viewer.corners.map(p => {
+      const q = p.clone().project(__viewer.camera); return Math.max(Math.abs(q.x), Math.abs(q.y));
+    }))`);
+    assert.ok(coverage > 0.85 && coverage < 0.92, `${id} fills the stage`);
+    if (part === 'reflex') await snapshot('career-attachment');
+    await page.evaluate(`window.__detailModel = __viewer.root; true`);
+    await click('[data-viewer-action="part"]');
+    assert.equal(await page.evaluate(`__viewer.root === __detailModel && !__viewer.canvas.dataset.detail && !__viewer.hiddenByDetail.length`), true, 'full model without rebuilding the rig');
+    await framing(`${id} full`);
+    await click('[data-viewer-action="part"]');
+    assert.equal(await page.evaluate(`__viewer.root === __detailModel && __viewer.canvas.dataset.detail`), slot);
+  }
   // LOADOUT opens on the equipped operator skin: the standard model loads in 3D.
-  await click('#career-open'); await ready('standard');
+  await click('#armory-tab-loadout');
+  await page.waitFor(`window.__viewer?.avatar && !__viewer.disposed`);
+  await ready('standard');
   assert.equal(await page.evaluate(`document.getElementById('armory-tab-loadout').getAttribute('aria-selected')`), 'true');
   assert.equal(await page.evaluate(`document.querySelector('.vb-armory-stage [data-ready="true"]')?.dataset.model`), 'character', 'the viewer loads in LOADOUT');
   await click('[data-option="salvager"]'); await ready('salvager');
@@ -162,7 +190,7 @@ try {
   await page.waitFor(`document.getElementById('career-menu-preview')?.textContent.includes('LEVEL 100')`, { label: 'earned fixture after reload' });
   await hook();
   await page.send('Network.enable');
-  await click('#career-open'); await ready('salvager');
+  await openLoadout();
   await click('#armory-tab-weapons');
   await page.waitFor(`document.querySelector('#armory-weapon-rail [data-weapon="rifle"]')?.getAttribute('aria-pressed') === 'true' && document.querySelector('[data-skin-option="rifle-overdrive"]')`);
   assert.deepEqual(await page.evaluate(`(() => { const o = document.querySelector('[data-skin-option="rifle-overdrive"]'); return [o.dataset.locked, o.getAttribute('aria-disabled'), o.dataset.state]; })()`),
@@ -201,9 +229,9 @@ try {
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await click('#career-close');
   assert.equal(await page.evaluate(`__viewers.every(v => v.disposed)`), true, 'closing releases the bench viewer');
-  await click('#career-open'); await ready('salvager');
+  await openLoadout();
   for (let i = 0; i < 3; i++) {
-    await click('#career-close'); await click('#career-open'); await ready('salvager');
+    await click('#career-close'); await openLoadout();
   }
   assert.equal(await page.evaluate(`__viewers.filter(v => !v.disposed).length`), 1, 'reopening has exactly one live viewer');
   await click('#career-close');
@@ -213,15 +241,33 @@ try {
   await page.waitFor(`!document.getElementById('career-shop').open && !document.querySelector('.vb-model-viewer')`);
   await page.evaluate(`new Promise(resolve => setTimeout(resolve, 150))`);
   assert.equal(await page.evaluate(`__viewers.filter(v => !v.disposed).length`), 0, 'pending preview stays closed');
-  await click('#career-open'); await ready('salvager');
+  await openLoadout();
   await page.evaluate(`window.__graphicsLoss = __viewer.renderer.getContext().getExtension('WEBGL_lose_context'); __graphicsLoss.loseContext()`);
   await page.waitFor(`__viewer.contextLost && __viewer.canvas.dataset.ready === 'false'`);
   await page.evaluate(`__graphicsLoss.restoreContext()`);
   await page.waitFor(`!__viewer.contextLost && __viewer.canvas.dataset.ready === 'true'`);
   await framing('restored WebGL context');
   await click('#career-close');
+  // Simulate an unavailable renderer in this disposable page. The fallback must
+  // show the selected reward, including when it is a single attachment.
+  await page.evaluate(`(async () => {
+    const { Inspector } = await import('/js/ui/armory/inspector.js');
+    Inspector.prototype.viewer = async () => { throw new Error('No 3D context'); };
+  })()`);
+  await click('#career-open');
+  await click('.vb-path-groups [data-group=levels]');
+  await click('[data-reward="optic-reflex"]');
+  await page.waitFor(`document.querySelector('.vb-career-display .vb-armory-stage-note')?.textContent.includes('unavailable')
+    && document.querySelector('.vb-armory-stage-art:not([hidden]) img[src$="part-reflex.webp"]')?.naturalWidth > 0`,
+    { label: 'real reward artwork as fallback' });
+  assert.equal(await page.evaluate(`document.querySelector('.vb-career-display .vb-armory-toolbar').hidden &&
+    !document.querySelector('.vb-model-stage canvas')`), true, 'fallback has no orphan controls or canvas');
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 320, height: 685, deviceScaleFactor: 1, mobile: false });
+  assert.equal(await page.evaluate(`document.querySelector('.vb-armory-stage-art').getBoundingClientRect().bottom <=
+    document.querySelector('.vb-armory-stage-note').getBoundingClientRect().top`), true, 'phone notice stays below fallback art');
+  await click('#career-close');
   assert.deepEqual(page.errors, [], 'no browser errors');
-  console.log('Model viewer: LOADOUT 3D, every skin from the tree, locked inspection without writes, sideways drag/touch/pinch/keyboard, reset and standard comparison, WEAPONS bench for every weapon with scope4 save-on-select, locked rifle skin at level 100, responsive framing at 1280/390/360px and close/reopen cleanup passed.');
+  console.log('Model viewer: CAREER detail/full views for every attachment, LOADOUT 3D, every skin from the tree, locked inspection without writes, sideways drag/touch/pinch/keyboard, reset and standard comparison, WEAPONS bench for every weapon with scope4 save-on-select, locked rifle skin at level 100, responsive framing at 1280/390/360px and close/reopen cleanup passed.');
 } catch (error) {
   console.error(server.stderr);
   if (browser) {

@@ -56,9 +56,9 @@ const eq = (a, b, message) => { assert.deepEqual(a, b, message); checks++; };
   eq(Object.entries(KITS).filter(([, k]) => k.ability === 'revive').map(([id]) => id), ['medic'], 'only the Medic revives');
   eq(KITS.assault.primaries, ['rifle', 'doppler']); eq(KITS.assault.grenades, { frag: 2, pulse: 1 });
   eq(KITS.medic.primaries, ['smg', 'longarc']); eq(KITS.medic.grenades, { smoke: 2, frag: 1 });
-  eq(KITS.recon.primaries, ['sniper', 'selvedge']); eq(KITS.recon.grenades, { limpet: 2, pulse: 1 });
+  eq(KITS.recon.primaries, ['sniper', 'longarc']); eq(KITS.recon.grenades, { limpet: 2, pulse: 1 });
   eq(KITS.pyro.primaries, ['flamethrower', 'shotgun']); eq(KITS.pyro.grenades, { molotov: 2, smoke: 1 });
-  eq(KITS.grenadier.primaries, ['mgl', 'bubble']); eq(KITS.grenadier.grenades, { frag: 2, smoke: 1 });
+  eq(KITS.grenadier.primaries, ['quarry', 'bubble']); eq(KITS.grenadier.grenades, { frag: 2, smoke: 1 });
   eq(KITS.raider.primaries, ['glaive', 'smg']); eq(KITS.raider.grenades, { frag: 1, limpet: 1 });
   eq(KITS.engineer.grenades, { smoke: 1, frag: 1, atmine: 3 }, 'the Engineer lays AT mines');
   eq(KITS.marksman.primaries, ['lance', 'doppler']); eq(KITS.marksman.grenades, { pulse: 1, smoke: 1 });
@@ -299,14 +299,18 @@ function fixture() {
   const f = fixture();
   const g = f.add('g', 'alpha', 'grenadier', 0, 50, 50);
   f.step();
-  g.reserve[slot('mgl')] = 0;
+  g.reserve[slot('quarry')] = 0;
   g.grenades[gslot('frag')] = 0;
   f.run(KIT_ROLE_RULES.ordnanceIntervalMs - 500);
-  eq(g.reserve[slot('mgl')], 0, 'nothing before the ordnance interval');
+  eq(g.reserve[slot('quarry')], 0, 'nothing before the ordnance interval');
   f.run(600);
-  ok(g.reserve[slot('mgl')] > 0, 'one DANDELION tube comes back on the ordnance clock');
+  eq(g.reserve[slot('quarry')], 1, 'one QUARRY pack comes back on the ordnance clock');
   eq(g.grenades[gslot('frag')], 1, 'and one grenade of the largest deficit');
   ok(!f.policy.awards.length, 'ordnance awards nothing');
+  Object.assign(g, { charging: true, chargeT: 500, charge: 1, quarryBlock: 3 });
+  f.roles.applyLoadout(g, 'recon', 1);
+  eq([g.charging, g.chargeT, g.charge, g.quarryBlock], [false, 0, 0, 0], 'a new kit drops the suspended block and charge');
+  eq(g.weapon, slot('longarc'), 'the alternate Recon kit raises the LONGARC');
 }
 
 // --------------------------------------------- raider ghost (spotting) --

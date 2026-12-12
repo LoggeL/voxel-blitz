@@ -1,0 +1,397 @@
+/* One room behind the career, the interactive reward and the requirements.
+   The top of the plinth is at 57% of the plate. The row stays independently
+   scrollable even when a short device needs vertical page scrolling. */
+.vb-armory[data-tab=career] { grid-template-rows: var(--armory-header) minmax(0, 1fr); }
+.vb-armory[data-tab=career] .vb-armory-strip { display: none; }
+.vb-armory[data-tab=career] .vb-armory-body { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.vb-armory .vb-armory-panel-career {
+  --rail: clamp(240px, 34dvh, 390px);
+  --step: clamp(38px, 5dvh, 56px);
+  --side: clamp(24px, 5vw, 130px);
+  --width: min(100%, 2200px);
+  isolation: isolate;
+  position: relative; display: grid;
+  grid-template-rows: minmax(350px, 1fr) auto;
+  padding: 0; overflow-x: hidden; overscroll-behavior: contain;
+  background: #070a0d; scrollbar-width: thin;
+}
+.vb-career-theatre {
+  position: relative; width: var(--width); margin-inline: auto; padding: 0 var(--side);
+  display: grid; grid-template-columns: minmax(0, 29fr) minmax(0, 42fr) minmax(0, 29fr);
+  align-items: center; min-height: 0;
+}
+.vb-career-theatre::before {
+  content: ''; pointer-events: none; position: absolute; z-index: -1;
+  inset: 0 0 -49%;
+  background:
+    linear-gradient(90deg, #05080bc2, #06090d7a 23%, transparent 36% 64%, #06090d99 77%, #05080bd9),
+    linear-gradient(0deg,#070a0d 0%, transparent 24%),
+    url('../assets/ui/armory/showroom.webp') center top / 100% 100% no-repeat;
+}
+.vb-career-intro, .vb-career-theatre .vb-armory-inspector {
+  min-width: 0; min-height: 0; max-height: 100%; padding: 18px 4px; overflow-y: auto;
+  scrollbar-width: thin; text-shadow: 0 2px 6px #000b;
+}
+.vb-career-heading { display: grid; width: 100%; }
+.vb-career-wordmark {
+  display: flex; align-items: center; gap: .07em;
+  font: italic 400 clamp(38px, min(5.3vw, 9.6dvh), 108px)/1.08 var(--armory-display);
+  letter-spacing: -.025em; color: var(--armory-text);
+}
+.vb-career-wordmark::before { width: .68em; height: 1.15em; }
+.vb-armory .vb-career-identity {
+  justify-self: start; max-width: 100%; min-height: 36px; margin: 0; padding: 4px 0;
+  color: #d3dae0; font: 800 clamp(10px, .87vw, 16px)/1.2 var(--font-ui);
+  letter-spacing: .18em; text-transform: uppercase; text-shadow: inherit;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  border: 0; background: none; cursor: pointer;
+}
+.vb-career-identity:disabled { cursor: auto; }
+.vb-armory .vb-career-identity:not(:disabled):hover, .vb-armory .vb-career-tip:hover,
+.vb-armory .vb-career-target:hover { color: var(--armory-gold); }
+.vb-armory .vb-career-rank {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px .3em;
+  margin: clamp(12px, 4dvh, 60px) 2px 10px 0;
+  font: italic 400 clamp(22px, min(2.55vw, 4.65dvh), 55px)/1.16 var(--armory-display);
+  text-transform: uppercase; letter-spacing: 0;
+}
+.vb-career-rank span { white-space: nowrap; }
+.vb-career-rank strong { font-weight: inherit; color: var(--armory-gold); overflow-wrap: anywhere; }
+.vb-career-rank strong::before { content: '·'; margin-right: .25em; color: var(--armory-text); }
+.vb-career-meter { display: flex; align-items: center; gap: 4px; }
+.vb-career-level-bar {
+  flex: auto; height: clamp(10px, 1.6dvh, 20px);
+  background: #616d779e; clip-path: polygon(1% 0,97% 0,100% 50%,97% 100%,0 100%);
+}
+.vb-career-level-bar > span { background: linear-gradient(90deg,#ffb62f,#ffdb72); transition: width 350ms ease-out; }
+.vb-career-level-chip {
+  flex: none; display: block; position: relative; isolation: isolate; padding: 6px 17px;
+  font: 400 clamp(12px, 1.12vw, 18px)/1.1 var(--armory-display); letter-spacing: .035em;
+}
+.vb-career-level-chip::before, .vb-career-level-chip::after {
+  content: ''; position: absolute; inset: 0; background: #949da6;
+  clip-path: polygon(0 0,84% 0,100% 50%,84% 100%,0 100%,15% 50%); z-index: -1;
+}
+.vb-career-level-chip::after { inset: 1px 2px; background: #161a1f; }
+.vb-armory .vb-career-left {
+  margin: .45em 0; color: #faf8f3; font: 700 clamp(11px, .92vw, 16px)/1.3 var(--font-mono);
+  letter-spacing: .08em;
+}
+.vb-armory :is(.vb-career-tip, .vb-career-target) {
+  display: flex; align-items: baseline; gap: 8px; max-width: 100%; padding: 9px 0;
+  margin: 0; min-height: 38px; border: 0; background: none; color: var(--armory-muted);
+  font: 500 clamp(12px, .94vw, 16px)/1.45 var(--font-ui); text-align: left; cursor: pointer;
+}
+.vb-career-tip strong, .vb-career-target span { color: var(--armory-gold); font-weight: 800; white-space: nowrap; }
+.vb-career-tip small { display: none; }
+.vb-career-target strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vb-career-tip::after, .vb-career-target::after { content: '›'; font-weight: bold; }
+.vb-career-display { position: relative; align-self: stretch; min-width: 0; min-height: 0; }
+.vb-career-display:has(.vb-armory-stage-viewer:not([hidden]))::after {
+  content: ''; pointer-events: none; position: absolute; z-index: -1;
+  inset: auto 13% 8%; height: 14%;
+  background: radial-gradient(closest-side, #020306d9, transparent);
+}
+.vb-career-display .vb-armory-stage {
+  position: absolute; inset: 6% 0 auto; height: 86%; max-height: none; aspect-ratio: auto;
+  border: 0; background: none;
+}
+.vb-career-display .vb-armory-stage-viewer { filter: drop-shadow(0 14px 9px #0008); }
+.vb-career-display .vb-armory-toolbar {
+  position: absolute; bottom: 1.6%; left: 50%; z-index: 1; transform: translateX(-50%);
+  width: max-content; max-width: 100%;
+}
+.vb-career-reveal {
+  position: absolute; z-index: 1; top: 5%; left: 50%; transform: translateX(-50%) skewX(-10deg);
+  padding: 6px 16px; pointer-events: none; white-space: nowrap;
+  color: #110e0a; background: #ffc440; box-shadow: 0 3px 30px #f7a01477;
+  font: 400 clamp(15px, 1.3vw, 22px)/1.3 var(--armory-display); letter-spacing: .045em;
+  animation: vb-reward-reveal .38s cubic-bezier(.15,.83,.3,1.3);
+}
+@keyframes vb-reward-reveal {
+  from { opacity: 0; transform: translate(-50%, 16px) skewX(-10deg) scale(.8); }
+}
+.vb-armory .vb-career-theatre .vb-armory-inspector {
+  display: flex; flex-direction: column; gap: clamp(6px, 1.25dvh, 16px);
+  align-items: stretch; border: 0; background: none; overflow-x: hidden;
+  padding-left: 1.9vw;
+}
+.vb-career-theatre .vb-armory-inspector > * { flex: none; }
+.vb-career-theatre :is(.vb-armory-sheetbar, .vb-armory-audience, .vb-armory-extra, .vb-armory-secondary:has(.vb-armory-auditions[hidden])) { display: none; }
+.vb-career-theatre .vb-armory-inspector .vb-armory-kicker {
+  margin: 0; color: var(--armory-gold); font: 800 clamp(12px, 1vw, 18px)/1.35 var(--font-ui);
+  text-transform: uppercase; letter-spacing: .1em;
+}
+.vb-armory .vb-career-theatre .vb-armory-name {
+  display: block; margin: 0; align-self: stretch; text-overflow: clip; overflow: visible;
+  color: var(--armory-text);
+  font: italic 400 clamp(27px, min(3.9vw, 6.7dvh), 78px)/1.1 var(--armory-display);
+  letter-spacing: -.01em; text-transform: uppercase; text-wrap: balance;
+}
+.vb-career-theatre .vb-armory-detail { color: #e5e9ec; font-size: clamp(14px, 1.16vw, 20px); line-height: 1.46; text-wrap: pretty; }
+.vb-armory .vb-career-theatre .vb-armory-state {
+  margin: .4em 0 0; font: 800 clamp(12px, 1.08vw, 18px)/1.3 var(--font-ui);
+  letter-spacing: .04em; white-space: normal;
+}
+.vb-career-theatre .vb-armory-state .vb-glyph { width: 1.2em; height: 1.2em; stroke-width: 3; }
+.vb-career-theatre .vb-armory-state[data-state=owned], .vb-career-theatre .vb-armory-state[data-state=equipped] { color: #96efac; }
+.vb-career-theatre .vb-armory-reqs[data-gate=level] { display: none; }
+.vb-career-theatre .vb-armory-reqs { gap: 6px; }
+.vb-career-theatre .vb-armory-req-bar { height: 4px; }
+.vb-career-theatre .vb-armory-req-bar > span { background: var(--armory-gold); }
+.vb-career-theatre .vb-armory-actions { display: grid; gap: 6px; }
+.vb-career-theatre .vb-armory-actions .vb-career-status { white-space: normal; }
+.vb-career-theatre .vb-armory-actions .vb-armory-action:disabled { display: none; }
+.vb-career-theatre .vb-btn.vb-armory-audition { font-size: 11px; padding: 6px; }
+.vb-career-theatre .vb-armory-auditions { gap: 4px; }
+
+/* Reward path. Markers and artwork move together, so levels with several
+   unlocks and mastery tiers never lose their labels. */
+.vb-reward-path {
+  position: relative; width: var(--width); margin-inline: auto; min-width: 0;
+  background: linear-gradient(0deg, #06080ade, #06080ab5 65%, transparent);
+}
+.vb-path-nav, .vb-path-groups, .vb-path-sets { display: flex; align-items: center; min-width: 0; }
+.vb-reward-path > .vb-sr { inset: 0 auto auto 0; margin: 0; }
+.vb-path-nav { gap: 8px; padding: 0 var(--side); height: var(--step); }
+.vb-path-groups { gap: clamp(8px, 2.2vw, 50px); }
+.vb-armory :is(.vb-path-filter, .vb-path-step, .vb-path-set, .vb-reward-card) {
+  position: relative; display: flex; flex: none; align-items: center; justify-content: center;
+  appearance: none; border: 0; background: transparent; padding: 0; margin: 0;
+  cursor: pointer; color: var(--armory-muted); font: 700 13px/1.2 var(--font-ui);
+}
+.vb-armory .vb-path-filter {
+  gap: 7px; height: var(--step); border-bottom: 2px solid transparent;
+  font: 800 clamp(12px, 1vw, 17px)/1 var(--font-ui); letter-spacing: .08em;
+}
+.vb-armory .vb-path-filter[aria-pressed=true] { border-bottom-color: var(--armory-gold); color: var(--armory-gold); }
+.vb-path-filter span:not(:empty) { padding: 3px 6px; background: var(--armory-gold); color: #0c0c0e; }
+.vb-path-count { margin-left: auto; color: #dde3e8; font: 600 clamp(11px, .93vw, 16px)/1.2 var(--font-mono); letter-spacing: .035em; }
+.vb-armory .vb-path-step {
+  width: 42px; height: var(--step); padding-bottom: 4px; font: 400 30px/1 Arial, sans-serif;
+}
+.vb-path-step:disabled { opacity: .38; cursor: default; }
+.vb-path-sets { margin: 0 var(--side); overflow-x: auto; gap: 8px; scrollbar-width: thin; }
+.vb-armory .vb-path-set { gap: 8px; height: 40px; padding: 4px 12px; background: #0e1319dd; }
+.vb-path-set span + span { font-size: 11px; color: var(--armory-muted); }
+.vb-armory .vb-path-set[aria-pressed=true] { color: var(--armory-gold); box-shadow: inset 0 0 0 1px currentColor; }
+.vb-armory :is(.vb-path-step, .vb-path-filter, .vb-path-set):hover:not(:disabled) { color: var(--armory-gold); }
+.vb-reward-row {
+  --card-width: clamp(146px, 15.4vw, 310px);
+  --rail-top: clamp(35px, 6.8dvh, 78px);
+  position: relative; display: flex; align-items: stretch;
+  height: calc(var(--rail) - var(--step)); padding: 0 var(--side) clamp(14px, 2.8dvh, 34px);
+  overflow-x: auto; overflow-y: hidden; scroll-padding-inline: var(--side);
+  overscroll-behavior-x: contain; scrollbar-width: thin; scrollbar-color: #939aa444 transparent;
+}
+.vb-armory .vb-reward-card {
+  --edge: #e8f4ff4a;
+  --surface: linear-gradient(115deg, #26303a9c, #0d1117ed 80%);
+  flex-direction: column; width: var(--card-width); min-width: 0;
+  padding: var(--rail-top) .5vw 0; isolation: isolate;
+}
+.vb-reward-card::before {
+  content:''; position: absolute; height: 2px; background: #828b92; box-shadow: 0 1px 5px #000a;
+  top: calc(var(--rail-top) * .46); inset-inline: 0;
+}
+.vb-reward-card[data-state=equipped]::before, .vb-reward-card[data-state=owned]::before { background: var(--armory-gold); }
+.vb-reward-card:first-child::before { left: 50%; }
+.vb-reward-card:last-child::before { right: 50%; }
+.vb-reward-marker {
+  display: grid; place-items: center; position: absolute; z-index: 1;
+  top: calc(var(--rail-top) * .46 + 1px); transform: translateY(-50%);
+  height: min(64%, calc(var(--rail-top) * .58)); aspect-ratio: 1;
+  border-radius: 50%; border: 2px solid #939ea5; background: #0e1419;
+  color: #dde5e8; font: 400 clamp(12px, 1.11vw, 20px)/1 var(--armory-display);
+}
+.vb-reward-marker .vb-glyph { width: 60%; height: 60%; stroke-width: 3; }
+.vb-reward-card:is([data-state=equipped], [data-state=owned]) .vb-reward-marker { border-color: var(--armory-gold); color: var(--armory-gold); }
+.vb-reward-card[aria-pressed=true] .vb-reward-marker {
+  border-radius: 32%; border-color: var(--armory-gold); background: #483213;
+  box-shadow: 0 0 15px #ffae259c, inset 0 0 10px #ffba3440;
+  color: #ffdd8f;
+}
+.vb-reward-face {
+  display: grid; grid-template-rows: minmax(0, 1fr) auto auto;
+  position: relative; flex: 1; width: 100%; min-height: 0; gap: 5px;
+  padding: 5% 6% 6%; place-items: center; color: var(--armory-text);
+}
+.vb-reward-face::before {
+  content:''; z-index: -1; position: absolute; inset: 0;
+  transform: skewX(-10deg); border: 1px solid var(--edge);
+  background: var(--surface); transition: border-color .16s ease, box-shadow .16s ease;
+}
+.vb-reward-card[aria-pressed=true] .vb-reward-face::before {
+  --surface: linear-gradient(140deg, #272516ed, #553711df);
+  border: 2px solid var(--armory-gold); box-shadow: inset 0 0 20px #ffc54226, 0 0 16px #ffaf2b55;
+}
+.vb-reward-card[data-tracked=true] .vb-reward-face::after {
+  content: ''; position: absolute; top: 0; right: 1%; width: 16px; height: 20px; background: var(--armory-gold);
+  clip-path: polygon(0 0,100% 0,100% 100%,50% 70%,0 100%);
+}
+.vb-reward-card:hover .vb-reward-face::before { border-color: #fff3cc; }
+.vb-reward-card:focus-visible { outline-offset: -2px; }
+.vb-reward-card .vb-reward-art {
+  width: 94%; max-width: 100%; height: 100%; min-width: 0; min-height: 0; background: transparent;
+  filter: drop-shadow(0 6px 5px #000a); transition: transform .18s ease-out;
+}
+.vb-reward-card .vb-cosmetic-reward-art[data-size=thumb] { aspect-ratio: auto; height: 100%; max-height: 100%; background: none; }
+.vb-reward-card .vb-armory-icon { max-width: 100%; max-height: 100%; padding: 1%; }
+.vb-reward-card .vb-cosmetic-art[data-size=thumb] {
+  width: auto; height: 126%; max-height: none; mix-blend-mode: screen;
+  mask-image: radial-gradient(ellipse, black 42%, #0009 57%, transparent 76%);
+}
+.vb-reward-card .vb-cosmetic-reward-art[data-size=thumb]::before { display: none; }
+.vb-reward-card:is([aria-pressed=true], :hover) .vb-reward-art { transform: translateY(-3%) scale(1.05); }
+.vb-reward-name {
+  min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: italic 400 clamp(16px, min(1.55vw, 2.65dvh), 30px)/1.24 var(--armory-display);
+  letter-spacing: .02em; text-transform: uppercase; padding: 0 4px;
+}
+.vb-reward-kind {
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  color: #d6dde1; font: 800 clamp(10px, .88vw, 16px)/1.1 var(--font-ui);
+  letter-spacing: .05em; text-transform: uppercase;
+}
+.vb-reward-card[aria-pressed=true] .vb-reward-kind { color: #ffdc79; }
+.vb-reward-new {
+  position: absolute; top: 0; left: 4%; padding: 4px 7px;
+  font: 900 11px/1 var(--font-ui); letter-spacing: .055em; background: var(--armory-gold); color: #0d1013;
+}
+@media (min-width: 1770px) {
+  .vb-reward-row { --card-width: min(15vw, 330px); }
+}
+@media (min-width: 641px) and (max-width: 1023px) {
+  .vb-career-theatre { --side: 2.3vw; grid-template-columns: 28% 42% 30%; }
+  .vb-armory .vb-career-theatre .vb-armory-inspector { padding-left: 1vw; }
+  .vb-armory .vb-career-rank { font-size: 2.8vw; }
+  .vb-career-wordmark { font-size: 5.3vw; }
+  .vb-armory .vb-career-identity { font-size: 10px; letter-spacing: .09em; }
+  .vb-armory .vb-career-theatre .vb-armory-name { font-size: 3.8vw; }
+  .vb-armory .vb-career-theatre .vb-armory-state { font-size: 12px; }
+  .vb-career-tip { flex-wrap: wrap; }
+  .vb-reward-row { --card-width: max(144px, 19.5vw); }
+  .vb-path-groups { gap: 13px; }
+}
+@media (min-width: 641px) and (max-height: 610px) {
+  .vb-armory .vb-armory-panel-career { --rail: max(152px, 38dvh); --step: 34px; grid-template-rows: minmax(188px,1fr) auto; }
+  .vb-armory .vb-career-theatre .vb-armory-inspector, .vb-career-intro { padding-block: 6px; gap: 5px; }
+  .vb-career-wordmark { display: none; }
+  .vb-armory .vb-career-rank { margin: 4px 0; font-size: clamp(18px, 2.3vw, 27px); }
+  .vb-armory .vb-career-identity { min-height: 30px; }
+  .vb-armory .vb-career-theatre .vb-armory-name { font-size: clamp(22px, 3.2vw, 36px); }
+  .vb-armory .vb-career-theatre .vb-armory-kicker { font-size: 10px; }
+  .vb-career-theatre .vb-armory-detail { font-size: 12px; line-height: 1.3; }
+  .vb-armory .vb-career-theatre .vb-armory-state { margin: 0; font-size: 11px; }
+  .vb-armory .vb-career-theatre .vb-armory-reqs:has(.vb-armory-req:only-child) { display: none; }
+  .vb-career-theatre .vb-armory-actions { margin-top: 0; }
+  .vb-career-theatre .vb-armory-actions .vb-btn { min-height: 38px; padding-block: 7px; font-size: 16px; }
+  .vb-career-display .vb-armory-stage { height: 77%; }
+  .vb-career-display .vb-armory-toolbar { bottom: 0; }
+  .vb-armory .vb-career-tip, .vb-armory .vb-career-target { min-height: 32px; padding-block: 4px; font-size: 11px; }
+  .vb-reward-row { --card-width: clamp(112px, 15.4vw, 200px); --rail-top: 31px; padding-bottom: 8px; }
+  .vb-reward-face { gap: 2px; padding: 3% 5%; }
+  .vb-reward-kind { font-size: 9px; }
+  .vb-reward-name { font-size: 14px; }
+  .vb-reward-marker { font: 600 10px/1 var(--font-mono); border-width: 1px; min-width: 22px; min-height: 22px; }
+}
+
+@media (max-width: 640px) {
+  .vb-armory .vb-armory-panel-career {
+    --rail: clamp(173px, 24.5dvh, 256px); --step: 44px; --side: 5vw;
+    grid-template-rows: minmax(min-content, 1fr) auto;
+    background: linear-gradient(180deg, #12161c, #080a0d 62%);
+  }
+  .vb-career-theatre { display: flex; flex-direction: column; align-items: stretch; min-height: min-content; padding: 0; }
+  .vb-career-theatre::before { display: none; }
+  .vb-career-intro {
+    display: grid; grid-template-columns: minmax(0,1fr) auto;
+    align-items: center; padding: 9px var(--side) 4px; max-height: none; overflow: visible;
+  }
+  .vb-career-heading { grid-column: 2; grid-row: 1; }
+  .vb-career-wordmark { display: none; }
+  .vb-armory .vb-career-rank {
+    margin: 0; font-size: clamp(20px, 6.4vw, 29px); text-align: left;
+    flex-wrap: nowrap; overflow: hidden; padding: 3px 4px 3px 0;
+  }
+  .vb-career-rank strong { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; padding-right: 4px; }
+  .vb-career-meter { grid-column: 1 / -1; }
+  .vb-career-level-bar { height: 9px; }
+  .vb-career-level-chip { font-size: 11px; padding: 3px 12px; }
+  .vb-armory .vb-career-left { margin-block: 4px; letter-spacing: 0; white-space: nowrap; }
+  .vb-armory .vb-career-identity {
+    max-width: 36vw; min-height: 34px; font-size: 10px; text-align: right; letter-spacing: .04em;
+  }
+  .vb-armory .vb-career-tip, .vb-armory .vb-career-target {
+    grid-column: 2; justify-self: end; padding: 0; margin: 0; gap: 4px;
+    min-height: 30px; align-items: center; font-size: 11px; line-height: 1.15; white-space: nowrap;
+  }
+  .vb-armory .vb-career-target { max-width: 46vw; }
+  .vb-armory .vb-career-tip span { display: none; }
+  .vb-armory .vb-career-tip small { display: block; font-size: inherit; }
+  .vb-career-display { flex: 1 0 auto; min-height: clamp(155px, 24dvh, 315px); }
+  .vb-career-display:has(.vb-armory-stage-viewer:not([hidden]))::after { bottom: 30%; }
+  .vb-career-display::before {
+    content: ''; pointer-events: none; position: absolute; z-index: -1;
+    inset: -16% 0 -12%;
+    background:
+      linear-gradient(180deg, #11151a 0%, transparent 25% 63%, #0a0c10 98%),
+      url('../assets/ui/armory/showroom.webp') center 38% / max(138%, 63dvh) 106% no-repeat;
+  }
+  .vb-career-display .vb-armory-stage { inset: -6% 6% auto; width: 88%; height: 75%; }
+  .vb-career-display .vb-armory-toolbar { bottom: 1%; }
+  .vb-career-display .vb-armory-stage:not([data-kind=attachment]):not([data-kind=weaponSkin]):not([data-kind=characterSkin]) {
+    height: 92%; top: -1%;
+  }
+  .vb-career-reveal { left: 7%; top: 0; transform: skewX(-10deg); font-size: 12px; animation: none; padding: 4px 8px; }
+  .vb-armory .vb-career-theatre .vb-armory-inspector {
+    padding: 9px var(--side) 3px; align-items: center; gap: 5px;
+    overflow: visible; text-align: center; min-height: auto; max-height: none;
+  }
+  .vb-armory .vb-career-theatre .vb-armory-name { font-size: clamp(24px, 7.8vw, 38px); }
+  .vb-armory .vb-career-theatre .vb-armory-kicker { font-size: 11px; }
+  .vb-armory .vb-career-theatre .vb-armory-state {
+    margin: 0; align-self: center; font-size: 12px; text-wrap: balance;
+  }
+  .vb-career-theatre .vb-armory-detail { font-size: 13px; line-height: 1.32; text-wrap: balance; }
+  .vb-career-theatre .vb-armory-inspector .vb-armory-reqs { width: min(100%, 380px); text-align: left; }
+  .vb-career-theatre .vb-armory-actions { width: min(96%, 350px); margin: 2px 0 0; gap: 4px; }
+  .vb-career-theatre .vb-armory-actions:has(.vb-armory-prerequisite:not([hidden])) {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+  .vb-armory .vb-career-theatre .vb-armory-prerequisite { justify-self: center; min-height: 44px; font-size: 11px; }
+  .vb-career-theatre .vb-armory-actions .vb-career-status { grid-area: auto; grid-column: 1 / -1; }
+  .vb-armory .vb-career-theatre .vb-armory-actions:has(.vb-armory-prerequisite:not([hidden])) .vb-btn.vb-armory-track {
+    font-size: 15px; padding-inline: 8px;
+  }
+  .vb-career-theatre .vb-armory-secondary { width: 100%; }
+  .vb-armory .vb-career-theatre .vb-btn:is(.vb-armory-action:not(:disabled), .vb-armory-track) {
+    grid-area: auto; height: 44px; min-height: 44px; font-size: 18px;
+  }
+  .vb-path-nav { gap: 1px; }
+  .vb-path-groups { gap: 4vw; margin-right: auto; }
+  .vb-path-count { display: none; }
+  .vb-armory .vb-path-filter { font-size: clamp(10px, 3.2vw, 14px); gap: 3px; letter-spacing: .03em; }
+  .vb-armory .vb-path-step { width: min(10vw, 44px); font-size: 26px; }
+  .vb-armory .vb-path-set { height: 44px; padding-inline: 8px; font-size: 12px; }
+  .vb-reward-row { --card-width: clamp(116px, 31vw, 179px); --rail-top: 32px; padding-bottom: 10px; scrollbar-width: none; }
+  .vb-reward-face { padding: 5% 7%; gap: 3px; }
+  .vb-armory .vb-reward-card { padding-inline: 1vw; }
+  .vb-reward-name { font-size: clamp(15px, 4vw, 20px); }
+  .vb-reward-name[data-long] { font-size: clamp(12px, 3.2vw, 18px); letter-spacing: 0; }
+  .vb-reward-kind { font-size: 9px; gap: 3px; letter-spacing: 0; }
+  .vb-reward-kind .vb-glyph { width: 11px; height: 11px; }
+  .vb-reward-marker { min-width: 22px; min-height: 22px; font-size: 11px; border-width: 1px; }
+  .vb-reward-new { font-size: 9px; padding: 3px 5px; }
+}
+@media (max-width: 640px) and (max-height: 660px) {
+  .vb-armory .vb-armory-panel-career { --rail: 156px; }
+  .vb-career-intro { padding-block: 0; }
+  .vb-career-display { min-height: 134px; }
+  .vb-armory .vb-career-theatre .vb-armory-inspector { padding-block: 4px 0; gap: 3px; }
+}
+@media (forced-colors: active) {
+  .vb-reward-face { border: 1px solid CanvasText; }
+  .vb-reward-card[aria-pressed=true] .vb-reward-face { border-color: Highlight; }
+  .vb-career-level-chip::before, .vb-career-level-chip::after { display: none; }
+}

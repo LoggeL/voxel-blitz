@@ -61,7 +61,7 @@ for (const id of WEAPON_IDS) {
   });
   // Seated on the gun, not standing off it: rays against the seat axis (deck: down, rear: forward) through a 5×5
   // grid on the screen, starting just above / behind it, find the gun's surface; the screen stays clear of it by at
-  // most 2 cm and the pod reaches into it (no gap). The DANDELION is procedural and builds geometry in Node.
+  // most 2 cm and the pod reaches into it (no gap).
   const inHand = object => !!object && (/^hand_/.test(object.name) || inHand(object.parent));
   const gunMeshes = [];
   bundle.body.traverseVisible(object => { if (object.isMesh && !inHand(object) && object !== panel) gunMeshes.push(object); });

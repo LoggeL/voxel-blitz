@@ -1,3 +1,5 @@
+import { rampLevel } from './short-voice.js';
+
 export const DEFAULT_MENU_TRACK = '/assets/audio/music/menu-foundry-assault.ogg';
 export const MENU_GAIN = 0.16;
 const FADE_IN_SECONDS = 0.65;
@@ -33,9 +35,17 @@ export class MenuMusicLoop {
     const destination = this._getDestination();
     if (!ctx || ctx.state === 'closed' || !destination) return false;
 
-    // An immediate return to a menu must never layer a new loop over a fade-out.
+    // A rapid return during fade-out should carry on at the same beat and
+    // level. The old source has a scheduled stop, so transfer its playhead.
+    const now = ctx.currentTime;
+    let offset = 0;
+    let level = 0;
     for (const retiring of this._retiringVoices) {
-      try { retiring.source.stop(ctx.currentTime); } catch (_) {}
+      if (retiring.until > now && buffer.duration > 0) {
+        offset = (now - retiring.origin) % buffer.duration;
+        if (this._volume > 0) level = retiring.gain.gain.value;
+      }
+      try { retiring.source.stop(now); } catch (_) {}
       this._cleanupVoice(retiring);
     }
 
@@ -43,35 +53,34 @@ export class MenuMusicLoop {
     const gain = ctx.createGain();
     source.buffer = buffer;
     source.loop = true;
-    gain.gain.setValueAtTime(0, ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(MENU_GAIN * this._volume, ctx.currentTime + FADE_IN_SECONDS);
+    gain.gain.setValueAtTime(level, now);
+    gain.gain.linearRampToValueAtTime(MENU_GAIN * this._volume, now + FADE_IN_SECONDS);
     source.connect(gain).connect(destination);
-    const voice = { source, gain };
+    const voice = { source, gain, origin: now - offset };
     this._voice = voice;
     source.onended = () => this._cleanupVoice(voice);
-    source.start(ctx.currentTime);
+    source.start(now, offset);
     return true;
   }
 
   setVolume(value) {
     const next = Number(value);
-    if (Number.isFinite(next)) this._volume = Math.max(0, Math.min(1, next));
+    if (!Number.isFinite(next)) return this._volume;
+    const volume = Math.max(0, Math.min(1, next));
+    if (this._volume === volume) return this._volume;
+    this._volume = volume;
     const ctx = this._getContext();
     if (!ctx || ctx.state === 'closed') return this._volume;
     if (this._voice) {
-      const gain = this._voice.gain.gain;
-      const now = ctx.currentTime;
-      if (typeof gain.cancelAndHoldAtTime === 'function') gain.cancelAndHoldAtTime(now);
-      else {
-        gain.cancelScheduledValues(now);
-        gain.setValueAtTime(gain.value, now);
-      }
-      gain.linearRampToValueAtTime(MENU_GAIN * this._volume, now + VOLUME_RAMP_SECONDS);
+      rampLevel(this._voice.gain.gain, ctx.currentTime, MENU_GAIN * volume, VOLUME_RAMP_SECONDS);
     }
     if (this._volume === 0) {
       for (const retiring of this._retiringVoices) {
-        try { retiring.source.stop(ctx.currentTime); } catch (_) {}
-        this._cleanupVoice(retiring);
+        const now = ctx.currentTime;
+        if (retiring.until <= now + VOLUME_RAMP_SECONDS) continue;
+        retiring.until = now + VOLUME_RAMP_SECONDS;
+        rampLevel(retiring.gain.gain, now, 0, VOLUME_RAMP_SECONDS);
+        retiring.source.stop(retiring.until);
       }
     }
     return this._volume;
@@ -86,13 +95,20 @@ export class MenuMusicLoop {
     this._retiringVoices.add(voice);
 
     const ctx = this._getContext();
-    const fade = Math.max(0, Number(fadeSeconds) || 0);
+    const seconds = Number(fadeSeconds);
+    const fade = Number.isFinite(seconds) ? Math.max(0, seconds) : FADE_OUT_SECONDS;
     const now = ctx?.currentTime || 0;
+    // A suspended clock cannot run a fade. Retire the loop now so it won't
+    // briefly play over the match on the next unlock gesture.
+    if (!fade || ctx?.state !== 'running') {
+      try { voice.source.stop(now); } catch (_) {}
+      this._cleanupVoice(voice);
+      return true;
+    }
     try {
-      voice.gain.gain.cancelScheduledValues(now);
-      voice.gain.gain.setValueAtTime(voice.gain.gain.value, now);
-      voice.gain.gain.linearRampToValueAtTime(0, now + fade);
-      voice.source.stop(now + fade);
+      voice.until = now + fade;
+      rampLevel(voice.gain.gain, now, 0, fade);
+      voice.source.stop(voice.until);
     } catch (_) {
       this._cleanupVoice(voice);
     }
@@ -134,18 +150,18 @@ export class MenuMusicLoop {
         return buffer;
       } catch (_) {
         return null;
-      } finally {
-        if (this._loadPromise === loading) this._loadPromise = null;
       }
     })();
     this._loadPromise = loading;
-    return loading;
+    try { return await loading; }
+    finally { if (this._loadPromise === loading) this._loadPromise = null; }
   }
 
   _cleanupVoice(voice) {
     if (!voice) return;
     if (this._voice === voice) this._voice = null;
     this._retiringVoices.delete(voice);
+    voice.source.onended = null;
     try { voice.source.disconnect(); } catch (_) {}
     try { voice.gain.disconnect(); } catch (_) {}
   }

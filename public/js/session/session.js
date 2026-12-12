@@ -15,7 +15,7 @@ const DEFAULT_PERSIST = Object.freeze({
 
 const GAMEPLAY_EVENT_KINDS = Object.freeze([
   'shoot',
-  'stitch',
+  'quarryGrab',
   // A flying (ballistic) round settled: streak cut, continuation legs, flyby crack.
   'bullet',
   'hit',
@@ -41,6 +41,7 @@ const GAMEPLAY_EVENT_KINDS = Object.freeze([
   'body_identified',
   'trap',
   'powerup',
+  'bomb_assigned', 'bomb_pickup', 'bomb_drop', 'bomb_plant', 'bomb_defuse', 'bomb_explode', 'interaction_start',
   'bastion_clear', 'bastion_wave', 'bastion_supply', 'bastion_alarm', 'bastion_charge', 'bastion_lane', 'bastion_buy', 'bastion_pickup',
   'bastion_stage', 'bastion_regroup', 'bastion_extract', 'bastion_build', 'bastion_structure', 'bastion_breach', 'bastion_vehicle', 'bastion_tier',
   // The server refused a placement for want of structural support (docs/structural-physics.md).
@@ -288,9 +289,15 @@ export class Session {
     };
     this._onEscape = (event) => {
       if (event?.code !== 'Escape' || event.repeat || this._tornDown) return;
+      // Input owns the gesture from keydown, a frame before the HUD appears.
+      if (this.input.isWeaponWheelPending?.()) {
+        event.preventDefault();
+        this.input.cancelWeaponWheel();
+        return;
+      }
       if (this.hud?.isWeaponWheelOpen?.()) {
         event.preventDefault();
-        this.hud.requestWheelCancel();
+        if (!this.input.isWeaponWheelClosing?.()) this.hud.requestWheelCancel();
         return;
       }
 

@@ -1,4 +1,5 @@
 import { vocalBurst } from './human.js';
+import { hashInt } from '../util/hash.js';
 
 export const PAIN_MOAN_THRESHOLD = 0.1;
 const clamp01 = value => Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
@@ -6,10 +7,22 @@ const clamp01 = value => Number.isFinite(value) ? Math.max(0, Math.min(1, value)
 export const PAIN_SAMPLE_SLOTS = Object.freeze(['light', 'medium', 'heavy'].flatMap(tier =>
   ['', '.2', '.3'].map(suffix => `human.pain.${tier}${suffix}`)));
 
-export function painSampleChoice(pain, variant) {
-  const tier = pain >= 0.7 ? 'heavy' : pain >= 0.35 ? 'medium' : 'light';
-  return { slot: `human.pain.${tier}${variant ? `.${variant + 1}` : ''}`,
-    rate: 0.97 + Math.random() * 0.06 };
+export function painSampleChoice(pain, variant, available = () => true) {
+  const first = pain >= .7 ? 6 : pain >= .35 ? 3 : 0;
+  for (let i = 0; i < 3; i++) {
+    const index = first + (variant + i) % 3;
+    const slot = PAIN_SAMPLE_SLOTS[index];
+    if (!available(slot)) continue;
+    return { slot, rate: .98 + Math.random() * .04 };
+  }
+  return null;
+}
+
+// Adjacent player ids should not all sound alike. Keep each player's vocal
+// register consistent across successive takes, including the final reaction.
+export function reactionRate(victim) {
+  if (victim == null) return 1;
+  return .925 + .15 * (Math.imul(hashInt(victim), 0x9e3779b1) >>> 0) / 0x100000000;
 }
 
 /** Occasional local wound reactions, driven by pain rather than frame rate. */
@@ -43,7 +56,7 @@ export class PainMoanCadence {
       : (this.variant + 1 + Math.floor(this.random() * 2)) % 3;
     const duration = (0.38 + pain * 0.7) * (0.9 + this.random() * 0.2);
     this.nextAt = now + duration * 1000 + (6500 - pain * 4000) * (0.8 + this.random() * 0.4);
-    return { pain, variant: this.variant, duration, gain: 0.5 + pain * 0.35 };
+    return { pain, variant: this.variant, duration, gain: .34 + pain * .24 };
   }
 }
 
@@ -55,11 +68,11 @@ export function renderPainMoan(out, primitives, addCleanup, { pain, variant, dur
   const level = 0.22 + pain * 0.14;
   const broken = variant === 2;
   vocalBurst(out, primitives, addCleanup, {
-    t0, type: 'sawtooth', f0: pitch, f1: pitch * 0.68,
+    t0, f0: pitch, f1: pitch * 0.68,
     duration: duration * (broken ? 0.42 : 0.82), gain: level, formants,
   });
   if (broken) vocalBurst(out, primitives, addCleanup, {
-    t0: t0 + duration * 0.4, type: 'sawtooth', f0: pitch * 0.9, f1: pitch * 0.58,
+    t0: t0 + duration * 0.4, f0: pitch * 0.9, f1: pitch * 0.58,
     duration: duration * 0.5, gain: level * 0.75, formants,
   });
   primitives.hiss(out, {

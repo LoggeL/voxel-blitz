@@ -11,8 +11,8 @@ import { MAP_IDS, isModeMapCompatible, mapForMode } from '../shared/modes.js';
 import { CHAOS_UPGRADES, CHAOS_START_CREDITS, CHAOS_KILL_CREDITS, chaosPurchaseId, parseChaosPurchase, chaosWeaponDef } from '../shared/chaos.js';
 import { chaosShot, chaosHit, chaosGlaiveContact } from '../server/sim/chaos-combat.js';
 import { MAX_ACTIVE_PROJECTILES, PRIMARY_PROJECTILE_RESERVE, ProjectileSystem } from '../server/sim/projectiles.js';
-import { SEED_RULES } from '../shared/seed-rules.js';
-import { SelvedgeSystem } from '../server/sim/selvedge.js';
+import { quarryRange, quarryProfile } from '../shared/quarry-rules.js';
+import { AIR, STONE } from '../shared/world/blocks.js';
 
 const SECONDARY_PROJECTILE_CAP = MAX_ACTIVE_PROJECTILES - PRIMARY_PROJECTILE_RESERVE;
 
@@ -25,26 +25,7 @@ for (const id of FREE_WEAPON_IDS) {
   assert.deepEqual(parseChaosPurchase(`chaos:${id}:1`), { item: id, level: 1 });
   assert.equal(chaosWeaponDef({ chaosUpgrades: {} }, WEAPONS[id]), WEAPONS[id]);
 }
-assert.equal(Object.values(CHAOS_UPGRADES).flat().length, 66);
-// SELVEDGE keeps the pin alive, then spans longer gaps, then sweeps a wider seam.
-{
-  const base = WEAPONS.selvedge.stitch;
-  for (const level of [1, 2, 3]) {
-    const def = chaosWeaponDef({ chaosUpgrades: { selvedge: level } }, WEAPONS.selvedge);
-    assert.deepEqual(def.stitch, { ...base, anchorMs: 10000, maxSpan: level >= 2 ? 26 : base.maxSpan,
-      radius: level === 3 ? 1.5 * base.radius : base.radius });
-    const events = [], stitcher = new SelvedgeSystem();
-    const owner = { id: 'weaver', def };
-    const ctx = { now: 0, solidAt: (_x, y) => y === 0, pushEvent: ev => events.push(ev) };
-    const pinFloor = x => stitcher.pin(owner, [x + 0.5, 1, 0.5], { x, y: 0, z: 0, nx: 0, ny: 1, nz: 0 }, ctx);
-    pinFloor(0);
-    assert.equal(events.at(-1).ms, 10000);
-    ctx.now = 7000;
-    pinFloor(23);
-    assert.equal(events.at(-1).phase, level >= 2 ? 'sew' : 'pin');
-    if (level >= 2) assert.equal(events.at(-1).radius, def.stitch.radius);
-  }
-}
+assert.equal(Object.values(CHAOS_UPGRADES).flat().length, 63);
 // SP-2 DOPPLER ladder: Triplet rides a free third projectile on every pull and spends no extra round.
 {
   const triplet = chaosWeaponDef({ chaosUpgrades: { doppler: 1 } }, WEAPONS.doppler);
@@ -61,53 +42,24 @@ assert.equal(Object.values(CHAOS_UPGRADES).flat().length, 66);
   assert.equal(glaive(3).glaive.pierce, 5);
   assert.equal(glaive(3).glaive.speedOut, WEAPONS.glaive.glaive.speedOut);
 }
-// DANDELION ladder: one extra seedlet, a wider seedlet blast, then one extra pod.
+// The three QUARRY upgrades affect reach, shove, then the speed of solid cores.
 {
-  const mgl = (level) => chaosWeaponDef({ chaosUpgrades: { mgl: level } }, WEAPONS.mgl);
-  assert.equal(mgl(1).magSize, 4);
-  assert.equal(mgl(2).magSize, 4);
-  assert.equal(mgl(3).magSize, 5);
-  assert.deepEqual(CHAOS_UPGRADES.mgl.map((row) => row.name),
-    ['Extra seed', 'Wide burst', 'Spare chamber']);
-  assert.deepEqual(CHAOS_UPGRADES.mgl.map((row) => row.price), [300, 600, 900]);
-}
-{
-  const events = [], system = new ProjectileSystem();
-  const owner = { id: 'dandelion', x: 20, y: 10, z: 20, eyeY: 11.6, eyeX: 20, eyeZ: 20, chaosUpgrades: {} };
-  const ctx = { now: 1000, entities: new Map([[owner.id, owner]]), pushEvent: (event) => events.push(event),
-    solidAt: () => false, getBlock: () => 0 };
-  const burstAt = (level) => {
-    owner.chaosUpgrades.mgl = level;
-    const carrier = system.launchSeed(owner, ctx, { x: 0, y: 0, z: -1 });
-    const launchEvent = events.at(-1);
-    ctx.now = carrier.explodeAt;
-    system.step(1 / 60, ctx);
-    const children = [...system.active.values()]
-      .filter((p) => p.child === true && p.salvo === `seed:${carrier.id}`);
-    return { carrier, launchEvent, children };
-  };
-  // The pre-arm bank budget never changes; the ladder spends on the burst instead.
+  assert.deepEqual(CHAOS_UPGRADES.quarry.map(row => row.name), ['Long reach', 'Heavy shove', 'Overdrive']);
+  const system = new ProjectileSystem(), events = [];
+  const owner = { id: 'miner', x: 20, eyeY: 11.6, z: 20, chaosUpgrades: {} };
+  const ctx = { now: 1000, pushEvent: event => events.push(event) };
   for (const level of [0, 1, 2, 3]) {
-    const { carrier, launchEvent } = burstAt(level);
-    assert.equal(carrier.bouncesLeft, SEED_RULES.preArmBounces);
-    assert.equal(launchEvent.type, 'seed');
-    assert.equal(launchEvent.bn, SEED_RULES.preArmBounces, 'the bank budget is published to clients');
-    assert.equal(launchEvent.seedlets, SEED_RULES.seedletCount + (level >= 1 ? 1 : 0),
-      'the burst size is published to clients');
+    assert.equal(quarryRange(level), level ? 27 : 18);
+    owner.chaosUpgrades.quarry = level;
+    for (const block of [AIR, STONE]) {
+      const shot = system.launchQuarry(owner, ctx, [0, 0, -1], block);
+      assert.equal(events.at(-1).chaos, level);
+      assert.equal(events.at(-1).block, block);
+      const base = quarryProfile(block);
+      assert.equal(-shot.vz, base.speed * (level === 3 && block ? 1.25 : 1));
+      assert.equal(quarryProfile(block, level).knockback, base.knockback * (level >= 2 ? 1.5 : 1));
+    }
   }
-  assert.equal(burstAt(0).children.length, SEED_RULES.seedletCount);
-  assert.equal(burstAt(1).children.length, SEED_RULES.seedletCount + 1, 'Extra seed scatters one more seedlet');
-  const wide = burstAt(2);
-  assert.equal(wide.children.length, SEED_RULES.seedletCount + 1, 'Wide burst keeps the extra seedlet');
-  assert.equal(wide.carrier.seedletBlastRules.damage, SEED_RULES.seedletDamage * 1.15);
-  assert.equal(wide.carrier.seedletBlastRules.damageRadius, SEED_RULES.seedletRadius + 0.3);
-  assert.equal(wide.children[0].blastRules.damage, SEED_RULES.seedletDamage * 1.15,
-    'seedlets inherit the wide blast');
-  assert.equal(wide.children[0].blastRules.damageRadius, SEED_RULES.seedletRadius + 0.3);
-  assert.equal(wide.children[0].blastRules.terrainRadius, SEED_RULES.seedletTerrainRadius,
-    'the wide burst does not widen the crater');
-  assert.equal(burstAt(3).children[0].blastRules.damageRadius, SEED_RULES.seedletRadius + 0.3,
-    'later upgrades retain the wide seedlet blast');
 }
 for (const rows of Object.values(CHAOS_UPGRADES)) {
   assert.deepEqual(rows.map(r => r.price), [300, 600, 900]);
@@ -160,23 +112,20 @@ for (const [item, rows] of Object.entries(CHAOS_UPGRADES)) {
   }
   assert.equal(buy(chaosPurchaseId(item, 3)), false, 'max tier cannot overflow');
 }
-assert.equal(buyer.mag[WEAPON_IDS.indexOf('mgl')], WEAPONS.mgl.magSize + 1,
-  'Spare chamber seats its extra pod when purchased');
+assert.equal(buyer.mag[WEAPON_IDS.indexOf('quarry')], WEAPONS.quarry.magSize);
+assert.equal(buy('chaos:mgl:1'), false);
+assert.equal(buy('chaos:selvedge:1'), false);
 const boughtUpgrades = { ...buyer.chaosUpgrades }, creditsBeforeRespawn = buyer.credits;
 engine.killPlayer(buyer, buyer, 'rocket', false);
 engine.respawnPlayer(buyer);
 engine.mode.onPlayerRespawn(buyer);
-assert.deepEqual(buyer.chaosUpgrades, boughtUpgrades, 'all 66 purchases survive a fresh life');
-assert.equal(buyer.mag[WEAPON_IDS.indexOf('mgl')], WEAPONS.mgl.magSize + 1,
-  'respawning with Spare chamber starts with the full upgraded tube');
+assert.deepEqual(buyer.chaosUpgrades, boughtUpgrades, 'all 63 purchases survive a fresh life');
 assert.equal(buyer.credits, creditsBeforeRespawn);
 const snapshot = makeSnapshot([buyer], [], [], engine.now, engine.mode.matchSnapshot());
 assert.equal(snapshot.match.mode, 'chaos');
 assert.deepEqual(snapshot.players[0].chaosUpgrades, buyer.chaosUpgrades);
 snapshot.players[0].chaosUpgrades.rifle = 0;
 assert.equal(buyer.chaosUpgrades.rifle, 3, 'snapshot does not alias authority state');
-assert.equal(buyer.mag[WEAPON_IDS.indexOf('mgl')], WEAPONS.mgl.magSize + 1,
-  'the extra DANDELION pod survives purchase and respawn');
 const normal = new GameEngine({ mode: 'fun' });
 normal.addClient('normal', 'Normal');
 const vanilla = normal.entities.get('normal');
@@ -244,7 +193,7 @@ for (const id of ['shotgun', 'rifle']) {
   assert.deepEqual([body.impulseSeq, body.grounded, body.coyote, body.vault, body.jumpGroundY], [1, false, 0, null, null],
     `${id} Chaos launch clears every state that could swallow it`);
 }
-console.log('Chaos: 66 purchases, complete weapon catalog, economy, stale requests, death persistence, normal-mode isolation, snapshots and cumulative weapon effects passed.');
+console.log('Chaos: 63 purchases, complete weapon catalog, economy, stale requests, death persistence, normal-mode isolation, snapshots and cumulative weapon effects passed.');
 
 // Empty-space projectile fixtures verify explosions and steering without map geometry noise.
 function projectileFixture(type, level) {

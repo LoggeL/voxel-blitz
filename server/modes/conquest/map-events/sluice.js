@@ -190,8 +190,8 @@ export class SluiceController extends LevolutionController {
     const out = { alpha: 0, bravo: 0 };
     if (!vehicles || !ford) return out;
     for (const v of vehicles.vehicles.values()) {
-      if (!(v.hp > 0) || !(v.team in out) || !GROUND.has(vehicleDef(v)?.handling) || !vehicles.crew(v).length) continue;
-      if (flat(v, ford) <= b.reach) out[v.team] += v.type === 'tank' ? b.tankWeight : 1;
+      if (!(v.hp > 0) || !(v.team in out) || !GROUND.has(vehicleDef(v)?.handling)) continue;
+      if (flat(v, ford) <= b.reach && vehicles.crew(v).length) out[v.team] += v.type === 'tank' ? b.tankWeight : 1;
     }
     return out;
   }

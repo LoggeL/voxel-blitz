@@ -10,6 +10,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { createMapState } from '../../../shared/worlddata.js';
 import { AIR, BRICK, CONCRETE, PLANK, WOOD } from '../../../shared/world/blocks.js';
+import { rubbleShape } from '../../../shared/world/voxel-shapes.js';
 import { STRUCTURE_RULES } from '../../../shared/structure.js';
 import { WorldView } from '../engine/worldview.js';
 import { CombatPostProcess } from '../engine/combat-post-process.js';
@@ -29,6 +30,13 @@ const STEP = 1000 / 60;
 
 const canvas = document.getElementById('capture');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+// Three normally logs link failures to console.error and keeps rendering
+// the rest of the scene. The capture must fail even if the sky still draws.
+const shaderErrors = [];
+renderer.debug.onShaderError = (gl, program, vertex, fragment) => {
+  const log = [gl.getProgramInfoLog(program), gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(fragment)];
+  shaderErrors.push(log.filter(Boolean).join('\n') || 'WebGL shader link failed');
+};
 renderer.toneMapping = THREE.NeutralToneMapping;
 const graphics = resolveGraphicsProfile(params.get('quality') || 'high', rendererCapabilities(renderer));
 const post = params.get('post') === '0' ? null : new CombatPostProcess(renderer, {
@@ -49,9 +57,9 @@ const box = (x0, x1, y0, y1, z0, z1, t) => {
   return out;
 };
 const place = cells => { for (const c of cells) world.setBlock(c.x, c.y, c.z, c.t); };
-// Clear the air above the open sand, then build.
-for (let y = GROUND + 1; y < world.dimensions.sy; y++) for (let z = 38; z < 84; z++) for (let x = 70; x < 118; x++) world.setBlock(x, y, z, AIR);
-for (let z = 38; z < 84; z++) for (let x = 70; x < 118; x++) if (world.getBlock(x, GROUND, z) === AIR) world.setBlock(x, GROUND, z, world.getBlock(95, GROUND, 55));
+// Include the projecting parapet at x=118 so it doesn't float above the set.
+for (let y = GROUND + 1; y < world.dimensions.sy; y++) for (let z = 38; z < 84; z++) for (let x = 70; x <= 118; x++) world.setBlock(x, y, z, AIR);
+for (let z = 38; z < 84; z++) for (let x = 70; x <= 118; x++) if (world.getBlock(x, GROUND, z) === AIR) world.setBlock(x, GROUND, z, world.getBlock(95, GROUND, 55));
 const pillars = [[90, 50], [98, 50], [90, 58], [98, 58]].flatMap(([x, z]) => box(x, x, GROUND + 1, GROUND + 6, z, z, BRICK));
 const roof = [...box(90, 98, GROUND + 7, GROUND + 7, 50, 58, CONCRETE), ...box(90, 98, GROUND + 8, GROUND + 8, 50, 50, BRICK),
   ...box(90, 90, GROUND + 8, GROUND + 8, 51, 58, BRICK)];
@@ -133,6 +141,7 @@ const effects = new THREE.Group();
 worldview.scene.add(effects);
 const particles = new ParticleField({ scene: effects, capacity: particleCapacityForTier(graphics.tier) });
 const impacts = new ImpactFX(effects, camera, world.getBlock);
+impacts.setBreakField(particles, graphics.tier);
 const fx = new StructureFx({ parent: effects, mesher: worldview.chunkStore, getBlock: world.getBlock,
   dimensions: world.dimensions, fx: particles, chips: impacts, audio: null, tier: graphics.tier });
 worldview.syncFarFog();
@@ -148,7 +157,8 @@ for (let receive = -12 * STEP; receive - delay <= target + 1e-6; receive += STEP
     const touched = [];
     for (const { i, v } of snapshot.blocks) {
       const x = i % SX, z = Math.floor(i / SX) % SZ, y = Math.floor(i / (SX * SZ));
-      world.setBlock(x, y, z, v);
+      if (v !== AIR && world.fineDamage) world.setShape(x, y, z, rubbleShape(v, i));
+      else world.setBlock(x, y, z, v);
       touched.push({ x, y, z, v });
     }
     worldview.applyDeltas(touched);
@@ -160,7 +170,12 @@ for (let receive = -12 * STEP; receive - delay <= target + 1e-6; receive += STEP
   impacts.update(STEP / 1000);
   maxHidden = Math.max(maxHidden, worldview.chunkStore.hidden.size);
 }
+// The fixed-step loop can simulate seconds inside the light volume's
+// 120 ms wall-clock update interval. Drain the final sun-column changes
+// so the low tier doesn't retain the original roof's baked shadow.
+worldview.lightVolume.flush();
 const simulateMs = performance.now() - start;
+worldview.presentCharacters({ camera, dt: 0, structureFx: fx, impacts });
 const frame = () => (post ? post.render(worldview.scene, camera, { time: target / 1000, adaptInstant: true }) : renderer.render(worldview.scene, camera));
 frame();
 frame();
@@ -170,6 +185,8 @@ document.documentElement.dataset.captureT = String(target);
 document.documentElement.dataset.captureView = view;
 window.__vbStructure = Object.freeze({
   t: target, delay, view, graphics: graphics.tier, counts: fx.counts, stats: { ...fx.stats }, maxHidden, simulateMs,
-  hidden: worldview.chunkStore.hidden.size, particles: particles.stats,
+  hidden: worldview.chunkStore.hidden.size, particles: particles.stats, shaderErrors,
+  contactShadows: worldview.contactShadows?.mesh.count || 0, chips: impacts.partMesh.count,
+  pendingDust: fx.spray.waves.length, pendingContacts: fx.recentLandings.size,
   exportPng: () => { frame(); return canvas.toDataURL('image/png'); },
 });

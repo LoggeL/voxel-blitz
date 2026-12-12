@@ -6,7 +6,7 @@ import { launchCdpSession } from './lib/cdp-session.mjs';
 const out=path.resolve('.artifacts/weapon-materials');
 const config=JSON.parse(await readFile('docs/design/blender/material-library/materials.json','utf8'));
 const weaponIds={bison:'lmg',fang:'revolver',halo:'longarc',hydra:'minigun',ifrit:'flamethrower',kestrel:'rifle',mastiff:'shotgun',peregrine:'sniper',pike:'lance',skua:'glaive',torch:'rocket',wasp:'smg'};
-// The DANDELION is procedural now: its retired Blender asset leaves the gallery.
+// Only weapons using this shared material library belong in its gallery.
 const assets=config.assets.filter((asset)=>weaponIds[asset]);
 const server=startServer({entry:'tools/capture-server.mjs'});
 await mkdir(out,{recursive:true});

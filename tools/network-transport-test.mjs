@@ -97,7 +97,12 @@ try {
     for (const [view, selfId] of [[hostTick, hostId], [plainTick, plainId]]) {
       for (const row of view.players) {
         const owner = [...OWNER_ONLY_FIELDS].filter(key => Object.hasOwn(row, key));
-        assert.equal(owner.length, row.id === selfId ? OWNER_ONLY_FIELDS.size : 0,
+        // The extra input acknowledgement is sparse: it exists only while
+        // QUARRY is carrying a real block. Its material is public either way.
+        const expected = row.id === selfId
+          ? [...OWNER_ONLY_FIELDS].filter(key => key !== 'quarryInputSeq' || row.quarryBlock)
+          : [];
+        assert.deepEqual(owner, expected,
           `snapshot ${tick.now}: owner-only fields ride only the recipient's own row (${row.id})`);
       }
     }

@@ -1,5 +1,5 @@
 import { applyAvatarCosmetics } from '../cosmetics/skins.js';
-import { footstepVolume, gaitPhaseRate, strideCrossed } from '../audio/footsteps.js';
+import { footstepVolume, gaitPhaseRate, inLava, landingIntensity, strideCrossed, WaterCadence } from '../audio/footsteps.js';
 import { applyBastionSignal, prebuildBastionArmor, updateBastionAvatar } from './bastion-avatar.js';
 import { bastionWarmupRig, makeVehicleAvatar } from './bastion-vehicle.js';
 import { BASTION_ENEMIES } from '../../../shared/bastion.js';
@@ -40,11 +40,17 @@ const CORPSE_SECONDS = 10;
 const CORPSE_FADE_SECONDS = 1.2;
 
 export class AvatarRoster {
-  constructor({ scene, getBlock = null, gore = null, getMyId = () => null, now = nowMs, footstep = null, vehicle = null, presentation = null }) {
+  constructor({ scene, mapId = null, getBlock = null, gore = null, getMyId = () => null, now = nowMs,
+    footstep = null, landing = null, waterMovement = null, vehicle = null, presentation = null }) {
     // Mode presentation hook (titanfall pilots: docs/titanfall.md §4.2): avatarState(row, avatar, dt).
     this._presentation = presentation;
+    this._mapId = mapId;
     this._fpvPilots = new Set();
     this._footstep = typeof footstep === 'function' ? footstep : null;
+    this._landing = typeof landing === 'function' ? landing : null;
+    this._waterMovement = typeof waterMovement === 'function' ? (remote, cue) => {
+      if (!inLava(getBlock, remote)) waterMovement(remote, cue);
+    } : null;
     // Positional engine drone: vehicle(id, [x,y,z], kind) while alive, vehicle(id, null) to stop.
     this._vehicleSfx = typeof vehicle === 'function' ? vehicle : null;
     this._scene = scene;
@@ -383,15 +389,25 @@ export class AvatarRoster {
       avatar.py = remote.y;
       avatar.lastYaw = remote.yaw;
       avatar.verticalSpeed = Math.max(-20, Math.min(12, verticalSpeed));
+      if (this._landing) {
+        // A snapshot can level off just before the grounded flag arrives.
+        // Retain descent through that gap, never through a swim, seat or pause.
+        const dry = sampleMotion && dt <= .25 && !remote.swimming && !remote.vaulting && !(remote.proneT > .2);
+        const fall = dry && avatar.verticalSpeed < .5 ? avatar.soundFall || 0 : 0;
+        const landing = grounded ? landingIntensity(fall) : 0;
+        avatar.soundFall = dry && !grounded ? Math.max(fall, -avatar.verticalSpeed) : 0;
+        avatar.stepHold = landing ? .13 : dry ? Math.max(0, (avatar.stepHold || 0) - dt) : 0;
+        if (landing) this._landing(remote, landing, avatar);
+      }
       counters.maxAvatarSpeed = Math.max(counters.maxAvatarSpeed, avatar.speedEst);
       const stride = Math.min(1, avatar.speedEst / 5.8);
+      const phaseBefore = avatar.runPhase;
       if (stride > 0.03) {
-        const phaseBefore = avatar.runPhase;
         avatar.runPhase += dt * gaitPhaseRate(avatar.speedEst, avatar.motion.air);
         counters.runningAvatars++;
         // A footfall lands with each forward leg extreme; hurried, grounded,
         // upright bodies are audible so nearby enemies can be heard.
-        if (this._footstep && strideCrossed(phaseBefore, avatar.runPhase)) {
+        if (this._footstep && !avatar.stepHold && strideCrossed(phaseBefore, avatar.runPhase)) {
           const volume = footstepVolume({ speed: avatar.speedEst, grounded,
             crouch: !!remote.crouch || (remote.proneT || 0) > 0.2, swimming: remote.swimming === true });
           if (volume > 0) this._footstep(remote, volume, avatar);
@@ -434,6 +450,8 @@ export class AvatarRoster {
         dt,
         blend: poseBlend,
         charge: remote.charge,
+        quarryBlock: remote.quarryBlock,
+        mapId: this._mapId,
         minigun: remote.minigun,
         swimming: floating,
         speed: avatar.speedEst,
@@ -445,6 +463,14 @@ export class AvatarRoster {
           turnSpeed,
         },
       });
+      if (this._waterMovement) {
+        const water = avatar.waterCadence ??= new WaterCadence();
+        const cue = water.update(dt, { active: sampleMotion, swimming: remote.swimming === true,
+          grounded, vaulting: remote.vaulting, crouch: remote.crouch, prone: (remote.proneT || 0) > .2,
+          speed: avatar.speedEst, verticalVelocity: avatar.verticalSpeed, swimPhase: avatar.swimPhase },
+        strideCrossed(phaseBefore, avatar.runPhase));
+        if (cue) this._waterMovement(remote, cue);
+      }
       if (!persistentCorpses && Array.isArray(remote.owned) && remote.owned.length === 0) avatar.weaponModel.root.visible = false;
       // An operator flying his FPV drone holds the handset (setFpvPilots).
       poseAvatarHandset(avatar, this._fpvPilots.has(String(remote.id)));
@@ -585,6 +611,8 @@ export class AvatarRoster {
     this._warmupRig?.dispose();
     this._warmupRig = null;
     this._footstep = null;
+    this._landing = null;
+    this._waterMovement = null;
     this._vehicleSfx = null;
   }
 }

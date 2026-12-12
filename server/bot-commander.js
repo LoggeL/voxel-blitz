@@ -62,7 +62,7 @@ export const TRANSIT_MAX_MS = 40000;
 export const CREW_SHARE = 4;
 const MAX_TEAM_RIDES = 1;
 const STALEMATE_FLANK_MS = 10000; // a contested frontline flag this long sends a squad to back-cap
-const ATTACK_STALL_MS = 25000;    // an attack with no ownership progress this long also counts as stalled
+const ATTACK_STALL_MS = 25000;    // an attack with no capture progress this long also counts as stalled
 const SQUAD_SPAWN_PENALTY = 45;   // m a squad spawn must beat the best flag spawn by
 /** A Recon spawn beacon stands still and never dies under the spawn: a lighter penalty than a squad mate. */
 const BEACON_SPAWN_PENALTY = 6;
@@ -139,6 +139,7 @@ export function eventFlagWeights(game) {
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const finitePoint = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
 const isAircraftType = type => type === 'helicopter' || type === 'plane' || type === 'transport';
+const airborne = hull => hull?.grounded === false && isAircraftType(hull.type);
 const disabledHull = v => ((v?.st | 0) & 2) !== 0 || v?.disabled === true;
 /** Ground hulls by their drive speed; aircraft only on the ground, by their horizontal speed. */
 const hullStopped = (v, limit) => (isAircraftType(v.type)
@@ -316,7 +317,7 @@ export class BotCommander {
       const team = this.teamOf(p);
       if (team !== 'alpha' && team !== 'bravo') continue;
       const hull = p.vehicleId ? this.game.vehicles?.vehicles.get(p.vehicleId) : null;
-      if (hull && isAircraftType(hull.type) && hull.grounded === false) continue;
+      if (airborne(hull)) continue;
       for (const flag of view.flags) {
         if (Math.abs(p.y - flag.y) <= 8 && flat(p, flag) <= flag.radius) this.presence.get(flag.id)[team]++;
       }
@@ -326,26 +327,33 @@ export class BotCommander {
   /** Enemy positions this team knows: its bots' sightings, hearing, damage sources and spotted marks. */
   gatherKnowledge(team, now) {
     const known = [];
+    // Keep flyovers visible to the team without treating the aircraft or its
+    // crew as bodies that can take a flag. Record this at the time of sighting.
+    const observe = (target, id) => {
+      const hull = target.vehicleId ? this.game.vehicles?.vehicles.get(target.vehicleId) : target;
+      known.push({ x: target.x, y: target.y, z: target.z, at: now, id: String(id), airborne: airborne(hull) });
+    };
     for (const br of this.manager.brains) {
       const p = this.game.entities.get(br.id);
       if (!p || this.teamOf(p) !== team) continue;
       if (br.enemyId && br.noticeProgress >= 1) {
         const target = String(br.enemyId).startsWith('vehicle:')
           ? this.game.vehicles?.vehicles.get(String(br.enemyId).slice(8)) : this.game.entities.get(br.enemyId);
-        if (target) known.push({ x: target.x, y: target.y, z: target.z, at: now, id: String(br.enemyId) });
+        if (target) observe(target, br.enemyId);
       }
       if (br.lastSeen?.position) known.push({ ...br.lastSeen.position, at: now, id: br.lastSeen.id != null ? String(br.lastSeen.id) : null });
       if (br.damageFrom && Number.isFinite(br.damageFrom.x) && now - br.damageFrom.at < KNOWLEDGE_MS) {
-        known.push({ x: br.damageFrom.x, y: br.damageFrom.y, z: br.damageFrom.z, at: br.damageFrom.at, id: br.damageFrom.id != null ? String(br.damageFrom.id) : null });
+        known.push({ x: br.damageFrom.x, y: br.damageFrom.y, z: br.damageFrom.z, at: br.damageFrom.at,
+          id: br.damageFrom.id != null ? String(br.damageFrom.id) : null, airborne: br.damageFrom.airborne });
       }
     }
     for (const o of this.game.entities.values()) {
       if (o.state !== 'alive' || this.teamOf(o) === team || !playerSpotted(this.game, o)) continue;
-      known.push({ x: o.x, y: o.y, z: o.z, at: now, id: String(o.id) });
+      observe(o, o.id);
     }
     for (const v of this.game.vehicles?.vehicles.values() ?? []) {
       if (!(v.hp > 0) || !v.team || v.team === team) continue;
-      if ((v.spotted?.[team] ?? 0) > now) known.push({ x: v.x, y: v.y, z: v.z, at: now, id: `vehicle:${v.id}` });
+      if ((v.spotted?.[team] ?? 0) > now) observe(v, `vehicle:${v.id}`);
     }
     return known;
   }
@@ -404,7 +412,7 @@ export class BotCommander {
     const owned = f => f.owner === team;
     const presence = id => this.presence.get(id) ?? { alpha: 0, bravo: 0 };
     const weights = eventFlagWeights(this.game), weightM = f => weights.get(f.id) ?? 0;
-    const knownNear = (flag, r) => ts.knowledge.some(k => flat(k, flag) <= r);
+    const knownNear = (flag, r) => ts.knowledge.some(k => !k.airborne && flat(k, flag) <= r);
     // Threatened owned flags: contested, being taken, or enemies close.
     const threatened = view.flags.filter(f => owned(f) && (f.state === 'contested' || f.state === 'neutralizing'
       || presence(f.id)[enemy] > 0 || knownNear(f, DEFEND_ALERT_RADIUS)));
@@ -453,11 +461,12 @@ export class BotCommander {
       // A frontline flag locked in a stalemate sends one squad round the flank
       // to the weakest enemy flag behind it (a back-cap that forces the enemy
       // to peel defenders off the line).
-      // Stalled: the line flag is fought over, or the same attack has made no
-      // ownership progress for a long while.
+      // A capture or neutralization is progress even before ownership changes.
+      // Keep both teams on a moving line, including a majority against defenders.
       const attackKey = attackFlags.map(f => `${f.id}:${f.owner}`).join(',');
-      if (attackKey !== ts.attackKey) { ts.attackKey = attackKey; ts.attackSince = now; }
-      const contestedLine = attackFlags.length && attackFlags.every(f => f.state === 'contested'
+      const moving = attackFlags.some(f => f.state === 'capturing' || f.state === 'neutralizing');
+      if (moving || attackKey !== ts.attackKey) { ts.attackKey = attackKey; ts.attackSince = now; }
+      const contestedLine = !moving && attackFlags.length && attackFlags.every(f => f.state === 'contested'
         || ((this.presence.get(f.id)?.[enemy] ?? 0) > 0 && (this.presence.get(f.id)?.[team] ?? 0) > 0));
       const stalled = attackFlags.length && (contestedLine || now - ts.attackSince >= ATTACK_STALL_MS);
       if (contestedLine) ts.stalemateSince ??= now; else if (!stalled) ts.stalemateSince = null;
@@ -574,7 +583,7 @@ export class BotCommander {
     const ids = new Set();
     let anonymous = 0;
     for (const k of ts.knowledge ?? []) {
-      if (flat(k, flag) > DEFEND_ALERT_RADIUS) continue;
+      if (k.airborne || flat(k, flag) > DEFEND_ALERT_RADIUS) continue;
       if (k.id != null) ids.add(k.id); else anonymous++;
     }
     return Math.max(this.presence.get(flag.id)?.[enemy] ?? 0, ids.size + anonymous);

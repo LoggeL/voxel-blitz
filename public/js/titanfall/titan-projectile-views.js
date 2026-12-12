@@ -174,6 +174,8 @@ export function frame(dt, ctx) {
     const burst = pending[i];
     if (clock < burst.at) continue;
     pending.splice(i, 1);
+    // The impact already sounded the first burst. Later bursts follow the visible scatter.
+    if (burst.secondary) sinks.audio?.titanImpact?.('clusterBurst', [burst.x, burst.y, burst.z]);
     emit('fire', [burst.x, burst.y, burst.z], { count: 3, speed: 0.6, scale: 1.6, life: 0.3, alpha: 0.7 });
     emit('spark', [burst.x, burst.y, burst.z], { count: 10, speed: 7, spread: 1 });
     emit('smoke', [burst.x, burst.y, burst.z], { count: 3, speed: 1.2, scale: 1.1 });
@@ -202,14 +204,17 @@ export function onEvent(event) {
     // The blast flash and a ring of hot slag thrown low.
     emit('muzzle', at, { count: 2, scale: 3.2, near: false, color0: [5, 2.6, 0.8], color1: [2.4, 0.7, 0.1] });
     emit('spark', at, { count: 30, dir: [0, 1, 0], speed: 1.3, spread: 1.5, color0: [4, 2.2, 0.6], color1: [2.2, 0.6, 0.08] });
-    sinks.audio?.titanImpact?.('t203', at);
+    if (event.radius == null || event.radius > 0.15) sinks.audio?.titanImpact?.('t203', at);
   } else if (event.type === 'cluster') {
     // The cluster keeps bursting around the impact (CLUSTER.bursts over CLUSTER.seconds).
+    const active = event.radius == null || event.radius > 0.15;
+    if (active) sinks.audio?.titanImpact?.('cluster', at);
     let seed = hash(event.pid ?? `${x},${z}`);
     const rand = () => ((seed = Math.imul(seed ^ (seed >>> 15), 2246822519) >>> 0) / 4294967296);
     for (let i = 0; i < CLUSTER.bursts; i++) {
       const a = rand() * Math.PI * 2, r = 0.8 + rand() * 2.6;
-      pending.push({ at: clock + (i + rand() * 0.6) * (CLUSTER.seconds / CLUSTER.bursts), x: x + Math.cos(a) * r, y: y + 0.3 + rand(), z: z + Math.sin(a) * r });
+      pending.push({ at: clock + (i + rand() * 0.6) * (CLUSTER.seconds / CLUSTER.bursts), secondary: active && i > 0,
+        x: x + Math.cos(a) * r, y: y + 0.3 + rand(), z: z + Math.sin(a) * r });
     }
   } else if (event.type === 'leadwall') {
     // Radius 0: the pellet ran out of range in the air.
@@ -218,6 +223,7 @@ export function onEvent(event) {
     emit('dust', at, { count: 1, speed: 0.6, scale: 0.4 });
     sinks.audio?.titanImpact?.('leadwall', at);
   } else {
+    if (event.radius == null || event.radius > 0.15) sinks.audio?.titanImpact?.('flightRocket', at);
     emit('fire', at, { count: 3, speed: 0.5, scale: 1.2, life: 0.3, alpha: 0.7, color0: [0.7, 1.5, 2.6], color1: [0.3, 0.6, 1.6] });
   }
 }

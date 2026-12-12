@@ -17,6 +17,7 @@ import { mulberry32 } from '../../shared/noise.js';
 import { freshGrenadeLoadout } from '../../shared/grenade-rules.js';
 import { POWERUP_RULES } from '../../shared/powerups.js';
 import { interruptMedkit } from './medkit.js';
+import { cancelCharge } from './charge.js';
 import { MEDKIT_RULES } from '../../shared/medkit.js';
 
 import { PHYSICS } from '../../shared/player-movement.js';
@@ -174,10 +175,7 @@ export class PlayerEntity {
     this.grenadeAimQueued = null;
     this.nextThrowAt = 0;
     this.grenades = freshGrenadeLoadout();
-    // Charge-mode weapons (LONGARC): hold time and the normalized wire charge.
-    this.charging = false;
-    this.chargeT = 0;
-    this.charge = 0;
+    cancelCharge(this);
     this.minigun = { heat: 0, spin: 0, overheated: false };
     // Pulse concussion deadline (server clock ms); movement slows until then.
     this.concussedUntil = 0;

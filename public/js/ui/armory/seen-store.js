@@ -1,6 +1,6 @@
 // Per-viewer NEW flags. Local only (D8): no route, no migration. Every storage
 // access is guarded; without storage there are simply no flags.
-import { LEGACY_NODE_IDS, legacyCareerLevel, resolveCatalogId } from '../../../../shared/career.js';
+import { LEGACY_NODE_IDS, legacyCareerLevel, resolveCatalogId, treeNode } from '../../../../shared/career.js';
 
 export const SEEN_PREFIX = 'vb-armory-seen:v1:';
 export const INTRO_KEY = 'vb-armory-intro:v1';
@@ -30,6 +30,7 @@ export class SeenStore {
     this.key = `${SEEN_PREFIX}${userId || 'guest'}`;
     this.ids = null;
     this.xp = null;
+    this.tracked = null;
     this.intro = false;
     this.available = false;
     const raw = read(this.storage, this.key);
@@ -39,6 +40,8 @@ export class SeenStore {
       if (!Array.isArray(value?.ids)) return;
       this.ids = new Set(value.ids.filter(id => typeof id === 'string').map(resolveCatalogId));
       this.xp = Number.isFinite(value.xp) ? value.xp : null;
+      const tracked = treeNode(resolveCatalogId(value.tracked));
+      if (tracked && !tracked.retired) this.tracked = tracked.id;
       this.intro = value.intro === true;
       this.available = true;
     } catch { /* corrupt value: reseed */ }
@@ -46,7 +49,15 @@ export class SeenStore {
 
   save() {
     if (!this.ids) return;
-    this.available = write(this.storage, this.key, JSON.stringify({ ids: [...this.ids], xp: this.xp, ...(this.intro ? { intro: true } : {}) }));
+    this.available = write(this.storage, this.key, JSON.stringify({ ids: [...this.ids], xp: this.xp,
+      ...(this.tracked ? { tracked: this.tracked } : {}), ...(this.intro ? { intro: true } : {}) }));
+  }
+
+  /** A target belongs to the active career, including guests. It never grants an item. */
+  track(id) {
+    const item = id && treeNode(id);
+    this.tracked = item && !item.retired ? item.id : null;
+    this.save();
   }
 
   /** First run seeds `owned ∩ LEGACY_NODE_IDS`, minus lowered-gate rewards the old rules
@@ -54,7 +65,7 @@ export class SeenStore {
   sync(profile) {
     if (!profile || !this.storage) return { firstRun: false };
     if (this.ids) return { firstRun: false };
-    this.ids = new Set((profile.owned || []).filter(id => seenBefore(profile, id)));
+    this.ids = new Set((profile.owned || []).filter(id => seenBefore(profile, id) || treeNode(id)?.retired));
     this.xp = Number(profile.xp) || 0;
     this.intro = (profile.owned || []).some(id => !this.ids.has(id));
     this.save();
@@ -62,8 +73,8 @@ export class SeenStore {
     return { firstRun: true };
   }
 
-  isNew(id) { return !!this.ids && this.available && !this.ids.has(id); }
-  newIds(profile) { return this.ids && this.available ? (profile?.owned || []).filter(id => !this.ids.has(id)) : []; }
+  isNew(id) { return !!this.ids && this.available && !this.ids.has(id) && !treeNode(id)?.retired; }
+  newIds(profile) { return (profile?.owned || []).filter(id => this.isNew(id)); }
 
   markSeen(...ids) {
     if (!this.ids || !this.available) return false;

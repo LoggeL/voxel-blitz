@@ -21,11 +21,17 @@ export function boxDistance(b, x, y, z) {
  * `rules.supportDamage[key]` is the full share of the blast's weapon key; it
  * falls off linearly to 0 at max(radius, rules.minReach) from the nearest box
  * (only the nearest counts, never several). An unknown key, a non-finite
- * origin or a blast out of reach deals 0.
+ * origin or a blast out of reach deals 0. A thrown QUARRY block records
+ * the centre of the struck voxel and can hit only that voxel's support.
  */
 export function integrityBlastDamage(origin, key, radius, rules, boxes) {
   const base = rules?.supportDamage?.[key] ?? 0;
   if (!(base > 0) || !Array.isArray(origin) || !origin.every(finite)) return { damage: 0, support: null };
+  if (key === 'quarry') {
+    const [x, y, z] = origin.map(Math.floor);
+    const hit = boxes?.find(box => insideBox(box, x, y, z));
+    return { damage: hit ? base : 0, support: hit?.id ?? null };
+  }
   const reach = Math.max(finite(radius) ? radius : 0, rules.minReach ?? 0);
   let best = null;
   for (const support of boxes ?? []) {

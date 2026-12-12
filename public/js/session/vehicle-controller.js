@@ -106,10 +106,14 @@ const VEHICLE_CONTEXT_ACTIONS = Object.freeze(['vehicleCamera', 'vehicleView', '
  */
 export class VehicleController {
   constructor({ camera, raycast, eventTarget = typeof window !== 'undefined' ? window : null, onPresent = () => {},
-    cameraShake = null, getBaseFov = null, now = nowMs } = {}) {
+    cameraShake = null, getBaseFov = null, now = nowMs, inputBlocked = () => false } = {}) {
     this.camera = camera; this.raycast = raycast || (() => null); this.eventTarget = eventTarget;
+    this.inputBlocked = inputBlocked;
     this.onPresent = onPresent; this.enabled = false; this.self = null; this.rows = [];
     this.vehicle = null; this.seat = null; this.nearest = null; this.renderRow = null; this._actions = [];
+    // Local stick / brake intent for the driving display. Speed and heading
+    // always come from the presented hull, never from dead reckoning here.
+    this.driveInput = null;
     this.yaw = 0; this.pitch = -0.2; this._seeded = false;
     this.now = now;
     this.view = new VehicleCamera({ camera, raycast: (origin, direction, distance) => this.raycast(origin, direction, distance),
@@ -133,7 +137,7 @@ export class VehicleController {
     this._key = event => this._keyDown(event);
     this._keyUp = event => this._keyRelease(event);
     this._mouseDown = event => {
-      if (event.button !== 2) return;
+      if (event.button !== 2 || this.inputBlocked()) return;
       // An indirect-fire seat's RMB (the mortar, the rocket truck's launcher) lays the tube on the spotted enemy nearest the aimed impact.
       if (this.indirect) { this.snapMortar(); return; }
       this._setOptic(true);
@@ -146,7 +150,12 @@ export class VehicleController {
     this.mortarSnap = null;
     this.players = [];
     this._mouseUp = event => { if (event.button === 2) this._setOptic(false); };
-    this._blur = () => { this.freeLook = false; this._setOptic(false); this._interactDownAt = null; this._padInteractAt = null; };
+    this._blur = () => {
+      this.freeLook = false;
+      this.driveInput = null;
+      this._setOptic(false);
+      this.cancelInteraction();
+    };
     eventTarget?.addEventListener('keydown', this._key, true);
     eventTarget?.addEventListener('keyup', this._keyUp, true);
     eventTarget?.addEventListener('mousedown', this._mouseDown, true);
@@ -239,13 +248,15 @@ export class VehicleController {
 
   _keyDown(event) {
     if (!this.enabled || event.defaultPrevented || isTypingTarget(event.target)) return;
+    const blocked = this.inputBlocked();
     const seatIndex = SEAT_KEYS.indexOf(event.code);
     if (seatIndex >= 0) {
       // F5 would reload the page: always swallow seat keys while near or seated.
       if (this.vehicle || this.nearest) event.preventDefault();
-      if (!event.repeat) this.requestSeat(seatIndex);
+      if (!blocked && !event.repeat) this.requestSeat(seatIndex);
       return;
     }
+    if (blocked) return;
     if (matchesBinding(event, 'interact')) {
       if (!this.vehicle && this.interactClaim?.(event) === true) return;
       if (!event.repeat && this._interactDownAt == null) { this._interactDownAt = this.now(); this._embarkQueuedFor = null; }
@@ -281,8 +292,12 @@ export class VehicleController {
       this._interactDownAt = null;
       // A tap enters or leaves; a longer hold was a repair/revive and never exits.
       // A titan is entered by holding (holdInteract), never by a tap.
-      if (this.enabled && held < INTERACT_TAP_MS && !this._walkerEmbark() && this.queueInteract()) event.preventDefault?.();
+      if (this.enabled && !this.inputBlocked() && held < INTERACT_TAP_MS && !this._walkerEmbark() && this.queueInteract()) event.preventDefault?.();
     }
+  }
+
+  cancelInteraction() {
+    this._interactDownAt = this._padInteractAt = null;
   }
 
   /**
@@ -291,8 +306,15 @@ export class VehicleController {
    * longer hold stays a repair or revive hold. While disabled (menus, deploy
    * screen, dead) a hold is dropped without acting on its release.
    */
-  padInteract({ held = false, pressed = false } = {}, enabled = true) {
-    if (!enabled || !this.enabled) { this._padInteractAt = null; return false; }
+  padInteract(buttons = {}, enabled = true) {
+    if (!enabled || !this.enabled || this.inputBlocked()) {
+      this.cancelInteraction();
+      return false;
+    }
+    // A disconnected pad cancels only its own hold. Keyboard taps across
+    // frames must still work when there is no controller attached.
+    if (!buttons) { this._padInteractAt = null; return false; }
+    const { pressed, held } = buttons;
     if (pressed && this._padInteractAt == null) this._padInteractAt = this.now();
     if (held || this._padInteractAt == null) return false;
     const heldMs = this.now() - this._padInteractAt;
@@ -321,7 +343,7 @@ export class VehicleController {
   }
 
   _queue(action) {
-    if (!this.enabled) return false;
+    if (!this.enabled || this.inputBlocked()) return false;
     // A newer request of the same type replaces the older one.
     this._actions = this._actions.filter(queued => queued.type !== action.type);
     this._actions.push(action);
@@ -362,23 +384,28 @@ export class VehicleController {
     const seatChanged = this.vehicle?.id !== oldId || this.seatId !== oldSeatId;
     if (seatChanged) {
       this._seeded = false;
-      this.freeLook = false;
+      this._blur();
+      this.renderRow = null;
       this._stick.x = this._stick.y = 0;
       this._aim = null;
       this._rideYaw = NaN;
       this.walker = null;
       if (this.vehicle) {
-        this.view.begin();
+        // Resolve the new seat before the first draw so the first-person
+        // head and the previous seat's zoom cannot flash during a swap.
+        this.view.begin(this.type, this.seatId);
         this._seedAim();
       } else {
         this.view.end();
-        this._setOptic(false);
       }
       // Seat changes settle every pending request; a new hull starts clean.
-      if (this.vehicle?.id !== oldId) this._actions = [];
+      if (this.vehicle?.id !== oldId || this.type === 'tank') this._actions = [];
       else this._actions = this._actions.filter(action => action.type !== 'seat');
     }
-    if (!this.enabled) this._actions = [];
+    if (!this.enabled) {
+      this._actions = [];
+      this.cancelInteraction();
+    }
     this.onPresent({ active: this.active, vehicle: this.vehicle, seat: this.seat, seatId: this.seatId, role: this.role,
       isDriver: this.isDriver, canFire: this.canFire, nearest: this.nearest, canInteract: !!(this.vehicle || this.nearest),
       weapon: this.selectedWeapon() });
@@ -452,7 +479,7 @@ export class VehicleController {
    * flyby, ...), remembered per hull type and seat. Returns the new view.
    */
   cycleView() {
-    if (!this.vehicle || !this.seatId || !this.enabled) return null;
+    if (!this.vehicle || !this.seatId || !this.enabled || this.inputBlocked()) return null;
     const next = this.view.cycleView(this.type, this.seatId);
     // The jeep driver's head starts facing the bonnet.
     if (this.view.hullLook) { this.yaw = wrap(finite(this.vehicle.yaw)); this.pitch = 0; }
@@ -492,8 +519,12 @@ export class VehicleController {
       }
       return { yaw: this.yaw, pitch: this.pitch, wantFire: wantsFire };
     }
-    const steer = Number(!!(keys.right ?? keys.r)) - Number(!!(keys.left ?? keys.l));
-    const drive = Number(!!(keys.forward ?? keys.f)) - Number(!!(keys.back ?? keys.b));
+    const steerKey = Number(!!(keys.right ?? keys.r)) - Number(!!(keys.left ?? keys.l));
+    const driveKey = Number(!!(keys.forward ?? keys.f)) - Number(!!(keys.back ?? keys.b));
+    // Preserve the stick's travel rather than mapping a tiny course
+    // correction to a full turn. The server still owns all drive physics.
+    const steer = type === 'tank' ? clamp(finite(keys.vehicleSteer, steerKey), -1, 1) : steerKey;
+    const drive = type === 'tank' ? clamp(finite(keys.vehicleThrottle, driveKey), -1, 1) : driveKey;
     if (isTitanType(type)) {
       // Walker (§3.6): throttle = forward/back, steer = strafe, yaw/pitch = aim; the hull
       // turns 1:1 with the aim on the server. Sprint and reload ride titanHold (titan-ui).
@@ -598,10 +629,17 @@ export class VehicleController {
     // Mouse-stick helicopters put the collective on W/S as well as Space/Shift.
     const keyLift = Number(up) - Number(down) + (mouseFlight && rotor ? drive : 0);
     const lift = Number.isFinite(keys.vehicleLift) ? clamp(keys.vehicleLift, -1, 1) : clamp(keyLift, -1, 1);
+    const brake = Number(flying ? !!(keys.flightBrake || keys.brake || keys.crouch) : !!(keys.jump || keys.brake));
+    if (type === 'tank') {
+      const input = this.driveInput ??= {};
+      input.throttle = drive;
+      input.steer = steer;
+      input.brake = brake;
+    }
     return { vehicleThrottle: mouseFlight && rotor ? 0 : drive,
       // A mouse-aim rotor banks through its roll axis (steer would be ignored).
       vehicleSteer: aimFlight && rotor ? 0 : steer,
-      vehicleBrake: Number(flying ? !!(keys.flightBrake || keys.brake || keys.crouch) : !!(keys.jump ?? keys.brake)),
+      vehicleBrake: brake,
       vehicleLift: flying ? lift : 0,
       ...flightControls, yaw: this.yaw, pitch: this.pitch, wantFire: wantsFire };
   }
@@ -639,6 +677,7 @@ export class VehicleController {
   /** Pose the camera for the current seat (renderVehicle = the presented hull row). */
   updateCamera(dt = 0, renderVehicle = null) {
     if (!this.active || !this.camera) return false;
+    if (renderVehicle?.id != null && String(renderVehicle.id) !== String(this.vehicle.id)) renderVehicle = null;
     const row = renderVehicle ? { ...this.vehicle, ...renderVehicle } : this.vehicle;
     // The hull as drawn this frame: the HUD's tank hull indicator turns with it.
     this.renderRow = renderVehicle ?? null;

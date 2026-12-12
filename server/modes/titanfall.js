@@ -1,7 +1,7 @@
 import { TEAM_IDS, titanfallScoreLimit } from '../../shared/modes.js';
 import { WEAPON_IDS } from '../../shared/combatmath.js';
 import { TITAN_MV, TITANFALL_PLAYER_FLAGS, TITAN_LOADOUT_DEFAULT_PACKED, encodeTitanfallSelf, isTitanType,
-  unpackTitanLoadout, encodeTitanfallPlayer, TITANFALL_DEPLOY_TIMEOUT_MS } from '../../shared/titan-contract.js';
+  packTitanLoadout, unpackTitanLoadout, encodeTitanfallPlayer, TITANFALL_DEPLOY_TIMEOUT_MS } from '../../shared/titan-contract.js';
 import { createPilotState } from '../../shared/pilot-movement.js';
 import { TdmPolicy } from './tdm.js';
 import { weaponId } from './base-policy.js';
@@ -437,22 +437,13 @@ export class TitanfallPolicy extends TdmPolicy {
     const titans = this.titans, value = intent.value;
     switch (intent.type) {
       case 'loadout':
-        if (!Number.isInteger(value) || value < 0 || value > 0xffff) return false;
-        state.loadout = value;
-        // The pick made before start or stored on the device reaches the server after the first
-        // spawn: a fresh life (still on its spawn spot, nothing fired, unhurt) takes it at once.
-        if (this._freshLife(entity)) this.applyRespawnLoadout(entity, { keepLife: true });
-        return true;
       case 'deploy':
-        // DEPLOY on the loadout screen: the pick plus the spawn request. Dead, it queues the spawn
-        // (processRespawns takes it once the respawn timer has run out); alive it is a plain pick.
         if (!Number.isInteger(value) || value < 0 || value > 0xffff) return false;
-        state.loadout = value;
-        if (entity.state === 'alive') {
-          if (this._freshLife(entity)) this.applyRespawnLoadout(entity, { keepLife: true });
-          return true;
-        }
-        state.deployQueued = true;
+        // Clear retired options before echoing the pick. Keep valid choices in the other fields.
+        state.loadout = packTitanLoadout(unpackTitanLoadout(value));
+        // Stored picks can arrive just after the first spawn. A fresh life takes them at once.
+        if (this._freshLife(entity)) this.applyRespawnLoadout(entity, { keepLife: true });
+        else if (intent.type === 'deploy' && entity.state !== 'alive') state.deployQueued = true;
         return true;
       case 'call':
         return this.phase === 'live' && !!titans && titans.call(entity, value).ok === true;

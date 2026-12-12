@@ -7,9 +7,14 @@ export async function runKillcamBrowserFixture({ preview = false } = {}) {
   const { serializeBlocks } = await import('/shared/world/serialize.js');
   const { DEFAULT_DIMENSIONS } = await import('/shared/world/dimensions.js');
   const { STONE, PLANK } = await import('/shared/world/blocks.js');
+  const { WEAPON_IDS } = await import('/shared/combatmath.js');
+  const { quarryProfile } = await import('/shared/quarry-rules.js');
+  const quarrySlot = WEAPON_IDS.indexOf('quarry');
   const { sx, sy, sz } = DEFAULT_DIMENSIONS;
   const index = (x, y, z) => (y * sz + z) * sx + x;
   const raw = new Uint8Array(sx * sy * sz);
+  const source = { i: index(14, 2, 18), x: 14, y: 2, z: 18, v: 0 };
+  raw[source.i] = PLANK;
   for (let z = 8; z < 30; z++) for (let x = 8; x < 24; x++) raw[index(x, 0, z)] = STONE;
   const wall = [];
   for (let y = 1; y <= 3; y++) for (let x = 14; x <= 16; x++) {
@@ -28,7 +33,7 @@ export async function runKillcamBrowserFixture({ preview = false } = {}) {
   await new Promise((resolve, reject) => { style.onload = resolve; style.onerror = reject; });
   let time = 0;
   const sounds = [];
-  const audio = Object.fromEntries(['setListener', 'fire', 'hitmark', 'killConfirm', 'explosion', 'mine', 'impact', 'stitch']
+  const audio = Object.fromEntries(['setListener', 'fire', 'hitmark', 'killConfirm', 'explosion', 'mine', 'impact', 'quarryGrab', 'quarryImpact']
     .map(kind => [kind, (...args) => sounds.push({ kind, args })]));
   const killcam = new Killcam({ scene: view.scene, getBlock: live.getBlock.bind(live),
     worldview: view, mapBytes: bytes, audio, now: () => time });
@@ -40,18 +45,24 @@ export async function runKillcamBrowserFixture({ preview = false } = {}) {
     dmg: 20, w: 'rifle', dir: [0, 0, -1] };
   for (let serverNow = 0; serverNow <= 3000; serverNow += 50) {
     const blockDamage = serverNow === 1000 ? [{ x: 15, y: 2, z: 15, v: PLANK, progress: .6 }] : [];
-    const blocks = serverNow === 1500 ? wall : [];
+    const blocks = serverNow === 1500 ? wall : serverNow === 500 ? [source] : [];
     const events = serverNow === 1000 ? [{ kind: 'blockDamage', ...blockDamage[0], previousProgress: 0 }]
       : serverNow === 1500 ? wall.map(row => ({ kind: 'block', ...row, from: PLANK }))
       : serverNow === 1750 ? [{ ...impact }]
       : serverNow === 2300 ? [{ ...impact, hs: true }]
       : serverNow === 3000 ? [{ ...impact, hs: true, lethal: true }, death] : [];
-    if (serverNow === 250) events.push({ kind: 'stitch', id: 'weaver', phase: 'pin',
-      a: [13, 1.06, 18], n: [0, 1, 0], ms: 6000 });
-    if (serverNow === 1100) events.push({ kind: 'stitch', id: 'weaver', phase: 'sew',
-      a: [13, 1.06, 18], b: [18, 1.06, 18], ms: 800, radius: 0.9 });
+    const operator = serverNow > 1500 ? killer : { ...killer, weapon: quarrySlot,
+      quarryBlock: serverNow >= 500 && serverNow < 1350 ? PLANK : 0,
+      charge: serverNow < 1350 ? Math.min(1, serverNow / 400) : 0, mag: { [quarrySlot]: serverNow < 1350 ? 6 : 5 } };
+    const shot = { id: killer.id, block: PLANK, o: [15.5, 2.5, 22] };
+    if (serverNow === 500) events.push({ kind: 'block', ...source, from: PLANK, quarry: true },
+      { kind: 'quarryGrab', ...shot, o: [14.5, 2.5, 18.5] });
+    if (serverNow === 1350) events.push({ kind: 'shoot', ...shot, w: 'quarry', charge: 1 },
+      { kind: 'projectileLaunch', ...shot, type: 'quarry', pid: 'q1', v: [0, 0, -quarryProfile(PLANK).speed] });
+    if (serverNow === 1500) events.push({ kind: 'projectileExplode', id: killer.id, type: 'quarry',
+      pid: 'q1', block: PLANK, x: 15.5, y: 2.3, z: 16, n: [0, 0, 1] });
     const snapshot = { serverNow, blocks, blockDamage, events,
-      players: [killer, { ...victim, state: serverNow === 3000 ? 'dead' : 'alive', hp: serverNow === 3000 ? 0 : 100 }] };
+      players: [operator, { ...victim, state: serverNow === 3000 ? 'dead' : 'alive', hp: serverNow === 3000 ? 0 : 100 }] };
     live.record(snapshot);
     killcam.history.record(snapshot);
     view.applyDeltas([...blocks, ...blockDamage]);
@@ -60,9 +71,9 @@ export async function runKillcamBrowserFixture({ preview = false } = {}) {
   const check = (condition, message) => { if (!condition) throw new Error(message); };
   const geometrySignature = () => [...view.chunkStore.chunks.values()]
     .flatMap(chunk => chunk.meshes.map(mesh => mesh.geometry.attributes.position.count)).join(',');
-  const render = elapsed => {
+  const render = (elapsed, dt = .016) => {
     time = killcam.started + elapsed;
-    killcam.update(.016, innerWidth / innerHeight, 75);
+    killcam.update(dt, innerWidth / innerHeight, 75);
     renderer.render(view.scene, killcam.camera);
     renderer.getContext().finish();
     const marker = killcam.hitmarker;
@@ -76,7 +87,10 @@ export async function runKillcamBrowserFixture({ preview = false } = {}) {
   check(killcam.start(death, 'fun'), 'Replay starts');
   const before = render(500);
   check(before.wall === PLANK && before.damage === 0, 'Wall rewinds before destruction');
-  check(killcam.stitchFx?.pinRemainingMs('weaver') === 5750, 'Recorded pin is already 250 ms old');
+  const quarry = killcam.projectiles.quarry;
+  check(quarry.pulls[0]?.block === PLANK && quarry.cores.visible && killcam.getBlock(14, 2, 18) === 0,
+    'Recorded extraction pulls the removed material');
+  check(!sounds.some(s => s.kind === 'impact'), 'No ordinary break sound on extraction');
   check(live.getBlock(15, 2, 15) === 0, 'Live wall remains destroyed');
 
   // Mutate another chunk-border block while replay is active. Its terrain and
@@ -86,14 +100,17 @@ export async function runKillcamBrowserFixture({ preview = false } = {}) {
     players: [killer, { ...victim, state: 'dead', hp: 0 }] };
   live.record(futureTick); killcam.history.record(futureTick);
   view.applyDeltas([future]);
-  const damaged = render(1000);
+  const damaged = render(1000, .25);
+  check(!quarry.pulls.length && !quarry.cores.visible && killcam.rig._quarry?.parts.core.visible,
+    'The seated block replaces the world-space pull on a slow frame');
   check(damaged.wall === PLANK && damaged.damage === .6, 'Recorded erosion appears at its frame');
   check(damaged.geometry !== before.geometry, 'Erosion rebuilds visible geometry');
   const particlesAfterChip = killcam.impacts.particlesSpawned;
+  render(1350);
+  check(quarry.cores.count === 1 && quarry.wake.visible && !killcam.rig._quarry.parts.core.visible,
+    'Recorded release leaves one flying block');
   const broken = render(1500);
-  const seamHead = killcam.stitchFx.seams.get('weaver').meshes[1];
-  check(Math.abs(seamHead.position.x - 15.5) < 0.001, 'Stitch is halfway across the recorded span');
-  check(killcam.stitchFx.pins.size === 0, 'The recorded stitch consumed its starting pin');
+  check(!quarry.cores.visible && quarry.ripples.length === 1, 'Recorded contact ends the flight');
   check(broken.wall === 0 && broken.geometry !== damaged.geometry, 'Recorded destruction removes wall geometry');
   check(killcam.getBlock(16, 2, 15) === 0, 'Live replacement cannot leak into replay collision');
   check(killcam.impacts.particlesSpawned > particlesAfterChip, 'Destruction emits recorded debris');
@@ -101,8 +118,10 @@ export async function runKillcamBrowserFixture({ preview = false } = {}) {
   const body = render(1750); check(body.mark === 'body' && body.visible === 'visible' && body.opacity === '1',
     'Body hit is visible over hidden live HUD');
   check(render(1960).mark === '', 'Body marker expires');
-  check(sounds.filter(sound => sound.kind === 'stitch').map(sound => sound.args[0]).join() === 'pin,sew,hem',
-    'Pin, sweep and arrival sound once in replay order');
+  const cues = sounds.filter(s => ['quarryGrab', 'fire', 'quarryImpact', 'explosion'].includes(s.kind));
+  check(cues.map(s => s.kind).join() === 'quarryGrab,fire,quarryImpact'
+    && cues[0].args[0] === PLANK && cues[1].args[1].block === PLANK && cues[2].args[1].join() === '15.5,2.3,16',
+    'Extraction, release and contact sound once with recorded material and position');
   const head = render(2300); check(head.mark === 'head' && head.opacity === '1', 'Head hit uses head marker');
   const lethal = render(3000); check(lethal.mark === 'killHead' && lethal.opacity === '1', 'Lethal headshot uses kill confirmation');
   const confirmations = sounds.filter(sound => ['hitmark', 'killConfirm'].includes(sound.kind));
@@ -121,13 +140,18 @@ export async function runKillcamBrowserFixture({ preview = false } = {}) {
   check(geometrySignature() === restoredGeometry, 'Restored geometry matches a fresh live terrain build');
   check(killcam.hitmarker.dataset.kind === '', 'Skip clears marker');
 
-  // A new clip survives an ordinary timeout; disposal removes every replay resource.
-  check(killcam.start(death, 'fun'), 'Second replay starts');
-  time = killcam.started + (killcam.clip.end - killcam.clip.start) + 300;
+  // A delayed replay begins after the extraction, with the piece already
+  // seated. Do not replay the skipped sound or the pull across the screen.
+  check(killcam.start(death, 'fun', { delayMs: 1200 }), 'Second replay starts');
+  time += 1200;
+  killcam.update(.016, 1, 75);
+  check(killcam.rig._quarry?.parts.core.visible && !killcam.projectiles.quarry?.pulls.length,
+    'A clipped hold is visible on the first frame');
+  check(sounds.filter(s => s.kind === 'quarryGrab').length === 1, 'Skipped extraction stays silent');
+  time = killcam.started + (killcam.clip.end - killcam.replayStart) + 300;
   killcam.update(.016, 1, 75);
   check(!killcam.active && view.replayTerrain === null, 'Completion restores live world');
   // A recorded sniper uses the canonical scope, recorded zoom and a hidden viewmodel.
-  const {WEAPON_IDS} = await import('/shared/combatmath.js');
   killcam.history.clear();
   const scoped = {...killer, weapon:WEAPON_IDS.indexOf('sniper'),ads:true,adsT:1,scopeZoom:2.5};
   for(let now=4000;now<=4500;now+=50) killcam.history.record({serverNow:now,players:[scoped,victim],events:[]});

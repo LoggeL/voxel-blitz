@@ -1,6 +1,7 @@
 import { worldDimensions } from '../../shared/world/dimensions.js';
 import { isTitanfall } from '../../shared/modes.js';
 import { computeConeDeg, damageBlock, destroyBlockDirect } from './combat.js';
+import { canChipCell } from './damage-surfaces.js';
 
 /**
  * Room-scoped ports into the engine. Callbacks are allocated once, including
@@ -32,7 +33,6 @@ export function createSimulationContexts(engine) {
     get blockHp() { return engine.blockHp; },
     get blockMining() { return engine.blockMining; },
     get flames() { return engine.flames; },
-    get selvedge() { return engine.selvedge; },
     get flyingRounds() { return engine.flyingRounds; },
     get mapMeta() { return engine.mapMeta; },
     solidAt: engine.solidAt,
@@ -48,6 +48,8 @@ export function createSimulationContexts(engine) {
     get blockGlass() { return engine.blockGlass; },
     /** True on maps whose damage removes sub-voxels. */
     get fineDamage() { return engine.world?.fineDamage === true; },
+    get preserveCellBalance() { return engine.world?.meta?.voxelShapes?.preserveCellBalance === true; },
+    canChipCell: (x, y, z, type) => canChipCell(engine, x, y, z, type),
     inMap: (x, z) => {
       const { sx, sz } = worldDimensions(engine.world);
       return x >= 0 && z >= 0 && x < sx && z < sz;
@@ -85,7 +87,7 @@ export function createSimulationContexts(engine) {
       engine.projectiles.chaosBlast(player, origin, type, radius, damage, knockback, projectiles, weaponKey)
     ),
     launchRocket: (player, dir, source) => engine.projectiles.launchRocket(player, projectiles, dir, source),
-    launchSeed: (player, dir) => engine.projectiles.launchSeed(player, projectiles, dir),
+    launchQuarry: (player, dir, block) => engine.projectiles.launchQuarry(player, projectiles, dir, block),
     launchStinger: (player, dir, targetId) => engine.projectiles.launchStinger(player, projectiles, dir, targetId),
     stingerTarget: (player) => engine.vehicles?.locks?.lockedTarget?.(player, 'stinger') ?? null,
     launchBolt: (player, dir, charge, source) => engine.projectiles.launchBolt(player, projectiles, dir, charge, false, source),
@@ -117,6 +119,8 @@ export function createSimulationContexts(engine) {
     pushShapeDelta: combat.pushShapeDelta,
     get blockGlass() { return engine.blockGlass; },
     get fineDamage() { return engine.world?.fineDamage === true; },
+    get preserveCellBalance() { return combat.preserveCellBalance; },
+    canChipCell: combat.canChipCell,
     get blockHp() { return engine.blockHp; },
     attributeBlocks: combat.attributeBlocks,
     canAffectWorld: combat.canBurn,

@@ -20,7 +20,12 @@ import {
   STRUCTURE_RUBBLE as RUBBLE, STRUCTURE_LOAD as LOAD, COLLAPSE_WEAPON,
 } from '../../shared/structure.js';
 import { vehicleDef } from '../../shared/vehicle-defs.js';
+import {
+  footprintsOverlap, hullBoxesOverlap, hullFootprint, rectangleFootprint, vehicleHullParts, voxelHullBox,
+} from '../../shared/vehicle-collision.js';
 import { SupportField, SupportQueue, PIN, SUPPORT_MAX as MAX, LINKED, pack } from './structure-field.js';
+import { fracturePanels, releaseEnd, releaseOrder, rigidGroups } from './structure-fracture.js';
+import { MAX_CHIPPED_CELLS } from './damage-surfaces.js';
 import { evCollapse, evCollapseLand, evCreak, evCrumble, evHit } from '../protocol/events.js';
 import { damageBlock } from './combat.js';
 
@@ -178,9 +183,12 @@ export class StructureSystem {
     this.cuts = [];
     // Removed cells ([key, type before, tag] triples) whose layer the next load check weighs.
     this.loadCuts = [];
+    // Conservative upper bound on earlier template losses per layer. A
+    // world already edited at bind/reset has no complete removal history.
+    this.removedByLayer = this.world?.dimensions && this.world.matchesTemplate?.() ? new Uint32Array(this.world.dimensions.sy) : null;
     // Clusters found unsupported but not yet announced (per-tick creak cap).
     this.creakQueue = [];
-    this.doomed = new Set();
+    this.doomed = new Map(); // packed key -> id of the creak that owns the cell
     this.chunks = [];
   }
 
@@ -247,6 +255,9 @@ export class StructureSystem {
     if (kindBefore !== 0) {
       let old = MAX;
       if (kindBefore === 2) {
+        // Include rubble, repairs and repeated cuts. Counting too many
+        // holes only makes the cross-section search go a little farther.
+        if (this.removedByLayer && kindAfter !== 2) this.removedByLayer[y]++;
         const stored = field.read(x, y, z);
         old = stored === PIN ? MAX : stored;
         field.write(x, y, z, 0);
@@ -571,14 +582,18 @@ export class StructureSystem {
    * block reach the weighing share too.
    */
   crossSection(y, first, cuts, planed) {
-    const field = this.field, world = this.world, limit = this.loadRules.planeCells;
+    const field = this.field, world = this.world, { planeCells: limit, minCutShare } = this.loadRules;
     const template = typeof world.templateBlock === 'function' && world.templateBlocks ? world : null;
+    const maxCut = cuts.size + (template ? this.removedByLayer?.[y] ?? Infinity : 0);
     const queue = [first], seen = new Set(queue), out = { cut: 0, solid: 0, cuts: [] };
     for (let i = 0; i < queue.length; i++) {
       const column = queue[i], x = column & 1023, z = column >> 10;
       if (cuts.has(column)) { out.cut++; out.cuts.push(column); planed.add(column); }
       else if (field.kindAt(x, y, z) === 2) out.solid++;
       else out.cut++;
+      // Once every new cut is accounted for, stop if even every possible
+      // old hole in this layer together could not reach the weighing share.
+      if (out.cuts.length === cuts.size && maxCut < minCutShare * (maxCut + out.solid)) break;
       if (seen.size >= limit) continue;
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
         const nx = x + dx, nz = z + dz, next = (nz << 10) | nx;
@@ -719,7 +734,6 @@ export class StructureSystem {
     this.stats.raiseUnits += this.field.propagate(this.raise);
   }
 
-  /** An unsupported cluster: its cells are doomed now; it creaks (and falls creakMs later) once announced. */
   /**
    * An unsupported cluster: its cells are doomed now; it creaks (and falls
    * creakMs later) once announced. An overloaded structure (checkLoads)
@@ -728,7 +742,7 @@ export class StructureSystem {
    */
   doom(keys, cause, origin, { crush = null, topple = null, chunkCap = null, fall = null } = {}) {
     const id = 'k' + (++this.doomSerial);
-    for (const key of keys) this.doomed.add(key);
+    for (const key of keys) this.doomed.set(key, id);
     this.creakQueue.push({ id, keys, cause, origin, crush, topple, chunkCap, fall });
     return id;
   }
@@ -764,7 +778,7 @@ export class StructureSystem {
       if (events > 0 && (events >= rules.maxCreaksPerTick || cells + listed > rules.maxCreakCellsPerTick)) break;
       this.creakQueue.shift();
       // Cells destroyed while queued are gone already.
-      const keys = next.keys.filter(key => this.doomed.has(key));
+      const keys = releaseOrder(next, this.doomed, rules.maxRemovalsPerTick);
       if (!keys.length) continue;
       events++;
       cells += listed;
@@ -780,13 +794,16 @@ export class StructureSystem {
     const now = this.engine.now, field = this.field;
     let budget = this.rules.maxRemovalsPerTick;
     while (this.dooms.length && budget > 0 && this.dooms[0].fallAt <= now) {
-      const doom = this.dooms[0], slice = doom.keys.slice(doom.next, doom.next + budget);
-      doom.next += slice.length;
+      const doom = this.dooms[0], end = releaseEnd(doom, budget, this.rules.maxRemovalsPerTick);
+      if (end === doom.next) break;
+      const slice = doom.keys.slice(doom.next, end);
+      doom.next = end;
       if (doom.next >= doom.keys.length) this.dooms.shift();
       budget -= slice.length;
       const cells = [];
       for (const key of slice) {
-        if (!this.doomed.delete(key)) continue;
+        if (this.doomed.get(key) !== doom.id) continue;
+        this.doomed.delete(key);
         const x = key & 1023, z = (key >> 10) & 1023, y = key >> 20, t = this.world.getBlock(x, y, z) & 255;
         // A block that regained support (a pillar placed in time) stays; an overloaded structure falls anyway.
         if (field.kindOf(t, x, y, z) === 2 && (doom.crush || field.read(x, y, z) === 0)) cells.push({ x, y, z, t });
@@ -810,23 +827,19 @@ export class StructureSystem {
     // Bearing blocks crushed under an overloaded structure crumble where they stood.
     const crumble = doom.crush ? cells.filter(c => doom.crush.has(pack(c.x, c.y, c.z))) : [];
     if (crumble.length) cells = cells.filter(c => !doom.crush.has(pack(c.x, c.y, c.z)));
-    let groups = cells.length ? [cells] : [];
-    if (cells.length > this.rules.maxChunkCells) {
-      const byCell = new Map();
-      for (const c of cells) {
-        const key = ((c.y >> 3) << 20) | ((c.z >> 3) << 10) | (c.x >> 3);
-        let group = byCell.get(key);
-        if (!group) byCell.set(key, group = []);
-        group.push(c);
-      }
-      groups = [...byCell.values()].sort((a, b) => b.length - a.length);
-    }
     // The chunk cap holds per cluster, across the ticks a big cluster is released over.
-    const room = Math.max(0, Math.min((doom.chunkCap ?? this.rules.maxChunksPerCluster) - (doom.spawned ?? 0), this.rules.maxActiveChunks - this.chunks.length));
-    groups.forEach((group, i) => {
-      if (i < room && this.spawnChunk(doom, group)) doom.spawned = (doom.spawned ?? 0) + 1;
-      else crumble.push(...group);
-    });
+    const limit = doom.chunkCap ?? this.rules.maxChunksPerCluster;
+    if ((doom.spawned ?? 0) >= limit || this.chunks.length >= this.rules.maxActiveChunks) {
+      crumble.push(...cells);
+    } else {
+      const groups = doom.crush ? rigidGroups(cells, this.rules.maxChunkCells)
+        : fracturePanels(cells, this.rules, (x, y, z) => this.gapBelow(x, y, z));
+      for (const group of groups) {
+        const room = (doom.spawned ?? 0) < limit && this.chunks.length < this.rules.maxActiveChunks;
+        if (room && group[0].gap !== 0 && this.spawnChunk(doom, group)) doom.spawned = (doom.spawned ?? 0) + 1;
+        else crumble.push(...group);
+      }
+    }
     if (crumble.length) {
       const { o, b, n } = this.encode(crumble);
       engine.tickEvents.push(evCrumble(doom.id, engine.now, o, b, n));
@@ -852,12 +865,8 @@ export class StructureSystem {
     const own = new Set(cells.map(c => pack(c.x, c.y, c.z)));
     const bottoms = cells.filter(c => c.y === 0 || !own.has(pack(c.x, c.y - 1, c.z)));
     const g = this.rules.gravity;
-    const dropOver = (columns) => {
-      let drop = Infinity;
-      for (const c of bottoms) for (const [dx, dz] of columns) drop = Math.min(drop, this.gapBelow(c.x + dx, c.y, c.z + dz));
-      return drop;
-    };
-    let drop = dropOver([[0, 0]]);
+    let drop = Infinity;
+    for (const c of bottoms) drop = Math.min(drop, c.gap ?? this.gapBelow(c.x, c.y, c.z));
     if ((vx || vz) && drop > 0) {
       const time = Math.sqrt(2 * drop / g);
       // Long falls drift at most 0.95 blocks, so only the adjacent columns are swept.
@@ -865,21 +874,20 @@ export class StructureSystem {
       if (reach > 0.95) { vx *= 0.95 / reach; vz *= 0.95 / reach; }
       const hx = vx * time, hz = vz * time;
       const sx = Math.abs(hx) > 1e-6 ? Math.sign(hx) : 0, sz = Math.abs(hz) > 1e-6 ? Math.sign(hz) : 0;
-      const columns = [[0, 0]];
+      const columns = [];
       if (sx) columns.push([sx, 0]);
       if (sz) columns.push([0, sz]);
       if (sx && sz) columns.push([sx, sz]);
-      const drift = dropOver(columns);
-      let clear = drift > 0;
-      // Every cell's swept neighbour columns must be open over the fall.
+      // Neighbouring lips obstruct the drift, not the vertical fall. A tiny
+      // lateral motion must not arrest the panel in the air beside a ledge.
+      let clear = true;
       for (let i = 0; clear && i < cells.length; i++) {
         const c = cells[i];
         for (const [dx, dz] of columns) {
-          if (!dx && !dz) continue;
-          for (let y = c.y - drift; clear && y <= c.y; y++) if (this.solidAt(c.x + dx, y, c.z + dz)) clear = false;
+          for (let y = c.y - drop; clear && y <= c.y; y++) if (this.solidAt(c.x + dx, y, c.z + dz)) clear = false;
         }
       }
-      if (clear) return { drop: drift, ms: Math.sqrt(2 * drift / g) * 1000, vx, vz };
+      if (clear) return { drop, ms: time * 1000, vx, vz };
       vx = 0; vz = 0;
     }
     if (!(drop > 0) || !Number.isFinite(drop)) return null;
@@ -949,10 +957,13 @@ export class StructureSystem {
     if (thrown) rate = -(Math.PI / 2) / Math.max(0.05, land.ms / 1000) * (0.9 + 0.2 * random());
     const axis = heading + Math.PI / 2, spin = [Math.cos(axis) * rate, 0, Math.sin(axis) * rate];
     const id = 'c' + serial, at = engine.now, velocity = [land.vx, 0, land.vz];
+    // A natural collapse can shear beneath a single player. Partitioning
+    // the same mass for collision must not award multiple hits on that body.
+    const hit = doom.crush ? new Set() : (doom.hit ??= new Set());
     const chunk = {
       id, doom: doom.id, at, landAt: at + land.ms, landMs: land.ms, cells, o: [minX, minY, minZ],
       size: [maxX - minX + 1, maxY - minY + 1, maxZ - minZ + 1], pivot, v: velocity, drop: land.drop,
-      mass, cause: doom.cause, seed, hit: new Set(), prevMs: 0,
+      mass, cause: doom.cause, seed, hit, prevMs: 0,
     };
     this.chunks.push(chunk);
     const { o, b, n } = this.encode(cells);
@@ -991,11 +1002,21 @@ export class StructureSystem {
     const [ox, oy, oz] = chunk.o, [sx, sy, sz] = chunk.size;
     const ax0 = ox + lowX, ay0 = oy + lowY, az0 = oz + lowZ, ax1 = ox + sx + highX, ay1 = oy + sy + highY, az1 = oz + sz + highZ;
     const speed = Math.hypot(chunk.v[0], this.rules.gravity * t, chunk.v[2]);
-    const sweptHits = (bx0, by0, bz0, bx1, by1, bz1) => {
+    const sweptHits = (bx0, by0, bz0, bx1, by1, bz1, part = null) => {
       if (!overlaps(ax0, ay0, az0, ax1, ay1, az1, bx0, by0, bz0, bx1, by1, bz1)) return null;
       for (const c of chunk.cells) {
-        if (overlaps(c.x + lowX, c.y + lowY, c.z + lowZ, c.x + 1 + highX, c.y + 1 + highY, c.z + 1 + highZ,
-          bx0, by0, bz0, bx1, by1, bz1)) return c;
+        if (!overlaps(c.x + lowX, c.y + lowY, c.z + lowZ, c.x + 1 + highX, c.y + 1 + highY, c.z + 1 + highZ,
+          bx0, by0, bz0, bx1, by1, bz1)) continue;
+        if (part) {
+          // A rotated hull leaves empty corners inside its bounds. Test
+          // the full swept cell against the actual oriented part.
+          const box = voxelHullBox(c.x + (lowX + highX) / 2, c.y + (lowY + highY) / 2, c.z + (lowZ + highZ) / 2);
+          box.half[0] += (highX - lowX) / 2;
+          box.half[1] += (highY - lowY) / 2;
+          box.half[2] += (highZ - lowZ) / 2;
+          if (!hullBoxesOverlap(part, box)) continue;
+        }
+        return c;
       }
       return null;
     };
@@ -1014,9 +1035,18 @@ export class StructureSystem {
     }
     for (const vehicle of engine.vehicles?.vehicles?.values?.() ?? []) {
       if (!(vehicle.hp > 0) || chunk.hit.has(vehicle)) continue;
-      const def = vehicleDef(vehicle);
-      const reach = Math.max(def?.collider?.halfWidth ?? 1.5, def?.collider?.halfLength ?? 1.5), height = def?.height ?? 2;
-      const cell = sweptHits(vehicle.x - reach, vehicle.y, vehicle.z - reach, vehicle.x + reach, vehicle.y + height, vehicle.z + reach);
+      const def = vehicleDef(vehicle), height = def?.height ?? 2;
+      let cell;
+      if (def) {
+        const pose = vehicle.type ? vehicle : { ...vehicle, type: def.type };
+        for (const part of vehicleHullParts(pose, pose.x, pose.y, pose.z, pose.yaw ?? 0)) {
+          const h = part.hull;
+          cell = sweptHits(h.minX, part.minY, h.minZ, h.maxX, part.maxY, h.maxZ, part);
+          if (cell) break;
+        }
+      } else {
+        cell = sweptHits(vehicle.x - 1.5, vehicle.y, vehicle.z - 1.5, vehicle.x + 1.5, vehicle.y + height, vehicle.z + 1.5);
+      }
       if (!cell) continue;
       chunk.hit.add(vehicle);
       const damage = Math.max(impact, crush) * rules.vehicleScale;
@@ -1062,9 +1092,16 @@ export class StructureSystem {
       const half = BODY_HALF * (p.bodyScale || 1) + pad, height = 1.9 * (p.bodyScale || 1) + pad;
       if (overlaps(x, y, z, x + 1, y + 1, z + 1, p.x - half, p.y - pad, p.z - half, p.x + half, p.y + height, p.z + half)) return true;
     }
+    let paddedCell;
     for (const v of engine.vehicles?.vehicles?.values?.() ?? []) {
-      const def = vehicleDef(v), reach = Math.max(def?.collider?.halfWidth ?? 1.5, def?.collider?.halfLength ?? 1.5) + pad;
-      if (overlaps(x, y, z, x + 1, y + 1, z + 1, v.x - reach, v.y - pad, v.z - reach, v.x + reach, v.y + (def?.height ?? 2) + pad, v.z + reach)) return true;
+      const def = vehicleDef(v);
+      // Cull distant vehicles before checking the same rotated footprint
+      // used by clearHull. A diagonal corner can extend past both half-spans.
+      const reach = (def ? def.collider.halfWidth + def.collider.halfLength : 1.5) + pad;
+      if (!overlaps(x, y, z, x + 1, y + 1, z + 1, v.x - reach, v.y - pad, v.z - reach, v.x + reach, v.y + (def?.height ?? 2) + pad, v.z + reach)) continue;
+      if (!def) return true;
+      paddedCell ??= rectangleFootprint(x + 0.5, z + 0.5, 0.5 + pad, 0.5 + pad);
+      if (footprintsOverlap(hullFootprint(def.type, v.x, v.z, v.yaw ?? 0), paddedCell)) return true;
     }
     for (const o of engine.objectives?.values?.() ?? []) {
       if (Math.floor(o.x) === x && Math.floor(o.z) === z && Math.abs(Math.floor(o.y) - y) <= 1) return true;
@@ -1096,15 +1133,17 @@ export class StructureSystem {
     let rubble = 0;
     for (const c of bottoms) {
       if (rubble >= rules.rubble.max) break;
+      if (world.fineDamage && world.shapeCount >= MAX_CHIPPED_CELLS) break;
       if (!RUBBLE[c.t] || random() >= rules.rubble.fraction) continue;
       const x = c.x + sx, z = c.z + sz;
       let y = c.y + sy;
       if (!this.field.inside(x, y, z) || y <= 0 || this.solidAt(x, y, z)) continue;
       for (let s = 0; s < rules.rubble.settle && y > 1 && !this.solidAt(x, y - 1, z); s++) y--;
-      if (!this.solidAt(x, y - 1, z) || this.occupied(x, y, z)) continue;
+      // Passable map cells (water, portals, ghost geometry) are not empty
+      // building space. Debris also needs an actual supporting surface.
+      if (world.getBlock(x, y, z) !== AIR || !this.solidAt(x, y - 1, z) || this.occupied(x, y, z)) continue;
+      if (!carriesRubble(world.shapeAt?.(x, y - 1, z))) continue;
       if (world.fineDamage) {
-        // Detail maps leave a low pile, and none that would hang over an open detail cell.
-        if (!carriesRubble(world.shapeAt(x, y - 1, z))) continue;
         world.setShape(x, y, z, rubbleShape(c.t, hash(chunk.seed, x, y, z)));
         engine.pushShapeDelta(x, y, z);
       } else {

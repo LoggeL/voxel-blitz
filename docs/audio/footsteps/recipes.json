@@ -8,10 +8,18 @@
     "sand": 0.09,
     "cloth": 0.07
   },
+  "mix_columns": ["source", "relative_rms", "delay_ms", "playback_rate", "lowpass_hz"],
   "surfaces": {
     "stone": [
       {
         "source": "step-stone-3",
+        "mix": [
+          ["step-stone-9", 1, 0, 1.02, 1200],
+          ["step-stone-3", 0.5, 0, 0.91, 4800],
+          ["step-stone-4", 0.21, 6, 0.83, 4800],
+          ["step-cloth-1", 0.43, 44, 1.1, 820],
+          ["step-grass-3", 0.115, 22, 0.95, 3400]
+        ],
         "trim_seconds": [
           0.022,
           0.26
@@ -22,6 +30,13 @@
       },
       {
         "source": "step-stone-4",
+        "mix": [
+          ["step-cloth-3", 1, 0, 1.08, 1000],
+          ["step-stone-4", 0.42, 0, 0.78, 4100],
+          ["step-stone-3", 0.38, 7, 1.05, 4200],
+          ["step-stone-9", 0.48, 38, 0.97, 950],
+          ["step-sand-4", 0.115, 34, 0.97, 3400]
+        ],
         "trim_seconds": [
           0.047,
           0.137
@@ -30,6 +45,13 @@
       },
       {
         "source": "step-stone-9",
+        "mix": [
+          ["step-stone-9", 1, 0, 0.93, 1000],
+          ["step-stone-4", 0.3, 1, 0.92, 4700],
+          ["step-stone-3", 0.42, 10, 0.87, 4000],
+          ["step-cloth-6", 0.4, 32, 1, 1450],
+          ["step-sand-6", 0.115, 41, 0.97, 3400]
+        ],
         "trim_seconds": [
           0,
           0.25
@@ -40,6 +62,13 @@
     "wood": [
       {
         "source": "step-wood-1",
+        "mix": [
+          ["step-wood-1", 0.789, 0, 0.82, 1400],
+          ["step-stone-9", 1, 1, 0.89, 950],
+          ["step-wood-2", 0.52, 36, 1.07, 1400],
+          ["step-stone-3", 0.218, 22, 0.86, 2500],
+          ["step-grass-3", 0.1, 22, 0.95, 3400]
+        ],
         "trim_seconds": [
           0.022,
           0.23
@@ -48,6 +77,13 @@
       },
       {
         "source": "step-wood-2",
+        "mix": [
+          ["step-wood-2", 1, 0, 1, 1600],
+          ["step-wood-1", 0.673, 2, 0.92, 1500],
+          ["step-cloth-3", 0.55, 36, 0.87, 1100],
+          ["step-stone-3", 0.19, 10, 0.97, 2400],
+          ["step-sand-4", 0.1, 34, 0.97, 3400]
+        ],
         "trim_seconds": [
           0,
           0.2
@@ -56,6 +92,13 @@
       },
       {
         "source": "step-wood-3",
+        "mix": [
+          ["step-wood-3", 1, 0, 0.97, 1800],
+          ["step-wood-1", 0.603, 4, 0.78, 1400],
+          ["step-cloth-1", 0.52, 42, 1.02, 1000],
+          ["step-stone-3", 0.231, 4, 0.91, 2200],
+          ["step-sand-6", 0.1, 41, 0.97, 3400]
+        ],
         "trim_seconds": [
           0.024,
           0.2
@@ -66,6 +109,14 @@
     "metal": [
       {
         "source": "step-metal-3",
+        "mix": [
+          ["step-metal-3", 0.79, 0, 0.87, 5000],
+          ["step-stone-9", 0.95, 1, 1.05, 1100],
+          ["step-metal-4", 0.47, 6, 0.86, 6900],
+          ["step-metal-6", 0.252, 53, 0.81, 5600],
+          ["step-grass-3", 0.115, 22, 0.95, 3400],
+          ["step-cloth-1", 0.4, 40, 1.08, 1250]
+        ],
         "trim_seconds": [
           0.013,
           0.25
@@ -74,6 +125,14 @@
       },
       {
         "source": "step-metal-4",
+        "mix": [
+          ["step-metal-4", 0.45, 0, 0.91, 6700],
+          ["step-cloth-3", 0.98, 0, 1.05, 1100],
+          ["step-metal-3", 0.92, 4, 0.91, 5300],
+          ["step-metal-6", 0.2, 39, 0.91, 6100],
+          ["step-sand-4", 0.115, 34, 0.97, 3400],
+          ["step-cloth-1", 0.4, 40, 1.08, 1250]
+        ],
         "trim_seconds": [
           0.37,
           0.515
@@ -82,6 +141,14 @@
       },
       {
         "source": "step-metal-6",
+        "mix": [
+          ["step-metal-6", 0.47, 1, 0.84, 6950],
+          ["step-stone-9", 0.85, 0, 1.06, 1100],
+          ["step-metal-3", 0.8, 2, 0.78, 5200],
+          ["step-metal-4", 0.23, 38, 0.89, 5700],
+          ["step-sand-6", 0.115, 41, 0.97, 3400],
+          ["step-cloth-1", 0.4, 40, 1.08, 1250]
+        ],
         "trim_seconds": [
           0.036,
           0.126
@@ -92,6 +159,13 @@
     "grass": [
       {
         "source": "step-grass-1",
+        "mix": [
+          ["step-grass-1", 0.207, 4, 0.79, 2450],
+          ["step-cloth-3", 1, 1, 0.94, 1200],
+          ["step-grass-2", 0.324, 8, 0.89, 4100],
+          ["step-grass-3", 0.266, 25, 0.82, 4600],
+          ["step-cloth-1", 0.53, 43, 0.93, 1000]
+        ],
         "trim_seconds": [
           0,
           0.27
@@ -100,6 +174,12 @@
       },
       {
         "source": "step-grass-2",
+        "mix": [
+          ["step-grass-2", 0.407, 0, 0.84, 3800],
+          ["step-stone-9", 0.94, 1, 0.92, 1250],
+          ["step-grass-3", 0.232, 24, 0.85, 4600],
+          ["step-cloth-3", 0.43, 38, 0.9, 1350]
+        ],
         "trim_seconds": [
           0,
           0.215
@@ -108,6 +188,12 @@
       },
       {
         "source": "step-grass-3",
+        "mix": [
+          ["step-grass-3", 0.315, 0, 0.76, 4600],
+          ["step-cloth-1", 0.94, 0, 0.92, 1300],
+          ["step-grass-2", 0.349, 26, 0.76, 4100],
+          ["step-stone-9", 0.56, 44, 0.93, 1300]
+        ],
         "trim_seconds": [
           0.015,
           0.235
@@ -118,6 +204,13 @@
     "gravel": [
       {
         "source": "step-gravel-1",
+        "mix": [
+          ["step-gravel-1", 0.59, 1, 0.84, 4600],
+          ["step-stone-9", 0.95, 0, 0.97, 1150],
+          ["step-gravel-2", 0.44, 37, 0.83, 6500],
+          ["step-grass-3", 0.397, 22, 1.01, 8000],
+          ["step-gravel-3", 0.2, 100, 0.98, 6100]
+        ],
         "trim_seconds": [
           0,
           0.24
@@ -126,6 +219,13 @@
       },
       {
         "source": "step-gravel-2",
+        "mix": [
+          ["step-gravel-2", 0.55, 0, 0.88, 5900],
+          ["step-cloth-3", 1, 0, 0.98, 1180],
+          ["step-gravel-1", 0.51, 23, 0.73, 4800],
+          ["step-grass-3", 0.384, 18, 1.02, 7800],
+          ["step-gravel-3", 0.25, 87, 0.87, 6200]
+        ],
         "trim_seconds": [
           0.12,
           0.3
@@ -134,6 +234,13 @@
       },
       {
         "source": "step-gravel-3",
+        "mix": [
+          ["step-gravel-3", 0.42, 0, 0.89, 5400],
+          ["step-stone-9", 0.95, 0, 1.08, 1200],
+          ["step-gravel-1", 0.55, 29, 0.93, 5000],
+          ["step-grass-3", 0.446, 8, 0.9, 8700],
+          ["step-gravel-2", 0.41, 51, 0.92, 6000]
+        ],
         "trim_seconds": [
           0.114,
           0.23
@@ -144,6 +251,12 @@
     "sand": [
       {
         "source": "step-sand-3",
+        "mix": [
+          ["step-sand-3", 0.48, 5, 0.95, 4500],
+          ["step-cloth-1", 1, 0, 0.87, 900],
+          ["step-sand-6", 0.21, 14, 0.91, 5900],
+          ["step-cloth-3", 0.58, 33, 0.88, 750]
+        ],
         "trim_seconds": [
           0.015,
           0.285
@@ -152,6 +265,12 @@
       },
       {
         "source": "step-sand-4",
+        "mix": [
+          ["step-sand-4", 0.32, 5, 0.87, 4500],
+          ["step-cloth-3", 1, 0, 0.94, 900],
+          ["step-sand-3", 0.37, 12, 1.07, 3800],
+          ["step-stone-9", 0.58, 35, 0.89, 800]
+        ],
         "trim_seconds": [
           0.17,
           0.38
@@ -160,6 +279,12 @@
       },
       {
         "source": "step-sand-6",
+        "mix": [
+          ["step-sand-6", 0.43, 0, 0.91, 4400],
+          ["step-stone-9", 0.89, 0, 0.86, 1050],
+          ["step-sand-3", 0.31, 10, 0.98, 3600],
+          ["step-cloth-1", 0.56, 36, 0.93, 850]
+        ],
         "trim_seconds": [
           0.25,
           0.5
@@ -170,6 +295,11 @@
     "cloth": [
       {
         "source": "step-cloth-1",
+        "mix": [
+          ["step-cloth-1", 1, 0, 1, 950],
+          ["step-cloth-3", 0.51, 28, 0.98, 850],
+          ["step-sand-4", 0.115, 7, 1.09, 2550]
+        ],
         "trim_seconds": [
           0,
           0.22
@@ -178,6 +308,11 @@
       },
       {
         "source": "step-cloth-3",
+        "mix": [
+          ["step-cloth-3", 1, 0, 0.94, 940],
+          ["step-cloth-1", 0.52, 44, 1.04, 850],
+          ["step-sand-4", 0.13, 13, 0.97, 2650]
+        ],
         "trim_seconds": [
           0.045,
           0.235
@@ -186,6 +321,11 @@
       },
       {
         "source": "step-cloth-6",
+        "mix": [
+          ["step-cloth-6", 0.8, 0, 0.92, 1550],
+          ["step-cloth-3", 0.57, 37, 0.9, 820],
+          ["step-sand-4", 0.1, 14, 1.03, 2600]
+        ],
         "trim_seconds": [
           0.148,
           0.325

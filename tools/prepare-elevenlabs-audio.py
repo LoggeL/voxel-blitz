@@ -29,7 +29,8 @@ for weapon, filename, start, end, highpass, lowpass in selections:
     peak = max(map(abs, samples))
     gain = .70 / peak
     normalized = array('f', (x * gain for x in samples))
-    output = ROOT / f'public/assets/audio/weapons/{weapon}/fire.ogg'
+    output = (ROOT / 'tools/audio-sources/infantry/longarc-fire.ogg' if weapon == 'longarc'
+              else ROOT / f'public/assets/audio/weapons/{weapon}/fire.ogg')
     output.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', '48000',
                     '-ac', '1', '-i', '-', '-c:a', 'libopus', '-b:a', '96k', str(output)],

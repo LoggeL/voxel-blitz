@@ -1,4 +1,3 @@
-import { SelvedgeSystem } from './sim/selvedge.js';
 import { BASTION_LAYOUTS, bastionDefenderSolid } from '../shared/world/bastion-layouts.js';
 import { FlameSystem, extinguish, igniteFromLava, updateBurn } from './sim/fire.js';
 // Authoritative fixed-step simulation facade. Transport, room management and
@@ -34,7 +33,8 @@ import {
   wrapAngle,
 } from './sim/player.js';
 import { stepMovement, updateCondition, updateTimers } from './sim/movement.js';
-import { resolveWeaponIntent, cancelCharge, stepFlyingRounds } from './sim/combat.js';
+import { resolveWeaponIntent, stepFlyingRounds } from './sim/combat.js';
+import { cancelCharge } from './sim/charge.js';
 import { SpawnSelector } from './sim/spawn.js';
 import { groundNavigation } from './bot-navigation.js';
 import { VehicleSystem } from './sim/vehicles.js';
@@ -185,7 +185,6 @@ export class GameEngine {
     // Sniper rounds in flight (shared/bullet-ballistics.js), stepped once per tick.
     this.flyingRounds = [];
     this.flames = new FlameSystem();
-    this.selvedge = new SelvedgeSystem();
     this.killAnnouncer = new KillAnnouncer();
 
     this.mode = new ModeController(this, { mode: callbacks.mode, mapMeta: this.mapMeta, variant: callbacks.conquestVariant });
@@ -257,7 +256,7 @@ export class GameEngine {
     this.projectiles.clear();
     this.flyingRounds.length = 0;
     this.flames.clear();
-    this.selvedge.clear();
+    this.clearCharges();
     this.powerups.clear();
     this.cash.clear();
     if (this.timer !== null) {
@@ -267,6 +266,17 @@ export class GameEngine {
       if (tickingEngines === 0) flushAfterTick();
     }
     return this;
+  }
+
+  clearCharges() {
+    for (const player of this.combatants.values()) {
+      if (player.charging || player.chargeT > 0 || (player.fireEdgeQueued && player.def.mode === 'charge')) {
+        cancelCharge(player);
+        player.fireEdgeQueued = false;
+        player.fireAimQueued = null;
+        player.triggerPrev = !!player.input?.wantFire;
+      }
+    }
   }
 
   discardPendingEventsFor(id) {
@@ -320,12 +330,14 @@ export class GameEngine {
     const combat = this.contexts.combat;
     for (const player of this.combatants.values()) updateBurn(player, dt, combat);
     this.flames.step(dt, combat);
-    this.selvedge.step(dt, combat);
     this.projectiles.step(dt, this.contexts.projectiles);
     stepFlyingRounds(this.flyingRounds, dt, combat);
     for (const player of this.combatants.values()) {
       if (player.state === 'alive' && (!player.vehicleId || this.vehicles?.seatAllowsPersonalWeapons?.(player))) {
         resolveWeaponIntent(player, dt, combat);
+      } else if (player.charging) {
+        // Server-driven seat changes can bypass the player's transition packet.
+        cancelCharge(player);
       }
     }
     for (const player of this.combatants.values()) {
@@ -336,8 +348,8 @@ export class GameEngine {
     this.structure.step();
     phaseAt = endPhase(phases, 5, phaseAt);
     // Clear ended rounds before a policy can reset directly into live play.
-    if (this.mode.phase !== 'live') {
-      this.selvedge.clear(combat);
+    const roundEnded = this.mode.phase !== 'live';
+    if (roundEnded) {
       this.powerups.clear();
       this.cash.clear();
       this.projectiles.fire.clear();
@@ -345,7 +357,12 @@ export class GameEngine {
       this.projectiles.clearMines();
     }
     this.mode.tick();
-    if (this.mode.phase !== 'live') { this.selvedge.clear(combat); this.projectiles.fire.clear(); this.projectiles.smoke.clear(); this.projectiles.clearMines(); }
+    if (roundEnded || this.mode.phase !== 'live') this.clearCharges();
+    if (this.mode.phase !== 'live') {
+      this.projectiles.fire.clear();
+      this.projectiles.smoke.clear();
+      this.projectiles.clearMines();
+    }
     this.processRespawns();
     for (const pickups of [this.powerups, this.cash]) pickups.step({
       now: this.now, mode: this.mode.mode, phase: this.mode.phase, round: this.mode.round,
@@ -417,7 +434,7 @@ export class GameEngine {
   }
 
   restoreWorld() {
-    this.selvedge.clear(this.contexts?.combat);
+    this.clearCharges();
     const { sx: SX, sz: SZ } = worldDimensions(this.world);
     // Template-backed worlds restore their pristine voxels and shapes in place; others
     // copy the map's pristine state, which is only worth it once something broke.
@@ -461,7 +478,6 @@ export class GameEngine {
     this.vehicles?.renameOccupant(priorId, pid);
     this.entities.delete(priorId);
     this.discardPendingEventsFor(priorId);
-    this.selvedge.cancel(priorId, this.contexts.combat);
     player.id = pid;
     player.name = String(name || '').trim().slice(0, 24) || 'Player-' + pid.slice(-4);
     player.bot = false;
@@ -477,9 +493,7 @@ export class GameEngine {
     player.grenadeCookQueued = 0;
     player.grenadeAimQueued = null;
     player.nextThrowAt = 0;
-    player.charging = false;
-    player.chargeT = 0;
-    player.charge = 0;
+    cancelCharge(player);
     this.entities.set(pid, player);
     return this.spawnInfoFor(player);
   }
@@ -487,9 +501,8 @@ export class GameEngine {
   removeClient(id) {
     const pid = String(id);
     const player = this.entities.get(pid);
-    if (player) { this.vehicles?.release(player); this.mode.onPlayerRemove(player); }
+    if (player) { cancelCharge(player); this.vehicles?.release(player); this.mode.onPlayerRemove(player); }
     this.projectiles.clearMines(pid);
-    this.selvedge.cancel(pid, this.contexts.combat);
     if (player) this.projectiles.resetGlaive(player, this.contexts.projectiles);
     this.entities.delete(pid);
   }
@@ -639,6 +652,24 @@ export class GameEngine {
         ? { yaw: wrapAngle(aim.yaw), pitch: Math.max(-MAX_PITCH, Math.min(MAX_PITCH, aim.pitch)) }
         : { yaw: input.yaw, pitch: input.pitch };
     }
+    const newKit = Number.isSafeInteger(msg.medkitId) && msg.medkitId > player.medkit.ack;
+    if (newKit) player.medkitRequest = Math.max(player.medkitRequest, msg.medkitId);
+    const kitConflict = input.cancelMedkit || medkitMovement(input.keys) || medkitCombat(input, player.weapon);
+    if (kitConflict && (player.medkit.active || player.medkitRequest)) interruptMedkit(player);
+
+    // Healing resolves after combat. A fresh request or a menu drops the field
+    // immediately so the trigger-up cannot launch it first. Mounted inputs may
+    // still fire the vehicle's weapon.
+    const dropField = suppressInfantry || msg.cancelCharge === true || (newKit && !kitConflict);
+    if (dropField && player.def.projectile === 'quarry') {
+      if (!suppressInfantry) input.wantFire = false;
+      player.fireEdgeQueued = false;
+      player.fireAimQueued = null;
+      cancelCharge(player);
+    } else if (player.charging && previous?.wantFire && !input.wantFire && player.def.projectile === 'quarry') {
+      // A later look packet in this tick may already contain the recoil kick.
+      player.quarryReleaseAim ??= { yaw: input.yaw, pitch: input.pitch };
+    }
     if (input.wantFire && !(previous && previous.wantFire)) {
       player.fireEdgeQueued = true;
       // Later look/recoil packets must not redirect a click waiting for a tick.
@@ -654,12 +685,6 @@ export class GameEngine {
       player.grenadeAimQueued = Number.isFinite(msg.grenadeAim?.yaw) && Number.isFinite(msg.grenadeAim?.pitch)
         ? { yaw: wrapAngle(msg.grenadeAim.yaw), pitch: Math.max(-MAX_PITCH, Math.min(MAX_PITCH, msg.grenadeAim.pitch)) }
         : { yaw: input.yaw, pitch: input.pitch };
-    }
-    if (Number.isSafeInteger(msg.medkitId) && msg.medkitId > player.medkit.ack) {
-      player.medkitRequest = Math.max(player.medkitRequest, msg.medkitId);
-    }
-    if (input.cancelMedkit || medkitMovement(input.keys) || medkitCombat(input, player.weapon)) {
-      if (player.medkit.active || player.medkitRequest) interruptMedkit(player);
     }
     if (suppressInfantry || seatedPersonal) {
       if (suppressInfantry) { player.fireEdgeQueued = false; player.fireAimQueued = null; }
@@ -830,7 +855,6 @@ export class GameEngine {
       victim.state = 'dead';
       return;
     }
-    this.selvedge?.cancel(victim.id, this.contexts?.combat);
     this.vehicles?.release(victim);
     const damage = victim.hp <= 0 && victim.lastDamage?.lethal ? victim.lastDamage : null;
     // TTT deliberately carries no kill-reward metadata across hidden roles.
@@ -850,9 +874,7 @@ export class GameEngine {
     victim.reloadStage = null;
     victim.reloadLoose = 0;
     victim.bloom = 0;
-    victim.charging = false;
-    victim.chargeT = 0;
-    victim.charge = 0;
+    cancelCharge(victim);
     victim.spawnProtectedUntil = 0;
     victim.vx = 0;
     victim.vy = 0;
@@ -917,7 +939,6 @@ export class GameEngine {
     if (!entity) return false;
     this.vehicles?.release(entity);
     this.killAnnouncer.reset(entity);
-    this.selvedge.cancel(entity.id, this.contexts.combat);
     const next = spawn || this.nextSpawnFor(entity, entity.lastSpawnIndex);
     entity.applySpawn(next);
     entity.chute = 0;

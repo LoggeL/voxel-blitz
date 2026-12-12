@@ -19,6 +19,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TITAN_PILOT_AT, TITAN_PILOT_PRIMARIES, TITAN_PILOT_SIDEARM } from '../shared/titan-contract.js';
 import { launchCdpSession } from './lib/cdp-session.mjs';
 import { startServer, stopServer } from './lib/server-process.mjs';
 
@@ -35,7 +36,7 @@ export const WEAPON_CAPTURE_SIZES = Object.freeze({
   landscape: Object.freeze({ width: 844, height: 390, mobile: true }),
   portrait: Object.freeze({ width: 390, height: 844, mobile: true }),
 });
-export const PILOT_WEAPONS = Object.freeze(['rifle', 'smg', 'shotgun', 'lmg', 'kraber', 'revolver', 'chargerifle', 'archer', 'thunderbolt', 'mgl']);
+export const PILOT_WEAPONS = Object.freeze([...TITAN_PILOT_PRIMARIES, TITAN_PILOT_SIDEARM, ...TITAN_PILOT_AT]);
 const EXTRA = Object.freeze({ chargerifle: ['charge', 'charged', 'cycle'], archer: ['lock', 'locked'], kraber: ['cycle'], thunderbolt: ['cycle'],
   shotgun: ['cycle', 'staged'] });
 const weapons = list('--weapons', PILOT_WEAPONS.join(','));

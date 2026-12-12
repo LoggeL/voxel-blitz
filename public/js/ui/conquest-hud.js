@@ -693,8 +693,11 @@ export class ConquestHud {
     // Airborne aircraft crew never count toward a capture (spec F1), so no ring for them.
     const airborne = !!seated && isAircraftType(seated.row.type) && seated.row.grounded === false;
     this.ring.update(airborne ? null : captureRingModel(cq, self, selfTeam));
-    // The lock bearing is drawn around the crosshair, so it is relative to the view, not the hull.
-    const panel = vehiclePanelModel(seated, { selfId: self.id, players, selfTeam, yaw, raycast: this.shellRaycast });
+    // Both heading displays follow the eased hull this frame. Lock bearings use the camera yaw.
+    const presented = seated ? this.vehicleController?.renderRow : null;
+    const hullYaw = presented && presented.id === seated.row.id ? presented.yaw : null;
+    const panel = vehiclePanelModel(seated, { selfId: self.id, players, selfTeam, yaw, raycast: this.shellRaycast,
+      hullYaw, driveInput: this.vehicleController?.driveInput });
     // Pilot control hint (desktop): the first few pilot-seat entries per aircraft type and flight mode.
     const pilotSeat = !!seated && !touch && seated.seat?.drives === true && isAircraftType(seated.row.type);
     this.flightHint.update(pilotSeat ? { type: seated.row.type, vehicleId: seated.row.id,
@@ -708,8 +711,6 @@ export class ConquestHud {
     // A mount sight (the chin gunner's gimbal sensor) reads range, heading and zoom from this camera.
     const sight = seated && eye && angles && this.vehicleController?.sightActive === true
       ? { ...eye, yaw: angles.yaw, pitch: angles.pitch, zoom: this.vehicleController?.view?.zoom ?? 1 } : null;
-    // The tank hull indicator turns the hull as presented this frame (VehicleView eases the rows) against the view.
-    const presented = seated ? this.vehicleController?.renderRow : null;
     // The tank driver's DRIVER periscope swaps the hull indicator and the vehicle card for its own instruments.
     const view = seated ? this.vehicleController?.viewState?.()?.view ?? null : null;
     const periscope = view === 'driver' && seated.row.type === 'tank' && seated.seat?.id === 'driver' && !sight;
@@ -722,7 +723,7 @@ export class ConquestHud {
     this.mortarSight.update(mortar, { items, meta: cq.meta, size: cq.size, viewYaw: angles?.yaw ?? null, nowMs: now, clockMs: clockNow() });
     const reticle = !mortar && seated && projector ? reticleModel(seated, { projector, players, vehicles, selfTeam,
       raycast: this.shellRaycast, flightAim: this.vehicleController?.aimFlight === true, sight,
-      viewYaw: angles?.yaw ?? null, hullYaw: presented?.id === seated.row.id ? presented.yaw : null,
+      viewYaw: angles?.yaw ?? null, hullYaw,
       view: periscope ? 'driver' : null, driverAim: aim, lockScale: cq?.weather?.lock ?? 1 }) : null;
     this._setSight(reticle?.sensor ? 'sensor' : reticle?.periscope ? 'periscope' : '');
     // A dive puts the bomb pipper below the aim, where phones keep the exit prompt: it steps above the aim then.
@@ -733,7 +734,8 @@ export class ConquestHud {
     setData(this.root, 'flightTapes', String(!!reticle?.flight));
     // On desktop the tapes keep left of the vehicle card (it reaches into their rows at 720p) and of the
     // control hint standing on it (narrow windows).
-    const keepClear = reticle?.flight ? this._markerObstacles(width, height, touch).filter(r => (touch ? r.button : r.vehicle || r.hint)) : [];
+    const keepClear = reticle?.flight || (touch && reticle?.hull)
+      ? this._markerObstacles(width, height, touch).filter(r => (touch ? r.button : r.vehicle || r.hint)) : [];
     const phoneLandscape = touch && width > height && height <= 500;
     // LEFT HANDED on a phone held sideways mirrors the minimap column to the right (styles/conquest.css).
     const mirrored = phoneLandscape && !!doc?.querySelector?.('.vb-touch-controls.is-left-handed');
@@ -830,12 +832,15 @@ export class ConquestHud {
   }
 
   _markerObstacles(width, height, touch) {
-    const key = `${width}x${height}:${touch}`;
+    // On the tank's crowded rails an edge flag has to clear the live feed as well.
+    const tank = this.seated?.row.type === 'tank';
+    const key = `${width}x${height}:${touch}:${tank ? this.seated.seat.id : ''}`;
     const at = clockNow();
     const cache = this._obstacleCache;
     if (cache && cache.key === key && at - cache.at < OBSTACLE_MS) return cache.rects;
     const rects = [];
-    for (const node of globalThis.document?.querySelectorAll?.(MARKER_OBSTACLES) ?? []) {
+    const selector = tank ? `${MARKER_OBSTACLES}, #killfeed` : MARKER_OBSTACLES;
+    for (const node of globalThis.document?.querySelectorAll?.(selector) ?? []) {
       if (node.hidden || node.closest?.('[hidden]')) continue;
       const r = node.getBoundingClientRect?.();
       if (r && r.width > 0 && r.height > 0) rects.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom,

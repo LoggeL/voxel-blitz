@@ -14,7 +14,8 @@ import { glaivePresentationFor } from './glaive-presentation.js';
 import { bubblePresentationFor } from './bubble-presentation.js';
 import { stingerPresentationFor } from './stinger-presentation.js';
 import { thunderboltAnimationFor } from './thunderbolt-animation.js';
-import { SelvedgeMotion, selvedgeDrawOffset } from './selvedge-presentation.js';
+import { QuarryMotion, quarryDrawOffset } from './quarry-presentation.js';
+import { bindQuarryViewDepth } from './quarry-view-depth.js';
 import { DOPPLER_BUFFER_S, dopplerPresentationFor } from './doppler-presentation.js';
 import { BOB, DEPLOY, TIMERS } from './defs.js';
 import { FootstepCadence } from '../audio/footsteps.js';
@@ -22,7 +23,7 @@ import { buildGun, disposeGunModels } from './assemble.js';
 import { createAdsStockTuck } from './ads-stock-tuck.js';
 import { createAdsSightMount } from './ads-sight-mount.js';
 import { fitHands } from './hand-fit.js';
-import { WeaponActions, syncArcherAmmo, syncDandelionPods } from './actions.js';
+import { WeaponActions, syncArcherAmmo } from './actions.js';
 import { syncRocketAmmo } from './rocket-presentation.js';
 import { MaterialCache } from './kit.js';
 import { D2R, HIP, VM_FOV_BASE } from './models/common.js';
@@ -110,10 +111,10 @@ export class ViewmodelRig {
     this._stingerState = null;         // frame-authoritative {mag, lockProgress, reloading}
     this._thunderbolt = null;          // four-orb drum and electric discharge presentation
     this._thunderboltState = null;     // ammunition/reload state, never filled by an animation
-    this._selvedge = null;
+    this._quarry = null;
     this._doppler = null;              // recoiling unit, sheaves and cartridge stack of the drawn SP-2
     this._dopplerState = null;         // {mag, magSize} from WeaponState
-    this._dandelionState = null;      // authoritative {mag, magSize} from WeaponState
+    this._quarryMag = undefined;       // charge cells remaining
     this._archerState = null;          // chambered missile count from WeaponState
     this._rocketState = null;          // chambered warhead count from WeaponState
     this._weaponDisplay = null;        // titanfall on-gun display model (weapon-display.js), else null
@@ -227,6 +228,8 @@ export class ViewmodelRig {
 
   /** Lazily builds `id`, swaps visibility, resets transient motion state, replays equip dip. */
   setWeapon(id) {
+    this._releaseQuarryDepth?.();
+    this._releaseQuarryDepth = null;
     this._quickMelee = null;
     this._quickReturnT = 0;
     this._swap = null;
@@ -258,12 +261,14 @@ export class ViewmodelRig {
     this._thunderbolt = key === 'thunderbolt'
       ? thunderboltAnimationFor(next, (step) => this.onBoltClack?.(step)) : null;
     this._thunderbolt?.reset(this._thunderboltState);
-    this._selvedge = key === 'selvedge'
-      ? next.selvedgeMotion ??= new SelvedgeMotion(next.extra.userData.selvedge) : null;
-    this._selvedge?.reset();
+    this._quarry = key === 'quarry'
+      ? next.quarryMotion ??= new QuarryMotion(next) : null;
+    this._quarry?.reset(this._quarryMag);
+    if (this._quarry) {
+      this._releaseQuarryDepth = bindQuarryViewDepth(this.camera, next.root, this._arms.root, this.armGear?.group);
+    }
     this._doppler = key === 'doppler' ? dopplerPresentationFor(next) : null;
     this._doppler?.reset(this._dopplerState?.mag, this._dopplerState?.magSize);
-    if (this._dandelionState) this.setDandelion(this._dandelionState);
     if (this._archerState) this.setArcher(this._archerState);
     if (this._rocketState) this.setRocket(this._rocketState);
     next.muzzleMarker.add(this._chargeOrb);
@@ -369,7 +374,7 @@ export class ViewmodelRig {
     const kick = () => {
       this._spr.pitch.v += pr * wn * 0.9;
       this._spr.yaw.v += yr * wn * 0.9;
-      this._spr.push.v += ((this._selvedge ? 0.075 : this._id === 'minigun' ? 0.10 : 0.35) + pr * 1.1) * Math.sqrt(mass);
+      this._spr.push.v += ((this._quarry ? (this._quarry.block ? 0.74 : 0.29) : this._id === 'minigun' ? 0.10 : 0.35) + pr * 1.1) * Math.sqrt(mass);
     };
     if (doublet === 2) {
       // The first round only nudges the hold; the buffer delivers the rest.
@@ -381,7 +386,7 @@ export class ViewmodelRig {
     // The disc leaves a pneumatic spindle: no muzzle flash, the presentation plays the throw.
     if (this._glaive) this._glaive.throw(def?.glaive?.outMs);
     else if (this._bubble) this._bubble.fire();   // soap, not powder: the film releases, no flash
-    else if (this._selvedge) this._selvedge.release();
+    else if (this._quarry) this._quarry.release();
     else if (this._thunderbolt) this._thunderbolt.fire();
     else this.revealFlash();
     if (this._doppler) {
@@ -403,8 +408,8 @@ export class ViewmodelRig {
     } else if (this._thunderbolt) {
       // The drum presentation owns its latch/index/lock contacts at .06/.17/.30 s.
       this._enqueue(0.014, () => this._actions.startJerk(this._id, this._cur, T.boltTravel, 0.05));
-    } else if (this._selvedge || this._id === 'minigun') {
-      // The spool and rotary feed each use their own mechanical cycle.
+    } else if (this._quarry || this._id === 'minigun') {
+      // The forks and rotary feed each use their own mechanical cycle.
       if (T.ejectOnFire) this._enqueue(0.025, () => this._emitShell());
     } else if (this._stinger) {
       // The uncaging switch settles after launch; a launcher has no rifle bolt.
@@ -431,7 +436,7 @@ export class ViewmodelRig {
       if (T.ejectOnFire) this._enqueue(0.045, () => this._emitShell());          // bolt-clear moment
     }
 
-    if (this.onMuzzleFlash && !this._selvedge) {
+    if (this.onMuzzleFlash && !this._quarry) {
       cur.muzzleMarker.updateWorldMatrix(true, false);
       cur.muzzleMarker.getWorldPosition(this._tmpV);
       cur.muzzleMarker.getWorldQuaternion(this._tmpQ);
@@ -529,11 +534,12 @@ export class ViewmodelRig {
     if (rocket) syncRocketAmmo(rocket, this._rocketState.mag);
   }
 
-  /** Visible tube pods are the magazine count (there is no chambered round). */
-  setDandelion(state) {
-    this._dandelionState = state ? { mag: state.mag, magSize: state.magSize } : null;
-    const dandelion = this._models.mgl?.extra.userData.dandelion;
-    if (dandelion && state) syncDandelionPods(dandelion, state.mag);
+  /** A full charge alone is not proof of a catch. Only a sampled material appears. */
+  setQuarry(state) {
+    if (Number.isFinite(state?.mag)) this._quarryMag = state.mag;
+    if (!this._quarry) return;
+    this._quarry.setState(this._quarryMag, this._actions.reloading ? 0 : state?.block, state?.heldSeconds);
+    if (state?.charge !== undefined) this.setCharge(this._actions.reloading ? 0 : state.charge);
   }
 
   /** SP-2 cartridge stack follows the accepted/predicted magazine. */
@@ -577,9 +583,10 @@ export class ViewmodelRig {
   reload(dur, type, stages = null, elapsed = 0) {
     if (!this._cur) return;
     const started = this._actions.startReload(this._now - elapsed, dur, type, this._cur.T, stages,
-      this._selvedge ? elapsed : 0);
-    if (started && this._selvedge && elapsed > 0) {
-      this._actions.update(this._now, 0, this._cur, this._cur.T);
+      this._quarry ? elapsed : 0);
+    if (started && this._quarry) {
+      this.setQuarry({ block: 0, charge: 0 });
+      if (elapsed > 0) this._actions.update(this._now, 0, this._cur, this._cur.T);
     }
     const archer = this._cur.extra.userData.archer;
     if (started && archer?.round) {
@@ -683,13 +690,15 @@ export class ViewmodelRig {
   getMuzzleWorldPos(out) {
     const o = out || new THREE.Vector3();
     if (!this._cur) return o.set(0, 0, 0);
-    this._cur.muzzleMarker.getWorldPosition(o);
+    (this._quarry?.parts.core ?? this._cur.muzzleMarker).getWorldPosition(o);
     return o;
   }
 
   dispose() {
     if (this._disposed) return;
     this._disposed = true;
+    this._releaseQuarryDepth?.();
+    this._releaseQuarryDepth = null;
     this.camera.remove(this.root);
     this._vaultHands.dispose();
     this._medkitHands.dispose();
@@ -953,7 +962,7 @@ export class ViewmodelRig {
     this._thunderbolt?.update(elapsed, { reducedMotion: ctx.reducedMotion });
     // The unit slide runs after the reload/jerk layer: the carrier rides it.
     this._doppler?.update(elapsed);
-    this._selvedge?.update(elapsed, this._depT, ctx.reducedMotion, ctx.stitchPinMs > 0);
+    this._quarry?.update(elapsed, this._chargeT, this._depT, !!ctx.reducedMotion, ctx.mapId);
 
     /* grenade wind-up + throw lunge (mass-scaled: a heavy gun is slower to pull aside) */
     const windRate = 9 * Math.sqrt(mass);
@@ -967,8 +976,9 @@ export class ViewmodelRig {
     /* capacitor charge: the gun creeps back into the shoulder and hums with a fine tremor */
     const chargeT = this._chargeT;
     const strain = (this._id === 'lance' ? chargeT ** 3 : chargeT * 0.12) * cosmeticMotion;
-    const chargeZ = 0.045 * chargeT + Math.sin(this._now * 61) * 0.009 * strain;
-    const chargeY = Math.sin(this._now * 47) * 0.007 * strain;
+    const catchPull = (this._quarry?.catchPull || 0) * (1 - 0.8 * adsE);
+    const chargeZ = 0.045 * chargeT + Math.sin(this._now * 61) * 0.009 * strain + 0.021 * catchPull;
+    const chargeY = Math.sin(this._now * 47) * 0.007 * strain - 0.009 * catchPull;
     const nadeX = -0.035 * wind + 0.02 * lunge + Math.sin(this._now * 73) * 0.006 * strain;
     const nadeY = -0.42 * wind - 0.03 * lunge + chargeY;
     const nadeZ = 0.03 * wind - 0.06 * lunge + chargeZ;
@@ -1051,7 +1061,7 @@ export class ViewmodelRig {
     // The top-loaded missile needs horizontal room on a portrait phone. Move
     // the hip presentation inward and away; aiming returns to the same sight
     // line and scale as desktop, without changing the weapon's local anchors.
-    const launcherNarrow = this._id === 'archer' || this._id === 'rocket' || this._selvedge ? narrowScreen * (1 - adsE) : 0;
+    const launcherNarrow = this._id === 'archer' || this._id === 'rocket' || this._quarry ? narrowScreen * (1 - adsE) : 0;
     this.content.position.set(
       hip.x + (T.adsOffset.x - hip.x) * adsE + nadeX + swingX + (dep.x || 0) - carry * 0.055 + (actionMotion.x || 0) + swimSway - 0.10 * launcherNarrow,
       hip.y + (T.adsOffset.y - hip.y - (cur.attachmentSightOffset || 0)) * adsE + reloadDip + dep.y + nadeY + swingY - this._vaultDip * 0.55 - proneMotion * 0.12 - carry * 0.065 - swimCarry * 0.05 - stow * 0.34,
@@ -1263,7 +1273,7 @@ export class ViewmodelRig {
         rx: -0.65 * t, ry: 0.3 * t, rz: -0.65 * t };
     }
     const p = this._depT;
-    if (this._selvedge && p < 1) return selvedgeDrawOffset(p, this._swapDraw);
+    if (this._quarry && p < 1) return quarryDrawOffset(p, this._swapDraw);
     if (this._swapDraw && p < 1) {
       const t = this._smooth01(Math.min(1, p / 0.86));
       const settle = Math.sin(Math.max(0, (p - 0.75) / 0.25) * Math.PI) * 0.014;

@@ -1,0 +1,25 @@
+{
+  "atlas": 2048,
+  "coverage": 0.4788,
+  "meshes": [
+    {
+      "asset": "quarry",
+      "draws": 19,
+      "triangles": 52972,
+      "geometry_bytes": 2312712,
+      "source_parts": 135
+    },
+    {
+      "asset": "quarry-world",
+      "draws": 19,
+      "triangles": 15178,
+      "geometry_bytes": 705756,
+      "source_parts": 96
+    }
+  ],
+  "textures": {
+    "quarry-albedo.webp": 625296,
+    "quarry-normal.webp": 72554,
+    "quarry-orm.webp": 416364
+  }
+}

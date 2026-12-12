@@ -33,8 +33,8 @@ export const ADS_SIGHT_MOUNTS = Object.freeze({
     sights: [[-0.02, 0.02, 0.07, 0.165, 0.045, 0.095], [-0.03, 0.03, 0.09, 0.17, -0.35, -0.33]] },
   bubble: { drop: 0.045, push: 0.08, taper: { x: 0.75, y: 0.75 },
     sights: [[-0.03, 0.03, 0.095, 0.145, 0.015, 0.025], [-0.02, 0.02, 0.07, 0.16, -0.37, -0.35]] },
-  mgl: { drop: 0.085, push: 0.18, taper: { x: 0.55, y: 0.6, pivot: -0.07, back: 0.04, parts: ['body', 'bolt', 'extra', 'mag'] },
-    sights: [[-0.05, 0.05, 0.17, 0.26, -0.37, -0.29]] },
+  // Keep the material between the pads visible under a fitted optic.
+  quarry: { drop: 0.122, opticShift: 0.124, push: 0.06, sights: [], free: true },
   stinger: { drop: 0.06, shift: 0.085, push: 0.08,
     taper: { from: -0.35, x: 0.7, y: 0.72, parts: ['body', 'bolt', 'extra', 'mag'] },
     sights: [[-0.016, 0.016, 0.14, 0.2, -0.035, -0.008], [-0.04, 0.04, 0.14, 0.22, -0.70, -0.68]] },
@@ -46,8 +46,6 @@ export const ADS_SIGHT_MOUNTS = Object.freeze({
     sights: [[-0.025, 0.025, 0.12, 0.18, -0.03, 0.002], [-0.015, 0.015, 0.11, 0.18, -0.58, -0.54]] },
   kraber: { drop: 0.02, sights: [] },
   doppler: { drop: 0.03, sights: [[-0.035, 0.035, 0.1, 0.18, -0.245, -0.125]] },
-  selvedge: { drop: 0.065, push: 0.09, taper: { x: 0.62, y: 0.62, back: 0.09 },
-    sights: [[-0.04, 0.04, 0.085, 0.2, 0.035, 0.08], [-0.025, 0.025, 0.07, 0.2, -0.40, -0.34]] },
 });
 
 // Share of the aim blend over which the gun settles below its sights.
@@ -293,7 +291,7 @@ export function createAdsSightMount(bundle, id) {
       const optic = mounted();
       const active = optic || (fits && (risers.length > 0 || spec.free === true));
       const lift = active ? (optic ? opticDrop : spec.drop) * t : 0;
-      const aside = active ? shift * t : 0;
+      const aside = active ? (optic ? spec.opticShift ?? shift : shift) * t : 0;
       if (taper) { taper.apply(t); follow(t); }
       if (glowCap) glowCap.visible = t < 0.5;
       // A mounted optic replaces the weapon's own sights: those stay seated on the deck, below the new line.
@@ -305,7 +303,7 @@ export function createAdsSightMount(bundle, id) {
       for (const { item, region } of risers) item.pose(lift, aside, t, sinkAt(...region.seat, t));
       if (optic && !opticRiser) {
         opticRiser = tower(mat, { cx: 0, cz: OPTIC.z, seat: opticSeat, saddle: 0.05, depth: 0.018,
-          foot: spec.shift ? 0 : TOWER.spread, post: TOWER.arm, frames: [-0.034, 0.034] });
+          foot: spec.shift || spec.opticShift ? 0 : TOWER.spread, post: TOWER.arm, frames: [-0.034, 0.034] });
         bundle.body.add(opticRiser.group);
       }
       if (opticRiser) opticRiser.group.visible = optic;

@@ -10,25 +10,25 @@
   "files": {
     "fire.ogg": {
       "rounds": 2,
-      "normalization_gain": 0.78642,
+      "normalization_gain": 0.78652,
       "metrics": {
-        "sample_peak": 0.8219,
-        "rms": 0.1533,
-        "seconds": 0.46,
+        "sample_peak": 0.7952,
+        "rms": 0.1394,
+        "seconds": 0.526,
         "clipped_samples": 0
       },
-      "sha256": "4674bff45c7c17dc75863c62383837ac153296df13f4f8ef1bb63b1c1f100623"
+      "sha256": "cd5457e9084df249a85db001ea5bf8808afcfadc207f60828e4480781ee44c07"
     },
     "fire-single.ogg": {
       "rounds": 1,
-      "normalization_gain": 0.78628,
+      "normalization_gain": 0.78995,
       "metrics": {
-        "sample_peak": 0.769,
-        "rms": 0.121,
-        "seconds": 0.4,
+        "sample_peak": 0.7616,
+        "rms": 0.1088,
+        "seconds": 0.472,
         "clipped_samples": 0
       },
-      "sha256": "3df2539fba624399a56a6a9ddfd4e223d3f2927f68dda8955037d4da1ee9d452"
+      "sha256": "d5fef58ee4100761d849595e8d0afa8f3ffebfae2e44e92e939ad39916e6e508"
     }
   },
   "qa": {

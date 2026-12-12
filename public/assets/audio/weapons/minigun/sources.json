@@ -1,0 +1,32 @@
+{
+  "generator": "tools/generate-infantry-audio.py",
+  "seed": 887641,
+  "source": "public/assets/audio/elevenlabs-minigun-sources.json",
+  "layers": "Original air bands, damped modes and steel contacts over three project masters.",
+  "files": {
+    "fire.ogg": {
+      "sha256": "e7fbb944eaea4c75e79534cd84fcb8962550ff1aceddc96b12413a52ef5629b7",
+      "seconds": 0.225,
+      "peak": 0.743,
+      "rms": 0.0996,
+      "onsetMs": 0.19,
+      "energy90Ms": 34.54
+    },
+    "fire-2.ogg": {
+      "sha256": "f741a8b09305856ba72975cc8cb26a619ca8cdcef1e33e8a998fe9f52b90b68d",
+      "seconds": 0.225,
+      "peak": 0.7404,
+      "rms": 0.1042,
+      "onsetMs": 0.1,
+      "energy90Ms": 34.23
+    },
+    "fire-3.ogg": {
+      "sha256": "baf26dc381ddf2133c372dc953444b94c96a91eb3a31c6d09db62b3eae24c404",
+      "seconds": 0.225,
+      "peak": 0.7296,
+      "rms": 0.1052,
+      "onsetMs": 0.08,
+      "energy90Ms": 37.25
+    }
+  }
+}

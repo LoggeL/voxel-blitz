@@ -82,17 +82,29 @@ export function pickaxeDigMaterial(type) {
   return DIG_GROUPS.get(MC_GHOST_SOLID[type] ?? type) || 'stone';
 }
 
+// On a glancing strike the hard materials still ring close to their original
+// pitch. Earth and fabric have a longer, more muffled scrape.
+const HIT_RATE = Object.freeze({ stone: .82, wood: .8, metal: .86, glass: .88,
+  gravel: .8, grass: .78, sand: .76, cloth: .77 });
+
 /** Per-material no-repeat take choice. Mining contacts are quiet and pitched
  * down; the breaking strike is full level near the recorded pitch. `has`
  * filters to loaded slots so a missing take never silences the contact. */
 export class PickaxeDigVariations {
-  constructor() { this.last = new Map(); }
+  constructor() { this.history = new Map(); }
 
   _pick(key, slots, random) {
-    const previous = this.last.get(key);
-    const choices = slots.length > 1 ? slots.filter((slot) => slot !== previous) : slots;
+    // Cover a whole set before reusing a take. Check availability every
+    // time, including if another sample finished decoding during the swing.
+    const recent = this.history.get(key) || [];
+    let choices = slots.filter((slot) => !recent.includes(slot));
+    if (!choices.length) {
+      choices = slots.length > 1 ? slots.filter((slot) => slot !== recent.at(-1)) : slots;
+      recent.length = 0;
+    }
     const slot = choices[Math.min(choices.length - 1, Math.floor(random() * choices.length))];
-    this.last.set(key, slot);
+    recent.push(slot);
+    this.history.set(key, recent);
     return slot;
   }
 
@@ -103,8 +115,8 @@ export class PickaxeDigVariations {
     if (!slots.length) return null;
     const jitter = random();
     return { material, broken: !!broken, slot: this._pick(`${material}:${!!shatter?.length}`, slots, random),
-      rate: broken ? 0.96 + jitter * 0.08 : (material === 'glass' ? 0.88 : 0.76) + jitter * 0.06,
-      gain: broken ? 1 : 0.42 };
+      rate: broken ? 0.96 + jitter * 0.08 : HIT_RATE[material] + jitter * 0.06,
+      gain: broken ? 1 : .38 + random() * .095 };
   }
 
   attack(kind, random = Math.random, has = () => true) {
@@ -119,15 +131,18 @@ export class PickaxeDigVariations {
 export function renderMeleeHitFallback(out, primitives, kind) {
   const at = primitives.nowT();
   const heavy = kind === 'backstab' || kind === 'crit';
-  if (kind !== 'armor') primitives.tone(out, { t0: at, type: 'sine', f0: heavy ? 150 : 170,
-    f1: heavy ? 48 : 62, att: 0.002, dec: heavy ? 0.12 : 0.09, g: heavy ? 0.42 : 0.36 });
+  const pitch = .94 + Math.random() * .12;
+  if (kind !== 'armor') primitives.tone(out, { t0: at, type: 'sine', f0: (heavy ? 135 : 160) * pitch,
+    f1: heavy ? 48 : 62, att: .003, dec: heavy ? .18 : .12, g: heavy ? .35 : .28 });
   primitives.hiss(out, { t0: at, filter: 'lowpass', f: kind === 'armor' ? 2600 : 1200,
-    q: 0.6, att: 0.002, dec: 0.06, g: 0.3 });
+    q: .6, att: .002, dec: .105, g: .51 });
+  primitives.hiss(out, { t0: at + .009, f: (heavy ? 505 : 840) * pitch,
+    q: .7, att: .006, dec: .175, g: .34 });
   if (kind === 'armor') for (const hz of [310, 745, 1280]) primitives.tone(out, {
     t0: at, type: 'sine', f0: hz, att: 0.002, dec: 0.07, g: 0.08,
   });
-  if (kind === 'crit') for (let i = 0; i < 4; i++) primitives.tone(out, {
-    t0: at + 0.012 + i * 0.02, type: 'sine', f0: 3800 + i * 900, att: 0.001, dec: 0.03, g: 0.05 * 0.85 ** i,
+  if (kind === 'crit') for (const hz of [4710, 3435, 5500]) primitives.tone(out, {
+    t0: at + .009 + Math.random() * .021, type: 'sine', f0: hz * pitch, att: .001, dec: .046, g: .034,
   });
   if (kind === 'knockback') primitives.hiss(out, { t0: at + 0.04, filter: 'bandpass', f: 700,
     sweepTo: 1600, sweepMs: 0.12, q: 0.8, att: 0.03, dec: 0.1, g: 0.2 });
@@ -136,22 +151,24 @@ export function renderMeleeHitFallback(out, primitives, kind) {
 /** Short physical contact fallback; the recording already supplies the strike. */
 export function renderPickaxeContact(out, primitives, material, { sampled, broken }) {
   const at = primitives.nowT();
+  const pitch = .92 + Math.random() * .16;
   if (!sampled) {
-    primitives.hiss(out, { t0: at, filter: 'lowpass', f: material === 'soft' ? 720 : 2100,
-      q: 0.6, att: 0.003, dec: 0.1, g: 0.37 });
-    primitives.tone(out, { t0: at, type: 'sine', f0: material === 'soft' ? 125 : 185,
-      att: 0.004, dec: 0.06, g: 0.11 });
+    const hz = (material === 'soft' ? 720 : material === 'glass' ? 4400 : 2100) * pitch;
+    primitives.hiss(out, { t0: at, filter: 'bandpass', f: hz, sweepTo: hz * .37, sweepMs: .057,
+      q: .6, att: .002, dec: .13, g: broken ? .67 : .36 });
+    primitives.tone(out, { t0: at, type: 'sine', f0: (material === 'soft' ? 125 : 185) * pitch,
+      att: .003, dec: .082, g: broken ? .185 : .098 });
   }
   if (material === 'metal') {
     for (const hz of [640, 1547]) primitives.tone(out, {
-      t0: at + 0.003, type: 'sine', f0: hz, att: 0.003, dec: hz < 1000 ? 0.16 : 0.095, g: 0.028,
+      t0: at + .003, type: 'sine', f0: hz * pitch, att: .003, dec: hz < 1000 ? .16 : .095, g: .028,
     });
   }
   if (broken) {
     // Loose fragments follow the one impact. No second attack or tonal chirp.
     const frequency = material === 'soft' ? 600 : material === 'glass' ? 3800 : 1500;
     for (let i = 0; i < 3; i++) primitives.hiss(out, {
-      t0: at + 0.025 + i * 0.048, filter: 'bandpass', f: frequency * (1 - i * 0.1),
+      t0: at + .019 + i * .052 + Math.random() * .022, filter: 'bandpass', f: frequency * (.85 + Math.random() * .3),
       q: 0.6, att: 0.006, dec: 0.075 - i * 0.01, g: 0.16 - i * 0.035,
     });
   }

@@ -13,7 +13,8 @@ import { placeClaymore } from '../shared/claymore-rules.js';
 import { freshGrenadeLoadout } from '../shared/grenade-rules.js';
 import { raycastVoxels } from '../shared/raycast.js';
 import { WEAPONS } from '../shared/combatmath.js';
-import { createMapState } from '../shared/worlddata.js';
+import { getMapMeta } from '../shared/worlddata.js';
+import { createStateApi } from '../shared/world/state.js';
 import { AIR, BLOCK_HP, GLASS, MC_WATER, PLANK, STONE } from '../shared/world/blocks.js';
 
 const FEET = F.feet;
@@ -95,6 +96,17 @@ const passes = (engine, y, z) => !raycastVoxels(engine.solidAt, 39.2, y, z, 1, 0
   assert.ok(engine.tickBlocks.some(row => row.s), 'carved cells travel as shape deltas');
 }
 
+// A pressure ring chips the recessed face, a quarter metre inside this cell.
+{
+  const { world, engine, projectiles } = fresh();
+  const owner = { id: 'p', state: 'alive', x: F.wall.x - 1, eyeY: FEET + 0.5, z: 24.5 };
+  const ring = engine.projectiles.launchQuarry(owner, projectiles, [1, 0, 0]);
+  engine.projectiles.step(1 / 30, projectiles);
+  const contact = engine.tickEvents.find(e => e.kind === 'projectileExplode' && e.pid === ring.id);
+  assert.equal(contact?.x, F.wall.x + 0.25);
+  assert.ok(world.shapeAt(F.wall.x, FEET, 24).count < 16);
+}
+
 // Hazards and gadgets on detail cells.
 {
   const { world, engine, projectiles } = fresh();
@@ -102,10 +114,6 @@ const passes = (engine, y, z) => !raycastVoxels(engine.solidAt, 39.2, y, z, 1, 0
     ownerId: '', chaosLevel: 0 }, projectiles);
   assert.ok(field, 'a bottle breaking on a curb lights it');
   assert.ok(Math.abs(field.y - (FEET + 0.29)) < 1e-9);
-
-  const owner = { id: 'p', def: WEAPONS.selvedge };
-  engine.selvedge.pin(owner, [F.wall.x + 0.25, FEET + 0.5, 24.5], { x: F.wall.x, y: FEET, z: 24, nx: -1, ny: 0, nz: 0 }, engine.contexts.combat);
-  assert.ok(engine.selvedge.anchorFor(owner), 'a stitch pins to a recessed face');
 
   const aim = (x) => ({ x, eyeY: FEET + 0.6, z: 23.5, dir: { x: 1, y: 0, z: 0 } });
   assert.equal(placeClaymore(aim(F.wall.x - 1), engine.solidAt), null, 'no claymore on a detail cell');
@@ -157,10 +165,13 @@ const passes = (engine, y, z) => !raycastVoxels(engine.solidAt, 39.2, y, z, 1, 0
   assert.equal(canHopObstacle(engine.solidAt, body(F.block.x - 0.6, 48.5), input), true);
 }
 
-// A map without shapes: whole-cell damage with its erosion row, as before.
+// A custom map that did not opt in still gets whole-cell damage with its erosion row.
 {
-  const world = createMapState('foundry');
+  const { voxelShapes, ...meta } = getMapMeta('foundry');
+  const { sx, sy, sz } = meta.dimensions;
+  const world = createStateApi(new Uint8Array(sx * sy * sz), new Int16Array(sx * sz), meta.spawns.fun, meta.id, meta);
   const engine = new GameEngine({ world, mapMeta: world.meta });
+  assert.equal(world.fineDamage, false);
   world.setBlock(30, 20, 30, STONE);
   damageBlock(30, 20, 30, STONE, 40, engine.contexts.combat, 'a');
   assert.equal(world.hasShapes, false);

@@ -1,4 +1,6 @@
 import { signatureEmblem } from '../cosmetics/signature.js';
+import { cosmeticTrim } from '../audio/cosmetics.js';
+import { serviceStars, treeNode } from '../../../shared/career.js';
 
 const LEGACY_ART = ['amber', 'arctic', 'orchid', 'mint', 'rookie', 'pathfinder', 'vanguard', 'veteran'];
 
@@ -98,28 +100,43 @@ function reticlePreview(parent, reticle) {
   return frame;
 }
 
-/** A scoreboard row with the real `.vb-sb-nameplate` badge. */
-function nameplateRow(parent, item) {
+const playerLabel = name => name?.trim() || 'PLAYER';
+const levelLabel = profile => Number.isSafeInteger(profile?.level) && profile.level > 0 ? `LV ${profile.level}` : '';
+const atlasPosition = index => `${(index % 4) * 100 / 3}% ${index < 4 ? 0 : 100}%`;
+
+/** Reuse the scoreboard badge and callsign, without inventing match results. */
+function nameplateRow(parent, item, playerName) {
   const row = append('div', parent, '', 'vb-nameplate-mock');
   row.setAttribute('aria-hidden', 'true');
-  append('span', row, '1', 'vb-nameplate-mock-rank');
-  const name = append('span', row, 'YOUR CALLSIGN', 'vb-nameplate-mock-name');
+  const name = append('span', row, '', 'vb-nameplate-mock-name');
+  append('bdi', name, playerLabel(playerName));
   if (item?.badge) {
     const badge = append('span', name, item.badge, 'vb-sb-nameplate');
     badge.style.setProperty('--item-color', item.color || '#9fb6cc');
   }
-  append('span', row, '24 / 9', 'vb-nameplate-mock-score');
   return row;
 }
 
-/** Crosshair, ammo pill and career badge tinted with the theme colour. */
-function themeMock(parent) {
+/** Only this little HUD inherits the prospective accent. Do not recolour the live UI. */
+function themeMock(parent, item, profile) {
   const hud = append('div', parent, '', 'vb-theme-mock');
   hud.setAttribute('aria-hidden', 'true');
-  const crosshair = append('span', hud, '', 'vb-theme-mock-crosshair');
-  for (let arm = 0; arm < 4; arm++) append('i', crosshair);
-  append('span', hud, '30 / 90', 'vb-theme-mock-ammo');
-  append('span', hud, 'LV 12 · CALLSIGN', 'vb-theme-mock-badge');
+  if (parent.dataset.size === 'stage') {
+    hud.style.setProperty('--career-accent', item.color);
+    reticlePreview(hud, treeNode(profile?.equipped?.reticle)?.reticle);
+    const level = levelLabel(profile);
+    if (level) {
+      const stars = serviceStars(profile.level);
+      const title = treeNode(profile.equipped?.title) || treeNode('rookie');
+      append('span', hud, `${level} · ${title.name}${stars ? ` ★${stars}` : ''}`, 'vb-theme-mock-badge');
+    }
+    append('span', hud, item.name, 'vb-theme-swatch');
+  } else {
+    const crosshair = append('span', hud, '', 'vb-theme-mock-crosshair');
+    for (let arm = 0; arm < 4; arm++) append('i', crosshair);
+    append('span', hud, '', 'vb-theme-mock-ammo');
+    append('span', hud, '', 'vb-theme-mock-badge');
+  }
   return hud;
 }
 
@@ -127,12 +144,13 @@ function themeMock(parent) {
  * `size` is `thumb` (slot and option tiles; the container sets 44 or 132 px), `card`
  * (the bench's skin cards) or `stage` (the inspector). Standard targets pass
  * `{ id: 'standard', kind }`, with a `preview` when the slot has a factory render. */
-export function cosmeticArtwork(parent, item, className = '', { size = 'stage' } = {}) {
+export function cosmeticArtwork(parent, item, className = '', { size = 'stage', profile, playerName } = {}) {
   const container = className ? append('div', parent, '', className) : parent;
   const legacy = LEGACY_ART.indexOf(item?.id);
-  if (legacy >= 0) {
+  const stage = size === 'stage';
+  if (legacy >= 0 && !(stage && profile)) {
     const art = append('div', container, '', 'vb-cosmetic-art');
-    art.style.backgroundPosition = `${(legacy % 4) * 100 / 3}% ${legacy < 4 ? 0 : 100}%`;
+    art.style.backgroundPosition = atlasPosition(legacy);
     art.dataset.size = size;
     art.setAttribute('aria-hidden', 'true');
     return className ? container : art;
@@ -170,7 +188,7 @@ export function cosmeticArtwork(parent, item, className = '', { size = 'stage' }
   } else if (item.kind === 'signature') {
     const signature = append('div', art, '', 'vb-signature-preview');
     append('span', signature, 'ELIMINATED BY', 'vb-signature-caption');
-    append('strong', signature, 'YOUR CALLSIGN');
+    append('strong', signature, playerLabel(playerName));
     append('span', signature, item.name, 'vb-signature-name');
     const emblem = signatureEmblem(item.id);
     emblem.setAttribute('class', 'vb-signature-insignia');
@@ -178,24 +196,31 @@ export function cosmeticArtwork(parent, item, className = '', { size = 'stage' }
   } else if (item.kind === 'sound') {
     const record = append('div', art, '', 'vb-sound-record');
     record.setAttribute('aria-hidden', 'true');
-    append('span', record, 'VB');
-    const wave = append('div', art, '', 'vb-sound-wave');
+    append('span', record, stage ? '' : 'VB');
+    const sleeve = stage ? append('div', art, '', 'vb-sound-sleeve') : art;
+    if (stage && icon) iconImage(sleeve, icon, 'vb-plate-icon');
+    const wave = append('div', sleeve, '', 'vb-sound-wave');
     wave.setAttribute('aria-hidden', 'true');
     for (const height of [22, 38, 64, 43, 82, 55, 94, 62, 38, 70, 48, 29]) {
       append('i', wave).style.setProperty('--bar-height', `${height}%`);
     }
-    append('span', art, item.name, 'vb-sound-title');
+    append('span', sleeve, item.name, 'vb-sound-title');
   } else if (item.kind === 'reticle') {
+    const theme = treeNode(profile?.equipped?.theme);
+    if (stage && theme?.kind === 'theme') art.style.setProperty('--career-accent', theme.color);
     reticlePreview(art, standard ? null : item.reticle);
   } else if (item.kind === 'nameplate') {
-    nameplateRow(art, standard ? null : item);
+    if (icon && stage) iconImage(art, icon, 'vb-plate-icon');
+    nameplateRow(art, standard ? null : item, playerName);
   } else if (item.kind === 'theme') {
-    themeMock(art);
+    themeMock(art, item, profile);
   } else if (item.kind === 'title') {
     const plate = append('div', art, '', 'vb-title-plate');
     plate.setAttribute('aria-hidden', 'true');
     if (icon && size !== 'thumb') iconImage(plate, icon, 'vb-plate-icon');
-    append('span', plate, 'CALLSIGN', 'vb-title-plate-kicker');
+    if (legacy >= 0) append('span', plate, '', 'vb-cosmetic-art').style.backgroundPosition = atlasPosition(legacy);
+    const identity = stage ? [levelLabel(profile), playerName?.trim()].filter(Boolean).join(' · ') : '';
+    append('span', plate, identity || 'CALLSIGN', 'vb-title-plate-kicker');
     append('strong', plate, item.name);
   } else if (item.kind === 'attachment') {
     const plate = append('div', art, '', 'vb-part-plate');
@@ -218,6 +243,10 @@ export function cosmeticArtwork(parent, item, className = '', { size = 'stage' }
 export class CosmeticAudition {
   constructor(onState = () => {}) { this.onState = onState; this.version = 0; }
 
+  setVolume(value) {
+    if (this.audio) this.audio.volume = value * this.trim;
+  }
+
   stop() {
     this.version++;
     if (this.audio) { this.audio.pause(); this.audio.currentTime = 0; }
@@ -233,7 +262,10 @@ export class CosmeticAudition {
     if (toggleOff) return;
     const version = this.version;
     const audio = this.audio = new Audio(`${item.audio || `/assets/audio/cosmetics/${item.id}/`}${cue}.ogg`);
-    audio.volume = cosmeticVolume(cue);
+    // HTMLAudio cannot boost above unity. Cap the trim, not the slider, so
+    // the upper end of the range still changes the preview level.
+    this.trim = Math.min(1, cosmeticTrim(item.id, cue));
+    this.setVolume(cosmeticVolume(cue));
     this.active = key;
     this.onState(key);
     audio.addEventListener('ended', () => { if (this.audio === audio) this.stop(); }, { once: true });

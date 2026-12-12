@@ -2,9 +2,9 @@
 // Debris is lit like the world (sun, sky, block light, blast lights); hot sparks
 // and glints are additive streaks in their own batch.
 import { footstepMaterial } from '../audio/footsteps.js';
-import { pickaxeMaterial } from '../audio/pickaxe.js';
+import { pickaxeDigMaterial, pickaxeMaterial } from '../audio/pickaxe.js';
 import { DEFAULT_BLOCK_TILES, faceTile, mapSurface, tileColor } from '../engine/atlas.js';
-import { removedDamageCells } from '../engine/block-damage-geometry.js';
+import { CHIP_HALF, VoxelBreakFx } from '../fx/voxel-break.js';
 import { surfaceAbove } from '../engine/shape-mesh.js';
 import { characterLightUniforms } from '../engine/character-light.js';
 import { FACE_SHADE } from '../engine/chunks.js';
@@ -12,7 +12,7 @@ import { patchVoxelLitMaterial } from '../engine/voxel-light.js';
 import * as THREE from '../vendor/three.module.js';
 import { FLUID_BLOCKS, GLASS, LEAVES, MC_GHOST_SOLID, MC_GLASS, MC_LEAVES, isSolidBlock } from '../../../shared/world/blocks.js';
 import { getMapDimensions } from '../../../shared/world/dimensions.js';
-import { isGlassMaterial, pointSolid, solidFrom } from '../../../shared/world/voxel-shapes.js';
+import { pointSolid, solidFrom } from '../../../shared/world/voxel-shapes.js';
 import { solidPoint } from '../../../shared/world/ground-field.js';
 import { freeOldestIndex, hideInstance, makeImpactCrossGeometry } from './instancing.js';
 
@@ -80,10 +80,10 @@ const SPARK_MIN_WIDTH = 0.0022;
 // `debris` fragments are irregular, mostly crumbs with a few chunks, tumble and
 // come to rest; `thin` flattens them into shards.
 const GLASS_PARTICLES = Object.freeze({
-  speed: 3, gravity: 16, size: 1.1, life: 0.55, debris: true, thin: true, self: 0.35,
+  speed: 3, size: 1.1, life: 0.55, debris: true, self: 0.35,
 });
 const DUST_PARTICLES = Object.freeze({
-  speed: 1.8, gravity: 16, size: 1.15, life: 0.55, debris: true,
+  speed: 1.8, size: 1.15, life: 0.55, debris: true,
 });
 const PUFF_PARTICLES = Object.freeze({
   speed: 1.8, gravity: 16, size: 1, life: 0.5, softness: true, self: 0.45,
@@ -93,9 +93,6 @@ const GLINT_PARTICLES = Object.freeze({
 });
 // The strike flash of a bullet on steel.
 const STRIKE_PARTICLES = Object.freeze({ ...GLINT_PARTICLES, size: 2.8, life: 0.11 });
-const SHARD_PARTICLES = Object.freeze({
-  speed: 4.4, gravity: 22, size: 2, life: 0.9, debris: true,
-});
 // Minecraft terrain particles: small unspun squares of the block colour that
 // keep their shade, drift under air drag, fall at 16 m/s² and settle on floors.
 const BLOCK_PARTICLES = Object.freeze({
@@ -107,7 +104,42 @@ const CRIT_TINT = 0xf4f1e6, BACKSTAB_TINT = 0xd8243c;
 // Eight corners of the shared chip, as a share of the cube's half-size. Pushing
 // them in and out turns the cube into an irregular broken fragment.
 const CHIP_CORNERS = [1.12, 0.74, 0.9, 1.08, 0.8, 1.1, 0.96, 0.72];
-const CHIP_HALF = 0.045;
+
+// Keep grain attached while a fragment spins. The glass taper and slight
+// twist of sheet metal use the same eight corners and the same draw call.
+const chipVertex = `
+#include <begin_vertex>
+float surface = chipLook.z, grain = chipLook.w;
+vChipSurface = vec4( position * 102.0 + grain * 17.0, surface );
+if ( surface < 0.5 ) {
+  transformed += chipJitter * ( 1.0 - chipLook.x );
+} else {
+  transformed += chipJitter * ( 0.27 + grain * 0.63 );
+  transformed.x += position.z * ( grain - 0.5 ) * 0.43;
+  if ( surface > 2.5 && surface < 3.5 && position.x > 0.0 ) transformed.z *= 0.1 + grain * 0.22;
+  if ( surface > 3.5 ) transformed.y += sign( position.x ) * position.z * 0.49;
+}`;
+
+const chipFragment = `
+outgoingLight = mix( outgoingLight, diffuseColor.rgb, vChipSelf );
+float surface = vChipSurface.w;
+if ( surface > 0.5 && surface < 2.5 ) {
+  // Local pixel grain for split stone, much longer fibres along timber.
+  vec3 cells = floor( vChipSurface.xyz * ( surface > 1.5 ? vec3( 0.25, 1.1, 1.1 ) : vec3( 1.0 ) ) );
+  vec3 p = fract( cells * vec3( 0.1031, 0.1030, 0.0973 ) );
+  p += dot( p, p.yzx + 33.33 );
+  outgoingLight *= 0.79 + fract( ( p.x + p.y ) * p.z ) * 0.38;
+} else if ( surface > 2.5 ) {
+  vec3 eye = normalize( vViewPosition );
+  float rim = pow( 1.0 - saturate( dot( eye, normal ) ), 3.0 );
+  outgoingLight += vec3( 0.25, 0.37, 0.46 ) * rim;
+  #if NUM_DIR_LIGHTS > 0
+    vec3 halfVector = normalize( eye + directionalLights[0].direction );
+    float glint = pow( saturate( dot( halfVector, normal ) ), 38.0 );
+    outgoingLight += directionalLights[0].color * glint * 0.42;
+  #endif
+}
+#include <opaque_fragment>`;
 
 /** Per-vertex offset from cube to fragment; equal corners move together, so faces stay closed. */
 function chipJitterAttribute(position) {
@@ -154,13 +186,10 @@ export function blockSoundFor(type) {
   return surface === 'wood' || surface === 'metal' ? surface : 'stone';
 }
 
-/** Bullet impact surface for sound: water, glass, wood, metal, dirt (grass/gravel/sand) or stone. */
+/** Keep the full surface for sound. Only the particle and collapse code needs
+ * the four coarse groups above. The audio bank can group surfaces as needed. */
 export function bulletSurfaceFor(type) {
-  if (FLUID_BLOCKS.has(type)) return 'water';
-  const kind = blockSoundFor(type);
-  if (kind !== 'stone') return kind;
-  const surface = footstepMaterial(MC_GHOST_SOLID[type] ?? type);
-  return surface === 'grass' || surface === 'gravel' || surface === 'sand' ? 'dirt' : 'stone';
+  return FLUID_BLOCKS.has(type) ? 'water' : pickaxeDigMaterial(type);
 }
 
 /** Flat 5x5-pixel plus with a hollow-free centre: the crit sparkle silhouette, unit size. */
@@ -176,8 +205,6 @@ function makePixelStarGeometry() {
   return geometry;
 }
 
-const CHIP_NEIGHBOURS = Object.freeze([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]);
-
 export class ImpactFX {
   /** `rim`: the map's drawn shell rim; hits on its hidden courses throw no debris into the open air. */
   constructor(scene, camera, worldGetBlockFn, mapId = null, rim = null) {
@@ -192,6 +219,7 @@ export class ImpactFX {
     this.getBlockFn = worldGetBlockFn || (() => 0);
     this._solidAt = solidFrom(this.getBlockFn, isSolidBlock);
     this.particlesSpawned = 0;
+    this.breaks = new VoxelBreakFx(this);
     this._disposed = false;
 
     this._m4 = new THREE.Matrix4();
@@ -207,18 +235,18 @@ export class ImpactFX {
     // Pickaxe and collapse chips stay little blocks with the terrain's fixed
     // per-face shade (BoxGeometry faces run +X -X +Y -Y +Z -Z, four vertices
     // each, exactly the FACE_SHADE order). Every other particle is a broken
-    // fragment. The pool is shared, so per instance x = blocky weight and
-    // y = self-light; one fixed program for all of them.
+    // fragment. The shared instance attribute carries blocky weight, self
+    // light, fracture surface and grain seed in one fixed shader program.
     const chipShade = new Float32Array(particleGeometry.attributes.position.count * 3);
     for (let i = 0; i < chipShade.length / 3; i++) chipShade.fill(FACE_SHADE[(i >> 2) % 6], i * 3, i * 3 + 3);
     particleGeometry.setAttribute('color', new THREE.BufferAttribute(chipShade, 3));
     particleGeometry.setAttribute('chipJitter', chipJitterAttribute(particleGeometry.attributes.position));
-    this.partShade = new THREE.InstancedBufferAttribute(new Float32Array(PARTICLE_POOL_SIZE * 2), 2);
+    this.partShade = new THREE.InstancedBufferAttribute(new Float32Array(PARTICLE_POOL_SIZE * 4), 4);
     particleGeometry.setAttribute('chipLook', this.partShade);
     const particleMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     particleMaterial.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec2 chipLook;\nattribute vec3 chipJitter;\nvarying float vChipSelf;')
+        .replace('#include <common>', '#include <common>\nattribute vec4 chipLook;\nattribute vec3 chipJitter;\nvarying float vChipSelf;\nvarying vec4 vChipSurface;')
         .replace('#include <color_vertex>', [
           'vColor = vec3( 1.0 );',
           'vColor *= mix( vec3( 1.0 ), color, chipLook.x );',
@@ -227,10 +255,10 @@ export class ImpactFX {
           '#endif',
           'vChipSelf = chipLook.y;',
         ].join('\n'))
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += chipJitter * ( 1.0 - chipLook.x );');
+        .replace('#include <begin_vertex>', chipVertex);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vChipSelf;')
-        .replace('#include <opaque_fragment>', 'outgoingLight = mix( outgoingLight, diffuseColor.rgb, vChipSelf );\n#include <opaque_fragment>');
+        .replace('#include <common>', '#include <common>\nvarying float vChipSelf;\nvarying vec4 vChipSurface;')
+        .replace('#include <opaque_fragment>', chipFragment);
     };
     patchVoxelLitMaterial(particleMaterial, characterLightUniforms, 'vb-debris-chip');
     this.partMesh = new THREE.InstancedMesh(
@@ -417,20 +445,20 @@ export class ImpactFX {
     const z = point[2] + hit.nz * 0.01;
     const tint = this.tintAt(blockType, hit.ny > 0 ? 2 : hit.ny < 0 ? 3 : 0, hit.x, hit.y, hit.z);
     const kind = blockSoundFor(blockType);
+    this.breaks.plume(blockType, tint, x, y, z, [hit.nx, hit.ny, hit.nz], .42);
     const outward = [hit.nx * 0.25, hit.ny * 0.25, hit.nz * 0.25];
+    const fragment = this.breaks.fragment(blockType);
+    const flecks = { ...(kind === 'glass' ? GLASS_PARTICLES : DUST_PARTICLES),
+      outward, fragment, gravity: fragment.mat.gravity, stretch: fragment.mat.stretch };
     if (kind === 'metal') {
       // Flash, sparks and a few flecks of the struck paint, so a hit on steel reads at range.
       this.spawnParticles(x, y, z, 7, 0xffd76a, { ...METAL_PARTICLES, outward });
       this.spawnParticles(x, y, z, 1, 0xffe3a8, STRIKE_PARTICLES);
-      this.spawnParticles(x, y, z, 3, tint, { ...DUST_PARTICLES, outward });
+      this.spawnParticles(x, y, z, 3, tint, flecks);
       return;
     }
-    if (kind === 'glass') {
-      this.spawnParticles(x, y, z, 9, tint, { ...GLASS_PARTICLES, outward });
-      this.spawnParticles(x, y, z, 2, 0xffffff, GLINT_PARTICLES);
-    } else {
-      this.spawnParticles(x, y, z, 9, tint, { ...DUST_PARTICLES, outward });
-    }
+    this.spawnParticles(x, y, z, 9, tint, flecks);
+    if (kind === 'glass') this.spawnParticles(x, y, z, 2, 0xffffff, GLINT_PARTICLES);
   }
 
   /**
@@ -440,6 +468,7 @@ export class ImpactFX {
    */
   mine(ev) {
     if (this._disposed || this.rim?.hides(ev.x, ev.y, ev.z)) return;
+    if (this.breaks.shapedMine(ev)) return;
     const material = pickaxeMaterial(ev.from);
     const tint = this.tintAt(ev.from, ev.ny > 0 ? 2 : ev.ny < 0 ? 3 : 0, ev.x, ev.y, ev.z);
     const broken = ev.progress >= 1;
@@ -451,6 +480,7 @@ export class ImpactFX {
     // Digging into smooth ground: the chips come off the surface over the block.
     if (!broken && ev.ny > 0) y = Math.max(y, (this._surfaceOver(x, y, z) ?? y - 0.03) + 0.03);
     const outward = [ev.nx * 0.18, ev.ny * 0.18, ev.nz * 0.18];
+    this.breaks.plume(ev.from, tint, x, y, z, [ev.nx, ev.ny, ev.nz], broken ? .86 : .43);
     this.spawnParticles(x, y, z, broken ? MINE_BREAK_PARTICLES : MINE_HIT_PARTICLES, tint, broken
       ? { ...BLOCK_PARTICLES, spread: 0.42, radial: 3.2, speed: 0.6 }
       : { ...BLOCK_PARTICLES, outward, spread: 0.3, flat: [ev.nx, ev.ny, ev.nz] });
@@ -521,69 +551,20 @@ export class ImpactFX {
     return 0;
   }
 
-  /**
-   * Fine damage removes real sub-voxels: chips fly from the cell's pockets (the
-   * emptied sub-voxels with the most matter around) in the colour of the struck
-   * material (`ev.from`), more for a hit that crossed more of the cell's health.
-   * A pane that gives way bursts into shards.
-   */
-  _chipShape(ev, shape) {
-    const { res, cells } = shape;
-    if (isGlassMaterial(ev.from) && ev.progress >= 1) {
-      this.spawnParticles(ev.x + 0.5, ev.y + 0.5, ev.z + 0.5, 14, this.tintAt(ev.from, 0, ev.x, ev.y, ev.z), SHARD_PARTICLES);
-      return;
-    }
-    const pockets = [];
-    for (let i = 0; i < cells.length; i++) {
-      if (cells[i]) continue;
-      const x = i % res, y = ((i / res) | 0) % res, z = (i / (res * res)) | 0;
-      let near = 0, material = 0;
-      for (const [dx, dy, dz] of CHIP_NEIGHBOURS) {
-        const a = x + dx, b = y + dy, c = z + dz;
-        if (a < 0 || b < 0 || c < 0 || a >= res || b >= res || c >= res) continue;
-        const id = cells[a + res * (b + res * c)];
-        if (id) { near++; material = id; }
-      }
-      if (material) pockets.push({ x, y, z, near, material });
-    }
-    pockets.sort((a, b) => b.near - a.near);
-    const crossed = Math.floor(ev.progress * 16) - Math.floor((ev.previousProgress || 0) * 16);
-    // Bounded: one blast can carve dozens of cells in the same frame.
-    const count = Math.min(pockets.length, Math.max(1, Math.min(3, crossed)));
-    for (let i = 0; i < count; i++) {
-      const pocket = pockets[i];
-      const x = (pocket.x + 0.5) / res, y = (pocket.y + 0.5) / res, z = (pocket.z + 0.5) / res;
-      this.spawnParticles(ev.x + x, ev.y + y, ev.z + z, 2, this.tintAt(ev.from || pocket.material, 0, ev.x, ev.y, ev.z), {
-        speed: 1.5, gravity: 15, size: 1.6, life: 0.85, debris: true,
-        outward: [x - 0.5, y - 0.5, z - 0.5],
-      });
-    }
+  setBreakField(field, tier) {
+    this.breaks.attach(field, tier);
   }
 
-  /** Debris follows exactly the cells removed by the persistent chunk mesh. */
+  addContactShadows(shadows) {
+    if (!this._disposed) this.breaks.addContactShadows(shadows);
+  }
+
   chipBlock(ev) {
-    if (this._disposed || this.rim?.hides(ev.x, ev.y, ev.z)) return;
-    // A shaped cell may have changed its main material with this very hit.
-    const shape = this.getBlockFn.shapeAt?.(ev.x, ev.y, ev.z);
-    if (shape) { this._chipShape(ev, shape); return; }
-    if (this.getBlockFn(ev.x, ev.y, ev.z) !== ev.v) return;
-    const cells = removedDamageCells(ev.x, ev.y, ev.z, ev.previousProgress || 0, ev.progress);
-    for (const [x, y, z] of cells) {
-      this.spawnParticles(ev.x + x, ev.y + y, ev.z + z, 1,
-        this.tintAt(ev.v, 0, ev.x, ev.y, ev.z), {
-          speed: 1.5, gravity: 15, size: 2, life: 0.85, debris: true,
-          outward: [x - 0.5, y - 0.5, z - 0.5],
-        });
-    }
+    if (!this._disposed && !this.rim?.hides(ev.x, ev.y, ev.z)) this.breaks.chip(ev);
   }
 
   explodeBlock(x, y, z, blockId) {
-    if (this.rim?.hides(x, y, z)) return;
-    const tint = this.tintAt(blockId, 0, x, y, z);
-    this.spawnParticles(
-      x + 0.5, y + 0.5, z + 0.5,
-      14, tint, SHARD_PARTICLES,
-    );
+    if (!this._disposed && !this.rim?.hides(x, y, z)) this.breaks.burst(x, y, z, blockId);
   }
 
   /**
@@ -608,6 +589,7 @@ export class ImpactFX {
 
   spawnParticles(x, y, z, count, tint, opt) {
     if (this._disposed) return;
+    const random = opt.random ?? Math.random;
     const col = this._col.setHex(tint);
     for (let i = 0; i < count; i++) {
       const idx = this._partCount < this.parts.length
@@ -615,13 +597,21 @@ export class ImpactFX {
       const p = this.parts[idx];
       p.active = true;
       p.t = 0;
-      p.life = opt.life * (0.6 + Math.random() * 0.8);
+      p.life = opt.life * (0.6 + random() * 0.8);
       p.debris = !!opt.debris;
+      p.fragment = opt.fragment || null;
+      p.grain = p.fragment ? Math.fround(random()) : 0;
+      p.resting = p.landed = false;
       // Broken material is mostly crumbs with a few larger chunks.
-      p.size = opt.size * (p.debris ? 0.4 + Math.random() ** 3 * 0.95 : 0.6 + Math.random() * 0.9);
-      p.sx = p.debris ? 0.75 + Math.random() * 0.55 : 1;
-      p.sy = !p.debris ? 1 : opt.thin ? 0.16 : 0.5 + Math.random() * 0.5;
-      p.sz = p.debris ? 0.75 + Math.random() * 0.55 : 1;
+      p.size = opt.size * (p.fragment?.large ? .8 + random() * .41 : p.debris ? 0.4 + random() ** 3 * 0.95 : 0.6 + random() * 0.9);
+      p.sx = p.debris ? 0.75 + random() * 0.55 : 1;
+      p.sy = !p.debris ? 1 : opt.thin ? 0.16 : 0.5 + random() * 0.5;
+      p.sz = p.debris ? 0.75 + random() * 0.55 : 1;
+      if (opt.stretch) {
+        p.sx *= opt.stretch[0];
+        p.sy *= opt.stretch[1];
+        p.sz *= opt.stretch[2];
+      }
       p.spark = !!opt.sparks;
       p.gravity = opt.gravity ?? 20;
       p.softness = !!opt.softness;
@@ -635,16 +625,16 @@ export class ImpactFX {
       // Volume spread: jitter the start inside a box (flattened onto a struck face).
       let ox = 0, oy = 0, oz = 0;
       if (opt.spread) {
-        ox = (Math.random() * 2 - 1) * opt.spread;
-        oy = (Math.random() * 2 - 1) * opt.spread;
-        oz = (Math.random() * 2 - 1) * opt.spread;
+        ox = (random() * 2 - 1) * opt.spread;
+        oy = (random() * 2 - 1) * opt.spread;
+        oz = (random() * 2 - 1) * opt.spread;
         if (opt.flat) { ox *= 1 - Math.abs(opt.flat[0]); oy *= 1 - Math.abs(opt.flat[1]); oz *= 1 - Math.abs(opt.flat[2]); }
         p.x += ox; p.y += oy; p.z += oz;
       }
-      const th = Math.random() * TAU;
-      const ph = Math.random() * Math.PI;
+      const th = random() * TAU;
+      const ph = random() * Math.PI;
       const speed = opt.speed * (
-        opt.sparks ? 0.6 + Math.random() : 0.35 + Math.random() * 0.85
+        opt.sparks ? 0.6 + random() : 0.35 + random() * 0.85
       );
       p.vx = Math.sin(ph) * Math.cos(th) * speed;
       p.vy = Math.abs(Math.cos(ph)) * speed * (opt.sparks ? 1 : 0.9);
@@ -659,14 +649,19 @@ export class ImpactFX {
         p.vy += oy * opt.radial + 1.2;
         p.vz += oz * opt.radial;
       }
-      p.spinX = p.blocky ? 0 : (Math.random() - 0.5) * 12;
-      p.spinY = p.blocky ? 0 : (Math.random() - 0.5) * 12;
-      p.rx = p.blocky ? 0 : Math.random() * TAU;
-      p.ry = p.blocky ? 0 : Math.random() * TAU;
-      p.rz = p.blocky ? 0 : Math.random() * TAU;
+      if (opt.velocity) {
+        p.vx += opt.velocity[0];
+        p.vy += opt.velocity[1];
+        p.vz += opt.velocity[2];
+      }
+      p.spinX = p.blocky ? 0 : (random() - 0.5) * 12;
+      p.spinY = p.blocky ? 0 : (random() - 0.5) * 12;
+      p.rx = p.blocky ? 0 : random() * TAU;
+      p.ry = p.blocky ? 0 : random() * TAU;
+      p.rz = p.blocky ? 0 : random() * TAU;
       // One brightness per chip: separate channel noise turned grey stone lilac and mint.
       // Broken faces are a little lighter than the weathered surface, so hits still read.
-      const shade = p.blocky ? 0.68 + Math.random() * 0.42 : p.debris ? 0.85 + Math.random() * 0.5 : 0.75 + Math.random() * 0.4;
+      const shade = p.blocky ? 0.68 + random() * 0.42 : p.debris ? 0.85 + random() * 0.5 : 0.75 + random() * 0.4;
       p.colR = col.r * shade;
       p.colG = col.g * shade;
       p.colB = col.b * shade;
@@ -678,6 +673,7 @@ export class ImpactFX {
 
   update(dt) {
     if (this._disposed) return;
+    this.breaks.update(dt);
     let impactsDirty = false;
     let impactDrawCount = 0;
     for (let i = 0; this._impactCount && i < this.impactCoreMesh.count; i++) {
@@ -712,6 +708,7 @@ export class ImpactFX {
       p.t += dt;
       if (p.t >= p.life) {
         p.active = false;
+        p.fragment = null;
         continue;
       }
       // Pack survivors in their original order, moving only already expired
@@ -731,48 +728,8 @@ export class ImpactFX {
         this.sparkMesh.setColorAt(sparkCount++, this._col.setRGB(p.colR * glow, p.colG * glow, p.colB * glow));
         continue;
       }
-      const wasVy = p.vy;
-      p.vy -= p.gravity * dt;
-      if (p.blocky) {
-        p.vx *= chipDrag; p.vy *= chipDrag; p.vz *= chipDrag;
-      } else if (p.spark) {
-        p.vx *= sparkDrag; p.vy *= sparkDrag; p.vz *= sparkDrag;
-      }
-      const prevX = p.x, prevY = p.y, prevZ = p.z;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.z += p.vz * dt;
-      if (p.blocky || p.debris) {
-        const half = p.blocky ? 0.04 : p.size * p.sy * CHIP_HALF * 0.8;
-        const bottom = p.y - half;
-        // The surface under the chip: the cell top, or a curb or tread inside it.
-        const ground = p.vy < 0 ? this._surfaceOver(p.x, bottom, p.z) : null;
-        const top = ground ?? (p.vy < 0 && pointSolid(this._solidAt, p.x, bottom, p.z)
-          ? surfaceAbove(this.getBlockFn.shapeAt, p.x, bottom, p.z) : NaN);
-        // A chip skimming up a slope counts as landing on it.
-        if (prevY >= top - (ground === null ? 0 : 0.3)) {
-          // Chips that came down through a top face rest there and slide to a stop.
-          // Hard-landing fragments hop once or twice first, then lie still.
-          p.y = top + half;
-          p.vy = p.debris && p.vy < -2.5 ? p.vy * -0.28 : 0;
-          p.vx *= 0.7;
-          p.vz *= 0.7;
-          if (p.debris && !p.vy) { p.spinX = 0; p.spinY = 0; p.rx = 0; p.rz = 0; }
-        } else if (this._solidParticleAt(p.x, p.y, p.z)) {
-          // Entered a wall or ceiling from the side or below: never lift it onto
-          // that block's top. Side hits lose their drift; ceiling hits stop rising.
-          p.x = prevX; p.z = prevZ; p.vx = 0; p.vz = 0;
-          if (this._solidParticleAt(p.x, p.y, p.z)) { p.y = prevY; if (p.vy > 0) p.vy = 0; }
-          if (this._solidParticleAt(p.x, p.y, p.z)) p.t = p.life;
-        }
-      } else if (p.vy < 0 && wasVy < 0) {
-        if (solidPoint(this._solidAt, p.x, p.y - 0.04, p.z)) {
-          p.y += 0.05;
-          p.vy *= -0.35;
-          p.vx *= 0.6;
-          p.vz *= 0.6;
-        }
-      }
+      if (p.fragment) this.breaks.advance(p, dt);
+      else this._moveParticle(p, dt, chipDrag, sparkDrag);
       if (p.spark) {
         this._hideChip(i, p);
         this._writeSpark(sparkCount++, p);
@@ -788,7 +745,9 @@ export class ImpactFX {
       this._e.set(p.rx, p.ry, p.rz);
       this._q.setFromEuler(this._e);
       this._s.set(scale * p.sx, scale * p.sy, scale * p.sz);
-      this._m4.compose(this._v.set(p.x, p.y, p.z), this._q, this._s);
+      // The base stays in contact during the last moments of a resting chip.
+      const y = p.resting ? p.y - (p.size - scale) * p.sy * CHIP_HALF : p.y;
+      this._m4.compose(this._v.set(p.x, y, p.z), this._q, this._s);
       this.partMesh.setMatrixAt(i, this._m4);
       this.partMesh.setColorAt(i, this._col.setRGB(p.colR, p.colG, p.colB));
     }
@@ -809,11 +768,56 @@ export class ImpactFX {
     this._updateStars(dt);
   }
 
+  _moveParticle(p, dt, chipDrag, sparkDrag) {
+    const wasVy = p.vy;
+    p.vy -= p.gravity * dt;
+    if (p.blocky) {
+      p.vx *= chipDrag; p.vy *= chipDrag; p.vz *= chipDrag;
+    } else if (p.spark) {
+      p.vx *= sparkDrag; p.vy *= sparkDrag; p.vz *= sparkDrag;
+    }
+    const prevX = p.x, prevY = p.y, prevZ = p.z;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.z += p.vz * dt;
+    if (p.blocky || p.debris) {
+      const half = p.blocky ? 0.04 : p.size * p.sy * CHIP_HALF * 0.8;
+      const bottom = p.y - half;
+      // The surface under the chip: the cell top, or a curb or tread inside it.
+      const ground = p.vy < 0 ? this._surfaceOver(p.x, bottom, p.z) : null;
+      const top = ground ?? (p.vy < 0 && pointSolid(this._solidAt, p.x, bottom, p.z)
+        ? surfaceAbove(this.getBlockFn.shapeAt, p.x, bottom, p.z) : NaN);
+      // A chip skimming up a slope counts as landing on it.
+      if (prevY >= top - (ground === null ? 0 : 0.3)) {
+        // Chips that came down through a top face rest there and slide to a stop.
+        // Hard-landing fragments hop once or twice first, then lie still.
+        p.y = top + half;
+        p.vy = p.debris && p.vy < -2.5 ? p.vy * -0.28 : 0;
+        p.vx *= 0.7;
+        p.vz *= 0.7;
+        if (p.debris && !p.vy) { p.spinX = 0; p.spinY = 0; p.rx = 0; p.rz = 0; }
+      } else if (this._solidParticleAt(p.x, p.y, p.z)) {
+        // Entered a wall or ceiling from the side or below: never lift it onto
+        // that block's top. Side hits lose their drift; ceiling hits stop rising.
+        p.x = prevX; p.z = prevZ; p.vx = 0; p.vz = 0;
+        if (this._solidParticleAt(p.x, p.y, p.z)) { p.y = prevY; if (p.vy > 0) p.vy = 0; }
+        if (this._solidParticleAt(p.x, p.y, p.z)) p.t = p.life;
+      }
+    } else if (p.vy < 0 && wasVy < 0) {
+      if (solidPoint(this._solidAt, p.x, p.y - 0.04, p.z)) {
+        p.y += 0.05;
+        p.vy *= -0.35;
+        p.vx *= 0.6;
+        p.vz *= 0.6;
+      }
+    }
+  }
+
   _setLook(i, p) {
-    const look = this.partShade.array, blocky = p.blocky ? 1 : 0;
-    if (look[i * 2] === blocky && look[i * 2 + 1] === p.self) return;
-    look[i * 2] = blocky;
-    look[i * 2 + 1] = p.self;
+    const look = this.partShade.array, blocky = p.blocky ? 1 : 0, surface = p.fragment?.mat.surface || 0;
+    const j = i * 4;
+    if (look[j] === blocky && look[j + 1] === p.self && look[j + 2] === surface && look[j + 3] === p.grain) return;
+    this.partShade.setXYZW(i, blocky, p.self, surface, p.grain);
     this.partShade.needsUpdate = true;
   }
 
@@ -905,6 +909,7 @@ export class ImpactFX {
   dispose() {
     if (this._disposed) return;
     this._disposed = true;
+    this.breaks.dispose();
     for (const mesh of [this.partMesh, this.sparkMesh, this.starMesh, ...this.impactMeshes]) {
       this.scene.remove(mesh);
       mesh.dispose();

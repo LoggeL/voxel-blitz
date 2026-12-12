@@ -4,7 +4,7 @@ import * as THREE from '../vendor/three.module.js';
 import { DUST_CRATE, MC_WOOL_WHITE, worldDimensions } from '../../../shared/worlddata.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
 import { decodeShape, shapeHasMaterial, withShapes } from '../../../shared/world/voxel-shapes.js';
-import { blockSoundFor } from '../weapons/effects.js';
+import { bulletSurfaceFor } from '../weapons/effects.js';
 import { THROWABLE_NAMES, WEAPON_NAMES } from '../ui/hud-support.js';
 import { WEAPONS } from '../../../shared/combatmath.js';
 import { GRENADE_TYPE_IDS } from '../../../shared/grenade-rules.js';
@@ -190,7 +190,10 @@ export class CombatFeedback {
     this._minedBreak = null;
     switch (ev.kind) {
       case 'powerup': {
-        if (ev.id === myId) this.hud.powerup(ev);
+        if (ev.id === myId) {
+          this.hud.powerup(ev);
+          this.sfx.fieldCue?.('powerup', null, { type: ev.type });
+        }
         break;
       }
       case 'ammo_pouch': {
@@ -213,28 +216,25 @@ export class CombatFeedback {
         // vehicle camera replaces the viewmodel), so it presents like a remote shot.
         const unpredicted = local && !mounted && this.getSelfRow?.()?.vehicleId != null;
         if (local && !mounted && !unpredicted) this.effects.confirmShot?.(ev);
-        if (unpredicted) {
+        if (unpredicted || (!local && !mounted)) {
+          if (!local && ev.w === 'knife') this.roster?.swingPickaxe?.(ev.id);
           this.effects.shoot(ev);
-          this.sfx.fire(ev.w, { pos: ev.o, rounds: ev.paths?.length });
+          this.sfx.fire(ev.w, ev.w === 'quarry' ? { pos: ev.o, charge: ev.charge, block: ev.block }
+            : !local && ev.w === 'flamethrower' ? { pos: ev.o, shooterId: ev.id }
+              : { pos: ev.o, rounds: ev.paths?.length, ...(Number.isFinite(ev.charge) ? { charge: ev.charge } : {}) });
         }
         if (!local) {
-          if (!mounted) {
-            if (ev.w === 'knife') this.roster?.swingPickaxe?.(ev.id);
-            this.effects.shoot(ev);
-            this.sfx.fire(ev.w, ev.w === 'flamethrower'
-              ? { pos: ev.o, shooterId: ev.id } : { pos: ev.o, rounds: ev.paths?.length });
-          }
           const definition = WEAPONS[ev.w];
           // Flying rounds have no path yet: their flyby comes with the `bullet` event.
-          if (definition && ev.w !== 'selvedge' && !definition.flame && !definition.projectile && definition.mode !== 'melee') {
+          if (definition && !definition.flame && !definition.projectile && definition.mode !== 'melee') {
             this.bulletFlyby(ev, myId);
           }
         }
         break;
       }
-      case 'stitch': {
-        this.effects.stitch?.(ev);
-        if (!ev.silent && !ev.restore && (ev.phase === 'pin' || ev.phase === 'sew')) this.sfx.stitch?.(ev.phase, ev.a);
+      case 'quarryGrab': {
+        this.effects.quarryGrab?.(ev, { fromSelf: ev.id === myId });
+        this.sfx.quarryGrab?.(ev.block, ev.o);
         break;
       }
       case 'bullet': {
@@ -253,15 +253,20 @@ export class CombatFeedback {
           this.roster.hit(ev.victim, ev);
           // Bastion vehicles are player rows too: their armour rings instead of bleeding.
           const vehicle = !!victimRow?.npcVehicle;
-          if (!lethal && !vehicle) this.effects.gore(ev, { lethal: false });
-          if (vehicle) this.sfx.impact('metal', Math.min(1, (Number(ev.dmg) || 0) / 40 + 0.35), impactPosition(ev));
-          else this.sfx.pain({
-            damage: ev.dmg,
-            headshot: ev.hs,
-            lethal,
-            pos: impactPosition(ev),
-            local: false,
-          });
+          const wound = Number.isFinite(ev.healthDamage) ? ev.healthDamage : ev.dmg;
+          const pos = impactPosition(ev) ?? (victimRow && [victimRow.x, victimRow.y, victimRow.z].every(Number.isFinite)
+            ? [victimRow.x, victimRow.y, victimRow.z] : null);
+          // A legacy event without a position must not sound inside the listener's head.
+          if (vehicle || wound <= 0) {
+            if (pos && (vehicle || ev.w !== 'knife')) {
+              const amount = Number(ev.dmg) || 0;
+              const gain = vehicle ? Math.min(1, amount / 40 + .35) : Math.min(.35, amount / 80);
+              this.sfx.impact('metal', gain, { pos, armor: true });
+            }
+          } else {
+            if (!lethal) this.effects.gore(ev, { lethal: false });
+            if (pos) this.sfx.pain({ damage: wound, victim: ev.victim, headshot: ev.hs, lethal, pos, local: false });
+          }
         }
         // World impact effects sit on the body; the victim's own body is inches from the eye.
         if (!localVictim) this.effects.impact(ev);
@@ -322,7 +327,8 @@ export class CombatFeedback {
         // Effects only. The cell arrived with its snapshot's delta; writing it again
         // here, on the delayed event clock, would undo a newer one (rubble that
         // landed in the broken cell in the same tick).
-        if (nextType === 0 && fromType !== 0) {
+        // QUARRY removal has a dedicated retrieval effect and material cue.
+        if (nextType === 0 && fromType !== 0 && !ev.quarry) {
           // A pick break already threw its block-chip shower and break sound.
           if (!minedBreak || minedBreak.x !== ev.x || minedBreak.y !== ev.y || minedBreak.z !== ev.z) {
             this.effects.explodeBlock(ev.x, ev.y, ev.z, fromType);
@@ -349,6 +355,11 @@ export class CombatFeedback {
         break;
       }
       case 'projectileExplode': {
+        if (ev.type === 'quarry') {
+          this.effects.projectileExplode(ev, { fromSelf: ev.id === myId });
+          if (!ev.expired) this.sfx.quarryImpact?.(ev.block, [ev.x, ev.y, ev.z]);
+          break;
+        }
         if (ev.type === 'glaive') {
           // RIPTIDE discs end without a blast: catch, embed or fizzle. The owner hears
           // their own catch in the head, at the hand, not at the chest point.
@@ -359,16 +370,8 @@ export class CombatFeedback {
           break;
         }
         this.effects.projectileExplode(ev);
-        // A stock seed carrier bursting into seedlets throws no blast of its
-        // own (the seedlets pop individually), so its burst event stays silent
-        // here; a titanfall pod's burst IS its blast (burst.tf, no seedlets
-        // follow), and every other type keeps the full explosion voice (radius
-        // tells a Big Bubble apart and a tank AP from an HE shell; the Conquest
-        // bank also reads the vehicle weapon and a water geyser over a fluid block).
-        if (!(ev.burst && ev.type === 'seed' && !ev.tf)) {
-          this.sfx.explosion([ev.x, ev.y, ev.z], ev.type, { radius: ev.radius, vehicleWeapon: ev.vehicleWeapon ?? null,
-            fluid: this.isFluidAt(ev.x, ev.y, ev.z) });
-        }
+        this.sfx.explosion([ev.x, ev.y, ev.z], ev.type, { radius: ev.radius, vehicleWeapon: ev.vehicleWeapon ?? null,
+          fluid: this.isFluidAt(ev.x, ev.y, ev.z) });
         break;
       }
       case 'recon_gadget':
@@ -423,7 +426,7 @@ export class CombatFeedback {
   }
 
   blockSound(type) {
-    return blockSoundFor(type);
+    return bulletSurfaceFor(type);
   }
 
   /** A blast over water (the block at or just under the burst is a fluid). */
@@ -499,7 +502,8 @@ export class CombatFeedback {
     const voiced = ev.w === 'knife';
     if (healthDamage > 0) {
       if (!voiced) this.sfx.impact('flesh', Math.min(0.5, healthDamage / 60), null);
-      this.sfx.pain({
+      // The following kill event owns the fatal vocal.
+      if (!ev.lethal) this.sfx.pain({
         damage: healthDamage,
         headshot: ev.hs,
         lethal: false,

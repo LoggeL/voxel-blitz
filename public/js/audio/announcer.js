@@ -1,7 +1,21 @@
 import { announcerCueInfo } from '../../../shared/announcer.js';
+import { shortVoice } from './short-voice.js';
 
-export const ANNOUNCER_GAIN = 0.65;
+export const ANNOUNCER_GAIN = 0.46;
 export const ANNOUNCER_COALESCE_MS = 80;
+
+// Measured integrated loudness of the shipped arena clips. Match them to
+// Triple Kill before mixing with the objective and pilot packs (~-13 LUFS).
+const ARENA_LUFS = Object.freeze({
+  doublekill: -12.2, triplekill: -11.3, multikill: -9.2, ultrakill: -9.9,
+  monsterkill: -12.7, rampage: -11.4, godlike: -11,
+});
+
+export function announcerGain(cue) {
+  if (!announcerCueInfo(cue)) return 0;
+  const trimDb = ARENA_LUFS.triplekill - (ARENA_LUFS[cue] ?? -13);
+  return ANNOUNCER_GAIN * 10 ** (trimDb / 20);
+}
 
 /** One local voice. A burst keeps its strongest call and never builds a speech queue. */
 export class AnnouncerVoice {
@@ -57,32 +71,20 @@ export class AnnouncerVoice {
     const ctx = this.engine.ctx;
     const buffer = this._buffer(cue);
     if (!buffer || ctx?.state !== 'running' || !this.engine.bus || this.hidden()) return;
-    this._stopVoice();
-    const source = ctx.createBufferSource();
-    const gain = ctx.createGain();
-    const at = ctx.currentTime;
-    const end = at + buffer.duration;
-    source.buffer = buffer;
-    gain.gain.setValueAtTime(0, at);
-    gain.gain.linearRampToValueAtTime(ANNOUNCER_GAIN, at + Math.min(0.008, buffer.duration / 4));
-    gain.gain.setValueAtTime(ANNOUNCER_GAIN, Math.max(at + buffer.duration / 4, end - 0.02));
-    gain.gain.linearRampToValueAtTime(0, end);
-    source.connect(gain).connect(this.engine.bus);
-    const voice = { source, gain, until: end, priority: announcerCueInfo(cue).priority };
+    const at = this._stopVoice() ?? ctx.currentTime;
+    const voice = shortVoice(ctx, this.engine.bus, buffer, {
+      at, level: announcerGain(cue), attack: 0.008, release: 0.02,
+      onEnd: () => { if (this.voice === voice) this.voice = null; },
+    });
+    voice.priority = announcerCueInfo(cue).priority;
     this.voice = voice;
-    source.onended = () => {
-      source.disconnect(); gain.disconnect();
-      if (this.voice === voice) this.voice = null;
-    };
-    source.start(at);
   }
 
   _stopVoice() {
     if (!this.voice) return;
-    const { source, gain } = this.voice;
+    const voice = this.voice;
     this.voice = null;
-    try { source.stop(); } catch {}
-    source.disconnect(); gain.disconnect();
+    return voice.stop(this.hidden() ? 0 : 0.012);
   }
 
   stop() {

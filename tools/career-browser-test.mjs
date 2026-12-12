@@ -72,6 +72,7 @@ try {
   await page.waitFor(`document.getElementById('career-open') && ${accent} === '#72e6ff'`);
   assert.equal(await page.evaluate(`document.documentElement.dataset.reticle ?? null`), null, 'standard reticle leaves the root bare');
   await click('#career-open');
+  await click('#armory-tab-loadout');
   await page.waitFor(`document.querySelector('.vb-career-stats')?.textContent.includes('LEVEL 3') && document.querySelector('[data-slot="reticle"]')`);
   await click('[data-slot="reticle"]');
   await page.waitFor(`document.querySelector('[data-option="reticle-dot"]')?.dataset.state === 'owned'`);

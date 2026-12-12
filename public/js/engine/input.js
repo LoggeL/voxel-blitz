@@ -52,7 +52,8 @@ import {
 } from './touch-controls.js';
 import { GamepadInput } from './gamepad.js';
 import { readKeybindings, subscribeKeybindings, isTypingTarget } from '../keybindings.js';
-import { wheelAngleForSlot, wheelSlotFromVector } from '../ui/weapon-wheel.js';
+import { WHEEL_DEAD_ZONE, wheelAngleForSlot, wheelSlotFromVector } from '../ui/weapon-wheel/geometry.js';
+import { WheelGesture, WHEEL_VECTOR_RADIUS_PX } from './wheel-gesture.js';
 
 // Touch drags travel far fewer pixels than a mouse, so thumb-look runs hotter than
 // the mouse scale (default 0.003 rad/px × 1.4 ≈ 0.0042 rad/px, about 72° per 300 px).
@@ -63,8 +64,7 @@ export const AIM_ASSIST_MAX_SLOWDOWN = 0.5;
 const PAD_TOGGLE_TAP_MS = 260;
 /** Pad Y hold that opens the weapon wheel; a quick Y tap keeps swapping/cycling. */
 export const PAD_WHEEL_HOLD_MS = 260;
-/** Default wheel radius for mouse normalization and pad look's pixel-equivalent motion. */
-export const WHEEL_VECTOR_RADIUS_PX = 90;
+export { WHEEL_VECTOR_RADIUS_PX };
 
 function eventTime(event) {
   if (Number.isFinite(event?.timeStamp)) return event.timeStamp;
@@ -143,7 +143,13 @@ export class Input {
     this._touchControls = null;
     this._vehicleSeatContext = null;
     this._vehicleSeatKey = '';
-    this._padSeatTriggerBlocked = false;
+    this._padFireBlocked = false;
+    this._padAdsBlocked = false;
+    this._padLookBlocked = false;
+    this._padInteractBlocked = false;
+    this._padCrouchBlocked = false;
+    this._padMove = null;
+    this._touchMove = null;
     this._pauseHandler = null;
     this._touchTapHandler = null;
     this._accDX = 0;          // pending scaled look delta (radians)
@@ -200,16 +206,9 @@ export class Input {
     this._zoomStepQueue = 0;   // scope zoom steps (KeyZ, R3)
     // HUD overlay seam (setUiCapture): the Conquest comm rose and the full-map order cursor.
     this._uiCapture = null;
-    // Radial weapon wheel seam: while open, devices reroute (see setWeaponWheelOpen).
-    this._wheelOpen = false;
-    this._wheelVecX = 0;       // raw mouse px (pad look scaled) toward full ring deflection
-    this._wheelVecY = 0;
-    this._wheelStepQueue = 0;  // wheel-scroll / pad d-pad steps while open
-    this._pendingWheelSlot = null; // direct Digit1..9/0 pick while open (0..9) or null
-    this._wheelOpenQueued = false;
-    this._wheelReleaseQueued = false;
-    this._wheelCancelQueued = false;
+    this._selection = new WheelGesture();
     this._wheelKeyHeld = false;
+    this._wheelKeyArmed = false;
     this._padYHeld = false;    // pad Y tap/hold split: holding Y opens the wheel
     this._padYDownAt = 0;
     this._padYWheelFired = false;
@@ -268,12 +267,12 @@ export class Input {
   /* ----------------------------------------------------------- held intents */
 
   /** LMB / RT / touch fire held; reads false while the weapon wheel or grenade pouch is open. */
-  get wantFireHeld() { return !this._wheelOpen && !this._pouchOpen && !this._buildMode && !this._uiCapture &&
+  get wantFireHeld() { return !this._selection.active && !this._pouchOpen && !this._buildMode && !this._uiCapture &&
     (!this._vehicleSeatContext || this._vehicleSeatContext.canFire) &&
     (this._mouseFire || this._keyboardFire || this._touchFire || this._padFire); }
 
   /** RMB / F / LT / touch ADS held or latched; reads false while the weapon wheel or pouch is open. */
-  get wantAdsHeld() { return !this._wheelOpen && !this._pouchOpen && !this._uiCapture && (this._mouseAds || this._keyboardAds || this._adsLatched || this._touchAds || this._padAds); }
+  get wantAdsHeld() { return !this._selection.active && !this._pouchOpen && !this._uiCapture && (this._mouseAds || this._keyboardAds || this._adsLatched || this._touchAds || this._padAds); }
   set wantAdsHeld(value) {
     this._mouseAds = !!value;
     if (!value) this._adsLatched = this._touchAds = false;
@@ -287,7 +286,10 @@ export class Input {
    */
   setUiCapture(capture) {
     this._uiCapture = capture && typeof capture === 'object' ? capture : null;
-    if (this._uiCapture) { this._mouseFire = false; this._fireTapQueued = false; }
+    if (this._uiCapture) {
+      this._padFireBlocked ||= this._padFire;
+      this._padFire = this._mouseFire = this._fireTapQueued = false;
+    }
     return !!this._uiCapture;
   }
   get uiCaptured() { return !!this._uiCapture; }
@@ -300,7 +302,7 @@ export class Input {
    * mode controls outside LocalPlayer (Conquest seats, spot, map, deploy).
    * Null while no pad is connected or the page cannot read devices.
    */
-  get padButtons() { return this._padButtons; }
+  get padButtons() { return this.wheelActive ? null : this._padButtons; }
 
   /**
    * Attaches all DOM listeners. Safe to call once; extra calls are ignored.
@@ -559,18 +561,17 @@ export class Input {
     const seated = context?.vehicleSeated === true;
     const next = seated ? {
       canDrive: context.vehicleCanDrive ?? (!context.vehicleRole || ['driver', 'pilot'].includes(context.vehicleRole)),
-      canFire: context.vehicleRole !== 'passenger' && (context.vehicleCanFire ?? context.canFire) === true,
+      canFire: context.vehicleRole === 'passenger'
+        ? context.vehiclePersonalWeapons === true && context.vehicleCanFire === true
+        : (context.vehicleCanFire ?? context.canFire) === true,
       role: context.vehicleRole,
     } : null;
     const key = seated ? `${context.vehicleType || ''}:${context.vehicleId || ''}:${context.vehicleSeatId || ''}` : '';
     if (key !== this._vehicleSeatKey) {
-      // A pad reports held levels every poll, so clearing its cached value alone
-      // would revive a mounted trigger as infantry fire on the following frame.
-      this._padSeatTriggerBlocked ||= this._padFire;
       this.clearTransient();
     }
     else if (this._vehicleSeatContext?.canFire && !next?.canFire) {
-      this._padSeatTriggerBlocked ||= this._padFire;
+      this._padFireBlocked ||= this._padFire;
       this._mouseFire = this._keyboardFire = this._touchFire = this._padFire = false;
       this._fireTapQueued = false;
     }
@@ -631,22 +632,19 @@ export class Input {
 
   /* ----------------------------------------------------------- weapon wheel */
 
-  /**
-   * Opens or closes the radial weapon wheel. While it is up, devices reroute:
-   * mouse and pad look feed the wheel vector, scroll/d-pad steps and digits queue
-   * wheel intents, and the held-intent getters read false. Opening force-clears
-   * every held or queued combat intent (fire, ADS, reload, grenade hold, zoom,
-   * switch, direct slot, last-weapon) so nothing stale lands when the wheel
-   * closes; closing just zeroes the wheel accumulators.
-   * @param {boolean} open
-   */
+  // Reserve the entire gesture up front, including events that arrive between
+  // a key press and the next animation frame. A refusal clears the reservation.
+  _requestWheel(source) {
+    if (this._buildMode || this._uiCapture || !this._selection.request(source)) return;
+    this._wheel.acc = 0;
+    this._wheel.lastAt = -Infinity;
+  }
+
+  /** Accept the queued gesture and release combat holds, or discard it in full. */
   setWeaponWheelOpen(open) {
     if (open) {
-      this._wheelOpen = true;
-      // Preserve a fast wheel-key/flick/release gesture queued before the first frame.
-      // Closing and transient resets already clear the previous gesture's vector.
-      this._wheelStepQueue = 0;
-      this._pendingWheelSlot = null;
+      this._selection.accept();
+      this._padYWheelFired ||= this._padYHeld;
       this._accDX = 0;
       this._accDY = 0;
       this._mouseDX = 0;
@@ -657,7 +655,13 @@ export class Input {
       this._keyboardFire = false;
       this._keyboardAds = false;
       this._fireTapQueued = false;
-      this._padFire = false;
+      this._blockPadHolds();
+      this._padFire = this._padAds = false;
+      this._padButtons = null;
+      this._padPouchHeld = this._padPouchSpent = false;
+      this._buildToggleQueued = false;
+      this._buyMenuQueued = false;
+      this.keys.interact = this._touchKeys.interact = this._padKeys.interact = false;
       this._mouseAds = false;
       this._adsLatched = false;
       this._reloadQueued = false;
@@ -677,25 +681,20 @@ export class Input {
       this._lastWeaponReq = false;
       return;
     }
-    this._wheelOpen = false;
-    this._wheelVecX = 0;
-    this._wheelVecY = 0;
-    this._wheelStepQueue = 0;
-    this._pendingWheelSlot = null;
-    this._wheelOpenQueued = false;
-    this._wheelReleaseQueued = false;
-    this._wheelCancelQueued = false;
+    this._selection.reset();
+    this._wheelKeyArmed = false;
+    // Drop partial travel, but keep the notch cooldown so the tail of a
+    // touchpad scroll cannot immediately switch away from the chosen slot.
+    this._wheel.acc = 0;
   }
 
-  /** True while the radial weapon wheel routes device input. */
-  isWeaponWheelOpen() {
-    return this._wheelOpen;
-  }
-
-  /** True once a release or cancel freezes selection until the frame closes it. */
-  isWeaponWheelClosing() {
-    return this._wheelReleaseQueued || this._wheelCancelQueued;
-  }
+  get wheelSource() { return this._selection.source; }
+  /** Capture-phase mode listeners must yield even before the HUD opens. */
+  get wheelActive() { return this._selection.active; }
+  isWeaponWheelPending() { return this._selection.active && !this._selection.open; }
+  isWeaponWheelOpen() { return this._selection.open; }
+  isWeaponWheelClosing() { return this._selection.closing; }
+  cancelWeaponWheel() { this._selection.finish('cancel'); }
 
   /* ---------------------------------------------------------------- gamepad */
 
@@ -710,7 +709,11 @@ export class Input {
     const frame = this._pad.poll(now);
     this._padButtons = null;
     if (!frame) return null;
-    if (!frame.held.fire) this._padSeatTriggerBlocked = false;
+    if (!frame.held.fire) this._padFireBlocked = false;
+    if (!frame.held.ads) this._padAdsBlocked = false;
+    if (!frame.held.interact) this._padInteractBlocked = false;
+    if (!frame.held.crouch) this._padCrouchBlocked = false;
+    if (!frame.look.magnitude) this._padLookBlocked = false;
     if (frame.connected === false) {
       // Losing a controller cancels holds. Synthetic releases must not throw a
       // grenade, equip a weapon, or latch crouch as though the user tapped it.
@@ -718,7 +721,7 @@ export class Input {
       if (this._padPouchHeld && this._pouchOpen) this._closeGrenadePouch();
       this._padPouchHeld = false;
       this._padPouchSpent = false;
-      if (this._padYHeld && this._wheelOpen) this._wheelCancelQueued = true;
+      if (this.wheelSource === 'gamepad') this.cancelWeaponWheel();
       this._padYHeld = false;
       this._padYWheelFired = false;
       this._clearPadState();
@@ -727,11 +730,15 @@ export class Input {
     // Poll edges while backgrounded so a hidden press cannot become a fresh
     // action when the tab returns, but never rebuild gameplay holds there.
     if (!this._canReadDevices()) {
+      this._blockPadHolds(frame.held);
       this._clearPadState();
       return frame;
     }
     this._padButtons = { held: frame.held, pressed: frame.pressed };
     if (!this._gameplayEnabled) {
+      // Deployment menus still receive the actual pad edges and held levels.
+      // Gameplay must wait for release before adopting any of these holds.
+      this._blockPadHolds(frame.held);
       if (frame.pressed.pause) this._pauseHandler?.();
       this._clearPadState();
       // Back mirrors the keyboard scoreboard key, which also works while dead.
@@ -740,8 +747,26 @@ export class Input {
       if (this._spectatorEnabled && frame.look.magnitude > 0) this._padLook(frame.look, dt, 1);
       return frame;
     }
+    // A comm rose pick can release capture synchronously in press(). Claim
+    // this trigger before dispatch so it stays consumed through physical up.
+    if (this._uiCapture && frame.held.fire) {
+      this._padFireBlocked = true;
+      if (frame.pressed.fire) this._padButtons.pressed = { ...frame.pressed, fire: false };
+    }
+    // Mode listeners share the release guard. Keep the physical frame intact
+    // because GamepadInput needs it to identify the next genuine press.
+    if (this._padFireBlocked || this._padAdsBlocked || this._padInteractBlocked || this._padCrouchBlocked) {
+      this._padButtons.held = {
+        ...frame.held,
+        fire: frame.held.fire && !this._padFireBlocked,
+        ads: frame.held.ads && !this._padAdsBlocked,
+        interact: frame.held.interact && !this._padInteractBlocked,
+        crouch: frame.held.crouch && !this._padCrouchBlocked,
+      };
+    }
     const pk = this._padKeys;
     const move = frame.move;
+    this._padMove = this._vehicleSeatContext?.canDrive ? move : null;
     pk.left = move.x < -TOUCH_MOVE_THRESHOLD;
     pk.right = move.x > TOUCH_MOVE_THRESHOLD;
     pk.forward = move.y < -TOUCH_MOVE_THRESHOLD;
@@ -750,13 +775,18 @@ export class Input {
     if (move.magnitude === 0 || !pk.forward) this._padSprintLatched = false;
     pk.sprint = !!this._padSprintLatched || (pk.forward && move.magnitude >= 0.98);
     pk.jump = frame.held.jump;
-    pk.interact = frame.held.interact;
+    pk.interact = frame.held.interact && !this._padInteractBlocked;
+
+    // Y opens on hold and cycles on tap. Resolve it before RT and the D-pad,
+    // so the frame that crosses the hold threshold already belongs to the wheel.
+    this._pollWheelButton(frame, now);
+    if (this._selection.active) {
+      this._pollWheelControls(frame);
+      return frame;
+    }
 
     // Crouch: a quick tap latches, the next tap releases, a long hold follows the button.
-    // While the wheel or pouch is up, pad B closes it instead of touching crouch.
-    if (this._wheelOpen) {
-      if (frame.pressed.crouch) this._wheelCancelQueued = true;
-    } else if (this._pouchOpen) {
+    if (this._pouchOpen) {
       if (frame.pressed.crouch) {
         this._closeGrenadePouch();
         this._padPouchSpent = true;
@@ -773,56 +803,26 @@ export class Input {
       this._padCrouchUnlatch = false;
       pk.crouch = this._padCrouchLatched;
     } else {
-      pk.crouch = (frame.held.crouch && !this._padCrouchUnlatch) || this._padCrouchLatched;
+      pk.crouch = (frame.held.crouch && !this._padCrouchBlocked && !this._padCrouchUnlatch) || this._padCrouchLatched;
     }
 
-    if (frame.pressed.fire && !this._padSeatTriggerBlocked && this._wheelOpen) this._wheelReleaseQueued = true;
     if (frame.pressed.fire && this._uiCapture) this._uiCapture.press?.(0, 'pad');
-    else if (frame.pressed.fire && !this._padSeatTriggerBlocked && !this._wheelOpen && !this._pouchOpen) {
+    else if (frame.pressed.fire && !this._padFireBlocked && !this._pouchOpen) {
       if (this._buildMode) this._placeQueued = true;
       else this._fireTapQueued = true;
     }
-    this._padFire = frame.held.fire && !this._padSeatTriggerBlocked;
-    this._padAds = frame.held.ads;
+    this._padFire = frame.held.fire && !this._padFireBlocked;
+    this._padAds = frame.held.ads && !this._padAdsBlocked;
     // X while a grenade is held puts the pin back; the swallowed press never reloads.
     if (frame.pressed.reload && this._grenadeHeld) this.cancelGrenade('pinBack');
-    else if (frame.pressed.reload && !this._wheelOpen) {
+    else if (frame.pressed.reload) {
       if (this._buildMode) this._buildRotateQueued = true;
       else this._reloadQueued = true;
     }
-    // Y is weapons only: a quick release swaps, holding it PAD_WHEEL_HOLD_MS opens the
-    // wheel instead.
-    if (frame.pressed.weapon) {
-      if (this._wheelOpen) {
-        this._wheelCancelQueued = true;
-        this._padYWheelFired = true;
-      } else {
-        this._padYHeld = true;
-        this._padYDownAt = now;
-        this._padYWheelFired = false;
-      }
-    }
-    if (
-      !this._wheelOpen &&
-      this._padYHeld &&
-      !this._padYWheelFired &&
-      now - this._padYDownAt >= PAD_WHEEL_HOLD_MS
-    ) {
-      this._wheelOpenQueued = true;
-      this._padYWheelFired = true;
-    }
-    if (frame.released.weapon) {
-      if (!this._wheelOpen && this._padYHeld && !this._padYWheelFired) this._switchQueue += 1;
-      this._padYHeld = false;
-    }
-    // D-pad: power steps while RB holds a grenade, wheel steps while it is up, pouch
-    // steps while that is up; closed, up switches weapons and down is the pouch split.
+    // D-pad steps power while RB holds a grenade and the pouch selection while open.
     if (this._grenadeHeld) {
       if (frame.pressed.slotUp) this.stepGrenadePower(1);
       if (frame.pressed.grenadePouch) this.stepGrenadePower(-1);
-    } else if (this._wheelOpen) {
-      if (frame.pressed.slotUp) this._wheelStepQueue -= 1;
-      if (frame.pressed.grenadePouch) this._wheelStepQueue += 1;
     } else if (this._pouchOpen) {
       if (frame.pressed.slotUp) this._stepGrenadePouch(-1);
       if (frame.pressed.grenadePouch) this._stepGrenadePouch(1);
@@ -849,11 +849,11 @@ export class Input {
       this._padPouchSpent = false;
     }
     if (frame.pressed.lastWeapon) this._lastWeaponReq = true;
-    if (frame.pressed.buy && !this._wheelOpen) this._buyMenuQueued = true;
-    if (frame.pressed.zoom && !this._wheelOpen) this._zoomStepQueue += 1;
+    if (frame.pressed.buy) this._buyMenuQueued = true;
+    if (frame.pressed.zoom) this._zoomStepQueue += 1;
     if (frame.pressed.pause) this._pauseHandler?.();
     this._padScoreboard = frame.held.scoreboard;
-    if (frame.pressed.grenade && !this._wheelOpen && !this._grenadeHeld) {
+    if (frame.pressed.grenade && !this._grenadeHeld) {
       // RB with the pouch up readies the hovered slot and begins the hold in one press.
       if (this._pouchOpen) {
         this.setGrenadePouchOpen(false, { confirm: true });
@@ -872,17 +872,62 @@ export class Input {
       } else if (this._pouchOpen) {
         // Pad look steers the pouch hover; the camera stays put.
         this._steerGrenadePouch(look.x * WHEEL_VECTOR_RADIUS_PX, look.y * WHEEL_VECTOR_RADIUS_PX);
-      } else if (this._wheelOpen || this._wheelOpenQueued) {
-        // Pad look steers the wheel selection; the camera stays put.
-        if (!this._wheelReleaseQueued && !this._wheelCancelQueued) {
-          this._wheelVecX += look.x * WHEEL_VECTOR_RADIUS_PX;
-          this._wheelVecY += look.y * WHEEL_VECTOR_RADIUS_PX;
-        }
-      } else {
+      } else if (!this._padLookBlocked) {
         this._padLook(look, dt, this._assistScale());
       }
     }
     return frame;
+  }
+
+  _pollWheelButton(frame, now) {
+    if (frame.pressed.weapon) {
+      if (this._selection.active) this.cancelWeaponWheel();
+      else {
+        this._padYHeld = true;
+        this._padYDownAt = now;
+        this._padYWheelFired = false;
+      }
+    }
+    if (!this._padYHeld) return;
+    if (!this._padYWheelFired && now - this._padYDownAt >= PAD_WHEEL_HOLD_MS) {
+      this._requestWheel('gamepad');
+      this._padYWheelFired = true;
+    }
+    if (frame.released.weapon) {
+      if (!this._selection.active && !this._padYWheelFired) this._switchQueue += 1;
+      this._padYHeld = false;
+    }
+  }
+
+  _pollWheelControls({ look, held, pressed }) {
+    // Movement remains live. Combat and mode actions may resume only with a
+    // fresh press. RT often stays down for several frames after confirmation.
+    this._padButtons = null;
+    this._padScoreboard = held.scoreboard;
+    this._padKeys.interact = false;
+    this._padKeys.crouch = this._padCrouchLatched;
+    if (pressed.crouch || pressed.pause) this.cancelWeaponWheel();
+    if (held.crouch) {
+      this._padCrouchBlocked = true;
+      this._padCrouchSince = -Infinity;
+    }
+    if (look.magnitude >= WHEEL_DEAD_ZONE) {
+      this._selection.stick(look.x / look.magnitude, look.y / look.magnitude);
+      this._padLookBlocked = true;
+    } else this._selection.stick(0, 0);
+    if (pressed.slotUp) this._selection.step(-1);
+    if (pressed.grenadePouch) this._selection.step(1);
+    if (pressed.fire && !this._padFireBlocked) this._selection.finish('release');
+    this._blockPadHolds(held);
+    this._padFire = this._padAds = false;
+  }
+
+  // A tab or menu can suspend and resume between polls. Keep the last known
+  // holds blocked until poll() observes each physical button being released.
+  _blockPadHolds(held = this._padButtons?.held) {
+    this._padFireBlocked ||= held?.fire ?? this._padFire;
+    this._padAdsBlocked ||= held?.ads ?? this._padAds;
+    this._padInteractBlocked ||= held?.interact ?? this._padKeys.interact;
   }
 
   _padLook(look, dt, assistScale) {
@@ -894,6 +939,7 @@ export class Input {
   }
 
   _clearPadState() {
+    this._padMove = null;
     const pk = this._padKeys;
     for (const name of MOVEMENT_KEYS) pk[name] = false;
     this._padFire = false;
@@ -936,7 +982,13 @@ export class Input {
       interact: k.interact || p.interact || t.interact,
       reload: this._reloadQueued,
     };
-    if (this._vehicleSeatContext && !this._vehicleSeatContext.canDrive) {
+    if (this._vehicleSeatContext?.canDrive) {
+      // Preserve signed stick travel for vehicles. A keyboard key overrides
+      // only its own axis, so e.g. W can be paired with partial steering.
+      const move = this._touchMove ?? this._padMove;
+      out.vehicleSteer = k.left || k.right ? Number(k.right) - Number(k.left) : (move?.x || 0);
+      out.vehicleThrottle = k.forward || k.back ? Number(k.forward) - Number(k.back) : (-move?.y || 0);
+    } else if (this._vehicleSeatContext) {
       for (const name of ['forward', 'back', 'left', 'right', 'jump', 'sprint', 'crouch', 'prone',
         'leanLeft', 'leanRight', 'flightUp', 'flightDown', 'flightBrake', 'flightYawLeft', 'flightYawRight']) out[name] = false;
     }
@@ -985,13 +1037,13 @@ export class Input {
   consumeQuickMelee() {
     const requested = this._quickMeleeQueued;
     this._quickMeleeQueued = false;
-    return this._canReadGameplay() && !this._wheelOpen && requested;
+    return this._canReadGameplay() && !this._selection.active && requested;
   }
 
   consumeMedkit() {
     const requested = this._medkitQueued;
     this._medkitQueued = false;
-    return this._canReadGameplay() && !this._wheelOpen && requested;
+    return this._canReadGameplay() && !this._selection.active && requested;
   }
 
   /** Consumes one queued LMB tap (semi-auto / single-action shots). */
@@ -1044,79 +1096,16 @@ export class Input {
     return q;
   }
 
-  /**
-   * Queued wheel-open request since the last call: the wheel key press, a
-   * middle-mouse press, or pad Y held >= PAD_WHEEL_HOLD_MS
-   * (a short press swaps weapons). Consumed on read.
-   * @returns {boolean}
-   */
-  takeWheelOpenRequest() {
-    const queued = this._wheelOpenQueued;
-    this._wheelOpenQueued = false;
-    return queued;
-  }
+  /** One-shot transitions. Once accepted, changes drain in device event order. */
+  takeWheelOpenRequest() { return this._selection.takeRequest(); }
+  takeWheelCancelRequest() { return this._selection.takeDecision('cancel'); }
+  takeWheelRelease() { return this._selection.takeDecision('release'); }
+  takeWheelDirectSlot() { return this._selection.takeSlot(); }
+  takeWheelChanges(radiusPx) { return this._selection.takeChanges(radiusPx); }
 
-  /**
-   * True when the wheel key is released, LMB clicks, or the pad trigger confirms a wheel
-   * selection. Consumed on read.
-   * @returns {boolean}
-   */
-  takeWheelRelease() {
-    const queued = this._wheelReleaseQueued;
-    this._wheelReleaseQueued = false;
-    return queued;
-  }
-
-  /**
-   * True when a cancel was requested while the wheel is open (Esc, RMB, pad B).
-   * Consumed on read.
-   * @returns {boolean}
-   */
-  takeWheelCancelRequest() {
-    const queued = this._wheelCancelQueued;
-    this._wheelCancelQueued = false;
-    return queued;
-  }
-
-  /**
-   * Wheel movement since the last call, divided by the visible ring radius.
-   * Keep the full distance: clamping each frame loses fast flicks and makes
-   * cursor travel depend on frame rate. Pad look contributes pixel-equivalent
-   * motion using WHEEL_VECTOR_RADIUS_PX. Consumed and reset on read.
-   * @param {number} [radiusPx=WHEEL_VECTOR_RADIUS_PX]
-   * @returns {{x:number, y:number}}
-   */
-  takeWheelVector(radiusPx = WHEEL_VECTOR_RADIUS_PX) {
-    const radius = Number.isFinite(radiusPx) && radiusPx > 0
-      ? radiusPx : WHEEL_VECTOR_RADIUS_PX;
-    const x = this._wheelVecX / radius;
-    const y = this._wheelVecY / radius;
-    this._wheelVecX = 0;
-    this._wheelVecY = 0;
-    return { x, y };
-  }
-
-  /**
-   * Wheel-scroll / pad d-pad steps accumulated while the wheel is open.
-   * Consumed on read.
-   * @returns {number}
-   */
-  takeWheelSteps() {
-    const steps = this._wheelStepQueue;
-    this._wheelStepQueue = 0;
-    return steps;
-  }
-
-  /**
-   * Direct Digit1..9/Digit0 slot pick (0..9) made while the wheel is open, or null.
-   * Consumed on read.
-   * @returns {number|null}
-   */
-  takeWheelDirectSlot() {
-    const slot = this._pendingWheelSlot;
-    this._pendingWheelSlot = null;
-    return slot;
-  }
+  /** Individual readers for consumers that do not need interleaved steps and motion. */
+  takeWheelVector(radiusPx) { return this._selection.takeVector(radiusPx); }
+  takeWheelSteps() { return this._selection.takeSteps(); }
 
   /* --------------------------------------------------------- grenade pouch */
 
@@ -1384,7 +1373,7 @@ export class Input {
       return true;
     }
     if (this._pouchOpen) return false;
-    if (this._grenadeHeld || this._buildMode || this._wheelOpen || !this._gameplayEnabled) return false;
+    if (this._grenadeHeld || this._buildMode || this._selection.active || !this._gameplayEnabled) return false;
     const first = this._grenadeStocked(this._readyGrenade) ? this._readyGrenade
       : GRENADE_TYPE_IDS.findIndex((_, i) => this._grenadeStocked(i));
     if (first < 0) {
@@ -1395,14 +1384,13 @@ export class Input {
     this._pouchSlot = first;
     this._pouchCursorX = 0;
     this._pouchCursorY = 0;
-    // Like the wheel: no combat intent leaks through, and a pending wheel open is dropped.
+    // The pouch also owns all combat intents.
     this._mouseFire = false;
     this._touchFire = false;
     this._keyboardFire = false;
     this._padFire = false;
     this._mouseAds = this._keyboardAds = this._touchAds = this._padAds = this._adsLatched = false;
     this._fireTapQueued = false;
-    this._wheelOpenQueued = false;
     this._accDX = 0;
     this._accDY = 0;
     this._mouseDX = 0;
@@ -1460,7 +1448,7 @@ export class Input {
   _updatePouchKeyHold(now) {
     if (!this._pouchKeyHeld || this._pouchKeySpent || now - this._pouchKeyDownAt < GRENADE_POUCH_HOLD_MS) return;
     this._pouchKeySpent = true;
-    if (this._grenadeHeld || this._wheelOpen) return;
+    if (this._grenadeHeld || this._selection.active) return;
     this.setGrenadePouchOpen(true);
   }
 
@@ -1505,18 +1493,16 @@ export class Input {
     this._accDY = 0;
     this._mouseDX = 0;
     this._mouseDY = 0;
-    this._wheelOpen = false;
-    this._wheelVecX = 0;
-    this._wheelVecY = 0;
-    this._wheelStepQueue = 0;
-    this._pendingWheelSlot = null;
-    this._wheelOpenQueued = false;
-    this._wheelReleaseQueued = false;
-    this._wheelCancelQueued = false;
+    this._selection.reset();
+    this._wheel.lastAt = -Infinity;
+    this._touchMove = null;
     this._wheelKeyHeld = false;
+    this._wheelKeyArmed = false;
     this._padYHeld = false;
     this._padYDownAt = 0;
     this._padYWheelFired = false;
+    this._blockPadHolds();
+    this._padButtons = null;
     this._clearPadState();
     this._touchControls?.reset(false);
   }
@@ -1576,7 +1562,7 @@ export class Input {
         if (this._gameplayEnabled || this._spectatorEnabled) this._pauseHandler?.();
       },
       onTap: (x, y) => {
-        if ((this._gameplayEnabled || this._spectatorEnabled) && !this._wheelOpen) this._touchTapHandler?.(x, y);
+        if ((this._gameplayEnabled || this._spectatorEnabled) && !this._selection.active) this._touchTapHandler?.(x, y);
       },
     });
     this._touchControls.mount(document.body);
@@ -1590,6 +1576,8 @@ export class Input {
   _onTouchMove({ x = 0, y = 0, magnitude = 0 } = {}) {
     if (!this._canReadDevices() || !this._gameplayEnabled) return;
     const keys = this._touchKeys;
+    this._touchMove = this._vehicleSeatContext?.canDrive && (x || y)
+      ? { x: Math.min(1, Math.max(-1, x)), y: Math.min(1, Math.max(-1, y)) } : null;
     if (this._vehicleSeatContext && !this._vehicleSeatContext.canDrive) {
       keys.left = keys.right = keys.forward = keys.back = keys.sprint = false;
       return;
@@ -1603,8 +1591,8 @@ export class Input {
 
   _onTouchLook(dx, dy) {
     // A HUD overlay (comm rose, map order cursor) freezes the touch look while it is up.
-    if (!this._canReadDevices() || (!this._gameplayEnabled && !this._spectatorEnabled) || this._wheelOpen || this._pouchOpen || this._uiCapture) return;
-    if (this._vehicleSeatContext?.role === 'passenger') return;
+    if (!this._canReadDevices() || (!this._gameplayEnabled && !this._spectatorEnabled) || this._selection.active || this._pouchOpen || this._uiCapture) return;
+    if (this._vehicleSeatContext?.role === 'passenger' && !this._vehicleSeatContext.canFire) return;
     const scale = this.sens * TOUCH_LOOK_SENSITIVITY_SCALE *
       this._options.touchSensitivity * (this._gameplayEnabled ? this._assistScale() : 1);
     this._accDX += (Number(dx) || 0) * scale;
@@ -1617,7 +1605,7 @@ export class Input {
    */
   _onTouchHold(action, held, at = eventTime(null)) {
     const down = !!held;
-    if ((!this._canReadDevices() || !this._gameplayEnabled || this._wheelOpen || (this._pouchOpen && action !== 'grenade')) && down) return false;
+    if ((!this._canReadDevices() || !this._gameplayEnabled || this._selection.active || (this._pouchOpen && action !== 'grenade')) && down) return false;
     if (down && this._vehicleSeatContext &&
         ((action === 'fire' && !this._vehicleSeatContext.canFire) ||
          (['jump', 'flightUp', 'flightDown', 'flightBrake'].includes(action) && !this._vehicleSeatContext.canDrive))) return false;
@@ -1649,7 +1637,7 @@ export class Input {
   }
 
   _onTouchPulse(action) {
-    if (!this._canReadDevices() || !this._gameplayEnabled || this._wheelOpen) return;
+    if (!this._canReadDevices() || !this._gameplayEnabled || this._selection.active) return;
     if (action === 'reload') {
       if (this._grenadeHeld) this.cancelGrenade('pinBack');
       else if (this._buildMode) this._buildRotateQueued = true;
@@ -1658,7 +1646,7 @@ export class Input {
     else if (action === 'medkit') this._medkitQueued = true;
     else if (action === 'weapon') this._switchQueue += 1;
     else if (action === 'lastWeapon') this._lastWeaponReq = true;
-    else if (action === 'weaponWheel') { if (!this._pouchOpen) this._wheelOpenQueued = true; }
+    else if (action === 'weaponWheel' && !this._pouchOpen) this._requestWheel('touch');
     else if (action === 'melee') this._quickMeleeQueued = true;
     else if (action === 'buy') this._buyMenuQueued = true;
     else if (action === 'build') this._buildToggleQueued = true;
@@ -1710,7 +1698,7 @@ export class Input {
     if (this._canReadGameplay() && action) e.preventDefault();
     if (action === 'buy') {
       e.preventDefault();
-      if (!e.repeat && !this._buyMenuHeld && !this._wheelOpen) this._buyMenuQueued = true;
+      if (!e.repeat && !this._buyMenuHeld && !this._selection.active) this._buyMenuQueued = true;
       this._buyMenuHeld = true;
       return;
     }
@@ -1719,7 +1707,7 @@ export class Input {
     switch (action || e.code) {
       // Seated, X is the countermeasure key (VehicleController): it must not
       // toggle a prone that the pilot finds waiting on exit.
-      case 'prone': if (!e.repeat && !this._wheelOpen && !this._vehicleSeatContext) this.keys.prone = !this.keys.prone; break;
+      case 'prone': if (!e.repeat && !this._selection.active && !this._vehicleSeatContext) this.keys.prone = !this.keys.prone; break;
       case 'forward': case 'back': case 'left': case 'right': case 'sprint': case 'crouch':
       case 'leanLeft': case 'leanRight':
         this.keys[action] = true;
@@ -1732,36 +1720,36 @@ export class Input {
           this.keys.jump = false;
         } else this.keys.jump = true;
         break;
-      case 'interact': if (!this._wheelOpen) this.keys.interact = true; break;
+      case 'interact': if (!e.repeat && !this._selection.active) this.keys.interact = true; break;
       case 'fire':
-        if (!this._wheelOpen) {
-          if (!this._keyboardFire && !e.repeat) this._fireTapQueued = true;
+        if (!e.repeat && !this._selection.active) {
+          if (!this._keyboardFire) this._fireTapQueued = true;
           this._keyboardFire = true;
         }
         break;
-      case 'quickMelee': if (!e.repeat && !this._wheelOpen) this._quickMeleeQueued = true; break;
-      case 'medkit': if (!e.repeat && !this._wheelOpen) this._medkitQueued = true; break;
+      case 'quickMelee': if (!e.repeat && !this._selection.active) this._quickMeleeQueued = true; break;
+      case 'medkit': if (!e.repeat && !this._selection.active) this._medkitQueued = true; break;
       case 'reload': case 'grenadeCancel':
         // While a grenade is held R is PIN BACK; the swallowed press never queues a reload.
         if (this._grenadeHeld) {
           if (!e.repeat) this.cancelGrenade('pinBack');
           break;
         }
-        if (action === 'reload' && !e.repeat && !this._wheelOpen) {
+        if (action === 'reload' && !e.repeat && !this._selection.active) {
           if (this._buildMode) this._buildRotateQueued = true;
           else this._reloadQueued = true;
         }
         break;
-      case 'build': if (!e.repeat && !this._wheelOpen) this._buildToggleQueued = true; break;
+      case 'build': if (!e.repeat && !this._selection.active) this._buildToggleQueued = true; break;
       case 'ads':
-        if (!e.repeat && !this._wheelOpen) {
+        if (!e.repeat && !this._selection.active) {
           if (this.adsMode() === 'toggle') this._toggleAds(true);
           else this._keyboardAds = true;
         }
         break;
-      case 'zoom': if (!e.repeat && !this._wheelOpen) this._zoomStepQueue += 1; break;
+      case 'zoom': if (!e.repeat && !this._selection.active) this._zoomStepQueue += 1; break;
       case 'grenade':
-        if (e.repeat || this._wheelOpen || this._grenadeHeld) break;
+        if (e.repeat || this._selection.active || this._grenadeHeld) break;
         // G with the pouch up readies the hovered slot and begins: flick-then-G is one gesture.
         if (this._pouchOpen) {
           this.setGrenadePouchOpen(false, { confirm: true });
@@ -1772,17 +1760,17 @@ export class Input {
       case 'grenadeType':
         // Tap readies the next stocked type on release; a hold opens the pouch in poll().
         if (e.repeat) { this._updatePouchKeyHold(eventTime(e)); break; }
-        if (this._wheelOpen || this._grenadeHeld || this._buildMode || this._pouchKeyHeld) break;
+        if (this._selection.active || this._grenadeHeld || this._buildMode || this._pouchKeyHeld) break;
         this._pouchKeyHeld = true;
         this._pouchKeyDownAt = eventTime(e);
         this._pouchKeySpent = this._pouchOpen;
         break;
       case 'grenadePrevious':
-        if (!e.repeat && !this._wheelOpen && !this._buildMode && !this._pouchOpen) this.cycleGrenadeType(-1);
+        if (!e.repeat && !this._selection.active && !this._buildMode && !this._pouchOpen) this.cycleGrenadeType(-1);
         break;
       case 'grenadeFrag': case 'grenadeClaymore': case 'grenadePulse':
       case 'grenadeMolotov': case 'grenadeSmoke': case 'grenadeAtMine': {
-        if (e.repeat || this._wheelOpen || this._grenadeHeld) break;
+        if (e.repeat || this._selection.active || this._grenadeHeld) break;
         const type = GRENADE_QUICK_KEYS[action];
         if (this.setGrenadePouchOpen(false)) this._pouchKeySpent = true;
         // An empty type is refused by the hold itself, which reports the dry click.
@@ -1793,23 +1781,24 @@ export class Input {
       case 'previousWeapon': case 'nextWeapon':
         if (!e.repeat) {
           const step = action === 'previousWeapon' ? -1 : 1;
-          if (this._wheelOpen) this._wheelStepQueue += step;
+          if (this._selection.active) this._selection.step(step);
           else this._switchQueue += step;
         }
         break;
       case 'weaponWheel':
         if (!e.repeat && !this._wheelKeyHeld) {
           this._wheelKeyHeld = true;
-          if (!this._wheelOpen) this._wheelOpenQueued = true;
+          this._requestWheel('key');
+          this._wheelKeyArmed = this._selection.active;
         }
         break;
       case 'Escape':
-        if (this._pouchOpen) {
+        if (this._selection.active) {
+          this.cancelWeaponWheel();
+          e.preventDefault();
+        } else if (this._pouchOpen) {
           this.setGrenadePouchOpen(false);
           this._pouchKeySpent = true;
-          e.preventDefault();
-        } else if (this._wheelOpen || this._wheelOpenQueued) {
-          this._wheelCancelQueued = true;
           e.preventDefault();
         } else if (this._buildMode) {
           this._buildExitQueued = true;
@@ -1819,7 +1808,7 @@ export class Input {
       default:
         if (action?.startsWith('slot') && !e.repeat) {
           const slot = Number(action.slice(4)) - 1;
-          if (this._wheelOpen) this._pendingWheelSlot = slot;
+          if (this._selection.active) this._selection.finish(slot);
           else this._pendingSlot = slot;
         }
         break;
@@ -1832,11 +1821,12 @@ export class Input {
     if (!this._disposed && this._canReadGameplay() && action) e.preventDefault();
     if (action === 'buy') { this._buyMenuHeld = false; return; }
     if (action === 'weaponWheel') {
-      if (!this._disposed && this._canReadGameplay() && this._wheelKeyHeld
-          && (this._wheelOpen || this._wheelOpenQueued) && !this._actionHeld(action)) {
-        this._wheelReleaseQueued = true;
+      if (!this._disposed && this._canReadGameplay() && this._wheelKeyArmed
+          && !this._actionHeld(action)) {
+        this._selection.finish('release');
       }
       this._wheelKeyHeld = this._actionHeld(action);
+      if (!this._wheelKeyHeld) this._wheelKeyArmed = false;
       return;
     }
     if (this._disposed || !this._canReadGameplay()) return;
@@ -1845,8 +1835,8 @@ export class Input {
       case 'sprint': case 'crouch': case 'leanLeft': case 'leanRight': case 'interact':
         this.keys[action] = this._actionHeld(action);
         break;
-      case 'fire': this._keyboardFire = this._actionHeld(action); break;
-      case 'ads': this._keyboardAds = this._actionHeld(action); break;
+      case 'fire': this._keyboardFire &&= this._actionHeld(action); break;
+      case 'ads': this._keyboardAds &&= this._actionHeld(action); break;
       case 'grenade': case 'grenadeFrag': case 'grenadeClaymore': case 'grenadePulse':
       case 'grenadeMolotov': case 'grenadeSmoke': case 'grenadeAtMine':
         // Only the action that began the hold releases it.
@@ -1860,7 +1850,7 @@ export class Input {
         this._updatePouchKeyHold(at);
         this._pouchKeyHeld = false;
         if (this._pouchOpen) this.setGrenadePouchOpen(false, { confirm: true });
-        else if (!this._wheelOpen && !this._buildMode && !this._pouchKeySpent && at - this._pouchKeyDownAt < GRENADE_POUCH_HOLD_MS) {
+        else if (!this._selection.active && !this._buildMode && !this._pouchKeySpent && at - this._pouchKeyDownAt < GRENADE_POUCH_HOLD_MS) {
           this.cycleGrenadeType(1);
         }
         this._pouchKeySpent = false;
@@ -1873,22 +1863,17 @@ export class Input {
   _onMouseMove(e) {
     if (this._disposed || !this._canReadDevices() || (!this._gameplayEnabled && !this._spectatorEnabled)
         || (!this._locked && !this.fallback)) return;
-    if (this._pouchOpen) {
-      // Raw pixels steer the pouch hover; the camera does not turn.
-      if (this._locked) this._steerGrenadePouch(e.movementX || 0, e.movementY || 0);
-      return;
-    }
     if (this._uiCapture) {
-      // A HUD overlay owns the aim (unlocked pointers use its DOM directly).
       if (this._locked) this._uiCapture.move?.(e.movementX || 0, e.movementY || 0, 'mouse');
       return;
     }
-    if (this._wheelOpen || this._wheelOpenQueued) {
-      if (!this._locked) return; // Unlocked pointers use the overlay coordinates.
-      if (this._wheelReleaseQueued || this._wheelCancelQueued) return;
-      // Raw pixels steer the wheel selection; look accumulators stay untouched.
-      this._wheelVecX += e.movementX || 0;
-      this._wheelVecY += e.movementY || 0;
+    if (this._selection.active) {
+      if (this._locked) this._selection.move(e.movementX || 0, e.movementY || 0);
+      else this._selection.point(e.clientX, e.clientY);
+      return;
+    }
+    if (this._pouchOpen) {
+      if (this._locked) this._steerGrenadePouch(e.movementX || 0, e.movementY || 0);
       return;
     }
     const scale = this.sens * (this.pointerKind() === 'trackpad' ? TRACKPAD_LOOK_SCALE : 1);
@@ -1907,31 +1892,23 @@ export class Input {
       return;
     }
     if (!this._gameplayEnabled) return;
-    if (this._pouchOpen) {
-      // The pouch owns the mouse: LMB readies the hovered slot, RMB/MMB close it unchanged.
-      this.setGrenadePouchOpen(false, { confirm: e.button === 0 });
-      this._pouchKeySpent = true;
-      if (e.button !== 0) e.preventDefault?.();
-      return;
-    }
     if (this._uiCapture) {
-      // A HUD overlay owns the mouse while it is up: clicks pick, never shoot.
       if (this._locked) this._uiCapture.press?.(e.button, 'mouse');
       if (e.button !== 0) e.preventDefault?.();
       return;
     }
-    if (this._wheelOpen) {
-      // The wheel owns the mouse while it is up: LMB confirms the highlighted
-      // slot, RMB cancels; combat clicks never pass through.
-      if (e.button === 0) {
-        this._wheelReleaseQueued = true;
-        return;
+    if (this._selection.active) {
+      if (e.button === 0) this._selection.finish('release');
+      if (e.button === 1 || e.button === 2) {
+        this.cancelWeaponWheel();
+        e.preventDefault?.();
       }
-      if (e.button === 2 || e.button === 1) {
-        this._wheelCancelQueued = true;
-        e.preventDefault();
-        return;
-      }
+      return;
+    }
+    if (this._pouchOpen) {
+      this.setGrenadePouchOpen(false, { confirm: e.button === 0 });
+      this._pouchKeySpent = true;
+      if (e.button !== 0) e.preventDefault?.();
       return;
     }
     if (this._buildMode && e.button === 0) {
@@ -1943,7 +1920,8 @@ export class Input {
       this._mouseFire = true;
       this._fireTapQueued = true;
     } else if (e.button === 1) {
-      this._wheelOpenQueued = true;
+      e.preventDefault?.();
+      this._requestWheel('toggle');
     } else if (e.button === 2) {
       this._toggleAds(true);
       e.preventDefault();
@@ -1952,7 +1930,6 @@ export class Input {
 
   _onMouseUp(e) {
     if (e.button === 1) return;
-    if (this._wheelOpen) return;
     if (e.button === 0) this._mouseFire = false;
     else if (e.button === 2 && this.adsMode() === 'hold') this._mouseAds = false;
   }
@@ -1961,6 +1938,7 @@ export class Input {
     if (!this._canReadDevices() || !this._gameplayEnabled || (!this._locked && !this.fallback)) return;
     if (e.deltaY === 0) return;
     e.preventDefault();
+    if (this._selection.closing) return;
     // A stream of small pixel deltas is a trackpad; notched wheels never look like this.
     if ((e.deltaMode ?? 0) === 0 && Math.abs(e.deltaY) <= WHEEL_SWITCH.trackpadDeltaPx) {
       if (++this._trackpadEvidence >= WHEEL_SWITCH.trackpadEvidence) this._trackpadDetected = true;
@@ -1969,9 +1947,8 @@ export class Input {
     }
     const step = wheelSwitchStep(this._wheel, e, eventTime(e));
     if (step === 0) return;
-    if (this._wheelOpen) {
-      // While the wheel is up the scroll steps through its slots.
-      this._wheelStepQueue += step;
+    if (this._selection.active) {
+      this._selection.step(step);
       return;
     }
     // Pouch up: scroll steps its slots. Grenade held: scroll up throws farther. The

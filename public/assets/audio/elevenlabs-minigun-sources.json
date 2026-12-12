@@ -11,7 +11,7 @@
       "highpass": 65,
       "body_hz": 220,
       "body_db": 5,
-      "output": "public/assets/audio/weapons/minigun/fire.ogg",
+      "output": "tools/audio-sources/infantry/minigun/fire.ogg",
       "reason": "The clearest broad attack of the eight candidates, with a natural powder tail. Keep its textured crack and restore low-mid weight instead of extracting a tiny high-frequency click.",
       "output_sha256": "f5bcda053e8d0214d87d7b0ef4cea60cd3d342775a405b8a716a9d5b35a058cd",
       "final_metrics": {
@@ -80,7 +80,7 @@
       "highpass": 85,
       "body_hz": 250,
       "body_db": 3,
-      "output": "public/assets/audio/weapons/minigun/fire-2.ogg",
+      "output": "tools/audio-sources/infantry/minigun/fire-2.ogg",
       "reason": "A dense coarse report with a stronger lower-mid action texture. A falling envelope contains the broad source swell so the game still supplies every shot at 20 Hz.",
       "output_sha256": "7603d2a2f7ce423b1a5c2fa83af08e52cdb7d62778c4797530b2d551e73704fa",
       "final_metrics": {
@@ -149,7 +149,7 @@
       "highpass": 115,
       "body_hz": 300,
       "body_db": 6,
-      "output": "public/assets/audio/weapons/minigun/fire-3.ogg",
+      "output": "tools/audio-sources/infantry/minigun/fire-3.ogg",
       "reason": "A rough, immediate alternate report. Its dominant deep rumble is reduced in favor of audible low mids and the mechanical attack, preserving weight on smaller speakers.",
       "output_sha256": "156e43fd2e7abffb60a0f66926b9febad113fb06d61ede4ec994d7385400899f",
       "final_metrics": {
@@ -214,5 +214,6 @@
   "rebuild": "python tools/prepare-minigun-audio.py",
   "source_note": "Original API MP3 responses, decoded WAVs and receipts are retained in ignored artifacts.",
   "review_basis": "Candidate waveforms, spectra, decoded output, equal-level variants and actual game mix at 1200 RPM. Automated analysis does not assert subjective listening quality.",
-  "rejected": "The heavy prompt family produced mostly low-frequency pulses with too little gun-report texture. Cannon candidate 2 was also too dull as a report."
+  "rejected": "The heavy prompt family produced mostly low-frequency pulses with too little gun-report texture. Cannon candidate 2 was also too dull as a report.",
+  "runtime_mix": "tools/generate-infantry-audio.py"
 }

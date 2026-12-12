@@ -5,7 +5,8 @@ sounds the way a block-game pickaxe does:
 
 - **Swing:** the existing light air whoosh (`weapons.knife.fire`, `.fire.2`), unchanged.
 - **Mining:** each accepted contact plays the block's own dig take. Contacts before the
-  block breaks are quiet and pitched down (gain 0.42, rate 0.76-0.82; glass 0.88-0.94).
+  block breaks use a gain of 0.38 to 0.475. Pitch varies by material. Stone
+  plays at 0.82 to 0.88 speed, glass at 0.88 to 0.94 and sand at 0.76 to 0.82.
   The breaking strike plays a full take near the recorded pitch (gain 1, rate 0.96-1.04).
   Glass tinks while being mined and shatters on the break.
 - **Hitting a player:** one attack take per hit kind: `strong`, `crit` (falling hit),

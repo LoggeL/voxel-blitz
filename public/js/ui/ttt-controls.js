@@ -47,6 +47,7 @@ export class TttControls {
   }
   send(request) {
     const g=this.game;
+    if(g.input?.wheelActive)return;
     if(g.running&&g.selfRow?.state==='alive'&&g.matchState?.mode==='ttt'&&['prep','live'].includes(g.matchState.phase))g.net?.buyWeapon(request);
   }
   examine() { if(this.body&&!this.inspect.disabled)this.send(`ttt:inspect:${this.body.id}`); }

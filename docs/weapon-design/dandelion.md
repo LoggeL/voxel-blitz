@@ -1,5 +1,7 @@
 # SP-9 DANDELION
 
+> Retired design. The current roster includes the [QV-6 QUARRY](quarry.md) in its place.
+
 Cluster-seed grenade launcher (durable weapon id `mgl`, slot 14). A stubby
 fat-barrel launcher whose side tube cradles four violet-cored seed pods. Each
 shot lobs one pod on a gravity arc at 34 m/s (gravity 9 m/s²). While unarmed

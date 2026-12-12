@@ -48,7 +48,7 @@ const TICKS_PER_S = Math.round(1000 / TICK_MS);
 const STALL_MS = 20000;
 const TITAN_STUCK_MS = 30000, TITAN_STUCK_M = 4;
 const SPAWN_GRACE_MS = 3000;
-const AT_WEAPONS = new Set(['chargerifle', 'archer', 'thunderbolt', 'mgl', 'kraber']);
+const AT_WEAPONS = new Set(['chargerifle', 'archer', 'thunderbolt', 'kraber']);
 // Slowest bot eject reaction (bot-titanfall.js EJECT_REACTION_MS.easy + EJECT_REACTION_JITTER_MS).
 const EJECT_REACTION_MAX_MS = 1300;
 const SEED_OFFSET = Math.trunc(Number(process.env.TITANFALL_BOT_SEED) || 0);

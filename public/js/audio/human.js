@@ -1,159 +1,84 @@
-// Procedural pain and death vocal graphs. The caller injects raw node factories,
-// synthesis primitives, and the narrow voice-cleanup callback.
-
-// A pitched source is split across resonant vocal bands. Two differently
-// shaped bursts create glottal grit without samples or long-lived nodes.
-export function vocalBurst(out, primitives, addCleanup, {
-  t0 = primitives.nowT(),
-  type = 'sine',
-  f0 = 100,
-  f1 = 100,
-  duration = 0.5,
-  gain = 0.5,
-  formants = [1000, 2000, 3000],
-} = {}) {
-  const g = Math.max(0, Number.isFinite(gain) ? gain : 0);
-  const dur = Math.max(0.01, Number.isFinite(duration) ? duration : 0.5);
-  const attack = Math.min(0.035, dur * 0.12);
-  const osc = primitives.createOscillator();
-  osc.type = type;
-  osc.frequency.setValueAtTime(Math.max(45, f0), t0);
-  osc.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t0 + dur);
-
-  const throat = primitives.biquad(
-    'lowpass',
-    primitives.rnd(2600, 3900),
-    0.8,
-  );
-  const envelope = primitives.envGain(t0, g, attack, dur);
-  const nodes = [osc, throat, envelope];
-  osc.connect(throat);
-  for (let i = 0; i < formants.length; i++) {
-    const band = primitives.biquad(
-      'bandpass',
-      formants[i] * primitives.rnd(0.94, 1.06),
-      4.5 + i * 1.2,
-    );
-    const weight = primitives.createGain();
-    weight.gain.value = [1, 0.72, 0.46][i] || 0.35;
-    throat.connect(band).connect(weight).connect(envelope);
-    nodes.push(band, weight);
+// When no recorded take is ready, use a short, strained expulsion of air.
+// Air pressure pulses unevenly as the throat closes. Each band follows the
+// same envelope so the sound stays together as the voice loses pressure.
+export function vocalBurst(out, primitives, addCleanup, { t0, f0, f1, duration, gain, formants }) {
+  const throat = primitives.createGain();
+  const level = throat.gain;
+  level.setValueAtTime(0, t0);
+  for (let at = 0; at < duration; ) {
+    const progress = at / duration;
+    const period = primitives.rnd(.84, 1.16) / (f0 * (1 - progress) + f1 * progress);
+    const pressure = gain * primitives.rnd(.68, 1.15) * (1 - progress);
+    level.linearRampToValueAtTime(pressure, t0 + at + period * .3);
+    level.linearRampToValueAtTime(pressure * .21, t0 + at + period);
+    at += period;
   }
-  envelope.connect(out);
-  osc.start(t0);
-  osc.stop(t0 + attack + dur + 0.04);
-  addCleanup(out, () => {
-    try { osc.stop(); } catch (_) {}
-    for (const node of nodes) {
-      try { node.disconnect(); } catch (_) {}
-    }
-  });
+  throat.connect(out);
+  addCleanup(out, () => throat.disconnect());
+  for (const [i, hz] of formants.entries()) {
+    primitives.hiss(throat, { t0, filter: 'bandpass', f: hz, q: [5, 6, 3][i],
+      sweepTo: hz * .83, sweepMs: duration * .7, rate: primitives.rnd(.74, 1.13),
+      att: duration * [.15, .12, .07][i], dec: duration * .8, g: [2.4, 1.15, .34][i] });
+  }
 }
 
-export function synthPainVoice(
-  out,
-  primitives,
-  addCleanup,
-  {
-    damage = 0,
-    headshot = false,
-    lethal = false,
-    self = false,
-  } = {},
-) {
+export function synthPainVoice(out, primitives, addCleanup, { damage, headshot, lethal, self }) {
   const heavy = lethal || damage >= 35;
-  const duration = lethal
-    ? primitives.rnd(0.86, 1.08)
-    : headshot
-      ? primitives.rnd(0.58, 0.76)
-      : heavy
-        ? primitives.rnd(0.52, 0.7)
-        : primitives.rnd(0.28, 0.42);
+  const duration = primitives.rnd(.85, 1.1) * (lethal ? .82 : heavy ? .57 : .33);
   const t0 = primitives.nowT();
-  const base = headshot
-    ? primitives.rnd(235, 285)
-    : heavy
-      ? primitives.rnd(145, 185)
-      : primitives.rnd(185, 225);
-  const end = lethal
-    ? primitives.rnd(62, 82)
-    : heavy
-      ? primitives.rnd(82, 108)
-      : primitives.rnd(115, 145);
-  const level = self ? 0.42 : lethal ? 0.36 : heavy ? 0.3 : 0.23;
-  const formants = headshot
-    ? [
-        primitives.rnd(710, 820),
-        primitives.rnd(1450, 1680),
-        primitives.rnd(2480, 2820),
-      ]
-    : [
-        primitives.rnd(520, 680),
-        primitives.rnd(1080, 1370),
-        primitives.rnd(2180, 2580),
-      ];
-
+  const level = lethal ? .49 : heavy ? .36 : .27;
   vocalBurst(out, primitives, addCleanup, {
-    t0,
-    type: lethal || heavy ? 'sawtooth' : 'triangle',
-    f0: base,
-    f1: end,
-    duration: duration * 0.72,
-    gain: level,
-    formants,
-  });
-  vocalBurst(out, primitives, addCleanup, {
-    t0: t0 + duration * (lethal ? 0.3 : 0.24),
-    type: lethal || headshot ? 'sawtooth' : 'triangle',
-    f0: base * primitives.rnd(0.88, 1.08),
-    f1: end * primitives.rnd(0.82, 1),
-    duration: duration * 0.68,
-    gain: level * 0.7,
-    formants: formants.map((frequency) => (
-      frequency * primitives.rnd(0.95, 1.08)
-    )),
+    t0, f0: primitives.rnd(110, 142), f1: lethal ? 68 : 100, duration, gain: level,
+    formants: headshot ? [710, 1410, 2480] : [530, 1070, 2260],
   });
   primitives.hiss(out, {
-    t0: t0 + duration * 0.08,
-    filter: 'bandpass',
-    f: headshot ? 1950 : 1280,
-    q: 1.1,
-    sweepTo: lethal ? 520 : 760,
-    sweepMs: duration * 0.75,
-    rate: primitives.rnd(0.78, 1.16),
-    att: 0.008,
-    dec: duration * 0.72,
-    g: level * (self ? 0.72 : 0.5),
+    t0: t0 + duration * .08, filter: 'bandpass', f: headshot ? 1640 : 930,
+    q: 1.3, sweepTo: lethal ? 520 : 690, sweepMs: duration * .65,
+    rate: primitives.rnd(.78, 1.16), att: .034, dec: duration * .83,
+    g: level * (self ? .42 : .34),
   });
-  return { t0, duration };
 }
 
 export function bodyImpact(out, primitives, t0, gain = 1) {
   primitives.hiss(out, {
     t0,
     filter: 'lowpass',
-    f: 310,
+    f: 410,
     q: 0.65,
     sweepTo: 95,
     sweepMs: 0.16,
-    dec: 0.22,
-    g: 0.72 * gain,
+    att: .007, dec: .3,
+    g: .96 * gain,
   });
   primitives.tone(out, {
     t0,
     type: 'sine',
     f0: 78,
     f1: 34,
-    att: 0.001,
-    dec: 0.24,
-    g: 0.48 * gain,
+    att: .011,
+    dec: .22,
+    g: .17 * gain,
   });
   primitives.hiss(out, {
-    t0: t0 + 0.018,
+    t0: t0 + primitives.rnd(.028, .048),
     filter: 'bandpass',
-    f: 1050,
-    q: 5,
-    dec: 0.028,
-    g: 0.2 * gain,
+    f: 880, q: .9, sweepTo: 410, sweepMs: .15,
+    att: .024, dec: .29,
+    g: .23 * gain,
   });
+}
+
+/** Close, paired heart sounds with a little tissue noise. The second beat
+ * follows sooner as the heart rate rises. */
+export function heartbeat(out, primitives, danger) {
+  const at = primitives.nowT();
+  const pitch = primitives.rnd(.95, 1.04);
+  const beat = (t0, hz, level, length) => {
+    primitives.hiss(out, { t0, filter: 'lowpass', f: hz * 2.8, q: .68,
+      att: .012, dec: length, g: level * 2.5, rate: primitives.rnd(.78, 1.14) });
+    primitives.tone(out, { t0, type: 'sine', f0: hz * pitch, f1: hz * .76,
+      att: .017, dec: length, g: level * .7 });
+  };
+  beat(at, 62, .32, .19);
+  beat(at + .24 - danger * .08, 81, .21, .14);
 }

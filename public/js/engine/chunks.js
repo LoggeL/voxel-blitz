@@ -18,6 +18,7 @@ import {
 } from '../../../shared/worlddata.js';
 import { createFluidMaterial } from './fluid-material.js';
 import { AdaptiveChunkRange } from './render-distance.js';
+import { BreakEdges, BREAK_EDGES } from './break-edges.js';
 import { DAMAGE_GRID, damageStage, damageCells } from './block-damage-geometry.js';
 import { CUT, boundaryRects, erodedShape, pitchFace, shapePitch, shapeRects } from './shape-mesh.js';
 import { dressChunk, DRESSABLE, DRESS_MAPS, DRESS_RADIUS } from './dress-mesh.js';
@@ -86,6 +87,11 @@ const FACES = [
   { n: [0, 0, 1], o: [0, 0, 1], u: [1, 0, 0], v: [0, 1, 0] },   // +Z
   { n: [0, 0, -1], o: [1, 0, 0], u: [-1, 0, 0], v: [0, 1, 0] }, // -Z
 ];
+// Convert each tangent edge to the direction of its adjacent voxel.
+const BREAK_SIDES = FACES.map(({ u, v }) => [u, u, v, v].map((axis, edge) => {
+  const sign = edge % 2 ? 1 : -1;
+  return 1 << FACES.findIndex(({ n }) => n.every((value, i) => value === sign * axis[i]));
+}));
 const CORNER_UV = [[0, 0], [1, 0], [1, 1], [0, 1]];
 
 const CUTOUT = new Set([LEAVES, MC_LEAVES, BB_PINE_LEAF, BB_KELP]);
@@ -362,6 +368,7 @@ diffuseColor *= terrainTexel;
 // Convex block edges catch a one-texel highlight lip, anti-aliased with fwidth.
 const TERRAIN_EDGES = /* glsl */ `
 ${PITCH_COLOR}
+${BREAK_EDGES}
 #ifdef TERRAIN_EDGES
 {
   float mask = floor( vTerrainAux.x * 255.0 + 0.5 );
@@ -645,6 +652,7 @@ export class ChunkStore {
     this.atlas = atlas;
     this.getBlock = getBlockFn;
     this.getBlockDamage = getBlockDamage;
+    this.breakEdges = new BreakEdges(dimensions);
     // Perimeter shell cells above the drawn rim (shared/world/boundary-rim.js)
     // are meshed as air; the boundary-skin scan still reads the whole wall.
     this.rim = rim;
@@ -1265,6 +1273,10 @@ export class ChunkStore {
     });
   }
 
+  recordBreak(x, y, z, from, before, to, shape) {
+    this.breakEdges.change(x, y, z, isSeeThrough(from) ? AIR : from, before, to, shape);
+  }
+
   markDirty(cx, cz) {
     if (cx < 0 || cz < 0 || cx >= this.width || cz >= this.depth) return;
     const key = this.chunkKey(cx, cz);
@@ -1370,6 +1382,7 @@ export class ChunkStore {
   dispose() {
     for (const rec of this.chunks.values()) this.disposeRecord(rec);
     this.chunks.clear();
+    this.breakEdges.clear();
     this.loadQueue.length = 0;
     this.wanted.clear();
     this.dirtyQueue.length = 0;
@@ -1592,6 +1605,7 @@ export class ChunkStore {
     } : null;
 
     // Trim (dress-mesh.js) once the chunk has come within the trim ring: this pass lists the cells it may dress.
+    const fractures = this.breakEdges.begin(cx, cz, this.getBlock, this.shapeAt);
     const dressCells = this.dress && (!this.streaming || this.dressed.has(key)) ? [] : null;
     for (let ly = first; ly <= last; ly++) {
       for (let lz = 0; lz < CHUNK_Z; lz++) {
@@ -1600,6 +1614,7 @@ export class ChunkStore {
           const wx = x0 + lx;
           const id = gb(wx, ly, wz);
           if (id === AIR) continue;
+          if (fractures) buckets.opaque.breakMask = fractures[lx + 16 * (lz + 16 * ly)];
           if (dressCells !== null && DRESSABLE[id]) dressCells.push(wx, ly, wz);
           const at = lx + 1 + strideX * (lz + 1 + strideZ * (ly + 1));
           const slot = fine ? fine.slot[at] : 0;
@@ -1873,7 +1888,7 @@ function emitCellFace(bucket, wx, wy, wz, x, y, z, f, id, tileRectFn, resolveTil
       bucket.uv.push(UV_SCRATCH[0], UV_SCRATCH[1]);
     }
     bucket.layer.push(tile);
-    bucket.aux.push(0, glow, 0, 0);
+    bucket.aux.push(0, glow, isCut && !emissive ? 16 : 0, 0);
   }
   if (ao[0] + ao[2] > ao[1] + ao[3]) {
     bucket.index.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
@@ -2050,6 +2065,8 @@ function emitFace(bucket, wx, wy, wz, f, id, tileRectFn, resolveTile, gb, spill 
     }
   }
 
+  const exposed = !emissive && !spill ? bucket.breakMask || 0 : 0;
+  let fracture = exposed & (1 << f) ? 16 : 0;
   let edgeMask = 0;
   if (solidBucket && !noLip) {
     // A face edge is convex when the block beside it along that edge is open.
@@ -2059,13 +2076,15 @@ function emitFace(bucket, wx, wy, wz, f, id, tileRectFn, resolveTile, gb, spill 
       if (occ(gb, wx + du * ux + dv * vx, wy + du * uy + dv * vy, wz + du * uz + dv * vz)) continue;
       const [a, b] = FACE_EDGES[e];
       const A = CORNER_T[a], B = CORNER_T[b];
-      edgeMask |= A[0] === B[0] ? (A[0] < 0.5 ? 1 : 2) : (A[1] < 0.5 ? 4 : 8);
+      const bit = A[0] === B[0] ? (A[0] < 0.5 ? 1 : 2) : (A[1] < 0.5 ? 4 : 8);
+      edgeMask |= bit;
+      if (exposed & BREAK_SIDES[f][e]) fracture |= bit;
     }
   }
   const creep = spill ? tileSpillMask(spill.mask, CORNER_T) : 0;
   for (let c = 0; c < 4; c++) {
     bucket.layer.push(tile);
-    bucket.aux.push(edgeMask, glow, spill ? spill.layer : 0, creep);
+    bucket.aux.push(edgeMask, glow, spill ? spill.layer : fracture, creep);
   }
 
   // Standard anisotropy fix: flip the split diagonal so AO gradients interpolate cleanly.
@@ -2302,6 +2321,9 @@ function emitRect(bucket, wx, wy, wz, f, rects, i, fine, tileRectFn, resolveTile
     }
   }
 
+  const exposed = !emissive && !spill ? bucket.breakMask || 0 : 0;
+  const interior = plane > 0 && plane < 1;
+  let fracture = cut || (exposed & (interior ? 64 : 1 << f)) ? 16 : 0;
   let edgeMask = 0;
   if (solidBucket && !noLip) {
     // The lip lives on the tile border, so only sides on the cell boundary can
@@ -2317,7 +2339,9 @@ function emitRect(bucket, wx, wy, wz, f, rects, i, fine, tileRectFn, resolveTile
         wz + LOCAL[2] + (du * uz + dv * vz - nz) * PROBE)) continue;
       const [a, b] = FACE_EDGES[e];
       const A = CORNER_T[a], B = CORNER_T[b];
-      edgeMask |= A[0] === B[0] ? (A[0] < 0.5 ? 1 : 2) : (A[1] < 0.5 ? 4 : 8);
+      const bit = A[0] === B[0] ? (A[0] < 0.5 ? 1 : 2) : (A[1] < 0.5 ? 4 : 8);
+      edgeMask |= bit;
+      if (exposed & BREAK_SIDES[f][e]) fracture |= bit;
     }
   }
   let creep = 0;
@@ -2329,7 +2353,7 @@ function emitRect(bucket, wx, wy, wz, f, rects, i, fine, tileRectFn, resolveTile
   const marks = solidBucket && !emissive ? edgeMask | (pitch << 4) : edgeMask;
   for (let c = 0; c < 4; c++) {
     bucket.layer.push(tile);
-    bucket.aux.push(marks, glow, spill ? spill.layer : 0, creep);
+    bucket.aux.push(marks, glow, spill ? spill.layer : fracture, creep);
   }
 
   if (ao[0] + ao[2] > ao[1] + ao[3]) {

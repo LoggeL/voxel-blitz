@@ -12,7 +12,7 @@ try {
   const result = await browser.page.evaluate(`(${runKillcamBrowserFixture.toString()})()`);
   assert.deepEqual(browser.page.errors, []);
   console.log(JSON.stringify(result));
-  console.log('Killcam WebGL: historical terrain, damage, debris, timed stitch effects, hitmarkers, isolated live updates, skip and completion passed.');
+  console.log('Killcam WebGL: historical terrain, damage, debris, QUARRY retrieval and release, hitmarkers, isolated live updates, skip and completion passed.');
 } finally {
   await browser?.close();
   await stopServer(server);

@@ -42,11 +42,11 @@ import { observeBotTarget, recognitionThreshold } from './bot-perception.js';
 import { weatherLockScale, weatherSight } from './bot-weather.js';
 import { botDifficulty, DEFAULT_BOT_DIFFICULTY, isBotDifficulty, BOT_AIRCRAFT_SIGHT_RANGE } from '../shared/bot-difficulty.js';
 import { BOT_PERSONALITIES, DEFAULT_BOT_PERSONALITY, isBotPersonality, rollBotPersonality } from '../shared/bot-personality.js';
-import { cancelCharge } from './sim/combat.js';
+import { cancelCharge } from './sim/charge.js';
 import { wrapAngle } from './sim/player.js';
 import { glaiveDef } from './sim/projectiles.js';
 import { BUBBLE_RULES, bubbleFlight, bubbleProfile } from '../shared/bubble-rules.js';
-import { SEED_RULES, seedAimPitch } from '../shared/seed-rules.js';
+import { QUARRY_TAP_RANGE, quarryPlan } from './bot-quarry.js';
 import { FLAME_RULES } from '../shared/flame-rules.js';
 import { ConquestVehicleDriving } from './bot-vehicle-driving.js';
 import { BotCommander, createBotDirector } from './bot-commander.js';
@@ -91,7 +91,11 @@ const AROUND_MS = 1200;           // shaped maps: a wedged bot walks beside the 
 const AROUND_ARRIVE = 0.6;        // m (flat): ... or until it is this close to that spot
 const BOT_SEED = 0x00B0755;
 const DEFAULT_WEAPON_SLOT = WEAPON_IDS.indexOf(DEFAULT_WEAPON_ID);
-const BUY_PRIORITY = Object.freeze(['sniper', 'lmg', 'rocket', 'longarc', 'lance', 'doppler', 'glaive', 'rifle', 'shotgun', 'smg']);
+// The two 3,500-credit specials share a tier. Rushers favor the shorter-range QUARRY.
+const buyOrder = (...specials) => Object.freeze(['sniper', 'lmg', 'rocket', ...specials, 'lance', 'doppler', 'glaive', 'rifle', 'shotgun', 'smg']);
+const BUY_PRIORITY = buyOrder('longarc', 'quarry');
+const RUSH_BUY_PRIORITY = buyOrder('quarry', 'longarc');
+const buyPriority = br => br.personality === 'rusher' ? RUSH_BUY_PRIORITY : BUY_PRIORITY;
 // Capturing a flag is not urgent: bots inside a zone keep hearing, retreating
 // and, above all, shooting while they hold it (Conquest P0).
 const URGENT_GOALS = new Set(['plant', 'recoverBomb', 'defuse']);
@@ -170,8 +174,7 @@ const BUBBLE_MAX_RANGE = 24;      // m: Soap Shots still connect (the lifetime p
 const BUBBLE_DRAW_RANGE = 12;     // m: redraw the launcher / blow a Big Bubble inside this
 const BUBBLE_GROUP_DIST = 3.5;    // m: a second enemy this close to the target earns a Big Bubble
 const BUBBLE_SWAP_CD_MS = 2500;   // between SUDSBLASTER range swaps
-const SEED_MAX_RANGE = 48;         // m: hold fire past the reliable burst reach
-const SEED_SWAP_RANGE = 54;        // m: swap to the revolver well past it
+const QUARRY_SLOT = WEAPON_IDS.indexOf('quarry');
 const SUPPORT_HOLD_MARGIN = 0.4;  // m: a revive/repair hold stops the legs this far inside the 3D reach ...
 const SUPPORT_HOLD_FLAT = 1.2;    // m: ... or this close on the flat (a body on a step above)
 const MEDKIT_BOT_HP = 60;         // Conquest bots bandage (J) below this HP (a second bandage if still under) ...
@@ -275,37 +278,15 @@ function projectileLead(target, dist, speed, skill = 1) {
   return [(target.vx || 0) * t, (target.vz || 0) * t];
 }
 
-function floorNearAim(solidAt, eye, direction, distance, tolerance) {
-  const hit = raycastVoxels(solidAt, ...eye, ...direction, distance + tolerance);
-  // A block's top face, or smooth ground no steeper than about 45 degrees.
-  const floor = hit?.ground ? hit.ny >= 0.7 : hit?.ny === 1;
-  return floor && hit.y >= 0 && Math.abs(hit.t - distance) <= tolerance ? hit : null;
+/** A pressure tap flies straight. Check a loaded block along its actual gravity arc. */
+function clearQuarryShot(game, p, enemy, eye, aimDir, quarry, intercept) {
+  if (quarry.cover) return true; // Winding up on an observed face, not releasing.
+  const { profile, ready } = quarry;
+  if (!ready || intercept.pitch === null || intercept.flightTime * 1000 > profile.lifetimeMs) return false;
+  return clearFlight(game, p, enemy, eye, aimDir, intercept.flightTime * profile.speed,
+    profile.gravity ? profile : { explosive: false });
 }
 
-/** Pick a visible floor patch beside a recognised enemy. An existing pin moves the
- * next tap to the opposite side so the travelling stitch crosses their feet. */
-function stitchGroundAim(game, solidAt, br, p, enemy, eye, now) {
-  if (br.noticeProgress < 1 || br.sighting.exposure < 0.65 || !enemy.grounded) return null;
-  const anchor = game.selvedge?.anchorFor(p);
-  if (p.mag[p.weapon] < (anchor ? 1 : 2)) return null;
-  const [x, , z] = br.sighting.aimPoint;
-  const dx = x - eye[0], dz = z - eye[2], flat = Math.hypot(dx, dz);
-  // At arm's length the head would turn away from the contact. Farther out,
-  // the shallow angle makes a floor stitch less useful than a direct tag.
-  if (flat < 7 || flat > Math.min(22, p.def.stitch.range)) return null;
-  const sideX = -dz / flat, sideZ = dx / flat;
-  let side = br.index % 2 ? 1 : -1;
-  if (anchor) side = (anchor[0] - x) * sideX + (anchor[2] - z) * sideZ > 0 ? -1 : 1;
-  const halfSpan = 2.7;
-  const lead = br.skill * (halfSpan / p.def.stitch.speed);
-  const point = [x + side * sideX * halfSpan + (enemy.vx || 0) * lead, enemy.y,
-    z + side * sideZ * halfSpan + (enemy.vz || 0) * lead];
-  const delta = point.map((n, i) => n - eye[i]);
-  const distance = Math.hypot(...delta);
-  const hit = floorNearAim(solidAt, eye, delta, distance, 1);
-  if (!hit || game.projectiles.smoke?.blocksSight(eye, point, now)) return null;
-  return eye.map((n, i) => n + delta[i] * hit.t / distance);
-}
 /** The RIPTIDE's engagement reach: 18 m, stretched by Long tether's longer out leg. */
 function glaiveReach(rules) {
   return GLAIVE_MAX_RANGE * rules.outMs / WEAPONS.glaive.glaive.outMs;
@@ -381,12 +362,18 @@ class Brain {
     this.watchZ = 0;
     this.glaiveSwapAt = 0;           // earliest next RIPTIDE range-band swap
     this.bubbleSwapAt = 0;           // earliest next SUDSBLASTER range swap
+    this.quarrySource = null;
+    this.quarrySearchAt = 0;
+    this.quarryReadyAt = 0;
     this.bubbleBig = false;          // the current trigger pull blows a Big Bubble
     this.critHopAt = 0;              // earliest next IRON PICK crit hop
   }
 
   /** Drop combat memory but keep navigation/skill continuity. */
   resetCombat() {
+    this.quarrySource = null;
+    this.quarrySearchAt = 0;
+    this.quarryReadyAt = 0;
     this.enemyId = null;
     this.sighting = null;
     this.noticeId = null;
@@ -1008,7 +995,7 @@ class BotManager {
     let snapshot = mode.playerSnapshot(p);
     if (mode.phase === 'prep' && br.buyRound !== mode.round) {
       br.buyRound = mode.round;
-      for (const id of BUY_PRIORITY) {
+      for (const id of buyPriority(br)) {
         // A survivor already holding this tier or better keeps its credits.
         if (snapshot.owned.includes(id)) break;
         if (snapshot.credits >= WEAPON_PRICES[id] && mode.purchase(p, id)) {
@@ -1039,7 +1026,7 @@ class BotManager {
       return primary ?? ownedSlots[0];
     }
     if (this.game.mode.mode !== 'snd') return ownedSlots[br.index % ownedSlots.length];
-    for (const id of BUY_PRIORITY) {
+    for (const id of buyPriority(br)) {
       const slot = WEAPON_IDS.indexOf(id);
       if (ownedSlots.includes(slot)) return slot;
     }
@@ -1118,6 +1105,7 @@ class BotManager {
       if (best) {
         const o = best.o, hull = o.vehicleId && this.game.vehicles?.vehicles.get(o.vehicleId);
         br.damageFrom = { id: o.vehicleId && hull ? `vehicle:${o.vehicleId}` : o.id, occupantId: o.id,
+          airborne: hull?.grounded === false && isAircraft(hull.type),
           x: hull?.x ?? o.x, y: hull?.y ?? o.y, z: hull?.z ?? o.z, at: now };
       } else br.damageFrom = { id: null, x: null, y: null, z: null, at: now, unknown: true };
       br.hurtAt = now;
@@ -1365,7 +1353,8 @@ class BotManager {
       && (br.danger.target.type === 'tank' || br.danger.target.type === 'helicopter' || (tf && isTitanType(br.danger.target.type)))
       ? br.danger.target : null;
     // Low HP and a dry magazine (Conquest) both fall back to cover.
-    const dryNearEnemy = cq && enemy && !hullTarget && p.mag[p.weapon] === 0 && p.reserve[p.weapon] > 0
+    const loadedCore = p.weapon === QUARRY_SLOT && p.quarryBlock > 0;
+    const dryNearEnemy = cq && enemy && !hullTarget && !loadedCore && p.mag[p.weapon] === 0 && p.reserve[p.weapon] > 0
       && enemyFlatEarly(enemy, p) < RELOAD_COVER_DIST;
     const panicFrom = enemy && (p.hp <= RETREAT_HP * pers.retreatHp || dryNearEnemy) ? enemy : evadeHull;
     // A Medic holding a revive in reach finishes it (1.2 s) before falling back, and one
@@ -1704,13 +1693,12 @@ class BotManager {
       // SUDSBLASTER bubbles hook upward: lead by the closed-form flight time and aim
       // under the target by the rise (low skill under-compensates, so misses float over).
       const bubble = p.def.projectile === 'bubble';
-      const seed = p.def.projectile === 'seed';
+      const quarry = p.weapon === QUARRY_SLOT ? quarryPlan(this.game, br, p, eye, now) : null;
       const rocket = cq && p.def.projectile === 'rocket';
       // STINGER: hold the seeker on the hull centre; the missile does the leading.
       const stingerAim = cq && (p.def.projectile === 'stinger' || (tf && p.def.projectile === 'archer'));
       // Titanfall THUNDERBOLT: a slow straight orb, led by its flight time.
       const orb = tf && p.def.projectile === 'thunderbolt';
-      const seedFlat = seed ? Math.max(0.35, Math.hypot(aimX - p.x, aimZ - p.z) - SEED_RULES.muzzleForward) : 0;
       const bubbleFlat = bubble ? Math.hypot(aimX - p.x, aimZ - p.z) : 0;
       // Only a Big Bubble actually being blown aims on the Big Bubble profile: a stale
       // flag from the last hold must not null the flight (and so the shot) at 12.5-18 m.
@@ -1718,9 +1706,9 @@ class BotManager {
       const flight = bubble ? bubbleFlight(bubbleProfile(p.charging && br.bubbleBig ? 1 : 0), bubbleFlat) : null;
       const rocketAim = rocket ? ballisticAim(eye, br.sighting.aimPoint, enemy, { speed: ROCKET_RULES.speed,
         gravity: ROCKET_RULES.gravity, maxSeconds: ROCKET_RULES.lifetimeMs / 1000, leadSkill: 0.8 + 0.2 * br.skill }) : null;
-      // A flying sniper round: hold over for the drop and lead by its flight time
-      // (skill trims the lead a little), on top of the usual steering lead.
-      const ballistic = !p.def.projectile ? ballisticProfile(p.def) : null;
+      // Lead by flight time and hold over for the drop. The QUARRY's trajectory
+      // follows the actual material caught, including an empty pressure tap.
+      const ballistic = quarry?.cover ? null : quarry?.profile ?? ballisticProfile(p.def);
       const roundAim = ballistic ? ballisticIntercept(ballistic, eye,
         [aimX + (enemy.vx || 0) * LEAD_S * br.skill, aimY, aimZ + (enemy.vz || 0) * LEAD_S * br.skill],
         [enemy.vx || 0, 0, enemy.vz || 0], 0.8 + 0.2 * br.skill) : null;
@@ -1729,27 +1717,21 @@ class BotManager {
         : stingerAim ? [0, 0]
         : glaive
           ? projectileLead(enemy, dist3(eye[0], eye[1], eye[2], aimX, aimY, aimZ), glaiveRules.speedOut, br.skill)
-          : seed ? projectileLead(enemy, seedFlat, SEED_RULES.speed, br.skill)
-            : flight ? (flight.t > 0 ? projectileLead(enemy, bubbleFlat, bubbleFlat / flight.t, br.skill) : [0, 0])
-              // The FIRESTORM stream flies at FLAME_RULES.speed: lead by its flight time.
-              : p.def.flame ? projectileLead(enemy, dist3(eye[0], eye[1], eye[2], aimX, aimY, aimZ), FLAME_RULES.speed, br.skill)
-                : orb ? projectileLead(enemy, dist3(eye[0], eye[1], eye[2], aimX, aimY, aimZ), PILOT_AT_RULES.thunderbolt.speed, br.skill)
-                  : [(enemy.vx || 0) * LEAD_S * br.skill, (enemy.vz || 0) * LEAD_S * br.skill];
+          : flight ? (flight.t > 0 ? projectileLead(enemy, bubbleFlat, bubbleFlat / flight.t, br.skill) : [0, 0])
+            // The FIRESTORM stream flies at FLAME_RULES.speed: lead by its flight time.
+            : p.def.flame ? projectileLead(enemy, dist3(eye[0], eye[1], eye[2], aimX, aimY, aimZ), FLAME_RULES.speed, br.skill)
+              : orb ? projectileLead(enemy, dist3(eye[0], eye[1], eye[2], aimX, aimY, aimZ), PILOT_AT_RULES.thunderbolt.speed, br.skill)
+                : [(enemy.vx || 0) * LEAD_S * br.skill, (enemy.vz || 0) * LEAD_S * br.skill];
       // Conquest: this burst's lead is off by a held fraction of the target's motion
       // (less up close, where a strafe is easy to read and the slip would be wide).
       const leadSlip = cqAim && !stingerAim
         ? br.aim.biasLead * CQ_AIM.leadSigmaS * Math.min(1, enemyFlat / CQ_AIM.leadFullM) : 0;
-      const stitchAim = p.def.stitch && !hullTarget
-        ? stitchGroundAim(this.game, this.solidAt, br, p, enemy, eye, now) : null;
-      const aim = stitchAim || [aimX + lead[0] + (enemy.vx || 0) * leadSlip,
+      const aim = quarry?.cover || [aimX + lead[0] + (enemy.vx || 0) * leadSlip,
         (rocketAim ? rocketAim.point[1] : aimY) - (flight ? (flight.rise - BUBBLE_RULES.muzzleDrop) * br.skill : 0),
         aimZ + lead[1] + (enemy.vz || 0) * leadSlip];
       const yawT = Math.atan2(-(aim[0] - p.x), -(aim[2] - p.z));
       const flat = Math.hypot(aim[0] - p.x, aim[2] - p.z) || 1;
-      const seedPitch = seed ? seedAimPitch(Math.max(0.35, flat - SEED_RULES.muzzleForward),
-        aim[1] - (eye[1] - SEED_RULES.muzzleDrop)) : null;
-      const pitchT = rocketAim ? rocketAim.pitch : roundAim?.pitch != null ? roundAim.pitch : seed && seedPitch !== null
-        ? seedPitch : Math.atan2(aim[1] - eye[1], flat);
+      const pitchT = rocketAim?.pitch ?? roundAim?.pitch ?? Math.atan2(aim[1] - eye[1], flat);
       // A cloaked pilot seen only up close (titanfall) multiplies the error (bot-perception.js).
       const sigmaDeg = ((2.2 - 1.6 * br.skill) * errFactor + 0.3) * profile.aimError * pers.aimError * (br.sighting.aimErrorMul ?? 1);
       const sigmaRad = sigmaDeg * Math.PI / 180;
@@ -1766,7 +1748,7 @@ class BotManager {
       const basePitch = br.aim.steer('pitch', p.pitch - recoil.prev.pitch, intendedPitch, pitchTurnRate, dtS);
       inp.yaw = wrapAngle(baseYaw + recoil.yaw);
       inp.pitch = Math.max(-1.5, Math.min(1.5, basePitch + recoil.pitch));
-      inp.wantAds = !!stitchAim || (flat > 28 && p.def.id === 'sniper') || (rocket && (enemy.armor === 'air' || flat > 20)) || stingerAim
+      inp.wantAds = (quarry && flat > 6) || (flat > 28 && p.def.id === 'sniper') || (rocket && (enemy.armor === 'air' || flat > 20)) || stingerAim
         // Conquest ranges: aim down sights with any hitscan gun whose sight tightens the cone.
         || (cq && !melee && !p.def.projectile && flat > ADS_RANGE && p.def.spreadDeg?.ads < p.def.spreadDeg?.hip * 0.7);
 
@@ -1778,8 +1760,8 @@ class BotManager {
           const gun = ownedSlots.find(s => s !== p.weapon && WEAPONS[WEAPON_IDS[s]].mode !== 'melee' && p.mag[s] > 0);
           if (gun !== undefined) inp.switchTo = gun;
         }
-      } else if (p.mag[p.weapon] === 0 && !weaponPending) {
-        if (p.reserve[p.weapon] > 0) inp.reload = true;
+      } else if (p.mag[p.weapon] === 0 && !loadedCore && !weaponPending) {
+        if (p.reserve[p.weapon] > 0 || (quarry && p.infiniteMagazines)) inp.reload = true;
         else if (glaive && this.game.projectiles.glaiveInFlight(p) > 0) { /* catch pending */ }
         else {
           const cur = p.weapon;
@@ -1800,10 +1782,10 @@ class BotManager {
       canShoot = br.noticeProgress >= 1 && !weaponPending
         && Math.abs(wrapAngle(baseYaw - intendedYaw)) < aimTolerance
         && Math.abs(basePitch - intendedPitch) < aimTolerance
-        && (stitchAim ? !!floorNearAim(this.solidAt, eye, aimDir, aimDistance, 1.5)
+        && (quarry ? clearQuarryShot(this.game, p, enemy, eye, aimDir, quarry, roundAim)
           : rocket || stingerAim ? clearFlight(this.game, p, enemy, eye, aimDir, aimDistance)
           : hullTarget ? clearFlight(this.game, p, enemy, eye, aimDir, aimDistance, { explosive: false })
-            : (seed || !raycastVoxels(this.solidAt, ...eye, ...aimDir, aimDistance)));
+            : !raycastVoxels(this.solidAt, ...eye, ...aimDir, aimDistance));
       // The STINGER only releases on a complete lock (the server refuses it otherwise).
       // The ARCHER flies unguided after ARCHER_UNLOCKED_MS on a titan without a lock.
       if (stingerAim && tf && p.def.projectile === 'archer') {
@@ -1858,15 +1840,14 @@ class BotManager {
         }
       }
       if (tf && p.weapon === TF_SHOTGUN.slot && aimDistance > TF_SHOTGUN.fire) canShoot = false;
-      if (seed) {
-        const others = ownedSlots.some((slot) => slot !== p.weapon);
-        if (seedPitch === null || aimDistance > SEED_MAX_RANGE) canShoot = false;
-        if (aimDistance > SEED_SWAP_RANGE && others && p.mag[DEFAULT_WEAPON_SLOT] > 0
-            && inp.switchTo === undefined && !br.spawnSwitchPending) inp.switchTo = DEFAULT_WEAPON_SLOT;
-      }
+      if (quarry && !loadedCore && !p.charging && enemyFlat > QUARRY_TAP_RANGE
+          && ownedSlots.includes(DEFAULT_WEAPON_SLOT) && p.mag[DEFAULT_WEAPON_SLOT] > 0
+          && inp.switchTo === undefined && !br.spawnSwitchPending) inp.switchTo = DEFAULT_WEAPON_SLOT;
+      if (quarry?.realigning && !canShoot && inp.switchTo === undefined) inp.wantFire = true;
+      let activeBurst = false;
       // A held trigger swings the pick at its rpm cadence: no bursts, no magazine.
       if (melee) { if (combatAllowed && canShoot && meleeLive) inp.wantFire = true; }
-      else if (combatAllowed && canShoot && p.mag[p.weapon] > 0) {
+      else if (combatAllowed && canShoot && (p.mag[p.weapon] > 0 || loadedCore)) {
         if (now >= br.pauseUntil || lineUp) {
           if (!br.inBurst) {
             const shots = pers.burst[0] + Math.floor(br.rng() * (pers.burst[1] - pers.burst[0] + 1));
@@ -1874,10 +1855,13 @@ class BotManager {
             br.burstEnd = now + (p.weapon === FLAME_SLOT ? 600 + Math.round(br.rng() * 600) : shots * Math.round(60000 / p.def.rpm));
             br.inBurst = true;
           }
-          // A Big Bubble hold outlasts a short burst: finish blowing it first.
-          if (bubble && p.charging) br.burstEnd = Math.max(br.burstEnd, now + 1);
+          // A Big Bubble or cargo hold can outlast a short burst.
+          if ((bubble || quarry) && p.charging) br.burstEnd = Math.max(br.burstEnd, now + 1);
           if (now < br.burstEnd) {
-            if (bubble) {
+            activeBurst = !p.reloading;
+            if (quarry) {
+              inp.wantFire = p.charging ? !!quarry.cover : !p.triggerPrev && p.cooldown <= 0 && p.deployT <= 0 && !p.reloading;
+            } else if (bubble) {
               // Taps press one tick and release the next; a Big Bubble holds ~95% charge.
               if (!p.charging && !p.triggerPrev) br.bubbleBig = this.wantsBigBubble(p, enemy, aimDistance);
               const holdMs = br.bubbleBig ? 0.95 * p.def.charge.ms : 0;
@@ -1897,11 +1881,12 @@ class BotManager {
           }
         }
       }
-      // Stop and pop: a ranged burst is fired standing still (movement spread
-      // dwarfs the aimed cone), then the legs resume between bursts. Titanfall: a titan is
-      // too big to miss and a slow AT burst would root the pilot, so it keeps moving.
-      if (cq && br.inBurst && aimDistance > STOP_AND_POP_RANGE && cqMotion && cqMotion !== 'zone' && cqMotion !== 'hold'
-        && !(tf && hullTarget)) {
+      // Stop and pop: in Conquest, only pause for an active ranged burst.
+      // The cadence flag survives reloads and interrupted sight lines. Using
+      // it for movement can strand a squad just outside a capture zone.
+      // Titanfall keeps its existing cadence and never stops against a titan.
+      const brace = tf ? br.inBurst && !hullTarget : activeBurst;
+      if (cq && brace && aimDistance > STOP_AND_POP_RANGE && cqMotion && cqMotion !== 'zone' && cqMotion !== 'hold') {
         moving = false; br.moveWish = null;
         inp.keys.f = inp.keys.b = inp.keys.l = inp.keys.r = false;
         inp.keys.sprint = false;
@@ -1946,14 +1931,21 @@ class BotManager {
       }
     }
 
+    // The QUARRY comes back when the contact is safely inside tap range.
+    if (p.weapon === DEFAULT_WEAPON_SLOT && !hullTarget && enemyFlat < QUARRY_TAP_RANGE * 0.8
+        && inp.switchTo === undefined && !br.spawnSwitchPending && ownedSlots.includes(QUARRY_SLOT)
+        && (p.mag[QUARRY_SLOT] > 0 || p.reserve[QUARRY_SLOT] > 0) && this.preferredSlot(br, ownedSlots) === QUARRY_SLOT) {
+      inp.switchTo = QUARRY_SLOT;
+    }
+
     // Waist-high cover: stand to shoot, duck between bursts and to reload.
     if (cq && (goal.crouch || cqMotion === 'hold') && objectiveArrived && fightNow) {
-      inp.keys.crouch = !inp.wantFire && (now < br.pauseUntil || !!p.reloading || p.mag[p.weapon] === 0);
+      inp.keys.crouch = !inp.wantFire && (now < br.pauseUntil || !!p.reloading || (!loadedCore && p.mag[p.weapon] === 0));
     }
 
     // Releasing an obscured charge would still shoot through cover. Discard
     // the capacitor through the combat system when visual fire permission ends.
-    if (p.charging && !canShoot) cancelCharge(p);
+    if (p.charging && !canShoot && !(p.weapon === QUARRY_SLOT && inp.wantFire)) cancelCharge(p);
 
     // Conquest map events: a launcher at a posted shoot target, over the fight.
     if (cq && !tf && combatAllowed && !inp.throwGrenade

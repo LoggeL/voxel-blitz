@@ -27,7 +27,7 @@ const rifles = ['standard', 'reflex', 'scope2', 'scope4'];
 export const ATTACHMENT_SLOTS = Object.freeze(Object.fromEntries(WEAPON_IDS.map(id => [id, item({
   optics: Object.freeze(['knife', 'glaive', 'bubble', 'minigun', 'stinger', 'chargerifle', 'archer', 'thunderbolt'].includes(id) ? ['standard'] : id === 'sniper' || id === 'kraber' ? [...rifles, 'scope10']
     : id === 'lance' ? [...rifles, 'cyber']
-    : ['flamethrower', 'rocket'].includes(id) ? ['standard', 'reflex', 'scope2'] : [...rifles]),
+    : ['flamethrower', 'rocket', 'quarry'].includes(id) ? ['standard', 'reflex', 'scope2'] : [...rifles]),
   grips: Object.freeze(['knife', 'revolver', 'minigun', 'flamethrower', 'rocket', 'glaive', 'bubble', 'stinger', 'chargerifle', 'archer', 'thunderbolt', 'kraber'].includes(id) ? ['standard'] : [...allGrips]),
   // Cosmetic-only: every weapon can carry the kill counter, so the toggle rides
   // the same normalize/validate/transport/persistence path as optics and grips.

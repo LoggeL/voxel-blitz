@@ -9,7 +9,7 @@ import { HAND_FITS } from './hand-fits.js';
 
 const RAD = Math.PI / 180;
 // Guns whose built trigger hand sits below its grip: how far it moves up (gun-local metres).
-const TRIGGER_LIFT = Object.freeze({ mgl: 0.06, thunderbolt: 0.05, bubble: 0.05 });
+const TRIGGER_LIFT = Object.freeze({ thunderbolt: 0.05, bubble: 0.05 });
 // Half widths of the skinning blend at the knuckle and the two finger joints.
 const BLEND = [0.008, 0.0065, 0.0065];
 

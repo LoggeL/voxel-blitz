@@ -37,6 +37,7 @@ async function main() {
       error: document.documentElement.dataset.audioMixError || '',
     })`);
     if (result.error) throw new Error(result.error);
+    if (result.report?.failures?.length) throw new Error(result.report.failures.join('\n'));
     requireCondition(result.metrics && Object.keys(result.metrics).join(',') === WEAPON_IDS.join(','),
       'offline WebAudio audit renders the complete weapon roster');
     requireCondition(result.report && Array.isArray(result.report.checks)
@@ -47,10 +48,10 @@ async function main() {
       'Bullet flyby, left ear', 'Bullet flyby, right ear',
       'Grenade pin', 'Grenade throw, light', 'Grenade throw, full charge',
       ...['frag', 'limpet', 'pulse', 'rocket'].map((type) => `${type} explosion, 4 m`),
-      'Frag explosion, 35 m', 'Frag explosion plus 32 block impacts',
+      'Frag explosion, 35 m', 'Frag explosion plus 32 block impacts', 'Positional pool under pressure',
       'Minigun, 20-shot burst at 1200 RPM',
       'Flamethrower, 2.4-second hold and release', 'Flamethrower, missing refresh',
-      'LONGARC bolt fizzle',
+      'QUARRY six-cell cycle', 'QUARRY dropped refresh', 'LONGARC bolt fizzle',
     ];
     requireCondition(requiredCues.every((cue) => result.report.cues?.[cue]),
       'grenade handling, every blast, distance, destruction, burst, loop and fizzle are rendered');

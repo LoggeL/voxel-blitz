@@ -110,7 +110,7 @@ try {
   assert.equal(text($('.vb-career-stats')), 'LEVEL 2 · 100 XP');
   assert.equal(text($('.vb-armory-xp-left')), '300 XP TO LEVEL 3');
   const tabs = dialog.querySelectorAll('[role=tablist][aria-label="Armory sections"] > [role=tab]');
-  assert.deepEqual(tabs.map(tab => tab.dataset.tab), ['loadout', 'weapons', 'progress', 'mastery']);
+  assert.deepEqual(tabs.map(tab => tab.dataset.tab), ['career', 'loadout', 'weapons', 'progress', 'mastery']);
   for (const tab of tabs) {
     const panel = document.getElementById(tab.getAttribute('aria-controls'));
     assert.equal(tab.id, `armory-tab-${tab.dataset.tab}`);
@@ -206,7 +206,7 @@ try {
   fire($('#armory-tab-weapons'), 'keydown', { key: 'End' });
   assert.equal(dialog.dataset.tab, 'mastery');
   fire($('#armory-tab-mastery'), 'keydown', { key: 'Home' });
-  assert.equal(dialog.dataset.tab, 'loadout');
+  assert.equal(dialog.dataset.tab, 'career');
   assert.equal($('#armory-action').hidden, false);
   armory.open({ tab: 'weapons', weapon: 'sniper', part: 'optic' });
   await flush();
@@ -387,6 +387,25 @@ try {
   await flush();
   assert.ok($('#armory-panel-weapons #armory-weapon-rail'), 'the bench replaces LOADING WEAPONS');
   assert.deepEqual(benchCalls.filter(call => call[0] === 'select').at(-1), ['select', 'sniper', null], 'the last chosen weapon');
+  dialog.close();
+
+  // Only previously earned options survive retirement. They still equip
+  // through LOADOUT without creating a weapon row or a mastery ladder.
+  server = makeProfile(16, { owned: ['amber', 'rookie', 'mastery-mgl-master', 'mastery-selvedge-1'],
+    mastery: { mgl: { kills: 2500, headshots: 0 }, selvedge: { kills: 50, headshots: 0 } } });
+  await armory.open({ tab: 'loadout' });
+  for (const [slot, id] of [['title', 'mastery-mgl-master'], ['nameplate', 'mastery-selvedge-1']]) {
+    $(`.vb-armory-slot[data-slot=${slot}]`).click();
+    $(`[data-option=${id}]`).click();
+    await flush();
+    assert.equal(server.equipped[slot], id);
+    assert.equal($(`[data-option=${id}]`).dataset.state, 'equipped');
+  }
+  assert.equal($('[data-option=mastery-mgl-1]'), null, 'no additional retired rewards are offered');
+  assert.deepEqual($$('[data-weapon-row]').map(row => row.dataset.weaponRow), FREE_WEAPON_IDS);
+  armory.setTab('mastery');
+  assert.ok($('[data-weapon-mastery=quarry]'));
+  for (const key of ['mgl', 'selvedge']) assert.equal($(`[data-weapon-mastery=${key}]`), null);
   dialog.close();
 
   armory.dispose();

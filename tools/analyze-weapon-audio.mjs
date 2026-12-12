@@ -3,11 +3,16 @@ import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WEAPON_IDS } from '../shared/combatmath.js';
+import { OBJECTIVE_CUES, TITANFALL_CUES, objectiveCueUrl, titanfallCueUrl } from '../shared/announcer.js';
+import { announcerGain } from '../public/js/audio/announcer.js';
+import { CONFIRMATION_PROFILES } from '../public/js/audio/confirmations.js';
+import { CONQUEST_SAMPLE_MANIFEST, CONQUEST_STREAMS } from '../public/js/audio/conquest-bank.js';
+import { TITAN_SAMPLE_MANIFEST } from '../public/js/audio/titan-bank.js';
 import { BUILTIN_SAMPLE_MANIFEST } from '../public/js/audio/samples.js';
 import { DEFAULT_MENU_TRACK, MENU_GAIN } from '../public/js/audio/music.js';
 import { fireSampleProfile } from '../public/js/audio/reports.js';
 import { CAREER_CATALOG } from '../shared/career.js';
-import { COSMETIC_AUDIO_CHANNELS, cosmeticSoundUrl } from '../public/js/audio/cosmetics.js';
+import { COSMETIC_AUDIO_CHANNELS, cosmeticSoundUrl, cosmeticTrim } from '../public/js/audio/cosmetics.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SAMPLE_RATE = 48_000;
@@ -20,6 +25,8 @@ const MAX_RUNTIME_RMS_DBFS = -3;
 const STANDARD_FIREARMS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'revolver'];
 
 function assetKind(slot) {
+  if (slot.startsWith('announcer.')) return 'announcer';
+  if (slot.startsWith('weapons.handling.')) return 'handling';
   if (/\.fire(?:\.\d+)?$/.test(slot)) return 'fire';
   if (slot.endsWith('.loop')) return 'loop';
   if (slot.endsWith('.explosion')) return 'blast';
@@ -34,17 +41,32 @@ function bundledAssets() {
   const assets = Object.entries(BUILTIN_SAMPLE_MANIFEST).map(([slot, url]) => {
     const kind = assetKind(slot);
     const weapon = kind === 'fire' ? slot.split('.')[1] : null;
-    const profile = weapon ? fireSampleProfile(weapon) : null;
+    const profile = weapon ? fireSampleProfile(weapon) : CONFIRMATION_PROFILES[slot];
+    const trim = kind === 'announcer' ? announcerGain(slot.slice('announcer.'.length)) : null;
     return Object.freeze({
       slot,
       url,
       kind,
       weapon,
-      gain: profile?.gain ?? (kind === 'loop' || slot === 'grenades.pulse.explosion' ? 0.75
+      gain: profile?.gain ?? trim ?? (kind === 'loop' || slot === 'grenades.pulse.explosion' ? 0.75
         : kind === 'blast' ? 0.95 : 1),
       rate: profile?.rate ?? 1,
     });
   });
+  // These banks load only in a match. Their per-emitter gain varies with
+  // conditions and distance, so inspect the source signal at unity here.
+  const append = (slot, url, kind, gain = 1) => assets.push(Object.freeze({
+    slot, url, kind, weapon: null, gain, rate: 1,
+  }));
+  for (const [slot, url] of Object.entries(CONQUEST_SAMPLE_MANIFEST)) append(slot, url, 'conquest');
+  for (const [slot, url] of Object.entries(TITAN_SAMPLE_MANIFEST)) append(slot, url, 'titan');
+  for (const [slot, url] of Object.entries(CONQUEST_STREAMS)) append(`stream.${slot}`, url, 'atmosphere');
+  for (const cue of Object.keys(OBJECTIVE_CUES)) {
+    append(`objective.${cue}`, objectiveCueUrl(cue), 'announcer', announcerGain(cue));
+  }
+  for (const cue of Object.keys(TITANFALL_CUES)) {
+    append(`pilot.${cue}`, titanfallCueUrl(cue), 'announcer', announcerGain(cue));
+  }
   assets.push(Object.freeze({
     slot: 'music.menu',
     url: DEFAULT_MENU_TRACK,
@@ -61,7 +83,7 @@ function bundledAssets() {
     for (const cue of Object.keys(COSMETIC_AUDIO_CHANNELS)) {
       assets.push(Object.freeze({ slot: `cosmetics.${item.id}.${cue}`,
         url: cosmeticSoundUrl(item.id, cue), kind: 'cosmetic', weapon: null,
-        gain: 0.65, rate: 1 }));
+        gain: COSMETIC_AUDIO_CHANNELS[cue].volume * 0.65 * cosmeticTrim(item.id, cue), rate: 1 }));
     }
   }
   return Object.freeze(assets);
@@ -75,13 +97,13 @@ function outputSlug(slot) {
   return slot.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '');
 }
 
-async function listOggFiles(directory) {
+async function listAudioFiles(directory) {
   const files = [];
   const visit = async (current) => {
     for (const entry of await readdir(current, { withFileTypes: true })) {
       const candidate = path.join(current, entry.name);
       if (entry.isDirectory()) await visit(candidate);
-      else if (entry.isFile() && entry.name.endsWith('.ogg')) files.push(candidate);
+      else if (entry.isFile() && /\.(?:ogg|wav)$/i.test(entry.name)) files.push(candidate);
     }
   };
   await visit(directory);
@@ -192,8 +214,8 @@ function tableRow(asset, metrics, runtime, passed) {
 function reportHtml(rows) {
   const cards = rows.map(({ asset, slug }) => `<article>
     <h2>${asset.slot}</h2>
-    <img src="./${slug}-waveform.png" alt="${asset.slot} waveform">
-    <img src="./${slug}-spectrogram.png" alt="${asset.slot} spectrogram">
+    <img loading="lazy" src="./${slug}-waveform.png" alt="${asset.slot} waveform">
+    <img loading="lazy" src="./${slug}-spectrogram.png" alt="${asset.slot} spectrogram">
   </article>`).join('\n');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width"><title>VOXEL BLITZ Audio Audit</title>
@@ -205,8 +227,8 @@ th,td{border:1px solid #283746;padding:8px;text-align:right}th:first-child{text-
 h2{margin:0 0 10px;text-transform:uppercase;font-size:16px;color:#ff9f32}img{display:block;width:100%;height:auto;margin-top:8px}
 @media(max-width:850px){.grid{grid-template-columns:1fr}}
 </style></head><body><h1>Bundled audio alignment and spectrum</h1>
-<p>Every shipped OGG is inventoried. Onset is the first pair of 5ms RMS windows within 18dB of the strongest transient. Gunshots use a ${ALIGNMENT_LIMIT_MS}ms onset budget; melee, throws and sustained flame have separate movement and attack budgets. Playback levels include the sample gain before the output bus and limiter. The browser mix audit measures the complete game mix.</p>
-<p>The six conventional firearm reports retain their existing peak balance and spectral hierarchy. The minigun, pickaxe, handling sounds, explosions and flame loop are checked for their own cadence, headroom and useful level; they are not forced to share a gunshot peak.</p>
+<p>All ${rows.length} shipped OGG and WAV recordings are included. Onset is the first pair of 5ms RMS windows within 18dB of the strongest transient. Gunshots use a ${ALIGNMENT_LIMIT_MS}ms onset budget; melee, throws and sustained flame have separate movement and attack budgets. Levels include the static sample trims before filtering and limiting. Dynamically mixed vehicles, Titan sounds and ambience are shown at unity. The browser mix audit measures the complete game mix.</p>
+<p>The six conventional weapon families share a peak window. Each take is checked individually. The group comparisons use mean brightness and duration across all variations.</p>
 <table><thead><tr><th>Slot</th><th>Kind</th><th>Source ms</th><th>Runtime ms</th><th>Onset ms</th><th>Peak ms</th><th>Peak dBFS</th><th>RMS dBFS</th><th>Crest dB</th><th>Clipped ppm</th><th>Brightness</th></tr></thead>
 <tbody>${rows.map(({ asset, metrics, runtime, passed }) => tableRow(asset, metrics, runtime, passed)).join('\n')}</tbody></table>
 <main class="grid">${cards}</main></body></html>`;
@@ -218,7 +240,7 @@ async function main() {
   await mkdir(outDir, { recursive: true });
   const assets = bundledAssets();
   const expectedFiles = [...new Set(assets.map(({ url }) => assetPath(assetsRoot, url)))].sort();
-  const actualFiles = await listOggFiles(assetsRoot);
+  const actualFiles = await listAudioFiles(assetsRoot);
   const failures = [];
   if (expectedFiles.join('\n') !== actualFiles.join('\n')) {
     const expected = new Set(expectedFiles);
@@ -268,7 +290,7 @@ async function main() {
     const onsetLimit = asset.weapon === 'knife' ? 50
       : asset.kind === 'fire' || asset.kind === 'contact' ? ALIGNMENT_LIMIT_MS
       : asset.kind === 'blast' ? 25
-      : asset.kind === 'handling' ? 70 : asset.kind === 'loop' ? 100 : Infinity;
+      : asset.kind === 'reload' ? 30 : asset.kind === 'handling' ? 70 : asset.kind === 'loop' ? 100 : Infinity;
     if (runtime.onsetMs > onsetLimit) {
       rowFailures.push(`onset ${runtime.onsetMs.toFixed(1)}ms`);
     }
@@ -316,17 +338,20 @@ async function main() {
     sampleRate: runtime.sampleRate,
   })));
 
-  const fireMetrics = Object.fromEntries(rows
-    .filter(({ asset }) => asset.kind === 'fire')
-    .map((row) => [row.asset.weapon, { source: row.metrics, runtime: row.runtime }]));
-  const durationShape = fireMetrics.sniper.runtime.durationMs > fireMetrics.shotgun.runtime.durationMs
-    && fireMetrics.shotgun.runtime.durationMs > fireMetrics.rifle.runtime.durationMs
-    && fireMetrics.lmg.runtime.durationMs > fireMetrics.rifle.runtime.durationMs
-    && fireMetrics.rifle.runtime.durationMs > fireMetrics.smg.runtime.durationMs
-    && fireMetrics.revolver.runtime.durationMs > fireMetrics.rifle.runtime.durationMs;
+  // Compare families, not whichever random variant came last in the manifest.
+  const fireMetrics = Object.fromEntries(STANDARD_FIREARMS.map(weapon => {
+    const takes = rows.filter(({ asset }) => asset.weapon === weapon);
+    const average = key => takes.reduce((sum, row) => sum + row.runtime[key], 0) / takes.length;
+    return [weapon, { durationMs: average('durationMs'), brightness: average('brightness') }];
+  }));
+  const durationShape = fireMetrics.sniper.durationMs > fireMetrics.shotgun.durationMs
+    && fireMetrics.shotgun.durationMs > fireMetrics.rifle.durationMs
+    && fireMetrics.lmg.durationMs > fireMetrics.rifle.durationMs
+    && fireMetrics.rifle.durationMs > fireMetrics.smg.durationMs
+    && fireMetrics.revolver.durationMs > fireMetrics.rifle.durationMs;
   if (!durationShape) failures.push('weapon tail lengths do not preserve the intended weight hierarchy');
   const brightnessOrder = ['smg', 'rifle', 'lmg', 'sniper', 'revolver', 'shotgun'];
-  const brightness = brightnessOrder.map((weapon) => fireMetrics[weapon].runtime.brightness);
+  const brightness = brightnessOrder.map((weapon) => fireMetrics[weapon].brightness);
   if (!brightness.every((value, index) => index === 0 || brightness[index - 1] > value)) {
     failures.push('runtime spectral brightness does not descend from SMG to shotgun');
   }

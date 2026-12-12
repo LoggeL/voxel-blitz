@@ -14,15 +14,18 @@ Fast rounds. Destructible arenas. Straight into your browser.
 
 ![VOXEL BLITZ main menu with Quick Play, account creation and a career preview](docs/screenshots/main-menu.png)
 
-A multiplayer voxel arena shooter with destructible cover, seventeen weapons and bots that keep the action moving. Jump into Quick Play, invite friends to a custom lobby, or work on your aim in the Killhouse.
+A multiplayer voxel arena shooter with destructible cover, sixteen weapons and bots that keep the action moving. Jump into Quick Play, invite friends to a custom lobby, or work on your aim in the Killhouse.
 
 ## Inside the arena
 
 Combat attacks deal 20% less damage than the original balance. A close rifle body hit deals 20 damage, so an unarmored player survives four hits and dies on the fifth. Armor, headshots, range falloff and weapon handling still apply.
 
-- **Break through cover.** Block destruction changes the arena as you fight.
+- **Reshape the arena.** Chip away at cover, break the glass out of a window or bring down an unsupported section of a building. The server keeps openings and rubble in sync for late arrivals.
+- **Pick a goal in the [Armory](docs/progression.md#inside-the-armory).** Preview your next unlock, browse matching sets and pin one reward to the main menu. New arrivals stay marked until you review them.
+- **Drive the [Conquest tank](docs/conquest.md#driving-the-tank).** The tracks leave separate trails as you pivot. The suspension follows the ground, and the camera slips around low walls.
 - **Risk a supply run.** Armor, Medkits and Ammo appear on exposed ground in Fun, Team Deathmatch and Chaos Lab. Walk over one to collect it.
-- **Find your weapon.** Rifles, a shotgun, a revolver, a sniper, an LMG, a minigun, a flamethrower, rockets, the SP-9 DANDELION, whose lobbed seed pods bank off cover while unarmed, then burst into a ring of five seedlets, melee, ricocheting LONGARC bolts, the piercing VOLTLANCE, the GV-4 RIPTIDE, whose discs cut out, loop home and are caught to reload, and the SB-1 SUDSBLASTER, whose tapped or charged bubbles float up, pop, shove and soak. The SL-2 SELVEDGE lets you pin two surfaces and send a pulse across the gap. Add cookable frags, laser claymores and pulse shocks.
+- **Use the map as ammunition.** Tap the [QV-6 QUARRY](docs/weapon-design/quarry.md) for a pressure ring. Hold over cover to pull a block free, turn and release to throw it. Glass flies fast and metal hits hard.
+- **Find your weapon.** Bank LONGARC bolts off walls, catch returning RIPTIDE discs or float a charged SUDSBLASTER bubble into a doorway. The arsenal also includes rifles, a shotgun, a revolver, an LMG, a minigun, a flamethrower, the HAVOC rocket launcher and the IRON PICK. Bring cookable frags, laser claymores and pulse shocks.
 - **Play with friends or bots.** Up to 32 players per room, with 16 per team, lobby discovery, invite links, QR codes and optional lobby passwords.
 - **Feel every shot.** Procedural weapon models, recoil, aiming down sights, staged reloads, tracers, hit feedback and layered audio.
 - **Play on desktop or touch.** Mouse and keyboard controls, a radial weapon wheel and mobile touch controls.
@@ -30,7 +33,7 @@ Combat attacks deal 20% less damage than the original balance. A close rifle bod
 | Mode | What you play |
 | --- | --- |
 | Fun | Free-for-all with the full arsenal and fast respawns. Quick Play drops you into a live room. |
-| Chaos Lab | Kills and hidden $300 cash bundles earn credits for 66 cumulative upgrades across all seventeen weapons and five throwables. Open the lab with B; upgrades survive death. |
+| Chaos Lab | Kills and hidden $300 cash bundles earn credits for 63 cumulative upgrades across all sixteen weapons and five throwables. Open the lab with B; upgrades survive death. |
 | Team Deathmatch | Two teams race to 40 kills. |
 | Search and Destroy | Plant or defuse the bomb, buy your loadout and make each life count. |
 | Gun Game | Every kill advances your weapon. Finish the ladder to win. |
@@ -111,7 +114,7 @@ These are the default keys. **Settings → Keyboard** lets you rebind 39 actions
 | `V` | Quick pickaxe hit for melee or block mining; returns to your weapon |
 | `J` | Use or cancel your medkit: stand still for four seconds to fully heal. One per life, consumed only on completion. Movement, damage and combat actions interrupt it. |
 | `1–9`, `0` or scroll wheel | Switch weapons |
-| Hold `K`; hover a weapon and release, or move past the outer ring | Weapon wheel |
+| Hold `K` or middle mouse | Point and release to select. Scroll inside a group, or return to the center to cancel. |
 | Hold and release `G` / press `H` | Throw / change throwable |
 | `T` / `B` | Objective interaction, or enter/exit a nearby Conquest vehicle / S&D buy menu, Chaos Lab or Bastion supplies |
 | `Tab` / `Escape` | Scoreboard / settings and pause menu |

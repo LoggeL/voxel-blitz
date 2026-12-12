@@ -1,6 +1,5 @@
 // Public effects facade. Each bounded pool has exactly one owner and the
 // facade preserves the historic API consumed by the game composition root.
-import { Vector3 } from '../vendor/three.module.js';
 import { FlameFX } from './flame.js';
 import { FireFieldFX } from './fire-fields.js';
 import { TracerFX } from './ballistics.js';
@@ -9,14 +8,13 @@ import { GoreFX } from './gore.js';
 import { ImpactFX, blockSoundFor, bulletSurfaceFor } from './impacts.js';
 import { ProjectileFX } from './projectiles.js';
 import { RailBeamFX } from './rail-beam.js';
-import { SelvedgeFX } from './selvedge-fx.js';
 import { BOLT_RULES } from '../../../shared/bolt-rules.js';
 import { WEAPONS } from '../../../shared/combatmath.js';
 import { withShapes } from '../../../shared/world/voxel-shapes.js';
 import { rocketLaunch } from '../../../shared/rocket-rules.js';
 import { GLAIVE_RULES, glaiveLaunch } from '../../../shared/glaive-rules.js';
 import { bubbleLaunch } from '../../../shared/bubble-rules.js';
-import { SEED_RULES, seedLaunch } from '../../../shared/seed-rules.js';
+import { quarryLaunch } from '../../../shared/quarry-rules.js';
 
 export { blockSoundFor, bulletSurfaceFor };
 
@@ -45,7 +43,7 @@ const BLAST_PARTICLES = Object.freeze({
   pulse: Object.freeze({ count: 26, tint: 0x9ff4ff, speed: 11, size: 1.2, life: 0.45, shake: 0.7, reach: 24 }),
   rocket: Object.freeze({ count: 52, tint: 0xffb347, speed: 10.5, size: 1.8, life: 0.85, shake: 1.15, reach: 32 }),
   atmine: Object.freeze({ count: 50, tint: 0xffb347, speed: 10, size: 1.8, life: 0.85, shake: 1.2, reach: 32 }),
-  seed: Object.freeze({ count: 26, tint: 0xb78cff, speed: 8, size: 1.1, life: 0.5, shake: 0.5, reach: 20 }),
+  seed: Object.freeze({ count: 15, tint: 0xffc777, speed: 8, size: 1.1, life: 0.35, shake: 0.35, reach: 18 }),
   // Tank shells: VehicleFx adds the ground shock ring and its own camera shake.
   shell: Object.freeze({ count: 46, tint: 0xffc070, speed: 12, size: 1.7, life: 0.7, shake: 0.9, reach: 30 }),
   bolt: Object.freeze({ count: 10, tint: 0x7dfcff, speed: 5.5, size: 1.0, life: 0.4, shake: 0.18, reach: 14 }),
@@ -71,8 +69,8 @@ const BUBBLE_TRAIL_RANGE = 30;
 export class Effects {
   constructor(scene, camera, worldGetBlockFn, {
     getEntityPosition = null, onBounce = null, onGlaiveFlip = null, onGlaiveFlight = null,
-    getGlaiveSeekBodies = null, onWallImpact = null, onMineArmed = null, onStitchArrival = null,
-    mapId = null, rim = null,
+    getGlaiveSeekBodies = null, onWallImpact = null, onMineArmed = null,
+    mapId = null, rim = null, atlas = null,
   } = {}) {
     this.scene = scene;
     this.camera = camera;
@@ -110,15 +108,13 @@ export class Effects {
     this.flames = new FlameFX(scene, this.getBlockFn);
     this.fireFields = new FireFieldFX(scene);
     this.railBeams = new RailBeamFX(scene, this.getBlockFn);
-    this.selvedge = null;
-    this._onStitchArrival = onStitchArrival;
-    this._stitchMuzzle = new Vector3();
     /** CR-6 LONGBOW beams, built on the first charge-rifle shot (Titanfall only). */
     this.longbowBeams = null;
     this.goreFx = new GoreFX(scene, camera, this.getBlockFn);
     this.brass = new BrassPool(scene, this.getBlockFn);
     this.projectiles = new ProjectileFX(scene, this.getBlockFn, {
-      camera,
+      camera, mapId, atlas, impacts: this.impacts,
+      getMuzzle: (id, own, out) => own ? this.muzzleProvider?.(out) : this.remoteMuzzleProvider?.(id, out),
       getEntityPosition,
       getGlaiveSeekBodies,
       onTrail: (x, y, z, projectile) => {
@@ -130,7 +126,6 @@ export class Effects {
       onBounce: (x, y, z, type, contact) => {
         // RIPTIDE wall contact: bright sparks plus a stone chip off the bitten face.
         if (type === 'glaive') this._glaiveSparks(x, y, z, contact);
-        if (type === 'seed') this._seedSparks(x, y, z, contact);
         if (typeof onBounce === 'function') onBounce(x, y, z, type, contact);
       },
       onGlaiveFlip: (disc, reason) => {
@@ -157,13 +152,15 @@ export class Effects {
 
   shoot(event, options = {}) {
     if (this._disposed) return;
-    if (event.w === 'selvedge') {
-      // Prediction plays the draw mechanism immediately. The cast-end and pin
-      // must agree with the actual surface or body the server accepted.
-      if (Array.isArray(event.end)) {
-        const origin = options.local ? this.muzzleProvider?.(this._stitchMuzzle)
-          : this.remoteMuzzleProvider?.(event.id, this._stitchMuzzle);
-        this._stitchFX().shot(event, origin);
+    if (event.w === 'quarry') {
+      // The visible launch leaves the jaws. Its collision sweep starts at the
+      // eye so the point-blank path matches the server even inside cover.
+      const dir = event.spread || event.d;
+      if (options.local && dir && Array.isArray(event.o)) {
+        const [x, y, z] = event.o;
+        const shot = quarryLaunch({ x, y, z, dir, block: event.block, chaos: event.chaosLevel });
+        if (shot) this.projectiles.launch({ id: event.id, type: 'quarry', block: shot.block,
+          chaos: shot.chaos, o: [x, y, z], v: [shot.vx, shot.vy, shot.vz] }, { local: true });
       }
       return;
     }
@@ -238,22 +235,6 @@ export class Effects {
         v: [launch.vx, launch.vy, launch.vz],
         charge: launch.charge,
       }, { local: true });
-    } else if (options.local && definition?.projectile === 'seed' && Array.isArray(event.o)) {
-      const dir = event.spread || event.d;
-      const direction = Array.isArray(dir)
-        ? { x: dir[0], y: dir[1], z: dir[2] }
-        : dir;
-      const aim = Array.isArray(event.d) ? { x: event.d[0], y: event.d[1], z: event.d[2] }
-        : direction || { x: 0, y: 0, z: -1 };
-      const launch = seedLaunch({ x: event.o[0] - aim.x * 0.25,
-        y: event.o[1] + 0.15 - aim.y * 0.25, z: event.o[2] - aim.z * 0.25, dir: direction });
-      this.projectiles.launch({
-        type: 'seed',
-        o: [launch.x, launch.y, launch.z],
-        v: [launch.vx, launch.vy, launch.vz],
-        bn: launch.bouncesLeft,
-        arm: SEED_RULES.armMs,
-      }, { local: true });
     }
   }
 
@@ -263,17 +244,6 @@ export class Effects {
     if (eye && Math.hypot(eye.x - x, eye.y - y, eye.z - z) > BUBBLE_TRAIL_RANGE) return;
     this.impacts.spawnParticles(x, y, z, projectile.chargeMix > 0.5 ? 3 : 1, 0xdff8ff,
       { speed: 0.4, gravity: -2.5, size: 1.1, life: 0.8, softness: true, self: 0.65 });
-  }
-
-  /** Violet sparks leave the real contact face when a pod banks off it unarmed. */
-  _seedSparks(x, y, z, contact) {
-    const nx = contact?.nx || 0, ny = contact?.ny || 0, nz = contact?.nz || 0;
-    const outward = [nx, ny, nz];
-    const count = ny > 0.5 ? 12 : 9;
-    this.impacts.spawnParticles(x + nx * 0.04, y + ny * 0.04, z + nz * 0.04,
-      count, 0xa678ff, { speed: 5.8, gravity: 14, size: 0.8, life: 0.32, sparks: true, outward });
-    this.impacts.spawnParticles(x, y, z, 4, 0xe6d7ff,
-      { speed: 3.7, gravity: 12, size: 0.65, life: 0.2, sparks: true, outward });
   }
 
   /**
@@ -334,29 +304,12 @@ export class Effects {
     if (!this._disposed) this.tracers.settleRound(event, options);
   }
 
-  _stitchFX() {
-    return this.selvedge ??= new SelvedgeFX(this.scene, this._onStitchArrival);
-  }
-
-  stitch(event) {
-    if (this._disposed || (event.phase === 'clear' && !this.selvedge)) return;
-    this._stitchFX().stitch(event);
-  }
-
-  stitchPinRemainingMs(ownerId) {
-    return this.selvedge?.pinRemainingMs(ownerId) ?? 0;
-  }
-
-  stitchPinReason(ownerId) {
-    return this.selvedge?.pinReason(ownerId) ?? null;
+  quarryGrab(event, options) {
+    if (!this._disposed) this.projectiles.quarryGrab(event, options);
   }
 
   confirmShot(event) {
     if (this._disposed) return;
-    if (event.w === 'selvedge') {
-      this.shoot(event, { local: true });
-      return;
-    }
     if (event.roundId != null) { this.tracers.confirmRound(event); return; }
     if (!Array.isArray(event.paths)) return;
     // Prediction already drew the muzzle streak. The server resolves spread
@@ -405,8 +358,7 @@ export class Effects {
 
   impact(event) {
     if (this._disposed) return;
-    if (event.w === 'selvedge') this._stitchFX().tag([event.vx, event.vy, event.vz]);
-    else this.impacts.impact(event);
+    this.impacts.impact(event);
   }
 
   gore(event, options = {}) {
@@ -440,16 +392,19 @@ export class Effects {
   projectileExplode(event, options = {}) {
     if (this._disposed) return;
     if (event?.type === 'glaive') { this._glaiveEnd(event, options); return; }
+    if (event?.type === 'quarry') {
+      this.projectiles.explode(event);
+      return;
+    }
     // A Foam-party mini pops at half scale (read before the record is released).
     const mini = event?.type === 'bubble' && !!this.projectiles.projectiles?.get(String(event.pid || ''))?.child;
     this.projectiles.explode(event);
     // Smoke, a spent Leadwall pellet and a Recon MOTION SENSOR settling throw no blast.
     if (event?.type === 'smoke' || event?.type === 'sensor' || (event?.type === 'leadwall' && !(Number(event.radius) > 0))) return;
     if (event?.burst) {
-      // A seed carrier bursting into seedlets: a small violet puff only (the
-      // cluster precedent) — no full blast particles and no shake.
+      // A cluster carrier breaks open before the payload lands.
       this.impacts.spawnParticles(Number(event.x), Number(event.y), Number(event.z),
-        10, 0xb78cff, { speed: 3.5, gravity: 4, size: 1.1, life: 0.4, sparks: true });
+        10, 0xffc777, { speed: 3.5, gravity: 4, size: 1.1, life: 0.4, sparks: true });
       return;
     }
     const style = BLAST_PARTICLES[event?.type] || BLAST_PARTICLES.frag;
@@ -466,14 +421,10 @@ export class Effects {
       // The flash, film ring and cartoon pop strokes come from ProjectileFX.explode.
     }
     if (event?.type === 'frag' || event?.type === 'limpet' || event?.type === 'rocket' || event?.type === 'shell'
-      || event?.type === 'archer' || event?.type === 'atmine') {
+      || event?.type === 'archer' || event?.type === 'atmine' || event?.type === 'seed') {
       // Ground burst: fragments of whatever the blast dug into, around the sparks.
       // Energy blasts (pulse/bolt) throw none.
       this.impacts.blastDebris(Number(event.x), Number(event.y), Number(event.z));
-    } else if (event?.type === 'seed') {
-      // Violet-grey seedlet fragments sit between the flash and the rising smoke.
-      this.impacts.spawnParticles(Number(event.x), Number(event.y), Number(event.z),
-        14, 0x7a6a94, { speed: 5.5, gravity: 18, size: 0.9, life: 0.65, debris: true });
     }
     const position = this.camera?.position;
     if (position) {
@@ -528,14 +479,13 @@ export class Effects {
     this._trauma = Math.max(0, this._trauma - dt * 1.8);
     this.tracers.update(dt);
     this.railBeams.update(dt);
-    this.selvedge?.update(elapsed);
     this.longbowBeams?.update(dt);
     this.flames.update(elapsed);
     this.fireFields.update(elapsed);
     this.impacts.update(dt);
     this.goreFx.update(dt);
     this.brass.update(dt);
-    this.projectiles.update(dt);
+    this.projectiles.update(dt, elapsed);
   }
 
   shake(amount) {
@@ -552,7 +502,6 @@ export class Effects {
 
   clearCombatHazards() {
     this.projectiles.clear();
-    this.selvedge?.clear();
     this._glaiveFabDue = [];
     this.flames.localActive = false; this.flames.localEvent = null;
     for (const puff of this.flames.puffs) puff.life = 0;
@@ -565,7 +514,6 @@ export class Effects {
     this._disposed = true;
     this.tracers.dispose();
     this.railBeams.dispose();
-    this.selvedge?.dispose();
     this.longbowBeams?.dispose();
     this.flames.dispose();
     this.fireFields.dispose();

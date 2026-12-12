@@ -1,6 +1,7 @@
 import { normalizeCosmeticLoadout } from '../../shared/career.js';
 import { normalizeAttachments } from '../../shared/weapon-attachments.js';
 import { WEAPON_IDS } from '../../shared/combatmath.js';
+import { canQuarryBlock } from '../../shared/quarry-rules.js';
 import { INTERACT_KINDS } from '../../shared/interact-anim.js';
 import { medkitRemaining } from '../../shared/medkit.js';
 import { medkitRulesOf } from '../sim/medkit.js';
@@ -219,6 +220,14 @@ function playerRow(p, nowMs) {
   row.interaction = interactionCopy(p.interaction);
   row.grenades = grenadeCopy(p.grenades);
   row.charge = round(Math.max(0, Math.min(1, Number.isFinite(p.charge) ? p.charge : 0)), D3);
+  // Remote hands and late joins need the actual material even if they missed the grab.
+  if (p.quarryBlock && p.charging && row.state === 'alive' && WEAPON_IDS[row.weapon] === 'quarry'
+      && canQuarryBlock(p.quarryBlock)) {
+    row.quarryBlock = p.quarryBlock;
+    // The owner can discard held rows predating a new trigger press without
+    // comparing the local clock against the server's charge timer.
+    if (Number.isSafeInteger(p.input?.seq) && p.input.seq > 0) row.quarryInputSeq = p.input.seq;
+  }
   return row;
 }
 
@@ -231,7 +240,7 @@ function playerRow(p, nowMs) {
  */
 export const OWNER_ONLY_FIELDS = new Set([
   'medkit', 'reserve', 'reloadAck', 'reloadState', 'credits', 'grenades', 'impulse', 'teleport',
-  'concussedMs', 'exhaustion', 'breathReserve', 'breathExhausted', 'breathReleasedFor',
+  'concussedMs', 'exhaustion', 'breathReserve', 'breathExhausted', 'breathReleasedFor', 'quarryInputSeq',
 ]);
 
 function publicRowJson(row) {

@@ -51,6 +51,7 @@ import { titanfallProjectileViews } from './projectile-views.js';
 import { embarkPath, EMBARK_PATH } from './titan-embark-path.js';
 import { shotFeel, applyShotFeel } from './titan-weapon-feel.js';
 import { TITAN_SAMPLE_MANIFEST } from '../audio/titan-bank.js';
+import { footstepSurfaceAt } from '../audio/footsteps.js';
 import { VEHICLE_WEAPONS } from '../../../shared/vehicle-defs.js';
 
 const finite = value => (Number.isFinite(value) ? value : 0);
@@ -190,7 +191,17 @@ export function onEvent(event) {
     case 'titan_eject': eject(event); return;
     case 'rodeo_rip': case 'rodeo_insert': batteryBurst(event); return;
     // Ability events (WP3 §3.8): deployables, ground lines, melee and execution, blinks.
-    case 'titan_ability': abilityEvents.onAbility(event); return;
+    case 'titan_ability': {
+      abilityEvents.onAbility(event);
+      abilitySound(event);
+      return;
+    }
+    case 'projectileLaunch': {
+      if (event.type !== 'cluster' && event.type !== 'flightRocket') return;
+      const item = world.view?.item?.(event.vehicleId);
+      world.audio?.titanCue?.(event.type, event.o, { self: isSelf(item?.row) });
+      return;
+    }
     case 'core_start': {
       const item = world.view?.item?.(event.vehicleId);
       if (item) world.audio?.titanCue?.('core', item.root.position.toArray(), { self: isSelf(item.row) });
@@ -212,8 +223,8 @@ export function onEvent(event) {
       const self = item ? isSelf(item.row) : false;
       // The railgun event carries the charge it left at; the row (already reset) is only the fallback.
       const charge = Number.isFinite(event.charge) ? event.charge : mount ? finite(mount[5]) / 100 : 0;
-      const split = event.vehicleWeapon === 'splitter' && Array.isArray(event.paths) && event.paths.length > 1;
-      world.audio?.titanShot?.(event.vehicleWeapon, origin, { self, charge, split, ability: !!event.ability, vehicleId: event.vehicleId });
+      const split = !event.ability && event.vehicleWeapon === 'splitter' && Array.isArray(event.paths) && event.paths.length > 1;
+      world.audio?.titanShot?.(event.vehicleWeapon, origin, { self, charge, split, ability: event.ability || false, vehicleId: event.vehicleId });
       if (event.ability || meta.kind === 'melee') return;
       primaryFeel(event, item, self, origin, { charge, split });
       return;
@@ -239,6 +250,31 @@ export function onEvent(event) {
       return;
     }
     default:
+  }
+}
+
+const ABILITY_CUES = new Set(['vortex', 'thermal', 'gunShield', 'block', 'modeSwitch', 'firewall', 'arcWave',
+  'smoke', 'tripwire', 'tether', 'incendiaryTrap', 'hover']);
+
+// Ray and missile abilities already publish shoot/projectileLaunch events. A triggered trap,
+// blink or confirmed melee contact belongs at its destination, away from the casting hull.
+function abilitySound(event) {
+  const { ability, target, mines } = event;
+  if (ability === 'melee' || ability === 'tetherTrigger') {
+    const item = target != null && world.view?.item?.(target);
+    if (!item) return;
+    const M = abilityEvents.TITAN_EVENT_FX.melee;
+    const delay = ability === 'melee' ? (event.executed ? M.executionStrike : M.strike) : 0;
+    world.audio?.titanCue?.(ability === 'melee' ? 'meleeHit' : ability, item.root.position.toArray(), { self: isSelf(item.row), delay });
+  } else if (ability === 'tripwireTrigger') {
+    // Three mines spring together. Use a single blast at the centre.
+    if (Array.isArray(mines) && mines.length) world.audio?.titanCue?.(ability, mines[Math.floor(mines.length / 2)]);
+  } else if (ability === 'trapIgnite' || ability === 'phaseDash') {
+    const self = ability === 'phaseDash' && isSelf(world.view?.item?.(event.vehicleId)?.row);
+    world.audio?.titanCue?.(ability, [event.x, event.y, event.z], { self });
+  } else if (ABILITY_CUES.has(ability)) {
+    const item = world.view?.item?.(event.vehicleId);
+    if (item) world.audio?.titanCue?.(ability, item.root.position.toArray(), { self: isSelf(item.row) });
   }
 }
 
@@ -275,7 +311,10 @@ function primaryFeel(event, item, self, origin, { charge, split }) {
   for (const path of Array.isArray(event.paths) ? event.paths : []) {
     const segment = Array.isArray(path) ? path[0] : null, end = segment?.end;
     if (!Array.isArray(end) || end.length !== 3 || !end.every(Number.isFinite)) continue;
-    const length = Math.hypot(end[0] - origin[0], end[1] - origin[1], end[2] - origin[2]);
+    // Measure against the authoritative trace. The animated arm can be metres
+    // ahead of the actual muzzle, which made a miss sound like a distant hit.
+    const start = segment.o ?? event.o ?? origin;
+    const length = Math.hypot(end[0] - start[0], end[1] - start[1], end[2] - start[2]);
     if (segment.hit || length < range - 0.5) world.audio?.titanImpact?.(event.vehicleWeapon, end);
   }
 }
@@ -441,12 +480,18 @@ function presentEvents(item, row, events, self) {
       const strength = finite(event.strength) || 1, at = [event.x, event.y, event.z];
       fx?.emit?.('dust', [event.x, event.y + 0.1, event.z], { count: Math.round(3 + strength * (event.type === 'land' ? 10 : 4)),
         dir: [0, 1, 0], speed: 0.8 + strength * 0.8, scale: 1.1 + strength * 0.5, ground: event.y });
+      const chassis = item.model.chassis, surface = footstepSurfaceAt(world.getBlock, event);
       if (event.type === 'land') {
         shake(at, P.stepShakeNear * 3 * strength, self, P.stepShakeSelf * 4 * strength, P.stepRange);
-        audio?.titanLanding?.(at, strength, { self });
+        // A drop has a dedicated, distance-delayed impact. The rig also reports
+        // a generic landing on that frame, sometimes before the landed row.
+        const phase = decodeTitanRow(row)?.phase;
+        if (phase !== TITAN_PHASE.landed && phase !== TITAN_PHASE.dropping && item.titanFx?.phase !== TITAN_PHASE.dropping) {
+          audio?.titanLanding?.(at, strength, { self, chassis, surface });
+        }
       } else {
         shake(at, P.stepShakeNear * strength, self, P.stepShakeSelf * strength, P.stepRange);
-        audio?.titanFootfall?.(at, strength, { self, chassis: item.model.chassis, skid: event.type === 'skid' });
+        audio?.titanFootfall?.(at, strength, { self, chassis, surface, skid: event.type === 'skid' });
       }
     } else if (event.type === 'dash') {
       // Thruster jets: short cyan-white cones (0.4 m wide, ~2.5 m long, 0.15 s) out of the back and

@@ -1,5 +1,6 @@
 import { WEAPONS, WEAPON_IDS } from '../../shared/combatmath.js';
 import { BasePolicy } from './base-policy.js';
+import { cancelCharge } from '../sim/charge.js';
 
 export function shuffledGunGameOrder(order, random = Math.random) {
   const weapons = order.filter((id) => id !== 'knife');
@@ -194,6 +195,8 @@ export class GunGamePolicy extends BasePolicy {
     const slot = this._weaponSlot(state.level);
     const id = WEAPON_IDS[slot];
     if (slot < 0 || !WEAPONS[id]) return false;
+    // A previous projectile can score while the next charge is already held.
+    cancelCharge(entity);
     if (!Array.isArray(entity.mag)) entity.mag = WEAPON_IDS.map(() => 0);
     if (!Array.isArray(entity.reserve)) entity.reserve = WEAPON_IDS.map(() => 0);
     for (let i = 0; i < WEAPON_IDS.length; i++) {

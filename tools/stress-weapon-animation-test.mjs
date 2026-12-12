@@ -74,7 +74,7 @@ try {
   assert.ok(injury.sample(0.67).push > b.push, 'pain guards the hold even without panic');
 
   const ids = ['rifle', 'smg', 'lmg', 'minigun', 'revolver', 'shotgun', 'sniper', 'longarc',
-    'lance', 'rocket', 'flamethrower', 'bubble', 'mgl', 'stinger', 'archer', 'kraber', 'thunderbolt', 'chargerifle'];
+    'lance', 'rocket', 'flamethrower', 'bubble', 'quarry', 'stinger', 'archer', 'kraber', 'thunderbolt', 'chargerifle'];
   for (const id of ids) {
     const a = fixture(id), c = fixture(id, stressed);
     for (let frame = 0; frame <= 180; frame++) {
@@ -127,18 +127,14 @@ try {
   }
 
   // Automatic feed/bolt travel is mechanical, not a stressed manual gesture.
-  for (const id of ['rifle', 'mgl']) {
+  for (const id of ['rifle', 'smg']) {
     const a = fixture(id), c = fixture(id, stressed);
     a.action.reset(a.model); c.action.reset(c.model);
     a.action.startJerk(id, a.model, a.model.T.boltTravel, 0.05);
     c.action.startJerk(id, c.model, c.model.T.boltTravel, 0.05);
-    const tubeHome = a.model.extra.userData.dandelion?.tube.position.clone();
     for (let i = 0; i < 25; i++) {
       a.cycleStep(0.01); c.cycleStep(0.01);
       near(c.model.bolt.position.z, a.model.bolt.position.z, `${id}: automatic bolt stays mechanical`);
-      if (c.model.extra.userData.dandelion) assert.ok(
-        c.model.extra.userData.dandelion.tube.position.distanceTo(tubeHome) < 1e-8,
-        'automatic fire leaves the DANDELION tube seated under stress');
     }
   }
 

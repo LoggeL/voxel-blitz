@@ -1,5 +1,7 @@
 import { WEAPON_IDS } from '../../../shared/combatmath.js';
-import { sfx } from '../audio/sfx.js';
+import { DEBRIS_SOUND, sfx } from '../audio/sfx.js';
+import { QUARRY_DEMO, QUARRY_MATERIALS, quarryDemoEvents } from './audio-quarry.js';
+import { quarryMaterial } from '../../../shared/quarry-rules.js';
 import { BUILTIN_SAMPLE_MANIFEST, LocalSampleBank } from '../audio/samples.js';
 import { MAX_POSITIONAL_VOICES, VoicePool } from '../audio/voices.js';
 import { MINIGUN_REPORT_SLOTS } from '../audio/minigun-motor.js';
@@ -177,7 +179,7 @@ async function renderScenario(label, events, seconds = SECONDS, missingHitSample
     const metrics = metricsFor(data);
     const capturedTrace = JSON.parse(JSON.stringify(trace));
     traces[label] = capturedTrace;
-    displayScenario(label, data, metrics, capturedTrace);
+    displayScenario(label, data, metrics, capturedTrace, rightData);
     return { data, rightData, metrics, trace: capturedTrace };
   } finally {
     await sfx.dispose();
@@ -190,21 +192,25 @@ async function renderScenario(label, events, seconds = SECONDS, missingHitSample
   }
 }
 
-function waveUrl(data) {
-  const buffer = new ArrayBuffer(44 + data.length * 2);
+function waveUrl(data, rightData) {
+  const channels = rightData ? 2 : 1;
+  const buffer = new ArrayBuffer(44 + data.length * channels * 2);
   const view = new DataView(buffer);
   const text = (at, value) => [...value].forEach((char, i) => view.setUint8(at + i, char.charCodeAt(0)));
   text(0, 'RIFF'); view.setUint32(4, buffer.byteLength - 8, true); text(8, 'WAVE');
   text(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true); view.setUint32(24, RATE, true); view.setUint32(28, RATE * 2, true);
-  view.setUint16(32, 2, true); view.setUint16(34, 16, true); text(36, 'data');
-  view.setUint32(40, data.length * 2, true);
-  for (let i = 0; i < data.length; i++) view.setInt16(44 + i * 2,
-    Math.round(Math.max(-1, Math.min(1, data[i])) * 32767), true);
+  view.setUint16(22, channels, true); view.setUint32(24, RATE, true); view.setUint32(28, RATE * channels * 2, true);
+  view.setUint16(32, channels * 2, true); view.setUint16(34, 16, true); text(36, 'data');
+  view.setUint32(40, data.length * channels * 2, true);
+  const pcm = value => Math.round(Math.max(-1, Math.min(1, value)) * 32767);
+  for (let i = 0; i < data.length; i++) {
+    view.setInt16(44 + i * channels * 2, pcm(data[i]), true);
+    if (rightData) view.setInt16(46 + i * channels * 2, pcm(rightData[i]), true);
+  }
   return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
 }
 
-function displayScenario(label, data, metrics, trace) {
+function displayScenario(label, data, metrics, trace, rightData) {
   const article = document.createElement('article');
   const title = document.createElement('h2'); title.textContent = label; article.append(title);
   const numbers = document.createElement('p');
@@ -228,7 +234,7 @@ function displayScenario(label, data, metrics, trace) {
   }
   article.append(canvas);
   const audio = document.createElement('audio'); audio.controls = true; audio.preload = 'none';
-  audio.src = waveUrl(data); audio.setAttribute('aria-label', `${label}: rendered game mix`);
+  audio.src = waveUrl(data, rightData); audio.setAttribute('aria-label', `${label}: rendered game mix`);
   article.append(audio); content.append(article);
 }
 
@@ -248,6 +254,15 @@ function flameEvents(until = 0.6, explicitStop = true) {
 }
 
 async function main() {
+  // Load the native HRTF tables before suspending for the first spatial
+  // contact. Chromium can stall if its first panner is created mid-render.
+  const warm = new OfflineAudioContext(2, 128, RATE);
+  const panner = warm.createPanner();
+  panner.panningModel = 'HRTF';
+  const tone = warm.createOscillator();
+  tone.connect(panner).connect(warm.destination);
+  tone.start();
+  await warm.startRendering();
   const weaponResults = {};
   for (const weapon of WEAPON_IDS) {
     const result = await renderScenario(weapon === 'knife' ? 'Pickaxe swing (knife slot)' : weapon,
@@ -272,26 +287,26 @@ async function main() {
     const result = await renderScenario(name, events); cues[name] = result.metrics;
     audible(result, name, onset); return result;
   };
-  const seamName = 'SELVEDGE surface pin, seam departure and arrival';
-  const seam = await cue(seamName, [
-    [0, () => sfx.stitch('pin', [-1, 0, -4])],
-    [0.5, () => sfx.stitch('sew', [-1, 0, -4])],
-    [0.9, () => sfx.stitch('hem', [4, 0, -4])],
-  ]);
-  check(seam.trace.acquisitions.length === 3 && seam.trace.acquisitions.every(entry => entry.positional),
-    'Selvedge plays each surface contact exactly once in the world');
-  check([[0, 0.23], [0.5, 0.79], [0.9, 1.13]].every(([start, end]) =>
-    regionRms(seam.data, start, end) > 0.001),
-    'Selvedge proof has a distinct audible cue at both pins and the travelling head arrival');
-  const reloadName = 'SELVEDGE keeper release, cassette seat and keeper close';
-  const cassette = await cue(reloadName, [
-    [0, () => sfx.reloadClick(1, 'selvedge')],
-    [0.7, () => sfx.reloadClick(2, 'selvedge')],
-    [1, () => sfx.reloadClick(3, 'selvedge')],
-  ]);
-  check([[0, 0.23], [0.7, 0.88], [1, 1.22]].every(([start, end]) =>
-    regionRms(cassette.data, start, end) > 0.001),
-    'Selvedge reload has separate audible contacts at release, seat and close');
+  const quarry = await renderScenario(QUARRY_DEMO, quarryDemoEvents(), 13.2, false, 2);
+  cues[QUARRY_DEMO] = quarry.metrics;
+  audible(quarry, QUARRY_DEMO, 65);
+  const uses = cue => quarry.trace.sources.filter(s => s.sample === BUILTIN_SAMPLE_MANIFEST[`weapons.quarry.${cue}`]);
+  check(uses('fire').length === 1 && uses('fire.2').length === 5 && uses('grab').length === 5,
+    'QUARRY has one pressure ring, then five lifts and five loaded releases');
+  check(Object.values(QUARRY_MATERIALS).every(block => uses(`fracture.${quarryMaterial(block)}`).length === 2),
+    'Each material is heard both leaving the wall and hitting the target');
+  check(quarry.trace.acquisitions.filter(entry => entry.positional).length === 11,
+    'Each lift and each impact occupies exactly one world voice');
+  check([1, 2, 3].every(step => uses(`reload.${step}`).length === 1),
+    'Cartridge release, seat and lock play once each');
+  check(regionRms(quarry.data, 1.61, 1.78) > regionRms(quarry.data, 2.15, 2.29) * 1.6,
+    'Turbine drops to a quieter idle as the first block seats');
+  check(regionRms(quarry.data, 1.83, 2.03) > regionRms(quarry.rightData, 1.83, 2.03)
+    && regionRms(quarry.data, 2.51, 2.72) < regionRms(quarry.rightData, 2.51, 2.72),
+    'The lift at the left wall and the impact on the right retain their directions');
+  check(regionRms(quarry.data, 12.9, 13.18) < .00001, 'The six-cell cycle ends in silence');
+  const staleRotor = await cue('QUARRY dropped refresh', [[0, () => sfx.weaponCharge(1, true, 'quarry')]], 55);
+  check(regionRms(staleRotor.data, .23, .6) < .00001, 'An unattended QUARRY rotor expires on the audio clock');
   const moans = [];
   const sprintInterval = Math.PI / gaitPhaseRate(SPRINT_SPEED);
   for (const surface of FOOTSTEP_SURFACES) {
@@ -402,7 +417,7 @@ async function main() {
     && mining.trace.sources.length === 16,
   'Four seconds of mining plays eight swings and eight stone dig takes, never the same take twice in a row');
   check(contacts.every((source, i) => (i === 5 ? source.rate >= 0.96 && source.rate <= 1.04
-    : source.rate >= 0.76 && source.rate <= 0.82) && recordedTailComplete(source, RATE)),
+    : source.rate >= 0.82 && source.rate <= 0.88) && recordedTailComplete(source, RATE)),
   'Mining hits sit pitched down, the break near recorded pitch, and every recorded tail finishes');
   check(regionRms(mining.data, 4.1, 4.55) < 0.00001,
     'Mining reaches silence after the last contact without a hanging tail');
@@ -478,12 +493,25 @@ async function main() {
     sfx.explosion([0, 0, -4], 'frag');
     for (let i = 0; i < 32; i++) sfx.impact('stone', 0.1, { pos: [i % 3 - 1, 0, -4] });
   }]]);
-  // The close blast also has a listener-relative ringing voice. Only world
-  // voices count toward the positional cap exercised by this scenario.
-  check(debris.trace.acquisitions.filter((entry) => entry.positional).length === 33
-    && debris.trace.cleanups.filter((entry) => entry.early && entry.at === 0).length === Math.max(0, 33 - MAX_POSITIONAL_VOICES)
-    && debris.trace.acquisitions.every((entry) => entry.activePositional <= MAX_POSITIONAL_VOICES),
-  `Debris scenario exercises 33 positional acquisitions within the ${MAX_POSITIONAL_VOICES}-voice cap`);
+  // The blast owns one world source. The listener-relative ring is separate.
+  const positions = debris.trace.acquisitions.filter(entry => entry.positional);
+  check(positions.length === 1 + DEBRIS_SOUND.budget && positions.every(entry => entry.admitted)
+    && !debris.trace.cleanups.some(entry => entry.early && entry.at === 0),
+  `Only ${DEBRIS_SOUND.budget} fractures compete with the blast, without stealing its voice`);
+  // Also exercise hard eviction, independently of the pre-mix debris budget.
+  const pressure = await cue('Positional pool under pressure', [[0, () => {
+    const { pool, samples } = sfx.objectiveAudio();
+    for (let i = 0; i < MAX_POSITIONAL_VOICES + 9; i++) {
+      const out = pool.acquire({ pos: [i % 5 - 2, 0, -4], priority: i === 0 ? 3 : 1 }, .55);
+      samples.play('weapons.handling.latch', out, { gain: .09, rate: .94 + .005 * i });
+    }
+  }]]);
+  const stolen = pressure.trace.cleanups.filter(entry => entry.early && entry.at === 0);
+  check(pressure.trace.acquisitions.length === MAX_POSITIONAL_VOICES + 9
+    && pressure.trace.acquisitions.every(entry => entry.activePositional <= MAX_POSITIONAL_VOICES)
+    && pressure.trace.acquisitions.at(-1).activePositional === MAX_POSITIONAL_VOICES
+    && stolen.length === 9 && stolen.every(entry => entry.priority === 1),
+  `The ${MAX_POSITIONAL_VOICES}-voice cap evicts only lower priority sounds`);
   const difference = debris.data.map((value, index) => value - blasts.frag.data[index]);
   const differenceRms = regionRms(difference, 0, 0.25);
   check(differenceRms > 0.0001,

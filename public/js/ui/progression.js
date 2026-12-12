@@ -6,6 +6,8 @@ import { mountMusicControl } from './music-control.js';
 import { careerRequest, careerSaveAttachments, announceCareer } from './career-store.js';
 import { TAB_HOLDS, equippable, format, slotOf, weaponName } from './armory/armory-model.js';
 import { Inspector, art, bar, button, node, setBar, unlockSummary } from './armory/inspector.js';
+import { CareerPanel } from './armory/career-panel.js';
+import { remainingText } from './armory/career-path.js';
 import { LoadoutPanel } from './armory/loadout-panel.js';
 import { ProgressPanel } from './armory/progress-panel.js';
 import { MasteryPanel } from './armory/mastery-panel.js';
@@ -14,7 +16,7 @@ import { rovingKeys, rovingSync } from './armory/focus-nav.js';
 
 export { unlockSummary };
 
-const TABS = [['loadout', 'LOADOUT'], ['weapons', 'WEAPONS'], ['progress', 'PROGRESS'], ['mastery', 'MASTERY']];
+const TABS = [['career', 'CAREER'], ['loadout', 'LOADOUT'], ['weapons', 'WEAPONS'], ['progress', 'UNLOCKS'], ['mastery', 'MASTERY']];
 const TAB_IDS = TABS.map(([id]) => id);
 
 export function progressionActionState(profile, item, busy = false) {
@@ -48,7 +50,7 @@ export class ProgressionTree {
     this.accounts = accounts;
     this.profile = null;
     this.busy = false;
-    this.tab = 'loadout';
+    this.tab = 'career';
     this.loadWeaponBench = loadWeaponBench;
     this.dialog = node('dialog', document.body, '', 'vb-career vb-armory');
     this.dialog.id = 'career-shop';
@@ -56,7 +58,12 @@ export class ProgressionTree {
     this.dialog.dataset.tab = this.tab;
     this.buildHeader();
     this.buildStrip();
-    const body = node('div', this.dialog, '', 'vb-armory-body');
+    this.waiting = node('div', this.dialog, '', 'vb-armory-waiting');
+    this.waitingMessage = node('p', this.waiting);
+    this.waitingMessage.setAttribute('role', 'status');
+    this.retry = button(this.waiting, 'TRY AGAIN', 'vb-btn', () => this.refresh());
+    const body = this.body = node('div', this.dialog, '', 'vb-armory-body');
+    this.syncLoadingState();
     this.panels = Object.fromEntries(TABS.map(([id]) => {
       const panel = node('section', body, '', `vb-armory-panel vb-armory-panel-${id}`);
       panel.id = `armory-panel-${id}`;
@@ -69,6 +76,7 @@ export class ProgressionTree {
     aside.id = 'armory-inspector';
     aside.setAttribute('aria-label', 'Inspector');
     this.inspector = new Inspector(aside, { host: this, ...(loadViewer ? { loadViewer } : {}) });
+    this.career = new CareerPanel(this.panels.career, this);
     this.loadout = new LoadoutPanel(this.panels.loadout, this);
     this.progress = new ProgressPanel(this.panels.progress, this);
     this.mastery = new MasteryPanel(this.panels.mastery, this);
@@ -93,7 +101,8 @@ export class ProgressionTree {
 
   buildHeader() {
     const header = node('header', this.dialog, '', 'vb-armory-header');
-    node('span', header, 'VOXEL BLITZ', 'vb-armory-brand');
+    const brand = node('span', header, 'VOXEL ', 'vb-armory-brand');
+    node('span', brand, 'BLITZ');
     node('h2', header, 'ARMORY').id = 'career-title';
     this.tablist = node('div', header, '', 'vb-armory-tabs');
     this.tablist.setAttribute('role', 'tablist');
@@ -161,12 +170,30 @@ export class ProgressionTree {
     this.playerName.textContent = user?.username || 'GUEST PLAYER';
     this.accountDescription.textContent = user
       ? `Saved to ${user.username}. Log in on another device to continue this career.`
-      : 'Guest career stays in this browser. Log in to keep it.';
+      : 'Guest career stays in this browser. Register to keep it.';
     this.accountButton.textContent = user ? 'MANAGE ACCOUNT' : 'SAVE YOUR CAREER';
     this.accountButton.hidden = !this.accounts;
   }
 
   // ---------- store ----------
+  syncLoadingState(error = null) {
+    // Hide every old panel, including controls that still carry the previous
+    // account's item IDs, until the server has returned the new career.
+    const waiting = !this.profile;
+    if (this.retry === document.activeElement || (waiting && this.body.contains(document.activeElement))) {
+      this.tabs[this.tab].focus();
+    }
+    this.body.hidden = this.strip.hidden = waiting;
+    this.waiting.hidden = !waiting;
+    this.waitingMessage.textContent = waiting ? error?.message || 'Loading career...' : '';
+    this.retry.hidden = !waiting || !error;
+  }
+
+  loadFailed(error) {
+    if (this.profile) this.inspector.setStatus(error.message, 'error', null);
+    else this.syncLoadingState(error);
+  }
+
   request(item = null, equipOnly = false, reset = {}) { return careerRequest(this, item, equipOnly, reset); }
   saveAttachments(weapon, attachments) {
     // A previous identity's pending bench choice never reaches the next one.
@@ -175,8 +202,9 @@ export class ProgressionTree {
   }
 
   async refresh() {
+    if (!this.profile) this.syncLoadingState();
     try { await this.accounts?.refresh(); return await this.request(); }
-    catch (error) { this.inspector.setStatus(error.message, 'error', null); return null; }
+    catch (error) { this.loadFailed(error); return null; }
   }
 
   async start() {
@@ -185,7 +213,7 @@ export class ProgressionTree {
     const menu = document.getElementById('menu');
     if (menu) this.observer.observe(menu, { childList: true, subtree: true });
     // Establish the HttpOnly career cookie before the gameplay socket connects.
-    try { await this.request(); } catch (error) { this.inspector.setStatus(error.message, 'error', null); }
+    try { await this.request(); } catch (error) { this.loadFailed(error); }
     this.mountButton();
     this.timer = setInterval(() => {
       if (!document.hidden && !this.dialog.open && !this.accounts?.dialog?.open) {
@@ -198,18 +226,34 @@ export class ProgressionTree {
   ensureSeen() {
     const id = this.accounts?.user?.id || null;
     if (!this.seen || this.seenUser !== id) { this.seen = new SeenStore(id); this.seenUser = id; }
-    if (this.profile) this.seen.sync(this.profile);
+    if (this.profile) {
+      this.seen.sync(this.profile);
+      if (this.profile.owned.includes(this.trackedId) && !this.isNew(this.trackedId)) this.seen.track(null);
+    }
     return this.seen;
   }
 
   isNew(id) { return !!this.seen?.isNew(id) && !!treeNode(id) && !!this.profile?.owned?.includes(id); }
   newIds() { return this.profile ? (this.seen?.newIds(this.profile) || []).filter(id => treeNode(id)) : []; }
 
+  get trackedId() { return this.seen?.tracked || null; }
+
+  trackReward(id) {
+    const item = treeNode(id);
+    if (!this.profile || !item || item.retired || this.profile.owned.includes(id)) return;
+    this.ensureSeen().track(this.trackedId === id ? null : id);
+    this.inspector.syncTrack();
+    this.career.syncTarget();
+    this.renderMenuPreview();
+    this.inspector.setStatus(this.trackedId ? 'Tracking in the main menu on this device.' : 'Removed from the main menu.');
+  }
+
   /** Shown in the inspector: clear its NEW marks in place, without re-rendering lists.
    * An element may stand for several rewards (`newIds`, a mastery card); its NEW state
    * clears once none of them is new. `onSeen` swaps its NEW chip for the owned one. */
   markSeen(id) {
     if (!this.seen?.markSeen(id)) return;
+    if (id === this.trackedId) this.seen.track(null);
     for (const element of this.dialog.querySelectorAll('[data-new]')) {
       const ids = element.newIds || [element.dataset.new];
       if (!ids.includes(id) || ids.some(other => this.isNew(other))) continue;
@@ -221,11 +265,14 @@ export class ProgressionTree {
 
   markAllSeen() {
     if (!this.profile || !this.seen?.markAllSeen(this.profile)) return;
+    if (this.profile.owned.includes(this.trackedId)) this.seen.track(null);
     this.renderMenuPreview();
     if (this.dialog.open) { this.stale = new Set(TAB_IDS); this.renderDialog(); }
   }
 
   syncNew() {
+    this.career.syncNew();
+    this.progress.syncNew();
     const fresh = this.newIds().map(treeNode);
     for (const [id, tab] of Object.entries(this.tabs)) {
       const has = fresh.some(item => TAB_HOLDS[id](item));
@@ -252,30 +299,28 @@ export class ProgressionTree {
       this.dialog.showModal();
     }
     if (weapon) this.weaponSelection = weapon;
-    this.setTab(tab || (wasOpen ? this.tab : 'loadout'), { weapon, part, item, focus: !wasOpen });
+    this.setTab(tab || (wasOpen ? this.tab : 'career'), { weapon, part, item, focus: !wasOpen });
     if (wasOpen) return this.profile;
-    this.inspector.setStatus('Loading career...', 'info', null);
-    try {
-      await this.accounts?.refresh();
-      const profile = await this.request();
-      if (profile) this.inspector.setStatus('');
-      return profile;
-    } catch (error) { this.inspector.setStatus(error.message, 'error', null); return null; }
+    this.inspector.setStatus('');
+    return this.refresh();
   }
 
   setTab(tab, { weapon = null, part = null, item = null, focus = false } = {}) {
-    if (!TAB_IDS.includes(tab)) tab = 'loadout';
+    if (!TAB_IDS.includes(tab)) tab = 'career';
     const previous = this.tab;
     // A control inside the panel being hidden (a weapon row, TUNE IN WEAPONS, a goal card)
     // would strand focus on <body>: the new tab takes it until the panel offers a better target.
-    const stranded = previous !== tab && !!this.panels?.[previous]?.contains(document.activeElement);
+    const stranded = previous !== tab && this.body.contains(document.activeElement);
     this.tab = tab;
     this.dialog.dataset.tab = tab;
+    this.career.place(tab === 'career');
     this.syncTabs();
     if (focus || stranded) this.tabs[tab].focus();
     if (tab !== 'weapons') this.inspector.action.hidden = false;
     // A new tab starts with its list in view: the mobile sheet and the last tab's status go.
     if (previous !== tab) {
+      clearTimeout(this.inspector.timer);
+      this.inspector.audition.stop();
       this.inspector.setSheet(false);
       if (this.inspector.status.dataset.tone !== 'error') this.inspector.setStatus('');
     }
@@ -286,15 +331,28 @@ export class ProgressionTree {
       if (this.profile) this.showBench(this.benchRequest);
       return;
     }
-    if (!this.profile) return;
-    if (this.stale.has(tab)) this.renderPanel(tab);
+    if (!this.profile) { this.pendingItem = item; return; }
+    const stale = this.stale.has(tab);
+    if (stale) this.renderPanel(tab);
+    if (tab === 'career') {
+      if (item) this.career.goTo(item, true);
+      else if (!stale) this.career.select(this.career.selected);
+      return;
+    }
+    if (tab === 'loadout' && item && this.loadout.reveal?.(item)) return;
     if (item) { this.inspector.inspect(item, { pin: true }); return; }
-    if (tab === 'loadout') this.inspector.inspect(this.loadout.equippedTarget(), { pin: true });
-    else if (previous !== tab || !this.inspector.pinned) this.inspector.inspect(this.defaultTarget(tab), { pin: true });
+    if (tab === 'loadout') this.inspector.inspect(this.loadout.equippedTarget(), { pin: true, acknowledge: false });
+    else if (previous !== tab || !this.inspector.pinned) this.inspector.inspect(this.defaultTarget(tab), { pin: true, acknowledge: false });
   }
 
   defaultTarget(tab) {
-    if (tab === 'progress') return this.progress.selected || nextGoals(this.profile)[0]?.id || this.loadout.equippedTarget('characterSkin');
+    if (tab === 'progress') {
+      const { selected, tree } = this.progress;
+      const next = nextGoals(this.profile).find(goal => goal.type === 'level')?.id;
+      return (selected && this.progress.row(selected) && selected) || (next && this.progress.row(next) && next)
+        || tree.querySelector('[data-state=next]')?.dataset.treeNode || tree.querySelector('[data-tree-node]')?.dataset.treeNode
+        || this.loadout.equippedTarget('characterSkin');
+    }
     if (tab === 'mastery') {
       const fresh = this.newIds().find(id => TAB_HOLDS.mastery(treeNode(id)));
       return fresh || nextGoals(this.profile).find(goal => goal.type === 'mastery')?.id || this.inspector.pinned;
@@ -318,7 +376,7 @@ export class ProgressionTree {
       const bench = await this.ensureBench();
       if (!bench || this.tab !== 'weapons') return;
       // FIT ON <WEAPON> lands on the inspected attachment itself.
-      const id = part ? treeNode(item)?.part || null : null;
+      const id = part === 'skin' ? treeNode(item)?.id : part ? treeNode(item)?.part : null;
       bench.select(weapon || 'rifle', part ? { part, ...(id ? { id } : {}) } : {});
       // Focus parked on the tab by setTab moves on to the chosen weapon in the rail.
       if (land && !part && document.activeElement === this.tabs.weapons) bench.railButtons?.get(bench.weapon)?.focus();
@@ -379,6 +437,7 @@ export class ProgressionTree {
       const reset = standard ? { slot: target.slot, ...(target.weapon ? { weapon: target.weapon } : {}) } : null;
       const accepted = standard ? await this.request('standard', true, reset) : await this.request(item.id, true);
       if (accepted) {
+        if (item) this.markSeen(item.id);
         this.inspector.setStatus(standard ? `${label} set to standard` : `${label} equipped`, 'info', about);
       }
       return accepted;
@@ -396,6 +455,7 @@ export class ProgressionTree {
   render() {
     const profile = this.profile;
     if (!profile) return;
+    this.syncLoadingState();
     this.ensureSeen();
     // D16: in a match the crosshair follows the self snapshot row (main.js); the poll only re-tints.
     const inMatch = document.getElementById('hud')?.classList.contains('hidden') === false;
@@ -417,14 +477,17 @@ export class ProgressionTree {
     this.renderPanel(this.tab);
     if (this.bench) this.bench.setProfile(this.profile);
     else if (this.tab === 'weapons' && !this.benchLoading) this.showBench(this.benchRequest || { weapon: this.benchWeapon });
-    if (!this.inspector.current && this.tab !== 'weapons') this.setTab(this.tab);
-    else this.inspector.refresh();
+    if (this.pendingItem || (!this.inspector.current && this.tab !== 'weapons')) {
+      const item = this.pendingItem;
+      this.pendingItem = null;
+      this.setTab(this.tab, { item });
+    } else if (this.tab !== 'career') this.inspector.refresh();
     this.syncNew();
   }
 
   renderPanel(tab) {
     this.stale.delete(tab);
-    ({ loadout: this.loadout, progress: this.progress, mastery: this.mastery })[tab]?.render();
+    ({ career: this.career, loadout: this.loadout, progress: this.progress, mastery: this.mastery })[tab]?.render();
   }
 
   titleOf(profile = this.profile) { return treeNode(profile?.equipped?.title) || treeNode('rookie'); }
@@ -480,7 +543,7 @@ export class ProgressionTree {
       open.id = 'career-open';
       node('span', open, 'ARMORY', 'vb-nav-label');
       open.setAttribute('aria-haspopup', 'dialog');
-      open.addEventListener('click', () => this.open({ tab: 'loadout' }, open));
+      open.addEventListener('click', () => this.open({ tab: 'career' }, open));
       this.renderNav();
     }
     const showcase = document.querySelector('#menu .vb-menu-showcase');
@@ -488,10 +551,7 @@ export class ProgressionTree {
       this.menuPreview = button(showcase, '', 'vb-career-menu-preview');
       this.menuPreview.id = 'career-menu-preview';
       this.menuPreview.setAttribute('aria-haspopup', 'dialog');
-      this.menuPreview.addEventListener('click', () => {
-        const first = treeNode(this.newIds()[0]);
-        this.open({ tab: first?.branch === 'mastery' ? 'mastery' : 'progress' }, this.menuPreview);
-      });
+      this.menuPreview.addEventListener('click', () => this.open({ tab: 'career' }, this.menuPreview));
       this.renderMenuPreview();
     }
   }
@@ -500,23 +560,32 @@ export class ProgressionTree {
     if (!this.menuPreview?.isConnected) return;
     this.menuPreview.replaceChildren();
     const profile = this.profile;
-    if (!profile) { node('span', this.menuPreview, 'Loading your career...', 'vb-career-menu-meta'); return; }
-    const title = this.titleOf(profile);
-    art(this.menuPreview, title, 'thumb', 'vb-career-menu-art');
+    if (!profile) {
+      delete this.menuPreview.dataset.highlight;
+      this.menuPreview.title = '';
+      node('span', this.menuPreview, 'Loading your career...', 'vb-career-menu-meta');
+      return;
+    }
+    const freshIds = this.newIds();
+    const item = treeNode(this.trackedId || freshIds[0] || nextGoals(profile)[0]?.id);
+    const fresh = !!item && this.isNew(item.id);
+    this.menuPreview.dataset.highlight = fresh ? 'new' : this.trackedId ? 'tracked' : 'next';
+    const preview = art(this.menuPreview, item || this.titleOf(profile), 'thumb', 'vb-career-menu-art');
+    preview.dataset.item = item?.id || this.titleOf(profile).id;
     const copy = node('span', this.menuPreview, '', 'vb-career-menu-copy');
     node('span', copy, this.accounts?.user ? 'YOUR CAREER' : 'YOUR GUEST CAREER', 'vb-career-kicker');
     const { level, stars } = this.levelText(profile);
     node('strong', copy, stars ? `${level} ${stars}` : level, 'vb-career-menu-level');
     const span = profile.nextLevel - profile.levelStart, into = profile.xp - profile.levelStart;
     bar(copy, into, span, `${format(into)} of ${format(span)} XP to level ${profile.level + 1}`, 'vb-armory-bar vb-career-menu-bar');
-    const goal = nextGoals(profile)[0], item = treeNode(goal?.id);
-    node('span', copy, goal ? `NEXT: ${item.name} · ${goal.type === 'level' ? `LV ${item.level} · ${format(goal.remaining)} XP`
-      : `${format(goal.current)} / ${format(goal.target)}${goal.unit === 'weapons' ? ' WEAPONS' : ''}`}`
+    const label = fresh ? 'NEW' : this.trackedId ? 'TRACKING' : 'NEXT';
+    const detail = node('span', copy, item ? `${label}: ${item.name} · ${remainingText(profile, item)}`
       : `ALL ${CAREER_CATALOG.length} UNLOCKS COMPLETE`, 'vb-career-menu-meta');
-    const baseline = this.seen?.baseline, fresh = this.newIds().length;
+    this.menuPreview.title = detail.textContent;
+    const baseline = this.seen?.baseline, count = freshIds.length;
     const gained = Number.isFinite(baseline) ? Math.max(0, profile.xp - baseline) : 0;
-    if (Number.isFinite(baseline) && (gained || fresh)) {
-      const parts = [...(gained ? [`+${format(gained)} XP`] : []), ...(fresh ? [`${fresh} NEW UNLOCK${fresh === 1 ? '' : 'S'}`] : [])];
+    if (Number.isFinite(baseline) && (gained || count)) {
+      const parts = [...(gained ? [`+${format(gained)} XP`] : []), ...(count ? [`${count} NEW UNLOCK${count === 1 ? '' : 'S'}`] : [])];
       node('span', copy, `${parts.join(' · ')} SINCE YOUR LAST VISIT`, 'vb-career-menu-since');
     }
     node('span', this.menuPreview, 'ARMORY ›', 'vb-career-menu-link');
@@ -529,9 +598,12 @@ export class ProgressionTree {
 
   onClose() {
     // Runs once per opening, whichever of close() and the 'close' event comes first.
-    if (this.closeSettled) return;
+    if (this.closeSettled || this.dialog.open) return;
     this.closeSettled = true;
     this.inspector.disposeViewer();
+    this.pendingItem = null;
+    this.career.reset();
+    this.stale.add('career');
     if (this.profile) this.seen?.setBaseline(this.profile.xp);
     this.renderMenuPreview();
     this.loadout.root.dataset.view = 'slots';
@@ -547,7 +619,10 @@ export class ProgressionTree {
   resetIdentity() {
     this.requestVersion = (this.requestVersion || 0) + 1;
     this.profile = null;
+    this.syncLoadingState();
     this.seen = null;
+    this.pendingItem = null;
+    this.career.reset();
     this.inspector.disposeViewer();
     this.inspector.pinned = this.inspector.current = null;
     this.inspector.setStatus('');
@@ -570,13 +645,14 @@ export class ProgressionTree {
     this.syncAccount();
     this.renderMenuPreview();
     this.renderNav();
-    this.request().catch(error => this.inspector.setStatus(error.message, 'error', null));
+    this.request().catch(error => this.loadFailed(error));
   }
 
   dispose() {
     this.disposed = true;
     this.requestVersion = (this.requestVersion || 0) + 1;
     this.inspector.dispose();
+    this.career.dispose();
     this.bench?.dispose();
     clearInterval(this.timer);
     this.observer?.disconnect();

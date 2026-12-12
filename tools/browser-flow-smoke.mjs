@@ -1,6 +1,7 @@
 import path from 'node:path';
 import jsQR from 'jsqr';
 import { WEAPON_IDS } from '../shared/combatmath.js';
+import { TOUCH_ACTIONS } from '../public/js/engine/touch-controls.js';
 import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -17,6 +18,12 @@ function requireCondition(condition, message) {
 }
 
 async function clickElement(page, id) {
+  // On both initial load and invite navigation the directory can finish
+  // before the assets. A disabled JOIN button cannot submit the form.
+  if (id === 'join-lobby-btn') {
+    await page.waitFor(`document.getElementById('join-lobby-btn')?.disabled === false`,
+      { label: 'game assets ready for joining a room' });
+  }
   const point = await page.evaluate(`(() => {
     const element = document.getElementById(${JSON.stringify(id)});
     element?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
@@ -124,7 +131,10 @@ async function main() {
     const port = await server.port;
     await waitForHttp(port);
     const url = `http://127.0.0.1:${port}/?debug=1&headless=1&touch=1`;
-    browser = await launchCdpSession(url);
+    // Keep the live input checks on the same renderer as the wheel and tank
+    // suites. SwiftShader on macOS can take a full second to draw one frame.
+    browser = await launchCdpSession(url, process.platform === 'darwin'
+      ? { softwareRendering: false, extraArgs: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] } : {});
     const page = browser.page;
     await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
       window.__testSockets = [];
@@ -415,10 +425,11 @@ async function main() {
       ready: stats.throwable.ready,
       counts: stats.throwable.counts,
     }; })()`);
-    const expectedTouchActions = ['ads', 'build', 'buy', 'fire', 'grenade', 'interact', 'jump', 'medkit', 'pause', 'pouch', 'reload', 'weapon'];
-    const arenaTouchActions = ['ads', 'fire', 'grenade', 'jump', 'medkit', 'pause', 'pouch', 'reload', 'weapon'];
+    const expectedTouchActions = ['pause', ...TOUCH_ACTIONS].sort();
+    const coreTouchActions = ['ads', 'crouch', 'fire', 'grenade', 'jump', 'melee', 'pause', 'pouch', 'weapon'];
+    const arenaTouchActions = [...coreTouchActions, 'medkit', 'reload'];
     requireCondition(touchControls.active && touchControls.actions.join(',') === expectedTouchActions.join(',') &&
-      touchControls.visible.length >= 5 && touchControls.visible.length <= 9 &&
+      coreTouchActions.every(action => touchControls.visible.includes(action)) &&
       touchControls.visible.every(action => arenaTouchActions.includes(action)) && touchControls.fire && touchControls.weapon &&
       touchControls.move && touchControls.look && touchControls.coarseClass,
     'mobile live play exposes core touch actions with contextual reload and medkit: ' + touchControls.visible.join(', '));

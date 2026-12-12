@@ -7,6 +7,7 @@ import { createMinigunState, stepMinigun, heatMinigun, minigunDamageMult } from 
 import { chaosLevel, chaosWeaponDef } from '../../../shared/chaos.js';
 import { usesOwnedLoadout as usesAuthoritativeOwnedWeapons } from '../../../shared/modes.js';
 import { glaiveCanThrow } from '../../../shared/glaive-rules.js';
+import { canQuarryBlock, quarryProfile, quarryRange, QUARRY_RULES } from '../../../shared/quarry-rules.js';
 import { kitDigitWeapon } from '../../../shared/conquest-kits.js';
 import { titanWeaponRole, TITANFALL_DIGIT_ROLES } from '../../../shared/titan-contract.js';
 // Client weapon state machine. The composition root owns frame order; this module owns
@@ -60,7 +61,7 @@ function requireMethod(owner, name) {
 /**
  * Adapter interface:
  * - rig: setWeapon, fire, reload, pumpAnim, boltAnim, ads
- * - audio: draw, reloadClick, fire
+ * - audio: draw, fire, optional dryFire
  * - effects: shoot
  * - network: isCurrentGeneration, isRunning
  * - feedback: addExhaustion, addRecoil
@@ -85,7 +86,7 @@ export class WeaponState {
       'boltAnim',
       'ads',
     ]) requireMethod(rig, name);
-    for (const name of ['draw', 'reloadClick', 'fire']) requireMethod(audio, name);
+    for (const name of ['draw', 'fire']) requireMethod(audio, name);
     requireMethod(effects, 'shoot');
     for (const name of ['isCurrentGeneration', 'isRunning']) requireMethod(network, name);
     for (const name of ['addExhaustion', 'addRecoil']) requireMethod(feedback, name);
@@ -191,6 +192,7 @@ export class WeaponState {
   readModel(now = this._now()) {
     const def = this.def;
     const ammo = this._ammo[def.id] || EMPTY_AMMO;
+    const quarryLevel = def.id === 'quarry' ? chaosLevel(this._definitionContext, def.id) : 0;
     return {
       mag: ammo.mag,
       reserve: ammo.reserve,
@@ -219,6 +221,13 @@ export class WeaponState {
       charge01: def.mode === 'charge'
         ? this._chargeAt(now, def)
         : null,
+      ...(def.id === 'quarry' ? {
+        quarryBlock: this._quarryBlock,
+        quarryOptic: def.attachments?.optic ?? 'standard',
+        quarryLevel,
+        quarryHold01: this.isCharging ? clamp01((now - this._chargeStart) / def.charge.holdMaxMs) : 0,
+        quarryRange: quarryRange(quarryLevel),
+      } : {}),
       melee01: this._meleeReady01(def, now),
       glaive: def.glaive ? {
         discs: ammo.mag,
@@ -310,6 +319,10 @@ export class WeaponState {
     this._chargeStart = null;
     this._chargeReleasedAt = null;
     this._chargeStored = 0;
+    if (this._quarryBlock) {
+      this._quarryBlock = 0;
+      this._syncQuarry();
+    }
     this._rig.setCharge?.(0);
     this._audio.weaponCharge?.(0, false);
     return true;
@@ -649,9 +662,7 @@ export class WeaponState {
     this._rig.ads(this._adsT);
     this._syncStinger();
     this._rig.setFlame?.(this.flameFiring, def.flame ? (this._ammo[def.id]?.mag ?? 0) / def.magSize : 0);
-    if (def.id === 'mgl') {
-      this._rig.setDandelion?.({ mag: this._ammo.mgl?.mag ?? 0, magSize: def.magSize });
-    }
+    if (def.id === 'quarry') this._syncQuarry();
     if (def.id === 'archer') {
       this._rig.setArcher?.({ mag: this._ammo.archer?.mag ?? 0 });
     }
@@ -666,6 +677,11 @@ export class WeaponState {
     if (this.def.id !== 'thunderbolt') return;
     this._rig.setThunderbolt?.({ mag: this._ammo.thunderbolt?.mag ?? 0,
       magSize: this.def.magSize, reloading: this._reloadState?.weapon === 'thunderbolt' });
+  }
+
+  _syncQuarry() {
+    this._rig.setQuarry?.({ mag: this._ammo.quarry?.mag ?? 0, magSize: WEAPONS.quarry.magSize,
+      block: this._quarryBlock, charge: this.charge01 });
   }
 
   /** Lamp state and the launch gate share the current lock and loaded-tube gate. */
@@ -734,6 +750,7 @@ export class WeaponState {
     }
     // Authority is deliberately the first gate.
     if (!this._allowFire || !this._alive || this._grenadeHandling) {
+      if (drawn.id === 'quarry') this._chargeHeldPrev = false;
       this.cancelCharge();
       return false;
     }
@@ -755,7 +772,8 @@ export class WeaponState {
     }
     if (ammo.mag <= 0) {
       if (this._pendingShotIntent && this._pendingShotIntent.tap) {
-        this._audio.reloadClick(3, weaponId);
+        this._audio.dryFire?.(weaponId);
+        this._rig.dryFire?.();
       }
       // An empty RIPTIDE waits for its discs; R stays a deliberate return, never automatic.
       if (!def.glaive) this.startReload(now);
@@ -772,7 +790,7 @@ export class WeaponState {
     if (!input) return false;
     // AX-9 STINGER: no lock, no launch (the server refuses it too); a tap only clicks.
     if (def.projectile === 'stinger' && !this._lockReady) {
-      if (input.tap) { this._audio.reloadClick(3, weaponId); this._rig.dryFire?.(); }
+      if (input.tap) { this._audio.dryFire?.(weaponId); this._rig.dryFire?.(); }
       return false;
     }
     const mode = def.mode;
@@ -795,7 +813,9 @@ export class WeaponState {
     this._chargeHeldPrev = !!input.held;
     const profile = chargeProfile(def);
     const ammo = this._ammo[weaponId];
-    if (this._reloadState || now < this._deployUntil || !ammo || ammo.mag <= 0) {
+    // The server spends a QUARRY cell at extraction. Its last captured voxel
+    // still belongs in the jaws even when the remaining pack reads zero.
+    if (this._reloadState || now < this._deployUntil || !ammo || (ammo.mag <= 0 && !this._quarryBlock)) {
       this.cancelCharge();
     }
     if (this._chargeStart === null) {
@@ -809,11 +829,14 @@ export class WeaponState {
       if (now < this._nextFireAt || now < this._deployUntil) return false;
       if (!ammo || this._reloadState) return false;
       if (ammo.mag <= 0) {
-        this._audio.reloadClick(3, weaponId);
+        this._audio.dryFire?.(weaponId);
         this._rig.dryFire?.();
         this.startReload(now);
         return false;
       }
+      // A click wholly inside this frame is an immediate pressure ring.
+      if (weaponId === 'quarry' && !input.held) return this._commitShot(now, def, weaponId, ammo, 0);
+      if (weaponId === 'quarry') this._quarryPressSeq = this._nextInputSeq;
       this._chargeStart = now - stored * profile.ms;
       this._chargeReleasedAt = null;
       this._chargeStored = 0;
@@ -826,7 +849,7 @@ export class WeaponState {
     const vent = heldMs >= profile.holdMaxMs;
     if (input.held && !vent) {
       this._rig.setCharge?.(charge);
-      this._audio.weaponCharge?.(charge, true, weaponId);
+      this._audio.weaponCharge?.(charge, true, weaponId, this._quarryBlock);
       return false;
     }
     if (!input.held && !chargeReleaseFires(def, charge) && profile.decayMs > 0) {
@@ -836,6 +859,12 @@ export class WeaponState {
       this._rig.setCharge?.(charge);
       this._audio.weaponCharge?.(charge, false, weaponId);
       return false;
+    }
+    if (this._quarryBlock) {
+      // Fire while the rig still carries the core, then drop the local latch.
+      const released = this._commitShot(now, def, weaponId, ammo, charge, this._quarryBlock);
+      this.cancelCharge();
+      return released;
     }
     this.cancelCharge();
     // Mirrors the authority: the CR-6 never shoots at a partial charge.
@@ -863,7 +892,7 @@ export class WeaponState {
   }
 
   /** The accepted local shot: ammo, prediction, tracer/rocket FX, report, and recoil. */
-  _commitShot(now, def, weaponId, ammo, charge = 1) {
+  _commitShot(now, def, weaponId, ammo, charge = 1, block = 0) {
     const mode = def.mode;
     this._syncThunderbolt();
     if (!this._rig.fire(def)) return false;
@@ -871,17 +900,12 @@ export class WeaponState {
     if (weaponId === 'minigun') heatMinigun(this._minigun);
     // A hyperburst (SP-2 DOPPLER) spends two rounds per pull; its last odd round fires alone.
     const rounds = shotRounds(def, ammo.mag);
-    ammo.mag -= rounds.spend;
+    if (!block) ammo.mag -= rounds.spend;
+    if (weaponId === 'quarry' && !block) this._syncQuarry();
     if (weaponId === 'stinger') this._syncStinger();
     if (weaponId === 'archer') this._rig.setArcher?.({ mag: ammo.mag });
     if (weaponId === 'rocket') this._rig.setRocket?.({ mag: ammo.mag });
     this._syncThunderbolt();
-    const period = 60000 / def.rpm;
-    // Preserve continuous fuel/rotary cadence across frame boundaries without catching up
-    // missed shots after a pause or a stalled frame.
-    this._nextFireAt = (def.flame || weaponId === 'minigun') && now - this._nextFireAt < period
-      ? this._nextFireAt + period : now + period;
-
     // Every direction uses the pre-shot bloom and exhaustion values.
     const fwd = forwardFromAngles(this._yaw, this._pitch);
     const spreadCone = computeSpreadConeDeg(
@@ -915,6 +939,7 @@ export class WeaponState {
       spread: pellets[0],
       pellets,
       chaos: this._mode === 'chaos',
+      ...(weaponId === 'quarry' ? { block, chaosLevel: chaosLevel(this._definitionContext, weaponId) } : {}),
       charge: mode === 'charge' ? charge : undefined,
     }, { local: true, deferWallImpact: !def.projectile });
 
@@ -922,13 +947,29 @@ export class WeaponState {
       this._flameActive = true; this._flameLastShotAt = now;
       this._rig.setFlame?.(true, ammo.mag / def.magSize);
     }
-    this._audio.fire(weaponId, mode === 'charge' ? { charge } : weaponId === 'doppler' ? { rounds: rounds.spend } : undefined);
-    this.shakeView(def, now, mode === 'charge' ? 0.45 + 0.55 * charge : 1);
+    this._finishShot(now, def, ammo, charge, block, rounds.spend);
+    return true;
+  }
+
+  _finishShot(now, def, ammo, charge, block, spend) {
+    const { id: weaponId, mode } = def;
+    const period = 60000 / def.rpm;
+    // Preserve continuous fuel/rotary cadence across frame boundaries without catching up
+    // missed shots after a pause or a stalled frame.
+    this._nextFireAt = (def.flame || weaponId === 'minigun') && now - this._nextFireAt < period
+      ? this._nextFireAt + period : now + period;
+    this._audio.fire(weaponId, weaponId === 'quarry' ? { charge, block }
+      : mode === 'charge' ? { charge } : weaponId === 'doppler' ? { rounds: spend } : undefined);
+    // The pressure ring always has the light tap kick. A lifted voxel adds
+    // recoil in proportion to its impulse, with metal at the full profile.
+    const impulse = weaponId === 'quarry'
+      ? (block ? quarryProfile(block).knockback / QUARRY_RULES.profiles.metal.knockback : 0)
+      : charge;
+    this.shakeView(def, now, mode === 'charge' ? 0.45 + 0.55 * impulse : 1);
     if (mode === 'pump') this._rig.pumpAnim();
     if (mode === 'bolt') this._rig.boltAnim();
 
     if (ammo.mag === 0 && !def.glaive) this._scheduleEmptyReload(weaponId, this._generation);
-    return true;
   }
 
   shakeView(def, now, scale = 1) {
@@ -959,6 +1000,9 @@ export class WeaponState {
     chaosUpgrades,
     minigun,
     glaive,
+    quarryBlock,
+    quarryInputSeq,
+    quarryShot,
     weapon,
     attachments,
     reloading,
@@ -994,7 +1038,29 @@ export class WeaponState {
       this.forceWeapon(weapon, { now });
     }
 
-    if (!this._alive) { this.cancelReload(); return; }
+    if (!this._alive) { this.cancelCharge(); this.cancelReload(); return; }
+    // Only the active pull may accept a server-confirmed voxel. Late rows
+    // following release, a swap or a cancelled pull must not restore it.
+    if (this.isCharging && WEAPON_IDS[this._slot] === 'quarry' && weapon === this._slot) {
+      const block = !reloading && canQuarryBlock(quarryBlock) ? quarryBlock : 0;
+      // Old held rows can arrive after a wheel cancel and rapid re-press.
+      // Server and render clocks need not reach full charge on the same frame.
+      const stale = Number.isSafeInteger(this._quarryPressSeq) &&
+        Number.isSafeInteger(quarryInputSeq) && quarryInputSeq < this._quarryPressSeq;
+      if (!reloading && !block && quarryShot?.charge === 1 && this._chargeAt(now) === 1) {
+        // A server vent can beat the next render frame. Its launch event
+        // already owns the flight and the row already includes the debit.
+        const fired = canQuarryBlock(quarryShot.block) ? quarryShot.block : 0;
+        this._rig.fire(this.def);
+        this._finishShot(now, this.def, this._ammo.quarry, 1, fired, 1);
+        this.cancelCharge();
+      } else if (reloading || (this._quarryBlock && !block)) this.cancelCharge();
+      else if (block && block !== this._quarryBlock && !stale) {
+        this._quarryBlock = block;
+        this._chargeStart = Math.min(this._chargeStart, now - this.def.charge.ms);
+        this._syncQuarry();
+      }
+    }
     // A late snapshot for the previous weapon says nothing about this request.
     if (typeof reloading !== 'boolean' ||
         (Number.isInteger(weapon) && weapon !== this._slot)) return;
@@ -1075,6 +1141,7 @@ export class WeaponState {
 
   /** Full state reset, used by the constructor (and tests); not tied to any menu. */
   menuReset() {
+    if (this._chargeStart != null || this._chargeReleasedAt != null) this.cancelCharge();
     this._lockProgress = 0;
     this._lockReady = false;
     this._definitionCache = null;
@@ -1108,6 +1175,8 @@ export class WeaponState {
     this._chargeReleasedAt = null;
     this._chargeStored = 0;
     this._chargeHeldPrev = false;
+    this._quarryBlock = 0;
+    this._quarryPressSeq = null;
     this._allowFire = false;
     this._grenadeHandling = false;
     this._alive = true;

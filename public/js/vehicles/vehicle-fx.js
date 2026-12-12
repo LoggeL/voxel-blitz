@@ -16,6 +16,7 @@ import { TILE_PAINTERS, TILE_PX, faceTile } from '../engine/atlas.js';
 import { DUST_TINTS } from '../fx/presets.js';
 import { canonicalMountKey, isAircraftType, rowMaxHp } from './voxel-model/anchors.js';
 import { ParachuteFx } from './parachute-fx.js';
+import { TankGroundFx } from './tank-ground-fx.js';
 import { TITAN_WEAPON_META } from '../../../shared/titan-contract.js';
 
 /** Presentation tuning (no gameplay values). */
@@ -132,16 +133,24 @@ const DECAL_VERTEX = /* glsl */ `
 uniform float uTime;
 uniform float uFade;
 attribute float aBirth;
+attribute float aTrackLife;
 attribute vec4 aTint;
+varying float vTrack;
 varying float vAlpha;
 varying vec3 vTint;
 varying vec2 vUv;
+varying vec2 vGround;
 void main() {
   float age = uTime - aBirth;
-  vAlpha = aTint.a * ( 1.0 - smoothstep( uFade * 0.55, uFade, age ) ) * step( 0.0, age );
+  float fade = aTrackLife > 0.0 ? aTrackLife : uFade;
+  vAlpha = aTint.a * ( 1.0 - smoothstep( fade * 0.55, fade, age ) ) * step( 0.0, age );
+  if ( vAlpha < 0.004 ) { gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 ); return; }
+  vTrack = aTrackLife;
   vTint = aTint.rgb;
   vUv = uv;
-  vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4( position, 1.0 );
+  vec4 local = instanceMatrix * vec4( position, 1.0 );
+  vGround = local.xz;
+  vec4 mvPosition = modelViewMatrix * local;
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }
@@ -149,14 +158,34 @@ void main() {
 const DECAL_FRAGMENT = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
+varying float vTrack;
 varying float vAlpha;
 varying vec3 vTint;
 varying vec2 vUv;
+varying vec2 vGround;
 void main() {
   vec2 d = abs( vUv - 0.5 ) * 2.0;
-  float edge = 1.0 - smoothstep( 0.6, 1.0, max( d.x * 0.9, d.y ) );
-  float tread = 0.75 + 0.25 * step( 0.5, fract( vUv.y * 4.0 ) );
-  float alpha = vAlpha * edge * tread;
+  float alpha = vAlpha;
+  if ( vTrack > 0.0 ) {
+    // One paired impression per moving cleat. Resolve into a softer strip
+    // as individual lugs become smaller than a pixel in the distance.
+    float blur = clamp( fwidth( vUv.y ), 0.03, 0.48 );
+    // Break the pressure edges into small, stable patches in world space.
+    // Filter this detail out once it becomes finer than a screen pixel.
+    vec2 cell = floor( vGround * 22.0 );
+    float grain = fract( 52.982 * fract( dot( cell, vec2( 0.06711, 0.00584 ) ) ) ) - 0.5;
+    grain *= 1.0 - smoothstep( 0.04, 0.13, blur );
+    float edge = 1.0 - smoothstep( 0.76, 1.0, d.x + grain * 0.14 );
+    float lug = 1.0 - smoothstep( 0.22 - blur, 0.22 + blur, abs( vUv.y - 0.37 - 0.18 * d.x ) + grain * 0.07 );
+    float split = smoothstep( 0.04, 0.1, d.x ) * (1.0 - smoothstep( 0.68, 0.77, d.x ));
+    float shoulder = smoothstep( 0.72, 0.78, d.x ) * (1.0 - smoothstep( 0.67, 0.83, d.y ));
+    float imprint = mix( lug * split + 0.64 * shoulder, 0.38, smoothstep( 0.12, 0.46, blur ) );
+    alpha *= edge * (0.25 + 0.75 * imprint) * (0.95 - 0.32 * grain);
+  } else {
+    float edge = 1.0 - smoothstep( 0.6, 1.0, max( d.x * 0.9, d.y ) );
+    float tread = 0.75 + 0.25 * step( 0.5, fract( vUv.y * 4.0 ) );
+    alpha *= edge * tread;
+  }
   if ( alpha < 0.004 ) discard;
   gl_FragColor = vec4( vTint, alpha );
   #include <fog_fragment>
@@ -170,17 +199,22 @@ const TILT = new THREE.Quaternion(), UP = new THREE.Vector3();
 
 /** Ring buffer of flat quads (track/tyre marks on the ground, scorch marks on hulls). */
 export class DecalLayer {
-  constructor(scene, { capacity, fade, name }) {
+  constructor(scene, { capacity, fade, name, onRemove = null }) {
     this.capacity = capacity;
     this.cursor = 0;
     this.time = 0;
+    this.onRemove = onRemove;
+    this.nextExpiry = Infinity;
     const geometry = new THREE.PlaneGeometry(1, 1);
     geometry.rotateX(-Math.PI / 2);
     this.birth = new THREE.InstancedBufferAttribute(new Float32Array(capacity).fill(-1e9), 1);
+    this.trackLife = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1);
     this.tint = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
     this.birth.setUsage(THREE.DynamicDrawUsage);
+    this.trackLife.setUsage(THREE.DynamicDrawUsage);
     this.tint.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('aBirth', this.birth);
+    geometry.setAttribute('aTrackLife', this.trackLife);
     geometry.setAttribute('aTint', this.tint);
     this.material = new THREE.ShaderMaterial({
       name, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: { value: 0 }, uFade: { value: fade } },
@@ -210,9 +244,12 @@ export class DecalLayer {
   /** Write one quad; `matrix` places the unit XZ quad. Returns its slot. */
   add(matrix, tint, alpha, meta = null) {
     const slot = this.cursor;
+    this._release(slot);
     this.cursor = (this.cursor + 1) % this.capacity;
     this.mesh.setMatrixAt(slot, matrix);
     this.birth.array[slot] = this.time;
+    this.trackLife.array[slot] = meta?.trackLife || 0;
+    if (meta?.trackLife) this.nextExpiry = Math.min(this.nextExpiry, this.time + meta.trackLife);
     this.tint.array[slot * 4] = tint[0]; this.tint.array[slot * 4 + 1] = tint[1];
     this.tint.array[slot * 4 + 2] = tint[2]; this.tint.array[slot * 4 + 3] = alpha;
     this.slots[slot] = meta;
@@ -221,7 +258,16 @@ export class DecalLayer {
     return slot;
   }
 
-  kill(slot) { this.birth.array[slot] = -1e9; this.slots[slot] = null; this.touch(slot); }
+  _release(slot) {
+    if (this.slots[slot]) this.onRemove?.(slot, this.slots[slot]);
+    this.slots[slot] = null;
+  }
+
+  kill(slot) {
+    this._release(slot);
+    this.birth.array[slot] = -1e9;
+    this.touch(slot);
+  }
 
   /**
    * Upload the slots written since the last flush (one range per buffer),
@@ -229,8 +275,13 @@ export class DecalLayer {
    */
   flush() {
     if (this._dirtyMax < 0) return false;
-    const start = this._dirtyMin, count = this._dirtyMax - this._dirtyMin + 1;
-    for (const [attribute, stride] of [[this.mesh.instanceMatrix, 16], [this.birth, 1], [this.tint, 4]]) {
+    // Three clears the range after upload. Preserve pending stamps/edits when
+    // the simulation stepped more than once since the last rendered frame.
+    const pending = this.birth.updateRanges[0];
+    const start = pending ? Math.min(this._dirtyMin, pending.start) : this._dirtyMin;
+    const end = pending ? Math.max(this._dirtyMax + 1, pending.start + pending.count) : this._dirtyMax + 1;
+    const count = end - start;
+    for (const [attribute, stride] of [[this.mesh.instanceMatrix, 16], [this.birth, 1], [this.trackLife, 1], [this.tint, 4]]) {
       attribute.clearUpdateRanges();
       attribute.addUpdateRange(start * stride, count * stride);
       attribute.needsUpdate = true;
@@ -243,16 +294,29 @@ export class DecalLayer {
   update(dt) {
     this.time += dt;
     this.material.uniforms.uTime.value = this.time;
+    // GPU fade needs no uploads. Retire only the terrain metadata in batches
+    // so driving away doesn't retain references to an empty track forever.
+    if (this.time < this.nextExpiry) return;
+    this.nextExpiry = Infinity;
+    for (let i = 0; i < this.mesh.count; i++) {
+      if (!this.slots[i]?.trackLife) continue;
+      const expiry = this.birth.array[i] + this.trackLife.array[i];
+      if (expiry <= this.time) this._release(i);
+      else this.nextExpiry = Math.min(this.nextExpiry, expiry);
+    }
+    this.nextExpiry = Math.max(this.nextExpiry, this.time + 1);
   }
 
   get live() {
     let count = 0;
     const fade = this.material.uniforms.uFade.value;
-    for (let i = 0; i < this.mesh.count; i++) if (this.time - this.birth.array[i] < fade) count++;
+    for (let i = 0; i < this.mesh.count; i++) if (this.time - this.birth.array[i] < (this.trackLife.array[i] || fade)) count++;
     return count;
   }
 
   dispose() {
+    this.onRemove = null;
+    this.slots.fill(null);
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     this.material.dispose();
@@ -365,7 +429,10 @@ export class VehicleFx {
     this.group = new THREE.Group();
     this.group.name = 'vehicle-fx';
     root?.add(this.group);
-    this.decals = new DecalLayer(this.group, { capacity: VEHICLE_FX.decalCapacity, fade: VEHICLE_FX.decalFadeSeconds, name: 'vehicle-track-decals' });
+    this.decals = new DecalLayer(this.group, { capacity: VEHICLE_FX.decalCapacity, fade: VEHICLE_FX.decalFadeSeconds, name: 'vehicle-track-decals',
+      onRemove: (slot, meta) => this.tankGround.release(slot, meta) });
+    this.tankGround = new TankGroundFx({ decals: this.decals, particles: fx, getBlock: this.getBlock,
+      ground: this.ground.bind(this), tint: blockDustTint });
     this.hullMarks = new DecalLayer(this.group, { capacity: VEHICLE_FX.hullMarkCapacity, fade: VEHICLE_FX.hullMarkSeconds, name: 'vehicle-hull-marks' });
     this.sprites = new LightSprites(this.group, VEHICLE_FX.lightCapacity);
     // Canopies, ejection seats and the jet's canopy glass (synced per frame from the player rows).
@@ -383,6 +450,11 @@ export class VehicleFx {
   }
 
   _count(kind) { this.counts[kind] = (this.counts[kind] || 0) + 1; }
+
+  /** Clear just the impressions affected by a voxel or shape edit. */
+  terrainChanged(x, y, z) {
+    this.tankGround.terrainChanged(x, y, z);
+  }
 
   /**
    * Top solid block at or below y within `depth`: { y (surface), block, fluid }
@@ -977,7 +1049,7 @@ export class VehicleFx {
     // it). Continuous emitters close over anchors of the detached old model,
     // so they would stay at its last pose: rebind them to the new model.
     if (state.model !== item.model) {
-      if (state.model) { this._releaseEmitters(state); state.travel = []; }
+      if (state.model) { this._releaseEmitters(state); state.travel = []; state.belts = null; }
       state.model = item.model;
     }
     const row = item.row, emitters = item.model.emitters || {};
@@ -1004,7 +1076,7 @@ export class VehicleFx {
     state.columnFire = this._sustain(state.columnFire, wreckFire, fireAnchor || item.root, 'fire', 26, { scale: 1.4 });
     if (state.smoke) state.smoke.rate = smokeRate;
 
-    if (wreck) { state.last = null; return; }
+    if (wreck) { state.last = null; state.belts = null; return; }
     const def = vehicleDef(item.kind), handling = def?.handling;
     const occupied = vehicleOccupiedSeats(row).length > 0;
     const engine = (status.engine || occupied) && row.engineOn !== false;
@@ -1013,7 +1085,10 @@ export class VehicleFx {
     // Ground: block-tinted dust, track and tyre marks, exhaust.
     if (handling === 'wheeled' || handling === 'tracked') {
       const trackSpeed = Math.max(speed, Math.abs(finite(row.leftTrackSpeed)), Math.abs(finite(row.rightTrackSpeed)));
-      if (trackSpeed > VEHICLE_FX.dustSpeed) {
+      if (item.kind === 'tank') {
+        const stamps = this.tankGround.update(item, state, this.camera, status);
+        if (stamps) this.counts.decal = (this.counts.decal || 0) + stamps;
+      } else if (trackSpeed > VEHICLE_FX.dustSpeed) {
         const count = this._rate(state, 'dust', (trackSpeed - VEHICLE_FX.dustSpeed) * (handling === 'tracked' ? 3.2 : 2.4), step);
         for (let i = 0; i < count; i++) {
           const anchor = emitters.dust?.[(i + Math.floor(this.time * 7)) % Math.max(1, emitters.dust.length)];
@@ -1026,7 +1101,7 @@ export class VehicleFx {
             scale: 0.8 + trackSpeed * 0.05, color0: tint, color1: tint, ground: below.y });
         }
       }
-      this._tracks(item, state, handling === 'tracked');
+      if (item.kind !== 'tank') this._tracks(item, state, handling === 'tracked');
       if (engine) {
         const rate = VEHICLE_FX.exhaustIdle + Math.min(1, speed / 10) * VEHICLE_FX.exhaustMoving;
         const count = this._rate(state, 'exhaust', rate, step);
@@ -1299,6 +1374,7 @@ export class VehicleFx {
     this._disposed = true;
     for (const [id, state] of [...this.state]) this._dropHull(id, state);
     for (const id of [...this.missiles.keys()]) this._endTrail(id);
+    this.tankGround.dispose();
     this.decals.dispose();
     this.hullMarks.dispose();
     this.sprites.dispose();

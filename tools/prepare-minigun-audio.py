@@ -3,6 +3,7 @@
 
 Requires ffmpeg, NumPy, SciPy and Matplotlib. This script never calls an API.
 Sources and receipts live in .artifacts/elevenlabs-minigun-2026-09-08/.
+Then run tools/generate-infantry-audio.py to mix the final layered takes.
 """
 import argparse
 import hashlib
@@ -87,7 +88,8 @@ def main():
         x *= .135 / np.sqrt(np.mean(x * x))
         x = np.tanh(x * 1.5) / 1.5
         gain = min(.135 / np.sqrt(np.mean(x * x)), .70 / np.max(np.abs(x)))
-        output = ROOT / 'public/assets/audio/weapons/minigun' / recipe['output']
+        output = ROOT / 'tools/audio-sources/infantry/minigun' / recipe['output']
+        output.parent.mkdir(exist_ok=True, parents=True)
         for _ in range(5):
             fx.encode(x * gain, output)
             decoded = fx.decode(output)
@@ -130,6 +132,7 @@ def main():
         source_note='Original API MP3 responses, decoded WAVs and receipts are retained in ignored artifacts.',
         review_basis='Candidate waveforms, spectra, decoded output, equal-level variants and actual game mix at 1200 RPM. Automated analysis does not assert subjective listening quality.',
         rejected='The heavy prompt family produced mostly low-frequency pulses with too little gun-report texture. Cannon candidate 2 was also too dull as a report.')
+    manifest['runtime_mix'] = 'tools/generate-infantry-audio.py'
     (ROOT / 'public/assets/audio/elevenlabs-minigun-sources.json').write_text(json.dumps(manifest, indent=2) + '\n')
     (WORK / 'analysis/final-metrics.json').write_text(json.dumps(manifest, indent=2) + '\n')
 

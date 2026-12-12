@@ -5,7 +5,9 @@ import { makeSnapshot } from '../../server/protocol/snapshot.js';
 import { WEAPONS, WEAPON_IDS } from '../../shared/combatmath.js';
 import { combatDamage } from '../../shared/combat-balance.js';
 import { ROCKET_RULES } from '../../shared/rocket-rules.js';
-import { DEPLOYABLE_ART, GRENADE_HUD_ICONS, glaiveDiscSlots, WEAPON_NAMES, weaponImagePath } from '../../public/js/ui/hud-support.js';
+import { QUARRY_RULES, quarryLaunch, quarryProfile, stepQuarry } from '../../shared/quarry-rules.js';
+import { AIR, WOOD, STONE, METAL, MC_GLASS, DIRT, BEDROCK } from '../../shared/world/blocks.js';
+import { DEPLOYABLE_ART, GRENADE_HUD_ICONS, glaiveDiscSlots, quarryDropPx, WEAPON_NAMES, weaponImagePath } from '../../public/js/ui/hud-support.js';
 import { HUD_ICON_IDS, iconSpec } from '../render-hud-icon.mjs';
 import { grenadePouchSlotFromVector } from '../../public/js/ui/grenade-pouch.js';
 
@@ -14,6 +16,19 @@ export async function runHudContracts(ok, installGlobals) {
   ok([...WEAPON_IDS.map(weaponImagePath), ...Object.values(GRENADE_HUD_ICONS), ...Object.values(DEPLOYABLE_ART)]
     .every(path => rendered.has(path) && existsSync(new URL(`../../public/${path.slice(2)}`, import.meta.url))),
   'every weapon, throwable and deployable icon is a render of its live model (npm run weapons:icons)');
+  // Sample an independent point in the shared flight simulation and project it
+  // onto the screen. The ladder's distance is depth along the original aim.
+  for (const [block, chaos, pitch, height] of [[WOOD, 0, 0.6, 844], [METAL, 3, -0.5, 390], [STONE, 0, 0, 900]]) {
+    const c = Math.cos(pitch), u = Math.sin(pitch);
+    const p = quarryLaunch({ x: 0, y: 0, z: 0, dir: [0, u, -c], block, chaos });
+    stepQuarry(p, 0.6);
+    const depth = -p.z * c + p.y * u;
+    const expected = -(p.y * c + p.z * u) / depth * height / 2; // 90 degree field of view
+    ok(Math.abs(quarryDropPx(quarryProfile(block, chaos), depth, pitch, 90, height) - expected) < 1e-6,
+      `QUARRY ladder follows the projected arc at pitch ${pitch} and Chaos level ${chaos}`);
+  }
+  ok(quarryDropPx(quarryProfile(METAL), 200) === null && quarryDropPx(quarryProfile(), 10) === null,
+    'the QUARRY ladder omits expired cores and the straight pressure pulse');
   // HUD: just enough DOM to execute the shipped settings and scope paths.
   {
     class FakeEventTarget {
@@ -986,19 +1001,54 @@ export async function runHudContracts(ok, installGlobals) {
       hud.setState({ fuel01: null, flameFiring: false });
       ok(!document.getElementById('charge-meter').classList.contains('is-visible')
         && !document.getElementById('charge-meter').classList.contains('is-fuel'), 'switching away clears the tank meter');
-      hud.setState({ wid: 'selvedge', alive: true, stitchPinMs: 0, stitchHoldMs: 6000 });
-      ok(document.querySelector('.vb-charge-label').textContent === 'PIN FIRST SURFACE', 'unpaired SELVEDGE explains the first tap');
-      for (const [reason, label] of [['short', 'TOO CLOSE'], ['long', 'TOO FAR'], ['blocked', 'PATH BLOCKED']]) {
-        hud.setState({ stitchPinMs: 5500, stitchPinReason: reason });
-        ok(document.querySelector('.vb-charge-label').textContent === `${label} · PIN MOVED`,
-          `SELVEDGE explains a ${reason} pairing and identifies the replacement pin`);
+      const gauge = document.getElementById('charge-meter');
+      const dropMarks = document.getElementById('quarry-ladder');
+      const hint = () => document.querySelector('.vb-charge-label').textContent;
+      const fill = () => document.querySelector('.vb-charge-track').children[0].style.transform;
+      hud.setState({ wid: 'quarry', alive: true, charge01: 0, quarryBlock: AIR, quarryHold01: 0, mag: 1, reserve: 1, reloading01: null });
+      ok(gauge.classList.contains('is-quarry') && hint() === 'TAP · HOLD ON COVER'
+        && document.getElementById('ammoreserve').title === 'Spare power packs',
+      'QUARRY explains cover extraction and names its power packs');
+      hud.setState({ charge01: 0.4, quarryHold01: 0.03 });
+      ok(hint() === `AIM AT COVER · ${QUARRY_RULES.range}m` && fill() === 'scaleX(0.4)', 'QUARRY fills while spinning up');
+      hud.setState({ charge01: 1, quarryHold01: 0.25, quarryRange: QUARRY_RULES.maxRange, quarryBlock: BEDROCK });
+      ok(!gauge.classList.contains('is-full') && dropMarks.hidden && hint() === `AIM AT COVER · ${QUARRY_RULES.maxRange}m`,
+        'QUARRY shows its upgraded reach and never presents full charge or protected terrain as a capture');
+      for (const [block, label] of [[MC_GLASS, 'GLASS'], [WOOD, 'WOOD'], [DIRT, 'EARTH'], [STONE, 'STONE'], [METAL, 'METAL']]) {
+        hud.setState({ quarryBlock: block, quarryHold01: 0.5, mag: 0 });
+        ok(hint() === `RELEASE ${label} · ${(QUARRY_RULES.holdMaxMs / 2000).toFixed(1)}s` && fill() === 'scaleX(0.5)'
+          && gauge.classList.contains('is-full') && gauge.classList.contains('is-visible')
+          && !document.getElementById('ammocount').classList.contains('vb-low'),
+        `QUARRY names held ${label} and counts down even after the last cell is spent`);
       }
-      hud.setState({ stitchPinMs: 3000, stitchPinReason: null });
-      ok(document.querySelector('.vb-charge-label').textContent === 'PIN SECOND SURFACE · 3s'
-        && document.querySelector('.vb-charge-track').children[0].style.transform === 'scaleX(0.5)',
-      'confirmed pin lifetime drives the second-surface hint and countdown');
-      hud.setState({ wid: 'knife', wname: 'IRON PICK', mag: 0, reserve: 0 });
-      ok(!document.getElementById('charge-meter').classList.contains('is-visible'), 'switching weapons clears the pin prompt');
+      const lastMark = dropMarks.children[2];
+      const baseDrop = lastMark.style.transform;
+      hud.setState({ quarryLevel: 3 });
+      ok(!dropMarks.hidden && !lastMark.hidden && baseDrop && lastMark.style.transform !== baseDrop,
+        'QUARRY updates the held-block range marks for faster Chaos throws');
+      const crosshair = document.getElementById('crosshair');
+      hud.setState({ adsT01: 1, quarryOptic: 'standard', scopeActive: false, crosshairFov: 55 });
+      ok(crosshair.style.opacity === '1' && !dropMarks.hidden && !lastMark.hidden,
+        'factory QUARRY keeps its crosshair and drop marks when zoomed');
+      hud.setState({ quarryOptic: 'reflex' });
+      ok(crosshair.style.opacity === '0', 'a fitted reflex sight replaces the QUARRY crosshair');
+      hud.setState({ quarryOptic: 'scope2', scopeActive: true });
+      ok(crosshair.style.opacity === '0', 'a fitted 2x sight replaces the QUARRY crosshair');
+      hud.setState({ adsT01: 0, quarryOptic: 'standard', scopeActive: false, crosshairFov: 75 });
+      hud.setState({ alive: false });
+      ok(dropMarks.hidden && !gauge.classList.contains('is-visible'), 'death hides both QUARRY indicators');
+      hud.setState({ alive: true });
+      hud.setState({ quarryHold01: 0.9 });
+      ok(gauge.classList.contains('is-critical') && hint().startsWith('RELEASE METAL'), 'QUARRY warns just before automatic release');
+      hud.setState({ quarryBlock: AIR, mag: 1 });
+      ok(dropMarks.hidden && hint().startsWith('PULSE IN '), 'without a capture the imminent shot is a pressure pulse');
+      hud.setState({ charge01: 0, quarryHold01: 0, mag: 0 });
+      ok(!gauge.classList.contains('is-visible') && document.getElementById('ammocount').classList.contains('vb-low'),
+        'after the last release the ammo warning returns and the extraction hint hides');
+      hud.setState({ mag: 1, reloading01: 0.5 });
+      ok(!gauge.classList.contains('is-visible'), 'the QUARRY prompt stays off while reloading');
+      hud.setState({ reloading01: null, wid: 'knife', wname: 'IRON PICK', mag: 0, reserve: 0, charge01: null });
+      ok(!gauge.classList.contains('is-visible') && !gauge.classList.contains('is-quarry'), 'switching weapons clears the QUARRY gauge');
       const meleeAmmo = document.getElementById('ammocount').textContent === '∞'
         && document.getElementById('ammo').children[2].style.display === 'none'
         && document.getElementById('ammoreserve').style.display === 'none'
@@ -1190,6 +1240,11 @@ export async function runHudContracts(ok, installGlobals) {
         && cardStats('shotgun').startsWith(`DMG ${cardDamage(WEAPONS.shotgun.damage[0])}×${WEAPONS.shotgun.pellets} ·`)
         && cardStats('knife') === `DMG ${cardDamage(WEAPONS.knife.damage[0])} · ${WEAPONS.knife.rpm} RPM`,
       'armory stats follow the damage rules: rocket direct hit, shotgun pellets, melee without ammunition');
+      const blockDamage = [MC_GLASS, WOOD, DIRT, STONE, METAL].map(id => cardDamage(quarryProfile(id).damage));
+      const blockRange = `${Math.min(...blockDamage)}-${Math.max(...blockDamage)}`;
+      ok(cardStats('quarry') === `PULSE ${cardDamage(quarryProfile().damage)} · BLOCK ${blockRange} · ${WEAPONS.quarry.magSize} CELLS`
+        && !document.getElementById('buy-card-selvedge') && !document.getElementById('buy-card-mgl'),
+        'QUARRY replaces the retired shop cards with the pulse and block damage range');
       const smgButton = document.getElementById('buy-btn-smg');
       const sniperButton = document.getElementById('buy-btn-sniper');
       ok(hud.isBuyMenuOpen()
@@ -1243,6 +1298,12 @@ export async function runHudContracts(ok, installGlobals) {
       }));
       ok(purchases.at(-1) === 'shotgun',
         'buy dialog maps weapon digits to guarded purchase requests');
+      buyKeyTarget.dispatchEvent(event('keydown', { key: '8', code: 'Digit8', repeat: false }));
+      const quarryStats = document.querySelector('.vb-buy-insp-stats').textContent;
+      ok(document.querySelector('.vb-buy-insp-name').textContent === WEAPON_NAMES.quarry
+        && quarryStats.includes(blockRange) && quarryStats.includes(`${QUARRY_RULES.range} m · ${QUARRY_RULES.chargeMs / 1000} s`)
+        && quarryStats.includes(`BLOCK ×${WEAPONS.quarry.headMult}`),
+        'digit 8 shows QUARRY grab timing and a head bonus only for blocks');
       buyKeyTarget.dispatchEvent(event('keydown', { key: '9', code: 'Digit9', repeat: false }));
       ok(purchases.at(-1) === 'shotgun'
         && document.querySelector('.vb-buy-insp-name').textContent === WEAPON_NAMES.sniper

@@ -8,7 +8,7 @@ import { FlameSystem, updateBurn } from '../../server/sim/fire.js';
 import { WEAPONS, WEAPON_IDS, chargeProfile } from '../../shared/combatmath.js';
 import { MINIGUN } from '../../shared/minigun.js';
 import { rocketLaunch, stepRocket } from '../../shared/rocket-rules.js';
-import { SEED_RULES, seedLaunch, stepSeed } from '../../shared/seed-rules.js';
+import { quarryLaunch, quarryProfile, stepQuarry } from '../../shared/quarry-rules.js';
 import { boltLaunch, stepBolt } from '../../shared/bolt-rules.js';
 import { bubbleLaunch, bubbleProfile, stepBubble } from '../../shared/bubble-rules.js';
 import { TICK_MS } from '../../server/protocol/admission.js';
@@ -28,13 +28,13 @@ const aimCache = new Map();
 function ballisticPitch(id, distance, eyeHeight, targetHeight, charge01 = 0) {
   const key = [id, distance, eyeHeight, targetHeight, charge01].join(':');
   if (aimCache.has(key)) return aimCache.get(key);
-  const launch = id === 'rocket' ? rocketLaunch : id === 'mgl' ? seedLaunch
+  const launch = id === 'rocket' ? rocketLaunch : id === 'quarry' ? quarryLaunch
     : id === 'bubble' ? bubbleLaunch : boltLaunch;
-  const step = id === 'rocket' ? stepRocket : id === 'mgl' ? stepSeed
+  const step = id === 'rocket' ? stepRocket : id === 'quarry' ? stepQuarry
     : id === 'bubble' ? stepBubble : stepBolt;
-  // A bubble pops at the end of its lifetime; everything else gets 200 ticks.
+  // The open range has no cover, so QUARRY can only launch pressure rings.
   const ticks = id === 'bubble' ? Math.ceil(bubbleProfile(charge01).lifetimeMs / TICK_MS)
-    : id === 'mgl' ? Math.ceil(SEED_RULES.fuseMs / TICK_MS) : 200;
+    : id === 'quarry' ? Math.ceil(quarryProfile().lifetimeMs / TICK_MS) : 200;
   function height(pitch) {
     const p = launch({ x: 0, y: eyeHeight, z: 0, dir: fwdFromYawPitch(0, pitch), charge01 });
     for (let tick = 0; tick < ticks; tick++) {
@@ -68,8 +68,8 @@ export function simulateFight({ weapon, distance, scenario = 'ideal-body', seed 
   if (!(hp > 0 && hp <= 1000) || !(armor >= 0 && armor <= 100)
     || !(maxSeconds > 0 && maxSeconds <= 120)) throw new Error('Invalid HP, armor or time limit');
   if (!['cold', 'ready', 'hot'].includes(minigun)) throw new Error('Invalid minigun state');
-  // SUDSBLASTER rows default to Soap-Shot taps (press, release next tick).
-  const holdMs = chargeMs ?? (def.projectile === 'bubble' ? 0 : chargeProfile(def).holdMaxMs);
+  // Default to taps for Soap Shots and pressure rings (press, release next tick).
+  const holdMs = chargeMs ?? (['bubble', 'quarry'].includes(def.projectile) ? 0 : chargeProfile(def).holdMaxMs);
   if (!Number.isFinite(holdMs) || holdMs < 0) throw new Error('Invalid charge time');
   const shooter = new PlayerEntity(`ttk-${seed}`, 'Shooter', { x: 100, y: 20, z: 200 });
   const victim = new PlayerEntity('target', 'Target', { x: 100, y: 20, z: 200 - distance });
@@ -108,7 +108,7 @@ export function simulateFight({ weapon, distance, scenario = 'ideal-body', seed 
     destroyBlock: () => false, pushBlockDelta() {},
     ...(mode.perfect ? { computeConeDeg: () => 0 } : {}),
     launchRocket: (p, dir) => projectiles.launchRocket(p, ctx, dir),
-    launchSeed: (p, dir) => projectiles.launchSeed(p, ctx, dir),
+    launchQuarry: (p, dir, block) => projectiles.launchQuarry(p, ctx, dir, block),
     launchBolt: (p, dir, charge) => projectiles.launchBolt(p, ctx, dir, charge),
     launchGlaive: (p, dir) => projectiles.launchGlaive(p, ctx, dir),
     launchBubble: (p, dir, charge) => projectiles.launchBubble(p, ctx, dir, charge),

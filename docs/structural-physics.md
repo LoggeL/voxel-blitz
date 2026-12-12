@@ -4,9 +4,10 @@ Every mode and map runs structural integrity on the authoritative server:
 when blocks lose their support, they warn (`creak`), break loose and fall as
 rigid chunks (`collapse`), crush whatever is under them, and leave rubble
 where they land (`collapseLand`). This document is the contract between the
-server (`server/sim/structure.js`, `server/sim/structure-field.js`) and
-clients that present it. Shared rules and the motion model live in
-`shared/structure.js`; material tuning lives in `shared/world/blocks.js`.
+server (`server/sim/structure.js`, `server/sim/structure-field.js`,
+`server/sim/structure-fracture.js`) and clients that present it. Shared rules
+and the motion model live in `shared/structure.js`. Material tuning lives in
+`shared/world/blocks.js`.
 
 ## Support rules
 
@@ -151,8 +152,13 @@ the cut layers carry (`StructureSystem.checkLoads`, `STRUCTURE_RULES.load`):
   layer `y` joined to them (8-connected in the layer) and the cells of the
   map template's structure already lost there, at most 2048 cells
   (`planeCells`). Only a cross-section that has lost at least 20 %
-  (`minCutShare`) is weighed, so chipping a layer block by block (bullets,
-  one shot per settle) reaches it too. The structure is the live structural
+  (`minCutShare`) is weighed, so earlier holes count even when the structure
+  settles between cuts. For a room tracked since the pristine template the
+  server counts structural removals by layer. Once the scan has accounted
+  for all current cuts, it can stop if even that upper bound on earlier
+  losses would leave the missing share below the threshold. A reset on a
+  damaged map uses the full search.
+* **What gets weighed.** The structure is the live structural
   blocks above `y` (6-connected) reached from above the cut; it is skipped
   when it reaches natural ground, a non-prop pin or ground in layer `y`, or
   has under 24 or over 6000 blocks (`minCells`, `maxCells`; larger buildings
@@ -196,32 +202,46 @@ the cut layers carry (`StructureSystem.checkLoads`, `STRUCTURE_RULES.load`):
   neighbours, refill, then cluster the blocks still at 0. Clustering is
   budgeted too. The incremental result equals a rebuild from scratch (the
   test suite checks this after every scenario and fuzz round).
-* **Collapse.** Each unsupported 6-connected cluster creaks, and
-  `creakMs` (450 ms) later its blocks that are still unsupported (a pillar
-  placed in time rescues them) are removed as ordinary block deltas, at most
-  `maxRemovalsPerTick` (512) per tick. A tick announces at most
-  `maxCreaksPerTick` (16) creaks listing at most `maxCreakCellsPerTick`
-  (1024) blocks (always at least one creak); further clusters are doomed at
-  once but creak in the following ticks, each falling `creakMs` after its own
-  creak. A mass support loss (Frontier's three largest buildings losing every
-  ground contact in one tick: 212 clusters) then creaks over about 30 ticks at
-  most 16 creaks / 12 KB per tick instead of up to 70 creaks / 23 KB. A cluster becomes chunks of at most
-  `maxChunkCells` (384) blocks (8^3 grid split), at most
-  `maxChunksPerCluster` (12) per cluster and `maxActiveChunks` (32) per room;
-  the rest crumbles in place.
-* **Falling.** The landing is computed at release: the chunk drops straight by
-  the smallest air gap under its bottom blocks (the drop is an integer
-  number of blocks); small chunks (<= 64 blocks) drift 0.2-0.9 m/s away from
-  the removed support when the neighbour columns are open, else they fall
-  straight. Spin is visual only. Everything is seeded (mulberry32 over the
-  chunk serial and origin), so equal games give equal events.
-* **Crush damage.** Each tick the server sweeps every falling chunk's blocks
-  between the previous and current time against body boxes and hull boxes;
-  each body is hit once per chunk:
-  `min(250, 2.2 * sqrt(mass) * max(0, speed - 2))`, or at the landing tick
-  at least `30 * sqrt(mass)` for anyone buried under it (mass = sum of block
-  densities). Hulls take three times that as `collision` damage. Only during
-  the `live` phase; spawn-protected bodies are skipped.
+* **Warning.** Each unsupported 6-connected cluster gets its own `creak`.
+  The server announces up to `maxCreaksPerTick` (16) clusters listing up to
+  `maxCreakCellsPerTick` (1024) cells per tick. Each gets the full
+  `creakMs` (450 ms) from its announcement. A pillar placed in time can
+  save a cluster. A replacement at the same coordinate cannot inherit the
+  old cell's warning.
+* **Release.** The server removes up to `maxRemovalsPerTick` (512) cells
+  per tick as ordinary block deltas. A large unsupported cluster releases
+  in complete vertical runs so the upper floors stay with their own bases.
+  At release the server checks which cells still share faces. A cut made
+  during the warning can leave two pieces with independent pivots.
+* **Fracture.** The server measures the clearance beneath each vertical run
+  and grows connected panels starting with the shortest drops. A panel
+  can span one step in the surface below. A larger difference splits the
+  fall. Runs with zero clearance crumble in place. For example, three
+  cells of a roof can land on a ledge after one metre while the other five
+  continue seven metres to the floor. A panel's width limit is twice the
+  rounded mean material span plus one, clamped to 5 through 13 cells.
+  A ten-cell plank beam over a flat floor splits into two equal halves.
+  An identical concrete beam falls whole.
+* **Limits.** Each chunk holds at most `maxChunkCells` (384) cells.
+  Scripted falls and overloaded towers retain their prescribed motion,
+  splitting large releases along an 8³ grid and subdividing any oversized
+  bins. The default `maxChunksPerCluster` (12) covers every tick of one
+  release. The room allows `maxActiveChunks` (32) in flight. Larger pieces
+  in each batch take priority and excess pieces crumble in place.
+* **Falling.** Each panel drops by its smallest clearance in whole cells.
+  Small panels (up to 64 cells) can drift at 0.2 to 0.9 m/s away from the
+  lost support. If an obstacle blocks that path, the panel drops the full
+  distance straight down. Spin is visual only. The chunk serial and
+  origin seed the motion so equal games give equal events.
+* **Crush damage.** Every tick the server sweeps the cells of each falling
+  chunk against body and hull boxes. Panels from one natural collapse
+  share a hit list, so a body on a seam takes a single hit. Scripted and
+  overloaded falls track hits per chunk. Damage is
+  `min(250, 2.2 * sqrt(mass) * max(0, speed - 2))` with mass equal to the
+  sum of block densities. A contact at landing deals at least
+  `30 * sqrt(mass)` to anyone buried under the chunk. Hulls take three
+  times that as `collision` damage. Damage only applies during the `live`
+  phase and skips spawn-protected bodies.
 * **Kill credit.** The cause is the combatant id of whoever destroyed the
   support (`destroyBlockDirect(..., cause)`, `damageBlock(..., cause)`:
   bullets, rockets and grenades via their owner, the pickaxe user, the ram
@@ -241,12 +261,13 @@ the cut layers carry (`StructureSystem.checkLoads`, `STRUCTURE_RULES.load`):
   as one.
 * **Landing.** The chunk damages the structural blocks it lands on
   (`6 * speed * min(4, sqrt(mass))` each, attributed to its cause), so a
-  falling slab breaks a plank floor and the floor collapses in turn. Then up
-  to 40% of its bottom layer (max 24 blocks, non-glass, non-foliage) settles
-  as **one layer** of rubble: each block drops up to 6 cells onto something
-  solid and is skipped when it would touch a body (0.25 m clearance), a hull
-  or a structure objective, so rubble never traps anyone (one-block steps
-  only). Rubble is a normal block delta and normal structural material.
+  falling slab can break a plank floor and the floor collapses in turn.
+  Each eligible bottom cell has a 40% chance of leaving rubble, up to 24
+  piles per chunk. Debris settles up to six cells farther and needs an air
+  cell above a solid surface with at least half its top face intact. This
+  leaves water, portals and passable scenery in place. The server skips
+  piles that would touch a body (0.25 m clearance), a hull or a structure
+  objective. Each pile arrives as a normal block delta including its shape.
 * **Chain reactions** fall out of the same rules: impacts break blocks,
   rubble on a doomed block is itself unsupported, and every removal (any
   path) runs the same pass.
@@ -280,28 +301,42 @@ falling stay **cell level**: a thin post carries like a full block.
   face (a rail, a curb), where it would hang in the air. Crush damage from a
   landing chunk has no line of travel and carves from the top.
 
-**Fine damage** (`server/sim/voxel-damage.js`) is on where the map meta says
-`voxelShapes.damage` (no map does; only the test fixture runs it). Cells lose
-sub-voxels before they go; whole-cell destruction (HP, `MINING_HITS`, blast
-resistance) is unchanged. `FINE_DAMAGE_RULES` holds the numbers:
+Every shipped map enables `voxelShapes.damage` and `preserveCellBalance`.
+The server applies the following rules in `server/sim/voxel-damage.js`.
 
-* Cell HP is `BLOCK_HP` of the material times the **authored** fill of the
-  cell (at least 0.25); a full cell keeps its `BLOCK_HP`.
-* Gunfire, bolts, discs and mounted rounds: each crossed 1/16 of the cell's
-  HP removes one sub-voxel, the struck one and then along the shot.
-* Glass sharing a cell with another material has its own HP (the glass
-  block's); when it is spent every pane voxel of the cell shatters and the
-  frame stays. A pickaxe swing on such a pane shatters it and does not count
-  against the frame.
-* Pickaxe: every swing removes the half-cell cube (2x2x2) at the contact.
-* A cell with less than 25 % of its authored sub-voxels left is destroyed.
-* Blasts destroy the same whole cells as without shapes; afterwards other
-  cells in the radius lose the sub-voxels that the same power curve reaches at
-  half their resistance, glass first and then the nearest (at most 48 cells
-  per blast, same line-of-sight test). This fringe never destroys a cell: a
-  quarter of its authored sub-voxels stays.
-* Carved cells publish the shape in the block delta; the cell's accumulated
-  damage stays and no erosion row is sent.
+* Each cell keeps its material's full `BLOCK_HP` and `MINING_HITS`, even when
+  the map author gave it a thin shape. Each 1/16 of HP lost cuts up to one
+  sub-voxel along the incoming path, starting at the point of contact. Once a
+  plain block has lost 40% of its HP, subsequent cuts widen around the hit.
+  At 95% damage a block can have lost 45 of its 64 sub-voxels. Previous
+  cuts count toward that volume. The server keeps the remnant connected
+  when the direct path leaves enough connected material. Authored thin
+  parts keep narrow openings.
+* A framed window tracks pane and frame HP separately, including windows
+  whose coarse id is GLASS. Shattering the pane leaves the frame with its
+  accumulated damage. Mining the pane takes one swing.
+* Each mining swing widens a cavity around the contact. The remaining
+  material stays within reach of the same aim until the last swing.
+* Partial hits leave at least a quarter of the original material and retain
+  the supporting material until the cell breaks. A pane may shatter entirely.
+* A blast first applies normal whole-cell destruction. Its fringe then chips
+  up to 48 surviving cells in sight. The same power curve reaches sub-voxels
+  at half their resistance, with glass first and then the nearest material.
+* A partial cut travels in a shape delta and clears the visual erosion row.
+  Blocks too lightly damaged to cut and protected full blocks retain their
+  normal erosion feedback.
+
+`server/sim/damage-surfaces.js` protects fixed gameplay surfaces from partial
+cuts. These include spawn floors, ladder supports, trap controls and volumes,
+Bastion barricades and gates, battlefield ground, roads, bridge decks,
+vehicle pads and flood zones. Whole-block rules still apply. New cuts and
+landed rubble stop when a room reaches 32,768 shaped cells, including the
+map's own shapes. This keeps the map-frame table within its 16-bit limit.
+
+Custom maps can omit `voxelShapes.damage` for coarse damage. The shape test
+fixture enables fine damage without `preserveCellBalance`, so HP scales with
+authored fill (minimum 25%), a swing takes a half-cell cube and a cell
+collapses below one quarter of its original fill.
 
 Projectiles and ground fire meet a shaped cell only where its sub-voxels are
 (any block still counts as solid for them, fluids included), so shots,
@@ -309,9 +344,9 @@ grenades and sight lines use real holes. A thrown grenade whose release point
 would lie behind a thin part is released in front of it. Bots do not hop where
 they can simply step up (`canStepTo`).
 
-Mines and clung bubbles go only with their whole cell: a claymore cannot be
-mounted on a detail cell, but a mine on a wall that is carved later, or a
-bubble on one, can be left hanging. A selvedge pin needs only its cell.
+Cells supporting a mounted mine or bubble stay intact until the mount goes
+away or the whole cell breaks. The QUARRY traces the remaining solid shape.
+A successful pull removes the damaged cell or just the pane of a framed window.
 
 ## Round resets
 
@@ -380,9 +415,10 @@ support stay, so stop at `at + fall` whether or not a `collapse` follows.
   "g": 24, "land": 289 }
 ```
 
-* `k` the creak cluster it came from. No structure event names who brought
-  it down (that would tell TTT bystanders who the traitor is); the credit
-  shows only through the mode's own `hit` / `kill` rules.
+* `k` identifies the creak cluster. Several chunks can share it, each
+  with its own `id`, flight time and `collapseLand`. To protect the traitor's
+  identity in TTT, only the mode's own `hit` and `kill` rules reveal who
+  brought the structure down.
 * The same tick's `tick.blocks` already set these cells to air (no per-block
   `block` events are sent for collapses, so no per-block debris either).
 * Motion, `t` ms after `at`, clamped to `land`:
@@ -547,20 +583,28 @@ lintel. The frames are in `docs/design/structure/captures/`.
 
 ## Performance
 
-`npm run structure:bench` (`tools/structure-bench.mjs`, 60 s of 2 rockets/s
-plus 12 block breaks/s aimed at built-up voxels, M-series Mac):
+`npm run structure:bench -- --map foundry,frontier,redrock` simulates
+60 seconds of combat per map at two area impacts and twelve block breaks
+per second. The table shows local structural simulation time per tick on
+an M5 Pro with Node 24.18.0. Percentiles are medians of three consecutive
+runs. Maxima are the slowest individual ticks across those runs and vary
+with host load.
 
-| Map | structure time per tick p50 / p95 / p99 / max | support units p95 / max |
-|---|---|---|
-| foundry | 0 / 9 / 35 / 680 us | 41 / 1141 |
-| frontier | 2 / 34 / 85 / 340 us | 73 / 1476 |
+| Map | p50 / p95 / p99 (µs) | Max (µs) | Support visits p95 / max | Falling chunks |
+|---|---|---|---|---|
+| Foundry | 0 / 124 / 499 | 1820 | 73 / 798 | 63 |
+| Frontier | 12 / 189 / 999 | 4734 | 70 / 1343 | 383 |
+| Redrock | 4 / 132 / 575 | 2605 | 69 / 1013 | 203 |
 
-The max column is single ticks (JIT warm-up, GC, a cluster release);
-production (VoxelBox Haswell) is roughly 3-4x slower. A 9x9x20 concrete
-tower whose base is removed in one tick (1539 falling blocks) spreads over
-about 11 ticks at 30-400 us each (12 chunks, the rest crumbles). Template
-field build (once per process): 2-60 ms per small map, about 150-160 ms for
-Frontier (about 400-500 ms on the production host). The natural-ground
+In a separate comparison on the same inputs, all 4,332 load checks agreed
+with a full cross-section search. The early exit reduced the number of
+cells visited from 1,053,872 to 489,658. A 9×9×20 concrete tower whose base
+is removed in one tick releases all 1,539 remaining cells in four batches.
+Seven chunks each drop one block, with no overflow into `crumble`.
+
+A template field builds once per process in 2 to 60 ms per small map and
+about 150 to 160 ms for Frontier (about 400 to 500 ms on the production
+host). The natural-ground
 labeling adds about 10-20 ms to Frontier's build (it reuses the build's voxel
 scan and works on 32-cell words; 3-10 ms per small map) and the prop
 classification a few ms; the scan now yields every 256 rows, so the longest
@@ -602,10 +646,19 @@ an interval to 57 ms (Waterworld, 46 ms).
   material as building material (a stone tower and a sand wall fall, a hill,
   a floating island and bedrock stay ground, a small floating stone block is
   pinned for good, no ground rubble, later placements) and props (a deck
-  whose middle is pinned falls whole once its posts are cut).
+  whose middle is pinned falls whole once its posts are cut). The collapse
+  cases cover a stepped landing, cuts and replacement during a warning,
+  material-dependent splitting, complete tower columns across ticks, one
+  hit at a seam, drift beside a ledge, liquid and portal preservation,
+  thin surfaces, the shape budget and the room's active chunk limit. A
+  slab cut in stages checks that a shortened load search still reaches
+  the 20% threshold and agrees with a full scan after reset.
 * `tools/voxel-damage-test.mjs`: fine damage on the shaped fixture (carves,
   holes, glass, collapse, blast fringe, restore), hazards and mines on detail
   cells, rubble, bot hop probe, and a map without shapes staying as before.
+* `tools/voxel-damage-live-test.mjs` checks real cover and ray holes on every
+  shipped map, fixed-aim mining counts, separate pane and frame damage,
+  protected surfaces, blast limits and Conquest, Bastion and TTT resets.
 * `tools/ttt-traps-test.mjs`: a TTT round's craters are restored at the next
   round's start and reach clients as block deltas.
 * `tools/structure-maps-test.mjs`: every map loads with zero collapses,

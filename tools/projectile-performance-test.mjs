@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../public/js/vendor/three.module.js';
 import { ProjectileFX } from '../public/js/weapons/projectiles.js';
-import { SEED_RULES } from '../shared/seed-rules.js';
+import { BRICK, STONE, WOOD } from '../shared/world/blocks.js';
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera();
@@ -49,59 +49,45 @@ assert.ok(scene.children.filter(o => o.isInstancedMesh).every(o => o.count === 3
 fx.dispose();
 assert.equal(scene.children.length, 0, 'dispose removes all projectile resources from scene');
 
-// A seed pod's camera-facing wake uses a fixed active budget and never bridges a sync jump.
-const seedScene = new THREE.Scene();
-const seedCamera = new THREE.PerspectiveCamera();
-seedCamera.position.set(0, 4, 10);
-seedCamera.lookAt(0, 4, 0);
-seedCamera.updateMatrixWorld();
-const seedFx = new ProjectileFX(seedScene, () => 0, { camera: seedCamera });
-for (let i = 0; i < 40; i++) seedFx.launch({ pid: `s${i}`, type: 'seed', o: [i, 4, 0], v: [0, 0, -34] });
-assert.equal(seedFx._seedTrailCount, 32, 'seed wake has a fixed active limit');
-for (let frame = 0; frame < 8; frame++) seedFx.update(1 / 60);
-const shell = seedFx.projectiles.get('s0');
-assert.ok(shell.seedTrail.geometry.drawRange.count > 0, 'moving pod draws its wake');
-assert.ok(Math.abs(shell.seedTrail.positions[0] - shell.seedTrail.positions[3]) > 0.15,
-  'wake keeps visible width when the pod flies toward the camera');
-seedFx.updateAuthority({ pid: 's0', o: [12, 4, -4], v: [0, 0, -34] });
-assert.equal(shell.seedTrail.geometry.drawRange.count, 0, 'authority correction clears the old path');
-seedFx.update(1 / 60);
-assert.equal(shell.seedTrail.geometry.drawRange.count, 6, 'new wake starts from corrected position');
-seedFx.clear();
-seedFx.launch({ type: 'seed', o: [0, 4, 0], v: [0, 0, -34] }, { local: true });
-for (let frame = 0; frame < 6; frame++) seedFx.update(1 / 60);
-const predicted = [...seedFx.projectiles.values()].find(p => p.local && p.type === 'seed');
-const predictedZ = predicted.z;
-assert.ok(seedFx.launch({ pid: 'adopted', type: 'seed', o: [0, 4, 0], v: [0, 0, -34], bn: 6 }, { fromSelf: true }));
-assert.ok(Math.abs(seedFx.projectiles.get('adopted').z - predictedZ) < 1e-6,
-  'authority launch adopts the advanced pod without snapping to its old muzzle');
-assert.equal(seedFx.projectiles.get('adopted').bouncesLeft, 6,
-  'unspent local prediction receives the full authority bounce budget');
-const adopted = seedFx.projectiles.get('adopted');
-seedFx.updateAuthority({ pid: 'adopted', o: [adopted.x, adopted.y, adopted.z],
-  v: [adopted.vx, adopted.vy, adopted.vz], bn: 2 });
-assert.equal(adopted.bouncesLeft, 2, 'later authority update owns the exact remaining budget');
-
-seedFx.clear();
-let contactMade = false;
-seedFx.raycast = (_x, _y, z) => {
-  if (contactMade || z > -0.45) return null;
-  contactMade = true;
-  return { x: 0, y: 4, z: -0.5, nx: 0, ny: 0, nz: 1, t: 0.01 };
-};
-seedFx.launch({ type: 'seed', o: [0, 4, 0], v: [0, 0, -34] }, { local: true });
-for (let frame = 0; frame < 12 && !contactMade; frame++) seedFx.update(1 / 60);
-const bounced = [...seedFx.projectiles.values()].find(p => p.local && p.type === 'seed');
-assert.ok(contactMade && bounced.bouncesLeft === SEED_RULES.preArmBounces - 1 && bounced.vz > 0,
-  'shared flight spends one pre-arm bounce and reflects the pod');
-const reflectedVz = bounced.vz;
-assert.ok(seedFx.launch({ pid: 'bounced', type: 'seed', o: [0, 4, 0], v: [0, 0, -34], bn: 6 }, { fromSelf: true }));
-assert.equal(seedFx.projectiles.get('bounced').bouncesLeft, 5,
-  'authority budget retains the bounce already spent by prediction');
-assert.equal(seedFx.projectiles.get('bounced').vz, reflectedVz,
-  'authority launch does not overwrite the reflected velocity with launch velocity');
-seedFx.dispose();
-assert.equal(seedScene.children.length, 0, 'seed wake resources are released');
+// A full room of QUARRY shots shares three batches; two extra cosmetic
+// streams per core are first to yield to the fixed trail budget.
+{
+  const scene = new THREE.Scene();
+  const fx = new ProjectileFX(scene, () => 0, { camera });
+  const initial = scene.children.length;
+  for (let i = 0; i < 192; i++) {
+    assert.ok(fx.launch({ pid: 'q' + i, type: 'quarry', block: i % 2 ? WOOD : BRICK,
+      o: [i, 14, 0], v: [0, 0, -35], fuse: 2100 }));
+  }
+  for (let frame = 0; frame < 8; frame++) fx.update(1 / 60);
+  const { cores, fronts, wake } = fx.quarry;
+  assert.equal(scene.children.length, initial + 3, 'one atlas batch, one pressure batch, one wake');
+  assert.equal(cores.count, 192, 'all charges stay visible');
+  assert.equal(fronts.count, 192);
+  assert(fx.quarry.tailCount > 0 && fx.quarry.tailCount < 192, 'wake memory is bounded');
+  assert(wake.geometry.drawRange.count <= wake.geometry.index.count);
+  const count = wake.geometry.drawRange.count;
+  fx.updateAuthority({ pid: 'q0', o: [12, 14, -4], v: [0, 0, -35] });
+  fx.update(1 / 60);
+  assert.equal(wake.geometry.drawRange.count, count);
+  const position = wake.geometry.attributes.position;
+  for (let i = 0; i < 26; i++) {
+    assert(Math.abs(position.getX(i) - 12) < 0.6, 'the corrected wake never bridges the old pose');
+  }
+  for (let i = 0; i < 100; i++) {
+    fx.quarryGrab({ id: 'enemy' + i, o: [i, 14, 0], block: STONE });
+    fx.explode({ type: 'quarry', x: i, y: 1, z: 2, n: [0, 1, 0], block: WOOD });
+  }
+  fx.update(1 / 60);
+  assert(fx.quarry.pulls.length < 100 && fx.quarry.ripples.length < 100);
+  assert(cores.count <= cores.instanceMatrix.count && fronts.count <= fronts.instanceMatrix.count);
+  assert.equal(fx.blasts.length, 0, 'no explosive payload');
+  fx.clear();
+  assert.equal(cores.count + fronts.count + wake.geometry.drawRange.count, 0);
+  assert.equal(fx.quarry.pulls.length + fx.quarry.ripples.length, 0);
+  fx.dispose();
+  assert.equal(scene.children.length, 0, 'all three QUARRY batches are released');
+}
 
 // Conquest tank shell: a tracer streak on the ballistic integrator, no rocket body, exhaust or smoke trail.
 {
@@ -121,6 +107,15 @@ assert.equal(seedScene.children.length, 0, 'seed wake resources are released');
   assert.ok(shellFx._lights.some(light => light.intensity > 0), 'the tracer lights its surroundings');
   shellFx.explode({ pid: 's1', type: 'shell', x: round.x, y: round.y, z: round.z, radius: 5.5, vehicleWeapon: 'tankHE' });
   assert.equal(shellFx.projectiles.size, 0); assert.ok(shellFx.blasts.length > 0, 'a shell blast spawns');
+  // Legacy Conquest autocannon presentation still flies as a ballistic streak.
+  assert.ok(shellFx.launch({ pid: 'a1', type: 'seed', o: [0, 20, 0], v: [0, 0, -260],
+    fuse: 900, vehicleWeapon: 'chinCannon', g: 2 }));
+  const round2 = shellFx.projectiles.get('a1');
+  assert.equal(round2.type, 'shell');
+  assert.equal(round2.gravity, 2);
+  assert.ok(round2.group.userData.streak);
+  shellFx.update(1 / 60);
+  assert(round2.z < -4);
   shellFx.dispose();
 }
-console.log('ok - 192-rocket budgets, shell wake cap/correction, Chaos bounce adoption, tank shell tracer and cleanup');
+console.log('ok - 192-rocket budgets, QUARRY batch limits and wake correction, vehicle shell streaks and cleanup');

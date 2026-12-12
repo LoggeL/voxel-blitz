@@ -1,0 +1,198 @@
+/* The room and its pedestal belong to the inspector. Let them show through the
+   single WebGL surface and the 2D rewards, including the no-WebGL fallback. */
+.vb-armory .vb-model-viewer,
+.vb-armory .vb-model-stage,
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] { background: transparent; min-height: 0; }
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] {
+  --art-shadow: drop-shadow(0 6px 6px #000b);
+  container: reward / size;
+  color: var(--armory-text);
+  height: 100%;
+  grid-template-rows: minmax(0, 1fr);
+}
+.vb-armory .vb-cosmetic-reward-art[data-size=stage]::before { display: none; }
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-cosmetic-render {
+  width: 90%; height: 88%; filter: brightness(1.16) drop-shadow(0 9px 10px #0009);
+}
+/* Reserve a separate line for the fallback notice, including on short sheets. */
+.vb-armory .vb-armory-stage:has(> .vb-armory-stage-art:not([hidden])):has(> .vb-armory-stage-note:not(:empty)) {
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+}
+.vb-armory .vb-armory-stage-art:not([hidden]) ~ .vb-armory-stage-note {
+  grid-area: 2 / 1; justify-self: center; margin: 3px 4px; text-align: center;
+  letter-spacing: 0; text-wrap: balance;
+}
+@container reward (max-height: 165px) {
+  .vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-part-plate:has(.vb-plate-icon:not([hidden])) :is(strong, .vb-part-slot) {
+    display: none;
+  }
+  .vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-part-plate .vb-plate-icon {
+    width: min(60cqi, 88cqb); height: min(60cqi, 88cqb);
+  }
+}
+.vb-armory .vb-model-stage .vb-model-hint {
+  right: auto; margin: 6px; padding: 3px 6px; font-size: 10px; letter-spacing: 0;
+  background: #070b10b8; color: var(--armory-muted); text-shadow: 0 1px 3px #000;
+}
+.vb-armory .vb-model-viewer[data-showcase=true] .vb-model-hint,
+.vb-armory .vb-model-stage.is-dragging .vb-model-hint { display: none; }
+
+/* The inspector docks this toolbar outside the canvas. */
+.vb-armory .vb-armory-toolbar .vb-model-toolbar {
+  width: fit-content; max-width: 100%; gap: 4px; padding: 0;
+  background: transparent; border: 0; justify-content: center;
+}
+.vb-armory .vb-model-toolbar .vb-model-label { display: none; }
+.vb-armory .vb-model-toolbar .vb-model-control {
+  display: grid; place-items: center; white-space: nowrap; padding: 0 10px;
+  min-width: 40px; min-height: 40px; background: #10161de6; color: var(--armory-text);
+  border: 1px solid #53606a; border-radius: 2px; text-shadow: none;
+  font: 700 11px/1 var(--font-ui, Arial, sans-serif); letter-spacing: .03em;
+}
+.vb-armory .vb-model-toolbar [data-viewer-action^=zoom] {
+  padding: 0; font: 400 21px/1 Arial, sans-serif;
+}
+.vb-armory .vb-model-toolbar [data-viewer-action=part] { min-width: 88px; }
+.vb-armory .vb-model-toolbar .vb-model-control:is(:hover, :focus-visible):not(:disabled) {
+  color: #fff; background: #272d33; border-color: var(--armory-gold);
+}
+.vb-armory .vb-model-toolbar .vb-model-control[aria-pressed=true] {
+  color: var(--armory-gold); border-color: currentColor; background: #342511f2;
+}
+@media (pointer:coarse) {
+  .vb-armory .vb-model-toolbar .vb-model-control { min-width: 44px; min-height: 44px; }
+}
+
+/* Player insignia and nameplates. The crest floats above a readable ID strip.
+   Its scale is limited by the actual stage, including short landscape sheets. */
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] :is(.vb-title-plate, .vb-part-plate, .vb-standard-plate) {
+  position: relative; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; width: 95%; max-height: 100%; padding: 0;
+  gap: clamp(2px, 2cqb, 7px); text-align: center;
+  background: none; border: 0; filter: var(--art-shadow);
+}
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-plate-icon {
+  display: block; width: min(58cqi, 60cqb, 196px); height: min(58cqi, 60cqb, 196px);
+  filter: var(--art-shadow); object-fit: contain; margin: 0 auto;
+}
+/* The starter crests share a dark atlas. Trim the original silhouettes so
+   the room's light is visible around the insignia, including in the gaps. */
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-title-plate .vb-cosmetic-art {
+  --atlas-size: min(72cqi, 94cqb, 294px);
+  flex: none; height: var(--atlas-size); margin-block: calc(-.12 * var(--atlas-size)) calc(-.25 * var(--atlas-size));
+}
+.vb-armory [data-design=rookie] .vb-title-plate .vb-cosmetic-art {
+  clip-path: polygon(21% 38%, 50% 19%, 78% 38%, 78% 48%, 73% 45%, 73% 61%, 50% 46%, 26% 61%, 26% 45%, 21% 48%);
+}
+.vb-armory [data-design=pathfinder] .vb-title-plate .vb-cosmetic-art,
+.vb-armory [data-design=vanguard] .vb-title-plate .vb-cosmetic-art {
+  clip-path: polygon(7% 18%, 29% 26%, 29% 23%, 50% 12%, 71% 23%, 71% 26%, 93% 18%, 93% 28%, 89% 31%, 89% 41%, 85% 43%, 85% 50%, 71% 57%, 50% 69%, 29% 57%, 15% 50%, 15% 43%, 11% 41%, 11% 31%, 7% 28%);
+}
+.vb-armory [data-design=veteran] .vb-title-plate .vb-cosmetic-art {
+  clip-path: polygon(7% 18%, 28% 25%, 28% 20%, 50% 10%, 72% 20%, 72% 25%, 93% 18%, 93% 31%, 89% 34%, 89% 43%, 85% 46%, 85% 54%, 72% 61%, 72% 66%, 50% 77%, 28% 66%, 28% 61%, 15% 54%, 15% 46%, 11% 43%, 11% 34%, 7% 31%);
+}
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] :is(.vb-title-plate-kicker, .vb-part-slot, .vb-standard-plate span) {
+  display: block; color: #edf2f7; font: 700 clamp(10px, min(4cqi, 5cqb), 14px)/1.2 var(--font-mono, monospace);
+  max-width: 94%; letter-spacing: .06em; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; text-shadow: 0 1px 3px #000;
+}
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] :is(.vb-title-plate, .vb-part-plate, .vb-standard-plate) strong {
+  max-width: 98%; padding: .06em .3em .08em .12em;
+  font: italic 400 clamp(14px, min(8.7cqi, 13cqb), 44px)/1 var(--armory-display, Impact, sans-serif);
+  letter-spacing: .03em; overflow-wrap: normal;
+  color: var(--armory-text); text-shadow: 0 2px 6px #000;
+}
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-title-plate strong { color: color-mix(in srgb, var(--item-color) 75%, white); }
+.vb-armory .vb-cosmetic-reward-art[data-size=stage][data-kind=nameplate] {
+  align-content: center; grid-template-rows: auto auto; gap: min(4cqb, 14px);
+}
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-nameplate-mock {
+  width: fit-content; max-width: 94%; padding: min(5cqb, 16px) clamp(10px, 4cqi, 24px);
+  border: 1px solid color-mix(in srgb, var(--item-color) 45%, #182027);
+  border-left: 4px solid var(--item-color); border-radius: 1px;
+  background: linear-gradient(105deg, color-mix(in srgb, var(--item-color) 13%, #11171c), #090f14 68%);
+  box-shadow: 0 6px 12px #0007;
+}
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-nameplate-mock-name {
+  font: 700 clamp(13px, 5.2cqi, 22px)/1.25 var(--font-ui, Arial, sans-serif);
+  letter-spacing: normal; gap: .55em;
+}
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-nameplate-mock-name bdi { overflow: hidden; text-overflow: ellipsis; }
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-sb-nameplate {
+  margin: 0; font: 700 clamp(10px, 3.2cqi, 14px)/1.35 var(--font-mono, monospace);
+  max-width: 68%; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* A real map capture behind the in-match reticle. The theme preview uses
+   the player's current shape and level badge with the candidate accent. */
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] > :is(.vb-theme-mock, .vb-reticle-preview) {
+  width: min(94cqi, 169cqb); height: min(88cqb, 54cqi); min-height: 0;
+  border-radius: 4px; overflow: hidden;
+  border: 1px solid #ffffff5e; box-shadow: 0 8px 14px #000a, inset 0 0 0 4px #0e1318;
+  background: radial-gradient(ellipse, #07101f6b, #06101a99 65%, #070d18db), url('/assets/maps/foundry-concept.webp') 50% 50% / cover;
+}
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-theme-mock .vb-reticle-preview {
+  background: none; min-height: 0;
+}
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-reticle-crosshair { filter: drop-shadow(0 1px 2px #000a); }
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-theme-mock .vb-reticle-crosshair { scale: 1.65; }
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-theme-mock-badge {
+  top: 8%; right: 5%; left: auto; max-width: 90%; padding: .25em .6em;
+  background: #0a1018c9; color: var(--item-color); font-size: clamp(10px, min(3.2cqi, 6cqb), 15px);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.vb-theme-swatch {
+  position: absolute; bottom: 8%; right: 5%; color: var(--item-color); text-transform: uppercase;
+  font: italic 400 clamp(14px, min(7cqi, 10cqb), 30px)/1 var(--armory-display, Impact, sans-serif);
+  text-shadow: 0 1px 4px #000; border-bottom: .14em solid currentColor; padding: 0 .22em .14em;
+}
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-signature-preview {
+  width: min(90cqi, 176cqb); padding: 9cqb 22% 10cqb 5cqi;
+  box-shadow: 0 9px 24px #0009; text-align: left;
+}
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-signature-preview strong {
+  overflow: hidden; text-overflow: ellipsis; font-size: clamp(14px, min(6cqi, 13cqb), 32px);
+}
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-signature-insignia {
+  width: 20%; height: auto; top: 50%; right: 4%; transform: translateY(-50%);
+}
+
+/* Each sound kit has its own cover. The record turns only during an audition. */
+.vb-armory .vb-cosmetic-reward-art[data-size=stage][data-kind=sound] { --record-size: min(58cqi, 78cqb, 300px); }
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-sound-record {
+  width: var(--record-size); left: calc(50% - .21 * var(--record-size)); top: 50%; translate: 0 -50%;
+  border: 2px solid #0e151d; box-shadow: 0 0 0 1px #98a0a9, 6px 12px 20px #000b;
+  background: conic-gradient(from 25deg, transparent, #bdd6ff48 12%, transparent 24%, transparent 56%, #f9dfa24a 68%, transparent 80%),
+    repeating-radial-gradient(circle, #070a0e 0 2px, #202327 2px 3px);
+}
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-sound-record > span {
+  background: radial-gradient(circle, #05070a 0 7%, #fff8 8% 10%, var(--item-color) 11% 52%, #05070a 54% 56%, var(--item-color) 58%);
+}
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-sound-sleeve {
+  width: var(--record-size); aspect-ratio: 1; position: relative; isolation: isolate;
+  transform: translateX(-23%) rotate(-6deg); background: linear-gradient(125deg, color-mix(in srgb, var(--item-color) 32%, #0c1118), #0c1015 55%);
+  box-shadow: 2px 9px 15px #000a, inset 0 0 0 3px #e6e5e91c;
+  border: 1px solid color-mix(in srgb, var(--item-color) 50%, #303843);
+}
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-sound-sleeve .vb-plate-icon {
+  position: absolute; width: 72%; height: 66%; top: 4%; left: 14%;
+}
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-sound-wave {
+  left: 6%; top: 34%; width: 88%; height: 65%; gap: 0; z-index: -1;
+  opacity: .16; transform: none;
+}
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-sound-wave > i { width: 6%; }
+.vb-armory .vb-cosmetic-reward-art[data-size=stage] .vb-sound-title {
+  color: var(--item-color); bottom: 10%; left: 3%; right: 3%; text-align: center;
+  font: italic 400 clamp(14px, min(7cqi, 11cqb), 38px)/1 var(--armory-display, Impact, sans-serif); letter-spacing: .025em;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .vb-armory:has([data-audition][aria-pressed=true]) .vb-cosmetic-reward-art[data-size=stage] .vb-sound-record {
+    animation: vb-record-turn 3.6s linear infinite;
+  }
+}
+@keyframes vb-record-turn { to { rotate: 1turn; } }
+@media (forced-colors:active) {
+  .vb-armory .vb-model-toolbar .vb-model-control { border: 1px solid ButtonText; }
+  .vb-armory .vb-model-toolbar .vb-model-control[aria-pressed=true] { border-color: Highlight; }
+}

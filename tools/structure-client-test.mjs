@@ -10,11 +10,13 @@ import { performance } from 'node:perf_hooks';
 import * as THREE from '../public/js/vendor/three.module.js';
 import { ChunkStore } from '../public/js/engine/chunks.js';
 import { StructureFx, STRUCTURE_FX, STRUCTURE_FX_TIERS, dominantMaterial } from '../public/js/fx/structure-fx.js';
+import { collapseFootprint, StructureSpray } from '../public/js/fx/structure-spray.js';
 import { FX_KINDS, FX_PRESETS } from '../public/js/fx/presets.js';
 import {
   collapseMatrix, collapsePoint, structureEventCells, STRUCTURE_EVENT_KINDS, STRUCTURE_RULES, COLLAPSE_WEAPON,
 } from '../shared/structure.js';
-import { AIR, STONE, PLANK, CONCRETE, BRICK, GLASS } from '../shared/world/blocks.js';
+import { AIR, STONE, PLANK, CONCRETE, BRICK, GLASS, METAL, LEAVES, MC_WATER } from '../shared/world/blocks.js';
+import { shapeFromBoxes } from '../shared/world/voxel-shapes.js';
 import { KillcamHistory } from '../public/js/player/killcam-history.js';
 import { WEAPON_NAMES, isVehicleKillKey } from '../public/js/ui/hud-support.js';
 import { KILL_KEY_ICONS, ICON_PATHS } from '../public/js/ui/conquest/icons.js';
@@ -524,6 +526,195 @@ check(() => {
   for (let i = 0; i < 400 && fx.pending.sections; i++) frame(world, fx, -100 + i);
   assert.equal(fx.pending.sections, 0, 'and drains');
 }, 'receipt budget');
+
+// ------------------------------------------------- structure spray and contacts
+// The particle system copies its inputs synchronously. Record them before
+// StructureSpray reuses its scratch vectors for the next burst.
+function sprayRecorder() {
+  const f = fakes(), puffs = [], chips = [];
+  f.fx.emit = (kind, pos, { ground, velocity, dir, count }) => {
+    assert(FX_PRESETS[kind] && [...pos, ground, ...velocity, ...dir].every(Number.isFinite));
+    puffs.push({ kind, pos: [...pos], ground, velocity: [...velocity], dir: [...dir], count });
+  };
+  f.chips.spawnParticles = (x, y, z, count, tint, opt) => {
+    assert([x, y, z, tint, ...opt.velocity, ...opt.stretch].every(Number.isFinite));
+    chips.push({ x, y, z, count, tint, thin: opt.thin, gravity: opt.gravity, stretch: [...opt.stretch],
+      velocity: [...opt.velocity], roll: opt.random() });
+  };
+  return { f, puffs, chips };
+}
+
+check(() => {
+  const world = makeWorld(), { f, puffs } = sprayRecorder();
+  const slab = box(4, 8, 8, 9, 6, 8, CONCRETE);
+  const cells = slab.flatMap(c => [c.x, c.y, c.z, c.t]);
+  const index = slab.map(c => idx(c.x, c.y, c.z));
+  const { rim, bottom } = collapseFootprint(cells, index, new Set(index), SX, SZ);
+  assert.equal(bottom.length, 15);
+  assert.equal(rim.length, 16, 'only outer bottom edges');
+  assert(rim.every(edge => cells[(edge & ~3) + 1] === 8));
+  const event = collapseEvent('c', 'k', 0, slab);
+  const land = { chunk: { cells, rim, bottom, event, seed: 77 }, x: event.p[0] + 0.6, y: 3, z: event.p[2],
+    n: slab.length, at: 1000, speed: 13 };
+  const spray = new StructureSpray(f.fx, f.chips, world.getBlock);
+  const step = shapeFromBoxes([[0, 0, 0, 4, 2, 4, STONE]]);
+  for (let x = 5; x < 10; x++) for (let z = 6; z < 9; z++) world.set(x, 2, z, STONE);
+  world.getBlock.shapeAt = (_x, y) => y === 2 ? step : null;
+  spray.update(1000, 1);
+  spray.impact(land, 2, 72, 10);
+  const skirt = puffs.filter(p => p.kind === 'dust' && p.dir[1] < 1);
+  assert.equal(skirt.length, 16);
+  for (const { pos: [x, y, z], ground, velocity: [vx, , vz] } of skirt) {
+    assert.equal(ground, 2.5, 'read the shaped surface after server-rounded lateral travel');
+    assert(y > ground && y < ground + 0.35 && x >= 5 && x <= 10 && z >= 6 && z <= 9);
+    assert((x - 7.5) * vx + (z - 7.5) * vz > 0, 'edge kicks outward');
+  }
+  const immediate = puffs.length;
+  spray.update(1050, 1);
+  assert.equal(puffs.length, immediate);
+  spray.update(1120, 1);
+  assert(puffs.length > immediate && puffs.slice(immediate).every(p => p.dir[1] > 1), 'slower rising roll');
+  assert.equal(spray.waves.length, 0);
+  spray.impact(land, 2, 72, 10);
+  const pending = puffs.length;
+  spray.update(1600, 1);
+  assert.equal(puffs.length, pending, 'a frame stall discards stale dust');
+}, 'shape-aware rolling dust across the footprint');
+
+check(() => {
+  const { f, puffs } = sprayRecorder();
+  let support = AIR;
+  const spray = new StructureSpray(f.fx, f.chips, (x, y, z) => x === 7 && y === 4 && z === 7 ? support : AIR);
+  const slab = box(5, 9, 8, 8, 5, 9, PLANK);
+  const cells = slab.flatMap(c => [c.x, c.y, c.z, c.t]);
+  const index = slab.map(c => idx(c.x, c.y, c.z));
+  const footprint = collapseFootprint(cells, index, new Set(index), SX, SZ);
+  const chunk = { cells, ...footprint, event: collapseEvent('c', 'k', 0, slab), seed: 123 };
+  const land = { chunk, x: 7.5, y: 5.5, z: 7.5, n: slab.length, at: 0, speed: 12 };
+  spray.update(0, 1);
+  spray.impact(land, 5, 10, 4);
+  assert.equal(puffs.length, 0, 'no impact jets in mid-air');
+  support = STONE;
+  spray.impact(land, 5, 10, 4);
+  assert(puffs.some(p => p.kind === 'dust') && puffs.every(p => p.ground === 5 && p.pos[0] === 7.5 && p.pos[2] === 7.5));
+  spray.getBlock.groundField = () => ({ groundY: (x, z, y) => y + (x - 7) * (z - 7) });
+  puffs.length = 0;
+  spray.impact(land, 5, 10, 4);
+  assert(puffs.length && puffs.every(p => p.ground === 5.25), 'contact follows sloped terrain above the voxel');
+  delete spray.getBlock.groundField;
+  support = MC_WATER;
+  puffs.length = 0;
+  spray.impact(land, 5, 10, 4);
+  assert(puffs.some(p => p.kind === 'water') && !puffs.some(p => p.kind === 'dust'));
+  spray.clear();
+  assert.equal(spray.waves.length, 0, 'no pending billows after clearing');
+}, 'narrow support and fluid contacts');
+
+check(() => {
+  const { f, chips } = sprayRecorder();
+  const spray = new StructureSpray(f.fx, f.chips, () => AIR);
+  const cells = [STONE, PLANK, METAL, GLASS, LEAVES].flatMap((t, i) => [i, 7, 0, t]);
+  spray.update(10, 1);
+  spray.fracture(cells, 5, 33);
+  const [stone, wood, metal, glass, leaves] = chips;
+  assert(wood.stretch[0] > stone.stretch[0] && wood.stretch[1] < stone.stretch[1]);
+  assert(metal.stretch[1] < wood.stretch[1] && glass.thin && !stone.thin);
+  assert(leaves.gravity < wood.gravity && wood.gravity < stone.gravity);
+  spray.fracture(cells, 5, 92);
+  spray.fracture(cells, 5, 33);
+  assert.deepEqual(chips.slice(-5), chips.slice(0, 5), 'unrelated fracture cannot affect a seeded event');
+}, 'material fragments and replay randomness');
+
+check(() => {
+  const world = makeWorld();
+  const slab = box(4, 12, 8, 8, 4, 12, CONCRETE);
+  const simulate = step => {
+    const { f, puffs } = sprayRecorder(), fx = makeFx(world, f, { masking: false });
+    fx.receive({ events: [creakEvent('k', 0, slab), collapseEvent('cc', 'k', 450, slab)] });
+    for (let t = 0; t <= 1000; t += step) fx.update(step / 1000, t);
+    const n = puffs.length;
+    fx.update(0.1, 1000);
+    assert.equal(puffs.length, n, 'a paused presentation emits no duplicates');
+    fx.dispose();
+    return puffs;
+  };
+  const regular = simulate(10);
+  assert(regular.some(p => p.kind === 'grit') && regular.some(p => p.kind === 'dust'));
+  assert.deepEqual(regular, simulate(25), 'same warning and moving dissipation at different render rates');
+}, 'presentation cadence');
+
+check(() => {
+  const world = makeWorld(), { f, puffs, chips } = sprayRecorder();
+  const fx = makeFx(world, f, { masking: false });
+  const left = box(4, 6, 8, 8, 4, 6, PLANK), right = box(7, 11, 8, 8, 4, 6, BRICK);
+  for (const cell of left) world.set(cell.x, 4, cell.z, STONE);
+  const a = collapseEvent('a', 'one', 450, left, { drop: 3 }), b = collapseEvent('b', 'one', 450, right);
+  const impact = (ev, y) => ({ kind: 'collapseLand', id: ev.id, at: ev.at + ev.land + 12,
+    n: ev.n, speed: 11, x: ev.p[0], y, z: ev.p[2] });
+  fx.receive({ events: [creakEvent('one', 0, [...left, ...right]), a, b] });
+  const shadows = [], batch = { add: (...args) => shadows.push(args) };
+  fx.update(0, 420);
+  fx.addContactShadows(batch);
+  assert.equal(shadows.length, 0, 'waiting chunks are still terrain');
+  fx.update(0, a.at + a.land - 15);
+  fx.addContactShadows(batch);
+  assert.equal(shadows.length, 3, 'three patches for two independent spans');
+  const expected = collapsePoint(a, [5.5, 8, 5.5], a.land - 15);
+  assert(expected.every((v, i) => Math.abs(v - shadows[0][i]) < 1e-6), 'shadow uses exact rotated underside');
+  fx.update(0, a.at + a.land + 1);
+  assert.equal(fx.counts.chunks, 1, 'first mesh released on time');
+  assert.equal(fx.recentLandings.size, 1, 'retain the late impact footprint');
+  assert(chips.every(p => p.y > 5), 'chip centres clear the ledge');
+  fx.receive({ events: [impact(a, 5.5), impact(b, 2.5)] });
+  puffs.length = 0;
+  fx.update(0, a.at + a.land + 13);
+  assert(puffs.some(p => p.ground === 5 && p.pos[0] < 5), 'late packet kept left edge instead of the pivot');
+  assert.equal(fx.recentLandings.size, 0);
+  puffs.length = 0;
+  fx.update(0, b.at + b.land + 13);
+  assert(puffs.some(p => p.ground === 2 && p.pos[0] > 11), 'second span hits the floor independently');
+  const sounds = f.audio.calls.filter(c => c[0] === 'impact');
+  assert.deepEqual(sounds.map(c => [c[1][1], c[2].material]), [[5, 'wood'], [2, 'stone']]);
+  shadows.length = 0;
+  fx.addContactShadows(batch);
+  assert.equal(shadows.length, 0);
+  fx.dispose();
+  assert.equal(fx.spray.waves.length, 0);
+}, 'split creak, ledge contacts and late replay packet');
+
+check(() => {
+  const world = makeWorld(), { f } = sprayRecorder();
+  const fx = makeFx(world, f, { masking: false });
+  const events = Array.from({ length: 60 }, (_, i) =>
+    collapseEvent(String(i), 'common', 0, box(i % 30, i % 30, 8, 8, 4, 4, PLANK)));
+  fx.receive({ events });
+  fx.update(0.01, events[0].land + 1);
+  assert(fx.recentLandings.size <= 32 && fx.counts.chunks === 0 && fx.root.children.length === 0);
+  fx.update(0.01, events[0].land + STRUCTURE_FX.impactGraceMs + 1);
+  assert.equal(fx.recentLandings.size, 0, 'lost landing packets do not accumulate');
+  fx.dispose();
+}, 'bounded missing-impact context');
+
+check(() => {
+  for (const { particles: share } of Object.values(STRUCTURE_FX_TIERS)) {
+    const { f, chips, puffs } = sprayRecorder();
+    const spray = new StructureSpray(f.fx, f.chips, () => STONE);
+    const event = { at: 5, n: 300, speed: 16, x: 10, y: 2.5, z: 12 };
+    spray.update(5, share);
+    for (let i = 0; i < 80; i++) {
+      spray.fracture([1, 8, 2, STONE], 48, i);
+      spray.impact(event, 2, 72, 12);
+      spray.update(5, share);
+    }
+    assert(chips.length <= 140 * share && chips.length > 10, 'bounded fragment budget');
+    assert(puffs.reduce((n, p) => n + p.count, 0) <= 360 * share, 'bounded sprite budget');
+    assert(spray.waves.length <= 24, 'pending waves are bounded');
+    const previous = chips.length;
+    spray.update(105, share);
+    spray.fracture([1, 8, 2, STONE], 48, 1);
+    assert(chips.length > previous && chips.length - previous <= Math.ceil(18 * share), 'refill by elapsed time');
+  }
+}, 'tiered simultaneous destruction budgets');
 
 // ------------------------------------------------------------- tier caps
 check(() => {

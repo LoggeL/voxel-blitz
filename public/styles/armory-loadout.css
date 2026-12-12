@@ -1,0 +1,336 @@
+/* Loadout and weapon lists share the same rail geometry. The rail and the
+   active choices scroll independently until the phone's pushed slot view. */
+.vb-armory .vb-armory-panel-loadout, .vb-armory .vb-armory-panel-weapons { padding: 0; overflow: hidden; }
+.vb-armory-loadout, .vb-bench {
+  display: grid;
+  grid-template-columns: clamp(196px, 17.5vw, 276px) minmax(0, 1fr);
+  min-height: 0;
+  height: 100%;
+  color: var(--armory-text);
+}
+.vb-armory-slots, .vb-armory-options, .vb-bench-options, .vb-bench-rail {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #4a555e transparent;
+  scrollbar-width: thin;
+}
+.vb-armory-slots, .vb-bench-rail {
+  padding: 18px 8px 26px 12px;
+  background: #090c10c4;
+  border-right: 1px solid #ffffff17;
+}
+.vb-armory-slots .vb-armory-rail-heading, .vb-armory-subgroup > h4, .vb-bench-groups .vb-bench-group h4 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--armory-muted);
+  font: 800 11px/1.3 var(--font-mono, monospace);
+  letter-spacing: .14em;
+}
+.vb-armory-slots .vb-armory-rail-heading { margin: 18px 8px 8px; }
+.vb-armory-slots .vb-armory-rail-heading:first-child { margin-top: 0; }
+.vb-armory-rail-heading::after, .vb-armory-subgroup > h4::after, .vb-bench-group h4::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #ffffff20;
+}
+.vb-armory-slot-list { display: grid; gap: 3px; }
+.vb-armory-slot, .vb-armory-weapon-row, .vb-bench-weapon, .vb-loadout-set-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  min-height: 56px;
+  margin: 0;
+  padding: 6px 9px;
+  border: 0;
+  border-inline-start: 3px solid transparent;
+  background: #ffffff05;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.vb-armory-slot:hover, .vb-armory-weapon-row:hover, .vb-loadout-set-row:hover, .vb-bench-weapon:hover { background-color: #ffffff12; }
+.vb-armory-slot[aria-current=true], .vb-bench-weapon[aria-pressed=true] {
+  border-inline-start-color: var(--armory-gold);
+  background: linear-gradient(98deg, #ffae183b, #ffba3512 84%), #141719;
+}
+.vb-armory-slot[aria-current=true] .vb-armory-slot-label, .vb-bench-weapon[aria-pressed=true] .vb-bench-weapon-name { color: var(--armory-gold); }
+.vb-armory-slot .vb-armory-art, .vb-loadout-set-row .vb-armory-art { width: 100%; height: auto; aspect-ratio: 1; background: transparent; }
+.vb-armory-loadout .vb-cosmetic-art[data-size=thumb] { mask-image: radial-gradient(ellipse, black 44%, #000a 57%, transparent 76%); }
+.vb-armory-slot-copy, .vb-loadout-set-copy { display: grid; gap: 3px; min-width: 0; }
+.vb-armory-slot-label, .vb-loadout-set-copy > span {
+  color: var(--armory-dim);
+  font: 700 10px/1.2 var(--font-mono, monospace);
+  letter-spacing: .06em;
+}
+.vb-armory-slot-name, .vb-loadout-set-copy > strong { font: 750 15px/1.1 var(--font-ui, Arial, sans-serif); overflow-wrap: anywhere; }
+.vb-armory-slot-count, .vb-armory-weapon-summary, .vb-loadout-set-state {
+  color: var(--armory-muted);
+  font: 600 11px/1.3 var(--font-mono, monospace);
+}
+.vb-armory-slot[data-has-new] .vb-armory-slot-count { color: var(--armory-gold); }
+.vb-armory-slot .vb-new-dot, .vb-armory-option[data-new]::after, .vb-bench [data-new]::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--armory-gold);
+  box-shadow: 0 0 8px #ffae1888;
+}
+.vb-armory-weapon-icon { width: 100%; height: 36px; object-fit: contain; filter: brightness(1.3); }
+.vb-armory-weapon-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
+.vb-armory-weapon-row .vb-armory-slot-name { font-size: 12px; }
+.vb-armory-drill { color: var(--armory-dim); font: 24px/1 Arial, sans-serif; }
+:hover > .vb-armory-drill { color: var(--armory-gold); }
+
+.vb-armory-options, .vb-bench-options {
+  padding: clamp(14px, 1.65vw, 30px) clamp(14px, 1.65vw, 30px) 28px;
+  container-type: inline-size;
+}
+.vb-armory-options { container-name: loadout-options; }
+.vb-armory-options .vb-armory-back { display: none; }
+.vb-armory .vb-armory-options-title, .vb-armory .vb-bench-title, .vb-armory .vb-loadout-set-heading h4 {
+  font: italic 400 clamp(24px, 2.3vw, 38px)/1.08 var(--armory-display, Impact, 'Arial Narrow', sans-serif);
+  letter-spacing: .02em;
+  color: var(--armory-text);
+  text-transform: uppercase;
+}
+.vb-armory-options .vb-armory-audience { margin: 5px 0 18px; color: var(--armory-muted); font: 500 13px/1.4 var(--font-ui, Arial, sans-serif); }
+.vb-loadout-filters, .vb-loadout-no-match {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.vb-loadout-filters .vb-loadout-filter, .vb-loadout-search {
+  min-height: 36px;
+  min-width: 0;
+  margin: 0;
+  padding: 7px 12px;
+  border: 1px solid var(--armory-line, #344049);
+  border-radius: 0;
+  background: #080b0f99;
+  color: var(--armory-muted);
+  font: 700 11px/1.3 var(--font-mono, monospace);
+  letter-spacing: .04em;
+}
+.vb-loadout-filter { cursor: pointer; }
+.vb-loadout-filters .vb-loadout-filter:hover { border-color: var(--armory-gold); }
+.vb-loadout-filters .vb-loadout-filter[aria-pressed=true] { border-color: var(--armory-gold); color: var(--armory-gold); background: #ffba3517; }
+.vb-loadout-search { flex: 1 1 165px; width: 100%; color: var(--armory-text); font: 500 13px/1.3 var(--font-ui, Arial, sans-serif); color-scheme: dark; }
+.vb-loadout-search::placeholder { color: var(--armory-dim); }
+.vb-loadout-no-match { justify-content: space-between; padding: 12px; background: #0c1015c9; font-size: 14px; }
+
+.vb-armory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(126px, 100%), 1fr));
+  gap: clamp(8px, 1.7cqi, 14px);
+}
+.vb-armory-options[data-kind=characterSkin] > .vb-armory-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.vb-armory-options:is([data-kind=sound], [data-kind=signature]) > .vb-armory-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.vb-armory-option, .vb-bench-option {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid #ffffff29;
+  border-bottom: 2px solid #46515b;
+  background: linear-gradient(145deg, #20282eee, #11161bf5 72%);
+  color: var(--armory-text);
+  cursor: pointer;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.vb-armory-option:not(:focus-visible), .vb-bench-option:not(:focus-visible), .vb-bench-tier-reward:not(:focus-visible) {
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+}
+.vb-armory-option[data-new]::after, .vb-bench .vb-bench-option[data-new]::after { right: 12px; }
+.vb-armory-option { grid-template-rows: auto 1fr auto; align-items: start; gap: 6px; padding: 6px 10px 12px; }
+.vb-armory-option[data-state=next], .vb-bench-option[data-state=next] { border-bottom-color: #bf8733; }
+.vb-armory-option[data-state=equipped], .vb-bench-option[data-state=equipped] {
+  background: linear-gradient(145deg, #4a361d, #221e17 72%);
+  border-bottom-color: var(--armory-gold);
+  border-top-color: #ffbd5066;
+}
+.vb-armory-option:is(:hover, :focus-visible), .vb-bench-option:is(:hover, :focus-visible) {
+  border-bottom-color: var(--armory-gold);
+  box-shadow: inset 0 0 0 1px var(--armory-gold), 0 2px 12px #0005;
+  background: linear-gradient(145deg, #46351e, #191b1d 72%);
+}
+.vb-armory-option[aria-busy=true], .vb-bench-option[aria-busy=true] { cursor: progress; }
+.vb-armory-option .vb-armory-option-art { grid-template: minmax(0, 1fr) / minmax(0, 1fr); width: 100%; height: auto; aspect-ratio: 1.37; background: transparent; }
+.vb-armory-option-art > .vb-cosmetic-reward-art[data-size] { height: 100%; aspect-ratio: auto; }
+.vb-armory-option-art > .vb-cosmetic-art[data-size=thumb] { width: auto; height: 126%; max-height: none; }
+.vb-armory-options[data-kind=characterSkin] .vb-armory-option-art {
+  aspect-ratio: .72;
+  max-height: clamp(185px, 32vh, 360px);
+  background: radial-gradient(ellipse at 50% 80%, #ffffff12, transparent 62%);
+}
+.vb-armory-option-art .vb-cosmetic-render { object-fit: contain; filter: brightness(1.15) drop-shadow(0 8px 8px #000a); }
+.vb-armory-options:is([data-kind=signature], [data-kind=sound]) .vb-armory-option-art { aspect-ratio: .9; }
+.vb-armory-option-name { font: 750 14px/1.2 var(--font-ui, Arial, sans-serif); }
+.vb-armory-options:is([data-kind=characterSkin], [data-kind=signature], [data-kind=sound]) .vb-armory-option-name {
+  font: italic 400 clamp(18px, 4.2cqi, 26px)/1.08 var(--armory-display, Impact, 'Arial Narrow', sans-serif);
+  text-transform: uppercase;
+}
+.vb-armory-option .vb-armory-chip { color: var(--armory-muted); font: 700 10px/1.3 var(--font-mono, monospace); align-items: flex-start; }
+.vb-armory-option .vb-armory-chip span { white-space: normal; overflow-wrap: anywhere; }
+.vb-armory-option .vb-armory-chip .vb-glyph { width: 12px; height: 12px; }
+.vb-armory-option[data-state=equipped] .vb-armory-chip, .vb-loadout-set-row[data-state=equipped] .vb-loadout-set-state { color: #97ebb2; }
+.vb-armory-option[data-state=next] .vb-armory-chip, .vb-armory-option[data-new] .vb-armory-chip, .vb-loadout-set-row[data-state=next] .vb-loadout-set-state { color: var(--armory-gold); }
+
+.vb-loadout-set { margin-top: clamp(22px, 4vh, 42px); }
+.vb-loadout-set-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.vb-armory .vb-loadout-set-heading h4 { font-size: 22px; }
+.vb-loadout-set-heading > span { color: var(--armory-muted); font: 700 11px/1.3 var(--font-mono, monospace); }
+.vb-loadout-set .vb-armory-bar { height: 3px; margin: 9px 0; }
+.vb-loadout-set-row {
+  grid-template-columns: 44px minmax(0, 1fr) minmax(0, max-content) auto;
+  border-inline-start-width: 0;
+  border-bottom: 1px solid #ffffff14;
+  background: #0c1015a6;
+}
+.vb-loadout-set-state { max-width: 20ch; overflow-wrap: anywhere; text-align: right; }
+.vb-loadout-set-copy > strong { font-size: 14px; }
+
+.vb-armory-mastery-options, .vb-armory-cue-volume { margin-top: 20px; border-block: 1px solid #ffffff20; background: #0a0e1299; }
+.vb-armory-mastery-options > summary, .vb-armory-cue-volume > summary {
+  min-height: 44px;
+  padding: 14px 12px;
+  color: var(--armory-text);
+  font: 800 12px/1.35 var(--font-mono, monospace);
+  letter-spacing: .06em;
+  cursor: pointer;
+}
+.vb-armory-mastery-options > summary::marker, .vb-armory-cue-volume > summary::marker { color: var(--armory-gold); }
+.vb-armory-mastery-options[open] { background: transparent; }
+.vb-armory-subgroup { margin: 8px 0 20px; }
+.vb-armory-subgroup > h4 { margin: 0 0 8px; }
+/* Most mastery weapons have just one callsign. Pack those groups side by side
+   and give the shared Arsenal rewards their own full row. */
+.vb-armory-options[data-kind=title] .vb-armory-subgroups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(126px, 100%), 1fr)); gap: 12px 10px; }
+.vb-armory-options[data-kind=title] .vb-armory-subgroup { display: grid; grid-template-rows: auto 1fr; min-width: 0; margin-bottom: 4px; }
+.vb-armory-options[data-kind=title] .vb-armory-subgroup:has(.vb-armory-option:nth-child(2)) { grid-column: 1 / -1; }
+.vb-armory-options[data-kind=title] .vb-armory-subgroup > h4 { font-size: 10px; letter-spacing: .06em; align-self: end; }
+.vb-armory-options[data-kind=title] .vb-armory-subgroup:not(:has(.vb-armory-option:nth-child(2))) .vb-armory-grid { grid-template-columns: minmax(0, 1fr); }
+.vb-armory-option-art:has(.vb-loadout-mastery-icon) { position: relative; }
+.vb-armory-option-art:has(.vb-loadout-mastery-icon) > .vb-cosmetic-reward-art[data-size] {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 30px;
+  height: 30px;
+}
+.vb-loadout-mastery-icon { width: 100%; height: 80%; object-fit: contain; filter: brightness(1.3) drop-shadow(0 4px 5px #000b); }
+.vb-armory-cue-volume > p { margin: 0 12px 10px; color: var(--armory-muted); font-size: 13px; }
+.vb-armory-cue { display: grid; grid-template-columns: minmax(88px, 1fr) minmax(80px, 1.5fr) 46px 78px; align-items: center; gap: 10px; padding: 6px 12px; }
+.vb-armory-cue label { color: var(--armory-text); font-size: 13px; }
+.vb-armory-cue input { width: 100%; min-width: 0; margin: 0; accent-color: var(--armory-gold); }
+.vb-armory-cue output { color: var(--armory-muted); text-align: right; font: 11px/1.3 var(--font-mono, monospace); }
+.vb-armory-cue .vb-btn { min-height: 36px; padding: 6px; font-size: 11px; }
+
+@container loadout-options (max-width: 485px) {
+  .vb-armory-options:is([data-kind=signature], [data-kind=sound]) > .vb-armory-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vb-armory-options:is([data-kind=signature], [data-kind=sound]) .vb-armory-option-art { aspect-ratio: 1.45; }
+  .vb-armory-cue { grid-template-columns: minmax(60px, 1fr) 46px 78px; gap: 6px; }
+  .vb-armory-cue label { grid-column: 1 / -1; }
+  .vb-loadout-set-state { max-width: 13ch; }
+}
+@container loadout-options (max-width: 370px) {
+  .vb-armory-options[data-kind=characterSkin] > .vb-armory-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vb-armory-options[data-kind=characterSkin] .vb-armory-option:first-child {
+    grid-column: 1 / -1;
+    grid-template-columns: 64px 1fr;
+    grid-template-rows: 1fr 1fr;
+    align-items: center;
+    padding: 5px;
+  }
+  .vb-armory-options[data-kind=characterSkin] .vb-armory-option:first-child .vb-armory-option-art { grid-row: span 2; aspect-ratio: 1; }
+  .vb-armory-options[data-kind=characterSkin] .vb-armory-option:first-child .vb-armory-option-name { align-self: end; }
+  .vb-armory-options[data-kind=characterSkin] .vb-armory-option:first-child .vb-armory-chip { align-self: start; }
+  .vb-loadout-set-row { grid-template-columns: 36px 1fr auto auto; padding: 6px 4px; gap: 7px; }
+  .vb-loadout-set-copy > span { font-size: 9px; }
+  .vb-loadout-set-state { max-width: 11ch; }
+}
+@container loadout-options (max-width: 275px) {
+  .vb-armory-grid, .vb-armory-options[data-kind=title] .vb-armory-subgroups { grid-template-columns: repeat(auto-fill, minmax(min(103px, 100%), 1fr)); }
+  .vb-armory-option { padding-inline: 7px; }
+  .vb-loadout-set-row { grid-template-columns: 35px minmax(0, 1fr) 12px; gap: 4px 8px; }
+  .vb-loadout-set-row .vb-armory-art { grid-row: span 2; }
+  .vb-loadout-set-state { grid-column: 2; max-width: none; text-align: left; }
+  .vb-loadout-set-row .vb-armory-drill { grid-area: 1 / 3 / span 2; }
+  .vb-armory-cue { grid-template-columns: minmax(0, 1fr) 46px; }
+  .vb-armory-cue .vb-btn { grid-column: 1 / -1; }
+}
+@media (min-width: 641px) and (max-width: 1099px) {
+  .vb-armory-loadout, .vb-bench { grid-template-columns: clamp(148px, 20vw, 198px) minmax(0, 1fr); }
+  .vb-armory-slots, .vb-bench-rail { padding: 12px 6px 18px; }
+  .vb-armory-slot, .vb-armory-weapon-row { grid-template-columns: 32px minmax(0, 1fr); gap: 2px 6px; padding: 6px; }
+  .vb-armory-slot .vb-armory-art { grid-row: span 2; }
+  .vb-armory-slot-count { grid-column: 2; font-size: 10px; }
+  .vb-armory-slot-name { font-size: 13px; }
+  .vb-armory-slot-label { font-size: 9px; }
+  .vb-armory-weapon-row > .vb-armory-drill { display: none; }
+}
+@media (min-width: 641px) and (max-width: 759px) {
+  .vb-armory-loadout, .vb-bench { grid-template-columns: 96px minmax(0, 1fr); }
+  .vb-armory-slots, .vb-bench-rail { padding-inline: 4px; }
+  .vb-armory-options, .vb-bench-options { padding-inline: 10px; }
+  .vb-armory-slots .vb-armory-rail-heading { font-size: 10px; letter-spacing: .04em; }
+  .vb-armory-slot, .vb-armory-weapon-row, .vb-bench-rail .vb-bench-weapon {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 6px 3px;
+    text-align: center;
+  }
+  .vb-armory-slot .vb-armory-art { width: 30px; }
+  .vb-armory-slot .vb-armory-slot-name, .vb-armory-weapon-summary { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .vb-armory-slot-label, .vb-bench-rail .vb-bench-weapon { font-size: 10px; letter-spacing: 0; }
+  .vb-armory-weapon-row .vb-armory-slot-name { font-size: 11px; }
+  .vb-bench-rail .vb-bench-weapon-icon { height: 28px; }
+}
+@media (max-width: 640px) {
+  .vb-armory .vb-armory-panel-loadout, .vb-armory .vb-armory-panel-weapons { overflow: auto; }
+  .vb-armory-loadout, .vb-bench { display: block; height: auto; }
+  .vb-armory-slots, .vb-armory-options, .vb-bench-options { overflow: visible; padding: 14px 14px 28px; border: 0; background: transparent; }
+  .vb-armory-loadout[data-view=slots] .vb-armory-options, .vb-armory-loadout[data-view=options] .vb-armory-slots { display: none; }
+  .vb-armory-slot, .vb-armory-weapon-row { min-height: 59px; background: #13191fd9; }
+  .vb-armory-options .vb-armory-back {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    width: calc(100% + 28px);
+    min-height: 44px;
+    margin: -14px -14px 14px;
+    padding: 0 14px;
+    border: 0;
+    border-bottom: 1px solid #ffffff24;
+    background: var(--armory-bg, #0a0e12);
+    color: var(--armory-gold);
+    font: 800 12px/1.2 var(--font-mono, monospace);
+    letter-spacing: .08em;
+    text-align: left;
+    cursor: pointer;
+  }
+  .vb-armory-option { scroll-margin-block: 52px 8px; }
+  .vb-loadout-filters .vb-loadout-filter, .vb-loadout-search, .vb-armory-cue .vb-btn { min-height: 44px; }
+  .vb-loadout-search { font-size: 16px; }
+}

@@ -14,26 +14,54 @@ export const MAX_TICKS_IN_FLIGHT = 3;
 
 const damageKey = row => `${row.x},${row.y},${row.z}`;
 
+// Only stalled peers need this accounting. Snapshot arrays and damage rows are
+// immutable and shared across recipients, so size each at most once per tick.
+// Count one comma per row. The array brackets in the eventual frame cover the
+// final comma and sendFrame still checks the exact size of the whole snapshot.
+const sizes = new WeakMap();
+function deltaBytes(value) {
+  let bytes = sizes.get(value);
+  if (bytes === undefined) {
+    bytes = Buffer.byteLength(JSON.stringify(value)) + (Array.isArray(value) ? -1 : 1);
+    sizes.set(value, bytes);
+  }
+  return bytes;
+}
+
 /** Accumulate one skipped tick's deltas into `held` (null starts a new hold). */
 export function holdTickDeltas(held, tick) {
-  held ??= { blocks: [], blockDamage: new Map(), events: [], ticks: 0 };
-  if (Array.isArray(tick.blocks)) for (const row of tick.blocks) held.blocks.push(row);
+  held ??= { blocks: [], blockDamage: new Map(), events: [], ticks: 0, bytes: 0 };
+  appendDeltas(held, tick, true);
+  held.ticks++;
+  return held;
+}
+
+function appendDeltas(held, tick, account) {
+  if (Array.isArray(tick.blocks) && tick.blocks.length) {
+    if (account) held.bytes += deltaBytes(tick.blocks);
+    for (const row of tick.blocks) held.blocks.push(row);
+  }
   // Damage rows are absolute per voxel: a later row for the same voxel wins.
   if (Array.isArray(tick.blockDamage)) for (const row of tick.blockDamage) {
     const key = damageKey(row);
+    if (account) {
+      const previous = held.blockDamage.get(key);
+      held.bytes += deltaBytes(row) - (previous ? deltaBytes(previous) : 0);
+    }
     held.blockDamage.delete(key);
     held.blockDamage.set(key, row);
   }
-  if (Array.isArray(tick.events)) for (const event of tick.events) held.events.push(event);
-  held.ticks++;
-  return held;
+  if (Array.isArray(tick.events) && tick.events.length) {
+    if (account) held.bytes += deltaBytes(tick.events);
+    for (const event of tick.events) held.events.push(event);
+  }
 }
 
 /** The tick to send carrying the held deltas first, in order, then its own. */
 export function mergeHeldDeltas(held, tick) {
   if (!held) return tick;
-  const merged = holdTickDeltas({ blocks: held.blocks, blockDamage: held.blockDamage, events: held.events, ticks: held.ticks }, tick);
-  return { ...tick, blocks: merged.blocks, blockDamage: [...merged.blockDamage.values()], events: merged.events };
+  appendDeltas(held, tick, false);
+  return { ...tick, blocks: held.blocks, blockDamage: [...held.blockDamage.values()], events: held.events };
 }
 
 /**

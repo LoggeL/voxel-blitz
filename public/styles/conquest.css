@@ -416,6 +416,45 @@ body:has(.vb-conquest-hud:not([hidden]) .cq-ring:not([hidden])) #reload-hint { t
 /* The driver's vehicle upgrade (row `upg`): outlined in the own colour, so it never reads as a status alarm. */
 .cq-badge-upgrade { padding: 0 5px; border: 1px solid var(--cq-own); color: var(--cq-own); background: #0f2533; }
 .cq-vehicle-telemetry { font-size: 11px; font-weight: 700; letter-spacing: 0.8px; color: var(--cq-sub); font-variant-numeric: tabular-nums; }
+/* The tank's regular driving views use the existing telemetry row. Driver
+   view has its own instruments and hides the entire card as before. */
+html:not(.vb-touch-mode) body:has(> .vb-conquest-hud[data-seated="tank"]:not([hidden])) {
+  --cqc-width: clamp(304px, calc(50vw - 172px), 408px);
+}
+.cq-vehicle[data-type="tank"] { gap: 5px; }
+.cq-vehicle[data-type="tank"] .cq-seat { padding-right: 7px; color: #d3dde3; letter-spacing: 0.4px; }
+.cq-vehicle[data-type="tank"] .cq-seat.is-you { color: #fff; box-shadow: inset 2px 0 var(--cq-own); }
+.cq-vehicle[data-type="tank"][data-role="driver"] .cq-vehicle-role {
+  display: flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap;
+}
+.cq-vehicle[data-type="tank"][data-role="driver"] .cq-vehicle-role[data-turn="left"]::before,
+.cq-vehicle[data-type="tank"][data-role="driver"] .cq-vehicle-role[data-turn="right"]::after {
+  content: ''; border-block: 4px solid transparent; border-inline-end: 6px solid currentColor;
+}
+.cq-vehicle[data-type="tank"][data-role="driver"] .cq-vehicle-role[data-turn="right"]::after { transform: rotate(180deg); }
+.cq-drive {
+  --motion: var(--cq-own); display: flex; align-items: center; gap: 6px;
+  line-height: 1; white-space: nowrap; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.cq-drive[data-gear="N"] { --motion: #b7c8d3; }
+.cq-drive[data-gear="R"] { --motion: #ffd166; }
+.cq-drive[data-pedal="brake"] { --motion: #ff9a67; }
+.cq-drive-gear {
+  min-width: 20px; line-height: 20px; text-align: center; font-size: 14px; font-weight: 800;
+  border-radius: 3px; color: #06121e; background: var(--motion);
+}
+.cq-drive-speed { font-size: 21px; font-weight: 800; text-align: right; min-width: 2ch; }
+.cq-drive-unit { color: var(--cq-sub); }
+.cq-drive-meter {
+  flex: 1; height: 6px; background: #ffffff20;
+  mask-image: repeating-linear-gradient(90deg, black 0 calc(10% - 2px), transparent calc(10% - 2px) 10%);
+}
+.cq-drive-meter i { display: block; height: 100%; background: var(--motion); }
+.cq-drive[data-pedal="coast"] .cq-drive-meter i { opacity: 0.65; }
+@media (prefers-reduced-motion: no-preference) { .cq-drive-meter i { transition: width 80ms linear; } }
+.cq-drive-hint { color: #d4e4ee; letter-spacing: 0.6px; overflow: hidden; text-overflow: ellipsis; }
+.cq-drive-hint:empty { display: none; }
+.cq-drive[data-pedal="brake"] .cq-drive-hint { color: var(--motion); }
 .cq-vehicle-weapons { display: grid; gap: 3px; }
 .cq-weapon { display: grid; grid-template-columns: 22px 1fr 80px 64px; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 3px; font-size: 12px; font-weight: 700; color: var(--cq-sub); }
 .cq-weapon.is-selected { background: #ffffff12; color: #fff; box-shadow: inset 2px 0 0 var(--cq-own); }
@@ -880,6 +919,22 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
 .vb-touch-mode .cq-vehicle-cm { grid-template-columns: 1fr 40px; font-size: 9px; }
 .vb-touch-mode .cq-vehicle-badges .cq-badge { font-size: 8px; }
 .vb-touch-mode .cq-vehicle-service { font-size: 9px; letter-spacing: 0.5px; }
+/* Keep two crew slots, heading and the service line readable without
+   growing the card down into the kill feed or the touch controls. */
+.vb-touch-mode .cq-vehicle[data-type="tank"] { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 5px 7px; }
+.vb-touch-mode .cq-vehicle[data-type="tank"] .cq-seat { padding: 1px 5px; font-size: 9px; letter-spacing: 0; }
+.vb-touch-mode .cq-vehicle[data-type="tank"] .cq-vehicle-stats { gap: 2px; }
+.vb-touch-mode .cq-vehicle[data-type="tank"] .cq-vehicle-badges { gap: 2px; }
+.vb-touch-mode .cq-vehicle[data-type="tank"] .cq-vehicle-badges:empty { display: none; }
+.vb-touch-mode .cq-vehicle[data-type="tank"] .cq-badge { letter-spacing: .3px; padding: 1px 4px; }
+/* The depot rate already indicates service, leaving room for crew repairs and upgrades. */
+.vb-touch-mode .cq-vehicle[data-type="tank"][data-servicing="true"] .cq-badge:has(.cq-badge-icon) { display: none; }
+.vb-touch-mode .cq-vehicle[data-type="tank"][data-role="driver"] .cq-vehicle-role { font-size: 11px; letter-spacing: .2px; gap: 3px; }
+.vb-touch-mode .cq-drive { gap: 4px; font-size: 10px; }
+.vb-touch-mode .cq-drive-gear { min-width: 15px; line-height: 15px; font-size: 11px; }
+.vb-touch-mode .cq-drive-speed { font-size: 16px; }
+.vb-touch-mode .cq-drive-meter { height: 5px; }
+.vb-touch-mode .cq-drive-hint { font-size: 9px; letter-spacing: .2px; }
 .vb-touch-mode .cq-interact { bottom: auto; top: calc(50% + 120px); font-size: 11px; padding: 4px 10px 4px 6px; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; }
 /* A jet's bomb pipper falls below the aim in a dive: the exit prompt steps up, under the vehicle card and clear of VIEW. */
 .vb-touch-mode .vb-conquest-hud[data-bomb-sight="true"] .cq-interact { top: auto; bottom: calc(50% + 132px); left: calc(50% + 30px); }
@@ -1013,6 +1068,9 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
   .vb-touch-mode .vb-conquest-hud[data-flight-tapes="true"] .cq-vehicle-telemetry { display: none; }
   .vb-touch-mode .cq-vehicle-main { grid-template-columns: 22px 1fr; }
   .vb-touch-mode .cq-hull { width: 22px; height: 32px; }
+  .vb-touch-mode .cq-vehicle[data-type="tank"] { max-height: calc(100vh - 219px); }
+  .vb-touch-mode .cq-vehicle[data-type="tank"] .cq-vehicle-weapons { gap: 1px; }
+  .vb-touch-mode .cq-vehicle[data-type="tank"] .cq-weapon { line-height: 11px; }
   .vb-touch-mode .cq-ring { top: calc(50% + 22px); }
   .vb-touch-mode .cq-ticker { top: calc(50% + 30px); bottom: auto; left: calc(50% - 122px); }
   .vb-touch-mode .vb-conquest-hud:has(.cq-interact:not([hidden])) .cq-ticker { top: calc(50% + 30px); bottom: auto; }
@@ -1070,6 +1128,24 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
   .cq-kit.is-locked .cq-kit-pick { grid-template-columns: 24px 1fr 16px; }
   .cq-kit-icon { width: 22px; height: 22px; }
   .cq-kit-name b { font-size: 12px; }
+}
+@media (orientation: landscape) and (max-height: 375px) {
+  .vb-touch-mode .cq-vehicle[data-type="tank"] { padding-block: 3px; }
+  .vb-touch-mode .cq-vehicle[data-type="tank"] .cq-weapon { padding-block: 0; }
+}
+@media (orientation: landscape) and (max-height: 350px) {
+  /* At 320 px high only the current row fits above the touch controls. */
+  .vb-touch-mode .cq-vehicle[data-type="tank"], .vb-touch-mode .cq-vehicle[data-type="tank"] .cq-vehicle-stats { gap: 1px; }
+  .vb-touch-mode .cq-vehicle[data-type="tank"] :is(.cq-vehicle-icon, .cq-vehicle-name) { display: none; }
+  .vb-touch-mode .cq-vehicle[data-type="tank"] .cq-vehicle-title { grid-area: 1 / 1; justify-self: end; }
+  .vb-touch-mode .cq-vehicle[data-type="tank"][data-role="driver"] .cq-vehicle-hp { grid-area: 1 / 1; margin-right: 58px; }
+  .vb-touch-mode .cq-vehicle[data-type="tank"] .cq-weapon:not(.is-selected) { display: none; }
+  /* The mirrored minimap has its own dock. Keep the left one just above the large stick. */
+  .vb-touch-mode body:not(:has(.vb-touch-controls.is-left-handed)) .vb-conquest-hud[data-seated="tank"] .cq-minimap {
+    --cq-minimap: min(104px, 100dvh - 242px);
+    top: calc(max(10px, env(safe-area-inset-top)) + 104px);
+    left: calc(max(12px, env(safe-area-inset-left)) + (104px - var(--cq-minimap)) / 2);
+  }
 }
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 600px) {
   /* The narrowest card: weapon name and ammo only (the ammo text already says RELOAD), a little taller. */
@@ -1505,6 +1581,56 @@ body:has(#match-result-screen[data-mode="conquest"]:not(.hidden)) :is(.vb-conque
   .vb-touch-mode .cq-weapon { grid-template-columns: minmax(0, 1fr) 20px minmax(40px, max-content); gap: 3px; letter-spacing: 0.2px; }
   .vb-touch-mode .cq-weapon > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .vb-touch-mode .vb-conquest-hud[data-flight-tapes="true"] .cq-vehicle-telemetry { display: none; }
+  /* Keep the centre of EXIT at least a button half-width from the large right or left thumb controls. */
+  .vb-touch-mode .vb-conquest-hud[data-seated="tank"] .cq-interact { left: min(50%, 100% - 188px); }
+  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .vb-conquest-hud[data-seated="tank"] .cq-interact { left: max(50%, 188px); }
+}
+@media (orientation: portrait) and (max-width: 350px) {
+  .vb-touch-mode .cq-vehicle[data-type="tank"] .cq-vehicle-main { grid-template-columns: minmax(0, 1fr); }
+  .vb-touch-mode .cq-vehicle[data-type="tank"] .cq-hull { display: none; }
+}
+@media (orientation: portrait) and (max-width: 380px) and (max-height: 740px) {
+  /* Centre VIEW under the minimap so the camera button clears the middle of a short screen. */
+  .vb-touch-mode body:has(.vb-conquest-hud[data-seated="tank"]:not([hidden])) .vb-touch-vehicleView {
+    top: calc(max(10px, env(safe-area-inset-top)) + 226px);
+    left: calc(max(12px, env(safe-area-inset-left)) + 30px);
+  }
+}
+@media (orientation: portrait) and (max-width: 340px) {
+  /* At 320 px, the pause button and the two 12 px screen margins leave
+     244 px for the score, with an 8 px gap between the two touch targets. */
+  .vb-touch-mode .vb-conquest-hud .cq-top { grid-template-columns: 56px auto 56px; gap: 4px; padding-inline: 4px; }
+  .vb-touch-mode .cq-team-name { font-size: 8px; }
+  /* Keep the health panel and the full-width touch targets. Only the
+     read-only item count stacks in the remaining gap on narrow screens. */
+  .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #hud #grenade-count {
+    width: 48px; padding: 2px; flex-direction: column; justify-content: center; gap: 0;
+  }
+}
+@media (orientation: portrait) and (max-height: 900px) {
+  /* Put temporary points just above the movement stick, away from both
+     the seat controls and the action buttons that return on dismount. */
+  .vb-touch-mode .vb-conquest-hud:is([data-seated=""], [data-seated="tank"]) .cq-ticker:not([hidden]) {
+    top: auto; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 114px);
+    left: max(8px, env(safe-area-inset-left)); width: 108px; transform: none; gap: 1px;
+  }
+  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .vb-conquest-hud:is([data-seated=""], [data-seated="tank"]) .cq-ticker:not([hidden]) {
+    left: auto; right: max(8px, env(safe-area-inset-right));
+  }
+  .vb-touch-mode .vb-conquest-hud[data-seated="tank"] .cq-ticker:not([hidden]) { width: clamp(82px, 100% - 238px, 108px); }
+  .vb-touch-mode :is([data-seated=""], [data-seated="tank"]) .cq-ticker-total { font-size: 17px; line-height: 1; }
+  .vb-touch-mode :is([data-seated=""], [data-seated="tank"]) .cq-ticker-line { letter-spacing: .3px; gap: 4px; line-height: 1; }
+  .vb-touch-mode :is([data-seated=""], [data-seated="tank"]) .cq-ticker-line b { font-size: 13px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  /* Use the side opposite the driving indicator, including mirrored controls. */
+  .vb-touch-mode .vb-conquest-hud[data-seated="tank"] .cq-ticker { left: calc(50% + 96px); width: 104px; }
+  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .vb-conquest-hud[data-seated="tank"] .cq-ticker { left: calc(50% - 96px); }
+}
+@media (orientation: portrait) and (max-height: 820px) {
+  .vb-touch-mode .cq-interact[data-type="enter"] { top: min(50% + 34px, 100% - 262px); }
+  .vb-touch-mode .vb-conquest-hud:has(.cq-interact[data-type="enter"]:not([hidden])) .cq-ring { left: 18%; }
+  .vb-touch-mode .vb-conquest-hud:has(.cq-ring:not([hidden])) .cq-interact[data-type="enter"] { left: 65%; }
 }
 
 /* ------------------------------------------------------------ map events */

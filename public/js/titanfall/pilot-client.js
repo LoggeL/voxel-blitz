@@ -129,26 +129,7 @@ export async function prepare(appRef) {
     } catch (error) { if (typeof console !== 'undefined') console.warn(`titanfall: ${kind} warm-up failed`, error); }
   }
   parent.add(group);
-  // The DANDELION (mgl) seed pod and its wake are stock ProjectileFX visuals with their own materials;
-  // titanfall hands the launcher out as an anti-titan pick, so its programs are warmed with the
-  // match. Hung in the effects group (not a character root: the shared materials keep their key).
-  let rounds = null, trailGeometry = null;
-  const projectileFx = appRef.effects?.projectiles;
-  if (appRef.liveEffectsGroup && typeof projectileFx?._buildVisual === 'function' && projectileFx.seedTrailMaterial) {
-    try {
-      rounds = new THREE.Group();
-      rounds.name = 'titanfall-seed-round-warmup';
-      rounds.visible = false;
-      rounds.add(projectileFx._buildVisual('seed').group);
-      trailGeometry = new THREE.BufferGeometry();
-      trailGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
-      trailGeometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(6), 3));
-      rounds.add(new THREE.Mesh(trailGeometry, projectileFx.seedTrailMaterial));
-      rounds.traverse(node => { node.frustumCulled = false; });
-      appRef.liveEffectsGroup.add(rounds);
-    } catch (error) { rounds = null; if (typeof console !== 'undefined') console.warn('titanfall: seed warm-up failed', error); }
-  }
-  weaponWarmup = { group, models, npcs, disposeAvatar: avatars.disposeAvatar, rounds, trailGeometry };
+  weaponWarmup = { group, models, npcs, disposeAvatar: avatars.disposeAvatar };
   // Grapple ropes: built with the match (visible, empty) so the warm-up links the line program.
   ropes?.dispose();
   ropes = appRef.liveEffectsGroup ? new GrappleRopes(THREE, appRef.liveEffectsGroup) : null;
@@ -159,9 +140,6 @@ function releaseWeaponWarmup() {
   weaponWarmup.group.removeFromParent();
   for (const model of weaponWarmup.models) { try { model.dispose(); } catch { /* already gone */ } }
   for (const avatar of weaponWarmup.npcs) { try { weaponWarmup.disposeAvatar(avatar); } catch { /* already gone */ } }
-  // The round's geometry and materials belong to ProjectileFX: only the hidden group and our trail buffer go.
-  weaponWarmup.rounds?.removeFromParent();
-  weaponWarmup.trailGeometry?.dispose();
   weaponWarmup = null;
 }
 

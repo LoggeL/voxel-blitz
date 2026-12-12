@@ -223,6 +223,7 @@ export class VehicleSystem {
     this.contactClock = 0; this.clockAnchor = 0; this.anchoredNow = null;
     this.infantryContacts = new Map();
     this.hullCrashes = new Map();
+    this.trackPressure = new WeakMap();
     this.fallSpeeds = new Map();
     this.boundaryAvoidance = new Map();
     this.lastDrivers = new Map();
@@ -374,11 +375,20 @@ export class VehicleSystem {
     if (rest > v.y && rest - v.y <= 1.25) v.y = rest;
     return v;
   }
-  /** A turn into rising ground lifts a standing hull instead of being refused. */
-  rideUp(v) {
-    if (!this.onSmooth(v)) return false;
-    const floor = this.placement(v, v.x, v.z);
-    if (floor == null || floor < v.y || floor - v.y > SMOOTH_HULL_RULES.rideUp) return false;
+  /** A rolling tank can turn onto the same step it can climb straight on.
+   * A stationary pivot still can't lift the hull up a vertical kerb. */
+  rideUp(v, turning = false) {
+    const rolling = turning && v.type === 'tank' && Math.abs(v.speed) > 0.1 && !this.fallSpeeds.has(v.id);
+    const limit = this.onSmooth(v) ? SMOOTH_HULL_RULES.rideUp : rolling ? VEHICLE_RULES.tank.maxStep : 0;
+    if (!limit) return false;
+    let floor = this.placement(v, v.x, v.z);
+    if (rolling && this.rollingOverStep(v, floor)) {
+      // The outside corner can meet a crate before the forward sweep does.
+      const outcome = this.ramVoxels(v, v.x, v.z, VEHICLE_RAM.tank, false, { stepping: true });
+      if (outcome === 'hold' || v.hp <= 0) return false;
+      if (outcome === 'clear') floor = this.placement(v, v.x, v.z);
+    }
+    if (floor == null || floor < v.y || floor - v.y > limit) return false;
     v.y = floor;
     return true;
   }
@@ -641,6 +651,7 @@ export class VehicleSystem {
     const airborne = isAircraft(v.type) && !v.grounded;
     v.seatOccupants[from.id] = null;
     if (from.drives) {
+      this.trackPressure.delete(v);
       if (!bot) this.lastDrivers.set(v.id, { player:p, team:this.teamOf(p), deaths:p.deaths, expires:this.contactClock + VEHICLE_MOMENTUM_RULES.driverCreditSeconds });
       v.occupantId = null; v.engineOn = false;
     }
@@ -773,6 +784,7 @@ export class VehicleSystem {
       for (const seat of vehicleSeats(v)) if (vehicleSeatOccupantId(v, seat.id) === String(p.id)) {
         v.seatOccupants[seat.id] = null;
         if (seat.drives) {
+          this.trackPressure.delete(v);
           if(v.hp > 0 && p.state === 'alive') this.lastDrivers.set(v.id, { player:p, team:this.teamOf(p),
             deaths:p.deaths, expires:this.contactClock + VEHICLE_MOMENTUM_RULES.driverCreditSeconds });
           v.occupantId=null; v.engineOn=false;
@@ -1606,20 +1618,40 @@ export class VehicleSystem {
     const limit = WADE_RULES.depth[v.type];
     return Number.isFinite(limit) && this.waterDepth(v) > limit;
   }
+  /** Ignore small changes on smooth slopes. Only scan for loose blocks when
+   * a step would otherwise lift a moving, grounded tank. */
+  rollingOverStep(v, floor) {
+    return v.type === 'tank' && floor != null && floor - v.y > 0.15
+      && Math.abs(v.speed) >= VEHICLE_RAM.tank.classes.brush && !this.fallSpeeds.has(v.id);
+  }
   moveGround(v, previous, controls, def, driver, dt, startSpeed = v.speed) {
-    if (!this.clearHull(v,v.x,v.y,v.z) && !this.rideUp(v)) { v.yaw=previous.yaw; v.yawRate=0; v.leftTrackSpeed=v.speed; v.rightTrackSpeed=v.speed; }
-    const dir=vehicleDirection(v.yaw), x=v.x+dir[0]*v.speed*dt,z=v.z+dir[2]*v.speed*dt;
-    let floor=this.placement(v,x,z), open=floor!=null || this.clearHull(v,x,v.y,z), held=false;
-    // Only a moving hull that is blocked rams: it breaks light voxels or shoves wrecks.
+    const driveSpeed = v.speed;
+    if (!this.clearHull(v, v.x, v.y, v.z) && !this.rideUp(v, v.yaw !== previous.yaw)) {
+      v.yaw = previous.yaw;
+      v.yawRate = 0;
+      v.leftTrackSpeed = v.rightTrackSpeed = v.speed;
+    }
+    if (v.hp <= 0) return;
+    const dir = vehicleDirection(v.yaw), x = v.x + dir[0] * v.speed * dt, z = v.z + dir[2] * v.speed * dt;
+    let floor = this.placement(v, x, z), open = floor != null || this.clearHull(v, x, v.y, z), held = false;
+    const stepping = this.rollingOverStep(v, floor);
     // A glancing hit (normal share under RAM_RULES.glancingNormal) scrapes along walls and only breaks brush.
     let slide;
-    if (!open && v.speed !== 0) {
+    if ((!open || stepping) && v.speed !== 0) {
       const travel = Math.abs(v.speed) * dt;
-      slide = travel > 1e-6 ? this.wallSlide(v, x, z) : null;
+      slide = !open && travel > 1e-6 ? this.wallSlide(v, x, z) : null;
       const glancing = !!slide && 1 - (slide.length / travel) ** 2 < RAM_RULES.glancingNormal ** 2;
-      const outcome = this.ramAhead(v, x, z, controls, startSpeed, dt, glancing);
-      if (outcome === 'clear') { floor = this.placement(v,x,z); open = floor!=null || this.clearHull(v,x,v.y,z); slide = undefined; }
-      else held = outcome === 'hold';
+      const outcome = stepping ? this.ramVoxels(v, x, z, VEHICLE_RAM.tank, false, { stepping })
+        : this.ramAhead(v, x, z, controls, startSpeed, dt, glancing);
+      if (v.hp <= 0) return;
+      if (outcome === 'clear') {
+        floor = this.placement(v, x, z);
+        open = floor != null || this.clearHull(v, x, v.y, z);
+        slide = undefined;
+      } else if (outcome === 'hold') {
+        open = false;
+        held = true;
+      }
     }
     if(open) {
       Object.assign(v,{x,z});
@@ -1659,6 +1691,13 @@ export class VehicleSystem {
       Object.assign(v, previous);
       rest(v);
       this.fallSpeeds.delete(v.id);
+    }
+    // Keep both tracks in phase with the speed after the impact, even on
+    // the last substep sent to the client.
+    if (v.type === 'tank' && v.speed !== driveSpeed) {
+      const turn = v.yawRate * def.width * 0.5;
+      v.leftTrackSpeed = v.speed - turn;
+      v.rightTrackSpeed = v.speed + turn;
     }
     Object.assign(v,{vx:(v.x-previous.x)/dt,vy:(v.y-previous.y)/dt,vz:(v.z-previous.z)/dt});
     // A disabled hull that cannot move under throttle reports immobilized.
@@ -1726,26 +1765,51 @@ export class VehicleSystem {
     for (const zone of this.ramGuards ?? []) if ((bx + 0.5 - zone.x) ** 2 + (bz + 0.5 - zone.z) ** 2 < zone.r2) return true;
     return false;
   }
-  /** A blocked, moving ground hull at its target pose: 'clear' when the way is
-   * now open, 'hold' when it broke blocks but must wait for the next tick, or
-   * null when it is stopped as before (wall, slope, live hull, heavy wreck). */
+  /** 'clear' means the scene changed and the target pose must be rechecked.
+   * 'hold' waits for the next tick's block budget. Null leaves the hull blocked. */
   ramAhead(v, x, z, controls, startSpeed, dt, glancing = false) {
     const ram = VEHICLE_RAM[v.type];
     if (!ram) return null;
-    const voxels = this.ramVoxels(v, x, z, ram, glancing);
+    const voxels = this.ramVoxels(v, x, z, ram, glancing, { controls, dt });
     if (voxels !== 'free') return voxels;
     return this.pushWrecks(v, x, z, ram, controls, startSpeed, dt) ? 'clear' : null;
   }
-  /** Break the voxels in the target hull volume when every one of them breaks
-   * for this hull at this speed (RAM_CLASS × VEHICLE_RAM.classes); unbreakable
-   * voxels in the bottom layer are steps and are left alone. 'free' means no
-   * voxel is in the way. Broken blocks go through the projectile context's
-   * destroyBlock: tickBlocks, blockRevision, the client block event and bots. */
-  ramVoxels(v, x, z, ram, glancing = false) {
+  /** Exclude suspended decks and continuous floors. A loose step rests on
+   * the ground and doesn't belong to any solid 2x2 patch at its own level. */
+  looseStep(x, y, z) {
+    const world = this.engine.world, d = world.dimensions;
+    if (d && (x <= 0 || z <= 0 || x >= d.sx - 1 || z >= d.sz - 1)) return false;
+    if (!isSolidBlock(world.getBlock(x, y - 1, z))) return false;
+    for (let dx = -1; dx <= 1; dx += 2) {
+      if (!isSolidBlock(world.getBlock(x + dx, y, z))) continue;
+      for (let dz = -1; dz <= 1; dz += 2) {
+        if (isSolidBlock(world.getBlock(x, y, z + dz)) && isSolidBlock(world.getBlock(x + dx, y, z + dz))) return false;
+      }
+    }
+    return true;
+  }
+  /** A driver pinned against a fence can keep pushing. Only continuous
+   * contact with the same cell counts, and it never adds speed to the hull. */
+  pressObstacle(v, x, y, z, controls, dt) {
+    if (!v.engineOn || v.occupantId == null || v.disabled || v.flooded || this.fallSpeeds.has(v.id)
+        || controls?.brake || !(Math.abs(controls?.throttle) > 0.5) || controls.throttle * v.speed <= 0
+        || this.engine.contexts?.projectiles?.canAffectWorld?.() === false) return 0;
+    const prior = this.trackPressure.get(v), sign = Math.sign(v.speed);
+    const continuous = prior && prior.driver === v.occupantId && prior.sign === sign
+      && prior.x === x && prior.y === y && prior.z === z && Math.abs(this.contactClock - prior.at - dt) < 1e-6;
+    const load = Math.min(VEHICLE_RAM.tank.classes.wood,
+      (continuous ? prior.load : 0) + VEHICLE_RULES.tank.acceleration * Math.abs(controls.throttle) * dt);
+    this.trackPressure.set(v, { x, y, z, driver: v.occupantId, sign, at: this.contactClock, load });
+    return load;
+  }
+  /** Resolve the target volume by material and speed. A tank can shatter a
+   * window beside a solid pillar; the remaining pillar still blocks movement.
+   * All removals use destroyBlock for the block delta, events and support checks. */
+  ramVoxels(v, x, z, ram, glancing = false, { controls, dt, stepping = false } = {}) {
     const rules = VEHICLE_RULES[v.type], world = this.engine.world, d = world.dimensions, hull = hullFootprint(v.type, x, z, v.yaw);
     if (d && (hull.minX < 0 || hull.minZ < 0 || hull.maxX > d.sx || hull.maxZ > d.sz || v.y < 0 || v.y + rules.height > d.sy)) return null;
-    const speed = Math.abs(v.speed), cells = footprintCells(hull);
-    let found = null;
+    const speed = Math.abs(v.speed), cells = footprintCells(hull), tank = v.type === 'tank';
+    let found = null, blocked = false, pressure;
     const field = this.groundView();
     // Over smooth ground the box that meets things is tilted and rides up onto the
     // surface (clearHull): ram what that box covers, or a branch over its raised
@@ -1763,16 +1827,31 @@ export class VehicleSystem {
         bottom = Math.max(plane.field.topY(bx, bz) + 1, Math.floor(cell.low + plane.c + lift + 0.03));
         top = Math.floor(cell.high + plane.c + lift + rules.height - 0.01);
       }
+      if (stepping) top = bottom;
       for (let by = bottom; by <= top; by++) {
         const type = world.getBlock(bx, by, bz);
         // The terrain under a smooth surface is ground to drive on, never something to break.
         if (!isSolidBlock(type) || field && by <= field.topY(bx, bz)) continue;
         const kind = RAM_CLASS[type], need = glancing && kind !== 'brush' ? undefined : ram.classes[kind];
-        if (!(speed >= need) || by <= 0 || this.ramGuarded(bx, bz)) { if (by === bottom) continue; return null; }
+        let breaks = need != null && by > 0 && !this.ramGuarded(bx, bz);
+        // A wall at one corner must not open a hole in a deck at another.
+        if (breaks && tank && by === bottom && (stepping || !isSolidBlock(world.getBlock(bx, by + 1, bz))))
+          breaks = this.looseStep(bx, by, bz);
+        if (breaks && !(speed >= need)) {
+          const soft = tank && !stepping && !glancing && (kind === 'brush' || kind === 'wood');
+          if (soft) pressure ??= this.pressObstacle(v, bx, by, bz, controls, dt);
+          breaks = soft && pressure >= need;
+        }
+        if (!breaks) {
+          if (by === bottom) continue;
+          if (!tank) return null;
+          blocked = true;
+          continue;
+        }
         (found ??= []).push({ x: bx, y: by, z: bz, type, d: (bx + 0.5 - v.x) ** 2 + (bz + 0.5 - v.z) ** 2 });
       }
     }
-    if (!found) return 'free';
+    if (!found) return blocked ? null : 'free';
     const port = this.engine.contexts?.projectiles;
     if (typeof port?.destroyBlock !== 'function' || port.canAffectWorld?.() === false) return null;
     if (v.ramTickId !== this.ramTickId) { v.ramTickId = this.ramTickId; v.ramTickLeft = ram.perTick; }
@@ -1781,7 +1860,7 @@ export class VehicleSystem {
     v.ramBudgetAt = clock;
     const allowed = Math.min(v.ramTickLeft, Math.floor(v.ramBudget));
     // Out of blocks for this tick: wait for the next. Out of budget: the wall stops it.
-    if (allowed <= 0) return v.ramBudget >= 1 ? 'hold' : null;
+    if (allowed <= 0) return !blocked && v.ramBudget >= 1 ? 'hold' : null;
     found.sort((a, b) => a.d - b.d || a.y - b.y);
     let broken = 0, hardness = 0, harm = 0;
     for (const block of found) {
@@ -1797,7 +1876,8 @@ export class VehicleSystem {
       const dir = vehicleDirection(v.yaw), sign = Math.sign(v.speed) || 1;
       this.damage(v.id, harm * RAM_RULES.damage, null, { cls: 'collision', impactVelocity: { vx: dir[0] * speed * sign, vy: 0, vz: dir[2] * speed * sign } });
     }
-    return broken === found.length ? 'clear' : 'hold';
+    // Re-test a partial impact against the surviving pillar immediately.
+    return blocked || broken === found.length ? 'clear' : 'hold';
   }
   /** Shove the ground wrecks in the target hull volume out of the way. The
    * impact is perfectly inelastic along the contact normal (mass ratio); while

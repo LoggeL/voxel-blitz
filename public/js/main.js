@@ -129,6 +129,9 @@ class Game {
         weapon: this.weapon, self: this.selfRow, match: this.matchState,
         enabled: this.session?.gameplayInputEnabled, alive: !!this.player?.alive,
         spectating: this.spectator?.active === true,
+        piloting: this.fpvPilot?.active === true,
+        vehicleSeated: this.vehicleController?.active === true,
+        personalWeapons: this.vehicleController?.seat?.personalWeapons === true,
         // The Support's MORTAR takes the kit wheel's gadget segment.
         deployable: this.conquestDeployable(),
       }),
@@ -158,9 +161,15 @@ class Game {
     this._acousticsAppliedRevision = 0;
     // Block or shape changed (shapes are interned, so equal codes mean the same cell).
     const edit = (x, y, z, write) => {
-      const block = getBlock(x, y, z), shape = shapeAt(x, y, z)?.code;
+      const block = getBlock(x, y, z), shape = shapeAt(x, y, z);
       const result = write();
-      if (block !== getBlock(x, y, z) || shape !== shapeAt(x, y, z)?.code) game._acousticRevision++;
+      const next = getBlock(x, y, z), nextShape = shapeAt(x, y, z);
+      if (block !== next || shape?.code !== nextShape?.code) {
+        game._acousticRevision++;
+        game.vehicleFx?.terrainChanged(x, y, z);
+        game.worldview?.chunkStore?.recordBreak?.(x, y, z, block, shape, next, nextShape);
+        if (shape || nextShape) game.effects?.impacts?.breaks?.cellChanged(x, y, z, block, shape, next, nextShape);
+      }
       return result;
     };
     this._world = Object.freeze({
@@ -200,6 +209,7 @@ class Game {
           this.titanfall?.onEvent(event);
           this.objectiveCues?.handleEvent(event, this.selfRow?.team, this.myId);
           this.conquestSoundscape?.handleEvent(event);
+          if (!this.killcam?.active) this.sndAudio?.handleEvent(event, this.myId);
           this.bridgeFx?.handleEvent(event);
           this.mapEventFx?.handleEvent(event);
           // Conquest weather: lightning flash, bolt and (through the soundscape) delayed thunder.
@@ -224,16 +234,17 @@ class Game {
             // Transient HUD banners for the tells that need a read before the audio cue.
             const banner = bastionEventBanner(event);
             if (banner) this.hud.bastionBanner(banner);
-            sfx.bastionCue(event.kind, event.pos ?? (Number.isFinite(event.x) ? [event.x, event.y, event.z] : null));
+            if (event.kind !== 'bastion_pickup' || String(event.id) === String(this.myId)) {
+              sfx.bastionCue(event.kind, event.pos ?? (Number.isFinite(event.x) ? [event.x, event.y, event.z] : null), event);
+            }
             if (event.kind === 'bastion_lane') this.worldview?.bastion?.event?.(event.kind);
             return;
           }
-          if (this.killcam?.active && ['shoot', 'bullet', 'stitch', 'hit', 'projectileLaunch', 'projectileUpdate', 'projectileStick',
+          if (this.killcam?.active && ['shoot', 'bullet', 'quarryGrab', 'hit', 'projectileLaunch', 'projectileUpdate', 'projectileStick',
             'projectileExplode', 'blockDamage', 'block', 'mine'].includes(event.kind)) {
-            // Keep the hidden live pins and missiles current for the return from replay.
+            // Keep the hidden live missiles current for the return from replay.
             // The replay's own audio and effects follow its recorded clock.
-            if (event.kind === 'stitch') this.effects?.stitch?.(event);
-            else if (event.kind === 'projectileUpdate') this.vehicleFx?.correctMissile(event);
+            if (event.kind === 'projectileUpdate') this.vehicleFx?.correctMissile(event);
             else if (event.kind === 'projectileExplode') this.vehicleFx?.endMissile(event.pid);
             return;
           }
@@ -523,11 +534,15 @@ class Game {
     this.vehicleView = new rt.VehicleView({ getBlock });
     this.cameraShake = new rt.CameraShake({ reducedMotion: displaySettings().reducedMotion });
     // Conquest: the river corridor drives the wading cue; the lazy Conquest sound bank decodes in the background.
-    this.vehicleAudio = new rt.VehicleAudio(sfx, { river: welcome.gameMode === 'conquest' ? rt.conquestPlanFor(welcome.map).river : null });
+    this.vehicleAudio = new rt.VehicleAudio(sfx, { getBlock, river: welcome.gameMode === 'conquest' ? rt.conquestPlanFor(welcome.map).river : null });
     // The low graphics tier (phones, weak laptops) decodes one take per group: about 58 instead of 85 MB of PCM.
     if (welcome.gameMode === 'conquest') {
       void sfx.loadConquestBank?.(graphics.tier === 'low' ? rt.CONQUEST_SAMPLE_MANIFEST_LITE : rt.CONQUEST_SAMPLE_MANIFEST);
-    } else void sfx.loadStructureBank?.(rt.STRUCTURE_SAMPLE_MANIFEST);
+    } else {
+      void sfx.loadStructureBank?.(rt.STRUCTURE_SAMPLE_MANIFEST);
+      this.mapSoundscape = new rt.MapSoundscape({ engine: sfx.objectiveAudio().engine,
+        mapId: this.mapMeta?.id ?? welcome.map, getBlock });
+    }
     this.worldview.scene.add(this.vehicleView.group);
     // One shared particle field (2 draws): structure collapse dust in every mode; Conquest adds
     // vehicle FX, destruction and the world ambience (the other modes need far fewer slots).
@@ -549,6 +564,7 @@ class Game {
     }
     this.vehicleController = new rt.VehicleController({ camera: this.camera,
       raycast: (origin, direction, distance) => this.worldview.pickCameraRay(origin, direction, distance),
+      inputBlocked: () => !this.session.gameplayInputEnabled || this.input.wheelActive || this.input.uiCaptured,
       cameraShake: this.cameraShake, getBaseFov: () => this.session.baseFov,
     });
     this.fpvPilot = new rt.FpvPilot({ getBlock });
@@ -572,7 +588,7 @@ class Game {
       onCapture: (capture) => this.input?.setUiCapture?.(capture),
       onRadio: () => this.objectiveCues?.radio?.(),
       combatHud: this.hud.combat,
-      inputEnabled: () => this.session.gameplayInputEnabled,
+      inputEnabled: () => this.session.gameplayInputEnabled && !this.input.wheelActive,
       shellRaycast: (origin, direction, distance) => this.worldview?.pickSolidRay(origin, direction, distance) ?? null,
       // XP progress toward locked classes (display only; unlocks come from the server's kit_unlocks).
       careerProfile: () => career?.profile ?? null,
@@ -591,6 +607,7 @@ class Game {
     this.effects = new rt.Effects(this.liveEffectsGroup, this.camera, getBlock, {
       mapId: this.mapMeta?.id,
       rim: this.worldview.rim,
+      atlas: this.worldview.atlas,
       // RIPTIDE discs home on their owner: the local body or a presented remote avatar.
       getEntityPosition: (id) => {
         if (id === this.myId) {
@@ -604,7 +621,6 @@ class Game {
       getGlaiveSeekBodies: (disc) => this.glaiveSeekBodies(disc.own ? this.myId : disc.ownerId),
       // Bullet impact sounds per surface (silent unless the Conquest sound bank has decoded).
       onWallImpact: (surface, pos) => sfx.bulletImpact?.(surface, pos),
-      onStitchArrival: pos => { if (!this.killcam?.active) sfx.stitch?.('hem', pos); },
       // Bolt wall-ricochet zap / RIPTIDE bounce tink: client-derived from the shared
       // integrators' bounced flag.
       onBounce: (x, y, z, type) => (type === 'glaive'
@@ -627,6 +643,7 @@ class Game {
       getFragments: (id, options) => this.vehicleView?.destructionFragments(id, options),
       fx: this.particleField, sfx, cameraShake: this.cameraShake,
     });
+    this.effects.impacts.setBreakField(this.particleField, graphics.tier);
     // Structural collapses in every mode (docs/structural-physics.md): proxies and falling
     // chunks share the terrain mesher and materials, dust the particle field, chips the impacts.
     this.structureFx = new rt.StructureFx({ parent: this.liveEffectsGroup, mesher: this.worldview.chunkStore, getBlock,
@@ -639,7 +656,8 @@ class Game {
     if (welcome.gameMode === 'conquest') this.mapEventFx = new rt.MapEventFx({ audio: sfx, cameraShake: this.cameraShake,
       getCamera: () => this.camera, fx: this.particleField, scene: this.worldview.scene, tier: graphics.tier });
     // The own bandage and resupply sounds (docs/audio/conquest-sfx.md).
-    if (welcome.gameMode === 'conquest') this.supplyAudio = new rt.SupplyAudio(sfx);
+    this.supplyAudio = new rt.SupplyAudio(sfx, { classic: welcome.gameMode !== 'conquest' });
+    if (welcome.gameMode === 'snd') this.sndAudio = new rt.SndAudio(sfx);
     this.interactProps = new rt.InteractProps({ scene: this.worldview.scene });
     this.worldview.scene.add(this.camera);
     this.ownBody = rt.makeFirstPersonBody();
@@ -690,10 +708,15 @@ class Game {
       sfx, cameraShake: this.cameraShake, getBlock, tracers: this.effects.tracers, muzzleLights: this.muzzleLights,
       scene: this.liveEffectsGroup });
     this.roster = new rt.AvatarRoster({
+      mapId: this.mapMeta?.id ?? welcome.map,
       getBlock,
       scene: this.liveAvatarsGroup,
       gore: (event, options) => this.effects?.gore(event, options),
       getMyId: () => this.myId,
+      landing: (remote, intensity, body) => sfx.landing(intensity, {
+        body, surface: footstepSurfaceAt(getBlock, remote), pos: [remote.x, remote.y, remote.z],
+      }),
+      waterMovement: (remote, cue) => sfx.waterMovement(cue, { pos: [remote.x, remote.y, remote.z] }),
       footstep: (remote, volume, avatar) => sfx.footstep(volume, {
         pos: [remote.x, remote.y, remote.z], body: avatar,
         surface: footstepSurfaceAt(getBlock, remote),
@@ -1000,6 +1023,9 @@ class Game {
     if (self && this.weapon) {
       this.weapon.reconcileServer({
         minigun: self.minigun, glaive: self.glaive, attachments: self.attachments,
+        quarryBlock: self.quarryBlock, quarryInputSeq: self.quarryInputSeq,
+        quarryShot: this.weapon.isCharging && this.weapon.def.id === 'quarry'
+          ? events.find(ev => ev?.kind === 'shoot' && ev.id === this.myId && ev.w === 'quarry') : null,
         mag: self.mag,
         reserve: self.reserve,
         chaosUpgrades: self.chaosUpgrades,
@@ -1064,7 +1090,7 @@ class Game {
     // The hands are busy with a hold (plant, defuse, revive, repair): the gun is stowed.
     if (this.interactAnim?.frame.weaponHidden === true) return false;
     if (this.vehicleController?.active || !this.session.gameplayInputEnabled || !this.player.alive ||
-        this.selfRow?.state !== 'alive' || this.weaponWheel.open || this.grenadePouch?.open ||
+        this.selfRow?.state !== 'alive' || this._wheelCapturedThisFrame || this.weaponWheel.open || this.grenadePouch?.open ||
         (this.player.physics.vault && !options.ignoreVault) || this.player.physics.chute > 0) return false;
     if (this.matchState?.mode === 'ttt') {
       const melee = grenade === 'melee' || (!grenade && this.weapon.def.mode === 'melee');
@@ -1253,6 +1279,7 @@ class Game {
     ctx.vehicleRole = ctx.vehicleSeated ? this.vehicleController.role : null;
     ctx.vehicleCanDrive = ctx.vehicleSeated && this.vehicleController.isDriver;
     ctx.vehicleCanFire = ctx.vehicleSeated && this.vehicleController.canFire;
+    ctx.vehiclePersonalWeapons = ctx.vehicleSeated && this.vehicleController.seat?.personalWeapons === true;
     // Conquest parachute: the JUMP button reads CHUTE (open) or CUT while it would toggle one.
     ctx.chute = alive && !ctx.vehicleSeated ? this.player.physics.chutePrompt?.() ?? null : null;
     // Build mode keeps the fire chip: it places the blueprint instead of shooting.
@@ -1301,6 +1328,7 @@ class Game {
       this._vehicleControlSample = null;
       this._vehicleSendAt = 0;
       this._seatReloadQueued = false;
+      this._seatCancelChargeQueued = false;
       // Reuse the local input gate to discard unsent fire/grenade/ADS latches.
       // Restoring the current permission immediately accepts genuinely new input.
       this.player.setGameplayInputEnabled(false);
@@ -1422,11 +1450,18 @@ class Game {
     const frameDt = Math.min(0.25, this.clock.getDelta());
     const dt = Math.min(0.05, frameDt);
     const now = nowMs();
+    this._wheelCapturedThisFrame = false;
     this.session.syncGameplayInput();
     this.syncTouchContext();
     this.input.poll(now, dt);
     // Drain spectator motion before LocalPlayer consumes and discards dead-player look.
     const spectatorLook = this.spectator?.active ? this.input.consumeDelta() : null;
+    // A quick wheel selection can open and finish inside sync(). It still
+    // owns this frame. Clearing a held trigger must cancel a charge, even
+    // when the overlay is already gone by prediction and packet sampling.
+    const wheelWasActive = this.input.wheelActive;
+    this._wheelCapturedThisFrame = wheelWasActive;
+    if (wheelWasActive || !this.session.gameplayInputEnabled || this.input.uiCaptured) this.vehicleController?.cancelInteraction();
     this.weaponWheel.sync();
     this.grenadePouch.sync();
     this.vetGrenadeRelease();
@@ -1437,14 +1472,16 @@ class Game {
     if (!this.session.gameplayInputEnabled) this.vehicleController?.consumeAction();
     // Pad Conquest controls: D-pad left taps enter or leave like T; the HUD maps
     // seats, countermeasures, spot, full map and the deploy screen.
-    const pad = this.input.padButtons;
-    this.vehicleController?.padInteract({ held: !!pad?.held.interact, pressed: !!pad?.pressed.interact },
-      this.session.gameplayInputEnabled && !!pad);
+    const pad = wheelWasActive ? null : this.input.padButtons;
+    this.vehicleController?.padInteract(pad ? { held: !!pad.held.interact, pressed: !!pad.pressed.interact } : null,
+      this.session.gameplayInputEnabled);
     this.conquestHud?.padInput({ pressed: pad?.pressed, held: pad?.held, blocked: !!this.hud.settingsOpen,
       scoped: this.vehicleController?.active !== true && !!this.weapon?.scopeActive });
     const seated = this.vehicleController?.active === true;
     // Flying the FPV drone: the body stands still on the server, the keys and the look fly the drone.
     const piloting = !seated && this.fpvPilot?.active === true;
+    // Both branches bypass the normal infantry fire transition.
+    if (seated || piloting) this.weapon.cancelCharge();
     // The handset raise, the boot static, SIGNAL LOST and the lowering (presentation only): the drone takes
     // the keys at once, the camera moves into it after the raise and holds its last frame through SIGNAL LOST.
     const fpvView = this.fpvTransition?.update(now, { active: piloting, alive: this.player.alive && !seated,
@@ -1473,6 +1510,12 @@ class Game {
       // Passengers with personal weapons reload their infantry gun: latch the one-shot R
       // press until the next 20 Hz send, where the server sees it as a reload edge.
       if (seatKeys.reload && this.vehicleController.seat?.personalWeapons) this._seatReloadQueued = true;
+      // Passenger controls bypass LocalPlayer. Keep short wheel/menu interruptions
+      // until the server gets a packet, even if a send fails or fire is pressed again.
+      if (this.vehicleController.seat?.personalWeapons && this.weapon.def.id === 'quarry' &&
+          (!this.session.gameplayInputEnabled || wheelWasActive || this.weaponWheel.open || this.grenadePouch?.open)) {
+        this._seatCancelChargeQueued = true;
+      }
       this.vehicleController.setFlightOptions?.(this.input.flightOptions?.(now));
       const controls = this.vehicleController.controls(seatKeys,
         this.input.consumeDelta(), this.session.gameplayInputEnabled && this.input.wantFireHeld && this.matchState?.phase === 'live', frameDt);
@@ -1480,9 +1523,15 @@ class Game {
       Object.assign(this.player.pos, { x: row.x, y: row.y, z: row.z });
       Object.assign(this.player.physics.vel, { x: 0, y: 0, z: 0 });
       this.player.view.yaw = controls.yaw; this.player.view.pitch = controls.pitch;
-      const axes = ['vehiclePitchControl', 'vehicleRollControl', 'vehicleYawControl'];
-      if (axes.some(field => Object.hasOwn(controls, field))) {
-        if (this._vehicleControlSample?.id !== row.id) this._vehicleControlSample = { id: row.id, duration: 0, totals: [0, 0, 0] };
+      // Keep short steering and braking taps between 20 Hz sends. Average
+      // only this seat's inputs and discard pending movement on a menu.
+      const drivingTank = this.vehicleController.type === 'tank';
+      const axes = drivingTank ? ['vehicleThrottle', 'vehicleSteer', 'vehicleBrake']
+        : ['vehiclePitchControl', 'vehicleRollControl', 'vehicleYawControl'];
+      if ((!drivingTank || this.session.gameplayInputEnabled) && axes.some(field => Object.hasOwn(controls, field))) {
+        if (!this._vehicleControlSample || this._vehicleControlSample.id !== row.id || this._vehicleControlSample.seatId !== this.vehicleController.seatId) {
+          this._vehicleControlSample = { id: row.id, seatId: this.vehicleController.seatId, duration: 0, totals: [0, 0, 0] };
+        }
         const sample = this._vehicleControlSample;
         sample.duration += dt;
         axes.forEach((field, i) => { sample.totals[i] += (Number.isFinite(controls[field]) ? controls[field] : 0) * dt; });
@@ -1498,9 +1547,14 @@ class Game {
         }
         const vehicleAction = this.session.gameplayInputEnabled ? this.vehicleController.consumeAction() : null;
         if (vehicleAction?.type === 'exit') { sampled.wantFire = false; this._vehicleControlSample = null; }
-        this.net?.sendInput({ ...sampled, keys: {}, weapon: this.weapon.slot, vehicleAction,
+        if (this._seatCancelChargeQueued && this.weapon.def.id === 'quarry') {
+          sampled.wantFire = false;
+          sampled.cancelCharge = true;
+        }
+        const sent = this.net?.sendInput({ ...sampled, keys: {}, weapon: this.weapon.slot, vehicleAction,
           reload: this._seatReloadQueued === true, ...(this.titanfall ? { titanHold: this.titanfall.titanHold() } : {}),
           vehicleControlId: row.id, vehicleControlSeatId: this.vehicleController.seatId });
+        if (sent) this._seatCancelChargeQueued = false;
         this._seatReloadQueued = false;
       }
       // Drain infantry one-shot actions so leaving a seat cannot replay them.
@@ -1614,6 +1668,7 @@ class Game {
     } else {
       this.player.updateCamera(dt, this.camera, def, this.weapon.adsT, this.session.baseFov, this.weapon.scopeActive, displaySettings().reducedMotion);
       // The boot now has this frame's pose, including forward stride and strafe.
+      if (groundContact.water) sfx.waterMovement(groundContact.water);
       if (groundContact.landing || groundContact.stepVolume) {
         const body = this.player.physics;
         const surface = footstepSurfaceAt(getBlock, body.pos, this.player.plantedBootPosition());
@@ -1632,7 +1687,6 @@ class Game {
       interactDown: !!this.player?.keys?.interact, chute: this.player?.alive ? this.player.physics.chutePrompt?.() ?? null : null,
       fpv: this.fpvFeedTelemetry(droneCamera, fpvView) });
     this.titanfall?.frame(dt, { camera: this.camera, nowMs: (this.serverNow || 0) + Math.max(0, now - (this.smokeObservedAt || now)) });
-    const stitchPinMs = this.weapon.def.stitch ? this.effects?.stitchPinRemainingMs?.(this.myId) ?? 0 : 0;
     try {
       // Body velocity in the camera frame: +x strafing right, +z backing up. The rig uses
       // it for a lagged lateral lean so the carried gun swings against direction changes.
@@ -1641,7 +1695,7 @@ class Game {
       const lateralSpeed = vel.x * Math.cos(yaw) - vel.z * Math.sin(yaw);
       const forwardSpeed = -(vel.x * Math.sin(yaw) + vel.z * Math.cos(yaw));
       this.rig.update(frameDt, {
-        stitchPinMs,
+        mapId: this.mapMeta?.id,
         medkitActive: this.player.alive && this.player.medkit.active,
         medkitProgress: this.player.medkit.progress,
         speed: this.player.speedXZ,
@@ -1684,12 +1738,8 @@ class Game {
       this.vehicleFx?.update(dt, this.camera);
       this.particleField?.update(dt, this.camera);
       this.vehicleDestructionFX?.update(dt);
-      const latest = this.net?.latestSnapshots?.at(-1);
-      this.vehicleAudio?.update(latest?.vehicles, this.camera.position, { self: this.selfRow, groundFires: latest?.fireFields });
       this.conquestAmbience?.update(dt, this.camera);
       this.weatherView?.update(dt, this.camera);
-      this.conquestSoundscape?.update(dt, this.camera, { match: this.matchState, selfTeam: this.selfRow?.team,
-        inVehicle: !!this.vehicleController?.active });
       // A replay streams the ground around its own camera (a killer across a large map).
       this.worldview.update(dt, this.killcam?.active ? this.killcam.camera : this.camera, { targetFps: this.frameRate.targetFps });
       // After the terrain rebuild budget: proxies swap in the frame their chunk rebuilt.
@@ -1698,8 +1748,9 @@ class Game {
       this.supplyAudio?.update(this.player?.medkit);
       this.mapEventFx?.update(frameDt, { match: this.matchState, mapId: this.mapMeta?.id ?? null, selfTeam: this.selfRow?.team ?? null,
         reducedMotion: displaySettings().reducedMotion });
-      this.interactProps?.update({ match: this.matchState, mapId: this.mapMeta?.id ?? null, nowMs: now,
-        serverNow: Number.isFinite(this.serverNow) ? this.serverNow + Math.max(0, now - (this.smokeObservedAt || now)) : null });
+      const objectiveTime = Number.isFinite(this.serverNow) ? this.serverNow + Math.max(0, now - (this.smokeObservedAt || now)) : null;
+      this.interactProps?.update({ match: this.matchState, mapId: this.mapMeta?.id ?? null, nowMs: now, serverNow: objectiveTime });
+      this.sndAudio?.update(this.matchState, objectiveTime, now, this.killcam?.active);
     } catch (error) { this.phaseError('fx/rig', error); }
     try {
       if (this.build) {
@@ -1746,15 +1797,11 @@ class Game {
     const reticle = this.rt.projectAimReticle(this.camera, this.player.shotYaw, this.player.shotPitch);
     const launcherSight = this.sampleLauncherSight(now, seated);
     const weaponModel = this.weapon.readModel(now);
+    if (weaponModel.wid === 'quarry') weaponModel.quarryPitch = this.player.shotPitch;
     // RIPTIDE pips: the HUD's in-flight, embedded and fabrication split lives with the
     // disc presentation (server launch/explode/glaiveStock events); `mag` stays authoritative.
     if (weaponModel.glaive) {
       weaponModel.glaive = { ...weaponModel.glaive, ...(this.effects?.glaiveHudState?.() || {}) };
-    }
-    if (this.weapon.def.stitch) {
-      weaponModel.stitchPinMs = stitchPinMs;
-      weaponModel.stitchPinReason = this.effects?.stitchPinReason?.(this.myId) ?? null;
-      weaponModel.stitchHoldMs = this.weapon.def.stitch.anchorMs;
     }
     this.hud.setState({
       crosshairX: reticle.x,
@@ -1812,11 +1859,6 @@ class Game {
     // Full panic alone throbs at 60% of near-death intensity: fear you can hear.
     const panicDanger = this.player.alive ? this.player.panic * 0.6 : 0;
     sfx.dangerPulse(Math.max(hpDanger, panicDanger), now);
-    const forward = fwdFromAngles(this.player.aimYaw, this.player.aimPitch);
-    sfx.setListener({
-      fwd: [forward.x, forward.y, forward.z],
-      pos: [this.camera.position.x, this.camera.position.y, this.camera.position.z],
-    });
     this._postFrame.smokeFields = this.smokeFields;
     this._postFrame.smokeNow = (this.serverNow || 0) + Math.max(0, now - (this.smokeObservedAt || now));
     this._postFrame.time = now / 1000;
@@ -1830,6 +1872,21 @@ class Game {
     // A tank cannon flash takes the remote muzzle-light slot for 90 ms.
     this.vehicleFx?.applyMuzzleLight();
     const replaying = this.killcam?.update(frameDt, this.camera.aspect, this.session.baseFov);
+    // The listener follows the rendered view, including seat, spectator and camera roll.
+    // In a replay the killcam sets it just before playing its recorded events.
+    try {
+      const view = replaying ? this.killcam.camera : this.camera;
+      if (!replaying) sfx.setListener({ pos: view.position.toArray(), quaternion: view.quaternion });
+      // Keep emitter selection, seat acoustics and ambience on the same timeline as the listener.
+      const replay = replaying ? this.killcam.sample : null;
+      const latest = replaying ? null : this.net?.latestSnapshots?.at(-1);
+      const self = replaying ? replay?.players.get(this.killcam.clip?.killer) : this.selfRow;
+      const vehicles = replay?.vehicles ? Array.from(replay.vehicles.values()) : latest?.vehicles;
+      this.vehicleAudio?.update(vehicles, view.position, { self, groundFires: latest?.fireFields });
+      this.mapSoundscape?.update(dt, view);
+      this.conquestSoundscape?.update(dt, view, { match: this.matchState, selfTeam: self?.team,
+        inVehicle: replaying ? self?.vehicleId != null : !!this.vehicleController?.active });
+    } catch (error) { this.phaseError('spatial audio', error); }
     // A finished or skipped replay hands over to the mode's own respawn screen at once.
     const replayHold = !!(this.killcam?.active || this.killcam?.pending);
     if (this._replayHold && !replayHold) this.conquestHud?.syncReplay?.();
@@ -1846,6 +1903,8 @@ class Game {
     characterFrame.roster = replaying ? this.killcam.roster : this.roster;
     characterFrame.bodyPosition = !replaying && !spectating && this.player.alive ? this.player.pos : null;
     characterFrame.vehicles = replaying ? this.killcam.vehicles : this.vehicleView;
+    characterFrame.structureFx = replaying ? this.killcam.structure : this.structureFx;
+    characterFrame.impacts = replaying ? this.killcam.impacts : this.effects?.impacts;
     this.worldview.presentCharacters?.(characterFrame);
     const renderStart = performance.now();
     if (renderFrame && replaying) {
@@ -1910,10 +1969,12 @@ class Game {
     this.vehicleFx?.dispose(); this.vehicleFx = null;
     this.conquestAmbience?.dispose(); this.conquestAmbience = null;
     this.weatherView?.dispose(); this.weatherView = null;
+    this.mapSoundscape?.dispose(); this.mapSoundscape = null;
     if (this.conquestSoundscape) { this.conquestSoundscape.dispose(); this.conquestSoundscape = null; sfx.unloadConquestBank?.(); }
     this.structureFx?.dispose(); this.structureFx = null;
     this.bridgeFx?.clear(); this.bridgeFx = null;
     this.supplyAudio = null;
+    this.sndAudio = null;
     this.mapEventFx?.clear(); this.mapEventFx = null;
     this.interactProps?.clear(); this.interactProps = null; this.interactAnim = null;
     this.particleField?.dispose(); this.particleField = null;
@@ -1953,6 +2014,7 @@ class Game {
     this.effects?.dispose();
     this.worldview?.dispose();
     this.weaponWheel.reset();
+    this._wheelCapturedThisFrame = false;
     this.input?.cancelGrenade?.('reset');
     this.grenadePouch?.reset();
     this.input?.consumeGrenadeUiEvents?.(); // stale pulses must not flash in the next session
@@ -1968,6 +2030,7 @@ class Game {
     this._replayHold = false;
     this._fpvFireLatch = false;
     this._seatReloadQueued = false;
+    this._seatCancelChargeQueued = false;
     this._inputVehicleSeatKey = '';
     this._battlefieldFog = false;
     this._padScoreboard = false;

@@ -1,20 +1,22 @@
 // Pure armory view models over `careerView` and shared/career.js. No DOM.
 import {
-  PROGRESSION_BRANCHES, PROGRESSION_TREE, LOADOUT_SLOTS, MASTERY_TIERS, MASTERY_BADGES, MASTERY_WEAPON_IDS,
+  PROGRESSION_BRANCHES, PROGRESSION_TREE, LOADOUT_SLOTS, MASTERY_TIERS, MASTERY_BADGES, MASTERY_WEAPON_IDS, RETIRED_MASTERY_REWARDS,
   careerItemState, childrenOf, branchRoots, masteryTracks, treeNode, xpForLevel, serviceStars,
 } from '../../../../shared/career.js';
+import { RETIRED_MASTERY_BADGES } from '../../../../shared/career-mastery.js';
 import { FREE_WEAPON_IDS } from '../../../../shared/combatmath.js';
 import { OPTICS, GRIPS, COUNTERS, normalizeAttachments } from '../../../../shared/weapon-attachments.js';
 import { WEAPON_NAMES } from '../hud-support.js';
 
 export const format = value => Number(value || 0).toLocaleString('en-US');
-const INDEX = new Map(PROGRESSION_TREE.map((item, at) => [item.id, at]));
+const OPTIONS = [...PROGRESSION_TREE, ...RETIRED_MASTERY_REWARDS];
+const INDEX = new Map(OPTIONS.map((item, at) => [item.id, at]));
 const TRACKS = new Map(PROGRESSION_BRANCHES.map(branch => [branch.id, branch.track]));
 export const levelTrack = item => TRACKS.get(item?.branch) === 'level';
 export const LEVEL_BRANCHES = PROGRESSION_BRANCHES.filter(branch => branch.track === 'level');
 const SLOT_IDS = LOADOUT_SLOTS.map(slot => slot.id);
 export const slotOf = id => LOADOUT_SLOTS.find(slot => slot.id === id) || null;
-export const weaponName = weapon => WEAPON_NAMES[weapon] || String(weapon || '').toUpperCase();
+export const weaponName = weapon => WEAPON_NAMES[weapon] || RETIRED_MASTERY_BADGES[weapon] || String(weapon || '').toUpperCase();
 const titleCase = text => text.toLowerCase().replace(/(^|[^a-z])([a-z])/g, (_, lead, letter) => lead + letter.toUpperCase());
 export const badgeName = weapon => titleCase(MASTERY_BADGES[weapon] || weapon);
 /** Kinds the LOADOUT tab equips; weapon skins and attachments live on the WEAPONS tab. */
@@ -87,7 +89,8 @@ export function tileState(profile, id) {
     requirements: state.requirements, blockedByParent: state.blockedByParent, owned: state.owned && !state.locked };
 }
 
-const itemsForSlot = slotId => PROGRESSION_TREE.filter(item => item.kind === slotId);
+const itemsForSlot = (profile, slotId) => OPTIONS.filter(item => item.kind === slotId
+  && (!item.retired || careerItemState(profile, item).eligible));
 const equippedIn = (profile, slotId) => profile?.equipped?.[slotId] || slotOf(slotId)?.standard || 'standard';
 export const itemName = id => id === 'standard' ? 'Standard' : treeNode(id)?.name || 'Standard';
 
@@ -98,7 +101,7 @@ export function slotOptions(profile, slotId) {
   if (!slot) return [];
   const current = equippedIn(profile, slotId);
   const rank = { equipped: 0, owned: 0, next: 1, locked: 2 };
-  const options = itemsForSlot(slotId).map(item => ({ ...tileState(profile, item.id),
+  const options = itemsForSlot(profile, slotId).map(item => ({ ...tileState(profile, item.id),
     group: item.branch === 'mastery' ? 'mastery' : 'career', weapon: item.weapon || null }))
     .sort((a, b) => rank[a.state] - rank[b.state] || INDEX.get(a.id) - INDEX.get(b.id));
   if (slot.standard !== 'standard') return options;
@@ -110,7 +113,7 @@ export function slotOptions(profile, slotId) {
 /** LOADOUT rail: each slot with its equipped item and unlock count, plus one row per weapon. */
 export function loadoutModel(profile, isNew = () => false) {
   const slots = LOADOUT_SLOTS.map(slot => {
-    const items = itemsForSlot(slot.id), equipped = equippedIn(profile, slot.id);
+    const items = itemsForSlot(profile, slot.id), equipped = equippedIn(profile, slot.id);
     const unlocked = items.filter(item => tileState(profile, item.id).owned).length;
     return { ...slot, equipped, equippedName: itemName(equipped), unlocked, total: items.length,
       isNew: items.some(item => isNew(item.id)) };
@@ -139,6 +142,7 @@ export function masteryCards(profile, sort = 'closest') {
 
 /** Which tabs show a given reward, for the per-tab NEW dots. */
 export const TAB_HOLDS = Object.freeze({
+  career: item => !!item && !item.retired,
   loadout: item => SLOT_IDS.includes(item?.kind),
   weapons: item => item?.kind === 'attachment' || item?.kind === 'weaponSkin',
   progress: item => levelTrack(item),

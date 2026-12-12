@@ -2,6 +2,7 @@ import { createFrontierMetadata } from './frontier-layout.js';
 import { createRedrockMetadata } from './redrock-sites/layout.js';
 import { LARGE_SPAWN_ANCHORS, LARGE_SITES, LARGE_LANDMARKS } from './large-layout.js';
 import { worldDimensions } from './dimensions.js';
+import { VOXEL_DAMAGE } from './voxel-shapes.js';
 import { AIR, GROUND, METAL, SX, SY, SZ, isSolidBlock } from './blocks.js';
 import { trapsFor } from './traps.js';
 import { MAP_MODE_COMPATIBILITY } from '../modes.js';
@@ -384,6 +385,7 @@ export function createMapMetadata(id, world) {
   const metadata = {
     id,
     name: MAP_NAMES[id],
+    voxelShapes: VOXEL_DAMAGE,
     dimensions: world.dimensions,
     // Citadel: walls, buttresses and the raised Site B. Bots route on the 2.5D
     // surface graph in two-metre cells (server/bot-surface-nav.js).

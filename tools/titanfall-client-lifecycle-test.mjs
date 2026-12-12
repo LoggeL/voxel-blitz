@@ -232,8 +232,8 @@ await check('warm-up: the portrait kit and pilot-weapon warm-up are prepared and
   loadout.disposeTitanPortraits();   // idempotent without a kit
   const pilot = await import('../public/js/titanfall/pilot-client.js');
   const { WEAPON_IDS } = await import('../shared/combatmath.js');
-  assert.ok(pilot.PILOT_WARMUP_WEAPONS.length >= 10 && pilot.PILOT_WARMUP_WEAPONS.every(id => WEAPON_IDS.includes(id)), 'every pilot weapon is a real id');
-  for (const id of ['chargerifle', 'archer', 'thunderbolt', 'mgl', 'kraber']) assert.ok(pilot.PILOT_WARMUP_WEAPONS.includes(id), `${id} warmed`);
+  assert.ok(pilot.PILOT_WARMUP_WEAPONS.length === 10 && pilot.PILOT_WARMUP_WEAPONS.every(id => WEAPON_IDS.includes(id)), 'every pilot weapon is a real id');
+  for (const id of ['chargerifle', 'archer', 'thunderbolt', 'kraber']) assert.ok(pilot.PILOT_WARMUP_WEAPONS.includes(id), `${id} warmed`);
   const titanfallMain = readFileSync(path.join(ROOT, 'public/js/main.js'), 'utf8');
   assert.ok(titanfallMain.indexOf('this.titanfall.prepare?.()') > titanfallMain.indexOf('titanfallClient.create(this)')
     && titanfallMain.indexOf('this.titanfall.prepare?.()') < titanfallMain.indexOf('rt.warmShaders('), 'main.js awaits prepare() before warmShaders');

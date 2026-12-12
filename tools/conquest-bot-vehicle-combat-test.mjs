@@ -110,6 +110,22 @@ const run = (f, seconds, decide = null) => {
     'a sealed crew member is never shot at as infantry');
 }
 
+// A recheck reads only the held contact, including seat changes within the same tick.
+{
+  const f = fixture({ enemyType: 'jeep', enemySeat: 'driver' });
+  const hull = `vehicle:${f.hull.id}`;
+  const recheck = (enemyId, options = {}) => pickBotThreat(f.game, f.p,
+    { ...f.br, enemyId, noticeProgress: 1 }, { scan: false, ...options });
+  assert.equal(recheck(f.human.id)?.kind, 'crew', 'a recheck retains the exposed occupant');
+  assert.equal(recheck(hull)?.target?.vehicleId, f.hull.id, 'a recheck retains the vehicle separately');
+  assert.equal(recheck(hull, { ignoreVehicleId: f.hull.id }), null, 'the ignored vehicle stays excluded');
+  assert.equal(recheck(hull, { exclude: id => id === hull }), null, 'a blocked contact stays excluded');
+  assert.equal(recheck('vehicle:absent'), null, 'a missing vehicle does not trigger a new search');
+  assert.equal(recheck('missing-player'), null, 'a missing player does not trigger a new search');
+  f.game.vehicles.release(f.human);
+  assert.equal(recheck(hull), null, 'the next recheck sees the empty vehicle immediately');
+}
+
 // --- legacy weapon helper ---------------------------------------------------------------
 {
   const f = fixture(); f.p.owned = ['rifle', 'knife']; f.p.mag[rocket] = 1;

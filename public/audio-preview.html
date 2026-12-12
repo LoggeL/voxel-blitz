@@ -13,11 +13,17 @@ body{max-width:1120px;margin:36px auto;padding:0 22px 60px}h1{margin:0;font-size
 button{font:600 14px system-ui;background:#ffa432;color:#151515;border:0;border-radius:6px;padding:10px 14px;cursor:pointer;touch-action:none}button.secondary{background:#2f3f4d;color:#edf2f7}button[aria-pressed=true]{background:#ffe3a5}button:disabled{opacity:.45;cursor:wait}button:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid white;outline-offset:3px}
 figure{margin:12px 0 0}canvas{display:block;width:100%;height:95px;background:#0d1319;border-radius:5px}figcaption{font-size:12px;color:#aab9c7;margin-top:6px;font-variant-numeric:tabular-nums}audio{display:block;width:100%;height:36px;margin:12px 0 0}details{margin-top:28px}summary{cursor:pointer;font-size:18px;padding:12px 0}.error{color:#ffaaa2}
 @media(max-width:700px){body{padding:0 14px 36px;margin-top:24px}.grid{grid-template-columns:1fr}.toolbar{gap:14px}.toolbar label{width:100%;justify-content:space-between}}
+.credits{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px}.credits a{color:#ffcb77;text-underline-offset:3px}
 </style>
 </head>
 <body>
 <h1>VOXEL BLITZ · Sound check</h1>
 <p>The buttons play the actual game mix. Each waveform and audio player shows the shipped sample on its own, at the same amplitude scale.</p>
+<nav class="credits" aria-label="Audio credits">
+  <a href="/assets/audio/LICENSES.md">Audio sources and licenses</a>
+  <a href="/assets/audio/conquest/CREDITS.txt">Conquest credits</a>
+  <a href="/assets/audio/titan/CREDITS.txt">Titan credits</a>
+</nav>
 <div class="toolbar" aria-label="Listening controls">
 <label>Volume <input id="volume" type="range" min="0" max="1" value="0.8" step="0.05"><output id="volume-value">80%</output></label>
 <label>Blast distance <input id="distance" type="range" min="1" max="70" value="4" step="1"><output id="distance-value">4 m</output></label>

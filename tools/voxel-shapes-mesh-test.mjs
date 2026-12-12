@@ -6,12 +6,15 @@
 // skip buried layers.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { GameEngine } from '../server/game.js';
+import { damageBlock } from '../server/sim/combat.js';
 import * as THREE from '../public/js/vendor/three.module.js';
 import { ChunkStore } from '../public/js/engine/chunks.js';
 import { damageCells, damageStage } from '../public/js/engine/block-damage-geometry.js';
 import { erodedShape, flatTop, surfaceAbove } from '../public/js/engine/shape-mesh.js';
 import { CLEAR, OPAQUE, classifyLightCell } from '../public/js/engine/voxel-light-worker.js';
-import { AIR, STONE, GRASS, DIRT, CONCRETE, PLANK, LEAVES, GLASS, MC_WATER } from '../shared/worlddata.js';
+import { AIR, STONE, GRASS, DIRT, CONCRETE, PLANK, LEAVES, GLASS, MC_WATER, createMapState } from '../shared/worlddata.js';
+import { BLOCK_HP } from '../shared/world/blocks.js';
 import { fullShape, shapeFromBoxes, withShapes } from '../shared/world/voxel-shapes.js';
 import { slopeShape } from '../shared/world/shape-brushes.js';
 import { createShapeFixture, SHAPE_FIXTURE } from './lib/shape-fixture.mjs';
@@ -349,6 +352,33 @@ const chunkPrint = (s) => [...s.chunks.keys()].sort().map((key) => {
   const rec = s.chunks.get(key);
   return `${key}:${fingerprint({ children: [...rec.meshes, ...(rec.debris || []).map((lod) => lod.levels[0].object)] })}`;
 }).join('\n');
+
+// Foundry starts with no shaped cells. The first server cut must switch an
+// already-built chunk to fine geometry; removing the last cut switches it back.
+{
+  const map = createMapState('foundry');
+  const game = new GameEngine({ world: map, mapMeta: map.meta });
+  const c = [74, 36, 35], type = map.getBlock(...c);
+  assert.ok(type && !map.hasShapes);
+  const view = new ChunkStore(new THREE.Scene(), atlas, map.getBlock, () => 0, map.dimensions);
+  view.rebuildChunk(c[0] >> 4, c[2] >> 4);
+  const before = chunkPrint(view);
+  const front = (oy) => quads(meshesOf(view)).filter(q => q.n[0] === -1 && q.lo[0] === c[0]
+    && q.lo[1] < c[1] + oy && q.hi[1] > c[1] + oy
+    && q.lo[2] < c[2] + .375 && q.hi[2] > c[2] + .375);
+  assert.equal(front(.375).length, 1);
+  damageBlock(...c, type, BLOCK_HP[type] / 4, game.contexts.combat, 'a', { mat: type, sub: [0, 1, 1], d: [1, 0, 0] });
+  view.applyBlockDelta(...c);
+  view.update(Infinity);
+  assert.notEqual(chunkPrint(view), before);
+  assert.equal(front(.375).length, 0, 'the real opening is visible');
+  assert.equal(front(.625).length, 1, 'the adjacent strip remains');
+  game.restoreWorld();
+  view.applyBlockDelta(...c);
+  view.update(Infinity);
+  assert.equal(chunkPrint(view), before, 'restoring the map brings its original geometry back');
+  view.dispose();
+}
 
 /**
  * The quarter-voxel faces `meshes` must show over the world: exactly one quad,

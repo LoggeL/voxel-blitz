@@ -49,12 +49,12 @@ function shadowed(ctx, draw) {
  * SEAT / UP, or the left-handed mirror), on desktop the vehicle card. Rects
  * near the middle do not narrow it.
  */
-function freeBand(rects, width, top, bottom) {
+function freeBand(rects, width, top, bottom, sideFraction = 0.4) {
   let left = 0, right = width;
   for (const b of rects) {
     if (b.bottom <= top || b.top >= bottom) continue;
-    if (b.right < width * 0.4) left = Math.max(left, b.right);
-    else if (b.left > width * 0.6) right = Math.min(right, b.left);
+    if (b.right < width * sideFraction) left = Math.max(left, b.right);
+    else if (b.left > width * (1 - sideFraction)) right = Math.min(right, b.left);
   }
   return { left, right };
 }
@@ -281,19 +281,25 @@ export class Reticles {
    * turned by the hull's offset from the view, so the front chevron shows
    * where W drives. Desktop: centred above the exit prompt, readouts beside
    * it. Phones: smaller, readouts under it, below the prompt (portrait) or
-   * left of it (landscape).
+   * beside it (landscape). Narrow phones fold the readout onto two lines
+   * to stay between the exit prompt and the camera / comms buttons.
    */
   _hull(ctx, h, width, height, touch = false) {
     const landscape = touch && width > height;
-    const scale = touch ? (landscape ? 0.72 : 0.86) : 1.2;
-    const cx = landscape ? width / 2 - 128 : width / 2;
-    const cy = !touch ? height - 242 : landscape ? height - 92 : Math.min(height / 2 + 206, height - 150);
-    const halfL = 23 * scale;
+    const cy = !touch ? height - 242 : landscape ? height - 92 : Math.min(height / 2 + 206, height - 60);
+    const band = touch ? freeBand(this._keepClear, width, cy - 40, cy + 56, 0.5) : null;
+    const space = landscape ? (this._mirrored ? band.right - width / 2 : width / 2 - band.left) : 0;
+    const compact = touch && (landscape ? width < 650 || space < 176 : width < 380);
+    const halfLabel = compact ? 34 : 64;
+    const scale = !touch ? 1.2 : compact ? 0.64 : landscape ? 0.72 : 0.86;
+    const cx = !touch ? width / 2 : landscape
+      ? width / 2 + (this._mirrored ? 1 : -1) * (compact ? 76 : Math.min(128, space - 68))
+      : Math.max(band.left + halfLabel + 4, Math.min(width / 2, band.right - halfLabel - 4));
+    const reach = 45 * scale;
     this._silhouette(ctx, cx, cy, scale, h.hull, h.turret, h.travel);
     // Readouts: how far the hull is turned from the view (arrow to its side) and the hull heading.
     const offset = Math.abs(h.offset) < 3 ? 'HULL AHEAD' : `${h.offset > 0 ? '\u25C0' : '\u25B6'} ${Math.abs(h.offset)}\u00B0`;
     const heading = `HULL ${String(h.heading).padStart(3, '0')}\u00B0`;
-    const reach = halfL + 22 * scale;
     let box;
     ctx.save();
     ctx.textBaseline = 'middle';
@@ -304,12 +310,18 @@ export class Reticles {
       ctx.font = '700 14px "Rajdhani", "Barlow Condensed", system-ui, sans-serif';
       this._text(ctx, offset, cx + reach + 8, cy + 9, GREEN);
       box = { left: cx - reach, top: cy - reach, right: cx + reach + 86, bottom: cy + reach };
+    } else if (compact) {
+      ctx.textAlign = 'center';
+      ctx.font = '700 10px "Rajdhani", "Barlow Condensed", system-ui, sans-serif';
+      this._text(ctx, offset, cx, cy + reach + 6, GREEN);
+      this._text(ctx, heading, cx, cy + reach + 18, WHITE);
+      box = { left: cx - halfLabel, top: cy - reach, right: cx + halfLabel, bottom: cy + reach + 24 };
     } else {
       ctx.textAlign = 'center';
       ctx.font = '700 11px "Rajdhani", "Barlow Condensed", system-ui, sans-serif';
       const line = Math.abs(h.offset) < 3 ? `HULL AHEAD \u00B7 ${String(h.heading).padStart(3, '0')}\u00B0` : `${offset} \u00B7 ${heading}`;
       this._text(ctx, line, cx, cy + reach + 8, GREEN);
-      box = { left: cx - Math.max(reach, 56), top: cy - reach, right: cx + Math.max(reach, 56), bottom: cy + reach + 15 };
+      box = { left: cx - halfLabel, top: cy - reach, right: cx + halfLabel, bottom: cy + reach + 15 };
     }
     ctx.restore();
     this.hullBox = box;

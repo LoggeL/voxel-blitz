@@ -40,8 +40,8 @@ try {
   writeFileSync(veteranFile, JSON.stringify(oldSlotProfile));
   const carried = career.profile(veteran);
   assert.deepEqual(carried.mastery, { selvedge: oldMastery });
-  assert.deepEqual(carried.equipped.weaponAttachments, { selvedge: oldLoadout });
-  assert.deepEqual(carried.equipped.weaponSkins, { selvedge: 'standard' });
+  assert.deepEqual(carried.equipped.weaponAttachments, { quarry: oldLoadout });
+  assert.deepEqual(carried.equipped.weaponSkins, { quarry: 'standard' });
   assert.equal(carried.equipped.nameplate, 'mastery-selvedge-3');
   assert.equal(carried.equipped.title, 'vanguard');
   assert.ok(carried.owned.includes('mastery-selvedge-master'));
@@ -53,10 +53,51 @@ try {
   assert.deepEqual(normalizeCareerProgress({ mastery: { vanguard: oldMastery, selvedge: later } }).mastery, { selvedge: totals });
   assert.throws(() => validateProfile({ ...oldSlotProfile, mastery: { vanguard: oldMastery, selvedge: { kills: 0, headshots: 1 } } }), /mastery/);
   assert.throws(() => normalizeCareerProgress({ mastery: { vanguard: { kills: Number.MAX_SAFE_INTEGER, headshots: 0 }, selvedge: later } }), /mastery/);
-  career.applyProgress(veteran, { mastery: { selvedge: later } });
+  assert.deepEqual(masteryView(carried.mastery), {}, 'retired kills never appear on a live counter');
+  for (const weapon of ['mgl', 'selvedge', 'vanguard']) {
+    assert.throws(() => career.applyProgress(veteran, { xp: 20, mastery: { [weapon]: later } }), /mastery/);
+    assert.equal(carried.xp, oldSlotProfile.xp, 'a retired weapon cannot earn a fresh reward');
+  }
+  career.applyProgress(veteran, { mastery: { quarry: later } });
   career.flush();
-  assert.deepEqual(JSON.parse(readFileSync(veteranFile, 'utf8')).mastery, { selvedge: totals });
-  assert.deepEqual(masteryView(carried.mastery), { selvedge: { kills: 2500, headshots: 92 } });
+  assert.deepEqual(JSON.parse(readFileSync(veteranFile, 'utf8')).mastery, { selvedge: oldMastery, quarry: later });
+  assert.deepEqual(masteryView(carried.mastery), { quarry: { kills: 2, headshots: 1 } }, 'QUARRY StatTrak starts fresh');
+
+  // Both retired weapons qualified for the last two places on an arsenal
+  // milestone. Neither credit can disappear or pay out again on QUARRY.
+  const mixed = { ...oldSlotProfile, kills: 37500, pvpKills: 37500,
+    mastery: { ...Object.fromEntries(WEAPON_IDS.slice(0, 13).map(weapon => [weapon, oldMastery])),
+      vanguard: oldMastery, selvedge: later, mgl: oldMastery },
+    owned: [...oldSlotProfile.owned, 'mastery-selvedge-3', 'mastery-mgl-3', 'mastery-mgl-master', 'armsmaster', 'nameplate-arsenal'],
+    equipped: { ...oldSlotProfile.equipped, title: 'armsmaster', nameplate: 'nameplate-arsenal',
+      weaponAttachments: { ...oldSlotProfile.equipped.weaponAttachments, selvedge: oldLoadout, mgl: { ...oldLoadout, optic: 'reflex' } } } };
+  const history = validateProfile(mixed);
+  assert.equal(arsenalCount(history, 'master'), 15);
+  assert.equal(careerItemState(history, 'armsmaster').status, 'equipped');
+  assert.equal(cosmeticLoadout(history).nameplate, 'nameplate-arsenal');
+  assert.equal(history.owned.filter(item => item === 'mastery-selvedge-3').length, 1, 'aliased grants deduplicate');
+  assert.ok(!history.owned.some(item => item.startsWith('mastery-quarry-')));
+  assert.deepEqual(history.mastery.selvedge, totals);
+  assert.deepEqual(history.mastery.mgl, oldMastery);
+  assert.deepEqual(history.equipped.weaponAttachments, { quarry: mixed.equipped.weaponAttachments.mgl });
+  assert.deepEqual(validateProfile(history), history);
+  for (const key of ['kills', 'pvpKills', 'xp', 'matches', 'wins']) assert.equal(history[key], mixed[key]);
+  for (const weapon of ['mgl', 'selvedge']) {
+    equipCareerItem(history, `mastery-${weapon}-master`);
+    equipCareerItem(history, `mastery-${weapon}-3`);
+    assert.equal(cosmeticLoadout(history).nameplate, `mastery-${weapon}-3`, 'earned veteran cosmetics stay wearable');
+    assert.equal(validateProfile(history).equipped.title, `mastery-${weapon}-master`);
+    assert.equal(careerItemState(history, `mastery-${weapon}-1`).status, 'locked', 'no new grants for retired weapons');
+    assert.throws(() => equipCareerItem(history, `mastery-${weapon}-1`), /not been unlocked/);
+    const forgedHistory = { ...history, mastery: { ...history.mastery, [weapon]: later } };
+    assert.equal(cosmeticLoadout(forgedHistory).nameplate, 'standard', 'retired grants still require the earned score');
+    assert.throws(() => equipCareerItem(forgedHistory, `mastery-${weapon}-master`), /not been unlocked/);
+  }
+  const setup = weaponAttachments => validateProfile({ ...mixed, equipped: { ...mixed.equipped, weaponAttachments } }).equipped.weaponAttachments;
+  assert.deepEqual(setup({ ...mixed.equipped.weaponAttachments, quarry: oldLoadout }), { quarry: oldLoadout });
+  assert.deepEqual(setup({ selvedge: { ...oldLoadout, optic: 'scope4' } }), { quarry: { ...oldLoadout, optic: 'standard' } });
+  assert.throws(() => validateProfile({ ...mixed, equipped: { ...mixed.equipped,
+    weaponSkins: { quarry: 'standard', mgl: 'rifle-overdrive' } } }), /cosmetics/);
 
   const complete = () => {
     const profile = emptyProfile();
@@ -276,7 +317,8 @@ try {
       const replay = await store.applyProgress(pgVeteran, { mastery: { selvedge: later } }, { operationId: oldReceipt });
       assert.deepEqual(replay.mastery, { selvedge: oldMastery }, 'an old SQL receipt cannot pay twice under the replacement id');
       assert.deepEqual((await admin.query('SELECT mastery FROM vb_careers WHERE id=$1', [pgVeteran])).rows[0].mastery, replay.mastery);
-      assert.deepEqual((await store.applyProgress(pgVeteran, { mastery: { selvedge: later } })).mastery, { selvedge: totals });
+      assert.deepEqual((await store.applyProgress(pgVeteran, { mastery: { quarry: later } })).mastery, { selvedge: oldMastery, quarry: later });
+      assert.equal((await store.equip(pgVeteran, 'mastery-selvedge-master')).equipped.title, 'mastery-selvedge-master');
       const delta = { pvpKills: 250, mastery: { rifle: { kills: 250, headshots: 51 }, revolver: { kills: 5, headshots: 0, botKills: 9 } }, wins: 4 };
       const receipt = randomUUID();
       await store.applyProgress(pgGuest, delta, { operationId: receipt });

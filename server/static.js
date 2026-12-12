@@ -24,6 +24,14 @@ export const PUBLIC_ROOT = fileURLToPath(new URL('../public/', import.meta.url))
 /** Repo root — hosts the canonical shared/ modules. */
 const PROJECT_ROOT = fileURLToPath(new URL('../', import.meta.url));
 
+// Audio credits are linked from the sound check. Keep internal production
+// notes, prompts and other text files outside the static file types.
+const AUDIO_CREDITS = new Set([
+  'assets/audio/LICENSES.md',
+  'assets/audio/conquest/CREDITS.txt',
+  'assets/audio/titan/CREDITS.txt',
+].map(file => path.join(PUBLIC_ROOT, file)));
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -34,6 +42,7 @@ const MIME = {
   '.gltf': 'model/gltf+json',
   '.bin': 'application/octet-stream',
   '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
   '.json': 'application/json; charset=utf-8',
@@ -143,7 +152,7 @@ export async function staticHandler(req, res) {
   if (!filePath) return false;
 
   const ext = path.extname(filePath).toLowerCase();
-  const contentType = MIME[ext];
+  const contentType = MIME[ext] || (AUDIO_CREDITS.has(filePath) ? 'text/plain; charset=utf-8' : null);
   if (!contentType) return false;
 
   let stats;

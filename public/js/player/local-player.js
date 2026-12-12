@@ -4,7 +4,8 @@ import { stanceEye } from '../../../shared/player-stance.js';
 import { LEAN, leanBlocked, leanInput, leanPose } from '../../../shared/player-lean.js';
 import { canClimb, MOVEMENT_RULES } from '../../../shared/player-movement.js';
 import { PlayerPhysics, moveSpeedFor } from '../player-physics.js';
-import { FootstepCadence } from '../audio/footsteps.js';
+import { getBlock } from '../../../shared/worlddata.js';
+import { FootstepCadence, inLava } from '../audio/footsteps.js';
 import { hashInt } from '../util/hash.js';
 import { clamp01, clampPitch, easeOut, nowMs, smooth01 } from '../util/math.js';
 import { adsLookScale } from '../input-settings.js';
@@ -192,6 +193,7 @@ export class LocalPlayer {
     this.fireTapLatched = false;
     this._acceptedFireSlot = null;
     this._pendingShotAim = null;
+    this._quarryTrigger = null;
     this.grenadeThrowLatched = null; // {charge, cookMs, type, at, grenadeAim} awaiting a network send
     this.grenadeHandling = false;
     this._lastLocalImpact = null;
@@ -316,6 +318,7 @@ export class LocalPlayer {
     this.pendingShotIntent = null;
     this.fireTapLatched = false;
     this._acceptedFireSlot = null;
+    if (this._quarryTrigger === 'held') this._quarryTrigger = 'cancel';
     this._pendingShotAim = null;
     this.grenadeThrowLatched = null;
     this.grenadeHandling = false;
@@ -411,6 +414,7 @@ export class LocalPlayer {
     this.pendingShotIntent = null;
     this.fireTapLatched = false;
     this._acceptedFireSlot = null;
+    this._quarryTrigger = null;
     this._pendingShotAim = null;
     this.grenadeThrowLatched = null;
     this.grenadeHandling = false;
@@ -447,6 +451,7 @@ export class LocalPlayer {
     this.scopeActive = false;
     this.fireTapLatched = false;
     this._acceptedFireSlot = null;
+    this._quarryTrigger = null;
     this._pendingShotAim = null;
     this.pendingShotIntent = null;
     this.grenadeThrowLatched = null;
@@ -968,6 +973,9 @@ export class LocalPlayer {
   }
 
   _sendInputMaybe(dt, intents) {
+    // A brief wheel/menu interruption may fall between network sends. Dropping
+    // a held field must reach the server before it sees a trigger release.
+    if (this._quarryTrigger === 'held' && !isAllowed(intents.fireAllowed)) this._quarryTrigger = 'cancel';
     const interval = 1 / this.sendHz;
     this.sendAccum += dt;
     if (this.sendAccum < interval) return false;
@@ -984,10 +992,12 @@ export class LocalPlayer {
       this.fireTapLatched = false;
       this._acceptedFireSlot = null;
     }
+    const quarry = intents.weapon?.def?.id === 'quarry';
+    const endQuarry = quarry && (this._quarryTrigger === 'tap' || this._quarryTrigger === 'cancel');
     const wantFire = predictedDiscrete
       ? handling && this._acceptedFireSlot === intents.weapon?.slot
       : !!(
-      handling && this.pendingShotIntent &&
+      handling && !endQuarry && this.pendingShotIntent &&
       (this.pendingShotIntent.held || this.fireTapLatched)
     );
     const weapon = intents.weapon || null;
@@ -1034,12 +1044,18 @@ export class LocalPlayer {
       grenadeType: this._gameplayInputEnabled ? (this.grenadeThrowLatched?.type ?? 0) : 0,
       grenadeCook: this._gameplayInputEnabled ? (this.grenadeThrowLatched?.cookMs ?? 0) : 0,
     };
+    if (quarry && this._quarryTrigger === 'cancel') payload.cancelCharge = true;
     if (payload.throwGrenade) payload.grenadeAim = this.grenadeThrowLatched.grenadeAim;
     if (this.physics.pilotRules) payload.jumpSeq = this._jumpSeq;
     const sent = typeof intents.sendInput === 'function'
       ? !!intents.sendInput(payload)
       : false;
-    if (sent) this._pendingShotAim = null;
+    if (sent) {
+      // A sub-frame QUARRY tap needs two wire edges. Keep the pre-kick aim
+      // through the release even when the server steps between them.
+      this._quarryTrigger = quarry && wantFire ? (this.pendingShotIntent.held ? 'held' : 'tap') : null;
+      if (this._quarryTrigger !== 'tap') this._pendingShotAim = null;
+    }
     if (sent) this.medkit.cancelQueued = false;
     if (sent && payload.quickMelee) weapon.acknowledgeQuickMelee();
     if (sent && wantFire) {
@@ -1089,9 +1105,10 @@ export class LocalPlayer {
       active: this._alive && movementAllowed && !this.pilotRiding && !physics.chute && !physics.slide &&
         !physics.pilot?.wall && !physics.pilot?.slideT,
       speed: this.currentSpeedXZ, grounded: physics.grounded, crouch: physics._crouching, prone: physics.proneT > 0,
-      swimming: physics.swimming, vaulting: !!physics.vault,
+      swimming: physics.swimming, swimPhase: this.body?.swimPhase, vaulting: !!physics.vault,
       verticalVelocity: physics.vel.y, landingSpeed: physics.landingSpeed,
     });
+    if (this.groundContact.water && inLava(getBlock, physics.pos)) this.groundContact.water = null;
     this._frame.jumped = jumped;
     this._aim = this.aimSway.update(dt, {
       alive: this._alive,

@@ -1,6 +1,7 @@
-import { stitchHit } from './selvedge.js';
+import { canQuarryBlock, quarryRange } from '../../shared/quarry-rules.js';
+import { cancelCharge } from './charge.js';
 import {
-  carveByDamage, carvePickaxe, cellMaxHp, contactHp, damageGlass, impactAt, isFramedGlass, shatterGlass,
+  bodyMaterial, carveByDamage, carvePickaxe, cellMaxHp, contactHp, damageGlass, impactAt, isFramedGlass, raySolid, shatterGlass,
 } from './voxel-damage.js';
 import { combatDamage } from '../../shared/combat-balance.js';
 import { collectNearMisses, applyNearMisses } from './suppression.js';
@@ -8,7 +9,7 @@ import { beginReload, reloadPhase } from '../../shared/reload.js';
 import { createMinigunState, stepMinigun, heatMinigun, minigunDamageMult } from '../../shared/minigun.js';
 import { rayPlayerHitboxes, vehicleBounds } from '../../shared/player-hitboxes.js';
 import { chaosShot, chaosHit } from './chaos-combat.js';
-import { chaosWeaponDef } from '../../shared/chaos.js';
+import { chaosLevel, chaosWeaponDef } from '../../shared/chaos.js';
 import { QUICK_MELEE_SECONDS } from '../../shared/quick-melee.js';
 import { meleeHitProfile, meleeDamage, applyMeleeKnockback } from '../../shared/melee.js';
 // Authoritative weapon intent, ballistics, and destructible-block damage.
@@ -69,14 +70,6 @@ export function computeConeDeg(p) {
   );
 }
 
-/** Drop a capacitor charge without firing (switch, reload, death, blocked mode). */
-export function cancelCharge(p) {
-  p.charging = false;
-  p.chargeT = 0;
-  p.charge = 0;
-  p.chargeReleasedT = 0;
-}
-
 export function switchWeapon(p, slot) {
   p.mining = null;
   if (p.minigun) p.minigun.spin = 0;
@@ -109,12 +102,16 @@ export function canFire(p, fireEdge, ctx) {
  */
 export function resolveWeaponIntent(p, dt, ctx) {
   const inp = p.input;
+  // Consume queued clicks even on blocked ticks. A tap during a vault or a
+  // medkit must not turn into a delayed shot when handling becomes available.
+  const fireEdge = p.fireEdgeQueued;
+  const fireAim = fireEdge ? p.fireAimQueued : null;
+  p.fireEdgeQueued = false;
+  p.fireAimQueued = null;
   p.minigun ??= createMinigunState();
   if (p.medkit?.active || inp?.grenadeHandling || p.grenadeHandlingQueued) {
     p.quickMeleeQueued = null;
     p.grenadeHandlingQueued = false;
-    p.fireEdgeQueued = false;
-    p.fireAimQueued = null;
     p.triggerPrev = false;
     p.reloadPrev = false;
     p.mining = null;
@@ -137,8 +134,6 @@ export function resolveWeaponIntent(p, dt, ctx) {
     meleeSwing(p, ctx, chaosWeaponDef(p, WEAPONS.knife), quickAim, true);
   }
   if (p.quickMeleeT > 0) {
-    p.fireEdgeQueued = false;
-    p.fireAimQueued = null;
     p.triggerPrev = !!inp?.wantFire;
     return;
   }
@@ -146,8 +141,8 @@ export function resolveWeaponIntent(p, dt, ctx) {
     (inp.switchTo == null || inp.switchTo === p.weapon) && !inp.reload &&
     ctx.canFire(p) && !p.vault && !p.reloading && p.deployT <= 0 && p.mag[p.weapon] > 0;
   const minigunReady = stepMinigun(p.minigun, dt,
-    !!(minigunEnabled && (inp.wantFire || p.fireEdgeQueued)), !!(minigunEnabled && inp.wantAds));
-  if (!inp?.wantFire && !p.fireEdgeQueued) p.mining = null;
+    !!(minigunEnabled && (inp.wantFire || fireEdge)), !!(minigunEnabled && inp.wantAds));
+  if (!inp?.wantFire && !fireEdge) p.mining = null;
   if (!inp) { cancelCharge(p); p.triggerPrev = false; p.reloadPrev = false; return; }
   const identifiedReload = reloadIdentified(inp);
   const reloadEdge = reloadRequestEdge(p, inp);
@@ -158,7 +153,6 @@ export function resolveWeaponIntent(p, dt, ctx) {
   if (inp.switchTo != null &&
       inp.switchTo !== p.weapon &&
       ctx.canUseWeapon(p, inp.switchTo)) {
-    ctx.selvedge?.cancel(p.id, ctx);
     switchWeapon(p, inp.switchTo);
   }
 
@@ -190,12 +184,8 @@ export function resolveWeaponIntent(p, dt, ctx) {
     }
   }
 
-  const fireEdge = p.fireEdgeQueued;
-  const fireAim = fireEdge ? p.fireAimQueued : null;
-  p.fireEdgeQueued = false;
-  p.fireAimQueued = null;
   if (def.mode === 'charge') {
-    resolveChargeIntent(p, dt, inp, fireEdge, ctx);
+    resolveChargeIntent(p, dt, inp, fireEdge, ctx, fireAim);
     p.triggerPrev = inp.wantFire;
     return;
   }
@@ -221,23 +211,28 @@ export function resolveWeaponIntent(p, dt, ctx) {
  * becomes the shot's charge, and the slug leaves on release (or when the bank vents at
  * `holdMaxMs`). A hold that started while the weapon could not fire never charges.
  */
-function resolveChargeIntent(p, dt, inp, fireEdge, ctx) {
-  const profile = chargeProfile(p.def);
-  const held = inp.wantFire;
-  if (!ctx.canFire(p) || p.reloading || p.deployT > 0 || p.mag[p.weapon] <= 0) {
+function resolveChargeIntent(p, dt, inp, fireEdge, ctx, fireAim) {
+  const def = p.def;
+  const profile = chargeProfile(def);
+  // A captured block has already used its cell, including the last in a pack.
+  const quarry = def.projectile === 'quarry';
+  const held = inp.wantFire && !(quarry && p.quarryReleaseAim);
+  if (!ctx.canFire(p) || p.reloading || p.deployT > 0 || (p.mag[p.weapon] <= 0 && !(quarry && p.quarryBlock))) {
     cancelCharge(p);
     return;
   }
   if (!p.charging) {
     if (p.chargeT > 0) {
       p.chargeReleasedT = (p.chargeReleasedT || 0) + Math.max(0, dt) * 1000;
-      p.charge = chargeAfterRelease(p.def, chargeFromHold(p.def, p.chargeT), p.chargeReleasedT);
+      p.charge = chargeAfterRelease(def, chargeFromHold(def, p.chargeT), p.chargeReleasedT);
       if (p.charge <= 0) cancelCharge(p);
     }
     const pressed = fireEdge || (held && !p.triggerPrev);
     // A queued tap can already be released by this tick. It must not charge a
     // full-only bank while the trigger is up, even after a stalled frame.
-    if (pressed && (!p.def.charge?.fullOnly || held) && canFire(p, true, ctx)) {
+    if (pressed && (!def.charge?.fullOnly || held) && canFire(p, true, ctx)) {
+      // Short taps contained entirely between two ticks keep the click's aim.
+      if (quarry && !held) return fireOneShot(p, ctx, 0, fireAim);
       p.charging = true;
       p.chargeT = p.charge * profile.ms;
       p.chargeReleasedT = 0;
@@ -245,20 +240,58 @@ function resolveChargeIntent(p, dt, inp, fireEdge, ctx) {
     return;
   }
   p.chargeT += Math.max(0, dt) * 1000;
-  p.charge = chargeFromHold(p.def, p.chargeT);
+  p.charge = chargeFromHold(def, p.chargeT);
   const vent = p.chargeT >= profile.holdMaxMs;
-  if (held && !vent) return;
+  if (held && !vent) {
+    if (quarry && !p.quarryBlock && p.charge >= 1) tryQuarryGrab(p, ctx);
+    return;
+  }
   const charge = p.charge;
-  if (!held && !chargeReleaseFires(p.def, charge) && profile.decayMs > 0) {
+  if (!held && !chargeReleaseFires(def, charge) && profile.decayMs > 0) {
     p.charging = false;
     p.chargeReleasedT = 0;
     return;
   }
-  cancelCharge(p);
   // A full-charge-only capacitor never fires or spends ammunition below full charge.
-  if (!chargeReleaseFires(p.def, charge)) return;
-  if (!ctx.canFire(p) || p.reloading || p.deployT > 0 || p.mag[p.weapon] <= 0) return;
-  fireOneShot(p, ctx, charge);
+  if (chargeReleaseFires(def, charge)) fireOneShot(p, ctx, charge, quarry ? p.quarryReleaseAim : null);
+  cancelCharge(p);
+}
+
+/**
+ * Look for one physical cell under the current crosshair, never coordinates
+ * supplied by the client. A missed scan stays armed until release. A grab
+ * commits the cell and the pack charge together, so cancelling cannot mine
+ * for free or carry a block over to another weapon.
+ */
+function tryQuarryGrab(p, ctx) {
+  if (!ctx.getBlock) return;
+  const eye = [p.eyeX ?? p.x, p.eyeY, p.eyeZ ?? p.z];
+  const d = fwdFromYawPitch(p.yaw, p.pitch);
+  const dir = [d.x, d.y, d.z];
+  const hit = raycastVoxels(raySolid(ctx), ...eye, ...dir, quarryRange(chaosLevel(p, 'quarry')));
+  if (!hit || hit.y <= 0 || ctx.inMap?.(hit.x, hit.z) === false) return;
+  const { x, y, z, t } = hit;
+  const type = ctx.getBlock(x, y, z);
+  const block = hit.mat ?? type;
+  if (!canQuarryBlock(type) || !canQuarryBlock(block)) return;
+  if (ctx.vehicles?.rayHit?.(eye, dir, t, p.vehicleId ?? null)
+    || ctx.nearestClaymore?.(eye, d, t) || ctx.nearestGadget?.(p, eye, d, t, 0, 0)) return;
+
+  // Use current poses, like the terrain. Allies and immune bodies also occlude.
+  for (const body of (ctx.targets || ctx.entities).values()) {
+    if (body === p || body.state !== 'alive' || occupantShielded(body)) continue;
+    const pose = occupantHitPose(body);
+    if (!segmentFar(eye, d, t, pose, 0) && rayPlayerHitboxes(eye, d, pose, t)) return;
+  }
+  if (ctx.fineDamage && isFramedGlass(type, block, x, y, z, ctx)) {
+    // The pane comes free without deleting its surrounding frame.
+    if (!shatterGlass(x, y, z, p.id, ctx).removed) return;
+  } else if (!destroyBlock(x, y, z, null, ctx, p.id, 'quarry')) return;
+  p.mag[p.weapon]--;
+  p.quarryBlock = block;
+  p.spawnProtectedUntil = 0;
+  p.spawnProtected = false;
+  ctx.pushEvent({ t: 'ev', kind: 'quarryGrab', id: String(p.id), o: [x + 0.5, y + 0.5, z + 0.5], block });
 }
 
 /**
@@ -369,13 +402,14 @@ function mineBlock(p, eye, fwd, ctx, reach) {
   const swing = (from, progress) => ctx.pushEvent({ t: 'ev', kind: 'mine', id: String(p.id),
     x: hit.x, y: hit.y, z: hit.z, nx: hit.nx, ny: hit.ny, nz: hit.nz, from, progress });
   // Fine damage: a pane in a framed cell shatters on its own and counts nothing against the frame.
-  if (ctx.fineDamage && hit.mat && isFramedGlass(type, hit.mat)) {
+  if (ctx.fineDamage && hit.mat && isFramedGlass(type, hit.mat, hit.x, hit.y, hit.z, ctx)) {
     swing(hit.mat, 1);
     shatterGlass(hit.x, hit.y, hit.z, p.id, ctx);
     p.mining = null;
     return;
   }
-  const required = MINING_HITS[type];
+  const body = bodyMaterial(hit.x, hit.y, hit.z, type, ctx);
+  const required = MINING_HITS[body];
   if (!required) { p.mining = null; return; }
   const key = blockKey(hit.x, hit.y, hit.z);
   const mining = ctx.blockMining || (ctx.blockMining = new Map());
@@ -383,9 +417,11 @@ function mineBlock(p, eye, fwd, ctx, reach) {
   const hits = (mining.get(key) || 0) + 1;
   mining.set(key, hits);
   p.mining = { key, type, hits, at: ctx.now };
-  swing(type, Math.min(1, hits / required));
+  swing(hit.mat ?? type, Math.min(1, hits / required));
   const point = [eye[0] + fwd.x * hit.t, eye[1] + fwd.y * hit.t, eye[2] + fwd.z * hit.t];
-  if (hits >= required || (ctx.fineDamage && carvePickaxe(hit, point, p.id, ctx).collapsed)) {
+  if (hits >= required || (ctx.fineDamage && carvePickaxe(hit, point, p.id, ctx, {
+    dir: fwd, reach: reach - hit.t, hits, required,
+  }).collapsed)) {
     destroyBlock(hit.x, hit.y, hit.z, key, ctx, p.id);
     p.mining = null;
   } else {
@@ -461,7 +497,7 @@ export function blockKey(x, y, z) {
  * `cause` (a combatant id) is credited for anything the removal brings down
  * (server/sim/structure.js).
  */
-export function destroyBlockDirect(x, y, z, key, ctx, cause = null) {
+export function destroyBlockDirect(x, y, z, key, ctx, cause = null, action = null) {
   const damageKey = key || blockKey(x, y, z);
   const from = ctx.getBlock(x, y, z);
   if (from === BEDROCK) return false;
@@ -475,16 +511,19 @@ export function destroyBlockDirect(x, y, z, key, ctx, cause = null) {
   // a rejected write (out of the map) is no mutation.
   const placed = ctx.setBlock(x, y, z, AIR);
   ctx.attributeBlocks?.(null);
-  if (placed === false) return false;
+  if (placed === false || (action === 'quarry' && ctx.getBlock(x, y, z) !== AIR)) return false;
   ctx.blockHp.delete(damageKey);
   ctx.blockMining?.delete(damageKey);
   ctx.pushBlockDelta(x, y, z, AIR);
-  ctx.pushEvent(evBlock(x, y, z, AIR, from));
+  const event = evBlock(x, y, z, AIR, from);
+  // Only the lifted cell uses grab FX. Unsupported neighbours still shatter.
+  if (action === 'quarry') event.quarry = true;
+  ctx.pushEvent(event);
   return true;
 }
 
-export function destroyBlock(x, y, z, key, ctx, cause = null) {
-  if (!destroyBlockDirect(x, y, z, key, ctx, cause)) return false;
+export function destroyBlock(x, y, z, key, ctx, cause = null, action = null) {
+  if (!destroyBlockDirect(x, y, z, key, ctx, cause, action)) return false;
 
   // Fragile chain-support: GLASS/LEAVES stacked above shatter at once (other
   // unsupported blocks creak and fall through the structure system).
@@ -504,9 +543,9 @@ export function damageBlock(x, y, z, type, dmg, ctx, cause = null, impact = null
   if (y <= 0 || !(dmg > 0) || !Number.isFinite(dmg) || !BLOCK_HP[type] || ctx.getBlock(x, y, z) !== type) return;
   if (ctx.inMap && !ctx.inMap(x, z)) return;
   const fine = ctx.fineDamage === true;
-  if (fine && impact && isFramedGlass(type, impact.mat)) {
+  if (fine && impact && isFramedGlass(type, impact.mat, x, y, z, ctx)) {
     const pane = damageGlass(x, y, z, impact.mat, dmg, cause, ctx);
-    ctx.pushEvent({ t: 'ev', kind: 'blockDamage', x, y, z, v: type, from: impact.mat, ...pane });
+    ctx.pushEvent({ t: 'ev', kind: 'blockDamage', x, y, z, v: ctx.getBlock(x, y, z), from: impact.mat, ...pane });
     return;
   }
   const key = blockKey(x, y, z);
@@ -530,15 +569,16 @@ function blockDamageProgress(x, y, z, type, ctx) {
   const key = blockKey(x, y, z);
   const hp = ctx.blockHp.get(key);
   const bulletProgress = Number.isFinite(hp) && BLOCK_HP[type] ? 1 - hp / cellMaxHp(x, y, z, type, ctx) : 0;
-  const miningProgress = (ctx.blockMining?.get(key) || 0) / (MINING_HITS[type] || Infinity);
+  const miningProgress = (ctx.blockMining?.get(key) || 0) / (MINING_HITS[bodyMaterial(x, y, z, type, ctx)] || Infinity);
   return Math.max(0, Math.min(1, Math.max(bulletProgress, miningProgress)));
 }
 
 function publishBlockDamage(x, y, z, type, previousProgress, ctx, struck = type) {
   const progress = blockDamageProgress(x, y, z, type, ctx);
   if (progress <= previousProgress) return;
-  // Fine-damage maps show their damage in the shape itself: chips, no erosion row.
-  if (!ctx.fineDamage) ctx.pushBlockDamage?.(x, y, z, type, progress);
+  // Keep the normal erosion feedback for protected or lightly marked whole
+  // blocks. Once a cut becomes real, pushShapeDelta removes the overlay.
+  if (!ctx.fineDamage || !ctx.shapeAt(x, y, z)) ctx.pushBlockDamage?.(x, y, z, type, progress);
   ctx.pushEvent({ t: 'ev', kind: 'blockDamage', x, y, z, v: type, from: ctx.fineDamage ? struck : type,
     progress, previousProgress });
 }
@@ -556,7 +596,8 @@ export function fireOneShot(p, ctx, charge = 1, aim = null) {
   p.spawnProtected = false;
   // A hyperburst (SP-2 DOPPLER) spends two rounds per pull; its last odd round fires alone.
   const rounds = shotRounds(def, p.mag[p.weapon]);
-  p.mag[p.weapon] -= rounds.spend;
+  const block = def.projectile === 'quarry' ? p.quarryBlock || AIR : AIR;
+  if (!block) p.mag[p.weapon] -= rounds.spend;
   p.cooldown += 60 / def.rpm;
   p.shotSeq++;
   p.firing = true;
@@ -592,6 +633,7 @@ export function fireOneShot(p, ctx, charge = 1, aim = null) {
     if (Number.isSafeInteger(inputSeq) && inputSeq > 0) shootEvent.inputSeq = inputSeq;
   }
   if (charged) shootEvent.charge = Math.round(charge01 * 1000) / 1000;
+  if (def.projectile === 'quarry') shootEvent.block = block;
   ctx.pushEvent(shootEvent);
   chaosShot(p, ctx, fwd);
   if (ctx.vehicles?.titans && TF_PILOT_PROJECTILES.includes(def.id) && firePilotProjectile(p, def, firstDir, ctx)) return;
@@ -606,9 +648,9 @@ export function fireOneShot(p, ctx, charge = 1, aim = null) {
     if (!target || !ctx.launchStinger?.(p, [fwd.x, fwd.y, fwd.z], target)) p.mag[p.weapon]++;
     return;
   }
-  if (def.projectile === 'seed') {
-    // A capped room projectile budget must not eat a paid drum round.
-    if (!ctx.launchSeed?.(p, firstDir)) p.mag[p.weapon]++;
+  if (def.projectile === 'quarry') {
+    // A refused pulse gets its cell back. A grab already changed the world.
+    if (!ctx.launchQuarry?.(p, firstDir, block) && !block) p.mag[p.weapon]++;
     return;
   }
   if (def.projectile === 'bolt' && typeof ctx.launchBolt === 'function') {
@@ -626,28 +668,6 @@ export function fireOneShot(p, ctx, charge = 1, aim = null) {
   if (def.projectile === 'bubble') {
     // Refused launch (projectile budget) keeps the round, like the RIPTIDE disc.
     if (!ctx.launchBubble?.(p, firstDir, charge01)) p.mag[p.weapon]++;
-    return;
-  }
-  if (def.stitch) {
-    const reach = def.stitch.range;
-    const { x, y, z } = firstDir;
-    const direction = [x, y, z];
-    const wall = raycastVoxels(ctx.solidAt, ...oEye, x, y, z, reach);
-    const limit = wall?.t ?? reach;
-    const hull = ctx.vehicles?.rayHit(oEye, direction, limit, p.vehicleId ?? null);
-    const crewLimit = hull ? Math.min(limit, Math.max(hull.distance, hull.exit ?? hull.distance)) : limit;
-    const target = nearestVictim(p, oEye, firstDir, crewLimit, ctx);
-    const visible = target && (!hull || target.t <= hull.distance || target.victim.vehicleId === hull.id);
-    const distance = visible ? target.t : hull?.distance ?? limit;
-    const end = oEye.map((v, axis) => v + direction[axis] * distance);
-    shootEvent.end = roundPoint(end);
-    if (visible) {
-      const hs = target.zone === 'head';
-      stitchHit(p, target.victim, damageAtDistance(def, distance) * (hs ? def.headMult : 1), hs, end, ctx,
-        { longRange: distance >= LONG_RANGE_KILL_DISTANCE, dist: distance });
-    } else if (wall && !hull) {
-      ctx.selvedge?.pin(p, end, wall, ctx);
-    }
     return;
   }
   if (def.flame) { ctx.flames.launch(p, oEye, fwd, ctx); return; }

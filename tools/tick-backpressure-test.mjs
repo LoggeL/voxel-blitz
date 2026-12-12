@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import { mulberry32 } from '../shared/noise.js';
-import { MAX_TICKS_IN_FLIGHT, coalesceTick, holdTickDeltas, mergeHeldDeltas, tickSent, tickSettled } from '../server/protocol/tick-backlog.js';
+import { MAX_TICKS_IN_FLIGHT, coalesceTick, holdTickDeltas, mergeHeldDeltas, resetHeldTicks, tickSent, tickSettled } from '../server/protocol/tick-backlog.js';
 import { startServer, stopServer } from './lib/server-process.mjs';
 
 // --------------------------------------------------------------------------
@@ -88,6 +88,28 @@ import { startServer, stopServer } from './lib/server-process.mjs';
 }
 
 // --------------------------------------------------------------------------
+// Track actual retained bytes including shapes, UTF-8 and damage replacement.
+{
+  const client = { ticksInFlight: MAX_TICKS_IN_FLIGHT };
+  const damage = { x: 2, y: 1, z: 3, v: 5 };
+  for (const tick of [
+    { blocks: [{ i: 18, v: 5, s: 'shape' }], blockDamage: [{ ...damage, progress: 0.125 }] },
+    { events: [{ kind: 'collapse', id: 'Böden' }], blockDamage: [{ ...damage, progress: 0 }] },
+    { blocks: [{ i: 18, v: 5 }], events: [{ kind: 'collapseLand', id: 'Böden' }] },
+    { blocks: [], blockDamage: [], events: [] },
+  ]) {
+    assert.equal(coalesceTick(client, tick), null);
+    const { blocks, blockDamage, events, bytes } = client.heldTick;
+    const expected = [...blocks, ...blockDamage.values(), ...events]
+      .reduce((n, row) => n + Buffer.byteLength(JSON.stringify(row)) + 1, 0);
+    assert.equal(bytes, expected);
+  }
+  resetHeldTicks(client);
+  tickSettled(client);
+  const fresh = { blocks: [], blockDamage: [], events: [] };
+  assert.equal(coalesceTick(client, fresh), fresh, 'map switch evicts held shapes and events');
+}
+
 // Part 2: real socket writes are held until observed backpressure, then recover.
 // --------------------------------------------------------------------------
 const MIN_STALL_MS = 8000;
@@ -176,6 +198,13 @@ try {
   assert(pong.queuedBytes < 512 * 1024, `the measured send queue is small after recovery (${pong.queuedBytes} B)`);
   assert(recovered.queuedBytes < 512 * 1024, `the send queue stays small after recovery (${recovered.queuedBytes} B)`);
   console.log(`held writer: connected after a ${Math.round(resumeAt - pausedAt)} ms hold, ${pressure.heldTicks} ticks coalesced, fresh in ${Math.round(firstFresh.at - resumeAt)} ms, ${live.length} fresh ticks in the last 2 s, queue ${recovered.queuedBytes} B`);
+  phase = 'overflow';
+  await server.request('holdWrites');
+  writesHeld = true;
+  assert(await server.request('floodHeldEdits') < 1024 * 1024, 'each tick fits the transport budget');
+  await waitFor(() => closed !== null, 5000, 'unrecoverable backlog disconnect');
+  assert.equal(closed, 1006);
+  assert.match(server.stderr, /send queue full \(\d+ B held\)/, 'over-budget held edits force a fresh map on reconnect');
 } catch (error) {
   const transport = await server.request('transportDebug', { timeout: 1000 }).catch(problem => ({ error: problem.message }));
   const socket = ws?._socket;

@@ -20,6 +20,7 @@ export const VOICE_RANGES = Object.freeze({
 });
 const MAX_VOICES = 48;
 const MAX_HUMAN_VOICES = 4;
+const CLEANUP_GRACE = 0.5;
 const FIRE_LIMIT = { lmg: 6, revolver: 4 };
 
 export class VoicePool {
@@ -93,19 +94,14 @@ export class VoicePool {
       acousticAt: -Infinity,
       acousticDeferred: false,
       priority: Math.max(0, Math.min(3, Number(opts?.priority) || 0)),
-      until: now + lifetime + 0.5,
+      until: now + lifetime + CLEANUP_GRACE,
       timer: null,
       cleanups: [],
       closed: false,
     };
     this._voices.push(entry);
     this._byOutput.set(output, entry);
-    if (environment) this._updateAcousticVoice(entry, true);
     if (panner) this._positional.push(entry);
-    entry.timer = this._scheduleCleanup(
-      () => this._expireVoice(entry),
-      (lifetime + 0.5) * 1000,
-    );
     // A blast arrives before the block-break events it causes. Keep those
     // quieter voices from stealing the blast before its first audio frame.
     // Include the new voice in selection so lower-priority arrivals cannot
@@ -116,46 +112,48 @@ export class VoicePool {
     while (this._voices.length > MAX_VOICES) {
       this._cleanupVoice(this._leastImportantVoice(this._voices));
     }
+    // A rejected voice must not spend any of the frame's voxel budget.
+    if (!entry.closed) {
+      if (environment) this._updateAcousticVoice(entry, true);
+      entry.timer = this._scheduleCleanup(
+        () => this._expireVoice(entry),
+        (lifetime + CLEANUP_GRACE) * 1000,
+      );
+    }
     return output;
   }
 
   acquireFire(key, opts, lifetime) {
-    const output = this.acquire(opts, lifetime);
-    output.gain.value = 1.16;
+    const routing = { priority: VOICE_PRIORITY.weapon, ...opts };
     const active = this._fireActive[key];
-    if (!active) return output;
-
-    const now = this._context().currentTime;
-    for (let i = active.length - 1; i >= 0; i--) {
-      const shot = active[i];
-      if (shot.until <= now || !this._byOutput.has(shot.out)) active.splice(i, 1);
-    }
-    while (active.length >= FIRE_LIMIT[key]) {
-      const oldest = active[0];
-      const voice = this._byOutput.get(oldest.out);
-      if (voice) this._cleanupVoice(voice);
-      else active.shift();
-    }
-    active.push({ out: output, until: now + lifetime });
+    const output = active ? this._acquireLimited(routing, lifetime, active, FIRE_LIMIT[key])
+      : this.acquire(routing, lifetime);
+    output.gain.value = 1.16;
     return output;
   }
 
   acquireHuman(opts, lifetime) {
+    return this._acquireLimited(opts, lifetime, this._humanActive, MAX_HUMAN_VOICES);
+  }
+
+  _acquireLimited(opts, lifetime, active, limit) {
     const now = this._context().currentTime;
-    for (let i = this._humanActive.length - 1; i >= 0; i--) {
-      const voice = this._humanActive[i];
-      if (voice.until <= now || !this._byOutput.has(voice.out)) {
-        this._humanActive.splice(i, 1);
-      }
+    for (let i = active.length - 1; i >= 0; i--) {
+      const voice = active[i];
+      if (voice.until <= now || !this._byOutput.has(voice.out)) active.splice(i, 1);
     }
-    while (this._humanActive.length >= MAX_HUMAN_VOICES) {
-      const oldest = this._humanActive[0];
-      const voice = this._byOutput.get(oldest.out);
-      if (voice) this._cleanupVoice(voice);
-      else this._humanActive.shift();
+    // Reuse a capped group's own slot before stealing an unrelated voice.
+    // If only a local slot would be freed, wait for positional admission:
+    // a rejected remote cue cannot retire audible local feedback.
+    const oldest = active.length >= limit ? this._byOutput.get(active[0].out) : null;
+    if (oldest && (oldest.panner || !Array.isArray(opts?.pos) || this._positional.length < MAX_POSITIONAL_VOICES)) {
+      this._cleanupVoice(oldest);
     }
     const output = this.acquire(opts, lifetime);
-    this._humanActive.push({ out: output, until: now + lifetime });
+    if (this._byOutput.has(output)) {
+      if (oldest && !oldest.closed) this._cleanupVoice(oldest);
+      active.push({ out: output, until: now + lifetime });
+    }
     return output;
   }
 
@@ -173,18 +171,14 @@ export class VoicePool {
     const entry = this._byOutput.get(output);
     if (!entry || entry.closed) return false;
     const ctx = this._context();
-    entry.until = ctx.currentTime + lifetimeSec + 0.5;
+    entry.until = ctx.currentTime + lifetimeSec + CLEANUP_GRACE;
     if (Array.isArray(opts?.pos)) entry.source = opts.pos.slice(0, 3);
-    if (entry.environment) {
-      this._updateAcousticVoice(entry);
-      return true;
-    }
+    if (entry.environment && this._updateAcousticVoice(entry)) return true;
+    // Follow moving sources at their refresh rate between costlier voxel
+    // traces. An audible opening remains the origin until its next trace.
+    if (entry.environment?.sample?.apparentPosition) return true;
     if (entry.panner && Array.isArray(opts?.pos)) {
-      if (entry.panner.positionX) {
-        ['X', 'Y', 'Z'].forEach((axis, index) => {
-          entry.panner[`position${axis}`].setTargetAtTime(opts.pos[index], ctx.currentTime, 0.025);
-        });
-      } else entry.panner.setPosition(...opts.pos);
+      this._movePanner(entry.panner, entry.source, ctx, false);
     }
     return true;
   }
@@ -207,7 +201,8 @@ export class VoicePool {
     // The model already retains valid same-path estimates under load. A
     // deferred result is an unknown path, including after either endpoint
     // moves across unchanged cover, and must never inherit old clear audio.
-    entry.environment.update(sample, { self: entry.environmentSelf,
+    entry.environment.update(sample, { self: entry.environmentSelf, kind: entry.acousticKind,
+      underwater: this._engine.listenerUnderwater,
       immediate: initial || sample.deferred });
     if (entry.panner) {
       this._movePanner(entry.panner,
@@ -216,6 +211,7 @@ export class VoicePool {
     // A short diagnostics history retains transients after normal pool cleanup.
     // No audio samples, graph nodes or mutable world references escape here.
     if (initial || force) this._engine.recordAcoustics(entry);
+    return true;
   }
 
   clearEnvironment() {
@@ -237,9 +233,9 @@ export class VoicePool {
 
   _expireVoice(entry) {
     if (entry.closed) return;
-    const ctx = this._context();
+    const ctx = this._engine.ctx;
     // A suspended audio clock must not leave a cleanup timer rescheduling forever.
-    const remaining = ctx.state === 'running' ? entry.until - ctx.currentTime : 0;
+    const remaining = ctx?.state === 'running' ? entry.until - ctx.currentTime : 0;
     if (remaining > 0.001) {
       entry.timer = this._scheduleCleanup(() => this._expireVoice(entry), remaining * 1000);
     } else this._cleanupVoice(entry);
@@ -266,8 +262,12 @@ export class VoicePool {
   }
 
   _leastImportantVoice(voices) {
+    // Grace covers scheduler jitter. An already finished report in that
+    // window should not silence a new footstep or a still running engine.
+    const grace = this._engine.ctx.currentTime + CLEANUP_GRACE;
     let candidate = voices[0];
-    for (let i = 1; i < voices.length; i++) {
+    for (let i = 0; i < voices.length; i++) {
+      if (voices[i].until <= grace) return voices[i];
       if (voices[i].priority < candidate.priority) candidate = voices[i];
     }
     return candidate;

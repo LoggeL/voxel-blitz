@@ -106,9 +106,10 @@ try {
     const shot = await page.send('Page.captureScreenshot', { format: 'png' });
     await writeFile(`.artifacts/music-volume/${name}.png`, Buffer.from(shot.data, 'base64'));
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
-    // The armory header shows a 44px speaker button at 390px; it opens the slider.
+    // Close the desktop slider and open it again using the phone's speaker control.
     const toggle = `${scope} .vb-armory-music-toggle`;
     if (await page.evaluate(`!!document.querySelector(${JSON.stringify(toggle)})?.getClientRects().length`)) {
+      if (await page.evaluate(`document.querySelector(${JSON.stringify(toggle)}).getAttribute('aria-expanded') === 'true'`)) await click(toggle);
       await click(toggle);
       assert.equal(await page.evaluate(`document.querySelector(${JSON.stringify(toggle)}).getAttribute('aria-expanded')`), 'true');
     }
@@ -147,6 +148,7 @@ try {
   await click('#account-close');
   await click('#career-open');
   await page.waitFor(`document.getElementById('career-shop').open`);
+  await click('#career-shop .vb-armory-music-toggle');
   await adjust('#career-shop');
   await capture('career-shop', '#career-shop');
   await click('#career-close');
@@ -160,6 +162,10 @@ try {
   await click('#lobby-start-btn');
   await page.waitFor(`window.__vb?.stats.running && window.__vb.stats.alive`, { timeoutMs: 60000, label: 'live match' });
   await page.waitFor(`__musicProbe.snapshot().active === 0`, { label: 'music ends on live admission' });
+  // Touch layouts only expose the keyboard tab after a hardware key reaches
+  // the live input handler. Slider keys in the menu do not count.
+  await key('End', 'End', 35);
+  await page.waitFor(`document.documentElement.classList.contains('vb-keyboard-seen')`);
   await click('#touch-pause');
   await page.waitFor(`window.__vb.stats.settingsOpen`);
   await adjust('#settings-overlay');

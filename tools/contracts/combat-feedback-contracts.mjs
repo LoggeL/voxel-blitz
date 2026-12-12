@@ -229,7 +229,9 @@ export function runCombatFeedbackContracts(ok) {
     effects: { impact() {}, gore() { vehicleCues.push('gore'); } },
     sfx: {
       pain() { vehicleCues.push('pain'); },
-      impact(kind, volume, pos) { vehicleCues.push(`impact:${kind}:${pos?.join(',')}`); },
+      impact(kind, volume, { pos, armor }) {
+        vehicleCues.push(`impact:${kind}:${pos?.join(',')}:${armor ? 'armor' : 'debris'}`);
+      },
     },
     hud: {},
     roster: { hit() {} },
@@ -242,7 +244,7 @@ export function runCombatFeedbackContracts(ok) {
     world,
   });
   vehicleFeedback.handleEvent({ kind: 'hit', attacker: 'rival', victim: 'apc', dmg: 30, hs: false, vx: 1, vy: 2, vz: 3 });
-  ok(vehicleCues.join('|') === 'impact:metal:1,2,3',
+  ok(vehicleCues.join('|') === 'impact:metal:1,2,3:armor',
     'a hit on a Bastion vehicle rings metal at the impact instead of spraying blood and pain vocals');
   vehicleFeedback.dispose();
   let lateRespawnError = null;

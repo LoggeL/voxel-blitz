@@ -122,12 +122,15 @@ try {
   assert.equal(await lobby.create(host, 'Host', 0, 'fun', 'foundry'), true);
   const room = host.room;
   room.engine.world.setBlock(10, 10, 10, PLANK);
-  damageBlock(10, 10, 10, PLANK, 6, room.engine.contexts.combat);
+  // One point stays below the first chip on a fine-damage map.
+  damageBlock(10, 10, 10, PLANK, 1, room.engine.contexts.combat);
+  assert.equal(room.engine.world.shapeAt(10, 10, 10), null);
   const peer = { id: 'peer' };
   assert.equal(await lobby.join(peer, 'Peer', room.code), true);
   const joined = sent.find(({ id, frame }) => id === 'peer' && frame.t === 'welcome').frame;
   assert.deepEqual(joined.blockDamage, Array.from(room.engine.blockDamage.values()));
   assert.equal(joined.blockDamage.length, 1, 'late admission includes prior partial damage');
+  assert.ok(Math.abs(joined.blockDamage[0].progress - 1 / BLOCK_HP[PLANK]) < 1e-6);
   assert.equal(lobby.configure(host, { gameMode: 'fun', map: 'depot', bots: 0 }), true);
   assert.equal(room.engine.blockDamage.size, 0);
   assert.equal(room.engine.blockMining.size, 0);

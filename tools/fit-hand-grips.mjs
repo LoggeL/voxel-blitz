@@ -44,7 +44,12 @@ export const SEEDS = {
   flamethrower: { style: 'handle', at: [0, -0.050, -0.383] },
   glaive: { style: 'handle', at: [0, -0.082, -0.307] },
   bubble: { at: [0, -0.035, -0.345] },
-  mgl: { at: [0, 0.015, -0.47] },
+  // The QUARRY's carry loop runs front to back. Fingers come up on its
+  // right, while the thumb braces against the ceramic cheek by the hinge.
+  quarry: { at: [0, -0.034, -0.36], frame: { cradle: {
+    back: [-0.38, -0.88, 0.18], fingers: [0.84, -0.25, -0.46], rest: [60, 80],
+    brace: [[-0.28, 0.84, -0.51], [-0.08, 0.8, -0.69], [0.16, 0.65, -0.72]],
+  } } },
   stinger: { style: 'handle', at: [-0.004, -0.082, -0.36] },
   chargerifle: { at: [0, 0.005, -0.43] },
   archer: { style: 'handle', at: [-0.004, -0.036, -0.376] },
@@ -52,7 +57,6 @@ export const SEEDS = {
   thunderbolt: { at: [0, -0.052, -0.432], frame: { cradle: { fingers: [0.30, 0.52, -0.80], back: [-0.72, -0.38, -0.52] } } },
   kraber: { at: [0, 0.0, -0.48] },
   doppler: { at: [0, 0.0, -0.40] },
-  selvedge: { at: [0, -0.02, -0.29] },
 };
 
 /** Runs in the page: fit one weapon and return its table entry. */
@@ -304,6 +308,10 @@ async function fitInPage(id, seed, styles) {
         if (!bestThumb || score > bestThumb.score) bestThumb = { score, angle, extra };
       }
     }
+    // A thumb resting on a distinct pad follows the authored direction of
+    // each segment in gun space. Transform back through the mirrored glove.
+    const brace = style.brace?.map(d => V(d).normalize().applyQuaternion(rotation.clone().invert())
+      .multiply(new T.Vector3(mirror, 1, 1)).toArray());
     const { angle, extra } = bestThumb;
 
     const round = (v) => Math.round(v * 10000) / 10000;
@@ -312,7 +320,7 @@ async function fitInPage(id, seed, styles) {
         pose: 'cradle', s: SCALE,
         p: position.toArray().map(round), q: rotation.toArray().map(round),
         curl: curl.map(goal => goal.map(v => Math.round(v))),
-        thumb: swung(angle, extra).map(d => d.map(round)),
+        thumb: (brace || swung(angle, extra)).map(d => d.map(round)),
       },
       report: { travel: round(travel), touched },
     };

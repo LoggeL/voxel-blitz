@@ -1,410 +1,154 @@
-// Reload and draw mechanism graphs. Output voice ownership and all WebAudio
-// primitives are injected by the facade.
+// The rig owns the local action clock. Remote manual cycles share the report's
+// positional graph so all three contacts stay at the shooter and fade with it.
+import { WEAPONS } from '../../../shared/combatmath.js';
+import { reloadQuarry } from './quarry.js';
 
-// Per-weapon brightness applied to mechanical click and ping filters.
-export const WEP_TONE = {
-  rifle: 1,
-  doppler: 0.94,
-  smg: 1.16,
-  shotgun: 0.86,
-  sniper: 1.05,
-  lmg: 0.72,
-  revolver: 1.32,
-  longarc: 1.42,
-  rocket: 0.66,
-  glaive: 1.24,
-  bubble: 1.35,
-  thunderbolt: 1.18,
-};
-
-// Cloth-rustle draw length per weapon.
-export const DRAW_LEN = {
-  rifle: 0.11,
-  smg: 0.085,
-  shotgun: 0.17,
-  sniper: 0.21,
-  lmg: 0.25,
-  revolver: 0.13,
-  longarc: 0.22,
-  rocket: 0.3,
-  // Long enough to hear the flywheel spin up under the 0.45s deploy.
-  glaive: 0.45,
-  bubble: 0.12,
-  thunderbolt: 0.25,
-  selvedge: 0.27,
-};
-
-const CYCLE_TONE = Object.freeze({
-  shotgun: Object.freeze({
-    bandHz: [860, 1180, 2050],
-    thumpHz: [94, 78, 112],
-    gain: [0.34, 0.46, 0.38],
-  }),
-  sniper: Object.freeze({
-    bandHz: [2950, 1620, 3380],
-    thumpHz: [132, 86, 148],
-    gain: [0.30, 0.42, 0.36],
-  }),
-  longarc: Object.freeze({
-    bandHz: [1750, 980, 2900],
-    thumpHz: [118, 70, 142],
-    gain: [0.3, 0.4, 0.32],
-  }),
-  thunderbolt: Object.freeze({
-    bandHz: [2150, 1250, 3200],
-    thumpHz: [170, 112, 195],
-    gain: [0.16, 0.2, 0.17],
-  }),
+export const WEP_TONE = Object.freeze({
+  rifle: 1, smg: 1.16, shotgun: .86, sniper: 1.05, lmg: .78, minigun: .7,
+  revolver: 1.27, doppler: .94, longarc: 1.08, lance: 1.22, chargerifle: .92,
+  rocket: .79, archer: .72, stinger: .91, glaive: 1.24, bubble: 1.35,
+  thunderbolt: 1.18, quarry: .79, flamethrower: .87, kraber: .84, knife: 1.13,
 });
 
-/** Render one pump/bolt contact exactly when the viewmodel crosses that contact. */
-export function cycleActionClick(out, primitives, weapon, step, t0 = primitives.nowT()) {
-  const profile = CYCLE_TONE[weapon];
-  if (!profile) return false;
-  const numericStep = Number.isFinite(Number(step)) ? Math.trunc(Number(step)) : 1;
-  const index = Math.max(0, Math.min(2, numericStep - 1));
-  primitives.hiss(out, {
-    t0,
-    filter: 'bandpass',
-    f: profile.bandHz[index],
-    q: index === 1 ? 2.2 : 4.5,
-    dec: index === 1 ? 0.045 : 0.026,
-    g: profile.gain[index],
-  });
-  primitives.tone(out, {
-    t0,
-    type: index === 1 ? 'sine' : 'triangle',
-    f0: profile.thumpHz[index],
-    f1: profile.thumpHz[index] * 0.62,
-    dec: index === 1 ? 0.065 : 0.038,
-    g: profile.gain[index] * 0.72,
-    att: 0.001,
-  });
-  return true;
+// Finish at the grip, with a little time for the recording to die away.
+export const DRAW_LEN = Object.freeze(Object.fromEntries(
+  Object.entries(WEAPONS).map(([id, def]) => [id, def.deployTime * .76]),
+));
+
+const MANUAL = Object.freeze({
+  // Mirrored from CYCLE_FRACS, PUMP_MS and the two model cycle lengths.
+  shotgun: { offsets: [.0602, .215, .3698], hz: [845, 1110, 2040], pitch: .86 },
+  sniper: { offsets: [.12, .5, .92], hz: [2210, 1480, 2090], pitch: .96 },
+  kraber: { offsets: [.126, .525, .966], hz: [2150, 1250, 2400], pitch: .83 },
+});
+
+function knock(out, p, at, hz, pitch, level, sliding = false) {
+  p.hiss(out, { t0: at, filter: 'bandpass', f: hz, q: sliding ? .8 : 1.35,
+    rate: pitch, att: .001, dec: sliding ? .092 : .045, g: level });
+  p.tone(out, { t0: at + .001, f0: 175 * pitch, f1: 94 * pitch,
+    att: .001, dec: sliding ? .084 : .048, g: level * .61 });
 }
 
-export function reloadLmg(out, primitives, step, t0, brightness) {
-  if (step === 1) {
-    primitives.hiss(out, {
-      t0, filter: 'lowpass', f: 520, q: 0.7, dec: 0.13, g: 0.5,
-    });
-    primitives.tone(out, {
-      t0: t0 + 0.1, type: 'sine', f0: 86, f1: 45,
-      dec: 0.075, g: 0.55,
-    });
-  } else if (step === 2) {
-    primitives.tone(out, {
-      t0, type: 'sine', f0: 78, f1: 39, dec: 0.085, g: 0.62,
-    });
-    primitives.tone(out, {
-      t0: t0 + 0.095, type: 'sine', f0: 66, f1: 36,
-      dec: 0.07, g: 0.52,
-    });
-    primitives.hiss(out, {
-      t0: t0 + 0.16, filter: 'bandpass', f: 1050 * brightness, q: 5,
-      dec: 0.025, g: 0.24,
-    });
-  } else if (step === 3) {
-    primitives.hiss(out, {
-      t0, filter: 'bandpass', f: 1250 * brightness, q: 1.5,
-      dec: 0.14, g: 0.58,
-    });
-    primitives.tone(out, {
-      t0: t0 + 0.115, type: 'square', f0: 540, f1: 290,
-      dec: 0.025, g: 0.28,
-    });
-  }
-}
-
-export function reloadRevolver(out, primitives, step, t0, brightness) {
-  if (step === 1) {
-    primitives.tone(out, {
-      t0, type: 'triangle', f0: 1250 * brightness,
-      f1: 720 * brightness, dec: 0.04, g: 0.22,
-    });
-    primitives.hiss(out, {
-      t0: t0 + 0.04, filter: 'highpass', f: 3200, q: 2,
-      dec: 0.035, g: 0.2,
-    });
-  } else if (step === 2) {
-    // Three chambers imply a cylinder load without an unbounded source loop.
-    for (let i = 0; i < 3; i++) {
-      primitives.tone(out, {
-        t0: t0 + i * 0.055, type: 'sine', f0: 1420 * brightness,
-        f1: 980 * brightness, dec: 0.022, g: 0.17,
-      });
+export function cycleActionClick(out, p, bank, weapon, step, delay = 0) {
+  const profile = MANUAL[weapon];
+  const i = step - 1;
+  if (!Number.isInteger(i) || i < 0 || i > 2) return;
+  const at = p.nowT(delay);
+  if (!profile) {
+    // Energy cell indexing, where a model supplies that callback.
+    if (weapon === 'thunderbolt' || weapon === 'longarc') {
+      knock(out, p, at, [2150, 1250, 3220][i], 1.15, .22, i === 1);
     }
-  } else if (step === 3) {
-    primitives.hiss(out, {
-      t0, filter: 'bandpass', f: 2600 * brightness, q: 5,
-      dec: 0.025, g: 0.28,
-    });
-    primitives.tone(out, {
-      t0: t0 + 0.045, type: 'square', f0: 1780 * brightness,
-      f1: 760 * brightness, dec: 0.026, g: 0.2,
-    });
-  }
-}
-
-/** Coilgun cell swap: generic handling plus a battery-seat clunk and energize chirp. */
-export function reloadLongarc(out, primitives, step, t0, brightness) {
-  genericReloadStep(out, primitives, step, t0, brightness);
-  if (step === 1) {
-    primitives.tone(out, {
-      t0: t0 + 0.09, type: 'sine', f0: 140, f1: 62,
-      dec: 0.06, g: 0.4, att: 0.002,
-    });
-  } else if (step === 2) {
-    primitives.tone(out, {
-      t0: t0 + 0.12, type: 'sawtooth', f0: 640 * brightness,
-      f1: 2200 * brightness, dec: 0.1, g: 0.13,
-    });
-  }
-}
-
-/** TB-4 capacitor drum: release the latch, seat the pack, then energize the cells. */
-export function reloadThunderbolt(out, primitives, step, t0, brightness) {
-  if (step === 1) {
-    cycleActionClick(out, primitives, 'thunderbolt', 1, t0);
-    primitives.hiss(out, {
-      t0: t0 + 0.035, filter: 'bandpass', f: 1700, sweepTo: 480,
-      sweepMs: 0.13, q: 1.6, dec: 0.15, g: 0.1,
-    });
-  } else if (step === 2) {
-    primitives.tone(out, {
-      t0, type: 'sine', f0: 128, f1: 66, att: 0.002, dec: 0.1, g: 0.28,
-    });
-    cycleActionClick(out, primitives, 'thunderbolt', 2, t0 + 0.05);
-  } else if (step === 3) {
-    cycleActionClick(out, primitives, 'thunderbolt', 3, t0);
-    primitives.tone(out, {
-      t0: t0 + 0.025, type: 'sine', f0: 420 * brightness, f1: 1560 * brightness,
-      att: 0.01, dec: 0.26, g: 0.1,
-    });
-    primitives.hiss(out, {
-      t0: t0 + 0.07, filter: 'bandpass', f: 1300, sweepTo: 3800,
-      sweepMs: 0.16, q: 3, dec: 0.18, g: 0.06,
-    });
-  }
-}
-
-/** Rocket reload: canister latch pops, a heavy rocket slides home, the arming lever cocks. */
-export function reloadRocket(out, primitives, step, t0, brightness) {
-  if (step === 1) {
-    primitives.hiss(out, {
-      t0, filter: 'lowpass', f: 600 * brightness, q: 0.8, dec: 0.09, g: 0.42,
-    });
-    primitives.tone(out, {
-      t0: t0 + 0.05, type: 'square', f0: 900 * brightness, f1: 400, dec: 0.03, g: 0.2,
-    });
-  } else if (step === 2) {
-    primitives.hiss(out, {
-      t0, filter: 'bandpass', f: 520 * brightness, q: 0.9, dec: 0.22, g: 0.3,
-    });
-    primitives.tone(out, {
-      t0: t0 + 0.16, type: 'sine', f0: 110, f1: 52, dec: 0.08, g: 0.55, att: 0.002,
-    });
-    primitives.tone(out, {
-      t0: t0 + 0.2, type: 'sine', f0: 84, f1: 46, dec: 0.07, g: 0.4, att: 0.002,
-    });
-  } else {
-    primitives.tone(out, {
-      t0, type: 'square', f0: 1400 * brightness, f1: 700, dec: 0.02, g: 0.22,
-    });
-    primitives.hiss(out, {
-      t0: t0 + 0.02, filter: 'bandpass', f: 2200 * brightness, q: 5, dec: 0.02, g: 0.16,
-    });
-  }
-}
-
-/**
- * RIPTIDE cassette lift (the fabricate presentation): a spring release, the
- * spare disc sliding onto the spindle, and the horns clamping it home.
- */
-export function reloadGlaive(out, primitives, step, t0, brightness) {
-  if (step === 1) {
-    primitives.tone(out, {
-      t0, type: 'square', f0: 1250 * brightness, f1: 700, dec: 0.02, g: 0.16,
-    });
-    primitives.hiss(out, {
-      t0: t0 + 0.02, filter: 'bandpass', f: 900 * brightness, q: 1.1, dec: 0.08, g: 0.22,
-    });
-  } else if (step === 2) {
-    primitives.hiss(out, {
-      t0, filter: 'bandpass', f: 2400 * brightness, sweepTo: 4200, sweepMs: 0.16, q: 2.6,
-      att: 0.02, dec: 0.16, g: 0.2,
-    });
-  } else {
-    primitives.tone(out, {
-      t0, type: 'square', f0: 1300 * brightness, f1: 620, dec: 0.022, g: 0.18,
-    });
-    primitives.tone(out, {
-      t0: t0 + 0.01, type: 'sine', f0: 2870 * brightness, detune: 5, dec: 0.25, g: 0.06,
-    });
-  }
-}
-
-/**
- * RIPTIDE fabricate. `done` false is the start: a low hum that swells as the
- * launcher begins printing a replacement disc; `done` true is the finish click
- * with a short rising confirmation as the cassette seats the new disc.
- */
-export function glaiveFabricate(out, primitives, done = false, t0 = primitives.nowT()) {
-  if (!done) {
-    primitives.tone(out, {
-      t0, type: 'sawtooth', f0: 70, f1: 110, att: 0.25, dec: 0.6, g: 0.06,
-    });
-    primitives.tone(out, {
-      t0, type: 'sine', f0: 140, f1: 220, att: 0.25, dec: 0.6, g: 0.05,
-    });
-    primitives.hiss(out, {
-      t0, filter: 'bandpass', f: 600, sweepTo: 1400, sweepMs: 0.8, q: 3, att: 0.3, dec: 0.5, g: 0.06,
-    });
     return;
   }
-  primitives.tone(out, {
-    t0, type: 'square', f0: 1700, f1: 900, dec: 0.02, g: 0.16,
-  });
-  primitives.tone(out, {
-    t0: t0 + 0.03, type: 'sine', f0: 880, f1: 1320, dec: 0.12, g: 0.06,
-  });
+  const pitch = profile.pitch * p.rnd(.967, 1.033) * (i === 2 ? .89 : 1);
+  const level = [.61, .71, .47][i] * (weapon === 'kraber' ? 1.12 : 1);
+  const sampled = bank.play(`weapons.handling.cycle.${step}`, out,
+    { rate: pitch, gain: level, delay });
+  knock(out, p, at, profile.hz[i], pitch, level * (sampled ? .17 : .61), i === 1);
 }
 
-export function genericReloadStep(out, primitives, step, t0, brightness) {
+export function remoteCycle(out, p, bank, weapon) {
+  const profile = MANUAL[weapon];
+  if (!profile) return;
+  profile.offsets.forEach((delay, i) => cycleActionClick(out, p, bank, weapon, i + 1, delay));
+}
+
+/** The trigger bottoms out, with no slide, load or release cue. */
+export function dryContact(out, p, bank, weapon) {
+  const pitch = (WEP_TONE[weapon] || 1) * p.rnd(.965, 1.035);
+  if (!bank.play('weapons.handling.trigger', out, { rate: pitch, gain: .89 })) {
+    knock(out, p, p.nowT(), 2650 * pitch, pitch, .21);
+  }
+  p.hiss(out, { t0: p.nowT(.013), f: 1560 * pitch, q: 2, dec: .018, g: .15 });
+}
+
+function reloadBody(out, p, step, pitch, level) {
+  const at = p.nowT();
+  const band = step === 1 ? 1870 : step === 2 ? 960 : 2860;
+  knock(out, p, at, band * pitch, pitch, level, step === 2);
   if (step === 1) {
-    primitives.hiss(out, {
-      t0, filter: 'lowpass', f: 800 * brightness, q: 0.8,
-      dec: 0.075, g: 0.38,
-    });
-    primitives.tone(out, {
-      t0: t0 + 0.065, type: 'square', f0: 1450 * brightness,
-      dec: 0.012, g: 0.2,
-    });
-  } else if (step === 2) {
-    primitives.tone(out, {
-      t0, type: 'sine', f0: 118, f1: 62, dec: 0.05,
-      g: 0.5, att: 0.002,
-    });
-    primitives.tone(out, {
-      t0: t0 + 0.06, type: 'sine', f0: 96, f1: 54,
-      dec: 0.05, g: 0.4, att: 0.002,
-    });
-    primitives.hiss(out, {
-      t0: t0 + 0.105, filter: 'bandpass', f: 1250 * brightness, q: 4,
-      dec: 0.014, g: 0.18,
-    });
-  } else if (step === 3) {
-    primitives.hiss(out, {
-      t0, filter: 'highpass', f: 1500 * brightness, q: 0.7,
-      dec: 0.095, g: 0.55,
-    });
-    primitives.tone(out, {
-      t0: t0 + 0.01, type: 'sine', f0: 1900 * brightness,
-      detune: 6, dec: 0.07, g: 0.22,
-    });
-    primitives.tone(out, {
-      t0: t0 + 0.085, type: 'square', f0: 820,
-      dec: 0.012, g: 0.25,
-    });
+    p.hiss(out, { t0: at + .014, f: 1350 * pitch, sweepTo: 570, sweepMs: .079,
+      q: .72, att: .029, dec: .162, g: level * .85 });
+  } else {
+    p.hiss(out, { t0: at + (step === 2 ? .028 : .014), f: 2180 * pitch, q: 1.75, dec: .029, g: level * .65 });
   }
 }
 
-export function drawCloth(out, primitives, weapon, t0 = primitives.nowT()) {
-  const duration = DRAW_LEN[weapon] || 0.11;
-  if (weapon === 'lmg') {
-    primitives.hiss(out, {
-      t0, filter: 'lowpass', f: 430, q: 0.7,
-      dec: duration * 0.75, g: 0.34,
-    });
-    primitives.tone(out, {
-      t0: t0 + duration * 0.55, type: 'sine', f0: 92, f1: 48,
-      dec: 0.07, g: 0.3,
-    });
-    primitives.hiss(out, {
-      t0: t0 + duration * 0.82, filter: 'bandpass', f: 1200, q: 5,
-      dec: 0.032, g: 0.24,
-    });
-  } else if (weapon === 'revolver') {
-    primitives.hiss(out, {
-      t0, filter: 'bandpass', f: 1450, q: 1.1,
-      dec: duration * 0.65, g: 0.18,
-    });
-    primitives.tone(out, {
-      t0: t0 + duration * 0.45, type: 'triangle', f0: 1320, f1: 820,
-      dec: 0.03, g: 0.16,
-    });
-    primitives.tone(out, {
-      t0: t0 + duration * 0.82, type: 'square', f0: 2050, f1: 980,
-      dec: 0.018, g: 0.12,
-    });
-  } else if (weapon === 'rocket') {
-    primitives.hiss(out, {
-      t0, filter: 'lowpass', f: 380, q: 0.7,
-      dec: duration * 0.8, g: 0.38,
-    });
-    primitives.tone(out, {
-      t0: t0 + duration * 0.6, type: 'sine', f0: 88, f1: 44,
-      dec: 0.08, g: 0.34,
-    });
-    primitives.tone(out, {
-      t0: t0 + duration * 0.88, type: 'square', f0: 1100, f1: 520,
-      dec: 0.02, g: 0.14,
-    });
-  } else if (weapon === 'selvedge') {
-    // Padded sling against the frame, then one tooth takes up slack.
-    primitives.hiss(out, {
-      t0, filter: 'bandpass', f: 680, sweepTo: 1180, sweepMs: 0.105, q: 0.65,
-      att: 0.022, dec: 0.14, g: 0.22,
-    });
-    primitives.hiss(out, {
-      t0: t0 + 0.175, filter: 'bandpass', f: 1860, q: 2.1, dec: 0.025, g: 0.14,
-    });
-    primitives.tone(out, {
-      t0: t0 + 0.18, type: 'sine', f0: 267, f1: 236, dec: 0.105, g: 0.09,
-    });
+/** One gesture per callback. A tube reload repeats a seat, never a full cycle. */
+export function reloadContact(out, p, bank, weapon, step) {
+  if (!Number.isInteger(step) || step < 1 || step > 3) return;
+  const at = p.nowT();
+  const pitch = (WEP_TONE[weapon] || 1) * p.rnd(.975, 1.025);
+  const belt = weapon === 'lmg' || weapon === 'minigun';
+  const launcher = weapon === 'rocket' || weapon === 'stinger' || weapon === 'archer';
+  const slot = weapon === 'minigun' ? 'lmg' : weapon === 'kraber' ? 'sniper' : weapon;
+  const rate = weapon === 'minigun' || weapon === 'kraber' ? .87 : p.rnd(.977, 1.023);
+  if (bank.play(`weapons.${slot}.reload.${step}`, out, { rate, gain: weapon === 'quarry' ? 1 : .79 })) return;
+  if (weapon === 'quarry') return reloadQuarry(out, p, step, at);
+  if (weapon === 'shotgun') return reloadBody(out, p, 2, pitch, .36);
+  // A soft contact behind the sliding surfaces stays audible on small speakers.
+  const part = step === 1 ? 'pull' : step === 2 ? 'cycle.2' : 'latch';
+  const sampled = bank.play(`weapons.handling.${part}`, out, { rate: pitch, gain: .63 });
+  reloadBody(out, p, step, pitch, sampled ? .12 : .33);
+  if (belt || weapon === 'revolver') {
+    // Independent rattling links or short chamber clinks.
+    const spacing = belt ? .032 : .019;
+    for (let i = 1; i <= 3; i++) {
+      p.hiss(out, { t0: at + spacing * i + p.rnd(-.003, .003), f: p.rnd(1750, 4270) * pitch,
+        q: 2.8, dec: .032, g: .21 * .81 ** i });
+    }
+  } else if (launcher || weapon === 'flamethrower') {
+    p.hiss(out, { t0: at, f: step === 2 ? 510 : 1060, sweepTo: 195,
+      sweepMs: .092, q: .68, att: .009, dec: step === 2 ? .28 : .13, g: .43 });
+    if (step === 2) p.tone(out, { t0: at + .008, f0: 112, f1: 68, dec: .15, g: .26 });
   } else if (weapon === 'glaive') {
-    // Holster rustle, the flywheel spinning up, then the horns snapping ready.
-    primitives.hiss(out, {
-      t0, filter: 'bandpass', f: 760, q: 0.8,
-      dec: duration * 0.35, g: 0.18,
-    });
-    primitives.tone(out, {
-      t0: t0 + duration * 0.15, type: 'sawtooth', f0: 90, f1: 820,
-      att: duration * 0.4, dec: duration * 0.35, g: 0.05,
-    });
-    primitives.hiss(out, {
-      t0: t0 + duration * 0.2, filter: 'bandpass', f: 500, sweepTo: 2600,
-      sweepMs: duration * 0.6, q: 2.4, att: duration * 0.3, dec: duration * 0.4, g: 0.1,
-    });
-    primitives.tone(out, {
-      t0: t0 + duration * 0.9, type: 'square', f0: 1300, f1: 620,
-      dec: 0.02, g: 0.12,
-    });
-  } else if (weapon === 'longarc') {
-    primitives.hiss(out, {
-      t0, filter: 'lowpass', f: 480, q: 0.7,
-      dec: duration * 0.7, g: 0.32,
-    });
-    primitives.tone(out, {
-      t0: t0 + duration * 0.5, type: 'sawtooth', f0: 300, f1: 1500,
-      dec: 0.09, g: 0.1,
-    });
-    primitives.tone(out, {
-      t0: t0 + duration * 0.85, type: 'square', f0: 1900, f1: 950,
-      dec: 0.018, g: 0.1,
-    });
+    p.hiss(out, { t0: at, f: 1200, sweepTo: 4800, sweepMs: .092,
+      q: 2, att: .021, dec: .18, g: .21 });
+    if (step === 3) p.tone(out, { t0: at, f0: 2850, dec: .175, g: .033 });
+  } else if (weapon === 'bubble') {
+    p.hiss(out, { t0: at, f: 475, q: .67, att: .013, dec: .22, g: .32 });
+    for (const delay of [.02, .067]) {
+      const hz = p.rnd(270, 660);
+      p.tone(out, { t0: at + delay, f0: hz, f1: hz * 2.8, dec: .079, g: .108 });
+    }
+  } else if (['thunderbolt', 'longarc', 'lance', 'chargerifle'].includes(weapon)) {
+    const latch = step === 3;
+    p.hiss(out, { t0: at, f: latch ? 680 : 1880, sweepTo: latch ? 2440 : 680,
+      sweepMs: .084, q: 2.47, att: .035, dec: .23, g: .19 });
+    if (latch) p.tone(out, { t0: at + .005, f0: 377 * pitch, f1: 486 * pitch, dec: .17, g: .053 });
+  }
+}
+
+/** Fabrication grows out of the bearing sound and ends on the disc seating. */
+export function glaiveFabricate(out, p, done = false, t0 = p.nowT()) {
+  if (!done) {
+    p.tone(out, { t0, f0: 115, f1: 226, att: .25, dec: .62, g: .07 });
+    p.hiss(out, { t0, f: 520, sweepTo: 1480, sweepMs: .8, q: 1.7, att: .3, dec: .5, g: .19 });
+    return;
+  }
+  knock(out, p, t0, 2310, 1.29, .31);
+  p.tone(out, { t0: t0 + .015, f0: 2715, dec: .142, g: .045 });
+}
+
+export function drawCloth(out, p, bank, weapon) {
+  const t0 = p.nowT();
+  const length = DRAW_LEN[weapon] || .26;
+  const pitch = (WEP_TONE[weapon] || 1) * p.rnd(.965, 1.035);
+  const mass = Math.min(1, (WEAPONS[weapon]?.weightKg || 3) / 8);
+  p.hiss(out, { t0, filter: 'bandpass', f: 1110 * pitch, sweepTo: 410,
+    sweepMs: length * .5, q: .58, att: length * .17, dec: length * .72,
+    rate: pitch, g: .18 + .14 * mass, pan: .15 });
+  p.hiss(out, { t0: t0 + length * .32, f: 425 * pitch, sweepTo: 1250,
+    sweepMs: length * .6, q: .65, att: length * .37, dec: length * .48, g: .21 });
+  if (weapon === 'quarry') {
+    for (const delay of [.327, .358]) knock(out, p, t0 + delay, 1840, .98, .21);
   } else {
-    primitives.hiss(out, {
-      t0, filter: 'bandpass', f: 780, q: 0.8,
-      dec: duration * 0.6, g: 0.22,
-    });
-    primitives.hiss(out, {
-      t0: t0 + duration * 0.35, filter: 'bandpass', f: 900, q: 0.7,
-      dec: duration * 0.5, g: 0.13,
-    });
-    primitives.tone(out, {
-      t0: t0 + duration * 0.75, type: 'triangle', f0: 240,
-      dec: 0.015, g: 0.12,
-    });
+    const sampled = bank.play('weapons.handling.trigger', out,
+      { delay: length * .88, gain: .4 + .25 * mass, rate: pitch * .82 });
+    knock(out, p, t0 + length * .88, 1210 * pitch, pitch, sampled ? .12 : .27);
+    if (weapon === 'glaive') {
+      p.hiss(out, { t0: t0 + .067, f: 560, sweepTo: 2320, sweepMs: .22, q: 2.1, att: .104, dec: .23, g: .19 });
+    }
   }
 }

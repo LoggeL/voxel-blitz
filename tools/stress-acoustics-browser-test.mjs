@@ -37,6 +37,15 @@ async function setup(page, port) {
   await page.send('Page.navigate', { url: `http://127.0.0.1:${port}/?debug=1&headless=1&touch=1` });
   await page.waitFor(`document.getElementById('create-lobby-btn')&&!document.getElementById('menu').classList.contains('hidden')`, { label: 'game menu' });
   await page.evaluate(`(async()=>{
+    // Keep an identical noise floor for the four impulse recordings. The map
+    // wind itself grows louder when the roof opens, masking the late return.
+    const {MapSoundscape}=await import('/js/audio/map-soundscape.js');
+    const prepareSoundscape=MapSoundscape.prototype._ready;
+    MapSoundscape.prototype._ready=function(){
+      const previous=this.air,ctx=prepareSoundscape.call(this);
+      if(ctx&&previous!==this.air)this.air.disconnect();
+      return ctx;
+    };
     const {ChunkStore}=await import('/js/engine/chunks.js');
     const rebuild=ChunkStore.prototype.rebuildChunk;
     ChunkStore.prototype.rebuildChunk=function(...args){window.__liveChunks=this;return rebuild.apply(this,args)};
@@ -59,8 +68,11 @@ async function setup(page, port) {
         capture.samples.push({time:args[0],phase:reload?.lastFrac??1,stress:this._stress,
           gripBeat:this._gripBeat,motion:{...this._motion},
           magazine:model?.mag?{position:model.mag.position.toArray(),rotation:model.mag.rotation.toArray().slice(0,3),visible:model.mag.visible}:null});
-        if(!reload)capture.end=args[0];
-      }return result;
+      }
+      // The completed server snapshot can retire a reload between two
+      // animation frames. Record the first idle frame in either case.
+      if(capture&&!capture.end&&!this._reload)capture.end=args[0];
+      return result;
     };
     const {sfx}=await import('/js/audio/sfx.js');
     window.__liveSfx=sfx;window.__acousticShots=[];
@@ -72,7 +84,7 @@ async function setup(page, port) {
     window.__recordStart=async()=>{
       await sfx.unlock();
       const {engine}=sfx.objectiveAudio(),destination=engine.ctx.createMediaStreamDestination();
-      engine.musicDestination.connect(destination);
+      engine.masterOutput.connect(destination);
       const recorder=new MediaRecorder(destination.stream,{mimeType:'audio/webm;codecs=opus'}),parts=[];
       recorder.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
       window.__recording={engine,destination,recorder,parts};recorder.start();
@@ -80,7 +92,7 @@ async function setup(page, port) {
     window.__recordStop=async()=>{
       const {engine,destination,recorder,parts}=window.__recording;
       await new Promise(resolve=>{recorder.onstop=resolve;recorder.stop()});
-      engine.musicDestination.disconnect(destination);
+      engine.masterOutput.disconnect(destination);
       destination.stream.getTracks().forEach(track=>track.stop());
       const bytes=await new Blob(parts,{type:'audio/webm'}).arrayBuffer();
       const decoded=await engine.ctx.decodeAudioData(bytes.slice(0));
@@ -89,12 +101,14 @@ async function setup(page, port) {
       for(let c=0;c<channels;c++){const data=decoded.getChannelData(c);for(let i=0;i<count;i++)samples[i]+=data[i]/channels}
       let peak=0,total=0,delta=0,onset=-1;
       for(let i=0;i<count;i++){const v=samples[i];peak=Math.max(peak,Math.abs(v));total+=v*v;
-        if(i)delta+=(v-samples[i-1])**2;if(onset<0&&Math.abs(v)>.0008)onset=i;}
+        if(i)delta+=(v-samples[i-1])**2;if(onset<0&&Math.abs(v)>.02)onset=i;}
       const rms=(from,to)=>{const a=Math.max(0,onset+Math.round(from*rate)),b=Math.min(count,onset+Math.round(to*rate));
         let sum=0;for(let i=a;i<b;i++)sum+=samples[i]**2;return Math.sqrt(sum/Math.max(1,b-a));};
       let binary='';const array=new Uint8Array(bytes);for(let i=0;i<array.length;i+=8192)binary+=String.fromCharCode(...array.subarray(i,i+8192));
+      // The rifle transient ends by 300 ms. Measure the audible decay before
+      // the 860 ms room impulse reaches its -60 dB point and the Opus floor.
       return {webm:btoa(binary),metrics:{peak,rms:Math.sqrt(total/count),brightness:Math.sqrt(delta/Math.max(1,total)),
-        onsetMs:1000*onset/rate,duration:count/rate,attackRms:rms(0,.45),tailRms:rms(.75,1.7),rate,channels}};
+        onsetMs:1000*onset/rate,duration:count/rate,attackRms:rms(0,.2),tailRms:rms(.32,.62),rate,channels}};
     };
   })()`);
   await page.waitFor(`window.__vb?.stats.assets.idle&&document.getElementById('create-lobby-btn')?.disabled===false`, { timeoutMs: 30_000, label: 'ready menu assets' });
@@ -133,7 +147,8 @@ async function acousticCapture(page, name) {
   assert.ok(captured.metrics.peak <= 1, `${name}: limiter bounds PCM`);
   const stats = await page.evaluate('window.__vb.stats');
   await screenshot(page, `${name}.png`);
-  console.log(`${name}: decoded PCM peak=${captured.metrics.peak.toFixed(5)}, rms=${captured.metrics.rms.toFixed(5)}`);
+  assert.ok(captured.metrics.onsetMs >= 0, `${name}: captured the shot onset`);
+  console.log(`${name}: decoded PCM peak=${captured.metrics.peak.toFixed(5)}, rms=${captured.metrics.rms.toFixed(5)}, tail=${captured.metrics.tailRms.toFixed(6)}`);
   return { shot, audible, metrics: captured.metrics, listener: stats.feet, diagnostics: stats.acoustics };
 }
 
@@ -164,6 +179,8 @@ async function reloadCapture(page, name) {
     await sleep(50);
   }
   const animation = await page.evaluate('window.__liveReloads.at(-1)');
+  assert.ok(animation.samples.at(-1)?.phase >= .9, `${name}: reaches the final reload phase`);
+  assert.deepEqual(animation.clicks, [1, 2, 3], `${name}: all handling cues reached in order`);
   const video = await page.evaluate(`(async()=>{const {recorder,stream,parts}=window.__reloadVideo;
     await new Promise(resolve=>{recorder.onstop=resolve;recorder.stop()});stream.getTracks().forEach(track=>track.stop());
     const bytes=new Uint8Array(await new Blob(parts,{type:'video/webm'}).arrayBuffer());let text='';
@@ -181,9 +198,11 @@ async function reloadCapture(page, name) {
 try {
   await mkdir(artifacts, { recursive: true });
   const port = await fixture.port; await waitForHttp(port);
-  browser = await launchCdpSession(`http://127.0.0.1:${port}/shared/worlddata.js`, { width: 1280, height: 810, softwareRendering: false,
+  const mac = process.platform === 'darwin';
+  browser = await launchCdpSession(`http://127.0.0.1:${port}/shared/worlddata.js`, { width: 1280, height: 810, softwareRendering: !mac,
     headless: process.env.VB_LIVE_HEADED !== '1',
-    extraArgs: ['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows'] });
+    extraArgs: [...(mac ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : []),
+      '--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows'] });
   const { page } = browser;
   await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await page.send('Page.bringToFront');

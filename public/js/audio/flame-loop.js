@@ -37,6 +37,12 @@ export class FlameLoops {
       const sample = this.getSampleBuffer();
       source.buffer = sample || this.engine.noiseBuffer;
       source.loop = true;
+      // Build pressure once. A held input only extends the same loop. Give
+      // neighbouring emitters independent phases to keep their jets distinct.
+      const speed = options.pos ? .96 + Math.random() * .08 : 1;
+      const offset = options.pos ? Math.random() * (source.buffer.duration || 0) : 0;
+      source.playbackRate?.setValueAtTime(.72 * speed, at);
+      source.playbackRate?.setTargetAtTime(speed, at + .01, .077);
       let filter = null;
       if (!sample) {
         filter = ctx.createBiquadFilter();
@@ -45,21 +51,30 @@ export class FlameLoops {
         filter.Q.value = 0.65;
         source.connect(filter);
       }
+      const body = ctx.createBiquadFilter();
+      body.type = 'peaking';
+      body.frequency.value = 163;
+      body.Q.value = .72;
+      body.gain.setValueAtTime(5.2, at);
+      body.gain.setTargetAtTime(1.3, at + .035, .126);
       const gain = ctx.createGain();
       gain.gain.value = 0;
-      (filter || source).connect(gain).connect(output);
-      voice = { key, output, source, filter, gain, last: at, start: at, from: 0, end: at };
+      (filter || source).connect(body).connect(gain).connect(output);
+      voice = { key, output, source, filter, gain, speed, last: at, start: at, from: 0, end: at };
       this.voices.set(key, voice);
       this.pool.addCleanup(output, () => {
         try { source.stop(); } catch {}
         source.disconnect();
         filter?.disconnect();
+        body.disconnect();
         gain.disconnect();
         if (this.voices.get(key) === voice) this.voices.delete(key);
       });
-      source.start(at);
+      if (!this.voices.has(key)) return false;
+      source.start(at, offset);
     }
     const level = this._levelAt(voice, at);
+    if (voice.release) voice.source.playbackRate?.setTargetAtTime(voice.speed, at, .036);
     voice.release = null;
     voice.from = level;
     voice.start = at;
@@ -97,6 +112,7 @@ export class FlameLoops {
     voice.gain.gain.linearRampToValueAtTime(0, at + FADE);
     voice.release = { at, from: level };
     voice.end = at + FADE;
+    voice.source.playbackRate?.setTargetAtTime(voice.speed * .63, at, .016);
     voice.source.stop(voice.end);
   }
 

@@ -74,6 +74,7 @@ try {
   await page.evaluate(`document.getElementById('account-close').click(); document.getElementById('career-open').click();`);
   await page.waitFor(`document.querySelector('.vb-career-stats').textContent.includes('LEVEL 2')`);
   // LOADOUT: HUD THEME slot, then the Arctic option.
+  await page.evaluate(`document.getElementById('armory-tab-loadout').click()`);
   await page.evaluate(`document.querySelector('[data-slot="theme"]').click(); document.querySelector('[data-option="arctic"]').click()`);
   await page.waitFor(`document.querySelector('.vb-career-status').textContent === 'Arctic equipped'`);
   await page.evaluate(`document.getElementById('career-close').click()`);

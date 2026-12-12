@@ -336,30 +336,24 @@ TIMERS.bubble = {
   kick: { stiffness: 150, damping: 14, yawWobble: 0.55 },   // soft, wobbly spring.
 };
 
-TIMERS.mgl = {
-  // SP-9 DANDELION: cluster-seed launcher; the side tube is the magazine and
-  // the side plunger is the bolt. Magazine-visible pods are the ammo count.
-  rof: WEAPONS.mgl.rpm,
-  adsTime: WEAPONS.mgl.adsTime,
-  deployTime: WEAPONS.mgl.deployTime,
-  weightKg: WEAPONS.mgl.weightKg,
-  viewKick: { pitchDeg: WEAPONS.mgl.recoil.pitch, yawDeg: WEAPONS.mgl.recoil.yaw },
-  muzzle: [0, 0.075, -0.72],
-  portY: 0.13,
-  ejectRight: -0.04,
-  barrelLen: 0.42,
-  heatLen: [0.62, 0.96],
-  boltTravel: 0.058,
+// QV-6: the rotor and articulated forks have their own presentation. The
+// three contact times are the pack latch, the new pack seating and the lock.
+TIMERS.quarry = {
+  rof: WEAPONS.quarry.rpm,
+  adsTime: WEAPONS.quarry.adsTime,
+  deployTime: WEAPONS.quarry.deployTime,
+  weightKg: WEAPONS.quarry.weightKg,
+  viewKick: { pitchDeg: WEAPONS.quarry.recoil.pitch, yawDeg: WEAPONS.quarry.recoil.yaw },
+  muzzle: [0, 0.146, -0.674],
+  portY: 0, ejectRight: 0,
+  barrelLen: 0, heatLen: [0, 0], boltTravel: 0,
   rechargeDur: 0.16,
-  pumpMag: 0,
-  cycleBack: false,
-  cycleKind: null,
-  ejectOnFire: false,
-  magTimeline: { start: 0.16, home: 0.80, clickAt: 0.90, type: 'mag' },
-  hipOffset: { x: 0.18, y: -0.24, z: -0.44 },
-  hipYaw: 0.22,
-  adsOffset: { x: 0, y: -0.155, z: -0.30 }, // y = -SIGHT_HEIGHT (model sight line).
-  kick: { stiffness: 190, damping: 20, yawWobble: 0.5 },
+  pumpMag: 0, cycleBack: false, cycleKind: null, ejectOnFire: false,
+  magTimeline: { start: 0.17, home: 0.74, clickAt: 0.875, type: 'mag' },
+  hipOffset: { x: 0.162, y: -0.258, z: -0.405 },
+  hipYaw: 0.082,
+  adsOffset: { x: 0, y: -0.158, z: -0.43 },
+  kick: { stiffness: 188, damping: 22, yawWobble: 0.48 },
 };
 
 TIMERS.stinger = {
@@ -514,24 +508,6 @@ TIMERS.doppler = {
   magTimeline: { start: 0.22, home: 0.78, clickAt: 0.90, type: 'mag' },
   adsOffset: { x: 0.0, y: -0.142, z: -0.60 },
   kick: { stiffness: 235, damping: 25, yawWobble: 0.85 },
-};
-
-// The filament shuttle, keeper and bobbin have independent motion curves.
-TIMERS.selvedge = {
-  rof: WEAPONS.selvedge.rpm,
-  adsTime: WEAPONS.selvedge.adsTime,
-  deployTime: WEAPONS.selvedge.deployTime,
-  weightKg: WEAPONS.selvedge.weightKg,
-  viewKick: { pitchDeg: WEAPONS.selvedge.recoil.pitch, yawDeg: WEAPONS.selvedge.recoil.yaw },
-  muzzle: [0, 0.062, -0.61],
-  portY: 0, ejectRight: 0,
-  barrelLen: 0, heatLen: [0, 0], boltTravel: 0,
-  rechargeDur: 0.14,
-  pumpMag: 0, cycleBack: false, cycleKind: null, ejectOnFire: false,
-  magTimeline: { start: 0.17, home: 0.73, clickAt: 0.875, type: 'cassette' },
-  hipOffset: { x: 0.18, y: -0.195, z: -0.36 },
-  adsOffset: { x: 0, y: -0.144, z: -0.49 },
-  kick: { stiffness: 275, damping: 29, yawWobble: 0.35 },
 };
 
 /**

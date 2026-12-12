@@ -3,6 +3,7 @@
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
+import { deserializeBlocks, validateSerializedWorld } from '../shared/world/serialize.js';
 import { pass as assertPass } from './lib/assert.mjs';
 import { sleep, withTimeout } from './lib/async.mjs';
 import { startServer as startManagedServer, stopServer as stopManagedServer } from './lib/server-process.mjs';
@@ -14,7 +15,6 @@ const START_TIMEOUT_MS = 8_000;
 const STOP_TIMEOUT_MS = 2_000;
 const OVERALL_TIMEOUT_MS = 60_000;
 const CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{5}$/;
-const MAP_HEADER_BYTES = 6;
 const BREAKABLE_BLOCKS = new Set([6, 9, 10, 11]);
 const SNIPER_SLOT = 3;
 const AUTHORITATIVE_TICK_MS = 1000 / 60;
@@ -63,12 +63,11 @@ function makeClient(port, label) {
 }
 
 function validMap(bytes, advertisedLength) {
-  if (!Buffer.isBuffer(bytes) || bytes.length !== advertisedLength || bytes.length < MAP_HEADER_BYTES) return false;
-  const sx = bytes[3];
-  const sz = bytes[4];
-  const sy = bytes[5];
-  return bytes[0] === 86 && bytes[1] === 66 && bytes[2] > 0 &&
-    sx > 0 && sz > 0 && sy > 0 && bytes.length === MAP_HEADER_BYTES + sx * sz * sy;
+  if (!Buffer.isBuffer(bytes) || bytes.length !== advertisedLength) return false;
+  // A damaged arena can use the shaped envelope even when its pristine
+  // template was a raw six-byte-header map. Validate both on the wire.
+  validateSerializedWorld(bytes);
+  return true;
 }
 
 async function admit(
@@ -232,14 +231,11 @@ function assertRoomScoped(client, code, foreignIds, label) {
 }
 
 function mapView(bytes) {
-  if (!validMap(bytes, bytes.length)) throw new Error('cannot inspect an invalid map frame');
-  const sx = bytes[3];
-  const sz = bytes[4];
-  const sy = bytes[5];
+  const { blocks, dimensions: { sx, sy, sz } } = deserializeBlocks(bytes);
   const index = (x, y, z) => ((y * sz) + z) * sx + x;
   const get = (x, y, z) => {
     if (x < 0 || z < 0 || y < 0 || x >= sx || z >= sz || y >= sy) return 255;
-    return bytes[MAP_HEADER_BYTES + index(x, y, z)];
+    return blocks[index(x, y, z)];
   };
   return { bytes, sx, sz, sy, index, get };
 }
@@ -896,9 +892,9 @@ async function runContracts(server, signal) {
     const latest = new Map();
     for (const frame of client.framesAfter(mark)) {
       if (frame.kind !== 'json' || frame.value?.t !== 'tick') continue;
-      for (const block of frame.value.blocks || []) latest.set(block.i, block.v);
+      for (const { i, v, s } of frame.value.blocks || []) latest.set(i, { i, v, s });
     }
-    return { blocks: [...latest].map(([i, v]) => ({ i, v })) };
+    return { blocks: [...latest.values()] };
   };
   const hostDeltas = foldDeltas(roomBHost, bBlockMark);
   const peerDeltas = foldDeltas(roomBGuest, bGuestBlockMark);
@@ -938,7 +934,9 @@ async function runContracts(server, signal) {
     humans: [roomBHost, roomBGuest, lateB].map((client) => ({ client, ready: client !== lateB })),
     botRows: 0,
   }, 'Room B live late-join replacement');
-  pass(lateB.welcome.phase === 'live' && lateB.map[MAP_HEADER_BYTES + target.index] === 0,
+  const expectedSize = { sx: roomBMap.sx, sy: roomBMap.sy, sz: roomBMap.sz };
+  const mapB = deserializeBlocks(lateB.map, expectedSize);
+  pass(lateB.welcome.phase === 'live' && mapB.blocks[target.index] === 0 && !mapB.shapes.has(target.index),
     'live late join receives Room B current map');
 
   const lateCHostMark = roomCHost.mark();
@@ -956,15 +954,17 @@ async function runContracts(server, signal) {
     humans: [roomCHost, roomCGuest, lateC].map((client) => ({ client, ready: client !== lateC })),
     botRows: 0,
   }, 'Room C live late-join replacement');
+  const mapC = deserializeBlocks(lateC.map, expectedSize);
   const divergentVoxels = [];
-  for (let offset = MAP_HEADER_BYTES; offset < lateB.map.length; offset++) {
-    if (lateB.map[offset] !== lateC.map[offset]) divergentVoxels.push(offset - MAP_HEADER_BYTES);
+  for (let i = 0; i < mapB.blocks.length; i++) {
+    if (mapB.blocks[i] !== mapC.blocks[i] || mapB.shapes.get(i)?.code !== mapC.shapes.get(i)?.code) {
+      divergentVoxels.push({ i, v: mapB.blocks[i], s: mapB.shapes.get(i)?.code });
+    }
   }
   pass(lateC.welcome.phase === 'live' &&
-    lateC.map[MAP_HEADER_BYTES + target.index] === target.value &&
-    JSON.stringify(divergentVoxels) === JSON.stringify(orderedDeltas(hostDeltas).map((block) => block.i)) &&
-    hostDeltas.blocks.every((block) => lateB.map[MAP_HEADER_BYTES + block.i] === block.v),
-  'late-join binary maps diverge exactly at the broadcast Room B mutations');
+    lateC.map.equals(roomCHost.map) && mapC.blocks[target.index] === target.value &&
+    JSON.stringify(divergentVoxels) === JSON.stringify(orderedDeltas(hostDeltas)),
+  'late-join binary maps diverge exactly at the broadcast Room B materials and shapes');
   pass(lateB.frames.filter((frame) => frame.kind === 'binary').length === 1 &&
     lateC.frames.filter((frame) => frame.kind === 'binary').length === 1,
   'each live late join receives exactly one binary map frame');

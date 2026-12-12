@@ -1,8 +1,8 @@
 /**
  * Titanfall projectile router (frozen by WP0, docs/titanfall.md §5.4 / §12.5).
  * ProjectileSystem owns one instance and hands it every projectile carrying
- * `tf` (the kind): 'titan:*' goes to titan-projectiles.js (WP3), 'archer',
- * 'thunderbolt' and 'mgl' to pilot-projectiles.js (WP4). The router is inert
+ * `tf` (the kind): 'titan:*' goes to titan-projectiles.js (WP3), 'archer' and
+ * 'thunderbolt' to pilot-projectiles.js (WP4). The router is inert
  * unless a projectile has `tf`. It owns expiry: `explodeAt` and out-of-world
  * call the kind's `explode*Projectile` hook once, then remove the projectile.
  */

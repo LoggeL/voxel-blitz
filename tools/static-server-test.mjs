@@ -59,6 +59,15 @@ try {
     assert.deepEqual(await response.arrayBuffer(), original, `${name} serves the saved capture bytes`);
   }
   assert.equal((await get('/assets/maps/frontier-overview.svg')).status, 404, 'removed placeholder is not served');
+  for (const name of ['LICENSES.md', 'conquest/CREDITS.txt', 'titan/CREDITS.txt']) {
+    const response = await get(`/assets/audio/${name}`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-type'), 'text/plain; charset=utf-8');
+    assert.deepEqual(await response.arrayBuffer(), readFileSync(new URL(`../public/assets/audio/${name}`, import.meta.url)));
+  }
+  for (const name of ['music/menu-foundry-assault.prompt.txt', 'weapons/infantry/README.md']) {
+    assert.equal((await get(`/assets/audio/${name}`)).status, 404, 'audio production notes stay private');
+  }
   // Conquest v2: the static capture pages and the lazily loaded match-runtime modules
   // (main.js reaches them through boot/match-runtime.js, so they sit outside the preload list).
   for (const page of ['vehicle-capture.html', 'conquest-hud-capture.html']) {

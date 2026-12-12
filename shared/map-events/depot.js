@@ -110,7 +110,7 @@ export function depotSiteNear(def, at) {
  */
 export const DEPOT_SUPPORT_DAMAGE = Object.freeze({
   rocket: 100, guidedMissile: 100, towMissile: 100, tankHE: 115, tankAP: 60, jetBomb: 420, atmine: 150,
-  helicopterRocket: 40, mortarHE: 75, seed: 40, frag: 30, limpet: 60, flak35: 3,
+  helicopterRocket: 40, mortarHE: 75, quarry: 12, frag: 30, limpet: 60, flak35: 3,
   chinCannon: 5, hmg: 1.5, planeCannon: 2,
   // The rocket truck (shared/artillery-rules.js): nine HE rockets, a bomblet a little over half a mortar round.
   artyRocket: 100, artyCluster: 100, artyBomblet: 40,

@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { WEAPONS, WEAPON_IDS, chargeAfterRelease } from '../shared/combatmath.js';
 import { PlayerEntity } from '../server/sim/player.js';
-import { cancelCharge, resolveWeaponIntent } from '../server/sim/combat.js';
+import { cancelCharge } from '../server/sim/charge.js';
+import { resolveWeaponIntent } from '../server/sim/combat.js';
 import { WeaponState } from '../public/js/guns/weapon-state.js';
 
 let checks = 0;

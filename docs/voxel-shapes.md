@@ -5,10 +5,10 @@ grid of `res^3` sub-voxels (`SHAPE_RES = 4`, 0.25 m; 2 and 8 are accepted by the
 code, nothing is authored at 8 yet). Only shaped cells cost memory. A world
 without shapes takes the old code paths and keeps its old bytes.
 
-Status: the engine and the Conquest shape pass ([Authoring](#authoring-conquest-maps)).
-Its site modules for `frontier` and `redrock` are empty, so no map has shaped
-cells yet (the test fixture below is the only shaped world), and no map turns
-fine damage on.
+Frontier's village and Redrock's mine start with [authored shapes](#authoring-conquest-maps).
+Every shipped map also enables [fine damage](structural-physics.md#fine-damage-and-shaped-cells).
+The server cuts holes where a hit lands, tracks their shape through subsequent
+hits and restores the original geometry when the mode resets the map.
 
 ## Rules
 
@@ -88,6 +88,8 @@ replacement. `blockGlass` holds damage to glass sub-voxels in mixed cells.
 | Crates, beacons, mortars, flag caches | lost or silent when the part they stand on is gone |
 | Cameras (vehicle, killcam seat) | boom looks past shapes filled less than 0.35 |
 
+Whole cells still show visual erosion while damage is below the first cut
+or the surface is protected. The first shape delta clears that overlay.
 A damaged shaped cell is drawn eroded (render only) when fine damage is off.
 
 Still whole-cell, presentation or caller-owned: spectator camera, titan ability
@@ -166,14 +168,20 @@ the old V2 bytes. A full shape of the id gives the plain block back.
   foot briefly stands higher than the settled canyon level (up to about 28 m),
   so shapes just above `y 23` there are overrun for a moment.
 
-Budgets (`SHAPE_CAPS`, checked by the test, not enforced by `put`): one site
-3,200 cells, Frontier 14,000, Redrock 8,500, 600 distinct shapes per map.
+The map tests check the authored budgets in `SHAPE_CAPS`. One site may hold
+5,500 cells, Frontier 17,500 and Redrock 8,500, with up to 600 distinct
+shapes per map. The runtime budget for new damage and rubble is separate.
 
 ## Testing
 
 `tools/lib/shape-fixture.mjs` builds a flat world with a curb, a stair, a 1 m
 block, a thin wall with a peep hole, a framed window and a fence;
 `node tools/voxel-shapes-test.mjs` covers the core contract.
+
+`node tools/voxel-damage-live-test.mjs` exercises real cover on all shipped
+maps, including windows, protected cells, blast damage, mining and room resets.
+`node tools/voxel-shapes-mesh-test.mjs` checks that the first cut on Foundry
+opens the right face and restoring the map brings back the original mesh.
 
 `node tools/conquest-shapes-test.mjs [--map frontier|redrock] [--site name]`
 checks the shaped Conquest maps: the coarse V2 pins, every shaped cell against

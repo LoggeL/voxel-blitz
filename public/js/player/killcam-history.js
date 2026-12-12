@@ -1,9 +1,11 @@
+import { WEAPON_IDS } from '../../../shared/combatmath.js';
 import { normalizeCosmeticLoadout } from '../../../shared/career.js';
 import { KILLCAM, supportsKillcam, killcamWeaponAllowed } from '../../../shared/killcam-rules.js';
 import { copySmokeFields } from '../../../shared/smoke-rules.js';
+import { STRUCTURE_EVENT_KINDS } from '../../../shared/structure.js';
 
 const POSE_FIELDS = ['id', 'name', 'x', 'y', 'z', 'yaw', 'pitch', 'state', 'hp',
-  'weapon', 'firing', 'ads', 'adsT', 'scopeZoom', 'attachments', 'reloading', 'deploying', 'grenadeHandling', 'crouch', 'proneT', 'leanT', 'grounded', 'vaulting', 'swimming', 'moveSpeed', 'team', 'charge',
+  'weapon', 'firing', 'ads', 'adsT', 'scopeZoom', 'attachments', 'reloading', 'deploying', 'grenadeHandling', 'crouch', 'proneT', 'leanT', 'grounded', 'vaulting', 'swimming', 'moveSpeed', 'team', 'charge', 'quarryBlock',
   // Conquest/Titanfall: the seat a body rides (hidden avatar, seat camera) and the titanfall pilot state
   // (`tf`: wallrun, slide, grapple, cloak, rodeo) the replay poses from.
   'vehicleId', 'vehicleSeatId', 'tf', 'chute'];
@@ -12,12 +14,24 @@ const VEHICLE_LINEAR = ['x', 'y', 'z'];
 const VEHICLE_ANGLES = ['yaw', 'pitch', 'roll', 'legYaw', 'turretYaw'];
 /** A hull farther apart than this between two frames jumped (respawn, drop start): no path between. */
 const VEHICLE_JUMP_M = 40;
-const EVENT_KINDS = new Set(['shoot', 'bullet', 'stitch', 'hit', 'kill', 'mine', 'block', 'blockDamage',
-  'projectileLaunch', 'projectileUpdate', 'projectileStick', 'projectileExplode',
-  // Structural collapses (docs/structural-physics.md): replays drop the same chunks.
-  'creak', 'collapse', 'collapseLand', 'crumble']);
+const EVENT_KINDS = new Set(['shoot', 'bullet', 'quarryGrab', 'hit', 'kill', 'mine', 'block', 'blockDamage',
+  'projectileLaunch', 'projectileUpdate', 'projectileStick', 'projectileExplode']);
+const STRUCTURE_EVENTS = new Set(STRUCTURE_EVENT_KINDS);
 const lerp = (a, b, t) => a + (b - a) * t;
 const angle = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
+
+function quarryPose(player, previous, time) {
+  if (WEAPON_IDS[player.weapon] !== 'quarry') return null;
+  // Only the active pack's count is needed. A five-second hold can begin
+  // before the oldest frame, so carry its original catch time with the pose.
+  const pose = {};
+  if (player.mag) pose.mag = { [player.weapon]: player.mag[player.weapon] };
+  if (player.quarryBlock) {
+    const last = previous?.players.find(row => row.id === player.id);
+    pose.quarryHeldAt = last?.quarryBlock === player.quarryBlock ? last.quarryHeldAt ?? time : time;
+  }
+  return pose;
+}
 
 /** Bounded presentation data, separate from prediction and the live event cursor. */
 export class KillcamHistory {
@@ -28,15 +42,21 @@ export class KillcamHistory {
     if (!Number.isFinite(time)) return;
     // Boot can flush snapshots already represented by the initial terrain copy.
     if (this.terrain && time <= this.terrain.time) return;
-    if (this.frames.length && time <= this.frames.at(-1).time) return;
+    const previous = this.frames.at(-1);
+    if (previous && time <= previous.time) return;
     let effects = 0;
-    const previousStitches = this.frames.at(-1)?.stitchesAfter ?? [];
     const frame = { time,
       players: (snapshot.players || []).filter(p => p && [p.x, p.y, p.z, p.yaw, p.pitch].every(Number.isFinite))
-        .map(p => ({ ...Object.fromEntries(POSE_FIELDS.map(key => [key, p[key]])), cosmetics: normalizeCosmeticLoadout(p.cosmetics) })),
-      // Large explosions must not crowd out confirmed hits or the stitch that caused one.
-      events: structuredClone((snapshot.events || []).filter(e => EVENT_KINDS.has(e?.kind)
-        && (e.kind === 'hit' || e.kind === 'kill' || e.kind === 'stitch' || effects++ < 256))),
+        .map(p => ({ ...Object.fromEntries(POSE_FIELDS.map(key => [key, p[key]])), cosmetics: normalizeCosmeticLoadout(p.cosmetics),
+          ...quarryPose(p, previous, time) })),
+      // The server budgets structural events separately. Keep every fragment
+      // and its landing even after a burst exhausts the cosmetic effect budget.
+      events: structuredClone((snapshot.events || []).filter(e => {
+        if (STRUCTURE_EVENTS.has(e?.kind)) return true;
+        if (!EVENT_KINDS.has(e?.kind)) return false;
+        return e.kind === 'hit' || e.kind === 'kill' || e.kind === 'quarryGrab' || e.type === 'quarry'
+          || (e.kind === 'shoot' && e.w === 'quarry') || effects++ < 256;
+      })),
       // Conquest hulls and Titanfall titans (VehicleView rows): a shallow copy per frame.
       vehicles: Array.isArray(snapshot.vehicles) ? snapshot.vehicles
         .filter(v => v && v.id != null && [v.x, v.y, v.z].every(Number.isFinite)).map(v => ({ ...v })) : [],
@@ -44,22 +64,7 @@ export class KillcamHistory {
       // Titanfall minions (compact `match.titanfall.npc` rows; a snapshot without them keeps the last list).
       npcs: Array.isArray(snapshot.match?.titanfall?.npc) ? snapshot.match.titanfall.npc.slice() : this.frames.at(-1)?.npcs ?? null,
       terrain: this.terrain?.record(snapshot) || [],
-      // Pins can outlive the entire replay window. Keep the still-visible origin
-      // events by reference so a clip may start with a correctly aged pin or sweep.
-      stitchesBefore: previousStitches,
-      stitchesAfter: previousStitches,
     };
-    for (const event of frame.events) {
-      if (event.kind !== 'stitch') continue;
-      frame.stitchesAfter = frame.stitchesAfter.filter(row => {
-        if (row.time + row.event.ms <= time) return false;
-        if (row.event.id !== event.id) return true;
-        if (event.phase === 'pin' || event.part === 'pin') return row.event.phase === 'sew';
-        if (event.part === 'seam') return row.event.phase === 'pin';
-        return false;
-      });
-      if (event.phase === 'pin' || event.phase === 'sew') frame.stitchesAfter.push({ time, event });
-    }
     this.frames.push(frame);
     const clip = this.activeClip;
     if (clip && time > clip.killTime && time <= clip.end && clipContinues(clip, clip.frames.at(-1))) {

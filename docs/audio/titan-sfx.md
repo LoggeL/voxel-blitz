@@ -1,5 +1,12 @@
 # Titan weapon sound effects
 
+Remote engines, steps and impacts follow the active listener and the same
+voxel occlusion and room response as the rest of the world. Distance rolls
+off the upper frequencies of the remote reports, from 15 kHz at 22 m to
+1.8 kHz at 280 m. The local cockpit keeps its own mix. Cluster and flight
+rocket impacts use their ability cues once. `node tools/audio-titanaudio-test.mjs`
+checks these routes, the fallback and the lifecycle of sustained sounds.
+
 The five primary weapons use a recorded, layered sound bank in
 `public/assets/audio/titan/{splitter,t203,railgun,leadwall,predator,common}/`. TitanSynth remains the
 fallback for missing reports, impacts and charge or spin loops. Gemini receives the audio itself

@@ -28,13 +28,14 @@ room/client interfaces below; do not fork their logic into a second convention.
   formulas and `MASTERY_WEAPON_IDS` and is re-exported through it. A node opens
   automatically when its own requirements are complete and its parent is already
   open; nothing is bought and there is no currency. `CAREER_CATALOG ===
-  PROGRESSION_TREE` (122 frozen nodes). Branches are `weapons`, `character` and
-  `presentation` (track `level`, 59 nodes) and `mastery` (track `mastery`, 63
-  level-1 roots: four tiers for each of the 15 mastery weapons plus three arsenal
+  PROGRESSION_TREE` (126 frozen nodes). Branches are `weapons`, `character` and
+  `presentation` (track `level`, 59 nodes) and `mastery` (track `mastery`, 67
+  level-1 roots: four tiers for each of the 16 mastery weapons plus three arsenal
   rewards).
-- `MASTERY_WEAPON_IDS` is explicit and append-only: rifle, smg, shotgun, sniper,
+- `MASTERY_WEAPON_IDS` covers the active roster of rifle, smg, shotgun, sniper,
   lmg, revolver, longarc, rocket, lance, knife, minigun, flamethrower, glaive,
-  bubble, mgl. Module load throws unless each id is in `WEAPON_IDS` and not
+  bubble, quarry and doppler. Retired weapons retain separate stats, earned
+  rewards and arsenal credit. Module load throws unless each id is in `WEAPON_IDS` and not
   `gadgetOnly`. The kit-only weapons (stinger, chargerifle, archer, thunderbolt,
   kraber) still record kills but carry no tiers. Arsenal counts are literals
   (`armorer` 5 SPECIALIST, `nameplate-arsenal` 15 ELITE, `armsmaster` 15 MASTER),
@@ -93,14 +94,16 @@ room/client interfaces below; do not fork their logic into a second convention.
   `X-VB-Career: 1`, 2,048-byte cap, `no-store`. `careerView` carries
   `unlockedParts` and `mastery[w].botKills`.
 - UI: one ARMORY dialog, `dialog#career-shop`, owned by `ProgressionTree`
-  (`public/js/ui/progression.js`, alias `ArmoryScreen`) with LOADOUT, WEAPONS,
-  PROGRESS and MASTERY tabs and one inspector (`#armory-inspector`,
+  (`public/js/ui/progression.js`, alias `ArmoryScreen`) with CAREER, LOADOUT, WEAPONS,
+  UNLOCKS (id `progress`) and MASTERY tabs and one inspector (`#armory-inspector`,
   `#armory-action`, `#armory-status`) holding a single lazy `ModelViewer`
   disposed on close. `#career-open` (label ARMORY) and `#career-menu-preview` open
-  it; there is no `#workshop-open` and no `dialog#weapon-customization`. Escape
+  CAREER. A local target, then unreviewed grants, then upcoming goals determine
+  the initial selection. The stage and toolbar move back into the inspector on
+  secondary tabs. Tracking a reward never writes a grant. Escape
   goes through the dialog's `cancel` event and `close()`, and the close handler
   is idempotent, so teardown never waits for a native `close` event. Focus is kept
-  across rebuilds and a filtered PROGRESS jump clears the filter first. PROGRESS
+  across rebuilds and a filtered UNLOCKS jump clears the filter first. UNLOCKS
   lists the Conquest classes as display-only level rewards (`KITS`,
   `kitUnlockLevel`). The WEAPONS tab body is the lazy `WeaponBench`, saving
   attachments on select (250 ms debounce, latest wins, rollback on rejection).
@@ -109,7 +112,10 @@ room/client interfaces below; do not fork their logic into a second convention.
   localStorage (`vb-armory-seen:v1:<user|guest>`), seeded on first run with the
   owned legacy ids except the six lowered-gate rewards (overdrive, high noon,
   foundry, revenant, ashforged, runebound pickaxes) the old gates had not yet
-  granted, so those read NEW. The idle poll (15 s) never re-renders the closed
+  granted, so those read NEW. The same key holds the optional tracked id.
+  Opening the page, refreshing, hovering or focusing does not acknowledge NEW.
+  Deliberate review keeps the item in the session queue so focus stays stable.
+  The idle poll (15 s) never re-renders the closed
   dialog. `[data-cosmetic]` exists only inside `#progression-tree`, one per
   level-track node. Store words (credit, buy, purchase, price, shop) never appear
   inside `#career-shop`.
@@ -120,7 +126,7 @@ room/client interfaces below; do not fork their logic into a second convention.
 - `npm run career:test` covers tree invariants and gate rules, legacy gates and
   no re-lock (`career-gates-test`), career authority and the bot mastery cap,
   persistence, UI state (`career-armory-ui-test`), the ARMORY model, DOM contract
-  and previews (`armory-model-test`, `armory-dom-contract-test`,
+  and previews (`armory-model-test`, `armory-career-test`, `armory-dom-contract-test`,
   `armory-preview-test`), material isolation, audio lifecycle and shipped asset
   provenance. `node tools/cosmetics-career-test.mjs --postgres` checks
   migration/restart in isolated PostgreSQL. Browser checks (muted CDP):
@@ -489,7 +495,7 @@ Damage is flat to 20 world units by default; the shotgun starts falloff at 12
 and the lance at 45. It then falls linearly to the table's far value at the
 listed end.
 
-`WEAPON_IDS` continues past the table: 14 `mgl` (SP-9 DANDELION), 15 `stinger` (AX-9 STINGER, Conquest Engineer kit only), then the four
+`WEAPON_IDS` continues past the table: 14 `quarry` (QV-6 QUARRY), 15 `stinger` (AX-9 STINGER, Conquest Engineer kit only), then the four
 Titanfall anti-titan pilot weapons (`docs/titanfall.md` §6): 16 `chargerifle`
 (CR-6 LONGBOW, `charge`, fires only at full charge — `chargeReleaseFires(def,
 charge01)` — 50 to a pilot, `hullDamage` 300 to a titan), 17 `archer` (AT-12
@@ -497,11 +503,16 @@ ARCHER, guided missile, `projectile:'archer'`), 18 `thunderbolt` (TB-4
 THUNDERBOLT, arc orb, `projectile:'thunderbolt'`) and 19 `kraber` (KR-50
 KRABER, scoped bolt rifle, `damageClass:'hmg'`). Those five kit ids carry
 `gadgetOnly` and are listed in `GADGET_ONLY_WEAPON_IDS`; `FREE_WEAPON_IDS` is
-every other id, including SP-2 DOPPLER at slot 20 and SL-2 SELVEDGE at slot 21. Kit-only gadgets stay out of the free roster,
+every other id, including SP-2 DOPPLER at slot 20. Kit-only gadgets stay out of the free roster,
 Bastion's armory or the default wheel. Appending ids grows every player row's
 `mag`/`reserve` arrays (one entry per `WEAPON_IDS` slot) in every mode.
 
-SL-2 SELVEDGE uses `WEAPONS.selvedge.stitch` to pin two visible voxel surfaces and sweep a pulse from the first pin to the second. The server resolves each tap and swept contact. Clients use `stitch` events for pin placement, pulse travel, and early cancellation. See [SL-2 SELVEDGE](docs/weapon-design/selvedge.md).
+The [QV-6 QUARRY](docs/weapon-design/quarry.md) fires a pressure ring on tap.
+After 400 ms the server can take a single eligible voxel in view and charge one
+cell. The player row carries `quarryBlock` until release or cancellation.
+The release uses the current aim. A held block never costs a second cell,
+even on the last charge in a pack. Flight and impact use the launch event's
+block id and Chaos tier, with profiles in `shared/quarry-rules.js`.
 
 The LONGARC is `auto`: every bolt leaves at full power with no capacitor
 charge. The LONGARC is `projectile:'bolt'`: its
@@ -714,14 +725,18 @@ and exposes `quickPlay(meta,name,bots?)`,
   guarded onCancel), and `weaponWheelHighlight()` own the
   radial weapon wheel. Entries are `{id,name,cls,icon,key,ammo,owned,current}`
   with a `slot` for the weapon’s wire index, `dry`/`empty` ammo flags, and either
-  a kit `role` or a category `group`/`groupLabel`/`order`. The session lists only
+  a kit `role` or a category `group`/`groupLabel`/`order`. The wheel's layout,
+  selection, pointer capture and DOM rendering live in `public/js/ui/weapon-wheel/`.
+  The session lists only
   weapons that can be drawn (the authoritative `owned` list in inventory modes,
   else the free roster) and does not open the wheel for an empty list.
   `wheelSegments(entries)` gives the ring one segment per entry, or, above
   `WHEEL_SEGMENT_LIMIT` (8) grouped entries, one per category with a tray for its
   other weapons. Highlight, `highlight` and `onPick` speak entry indices into the
   list last handed to the HUD; the session commits by that entry's id, so an
-  inventory change under the open wheel never shifts a pick. Hover
+  inventory change under the open wheel never shifts a pick. A changed
+  identity, seat or mode, lost capture, or an unreachable inventory item
+  cancels the gesture. The active pointer owns the drag. Hover
   waits for release; a flick past `WHEEL_COMMIT_RADIUS` confirms only a
   one-weapon segment. `pointerInteractive` enables the touch pointer-capture path
   (release picks; on a category the first release opens its tray). Setup or the
@@ -786,11 +801,14 @@ late join whose welcome/state is already live also proceeds directly.
   `PAD_WHEEL_HOLD_MS=260`; a quicker Y tap still swaps or cycles the
   throwable), `takeWheelRelease()` (the opening control released while open),
   `takeWheelCancelRequest()` (`Esc`, right mouse, or pad `B` while open),
-  `takeWheelVector()` (normalized selection motion where `1` equals
-  `WHEEL_VECTOR_RADIUS_PX=90` raw mouse px, pad look scaled by the same
-  radius), `takeWheelSteps()` (wheel scroll plus d-pad up/down while open),
+  `takeWheelChanges(radius)` (relative mouse deltas, pointer positions, stick
+  vectors, wheel scroll and d-pad steps in event order)
   and `takeWheelDirectSlot()` (`1`–`9` and `0` while open; `0–9` or `null`).
-  `setWeaponWheelOpen(open)` reroutes devices while the wheel is up: look
+  `WheelGesture` stores movements before the first HUD frame and freezes them
+  on release. The initiating control owns the gesture. A held trigger must be
+  released before it can fire after closing. `wheelActive` also includes the
+  pending interval, keeping mode-specific listeners out of the same gesture.
+  `setWeaponWheelOpen(open)` reroutes devices while the wheel is up. Look
   deltas feed the wheel instead of the camera, fire/ADS/reload/grenade/zoom/
   buy/interact edges are suppressed, movement keys stay live,
   `wantFireHeld`/`wantAdsHeld` read false, and `clearTransient()` resets all
@@ -1040,12 +1058,12 @@ bots:difficulty:browser` checks real host/member controls and match launch.
   and `server/sim/powerups.js` owns collection and scheduling. `PowerupView`
   renders depth-tested symbols; `PowerupHud` shows armor and collection feedback.
 - **Fun (`fun`):** free-for-all target eligibility, complete
-  seventeen-weapon loadouts, friendly-fire/team logic not applicable, no score-limit reset, and
+  sixteen-weapon loadouts, friendly-fire/team logic not applicable, no score-limit reset, and
   `1500 ms` respawn. Shared quick rooms allow join in progress with no ready
   gate.
 - **Team Deathmatch (`tdm`):** persistent `alpha`/`bravo` assignment chooses the
   lower human+bot population; friendly fire is disabled and every player owns
-  the complete seventeen-weapon loadout. Enemy kills increment the killer's team
+  the complete sixteen-weapon loadout. Enemy kills increment the killer's team
   score. First to `40` enters `post` (40% human approval + `5000 ms`), then team/player scores
   reset and all players respawn. Live deaths respawn after `3000 ms` at the
   player's team spawn pool.

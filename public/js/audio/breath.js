@@ -1,16 +1,32 @@
-/** Close, unspatialized breathing cues, rendered only on lifecycle transitions. */
+/** A short intake opens at the lips, then closes at the throat. Release is
+ * warmer and slower. An exhausted gasp catches before the longer exhale. */
 export function renderBreath(out, primitives, event) {
+  const { hiss, rnd } = primitives;
   const inhale = event === 'inhale';
   const gasp = event === 'gasp';
   const t0 = primitives.nowT();
-  primitives.hiss(out, {
-    t0, filter: 'bandpass', f: inhale ? 650 : 1100, q: 0.7,
-    sweepTo: inhale ? 1500 : 420, sweepMs: gasp ? 0.5 : 0.28,
-    att: inhale ? 0.12 : 0.035, dec: gasp ? 0.65 : 0.3,
-    g: gasp ? 0.24 : 0.14,
+  const length = rnd(.92, 1.06);
+  const color = rnd(.93, 1.07);
+  const flow = (delay, frequency, end, q, attack, decay, gain) => hiss(out, {
+    t0: t0 + delay * length, filter: 'bandpass', f: frequency * color, q,
+    sweepTo: end * color, sweepMs: (attack + decay * .42) * length,
+    rate: rnd(.77, 1.13), att: attack * length, dec: decay * length, g: gain,
   });
-  primitives.hiss(out, {
-    t0, filter: 'lowpass', f: 380, q: 0.5,
-    att: 0.06, dec: gasp ? 0.5 : 0.22, g: gasp ? 0.08 : 0.04,
-  });
+
+  if (gasp) {
+    flow(0, 1150, 1620, 2.5, .036, .26, .12);
+    flow(.015, 520, 730, 3.4, .06, .31, .23);
+  }
+  const at = gasp ? .132 : 0;
+  if (inhale) {
+    flow(at, 440, 640, 3.7, .133, .32, .19);
+    flow(at + .038, 1150, 1630, 4.2, .16, .23, .097);
+    flow(at + .11, 2450, 2070, 2.5, .125, .2, .02);
+    flow(at + .078, 660, 760, 3.2, .186, .19, .096);
+  } else {
+    flow(at, 630, 400, 3.6, .08, .38, gasp ? .255 : .158);
+    flow(at + .035, 1300, 945, 3, .103, .34, gasp ? .094 : .068);
+    flow(at + .065, 515, 320, 3.1, .14, gasp ? .42 : .29, gasp ? .158 : .132);
+    flow(at + .1, 352, 255, 3.8, .166, .277, .153);
+  }
 }

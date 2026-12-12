@@ -26,14 +26,13 @@ import { build as buildFlamethrower } from './models/flamethrower.js';
 import { build as buildKnife } from './models/knife.js';
 import { build as buildGlaive } from './models/glaive.js';
 import { build as buildBubble } from './models/bubble.js';
-import { buildDandelion } from './models/dandelion.js';
+import { build as buildQuarry } from './models/quarry.js';
 import { build as buildStinger } from './models/stinger.js';
 import { build as buildChargerifle } from './models/chargerifle.js';
 import { build as buildArcher } from './models/archer.js';
 import { build as buildThunderbolt } from './models/thunderbolt.js';
 import { build as buildKraber } from './models/kraber.js';
 import { build as buildDoppler } from './models/doppler.js';
-import { build as buildSelvedge } from './models/selvedge.js';
 
 const MODELS = Object.freeze({
   rifle: buildRifle,
@@ -50,14 +49,13 @@ const MODELS = Object.freeze({
   flamethrower: buildFlamethrower,
   glaive: buildGlaive,
   bubble: buildBubble,
-  mgl: buildDandelion,
+  quarry: buildQuarry,
   stinger: buildStinger,
   chargerifle: buildChargerifle,
   archer: buildArcher,
   thunderbolt: buildThunderbolt,
   kraber: buildKraber,
   doppler: buildDoppler,
-  selvedge: buildSelvedge,
 });
 
 // First-person only: the SMG's short barrel shroud takes a support glove on screen. The shared
@@ -120,7 +118,7 @@ export function buildGun(id, cache, { lod = null } = {}) {
   body.add(muzzleMarker);
 
   // TB-4 discharges through its arc cage; a powder-flash sprite hides the orb.
-  const flash = melee || id === 'thunderbolt' || id === 'selvedge' ? makeInertFlash() : makeFlash();
+  const flash = melee || id === 'thunderbolt' || id === 'quarry' ? makeInertFlash() : makeFlash();
   flash.grp.position.copy(muzzleMarker.position).add(new THREE.Vector3(0, 0, -0.01));
   body.add(flash.grp);
 
@@ -128,13 +126,12 @@ export function buildGun(id, cache, { lod = null } = {}) {
   const uni = fx.uniforms;
   const glow = fx.material;
   // The glaive's bolt is the open flywheel drum and the bubble's plunger sits outside
-  // any receiver: nothing would hide the cap there. DANDELION's mechanism is the
-  // exposed side plunger; a generic cap would sit in plain view beside it.
+  // any receiver: nothing would hide the cap there or inside the QUARRY's open cradle.
   // ARCHER opens the receiver during loading; a generic cap would fill its trough.
   // FURNACE's open stock likewise exposes it; heat belongs to its six barrels.
   // VOLTLANCE uses its fitted induction strips; the cap floats beside PIKE's open rail.
   // DOPPLER's carrier is seen through its ejection window; a cap would hang in the open frame.
-  if (!melee && id !== 'selvedge' && id !== 'doppler' && id !== 'revolver' && id !== 'glaive' && id !== 'bubble' && id !== 'mgl' && id !== 'thunderbolt' && id !== 'archer' && id !== 'stinger' && id !== 'minigun' && id !== 'lance' && id !== 'rocket') {
+  if (!melee && id !== 'quarry' && id !== 'doppler' && id !== 'revolver' && id !== 'glaive' && id !== 'bubble' && id !== 'thunderbolt' && id !== 'archer' && id !== 'stinger' && id !== 'minigun' && id !== 'lance' && id !== 'rocket') {
     const capZ = BOLT_HOME[id];
     const cap = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.012), glow);
     cap.name = 'bolt_glow';
@@ -144,7 +141,7 @@ export function buildGun(id, cache, { lod = null } = {}) {
 
   // The minigun heats its rotating barrels, and TB-4 pulses its open arc cage.
   // A central sleeve would fill either open mechanism with a glowing rod.
-  if (!melee && id !== 'minigun' && id !== 'thunderbolt' && id !== 'selvedge') {
+  if (!melee && id !== 'minigun' && id !== 'thunderbolt' && id !== 'quarry') {
     const span = (T.heatLen[1] - T.heatLen[0]) * T.barrelLen;
     const startZ = BREACH_Z[id] - T.heatLen[0] * T.barrelLen;
     const heatGeometry = new THREE.CylinderGeometry(
@@ -212,6 +209,7 @@ export function buildGun(id, cache, { lod = null } = {}) {
 
   return {
     root,
+    lod,
     body,
     mag,
     bolt,

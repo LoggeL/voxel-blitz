@@ -448,7 +448,7 @@ export class VehicleView {
       } else {
         this._groundAttitude(item, row, step);
         root.rotation.set(item.attitude.pitch, yaw, item.attitude.roll, 'YXZ');
-        this._suspension(item, row, step);
+        this._suspension(item, row, step, cameraPosition);
       }
       if (item.wreck) item.wreckAge += step;
       setVehicleMaterialState(item.materials.material, { burn: item.wreck ? Math.max(0, 1 - item.wreckAge / 40) : item.status?.burning ? 0.5 : 0 });
@@ -458,9 +458,12 @@ export class VehicleView {
       const railIndex = RAIL_MOUNTS[item.kind] ? mountIndex(item.kind, RAIL_MOUNTS[item.kind]) : -1;
       const bombIndex = BOMB_MOUNTS[item.kind] ? mountIndex(item.kind, BOMB_MOUNTS[item.kind]) : -1;
       const loaded = index => (index >= 0 && Array.isArray(row.mounts?.[index]) ? row.mounts[index][2] : null);
+      // Zeroes are omitted on the wire. If just one belt has a speed, the
+      // other is stopped. A speed-only row still drives the pair together.
+      const beltFallback = item.kind === 'tank' && (row.leftTrackSpeed != null || row.rightTrackSpeed != null) ? 0 : row.speed;
       if (!item.walker) item.model.animate(step, {
         speed: finite(row.speed), visualSteer: finite(row.visualSteer),
-        leftTrackSpeed: finite(row.leftTrackSpeed ?? row.speed), rightTrackSpeed: finite(row.rightTrackSpeed ?? row.speed),
+        leftTrackSpeed: finite(row.leftTrackSpeed ?? beltFallback), rightTrackSpeed: finite(row.rightTrackSpeed ?? beltFallback),
         rotorSpeed: this._rotorSpeed(item, row), grounded: row.grounded ?? (row.st != null ? item.status?.grounded : true),
         wreck: item.wreck, railAmmo: loaded(railIndex), bombAmmo: loaded(bombIndex),
       });
@@ -519,24 +522,42 @@ export class VehicleView {
   }
 
   /** Spring body over the running gear: squat, dive, lean and shot rock. */
-  _suspension(item, row, step) {
+  _suspension(item, row, step, cameraPosition) {
     const spring = item.spring, body = item.model.body;
-    if (!body || item.wreck) { if (body) body.rotation.set(0, 0, 0); return; }
+    if (!body || item.wreck) {
+      if (body) body.rotation.set(0, 0, 0);
+      if (body && item.kind === 'tank') body.position.y = 0;
+      return;
+    }
     const speed = finite(row.speed);
     if (!spring.seeded) { spring.speed = speed; spring.yaw = row.yaw; spring.seeded = true; }
     if (step <= 0) return;
     const accel = clamp((speed - spring.speed) / step, -20, 20);
     const yawRate = angleDelta(row.yaw, spring.yaw) / step;
     spring.speed = speed; spring.yaw = row.yaw;
-    // A boat's heel and trim already come from the server: only a light spring on top.
-    const scale = item.kind === 'tank' ? 0.5 : item.kind === 'boat' ? 0.3 : 1;
-    const targetPitch = clamp(accel * 0.004 * scale, -0.05, 0.05);
-    const targetRoll = clamp(-yawRate * speed * 0.004 * scale, -0.06, 0.06);
+    // Sample the residual under individual links only up close. The root and
+    // its authoritative ground attitude remain independent of this spring.
+    const tracked = item.kind === 'tank';
+    const support = tracked && item.model.suspension?.update(
+      !cameraPosition || cameraPosition.distanceToSquared(item.root.position) < 70 * 70 ? this.getBlock : null,
+      item.root, step);
+    const scale = tracked ? 0.75 : item.kind === 'boat' ? 0.3 : 1;
+    const targetPitch = clamp(accel * 0.004 * scale + (support?.pitch || 0) * 0.6, -0.05, 0.05);
+    const targetRoll = clamp(-yawRate * speed * 0.004 * scale + (support?.roll || 0) * 0.65, -0.06, 0.06);
     const k = VEHICLE_VIEW.spring, c = 2 * Math.sqrt(k) * VEHICLE_VIEW.damping;
-    spring.vp += (k * (targetPitch - spring.pitch) - c * spring.vp) * step;
-    spring.vr += (k * (targetRoll - spring.roll) - c * spring.vr) * step;
-    spring.pitch = clamp(spring.pitch + spring.vp * step, -0.12, 0.12);
-    spring.roll = clamp(spring.roll + spring.vr * step, -0.12, 0.12);
+    // Short substeps keep a dropped frame from snapping the cab to its stop.
+    const ticks = tracked ? Math.ceil(step * 90) : 1, dt = step / ticks;
+    for (let i = 0; i < ticks; i++) {
+      spring.vp += (k * (targetPitch - spring.pitch) - c * spring.vp) * dt;
+      spring.vr += (k * (targetRoll - spring.roll) - c * spring.vr) * dt;
+      spring.pitch = clamp(spring.pitch + spring.vp * dt, -0.12, 0.12);
+      spring.roll = clamp(spring.roll + spring.vr * dt, -0.12, 0.12);
+      if (support) {
+        spring.vh += (k * (support.heave * 0.65 - spring.heave) - c * spring.vh) * dt;
+        spring.heave = clamp(spring.heave + spring.vh * dt, -0.08, 0.10);
+      }
+    }
+    if (support) body.position.y = spring.heave;
     body.rotation.set(spring.pitch, 0, spring.roll);
   }
 
@@ -624,8 +645,15 @@ export class VehicleView {
     const item = this.items.get(String(id));
     const predicted = item?.walker && !item.wreck ? this.predicted.get(item.id) : null;
     if (predicted && item.row) return { ...item.row, x: predicted.x, y: predicted.y, z: predicted.z, yaw: predicted.yaw, pitch: 0, roll: 0 };
-    return item?.row ? { ...item.row, x: item.root.position.x, y: item.root.position.y, z: item.root.position.z,
-      yaw: item.root.rotation.y, pitch: item.root.rotation.x, roll: item.root.rotation.z } : null;
+    if (!item?.row) return null;
+    const pose = { ...item.row, x: item.root.position.x, y: item.root.position.y, z: item.root.position.z,
+      yaw: item.root.rotation.y, pitch: item.root.rotation.x, roll: item.root.rotation.z };
+    if (item.kind === 'tank') {
+      pose.cabPitch = item.model.body.rotation.x;
+      pose.cabRoll = item.model.body.rotation.z;
+      pose.cabHeave = item.model.body.position.y;
+    }
+    return pose;
   }
 
   /**

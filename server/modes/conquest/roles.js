@@ -26,6 +26,7 @@ import * as sharedVehicles from '../../../shared/vehicles.js';
 import { ConquestSpotting } from './spotting.js';
 import { fpvResupply } from './fpv-intent.js';
 import { grantSupply } from '../../../shared/supply.js';
+import { cancelCharge } from '../../sim/charge.js';
 
 const DEFAULT_MAX_HP = 100;
 const DEFAULT_HULL_REACH = 3;
@@ -253,6 +254,7 @@ export class ConquestRoles {
       nextGadget = gadget === undefined || gadget === null ? (kitId(kit) ? 0 : state.gadget) : normalizeGadget(nextKit, gadget);
     }
     const load = kitLoadout(nextKit, nextVariant, nextGadget);
+    cancelCharge(p);
     p.mag = load.mag.slice();
     p.reserve = load.reserve.slice();
     p.grenades = load.grenades.slice();

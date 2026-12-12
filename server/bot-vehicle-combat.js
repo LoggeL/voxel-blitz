@@ -23,10 +23,11 @@ import { TITAN_TYPE_IDS, isTitanType } from '../shared/titan-contract.js';
 import { titanCockpitEye } from './sim/titanfall/titan-mounts.js';
 import { ROCKET_RULES } from '../shared/rocket-rules.js';
 import { raycastVoxels } from '../shared/raycast.js';
-import { cancelCharge } from './sim/combat.js';
+import { cancelCharge } from './sim/charge.js';
 import { armorMultiplier as sharedArmorMultiplier, infantryDamageClass } from '../shared/vehicle-armor.js';
 import { VEHICLE_DEFS, LOCK_RULES, VEHICLE_WEAPONS } from '../shared/vehicle-defs.js';
 import { AA_BOT } from './bot-aa.js';
+import { QUARRY_TAP_RANGE } from './bot-quarry.js';
 
 /**
  * Conquest crews (not titans): an error floor under the skill-scaled sigma (a
@@ -163,19 +164,23 @@ export function hullTarget(vehicle, occupant, lockScale = 1) {
 const teamOf = (game, p) => game.mode.teamFor?.(p) ?? p.team;
 
 /** Hostile, occupied, damageable hulls (the occupant decides hostility). */
-function hostileHulls(game, p, ignoreId = null) {
+function hostileHulls(game, p, ignoreId = null, onlyId = null) {
   const out = [];
-  for (const v of game.vehicles?.vehicles.values() ?? []) {
-    if (!(v.hp > 0) || v.id === ignoreId || v.id === p.vehicleId) continue;
-    if (v.team != null && teamOf(game, p) === v.team) continue;
-    const crew = hullCrew(game, v).filter(o => game.mode.isEnemy(p, o));
+  const vehicles = game.vehicles?.vehicles;
+  if (!vehicles) return out;
+  const team = teamOf(game, p);
+  for (const v of onlyId == null ? vehicles.values() : [vehicles.get(onlyId)]) {
+    if (!(v?.hp > 0) || v.id === ignoreId || v.id === p.vehicleId) continue;
+    if (v.team != null && team === v.team) continue;
+    const crew = hullCrew(game, v);
+    let occupant = crew.find(o => game.mode.isEnemy(p, o));
     // Titanfall: an enemy titan without crew (an AUTO-TITAN) is hostile by its team; a falling one is not yet a target.
     if (isTitanType(v.type)) {
       if (v.dropping || v.team == null) continue;
-      if (!crew.length && !hullCrew(game, v).length) crew.push(game.entities.get(v.owner) ?? { id: `owner:${v.owner}`, lives: 0 });
+      if (!crew.length) occupant = game.entities.get(v.owner) ?? { id: `owner:${v.owner}`, lives: 0 };
     }
-    if (!crew.length || game.mode.canDamage?.(p, v) === false) continue;
-    out.push({ v, occupant: crew[0] });
+    if (!occupant || game.mode.canDamage?.(p, v) === false) continue;
+    out.push({ v, occupant });
   }
   return out;
 }
@@ -223,9 +228,9 @@ export function pickBotThreat(game, p, br, {
   if (includeInfantry) {
     // Titanfall: attrition minions (engine.npcs, WP8) too, weighted below pilots.
     const pool = isTitanfall(game.mode.mode) ? game.combatants ?? game.entities : game.entities;
-    for (const o of pool.values()) {
-      if (o === p || o.state !== 'alive' || !game.mode.isEnemy(p, o)) continue;
-      if ((!sweepAll && o.id !== heldId) || exclude?.(o.id)) continue;
+    for (const o of sweepAll ? pool.values() : [pool.get(heldId)]) {
+      if (!o || o === p || o.state !== 'alive' || !game.mode.isEnemy(p, o)) continue;
+      if (exclude?.(o.id)) continue;
       if (o.tfNpc && Math.hypot(o.x - observer.x, o.z - observer.z) > 40) continue;
       const seated = !!o.vehicleId;
       if (seated && !seatedExposed(game, o)) continue;
@@ -234,10 +239,10 @@ export function pickBotThreat(game, p, br, {
       if (sighting) consider(o, sighting, seated ? 'crew' : o.tfNpc ? 'minion' : 'infantry');
     }
   }
-  if (includeHulls) {
-    for (const { v, occupant } of hostileHulls(game, p, ignoreVehicleId)) {
+  if (includeHulls && (sweepAll || (typeof heldId === 'string' && heldId.startsWith('vehicle:')))) {
+    for (const { v, occupant } of hostileHulls(game, p, ignoreVehicleId, sweepAll ? null : heldId.slice(8))) {
       const id = `vehicle:${v.id}`;
-      if ((!sweepAll && id !== heldId) || exclude?.(id)) continue;
+      if (exclude?.(id)) continue;
       const air = airOptions !== options && !v.grounded && (v.type === 'helicopter' || v.type === 'transport' || v.type === 'plane');
       const sighting = observeBotVehicle(observer, v, game.solidAt, smoke, now, tracked(id), br.difficulty, air ? airOptions : options);
       if (sighting) consider(hullTarget(v, occupant, lockScale), sighting, 'hull');
@@ -289,15 +294,17 @@ function usableSlots(p, ownedSlots, distance, target = null) {
     const id = WEAPON_IDS[slot], def = WEAPONS[id];
     if (!def || def.mode === 'melee' || id === 'flamethrower') continue;
     if (Array.isArray(p.owned) && !p.owned.includes(id)) continue;
-    if (!(p.mag[slot] > 0 || p.reserve[slot] > 0)) continue;
+    const loadedCore = def.projectile === 'quarry' && p.weapon === slot && p.quarryBlock > 0;
+    if (!(p.mag[slot] > 0 || p.reserve[slot] > 0 || loadedCore)) continue;
+    if (def.projectile === 'quarry' && !loadedCore && distance > QUARRY_TAP_RANGE) continue;
     if (def.projectile === 'rocket' && (distance < 10 || distance > 145)) continue;
     if (def.projectile === 'stinger' && !stingerTarget(target, distance)) continue;
     // Titanfall AT launchers (titanfall loadouts only): the ARCHER inside its lock range, the THUNDERBOLT orb's reach.
     if (def.projectile === 'archer' && distance > ARCHER_ENGAGE_RANGE) continue;
     if (def.projectile === 'thunderbolt' && distance > THUNDERBOLT_ENGAGE_RANGE) continue;
-    if (def.projectile && def.projectile !== 'rocket' && def.projectile !== 'seed' && def.projectile !== 'stinger'
+    if (def.projectile && def.projectile !== 'rocket' && def.projectile !== 'quarry' && def.projectile !== 'stinger'
       && def.projectile !== 'archer' && def.projectile !== 'thunderbolt') continue;
-    out.push({ slot, id, cls: weaponDamageClass(id), loaded: p.mag[slot] > 0 });
+    out.push({ slot, id, cls: weaponDamageClass(id), loaded: p.mag[slot] > 0 || loadedCore });
   }
   return out;
 }

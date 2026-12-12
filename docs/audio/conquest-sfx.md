@@ -6,18 +6,17 @@ Each bank folder has a `sources.json` with the full provenance of every file. Al
 are Ogg Opus at 48 kHz made with libopus (`-fflags +bitexact`): mono at 96 kbit/s, and the
 stereo beds at 128 kbit/s. No Vorbis is used, because the local ffmpeg has no libvorbis.
 
-The sounds were checked with spectrograms, loudness and peak measurements and loop-seam
-measurements. **Nobody has listened to them in the game yet**, so treat the mix levels in
-`CONQUEST_MIX` and `CONQUEST_TRIM_DB` (`public/js/audio/sfx.js`) and `SOUNDSCAPE`
-(`public/js/audio/conquest-soundscape.js`) as first estimates. `CONQUEST_TRIM_DB` evens out takes
+Use the [listening guide](listening.md) to compare the recordings and the game mix.
+`CONQUEST_MIX` and `CONQUEST_TRIM_DB` live in `public/js/audio/sfx.js`. `SOUNDSCAPE`
+in `public/js/audio/conquest-soundscape.js` controls the ambience zones. `CONQUEST_TRIM_DB` evens out takes
 whose loudest 100 ms sit far from their group (coax and HMG rounds, the AA airbursts, the jet
 burst); the 120 mm main gun is mixed above the 25 mm chin gun.
 
 ## Loading
 
 - `public/js/audio/conquest-bank.js` lists the decoded groups (`cq.<group>.<n>`) and the
-  streamed beds. Only the match runtime imports it, so the menu never loads it, and nothing
-  from it is in `BUILTIN_SAMPLE_MANIFEST`.
+  streamed beds. Other maps can stream one bed through `MapSoundscape`
+  without loading the Conquest effects bank. Neither is in `BUILTIN_SAMPLE_MANIFEST`.
 - When a Conquest match boots, `main.js` calls `sfx.loadConquestBank(CONQUEST_SAMPLE_MANIFEST)`.
   The bank decodes in the background. Until a group has decoded, its cue keeps the old
   procedural voice, so other modes and a slow connection sound the same as before.
@@ -33,7 +32,7 @@ burst); the 120 mm main gun is mixed above the 25 mm chin gun.
     is never decoded to PCM. A bed is only fetched once the listener is in its range.
     Media elements do not loop sample-accurately, so each bed has two elements on the same Blob
     that hand over with a 0.6 s equal-power crossfade (`STREAM_CROSSFADE`) shortly before the
-    end. Nobody has listened to the handover in a browser yet.
+    end. Listen through a full loop when replacing a bed.
   - Static assets are served with `Cache-Control: no-cache` (`server/static.js`), so each
     Conquest boot revalidates the 172 decoded files and re-fetches the beds it needs. This is the
     policy for every asset; immutable, hashed URLs for the banks would avoid it.

@@ -1,9 +1,54 @@
 // AudioContext ownership, master graph, lifecycle recovery, and deferred cues.
 import { WorldAcoustics } from '../../../shared/world-acoustics.js';
+import { MC_WATER } from '../../../shared/world/blocks.js';
 import { buildEnvironmentGraph } from './environment.js';
 
 const GESTURE_EVENTS = ['pointerdown', 'touchend', 'keydown'];
 const MAX_QUEUED_CUES = 16;
+const MAX_CUE_AGE_MS = 180;
+
+function validVector(v) {
+  return Array.isArray(v) && Number.isFinite(v[0]) && Number.isFinite(v[1]) && Number.isFinite(v[2]);
+}
+
+// Camera and Web Audio use the same local axes (-Z forward, +Y up). Rotate
+// both so a banked view, a spectator camera and a vertical look retain roll.
+function listenerAxes(quaternion, forward) {
+  if (quaternion) {
+    const { x, y, z, w } = quaternion;
+    const norm = x * x + y * y + z * z + w * w;
+    if (Number.isFinite(norm) && norm > 1e-8) {
+      const s = 2 / norm;
+      return {
+        fwd: [-s * (x * z + y * w), s * (x * w - y * z), s * (x * x + y * y) - 1],
+        up: [s * (x * y - z * w), 1 - s * (x * x + z * z), s * (y * z + x * w)],
+      };
+    }
+  }
+  if (!validVector(forward)) return null;
+  const [x, y, z] = forward;
+  const length = Math.hypot(x, y, z);
+  if (length < 1e-6) return null;
+  const horizontal = Math.hypot(x, z);
+  return {
+    fwd: [x / length, y / length, z / length],
+    up: horizontal < 1e-6 ? [0, 0, Math.sign(y)]
+      : [-x * y / (horizontal * length), horizontal / length, -z * y / (horizontal * length)],
+  };
+}
+
+// A DynamicsCompressor can overshoot on coincident attacks. Leave the mix
+// linear up to 0.82, then ease those peaks towards 0.95. Halving the input
+// first gives the shaper 6 dB of room before its own input clamp at +/-1.
+function safetyCurve() {
+  const curve = new Float32Array(4097);
+  for (let i = 0; i < curve.length; i++) {
+    const x = 4 * i / (curve.length - 1) - 2;
+    curve[i] = Math.abs(x) <= 0.82 ? x
+      : Math.sign(x) * (0.82 + 0.13 * Math.tanh((Math.abs(x) - 0.82) / 0.13));
+  }
+  return curve;
+}
 
 /** Build the exact shared master bus/limiter graph for live or offline contexts. */
 export function buildMasterGraph(context, masterGain = 0.9) {
@@ -19,8 +64,24 @@ export function buildMasterGraph(context, masterGain = 0.9) {
   limiter.ratio.value = 20;
   limiter.attack.value = 0.001;
   limiter.release.value = 0.11;
-  bus.connect(limiter).connect(context.destination);
-  return { bus, limiter };
+  // The compressor starts with an empty detector. A short initial release
+  // reduces the level drop on a quiet cue played immediately after unlock.
+  if (limiter.release.setValueAtTime && limiter.release.linearRampToValueAtTime) {
+    const now = context.currentTime;
+    limiter.release.setValueAtTime(0.005, now);
+    limiter.release.linearRampToValueAtTime(0.11, now + 0.06);
+  }
+  bus.connect(limiter);
+  if (!context.createWaveShaper) {
+    limiter.connect(context.destination);
+    return { bus, limiter };
+  }
+  const headroom = context.createGain();
+  headroom.gain.value = 0.5;
+  const safety = context.createWaveShaper();
+  safety.curve = safetyCurve();
+  limiter.connect(headroom).connect(safety).connect(context.destination);
+  return { bus, limiter, headroom, safety };
 }
 
 /** Build the exact shared multi-tap echo graph against an injected master bus. */
@@ -65,6 +126,8 @@ export class AudioEngine {
     this._ctx = null;
     this._bus = null;
     this._masterLimiter = null;
+    this._masterHeadroom = null;
+    this._masterSafety = null;
     this._noiseBuffer = null;
     this._echo = null;
     this._masterVolume = 0.9;
@@ -74,6 +137,7 @@ export class AudioEngine {
     this._pageShowListenerArmed = false;
     this._flushingCues = false;
     this._lastListener = null;
+    this.listenerUnderwater = false;
     this._queuedCues = [];
     this._voicePools = new Set();
     this._acousticWorld = null;
@@ -92,6 +156,7 @@ export class AudioEngine {
   get ctx() { return this._ctx; }
   get bus() { return this._bus; }
   get musicDestination() { return this._masterLimiter; }
+  get masterOutput() { return this._masterSafety || this._masterLimiter; }
   get noiseBuffer() { return this._noiseBuffer; }
   // Positional reflection sends must never bypass the obstruction filter.
   // Legacy preview/audit pages without a world retain their existing graph.
@@ -114,6 +179,8 @@ export class AudioEngine {
       const master = buildMasterGraph(next, this._audibleMasterGain());
       this._bus = master.bus;
       this._masterLimiter = master.limiter;
+      this._masterHeadroom = master.headroom;
+      this._masterSafety = master.safety;
       this._noiseBuffer = this._makeNoiseBuffer(next);
       this._echo = buildEchoGraph(next, this._bus);
       next.addEventListener?.('statechange', this._onAudioStateChange);
@@ -128,6 +195,8 @@ export class AudioEngine {
       this._ctx = null;
       this._bus = null;
       this._masterLimiter = null;
+      this._masterHeadroom = null;
+      this._masterSafety = null;
       this._noiseBuffer = null;
       this._echo = null;
       return false;
@@ -186,27 +255,42 @@ export class AudioEngine {
     }
   }
 
-  setListener({ fwd, pos } = {}) {
+  setListener({ fwd, pos, quaternion } = {}) {
+    const axes = listenerAxes(quaternion, fwd) || this._lastListener;
     this._lastListener = {
-      fwd: Array.isArray(fwd) ? fwd.slice(0, 3) : null,
-      pos: Array.isArray(pos) ? pos.slice(0, 3) : null,
+      fwd: axes?.fwd || null,
+      up: axes?.up || null,
+      pos: validVector(pos) ? pos.slice(0, 3) : this._lastListener?.pos || null,
     };
     this._applyLastListener();
-    for (const pool of this._voicePools) pool.updateAcoustics();
+    const changed = this._updateListenerMedium();
+    for (const pool of this._voicePools) pool.updateAcoustics(changed);
+  }
+
+  _updateListenerMedium() {
+    const pos = this.listenerPos();
+    const submerged = !!pos && this._acousticWorld?.getBlock(
+      Math.floor(pos[0]), Math.floor(pos[1]), Math.floor(pos[2])) === MC_WATER;
+    const changed = this.listenerUnderwater !== submerged;
+    this.listenerUnderwater = submerged;
+    return changed;
   }
 
   setWorld(world) {
     if (world === this._acousticWorld) { this.invalidateAcoustics(); return; }
+    this._queuedCues.length = 0;
     for (const pool of this._voicePools) pool.clearEnvironment();
     this._environment?.dispose();
     this._environment = null;
     this._acousticWorld = world && typeof world.getBlock === 'function' ? world : null;
+    this._updateListenerMedium();
     this._acoustics.setWorld(this._acousticWorld);
     this._acousticRecent.length = 0;
   }
 
   invalidateAcoustics() {
     this._acoustics.invalidate();
+    this._updateListenerMedium();
     for (const pool of this._voicePools) pool.updateAcoustics(true);
   }
 
@@ -236,6 +320,9 @@ export class AudioEngine {
       model: { ...model, lastSample: copySample(model.lastSample) },
       sample: Array.isArray(source) ? copySample(this.sampleAcoustics(source)) : null,
       listener: this.listenerPos()?.slice() || null,
+      forward: this._lastListener?.fwd?.slice() || null,
+      up: this._lastListener?.up?.slice() || null,
+      underwater: this.listenerUnderwater,
       active: [...this._voicePools].flatMap(pool => pool.acousticsDiagnostics()),
       recent: this._acousticRecent.map(row => ({ ...row, source: row.source?.slice(),
         apparentPosition: row.apparentPosition?.slice() || null })),
@@ -285,15 +372,20 @@ export class AudioEngine {
       }
     }
     try { this._masterLimiter?.disconnect(); } catch (_) {}
+    try { this._masterHeadroom?.disconnect(); } catch (_) {}
+    try { this._masterSafety?.disconnect(); } catch (_) {}
     try { this._bus?.disconnect(); } catch (_) {}
 
     this._ctx = null;
     this._bus = null;
     this._masterLimiter = null;
+    this._masterHeadroom = null;
+    this._masterSafety = null;
     this._noiseBuffer = null;
     this._echo = null;
     this._resumePromise = null;
     this._lastListener = null;
+    this.listenerUnderwater = false;
 
     if (activeCtx && activeCtx.state !== 'closed') {
       try { await activeCtx.close(); } catch (_) {}
@@ -365,34 +457,34 @@ export class AudioEngine {
   _queueCue(kind, replay) {
     const activeCtx = this._ctx;
     if (!activeCtx || activeCtx.state === 'closed') return false;
-    if (kind === 'footstep') {
-      for (let i = 0; i < this._queuedCues.length; i++) {
-        const cue = this._queuedCues[i];
-        if (cue.kind === kind) {
-          cue.replay = replay;
-          return true;
-        }
+    // Audio time is frozen while suspended. Expire old world events on a
+    // wall clock so tab recovery cannot replay an entire fight at once.
+    const queuedAt = performance.now();
+    for (let i = this._queuedCues.length - 1; i >= 0; i--) {
+      const cue = this._queuedCues[i];
+      if (queuedAt - cue.queuedAt > MAX_CUE_AGE_MS || (kind === 'footstep' && cue.kind === kind)) {
+        this._queuedCues.splice(i, 1);
       }
     }
     if (this._queuedCues.length >= MAX_QUEUED_CUES) return false;
-    this._queuedCues.push({ kind, replay });
+    this._queuedCues.push({ kind, replay, queuedAt });
     return true;
   }
 
   _applyLastListener() {
     const activeCtx = this._ctx;
     if (!this._lastListener || !activeCtx ||
-        activeCtx.state !== 'running' || !activeCtx.listener) return;
-    const { fwd, pos } = this._lastListener;
+        activeCtx.state === 'closed' || !activeCtx.listener) return;
+    const { fwd, up, pos } = this._lastListener;
     const listener = activeCtx.listener;
     if (listener.forwardX) {
       if (fwd) {
         listener.forwardX.value = fwd[0];
         listener.forwardY.value = fwd[1];
         listener.forwardZ.value = fwd[2];
-        listener.upX.value = 0;
-        listener.upY.value = 1;
-        listener.upZ.value = 0;
+        listener.upX.value = up[0];
+        listener.upY.value = up[1];
+        listener.upZ.value = up[2];
       }
       if (pos) {
         listener.positionX.value = pos[0];
@@ -400,8 +492,8 @@ export class AudioEngine {
         listener.positionZ.value = pos[2];
       }
     } else {
-      if (fwd) listener.setOrientation(fwd[0], fwd[1], fwd[2], 0, 1, 0);
-      if (pos) listener.setPosition(pos[0], pos[1], pos[2]);
+      if (fwd) listener.setOrientation?.(fwd[0], fwd[1], fwd[2], up[0], up[1], up[2]);
+      if (pos) listener.setPosition?.(pos[0], pos[1], pos[2]);
     }
   }
 
@@ -414,6 +506,7 @@ export class AudioEngine {
       while (this._queuedCues.length && this._ctx === activeCtx &&
              activeCtx.state === 'running') {
         const cue = this._queuedCues.shift();
+        if (performance.now() - cue.queuedAt > MAX_CUE_AGE_MS) continue;
         try { cue.replay(); } catch (_) {}
       }
     } finally {

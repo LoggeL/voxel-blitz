@@ -41,6 +41,7 @@ try {
   await page.waitFor(`!!document.getElementById('account-recovery-code')`, { timeoutMs: 20000 });
   await page.evaluate(`document.getElementById('account-code-done').click(); document.getElementById('account-close').click(); document.getElementById('career-open').click()`);
   await page.waitFor(`document.querySelector('.vb-career-stats')?.textContent.includes('LEVEL 4')`);
+  await page.evaluate(`document.getElementById('armory-tab-loadout').click()`);
   await page.evaluate(`document.querySelector('[data-slot="theme"]').click(); document.querySelector('[data-option="arctic"]').click()`);
   await page.waitFor(`document.querySelector('.vb-career-status').textContent === 'Arctic equipped'`);
   await page.evaluate(`document.querySelector('[data-slot="title"]').click(); document.querySelector('[data-option="pathfinder"]').click()`);

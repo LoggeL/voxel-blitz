@@ -8,6 +8,7 @@
 
 import { HQ_LAYOUT, hqTowerLadder } from './frontier-sites/hq-airfield.js';
 import { flagCacheSpot } from '../flag-cache.js';
+import { VOXEL_DAMAGE } from './voxel-shapes.js';
 
 const FEET = 1.02;
 export const round2 = v => Math.round(v * 100) / 100;
@@ -246,7 +247,7 @@ export function battlefieldLayoutKit({ dimensions, topY, waterY = () => 0, walkT
 export function battlefieldMetadata({ id, name, dimensions, groundLevel, spawnBounds }, { conquest, landmarks, ladders }) {
   const teams = { alpha: conquest.bases.alpha.spawns, bravo: conquest.bases.bravo.spawns };
   return {
-    id, name, dimensions, modes: ['conquest'],
+    id, name, dimensions, modes: ['conquest'], voxelShapes: VOXEL_DAMAGE,
     navigation: { mode: 'surface', cell: 4, maxStep: 1 },
     navigationFloor: null,
     groundLevel,

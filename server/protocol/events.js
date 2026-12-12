@@ -110,9 +110,8 @@ export function evDie(id, damage = null) {
 }
 
 /**
- * A grenade leaves the hand, a rocket leaves the tube, a bolt leaves the coil or a
- * RIPTIDE disc or seed pod leaves its launcher. `type` is a throwable or weapon
- * projectile id. Ricochet projectiles carry `bn`, their bounces remaining at launch.
+ * `type` is a throwable or weapon projectile id. Ricocheting projectiles
+ * carry `bn`, their bounces remaining at launch.
  */
 export function evProjectileLaunch(id, projectileId, type, origin, velocity, fuseMs, bounces) {
   const event = {
@@ -122,7 +121,7 @@ export function evProjectileLaunch(id, projectileId, type, origin, velocity, fus
     v: velocity.map((value) => round(value, D2)),
     fuse: Math.max(0, Math.round(Number(fuseMs) || 0)),
   };
-  if (['bolt', 'glaive', 'seed'].includes(String(type)) && Number.isFinite(bounces)) {
+  if (['bolt', 'glaive'].includes(String(type)) && Number.isFinite(bounces)) {
     event.bn = Math.max(0, Math.trunc(bounces));
   }
   return event;

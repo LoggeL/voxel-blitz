@@ -21,6 +21,9 @@
 import { GLASS, MC_GLASS, isSolidBlock } from './blocks.js';
 
 export const SHAPE_RES = 4;
+// Authored arenas use full-cell hit points and mining counts. Partial damage
+// cuts their geometry without changing which cells count as structural support.
+export const VOXEL_DAMAGE = Object.freeze({ damage: true, preserveCellBalance: true });
 const RESOLUTIONS = new Set([2, 4, 8]);
 const GLASS_MATERIALS = new Set([GLASS, MC_GLASS]);
 // Interned shapes keep one object per code; beyond the cap new ones stay unshared.

@@ -41,7 +41,6 @@ const ATLAS_CELLS = 2; // 2 x 2 puff variants
 
 const FIRE_HOT = Object.freeze([1, 1, 1]);
 const FIRE_OILY = Object.freeze([1, 0.82, 0.62]);
-const FIRE_VIOLET = Object.freeze([0.38, 0.09, 2.3]);
 
 /**
  * Blast presentation per projectile type. `color/grow/life/ring/ringColor/wireframe`
@@ -111,15 +110,14 @@ export const BLAST_STYLE = Object.freeze({
     light: Object.freeze({ color: 0xffa040, range: 22, intensity: 30, life: 0.8 }),
     scorch: 5,
   }),
-  // Seedlet blast: the sprite shader's fire ramp is orange by construction and
-  // the style tint multiplies it per channel, so FIRE_VIOLET crushes green and
-  // boosts blue hard to land on violet; the flash core is saturated violet too.
+  // Conquest chin cannon and flak share this compact shell flash. A short
+  // dust tail keeps successive contacts legible in a sustained burst.
   seed: Object.freeze({
-    color: 0xb78cff, grow: 0.35, life: 0.3, ring: true, ringColor: 0xa06bff,
-    ringPeak: 0.55, flash: 2.0, flashLife: 0.08,
-    fire: Object.freeze({ count: 7, size: 1.2, speed: 5.5, life: 0.45, tint: FIRE_VIOLET }),
-    smoke: Object.freeze({ count: 8, size: 1.2, speed: 2.4, life: 1.5, shade: 0.2, tint: Object.freeze([0.6, 0.5, 1.2]) }),
-    light: Object.freeze({ color: 0xa678ff, range: 6, intensity: 12, life: 0.35 }),
+    color: 0xffdb9c, grow: 0.35, life: 0.23, ring: true, ringColor: 0xff9f40,
+    ringPeak: 0.43, flash: 2.0, flashLife: 0.08,
+    fire: Object.freeze({ count: 4, size: 1.2, speed: 5.5, life: 0.31, tint: FIRE_HOT }),
+    smoke: Object.freeze({ count: 5, size: 1.2, speed: 2.4, life: 0.91, shade: 0.2 }),
+    light: Object.freeze({ color: 0xffb35a, range: 6, intensity: 12, life: 0.23 }),
     scorch: 0,
   }),
   // Titanfall AT rounds (WP4). ARCHER: a rocket blast with a cyan shock ring.

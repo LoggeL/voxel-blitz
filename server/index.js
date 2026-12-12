@@ -143,7 +143,16 @@ async function main() {
       // Backpressure: a client whose earlier snapshots are still in flight
       // skips this one; its deltas ride along with the next snapshot sent.
       const out = c.ws.readyState === WebSocket.OPEN ? coalesceTick(c, obj) : obj;
-      if (out === null) return true;
+      if (out === null) {
+        // Held edits have not reached ws.bufferedAmount yet. If even the
+        // deltas exceed a sendable frame, reconnect for a fresh map rather
+        // than growing the queue or silently discarding part of the world.
+        if (c.heldTick.bytes <= MAX_QUEUED_BYTES) return true;
+        const heldBytes = c.heldTick.bytes;
+        resetHeldTicks(c);
+        terminateClient(c, `send queue full (${heldBytes} B held)`);
+        return false;
+      }
       if (out !== obj) {
         let merged;
         try { merged = tickTextFor(serializeTick(out), c.id); } catch { return false; }

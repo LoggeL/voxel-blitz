@@ -3,7 +3,10 @@
 // THERE IS ONE SOURCE OF TRUTH for every gun number in the game.
 
 import { FLAME_RULES, FLAME_BURN } from './flame-rules.js';
+import { QUARRY_RULES } from './quarry-rules.js';
 import { withWeaponHandling } from './weapon-handling.js';
+
+const pressure = QUARRY_RULES.profiles.air;
 
 export const GRAVITY = 24;
 export const PLAYER_HALF = { x: 0.32, h: 0.95 };   // movement collider half-width, half-height
@@ -37,7 +40,7 @@ export const CONDITION_RULES = Object.freeze({
 
 /**
  * @typedef {Object} WeaponDef
- * @property {string} id            stable key ('rifle'|'smg'|'shotgun'|'sniper'|'lmg'|'revolver'|'longarc'|'rocket'|'lance'|'knife'|'minigun'|'flamethrower'|'glaive'|'bubble'|'mgl'|'stinger'|'chargerifle'|'archer'|'thunderbolt'|'kraber'|'doppler')
+ * @property {string} id            stable key ('rifle'|'smg'|'shotgun'|'sniper'|'lmg'|'revolver'|'longarc'|'rocket'|'lance'|'knife'|'minigun'|'flamethrower'|'glaive'|'bubble'|'quarry'|'stinger'|'chargerifle'|'archer'|'thunderbolt'|'kraber'|'doppler')
  * @property {string} name          display name
  * @property {'auto'|'semi'|'pump'|'bolt'|'charge'|'melee'} mode trigger behavior; `charge` fires on
  *                                  trigger release and scales with the hold (see `charge`); `melee`
@@ -78,7 +81,7 @@ export const CONDITION_RULES = Object.freeze({
  * @property {object} handling      ergonomics, sway amplitude/rate, vertical/horizontal recoil
  * @property {string} sfx           bank key for the audio engine
  * @property {{reach:number,coneDeg:number,backstabMult:number,backstabDot:number}} [melee] melee profile: swing hits enemies within `reach` meters inside a `coneDeg` arc; damage multiplies by `backstabMult` when the swing direction aligns with the victim's facing beyond `backstabDot`
- * @property {'rocket'|'bolt'|'glaive'|'bubble'|'seed'|'stinger'|'archer'|'thunderbolt'} [projectile]  when set, the shot launches an authoritative projectile instead of firing hitscan rays
+ * @property {'rocket'|'bolt'|'glaive'|'bubble'|'quarry'|'stinger'|'archer'|'thunderbolt'} [projectile]  when set, the shot launches an authoritative projectile instead of firing hitscan rays
  * @property {{ms:number,holdMaxMs:number,minDamageMult:number,damageExponent?:number,fullOnly?:boolean,retainMs?:number,decayMs?:number}} [charge]  charge-fire profile;
  *                              `fullOnly` shots leave only at a full charge (`chargeReleaseFires`)
  * @property {number} [hullDamage] hitscan damage a hull takes instead of `damage` (before armour)
@@ -408,29 +411,24 @@ export const WEAPONS = {
       damageExponent: 2,
     },
   },
-  mgl: {
-    // SP-9 DANDELION: a lobbed seed pod banks off surfaces while unarmed, then
-    // bursts on armed contact (or at its fuse) into five seedlets. A contact
-    // burst also lands its payload at the burst point: 38 burst damage plus a
-    // 55-damage seedlet at the centre is the 93 maximum against one victim.
-    id: 'mgl', name: 'SP-9 DANDELION', mode: 'semi',
-    weightKg: 6.4,
-    rpm: 130, magSize: 4, spareMags: 3,
-    damage: [93, 93, 22], falloffStart: 14,
-    headMult: 1, pellets: 1, penetration: 0,
-    spreadDeg: { hip: 2.2, ads: 0.9 }, bloomDeg: 0.3, bloomMaxDeg: 1.4,
-    bloomRecover: 4.5, moveSpreadDeg: 2.0,
-    crouchSpreadMult: 0.8,
+  quarry: {
+    // A pressure ring on tap. Holding over cover first takes one voxel.
+    // The block's profile owns the flight and impact of the released core.
+    id: 'quarry', name: 'QV-6 QUARRY', mode: 'charge',
+    weightKg: 6.4, rpm: 150, magSize: 6, spareMags: 4,
+    damage: [pressure.damage, pressure.damage, pressure.speed * pressure.lifetimeMs / 1000],
+    headMult: 1.35, pellets: 1, penetration: 0,
+    spreadDeg: { hip: 0.72, ads: 0.08 }, bloomDeg: 0.25, bloomMaxDeg: 1.2,
+    bloomRecover: 3.8, moveSpreadDeg: 1.4, crouchSpreadMult: 0.72,
     recoil: {
-      pitch: 3.1, pitchRamp: 0, maxPitchRamp: 0,
-      yaw: 0.7, yawPattern: [-0.45, 0.38, 0.58, -0.3],
-      jitter: 0.1, resetMs: 1000, adsMult: 0.75, recovery: 0.6,
+      pitch: 2.4, pitchRamp: 0.15, maxPitchRamp: 0.45,
+      yaw: 0.48, yawPattern: [-0.32, 0.43, 0.22, -0.5],
+      jitter: 0.09, resetMs: 760, adsMult: 0.74, recovery: 0.72,
     },
-    adsFov: 60, zoom: 1.2, adsTime: 0.24,
-    reloadTime: 2.6, tacTime: 2.1, deployTime: 0.62,
-    tracer: null,
-    sfx: 'seed',
-    projectile: 'seed',
+    adsFov: 57, zoom: 1.28, adsTime: 0.24,
+    reloadTime: 2.45, tacTime: 2.05, deployTime: 0.56,
+    tracer: null, sfx: 'quarry', projectile: 'quarry',
+    charge: { ms: QUARRY_RULES.chargeMs, holdMaxMs: QUARRY_RULES.holdMaxMs, minDamageMult: 1 },
   },
   stinger: {
     // AX-9 STINGER: Conquest Engineer anti-air gadget. Aim down the sights at an
@@ -586,37 +584,17 @@ export const WEAPONS = {
     tracer: { color: '#ffe6b0', width: 1.25, len: 30 },
     sfx: 'doppler',
   },
-  selvedge: {
-    // The first surface contact lays a pin. A second visible surface winds the
-    // filament between them. The travelling front does the work, once per body.
-    id: 'selvedge', name: 'SL-2 SELVEDGE', mode: 'semi',
-    stitch: Object.freeze({ range: 50, minSpan: 2, maxSpan: 18, speed: 16,
-      radius: 0.9, damage: 110, anchorMs: 6000 }),
-    weightKg: 3.4, rpm: 155, magSize: 8, spareMags: 6,
-    damage: [31, 22, 45], falloffStart: 15, headMult: 1.35, pellets: 1,
-    spreadDeg: { hip: 0.36, ads: 0.035 }, bloomDeg: 0.12, bloomMaxDeg: 0.7,
-    bloomRecover: 3.8, moveSpreadDeg: 0.8, crouchSpreadMult: 0.75,
-    recoil: {
-      pitch: 0.46, pitchRamp: 0, maxPitchRamp: 0,
-      yaw: 0.15, yawPattern: [-0.35, 0.35],
-      jitter: 0.04, resetMs: 450, adsMult: 0.65, recovery: 0.68,
-    },
-    adsFov: 54, zoom: 1.35, adsTime: 0.20,
-    reloadTime: 2.45, tacTime: 2.05, deployTime: 0.55,
-    tracer: null,
-    sfx: 'selvedge',
-  },
 };
 
 // Attach immutable handling profiles without duplicating the baseline recoil numbers.
 for (const [id, def] of Object.entries(WEAPONS)) WEAPONS[id] = withWeaponHandling(def);
 
-export const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'revolver', 'longarc', 'rocket', 'lance', 'knife', 'minigun', 'flamethrower', 'glaive', 'bubble', 'mgl', 'stinger',
+export const WEAPON_IDS = ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'revolver', 'longarc', 'rocket', 'lance', 'knife', 'minigun', 'flamethrower', 'glaive', 'bubble', 'quarry', 'stinger',
   // Titanfall AT weapons (append-only; slots are wire indices).
   'chargerifle', 'archer', 'thunderbolt', 'kraber',
   // Free weapons added after the gadget block keep their wire index too: FREE_WEAPON_IDS
   // is no longer one contiguous slot range (the SP-2 DOPPLER is slot 20).
-  'doppler', 'selvedge'];
+  'doppler'];
 
 /** Kit-only gadgets: never part of a free roster, a weapon wheel or a shop. */
 export const GADGET_ONLY_WEAPON_IDS = Object.freeze(WEAPON_IDS.filter(id => WEAPONS[id]?.gadgetOnly === true));

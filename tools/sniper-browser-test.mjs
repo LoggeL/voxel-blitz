@@ -9,6 +9,7 @@ try {
   const port = await server.port;
   browser = await launchCdpSession(`http://127.0.0.1:${port}/js/ui/hud-support.js`);
   const { page } = browser;
+  await page.waitFor('location.pathname === "/js/ui/hud-support.js" && document.readyState === "complete"');
   const result = await page.evaluate(`(async () => {
     document.head.innerHTML = '<base href="/">';
     document.body.innerHTML = '<link rel="stylesheet" href="/style.css"><div id="hud"></div>';

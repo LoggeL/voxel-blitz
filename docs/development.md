@@ -71,7 +71,7 @@ Run `npm run powerups:test` for simulation and protocol checks, and
 
 Create a lobby, select **CHAOS LAB**, ready up and start. The full weapon roster is available.
 Start with $600, earn $300 per kill, and open the upgrade shop with **B** (or the touch
-BUY button / gamepad D-pad right). All seventeen weapons and five throwables each have
+BUY button / gamepad D-pad right). All sixteen weapons and five throwables each have
 three cumulative upgrades costing $300, $600 and $900. Money and upgrades survive
 respawns for the current match; joining a new room starts fresh. Kills also restore
 one grenade of each type, up to five. The shop does not pause combat. Bots buy upgrades too.
@@ -79,9 +79,9 @@ one grenade of each type, up to five. The shop does not pause combat. Bots buy u
 Experiments include Tesla chain hits, shotgun bowling bolts, wall-piercing explosive
 sniper rounds, rocket-fed LMG salvos, revolver pinball rings, eight-bounce LONGARC
 multiball with explosive bumpers, homing cluster rockets, tunnel rails, pickaxe
-shockwaves, frag offspring, long-wire claymores, vacuum-to-launch pulse bombs and the
-DANDELION's extra seedlet, wider bursts and spare pod. SELVEDGE upgrades keep its first pin in place longer, extend the span, and widen the pulse.
-The shop describes all 66 stages before purchase, with artwork for every weapon and
+shockwaves, frag offspring, long-wire claymores and vacuum-to-launch pulse bombs.
+The QUARRY can pull from 27 m, shove 50% harder and throw blocks 25% faster.
+The shop describes all 63 stages before purchase, with artwork for every weapon and
 grenade. Cluster children cannot reproduce;
 rooms cap live projectiles at 192 and clients retain at most 96 blast visuals.
 
@@ -216,7 +216,10 @@ npm run menus:test   # menu Back/Forward history, killhouse run overlay, scorebo
 npm run container:smoke # HTTP + WebSocket check against BASE_URL or localhost
 npm run browser:smoke   # connected touch-mode menu, play, input, pause, and quit flow
 npm run browser:ui      # HUD/shop DOM mutation budgets and session input lifecycle
-npm run wheel:browser   # held-key weapon wheel pointer and DOM flow
+npm run wheel:test      # gesture order and device handoff
+npm run wheel:browser   # pointer lock, keyboard, touch and simulated gamepad
+npm run conquest:tank:browser # occupied tank, driving, terrain, views and exit
+npm run blocks:browser  # rendered damage, break edges and reset
 npm run duel:browser    # duel flow and duel scoreboard
 npm run sniper:browser  # scoped sniper client flow
 npm run weapons:blender:browser # Blender weapon templates and materials
@@ -255,16 +258,20 @@ deployable icons from the live models in a muted headless browser
 The capture flows validate that each model still fits both the first-person view
 and remote-avatar presentation.
 
-The audio audit inventories all 13 shipped fire, reload, and music assets,
-measures runtime gain/playback-rate profiles, and writes waveforms,
-spectrograms, metrics, and an HTML comparison to `.artifacts/audio-audit/`.
-It fails on inventory drift, clipping/loudness anomalies, lost peak headroom,
-a fire report missing the 15ms sync budget, or drift in the weapon-weight and
-spectral-brightness hierarchy.
-`npm run audio:mix` additionally renders every complete local fire graph through
-the production sample, synthetic layer, echo, master gain, and limiter in a
-Chromium `OfflineAudioContext`; it checks onset, mixed RMS, clipping, tail shape,
-and weapon-weight ordering.
+`npm run audio:audit` checks the complete OGG and WAV inventory against the
+game manifests, including the streamed beds, announcer packs, cosmetics and
+mode-specific banks. It writes waveforms, spectrograms, metrics and a comparison
+page to `.artifacts/audio-audit/current/`. A report must start within 15 ms
+and a weapon reload contact within 30 ms. The six conventional families also
+have a shared peak budget and a spectral order across their takes.
+
+`npm run audio:test` exercises the game events, individual sound banks,
+stereo positioning, underwater transitions, cleanup and fallback paths.
+`npm run audio:mix` renders the production mix in Chromium's
+`OfflineAudioContext`, including the master limiter and soft ceiling. It
+measures timing, mixed RMS, peaks, clipping and tails. A 32-block collapse
+checks the debris budget. A separate overload fills the positional pool and
+checks priority. See [the listening guide](audio/listening.md) for a manual pass.
 
 Automated browser sessions and captures mute their audio output.
 
@@ -404,13 +411,13 @@ Run `npm run bastion:test` for directed simulation on both maps and real WebSock
 ### Fun
 
 Fun is a free-for-all with no teams, no score-limit reset, the complete
-seventeen-weapon loadout, and a **1500 ms** respawn. Quick Play uses shared live Fun
+sixteen-weapon loadout, and a **1500 ms** respawn. Quick Play uses shared live Fun
 rooms with join in progress and no ready gate.
 
 ### Team Deathmatch
 
 Team Deathmatch assigns each player to the lower-population `alpha` or `bravo`
-team, disables friendly fire, provides the complete seventeen-weapon loadout, and
+team, disables friendly fire, provides the complete sixteen-weapon loadout, and
 uses team-specific spawn pools. Enemy kills increment the team score. The first
 team to **40** wins; the result approval phase follows, then team and player
 scores reset and everyone respawns. Deaths respawn after **3000 ms** during the
@@ -470,16 +477,23 @@ owns and refills the weapon:
 | knife | 500 |
 | SMG | 1250 |
 | shotgun | 1800 |
+| SUDSBLASTER | 2200 |
+| flamethrower | 2400 |
 | rifle | 2700 |
-| SL-2 SELVEDGE | 2900 |
+| RIPTIDE | 3000 |
+| DOPPLER | 3100 |
+| LONGARC | 3500 |
+| QV-6 QUARRY | 3500 |
 | lance | 3800 |
 | LMG | 4000 |
+| HAVOC | 4300 |
 | sniper | 4750 |
+| minigun | 4800 |
 
 Dead/new players begin the next round with the revolver. Round survivors retain
 their purchases and remaining ammunition. Weapons cannot fire during prep.
 
-The desktop armory shows all seventeen weapons at once as picture tiles in digit
+The desktop armory shows all sixteen weapons at once as picture tiles in digit
 order (`1`-`9`, `0`; the rest by click or Tab + Enter) with price, short class and
 damage meter, plus an inspector for the hovered, focused or key-bought weapon
 (damage, headshot, fire rate, ammunition, reload, falloff, close-range hits to
@@ -697,12 +711,18 @@ or holding. JUMP and FIRE stay near the right thumb, with CROUCH and MELEE (the
 quick pickaxe hit) in the next column; LOAD appears when you can reload. The ammo
 panel is the weapon control: tap it for the next weapon, drag it down for the
 previous one (the pressed card names the drag and confirms it), or hold it to open
-the weapon wheel. The wheel stays open after the
-lift; tap or drag to a one-weapon segment and lift to equip it. Lifting on a
-category opens its tray instead: tap a card (or the category again) to equip.
+the weapon wheel. Lift and the wheel stays open. Touch a single item to select
+it or move through a group to one of the cards. Releasing on a group opens
+its tray. Tap a card or tap the same group again to confirm.
 Tap the centre to cancel. USE appears during live S&D rounds and BUY during
 S&D prep. Pause stays in the upper-left corner. Controls disappear while dead,
 spectating, or in a menu.
+
+The wheel keeps input in order even when the press and release arrive in
+one frame. Only the initiating device can complete the gesture. Selection is
+separate from the equipped item. Before a selection takes effect the session
+checks the current seat, mode, player and list of available items. See the
+[design comparisons](design/armory-v3/README.md) for all three layouts.
 
 The mobile HUD keeps health, ammo, match status, and objectives. Extra grenade,
 prone, lean and zoom touch controls are omitted. CROUCH and MELEE show only on foot,
@@ -747,12 +767,12 @@ and into RETURN while a RIPTIDE disc is on its out leg.
 | **IRON PICK** | melee | 120 rpm | no ammo — swings are free | iron pickaxe: material-dependent mining with cracks and block debris; hits deal 58 (46.4 after scale), Minecraft-style falling crits ×1.5 (69.6 — crit + hit kills), 2.5x backstabs (116, lethal), a ~1 m shove on every hit and a ~2.6 m sprint knockback (`shared/melee.js`); bots close in, sprint and hop for crits |
 | **GV-4 RIPTIDE** | semi-automatic throw | 150 rpm | 2 discs, reloaded by catching | disc launcher: a toothed magenta disc cuts out 34 m/s, bending gently onto a body just off its line, loops home at 30 m/s and pierces up to three bodies on each leg (out 43.2, back 57.6 after scale, head ×1.5); `R` turns discs home early; wall-stuck discs are picked up or fabricated after 4 s. No reach past about 20 m (`docs/weapon-design/glaive.md`) |
 | **SB-1 SUDSBLASTER** | charge (tap or hold/release) | 300 rpm | 12 + 4 tanks | bubble launcher: a tap fires a fast Soap Shot (35.2 after scale, three kill; 3.0 m forgiving splash), a 0.6 s hold blows a Big Bubble (68 direct, 4.2 m splash, strong upward shove) that pops on any enemy within 0.8 m of its film and lets go on its own at 1.5 s. Drag bleeds every bubble toward a terminal rise, so shots hook upward and nothing flies past about 27 m. Pops splash, shove upward and soak (×0.6 move speed, ×1.25 damage from the next bubble pop); they never damage terrain or their owner. Enemy bullets pop bubbles in flight; a Big Bubble takes two (`docs/weapon-design/bubble.md`) |
-| **SL-2 SELVEDGE** | semi-automatic stitcher | 155 rpm | 8 pins + 6 cassettes | Tap two voxel surfaces up to 18 m apart. A pulse sweeps between them at 16 m/s for 88 damage before armor. The first pin lasts 6 s. Direct tags deal up to 24.8 body damage before armor. |
+| **[QV-6 QUARRY](weapon-design/quarry.md)** | charge (tap or hold/release) | 150 rpm | 6 cells + 4 packs | Tap for a 35.2-damage pressure ring. Hold for 0.4 s over visible cover within 18 m to extract a block, aim and release. A block deals 65.6 to 92.8 body damage depending on material. The hold ends automatically after 5 s. |
 
 Gun timing lives in `public/js/guns/defs.js` (timer table per weapon); shared
 ballistics/damage in `shared/combatmath.js`; the LONGARC's bouncing bolts in
 `shared/bolt-rules.js`; the RIPTIDE discs in `shared/glaive-rules.js`; the SUDSBLASTER bubbles in
-`shared/bubble-rules.js`; authoritative resolve in
+`shared/bubble-rules.js` and the QUARRY in `shared/quarry-rules.js`. Authoritative resolve in
 `server/game.js`. The server re-samples every shot's spread cone itself from
 your reported view angles — client damage claims are never trusted.
 
@@ -1001,8 +1021,8 @@ The point is the optional `from` of the `hit` event, `[x, z]` or `null`. Name it
 at the emitter whenever the damage does not come from the attacker's body:
 blasts (their centre), mounted and titan beams (the muzzle; an auto-titan's
 owner stands elsewhere), direct titan rounds, titan smoke, melee, thermal shield
-and travelling waves (the hull or launch point) and a travelling SELVEDGE seam
-(its first pin). `null` means no direction: burns, Molotov fire, the burning
+and travelling waves (the hull or launch point), and QUARRY impacts (the
+launch point). `null` means no direction: burns, Molotov fire, the burning
 titan firewall, electric smoke on a rider, collapses, flood and map hazards.
 `stampHitSources` gives every remaining hit its attacker's position at that
 tick; drowning, lava and falls have no attacker. TTT bystanders get neither the

@@ -1,4 +1,5 @@
 import { sfx } from '../audio/sfx.js';
+import { QUARRY_MATERIALS, quarryDemoEvents, quarryShotEvents } from './audio-quarry.js';
 import { ANNOUNCER_CUES } from '../../../shared/announcer.js';
 import { BUILTIN_SAMPLE_MANIFEST } from '../audio/samples.js';
 import { WEAPONS, WEAPON_IDS } from '../../../shared/combatmath.js';
@@ -17,8 +18,7 @@ let loading;
 let generation = 0;
 let waveformCount = 0;
 let waveformFailures = 0;
-const featuredCueCount = 29 + Object.keys(ANNOUNCER_CUES).length + PICKAXE_DIG_MATERIALS.length + PICKAXE_ATTACK_KINDS.length
-  + Object.values(FOOTSTEP_SLOTS).flat().length;
+let requestedWaveforms = 0;
 
 for (const [control, suffix, factor] of [[volume, '%', 100], [distance, ' m', 1], [charge, '%', 100]]) {
   control.addEventListener('input', () => {
@@ -33,13 +33,11 @@ for (const [control, suffix, factor] of [[volume, '%', 100], [distance, ' m', 1]
 async function ready() {
   // Unlock is invoked synchronously from the gesture before awaiting loading.
   if (!await sfx.unlock()) throw new Error('The browser could not start audio.');
-  loading ||= sfx.loadSamples(BUILTIN_SAMPLE_MANIFEST);
-  const result = await loading;
-  if (result.failed) {
-    loading = null;
-    document.getElementById('availability').textContent =
-      `${result.loaded} game samples loaded; ${result.failed} are unavailable. Missing cue controls stay disabled.`;
-  }
+  loading ||= sfx.loadSamples(BUILTIN_SAMPLE_MANIFEST).then(result =>
+    result.failed ? sfx.objectiveAudio().samples.loadMissing(BUILTIN_SAMPLE_MANIFEST) : result);
+  const { failed } = await loading;
+  if (failed) document.getElementById('availability').textContent =
+    `${failed} game samples could not load. The game mix will use available alternatives.`;
   sfx.setMasterVolume(Number(volume.value));
   sfx.setListener({ pos: [0, 0, 0], fwd: [0, 0, -1] });
   for (const audio of document.querySelectorAll('audio')) audio.pause();
@@ -51,15 +49,7 @@ function later(callback, milliseconds) {
 }
 
 function stopLoops() {
-  generation++;
-  for (const timer of timers) clearTimeout(timer);
-  timers.clear();
-  holding.clear();
-  for (const button of document.querySelectorAll('[aria-pressed]')) button.setAttribute('aria-pressed', 'false');
-  sfx.stopFlame();
-  sfx.minigunMotor(0, 0, false);
-  sfx.stopPainMoans();
-  sfx.stopAnnouncer();
+  stopContinuous();
   for (const audio of document.querySelectorAll('audio')) audio.pause();
 }
 
@@ -122,9 +112,30 @@ function heldFlameButton() {
   return element;
 }
 
-function playWeapon(weapon, strength = 1) {
-  sfx.fire(weapon, { charge: strength });
-  status.textContent = `${WEAPONS[weapon].name}: game mix`;
+function playWeapon(weapon, strength = 1, rounds) {
+  stopLoops();
+  sfx.fire(weapon, { charge: strength, rounds });
+  status.textContent = `${WEAPONS[weapon].name} · game mix`;
+}
+
+function playBurst(weapon) {
+  stopLoops();
+  const token = generation;
+  const { name, rpm } = WEAPONS[weapon];
+  const period = 60_000 / rpm;
+  sfx.fire(weapon);
+  for (let i = 1; i < 5; i++) later(() => {
+    if (generation === token) sfx.fire(weapon);
+  }, i * period);
+  status.textContent = `${name} · five ${weapon === 'doppler' ? 'doublets' : 'shots'} at ${rpm} RPM`;
+}
+
+function handlingButton(weapon, label, action) {
+  return button(label, () => {
+    stopLoops();
+    action();
+    status.textContent = `${WEAPONS[weapon].name} · ${label}`;
+  }, true);
 }
 
 function minigunCycle(fireSeconds = 0) {
@@ -156,6 +167,7 @@ function card(container, title, description, slot, buttons) {
   const article = document.createElement('article');
   if (slot === 'weapons.minigun.fire') article.id = 'minigun';
   if (slot === 'weapons.knife.fire') article.id = 'pickaxe';
+  if (slot === 'weapons.quarry.fire') article.id = 'quarry';
   const heading = document.createElement('h3'); heading.textContent = title;
   const paragraph = document.createElement('p'); paragraph.textContent = description;
   const actions = document.createElement('div'); actions.className = 'actions'; actions.append(...buttons);
@@ -185,11 +197,14 @@ function stopContinuous() {
   generation++;
   for (const timer of timers) clearTimeout(timer);
   timers.clear(); holding.clear(); sfx.stopFlame(); sfx.minigunMotor(0, 0, false);
+  sfx.weaponCharge(0, false);
   sfx.stopPainMoans();
+  sfx.stopAnnouncer();
   for (const button of document.querySelectorAll('[aria-pressed]')) button.setAttribute('aria-pressed', 'false');
 }
 
 async function waveform(url, canvas, caption) {
+  requestedWaveforms++;
   let available = false;
   try {
     if (!url) throw new Error('Sample slot is missing.');
@@ -218,12 +233,10 @@ async function waveform(url, canvas, caption) {
   }
   document.documentElement.dataset.waveformCount = String(waveformCount);
   document.documentElement.dataset.waveformFailures = String(waveformFailures);
-  if (waveformCount + waveformFailures <= featuredCueCount) {
-    document.getElementById('availability').textContent =
-      `${waveformCount} of ${featuredCueCount} featured samples available.${waveformFailures ? ` ${waveformFailures} are unavailable; their controls stay disabled.` : ''}`;
-    if (waveformCount + waveformFailures === featuredCueCount && status.textContent.includes('waveforms are loading')) {
-      status.textContent = 'Choose an available sound to hear its game mix.';
-    }
+  document.getElementById('availability').textContent =
+    `${waveformCount} of ${requestedWaveforms} samples available.${waveformFailures ? ` ${waveformFailures} unavailable.` : ''}`;
+  if (waveformCount + waveformFailures === requestedWaveforms && status.textContent.includes('waveforms are loading')) {
+    status.textContent = 'Choose an available sound to hear its game mix.';
   }
   return available;
 }
@@ -406,6 +419,19 @@ for (const kind of PICKAXE_ATTACK_KINDS) card(newCues, `Pickaxe hit: ${kind} (${
     button('Own hit', () => { sfx.fire('knife'); sfx.meleeHit({ kind, local: true }); status.textContent = `Pickaxe ${kind} hit: in the head`; }),
     button('Remote hit', () => { sfx.meleeHit({ kind, pos: [0, 0, -Number(distance.value)] }); status.textContent = `Pickaxe ${kind} hit at ${distance.value} m`; }),
   ]);
+function playQuarry(label, events) {
+  stopLoops();
+  const token = generation;
+  for (const [at, cue] of events) later(() => { if (token === generation) cue(); }, at * 1000);
+  status.textContent = `QV-6 QUARRY · ${label}`;
+}
+card(newCues, WEAPONS.quarry.name, 'Compare a pressure ring with the sound of lifting and throwing each material.',
+  'weapons.quarry.fire', [
+    button('Six shots and reload', () => playQuarry('Six shots and reload', quarryDemoEvents())),
+    button('Pressure ring', () => playQuarry('Pressure ring', quarryShotEvents(0)), true),
+    ...Object.entries(QUARRY_MATERIALS).map(([label, block]) =>
+      button(label, () => playQuarry(label, quarryShotEvents(block)), true)),
+  ]);
 card(newCues, WEAPONS.minigun.name, 'Three dry, weighty discharge variations, with a low mechanical rotor texture.', 'weapons.minigun.fire', [
   button('One shot', () => playWeapon('minigun')),
   button('Rotor only', () => minigunCycle(), true),
@@ -436,11 +462,19 @@ document.getElementById('existing').addEventListener('toggle', (event) => {
   if (!event.target.open || existingBuilt) return;
   existingBuilt = true;
   const container = document.getElementById('existing-weapons');
-  for (const weapon of WEAPON_IDS.filter((id) => !['knife', 'minigun', 'flamethrower'].includes(id))) {
-    const charged = ['longarc', 'lance'].includes(weapon);
-    card(container, WEAPONS[weapon].name, charged ? 'Compare low, half and full charge.' : 'Existing weapon sample and game mix.',
-      `weapons.${weapon}.fire`, charged
-        ? [button('Low', () => playWeapon(weapon, 0)), button('Half', () => playWeapon(weapon, 0.5)), button('Full', () => playWeapon(weapon, 1))]
-        : [button('Fire', () => playWeapon(weapon))]);
+  for (const weapon of WEAPON_IDS.filter((id) => !['knife', 'minigun', 'flamethrower', 'quarry'].includes(id))) {
+    const def = WEAPONS[weapon];
+    const charged = def.mode === 'charge' && !def.charge.fullOnly;
+    const controls = charged
+      ? [button('Low', () => playWeapon(weapon, 0)), button('Half', () => playWeapon(weapon, 0.5)), button('Full', () => playWeapon(weapon))]
+      : [button('Fire', () => playWeapon(weapon))];
+    if (weapon === 'doppler') controls.push(button('Last single', () => playWeapon(weapon, 1, 1)));
+    if (def.mode === 'auto') controls.push(button('Short burst', () => playBurst(weapon)));
+    controls.push(handlingButton(weapon, 'Draw', () => sfx.draw(weapon)),
+      handlingButton(weapon, 'Dry fire', () => sfx.dryFire(weapon)),
+      ...[1, 2, 3].map(step => handlingButton(weapon, `Reload ${step}`, () => sfx.reloadClick(step, weapon))));
+    const description = charged ? 'Compare low, half and full charge.' : def.mode === 'auto'
+      ? `Compare single and repeated fire at ${def.rpm} RPM.` : 'Compare the report with each handling sound.';
+    card(container, def.name, description, `weapons.${weapon}.fire`, controls);
   }
 });

@@ -5,7 +5,8 @@
  * contract encoders. Pure data: used by tools/titanfall-wrist-test.mjs and
  * the capture page public/titanfall-wrist-capture.html.
  */
-import { encodeTitanfallSelf, TITAN_MV, TITANFALL_PLAYER_FLAGS } from '../../../shared/titan-contract.js';
+import { encodeTitanfallSelf, TITAN_MV, TITANFALL_PLAYER_FLAGS, TITAN_LOADOUT_DEFAULT,
+  TITAN_PILOT_PRIMARIES, TITAN_PILOT_AT } from '../../../shared/titan-contract.js';
 import { pilotRow, FIXTURE_NOW } from './titanfall-hud-fixtures.js';
 
 const F = TITANFALL_PLAYER_FLAGS;
@@ -38,8 +39,8 @@ export const WRIST_STATES = Object.freeze([
 export function wristFixture(id, { weapon = 'rifle' } = {}) {
   const state = WRIST_STATES.find(item => item.id === id);
   if (!state) throw new Error(`unknown wrist state ${id}`);
-  const primary = ['rifle', 'smg', 'shotgun', 'lmg', 'kraber'].includes(weapon) ? weapon : 'rifle';
-  const at = ['chargerifle', 'archer', 'thunderbolt', 'mgl'].includes(weapon) ? weapon : 'chargerifle';
+  const primary = TITAN_PILOT_PRIMARIES.includes(weapon) ? weapon : TITAN_LOADOUT_DEFAULT.primary;
+  const at = TITAN_PILOT_AT.includes(weapon) ? weapon : TITAN_LOADOUT_DEFAULT.at;
   const self = pilotRow({ loadout: { primary, at, tactical: state.tactical }, weapon: weapon === at ? 'at' : 'primary',
     tf: { meter: 0.42, mv: state.mv ?? TITAN_MV.ground, flags: state.flags ?? 0 } });
   const frame = { t: 'tfs', s: FIXTURE_NOW, d: encodeTitanfallSelf({ jumpsLeft: 1, tacKind: state.tactical, ...state.tfs }) };

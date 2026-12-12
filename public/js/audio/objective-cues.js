@@ -36,7 +36,7 @@ import { createVoices } from './primitives.js';
 import {
   BREAKTHROUGH_CUES, OBJECTIVE_CUES, breakthroughAnnouncerCue, objectiveAnnouncerCue, objectiveCueUrl, titanfallCueUrl,
 } from '../../../shared/announcer.js';
-import { CONQUEST_RULES, FRONTIER_PLAN } from '../../../shared/conquest-contract.js';
+import { CONQUEST_RULES, FRONTIER_PLAN, decodeConquestPlayer } from '../../../shared/conquest-contract.js';
 import { MAP_EVENT_DEFS, mapEventDef } from '../../../shared/conquest-map-events.js';
 import { conquestPlanFor } from '../../../shared/world/battlefield-plans.js';
 
@@ -49,8 +49,14 @@ export const OBJECTIVE_SAMPLE_CUES = Object.freeze({
   // A ribbon earned (own `ribbon` event) reuses the capture-start take; no dedicated sample yet.
   ribbon: 'cq.flag.start',
 });
-const SAMPLE_GAIN = 1.7;
-export const CAPTURE_LOOP = Object.freeze({ group: 'cq.flag.progress', level: 0.32, fade: 0.25, states: Object.freeze(['capturing', 'neutralizing', 'restoring']) });
+// [post-bus level, playback rate, low-pass Hz, maximum seconds]. Tame the
+// long bright tails of the original synth takes under spoken objective calls.
+const SAMPLE_MIX = Object.freeze({
+  capture_start: [0.39, 0.86, 1850, 0.45], neutralized: [0.4, 0.81, 1460, 0.65],
+  captured: [0.355, 0.89, 1750, 1.26], lost: [0.32, 0.79, 1360, 0.91],
+  ticket_low: [0.41, 0.91, 2250, 1.9], ribbon: [0.31, 1.19, 2500, 0.32],
+});
+export const CAPTURE_LOOP = Object.freeze({ group: 'cq.flag.progress', level: 0.21, fade: 0.25, states: Object.freeze(['capturing', 'neutralizing', 'restoring']) });
 export const CAPTURE_START_REPEAT_MS = 4000;
 export const UNDER_ATTACK_REPEAT_MS = 20000;
 const FLAG_ZONES = new Map(FRONTIER_PLAN.flags.map(f => [f.id, f]));
@@ -150,29 +156,32 @@ export function mapEventAudio(ev, selfTeam, defs = MAP_EVENT_DEFS) {
 /** Pure: the announcer cue of a match end. */
 export const matchEndCue = (winner, selfTeam) => winner == null || !selfTeam ? null : winner === selfTeam ? 'victory' : 'defeat';
 
-/** Note frequencies (Hz) used by the stingers. */
-const N = Object.freeze({ A3: 220, C4: 261.63, E4: 329.63, G4: 392, A4: 440, B4: 493.88, C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99, A5: 880, C6: 1046.5 });
+/** A short felt strike and a slower low resonance. The first overtone dies
+ * before the body, leaving space for the first syllable of the call. */
+function score(notes, swell = 0) {
+  return {
+    notes: notes.flatMap(([start, hz, level, length]) => [
+      [start, 'sine', hz, null, level, 0.012, length],
+      [start + 0.004, 'sine', hz * 2.005, null, level * 0.34, 0.006, length * 0.53],
+      [start + 0.017, 'sine', hz * 2.984, null, level * 0.135, 0.009, length * 0.35],
+    ]),
+    noise: swell ? [[0, 'bandpass', 480, 1380, swell, 0.64]] : [],
+  };
+}
 
-/** Stinger scores: [startSec, waveform, f0, f1|null, gain, attack, decay]. Plus optional noise swells. */
+// Tuned to the same tonal centre for a first capture during bank warm-up
+// and for the two end-of-round cadences, which have no recorded counterparts.
 export const STINGER_SCORES = Object.freeze({
-  capture_start: { notes: [[0, 'square', N.A4, null, 0.12, 0.004, 0.08], [0.09, 'square', N.E5, null, 0.12, 0.004, 0.12]] },
-  neutralized: { notes: [[0, 'triangle', N.E5, N.C5, 0.22, 0.006, 0.22], [0.16, 'triangle', N.G4, null, 0.2, 0.006, 0.3]],
-    noise: [[0, 'bandpass', 1800, 500, 0.08, 0.25]] },
-  captured: { notes: [[0, 'sawtooth', N.C5, null, 0.13, 0.01, 0.16], [0.1, 'sawtooth', N.E5, null, 0.13, 0.01, 0.16],
-    [0.2, 'sawtooth', N.G5, null, 0.14, 0.01, 0.2], [0.32, 'triangle', N.C6, null, 0.22, 0.01, 0.55], [0.32, 'triangle', N.C5, null, 0.16, 0.01, 0.55]],
-  noise: [[0.28, 'highpass', 3000, 6000, 0.05, 0.4]] },
-  lost: { notes: [[0, 'sawtooth', N.E5, null, 0.12, 0.01, 0.18], [0.16, 'sawtooth', N.C5, null, 0.12, 0.01, 0.18],
-    [0.32, 'triangle', N.A4, N.A3, 0.24, 0.01, 0.6], [0.32, 'sine', 70, 45, 0.35, 0.005, 0.4]] },
-  ticket_low: { notes: [[0, 'square', N.A5, null, 0.1, 0.004, 0.12], [0.16, 'square', N.E5, null, 0.1, 0.004, 0.12],
-    [0.36, 'square', N.A5, null, 0.1, 0.004, 0.12], [0.52, 'square', N.E5, null, 0.1, 0.004, 0.16]] },
-  victory: { notes: [[0, 'sawtooth', N.C5, null, 0.12, 0.01, 0.22], [0.18, 'sawtooth', N.E5, null, 0.12, 0.01, 0.22],
-    [0.36, 'sawtooth', N.G5, null, 0.12, 0.01, 0.22], [0.6, 'triangle', N.C6, null, 0.2, 0.02, 1.1],
-    [0.6, 'triangle', N.G5, null, 0.16, 0.02, 1.1], [0.6, 'triangle', N.E5, null, 0.14, 0.02, 1.1], [0.6, 'sine', N.C4, null, 0.2, 0.02, 1.2]],
-  noise: [[0.56, 'highpass', 2500, 7000, 0.05, 0.9]] },
-  defeat: { notes: [[0, 'sawtooth', N.A4, null, 0.12, 0.02, 0.32], [0.3, 'sawtooth', N.E4, null, 0.12, 0.02, 0.32],
-    [0.62, 'triangle', N.C4, N.A3, 0.22, 0.03, 1.3], [0.62, 'triangle', N.E4, N.C4, 0.16, 0.03, 1.3], [0.62, 'sine', 55, 40, 0.3, 0.01, 1.2]] },
-  ribbon: { notes: [[0, 'triangle', N.G4, null, 0.14, 0.004, 0.14], [0.08, 'triangle', N.C5, null, 0.14, 0.004, 0.16],
-    [0.16, 'triangle', N.E5, null, 0.16, 0.004, 0.34]] },
+  capture_start: score([[0, 440, 0.105, 0.37], [0.104, 660, 0.118, 0.47]]),
+  neutralized: score([[0, 330, 0.14, 0.49], [0.15, 196, 0.14, 0.62]], 0.08),
+  captured: score([[0, 196, 0.125, 0.91], [0.12, 330, 0.12, 0.63], [0.26, 523, 0.135, 0.97]], 0.07),
+  lost: score([[0, 330, 0.125, 0.55], [0.17, 220, 0.15, 0.64], [0.225, 110, 0.16, 0.86]], 0.08),
+  ticket_low: score([[0, 440, 0.15, 0.38], [0.18, 330, 0.14, 0.34], [0.47, 440, 0.14, 0.48]]),
+  victory: score([[0, 131, 0.19, 1.64], [0.038, 196, 0.12, 0.91], [0.19, 262, 0.16, 0.75],
+    [0.36, 330, 0.135, 0.88], [0.54, 392, 0.125, 1.56], [0.58, 523, 0.13, 1.64], [0.585, 131, 0.15, 1.62]], 0.11),
+  defeat: score([[0, 165, 0.17, 1.28], [0.02, 330, 0.13, 0.81], [0.28, 262, 0.14, 0.82],
+    [0.57, 110, 0.2, 1.55], [0.63, 165, 0.12, 1.38], [0.66, 220, 0.11, 1.45]], 0.105),
+  ribbon: score([[0, 523, 0.087, 0.29], [0.07, 784, 0.093, 0.35], [0.145, 1047, 0.08, 0.47]]),
 });
 
 /**
@@ -286,21 +295,50 @@ export function createObjectiveCues({ audioContext = null, announcer = null, fet
   };
 
   const bufferOf = group => (group && typeof bank?.getBuffer === 'function' ? bank.getBuffer(`${group}.1`) : null);
+  const recent = id => {
+    played.push(id);
+    if (played.length > 128) played.shift();
+  };
+  // Radio and stingers share a finite envelope. Disposing the cues
+  // also stops any tails left in the previous context.
+  const active = new Set();
+  const sample = (ctx, buffer, [gain, rate, cutoff, seconds]) => {
+    const source = ctx.createBufferSource();
+    const level = ctx.createGain();
+    const tone = voices.biquad('lowpass', cutoff, 0.1);
+    const at = ctx.currentTime + 0.01;
+    const duration = Math.min(seconds, buffer.duration / rate);
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    level.gain.setValueAtTime(0, at);
+    level.gain.linearRampToValueAtTime(gain / STINGER_GAIN, at + Math.min(0.007, duration * 0.1));
+    level.gain.setValueAtTime(gain / STINGER_GAIN, at + duration * 0.67);
+    level.gain.linearRampToValueAtTime(0, at + duration);
+    source.connect(tone).connect(level).connect(output);
+    source.onended = () => {
+      source.onended = null;
+      active.delete(source);
+      source.disconnect(); tone.disconnect(); level.disconnect();
+    };
+    try {
+      source.start(at);
+      source.stop(at + duration);
+      active.add(source);
+    } catch (error) { source.onended(); throw error; }
+  };
   const stinger = id => {
     if (!id || disposed || hidden()) return false;
     const engine = currentEngine();
     if (engine?.ctx?.state !== 'running' || !ensureVoices(engine)) return false;
-    played.push(id);
+    // Taking the final flag of a sector can publish both capture events in
+    // one tick. Keep both announcements eligible, but play the chord once.
+    if (repeatBlocked(`stinger:${id}`, 110)) return false;
+    recent(id);
     const buffer = bufferOf(OBJECTIVE_SAMPLE_CUES[id]);
     if (buffer) {
       try {
-        const source = engine.ctx.createBufferSource();
-        const level = engine.ctx.createGain();
-        source.buffer = buffer;
-        level.gain.value = SAMPLE_GAIN;
-        source.connect(level).connect(output);
-        source.onended = () => { try { source.disconnect(); level.disconnect(); } catch { /* gone */ } };
-        source.start(engine.ctx.currentTime + 0.01);
+        sample(engine.ctx, buffer, SAMPLE_MIX[id]);
+        if (id === 'ribbon') playStinger(voices, output, id, engine.ctx.currentTime + 0.08);
         return true;
       } catch { /* fall through to the procedural score */ }
     }
@@ -311,7 +349,7 @@ export function createObjectiveCues({ audioContext = null, announcer = null, fet
   let progress = null;
   const stopProgress = () => {
     if (!progress) return;
-    const { source, level, ctx } = progress;
+    const { source, level, filter, ctx } = progress;
     progress = null;
     try {
       const at = ctx.currentTime;
@@ -319,7 +357,7 @@ export function createObjectiveCues({ audioContext = null, announcer = null, fet
       level.gain.setValueAtTime(level.gain.value, at);
       level.gain.linearRampToValueAtTime(0, at + CAPTURE_LOOP.fade);
       source.stop(at + CAPTURE_LOOP.fade + 0.05);
-      source.onended = () => { try { source.disconnect(); level.disconnect(); } catch { /* gone */ } };
+      source.onended = () => { source.disconnect(); level.disconnect(); filter.disconnect(); };
     } catch { /* context closed */ }
   };
   const updateProgress = flags => {
@@ -330,18 +368,21 @@ export function createObjectiveCues({ audioContext = null, announcer = null, fet
     if (!zone || !buffer || disposed || hidden() || engine?.ctx?.state !== 'running' || !ensureVoices(engine)) { stopProgress(); return; }
     const ctx = engine.ctx;
     const control = Math.min(1, Math.abs(Number(zone[1]) || 0) / 100);
-    const rate = 0.85 + 0.4 * control;
+    // Neutralization advances towards zero. A faster tick must still mean
+    // the current stage is almost finished, whichever side owns the flag.
+    const rate = 0.8 + 0.32 * (zone[3] === 'neutralizing' ? 1 - control : control);
     if (!progress || progress.ctx !== ctx) {
       stopProgress();
       const source = ctx.createBufferSource();
       const level = ctx.createGain();
+      const filter = voices.biquad('lowpass', 2050, 0.1);
       source.buffer = buffer;
       source.loop = true;
       level.gain.value = 0;
-      source.connect(level).connect(output);
+      source.connect(filter).connect(level).connect(output);
       source.start(ctx.currentTime);
       level.gain.setTargetAtTime(CAPTURE_LOOP.level / STINGER_GAIN, ctx.currentTime, 0.05);
-      progress = { source, level, ctx };
+      progress = { source, level, filter, ctx };
     }
     progress.source.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.1);
   };
@@ -353,14 +394,8 @@ export function createObjectiveCues({ audioContext = null, announcer = null, fet
     const buffer = typeof bank?.getBuffer === 'function' ? bank.getBuffer(`${RADIO_SAMPLE}.${1 + (radioCount++ % 2)}`) ?? bank.getBuffer(`${RADIO_SAMPLE}.1`) : null;
     if (!buffer || engine?.ctx?.state !== 'running' || !ensureVoices(engine)) return false;
     try {
-      const source = engine.ctx.createBufferSource();
-      const level = engine.ctx.createGain();
-      source.buffer = buffer;
-      level.gain.value = RADIO_GAIN / STINGER_GAIN;
-      source.connect(level).connect(output);
-      source.onended = () => { try { source.disconnect(); level.disconnect(); } catch { /* gone */ } };
-      source.start(engine.ctx.currentTime + 0.01);
-      played.push('radio');
+      sample(engine.ctx, buffer, [RADIO_GAIN, 1, 4500, 0.61]);
+      recent('radio');
       return true;
     } catch { return false; }
   };
@@ -378,7 +413,8 @@ export function createObjectiveCues({ audioContext = null, announcer = null, fet
     syncMatch(match, selfTeam, self = undefined) {
       if (self !== undefined) {
         selfKnown = true;
-        selfPos = self && self.state !== 'dead' && Number.isFinite(self.x) && Number.isFinite(self.z)
+        selfPos = self && (!self.state || self.state === 'alive') && !decodeConquestPlayer(self)?.down
+          && Number.isFinite(self.x) && Number.isFinite(self.z)
           ? { x: self.x, y: Number.isFinite(self.y) ? self.y : null, z: self.z } : null;
       }
       if (match?.mode === 'conquest') load();
@@ -387,12 +423,22 @@ export function createObjectiveCues({ audioContext = null, announcer = null, fet
       if (match?.phase === 'post') stopProgress();
       else if (selfKnown) updateProgress(flags);
       if (match?.mode === 'conquest' && match.phase === 'post' && selfTeam) {
-        const key = `${match.conquest?.endsAt ?? ''}:${match.winner ?? 'draw'}`;
-        if (key !== endKey) { endKey = key; this.handleEvent({ kind: 'match_end', winner: match.winner ?? null }, selfTeam); }
-      } else if (match?.phase && match.phase !== 'post') endKey = null;
+        if (endKey === null) this.handleEvent({ kind: 'match_end', winner: match.winner ?? null }, selfTeam);
+      } else if (endKey !== null && match?.phase && match.phase !== 'post') {
+        endKey = null;
+        lastAt.clear();
+      }
     },
     handleEvent(ev, selfTeam, selfId = null) {
       if (!ev || disposed) return null;
+      // The server publishes match_end and the post snapshot may arrive
+      // before or after it. Use the latter only as a missed-event fallback.
+      if (ev.kind === 'match_end' && selfTeam) {
+        const key = ev.winner ?? 'draw';
+        if (key === endKey) return { stinger: null, cue: null };
+        endKey = key;
+        stopProgress();
+      }
       load();
       const ownerBefore = typeof ev.flag === 'string' ? owners.get(ev.flag) ?? null : null;
       let id = stingerForEvent(ev, selfTeam, selfId);
@@ -416,6 +462,10 @@ export function createObjectiveCues({ audioContext = null, announcer = null, fet
     dispose() {
       disposed = true;
       stopProgress();
+      for (const source of active) {
+        try { source.stop(); } catch { /* closed */ }
+        source.onended?.();
+      }
       try { output?.disconnect(); } catch { /* already gone */ }
       output = null; voices = null;
     },

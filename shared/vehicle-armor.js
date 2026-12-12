@@ -49,7 +49,7 @@ export const PHYSICAL_DAMAGE_CLASSES = Object.freeze(['collision']);
 export const INFANTRY_DAMAGE_CLASSES = Object.freeze({
   lmg: 'mg', minigun: 'mg',
   rocket: 'at', stinger: 'aa',
-  mgl: 'explosive', frag: 'explosive', limpet: 'explosive', pulse: 'explosive', bubble: 'explosive',
+  quarry: 'hmg', frag: 'explosive', limpet: 'explosive', pulse: 'explosive', bubble: 'explosive',
   flamethrower: 'fire', molotov: 'fire',
 });
 

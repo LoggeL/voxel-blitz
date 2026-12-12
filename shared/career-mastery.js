@@ -14,17 +14,20 @@ export const BOT_MASTERY_CAP_PER_MATCH = 40;
 export const COMBAT_SCORE_BOT_DIVISOR = 4;
 /** The weapons with mastery tiers and tier rewards: every free-pick weapon.
  * Gadget-only weapons (kit and Titanfall gadgets such as the STINGER or KRABER)
- * still record kills, but have no tiers, rewards or MASTERY card. The list is
- * explicit and append-only, so a new weapon is a deliberate choice and the
- * arsenal counts below never move under an earned reward. */
+ * still record kills, but have no tiers, rewards or MASTERY card. */
 export const MASTERY_WEAPON_IDS = Object.freeze(['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'revolver', 'longarc', 'rocket',
-  'lance', 'knife', 'minigun', 'flamethrower', 'glaive', 'bubble', 'mgl', 'doppler', 'selvedge']);
+  'lance', 'knife', 'minigun', 'flamethrower', 'glaive', 'bubble', 'quarry', 'doppler']);
 for (const weapon of MASTERY_WEAPON_IDS) if (!WEAPON_IDS.includes(weapon) || WEAPONS[weapon]?.gadgetOnly)
   throw new Error(`Mastery weapon ${weapon} must be a free-pick weapon`);
 export const MASTERY_BADGES = Object.freeze({ rifle: 'RAPTOR', smg: 'HORNET', shotgun: 'M-DOCK', sniper: 'LONGSHOT', lmg: 'BASTION',
   revolver: 'IRONCLAD', longarc: 'LONGARC', rocket: 'HAVOC', lance: 'VOLTLANCE', knife: 'PICK',
-  minigun: 'FURNACE', flamethrower: 'FIRESTORM', glaive: 'RIPTIDE', bubble: 'SUDSBLASTER', mgl: 'DANDELION',
-  doppler: 'DOPPLER', selvedge: 'SELVEDGE' });
+  minigun: 'FURNACE', flamethrower: 'FIRESTORM', glaive: 'RIPTIDE', bubble: 'SUDSBLASTER', quarry: 'QUARRY',
+  doppler: 'DOPPLER' });
+
+/** Retired weapons still count separately toward arsenal milestones. Their
+ * existing cosmetics remain wearable without adding ladders to the armory. */
+export const RETIRED_MASTERY_BADGES = Object.freeze({ mgl: 'DANDELION', selvedge: 'SELVEDGE' });
+export const ARSENAL_WEAPON_IDS = Object.freeze([...MASTERY_WEAPON_IDS, ...Object.keys(RETIRED_MASTERY_BADGES)]);
 
 const count = value => Number.isSafeInteger(value) && value > 0 ? value : 0;
 export const masteryTier = id => MASTERY_TIERS.find(tier => tier.id === id) || null;
@@ -43,7 +46,7 @@ export function masteryTierIndex(score) {
 export function arsenalCount(profile, tierId) {
   const tier = masteryTier(tierId);
   if (!tier) return 0;
-  return MASTERY_WEAPON_IDS.filter(weapon => masteryScore(profile?.mastery?.[weapon]) >= tier.score).length;
+  return ARSENAL_WEAPON_IDS.filter(weapon => masteryScore(profile?.mastery?.[weapon]) >= tier.score).length;
 }
 const fraction = divisor => ({ 2: '½', 3: '⅓', 4: '¼' })[divisor] || `1/${divisor}`;
 /** Player-facing rule copy, generated so it can never drift from the constants. */

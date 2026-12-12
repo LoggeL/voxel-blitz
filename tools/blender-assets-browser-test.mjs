@@ -8,11 +8,15 @@ import { launchCdpSession } from './lib/cdp-session.mjs';
 const directory = await mkdtemp(path.join(tmpdir(), 'vb-blender-'));
 const out = path.resolve('.artifacts/blender-integration');
 await mkdir(out, { recursive: true });
-const server = startServer({ cwd: process.cwd(), env: { VB_DATA_DIR: directory, VB_PERSISTENCE: 'file' } });
+const server = startServer({ cwd: process.cwd(), portTimeout: 30000,
+  env: { VB_DATA_DIR: directory, VB_PERSISTENCE: 'file' } });
 let browser;
 try {
   const base = `http://127.0.0.1:${await server.port}`;
-  browser = await launchCdpSession(`${base}/avatar-capture.html?weapon=rifle&view=front`, { width: 1200, height: 1000 });
+  const mac = process.platform === 'darwin';
+  browser = await launchCdpSession(`${base}/avatar-capture.html?weapon=rifle&view=front`, {
+    width: 1200, height: 1000, softwareRendering: !mac, extraArgs: mac ? ['--use-angle=metal', '--enable-gpu'] : [],
+  });
   const page = browser.page;
   const capture = async (route, name) => {
     await page.send('Page.navigate', { url: base + route });
@@ -351,18 +355,31 @@ try {
       && round.position.equals(round.userData.homePosition),
       'cancelled rocket reload restores the TORCH rest pose');
     actions.dispose();
-    // The DANDELION is procedural: the retired Blender asset is gone
-    // from the loader roster and the manifest, and slot 14 builds no Blender body.
+    // Both QUARRY models have the same animated joints and share the PBR atlas.
     const { hasBlenderAsset } = await import('/js/engine/blender-assets.js');
-    must(!hasBlenderAsset('skipjack'), 'no skipjack Blender asset is registered');
+    must(!hasBlenderAsset('skipjack') && !hasBlenderAsset('selvedge'), 'retired assets are not loaded');
     const manifest = await (await fetch('/assets/blender/manifest.json')).json();
-    must(!JSON.stringify(manifest).toLowerCase().includes('skipjack'),
-      'the loader manifest has no skipjack entry');
-    const dandelionGun = buildGun('mgl', cache);
-    must(dandelionGun.extra.userData.dandelion?.pods.length === 4,
-      'DANDELION builds procedurally with four pods');
-    must(dandelionGun.body.userData.blenderAsset !== 'skipjack',
-      'DANDELION carries no Blender asset id');
+    must(!/skipjack|selvedge/i.test(JSON.stringify(manifest)), 'no retired asset in the manifest');
+    const quarryModels = [buildGun('quarry', cache), buildGun('quarry', cache, { lod: 'world' })];
+    const textures = quarryModels.map((gun, index) => {
+      const mechanism = gun.extra.userData.quarry;
+      must(gun.body.userData.blenderAsset === 'quarry'
+        && gun.body.userData.blenderLod === (index ? 'world' : 'full'), 'authored QUARRY model ' + index);
+      must(mechanism.cells.length === 6 && mechanism.cells.every(cell => cell.parent === gun.mag && cell.children.length),
+        'all six physical indicators ride the replaceable pack');
+      must(mechanism.emitters.length && ['rotor', 'leftFork', 'rightFork', 'latch', 'needle']
+        .every(name => mechanism[name].children.length), 'all QUARRY joints have visible parts');
+      let finish;
+      mechanism.leftFork.traverse(node => {
+        if (node.material?.map?.name === 'textures/quarry/quarry-albedo.webp') finish = node.material;
+      });
+      must(finish?.map && finish?.metalnessMap, 'QUARRY alloy finish uses a PBR atlas');
+      return [finish.map, finish.normalMap, finish.roughnessMap, finish.metalnessMap, finish.aoMap];
+    });
+    must(textures[0].every((map, i) => map && map === textures[1][i]),
+      'both QUARRY models share the full set of PBR textures');
+    must(quarryModels[0].extra.userData.quarry.emitters[0] !== quarryModels[1].extra.userData.quarry.emitters[0],
+      'charging one QUARRY leaves the other instrument dark');
     // SKUA (GV-4 RIPTIDE): the wrapper must re-hang the cassette's spare disc as the
     // reload round and the catch horns on their authored hinges.
     const glaive = buildGun('glaive', cache);
@@ -379,7 +396,7 @@ try {
       Math.abs(pivot.position.x - 0.05 * side) < 1e-3 && Math.abs(pivot.position.z + 0.335) < 1e-3),
       'SKUA catch horns hang on their (+-0.05, 0, -0.335) hinges');
     must(glaiveParts.disc && glaiveParts.flywheel, 'SKUA exposes the seated disc and flywheel pivots');
-    disposeGunModels([gun,sniper,lmg,rocket,glaive],cache);
+    disposeGunModels([gun,sniper,lmg,rocket,glaive,...quarryModels],cache);
     const grenadeParts = createBlenderParts('grenades');
     must(Object.keys(grenadeParts).join() === 'frag,limpet,pulse,molotov,smoke', 'five authored throwables');
     for (const [id, part] of Object.entries(grenadeParts)) {

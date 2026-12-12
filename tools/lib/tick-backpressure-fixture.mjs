@@ -2,10 +2,13 @@
 // writes and their callbacks; ticks, coalescing and wire payloads stay real.
 // No public debug route is added.
 import { LobbyManager } from '../../server/lobby.js';
+import { PLANK } from '../../shared/world/blocks.js';
+import { rubbleShape } from '../../shared/world/voxel-shapes.js';
 import { serveEngineCommands } from './engine-fixture.mjs';
 
 let client;
 let heldSocket;
+let edits;
 let snapshots = 0;
 let lastSnapshotNow = null;
 const broadcast = LobbyManager.prototype._broadcastJson;
@@ -14,6 +17,8 @@ LobbyManager.prototype._broadcastJson = function (room, message) {
     client = room.members.values().next().value?.meta;
     snapshots++;
     lastSnapshotNow = message.now;
+    // The overflow probe starts only once the real socket is backpressured.
+    if (edits && client?.heldTick) message = { ...message, blocks: [...message.blocks, ...edits] };
   }
   return broadcast.call(this, room, message);
 };
@@ -31,6 +36,12 @@ serveEngineCommands({
     heldSocket.uncork();
     heldSocket = null;
     return { released: true };
+  },
+  floodHeldEdits() {
+    if (!heldSocket) throw new Error('No stalled transport');
+    const s = rubbleShape(PLANK, 42).code;
+    edits = Array.from({ length: 4096 }, (_, index) => ({ i: index + 16384, v: PLANK, s }));
+    return Buffer.byteLength(JSON.stringify(edits));
   },
   transport(engine) {
     if (!client) throw new Error('No live transport');

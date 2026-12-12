@@ -154,6 +154,24 @@ function boxIndex(boxes) {
   };
 }
 
+// Runtime chips share the author's fixed exclusions. In particular a dent
+// must not give an infantry body a different road, deck or riverbed than the
+// one used by the wheeled-vehicle and flood simulations. Ground away from the
+// battlefield is handled by each arena's regular spawn and surface rules.
+export function battlefieldDamageProtection(mapId) {
+  const map = MAPS[mapId];
+  if (!map) return null;
+  const held = boxIndex([...protectedBoxes(mapId, map), ...floodBoxes(mapId)]);
+  const terrain = map.terrain();
+  return (x, y, z) => {
+    const i = z * terrain.sx + x;
+    const bridge = terrain.kind[i] === KIND.BRIDGE;
+    if (y <= (bridge ? terrain.ground[i] : terrain.heights[i])) return true;
+    if (bridge && y >= terrain.heights[i] - 1 && y <= terrain.heights[i]) return true;
+    return !!held(x, y, z);
+  };
+}
+
 /** Natural rock that is built of the same material as walls: boulder tumbles and the two rock landmarks. */
 function rockBoxes(mapId, features) {
   const out = [];

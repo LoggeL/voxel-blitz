@@ -7,6 +7,7 @@ import { FREE_GRENADE_TYPE_IDS, GRENADE_TYPE_IDS } from '../../shared/grenade-ru
 import { slot } from './bastion/ai-common.js';
 import { BastionEnemies } from './bastion/enemies.js';
 import { BastionStructures } from './bastion/structures.js';
+import { cancelCharge } from '../sim/charge.js';
 
 const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 const point = p => ({ x:p.x,y:p.y,z:p.z });
@@ -165,7 +166,7 @@ export class BastionPolicy {
   clearInput(p) {
     p.input = null; p.triggerPrev = false; p.fireEdgeQueued = false; p.fireAimQueued = null;
     p.quickMeleeQueued = null; p.grenadeHandlingQueued = false; p.grenadeEdgeQueued = false;
-    p.charging = false; p.charge = p.chargeT = 0;
+    cancelCharge(p);
   }
   beforeTick(dt) {
     if (this.phase === 'live') this.spawnGroup();
@@ -346,7 +347,7 @@ export class BastionPolicy {
     if (req.action === 'ready') { this.ready.add(p.id); return true; }
     if (req.action === 'build') return this.structures.place(p,req);
     if (req.action === 'loadout') {
-      // The Titanfall AT ids are titanfall-loadout only (docs/titanfall.md §6, bastion leak).
+      // The four Titanfall pilot weapons are exclusive to that mode.
       if (!WEAPON_IDS.includes(req.item) || ['knife','revolver','chargerifle','archer','thunderbolt','kraber'].includes(req.item)) return false;
       state.primary = req.item; this.loadout(p); return true;
     }

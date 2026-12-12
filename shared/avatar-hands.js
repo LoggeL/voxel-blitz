@@ -32,10 +32,6 @@ export const HANDS = {
     grip: { x: 0.045, y: 0.015, z: -0.10 },                // dominant palm wraps pistol grip.
     support: { x: -0.055, y: 0.005, z: -0.42, on: 'body' }, // foregrip cup under the rail shroud.
   },
-  selvedge: {
-    grip: { x: 0.034, y: -0.023, z: 0.018 },
-    support: { x: -0.041, y: -0.035, z: -0.295, on: 'body' },
-  },
   flamethrower: {
     grip: { x: 0.045, y: -0.02, z: -0.08 },
     support: { x: -0.06, y: -0.03, z: -0.40, on: 'body' },
@@ -56,9 +52,9 @@ export const HANDS = {
     grip: { x: 0, y: -0.050, z: 0.012 },                     // bubblegum pistol grip.
     support: { x: 0, y: -0.058, z: -0.345, on: 'body' },    // palm cups the bamboo foregrip pole.
   },
-  mgl: {
-    grip: { x: 0.042, y: -0.095, z: -0.300 },              // palm wraps the raked pistol grip.
-    support: { x: -0.052, y: -0.050, z: -0.52, on: 'body' }, // palm under the barrel foregrip.
+  quarry: {
+    grip: { x: 0.045, y: 0.015, z: -0.090 },
+    support: { x: -0.050, y: -0.034, z: -0.365, on: 'body' },
   },
   stinger: {
     grip: { x: 0.045, y: -0.03, z: -0.07 },                 // pistol grip under the gripstock.

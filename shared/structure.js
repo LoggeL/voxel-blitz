@@ -20,6 +20,12 @@ export const STRUCTURE_RULES = Object.freeze({
   maxRemovalsPerTick: 512,
   /** One falling chunk holds at most this many blocks; larger clusters split. */
   maxChunkCells: 384,
+  /**
+   * A free panel can bridge one step of relief. A larger difference shears
+   * it into separate falls. Its width is twice the material's cantilever
+   * span plus one, clamped here so thin trim and large roofs stay legible.
+   */
+  fracture: Object.freeze({ step: 1, minWidth: 5, maxWidth: 13 }),
   /** Chunks one cluster may become; the remaining cells crumble in place. */
   maxChunksPerCluster: 12,
   /** Falling chunks alive at once per room; past that, clusters crumble. */

@@ -1,55 +1,29 @@
 // Procedural firearm report graphs. The caller owns output voice lifetime and
 // injects the primitive builders; this module never owns an AudioContext.
 
-import { pullFilament } from './selvedge.js';
-import { cycleActionClick } from './mechanics.js';
+import { releaseQuarry } from './quarry.js';
 import { MINIGUN_REPORT } from './minigun-motor.js';
-
-export const FIRE_PARAMS = {
-  rifle: {
-    blipType: 'square', blipF0: 140, blipF1: 60, blipMs: 90,
-    nzFilter: 'highpass', nzF: 2000, nzQ: 0.7, nzMs: 70,
-    subHz: 55, subG: 0.5, subMs: 120, drive: 3,
-  },
-  smg: {
-    blipType: 'square', blipF0: 110, blipF1: 46, blipMs: 55,
-    nzFilter: 'bandpass', nzF: 3000, nzQ: 1.4, nzMs: 48,
-    subHz: 66, subG: 0.32, subMs: 65, drive: 3,
-  },
-};
 
 // One audible identity per weapon. Sample gain compensates the measured source
 // peaks, playback rate follows cadence/weight, and layerGain keeps the synthetic
 // transient/mechanics audible without doubling the full report.
 const FIRE_REPORT_PROFILES = Object.freeze({
-  rifle: Object.freeze({
-    lifetime: 0.72, sampleGain: 0.72, sampleRate: 1, layerGain: 0.16,
-  }),
-  smg: Object.freeze({
-    lifetime: 0.5, sampleGain: 1.3, sampleRate: 1.08, layerGain: 0.1,
-  }),
-  shotgun: Object.freeze({
-    lifetime: 1.05, sampleGain: 1.4, sampleRate: 0.92, layerGain: 0.26,
-  }),
-  sniper: Object.freeze({
-    lifetime: 1.45, sampleGain: 0.7, sampleRate: 0.96, layerGain: 0.2,
-  }),
-  lmg: Object.freeze({
-    lifetime: 0.78, sampleGain: 0.66, sampleRate: 0.94, layerGain: 0.18,
-  }),
+  rifle: Object.freeze({ lifetime: .36, sampleGain: .94, sampleRate: 1, layerGain: .26 }),
+  smg: Object.freeze({ lifetime: .23, sampleGain: .94, sampleRate: 1, layerGain: .25 }),
+  shotgun: Object.freeze({ lifetime: .83, sampleGain: .98, sampleRate: 1, layerGain: .29 }),
+  sniper: Object.freeze({ lifetime: 1.36, sampleGain: .98, sampleRate: 1, layerGain: .27 }),
+  kraber: Object.freeze({ lifetime: 1.43, sampleGain: 1, sampleRate: 1, layerGain: .32 }),
+  lmg: Object.freeze({ lifetime: .48, sampleGain: .96, sampleRate: 1, layerGain: .28 }),
   minigun: Object.freeze({
     lifetime: MINIGUN_REPORT.lifetime, sampleGain: MINIGUN_REPORT.gain,
     sampleRate: MINIGUN_REPORT.rate, layerGain: MINIGUN_REPORT.layerGain,
   }),
-  revolver: Object.freeze({
-    lifetime: 0.95, sampleGain: 0.8, sampleRate: 1.02, layerGain: 0.18,
-  }),
-  longarc: Object.freeze({
-    lifetime: 1.25, sampleGain: 0.99, sampleRate: 1, layerGain: 0.12,
-  }),
-  lance: Object.freeze({
-    lifetime: 1.0, sampleGain: 1.05, sampleRate: 1.04, layerGain: 0.12,
-  }),
+  revolver: Object.freeze({ lifetime: .85, sampleGain: .94, sampleRate: 1, layerGain: .27 }),
+  longarc: Object.freeze({ lifetime: .45, sampleGain: .99, sampleRate: 1, layerGain: .24 }),
+  lance: Object.freeze({ lifetime: .73, sampleGain: 1.05, sampleRate: 1.04, layerGain: .21 }),
+  chargerifle: Object.freeze({ lifetime: .96, sampleGain: 1, sampleRate: 1, layerGain: .23 }),
+  stinger: Object.freeze({ lifetime: .95, sampleGain: .92, sampleRate: 1, layerGain: .22 }),
+  archer: Object.freeze({ lifetime: 1.15, sampleGain: 1, sampleRate: 1, layerGain: .23 }),
   knife: Object.freeze({
     lifetime: 0.4, sampleGain: 0.55, sampleRate: 1, layerGain: 0,
   }),
@@ -59,20 +33,17 @@ const FIRE_REPORT_PROFILES = Object.freeze({
   }),
   // A light throw, not a discharge: short, quiet layer and no low boom.
   glaive: Object.freeze({
-    lifetime: 0.35, sampleGain: 0.88, sampleRate: 1.02, layerGain: 0.08,
+    lifetime: .66, sampleGain: .79, sampleRate: .96, layerGain: .27,
   }),
   // SB-1 SUDSBLASTER: a squeeze and a bloop, not a discharge; the Big Bubble deepens it.
   bubble: Object.freeze({
-    lifetime: 0.4, sampleGain: 0.9, sampleRate: 1.06, layerGain: 0.3,
+    lifetime: .64, sampleGain: .92, sampleRate: 1, layerGain: .41,
   }),
-  seed: Object.freeze({
-    lifetime: 0.8, sampleGain: 1.0, sampleRate: 0.95, layerGain: 0.38,
+  quarry: Object.freeze({
+    lifetime: 0.68, sampleGain: 0.92, sampleRate: 1, layerGain: 0.27,
   }),
   thunderbolt: Object.freeze({
     lifetime: 0.85, sampleGain: 1, sampleRate: 1, layerGain: 0.3,
-  }),
-  selvedge: Object.freeze({
-    lifetime: 0.65, sampleGain: 0.90, sampleRate: 1, layerGain: 0.35,
   }),
   // SP-2 DOPPLER: the recording already holds both reports of the doublet.
   doppler: Object.freeze({
@@ -90,82 +61,64 @@ export function fireSampleProfile(key, charge = 1) {
   const profile = fireReportProfile(key);
   const held = Math.max(0, Math.min(1, Number.isFinite(charge) ? charge : 1));
   const strength = key === 'longarc' ? 0.16 + 0.84 * held * held
-    : key === 'lance' ? 0.45 + 0.55 * held : 1;
-  return { gain: profile.sampleGain * strength, rate: profile.sampleRate };
+    : key === 'lance' || key === 'chargerifle' ? 0.45 + 0.55 * held : 1;
+  const rate = key === 'bubble' ? 1.11 - .40 * held ** 2 : profile.sampleRate;
+  return { gain: profile.sampleGain * strength, rate };
 }
 
 /** Gap between the two reports of an SP-2 doublet (WEAPONS.doppler.doublet.gapMs). */
 const DOPPLER_GAP_S = 0.033;
 
 /**
- * SP-2 DOPPLER: two hard, dry reports `DOPPLER_GAP_S` apart (the second a shade lower,
+ * SP-2 DOPPLER: two pressure fronts `DOPPLER_GAP_S` apart (the second a shade lower,
  * fired with the unit already moving), then the unit meeting its buffer and running home.
  * `rounds` 1 is the magazine's last odd round: one report, a short stroke.
  */
 export function shotDoppler(out, primitives, rounds = 2, includeMechanics = true) {
   const t0 = primitives.nowT();
   const reports = rounds >= 2 ? 2 : 1;
-  const sat = primitives.shaper(3.4);
-  sat.connect(out);
   for (let index = 0; index < reports; index++) {
     const at = t0 + index * DOPPLER_GAP_S;
     const drop = index ? 0.93 : 1;
-    primitives.tone(out, { t0: at, type: 'square', f0: 168 * drop, f1: 64 * drop, dec: 0.07, g: 0.24 });
-    primitives.hiss(out, { t0: at, filter: 'highpass', f: 2400, q: 0.8, dec: 0.055, g: 0.46 });
-    primitives.tone(sat, { t0: at, type: 'sine', f0: 62 * drop, f1: 44, dec: 0.11, g: 0.44, att: 0.001 });
+    primitives.hiss(out, { t0: at, filter: 'highpass', f: 2500, q: .68, dec: .049, g: .41 });
+    primitives.hiss(out, { t0: at + .002, f: 950 * drop, sweepTo: 250, sweepMs: .054, q: .73,
+      rate: primitives.rnd(.94, 1.06), dec: .146, g: .68 });
+    primitives.tone(out, { t0: at, f0: 127 * drop, f1: 49, dec: .13, g: .38, att: .001 });
   }
+  primitives.hiss(out, { t0: t0 + .029, f: 490, q: .68, att: .029, dec: .43, g: .46 });
   if (!includeMechanics) return;
   const buffer = t0 + (reports === 2 ? 0.047 : 0.018);
   primitives.tone(out, { t0: buffer, type: 'triangle', f0: 310, f1: 150, dec: 0.045, g: 0.12 });
   primitives.hiss(out, { t0: buffer, filter: 'bandpass', f: 1500, q: 2.2, dec: 0.03, g: 0.14 });
-  primitives.hiss(out, { t0: buffer + 0.11, filter: 'bandpass', f: 3400, q: 3, dec: 0.018, g: 0.1 });
+  primitives.hiss(out, { t0: buffer + .118, filter: 'bandpass', f: 2410, q: 1.2, dec: .038, g: .13 });
 }
 
-export function shotRifleSmg(out, primitives, params) {
-  primitives.tone(out, {
-    type: params.blipType,
-    f0: params.blipF0,
-    f1: params.blipF1,
-    dec: params.blipMs / 1000,
-    g: 0.26,
-  });
-  primitives.hiss(out, {
-    filter: params.nzFilter,
-    f: params.nzF,
-    q: params.nzQ,
-    dec: params.nzMs / 1000,
-    g: 0.5,
-  });
-  const sat = primitives.shaper(params.drive);
-  sat.connect(out);
-  primitives.tone(sat, {
-    type: 'sine',
-    f0: params.subHz,
-    f1: params.subHz * 0.72,
-    dec: params.subMs / 1000,
-    g: params.subG,
-    att: 0.001,
-  });
-}
+// Body centre, air cutoff, envelope length and time of the return contact.
+// Only the light air edge and action sit on a decoded take. Manual cycles
+// have their own rig callbacks and must never be baked into the release.
+const ACTION = Object.freeze({
+  smg: [163, 4850, .13, .042],
+  rifle: [120, 3300, .21, .066],
+  lmg: [86, 2070, .27, .053],
+  revolver: [112, 1950, .4, .078],
+  shotgun: [73, 960, .47, 0],
+  sniper: [82, 2460, .59, 0],
+  kraber: [58, 1580, .68, 0],
+});
 
-export function shotShotgun(out, primitives, includeMechanics = true) {
-  primitives.hiss(out, {
-    filter: 'lowpass', f: 900, sweepTo: 200, sweepMs: 0.22,
-    dec: 0.22, g: 0.9,
-  });
-  primitives.tone(out, {
-    type: 'sine', f0: 45, f1: 34, dec: 0.26, g: 0.5, att: 0.001,
-  });
-  primitives.tone(out, {
-    type: 'sine', f0: 60, f1: 44, dec: 0.22, g: 0.36,
-    detune: 9, att: 0.001,
-  });
-  if (includeMechanics) {
-    // Remote reports have no local rig callback, so mirror the 430ms pump contacts.
-    [0.0602, 0.215, 0.3698].forEach((offset, index) => {
-      cycleActionClick(out, primitives, 'shotgun', index + 1, primitives.nowT(offset));
-    });
-  }
+function ballisticReport(key, out, p, sampled) {
+  const [hz, band, decay, contact] = ACTION[key] || ACTION.rifle;
+  const t0 = p.nowT();
+  const pitch = p.rnd(.955, 1.045);
+  p.hiss(out, { t0, filter: 'highpass', f: band * pitch, q: .7, rate: pitch, dec: .029, g: .37 });
+  p.hiss(out, { t0: t0 + .004, filter: 'bandpass', f: band * .42, q: .63, sweepTo: hz * 2.6,
+    sweepMs: decay * .35, rate: pitch, att: .003, dec: decay, g: .64 });
+  if (contact) p.hiss(out, { t0: t0 + contact, f: 1.32 * band * pitch, q: 1.9, att: .001,
+    dec: .03, g: key === 'lmg' ? .42 : .29 });
+  if (sampled) return;
+  p.tone(out, { t0: t0 + .002, f0: hz * 1.43, f1: hz * .53, att: .001, dec: decay * .7, g: .46 });
+  p.hiss(out, { t0: t0 + .006, f: hz * 2, q: .58, att: .006, dec: decay * 1.27, g: 1.27 });
+  p.hiss(out, { t0: t0 + .02, f: band * .32, q: .85, att: .012, dec: decay, g: .46 });
 }
 
 // echoIn is the engine-owned persistent echo input. addCleanup is the narrow
@@ -178,132 +131,31 @@ export function sendEcho(out, primitives, gain, echoIn, addCleanup, cleanupOwner
   addCleanup(cleanupOwner, () => send.disconnect());
 }
 
-export function shotSniper(
-  out,
-  primitives,
-  echoIn,
-  addCleanup,
-  cleanupOwner = out,
-  includeMechanics = true,
-) {
-  primitives.hiss(out, {
-    filter: 'highpass', f: 6000, dec: 0.03, g: 0.6,
-  });
-  primitives.tone(out, {
-    type: 'sawtooth', f0: 180, f1: 70, dec: 0.2, g: 0.3,
-  });
-  primitives.tone(out, {
-    type: 'sine', f0: 38, f1: 30, dec: 0.42, g: 0.55, att: 0.001,
-  });
-  sendEcho(out, primitives, 0.5, echoIn, addCleanup, cleanupOwner);
-  if (includeMechanics) {
-    // Remote reports mirror the one-second bolt animation's three contacts.
-    [0.12, 0.5, 0.92].forEach((offset, index) => {
-      cycleActionClick(out, primitives, 'sniper', index + 1, primitives.nowT(offset));
-    });
-  }
+/** LONGARC repeats every 200 ms. The bank settles before the next pulse. */
+export function shotLongarc(out, p, charge = 1) {
+  const held = Math.max(0, Math.min(1, Number.isFinite(charge) ? charge : 1));
+  const strength = .16 + .84 * held ** 2;
+  const t0 = p.nowT();
+  p.hiss(out, { t0, f: 3700, q: 1.3, sweepTo: 620, sweepMs: .054, dec: .122, g: .65 * strength });
+  p.tone(out, { t0, f0: 163, f1: 76, att: .001, dec: .147, g: .4 * strength });
+  p.hiss(out, { t0: t0 + .017, f: 415, q: .6, att: .005, dec: .192, g: .56 * strength });
+  p.tone(out, { t0: t0 + .025, f0: 710, f1: 455, att: .002, dec: .074, g: .071 * strength });
 }
 
-export function shotLmg(out, primitives) {
-  primitives.hiss(out, {
-    filter: 'bandpass', f: 1350, q: 0.75, sweepTo: 430,
-    sweepMs: 0.1, dec: 0.11, g: 0.58,
-  });
-  primitives.tone(out, {
-    type: 'square', f0: 98, f1: 43, dec: 0.11, g: 0.3,
-  });
-  primitives.tone(out, {
-    type: 'sine', f0: 43, f1: 31, dec: 0.18, g: 0.48, att: 0.001,
-  });
-  primitives.hiss(out, {
-    t0: primitives.nowT(0.055), filter: 'bandpass', f: 2350, q: 6,
-    dec: 0.018, g: 0.24,
-  });
-}
-
-export function shotRevolver(out, primitives) {
-  primitives.hiss(out, {
-    filter: 'highpass', f: 5200, q: 0.65, dec: 0.045, g: 0.68,
-  });
-  primitives.tone(out, {
-    type: 'sawtooth', f0: 270, f1: 92, dec: 0.15, g: 0.31,
-  });
-  primitives.tone(out, {
-    type: 'sine', f0: 58, f1: 41, dec: 0.21, g: 0.36, att: 0.001,
-  });
-  primitives.tone(out, {
-    t0: primitives.nowT(0.055), type: 'square', f0: 1850, f1: 880,
-    dec: 0.018, g: 0.13,
-  });
-}
-
-/**
- * LONGARC discharge. `charge` (0..1) is the released capacitor level: a tap is a short,
- * thin dart snap; a full charge is a hypersonic crack with a long ionized tail, and the
- * whine-up is skipped because the live charge loop already played it while held.
- */
-export function shotLongarc(out, primitives, charge = 1) {
-  const level = Math.max(0, Math.min(1, Number.isFinite(charge) ? charge : 1));
-  const t0 = primitives.nowT();
-  // A short, rounded pulse with a restrained ion tail, without the firearm crack.
-  primitives.tone(out, {
-    t0, type: 'sine', f0: 1500 + level * 500, f1: 420,
-    att: 0.004, dec: 0.12, g: 0.12 + level * 0.05,
-  });
-  primitives.tone(out, {
-    t0, type: 'sine', f0: 110, f1: 55,
-    att: 0.004, dec: 0.1, g: 0.08 + level * 0.04,
-  });
-  primitives.hiss(out, {
-    t0, filter: 'bandpass', f: 1800, sweepTo: 700,
-    sweepMs: 0.16, q: 0.7, dec: 0.16, g: 0.035,
-  });
-}
-
-/** RX-8 HAVOC launch: a deep tube thump, the igniter pop, and a roaring back-blast whoosh. */
-export function shotRocket(out, primitives) {
-  const t0 = primitives.nowT();
-  primitives.tone(out, {
-    t0, type: 'sine', f0: 92, f1: 34, dec: 0.5, g: 0.8, att: 0.002,
-  });
-  primitives.tone(out, {
-    t0: t0 + 0.01, type: 'square', f0: 260, f1: 70, dec: 0.16, g: 0.24,
-  });
-  primitives.hiss(out, {
-    t0, filter: 'lowpass', f: 900, sweepTo: 220, sweepMs: 0.45, q: 0.7, dec: 0.5, g: 0.7,
-  });
-  primitives.hiss(out, {
-    t0: t0 + 0.04, filter: 'bandpass', f: 1600, sweepTo: 420, sweepMs: 0.6, q: 1.1, dec: 0.7, g: 0.3,
-  });
-  primitives.hiss(out, {
-    t0: t0 + 0.006, filter: 'highpass', f: 3400, q: 0.6, dec: 0.06, g: 0.3,
-  });
-}
-
-/** SP-9 DANDELION launch: a deep pod thump under a lowpassed rush, then two mechanical clicks. */
-export function shotSeed(out, primitives, includeMechanics = true) {
-  const t0 = primitives.nowT();
-  primitives.tone(out, {
-    t0, type: 'sine', f0: 110, f1: 38, att: 0.001, dec: 0.3, g: 0.8,
-  });
-  primitives.tone(out, {
-    t0: t0 + 0.004, type: 'square', f0: 320, f1: 70, dec: 0.12, g: 0.22,
-  });
-  primitives.hiss(out, {
-    t0, filter: 'lowpass', f: 1000, sweepTo: 200, sweepMs: 0.28, q: 0.7, dec: 0.3, g: 0.45,
-  });
-  if (includeMechanics) {
-    primitives.tone(out, {
-      t0: t0 + 0.14, type: 'triangle', f0: 1460, f1: 610, dec: 0.065, g: 0.1,
-    });
-    primitives.tone(out, {
-      t0: t0 + 0.23, type: 'square', f0: 720, f1: 340, dec: 0.045, g: 0.055,
-    });
-  }
+/** The front dissipates first, leaving a slower, lower turbulent rush. */
+export function shotRocket(out, p, key = 'rocket') {
+  const t0 = p.nowT();
+  const weight = key === 'stinger' ? .72 : key === 'archer' ? 1.24 : 1;
+  p.hiss(out, { t0, filter: 'highpass', f: 2640, q: .6, dec: .043, g: .38 });
+  p.tone(out, { t0, f0: 106 / weight, f1: 42, dec: .33 * weight, g: .55, att: .002 });
+  p.hiss(out, { t0: t0 + .006, f: 760 / weight, sweepTo: 220, sweepMs: .3,
+    q: .65, att: .009, dec: .55 * weight, g: .83 });
+  p.hiss(out, { t0: t0 + .039, f: 1860 / weight, sweepTo: 875, sweepMs: .28,
+    q: .78, att: .038, dec: .56 * weight, g: .36 });
 }
 
 /** TB-4 release: capacitor snap, resonant orb pulse and a decaying electric trail. */
-export function shotThunderbolt(out, primitives, includeMechanics = true) {
+export function shotThunderbolt(out, primitives) {
   const t0 = primitives.nowT();
   primitives.hiss(out, {
     t0, filter: 'bandpass', f: 4700, sweepTo: 1400, sweepMs: 0.055,
@@ -330,12 +182,6 @@ export function shotThunderbolt(out, primitives, includeMechanics = true) {
       q: 3.2, dec: 0.018 + index * 0.005, g: 0.14 * 0.7 ** index,
     });
   });
-  if (includeMechanics) {
-    // Local indexing contacts come from the rig; remote listeners hear the same cadence.
-    [0.06, 0.17, 0.3].forEach((delay, index) => {
-      cycleActionClick(out, primitives, 'thunderbolt', index + 1, t0 + delay);
-    });
-  }
 }
 
 /** GV-4 RIPTIDE throw: a pneumatic spindle puff, a rising blade whoosh and a thin steel tick. */
@@ -427,16 +273,16 @@ export function renderGlaiveCue(cue, out, primitives, { head = false } = {}) {
       primitives.tone(out, { t0: t0 + 0.004, type: 'sine', f0: 6300, detune: 7, dec: 0.14, g: 0.05 });
     }
   } else if (cue === 'return') {
-    primitives.tone(out, { t0, type: 'sawtooth', f0: 900, f1: 260, att: 0.015, dec: 0.2, g: 0.07 });
+    primitives.tone(out, { t0, f0: 453, f1: 293, att: .009, dec: .16, g: .056 });
     primitives.hiss(out, {
       t0, filter: 'bandpass', f: 2400, sweepTo: 520, sweepMs: 0.22, q: 2.2, att: 0.02, dec: 0.24, g: 0.22,
     });
   } else if (cue === 'catch') {
-    primitives.tone(out, { t0, type: 'square', f0: 1300, f1: 620, dec: 0.025, g: 0.16 });
+    primitives.hiss(out, { t0: t0 + .013, f: 1190, q: .74, dec: .048, g: .29 });
     primitives.hiss(out, { t0, filter: 'bandpass', f: 2100, q: 4, dec: 0.03, g: 0.3 });
     primitives.tone(out, { t0: t0 + 0.004, type: 'sine', f0: 92, f1: 55, att: 0.001, dec: 0.06, g: 0.3 });
     [2870, 4380, 6130].forEach((hz, index) => primitives.tone(out, {
-      t0: t0 + 0.01, type: 'sine', f0: hz, detune: 4 * index, dec: 0.42 - index * 0.1, g: 0.07 - index * 0.015,
+      t0: t0 + .01, f0: hz, detune: 4 * index, dec: .31 - index * .07, g: .039 - index * .01,
     }));
   } else if (cue === 'embed') {
     primitives.tone(out, { t0, type: 'sine', f0: 120, f1: 48, att: 0.001, dec: 0.12, g: 0.46 });
@@ -452,7 +298,7 @@ export function renderGlaiveCue(cue, out, primitives, { head = false } = {}) {
       t0, filter: 'bandpass', f: 1800, sweepTo: 5200, sweepMs: 0.12, q: 2.4, att: 0.01, dec: 0.13, g: 0.24,
     });
     primitives.tone(out, { t0: t0 + 0.11, type: 'sine', f0: 3400, f1: 3280, dec: 0.2, g: 0.08 });
-    primitives.tone(out, { t0: t0 + 0.11, type: 'square', f0: 1500, f1: 800, dec: 0.018, g: 0.1 });
+    primitives.hiss(out, { t0: t0 + .11, f: 1040, q: 1.15, dec: .032, g: .25 });
   } else if (cue === 'fizzle') {
     primitives.tone(out, { t0, type: 'sine', f0: 2870, f1: 1100, dec: 0.3, g: 0.06 });
     primitives.hiss(out, { t0, filter: 'bandpass', f: 1400, sweepTo: 400, sweepMs: 0.3, q: 1.4, dec: 0.3, g: 0.12 });
@@ -466,46 +312,28 @@ export function arcZap(out, primitives) {
   primitives.hiss(out, {
     t0, filter: 'bandpass', f: 5200, sweepTo: 1800, sweepMs: 0.1, q: 2.4, dec: 0.12, g: 0.4,
   });
-  primitives.tone(out, {
-    t0, type: 'square', f0: 2400, f1: 480, dec: 0.09, g: 0.12,
+  for (const delay of [.006, .021, .049]) primitives.hiss(out, {
+    t0: t0 + delay * primitives.rnd(.85, 1.16), f: primitives.rnd(2200, 5450),
+    q: 1.33, dec: .022, g: .29,
   });
-  primitives.tone(out, {
-    t0: t0 + 0.015, type: 'sawtooth', f0: 180, f1: 60, dec: 0.1, g: 0.2, att: 0.001,
-  });
+  primitives.tone(out, { t0: t0 + .011, f0: 185, f1: 80, dec: .124, g: .21, att: .001 });
 }
 
-/**
- * VOLTLANCE discharge. `charge` (0..1) is the released capacitor level, floor-lifted so a
- * tap still lands at the lance's minimum intensity: a needle-sharp high crack on release,
- * a fast descending bandpass "lance snap" tail, and much less boom than LONGARC's bank
- * dump. The whine-up is skipped because the live charge loop already played it while held.
- */
-export function shotLance(out, primitives, charge = 1) {
+/** VOLTLANCE shears sharply. LONGBOW has a heavier, delayed ceramic ring. */
+export function shotLance(out, p, charge = 1, heavy = false) {
   const held = Math.max(0, Math.min(1, Number.isFinite(charge) ? charge : 1));
-  const level = 0.45 + 0.55 * held;
-  const t0 = primitives.nowT();
-  const crackAt = primitives.nowT(Math.max(0, 0.015 + 0.02 * (held - 1)));
-  // Rail ionization tick: a thin, fast square needle, brighter and tighter than LONGARC's saw snap.
-  primitives.tone(out, {
-    t0, type: 'square', f0: 1600 + level * 1800, f1: 3400 + level * 2600, dec: 0.028, g: 0.05 + level * 0.05,
-  });
-  // Needle crack: an ultra-bright transient with almost no body behind it.
-  primitives.hiss(out, {
-    t0: crackAt, filter: 'highpass', f: 7400 + level * 2200, q: 0.5,
-    dec: 0.02 + level * 0.015, g: 0.34 + level * 0.3,
-  });
-  primitives.tone(out, {
-    t0: crackAt, type: 'square', f0: 980, f1: 210, dec: 0.05 + level * 0.04, g: 0.12 + level * 0.1,
-  });
-  // Less boom than LONGARC: a light, quick sub tap under the crack.
-  primitives.tone(out, {
-    t0: crackAt, type: 'sine', f0: 78, f1: 40, dec: 0.06 + level * 0.08, g: 0.05 + level * 0.09, att: 0.001,
-  });
-  // Lance snap: a fast descending bandpass tail, shorter and harder-edged than the ionized sweep.
-  primitives.hiss(out, {
-    t0: crackAt, filter: 'bandpass', f: 5600, sweepTo: 700,
-    sweepMs: 0.1 + level * 0.18, q: 1.8, dec: 0.09 + level * 0.18, g: 0.05 + level * 0.13,
-  });
+  const level = .45 + .55 * held;
+  const t0 = p.nowT(), edge = heavy ? 3120 : 5100;
+  p.hiss(out, { t0, filter: 'highpass', f: edge, q: .62, dec: .032, g: .54 * level });
+  p.hiss(out, { t0, filter: 'bandpass', f: edge, sweepTo: 870, sweepMs: .094,
+    q: 1.4, dec: .23, g: .66 * level });
+  p.tone(out, { t0, f0: heavy ? 98 : 148, f1: 58, att: .002, dec: heavy ? .38 : .16, g: .49 * level });
+  p.hiss(out, { t0: t0 + .009, f: heavy ? 470 : 810, q: .68, att: .01, dec: .33, g: .63 * level });
+  p.tone(out, { t0: t0 + .018, f0: heavy ? 812 : 1267, f1: heavy ? 784 : 1110,
+    dec: heavy ? .27 : .13, g: .102 * level });
+  for (const delay of [.009, .032, heavy ? .11 : .067]) {
+    p.hiss(out, { t0: t0 + delay, f: p.rnd(2700, 6200), dec: .017, g: .19 * level });
+  }
 }
 
 /**
@@ -526,25 +354,23 @@ export function renderFireReport(
   echoIn,
   addCleanup,
   cleanupOwner = out,
-  { includeMechanics = true, charge = 1, rounds = 2, sampled = false } = {},
+  { includeMechanics = true, charge = 1, rounds = 2, sampled = false, block = 0 } = {},
 ) {
   if (key === 'flamethrower') {
     primitives.hiss(out, { filter: 'lowpass', f: 1800, sweepTo: 450, sweepMs: 0.3, dec: 0.32, att: 0.025, g: 0.6 });
     primitives.tone(out, { type: 'sine', f0: 75, f1: 40, dec: 0.25, att: 0.02, g: 0.2 });
-  } else if (key === 'shotgun') shotShotgun(out, primitives, includeMechanics);
-  else if (key === 'sniper') {
-    shotSniper(out, primitives, echoIn, addCleanup, cleanupOwner, includeMechanics);
-  } else if (key === 'lmg') shotLmg(out, primitives);
-  else if (key === 'revolver') shotRevolver(out, primitives);
+  } else if (key === 'sniper' || key === 'kraber') {
+    ballisticReport(key, out, primitives, sampled);
+    sendEcho(out, primitives, .29, echoIn, addCleanup, cleanupOwner);
+  }
   else if (key === 'longarc') shotLongarc(out, primitives, charge);
-  else if (key === 'lance') shotLance(out, primitives, charge);
+  else if (key === 'lance' || key === 'chargerifle') shotLance(out, primitives, charge, key === 'chargerifle');
   else if (key === 'knife') shotKnife(out, primitives);
-  else if (key === 'rocket') shotRocket(out, primitives);
-  else if (key === 'seed') shotSeed(out, primitives, includeMechanics);
-  else if (key === 'thunderbolt') shotThunderbolt(out, primitives, includeMechanics);
+  else if (key === 'rocket' || key === 'stinger' || key === 'archer') shotRocket(out, primitives, key);
+  else if (key === 'quarry') releaseQuarry(out, primitives, block, sampled);
+  else if (key === 'thunderbolt') shotThunderbolt(out, primitives);
   else if (key === 'glaive') shotGlaive(out, primitives);
   else if (key === 'bubble') shotBubble(out, primitives, charge);
-  else if (key === 'selvedge') pullFilament(out, primitives, sampled);
   else if (key === 'doppler') shotDoppler(out, primitives, rounds, includeMechanics);
-  else shotRifleSmg(out, primitives, FIRE_PARAMS[key] || FIRE_PARAMS.rifle);
+  else ballisticReport(key, out, primitives, sampled);
 }

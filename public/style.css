@@ -1,4 +1,5 @@
 @import url('./styles/bastion.css');
+@import url('./styles/weapon-wheel.css');
 /* ============================================================
    VOXEL BLITZ — tactical industrial HUD
    System-condensed type only. No webfonts. No external assets.
@@ -44,9 +45,8 @@
   --w-knife:    #b9c6cf;
   --w-glaive:   #ff3fd0;
   --w-bubble:   #9fe9ff;
-  --w-mgl:      #b78cff;
+  --w-quarry:   #58ead9;
   --w-doppler:  #39cfc0;
-  --w-selvedge: #ffab70;
   --w-stinger:  #9cff6b;
   --w-chargerifle: #ff5a3c;
   --w-archer:   #4ee6ff;
@@ -3063,13 +3063,14 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
 .vb-weapon-art[data-weapon-id='flamethrower'] { --vb-weapon-art-scale: 1; }
 .vb-weapon-art[data-weapon-id='glaive'] { --vb-weapon-art-scale: 0.8; }
 .vb-weapon-art[data-weapon-id='bubble'] { --vb-weapon-art-scale: 0.98; }
-.vb-weapon-art[data-weapon-id='mgl'] { --vb-weapon-art-scale: 0.8; }
+.vb-weapon-art[data-weapon-id='quarry'] { --vb-weapon-art-scale: 0.94; }
 
 /* Gain for these renders on the dark menu tiles (shop, wheel, armory), which all
    read var(--vb-art-light, 1.2). The renders are already lit for the dark HUD
    (tools/render-hud-icon.mjs); pale bodies clip to white first and take less.
    [data-weapon] is the armory's weapon rail button. */
-:is([data-weapon-id='bubble'], [data-weapon-id='medcrate'], [data-weapon='bubble']) { --vb-art-light: 1; }
+:is([data-weapon-id='bubble'], [data-weapon-id='medcrate'], [data-weapon-id='quarry'],
+  [data-weapon='bubble'], [data-weapon='quarry']) { --vb-art-light: 1; }
 :is([data-weapon-id='glaive'], [data-weapon-id='knife'], [data-weapon-id='thunderbolt'],
   [data-weapon='glaive'], [data-weapon='knife']) { --vb-art-light: 1.05; }
 
@@ -3235,9 +3236,8 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
 .vb-w-knife    { --gun-tint: var(--w-knife); }
 .vb-w-glaive   { --gun-tint: var(--w-glaive); }
 .vb-w-bubble   { --gun-tint: var(--w-bubble); }
-.vb-w-mgl      { --gun-tint: var(--w-mgl); }
+.vb-w-quarry   { --gun-tint: var(--w-quarry); }
 .vb-w-doppler  { --gun-tint: var(--w-doppler); }
-.vb-w-selvedge { --gun-tint: var(--w-selvedge); }
 .vb-w-stinger  { --gun-tint: var(--w-stinger); }
 .vb-w-chargerifle { --gun-tint: var(--w-chargerifle); }
 .vb-w-archer   { --gun-tint: var(--w-archer); }
@@ -3258,9 +3258,8 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
 #ammo.vb-w-knife #weaponname, #weaponname.vb-w-knife       { color: var(--w-knife); }
 #ammo.vb-w-glaive #weaponname, #weaponname.vb-w-glaive     { color: var(--w-glaive); }
 #ammo.vb-w-bubble #weaponname, #weaponname.vb-w-bubble     { color: var(--w-bubble); }
-#ammo.vb-w-mgl #weaponname, #weaponname.vb-w-mgl             { color: var(--w-mgl); }
+#ammo.vb-w-quarry #weaponname, #weaponname.vb-w-quarry       { color: var(--w-quarry); }
 #ammo.vb-w-doppler #weaponname, #weaponname.vb-w-doppler     { color: var(--w-doppler); }
-#ammo.vb-w-selvedge #weaponname, #weaponname.vb-w-selvedge   { color: var(--w-selvedge); }
 #ammo.vb-w-stinger #weaponname, #weaponname.vb-w-stinger     { color: var(--w-stinger); }
 #ammo.vb-w-chargerifle #weaponname, #weaponname.vb-w-chargerifle { color: var(--w-chargerifle); }
 #ammo.vb-w-archer #weaponname, #weaponname.vb-w-archer       { color: var(--w-archer); }
@@ -5053,434 +5052,6 @@ body:has(.cq-deploy:not([hidden])) :is(#deathnote, #deathrecap) { visibility: hi
   }
 }
 
-/* ---------- weapon wheel ----------
-   One donut of up to eight big segments around a readout hub, shared by every
-   mode: kit weapons (Conquest, Titanfall), the carried inventory, or the full
-   roster folded into categories with a tray of cards beside the ring. A segment
-   is exactly the selection sector of wheelSlotFromVector.
-   Reference: docs/design/wave-2026-12-05/hud-5-wheel/a-category-ring-reference.jpg */
-
-#weapon-wheel {
-  position: fixed;
-  inset: 0;
-  /* Above the combat HUD (40) and scope (60), below buy menu / settings (100). */
-  z-index: calc(var(--z-menu) - 1);
-  display: none;
-  align-items: center;
-  justify-content: center;
-  pointer-events: auto;
-  touch-action: none;
-  /* Notches: the ring centres in, and the tray stays inside, the safe area. */
-  box-sizing: border-box;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  background: radial-gradient(
-    min(96vmin, 820px) min(96vmin, 820px) at 50% 50%,
-    rgba(10, 13, 18, 0.48),
-    rgba(5, 7, 10, 0.86) 80%
-  );
-  -webkit-backdrop-filter: blur(6px) saturate(115%);
-  backdrop-filter: blur(6px) saturate(115%);
-  /* Shared by the ring and the tray cards. --vb-vh is one percent of the height
-     the browser bars leave visible; the ring also stays clear of the notch. */
-  --vb-vh: 1vh;
-  --vb-wheel-r-max: calc(var(--vb-vh) * 50 - (env(safe-area-inset-top) + env(safe-area-inset-bottom)) / 2);
-  --vb-wheel-r: min(calc(var(--vb-vh) * 36), 320px, 48vw);
-}
-@supports (height: 1dvh) {
-  #weapon-wheel { --vb-vh: 1dvh; }
-}
-
-#weapon-wheel.is-open {
-  display: flex;
-}
-
-#weapon-wheel.hidden {
-  display: none !important;
-}
-
-.vb-wheel-ring {
-  --vb-hub-share: 0.46;   /* hub radius / ring radius */
-  --vb-seg-radius: 0.73;  /* segment content centre / ring radius */
-  --vb-seg-width: 0.56;   /* segment content width / ring radius */
-  position: relative;
-  flex: 0 0 auto;
-  width: calc(var(--vb-wheel-r) * 2);
-  height: calc(var(--vb-wheel-r) * 2);
-  border-radius: 50%;
-  background: rgba(11, 14, 18, 0.84);
-  border: 1px solid rgba(159, 176, 191, 0.34);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
-  touch-action: none;
-}
-
-#weapon-wheel.is-many .vb-wheel-ring { --vb-seg-width: 0.46; }
-#weapon-wheel.is-few .vb-wheel-ring { --vb-seg-width: 0.64; --vb-seg-radius: 0.71; }
-
-/* Crossing this guide equips the highlighted weapon without releasing Q. */
-.vb-wheel-ring::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: var(--vb-wheel-commit-diameter);
-  height: var(--vb-wheel-commit-diameter);
-  transform: translate(-50%, -50%);
-  box-sizing: border-box;
-  border: 1px dashed rgba(255, 190, 80, 0.2);
-  border-radius: 50%;
-  pointer-events: none;
-}
-/* The tray lives where the guide would be, and a thumb needs no guide. */
-#weapon-wheel.is-grouped .vb-wheel-ring::after,
-.vb-touch-mode #weapon-wheel .vb-wheel-ring::after { display: none; }
-
-/* Segment separators across the donut, on the sector boundaries. */
-.vb-wheel-tick {
-  position: absolute;
-  left: calc(50% - 1px);
-  top: 0;
-  width: 2px;
-  height: calc(var(--vb-wheel-r) * (1 - var(--vb-hub-share)));
-  transform-origin: 50% var(--vb-wheel-r);
-  transform: rotate(calc(var(--vb-wheel-angle) + 90deg + var(--vb-wheel-sector) / 2));
-  background: rgba(159, 176, 191, 0.28);
-  pointer-events: none;
-}
-
-/* Hovered segment: translucent amber fill plus a glowing outer edge. A lone
-   segment is the whole ring, so it keeps only the edge. */
-.vb-wheel-wedge { display: none; }
-.vb-wheel-wedge.is-on {
-  display: block;
-  position: absolute;
-  inset: -1px;
-  border-radius: 50%;
-  pointer-events: none;
-}
-.vb-wheel-wedge.is-on::before,
-.vb-wheel-wedge.is-on::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: conic-gradient(
-    from calc(var(--vb-wheel-hl) - var(--vb-wheel-sector) / 2),
-    var(--vb-wedge-color) 0 var(--vb-wheel-sector),
-    transparent var(--vb-wheel-sector)
-  );
-}
-.vb-wheel-wedge.is-on::before {
-  --vb-wedge-color: rgba(255, 184, 77, 0.2);
-  -webkit-mask: radial-gradient(circle closest-side, transparent 46%, #000 46.5%);
-  mask: radial-gradient(circle closest-side, transparent 46%, #000 46.5%);
-}
-#weapon-wheel.is-single .vb-wheel-wedge.is-on::before { display: none; }
-.vb-wheel-wedge.is-on::after {
-  --vb-wedge-color: var(--amber-hi);
-  -webkit-mask: radial-gradient(circle closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
-  mask: radial-gradient(circle closest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
-  filter: drop-shadow(0 0 6px rgba(255, 184, 77, 0.7));
-}
-
-.vb-wheel-slot {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: calc(var(--vb-wheel-r) * var(--vb-seg-width));
-  height: calc(var(--vb-wheel-r) * 0.5);
-  margin: calc(var(--vb-wheel-r) * -0.25) 0 0 calc(var(--vb-wheel-r) * var(--vb-seg-width) / -2);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  text-align: center;
-  color: var(--txt);
-  pointer-events: none;
-  /* --vb-wheel-angle is atan2-space (slot 0 = -90deg up); +90deg maps it to
-     the CSS rotation where slot 0 sits at the top, clockwise. */
-  transform:
-    rotate(calc(var(--vb-wheel-angle) + 90deg))
-    translateY(calc(var(--vb-wheel-r) * var(--vb-seg-radius) * -1))
-    rotate(calc(var(--vb-wheel-angle) * -1 - 90deg));
-}
-.vb-wheel-slot.is-hl { color: var(--amber-hi); }
-
-.vb-wheel-role {
-  font-size: clamp(8px, calc(var(--vb-wheel-r) * 0.034), 11px);
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: 0.2em;
-  white-space: nowrap;
-  color: var(--sub);
-}
-.vb-wheel-slot.is-hl .vb-wheel-role { color: var(--amber-hi); }
-.vb-wheel-role:empty { display: none; }
-/* PRECISION has to fit a narrow segment too. */
-#weapon-wheel.is-many .vb-wheel-role { letter-spacing: 0.14em; }
-
-/* One dot per weapon of a category: filled = offered, ringed = equipped. */
-.vb-wheel-pips { display: flex; gap: 5px; }
-.vb-wheel-pips:empty { display: none; }
-.vb-wheel-pips i { width: 5px; height: 5px; border-radius: 50%; background: rgba(147, 160, 173, 0.45); }
-.vb-wheel-pips i.is-current { box-shadow: 0 0 0 1px var(--txt); }
-.vb-wheel-pips i.is-chosen { background: var(--amber-hi); }
-
-.vb-wheel-icon-frame {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: calc(var(--vb-wheel-r) * 0.175);
-  /* A soft light behind the gun renders so their dark parts stay readable. */
-  background: radial-gradient(closest-side, rgba(150, 176, 210, 0.26), rgba(150, 176, 210, 0.08) 65%, transparent);
-}
-.vb-wheel-icon { width: 100%; height: 100%; object-fit: contain; }
-#weapon-wheel .vb-weapon-art {
-  filter: brightness(var(--vb-art-light, 1.2)) saturate(1.1) drop-shadow(0 0 1px rgba(214, 230, 248, 0.4)) drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85));
-}
-.vb-wheel-hub-icon:not([data-weapon-id]) { visibility: hidden; }
-
-.vb-wheel-name {
-  font-size: clamp(8px, calc(var(--vb-wheel-r) * 0.042), 13px);
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: 0.08em;
-  white-space: nowrap;
-}
-.vb-wheel-slot.is-current .vb-wheel-name,
-.vb-wheel-card.is-current .vb-wheel-name { color: var(--amber); }
-
-/* Loaded rounds large, reserve small. */
-.vb-wheel-ammo,
-.vb-wheel-hub-ammo {
-  font-family: var(--font-mono);
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.vb-wheel-ammo b { font-size: clamp(14px, calc(var(--vb-wheel-r) * 0.08), 25px); color: #fff; }
-.vb-wheel-ammo i { font-size: clamp(10px, calc(var(--vb-wheel-r) * 0.045), 14px); font-style: normal; color: var(--sub); }
-.vb-wheel-ammo.is-word b,
-.vb-wheel-hub-ammo.is-word b { font-size: clamp(11px, calc(var(--vb-wheel-r) * 0.055), 17px); letter-spacing: 0.12em; }
-#weapon-wheel .is-hl .vb-wheel-ammo b { color: var(--amber-hi); }
-#weapon-wheel .is-dry .vb-wheel-ammo b,
-#weapon-wheel .vb-wheel-hub.is-empty .vb-wheel-hub-ammo b { color: var(--danger); }
-#weapon-wheel .is-empty .vb-weapon-art { filter: grayscale(1) brightness(1.1) opacity(0.6); }
-.vb-wheel-slot.is-locked,
-.vb-wheel-card.is-locked { opacity: 0.45; }
-
-.vb-wheel-foot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-}
-
-.vb-wheel-key {
-  min-width: 11px;
-  padding: 0 4px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 14px;
-  color: var(--sub);
-  border: 1px solid rgba(159, 176, 191, 0.4);
-  border-radius: 2px;
-}
-.vb-wheel-key:empty { display: none; }
-.vb-wheel-slot.is-hl .vb-wheel-key,
-.vb-wheel-card.is-hl .vb-wheel-key { color: var(--amber-hi); border-color: var(--amber-hi); }
-
-.vb-wheel-tag {
-  display: none;
-  padding: 0 5px;
-  font-family: var(--font-mono);
-  font-size: 8px;
-  font-weight: 700;
-  line-height: 12px;
-  letter-spacing: 0.08em;
-  color: #0b0e12;
-  background: var(--amber);
-  border-radius: 1px;
-}
-.is-current .vb-wheel-tag { display: block; }
-
-.vb-wheel-hub {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: calc(var(--vb-hub-share) * 100%);
-  height: calc(var(--vb-hub-share) * 100%);
-  box-sizing: border-box;
-  transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: calc(var(--vb-wheel-r) * 0.012);
-  padding: 6px;
-  text-align: center;
-  border-radius: 50%;
-  background: rgba(11, 14, 18, 0.95);
-  border: 1px solid var(--line);
-  box-shadow:
-    inset 0 1px 0 rgba(232, 236, 241, 0.05),
-    0 6px 24px rgba(0, 0, 0, 0.5);
-  pointer-events: none;
-}
-.vb-wheel-hub-icon { flex: 0 0 auto; width: 72%; height: calc(var(--vb-wheel-r) * 0.19); object-fit: contain; }
-.vb-wheel-hub-name {
-  max-width: 94%;
-  font-size: clamp(10px, calc(var(--vb-wheel-r) * 0.056), 18px);
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: 0.1em;
-  color: var(--amber-hi);
-}
-.vb-wheel-hub-ammo b { font-size: clamp(20px, calc(var(--vb-wheel-r) * 0.12), 38px); color: #fff; }
-.vb-wheel-hub-ammo i { font-size: clamp(11px, calc(var(--vb-wheel-r) * 0.058), 18px); font-style: normal; color: var(--sub); }
-.vb-wheel-hub-cls {
-  max-width: 84%;
-  font-size: clamp(8px, calc(var(--vb-wheel-r) * 0.032), 10px);
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: 0.12em;
-  color: var(--sub);
-}
-.vb-wheel-hub-cls:empty { display: none; }
-.vb-wheel-hub-hint {
-  max-width: 80%;
-  margin-top: 2px;
-  padding-top: 4px;
-  font-family: var(--font-mono);
-  font-size: clamp(7px, calc(var(--vb-wheel-r) * 0.029), 9px);
-  line-height: 1.45;
-  letter-spacing: 0.08em;
-  white-space: pre-line;
-  color: var(--sub);
-  border-top: 1px solid var(--line);
-}
-.vb-wheel-hub.is-idle .vb-wheel-hub-icon,
-.vb-wheel-hub.is-idle .vb-wheel-hub-ammo { display: none; }
-.vb-wheel-hub.is-idle .vb-wheel-hub-name { max-width: 70%; }
-
-.vb-wheel-cursor { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border: 1px solid white; border-radius: 50%; background: var(--amber); pointer-events: none; z-index: 5; }
-
-/* The other weapons of the pointed category: a column beside the ring, or a row
-   above or below it (placed by WeaponWheelController._placeTray). */
-.vb-wheel-tray {
-  position: absolute;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: max-content;
-  pointer-events: none;
-}
-.vb-wheel-tray.is-row { flex-direction: row; flex-wrap: wrap; justify-content: center; }
-.vb-wheel-tray.hidden { display: none; }
-.vb-wheel-card {
-  position: relative;
-  box-sizing: border-box;
-  display: grid;
-  grid-template-columns: 96px 1fr;
-  grid-template-areas: 'icon name' 'icon ammo';
-  align-content: center;
-  gap: 4px 8px;
-  /* --vb-card-w is the room the placement found; the figure here is the full size. */
-  width: min(244px, var(--vb-card-w, 244px));
-  height: 70px;
-  padding: 4px 10px 4px 6px;
-  color: var(--txt);
-  text-align: left;
-  background: rgba(11, 14, 18, 0.92);
-  border: 1px solid rgba(159, 176, 191, 0.34);
-  border-radius: 4px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
-}
-.vb-wheel-card.is-hl {
-  color: var(--amber-hi);
-  background: rgba(52, 38, 18, 0.95);
-  border-color: var(--amber-hi);
-  box-shadow: 0 0 0 1px var(--amber-hi), 0 0 14px rgba(255, 184, 77, 0.35);
-}
-.vb-wheel-card .vb-wheel-icon-frame { grid-area: icon; width: 96px; height: 46px; }
-.vb-wheel-card .vb-wheel-name { grid-area: name; font-size: 12px; align-self: end; }
-.vb-wheel-card .vb-wheel-ammo { grid-area: ammo; align-self: start; }
-.vb-wheel-card .vb-wheel-ammo b { font-size: 20px; }
-.vb-wheel-card .vb-wheel-ammo i { font-size: 12px; }
-/* Badges sit on the card's top edge, clear of art and figures. */
-.vb-wheel-card .vb-wheel-foot { position: absolute; right: 6px; top: -7px; }
-.vb-wheel-card .vb-wheel-key { line-height: 12px; background: #0b0e12; }
-.vb-wheel-tray.is-row .vb-wheel-card,
-.vb-wheel-tray.is-narrow .vb-wheel-card {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: 'icon' 'name' 'ammo';
-  justify-items: center;
-  gap: 3px;
-  height: 84px;
-  padding: 4px;
-  text-align: center;
-}
-.vb-wheel-tray.is-row .vb-wheel-card { width: min(150px, var(--vb-card-w, 150px)); }
-.vb-wheel-tray.is-row .vb-wheel-card .vb-wheel-icon-frame { width: 100%; height: 36px; }
-/* A slim margin beside the ring: art above name above figures. */
-.vb-wheel-tray.is-narrow .vb-wheel-card { gap: 1px; width: min(150px, var(--vb-card-w, 150px)); height: 62px; }
-.vb-wheel-tray.is-narrow .vb-wheel-card .vb-wheel-icon-frame { width: 100%; height: 24px; }
-.vb-wheel-tray.is-narrow .vb-wheel-card .vb-wheel-name { font-size: 10px; letter-spacing: 0.04em; }
-.vb-wheel-tray.is-narrow .vb-wheel-card .vb-wheel-ammo b { font-size: 16px; }
-
-/* Short desktop windows: a smaller ring keeps the row above and below it. */
-@media (min-height: 501px) and (max-height: 660px) {
-  #weapon-wheel { --vb-wheel-r: min(calc(var(--vb-vh) * 34), 48vw); }
-  .vb-wheel-tray.is-row .vb-wheel-card { height: 74px; gap: 1px; }
-  .vb-wheel-tray.is-row .vb-wheel-card .vb-wheel-icon-frame { height: 30px; }
-}
-
-/* Phones in landscape: the ring takes the height, the tray the side margin. */
-@media (max-height: 500px) {
-  #weapon-wheel { --vb-wheel-r: min(calc(var(--vb-vh) * 48), 48vw, var(--vb-wheel-r-max)); }
-  .vb-wheel-slot { gap: 1px; }
-  .vb-wheel-pips i { width: 4px; height: 4px; }
-  .vb-wheel-key { font-size: 8px; line-height: 10px; }
-  .vb-wheel-tag { font-size: 7px; line-height: 9px; }
-  .vb-wheel-card { grid-template-columns: 76px 1fr; width: min(188px, var(--vb-card-w, 188px)); height: 58px; gap: 3px 6px; }
-  .vb-wheel-card .vb-wheel-icon-frame { width: 76px; height: 38px; }
-  .vb-wheel-card .vb-wheel-name { font-size: 10px; }
-  .vb-wheel-card .vb-wheel-ammo b { font-size: 17px; }
-  .vb-wheel-tray.is-row .vb-wheel-card { width: min(120px, var(--vb-card-w, 120px)); height: 74px; }
-}
-
-/* Phones in portrait: a row of up to four cards above or below the ring. */
-@media (max-width: 600px) and (min-height: 501px) {
-  /* Tighter stack so the top segment stays inside the ring and its highlight arc. */
-  .vb-wheel-slot { gap: 1px; }
-  .vb-wheel-slot .vb-wheel-icon-frame { height: calc(var(--vb-wheel-r) * 0.16); }
-  .vb-wheel-pips i { width: 4px; height: 4px; }
-  .vb-wheel-tray.is-row { gap: 5px; }
-  .vb-wheel-tray.is-row .vb-wheel-card { width: min(91px, var(--vb-card-w, 91px)); height: 84px; }
-  .vb-wheel-tray.is-row .vb-wheel-card .vb-wheel-icon-frame { height: 34px; }
-  .vb-wheel-tray.is-row .vb-wheel-card .vb-wheel-name { max-width: 100%; overflow: hidden; font-size: 8px; letter-spacing: 0.02em; }
-  .vb-wheel-tray.is-row .vb-wheel-card .vb-wheel-ammo b { font-size: 16px; }
-  .vb-wheel-tray.is-row .vb-wheel-card .vb-wheel-ammo i { font-size: 10px; }
-}
-
-/* The smallest phones: tighter captions keep them inside their segment. */
-@media (max-width: 340px), (max-height: 340px) {
-  #weapon-wheel .vb-wheel-role { letter-spacing: 0.06em; }
-  #weapon-wheel .vb-wheel-slot .vb-wheel-tag { padding: 0 2px; letter-spacing: 0.02em; }
-}
-
-/* A line that still needs more height than there is: shorter cards. */
-#weapon-wheel .vb-wheel-tray.is-row.is-narrow .vb-wheel-card { gap: 1px; height: 58px; padding: 2px 4px; }
-#weapon-wheel .vb-wheel-tray.is-row.is-narrow .vb-wheel-card .vb-wheel-icon-frame { height: 20px; }
-
-/* Touch has no slot keys or mouse cursor: tap or drag to a weapon and lift. */
-.vb-touch-mode #weapon-wheel :is(.vb-wheel-key, .vb-wheel-cursor) { display: none; }
-
 /* Charged rail collision width, projected at the surface under the crosshair. */
 .vb-beam-reticle {
   position: absolute;
@@ -5517,10 +5088,47 @@ body:has(.cq-deploy:not([hidden])) :is(#deathnote, #deathrecap) { visibility: hi
 #charge-meter.is-overheated .vb-charge-track { border-color: #ff6960; }
 #charge-meter.is-critical .vb-charge-label { color: #ff8170; }
 #charge-meter.is-critical .vb-charge-track { border-color: #ff8170; }
-#charge-meter.is-stitch .vb-charge-label { color: var(--w-selvedge); font-size: 9px; line-height: 1.3; text-shadow: none; }
-#charge-meter.is-stitch .vb-charge-track { border-color: #9b654a; box-shadow: none; }
-#charge-meter.is-stitch:not(.is-charging) .vb-charge-track { visibility: hidden; }
-#charge-meter.is-stitch .vb-charge-track i { background: var(--w-selvedge); box-shadow: none; }
+#charge-meter.is-quarry { --quarry-tone: var(--w-quarry); }
+#charge-meter.is-quarry.is-critical { --quarry-tone: #ff9957; }
+#charge-meter.is-quarry .vb-charge-label {
+  color: var(--quarry-tone); font-size: 11px; line-height: 1.3; letter-spacing: 0.06em;
+  white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 5px #000;
+}
+.vb-touch-mode #charge-meter.is-quarry .vb-charge-label { font-size: 9px; }
+#charge-meter.is-quarry .vb-charge-track { border-color: #448e88; box-shadow: none; }
+#charge-meter.is-quarry:not(.is-charging) .vb-charge-track { visibility: hidden; }
+#charge-meter.is-quarry .vb-charge-track i { background: var(--quarry-tone); box-shadow: none; }
+/* Leave the sight line below the reticle clear for the core and its range
+   marks. Keep the release countdown visible over a fitted 2x sight's mask. */
+#hud:has(> #ammo.vb-w-quarry) .vb-breath-meter { top: calc(50% - 60px); }
+#hud:has(> .sniper-scope.active) #charge-meter.is-quarry.is-charging { z-index: calc(var(--z-scope) + 1); }
+/* QUARRY range marks sit below the aim point while a block is in the jaws. */
+#quarry-ladder { position: absolute; inset: 0; pointer-events: none; }
+.vb-quarry-mark {
+  position: absolute; left: 0; top: -2px; width: 5px; height: 5px;
+  border: 1px solid var(--w-quarry); box-shadow: 0 0 3px #000b, inset 0 0 2px #0005;
+}
+.vb-quarry-mark span {
+  position: absolute; left: 9px; top: 50%; transform: translateY(-50%);
+  font: 700 9px/1 var(--font-mono); color: #d3fff9; text-shadow: 0 1px 2px #000, 0 0 4px #000;
+}
+body:has(.vb-conquest-hud:not([hidden]) .cq-ring:not([hidden])) #quarry-ladder { display: none; }
+/* On narrower desktops the default pouch sits over the QUARRY's physical dial.
+   Dock it above the charge gauge. Conquest and touch have their own card stacks. */
+@media (max-width: 1440px), (max-aspect-ratio: 3/2) {
+  html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) #ammo.vb-w-quarry + #grenade-count {
+    right: 22px; bottom: 126px;
+  }
+}
+@media (max-width: 960px) {
+  html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) #ammo.vb-w-quarry {
+    right: 12px; min-width: 0; padding-left: 110px;
+  }
+  html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) #ammo.vb-w-quarry + #grenade-count {
+    right: 12px; min-width: 0; width: 190px; column-gap: 3px;
+  }
+  html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) #ammo.vb-w-quarry + #grenade-count .vb-grenade-dots { gap: 3px; }
+}
 #charge-meter.is-fuel { width: 210px; }
 #charge-meter.is-fuel .vb-charge-label { color: #ffc18f; font-size: 9px; text-shadow: none; }
 #charge-meter.is-fuel .vb-charge-track { height: 7px; border-color: #a9693e; box-shadow: none; }

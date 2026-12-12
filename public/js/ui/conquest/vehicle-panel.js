@@ -4,11 +4,29 @@
  * per-weapon ammo / heat / reload, countermeasure readiness pip.
  */
 import { el } from '../hud-support.js';
-import { bindingLabel } from '../../keybindings.js';
+import { bindingLabel, hintDevice } from '../../keybindings.js';
 import { svgIcon } from './icons.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const ZONE_FLASH_MS = 520;
+const BEARINGS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const GEAR_NAMES = { D: 'Forward', R: 'Reverse', N: 'Neutral' };
+
+// Only the driver's strip needs driving controls. The label follows the
+// current input device, even when it changes without a new vehicle snapshot.
+function drivingHint(drive) {
+  if (drive.braking) return 'BRAKING';
+  const device = hintDevice();
+  if (drive.gear === 'N') {
+    if (drive.turn) return 'PIVOT';
+    if (device === 'touch') return 'STEER';
+    if (device === 'pad') return 'LS · PIVOT';
+    return `${bindingLabel('left')} / ${bindingLabel('right')} · PIVOT`;
+  }
+  if (device === 'touch') return '';
+  return `${device === 'pad' ? 'A' : bindingLabel('jump')} · BRAKE`;
+}
+
 /** Top-down hull zones (front up) in a 60x92 box. */
 const ZONES = Object.freeze({
   ground: {
@@ -69,6 +87,15 @@ export class VehiclePanel {
     this.service.hidden = true;
     this.badges = el('div', 'cq-vehicle-badges', stats);
     this.telemetry = el('div', 'cq-vehicle-telemetry', stats);
+    this.drive = el('div', 'cq-drive', stats);
+    this.drive.hidden = true;
+    this.gear = el('b', 'cq-drive-gear', this.drive);
+    this.speed = el('strong', 'cq-drive-speed', this.drive);
+    el('span', 'cq-drive-unit', this.drive).textContent = 'KM/H';
+    const meter = el('div', 'cq-drive-meter', this.drive);
+    meter.setAttribute('aria-hidden', 'true');
+    this.speedFill = el('i', '', meter);
+    this.driveHint = el('span', 'cq-drive-hint', this.drive);
     this.weapons = el('div', 'cq-vehicle-weapons', this.root);
     this.cm = el('div', 'cq-vehicle-cm', this.root);
     this.cmLabel = el('span', 'cq-vehicle-cm-label', this.cm);
@@ -84,6 +111,40 @@ export class VehiclePanel {
     if (this._sigs.get(key) === value) return false;
     this._sigs.set(key, value);
     return true;
+  }
+
+  _updateDriving({ drive, speedKmh, seatId, seats }) {
+    if (this._changed('driving', !!drive)) {
+      this.drive.hidden = !drive;
+      this.telemetry.hidden = !!drive;
+      if (!drive) {
+        delete this.role.dataset.turn;
+        this._sigs.delete('turn');
+      }
+    }
+    if (!drive) {
+      const label = seats.find(s => s.id === seatId)?.label || '';
+      if (this._changed('role', label)) this.role.textContent = label;
+      return;
+    }
+    // The seat strip already identifies the driver. Use the duplicate role
+    // label for the direction the hull faces, independent of the camera.
+    const { gear, heading, turn, fraction, braking, throttle } = drive;
+    const bearing = heading == null ? '' : `${BEARINGS[Math.round(heading / 45) % 8]} ${String(heading).padStart(3, '0')}°`;
+    if (this._changed('role', bearing)) this.role.textContent = bearing;
+    if (this._changed('turn', turn)) this.role.dataset.turn = turn < 0 ? 'left' : turn > 0 ? 'right' : '';
+    if (this._changed('gear', gear)) {
+      this.gear.textContent = gear;
+      this.gear.setAttribute('aria-label', GEAR_NAMES[gear]);
+      this.drive.dataset.gear = gear;
+    }
+    if (this._changed('speed', speedKmh)) this.speed.textContent = String(speedKmh);
+    const width = Math.round(fraction * 100);
+    if (this._changed('speedFill', width)) this.speedFill.style.width = `${width}%`;
+    const pedal = braking ? 'brake' : throttle ? 'drive' : 'coast';
+    if (this._changed('pedal', pedal)) this.drive.dataset.pedal = pedal;
+    const hint = drivingHint(drive);
+    if (this._changed('hint', hint)) this.driveHint.textContent = hint;
   }
 
   /** Light a hull zone after a vehicle_hit on our hull. */
@@ -108,7 +169,7 @@ export class VehiclePanel {
       if (icon) this.icon.appendChild(icon);
       this.name.textContent = model.name;
     }
-    if (this._changed('role', model.seatId)) this.role.textContent = model.seats.find(s => s.id === model.seatId)?.label || '';
+    this._updateDriving(model);
     const seatSig = JSON.stringify(model.seats.map(s => [s.key, s.label, s.you, s.free, s.bot, s.name]));
     if (this._changed('seats', seatSig)) {
       this.seats.textContent = '';
@@ -150,7 +211,7 @@ export class VehiclePanel {
       // A deployed mortar never moves: its card names the emplacement instead of a speed.
       : model.type === 'mortar' ? 'DEPLOYED' : `${model.speedKmh} KM/H`;
     this.telemetry.dataset.stall = String(model.stalled === true);
-    if (this._changed('tele', tele)) this.telemetry.textContent = tele;
+    if (!model.drive && this._changed('tele', tele)) this.telemetry.textContent = tele;
     const weaponSig = model.weapons.map(w => `${w.weapon}:${w.selected}`).join('|');
     if (this._changed('weapons', weaponSig)) {
       this.weapons.textContent = '';

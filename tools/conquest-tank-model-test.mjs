@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../public/js/vendor/three.module.js';
 import { makeTankModel, TANK_TRACK_X } from '../public/js/vehicles/models/tank.js';
+import { vehicleGeometryProfile } from '../public/js/vehicles/voxel-model/geometry-profile.js';
+import { VehicleView } from '../public/js/engine/vehicle-view.js';
 import { VEHICLE_DEFS, mountPose } from '../shared/vehicle-defs.js';
 import { vehicleSeatPose } from '../shared/vehicles.js';
 import { TEAM_SCHEMES } from '../public/js/vehicles/voxel-model/material.js';
@@ -76,6 +78,84 @@ model.animate(1 / 60, { wreck: true, leftTrackSpeed: 5, rightTrackSpeed: 5 });
 const frozen = cleat(0);
 model.animate(1 / 60, { wreck: true, leftTrackSpeed: 5, rightTrackSpeed: 5 });
 check(() => assert.ok(cleat(0).equals(frozen), 'a wreck never drives its belts'));
+
+check(() => assert.equal(model.trackPitch * 28, model.perimeter, 'footprints share the nominal link spacing'));
+if (vehicleGeometryProfile('tank').round) {
+  check(() => assert.deepEqual(model.trackFront.map(node => node.position.z), [-2.3, -2.3]));
+  const matrix = new THREE.Matrix4();
+  const pin = (i, end) => {
+    model.trackCleats.getMatrixAt(i, matrix);
+    return new THREE.Vector3(0, 0, end).applyMatrix4(matrix);
+  };
+  function checkChain() {
+    let gap = 0;
+    for (const first of [0, 28]) for (let j = 0; j < 28; j++) {
+      const a = pin(first + j, 0.5), b = pin(first + (j + 1) % 28, -0.5);
+      gap = Math.max(gap, a.distanceTo(b));
+    }
+    check(() => assert.ok(gap < 1e-5, `all neighbouring pins meet, largest gap ${gap}`));
+  }
+  checkChain();
+  const version = model.trackCleats.instanceMatrix.version;
+  model.animateTracks(0, 0);
+  check(() => assert.equal(model.trackCleats.instanceMatrix.version, version, 'no GPU upload at rest'));
+  const still = cleat(28);
+  model.animateTracks(0.13, 0);
+  check(() => assert.ok(still.equals(cleat(28)), 'an idle side holds its phase'));
+  const phase = cleat(0);
+  model.animateTracks(model.perimeter, -model.perimeter);
+  check(() => assert.ok(phase.distanceTo(cleat(0)) < 1e-6 && still.distanceTo(cleat(28)) < 1e-6, 'full circuits wrap independently'));
+
+  // A low crest under the front left wheel, away from the hull fit samples.
+  const getBlock = (x, y, z) => y < 5 ? 1 : 0;
+  let crest = 0.125;
+  const field = { topY: () => 4, surfaceY: (x, z) => 5 + (Math.abs(x + TANK_TRACK_X) < 0.04 && z < -1.7 ? crest : 0) };
+  getBlock.groundField = () => field;
+  const root = new THREE.Group();
+  root.position.y = 5;
+  for (let i = 0; i < 40; i++) {
+    model.suspension.update(getBlock, root, 1 / 60);
+    model.animate(1 / 60, { leftTrackSpeed: 3.2, rightTrackSpeed: -1.6 });
+  }
+  const travel = model.suspension.travel;
+  check(() => assert.ok(travel[0] > 0.10 && travel[1] > 0 && travel[1] < travel[0], 'links bridge a short crest'));
+  check(() => assert.ok(travel.slice(2).every(y => y === 0), 'motion does not cross the hull'));
+  check(() => assert.ok(model.trackFront[0].position.y > 0.12 && model.emitters.tracks[0].position.y === 0.02,
+    'dust and footprint contacts follow each end'));
+  checkChain();
+  root.rotation.y = Math.PI;
+  for (let i = 0; i < 30; i++) {
+    model.suspension.update(getBlock, root, 1 / 60);
+    model.animate(1 / 60);
+  }
+  check(() => assert.ok(travel[11] > 0.10 && travel[0] === 0, 'turning in place updates the opposite rear corner'));
+  checkChain();
+
+  const view = new VehicleView({ getBlock });
+  const row = { ...rest, id: 'cab-test', team: 'alpha', y: 5, speed: 0, hp: def.hp };
+  view.sync([row], [], {});
+  const tick = (frames, camera) => { for (let i = 0; i < frames; i++) view.update(1 / 30, camera); };
+  tick(60);
+  const cab = view.presentedRow(row.id);
+  check(() => assert.ok(cab.cabPitch > 0 && cab.cabRoll < 0 && cab.cabHeave > 0, 'cab spring responds to asymmetric support'));
+  check(() => assert.ok(cab.y === 5 && Math.abs(cab.pitch) < 1e-5 && Math.abs(cab.roll) < 1e-5 && row.cabHeave === undefined,
+    'cab motion stays relative to the presented root and leaves the source row alone'));
+  crest = 0;
+  tick(60);
+  check(() => assert.ok(Math.abs(view.presentedRow(row.id).cabHeave) < 1e-4, 'stationary support refreshes after a map edit'));
+  crest = 0.125;
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.z = 150;
+  tick(30, camera);
+  check(() => assert.ok(view.item(row.id).model.suspension.travel.every(y => y === 0), 'distant hulls skip per-wheel sampling'));
+  const live = view.item(row.id).model.trackCleats;
+  const before = live.instanceMatrix.array.slice();
+  view.sync([{ ...row, speed: 2, rightTrackSpeed: 4 }], [], {});
+  tick(1, camera);
+  check(() => assert.deepEqual(live.instanceMatrix.array.slice(0, 28 * 16), before.slice(0, 28 * 16), 'a missing zero on the wire leaves the inside belt stopped'));
+  check(() => assert.notDeepEqual(live.instanceMatrix.array.slice(28 * 16), before.slice(28 * 16), 'the outside belt continues moving'));
+  view.dispose();
+}
 
 // Emitters: smoke banks either side of the turret, exhausts aft, head/tail lamps, cook-off.
 check(() => assert.equal(model.emitters.smoke.length, 2));

@@ -1,0 +1,337 @@
+/* Unlock and mastery panels. Size the layouts against the area left by the inspector. */
+:is(.vb-armory-panel-progress, .vb-armory-panel-mastery) {
+  container: vb-tracks / inline-size;
+  --track-display: var(--armory-display, Impact, 'Arial Narrow', sans-serif);
+  --track-surface: color-mix(in srgb, var(--armory-panel) 92%, transparent);
+  --track-wash: linear-gradient(110deg, #ffb62920, #ffb62904 85%), var(--armory-panel);
+  --track-label: 700 11px/1.3 var(--font-mono);
+}
+:is(.vb-armory-panel-progress, .vb-armory-panel-mastery) h3 {
+  color: var(--armory-text); font: italic 400 clamp(22px, 4.5cqi, 30px)/1.1 var(--track-display); letter-spacing: .025em; scroll-margin-block-start: 14px;
+}
+:is(.vb-armory-panel-progress, .vb-armory-panel-mastery) .vb-armory-bar {
+  height: 4px; background: var(--armory-line); box-shadow: none; border-radius: 0;
+}
+:is(.vb-armory-panel-progress, .vb-armory-panel-mastery) .vb-armory-bar > span { background: var(--armory-gold); }
+:is(.vb-armory-panel-progress, .vb-armory-panel-mastery) .vb-armory-art-thumb { background: transparent; }
+.vb-track-head, .vb-track-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.vb-track-head { scroll-margin-block-start: 16px; }
+.vb-track-foot { margin-top: 12px; }
+.vb-track-links { display: flex; align-items: center; gap: 16px; }
+.vb-track-head > :is(button, .vb-track-links), .vb-track-foot button { margin-left: auto; }
+.vb-armory :is(.vb-tree-summary, .vb-mastery-summary) { margin: 0; color: var(--armory-gold); font: var(--track-label); letter-spacing: .04em; }
+.vb-armory .vb-track-link {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px;
+  padding: 0; border: 0; background: transparent; color: var(--armory-muted); font: 700 14px/1.2 var(--font-ui); letter-spacing: .05em; cursor: pointer;
+}
+.vb-track-link::after, .vb-armory-earn summary::after {
+  content: ''; flex: none; width: 7px; height: 7px; border: solid var(--armory-gold); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg);
+}
+.vb-track-foot .vb-track-link::after, .vb-arsenal .vb-track-link::after, .vb-mastery-detail .vb-track-link::after,
+.vb-mastery-guide[aria-expanded=true]::after, .vb-armory-earn[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.vb-armory .vb-track-link:hover, .vb-armory-earn summary:hover { color: var(--armory-gold); }
+.vb-track-toolbar, .vb-mastery-tools { display: flex; align-items: center; gap: 12px; padding-block: 12px 16px; }
+.vb-tree-filters { display: flex; flex: 1; align-items: stretch; min-width: 0; gap: 3px; }
+.vb-armory :is(.vb-tree-filter, .vb-mastery-sort-button) {
+  min-height: 38px; margin: 0; padding: 0 14px; border: 0; border-bottom: 2px solid var(--armory-line);
+  background: #e8f4ff08; color: var(--armory-muted); font: 700 14px/1.2 var(--font-ui); letter-spacing: .055em; cursor: pointer;
+}
+.vb-armory .vb-tree-filter { flex: auto; padding: 0 8px; }
+:is(.vb-tree-filter, .vb-mastery-sort-button):hover { background: #e8f4ff12; color: var(--armory-text); }
+:is(.vb-tree-filter, .vb-mastery-sort-button)[aria-pressed=true] {
+  background: linear-gradient(0deg, #ffb62924, #ffb62908); color: var(--armory-gold); border-bottom-color: var(--armory-gold);
+}
+.vb-tree-search { position: relative; flex: 0 1 36%; max-width: 274px; min-width: 192px; }
+.vb-tree-search::before, .vb-tree-search::after { content: ''; position: absolute; pointer-events: none; }
+.vb-tree-search::before { top: calc(50% - 8px); left: 13px; width: 13px; height: 13px; border: 2px solid var(--armory-dim); border-radius: 50%; }
+.vb-tree-search::after { top: calc(50% + 5px); left: 23px; width: 6px; height: 2px; background: var(--armory-dim); transform: rotate(45deg); }
+.vb-tree-search input {
+  display: block; width: 100%; min-width: 0; height: 38px; margin: 0; padding: 4px 10px 4px 36px; border: 1px solid var(--armory-line);
+  border-radius: 2px; background: #080c1099; color-scheme: dark; color: var(--armory-text); font: 500 14px/1.3 var(--font-ui);
+}
+.vb-tree-search input::placeholder { color: var(--armory-muted); }
+.vb-tree-search input:hover { border-color: var(--armory-line-strong); }
+.vb-tree-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 16px; padding: 24px; background: var(--track-surface); }
+.vb-tree-empty p { color: var(--armory-muted); margin: 0; }
+
+/* Reward tree. A side branch keeps its own rail down to the last level. */
+.vb-tree { display: grid; align-items: start; gap: 22px 14px; }
+.vb-tree-branch { min-width: 0; container: vb-branch / inline-size; }
+.vb-tree-branch-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; align-items: center; margin-bottom: 10px; }
+.vb-tree-branch-head h4 { font: italic 400 20px/1.2 var(--track-display); letter-spacing: .04em; }
+.vb-tree-branch-head .vb-armory-bar { grid-column: 1 / -1; }
+.vb-tree-branch-progress { font: var(--track-label); color: var(--armory-muted); }
+.vb-armory .vb-tree-lanes { --rail-x: 22px; --step: 6px; display: grid; align-content: start; gap: var(--step); }
+.vb-armory .vb-tree-side { position: relative; display: grid; gap: var(--step); margin-top: var(--step); padding-left: calc(var(--rail-x) + 2px); }
+.vb-tree-item { position: relative; outline: none; --rail-color: var(--armory-line-strong); scroll-margin-block: 8px; }
+.vb-tree-item[data-state=unlocked] { --rail-color: var(--armory-gold); }
+.vb-tree-item:not([data-lane-end])::before, .vb-tree-side::before { content: ''; position: absolute; left: var(--rail-x); width: 2px; pointer-events: none; }
+.vb-tree-item:not([data-lane-end])::before { bottom: calc(-1 * var(--step)); height: var(--step); background: var(--rail-color); }
+.vb-tree-side::before { top: calc(-1 * var(--step)); bottom: 0; border-left: 1px dashed var(--armory-line-strong); }
+.vb-tree-side > [data-lane-start] > .vb-tree-node::after { content: ''; position: absolute; top: 50%; left: -2px; width: 8px; height: 1px; background: var(--armory-line-strong); }
+.vb-tree-node {
+  position: relative; display: grid; grid-template-columns: 32px 54px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  min-height: 70px; padding: 8px 14px 8px 7px; background: var(--track-surface); cursor: pointer;
+}
+.vb-tree-node::before {
+  content: ''; position: absolute; inset-block: 0; left: var(--rail-x); width: 2px;
+  background: color-mix(in srgb, var(--rail-color) 45%, transparent); pointer-events: none;
+}
+.vb-tree-item[data-lane-start] > .vb-tree-node::before { top: 50%; }
+.vb-tree-item[data-lane-end] > .vb-tree-node::before { bottom: 50%; }
+.vb-tree-marker {
+  --medal-fill: #10161b;
+  display: grid; place-items: center; position: relative; isolation: isolate; width: 32px; padding: 7px 0;
+  color: var(--armory-muted); font: 700 13px/1.1 var(--font-mono); background: var(--armory-line-strong);
+  clip-path: polygon(0 14%, 50% 0, 100% 14%, 100% 86%, 50% 100%, 0 86%);
+}
+.vb-tree-marker::before { content: 'LV'; color: var(--armory-dim); font: 700 10px/1.25 var(--font-ui); letter-spacing: .08em; }
+.vb-tree-marker::after { content: ''; position: absolute; inset: 1.5px; z-index: -1; clip-path: inherit; background: var(--medal-fill); }
+.vb-tree-node .vb-armory-art-thumb { width: 54px; height: 54px; }
+.vb-tree-copy { display: grid; justify-items: start; min-width: 0; gap: 2px; overflow-wrap: anywhere; }
+.vb-tree-detail { display: none; }
+@container vb-branch (min-width: 640px) {
+  .vb-tree-detail { display: block; color: var(--armory-muted); font: 13px/1.4 Arial, sans-serif; text-transform: none; letter-spacing: normal; }
+}
+.vb-tree-name { color: var(--armory-text); font: 700 19px/1.12 var(--font-ui); }
+.vb-tree-meta, .vb-tree-state, .vb-tree-chip { color: var(--armory-dim); font: var(--track-label); }
+.vb-tree-state { display: flex; justify-content: end; align-items: center; gap: 8px; max-width: 156px; text-align: right; }
+.vb-tree-chip { color: var(--armory-gold); }
+.vb-tree-item:is([data-upcoming], [data-state=unlocked]) > .vb-tree-node .vb-tree-marker { --medal-fill: #241e16; background: var(--armory-gold); color: var(--armory-gold); }
+.vb-tree-item:is([data-upcoming], [data-state=unlocked]) > .vb-tree-node .vb-tree-marker::before { color: inherit; }
+.vb-tree-item[data-upcoming] > .vb-tree-node .vb-tree-marker { --medal-fill: var(--armory-gold); color: #141007; }
+.vb-tree-item[data-state=unlocked] > .vb-tree-node .vb-tree-state { color: var(--armory-text); }
+.vb-tree-item[data-equipped=true] > .vb-tree-node .vb-tree-state { color: #8be2ac; }
+.vb-tree-item[data-upcoming] > .vb-tree-node { background: var(--track-wash); box-shadow: inset 3px 0 var(--armory-gold); }
+.vb-tree-item[data-upcoming] > .vb-tree-node .vb-tree-state { color: var(--armory-gold); }
+.vb-tree-item[aria-selected=true] > .vb-tree-node { background: var(--track-wash); box-shadow: inset 0 0 0 2px var(--armory-gold); }
+.vb-tree-node:hover { background-color: var(--armory-raise); outline: 1px solid var(--armory-line-strong); outline-offset: -1px; }
+.vb-armory .vb-tree-item[role=treeitem]:focus-visible { outline: none; }
+.vb-tree-item:focus-visible > .vb-tree-node { outline: 2px solid var(--armory-gold); outline-offset: -2px; }
+@container vb-tracks (min-width: 754px) {
+  .vb-tree[data-columns=true] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .vb-tree[data-columns=true] .vb-tree-lanes { max-height: clamp(256px, 49dvh, 500px); overflow-y: auto; scrollbar-color: var(--armory-line-strong) #101419; scrollbar-width: thin; }
+}
+@container vb-branch (min-width: 450px) {
+  .vb-tree-chip:not(.vb-new-chip) { display: none; }
+}
+@container vb-branch (max-width: 449px) {
+  .vb-tree-requirement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .vb-tree-node { grid-template-columns: 32px 44px minmax(0, 1fr) auto; gap: 8px; min-height: 64px; padding: 8px 10px 8px 7px; }
+  .vb-tree-node .vb-armory-art-thumb { width: 44px; height: 44px; }
+  .vb-tree-name { font-size: 17px; }
+  .vb-tree-meta { letter-spacing: -.025em; }
+}
+@container vb-branch (max-width: 284px) {
+  .vb-armory .vb-tree-lanes { --rail-x: 18px; }
+  .vb-tree-node { grid-template-columns: 28px 36px minmax(0, 1fr) 14px; gap: 6px; padding-inline: 5px 8px; }
+  .vb-tree-marker { width: 28px; }
+  .vb-tree-node .vb-armory-art-thumb { width: 36px; height: 36px; }
+  .vb-tree-name { font-size: 16px; }
+}
+
+/* Goals and levels are reachable directly from the tree header. */
+.vb-armory-panel-progress > :is(.vb-armory-goals, .vb-armory-journey, .vb-career-classes, .vb-armory-earn),
+.vb-arsenal { margin-top: 26px; scroll-margin-block-start: 16px; }
+.vb-armory .vb-armory-goal-list, .vb-armory .vb-career-classes-list, .vb-armory .vb-arsenal-list {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); gap: 8px; margin-top: 10px;
+}
+.vb-armory .vb-armory-goal-list { grid-template-columns: repeat(auto-fit, minmax(min(228px, 100%), 1fr)); }
+.vb-armory .vb-career-classes-list { grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
+.vb-goal-card, .vb-arsenal-tile, .vb-mastery-tile, .vb-journey-chip, .vb-mastery-card {
+  position: relative; display: grid; align-items: center; width: 100%; height: 100%; margin: 0; padding: 12px; border: 0;
+  background: var(--track-surface); color: var(--armory-text); text-align: left; cursor: pointer;
+  transition: background-color .15s, box-shadow .15s;
+}
+:is(.vb-goal-card, .vb-arsenal-tile, .vb-mastery-tile, .vb-journey-chip, .vb-mastery-card):hover { background-color: var(--armory-raise); box-shadow: inset 0 0 0 1px var(--armory-line-strong); }
+.vb-goal-card, .vb-arsenal-tile { grid-template-columns: 52px minmax(0, 1fr); gap: 10px; }
+.vb-goal-card .vb-armory-art-thumb, .vb-arsenal-tile .vb-armory-art-thumb { width: 52px; height: 52px; }
+.vb-goal-copy, .vb-arsenal-copy { display: grid; align-content: center; gap: 4px; min-width: 0; }
+.vb-goal-kicker, .vb-goal-line, .vb-arsenal-line { font: var(--track-label); color: var(--armory-muted); }
+.vb-goal-kicker { color: var(--armory-gold); letter-spacing: .06em; }
+.vb-goal-name, .vb-arsenal-copy strong { font: 700 18px/1.1 var(--font-ui); }
+.vb-goal-bar { margin-top: 4px; }
+.vb-armory-intro { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; margin-top: 16px; background: var(--track-wash); box-shadow: inset 3px 0 var(--armory-gold); }
+.vb-armory-intro h3 { font-size: 21px; }
+.vb-armory-intro p { margin: 2px 0 0; color: var(--armory-muted); font-size: 13px; }
+.vb-armory-intro .vb-armory-intro-level { color: var(--armory-gold); }
+.vb-armory-intro-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.vb-armory .vb-journey { display: flex; align-items: start; gap: 8px; margin-top: 12px; padding: 2px 2px 8px; overflow-x: auto; scroll-snap-type: x proximity; }
+.vb-journey > li { position: relative; flex: 1 0 184px; display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; min-width: 0; scroll-snap-align: start; }
+.vb-journey > .vb-journey-you { flex: 0 0 102px; display: grid; grid-template-columns: 1fr; padding: 8px; color: var(--armory-gold); }
+.vb-journey-label, .vb-journey-away, .vb-journey-complete { font: var(--track-label); }
+.vb-journey-away { color: var(--armory-muted); }
+.vb-journey-level { display: grid; place-items: center; width: 34px; height: 32px; background: var(--armory-raise); font: italic 400 19px/1 var(--track-display); }
+.vb-journey-chips { grid-column: 1 / -1; display: grid; gap: 4px; }
+.vb-journey-chip { grid-template-columns: 38px minmax(0, 1fr); gap: 6px; min-height: 48px; padding: 5px 8px 5px 4px; font-size: 13px; font-weight: 700; }
+.vb-journey-chip .vb-armory-art-thumb { width: 38px; height: 38px; }
+.vb-career-class { display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: center; gap: 3px 8px; padding: 10px; background: var(--track-surface); }
+.vb-career-class-icon { grid-row: span 3; width: 42px; height: 42px; object-fit: contain; }
+.vb-career-class strong { font: 700 17px/1.1 var(--font-ui); }
+.vb-career-class > span { font-size: 12px; color: var(--armory-muted); }
+.vb-career-class em { display: flex; align-items: center; gap: 4px; font: var(--track-label); letter-spacing: -.03em; color: var(--armory-gold); }
+.vb-career-class.is-open em { color: var(--armory-text); }
+.vb-armory-earn { padding: 0 16px; background: var(--track-surface); }
+.vb-armory-earn summary { display: flex; align-items: center; justify-content: space-between; min-height: 48px; font: 700 16px/1.3 var(--font-ui); cursor: pointer; }
+.vb-armory-earn-table { width: 100%; border-collapse: collapse; }
+.vb-armory-earn-table th, .vb-armory-earn-table td { padding: 9px 0; border-top: 1px solid var(--armory-line); text-align: left; color: var(--armory-muted); font: 500 13px/1.4 Arial, sans-serif; }
+.vb-armory-earn-table td { padding-left: 16px; text-align: right; white-space: nowrap; font: 700 13px/1.3 var(--font-mono); color: var(--armory-gold); }
+.vb-armory-earn-note, .vb-armory-fairness { margin: 10px 0 0; color: var(--armory-muted); font-size: 12px; }
+.vb-armory-fairness { margin-top: 0; }
+.vb-armory-earn .vb-armory-earn-note { padding-bottom: 14px; }
+
+/* Weapon cards remain mounted while a tier ladder moves between rows. */
+.vb-mastery-tools { justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.vb-mastery-sort { display: flex; gap: 4px; }
+.vb-mastery-rules { flex-basis: 100%; margin: 4px 0 0; padding: 10px 12px; color: var(--armory-muted); background: var(--track-surface); font-size: 13px; }
+.vb-mastery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(224px, 100%), 1fr)); grid-auto-flow: row dense; gap: 12px; }
+.vb-mastery-item { min-width: 0; container: vb-card / inline-size; }
+.vb-mastery-card {
+  grid-template-rows: 104px 1fr; grid-template-columns: minmax(0, 1fr); align-content: start; padding: 0;
+  background: var(--track-surface); box-shadow: inset 0 1px #ffffff12; scroll-margin-top: 12px;
+}
+.vb-mastery-card[aria-expanded=true] { background: var(--track-wash); box-shadow: inset 0 0 0 2px var(--armory-gold); }
+.vb-mastery-stage {
+  --stage-light: #91acc62e;
+  display: grid; width: 100%; height: 100%; grid-template-rows: minmax(0, 1fr) 22px; justify-items: center; padding: 8px 8px 2px;
+  background: radial-gradient(ellipse at 50% 45%, var(--stage-light), transparent 72%);
+}
+.vb-mastery-card[data-progress=active] .vb-mastery-stage { --stage-light: #f2bf682c; }
+.vb-mastery-card[aria-expanded=true] .vb-mastery-stage { --stage-light: #ffbc4340; }
+.vb-mastery-icon { display: block; width: 96%; height: 100%; object-fit: contain; filter: drop-shadow(0 6px 6px #000b); transition: transform .16s; }
+@media (hover: hover) {
+  .vb-mastery-card:hover .vb-mastery-icon { transform: translateY(-2px) scale(1.05); }
+}
+:is(.vb-mastery-card, .vb-mastery-tile, .vb-arsenal-tile)[data-new]::after {
+  content: ''; position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--armory-gold);
+}
+.vb-mastery-copy { display: grid; align-self: stretch; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 6px; min-width: 0; padding: 8px 14px 14px; }
+.vb-mastery-name {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  font: italic 400 clamp(18px, 8cqi, 23px)/1.15 var(--track-display); letter-spacing: .025em;
+}
+.vb-mastery-name::after {
+  content: ''; flex: none; width: 8px; height: 8px; margin-right: 2px;
+  border: solid var(--armory-muted); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg);
+}
+.vb-mastery-card[aria-expanded=true] .vb-mastery-name::after { border-color: var(--armory-gold); transform: translateY(2px) rotate(225deg); }
+.vb-mastery-score { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; color: var(--armory-dim); font: var(--track-label); }
+.vb-mastery-score strong { text-transform: none; letter-spacing: normal; font: inherit; color: var(--armory-muted); }
+.vb-mastery-card:not([data-progress=start]) .vb-mastery-score strong { color: var(--armory-gold); }
+.vb-mastery-next { display: flex; align-items: baseline; gap: 6px; color: var(--armory-muted); font: 600 15px/1.2 var(--font-ui); }
+.vb-mastery-next > span:first-child:not(:only-child) { font: var(--track-label); color: var(--armory-dim); }
+.vb-mastery-pips { display: flex; align-items: center; gap: 5px; }
+.vb-mastery-pip { width: 17px; height: 17px; background: var(--tier-icon) center / contain no-repeat; }
+:is(.vb-mastery-pip, .vb-mastery-tier)[data-tier=initiated] { --tier-icon: url('/assets/ui/armory/icons/tier-initiated.webp'); }
+:is(.vb-mastery-pip, .vb-mastery-tier)[data-tier=specialist] { --tier-icon: url('/assets/ui/armory/icons/tier-specialist.webp'); }
+:is(.vb-mastery-pip, .vb-mastery-tier)[data-tier=elite] { --tier-icon: url('/assets/ui/armory/icons/tier-elite.webp'); }
+:is(.vb-mastery-pip, .vb-mastery-tier)[data-tier=master] { --tier-icon: url('/assets/ui/armory/icons/tier-master.webp'); }
+.vb-mastery-pip[data-reached=false], .vb-mastery-tier[data-reached=false] h4::before { filter: grayscale(1) brightness(.66); }
+.vb-mastery-ladder-row { grid-column: 1 / -1; min-width: 0; container: vb-ladder / inline-size; }
+.vb-mastery-detail {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px; scroll-margin-block: 8px;
+  background: #0c1015eb; border-top: 2px solid var(--armory-gold); box-shadow: 0 8px 18px #0004;
+}
+.vb-mastery-detail .vb-track-head { grid-column: 1 / -1; }
+.vb-mastery-detail h3 { font-size: 22px; }
+.vb-mastery-ladder { display: grid; grid-template-columns: minmax(0, 1fr); grid-column: 1 / -1; gap: 10px; }
+.vb-mastery-tier { position: relative; min-width: 0; padding: 8px; border-left: 3px solid var(--armory-line); background: var(--armory-panel); }
+.vb-mastery-tier[data-reached=true] { border-color: var(--tier-color); }
+.vb-mastery-tier[aria-current=step] { border-color: var(--armory-gold); background: var(--track-wash); }
+.vb-mastery-tier-head { display: flex; justify-content: space-between; align-items: center; gap: 4px; margin-bottom: 8px; }
+.vb-mastery-tier-head h4 { display: flex; align-items: center; gap: 6px; color: var(--armory-text); font: 700 16px/1.2 var(--font-ui); letter-spacing: .04em; }
+.vb-mastery-tier-head h4::before { content: ''; width: 24px; height: 24px; background: var(--tier-icon) center / contain no-repeat; }
+.vb-mastery-threshold { color: var(--armory-muted); font: var(--track-label); }
+.vb-mastery-tiles { display: grid; gap: 6px; }
+.vb-mastery-tile { grid-template-columns: 38px minmax(0, 1fr); gap: 4px 6px; padding: 6px; background: #080c1094; }
+.vb-mastery-tile[data-new]::after { top: 3px; right: 3px; width: 6px; height: 6px; }
+.vb-mastery-tile .vb-armory-art-thumb { grid-row: span 2; width: 38px; height: 38px; }
+.vb-mastery-tile-name { font: 700 15px/1.15 var(--font-ui); }
+.vb-mastery-tile .vb-armory-chip { gap: 4px; letter-spacing: 0; color: var(--armory-muted); }
+.vb-mastery-tier[aria-current=step] .vb-mastery-tile[data-state=next] .vb-armory-chip { color: var(--armory-gold); }
+.vb-mastery-tile[data-state=equipped] .vb-armory-chip { color: #8be2ac; }
+.vb-mastery-tile .vb-armory-chip > span { white-space: normal; }
+.vb-mastery-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.vb-mastery-stats > div { display: flex; flex-direction: column-reverse; gap: 2px; padding: 6px 8px; }
+.vb-mastery-stats dt { color: var(--armory-dim); font: var(--track-label); }
+.vb-mastery-stats dd { margin: 0; color: var(--armory-text); font: italic 400 22px/1.1 var(--track-display); }
+.vb-arsenal-tile .vb-armory-art-thumb { grid-row: span 2; }
+.vb-arsenal-tile .vb-armory-bar { margin-top: 4px; }
+@container vb-tracks (max-width: 459px) {
+  .vb-mastery-card { grid-template-columns: 34% minmax(0, 1fr); grid-template-rows: 1fr; }
+  .vb-mastery-card[data-new]::after { left: 8px; right: auto; }
+  .vb-mastery-stage { grid-template-rows: minmax(0, 1fr) 22px; padding: 8px 0 10px 8px; }
+  .vb-mastery-copy { padding: 12px; align-content: center; }
+  .vb-mastery-icon { max-height: 84px; align-self: center; }
+  .vb-mastery-name { font-size: clamp(17px, 5.7cqi, 20px); }
+}
+@container vb-tracks (max-width: 309px) {
+  .vb-mastery-copy { padding: 10px 8px; }
+  .vb-mastery-pips { gap: 3px; }
+  .vb-mastery-score { font-size: 10px; }
+}
+@container vb-ladder (min-width: 410px) {
+  .vb-mastery-ladder { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vb-mastery-tier { border-left: 0; border-top: 3px solid var(--armory-line); }
+  .vb-mastery-tier-head, .vb-mastery-tier-head h4 { flex-direction: column; align-items: flex-start; }
+  .vb-mastery-tier-head h4::before { width: 32px; height: 32px; }
+  .vb-mastery-tier:nth-child(odd)::after {
+    content: ''; position: absolute; top: 22px; left: 44px; right: -14px; height: 4px; z-index: 1; pointer-events: none;
+    background: linear-gradient(90deg, var(--armory-gold) calc(var(--rail, 0) * 100%), var(--armory-line) 0);
+  }
+  .vb-mastery-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container vb-ladder (min-width: 620px) {
+  .vb-mastery-detail { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+}
+@container vb-ladder (min-width: 710px) {
+  .vb-mastery-ladder { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .vb-mastery-tier:nth-child(even):not(:last-child)::after {
+    content: ''; position: absolute; top: 22px; left: 44px; right: -14px; height: 4px; z-index: 1; pointer-events: none;
+    background: linear-gradient(90deg, var(--armory-gold) calc(var(--rail, 0) * 100%), var(--armory-line) 0);
+  }
+}
+@container vb-ladder (max-width: 460px) {
+  .vb-mastery-detail { padding: 10px; gap: 10px; }
+  .vb-mastery-detail h3 { font-size: 18px; }
+  .vb-mastery-tier-head { flex-wrap: wrap; }
+  .vb-mastery-tier-head h4 { font-size: 14px; }
+}
+@container vb-tracks (max-width: 625px) {
+  .vb-track-toolbar { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .vb-tree-search { width: 100%; max-width: none; }
+  .vb-tree-search input { font-size: 16px; }
+  .vb-track-head { column-gap: 12px; }
+  .vb-armory .vb-tree-filter { padding: 0 4px; font-size: 13px; letter-spacing: .025em; }
+  .vb-armory .vb-mastery-sort-button { padding: 0 10px; font-size: 13px; }
+}
+@container vb-tracks (max-width: 444px) {
+  .vb-track-head > :is(.vb-tree-summary, .vb-mastery-summary) { margin-left: auto; }
+  .vb-track-head > .vb-track-links, .vb-armory-panel-mastery > .vb-track-head > button { width: 100%; justify-content: start; }
+  .vb-track-toolbar, .vb-mastery-tools { padding-block: 4px 12px; }
+  .vb-armory .vb-mastery-sort-button, .vb-armory .vb-mastery-guide { font-size: 12px; letter-spacing: .02em; }
+  .vb-armory .vb-mastery-sort-button { padding-inline: 5px; }
+  .vb-armory .vb-mastery-guide { gap: 6px; }
+  .vb-mastery-grid { gap: 8px; }
+  .vb-journey > .vb-journey-you { flex-basis: 84px; }
+}
+@container vb-tracks (max-width: 337px) {
+  .vb-armory .vb-tree-filter { padding: 0 2px; font-size: 12px; letter-spacing: 0; }
+  .vb-armory .vb-mastery-sort-button { padding-inline: 3px; }
+  .vb-track-head h3 { font-size: 20px; }
+  .vb-armory :is(.vb-tree-summary, .vb-mastery-summary) { font-size: 10px; letter-spacing: 0; }
+}
+@media (max-width: 640px), (pointer: coarse) {
+  .vb-armory :is(.vb-track-link, .vb-tree-filter, .vb-mastery-sort-button), .vb-tree-search input { min-height: 44px; }
+}
+@media (max-height: 500px) {
+  .vb-track-toolbar { display: flex; flex-wrap: wrap; padding-block: 2px 8px; }
+  .vb-tree-search { min-width: 0; flex: 1 1 148px; }
+  .vb-tree-search input { font-size: 13px; }
+  .vb-tree-filters { flex: 1 0 282px; }
+  .vb-track-head h3 { font-size: 20px; }
+  .vb-mastery-tools { padding-block: 2px 8px; }
+}
+@media (forced-colors: active) {
+  :is(.vb-tree-filter, .vb-mastery-sort-button)[aria-pressed=true], .vb-mastery-card[aria-expanded=true], .vb-tree-item:focus-visible > .vb-tree-node { outline: 2px solid Highlight; outline-offset: -2px; }
+}

@@ -5,6 +5,7 @@ import { attachBots } from '../server/bots.js';
 import { GameEngine } from '../server/game.js';
 import { WEAPON_IDS } from '../shared/combatmath.js';
 import { combatDamage } from '../shared/combat-balance.js';
+import { quarryProfile } from '../shared/quarry-rules.js';
 import { DEFAULT_WEAPON_ID, MODE_RULES, WEAPON_PRICES } from '../shared/modes.js';
 import {
   AIR,
@@ -22,7 +23,7 @@ import { PLAYER_KEYS } from './lib/protocol-contract.mjs';
 
 const CLOCK_START = 1_000_000;
 const FEET_Y = GROUND + 1.02;
-const BUY_PRIORITY = ['sniper', 'lmg', 'rocket', 'longarc', 'lance', 'glaive', 'rifle', 'shotgun', 'smg'];
+const BUY_PRIORITY = ['sniper', 'lmg', 'rocket', 'longarc', 'lance', 'doppler', 'glaive', 'rifle', 'shotgun', 'smg'];
 const MAP_META = Object.freeze({
   id: 'foundry',
   spawns: {
@@ -529,7 +530,9 @@ function proveSndEconomyAndPrepSafety() {
     assert.equal(purchases.length, 4, 'each bot makes one second-round purchase');
     for (const record of purchases) {
       const price = WEAPON_PRICES[record.weapon];
-      const expected = BUY_PRIORITY.find((weapon) => record.before.credits >= WEAPON_PRICES[weapon]);
+      const tier = BUY_PRIORITY.find((weapon) => record.before.credits >= WEAPON_PRICES[weapon]);
+      const rusher = manager.brains.find(brain => brain.id === record.id)?.personality === 'rusher';
+      const expected = rusher && tier === 'longarc' ? 'quarry' : tier;
       assert.equal(record.weapon, expected, `${record.id} buys its strongest affordable priority weapon`);
       assert.ok(Number.isFinite(price) && record.before.credits >= price,
         `${record.id} never attempts an invalid or unaffordable purchase`);
@@ -792,8 +795,31 @@ function proveGlaiveBehavior() {
   }
 }
 
-function proveSelvedgeBehavior() {
-  const slot = WEAPON_IDS.indexOf('selvedge');
+function proveQuarryPurchase() {
+  const engine = createEngine('snd');
+  const calls = captureInputs(engine);
+  const manager = attachBots(engine, 2);
+  try {
+    const [rusher, marksman] = manager.brains;
+    rusher.personality = 'rusher';
+    marksman.personality = 'marksman';
+    for (const brain of manager.brains) {
+      engine.mode.policy._state(brain.id).credits = WEAPON_PRICES.quarry;
+    }
+    engine.step(TICK_MS);
+    for (const [brain, choice] of [[rusher, 'quarry'], [marksman, 'longarc']]) {
+      const bot = engine.entities.get(brain.id);
+      assert.equal(WEAPON_IDS[bot.weapon], choice);
+      assert.equal(engine.mode.playerSnapshot(bot).credits, 0);
+      assert.equal(latestCall(calls, brain.id).input.wantFire, false);
+    }
+  } finally {
+    disposeAndProveUnhooked(engine, manager, calls);
+  }
+}
+
+function proveQuarryBehavior() {
+  const slot = WEAPON_IDS.indexOf('quarry');
   const events = [];
   const engine = createEngine('fun', tick => events.push(...(tick.events || [])));
   engine.addClient('human-0', 'Human');
@@ -808,27 +834,20 @@ function proveSelvedgeBehavior() {
     Object.assign(bot, { weapon: slot, cooldown: 0, deployT: 0 });
     bot.mag[slot] = bot.def.magSize;
     setPosition(bot, 20.5, 20.5);
-    setPosition(human, 20.5, 9.5);
-    human.hp = 1000;
-    for (let n = 0; n < 6000 / TICK_MS; n++) engine.step(TICK_MS);
-    const stitches = events.filter(e => e.kind === 'stitch' && e.id === bot.id);
-    assert.ok(stitches.some(e => e.phase === 'pin'), 'bot pins a visible floor patch');
-    const acrossTarget = stitches.find(e => e.phase === 'sew'
-      && (e.a[0] - human.x) * (e.b[0] - human.x) < 0);
-    assert.ok(acrossTarget, 'bot pairs a second floor patch across the observed contact');
-    const seamDamage = combatDamage(bot.def.stitch.damage);
-    assert.ok(events.some(e => e.kind === 'hit' && e.attacker === bot.id && e.victim === human.id
-      && e.w === 'selvedge' && e.dmg === seamDamage), 'the travelling front damages the target');
-    events.length = 0;
-    engine.selvedge.clear();
     setPosition(human, 20.5, 16.5);
-    for (let n = 0; n < 2200 / TICK_MS; n++) {
-      // Hold the short-range encounter in place while the bot retains full aim control.
-      bot.x = 20.5; bot.z = 20.5;
-      engine.step(TICK_MS);
-    }
+    human.hp = 1000;
+    for (let n = 0; n < 2200 / TICK_MS; n++) engine.step(TICK_MS);
+    const tap = events.find(e => e.kind === 'projectileLaunch' && e.id === bot.id && e.type === 'quarry');
+    assert.equal(tap?.block, AIR, 'a QUARRY bot taps without waiting for cover at close range');
     assert.ok(events.some(e => e.kind === 'hit' && e.attacker === bot.id && e.victim === human.id
-      && e.w === 'selvedge' && e.dmg < seamDamage), 'the bot directly tags a close contact');
+      && e.w === 'quarry' && e.dmg === Math.round(combatDamage(quarryProfile().damage))),
+      'the pressure ring damages the exposed contact');
+
+    brain.resetCombat();
+    setPosition(bot, 20.5, 76.5);
+    setPosition(human, 20.5, 16.5);
+    for (let n = 0; n < 1000 / TICK_MS && bot.weapon === slot; n++) engine.step(TICK_MS);
+    assert.equal(bot.weapon, WEAPON_IDS.indexOf(DEFAULT_WEAPON_ID), 'the bot draws its sidearm outside tap range');
   } finally {
     disposeAndProveUnhooked(engine, manager, calls);
   }
@@ -842,5 +861,6 @@ proveSndEconomyAndPrepSafety();
 provePlantAndDefuseBehavior();
 proveDroppedBombRecoveryAndGuard();
 proveGlaiveBehavior();
-proveSelvedgeBehavior();
+proveQuarryPurchase();
+proveQuarryBehavior();
 console.log('bot mode smoke: ok');

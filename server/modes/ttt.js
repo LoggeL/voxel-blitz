@@ -8,6 +8,7 @@ import { isPowerupSiteSupported } from '../../shared/powerup-sites.js';
 import { TttEquipment } from './ttt-equipment.js';
 import { TttTraps } from './ttt-traps.js';
 import { raycastVoxels } from '../../shared/raycast.js';
+import { cancelCharge } from '../sim/charge.js';
 
 /** Roles stay private until a body is identified or the round ends. */
 export class TttPolicy extends FunPolicy {
@@ -109,6 +110,7 @@ export class TttPolicy extends FunPolicy {
   }
   drop(p) {
     if (!p?.owned.length) return false;
+    cancelCharge(p);
     const weapon = p.owned[0], slot = WEAPON_IDS.indexOf(weapon);
     this.pickups.set(String(++this.serial), { id: String(this.serial), x: p.x, y: p.y, z: p.z,
       weapon, mag: p.mag[slot], reserve: p.reserve[slot] });
@@ -148,6 +150,7 @@ export class TttPolicy extends FunPolicy {
         p.grenades[index]++;this.pickups.delete(item.id);return true;
       }
       const slot = WEAPON_IDS.indexOf(item.weapon);
+      if (slot < 0) return false;
       this.pickups.delete(item.id);
       p.owned = [item.weapon]; p.weapon = slot; p.mag[slot] = item.mag; p.reserve[slot] = item.reserve;
       p.reloading = false; p.reloadState = null;

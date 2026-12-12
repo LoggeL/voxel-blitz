@@ -231,7 +231,7 @@ check('rodeo: RODEO when a jump would mount (rodeo.js contact rule), never at th
   assert.equal(state.titanfallTouchModel({ ...model, pilot: { ...model.pilot, rodeo: falling } }).context, 'RODEO');
 });
 const { WeaponState } = await import('../public/js/guns/weapon-state.js');
-for (const kit of [{ primary: 'kraber', at: 'mgl' }, { primary: 'kraber', at: 'archer' }, { primary: 'rifle', at: 'mgl' }]) {
+for (const kit of [{ primary: 'kraber', at: 'chargerifle' }, { primary: 'kraber', at: 'archer' }, { primary: 'rifle', at: 'thunderbolt' }]) {
   check(`digits ${kit.primary}/${kit.at}`, () => {
     const owned = titanfallOwned(contract.packTitanLoadout(kit));
     // WP0 stand-ins while WP4's ids are absent: kraber -> sniper, AT -> rocket.
@@ -263,6 +263,11 @@ check('loadout pack, storage (try/catch) and the loadout model', () => {
   assert.equal(loadoutMod.readStoredLoadout(storage), null);
   assert.equal(loadoutMod.writeStoredLoadout(packed, storage), true);
   assert.equal(loadoutMod.readStoredLoadout(storage), packed);
+  const legacy = packed | (3 << 4);
+  store.set(loadoutMod.LOADOUT_STORAGE_KEY, JSON.stringify({ v: 1, packed: legacy }));
+  assert.equal(loadoutMod.readStoredLoadout(storage),
+    contract.packTitanLoadout({ primary: 'lmg', at: 'chargerifle', tactical: 'cloak', titan: 'titan_ronin' }),
+    'stored picks keep primary, tactical and titan when an AT option is retired');
   store.set(loadoutMod.LOADOUT_STORAGE_KEY, '{garbage');
   assert.equal(loadoutMod.readStoredLoadout(storage), null);
   const throwing = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
@@ -270,7 +275,7 @@ check('loadout pack, storage (try/catch) and the loadout model', () => {
   assert.equal(loadoutMod.writeStoredLoadout(packed, throwing), false);
   const m = state.loadoutModel(packed, { team: 'bravo', dead: true, respawnIn: 2.5 });
   assert.equal(m.subtitle, 'IMC · ATTRITION'); assert.equal(m.deployLabel, 'DEPLOY · 2.5');
-  assert.deepEqual([m.primary.length, m.at.length, m.tactical.length, m.titans.length], [5, 4, 3, 5]);
+  assert.deepEqual([m.primary.length, m.at.length, m.tactical.length, m.titans.length], [5, 3, 3, 5]);
   assert.equal(m.titans.find(t => t.selected).type, 'titan_ronin');
   assert.equal(state.titanCard('titan_ion').frame, 'ATLAS · BALANCED FRAME');
   assert.equal(state.titanCard('titan_northstar').kit[0], 'PLASMA RAILGUN');
@@ -493,6 +498,11 @@ await acheck('titan-ui: pilot keys, titan keys, dash send order, eject triple-ta
   ui.frame(1 / 60, { nowMs: FIXTURE_NOW });
   assert.equal(ui.debugState().loadoutOpen, false, 'deploy: spawned, the screen stays closed');
   sent.length = 0;
+  app.input.wheelActive = true;
+  key('KeyE'); key('KeyQ'); key('KeyT');
+  window.dispatchEvent({ type: touchMod.TITANFALL_TOUCH_EVENT, detail: { action: 'pilotTactical', down: true } });
+  assert.deepEqual(sent, [], 'the radial menu owns keyboard and touch until it closes');
+  app.input.wheelActive = false;
   assert.equal(key('KeyE').defaultPrevented, true, 'E consumed in the pilot context');
   assert.equal(key('KeyQ').defaultPrevented, true, 'Q consumed (no lean)');
   assert.deepEqual(sent.map(s => s[1]), [{ call: 1 }, { tac: 1 }]);

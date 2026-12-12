@@ -7,13 +7,18 @@
 import assert from 'node:assert/strict';
 import { GameEngine } from '../server/game.js';
 import { destroyBlockDirect } from '../server/sim/combat.js';
+import { MAX_CHIPPED_CELLS } from '../server/sim/damage-surfaces.js';
+import { StructureSystem } from '../server/sim/structure.js';
 import { SupportField, PIN, pack } from '../server/sim/structure-field.js';
 import { GROUND_RULES } from '../server/sim/structure-ground.js';
 import { TerrainWatch } from '../server/bot-surface-nav.js';
 import { createMapState } from '../shared/worlddata.js';
 import { decodeMapFrame } from '../shared/world/serialize.js';
+import { createStateApi } from '../shared/world/state.js';
+import { rubbleShape } from '../shared/world/voxel-shapes.js';
+import { footprintCells, hullFootprint } from '../shared/vehicle-collision.js';
 import {
-  AIR, STONE, SAND, DIRT, BEDROCK, WOOD, PLANK, CONCRETE, BRICK, GLASS, ACCENT, BARRICADE, GROUND, SX, SZ,
+  AIR, STONE, SAND, DIRT, BEDROCK, WOOD, PLANK, CONCRETE, BRICK, GLASS, ACCENT, BARRICADE, GROUND, SX, SZ, MC_WATER, MC_PORTAL,
 } from '../shared/world/blocks.js';
 import {
   STRUCTURE_RULES, STRUCTURE_EVENT_KINDS, STRUCTURE_KIND, COLLAPSE_WEAPON, structureSpan,
@@ -166,7 +171,8 @@ function bridge(s) {
   assertFieldMatches(s, 'chain');
 }
 
-// 6. Budget: a big tower's support pass spreads over ticks; huge clusters split and crumble.
+// 6. Budget: a big tower's support pass spreads over ticks. Each release
+// keeps its columns whole so upper floors never fall through lower ones.
 {
   const s = scene();
   s.box(60, 11, 60, 68, 30, 68, CONCRETE);
@@ -181,8 +187,11 @@ function bridge(s) {
   const collapses = s.kinds('collapse');
   ok(collapses.length >= 2 && collapses.length <= STRUCTURE_RULES.maxChunksPerCluster, `the tower falls as ${collapses.length} capped chunks`);
   ok(collapses.every(e => e.n <= STRUCTURE_RULES.maxChunkCells), 'every chunk respects the chunk cell cap');
-  const removed = collapses.reduce((n, e) => n + e.n, 0) + s.kinds('crumble').reduce((n, e) => n + e.n, 0);
-  eq(removed, 9 * 9 * 19, 'every unsupported tower block either falls or crumbles');
+  const perTick = new Map();
+  for (const e of collapses) perTick.set(e.at, (perTick.get(e.at) ?? 0) + e.n);
+  ok(perTick.size > 1 && Math.max(...perTick.values()) <= STRUCTURE_RULES.maxRemovalsPerTick, 'tower release stays inside its per-tick budget');
+  eq(collapses.reduce((n, e) => n + e.n, 0), 9 * 9 * 19, 'the entire tower can fall within the panel budget');
+  ok(collapses.every(e => e.n % 19 === 0 && Math.round(-collapseOffset(e, e.land)[1]) === 1), 'each column falls only the single missing storey');
   assertFieldMatches(s, 'tower');
 }
 
@@ -652,6 +661,225 @@ function bridge(s) {
   s.settle();
   eq(above(), 0, 'a 4-brick neck does not: the column is crushed and falls');
   ok(s.kinds('collapse').every(e => s.creditOf(e) === 'sapper'), 'credited to the sapper');
+}
+
+// 25. One side of a roof lands on a ledge. The open span must continue to
+// the floor, even if its seeded drift points into the side of the ledge.
+{
+  const s = scene({ rules: { rubble: { ...STRUCTURE_RULES.rubble, fraction: 1 } } });
+  s.box(30, 11, 40, 32, 16, 40, STONE);
+  s.box(33, 11, 40, 33, 17, 40, CONCRETE);
+  s.box(30, 18, 40, 37, 18, 40, PLANK);
+  s.settle();
+  eq(s.kinds('creak').length, 0, 'a roof over a ledge stands until its post goes');
+  for (let y = 11; y <= 17; y++) s.destroy(33, y, 40, 'demo');
+  s.settle();
+  const roof = s.kinds('collapse');
+  const arrivals = roof.map(e => [e.n, Math.round(-collapseOffset(e, e.land)[1])]).sort((a, b) => a[1] - b[1]);
+  eq(arrivals, [[3, 1], [5, 7]], 'the two connected roof panels fall to the ledge and floor independently');
+  eq(new Set(roof.map(e => e.k)).size, 1, 'one creak warns for the whole shearing roof');
+  ok(roof.every(e => s.creditOf(e) === 'demo'), 'each falling panel retains the source');
+  const landings = s.kinds('collapseLand');
+  eq(landings.map(e => e.n), [3, 5], 'the shorter drop lands first');
+  ok(landings[1].speed > landings[0].speed, 'the longer fall reaches the floor faster');
+  eq(s.world.getBlock(31, 17, 40), PLANK, 'rubble rests on the raised ledge');
+  eq(s.world.getBlock(35, 11, 40), PLANK, 'the low end of the roof leaves rubble at ground level');
+  assertFieldMatches(s, 'split roof');
+}
+
+// 26. The warning is long enough to make another cut. A disconnected
+// pair should not pivot as one object around the newly opened hole.
+{
+  const s = scene();
+  s.box(43, 11, 40, 43, 15, 40, CONCRETE);
+  s.box(40, 16, 40, 46, 16, 40, PLANK);
+  s.settle();
+  for (let y = 11; y <= 15; y++) s.destroy(43, y, 40, 'first');
+  s.run(4);
+  eq(s.kinds('creak').length, 1, 'one beam in the warning phase');
+  s.destroy(43, 16, 40, 'second');
+  s.settle();
+  const beam = s.kinds('collapse');
+  eq(beam.map(e => e.n), [3, 3], 'the two cut halves now have independent pivots');
+  eq(beam.map(e => e.p[0]).sort((a, b) => a - b), [41.5, 45.5], 'both pivots are in solid parts of the beam');
+  ok(beam.every(e => s.creditOf(e) === 'first'), 'cutting an already unsupported beam cannot steal credit');
+}
+
+// 27. All 512 blocks of an aligned 8x8x8 cube occupied one old storage
+// bucket. No release, scripted or ordinary, can exceed the chunk limit.
+for (const scripted of [false, true]) {
+  const s = scene();
+  s.box(32, 11, 32, 39, 15, 39, CONCRETE);
+  s.box(32, 16, 32, 39, 23, 39, BRICK);
+  s.settle();
+  const cells = [];
+  for (let y = 16; y <= 23; y++) for (let z = 32; z <= 39; z++) for (let x = 32; x <= 39; x++) cells.push(pack(x, y, z));
+  if (scripted) s.structure.bringDown(cells, { chunkCap: 4 });
+  for (let x = 32; x <= 39; x++) for (let z = 32; z <= 39; z++) s.destroy(x, 15, z);
+  s.settle();
+  const cube = s.kinds('collapse').filter(e => e.o[1] >= 16);
+  ok(cube.length >= 2 && cube.every(e => e.n <= STRUCTURE_RULES.maxChunkCells), '8³ cube obeys the cap, scripted=' + scripted);
+  if (!scripted) {
+    eq(cube.map(e => e.n), [256, 256], 'the volume is shared between cohesive panels');
+    const columns = cube.flatMap(e => [...new Set(structureEventCells(e).map(c => pack(c.x, 0, c.z)))]);
+    eq(columns.length, 64, 'the seam keeps each complete vertical column in a single falling piece');
+  }
+  const fallen = cube.flatMap(structureEventCells).map(({ x, y, z }) => pack(x, y, z));
+  eq(fallen.sort((a, b) => a - b), cells, 'the cube is partitioned without loss or duplicate pieces');
+}
+
+// 28. Identical footprints in different materials. The two wooden halves
+// touch the same player's bounds on the seam and must count as one impact.
+for (const type of [PLANK, CONCRETE, STONE]) {
+  const s = scene({ rules: { drift: [0, 0] }, prebuild(set) {
+    for (const x of [47, 52]) for (let y = 11; y <= 14; y++) set(x, y, 40, CONCRETE);
+    for (let x = 45; x <= 54; x++) set(x, 15, 40, type);
+  } });
+  s.settle();
+  s.engine.addClient('under', 'Under');
+  const p = s.engine.entities.get('under');
+  Object.assign(p, { x: 50, y: 11, z: 40.5, spawnProtected: false, spawnProtectedUntil: 0, hp: 100, armor: 0 });
+  for (const x of [47, 52]) for (let y = 11; y <= 14; y++) s.destroy(x, y, 40);
+  for (let i = 0; i < 80; i++) { Object.assign(p, { x: 50, z: 40.5, vx: 0, vz: 0 }); s.engine.step(); }
+  eq(s.kinds('collapse').map(e => e.n), type === PLANK ? [5, 5] : [10], 'material sets the cohesive width of the falling beam');
+  eq(s.kinds('hit').filter(e => e.victim === 'under').length, 1, 'no duplicate impact damage at a fracture seam');
+}
+
+// 29. Debris leaves water, portals and partly open surfaces alone, even
+// when every landing cell is picked to become rubble.
+{
+  const s = scene({ rules: { drift: [0, 0], rubble: { ...STRUCTURE_RULES.rubble, fraction: 1 } } });
+  s.box(53, 11, 40, 53, 15, 40, CONCRETE);
+  s.box(50, 16, 40, 54, 16, 40, PLANK);
+  s.set(50, 11, 40, MC_WATER);
+  s.set(51, 11, 40, MC_PORTAL);
+  s.world.setShape(52, 10, 40, rubbleShape(STONE, 9));
+  s.engine.pushShapeDelta(52, 10, 40);
+  s.settle();
+  for (let y = 11; y <= 15; y++) s.destroy(53, y, 40);
+  s.settle();
+  eq([50, 51, 52, 53, 54].map(x => s.world.getBlock(x, 11, 40)), [MC_WATER, MC_PORTAL, AIR, PLANK, PLANK],
+    'rubble needs a free destination and a supporting surface');
+  eq(s.kinds('collapseLand').map(e => e.r), [2], 'only committed piles count in the landing event');
+}
+
+// 30. A side wall alongside a clear shaft can stop drift but never catch
+// the falling mass above the shaft bottom.
+{
+  const s = scene();
+  const panel = [{ x: 73, y: 18, z: 40, t: PLANK }];
+  const free = s.structure.landing(panel, 0.6, 0);
+  eq([free.drop, free.vx], [7, 0.6], 'a clear fall can drift');
+  s.box(74, 11, 40, 74, 16, 40, STONE);
+  const blocked = s.structure.landing(panel, 0.6, 0);
+  eq([blocked.drop, blocked.ms, blocked.vx], [7, free.ms, 0], 'the lip cancels lateral motion, retaining the full fall');
+}
+
+// 31. Replacing a voxel during a warning cancels its original fall. Even
+// a replacement that itself loses support gets the full warning.
+{
+  const s = scene();
+  s.set(60, 18, 30, PLANK);
+  s.run(8);
+  s.destroy(60, 18, 30);
+  s.set(60, 18, 30, BRICK);
+  s.settle();
+  const creaks = s.kinds('creak'), falls = s.kinds('collapse');
+  eq(creaks.length, 2, 'separate warnings for two blocks at one coordinate');
+  eq(falls.map(e => e.k), [creaks[1].id], 'the old warning cannot consume a replacement');
+  ok(falls[0].at >= creaks[1].at + creaks[1].fall, 'the replacement gets its entire warning time');
+}
+
+// 32. The room has space for only one further detail cell. The next
+// landing completes without creating extra shape codes or full cubes.
+{
+  const s = scene({ rules: { drift: [0, 0], rubble: { ...STRUCTURE_RULES.rubble, fraction: 1 } } });
+  const count = Object.getOwnPropertyDescriptor(s.world, 'shapeCount').get, initial = s.world.shapeCount;
+  Object.defineProperty(s.world, 'shapeCount', { get: () => MAX_CHIPPED_CELLS - 1 + count.call(s.world) - initial });
+  Object.defineProperty(s.world, 'fineDamage', { value: true });
+  s.box(42, 18, 30, 45, 18, 30, PLANK);
+  s.settle();
+  eq(s.kinds('collapseLand').map(e => e.r), [1], 'the landing respects the shared shape budget');
+  eq(s.world.shapeCount, MAX_CHIPPED_CELLS, 'no extra mounds past the shape limit');
+  eq([42, 43, 44, 45].filter(x => s.world.getBlock(x, 11, 30) !== AIR).length, 1, 'no full-cube fallback at the cap');
+}
+
+// 33. Several warnings expire together. Only the first beam spans ticks,
+// only one of its pieces can animate and the room has two slots in total.
+{
+  const s = scene({ rules: { maxRemovalsPerTick: 6, maxChunksPerCluster: 1, maxActiveChunks: 2 } });
+  s.box(40, 18, 30, 49, 18, 30, PLANK);
+  s.box(63, 18, 30, 67, 18, 30, PLANK);
+  s.box(81, 18, 30, 85, 18, 30, PLANK);
+  s.settle();
+  eq(s.kinds('collapse').map(e => e.n), [6, 5], 'the first beam cannot consume a second slot on the next tick');
+  eq(s.kinds('crumble').map(e => e.n), [4, 5], 'excess pieces crumble once, preserving the room cap');
+  eq(s.kinds('collapseLand').length, 2, 'only animated panels cause impacts');
+  const all = [...s.kinds('collapse'), ...s.kinds('crumble')].flatMap(structureEventCells);
+  eq(new Set(all.map(c => c.x)).size, 20, 'each released cell appears exactly once across both event types');
+}
+
+// 34. A tiny cut in a wide slab cannot reach the load threshold. Earlier
+// holes still count, including after rebinding a pre-damaged world.
+{
+  const dimensions = { sx: 32, sy: 16, sz: 32 }, plane = 32 * 32;
+  const template = new Uint8Array(16 * plane);
+  template.fill(STONE, 0, 6 * plane);
+  for (let z = 8; z < 18; z++) for (let x = 8; x < 18; x++) template[6 * plane + z * 32 + x] = CONCRETE;
+  const world = createStateApi(template.slice(), new Uint8Array(plane), null, 'foundry', null, dimensions, template);
+  const structure = new StructureSystem({ world });
+  const section = (x, z) => {
+    const column = pack(x, 0, z);
+    return structure.crossSection(6, column, new Map([[column, {}]]), new Set());
+  };
+  world.setBlock(8, 6, 8, AIR);
+  const first = section(8, 8);
+  ok(first.solid < 20 && first.cut < (first.solid + first.cut) * STRUCTURE_RULES.load.minCutShare,
+    'a safe slab skips most of the flood fill');
+  for (let z = 8; z < 10; z++) for (let x = 8; x < 18; x++) world.setBlock(x, 6, z, AIR);
+  const edge = section(17, 9);
+  eq([edge.cut, edge.solid], [20, 80], 'previous losses still trigger a full search at exactly 20 percent');
+  structure.reset();
+  eq(section(17, 9), edge, 'reset with a damaged template falls back to the full survey');
+}
+
+// 35. A diagonal vehicle has track tips outside either upright half-span
+// and free corners inside its bounding box. Movement, impacts and rubble
+// clearance must agree about the cells that touch the chassis.
+{
+  const s = scene({ rules: { rubble: { ...STRUCTURE_RULES.rubble, fraction: 1, max: 64 } }, prebuild(set) {
+    for (let x = 43; x <= 52; x++) for (let z = 43; z <= 52; z++) for (let y = 1; y <= FLOOR; y++) set(x, y, z, AIR);
+  } });
+  const tank = { id: 'diagonal', type: 'tank', hp: 1000, x: 48, y: 1, z: 48, yaw: 0 };
+  const vs = s.engine.vehicles;
+  vs.vehicles.set(tank.id, tank);
+  const impacts = [];
+  vs.damage = id => { impacts.push(id); return true; };
+  const drop = 5, landMs = 1000 * Math.sqrt(2 * drop / STRUCTURE_RULES.gravity);
+  const panel = { mass: 1, v: [0, 0, 0], landMs, drop, pivot: [48, 6.5, 48], seed: 777, id: 'test', cells: [] };
+  for (let x = 44; x <= 51; x++) for (let z = 44; z <= 51; z++) panel.cells.push({ x, y: 6, z, t: PLANK });
+  for (const yaw of [0, Math.PI / 8, -Math.PI / 4, Math.PI / 4]) {
+    tank.yaw = yaw;
+    const footprint = footprintCells(hullFootprint(tank.type, tank.x, tank.z, yaw));
+    const missed = [], struck = [];
+    for (let i = 0; i < footprint.length; i += 2) {
+      const x = footprint[i], z = footprint[i + 1];
+      if (!s.structure.occupied(x, tank.y, z)) missed.push([x, z]);
+    }
+    eq(missed, [], 'rubble clearance covers every footprint cell, yaw=' + yaw);
+    for (const c of panel.cells) {
+      impacts.length = 0;
+      const chunk = { ...panel, cells: [c], o: [c.x, c.y, c.z], size: [1, 1, 1], hit: new Set() };
+      s.structure.contacts(chunk, 0, landMs, true);
+      if (impacts.length) struck.push(c.x, c.z);
+    }
+    eq(struck, footprint, 'a vertical sweep hits exactly the rotated footprint, yaw=' + yaw);
+  }
+  const clear = () => vs.clearHull(tank, tank.x, tank.y, tank.z, tank.yaw);
+  ok(clear(), 'diagonal tank starts clear');
+  s.structure.land(panel);
+  ok(clear(), 'landing across both tracks leaves the tank free to move');
+  eq(s.world.getBlock(45, 1, 50), PLANK, 'debris can still settle in an empty corner beside the rotated hull');
 }
 
 console.log(`structure-test: ${passed} checks passed`);

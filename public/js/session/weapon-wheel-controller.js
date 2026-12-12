@@ -1,5 +1,6 @@
 import { WEAPONS, WEAPON_IDS } from '../../../shared/combatmath.js';
 import { WEAPON_NAMES, WEAPON_CLASSES, DEPLOYABLE_ART, weaponImagePath } from '../ui/hud-support.js';
+import { sameEntries } from '../ui/weapon-wheel/selection.js';
 import { usesOwnedLoadout } from '../../../shared/modes.js';
 import { KIT_DIGIT_ROLES, KIT_GADGET_LABELS, kitWeaponRole as kitRole, kitWeaponDigit } from '../../../shared/conquest-kits.js';
 import { ICON_PATHS } from '../ui/conquest/icons.js';
@@ -21,8 +22,8 @@ export const WHEEL_GROUPS = Object.freeze([
   ['close', 'CLOSE', ['smg', 'shotgun']],
   ['precision', 'PRECISION', ['sniper', 'lance', 'kraber', 'chargerifle']],
   ['heavy', 'HEAVY', ['lmg', 'minigun', 'flamethrower']],
-  ['launcher', 'LAUNCHERS', ['rocket', 'mgl', 'glaive', 'stinger', 'archer']],
-  ['special', 'SPECIAL', ['longarc', 'bubble', 'selvedge', 'thunderbolt']],
+  ['launcher', 'LAUNCHERS', ['rocket', 'quarry', 'glaive', 'stinger', 'archer']],
+  ['special', 'SPECIAL', ['longarc', 'bubble', 'thunderbolt']],
   ['sidearm', 'SIDEARM', ['revolver']],
   ['melee', 'MELEE', ['knife']],
 ].map(([group, label, ids]) => Object.freeze({ group, label, ids: Object.freeze(ids) })));
@@ -39,6 +40,10 @@ function kitSlotAction(id) {
 
 /** Kit-relative digit of the gadget role (slot key 3): a deployable gadget answers to it too. */
 const GADGET_DIGIT = KIT_DIGIT_ROLES.indexOf('gadget');
+
+function hasIssuedLoadout(context) {
+  return usesOwnedLoadout(context.match?.mode) && Array.isArray(context.self?.owned);
+}
 
 /** Wheel art for a deployable gadget: its slot art (DEPLOYABLE_ART), else its Conquest glyph (public/js/ui/conquest/icons.js) as an SVG image. */
 function deployableIcon(id) {
@@ -109,7 +114,6 @@ export class WeaponWheelController {
     this.onDeployable = typeof onDeployable === 'function' ? onDeployable : null;
     this.forceOpen = forceOpen;
     this.open = false;
-    this._entriesSig = '';
     /** The list last handed to the overlay: its picks are indices into this one. */
     this._shown = [];
   }
@@ -119,10 +123,9 @@ export class WeaponWheelController {
    * inventory-based modes with a server owned list that is the list (plus the
    * TTT knife); elsewhere the free roster. `key` is the global slot key.
    */
-  entries() {
-    const context = this.getContext();
+  entries(context = this.getContext()) {
     const mode = context.match?.mode;
-    const authoritative = Array.isArray(context.self?.owned) && usesOwnedLoadout(mode);
+    const authoritative = hasIssuedLoadout(context);
     if (authoritative && mode === 'conquest') return this.kitEntries(context);
     if (authoritative && mode === 'titanfall') return this.kitEntries(context, 'titanfall');
     // Kit-only gadgets (the STINGER) only appear when the authoritative kit owns them.
@@ -184,129 +187,138 @@ export class WeaponWheelController {
     return entries.findIndex(entry => (entry.deployable ? GADGET_DIGIT : kitWeaponDigit(entry.id)) === digitSlot);
   }
 
-  /**
-   * Open the radial wheel: freezes aim in the input seam and shows the overlay.
-   * Unlocked pointers hover directly; locked mouse movement steers a virtual cursor.
-   */
-  openWheel() {
-    const context = this.getContext();
-    if (!context.weapon || this.open) return false;
-    const entries = this.entries();
-    // Nothing carried: there is no wheel to hold the aim for.
-    if (!entries.length) return false;
+  // Evaluate this again on confirmation, including direct HUD/touch callbacks.
+  // A modal, seat change or a death may arrive before the next frame.
+  _usable(context) {
+    if (!context.weapon || !context.enabled || !context.alive || context.match?.phase === 'post' ||
+        context.self?.state !== 'alive' || context.spectating || context.piloting ||
+        this.input.uiCaptured || this.input.isBuildMode?.() ||
+        this.hud.settingsOpen || this.hud.isBuyMenuOpen?.() || this.hud.touchScoreboardOpen) return false;
+    const seated = context.vehicleSeated || context.self.vehicleId != null;
+    return !seated || (context.personalWeapons && context.match?.mode !== 'titanfall');
+  }
+
+  _stillOpen(context) {
+    return this.open && this.input.isWeaponWheelOpen?.() !== false &&
+      this._mode === context.match?.mode && this._actor === context.self?.id &&
+      this._vehicle === context.self?.vehicleId && this._issued === hasIssuedLoadout(context);
+  }
+
+  openWheel(context = this.getContext()) {
+    if (this.open) return false;
+    const entries = (context.weapon && (this.forceOpen || this._usable(context))) ? this.entries(context) : [];
+    if (!entries.length) {
+      // Refusing a request must also discard its release and motion.
+      this.input.setWeaponWheelOpen(false);
+      return false;
+    }
     this.open = true;
+    this._mode = context.match?.mode;
+    this._actor = context.self?.id;
+    this._vehicle = context.self?.vehicleId;
+    this._issued = hasIssuedLoadout(context);
     this._shown = entries;
     this.input.setWeaponWheelOpen(true);
     this.hud.setWeaponWheelState({
       open: true,
+      source: this.input.wheelSource || 'key',
       entries,
       pointerInteractive: true,
-      canMovePointer: () => !this.input.isWeaponWheelClosing(),
+      canMovePointer: () => this.open && this.input.isWeaponWheelOpen?.() !== false &&
+        !this.input.isWeaponWheelClosing?.(),
     });
-    this._entriesSig = '';
     return true;
   }
 
-  /**
-   * Close the wheel. A non-null `slot` equips through forceWeapon, which re-checks
-   * the authoritative owned list; cancel paths pass null and switch nothing.
-   */
-  close(slot = null) {
-    const context = this.getContext();
+  close() {
     if (!this.open) return false;
-    this.open = false;
-    this.input.setWeaponWheelOpen(false);
-    this.hud.setWeaponWheelState({ open: false });
-    if (slot !== null && context.weapon) {
-      context.weapon.forceWeapon(slot, { mode: context.match?.mode, owned: context.self?.owned });
-    }
+    this._finish();
     return true;
   }
 
-  /**
-   * Confirm a wheel pick by entry index (digit, gamepad confirm, touch/pointer
-   * release); the entry's `slot` is what gets equipped. The index counts in the
-   * list on screen, so a weapon gained or lost since the last frame cannot shift
-   * the pick onto a neighbour. An already-current weapon, one no longer carried,
-   * or an index without an entry, just closes.
-   */
+  _dismissOverlay(committed = null) {
+    this.open = false;
+    this._shown = [];
+    this.hud.setWeaponWheelState(committed == null ? { open: false } : { open: false, committed });
+  }
+
+  _finish(committed = null) {
+    this.input.setWeaponWheelOpen(false);
+    this._dismissOverlay(committed);
+  }
+
+  /** Resolve the entry the player saw by id against the latest loadout. */
   commit(index) {
+    if (!this.open) return false;
     const context = this.getContext();
-    if (!this.open) return;
-    const picked = this._shown[index];
-    const entry = picked && this.entries().find(candidate => candidate.id === picked.id);
-    if (entry?.deployable) {
-      this.close();
-      this.onDeployable?.(entry.deployable);
-      return;
+    const picked = Number.isInteger(index) && this._shown[index];
+    const valid = picked && this._stillOpen(context) && this._usable(context);
+    const entry = valid && this.entries(context).find(candidate => candidate.id === picked.id);
+    let accepted = false;
+    if (entry?.owned) {
+      if (entry.deployable) {
+        accepted = !!this.onDeployable && this.onDeployable(entry.deployable) !== false;
+      } else {
+        accepted = entry.current || entry.slot === context.weapon.slot ||
+          context.weapon.forceWeapon(entry.slot, { mode: this._mode, owned: context.self.owned }) !== false;
+      }
     }
-    if (!entry?.owned || entry.current || entry.slot === context.weapon?.slot) {
-      this.close();
-    } else {
-      this.close(entry.slot);
+    this._finish(accepted ? index : null);
+    return accepted;
+  }
+
+  /** Drain in event order, even when the press and release shared a frame. */
+  _applyChanges() {
+    const changes = this.input.takeWheelChanges(this.hud.weaponWheelRadius());
+    if (!changes) return;
+    for (const change of changes) {
+      this.hud.setWeaponWheelState(change);
+      if (!this.open) return; // A deliberate outward mouse flick may commit synchronously.
     }
   }
 
-  /**
-   * Per-frame wheel pump: ?ui=wheel debug force-open, open/close validation against
-   * the live gameplay state, highlight streaming, and cancel/release edge handling.
-   */
   sync() {
-    const context = this.getContext();
-    const forced = this.forceOpen && !!context.weapon;
-    if (forced && !this.open) this.openWheel();
-    const openable = context.enabled && context.alive &&
-      context.self?.state === 'alive' && context.spectating !== true &&
-      !this.hud.isBuyMenuOpen() && !this.hud.settingsOpen &&
-      // Titanfall: no infantry wheel while seated in a titan (§6.2).
-      !(context.match?.mode === 'titanfall' && context.self?.vehicleId != null);
-    if (this.open && ((!forced && !openable) || this.input.isWeaponWheelOpen?.() === false)) {
-      this.close();
-      return;
-    }
+    // A background tab can resume with the old overlay still painted but a
+    // fresh key press already queued. Retire only the previous overlay.
+    if (this.open && this.input.isWeaponWheelPending?.()) this._dismissOverlay();
     if (this.input.takeWheelCancelRequest()) {
       if (!this.close()) this.input.setWeaponWheelOpen(false);
       return;
     }
-    if (!this.open) {
-      if (!this.input.takeWheelOpenRequest() || (!forced && !openable)) return;
-      if (!this.openWheel()) return;
-    }
+    if (!this.open && !this.input.takeWheelOpenRequest() && !this.forceOpen) return;
+    const context = this.getContext();
+    if (this.open) {
+      if (!this._stillOpen(context) || (!this.forceOpen && !this._usable(context))) {
+        this.close();
+        return;
+      }
+    } else if (!this.openWheel(context)) return;
+
     const direct = this.input.takeWheelDirectSlot();
     if (direct !== null) {
       this.commit(this.directIndex(direct, this._shown));
       return;
     }
-    const steps = this.input.takeWheelSteps();
-    if (steps) this.hud.setWeaponWheelState({ step: steps });
-    const vector = this.input.takeWheelVector(this.hud.weaponWheelRadius());
-    if (vector.x || vector.y) {
-      this.hud.setWeaponWheelState({ dx: vector.x, dy: vector.y });
-      if (!this.open) return; // Crossing the outer ring can commit synchronously.
-    }
+    this._applyChanges();
+    if (!this.open) return;
     if (this.input.takeWheelRelease()) {
-      const highlighted = this.hud.weaponWheelHighlight();
-      if (highlighted >= 0) this.commit(highlighted);
-      else this.close();
+      this.commit(this.hud.weaponWheelHighlight());
       return;
     }
-    const entries = this.entries();
-    const sig = entries.map((entry) =>
-      `${entry.id}|${entry.name}|${entry.ammo}|${entry.key}|${entry.owned ? 1 : 0}|${entry.current ? 1 : 0}`).join(';');
-    if (sig !== this._entriesSig) {
-      this._entriesSig = sig;
+
+    // Refresh only after consuming gestures against the list already on screen.
+    const entries = this.entries(context);
+    if (!entries.length) {
+      this.close();
+      return;
+    }
+    if (!sameEntries(entries, this._shown)) {
       this._shown = entries;
       this.hud.setWeaponWheelState({ entries });
     }
   }
 
-  reset() {
-    this.open = false;
-    this._entriesSig = '';
-    this._shown = [];
-    this.input.setWeaponWheelOpen(false);
-    this.hud.setWeaponWheelState({ open: false });
-  }
+  reset() { this._finish(); }
 }
 
 /**

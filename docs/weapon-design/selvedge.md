@@ -1,5 +1,7 @@
 # SL-2 SELVEDGE
 
+> Retired design. The current roster includes the [QV-6 QUARRY](quarry.md) in its place.
+
 The Selvedge lays a line of light between two points on voxel terrain. Pin the floor on either side of a doorway and the pulse sweeps across the opening. The pulse starts at the first pin, so the order of the taps determines which side it reaches first.
 
 ## Using the stitcher

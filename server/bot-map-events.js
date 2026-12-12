@@ -383,15 +383,15 @@ function roadCosts(graph, start, closed) {
 const nearestNode = (graph, point) => graph.nodes.reduce((best, n) => (!best || flat(n, point) < flat(best, point) ? n : best), null);
 const DENIAL_CACHE = new WeakMap(), COST_CACHE = new WeakMap();
 
-/** roadCosts, shared by both sides and every structure for cacheMs (keyed by start node and closed set). */
-function cachedCosts(graph, start, closed, now, ttl) {
+/** The road graph is static. Only the start node and the set of closures change its route costs. */
+function cachedCosts(graph, start, closed) {
   let cache = COST_CACHE.get(graph);
   if (!cache) COST_CACHE.set(graph, cache = new Map());
   const key = `${start.id}|${[...closed].sort().join(',')}`;
   const hit = cache.get(key);
-  if (hit && now - hit.at < ttl && now >= hit.at) return hit.costs;
+  if (hit) return hit;
   const costs = roadCosts(graph, start, closed);
-  cache.set(key, { at: now, costs });
+  cache.set(key, costs);
   if (cache.size > 96) cache.delete(cache.keys().next().value);
   return costs;
 }
@@ -438,15 +438,16 @@ export function crossingDenial(game, team, { close = [], open = [] } = {}, rules
   const now = game.now ?? 0;
   const hit = cache.get(key);
   if (hit && now - hit.at < rules.cacheMs) return hit.result;
+  const destinations = new Map(flags.map(f => [f, nearestNode(graph, f)]));
   const side = s => {
     const sources = [bases[s], ...flags.filter(f => f.owner === s)].filter(Boolean);
     let sum = 0, routes = 0;
     for (const src of sources) {
-      const from = nearestNode(graph, src);
-      const before = cachedCosts(graph, from, base, now, rules.cacheMs), after = cachedCosts(graph, from, scenario, now, rules.cacheMs);
+      const from = destinations.get(src) ?? nearestNode(graph, src);
+      const before = cachedCosts(graph, from, base), after = cachedCosts(graph, from, scenario);
       for (const f of flags) {
         if (f === src) continue;
-        const to = nearestNode(graph, f).id;
+        const to = destinations.get(f).id;
         if (!Number.isFinite(before[to])) continue;
         sum += Number.isFinite(after[to]) ? after[to] - before[to] : rules.unreachableM;
         routes++;

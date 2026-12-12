@@ -69,7 +69,7 @@ function serverNow(ctx) {
 }
 
 function vc() { return S?.app?.vehicleController ?? null; }
-function inputEnabled() { return S?.app?.session?.gameplayInputEnabled !== false; }
+function inputEnabled() { return S?.app?.session?.gameplayInputEnabled !== false && !S?.app?.input?.wheelActive; }
 function seatedInOwnTitan() {
   const controller = vc();
   const row = S?.client?.selfRow?.();
@@ -186,7 +186,7 @@ function onTitanAction(action, down) {
 
 function onTouch(event) {
   const { action, down } = event?.detail ?? {};
-  if (!S || typeof action !== 'string') return;
+  if (!S || typeof action !== 'string' || (down && !inputEnabled())) return;
   if (action === 'callTitan') {
     if (!down) { S.touchEmbarkAt = null; return; }
     const context = titanfallTouchModel(S.model)?.context ?? null;

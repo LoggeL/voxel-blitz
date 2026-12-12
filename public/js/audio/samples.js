@@ -2,18 +2,16 @@ import { WEAPON_IDS } from '../../../shared/combatmath.js';
 import { ANNOUNCER_CUES } from '../../../shared/announcer.js';
 import { FOOTSTEP_SLOTS } from './footsteps.js';
 import { pickaxeSampleFiles } from './pickaxe.js';
+import { infantrySampleFiles } from './infantry-samples.js';
+import { quarrySampleFiles } from './quarry.js';
 
 const SLOT_ROOT = '/assets/audio';
 const announcerManifest = Object.fromEntries(Object.keys(ANNOUNCER_CUES).map(cue =>
   [`announcer.${cue}`, `${SLOT_ROOT}/announcer/quake/${cue}.wav`]));
 
+const quarryManifest = quarrySampleFiles(SLOT_ROOT);
 const sampleFileSlots = {
   ...announcerManifest,
-  'weapons.rifle.fire': `${SLOT_ROOT}/weapons/rifle/fire.ogg`,
-  'weapons.smg.fire': `${SLOT_ROOT}/weapons/smg/fire.ogg`,
-  'weapons.shotgun.fire': `${SLOT_ROOT}/weapons/shotgun/fire.ogg`,
-  'weapons.sniper.fire': `${SLOT_ROOT}/weapons/sniper/fire.ogg`,
-  'weapons.lmg.fire': `${SLOT_ROOT}/weapons/lmg/fire.ogg`,
   'weapons.minigun.fire': `${SLOT_ROOT}/weapons/minigun/fire.ogg`,
   'weapons.minigun.fire.2': `${SLOT_ROOT}/weapons/minigun/fire-2.ogg`,
   'weapons.minigun.fire.3': `${SLOT_ROOT}/weapons/minigun/fire-3.ogg`,
@@ -23,12 +21,10 @@ const sampleFileSlots = {
   'pickaxe.impact': `${SLOT_ROOT}/weapons/knife/impact.ogg`,
   'pickaxe.impact.2': `${SLOT_ROOT}/weapons/knife/impact-2.ogg`,
   'weapons.flamethrower.loop': `${SLOT_ROOT}/weapons/flamethrower/loop.ogg`,
-  'weapons.revolver.fire': `${SLOT_ROOT}/weapons/revolver/fire.ogg`,
-  'weapons.longarc.fire': `${SLOT_ROOT}/weapons/longarc/fire.ogg`,
   'weapons.lance.fire': `${SLOT_ROOT}/weapons/lance/fire.ogg`,
   'weapons.rocket.fire': `${SLOT_ROOT}/weapons/rocket/fire.ogg`,
   'weapons.glaive.fire': `${SLOT_ROOT}/weapons/glaive/fire.ogg`,
-  'weapons.selvedge.fire': `${SLOT_ROOT}/weapons/selvedge/fire.ogg`,
+  ...quarryManifest,
   // SP-2 DOPPLER: the doublet, and the single report of a magazine's last odd round.
   'weapons.doppler.fire': `${SLOT_ROOT}/weapons/doppler/fire.ogg`,
   'weapons.doppler.fire.2': `${SLOT_ROOT}/weapons/doppler/fire-single.ogg`,
@@ -85,7 +81,9 @@ for (const [surface, slots] of Object.entries(FOOTSTEP_SLOTS)) {
 Object.assign(sampleFileSlots, footstepManifest);
 // IRON PICK per-material dig takes, glass shatters and melee attack cues.
 const pickaxeManifest = pickaxeSampleFiles(SLOT_ROOT);
-Object.assign(sampleFileSlots, pickaxeManifest);
+// Override the documented generic reload slots with the actual aligned cuts.
+const infantryManifest = infantrySampleFiles(SLOT_ROOT);
+Object.assign(sampleFileSlots, pickaxeManifest, infantryManifest);
 export const SAMPLE_FILE_SLOTS = Object.freeze(sampleFileSlots);
 
 // Only files that ship with the game belong here. The wider slot catalog stays
@@ -94,6 +92,7 @@ export const BUILTIN_SAMPLE_MANIFEST = Object.freeze({
   ...announcerManifest,
   ...footstepManifest,
   ...pickaxeManifest,
+  ...infantryManifest,
   'human.pain.light': SAMPLE_FILE_SLOTS['human.pain.light'],
   'human.pain.light.2': SAMPLE_FILE_SLOTS['human.pain.light.2'],
   'human.pain.light.3': SAMPLE_FILE_SLOTS['human.pain.light.3'],
@@ -117,11 +116,6 @@ export const BUILTIN_SAMPLE_MANIFEST = Object.freeze({
   'grenades.rocket.explosion': SAMPLE_FILE_SLOTS['grenades.rocket.explosion'],
   'combat.grenadePin': SAMPLE_FILE_SLOTS['combat.grenadePin'],
   'combat.grenadeThrow': SAMPLE_FILE_SLOTS['combat.grenadeThrow'],
-  'weapons.rifle.fire': SAMPLE_FILE_SLOTS['weapons.rifle.fire'],
-  'weapons.smg.fire': SAMPLE_FILE_SLOTS['weapons.smg.fire'],
-  'weapons.shotgun.fire': SAMPLE_FILE_SLOTS['weapons.shotgun.fire'],
-  'weapons.sniper.fire': SAMPLE_FILE_SLOTS['weapons.sniper.fire'],
-  'weapons.lmg.fire': SAMPLE_FILE_SLOTS['weapons.lmg.fire'],
   'weapons.minigun.fire': SAMPLE_FILE_SLOTS['weapons.minigun.fire'],
   'weapons.minigun.fire.2': SAMPLE_FILE_SLOTS['weapons.minigun.fire.2'],
   'weapons.minigun.fire.3': SAMPLE_FILE_SLOTS['weapons.minigun.fire.3'],
@@ -130,20 +124,12 @@ export const BUILTIN_SAMPLE_MANIFEST = Object.freeze({
   'pickaxe.impact': SAMPLE_FILE_SLOTS['pickaxe.impact'],
   'pickaxe.impact.2': SAMPLE_FILE_SLOTS['pickaxe.impact.2'],
   'weapons.flamethrower.loop': SAMPLE_FILE_SLOTS['weapons.flamethrower.loop'],
-  'weapons.revolver.fire': SAMPLE_FILE_SLOTS['weapons.revolver.fire'],
-  'weapons.longarc.fire': SAMPLE_FILE_SLOTS['weapons.longarc.fire'],
   'weapons.lance.fire': SAMPLE_FILE_SLOTS['weapons.lance.fire'],
   'weapons.rocket.fire': SAMPLE_FILE_SLOTS['weapons.rocket.fire'],
   'weapons.glaive.fire': SAMPLE_FILE_SLOTS['weapons.glaive.fire'],
-  'weapons.selvedge.fire': SAMPLE_FILE_SLOTS['weapons.selvedge.fire'],
+  ...quarryManifest,
   'weapons.doppler.fire': SAMPLE_FILE_SLOTS['weapons.doppler.fire'],
   'weapons.doppler.fire.2': SAMPLE_FILE_SLOTS['weapons.doppler.fire.2'],
-  'weapons.rifle.reload.2': SAMPLE_FILE_SLOTS['weapons.rifle.reload.2'],
-  'weapons.smg.reload.2': SAMPLE_FILE_SLOTS['weapons.smg.reload.2'],
-  'weapons.lmg.reload.2': SAMPLE_FILE_SLOTS['weapons.lmg.reload.2'],
-  'weapons.revolver.reload.2': SAMPLE_FILE_SLOTS['weapons.revolver.reload.2'],
-  'weapons.shotgun.reload.3': SAMPLE_FILE_SLOTS['weapons.shotgun.reload.3'],
-  'weapons.sniper.reload.3': SAMPLE_FILE_SLOTS['weapons.sniper.reload.3'],
 });
 
 /** Optional decoded-buffer adapter; missing/unloaded slots return false. */
@@ -201,6 +187,12 @@ export class LocalSampleBank {
     return Object.freeze({ loaded, failed });
   }
 
+  /** A partial retry never replaces an already decoded or customized take. */
+  loadMissing(manifest, fetchImpl) {
+    const missing = Object.entries(manifest).filter(([slot]) => !this._buffers.has(slot));
+    return this.load(Object.fromEntries(missing), fetchImpl);
+  }
+
   /** Read a decoded sample for a sustained voice that owns its own envelope. */
   getBuffer(slot) {
     return this._buffers.get(slot) || null;
@@ -209,9 +201,10 @@ export class LocalSampleBank {
   /**
    * One-shot through `output`. `delay` (s) schedules the start on the audio
    * clock and `offset` (s) skips into the buffer, so a pass-by can line up its
-   * loudest moment with the closest approach.
+   * loudest moment with the closest approach. onEnd runs once on natural
+   * completion, never when the voice is stolen or stopped by its owner.
    */
-  play(slot, output, { gain = 1, rate = 1, cleanupOwner = output, delay = 0, offset = 0 } = {}) {
+  play(slot, output, { gain = 1, rate = 1, cleanupOwner = output, delay = 0, offset = 0, onEnd } = {}) {
     const ctx = this._getContext();
     const buffer = this.getBuffer(slot);
     if (!ctx || ctx.state === 'closed' || !buffer || !output) return false;
@@ -226,11 +219,16 @@ export class LocalSampleBank {
     const cleanup = () => {
       if (cleaned) return;
       cleaned = true;
+      source.onended = null;
       try { source.stop(ctx.currentTime); } catch (_) {}
       try { source.disconnect(); } catch (_) {}
       try { level.disconnect(); } catch (_) {}
     };
-    source.onended = cleanup;
+    source.onended = () => {
+      if (cleaned) return;
+      cleanup();
+      onEnd?.();
+    };
     this._addCleanup?.(cleanupOwner, cleanup);
     // VoicePool can retire a low-priority output before this source is started.
     if (cleaned) return false;

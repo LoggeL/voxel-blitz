@@ -179,6 +179,69 @@ function fixture(n = 16) {
   bots.dispose();
 }
 
+// --- a moving front still needs its squads -----------------------------------
+{
+  const { game, bots, commander, flag, replan, bodies } = fixture();
+  replan();
+  const C = flag('C');
+  const orders = team => [...commander.teams.get(team).squads.values()].map(s => s.order);
+  const onLine = team => orders(team).every(o => o.flagId === C.id && !o.flank);
+  const enter = p => Object.assign(p, { x: C.x, y: C.y, z: C.z });
+  enter(bodies('alpha')[0]);
+  Object.assign(C, { state: 'capturing', control: 0.3, mover: 'alpha' });
+  game.now += 26000;
+  replan();
+  assert(onLine('alpha') && onLine('bravo'), 'a neutral capture keeps both teams on the moving frontline');
+  // Both sides are present, but a majority is still moving control.
+  enter(bodies('alpha')[1]);
+  enter(bodies('bravo')[0]);
+  commander.teams.get('alpha').stalemateSince = game.now - 12000;
+  Object.assign(C, { owner: 'bravo', state: 'neutralizing', control: -0.5 });
+  replan();
+  assert(onLine('alpha'), 'a live neutralization is not an even contest');
+  // Clearing the zone allows a real stall to build again.
+  for (const p of [...bodies('alpha'), ...bodies('bravo')]) p.x = C.x + 150;
+  Object.assign(C, { state: 'idle', control: -1, mover: null });
+  game.now += 26000;
+  replan();
+  assert(orders('alpha').some(o => o.flank), 'a quiet front eventually sends a flanker again');
+  bots.dispose();
+}
+
+// --- a flyover does not call the ground squads off their flag -------------------
+{
+  const { game, bots, commander, flag, replan, bodies } = fixture();
+  const B = flag('B');
+  const heli = [...game.vehicles.vehicles.values()].find(v => v.team === 'bravo' && v.type === 'helicopter');
+  const pilot = bodies('bravo').find(p => !p.vehicleId);
+  Object.assign(pilot, { x: heli.x, y: heli.y, z: heli.z });
+  assert(game.vehicles.enter(pilot, heli.id, 'driver'), 'the flyover has a pilot');
+  const pass = { x: B.x, y: B.y + 32, z: B.z };
+  Object.assign(heli, pass, { grounded: false, spotted: { alpha: game.now + 5000 } });
+  Object.assign(pilot, pass);
+  const watcher = bots.brains.find(br => game.mode.teamFor(game.entities.get(br.id)) === 'alpha');
+  Object.assign(watcher, { enemyId: pilot.id, noticeProgress: 1 });
+  replan();
+  const alpha = commander.teams.get('alpha');
+  assert(alpha.knowledge.some(k => k.id === 'vehicle:' + heli.id), 'the team still knows about the aircraft');
+  assert(!alpha.threatened.some(f => f.id === B.id), 'an airborne pilot cannot take a flag');
+  assert.equal(commander.defenders(B, alpha), 0, 'neither the pilot nor the aircraft counts as ground opposition');
+  // A past sighting keeps its original location even when the aircraft lands elsewhere.
+  heli.spotted.alpha = 0;
+  Object.assign(watcher, { enemyId: null, damageFrom: { id: 'vehicle:' + heli.id, ...pass, airborne: true, at: game.now } });
+  Object.assign(heli, { grounded: true, x: B.x + 250, y: B.y });
+  Object.assign(pilot, { x: heli.x, y: heli.y });
+  replan();
+  assert(!alpha.threatened.some(f => f.id === B.id), 'a remembered flyover stays airborne in team knowledge');
+  heli.spotted.alpha = game.now + 5000;
+  Object.assign(heli, { grounded: true, x: B.x, y: B.y });
+  pilot.x = B.x;
+  pilot.y = B.y;
+  replan();
+  assert(alpha.threatened.some(f => f.id === B.id), 'the landed crew now threatens the flag');
+  bots.dispose();
+}
+
 // --- a flank squad moves on once its back flag is taken ----------------------------
 {
   const { game, bots, commander, flag, replan, bodies } = fixture();

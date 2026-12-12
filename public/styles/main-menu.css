@@ -68,6 +68,10 @@
 #menu .vb-menu-footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 40px; border-top: 1px solid #9aabbc60; color: #c0c4c8; font: 500 9px/1.4 var(--font-mono); letter-spacing: .14em; }
 #menu .vb-menu-footer span:last-child { color: #a6b2bc; font-size: 8px; }
 #menu :is(button,input,summary):focus-visible { outline: 2px solid #ffe0a0; outline-offset: 3px; }
+/* Leave the build tag its own row below the career card. */
+@media (min-width: 761px) {
+  #menu .vb-menu-showcase { margin-bottom: 24px; }
+}
 @media (max-height: 760px) and (min-width: 761px) {
   #menu .vb-brand-rail { min-height: 64px; }
   #menu .vb-menu-stage { padding-top: 14px; }

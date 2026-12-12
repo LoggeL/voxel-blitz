@@ -1,17 +1,16 @@
 # Material footsteps
 
-Implemented locally on 2026-09-16. The game now plays generated Foley for the
-supporting floor material, with three takes per surface. The previous optional
-generic footstep file was absent, so every footfall used the same synthesized
-thud and hiss.
+Every boot plant uses the material under the supporting foot. The bank contains
+three mixes per surface. A mix combines the heel, sole and trailing surface
+noise into a single recording, so a busy scene still needs one voice per step.
 
-## Selection and waveform review
+## Recordings
 
-36 ElevenLabs Sound Effects candidates generated, 21 selected, 15 rejected,
-240 credits reported by the API. Every candidate waveform and spectrogram was
-visually inspected. Rejected recordings included an ascending high-frequency
-tone, infrasonic drift, long scrapes and poorly defined attacks. Longer sources
-were cut to one contact, excluding later footfalls.
+The original ElevenLabs Sound Effects batch produced 36 candidates on
+2026-09-16 for 240 credits. The 21 selected recordings each supply one contact.
+The other 15 had issues including infrasonic drift, long scrapes, tonal sweeps
+and poorly defined attacks. All layers in the mixes use the same selected
+batch.
 
 | Surface | Game materials | Final waveforms and spectrograms |
 | --- | --- | --- |
@@ -21,82 +20,58 @@ were cut to one contact, excluding later footfalls.
 | Grass | Grass, earth, leaves and clay | [3 takes](grass-waveforms.png) |
 | Gravel | Gravel | [3 takes](gravel-waveforms.png) |
 | Sand | Sand | [3 takes](sand-waveforms.png) |
-| Cloth | Carpet-like wool and soft cloud blocks | [3 takes](cloth-waveforms.png) |
+| Cloth | Carpet-like wool, soft cloud blocks and barricades | [3 takes](cloth-waveforms.png) |
 
-The final decoded Opus assets are mono at 48 kHz and total 45,264 bytes:
+[Recipes](recipes.json) specify each cut and its selection reason. A layer
+refers to the trimmed input named by its source stem. The other four values
+set relative level, delay in milliseconds, playback rate and low-pass frequency
+in hertz. Input filtering removes infrasonic drift below 85 Hz and limits high
+frequencies to 8.5 kHz. The strongest 40 ms RMS window sets the level of each
+layer. Coincident peaks are softened before setting the final material level.
+The last 60 ms fade out.
 
-- Duration: 90 to 270 ms.
-- First signal above 2% of peak: 0 to 5.1 ms.
-- Strongest 5 ms RMS window: 5 to 60 ms after onset; sand has a softer attack.
-- Maximum peak: 0.558, approximately -5.1 dBFS. No clipped samples.
-- Final 20 ms RMS stays below 0.004. Short fades remove cut-edge clicks.
+The 21 mono Opus files total 63,359 bytes. At 48 kHz, each decoded contact is
+300 ms long. The signal first crosses 2% of its peak between 0.1 and 3.9 ms.
+The loudest 5 ms window starts between 5 and 25 ms. Peak amplitude stays below
+0.488, and RMS over the final 20 ms stays below 0.00007.
 
-Processing removes infrasonic drift with an 85 Hz high-pass and limits the upper
-band to 8.5 kHz. Levels use the strongest 40 ms RMS window with a peak ceiling;
-soft materials retain lower targets. One concrete take also has a gentle decay
-on its sustained scuff. No synthesized layer is added to a loaded recording.
-
-[Recipes](recipes.json) specify every source, exact cut and selection reason.
-[Source manifest](../../../public/assets/audio/elevenlabs-footstep-sources.json)
-records prompts, API receipts, source/output hashes and decoded measurements.
-Raw MP3/WAV files, rejected-candidate plots and full browser traces remain in
-`.artifacts/elevenlabs-footsteps-2026-09-16/`.
-
-This is waveform, spectrum and runtime verification. A subjective listening
-approval is not asserted. The local `/audio-preview.html#footsteps` page provides
-all 21 isolated recordings, eight-step walk/sprint sequences and positional
-remote steps for listening.
+The [source manifest](../../../public/assets/audio/elevenlabs-footstep-sources.json)
+records prompts, API receipts, source and output hashes and decoded measurements.
 
 ## Playback
 
-Local footsteps read the live voxel beneath the boot that just planted. At a
-ledge, the probe checks the center and corners of the footprint for support.
-A landing uses the support under the body and plays a centered surface sound.
-Faster descents give it a lower pitch and a heavier thud. Terrain changes take
-effect on the next contact. Unknown support falls back to the stone bank.
+A local plant checks the posed boot, then the center and corners of the body
+footprint at a ledge. Smooth terrain uses the supporting terrain voxel. A
+carved stair or rubble block uses the material of the occupied subcell. Edits
+take effect at the next contact. Unknown support falls back to stone.
 
-Each persistent avatar has independent take selection. Consecutive takes do not
-repeat, with up to 2.5% pitch variation and 4% gain variation between takes. New network
-snapshot objects do not reset variation. Own steps alternate gently left/right;
-remote steps keep the world panner and distance attenuation. Existing gait,
-stance, swimming, speed and bot-hearing rules are unchanged. Missing samples
-retain the procedural fallback.
+The listener's own landing stays centered. Other players land at their world
+position. Faster descents lower the pitch and add a heavier thud just after
+the sole hits. In water, a fall triggers one splash. Wading follows grounded
+foot plants, while swimming follows the body
+stroke. Water contacts use procedural droplets and spray. Standing still,
+floating at rest and touching lava do not play water steps.
 
-## Validation
+Each avatar cycles through all available takes in shuffled order and avoids
+consecutive repeats when multiple takes are loaded. Playback rate varies up to
+2.5% and gain up to 4% in either direction. Local boots alternate gently left
+and right. Remote steps retain world direction and distance attenuation and
+fade out by 50 m. The generic slot and procedural contact cover missing banks.
 
-- `npm run audio:test`: all audio suites pass, including support-material,
-  ledge, terrain mutation, sample routing, per-avatar variation and silence tests.
-- `npm run audio:audit`: all shipped asset checks pass.
-- Native browser mix: **363/363 checks passed** through the production audio
-  facade. Each surface plays nine sprint footfalls with all three takes, no
-  consecutive repetition, complete sample tails and no clipping. Remote metal
-  footsteps attenuate from 4 m to 35 m. See [browser measurements](browser-metrics.json).
-- Preview: 49/49 featured recordings decode, including all 21 new footsteps.
-  Live sprint playback starts without browser errors.
-- All final audio hashes match the reviewed manifest.
-- Before publication, the isolated audio commit passed `audio:test` and
-  `audio:audit` again. The broader `atlastest` reports one Reactor map byte
-  fingerprint failure, reproduced on unchanged parent `f7378b5`; it is outside
-  this audio change.
+## Validation and rebuild
 
-The broader browser audit also needed a correction to an existing assertion:
-the nearby explosion includes a listener-relative ringing voice in addition to
-33 positional voices. Its cap check now counts positional voices explicitly;
-the required 17 same-frame evictions and cap of 16 remain unchanged.
+Run `node tools/audio-foley-test.mjs`, `node tools/footstep-audio-test.mjs` and
+`node tools/footstep-roster-test.mjs` for asset hashes, support material,
+motion timing, take selection and routing. The local
+`/audio-preview.html#footsteps` page plays isolated takes, walk and sprint
+sequences and remote steps. The [archived browser measurements](browser-metrics.json)
+describe the original September bank.
 
-The measurements above describe local validation before publication. They do
-not assert production deployment or subjective listening acceptance.
-
-## Rebuild
-
-Use Python with numpy, scipy and matplotlib, plus ffmpeg/ffprobe. Retain the raw
-sources and API receipts before rebuilding:
+The offline rebuild needs Python with NumPy, SciPy and Matplotlib, ffmpeg and
+the retained originals and API receipts in
+`.artifacts/elevenlabs-footsteps-2026-09-16/`. Both commands work offline.
 
 ```sh
 python3 tools/prepare-footstep-audio.py analyze
 python3 tools/prepare-footstep-audio.py process
 ```
-
-`tools/generate-footstep-audio.py` defaults to a dry run. `--generate` makes paid
-requests through the existing Keychain-backed client. Completed requests are
-resumed by hash; uncertain or failed requests are not retried automatically.

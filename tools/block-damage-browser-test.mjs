@@ -76,10 +76,13 @@ async function renderGallery(page) {
         }
         previousPixels=pixels.slice();
         const position=geometry.attributes.position.array;
+        const layers = new Set([0,1,2,3,4,5].map(face => atlas.faceTile(block,face)));
         samples.push({progress,volume:volume(geometry),vertices:geometry.attributes.position.count,
           geometryHash:hash(new Uint8Array(position.buffer,position.byteOffset,position.byteLength)),
           pixelsHash:hash(pixels),changedPixels,drawCalls:renderer.info.render.calls,
-          originalMaterial:mesh.material===chunks.materials.opaque && mesh.material.map===atlas.texture()});
+          originalMaterial:mesh.material===chunks.materials.opaque
+            && mesh.material.userData.terrainUniforms.terrainMap.value===atlas.terrainTextures().map
+            && geometry.attributes.terrainLayer.array.every(layer => layers.has(layer))});
         const card = document.createElement('div'); card.className='card';
         const image = document.createElement('img'); image.src=renderer.domElement.toDataURL('image/png');
         image.alt=name+' at '+Math.round(progress*100)+' percent damage'; card.append(image);
@@ -115,7 +118,7 @@ async function liveClient(page, port) {
     };
   `});
   await page.send('Page.navigate', {url:`http://127.0.0.1:${port}/?debug=1&headless=1&touch=1`});
-  await page.waitFor(`document.getElementById('create-lobby-btn') && !document.getElementById('menu').classList.contains('hidden')`, {label:'game menu'});
+  await page.waitFor(`document.getElementById('create-lobby-btn')?.disabled===false && !document.getElementById('menu').classList.contains('hidden')`, {label:'game menu ready'});
   await page.evaluate(`(async()=>{
     const {ChunkStore}=await import('/js/engine/chunks.js');
     const rebuild=ChunkStore.prototype.rebuildChunk;

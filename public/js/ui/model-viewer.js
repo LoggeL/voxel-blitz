@@ -2,6 +2,7 @@ import * as THREE from '../vendor/three.module.js';
 import { WEAPONS } from '../../../shared/combatmath.js';
 import { normalizeCosmeticLoadout } from '../../../shared/career.js';
 import { normalizeAttachments } from '../../../shared/weapon-attachments.js';
+import { lightDetail } from './armory/showroom-art.js';
 import { MaterialCache } from '../guns/kit.js';
 import { buildGun, disposeGunModels } from '../guns/assemble.js';
 import { applyAttachmentModel } from '../guns/attachment-model.js';
@@ -55,7 +56,7 @@ export class ModelViewer {
       ? 'SWIPE SIDEWAYS TO ROTATE · PINCH TO ZOOM' : 'DRAG SIDEWAYS TO ROTATE · SCROLL / PINCH TO ZOOM');
     this.status = element('span', this.stage, 'vb-model-status');
     this.status.setAttribute('role', 'status');
-    const toolbar = element('div', this.element, 'vb-model-toolbar');
+    const toolbar = this.toolbar = element('div', this.element, 'vb-model-toolbar');
     toolbar.setAttribute('role', 'group');
     toolbar.setAttribute('aria-label', '3D preview controls');
     element('span', toolbar, 'vb-model-label', '3D INSPECT');
@@ -69,16 +70,23 @@ export class ModelViewer {
     };
     this.zoomOut = button('−', 'Zoom out', 'zoom-out', () => this.zoomBy(1 / 1.2));
     this.zoomIn = button('+', 'Zoom in', 'zoom-in', () => this.zoomBy(1.2));
-    button('RESET VIEW', 'Reset 3D view', 'reset', () => this.reset());
-    this.compare = button('SHOW STANDARD', 'Compare with standard model', 'standard', () => {
+    button('RESET', 'Reset 3D view', 'reset', () => this.reset());
+    this.compare = button('STANDARD', 'Compare with standard model', 'standard', () => {
+      if (this.detailGroup) {
+        this.detail = !this.detail;
+        this.reset(false);
+        this.frameModel();
+        return;
+      }
       this.standard = !this.standard;
       this.build();
     });
     this.compare.setAttribute('aria-pressed', 'false');
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(35, 1, 0.005, 100);
-    this.scene.add(new THREE.HemisphereLight(0xd8e8ff, 0x443022, 2.5));
-    for (const [color, intensity, position] of [[0xffdda9, 4, [2, 4, 3]], [0x8ab9ff, 3, [-3, 2, -2]], [0xffffff, 2, [-2, 0, 3]]]) {
+    // Broad sky bounce and a warmer edge from the lights behind the display.
+    this.scene.add(new THREE.HemisphereLight(0xd7e9ff, 0x6a4836, 1.65));
+    for (const [color, intensity, position] of [[0xfff0da, 4.5, [-3, 4, 2]], [0x96caff, 2.8, [-1, 1, -3]], [0xffab5d, 6, [4, 2, 1]]]) {
       const light = new THREE.DirectionalLight(color, intensity);
       light.position.set(...position);
       this.scene.add(light);
@@ -153,7 +161,7 @@ export class ModelViewer {
     return Math.hypot(a.x - b.x, a.y - b.y);
   }
 
-  show({ weapon = null, loadout = {}, attachments, label = 'Character', mastery = {} } = {}) {
+  show({ weapon = null, loadout = {}, attachments, label = 'Character', mastery = {}, showcase = false, showcasePart } = {}) {
     if (this.disposed) return;
     if (weapon && !WEAPONS[weapon]) throw new Error('Unknown preview weapon');
     const cosmetics = normalizeCosmeticLoadout(loadout);
@@ -164,19 +172,23 @@ export class ModelViewer {
     // unknown counts render nothing, so preview an honest zero. Real counts
     // pass through untouched everywhere else.
     const kills = weapon && config?.counter === 'stattrak' && !Number.isSafeInteger(rawKills) ? 0 : rawKills;
-    const key = JSON.stringify([weapon, skin, config, kills]);
+    const part = showcase && config && Object.hasOwn(config, showcasePart) && config[showcasePart] !== 'standard' ? showcasePart : null;
+    const key = JSON.stringify([weapon, skin, config, kills, showcase, part]);
     this.canvas.setAttribute('aria-label', `${label}. 3D preview. Drag sideways or use arrow keys to rotate. Scroll, pinch or use plus and minus to zoom. Home resets the view.`);
     if (key === this.key) { this.render(); return; }
-    const changedItem = weapon !== this.weapon || skin !== this.skin;
-    Object.assign(this, { key, weapon, skin, config, cosmetics, mastery, previewKills: kills });
-    if (changedItem) { this.standard = false; this.reset(false); }
+    const changedItem = weapon !== this.weapon || skin !== this.skin || showcase !== this.showcase ||
+      part !== this.part || (part && config[part] !== this.config?.[part]);
+    Object.assign(this, { key, weapon, skin, config, cosmetics, mastery, previewKills: kills, showcase, part });
+    this.element.dataset.showcase = String(showcase);
+    if (changedItem) { this.standard = false; this.detail = !!part; this.reset(false); }
     this.build();
   }
 
   clearModel() {
     if (this.gun) disposeGunModels([this.gun], this.cache);
     if (this.avatar) { disposeAvatar(this.avatar); this.avatar.group.removeFromParent(); }
-    this.gun = this.avatar = this.cache = this.root = null;
+    this.gun = this.avatar = this.cache = this.root = this.detailGroup = null;
+    this.hiddenByDetail = [];
   }
 
   build() {
@@ -191,12 +203,37 @@ export class ModelViewer {
       this.root = this.gun.root;
       this.root.traverse(object => { if (object.name === 'hand_l' || object.name === 'hand_r') object.visible = false; });
       this.gun.flash.grp.visible = false;
+      if (this.part === 'counter') this.detailGroup = this.gun.stattrakGroup;
+      if (this.part === 'optic') this.detailGroup = this.gun.attachmentGroup?.getObjectByName('attachment-optic');
+      if (this.part === 'grip') this.detailGroup = this.gun.attachmentPumpGrip || this.gun.attachmentGroup;
+      if (this.detailGroup) lightDetail(this.detailGroup, this.part, this.config);
     } else {
       this.avatar = makeOperatorPreview();
       applyAvatarCosmetics(this.avatar, loadout);
       this.root = this.avatar.group;
     }
     this.scene.add(this.root);
+    this.frameModel();
+  }
+
+  frameModel() {
+    // Keep the entire private rig intact. Isolate a reward by hiding its siblings
+    // so switching to the full view costs no geometry rebuild or second renderer.
+    for (const object of this.hiddenByDetail) object.visible = true;
+    this.hiddenByDetail.length = 0;
+    if (this.detail && this.detailGroup) {
+      for (let node = this.detailGroup; node !== this.root; node = node.parent) {
+        for (const sibling of node.parent.children) {
+          if (sibling !== node && sibling.visible) this.hiddenByDetail.push(sibling);
+        }
+      }
+      // The fixed grip and optic share one container, unlike a moving grip.
+      if (this.detailGroup === this.gun.attachmentGroup) {
+        const optic = this.detailGroup.getObjectByName('attachment-optic');
+        if (optic?.visible) this.hiddenByDetail.push(optic);
+      }
+      for (const object of this.hiddenByDetail) object.visible = false;
+    }
     this.root.updateMatrixWorld(true);
     // Hidden hands, muzzle effects, nameplates and carried guns must not affect framing.
     const bounds = new THREE.Box3();
@@ -208,6 +245,8 @@ export class ModelViewer {
       else object.geometry.computeBoundingBox();
       bounds.union((object.isInstancedMesh ? object.boundingBox : object.geometry.boundingBox).clone().applyMatrix4(object.matrixWorld));
     });
+    // Let the inspector use its 2D reward artwork if a model has no displayable mesh.
+    if (bounds.isEmpty()) throw new Error('Empty preview model');
     const center = bounds.getCenter(new THREE.Vector3());
     this.root.position.sub(center);
     bounds.translate(center.negate());
@@ -223,17 +262,22 @@ export class ModelViewer {
     for (const x of [bounds.min.x, bounds.max.x]) for (const y of [bounds.min.y, bounds.max.y]) for (const z of [bounds.min.z, bounds.max.z]) {
       this.corners.push(new THREE.Vector3(x, y, z));
     }
-    this.compare.hidden = this.skin === 'standard';
-    this.compare.textContent = this.standard ? 'SHOW SKIN' : 'SHOW STANDARD';
-    this.compare.setAttribute('aria-pressed', String(!!this.standard));
+    this.compare.hidden = !this.detailGroup && this.skin === 'standard';
+    this.compare.dataset.viewerAction = this.detailGroup ? 'part' : 'standard';
+    this.compare.textContent = this.detailGroup ? (this.detail ? 'FULL VIEW' : 'DETAIL') :
+      (this.standard ? 'SKIN' : 'STANDARD');
+    this.compare.setAttribute('aria-label', this.detailGroup ? 'Show attachment on the full model' : 'Compare with standard model');
+    this.compare.setAttribute('aria-pressed', String(this.detailGroup ? !this.detail : !!this.standard));
+    this.canvas.dataset.detail = this.detail && this.detailGroup ? this.part : '';
     this.canvas.dataset.skin = this.standard ? 'standard' : this.skin;
     this.canvas.dataset.model = this.weapon || 'character';
     this.render();
   }
 
   reset(render = true) {
-    this.yaw = this.weapon ? -1.15 : 2.65;
-    this.pitch = this.weapon ? 1.25 : 1.4;
+    const angle = this.detail ? { optic: this.config.optic === 'reflex' ? -2.15 : -2.37, grip: -2.24, counter: -1.28 }[this.part] : null;
+    this.yaw = angle ?? (this.weapon ? -1.15 : 2.65);
+    this.pitch = this.detail ? 1.38 : this.weapon ? 1.25 : 1.4;
     this.zoom = 1;
     if (render) this.render();
   }
@@ -253,13 +297,13 @@ export class ModelViewer {
     const direction = new THREE.Vector3(Math.sin(this.pitch) * Math.sin(this.yaw), Math.cos(this.pitch), Math.sin(this.pitch) * Math.cos(this.yaw));
     const right = new THREE.Vector3(0, 1, 0).cross(direction).normalize();
     const up = direction.clone().cross(right);
-    const tanY = Math.tan(this.camera.fov * Math.PI / 360), tanX = tanY * this.camera.aspect;
+    const tanY = Math.tan(this.camera.fov * Math.PI / 360) * 0.88, tanX = tanY * this.camera.aspect;
     // Fit visible bounds in both axes at every orbit angle, including mobile stages.
     let distance = 0;
     for (const point of this.corners) {
       distance = Math.max(distance, Math.abs(point.dot(right)) / tanX + point.dot(direction), Math.abs(point.dot(up)) / tanY + point.dot(direction));
     }
-    this.camera.position.copy(direction.multiplyScalar(distance * 1.2 / this.zoom));
+    this.camera.position.copy(direction.multiplyScalar(distance / this.zoom));
     this.camera.lookAt(0, 0, 0);
     this.camera.updateProjectionMatrix();
     this.renderer.render(this.scene, this.camera);
@@ -282,6 +326,7 @@ export class ModelViewer {
     }
     this.renderer.dispose();
     this.renderer.forceContextLoss();
+    this.toolbar.remove();
     this.element.remove();
   }
 }

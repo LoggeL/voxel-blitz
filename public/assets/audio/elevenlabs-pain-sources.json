@@ -4,7 +4,7 @@
   "generated": "2026-09-09",
   "candidates": 9,
   "credits": 126,
-  "review_basis": "Decoded waveform, 5 ms RMS, spectrogram, source hashes, clipping and runtime mix checks. No listening approval is asserted.",
+  "review_basis": "Primary vocal and release cuts refer to originals by basename, with source hashes below. Checked decoded onset, RMS, peaks, duration and tail across all nine mixes. No listening approval is asserted.",
   "source_note": "Original generated vocal effects; no third-party recordings or reference voices supplied. Use governed by the generating ElevenLabs account terms.",
   "rebuild": "python3 tools/prepare-pain-audio.py",
   "selections": [
@@ -13,20 +13,51 @@
       "variant": 1,
       "slot": "human.pain.light",
       "output": "public/assets/audio/human/pain-light.ogg",
-      "output_sha256": "978c04a67c6cd265c24639647fa6fbaa08468bd86d41f4bbbcfffea1bef3af6d",
+      "output_sha256": "5ae3510940f05045c6e41b39aebe1507ec8e8a2867d3329b9f286334d1d31c8b",
       "source": ".artifacts/elevenlabs-pain-2026-09-09/source/pain-light-1.wav",
       "source_sha256": "a94da4e3e8f49b937bc2cae91c81e61e299a194bbd36aff7e531d3c0cd86014b",
       "raw_source": ".artifacts/elevenlabs-pain-2026-09-09/api-source/pain-light-1.mp3",
       "raw_sha256": "f0d0b524c7b0fd169d92c98e1bcdd5fe4510d44371dd43e31bcde949d0ece449",
       "trim_seconds": [
-        0.0,
-        0.73
+        0.26,
+        0.465
       ],
-      "fade_in_seconds": 0.006,
-      "fade_out_seconds": 0.04,
-      "highpass_hz": 75,
-      "lowpass_hz": 8000,
-      "normalization_gain": 1.6527172638968517,
+      "layers": [
+        {
+          "source": "pain-light-1",
+          "trim_seconds": [
+            0.26,
+            0.465
+          ],
+          "rate": 0.96,
+          "fade_in_seconds": 0.014,
+          "fade_out_seconds": 0.12,
+          "highpass_hz": 118,
+          "lowpass_hz": 1300,
+          "level": 0.64,
+          "delay_seconds": 0.001,
+          "decay_tau_seconds": 0.135
+        },
+        {
+          "source": "pain-light-1",
+          "trim_seconds": [
+            0.437,
+            0.68
+          ],
+          "rate": 0.94,
+          "fade_in_seconds": 0.028,
+          "fade_out_seconds": 0.09,
+          "highpass_hz": 530,
+          "lowpass_hz": 4850,
+          "level": 0.41,
+          "delay_seconds": 0.036,
+          "decay_tau_seconds": null
+        }
+      ],
+      "pre_saturation_rms": 0.0624,
+      "highpass_hz": 82,
+      "lowpass_hz": 8200,
+      "normalization_gain": 1.0,
       "target_peak": 0.35,
       "sample_rate_hz": 48000,
       "channels": 1,
@@ -64,35 +95,35 @@
         "rms_5ms_coefficient_of_variation": 1.118159480834808
       },
       "final_metrics": {
-        "duration_seconds": 0.73,
-        "peak": 0.3487231135368347,
-        "rms": 0.10401190998450961,
-        "peak_dbfs": -9.150385328429262,
+        "duration_seconds": 0.30252083333333335,
+        "peak": 0.2867274880409241,
+        "rms": 0.06066643035647482,
+        "peak_dbfs": -10.850613400767497,
         "clipping_samples_at_0_999": 0,
-        "dc_mean": 0.00023153870062417108,
-        "onset_seconds_2pct_peak": 0.0031041666666666665,
-        "onset_seconds_8pct_rms": 0.09,
-        "last_active_seconds_8pct_rms": 0.63,
-        "rms_5ms_peak": 0.20752333278924842,
-        "rms_5ms_peak_at_seconds": 0.265,
+        "dc_mean": 2.73802147891897e-05,
+        "onset_seconds_2pct_peak": 0.0036458333333333334,
+        "onset_seconds_8pct_rms": 0.005,
+        "last_active_seconds_8pct_rms": 0.25,
+        "rms_5ms_peak": 0.11707381826750018,
+        "rms_5ms_peak_at_seconds": 0.055,
         "energy_seconds": {
-          "50": 0.3057916666666667,
-          "90": 0.426375,
-          "95": 0.4515,
-          "99": 0.5601041666666666
+          "50": 0.06258333333333334,
+          "90": 0.1314375,
+          "95": 0.16510416666666666,
+          "99": 0.21545833333333334
         },
-        "spectral_centroid_hz": 271.5716577429717,
+        "spectral_centroid_hz": 572.9816958930838,
         "energy_band_percent": {
-          "0-120Hz": 3.488625221460881,
-          "120-1000Hz": 94.58943686514203,
-          "1000-5000Hz": 1.6618291714798956,
-          "5000-24001Hz": 0.2601087419171907
+          "0-120Hz": 0.7315443524566584,
+          "120-1000Hz": 80.01037813392409,
+          "1000-5000Hz": 18.883977269564106,
+          "5000-24001Hz": 0.3741002440551436
         },
-        "boundary_step": 5.092334049550118e-05,
-        "sample_step_99pct": 0.023674454912543313,
-        "first_20ms_rms": 0.0075088463069699005,
-        "last_20ms_rms": 0.0002955366190684169,
-        "rms_5ms_coefficient_of_variation": 0.836949386897322
+        "boundary_step": 0.0001301821082790866,
+        "sample_step_99pct": 0.026598067730665195,
+        "first_20ms_rms": 0.07371644931908176,
+        "last_20ms_rms": 0.0001724067645511838,
+        "rms_5ms_coefficient_of_variation": 0.7766440757687436
       },
       "generation": {
         "created_at": "2026-09-09T20:26:27.447762+00:00",
@@ -111,20 +142,51 @@
       "variant": 2,
       "slot": "human.pain.light.2",
       "output": "public/assets/audio/human/pain-light-2.ogg",
-      "output_sha256": "c07be61365fa542ab5bc67705a96694e6a9a77e658a80b31e9c8f6f4aee68a91",
+      "output_sha256": "bbce6dc7d8be7750370a9c9939b8b7ed97a09fa80efef263fffcbd8fef42a619",
       "source": ".artifacts/elevenlabs-pain-2026-09-09/source/pain-light-2.wav",
       "source_sha256": "0cd883ce3866f205d160e4068a55dbbe14db712f48292d94f83fa533c2f40dc3",
       "raw_source": ".artifacts/elevenlabs-pain-2026-09-09/api-source/pain-light-2.mp3",
       "raw_sha256": "72ea909f9ba15b9cb99b7e8f592e78e8b9db29ab1cac947581f296ce2c6e3855",
       "trim_seconds": [
-        0.0,
-        0.7749791666666667
+        0.275,
+        0.532
       ],
-      "fade_in_seconds": 0.006,
-      "fade_out_seconds": 0.04,
-      "highpass_hz": 75,
-      "lowpass_hz": 8000,
-      "normalization_gain": 0.7886440585659674,
+      "layers": [
+        {
+          "source": "pain-light-2",
+          "trim_seconds": [
+            0.275,
+            0.532
+          ],
+          "rate": 0.94,
+          "fade_in_seconds": 0.014,
+          "fade_out_seconds": 0.13,
+          "highpass_hz": 118,
+          "lowpass_hz": 2600,
+          "level": 0.76,
+          "delay_seconds": 0.001,
+          "decay_tau_seconds": 0.135
+        },
+        {
+          "source": "pain-medium-3",
+          "trim_seconds": [
+            0.582,
+            0.883
+          ],
+          "rate": 1.12,
+          "fade_in_seconds": 0.028,
+          "fade_out_seconds": 0.09,
+          "highpass_hz": 560,
+          "lowpass_hz": 4850,
+          "level": 0.45,
+          "delay_seconds": 0.036,
+          "decay_tau_seconds": null
+        }
+      ],
+      "pre_saturation_rms": 0.0624,
+      "highpass_hz": 82,
+      "lowpass_hz": 8200,
+      "normalization_gain": 1.0,
       "target_peak": 0.35,
       "sample_rate_hz": 48000,
       "channels": 1,
@@ -162,35 +224,35 @@
         "rms_5ms_coefficient_of_variation": 1.1562381166433369
       },
       "final_metrics": {
-        "duration_seconds": 0.7749791666666667,
-        "peak": 0.3406580090522766,
-        "rms": 0.041307146763800394,
-        "peak_dbfs": -9.35362792217284,
+        "duration_seconds": 0.31275,
+        "peak": 0.3274279236793518,
+        "rms": 0.05983231937483672,
+        "peak_dbfs": -9.697685717618317,
         "clipping_samples_at_0_999": 0,
-        "dc_mean": -6.35336020803511e-06,
-        "onset_seconds_2pct_peak": 0.0021666666666666666,
+        "dc_mean": 4.589039925664572e-06,
+        "onset_seconds_2pct_peak": 0.006104166666666667,
         "onset_seconds_8pct_rms": 0.005,
-        "last_active_seconds_8pct_rms": 0.68,
-        "rms_5ms_peak": 0.1626362248121785,
-        "rms_5ms_peak_at_seconds": 0.35000000000000003,
+        "last_active_seconds_8pct_rms": 0.26,
+        "rms_5ms_peak": 0.13137830172112014,
+        "rms_5ms_peak_at_seconds": 0.065,
         "energy_seconds": {
-          "50": 0.3533541666666667,
-          "90": 0.4269791666666667,
-          "95": 0.458,
-          "99": 0.6137708333333334
+          "50": 0.08277083333333334,
+          "90": 0.14914583333333334,
+          "95": 0.179,
+          "99": 0.231
         },
-        "spectral_centroid_hz": 1578.214328415638,
+        "spectral_centroid_hz": 1532.9131020068808,
         "energy_band_percent": {
-          "0-120Hz": 0.1431282342318083,
-          "120-1000Hz": 11.319651802973354,
-          "1000-5000Hz": 88.19195058215266,
-          "5000-24001Hz": 0.345269380642181
+          "0-120Hz": 0.0016702932701033076,
+          "120-1000Hz": 4.7225927833929,
+          "1000-5000Hz": 95.21336077232374,
+          "5000-24001Hz": 0.06237615101328163
         },
-        "boundary_step": 0.001443180135993316,
-        "sample_step_99pct": 0.03906973727047442,
-        "first_20ms_rms": 0.021099809813561635,
-        "last_20ms_rms": 0.00018583518183237343,
-        "rms_5ms_coefficient_of_variation": 0.9416362324889823
+        "boundary_step": 2.0480113562371116e-05,
+        "sample_step_99pct": 0.04643490873277185,
+        "first_20ms_rms": 0.03430132758539877,
+        "last_20ms_rms": 0.00030060004299270617,
+        "rms_5ms_coefficient_of_variation": 0.8356202505629713
       },
       "generation": {
         "created_at": "2026-09-09T20:26:29.799066+00:00",
@@ -209,20 +271,51 @@
       "variant": 3,
       "slot": "human.pain.light.3",
       "output": "public/assets/audio/human/pain-light-3.ogg",
-      "output_sha256": "c69dec07c068c6dc57efdf569e338658039fd9e1c6514317b67a3b206c77dacf",
+      "output_sha256": "a0e94114cda520b0e799a99df759797078ce52a11ffb7c3e2ba3f78715a94ccf",
       "source": ".artifacts/elevenlabs-pain-2026-09-09/source/pain-light-3.wav",
       "source_sha256": "80c8ddca236e115e22ff41f9f6d228276304e9a3ecbe7906af6a261ef9794f7a",
       "raw_source": ".artifacts/elevenlabs-pain-2026-09-09/api-source/pain-light-3.mp3",
       "raw_sha256": "a99d71644c6a190ef10b44c2e9b69cf921e24bbc68f746acec3c11a71ed90203",
       "trim_seconds": [
-        0.0,
-        0.7849791666666667
+        0.18,
+        0.405
       ],
-      "fade_in_seconds": 0.006,
-      "fade_out_seconds": 0.04,
-      "highpass_hz": 75,
-      "lowpass_hz": 8000,
-      "normalization_gain": 0.7327348787781436,
+      "layers": [
+        {
+          "source": "pain-light-3",
+          "trim_seconds": [
+            0.18,
+            0.405
+          ],
+          "rate": 1.03,
+          "fade_in_seconds": 0.014,
+          "fade_out_seconds": 0.12,
+          "highpass_hz": 118,
+          "lowpass_hz": 2300,
+          "level": 0.68,
+          "delay_seconds": 0.001,
+          "decay_tau_seconds": 0.135
+        },
+        {
+          "source": "pain-light-3",
+          "trim_seconds": [
+            0.419,
+            0.709
+          ],
+          "rate": 1.03,
+          "fade_in_seconds": 0.028,
+          "fade_out_seconds": 0.09,
+          "highpass_hz": 565,
+          "lowpass_hz": 4850,
+          "level": 0.68,
+          "delay_seconds": 0.036,
+          "decay_tau_seconds": null
+        }
+      ],
+      "pre_saturation_rms": 0.0624,
+      "highpass_hz": 82,
+      "lowpass_hz": 8200,
+      "normalization_gain": 1.0,
       "target_peak": 0.35,
       "sample_rate_hz": 48000,
       "channels": 1,
@@ -260,35 +353,35 @@
         "rms_5ms_coefficient_of_variation": 1.1930612361303727
       },
       "final_metrics": {
-        "duration_seconds": 0.7849791666666667,
-        "peak": 0.34878841042518616,
-        "rms": 0.05279847098657844,
-        "peak_dbfs": -9.14875908556989,
+        "duration_seconds": 0.3255625,
+        "peak": 0.29748034477233887,
+        "rms": 0.06072711503530663,
+        "peak_dbfs": -10.530834476954654,
         "clipping_samples_at_0_999": 0,
-        "dc_mean": -2.9135293531124233e-05,
-        "onset_seconds_2pct_peak": 0.004583333333333333,
+        "dc_mean": 2.5107421094746243e-05,
+        "onset_seconds_2pct_peak": 0.0028125,
         "onset_seconds_8pct_rms": 0.005,
-        "last_active_seconds_8pct_rms": 0.52,
-        "rms_5ms_peak": 0.1274715185976179,
-        "rms_5ms_peak_at_seconds": 0.225,
+        "last_active_seconds_8pct_rms": 0.28500000000000003,
+        "rms_5ms_peak": 0.12639522692064628,
+        "rms_5ms_peak_at_seconds": 0.07,
         "energy_seconds": {
-          "50": 0.201125,
-          "90": 0.3176875,
-          "95": 0.3439375,
-          "99": 0.39766666666666667
+          "50": 0.08797916666666666,
+          "90": 0.18245833333333333,
+          "95": 0.20866666666666667,
+          "99": 0.25233333333333335
         },
-        "spectral_centroid_hz": 797.8166983680467,
+        "spectral_centroid_hz": 991.5375469833139,
         "energy_band_percent": {
-          "0-120Hz": 0.30257923136143483,
-          "120-1000Hz": 73.65397995684316,
-          "1000-5000Hz": 25.813022253356326,
-          "5000-24001Hz": 0.2304185584390938
+          "0-120Hz": 0.014678099826263632,
+          "120-1000Hz": 71.85917623247983,
+          "1000-5000Hz": 27.473666747779845,
+          "5000-24001Hz": 0.6524789199140694
         },
-        "boundary_step": 6.735736587870633e-05,
-        "sample_step_99pct": 0.025459827482700387,
-        "first_20ms_rms": 0.021486902231964786,
-        "last_20ms_rms": 0.00042864238212950986,
-        "rms_5ms_coefficient_of_variation": 0.9759053587689283
+        "boundary_step": 0.000972255075424755,
+        "sample_step_99pct": 0.03272865735925734,
+        "first_20ms_rms": 0.05811965038261833,
+        "last_20ms_rms": 0.00027336487547485364,
+        "rms_5ms_coefficient_of_variation": 0.6760267797494937
       },
       "generation": {
         "created_at": "2026-09-09T20:26:31.817766+00:00",
@@ -307,20 +400,51 @@
       "variant": 1,
       "slot": "human.pain.medium",
       "output": "public/assets/audio/human/pain-medium.ogg",
-      "output_sha256": "758d3994c0444e91c21f8cee6b6312575f4529ef9c06023f2de025e53221a5f1",
+      "output_sha256": "d1e72cc5d1bacf4ab1db6efac1bf1c2f704c267449bb78059d7777225abaada9",
       "source": ".artifacts/elevenlabs-pain-2026-09-09/source/pain-medium-1.wav",
       "source_sha256": "aafee7349437c383ef35c09124bb36272f9a810549d3fa764b7b0157f10df489",
       "raw_source": ".artifacts/elevenlabs-pain-2026-09-09/api-source/pain-medium-1.mp3",
       "raw_sha256": "04e1fdc1c093d211e011c677b6a55c6c6c0af6ac2bd78d9dbf5341a24e15f126",
       "trim_seconds": [
-        0.0,
-        1.32
+        0.868,
+        1.17
       ],
-      "fade_in_seconds": 0.006,
-      "fade_out_seconds": 0.04,
-      "highpass_hz": 75,
-      "lowpass_hz": 8000,
-      "normalization_gain": 1.0503301744769438,
+      "layers": [
+        {
+          "source": "pain-medium-1",
+          "trim_seconds": [
+            0.868,
+            1.17
+          ],
+          "rate": 0.94,
+          "fade_in_seconds": 0.014,
+          "fade_out_seconds": 0.18,
+          "highpass_hz": 118,
+          "lowpass_hz": 1900,
+          "level": 0.69,
+          "delay_seconds": 0.001,
+          "decay_tau_seconds": 0.201
+        },
+        {
+          "source": "pain-light-2",
+          "trim_seconds": [
+            0.477,
+            0.726
+          ],
+          "rate": 0.85,
+          "fade_in_seconds": 0.028,
+          "fade_out_seconds": 0.09,
+          "highpass_hz": 430,
+          "lowpass_hz": 4850,
+          "level": 0.52,
+          "delay_seconds": 0.036,
+          "decay_tau_seconds": null
+        }
+      ],
+      "pre_saturation_rms": 0.091,
+      "highpass_hz": 82,
+      "lowpass_hz": 8200,
+      "normalization_gain": 1.0,
       "target_peak": 0.48,
       "sample_rate_hz": 48000,
       "channels": 1,
@@ -358,35 +482,35 @@
         "rms_5ms_coefficient_of_variation": 0.5331561245364526
       },
       "final_metrics": {
-        "duration_seconds": 1.32,
-        "peak": 0.4786074161529541,
-        "rms": 0.10748741084680213,
-        "peak_dbfs": -6.400411523170758,
+        "duration_seconds": 0.33695833333333336,
+        "peak": 0.39657536149024963,
+        "rms": 0.0855194210382769,
+        "peak_dbfs": -8.033485424460883,
         "clipping_samples_at_0_999": 0,
-        "dc_mean": -9.372459912704076e-06,
-        "onset_seconds_2pct_peak": 0.00047916666666666664,
+        "dc_mean": -4.107034158053028e-05,
+        "onset_seconds_2pct_peak": 0.0032291666666666666,
         "onset_seconds_8pct_rms": 0.0,
-        "last_active_seconds_8pct_rms": 1.23,
-        "rms_5ms_peak": 0.20408703580399593,
-        "rms_5ms_peak_at_seconds": 0.08,
+        "last_active_seconds_8pct_rms": 0.28500000000000003,
+        "rms_5ms_peak": 0.19047604623000902,
+        "rms_5ms_peak_at_seconds": 0.02,
         "energy_seconds": {
-          "50": 0.34641666666666665,
-          "90": 0.8623958333333334,
-          "95": 0.9336458333333333,
-          "99": 1.1201666666666668
+          "50": 0.072375,
+          "90": 0.19766666666666666,
+          "95": 0.233875,
+          "99": 0.2634166666666667
         },
-        "spectral_centroid_hz": 1035.0863575906467,
+        "spectral_centroid_hz": 922.4042235284468,
         "energy_band_percent": {
-          "0-120Hz": 0.012351421196020815,
-          "120-1000Hz": 32.35245706327066,
-          "1000-5000Hz": 67.54418971804745,
-          "5000-24001Hz": 0.09100179748590459
+          "0-120Hz": 0.026662719995290064,
+          "120-1000Hz": 50.36883117405293,
+          "1000-5000Hz": 49.33241458991598,
+          "5000-24001Hz": 0.27209151603579945
         },
-        "boundary_step": 0.0014630722225774662,
-        "sample_step_99pct": 0.044857672154903404,
-        "first_20ms_rms": 0.13279396029669122,
-        "last_20ms_rms": 7.381715630837125e-05,
-        "rms_5ms_coefficient_of_variation": 0.49812075115938137
+        "boundary_step": 0.00024834671421558596,
+        "sample_step_99pct": 0.03780767202377328,
+        "first_20ms_rms": 0.11456348208956792,
+        "last_20ms_rms": 0.0002293626337733877,
+        "rms_5ms_coefficient_of_variation": 0.6471911215101865
       },
       "generation": {
         "created_at": "2026-09-09T20:26:33.724744+00:00",
@@ -405,20 +529,51 @@
       "variant": 2,
       "slot": "human.pain.medium.2",
       "output": "public/assets/audio/human/pain-medium-2.ogg",
-      "output_sha256": "ae642f692bd865c3f5602b486bc77dc880b36e4f413421fd403b7cf841f0501d",
+      "output_sha256": "30aef2e09094afbda815d01516a0b006e7762dd3afa32362e7fea094467cdf5e",
       "source": ".artifacts/elevenlabs-pain-2026-09-09/source/pain-medium-2.wav",
       "source_sha256": "37311fbd76caed02265c46acfbbbd1b9054ee9aed0156166fcc8fde795e842f4",
       "raw_source": ".artifacts/elevenlabs-pain-2026-09-09/api-source/pain-medium-2.mp3",
       "raw_sha256": "9a4182aa22ddb8c3e5fa4429e62868e4e7d3609414402b00b5f0a856b29b7032",
       "trim_seconds": [
-        0.0,
-        1.08
+        0.745,
+        0.985
       ],
-      "fade_in_seconds": 0.006,
-      "fade_out_seconds": 0.04,
-      "highpass_hz": 75,
-      "lowpass_hz": 8000,
-      "normalization_gain": 0.5092565116084651,
+      "layers": [
+        {
+          "source": "pain-medium-2",
+          "trim_seconds": [
+            0.745,
+            0.985
+          ],
+          "rate": 0.8,
+          "fade_in_seconds": 0.014,
+          "fade_out_seconds": 0.165,
+          "highpass_hz": 118,
+          "lowpass_hz": 2150,
+          "level": 0.84,
+          "delay_seconds": 0.001,
+          "decay_tau_seconds": 0.201
+        },
+        {
+          "source": "pain-light-3",
+          "trim_seconds": [
+            0.381,
+            0.817
+          ],
+          "rate": 1.04,
+          "fade_in_seconds": 0.028,
+          "fade_out_seconds": 0.09,
+          "highpass_hz": 450,
+          "lowpass_hz": 4850,
+          "level": 0.54,
+          "delay_seconds": 0.036,
+          "decay_tau_seconds": null
+        }
+      ],
+      "pre_saturation_rms": 0.091,
+      "highpass_hz": 82,
+      "lowpass_hz": 8200,
+      "normalization_gain": 1.0,
       "target_peak": 0.48,
       "sample_rate_hz": 48000,
       "channels": 1,
@@ -456,35 +611,35 @@
         "rms_5ms_coefficient_of_variation": 0.9132860476442737
       },
       "final_metrics": {
-        "duration_seconds": 1.08,
-        "peak": 0.4716739058494568,
-        "rms": 0.10554930898961615,
-        "peak_dbfs": -6.52716298638794,
+        "duration_seconds": 0.46325,
+        "peak": 0.441310852766037,
+        "rms": 0.08331647279831757,
+        "peak_dbfs": -7.105107844056474,
         "clipping_samples_at_0_999": 0,
-        "dc_mean": -9.505116234186387e-06,
-        "onset_seconds_2pct_peak": 0.008104166666666668,
-        "onset_seconds_8pct_rms": 0.025,
-        "last_active_seconds_8pct_rms": 0.9550000000000001,
-        "rms_5ms_peak": 0.21803151722259884,
-        "rms_5ms_peak_at_seconds": 0.41000000000000003,
+        "dc_mean": 7.893164716954738e-05,
+        "onset_seconds_2pct_peak": 0.0026041666666666665,
+        "onset_seconds_8pct_rms": 0.005,
+        "last_active_seconds_8pct_rms": 0.375,
+        "rms_5ms_peak": 0.22099337759108045,
+        "rms_5ms_peak_at_seconds": 0.065,
         "energy_seconds": {
-          "50": 0.33339583333333334,
-          "90": 0.5511666666666667,
-          "95": 0.6772916666666666,
-          "99": 0.8252708333333333
+          "50": 0.07158333333333333,
+          "90": 0.176125,
+          "95": 0.225375,
+          "99": 0.3469375
         },
-        "spectral_centroid_hz": 1047.8685081243939,
+        "spectral_centroid_hz": 922.9197173510545,
         "energy_band_percent": {
-          "0-120Hz": 0.010915610882402003,
-          "120-1000Hz": 66.7915819257728,
-          "1000-5000Hz": 33.057712196586294,
-          "5000-24001Hz": 0.1397902667585034
+          "0-120Hz": 0.028015508964012188,
+          "120-1000Hz": 85.37738655154607,
+          "1000-5000Hz": 14.29383195015254,
+          "5000-24001Hz": 0.3007659893373941
         },
-        "boundary_step": 0.0005571170804614667,
-        "sample_step_99pct": 0.0488847106695176,
-        "first_20ms_rms": 0.007882981959406564,
-        "last_20ms_rms": 0.001300088227015818,
-        "rms_5ms_coefficient_of_variation": 0.6934507755014182
+        "boundary_step": 0.001473354224913237,
+        "sample_step_99pct": 0.04214253425598143,
+        "first_20ms_rms": 0.11456760015059811,
+        "last_20ms_rms": 0.00014941503414896566,
+        "rms_5ms_coefficient_of_variation": 0.8976471734213057
       },
       "generation": {
         "created_at": "2026-09-09T20:26:35.749717+00:00",
@@ -503,20 +658,51 @@
       "variant": 3,
       "slot": "human.pain.medium.3",
       "output": "public/assets/audio/human/pain-medium-3.ogg",
-      "output_sha256": "9f8db74aeb4596977d3c0948bac886ffd1edd9e57de306d9d227839500fcadd0",
+      "output_sha256": "53c5492f4d34f98ccd9a2735ece71bb33c8096b152d3c585d365ebe929a7e165",
       "source": ".artifacts/elevenlabs-pain-2026-09-09/source/pain-medium-3.wav",
       "source_sha256": "da6bb5d2b050a2a9a60b6e51568a5f0c7c8c76dd67e85db19d64e860b3d1ce89",
       "raw_source": ".artifacts/elevenlabs-pain-2026-09-09/api-source/pain-medium-3.mp3",
       "raw_sha256": "10e0a15f170b9097336a227dfedac4fd7caf200f796fc46afc82a89a2cc12ecb",
       "trim_seconds": [
-        0.0,
-        1.085
+        0.267,
+        0.58
       ],
-      "fade_in_seconds": 0.006,
-      "fade_out_seconds": 0.04,
-      "highpass_hz": 75,
-      "lowpass_hz": 8000,
-      "normalization_gain": 0.48366255705407657,
+      "layers": [
+        {
+          "source": "pain-medium-3",
+          "trim_seconds": [
+            0.267,
+            0.58
+          ],
+          "rate": 0.92,
+          "fade_in_seconds": 0.014,
+          "fade_out_seconds": 0.16,
+          "highpass_hz": 118,
+          "lowpass_hz": 2200,
+          "level": 0.82,
+          "delay_seconds": 0.001,
+          "decay_tau_seconds": 0.201
+        },
+        {
+          "source": "pain-medium-3",
+          "trim_seconds": [
+            0.52,
+            0.887
+          ],
+          "rate": 0.92,
+          "fade_in_seconds": 0.028,
+          "fade_out_seconds": 0.09,
+          "highpass_hz": 420,
+          "lowpass_hz": 4850,
+          "level": 0.58,
+          "delay_seconds": 0.036,
+          "decay_tau_seconds": null
+        }
+      ],
+      "pre_saturation_rms": 0.091,
+      "highpass_hz": 82,
+      "lowpass_hz": 8200,
+      "normalization_gain": 1.0,
       "target_peak": 0.48,
       "sample_rate_hz": 48000,
       "channels": 1,
@@ -554,35 +740,35 @@
         "rms_5ms_coefficient_of_variation": 1.1777189599184528
       },
       "final_metrics": {
-        "duration_seconds": 1.085,
-        "peak": 0.4799495041370392,
-        "rms": 0.08957167031781364,
-        "peak_dbfs": -6.376089053665027,
+        "duration_seconds": 0.4429166666666667,
+        "peak": 0.3632882535457611,
+        "rms": 0.08431128657623871,
+        "peak_dbfs": -8.794972885175152,
         "clipping_samples_at_0_999": 0,
-        "dc_mean": -2.3587643260322456e-05,
-        "onset_seconds_2pct_peak": 0.0002708333333333333,
-        "onset_seconds_8pct_rms": 0.0,
-        "last_active_seconds_8pct_rms": 0.755,
-        "rms_5ms_peak": 0.1922908553732341,
-        "rms_5ms_peak_at_seconds": 0.015,
+        "dc_mean": -1.8706245850523293e-05,
+        "onset_seconds_2pct_peak": 0.0031041666666666665,
+        "onset_seconds_8pct_rms": 0.005,
+        "last_active_seconds_8pct_rms": 0.385,
+        "rms_5ms_peak": 0.17466839875813242,
+        "rms_5ms_peak_at_seconds": 0.07,
         "energy_seconds": {
-          "50": 0.21908333333333332,
-          "90": 0.38816666666666666,
-          "95": 0.4195833333333333,
-          "99": 0.5552083333333333
+          "50": 0.08464583333333334,
+          "90": 0.2275,
+          "95": 0.2761458333333333,
+          "99": 0.35470833333333335
         },
-        "spectral_centroid_hz": 1195.0015602208323,
+        "spectral_centroid_hz": 1155.9574026859066,
         "energy_band_percent": {
-          "0-120Hz": 0.16069183472544368,
-          "120-1000Hz": 18.80489694629239,
-          "1000-5000Hz": 80.94513099342959,
-          "5000-24001Hz": 0.0892802255525716
+          "0-120Hz": 0.05228495189367784,
+          "120-1000Hz": 33.82414510372425,
+          "1000-5000Hz": 65.93582337150308,
+          "5000-24001Hz": 0.18774657287901847
         },
-        "boundary_step": 0.005923795570197399,
-        "sample_step_99pct": 0.05311094328761102,
-        "first_20ms_rms": 0.14861803122364461,
-        "last_20ms_rms": 0.0007343693169849533,
-        "rms_5ms_coefficient_of_variation": 0.9671402655036996
+        "boundary_step": 0.0004480783916847031,
+        "sample_step_99pct": 0.04718415677547452,
+        "first_20ms_rms": 0.10364543243996915,
+        "last_20ms_rms": 0.0002940961142720423,
+        "rms_5ms_coefficient_of_variation": 0.6901976437482364
       },
       "generation": {
         "created_at": "2026-09-09T20:26:37.793542+00:00",
@@ -601,20 +787,51 @@
       "variant": 1,
       "slot": "human.pain.heavy",
       "output": "public/assets/audio/human/pain-heavy.ogg",
-      "output_sha256": "9afd2384e11c05682642eca33b433f95949beeea0b67098b781f68ae776ef4ca",
+      "output_sha256": "53f51dd0927be0b67c9e2b5059ecffd872c3bda84e3b71353bc7a6d4eea48e5c",
       "source": ".artifacts/elevenlabs-pain-2026-09-09/source/pain-heavy-1.wav",
       "source_sha256": "3748320dd14a300705bb764264a196e84cb571fa4e314d6dd2a13856f0b2b758",
       "raw_source": ".artifacts/elevenlabs-pain-2026-09-09/api-source/pain-heavy-1.mp3",
       "raw_sha256": "b9843f92bc0979df45e1c33c8774d5a9f904a8576943b152d474c30421e8c3b5",
       "trim_seconds": [
-        0.0,
-        1.235
+        0.102,
+        0.51
       ],
-      "fade_in_seconds": 0.006,
-      "fade_out_seconds": 0.04,
-      "highpass_hz": 75,
-      "lowpass_hz": 8000,
-      "normalization_gain": 0.8611400402010099,
+      "layers": [
+        {
+          "source": "pain-heavy-1",
+          "trim_seconds": [
+            0.102,
+            0.51
+          ],
+          "rate": 0.86,
+          "fade_in_seconds": 0.014,
+          "fade_out_seconds": 0.21,
+          "highpass_hz": 118,
+          "lowpass_hz": 2100,
+          "level": 1,
+          "delay_seconds": 0.001,
+          "decay_tau_seconds": 0.239
+        },
+        {
+          "source": "pain-medium-3",
+          "trim_seconds": [
+            0.54,
+            1.03
+          ],
+          "rate": 0.82,
+          "fade_in_seconds": 0.028,
+          "fade_out_seconds": 0.09,
+          "highpass_hz": 361,
+          "lowpass_hz": 4850,
+          "level": 0.53,
+          "delay_seconds": 0.036,
+          "decay_tau_seconds": null
+        }
+      ],
+      "pre_saturation_rms": 0.1144,
+      "highpass_hz": 82,
+      "lowpass_hz": 8200,
+      "normalization_gain": 1.0,
       "target_peak": 0.64,
       "sample_rate_hz": 48000,
       "channels": 1,
@@ -652,35 +869,35 @@
         "rms_5ms_coefficient_of_variation": 1.5661110160025111
       },
       "final_metrics": {
-        "duration_seconds": 1.235,
-        "peak": 0.6230224370956421,
-        "rms": 0.09578914236357228,
-        "peak_dbfs": -4.1099262536107375,
+        "duration_seconds": 0.6415625,
+        "peak": 0.440707266330719,
+        "rms": 0.10095461882499372,
+        "peak_dbfs": -7.116995776671638,
         "clipping_samples_at_0_999": 0,
-        "dc_mean": -9.972988572298938e-07,
-        "onset_seconds_2pct_peak": 0.0,
-        "onset_seconds_8pct_rms": 0.0,
-        "last_active_seconds_8pct_rms": 1.08,
-        "rms_5ms_peak": 0.3040842485975188,
-        "rms_5ms_peak_at_seconds": 0.055,
+        "dc_mean": 8.99574836001784e-05,
+        "onset_seconds_2pct_peak": 0.0026666666666666666,
+        "onset_seconds_8pct_rms": 0.005,
+        "last_active_seconds_8pct_rms": 0.585,
+        "rms_5ms_peak": 0.2504171235985064,
+        "rms_5ms_peak_at_seconds": 0.045,
         "energy_seconds": {
-          "50": 0.09245833333333334,
-          "90": 0.22691666666666666,
-          "95": 0.3159375,
-          "99": 0.9064166666666666
+          "50": 0.07485416666666667,
+          "90": 0.24210416666666668,
+          "95": 0.33589583333333334,
+          "99": 0.5096875
         },
-        "spectral_centroid_hz": 947.7521153769688,
+        "spectral_centroid_hz": 921.1741027387727,
         "energy_band_percent": {
-          "0-120Hz": 0.00926149291889968,
-          "120-1000Hz": 72.01003049837156,
-          "1000-5000Hz": 27.84916783904347,
-          "5000-24001Hz": 0.13154016966603818
+          "0-120Hz": 0.014929667642017063,
+          "120-1000Hz": 62.07777774737744,
+          "1000-5000Hz": 37.71180193903249,
+          "5000-24001Hz": 0.19549064594805032
         },
-        "boundary_step": 0.01391909499943722,
-        "sample_step_99pct": 0.0551971432566643,
-        "first_20ms_rms": 0.16804005804045477,
-        "last_20ms_rms": 0.001726932938488012,
-        "rms_5ms_coefficient_of_variation": 1.2496950716045356
+        "boundary_step": 0.0004874802962717695,
+        "sample_step_99pct": 0.048679382139816874,
+        "first_20ms_rms": 0.17222471330094663,
+        "last_20ms_rms": 0.000429600076968,
+        "rms_5ms_coefficient_of_variation": 0.8786421914956752
       },
       "generation": {
         "created_at": "2026-09-09T20:26:39.732368+00:00",
@@ -699,20 +916,51 @@
       "variant": 2,
       "slot": "human.pain.heavy.2",
       "output": "public/assets/audio/human/pain-heavy-2.ogg",
-      "output_sha256": "6fbf17f42f431e73ed1620cd325ea3ad43f804d9745f78e27ecbd613e048e5de",
+      "output_sha256": "b69029c9c6fc1142ef4595f6a769ae80905b2254b976a9d0858f214a7581585e",
       "source": ".artifacts/elevenlabs-pain-2026-09-09/source/pain-heavy-2.wav",
       "source_sha256": "36528b594aeddc966e5f40ed8abd352563854021f115b54f74b2c6027f59fd26",
       "raw_source": ".artifacts/elevenlabs-pain-2026-09-09/api-source/pain-heavy-2.mp3",
       "raw_sha256": "482ea3cac58af776a96e489aba4569aa4fd4cc66f638d65c5f494cc05f1fefb6",
       "trim_seconds": [
-        0.0,
-        1.445
+        0.025,
+        0.278
       ],
-      "fade_in_seconds": 0.006,
-      "fade_out_seconds": 0.04,
-      "highpass_hz": 75,
-      "lowpass_hz": 8000,
-      "normalization_gain": 0.646569823950518,
+      "layers": [
+        {
+          "source": "pain-heavy-2",
+          "trim_seconds": [
+            0.025,
+            0.278
+          ],
+          "rate": 0.96,
+          "fade_in_seconds": 0.014,
+          "fade_out_seconds": 0.111,
+          "highpass_hz": 118,
+          "lowpass_hz": 2700,
+          "level": 0.96,
+          "delay_seconds": 0.001,
+          "decay_tau_seconds": 0.239
+        },
+        {
+          "source": "pain-light-2",
+          "trim_seconds": [
+            0.4,
+            0.74
+          ],
+          "rate": 0.72,
+          "fade_in_seconds": 0.028,
+          "fade_out_seconds": 0.09,
+          "highpass_hz": 560,
+          "lowpass_hz": 4850,
+          "level": 0.63,
+          "delay_seconds": 0.036,
+          "decay_tau_seconds": null
+        }
+      ],
+      "pre_saturation_rms": 0.1144,
+      "highpass_hz": 82,
+      "lowpass_hz": 8200,
+      "normalization_gain": 1.0,
       "target_peak": 0.64,
       "sample_rate_hz": 48000,
       "channels": 1,
@@ -750,35 +998,35 @@
         "rms_5ms_coefficient_of_variation": 0.7683816719479001
       },
       "final_metrics": {
-        "duration_seconds": 1.445,
-        "peak": 0.6219719052314758,
-        "rms": 0.12559810066761998,
-        "peak_dbfs": -4.124584643113139,
+        "duration_seconds": 0.5162291666666666,
+        "peak": 0.4909834861755371,
+        "rms": 0.10009781883387427,
+        "peak_dbfs": -6.178662295359279,
         "clipping_samples_at_0_999": 0,
-        "dc_mean": -1.876433372928764e-05,
-        "onset_seconds_2pct_peak": 0.0002708333333333333,
-        "onset_seconds_8pct_rms": 0.0,
-        "last_active_seconds_8pct_rms": 1.32,
-        "rms_5ms_peak": 0.28636437847043056,
-        "rms_5ms_peak_at_seconds": 0.035,
+        "dc_mean": 1.4716804541596941e-05,
+        "onset_seconds_2pct_peak": 0.0027708333333333335,
+        "onset_seconds_8pct_rms": 0.005,
+        "last_active_seconds_8pct_rms": 0.435,
+        "rms_5ms_peak": 0.3093979952688564,
+        "rms_5ms_peak_at_seconds": 0.07,
         "energy_seconds": {
-          "50": 0.413125,
-          "90": 0.9705208333333334,
-          "95": 1.0446458333333333,
-          "99": 1.1728125
+          "50": 0.0799375,
+          "90": 0.19060416666666666,
+          "95": 0.31485416666666666,
+          "99": 0.39916666666666667
         },
-        "spectral_centroid_hz": 1024.2919128781036,
+        "spectral_centroid_hz": 1069.7481347158428,
         "energy_band_percent": {
-          "0-120Hz": 0.018040669350131714,
-          "120-1000Hz": 51.21725088879968,
-          "1000-5000Hz": 48.51141480423697,
-          "5000-24001Hz": 0.2532936376132023
+          "0-120Hz": 0.007035163114325051,
+          "120-1000Hz": 33.13010376304185,
+          "1000-5000Hz": 66.7775295687259,
+          "5000-24001Hz": 0.08533150511789953
         },
-        "boundary_step": 0.008938639857660746,
-        "sample_step_99pct": 0.06010337233543389,
-        "first_20ms_rms": 0.22653050237618744,
-        "last_20ms_rms": 0.001587144636671237,
-        "rms_5ms_coefficient_of_variation": 0.5588709387213773
+        "boundary_step": 0.0013239433415037638,
+        "sample_step_99pct": 0.05327226556837553,
+        "first_20ms_rms": 0.14069623717892438,
+        "last_20ms_rms": 8.920282725293913e-05,
+        "rms_5ms_coefficient_of_variation": 0.9080369063204076
       },
       "generation": {
         "created_at": "2026-09-09T20:26:41.793155+00:00",
@@ -797,20 +1045,51 @@
       "variant": 3,
       "slot": "human.pain.heavy.3",
       "output": "public/assets/audio/human/pain-heavy-3.ogg",
-      "output_sha256": "7560342e50451406a695d441f77781333747da1072563e31513abe62d12a1432",
+      "output_sha256": "ab90595bf6d7829cda2256422c195b8abb68a614d932e4273f349c1c228c553e",
       "source": ".artifacts/elevenlabs-pain-2026-09-09/source/pain-heavy-3.wav",
       "source_sha256": "513fda6af2eac1f35f7378de61a6b50e8e185026d7b06dd31ec41f777ce081d9",
       "raw_source": ".artifacts/elevenlabs-pain-2026-09-09/api-source/pain-heavy-3.mp3",
       "raw_sha256": "f3493cefaa059fe3732eb1ccc99345ba0453398cab91c7dcd864de4d9cd139a8",
       "trim_seconds": [
-        0.0,
-        1.54
+        0.036,
+        0.487
       ],
-      "fade_in_seconds": 0.006,
-      "fade_out_seconds": 0.04,
-      "highpass_hz": 75,
-      "lowpass_hz": 8000,
-      "normalization_gain": 0.5943559806438314,
+      "layers": [
+        {
+          "source": "pain-heavy-3",
+          "trim_seconds": [
+            0.036,
+            0.487
+          ],
+          "rate": 0.98,
+          "fade_in_seconds": 0.014,
+          "fade_out_seconds": 0.18,
+          "highpass_hz": 118,
+          "lowpass_hz": 2200,
+          "level": 1,
+          "delay_seconds": 0.001,
+          "decay_tau_seconds": 0.239
+        },
+        {
+          "source": "pain-light-3",
+          "trim_seconds": [
+            0.388,
+            0.945
+          ],
+          "rate": 0.94,
+          "fade_in_seconds": 0.028,
+          "fade_out_seconds": 0.09,
+          "highpass_hz": 380,
+          "lowpass_hz": 4850,
+          "level": 0.59,
+          "delay_seconds": 0.036,
+          "decay_tau_seconds": null
+        }
+      ],
+      "pre_saturation_rms": 0.1144,
+      "highpass_hz": 82,
+      "lowpass_hz": 8200,
+      "normalization_gain": 1.0,
       "target_peak": 0.64,
       "sample_rate_hz": 48000,
       "channels": 1,
@@ -848,35 +1127,35 @@
         "rms_5ms_coefficient_of_variation": 0.9633797884228471
       },
       "final_metrics": {
-        "duration_seconds": 1.54,
-        "peak": 0.6281003355979919,
-        "rms": 0.11370314877435785,
-        "peak_dbfs": -4.039419490991389,
+        "duration_seconds": 0.6365625,
+        "peak": 0.45144984126091003,
+        "rms": 0.10305039324871706,
+        "peak_dbfs": -6.907809906952273,
         "clipping_samples_at_0_999": 0,
-        "dc_mean": -1.2241078896509953e-05,
-        "onset_seconds_2pct_peak": 0.0025833333333333333,
-        "onset_seconds_8pct_rms": 0.0,
-        "last_active_seconds_8pct_rms": 1.335,
-        "rms_5ms_peak": 0.2894551006859118,
-        "rms_5ms_peak_at_seconds": 0.835,
+        "dc_mean": 1.2532734192176625e-05,
+        "onset_seconds_2pct_peak": 0.0045,
+        "onset_seconds_8pct_rms": 0.005,
+        "last_active_seconds_8pct_rms": 0.435,
+        "rms_5ms_peak": 0.25246827124460763,
+        "rms_5ms_peak_at_seconds": 0.105,
         "energy_seconds": {
-          "50": 0.8215,
-          "90": 1.0694583333333334,
-          "95": 1.1166875,
-          "99": 1.185125
+          "50": 0.13089583333333332,
+          "90": 0.23620833333333333,
+          "95": 0.2778541666666667,
+          "99": 0.3780625
         },
-        "spectral_centroid_hz": 858.6499695038133,
+        "spectral_centroid_hz": 766.617705942779,
         "energy_band_percent": {
-          "0-120Hz": 0.06350419577588719,
-          "120-1000Hz": 75.32633965395006,
-          "1000-5000Hz": 24.3906077899265,
-          "5000-24001Hz": 0.21954836034752503
+          "0-120Hz": 0.032468806718622525,
+          "120-1000Hz": 93.93313501661814,
+          "1000-5000Hz": 5.649263271392058,
+          "5000-24001Hz": 0.38513290527117816
         },
-        "boundary_step": 0.00015742011328256922,
-        "sample_step_99pct": 0.050862534865736754,
-        "first_20ms_rms": 0.04938283943334986,
-        "last_20ms_rms": 0.0012198131317125173,
-        "rms_5ms_coefficient_of_variation": 0.8371833239482132
+        "boundary_step": 2.865546105915162e-06,
+        "sample_step_99pct": 0.04539346420206138,
+        "first_20ms_rms": 0.06597199039420139,
+        "last_20ms_rms": 2.032980725384286e-05,
+        "rms_5ms_coefficient_of_variation": 0.9617329051524416
       },
       "generation": {
         "created_at": "2026-09-09T20:26:43.838194+00:00",

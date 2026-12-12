@@ -137,7 +137,8 @@ export const TITANFALL_EVENT_KINDS = Object.freeze([
 ]);
 export const TITAN_PILOT_TACTICALS = Object.freeze(['grapple', 'stim', 'cloak']);
 export const TITAN_PILOT_PRIMARIES = Object.freeze(['rifle', 'smg', 'shotgun', 'lmg', 'kraber']);
-export const TITAN_PILOT_AT = Object.freeze(['chargerifle', 'archer', 'thunderbolt', 'mgl']);
+// AT index 3 is retired. Old packed selections fall back to the default AT weapon.
+export const TITAN_PILOT_AT = Object.freeze(['chargerifle', 'archer', 'thunderbolt']);
 export const TITAN_PILOT_SIDEARM = 'revolver';
 export const TITAN_PILOT_MELEE = 'knife';
 export const isTitanType = type => typeof type === 'string' && Object.hasOwn(TITAN_TOPOLOGY, type);

@@ -2,6 +2,8 @@
 // covered separately by `npm run wheel:browser`.
 
 export async function runWeaponWheelContracts(ok) {
+  const { runWeaponWheelViewContracts } = await import('./weapon-wheel-view-contracts.mjs');
+  runWeaponWheelViewContracts(ok);
   const { WHEEL_DEAD_ZONE, wheelAngleForSlot, wheelSlotFromVector } =
     await import('../../public/js/ui/weapon-wheel.js');
 
@@ -59,14 +61,16 @@ export async function runWeaponWheelContracts(ok) {
     'an inventory mode lists only the carried weapons, with their global keys and live ammo');
   ok(controller.directIndex(5) === 0 && controller.directIndex(9) === 1 && controller.directIndex(0) === -1,
     'a slot key pressed in the wheel picks the carried weapon of that slot');
-  // DANDELION keeps its legacy slot in the rebuilt carried-only wheel: absent
-  // here (not carried), it surfaces, named, in the free roster.
+  // The QUARRY takes one former slot without shifting any surviving weapon.
   context.match.mode = 'fun';
-  const dandelion = controller.entries().find(entry => entry.id === 'mgl');
+  const free = controller.entries();
+  const quarry = free.find(entry => entry.id === 'quarry');
   context.match.mode = 'snd';
   ok(WEAPON_IDS.slice(0, 14).join() === 'rifle,smg,shotgun,sniper,lmg,revolver,longarc,rocket,lance,knife,minigun,flamethrower,glaive,bubble'
-      && WEAPON_IDS[14] === 'mgl' && dandelion?.slot === 14 && dandelion?.name === 'SP-9 DANDELION',
-    'DANDELION appends at legacy slot 14 as SP-9 DANDELION without shifting the first fourteen weapons');
+      && WEAPON_IDS.slice(14).join() === 'quarry,stinger,chargerifle,archer,thunderbolt,kraber,doppler'
+      && quarry?.slot === 14 && quarry?.name === 'QV-6 QUARRY' && quarry.group === 'launcher'
+      && !free.some(e => e.id === 'mgl' || e.id === 'selvedge'),
+    'QUARRY occupies slot 14 in Launchers and neither retired weapon appears');
   controller.openWheel();
   controller.commit(0);
   controller.openWheel();
@@ -156,8 +160,11 @@ export async function runWeaponWheelContracts(ok) {
     equip('engineer', 1, 1, 'gadget');
     ok(view() === 'shotgun:PRIMARY:1:7 / 42: stinger:GADGET · AA:3:1 / 2:eq revolver:SIDEARM:2:6 / 8: knife:MELEE:4:∞:',
       `conquest Engineer AA: the STINGER takes the gadget segment on kit key 3 (${view()})`);
-    ok(kitWheel.entries().every(e => e.owned) && !kitWheel.entries().some(e => ['rocket', 'rifle', 'mgl'].includes(e.id)),
+    ok(kitWheel.entries().every(e => e.owned) && !kitWheel.entries().some(e => ['rocket', 'rifle', 'quarry'].includes(e.id)),
       'conquest: no locked or unowned weapons are listed');
+    equip('grenadier');
+    ok(view() === 'quarry:PRIMARY:1:6 / 4:eq revolver:SIDEARM:2:6 / 8: knife:MELEE:4:∞:',
+      `conquest Grenadier: QUARRY uses the primary key with issued cells and packs (${view()})`);
     equip('assault');
     ok(view() === 'rifle:PRIMARY:1:30 / 6:eq revolver:SIDEARM:2:6 / 8: knife:MELEE:4:∞:',
       `conquest Assault: no gadget, three segments (${view()})`);
@@ -229,12 +236,11 @@ export async function runWeaponWheelContracts(ok) {
       takeWheelCancelRequest: () => take('cancel'),
       takeWheelRelease: () => take('release'),
       takeWheelDirectSlot: () => null,
-      takeWheelSteps: () => 0,
-      takeWheelVector(radius) {
+      takeWheelChanges(radius) {
         state.radius = radius;
-        const vector = queue.vector;
+        const { x, y } = queue.vector;
         queue.vector = { x: 0, y: 0 };
-        return vector;
+        return x || y ? [{ source: 'locked-mouse', dx: x, dy: y }] : null;
       },
     };
     const hud = {

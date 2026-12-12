@@ -284,7 +284,7 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
       teams: false,
       friendlyFire: true,
       respawnMs: 1500,
-      weaponOrder: ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'doppler', 'flamethrower', 'rocket', 'mgl', 'longarc', 'glaive', 'bubble', 'lance', 'revolver', 'minigun', 'knife'],
+      weaponOrder: ['rifle', 'smg', 'shotgun', 'sniper', 'lmg', 'doppler', 'flamethrower', 'rocket', 'quarry', 'longarc', 'glaive', 'bubble', 'lance', 'revolver', 'minigun', 'knife'],
     },
     snd: {
       teams: true,
@@ -345,9 +345,8 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
     sniper: 4750,
     glaive: 3000,
     bubble: 2200,
-    mgl: 3900,
+    quarry: 3500,
     doppler: 3100,
-    selvedge: 2900,
   };
   ok(sameValue(WEAPON_PRICES, expectedPrices)
     && deeplyFrozen(WEAPON_PRICES)
@@ -548,19 +547,31 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
     `${mapId} room cells and rebuilt height maps are isolated`);
 
     const key = blockKey(x, probeY, z);
+    const index = (probeY * SZ + z) * SX + x;
+    // At battlefield HQ a first hit changes HP only. The other spawn
+    // probes publish a partial shape, then clear it within this same tick.
+    const atHQ = mapId === 'frontier' || mapId === 'redrock';
+    const deltas = engineA.tickBlocks;
     damageBlock(x, probeY, z, GLASS, 1, engineA.contexts.combat);
+    const chip = roomA.shapeAt(x, probeY, z);
     ok(engineA.blockHp.get(key) === BLOCK_HP[GLASS] - 1
       && !engineB.blockHp.has(key)
-      && engineA.tickBlocks.length === 0
+      && roomA.getBlock(x, probeY, z) === GLASS
+      && roomB.shapeAt(x, probeY, z) === null
+      && (atHQ
+        ? chip === null && deltas.length === 0
+        : chip && chip.count > 0 && chip.count < chip.cells.length && deltas.length === 1
+          && deltas[0].i === index && deltas[0].v === GLASS && deltas[0].s === chip.code)
       && engineB.tickBlocks.length === 0,
     `${mapId} partial block damage is isolated per room`);
     damageBlock(x, probeY, z, GLASS, BLOCK_HP[GLASS], engineA.contexts.combat);
     ok(roomA.getBlock(x, probeY, z) === AIR
       && roomB.getBlock(x, probeY, z) === AIR
       && !engineA.blockHp.has(key) && !engineB.blockHp.has(key)
-      && engineA.tickBlocks.length === 1
-      && engineA.tickBlocks[0].i === ((probeY * SZ + z) * SX + x)
-      && engineA.tickBlocks[0].v === AIR
+      && roomA.shapeAt(x, probeY, z) === null && roomB.shapeAt(x, probeY, z) === null
+      && deltas.length === (atHQ ? 1 : 2)
+      && (atHQ || (deltas[0].i === index && deltas[0].v === GLASS && deltas[0].s === chip.code))
+      && deltas.at(-1).i === index && deltas.at(-1).v === AIR && !('s' in deltas.at(-1))
       && engineB.tickBlocks.length === 0,
     `${mapId} destruction deltas are isolated per room`);
     roomA.rebuildHeightMap();

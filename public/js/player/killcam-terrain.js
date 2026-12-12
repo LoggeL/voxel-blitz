@@ -154,7 +154,8 @@ export class KillcamTerrain {
     for (let i = frames.length - 1; i > 0; i--) {
       const changes = frames[i].terrain;
       terrain.apply(changes, true);
-      terrain.changed.push(...changes);
+      // One merged tick or round reset can exceed the JS argument limit.
+      for (const change of changes) terrain.changed.push(change);
     }
     return terrain;
   }

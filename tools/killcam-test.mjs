@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { GameEngine } from '../server/game.js';
 import { KillcamHistory, sampleKillcam } from '../public/js/player/killcam-history.js';
 import { KILLCAM } from '../shared/killcam-rules.js';
+import { WEAPON_IDS } from '../shared/combatmath.js';
 import { MODE_RULES } from '../shared/modes.js';
 import { KillcamTerrain } from '../public/js/player/killcam-terrain.js';
 import { serializeBlocks } from '../shared/world/serialize.js';
@@ -38,24 +39,37 @@ history.clear();
 assert.equal(clip.frames.at(-1).players[0].x, 5.05, 'history pruning leaves active playback intact');
 assert.equal(history.clip(death, 'fun'), null);
 
-// A field pin can predate the three seconds shown to the victim. The opening frame
-// remembers it, and later sew / repin / partial clear events still play just once.
+// A catch can predate the clip. Remember its material and physical pack
+// count until the exact release frame, but never replay the skipped grab.
 {
-  const stitches = new KillcamHistory();
-  const pin = { kind: 'stitch', phase: 'pin', id: 'killer', a: [3, 2, 1], n: [1, 0, 0], ms: 6000 };
-  const sew = { ...pin, phase: 'sew', b: [10, 2, 1], ms: 1000, radius: 0.9 };
-  const repin = { ...pin, a: [15, 2, 1] };
-  const clear = { kind: 'stitch', phase: 'clear', id: 'killer', part: 'seam' };
+  const history = new KillcamHistory();
+  const weapon = WEAPON_IDS.indexOf('quarry');
+  const grab = { kind: 'quarryGrab', id: 'killer', block: PLANK, o: [3, 2, 1] };
+  const toss = { kind: 'projectileLaunch', type: 'quarry', id: 'killer', block: PLANK, pid: 'q1',
+    o: [1, 2, 10], v: [0, 0, -43] };
+  const impact = { kind: 'projectileExplode', type: 'quarry', pid: 'q1', block: PLANK, x: 1, y: 1, z: 2 };
+  const mag = WEAPON_IDS.map(() => 4);
   for (let time = 0; time <= 4000; time += 50) {
-    const events = time === 0 ? [pin] : time === 3400 ? [sew] : time === 3800 ? [repin, clear] : [];
-    stitches.record({ serverNow: time, players: [pose('killer', 1), pose('victim', 2)], events });
+    const events = time === 0 ? [grab] : time === 3400 ? [toss] : time === 3600 ? [impact]
+      : time === 3900 ? [{ ...grab, block: STONE }] : [];
+    const block = time < 3400 ? PLANK : time < 3900 ? undefined : STONE;
+    history.record({ serverNow: time, players: [{ ...pose('killer', 1), weapon, mag,
+      quarryBlock: block, charge: block ? 1 : 0 }, pose('victim', 2)], events });
   }
-  const replay = stitches.clip({ ...death, w: 'selvedge' }, 'fun');
+  mag[weapon] = 0;
+  const replay = history.clip({ ...death, w: 'quarry' }, 'fun');
   assert.equal(replay.start, 1000);
-  assert.deepEqual(replay.frames[0].stitchesBefore, [{ time: 0, event: pin }]);
-  assert.deepEqual(sampleKillcam(replay, 3799, 3399).events, [sew]);
-  assert.deepEqual(sampleKillcam(replay, 3800, 3799).events, [repin, clear]);
-  assert.deepEqual(replay.frames.at(-1).stitchesAfter, [{ time: 3800, event: repin }]);
+  const loaded = sampleKillcam(replay, 3399);
+  assert.equal(loaded.players.get('killer').quarryBlock, PLANK);
+  assert.equal(loaded.players.get('killer').quarryHeldAt, 0, 'capture time survives a clipped hold');
+  assert.equal(loaded.players.get('killer').mag[weapon], 4);
+  assert.deepEqual(loaded.events, []);
+  const release = sampleKillcam(replay, 3400, 3399);
+  assert.equal(release.players.get('killer').quarryBlock, undefined);
+  assert.equal(release.players.get('killer').quarryHeldAt, undefined);
+  assert.deepEqual(release.events, [toss]);
+  assert.deepEqual(sampleKillcam(replay, 4000, 3400).events, [impact, { ...grab, block: STONE }]);
+  assert.deepEqual(sampleKillcam(replay, 4000, 4000).events, []);
 }
 
 // Damage at admission, chipping, destruction, replacement and same-type repair
@@ -111,6 +125,47 @@ for (const dimensions of [DEFAULT_DIMENSIONS, LARGE_DIMENSIONS]) {
   assert.deepEqual(state(seeded.terrain), [PLANK, 0]);
 }
 
+// One rendered frame crosses three collapses. The first is already in the
+// terrain copy, the next leaves a pile later, and a chip precedes the last.
+{
+  const { Killcam } = await import('../public/js/player/killcam.js');
+  const { StructureFx } = await import('../public/js/fx/structure-fx.js');
+  const { createShape } = await import('../shared/world/voxel-shapes.js');
+  const shape = count => createShape(4, new Uint8Array(64).fill(PLANK, 0, count));
+  const dimensions = { sx: 4, sy: 4, sz: 4 };
+  const blocks = new Uint8Array(64).fill(PLANK, 21, 24);
+  const shapes = new Map([[21, shape(35)], [22, shape(63)]]);
+  const recording = new KillcamHistory(new KillcamTerrain({ dimensions, blocks, shapes }));
+  const players = [pose('killer', 1)];
+  const collapse = (x, at, edits = []) => recording.record({ serverNow: at, players, blocks: [{ i: 20 + x, v: AIR }, ...edits],
+    events: [{ kind: 'collapse', id: String(x), at, land: 500, o: [x, 1, 1], b: [0, 0, 0, PLANK], p: [x + 0.5, 1.5, 1.5] }] });
+  collapse(1, 0);
+  collapse(3, 50, [{ i: 22, v: PLANK, s: shape(44).code }]);
+  collapse(2, 100, [{ i: 23, v: PLANK, s: shape(19).code }]);
+  recording.record({ serverNow: 300, players });
+  const replay = recording.clip(death, 'fun');
+  const frame = sampleKillcam(replay, 100, -1);
+  replay.terrain.apply(frame.terrain);
+  const counts = [], updates = [];
+  const fx = new StructureFx({ dimensions, getBlock: replay.terrain.getBlock, masking: false, meshBudgetMs: Infinity,
+    mesher: { meshCells([x, y, z], getBlock, { shapeAt }) {
+      counts.push(shapeAt?.(x, y, z)?.count ?? 64);
+      return [];
+    } } });
+  const noop = () => {};
+  const camera = Object.assign(Object.create(Killcam.prototype), {
+    structure: { receive: snapshot => fx.receive(snapshot), update: (dt, time) => updates.push([dt, time]) },
+    hitmarker: { dataset: {}, classList: { toggle: noop } }, now: () => 100, timeLabel: {}, progress: { style: {} },
+    tracers: { update: noop }, projectiles: { update: noop }, impacts: { update: noop, breaks: { cellChanged: noop } },
+    roster: { sync: noop, hideLabels: noop },
+  });
+  camera._playEvents(0.1, frame, 300, 100);
+  assert.deepEqual(counts, [35, 64, 44], 'each falling fragment keeps its own pre-collapse shape');
+  assert.deepEqual(updates, [[0.1, 100]], 'one clock update per render, even across several recorded frames');
+  fx.dispose();
+  replay.terrain.release();
+}
+
 const hits = new KillcamHistory();
 const hit = (attacker, hs = false, victim = 'victim') => ({ kind: 'hit', attacker, victim, hs });
 for (let time = 0; time <= 1000; time += 50) hits.record({ serverNow: time,
@@ -159,10 +214,10 @@ for (const mode of ['fun', 'duel', 'chaos', 'tdm', 'gungame']) {
   assert.equal(playKillcamShot({ kind: 'shoot', id: 'killer', w: 'rocket', o: [1, 2, 3] }, deps), 'fire');
   assert.deepEqual(calls.map(c => c[0]), ['tracer', 'rig', 'fire'], 'infantry shots keep tracer, viewmodel kick and fire sound');
   calls.length = 0;
-  const stitchShot = { kind: 'shoot', id: 'killer', w: 'selvedge', o: [0, 2, 0], end: [8, 1, 0] };
-  playKillcamShot(stitchShot, { ...deps, stitchFx: { shot: ev => calls.push(['thread', ev.end]) } });
-  assert.deepEqual(calls, [['thread', stitchShot.end], ['rig'], ['fire', 'selvedge', { pos: stitchShot.o, rounds: undefined }]],
-    'the emitter replays its recorded contact');
+  const quarryShot = { kind: 'shoot', id: 'killer', w: 'quarry', o: [0, 2, 0], block: PLANK, charge: 1 };
+  playKillcamShot(quarryShot, { ...deps, rig: { ...deps.rig, setQuarry: state => calls.push(['held', state.block]) } });
+  assert.deepEqual(calls, [['held', PLANK], ['rig'], ['fire', 'quarry', { pos: quarryShot.o, block: PLANK, charge: 1 }]],
+    'the release drives the loaded spring and the recorded material report without a hitscan tracer');
 }
 
 console.log('Killcam: bounded history, pose interpolation, frozen terrain, damage/destruction/repair timing, killer hitmarkers, exclusions and authoritative human respawn passed.');

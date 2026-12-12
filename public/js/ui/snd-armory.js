@@ -5,7 +5,8 @@ import { reloadPlan } from '../../../shared/combatmath.js';
 import { combatDamage } from '../../../shared/combat-balance.js';
 import { POWERUP_RULES } from '../../../shared/powerups.js';
 import { WEAPON_PRICES } from '../../../shared/modes.js';
-import { el, WEAPON_NAMES, WEAPON_CLASSES, weaponCardDamage, weaponImagePath } from './hud-support.js';
+import { QUARRY_RULES } from '../../../shared/quarry-rules.js';
+import { el, WEAPON_NAMES, WEAPON_CLASSES, QUARRY_BLOCK_DAMAGE, weaponCardDamage, weaponImagePath } from './hud-support.js';
 
 const FULL_HEALTH = POWERUP_RULES.maxHealth;
 const shown = (value) => Number(combatDamage(value).toFixed(1));
@@ -17,14 +18,16 @@ const healthShare = (perShot) => Math.min(1, perShot / FULL_HEALTH);
 /** The inspector's label/value rows for one weapon. */
 export function armoryStatRows(def) {
   const melee = def.mode === 'melee';
+  const quarry = def.projectile === 'quarry';
   const damage = weaponCardDamage(def).text;
   const rows = [];
-  if (def.stitch) rows.push(['DAMAGE', `TAG ${damage} · PULSE ${shown(def.stitch.damage)}`]);
+  if (quarry) rows.push(['PULSE DMG', damage], ['BLOCK DMG', QUARRY_BLOCK_DAMAGE]);
   else if (def.glaive) rows.push(['DAMAGE', `${shown(def.glaive.outDamage)} OUT · ${shown(def.glaive.backDamage)} BACK`]);
   else if (def.doublet) rows.push(['DAMAGE', `${damage} ROUNDS`]);
   else if (def.pellets > 1) rows.push(['DAMAGE', `${damage} PELLETS`]);
   else rows.push(['DAMAGE', damage]);
   if (melee) rows.push(['BACKSTAB', `×${def.melee.backstabMult}`]);
+  else if (quarry) rows.push(['HEADSHOT', `BLOCK ×${def.headMult}`]);
   else rows.push(['HEADSHOT', def.headMult > 1 ? `×${def.headMult}` : '—']);
   // A one-round tube or cell is paced by its reload; its rpm cap would only mislead.
   if (def.magSize !== 1) rows.push(['FIRE RATE', `${def.rpm} RPM`]);
@@ -32,11 +35,12 @@ export function armoryStatRows(def) {
   if (melee) rows.push(['AMMO', '—']);
   else if (def.glaive) rows.push(['AMMO', `${def.magSize} RETURNING DISCS`]);
   else if (def.spareRounds != null) rows.push(['AMMO', `${def.magSize} + ${def.spareRounds} SHELLS`]);
-  else rows.push(['AMMO', `${def.magSize}${def.stitch ? ' PINS' : ''} + ${def.spareMags} MAGS`]);
+  else if (quarry) rows.push(['AMMO', `${def.magSize} CELLS + ${def.spareMags} PACKS`]);
+  else rows.push(['AMMO', `${def.magSize} + ${def.spareMags} MAGS`]);
   if (!melee && !def.glaive) rows.push(['RELOAD', `${reloadPlan(def, 0).seconds.toFixed(1)} s`]);
 
   if (melee) rows.push(['REACH', `${def.melee.reach} m`]);
-  else if (def.stitch) rows.push(['RANGE', `${def.stitch.range} m · SPAN ${def.stitch.maxSpan} m`]);
+  else if (quarry) rows.push(['GRAB', `${QUARRY_RULES.range} m · ${def.charge.ms / 1000} s`]);
   else if ((!def.projectile || def.projectile === 'bolt') && def.damage[0] !== def.damage[1]) {
     // damageAtDistance: close damage up to falloffStart, linear down to the far value.
     const far = `${shown(def.damage[1])}${def.doublet ? ' per round' : def.pellets > 1 ? ' per pellet' : ''}`;
@@ -49,15 +53,15 @@ export function armoryStatRows(def) {
 
 /** What one close-range trigger pull does to an unarmored, full-health body. */
 export function armoryKillLine(def) {
-  // Afterburn, tether pulses and returning discs make a plain hit count misleading.
+  // Afterburn, variable payloads and returning discs make a plain hit count misleading.
   if (def.flame) return 'SETS TARGETS ON FIRE';
-  if (def.stitch) return 'PIN TWO SURFACES · PULSE ALONG THE LINE';
+  if (def.projectile === 'quarry') return 'AIM AT COVER · RELEASE TO THROW';
   if (def.glaive) return 'DISCS HIT ON THE WAY OUT AND BACK';
   const { perShot } = weaponCardDamage(def);
   const hits = Math.ceil(FULL_HEALTH / perShot - 1e-9);
   const unit = def.doublet ? 'BURST' : def.mode === 'melee' ? 'SWING' : def.projectile ? 'HIT' : def.pellets > 1 ? 'BLAST' : 'BODY HIT';
   const note = needsCharge(def) ? ' (FULL CHARGE)' : def.pellets > 1 && !def.doublet ? ' (ALL PELLETS)'
-    : ['rocket', 'mgl', 'bubble'].includes(def.projectile) ? ' (DIRECT)' : '';
+    : ['rocket', 'bubble'].includes(def.projectile) ? ' (DIRECT)' : '';
   return `${hits} ${unit}${hits === 1 ? '' : 'S'} TO KILL${note}`;
 }
 
@@ -65,7 +69,7 @@ export function armoryKillLine(def) {
 export function buildDamageMeter(parent, def) {
   const { text, perShot } = weaponCardDamage(def);
   const row = el('div', 'vb-buy-dmg', parent);
-  el('span', 'vb-buy-dmg-val', row).textContent = `DMG ${text}`;
+  el('span', 'vb-buy-dmg-val', row).textContent = `${def.projectile === 'quarry' ? 'PULSE' : 'DMG'} ${text}`;
   const fill = el('i', '', el('span', 'vb-buy-dmg-bar', row));
   fill.style.transform = `scaleX(${healthShare(perShot).toFixed(3)})`;
 }

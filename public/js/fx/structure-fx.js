@@ -27,7 +27,9 @@
 // built then, so every block stays drawn exactly once.
 import * as THREE from '../vendor/three.module.js';
 import { collapseMatrix, STRUCTURE_EVENT_KINDS, STRUCTURE_RULES } from '../../../shared/structure.js';
-import { BLOCK_TINTS, blockSoundFor, debrisTint } from '../weapons/impacts.js';
+import { blockSoundFor } from '../weapons/impacts.js';
+import { collapseFootprint, collapsePatches, StructureSpray } from './structure-spray.js';
+export { blockTintLinear } from './structure-spray.js';
 
 const AIR = 0;
 
@@ -43,6 +45,8 @@ export const STRUCTURE_FX_TIERS = Object.freeze({
 export const STRUCTURE_FX = Object.freeze({
   /** A creak keeps its cells this long past `at + fall` for collapses released over later ticks. */
   releaseGraceMs: 200,
+  /** A replay can receive the impact a tick after removing the mesh. */
+  impactGraceMs: 300,
   /** A cover proxy whose cells never moved gives them back after this long. */
   coverTimeoutMs: 2500,
   /** Creak shake amplitude (m) ramping from the first to the second value over `fall`. */
@@ -62,20 +66,6 @@ export const STRUCTURE_FX = Object.freeze({
 });
 
 const SECTION = 3; // log2 of the section edge (8 blocks)
-/** Dust colour: this much of the block tint, the rest a pale mortar grey so clouds read against the ground. */
-const SHADE = 0.4;
-const DUST_BASE = Object.freeze([0.76, 0.72, 0.66]);
-const linearCache = new Map();
-/** Linear RGB of a block's debris tint, cached per id. */
-export function blockTintLinear(type) {
-  let rgb = linearCache.get(type);
-  if (!rgb) {
-    const color = new THREE.Color().setHex(BLOCK_TINTS[type] ?? 0x999999);
-    rgb = Object.freeze([color.r, color.g, color.b]);
-    linearCache.set(type, rgb);
-  }
-  return rgb;
-}
 
 /** The sound material of the most common listed block ('stone', 'wood', 'metal' or 'glass'). */
 export function dominantMaterial(types) {
@@ -129,7 +119,7 @@ export class StructureFx {
     this.mesher = mesher;
     this.getBlock = getBlock;
     this.SX = dimensions.sx; this.SY = dimensions.sy; this.SZ = dimensions.sz;
-    this.fx = fx; this.chips = chips; this.audio = audio; this.cameraShake = cameraShake;
+    this.fx = fx; this.audio = audio; this.cameraShake = cameraShake;
     this.getCamera = getCamera;
     this.masking = masking !== false && typeof mesher?.hideCells === 'function';
     this.setTier(tier);
@@ -140,6 +130,7 @@ export class StructureFx {
     this.lands = [];
     this.crumbles = [];
     this.chunkById = new Map();
+    this.recentLandings = new Map();
     /** Cells drawn by proxies: index -> section, index -> block type, index -> shape (shaped cells). */
     this.cellSection = new Map();
     this.cellType = new Map();
@@ -163,13 +154,7 @@ export class StructureFx {
       forcedSections: 0, forcedChunks: 0, forcedRebuilds: 0 };
     this._matrix = new Float64Array(12);
     this._m4 = new THREE.Matrix4();
-    this._pos = [0, 0, 0];
-    this._params = { count: 1, scale: 1, alpha: 1, speed: 1, life: 1, color: null, dir: null, spread: undefined, ground: undefined,
-      jitter: undefined };
-    this._chipOpt = { speed: 1.6, gravity: 16, size: 2.6, life: 1.1, blocky: true, spread: 0.45, radial: 2.4 };
-    this._up = [0, 1, 0];
-    this._dust = [0, 0, 0];
-    this._seed = 0x51c0;
+    this.spray = new StructureSpray(fx, chips, getBlock);
     // The proxy neighbourhood: drawn proxy cells, else the terrain as drawn (hidden cells are air).
     this._proxyBlock = (x, y, z) => {
       if (x < 0 || z < 0 || y < 0 || x >= this.SX || z >= this.SZ || y >= this.SY) return getBlock(x, y, z);
@@ -199,12 +184,9 @@ export class StructureFx {
 
   /** The shape a cell had when this frame's events happened, captured before its removal. */
   _shapeOf(x, y, z) {
-    return this._prior?.get(this.index(x, y, z)) ?? this.getBlock.shapeAt?.(x, y, z) ?? null;
-  }
-
-  _rand() {
-    this._seed = (this._seed + 0x6d2b79f5) | 0;
-    return hash01(this._seed);
+    // An explicit null is a full block, even if a later frame already placed rubble here.
+    const prior = this._prior?.get(this.index(x, y, z));
+    return prior !== undefined ? prior : this.getBlock.shapeAt?.(x, y, z) ?? null;
   }
 
   /** Decode an event's `o` + `b` into a flat [x, y, z, type, ...] list (cells inside the world only). */
@@ -233,9 +215,9 @@ export class StructureFx {
     // Live snapshots arrive before their deltas apply. A replay applies its
     // terrain first and hands the shapes from before along (killcam-terrain.js).
     this._prior = null;
-    if (Array.isArray(snapshot.terrain)) {
+    if (Array.isArray(snapshot.terrain) && snapshot.terrain.length && events.some(e => STRUCTURE_EVENT_KINDS.includes(e?.kind))) {
       for (const change of snapshot.terrain) {
-        if (!change?.shapeBefore) continue;
+        if (change?.shapeBefore === undefined) continue;
         this._prior ??= new Map();
         if (!this._prior.has(change.i)) this._prior.set(change.i, change.shapeBefore);
       }
@@ -273,24 +255,31 @@ export class StructureFx {
     const fall = Number.isFinite(event.fall) ? event.fall : STRUCTURE_RULES.creakMs;
     const creak = {
       id: String(event.id ?? ''), at: Number(event.at) || 0, fall, n: Number(event.n) || cells.length / 4,
-      center: [0, 0, 0], bottoms: [], material: 'stone', tint: [0.5, 0.5, 0.5], hold: null, sounded: false, gritCarry: 0,
+      center: [0, 0, 0], bottoms: [], material: 'stone', hold: null, sounded: false, shed: 0,
+      seed: this.index(cells[0], cells[1], cells[2]) ^ event.at,
       phase: hash01(cells[0] * 73856093 ^ cells[1] * 19349663 ^ cells[2] * 83492791),
     };
     const types = [];
-    let cx = 0, cy = 0, cz = 0;
+    let cx = 0, cy = 0, cz = 0, bottoms = 0;
     const own = new Set();
     for (let i = 0; i < cells.length; i += 4) own.add(this.index(cells[i], cells[i + 1], cells[i + 2]));
     for (let i = 0; i < cells.length; i += 4) {
       const x = cells[i], y = cells[i + 1], z = cells[i + 2];
       cx += x + 0.5; cy += y + 0.5; cz += z + 0.5;
       if (types.length < 128) types.push(cells[i + 3]);
-      // Grit leaves from the underside: cells with nothing of the cluster below.
-      if (creak.bottoms.length < 3 * 32 && (y === 0 || !own.has(this.index(x, y - 1, z)))) creak.bottoms.push(x + 0.5, y, z + 0.5);
+      // Reservoir-sample the entire underside. The first 32 wire entries
+      // alone would concentrate dust at one end of a broad roof.
+      if (y === 0 || !own.has(this.index(x, y - 1, z))) {
+        const sample = bottoms < 32 ? bottoms : Math.floor(hash01(creak.seed ^ i) * (bottoms + 1));
+        bottoms++;
+        if (sample >= 32) continue;
+        const b = creak.bottoms, j = 4 * sample;
+        b[j] = x + 0.5; b[j + 1] = y; b[j + 2] = z + 0.5; b[j + 3] = cells[i + 3];
+      }
     }
     const count = cells.length / 4;
     creak.center[0] = cx / count; creak.center[1] = cy / count; creak.center[2] = cz / count;
     creak.material = dominantMaterial(types);
-    creak.tint = this._dustTint(blockTintLinear(types[0])).slice();
     if (this.masking) creak.hold = this._hold(cells, 'creak', creak);
     this.creaks.push(creak);
   }
@@ -313,11 +302,16 @@ export class StructureFx {
       if (x < minX) minX = x; if (y < minY) minY = y; if (z < minZ) minZ = z;
       if (x > maxX) maxX = x; if (y > maxY) maxY = y; if (z > maxZ) maxZ = z;
     }
+    const land = Math.max(0, Number(event.land) || 0);
+    const seconds = land / 1000, gravity = Number(event.g) || STRUCTURE_RULES.gravity;
     const chunk = {
-      id, event, at: Number(event.at) || 0, land: Math.max(0, Number(event.land) || 0), cells, index,
+      id, event, at: Number(event.at) || 0, land, cells, index,
+      ...collapseFootprint(cells, index, local, this.SX, this.SZ), seed: index[0] ^ event.at,
+      floor: minY + (event.v?.[1] || 0) * seconds - gravity * seconds * seconds / 2,
+      speed: Math.hypot(event.v?.[0] || 0, gravity * seconds - (event.v?.[1] || 0), event.v?.[2] || 0),
       n: Number(event.n) || index.length, min: [minX, minY, minZ], max: [maxX, maxY, maxZ],
-      material: dominantMaterial(types), tint: blockTintLinear(types[0]),
-      group: null, meshes: [], state: 'waiting', rubble: null, rubbleSerial: 0, trailCarry: 0,
+      material: dominantMaterial(types),
+      group: null, meshes: [], state: 'waiting', rubble: null, rubbleSerial: 0, trailBeat: 0,
     };
     if (this.liveChunkMeshes < this.limits.maxChunks) {
       // The mesh slot is taken now; the mesh is built within the budget (at the latest when it falls).
@@ -356,6 +350,7 @@ export class StructureFx {
     this.root.add(group);
     chunk.group = group;
     chunk.meshes = meshes;
+    chunk.patches = collapsePatches(chunk, this.SX, this.SZ);
     this.stats.chunkMeshes++;
   }
 
@@ -385,7 +380,10 @@ export class StructureFx {
 
   _receiveLand(event, blocks) {
     if (![event.x, event.y, event.z].every(Number.isFinite)) return;
-    const chunk = this.chunkById.get(String(event.id ?? ''));
+    const id = String(event.id ?? '');
+    const chunk = this.chunkById.get(id) ?? this.recentLandings.get(id);
+    this.recentLandings.delete(id);
+    if (chunk) chunk.hasImpact = true;
     this.lands.push({ at: Number(event.at) || 0, x: event.x, y: event.y, z: event.z, n: Number(event.n) || 1,
       speed: Number(event.speed) || 0, chunk: chunk || null });
     // Rubble arrives with this snapshot but must appear when the chunk lands on the presented clock.
@@ -577,14 +575,15 @@ export class StructureFx {
    * `clock` is the presented server time (ms), the same timeline the events
    * are drained on.
    */
-  update(dt, clock) {
+  update(_dt, clock) {
     if (this._disposed || !Number.isFinite(clock)) return;
     this.clock = clock;
     // A new frame's meshing budget (snapshots received since the last frame spent part of the old one).
     this._meshSpent = 0;
-    const step = Math.max(0, Math.min(0.1, Number.isFinite(dt) ? dt : 0));
+    this.spray.update(clock, this.limits.particles);
+    for (const [id, info] of this.recentLandings) if (clock >= info.until) this.recentLandings.delete(id);
     // Chunks start and land first: their cells leave the proxies before the proxies rebuild.
-    for (let i = 0; i < this.chunks.length; i++) this._updateChunk(this.chunks[i], clock, step);
+    for (let i = 0; i < this.chunks.length; i++) this._updateChunk(this.chunks[i], clock);
     for (let i = 0; i < this.crumbles.length; i++) {
       const crumble = this.crumbles[i];
       if (clock < crumble.at) continue;
@@ -598,7 +597,7 @@ export class StructureFx {
       this.lands.splice(i--, 1);
     }
     for (let i = 0; i < this.creaks.length; i++) {
-      if (this._updateCreak(this.creaks[i], clock, step)) this.creaks.splice(i--, 1);
+      if (this._updateCreak(this.creaks[i], clock)) this.creaks.splice(i--, 1);
     }
     this._rebuildDirty();
     this._flushPending(true);
@@ -610,7 +609,7 @@ export class StructureFx {
     }
   }
 
-  _updateCreak(creak, clock, step) {
+  _updateCreak(creak, clock) {
     const end = creak.at + creak.fall;
     const hold = creak.hold;
     if (clock >= creak.at && clock < end) {
@@ -625,19 +624,18 @@ export class StructureFx {
         hold.group.position.set(amp * Math.sin(t * 53 + ph), amp * 0.35 * Math.sin(t * 71 + ph * 1.7),
           amp * Math.sin(t * 61 + ph * 2.3));
       }
-      // Grit trickles faster as the fall nears.
-      const rate = (STRUCTURE_FX.gritRate[0] + STRUCTURE_FX.gritRate[1] * Math.sqrt(creak.n)) * this.limits.particles * (0.4 + k);
-      creak.gritCarry += rate * step;
-      while (creak.gritCarry >= 1 && this.fx && creak.bottoms.length) {
-        creak.gritCarry -= 1;
-        const pick = Math.floor(this._rand() * (creak.bottoms.length / 3)) * 3;
-        this._pos[0] = creak.bottoms[pick] + (this._rand() - 0.5) * 0.8;
-        this._pos[1] = creak.bottoms[pick + 1] - 0.05;
-        this._pos[2] = creak.bottoms[pick + 2] + (this._rand() - 0.5) * 0.8;
-        this._emit('grit', this._pos, 1, 1, 1, creak.tint);
-      }
-      if (creak.gritCarry > 4) creak.gritCarry = 0;
     } else if (hold && clock >= end) hold.group.position.set(0, 0, 0);
+    // Include the interval between the last shake frame and the break.
+    // Skip stale beats after a stall or when joining partway through.
+    if (creak.sounded && this.fx && creak.bottoms.length && clock <= end + 50) {
+      const k = Math.min(1, Math.max(0, (clock - creak.at) / Math.max(1, creak.fall)));
+      const rate = STRUCTURE_FX.gritRate[0] + STRUCTURE_FX.gritRate[1] * Math.sqrt(creak.n);
+      const due = Math.floor(rate * this.limits.particles * (0.4 * k + k * k * 0.5) * creak.fall / 1000);
+      if (due > creak.shed) {
+        for (let j = Math.max(creak.shed, due - 6); j < due; j++) this.spray.warning(creak, j);
+        creak.shed = due;
+      }
+    }
     // Saved blocks (support restored in time) go back to the terrain after the grace.
     const release = end + STRUCTURE_FX.releaseGraceMs;
     if (clock < release) return false;
@@ -732,7 +730,7 @@ export class StructureFx {
     this.dirtySections.delete(section);
   }
 
-  _updateChunk(chunk, clock, step) {
+  _updateChunk(chunk, clock) {
     if (chunk.state === 'done') return;
     const t = clock - chunk.at;
     if (chunk.state === 'waiting') {
@@ -751,17 +749,14 @@ export class StructureFx {
         this._m4.set(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], 0, 0, 0, 1);
         chunk.group.matrix.copy(this._m4);
         chunk.group.matrixWorldNeedsUpdate = true;
-        if (this.limits.trails && this.fx) {
-          chunk.trailCarry += step;
-          if (chunk.trailCarry >= STRUCTURE_FX.trailInterval) {
-            chunk.trailCarry = 0;
-            const p = chunk.event.p;
-            this._pos[0] = m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3];
-            this._pos[1] = m[4] * p[0] + m[5] * p[1] + m[6] * p[2] + m[7] + (chunk.max[1] - chunk.min[1] + 1) * 0.5;
-            this._pos[2] = m[8] * p[0] + m[9] * p[1] + m[10] * p[2] + m[11];
-            const size = Math.sqrt(chunk.index.length);
+        if (this.limits.trails && this.fx && t < chunk.land) {
+          const interval = STRUCTURE_FX.trailInterval * 1000;
+          const beat = Math.floor(t / interval);
+          // Keep the wake on the exact moving edge even at low frame rates.
+          for (let j = Math.max(chunk.trailBeat + 1, beat - 1); j <= beat; j++) {
+            this.spray.trail(chunk, collapseMatrix(chunk.event, j * interval, this._matrix), j, this.limits.particles);
             this.stats.trailPuffs++;
-            this._emit('dust', this._pos, 2 + (size > 6 ? 1 : 0), 0.45 + size * 0.07, 0.95, this._dustTint(chunk.tint), 0.35, 0.8);
+            chunk.trailBeat = j;
           }
         }
       }
@@ -774,21 +769,43 @@ export class StructureFx {
     if (chunk.state !== 'done' && t > chunk.land + STRUCTURE_FX.staleMs + STRUCTURE_RULES.maxFallMs) this._finishChunk(chunk);
   }
 
+  /** Ground contact on final approach. ContactShadows does its own terrain
+   * probe, distance cull and height fade. Limit probes too, even over holes. */
+  addContactShadows(shadows) {
+    if (!this.chunks.length) return;
+    let remaining = Math.ceil(32 * this.limits.particles);
+    for (const chunk of this.chunks) {
+      if (!chunk.group || chunk.state !== 'falling' || chunk.at + chunk.land - this.clock > 500) continue;
+      const m = chunk.group.matrix.elements, a = chunk.patches;
+      const yaw = Math.atan2(m[8], m[10]);
+      const count = Math.min(a.length / 6, Math.ceil(12 * this.limits.particles), remaining);
+      for (let i = 0; i < count; i++) {
+        const k = Math.floor((i + 0.5) * (a.length / 6) / count) * 6;
+        const x = a[k], y = a[k + 1], z = a[k + 2];
+        shadows.add(m[0] * x + m[4] * y + m[8] * z + m[12],
+          m[1] * x + m[5] * y + m[9] * z + m[13],
+          m[2] * x + m[6] * y + m[10] * z + m[14], a[k + 3], a[k + 4], a[k + 5], yaw);
+      }
+      remaining -= count;
+      if (!remaining) break;
+    }
+  }
+
   _chunkLanded(chunk) {
     chunk.state = 'landed';
     this.stats.landed++;
+    // Keep only the footprint if the impact packet hasn't arrived yet.
+    // Release every mesh and terrain mask on the usual presented frame.
+    const until = chunk.at + chunk.land + STRUCTURE_FX.impactGraceMs;
+    if (!chunk.hasImpact && this.clock < until && this.recentLandings.size < 32) {
+      const { id, cells, rim, bottom, seed, min, material, event } = chunk;
+      this.recentLandings.set(id, { until, cells, rim, bottom, seed, min, material, event: { p: event.p }, state: 'done' });
+    }
     const m = collapseMatrix(chunk.event, chunk.land, this._matrix);
     // The chunk breaks up: block-coloured chips from a sample of its blocks where they landed.
     const count = chunk.index.length;
     const chips = Math.max(4, Math.round(Math.min(STRUCTURE_FX.landChips, 6 + count * 0.5) * this.limits.particles));
-    for (let i = 0; i < chips; i++) {
-      const c = Math.floor(this._rand() * count) * 4;
-      const x = chunk.cells[c] + 0.5, y = chunk.cells[c + 1] + 0.5, z = chunk.cells[c + 2] + 0.5;
-      this._pos[0] = m[0] * x + m[1] * y + m[2] * z + m[3];
-      this._pos[1] = m[4] * x + m[5] * y + m[6] * z + m[7];
-      this._pos[2] = m[8] * x + m[9] * y + m[10] * z + m[11];
-      this.chips?.spawnParticles(this._pos[0], this._pos[1], this._pos[2], 1, this._chipTint(chunk.cells, c), this._chipOpt);
-    }
+    this.spray.fracture(chunk.cells, chips, chunk.seed, m, chunk.floor, chunk.speed);
     if (chunk.rubble && this.masking) {
       this.mesher.showCells(chunk.rubble);
       chunk.rubbleSerial = this.mesher.serial;
@@ -796,11 +813,6 @@ export class StructureFx {
       return;
     }
     this._finishChunk(chunk);
-  }
-
-  /** Chip colour of the cell stored at `cells[c..c+3]` (x, y, z, block). */
-  _chipTint(cells, c) {
-    return this.chips.tintAt?.(cells[c + 3], 0, cells[c], cells[c + 1], cells[c + 2]) ?? debrisTint(cells[c + 3]);
   }
 
   _finishChunk(chunk) {
@@ -823,25 +835,11 @@ export class StructureFx {
     const chunk = land.chunk;
     const n = Math.max(1, land.n), speed = Math.max(0, land.speed);
     const root = Math.sqrt(n), hard = Math.min(1.4, speed / 9);
-    const ground = chunk ? land.y - (chunk.max[1] - chunk.min[1] + 1) * 0.5 : land.y - 0.5;
-    const tint = this._dustTint(chunk?.tint ?? [0.5, 0.48, 0.44]);
-    this._pos[0] = land.x; this._pos[1] = ground + 0.2; this._pos[2] = land.z;
+    // The pivot is the mean of the cell centres, not the box midpoint.
+    const ground = chunk ? land.y + chunk.min[1] - chunk.event.p[1] : land.y - 0.5;
     const dust = Math.round(Math.min(STRUCTURE_FX.landDust, 10 + root * 5 * (0.5 + hard)) * this.limits.particles);
-    const params = this._params;
-    // The cloud covers the footprint: a fast ring rolling out along the ground, then a slow billow.
-    params.ground = ground; params.jitter = Math.max(0.5, Math.min(4.5, 0.4 * root)); params.dir = this._up;
-    params.spread = 1.5;
-    this._emit('dust', this._pos, dust, 1.1 + root * 0.13, 1.4, tint, 1.6 + hard * 0.6, 1.4);
-    params.spread = 0.7;
-    this._emit('dust', this._pos, Math.max(1, Math.round(dust * 0.5)), 1.4 + root * 0.15, 1.1, tint, 0.7, 2);
-    params.ground = undefined; params.jitter = undefined; params.dir = null; params.spread = undefined;
     const bits = Math.max(3, Math.round(Math.min(16, 3 + root) * this.limits.particles));
-    if (this.fx) {
-      params.count = bits; params.scale = 0.9 + root * 0.04; params.alpha = 1; params.speed = 0.6 + hard * 0.4;
-      params.life = 1; params.color = chunk?.tint ?? tint; params.dir = this._up; params.spread = 1.2;
-      this.fx.emit('debris', this._pos, params);
-      params.dir = null; params.spread = undefined; params.color = null;
-    }
+    this.spray.impact(land, ground, dust, bits);
     this.audio?.structureImpact?.([land.x, ground, land.z], { n, speed, material: chunk?.material ?? 'stone' });
     const camera = this.getCamera?.();
     if (this.cameraShake && camera?.position) {
@@ -864,43 +862,22 @@ export class StructureFx {
     let cx = 0, cy = 0, cz = 0;
     for (let i = 0; i < count; i++) { cx += cells[i * 4]; cy += cells[i * 4 + 1]; cz += cells[i * 4 + 2]; }
     cx = cx / count + 0.5; cy = cy / count + 0.5; cz = cz / count + 0.5;
-    for (let i = 0; i < chips; i++) {
-      const c = Math.floor(this._rand() * count) * 4;
-      this.chips?.spawnParticles(cells[c] + 0.5, cells[c + 1] + 0.5, cells[c + 2] + 0.5, 1,
-        this._chipTint(cells, c), this._chipOpt);
-    }
+    const seed = this.index(cells[0], cells[1], cells[2]) ^ burst.at;
     const puffs = Math.max(1, Math.round(Math.min(STRUCTURE_FX.crumbleDust, 2 + Math.sqrt(count) * 1.5) * this.limits.particles));
-    const tint = this._dustTint(blockTintLinear(cells[3]));
-    for (let i = 0; i < puffs; i++) {
-      const c = Math.floor(this._rand() * count) * 4;
-      this._pos[0] = cells[c] + 0.5; this._pos[1] = cells[c + 1] + 0.3; this._pos[2] = cells[c + 2] + 0.5;
-      this._emit('dust', this._pos, 2, 0.9, 1.1, tint, 0.9);
-      this._emit('grit', this._pos, 3, 1, 1, tint);
-    }
+    this.spray.fracture(cells, chips, seed);
+    this.spray.crumble(cells, puffs, seed);
     if (!burst.quiet) this.audio?.structureCrumble?.([cx, cy, cz], { n: burst.n ?? count, material: burst.material ?? 'stone' });
-  }
-
-  _dustTint(tint) {
-    const out = this._dust;
-    out[0] = tint[0] * SHADE + DUST_BASE[0] * (1 - SHADE); out[1] = tint[1] * SHADE + DUST_BASE[1] * (1 - SHADE);
-    out[2] = tint[2] * SHADE + DUST_BASE[2] * (1 - SHADE);
-    return out;
-  }
-
-  _emit(kind, pos, count, scale = 1, alpha = 1, color = null, speed = 1, life = 1) {
-    if (!this.fx || count <= 0) return 0;
-    const params = this._params;
-    params.count = count; params.scale = scale; params.alpha = alpha; params.color = color; params.speed = speed; params.life = life;
-    return this.fx.emit(kind, pos, params);
   }
 
   // ---------------------------------------------------------------- lifecycle
 
   /** Drop everything (killcam start, map change): the terrain draws its own blocks again. */
   clear() {
+    this.spray.clear();
     for (const chunk of this.chunks) this._finishChunk(chunk);
     this.chunks.length = 0;
     this.chunkById.clear();
+    this.recentLandings.clear();
     for (const hold of this.holds) {
       for (const section of hold.sections) {
         if (!section.releasing && !section.pending && this.masking) this.mesher.showCells([...section.cells.keys()]);

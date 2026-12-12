@@ -5,11 +5,10 @@ opens automatically when its requirements are complete **and** its parent is
 already open. Nothing is bought, there is no currency, cosmetics never change
 combat stats, and nobody loses anything they own.
 
-`shared/career.js` owns the tree and is imported unchanged by both the client
-and the server; the mastery tiers, badges and score formulas live in
-`shared/career-mastery.js` and are re-exported through it. `CAREER_CATALOG`
-remains the flat, pre-order view of the same frozen array (`=== PROGRESSION_TREE`,
-130 nodes), so every consumer that only asks "does this ID exist" keeps working.
+The client and server share the tree in `shared/career.js` and the mastery tiers,
+badges and score formulas in `shared/career-mastery.js`. `CAREER_CATALOG` and
+`PROGRESSION_TREE` refer to the same frozen array of 126 active nodes.
+`treeNode(id)` also resolves retired rewards for players who earned them.
 Every number the ARMORY shows comes from `careerView` plus these shared modules.
 
 ## XP curve
@@ -93,21 +92,19 @@ kills are stored beside it as `mastery[w].botKills` (only when above 0).
 
 ### Mastery weapons
 
-`MASTERY_WEAPON_IDS` (`shared/career-mastery.js`) lists the 17 weapons with tiers
-and tier rewards: every free-pick weapon (`FREE_WEAPON_IDS`). The five
-gadget-only entries of `WEAPON_IDS` (STINGER, LONGBOW, ARCHER, THUNDERBOLT,
-KRABER: Conquest kit and Titanfall gadgets nobody picks freely) still record
-kills in `mastery`, but have no tiers, rewards, MASTERY card, LOADOUT weapon row
-or WEAPONS rail entry. The list is explicit and append-only, and load fails if
-it names a gadget-only or unknown weapon. Adding a weapon to it adds four
-rewards; the arsenal counts below are literals and must never be raised, since
-gates are re-checked on owned rewards.
+`MASTERY_WEAPON_IDS` lists the 16 free-pick weapons (`FREE_WEAPON_IDS`).
+The five kit-only entries in `WEAPON_IDS` (STINGER, LONGBOW, ARCHER, THUNDERBOLT,
+KRABER) still record kills in `mastery`, but have no tiers, rewards, MASTERY
+card, LOADOUT weapon row or WEAPONS rail entry. Module loading fails if
+`MASTERY_WEAPON_IDS` includes a kit-only or unknown weapon. Each active weapon
+adds four rewards. Arsenal thresholds stay fixed because the game rechecks
+those requirements even for owned rewards.
 
 Every mastery weapon pays out at every tier. Badges come from `MASTERY_BADGES`
 (rifle RAPTOR, smg HORNET, shotgun M-DOCK, sniper LONGSHOT, lmg BASTION, revolver
 IRONCLAD, longarc LONGARC, rocket HAVOC, lance VOLTLANCE, knife PICK, minigun
-FURNACE, flamethrower FIRESTORM, glaive RIPTIDE, bubble SUDSBLASTER, mgl
-DANDELION, doppler DOPPLER, selvedge SELVEDGE):
+FURNACE, flamethrower FIRESTORM, glaive RIPTIDE, bubble SUDSBLASTER, quarry
+QUARRY, doppler DOPPLER).
 
 | id | Kind | Gate | Reward |
 | --- | --- | --- | --- |
@@ -119,7 +116,7 @@ DANDELION, doppler DOPPLER, selvedge SELVEDGE):
 | `nameplate-arsenal` | nameplate | 15 weapons at ELITE | ARSENAL badge |
 | `armsmaster` | callsign | 15 weapons at MASTER | Armsmaster |
 
-That is 68 per-weapon and 3 arsenal nodes: 71 in the mastery branch. Five
+The mastery branch has 64 per-weapon rewards and 3 arsenal rewards. Five
 weapon skins on the WEAPONS branch are also mastery rewards (Overdrive, High
 Noon, Foundry, Ashforged, Runebound) and appear on their weapon's ladder.
 
@@ -212,19 +209,35 @@ nameplates and three CSS reticles (gap, bracket, diamond). Preview PNGs stay 11
 
 ### Conquest classes
 
-The PROGRESS tab also lists the Conquest classes that open by career level
+The UNLOCKS tab also lists the Conquest classes that open by career level
 (`kitUnlockLevel`: PYRO 3, GRENADIER 5, RAIDER 7, MARKSMAN 9) as display-only rows
 with a glyph and UNLOCKED / LEVEL n. They are not tree nodes; the server gates
 deploys on the same levels (see [Conquest](conquest.md)).
 
 ## Legacy compatibility
 
-All 40 pre-redesign ids (`LEGACY_NODE_IDS`: the 34 of the first tree plus the
-six Blockworks skins) keep their id, kind, branch, parent
-and weapon. The four former Vanguard weapon mastery rewards now use
-`mastery-selvedge-1`, `-2`, `-3` and `-master`. Profiles carry their slot's kill
-counts, headshots, bot kills, equipped rewards and compatible attachments into
-SELVEDGE. The separate level 4 Vanguard callsign keeps its original id.
+### Retired weapons
+
+QV-6 QUARRY starts with its own mastery and StatTrak counters. Profiles retain
+separate historical records for DANDELION (`mgl`) and SELVEDGE (`selvedge`).
+Both still count toward arsenal milestones. The server accepts these rows on
+profile reads and when checking old reward receipts, and refuses new progress
+for either weapon. The match welcome frame carries only active weapon counters.
+
+Players can still equip the callsigns and nameplates they earned on those
+weapons in LOADOUT. Each requires both ownership and the original mastery
+score. These retired rewards have no new unlocks, mastery cards or goals.
+Older Vanguard weapon records and reward IDs map to SELVEDGE. The separate
+level 4 Vanguard callsign keeps its original ID.
+
+An existing QUARRY setup takes priority. Otherwise the server imports the
+first saved setup available in the order `mgl`, `selvedge`, `vanguard`.
+Incompatible parts revert to factory settings.
+
+### Level rewards
+
+All 40 pre-redesign IDs (`LEGACY_NODE_IDS`, the 34 of the first tree plus the
+six Blockworks skins) keep their ID, kind, branch, parent and weapon.
 
 | id | Old gate | New gate |
 | --- | --- | --- |
@@ -298,6 +311,38 @@ Career credits are gone from rewards, counters, profile, HTTP and UI. A legacy
 stays in the schema and is never read or written. The migration list stays at
 versions 1-4: the redesign needs no schema change. In-match economies (S&D, TTT,
 Chaos, Bastion, `WEAPON_PRICES`) are a separate system and are untouched.
+
+## Inside the Armory
+
+The ARMORY button and the main menu's career card both open CAREER.
+The first selection is the reward you tracked, the next unread reward or
+the closest upcoming level grant, in that order. Once the pure level goals
+run out, the page can offer a mastery goal instead. The level bar shows XP
+since the current level began. The number beside a reward describes its own
+gate, which can be several levels away.
+
+Use LEVELS to browse every level reward, including items with more than one
+requirement. SETS groups rewards by collection and counts owned items. GOALS
+combines your next level, mastery and combat or arsenal goals. NEW appears
+when grants are ready for review. Select a card to inspect it or move with
+the arrow keys, Home and End. The same viewer rotates and zooms throughout
+the dialog. FULL VIEW switches an attachment preview to a compatible model.
+
+TRACK REWARD places one target on the main menu for this guest or account on
+this device. Selecting a different target replaces it. If a parent is missing,
+VIEW PREREQUISITE takes you directly to that reward. Tracking works in memory
+when browser storage is disabled. Neither inspecting nor tracking sends a
+write request. Only the server can grant the item.
+
+New rewards keep their marker through automatic previews and hover. Actively
+review one, equip it, or use MARK ALL SEEN in UNLOCKS to clear the marker.
+Reviewed cards stay in the current list until the dialog closes. A grant for
+the tracked target stays in the spotlight until reviewed.
+
+LOADOUT filters equipment by availability and name. WEAPONS manages saved
+setups. UNLOCKS searches by name, type, collection and level, and includes
+Conquest classes and the XP table. MASTERY lists each weapon's next milestone
+and lets you expand the reward ladder in place.
 
 ## HTTP
 

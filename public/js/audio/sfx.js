@@ -1,14 +1,19 @@
 import { CosmeticAudio } from './cosmetics.js';
+import { playConfirmation } from './confirmations.js';
 import { vehicleHullType } from '../../../shared/conquest-contract.js';
+import { bastionSpeed, createMotorVoice, driveState, tankDriveMix, tankSuspension, tuneMotorVoice } from './vehicle-engines.js';
 import { AnnouncerVoice } from './announcer.js';
 import { PanicBreathCadence } from './panic-breath.js';
-import { PainMoanCadence, PAIN_MOAN_THRESHOLD, painSampleChoice, renderPainMoan } from './pain-moans.js';
+import { PainMoanCadence, PAIN_MOAN_THRESHOLD, painSampleChoice, reactionRate, renderPainMoan } from './pain-moans.js';
 import { renderBreath } from './breath.js';
 // Public procedural-audio facade. AudioEngine owns the one AudioContext and
 // master graph; VoicePool owns every bounded output graph; synthesis modules
 // are pure graph builders.
 import { AudioEngine } from './engine.js';
-import { reloadSelvedge, stitchContact } from './selvedge.js';
+import { quarryMaterial } from '../../../shared/quarry-rules.js';
+import { quarryContact } from './quarry.js';
+import { ChargeLoop } from './charge.js';
+import { infantryFireSlot } from './infantry-samples.js';
 import { VoicePool } from './voices.js';
 import { FlameLoops } from './flame-loop.js';
 import { MinigunMotor, MINIGUN_REPORT, minigunReportChoice, renderMinigunReport } from './minigun-motor.js';
@@ -19,24 +24,21 @@ import {
 import { createVoices } from './primitives.js';
 import { BUILTIN_SAMPLE_MANIFEST, LocalSampleBank } from './samples.js';
 import { MenuMusicLoop } from './music.js';
-import { FootstepVariations, FOOTSTEP_SLOTS } from './footsteps.js';
-import { bodyImpact, synthPainVoice } from './human.js';
-import { IMPACT_PARAMS, genericImpact, impactGlass, impactMetal } from './impacts.js';
+import { FootstepVariations, renderWaterContact } from './footsteps.js';
+import { bodyImpact, heartbeat, synthPainVoice } from './human.js';
+import {
+  IMPACT_PARAMS, genericImpact, handlingClick, handlingRustle, impactGlass, impactMetal, renderBlast, renderChips, ventNoise,
+} from './impacts.js';
 import { renderStructureGroan, renderStructureThump } from './structure.js';
-import { FIELD_CUES, FIELD_LOOPS, buildFloodRoar, buildSiren, createBoatVoice, tuneBoatVoice } from './field-cues.js';
+import { FIELD_CUES, FIELD_LOOPS, buildFloodRoar, buildSiren, createBoatVoice, fieldTake, tuneBoatVoice } from './field-cues.js';
 import {
   DRAW_LEN,
-  WEP_TONE,
   cycleActionClick,
   drawCloth,
-  genericReloadStep,
+  dryContact,
   glaiveFabricate,
-  reloadGlaive,
-  reloadLmg,
-  reloadLongarc,
-  reloadRevolver,
-  reloadRocket,
-  reloadThunderbolt,
+  reloadContact,
+  remoteCycle,
 } from './mechanics.js';
 import {
   GLAIVE_CUES,
@@ -49,12 +51,6 @@ import {
   sendEcho,
 } from './reports.js';
 
-/** Weapons that borrow another weapon's sound bank (no recorded assets of their own). */
-const SFX_ALIAS = Object.freeze({ stinger: 'rocket',
-  // The DANDELION launcher (weapon id 'mgl') fires on the 'seed' bank.
-  mgl: 'seed',
-  // Titanfall AT weapons without a dedicated report borrow the nearest bank.
-  chargerifle: 'lance', archer: 'rocket', kraber: 'sniper' });
 /** Titanfall AT blasts reuse a stock blast profile (the THUNDERBOLT orb also crackles). */
 // The AT MINE goes off with the rocket's heavy blast (profile and Conquest bank).
 const BLAST_ALIAS = Object.freeze({ archer: 'rocket', arcball: 'pulse', atmine: 'rocket' });
@@ -65,11 +61,13 @@ let primitives = null;
 let samples = null;
 const announcer = new AnnouncerVoice(engine, cue => samples?.getBuffer(`announcer.${cue}`));
 let builtInSamplesPromise = null;
+let liveSamplesPromise = null;
 let menuMusic = null;
 let menuMusicVolume = 0.8;
 let footstepVariations = new FootstepVariations();
-const LANDING_SCUFF_HZ = Object.freeze({
-  metal: 2300, gravel: 1600, stone: 950, wood: 720, grass: 660, sand: 480, cloth: 380,
+const SOLE_SCUFF = Object.freeze({
+  metal: [2650, .09], gravel: [1850, .16], stone: [1180, .09], wood: [630, .1],
+  grass: [1420, .15], sand: [2180, .23], cloth: [370, .12],
 });
 let heartbeatAt = -Infinity;
 const panicBreaths = new PanicBreathCadence();
@@ -77,8 +75,10 @@ const painMoans = new PainMoanCadence();
 let painMoanVoice = null;
 let localVocalUntil = 0;
 let painHitVariant = -1;
+const localVictim = Symbol('local');
+const reactions = new Map();
+let breathVoice = null;
 let chargeLoop = null;
-let bubbleChargeLoop = null;
 let flameLoops = null;
 let minigunMotor = null;
 let minigunReportIndex = 0;
@@ -89,10 +89,12 @@ let bulletWhizIndex = 0;
 const vehicleLoops = new Map();
 const glaiveLoops = new Map();
 
-/** Bastion vehicle drones: sawtooth fundamental per hull; the walker adds a stride thud. */
+/** Mechanical pulse rates. These modulate the engine texture, not the output pitch. */
 const VEHICLE_DRONE = Object.freeze({ buggy: 140, apc: 90, walker: 60, jeep: 115, tank: 48, fpv: 190 });
 /** FPV drone buzz (procedural, no bank): the motor pitch climbs this many Hz per m/s. */
 const FPV_BUZZ_HZ_PER_MS = 7;
+// Keep the diffuse propeller warning audible beside an idling engine.
+const FPV_LEVEL = 0.28;
 const VEHICLE_HOLD = 0.6;
 const VEHICLE_FADE = 0.3;
 const VEHICLE_LEVEL = 0.16;
@@ -124,6 +126,8 @@ function createAircraftVehicleVoice(ctx, output, key, kind, at) {
   const rotor = ROTOR_KINDS.has(kind);
   const body = makeNoise('lowpass', rotor ? 150 : 650, 0.85, 0);
   const wash = makeNoise('bandpass', rotor ? 450 : 1250, 0.55, 0.173);
+  body.filter.Q.value = rotor ? 2 : 3.5;
+  wash.filter.Q.value = 1.1;
   const tone = ctx.createOscillator();
   tone.type = 'sine';
   tone.frequency.value = rotor ? 45 : 230;
@@ -157,19 +161,10 @@ function createAircraftVehicleVoice(ctx, output, key, kind, at) {
     wash.mix.connect(gain);
   }
   tone.start(at);
-  pool.addCleanup(output, () => {
-    voice.cleaned = true;
-    for (const source of sources) {
-      try { source.stop(); } catch {}
-      source.disconnect();
-    }
-    for (const node of nodes) node.disconnect();
-    if (vehicleLoops.get(voice.key) === voice) vehicleLoops.delete(voice.key);
-  });
   return voice;
 }
 
-function tuneAircraftVehicleVoice(voice, options, speed, at) {
+function tuneAircraftVehicleVoice(voice, options, speed, at, doppler) {
   const tune = (param, value) => {
     param.cancelScheduledValues(at);
     param.setTargetAtTime(value, at, 0.12);
@@ -177,30 +172,36 @@ function tuneAircraftVehicleVoice(voice, options, speed, at) {
   if (ROTOR_KINDS.has(voice.kind)) {
     const rotor = vehicleUnit(options?.rotorSpeed);
     const moving = Math.min(1, speed / 34);
+    const collective = vehicleUnit(options?.collective);
     // The transport's bigger two-blade rotor chops slower and lower.
     const heavy = voice.kind === 'transport' ? 0.72 : 1;
-    tune(voice.rotorPulse.frequency, (3 + rotor * 21) * heavy);
+    tune(voice.rotorPulse.frequency, (3 + rotor * 21) * heavy * doppler);
     tune(voice.body.filter.frequency, (100 + rotor * 140) * heavy);
-    tune(voice.wash.filter.frequency, 300 + rotor * 500 + moving * 250);
-    tune(voice.wash.mix.gain, 0.4 + moving * 0.3);
-    tune(voice.tone.frequency, 25 + rotor * 26);
-    tune(voice.toneGain.gain, 0.14 * rotor);
+    // Narrow filtering removes most of the noise energy. Restore the low
+    // rotor body so an asynchronously loaded cabin take can fade in smoothly.
+    tune(voice.body.mix.gain, 4.1 + 1.95 * collective);
+    tune(voice.body.source.playbackRate, (0.74 + 0.2 * rotor) * doppler);
+    tune(voice.wash.filter.frequency, (250 + rotor * 490 + moving * 250) * (voice.self ? 0.76 : 1));
+    tune(voice.wash.mix.gain, 1.34 + moving * 0.54 + collective * 0.81);
+    tune(voice.tone.frequency, (25 + rotor * 26) * doppler);
+    tune(voice.toneGain.gain, 0.17 * rotor);
     return VEHICLE_LEVEL * rotor * (0.7 + moving * 0.3);
   }
   const power = vehicleUnit(options?.enginePower);
   const moving = Math.min(1, speed / 100);
-  tune(voice.body.filter.frequency, 400 + power * 1600);
-  tune(voice.wash.filter.frequency, 750 + power * 2000 + moving * 300);
-  tune(voice.wash.mix.gain, 0.35 + power * 0.25 + moving * 0.15);
-  tune(voice.tone.frequency, 190 + power * 570 + moving * 120);
-  tune(voice.toneGain.gain, 0.04 + power * 0.06);
+  tune(voice.body.filter.frequency, 230 + power * 460);
+  tune(voice.body.mix.gain, 1.68 + power * 0.51);
+  tune(voice.body.source.playbackRate, (0.67 + 0.28 * power) * doppler);
+  tune(voice.wash.filter.frequency, (680 + power * 1180 + moving * 420) * (voice.self ? 0.75 : 1));
+  tune(voice.wash.mix.gain, 0.48 + power * 0.39 + moving * 0.25);
+  tune(voice.tone.frequency, (190 + power * 570 + moving * 120) * doppler);
+  tune(voice.toneGain.gain, 0.014 + power * 0.022);
   return VEHICLE_LEVEL * power * (0.85 + moving * 0.15);
 }
 
-/** The patrol boat's outboards (audio/field-cues.js) on a pooled output; there is no bank take for them. */
-function createBoatLoop(ctx, output, key, at, self) {
-  const voice = Object.assign(createBoatVoice(ctx, output, engine.noiseBuffer, at), { key, kind: 'boat', self, last: at, end: at });
-  pool.addCleanup(output, () => {
+/** A retired output must stop its motors, including ones refused by a full pool. */
+function ownVehicleSources(voice) {
+  pool.addCleanup(voice.output, () => {
     voice.cleaned = true;
     for (const source of voice.sources) {
       try { source.stop(); } catch {}
@@ -209,7 +210,6 @@ function createBoatLoop(ctx, output, key, at, self) {
     for (const node of voice.nodes) node.disconnect();
     if (vehicleLoops.get(voice.key) === voice) vehicleLoops.delete(voice.key);
   });
-  return voice;
 }
 
 function positionFrom(value) {
@@ -228,7 +228,7 @@ function releaseVehicleLoop(key, voice) {
     voice.gain.gain.setValueAtTime(voice.gain.gain.value, at);
     voice.gain.gain.linearRampToValueAtTime(0, at + VEHICLE_FADE);
   } catch {}
-  for (const source of voice.sources ?? [voice.osc, voice.sub]) {
+  for (const source of voice.sources) {
     try { source.stop(at + VEHICLE_FADE + 0.05); } catch {}
   }
   if (vehicleLoops.get(key) === voice) vehicleLoops.delete(key);
@@ -236,12 +236,12 @@ function releaseVehicleLoop(key, voice) {
 }
 
 /**
- * RIPTIDE in-flight whirr: a band-passed saw pair under a 30 Hz tremolo. The
+ * RIPTIDE in-flight whirr: a faint bearing under a pulsing air jet. The
  * return leg sits 20% higher so a listener can tell an incoming disc apart,
  * and Doppler follows the disc's radial speed relative to the listener.
  */
 const GLAIVE_FLIGHT = Object.freeze({
-  hz: 330, bandHz: 1900, q: 3.2, tremoloHz: 30, depth: 0.45, level: 0.16,
+  hz: 366, bandHz: 1680, q: 1.05, tremoloHz: 30, depth: .39, level: .19,
   backPitch: 1.2, hold: 0.25, fade: 0.12, maxLoops: 8, soundSpeed: 343,
 });
 
@@ -362,8 +362,9 @@ function farLayer(pos, { gain = 0.8, low = 52, lifetime = 2.4, delay = 0, group 
     return true;
   }
   run('farLayer', () => {
-    const output = pool.acquire({ pos: pos.slice(0, 3), priority: 3, range: 'far', lowpass: 320 }, lifetime);
-    const at = primitives.nowT(delay);
+    const arrival = delay + distance / SOUND_SPEED;
+    const output = pool.acquire({ pos: pos.slice(0, 3), priority: 3, range: 'far', lowpass: 320 }, lifetime + arrival);
+    const at = primitives.nowT(arrival);
     primitives.tone(output, { t0: at, type: 'sine', f0: low, f1: 24, att: 0.02, dec: lifetime * 0.55, g: gain * (0.45 + 0.55 * weight) });
     primitives.hiss(output, { t0: at, filter: 'lowpass', f: 240, q: 0.5, att: 0.03, dec: lifetime * 0.6, g: gain * 0.5 * (0.4 + 0.6 * weight) });
     sendEcho(output, primitives, 0.35, engine.echoIn, addCleanup);
@@ -405,12 +406,15 @@ function releaseLoop(map, key, voice, fade) {
  * Shared refresh for sustained cue voices: create on demand (evicting the
  * stalest past `max`), hold the level for `hold`, then fade unless refreshed.
  */
-function refreshLoop(map, key, { pos = null, priority = 1, range = 'near', hold, fade, max, level, create, retune }) {
+function refreshLoop(map, key, { pos = null, priority = 1, range = 'near', hold, fade, max, level, create, retune, take = null }) {
   const ctx = engine.ctx;
   if (!ctx || ctx.state !== 'running') return null;
   const at = ctx.currentTime;
   let voice = map.get(key);
-  if (voice && (voice.ctx !== ctx || at >= voice.end)) { releaseLoop(map, key, voice, fade); voice = null; }
+  // Boarding, leaving and a newly decoded take change the routing or source.
+  if (voice && (voice.ctx !== ctx || at >= voice.end || voice.positional !== !!pos || voice.take !== take)) {
+    releaseLoop(map, key, voice, Math.min(0.08, fade)); voice = null;
+  }
   if (!voice) {
     while (map.size >= max) {
       const [oldKey, oldest] = [...map.entries()].reduce((a, b) => (a[1].last <= b[1].last ? a : b));
@@ -420,7 +424,7 @@ function refreshLoop(map, key, { pos = null, priority = 1, range = 'near', hold,
     const gain = ctx.createGain();
     gain.gain.value = 0;
     gain.connect(output);
-    voice = { ctx, output, gain, sources: [], nodes: [gain], last: at, end: at };
+    voice = { ctx, output, gain, sources: [], nodes: [gain], last: at, end: at, positional: !!pos, take };
     create(voice, at);
     // Sampled loops may start part-way into their buffer (loopOffset).
     for (const source of voice.sources) {
@@ -429,10 +433,11 @@ function refreshLoop(map, key, { pos = null, priority = 1, range = 'near', hold,
     }
     map.set(key, voice);
     pool.addCleanup(output, () => {
-      for (const source of voice.sources) { try { source.stop(); } catch {} source.disconnect(); }
+      for (const source of voice.sources) { source.onended = null; try { source.stop(); } catch {} source.disconnect(); }
       for (const node of voice.nodes) node.disconnect();
       if (map.get(key) === voice) map.delete(key);
     });
+    if (map.get(key) !== voice) return null;
   }
   retune?.(voice, at);
   const current = at >= voice.end ? 0 : voice.gain.gain.value;
@@ -444,7 +449,7 @@ function refreshLoop(map, key, { pos = null, priority = 1, range = 'near', hold,
   g.linearRampToValueAtTime(level, at + 0.03);
   g.setValueAtTime(level, at + hold);
   g.linearRampToValueAtTime(0, voice.end);
-  for (const source of voice.sources) source.stop(voice.end + 0.05);
+  for (const source of voice.sources) source.stop(voice.end + (source.onended ? 0 : 0.05));
   pool.refresh(voice.output, pos ? { pos } : null, hold + fade);
   return voice;
 }
@@ -477,98 +482,6 @@ const EXPLOSION_PROFILES = Object.freeze({
   autocannon: Object.freeze({ gain: 1.08, lifetime: 1.45, low: 0.82, lowHz: 68, crack: 0.4, crackHz: 2350, echo: 0.2 }),
 });
 
-/** One sustained capacitor whine for a held charge (LONGARC, VOLTLANCE); created lazily, never pooled. */
-function ensureChargeLoop() {
-  const ctx = engine.ctx;
-  if (!ctx || ctx.state === 'closed' || !engine.bus) return null;
-  if (chargeLoop && chargeLoop.ctx === ctx) return chargeLoop;
-  const oscillator = ctx.createOscillator();
-  oscillator.type = 'sawtooth';
-  oscillator.frequency.value = 180;
-  const shimmer = ctx.createOscillator();
-  shimmer.type = 'sine';
-  shimmer.frequency.value = 360;
-  const filter = ctx.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.frequency.value = 600;
-  filter.Q.value = 3;
-  const gain = ctx.createGain();
-  gain.gain.value = 0;
-  oscillator.connect(filter);
-  shimmer.connect(filter);
-  filter.connect(gain).connect(engine.bus);
-  oscillator.start();
-  shimmer.start();
-  chargeLoop = { ctx, oscillator, shimmer, filter, gain, level: 0 };
-  return chargeLoop;
-}
-
-function disposeChargeLoop() {
-  if (chargeLoop) {
-    try {
-      chargeLoop.oscillator.stop();
-      chargeLoop.shimmer.stop();
-      chargeLoop.gain.disconnect();
-    } catch {}
-    chargeLoop = null;
-  }
-  if (bubbleChargeLoop) {
-    try {
-      bubbleChargeLoop.noise.stop();
-      bubbleChargeLoop.tone.stop();
-      bubbleChargeLoop.vibrato.stop();
-      bubbleChargeLoop.tremolo.stop();
-      bubbleChargeLoop.gain.disconnect();
-    } catch {}
-    bubbleChargeLoop = null;
-  }
-}
-
-/**
- * SUDSBLASTER Big-Bubble hold: a band-passed breath of air through the wand and a wobbling
- * soap-film tone that both climb with the charge; past 90 % a slow tremolo creaks the film.
- */
-function ensureBubbleChargeLoop() {
-  const ctx = engine.ctx;
-  if (!ctx || ctx.state === 'closed' || !engine.bus || !engine.noiseBuffer) return null;
-  if (bubbleChargeLoop && bubbleChargeLoop.ctx === ctx) return bubbleChargeLoop;
-  const noise = ctx.createBufferSource();
-  noise.buffer = engine.noiseBuffer;
-  noise.loop = true;
-  const band = ctx.createBiquadFilter();
-  band.type = 'bandpass';
-  band.frequency.value = 600;
-  band.Q.value = 1.2;
-  const tone = ctx.createOscillator();
-  tone.type = 'sine';
-  tone.frequency.value = 220;
-  const vibrato = ctx.createOscillator();
-  vibrato.frequency.value = 6;
-  const vibratoDepth = ctx.createGain();
-  vibratoDepth.gain.value = 8;
-  vibrato.connect(vibratoDepth).connect(tone.frequency);
-  const toneGain = ctx.createGain();
-  toneGain.gain.value = 0.45;
-  const creak = ctx.createGain();
-  creak.gain.value = 1;
-  const tremolo = ctx.createOscillator();
-  tremolo.frequency.value = 13;
-  const tremoloDepth = ctx.createGain();
-  tremoloDepth.gain.value = 0;
-  tremolo.connect(tremoloDepth).connect(creak.gain);
-  const gain = ctx.createGain();
-  gain.gain.value = 0;
-  noise.connect(band).connect(creak);
-  tone.connect(toneGain).connect(creak);
-  creak.connect(gain).connect(engine.bus);
-  noise.start();
-  tone.start();
-  vibrato.start();
-  tremolo.start();
-  bubbleChargeLoop = { ctx, noise, band, tone, vibrato, vibratoDepth, tremolo, tremoloDepth, gain, level: 0 };
-  return bubbleChargeLoop;
-}
-
 function copyOptions(value) {
   if (Array.isArray(value)) return value.slice(0, 3);
   if (!value || typeof value !== 'object') return value;
@@ -594,9 +507,98 @@ function worldOutputOptions(value, acousticKind) {
   return { ...outputOptions(value), environment: true, acousticKind };
 }
 
-function footstepSample(choice) {
-  return [choice.slot, ...FOOTSTEP_SLOTS[choice.surface], 'movement.footstep']
-    .find((slot) => samples.getBuffer(slot));
+function footstepSample(options) {
+  const choice = footstepVariations.next(options?.surface, options?.body,
+    Math.random, slot => samples.getBuffer(slot));
+  if (!choice.slot && samples.getBuffer('movement.footstep')) choice.slot = 'movement.footstep';
+  return choice;
+}
+
+// Fade the last metres before culling so a distant crowd cannot occupy the
+// nearby footstep and human voice pools.
+function foleyLevel(pos, range = 50) {
+  if (!pos) return 1;
+  if (pos.length !== 3 || !pos.every(Number.isFinite)) return 0;
+  return Math.max(0, Math.min(1, (range - listenerDistance(pos)) / 15));
+}
+
+function stopBreath() {
+  if (breathVoice) fadeVoice(breathVoice.output, .018);
+  breathVoice = null;
+}
+
+function startBreath(event, gain, panic) {
+  stopBreath();
+  const output = pool.acquire(null, event === 'gasp' ? .9 : .6);
+  output.gain.value = gain;
+  breathVoice = { output, panic };
+  addCleanup(output, () => {
+    if (breathVoice?.output === output) breathVoice = null;
+  });
+  renderBreath(output, primitives, event);
+}
+
+/** Repeated damage to one body cannot start a chorus. A lethal reaction can
+ * replace an injury. The pool owns both the voice and its short-lived key. */
+function playReaction({ damage, headshot, lethal, pos, local, victim, distant = false, gain = 1 }) {
+  if (!local && !distant) {
+    gain *= foleyLevel(pos, 65);
+    if (!gain) return;
+  }
+  const key = local ? localVictim : victim;
+  const previous = reactions.get(key);
+  if (previous?.until > engine.now) {
+    if (!lethal || previous.lethal) return;
+    if (previous.start === engine.now) pool.release(previous.output);
+    else fadeVoice(previous.output, .018);
+  }
+  painHitVariant = painHitVariant < 0 ? Math.floor(Math.random() * 3)
+    : (painHitVariant + 1 + Math.floor(Math.random() * 2)) % 3;
+  const special = lethal ? (local ? 'human.death.self' : 'human.death.far')
+    : headshot ? 'human.pain.head' : null;
+  const custom = special && samples.getBuffer(special);
+  const choice = custom ? { slot: special, rate: 1 }
+    : painSampleChoice(lethal || headshot ? 1 : damage / 50, painHitVariant, slot => samples.getBuffer(slot));
+  // The shipped bank has three severe vocal takes. Let the final reaction sit
+  // lower in the throat than a hit, with its own weight settling afterwards.
+  if (choice && !custom) {
+    choice.rate *= reactionRate(local ? null : victim);
+    if (lethal) choice.rate *= headshot ? .95 : .90;
+  }
+  const recorded = choice && samples.getBuffer(choice.slot).duration / choice.rate;
+  const lifetime = Math.max(lethal ? 1.35 : .82, recorded || 0) + .05;
+  if (local) {
+    sfx.stopPainMoans();
+    stopBreath();
+    localVocalUntil = engine.now + lifetime;
+  }
+  const routing = local ? { priority: 1 } : distant ? { lowpass: 1550 } : worldOutputOptions(pos, 'voice');
+  const output = pool.acquireHuman(routing, lifetime);
+  output.gain.value = gain * (local ? .52 : .4) * (lethal ? 1.12 : 1);
+  if (key != null) {
+    reactions.set(key, { output, lethal, start: engine.now, until: engine.now + lifetime });
+    addCleanup(output, () => {
+      if (reactions.get(key)?.output === output) reactions.delete(key);
+    });
+  }
+  if (!choice || !samples.play(choice.slot, output, choice)) {
+    synthPainVoice(output, primitives, addCleanup, { damage, headshot, lethal, self: local });
+  }
+  if (lethal && !custom) {
+    const delay = headshot ? .43 : primitives.rnd(.52, .68);
+    bodyImpact(output, primitives, primitives.nowT(delay), local ? .88 : .7);
+  }
+  if (distant) sendEcho(output, primitives, .1, engine.echoIn, addCleanup);
+}
+
+function soleFallback(output, surface, gain, pan = 0) {
+  const [frequency, duration] = SOLE_SCUFF[surface];
+  const at = primitives.nowT();
+  primitives.hiss(output, { t0: at, filter: 'lowpass', f: 310, q: .7, att: .009,
+    sweepTo: 130, sweepMs: .08, dec: .145, g: .8 * gain, pan });
+  primitives.hiss(output, { t0: at + .009, filter: 'bandpass', f: frequency, q: 1.2,
+    rate: primitives.rnd(.85, 1.13), att: duration * .17, dec: duration,
+    g: (surface === 'cloth' ? .13 : .32) * gain, pan });
 }
 
 function ensureAudioModules() {
@@ -630,6 +632,17 @@ function run(kind, callback) {
   });
 }
 
+function playQuarryContact(block, position, grabbing) {
+  const pos = positionFrom(position);
+  if (!pos || pos.length !== 3 || !pos.every(Number.isFinite)) return false;
+  const material = quarryMaterial(block);
+  if (material === 'air' && (grabbing || block !== 0)) return false;
+  return run('impact', () => {
+    const output = pool.acquire({ ...worldOutputOptions(pos, 'impact'), priority: 1 }, .72);
+    quarryContact(output, primitives, samples, material, grabbing);
+  });
+}
+
 function loadBuiltInSamples() {
   if (!samples) return Promise.resolve(Object.freeze({ loaded: 0, failed: 0 }));
   if (!builtInSamplesPromise) {
@@ -637,6 +650,18 @@ function loadBuiltInSamples() {
       Object.freeze({ loaded: 0, failed: Object.keys(BUILTIN_SAMPLE_MANIFEST).length }));
   }
   return builtInSamplesPromise;
+}
+
+// A transient download or decode failure while the menu warms up must not
+// leave an entire match on the procedural fallback. Reuse complete buffers
+// and retry only missing slots once, even if several gestures call init().
+function prepareLiveSamples() {
+  const bank = samples;
+  liveSamplesPromise ??= loadBuiltInSamples().then(result => {
+    if (!result.failed || bank !== samples) return result;
+    return bank.loadMissing(BUILTIN_SAMPLE_MANIFEST);
+  });
+  return liveSamplesPromise;
 }
 
 function addCleanup(output, cleanup) {
@@ -716,36 +741,89 @@ const SAMPLED_VEHICLE_LAYERS = Object.freeze({
   helicopter: Object.freeze([['ext', 'cq.heli.ext'], ['distant', 'cq.heli.distant'], ['cabin', 'cq.heli.cockpit']]),
   transport: Object.freeze([['ext', 'cq.transport.ext'], ['distant', 'cq.heli.distant'], ['cabin', 'cq.transport.cabin']]),
   plane: Object.freeze([['ext', 'cq.jet.ext'], ['low', 'cq.jet.low'], ['burner', 'cq.jet.burner']]),
-  // No patrol boat here: its outboards are procedural (createBoatLoop); its water rush is the wade loop (vehicle-audio.js).
+  // The boat's outboards are procedural. The wade loop supplies the water rush.
 });
 /** Hatch takes per hull kind: [enter, exit]. */
 const HATCH_GROUPS = Object.freeze({
   tank: ['cq.hatch.tankEnter', 'cq.hatch.tankExit'], jeep: ['cq.hatch.jeepEnter', 'cq.hatch.jeepExit'],
-  transport: ['cq.hatch.cabin', 'cq.hatch.cabin'], helicopter: ['cq.hatch.canopy', 'cq.hatch.cabin'], plane: ['cq.hatch.canopy', 'cq.hatch.canopy'],
+  transport: ['cq.hatch.cabin', 'cq.hatch.cabin'], helicopter: ['cq.hatch.canopy', 'cq.hatch.canopy'], plane: ['cq.hatch.canopy', 'cq.hatch.canopy'],
 });
 const DESTRUCTION_GROUPS = Object.freeze({ tank: 'cq.destroy.tank', jeep: 'cq.destroy.jeep', helicopter: 'cq.destroy.heli',
   transport: 'cq.destroy.heli', plane: 'cq.destroy.jet', boat: 'cq.destroy.jeep' });
-const BULLET_SURFACES = Object.freeze({ dirt: 'dirt', grass: 'dirt', gravel: 'dirt', sand: 'dirt', wood: 'wood', metal: 'metal',
-  water: 'water', stone: 'stone', glass: 'stone', cloth: 'dirt' });
+const BULLET_SURFACES = Object.freeze({ grass: 'dirt', gravel: 'dirt', sand: 'dirt', wood: 'wood', metal: 'metal',
+  water: 'water', stone: 'stone', glass: 'glass', cloth: 'cloth' });
 /** Bullet impacts: audible radius (m), budget per window, ricochet share of stone/metal hits. */
 export const BULLET_IMPACT_SOUND = Object.freeze({ range: 45, window: 0.25, budget: 8, ricochetRange: 30, ricochet: 0.12 });
-const DEBRIS_SOUND = Object.freeze({ window: 0.15, budget: 5 });
+export const DEBRIS_SOUND = Object.freeze({ window: 0.15, budget: 5, range: 90 });
 /**
- * Structural collapse takes: the Conquest bank's creak and debris groups when
- * decoded, else the same licensed files loaded as `structure.*` slots in every
- * other mode (audio/conquest-bank.js STRUCTURE_SAMPLE_MANIFEST).
+ * Creaks, debris and wall contacts use the Conquest groups when decoded,
+ * or the smaller structure bank already loaded in all other modes.
  */
 function structureGroup(name) {
   const conquest = name === 'creak' ? 'cq.amb.creak' : `cq.${name}`;
-  if (cqHas(conquest)) return conquest;
-  return cqHas(`structure.${name}`) ? `structure.${name}` : null;
+  if (cqHas(conquest) || cqSlots(conquest).length) return conquest;
+  const shared = `structure.${name}`;
+  return cqHas(shared) || cqSlots(shared).length ? shared : null;
+}
+
+/** Loose material and whole-block breaks use the shared debris takes when
+ * available. A contact with intact glass uses a tap, never a shatter. */
+function fractureSlot(kind) {
+  const group = structureGroup(`debris.${kind}`);
+  if (group) return cqPick(group);
+  if (samples.getBuffer(`impact.${kind}`)) return `impact.${kind}`;
+  return (kind === 'glass' && cqPick('pickaxe.break.glass')) || cqPick(`pickaxe.dig.${kind}`);
+}
+
+function fractureFallback(output, kind, gain, delay = 0) {
+  const at = primitives.nowT(delay);
+  if (kind === 'glass') impactGlass(output, primitives, gain, at);
+  else if (kind === 'metal') impactMetal(output, primitives, gain, at);
+  else genericImpact(output, primitives, IMPACT_PARAMS[kind] || IMPACT_PARAMS.stone, gain, at);
 }
 /** Collapse sounds: creaks heard within `creakRange` m, at most `budget` landings per `window` s. */
 export const STRUCTURE_SOUND = Object.freeze({ creakRange: 90, window: 0.2, budget: 3, creakBudget: 2 });
 const STRUCTURE_MATERIALS = Object.freeze({
-  stone: Object.freeze({ rate: 0.62, lowpass: 1500 }), wood: Object.freeze({ rate: 0.84, lowpass: 2800 }),
-  metal: Object.freeze({ rate: 1, lowpass: 0 }), glass: Object.freeze({ rate: 1.12, lowpass: 0 }),
+  stone: Object.freeze({ rate: .69, lowpass: 2150 }), wood: Object.freeze({ rate: .78, lowpass: 3200 }),
+  metal: Object.freeze({ rate: .97, lowpass: 4400 }), glass: Object.freeze({ rate: .92, lowpass: 7400 }),
 });
+
+/** An entire landing shares one positional voice, including the late chips.
+ * Count far rolls against the same budget as landings in hearing range. */
+function structureLanding(pos, n, speed, material, crumble) {
+  const at = positionFrom(pos);
+  if (!at || at.length !== 3 || !at.every(Number.isFinite)) return;
+  if (!Object.hasOwn(STRUCTURE_MATERIALS, material)) material = 'stone';
+  const distance = listenerDistance(at);
+  if (distance > VEHICLE_SOUND.farRange) return;
+  const size = Math.max(.1, Math.min(1.6, Math.sqrt(Math.max(1, Number(n) || 1)) / 12));
+  const hard = crumble ? .4 : Math.max(.2, Math.min(1.4, (Number(speed) || 0) / 10));
+  const heavy = !crumble && size > .6;
+  if (!heavy && distance > VEHICLE_SOUND.thumpFrom) return;
+  run(crumble ? 'structureCrumble' : 'structureImpact', () => {
+    if (!cqBudget('structureImpact', STRUCTURE_SOUND.window, STRUCTURE_SOUND.budget)) return;
+    if (heavy) farLayer(at, { gain: .35 * size, low: 44, lifetime: 2 });
+    if (distance >= VEHICLE_SOUND.crackTo) return;
+    const handover = nearHandover(distance);
+    const level = Math.min(1.35, (.45 + .55 * size) * (.55 + .45 * hard)) * handover.gain;
+    const delay = handover.delay + (cqBudgets.get('structureImpact').length - 1) * primitives.rnd(.026, .046);
+    const output = pool.acquire({ pos: at, priority: heavy ? 2 : 1, range: 'far', acousticKind: 'impact' }, 1.8 + delay);
+    const slot = fractureSlot(material);
+    const rate = (1 - .19 * Math.min(1, size)) * primitives.rnd(.92, 1.05);
+    if (!slot || !samples.play(slot, output, { gain: CONQUEST_MIX.debris * level, rate, delay })) {
+      fractureFallback(output, material, level, delay);
+    } else if (heavy) {
+      // The next piece is smaller, later and higher. Never double the
+      // identical recording on the single-take mobile bank.
+      const next = fractureSlot(material);
+      if (next && next !== slot) samples.play(next, output, { gain: .39 * level, rate: rate * 1.19,
+        delay: delay + primitives.rnd(.09, .24) });
+    }
+    renderStructureThump(output, primitives, {
+      size: size * (crumble ? .55 : 1), hard, material, gain: level * (crumble ? .53 : 1), delay,
+    });
+  });
+}
 /** Jet flyby takes: seconds from the start of each file to its loudest pass. */
 export const JET_FLYBY_PEAKS = Object.freeze([3.1, 2.1, 4.5]);
 const SOUND_SPEED = 343;
@@ -753,11 +831,10 @@ const turretLoops = new Map();
 const wadeLoops = new Map();
 const chuteLoops = new Map();
 const gunShots = new Map();
-const gunTimers = new Map();
-const burstVoices = new Map();
 const cqBudgets = new Map();
 /** Pending shell pass voices by projectile id: { output, passAt } (audio clock). */
 const shellPasses = new Map();
+const aircraftCues = new Map();
 
 /** Decoded variants of a bank group, in slot order. */
 function cqSlots(group) {
@@ -813,10 +890,16 @@ function cqOneShot(group, voice, { gain = 1, rate = 1, delay = 0, offset = 0, ec
   const output = pool.acquire(voice, (held ? hold : length) + wait + 0.05);
   const trim = CONQUEST_TRIM_DB[group]?.[Number(slot.slice(group.length + 1)) - 1] || 0;
   if (!samples.play(slot, output, { gain: gain * 10 ** (trim / 20), rate: speed, delay: wait, offset: skip })) return null;
+  // Passes, mechanical tails and cockpit cues can start mid-waveform.
+  const level = output.gain.value;
+  if (skip > 0) {
+    output.gain.setValueAtTime(0, engine.now + wait);
+    output.gain.linearRampToValueAtTime(level, engine.now + wait + 0.008);
+  }
   if (held) {
     try {
       const end = engine.now + wait + hold;
-      output.gain.setValueAtTime(output.gain.value, end - 0.6);
+      output.gain.setValueAtTime(level, end - 0.6);
       output.gain.linearRampToValueAtTime(0, end);
     } catch { /* closed */ }
   }
@@ -841,11 +924,14 @@ function cqLoopSource(voice, group, { variant = 1, level = 1, rate = 1, dest = v
   return { source, mix };
 }
 
-/** Every layer of a hull kind's sampled engine voice has decoded. */
+/** The engine can run before the optional road, cabin or burner takes arrive. */
 function sampledVehicleReady(kind) {
   const layers = SAMPLED_VEHICLE_LAYERS[kind];
-  return !!layers && layers.every(([, group]) => cqHas(group));
+  return !!layers && cqHas(layers[0][1]) && (ROTOR_KINDS.has(kind) || cqHas(layers[1][1]));
 }
+
+const CABIN_CUTOFF = Object.freeze({ tank: 1550, jeep: 4900, helicopter: 3500, transport: 5100, plane: 1370 });
+const TRACK_GRIT = [['grit', 'cq.jeep.tyres']];
 
 /** Sampled engine voice: looped layers (random start points) into a tone filter and the level gain. */
 function createSampledVehicleVoice(ctx, output, key, kind, at, self) {
@@ -853,37 +939,58 @@ function createSampledVehicleVoice(ctx, output, key, kind, at, self) {
   gain.gain.value = 0;
   const tone = ctx.createBiquadFilter();
   tone.type = 'lowpass';
-  tone.frequency.value = 18000;
+  // Boarding changes the output graph. Start the new one at cabin tone
+  // immediately so a late decode never sweeps in from the exterior sound.
+  tone.frequency.value = self ? CABIN_CUTOFF[kind] : 18000;
   tone.Q.value = 0.5;
   tone.connect(gain).connect(output);
-  const layers = {};
-  const sources = [];
-  const nodes = [tone, gain];
-  for (const [name, group] of SAMPLED_VEHICLE_LAYERS[kind]) {
+  return { ctx, output, key, kind, self, sampled: true, gain, tone, layers: {}, sources: [], nodes: [tone, gain], last: at, end: at };
+}
+
+function addVehicleLayers(voice, at, groups) {
+  const { ctx, tone, layers, sources, nodes } = voice;
+  for (const [name, group] of groups) {
+    if (layers[name]) continue;
     const buffer = samples.getBuffer(`${group}.1`);
+    if (!buffer) continue;
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
     const level = ctx.createGain();
     level.gain.value = 0;
-    source.connect(level).connect(tone);
-    // Identical hulls side by side must not phase: each loop starts somewhere else.
-    source.start(at, Math.random() * Math.max(0, (buffer?.duration || 0) - 0.05));
+    const belt = voice.shoes && (name === 'tracks' || name === 'pivot' || name === 'grit');
+    source.connect(level).connect(belt ? voice.shoes : tone);
+    // The full jeep take contains three clunks unrelated to game events.
+    // Two steady sections have matching waveform edges at these 48 kHz frames.
+    if (group === 'cq.jeep.drive' && buffer.duration > 5.86) {
+      const [start, end] = Math.random() < 0.5 ? [18984, 114503] : [191000, 280816];
+      source.loopStart = start / 48000;
+      source.loopEnd = end / 48000;
+    }
+    // Identical hulls side by side must not phase.
+    const from = source.loopStart || 0, to = source.loopEnd || buffer.duration;
+    source.start(at, from + Math.random() * Math.max(0, to - from - 0.05));
     layers[name] = { source, level };
     sources.push(source);
     nodes.push(level);
   }
-  const voice = { ctx, output, key, kind, self, sampled: true, gain, tone, layers, sources, nodes, last: at, end: at };
-  pool.addCleanup(output, () => {
-    voice.cleaned = true;
-    for (const source of sources) {
-      try { source.stop(); } catch {}
-      source.disconnect();
-    }
-    for (const node of nodes) node.disconnect();
-    if (vehicleLoops.get(key) === voice) vehicleLoops.delete(key);
-  });
-  return voice;
+}
+
+// Keep a single transmission path through the hull and the spatial pool.
+// In the cabin the running gear shifts subtly toward the faster tread. To
+// listeners outside, the panner alone determines which side it comes from.
+function fitRunningGear(voice) {
+  const { ctx, self, tone, nodes } = voice;
+  const filter = voice.shoes = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.Q.value = -2;
+  filter.frequency.value = self ? 1450 : 8000;
+  nodes.push(filter);
+  if (self && ctx.createStereoPanner) {
+    voice.lean = ctx.createStereoPanner();
+    nodes.push(voice.lean);
+    filter.connect(voice.lean).connect(tone);
+  } else filter.connect(tone);
 }
 
 /**
@@ -893,7 +1000,14 @@ function createSampledVehicleVoice(ctx, output, key, kind, at, self) {
  * engine power pitch the aircraft, and Doppler bends a passing aircraft.
  * Returns the voice level.
  */
-function tuneSampledVehicleVoice(voice, options, speed, trackSpeed, at, pos) {
+function tuneSampledVehicleVoice(voice, options, speed, trackSpeed, at, pos, doppler, treads) {
+  // An optional gravel layer can decode before the running gear. Count
+  // the named layers so it cannot hide a missing required loop.
+  if (!voice.loaded) {
+    const required = SAMPLED_VEHICLE_LAYERS[voice.kind];
+    addVehicleLayers(voice, at, required);
+    voice.loaded = required.every(([name]) => voice.layers[name]);
+  }
   const layers = voice.layers;
   const set = (layer, level, rate) => {
     if (!layer) return;
@@ -901,64 +1015,91 @@ function tuneSampledVehicleVoice(voice, options, speed, trackSpeed, at, pos) {
     layer.level.gain.setTargetAtTime(Math.max(0, level), at, 0.08);
     if (rate) {
       layer.source.playbackRate.cancelScheduledValues(at);
-      layer.source.playbackRate.setTargetAtTime(Math.max(0.3, Math.min(2.5, rate)), at, 0.12);
+      layer.source.playbackRate.setTargetAtTime(Math.max(0.3, Math.min(2.5, rate * doppler)), at, 0.09);
     }
   };
   const quarter = Math.PI / 2;
-  const doppler = AIRCRAFT_KINDS.has(voice.kind) && !voice.self
-    ? dopplerRatio(pos, options?.velocity, engine.listenerPos?.()) : 1;
-  voice.tone.frequency.cancelScheduledValues(at);
-  voice.tone.frequency.setTargetAtTime(voice.kind === 'plane' && voice.self ? 1400 : 18000, at, 0.1);
+  // An empty coasting vehicle keeps its running gear. With only passengers
+  // left aboard it keeps a quiet idle until the driver returns.
+  const running = options?.engineOn !== false && options?.occupied !== false;
+  const idle = running ? 1 : options?.occupied ? 0.62 : 0;
+  if (treads) {
+    // Let the exterior retain sharp detail close by. In-cabin, put the
+    // low chassis response ahead of the sound outside the closed hull.
+    const { power, rpm, rolling, turn, hardness, balance } = treads;
+    const near = voice.self ? 1 : Math.max(0, 1 - listenerDistance(pos) / 75);
+    voice.shoes.frequency.cancelScheduledValues(at);
+    voice.shoes.frequency.setTargetAtTime(voice.self ? 620 + 1770 * hardness : 1300 + near * 9200 * hardness, at, 0.1);
+    if (voice.lean) {
+      voice.lean.pan.cancelScheduledValues(at);
+      voice.lean.pan.setTargetAtTime(balance, at, 0.08);
+    }
+    if (treads.grit && !layers.grit) addVehicleLayers(voice, at, TRACK_GRIT);
+    set(layers.idle, treads.idle, 0.92 + power * 0.24);
+    set(layers.rev, treads.rev, rpm);
+    set(layers.tracks, treads.tracks, treads.trackRate);
+    set(layers.pivot, treads.scrape, 0.72 + 0.22 * turn + 0.17 * rolling);
+    set(layers.grit, treads.grit, 0.55 + rolling * 0.61);
+    return CONQUEST_MIX.tank * treads.level;
+  }
   if (voice.kind === 'tank') {
-    const load = Math.min(1, speed / 12);
-    const tracks = Math.min(1, trackSpeed / 8);
-    const pivot = Math.max(0, Math.min(1, (trackSpeed - speed - 0.8) / 3));
-    set(layers.idle, Math.cos(load * quarter), 1 + load * 0.22);
-    set(layers.rev, Math.sin(load * quarter) * 0.95, 0.86 + load * 0.3);
-    set(layers.tracks, tracks * 0.75, 0.75 + tracks * 0.5);
-    set(layers.pivot, pivot * 0.6, 0.9 + pivot * 0.2);
-    return CONQUEST_MIX.tank * (0.72 + 0.28 * Math.max(load, tracks));
+    const drive = driveState(voice, speed, options?.reverse, at);
+    // At full neutral steer each track moves only about 1.33 m/s.
+    const pivot = vehicleUnit((trackSpeed - speed - 0.16) / 1.18) * vehicleUnit(1 - speed / 5);
+    const load = running ? vehicleUnit(speed / 12 + pivot * 0.45 + drive.load * 0.21) : 0;
+    const tracks = Math.sqrt(vehicleUnit(trackSpeed / 10));
+    const scale = voice.chassis === 'aa' ? 1.095 : 1;
+    set(layers.idle, idle * Math.cos(load * quarter), scale * (1 + load * 0.24));
+    set(layers.rev, Math.sin(load * quarter) * 0.95, scale * (0.78 + load * 0.39));
+    set(layers.tracks, tracks * (options?.wading ? 0.32 : voice.self ? 0.51 : 0.75), 0.52 + tracks * 0.74);
+    set(layers.pivot, pivot * (options?.wading ? 0.19 : 0.74), 0.8 + pivot * 0.24);
+    return CONQUEST_MIX.tank * (voice.self ? 0.68 : 1) * (0.72 + 0.28 * Math.max(load, tracks));
   }
   if (voice.kind === 'jeep') {
-    const load = Math.min(1, speed / 18);
-    // Four gear bands: revs climb through each band and drop at the shift.
-    const gear = Math.min(3, Math.floor(speed / 6));
-    const within = Math.min(1, (speed - gear * 6) / 6);
-    set(layers.idle, Math.cos(Math.min(1, speed / 4) * quarter), 1 + Math.min(1, speed / 4) * 0.15);
-    set(layers.drive, Math.sin(Math.min(1, speed / 4) * quarter), 0.82 + within * 0.36 + gear * 0.05);
-    set(layers.tyres, Math.min(1, speed / 10) * 0.7, 0.8 + load * 0.4);
-    set(layers.rattle, Math.min(1, speed / 8) * 0.45, 0.9 + load * 0.2);
-    return CONQUEST_MIX.jeep * (0.75 + 0.25 * load);
+    const drive = driveState(voice, speed, options?.reverse, at);
+    const load = running ? vehicleUnit(speed / 5 + drive.load * 0.24) : 0;
+    const truck = voice.chassis === 'artillery';
+    const scale = truck ? 0.8 : 1;
+    const road = vehicleUnit(speed / 18);
+    set(layers.idle, idle * Math.cos(load * quarter), scale * (1 + load * 0.23));
+    set(layers.drive, Math.sin(load * quarter) * (0.86 + 0.17 * drive.load - 0.31 * drive.shift), drive.rate * scale);
+    set(layers.tyres, options?.wading ? 0 : Math.sqrt(road) * (voice.self ? 0.34 : 0.53), 0.63 + road * 0.61);
+    set(layers.rattle, vehicleUnit(speed / 9) * (truck ? 0.23 : 0.16), 0.76 + road * 0.33);
+    return CONQUEST_MIX.jeep * (voice.self ? 0.81 : 1) * (0.76 + 0.24 * road);
   }
   if (ROTOR_KINDS.has(voice.kind)) {
     const rotor = vehicleUnit(options?.rotorSpeed);
-    const far = voice.self ? 0 : Math.max(0, Math.min(1, (listenerDistance(pos) - 60) / 90));
-    const rate = (0.55 + 0.45 * rotor) * doppler;
-    set(layers.ext, voice.self ? 0.2 : Math.cos(far * quarter), rate);
-    set(layers.distant, voice.self ? 0 : Math.sin(far * quarter), rate * (voice.kind === 'transport' ? 0.85 : 1));
-    set(layers.cabin, voice.self ? 1 : 0, 0.7 + 0.3 * rotor);
-    return CONQUEST_MIX.rotor * rotor * (0.85 + 0.15 * Math.min(1, speed / 34));
+    const far = voice.self || !layers.distant ? 0 : vehicleUnit((listenerDistance(pos) - 60) / 90);
+    const load = vehicleUnit(options?.collective);
+    const rate = 0.32 + 0.68 * rotor;
+    const cabin = voice.self && layers.cabin;
+    set(layers.ext, cabin ? 0.16 + 0.34 * load : Math.cos(far * quarter), rate);
+    set(layers.distant, Math.sin(far * quarter) * 0.79, rate * (voice.kind === 'transport' ? 0.85 : 1));
+    set(layers.cabin, cabin ? 1 : 0, 0.43 + 0.57 * rotor);
+    const strain = 0.72 + 0.16 * vehicleUnit(speed / 34) + 0.26 * load;
+    return CONQUEST_MIX.rotor * rotor * strain * (voice.self ? 0.62 : 1);
   }
   const power = vehicleUnit(options?.enginePower);
-  set(layers.low, Math.cos(power * quarter), (0.85 + power * 0.2) * doppler);
-  set(layers.ext, Math.sin(power * quarter), (0.85 + power * 0.25) * doppler);
-  set(layers.burner, Math.max(0, (power - 0.8) / 0.2) * 0.9, doppler);
-  return CONQUEST_MIX.plane * (0.35 + 0.65 * power);
+  const ram = vehicleUnit(speed / 60);
+  set(layers.low, Math.cos(power * quarter), 0.78 + power * 0.19);
+  set(layers.ext, Math.sin(power * quarter), 0.83 + power * 0.24 + ram * 0.04);
+  set(layers.burner, vehicleUnit((power - 0.8) / 0.2) * (voice.self ? 0.51 : 0.9), 0.92 + ram * 0.12);
+  return CONQUEST_MIX.plane * (0.36 + 0.54 * power + 0.1 * ram);
 }
 
-/** Close-blast ring for the stunned ear: in-head, fades with distance. */
+/** One faint aftertone per nearby volley. Leave the leading edge clear. */
 function flashbangRing(pos) {
-  const listenerPos = engine.listenerPos?.();
-  if (!Array.isArray(pos) || !pos.every(Number.isFinite) || !Array.isArray(listenerPos)) return;
-  const distance = Math.hypot(pos[0] - listenerPos[0], pos[1] - listenerPos[1], pos[2] - listenerPos[2]);
-  const proximity = Math.max(0, Math.min(1, 1 - distance / 18));
-  if (proximity <= 0) return;
+  if (!pos || !engine.listenerPos?.()) return;
+  const proximity = Math.max(0, 1 - listenerDistance(pos) / 15);
+  if (!proximity) return;
   run('flashbang', () => {
-    const output = pool.acquire(null, 2.4);
-    primitives.tone(output, {
-      t0: primitives.nowT(), type: 'sine', f0: 3400, f1: 3100,
-      att: 0.005, dec: 0.6 + proximity * 1.4, g: 0.05 + proximity * 0.22,
-    });
+    if (!cqBudget('earRing', 1.15, 1)) return;
+    const output = pool.acquire(null, 1.15);
+    const at = primitives.nowT(.06);
+    const hz = primitives.rnd(2700, 3060);
+    primitives.tone(output, { t0: at, f0: hz, f1: hz * .983, att: .077,
+      dec: .4 + proximity * .55, g: .024 * proximity ** 2 });
+    primitives.hiss(output, { t0: at, f: hz, q: 2.4, att: .062, dec: .62, g: .055 * proximity });
   });
 }
 
@@ -995,22 +1136,21 @@ function fadeVoice(output, fade = 0.2) {
   pool?.refresh(output, null, fade);
 }
 
-/** Run `onStop` once the trigger lifts (no new round within the gun hold). */
-function armGunStop(key, onStop) {
-  clearTimeout(gunTimers.get(key));
-  gunTimers.set(key, setTimeout(() => {
-    gunTimers.delete(key);
-    try { if (pool) onStop(); } catch {}
-  }, (VEHICLE_SOUND.gunHold + 0.06) * 1000));
+/** A rotor transient and a flyby both belong to the moving airframe. */
+function bindAircraftCue(id, output, lifetime) {
+  if (id == null || !output) return;
+  const previous = aircraftCues.get(id);
+  if (previous) fadeVoice(previous.output, 0.11);
+  aircraftCues.set(id, { output, until: engine.now + lifetime });
+  pool.addCleanup(output, () => {
+    if (aircraftCues.get(id)?.output === output) aircraftCues.delete(id);
+  });
 }
 
 /**
  * Conquest bank gun voices. Coax and HMG play one recorded round per
- * authoritative shot (random take, at most three overlapping per mount); the
- * door minigun runs its motor loop while rounds keep coming and spins down
- * after the last; the jet cannon plays its burst take (the ground-heard take
- * past 120 m), restarting every 1.2 s of continuous fire and fading when the
- * trigger lifts. Returns false when the weapon has no decoded take.
+ * authoritative shot. Rotary sounds stay attached to the moving mount and
+ * use one sustained loop with a single mechanical release on the audio clock.
  */
 function sampledGun(key, at, weapon, self, heat) {
   const pos = self ? null : at;
@@ -1027,44 +1167,49 @@ function sampledGun(key, at, weapon, self, heat) {
       shots.push(output);
       while (shots.length > 3) fadeVoice(shots.shift(), 0.03);
       gunShots.set(key, shots);
-    });
-    return true;
-  }
-  if (weapon === 'doorMinigun') {
-    if (!cqHas('cq.gun.doorMinigun')) return false;
-    run('vehicleGun', () => {
-      refreshLoop(gunLoops, key, {
-        pos, priority: 2, hold: VEHICLE_SOUND.gunHold, fade: VEHICLE_SOUND.gunFade, max: VEHICLE_SOUND.maxGunLoops,
-        level: CONQUEST_MIX.gunLoop * (self ? 0.85 : 1),
-        create: (voice) => { cqLoopSource(voice, 'cq.gun.doorMinigun', { offset: Math.random() * 2 }); },
-      });
-      armGunStop(key, () => cqOneShot('cq.gun.doorMinigunStop', { pos, priority: 1 }, { gain: self ? 0.6 : 0.75 }));
-    });
-    return true;
-  }
-  if (weapon === 'planeCannon') {
-    if (!cqHas('cq.gun.planeCannon')) return false;
-    run('vehicleGun', () => {
-      const now = engine.now;
-      let burst = burstVoices.get(key);
-      if (!burst || now - burst.started > 1.2) {
-        if (burst) fadeVoice(burst.output, 0.12);
-        const far = !self && listenerDistance(at) > 120 && cqHas('cq.gun.planeCannonFar');
-        const output = cqOneShot(far ? 'cq.gun.planeCannonFar' : 'cq.gun.planeCannon', { pos, priority: 2, range: 'far' }, {
-          gain: self ? 0.75 : 0.9, echo: self ? 0 : 0.15,
-        });
-        burst = { output, started: now };
-        burstVoices.set(key, burst);
-      }
-      armGunStop(key, () => {
-        const ending = burstVoices.get(key);
-        burstVoices.delete(key);
-        if (ending) fadeVoice(ending.output, 0.3);
+      pool.addCleanup(output, () => {
+        const index = shots.indexOf(output);
+        if (index >= 0) shots.splice(index, 1);
+        if (!shots.length && gunShots.get(key) === shots) gunShots.delete(key);
       });
     });
     return true;
   }
-  return false;
+  const jet = weapon === 'planeCannon';
+  if (!jet && weapon !== 'doorMinigun') return false;
+  const last = gunLoops.get(key)?.take;
+  const boundary = last === 'cq.gun.planeCannonFar' ? 110 : last === 'cq.gun.planeCannon' ? 130 : 120;
+  const far = jet && !self && listenerDistance(at) > boundary && cqHas('cq.gun.planeCannonFar');
+  const take = far ? 'cq.gun.planeCannonFar' : `cq.gun.${weapon}`;
+  if (!cqHas(take)) return false;
+  run('vehicleGun', () => {
+    const trim = CONQUEST_TRIM_DB[take]?.[0] ?? 0;
+    refreshLoop(gunLoops, key, {
+      take, pos, priority: 2, range: jet ? 'far' : 'near', hold: 0.13, fade: 0.065, max: VEHICLE_SOUND.maxGunLoops,
+      level: (jet ? 0.84 : CONQUEST_MIX.gunLoop) * (self ? 0.82 : 1) * 10 ** (trim / 20),
+      create: (voice) => {
+        const { source } = cqLoopSource(voice, take, { offset: jet ? 0 : Math.random() * 2 });
+        if (jet) {
+          // Start with the attack, then cycle the steady section of the 48 kHz recording.
+          source.loopStart = (far ? 9676 : 11720) / 48000;
+          source.loopEnd = (far ? 43217 : 64755) / 48000;
+        }
+        source.onended = () => {
+          if (gunLoops.get(key) !== voice || !pool || voice.ctx.state !== 'running') return;
+          // Skip the live rounds at the front of the spin-down recording.
+          if (!far) cqOneShot(jet ? take : 'cq.gun.doorMinigunStop', { pos: voice.origin, priority: 1 }, {
+            gain: self ? 0.48 : 0.57, offset: jet ? 1.72 : 0.43,
+          });
+          pool.release(voice.output);
+        };
+      },
+      retune: (voice, now) => {
+        voice.origin = pos;
+        voice.sources[0].playbackRate.setTargetAtTime(0.988 + heat * 0.036, now, 0.12);
+      },
+    });
+  });
+  return true;
 }
 
 /**
@@ -1081,7 +1226,7 @@ export const sfx = {
     if (!engine.ensure()) return Promise.resolve(this);
     ensureAudioModules();
     void cosmeticAudio.preload();
-    return Promise.all([engine.resume(), loadBuiltInSamples()]).then(() => this);
+    return Promise.all([engine.resume(), prepareLiveSamples()]).then(() => this);
   },
 
   unlock() {
@@ -1107,7 +1252,7 @@ export const sfx = {
   // No queued unlock replay: a stale multikill should never speak over a new life.
   announceKill(cue) { return announcer.play(cue); },
   /** Conquest objective cues render on the shared engine and the single announcer voice. */
-  objectiveAudio() { return { engine, announcer }; },
+  objectiveAudio() { return { engine, announcer, pool, samples }; },
   stopAnnouncer() { announcer.stop(); },
 
   async dispose() {
@@ -1116,7 +1261,8 @@ export const sfx = {
     this.stopPainMoans();
     localVocalUntil = 0;
     painHitVariant = -1;
-    disposeChargeLoop();
+    chargeLoop?.dispose();
+    chargeLoop = null;
     this.stopVehicleLoops();
     this.stopGlaiveFlights();
     flameLoops?.dispose();
@@ -1135,6 +1281,7 @@ export const sfx = {
     samples?.clear();
     samples = null;
     builtInSamplesPromise = null;
+    liveSamplesPromise = null;
     conquestBankPromise = null;
     cqLastVariant.clear();
     cqBudgets.clear();
@@ -1171,9 +1318,7 @@ export const sfx = {
     return samples.load(manifest, fetchImpl);
   },
 
-  fire(rawKey, options) {
-    // Kit gadgets without their own bank reuse a launcher's sounds (STINGER -> RX-8).
-    const key = SFX_ALIAS[rawKey] ?? rawKey;
+  fire(key, options) {
     const deferred = copyOptions(options);
     if (key === 'flamethrower') {
       if (!engine.ensure()) return;
@@ -1213,18 +1358,24 @@ export const sfx = {
       }
       // SP-2 DOPPLER: `rounds` 1 is a magazine's last odd round (one report instead of the doublet).
       const rounds = deferred && !Array.isArray(deferred) && deferred.rounds === 1 ? 1 : 2;
-      const slot = key === 'doppler' && rounds === 1 ? 'weapons.doppler.fire.2' : `weapons.${key}.fire`;
-      const sampled = samples.play(slot, output, fireSampleProfile(key, charge));
+      const block = deferred?.block ?? 0;
+      const alternate = key === 'doppler' && rounds === 1 || key === 'quarry' && quarryMaterial(block) !== 'air';
+      const slot = alternate ? `weapons.${key}.fire.2` : infantryFireSlot(samples, key);
+      const take = fireSampleProfile(key, charge);
+      // DOPPLER's two recorded pulses must stay exactly 33 ms apart.
+      if (key !== 'doppler') take.rate *= primitives.rnd(.978, 1.022);
+      const sampled = samples.play(slot, output, take);
       const reportOutput = sampled
         ? createReportLayer(output, profile.layerGain)
         : output;
+      const remote = !!positionOf(deferred);
+      if (remote) remoteCycle(output, primitives, samples, key);
       renderFireReport(key, reportOutput, primitives, engine.echoIn, addCleanup, output, {
-        // Local pump/bolt contacts come from the actual rig state machine. Remote
-        // reports have no rig, so their matching contacts stay scheduled here.
-        includeMechanics: !!positionOf(deferred),
+        includeMechanics: remote,
         charge,
         rounds,
         sampled,
+        block,
       });
     });
   },
@@ -1249,56 +1400,26 @@ export const sfx = {
   },
 
   /**
-   * Held capacitor charge (LONGARC, VOLTLANCE): call every frame with the 0..1 level while
-   * `active`; the whine climbs in pitch and brightness with the charge and fades out on
-   * release.
+   * Refresh one held item from the current input frame. A release or cancel
+   * ends the active voice even if the player already changed slots.
    */
-  weaponCharge(level01, active = true, weaponId = null) {
-    const level = Math.max(0, Math.min(1, Number(level01) || 0));
-    if (!active) {
-      // A release or cancel stops every charge voice, whichever weapon was held.
-      for (const loop of [chargeLoop, bubbleChargeLoop]) {
-        if (!loop) continue;
-        const at = loop.ctx.currentTime;
-        loop.gain.gain.cancelScheduledValues(at);
-        loop.gain.gain.setTargetAtTime(0, at, 0.03);
-        loop.level = 0;
-      }
+  weaponCharge(level01, active = true, weaponId = null, block = 0) {
+    if (!active || engine.ctx?.state !== 'running') {
+      chargeLoop?.stop();
       return false;
     }
-    if (!engine.ctx || engine.ctx.state === 'closed') return false;
-    if (weaponId === 'bubble') {
-      const loop = ensureBubbleChargeLoop();
-      if (!loop) return false;
-      const at = loop.ctx.currentTime;
-      loop.level = level;
-      loop.band.frequency.setTargetAtTime(600 + 1600 * level, at, 0.04);
-      loop.tone.frequency.setTargetAtTime(220 + 420 * level, at, 0.04);
-      loop.vibratoDepth.gain.setTargetAtTime(8 + 30 * level, at, 0.05);
-      loop.tremoloDepth.gain.setTargetAtTime(level > 0.9 ? 0.25 : 0, at, 0.03);
-      loop.gain.gain.setTargetAtTime(0.025 + 0.09 * level, at, 0.015);
-      return true;
-    }
-    const loop = ensureChargeLoop();
-    if (!loop) return false;
-    const at = loop.ctx.currentTime;
-    loop.level = level;
-    loop.oscillator.frequency.setTargetAtTime(160 + level * level * 1500, at, 0.04);
-    loop.shimmer.frequency.setTargetAtTime(320 + level * 2600, at, 0.04);
-    loop.filter.frequency.setTargetAtTime(500 + level * 3200, at, 0.05);
-    const pulse = 1 + Math.sin(at * (18 + level * 30)) * level ** 3 * 0.22;
-    loop.gain.gain.setTargetAtTime((0.03 + level * 0.11) * pulse, at, 0.015);
-    return true;
+    if (!ensureAudioModules()) return false;
+    chargeLoop ??= new ChargeLoop(engine, pool, samples);
+    const level = Math.max(0, Math.min(1, Number(level01) || 0));
+    return chargeLoop.refresh(weaponId, level, block);
   },
 
-  stitch(phase, position) {
-    if (phase !== 'pin' && phase !== 'sew' && phase !== 'hem') return;
-    const pos = positionFrom(position);
-    if (!pos || pos.length !== 3 || !pos.every(Number.isFinite)) return;
-    run('stitch', () => {
-      const output = pool.acquire(worldOutputOptions(pos, 'impact'), 0.36);
-      stitchContact(output, primitives, phase);
-    });
+  quarryGrab(block, position) {
+    return playQuarryContact(block, position, true);
+  },
+
+  quarryImpact(block, position) {
+    return playQuarryContact(block, position, false);
   },
 
   /** Bolt wall-ricochet crackle at a world position (client-derived from the shared integrator). */
@@ -1311,73 +1432,32 @@ export const sfx = {
     });
   },
 
-  /** Bastion director cues. `pos` ([x,y,z] or {x,y,z}) makes the cue positional. */
-  bastionCue(kind, pos = null) {
-    const deferredPos = positionFrom(pos);
-    run('bastion', () => {
-      const output = pool.acquire(deferredPos ? { pos: deferredPos } : null, 1.6);
-      const at = primitives.nowT();
-      const tone = (o) => primitives.tone(output, { t0: at, type: 'sine', dec: 0.16, g: 0.065, ...o });
-      switch (kind) {
-        case 'bastion_stage':
-          [520, 700, 880].forEach((f, i) => tone({ t0: at + i * 0.14, f0: f, dec: 0.26, g: 0.07 }));
-          break;
-        case 'bastion_regroup':
-          [720, 480].forEach((f, i) => tone({ t0: at + i * 0.22, type: 'triangle', f0: f, f1: f * 0.94, dec: 0.32, g: 0.07 }));
-          break;
-        case 'bastion_extract':
-          for (let i = 0; i < 3; i++) {
-            tone({ t0: at + i * 0.36, f0: 880, dec: 0.12, g: 0.06 });
-            tone({ t0: at + i * 0.36 + 0.13, f0: 1320, dec: 0.14, g: 0.05 });
-          }
-          break;
-        case 'bastion_build':
-          tone({ type: 'square', f0: 900, att: 0.002, dec: 0.04, g: 0.045 });
-          tone({ t0: at + 0.07, type: 'square', f0: 1200, att: 0.002, dec: 0.04, g: 0.045 });
-          break;
-        case 'bastion_structure':
-          tone({ type: 'sawtooth', f0: 500, f1: 180, dec: 0.45, g: 0.08 });
-          break;
-        case 'bastion_vehicle':
-          tone({ type: 'sawtooth', f0: 80, f1: 60, att: 0.02, dec: 0.8, g: 0.12 });
-          break;
-        case 'bastion_breach':
-          tone({ type: 'square', f0: 220, att: 0.002, dec: 0.08, g: 0.08 });
-          tone({ t0: at + 0.14, type: 'square', f0: 220, att: 0.002, dec: 0.08, g: 0.08 });
-          break;
-        case 'bastion_tier':
-          // Brass stab: a detuned sawtooth chord with a short bite.
-          [220, 330, 440].forEach((f, i) => {
-            tone({ type: 'sawtooth', f0: f, f1: f * 0.985, att: 0.012, dec: 0.36, g: 0.05, detune: (i - 1) * 6 });
-            tone({ type: 'square', f0: f * 2, att: 0.012, dec: 0.12, g: 0.018 });
-          });
-          break;
-        default: {
-          const alarm = kind === 'bastion_alarm' || kind === 'bastion_charge';
-          for (let i = 0; i < 3; i++) tone({
-            t0: at + i * 0.19, type: alarm ? 'triangle' : 'sine',
-            f0: alarm ? 420 + i * 180 : 600 + i * 200,
-            f1: alarm ? 240 : 720 + i * 200, dec: 0.16, g: 0.065,
-          });
-        }
-      }
-    });
+  /** Bastion events share the field voices and their range and priority limits. */
+  bastionCue(kind, pos = null, event = {}) {
+    // The director emits stage + regroup + supply on a retreat, and
+    // extract + wave + lane on the last push. Play one directive per change.
+    if (kind === 'bastion_lane' || (kind === 'bastion_stage' && event?.index > 0)) return false;
+    if (kind === 'bastion_pickup') return sfx.fieldCue('resupply');
+    if (kind === 'bastion_buy') return sfx.fieldCue('powerup', null, { type: event?.item === 'armor' ? 'armor' : 'ammo' });
+    if (kind === 'bastion_regroup' || kind === 'bastion_supply') {
+      if (!cqBudget('bastion.break', 0.18, 1)) return false;
+    } else if (kind === 'bastion_extract' || kind === 'bastion_wave') {
+      if (!cqBudget('bastion.wave', 0.18, 1)) return false;
+    }
+    return sfx.fieldCue(kind, pos, event);
   },
 
-  /**
-   * One procedural one-shot of audio/field-cues.js (FIELD_CUES) at `pos`
-   * (null, or `self`: in the head). Culled past its range and budgeted per
-   * kind; past VEHICLE_SOUND.thumpFrom a heavy one arrives late (343 m/s) and
-   * muffled. `options` also go to the renderer (size, seconds, water, medical).
-   */
+  /** A field cue and its optional recorded texture share one positional voice. */
   fieldCue(kind, pos = null, options = null) {
+    if (!Object.hasOwn(FIELD_CUES, kind)) return false;
     const cue = FIELD_CUES[kind];
-    if (!cue) return false;
     const self = !!options?.self;
     const at = self ? null : positionFrom(pos);
-    if (at && !at.every(Number.isFinite)) return false;
+    if (!self && pos != null && (!at || at.length !== 3 || !at.every(Number.isFinite))) return false;
     const distance = at ? listenerDistance(at) : 0;
     if (distance > cue.range) return false;
+    // Timed cues must not accumulate while the context is locked.
+    if (kind === 'bomb_tick' && engine.ctx?.state !== 'running') return false;
     run('fieldCue', () => {
       if (!self && cue.budget && !cqBudget(`field.${kind}`, cue.window, cue.budget)) return;
       const late = cue.range >= VEHICLE_SOUND.farRange && distance > VEHICLE_SOUND.thumpFrom ? distance / SOUND_SPEED : 0;
@@ -1386,6 +1466,15 @@ export const sfx = {
         ...(late ? { lowpass: 1600 } : {}) }, life);
       output.gain.value = cue.gain;
       cue.render(output, primitives, options ?? {}, primitives.nowT(late));
+      const take = fieldTake(kind, options);
+      if (!take) return;
+      const [slot, gain, delay] = take;
+      if (samples.play(slot, output, { gain, rate: primitives.rnd(0.92, 1.08), delay: late + delay })) {
+        // Fade the long splash take within the event's existing lifetime.
+        const end = engine.now + life;
+        output.gain.setValueAtTime(cue.gain, end - Math.min(0.36, (life - late) * 0.28));
+        output.gain.linearRampToValueAtTime(0, end);
+      }
     });
     return true;
   },
@@ -1396,7 +1485,7 @@ export const sfx = {
    */
   airRaidSiren(id, pos, { carry = false } = {}) {
     const at = positionFrom(pos);
-    if (!at) return false;
+    if (!at || at.length !== 3 || !at.every(Number.isFinite)) return false;
     const near = fieldLoop(sirenLoops, String(id), at, FIELD_LOOPS.siren, 1, buildSiren);
     return (carry && fieldLoop(sirenLoops, `${id}:carry`, null, FIELD_LOOPS.sirenFar, 1, buildSiren)) || near;
   },
@@ -1404,7 +1493,7 @@ export const sfx = {
   /** Rushing flood water at `pos` (a breach, a bore front): refresh while it runs, `intensity` 0..1. */
   floodRoar(id, pos, intensity = 1) {
     const at = positionFrom(pos);
-    if (!at) return false;
+    if (!at || at.length !== 3 || !at.every(Number.isFinite)) return false;
     return fieldLoop(floodLoops, String(id), at, FIELD_LOOPS.flood, vehicleUnit(intensity), buildFloodRoar);
   },
 
@@ -1413,6 +1502,7 @@ export const sfx = {
    * heard. A loop that stops being refreshed fades out on the audio clock.
    */
   vehicleLoop(id, pos, kind = 'buggy', options = null) {
+    const chassis = kind;
     kind = vehicleHullType(kind); // a hull variant (the AT jeep) sounds like its hull
     // Refreshed every frame, so a suspended context skips it instead of filling
     // the unlock queue with stale drones that would push out real cues.
@@ -1431,21 +1521,20 @@ export const sfx = {
       if (!ctx || ctx.state !== 'running') return;
       const at = ctx.currentTime;
       const ground = kind === 'jeep' || kind === 'tank' || kind === 'boat';
-      const speed = Math.min(aircraft ? 140 : 24,
+      const speed = Math.min(aircraft ? 140 : 30,
         Number.isFinite(options?.speed) ? Math.abs(options.speed) : 0);
       const trackSpeed = Math.min(24, Math.max(speed, Math.abs(options?.trackSpeed || 0)));
       const rpm = ground ? 1 + speed / (kind === 'tank' ? 15 : 12) : 1;
       const fpv = kind === 'fpv';
       const hz = fpv ? VEHICLE_DRONE.fpv + speed * FPV_BUZZ_HZ_PER_MS : (VEHICLE_DRONE[kind] ?? 100) * rpm;
-      let targetLevel = ground ? VEHICLE_LEVEL * (0.28 + Math.min(1, speed / 12) * 0.55) : fpv ? VEHICLE_LEVEL * 0.7 : VEHICLE_LEVEL;
-      // Conquest bank loops replace the drone once every layer has decoded; the
-      // crew (self) hears its own hull in the head through the interior layers.
+      let targetLevel = fpv ? FPV_LEVEL : VEHICLE_LEVEL;
       const sampled = sampledVehicleReady(kind);
       const outboard = kind === 'boat';
-      const self = (sampled || outboard) && !!options?.self;
+      const self = !!options?.self;
+      const doppler = !self && deferredPos ? dopplerRatio(deferredPos, options?.velocity, engine.listenerPos?.()) : 1;
       let voice = vehicleLoops.get(key);
-      if (voice && (voice.ctx !== ctx || at >= voice.end || voice.kind !== kind
-        || !!voice.sampled !== sampled || ((sampled || outboard) && voice.self !== self))) {
+      if (voice && (voice.ctx !== ctx || at >= voice.end || voice.chassis !== chassis
+        || !!voice.sampled !== sampled || voice.self !== self)) {
         releaseVehicleLoop(key, voice); voice = null;
       }
       if (!voice) {
@@ -1455,49 +1544,37 @@ export const sfx = {
         }
         const output = pool.acquire(self ? { priority: 1 } : deferredPos ? { pos: deferredPos, priority: 1 } : null,
           VEHICLE_HOLD + VEHICLE_FADE);
-        if (sampled) {
-          voice = createSampledVehicleVoice(ctx, output, key, kind, at, self);
-          if (voice.cleaned) return;
-          vehicleLoops.set(key, voice);
-        } else if (outboard) {
-          voice = createBoatLoop(ctx, output, key, at, self);
-          if (voice.cleaned) return;
-          vehicleLoops.set(key, voice);
-        } else if (aircraft) {
-          voice = createAircraftVehicleVoice(ctx, output, key, kind, at);
-          if (voice.cleaned) return;
-          vehicleLoops.set(key, voice);
-        } else {
-          const osc = ctx.createOscillator();
-          osc.type = 'sawtooth';
-          osc.frequency.value = hz;
-          const sub = ctx.createOscillator();
-          sub.type = kind === 'tank' || fpv ? 'square' : 'triangle';
-          // The drone's second motor pair beats against the first: a rough, high buzz.
-          sub.frequency.value = kind === 'tank' ? 24 + trackSpeed * 2.8 : fpv ? hz * 1.02 : hz / 2;
-          const filter = ctx.createBiquadFilter();
-          filter.type = 'lowpass';
-          filter.frequency.value = kind === 'tank' ? 180 : kind === 'walker' ? 260 : fpv ? 2600 : 420;
-          filter.Q.value = 1.2;
-          const gain = ctx.createGain();
-          gain.gain.value = 0;
-          osc.connect(filter);
-          sub.connect(filter);
-          filter.connect(gain).connect(output);
-          osc.start(at);
-          sub.start(at);
-          voice = { ctx, output, osc, sub, filter, gain, kind, last: at, end: at, thudAt: at };
-          vehicleLoops.set(key, voice);
-          pool.addCleanup(output, () => {
-            try { osc.stop(); sub.stop(); } catch {}
-            osc.disconnect(); sub.disconnect(); filter.disconnect(); gain.disconnect();
-            if (vehicleLoops.get(key) === voice) vehicleLoops.delete(key);
-          });
+        if (sampled) voice = createSampledVehicleVoice(ctx, output, key, kind, at, self);
+        else if (aircraft) voice = createAircraftVehicleVoice(ctx, output, key, kind, at);
+        else {
+          voice = outboard ? createBoatVoice(ctx, output, engine.noiseBuffer, at)
+            : createMotorVoice(ctx, output, kind, at, hz, trackSpeed, chassis === 'tank');
+          Object.assign(voice, { key, kind, last: at, end: at });
+        }
+        ownVehicleSources(voice);
+        if (voice.cleaned) return;
+        voice.self = self;
+        voice.chassis = chassis;
+        if (sampled && chassis === 'tank') fitRunningGear(voice);
+        vehicleLoops.set(key, voice);
+      }
+      const treads = chassis === 'tank' ? tankDriveMix(voice, speed, trackSpeed, options, at) : null;
+      if (voice.sampled) targetLevel = tuneSampledVehicleVoice(voice, options, speed, trackSpeed, at, deferredPos, doppler, treads);
+      else if (outboard) targetLevel = tuneBoatVoice(voice, speed, at);
+      else if (aircraft) targetLevel = tuneAircraftVehicleVoice(voice, options, speed, at, doppler);
+      else {
+        const motion = options ? speed : bastionSpeed(voice, deferredPos, at);
+        tuneMotorVoice(voice, motion, trackSpeed, hz, doppler, at, treads);
+        if (treads) targetLevel = VEHICLE_LEVEL * treads.level *
+          ((1.2 - 0.38 * treads.rolling) * treads.idle + treads.rev + 0.4 * treads.rolling);
+        else if (ground) targetLevel = VEHICLE_LEVEL * (0.73 + Math.min(1, speed / 12) * 0.42) * (options?.engineOn === false ? 0.42 : 1);
+        if (kind === 'walker' && motion > 0.25 && at >= voice.thudAt) {
+          voice.thudAt = at + Math.max(0.35, 0.84 - 0.075 * motion);
+          primitives.tone(voice.output, { t0: at, type: 'sine', f0: 78, f1: 32, att: 0.004, dec: 0.29, g: 0.3 });
+          primitives.hiss(voice.output, { t0: at + 0.018, filter: 'bandpass', f: 670, q: 1.1, dec: 0.16, g: 0.24 });
         }
       }
-      if (voice.sampled) targetLevel = tuneSampledVehicleVoice(voice, options, speed, trackSpeed, at, deferredPos);
-      else if (outboard) targetLevel = tuneBoatVoice(voice, speed, at);
-      else if (aircraft) targetLevel = tuneAircraftVehicleVoice(voice, options, speed, at);
+      if (treads?.jolt) tankSuspension(voice, primitives, treads);
       const level = at >= voice.end ? 0 : voice.gain.gain.value;
       voice.last = at;
       voice.end = at + VEHICLE_HOLD + VEHICLE_FADE;
@@ -1508,15 +1585,7 @@ export const sfx = {
       g.setValueAtTime(targetLevel, at + VEHICLE_HOLD);
       g.linearRampToValueAtTime(0, voice.end);
       // WebAudio permits replacing a future stop deadline until the source ends.
-      for (const source of voice.sources ?? [voice.osc, voice.sub]) source.stop(voice.end + 0.05);
-      if (!aircraft && !outboard && !voice.sampled) {
-        voice.osc.frequency.setTargetAtTime(hz, at, 0.12);
-        voice.sub.frequency.setTargetAtTime(kind === 'tank' ? 24 + trackSpeed * 2.8 : fpv ? hz * 1.02 : hz / 2, at, 0.12);
-      }
-      if (kind === 'walker' && !voice.sampled && at >= voice.thudAt) {
-        voice.thudAt = at + 0.7;
-        primitives.tone(voice.output, { t0: at, type: 'sine', f0: 70, f1: 32, att: 0.004, dec: 0.22, g: 0.3 });
-      }
+      for (const source of voice.sources) source.stop(voice.end + 0.05);
       pool.refresh(voice.output, deferredPos && !voice.self ? { pos: deferredPos } : null, VEHICLE_HOLD + VEHICLE_FADE);
     });
   },
@@ -1541,7 +1610,7 @@ export const sfx = {
   glaiveFlight(id, pos, { phase = 'out', velocity = null } = {}) {
     const key = String(id);
     const deferredPos = positionFrom(pos);
-    if (!deferredPos) return;
+    if (!deferredPos || engine.ctx?.state !== 'running') return;
     const deferredVelocity = Array.isArray(velocity) && velocity.length >= 3
       && velocity.slice(0, 3).every(Number.isFinite) ? velocity.slice(0, 3) : null;
     run('glaiveFlight', () => {
@@ -1557,12 +1626,11 @@ export const sfx = {
         }
         const lifetime = GLAIVE_FLIGHT.hold + GLAIVE_FLIGHT.fade;
         const output = pool.acquire({ pos: deferredPos, priority: 1 }, lifetime);
-        const saw = ctx.createOscillator();
-        saw.type = 'sawtooth';
-        saw.frequency.value = GLAIVE_FLIGHT.hz;
-        const edge = ctx.createOscillator();
-        edge.type = 'sawtooth';
-        edge.frequency.value = GLAIVE_FLIGHT.hz * 2.01;
+        const bearing = ctx.createOscillator();
+        bearing.frequency.value = GLAIVE_FLIGHT.hz;
+        const air = ctx.createBufferSource();
+        air.buffer = engine.noiseBuffer;
+        air.loop = true;
         const filter = ctx.createBiquadFilter();
         filter.type = 'bandpass';
         filter.frequency.value = GLAIVE_FLIGHT.bandHz;
@@ -1577,13 +1645,15 @@ export const sfx = {
         lfo.connect(lfoDepth).connect(tremolo.gain);
         const gain = ctx.createGain();
         gain.gain.value = 0;
-        saw.connect(filter);
-        edge.connect(filter);
+        bearing.connect(filter);
+        air.connect(filter);
         filter.connect(tremolo).connect(gain).connect(output);
-        const sources = [saw, edge, lfo];
-        for (const osc of sources) osc.start(at);
+        const sources = [bearing, air, lfo];
+        bearing.start(at);
+        air.start(at, Math.random() * .6);
+        lfo.start(at);
         voice = {
-          ctx, output, saw, edge, filter, gain, sources,
+          ctx, output, bearing, lfo, filter, gain, sources,
           last: at, end: at, pos: deferredPos, velocity: null,
         };
         glaiveLoops.set(key, voice);
@@ -1595,6 +1665,7 @@ export const sfx = {
           filter.disconnect(); tremolo.disconnect(); lfoDepth.disconnect(); gain.disconnect();
           if (glaiveLoops.get(key) === voice) glaiveLoops.delete(key);
         });
+        if (!glaiveLoops.has(key)) return;
       }
       // Estimate velocity from the previous refresh when the caller has none.
       let motion = deferredVelocity;
@@ -1618,8 +1689,8 @@ export const sfx = {
       g.setValueAtTime(GLAIVE_FLIGHT.level, at + GLAIVE_FLIGHT.hold);
       g.linearRampToValueAtTime(0, voice.end);
       for (const osc of voice.sources) osc.stop(voice.end + 0.05);
-      voice.saw.frequency.setTargetAtTime(GLAIVE_FLIGHT.hz * pitch, at, 0.03);
-      voice.edge.frequency.setTargetAtTime(GLAIVE_FLIGHT.hz * 2.01 * pitch, at, 0.03);
+      voice.bearing.frequency.setTargetAtTime(GLAIVE_FLIGHT.hz * pitch, at, 0.03);
+      voice.lfo.frequency.setTargetAtTime(GLAIVE_FLIGHT.tremoloHz * pitch, at, 0.03);
       voice.filter.frequency.setTargetAtTime(GLAIVE_FLIGHT.bandHz * pitch, at, 0.03);
       pool.refresh(voice.output, { pos: deferredPos }, GLAIVE_FLIGHT.hold + GLAIVE_FLIGHT.fade);
     });
@@ -1659,111 +1730,76 @@ export const sfx = {
     });
   },
 
-  cycleClick(step, rawWeapon) {
-    const weapon = SFX_ALIAS[rawWeapon] ?? rawWeapon;
+  cycleClick(step, weapon) {
     run('cycle', () => {
-      const output = pool.acquire(null, 0.24);
-      cycleActionClick(output, primitives, weapon, step);
+      const output = pool.acquire({ priority: 1 }, .36);
+      cycleActionClick(output, primitives, samples, weapon, step);
     });
   },
 
   impact(kind, volume = 1, options) {
+    if (kind === 'dirt') kind = 'gravel';
+    if (!Object.hasOwn(IMPACT_PARAMS, kind) || !Number.isFinite(volume) || volume <= 0) return;
     const deferred = copyOptions(options);
+    const pos = positionOf(deferred);
+    if (pos && (pos.length !== 3 || !pos.every(Number.isFinite))) return;
+    const armor = kind === 'metal' && (!pos || deferred.armor);
+    const debris = pos && kind !== 'flesh' && !armor;
+    if (debris && listenerDistance(pos) > DEBRIS_SOUND.range) return;
     run('impact', () => {
-      const params = IMPACT_PARAMS[kind];
-      if (!params) return;
-      let normalized = Math.min(1, Math.max(0, volume));
-      if (params.cap) normalized = Math.min(normalized, params.cap);
-      if (cqHas(`cq.debris.${kind}`)) {
-        // Conquest bank: crumbling voxel chunks, budgeted so a blast that breaks
-        // dozens of blocks stacks a few takes instead of flooding the pool.
-        if (!cqBudget('debris', DEBRIS_SOUND.window, DEBRIS_SOUND.budget)) return;
-        if (cqOneShot(`cq.debris.${kind}`, { ...outputOptions(deferred), priority: 0 }, {
-          gain: CONQUEST_MIX.debris * normalized, rate: 0.92 + Math.random() * 0.16 })) return;
-      }
-      const output = pool.acquire(outputOptions(deferred), kind === 'glass' ? 0.6 : 0.5);
-      output.gain.value = 1.14;
-      if (samples.play(`impact.${kind}`, output, { gain: normalized })) return;
-      if (kind === 'glass') impactGlass(output, primitives, normalized);
-      else if (kind === 'metal') impactMetal(output, primitives, normalized);
-      else genericImpact(output, primitives, params, normalized);
+      // One prompt fracture, then a short cascade. Apply the same budget
+      // before allocating voices in every mode, even while files decode.
+      if (debris && !cqBudget('debris', DEBRIS_SOUND.window, DEBRIS_SOUND.budget)) return;
+      const index = debris ? cqBudgets.get('debris').length - 1 : 0;
+      const delay = index ? .023 * index + primitives.rnd(-.006, .006) : 0;
+      const level = Math.min(IMPACT_PARAMS[kind].cap ?? 1, volume);
+      let gain = level * (debris ? CONQUEST_MIX.debris / Math.sqrt(1 + 1.8 * index) : 1);
+      // Armour and body contacts must survive a busy debris window.
+      const slot = kind === 'flesh' ? 'impact.flesh' : armor
+        ? cqPick('pickaxe.attack.armor') : fractureSlot(kind);
+      // The second wood recording is a whole door crashing, much more
+      // sustained than the first take's dry branch snap.
+      if (slot?.endsWith('.debris.wood.2')) gain *= .59;
+      const rate = primitives.rnd(.92, 1.08);
+      const lifetime = (samples.getBuffer(slot)?.duration || .45) / rate + delay + .035;
+      const output = pool.acquire({ ...outputOptions(deferred), priority: debris ? 0 : 1, acousticKind: 'impact' }, lifetime);
+      if (slot && samples.play(slot, output, { gain, rate, delay })) return;
+      fractureFallback(output, kind, gain, delay);
     });
   },
 
-  /**
-   * A structure losing its support (`creak`): the recorded creak pitched per
-   * material and size over a procedural groan that tightens toward the fall.
-   */
-  structureCreak(pos, { n = 1, material = 'stone', seconds = 0.45 } = {}) {
-    const deferred = Array.isArray(pos) ? pos.slice(0, 3) : null;
-    if (!deferred || !deferred.every(Number.isFinite) || listenerDistance(deferred) > STRUCTURE_SOUND.creakRange) return;
+  /** A support under strain. Only metal gets the industrial creak. */
+  structureCreak(pos, { n = 1, material = 'stone', seconds = .45 } = {}) {
+    const at = positionFrom(pos);
+    if (!at || at.length !== 3 || !at.every(Number.isFinite) || listenerDistance(at) > STRUCTURE_SOUND.creakRange) return;
+    if (!Object.hasOwn(STRUCTURE_MATERIALS, material)) material = 'stone';
     run('structureCreak', () => {
       if (!cqBudget('structureCreak', STRUCTURE_SOUND.window, STRUCTURE_SOUND.creakBudget)) return;
-      const size = Math.min(1, Math.sqrt(Math.max(1, n)) / 20);
-      const voice = STRUCTURE_MATERIALS[material] || STRUCTURE_MATERIALS.stone;
-      const group = structureGroup('creak');
-      const lowpass = voice.lowpass ? voice.lowpass * (1 - 0.3 * size) : 0;
-      if (group) {
-        cqOneShot(group, { pos: deferred, priority: 1, ...(lowpass ? { lowpass } : {}) }, {
-          gain: 0.55 + 0.45 * size, rate: voice.rate * (1 - 0.18 * size) * (0.95 + Math.random() * 0.1),
-          hold: Math.max(0.8, seconds + 0.6),
-        });
+      const duration = Math.max(.15, Math.min(3, Number.isFinite(seconds) ? seconds : .45));
+      const size = Math.min(1, Math.sqrt(Math.max(1, Number(n) || 1)) / 20);
+      const shape = STRUCTURE_MATERIALS[material];
+      const output = pool.acquire({ pos: at, priority: 1, lowpass: shape.lowpass * (1 - .24 * size),
+        acousticKind: 'impact' }, duration + .5);
+      const group = material === 'metal' && structureGroup('creak');
+      const slot = cqPick(group || `pickaxe.dig.${material}`);
+      if (slot) {
+        samples.play(slot, output, { gain: (.25 + .22 * size) * (group ? .82 : 1),
+          rate: shape.rate * (1 - .14 * size) * primitives.rnd(.96, 1.04),
+          delay: group ? 0 : duration * primitives.rnd(.53, .78) });
       }
-      const output = pool.acquire({ pos: deferred, priority: 1 }, seconds + 0.5);
-      renderStructureGroan(output, primitives, { seconds, material, size, gain: group ? 0.55 : 1 });
+      // A long clank must fade into the fall even when the warning is short.
+      output.gain.setValueAtTime(1, engine.now + duration * .83);
+      output.gain.linearRampToValueAtTime(0, engine.now + duration + .23);
+      renderStructureGroan(output, primitives, addCleanup, { seconds: duration, material, size });
     });
   },
 
-  /**
-   * A falling chunk hitting the ground (`collapseLand`): debris takes of its
-   * material, slowed for big chunks, over a low procedural slam; heavy ones
-   * carry a far rumble past the near range.
-   */
   structureImpact(pos, { n = 1, speed = 8, material = 'stone' } = {}) {
-    const deferred = Array.isArray(pos) ? pos.slice(0, 3) : null;
-    if (!deferred || !deferred.every(Number.isFinite)) return;
-    const distance = listenerDistance(deferred);
-    if (distance > VEHICLE_SOUND.farRange) return;
-    const size = Math.max(0.1, Math.min(1.6, Math.sqrt(Math.max(1, n)) / 12));
-    const hard = Math.max(0.2, Math.min(1.4, speed / 10));
-    if (size > 0.6) farLayer(deferred, { gain: 0.35 * size, low: 44, lifetime: 2 });
-    run('structureImpact', () => {
-      if (!cqBudget('structureImpact', STRUCTURE_SOUND.window, STRUCTURE_SOUND.budget)) return;
-      const level = Math.min(1.5, (0.45 + 0.55 * size) * (0.55 + 0.45 * hard));
-      const group = structureGroup(`debris.${material}`) || structureGroup('debris.stone');
-      const layers = n >= 24 ? 2 : 1;
-      let sampled = false;
-      for (let i = 0; group && i < layers; i++) {
-        sampled = !!cqOneShot(group, { pos: deferred, priority: 2, range: 'far' }, {
-          gain: CONQUEST_MIX.debris * level * (i ? 0.7 : 1), rate: (1 - 0.22 * Math.min(1, size)) * (0.9 + Math.random() * 0.14),
-          delay: i * 0.05,
-        }) || sampled;
-      }
-      const output = pool.acquire({ pos: deferred, priority: 2, range: 'far' }, 1.8);
-      if (!sampled) {
-        const kind = IMPACT_PARAMS[material] ? material : 'stone';
-        if (kind === 'glass') impactGlass(output, primitives, level);
-        else if (kind === 'metal') impactMetal(output, primitives, level);
-        else genericImpact(output, primitives, IMPACT_PARAMS[kind], level);
-      }
-      renderStructureThump(output, primitives, { size, hard, gain: Math.min(1.2, 0.5 + 0.5 * size) });
-    });
+    structureLanding(pos, n, speed, material, false);
   },
 
-  /** Blocks breaking where they stand (`crumble`): debris takes and a small slam. */
   structureCrumble(pos, { n = 1, material = 'stone' } = {}) {
-    const deferred = Array.isArray(pos) ? pos.slice(0, 3) : null;
-    if (!deferred || !deferred.every(Number.isFinite) || listenerDistance(deferred) > VEHICLE_SOUND.farRange) return;
-    run('structureCrumble', () => {
-      if (!cqBudget('structureImpact', STRUCTURE_SOUND.window, STRUCTURE_SOUND.budget)) return;
-      const size = Math.max(0.1, Math.min(1.2, Math.sqrt(Math.max(1, n)) / 14));
-      const group = structureGroup(`debris.${material}`) || structureGroup('debris.stone');
-      const sampled = group && cqOneShot(group, { pos: deferred, priority: 1, range: 'far' }, {
-        gain: CONQUEST_MIX.debris * (0.5 + 0.5 * size), rate: 0.86 + Math.random() * 0.12 });
-      const output = pool.acquire({ pos: deferred, priority: 1 }, 1.2);
-      if (!sampled) genericImpact(output, primitives, IMPACT_PARAMS.stone, 0.6 + 0.4 * size);
-      renderStructureThump(output, primitives, { size: size * 0.6, hard: 0.4, gain: 0.5 });
-    });
+    structureLanding(pos, n, 0, material, true);
   },
 
   mine(type, broken, pos) {
@@ -1771,14 +1807,15 @@ export const sfx = {
     run('impact', () => {
       // The block's own dig take first; the generic contact chain stays as fallback.
       const has = (slot) => !!samples.getBuffer(slot);
-      const dig = pickaxeVariations.dig(pickaxeDigMaterial(type), !!broken, Math.random, has);
-      if (dig) {
-        const lifetime = (samples.getBuffer(dig.slot).duration || 0.5) / dig.rate + 0.02;
-        const output = pool.acquire(outputOptions(deferred), lifetime);
-        if (samples.play(dig.slot, output, { gain: dig.gain, rate: dig.rate, cleanupOwner: output })) return;
-      }
+      const surface = pickaxeDigMaterial(type);
+      const dig = pickaxeVariations.dig(surface, !!broken, Math.random, has);
+      const lifetime = dig ? (samples.getBuffer(dig.slot).duration || .5) / dig.rate + .025 : .4;
+      const voice = { ...outputOptions(deferred), priority: 1, acousticKind: 'impact' };
+      // Dull the scratch on partial contacts. Leave the bright break intact.
+      if (!broken && !voice.muffled) voice.lowpass = surface === 'cloth' ? 1400 : surface === 'glass' ? 9300 : 6500;
+      const output = pool.acquire(voice, lifetime);
+      if (dig && samples.play(dig.slot, output, dig)) return;
       const material = pickaxeMaterial(type);
-      const output = pool.acquire(outputOptions(deferred), 0.4);
       let contact = output;
       if (material === 'soft' || material === 'glass') {
         contact = primitives.biquad(material === 'soft' ? 'lowpass' : 'highpass',
@@ -1798,22 +1835,15 @@ export const sfx = {
     });
   },
 
-  reloadClick(step, rawWeapon) {
-    const weapon = SFX_ALIAS[rawWeapon] ?? rawWeapon;
+  dryFire(weapon) {
+    run('dryFire', () => {
+      dryContact(pool.acquire({ priority: 1 }, .4), primitives, samples, weapon);
+    });
+  },
+
+  reloadClick(step, weapon) {
     run('reload', () => {
-      const brightness = WEP_TONE[weapon] || 1;
-      const output = pool.acquire(null, 0.45);
-      if (samples.play(`weapons.${weapon}.reload.${step}`, output)) return;
-      const at = primitives.nowT();
-      if (weapon === 'lmg') reloadLmg(output, primitives, step, at, brightness);
-      else if (weapon === 'selvedge') reloadSelvedge(output, primitives, step, at);
-      else if (weapon === 'longarc') reloadLongarc(output, primitives, step, at, brightness);
-      else if (weapon === 'rocket') reloadRocket(output, primitives, step, at, brightness);
-      else if (weapon === 'thunderbolt') reloadThunderbolt(output, primitives, step, at, brightness);
-      else if (weapon === 'glaive') reloadGlaive(output, primitives, step, at, brightness);
-      else if (weapon === 'revolver') {
-        reloadRevolver(output, primitives, step, at, brightness);
-      } else genericReloadStep(output, primitives, step, at, brightness);
+      reloadContact(pool.acquire({ priority: 1 }, .45), primitives, samples, weapon, step);
     });
   },
 
@@ -1827,58 +1857,34 @@ export const sfx = {
     run('meleeHit', () => {
       const choice = pickaxeVariations.attack(kind, Math.random, (slot) => !!samples.getBuffer(slot));
       const lifetime = choice.slot ? (samples.getBuffer(choice.slot).duration || 0.5) / choice.rate + 0.02 : 0.3;
-      const output = pool.acquire({ pos: at, priority: 1 }, lifetime);
+      const output = pool.acquire({ pos: at, priority: local ? 2 : 1, acousticKind: 'impact' }, lifetime);
       if (choice.slot && samples.play(choice.slot, output, { ...choice, cleanupOwner: output })) return;
       renderMeleeHitFallback(output, primitives, choice.kind);
     });
   },
 
   hitmark(headshot) {
-    run('hitmark', () => {
-      const output = pool.acquire(null, headshot ? 0.14 : 0.125);
-      if (samples.play(headshot ? 'ui.hitmark.head' : 'ui.hitmark.body', output)) return;
-      const at = primitives.nowT();
-      primitives.hiss(output, {
-        t0: at, filter: 'bandpass', f: headshot ? 1600 : 1050,
-        q: 0.6, dec: headshot ? 0.032 : 0.022, g: headshot ? 0.12 : 0.10,
-      });
-      primitives.tone(output, {
-        t0: at, type: 'triangle', f0: headshot ? 580 : 390,
-        f1: headshot ? 380 : 270, att: 0.001, dec: 0.024, g: 0.09,
-      });
-    });
+    run('hitmark', () => playConfirmation(pool, samples, primitives, headshot, false));
   },
 
-  /** A weightier, slightly longer confirmation that stays soft beside the hit tick. */
   killConfirm(headshot = false) {
-    run('killConfirm', () => {
-      const output = pool.acquire(null, 0.24);
-      if (samples.play(headshot ? 'ui.kill.head' : 'ui.kill.body', output)) return;
-      const at = primitives.nowT();
-      primitives.hiss(output, {
-        t0: at, filter: 'bandpass', f: headshot ? 1300 : 850,
-        q: 0.6, dec: 0.052, g: 0.13,
-      });
-      primitives.tone(output, {
-        t0: at, type: 'triangle', f0: headshot ? 460 : 330, f1: 200,
-        att: 0.002, dec: 0.065, g: 0.11,
-      });
-    });
+    run('killConfirm', () => playConfirmation(pool, samples, primitives, headshot, true));
   },
 
   /** Deliberate breath-hold transition cues. */
   breath(event) {
-    if (!['inhale', 'exhale', 'gasp'].includes(event)) return;
-    run('breath', () => {
-      this.stopPainMoans();
-      localVocalUntil = engine.now + 0.9;
-      renderBreath(pool.acquire(null, 0.9), primitives, event);
-    });
+    if (engine.listenerUnderwater) { stopBreath(); return; }
+    if (!['inhale', 'exhale', 'gasp'].includes(event)
+      || reactions.get(localVictim)?.until > engine.now
+      || engine.ctx?.state !== 'running' || !ensureAudioModules()) return;
+    this.stopPainMoans();
+    localVocalUntil = engine.now + (event === 'gasp' ? .86 : .55);
+    startBreath(event, 1, false);
   },
 
   /** Ambient pain is local, bounded to one voice, and never queued on unlock. */
   painMoan(level, now, options = {}) {
-    const active = options.active !== false && engine.ctx?.state === 'running';
+    const active = options.active !== false && engine.ctx?.state === 'running' && !engine.listenerUnderwater;
     if (!active || options.holding || !Number.isFinite(level) || level < PAIN_MOAN_THRESHOLD) {
       this.stopPainMoans();
       return false;
@@ -1888,12 +1894,16 @@ export const sfx = {
     });
     if (!cue || !ensureAudioModules()) return false;
     if (painMoanVoice) pool.release(painMoanVoice.output);
-    const choice = painSampleChoice(cue.pain, cue.variant);
-    const duration = samples.getBuffer(choice.slot)?.duration / choice.rate || cue.duration;
+    stopBreath();
+    const choice = painSampleChoice(cue.pain, cue.variant, slot => samples.getBuffer(slot));
+    const duration = (choice && samples.getBuffer(choice.slot).duration / choice.rate) || cue.duration;
     const output = pool.acquireHuman(null, duration + 0.15);
     output.gain.value = cue.gain;
     painMoanVoice = { output, until: engine.now + duration + 0.15 };
-    if (!samples.play(choice.slot, output, choice)) renderPainMoan(output, primitives, addCleanup, cue);
+    addCleanup(output, () => {
+      if (painMoanVoice?.output === output) painMoanVoice = null;
+    });
+    if (!choice || !samples.play(choice.slot, output, choice)) renderPainMoan(output, primitives, addCleanup, cue);
     return true;
   },
 
@@ -1906,109 +1916,53 @@ export const sfx = {
   panicBreath(level, now, options = {}) {
     // Ambient cues must never queue behind the browser's audio unlock boundary.
     const active = options.active !== false && engine.ctx?.state === 'running'
+      && engine.now >= localVocalUntil && !engine.listenerUnderwater
       && !(painMoanVoice && engine.now < painMoanVoice.until);
+    if (breathVoice?.panic && (!active || options.holding || !(level >= .15))) stopBreath();
     const cue = panicBreaths.update(level, now, { ...options, active });
     if (!cue || !ensureAudioModules()) return false;
-    const output = pool.acquire(null, 0.6);
-    output.gain.value = cue.gain;
-    renderBreath(output, primitives, cue.event);
+    startBreath(cue.event, cue.gain, true);
     return true;
   },
 
   /** Frame-driven danger heartbeat; silent at zero danger. */
   dangerPulse(level01, now = Date.now()) {
     const level = Math.max(0, Math.min(1, Number(level01) || 0));
-    if (level <= 0) {
+    if (level <= 0 || !Number.isFinite(now) || engine.ctx?.state !== 'running') {
       heartbeatAt = -Infinity;
       return false;
     }
     const interval = 1150 - level * 560;
-    if (now - heartbeatAt < interval) return false;
+    if (now >= heartbeatAt && now - heartbeatAt < interval) return false;
     heartbeatAt = now;
     run('heartbeat', () => {
       const output = pool.acquire({ muffled: true }, 0.5);
       output.gain.value = 0.3 + level * 0.5;
       if (samples.play('human.heartbeat', output)) return;
-      const at = primitives.nowT();
-      primitives.tone(output, {
-        t0: at, type: 'sine', f0: 64, f1: 42, att: 0.004, dec: 0.12, g: 0.55,
-      });
-      primitives.tone(output, {
-        t0: at + 0.15, type: 'sine', f0: 58, f1: 38, att: 0.004, dec: 0.1, g: 0.4,
-      });
+      heartbeat(output, primitives, level);
     });
     return true;
   },
 
-  pain({ damage = 0, headshot = false, lethal = false, pos, local = false } = {}) {
-    const deferredPos = Array.isArray(pos) ? pos.slice(0, 3) : pos;
-    run('pain', () => {
-      const numeric = Number(damage);
-      const hitDamage = Number.isFinite(numeric) ? Math.min(100, Math.max(0, numeric)) : 0;
-      painHitVariant = painHitVariant < 0 ? Math.floor(Math.random() * 3)
-        : (painHitVariant + 1 + Math.floor(Math.random() * 2)) % 3;
-      const choice = painSampleChoice(headshot ? 1 : hitDamage / 55, painHitVariant);
-      const sampleDuration = lethal ? 0 : (samples.getBuffer(choice.slot)?.duration || 0) / choice.rate;
-      const lifetime = Math.max(lethal ? 1.45 : headshot ? 1.05 : hitDamage >= 35 ? 0.95 : 0.7,
-        sampleDuration + 0.1);
-      if (local) {
-        this.stopPainMoans();
-        localVocalUntil = engine.now + lifetime;
-      }
-      const output = pool.acquireHuman({ pos: local ? null : positionOf(deferredPos) }, lifetime);
-      output.gain.value = local ? 0.96 : 0.82;
-      const slot = lethal
-        ? 'human.death.far'
-        : headshot
-          ? 'human.pain.head'
-          : hitDamage >= 35
-            ? 'human.pain.heavy'
-            : 'human.pain.light';
-      if (!lethal && samples.play(choice.slot, output, choice)) return;
-      if (samples.play(slot, output)) return;
-      synthPainVoice(output, primitives, addCleanup, {
-        damage: hitDamage,
-        headshot: !!headshot,
-        lethal: !!lethal,
-        self: false,
-      });
-    });
+  pain({ damage = 0, headshot = false, lethal = false, pos, local = false, victim } = {}) {
+    const numeric = Number(damage);
+    if (!lethal && !(Number.isFinite(numeric) && numeric > 0)) return;
+    const at = positionFrom(pos);
+    run('pain', () => playReaction({
+      damage: lethal ? 100 : Math.min(100, numeric), headshot, lethal, pos: at, local, victim,
+    }));
   },
 
   deathSelf({ headshot = false } = {}) {
     this.stopPainMoans();
-    run('deathSelf', () => {
-      const output = pool.acquireHuman(null, 1.75);
-      output.gain.value = 0.94;
-      if (samples.play('human.death.self', output)) return;
-      const voice = synthPainVoice(output, primitives, addCleanup, {
-        damage: 100, headshot: !!headshot, lethal: true, self: true,
-      });
-      bodyImpact(output, primitives, voice.t0 + Math.min(0.82, voice.duration * 0.72), 0.95);
-      if (headshot) {
-        primitives.hiss(output, {
-          t0: voice.t0, filter: 'highpass', f: 3600, q: 0.8,
-          dec: 0.035, g: 0.28,
-        });
-      }
-    });
+    run('deathSelf', () => playReaction({ damage: 100, headshot, lethal: true, local: true }));
   },
 
   deathFar(volume = 0.4) {
-    run('deathFar', () => {
-      const output = pool.acquire({ muffled: true }, 0.9);
-      if (samples.play('human.death.far', output, { gain: volume })) return;
-      const at = primitives.nowT();
-      primitives.hiss(output, {
-        t0: at, filter: 'bandpass', f: 420, q: 0.5,
-        dec: 0.1, g: 0.5 * volume,
-      });
-      primitives.tone(output, {
-        t0: at, type: 'sine', f0: 84, f1: 38,
-        dec: 0.17, g: 0.22 * volume, att: 0.002,
-      });
-      sendEcho(output, primitives, 0.18, engine.echoIn, addCleanup);
-    });
+    if (!Number.isFinite(volume) || volume <= 0) return;
+    run('deathFar', () => playReaction({
+      damage: 100, lethal: true, distant: true, gain: Math.min(1, volume),
+    }));
   },
 
   /**
@@ -2021,12 +1975,15 @@ export const sfx = {
     volume = Math.min(1, volume);
     const deferred = copyOptions(options);
     run('footstep', () => {
-      const positional = !!positionOf(deferred);
-      const choice = footstepVariations.next(deferred?.surface, deferred?.body);
+      const pos = positionOf(deferred);
+      const positional = !!pos;
+      volume *= foleyLevel(pos);
+      if (!volume) return;
+      const choice = footstepSample(deferred);
       const side = deferred?.side;
       const bootPan = side === -1 || side === 1 ? side * 0.1 : choice.pan;
       const pan = positional ? 0 : bootPan;
-      const slot = footstepSample(choice);
+      const { slot } = choice;
       const lifetime = slot ? samples.getBuffer(slot).duration / choice.rate : 0.3;
       const output = pool.acquire(worldOutputOptions(deferred, 'footstep'), lifetime);
       if (slot) {
@@ -2040,182 +1997,172 @@ export const sfx = {
         if (samples.play(slot, target, { gain: volume * choice.gain,
           rate: choice.rate, cleanupOwner: output })) return;
       }
-      // Heel thud plus a short sole scuff.
-      primitives.tone(output, {
-        type: 'sine', f0: primitives.rnd(120, 150), f1: 58,
-        dec: 0.07, g: 0.22 * volume, att: 0.002, pan,
-      });
-      primitives.hiss(output, {
-        filter: 'lowpass', f: 420, q: 0.6,
-        rate: primitives.rnd(0.85, 1.13), dec: 0.07,
-        g: 0.2 * volume, pan,
-      });
+      soleFallback(output, choice.surface, volume * choice.gain, pan);
     });
   },
 
-  /** The surface recording provides the sole contact; a short, centered thud
-   * grows deeper as the body absorbs a faster descent. */
+  /** One short contact per entry, boot plant or moving swim stroke. */
+  waterMovement(cue, options = null) {
+    if (!cue || !['splash', 'swim', 'wade'].includes(cue.event)
+      || !Number.isFinite(cue.strength) || cue.strength <= 0
+      || engine.ctx?.state !== 'running' || !ensureAudioModules()) return false;
+    const splash = cue.event === 'splash';
+    const pos = positionOf(options);
+    const level = foleyLevel(pos, splash ? 45 : 24);
+    if (!level) return false;
+    const output = pool.acquire(worldOutputOptions(options, 'footstep'), splash ? .8 : .55);
+    output.gain.value = level * Math.min(1, cue.strength) * (splash ? .41 : .15) * (pos ? 1.45 : 1);
+    renderWaterContact(output, primitives, engine.ctx, addCleanup, cue.event);
+    return true;
+  },
+
+  /** The surface recording and a deeper thud share one output, centered on
+   * the listener for local landings or at a remote player's feet. */
   landing(intensity, options = null) {
     if (!Number.isFinite(intensity) || intensity <= 0) return;
     const weight = Math.min(1, intensity);
     const deferred = copyOptions(options);
     run('footstep', () => {
-      const choice = footstepVariations.next(deferred?.surface, deferred?.body);
-      const slot = footstepSample(choice);
-      const rate = choice.rate * (1 - 0.19 * weight);
+      const level = foleyLevel(positionOf(deferred));
+      if (!level) return;
+      const choice = footstepSample(deferred);
+      const { slot } = choice;
+      const rate = choice.rate * (1 - 0.13 * weight);
       const gain = choice.gain * (0.22 + 0.48 * weight);
       const lifetime = slot ? samples.getBuffer(slot).duration / rate : 0.3;
       const output = pool.acquire(worldOutputOptions(deferred, 'footstep'), lifetime);
+      output.gain.value = level;
       if (!slot || !samples.play(slot, output, { gain, rate })) {
-        // Keep harder soles bright and loose grit audible while samples load.
-        primitives.hiss(output, {
-          filter: 'bandpass', f: LANDING_SCUFF_HZ[choice.surface], q: 0.7,
-          dec: 0.07 + 0.06 * weight, g: 0.38 * gain,
-        });
+        soleFallback(output, choice.surface, gain);
       }
+      // Weight settles into the knees just after the sole hits. Leave the
+      // transient to the recording rather than putting a kick drum over it.
+      const at = primitives.nowT(.019);
       primitives.tone(output, {
-        type: 'sine', f0: 130 - 30 * weight, f1: 65 - 20 * weight,
-        att: 0.004, dec: 0.055 + 0.07 * weight, g: 0.025 + 0.085 * weight * weight,
+        t0: at, type: 'sine', f0: 96 - 22 * weight, f1: 61 - 16 * weight,
+        att: .012, dec: .08 + .08 * weight, g: .009 + .052 * weight * weight,
+      });
+      primitives.hiss(output, {
+        t0: at + .01, filter: 'lowpass', f: 330, q: .7, sweepTo: 130, sweepMs: .13,
+        att: .02, dec: .16 + .11 * weight, g: .39 * weight,
       });
     });
   },
 
-  draw(rawWeapon) {
-    const weapon = SFX_ALIAS[rawWeapon] ?? rawWeapon;
+  draw(weapon) {
     run('draw', () => {
-      const output = pool.acquire(null, (DRAW_LEN[weapon] || 0.11) + 0.3);
+      const output = pool.acquire({ priority: 1 }, (DRAW_LEN[weapon] || .26) + .42);
       if (samples.play(`weapons.${weapon}.draw`, output)) return;
-      drawCloth(output, primitives, weapon);
+      drawCloth(output, primitives, samples, weapon);
     });
   },
 
   bulletWhiz(volume = 0.5, options = null) {
+    if (!Number.isFinite(volume) || volume <= 0) return;
+    const deferred = copyOptions(options);
     run('bulletWhiz', () => {
-      const output = pool.acquire(outputOptions(options), 1.15);
-      const variant = bulletWhizIndex++ % 3;
-      const slot = variant ? `combat.bulletWhiz.${variant + 1}` : 'combat.bulletWhiz';
-      if (samples.play(slot, output, { gain: volume })
-        || (variant && samples.play('combat.bulletWhiz', output, { gain: volume }))) return;
-      primitives.hiss(output, {
-        filter: 'bandpass', f: 3000, sweepTo: 1400,
-        sweepMs: 0.16, q: 5, dec: 0.16, g: 0.32 * volume,
-        pan: positionOf(options) ? 0 : (Math.random() < 0.5 ? -1 : 1) * primitives.rnd(0.6, 0.95),
-      });
+      // The three takes last 250 to 270 ms. A partial bank still rotates
+      // between every available recording, at the authored playback rate.
+      const slots = ['combat.bulletWhiz', 'combat.bulletWhiz.2', 'combat.bulletWhiz.3']
+        .filter(slot => samples.getBuffer(slot));
+      const slot = slots.length ? slots[bulletWhizIndex++ % slots.length] : null;
+      const lifetime = (samples.getBuffer(slot)?.duration || .27) + .04;
+      const output = pool.acquire({ ...outputOptions(deferred), priority: 1, acousticKind: 'impact' }, lifetime);
+      if (slot && samples.play(slot, output, { gain: volume })) return;
+      const at = primitives.nowT();
+      const pan = positionOf(deferred) ? 0 : (Math.random() < .5 ? -1 : 1) * primitives.rnd(.6, .95);
+      primitives.hiss(output, { t0: at, f: 1870, sweepTo: 4370, sweepMs: .045, q: .9,
+        att: .039, dec: .076, g: .46 * volume, pan });
+      primitives.hiss(output, { t0: at + .038, f: 3300, sweepTo: 980, sweepMs: .081, q: 1.3,
+        att: .002, dec: .178, g: .56 * volume, pan });
     });
   },
 
   /** Cloth movement as the throwable is raised into view. */
   grenadeDraw() {
     run('grenadeDraw', () => {
-      const output = pool.acquire(null, 0.22);
-      primitives.hiss(output, {
-        t0: primitives.nowT(), filter: 'bandpass', f: 850, q: 0.8, att: 0.015, dec: 0.16, g: 0.09,
-      });
+      const output = pool.acquire(null, .46);
+      handlingRustle(output, primitives, primitives.nowT(), .41, .18);
     });
   },
 
-  /** A lighter strike followed by the soft ignition of the visible cloth. */
   molotovIgnite() {
     run('molotovIgnite', () => {
-      const output = pool.acquire(null, 0.65);
+      const output = pool.acquire(null, .74);
       const at = primitives.nowT();
-      primitives.hiss(output, { t0: at, filter: 'highpass', f: 4200, dec: 0.025, g: 0.2 });
-      primitives.tone(output, { t0: at, type: 'square', f0: 1600, f1: 900, dec: 0.035, g: 0.035 });
-      primitives.hiss(output, {
-        t0: at + 0.04, filter: 'bandpass', f: 620, sweepTo: 1300, sweepMs: 0.18,
-        q: 0.7, att: 0.025, dec: 0.48, g: 0.19,
-      });
+      handlingClick(output, primitives, at, 970, .54);
+      primitives.hiss(output, { t0: at + .012, filter: 'highpass', f: 3900, att: .007, dec: .08, g: .21 });
+      primitives.hiss(output, { t0: at + .049, f: 540, sweepTo: 1490, sweepMs: .14,
+        q: .7, att: .029, dec: .52, g: .4 });
+      primitives.hiss(output, { t0: at + .14, f: 2800, q: .62, att: .023, dec: .46, g: .09 });
     });
   },
 
-  /** Pin extraction cue, triggered by the hand animation. */
   grenadePin() {
     run('grenadePin', () => {
-      const output = pool.acquire(null, 0.25);
-      if (samples.play('combat.grenadePin', output)) return;
+      const output = pool.acquire({ lowpass: 8800 }, .34);
       const at = primitives.nowT();
-      primitives.hiss(output, {
-        t0: at, filter: 'bandpass', f: 3600, q: 6, dec: 0.035, g: 0.22, pan: 0.25,
-      });
-      primitives.tone(output, {
-        t0: at + 0.004, type: 'square', f0: 2400, f1: 1700, att: 0.001, dec: 0.045, g: 0.08,
-      });
+      primitives.hiss(output, { t0: at, f: 1700, sweepTo: 3300, sweepMs: .048, q: 1.2,
+        att: .012, dec: .102, g: .19, pan: -.14 });
+      if (!samples.play('combat.grenadePin', output, { rate: primitives.rnd(.88, .96), gain: .74, delay: .022 })) {
+        handlingClick(output, primitives, at + .024, 1770, .74);
+      }
+      handlingClick(output, primitives, at + .085, 815, .35);
     });
   },
 
-  /** Denied grenade press (empty pouch or throw cooldown): a dry, dead trigger click. */
+  /** A closed, dull pouch tap when a throw is unavailable. */
   grenadeEmpty() {
     run('grenadeEmpty', () => {
-      const output = pool.acquire(null, 0.12);
+      const output = pool.acquire(null, .19);
       const at = primitives.nowT();
-      primitives.hiss(output, { t0: at, filter: 'highpass', f: 5200, dec: 0.012, g: 0.16 });
-      primitives.tone(output, { t0: at, type: 'square', f0: 820, f1: 540, att: 0.001, dec: 0.018, g: 0.05 });
+      primitives.hiss(output, { t0: at, f: 490, q: .75, dec: .11, g: .32 });
+      handlingClick(output, primitives, at + .009, 490, .55);
     });
   },
 
-  /** The throwable settles in the fingers (the hands' 'ready' cue): a soft spoon click. */
   grenadeReady() {
     run('grenadeReady', () => {
-      const output = pool.acquire(null, 0.12);
-      const at = primitives.nowT();
-      primitives.hiss(output, { t0: at, filter: 'bandpass', f: 2300, q: 3, dec: 0.028, g: 0.09, pan: 0.2 });
-      primitives.tone(output, { t0: at + 0.002, type: 'sine', f0: 1350, f1: 1080, dec: 0.04, g: 0.035 });
+      const output = pool.acquire(null, .16);
+      handlingClick(output, primitives, primitives.nowT(), 980, .42);
     });
   },
 
-  /** Pin back ('cancel' cue): the ring scrapes into its socket and the spoon seats. */
   grenadePinBack() {
     run('grenadePinBack', () => {
-      const output = pool.acquire(null, 0.3);
+      const output = pool.acquire(null, .3);
       const at = primitives.nowT();
-      primitives.hiss(output, {
-        t0: at, filter: 'bandpass', f: 2600, sweepTo: 4300, sweepMs: 0.08, q: 5, att: 0.01, dec: 0.08, g: 0.1, pan: -0.15,
-      });
-      primitives.tone(output, {
-        t0: at + 0.1, type: 'square', f0: 1900, f1: 2500, att: 0.001, dec: 0.03, g: 0.06,
-      });
-      primitives.hiss(output, { t0: at + 0.1, filter: 'bandpass', f: 3400, q: 6, dec: 0.03, g: 0.14 });
+      primitives.hiss(output, { t0: at, f: 2470, sweepTo: 1210, sweepMs: .1, q: 1.2,
+        att: .025, dec: .12, g: .21, pan: -.15 });
+      handlingClick(output, primitives, at + .093, 750, .72);
     });
   },
 
-  /**
-   * One cook tick while a timed fuse burns in the hand. `rate` > 1 is the
-   * urgent tick near the end of the fuse: higher and a little louder.
-   */
+  /** Keep the urgent tick higher and louder, without a pitched beep. */
   grenadeFuseTick(rate = 1) {
-    const urgency = Math.max(0.5, Math.min(2, Number(rate) || 1));
+    const urgency = Math.max(.5, Math.min(2, Number(rate) || 1));
     run('grenadeFuseTick', () => {
-      const output = pool.acquire(null, 0.08);
-      const at = primitives.nowT();
-      primitives.tone(output, {
-        t0: at, type: 'square', f0: 1500 * urgency, f1: 1200 * urgency, att: 0.001, dec: 0.018,
-        g: 0.03 + 0.015 * (urgency - 1),
-      });
-      primitives.hiss(output, { t0: at, filter: 'highpass', f: 6000, dec: 0.01, g: 0.06 });
+      const output = pool.acquire(null, .09);
+      handlingClick(output, primitives, primitives.nowT(), 620 + 510 * urgency, .27 + .095 * urgency);
     });
   },
 
-  /** Claymore placement: the mount bites into the wall and the latch snaps shut. */
   claymoreClamp() {
     run('claymoreClamp', () => {
-      const output = pool.acquire(null, 0.3);
+      const output = pool.acquire(null, .3);
       const at = primitives.nowT();
-      primitives.tone(output, { t0: at, type: 'sine', f0: 190, f1: 85, att: 0.002, dec: 0.09, g: 0.22 });
-      primitives.hiss(output, { t0: at, filter: 'lowpass', f: 900, dec: 0.05, g: 0.14 });
-      primitives.hiss(output, { t0: at + 0.06, filter: 'bandpass', f: 2800, q: 4, dec: 0.035, g: 0.16 });
-      primitives.tone(output, { t0: at + 0.062, type: 'square', f0: 1400, f1: 900, att: 0.001, dec: 0.025, g: 0.045 });
+      genericImpact(output, primitives, IMPACT_PARAMS.wood, .75);
+      handlingClick(output, primitives, at + .067, 1050, .95);
     });
   },
 
-  /** AT MINE goes live: a dry fuze click and a short detent tick at the mine. */
   atMineArm(pos) {
-    const deferredPos = Array.isArray(pos) ? pos.slice(0, 3) : null;
+    const deferredPos = positionFrom(pos);
     run('atMineArm', () => {
-      const output = pool.acquire(deferredPos ? { pos: deferredPos, priority: 2 } : null, 0.25);
+      const output = pool.acquire({ pos: deferredPos, priority: 2 }, .25);
       const at = primitives.nowT();
-      primitives.hiss(output, { t0: at, filter: 'bandpass', f: 3200, q: 5, dec: 0.02, g: 0.2 });
-      primitives.tone(output, { t0: at, type: 'square', f0: 1700, f1: 1100, att: 0.001, dec: 0.02, g: 0.05 });
-      primitives.tone(output, { t0: at + 0.07, type: 'square', f0: 2300, f1: 1900, att: 0.001, dec: 0.015, g: 0.035 });
+      handlingClick(output, primitives, at, 725, .96);
+      handlingClick(output, primitives, at + .074, 1490, .64);
     });
   },
 
@@ -2243,14 +2190,13 @@ export const sfx = {
     const strength = Math.max(0, Math.min(1, Number(charge) || 0));
     const deferred = copyOptions(options);
     run('grenadeThrow', () => {
-      const output = pool.acquire(outputOptions(deferred), 0.5);
-      if (samples.play('combat.grenadeThrow', output, { gain: 0.6 + strength * 0.4 })) return;
+      const output = pool.acquire({ ...outputOptions(deferred), priority: 1 }, .5);
       const at = primitives.nowT();
-      primitives.hiss(output, {
-        t0: at, filter: 'bandpass', f: 700 + strength * 500, sweepTo: 260,
-        sweepMs: 0.2 + strength * 0.08, q: 1.4, dec: 0.24 + strength * 0.1,
-        g: 0.24 + strength * 0.16, pan: 0.3,
-      });
+      // The short recorded puff carries only the release. The sleeve travels
+      // before and past it, even when the recording is unavailable.
+      handlingRustle(output, primitives, at, .47 + strength * .48, positionOf(deferred) ? 0 : .18);
+      samples.play('combat.grenadeThrow', output, { gain: .21 + strength * .17,
+        rate: .83 + .19 * strength, delay: .044 - .015 * strength });
     });
   },
 
@@ -2260,14 +2206,16 @@ export const sfx = {
    * catch clack, `detail.embedded` the wall thunk, and anything else a lifetime fizzle.
    */
   explosion(pos, type = 'frag', detail = null) {
-    const deferredPos = Array.isArray(pos) ? pos.slice(0, 3) : pos;
-    // Titan primaries play their own impacts (VehicleAudio.titanImpact via titan-projectile-views.js):
-    // a Leadwall shot ends in ten pellet events, which must never be ten frag blasts.
-    if (type === 't203' || type === 'leadwall') return;
+    const deferredPos = positionFrom(pos);
+    // Titan projectile views own both primary impacts and airborne sub-bursts.
+    if (type === 't203' || type === 'leadwall' || type === 'cluster' || type === 'flightRocket') return;
+    if (type === 'quarry') {
+      if (!detail?.expired) this.quarryImpact(detail?.block ?? 0, deferredPos);
+      return;
+    }
     // The mobile AA's 35 mm: a dry airburst of its own (a shell into water keeps the geyser blast).
     if (detail?.vehicleWeapon === 'flak35' && !detail.fluid) {
       this.fieldCue('flak_burst', deferredPos);
-      flashbangRing(deferredPos);
       return;
     }
     if (type === 'arcball') this.arcZap(deferredPos);
@@ -2275,7 +2223,7 @@ export const sfx = {
     // Conquest bank (when decoded): per-weapon blast takes, near/distant by range.
     const conquestGroup = conquestBlastGroup(type, detail);
     // A Conquest tank shell (and a jet bomb) bursts with the rocket's heavy blast bank.
-    if (type === 'shell' || type === 'bomb') type = 'rocket';
+    if (type === 'shell' || type === 'bomb' || type === 'stinger') type = 'rocket';
     // Bolt expiry shares the projectile event channel, but has no blast radius.
     if (type === 'bolt') return this.arcZap(deferredPos);
     if (type === 'glaive') {
@@ -2293,106 +2241,72 @@ export const sfx = {
       });
       return;
     }
-    // A MOTION SENSOR settling is no blast: its live ping.
-    if (type === 'sensor') return this.reconGadget(deferredPos, 'sensor');
-    if (type === 'smoke') {
-      run('smokeRelease', () => {
-        const output = pool.acquire({ pos: deferredPos, priority: 2 }, 2.2);
-        primitives.hiss(output, { t0: primitives.nowT(), filter: 'lowpass', f: 2200,
-          sweepTo: 600, sweepMs: 1.5, q: 0.6, att: 0.04, dec: 2, g: 0.35 });
+    if (type === 'sensor' || type === 'beacon') return this.reconGadget(deferredPos, type);
+    if (type === 'smoke' || type === 'molotov') {
+      const fire = type === 'molotov';
+      run(fire ? 'molotovBreak' : 'smokeRelease', () => {
+        const output = pool.acquire({ pos: deferredPos, priority: 2, acousticKind: 'impact' }, fire ? 1.5 : 2.2);
+        const at = primitives.nowT();
+        if (fire) {
+          const slot = cqPick('pickaxe.break.glass') || fractureSlot('glass');
+          if (!slot || !samples.play(slot, output, { rate: primitives.rnd(.79, .92), gain: .93 })) {
+            impactGlass(output, primitives, 1);
+          }
+        } else handlingClick(output, primitives, at, 620, .78);
+        ventNoise(output, primitives, at + .028, fire);
       });
       return;
     }
-    if (type === 'molotov') {
-      run('molotovBreak', () => {
-        const output = pool.acquire({ pos: deferredPos, priority: 2 }, 1.5);
-        impactGlass(output, primitives, 1.5);
-        primitives.hiss(output, {
-          t0: primitives.nowT() + 0.035, filter: 'lowpass', f: 1600, sweepTo: 500,
-          sweepMs: 0.8, q: 0.65, att: 0.025, dec: 1.25, g: 0.45,
-        });
-      });
-      return;
-    }
-    const profile = detail?.vehicleWeapon === 'chinCannon' || detail?.vehicleWeapon === 'flak35'
-      ? EXPLOSION_PROFILES.autocannon : (EXPLOSION_PROFILES[type] || EXPLOSION_PROFILES.frag);
-    if (conquestGroup && cqHas(conquestGroup) && Array.isArray(deferredPos) && deferredPos.every(Number.isFinite)) {
-      const distance = listenerDistance(deferredPos);
-      if (distance > VEHICLE_SOUND.farRange) return;
-      // The near take carries the crack and debris; past 150 m the sampled
-      // distant boom (delayed by the speed of sound) takes over, and beyond
-      // 260 m only that boom is left.
-      // Where both play (150-260 m) the near take arrives with the boom (distance /
-      // 343 m/s) and fades out across the band, so one blast never sounds twice.
-      if (distance <= VEHICLE_SOUND.crackTo) {
-        const handover = nearHandover(distance);
-        run('explosion', () => {
-          cqOneShot(conquestGroup, { pos: deferredPos, priority: 2, range: 'far' }, {
-            gain: CONQUEST_MIX.blast * profile.gain * 0.85 * handover.gain, rate: 0.95 + Math.random() * 0.1, echo: profile.echo * 0.4,
-            delay: handover.delay,
-          });
-        });
-      }
-      farLayer(deferredPos, { gain: profile.gain * 0.75, low: profile.lowHz, lifetime: profile.lifetime + 0.4 });
-      flashbangRing(deferredPos);
-      return;
-    }
-    // Blasts carry to 400 m; past 150 m a low-passed rumble takes over.
-    if (Array.isArray(deferredPos)) {
-      if (listenerDistance(deferredPos) > VEHICLE_SOUND.farRange) return;
-      farLayer(deferredPos, { gain: profile.gain * 0.75, low: profile.lowHz, lifetime: profile.lifetime + 0.4 });
-    }
+    const automatic = detail?.vehicleWeapon === 'chinCannon' || detail?.vehicleWeapon === 'flak35';
+    const profile = automatic ? EXPLOSION_PROFILES.autocannon : (EXPLOSION_PROFILES[type] || EXPLOSION_PROFILES.frag);
+    const distance = listenerDistance(deferredPos);
+    if (distance > VEHICLE_SOUND.farRange) return;
+    // The dry report and distant roll travel together. The same handover
+    // applies before decoding, in a small-bank match and in Conquest.
+    const handover = nearHandover(distance);
+    const wet = !!detail?.fluid && !profile.electric;
     run('explosion', () => {
-      const output = pool.acquire({ pos: deferredPos, priority: 2, range: 'far' }, profile.lifetime);
-      output.gain.value = profile.gain;
-      const at = primitives.nowT();
-      const sampleType = EXPLOSION_PROFILES[type] ? type : 'frag';
-      if (samples.play(`grenades.${sampleType}.explosion`, output, {
-        gain: type === 'pulse' ? 0.75 : 0.95,
-        rate: 1,
-      })) {
-        sendEcho(output, primitives, profile.echo * 0.45, engine.echoIn, addCleanup);
-        return;
+      // Keep the first pressure front intact. Fragments landing within a
+      // fraction of a second each add less sustained low end.
+      const level = profile.gain * (cqBudget('blastLead', .18, 1) ? 1 : .63);
+      if (distance > VEHICLE_SOUND.thumpFrom && cqBudget('farBlast', .19, 4)) {
+        farLayer(deferredPos, { gain: level * .75, low: profile.lowHz, lifetime: profile.lifetime + .4 });
       }
-      if (profile.electric) {
-        // Pulse: an electric snap, a rising shockwave sweep, and a thin low thud.
-        primitives.hiss(output, {
-          t0: at, filter: 'bandpass', f: profile.crackHz, sweepTo: 900, sweepMs: 0.18, q: 1.6, dec: 0.2, g: profile.crack,
-        });
-        primitives.tone(output, {
-          t0: at, type: 'square', f0: 1800, f1: 240, att: 0.001, dec: 0.14, g: 0.18,
-        });
-        primitives.hiss(output, {
-          t0: at + 0.02, filter: 'highpass', f: 2400, q: 0.7, dec: 0.3, g: 0.26,
-        });
-        primitives.tone(output, {
-          t0: at, type: 'sine', f0: profile.lowHz, f1: 40, att: 0.001, dec: 0.28, g: profile.low,
-        });
-        sendEcho(output, primitives, profile.echo, engine.echoIn, addCleanup);
-        return;
-      }
-      if (samples.play('combat.grenadeExplosion', output, { gain: 0.8 + profile.low * 0.3 })) {
-        if (type !== 'frag') {
-          primitives.tone(output, {
-            t0: at, type: 'sine', f0: profile.lowHz, f1: 28, att: 0.001, dec: 0.5, g: profile.low * 0.5,
-          });
+      if (distance >= VEHICLE_SOUND.crackTo) return;
+      const voice = { pos: deferredPos, priority: 2, range: 'far', acousticKind: 'explosion' };
+      if (conquestGroup && deferredPos && cqOneShot(conquestGroup, voice, {
+        gain: CONQUEST_MIX.blast * level * .85 * handover.gain, rate: primitives.rnd(.95, 1.05),
+        echo: profile.echo * .4, delay: handover.delay,
+      })) return;
+
+      const output = pool.acquire(voice, profile.lifetime + handover.delay);
+      output.gain.value = level * handover.gain;
+      const at = primitives.nowT(handover.delay);
+      let body = output;
+      if (profile.electric || wet) {
+        // Keep the resonant body of the pulse recording under its short
+        // electrical crack. A submerged blast loses the dry high edge.
+        body = primitives.biquad('lowpass', wet ? 720 : 1450, .62);
+        if (profile.electric) {
+          body.frequency.setValueAtTime(1450, at);
+          body.frequency.exponentialRampToValueAtTime(118, at + .095);
         }
-        return;
+        body.connect(output);
+        addCleanup(output, () => body.disconnect());
       }
-      primitives.hiss(output, {
-        t0: at, filter: 'lowpass', f: 680, q: 0.55, dec: 0.3 + profile.low * 0.1, g: 0.82,
-      });
-      primitives.hiss(output, {
-        t0: at + 0.012, filter: 'bandpass', f: profile.crackHz, q: 0.8, dec: 0.16, g: profile.crack,
-      });
-      primitives.tone(output, {
-        t0: at, type: 'sine', f0: profile.lowHz, f1: 31, att: 0.001, dec: 0.3 + profile.low * 0.2, g: profile.low,
-      });
-      sendEcho(output, primitives, profile.echo, engine.echoIn, addCleanup);
+      const sampleType = Object.hasOwn(EXPLOSION_PROFILES, type) ? type : 'frag';
+      const opts = { gain: profile.electric ? .58 : .95, delay: handover.delay, cleanupOwner: output };
+      const sampled = !automatic && (samples.play(`grenades.${sampleType}.explosion`, body, opts)
+        || (!profile.electric && samples.play('combat.grenadeExplosion', body, opts)));
+      renderBlast(wet ? body : output, primitives, at, profile, sampled, handover.delay > 0);
+      if (wet) {
+        const group = structureGroup('bullet.water');
+        if (group) samples.play(cqPick(group), output, { gain: .84, rate: .72, delay: handover.delay + .052 });
+        else genericImpact(output, primitives, IMPACT_PARAMS.water, .86, at + .052);
+      }
+      sendEcho(output, primitives, profile.echo * (sampled ? .45 : .8), engine.echoIn, addCleanup);
     });
-    // Flashbang ring: a close blast leaves a high ringing that fades with
-    // distance. In-head and non-positional, like a stunned ear.
-    flashbangRing(deferredPos);
+    if (!automatic && !wet) flashbangRing(deferredPos);
   },
 
   /**
@@ -2422,9 +2336,10 @@ export const sfx = {
       return { near, far };
     }
     if (near) run('vehicleCannon', () => {
-      const output = pool.acquire({ pos: self ? null : at, priority: 3, range: 'far' }, 2.6);
-      output.gain.value = 1.2;
-      const t = primitives.nowT();
+      const handover = nearHandover(distance);
+      const output = pool.acquire({ pos: self ? null : at, priority: 3, range: 'far' }, 2.6 + handover.delay);
+      output.gain.value = 1.2 * handover.gain;
+      const t = primitives.nowT(handover.delay);
       const crack = Math.max(0, 1 - distance / VEHICLE_SOUND.crackTo);
       primitives.hiss(output, { t0: t, filter: 'highpass', f: 2600, q: 0.7, dec: 0.08, g: 0.75 * (0.35 + 0.65 * crack) });
       primitives.hiss(output, { t0: t, filter: 'bandpass', f: he ? 900 : 1300, q: 0.7, dec: 0.22, g: 0.62 });
@@ -2441,22 +2356,20 @@ export const sfx = {
     return { near, far };
   },
 
-  /**
-   * Support mortar round leaving the tube: a deep hollow thump, no crack.
-   * Reuses the tank cannon take pitched far down and quiet (no mortar bank
-   * yet), else a synthesized thump.
-   */
+  /** A hollow pressure pulse with a short resonant mouth and a soft air tail. */
   vehicleMortar(pos, { self = false } = {}) {
     const at = positionFrom(pos);
     if (!self && listenerDistance(at) > VEHICLE_SOUND.farRange) return false;
     run('vehicleMortar', () => {
-      if (cqOneShot('cq.cannon.near', { pos: self ? null : at, priority: 2, range: 'far' }, {
-        gain: CONQUEST_MIX.cannon * (self ? 0.5 : 0.4), rate: 0.62 + Math.random() * 0.05, echo: 0.18 })) return;
-      const output = pool.acquire({ pos: self ? null : at, priority: 2, range: 'far' }, 1.2);
-      const t = primitives.nowT();
-      primitives.tone(output, { t0: t, type: 'sine', f0: 92, f1: 34, att: 0.002, dec: 0.38, g: 0.8 });
-      primitives.hiss(output, { t0: t, filter: 'lowpass', f: 520, q: 0.6, dec: 0.3, g: 0.5 });
-      primitives.hiss(output, { t0: t, filter: 'bandpass', f: 1400, q: 1.2, dec: 0.05, g: 0.18 });
+      const delay = self ? 0 : listenerDistance(at) / SOUND_SPEED;
+      const output = pool.acquire({ pos: self ? null : at, priority: 2, range: 'far' }, 1.2 + delay);
+      const t = primitives.nowT(delay), pitch = 0.95 + Math.random() * 0.1;
+      primitives.hiss(output, { t0: t, filter: 'bandpass', f: 1170 * pitch, q: 0.6, dec: 0.084, g: 0.57 });
+      primitives.hiss(output, { t0: t + 0.003, filter: 'lowpass', f: 680, sweepTo: 180, q: 1.4, dec: 0.43, g: 1.1 });
+      primitives.tone(output, { t0: t + 0.002, type: 'sine', f0: 111 * pitch, f1: 39, att: 0.004, dec: 0.39, g: 0.56 });
+      primitives.hiss(output, { t0: t + 0.014, filter: 'bandpass', f: 270 * pitch, sweepTo: 175, q: 4.8, dec: 0.38, g: 2.1 });
+      primitives.hiss(output, { t0: t + 0.045, filter: 'bandpass', f: 950, sweepTo: 320, q: 0.65, att: 0.04, dec: 0.72, g: 0.25 });
+      sendEcho(output, primitives, 0.19, engine.echoIn, addCleanup);
     });
     return true;
   },
@@ -2570,9 +2483,11 @@ export const sfx = {
     if (!at || !engine.ensure() || engine.ctx.state !== 'running') return false;
     const key = String(id);
     run('missileFlight', () => {
+      const sampled = cqHas('cq.aa.flight');
       refreshLoop(missileLoops, key, {
         pos: at, priority: 1, range: 'far', hold: VEHICLE_SOUND.missileHold, fade: VEHICLE_SOUND.missileFade,
-        max: VEHICLE_SOUND.maxMissileLoops, level: cqHas('cq.aa.flight') ? CONQUEST_MIX.missile : 0.2,
+        take: sampled ? 'cq.aa.flight' : null,
+        max: VEHICLE_SOUND.maxMissileLoops, level: sampled ? CONQUEST_MIX.missile : 0.2,
         create: (voice) => {
           if (cqLoopSource(voice, 'cq.aa.flight', { offset: Math.random() })) return;
           loopNoise(voice, 'bandpass', 1400, 0.6, 1); loopNoise(voice, 'lowpass', 300, 0.5, 0.6);
@@ -2662,10 +2577,11 @@ export const sfx = {
     if (!at || !engine.ensure() || engine.ctx.state !== 'running') return false;
     const key = String(id);
     run('vehicleBurning', () => {
+      const sampled = cqHas('cq.burning');
       refreshLoop(burnLoops, key, {
         pos: at, priority: 1, hold: VEHICLE_SOUND.burnHold, fade: VEHICLE_SOUND.burnFade,
-        max: VEHICLE_SOUND.maxBurnLoops,
-        level: (cqHas('cq.burning') ? CONQUEST_MIX.burning : VEHICLE_SOUND.burnLevel) * vehicleUnit(intensity),
+        max: VEHICLE_SOUND.maxBurnLoops, take: sampled ? 'cq.burning' : null,
+        level: (sampled ? CONQUEST_MIX.burning : VEHICLE_SOUND.burnLevel) * vehicleUnit(intensity),
         create: (voice) => {
           // Conquest bank: one of the fire roar loops, picked per key so a wreck keeps its voice.
           const variant = 1 + ([...key].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 2);
@@ -2700,8 +2616,16 @@ export const sfx = {
     // An open patrol boat has no door: a deck knock and slosh.
     if (type === 'boat') return this.fieldCue('boat_board', at, { self });
     run('vehicleHatch', () => {
-      const groups = HATCH_GROUPS[type];
-      if (groups && cqOneShot(groups[enter ? 0 : 1], { pos: self ? null : at, priority: 0 }, { gain: self ? 0.7 : 0.9 })) return;
+      const group = HATCH_GROUPS[type]?.[enter ? 0 : 1];
+      // The sliding door's latch is 2.47 s into the take. Keep the final
+      // slide on boarding and just the opening movement on disembarking.
+      const offset = group === 'cq.hatch.cabin' ? (enter ? 2.08 : 0)
+        : group === 'cq.hatch.canopy' ? (enter ? 0.79 : 0.03) : 0;
+      if (group && cqOneShot(group, { pos: self ? null : at, priority: 0 }, {
+        gain: (self ? 0.56 : 0.72) * (group === 'cq.hatch.canopy' ? 0.63 : 1),
+        rate: (enter ? 0.97 : 1.04) + Math.random() * 0.06, offset,
+        hold: !enter && AIRCRAFT_KINDS.has(type) ? 0.84 : Infinity,
+      })) return;
       const output = pool.acquire({ pos: self ? null : at, priority: 0 }, 0.8);
       const t = primitives.nowT();
       if (enter) {
@@ -2720,8 +2644,12 @@ export const sfx = {
     const at = positionFrom(pos);
     if (!self && listenerDistance(at) > 50) return false;
     run('vehicleReload', () => {
-      if (cqOneShot(heavy ? 'cq.reload.heavy' : 'cq.reload.light', { pos: self ? null : at, priority: 0 }, {
-        gain: self ? 0.75 : 0.9 })) return;
+      const group = heavy ? 'cq.reload.heavy' : 'cq.reload.light';
+      const slot = cqPick(group);
+      if (slot && cqOneShot(group, { pos: self ? null : at, priority: 0 }, {
+        slot, gain: self ? 0.62 : 0.8, rate: 0.96 + Math.random() * 0.08,
+        offset: slot === 'cq.reload.heavy.1' ? 0.335 : 0,
+      })) return;
       const output = pool.acquire({ pos: self ? null : at, priority: 0 }, 0.6);
       const t = primitives.nowT();
       primitives.tone(output, { t0: t, type: 'square', f0: heavy ? 150 : 260, f1: heavy ? 80 : 160, att: 0.001, dec: 0.06, g: 0.14 });
@@ -2755,6 +2683,7 @@ export const sfx = {
     const sampled = cqHas(`cq.cue.${mode}`);
     run('vehicleCue', () => {
       refreshLoop(cueLoops, slot, {
+        take: sampled ? mode : null,
         priority: 2, hold: VEHICLE_SOUND.cueHold, fade: VEHICLE_SOUND.cueFade, max: 2, level: sampled ? CONQUEST_MIX.cue : cue.level,
         create: (next) => {
           const ctx = next.ctx;
@@ -2794,28 +2723,31 @@ export const sfx = {
   vehicleDestruction(pos, type = 'jeep', { secondary = false } = {}) {
     type = vehicleHullType(type);
     const at = positionFrom(pos);
-    if (listenerDistance(at) > VEHICLE_SOUND.farRange) return { near: false, far: false };
+    const distance = listenerDistance(at);
+    if (distance > VEHICLE_SOUND.farRange) return { near: false, far: false };
     // A boat goes up on the water: its spray over the blast.
     if (type === 'boat' && !secondary) this.fieldCue('water_burst', at, { size: 0.8 });
     const heavy = type === 'tank' ? 1 : type === 'jeep' || type === 'boat' ? 0.7 : 0.85;
-    const near = listenerDistance(at) <= VEHICLE_SOUND.crackTo;
+    const near = distance <= VEHICLE_SOUND.crackTo;
+    const handover = nearHandover(distance);
     const group = secondary ? 'cq.cookoff' : DESTRUCTION_GROUPS[type];
     if (group && cqHas(group)) {
       // Conquest bank: per-class fuel and ammo blast (airborne breakup and crash
       // for aircraft) or a cook-off crackle, plus the recorded distant boom.
       if (near) run('vehicleDestruction', () => {
         cqOneShot(group, { pos: at, priority: 3, range: 'far' }, {
-          gain: secondary ? 0.85 : CONQUEST_MIX.blast * 1.1, rate: 0.96 + Math.random() * 0.08, echo: secondary ? 0.1 : 0.25,
+          gain: (secondary ? 0.85 : CONQUEST_MIX.blast * 1.1) * handover.gain, delay: handover.delay,
+          rate: 0.96 + Math.random() * 0.08, echo: secondary ? 0.1 : 0.25,
         });
       });
       const far = farLayer(at, { gain: secondary ? 0.6 : 1.1, low: 44, lifetime: secondary ? 1.6 : 3 });
       return { near, far };
     }
     if (near) run('vehicleDestruction', () => {
-      const output = pool.acquire({ pos: at, priority: 3, range: 'far' }, secondary ? 1.4 : 3.2);
-      output.gain.value = secondary ? 0.9 : 1.25;
-      const t = primitives.nowT();
-      if (!secondary && samples.play('grenades.rocket.explosion', output, { gain: 0.9, rate: 0.82 })) {
+      const output = pool.acquire({ pos: at, priority: 3, range: 'far' }, (secondary ? 1.4 : 3.2) + handover.delay);
+      output.gain.value = (secondary ? 0.9 : 1.25) * handover.gain;
+      const t = primitives.nowT(handover.delay);
+      if (!secondary && samples.play('grenades.rocket.explosion', output, { gain: 0.9, rate: 0.82, delay: handover.delay })) {
         primitives.tone(output, { t0: t, type: 'sine', f0: 52, f1: 22, att: 0.002, dec: 1.2, g: 0.6 * heavy });
       } else {
         primitives.hiss(output, { t0: t, filter: 'lowpass', f: secondary ? 1100 : 620, q: 0.55, dec: secondary ? 0.35 : 0.9, g: 0.85 });
@@ -2840,7 +2772,7 @@ export const sfx = {
    * rate 0..1, refreshed each frame); 0 stops it with the stop clunk. Quiet
    * outside, full for the crew (self). Conquest bank only.
    */
-  vehicleTurret(id, pos, speed01, { self = false } = {}) {
+  vehicleTurret(id, pos, speed01, { self = false, steering = false } = {}) {
     const key = String(id);
     const at = positionFrom(pos);
     const rate = vehicleUnit(speed01);
@@ -2849,18 +2781,43 @@ export const sfx = {
       if (!voice) return false;
       releaseLoop(turretLoops, key, voice, 0.1);
       if (cqHas('cq.tank.turretStop')) {
-        run('vehicleTurret', () => cqOneShot('cq.tank.turretStop', { pos: self ? null : at, priority: 0 }, { gain: self ? 0.65 : 0.45 }));
+        // The loop already covers the servo whine before the brake engages.
+        // A small aim correction should only produce a quiet catch.
+        run('vehicleTurret', () => cqOneShot('cq.tank.turretStop', { pos: self ? null : at, priority: 0 }, {
+          offset: 0.276, gain: (self ? (voice.steering ? 0.24 : 0.43) : 0.35) * (0.25 + 0.75 * voice.speed),
+          rate: 0.96 + Math.random() * 0.08,
+        }));
       }
       return true;
     }
     if (!cqHas('cq.tank.turret') || !engine.ensure() || engine.ctx.state !== 'running') return false;
     if (!self && listenerDistance(at) > 40) return false;
     run('vehicleTurret', () => {
+      const cutoff = steering ? 1660 : 18000;
       refreshLoop(turretLoops, key, {
         pos: self ? null : at, priority: 1, hold: 0.15, fade: 0.12, max: 2,
-        level: CONQUEST_MIX.turret * (self ? 1 : 0.5) * (0.45 + 0.55 * rate),
-        create: (next) => { next.whine = cqLoopSource(next, 'cq.tank.turret', { rate: 0.7, offset: Math.random() * 2 }); },
-        retune: (next, t) => next.whine?.source.playbackRate.setTargetAtTime(0.8 + 0.4 * rate, t, 0.08),
+        level: CONQUEST_MIX.turret * (self ? (steering ? 0.62 : 1) : 0.5) * (0.45 + 0.55 * rate),
+        create: (next) => {
+          if (self) {
+            const filter = next.cabin = next.ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.Q.value = -2;
+            filter.frequency.value = cutoff;
+            filter.connect(next.gain);
+            next.nodes.push(filter);
+          }
+          next.whine = cqLoopSource(next, 'cq.tank.turret', { rate: 0.7, offset: Math.random() * 2, dest: next.cabin ?? next.gain });
+        },
+        retune: (next, t) => {
+          next.speed = rate;
+          // A long chassis turn would otherwise mask the tread contact in
+          // the cabin. Ease out more slowly as the driver centers the turn.
+          if (next.cabin && next.steering !== steering) {
+            next.cabin.frequency.setTargetAtTime(cutoff, t, steering ? 0.035 : 0.4);
+          }
+          next.steering = steering;
+          next.whine?.source.playbackRate.setTargetAtTime(0.8 + 0.4 * rate, t, 0.08);
+        },
       });
     });
     return true;
@@ -2869,12 +2826,30 @@ export const sfx = {
   stopVehicleTurret(id) { releaseLoop(turretLoops, String(id), turretLoops.get(String(id)), 0.1); },
 
   /** Turbine wind-up ('up') or blades slowing ('down') of a rotorcraft. Conquest bank only. */
-  vehicleRotorSpool(pos, direction = 'up', { self = false, kind = 'helicopter' } = {}) {
+  vehicleRotorSpool(pos, direction = 'up', { self = false, kind = 'helicopter', id = null } = {}) {
     const group = direction === 'down' ? 'cq.rotor.spoolDown' : 'cq.rotor.spoolUp';
     const at = positionFrom(pos);
     if (!cqHas(group) || (!self && listenerDistance(at) > VEHICLE_SOUND.crackTo)) return false;
-    run('vehicleRotorSpool', () => cqOneShot(group, { pos: self ? null : at, priority: 1, range: 'far' }, {
-      gain: self ? 0.5 : 0.8, rate: kind === 'transport' ? 0.86 : 1 }));
+    // The full takes last 4.2 / 6.6 s. Use only the turbine sweeps and
+    // hand them over to the live rotor before the recorded blades take over.
+    const down = direction === 'down', heavy = kind === 'transport';
+    const hold = down ? (heavy ? 2 : 1.82) : (heavy ? 1.53 : 1.35);
+    run('vehicleRotorSpool', () => {
+      const output = cqOneShot(group, { pos: self ? null : at, priority: 1, lowpass: self ? 2500 : 5500 }, {
+        gain: (self ? 0.27 : 0.39) * (down ? 0.71 : 1), rate: heavy ? 0.92 : 1.03, offset: down ? 2.95 : 0.27, hold,
+      });
+      bindAircraftCue(id, output, hold);
+    });
+    return true;
+  },
+
+  /** One short light-off at the power transition. The continuous roar is in vehicleLoop. */
+  jetBurnerOn(pos, { self = false } = {}) {
+    const at = positionFrom(pos);
+    if (!cqHas('cq.jet.burnerOn') || (!self && (!at || listenerDistance(at) > 170))) return false;
+    run('jetBurnerOn', () => cqOneShot('cq.jet.burnerOn', { pos: self ? null : at, priority: 1, lowpass: self ? 1350 : 8600 }, {
+      gain: self ? 0.28 : 0.52, rate: 0.98 + Math.random() * 0.04, hold: 0.94,
+    }));
     return true;
   },
 
@@ -2882,16 +2857,34 @@ export const sfx = {
    * Jet pass: `pos` is the closest-approach point and `delay` the seconds
    * until the jet gets there; the take's loudest moment lands on the pass.
    */
-  jetFlyby(pos, { delay = 0 } = {}) {
+  jetFlyby(pos, { delay = 0, id = null, from = null } = {}) {
     const at = positionFrom(pos);
     if (!at || !cqHas('cq.jet.flyby') || listenerDistance(at) > VEHICLE_SOUND.farRange) return false;
     run('jetFlyby', () => {
       const slot = cqPick('cq.jet.flyby');
       const index = Math.max(0, Number(slot?.split('.').pop()) - 1) || 0;
       const timing = alignPeak(delay, JET_FLYBY_PEAKS[index] ?? 3);
-      cqOneShot('cq.jet.flyby', { pos: at, priority: 2, range: 'far' }, { slot, gain: 0.95, ...timing });
+      const hold = delay - timing.delay + 3;
+      const output = cqOneShot('cq.jet.flyby', { pos: positionFrom(from) || at, priority: 2, range: 'far' }, {
+        slot, gain: 0.82, hold, ...timing,
+      });
+      bindAircraftCue(id, output, hold + timing.delay);
     });
     return true;
+  },
+
+  /** Move an existing take without extending its deadline or re-triggering it. */
+  moveAircraftCue(id, pos) {
+    const cue = aircraftCues.get(id);
+    if (!cue) return;
+    const left = cue.until - engine.now;
+    if (left <= 0 || !pool?.refresh(cue.output, { pos }, left)) aircraftCues.delete(id);
+  },
+
+  stopAircraftCue(id) {
+    const cue = aircraftCues.get(id);
+    if (cue) fadeVoice(cue.output, 0.12);
+    aircraftCues.delete(id);
   },
 
   /** Tank shell passing the listener: AP supersonic crack, HE incoming whistle, aligned to the pass. */
@@ -2921,10 +2914,12 @@ export const sfx = {
   },
 
   /** Jeep skid on a hard turn (gravel). Conquest bank only. */
-  vehicleSkid(pos) {
+  vehicleSkid(pos, { self = false } = {}) {
     const at = positionFrom(pos);
-    if (!cqHas('cq.jeep.skid') || listenerDistance(at) > 70) return false;
-    run('vehicleSkid', () => cqOneShot('cq.jeep.skid', { pos: at, priority: 0 }, { gain: 0.65, rate: 0.92 + Math.random() * 0.16 }));
+    if (!cqHas('cq.jeep.skid') || (!self && listenerDistance(at) > 70)) return false;
+    run('vehicleSkid', () => cqOneShot('cq.jeep.skid', { pos: self ? null : at, priority: 0 }, {
+      gain: self ? 0.36 : 0.54, rate: 0.92 + Math.random() * 0.16, offset: 0.115,
+    }));
     return true;
   },
 
@@ -2935,9 +2930,12 @@ export const sfx = {
     if (!self && listenerDistance(at) > 70) return false;
     const key = String(id);
     run('vehicleWade', () => {
+      const wash = vehicleUnit(intensity);
       refreshLoop(wadeLoops, key, {
-        pos: self ? null : at, priority: 1, hold: 0.4, fade: 0.4, max: 2, level: CONQUEST_MIX.wade * vehicleUnit(intensity),
-        create: (voice) => { cqLoopSource(voice, 'cq.wade.loop', { offset: Math.random() * 2 }); },
+        pos: self ? null : at, priority: 1, hold: 0.4, fade: 0.4, max: 2,
+        level: CONQUEST_MIX.wade * wash * (self ? 0.61 : 0.83),
+        create: (voice) => { voice.wash = cqLoopSource(voice, 'cq.wade.loop', { offset: Math.random() * 2 }); },
+        retune: (voice, t) => voice.wash?.source.playbackRate.setTargetAtTime(0.74 + 0.43 * wash, t, 0.13),
       });
     });
     return true;
@@ -2946,10 +2944,14 @@ export const sfx = {
   stopVehicleWade(id) { releaseLoop(wadeLoops, String(id), wadeLoops.get(String(id)), 0.3); },
 
   /** Bow splash as a hull drives into the water. */
-  vehicleWadeSplash(pos, { self = false } = {}) {
+  vehicleWadeSplash(pos, { self = false, speed = 10 } = {}) {
     const at = positionFrom(pos);
     if (!cqHas('cq.wade.splash') || (!self && listenerDistance(at) > 70)) return false;
-    run('vehicleWadeSplash', () => cqOneShot('cq.wade.splash', { pos: self ? null : at, priority: 0 }, { gain: 0.75 }));
+    const surge = vehicleUnit(speed / 15);
+    run('vehicleWadeSplash', () => cqOneShot('cq.wade.splash', { pos: self ? null : at, priority: 0 }, {
+      gain: (self ? 0.37 : 0.53) * (0.25 + 0.75 * surge), offset: 1.16, hold: 0.85 + surge * 0.65,
+      rate: 1.08 + Math.random() * 0.14 - 0.23 * surge,
+    }));
     return true;
   },
 
@@ -2988,22 +2990,65 @@ export const sfx = {
 
   /**
    * Bullet hitting the world (`surface`: dirt/grass/gravel/sand, stone, wood,
-   * metal, glass, water). Within 45 m, budgeted, with an occasional ricochet
-   * off stone and metal. Conquest bank only (other modes stay visual-only).
+   * metal, glass, cloth, water). Short taps use the decoded material takes
+   * outside Conquest as well. A pellet burst shares one small contact budget.
    */
   bulletImpact(surface, pos) {
-    const kind = BULLET_SURFACES[surface] || 'stone';
-    const group = `cq.bullet.${kind}`;
+    const kind = surface === 'dirt' ? 'gravel' : Object.hasOwn(BULLET_SURFACES, surface) ? surface : 'stone';
     const at = positionFrom(pos);
-    if (!at || !cqHas(group)) return false;
+    if (!at || at.length !== 3 || !at.every(Number.isFinite) || !samples) return false;
     const distance = listenerDistance(at);
     if (distance > BULLET_IMPACT_SOUND.range) return false;
+    const recorded = structureGroup(`bullet.${BULLET_SURFACES[kind]}`);
+    const bank = recorded || `pickaxe.dig.${kind}`;
+    if (!recorded && kind !== 'water' && !builtInSamplesPromise && !cqSlots(bank).length) return false;
+    if (!cqBudget(`bullet.${kind}`, .024, 2)) return false;
     if (!cqBudget('bullet', BULLET_IMPACT_SOUND.window, BULLET_IMPACT_SOUND.budget)) return false;
     run('bulletImpact', () => {
-      cqOneShot(group, { pos: at, priority: 0 }, { gain: CONQUEST_MIX.bullet, rate: 0.9 + Math.random() * 0.2 });
-      if ((kind === 'stone' || kind === 'metal') && distance <= BULLET_IMPACT_SOUND.ricochetRange
-        && Math.random() < BULLET_IMPACT_SOUND.ricochet) {
-        cqOneShot('cq.ricochet', { pos: at, priority: 0 }, { gain: CONQUEST_MIX.bullet * 0.8, rate: 0.9 + Math.random() * 0.2, delay: 0.015 });
+      const hard = kind === 'stone' || kind === 'metal';
+      const glance = hard && distance <= BULLET_IMPACT_SOUND.ricochetRange
+        && Math.random() < BULLET_IMPACT_SOUND.ricochet && cqBudget('ricochet', .23, 1);
+      // Take four already has a glancing whine. Don't get a ricochet on a
+      // distant or direct impact just because it was next in the rotation.
+      let slot = cqPick(bank);
+      if (!glance && slot === 'cq.bullet.stone.4') slot = cqPick(bank);
+      const rate = recorded ? primitives.rnd(.93, 1.07) : primitives.rnd(1.05, 1.22);
+      const soil = BULLET_SURFACES[kind] === 'dirt';
+      const chip = soil ? 'earth' : kind;
+      const fracture = `weapons.quarry.fracture.${chip}`;
+      const close = kind === 'stone' || samples.getBuffer(fracture)
+        ? Math.max(0, Math.min(1, (32 - distance) / 12)) : 0;
+      // The dry knock of a small wood hit is very resonant. Make room for
+      // the splinter layer if it is available at this range.
+      const body = 1 - close * (kind === 'wood' ? .6 : soil ? .26 : 0);
+      const gain = CONQUEST_MIX.bullet * (recorded && hard ? 1.06 : .78) * body;
+      const length = (samples.getBuffer(slot)?.duration || .46) / rate;
+      const output = pool.acquire({ pos: at, priority: 0, acousticKind: 'impact' },
+        Math.max(length, glance ? .83 : .24) + .035);
+      if (!slot || !samples.play(slot, output, { gain, rate })) {
+        fractureFallback(output, kind, gain);
+        return;
+      }
+      if (close) {
+        const rubble = kind === 'stone' && (Math.random() < .5 || !samples.getBuffer(fracture))
+          && structureGroup('debris.stone');
+        renderChips(output, primitives, samples, addCleanup, rubble ? 'rubble' : chip, rubble ? cqPick(rubble) : fracture, close);
+      }
+      if (hard) {
+        // The small hard-surface takes are mostly a high tick. A low chip
+        // carries their onset, including on laptop speakers.
+        primitives.hiss(output, { f: primitives.rnd(590, 990), q: .64, dec: .085, g: .42 * gain });
+        if (kind === 'stone') primitives.hiss(output, { t0: primitives.nowT(.013), f: primitives.rnd(2050, 3400),
+          q: .8, att: .003, dec: .098, g: .2 * gain });
+      } else if (recorded && soil) {
+        // All three ground types share the same short dirt impact. The
+        // material-specific spray distinguishes leaves, sand and gravel.
+        const grit = IMPACT_PARAMS[kind];
+        primitives.hiss(output, { t0: primitives.nowT(.005), f: grit.f, q: grit.q,
+          att: .008, dec: grit.dec, g: .45 * gain });
+      }
+      if (glance && slot !== 'cq.bullet.stone.4' && cqHas('cq.ricochet')) {
+        samples.play(cqPick('cq.ricochet'), output, { gain: gain * .64, rate: primitives.rnd(.93, 1.1), delay: .015 });
       }
     });
     return true;
@@ -3027,9 +3072,7 @@ export const sfx = {
   loadStructureBank(manifest, fetchImpl) {
     if (!manifest || typeof manifest !== 'object' || !engine.ensure()) return Promise.resolve(Object.freeze({ loaded: 0, failed: 0 }));
     ensureAudioModules();
-    const missing = Object.fromEntries(Object.entries(manifest).filter(([slot]) => !samples.getBuffer(slot)));
-    if (!Object.keys(missing).length) return Promise.resolve(Object.freeze({ loaded: 0, failed: 0 }));
-    return samples.load(missing, fetchImpl).catch(() => Object.freeze({ loaded: 0, failed: Object.keys(missing).length }));
+    return samples.loadMissing(manifest, fetchImpl);
   },
 
   /** Release the Conquest bank's decoded PCM after a Conquest match. */
@@ -3048,13 +3091,13 @@ export const sfx = {
   },
 
   stopVehicleCues() {
+    for (const id of aircraftCues.keys()) this.stopAircraftCue(id);
     for (const map of [gunLoops, burnLoops, missileLoops, cueLoops, turretLoops, wadeLoops, chuteLoops, sirenLoops, floodLoops]) {
       for (const [key, voice] of [...map]) releaseLoop(map, key, voice, 0.05);
       map.clear();
     }
-    for (const timer of gunTimers.values()) clearTimeout(timer);
-    gunTimers.clear();
-    burstVoices.clear();
+    for (const { output } of shellPasses.values()) fadeVoice(output, 0.04);
+    shellPasses.clear();
     gunShots.clear();
   },
 
