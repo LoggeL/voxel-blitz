@@ -1,7 +1,9 @@
 // Real vehicle, block delta and structure systems on a small flat Conquest map.
 import assert from 'node:assert/strict';
 import { GameEngine } from '../server/game.js';
-import { VEHICLE_RAM } from '../shared/vehicle-defs.js';
+import { SMOOTH_HULL_RULES } from '../server/sim/vehicle-ground.js';
+import { VEHICLE_RAM, vehicleDef } from '../shared/vehicle-defs.js';
+import { GroundField, GROUND_UNIT } from '../shared/world/ground-field.js';
 import { AIR, BRICK, CONCRETE, CORRUGATED_STEEL, DUST_CRATE, GLASS, PLANK, STONE, TIMBER } from '../shared/world/blocks.js';
 
 function scene({ x = 48, z = 48, speed = 0, flags = [], bases = {}, build, structural = false, broadcast = () => {} } = {}) {
@@ -44,6 +46,30 @@ function scene({ x = 48, z = 48, speed = 0, flags = [], bases = {}, build, struc
     }
   };
   return { game, driver, vs, tank, get, set, index, drive, run };
+}
+
+// On a level lattice, the low end of a pitched hull is exactly half its
+// length times sin(pitch) below the centre, even at oblique headings.
+{
+  const { game, vs, tank, get, set } = scene({ x: 48.4, z: 48.5 });
+  const { sx, sz } = game.world.dimensions, width = sx + 1;
+  const field = new GroundField({ sx, sz, width, top: new Uint8Array(sx * sz),
+    smooth: new Uint8Array(sx * sz).fill(1), H: new Uint16Array(width * (sz + 1)).fill(GROUND_UNIT) }, get);
+  game.world.groundField = () => field;
+  const { halfLength } = vehicleDef(tank).collider;
+  const clear = () => vs.clearHull(tank, tank.x, tank.y, tank.z);
+  for (const yaw of [0, 0.19, Math.PI / 4, Math.PI / 2]) for (const pitch of [-0.27, 0.01, 0.27]) {
+    const rest = 1 + halfLength * Math.abs(Math.sin(pitch)), contact = rest - SMOOTH_HULL_RULES.overlap;
+    Object.assign(tank, { yaw, pitch, y: contact - 1e-10 });
+    assert(!clear(), 'a small penetration beyond the tolerance blocks the turn');
+    tank.y = contact + 1e-10;
+    assert(clear(), 'the clipped footprint clears the floor just inside the tolerance');
+    assert(Math.abs(vs.placement(tank, tank.x, tank.z) - rest) < 1e-10);
+    set(48, 2, 48, STONE);
+    assert(!clear(), 'a new obstruction is visible at an unchanged pose');
+    set(48, 2, 48, AIR);
+    assert(clear(), 'removing the obstruction restores clearance immediately');
+  }
 }
 
 // Loose low pieces no longer jack the entire chassis up by a metre.

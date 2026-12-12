@@ -11,7 +11,8 @@
 // contested or lost) or the crate gone ends the run.
 import { FLAG_CACHE_RULES, inFlagCacheReach } from '../shared/flag-cache.js';
 import { inCrateReach } from '../shared/supply-crates.js';
-import { kitLoadout } from '../shared/conquest-kits.js';
+import { KIT_IDS } from '../shared/conquest-contract.js';
+import { kitLoadout, normalizeKit, normalizeVariant } from '../shared/conquest-kits.js';
 
 /** Topped up again: the run ends once the reserve is back over this share. */
 const FULL_SHARE = 0.9;
@@ -26,11 +27,17 @@ const ARRIVE = 1.5;
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
+// Gadget choice does not affect the primary. Keep just its slot and reserve cap
+// from the shared kit definition, never an individual bot's inventory.
+const primaryIssues = new Map(KIT_IDS.map(kit => [kit, [0, 1].map(variant => {
+  const { weapon: slot, reserve } = kitLoadout(kit, variant);
+  return { slot, cap: reserve[slot] || 0 };
+})]));
+
 /** Primary reserve share 0..1 of the bot's issue, and its bandages, from its authoritative inventory. */
 export function botSupplyState(p, loadout) {
   if (!loadout?.kit) return null;
-  const issue = kitLoadout(loadout.kit, loadout.variant ?? 0, loadout.gadget ?? 0);
-  const slot = issue.weapon, cap = issue.reserve[slot] || 0;
+  const { slot, cap } = primaryIssues.get(normalizeKit(loadout.kit))[normalizeVariant(loadout.variant)];
   const reserve = Math.max(0, Number(p.reserve?.[slot]) || 0);
   return { share: cap > 0 ? reserve / cap : 1, bandages: Math.max(0, Math.trunc(Number(p.medkit?.remaining) || 0)), hp: p.hp };
 }

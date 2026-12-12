@@ -34,7 +34,10 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 /** Bearing convention shared with the bots: yaw = atan2(-dx, -dz). */
 export const bearing = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z));
 export const sectorOf = yaw => ((Math.round(wrap(yaw) / (TAU / SECTORS)) % SECTORS) + SECTORS) % SECTORS;
-const sectorYaw = sector => wrap(sector * TAU / SECTORS);
+const SHIELD_DIRECTIONS = Array.from({ length: SECTORS }, (_, sector) => {
+  const yaw = wrap(sector * TAU / SECTORS);
+  return { dx: -Math.sin(yaw), dz: -Math.cos(yaw) };
+});
 
 const passable = block => !isSolidBlock(block) && !FLUID_BLOCKS.has(block);
 
@@ -42,6 +45,30 @@ const passable = block => !isSolidBlock(block) && !FLUID_BLOCKS.has(block);
 // voxels, map metadata (HQ starts) and flag: a new room or a restored map
 // copies them instead of sampling ~1000 points per flag again.
 const PRISTINE_SETS = new WeakMap();
+
+// A flag's sets are replaced as a unit on refresh. Only the exact bearings
+// and order are shared across bots, never a choice, distance or claim.
+const FACING = new WeakMap();
+function facingCandidates(set, kind, yaw) {
+  let views = FACING.get(set);
+  if (!views) FACING.set(set, views = { armor: new Map(), overwatch: new Map() });
+  const cache = views[kind], direction = Number.isFinite(yaw) ? yaw : null;
+  const prior = cache.get(direction);
+  if (prior) return prior;
+  const armor = kind === 'armor', halfAngle = armor ? 1.25 : 1.4;
+  const entries = [];
+  for (const node of set[kind]) {
+    const side = direction === null ? 0 : Math.abs(wrap(bearing(set.flag, node) - direction));
+    if (side <= halfAngle) entries.push({ node, side });
+  }
+  const result = armor ? entries
+    .sort((a, b) => a.side - b.side || Math.abs(a.node.dist - 60) - Math.abs(b.node.dist - 60))
+    .map(entry => entry.node) : entries;
+  // Normally one bearing per team. A changing objective replaces older views.
+  if (cache.size >= 2) cache.delete(cache.keys().next().value);
+  cache.set(direction, result);
+  return result;
+}
 
 export class CoverIndex {
   constructor(game) {
@@ -112,9 +139,7 @@ export class CoverIndex {
       if (seen) yield;
       // The graph changed between steps: start over on the current revision.
       if (nav.revision !== revision) return yield* this.reachableSteps();
-      const from = nav.reachableFrom(start);
-      if (!seen) seen = from;
-      else for (let i = 0; i < seen.length; i++) seen[i] |= from[i];
+      seen = nav.reachableFrom(start, seen);
     }
     this.reach = { nav, revision, seen };
     return seen;
@@ -196,7 +221,7 @@ export class CoverIndex {
         const y = this.standY(x, feet, z);
         let mask = 0, peekMask = 0;
         for (let s = 0; s < SECTORS; s++) {
-          const yaw = sectorYaw(s), dx = -Math.sin(yaw), dz = -Math.cos(yaw);
+          const { dx, dz } = SHIELD_DIRECTIONS[s];
           if (raycastVoxels(this.solidAt, x, y + CHEST, z, dx, 0, dz, SHIELD_REACH)) {
             mask |= 1 << s;
             if (!raycastVoxels(this.solidAt, x, y + STAND_EYE + 0.1, z, dx, 0, dz, SHIELD_REACH)) peekMask |= 1 << s;
@@ -307,12 +332,12 @@ export class CoverIndex {
     const near = (1 << ((sector + 1) % SECTORS)) | (1 << ((sector + SECTORS - 1) % SECTORS));
     let best = null, bestScore = Infinity;
     for (const node of set.cover) {
-      if (!(node.mask & (bit | near)) || this.claimedByOther(node, id, now)) continue;
+      if (!(node.mask & (bit | near))) continue;
       if (maxDist < Infinity && Math.hypot(node.x - set.flag.x, node.z - set.flag.z) > maxDist) continue;
       if (maxDy < Infinity && Math.abs(node.y - (set.flag.y ?? node.y)) > maxDy) continue;
       const score = Math.hypot(node.x - from.x, node.z - from.z) * 0.6 + Math.abs(node.dist - preferDist) * 0.5
         + (node.mask & bit ? 0 : 8) + (node.peekMask & bit ? 0 : 5) + (node.seesFlag ? 0 : 6);
-      if (score < bestScore) { bestScore = score; best = node; }
+      if (score < bestScore && !this.claimedByOther(node, id, now)) { bestScore = score; best = node; }
     }
     return best;
   }
@@ -324,11 +349,11 @@ export class CoverIndex {
     for (const set of this.sets.values()) {
       if (Math.hypot(set.flag.x - point.x, set.flag.z - point.z) > COVER_MAX + radius) continue;
       for (const node of set.cover) {
-        if (!(node.mask & bit) || this.claimedByOther(node, id, now)) continue;
+        if (!(node.mask & bit)) continue;
         const d = Math.hypot(node.x - point.x, node.z - point.z);
         if (d > radius) continue;
         const score = d + (node.peekMask & bit ? 0 : 4);
-        if (score < bestScore) { bestScore = score; best = node; }
+        if (score < bestScore && !this.claimedByOther(node, id, now)) { bestScore = score; best = node; }
       }
     }
     return best;
@@ -339,13 +364,10 @@ export class CoverIndex {
     const set = this.sets.get(flagId);
     if (!set) return null;
     let best = null, bestScore = Infinity;
-    for (const node of set.overwatch) {
-      if (this.claimedByOther(node, id, now)) continue;
-      const side = Number.isFinite(friendlyYaw) ? Math.abs(wrap(bearing(set.flag, node) - friendlyYaw)) : 0;
-      if (side > 1.4) continue;
+    for (const { node, side } of facingCandidates(set, 'overwatch', friendlyYaw)) {
       const score = Math.hypot(node.x - from.x, node.z - from.z) * 0.4 + side * 25 - Math.max(0, node.height) * 3
         + Math.abs(node.dist - 85) * 0.3;
-      if (score < bestScore) { bestScore = score; best = node; }
+      if (score < bestScore && !this.claimedByOther(node, id, now)) { bestScore = score; best = node; }
     }
     return best;
   }
@@ -354,10 +376,6 @@ export class CoverIndex {
   armorSpots(flagId, friendlyYaw, limit = 6) {
     const set = this.sets.get(flagId);
     if (!set) return [];
-    return set.armor
-      .map(node => ({ node, off: Number.isFinite(friendlyYaw) ? Math.abs(wrap(bearing(set.flag, node) - friendlyYaw)) : 0 }))
-      .filter(entry => entry.off <= 1.25)
-      .sort((a, b) => a.off - b.off || Math.abs(a.node.dist - 60) - Math.abs(b.node.dist - 60))
-      .slice(0, limit).map(entry => entry.node);
+    return facingCandidates(set, 'armor', friendlyYaw).slice(0, limit);
   }
 }

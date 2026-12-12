@@ -419,14 +419,17 @@ function cachedCosts(graph, start, closed) {
  * closures and fleets stay the same.
  * Returns {value, own: {routes, sum, mean, hulls, weight}, enemy: {...}}.
  */
-export function crossingDenial(game, team, { close = [], open = [] } = {}, rules = DEMOLISH_RULES) {
+export function crossingDenial(game, team, { close = [], open = [], eventClosures } = {}, rules = DEMOLISH_RULES) {
   const none = { value: 0, own: null, enemy: null };
   const graph = game?.mapMeta ? roadGraph(game) : null;
-  const flags = game?.mode?.policy?.conquestView?.()?.flags ?? null;
+  // While the event view itself is being built, use its complete set of closures
+  // and the capture rows behind conquestView instead of recursively building it.
+  const policy = game?.mode?.policy;
+  const flags = eventClosures ? policy?.capture?.flags : policy?.conquestView?.()?.flags;
   const bases = game?.mapMeta?.conquest?.bases;
   if (!graph?.nodes.length || !flags || !bases || !TEAMS.includes(team)) return none;
   const toList = v => (Array.isArray(v) ? v : v == null ? [] : [v]).map(String);
-  const base = new Set(closedCrossings(game));
+  const base = new Set(closedCrossings(game, eventClosures));
   const scenario = new Set([...base, ...toList(close)]);
   for (const id of toList(open)) scenario.delete(id);
   const hulls = { alpha: 0, bravo: 0 };

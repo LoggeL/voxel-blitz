@@ -190,10 +190,18 @@ export class SluiceController extends LevolutionController {
     const out = { alpha: 0, bravo: 0 };
     if (!vehicles || !ford) return out;
     for (const v of vehicles.vehicles.values()) {
-      if (!(v.hp > 0) || !(v.team in out) || !GROUND.has(vehicleDef(v)?.handling)) continue;
-      if (flat(v, ford) <= b.reach && vehicles.crew(v).length) out[v.team] += v.type === 'tank' ? b.tankWeight : 1;
+      if (!(v.hp > 0) || !(v.team in out) || Math.abs(v.x - ford.x) > b.reach || Math.abs(v.z - ford.z) > b.reach) continue;
+      if (GROUND.has(vehicleDef(v)?.handling) && flat(v, ford) <= b.reach && vehicles.crew(v).length) {
+        out[v.team] += v.type === 'tank' ? b.tankWeight : 1;
+      }
     }
     return out;
+  }
+
+  /** Share the current ford census between the two sides of one event view only. */
+  botTaskInputs(view, eventClosures) {
+    if (!view?.standing || !this.structure || !this.system.engine) return null;
+    return { view, eventClosures, armour: this.fordArmour() };
   }
 
   /**
@@ -204,17 +212,15 @@ export class SluiceController extends LevolutionController {
    * and shape, so the commander books it the same way (two bots with an RX-8 or
    * AT mines and one hull crew).
    */
-  botTasks(team) {
-    const view = this.structureView(), structure = this.structure, game = this.system.engine, D = DEMOLISH_RULES;
-    if (!view?.standing || !structure || !game || this._denying) return [];
-    const armour = this.fordArmour(), other = team === 'alpha' ? 'bravo' : 'alpha', b = this.release.bots;
+  botTasks(team, _system, inputs = this.botTaskInputs(this.structureView())) {
+    if (!inputs) return [];
+    const { view, eventClosures, armour } = inputs;
+    const structure = this.structure, game = this.system.engine, D = DEMOLISH_RULES;
+    const other = team === 'alpha' ? 'bravo' : 'alpha', b = this.release.bots;
     const overrun = armour[other] >= b.armour && armour[team] === 0, using = armour[team] >= b.armour && armour[other] === 0;
-    if (!overrun && !using) return [];
-    // Past ±minValue the crossing-denial task stands already: no second copy. (crossingDenial reads
-    // the flags through the conquest view, which asks the events for their tasks again: no recursion.)
-    this._denying = true;
-    let value;
-    try { value = crossingDenialValue(game, team, { close: structure.crossing }); } finally { this._denying = false; }
+    if (!overrun && !(using && structureUnderAttack(game, team, view))) return [];
+    // The crossing task already covers a strong road advantage for either side.
+    const value = crossingDenialValue(game, team, { close: structure.crossing, eventClosures });
     if (Math.abs(value) > D.minValue) return [];
     const base = game.mapMeta?.conquest?.bases?.[team];
     if (overrun && base) {
@@ -229,7 +235,7 @@ export class SluiceController extends LevolutionController {
         mines: true, aim: point, support: aim.id, hulls: D.hulls,
         shoot: { kind: 'shoot', point, minRange: D.shoot.minRange, range: D.shoot.range, hitWithin: D.shoot.hitWithin, projectiles: D.shoot.projectiles } }];
     }
-    if (using && structureUnderAttack(game, team, view)) {
+    if (using) {
       return structure.heads.map((h, i) => this.areaTask(`hold:${structure.id}:${i}`, h,
         { kind: 'hold', radius: D.hold.radius, squad: D.hold.squad, priority: D.hold.priority }));
     }

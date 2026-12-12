@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import * as THREE from '../public/js/vendor/three.module.js';
 import { createMapState, getMapMeta } from '../shared/world/templates.js';
 import { AIR, MC_WATER, isSolidBlock } from '../shared/world/blocks.js';
-import { CONQUEST_RULES } from '../shared/conquest-contract.js';
+import { CONQUEST_RULES, KITS, KIT_IDS } from '../shared/conquest-contract.js';
 import { decodeConquestMatch, encodeConquestFlag } from '../shared/conquest.js';
 import { FLAG_CACHE_RULES, flagCacheSpot, flagCacheTeam, inFlagCacheReach } from '../shared/flag-cache.js';
 import { kitLoadout } from '../shared/conquest-kits.js';
@@ -23,6 +23,32 @@ import { ConquestWorld } from '../public/js/engine/conquest-world.js';
 let checks = 0;
 const ok = (value, message) => { assert.ok(value, message); checks++; };
 const eq = (a, b, message) => { assert.deepEqual(a, b, message); checks++; };
+
+// Primary caps follow kitLoadout across gadget choices. A change to a bot's
+// inventory or deploy choice must be visible to the very next supply check.
+{
+  const bot = { reserve: [], medkit: { remaining: 1 }, hp: 100 };
+  eq(botSupplyState(bot, null), null, 'no issue before deployment');
+  for (const kit of [...KIT_IDS, 'unknown']) {
+    for (const variant of [0, '1', 42]) {
+      for (let gadget = 0; gadget < (KITS[kit]?.gadgets.length || 1); gadget++) {
+        const choice = { kit, variant, gadget };
+        const issue = kitLoadout(kit, variant, gadget), cap = issue.reserve[issue.weapon];
+        bot.reserve = [];
+        bot.reserve[issue.weapon] = 1;
+        bot.medkit.remaining = 1;
+        bot.hp = 100;
+        eq(botSupplyState(bot, choice), { share: cap > 0 ? 1 / cap : 1, bandages: 1, hp: 100 },
+          `${kit}/${variant}/${gadget} reads the issued primary`);
+        bot.reserve[issue.weapon] = 0;
+        bot.medkit.remaining = 0;
+        bot.hp = 50;
+        eq(botSupplyState(bot, choice), { share: cap > 0 ? 0 : 1, bandages: 0, hp: 50 },
+          `${kit}/${variant}/${gadget} observes spent supplies`);
+      }
+    }
+  }
+}
 
 // ------------------------------------------------ every flag has a spot --
 for (const id of ['frontier', 'redrock']) {

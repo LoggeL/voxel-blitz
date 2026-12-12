@@ -48,7 +48,6 @@ const RANGED_PRIORITY = ['rocket', 'lance', 'sniper', 'lmg', 'doppler', 'rifle',
 export const STINGER_ENGAGE_RANGE = LOCK_RULES.stinger.range * 0.92;
 const stingerTarget = (target, distance) => target?.armor === 'air' && target.vehicle?.grounded !== true
   && distance <= STINGER_ENGAGE_RANGE * (target.lockScale ?? 1);
-const sightOrigin = p => [p.eyeX ?? p.x, p.eyeY, p.eyeZ ?? p.z];
 const delta = (a, b) => b.map((n, i) => n - a[i]);
 const clearRay = (solidAt, a, b) => {
   const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
@@ -93,6 +92,8 @@ export function hullCrew(game, v) {
   const crew = [];
   // vehicleOccupiedSeats without its per-seat copies (this runs per bot and hull every tick).
   for (const seat of vehicleSeats(v)) {
+    // Empty seats dominate large maps. Only the driver can use the legacy occupantId.
+    if (v.seatOccupants?.[seat.id] == null && (seat.id !== 'driver' || v.occupantId == null)) continue;
     const occupantId = vehicleSeatOccupantId(v, seat.id);
     if (occupantId == null) continue;
     const p = game.entities.get(occupantId);
@@ -120,23 +121,26 @@ export function seatedExposed(game, p) {
 export function observeBotVehicle(observer, vehicle, solidAt, smoke, now, tracking = false, difficulty, options = null) {
   const def = vehicleHullRules(vehicle.type);
   if (!def || !(vehicle.hp > 0)) return null;
-  const profile = botDifficulty(difficulty), origin = sightOrigin(observer);
-  const center = [vehicle.x, vehicle.y + def.height * 0.5, vehicle.z];
-  const [dx, dy, dz] = delta(origin, center), flat = Math.hypot(dx, dz), distance = Math.hypot(dx, dy, dz);
+  const profile = botDifficulty(difficulty);
+  const ox = observer.eyeX ?? observer.x, oy = observer.eyeY, oz = observer.eyeZ ?? observer.z;
+  const cy = vehicle.y + def.height * 0.5;
+  const dx = vehicle.x - ox, dy = cy - oy, dz = vehicle.z - oz, distance = Math.hypot(dx, dy, dz);
   if (distance > (options?.sightRange ?? profile.sightRange) * (options?.visionScale ?? 1) + (tracking ? 12 : 0)) return null;
   const halfFov = tracking ? TRACK_FOV : HALF_FOV;
   const rawOffAxis = Math.abs(wrap(Math.atan2(-dx, -dz) - observer.yaw));
   const omni = distance <= (options?.omniRange ?? 0);
-  if (flat > 0.01 && rawOffAxis > halfFov && !omni) return null;
+  if (!omni && rawOffAxis > halfFov && Math.hypot(dx, dz) > 0.01) return null;
   const offAxis = Math.min(rawOffAxis, halfFov);
   const r = def.radius * 0.65;
+  const origin = [ox, oy, oz], center = [vehicle.x, cy, vehicle.z];
   const samples = [center, [center[0] - r, center[1], center[2]], [center[0] + r, center[1], center[2]],
     [center[0], vehicle.y + def.height * 0.8, center[2]], [center[0], vehicle.y + def.height * 0.25, center[2]]];
   let exposure = 0, aimPoint = null;
   for (const point of samples) {
-    const [x, y, z] = delta(origin, point);
+    const x = point[0] - ox, y = point[1] - oy, z = point[2] - oz;
     if ((!omni && Math.abs(Math.atan2(y, Math.hypot(x, z)) - observer.pitch) > HALF_VERTICAL_FOV)
-        || smoke?.blocksSight(origin, point, now) || !clearRay(solidAt, origin, point)) continue;
+        || smoke?.blocksSight(origin, point, now)
+        || raycastVoxels(solidAt, ox, oy, oz, x, y, z, Math.hypot(x, y, z))) continue;
     exposure += 0.2;
     aimPoint ||= point;
   }
@@ -163,8 +167,28 @@ export function hullTarget(vehicle, occupant, lockScale = 1) {
 
 const teamOf = (game, p) => game.mode.teamFor?.(p) ?? p.team;
 
+// Broad phase for full sweeps only. Use the widest cone and leave a margin at
+// the boundaries. The exact 3D range, pitch, yaw and five rays still decide.
+const WIDE_CONE_COS_SQ = Math.cos(TRACK_FOV + 1e-6) ** 2;
+function sightBounds(observer, profile, options, tracking, hull) {
+  const range = (options.sightRange ?? profile.sightRange) * (options.visionScale ?? 1) + (tracking ? 12 : 0);
+  const omni = Math.max(0.01, options.omniRange ?? 0);
+  return { x: hull ? observer.eyeX ?? observer.x : observer.x, z: hull ? observer.eyeZ ?? observer.z : observer.z,
+    forwardX: -Math.sin(observer.yaw), forwardZ: -Math.cos(observer.yaw),
+    rangeSq: range * range + 1e-8, omniSq: omni * omni + 1e-8 };
+}
+function outsideSight(bounds, target) {
+  const dx = target.x - bounds.x, dz = target.z - bounds.z;
+  const flatSq = dx * dx + dz * dz;
+  if (flatSq > bounds.rangeSq) return true;
+  if (flatSq <= bounds.omniSq) return false;
+  const forward = bounds.forwardX * dx + bounds.forwardZ * dz;
+  return forward < 0 || forward * forward < WIDE_CONE_COS_SQ * flatSq;
+}
+const airborne = v => !v.grounded && (v.type === 'helicopter' || v.type === 'transport' || v.type === 'plane');
+
 /** Hostile, occupied, damageable hulls (the occupant decides hostility). */
-function hostileHulls(game, p, ignoreId = null, onlyId = null) {
+function hostileHulls(game, p, ignoreId = null, onlyId = null, bounds = null, airBounds = null) {
   const out = [];
   const vehicles = game.vehicles?.vehicles;
   if (!vehicles) return out;
@@ -172,6 +196,7 @@ function hostileHulls(game, p, ignoreId = null, onlyId = null) {
   for (const v of onlyId == null ? vehicles.values() : [vehicles.get(onlyId)]) {
     if (!(v?.hp > 0) || v.id === ignoreId || v.id === p.vehicleId) continue;
     if (v.team != null && team === v.team) continue;
+    if (bounds && outsideSight(airBounds && airborne(v) ? airBounds : bounds, v)) continue;
     const crew = hullCrew(game, v);
     let occupant = crew.find(o => game.mode.isEnemy(p, o));
     // Titanfall: an enemy titan without crew (an AUTO-TITAN) is hostile by its team; a falling one is not yet a target.
@@ -185,16 +210,24 @@ function hostileHulls(game, p, ignoreId = null, onlyId = null) {
   return out;
 }
 
+function threatWeight(target, kind, distance, shooterId) {
+  const base = kind === 'hull' ? HULL_THREAT[target.type] ?? 1.3 : kind === 'crew' ? 1.15 : kind === 'minion' ? 0.6 : 1;
+  const shooting = shooterId && (shooterId === target.id || shooterId === target.occupantId) ? 2 : 1;
+  return base * shooting / (1 + distance / 35);
+}
+const threatScore = (weight, eff, held) => weight * Math.max(eff, 0.05) * (held ? 1.6 : 1);
+
 /**
  * Unified threat picker. `effectFor(target)` returns how well the shooter can
  * hurt the target (0..1); hulls below MIN_ARMOR_EFFECT are reported in
  * `danger` instead of being engaged. A held target only needs to pass the
  * sight checks again; a full sweep runs when `scan` is true. `exclude(id)`
  * skips targets the caller cannot engage right now (a mount's blacklist), so
- * the next-best visible target is returned instead.
+ * the next-best visible target is returned instead. A numeric `infantryEffect`
+ * replaces the callback for bodies whose effectiveness is constant.
  */
 export function pickBotThreat(game, p, br, {
-  observer = p, effectFor = () => 1, omniRange = 0, sightRange, scan = true, now = game.now,
+  observer = p, effectFor = () => 1, infantryEffect = null, omniRange = 0, sightRange, scan = true, now = game.now,
   ignoreVehicleId = null, includeInfantry = true, includeHulls = true, exclude = null, airSightRange = null, airOmniRange = null,
 } = {}) {
   // Titanfall: the cloak gate in observeBotTarget (docs/titanfall.md §9).
@@ -211,39 +244,51 @@ export function pickBotThreat(game, p, br, {
   const shooterId = br.damageFrom && now - br.damageFrom.at < 3000 ? br.damageFrom.id : null;
   let best = null, danger = null;
   const consider = (target, sighting, kind) => {
-    const eff = effectFor(target, sighting.distance);
-    const base = kind === 'hull' ? HULL_THREAT[target.type] ?? 1.3 : kind === 'crew' ? 1.15 : kind === 'minion' ? 0.6 : 1;
-    const shooting = shooterId && (shooterId === target.id || shooterId === target.occupantId) ? 2 : 1;
-    const held = target.id === heldId ? 1.6 : 1;
-    const raw = base * shooting / (1 + sighting.distance / 35);
+    const eff = kind !== 'hull' && infantryEffect != null ? infantryEffect : effectFor(target, sighting.distance);
+    const raw = threatWeight(target, kind, sighting.distance, shooterId);
     if (kind === 'hull' && eff < MIN_ARMOR_EFFECT) {
       if (!danger || raw > danger.score) danger = { target, sighting, kind, score: raw };
       return;
     }
-    const score = raw * Math.max(eff, 0.05) * held;
+    const score = threatScore(raw, eff, target.id === heldId);
     if (!best || score > best.score) best = { target, sighting, kind, eff, score };
   };
   const tracked = id => id === heldId && br.noticeProgress >= 1;
   const sweepAll = scan;
+  // Keep the order and set of callbacks intact when a caller filters IDs.
+  const broadPhase = sweepAll && !exclude && Math.abs(observer.yaw) < 1e6;
+  const profile = broadPhase ? botDifficulty(br.difficulty) : null;
+  const tracking = br.noticeProgress >= 1;
   if (includeInfantry) {
     // Titanfall: attrition minions (engine.npcs, WP8) too, weighted below pilots.
     const pool = isTitanfall(game.mode.mode) ? game.combatants ?? game.entities : game.entities;
+    const bounds = broadPhase ? sightBounds(observer, profile, options, tracking, false) : null;
     for (const o of sweepAll ? pool.values() : [pool.get(heldId)]) {
-      if (!o || o === p || o.state !== 'alive' || !game.mode.isEnemy(p, o)) continue;
+      if (!o || o === p || o.state !== 'alive' || (bounds && outsideSight(bounds, o)) || !game.mode.isEnemy(p, o)) continue;
       if (exclude?.(o.id)) continue;
       if (o.tfNpc && Math.hypot(o.x - observer.x, o.z - observer.z) > 40) continue;
       const seated = !!o.vehicleId;
       if (seated && !seatedExposed(game, o)) continue;
       if (game.mode.canDamage?.(p, o) === false) continue;
+      const kind = seated ? 'crew' : o.tfNpc ? 'minion' : 'infantry';
+      // Only hulls can produce a separate danger contact. A body's horizontal
+      // distance gives an upper bound on its score; equal scores keep the first.
+      if (best && infantryEffect != null) {
+        const flat = Math.hypot(o.x - observer.x, o.z - observer.z);
+        const weight = threatWeight(o, kind, flat, shooterId);
+        if (threatScore(weight, infantryEffect, o.id === heldId) <= best.score) continue;
+      }
       const sighting = observeBotTarget(observer, o, game.solidAt, smoke, now, tracked(o.id), br.difficulty, options);
-      if (sighting) consider(o, sighting, seated ? 'crew' : o.tfNpc ? 'minion' : 'infantry');
+      if (sighting) consider(o, sighting, kind);
     }
   }
   if (includeHulls && (sweepAll || (typeof heldId === 'string' && heldId.startsWith('vehicle:')))) {
-    for (const { v, occupant } of hostileHulls(game, p, ignoreVehicleId, sweepAll ? null : heldId.slice(8))) {
+    const bounds = broadPhase ? sightBounds(observer, profile, options, tracking, true) : null;
+    const airBounds = broadPhase && airOptions !== options ? sightBounds(observer, profile, airOptions, tracking, true) : null;
+    for (const { v, occupant } of hostileHulls(game, p, ignoreVehicleId, sweepAll ? null : heldId.slice(8), bounds, airBounds)) {
       const id = `vehicle:${v.id}`;
       if (exclude?.(id)) continue;
-      const air = airOptions !== options && !v.grounded && (v.type === 'helicopter' || v.type === 'transport' || v.type === 'plane');
+      const air = airOptions !== options && airborne(v);
       const sighting = observeBotVehicle(observer, v, game.solidAt, smoke, now, tracked(id), br.difficulty, air ? airOptions : options);
       if (sighting) consider(hullTarget(v, occupant, lockScale), sighting, 'hull');
     }
@@ -520,6 +565,27 @@ function titanSightAim(v, aim, meta, wander, inp) {
   inp.pitch = Math.max(-1.4, Math.min(1.4, pitch + wander.pitch));
 }
 
+// Only the frozen topology and rules are shared. Occupants, pose, selection,
+// heat, ammunition and contacts are read again on every call.
+const mountProfiles = new Map();
+function mountProfile(type, seatId) {
+  const key = `${type}:${seatId}`;
+  let profile = mountProfiles.get(key);
+  if (profile) return profile;
+  const weapons = seatWeaponList(type, seatId);
+  if (!weapons.length) return null;
+  const order = vehicleMountOrder(type);
+  for (const w of weapons) w.index = order.indexOf(`${seatId}:${w.mount}`);
+  // Beam-only seats and flak favour hulls over infantry.
+  const infantryEffect = Math.max(...weapons.map(w => VEHICLE_WEAPONS[w.weapon]?.beam ? BEAM_SUITABILITY.infantry
+    : VEHICLE_WEAPONS[w.weapon]?.flak ? AA_BOT.infantryEffect : 1));
+  const effectFor = target => Math.max(...weapons.map(w => armorMultiplier(vehicleWeaponMeta(w.weapon)?.cls, target.armor)));
+  profile = { weapons, infantryEffect, effectFor, radar: weapons.some(w => VEHICLE_WEAPONS[w.weapon]?.flak),
+    beamWeapon: weapons.find(w => VEHICLE_WEAPONS[w.weapon]?.beam) };
+  mountProfiles.set(key, profile);
+  return profile;
+}
+
 /**
  * Drive one occupied weapon seat: pick the threat, select the mount weapon
  * that hurts it, lead and drop-compensate, and pull the trigger only when the
@@ -528,8 +594,9 @@ function titanSightAim(v, aim, meta, wander, inp) {
  */
 export function applyMountedCombat(game, br, p, v, seatId, now, dtS, inp, { threatAxis = null, aircraft = false, sightRange, titan = false } = {}) {
   if (!isCombinedArms(game.mode.mode) || !mountSystem(game)) return null;
-  const weapons = seatWeaponList(v.type, seatId);
-  if (!weapons.length || !game.mode.canFire(p) || p.state !== 'alive') return null;
+  const mounts = mountProfile(v.type, seatId);
+  if (!mounts || !game.mode.canFire(p) || p.state !== 'alive') return null;
+  const { weapons, infantryEffect, effectFor, radar, beamWeapon } = mounts;
   let state = br.mounted;
   if (!state || state.vehicleId !== v.id || state.seatId !== seatId || state.lives !== p.lives) {
     state = br.mounted = { vehicleId: v.id, seatId, lives: p.lives, aim: new AimSteering(), targetId: null,
@@ -539,26 +606,19 @@ export function applyMountedCombat(game, br, p, v, seatId, now, dtS, inp, { thre
   const omniRange = v.type === 'tank' && seatId === 'driver' ? TANK_OMNI_RANGE : GUNNER_OMNI_RANGE;
   const primary = weapons[0].mount;
   const { observer } = mountedObserver(game, v, seatId, primary, p);
-  // A seat armed only with a sight-guided missile (the AT jeep) hunts hulls first.
-  // Flak (the mobile AA) is wasted on infantry: aircraft and light hulls come first.
-  const effectFor = target => target.kind === 'hull'
-    ? Math.max(...weapons.map(w => armorMultiplier(vehicleWeaponMeta(w.weapon)?.cls, target.armor)))
-    : Math.max(...weapons.map(w => VEHICLE_WEAPONS[w.weapon]?.beam ? BEAM_SUITABILITY.infantry
-      : VEHICLE_WEAPONS[w.weapon]?.flak ? AA_BOT.infantryEffect : 1));
-  const radar = weapons.some(w => VEHICLE_WEAPONS[w.weapon]?.flak);
   // While its sight-guided missile flies the gunner keeps the sight on that
   // target: no full sweeps and no weapon change until it has arrived. A
   // missile still riding this gunner's sight counts too (one launched on the
   // tick a weapon switch landed, or still flying past the planned time) until
   // it has flown past the range the target was last held at.
-  const riding = state.targetId != null && weapons.some(w => VEHICLE_WEAPONS[w.weapon]?.beam)
+  const riding = state.targetId != null && !!beamWeapon
     && beamMissileInFlight(game, p, v, (state.targetRange ?? 0) + 15);
   const guiding = riding || (state.guideUntil ?? 0) > now && state.targetId === state.guideTarget;
   const heldBr = { enemyId: state.targetId, noticeProgress: state.progress, difficulty: br.difficulty, damageFrom: br.damageFrom };
   // Targets the mount just failed to bring to bear are skipped inside the
   // picker, so the next-best visible threat is engaged meanwhile.
   const blacklisted = id => (state.blacklist.get(id) ?? 0) > now;
-  const observed = pickBotThreat(game, p, heldBr, { observer, effectFor, omniRange, ignoreVehicleId: v.id,
+  const observed = pickBotThreat(game, p, heldBr, { observer, effectFor, infantryEffect, omniRange, ignoreVehicleId: v.id,
     sightRange, ...(radar ? { airSightRange: AA_BOT.airSightRange, airOmniRange: AA_BOT.airOmniRange } : {}), scan: !guiding && ((br.index + (game.tickCounter ?? Math.floor(now / 50))) % 2 === 0 || !state.targetId), now,
     exclude: state.blacklist.size ? blacklisted : null });
   const profile = botDifficulty(br.difficulty);
@@ -589,7 +649,7 @@ export function applyMountedCombat(game, br, p, v, seatId, now, dtS, inp, { thre
   weapons.forEach((w, index) => {
     // A missile rail that is empty (re-arming) hands over to the gun meanwhile.
     const rules = VEHICLE_WEAPONS[w.weapon];
-    const empty = rules?.beam && (readMount(v, seatId, w.mount, vehicleMountOrder(v.type).indexOf(`${seatId}:${w.mount}`))?.ammo ?? 1) <= 0;
+    const empty = rules?.beam && (readMount(v, seatId, w.mount, w.index)?.ammo ?? 1) <= 0;
     const score = mountedSuitability(vehicleWeaponMeta(w.weapon), target, sighting.distance, rules) * (empty ? 0.25 : 1)
       + (index === (v.sel?.[seatId] ?? state.requestedSel ?? 0) ? 0.02 : 0);
     if (score > bestScore) { bestScore = score; choice = index; }
@@ -600,7 +660,7 @@ export function applyMountedCombat(game, br, p, v, seatId, now, dtS, inp, { thre
     state.selAt = now + 450; state.requestedSel = choice;
   }
   // A riding missile keeps the sight on its launcher's sight mount whatever is selected.
-  const active = riding ? weapons.find(w => VEHICLE_WEAPONS[w.weapon]?.beam) : weapons[Math.min(weapons.length - 1, Math.max(0, selected))];
+  const active = riding ? beamWeapon : weapons[Math.min(weapons.length - 1, Math.max(0, selected))];
   const meta = vehicleWeaponMeta(active.weapon), beam = VEHICLE_WEAPONS[active.weapon]?.beam ?? null;
   // A sight-guided missile is aimed (and judged on target) through its sight mount (the heli's chin gimbal).
   const { pose } = mountedObserver(game, v, seatId, beam ? VEHICLE_DEFS[v.type]?.mounts?.[active.mount]?.sight ?? active.mount : active.mount, p);
@@ -642,7 +702,7 @@ export function applyMountedCombat(game, br, p, v, seatId, now, dtS, inp, { thre
     state.blacklist.set(target.id, now + 2500); state.targetId = null; state.lastError = Infinity;
     return { target, sighting, recognized: true };
   }
-  const mount = readMount(v, seatId, active.mount, vehicleMountOrder(v.type).indexOf(`${seatId}:${active.mount}`));
+  const mount = readMount(v, seatId, active.mount, active.index);
   if (mount?.overheated || (mount?.heat ?? 0) > 0.82) state.cooling = true;
   if (state.cooling && (mount?.heat ?? 0) < 0.3 && !mount?.overheated) state.cooling = false;
   const hitscan = meta?.kind === 'hitscan';
@@ -653,7 +713,7 @@ export function applyMountedCombat(game, br, p, v, seatId, now, dtS, inp, { thre
   // A titan railgun holds the trigger to a full charge and releases it on target (a held full charge waits).
   const charged = titan ? VEHICLE_WEAPONS[active.weapon]?.chargeSeconds : 0;
   if (charged) {
-    const mountIndex = vehicleMountOrder(v.type).indexOf(`${seatId}:${active.mount}`);
+    const mountIndex = active.index;
     const release = (v.mounts?.[mountIndex]?.charge ?? 0) >= 0.97 && error < tolerance && lineClear();
     inp.wantFire = !release;
     return { target, sighting, recognized: true, fired: release };

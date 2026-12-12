@@ -87,9 +87,13 @@ const GROUND_REST_OUTPUTS = Object.freeze(['x','y','z','yaw','speed','yawRate','
 /** An aircraft wreck's sweep inputs and its outputs. */
 const WRECK_REST_INPUTS = Object.freeze(['x','y','z','vx','vy','vz','yaw','pitch','roll','gearDown']);
 const WRECK_REST_OUTPUTS = Object.freeze(['x','y','z','vx','vy','vz','speed','airspeed','grounded']);
+// All hull distance tests use at most two sums of radius and height plus
+// the resting hull's two metres of slack. Reject distant axes before
+// reading the neighbour's state. Near the boundary keep the exact test.
+const HULL_REACH = Math.ceil(2 * Math.max(...Object.values(VEHICLE_RULES).map(r => r.radius + r.height)) + 2);
+const distantHull = (other, x, z) => Math.abs(x - other.x) > HULL_REACH || Math.abs(z - other.z) > HULL_REACH;
 const readFields = (v, fields) => { const values = new Array(fields.length); for (let i = 0; i < fields.length; i++) values[i] = v[fields[i]]; return values; };
 const fieldsMatch = (v, fields, values) => { for (let i = 0; i < fields.length; i++) if (!Object.is(v[fields[i]], values[i])) return false; return true; };
-const writeFields = (v, fields, values) => { for (let i = 0; i < fields.length; i++) if (values[i] !== undefined || Object.hasOwn(v, fields[i])) v[fields[i]] = values[i]; };
 const cross = (a,b,c) => (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
 const byPoint = (a,b) => a[0]-b[0] || a[1]-b[1];
 /** Monotone-chain hull of the contact points; true when (x, z) lies inside it. */
@@ -118,23 +122,27 @@ function balancedSupport(points, x, z) {
   return true;
 }
 /** True when contact patches under all four footprint corners bear: the centre then lies inside their hull. */
-function bearsAllCorners(hull, heights, patches, spans, supportY, slopeSpan) {
+function bearsAllCorners(hull, cells, heights, spans, supportY, slopeSpan) {
   const corners = hull.corners;
   let borne = 0;
   for (let i = 0; i < heights.length; i++) {
     if (!(supportY - heights[i] <= slopeSpan + spans[i])) continue;
-    for (const point of patches[i]) {
-      const k = corners.indexOf(point);
-      if (k >= 0) borne |= 1 << k;
+    // Clipping preserves an original corner iff it lies on or inside all
+    // four cell edges. No polygons are needed until a corner loses support.
+    const bx = cells[2*i], bz = cells[2*i+1];
+    for (let k = 0; k < 4; k++) {
+      const point = corners[k];
+      if (point[0] >= bx && point[0] <= bx + 1 && point[1] >= bz && point[1] <= bz + 1) borne |= 1 << k;
     }
     if (borne === 15) return true;
   }
   return false;
 }
 /** The corners of every contact patch that bears. */
-function bearingPoints(heights, patches, spans, supportY, slopeSpan) {
+function bearingPoints(hull, cells, heights, spans, supportY, slopeSpan) {
   const points = [];
-  for (let i = 0; i < heights.length; i++) if (supportY - heights[i] <= slopeSpan + spans[i]) for (const point of patches[i]) points.push(point);
+  for (let i = 0; i < heights.length; i++) if (supportY - heights[i] <= slopeSpan + spans[i])
+    for (const point of cellPatch(hull, cells, 2*i)) points.push(point);
   return points;
 }
 /** Support patches per footprint, aligned with footprintCells (read-only). */
@@ -153,6 +161,27 @@ function planeCell(plane, hull, cells, i) {
   return plane.cells[i >> 1]
     ?? (plane.cells[i >> 1] = floorCell(plane.field, cells[i], cells[i + 1], plane.floor.corners, plane.a, plane.b,
       () => cellPatch(hull, cells, i)));
+}
+/**
+ * Before clipping a turned floor to one cell, try the whole unit square.
+ * The floor and both surface triangles are affine: their gap is smallest at
+ * one of the four corners. Test an expanded height interval too. Anything
+ * close to contact falls through to the original clipped polygon test.
+ */
+function clearFloorSquare(plane, bx, bz, height, world) {
+  const { field, a, b, c } = plane;
+  const x0 = a * bx, x1 = a * (bx + 1), z0 = b * bz, z1 = b * (bz + 1);
+  const margin = 1e-7, tolerance = SMOOTH_HULL_RULES.overlap - margin;
+  const ground = field.topAt(bx, bz);
+  if (ground >= 0 && (field.cornerY(bx, bz) - (x0 + z0 + c) > tolerance
+      || field.cornerY(bx + 1, bz) - (x1 + z0 + c) > tolerance
+      || field.cornerY(bx, bz + 1) - (x0 + z1 + c) > tolerance
+      || field.cornerY(bx + 1, bz + 1) - (x1 + z1 + c) > tolerance)) return false;
+  let low = Math.floor(Math.min(x0, x1) + Math.min(z0, z1) + c + 0.03 - margin);
+  const high = Math.floor(Math.max(x0, x1) + Math.max(z0, z1) + c + height - 0.01 + margin);
+  if (low <= ground) low = Math.max(low, field.topY(bx, bz) + 1);
+  for (let y = low; y <= high; y++) if (isSolidBlock(world.getBlock(bx, y, bz))) return false;
+  return true;
 }
 /** Clip the oriented footprint to one supporting voxel's actual top face. */
 function supportPatch(hull, bx, bz) {
@@ -441,6 +470,7 @@ export class VehicleSystem {
     for (let i = 0; i < cells.length; i += 2) {
       let bottom = Math.floor(y + 0.03), top = Math.floor(y + h - 0.01);
       if (plane) {
+        if (!plane.cells[i >> 1] && clearFloorSquare(plane, cells[i], cells[i + 1], h, world)) continue;
         // The terrain under a smooth surface (below its top voxel + 1) is not among the voxel layers.
         const cell = planeCell(plane, hull, cells, i);
         bottom = Math.floor(cell.low + plane.c + 0.03);
@@ -457,7 +487,7 @@ export class VehicleSystem {
         if (isSolidBlock(world.getBlock(cells[i], by, cells[i + 1]))) return false;
     }
     for (const other of this.vehicles.values()) {
-      if (other === v || other.id === v.id || !blocksHulls(other)) continue;
+      if (other === v || distantHull(other, x, z) || other.id === v.id || !blocksHulls(other)) continue;
       if(Math.hypot(x-other.x,z-other.z)>VEHICLE_RULES[v.type].radius+VEHICLE_RULES[other.type].radius+VEHICLE_RULES[other.type].height)continue;
       if (isAircraft(other.type)) {
         const box=vehicleHullParts(v,x,y,z,yaw)[0];
@@ -488,7 +518,7 @@ export class VehicleSystem {
           }
     }
     for(const other of this.vehicles.values()) {
-      if (other === v || other.id === v.id || !blocksHulls(other)) continue;
+      if (other === v || distantHull(other, x, z) || other.id === v.id || !blocksHulls(other)) continue;
       if(Math.hypot(x-other.x,z-other.z)>VEHICLE_RULES[v.type].radius+VEHICLE_RULES[other.type].radius+VEHICLE_RULES[v.type].height+VEHICLE_RULES[other.type].height)continue;
       const otherParts=vehicleHullParts(other);
       for (const part of parts) for (const body of otherParts) if (hullBoxesOverlap(part,body)) return false;
@@ -500,12 +530,14 @@ export class VehicleSystem {
     if (isBoatType(v.type)) return boatPlacement(this, v, x, z);
     const def = VEHICLE_RULES[v.type], hull = hullFootprint(v.type, x, z, v.yaw);
     const maxStep = def.maxStep ?? 0.25, maxSlope = def.maxSlope ?? 0.1;
-    const offset = isAircraft(v.type) ? vehicleSupportOffset(v) : 0;
-    const cells=footprintCells(hull), heights=[], patches=[], spans=[];
+    const aircraft = isAircraft(v.type), offset = aircraft ? vehicleSupportOffset(v) : 0;
+    const cells=footprintCells(hull), heights=new Array(cells.length >> 1), spans=new Array(cells.length >> 1);
     // On smooth ground a column's support is the root height at which the hull
     // (tilted floor, or aircraft boxes) touches its surface or its voxel top.
-    const plane=this.groundPlane(v,v.y,hull,v.yaw,cells);
-    const air=isAircraft(v.type)?this.aircraftSupport(v,x,z,cells):null;
+    const plane=aircraft ? null : this.groundPlane(v,v.y,hull,v.yaw,cells);
+    // A craft over open air has no support to refine. Defer the full
+    // underside sweep until at least one column has a ground candidate.
+    let air = aircraft ? undefined : null;
     // A missing centre or corner is a hole, not proof that the whole chassis
     // lacks ground. Contact patches include both tracks/wheels at every yaw.
     let supportY=-Infinity;
@@ -523,22 +555,24 @@ export class VehicleSystem {
         if(!smooth) rise=1;
       } else {
         height=this.ground(bx+0.5,bz+0.5,v.y+offset,maxStep);
+        if (height != null && air === undefined) air = this.aircraftSupport(v, x, z, cells);
         if(air && height!=null && height===air.field.topY(bx,bz)+1) {
           const over=air.cells.get(bz*air.field.sx+bx);
           height=over===undefined?null:v.y+over+offset;
         }
       }
       if(height==null)continue;
-      heights.push(height); patches.push(cellPatch(hull,cells,i)); spans.push(rise);
+      heights[i >> 1] = height;
+      spans[i >> 1] = rise;
       supportY=Math.max(supportY,height);
     }
-    if(!heights.length)return null;
+    if(supportY===-Infinity)return null;
     const y=air?Math.max(supportY-offset,v.y+air.over):supportY-offset;
     const slopeSpan=(plane||air?Math.max(maxSlope,SMOOTH_HULL_RULES.balanceSlope):maxSlope)*Math.min(hull.halfWidth,hull.halfLength)*2;
     // Deep pit floors do not bear load while the opposite rim bridges the gap.
     // If the remaining contact patches cannot balance the centre, it must fall.
     // A full step read off a tilted floor may come out a hair over it.
-    if (!(bearsAllCorners(hull,heights,patches,spans,supportY,slopeSpan) || balancedSupport(bearingPoints(heights,patches,spans,supportY,slopeSpan),x,z))
+    if (!(bearsAllCorners(hull,cells,heights,spans,supportY,slopeSpan) || balancedSupport(bearingPoints(hull,cells,heights,spans,supportY,slopeSpan),x,z))
         || y-v.y>maxStep+1e-6 || !this.clearHull(v,x,y,z)) return null;
     // Heights read off the smooth surface wobble in the last bits: a resting hull keeps its y
     // exactly, or its rest memo never hits and it is simulated every substep.
@@ -1048,7 +1082,9 @@ export class VehicleSystem {
   }
   /** The bodies resolveInfantry considers for a hull at its current pose. */
   infantryInReach(v, body) {
-    return !(body.state !== 'alive' || body.vehicleId || body.ghostVehicleId === v.id || Math.hypot(body.x - v.x, body.z - v.z) > VEHICLE_RULES[v.type].radius + 2);
+    if (body.state !== 'alive' || body.vehicleId || body.ghostVehicleId === v.id) return false;
+    const dx = body.x - v.x, dz = body.z - v.z, reach = VEHICLE_RULES[v.type].radius + 2;
+    return !(Math.abs(dx) > reach || Math.abs(dz) > reach || Math.hypot(dx, dz) > reach);
   }
   /** Plan every push before changing a body. A pinned pedestrian stops a light
    * chassis; a slow heavy hull shoves them sideways instead when it can. */
@@ -1964,7 +2000,7 @@ export class VehicleSystem {
     const own = VEHICLE_RULES[v.type], reach = own.radius + own.height + 2;
     let j = 0;
     for (const other of this.vehicles.values()) {
-      if (other === v || other.id === v.id || !blocksHulls(other)) continue;
+      if (other === v || distantHull(other, v.x, v.z) || other.id === v.id || !blocksHulls(other)) continue;
       const rules = VEHICLE_RULES[other.type];
       if (Math.hypot(v.x - other.x, v.z - other.z) > reach + rules.radius + rules.height) continue;
       if (!list) { (this.neighborScratch ??= []).push(other, other.x, other.y, other.z, other.yaw, other.pitch, other.roll, other.gearDown); continue; }
@@ -1983,7 +2019,15 @@ export class VehicleSystem {
   }
   endRest(v, memo) {
     if (!Object.is(v.hp, memo.hp) || memo.touches !== this.infantryTouches || this.fallSpeeds.has(v.id)) { this.restMemos.delete(v); return; }
-    memo.outputs = readFields(v, memo.kind === 'ground' ? GROUND_REST_OUTPUTS : WRECK_REST_OUTPUTS);
+    // Already matched input fields need writing only when the pass changed
+    // them. A settled hull usually has nothing to write back at all.
+    const ground = memo.kind === 'ground', inputs = ground ? GROUND_REST_INPUTS : WRECK_REST_INPUTS;
+    const writes = [];
+    for (const field of ground ? GROUND_REST_OUTPUTS : WRECK_REST_OUTPUTS) {
+      const i = inputs.indexOf(field);
+      if (i < 0 || !Object.is(memo.inputs[i], v[field])) writes.push(field, v[field]);
+    }
+    memo.outputs = writes;
     this.restMemos.set(v, memo);
   }
   replayRest(v, kind, previous, dt) {
@@ -1991,7 +2035,10 @@ export class VehicleSystem {
     if (!memo || memo.kind !== kind || memo.dt !== dt || memo.world !== this.engine.world || memo.revision !== (this.engine.blockRevision ?? 0)) return false;
     if (previous && !(Object.is(memo.pre[0], previous.x) && Object.is(memo.pre[1], previous.y) && Object.is(memo.pre[2], previous.z) && Object.is(memo.pre[3], previous.yaw))) return false;
     if (!fieldsMatch(v, kind === 'ground' ? GROUND_REST_INPUTS : WRECK_REST_INPUTS, memo.inputs) || !this.restNeighbors(v, memo.neighbors)) return false;
-    writeFields(v, kind === 'ground' ? GROUND_REST_OUTPUTS : WRECK_REST_OUTPUTS, memo.outputs);
+    for (let i = 0; i < memo.outputs.length; i += 2) {
+      const field = memo.outputs[i], value = memo.outputs[i + 1];
+      if (value !== undefined || Object.hasOwn(v, field)) v[field] = value;
+    }
     return true;
   }
   runover(v, victim, driver, impactSpeed) {

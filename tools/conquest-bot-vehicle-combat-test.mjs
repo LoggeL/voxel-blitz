@@ -126,6 +126,63 @@ const run = (f, seconds, decide = null) => {
   assert.equal(recheck(hull), null, 'the next recheck sees the empty vehicle immediately');
 }
 
+// A sweep and a direct recheck must agree on the weather and tracking boundaries.
+{
+  const f = fixture({ enemySeat: null });
+  f.game.mode.weatherEffects = () => ({ vision: 0.5, recognition: 0.75, lock: 0.8 });
+  const br = { ...f.br, enemyId: f.human.id, noticeProgress: 1 };
+  const check = (sightRange, omniRange = 0) => {
+    const options = { sightRange, omniRange, includeHulls: false };
+    const sweep = pickBotThreat(f.game, f.p, br, options);
+    assert.deepEqual(sweep, pickBotThreat(f.game, f.p, br, { ...options, scan: false }));
+    return sweep;
+  };
+  f.p.yaw = 64.9999 * Math.PI / 180;
+  assert.equal(check(56)?.target, f.human, 'weather range plus the 12 m tracking margin includes the boundary');
+  assert.equal(check(55.9999), null);
+  f.p.yaw = Math.PI;
+  assert.equal(check(56, 40)?.target, f.human, 'the omni boundary includes targets directly behind the observer');
+  assert.equal(check(56, 39.9999), null);
+}
+
+// Hull vision uses the offset eye of the mount. Radar applies only while airborne.
+{
+  const f = fixture({ enemyType: 'helicopter' });
+  const observer = { x: 120, z: 120, eyeX: f.hull.x, eyeZ: f.hull.z + 40, yaw: Math.PI, pitch: 0,
+    eyeY: f.hull.y + VEHICLE_RULES.helicopter.height * 0.5 };
+  const options = { observer, includeInfantry: false, sightRange: 10, airSightRange: 40, airOmniRange: 40 };
+  f.hull.grounded = false;
+  assert.equal(pickBotThreat(f.game, f.p, f.br, options)?.target?.vehicleId, f.hull.id);
+  f.hull.grounded = true;
+  assert.equal(pickBotThreat(f.game, f.p, f.br, options), null, 'the same hull loses the extended range when landed');
+}
+
+// Only a caller that supplies a constant body rating can skip a losing sight
+// test. A dynamic callback still receives every visible contact, in order.
+{
+  const f = fixture({ enemySeat: null });
+  const other = { id: 'other', state: 'alive', x: f.human.x, y: f.human.y, eyeY: f.human.eyeY,
+    z: f.human.z - 15, yaw: 0, pitch: 0 };
+  let rays = 0;
+  const game = { mode: { mode: 'conquest', isEnemy: () => true }, now: f.game.now, solidAt: () => false,
+    entities: new Map([[f.human.id, f.human], [other.id, other]]),
+    projectiles: { smoke: { blocksSight: () => { rays++; return false; } } } };
+  const pick = (br, options) => pickBotThreat(game, f.p, br, { includeHulls: false, ...options });
+  const seen = [];
+  const reference = pick(f.br, { effectFor: o => { seen.push(o.id); return 0.35; } });
+  assert.deepEqual(seen, [f.human.id, other.id]);
+  assert.equal(rays, 10);
+  rays = 0;
+  const constant = { infantryEffect: 0.35 };
+  assert.deepEqual(pick(f.br, constant), reference);
+  assert.equal(rays, 5, 'the distant contact cannot beat the visible closer one');
+  assert.equal(pick(f.br, { effectFor: o => o === other ? 1 : 0.1 }).target, other);
+  assert.equal(pick({ ...f.br, enemyId: other.id, noticeProgress: 1 }, constant).target, other);
+  assert.equal(pick({ ...f.br, damageFrom: { at: game.now, id: other.id } }, constant).target, other);
+  other.z = f.human.z;
+  assert.equal(pick(f.br, constant).target, f.human, 'ties retain the first contact');
+}
+
 // --- legacy weapon helper ---------------------------------------------------------------
 {
   const f = fixture(); f.p.owned = ['rifle', 'knife']; f.p.mag[rocket] = 1;

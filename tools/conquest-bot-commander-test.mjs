@@ -10,7 +10,7 @@ import { createMapState, getMapMeta } from '../shared/worlddata.js';
 import { GameEngine } from '../server/game.js';
 import { attachBots } from '../server/bots.js';
 import { TICK_MS } from '../server/protocol/admission.js';
-import { BotCommander, COMMANDER_PLAN_MS, STAGE_MIN, STAGE_MAX, STAGE_ANGLE, frontlineTiers, readConquestView } from '../server/bot-commander.js';
+import { BotCommander, COMMANDER_PLAN_MS, DEFEND_ALERT_RADIUS, STAGE_MIN, STAGE_MAX, STAGE_ANGLE, frontlineTiers, readConquestView } from '../server/bot-commander.js';
 import { KIT_IDS } from '../shared/conquest-contract.js';
 import { BOT_FLEX_POOL } from '../shared/conquest-kits.js';
 import { FPV_BOT_RULES } from '../shared/fpv-rules.js';
@@ -35,6 +35,25 @@ function fixture(n = 16) {
   };
   const bodies = team => [...game.entities.values()].filter(p => p.bot && teamOf(p) === team);
   return { game, bots, policy, commander, teamOf, flag, replan, bodies };
+}
+
+// Flag ties retain map order. Changes of ownership and knowledge apply immediately.
+{
+  const flag = { id: 'C', owner: 'bravo', x: 0, z: 0 };
+  const west = { id: 'W', owner: 'bravo', x: -10, z: 0 };
+  const east = { id: 'E', owner: 'bravo', x: 10, z: 0 };
+  const commander = new BotCommander({ world }, { brains: [] });
+  commander.view = { flags: [flag, west, east], bases: { bravo: { x: 30, z: 30 } } };
+  assert.equal(commander.enemyAxis(flag, 'alpha'), Math.PI / 2);
+  west.owner = 'alpha';
+  assert.equal(commander.enemyAxis(flag, 'alpha'), -Math.PI / 2);
+  east.owner = null;
+  assert.equal(commander.enemyAxis(flag, 'alpha'), -3 * Math.PI / 4);
+  const edge = DEFEND_ALERT_RADIUS * 1.5;
+  const ts = { team: 'alpha', knowledge: [{ x: edge, z: 0 }, { x: 0, z: 4 }, { x: edge + 1, z: 0 }] };
+  assert.deepEqual(commander.threatOrigin(flag, ts), { x: edge / 2, z: 2 });
+  ts.knowledge.splice(0, 1);
+  assert.deepEqual(commander.threatOrigin(flag, ts), { x: 0, z: 4 });
 }
 
 // --- registration and the frontline ------------------------------------------

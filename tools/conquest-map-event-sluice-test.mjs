@@ -76,6 +76,21 @@ rocket('a'); rocket('a');
 F.run(TICK_MS);
 assert.equal(north.phase, 'warning', 'five rockets: the groan');
 assert(closedCrossings(game).has(NORTH.crossing), 'ford-north closes for bot drivers from the groan on');
+// A caller already building the event view supplies its closures. An empty set
+// is meaningful, and a later normal call must still read the actual events.
+{
+  const closures = new Set([SOUTH.crossing]);
+  assert.deepEqual(closedCrossings(game, closures), closures);
+  closures.clear();
+  assert.equal(closedCrossings(game, closures).size, 0, 'a reopened crossing is visible immediately');
+  assert(closedCrossings(game).has(NORTH.crossing), 'omitting the set reads the current event view');
+  const bridge = { active: true, closed: true, crossing: 'iron-bridge' };
+  const isolated = { mode: { policy: { bridge: { view: () => bridge } } } };
+  closures.add(NORTH.crossing);
+  assert.deepEqual(closedCrossings(isolated, closures), new Set([bridge.crossing, NORTH.crossing]));
+  bridge.closed = false;
+  assert.deepEqual(closedCrossings(isolated, closures), new Set([NORTH.crossing]), 'bridge state is read on every call');
+}
 const fordN = game.mapMeta.conquest.crossings.find(c => c.id === NORTH.crossing);
 assert(hazardAt(game, { x: fordN.x, y: 21, z: fordN.z }, 'alpha'), 'bots clear the ford below the gates from the groan on');
 
@@ -174,6 +189,23 @@ Object.assign(westTank, { x: fordN.x - 30, z: fordN.z, y: groundY(world, fordN.x
 for (const v of game.vehicles.vehicles.values()) if (v !== westTank && v.team === 'bravo' && Math.hypot(v.x - fordN.x, v.z - fordN.z) < 160) Object.assign(v, { hp: 0, respawnIn: 1e9 });
 F.place(crew, westTank.x, westTank.z);
 assert(game.vehicles.enter(crew, westTank.id, 'driver'));
+// Both teams see one census. A second view at the same game time sees movement.
+{
+  const controller = again.controller, count = controller.fordArmour, x = westTank.x;
+  let calls = 0;
+  controller.fordArmour = function () { calls++; return count.call(this); };
+  const posted = () => system.view().tasks.bravo.some(t => t.id === 'sluice-north:demolish:sluice-north');
+  try {
+    assert(posted(), 'the occupied ford posts the expected task');
+    assert.equal(calls, 1, 'building tasks never re-enters the event view');
+    westTank.x = fordN.x + controller.release.bots.reach + 1;
+    assert(!posted(), 'a vehicle leaving the ford clears the task immediately');
+    assert.equal(calls, 2, 'the census is shared only within one view');
+  } finally {
+    westTank.x = x;
+    delete controller.fordArmour;
+  }
+}
 const east = again.controller.botTasks('bravo').map(t => t.id);
 assert.deepEqual(east, ['demolish:sluice-north'], `EAST, run over by a WEST tank at the ford, blows the sluice (${east})`);
 assert.deepEqual(again.controller.botTasks('alpha'), [], 'nobody shoots at the sluice: WEST posts no guard');

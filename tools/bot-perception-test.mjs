@@ -22,6 +22,26 @@ assert(exposed.recognitionMs >= 320, 'even a close open target needs reaction ti
 assert.deepEqual(exposed.aimPoint, playerHitboxes(target).find(box => box.zone === 'torso').center,
   'uncovered targets are aimed at the torso');
 
+// Each individual point can be the only one visible behind cover. Check the
+// rotated points against the full body model and the importance of each sample.
+{
+  const leaning = player('leaning', 20.5, 1, 20.5);
+  Object.assign(leaning, { yaw: 0.6, pitch: -0.15, crouch: true, leanT: 0.83, proneT: 0.22 });
+  const boxes = playerHitboxes(leaning);
+  const torso = boxes.find(b => b.zone === 'torso');
+  const side = sign => torso.center.map((v, i) => v + torso.basis[0][i] * torso.half[0] * 0.85 * sign);
+  const points = [torso.center, boxes.find(b => b.zone === 'head').center, boxes.find(b => b.zone === 'hips').center,
+    side(-1), side(1)];
+  for (const [index, weight] of [0.35, 0.2, 0.15, 0.15, 0.15].entries()) {
+    const seen = [];
+    const smoke = { blocksSight: (_origin, point) => seen.push(point) !== index + 1 };
+    const partial = observeBotTarget(observer, leaning, () => false, smoke, 1000);
+    assert.deepEqual(seen, points);
+    assert.deepEqual(partial.aimPoint, points[index]);
+    assert.equal(partial.exposure, weight);
+  }
+}
+
 target.z = 40.5;
 assert.equal(see(), null, 'no acquisition behind the bot');
 assert.equal(see(() => false, true), null, 'held targets do not grant rear vision');

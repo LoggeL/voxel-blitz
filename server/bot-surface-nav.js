@@ -104,6 +104,8 @@ export class SurfaceNav {
     this.colScratch = [];
     // Node offset of each direction's neighbour cell (layer 0), for flood fills.
     this.dirOffsets = Int32Array.from(DIRS, ([dx, dz]) => (dz * this.gw + dx) * 2);
+    // Edge bit d*2+l leads to layer l of the neighbour in direction d.
+    this.edgeOffsets = Int32Array.from({ length: 16 }, (_, bit) => this.dirOffsets[bit >> 1] + (bit & 1));
     this.floodQueue = null;
     this.watch = null;          // TerrainWatch over the engine's changed-block log (set by the bot manager)
   }
@@ -241,6 +243,13 @@ export class SurfaceNav {
     const getBlock = this.world.getBlock;
     let best = NaN, bestDelta = Infinity;
     const top = Math.min(this.sy - 2, h + up), bottom = Math.max(1, h - down);
+    // A flat step is the unique nearest floor. Try it before scanning the
+    // other levels, retaining the high-to-low tie break on uneven ground.
+    if (Number.isInteger(h) && Number.isInteger(top) && h >= bottom && h <= top) {
+      const current = getBlock(x, h, z);
+      if (passable(getBlock(x, h + 1, z)) &&
+          (FLUID_BLOCKS.has(current) || (isSolidBlock(getBlock(x, h - 1, z)) && passable(current)))) return h;
+    }
     let above = getBlock(x, top + 1, z), at = getBlock(x, top, z);
     for (let feet = top; feet >= bottom; feet--) {
       const below = getBlock(x, feet - 1, z);
@@ -248,7 +257,8 @@ export class SurfaceNav {
         || (isSolidBlock(below) && passable(at) && passable(above));
       if (surface) {
         const delta = Math.abs(feet - h);
-        if (delta < bestDelta) { best = feet; bestDelta = delta; if (!delta) break; }
+        if (delta < bestDelta) { best = feet; bestDelta = delta; }
+        if (feet <= h) break;
       }
       above = at; at = below;
     }
@@ -370,7 +380,7 @@ export class SurfaceNav {
     // Strongly connected components are overkill here: label by forward
     // reachability from the largest region, others get their own labels.
     // Edges only join in-bounds neighbours, so a neighbour is node base + offset.
-    const component = this.component, flags = this.flags, edges = this.edges, off = this.dirOffsets;
+    const component = this.component, flags = this.flags, edges = this.edges, off = this.edgeOffsets;
     const nodes = this.nodes, queue = (this.floodQueue ??= new Int32Array(nodes)), seeds = this.seeds;
     first = Math.max(0, Math.min(first, this.labels));
     if (!first) component.fill(-1);
@@ -382,14 +392,11 @@ export class SurfaceNav {
       queue[write++] = s; component[s] = label; seeds[label] = s;
       while (read < write) {
         const node = queue[read++];
-        let mask = edges[node];
         const base = node & ~1;
-        for (let d = 0; mask; d++, mask >>= 2) {
-          const bits = mask & 3;
-          if (!bits) continue;
-          const next = base + off[d];
-          if ((bits & 1) && component[next] < 0) { component[next] = label; queue[write++] = next; }
-          if ((bits & 2) && component[next + 1] < 0) { component[next + 1] = label; queue[write++] = next + 1; }
+        // Visit just the present edges, lowest bit first as in the layer scan.
+        for (let mask = edges[node]; mask; mask &= mask - 1) {
+          const next = base + off[31 - Math.clz32(mask & -mask)];
+          if (component[next] < 0) { component[next] = label; queue[write++] = next; }
         }
       }
       this.sizes[label] = write;
@@ -432,6 +439,9 @@ export class SurfaceNav {
         const x = cx + dx, z = cz + dz;
         if (x < 0 || z < 0 || x >= this.gw || z >= this.gd) continue;
         const c = z * this.gw + x;
+        const px = x * this.cell + this.cell / 2 - point.x;
+        const pz = z * this.cell + this.cell / 2 - point.z;
+        if (Math.abs(px) >= bestScore || Math.abs(pz) >= bestScore) continue;
         for (let l = 0; l < 2; l++) {
           const node = c * 2 + l;
           if (!this.flags[node]) continue;
@@ -440,12 +450,13 @@ export class SurfaceNav {
           if (this.cell < 4 && this.sizes[this.component[node]] < SLIVER_NODES) continue;
           const dh = Number.isFinite(y) ? Math.abs(this.height[node] - y) : 0;
           if (Number.isFinite(y) && dh > 4 + r) continue;
-          const [px, pz] = this.cellCenter(c);
-          const score = Math.hypot(px - point.x, pz - point.z) + dh * 1.5 + (this.flags[node] & F_WATER ? 6 : 0);
+          const score = Math.hypot(px, pz) + dh * 1.5 + (this.flags[node] & F_WATER ? 6 : 0);
           if (score < bestScore) { bestScore = score; best = node; }
         }
       }
-      if (best !== NODE_NONE && r >= 1) break;
+      // Other cell centres are at least half a cell away. Both penalties
+      // are nonnegative, so a closer match cannot lose to the next ring.
+      if (best !== NODE_NONE && (r >= 1 || bestScore < this.cell / 2)) break;
     }
     return best;
   }
@@ -755,25 +766,24 @@ export class SurfaceNav {
     return null;
   }
 
-  /** Nodes reachable forward from a start point (for diagnostics and tests). */
-  reachableFrom(point) {
+  /**
+   * Union with an optional previous flood on this graph revision. Every
+   * successor of a visited node was already visited, even on one-way links.
+   */
+  reachableFrom(point, seen = null) {
     const start = this.nodeAt(point);
-    const seen = new Uint8Array(this.nodes);
-    if (start === NODE_NONE) return seen;
-    const edges = this.edges, off = this.dirOffsets;
+    seen ??= new Uint8Array(this.nodes);
+    if (start === NODE_NONE || seen[start]) return seen;
+    const edges = this.edges, off = this.edgeOffsets;
     const queue = (this.floodQueue ??= new Int32Array(this.nodes));
     let read = 0, write = 0;
     queue[write++] = start; seen[start] = 1;
     while (read < write) {
       const node = queue[read++];
-      let mask = edges[node];
       const base = node & ~1;
-      for (let d = 0; mask; d++, mask >>= 2) {
-        const bits = mask & 3;
-        if (!bits) continue;
-        const next = base + off[d];
-        if ((bits & 1) && !seen[next]) { seen[next] = 1; queue[write++] = next; }
-        if ((bits & 2) && !seen[next + 1]) { seen[next + 1] = 1; queue[write++] = next + 1; }
+      for (let mask = edges[node]; mask; mask &= mask - 1) {
+        const next = base + off[31 - Math.clz32(mask & -mask)];
+        if (!seen[next]) { seen[next] = 1; queue[write++] = next; }
       }
     }
     return seen;

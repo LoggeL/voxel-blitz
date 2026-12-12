@@ -25,9 +25,9 @@ export function bridgeView(game) {
 }
 
 /** Road crossing ids bot drivers may not use (the Iron Bridge from its groan on, plus what map events close). */
-export function closedCrossings(game) {
+export function closedCrossings(game, eventClosures) {
   const view = bridgeView(game);
-  const events = eventClosedCrossings(game);
+  const events = eventClosures ?? eventClosedCrossings(game);
   if (!events.size) return view?.closed ? new Set([view.crossing]) : NONE;
   return new Set([...(view?.closed ? [view.crossing] : []), ...events]);
 }

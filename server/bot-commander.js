@@ -208,7 +208,7 @@ export function readConquestView(game) {
       const x = f.x ?? s.x, y = f.y ?? s.y, z = f.z ?? s.z;
       return { id: f.id, x, y, z, radius: f.radius ?? s.radius ?? 20, owner: f.owner ?? null,
         control: Number.isFinite(f.control) ? f.control : 0, state: f.state ?? 'idle',
-        home: breakthrough ? null : f.home ?? homeOf({ ...s, x, z }), ...(breakthrough ? { role: f.role ?? null } : {}) };
+        home: breakthrough ? null : f.home ?? homeOf({ home: s.home, x, z }), ...(breakthrough ? { role: f.role ?? null } : {}) };
     });
     const flags = breakthrough ? allFlags.filter(f => f.role === 'active') : allFlags;
     return { flags, allFlags, breakthrough, front: view?.front ?? null, hqAnchors: view?.hqAnchors ?? null,
@@ -258,6 +258,10 @@ function stableHash(text) {
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
   return h >>> 0;
+}
+
+function squadSlot(squad, p) {
+  return squad ? Math.max(0, squad.members.indexOf(String(p.id))) : 0;
 }
 
 export class BotCommander {
@@ -1180,16 +1184,15 @@ export class BotCommander {
   slotOf(p) {
     const ts = this.teams.get(this.teamOf(p));
     const squad = ts?.memberSquad?.get(String(p.id));
-    if (!squad) return { squadId: 0, slot: 0 };
-    return { squadId: squad.id, slot: Math.max(0, squad.members.indexOf(String(p.id))) };
+    return { squadId: squad?.id ?? 0, slot: squadSlot(squad, p) };
   }
 
   /** Squad slot kit (shared BOT_SQUAD_SLOTS): assault, medic, engineer, then a flex kit. */
   kitFor(p) {
-    const { squadId } = this.slotOf(p);
     // Kit slots count bots only, so a squad a human joined still fields its Medic and Engineer bots.
     const ts = this.teams.get(this.teamOf(p));
-    const members = ts?.memberSquad?.get(String(p.id))?.members ?? [];
+    const squad = ts?.memberSquad?.get(String(p.id));
+    const squadId = squad?.id ?? 0, members = squad?.members ?? [];
     const bots = members.filter(id => id === String(p.id) || this.game.entities.get(id)?.bot);
     const slot = Math.max(0, bots.indexOf(String(p.id)));
     const kit = botSquadKit(slot, { team: this.teamOf(p) ?? '', squadId, seed: this.game?.mode?.policy?.kitSeed ?? 0 });
@@ -1363,7 +1366,8 @@ export class BotCommander {
     const cached = this.goalCache.get(key);
     if (cached) return cached;
     // A goal point inside a map event hazard (burning ground, a flood's path) moves to its edge.
-    const goal = goalOutOfHazards(this.game, this.computeGoal(p, now), p, this.teamOf(p));
+    const team = this.teamOf(p);
+    const goal = goalOutOfHazards(this.game, this.computeGoal(p, now, team), p, team);
     this.goalCache.set(key, goal);
     return goal;
   }
@@ -1379,14 +1383,13 @@ export class BotCommander {
       point: this.walkablePoint({ x: flag.x, y: flag.y, z: flag.z }) ?? target, arrive: flag.radius * 0.5, fallback: true };
   }
 
-  computeGoal(p, now) {
+  computeGoal(p, now, team = this.teamOf(p)) {
     const spectate = { kind: 'spectate', target: null, interact: false };
     if (this.game.mode.phase !== 'live' || p?.state !== 'alive') return spectate;
     const view = this.readView(now);
     if (!view.flags.length) return spectate;
-    if (!this.teams.get(this.teamOf(p))?.memberSquad) this.plan(now);
-    const team = this.teamOf(p);
     const ts = this.teams.get(team);
+    if (!ts?.memberSquad) this.plan(now);
     if (!ts) return spectate;
     // The Iron Bridge groans: anyone on the span runs for the bank first (the fall kills
     // at once, the front's out-of-bounds timer below only after its grace).
@@ -1420,17 +1423,18 @@ export class BotCommander {
     const local = this.localFlag(p, team, ts, view, order, flag);
     if (local) flag = local;
     const target = { id: flag.id, x: flag.x, y: flag.y, z: flag.z, radius: flag.radius, owner: flag.owner, state: flag.state };
-    const slot = this.slotOf(p).slot;
+    const slot = squadSlot(squad, p);
     const stance = local ? (local.owner === team ? 'defend' : 'attack') : order?.stance ?? (flag.owner === team ? 'defend' : 'attack');
-    const towardEnemy = this.enemyAxis(flag, team);
     // Defend surge: an owned flag being neutralized or fought over, or an
     // all-in home defence, pulls every defender into the capture zone. Only
     // bodies inside the radius stop a capture; the cover ring around it does not.
     const surge = stance === 'defend' && flag.owner === team
       && (flag.state === 'neutralizing' || flag.state === 'contested' || !!order?.allIn);
-    if (kit === 'recon' && !surge && !local) {
+    let towardEnemy;
+    if (kit === 'recon' && !surge && !local && order?.phase !== 'move') {
+      towardEnemy = this.enemyAxis(flag, team);
       const node = this.cover.overwatch(flag.id, p, wrap(towardEnemy + Math.PI), key(p), now);
-      if (node && order?.phase !== 'move') {
+      if (node) {
         this.cover.claim(node, key(p), now);
         return { kind: 'capture', target, interact: false, stance: stance === 'defend' ? 'defend' : 'attack', role: 'overwatch',
           point: { x: node.x, y: node.y, z: node.z },
@@ -1462,11 +1466,7 @@ export class BotCommander {
           arrive: 1.4, lookYaw: bearing(node, threat), crouch: node.peekMask !== 0 };
       }
     }
-    // Push (or plain hold): spread inside the zone so the squad covers several angles.
-    const angle = stableHash(`${p.id}`) % 360 * Math.PI / 180;
-    const r = flag.radius * (0.2 + 0.25 * ((slot % 3) / 2));
-    let point = this.walkablePoint({ x: flag.x + Math.cos(angle) * r, y: flag.y, z: flag.z + Math.sin(angle) * r }) ?? target;
-    let arrive = 2.5, escort = false;
+    let point, arrive = 2.5, escort = false;
     if (medic) {
       // Medic: no body to revive and no hurt mate, so it trails a mate to keep the heal aura
       // on someone. Standing in a zone it is taking, it only trails mates inside it too.
@@ -1484,12 +1484,18 @@ export class BotCommander {
         || ['support', 'medic', 'recon'].includes(this.kitOf(m)) }) : null;
       if (centroid && flat(centroid, flag) > flag.radius) {
         const back = bearing(flag, centroid);
-        point = this.walkablePoint({ x: centroid.x - Math.sin(back) * 5, y: centroid.y, z: centroid.z - Math.cos(back) * 5 }) ?? point;
+        point = this.walkablePoint({ x: centroid.x - Math.sin(back) * 5, y: centroid.y, z: centroid.z - Math.cos(back) * 5 });
       }
+    }
+    // Only search for a spread position when the bot isn't already trailing a squadmate.
+    if (!point) {
+      const angle = stableHash(`${p.id}`) % 360 * Math.PI / 180;
+      const r = flag.radius * (0.2 + 0.25 * ((slot % 3) / 2));
+      point = this.walkablePoint({ x: flag.x + Math.cos(angle) * r, y: flag.y, z: flag.z + Math.sin(angle) * r }) ?? target;
     }
     // A fallen (or failing) Iron Bridge: points on the span move to the bridgehead on the bot's bank.
     return { kind: 'capture', target, interact: false, stance: stance === 'defend' ? 'defend' : 'attack', point: avoidSpan(this.game, point, p),
-      arrive, lookYaw: towardEnemy, ...(escort ? { escort } : {}) };
+      arrive, lookYaw: towardEnemy ?? this.enemyAxis(flag, team), ...(escort ? { escort } : {}) };
   }
 
   /**
@@ -1531,16 +1537,24 @@ export class BotCommander {
   /** Bearing from a flag toward the enemy: the nearest enemy-owned flag, else the enemy HQ. */
   enemyAxis(flag, team) {
     const view = this.view;
-    const enemyFlags = view.flags.filter(f => f.owner && f.owner !== team && f.id !== flag.id);
-    const target = enemyFlags.sort((a, b) => flat(a, flag) - flat(b, flag))[0] ?? view.bases?.[opposite(team)];
+    let target, nearest = Infinity;
+    for (const f of view.flags) {
+      if (!f.owner || f.owner === team || f.id === flag.id) continue;
+      const d = flat(f, flag);
+      if (!target || d < nearest) { target = f; nearest = d; }
+    }
+    target ??= view.bases?.[opposite(team)];
     return target ? bearing(flag, target) : 0;
   }
 
   /** Where attackers of a flag come from: known enemies near it, else the enemy side. */
   threatOrigin(flag, ts) {
-    const near = ts.knowledge.filter(k => flat(k, flag) <= DEFEND_ALERT_RADIUS * 1.5);
-    if (near.length) {
-      const x = near.reduce((s, k) => s + k.x, 0) / near.length, z = near.reduce((s, k) => s + k.z, 0) / near.length;
+    let sx = 0, sz = 0, count = 0;
+    for (const k of ts.knowledge) {
+      if (flat(k, flag) <= DEFEND_ALERT_RADIUS * 1.5) { sx += k.x; sz += k.z; count++; }
+    }
+    if (count) {
+      const x = sx / count, z = sz / count;
       if (Math.hypot(x - flag.x, z - flag.z) > 2) return { x, z };
     }
     const yaw = this.enemyAxis(flag, ts.team);
@@ -1555,16 +1569,17 @@ export class BotCommander {
       let best = null;
       for (const body of conquestRoles(this.game)?.downedBodies?.(ts.team) ?? []) {
         if (String(body.id) === id || !(body.until > now + 600)) continue;
+        const d = flat(body, p);
+        if (d > REVIVE_RANGE) continue;
         // A body in the river or on a ledge no walker reaches is left alone.
         if (this.game.fluidAt(Math.floor(body.x), Math.floor(body.y + 0.3), Math.floor(body.z))) continue;
-        const d = flat(body, p);
         // The run-time check only gates a new run: a revive this Medic already holds is finished
         // while the window lasts (re-checking the full hold mid-hold would drop it short of the end).
-        const claim = this.roleClaims.get(`revive:${body.id}`);
+        const name = `revive:${body.id}`, claim = this.roleClaims.get(name);
         const running = claim?.id === id && claim.until > now;
-        if (d > REVIVE_RANGE || (!running && !reviveRunInTime(d, body.until, now, CONQUEST_RULES.reviveHoldMs))
-          || this.claimedByOther(`revive:${body.id}`, id, now) || this.supportGivenUp(id, `revive:${body.id}`, now)) continue;
-        if (!this.supportReachable(p, body, `revive:${body.id}`, now)) continue;
+        if ((!running && !reviveRunInTime(d, body.until, now, CONQUEST_RULES.reviveHoldMs))
+          || this.claimedByOther(name, id, now) || this.supportGivenUp(id, name, now)) continue;
+        if (!this.supportReachable(p, body, name, now)) continue;
         if (!best || d < best.d) best = { body, d };
       }
       // Reach is the server's 3D feet distance (KIT_ROLE_RULES.reviveRange): the walk ends on
@@ -1594,7 +1609,8 @@ export class BotCommander {
     if (kit === 'engineer') {
       let best = null;
       for (const v of this.game.vehicles?.vehicles.values() ?? []) {
-        if (v.team !== ts.team || !(v.hp > 0) || v.hp / hullMaxHp(v) >= REPAIR_BELOW) continue;
+        if (v.team !== ts.team || !(v.hp > 0) || Math.abs(v.x - p.x) > REPAIR_RANGE || Math.abs(v.z - p.z) > REPAIR_RANGE) continue;
+        if (v.hp / hullMaxHp(v) >= REPAIR_BELOW) continue;
         if (Math.hypot(v.vx || 0, v.vz || 0) > 2 || (isAircraftType(v.type) && v.grounded === false)) continue;
         const d = flat(v, p);
         if (d > REPAIR_RANGE || this.claimedByOther(`repair:${v.id}`, id, now) || this.supportGivenUp(id, `repair:${v.id}`, now)) continue;
@@ -1642,12 +1658,12 @@ export class BotCommander {
     const range = inFight ? HEAL_ZONE_RANGE : HEAL_SEEK_RANGE;
     let best = null;
     for (const mate of this.game.entities.values()) {
-      if (mate === p || String(mate.id) === id || mate.state !== 'alive' || mate.vehicleId || this.teamOf(mate) !== ts.team) continue;
+      if (mate === p || mate.state !== 'alive' || mate.vehicleId) continue;
       const max = Number.isFinite(mate.maxHp) && mate.maxHp > 0 ? mate.maxHp : 100;
       const share = Number.isFinite(mate.hp) ? mate.hp / max : 1;
       if (!(share < HEAL_SEEK_BELOW) || !finitePoint(mate) || Math.abs(mate.y - p.y) > 6) continue;
       const d = flat(mate, p);
-      if (d > range || this.claimedByOther(`heal:${mate.id}`, id, now)) continue;
+      if (d > range || String(mate.id) === id || this.teamOf(mate) !== ts.team || this.claimedByOther(`heal:${mate.id}`, id, now)) continue;
       const score = d + share * 30;
       if (!best || score < best.score) best = { mate, score };
     }

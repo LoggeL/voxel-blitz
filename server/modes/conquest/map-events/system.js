@@ -254,15 +254,19 @@ export class MapEventSystem {
     const tasks = { alpha: [], bravo: [] };
     const closed = new Set();
     const structures = [];
+    // Resolve every crossing before the first task asks for routes through the map.
+    for (const instance of this.instances) {
+      for (const id of instance.controller.closedCrossings() ?? []) closed.add(id);
+    }
     for (const instance of this.instances) {
       const structure = instance.controller.structureView?.();
       if (structure) structures.push(structure);
+      const inputs = instance.controller.botTaskInputs?.(structure, closed);
       for (const team of ['alpha', 'bravo']) {
-        for (const task of instance.controller.botTasks(team, this) ?? []) {
+        for (const task of instance.controller.botTasks(team, this, inputs) ?? []) {
           if (task?.point) tasks[team].push({ priority: 1, squad: 1, radius: 3, kind: 'hold', ...task, event: instance.id, id: `${instance.id}:${task.id ?? task.kind}` });
         }
       }
-      for (const id of instance.controller.closedCrossings() ?? []) closed.add(id);
     }
     return { active: this.instances.length > 0, tasks, hazards: this.hazards.avoidZones(now), closed, structures,
       events: this.instances.map(i => ({ id: i.id, phase: i.phase, team: i.team, by: i.by, anchor: this.anchorOf(i), endsAt: i.endsAt })) };

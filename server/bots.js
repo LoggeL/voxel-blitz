@@ -1075,7 +1075,7 @@ class BotManager {
     // An Engineer carrying a loaded STINGER scans the sky out to its lock range.
     const stinger = STINGER_SLOT >= 0 && ownedSlots.includes(STINGER_SLOT) && (p.mag[STINGER_SLOT] > 0 || p.reserve[STINGER_SLOT] > 0);
     const result = pickBotThreat(this.game, p, br, {
-      scan, now, airSightRange: stinger ? STINGER_ENGAGE_RANGE * weatherLockScale(this.game) : null,
+      scan, now, infantryEffect: 1, airSightRange: stinger ? STINGER_ENGAGE_RANGE * weatherLockScale(this.game) : null,
       effectFor: (target, distance) => target.kind === 'hull'
         ? infantryArmorEffect(p, ownedSlots, target, distance) : 1,
     });

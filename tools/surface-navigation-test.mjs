@@ -19,6 +19,7 @@ import { FLUID_BLOCKS, AIR, STONE } from '../shared/world/blocks.js';
 import { mulberry32 } from '../shared/noise.js';
 import { SurfaceNav, surfaceNavigation, TerrainWatch } from '../server/bot-surface-nav.js';
 import { groundNavigation, groundSegmentClear } from '../server/bot-navigation.js';
+import { CoverIndex } from '../server/bot-cover.js';
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const median = list => { const s = list.slice().sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
@@ -270,6 +271,62 @@ assert(ratio <= 1.35, `median route length <= 1.35x the straight line (${ratio.t
   assert(counts.kept && counts.later && counts.full, `the changes exercise every relabel path (${summary})`);
   delete graph.labelComponents;
   console.log(`incremental labels equal a full relabel after every change: ${summary}`);
+}
+
+// --- directed floods, stacked floors and a change between the two HQs --------
+{
+  const map = { dimensions: { sx: 24, sy: 16, sz: 24 }, meta: { navigation: { mode: 'surface', cell: 4 } },
+    getBlock: (_x, y) => y === 3 || y === 7 ? STONE : AIR };
+  const graph = surfaceNavigation(map);
+  assert.equal(graph.floorNear(10, 10, 6, 3, 3), 8, 'equally close floors still prefer the higher one');
+  assert.equal(graph.floorNear(10, 10, 4), 4, 'a level floor wins outright');
+  graph.edges.fill(0);
+  const c = (2 * graph.gw + 2) * 2, west = c - 2, east = c + 2, south = c + graph.gw * 2;
+  graph.flags.fill(0);
+  for (const node of [west, c, east, east + 1, south + 1]) graph.flags[node] = 1;
+  graph.edges[west] = 1;               // east to the lower floor
+  graph.edges[c] = 3;                  // east to both floors
+  graph.edges[east + 1] = 1 << 15;     // south-west to the upper floor
+  graph.labelComponents();
+  const a = graph.nodePoint(c), b = graph.nodePoint(west);
+  const seen = graph.reachableFrom(a);
+  assert.deepEqual([...seen.keys()].filter(i => seen[i]), [c, east, east + 1, south + 1]);
+  assert.deepEqual(graph.reachableFrom(b, seen), graph.reachableFrom(b), 'second HQ extends the directed flood');
+  assert.deepEqual(graph.reachableFrom(a, seen), graph.reachableFrom(b), 'a visited HQ keeps the whole union');
+  const index = new CoverIndex({ world: map, mapMeta: { conquest: { bases: { a, b } } } });
+  const steps = index.reachableSteps();
+  assert(!steps.next().done, 'the second HQ still waits a tick');
+  graph.edges[c] = 0;
+  graph.revision++;
+  assert(!steps.next().done, 'a terrain change restarts the two floods');
+  assert.deepEqual(steps.next().value, graph.reachableFrom(b), 'no stale nodes cross a graph revision');
+  graph.flags[c] = 2;
+  assert.equal(graph.nodeAt(a), west, 'a closer water node can lose to a dry neighbour');
+}
+
+// --- only fixed per-flag geometry is reusable across cover queries ------------
+{
+  const index = new CoverIndex({ world });
+  const flag = { id: 'test', x: 0, z: 0 };
+  const spot = (key, x, z) => ({ key, x, z, height: 0, dist: Math.abs(z) });
+  const near = spot('near', 0, -40), mid = spot('mid', 0, -60), far = spot('far', 0, -80);
+  const south = spot('south', 0, 60), east = spot('east', 1, -80);
+  index.sets.set(flag.id, { flag, armor: [near, far, mid, south], overwatch: [mid, east] });
+  const picks = index.armorSpots(flag.id, 0, 2);
+  assert.deepEqual(picks, [mid, near], 'equal bearing and distance preserve the original order');
+  picks.reverse();
+  assert.deepEqual(index.armorSpots(flag.id, 0), [mid, near, far], 'each caller gets its own slice');
+  assert.deepEqual(index.armorSpots(flag.id, Math.PI), [south]);
+  assert.deepEqual(index.armorSpots(flag.id, NaN), [mid, south, near, far], 'unknown direction accepts either side');
+  assert.equal(index.overwatch(flag.id, mid, 0, 'a', 0), mid);
+  assert.equal(index.overwatch(flag.id, east, 0, 'a', 0), east, 'a moving bot can prefer another node');
+  index.claim(mid, 'a', 0, 10);
+  assert.equal(index.overwatch(flag.id, mid, 0, 'a', 1), mid);
+  assert.equal(index.overwatch(flag.id, mid, 0, 'b', 1), east);
+  assert.equal(index.overwatch(flag.id, mid, 0, 'b', 10), mid);
+  index.sets.set(flag.id, { flag, armor: [east], overwatch: [east] });
+  assert.deepEqual(index.armorSpots(flag.id, 0), [east], 'a rebuilt flag replaces its previous choices');
+  assert.equal(index.overwatch(flag.id, mid, 0, 'a', 11), east);
 }
 
 // --- other maps keep their navigation ----------------------------------------
