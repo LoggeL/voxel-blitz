@@ -21,7 +21,7 @@ import { TICK_MS } from '../server/protocol/admission.js';
 import { attachBots } from '../server/bots.js';
 import { SurfaceNav, TerrainWatch } from '../server/bot-surface-nav.js';
 import { vehicleRoute } from '../server/bot-vehicle-driving.js';
-import { avoidSpan, bridgeheadPoint, closedCrossings, crossesClosedSpan, spanEscape } from '../server/bot-bridge.js';
+import { avoidSpan, bridgeheadPoint, closedCrossings, closedSpans, crossesClosedSpan, spanEscape } from '../server/bot-bridge.js';
 import { CONCRETE, FLUID_BLOCKS, isSolidBlock } from '../shared/world/blocks.js';
 import { STRUCTURE_RULES } from '../shared/structure.js';
 import { vehicleMaxHp } from '../shared/vehicles.js';
@@ -186,7 +186,11 @@ Object.assign(jeep, { x: IRON_BRIDGE.x - 2, y: IRON_BRIDGE.deckY + 1.02, z: IRON
 const jeepHp = jeep.hp;
 
 // Failing: the last blow starts the groan.
+const spanCheckAt = game.now;
+assert(!closedSpans(game).some(s => s.crossing === IRON_BRIDGE.crossing));
 while (bridge.stage === BRIDGE_STAGE.damaged) game.mode.onBlast(PIER, { key: 'rocket', radius: 3, ownerId: 'b' });
+assert.equal(game.now, spanCheckAt);
+assert(closedSpans(game).some(s => s.crossing === IRON_BRIDGE.crossing), 'the last blow closes the span in the same tick');
 assert.equal(bridge.stage, BRIDGE_STAGE.failing);
 assert.equal(bridge.fallAt, game.now + IRON_BRIDGE_RULES.warnMs);
 assert.equal(bridge.closed, true, 'the groan closes the crossing for bot drivers');

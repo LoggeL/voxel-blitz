@@ -117,6 +117,9 @@ export class GameEngine {
     this.world = callbacks.world || createMapState(fallbackMapId);
     this.mapMeta = callbacks.mapMeta || this.world.meta || getMapMeta(fallbackMapId);
     this.solidAt = (x, y, z) => isSolidBlock(this.world.getBlock(x, y, z));
+    // Resolve the current world's reader once per ray, not once per cell.
+    // Custom worlds and filtered predicates still use their own solidity test.
+    this.solidAt.rayPredicate = () => this.world.getBlock?.solidVoxel;
     // Shaped cells travel with the getter (shared/world/voxel-shapes.js). Set on this
     // closure itself: bots capture `solidAt` once. Ad-hoc worlds may lack shapes.
     this.solidAt.shapeAt = (x, y, z) => this.world.shapeAt?.(x, y, z) ?? null;

@@ -221,7 +221,8 @@ export class RadarController extends MapEventController {
     if (this.lastOwner === team) {
       go = now - (this.notOursSince[team] ?? now) >= b.denyAfterMs && this._enemyGroundHull(team);
     } else {
-      const swept = this.swept.filter(s => s.team === team && now - s.at <= b.sweptWindowMs).reduce((n, s) => n + s.n, 0);
+      let swept = 0;
+      for (const s of this.swept) if (s.team === team && now - s.at <= b.sweptWindowMs) swept += s.n;
       go = !!this.owner && swept >= b.sweptHulls;
     }
     if (!go) return [];
@@ -236,9 +237,11 @@ export class RadarController extends MapEventController {
   _enemyGroundHull(team) {
     const flag = this.flag(), enemy = rival(team);
     if (!flag) return false;
+    const reach = this.T.groundM;
     for (const v of this.engine?.vehicles?.vehicles?.values?.() ?? []) {
-      if (!(v.hp > 0) || isAircraftType(v.type) || isDroneType(v.type) || this.hullSide(v) !== enemy) continue;
-      if (Math.hypot(v.x - flag.x, v.z - flag.z) <= this.T.groundM) return true;
+      const dx = v.x - flag.x, dz = v.z - flag.z;
+      if (!(v.hp > 0) || Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
+      if (Math.hypot(dx, dz) <= reach && !isAircraftType(v.type) && !isDroneType(v.type) && this.hullSide(v) === enemy) return true;
     }
     return false;
   }

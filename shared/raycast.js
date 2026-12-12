@@ -45,6 +45,7 @@ export function raycastVoxels(solidAt, ox, oy, oz, dx, dy, dz, maxDist) {
 
   let x = Math.floor(ox), y = Math.floor(oy), z = Math.floor(oz);
   const shapeAt = solidAt.shapeAt;
+  const isSolid = solidAt.rayPredicate?.() ?? solidAt;
 
   const stepX = dx > 0 ? 1 : -1;
   const stepY = dy > 0 ? 1 : -1;
@@ -70,16 +71,18 @@ export function raycastVoxels(solidAt, ox, oy, oz, dx, dy, dz, maxDist) {
     if (column) {
       column = false;
       const leave = Math.min(tMaxX, tMaxZ);
+      // Height is linear along the ray. Only the lower end of this column's
+      // interval can decide whether the whole segment clears its highest corner.
+      const lowAt = dy < 0 ? Math.min(leave, maxDist, t + 1024) : t;
       if (peaks === null || (x >= 0 && z >= 0 && x < columnsX && z < columnsZ
-          && !((oy + dy * t) * 256 > peaks[z * columnsX + x]
-            && (oy + dy * Math.min(leave, maxDist, t + 1024)) * 256 > peaks[z * columnsX + x]))) {
+          && !((oy + dy * lowAt) * 256 > peaks[z * columnsX + x]))) {
         ground = groundContact(field, solidAt, x, z, ox, oy, oz, dx, dy, dz, t, leave, maxDist, nx, nz);
       }
     }
     if (ground !== null && ground.t < t - 1e-6) return ground;
     if (t > maxDist) return ground;
     if (y < 0) return { x, y, z, nx, ny, nz, t }; // below-world counts as solid floor
-    if (solidAt(x, y, z)) {
+    if (isSolid(x, y, z)) {
       const shape = shapeAt ? shapeAt(x, y, z) : null;
       if (!shape) return ground !== null && ground.t < t - 1e-6 ? ground : { x, y, z, nx, ny, nz, t };
       const fine = raycastShape(shape, ox - x, oy - y, oz - z, dx, dy, dz, t, nx, ny, nz, maxDist);

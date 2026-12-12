@@ -135,6 +135,15 @@ policy._view = null;
 tasks = system.view().tasks;
 assert(tasks.alpha.some(t => t.id === 'radar-aldric:shoot'), 'neutral 30 s with a bravo tank in the ring: alpha denies it');
 assert(!tasks.bravo.some(t => t.event === 'radar-aldric'), 'bravo, which never held it, has not been swept by it');
+{
+  const { x, z } = bTank;
+  const denialPosted = () => aldric.controller.botTasks('alpha').some(t => t.id === 'shoot');
+  Object.assign(bTank, { x: B.x + T.groundM, z: B.z });
+  assert(denialPosted(), 'the exact ground ring edge is included');
+  bTank.z += 1;
+  assert(!denialPosted(), 'a contact within the bounding box but beyond the circle does not count');
+  Object.assign(bTank, { x, z });
+}
 setFlag(policy, 'B', 'bravo');
 F.run(TICK_MS * 2);
 assert.deepEqual([aldric.phase, aldric.team], ['active', 'bravo'], 'a capture hands it over');

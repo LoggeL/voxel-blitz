@@ -225,9 +225,26 @@ assert(ratio <= 1.35, `median route length <= 1.35x the straight line (${ratio.t
 }
 
 // --- incremental component labels equal a full relabel ---------------------
+function checkLabels(graph, reference, context) {
+  // Keep the live tree across consecutive edits. Relabelling it to obtain the
+  // reference would hide damage to a link that still has a detour this tick.
+  reference.flags.set(graph.flags);
+  reference.edges.set(graph.edges);
+  reference.labelComponents();
+  assert.equal(graph.labels, reference.labels, `${context}: label count`);
+  assert.deepEqual(graph.component, reference.component, `${context}: every node's label`);
+  for (const key of ['seeds', 'sizes']) {
+    assert.deepEqual(graph[key].subarray(0, graph.labels), reference[key].subarray(0, reference.labels), `${context}: ${key}`);
+  }
+  for (let i = 0; i < graph.nodes; i++) {
+    if (graph.component[i] === 0 && (graph.floodTree[i] & ~graph.edges[i])) assert.fail(`${context}: stale link at node ${i}`);
+  }
+}
+
 {
   const fresh = createMapState('frontier');
   const graph = surfaceNavigation(fresh);
+  const reference = new SurfaceNav(fresh, meta.navigation);
   const engine = { world: fresh, changedBlocks: new Set(), blockRevision: 0 };
   const watch = new TerrainWatch(engine);
   const { sx, sy, sz } = fresh.dimensions;
@@ -261,16 +278,40 @@ assert(ratio <= 1.35, `median route length <= 1.35x the straight line (${ratio.t
     firsts.length = 0;
     graph.applyChanges(columns);
     counts[!firsts.length ? 'kept' : firsts[0] > 0 ? 'later' : 'full']++;
-    const component = graph.component.slice(), seeds = graph.seeds.slice(0, graph.labels), labels = graph.labels;
-    SurfaceNav.prototype.labelComponents.call(graph);
-    assert.equal(labels, graph.labels, `change ${i}: the label count equals a full relabel`);
-    assert.deepEqual(seeds, graph.seeds.slice(0, graph.labels), `change ${i}: the label seeds equal a full relabel`);
-    assert(component.every((label, node) => label === graph.component[node]), `change ${i}: every node's label equals a full relabel`);
+    checkLabels(graph, reference, `change ${i}`);
   }
   const summary = `${counts.kept} kept, ${counts.later} relabelled from a later label, ${counts.full} in full`;
   assert(counts.kept && counts.later && counts.full, `the changes exercise every relabel path (${summary})`);
   delete graph.labelComponents;
   console.log(`incremental labels equal a full relabel after every change: ${summary}`);
+}
+
+// A hole in the far corner removes a short branch. The first cell controls
+// the seed order, so removing or restoring that one must restart the flood.
+{
+  const holes = new Set();
+  const map = { dimensions: { sx: 64, sy: 12, sz: 64 }, meta: { navigation: { mode: 'surface', cell: 4 } },
+    getBlock: (x, y, z) => y === 3 && !holes.has(x + 64 * z) ? STONE : AIR };
+  const graph = surfaceNavigation(map), reference = new SurfaceNav(map, map.meta.navigation);
+  const firsts = [];
+  graph.labelComponents = function (first) { firsts.push(first); return SurfaceNav.prototype.labelComponents.call(this, first); };
+  function change(cell, remove, expected) {
+    const columns = new Set();
+    for (let x = cell * 4; x < cell * 4 + 4; x++) for (let z = cell * 4; z < cell * 4 + 4; z++) {
+      const key = x + 64 * z;
+      if (remove) holes.add(key);
+      else holes.delete(key);
+      columns.add(key);
+    }
+    firsts.length = 0;
+    graph.applyChanges(columns);
+    checkLabels(graph, reference, `cell ${cell} removed=${remove}`);
+    assert.deepEqual(firsts, [expected]);
+  }
+  for (const cell of [14, 13, 14, 1]) {
+    change(cell, true, cell === 1 ? 0 : 1);
+    change(cell, false, cell === 1 ? 0 : 1);
+  }
 }
 
 // --- directed floods, stacked floors and a change between the two HQs --------

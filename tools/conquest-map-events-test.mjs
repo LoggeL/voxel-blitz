@@ -23,7 +23,7 @@ import {
 import { IRON_BRIDGE, IRON_BRIDGE_RULES, bridgeBlastDamage } from '../shared/conquest-bridge.js';
 import { MapEventSystem, mapEventsOptionFromEnv } from '../server/modes/conquest/map-events/system.js';
 import { planBoxEdit } from '../server/modes/conquest/map-events/staged-edits.js';
-import { TASK_RANGE, hazardEscape, mapEventGoal, planMapEventTasks } from '../server/bot-map-events.js';
+import { TASK_RANGE, hazardAt, hazardEscape, mapEventGoal, planMapEventTasks } from '../server/bot-map-events.js';
 import { mapEventBanner } from '../public/js/ui/conquest/map-events.js';
 import { interactModel } from '../public/js/ui/conquest-hud-state.js';
 import { mapEventAudio } from '../public/js/audio/objective-cues.js';
@@ -169,6 +169,13 @@ F.run(1000);
 assert(a.hp <= 91 && a.hp >= 88, `burning ground takes ~10 hp a second (${a.hp})`);
 const flee = hazardEscape(game, a, 'alpha');
 assert(flee && Math.hypot(flee.point.x - other.x, flee.point.z - other.z) >= 6 + MAP_EVENT_RULES.hazards.fleeMargin - 0.01, 'the escape goal leaves the zone');
+zone.byTeam = 'alpha';
+assert.equal(hazardAt(game, a, 'alpha'), null, 'the trigger team can cross a spared zone');
+assert.equal(hazardAt(game, a, 'bravo'), zone, 'the other team still avoids the same zone');
+zone.spareTeam = false;
+assert.equal(hazardAt(game, a, 'alpha'), zone, 'within the same tick a changed zone applies immediately');
+zone.byTeam = null;
+zone.spareTeam = true;
 system.hazards.remove(zone);
 
 // ---------------------------------------------------------------- bot tasks

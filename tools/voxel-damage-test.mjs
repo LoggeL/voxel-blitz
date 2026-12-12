@@ -27,6 +27,30 @@ const keyOf = (x, y, z) => `${x},${y},${z}`;
 /** Does a level ray along +x from x = 39 cross the wall at x = 40? */
 const passes = (engine, y, z) => !raycastVoxels(engine.solidAt, 39.2, y, z, 1, 0, 0, 2);
 
+// A long-lived bot holds the predicate even when the map or reader changes.
+// The fast reader must see fresh edits and give way to a custom block filter.
+{
+  const { world, engine } = fresh();
+  const solidAt = engine.solidAt;
+  const cell = [F.wall.x, FEET, 22];
+  const cast = () => raycastVoxels(solidAt, 39.2, FEET + 0.625, 22.625, 1, 0, 0, 2);
+  const intact = cast();
+  assert.ok(intact?.sub);
+  world.setBlock(...cell, MC_WATER);
+  assert.equal(cast(), null, 'non-solid replacement is visible on the next cast');
+  world.setBlock(...cell, STONE);
+  assert.equal(cast().x, F.wall.x);
+  const original = world.getBlock;
+  world.getBlock = () => AIR;
+  assert.equal(cast(), null, 'a replacement reader suppresses the original wall');
+  world.getBlock = original;
+  assert.equal(cast().x, F.wall.x);
+  engine.world = createShapeFixture();
+  assert.deepEqual(cast(), intact, 'the new map supplies both the block and its shape');
+  engine.world.setBlock(...cell, AIR);
+  assert.equal(cast(), null);
+}
+
 // A bullet carves the struck sub-voxel per 1/16 of the cell's HP (thin wall:
 // BLOCK_HP x 0.25 authored fill = 80), and the hole lets a ray through.
 {

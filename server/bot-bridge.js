@@ -62,7 +62,7 @@ export function nearSpan(point, pad = SPAN_PAD, bridge = IRON_BRIDGE) {
 
 /** The spans closed now (from their groan on): the Iron Bridge's and the levolution events' structure views. */
 export function closedSpans(game) {
-  return structureViews(game).filter(v => v?.closed && v.span);
+  return structureViews(game, true);
 }
 
 /** The head on the side of `from` for a point on (or beside) span view `v`. */

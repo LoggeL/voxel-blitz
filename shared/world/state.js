@@ -1,4 +1,4 @@
-import { AIR, BEDROCK, GROUND, METAL } from './blocks.js';
+import { AIR, BEDROCK, GROUND, METAL, isSolidBlock } from './blocks.js';
 import { getMapDimensions, worldDimensions } from './dimensions.js';
 import { MAP_SPAWN_ANCHORS } from './metadata.js';
 import { encodeMapFrame, mapFingerprint, rebuildHeights, serializeBlocks } from './serialize.js';
@@ -306,6 +306,10 @@ export function createStateApi(
       rebuildHeights(blocks, heights, dimensions);
     },
   };
+  // Keep the live read and its solidity test together for long voxel walks.
+  // Attach it to this getter so replacing getBlock also drops this shortcut.
+  const read = world.getBlock;
+  read.solidVoxel = (x, y, z) => isSolidBlock(read(x, y, z));
   world.getBlock.shapeAt = shapeAt;
   world.getBlock.hasShapes = () => shapes.size > 0;
   world.getBlock.shapesIn = shapesIn;

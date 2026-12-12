@@ -79,6 +79,7 @@ export class SurfaceNav {
     this.height = new Int16Array(this.nodes).fill(NODE_NONE);  // feet y of a layer
     this.flags = new Uint8Array(this.nodes);
     this.edges = new Uint16Array(this.nodes);   // 8 directions x 2 bits: target layer 0 / 1
+    this.floodTree = new Uint16Array(this.nodes);  // discovery edges, maintained for the first region
     this.component = new Int32Array(this.nodes).fill(-1);
     this.seeds = new Int32Array(this.nodes);    // first (lowest) node of each label, ascending
     this.sizes = new Int32Array(this.nodes);    // nodes in each label's region
@@ -137,13 +138,13 @@ export class SurfaceNav {
       this.build();
       if (!PRISTINE_GRAPHS.has(template)) PRISTINE_GRAPHS.set(template, new Map());
       PRISTINE_GRAPHS.get(template).set(key, { height: this.height.slice(), flags: this.flags.slice(),
-        edges: this.edges.slice(), component: this.component.slice(), seeds: this.seeds.slice(0, this.labels),
+        edges: this.edges.slice(), floodTree: this.floodTree.slice(), component: this.component.slice(), seeds: this.seeds.slice(0, this.labels),
         sizes: this.sizes.slice(0, this.labels) });
       return this;
     }
     const start = performance.now();
     this.height.set(cached.height); this.flags.set(cached.flags);
-    this.edges.set(cached.edges); this.component.set(cached.component);
+    this.edges.set(cached.edges); this.floodTree.set(cached.floodTree); this.component.set(cached.component);
     this.seeds.set(cached.seeds); this.sizes.set(cached.sizes); this.labels = cached.seeds.length;
     this.buildMs = performance.now() - start;
     return this;
@@ -380,24 +381,36 @@ export class SurfaceNav {
     // Strongly connected components are overkill here: label by forward
     // reachability from the largest region, others get their own labels.
     // Edges only join in-bounds neighbours, so a neighbour is node base + offset.
-    const component = this.component, flags = this.flags, edges = this.edges, off = this.edgeOffsets;
+    const component = this.component, flags = this.flags, edges = this.edges, tree = this.floodTree, off = this.edgeOffsets;
     const nodes = this.nodes, queue = (this.floodQueue ??= new Int32Array(nodes)), seeds = this.seeds;
     first = Math.max(0, Math.min(first, this.labels));
+    let end = nodes;
     if (!first) component.fill(-1);
-    else for (let i = 0; i < nodes; i++) if (component[i] >= first) component[i] = -1;
+    else {
+      // Reuse the discarded seed suffix to list candidates in scan order.
+      // Each accepted seed overwrites only an already consumed entry.
+      end = first;
+      for (let i = seeds[first - 1] + 1; i < nodes; i++) {
+        if (component[i] >= first) component[i] = -1;
+        if (component[i] < 0 && flags[i]) seeds[end++] = i;
+      }
+    }
     let label = first;
-    for (let s = first ? seeds[first - 1] + 1 : 0; s < nodes; s++) {
+    for (let i = first; i < end; i++) {
+      const s = first ? seeds[i] : i;
       if (!flags[s] || component[s] >= 0) continue;
       let read = 0, write = 0;
       queue[write++] = s; component[s] = label; seeds[label] = s;
       while (read < write) {
         const node = queue[read++];
         const base = node & ~1;
+        let children = 0;
         // Visit just the present edges, lowest bit first as in the layer scan.
         for (let mask = edges[node]; mask; mask &= mask - 1) {
           const next = base + off[31 - Math.clz32(mask & -mask)];
-          if (component[next] < 0) { component[next] = label; queue[write++] = next; }
+          if (component[next] < 0) { children |= mask & -mask; component[next] = label; queue[write++] = next; }
         }
+        tree[node] = children;
       }
       this.sizes[label] = write;
       label++;
@@ -824,10 +837,79 @@ export class SurfaceNav {
     for (const c of ring) this.computeEdgesFrom(c, false);
     for (const node of gained) first = Math.min(first, this.labelAbove(node));
     first = this.firstMovedLabel(touched, before, first);
+    // A detour can preserve a region while breaking its original tree link.
+    // Repair those links even on edits that keep all the current labels.
+    if (this.labels) {
+      if (!this.repairFirstRegion(touched, gained, first)) first = 0;
+      else if (first === 0) first = 1;
+    }
     if (first !== Infinity) this.labelComponents(first);
     this.revision++;
     this.changes.push({ revision: this.revision, cells: ring });
     if (this.changes.length > CHANGE_LOG) this.changes.shift();
+    return true;
+  }
+
+  /**
+   * Region zero usually spans most of the map. Every unbroken branch of
+   * its original flood tree is still reachable from the seed. Disconnect
+   * broken branches, then flood back in from their neighbours and all
+   * changed link sources. The remaining labels are rebuilt in seed order.
+   */
+  repairFirstRegion(touched, gained, first) {
+    const seed = this.seeds[0];
+    if (!this.flags[seed] || gained.some(node => node < seed)) return false;
+    const { component, floodTree: tree, edges, edgeOffsets: off } = this;
+    const queue = (this.floodQueue ??= new Int32Array(this.nodes));
+    let detached = 0;
+    // Cut all lost links before walking any subtree, so nested cuts never
+    // enqueue a child twice. Each non-root node has one incoming tree link.
+    for (const c of touched) for (let l = 0; l < 2; l++) {
+      const node = c * 2 + l;
+      if (component[node] !== 0) continue;
+      for (let mask = tree[node] & ~edges[node]; mask; mask &= mask - 1) {
+        queue[detached++] = c * 2 + off[31 - Math.clz32(mask & -mask)];
+      }
+      tree[node] &= edges[node];
+    }
+    if (!detached && first !== 0) return true;
+    if (detached) {
+      for (let i = 0; i < detached; i++) {
+        // A large cut is cheaper to flood from scratch than to collect
+        // every detached cell and its eight neighbours.
+        if (detached * 9 >= this.sizes[0]) return false;
+        const node = queue[i];
+        for (let mask = tree[node]; mask; mask &= mask - 1) {
+          queue[detached++] = (node & ~1) + off[31 - Math.clz32(mask & -mask)];
+        }
+      }
+      const cells = new Set();
+      for (let i = 0; i < detached; i++) {
+        const node = queue[i];
+        component[node] = -1;
+        cells.add(node >> 1);
+        tree[node] = 0;
+      }
+      for (const c of this.around(cells)) touched.add(c);
+    }
+    let count = 0;
+    for (const c of touched) for (let l = 0; l < 2; l++) {
+      const node = c * 2 + l;
+      if (component[node] === 0) queue[count++] = node;
+    }
+    let write = count;
+    for (let i = 0; i < write; i++) {
+      const node = queue[i];
+      for (let mask = edges[node]; mask; mask &= mask - 1) {
+        const next = (node & ~1) + off[31 - Math.clz32(mask & -mask)];
+        if (component[next] === 0) continue;
+        component[next] = 0;
+        tree[node] |= mask & -mask;
+        tree[next] = 0;
+        queue[write++] = next;
+      }
+    }
+    this.sizes[0] += write - count - detached;
     return true;
   }
 

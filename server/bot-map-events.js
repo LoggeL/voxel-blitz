@@ -82,16 +82,20 @@ export function mapEventsView(game) {
 /** Crossing ids the map events close for bot drivers now. */
 export function eventClosedCrossings(game) { return mapEventsView(game).closed; }
 
+const spared = (zone, team) => team && zone.spareTeam && zone.byTeam === team;
+
 /** Zones a bot of `team` keeps out of now. */
 export function avoidZonesFor(game, team) {
   const zones = mapEventsView(game).hazards;
-  return team ? zones.filter(z => !(z.spareTeam && z.byTeam && z.byTeam === team)) : zones;
+  return team ? zones.filter(z => !spared(z, team)) : zones;
 }
 
 /** The zone (avoided by `team`) containing a point, or null. */
 export function hazardAt(game, point, team = null) {
   if (!point) return null;
-  for (const zone of avoidZonesFor(game, team)) if (zoneContains(zone, point.x, point.y, point.z, 0.5)) return zone;
+  for (const zone of mapEventsView(game).hazards) {
+    if (!spared(zone, team) && zoneContains(zone, point.x, point.y, point.z, 0.5)) return zone;
+  }
   return null;
 }
 
@@ -347,11 +351,18 @@ const TEAMS = ['alpha', 'bravo'];
 const otherTeam = team => (team === 'alpha' ? 'bravo' : 'alpha');
 
 /** Every structure bots may blow down or defend: the Iron Bridge's view, then the levolution events'. */
-export function structureViews(game) {
+export function structureViews(game, closedSpansOnly = false) {
   const list = [];
   const bridge = game?.mode?.policy?.bridge;
-  if (bridge?.active && typeof bridge.structureView === 'function') list.push(bridge.structureView());
-  for (const s of mapEventsView(game).structures ?? []) list.push(s);
+  // Movement checks only need closed spans. Read the bridge live on every
+  // check, but skip its full structural record until the crossing closes.
+  if (bridge?.active && (!closedSpansOnly || bridge.closed !== false) && typeof bridge.structureView === 'function') {
+    const view = bridge.structureView();
+    if (!closedSpansOnly || (view?.closed && view.span)) list.push(view);
+  }
+  for (const s of mapEventsView(game).structures ?? []) {
+    if (!closedSpansOnly || (s?.closed && s.span)) list.push(s);
+  }
   return list;
 }
 
