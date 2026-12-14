@@ -30,11 +30,11 @@ export function fjordCaptureShots({ groundShot, headShot, airShot, overview }) {
     // --- Flag hero views (all 7 flags A-G) -----------------------------------------------------
     // A: Nordhavn Shipyard across the western harbor inlet — gantry crane, drydock hall, quay & boat.
     shot('shipyard', [352, 294, 13], [286, 256, 12], 66),
-    // B: Solberg Village — stave church spire, Falu-red alpine lodges and cobbled square.
+    // B: Solberg City West — Nordlys glass tower, civic clock spire and the Central Transit Plaza.
     shot('village', [B.x + 48, B.z - 46, 13], [B.x - 8, B.z - 4, 10], 66),
     // C: Valkyrie Viaduct from over the open south fjord channel framing stone piers, boat arch & gatehouse.
     shot('viaduct', [500, 304, 10], [512, 236, 15], 66),
-    // D: Bastion Citadel — fortified island keep, lighthouse, radar dome & twin bridges across the basin.
+    // D: Downtown Island High-Rise Plaza — Command Spire, Harborview tower, skybridges & twin bridges.
     shot('citadel', [416, 588, 18], [512, 512, 16], 64),
     // D west approach: Skald Crossing & citadel-west steel-truss causeway into the island bastions.
     shot('citadel-bridges', [388, 534, 9], [476, 512, 10], 68),
@@ -42,8 +42,16 @@ export function fjordCaptureShots({ groundShot, headShot, airShot, overview }) {
     shot('hydro', [512, 858, 12], [512, 784, 13], 66),
     // F: Frostpeak Observatory — geodesic dome, radar mast & snow peaks up the ridge switchback.
     shot('observatory', [F.x - 52, F.z + 44, 14], [F.x + 8, F.z - 6, 14], 64),
-    // G: Borealis Foundry — smelter hall, industrial basin & twin smoking chimneys.
+    // G: Borealis Metro East — corporate HQ, clock spire, heritage smokestacks & avenue skybridges.
     shot('foundry', [G.x - 54, G.z + 46, 14], [G.x, G.z - 16, 18], 66),
+
+    // --- High-rise district skylines (Downtown Island, Solberg City West, Borealis Metro East) ---
+    // Downtown Island from over the open NE basin: Nordic Exchange & Command Spire towers, skybridges, lighthouse.
+    shot('citadel-skyline', [604, 428, 22], [512, 508, 30], 60),
+    // Solberg City West from the SW hillside: Nordlys tower, Vest apartments, civic spire & East Boulevard skywalks.
+    shot('village-skyline', [B.x - 74, B.z + 72, 32], [B.x + 8, B.z - 6, 22], 60),
+    // Borealis Metro East from the SE: Glacier Trade, Metro Exchange, corp HQ, clock spire & smokestacks.
+    shot('foundry-skyline', [G.x + 74, G.z + 74, 26], [G.x - 6, G.z - 10, 24], 60),
 
     // --- Head-height close shots (one per flag, standing on cleared road approaches) -----------
     shot('shipyard-close', [A.x + 12, A.z - 6, 1.8], [A.x - 2, A.z + 16, 10], 70),

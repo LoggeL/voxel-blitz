@@ -10,10 +10,12 @@ import { solidPoint } from '../../../shared/world/ground-field.js';
 
 export const CHIP_HALF = 0.045;
 const FACES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+const CHANGE_LIMIT = 512;
 const LEVELS = {
-  low:    { chips: 54,  count: 8,  plumes: 6,  shadows: 8,  range: 32, life: 2.4 },
-  medium: { chips: 108, count: 14, plumes: 10, shadows: 20, range: 51, life: 3.8 },
-  high:   { chips: 160, count: 19, plumes: 16, shadows: 32, range: 72, life: 5.2 },
+  low:    { chips: 54,  count: 8,  plumes: 8,  shadows: 8,  range: 32, life: 2.4 },
+  medium: { chips: 120, count: 14, plumes: 14, shadows: 20, range: 51, life: 3.8 },
+  high:   { chips: 192, count: 19, plumes: 22, shadows: 32, range: 72, life: 5.2 },
+  ultra:  { chips: 240, count: 19, plumes: 28, shadows: 40, range: 84, life: 5.2 },
 };
 
 // stretch is local X/Y/Z. The broad face (XZ) turns down as a piece settles.
@@ -80,7 +82,7 @@ export class VoxelBreakFx {
 
   attach(field, tier) {
     this.field = field;
-    this.level = tier === 'ultra' ? LEVELS.high : LEVELS[tier] || LEVELS.medium;
+    this.level = LEVELS[tier] || LEVELS.medium;
     this.chips = this.level.chips;
     this.plumes = this.level.plumes;
   }
@@ -92,8 +94,8 @@ export class VoxelBreakFx {
 
   update(dt) {
     this.time += dt;
-    this.chips = Math.min(this.level.chips, this.chips + dt * this.level.chips);
-    this.plumes = Math.min(this.level.plumes, this.plumes + dt * 2 * this.level.plumes);
+    this.chips = Math.min(this.level.chips, this.chips + dt * 1.5 * this.level.chips);
+    this.plumes = Math.min(this.level.plumes, this.plumes + dt * 2.5 * this.level.plumes);
     if (!this.changes.size) return;
     for (const [key, change] of this.changes) {
       if (change.expires > this.time) break;
@@ -102,13 +104,15 @@ export class VoxelBreakFx {
   }
 
   // Terrain arrives ahead of the event clock. Interned shapes are immutable,
-  // so retain only a small, short-lived set of pairs, never another world.
+  // so retain only a bounded local set of pairs, never another world.
   cellChanged(x, y, z, from, before, to, shape) {
     const key = x + ',' + y + ',' + z;
     const prev = this.changes.get(key);
-    this.changes.delete(key);
+    if (prev) this.changes.delete(key);
     if (!from || (to && !shape) || before?.code === shape?.code) return;
-    if (this.changes.size >= 96) this.changes.delete(this.changes.keys().next().value);
+    if (this.host?.camera?.position
+      && distanceSq(this.host.camera, x + .5, y + .5, z + .5) > (this.level.range + 16) ** 2) return;
+    if (this.changes.size >= CHANGE_LIMIT) this.changes.delete(this.changes.keys().next().value);
     this.changes.set(key, { from: prev?.from ?? from, before: prev ? prev.before : before, to, shape, expires: this.time + .75 });
   }
 
@@ -207,7 +211,7 @@ export class VoxelBreakFx {
 
   chip(ev) {
     const { x, y, z, v, previousProgress = 0, progress } = ev;
-    if (this.chips < 1 || distanceSq(this.host.camera, x, y, z) > this.level.range ** 2) return;
+    if (this.chips < 1 || distanceSq(this.host.camera, x + .5, y + .5, z + .5) > this.level.range ** 2) return;
     const shape = this.get.shapeAt?.(x, y, z);
     const random = seeded(x, y, z, ev.from || v);
     let loss, solid = this.host._solidAt;

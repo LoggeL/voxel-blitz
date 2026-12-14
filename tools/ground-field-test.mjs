@@ -17,7 +17,7 @@ import {
 // Updated after pinning relief in ground-field.js (wet: 0 gradual shorelines, tighter
 // plant canopy reach=1, and self-demoting sloped bushes/trunks/standalone low fences)
 // plus Track A ground-level shaped cells (Frontier: 165, Redrock: 12).
-const PINNED = { frontier: '0a2eeb0b', redrock: '4646dde5', fjord: '9f277463' };
+const PINNED = { frontier: '0a2eeb0b', redrock: '4646dde5', fjord: '51e476c8' };
 const TERRAIN = { frontier: frontierTerrain, redrock: redrockTerrain, fjord: fjordTerrain };
 
 let seed = 12345;

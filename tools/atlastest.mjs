@@ -428,7 +428,7 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
   const expectedMapHashes = {
     frontier: '2d3a3f6b',
     redrock: '7c47d30e',
-    fjord: '386ffede',
+    fjord: 'a50d2128',
     ashfall: 'a63d23e4',
     harbor: '98e73738', canyon: 'b8e254a7',
     reactor: 'b16fd13e',
@@ -475,7 +475,7 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
     const bytes = roomA.serializeWorld();
     pristineBytes.set(mapId, bytes);
     // The battlefields ship run-length encoded (VB v2); every other map is raw v1.
-    const rleLength = { frontier: 2018094, redrock: 1565649, fjord: 4552769 }[mapId];
+    const rleLength = { frontier: 2018094, redrock: 1565649, fjord: 4689579 }[mapId];
     // A battlefield with shaped cells ships VB v4 around those v2 bytes (shaped
     // cells keep their block ids), so its pins stay on that coarse base.
     const shaped = rleLength !== undefined && bytes[0] === 86 && bytes[1] === 66

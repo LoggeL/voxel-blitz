@@ -37,10 +37,15 @@ export const CHUNK_X = 16;
 export const CHUNK_Z = 16;
 /** Frame budget: at most this many chunk rebuilds drained per update() call. */
 export const MAX_REBUILDS_PER_FRAME = 3;
-// Organic chunks mesh slower: with them on, no further edit rebuild starts once
-// update() has spent this long (the first always runs). Large worlds stream
-// chunks in under the same budget, at least one a frame.
+/** Chebyshev chunk radius around viewChunk treated as immediate near-view edits. */
+export const NEAR_EDIT_RADIUS = 2;
+/** Near-view edit cap on large streaming battlefields so a 4-chunk corner shot settles in one frame. */
+export const MAX_NEAR_EDIT_REBUILDS = 4;
+// Streaming/organic chunks mesh slower: far edits and chunk streaming loads
+// stay within REBUILD_BUDGET_MS, while near-view edits get NEAR_EDIT_BUDGET_MS
+// so nearby destruction never stalls behind a single heavy Conquest chunk.
 const REBUILD_BUDGET_MS = 5;
+const NEAR_EDIT_BUDGET_MS = 8;
 // The halo a rebuild samples (the chunk and one voxel around it), and the one
 // the organic pin asks about shapes in (two voxels).
 const STRIDE_X = CHUNK_X + 2, STRIDE_Z = CHUNK_Z + 2, HALO_LAYER = STRIDE_X * STRIDE_Z;
@@ -664,7 +669,7 @@ export class ChunkStore {
   constructor(scene, atlas, getBlockFn, getBlockDamage = () => 0, dimensions = DEFAULT_DIMENSIONS, {
     lightUniforms = createVoxelLightUniforms(), edgeShading = true, mapId = null, streamRange = null,
     rim = null, castShadows = false, organic = false, shapeRadius = SHAPE_RADIUS, shapeAt = null,
-    shapesIn = null, foliage = false, meshPieces = null, dress = null, dressRadius = 0,
+    shapesIn = null, foliage = false, meshPieces = null, dress = null, dressRadius = 0, nearEditRebuilds = null,
   } = {}) {
     // Rounded leaf shading and chamfered trunks (foliage.js), render only.
     this.foliage = !!foliage && FOLIAGE_MAPS.has(mapId);
@@ -722,6 +727,7 @@ export class ChunkStore {
     this.shapeAt = shapeAt ?? getBlockFn.shapeAt ?? null;
     this.shapesIn = shapesIn ?? (this.shapeAt === getBlockFn.shapeAt ? getBlockFn.shapesIn ?? null : null);
     this.shapeScratch = null;
+    this.stageScratch = null;
     // Per column: the lowest cell that is not an intact opaque block, and the
     // highest cell that is not air. Kept current by applyBlockDelta and trusted
     // by the rebuilds update() runs (shaped cells each rebuild adds itself).
@@ -763,6 +769,7 @@ export class ChunkStore {
     this.chunks = new Map();     // "cx,cz" -> { cx, cz, meshes: [], serial }
     this.dirtyQueue = [];        // FIFO of keys awaiting rebuild
     this.queued = new Set();
+    this.dirtyMeta = new Map();  // key -> { direct, srcCx, srcCz } for source-first near sorting
     // Cells the mesher draws as air although the store still holds a block
     // (structure-fx.js covers them with its own proxy meshes): cell index ->
     // reference count. `serial` counts rebuilds, so a caller can tell when
@@ -802,6 +809,13 @@ export class ChunkStore {
       // corners from the cells around them.
       this.editReach = Math.max(this.editReach, this.organicTable ? 2 : 1);
     }
+    // Streaming battlefields with heavy meshing features grant near-view edits an
+    // extra rebuild slot so a 4-chunk corner shot settles in a single frame.
+    this.nearEditRebuilds = nearEditRebuilds ?? (
+      this.streaming && (this.organicTable || this.ground || this.meshPieces || this.chunkRange)
+        ? MAX_NEAR_EDIT_REBUILDS
+        : MAX_REBUILDS_PER_FRAME
+    );
   }
 
   /** The bucket of a solid, opaque block. */
@@ -1006,10 +1020,12 @@ export class ChunkStore {
 
   setViewPosition(position, { ensureNear = true } = {}) {
     if (!this.focusPinned) this.moveFocus(position, { follow: true });
-    if (!this.streaming || !position || !Number.isFinite(position.x) || !Number.isFinite(position.z)) return;
-    this.viewPosition = { x: position.x, z: position.z };
+    if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.z)) return;
     const cx = Math.max(0, Math.min(this.width - 1, Math.floor(position.x / CHUNK_X)));
     const cz = Math.max(0, Math.min(this.depth - 1, Math.floor(position.z / CHUNK_Z)));
+    this.breakEdges?.setView?.(cx, cz);
+    if (!this.streaming) return;
+    this.viewPosition = { x: position.x, z: position.z };
     if (this.viewChunk?.cx === cx && this.viewChunk?.cz === cz) return;
     this.viewChunk = { cx, cz };
     const rows = [];
@@ -1025,6 +1041,7 @@ export class ChunkStore {
     }
     this.dirtyQueue = this.dirtyQueue.filter(key => this.chunks.has(key));
     this.queued = new Set(this.dirtyQueue);
+    for (const key of this.dirtyMeta.keys()) if (!this.chunks.has(key)) this.dirtyMeta.delete(key);
     // Guaranteed collision-near geometry, including on respawn/vehicle teleport.
     if (ensureNear) for (const row of rows) {
       if (Math.abs(row.x - cx) <= 1 && Math.abs(row.z - cz) <= 1 && !this.chunks.has(this.chunkKey(row.x, row.z))) {
@@ -1052,6 +1069,24 @@ export class ChunkStore {
   }
 
   /**
+   * True when an edit one cell inside a chunk (lx/lz === 1 or 14, distance 2 across
+   * the border) can affect neighbour chunk (nx, nz): organic pins/rock masonry,
+   * smooth-ground crater/pin halos, foliage crown normals or 'halo' mesh pieces.
+   */
+  needsHaloDirty(nx, nz, x, y, z) {
+    if (!this.streaming || this.foliage || this.meshPieces?.wound === 'halo') return true;
+    if (this.organicTable && this.levelOf(nx, nz) > 0) return true;
+    if (this.ground) {
+      const i = z * this.dimensions.sx + x;
+      if (this.ground.template.smooth[i]) {
+        const h = this.ground.template.top[i];
+        if (y >= h - 4 && y <= h + 1) return true;
+      }
+    }
+    return false;
+  }
+
+  /**
    * Queue-safe block mutation from netcode/events: remeshes own chunk plus any
    * neighbour when the changed voxel touches a chunk border. The new block id
    * is not needed: rebuilds read the live store through getBlock.
@@ -1061,14 +1096,20 @@ export class ChunkStore {
     if (x < 0 || z < 0 || x >= SX || z >= SZ || y < 0 || y >= SY) return;
     this.trackColumn(x, y, z);
     const cx = x >> 4, cz = z >> 4;
-    this.markDirty(cx, cz);
-    const lx = x & 15, lz = z & 15, reach = this.editReach;
+    this.markDirty(cx, cz, cx, cz);
+    // Every cross-border sampler (organic 20x20 cache, ground 20x20 crater halo,
+    // CrownNormals) reads at most two cells across the border (lx/lz 0..1 or 14..15).
+    const lx = x & 15, lz = z & 15, reach = Math.min(this.editReach, 1);
     const dx = lx <= reach ? -1 : lx >= 15 - reach ? 1 : 0;
     const dz = lz <= reach ? -1 : lz >= 15 - reach ? 1 : 0;
-    if (dx) this.markDirty(cx + dx, cz);
-    if (dz) this.markDirty(cx, cz + dz);
+    const distX = dx < 0 ? lx : dx > 0 ? 15 - lx : 0;
+    const distZ = dz < 0 ? lz : dz > 0 ? 15 - lz : 0;
+    if (dx && (distX === 0 || this.needsHaloDirty(cx + dx, cz, x, y, z))) this.markDirty(cx + dx, cz, cx, cz);
+    if (dz && (distZ === 0 || this.needsHaloDirty(cx, cz + dz, x, y, z))) this.markDirty(cx, cz + dz, cx, cz);
     // Corner edits also feed the AO corner sample of the DIAGONAL chunk.
-    if (dx && dz) this.markDirty(cx + dx, cz + dz);
+    if (dx && dz && (Math.max(distX, distZ) === 0 || this.needsHaloDirty(cx + dx, cz + dz, x, y, z))) {
+      this.markDirty(cx + dx, cz + dz, cx, cz);
+    }
   }
 
   /** True for a drawn, intact, opaque block: no face against it can show. */
@@ -1367,40 +1408,89 @@ export class ChunkStore {
     this.breakEdges.change(x, y, z, isSeeThrough(from) ? AIR : from, before, to, shape);
   }
 
-  markDirty(cx, cz) {
+  markDirty(cx, cz, srcCx = cx, srcCz = cz) {
     if (cx < 0 || cz < 0 || cx >= this.width || cz >= this.depth) return;
     const key = this.chunkKey(cx, cz);
-    if (!this.chunks.has(key) || this.queued.has(key)) return;
+    if (!this.chunks.has(key)) return;
+    const direct = srcCx === cx && srcCz === cz;
+    const prev = this.dirtyMeta.get(key);
+    if (!prev) {
+      this.dirtyMeta.set(key, { direct, srcCx, srcCz });
+    } else if (direct) {
+      prev.direct = true;
+      prev.srcCx = cx;
+      prev.srcCz = cz;
+    } else if (!prev.direct && this.viewChunk) {
+      const { cx: vcx, cz: vcz } = this.viewChunk;
+      if ((srcCx - vcx) ** 2 + (srcCz - vcz) ** 2 < (prev.srcCx - vcx) ** 2 + (prev.srcCz - vcz) ** 2) {
+        prev.srcCx = srcCx;
+        prev.srcCz = srcCz;
+      }
+    }
+    if (this.queued.has(key)) return;
     this.queued.add(key);
     this.dirtyQueue.push(key);
   }
 
   /**
    * Drain the rebuild queue up to MAX_REBUILDS_PER_FRAME entries per frame.
-   * Streaming worlds rebuild the edited chunks nearest the view first, then
-   * stream in pending loads (already queued nearest first) while the frame's
-   * time budget lasts. Recorded terrain flushes with Infinity before drawing a
-   * replay frame.
+   * Streaming worlds rebuild the edited chunks nearest the view first (prioritizing
+   * directly edited chunks over halo-only border neighbours, with extra burst room
+   * for near-view edits within NEAR_EDIT_RADIUS), then stream in pending loads
+   * while the frame's time budget lasts. Recorded terrain flushes with Infinity.
    */
   update(maxRebuilds = MAX_REBUILDS_PER_FRAME) {
     let n = 0;
     const live = maxRebuilds !== Infinity;
-    const editBudget = live && !!this.organicTable, loadBudget = live && this.streaming;
+    const editBudget = live && (!!this.organicTable || this.streaming);
+    const loadBudget = live && this.streaming;
+    const nearMax = live
+      ? (maxRebuilds === MAX_REBUILDS_PER_FRAME ? Math.max(maxRebuilds, this.nearEditRebuilds) : maxRebuilds)
+      : Infinity;
     const started = editBudget || loadBudget ? performance.now() : 0;
-    const spent = () => performance.now() - started >= REBUILD_BUDGET_MS;
-    if (this.streaming && this.viewChunk && this.dirtyQueue.length > 1) {
-      const { cx, cz } = this.viewChunk;
-      const distance = (key) => {
+    const elapsed = () => performance.now() - started;
+    const spent = () => elapsed() >= REBUILD_BUDGET_MS;
+    const view = this.streaming ? this.viewChunk : null;
+    const isNear = (c, meta) => {
+      if (!view) return false;
+      const sx = meta ? meta.srcCx : c.cx, sz = meta ? meta.srcCz : c.cz;
+      return Math.max(Math.abs(c.cx - view.cx), Math.abs(c.cz - view.cz)) <= NEAR_EDIT_RADIUS
+        && Math.max(Math.abs(sx - view.cx), Math.abs(sz - view.cz)) <= NEAR_EDIT_RADIUS;
+    };
+    if (view && this.dirtyQueue.length > 1) {
+      const { cx, cz } = view;
+      const ranks = new Map();
+      for (let i = 0; i < this.dirtyQueue.length; i++) {
+        const key = this.dirtyQueue[i];
         const c = this.chunks.get(key);
-        return c ? (c.cx - cx) ** 2 + (c.cz - cz) ** 2 : Infinity;
-      };
-      this.dirtyQueue.sort((a, b) => distance(a) - distance(b));
+        if (!c) { ranks.set(key, [Infinity, 1, Infinity]); continue; }
+        const meta = this.dirtyMeta.get(key);
+        const sx = meta ? meta.srcCx : c.cx, sz = meta ? meta.srcCz : c.cz;
+        const direct = meta ? (meta.direct ? 0 : 1) : 0;
+        ranks.set(key, [(sx - cx) ** 2 + (sz - cz) ** 2, direct, (c.cx - cx) ** 2 + (c.cz - cz) ** 2]);
+      }
+      this.dirtyQueue.sort((a, b) => {
+        const pa = ranks.get(a), pb = ranks.get(b);
+        return pa[0] - pb[0] || pa[1] - pb[1] || pa[2] - pb[2];
+      });
     }
-    while (this.dirtyQueue.length > 0 && n < maxRebuilds && !(editBudget && n > 0 && spent())) {
-      const key = this.dirtyQueue.shift();
-      this.queued.delete(key);
+    while (this.dirtyQueue.length > 0) {
+      const key = this.dirtyQueue[0];
       const c = this.chunks.get(key);
-      if (c !== undefined) this.rebuildChunk(c.cx, c.cz, true);
+      if (c === undefined) {
+        this.dirtyQueue.shift();
+        this.queued.delete(key);
+        this.dirtyMeta.delete(key);
+        continue;
+      }
+      const near = isNear(c, this.dirtyMeta.get(key));
+      const limit = near ? nearMax : maxRebuilds;
+      if (n >= limit) break;
+      if (editBudget && n > 0 && elapsed() >= (near ? NEAR_EDIT_BUDGET_MS : REBUILD_BUDGET_MS)) break;
+      this.dirtyQueue.shift();
+      this.queued.delete(key);
+      this.dirtyMeta.delete(key);
+      this.rebuildChunk(c.cx, c.cz, true);
       n++;
     }
     // At least one a frame, so a stream of edits never stops the loading.
@@ -1411,7 +1501,7 @@ export class ChunkStore {
     }
     // Detail-ring changes are cosmetic: one a frame, nearest first, and only in
     // a frame that rebuilt nothing else. A replay flush never drains them at once.
-    if (!n || maxRebuilds === Infinity) {
+    if ((!n && maxRebuilds > 0) || maxRebuilds === Infinity) {
       for (const key of this.detailQueue) {
         this.detailQueue.delete(key);
         const c = this.chunks.get(key);
@@ -1477,11 +1567,13 @@ export class ChunkStore {
     this.wanted.clear();
     this.dirtyQueue.length = 0;
     this.queued.clear();
+    this.dirtyMeta.clear();
     this.hidden.clear();
     this.levels.clear();
     this.detailQueue.clear();
     this.dressed.clear();
     this.shapeScratch = null;
+    this.stageScratch = null;
     this.scene.remove(this.group);
     for (const m of Object.values(this.materials)) m.dispose();
     this.cutoutDepth?.dispose();
@@ -1540,13 +1632,13 @@ export class ChunkStore {
   chunkShapes(x0, z0, gb, lookup) {
     const { sy: SY } = this.dimensions;
     const scratch = this.shapeScratch ??= {
-      slot: new Uint16Array(HALO_LAYER * (SY + 2)), at: [], list: [],
+      slot: new Uint16Array(HALO_LAYER * (SY + 2)), at: [], list: [], damaged: [],
       pin: new Uint8Array(PIN_X * PIN_Z * SY), pins: [],
     };
-    const { slot, at, list, pin, pins } = scratch;
+    const { slot, at, list, damaged, pin, pins } = scratch;
     for (let i = 0; i < at.length; i++) slot[at[i]] = 0;
     for (let i = 0; i < pins.length; i++) pin[pins[i]] = 0;
-    at.length = list.length = pins.length = 0;
+    at.length = list.length = damaged.length = pins.length = 0;
     const bx = x0 - 1, bz = z0 - 1;
     let low = SY;
     const add = (x, y, z, shape) => {
@@ -1557,6 +1649,7 @@ export class ChunkStore {
       const index = hx + STRIDE_X * hz + HALO_LAYER * (y + 1);
       const stage = damageStage(this.getBlockDamage(x, y, z));
       at.push(index);
+      damaged.push(stage > 0 ? 1 : 0);
       slot[index] = list.push(stage ? erodedShape(shape, x, y, z, stage) : shape);
       if (y < low) low = y;
     };
@@ -1595,7 +1688,7 @@ export class ChunkStore {
     }
     const fine = list.length ? {
       gb,
-      slot, list, at,
+      slot, list, damaged, at,
       // A shaped cell of the halo; undefined for whole blocks, air and outside.
       grid: (x, y, z) => {
         const hx = (x - bx) | 0, hz = (z - bz) | 0;
@@ -1625,6 +1718,7 @@ export class ChunkStore {
     }
     rec.serial = ++this.serial;
     this.detailQueue.delete(key);     // any rebuild applies the current level
+    this.dirtyMeta.delete(key);
 
     const buckets = newBuckets();
     const x0 = cx << 4, z0 = cz << 4;
@@ -1645,12 +1739,24 @@ export class ChunkStore {
     const shaped = lookup ? this.chunkShapes(x0, z0, gb, lookup) : null;
     const fine = shaped?.fine ?? null;
     const { first, last } = this.meshLayers(x0, z0, shaped?.low ?? SY, tracked);
+    // Smooth columns of this chunk and beside it (ground-surface.js). A cell
+    // under a column's surface keeps only the faces the surface cannot cover.
+    const ground = this.ground;
+    ground?.refresh(x0, z0);
+    const smooth = ground?.beginChunk(x0, z0, gb, lookup) ?? false;
     // A one-voxel halo includes neighbour visibility and corner AO samples.
     // Cache intact results too: each block's live damage is read once per build.
     const strideX = CHUNK_X + 2, strideZ = CHUNK_Z + 2;
-    const stages = new Int8Array(strideX * strideZ * (SY + 2)).fill(-1);
+    const stageLen = strideX * strideZ * (SY + 2);
+    const stages = this.stageScratch?.length === stageLen
+      ? this.stageScratch
+      : (this.stageScratch = new Int8Array(stageLen));
+    stages.fill(-1);
     if (fine) for (const index of fine.at) stages[index] = SHAPED_STAGE;
     const damageAt = (x, y, z) => {
+      // Top voxels of smooth columns stay whole (their damage darkens the smooth
+      // ground surface), so adjacent chipped cells never emit faces into them.
+      if (smooth && ground.top(x, z) === y) return null;
       const index = x - x0 + 1 + strideX * (z - z0 + 1 + strideZ * (y + 1));
       let stage = stages[index];
       if (stage === -1) {
@@ -1677,11 +1783,6 @@ export class ChunkStore {
       fine.organic = organic;
       fine.bucketOf = (id) => this.bucketOf(buckets, id);
     }
-    // Smooth columns of this chunk and beside it (ground-surface.js). A cell
-    // under a column's surface keeps only the faces the surface cannot cover.
-    const ground = this.ground;
-    ground?.refresh(x0, z0);
-    const smooth = ground?.beginChunk(x0, z0, gb, lookup) ?? false;
     const crowns = this.foliage ? new CrownNormals(gb) : null;
     // The tuft layer replaces the loose leaf clumps of the organic debris.
     if (crowns && organic) organic.leafClumps = false;
@@ -1689,9 +1790,12 @@ export class ChunkStore {
     // Mesh pieces of this chunk (null: none). A piece stands while its cell is as generated (same block, same shape,
     // no damage); wound mode 'halo' also wants the covered cells around it as generated.
     const pieces = this.meshPieces?.chunkHas(cx, cz) ? this.meshPieces : null;
+    const pieceDamaged = (x, y, z, s) => (s
+      ? !!fine.damaged[s - 1]
+      : !!damageAt(x, y, z) || (smooth && ground.top(x, z) === y && damageStage(this.getBlockDamage(x, y, z)) > 0));
     const around = pieces?.wound === 'halo' ? (x, y, z) => {
       const at = fine ? fine.slot[x - x0 + 1 + strideX * (z - z0 + 1 + strideZ * (y + 1))] : 0;
-      return { id: gb(x, y, z), shape: at ? fine.list[at - 1] : null, damaged: at ? false : !!damageAt(x, y, z) };
+      return { id: gb(x, y, z), shape: at ? fine.list[at - 1] : null, damaged: pieceDamaged(x, y, z, at) };
     } : null;
 
     // Trim (dress-mesh.js) once the chunk has come within the trim ring: this pass lists the cells it may dress.
@@ -1714,7 +1818,7 @@ export class ChunkStore {
           // A mesh piece draws instead of the cell's own faces (all of them, or the faces its skip lists).
           let skip = null;
           const piece = pieces ? pieces.pieceAt(wx, ly, wz) : undefined;
-          if (piece && piece.id === id && pieces.intact(piece, slot ? fine.list[slot - 1] : null, slot ? false : !!damageAt(wx, ly, wz))
+          if (piece && piece.id === id && pieces.intact(piece, slot ? fine.list[slot - 1] : null, pieceDamaged(wx, ly, wz, slot))
             && (!around || pieces.intactAround(piece, around))) {
             pieces.emit(this.bucketOf(buckets, id), piece, resolveTile, macroTone, MACRO_AMPLITUDE);
             if (piece.skip.all) continue;
@@ -1749,6 +1853,7 @@ export class ChunkStore {
             const nx = wx + fd.n[0], ny = ly + fd.n[1], nz = wz + fd.n[2];
             const nb = gb(nx, ny, nz);
             const open = nb === AIR || (isSeeThrough(nb) && nb !== id);
+            const faceId = capped && f !== 2 && f !== 3 && ground.raised(wx, wz, ly, f) ? underOf(id) : id;
             if (own >= 0 && ly <= own) {
               // Under the surface: no top face, and no wall towards a column
               // whose surface meets this one on the shared edge. Below that
@@ -1759,10 +1864,9 @@ export class ChunkStore {
               if (capped && open && f !== 3) {
                 // The wall below a raised edge: the soil under the turf, whose
                 // rim the skirt draws further up.
-                const wall = ground.raised(wx, wz, ly, f) ? underOf(id) : id;
                 if (fine && shapesTouch(fine, f, at)) {
-                  emitNearFace(bucket, wx, ly, wz, f, wall, fine, rectOf, resolveTile, damageAt);
-                } else emitFace(bucket, wx, ly, wz, f, wall, rectOf, resolveTile, gb, null, true);
+                  emitNearFace(bucket, wx, ly, wz, f, faceId, fine, rectOf, resolveTile, damageAt, true);
+                } else emitFace(bucket, wx, ly, wz, f, faceId, rectOf, resolveTile, gb, null, true);
                 continue;
               }
             }
@@ -1780,11 +1884,11 @@ export class ChunkStore {
               else emitFace(bucket, wx, ly, wz, f, id, rectOf, resolveTile, gb);
             } else if (fine?.slot[at + TOUCH_NEIGHBOUR[f]]) {
               // A shaped neighbour leaves parts of the face open.
-              emitNearFace(bucket, wx, ly, wz, f, id, fine, rectOf, resolveTile, damageAt);
+              emitNearFace(bucket, wx, ly, wz, f, faceId, fine, rectOf, resolveTile, damageAt, capped && f !== 3);
             } else if (damageAt(nx, ny, nz)) {
               // A chipped neighbour exposes parts of this otherwise hidden
               // intact face. Cover those holes, including across chunk seams.
-              emitUncoveredFace(bucket, wx, ly, wz, f, id, rectOf, resolveTile, gb, damageAt);
+              emitUncoveredFace(bucket, wx, ly, wz, f, faceId, rectOf, resolveTile, gb, damageAt);
             }
           }
           if (leafFrom >= 0) softenLeafVerts(bucket, leafFrom, crowns, wx, ly, wz);
@@ -2309,7 +2413,7 @@ function emitShapeRects(wx, wy, wz, f, rects, fine, rectOf, resolveTile, pitch =
 }
 
 /** Face f of a whole block with a shaped cell within reach: fine culling, corner shading and edges. */
-function emitNearFace(bucket, wx, wy, wz, f, id, fine, rectOf, resolveTile, damageAt) {
+function emitNearFace(bucket, wx, wy, wz, f, id, fine, rectOf, resolveTile, damageAt, forceNoLip = false) {
   const n = FACES[f].n;
   const nx = wx + n[0], ny = wy + n[1], nz = wz + n[2];
   const other = fine.grid(nx, ny, nz);
@@ -2330,7 +2434,7 @@ function emitNearFace(bucket, wx, wy, wz, f, id, fine, rectOf, resolveTile, dama
   // creeps onto it and natural blocks still get no ruled lip (emitOrganicFace).
   const organic = bucket.atlasUv || bucket.glass || EMISSIVE.has(id) ? null : fine.organic;
   const spill = organic && !bucket.cutout ? organic.spill(wx, wy, wz, f, FACES[f], id, resolveTile) : null;
-  const noLip = !!organic && !organic.built(wx, wy, wz, id);
+  const noLip = forceNoLip || (!!organic && !organic.built(wx, wy, wz, id));
   for (let i = 0; i < rects.length; i += 6) {
     emitRect(bucket, wx, wy, wz, f, rects, i, fine, rectOf, resolveTile, spill, noLip);
   }

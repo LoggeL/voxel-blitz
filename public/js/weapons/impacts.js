@@ -10,7 +10,7 @@ import { characterLightUniforms } from '../engine/character-light.js';
 import { FACE_SHADE } from '../engine/chunks.js';
 import { patchVoxelLitMaterial } from '../engine/voxel-light.js';
 import * as THREE from '../vendor/three.module.js';
-import { FLUID_BLOCKS, GLASS, LEAVES, MC_GHOST_SOLID, MC_GLASS, MC_LEAVES, isSolidBlock } from '../../../shared/world/blocks.js';
+import { FLUID_BLOCKS, GLASS, LEAVES, MC_GHOST_SOLID, MC_GLASS, MC_LEAVES, PINE_LEAVES, isSolidBlock } from '../../../shared/world/blocks.js';
 import { getMapDimensions } from '../../../shared/world/dimensions.js';
 import { pointSolid, solidFrom } from '../../../shared/world/voxel-shapes.js';
 import { solidPoint } from '../../../shared/world/ground-field.js';
@@ -20,6 +20,8 @@ const TAU = Math.PI * 2;
 const IMPACT_POOL_SIZE = 40;
 const PARTICLE_POOL_SIZE = 512;
 const STAR_POOL_SIZE = 96;
+const WALL_DUST_RANGE_SQ = 160 ** 2;
+const BLAST_DEBRIS_RANGE_SQ = 180 ** 2;
 // IRON PICK block contact: a few chips per dig hit, a block-filling burst on the break.
 export const MINE_HIT_PARTICLES = 6;
 export const MINE_BREAK_PARTICLES = 32;
@@ -48,17 +50,28 @@ export const BLOCK_TINTS = Object.freeze({
   18: 0x716052,
   19: 0xe5b537,
   20: 0xb74538,
+  // Dust / desert sandstone and bedrock materials.
+  21: 0xb89f77, 22: 0xccba9a, 23: 0xa0845a, 24: 0xaca08a, 25: 0xdcd1b4,
+  26: 0x63848d, 27: 0x6a6b45, 28: 0x54442d, 29: 0x31363d,
   // Minecraft B5 materials.
   36: 0x689e42, 37: 0x79583c, 38: 0x7d7d7d, 39: 0x848484, 40: 0x6b8a52, 41: 0xdbd2a0,
   42: 0x847e7c, 43: 0x9ea4b0, 44: 0x685232, 45: 0x2e6e20, 46: 0xad8a54, 47: 0xb6d4e4,
   48: 0x96483a, 49: 0xad8a54, 50: 0xe4e4e4, 51: 0xb02e28, 52: 0xd6d6d6, 53: 0xf6ce3e,
   54: 0x60ded6, 55: 0x7d7d7d, 56: 0x5a5a5a, 57: 0x180e24, 58: 0x743430, 59: 0xe8be5c,
   60: 0xf6f8fc, 61: 0x5e9436, 62: 0x986a34, 63: 0x848484, 64: 0x846240, 65: 0xc42e28,
+  // Waterworld and Bastion barricade materials.
+  79: 0x6da8d5, 80: 0xd4d8db, 81: 0xb3aa9a, 82: 0x2975de, 83: 0xedc32b, 84: 0xa3acb6, 85: 0x756848,
   // Bikini Bottom materials.
   86: 0xe8dcb0, 87: 0xe87a8c, 88: 0xf0a030, 89: 0x3f9a4a, 90: 0x2f6f3a,
   91: 0x7d93a6, 92: 0x8a5a3c, 93: 0x6b5238, 94: 0x5d6b70, 95: 0x9fb4c0,
+  // Conquest (Frontier / Redrock / Ironfjord) terrain, forest and village materials.
+  96: 0x767e3a, 97: 0x9f8d4c, 98: 0xba9751, 99: 0x574532, 100: 0x3c352f,
+  101: 0xa29c92, 102: 0x74512d, 103: 0x264e31, 104: 0xc9c5b8, 105: 0xdfd7c3,
+  106: 0xa95130, 107: 0x6b6963, 108: 0x715032, 109: 0x8b8f8f, 110: 0x55342a,
   // Caldera's lava crust.
   111: 0xc4561c,
+  // Citadel's outer ward ground materials.
+  112: 0x767e3a, 113: 0x9f8d4c, 114: 0x745338, 115: 0xa29c92,
   // Harbor's translucent roof lights.
   116: 0xc6d8d0,
 });
@@ -160,11 +173,12 @@ function chipJitterAttribute(position) {
  * the map's tile remap and, where given, its place-based `skin` (tile => tile)
  * (BLOCK_TINTS for blocks without a texture).
  */
-export function debrisTint(blockType, face = 0, remap = null, skin = null) {
+export function debrisTint(blockType, face = 0, remap = null, skin = null, sides = null) {
   const type = MC_GHOST_SOLID[blockType] ?? blockType;
   if (DEFAULT_BLOCK_TILES[type]) {
     let tile = faceTile(type, face);
     tile = remap?.[tile] ?? tile;
+    if (sides && face !== 2 && face !== 3) tile = sides[tile] ?? tile;
     const color = tileColor(skin ? skin(tile) : tile);
     if (color) return color;
   }
@@ -181,7 +195,7 @@ const BLAST_PROBES = Object.freeze([
 export function blockSoundFor(type) {
   type = MC_GHOST_SOLID[type] ?? type;
   if (type === GLASS || type === MC_GLASS) return 'glass';
-  if (type === LEAVES || type === MC_LEAVES) return 'wood';
+  if (type === LEAVES || type === MC_LEAVES || type === PINE_LEAVES) return 'wood';
   const surface = footstepMaterial(type);
   return surface === 'wood' || surface === 'metal' ? surface : 'stone';
 }
@@ -212,6 +226,7 @@ export class ImpactFX {
     // The map's tile remap and place skins, so fragments match what the terrain actually draws.
     const surface = mapSurface(mapId);
     this.remap = surface.remap;
+    this.sides = surface.sides;
     this.zone = surface.zone;
     this.dimensions = getMapDimensions(mapId);
     this.scene = scene;
@@ -431,14 +446,20 @@ export class ImpactFX {
     this.impactCrossMesh.setColorAt(idx, this._col);
   }
 
-  /** debrisTint of the cell at (x, y, z), so place-skinned maps (Harbor) match too. */
+  /** debrisTint of the cell at (x, y, z), so place-skinned maps (Harbor, Conquest) match too. */
   tintAt(blockType, face, x, y, z) {
     const { zone, dimensions } = this;
     return debrisTint(blockType, face, this.remap, zone
-      && (tile => zone(tile, Math.floor(x), Math.floor(z), dimensions, face, Math.floor(y))));
+      && (tile => zone(tile, Math.floor(x), Math.floor(z), dimensions, face, Math.floor(y))), this.sides);
+  }
+
+  _cameraDistSq(x, y, z) {
+    const pos = this.camera?.position;
+    return pos ? (pos.x - x) ** 2 + (pos.y - y) ** 2 + (pos.z - z) ** 2 : 0;
   }
 
   wallDust(blockType, hit, point) {
+    if (this._disposed || this._cameraDistSq(point[0], point[1], point[2]) > WALL_DUST_RANGE_SQ) return;
     // Lift particles a centimetre out of the surface so the voxel doesn't hide their first frame.
     const x = point[0] + hit.nx * 0.01;
     const y = point[1] + hit.ny * 0.01;
@@ -572,7 +593,7 @@ export class ImpactFX {
    * struck (with a share of charred pieces). Airbursts only shed a few.
    */
   blastDebris(x, y, z) {
-    if (this._disposed || ![x, y, z].every(Number.isFinite)) return;
+    if (this._disposed || ![x, y, z].every(Number.isFinite) || this._cameraDistSq(x, y, z) > BLAST_DEBRIS_RANGE_SQ) return;
     let struck = 0, sx = x, sy = y, sz = z;
     for (let i = 0; i < BLAST_PROBES.length && !isSolidBlock(struck); i++) {
       const [dx, dy, dz] = BLAST_PROBES[i];

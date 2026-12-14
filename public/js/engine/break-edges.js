@@ -1,6 +1,7 @@
 // Exposed, formerly solid surfaces only. A 16x16 chunk reuses one scratch
 // mask during its normal rebuild. No decal, extra geometry or dirty pass.
-const LIMIT = 2048;
+const LIMIT = 4096;
+const FAR_CHUNKS_SQ = 12 * 12; // 192 m around view (shader fades out at 32 m)
 const chunkKey = (cx, cz) => cx * 65536 + cz;
 
 export class BreakEdges {
@@ -11,28 +12,105 @@ export class BreakEdges {
     this.cells = new Map();
     this.chunks = new Map();
     this.mask = null;
+    this.viewX = null;
+    this.viewZ = null;
+    this._farKey = -1;
+    this._farDistSq = -1;
+    this._farDirty = true;
+  }
+
+  /** Optional viewer chunk (cx, cz); keeps nearby fracture edges from distant eviction. */
+  setView(cx, cz) {
+    const nextX = Number.isFinite(cx) ? Math.floor(cx) : null;
+    const nextZ = Number.isFinite(cz) ? Math.floor(cz) : null;
+    if (nextX === null || nextZ === null) {
+      this.viewX = this.viewZ = null;
+      this._farKey = -1;
+      this._farDistSq = -1;
+      this._farDirty = true;
+      return;
+    }
+    if (this.viewX === nextX && this.viewZ === nextZ) return;
+    this.viewX = nextX;
+    this.viewZ = nextZ;
+    this._farKey = -1;
+    this._farDistSq = -1;
+    this._farDirty = true;
+  }
+
+  _chunkDistSq(cx, cz) {
+    const dx = cx - this.viewX;
+    const dz = cz - this.viewZ;
+    return dx * dx + dz * dz;
+  }
+
+  _findFarthestChunk() {
+    let bestKey = -1;
+    let bestDist = -1;
+    for (const [key, set] of this.chunks) {
+      const first = set.values().next().value;
+      if (!first) continue;
+      const d = this._chunkDistSq(first.x >> 4, first.z >> 4);
+      if (d > bestDist) {
+        bestDist = d;
+        bestKey = key;
+      }
+    }
+    this._farKey = bestKey;
+    this._farDistSq = bestDist;
+    this._farDirty = false;
   }
 
   _forget(cell) {
     this.cells.delete(cell.id);
     const set = this.chunks.get(cell.chunk);
     set.delete(cell);
-    if (!set.size) this.chunks.delete(cell.chunk);
+    if (!set.size) {
+      this.chunks.delete(cell.chunk);
+      if (cell.chunk === this._farKey) {
+        this._farKey = -1;
+        this._farDistSq = -1;
+        this._farDirty = true;
+      }
+    }
   }
 
   change(x, y, z, from, before, to, shape) {
     const id = x + z * this.sx + y * this.plane;
     const previous = this.cells.get(id);
     if (previous) this._forget(previous);
-    // Authored windows, stairs, replaced blocks and repairs are clean.
-    if (!from || (before && !previous) || (to && !shape)) return;
-    if (this.cells.size === LIMIT) this._forget(this.cells.values().next().value);
-    const chunk = chunkKey(x >> 4, z >> 4);
-    const cell = { id, chunk, x, y, z };
+    // Air-to-solid placements, full-block repairs, and same-or-fuller shape restores are clean.
+    if (!from) return;
+    if (to) {
+      if (!shape) return;
+      if (before && !(before.res === shape.res ? shape.count < before.count : shape.fill < before.fill)) return;
+    }
+    const cx = x >> 4, cz = z >> 4;
+    const chunk = chunkKey(cx, cz);
+    const hasView = this.viewX !== null;
+    const distSq = hasView ? this._chunkDistSq(cx, cz) : 0;
+    if (this.cells.size >= LIMIT) {
+      if (!hasView) {
+        this._forget(this.cells.values().next().value);
+      } else {
+        if (distSq > FAR_CHUNKS_SQ) return;
+        if (this._farDirty || !this.chunks.has(this._farKey)) this._findFarthestChunk();
+        if (distSq > this._farDistSq) return;
+        const farSet = this.chunks.get(this._farKey);
+        if (farSet) this._forget(farSet.values().next().value);
+        else this._forget(this.cells.values().next().value);
+      }
+    }
+    const intactFill = previous ? previous.intactFill : (before ? (before.fill ?? 1) : 1);
+    const cell = { id, chunk, x, y, z, intactFill };
     this.cells.set(id, cell);
     let set = this.chunks.get(chunk);
     if (!set) this.chunks.set(chunk, set = new Set());
     set.add(cell);
+    if (hasView && !this._farDirty && distSq > this._farDistSq) {
+      this._farKey = chunk;
+      this._farDistSq = distSq;
+    }
   }
 
   begin(cx, cz, getBlock, shapeAt) {
@@ -41,14 +119,17 @@ export class BreakEdges {
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
       const set = this.chunks.get(chunkKey(cx + dx, cz + dz));
       if (!set) continue;
-      for (const { x, y, z } of set) {
+      for (const { x, y, z, intactFill } of set) {
         const u = x - cx * 16, v = z - cz * 16;
         if (u < -1 || u > 16 || v < -1 || v > 16) continue;
         mask ??= (this.mask ??= new Uint8Array(this.sy * 256)).fill(0);
         const i = u + (v + y * 16) * 16;
         // The active view may be a replay before the break, or restored rubble.
         if (getBlock(x, y, z)) {
-          if ((u >>> 0) < 16 && (v >>> 0) < 16 && shapeAt?.(x, y, z)) mask[i] |= 64;
+          if ((u >>> 0) < 16 && (v >>> 0) < 16) {
+            const cur = shapeAt?.(x, y, z);
+            if (cur && !(cur.fill >= intactFill)) mask[i] |= 64;
+          }
           continue;
         }
         // Bit f is set on a neighbour if its face f opens into this gap.
@@ -73,6 +154,10 @@ export class BreakEdges {
     this.cells.clear();
     this.chunks.clear();
     this.mask = null;
+    this.viewX = this.viewZ = null;
+    this._farKey = -1;
+    this._farDistSq = -1;
+    this._farDirty = true;
   }
 }
 

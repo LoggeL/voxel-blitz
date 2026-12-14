@@ -16,6 +16,7 @@ import { WEAPONS } from '../shared/combatmath.js';
 import { getMapMeta } from '../shared/worlddata.js';
 import { createStateApi } from '../shared/world/state.js';
 import { AIR, BLOCK_HP, GLASS, MC_WATER, PLANK, STONE } from '../shared/world/blocks.js';
+import { shapeFromBoxes } from '../shared/world/voxel-shapes.js';
 
 const FEET = F.feet;
 const fresh = () => {
@@ -201,6 +202,34 @@ const passes = (engine, y, z) => !raycastVoxels(engine.solidAt, 39.2, y, z, 1, 0
   assert.equal(world.hasShapes, false);
   assert.equal(engine.blockHp.get('30,20,30'), BLOCK_HP[STONE] - 40);
   assert.equal(engine.blockDamage.get('30,20,30').progress, 40 / BLOCK_HP[STONE]);
+}
+
+// Authored shaped cells on balanced maps: substantial walls (fill >= 0.375)
+// widen into connected craters scaled to authored count; thin rails stay exact.
+{
+  const { world, engine, ctx } = fresh();
+  const thick = [30, FEET, 30], thin = [30, FEET, 34];
+  // Thick 3x4x4 (48/64 = 0.75) wall vs thin 1x4x4 (16/64 = 0.25) slat.
+  const thickShape = shapeFromBoxes([[0, 0, 0, 3, 4, 4, STONE]]);
+  const thinShape = shapeFromBoxes([[0, 0, 0, 1, 4, 4, STONE]]);
+  world.setBlock(...thick, STONE);
+  world.setShape(...thick, thickShape);
+  world.setBlock(...thin, STONE);
+  world.setShape(...thin, thinShape);
+  const templates = new Map([[thick.join(), thickShape], [thin.join(), thinShape]]);
+  const balancedCtx = { ...ctx, preserveCellBalance: true, templateShape: (x, y, z) => templates.get(`${x},${y},${z}`) ?? null };
+  const hp = BLOCK_HP[STONE];
+
+  // Single 85% hit on thick authored wall widens beyond the 3-voxel ray path (~60% carved).
+  damageBlock(...thick, STONE, hp * 0.85, balancedCtx, 'a', { sub: [0, 1, 1], mat: STONE, d: [1, 0, 0] });
+  const thickNow = world.shapeAt(...thick);
+  assert.ok(thickNow && thickNow.count >= Math.ceil(48 * 0.25) && thickNow.count <= 20,
+    `thick authored wall should widen at 85% HP (left ${thickNow?.count}/48)`);
+  assert.equal(engine.blockHp.get(thick.join()), hp * 0.15);
+
+  // Same 85% hit on thin 16-voxel slat keeps the exact 1-voxel ray cut (no widening).
+  damageBlock(...thin, STONE, hp * 0.85, balancedCtx, 'a', { sub: [0, 1, 1], mat: STONE, d: [1, 0, 0] });
+  assert.equal(world.shapeAt(...thin).count, 15, 'thin authored slat keeps exact ray cut');
 }
 
 console.log('voxel damage test: ok');

@@ -255,6 +255,10 @@ export class Builder {
     const s = this.store.stats;
     // A covered cell that got no triangle has nothing to replace its body: it stays a plain voxel.
     for (const [k, cell] of this.store.cells) if (!cell.vb.length) { this.store.cells.delete(k); s.emptyCells++; }
+    if (s.emptyCells) {
+      this.store.chunks.clear();
+      for (const cell of this.store.cells.values()) this.store.chunks.add((cell.x >> 4) + 65536 * (cell.z >> 4));
+    }
     for (const cell of this.store.cells.values()) {
       cell.v = new Float32Array(cell.vb); cell.count = cell.vb.length / STRIDE;
       cell.i = cell.count < 65536 ? new Uint16Array(cell.ib) : new Uint32Array(cell.ib);

@@ -9,6 +9,11 @@ import { canChipCell, MAX_CHIPPED_CELLS } from '../server/sim/damage-surfaces.js
 import { WEAPONS } from '../shared/combatmath.js';
 import { raycastVoxels } from '../shared/raycast.js';
 import { MAP_IDS, createMapState } from '../shared/worlddata.js';
+import { frontierTerrain, FRONTIER_CELL_KIND as KIND } from '../shared/world/frontier-terrain.js';
+import { redrockTerrain } from '../shared/world/redrock-terrain.js';
+import { fjordTerrain } from '../shared/world/fjord-terrain.js';
+import { DAM_TUNING } from '../shared/map-events/dam.js';
+import { SLUICES } from '../shared/map-events/weir.js';
 import { trapWallCell } from '../shared/world/traps.js';
 import {
   AIR, BARRICADE, BEDROCK, BLOCK_HP, GROUND, MC_WATER, METAL, MINING_HITS, STONE, isSolidBlock,
@@ -124,6 +129,180 @@ function protectedCells(engine) {
   }
 }
 
+const CONQUEST_TERRAINS = { frontier: frontierTerrain, redrock: redrockTerrain, fjord: fjordTerrain };
+
+// Authored shaped Conquest walls widen into substantial craters at 40-95% HP
+// while preserving HP balance, collapseShare, thin-part exactness and framed glass.
+function checkConquestAuthoredCratering(engine) {
+  const { world, contexts: { combat: ctx } } = engine;
+  let thick = null, medium = null, thin = null, framed = null;
+  for (const [i, shape] of world.shapeEntries()) {
+    const c = position(world.dimensions, i);
+    const type = world.getBlock(...c);
+    if (engine.blockHp.has(c.join()) || world.templateShape(...c) !== shape || !ctx.canChipCell(...c, type)) continue;
+    const hasGlass = shape.cells.some(isGlassMaterial);
+    if (!hasGlass) {
+      if (!thick && shape.count >= 40) thick = { c, shape, type };
+      else if (!medium && shape.count >= 24 && shape.count < 40) medium = { c, shape, type };
+      else if (!thin && shape.count >= 8 && shape.count < 24) thin = { c, shape, type };
+    } else if (!framed && shape.count >= 24 && !isGlassMaterial(shape.material)) {
+      const nonGlass = shape.cells.filter(v => v && !isGlassMaterial(v)).length;
+      if (nonGlass >= 20) framed = { c, shape, type };
+    }
+    if (thick && medium && thin && framed) break;
+  }
+  assert.ok(thick && medium && thin && framed, `missing authored shape samples on ${world.mapId}`);
+
+  for (const [label, sample] of [['thick', thick], ['medium', medium]]) {
+    const { c, shape: authored, type } = sample;
+    const hp = cellMaxHp(...c, type, ctx);
+    const minKeep = Math.ceil(authored.count * FINE_DAMAGE_RULES.collapseShare);
+    let spent = 0;
+    for (const [pct, minRemovedShare] of [[25, 0.01], [40, 0.17], [60, 0.34], [80, 0.52], [85, 0.56], [95, 0.65]]) {
+      const before = world.shapeAt(...c);
+      const index = before.cells.findIndex(v => v !== 0);
+      const sub = subposition(before, index);
+      damageBlock(...c, type, hp * (pct - spent) / 100, ctx, 'a', { mat: before.cells[index], sub, d: [1, 0, 0] });
+      const now = world.shapeAt(...c);
+      assert.ok(now, `${world.mapId} ${label} stayed shaped at ${pct}%`);
+      assert.equal(world.getBlock(...c), type, `${world.mapId} ${label} kept body material`);
+      assert.equal(cellMaxHp(...c, type, ctx), hp, `${world.mapId} ${label} max HP unchanged`);
+      assert.ok(Math.abs(engine.blockHp.get(c.join()) - hp * (100 - pct) / 100) < 1e-6, `${world.mapId} ${label} HP exact`);
+      assert.ok(now.count >= minKeep, `${world.mapId} ${label} respects collapseShare (${now.count} >= ${minKeep})`);
+      assert.ok(now.cells.every((v, k) => !v || before.cells[k] === v), `${world.mapId} ${label} never heals`);
+      const removedShare = (authored.count - now.count) / authored.count;
+      assert.ok(removedShare >= minRemovedShare,
+        `${world.mapId} ${label} (${authored.count}) at ${pct}% removed ${(removedShare * 100).toFixed(1)}% < ${minRemovedShare * 100}%`);
+      spent = pct;
+    }
+    damageBlock(...c, type, hp * 0.05 + 1, ctx);
+    assert.equal(world.getBlock(...c), AIR, `${world.mapId} ${label} breaks at 100% HP`);
+  }
+
+  // Ultra-thin authored part (< 24 sub-voxels) stays exact on a single 85% ray hit.
+  {
+    const { c, shape: authored, type } = thin;
+    const hp = cellMaxHp(...c, type, ctx);
+    const index = authored.cells.findIndex(v => v !== 0);
+    const sub = subposition(authored, index);
+    damageBlock(...c, type, hp * 0.85, ctx, 'a', { mat: authored.cells[index], sub, d: [1, 0, 0] });
+    const now = world.shapeAt(...c);
+    assert.ok(authored.count - now.count <= 4,
+      `${world.mapId} thin shape (${authored.count}) should keep exact ray cut, removed ${authored.count - now.count}`);
+  }
+
+  // Framed glass breaks independently, then the substantial remaining frame widens cleanly.
+  {
+    const { c, shape: authored, type } = framed;
+    const hp = cellMaxHp(...c, type, ctx);
+    const glassIdx = authored.cells.findIndex(isGlassMaterial);
+    damageBlock(...c, type, BLOCK_HP[authored.cells[glassIdx]], ctx, 'pane',
+      { mat: authored.cells[glassIdx], sub: subposition(authored, glassIdx), d: [1, 0, 0] });
+    assert.equal(engine.blockHp.has(c.join()), false, `${world.mapId} framed glass left frame HP untouched`);
+    const frameType = world.getBlock(...c);
+    assert.equal(cellMaxHp(...c, frameType, ctx), hp, `${world.mapId} frame max HP preserved after shatter`);
+    const postGlass = world.shapeAt(...c);
+    assert.equal(postGlass.cells.some(isGlassMaterial), false);
+    const idx = postGlass.cells.findIndex(v => v !== 0);
+    damageBlock(...c, frameType, hp * 0.85, ctx, 'frame', { mat: postGlass.cells[idx], sub: subposition(postGlass, idx), d: [1, 0, 0] });
+    const now = world.shapeAt(...c);
+    assert.ok(now.count >= Math.ceil(authored.count * FINE_DAMAGE_RULES.collapseShare));
+    assert.ok(postGlass.count - now.count >= 4, `${world.mapId} post-shatter thick frame widens`);
+  }
+}
+
+// Conquest terrain chipping: non-smooth cliffs and exposed sub-surface crater
+// walls chip and receive blast fringe; smooth tops, shallow crater floors,
+// roads, fords, bridge decks, riverbeds and flood zones stay protected.
+function checkConquestTerrainChipping(engine) {
+  const { world, contexts: { combat: ctx } } = engine;
+  const mapId = world.mapId;
+  const terrain = CONQUEST_TERRAINS[mapId]();
+  const field = world.groundField();
+  assert.ok(field, `${mapId} has smooth ground field`);
+
+  let cliff = null, cliffBlast = null, smooth = null, road = null, bridge = null, ford = null, river = null;
+  for (let z = 120; z < terrain.sz - 120; z++) {
+    for (let x = 120; x < terrain.sx - 120; x++) {
+      const i = z * terrain.sx + x, h = terrain.heights[i], k = terrain.kind[i];
+      if (!cliff && k === KIND.CLIFF && h >= 24 && !terrain.water[i] && ctx.canChipCell(x, h, z, world.getBlock(x, h, z))) {
+        cliff = [x, h, z];
+      } else if (cliff && !cliffBlast && k === KIND.CLIFF && h >= 24 && !terrain.water[i]
+        && Math.hypot(x - cliff[0], z - cliff[2]) > 20 && ctx.canChipCell(x, h, z, world.getBlock(x, h, z))) {
+        cliffBlast = [x, h, z];
+      }
+      if (!smooth && k === KIND.GROUND && !terrain.roadIndex[i] && field.topAt(x, z) === h && h >= 22
+        && world.getBlock(x, h + 1, z) === AIR && ctx.canChipCell(x, h - 1, z, world.getBlock(x, h - 1, z))) {
+        smooth = [x, h, z];
+      }
+      if (!road && terrain.roadIndex[i] && k !== KIND.BRIDGE && !terrain.water[i]) road = [x, h, z];
+      if (!bridge && k === KIND.BRIDGE) bridge = [x, h, z];
+      if (!ford && k === KIND.FORD) ford = [x, h, z];
+      if (!river && terrain.water[i] > 0 && k === KIND.RIVER) river = [x, h, z];
+    }
+    if (cliff && cliffBlast && smooth && road && bridge && river && (mapId === 'fjord' || ford)) break;
+  }
+  assert.ok(cliff && cliffBlast && smooth && road && bridge && river, `missing terrain samples on ${mapId}`);
+  if (mapId !== 'fjord') assert.ok(ford, `missing ford sample on ${mapId}`);
+
+  // Protected surfaces stay unchippable.
+  assert.equal(ctx.canChipCell(...smooth, world.getBlock(...smooth)), false, `${mapId} smooth ground top protected`);
+  assert.equal(ctx.canChipCell(...road, world.getBlock(...road)), false, `${mapId} road protected`);
+  assert.equal(ctx.canChipCell(...bridge, world.getBlock(...bridge)), false, `${mapId} bridge deck top protected`);
+  assert.equal(ctx.canChipCell(bridge[0], bridge[1] - 1, bridge[2], STONE), false, `${mapId} bridge deck sub-layer protected`);
+  assert.equal(ctx.canChipCell(...river, STONE), false, `${mapId} riverbed protected`);
+  if (ford) assert.equal(ctx.canChipCell(...ford, STONE), false, `${mapId} ford protected`);
+  const floodSpot = mapId === 'redrock'
+    ? [Math.floor((DAM_TUNING.flood.canyon.x0 + DAM_TUNING.flood.canyon.x1) / 2), 10, DAM_TUNING.flood.canyon.z0 + 5]
+    : mapId === 'frontier'
+      ? [Math.floor((SLUICES[0].pond.x0 + SLUICES[0].pond.x1) / 2), SLUICES[0].pond.faceY - 2, SLUICES[0].pond.z0 + 2]
+      : [512, 18, 236];
+  assert.equal(ctx.canChipCell(...floodSpot, STONE), false, `${mapId} flood box protected`);
+
+  // Non-smooth rock cliff chips with bullets and widens into a crater.
+  {
+    const type = world.getBlock(...cliff);
+    const hp = BLOCK_HP[type];
+    damageBlock(...cliff, type, hp * 0.85, ctx, 'a', impact(type));
+    const carved = world.shapeAt(...cliff);
+    assert.ok(carved && carved.count <= 28 && carved.count >= 16,
+      `${mapId} cliff widened into crater (left ${carved?.count}/64)`);
+  }
+
+  // Blast on rock cliff carves blast-fringe cells while keeping smooth tops unshaped.
+  {
+    const beforeCount = world.shapeCount;
+    const rules = { terrainRadius: 3.9, terrainPower: 165, maxDestroyedBlocks: 130 };
+    engine.projectiles._destroyTerrain([cliffBlast[0] + 0.5, cliffBlast[1] + 1.1, cliffBlast[2] + 0.5],
+      rules, engine.contexts.projectiles, 'a');
+    assert.ok(world.shapeCount > beforeCount, `${mapId} cliff blast carved fringe cells (${world.shapeCount - beforeCount})`);
+    for (let dz = -5; dz <= 5; dz++) for (let dx = -5; dx <= 5; dx++) {
+      const gx = cliffBlast[0] + dx, gz = cliffBlast[2] + dz, top = field.topAt(gx, gz);
+      if (top >= 0 && world.getBlock(gx, top, gz) !== AIR) {
+        assert.equal(world.shapeAt(gx, top, gz), null, `${mapId} smooth top at ${gx},${top},${gz} never shaped by blast`);
+      }
+    }
+  }
+
+  // Exposed sub-surface crater wall under intact smooth top chips cleanly without breaking smooth ground;
+  // shallow crater floor capped by GroundSurface.emitCraterCell stays whole; deep crater walls chip.
+  {
+    const [sx0, sy0, sz0] = smooth;
+    const subType = world.getBlock(sx0, sy0 - 1, sz0);
+    assert.equal(ctx.canChipCell(sx0, sy0 - 1, sz0, subType), true, `${mapId} sub-surface crater wall chippable`);
+    damageBlock(sx0, sy0 - 1, sz0, subType, BLOCK_HP[subType] * 0.85, ctx, 'a', impact(subType));
+    assert.ok(world.shapeAt(sx0, sy0 - 1, sz0)?.count <= 28, `${mapId} sub-surface crater wall widened`);
+    assert.equal(field.topY(sx0, sz0), sy0, `${mapId} smooth top over chipped sub-surface wall stays smooth`);
+    // Blowing the smooth top exposes a shallow crater floor (capped by emitCraterCell -> protected),
+    // while a >4 m deep crater floor stays chippable.
+    world.setBlock(sx0, sy0, sz0, AIR);
+    engine.pushBlockDelta(sx0, sy0, sz0, AIR);
+    assert.equal(ctx.canChipCell(sx0, sy0 - 1, sz0, subType), false, `${mapId} shallow smooth crater floor stays flush`);
+    assert.equal(ctx.canChipCell(sx0, sy0 - 5, sz0, world.getBlock(sx0, sy0 - 5, sz0)), true,
+      `${mapId} deep crater wall (>4 m) chippable`);
+  }
+}
+
 for (const map of MAP_IDS) {
   const engine = room(map, map === 'foundry' ? 'ttt' : undefined);
   const { world, contexts: { combat: ctx }, mode: { mode, policy } } = engine;
@@ -145,7 +324,11 @@ for (const map of MAP_IDS) {
   assert.equal(ray(.375), null, map + ' ray travels through the opening');
   assert.ok(ray(.625), map + ' material beside the opening is still solid');
   protectedCells(engine);
-  if (mode === 'conquest') checkWindow(engine);
+  if (mode === 'conquest') {
+    checkWindow(engine);
+    checkConquestAuthoredCratering(engine);
+    checkConquestTerrainChipping(engine);
+  }
   if (map === 'frontier') checkWindowTrim(engine);
 
   if (mode === 'ttt') {

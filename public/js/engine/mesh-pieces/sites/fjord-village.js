@@ -1,16 +1,11 @@
-// Mesh pieces of Flag B: Solberg Village (`fjord`): smooth pitched Norwegian
-// dark-slate & patinated-copper roofs across all ten chalets/lodges and the
-// multi-tier Borgund-style Stave Church, the soaring tapered square-pyramid
-// slate spire (`revolve.ringStacks` fitting BOTH the outer flanks and the inner
-// belfry shell of the `spireParts` collision twin -> 0% Gate G1 holes!), and
-// the round dressed-granite Market Square well.
-//
-// Order matters: `spire` covers the Stave Church's spire ring cells first so
-// `roofSkins` leaves them to the spire piece. Outer terraced chalets, market
-// stalls and woodpile sheds draw smooth pitched planes (`courses: false`),
-// while the Stave Church and core Market Square ring (Town Hall, Inn, Bakery,
-// South Chalet, Post House) render full 3D tile/slate courses in `'full'` tier
-// — staying comfortably inside the <= 45,000 triangle budget.
+// Mesh pieces of Flag B: Solberg City West (`fjord`):
+//  1. Smooth tapered square-pyramid Norwegian slate spire on the NW Civic Clock
+//     Spire (`solberg-civic-spire`, via `spireParts` + `revolve.ringStacks` -> 0 orphans!)
+//  2. Smooth pitched standing-seam patinated copper & dark slate penthouse crowns
+//     (`solberg-east-north`, `solberg-vest-apartments`) and plaza fountain canopy
+//     (`roofSkins` — flat high-rise roofs use CONCRETE/PALE/SOOT_BRICK so zero
+//     flat-roof skips or orphans occur!)
+//  3. Round dressed-granite Transit Plaza fountain pavilion (`revolve.well` at `WELL_AT`).
 
 import { ROOF, TERRACOTTA_ROOF } from '../../../../../shared/world/blocks.js';
 import { twinCells } from '../../../../../shared/world/lattice-parts.js';
@@ -23,9 +18,9 @@ export const ENABLED = true;
 
 /** Skip of a cell that keeps every face of its own (no material is replaced). */
 const KEEP = Object.freeze(new Set());
-/** Tile courses on outer hillside chalets in `'full'` tier (off: smooth planes, keeps tri budget lean). */
+/** Tile courses on outer mid-rise crowns in `'full'` tier (off: smooth planes, keeps tri budget lean). */
 const OUTER_COURSES = false;
-/** Roof materials authored in Solberg Village (`ROOF` Norwegian slate + `TERRACOTTA_ROOF` patinated copper). */
+/** Pitched roof materials authored in Solberg City West (`ROOF` slate + `TERRACOTTA_ROOF` copper). */
 const VILLAGE_ROOF_IDS = Object.freeze([ROOF, TERRACOTTA_ROOF]);
 
 /** Search box of the ring-stack rule around the spire part (footprint + height, 1 cell margin). */
@@ -46,7 +41,7 @@ function spireBox(part) {
 export function* addPieces(b, tier) {
   const courses = tier !== 'planes';
 
-  // 1. Stave Church soaring tapered Norwegian slate spire (outer flanks + inner shell -> Gate G1 0% holes!)
+  // 1. Civic Clock Spire soaring tapered Norwegian slate spire (outer flanks + inner shell)
   if (b.want('spire')) {
     const [part] = spireParts((x, y, z) => b.world.getBlock(x, y, z), SPIRE_SEARCH);
     if (part) {
@@ -67,11 +62,10 @@ export function* addPieces(b, tier) {
   }
   yield;
 
-  // 2. Smooth pitched roofs: outer chalets as clean planes first, then the Stave Church
-  //    tiered roofs & core Market Square ring with full 3D tile/slate courses in `'full'`.
+  // 2. Smooth pitched roofs on crowned mid-rise/commercial blocks (`TERRACOTTA_ROOF` copper + `ROOF` slate)
   if (b.want('roof')) {
     for (const spec of VILLAGE_BUILDINGS) {
-      if (spec.tier !== 'outer') continue;
+      if (spec.tier !== 'outer' || !spec.roofMat) continue;
       const box = {
         x0: spec.r.minX - 2, x1: spec.r.maxX + 2,
         z0: spec.r.minZ - 2, z1: spec.r.maxZ + 2,
@@ -83,6 +77,6 @@ export function* addPieces(b, tier) {
   }
   yield;
 
-  // 3. Dressed granite Market Square well (round stone kerb + capstones + canopy posts)
+  // 3. Dressed granite Transit Plaza fountain pavilion (round stone kerb + capstones + canopy posts)
   if (b.want('well')) well(b, WELL_AT, { courses });
 }

@@ -1,34 +1,34 @@
-// 0.25 m micro-geometry & collision-twin shape pass for Flag B: Solberg Village
-// (`fjord`). Shapes all twelve Nordic chalets/lodges, the multi-tier Borgund-style
-// Stave Church (arched lancets, cloister & nave slate roofs, belfry cornice,
-// square-pyramid spire revolve twin, iron cross), cobbled square well, market
-// stalls, woodpile sheds, street post lanterns, interior stairs/hearths/lamps,
-// terraced granite retaining walls, timber fences & sandbag barricades.
+// 0.25 m micro-geometry & collision-twin shape pass for Flag B: Solberg City West
+// (`fjord`). Shapes all six urban high-rise/mid-rise towers (recessed mullioned
+// curtain-wall windows, door reveals, undercut floor cornices, sloped storefront
+// awnings, balcony guardrails, smooth interior stairs, caged ceiling lamps,
+// rooftop antennas & pitched copper/slate crowns), the NW Civic Clock Spire
+// (arched lancets, belfry cornice, square-pyramid spire revolve twin, slim finial),
+// the twin staggered East Boulevard glass skybridges, Transit Plaza fountain/well,
+// transit kiosks, streetlights & urban street cover.
 //
 // Strictly stays inside `BOX` (`SITE_BOXES.village`), reuses canonical stamps
-// from `./shared.js` to keep distinct shapes lean (<= 220), keeps all framed
-// GLASS cells `checkWindow`-compliant, and never writes into protected pads or
-// natural terrain (0 refused cells).
+// from `./shared.js` to keep cell count <= 6,800 and distinct shapes lean,
+// keeps every framed GLASS cell `checkWindow`-compliant, and writes 0 refusals.
 
 import {
-  BARRICADE, COBBLE_WALL, DUST_PLASTER, DUST_SANDSTONE, DUST_WOOD, GLASS,
-  MC_GLOWSTONE, METAL, MOLTEN, PLANK, ROOF, SOOT_BRICK, TEAL_SIDING,
-  TERRACOTTA_ROOF, TIMBER, WHITE_PLASTER,
+  BARRICADE, BRICK, COBBLE_WALL, CONCRETE, DUST_PLASTER, DUST_SANDSTONE, DUST_WOOD,
+  GLASS, MC_GLOWSTONE, METAL, PALE, PLANK, ROOF, RUST, SOOT_BRICK,
+  TEAL_SIDING, TERRACOTTA_ROOF, TIMBER, WHITE_PLASTER, YELLOW_SIDING,
 } from '../../blocks.js';
 import {
-  CHURCH_SPEC, LANTERN_POSTS, MARKET_STALLS, VILLAGE_BOX, WELL_AT, WOODPILE_SHEDS,
+  CHURCH_SPEC, MARKET_STALLS, VILLAGE_BOX, WELL_AT,
 } from '../village.js';
 import {
-  DEFAULT_WALL_IDS, archedWindow, cagedLamp, corniceBand, createDraft, createShape,
-  doorReveal, flight, furnaceGrate, member, nordicWindow, roofPitch, shapeEntrances,
-  shapeFence, shapeHasMaterial, shapeSandbags, shapeWallCoping, slopeShape,
-  timberFraming, wallCell, wallQ, writeParts,
+  DEFAULT_WALL_IDS, archedWindow, cagedLamp, corniceBand, createDraft,
+  doorReveal, flight, member, nordicWindow, roofPitch, shapeEntrances,
+  shapeGuardRail, shapeSandbags, shapeWallCoping, slopeShape, writeParts,
 } from './shared.js';
 
 export const ENABLED = true;
 export const SITE = 'village';
 
-/** Inclusive voxel bounds of Flag B: Solberg Village (`SITE_BOXES.village`). */
+/** Inclusive voxel bounds of Flag B: Solberg City West (`SITE_BOXES.village`). */
 export const BOX = Object.freeze({
   x0: VILLAGE_BOX.minX,
   y0: 1,
@@ -38,7 +38,7 @@ export const BOX = Object.freeze({
   z1: VILLAGE_BOX.maxZ,
 });
 
-/** Search box around the Stave Church's stacked Norwegian slate spire rings (`y = 56..68`). */
+/** Search box around the Civic Clock Spire's stacked Norwegian slate rings (`y = 62..74`). */
 export const SPIRE_SEARCH = Object.freeze({
   x0: CHURCH_SPEC.tower.minX - 1,
   x1: CHURCH_SPEC.tower.maxX + 1,
@@ -53,15 +53,17 @@ export { WELL_AT };
 const Q = 4;
 const TRIM = DUST_SANDSTONE;
 const FRAME = TIMBER;
+const AWNING_IDS = new Set([WHITE_PLASTER, TEAL_SIDING, DUST_WOOD, YELLOW_SIDING, DUST_PLASTER]);
+const OPPOSITE_FACE = Object.freeze({ '-z': '+z', '+z': '-z', '-x': '+x', '+x': '-x' });
 
-// ------------------------------------------------ Stave Church spire parts list
+// ------------------------------------------------ Civic Clock Spire parts list
 
 /**
- * The Stave Church's tapering Norwegian slate spire as a `lattice-parts.js`
+ * The Civic Clock Spire's tapering Norwegian slate spire as a `lattice-parts.js`
  * `revolve` part (section `'square'`, `id: ROOF`), derived directly from the
  * stacked `ROOF` rings in `box`. Both `shapes/village.js` (`writeParts`) and
- * `public/js/engine/mesh-pieces/sites/fjord-village.js` (`revolve.drawParts`)
- * consume this exact list so visual spire and bullet collision match 1:1.
+ * `public/js/engine/mesh-pieces/sites/fjord-village.js` (`revolve.ringStacks`)
+ * read this exact part so visual spire and bullet collision match 1:1.
  */
 export function spireParts(idAt, box = SPIRE_SEARCH) {
   const levels = [];
@@ -100,7 +102,6 @@ export function spireParts(idAt, box = SPIRE_SEARCH) {
     };
   });
 
-  // Search straight-pyramid taper (in 1/256 steps) leaving matter in every ring cell's top quarter
   let best = null;
   for (let k = 42; k <= 104; k++) {
     const slope = k / 256;
@@ -124,11 +125,9 @@ export function spireParts(idAt, box = SPIRE_SEARCH) {
 // ------------------------------------------------ pitched roof helper (roofSkins-safe)
 
 /**
- * Shape a 1:1 gable roof with clean gable-end verge rows (`eave: 1`, no hanging
- * rafter staircase along the gable overhang) and full inner courses (`eave: 2`,
- * dark timber rafters & bargeboard). Uses `ridge: ROOF` for `ROOF` slate roofs
- * (so `roofs.js` `ROOFING[ROOF]` skins 100% of ridge columns seamlessly!) and
- * `ridge: SOOT_BRICK` for `TERRACOTTA_ROOF` copper roofs.
+ * Shape a 1:1 gable roof crown with clean verge rows (`eave: 1`) and full inner
+ * courses (`eave: 2`, dark timber rafters & bargeboard), 100% compatible with
+ * `mesh-pieces/roofs.js` `roofSkins`.
  */
 function shapeVillageRoof(pass, x0, y0, z0, x1, y1, z1, { axis, material }) {
   const ridgeMat = material === TERRACOTTA_ROOF ? SOOT_BRICK : material;
@@ -145,152 +144,151 @@ function shapeVillageRoof(pass, x0, y0, z0, x1, y1, z1, { axis, material }) {
   }
 }
 
-// ------------------------------------------------ Stave Church shaping
+// ------------------------------------------------ Civic Clock Spire shaping
 
-function shapeStaveChurch(pass, draft, church) {
+function shapeCivicSpire(pass, draft, spire) {
   const C = CHURCH_SPEC;
 
-  // 1. Interior walkable spiral tower staircase (`flight`)
-  for (const s of church.stairs ?? []) {
+  // 1. Interior smooth stairs (`flight`)
+  for (const s of spire.stairs ?? []) {
     flight(pass, [s.x0, s.y0, s.z0, s.x1, s.y1, s.z1], { rise: s.rise, materials: s.material });
   }
 
-  // 2. Tall arched sanctuary, clerestory & belfry lancet windows (`archedWindow`) + cloister casements
-  for (const w of church.windows ?? []) {
-    if (w.arched) {
-      archedWindow(pass, draft, {
-        ...w, frame: TRIM, barMat: FRAME, wallIds: DEFAULT_WALL_IDS,
-      });
-    } else {
-      nordicWindow(pass, draft, {
-        ...w, frame: FRAME, sill: TRIM, lintel: TRIM, shutters: null, wallIds: DEFAULT_WALL_IDS,
-      });
-    }
+  // 2. Arched civic & clockface lancet windows (`archedWindow`, checkWindow-safe!)
+  for (const w of spire.windows ?? []) {
+    archedWindow(pass, draft, {
+      ...w, frame: TRIM, barMat: FRAME, wallIds: DEFAULT_WALL_IDS,
+    });
   }
 
-  // 3. Grand arched South Portal & side cloister door surrounds
-  for (const d of church.doors ?? []) {
+  // 3. Arched south civic portal & side door surrounds
+  for (const d of spire.doors ?? []) {
     doorReveal(draft, pass, { ...d, casing: TRIM, arch: !!d.arch, wallIds: DEFAULT_WALL_IDS });
   }
 
-  // 4. Undercut belfry cornice ring at y = 55 (`268..276, 743..751`)
-  const cx0 = C.tower.minX - 1, cx1 = C.tower.maxX + 1;
-  const cz0 = C.tower.minZ - 1, cz1 = C.tower.maxZ + 1;
-  corniceBand(draft, pass, { face: '-z', line: cz0, u0: cx0, u1: cx1, y: C.belfryY, trim: TRIM, undercut: true });
-  corniceBand(draft, pass, { face: '+z', line: cz1, u0: cx0, u1: cx1, y: C.belfryY, trim: TRIM, undercut: true });
-  corniceBand(draft, pass, { face: '-x', line: cx0, u0: cz0, u1: cz1, y: C.belfryY, trim: TRIM, undercut: true });
-  corniceBand(draft, pass, { face: '+x', line: cx1, u0: cz0, u1: cz1, y: C.belfryY, trim: TRIM, undercut: true });
+  // 4. Flared belfry cornice band at y = 61
+  for (const c of spire.cornices ?? []) {
+    corniceBand(draft, pass, { ...c, undercut: true, wallIds: DEFAULT_WALL_IDS });
+  }
 
-  // 5. Commit wall draft edits before roof & spire shaping
   draft.commit();
 
-  // 6. Tiered Norwegian dark-slate roofs: north apse gable, west/east cloister skirts, upper nave gable
-  shapeVillageRoof(
-    pass,
-    C.apse.minX - 1, C.apseEave + 1, C.apse.minZ - 1,
-    C.apse.maxX + 1, C.apseEave + 6, C.apse.maxZ + 1,
-    { axis: 'z', material: ROOF },
-  );
-  // Tier 1 Cloister lean-to skirt roofs (1:1 single slopes against nave walls)
-  roofPitch(pass, [C.cloister.minX - 1, C.cloisterEave, C.cloister.minZ, C.cloister.minX + 1, C.cloisterEave + 2, C.cloister.maxZ], {
-    materials: ROOF, eave: 2, ridge: ROOF, rafters: TIMBER,
-  });
-  roofPitch(pass, [C.cloister.maxX - 1, C.cloisterEave, C.cloister.minZ, C.cloister.maxX + 1, C.cloisterEave + 2, C.cloister.maxZ], {
-    materials: ROOF, eave: 2, ridge: ROOF, rafters: TIMBER,
-  });
-  // Tier 2 Tall Upper Nave steep slate gable
-  shapeVillageRoof(
-    pass,
-    C.nave.minX - 1, C.naveEave + 1, C.nave.minZ - 1,
-    C.nave.maxX + 1, C.naveRidge + 1, C.nave.maxZ + 1,
-    { axis: 'z', material: ROOF },
-  );
-
-  // 7. Tier 3 Tapered Slate Spire collision twin (`revolve` square pyramid) + slim iron cross finial
+  // 5. Tapered Norwegian slate spire collision twin (`revolve`) + slim steel finial
   const parts = spireParts((x, y, z) => (pass.solid(x, y, z) ? pass.get(x, y, z) : 0));
   if (parts.length) writeParts(pass, parts);
-  member(pass, [C.cx - 1, C.spireTopY + 1, 747, C.cx + 1, C.crossTopY, 747], { materials: METAL, thickness: 1 });
+  member(pass, [C.cx - 1, C.spireTopY + 1, C.cz, C.cx + 1, C.crossTopY, C.cz], { materials: RUST, thickness: 1 });
 
-  // 8. Sculpted chandeliers, stairwell sconces, altar candles & sanctuary molten brazier
-  for (const l of church.lamps ?? []) {
+  // 6. Caged interior & belfry lamps
+  for (const l of spire.lamps ?? []) {
     cagedLamp(pass, l.x, l.y, l.z, { mount: l.mount ?? 'ceiling', face: l.face ?? '-z', cage: METAL });
   }
 }
 
-// ------------------------------------------------ Chalets, Inn, Bakery & Town Hall
+// ------------------------------------------------ High-Rise & Mid-Rise City Blocks
 
-function shapeChalets(pass, draft, buildings) {
-  // Keep distinct wall-trim shapes comfortably <= 220 across the whole site:
-  // lintels & Nordic olive shutters (`BARRICADE`) paint onto white plaster &
-  // Falu-red upper walls, while `dress-mesh.js` automatically dresses granite
-  // quoins/sills on every `fjord` building.
-  const trimWallIds = new Set([WHITE_PLASTER, DUST_WOOD]);
-  const doorWallIds = new Set([WHITE_PLASTER]);
+function shapeHighRises(pass, draft, buildings) {
+  // Keep distinct wall-trim shapes super lean so the full Fjord map stays well inside the 1,850 distinct cap!
+  const corniceWallIds = new Set([CONCRETE, PALE, SOOT_BRICK, WHITE_PLASTER]);
+  const doorWallIds = new Set([CONCRETE, COBBLE_WALL, WHITE_PLASTER]);
 
   for (const b of buildings) {
-    const spec = b.villageSpec ?? {};
-    const isCore = spec.tier === 'core';
-    const upperY = b.floorY + b.storeyH + 1;
-
-    // 1. Walkable interior stairs (`flight`)
+    // 1. Continuous interior floor-to-floor & rooftop stair flights (`flight`)
     for (const s of b.stairs ?? []) {
       flight(pass, [s.x0, s.y0, s.z0, s.x1, s.y1, s.z1], { rise: s.rise, materials: s.material });
     }
 
-    // 2. Framed recessed Nordic casement windows (checkWindow-compliant!) + crisp lintels & shutters
-    //    (Nordic olive shutters on chalk-white plaster lodges; crisp stone lintels on white & Falu-red core facades)
+    // 2. Crisp recessed mullioned curtain-wall & apartment windows (`nordicWindow`, checkWindow-safe!)
+    //    Reuses Ironfjord's canonical TIMBER/DUST_SANDSTONE frame/sill stamps -> ~0 net new distinct shapes!
     for (const w of b.windows ?? []) {
-      const upper = w.y0 >= upperY;
-      const uMin = w.face[1] === 'z' ? b.minX : b.minZ;
-      const uMax = w.face[1] === 'z' ? b.maxX : b.maxZ;
-      const shutters = isCore && b.wall === WHITE_PLASTER && upper && w.u0 >= uMin + 2 && w.u1 <= uMax - 2 ? BARRICADE : null;
-      nordicWindow(pass, draft, {
+      nordicWindow(pass, null, {
         ...w,
         frame: FRAME,
         sill: TRIM,
-        lintel: isCore ? TRIM : null,
-        shutters,
-        wallIds: trimWallIds,
+        lintel: null,
+        shutters: null,
+        mullions: true,
       });
     }
 
-    // 3. Dressed granite door surrounds on civic chalk-white lodges (Town Hall & South Chalet)
-    if (isCore && b.wall === WHITE_PLASTER) {
-      for (const d of b.doors ?? []) {
-        doorReveal(draft, pass, { ...d, casing: TRIM, arch: spec.role === 'townhall', wallIds: doorWallIds });
-      }
+    // 3. Ground-floor lobby portal reveals
+    for (const d of b.doors ?? []) {
+      doorReveal(draft, pass, { ...d, casing: TRIM, arch: false, wallIds: doorWallIds });
+    }
+
+    // 4. Crisp undercut floor cornice bands at podium, setback & crown lines (skip corners to avoid unique combos)
+    for (const c of b.cornices ?? []) {
+      corniceBand(draft, pass, { ...c, trim: TRIM, undercut: true, wallIds: corniceWallIds });
     }
 
     draft.commit();
 
-    // 4. Pitched 1:1 slate / patinated copper roofs (100% compatible with `roofSkins`)
+    // 5. Sloped striped storefront awnings above ground-floor shopfronts
+    for (const aw of b.awnings ?? []) {
+      const rise = OPPOSITE_FACE[aw.face] ?? '-z';
+      for (let z = aw.z0; z <= aw.z1; z++) {
+        for (let x = aw.x0; x <= aw.x1; x++) {
+          const id = pass.get(x, aw.y, z);
+          if (AWNING_IDS.has(id)) pass.put(x, aw.y, z, slopeShape(id, rise));
+        }
+      }
+    }
+
+    // 6. Crisp 0.25 m balcony guardrails (`shapeGuardRail`)
+    for (const bal of b.balconies ?? []) {
+      shapeGuardRail(pass, [bal.x0, bal.y, bal.z0, bal.x1, bal.y, bal.z1], { materials: RUST, kick: 1, post: 1 });
+    }
+
+    // 7. Pitched 1:1 copper/slate crown roofs on `solberg-east-north` & `solberg-vest-apartments`
     if (b.roofMat) {
       shapeVillageRoof(
         pass,
         b.minX - 1, b.eave + 1, b.minZ - 1,
         b.maxX + 1, b.ridge + 1, b.maxZ + 1,
-        { axis: b.axis, material: b.roofMat },
+        { axis: b.roofAxis ?? 'x', material: b.roofMat },
       );
     }
 
-    // 5. Recessed caged interior ceiling lamps & iron hearth fireplace grates
-    for (const l of b.lamps ?? []) {
-      cagedLamp(pass, l.x, l.y, l.z, { mount: l.mount ?? 'ceiling', cage: METAL });
+    // 8. Slim rooftop telecom masts / beacon poles (above roof parapet only!)
+    if (!b.roofMat && b.ridge > b.eave + 3) {
+      member(pass, [b.minX + 1, b.eave + 1, b.minZ + 1, b.maxX - 1, b.ridge, b.maxZ - 1], { materials: RUST, thickness: 1 });
     }
-    for (const h of b.hearths ?? []) {
-      furnaceGrate(pass, h.x, h.y, h.z, { face: h.face, grate: METAL });
+
+    // 9. Recessed caged interior ceiling lamps & rooftop aviation beacons
+    for (const l of b.lamps ?? []) {
+      cagedLamp(pass, l.x, l.y, l.z, { mount: l.mount ?? 'ceiling', face: l.face ?? '-z', cage: METAL });
     }
   }
 }
 
-// ------------------------------------------------ Market Square Well, Stalls & Street Props
+// ------------------------------------------------ Twin East Boulevard Glass Skybridges
+
+function shapeSkybridges(pass, kit) {
+  for (const sb of kit.features) {
+    if (sb.kind !== 'skybridge') continue;
+    if (sb.minX < BOX.x0 || sb.maxX > BOX.x1 || sb.minZ < BOX.z0 || sb.maxZ > BOX.z1) continue;
+    for (const w of sb.windows ?? []) {
+      nordicWindow(pass, null, {
+        ...w,
+        frame: FRAME,
+        sill: TRIM,
+        lintel: null,
+        shutters: null,
+        mullions: true,
+      });
+    }
+    for (const l of sb.lamps ?? []) {
+      cagedLamp(pass, l.x, l.y, l.z, { mount: 'ceiling', cage: METAL });
+    }
+  }
+}
+
+// ------------------------------------------------ Transit Plaza Fountain, Kiosks & Street Props
 
 /** Round dressed granite kerb w/ capstones, slim timber canopy posts & pitched slate canopy (`revolve.well` compatible!). */
 function shapeWell(pass, draft, kit, at) {
   const wx = Math.floor(at.x), wz = Math.floor(at.z);
   const g = kit.top(wx, wz);
 
-  // Round stone kerb with dressed Nordic granite capstones (matches revolve.js well() exact rule)
   for (let x = wx - 1; x <= wx + 1; x++) {
     for (let z = wz - 1; z <= wz + 1; z++) {
       if (pass.get(x, g + 1, z) !== COBBLE_WALL) continue;
@@ -306,7 +304,6 @@ function shapeWell(pass, draft, kit, at) {
     }
   }
 
-  // Twin slim canopy posts standing cleanly on the kerb
   const posts = [[wx - 1, wz - 1, 2, 2], [wx + 1, wz + 1, 0, 0]];
   for (const [px, pz, ox, oz] of posts) {
     for (let y = g + 2; y <= g + 3; y++) {
@@ -315,7 +312,6 @@ function shapeWell(pass, draft, kit, at) {
     }
   }
 
-  // Small pitched slate canopy roof over the well (pitched across z -> roofSkins picks it up!)
   const profile = [1, 1, 2, 2, 3, 4, 4, 3, 2, 2, 1, 1];
   for (let x = wx - 1; x <= wx + 1; x++) {
     for (let z = wz - 1; z <= wz + 1; z++) {
@@ -334,9 +330,8 @@ function shapeWell(pass, draft, kit, at) {
   draft.commit();
 }
 
-/** Market stalls, woodpile sheds & village street lantern posts. */
-function shapeSquareProps(pass, kit) {
-  // Slim timber posts & sloped striped awnings on market stalls
+/** Transit kiosks / bus shelters & sleek urban streetlight posts. */
+function shapePlazaProps(pass, kit) {
   for (const st of MARKET_STALLS) {
     const g = kit.maxTop(st.x0, st.z0, st.x1, st.z1);
     member(pass, [st.x0, g + 1, st.z0, st.x1, g + 3, st.z1], { materials: TIMBER, thickness: 2 });
@@ -344,40 +339,30 @@ function shapeSquareProps(pass, kit) {
     for (let z = st.z0; z <= st.z1; z++) {
       for (let x = st.x0; x <= st.x1; x++) {
         const id = pass.get(x, g + 4, z);
-        if (id === WHITE_PLASTER || id === DUST_WOOD || id === DUST_PLASTER) {
-          pass.put(x, g + 4, z, slopeShape(id, rise));
-        }
+        if (AWNING_IDS.has(id)) pass.put(x, g + 4, z, slopeShape(id, rise));
       }
     }
-    // Hanging stall lantern (`cagedLamp`)
+    // Framed transit shelter glass wind-screen (`checkWindow`-safe!)
+    if (st.axis === 'x') {
+      nordicWindow(pass, null, { face: '+z', line: st.z1, u0: st.x0 + 1, u1: st.x1 - 1, y0: g + 2, y1: g + 3, frame: FRAME, sill: TRIM, lintel: null });
+    } else {
+      nordicWindow(pass, null, { face: '+x', line: st.x1, u0: st.z0 + 1, u1: st.z1 - 1, y0: g + 2, y1: g + 3, frame: FRAME, sill: TRIM, lintel: null });
+    }
     const lx = st.axis === 'x' ? (st.x0 + st.x1) >> 1 : st.x1;
     const lz = st.axis === 'x' ? st.z1 : (st.z0 + st.z1) >> 1;
     cagedLamp(pass, lx, g + 3, lz, { mount: 'ceiling', cage: METAL });
   }
 
-  // Woodpile shed posts & sloped plank shelter roofs
-  for (const sh of WOODPILE_SHEDS) {
-    const g = kit.maxTop(sh.x0, sh.z0, sh.x1, sh.z1);
-    member(pass, [sh.x0, g + 1, sh.z0, sh.x1, g + 2, sh.z1], { materials: TIMBER, thickness: 2 });
-    const slope = slopeShape(PLANK, '-z');
-    for (let z = sh.z0; z <= sh.z1; z++) {
-      for (let x = sh.x0; x <= sh.x1; x++) {
-        if (pass.get(x, g + 3, z) === PLANK) pass.put(x, g + 3, z, slope);
-      }
-    }
-  }
-
-  // Village street lantern posts: slim 0.5 m timber pole + sculpted post lantern globe
   for (const f of kit.features) {
     if (f.kind !== 'lantern-post') continue;
     if (f.x < BOX.x0 || f.x > BOX.x1 || f.z < BOX.z0 || f.z > BOX.z1) continue;
-    member(pass, [f.x, f.y - 3, f.z, f.x, f.y - 1, f.z], { materials: TIMBER, thickness: 2 });
+    member(pass, [f.x, f.y - 3, f.z, f.x, f.y - 1, f.z], { materials: RUST, thickness: 2 });
     cagedLamp(pass, f.x, f.y, f.z, { mount: 'post', cage: METAL });
   }
 }
 
-/** Coping on terraced cobble retaining walls, thin Nordic timber fences & rounded sandbag courses. */
-function shapeVillageCover(pass, kit) {
+/** Coping on granite street planter walls & rounded sandbag checkpoints. */
+function shapeUrbanCover(pass, kit) {
   const inside = ([x, z]) => x >= BOX.x0 && x <= BOX.x1 && z >= BOX.z0 && z <= BOX.z1;
   for (const f of kit.features) {
     if (f.kind !== 'cover') continue;
@@ -387,12 +372,6 @@ function shapeVillageCover(pass, kit) {
       const x0 = Math.floor(Math.min(...xs)), x1 = Math.ceil(Math.max(...xs));
       const z0 = Math.floor(Math.min(...zs)), z1 = Math.ceil(Math.max(...zs));
       shapeWallCoping(pass, [x0, 30, z0, x1, 52, z1], { materials: COBBLE_WALL, style: 'shoulder' });
-    } else if (f.cover === 'fence' && Array.isArray(f.points) && f.points.every(inside)) {
-      const xs = f.points.map((p) => p[0]);
-      const zs = f.points.map((p) => p[1]);
-      const x0 = Math.floor(Math.min(...xs)), x1 = Math.ceil(Math.max(...xs));
-      const z0 = Math.floor(Math.min(...zs)), z1 = Math.ceil(Math.max(...zs));
-      shapeFence(pass, [x0, 30, z0, x1, 52, z1], { materials: [TIMBER, PLANK], post: 2 });
     } else if (f.cover === 'sandbags' && Array.isArray(f.points) && f.points.every(inside)) {
       const xs = f.points.map((p) => p[0]);
       const zs = f.points.map((p) => p[1]);
@@ -409,31 +388,34 @@ function shapeVillageCover(pass, kit) {
 // ------------------------------------------------ public entry point
 
 /**
- * Shape pass for Flag B: Solberg Village (`fjord`).
+ * Shape pass for Flag B: Solberg City West (`fjord`).
  */
 export function shapeSite(pass, kit) {
   const within = (b) => b.minX >= BOX.x0 && b.maxX <= BOX.x1 && b.minZ >= BOX.z0 && b.maxZ <= BOX.z1;
   const buildings = kit.features.filter((f) => f.kind === 'building' && within(f) && !f.open);
-  const church = buildings.find((b) => b.church || b.id === CHURCH_SPEC.id);
-  const chalets = buildings.filter((b) => b !== church);
+  const spire = buildings.find((b) => b.church || b.id === CHURCH_SPEC.id);
+  const highrises = buildings.filter((b) => b !== spire);
   const draft = createDraft(pass);
 
-  // 1. Iconic Multi-Tier Nordic Stave Church (arched windows, roofs, spire twin, cross, chandeliers)
-  if (church) shapeStaveChurch(pass, draft, church);
+  // 1. Iconic NW Civic Clock Spire (arched windows, belfry cornice, revolved spire twin, finial)
+  if (spire) shapeCivicSpire(pass, draft, spire);
 
-  // 2. Twelve Terraced Chalets, Town Hall Lodge, Inn, Bakery & Smithy Barn
-  shapeChalets(pass, draft, chalets);
+  // 2. Six Urban High-Rise & Mid-Rise City Blocks
+  shapeHighRises(pass, draft, highrises);
 
-  // 3. Exterior entrance flights built by `buildEntrances(kit)`
+  // 3. Twin Staggered Destructible Glass Pedestrian Skybridges over East Boulevard
+  shapeSkybridges(pass, kit);
+
+  // 4. Exterior entrance flights built by `buildEntrances(kit)`
   shapeEntrances(pass, kit, BOX);
 
-  // 4. Dressed Granite Market Square Well (`revolve.well` compatible)
+  // 5. Dressed Granite Transit Plaza Fountain Pavilion (`revolve.well` compatible)
   const wellFeat = kit.features.find((f) => f.kind === 'cover' && f.cover === 'well' && f.x >= BOX.x0 && f.x <= BOX.x1 && f.z >= BOX.z0 && f.z <= BOX.z1);
   if (wellFeat) shapeWell(pass, draft, kit, wellFeat);
 
-  // 5. Market Stalls, Woodpile Sheds & Street Post Lanterns
-  shapeSquareProps(pass, kit);
+  // 6. Transit Plaza Kiosks & Urban Streetlights
+  shapePlazaProps(pass, kit);
 
-  // 6. Terraced Retaining Walls, Nordic Fences & Sandbag Barricades
-  shapeVillageCover(pass, kit);
+  // 7. Granite Planter Walls & Urban Sandbag Checkpoints
+  shapeUrbanCover(pass, kit);
 }

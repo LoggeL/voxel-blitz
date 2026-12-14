@@ -2,7 +2,7 @@
 // supports. These exclusions only select the form of a partial hit. The
 // existing whole-block replacement, destruction and mode rules are unchanged.
 import {
-  BARRICADE, BEDROCK, FLUID_BLOCKS, GROUND, MOLTEN, SLIDE_BLUE, SLIDE_YELLOW, isSolidBlock,
+  AIR, BARRICADE, BEDROCK, FLUID_BLOCKS, GROUND, MOLTEN, SLIDE_BLUE, SLIDE_YELLOW, isSolidBlock,
 } from '../../shared/world/blocks.js';
 import { battlefieldDamageProtection } from '../../shared/world/shape-pass.js';
 import { bastionDefenderSolid } from '../../shared/world/bastion-layouts.js';
@@ -63,6 +63,21 @@ function arenaProtection(meta) {
   };
 }
 
+// Shallow blast craters on smooth ground (1..4 m below template top, open sky)
+// are visually capped by GroundSurface.emitCraterCell at y + 1.02. Keeping that
+// floor voxel whole keeps infantry feet and hitscan flush with the drawn bowl,
+// while walls under intact rims, deeper craters (>4 m) and non-smooth rock chip.
+function isSmoothCraterFloor(world, field, x, y, z) {
+  const h0 = field.topAt(x, z);
+  if (h0 < 0 || y >= h0 || y < h0 - 4) return false;
+  if (world.getBlock(x, h0, z) !== AIR || isSolidBlock(world.getBlock(x, h0 + 1, z))) return false;
+  for (let yy = h0 - 1; yy > y; yy--) {
+    const id = world.getBlock(x, yy, z);
+    if (id !== AIR && (isSolidBlock(id) || FLUID_BLOCKS.has(id))) return false;
+  }
+  return true;
+}
+
 /** Whether a surviving cell may receive a new partial cut this frame. */
 export function canChipCell(engine, x, y, z, type) {
   const { world } = engine;
@@ -73,7 +88,8 @@ export function canChipCell(engine, x, y, z, type) {
   if (world.shapeCount >= MAX_CHIPPED_CELLS && !world.shapeAt(x, y, z)) return false;
   let protectedAt = fixed.get(meta);
   if (!protectedAt) fixed.set(meta, protectedAt = arenaProtection(meta));
-  if (protectedAt(x, y, z) || world.groundField?.()?.topAt(x, z) === y) return false;
+  const field = world.groundField?.();
+  if (protectedAt(x, y, z) || (field && (field.topAt(x, z) === y || isSmoothCraterFloor(world, field, x, y, z)))) return false;
   for (const [dx, dy, dz] of faces) {
     if (FLUID_BLOCKS.has(world.getBlock(x + dx, y + dy, z + dz))) return false;
   }

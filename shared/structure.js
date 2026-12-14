@@ -60,6 +60,42 @@ export const STRUCTURE_RULES = Object.freeze({
   load: Object.freeze({ minCutShare: 0.2, planeCells: 2048, minCells: 24, maxCells: 6000, maxChecks: 6, tipMargin: 0.25, toppleSpin: 0.9, toppleDrift: 0.9 }),
 });
 
+/** Footprint area (`sx * sz`) above which a world uses large-battlefield budgets (768x768, 1024x1024). */
+export const STRUCTURE_LARGE_WORLD_AREA = 131072;
+
+/**
+ * Raised server budgets for large Conquest battlefields (`sx * sz > STRUCTURE_LARGE_WORLD_AREA`)
+ * so 32-player fights with tanks, artillery and multi-thousand-block buildings keep rigid falling
+ * chunks and timely support passes without starving local collapses into instant `crumble`.
+ */
+export const STRUCTURE_LARGE_WORLD_RULES = Object.freeze({
+  ...STRUCTURE_RULES,
+  tickBudget: 3500,
+  maxCreaksPerTick: 32,
+  maxCreakCellsPerTick: 2048,
+  maxRemovalsPerTick: 1024,
+  maxChunksPerCluster: 28,
+  maxActiveChunks: 96,
+  load: Object.freeze({
+    ...STRUCTURE_RULES.load,
+    planeCells: 4096,
+    maxCells: 10000,
+    maxVisits: 14000,
+    maxChecks: 10,
+  }),
+});
+
+/** Rule set for a world's dimensions (`base` unchanged for arenas, scaled up for large battlefields). */
+export function structureRulesFor(dimensions, base = STRUCTURE_RULES) {
+  if (!dimensions || !((dimensions.sx * dimensions.sz) > STRUCTURE_LARGE_WORLD_AREA)) return base;
+  if (base === STRUCTURE_RULES) return STRUCTURE_LARGE_WORLD_RULES;
+  return Object.freeze({
+    ...STRUCTURE_LARGE_WORLD_RULES,
+    ...base,
+    load: Object.freeze({ ...STRUCTURE_LARGE_WORLD_RULES.load, ...(base.load ?? {}) }),
+  });
+}
+
 /** Event kinds this system adds to `tick.events` (docs/structural-physics.md). */
 export const STRUCTURE_EVENT_KINDS = Object.freeze(['creak', 'collapse', 'collapseLand', 'crumble']);
 /** Kill-feed weapon key of a crush kill. */

@@ -14,6 +14,7 @@ import { damageStage } from '../public/js/engine/block-damage-geometry.js';
 import { erodedShape } from '../public/js/engine/shape-mesh.js';
 import { createMapState } from '../shared/worlddata.js';
 import { AIR } from '../shared/world/blocks.js';
+import { createShape } from '../shared/world/voxel-shapes.js';
 import {
   buildMeshPieces, buildMeshPiecesAsync, MeshPieces, NEIGHBOURS, SITE_MODULES, STRIDE,
 } from '../public/js/engine/mesh-pieces.js';
@@ -194,6 +195,49 @@ for (const [map, klass] of CLASSES) {
   damage.clear();
   store.applyBlockDelta(x, y, z);
   assert.equal(chunkPrint(store, cx, cz).hash, base, `${at}: a healed cell brings its piece back`);
+}
+
+// Thin shaped covered cells whose erodedShape returns the same shape still drop their piece when damaged.
+for (const map of ['frontier', 'fjord']) {
+  const world = worlds[map];
+  const pieces = buildMeshPieces(world, map);
+  const thin = [...pieces.cells.values()].find((c) => c.shape && erodedShape(c.shape, c.x, c.y, c.z, stage) === c.shape);
+  assert.ok(thin, `${map}: a thin shaped covered cell exists`);
+  const { x, y, z } = thin, cx = x >> 4, cz = z >> 4, keyP = pieces.key(x, y, z);
+  const store = makeStore(map, pieces), minus = makeStore(map, without(pieces, new Set([keyP])));
+  const base = chunkPrint(store, cx, cz).hash;
+  assert.notEqual(chunkPrint(minus, cx, cz).hash, base, `${map}: thin cell piece is drawn initially`);
+  damage.set(`${map}:${x},${y},${z}`, 0.9);
+  store.applyBlockDelta(x, y, z); minus.applyBlockDelta(x, y, z);
+  assert.equal(chunkPrint(store, cx, cz).hash, chunkPrint(minus, cx, cz).hash, `${map}: wounded thin shaped cell drops its piece`);
+  damage.clear();
+  store.applyBlockDelta(x, y, z);
+  assert.equal(chunkPrint(store, cx, cz).hash, base, `${map}: healed thin shaped cell restores its piece`);
+}
+
+// Live fine-damage carving (removing sub-voxels from an authored shaped covered cell) transitions cleanly to the carved voxel body.
+for (const [map, klass] of [['frontier', 'roof'], ['redrock', 'radome'], ['fjord', 'lighthouse']]) {
+  const world = worlds[map];
+  const pieces = buildMeshPieces(world, map);
+  const cell = [...pieces.cells.values()].find((c) => c.group.split('@')[0] === klass && c.shape && c.shape.count >= 8);
+  assert.ok(cell, `${map}/${klass}: covered shaped cell for fine-damage carve`);
+  const { x, y, z } = cell, cx = x >> 4, cz = z >> 4, keyP = pieces.key(x, y, z);
+  const store = makeStore(map, pieces), minus = makeStore(map, without(pieces, new Set([keyP])));
+  const beforeId = world.getBlock(x, y, z), beforeShape = world.shapeAt(x, y, z);
+  const base = chunkPrint(store, cx, cz).hash;
+  const cells = beforeShape.cells.slice();
+  const firstSolid = cells.findIndex(Boolean);
+  assert.ok(firstSolid >= 0);
+  cells[firstSolid] = AIR;
+  const carved = createShape(beforeShape.res, cells);
+  world.setCell(x, y, z, beforeId, carved);
+  store.applyBlockDelta(x, y, z); minus.applyBlockDelta(x, y, z);
+  const carvedPrint = chunkPrint(store, cx, cz);
+  assert.notEqual(carvedPrint.hash, base, `${map}/${klass}: carved cell transitions out of its piece`);
+  assert.equal(carvedPrint.hash, chunkPrint(minus, cx, cz).hash, `${map}/${klass}: carved cell matches voxel body while neighbours keep pieces`);
+  world.setCell(x, y, z, beforeId, beforeShape);
+  store.applyBlockDelta(x, y, z);
+  assert.equal(chunkPrint(store, cx, cz).hash, base, `${map}/${klass}: restored authored shape brings piece back`);
 }
 
 console.log('mesh-pieces-test ok');

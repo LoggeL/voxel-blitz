@@ -28,7 +28,7 @@ import { SurfaceNav } from '../server/bot-surface-nav.js';
 const MAPS = {
   frontier: { generate: generateFrontierV2Into, terrain: frontierTerrain, fnv: '2d3a3f6b', bytes: 2018094 },
   redrock: { generate: generateRedrockInto, terrain: redrockTerrain, fnv: '7c47d30e', bytes: 1565649 },
-  fjord: { generate: generateFjordInto, terrain: fjordTerrain, fnv: '386ffede', bytes: 4552769 },
+  fjord: { generate: generateFjordInto, terrain: fjordTerrain, fnv: 'a50d2128', bytes: 4689579 },
 };
 const TICK = 1 / 60;
 

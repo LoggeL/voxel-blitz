@@ -1,4 +1,4 @@
-// Shaped cells & 1:1 lattice/revolve twins of Flag D: Bastion Citadel (`fjord`).
+// Shaped cells & 1:1 lattice/revolve twins of Flag D: Downtown Island High-Rise Plaza (`fjord`).
 // Replace-only micro-geometry strictly inside SITE_BOXES.citadel (404..620, 432..592).
 //
 // Exports:
@@ -6,21 +6,21 @@
 //   - citadelBridgeParts()                      — exact 1:1 twin bridge Warren trusses
 //   - citadelRadarParts()                       — exact 1:1 naval radar mast lattice
 //   - citadelLighthouseRevolveParts()           — exact 1:1 striped lighthouse + copper dome
-//   - CITADEL_ROOF_BOXES                        — exact 6 pitched slate roof boxes
+//   - CITADEL_ROOF_BOXES                        — pitched roof boxes (empty for modernist flat-roof plaza)
 //
 // Generator/shape code: NEVER import `worlddata.js` or `templates.js`.
 
 import {
-  AIR, BARRICADE, COBBLE_WALL, CONCRETE, DUST_ROCK, DUST_SANDSTONE, GLASS, MC_GLOWSTONE,
-  MC_WATER, METAL, PALE, PLANK, ROOF, RUST, SOOT_BRICK, TERRACOTTA_ROOF, TIMBER, TRUCK_RED, WHITE_PLASTER,
+  BARRICADE, BRICK, COBBLE_WALL, CONCRETE, CORRUGATED_STEEL, DUST_ROCK, DUST_SANDSTONE,
+  GLASS, MC_GLOWSTONE, MC_WATER, METAL, PALE, PLANK, RUST, SOOT_BRICK, TERRACOTTA_ROOF,
+  TIMBER, TRUCK_RED, WHITE_PLASTER,
 } from '../../blocks.js';
 import { SITE_BOXES } from '../../fjord-terrain.js';
 import { CITADEL_LAYOUT } from '../citadel.js';
 import {
-  DEFAULT_WALL_IDS, applyLatticeParts, archedWindow, cagedLamp, corniceBand,
-  courses, createDraft, createShape, doorReveal, embrasure, flight, nordicWindow, quoinStrip,
-  revolveShellParts, shapeConcreteBunker, shapeEntrances, shapeGuardRail, shapeHasMaterial,
-  shapeNordicBuilding, shapeRoof, shapeWallCoping, wallCell, wallQ,
+  DEFAULT_WALL_IDS, applyLatticeParts, cagedLamp, courses, createDraft, createShape,
+  doorReveal, flight, nordicWindow, revolveShellParts, shapeEntrances, shapeHasMaterial,
+  shapeWallCoping, wallCell, wallQ,
 } from './shared.js';
 
 export const ENABLED = true;
@@ -30,31 +30,14 @@ export const BOX = SITE_BOXES.citadel;
 const SNAP = 0.125;
 const snap = (v) => Math.round(v / SNAP) * SNAP + 0;
 
-/** Pitched dark-slate roof boxes processed by both `shapeRoof` and `mesh-pieces/sites/fjord-citadel.js`. */
-export const CITADEL_ROOF_BOXES = Object.freeze([
-  ...CITADEL_LAYOUT.barbicans.map((b) => Object.freeze({
-    id: b.id, x0: b.x0 - 2, y0: b.eave + 1, z0: b.z0 - 2, x1: b.x1 + 2, y1: b.ridge + 1, z1: b.z1 + 2,
-  })),
-  Object.freeze({
-    id: CITADEL_LAYOUT.barracks.id,
-    x0: CITADEL_LAYOUT.barracks.x0 - 2, y0: CITADEL_LAYOUT.barracks.floorY + 9,
-    z0: CITADEL_LAYOUT.barracks.z0 - 2, x1: CITADEL_LAYOUT.barracks.x1 + 2,
-    y1: CITADEL_LAYOUT.barracks.floorY + 18, z1: CITADEL_LAYOUT.barracks.z1 + 2,
-  }),
-  Object.freeze({
-    id: CITADEL_LAYOUT.watchtower.id,
-    x0: CITADEL_LAYOUT.watchtower.x0 - 2, y0: CITADEL_LAYOUT.watchtower.floorY + 9,
-    z0: CITADEL_LAYOUT.watchtower.z0 - 2, x1: CITADEL_LAYOUT.watchtower.x1 + 2,
-    y1: CITADEL_LAYOUT.watchtower.floorY + 15, z1: CITADEL_LAYOUT.watchtower.z1 + 2,
-  }),
-]);
+/** Retained export for API compatibility (Downtown Island towers use modernist flat crowns). */
+export const CITADEL_ROOF_BOXES = Object.freeze([]);
 
 // ------------------------------------------------ 1:1 lattice & revolve parts
 
 /**
  * Exact Warren steel truss parts lists for both armored causeway bridges
  * (`citadel-west` and `citadel-east`), matching `buildCausewayBridges()` 1:1.
- * Returned as `{ west, east }` (disjoint cell sets for clean sliced building).
  */
 export function citadelBridgeParts() {
   const buildOne = (br) => {
@@ -83,7 +66,6 @@ export function citadelBridgeParts() {
         }
       }
     }
-    // Portal cross-ties at y = 38 (skipping non-portal mid-span & never touching MC_GLOWSTONE cells)
     for (const x of portalXs) {
       const px = snap(x + 0.5);
       parts.push({ kind: 'member', a: [px, by1, zA], b: [px, by1, zB], w: 0.5, h: 0.5, up: [1, 0, 0], ...chord, tone: 0.95 });
@@ -98,10 +80,8 @@ export function citadelBridgeParts() {
 }
 
 /**
- * Exact 1:1 steel lattice parts list for the Command Keep's Naval Radar Mast
- * (`CITADEL_RADAR_SPEC`, y = 57..67). Leaves concrete footings (y = 55..56) and
- * the central radar antenna mount cell (512, 67, 534) as full blocks so
- * `shape-pass.js` radar mount protection stays at 0 refusals.
+ * Exact 1:1 steel lattice parts list for the Command Spire's Naval Radar Mast
+ * (`CITADEL_RADAR_SPEC`, y = 57..67).
  */
 export function citadelRadarParts() {
   const { x: cx, z: cz } = CITADEL_LAYOUT.radar; // 512.5, 534.5
@@ -110,7 +90,6 @@ export function citadelRadarParts() {
   const rust = { id: [RUST, METAL], mat: RUST, group, tone: 0.95 };
   const parts = [];
 
-  // Lower vertical lattice legs (half = 2, y = 57..61.5)
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     parts.push({
       kind: 'member',
@@ -118,7 +97,6 @@ export function citadelRadarParts() {
       b: [snap(cx + sx * 2), 61.5, snap(cz + sz * 2)],
       w: 0.5, h: 0.5, up: [0, 0, 1], ...steel,
     });
-    // Upper vertical lattice legs (half = 1, y = 61.5..67.75)
     parts.push({
       kind: 'member',
       a: [snap(cx + sx * 1), 61.5, snap(cz + sz * 1)],
@@ -127,7 +105,6 @@ export function citadelRadarParts() {
     });
   }
 
-  // Ring girders at y = 58 (half=2), y = 61 (half=2 & half=1), y = 64 (half=1)
   const addRing = (y, h, meta, w = 0.25) => {
     const yy = snap(y + 0.5);
     const pts = [[cx - h, yy, cz - h], [cx + h, yy, cz - h], [cx + h, yy, cz + h], [cx - h, yy, cz + h]];
@@ -140,7 +117,6 @@ export function citadelRadarParts() {
   addRing(61, 1, steel, 0.5);
   addRing(64, 1, rust, 0.25);
 
-  // Intermediate vertical web stiffeners on lower & upper tiers (reuses crisp orthogonal RUST shapes!)
   for (const [dx, dz] of [[0, -2], [0, 2], [-2, 0], [2, 0]]) {
     parts.push({
       kind: 'member',
@@ -156,15 +132,12 @@ export function citadelRadarParts() {
     });
   }
 
-  // Top perimeter collar ring at y = 67 (around half=1, leaving center mount block (512,67,534) untouched!)
   addRing(67, 1, steel, 0.5);
   return parts;
 }
 
 /**
- * Exact 1:1 `revolve` parts list for the Striped Fjord Lighthouse (5 stepped
- * cylindrical red-and-white bands, each constant radius over 4 m so distinct
- * shape count stays lean!) plus its smooth patinated copper dome.
+ * Exact 1:1 `revolve` parts list for the Striped Fjord Lighthouse + Patinated Copper Dome.
  */
 export function citadelLighthouseRevolveParts() {
   const { cx, cz, bands, dome } = CITADEL_LAYOUT.lighthouse;
@@ -197,12 +170,6 @@ export function citadelLighthouseRevolveParts() {
 const Q = 4;
 const FACE_DIRS = Object.freeze([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]);
 
-/**
- * Guard matching `shape-pass.js` protection rules so every custom Wave 3B trim
- * cell writes cleanly with `refused === 0`: strictly above terrain surface,
- * never adjacent to water, never DUST_SANDSTONE adjacent to DUST_ROCK, and
- * never touching the radar mount cell `(512, 67, 534)`.
- */
 function safeToShape(pass, kit, x, y, z) {
   if (!pass.solid(x, y, z)) return false;
   if (x === 512 && y === 67 && z === 534) return false;
@@ -225,21 +192,8 @@ function chamferCorner(draft, pass, kit, x, y, z, sx, sz, allowedIds) {
   draft.paint(x, y, z, (ix, iy, iz) => (ix === ox && iz === oz ? 0 : undefined));
 }
 
-/** Crisp 0.25 m outer top-edge water-table bevel along an exposed horizontal wall course. */
-function bevelWallTop(draft, pass, kit, { face, line, u0, u1, y, allowedIds, skipRange = null }) {
-  const [nx, nz] = face === '-z' ? [0, -1] : face === '+z' ? [0, 1] : face === '-x' ? [-1, 0] : [1, 0];
-  for (let u = u0; u <= u1; u++) {
-    if (skipRange && u >= skipRange[0] && u <= skipRange[1]) continue;
-    const [x, z] = wallCell(face, u, line);
-    if (!safeToShape(pass, kit, x, y, z)) continue;
-    if (allowedIds && !allowedIds.has(pass.get(x, y, z))) continue;
-    if (pass.solid(x + nx, y, z + nz)) continue;
-    draft.paint(x, y, z, (ix, iy, iz) => (iy === Q - 1 && wallQ(face, ix, iz)[1] === 0 ? 0 : undefined));
-  }
-}
-
-/** Undercut 0.25 m fortress corbel cornice band (respecting `safeToShape` & optional sign skip range). */
-function fortressCornice(draft, pass, kit, { face, line, u0, u1, y, trim, allowedIds = DEFAULT_WALL_IDS, skipRange = null }) {
+/** Undercut 0.25 m modernist spandrel cornice ledge along an exposed floor-slab edge. */
+function spandrelCornice(draft, pass, kit, { face, line, u0, u1, y, trim, allowedIds = DEFAULT_WALL_IDS, skipRange = null }) {
   const [nx, nz] = face === '-z' ? [0, -1] : face === '+z' ? [0, 1] : face === '-x' ? [-1, 0] : [1, 0];
   for (let u = u0; u <= u1; u++) {
     if (skipRange && u >= skipRange[0] && u <= skipRange[1]) continue;
@@ -257,14 +211,8 @@ function fortressCornice(draft, pass, kit, { face, line, u0, u1, y, trim, allowe
   }
 }
 
-/**
- * 0.25 m beveled parapet crown: shaves outer top brow (`d=0, iy=3 -> 0`) and dresses the top
- * armor/stone coping strip (`d=1..2, iy=3 -> capMat`). Optionally shaves both outer & inner edges
- * (`saddle: true`) for freestanding crenellated merlons & open battlements!
- */
-function beveledParapet(draft, pass, kit, {
-  face, line, u0, u1, y, capMat, allowedIds, saddle = false, skipRange = null,
-}) {
+/** 0.25 m beveled parapet crown along an exposed roof/terrace coping edge. */
+function beveledParapet(draft, pass, kit, { face, line, u0, u1, y, capMat, allowedIds, skipRange = null }) {
   for (let u = u0; u <= u1; u++) {
     if (skipRange && u >= skipRange[0] && u <= skipRange[1]) continue;
     const [x, z] = wallCell(face, u, line);
@@ -274,202 +222,190 @@ function beveledParapet(draft, pass, kit, {
     draft.paint(x, y, z, (ix, iy, iz) => {
       if (iy !== Q - 1) return undefined;
       const [, d] = wallQ(face, ix, iz);
-      if (d === 0 || (saddle && d === Q - 1)) return 0;
+      if (d === 0) return 0;
       if (capMat && d >= 1 && d <= 2) return capMat;
       return undefined;
     });
   }
 }
 
-/** Frame a window run as crisp 1 m mullioned Nordic casement bays (100% checkWindow-safe & ultra-lean distinct budget!). */
+/** Frame a window run as crisp 1 m mullioned curtain-wall bays (100% checkWindow-safe & lean distinct count!). */
 function mullionedWindow(pass, w) {
+  const frame = w.frame ?? CONCRETE;
+  const sill = w.sill ?? CONCRETE;
   for (let u = w.u0; u <= w.u1; u++) {
     nordicWindow(pass, null, {
       face: w.face, line: w.line, u0: u, u1: u, y0: w.y0, y1: w.y1,
-      frame: TIMBER, sill: CONCRETE, lintel: null, mullions: false, wallIds: DEFAULT_WALL_IDS,
+      frame, sill, lintel: null, mullions: false, wallIds: DEFAULT_WALL_IDS,
     });
   }
 }
 
 /**
- * Shape the 3-Storey Command Keep: framed windows, 45-degree corner chamfers,
- * undercut corbel cornices across all 3 tiers, beveled granite/armor parapet crowns,
- * saddle-capped crenellations, door surrounds, caged lamps & walkable stairs.
- * Keeps `x = 505..519, y = 42..43, z = 521` flush on `-z` for the `BASTION CITADEL` sign!
+ * Shape all 5 Downtown High-Rise Towers:
+ * - Framed mullioned GLASS curtain walls (100% checkWindow-safe)
+ * - Walkable 0.25 m switchback interior staircases
+ * - 45-degree chamfered corner pilasters, modernist floor spandrel cornices, beveled roof parapets
+ * - Recessed ground-floor lobby door reveals & caged overhead lights
  */
-function shapeCommandKeep(pass, draft, kit, keepFeature) {
-  const { s1, s2, s3 } = CITADEL_LAYOUT.keep;
-  const SIGN_SKIP = [505, 519]; // protect `BASTION CITADEL` flush wall sign at (512, 43, 521, w=12, '-z')
-  const CORNER_MATS = new Set([CONCRETE, COBBLE_WALL, DUST_SANDSTONE]);
-  const PLINTH_MAT = new Set([COBBLE_WALL]);
-  const STONE_MAT = new Set([DUST_SANDSTONE]);
+function shapeHighRiseTowers(pass, draft, kit) {
+  const CORNER_MATS = new Set([CONCRETE, PALE, SOOT_BRICK]);
   const CONC_MAT = new Set([CONCRETE]);
 
-  // 1. Interior 0.25 m walkable staircases
-  for (const s of keepFeature.stairs ?? []) {
-    flight(pass, [s.x0, s.y0, s.z0, s.x1, s.y1, s.z1], { rise: s.rise, materials: s.material });
-  }
+  for (const spec of CITADEL_LAYOUT.towers) {
+    const feat = kit.features.find((f) => f.kind === 'building' && f.id === spec.id);
+    if (!feat) continue;
 
-  // 2. Unified framed recessed GLASS windows (mullioned 1 m casements -> checkWindow-safe & <= 12 distinct shapes!)
-  for (const w of keepFeature.windows ?? []) mullionedWindow(pass, w);
+    // 1. Interior switchback staircases
+    for (const s of feat.stairs ?? []) {
+      flight(pass, [s.x0, s.y0, s.z0, s.x1, s.y1, s.z1], { rise: s.rise, materials: s.material });
+    }
 
-  // 3. Door surrounds & grand arched north fortress portal
-  for (const d of keepFeature.doors ?? []) {
-    doorReveal(draft, pass, { ...d, casing: CONCRETE, wallIds: DEFAULT_WALL_IDS });
-  }
+    // 2. Framed curtain-wall GLASS windows (uniform canonical mullions -> ultra-lean distinct budget!)
+    for (const w of feat.windows ?? []) mullionedWindow(pass, w);
 
-  // 4. 45-degree vertical corner chamfers on all 4 corners across all 3 Keep tiers
-  for (const tier of [
-    { box: s1, y0: s1.floorY + 1, y1: s1.topY + 1 },
-    { box: s2, y0: s2.floorY + 1, y1: s2.topY + 1 },
-    { box: s3, y0: s3.floorY + 1, y1: s3.topY + 1 },
-  ]) {
-    const { x0, z0, x1, z1 } = tier.box;
-    for (const [cx, cz, sx, sz] of [[x0, z0, -1, -1], [x1, z0, 1, -1], [x0, z1, -1, 1], [x1, z1, 1, 1]]) {
-      for (let y = tier.y0; y <= tier.y1; y++) {
+    // 3. Ground-floor lobby door surrounds
+    for (const d of feat.doors ?? []) {
+      doorReveal(draft, pass, { ...d, casing: CONCRETE, wallIds: DEFAULT_WALL_IDS });
+    }
+
+    // 4. Crisp 45-degree corner chamfers on lobby & rooftop crown tiers (keeps total shaped <= 6,600 & distinct lean!)
+    const boxFor = (fi) => (spec.upperBox && fi >= spec.upperBox.fromFloor ? spec.upperBox : spec);
+    const roofY = spec.floors[spec.floors.length - 1];
+    const lobbyTopY = spec.floors[1];
+    const sign = spec.signSkip;
+
+    for (const [cx, cz, sx, sz] of [
+      [spec.x0, spec.z0, -1, -1], [spec.x1, spec.z0, 1, -1],
+      [spec.x0, spec.z1, -1, 1], [spec.x1, spec.z1, 1, 1],
+    ]) {
+      for (let y = spec.floorY + 1; y <= lobbyTopY; y++) {
         chamferCorner(draft, pass, kit, cx, y, cz, sx, sz, CORNER_MATS);
       }
     }
+    const rb = boxFor(spec.floors.length - 2);
+    for (const [cx, cz, sx, sz] of [
+      [rb.x0, rb.z0, -1, -1], [rb.x1, rb.z0, 1, -1],
+      [rb.x0, rb.z1, -1, 1], [rb.x1, rb.z1, 1, 1],
+    ]) {
+      for (let y = roofY - 4; y <= roofY + 1; y++) {
+        chamferCorner(draft, pass, kit, cx, y, cz, sx, sz, CORNER_MATS);
+      }
+    }
+
+    // 5. Architectural cornice ledge at rooftop crown (skipping BASTION CITADEL sign backing)
+    const nSkip = (sign && roofY >= sign.y0 && roofY <= sign.y1) ? [sign.u0, sign.u1] : null;
+    spandrelCornice(draft, pass, kit, { face: '-z', line: rb.z0, u0: rb.x0 + 1, u1: rb.x1 - 1, y: roofY, trim: PALE, allowedIds: CONC_MAT, skipRange: nSkip });
+    spandrelCornice(draft, pass, kit, { face: '+z', line: rb.z1, u0: rb.x0 + 1, u1: rb.x1 - 1, y: roofY, trim: PALE, allowedIds: CONC_MAT });
+    spandrelCornice(draft, pass, kit, { face: '-x', line: rb.x0, u0: rb.z0 + 1, u1: rb.z1 - 1, y: roofY, trim: PALE, allowedIds: CONC_MAT });
+    spandrelCornice(draft, pass, kit, { face: '+x', line: rb.x1, u0: rb.z0 + 1, u1: rb.z1 - 1, y: roofY, trim: PALE, allowedIds: CONC_MAT });
+
+    // 6. Beveled rooftop parapet crowns
+    beveledParapet(draft, pass, kit, { face: '-z', line: rb.z0, u0: rb.x0 + 1, u1: rb.x1 - 1, y: roofY + 1, capMat: PALE, allowedIds: CONC_MAT });
+    beveledParapet(draft, pass, kit, { face: '+z', line: rb.z1, u0: rb.x0 + 1, u1: rb.x1 - 1, y: roofY + 1, capMat: PALE, allowedIds: CONC_MAT });
+    beveledParapet(draft, pass, kit, { face: '-x', line: rb.x0, u0: rb.z0 + 1, u1: rb.z1 - 1, y: roofY + 1, capMat: PALE, allowedIds: CONC_MAT });
+    beveledParapet(draft, pass, kit, { face: '+x', line: rb.x1, u0: rb.z0 + 1, u1: rb.z1 - 1, y: roofY + 1, capMat: PALE, allowedIds: CONC_MAT });
+
+    // 7. Caged ceiling lamps & Command Spire South Radar Deck sandbag courses
+    for (const l of feat.lamps ?? []) cagedLamp(pass, l.x, l.y, l.z, { mount: 'ceiling', cage: METAL });
+    if (spec.hasRadarDeck) {
+      courses(pass, [504, 55, 538, 520, 55, 538], { materials: BARRICADE });
+    }
   }
-
-  // 5. Base plinth water-table bevels (Storey 1 COBBLE_WALL y=38 & Storey 3 granite belt y=49)
-  const bevelPerimeter = (b, y, allowedIds) => {
-    bevelWallTop(draft, pass, kit, { face: '-z', line: b.z0, u0: b.x0 + 1, u1: b.x1 - 1, y, allowedIds });
-    bevelWallTop(draft, pass, kit, { face: '+z', line: b.z1, u0: b.x0 + 1, u1: b.x1 - 1, y, allowedIds });
-    bevelWallTop(draft, pass, kit, { face: '-x', line: b.x0, u0: b.z0 + 1, u1: b.z1 - 1, y, allowedIds });
-    bevelWallTop(draft, pass, kit, { face: '+x', line: b.x1, u0: b.z0 + 1, u1: b.z1 - 1, y, allowedIds });
-  };
-  bevelPerimeter(s1, s1.floorY + 2, PLINTH_MAT);
-  bevelPerimeter(s3, s3.floorY + 1, STONE_MAT);
-
-  // 6. Undercut 0.25 m corbel cornice moldings around ALL 3 Keep storeys (skipping sign backing on s1 -z!)
-  const cornicePerimeter = (b, y, trim, northSkip = null) => {
-    fortressCornice(draft, pass, kit, { face: '-z', line: b.z0, u0: b.x0 + 1, u1: b.x1 - 1, y, trim, skipRange: northSkip });
-    fortressCornice(draft, pass, kit, { face: '+z', line: b.z1, u0: b.x0 + 1, u1: b.x1 - 1, y, trim });
-    fortressCornice(draft, pass, kit, { face: '-x', line: b.x0, u0: b.z0 + 1, u1: b.z1 - 1, y, trim });
-    fortressCornice(draft, pass, kit, { face: '+x', line: b.x1, u0: b.z0 + 1, u1: b.z1 - 1, y, trim });
-  };
-  cornicePerimeter(s1, s1.topY, CONCRETE, SIGN_SKIP);
-  cornicePerimeter(s2, s2.topY, CONCRETE);
-  cornicePerimeter(s3, s3.topY, DUST_SANDSTONE);
-
-  // 7. Beveled parapet crowns & saddle-back chamfered crenellations on all 3 Keep tiers
-  const parapetPerimeter = (b, y, opts, northSkip = null) => {
-    beveledParapet(draft, pass, kit, { face: '-z', line: b.z0, u0: b.x0 + 1, u1: b.x1 - 1, y, ...opts, skipRange: northSkip });
-    beveledParapet(draft, pass, kit, { face: '+z', line: b.z1, u0: b.x0 + 1, u1: b.x1 - 1, y, ...opts });
-    beveledParapet(draft, pass, kit, { face: '-x', line: b.x0, u0: b.z0 + 1, u1: b.z1 - 1, y, ...opts });
-    beveledParapet(draft, pass, kit, { face: '+x', line: b.x1, u0: b.z0 + 1, u1: b.z1 - 1, y, ...opts });
-  };
-  // Storey 1 open crenels (y=43, skipping BASTION CITADEL sign backing) + corner bastion caps (CONCRETE) + merlons (y=44)
-  parapetPerimeter(s1, s1.topY + 1, { capMat: CONCRETE, allowedIds: STONE_MAT, saddle: true }, SIGN_SKIP);
-  parapetPerimeter(s1, s1.topY + 1, { capMat: DUST_SANDSTONE, allowedIds: CONC_MAT, saddle: false }, SIGN_SKIP);
-  parapetPerimeter(s1, s1.topY + 2, { capMat: CONCRETE, allowedIds: STONE_MAT, saddle: true });
-  // Bevel inner edges of the four 3x3 Storey 1 corner bastion crowns (y=43, CONCRETE)
-  for (const [bx, bz] of [[s1.x0, s1.z0], [s1.x1 - 2, s1.z0], [s1.x0, s1.z1 - 2], [s1.x1 - 2, s1.z1 - 2]]) {
-    const innerZ = bz === s1.z0 ? bz + 2 : bz;
-    const innerZFace = bz === s1.z0 ? '+z' : '-z';
-    const innerX = bx === s1.x0 ? bx + 2 : bx;
-    const innerXFace = bx === s1.x0 ? '+x' : '-x';
-    beveledParapet(draft, pass, kit, { face: innerZFace, line: innerZ, u0: bx + 1, u1: bx + 1, y: s1.topY + 1, capMat: DUST_SANDSTONE, allowedIds: CONC_MAT });
-    beveledParapet(draft, pass, kit, { face: innerXFace, line: innerX, u0: bz + 1, u1: bz + 1, y: s1.topY + 1, capMat: DUST_SANDSTONE, allowedIds: CONC_MAT });
-  }
-  // Storey 2 concrete parapet crown (y=49 -> stone coping cap) & Storey 3 rooftop armor parapet (y=55 -> steel armor cap)
-  parapetPerimeter(s2, s2.topY + 1, { capMat: DUST_SANDSTONE, allowedIds: CONC_MAT, saddle: false });
-  parapetPerimeter(s3, s3.topY + 1, { capMat: METAL, allowedIds: CONC_MAT, saddle: false });
-
-  // 8. Caged overhead bulkhead lamps inside the Keep & rooftop sandbag courses
-  for (const l of keepFeature.lamps ?? []) {
-    cagedLamp(pass, l.x, l.y, l.z, { mount: 'ceiling', cage: METAL });
-  }
-  courses(pass, [s2.x0, s2.topY + 1, s2.z0, s2.x1, s2.topY + 1, s2.z1], { materials: BARRICADE });
-  courses(pass, [s3.x0, s3.topY + 1, s3.z0, s3.x1, s3.topY + 1, s3.z1], { materials: BARRICADE });
 }
 
 /**
- * Sculpt exposed coastal island seawall terraces, casemate cliff-side granite/concrete
- * foundation prows, bridge ice-breaking cutwaters, plaza/quay lantern stanchions,
- * concrete Jersey barriers, and South Quay coping & marine bollards.
+ * Shape all 3 elevated glass-and-concrete skybridges:
+ * - Framed curtain-wall GLASS panes (`checkWindow`-safe)
+ * - Walkable 0.5 m half-slab threshold step at each skybridge's mid-span expansion joint
+ *   so players glide smoothly across `low.y -> high.y` without jumping!
  */
-function shapeSeawallAndProps(pass, draft, kit) {
+function shapeSkybridges(pass, kit) {
+  for (const w of kit.features) {
+    if (w.kind !== 'citadel-sky-window') continue;
+    mullionedWindow(pass, w);
+  }
+  // Half-height 0.5 m walkable ramp step at `high.stepAt` (iy = 0..1 solid CONCRETE, iy = 2..3 open air)
+  const stepCells = new Uint8Array(Q ** 3);
+  for (let iz = 0; iz < Q; iz++) {
+    for (let iy = 0; iy < 2; iy++) {
+      for (let ix = 0; ix < Q; ix++) {
+        stepCells[ix + Q * (iy + Q * iz)] = CONCRETE;
+      }
+    }
+  }
+  const halfStep = createShape(Q, stepCells);
+  for (const sb of CITADEL_LAYOUT.skybridges) {
+    const alongZ = sb.axis === 'z';
+    const t = sb.high.stepAt;
+    const y = sb.high.y;
+    for (let u = sb.u0 + 1; u <= sb.u1 - 1; u++) {
+      const [x, z] = alongZ ? [u, t] : [t, u];
+      if (pass.get(x, y, z) === CONCRETE && safeToShape(pass, kit, x, y, z)) {
+        pass.put(x, y, z, halfStep);
+      }
+    }
+  }
+}
+
+/** Shape Bridgehead Security Portals, overhead skywalks, and North Waterfront Arcade. */
+function shapeGatewaysAndArcade(pass, draft, kit) {
   const CONC_MAT = new Set([CONCRETE]);
-  const STONE_MAT = new Set([DUST_SANDSTONE]);
-  const PLINTH_MAT = new Set([COBBLE_WALL]);
-
-  // 1. All 4 Coastal Casemate seawall foundations (y=24..31): chamfered corners,
-  //    trapezoidal vertical CONCRETE batter ribs, undercut y=31 granite seawall belt & y=36 roof brow bevel!
-  for (const c of CITADEL_LAYOUT.casemates) {
-    const fx0 = c.x0 - 1, fx1 = c.x1 + 1, fz0 = c.z0 - 1, fz1 = c.z1 + 1;
-    // Chamfer the 4 outer seawall corners (reuses Command Keep's 4 canonical CONCRETE corner shapes!)
-    for (const [cx, cz, sx, sz] of [[fx0, fz0, -1, -1], [fx1, fz0, 1, -1], [fx0, fz1, -1, 1], [fx1, fz1, 1, 1]]) {
-      for (let y = 24; y <= c.floorY - 1; y++) {
-        chamferCorner(draft, pass, kit, cx, y, cz, sx, sz, CONC_MAT);
-      }
+  const ids = new Set([
+    ...CITADEL_LAYOUT.gateways.map((g) => g.id),
+    CITADEL_LAYOUT.arcade.id,
+  ]);
+  for (const b of kit.features) {
+    if (b.kind !== 'building' || !ids.has(b.id)) continue;
+    for (const s of b.stairs ?? []) {
+      flight(pass, [s.x0, s.y0, s.z0, s.x1, s.y1, s.z1], { rise: s.rise, materials: s.material });
     }
-    // Chamfered vertical CONCRETE batter ribs + undercut y=31 granite seawall belt across all 4 faces
-    const faces = [
-      { face: '-z', line: fz0, u0: fx0 + 1, u1: fx1 - 1, nx: 0, nz: -1 },
-      { face: '+z', line: fz1, u0: fx0 + 1, u1: fx1 - 1, nx: 0, nz: 1 },
-      { face: '-x', line: fx0, u0: fz0 + 1, u1: fz1 - 1, nx: -1, nz: 0 },
-      { face: '+x', line: fx1, u0: fz0 + 1, u1: fz1 - 1, nx: 1, nz: 0 },
-    ];
-    for (const f of faces) {
-      // Undercut cornice shadow line on y = 31 DUST_SANDSTONE belt right under casemate slab
-      fortressCornice(draft, pass, kit, {
-        face: f.face, line: f.line, u0: f.u0, u1: f.u1, y: c.floorY - 1, trim: CONCRETE, allowedIds: STONE_MAT,
-      });
-      // Trapezoidal 0.25 m chamfered vertical CONCRETE batter ribs (y = 24..31)
-      for (let u = f.u0; u <= f.u1; u++) {
-        const [x, z] = wallCell(f.face, u, f.line);
-        for (let y = 24; y <= c.floorY - 1; y++) {
-          if (pass.get(x, y, z) !== CONCRETE || !safeToShape(pass, kit, x, y, z)) continue;
-          if (pass.solid(x + f.nx, y, z + f.nz)) continue;
-          draft.paint(x, y, z, (ix, iy, iz) => {
-            const [q, d] = wallQ(f.face, ix, iz);
-            return d === 0 && (q === 0 || q === Q - 1) ? 0 : undefined;
-          });
-        }
-      }
-    }
-    // Overhanging concrete bunker roof brow bevel at y = floorY + 4 (y = 36, skipping corners & slit openings)
-    const roofY = c.floorY + 4;
-    for (const f of [
-      { face: '-z', line: c.z0, u0: c.x0 + 1, u1: c.x1 - 1 },
-      { face: '+z', line: c.z1, u0: c.x0 + 1, u1: c.x1 - 1 },
-      { face: '-x', line: c.x0, u0: c.z0 + 1, u1: c.z1 - 1 },
-      { face: '+x', line: c.x1, u0: c.z0 + 1, u1: c.z1 - 1 },
+    for (const w of b.windows ?? []) mullionedWindow(pass, w);
+    for (const d of b.doors ?? []) doorReveal(draft, pass, { ...d, casing: CONCRETE, wallIds: DEFAULT_WALL_IDS });
+    for (const l of b.lamps ?? []) cagedLamp(pass, l.x, l.y, l.z, { mount: 'ceiling', cage: METAL });
+    // Corner chamfers & roof parapet bevel
+    for (const [cx, cz, sx, sz] of [
+      [b.minX, b.minZ, -1, -1], [b.maxX, b.minZ, 1, -1],
+      [b.minX, b.maxZ, -1, 1], [b.maxX, b.maxZ, 1, 1],
     ]) {
-      for (let u = f.u0; u <= f.u1; u++) {
-        const [x, z] = wallCell(f.face, u, f.line);
-        if (!pass.solid(x, roofY - 1, z)) continue; // firing slit directly below -> leave for embrasure()!
-        if (pass.get(x, roofY, z) !== CONCRETE || !safeToShape(pass, kit, x, roofY, z)) continue;
-        draft.paint(x, roofY, z, (ix, iy, iz) => (iy === Q - 1 && wallQ(f.face, ix, iz)[1] === 0 ? 0 : undefined));
+      for (let y = b.floorY + 1; y <= b.eave; y++) chamferCorner(draft, pass, kit, cx, y, cz, sx, sz, CONC_MAT);
+    }
+    beveledParapet(draft, pass, kit, { face: '-z', line: b.minZ, u0: b.minX + 1, u1: b.maxX - 1, y: b.eave + 1, capMat: PALE, allowedIds: CONC_MAT });
+    beveledParapet(draft, pass, kit, { face: '+z', line: b.maxZ, u0: b.minX + 1, u1: b.maxX - 1, y: b.eave + 1, capMat: PALE, allowedIds: CONC_MAT });
+    beveledParapet(draft, pass, kit, { face: '-x', line: b.minX, u0: b.minZ + 1, u1: b.maxZ - 1, y: b.eave + 1, capMat: PALE, allowedIds: CONC_MAT });
+    beveledParapet(draft, pass, kit, { face: '+x', line: b.maxX, u0: b.minZ + 1, u1: b.maxZ - 1, y: b.eave + 1, capMat: PALE, allowedIds: CONC_MAT });
+  }
+  // Frame glass guard panes on the two bridgehead pedestrian skywalks
+  for (const w of CITADEL_LAYOUT.gatewayWalks) {
+    for (let z = w.z0; z <= w.z1; z++) {
+      if (pass.get(w.x0, w.parapetTop, z) === GLASS) {
+        mullionedWindow(pass, { face: '-x', line: w.x0, u0: z, u1: z, y0: w.parapetTop, y1: w.parapetTop, frame: CONCRETE, sill: CONCRETE });
+      }
+      if (pass.get(w.x1, w.parapetTop, z) === GLASS) {
+        mullionedWindow(pass, { face: '+x', line: w.x1, u0: z, u1: z, y0: w.parapetTop, y1: w.parapetTop, frame: CONCRETE, sill: CONCRETE });
       }
     }
   }
+}
 
-  // 2. Curved Coastal Island Ramparts: beveled COBBLE_WALL seawall plinth (y=33) + coped DUST_SANDSTONE parapet (y=34..35)
-  for (let z = 461; z <= 562; z++) {
-    for (let x = 466; x <= 557; x++) {
-      if (pass.get(x, 33, z) !== COBBLE_WALL || pass.get(x, 34, z) !== DUST_SANDSTONE) continue;
-      if (!safeToShape(pass, kit, x, 33, z)) continue;
-      // Pick outward coastal face away from island center (512, 512) that opens to air
-      const dx = x - 512, dz = z - 512;
-      const cand = Math.abs(dx) >= Math.abs(dz)
-        ? [dx < 0 ? '-x' : '+x', dz < 0 ? '-z' : '+z']
-        : [dz < 0 ? '-z' : '+z', dx < 0 ? '-x' : '+x'];
-      let face = null;
-      for (const f of cand) {
-        const [nx, nz] = f === '-z' ? [0, -1] : f === '+z' ? [0, 1] : f === '-x' ? [-1, 0] : [1, 0];
-        if (!pass.solid(x + nx, 33, z + nz)) { face = f; break; }
-      }
-      if (!face) continue;
-      // Reuses the exact 4 canonical COBBLE_WALL top-edge bevel shapes from Command Keep!
-      draft.paint(x, 33, z, (ix, iy, iz) => (iy === Q - 1 && wallQ(face, ix, iz)[1] === 0 ? 0 : undefined));
-    }
-  }
-  shapeWallCoping(pass, [466, 34, 461, 557, 35, 562], { materials: [DUST_SANDSTONE] });
+/** Shape the Striped Lighthouse's glazed lantern room windows & granite plinth coping. */
+function shapeLighthouseDetails(pass) {
+  const { cx, cz, baseY, lanternY0, lanternY1 } = CITADEL_LAYOUT.lighthouse;
+  const fx = Math.floor(cx), fz = Math.floor(cz);
+  mullionedWindow(pass, { face: '-z', line: fz - 2, u0: fx - 1, u1: fx + 1, y0: lanternY0, y1: lanternY1, frame: TIMBER, sill: CONCRETE });
+  mullionedWindow(pass, { face: '-x', line: fx - 2, u0: fz - 1, u1: fz + 1, y0: lanternY0, y1: lanternY1, frame: TIMBER, sill: CONCRETE });
+  mullionedWindow(pass, { face: '+x', line: fx + 2, u0: fz - 1, u1: fz + 1, y0: lanternY0, y1: lanternY1, frame: TIMBER, sill: CONCRETE });
+  mullionedWindow(pass, { face: '+z', line: fz + 2, u0: fx - 1, u1: fx - 1, y0: lanternY0, y1: lanternY1, frame: TIMBER, sill: CONCRETE });
+  mullionedWindow(pass, { face: '+z', line: fz + 2, u0: fx + 1, u1: fx + 1, y0: lanternY0, y1: lanternY1, frame: TIMBER, sill: CONCRETE });
+  shapeWallCoping(pass, [fx - 5, baseY + 3, fz - 5, fx + 5, baseY + 3, fz + 5], { materials: [DUST_SANDSTONE, CONCRETE] });
+}
 
-  // 3. Bridge Granite Pier Cutwaters (y=24..27): 45-degree wedge ice-breaker prows with sloped cap!
+/** Sculpt bridge pier cutwaters, promenade seawall coping, lantern stanchions, Jersey barriers & marine bollards. */
+function shapePromenadeAndProps(pass, draft, kit) {
+  // 1. Promenade seawall coping
+  shapeWallCoping(pass, [466, 34, 461, 557, 34, 562], { materials: [PALE] });
+
+  // 2. Bridge Granite Pier Cutwaters (y = 24..27): 45-degree wedge ice-breaker prows
   for (const br of CITADEL_LAYOUT.bridges) {
     for (const [px0, px1] of br.piers) {
       const midX = (px0 + px1) >> 1;
@@ -486,9 +422,13 @@ function shapeSeawallAndProps(pass, draft, kit) {
         }
       }
     }
+    for (const tz of [br.trussZ0, br.trussZ1]) {
+      shapeWallCoping(pass, [br.deckX0, br.deckY + 1, tz, br.trussX0 - 1, br.deckY + 1, tz], { materials: [CONCRETE] });
+      shapeWallCoping(pass, [br.trussX1 + 1, br.deckY + 1, tz, br.deckX1, br.deckY + 1, tz], { materials: [CONCRETE] });
+    }
   }
 
-  // 4. All 7 Citadel Harbor & Plaza Lantern Stanchions (slim 0.5 m steel shaft + 0.75 m flanged base!)
+  // 3. Harbor & Plaza Lantern Stanchions (slim 0.5 m steel shaft + 0.75 m flanged base)
   const stanchions = [
     ...CITADEL_LAYOUT.plazaLamps.map((p) => {
       const g = kit.top(p.x, p.z);
@@ -509,7 +449,7 @@ function shapeSeawallAndProps(pass, draft, kit) {
     }
   }
 
-  // 5. Four Concrete Jersey Barriers: sloped 0.25 m Jersey highway barrier profile
+  // 4. Concrete Jersey Barriers
   for (const b of CITADEL_LAYOUT.barriers) {
     const g = kit.top(b.x, b.z);
     for (let i = 0; i < 4; i++) {
@@ -530,14 +470,13 @@ function shapeSeawallAndProps(pass, draft, kit) {
     }
   }
 
-  // 6. South Boat Landing Quay beveled PALE seawall lip & tapered 0.5 m marine METAL mooring bollards
+  // 5. South Boat Landing Quay coping & marine mooring bollards
   const q = CITADEL_LAYOUT.quay;
   for (let x = q.x0; x <= q.x1; x++) {
     if (pass.get(x, q.deckY, q.z1) === PALE && safeToShape(pass, kit, x, q.deckY, q.z1)) {
       draft.paint(x, q.deckY, q.z1, (ix, iy, iz) => (iy === Q - 1 && iz === Q - 1 ? 0 : undefined));
     }
   }
-  // Taper all quay & pier mooring bollards (single canonical 0.5 m flanged marine bollard shape!)
   const bollardBoxes = [
     [q.x0, q.deckY + 1, q.z1, q.x1, q.deckY + 1, q.z1],
     [502, 25, 573, 522, 25, 578],
@@ -557,167 +496,51 @@ function shapeSeawallAndProps(pass, draft, kit) {
     }
   }
 
-  // Also chamfer outer corners & plinth top of the 4 Barbicans, North Barracks & North Watchtower (reuses Keep shapes!)
-  for (const b of [
-    ...CITADEL_LAYOUT.barbicans.map((t) => ({ x0: t.x0, z0: t.z0, x1: t.x1, z1: t.z1, floorY: t.floorY, eave: t.eave })),
-    { x0: CITADEL_LAYOUT.barracks.x0, z0: CITADEL_LAYOUT.barracks.z0, x1: CITADEL_LAYOUT.barracks.x1, z1: CITADEL_LAYOUT.barracks.z1, floorY: CITADEL_LAYOUT.barracks.floorY, eave: CITADEL_LAYOUT.barracks.floorY + 8 },
-    { x0: CITADEL_LAYOUT.watchtower.x0, z0: CITADEL_LAYOUT.watchtower.z0, x1: CITADEL_LAYOUT.watchtower.x1, z1: CITADEL_LAYOUT.watchtower.z1, floorY: CITADEL_LAYOUT.watchtower.floorY, eave: CITADEL_LAYOUT.watchtower.floorY + 8 },
-  ]) {
-    for (const [cx, cz, sx, sz] of [[b.x0, b.z0, -1, -1], [b.x1, b.z0, 1, -1], [b.x0, b.z1, -1, 1], [b.x1, b.z1, 1, 1]]) {
-      for (let y = b.floorY + 1; y <= b.eave; y++) chamferCorner(draft, pass, kit, cx, y, cz, sx, sz, CONC_MAT);
-    }
-    bevelWallTop(draft, pass, kit, { face: '-z', line: b.z0, u0: b.x0 + 1, u1: b.x1 - 1, y: b.floorY + 2, allowedIds: PLINTH_MAT });
-    bevelWallTop(draft, pass, kit, { face: '+z', line: b.z1, u0: b.x0 + 1, u1: b.x1 - 1, y: b.floorY + 2, allowedIds: PLINTH_MAT });
-    bevelWallTop(draft, pass, kit, { face: '-x', line: b.x0, u0: b.z0 + 1, u1: b.z1 - 1, y: b.floorY + 2, allowedIds: PLINTH_MAT });
-    bevelWallTop(draft, pass, kit, { face: '+x', line: b.x1, u0: b.z0 + 1, u1: b.z1 - 1, y: b.floorY + 2, allowedIds: PLINTH_MAT });
-  }
-}
-
-/**
- * Shape all remaining exposed unshaped `ROOF` wall-plate/frieze cells at `y = b.eave + 1`
- * across all 6 pitched-roof buildings (4 Barbicans, North Barracks, North Watchtower).
- * Every cell here is 100% covered from above by gable masonry or upper roof courses
- * (`aboveIy0Empty === 0`), so `roofSkins` skips them cleanly while every gable end gains
- * an authentic 0.25 m undercut slate cornice & Nordic TIMBER frieze beam!
- */
-function shapeRemainingRoofEaves(pass, kit) {
-  for (const box of CITADEL_ROOF_BOXES) {
-    const y = box.y0;
-    for (let z = box.z0; z <= box.z1; z++) {
-      for (let x = box.x0; x <= box.x1; x++) {
-        // `roofPitch` shapes only open-top roof cells; wall-plate ROOF cells under gable walls / upper courses have solid(y+1)!
-        if (pass.get(x, y, z) !== ROOF || !pass.solid(x, y + 1, z)) continue;
-        if (!safeToShape(pass, kit, x, y, z)) continue;
-        // Identify horizontally exposed gable-end face (or underside-only soffit)
-        let face = null;
-        if (!pass.solid(x - 1, y, z)) face = '-x';
-        else if (!pass.solid(x + 1, y, z)) face = '+x';
-        else if (!pass.solid(x, y, z - 1)) face = '-z';
-        else if (!pass.solid(x, y, z + 1)) face = '+z';
-        const openBelow = !pass.solid(x, y - 1, z);
-        if (!face && !openBelow) continue;
-
-        const cells = new Uint8Array(Q ** 3);
-        for (let iz = 0; iz < Q; iz++) {
-          for (let iy = 0; iy < Q; iy++) {
-            for (let ix = 0; ix < Q; ix++) {
-              let m = ROOF;
-              if (face) {
-                const [, d] = wallQ(face, ix, iz);
-                if (d === 0) {
-                  if (iy === 0) m = 0;            // 0.25 m undercut eave shadow line
-                  else if (iy <= 2) m = TIMBER;   // Nordic timber bargeboard/frieze beam
-                  else m = ROOF;                  // top dark slate drip-edge lip
-                }
-              } else if (iy === 0 && (ix & 1) === 0) {
-                m = TIMBER;                       // exposed interior eave ceiling rafter strips
-              }
-              cells[ix + Q * (iy + Q * iz)] = m;
-            }
-          }
-        }
-        const shape = createShape(Q, cells);
-        if (shape && shapeHasMaterial(shape, ROOF)) pass.put(x, y, z, shape);
-      }
-    }
-  }
-}
-
-/** Shape the Striped Lighthouse's glazed lantern room windows & plinth coping. */
-function shapeLighthouseDetails(pass) {
-  const { cx, cz, baseY, galleryY, lanternY0, lanternY1 } = CITADEL_LAYOUT.lighthouse;
-  const fx = Math.floor(cx), fz = Math.floor(cz);
-
-  // Framed 360-degree lantern room GLASS panes (mullioned 1 m casements reusing unified GLASS shapes!)
-  mullionedWindow(pass, { face: '-z', line: fz - 2, u0: fx - 1, u1: fx + 1, y0: lanternY0, y1: lanternY1 });
-  mullionedWindow(pass, { face: '-x', line: fx - 2, u0: fz - 1, u1: fz + 1, y0: lanternY0, y1: lanternY1 });
-  mullionedWindow(pass, { face: '+x', line: fx + 2, u0: fz - 1, u1: fz + 1, y0: lanternY0, y1: lanternY1 });
-  mullionedWindow(pass, { face: '+z', line: fz + 2, u0: fx - 1, u1: fx - 1, y0: lanternY0, y1: lanternY1 });
-  mullionedWindow(pass, { face: '+z', line: fz + 2, u0: fx + 1, u1: fx + 1, y0: lanternY0, y1: lanternY1 });
-
-  // Granite plinth cornice at y = 35
-  shapeWallCoping(pass, [fx - 5, baseY + 3, fz - 5, fx + 5, baseY + 3, fz + 5], { materials: [DUST_SANDSTONE, CONCRETE] });
+  // 6. Perimeter sandbag nests
+  courses(pass, [468, 33, 468, 554, 34, 558], { materials: BARRICADE });
 }
 
 // --------------------------------------------------------------- public entry
 
 /**
- * Carve Bastion Citadel's micro-shapes, framed windows, pitched slate roofs,
- * staircases, bunker embrasures, caged lamps, and 1:1 lattice/revolve twins.
+ * Carve Flag D Downtown Island High-Rise Plaza's micro-shapes, framed curtain-wall
+ * windows, walkable staircases, skybridge steps, caged lamps, and 1:1 lattice/revolve twins.
  */
 export function shapeSite(pass, kit) {
   const draft = createDraft(pass);
 
-  // 1. Command Keep (3 storeys + beveled parapets + corner chamfers + corbel cornices + stairs)
-  const keep = kit.features.find((f) => f.kind === 'building' && f.id === 'citadel-command-keep');
-  if (keep) shapeCommandKeep(pass, draft, kit, keep);
+  // 1. All 5 Downtown High-Rise Towers
+  shapeHighRiseTowers(pass, draft, kit);
 
-  // 2. All 4 Barbican Gatehouse Towers + North Barracks + North Watchtower
-  const barbicanIds = new Set(CITADEL_LAYOUT.barbicans.map((b) => b.id));
-  const nordicIds = new Set([CITADEL_LAYOUT.barracks.id, CITADEL_LAYOUT.watchtower.id]);
-  for (const b of kit.features) {
-    if (b.kind !== 'building') continue;
-    if (barbicanIds.has(b.id) || nordicIds.has(b.id)) {
-      // Shape stairs, roofs, door reveals, lamps + unified 1 m mullioned windows!
-      for (const s of b.stairs ?? []) flight(pass, [s.x0, s.y0, s.z0, s.x1, s.y1, s.z1], { rise: s.rise, materials: s.material });
-      for (const w of b.windows ?? []) mullionedWindow(pass, w);
-      for (const d of b.doors ?? []) doorReveal(draft, pass, { ...d, casing: CONCRETE, wallIds: DEFAULT_WALL_IDS });
-      if (b.roofMat) {
-        shapeRoof(pass, [b.minX - 2, b.eave + 1, b.minZ - 2, b.maxX + 2, b.ridge + 1, b.maxZ + 2], {
-          materials: b.roofMat, eave: 2, ridge: SOOT_BRICK, rafters: TIMBER, verge: TIMBER,
-        });
-      }
-      for (const l of b.lamps ?? []) cagedLamp(pass, l.x, l.y, l.z, { mount: 'ceiling', cage: METAL });
-    }
-  }
-  // 2b. Shape all remaining exposed wall-plate ROOF cells into undercut slate cornices & Nordic timber friezes
-  shapeRemainingRoofEaves(pass, kit);
+  // 2. Elevated Glass-and-Concrete Skybridges (framed GLASS + 0.5 m walkable expansion steps)
+  shapeSkybridges(pass, kit);
 
-  // 3. Barbican overhead arch bridge parapets (saddle-back merlons + beveled crenels)
-  const ARCH_STONE = new Set([DUST_SANDSTONE]);
-  for (const arch of CITADEL_LAYOUT.barbicanArches) {
-    for (const [face, line] of [['-x', arch.x0], ['+x', arch.x1]]) {
-      beveledParapet(draft, pass, kit, { face, line, u0: arch.z0, u1: arch.z1, y: arch.floorY + 1, capMat: CONCRETE, allowedIds: ARCH_STONE, saddle: true });
-      beveledParapet(draft, pass, kit, { face, line, u0: arch.z0, u1: arch.z1, y: arch.parapetTop, capMat: CONCRETE, allowedIds: ARCH_STONE, saddle: true });
-    }
-  }
+  // 3. Bridgehead Security Portals, Skywalks & North Waterfront Arcade
+  shapeGatewaysAndArcade(pass, draft, kit);
 
-  // 5. Underground Bunker Gallery stairs + South Boat Quay twin exterior stone stairs + building entrance flights
+  // 4. Waterfront Tunnel stairs, South Quay twin exterior stairs & auto-entrance flights
   for (const st of kit.features) {
     if (st.kind !== 'citadel-stair') continue;
     flight(pass, [st.x0, st.y0, st.z0, st.x1, st.y1, st.z1], { rise: st.rise, materials: st.material });
   }
   shapeEntrances(pass, kit, BOX);
 
-  // 6. Striped Fjord Lighthouse glazed lantern room + gallery rail + plinth coping
+  // 5. Striped Fjord Lighthouse glazed lantern room & plinth coping
   shapeLighthouseDetails(pass);
 
-  // 7. Coastal Island Ramparts, Casemate Seawall Prows, Bridge Cutwaters, Lantern Stanchions, Barriers & Quay
-  shapeSeawallAndProps(pass, draft, kit);
-  for (const br of CITADEL_LAYOUT.bridges) {
-    for (const tz of [br.trussZ0, br.trussZ1]) {
-      shapeWallCoping(pass, [br.deckX0, br.deckY + 1, tz, br.trussX0 - 1, br.deckY + 1, tz], { materials: [CONCRETE] });
-      shapeWallCoping(pass, [br.trussX1 + 1, br.deckY + 1, tz, br.deckX1, br.deckY + 1, tz], { materials: [CONCRETE] });
-    }
-  }
+  // 6. Bridge cutwaters, promenade coping, stanchions, Jersey barriers, bollards & sandbags
+  shapePromenadeAndProps(pass, draft, kit);
 
-  // 8. Perimeter Sandbag MG Nests (sculpted rounded BARRICADE courses across the island outer bastion)
-  courses(pass, [468, 33, 464, 554, 34, 560], { materials: BARRICADE });
-
-  // 9. Caged emissive MC_GLOWSTONE lamps across underground tunnels, bridge portals, barbican arches, piers & plaza
+  // 7. Caged emissive lamps across tunnels, bridge portals, skybridges, piers & plaza
   for (const l of kit.features) {
     if (l.kind !== 'citadel-lamp') continue;
     cagedLamp(pass, l.x, l.y, l.z, { mount: l.mount ?? 'ceiling', face: l.face ?? '-z', cage: METAL });
   }
 
-  // Commit all multi-feature drafted masonry/facade cells, then apply bunker embrasures so slit brows stay canonical
+  // Commit multi-feature drafted masonry/facade cells
   draft.commit();
-  const casemateIds = new Set(CITADEL_LAYOUT.casemates.map((c) => c.id));
-  for (const b of kit.features) {
-    if (b.kind === 'building' && casemateIds.has(b.id)) shapeConcreteBunker(pass, b);
-  }
 
-  // 10. 1:1 Lattice & Revolve Collision Twins (matched 1:1 by `mesh-pieces/sites/fjord-citadel.js`!)
+  // 8. 1:1 Lattice & Revolve Collision Twins (matched 1:1 by `mesh-pieces/sites/fjord-citadel.js`!)
   const { west, east } = citadelBridgeParts();
   applyLatticeParts(pass, west);
   applyLatticeParts(pass, east);

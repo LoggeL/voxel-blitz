@@ -200,20 +200,24 @@ function boxIndex(boxes) {
   };
 }
 
-// Runtime chips share the author's fixed exclusions. In particular a dent
-// must not give an infantry body a different road, deck or riverbed than the
-// one used by the wheeled-vehicle and flood simulations. Ground away from the
-// battlefield is handled by each arena's regular spawn and surface rules.
+// Runtime chips share the author's fixed exclusions: protected pads/spawns/
+// plateaus/runways/ladders/radars, flood zones, roads, fords, bridge decks,
+// and riverbeds stay whole so infantry, vehicles, boats and flood sims agree.
+// Non-smooth rock/cliffs/embankments and exposed sub-surface terrain may chip
+// (smooth ground tops and shallow crater bowls are guarded in damage-surfaces.js).
 export function battlefieldDamageProtection(mapId) {
   const map = MAPS[mapId];
   if (!map) return null;
   const held = boxIndex([...protectedBoxes(mapId, map), ...floodBoxes(mapId)]);
   const terrain = map.terrain();
   return (x, y, z) => {
+    if (x < 0 || z < 0 || x >= terrain.sx || z >= terrain.sz) return true;
     const i = z * terrain.sx + x;
-    const bridge = terrain.kind[i] === KIND.BRIDGE;
-    if (y <= (bridge ? terrain.ground[i] : terrain.heights[i])) return true;
+    const kind = terrain.kind[i];
+    const bridge = kind === KIND.BRIDGE;
     if (bridge && y >= terrain.heights[i] - 1 && y <= terrain.heights[i]) return true;
+    if ((terrain.water[i] > 0 || kind === KIND.RIVER) && y <= (bridge ? terrain.ground[i] : terrain.heights[i])) return true;
+    if (!bridge && y <= terrain.heights[i] && (kind === KIND.FORD || kind === KIND.ROAD || terrain.roadIndex[i])) return true;
     return !!held(x, y, z);
   };
 }

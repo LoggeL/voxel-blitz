@@ -40,6 +40,8 @@ export const FINE_DAMAGE_RULES = Object.freeze({
   quanta: 16,
   /** After this fraction of HP is spent, widen the opening around each hit. */
   craterStart: 0.4,
+  /** Minimum fill of an authored shape to widen craters (thinner rails/slats keep exact cuts). */
+  craterMinFill: 0.375,
   /** A thin authored part keeps at least this share of its material's block HP. */
   minHpFill: 0.25,
   /** Fill retained until the normal break, or the collapse threshold on custom maps. */
@@ -207,15 +209,18 @@ function keepConnected(live, indices, order, keep) {
 }
 
 // The rim breaks away around the current contact. Previous cuts, including
-// mining and blast damage, count towards the target volume. Only plain
-// blocks use this curve; authored thin parts keep their exact ray contacts.
-function widenCut(live, sub, spent, indices) {
+// mining and blast damage, count towards the target volume. Plain blocks and
+// substantial authored shapes widen proportionally to their authored volume;
+// thin authored parts (rails, slats) and intact framed glass keep exact cuts.
+function widenCut(live, sub, spent, indices, total = live.cells.length) {
   const { res, cells } = live;
   const { quanta, collapseShare } = FINE_DAMAGE_RULES;
   const through = res / quanta;
-  const limit = cells.length * (1 - collapseShare);
-  const target = Math.round(res + (limit - res) * (spent - through) / (1 - through));
-  const needed = target - (cells.length - live.count);
+  const minKeep = Math.ceil(total * collapseShare);
+  const limit = total - minKeep;
+  const start = (res * total) / cells.length;
+  const target = Math.min(limit, Math.round(start + (limit - start) * (spent - through) / (1 - through)));
+  const needed = target - (total - live.count);
   if (indices.size >= needed) return;
   const [x, y, z] = sub;
   const key = x + res * (y + res * z);
@@ -327,16 +332,20 @@ function carve(x, y, z, live, indices, cause, ctx, mayCollapse = true) {
  * damage had a line of travel.
  */
 export function carveByDamage(x, y, z, max, before, after, impact, cause, ctx) {
-  const { quanta } = FINE_DAMAGE_RULES;
+  const { quanta, craterStart, craterMinFill } = FINE_DAMAGE_RULES;
   const crossed = (hp) => Math.floor((quanta * (max - hp)) / max + 1e-9);
   const count = crossed(after) - crossed(before);
   const live = count > 0 ? liveShape(x, y, z, ctx) : null;
   if (!live) return NOTHING;
   const indices = impact?.sub && impact.d ? alongRay(live, impact.sub, impact.d, count) : fromTop(live, count);
   const spent = (max - after) / max;
-  if (ctx.preserveCellBalance && spent >= FINE_DAMAGE_RULES.craterStart && impact?.sub && impact.d
-    && indices.size && live.res === SHAPE_RES && !ctx.templateShape(x, y, z)) {
-    const rim = widenCut(live, impact.sub, spent, indices);
+  const authored = authoredShape(x, y, z, ctx);
+  const canWiden = authored
+    ? authored.fill >= craterMinFill && !live.cells.some(isGlassMaterial)
+    : !ctx.templateShape(x, y, z);
+  if (ctx.preserveCellBalance && spent >= craterStart && impact?.sub && impact.d
+    && indices.size && live.res === SHAPE_RES && canWiden) {
+    const rim = widenCut(live, impact.sub, spent, indices, authored?.count ?? live.cells.length);
     if (rim) trimLooseCubes(x, y, z, live.cells, indices, rim, ctx);
   }
   return carve(x, y, z, live, indices, cause, ctx);

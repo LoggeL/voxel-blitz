@@ -1,45 +1,53 @@
-// Flag D, Bastion Citadel (512, 512) — THE ICONIC CENTERPIECE OF IRONFJORD!
-// Fortified mid-fjord rocky island bastion blending dressed Nordic granite
-// coastal fortress masonry (DUST_SANDSTONE + COBBLE_WALL) with hardened naval
-// concrete (CONCRETE + METAL), spanning SITE_BOXES.citadel (404..620, 432..592).
+// Flag D, Bastion Citadel (512, 512) — DOWNTOWN ISLAND HIGH-RISE PLAZA!
+// Iconic mid-fjord urban high-rise centerpiece of Ironfjord, blending sleek
+// Nordic-modern glass-and-concrete skyscrapers with maritime harbor landmarks,
+// engineered from the ground up for sub-voxel cratering, break edges, and
+// dramatic rigid-chunk skyscraper collapses (SITE_BOXES.citadel: 404..620, 432..592).
 //
 // Major architectural zones:
-//   1. Twin Armored Steel-Truss Causeway Bridges (citadel-west & citadel-east,
-//      deckY = 31, 6 m tank headroom, 19 m clear boat channels) + Twin Fortified
-//      Stone Barbican Gatehouses with overhead walkway arches.
-//   2. Central 3-Storey Command Keep (south inner terrace y = 36 -> 54) with
-//      sweeping staircases, grand ROOFLIGHT skylight War Room, tactical map
-//      table, naval command consoles, framed GLASS windows, rooftop AA deck, and
-//      the Steel Naval Radar Mast (y = 55..67, exported as CITADEL_RADAR_SPEC).
-//   3. Iconic Red-and-White Striped Fjord Lighthouse (northern headland, y = 32
-//      -> 67) with interior spiral stairs, 360-degree glazed lantern room,
-//      blazing MC_GLOWSTONE beacon and smooth revolved patinated copper dome.
-//   4. Four Coastal Artillery Casemates + Lit Underground Bunker Galleries
-//      connecting the Command Keep, SW/SE batteries, and the Armored South Boat
-//      Landing Quay (with sheltered twin-pier boat slipway).
-//   5. North-East Garrison Barracks, North Watchtower, North Amphibious Pier,
-//      Flag D Ceremonial Plaza, fortified coastal ramparts, tank courtyards,
-//      smoking tank wreck, Czech hedgehogs, sandbag nests and alpine snowdrifts.
+//   1. Twin Armored Steel-Truss Causeway Bridges (`citadel-west` & `citadel-east`,
+//      deckY = 31, 6 m tank headroom, 19 m clear boat channels) + Modernist
+//      Bridgehead Security Portals with overhead pedestrian skywalks (y = 39).
+//   2. Five Structurally Independent Nordic-Modern High-Rise Towers (36-50 m tall,
+//      reaching y = 73..91 safely below SY = 112) framing Flag D Avenue & Plaza:
+//      - `citadel-tower-south`: 48 m Citadel Command Spire (y = 36 -> 84, crown 89)
+//        with flush `BASTION CITADEL` fascia (z = 521, y = 42..44), South Radar
+//        Terrace (y = 54) carrying the exact Steel Naval Radar Mast (`CITADEL_RADAR_SPEC`,
+//        y = 55..67, topples south), and a 9-story glass-and-concrete skyscraper slab.
+//      - `citadel-tower-ne`: 50 m Nordic Exchange Tower (y = 36 -> 82, crown 91),
+//        chalk-white & glass skyscraper with Floor 8 sky terrace & rooftop helipad spire.
+//      - `citadel-tower-nw`: 41 m West Fjord Plaza Tower (y = 35 -> 71, crown 76),
+//        Nordic clinker-brick & concrete commercial high-rise with plaza balconies.
+//      - `citadel-tower-sw`: 38 m Harborview Tower (y = 35 -> 68, crown 73),
+//        concrete & fjord-teal curtain-wall high-rise with rooftop skylight crown.
+//      - `citadel-tower-se`: 39 m Borealis Commerce Tower (y = 35 -> 68, crown 74),
+//        industrial soot-brick & corrugated-steel loft skyscraper overlooking East Bridge.
+//   3. Three Elevated Glass-and-Concrete Skybridges spanning over Flag D Avenue
+//      and both courtyards, engineered with zero-pin mid-span stepped expansion
+//      joints (0.5 m walkable step, zero 6-face adjacency) so every skyscraper
+//      topples independently and shears its skybridge half cleanly mid-air!
+//   4. North Waterfront Retail Arcade (2-story open colonnade & rooftop terrace),
+//      Striped Fjord Lighthouse (NE headland, y = 32 -> 66, 1:1 revolve twin),
+//      South Waterfront Metro Tunnel & Armored Boat Landing Quay with twin piers,
+//      North Amphibious Pier, smoking tank wreck, plaza barriers & waterfront promenade.
 //
 // Generator code: import block IDs ONLY from `../blocks.js` (zero worlddata/templates).
 
 import {
-  AIR, ASPHALT, BARRICADE, CONCRETE, CORRUGATED_STEEL, COBBLE_WALL, DUST_CRATE,
-  DUST_ROCK, DUST_SANDSTONE, GLASS, GRAVEL, MC_GLOWSTONE, MC_WATER, METAL, PALE,
-  PLANK, ROOF, ROOFLIGHT, RUST, SAND, SOOT_BRICK, STONE, TEAL_SIDING, TERRACOTTA_ROOF,
-  TIMBER, TRUCK_RED, WHITE_PLASTER, ACCENT,
+  ACCENT, AIR, ASPHALT, BARRICADE, BRICK, COBBLE_WALL, CONCRETE, CORRUGATED_STEEL,
+  DUST_CRATE, DUST_ROCK, DUST_SANDSTONE, GLASS, GRAVEL, MC_GLOWSTONE, MC_WATER, METAL,
+  PALE, PLANK, ROOF, ROOFLIGHT, RUST, SOOT_BRICK, TEAL_SIDING, TERRACOTTA_ROOF, TIMBER,
+  TRUCK_RED, WHITE_PLASTER, YELLOW_SIDING,
 } from '../blocks.js';
 import {
   FJORD_CELL_KIND as KIND, FJORD_CROSSINGS, SITE_BOXES, citadelIslandDist,
 } from '../fjord-terrain.js';
 import { FJORD_SITES, fjordReservedCells } from './layout.js';
 import { roadClearance } from './plan.js';
+import { pier, quayWall } from './kit.js';
 import {
-  FJORD_PALETTE, concreteBunker, nordicBuilding, pier, quayWall, snowDrift, steepGableRoof,
-} from './kit.js';
-import {
-  arcticTruck, concreteBarrier, czechHedgehog, furnishConsole, furnishCrateShelf,
-  furnishTable, mooringBollard, sandbagNest, supplyCrates, wreckTank,
+  arcticTruck, concreteBarrier, furnishConsole, furnishCrateShelf, furnishTable,
+  mooringBollard, sandbagNest, supplyCrates, wreckTank,
 } from './props.js';
 
 const BOX = SITE_BOXES.citadel; // { minX: 404, maxX: 620, minZ: 432, maxZ: 592 }
@@ -47,10 +55,10 @@ const BOX = SITE_BOXES.citadel; // { minX: 404, maxX: 620, minZ: 432, maxZ: 592 
 // ------------------------------------------------ exported specs & layout data
 
 /**
- * Exact Steel Naval Radar Mast specification on the Command Keep rooftop AA deck,
- * exported for `@engine-limits`'s `radar-citadel` dynamic map event (Flag D).
+ * Exact Steel Naval Radar Mast specification on the Command Spire South Radar Deck,
+ * exported for `radar-citadel` dynamic map event (Flag D).
  * Top voxel (512, 67, 534) is solid METAL with open air at y = 68..69 for the
- * Three.js rotating radar head (`mount`). Topples south off the keep away from
+ * Three.js rotating radar head (`mount`). Topples south off the deck away from
  * Flag D (512, 512) and the east-west axis highway.
  */
 export const CITADEL_RADAR_SPEC = Object.freeze({
@@ -88,20 +96,192 @@ export const CITADEL_LAYOUT = Object.freeze({
       portalXs: Object.freeze([575, 579, 583, 595, 599, 603]),
     }),
   ]),
-  barbicans: Object.freeze([
-    Object.freeze({ id: 'west-barbican-n', x0: 461, z0: 499, x1: 468, z1: 506, floorY: 32, eave: 41, ridge: 46, door: 'e', axis: 'x' }),
-    Object.freeze({ id: 'west-barbican-s', x0: 461, z0: 517, x1: 468, z1: 524, floorY: 32, eave: 41, ridge: 46, door: 'e', axis: 'x' }),
-    Object.freeze({ id: 'east-barbican-n', x0: 555, z0: 499, x1: 562, z1: 506, floorY: 32, eave: 41, ridge: 46, door: 'w', axis: 'x' }),
-    Object.freeze({ id: 'east-barbican-s', x0: 555, z0: 517, x1: 562, z1: 524, floorY: 32, eave: 41, ridge: 46, door: 'w', axis: 'x' }),
+  // Modernist Bridgehead Security Portals flanking both causeway approaches (clear of citadel-bh-* lights at x=467 & x=556!)
+  gateways: Object.freeze([
+    Object.freeze({ id: 'west-gateway-n', x0: 460, z0: 500, x1: 465, z1: 505, floorY: 32, topY: 39, door: '+x' }),
+    Object.freeze({ id: 'west-gateway-s', x0: 460, z0: 518, x1: 465, z1: 523, floorY: 32, topY: 39, door: '+x' }),
+    Object.freeze({ id: 'east-gateway-n', x0: 558, z0: 500, x1: 563, z1: 505, floorY: 32, topY: 39, door: '-x' }),
+    Object.freeze({ id: 'east-gateway-s', x0: 558, z0: 518, x1: 563, z1: 523, floorY: 32, topY: 39, door: '-x' }),
   ]),
-  barbicanArches: Object.freeze([
-    Object.freeze({ x0: 463, x1: 466, z0: 507, z1: 516, floorY: 38, parapetTop: 40 }),
-    Object.freeze({ x0: 557, x1: 560, z0: 507, z1: 516, floorY: 38, parapetTop: 40 }),
+  gatewayWalks: Object.freeze([
+    Object.freeze({ x0: 461, x1: 464, z0: 506, z1: 517, floorY: 39, parapetTop: 40 }),
+    Object.freeze({ x0: 559, x1: 562, z0: 506, z1: 517, floorY: 39, parapetTop: 40 }),
   ]),
-  keep: Object.freeze({
-    s1: Object.freeze({ x0: 496, z0: 521, x1: 528, z1: 541, floorY: 36, topY: 42 }),
-    s2: Object.freeze({ x0: 499, z0: 523, x1: 525, z1: 539, floorY: 42, topY: 48 }),
-    s3: Object.freeze({ x0: 506, z0: 530, x1: 518, z1: 538, floorY: 48, topY: 54 }),
+  // Five structurally independent Downtown High-Rise Towers (all ground-floor columns 100% blastable, ZERO METAL!)
+  towers: Object.freeze([
+    Object.freeze({
+      id: 'citadel-tower-south',
+      name: 'Citadel Command Spire',
+      x0: 503, z0: 521, x1: 521, z1: 539,
+      floorY: 36,
+      // Floors 1-3 podium (19x19, y=36..54, South Radar Deck at z=531..539 y=54) + Floors 4-9 tower slab (19x10, z=521..530, y=54..84)
+      floors: Object.freeze([36, 42, 48, 54, 59, 64, 69, 74, 79, 84]),
+      upperBox: Object.freeze({ x0: 503, z0: 521, x1: 521, z1: 530, fromFloor: 3 }),
+      crownY: 89,
+      palette: Object.freeze({
+        pier: PALE, corner: CONCRETE, spandrel: CONCRETE, upperWall: PALE,
+        accent: TEAL_SIDING, sill: CONCRETE, mullion: CONCRETE, stair: PLANK, partition: WHITE_PLASTER,
+      }),
+      lobbyPiersX: Object.freeze([503, 504, 508, 509, 515, 516, 520, 521]),
+      lobbyPiersZ: Object.freeze([521, 522, 525, 526, 530, 531, 534, 535, 538, 539]),
+      signSkip: Object.freeze({ face: '-z', line: 521, u0: 505, u1: 519, y0: 42, y1: 44 }),
+      hasRadarDeck: true,
+      doors: Object.freeze([
+        Object.freeze({ face: '-z', u0: 510, u1: 514 }),
+        Object.freeze({ face: '-x', u0: 527, u1: 529 }),
+        Object.freeze({ face: '+x', u0: 527, u1: 529 }),
+        Object.freeze({ face: '+z', u0: 511, u1: 513 }),
+      ]),
+      skyPortals: Object.freeze([
+        Object.freeze({ face: '-x', floorIdx: 4, u0: 525, u1: 526 }), // y=59 -> SW Plaza Skybridge
+        Object.freeze({ face: '+x', floorIdx: 3, u0: 525, u1: 526 }), // y=54 -> SE Plaza Skybridge
+      ]),
+      balconies: Object.freeze([
+        Object.freeze({ face: '-z', floorIdx: 5, u0: 507, u1: 517 }), // y=64 overlooking Flag D!
+        Object.freeze({ face: '-z', floorIdx: 7, u0: 507, u1: 517 }), // y=74 overlooking Flag D!
+      ]),
+      spire: Object.freeze({ cx: 512, cz: 525, y0: 85, y1: 91 }),
+    }),
+    Object.freeze({
+      id: 'citadel-tower-ne',
+      name: 'Nordic Exchange Tower',
+      x0: 522, z0: 487, x1: 535, z1: 503,
+      floorY: 36,
+      // 9 stories + step-back sky penthouse at Floor 7 (y=72..82) + crown spire to y=91 (55 m!)
+      floors: Object.freeze([36, 42, 47, 52, 57, 62, 67, 72, 77, 82]),
+      upperBox: Object.freeze({ x0: 523, z0: 489, x1: 534, z1: 501, fromFloor: 7 }),
+      crownY: 87,
+      palette: Object.freeze({
+        pier: WHITE_PLASTER, corner: PALE, spandrel: CONCRETE, upperWall: WHITE_PLASTER,
+        accent: TEAL_SIDING, sill: CONCRETE, mullion: CONCRETE, stair: PLANK, partition: WHITE_PLASTER,
+      }),
+      lobbyPiersX: Object.freeze([522, 523, 525, 526, 531, 532, 534, 535]),
+      lobbyPiersZ: Object.freeze([487, 488, 491, 492, 497, 498, 502, 503]),
+      doors: Object.freeze([
+        Object.freeze({ face: '+z', u0: 527, u1: 530 }),
+        Object.freeze({ face: '-x', u0: 493, u1: 496 }),
+      ]),
+      skyPortals: Object.freeze([]),
+      balconies: Object.freeze([
+        Object.freeze({ face: '+z', floorIdx: 3, u0: 525, u1: 532 }), // y=52 facing Flag D
+        Object.freeze({ face: '-x', floorIdx: 5, u0: 491, u1: 499 }), // y=62 facing Tank Plaza
+      ]),
+      spire: Object.freeze({ cx: 528, cz: 495, y0: 83, y1: 91 }),
+    }),
+    Object.freeze({
+      id: 'citadel-tower-nw',
+      name: 'West Fjord Plaza Tower',
+      x0: 472, z0: 487, x1: 486, z1: 503,
+      floorY: 35,
+      // 7 stories (y=35 -> 71, 36 m roof + 5 m penthouse = 41 m!)
+      floors: Object.freeze([35, 41, 46, 51, 56, 61, 66, 71]),
+      upperBox: Object.freeze({ x0: 474, z0: 489, x1: 484, z1: 501, fromFloor: 6 }),
+      crownY: 76,
+      palette: Object.freeze({
+        pier: BRICK, corner: SOOT_BRICK, spandrel: CONCRETE, upperWall: BRICK,
+        accent: YELLOW_SIDING, sill: CONCRETE, mullion: TIMBER, stair: PLANK, partition: WHITE_PLASTER,
+      }),
+      lobbyPiersX: Object.freeze([472, 473, 475, 476, 481, 482, 485, 486]),
+      lobbyPiersZ: Object.freeze([487, 488, 491, 492, 497, 498, 502, 503]),
+      doors: Object.freeze([
+        Object.freeze({ face: '+z', u0: 477, u1: 480 }),
+        Object.freeze({ face: '+x', u0: 493, u1: 496 }),
+      ]),
+      skyPortals: Object.freeze([
+        Object.freeze({ face: '+z', floorIdx: 3, u0: 478, u1: 479 }), // y=51 -> West Avenue Skybridge North Half
+      ]),
+      balconies: Object.freeze([
+        Object.freeze({ face: '+x', floorIdx: 4, u0: 491, u1: 499 }), // y=56 facing Plaza
+        Object.freeze({ face: '-x', floorIdx: 5, u0: 491, u1: 499 }), // y=61 facing West Bridge
+      ]),
+      spire: null,
+    }),
+    Object.freeze({
+      id: 'citadel-tower-sw',
+      name: 'Harborview Tower',
+      x0: 472, z0: 520, x1: 485, z1: 536,
+      floorY: 35,
+      // 6 stories (y=35 -> 68, crown 73 = 38 m!) — floors align with West Avenue Skybridge (y=52) & SW Plaza Skybridge (y=58)!
+      floors: Object.freeze([35, 41, 47, 52, 58, 63, 68]),
+      upperBox: null,
+      crownY: 73,
+      palette: Object.freeze({
+        pier: COBBLE_WALL, corner: CONCRETE, spandrel: CONCRETE, upperWall: PALE,
+        accent: TEAL_SIDING, sill: CONCRETE, mullion: CONCRETE, stair: PLANK, partition: WHITE_PLASTER,
+      }),
+      lobbyPiersX: Object.freeze([472, 473, 476, 481, 484, 485]),
+      lobbyPiersZ: Object.freeze([520, 521, 524, 527, 531, 535, 536]),
+      doors: Object.freeze([
+        Object.freeze({ face: '-z', u0: 477, u1: 480 }),
+        Object.freeze({ face: '+x', u0: 528, u1: 530 }),
+      ]),
+      skyPortals: Object.freeze([
+        Object.freeze({ face: '-z', floorIdx: 3, u0: 478, u1: 479 }), // y=52 -> West Avenue Skybridge South Half
+        Object.freeze({ face: '+x', floorIdx: 4, u0: 525, u1: 526 }), // y=58 -> SW Plaza Skybridge West Half
+      ]),
+      balconies: Object.freeze([
+        Object.freeze({ face: '-x', floorIdx: 3, u0: 524, u1: 532 }), // y=52 facing West Bridge/Fjord
+        Object.freeze({ face: '-z', floorIdx: 5, u0: 475, u1: 482 }), // y=63 facing Flag D Avenue
+      ]),
+      spire: null,
+    }),
+    Object.freeze({
+      id: 'citadel-tower-se',
+      name: 'Borealis Commerce Tower',
+      x0: 537, z0: 520, x1: 550, z1: 536,
+      floorY: 35,
+      // 6 stories (y=35 -> 68, crown 74 = 39 m!) — Floor 3 (y=53) launches SE Plaza Skybridge to Command Spire (y=54)!
+      floors: Object.freeze([35, 41, 47, 53, 58, 63, 68]),
+      upperBox: null,
+      crownY: 74,
+      palette: Object.freeze({
+        pier: SOOT_BRICK, corner: SOOT_BRICK, spandrel: CONCRETE, upperWall: SOOT_BRICK,
+        accent: CORRUGATED_STEEL, sill: CONCRETE, mullion: CONCRETE, stair: PLANK, partition: WHITE_PLASTER,
+      }),
+      lobbyPiersX: Object.freeze([537, 538, 541, 546, 549, 550]),
+      lobbyPiersZ: Object.freeze([520, 521, 524, 527, 531, 535, 536]),
+      doors: Object.freeze([
+        Object.freeze({ face: '-z', u0: 542, u1: 545 }),
+        Object.freeze({ face: '-x', u0: 528, u1: 530 }),
+      ]),
+      skyPortals: Object.freeze([
+        Object.freeze({ face: '-x', floorIdx: 3, u0: 525, u1: 526 }), // y=53 -> SE Plaza Skybridge East Half
+      ]),
+      balconies: Object.freeze([
+        Object.freeze({ face: '+x', floorIdx: 4, u0: 524, u1: 532 }), // y=58 facing East Bridge
+        Object.freeze({ face: '-z', floorIdx: 5, u0: 540, u1: 547 }), // y=63 facing Flag D Avenue
+      ]),
+      spire: Object.freeze({ cx: 543, cz: 528, y0: 69, y1: 75 }),
+    }),
+  ]),
+  // Three cantilevered glass-and-concrete skybridges with zero-6-face mid-span 0.5 m step expansion joints!
+  skybridges: Object.freeze([
+    Object.freeze({
+      id: 'skybridge-west-avenue',
+      axis: 'z',
+      u0: 477, u1: 480, // side walls 477 & 480, walkable deck 478..479
+      low: Object.freeze({ start: 504, end: 511, y: 51, wallStart: 504, wallEnd: 510 }),  // North half from T3 (z=503, y=51)
+      high: Object.freeze({ start: 512, end: 519, y: 52, stepAt: 512 }),                  // South half from T4 (z=520, y=52)
+    }),
+    Object.freeze({
+      id: 'skybridge-sw-plaza',
+      axis: 'x',
+      u0: 524, u1: 527, // side walls 524 & 527, walkable deck 525..526
+      low: Object.freeze({ start: 486, end: 494, y: 58, wallStart: 486, wallEnd: 493 }),  // West half from T4 (x=485, y=58)
+      high: Object.freeze({ start: 495, end: 502, y: 59, stepAt: 495 }),                  // East half from T1 (x=503, y=59)
+    }),
+    Object.freeze({
+      id: 'skybridge-se-plaza',
+      axis: 'x',
+      u0: 524, u1: 527,
+      low: Object.freeze({ start: 530, end: 536, y: 53, wallStart: 531, wallEnd: 536 }),  // East half from T5 (x=537, y=53), open landing at 530
+      high: Object.freeze({ start: 522, end: 529, y: 54, stepAt: 529 }),                  // West half from T1 (x=521, y=54), 0.5 m step at 529
+    }),
+  ]),
+  arcade: Object.freeze({
+    id: 'citadel-north-arcade',
+    x0: 495, z0: 468, x1: 517, z1: 479,
+    floorY: 34, midY: 39, roofY: 44,
   }),
   radar: CITADEL_RADAR_SPEC,
   lighthouse: Object.freeze({
@@ -119,14 +299,6 @@ export const CITADEL_LAYOUT = Object.freeze({
       mat: TERRACOTTA_ROOF,
     }),
   }),
-  barracks: Object.freeze({ id: 'citadel-north-barracks', x0: 521, z0: 491, x1: 535, z1: 503, floorY: 36 }),
-  watchtower: Object.freeze({ id: 'citadel-north-watch', x0: 511, z0: 465, x1: 517, z1: 471, floorY: 32 }),
-  casemates: Object.freeze([
-    Object.freeze({ id: 'citadel-battery-sw', x0: 474, z0: 541, x1: 486, z1: 551, floorY: 32, slits: ['w', 's'], door: 'e' }),
-    Object.freeze({ id: 'citadel-battery-se', x0: 536, z0: 541, x1: 548, z1: 551, floorY: 32, slits: ['e', 's'], door: 'w' }),
-    Object.freeze({ id: 'citadel-battery-nw', x0: 475, z0: 468, x1: 485, z1: 478, floorY: 32, slits: ['w', 'n'], door: 'e' }),
-    Object.freeze({ id: 'citadel-battery-e',  x0: 539, z0: 522, x1: 549, z1: 532, floorY: 32, slits: ['e'],      door: 'w' }),
-  ]),
   quay: Object.freeze({ x0: 500, z0: 567, x1: 524, z1: 572, deckY: 25 }),
   tunnel: Object.freeze({ floorY: 27, ceilY: 31 }),
   plazaLamps: Object.freeze([
@@ -141,10 +313,10 @@ export const CITADEL_LAYOUT = Object.freeze({
     Object.freeze({ x: 503, z: 458, y0: 25, y1: 27 }),
   ]),
   barriers: Object.freeze([
-    Object.freeze({ x: 486, z: 504, alongX: true }),
-    Object.freeze({ x: 538, z: 519, alongX: true }),
-    Object.freeze({ x: 502, z: 547, alongX: true }),
-    Object.freeze({ x: 522, z: 547, alongX: true }),
+    Object.freeze({ x: 488, z: 505, alongX: true }),
+    Object.freeze({ x: 536, z: 518, alongX: true }),
+    Object.freeze({ x: 501, z: 547, alongX: true }),
+    Object.freeze({ x: 521, z: 547, alongX: true }),
   ]),
 });
 
@@ -159,12 +331,10 @@ function createKeepOut() {
   const rects = fjordReservedCells().filter(
     (r) => r.maxX >= BOX.minX && r.minX <= BOX.maxX && r.maxZ >= BOX.minZ && r.minZ <= BOX.maxZ,
   );
-  // Explicit flag & supply cache keep-outs + tank drive-out corridors
   rects.push(
     { minX: 509, maxX: 515, minZ: 509, maxZ: 515 }, // Flag D (512, 512)
     { minX: 516, maxX: 521, minZ: 510, maxZ: 515 }, // Supply cache (518.5, 512.5)
-    { minX: 472, maxX: 482, minZ: 517, maxZ: 534 }, // West tank pad + drive-out corridor to highway
-    { minX: 542, maxX: 552, minZ: 490, maxZ: 507 }, // East tank pad + drive-out corridor to highway
+    { minX: 494, maxX: 520, minZ: 492, maxZ: 507 }, // Both Flag D tank pads + drive-out corridor to highway
   );
   return (x, z, margin = 1) => {
     if (!inSiteBox(x, z)) return true;
@@ -227,7 +397,7 @@ function fillRevolveDome(kit, cx, cz, y0, profile, mat) {
   }
 }
 
-// ------------------------------------------------ 1. Twin bridges & barbicans
+// ------------------------------------------------ 1. Twin bridges & bridgehead portals
 
 function buildCausewayBridges(kit) {
   const { kind } = kit.terrain;
@@ -265,17 +435,14 @@ function buildCausewayBridges(kit) {
         if (z >= z0 && z <= z1) {
           const edge = z === z0 || z === z1;
           kit.set(x, deckY, z, edge ? PALE : ASPHALT);
-          // Guarantee >= 6 m open headroom for tanks (y = 32..37)
           kit.box(x, deckY + 1, z, x, deckY + 6, z, AIR);
         } else {
-          // Outer steel/concrete fender curb at trussZ0/trussZ1
           kit.set(x, deckY, z, CONCRETE);
           kit.set(x, deckY + 1, z, CONCRETE);
         }
       }
     }
 
-    // Also fill any remaining KIND.BRIDGE cells matching terrain (safety belt)
     const crossing = FJORD_CROSSINGS.find((c) => c.id === br.id);
     if (crossing) {
       for (let z = z0; z <= z1; z++) {
@@ -290,11 +457,11 @@ function buildCausewayBridges(kit) {
 
     // 1c. Twin armored overhead steel Warren trusses along trussZ0 & trussZ1 (y = 32..38)
     for (const tz of [trussZ0, trussZ1]) {
-      kit.box(trussX0, trussY0, tz, trussX1, trussY0, tz, METAL); // bottom chord
-      kit.box(trussX0, trussY1, tz, trussX1, trussY1, tz, METAL); // top chord
+      kit.box(trussX0, trussY0, tz, trussX1, trussY0, tz, METAL);
+      kit.box(trussX0, trussY1, tz, trussX1, trussY1, tz, METAL);
       let bay = 0;
       for (let x = trussX0; x <= trussX1; x += bayEvery, bay++) {
-        kit.box(x, trussY0, tz, x, trussY1, tz, METAL); // vertical post
+        kit.box(x, trussY0, tz, x, trussY1, tz, METAL);
         const nx = Math.min(trussX1, x + bayEvery);
         if (nx > x) {
           if (bay % 2 === 0) kit.orthoLine(x, trussY0, tz, nx, trussY1, tz, RUST);
@@ -304,11 +471,9 @@ function buildCausewayBridges(kit) {
     }
 
     // Overhead portal cross-ties at y = 38 (7 m above deckY -> 6 m clear air y = 32..37!)
-    // Placed at stations within <= 4 m of a pier so METAL span stays well inside 10 (0 pins!).
     for (const px of portalXs) {
       kit.box(px, trussY1, trussZ0, px, trussY1, trussZ1, METAL);
     }
-    // Bridge deck bulkhead beacon lamps recessed under the twin main pier portal headers
     for (const px of [portalXs[1], portalXs[portalXs.length - 2]]) {
       kit.set(px, trussY1, 511, MC_GLOWSTONE);
       kit.set(px, trussY1, 512, MC_GLOWSTONE);
@@ -316,7 +481,6 @@ function buildCausewayBridges(kit) {
       kit.feature('citadel-lamp', { x: px, y: trussY1, z: 512, mount: 'ceiling' });
     }
 
-    // Low armored parapet rail on bridge ends outside the truss
     for (const tz of [trussZ0, trussZ1]) {
       for (let x = deckX0; x < trussX0; x++) kit.set(x, deckY + 1, tz, (x % 3 === 0) ? METAL : CONCRETE);
       for (let x = trussX1 + 1; x <= deckX1; x++) kit.set(x, deckY + 1, tz, (x % 3 === 0) ? METAL : CONCRETE);
@@ -326,387 +490,702 @@ function buildCausewayBridges(kit) {
   }
 }
 
-function buildBarbicanGatehouses(kit) {
-  const towers = [];
-  for (const t of CITADEL_LAYOUT.barbicans) {
-    const { id, x0, z0, x1, z1, floorY, eave, door, axis } = t;
-    const h = eave - floorY; // 9 m tall (2 storeys: floor 32, upper 38, eave 41)
-    const midY = floorY + 6; // y = 38 (aligns 100% flush with the y = 38 barbican arch walkway!)
-
-    // Grounded heavy foundation + stone tower shell
-    kit.foundation(x0, z0, x1, z1, floorY, CONCRETE, COBBLE_WALL, h + 8);
-    kit.walls(x0, z0, x1, z1, floorY + 1, eave, DUST_SANDSTONE);
-    kit.walls(x0, z0, x1, z1, floorY + 1, floorY + 2, COBBLE_WALL);
-    // Corner quoins in dressed granite & concrete reinforcement
+/** Modernist Nordic concrete-and-glass Bridgehead Security Portals + overhead pedestrian skywalks (y=39). */
+function buildBridgeheadGateways(kit) {
+  for (const g of CITADEL_LAYOUT.gateways) {
+    const { id, x0, z0, x1, z1, floorY, topY, door } = g;
+    kit.foundation(x0, z0, x1, z1, floorY, CONCRETE, COBBLE_WALL, 12);
+    kit.walls(x0, z0, x1, z1, floorY + 1, topY, PALE);
     for (const [cx, cz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) {
-      kit.box(cx, floorY + 1, cz, cx, eave, cz, CONCRETE);
+      kit.box(cx, floorY + 1, cz, cx, topY + 1, cz, CONCRETE);
     }
-    // Second floor slab at y = 38 (interior clear 33..37 on ground, 39..41 on upper!)
-    kit.box(x0 + 1, midY, z0 + 1, x1 - 1, midY, z1 - 1, CONCRETE);
-    // Ceiling slab at eave + 1 = 42
-    kit.box(x0 + 1, eave + 1, z0 + 1, x1 - 1, eave + 1, z1 - 1, PLANK);
+    // Roof / skywalk landing deck at y = topY (39) with crisp parapet rim at y = 40
+    kit.box(x0 + 1, topY, z0 + 1, x1 - 1, topY, z1 - 1, CONCRETE);
+    kit.walls(x0, z0, x1, z1, topY + 1, topY + 1, CONCRETE);
+    // Open skywalk passage facing the avenue
+    const roadZ = z0 < 512 ? z1 : z0;
+    kit.box(x0 + 2, topY + 1, roadZ, x1 - 2, topY + 1, roadZ, AIR);
 
-    // Interior walkable staircase (north/south side away from arch door) rising 32 -> 38 (5 steps!)
-    const stairZ = z0 < 512 ? z0 + 1 : z1 - 1;
-    const stairX0 = x0 + 1; // 5 steps: x0+1 .. x0+5 (33..37 -> lands flush on 38 at x0+6!)
-    kit.box(stairX0, midY, stairZ, x1 - 2, midY, stairZ, AIR); // headroom slot
-    for (let s = 0; s < 5; s++) {
-      kit.box(stairX0 + s, floorY + 1, stairZ, stairX0 + s, floorY + 1 + s, stairZ, PLANK);
-    }
-    const stairRec = { x0: stairX0, y0: floorY + 1, z0: stairZ, x1: stairX0 + 4, y1: floorY + 5, z1: stairZ, rise: '+x', material: PLANK };
-
-    // Ground doorway opening toward the island courtyard (2 wide x 3 tall)
+    // Ground-floor doorway facing the island plaza (2 wide x 3 tall)
+    const doorX = door === '+x' ? x1 : x0;
     const mz = (z0 + z1) >> 1;
-    const doorX = door === 'e' ? x1 : x0;
-    const doorFace = door === 'e' ? '+x' : '-x';
     kit.box(doorX, floorY + 1, mz - 1, doorX, floorY + 3, mz, AIR);
-    const doorRecs = [{ face: doorFace, line: doorX, u0: mz - 1, u1: mz, y0: floorY + 1, y1: floorY + 3 }];
+    // Framed observation GLASS windows facing bridge & fjord
+    const bridgeX = door === '+x' ? x0 : x1;
+    const bridgeFace = door === '+x' ? '-x' : '+x';
+    const waterZ = z0 < 512 ? z0 : z1;
+    const waterFace = z0 < 512 ? '-z' : '+z';
+    const windows = [];
+    kit.box(bridgeX, floorY + 2, mz - 1, bridgeX, floorY + 4, mz, GLASS);
+    windows.push({ face: bridgeFace, line: bridgeX, u0: mz - 1, u1: mz, y0: floorY + 2, y1: floorY + 4, frame: CONCRETE });
+    kit.box(x0 + 2, floorY + 2, waterZ, x1 - 2, floorY + 4, waterZ, GLASS);
+    windows.push({ face: waterFace, line: waterZ, u0: x0 + 2, u1: x1 - 2, y0: floorY + 2, y1: floorY + 4, frame: CONCRETE });
 
-    // Upper doorway opening flush onto the overhead barbican arch walkway (x = 464..465 / 558..559, y = 38)
-    const archWallZ = z0 < 512 ? z1 : z0;
-    const archFace = z0 < 512 ? '+z' : '-z';
-    const mx = (x0 + x1) >> 1;
-    kit.box(mx, midY + 1, archWallZ, mx + 1, midY + 3, archWallZ, AIR);
-    doorRecs.push({ face: archFace, line: archWallZ, u0: mx, u1: mx + 1, y0: midY + 1, y1: midY + 3 });
-
-    // Grounded GLASS observation windows (y = 34..35 on ground, y = 40 on upper)
-    const windowRecs = [];
-    const outerBridgeX = door === 'e' ? x0 : x1;
-    const outerBridgeFace = door === 'e' ? '-x' : '+x';
-    const outerSideZ = z0 < 512 ? z0 : z1;
-    const outerSideFace = z0 < 512 ? '-z' : '+z';
-    for (const [wy0, wy1] of [[floorY + 2, floorY + 3], [midY + 2, midY + 2]]) {
-      // Facing the approaching bridge
-      kit.box(outerBridgeX, wy0, mz - 1, outerBridgeX, wy1, mz, GLASS);
-      windowRecs.push({ face: outerBridgeFace, line: outerBridgeX, u0: mz - 1, u1: mz, y0: wy0, y1: wy1 });
-      // Facing the open fjord water
-      kit.box(mx - 1, wy0, outerSideZ, mx, wy1, outerSideZ, GLASS);
-      windowRecs.push({ face: outerSideFace, line: outerSideZ, u0: mx - 1, u1: mx, y0: wy0, y1: wy1 });
+    // Interior stairs rising floorY (32) -> topY (39) in two compact runs? 1 run of 4 + small landing -> actually 6 steps (33..38) on inner side:
+    // Use compact straight stair on north/south inner side (4 steps x=x0+1..x0+4 -> wait 39-32=7! So add mid-landing at y=36 or make topY=38 -> 5 steps!)
+    // Let's keep 4 steps on wall z (33..36) + 2 steps along x (37..38) -> clean walkable L-stair!
+    const stZ = z0 < 512 ? z0 + 1 : z1 - 1;
+    const innerZ = z0 < 512 ? z0 + 2 : z1 - 2;
+    const stX = door === '+x' ? x0 + 1 : x1 - 1;
+    const dirX = door === '+x' ? 1 : -1;
+    kit.box(x0 + 1, topY, z0 + 1, x1 - 1, topY, z1 - 1, CONCRETE);
+    // Cut stairwell hatch over the upper flight
+    kit.box(stX, topY, stZ, stX + dirX * 3, topY, stZ, AIR);
+    kit.box(stX + dirX * 3, topY, innerZ, stX + dirX * 3, topY, innerZ, AIR);
+    // 4 steps along stZ (y = 33..36), 1 turning landing at (stX + dirX*3, 36, stZ) -> wait: make 4 steps 33..36 along stZ, then 2 steps 37..38 along innerZ!
+    for (let s = 0; s < 4; s++) {
+      const sx = stX + dirX * s;
+      kit.box(sx, floorY + 1, stZ, sx, floorY + 1 + s, stZ, PLANK);
     }
+    const turnX = stX + dirX * 3;
+    const step5Z = z0 < 512 ? z0 + 2 : z1 - 2;
+    const step6Z = z0 < 512 ? z0 + 3 : z1 - 3;
+    kit.box(turnX, floorY + 1, step5Z, turnX, floorY + 5, step5Z, PLANK);
+    kit.box(turnX, floorY + 1, step6Z, turnX, floorY + 6, step6Z, PLANK);
+    kit.set(turnX, topY, step5Z, AIR);
+    kit.set(turnX, topY, step6Z, AIR);
 
-    // Pitched 1:1 Norwegian dark slate gable roof (compatible with roofPitch + roofSkins!)
-    const builtRoof = steepGableRoof(kit, x0, z0, x1, z1, eave + 1, {
-      axis, roofMat: ROOF, gableMat: DUST_SANDSTONE, rafterMat: TIMBER, pitch: '1:1', overhang: 1, rafterEnds: true,
-    });
-
-    // Recessed interior ceiling lamps
-    const lamps = [
-      { x: mx, y: midY, z: mz, mount: 'ceiling' },
-      { x: mx, y: eave + 1, z: mz, mount: 'ceiling' },
+    const mx = (x0 + x1) >> 1;
+    kit.set(mx, topY, mz, MC_GLOWSTONE);
+    const lamps = [{ x: mx, y: topY, z: mz, mount: 'ceiling' }];
+    const stairs = [
+      {
+        x0: Math.min(stX, turnX), y0: floorY + 1, z0: stZ,
+        x1: Math.max(stX, turnX), y1: floorY + 4, z1: stZ,
+        rise: dirX > 0 ? '+x' : '-x', material: PLANK,
+      },
+      {
+        x0: turnX, y0: floorY + 5, z0: Math.min(step5Z, step6Z),
+        x1: turnX, y1: floorY + 6, z1: Math.max(step5Z, step6Z),
+        rise: z0 < 512 ? '+z' : '-z', material: PLANK,
+      },
     ];
-    for (const l of lamps) kit.set(l.x, l.y, l.z, MC_GLOWSTONE);
-
-    const rec = kit.feature('building', {
+    kit.feature('building', {
       id, flag: 'D', minX: x0, minZ: z0, maxX: x1, maxZ: z1,
-      floorY, eave, ridge: builtRoof.ridgeY, floors: 2, storeyH: 5, axis,
-      wall: DUST_SANDSTONE, roofMat: ROOF, quoin: CONCRETE, trimMat: TIMBER, roofStyle: 'gable',
+      floorY, eave: topY, ridge: topY + 1, floors: 1, storeyH: 7, axis: 'x',
+      wall: PALE, roofMat: CONCRETE, quoin: CONCRETE, trimMat: CONCRETE, roofStyle: 'flat',
       enterable: true, hard: true,
-      doors: doorRecs, stairs: [stairRec], windows: windowRecs, lamps,
+      doors: [{ face: door, line: doorX, u0: mz - 1, u1: mz, y0: floorY + 1, y1: floorY + 3 }],
+      stairs, windows, lamps,
     });
     kit.feature('hard-building', { flag: 'D', id, minX: x0, minZ: z0, maxX: x1, maxZ: z1 });
-    towers.push(rec);
   }
 
-  // Overhead armored Barbican Gatehouse Arch Bridges spanning z = 507..516 at y = 38 (6 m clear headroom!)
-  for (const arch of CITADEL_LAYOUT.barbicanArches) {
-    const { x0, x1, z0, z1, floorY, parapetTop } = arch;
-    // Heavy METAL underside floor at y = 38 (span 10 -> 5 steps max from towers at 506 & 517 -> 0 pins!)
-    kit.box(x0, floorY, z0, x1, floorY, z1, METAL);
-    // Stone bridge parapet walls on west & east edges (y = 39..40) with crenellated merlons
+  // Overhead concrete-and-glass pedestrian skywalks spanning z = 506..517 at y = 39 (7 m headroom over y=31 bridge!)
+  for (const w of CITADEL_LAYOUT.gatewayWalks) {
+    const { x0, x1, z0, z1, floorY, parapetTop } = w;
+    // CONCRETE deck spans 12 m (max 6 m from gateways at z=505 & z=518 <= CONCRETE span 10 -> 0 pins, AND blastable!)
+    kit.box(x0, floorY, z0, x1, floorY, z1, CONCRETE);
     for (let z = z0; z <= z1; z++) {
-      kit.set(x0, floorY + 1, z, DUST_SANDSTONE);
-      kit.set(x1, floorY + 1, z, DUST_SANDSTONE);
-      if ((z - z0) % 2 === 0) {
-        kit.set(x0, parapetTop, z, DUST_SANDSTONE);
-        kit.set(x1, parapetTop, z, DUST_SANDSTONE);
-      }
+      kit.set(x0, parapetTop, z, ((z - z0) % 3 === 0) ? PALE : GLASS);
+      kit.set(x1, parapetTop, z, ((z - z0) % 3 === 0) ? PALE : GLASS);
     }
-    // Warm recessed archway ceiling lamps centered over the roadway
     const mx = (x0 + x1) >> 1;
     kit.set(mx, floorY, 511, MC_GLOWSTONE);
     kit.set(mx, floorY, 512, MC_GLOWSTONE);
     kit.feature('citadel-lamp', { x: mx, y: floorY, z: 511, mount: 'ceiling' });
     kit.feature('citadel-lamp', { x: mx, y: floorY, z: 512, mount: 'ceiling' });
   }
-  return towers;
 }
 
-// ------------------------------------------------ 2. Central 3-Storey Command Keep
+// ------------------------------------------------ 2. Downtown High-Rise Skyscraper Engine
 
-function buildCommandKeep(kit) {
-  const { s1, s2, s3 } = CITADEL_LAYOUT.keep;
-  const stairs = [];
+/**
+ * Helper returning [x, z] along a building perimeter face.
+ */
+function faceCoord(face, line, u) {
+  return (face === '-z' || face === '+z') ? [u, line] : [line, u];
+}
+
+/**
+ * Build one complete, structurally independent, blast-collapsible multi-story
+ * Nordic-Modern High-Rise Tower with:
+ *   - Grounded plinth foundation (`y <= floorY`) so ZERO natural ground touches `y >= floorY + 1`.
+ *   - Open double-height glass-and-column ground lobby (`NO METAL`, tuned masonry/concrete pier count
+ *     for clean 50-65% blast topple/overload collapses!).
+ *   - Walkable multi-story `CONCRETE` floor slabs, continuous switchback `PLANK` stairwell all the
+ *     way to the rooftop deck + penthouse crown, destructible interior office partitions & furnishings,
+ *     cantilevered firing balconies, and 100% `checkWindow`-safe framed `GLASS` curtain walls!
+ */
+function buildHighRiseTower(kit, spec) {
+  const {
+    id, x0, z0, x1, z1, floorY, floors, upperBox, crownY, palette,
+    lobbyPiersX, lobbyPiersZ, signSkip, hasRadarDeck, doors: doorSpecs,
+    skyPortals, balconies, spire,
+  } = spec;
+  const roofY = floors[floors.length - 1];
+  const lobbyTopY = floors[1]; // y = floorY + 6
+
   const windows = [];
   const doors = [];
+  const stairs = [];
   const lamps = [];
 
-  // ----- STOREY 1: Ground Fortress Hall & Stepped Granite Bastion (496..528, 521..541, y = 36..42)
-  kit.foundation(s1.x0, s1.z0, s1.x1, s1.z1, s1.floorY, CONCRETE, COBBLE_WALL, 24);
-  kit.walls(s1.x0, s1.z0, s1.x1, s1.z1, s1.floorY + 1, s1.topY, DUST_SANDSTONE);
-  kit.walls(s1.x0, s1.z0, s1.x1, s1.z1, s1.floorY + 1, s1.floorY + 2, COBBLE_WALL);
+  // Helper returning active footprint [ax0, az0, ax1, az1] for floor index `fi`
+  const boxForFloor = (fi) => (upperBox && fi >= upperBox.fromFloor
+    ? { x0: upperBox.x0, z0: upperBox.z0, x1: upperBox.x1, z1: upperBox.z1 }
+    : { x0, z0, x1, z1 });
 
-  // Massive 3x3 concrete armored corner bastion buttresses (anchor the whole fortress silhouette)
-  for (const [bx, bz] of [
-    [s1.x0, s1.z0], [s1.x1 - 2, s1.z0], [s1.x0, s1.z1 - 2], [s1.x1 - 2, s1.z1 - 2],
-  ]) {
-    kit.box(bx, s1.floorY + 1, bz, bx + 2, s1.topY + 1, bz + 2, CONCRETE);
-    kit.box(bx, s1.floorY + 1, bz, bx + 2, s1.floorY + 2, bz + 2, COBBLE_WALL);
-  }
-  // Vertical exterior granite pilasters every 6 m along north & south facades
-  for (let x = s1.x0 + 6; x <= s1.x1 - 6; x += 6) {
-    kit.box(x, s1.floorY + 1, s1.z0, x, s1.topY, s1.z0, CONCRETE);
-    kit.box(x, s1.floorY + 1, s1.z1, x, s1.topY, s1.z1, CONCRETE);
+  // 1. Grounded foundation plinth (solid COBBLE_WALL / CONCRETE from bed/ground up to floorY)
+  kit.foundation(x0, z0, x1, z1, floorY, CONCRETE, COBBLE_WALL, crownY - floorY + 6);
+  // Subtle lobby paving border on y = floorY
+  kit.box(x0 + 1, floorY, z0 + 1, x1 - 1, floorY, z1 - 1, CONCRETE);
+
+  // Build exact pier column lookup sets for the ground-floor colonnade
+  const pierXSet = new Set(lobbyPiersX);
+  const pierZSet = new Set(lobbyPiersZ);
+  const isCorner = (x, z, b) => (x === b.x0 || x === b.x1) && (z === b.z0 || z === b.z1);
+  const isLobbyPier = (x, z) => {
+    const onX = x === x0 || x === x1;
+    const onZ = z === z0 || z === z1;
+    if (onX && onZ) return true;
+    if (onZ && pierXSet.has(x)) return true;
+    if (onX && pierZSet.has(z)) return true;
+    return false;
+  };
+
+  // Pick a clean interior switchback stairwell shaft inside the upper tower footprint
+  // (guaranteed clear of all perimeter doors, skybridge portals, and the South Radar Deck!)
+  const shaftBox = upperBox ?? { x0, z0, x1, z1 };
+  // Stairwell runs along X (4-5 steps + 2 m landings at both ends -> needs 9 m width inside shaftBox!)
+  // Shaft occupies z = stZ0..stZ0+3 (2 m even flight + 2 m odd flight), x = stX0..stX0+4 (5 steps max)
+  const stX0 = shaftBox.x0 + 3;
+  const stZ0 = shaftBox.z0 + 2;
+  const stZEven0 = stZ0, stZEven1 = stZ0 + 1;
+  const stZOdd0 = stZ0 + 2, stZOdd1 = stZ0 + 3;
+
+  // Determine the few slim interior structural columns aligned cleanly from ground to roof
+  // (only 2-3 1x1 columns, flanking the stairwell/spine so floor slabs never exceed CONCRETE span 10,
+  //  while keeping ground-floor bearing capacity tightly calibrated for 50-65% column collapses!)
+  const midX = (shaftBox.x0 + shaftBox.x1) >> 1;
+  const midZ = (shaftBox.z0 + shaftBox.z1) >> 1;
+  const innerCols = [];
+  if (hasRadarDeck) {
+    // Support upper tower back wall (z = 530) and South Radar Terrace cleanly
+    innerCols.push([508, 530], [516, 530], [512, 534]);
+  } else {
+    // 2 slim interior columns aligned outside the stairwell path
+    innerCols.push([shaftBox.x0 + 2, shaftBox.z1 - 2], [shaftBox.x1 - 2, shaftBox.z1 - 2]);
   }
 
-  // Storey 2 floor slab at y = 42 (heavy CONCRETE span 10 + interior column grid -> 0 pins!)
-  kit.box(s1.x0 + 1, s1.topY, s1.z0 + 1, s1.x1 - 1, s1.topY, s1.z1 - 1, CONCRETE);
-  // Battlement parapet rim around the outer Storey 2 terrace promenade (y = 43..44)
-  kit.walls(s1.x0, s1.z0, s1.x1, s1.z1, s1.topY + 1, s1.topY + 1, DUST_SANDSTONE);
-  for (let x = s1.x0 + 3; x <= s1.x1 - 3; x += 2) {
-    kit.set(x, s1.topY + 2, s1.z0, DUST_SANDSTONE);
-    kit.set(x, s1.topY + 2, s1.z1, DUST_SANDSTONE);
-  }
-  for (let z = s1.z0 + 3; z <= s1.z1 - 3; z += 2) {
-    kit.set(s1.x0, s1.topY + 2, z, DUST_SANDSTONE);
-    kit.set(s1.x1, s1.topY + 2, z, DUST_SANDSTONE);
-  }
+  // Helper: check if a perimeter cell (face, u) is inside a ground-floor doorway
+  const inDoor = (face, u) => doorSpecs.some((d) => d.face === face && u >= d.u0 && u <= d.u1);
 
-  // Interior structural support columns on an aligned grid (y = 37..41) directly beneath Storey 2/3 load walls!
-  for (const cx of [506, 512, 518]) {
-    for (const cz of [527, 530, 536]) {
-      kit.box(cx, s1.floorY + 1, cz, cx, s1.topY - 1, cz, CONCRETE);
+  // 2. Build Ground-Floor Open Glass Lobby (fi = 0: y = floorY + 1 .. lobbyTopY - 1)
+  //    ONLY structural piers (blastable masonry/concrete, NO METAL!) + floor-to-ceiling GLASS (`LOAD = 2`)
+  //    + wide open doorways + top spandrel transfer ring beam at y = lobbyTopY - 1 (CONCRETE)!
+  {
+    const y0 = floorY + 1, yTop = lobbyTopY - 1;
+    // Continuous CONCRETE perimeter transfer ring beam right under Floor 2 slab (y = lobbyTopY - 1)
+    kit.walls(x0, z0, x1, z1, yTop, yTop, palette.spandrel);
+    // Floor 2 slab (y = lobbyTopY)
+    kit.box(x0, lobbyTopY, z0, x1, lobbyTopY, z1, CONCRETE);
+
+    // Perimeter piers & floor-to-ceiling lobby glass (y = y0 .. yTop - 1)
+    const faces = [
+      { face: '-z', line: z0, u0: x0, u1: x1 },
+      { face: '+z', line: z1, u0: x0, u1: x1 },
+      { face: '-x', line: x0, u0: z0 + 1, u1: z1 - 1 },
+      { face: '+x', line: x1, u0: z0 + 1, u1: z1 - 1 },
+    ];
+    for (const f of faces) {
+      let winRunStart = null;
+      const flushWin = (endU) => {
+        if (winRunStart !== null) {
+          windows.push({
+            face: f.face, line: f.line, u0: winRunStart, u1: endU,
+            y0, y1: yTop - 1, frame: palette.mullion, sill: palette.sill,
+          });
+          winRunStart = null;
+        }
+      };
+      for (let u = f.u0; u <= f.u1; u++) {
+        const [px, pz] = faceCoord(f.face, f.line, u);
+        if (isLobbyPier(px, pz)) {
+          flushWin(u - 1);
+          // Reinforced CONCRETE ground-floor structural piers (LOAD = 200, blastable res = 112, ZERO METAL!)
+          // calibrated to ~1.35-1.55x tower mass so 50-60% ground-column blasts trigger massive collapses!
+          kit.box(px, y0, pz, px, lobbyTopY, pz, CONCRETE);
+        } else if (inDoor(f.face, u)) {
+          flushWin(u - 1);
+          kit.box(px, y0, pz, px, Math.min(y0 + 2, yTop - 1), pz, AIR);
+          if (y0 + 3 <= yTop - 1) {
+            kit.set(px, y0 + 3, pz, palette.spandrel);
+          }
+        } else {
+          // Floor-to-ceiling shatterable GLASS curtain wall (rests directly on solid floorY -> 0 pins, LOAD = 2!)
+          kit.box(px, y0, pz, px, yTop - 1, pz, GLASS);
+          if (winRunStart === null) winRunStart = u;
+        }
+      }
+      flushWin(f.u1);
+    }
+
+    // Record ground-floor doorway metadata for `doorReveal` shaping
+    for (const d of doorSpecs) {
+      const line = d.face === '-z' ? z0 : d.face === '+z' ? z1 : d.face === '-x' ? x0 : x1;
+      doors.push({ face: d.face, line, u0: d.u0, u1: d.u1, y0, y1: y0 + 2 });
+    }
+
+    // Slim interior support columns (blastable CONCRETE, NO METAL!)
+    for (const [cx, cz] of innerCols) {
+      kit.box(cx, y0, cz, cx, lobbyTopY - 1, cz, CONCRETE);
+    }
+
+    // Lobby interior wooden reception desk (NO METAL on ground floor!) & ceiling panel lights
+    if (x1 - x0 >= 12 && z1 - z0 >= 12) {
+      const deskX = midX - 1, deskZ = Math.min(z1 - 3, stZOdd1 + 3);
+      if (deskZ < z1 - 1 && !innerCols.some(([ix, iz]) => Math.abs(ix - deskX) <= 2 && Math.abs(iz - deskZ) <= 1)) {
+        furnishTable(kit, deskX, floorY, deskZ, { w: 3, d: 1 });
+      }
+    }
+    for (const [lx, lz] of [[x0 + 3, z0 + 3], [x1 - 3, z0 + 3], [x0 + 3, z1 - 3], [x1 - 3, z1 - 3]]) {
+      if (kit.get(lx, lobbyTopY, lz) === CONCRETE) {
+        kit.set(lx, lobbyTopY, lz, MC_GLOWSTONE);
+        lamps.push({ x: lx, y: lobbyTopY, z: lz, mount: 'ceiling' });
+      }
     }
   }
 
-  // Ground-floor doorways: Grand North Portal facing Flag D (510..514), East/West flank portals, South portal
-  kit.box(510, s1.floorY + 1, s1.z0, 514, s1.floorY + 4, s1.z0, AIR);
-  doors.push({ face: '-z', line: s1.z0, u0: 510, u1: 514, y0: s1.floorY + 1, y1: s1.floorY + 4, arch: true });
-  kit.box(s1.x0, s1.floorY + 1, 530, s1.x0, s1.floorY + 3, 532, AIR);
-  doors.push({ face: '-x', line: s1.x0, u0: 530, u1: 532, y0: s1.floorY + 1, y1: s1.floorY + 3 });
-  kit.box(s1.x1, s1.floorY + 1, 530, s1.x1, s1.floorY + 3, 532, AIR);
-  doors.push({ face: '+x', line: s1.x1, u0: 530, u1: 532, y0: s1.floorY + 1, y1: s1.floorY + 3 });
-  kit.box(511, s1.floorY + 1, s1.z1, 513, s1.floorY + 3, s1.z1, AIR);
-  doors.push({ face: '+z', line: s1.z1, u0: 511, u1: 513, y0: s1.floorY + 1, y1: s1.floorY + 3 });
+  // 3. Build All Upper Stories (fi = 1 .. floors.length - 2)
+  for (let fi = 1; fi < floors.length - 1; fi++) {
+    const fY = floors[fi];
+    const nextY = floors[fi + 1];
+    const b = boxForFloor(fi);
+    const prevB = boxForFloor(fi - 1);
+    const isStepBack = b.x0 !== prevB.x0 || b.x1 !== prevB.x1 || b.z0 !== prevB.z0 || b.z1 !== prevB.z1;
 
-  // Ground-floor framed GLASS windows (y = 39..40 on solid plinth/wall sill)
-  for (const [u0, u1] of [[500, 501], [504, 505], [519, 520], [523, 524]]) {
-    kit.box(u0, 39, s1.z0, u1, 40, s1.z0, GLASS);
-    windows.push({ face: '-z', line: s1.z0, u0, u1, y0: 39, y1: 40 });
-    kit.box(u0, 39, s1.z1, u1, 40, s1.z1, GLASS);
-    windows.push({ face: '+z', line: s1.z1, u0, u1, y0: 39, y1: 40 });
-  }
-  for (const [u0, u1] of [[525, 526], [535, 536]]) {
-    kit.box(s1.x0, 39, u0, s1.x0, 40, u1, GLASS);
-    windows.push({ face: '-x', line: s1.x0, u0, u1, y0: 39, y1: 40 });
-    kit.box(s1.x1, 39, u0, s1.x1, 40, u1, GLASS);
-    windows.push({ face: '+x', line: s1.x1, u0, u1, y0: 39, y1: 40 });
-  }
+    // Ceiling / next floor CONCRETE slab at y = nextY
+    kit.box(b.x0, nextY, b.z0, b.x1, nextY, b.z1, CONCRETE);
 
-  // Sweeping twin interior Grand Staircases rising Storey 1 (36) -> Storey 2 (42)
-  // West stair: x = 501..505, z = 524..525, rises +x onto solid landing x = 506; East stair: 519..523 rises -x onto 518!
-  kit.box(501, s1.topY, 524, 505, s1.topY, 525, AIR);
-  for (let s = 0; s < 5; s++) kit.box(501 + s, s1.floorY + 1, 524, 501 + s, s1.floorY + 1 + s, 525, DUST_SANDSTONE);
-  stairs.push({ x0: 501, y0: s1.floorY + 1, z0: 524, x1: 505, y1: s1.floorY + 5, z1: 525, rise: '+x', material: DUST_SANDSTONE });
+    // If this floor stepped back (e.g. Command Spire South Radar Deck at fi=3 y=54, or Exchange Sky Terrace at fi=7 y=72),
+    // add a protective parapet rim around the exposed lower terrace!
+    if (isStepBack) {
+      kit.walls(prevB.x0, prevB.z0, prevB.x1, prevB.z1, fY + 1, fY + 1, CONCRETE);
+      // Clear doorway from upper tower shaft out onto the open sky terrace!
+      if (hasRadarDeck && fi === upperBox.fromFloor) {
+        // South doorway out onto the y = 54 Command Radar Deck (x = 511..513, z = 530)
+        kit.box(510, fY, 532, 514, fY, 536, METAL); // armored pad directly under radar mast at y = 54
+      }
+    }
 
-  kit.box(519, s1.topY, 524, 523, s1.topY, 525, AIR);
-  for (let s = 0; s < 5; s++) kit.box(523 - s, s1.floorY + 1, 524, 523 - s, s1.floorY + 1 + s, 525, DUST_SANDSTONE);
-  stairs.push({ x0: 519, y0: s1.floorY + 1, z0: 524, x1: 523, y1: s1.floorY + 5, z1: 525, rise: '-x', material: DUST_SANDSTONE });
+    // Perimeter facade for this story: structural vertical pilasters + waist-high cover sill (fY + 1)
+    // + panoramic framed GLASS windows (fY + 2 .. nextY - 2) + spandrel header (nextY - 1 & nextY)!
+    const sillY = fY + 1;
+    const winY0 = fY + 2;
+    const winY1 = Math.max(winY0, nextY - 2);
+    const headY = nextY - 1;
 
-  // Ground-floor tactical furnishings (clear of doors, stairs & underground descent at 501..503, 532..539) & ceiling lamps
-  furnishCrateShelf(kit, 498, s1.floorY, 535, { alongX: false, length: 4 });
-  furnishCrateShelf(kit, 526, s1.floorY, 535, { alongX: false, length: 4 });
-  furnishTable(kit, 500, s1.floorY, 527, { w: 3, d: 2 });
-  furnishTable(kit, 521, s1.floorY, 527, { w: 3, d: 2 });
-  for (const lx of [500, 508, 516, 524]) {
-    for (const lz of [528, 536]) {
-      kit.set(lx, s1.topY, lz, MC_GLOWSTONE);
-      lamps.push({ x: lx, y: s1.topY, z: lz, mount: 'ceiling' });
+    const faces = [
+      { face: '-z', line: b.z0, u0: b.x0, u1: b.x1 },
+      { face: '+z', line: b.z1, u0: b.x0, u1: b.x1 },
+      { face: '-x', line: b.x0, u0: b.z0 + 1, u1: b.z1 - 1 },
+      { face: '+x', line: b.x1, u0: b.z0 + 1, u1: b.z1 - 1 },
+    ];
+    for (const f of faces) {
+      let winStart = null;
+      const flush = (endU) => {
+        if (winStart !== null) {
+          windows.push({
+            face: f.face, line: f.line, u0: winStart, u1: endU,
+            y0: winY0, y1: winY1, frame: palette.mullion, sill: palette.sill,
+          });
+          winStart = null;
+        }
+      };
+      for (let u = f.u0; u <= f.u1; u++) {
+        const [px, pz] = faceCoord(f.face, f.line, u);
+        // Protect BASTION CITADEL sign backing (solid flush CONCRETE/PALE fascia on -z at y=42..44)
+        const inSign = signSkip && f.face === signSkip.face && f.line === signSkip.line
+          && u >= signSkip.u0 && u <= signSkip.u1 && fY <= signSkip.y1 && nextY >= signSkip.y0;
+        const isSkyDoor = skyPortals.some((p) => p.face === f.face && p.floorIdx === fi && u >= p.u0 && u <= p.u1);
+        const isBalconyDoor = balconies.some((bl) => bl.face === f.face && bl.floorIdx === fi
+          && u >= ((bl.u0 + bl.u1) >> 1) && u <= ((bl.u0 + bl.u1) >> 1) + 1);
+        const isTerraceDoor = isStepBack && hasRadarDeck && f.face === '+z' && u >= 511 && u <= 513;
+        const isStepBackTerraceDoor = isStepBack && !hasRadarDeck && f.face === '+z' && u >= midX && u <= midX + 1;
+        const cornerCell = isCorner(px, pz, b);
+        // Structural vertical pilaster piers aligned every 4-5 blocks along each facade
+        const onPier = cornerCell
+          || ((f.face === '-z' || f.face === '+z') && (pierXSet.has(px) || (px - b.x0) % 4 === 0))
+          || ((f.face === '-x' || f.face === '+x') && (pierZSet.has(pz) || (pz - b.z0) % 4 === 0));
+
+        if (isSkyDoor || isBalconyDoor || isTerraceDoor || isStepBackTerraceDoor) {
+          flush(u - 1);
+          kit.box(px, fY + 1, pz, px, Math.min(fY + 3, headY), pz, AIR);
+          kit.set(px, headY, pz, palette.spandrel);
+          kit.set(px, nextY, pz, palette.spandrel);
+        } else if (inSign) {
+          flush(u - 1);
+          kit.box(px, fY + 1, pz, px, nextY, pz, palette.spandrel);
+        } else if (onPier) {
+          flush(u - 1);
+          const m = cornerCell ? palette.corner : palette.upperWall;
+          kit.box(px, fY + 1, pz, px, nextY, pz, m);
+        } else {
+          // Solid waist-high sill (cover for snipers/defenders!) + tall panoramic GLASS + solid spandrel header
+          kit.set(px, sillY, pz, (fi % 2 === 1 && !inSign) ? palette.accent : palette.upperWall);
+          kit.box(px, winY0, pz, px, winY1, pz, GLASS);
+          kit.set(px, headY, pz, palette.spandrel);
+          kit.set(px, nextY, pz, palette.spandrel);
+          if (winStart === null) winStart = u;
+        }
+      }
+      flush(f.u1);
+    }
+
+    // Interior columns carried up cleanly inside the active footprint
+    for (const [cx, cz] of innerCols) {
+      if (cx > b.x0 && cx < b.x1 && cz > b.z0 && cz < b.z1) {
+        kit.box(cx, fY + 1, cz, cx, nextY - 1, cz, palette.pier);
+      }
+    }
+
+    // Destructible interior office/apartment partitions (WHITE_PLASTER / PLANK / GLASS) on alternating floors!
+    // Always kept well clear of the stairwell (stX0-2 .. stX0+6, stZ0 .. stZ0+3) and doors.
+    const partZ = b.z1 - 3;
+    if (partZ > stZOdd1 + 2 && b.x1 - b.x0 >= 10) {
+      for (let x = b.x0 + 2; x <= b.x1 - 2; x++) {
+        if (x >= midX - 1 && x <= midX + 1) continue; // wide open central hallway doorway!
+        if (kit.solid(x, fY + 1, partZ)) continue;
+        kit.set(x, fY + 1, partZ, palette.partition);
+        kit.set(x, fY + 2, partZ, (x % 3 === 0) ? GLASS : palette.partition);
+        kit.set(x, fY + 3, partZ, palette.partition);
+      }
+      // Office desks / tactical crates inside upper rooms
+      if (fi % 2 === 1 && b.x0 + 3 < midX - 2) {
+        furnishTable(kit, b.x0 + 2, fY, b.z1 - 2, { w: 2, d: 1 });
+        furnishCrateShelf(kit, b.x1 - 3, fY, b.z1 - 2, { alongX: true, length: 2 });
+      }
+    }
+
+    // Exterior cantilevered firing balconies (1 m deep CONCRETE slab + PALE/GLASS guard rail -> span 1 <= 10!)
+    for (const bl of balconies) {
+      if (bl.floorIdx !== fi) continue;
+      const bLine = bl.face === '-z' ? b.z0 - 1 : bl.face === '+z' ? b.z1 + 1 : bl.face === '-x' ? b.x0 - 1 : b.x1 + 1;
+      for (let u = bl.u0; u <= bl.u1; u++) {
+        const [bx, bz] = faceCoord(bl.face, bLine, u);
+        kit.set(bx, fY, bz, CONCRETE);
+        const isEnd = u === bl.u0 || u === bl.u1;
+        kit.set(bx, fY + 1, bz, (isEnd || (u - bl.u0) % 3 === 0) ? PALE : GLASS);
+      }
+    }
+
+    // Recessed ceiling lights on every story
+    const lxA = b.x0 + 2, lxB = b.x1 - 2, lzB = b.z1 - 2;
+    for (const [lx, lz] of [[lxA, lzB], [lxB, lzB]]) {
+      if (kit.get(lx, nextY, lz) === CONCRETE) {
+        kit.set(lx, nextY, lz, MC_GLOWSTONE);
+        lamps.push({ x: lx, y: nextY, z: lz, mount: 'ceiling' });
+      }
     }
   }
 
-  // ----- STOREY 2: GRAND WAR ROOM WITH ROOFLIGHT SKYLIGHTS (499..525, 523..539, y = 42..48)
-  kit.walls(s2.x0, s2.z0, s2.x1, s2.z1, s2.floorY + 1, s2.topY, DUST_SANDSTONE);
-  for (const [cx, cz] of [[s2.x0, s2.z0], [s2.x1, s2.z0], [s2.x0, s2.z1], [s2.x1, s2.z1]]) {
-    kit.box(cx, s2.floorY + 1, cz, cx, s2.topY, cz, CONCRETE);
-  }
-  // Storey 2 ceiling slab at y = 48 (CONCRETE frame + grand ROOFLIGHT skylight bays over War Room!)
-  kit.box(s2.x0, s2.topY, s2.z0, s2.x1, s2.topY, s2.z1, CONCRETE);
-  // Support columns in War Room (aligned directly over Storey 1 columns & carrying Storey 3 + skylight purlins!)
-  for (const cx of [506, 512, 518]) {
-    for (const cz of [530, 538]) {
-      if (cx === 512 && cz === 538) continue; // keep Storey 2->3 stairwell landing clear
-      kit.box(cx, s2.floorY + 1, cz, cx, s2.topY - 1, cz, CONCRETE);
+  // 4. Continuous Switchback Interior Stairwell climbing EVERY floor from floorY all the way to roofY!
+  for (let fi = 0; fi < floors.length - 1; fi++) {
+    const fY = floors[fi];
+    const nextY = floors[fi + 1];
+    const dh = nextY - fY; // 5 or 6
+    const numSteps = dh - 1; // 4 or 5 steps
+    const even = (fi % 2) === 0;
+    const fz0 = even ? stZEven0 : stZOdd0;
+    const fz1 = even ? stZEven1 : stZOdd1;
+    // Ensure stairwell clears headroom slot in nextY slab cleanly
+    kit.box(stX0, nextY, fz0, stX0 + numSteps - 1, nextY, fz1, AIR);
+    // Keep top & bottom landings solid and unobstructed
+    kit.box(stX0 - 1, fY + 1, stZ0, stX0 - 1, nextY - 1, stZOdd1, AIR);
+    kit.box(stX0 + numSteps, fY + 1, stZ0, stX0 + numSteps, nextY - 1, stZOdd1, AIR);
+    // Build solid walkable steps rising +x (even) or -x (odd)
+    for (let s = 0; s < numSteps; s++) {
+      const sx = even ? stX0 + s : stX0 + (numSteps - 1 - s);
+      kit.box(sx, fY + 1, fz0, sx, fY + 1 + s, fz1, palette.stair);
+      // Clear headroom directly above each step up through nextY
+      kit.box(sx, fY + 2 + s, fz0, sx, nextY, fz1, AIR);
     }
+    stairs.push({
+      x0: stX0, y0: fY + 1, z0: fz0,
+      x1: stX0 + numSteps - 1, y1: fY + numSteps, z1: fz1,
+      rise: even ? '+x' : '-x', material: palette.stair,
+    });
   }
-  // North War Room center column supporting the skylight ridge purlin (aligned over (512, 527)!)
-  kit.box(512, s2.floorY + 1, 527, 512, s2.topY - 1, 527, CONCRETE);
-  // Grand ROOFLIGHT skylight ceiling bays (strictly outside Storey 3 footprint 506..518, 530..538!)
-  // Purlin ribs left every 4 cells so ROOFLIGHT (span 6) has huge structural margin!
-  for (let x = s2.x0 + 2; x <= s2.x1 - 2; x++) {
-    for (let z = s2.z0 + 2; z <= s2.z1 - 2; z++) {
-      if (x >= s3.x0 - 1 && x <= s3.x1 + 1 && z >= s3.z0 - 1 && z <= s3.z1 + 1) continue;
-      if ((x - s2.x0) % 4 === 0 || (z - s2.z0) % 4 === 0) continue;
-      kit.set(x, s2.topY, z, ROOFLIGHT);
+
+  // 5. Rooftop Observation Deck, Parapet Crown, Glazed Stairwell Penthouse Bulkhead, HVAC & Communications Spire
+  const rb = boxForFloor(floors.length - 2);
+  // Armored concrete rooftop parapet rim (y = roofY + 1) with corner accent pilasters (y = roofY + 2)
+  kit.walls(rb.x0, rb.z0, rb.x1, rb.z1, roofY + 1, roofY + 1, CONCRETE);
+  for (const [cx, cz] of [[rb.x0, rb.z0], [rb.x1, rb.z0], [rb.x0, rb.z1], [rb.x1, rb.z1]]) {
+    kit.set(cx, roofY + 2, cz, palette.corner);
+  }
+  // Stairwell rooftop penthouse bulkhead enclosing the top stair hatch cleanly (with doorway onto roof deck!)
+  const phX0 = stX0 - 1, phX1 = stX0 + 5, phZ0 = stZ0 - 1, phZ1 = stZOdd1 + 1;
+  if (phX1 < rb.x1 && phZ1 <= rb.z1) {
+    kit.walls(phX0, phZ0, phX1, phZ1, roofY + 1, roofY + 3, CONCRETE);
+    kit.box(phX0, roofY + 4, phZ0, phX1, roofY + 4, phZ1, CONCRETE);
+    // Rooftop doorway exiting south (or east if tight) onto the open observation deck
+    const exitZ = phZ1 < rb.z1 ? phZ1 : phZ0;
+    const exitMidX = (phX0 + phX1) >> 1;
+    kit.box(exitMidX, roofY + 1, exitZ, exitMidX + 1, roofY + 3, exitZ, AIR);
+    // Clear interior of bulkhead above stair opening
+    kit.box(phX0 + 1, roofY + 1, phZ0 + 1, phX1 - 1, roofY + 3, phZ1 - 1, AIR);
+    // Rooftop beacon skylight inset
+    kit.set(exitMidX, roofY + 4, (phZ0 + phZ1) >> 1, MC_GLOWSTONE);
+  }
+  // Rooftop HVAC mechanical unit on opposite corner of roof deck (CORRUGATED_STEEL + RUST vents)
+  const hvX1 = rb.x1 - 2, hvX0 = Math.max(phX1 + 2, hvX1 - 3);
+  const hvZ1 = rb.z1 - 2, hvZ0 = Math.max(rb.z0 + 2, hvZ1 - 2);
+  if (hvX0 <= hvX1 && hvZ0 <= hvZ1 && hvX0 > phX1) {
+    kit.box(hvX0, roofY + 1, hvZ0, hvX1, roofY + 2, hvZ1, CORRUGATED_STEEL);
+    kit.set(hvX0, roofY + 3, hvZ0, RUST);
+  }
+  // Optional Architectural Rooftop Spire / Aviation Beacon Mast (blastable RUST/CORRUGATED_STEEL/ACCENT + MC_GLOWSTONE!)
+  if (spire) {
+    const { cx, cz, y0, y1 } = spire;
+    // Ensure solid pedestal on roof deck / bulkhead
+    const base = kit.solid(cx, roofY + 4, cz) ? roofY + 4 : roofY;
+    kit.box(cx - 1, base + 1, cz - 1, cx + 1, base + 1, cz + 1, CONCRETE);
+    kit.box(cx, base + 2, cz, cx, y1 - 1, cz, RUST);
+    kit.set(cx, y1 - 2, cz, ACCENT);
+    kit.set(cx, y1, cz, MC_GLOWSTONE);
+    kit.feature('citadel-lamp', { x: cx, y: y1, z: cz, mount: 'post' });
+  }
+
+  // 6. If Command Spire, install the exact Steel Naval Radar Mast on the y = 54 South Radar Deck!
+  if (hasRadarDeck) {
+    // Low sandbag firing cover on South Radar Deck flanks (clear of radar box 510..514, 532..536!)
+    kit.box(504, 55, 538, 508, 55, 538, BARRICADE);
+    kit.box(516, 55, 538, 520, 55, 538, BARRICADE);
+    // Rooftop skylight strip over the radar deck foyer (outside radar box!)
+    for (let x = 505; x <= 519; x++) {
+      if (x >= 509 && x <= 515) continue;
+      kit.set(x, 54, 533, ROOFLIGHT);
+      kit.set(x, 54, 534, ROOFLIGHT);
     }
-  }
-  // Low concrete parapet rim + sandbag fighting positions around Storey 2 roof deck
-  kit.walls(s2.x0, s2.z0, s2.x1, s2.z1, s2.topY + 1, s2.topY + 1, CONCRETE);
-  for (const [bx0, bz0, bx1, bz1] of [
-    [s2.x0 + 1, s2.z0 + 1, s2.x0 + 5, s2.z0 + 1],
-    [s2.x1 - 5, s2.z0 + 1, s2.x1 - 1, s2.z0 + 1],
-    [s2.x0 + 1, s2.z1 - 1, s2.x0 + 4, s2.z1 - 1],
-    [s2.x1 - 4, s2.z1 - 1, s2.x1 - 1, s2.z1 - 1],
-  ]) {
-    kit.box(bx0, s2.topY + 1, bz0, bx1, s2.topY + 1, bz1, BARRICADE);
+    buildNavalRadarMast(kit);
+    kit.feature('landmark', {
+      id: 'bastion-radar-dome', kind: 'radar',
+      x: CITADEL_RADAR_SPEC.x, y: CITADEL_RADAR_SPEC.topY, z: CITADEL_RADAR_SPEC.z,
+    });
   }
 
-  // Exterior doorways opening onto Storey 2 armored battlement walkway (West & East & North balcony)
-  kit.box(s2.x0, s2.floorY + 1, 530, s2.x0, s2.floorY + 3, 532, AIR);
-  doors.push({ face: '-x', line: s2.x0, u0: 530, u1: 532, y0: s2.floorY + 1, y1: s2.floorY + 3 });
-  kit.box(s2.x1, s2.floorY + 1, 530, s2.x1, s2.floorY + 3, 532, AIR);
-  doors.push({ face: '+x', line: s2.x1, u0: 530, u1: 532, y0: s2.floorY + 1, y1: s2.floorY + 3 });
-
-  // Panoramic tall arched War Room GLASS observation windows (y = 44..46!) overlooking Flag D & fjord
-  for (const [u0, u1] of [[502, 504], [508, 510], [514, 516], [520, 522]]) {
-    kit.box(u0, 44, s2.z0, u1, 46, s2.z0, GLASS);
-    windows.push({ face: '-z', line: s2.z0, u0, u1, y0: 44, y1: 46, arched: true });
-  }
-  for (const [u0, u1] of [[502, 503], [521, 522]]) {
-    kit.box(u0, 44, s2.z1, u1, 46, s2.z1, GLASS);
-    windows.push({ face: '+z', line: s2.z1, u0, u1, y0: 44, y1: 46, arched: true });
-  }
-  for (const [u0, u1] of [[526, 527], [534, 535]]) {
-    kit.box(s2.x0, 44, u0, s2.x0, 46, u1, GLASS);
-    windows.push({ face: '-x', line: s2.x0, u0, u1, y0: 44, y1: 46 });
-    kit.box(s2.x1, 44, u0, s2.x1, 46, u1, GLASS);
-    windows.push({ face: '+x', line: s2.x1, u0, u1, y0: 44, y1: 46 });
-  }
-
-  // War Room centerpiece: Tactical Fjord Map Table + Naval Command Consoles + ceiling lamps
-  kit.box(509, s2.floorY + 1, 527, 515, s2.floorY + 1, 529, TIMBER);
-  kit.box(510, s2.floorY + 1, 528, 514, s2.floorY + 1, 528, TEAL_SIDING); // fjord channel map inlay
-  kit.set(512, s2.floorY + 1, 528, MC_GLOWSTONE); // glowing Bastion marker
-  furnishConsole(kit, 501, s2.floorY, 535, { alongX: true, length: 4, lit: true });
-  furnishConsole(kit, 520, s2.floorY, 535, { alongX: true, length: 4, lit: true });
-  for (const [lx, lz] of [[503, 527], [512, 526], [521, 527], [503, 535], [521, 535], [512, 534]]) {
-    if (kit.get(lx, s2.topY, lz) === CONCRETE) {
-      kit.set(lx, s2.topY, lz, MC_GLOWSTONE);
-      lamps.push({ x: lx, y: s2.topY, z: lz, mount: 'ceiling' });
-    }
-  }
-
-  // Interior staircase rising Storey 2 (42) -> Storey 3 Command Bridge (48) inside Storey 3 footprint!
-  // x = 508..512, z = 536..537, rises +x (5 steps: 43..47 -> lands flush on solid slab x = 513!)
-  kit.box(508, s2.topY, 536, 512, s2.topY, 537, AIR);
-  for (let s = 0; s < 5; s++) kit.box(508 + s, s2.floorY + 1, 536, 508 + s, s2.floorY + 1 + s, 537, PLANK);
-  stairs.push({ x0: 508, y0: s2.floorY + 1, z0: 536, x1: 512, y1: s2.floorY + 5, z1: 537, rise: '+x', material: PLANK });
-
-  // ----- STOREY 3: ARMORED NAVAL COMMAND BRIDGE & ROOFTOP AA/RADAR DECK (506..518, 530..538, y = 48..54)
-  kit.walls(s3.x0, s3.z0, s3.x1, s3.z1, s3.floorY + 1, s3.topY, CONCRETE);
-  kit.walls(s3.x0, s3.z0, s3.x1, s3.z1, s3.floorY + 1, s3.floorY + 1, DUST_SANDSTONE);
-  // Roof AA & Radar deck at y = 54 (CONCRETE + METAL reinforcement under radar mast!)
-  kit.box(s3.x0, s3.topY, s3.z0, s3.x1, s3.topY, s3.z1, CONCRETE);
-  kit.box(510, s3.topY, 532, 514, s3.topY, 536, METAL);
-  // Armored rooftop parapet rim (y = 55) with firing crenellations
-  kit.walls(s3.x0, s3.z0, s3.x1, s3.z1, s3.topY + 1, s3.topY + 1, CONCRETE);
-  for (let x = s3.x0 + 2; x <= s3.x1 - 2; x += 2) {
-    kit.set(x, s3.topY + 1, s3.z0, BARRICADE);
-    kit.set(x, s3.topY + 1, s3.z1, BARRICADE);
-  }
-
-  // Command Bridge doorway out onto Storey 2 roof deck (north face x = 511..513)
-  kit.box(511, s3.floorY + 1, s3.z0, 513, s3.floorY + 3, s3.z0, AIR);
-  doors.push({ face: '-z', line: s3.z0, u0: 511, u1: 513, y0: s3.floorY + 1, y1: s3.floorY + 3 });
-
-  // Wrap-around armored bridge GLASS windows (y = 50..51)
-  for (const [u0, u1] of [[508, 509], [515, 516]]) {
-    kit.box(u0, 50, s3.z0, u1, 51, s3.z0, GLASS);
-    windows.push({ face: '-z', line: s3.z0, u0, u1, y0: 50, y1: 51 });
-  }
-  kit.box(509, 50, s3.z1, 515, 51, s3.z1, GLASS);
-  windows.push({ face: '+z', line: s3.z1, u0: 509, u1: 515, y0: 50, y1: 51 });
-  for (const [u0, u1] of [[532, 535]]) {
-    kit.box(s3.x0, 50, u0, s3.x0, 51, u1, GLASS);
-    windows.push({ face: '-x', line: s3.x0, u0, u1, y0: 50, y1: 51 });
-    kit.box(s3.x1, 50, u0, s3.x1, 51, u1, GLASS);
-    windows.push({ face: '+x', line: s3.x1, u0, u1, y0: 50, y1: 51 });
-  }
-
-  // Bridge consoles (clear of north door 511..513, stair hatch 508..514 z=536..537, & east rooftop stair 516..517!)
-  furnishConsole(kit, 508, s3.floorY, 532, { alongX: true, length: 2, lit: true });
-  furnishConsole(kit, 511, s3.floorY, 534, { alongX: true, length: 3, lit: true });
-  kit.set(509, s3.topY, 534, MC_GLOWSTONE);
-  kit.set(515, s3.topY, 534, MC_GLOWSTONE);
-  lamps.push({ x: 509, y: s3.topY, z: 534, mount: 'ceiling' }, { x: 515, y: s3.topY, z: 534, mount: 'ceiling' });
-
-  // Staircase from Storey 3 (48) up to Rooftop AA & Radar Deck (54) on east wing (x = 516..517, z = 532..536, rises +z)
-  // Leaves z = 531 open as a clean interior floor entry landing and z = 537 as the rooftop step-off!
-  kit.box(516, s3.topY, 532, 517, s3.topY, 536, AIR);
-  for (let s = 0; s < 5; s++) kit.box(516, s3.floorY + 1, 532 + s, 517, s3.floorY + 1 + s, 532 + s, METAL);
-  stairs.push({ x0: 516, y0: s3.floorY + 1, z0: 532, x1: 517, y1: s3.floorY + 5, z1: 536, rise: '+z', material: METAL });
-
-  // Rooftop twin-barrel AA pedestal on west deck wing (x = 508, z = 534, y = 55)
-  kit.box(507, s3.topY + 1, 533, 509, s3.topY + 1, 535, METAL);
-  kit.set(508, s3.topY + 2, 534, METAL);
-  kit.orthoLine(508, s3.topY + 2, 534, 506, s3.topY + 4, 532, RUST);
-
-  // ----- STEEL NAVAL RADAR MAST (CITADEL_RADAR_SPEC: x 510..514, z 532..536, y = 55..67)
-  buildNavalRadarMast(kit);
-
-  const keepRec = kit.feature('building', {
-    id: 'citadel-command-keep', flag: 'D',
-    minX: s1.x0, minZ: s1.z0, maxX: s1.x1, maxZ: s1.z1,
-    floorY: s1.floorY, eave: s3.topY, ridge: CITADEL_RADAR_SPEC.topY,
-    floors: 3, storeyH: 6, axis: 'x',
-    wall: DUST_SANDSTONE, roofMat: CONCRETE, quoin: CONCRETE, trimMat: TIMBER, roofStyle: 'flat',
-    enterable: true, hard: true,
+  const rec = kit.feature('building', {
+    id, flag: 'D', minX: x0, minZ: z0, maxX: x1, maxZ: z1,
+    floorY, eave: roofY, ridge: spire ? spire.y1 : crownY,
+    floors: floors.length - 1, storeyH: 5, axis: 'x',
+    wall: palette.upperWall, roofMat: CONCRETE, quoin: palette.corner, trimMat: palette.spandrel,
+    roofStyle: 'flat', enterable: true, hard: true,
     doors, stairs, windows, lamps,
   });
-  kit.feature('hard-building', { flag: 'D', id: 'citadel-command-keep', minX: s1.x0, minZ: s1.z0, maxX: s1.x1, maxZ: s1.z1 });
-  kit.feature('landmark', { id: 'bastion-radar-dome', kind: 'radar', x: CITADEL_RADAR_SPEC.x, y: CITADEL_RADAR_SPEC.topY, z: CITADEL_RADAR_SPEC.z });
-  return keepRec;
+  kit.feature('hard-building', { flag: 'D', id, minX: x0, minZ: z0, maxX: x1, maxZ: z1 });
+  return rec;
 }
 
+/** Exact Steel Naval Radar Mast on Command Spire South Deck (`CITADEL_RADAR_SPEC`, y = 55..67). */
 function buildNavalRadarMast(kit) {
   const { box: rb, baseY, topY } = CITADEL_RADAR_SPEC;
   const cx = 512, cz = 534;
-  // Base heavy concrete/steel corner footings on the y = 54 roof deck (y = 55..56)
   for (const [dx, dz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) {
     kit.box(cx + dx, baseY, cz + dz, cx + dx, baseY + 1, cz + dz, CONCRETE);
-    kit.box(cx + dx, baseY + 2, cz + dz, cx + dx, baseY + 5, cz + dz, METAL); // y = 57..60
+    kit.box(cx + dx, baseY + 2, cz + dz, cx + dx, baseY + 5, cz + dz, METAL);
   }
-  // Ring girder at y = 58 (baseHalf = 2)
   kit.walls(cx - 2, cz - 2, cx + 2, cz + 2, 58, 58, RUST);
-  // Step-in ring girder at y = 61 (face-connected L-step from half=2 to half=1 -> 0 pins!)
   kit.walls(cx - 2, cz - 2, cx + 2, cz + 2, 61, 61, METAL);
   kit.walls(cx - 1, cz - 1, cx + 1, cz + 1, 61, 61, METAL);
-  // Upper 4 lattice legs (half = 1, y = 62..67)
   for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     kit.box(cx + dx, 62, cz + dz, cx + dx, topY, cz + dz, METAL);
   }
-  // Upper ring girder at y = 64
   kit.walls(cx - 1, cz - 1, cx + 1, cz + 1, 64, 64, RUST);
-  // Mid-level horizontal steel cross-bracing & intermediate vertical masts (clean lattice, reuses METAL/RUST shapes!)
   for (const [dx, dz] of [[0, -2], [0, 2], [-2, 0], [2, 0]]) {
     kit.box(cx + dx, 58, cz + dz, cx + dx, 61, cz + dz, RUST);
   }
   for (const [dx, dz] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
     kit.box(cx + dx, 61, cz + dz, cx + dx, 67, cz + dz, RUST);
   }
-  // Top radar platform at y = 67 with solid central mount block (512, 67, 534) & open air above!
   kit.box(cx - 1, topY, cz - 1, cx + 1, topY, cz + 1, METAL);
   kit.set(cx, topY, cz, METAL);
   kit.box(rb.x0, topY + 1, rb.z0, rb.x1, topY + 4, rb.z1, AIR);
 }
 
-// ------------------------------------------------ 3. Striped Fjord Lighthouse
+// ------------------------------------------------ 3. Elevated Glass-and-Concrete Skybridges
+
+/**
+ * Build all 3 elevated glass-and-concrete skybridges spanning over Flag D Avenue & Plaza.
+ * Each skybridge splits cleanly at mid-span with a 1-block vertical step (`low.y` -> `high.y = low.y + 1`)
+ * and zero 6-face overlap:
+ *   - Low half ends with 1 m open floor landing at `low.y` (walls/roof end 1 m earlier at `low.wallEnd`).
+ *   - High half begins at `high.stepAt` with floor at `high.y` (shaped as a 0.5 m walkable step in shapes/citadel.js!).
+ *   - Each cantilever is <= 9 m of CONCRETE (span 10 -> 0 structural pins!), AND ZERO 6-face adjacency
+ *     exists between opposing towers so each skyscraper collapses independently!
+ */
+function buildSkybridges(kit) {
+  const skyWindows = [];
+  const skyLamps = [];
+
+  for (const sb of CITADEL_LAYOUT.skybridges) {
+    const { axis, u0, u1, low, high } = sb;
+    const alongZ = axis === 'z';
+    const setAt = (t, y, u, m) => (alongZ ? kit.set(u, y, t, m) : kit.set(t, y, u, m));
+    const faceA = alongZ ? '-x' : '-z';
+    const faceB = alongZ ? '+x' : '+z';
+
+    // Build one cantilevered half of the skybridge
+    const buildHalf = (t0, t1, y, wallT0, wallT1, isHigh, stepAt) => {
+      for (let t = t0; t <= t1; t++) {
+        // CONCRETE structural deck slab (span 10 -> 0 pins up to 9 m cantilever!)
+        for (let u = u0; u <= u1; u++) setAt(t, y, u, CONCRETE);
+        // Clear walking headroom inside skybridge
+        for (let u = u0 + 1; u <= u1 - 1; u++) {
+          for (let dy = 1; dy <= 3; dy++) setAt(t, y + dy, u, AIR);
+        }
+        // Enclosed glass curtain walls & skylit concrete roof on the covered segment [wallT0..wallT1]
+        if (t >= wallT0 && t <= wallT1) {
+          const isRib = (t - wallT0) % 3 === 0 || t === wallT0 || t === wallT1;
+          for (const sideU of [u0, u1]) {
+            if (isRib) {
+              setAt(t, y + 1, sideU, PALE);
+              setAt(t, y + 2, sideU, PALE);
+              setAt(t, y + 3, sideU, CONCRETE);
+            } else {
+              setAt(t, y + 1, sideU, GLASS);
+              setAt(t, y + 2, sideU, GLASS);
+              setAt(t, y + 3, sideU, CONCRETE);
+            }
+          }
+          // Overhead CONCRETE edge beams + ROOFLIGHT skylight ceiling strip!
+          setAt(t, y + 3, u0, CONCRETE);
+          setAt(t, y + 3, u1, CONCRETE);
+          for (let u = u0 + 1; u <= u1 - 1; u++) {
+            setAt(t, y + 3, u, isRib ? CONCRETE : ROOFLIGHT);
+          }
+          if (isRib && t !== stepAt) {
+            const lmU = u0 + 1;
+            setAt(t, y + 3, lmU, MC_GLOWSTONE);
+            const [lx, lz] = alongZ ? [lmU, t] : [t, lmU];
+            skyLamps.push({ x: lx, y: y + 3, z: lz, mount: 'ceiling' });
+          }
+        }
+      }
+      // Record framed GLASS runs on both sides of the skybridge
+      for (const [face, sideU] of [[faceA, u0], [faceB, u1]]) {
+        for (let t = wallT0; t <= wallT1; t++) {
+          const [gx, gz] = alongZ ? [sideU, t] : [t, sideU];
+          if (kit.get(gx, y + 1, gz) === GLASS) {
+            skyWindows.push({ face, line: sideU, u0: t, u1: t, y0: y + 1, y1: y + 2, frame: CONCRETE, sill: CONCRETE });
+          }
+        }
+      }
+      // On the step cell itself (`stepAt`), leave outer edges clear of upper walls if adjacent to low half's roof?
+      // Because low half's walls/roof stopped at `low.wallEnd` (1 m back!), `stepAt` at `high.y..high.y+3` has
+      // ZERO 6-face overlap with `low.end` (which only has floor at `low.y = high.y - 1`)!
+      void isHigh;
+    };
+
+    buildHalf(low.start, low.end, low.y, low.wallStart, low.wallEnd, false, null);
+    buildHalf(high.start, high.end, high.y, high.start, high.end, true, high.stepAt);
+  }
+
+  for (const w of skyWindows) kit.feature('citadel-sky-window', w);
+  for (const l of skyLamps) kit.feature('citadel-lamp', l);
+}
+
+// ------------------------------------------------ 4. North Waterfront Retail Arcade
+
+function buildNorthArcade(kit) {
+  const a = CITADEL_LAYOUT.arcade;
+  const { id, x0, z0, x1, z1, floorY, midY, roofY } = a;
+  const windows = [];
+  const doors = [];
+  const stairs = [];
+  const lamps = [];
+
+  kit.foundation(x0, z0, x1, z1, floorY, CONCRETE, COBBLE_WALL, 14);
+  kit.box(x0 + 1, floorY, z0 + 1, x1 - 1, floorY, z1 - 1, CONCRETE);
+
+  // Ground-floor open waterfront retail colonnade (y = 35..38, slab at y = 39) — ZERO METAL!
+  kit.walls(x0, z0, x1, z1, midY - 1, midY, CONCRETE);
+  kit.box(x0, midY, z0, x1, midY, z1, CONCRETE);
+  const pierXs = new Set([x0, x0 + 4, x0 + 8, x0 + 14, x0 + 18, x1]);
+  const pierZs = new Set([z0, z0 + 4, z0 + 7, z1]);
+
+  // South & North facades: open arcade entries + large storefront GLASS bays
+  for (const [face, zLine, doorU0, doorU1] of [['+z', z1, 504, 508], ['-z', z0, 505, 507]]) {
+    for (let x = x0; x <= x1; x++) {
+      if (pierXs.has(x)) {
+        kit.box(x, floorY + 1, zLine, x, midY, zLine, WHITE_PLASTER);
+      } else if (x >= doorU0 && x <= doorU1) {
+        kit.box(x, floorY + 1, zLine, x, floorY + 3, zLine, AIR);
+      } else {
+        kit.box(x, floorY + 1, zLine, x, floorY + 3, zLine, GLASS);
+        windows.push({ face, line: zLine, u0: x, u1: x, y0: floorY + 1, y1: floorY + 3, frame: TIMBER, sill: CONCRETE });
+      }
+    }
+    doors.push({ face, line: zLine, u0: doorU0, u1: doorU1, y0: floorY + 1, y1: floorY + 3 });
+  }
+  for (const [face, xLine] of [['-x', x0], ['+x', x1]]) {
+    for (let z = z0 + 1; z < z1; z++) {
+      if (pierZs.has(z)) {
+        kit.box(xLine, floorY + 1, z, xLine, midY, z, WHITE_PLASTER);
+      } else {
+        kit.box(xLine, floorY + 1, z, xLine, floorY + 3, z, GLASS);
+        windows.push({ face, line: xLine, u0: z, u1: z, y0: floorY + 1, y1: floorY + 3, frame: TIMBER, sill: CONCRETE });
+      }
+    }
+  }
+  // Striped Nordic awning trim strip along south plaza front at y = 38 (TEAL_SIDING / WHITE_PLASTER)
+  for (let x = x0 + 1; x < x1; x++) {
+    kit.set(x, midY - 1, z1, ((x - x0) % 2 === 0) ? TEAL_SIDING : WHITE_PLASTER);
+  }
+
+  // Second floor gallery & cafe overlook (y = 39..44) with ROOFLIGHT skylights & rooftop promenade deck (y = 44)!
+  kit.walls(x0, z0, x1, z1, midY + 1, roofY, WHITE_PLASTER);
+  kit.box(x0, roofY, z0, x1, roofY, z1, CONCRETE);
+  kit.walls(x0, z0, x1, z1, roofY + 1, roofY + 1, CONCRETE);
+  // Panoramic 2nd-floor GLASS ribbon windows overlooking Flag D Plaza & North Fjord
+  for (const [face, zLine] of [['+z', z1], ['-z', z0]]) {
+    for (let x = x0 + 2; x <= x1 - 2; x++) {
+      if (pierXs.has(x)) continue;
+      kit.box(x, midY + 2, zLine, x, midY + 3, zLine, GLASS);
+      windows.push({ face, line: zLine, u0: x, u1: x, y0: midY + 2, y1: midY + 3, frame: CONCRETE, sill: CONCRETE });
+    }
+  }
+  // Skylight roof strip along center
+  for (let x = x0 + 4; x <= x1 - 4; x++) {
+    if ((x - x0) % 4 === 0) continue;
+    kit.set(x, roofY, z0 + 5, ROOFLIGHT);
+    kit.set(x, roofY, z0 + 6, ROOFLIGHT);
+  }
+  // Interior 2-flight stairwell climbing 34 -> 39 -> 44 on east end (x = 511..514)
+  kit.box(511, midY, z0 + 2, 514, midY, z0 + 3, AIR);
+  for (let s = 0; s < 4; s++) kit.box(511 + s, floorY + 1, z0 + 2, 511 + s, floorY + 1 + s, z0 + 3, PLANK);
+  stairs.push({ x0: 511, y0: floorY + 1, z0: z0 + 2, x1: 514, y1: floorY + 4, z1: z0 + 3, rise: '+x', material: PLANK });
+
+  kit.box(511, roofY, z0 + 8, 514, roofY, z0 + 9, AIR);
+  for (let s = 0; s < 4; s++) kit.box(514 - s, midY + 1, z0 + 8, 514 - s, midY + 1 + s, z0 + 9, PLANK);
+  stairs.push({ x0: 511, y0: midY + 1, z0: z0 + 8, x1: 514, y1: midY + 4, z1: z0 + 9, rise: '-x', material: PLANK });
+
+  // Interior tables & ceiling lights
+  furnishTable(kit, x0 + 3, floorY, z0 + 5, { w: 3, d: 2 });
+  furnishCrateShelf(kit, x0 + 2, floorY, z0 + 2, { alongX: true, length: 4 });
+  for (const lx of [x0 + 4, x0 + 11, x1 - 4]) {
+    kit.set(lx, midY, z0 + 5, MC_GLOWSTONE);
+    lamps.push({ x: lx, y: midY, z: z0 + 5, mount: 'ceiling' });
+  }
+
+  kit.feature('building', {
+    id, flag: 'D', minX: x0, minZ: z0, maxX: x1, maxZ: z1,
+    floorY, eave: roofY, ridge: roofY + 1, floors: 2, storeyH: 5, axis: 'x',
+    wall: WHITE_PLASTER, roofMat: CONCRETE, quoin: CONCRETE, trimMat: TEAL_SIDING, roofStyle: 'flat',
+    enterable: true, hard: true,
+    doors, stairs, windows, lamps,
+  });
+  kit.feature('hard-building', { flag: 'D', id, minX: x0, minZ: z0, maxX: x1, maxZ: z1 });
+}
+
+// ------------------------------------------------ 5. Striped Fjord Lighthouse (NE Headland)
 
 function buildFjordLighthouse(kit) {
   const lh = CITADEL_LAYOUT.lighthouse;
   const { cx, cz, baseY, plinthTop, galleryY, lanternY0, lanternY1, domeY0, finialTop, bands, dome } = lh;
-  const fx = Math.floor(cx), fz = Math.floor(cz); // 530, 474
+  const fx = Math.floor(cx), fz = Math.floor(cz);
 
-  // 3a. Grounded circular dressed-granite plinth (r = 4.3, terrain -> y = 35)
   for (let z = fz - 5; z <= fz + 5; z++) {
     for (let x = fx - 5; x <= fx + 5; x++) {
       const d = Math.hypot(x + 0.5 - cx, z + 0.5 - cz);
@@ -714,21 +1193,14 @@ function buildFjordLighthouse(kit) {
       const g = Math.min(kit.bed(x, z), kit.top(x, z));
       kit.box(x, Math.max(1, g), z, x, baseY, z, COBBLE_WALL);
       if (d >= 2.7) {
-        kit.box(x, baseY + 1, z, x, plinthTop, z, yPlinthMat(x, z, fx, fz));
+        kit.box(x, baseY + 1, z, x, plinthTop, z, ((x - fx) === 0 || (z - fz) === 0) ? CONCRETE : DUST_SANDSTONE);
       } else {
         kit.box(x, baseY + 1, z, x, plinthTop, z, AIR);
       }
     }
   }
-  function yPlinthMat(x, z, cx0, cz0) {
-    return ((x - cx0) === 0 || (z - cz0) === 0) ? CONCRETE : DUST_SANDSTONE;
-  }
-
-  // Entry doorway on south face of plinth (z = fz + 2..5, x = fx - 1..fx)
   kit.box(fx - 1, baseY + 1, fz + 2, fx, baseY + 3, fz + 5, AIR);
 
-  // 3b. Clear hollow interior first, then fill uniform-radius red-and-white striped cylindrical shaft (y = 36..55)
-  //     matching revolveShellParts 1:1 (r = 3.5, thickness = 0.75 -> rInner = 2.75, zero overlap with spiral stairs!)
   for (let y = baseY + 1; y < galleryY; y++) {
     for (let z = fz - 3; z <= fz + 3; z++) {
       for (let x = fx - 3; x <= fx + 3; x++) {
@@ -740,7 +1212,6 @@ function buildFjordLighthouse(kit) {
     fillRevolveBand(kit, cx, cz, band.y0, band.y1 - 1, band.r, band.thickness, band.mat);
   }
 
-  // 3c. Central steel core column + face-connected walkable interior spiral staircase climbing y = 32 -> 56!
   kit.box(fx, baseY + 1, fz, fx, galleryY, fz, METAL);
   const ring = [
     [0, 2], [-1, 2], [-2, 1], [-2, 0], [-2, -1], [-1, -2], [0, -2], [1, -2], [2, -1], [2, 0], [2, 1], [1, 2],
@@ -749,265 +1220,125 @@ function buildFjordLighthouse(kit) {
     [0, 1], [-1, 1], [-1, 0], [-1, 0], [-1, -1], [0, -1], [0, -1], [1, -1], [1, 0], [1, 0], [1, 1], [0, 1],
   ];
   for (let step = 0; step < 24; step++) {
-    const sy = baseY + 1 + step; // 33..55
+    const sy = baseY + 1 + step;
     if (sy >= galleryY) break;
     const k = step % ring.length;
     const [dx, dz] = ring[k];
     const [ix, iz] = innerRing[k];
-    // Guarantee direct 6-face connection to the central METAL core column (0 structural pins!)
     if (ix !== 0 && iz !== 0) kit.set(fx + ix, sy, fz, PLANK);
     kit.set(fx + ix, sy, fz + iz, PLANK);
     kit.set(fx + dx, sy, fz + dz, PLANK);
-    // Warm glowing lantern ring every 6 m on the central core column (solid emissive core!)
     if (step % 6 === 3) kit.set(fx, sy, fz, MC_GLOWSTONE);
   }
 
-  // 3d. Outdoor Gallery Deck (y = 56, r = 4.0) with steel parapet handrail (y = 57)
   kit.cylinder(cx, cz, 4.0, galleryY, galleryY, METAL, false);
-  // Stair hatch opening at (fx + 1, galleryY, fz + 1) so climbers step right onto gallery deck!
   kit.set(fx + 1, galleryY, fz + 1, AIR);
   kit.set(fx, galleryY, fz + 2, AIR);
   kit.cylinder(cx, cz, 4.0, galleryY + 1, galleryY + 1, RUST, true);
 
-  // 3e. 360-degree Glazed Lantern Room (y = 57..59) + blazing MC_GLOWSTONE Beacon Core!
   for (let z = fz - 2; z <= fz + 2; z++) {
     for (let x = fx - 2; x <= fx + 2; x++) {
       const onRim = Math.abs(x - fx) === 2 || Math.abs(z - fz) === 2;
-      const isCorner = Math.abs(x - fx) === 2 && Math.abs(z - fz) === 2;
-      if (isCorner) {
-        kit.box(x, lanternY0, z, x, lanternY1, z, METAL);
-      } else if (onRim) {
-        kit.box(x, lanternY0, z, x, lanternY1, z, GLASS);
-      }
+      const isCornerCell = Math.abs(x - fx) === 2 && Math.abs(z - fz) === 2;
+      if (isCornerCell) kit.box(x, lanternY0, z, x, lanternY1, z, METAL);
+      else if (onRim) kit.box(x, lanternY0, z, x, lanternY1, z, GLASS);
     }
   }
-  // Entry doorway into lantern room from south gallery with solid METAL lintel header (no floating GLASS!)
   kit.box(fx, lanternY0, fz + 2, fx, lanternY0 + 1, fz + 2, AIR);
   kit.set(fx, lanternY1, fz + 2, METAL);
-  // Blazing central Fresnel beacon lamp core (visible across the entire 1024 m fjord!)
   kit.box(fx - 1, lanternY0, fz - 1, fx + 1, lanternY1, fz + 1, MC_GLOWSTONE);
-  kit.set(fx, lanternY0, fz, METAL); // brass pedestal inside glow core
+  kit.set(fx, lanternY0, fz, METAL);
 
-  // 3f. Armored steel lantern cornice deck (y = 60, seals lantern top cleanly) + single continuous
-  //     revolved Patinated Arctic Copper Cupola Dome (y = 61..63) + lightning finial (y = 64..66)
   kit.cylinder(cx, cz, 3.0, domeY0 - 1, domeY0 - 1, METAL, false);
   fillRevolveDome(kit, cx, cz, dome.y0, dome.profile, dome.mat);
   kit.box(fx, domeY0 + 3, fz, fx, finialTop - 1, fz, METAL);
   kit.set(fx, finialTop, fz, TRUCK_RED);
 
   kit.feature('landmark', { id: 'bastion-lighthouse', kind: 'lighthouse', x: cx, y: finialTop, z: cz });
-  return { cx, cz, baseY, finialTop };
 }
 
-// ------------------------------------------------ 4. Casemates, Underground Galleries & South Boat Quay
+// ------------------------------------------------ 6. South Boat Quay, Waterfront Tunnel & North Pier
 
-function buildCasematesAndUnderground(kit) {
-  const casemateRecs = [];
-  for (const c of CITADEL_LAYOUT.casemates) {
-    const rec = concreteBunker(kit, c.x0, c.z0, c.x1, c.z1, {
-      id: c.id, flag: 'D', slits: c.slits, door: c.door,
-      height: 4, parapet: true, snowCap: true, lights: true, floorY: c.floorY, hard: true,
-    });
-    // Dress exposed coastal seawall foundation prow beneath each casemate (y = 22..31) with
-    // weathered dark granite/cobble seawall courses + pale ashlar belt + corner buttress ribs
-    // so the cliff-side foundations integrate organically into the dark fjord bastion!
-    const fx0 = c.x0 - 1, fx1 = c.x1 + 1, fz0 = c.z0 - 1, fz1 = c.z1 + 1;
-    for (let z = fz0; z <= fz1; z++) {
-      for (let x = fx0; x <= fx1; x++) {
-        const onRim = x === fx0 || x === fx1 || z === fz0 || z === fz1;
-        if (!onRim) continue;
-        const isCorner = (x === fx0 || x === fx1) && (z === fz0 || z === fz1);
-        const isRib = !isCorner && ((x === fx0 || x === fx1) ? ((z - fz0) % 4 === 0) : ((x - fx0) % 4 === 0));
-        for (let y = 23; y <= c.floorY - 1; y++) {
-          if (kit.get(x, y, z) !== CONCRETE) continue;
-          let m = COBBLE_WALL;
-          if (isCorner || isRib) m = CONCRETE;
-          else if (y === c.floorY - 1 || y === c.floorY - 2) m = DUST_SANDSTONE;
-          kit.set(x, y, z, m);
-        }
-      }
-    }
-    casemateRecs.push(rec);
-  }
-
-  // ----- UNDERGROUND GLOWING BUNKER GALLERIES (floor y = 27, ceiling y = 31 beneath y = 32..36 terrace!)
+function buildWaterfrontQuays(kit) {
   const { floorY, ceilY } = CITADEL_LAYOUT.tunnel;
   const tunnelLamps = [];
   const tunnelStairs = [];
 
-  // Helper to carve an encased 3 m wide reinforced concrete tunnel segment (span 3 -> 0 pins!)
-  const carveTunnelZ = (xMid, z0, z1) => {
-    kit.box(xMid - 2, floorY, z0, xMid + 2, ceilY, z1, CONCRETE);
-    kit.clear(xMid - 1, floorY + 1, z0, xMid + 1, ceilY - 1, z1);
-    for (let z = z0 + 3; z <= z1 - 3; z += 8) {
-      kit.set(xMid, ceilY, z, MC_GLOWSTONE);
-      tunnelLamps.push({ x: xMid, y: ceilY, z, mount: 'ceiling' });
-    }
-  };
-  const carveTunnelX = (x0, x1, zMid) => {
-    kit.box(x0, floorY, zMid - 2, x1, ceilY, zMid + 2, CONCRETE);
-    kit.clear(x0, floorY + 1, zMid - 1, x1, ceilY - 1, zMid + 1);
-    for (let x = x0 + 4; x <= x1 - 4; x += 8) {
-      kit.set(x, ceilY, zMid, MC_GLOWSTONE);
-      tunnelLamps.push({ x, y: ceilY, z: zMid, mount: 'ceiling' });
-    }
-  };
-
-  // Main N-S Spinal Tunnel: x = 511..513 (walled 510..514), z = 545..566 (to South Sea-Gate!)
-  carveTunnelZ(512, 545, 566);
-  // West & East cross-gallery branches to SW & SE Coastal Casemates (z = 546..548, walled 545..549)
-  carveTunnelX(486, 511, 547);
-  carveTunnelX(513, 536, 547);
-  // Keep connector spur running north under Keep south wall (x = 501..503, z = 540..547 — clear of all Storey 1 columns!)
-  carveTunnelZ(502, 540, 547);
-  // Open junctions at (512, 547) and (502, 547)
-  kit.clear(510, floorY + 1, 546, 514, ceilY - 1, 548);
-  kit.clear(501, floorY + 1, 546, 503, ceilY - 1, 548);
-  kit.set(512, ceilY, 547, MC_GLOWSTONE);
-  kit.set(502, ceilY, 547, MC_GLOWSTONE);
-  tunnelLamps.push({ x: 512, y: ceilY, z: 547, mount: 'ceiling' }, { x: 502, y: ceilY, z: 547, mount: 'ceiling' });
-
-  // Stair 1: Armored underground descent inside Keep SW hall (x = 501..503, z = 532..540)
-  // Keeps Keep South Door (511..513) & all Storey 1 pillars (506, 512, 518) 100% unobstructed!
-  // 8 steps across z = 532..539 descending y = 35 -> 28, landing on tunnel floor y = 27 at z = 540!
-  for (let s = 0; s < 8; s++) {
-    const z = 539 - s; // 539 (stepTop 28) .. 532 (stepTop 35) -> meets Keep floor y=36 at z=531!
-    const stepTop = floorY + 1 + s; // 28..35
-    kit.box(500, floorY, z, 500, 36, z, CONCRETE);
-    kit.box(504, floorY, z, 504, 36, z, CONCRETE);
-    kit.box(501, floorY, z, 503, stepTop, z, CONCRETE);
-    kit.clear(501, stepTop + 1, z, 503, 40, z);
+  // Glowing Waterfront Metro Sea-Gate Tunnel from South Boat Quay (z=566) up to South Plaza Promenade (z=542..549)
+  // Completely decoupled from Tower 1 (z=521..539) so Tower 1 collapses cleanly!
+  kit.box(510, floorY, 549, 514, ceilY, 566, CONCRETE);
+  kit.clear(511, floorY + 1, 549, 513, ceilY - 1, 566);
+  for (let z = 552; z <= 562; z += 5) {
+    kit.set(512, ceilY, z, MC_GLOWSTONE);
+    tunnelLamps.push({ x: 512, y: ceilY, z, mount: 'ceiling' });
   }
-  // Ensure clean walking headroom at bottom landing z = 540 (y = 28..30) beneath Keep south wall
-  kit.clear(501, floorY + 1, 540, 503, ceilY - 1, 540);
-  // Low protective steel safety curb beside stairwell opening inside Keep (z = 532..539)
-  kit.box(500, 37, 532, 500, 37, 539, METAL);
-  kit.box(504, 37, 532, 504, 37, 539, METAL);
-  kit.box(500, 37, 540, 504, 37, 540, METAL);
-  tunnelStairs.push({ x0: 501, y0: floorY + 1, z0: 532, x1: 503, y1: 35, z1: 539, rise: '-z', material: CONCRETE });
-
-  // Stair 2: West branch rising from tunnel (x=492, y=27) -> SW Casemate rear vestibule (x=488, y=32)!
+  // Open plaza stair rising from tunnel floor (y=27, z=549) up to South Promenade (y=32, z=544)
   for (let s = 0; s < 5; s++) {
-    const x = 492 - s; // 492..488
+    const z = 548 - s;
     const stepTop = floorY + 1 + s; // 28..32
-    kit.box(x, floorY, 545, x, Math.min(34, stepTop + 3), 545, CONCRETE);
-    kit.box(x, floorY, 549, x, Math.min(34, stepTop + 3), 549, CONCRETE);
-    kit.box(x, floorY, 546, x, stepTop, 548, CONCRETE);
-    kit.clear(x, stepTop + 1, 546, x, Math.max(35, stepTop + 3), 548);
+    kit.box(510, floorY, z, 510, Math.max(33, stepTop + 1), z, CONCRETE);
+    kit.box(514, floorY, z, 514, Math.max(33, stepTop + 1), z, CONCRETE);
+    kit.box(511, floorY, z, 513, stepTop, z, CONCRETE);
+    kit.clear(511, stepTop + 1, z, 513, 36, z);
   }
-  // Open entry landing directly in front of SW Casemate baffled east door (x = 487..488, z = 546..548)
-  kit.clear(487, 33, 546, 488, 35, 548);
-  // Only shape steps strictly below the y = 32 ground landing (y = 28..31) so paving-ground stays 0 refused!
-  tunnelStairs.push({ x0: 489, y0: floorY + 1, z0: 546, x1: 492, y1: 31, z1: 548, rise: '-x', material: CONCRETE });
+  tunnelStairs.push({ x0: 511, y0: 28, z0: 545, x1: 513, y1: 31, z1: 548, rise: '-z', material: CONCRETE });
 
-  // Stair 3: East branch rising from tunnel (x=530, y=27) -> SE Casemate rear vestibule (x=534, y=32)!
-  for (let s = 0; s < 5; s++) {
-    const x = 530 + s; // 530..534
-    const stepTop = floorY + 1 + s; // 28..32
-    kit.box(x, floorY, 545, x, Math.min(34, stepTop + 3), 545, CONCRETE);
-    kit.box(x, floorY, 549, x, Math.min(34, stepTop + 3), 549, CONCRETE);
-    kit.box(x, floorY, 546, x, stepTop, 548, CONCRETE);
-    kit.clear(x, stepTop + 1, 546, x, Math.max(35, stepTop + 3), 548);
-  }
-  kit.clear(534, 33, 546, 535, 35, 548);
-  tunnelStairs.push({ x0: 530, y0: floorY + 1, z0: 546, x1: 533, y1: 31, z1: 548, rise: '+x', material: CONCRETE });
-
-  // South Sea-Gate Exit stepping down from tunnel (z = 564..566, y = 27 -> 25) onto Boat Quay!
+  // South Sea-Gate Exit stepping down onto Boat Quay (z = 565..566, y = 27 -> 25)
   kit.box(510, 25, 565, 514, 31, 566, CONCRETE);
   kit.box(511, 25, 565, 513, 26, 565, CONCRETE);
   kit.box(511, 25, 566, 513, 25, 566, CONCRETE);
   kit.clear(511, 27, 565, 513, 30, 565);
   kit.clear(511, 26, 566, 513, 30, 566);
-  // Decorative granite sea-gate lintel arch at z = 566
-  kit.box(509, 26, 566, 510, 31, 566, DUST_SANDSTONE);
-  kit.box(514, 26, 566, 515, 31, 566, DUST_SANDSTONE);
-  kit.box(509, 31, 566, 515, 32, 566, DUST_SANDSTONE);
+  kit.box(509, 26, 566, 510, 31, 566, PALE);
+  kit.box(514, 26, 566, 515, 31, 566, PALE);
+  kit.box(509, 31, 566, 515, 32, 566, PALE);
   tunnelStairs.push({ x0: 511, y0: 26, z0: 565, x1: 513, y1: 27, z1: 565, rise: '-z', material: CONCRETE });
 
-  // ----- ARMORED SOUTH BOAT LANDING QUAY (x = 500..524, z = 567..572, deckY = 25) + TWIN FINGER PIERS
+  // Armored South Boat Landing Quay + Twin Finger Piers
   const q = CITADEL_LAYOUT.quay;
   quayWall(kit, q.x0, q.z0, q.x1, q.z1, q.deckY, {
     waterEdge: '+z', wallMat: CONCRETE, wetMat: COBBLE_WALL, copingMat: PALE, deckMat: CONCRETE,
     fenderEvery: 4, bollardEvery: 8,
   });
-  // Sheltered Patrol Boat Slipway twin piers (leaving x = 506..518 open deep-water boat berth!)
   pier(kit, 502, 573, 505, 578, 24, { axis: 'z', deckMat: PLANK, pileMat: TIMBER, pileEvery: 3, bollards: true });
   pier(kit, 519, 573, 522, 578, 24, { axis: 'z', deckMat: PLANK, pileMat: TIMBER, pileEvery: 3, bollards: true });
-  // Step down 1 m from quay y=25 onto piers y=24 is naturally walkable!
-  // Warm quay beacon lantern posts on pier shoulders
   for (const lx of [503, 521]) {
     kit.box(lx, 26, 571, lx, 28, 571, METAL);
     kit.set(lx, 29, 571, MC_GLOWSTONE);
     tunnelLamps.push({ x: lx, y: 29, z: 571, mount: 'post' });
   }
-  // Cargo crates & sandbag landing cover on quay flanks (clear of twin quay stairs 501..503 / 521..523 & Sea-Gate 511..513!)
   supplyCrates(kit, 506, 568, { w: 2, d: 2, h: 2, floorY: 25 });
   supplyCrates(kit, 517, 568, { w: 2, d: 2, h: 2, floorY: 25 });
 
-  // Twin exterior stone flank staircases climbing from South Quay (y = 25, z = 567) -> Outer Terrace (y = 32, z = 561)
-  // Built in CONCRETE proud of the sloping beach (z = 567..561) so every shaped tread lies cleanly above terrain!
+  // Twin exterior stone flank staircases climbing South Quay (y=25, z=567) -> Waterfront Promenade (y=32, z=561)
   for (const [sx0, sx1] of [[501, 503], [521, 523]]) {
     for (let s = 0; s < 7; s++) {
-      const z = 567 - s; // 567 (topY=26) .. 561 (topY=32)
+      const z = 567 - s;
       const topY = 26 + s;
       const g = Math.min(kit.bed(sx0, z), kit.top(sx0, z));
       kit.box(sx0, Math.max(1, g), z, sx1, topY, z, COBBLE_WALL);
       kit.box(sx0, topY, z, sx1, topY, z, CONCRETE);
       kit.clear(sx0, topY + 1, z, sx1, topY + 4, z);
     }
-    // Shape steps y = 26..31 (strictly above terrain top at z = 567..562; top landing z=561 stays full flat block!)
     tunnelStairs.push({ x0: sx0, y0: 26, z0: 562, x1: sx1, y1: 31, z1: 567, rise: '-z', material: CONCRETE });
   }
 
-  for (const l of tunnelLamps) kit.feature('citadel-lamp', l);
-  for (const st of tunnelStairs) kit.feature('citadel-stair', st);
-  return { casemateRecs, tunnelLamps, tunnelStairs };
-}
-
-// ------------------------------------------------ 5. North Barracks, Watchtower & Pier
-
-function buildNorthQuarter(kit) {
-  const nb = CITADEL_LAYOUT.barracks;
-  const barracks = nordicBuilding(kit, nb.x0, nb.z0, nb.x1, nb.z1, {
-    id: nb.id, flag: 'D', floors: 2, storeyH: 4, axis: 'x',
-    doors: ['s', 'w'],
-    wall: DUST_SANDSTONE, plinth: COBBLE_WALL, quoin: CONCRETE,
-    floorMat: CONCRETE, roofMat: ROOF, gableMat: DUST_SANDSTONE, trimMat: TIMBER,
-    roofStyle: 'gable', pitchOverhang: 1, skylights: false, lights: true,
-    partitions: false, stairs: true, stairCorner: 'ne', windows: true, windowH: 2,
-    hard: true, floorY: nb.floorY, snowDrifts: true, interior: 'quarters',
-  });
-
-  // Close the 1 m upper-floor cutout right past the top step so stairs land flush onto Floor 2!
-  kit.box(530, nb.floorY + 4, 492, 530, nb.floorY + 4, 493, CONCRETE);
-
-  const nw = CITADEL_LAYOUT.watchtower;
-  const watchtower = nordicBuilding(kit, nw.x0, nw.z0, nw.x1, nw.z1, {
-    id: nw.id, flag: 'D', floors: 2, storeyH: 4, axis: 'z',
-    doors: ['s'],
-    wall: DUST_SANDSTONE, plinth: COBBLE_WALL, quoin: CONCRETE,
-    floorMat: CONCRETE, roofMat: ROOF, gableMat: DUST_SANDSTONE, trimMat: TIMBER,
-    roofStyle: 'gable', pitchOverhang: 1, skylights: false, lights: true,
-    partitions: false, stairs: true, stairCorner: 'nw', windows: true, windowH: 2,
-    hard: false, floorY: nw.floorY, snowDrifts: false, interior: 'office',
-  });
-  kit.box(515, nw.floorY + 4, 466, 515, nw.floorY + 4, 467, CONCRETE);
-
-  // Northern amphibious landing timber pier (x = 503..507, z = 451..458, deckY = 24)
+  // North Amphibious Timber Pier (x = 503..507, z = 451..458, deckY = 24)
   pier(kit, 503, 451, 507, 458, 24, { axis: 'z', deckMat: PLANK, pileMat: TIMBER, pileEvery: 3, bollards: true });
   mooringBollard(kit, 503, 452, 24);
   mooringBollard(kit, 507, 452, 24);
   kit.box(503, 25, 458, 503, 27, 458, METAL);
   kit.set(503, 28, 458, MC_GLOWSTONE);
-  kit.feature('citadel-lamp', { x: 503, y: 28, z: 458, mount: 'post' });
+  tunnelLamps.push({ x: 503, y: 28, z: 458, mount: 'post' });
 
-  return { barracks, watchtower };
+  for (const l of tunnelLamps) kit.feature('citadel-lamp', l);
+  for (const st of tunnelStairs) kit.feature('citadel-stair', st);
 }
 
-// ------------------------------------------------ 6. Perimeter Ramparts, Courtyards & Props
+// ------------------------------------------------ 7. Downtown Plaza, Promenade & Street Cover
 
-function buildPerimeterAndCourtyards(kit, isKeepOut) {
-  // 6a. Flag D Ceremonial Plaza paving accents & 4 corner harbor post-lanterns
+function buildPlazaAndPromenade(kit, isKeepOut) {
+  // 7a. Flag D Ceremonial Plaza lantern stanchions & pale urban plaza curb accents
   for (const { x, z } of CITADEL_LAYOUT.plazaLamps) {
     if (isKeepOut(x, z, 0)) continue;
     const g = kit.top(x, z);
@@ -1015,74 +1346,47 @@ function buildPerimeterAndCourtyards(kit, isKeepOut) {
     kit.set(x, g + 4, z, MC_GLOWSTONE);
     kit.feature('citadel-lamp', { x, y: g + 4, z, mount: 'post' });
   }
-  // Low dressed-granite plaza curb along south edge of Flag D road (z = 518, clear of road 507..516)
-  for (let x = 505; x <= 519; x++) {
-    if (x >= 510 && x <= 514) continue; // grand walkway into Keep portal!
+  for (let x = 504; x <= 520; x++) {
+    if (x >= 510 && x <= 514) continue;
     if (!isKeepOut(x, 518, 0)) kit.set(x, kit.top(x, 518), 518, PALE);
   }
 
-  // 6b. Armored Tank Courtyard aprons (levelled concrete/gravel pads flush with existing y=32 terrain)
-  // West tank courtyard around flag-D-tank (476.5, 528.5)
-  for (let z = 522; z <= 535; z++) {
-    for (let x = 471; x <= 484; x++) {
-      if (kit.top(x, z) === 32 && !kit.isRoad(x, z, 0)) {
-        kit.set(x, 32, z, (x === 471 || x === 484 || z === 535) ? CONCRETE : GRAVEL);
-      }
-    }
-  }
-  // East tank courtyard around flag-D-tank alt (547.5, 495.5)
-  for (let z = 490; z <= 503; z++) {
-    for (let x = 541; x <= 553; x++) {
-      if (kit.top(x, z) === 32 && !kit.isRoad(x, z, 0)) {
-        kit.set(x, 32, z, (x === 541 || x === 553 || z === 490) ? CONCRETE : GRAVEL);
-      }
-    }
-  }
-
-  // 6c. Curved Fortified Coastal Ramparts around the outer y=32 island perimeter!
-  // Base course COBBLE_WALL (y = 33) + upper crenellated DUST_SANDSTONE parapet (y = 34..35)
-  // so no shaped DUST_SANDSTONE cell ever touches outer cliff DUST_ROCK.
-  const rampartCells = [];
+  // 7b. Modernist Waterfront Promenade seawall parapet along the outer y=32 coastal rim
   for (let z = 461; z <= 562; z++) {
     for (let x = 466; x <= 557; x++) {
       const d = citadelIslandDist(x + 0.5, z + 0.5);
-      if (d < 0.78 || d > 0.85) continue;
-      // Leave clean gaps at bridges/barbicans, north landing beach, south quay stairs, and buildings!
-      if (z >= 498 && z <= 525 && (x <= 472 || x >= 551)) continue; // barbican gates
-      if (z < 467 && x >= 501 && x <= 519) continue; // north landing beach + watchtower
-      if (z > 556 && x >= 498 && x <= 526) continue; // south quay stairs + sea gate
+      if (d < 0.80 || d > 0.85) continue;
+      if (z >= 498 && z <= 525 && (x <= 472 || x >= 551)) continue;
+      if (z < 467 && x >= 501 && x <= 519) continue;
+      if (z > 556 && x >= 498 && x <= 526) continue;
       if (isKeepOut(x, z, 1)) continue;
       if (kit.top(x, z) !== 32) continue;
-      // Never overwrite existing buildings/bunkers/lighthouse
       if (kit.solid(x, 33, z) || kit.solid(x, 34, z)) continue;
-      // Skip if adjacent to DUST_ROCK cliff so shape pass never refuses coping
       let nearCliff = false;
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         if (kit.get(x + dx, 32, z + dz) === DUST_ROCK || kit.get(x + dx, 33, z + dz) === DUST_ROCK) nearCliff = true;
       }
       if (nearCliff) continue;
       kit.set(x, 33, z, COBBLE_WALL);
-      kit.set(x, 34, z, DUST_SANDSTONE);
-      if (((x + z) & 1) === 0) kit.set(x, 35, z, DUST_SANDSTONE);
-      rampartCells.push([x, z]);
+      kit.set(x, 34, z, PALE);
     }
   }
-  kit.feature('citadel-rampart', { cells: rampartCells.length });
 
-  // 6d. Iconic Smoking Tank Wreck in the West Courtyard (ConquestAmbience smoke column!)
-  wreckTank(kit, 489, 526, { alongX: true, smoking: true, id: 'citadel-wreck-tank', floorY: 32 });
+  // 7c. Iconic Smoking Tank Wreck in the West Plaza Courtyard (1:1 with FJORD_WRECK_SPECS!)
+  wreckTank(kit, 489, 526, { alongX: true, smoking: true, id: 'citadel-wreck-tank', floorY: kit.top(489, 526) });
 
-  // Parked Arctic Utility Truck on the SE courtyard apron (clear of all roads/pads/spawns)
-  arcticTruck(kit, 534, 535, { alongX: false, snowplow: true, floorY: 32 });
+  // Parked Arctic Utility Truck near SE Promenade (clear of towers, spawns, and road)
+  if (!kit.solid(528, 33, 545)) {
+    arcticTruck(kit, 528, 545, { alongX: true, snowplow: true, floorY: kit.top(528, 545) });
+  }
 
-  // 6e. Tactical Sandbag MG Nests, grounded Czech Hedgehogs, Concrete Barriers & Supply Crates
+  // 7d. Tactical Plaza Sandbag Positions, Concrete Jersey Barriers & Munitions Crates
   const nests = [
-    { x: 472, z: 486, facing: '-x' },
-    { x: 550, z: 538, facing: '+x' },
-    { x: 494, z: 555, facing: '+z' },
-    { x: 529, z: 555, facing: '+z' },
-    { x: 492, z: 471, facing: '-z' },
-    { x: 539, z: 483, facing: '+x' },
+    { x: 472, z: 479, facing: '-x' },
+    { x: 547, z: 542, facing: '+x' },
+    { x: 491, z: 552, facing: '+z' },
+    { x: 531, z: 554, facing: '+z' },
+    { x: 488, z: 473, facing: '-z' },
   ];
   for (const n of nests) {
     if (!isKeepOut(n.x, n.z, 2) && kit.top(n.x, n.z) === 32 && !kit.solid(n.x, 33, n.z)) {
@@ -1090,66 +1394,45 @@ function buildPerimeterAndCourtyards(kit, isKeepOut) {
     }
   }
 
-  // Grounded 6-connected Czech anti-tank hedgehogs flanking bridge approaches (clear of barbican doorways!)
-  const hedgehogs = [
-    [471, 498], [471, 524], [552, 525], [552, 486], [490, 519], [534, 519],
-  ];
-  for (const [hx, hz] of hedgehogs) {
-    if (!isKeepOut(hx, hz, 1) && !kit.solid(hx, kit.top(hx, hz) + 1, hz)) {
-      const g = kit.top(hx, hz);
-      // 6-face connected steel anti-tank X-frame (grounded core + splayed arms + welded upper horns)
-      kit.box(hx - 1, g + 1, hz, hx + 1, g + 1, hz, RUST);
-      kit.box(hx, g + 1, hz - 1, hx, g + 1, hz + 1, RUST);
-      kit.box(hx, g + 1, hz, hx, g + 2, hz, METAL);
-      kit.set(hx - 1, g + 2, hz, RUST);
-      kit.set(hx + 1, g + 2, hz, RUST);
-      kit.set(hx - 1, g + 3, hz, RUST);
-      kit.set(hx + 1, g + 3, hz, RUST);
-      kit.feature('cover', { cover: 'hedgehog', x: hx, z: hz, height: 3 });
-    }
-  }
-
-  // Concrete Jersey barriers protecting the central approach flanks (tracked in CITADEL_LAYOUT for 0.25 m Jersey shaping!)
   for (const b of CITADEL_LAYOUT.barriers) {
-    if (!isKeepOut(b.x, b.z, 2) && !kit.solid(b.x, kit.top(b.x, b.z) + 1, b.z)) {
+    if (!isKeepOut(b.x, b.z, 1) && !kit.solid(b.x, kit.top(b.x, b.z) + 1, b.z)) {
       concreteBarrier(kit, b.x, b.z, { alongX: b.alongX, length: 4, height: 2 });
     }
   }
 
-  // Munitions crates beside casemates & barbicans
-  for (const [cx, cz] of [[491, 535], [532, 524], [520, 485], [471, 480]]) {
+  for (const [cx, cz] of [[494, 535], [527, 526], [520, 485], [471, 482]]) {
     if (!isKeepOut(cx, cz, 1) && !kit.solid(cx, kit.top(cx, cz) + 1, cz)) {
       supplyCrates(kit, cx, cz, { w: 2, d: 2, h: 2, tarp: true });
     }
   }
 
-  // 6f. Windward Alpine Snowdrifts banked softly along bastion walls (keeping Keep W/E doors z=529..533 open!)
-  snowDrift(kit, 496, 542, 508, 543, { height: 2, wallEdge: '-z' });
-  snowDrift(kit, 516, 542, 528, 543, { height: 2, wallEdge: '-z' });
-  snowDrift(kit, 494, 522, 495, 528, { height: 2, wallEdge: '+x' });
-  snowDrift(kit, 494, 534, 495, 539, { height: 2, wallEdge: '+x' });
-  snowDrift(kit, 529, 522, 530, 528, { height: 2, wallEdge: '-x' });
-  snowDrift(kit, 529, 534, 530, 539, { height: 2, wallEdge: '-x' });
-  snowDrift(kit, 461, 497, 468, 498, { height: 2, wallEdge: '+z' });
-  snowDrift(kit, 555, 497, 562, 498, { height: 2, wallEdge: '+z' });
+  // Sleek low concrete plaza curb planter beside East Courtyard walk (x=530..531, z=531)
+  // Keeps Flag D spawn #11 (533.5, 36.02, 529.5) smooth ground corners cleanly pinned at y=36.00!
+  for (const px of [530, 531]) {
+    const g = kit.top(px, 531);
+    if (!kit.solid(px, g + 1, 531)) kit.set(px, g + 1, 531, PALE);
+  }
 }
 
 // --------------------------------------------------------------- public entry
 
 /**
- * Build Flag D: Bastion Citadel strictly inside `SITE_BOXES.citadel` (404..620, 432..592).
+ * Build Flag D: Downtown Island High-Rise Plaza (`citadel`) strictly inside
+ * `SITE_BOXES.citadel` (404..620, 432..592).
  */
 export function buildCitadel(kit) {
   const isKeepOut = createKeepOut();
   buildCausewayBridges(kit);
-  buildBarbicanGatehouses(kit);
-  buildCommandKeep(kit);
+  buildBridgeheadGateways(kit);
+  for (const tower of CITADEL_LAYOUT.towers) {
+    buildHighRiseTower(kit, tower);
+  }
+  buildSkybridges(kit);
+  buildNorthArcade(kit);
   buildFjordLighthouse(kit);
-  buildCasematesAndUnderground(kit);
-  buildNorthQuarter(kit);
-  buildPerimeterAndCourtyards(kit, isKeepOut);
+  buildWaterfrontQuays(kit);
+  buildPlazaAndPromenade(kit, isKeepOut);
 
-  // Register primary Flag D site landmark metadata (matches FJORD_SITES.D)
   const siteD = FJORD_SITES.find((s) => s.flag === 'D');
   if (siteD) {
     kit.feature('site', { flag: 'D', site: 'citadel', x: siteD.x, z: siteD.z, radar: CITADEL_RADAR_SPEC });

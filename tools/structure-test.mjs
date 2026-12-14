@@ -21,7 +21,8 @@ import {
   AIR, STONE, SAND, DIRT, BEDROCK, WOOD, PLANK, CONCRETE, BRICK, GLASS, ACCENT, BARRICADE, GROUND, SX, SZ, MC_WATER, MC_PORTAL,
 } from '../shared/world/blocks.js';
 import {
-  STRUCTURE_RULES, STRUCTURE_EVENT_KINDS, STRUCTURE_KIND, COLLAPSE_WEAPON, structureSpan,
+  STRUCTURE_RULES, STRUCTURE_LARGE_WORLD_AREA, STRUCTURE_LARGE_WORLD_RULES, structureRulesFor,
+  STRUCTURE_EVENT_KINDS, STRUCTURE_KIND, COLLAPSE_WEAPON, structureSpan,
   structureEventCells, collapseOffset, collapsePoint,
 } from '../shared/structure.js';
 import { canPlaceStructure } from '../shared/bastion-build.js';
@@ -880,6 +881,161 @@ for (const type of [PLANK, CONCRETE, STONE]) {
   s.structure.land(panel);
   ok(clear(), 'landing across both tracks leaves the tank free to move');
   eq(s.world.getBlock(45, 1, 50), PLANK, 'debris can still settle in an empty corner beside the rotated hull');
+}
+
+// 36. Large-world rule scaling: arenas keep STRUCTURE_RULES while battlefields
+// (sx * sz > STRUCTURE_LARGE_WORLD_AREA) automatically select raised caps and
+// load budgets, preserving physics/wire constants and respecting explicit overrides.
+{
+  eq(structureRulesFor({ sx: 128, sy: 40, sz: 96 }), STRUCTURE_RULES, 'default arenas keep base rules');
+  eq(structureRulesFor({ sx: 224, sy: 40, sz: 176 }), STRUCTURE_RULES, 'medium arenas keep base rules');
+  eq(structureRulesFor({ sx: 512, sy: 40, sz: 256 }), STRUCTURE_RULES, 'boundary area (131072) keeps base rules');
+  for (const dims of [{ sx: 768, sy: 80, sz: 768 }, { sx: 1024, sy: 112, sz: 1024 }]) {
+    const scaled = structureRulesFor(dims);
+    eq(scaled, STRUCTURE_LARGE_WORLD_RULES, `${dims.sx}x${dims.sz} selects large-world rules`);
+    ok(scaled.tickBudget > STRUCTURE_RULES.tickBudget
+      && scaled.maxActiveChunks > STRUCTURE_RULES.maxActiveChunks
+      && scaled.maxChunksPerCluster > STRUCTURE_RULES.maxChunksPerCluster
+      && scaled.maxRemovalsPerTick > STRUCTURE_RULES.maxRemovalsPerTick
+      && scaled.maxCreaksPerTick > STRUCTURE_RULES.maxCreaksPerTick
+      && scaled.maxCreakCellsPerTick > STRUCTURE_RULES.maxCreakCellsPerTick,
+      `${dims.sx}x${dims.sz} raises runtime caps`);
+    ok(scaled.load.maxCells > STRUCTURE_RULES.load.maxCells
+      && scaled.load.planeCells > STRUCTURE_RULES.load.planeCells
+      && scaled.load.maxVisits > STRUCTURE_RULES.load.maxCells
+      && scaled.load.maxChecks > STRUCTURE_RULES.load.maxChecks,
+      `${dims.sx}x${dims.sz} raises load budgets`);
+    eq([scaled.creakMs, scaled.gravity, scaled.maxFallMs, scaled.supportMax, scaled.rubble.settle],
+      [STRUCTURE_RULES.creakMs, STRUCTURE_RULES.gravity, STRUCTURE_RULES.maxFallMs, STRUCTURE_RULES.supportMax, STRUCTURE_RULES.rubble.settle],
+      `${dims.sx}x${dims.sz} preserves wire and motion constants`);
+  }
+  ok(STRUCTURE_LARGE_WORLD_AREA === 131072, 'large-world area threshold is 131072');
+  const stub = { world: { dimensions: { sx: 768, sy: 80, sz: 768 } } };
+  const auto = new StructureSystem(stub);
+  eq(auto.rules, STRUCTURE_LARGE_WORLD_RULES, 'StructureSystem auto-selects large-world rules for 768x768');
+  const custom = { ...STRUCTURE_RULES, maxActiveChunks: 9 };
+  const pinned = new StructureSystem(stub, { rules: custom });
+  eq(pinned.rules, custom, 'explicit custom rules are preserved on large worlds');
+}
+
+// 37. Overloaded multi-tick topple releases crushed bearing blocks first and
+// packs upper cells bottom-to-top, and co-falling clusters clear together so
+// no falling chunk stalls on drop === 0 and crumbles into dust.
+{
+  const s = scene({
+    rules: { maxRemovalsPerTick: 160, maxChunksPerCluster: 16 },
+    prebuild(set) {
+      // Hollow 9x9 brick tower (32-block ring, 15 high = 480 cells + 81 roof = 561 cells -> 4 release ticks).
+      for (let y = 11; y <= 25; y++) for (let x = 40; x <= 48; x++) for (let z = 40; z <= 48; z++) {
+        if (x === 40 || x === 48 || z === 40 || z === 48) set(x, y, z, BRICK);
+      }
+      for (let x = 40; x <= 48; x++) for (let z = 40; z <= 48; z++) set(x, 26, z, BRICK);
+    },
+  });
+  // Cut 3 of the 4 walls at y = 12 so the tower topples onto the remaining east wall (7 blocks).
+  for (let z = 40; z <= 48; z++) s.destroy(40, 12, z, 'sapper');
+  for (let x = 41; x <= 47; x++) { s.destroy(x, 12, 40, 'sapper'); s.destroy(x, 12, 48, 'sapper'); }
+  s.settle();
+  eq(s.structure.stats.overloads, 1, 'multi-tick tower topples via load check');
+  const fellBlocks = s.kinds('collapse').reduce((n, e) => n + e.n, 0);
+  const crumbledBlocks = s.kinds('crumble').reduce((n, e) => n + e.n, 0);
+  ok(fellBlocks > 450 && crumbledBlocks <= 12,
+    `multi-tick topple keeps upper storeys as rigid chunks (${fellBlocks} falling, ${crumbledBlocks} bearing crumbled)`);
+  assertFieldMatches(s, 'multi-tick topple');
+}
+{
+  // Two stacked unsupported slabs due on the same tick: clearing both before
+  // probing clearances lets the upper slab fall instead of crumbling on the lower.
+  const s = scene();
+  s.box(30, 11, 30, 30, 13, 30, CONCRETE);
+  s.box(28, 14, 28, 32, 14, 32, PLANK);
+  s.box(28, 15, 28, 32, 15, 32, PLANK);
+  s.settle();
+  // Disconnect both slabs by destroying the pillar; force two separate dooms at the same fallAt.
+  s.destroy(30, 13, 30, 'demo');
+  // Also stage an explicit upper/lower pair due together.
+  const upper = [], lower = [];
+  for (let x = 70; x <= 73; x++) for (let z = 30; z <= 33; z++) {
+    s.set(x, 16, z, PLANK);
+    s.set(x, 15, z, PLANK);
+    upper.push(pack(x, 16, z));
+    lower.push(pack(x, 15, z));
+  }
+  // Doom upper BEFORE lower so release order tests phase-1 clearing.
+  s.structure.bringDown(upper, { cause: 'demo' });
+  s.structure.bringDown(lower, { cause: 'demo' });
+  s.settle();
+  const stackFalls = s.kinds('collapse').filter(e => e.o[0] >= 70 && e.o[0] <= 73);
+  const stackCrumbles = s.kinds('crumble').filter(e => e.o[0] >= 70 && e.o[0] <= 73);
+  eq(stackFalls.reduce((n, e) => n + e.n, 0), 32, 'co-falling stacked clusters both fall as rigid chunks');
+  eq(stackCrumbles.length, 0, 'upper cluster does not crumble onto a co-falling lower cluster');
+}
+
+// 38. Wide doorways with doomed walls and tiny crater-edge splinters neither
+// hide cut bearing blocks from checkLoads nor starve maxChecks.
+{
+  const s = scene({
+    prebuild(set) {
+      // Wide barn-like shell (15x13) with 5-wide doorways breaking the ground-floor
+      // perimeter into segments, timber walls (span 4), and a concrete roof (span 10).
+      for (let y = 11; y <= 17; y++) {
+        for (let x = 40; x <= 54; x++) for (let z = 30; z <= 42; z++) {
+          if (x !== 40 && x !== 54 && z !== 30 && z !== 42) continue;
+          if (y <= 14 && ((z === 42 && x >= 45 && x <= 49) || (x === 54 && z >= 34 && z <= 38))) continue;
+          set(x, y, z, WOOD);
+        }
+      }
+      for (let x = 40; x <= 54; x++) for (let z = 30; z <= 42; z++) set(x, 18, z, CONCRETE);
+      // Eight isolated 1-block splinters resting beside the perimeter at y = 12 (exceeds maxChecks = 6).
+      for (let i = 0; i < 8; i++) {
+        set(20 + i * 2, 11, 20, WOOD);
+        set(20 + i * 2, 12, 20, WOOD);
+      }
+    },
+  });
+  for (let i = 0; i < 8; i++) s.destroy(20 + i * 2, 11, 20, 'sapper');
+  // Cut 3 walls across the doorways at y = 12..13, leaving only part of the west wall.
+  for (let x = 42; x <= 54; x++) for (let y = 12; y <= 13; y++) {
+    if (s.world.getBlock(x, y, 30) !== AIR) s.destroy(x, y, 30, 'sapper');
+    if (s.world.getBlock(x, y, 42) !== AIR) s.destroy(x, y, 42, 'sapper');
+  }
+  for (let z = 30; z <= 42; z++) for (let y = 12; y <= 13; y++) {
+    if (s.world.getBlock(54, y, z) !== AIR) s.destroy(54, y, z, 'sapper');
+  }
+  s.settle();
+  ok((s.structure.stats.overloads ?? 0) >= 1, 'doorway-split building still topples even with splinters and doomed wall spans');
+  let remaining = 0;
+  for (let y = 14; y <= 18; y++) for (let x = 40; x <= 54; x++) for (let z = 30; z <= 42; z++) {
+    if (s.world.getBlock(x, y, z) !== AIR) remaining++;
+  }
+  eq(remaining, 0, 'the entire cantilevered roof and walls come down');
+  assertFieldMatches(s, 'doorway topple + splinter guard');
+}
+
+// 39. Directed topple (`bringDown` with `fall`) splits towers into 8^3 height
+// bands even when the full tower fits inside maxChunkCells, so upper tiers arc
+// out along `dir` while the base tier falls at the footing.
+{
+  const s = scene({ rules: { maxRemovalsPerTick: 1024, rubble: { ...STRUCTURE_RULES.rubble, fraction: 1 } } });
+  const keys = [];
+  for (let y = 11; y <= 34; y++) for (let x = 50; x <= 52; x++) for (let z = 40; z <= 42; z++) {
+    if (x === 51 && z === 41 && y < 34) continue;
+    s.set(x, y, z, CONCRETE);
+    keys.push(pack(x, y, z));
+  }
+  s.settle();
+  ok(keys.length < STRUCTURE_RULES.maxChunkCells, `tower (${keys.length} cells) fits inside maxChunkCells`);
+  s.structure.bringDown(keys, { cause: 'demo', chunkCap: 12, fall: { hinge: [51.5, 11, 40], dir: [0, -1], minRise: 3 } });
+  s.settle();
+  const falls = s.kinds('collapse');
+  ok(falls.length >= 3, `directed topple splits into ${falls.length} vertical 8^3 height bands`);
+  const thrown = falls.filter(e => e.v[2] < -1);
+  ok(thrown.length >= 2, `upper height bands arc out along dir (${thrown.length} thrown chunks)`);
+  let rubbleNorth = 0;
+  for (let x = 48; x <= 54; x++) for (let z = 15; z <= 37; z++) {
+    if (s.world.getBlock(x, 11, z) === CONCRETE) rubbleNorth++;
+  }
+  ok(rubbleNorth >= 4, `thrown upper bands deposit rubble north of the footing (${rubbleNorth} blocks)`);
 }
 
 console.log(`structure-test: ${passed} checks passed`);

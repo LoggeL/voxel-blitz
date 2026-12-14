@@ -1,179 +1,302 @@
-// Flag B, Solberg Village (294, 774, targetY = 36) in Ironfjord (`fjord`):
-// picture-postcard Norwegian alpine village terraced across the snowy western
-// slope around a cobbled market square, crowned by a multi-tier Borgund-style
-// Nordic Stave Church (spire finial y71) and a patinated-copper Grand Town Hall
-// Lodge. Strictly bounded inside `SITE_BOXES.village` (216..374, 696..854),
-// keeping all four converging roads, all 12 spawns, Flag B, supply cache, and
-// the `flag-B-jeep` pad (280.5, 792.5) completely unobstructed.
+// Flag B, Solberg City West (294, 774, targetY = 36) in Ironfjord (`fjord`):
+// dense multi-block Nordic urban high-rise district flanking paved city avenues
+// and Solberg Central Transit Plaza. Seven distinct 5-to-9 story skyscrapers,
+// apartment blocks, commercial towers and a civic clock spire (24-42 m tall,
+// reaching y 64-79), linked over East Boulevard (`b-e`) by twin staggered
+// destructible glass pedestrian skybridges.
+//
+// Strictly bounded inside `SITE_BOXES.village` (216..374, 696..854), keeping
+// all four converging roads (`hq-west-b`, `warden-b`, `skald-b`, `b-e`),
+// `south-loop`, all 12 Flag B spawns, Flag B, supply cache, `flag-B-jeep` pad
+// (280.5, 792.5), capture sightlines and LARGE_MAP_LIGHTS unobstructed.
+//
+// Engineered for zero structural pins at load and dramatic full-building rigid
+// chunk collapses (blastable CONCRETE/masonry/plaster columns, zero METAL on
+// load-bearing ground-floor piers, per-tower structural size ~1,400-5,200).
 //
 // Generator code: import block IDs ONLY from `../blocks.js` (never
 // `worlddata.js` or `templates.js`).
 
 import {
-  AIR, ACCENT, BARRICADE, BUS_YELLOW, COBBLE_WALL, DUST_CRATE, DUST_PLASTER,
-  DUST_SANDSTONE, DUST_WOOD, GLASS, GRAVEL, MC_CLAY, MC_COBBLE, MC_GLOWSTONE,
-  MC_WATER, MC_WOOL_RED, MC_WOOL_WHITE, METAL, MOLTEN, PLANK, ROOF, RUST,
-  SAND, SOOT_BRICK, TEAL_SIDING, TERRACOTTA_ROOF, TIMBER, WHITE_PLASTER, WOOD,
+  AIR, ACCENT, ASPHALT, BARRICADE, BRICK, BUS_YELLOW, COBBLE_WALL, CONCRETE,
+  CORRUGATED_STEEL, DUST_CRATE, DUST_PLASTER, DUST_SANDSTONE, DUST_WOOD, GLASS,
+  GRAVEL, MC_CLAY, MC_COBBLE, MC_GLOWSTONE, MC_WOOL_RED, MC_WOOL_WHITE, METAL,
+  PALE, PLANK, ROOF, ROOFLIGHT, RUST, SAND, SOOT_BRICK, TEAL_SIDING,
+  TERRACOTTA_ROOF, TIMBER, TRUCK_RED, WHITE_PLASTER, WOOD, YELLOW_SIDING,
 } from '../blocks.js';
 import { SITE_BOXES } from '../fjord-terrain.js';
 import { FJORD_SITES } from './layout.js';
 import { rect, roadClearance } from './plan.js';
-import { FJORD_PALETTE, nordicBuilding, seededRandom, snowDrift } from './kit.js';
+import { seededRandom } from './kit.js';
 import {
-  alpineBirch, arcticTruck, furnishBunk, furnishCrateShelf, furnishFurnaceHearth,
-  furnishTable, furnishWorkbench, graniteBoulder, lineCells, nordicPine,
-  sandbagLine, sandbagNest, stoneWall, supplyCrates, timberFence, timberStack,
+  alpineBirch, arcticTruck, concreteBarrier, furnishBunk, furnishCrateShelf,
+  furnishTable, graniteBoulder, lineCells, nordicPine, sandbagLine, sandbagNest,
+  stoneWall, supplyCrates,
 } from './props.js';
 
-/** Authoritative inclusive bounding box for Solberg Village (`SITE_BOXES.village`). */
+/** Authoritative inclusive bounding box for Solberg City West (`SITE_BOXES.village`). */
 export const VILLAGE_BOX = SITE_BOXES.village;
 
 const SITE = FJORD_SITES.find((s) => s.site === 'village');
 const FLAG = Object.freeze({ x: SITE.x, z: SITE.z });
 const JEEP = SITE.vehicle;
 
-/**
- * Iconic multi-tier Nordic Stave Church footprint in the triangular churchyard
- * wedge between `hq-west-b` and `warden-b` (completely clear of roads and spawns).
- * Centered symmetrically on `x = 272` (`cx = 272.5`).
- */
-export const CHURCH_SPEC = Object.freeze({
-  id: 'solberg-stave-church',
-  floorY: 36,
-  cx: 272,
-  apse:     Object.freeze(rect(269, 730, 275, 735)),
-  cloister: Object.freeze(rect(266, 735, 278, 744)),
-  nave:     Object.freeze(rect(268, 735, 276, 744)),
-  tower:    Object.freeze(rect(269, 744, 275, 750)),
-  apseEave: 42,
-  cloisterEave: 40,
-  naveEave: 46,
-  naveRidge: 52,
-  belfryFloorY: 50,
-  belfryY: 55,
-  spireBaseY: 56,
-  spireTopY: 68,
-  crossTopY: 71,
-});
-
-/** Dressed granite village fountain / covered well on the cobbled Market Square. */
+/** Dressed granite Nordic Transit Plaza fountain pavilion (revolve.well compatible). */
 export const WELL_AT = Object.freeze({ x: 286.5, z: 779.5 });
 
 /**
- * Twelve distinct enterable Nordic civic lodges, inns, bakeries, smithies,
- * hillside chalets & cottages framing the cobbled square and ascending the
- * snowy alpine slope (`y = 36..43`). Every lot stays >= 2 m clear of all roads,
- * spawns, flag, supply cache, and the `flag-B-jeep` pad.
+ * Civic Clock & Bell Spire Tower (`solberg-civic-spire`) anchoring the NW civic
+ * wedge between `hq-west-b` and `warden-b` (completely clear of roads/spawns).
+ * Tapered Norwegian slate spire (`y = 62..74`) drives `spireParts` + `ringStacks`.
+ */
+export const CHURCH_SPEC = Object.freeze({
+  id: 'solberg-civic-spire',
+  name: 'Solberg Civic Clock Spire',
+  floorY: 37,
+  cx: 270,
+  cz: 737,
+  r: Object.freeze(rect(265, 730, 275, 744)),
+  tower: Object.freeze(rect(267, 734, 273, 740)),
+  floors: 6,
+  storeyH: 4,
+  eaveY: 61,
+  spireBaseY: 62,
+  spireTopY: 74,
+  crossTopY: 77,
+});
+
+/**
+ * Six major urban high-rise & mid-rise city blocks flanking Solberg Transit Plaza
+ * and converging avenues. Every tower sits cleanly separated by wide drivable
+ * avenues/alleys (>= 8 m), with zero road, spawn, vehicle pad or light conflicts.
  */
 export const VILLAGE_BUILDINGS = Object.freeze([
-  // Core Market Square & Civic Ring (courses = true in mesh-pieces 'full' tier)
+  // 1. Flagship 9-story Glass Curtain-Wall & Frost-Concrete Office Skyscraper (STANDALONE, 42 m!)
   Object.freeze({
-    id: 'solberg-lodge', name: 'Town Hall Lodge', tier: 'core', hard: true,
-    r: rect(313, 785, 329, 796), floors: 2, storeyH: 4, axis: 'x',
-    doors: ['n', 'w', 's'], wall: WHITE_PLASTER, roofMat: TERRACOTTA_ROOF,
-    shutters: TEAL_SIDING, halfTimber: true, stairCorner: 'se',
-    hearth: { side: 'e', molten: true }, role: 'townhall', snowDrifts: true,
+    id: 'solberg-nordlys-tower',
+    name: 'Nordlys Glass Spire Tower',
+    tier: 'core',
+    style: 'glass-office',
+    hard: true,
+    r: rect(249, 768, 263, 783),
+    floorY: 36,
+    floors: 9,
+    lobbyH: 5,
+    storeyH: 4,
+    setbackAt: 6,         // Floors 7-9 step inward -> scenic 7F balcony terrace
+    setback: { w: 0, e: 2, n: 1, s: 1 },
+    colMat: CONCRETE,
+    wallMat: PALE,
+    plinthMat: COBBLE_WALL,
+    bandMat: CONCRETE,
+    partitionMat: WHITE_PLASTER,
+    doors: ['e', 's', 'n'],
+    stairCorner: 'nw',
+    awnings: [{ face: '+x', mat: TEAL_SIDING }, { face: '+z', mat: TEAL_SIDING }],
+    balconies: [],
+    roofStyle: 'spire-penthouse',
+    roofMat: null,
   }),
+  // 2. Flagship 8-story Stepped Clinker-Brick & Plaster Apartment High-Rise (STANDALONE, 38 m!)
   Object.freeze({
-    id: 'solberg-inn', name: 'Fjellstua Alpine Inn', tier: 'core', hard: false,
-    r: rect(253, 766, 267, 779), floors: 2, storeyH: 4, axis: 'z',
-    doors: ['e', 's'], wall: DUST_WOOD, roofMat: ROOF,
-    shutters: BARRICADE, halfTimber: false, stairCorner: 'nw',
-    hearth: { side: 'w', molten: true }, role: 'inn', snowDrifts: true,
+    id: 'solberg-plaza-apartments',
+    name: 'Solberg Grand Plaza Apartments',
+    tier: 'core',
+    style: 'brick-residential',
+    hard: true,
+    r: rect(288, 803, 303, 815),
+    floorY: 36,
+    floors: 8,
+    lobbyH: 5,
+    storeyH: 4,
+    setbackAt: 6,         // Floors 7-8 step back -> penthouse terrace
+    setback: { w: 1, e: 1, n: 1, s: 1 },
+    colMat: CONCRETE,
+    wallMat: BRICK,
+    altWallMat: WHITE_PLASTER,
+    plinthMat: COBBLE_WALL,
+    bandMat: PALE,
+    partitionMat: PLANK,
+    doors: ['n', 'w', 'e'],
+    stairCorner: 'sw',
+    awnings: [{ face: '-z', mat: DUST_WOOD }, { face: '-x', mat: DUST_WOOD }],
+    balconies: [
+      { face: '-z', floors: [2, 4] },
+      { face: '+z', floors: [2, 4] },
+    ],
+    roofStyle: 'water-tower',
+    roofMat: null,
   }),
+  // 3. Flagship 7-story Nordic White-Plaster & Dark-Slate Commercial Tower (STANDALONE, 35 m!)
   Object.freeze({
-    id: 'solberg-bakery', name: 'Solberg Bakery & Store', tier: 'core', hard: false,
-    r: rect(258, 785, 271, 796), floors: 2, storeyH: 4, axis: 'x',
-    doors: ['e', 'n'], wall: DUST_PLASTER, roofMat: ROOF,
-    shutters: DUST_WOOD, halfTimber: false, stairCorner: 'sw',
-    hearth: { side: 'w', molten: true }, role: 'bakery', snowDrifts: true,
+    id: 'solberg-nord-exchange',
+    name: 'Nordic Exchange Center',
+    tier: 'core',
+    style: 'nordic-commercial',
+    hard: true,
+    r: rect(289, 710, 307, 728),
+    floorY: 36,
+    floors: 7,
+    lobbyH: 5,
+    storeyH: 4,
+    setbackAt: 5,         // Floors 6-7 recessed executive levels
+    setback: { w: 2, e: 2, n: 2, s: 2 },
+    colMat: CONCRETE,
+    wallMat: WHITE_PLASTER,
+    altWallMat: SOOT_BRICK,
+    plinthMat: COBBLE_WALL,
+    bandMat: SOOT_BRICK,
+    partitionMat: WHITE_PLASTER,
+    doors: ['s', 'w', 'e'],
+    stairCorner: 'ne',
+    awnings: [{ face: '+z', mat: TEAL_SIDING }],
+    balconies: [{ face: '+z', floors: [2, 4] }],
+    roofStyle: 'comms-skylight',
+    roofMat: null,
   }),
+  // 4. 6-story Nordic Ochre-Plaster & Concrete Corner Block (North side of East Blvd Skybridges, 31 m!)
   Object.freeze({
-    id: 'solberg-south-chalet', name: 'Square Timber Chalet', tier: 'core', hard: false,
-    r: rect(287, 800, 299, 810), floors: 2, storeyH: 4, axis: 'x',
-    doors: ['n', 'e'], wall: WHITE_PLASTER, roofMat: ROOF,
-    shutters: TEAL_SIDING, halfTimber: true, stairCorner: 'sw',
-    hearth: { side: 's', molten: true }, role: 'quarters', snowDrifts: false,
+    id: 'solberg-east-north',
+    name: 'Fjordview Commerce North',
+    tier: 'core',
+    style: 'ochre-commercial',
+    hard: false,
+    r: rect(325, 750, 341, 769),
+    floorY: 36,
+    floors: 6,
+    lobbyH: 4,
+    storeyH: 4,
+    setbackAt: 99,
+    colMat: CONCRETE,
+    wallMat: DUST_PLASTER,
+    plinthMat: COBBLE_WALL,
+    bandMat: PALE,
+    partitionMat: PLANK,
+    doors: ['s', 'w', 'n'],
+    stairCorner: 'ne',
+    awnings: [{ face: '+z', mat: DUST_WOOD }, { face: '-x', mat: DUST_WOOD }],
+    balconies: [{ face: '-x', floors: [2, 4] }],
+    roofStyle: 'copper-crown',
+    roofMat: TERRACOTTA_ROOF,
+    roofAxis: 'z',
   }),
+  // 5. 7-story Soot-Brick & Glass Corporate Tower (South side of East Blvd Skybridges, 35 m!)
   Object.freeze({
-    id: 'solberg-post-house', name: 'Post & Apothecary', tier: 'core', hard: false,
-    r: rect(320, 752, 331, 764), floors: 2, storeyH: 4, axis: 'z',
-    doors: ['w', 's'], wall: DUST_WOOD, roofMat: ROOF,
-    shutters: BARRICADE, halfTimber: false, stairCorner: 'ne',
-    hearth: { side: 'n', molten: true }, role: 'office', snowDrifts: true,
+    id: 'solberg-east-south',
+    name: 'Borealis West Corporate Tower',
+    tier: 'core',
+    style: 'soot-corporate',
+    hard: false,
+    r: rect(325, 787, 341, 805),
+    floorY: 36,
+    floors: 7,
+    lobbyH: 4,
+    storeyH: 4,
+    setbackAt: 5,
+    setback: { w: 1, e: 1, n: 1, s: 2 },
+    colMat: CONCRETE,
+    wallMat: SOOT_BRICK,
+    altWallMat: PALE,
+    plinthMat: COBBLE_WALL,
+    bandMat: CONCRETE,
+    partitionMat: WHITE_PLASTER,
+    doors: ['n', 'w', 's'],
+    stairCorner: 'se',
+    awnings: [{ face: '-z', mat: YELLOW_SIDING }, { face: '-x', mat: YELLOW_SIDING }],
+    balconies: [{ face: '-x', floors: [2, 4] }],
+    roofStyle: 'glass-pavilion',
+    roofMat: null,
   }),
-  // Outer Terraced Chalets, Barn & Cottages (smooth slate/copper planes in mesh-pieces)
+  // 6. 5-story Falu-Red & Chalk-Plaster Stepped Residential Lofts (STANDALONE SW Block, 26 m!)
   Object.freeze({
-    id: 'solberg-north-chalet', name: 'North Ridge Chalet', tier: 'outer', hard: false,
-    r: rect(291, 720, 303, 731), floors: 2, storeyH: 4, axis: 'x',
-    doors: ['s', 'w'], wall: DUST_PLASTER, roofMat: ROOF,
-    shutters: TEAL_SIDING, halfTimber: false, stairCorner: 'ne',
-    hearth: { side: 'n', molten: true }, role: 'quarters', snowDrifts: true,
-  }),
-  Object.freeze({
-    id: 'solberg-east-barn', name: 'Alpine Smithy & Barn', tier: 'outer', hard: false,
-    r: rect(336, 761, 348, 771), floors: 2, storeyH: 4, axis: 'x',
-    doors: ['w', 's'], wall: TIMBER, roofMat: ROOF,
-    shutters: null, halfTimber: false, stairCorner: 'ne',
-    hearth: { side: 'e', molten: true }, role: 'smithy', snowDrifts: true,
-  }),
-  Object.freeze({
-    id: 'solberg-hill-west', name: 'West Terrace Chalet', tier: 'outer', hard: false,
-    r: rect(232, 765, 244, 776), floors: 2, storeyH: 4, axis: 'z',
-    doors: ['s', 'w'], wall: DUST_WOOD, roofMat: ROOF,
-    shutters: BARRICADE, halfTimber: false, stairCorner: 'ne',
-    hearth: { side: 'n', molten: true }, role: 'quarters', snowDrifts: true,
-  }),
-  Object.freeze({
-    id: 'solberg-hill-sw', name: 'Highland Copper Villa', tier: 'outer', hard: false,
-    r: rect(236, 790, 248, 801), floors: 2, storeyH: 4, axis: 'x',
-    doors: ['s', 'w'], wall: WHITE_PLASTER, roofMat: TERRACOTTA_ROOF,
-    shutters: TEAL_SIDING, halfTimber: true, stairCorner: 'ne',
-    hearth: { side: 'n', molten: true }, role: 'quarters', snowDrifts: true,
-  }),
-  Object.freeze({
-    id: 'solberg-south-lodge', name: 'Woodcutter Lodge', tier: 'outer', hard: false,
-    r: rect(273, 814, 285, 824), floors: 2, storeyH: 4, axis: 'x',
-    doors: ['s', 'w'], wall: DUST_PLASTER, roofMat: ROOF,
-    shutters: DUST_WOOD, halfTimber: false, stairCorner: 'ne',
-    hearth: { side: 'n', molten: true }, role: 'smithy', snowDrifts: true,
+    id: 'solberg-vest-apartments',
+    name: 'Vestbro Stepped Lofts',
+    tier: 'outer',
+    style: 'falu-apartments',
+    hard: false,
+    r: rect(257, 792, 272, 808),
+    floorY: 38,
+    floors: 5,
+    lobbyH: 4,
+    storeyH: 4,
+    setbackAt: 99,
+    colMat: CONCRETE,
+    wallMat: DUST_WOOD,
+    altWallMat: WHITE_PLASTER,
+    plinthMat: COBBLE_WALL,
+    bandMat: WHITE_PLASTER,
+    partitionMat: PLANK,
+    doors: ['n', 'e', 's'],
+    stairCorner: 'sw',
+    awnings: [{ face: '-z', mat: TEAL_SIDING }, { face: '+x', mat: TEAL_SIDING }],
+    balconies: [{ face: '+x', floors: [2, 3] }],
+    roofStyle: 'slate-crown',
+    roofMat: ROOF,
+    roofAxis: 'x',
   }),
 ]);
 
-/** Covered Nordic timber market stalls around the Market Square margins. */
+/**
+ * Twin staggered destructible glass pedestrian skybridges spanning directly
+ * across East Boulevard (`b-e`) between `solberg-east-north` (z1=769) and
+ * `solberg-east-south` (z0=787). Both sit >= 12 m over the roadway so tanks
+ * and convoys drive freely underneath while infantry battle across the glass
+ * walkways above. Max hop = 9 <= CONCRETE span 10 -> 0 structural pins!
+ */
+export const SKYBRIDGES = Object.freeze([
+  Object.freeze({
+    id: 'east-blvd-skywalk-lower',
+    x0: 327, x1: 330,
+    z0: 770, z1: 786,
+    northWallZ: 769, southWallZ: 787,
+    deckY: 48, // aligns cleanly with 4F slab of both East Blvd towers (36 + 4 + 2*4 = 48!)
+    height: 4,
+  }),
+  Object.freeze({
+    id: 'east-blvd-skywalk-upper',
+    x0: 335, x1: 338,
+    z0: 770, z1: 786,
+    northWallZ: 769, southWallZ: 787,
+    deckY: 56, // aligns cleanly with 6F slab of both East Blvd towers (36 + 4 + 4*4 = 56!)
+    height: 4,
+  }),
+]);
+
+/** Modern glass-and-timber Transit Plaza kiosks / bus shelters on the plaza edge. */
 export const MARKET_STALLS = Object.freeze([
-  Object.freeze({ id: 'stall-south', x0: 286, z0: 784, x1: 292, z1: 787, axis: 'x', trim: DUST_WOOD }),
-  Object.freeze({ id: 'stall-west',  x0: 270, z0: 780, x1: 273, z1: 784, axis: 'z', trim: DUST_WOOD }),
+  Object.freeze({ id: 'plaza-kiosk-south', x0: 288, z0: 786, x1: 294, z1: 789, axis: 'x', trim: TEAL_SIDING }),
+  Object.freeze({ id: 'plaza-kiosk-west',  x0: 272, z0: 779, x1: 275, z1: 784, axis: 'z', trim: DUST_WOOD }),
 ]);
 
-/** Alpine woodpile sheds (roofed timber racks near the chalets). */
-export const WOODPILE_SHEDS = Object.freeze([
-  Object.freeze({ x0: 263, z0: 814, x1: 269, z1: 817, axis: 'x' }),
-  Object.freeze({ x0: 337, z0: 753, x1: 343, z1: 756, axis: 'x' }),
-]);
+/** Kept as an empty frozen export for compatibility with legacy callers. */
+export const WOODPILE_SHEDS = Object.freeze([]);
 
-/** Village street lantern posts casting warm golden pools onto the snow & cobbles. */
+/** Sleek urban streetlamp posts flanking avenues, crosswalks & Solberg Transit Plaza. */
 export const LANTERN_POSTS = Object.freeze([
   Object.freeze({ x: 282, z: 777 }),
   Object.freeze({ x: 294, z: 784 }),
-  Object.freeze({ x: 306, z: 774 }),
   Object.freeze({ x: 272, z: 753 }),
-  Object.freeze({ x: 311, z: 785 }),
-  Object.freeze({ x: 273, z: 792 }),
-  Object.freeze({ x: 251, z: 776 }),
-  Object.freeze({ x: 284, z: 801 }),
+  Object.freeze({ x: 274, z: 792 }),
+  Object.freeze({ x: 247, z: 775 }),
+  Object.freeze({ x: 281, z: 804 }),
+  Object.freeze({ x: 318, z: 770 }),
+  Object.freeze({ x: 318, z: 786 }),
+  Object.freeze({ x: 344, z: 771 }),
+  Object.freeze({ x: 344, z: 787 }),
+  Object.freeze({ x: 285, z: 728 }),
+  Object.freeze({ x: 311, z: 730 }),
+  Object.freeze({ x: 312, z: 806 }),
 ]);
 
-/** Stepped cobble village lanes connecting the Market Square to the church & hillside terraces. */
-const VILLAGE_LANES = Object.freeze([
-  [[286, 774], [272, 774], [268, 774]],          // Square -> Fjellstua Inn
-  [[288, 776], [282, 785], [273, 790]],          // Square -> Bakery & Jeep Yard
-  [[296, 780], [312, 790]],                      // Square -> Town Hall Lodge
-  [[292, 786], [292, 799]],                      // Square -> South Chalet
-  [[272, 751], [272, 757]],                      // Stave Church South Portal path
-  [[252, 774], [245, 774], [242, 784], [242, 790]], // Hillside upper terrace lane
-  [[286, 811], [280, 814]],                      // South Chalet -> Woodcutter Lodge
-  [[320, 797], [320, 806]],                      // Town Hall -> SE Cottage
+/** Paved urban cross-streets connecting all city blocks around Solberg Transit Plaza. */
+const CITY_AVENUES = Object.freeze([
+  [[246, 787], [284, 787], [318, 787]],   // West-to-South Avenue (between W1/SW1 & Plaza/S1)
+  [[278, 774], [278, 820]],               // West Plaza North-South Street (past Jeep apron & S1)
+  [[312, 740], [312, 822]],               // Central East-Side Street (between S1 & SE1)
+  [[246, 756], [246, 814]],               // West Perimeter Avenue
+  [[280, 736], [322, 742]],               // North Commercial Cross-Street
+  [[254, 814], [344, 814]],               // South Crosstown Avenue
+  [[346, 748], [346, 810]],               // East Perimeter Service Avenue
 ]);
 
 // -------------------------------------------------------- helpers
@@ -183,35 +306,12 @@ function inBox(x, z) {
 }
 
 /**
- * Fix the horizontal `roofMat` band that `steepGableRoof` places across gable
- * walls at `y = eave + 1` (directly under the triangular gable wall): replacing
- * interior gable-wall cells with a dark `TIMBER` tie-beam keeps gables visually
- * crisp and leaves zero unshaped `roofMat` cells touching `roofSkins`.
+ * Grounded 1:1 gable roof crown with zero unshaped `roofMat` gable bands
+ * (cleanly compatible with `roofPitch` + `mesh-pieces/roofs.js` `roofSkins`).
  */
-function finishGableEaveBeam(kit, b) {
-  const y = b.eave + 1;
-  const beam = b.trimMat ?? TIMBER;
-  if (b.axis === 'x') {
-    for (let z = b.minZ + 1; z <= b.maxZ - 1; z++) {
-      if (kit.get(b.minX, y, z) === b.roofMat) kit.set(b.minX, y, z, beam);
-      if (kit.get(b.maxX, y, z) === b.roofMat) kit.set(b.maxX, y, z, beam);
-    }
-  } else {
-    for (let x = b.minX + 1; x <= b.maxX - 1; x++) {
-      if (kit.get(x, y, b.minZ) === b.roofMat) kit.set(x, y, b.minZ, beam);
-      if (kit.get(x, y, b.maxZ) === b.roofMat) kit.set(x, y, b.maxZ, beam);
-    }
-  }
-}
-
-/**
- * Build a grounded 1:1 gable roof with zero unshaped `roofMat` gable bands
- * (cleanly compatible with `roofPitch` + `mesh-pieces/roofs.js`).
- */
-function cleanGableRoof(kit, x0, z0, x1, z1, eaveY, axis, roofMat, gableMat, { overhang = 1, rafterMat = TIMBER, trussEvery = 5 } = {}) {
+function cleanGableCrown(kit, x0, z0, x1, z1, eaveY, axis, roofMat, gableMat, { overhang = 1, rafterMat = TIMBER, trussEvery = 5 } = {}) {
   const rx0 = x0 - overhang, rx1 = x1 + overhang;
   const rz0 = z0 - overhang, rz1 = z1 + overhang;
-  // Support the eaves along the two load-bearing side walls only (never across gable ends)
   if (axis === 'x') {
     kit.box(x0, eaveY, z0, x1, eaveY, z0, roofMat);
     kit.box(x0, eaveY, z1, x1, eaveY, z1, roofMat);
@@ -226,470 +326,774 @@ function cleanGableRoof(kit, x0, z0, x1, z1, eaveY, axis, roofMat, gableMat, { o
   return kit.gableRoof(rx0, rz0, rx1, rz1, eaveY, axis, roofMat, gableMat, { trussMat: rafterMat, trussEvery });
 }
 
-/** Check whether interior footprint `[x0..x1] x [z0..z1]` avoids building doors & stairs. */
-function interiorClear(b, x0, z0, x1, z1) {
-  for (const s of b.stairs ?? []) {
-    if (x0 <= s.x1 + 1 && x1 >= s.x0 - 1 && z0 <= s.z1 + 1 && z1 >= s.z0 - 1) return false;
+/**
+ * Build a structurally lightweight walkable floor slab inside [ax+1..bx-1] x [az+1..bz-1]:
+ * outer perimeter ring, 3 m grid joists, and deep-interior core (`minDist >= 7` from walls)
+ * of CONCRETE (span 10, blastable!) filled with warm PLANK flooring (density 0.5, HP 30,
+ * every PLANK cell <= 1 m from a <= 6-hop CONCRETE joist -> guaranteed 0 pins!).
+ */
+function buildFloorSlab(kit, ax, az, bx, bz, fy) {
+  const ix0 = ax + 1, ix1 = bx - 1, iz0 = az + 1, iz1 = bz - 1;
+  if (ix0 > ix1 || iz0 > iz1) return;
+  kit.box(ix0, fy, iz0, ix1, fy, iz1, PLANK);
+  kit.box(ix0, fy, iz0, ix1, fy, iz0, CONCRETE);
+  kit.box(ix0, fy, iz1, ix1, fy, iz1, CONCRETE);
+  kit.box(ix0, fy, iz0, ix0, fy, iz1, CONCRETE);
+  kit.box(ix1, fy, iz0, ix1, fy, iz1, CONCRETE);
+  for (let x = ix0 + 3; x <= ix1 - 2; x += 3) kit.box(x, fy, iz0, x, fy, iz1, CONCRETE);
+  for (let z = iz0 + 3; z <= iz1 - 2; z += 3) kit.box(ix0, fy, z, ix1, fy, z, CONCRETE);
+  // Deep-interior cells (dist >= 7 from every perimeter wall) use CONCRETE so no PLANK exceeds span!
+  for (let z = iz0; z <= iz1; z++) {
+    const dz = Math.min(z - az, bz - z);
+    if (dz < 7) continue;
+    for (let x = ix0; x <= ix1; x++) {
+      if (Math.min(x - ax, bx - x) >= 7) kit.set(x, fy, z, CONCRETE);
+    }
   }
-  for (const d of b.doors ?? []) {
-    const dx0 = d.face[1] === 'z' ? d.u0 - 1 : d.line - 2;
-    const dx1 = d.face[1] === 'z' ? d.u1 + 1 : d.line + 2;
-    const dz0 = d.face[1] === 'z' ? d.line - 2 : d.u0 - 1;
-    const dz1 = d.face[1] === 'z' ? d.line + 2 : d.u1 + 1;
-    if (x0 <= dx1 && x1 >= dx0 && z0 <= dz1 && z1 >= dz0) return false;
-  }
-  return true;
 }
 
-// --------------------------------------------------- 1. Iconic Nordic Stave Church
+/**
+ * Compute stair slot coordinates inside [ax+1..bx-1] x [az+1..bz-1] for one corner,
+ * keeping a compact 2-wide switchback stairwell tucked snugly along one interior wall.
+ */
+function stairSlot(ax, az, bx, bz, corner, run) {
+  const east = corner.endsWith('e');
+  const south = corner.startsWith('s');
+  const sz0 = south ? bz - 2 : az + 1;
+  const sz1 = sz0 + 1;
+  const sxStart = east ? bx - 1 - run : ax + 1;
+  const rise = east ? '-x' : '+x';
+  return { sxStart, sz0, sz1, east, south, rise, run };
+}
 
 /**
- * Multi-tier Borgund-inspired Norwegian Stave Church (`solberg-stave-church`):
- *  - Tier 1: Lower cloister ambulatory (`Svalgang`) with 1:1 dark slate lean-to roofs
- *  - Tier 2: Soaring dark tarred `TIMBER` stave nave with arched clerestory windows,
- *    warm amber `MC_GLOWSTONE` chandeliers, pews, north altar apse w/ `MOLTEN`
- *    sanctuary brazier, and steep 1:1 Norwegian slate gable roofs
- *  - Tier 3: South bell tower (`y36..55`) with walkable interior spiral stairs up
- *    to the open belfry perch (`y50`), bronze bell, flared cornice, tapered slate
- *    spire (`y56..68`, revolved smoothly in `fjord-village.js`), and iron cross (`y71`).
+ * Place one walkable stair flight rising from `baseY` to `nextY` (run = nextY - baseY - 1 steps),
+ * opening a clean stairwell hatch in `nextY` so players never bump their heads.
  */
-function buildStaveChurch(kit) {
-  const C = CHURCH_SPEC;
-  const y = C.floorY; // 36
-  const { apse, cloister, nave, tower } = C;
+function placeStairFlight(kit, ax, az, bx, bz, baseY, nextY, corner, stairRecords, { isGround = false } = {}) {
+  const run = nextY - baseY - 1; // 3 steps for storeyH=4, 4 steps for lobbyH=5
+  const s = stairSlot(ax, az, bx, bz, corner, run);
+  // Open stairwell hatch in upper slab (steps + 1 m arrival clearance)
+  const openX0 = s.east ? s.sxStart - 1 : s.sxStart;
+  const openX1 = s.east ? s.sxStart + run : s.sxStart + run + 1;
+  kit.box(Math.max(ax + 1, openX0), nextY, s.sz0, Math.min(bx - 1, openX1), nextY, s.sz1, AIR);
+  // Solid walkable tread blocks (under-filled on upper floors; light stringer on ground floor so it doesn't over-reinforce load!)
+  for (let i = 0; i < run; i++) {
+    const sx = s.east ? s.sxStart + run - 1 - i : s.sxStart + i;
+    const stepTop = baseY + 1 + i;
+    if (isGround && i > 0) {
+      // Lightweight open-riser plank steps on ground floor (1 block thick, supported via adjacent step & side wall -> 0 pins, minimal load!)
+      kit.box(sx, stepTop, s.sz0, sx, stepTop, s.sz1, PLANK);
+      kit.box(sx, stepTop - 1, s.sz0, sx, stepTop - 1, s.sz1, PLANK);
+    } else {
+      kit.box(sx, baseY + 1, s.sz0, sx, stepTop, s.sz1, PLANK);
+    }
+  }
+  stairRecords.push({
+    x0: s.sxStart, y0: baseY + 1, z0: s.sz0,
+    x1: s.sxStart + run - 1, y1: baseY + run, z1: s.sz1,
+    rise: s.rise, material: PLANK,
+  });
+  return { x0: Math.max(ax + 1, openX0) - 1, x1: Math.min(bx - 1, openX1) + 1, z0: s.sz0 - 1, z1: s.sz1 + 1 };
+}
+
+// --------------------------------------------------- 1. Modular Nordic High-Rise Builder
+
+/**
+ * Build one multi-story Nordic high-rise / mid-rise city block:
+ *  - Double-height ground storefront & open colonnade lobby (blastable piers, zero METAL!)
+ *  - Walkable upper floors with glass curtain-wall bays, crisp cornice bands & cantilevered balconies
+ *  - Interior destructible PLANK / WHITE_PLASTER office & apartment partitions + furnishings
+ *  - Continuous walkable corner stairwell climbing from street lobby all the way to the rooftop
+ *  - Distinct architectural rooftop crowns (mechanical penthouses, HVAC, water tower, antennas, copper/slate gables)
+ *
+ * Returns the recorded `building` feature descriptor consumed by `shapes/village.js`.
+ */
+function buildHighRise(kit, spec) {
+  const { minX: ax, minZ: az, maxX: bx, maxZ: bz } = spec.r;
+  const floorY = spec.floorY ?? kit.maxTop(ax, az, bx, bz);
+  const lobbyH = spec.lobbyH ?? 4;
+  const storeyH = spec.storeyH ?? 4;
+  const floors = spec.floors;
+  const roofY = floorY + lobbyH + (floors - 1) * storeyH;
+
+  const floorTopY = (f) => (f === 0 ? floorY : floorY + lobbyH + (f - 1) * storeyH);
+  const floorBounds = (f) => {
+    if (f < (spec.setbackAt ?? 99) || !spec.setback) return { x0: ax, z0: az, x1: bx, z1: bz };
+    const sb = spec.setback;
+    return { x0: ax + (sb.w ?? 0), z0: az + (sb.n ?? 0), x1: bx - (sb.e ?? 0), z1: bz - (sb.s ?? 0) };
+  };
+
   const windowRuns = [];
   const doorRecords = [];
-  const lampRecords = [];
   const stairRecords = [];
+  const lampRecords = [];
+  const corniceLines = [];
+  const awningRuns = [];
+  const balconyRuns = [];
 
-  // 1. Solid grounded granite cobble plinth & interior plank/ashlar floor
-  kit.foundation(apse.minX, apse.minZ, apse.maxX, apse.maxZ, y, DUST_SANDSTONE, COBBLE_WALL, 18);
-  kit.foundation(cloister.minX, cloister.minZ, cloister.maxX, cloister.maxZ, y, PLANK, COBBLE_WALL, 22);
-  kit.foundation(tower.minX, tower.minZ, tower.maxX, tower.maxZ, y, DUST_SANDSTONE, COBBLE_WALL, 38);
+  // 1. Grounded structural foundation & cleared vertical air envelope
+  kit.foundation(ax, az, bx, bz, floorY, CONCRETE, COBBLE_WALL, (roofY - floorY) + 14);
 
-  // Dressed granite sanctuary aisle running south portal -> nave -> north altar
-  kit.box(C.cx - 1, y, apse.minZ + 1, C.cx + 1, y, tower.maxZ, DUST_SANDSTONE);
+  // 2. Build storey by storey (ground floor f=0 through top floor f=floors-1)
+  for (let f = 0; f < floors; f++) {
+    const by = floorTopY(f);
+    const topY = floorTopY(f + 1);
+    const { x0, z0, x1, z1 } = floorBounds(f);
+    const isGround = f === 0;
+    const isSetbackStart = f === (spec.setbackAt ?? 99);
+    const wallMat = (spec.altWallMat && (f % 2 === 1)) ? spec.altWallMat : spec.wallMat;
 
-  // 2. North Chancel / Altar Apse (269..275, 730..735, eave y42)
-  kit.walls(apse.minX, apse.minZ, apse.maxX, apse.maxZ, y + 1, C.apseEave, TIMBER);
-  kit.walls(apse.minX, apse.minZ, apse.maxX, apse.maxZ, y + 1, y + 2, COBBLE_WALL);
-  for (const [qx, qz] of [[apse.minX, apse.minZ], [apse.maxX, apse.minZ]]) {
-    kit.box(qx, y + 1, qz, qx, C.apseEave, qz, DUST_SANDSTONE);
-  }
-  // Open chancel arch into the nave (z = 735)
-  kit.clear(C.cx - 2, y + 1, apse.maxZ, C.cx + 2, y + 5, apse.maxZ);
-  // Arched apse sanctuary windows (north triple lancet + east/west single lancets)
-  kit.box(C.cx - 1, y + 3, apse.minZ, C.cx + 1, y + 5, apse.minZ, GLASS);
-  windowRuns.push({ face: '-z', line: apse.minZ, u0: C.cx - 1, u1: C.cx + 1, y0: y + 3, y1: y + 5, arched: true });
-  kit.box(apse.minX, y + 3, 732, apse.minX, y + 5, 732, GLASS);
-  kit.box(apse.maxX, y + 3, 732, apse.maxX, y + 5, 732, GLASS);
-  windowRuns.push({ face: '-x', line: apse.minX, u0: 732, u1: 732, y0: y + 3, y1: y + 5, arched: true });
-  windowRuns.push({ face: '+x', line: apse.maxX, u0: 732, u1: 732, y0: y + 3, y1: y + 5, arched: true });
+    // Exterior perimeter shell for this storey (by+1 .. topY)
+    kit.walls(x0, z0, x1, z1, by + 1, topY, wallMat);
 
-  // Raised altar dais, ornate altar table, glowing MOLTEN brazier & warm candle pedestals
-  kit.box(apse.minX + 1, y + 1, apse.minZ + 1, apse.maxX - 1, y + 1, apse.minZ + 3, DUST_SANDSTONE);
-  kit.box(C.cx - 1, y + 2, apse.minZ + 1, C.cx + 1, y + 2, apse.minZ + 1, TIMBER);
-  kit.set(C.cx, y + 3, apse.minZ + 1, MOLTEN);
-  kit.box(C.cx - 2, y + 2, apse.minZ + 1, C.cx - 2, y + 2, apse.minZ + 1, DUST_SANDSTONE);
-  kit.box(C.cx + 2, y + 2, apse.minZ + 1, C.cx + 2, y + 2, apse.minZ + 1, DUST_SANDSTONE);
-  kit.set(C.cx - 2, y + 3, apse.minZ + 1, MC_GLOWSTONE);
-  kit.set(C.cx + 2, y + 3, apse.minZ + 1, MC_GLOWSTONE);
-  lampRecords.push(
-    { x: C.cx - 2, y: y + 3, z: apse.minZ + 1, mount: 'post', material: MC_GLOWSTONE },
-    { x: C.cx + 2, y: y + 3, z: apse.minZ + 1, mount: 'post', material: MC_GLOWSTONE },
-  );
+    // Solid sill / plinth base at by+1 (ground floor uses dressed COBBLE_WALL plinth)
+    kit.walls(x0, z0, x1, z1, by + 1, by + 1, isGround ? spec.plinthMat : wallMat);
 
-  // Chancel pitched slate roof (eave y43 -> ridge y47)
-  cleanGableRoof(kit, apse.minX, apse.minZ, apse.maxX, apse.maxZ, C.apseEave + 1, 'z', ROOF, TIMBER, { overhang: 1 });
+    // Architectural belt course / concrete spandrel band at floor slab topY
+    kit.walls(x0, z0, x1, z1, topY, topY, spec.bandMat);
+    if (isGround || isSetbackStart || f === floors - 1 || f === 3) {
+      const cTrim = PALE;
+      corniceLines.push(
+        { face: '-z', line: z0, u0: x0 + 1, u1: x1 - 1, y: topY, trim: cTrim },
+        { face: '+z', line: z1, u0: x0 + 1, u1: x1 - 1, y: topY, trim: cTrim },
+        { face: '-x', line: x0, u0: z0 + 1, u1: z1 - 1, y: topY, trim: cTrim },
+        { face: '+x', line: x1, u0: z0 + 1, u1: z1 - 1, y: topY, trim: cTrim },
+      );
+    }
 
-  // 3. Lower Cloister Ambulatory / Svalgang Wings (x = 266..268 & 276..278, z = 735..744)
-  // Walls rise up to `cloisterEave` (y40) so the outer 1 m overhanging eave blocks connect face-to-face (0 pins!).
-  kit.walls(cloister.minX, cloister.minZ, cloister.maxX, cloister.maxZ, y + 1, C.cloisterEave, TIMBER);
-  kit.walls(cloister.minX, cloister.minZ, cloister.maxX, cloister.maxZ, y + 1, y + 1, COBBLE_WALL);
-  kit.clear(cloister.minX + 1, y + 1, cloister.minZ + 1, cloister.maxX - 1, C.cloisterEave, cloister.maxZ - 1);
-  // Cloister outer doors (west & east tactical flanks) + glazed cloister windows
-  kit.clear(cloister.minX, y + 1, 739, cloister.minX, y + 3, 740);
-  kit.clear(cloister.maxX, y + 1, 739, cloister.maxX, y + 3, 740);
-  doorRecords.push(
-    { face: '-x', line: cloister.minX, u0: 739, u1: 740, y0: y + 1, y1: y + 3, arch: true },
-    { face: '+x', line: cloister.maxX, u0: 739, u1: 740, y0: y + 1, y1: y + 3, arch: true },
-  );
-  for (const wz of [737, 742]) {
-    kit.box(cloister.minX, y + 2, wz, cloister.minX, y + 3, wz, GLASS);
-    kit.box(cloister.maxX, y + 2, wz, cloister.maxX, y + 3, wz, GLASS);
-    windowRuns.push(
-      { face: '-x', line: cloister.minX, u0: wz, u1: wz, y0: y + 2, y1: y + 3, arched: false },
-      { face: '+x', line: cloister.maxX, u0: wz, u1: wz, y0: y + 2, y1: y + 3, arched: false },
+    // Structural blastable corner piers (CONCRETE on all 4 corners -> crisp urban pilasters, NO METAL!)
+    for (const [cx, cz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) {
+      kit.box(cx, by + 1, cz, cx, topY, cz, spec.colMat);
+    }
+
+    // Window bays & vertical facade structural piers along all 4 faces
+    // Ground floor: sturdy colonnade piers (bayStep = 4 -> L1 & L2 intact capacity > 1.25x mass!)
+    // Upper floors: tall 2-high panoramic curtain-wall & apartment bays
+    const wy0 = by + 2;
+    const wy1 = isGround ? Math.min(topY - 1, by + 3) : by + 3;
+    const bayStep = (!isGround && spec.style === 'glass-office') ? 3 : 4;
+    const bayW = 2;
+
+    // North & South faces (along X)
+    for (let u = x0 + 2; u + bayW - 1 <= x1 - 2; u += bayStep) {
+      const u1 = u + bayW - 1;
+      // Ground-floor structural concrete columns flanking every storefront bay (high intact capacity, 100% blastable!)
+      if (isGround) {
+        kit.box(u - 1, by + 1, z0, u - 1, topY, z0, spec.colMat);
+        kit.box(u - 1, by + 1, z1, u - 1, topY, z1, spec.colMat);
+        kit.box(u1 + 1, by + 1, z0, u1 + 1, topY, z0, spec.colMat);
+        kit.box(u1 + 1, by + 1, z1, u1 + 1, topY, z1, spec.colMat);
+      } else if (spec.style === 'glass-office' || spec.style === 'soot-corporate') {
+        kit.box(u - 1, by + 1, z0, u - 1, topY, z0, spec.colMat);
+        kit.box(u - 1, by + 1, z1, u - 1, topY, z1, spec.colMat);
+      }
+      kit.box(u, wy0, z0, u1, wy1, z0, GLASS);
+      kit.box(u, wy0, z1, u1, wy1, z1, GLASS);
+      windowRuns.push(
+        { face: '-z', line: z0, u0: u, u1, y0: wy0, y1: wy1, floor: f },
+        { face: '+z', line: z1, u0: u, u1, y0: wy0, y1: wy1, floor: f },
+      );
+    }
+    // West & East faces (along Z)
+    for (let u = z0 + 2; u + bayW - 1 <= z1 - 2; u += bayStep) {
+      const u1 = u + bayW - 1;
+      if (isGround) {
+        kit.box(x0, by + 1, u - 1, x0, topY, u - 1, spec.colMat);
+        kit.box(x1, by + 1, u - 1, x1, topY, u - 1, spec.colMat);
+        kit.box(x0, by + 1, u1 + 1, x0, topY, u1 + 1, spec.colMat);
+        kit.box(x1, by + 1, u1 + 1, x1, topY, u1 + 1, spec.colMat);
+      } else if (spec.style === 'glass-office' || spec.style === 'soot-corporate') {
+        kit.box(x0, by + 1, u - 1, x0, topY, u - 1, spec.colMat);
+        kit.box(x1, by + 1, u - 1, x1, topY, u - 1, spec.colMat);
+      }
+      kit.box(x0, wy0, u, x0, wy1, u1, GLASS);
+      kit.box(x1, wy0, u, x1, wy1, u1, GLASS);
+      windowRuns.push(
+        { face: '-x', line: x0, u0: u, u1, y0: wy0, y1: wy1, floor: f },
+        { face: '+x', line: x1, u0: u, u1, y0: wy0, y1: wy1, floor: f },
+      );
+    }
+
+    // Floor slab at topY (setback upper floors use solid CONCRETE so inset steps never starve PLANK span!)
+    if (f < floors - 1) {
+      if (f >= (spec.setbackAt ?? 99)) {
+        kit.box(x0 + 1, topY, z0 + 1, x1 - 1, topY, z1 - 1, CONCRETE);
+      } else {
+        buildFloorSlab(kit, x0, z0, x1, z1, topY);
+      }
+      // If the NEXT floor steps inward, add a low safety parapet along the exposed setback terrace edges
+      const next = floorBounds(f + 1);
+      if (next.x0 > x0 || next.x1 < x1 || next.z0 > z0 || next.z1 < z1) {
+        kit.walls(x0, z0, x1, z1, topY + 1, topY + 1, PALE);
+        // Walkable terrace doorway opening from next floor out onto the setback terrace
+        const midX = (next.x0 + next.x1) >> 1;
+        const midZ = (next.z0 + next.z1) >> 1;
+        if (next.x1 < x1) kit.clear(next.x1, topY + 1, midZ - 1, next.x1, topY + 3, midZ);
+        else if (next.z0 > z0) kit.clear(midX - 1, topY + 1, next.z0, midX, topY + 3, next.z0);
+      }
+    } else {
+      // Top roof slab: solid CONCRETE + light roof gravel/asphalt weather deck (never ROOF/TERRACOTTA_ROOF on flat roofs!)
+      kit.box(x0 + 1, topY, z0 + 1, x1 - 1, topY, z1 - 1, CONCRETE);
+    }
+
+    // Walkable interior staircase rising from this floor up to the next floor (continuous to rooftop!)
+    // Use the smaller of current/next floor bounds so stairs always stay cleanly inside upper setback shafts
+    const stairBounds = f < floors - 1 ? floorBounds(f + 1) : { x0, z0, x1, z1 };
+    const stairAvoid = placeStairFlight(
+      kit, stairBounds.x0, stairBounds.z0, stairBounds.x1, stairBounds.z1,
+      by, topY, spec.stairCorner, stairRecords, { isGround },
     );
+
+    // Interior furnishings & destructible partition walls (skip on ground floor except low lobby desks!)
+    const midX = (x0 + x1) >> 1;
+    const midZ = (z0 + z1) >> 1;
+    const hitsStair = (px0, pz0, px1, pz1) => px0 <= stairAvoid.x1 && px1 >= stairAvoid.x0 && pz0 <= stairAvoid.z1 && pz1 >= stairAvoid.z0;
+
+    if (isGround) {
+      // Wide ground-floor lobby entrances (3 wide x 3 tall on primary facades -> effortless CQB & vehicle visibility)
+      const doorH = 3;
+      for (const dir of spec.doors) {
+        if (dir === 'n') {
+          kit.clear(midX - 1, by + 1, z0, midX + 1, by + doorH, z0);
+          doorRecords.push({ face: '-z', line: z0, u0: midX - 1, u1: midX + 1, y0: by + 1, y1: by + doorH });
+        } else if (dir === 's') {
+          kit.clear(midX - 1, by + 1, z1, midX + 1, by + doorH, z1);
+          doorRecords.push({ face: '+z', line: z1, u0: midX - 1, u1: midX + 1, y0: by + 1, y1: by + doorH });
+        } else if (dir === 'w') {
+          kit.clear(x0, by + 1, midZ - 1, x0, by + doorH, midZ + 1);
+          doorRecords.push({ face: '-x', line: x0, u0: midZ - 1, u1: midZ + 1, y0: by + 1, y1: by + doorH });
+        } else if (dir === 'e') {
+          kit.clear(x1, by + 1, midZ - 1, x1, by + doorH, midZ + 1);
+          doorRecords.push({ face: '+x', line: x1, u0: midZ - 1, u1: midZ + 1, y0: by + 1, y1: by + doorH });
+        }
+      }
+      // Low lobby reception counter (height 1 — NEVER connects to ceiling slab so it cannot interfere with topple physics!)
+      if (!hitsStair(midX - 2, midZ - 1, midX + 2, midZ + 1)) {
+        kit.box(midX - 1, by + 1, midZ, midX + 1, by + 1, midZ, PLANK);
+        kit.set(midX - 1, by + 1, midZ - 1, DUST_CRATE);
+      }
+      // Street-facing storefront awnings cantilevered 1 m out at topY (y = floorY+lobbyH >= floorY+4, clear of doors!)
+      for (const aw of spec.awnings ?? []) {
+        const awY = topY;
+        if (aw.face === '-z') {
+          for (let x = x0 + 1; x <= x1 - 1; x++) kit.set(x, awY, z0 - 1, (x & 1) ? WHITE_PLASTER : aw.mat);
+          awningRuns.push({ face: '-z', x0: x0 + 1, x1: x1 - 1, z0: z0 - 1, z1: z0 - 1, y: awY });
+        } else if (aw.face === '+z') {
+          for (let x = x0 + 1; x <= x1 - 1; x++) kit.set(x, awY, z1 + 1, (x & 1) ? WHITE_PLASTER : aw.mat);
+          awningRuns.push({ face: '+z', x0: x0 + 1, x1: x1 - 1, z0: z1 + 1, z1: z1 + 1, y: awY });
+        } else if (aw.face === '-x') {
+          for (let z = z0 + 1; z <= z1 - 1; z++) kit.set(x0 - 1, awY, z, (z & 1) ? WHITE_PLASTER : aw.mat);
+          awningRuns.push({ face: '-x', x0: x0 - 1, x1: x0 - 1, z0: z0 + 1, z1: z1 - 1, y: awY });
+        } else if (aw.face === '+x') {
+          for (let z = z0 + 1; z <= z1 - 1; z++) kit.set(x1 + 1, awY, z, (z & 1) ? WHITE_PLASTER : aw.mat);
+          awningRuns.push({ face: '+x', x0: x1 + 1, x1: x1 + 1, z0: z0 + 1, z1: z1 - 1, y: awY });
+        }
+      }
+    } else {
+      // Upper-floor destructible office / apartment partition walls (PLANK / WHITE_PLASTER — shreds under rifle fire!)
+      const partMat = (f & 1) ? PLANK : spec.partitionMat;
+      if (x1 - x0 >= 11 && z1 - z0 >= 11) {
+        // Transverse partition with wide 2x3 interior doorway (leaving stairwell bay 100% open!)
+        if (!hitsStair(midX, z0 + 2, midX, z1 - 2)) {
+          kit.box(midX, by + 1, z0 + 1, midX, topY - 1, z1 - 1, partMat);
+          kit.clear(midX, by + 1, midZ - 1, midX, by + 3, midZ);
+        } else if (!hitsStair(x0 + 2, midZ, x1 - 2, midZ)) {
+          kit.box(x0 + 1, by + 1, midZ, x1 - 1, topY - 1, midZ, partMat);
+          kit.clear(midX - 1, by + 1, midZ, midX, by + 3, midZ);
+        }
+        // Tactical interior desks, crates & apartment bunks (strictly clear of stair bay & center doorway)
+        const fx = midX > stairAvoid.x1 ? x0 + 2 : x1 - 4;
+        const fz = midZ > stairAvoid.z1 ? z0 + 2 : z1 - 4;
+        if (fx > x0 + 1 && fx + 2 < x1 - 1 && fz > z0 + 1 && fz + 1 < z1 - 1 && !hitsStair(fx, fz, fx + 2, fz + 1)) {
+          if (spec.style.includes('residential') || spec.style.includes('apartment')) {
+            furnishBunk(kit, fx, by, fz, { alongX: true, blanket: (f & 1) ? MC_WOOL_RED : MC_WOOL_WHITE });
+          } else {
+            furnishTable(kit, fx, by, fz, { w: 3, d: 2 });
+          }
+        }
+      }
+    }
+
+    // Cantilevered exterior balconies on designated upper floors (1 m concrete deck + guard railing + full 3m door!)
+    for (const bal of spec.balconies ?? []) {
+      if (!bal.floors.includes(f)) continue;
+      if (bal.face === '-z' && z0 === az) {
+        const bx0 = midX - 2, bx1 = midX + 2;
+        kit.box(bx0, by, z0 - 1, bx1, by, z0 - 1, CONCRETE);
+        kit.box(bx0, by + 1, z0 - 1, bx1, by + 1, z0 - 1, RUST);
+        kit.clear(midX - 1, by + 1, z0, midX, by + 3, z0); // full 3m doorway clears any upper window glass!
+        balconyRuns.push({ x0: bx0, y: by + 1, z0: z0 - 1, x1: bx1, z1: z0 - 1 });
+      } else if (bal.face === '+z' && z1 === bz) {
+        const bx0 = midX - 2, bx1 = midX + 2;
+        kit.box(bx0, by, z1 + 1, bx1, by, z1 + 1, CONCRETE);
+        kit.box(bx0, by + 1, z1 + 1, bx1, by + 1, z1 + 1, RUST);
+        kit.clear(midX - 1, by + 1, z1, midX, by + 3, z1);
+        balconyRuns.push({ x0: bx0, y: by + 1, z0: z1 + 1, x1: bx1, z1: z1 + 1 });
+      } else if (bal.face === '-x' && x0 === ax) {
+        const bz0 = midZ - 2, bz1 = midZ + 2;
+        kit.box(x0 - 1, by, bz0, x0 - 1, by, bz1, CONCRETE);
+        kit.box(x0 - 1, by + 1, bz0, x0 - 1, by + 1, bz1, RUST);
+        kit.clear(x0, by + 1, midZ - 1, x0, by + 3, midZ);
+        balconyRuns.push({ x0: x0 - 1, y: by + 1, z0: bz0, x1: x0 - 1, z1: bz1 });
+      } else if (bal.face === '+x' && x1 === bx) {
+        const bz0 = midZ - 2, bz1 = midZ + 2;
+        kit.box(x1 + 1, by, bz0, x1 + 1, by, bz1, CONCRETE);
+        kit.box(x1 + 1, by + 1, bz0, x1 + 1, by + 1, bz1, RUST);
+        kit.clear(x1, by + 1, midZ - 1, x1, by + 3, midZ);
+        balconyRuns.push({ x0: x1 + 1, y: by + 1, z0: bz0, x1: x1 + 1, z1: bz1 });
+      }
+    }
+
+    // Recessed warm ceiling lamps (inside solid ceiling slab -> 0 pins, lights whole floor!)
+    const lampCandidates = [
+      [x0 + 3, z0 + 3], [x1 - 3, z1 - 3],
+    ];
+    for (const [lx, lz] of lampCandidates) {
+      if (lx <= x0 || lx >= x1 || lz <= z0 || lz >= z1) continue;
+      if (hitsStair(lx, lz, lx, lz)) continue;
+      if (kit.solid(lx, topY, lz)) {
+        kit.set(lx, topY, lz, MC_GLOWSTONE);
+        lampRecords.push({ x: lx, y: topY, z: lz, mount: 'ceiling', material: MC_GLOWSTONE });
+      }
+    }
   }
-  // Cloister north/south end walls solid up to lean-to slope
-  kit.box(cloister.minX + 1, y + 1, cloister.minZ, nave.minX - 1, C.cloisterEave + 1, cloister.minZ, TIMBER);
-  kit.box(nave.maxX + 1, y + 1, cloister.minZ, cloister.maxX - 1, C.cloisterEave + 1, cloister.minZ, TIMBER);
-  kit.box(cloister.minX + 1, y + 1, cloister.maxZ, nave.minX - 1, C.cloisterEave + 1, cloister.maxZ, TIMBER);
-  kit.box(nave.maxX + 1, y + 1, cloister.maxZ, cloister.maxX - 1, C.cloisterEave + 1, cloister.maxZ, TIMBER);
 
-  // 4. Main Vaulted Stave Nave (268..276, 735..744, eave y46)
-  kit.walls(nave.minX, nave.minZ, nave.maxX, nave.maxZ, y + 1, C.naveEave, TIMBER);
-  kit.walls(nave.minX, nave.minZ, nave.maxX, nave.maxZ, y + 1, y + 2, COBBLE_WALL);
-  for (const [qx, qz] of [[nave.minX, nave.minZ], [nave.maxX, nave.minZ], [nave.minX, nave.maxZ], [nave.maxX, nave.maxZ]]) {
-    kit.box(qx, y + 1, qz, qx, C.naveEave, qz, DUST_SANDSTONE);
+  // 3. Rooftop parapet, stair bulkhead & bespoke architectural crown
+  const topB = floorBounds(floors - 1);
+  const { x0: rx0, z0: rz0, x1: rx1, z1: rz1 } = topB;
+  const rmx = (rx0 + rx1) >> 1;
+  const rmz = (rz0 + rz1) >> 1;
+  let ridge = roofY + 2;
+
+  if (spec.roofStyle === 'copper-crown' || spec.roofStyle === 'slate-crown') {
+    // 1:1 pitched Nordic crown roof directly lifted by `roofSkins()` in fjord-village.js!
+    const roofMat = spec.roofMat ?? ROOF;
+    const axis = spec.roofAxis ?? 'x';
+    // Leave top stair bulkhead landing enclosed safely underneath the pitched attic gable!
+    ridge = cleanGableCrown(kit, rx0, rz0, rx1, rz1, roofY + 1, axis, roofMat, spec.wallMat, {
+      overhang: 1, rafterMat: TIMBER, trussEvery: 3,
+    });
+  } else {
+    // Flat urban high-rise rooftop with protective concrete parapet, stair penthouse, HVAC & landmark crown
+    kit.walls(rx0, rz0, rx1, rz1, roofY + 1, roofY + 1, CONCRETE);
+    kit.walls(rx0, rz0, rx1, rz1, roofY + 1, roofY + 1, spec.bandMat);
+
+    // Rooftop Stairhouse Bulkhead covering the top stairwell opening with an exit door onto the roof!
+    const sTop = stairSlot(rx0, rz0, rx1, rz1, spec.stairCorner, storeyH - 1);
+    const shX0 = Math.max(rx0 + 1, sTop.east ? sTop.sxStart - 2 : sTop.sxStart - 1);
+    const shX1 = Math.min(rx1 - 1, sTop.east ? sTop.sxStart + sTop.run + 1 : sTop.sxStart + sTop.run + 2);
+    const shZ0 = Math.max(rz0 + 1, sTop.sz0 - 1);
+    const shZ1 = Math.min(rz1 - 1, sTop.sz1 + 1);
+    kit.walls(shX0, shZ0, shX1, shZ1, roofY + 1, roofY + 3, CONCRETE);
+    kit.box(shX0, roofY + 4, shZ0, shX1, roofY + 4, shZ1, CONCRETE);
+    // Open door facing the center of the roof deck
+    const exitZ = sTop.south ? shZ0 : shZ1;
+    const exitX = (shX0 + shX1) >> 1;
+    kit.clear(exitX, roofY + 1, exitZ, Math.min(shX1 - 1, exitX + 1), roofY + 3, exitZ);
+    // Rooftop bulkhead door lamp
+    const blZ = sTop.south ? exitZ - 1 : exitZ + 1;
+    if (kit.solid(exitX, roofY + 3, exitZ)) {
+      kit.set(exitX, roofY + 3, exitZ, MC_GLOWSTONE);
+      lampRecords.push({ x: exitX, y: roofY + 3, z: exitZ, mount: 'wall', face: sTop.south ? '-z' : '+z', material: MC_GLOWSTONE });
+    }
+    void blZ;
+
+    // Rooftop HVAC chiller box (CORRUGATED_STEEL + RUST louver top) placed clear of stairhouse
+    const hx = sTop.east ? rx0 + 2 : rx1 - 4;
+    const hz = sTop.south ? rz0 + 2 : rz1 - 4;
+    if (hx >= rx0 + 2 && hx + 2 <= rx1 - 2 && hz >= rz0 + 2 && hz + 2 <= rz1 - 2) {
+      kit.box(hx, roofY + 1, hz, hx + 2, roofY + 2, hz + 2, CORRUGATED_STEEL);
+      kit.set(hx + 1, roofY + 3, hz + 1, RUST);
+    }
+
+    if (spec.roofStyle === 'spire-penthouse') {
+      // Modern mechanical crown & sleek broadcast telecom mast reaching y = roofY + 6 (y79!)
+      kit.box(rmx - 2, roofY + 1, rmz - 2, rmx + 2, roofY + 3, rmz + 2, CONCRETE);
+      kit.box(rmx - 1, roofY + 2, rmz - 2, rmx + 1, roofY + 2, rmz - 2, CORRUGATED_STEEL);
+      kit.box(rmx - 1, roofY + 2, rmz + 2, rmx + 1, roofY + 2, rmz + 2, CORRUGATED_STEEL);
+      kit.box(rmx, roofY + 4, rmz, rmx, roofY + 6, rmz, RUST);
+      kit.set(rmx, roofY + 7, rmz, TRUCK_RED);
+      kit.set(rmx, roofY + 8, rmz, MC_GLOWSTONE); // red/amber aviation beacon
+      lampRecords.push({ x: rmx, y: roofY + 8, z: rmz, mount: 'post', material: MC_GLOWSTONE });
+      ridge = roofY + 8;
+    } else if (spec.roofStyle === 'water-tower') {
+      // Classic rooftop Nordic timber-stave water tank on 4 sturdy concrete-braced legs (y = roofY+1 .. roofY+6)
+      const wx0 = rmx - 1, wx1 = rmx + 1, wz0 = rmz - 1, wz1 = rmz + 1;
+      for (const [lx, lz] of [[wx0, wz0], [wx1, wz0], [wx0, wz1], [wx1, wz1]]) {
+        kit.box(lx, roofY + 1, lz, lx, roofY + 2, lz, CONCRETE);
+      }
+      kit.box(wx0, roofY + 3, wz0, wx1, roofY + 3, wz1, CONCRETE);
+      kit.box(wx0, roofY + 4, wz0, wx1, roofY + 5, wz1, DUST_WOOD);
+      kit.walls(wx0, wz0, wx1, wz1, roofY + 4, roofY + 4, RUST); // iron tension hoop
+      kit.set(rmx, roofY + 6, rmz, SOOT_BRICK);
+      ridge = roofY + 6;
+    } else if (spec.roofStyle === 'comms-skylight') {
+      // Skylight atrium + twin rooftop communications masts
+      kit.box(rmx - 2, roofY, rmz - 2, rmx + 2, roofY, rmz + 2, ROOFLIGHT);
+      kit.box(rmx, roofY, rmz - 2, rmx, roofY, rmz + 2, CONCRETE);
+      kit.box(rmx - 2, roofY, rmz, rmx + 2, roofY, rmz, CONCRETE);
+      kit.box(rx0 + 2, roofY + 1, rz0 + 2, rx0 + 2, roofY + 5, rz0 + 2, RUST);
+      kit.set(rx0 + 2, roofY + 6, rz0 + 2, MC_GLOWSTONE);
+      kit.box(rx1 - 2, roofY + 1, rz1 - 2, rx1 - 2, roofY + 4, rz1 - 2, RUST);
+      lampRecords.push({ x: rx0 + 2, y: roofY + 6, z: rz0 + 2, mount: 'post', material: MC_GLOWSTONE });
+      ridge = roofY + 6;
+    } else if (spec.roofStyle === 'glass-pavilion') {
+      // Glazed corporate observation pavilion + rooftop beacon mast
+      kit.walls(rmx - 2, rmz - 2, rmx + 2, rmz + 2, roofY + 1, roofY + 3, GLASS);
+      for (const [cx, cz] of [[rmx - 2, rmz - 2], [rmx + 2, rmz - 2], [rmx - 2, rmz + 2], [rmx + 2, rmz + 2]]) {
+        kit.box(cx, roofY + 1, cz, cx, roofY + 3, cz, CONCRETE);
+      }
+      kit.box(rmx - 2, roofY + 1, rmz - 2, rmx + 2, roofY + 1, rmz + 2, CONCRETE);
+      kit.clear(rmx - 1, roofY + 1, rmz - 1, rmx + 1, roofY + 3, rmz + 1);
+      kit.clear(rmx, roofY + 1, rmz - 2, rmx, roofY + 3, rmz - 2);
+      kit.box(rmx - 2, roofY + 4, rmz - 2, rmx + 2, roofY + 4, rmz + 2, CONCRETE);
+      kit.box(rmx, roofY + 5, rmz, rmx, roofY + 7, rmz, RUST);
+      kit.set(rmx, roofY + 8, rmz, MC_GLOWSTONE);
+      lampRecords.push({ x: rmx, y: roofY + 8, z: rmz, mount: 'post', material: MC_GLOWSTONE });
+      ridge = roofY + 8;
+    }
   }
-  // Re-open chancel arch (north) and side cloister arches (west & east) inside nave
-  kit.clear(C.cx - 2, y + 1, nave.minZ, C.cx + 2, y + 5, nave.minZ);
-  kit.clear(nave.minX, y + 1, 738, nave.minX, y + 3, 741);
-  kit.clear(nave.maxX, y + 1, 738, nave.maxX, y + 3, 741);
 
-  // Tier 1 Cloister lean-to slate skirt roofs (1:1 slope against nave walls -> roofPitch + roofSkins!)
-  for (let z = cloister.minZ; z <= cloister.maxZ; z++) {
-    // West skirt climbing +x: x=265@y40, x=266@y41, x=267@y42
-    kit.set(cloister.minX - 1, C.cloisterEave, z, ROOF);
-    kit.set(cloister.minX,     C.cloisterEave + 1, z, ROOF);
-    kit.set(cloister.minX + 1, C.cloisterEave + 2, z, ROOF);
-    // Support purlin under inner skirt course
-    kit.set(cloister.minX + 1, C.cloisterEave + 1, z, TIMBER);
-    // East skirt climbing -x: x=279@y40, x=278@y41, x=277@y42
-    kit.set(cloister.maxX + 1, C.cloisterEave, z, ROOF);
-    kit.set(cloister.maxX,     C.cloisterEave + 1, z, ROOF);
-    kit.set(cloister.maxX - 1, C.cloisterEave + 2, z, ROOF);
-    kit.set(cloister.maxX - 1, C.cloisterEave + 1, z, TIMBER);
+  const feature = kit.feature('building', {
+    id: spec.id,
+    flag: 'B',
+    highrise: true,
+    minX: ax, minZ: az, maxX: bx, maxZ: bz,
+    floorY,
+    eave: roofY,
+    ridge,
+    floors,
+    storeyH,
+    enterable: true,
+    hard: !!spec.hard,
+    wall: spec.wallMat,
+    roofMat: spec.roofMat,
+    roofAxis: spec.roofAxis ?? 'x',
+    windows: windowRuns,
+    doors: doorRecords,
+    stairs: stairRecords,
+    lamps: lampRecords,
+    cornices: corniceLines,
+    awnings: awningRuns,
+    balconies: balconyRuns,
+    villageSpec: spec,
+  });
+  if (spec.hard) {
+    kit.feature('hard-building', { flag: 'B', id: spec.id, minX: ax, minZ: az, maxX: bx, maxZ: bz });
+  }
+  return feature;
+}
+
+// --------------------------------------------------- 2. Civic Clock & Bell Spire Tower (NW1)
+
+/**
+ * Solberg Civic Clock Spire (`solberg-civic-spire`): sleek 6-story Nordic granite,
+ * white-plaster & Falu-timber civic tower in the NW wedge between `hq-west-b` and
+ * `warden-b`, crowned by a soaring tapered Norwegian dark-slate spire (`y = 62..74`,
+ * lifted smoothly by `spireParts` + `revolve.ringStacks` in `fjord-village.js`!).
+ * Zero METAL on ground floor -> blasts & topples cleanly as a standalone landmark!
+ */
+function buildCivicSpire(kit) {
+  const C = CHURCH_SPEC;
+  const { minX: ax, minZ: az, maxX: bx, maxZ: bz } = C.r;
+  const y = C.floorY; // 37
+  const mx = C.cx;    // 270
+  const mz = C.cz;    // 737
+  const windowRuns = [];
+  const doorRecords = [];
+  const stairRecords = [];
+  const lampRecords = [];
+  const corniceLines = [];
+
+  // 1. Grounded foundation & open shaft clearance
+  kit.foundation(ax, az, bx, bz, y, CONCRETE, COBBLE_WALL, 44);
+
+  // 2. Lower Civic Podium (Floors 1-3: y = 37..49, 11x15 footprint)
+  for (let f = 0; f < 3; f++) {
+    const by = y + f * 4;
+    const topY = by + 4;
+    kit.walls(ax, az, bx, bz, by + 1, topY, f === 0 ? COBBLE_WALL : WHITE_PLASTER);
+    kit.walls(ax, az, bx, bz, topY, topY, PALE);
+    for (const [cx, cz] of [[ax, az], [bx, az], [ax, bz], [bx, bz]]) {
+      kit.box(cx, by + 1, cz, cx, topY, cz, CONCRETE);
+    }
+    // Tall arched civic lancets on north, south, west, east walls
+    if (f >= 1) {
+      for (const ux of [ax + 2, mx, bx - 2]) {
+        kit.box(ux, by + 2, az, ux, by + 3, az, GLASS);
+        kit.box(ux, by + 2, bz, ux, by + 3, bz, GLASS);
+        windowRuns.push(
+          { face: '-z', line: az, u0: ux, u1: ux, y0: by + 2, y1: by + 3, arched: true },
+          { face: '+z', line: bz, u0: ux, u1: ux, y0: by + 2, y1: by + 3, arched: true },
+        );
+      }
+      for (const uz of [az + 3, mz, bz - 3]) {
+        kit.box(ax, by + 2, uz, ax, by + 3, uz, GLASS);
+        kit.box(bx, by + 2, uz, bx, by + 3, uz, GLASS);
+        windowRuns.push(
+          { face: '-x', line: ax, u0: uz, u1: uz, y0: by + 2, y1: by + 3, arched: true },
+          { face: '+x', line: bx, u0: uz, u1: uz, y0: by + 2, y1: by + 3, arched: true },
+        );
+      }
+    }
+    buildFloorSlab(kit, ax, az, bx, bz, topY);
+    if (f === 0) {
+      // Grand South Portal facing Flag B Plaza + East & West side entrances
+      kit.clear(mx - 1, y + 1, bz, mx + 1, y + 3, bz);
+      kit.clear(bx, y + 1, mz - 1, bx, y + 3, mz);
+      kit.clear(ax, y + 1, mz - 1, ax, y + 3, mz);
+      doorRecords.push(
+        { face: '+z', line: bz, u0: mx - 1, u1: mx + 1, y0: y + 1, y1: y + 3, arch: true },
+        { face: '+x', line: bx, u0: mz - 1, u1: mz, y0: y + 1, y1: y + 3, arch: false },
+        { face: '-x', line: ax, u0: mz - 1, u1: mz, y0: y + 1, y1: y + 3, arch: false },
+      );
+      // Ground-floor arched storefront windows flanking portal
+      for (const uz of [az + 3, bz - 3]) {
+        kit.box(ax, y + 2, uz, ax, y + 3, uz, GLASS);
+        kit.box(bx, y + 2, uz, bx, y + 3, uz, GLASS);
+        windowRuns.push(
+          { face: '-x', line: ax, u0: uz, u1: uz, y0: y + 2, y1: y + 3, arched: true },
+          { face: '+x', line: bx, u0: uz, u1: uz, y0: y + 2, y1: y + 3, arched: true },
+        );
+      }
+    }
+    // Walkable interior stairs climbing along inner west/north shaft inside 7x7 upper tower footprint
+    placeStairFlight(kit, C.tower.minX, C.tower.minZ, C.tower.maxX, C.tower.maxZ, by, topY, (f & 1) ? 'ne' : 'sw', stairRecords, { isGround: f === 0 });
+    if (kit.solid(mx, topY, mz)) {
+      kit.set(mx, topY, mz, MC_GLOWSTONE);
+      lampRecords.push({ x: mx, y: topY, z: mz, mount: 'ceiling', material: MC_GLOWSTONE });
+    }
+  }
+  // Podium roof parapet around upper tower base (y = 50)
+  kit.walls(ax, az, bx, bz, y + 13, y + 13, PALE);
+
+  // 3. Upper Clock & Belfry Tower Shaft (7x7: 267..273, 734..740, y = 49..61)
+  const T = C.tower;
+  for (let f = 3; f < 6; f++) {
+    const by = y + f * 4;
+    const topY = by + 4;
+    kit.walls(T.minX, T.minZ, T.maxX, T.maxZ, by + 1, topY, f === 5 ? DUST_WOOD : WHITE_PLASTER);
+    for (const [cx, cz] of [[T.minX, T.minZ], [T.maxX, T.minZ], [T.minX, T.maxZ], [T.maxX, T.maxZ]]) {
+      kit.box(cx, by + 1, cz, cx, topY, cz, CONCRETE);
+    }
+    if (f < 5) {
+      // Clockface / observation arched windows on all 4 sides
+      kit.box(mx - 1, by + 2, T.minZ, mx + 1, by + 3, T.minZ, GLASS);
+      kit.box(mx - 1, by + 2, T.maxZ, mx + 1, by + 3, T.maxZ, GLASS);
+      kit.box(T.minX, by + 2, mz - 1, T.minX, by + 3, mz + 1, GLASS);
+      kit.box(T.maxX, by + 2, mz - 1, T.maxX, by + 3, mz + 1, GLASS);
+      windowRuns.push(
+        { face: '-z', line: T.minZ, u0: mx - 1, u1: mx + 1, y0: by + 2, y1: by + 3, arched: true },
+        { face: '+z', line: T.maxZ, u0: mx - 1, u1: mx + 1, y0: by + 2, y1: by + 3, arched: true },
+        { face: '-x', line: T.minX, u0: mz - 1, u1: mz + 1, y0: by + 2, y1: by + 3, arched: true },
+        { face: '+x', line: T.maxX, u0: mz - 1, u1: mz + 1, y0: by + 2, y1: by + 3, arched: true },
+      );
+      buildFloorSlab(kit, T.minX, T.minZ, T.maxX, T.maxZ, topY);
+      placeStairFlight(kit, T.minX, T.minZ, T.maxX, T.maxZ, by, topY, (f & 1) ? 'ne' : 'sw', stairRecords);
+    } else {
+      // Open panoramic belfry sniper perch at y = 57..61!
+      kit.clear(mx - 1, by + 2, T.minZ, mx + 1, by + 3, T.minZ);
+      kit.clear(mx - 1, by + 2, T.maxZ, mx + 1, by + 3, T.maxZ);
+      kit.clear(T.minX, by + 2, mz - 1, T.minX, by + 3, mz + 1);
+      kit.clear(T.maxX, by + 2, mz - 1, T.maxX, by + 3, mz + 1);
+      // Hanging bronze bell + belfry lamp under concrete crossbeams (zero pins!)
+      kit.box(T.minX - 1, C.eaveY, T.minZ - 1, T.maxX + 1, C.eaveY, T.maxZ + 1, CONCRETE);
+      kit.clear(T.minX + 1, C.eaveY, T.minZ + 1, T.maxX - 1, C.eaveY, T.maxZ - 1);
+      kit.box(T.minX + 1, C.eaveY, mz, T.maxX - 1, C.eaveY, mz, CONCRETE);
+      kit.box(mx, C.eaveY, T.minZ + 1, mx, C.eaveY, T.maxZ - 1, CONCRETE);
+      kit.set(mx, C.eaveY - 1, mz, RUST);
+      kit.set(mx, C.eaveY - 2, mz, BUS_YELLOW);
+      kit.set(mx, C.eaveY - 1, mz - 1, MC_GLOWSTONE);
+      lampRecords.push({ x: mx, y: C.eaveY - 1, z: mz - 1, mount: 'ceiling', material: MC_GLOWSTONE });
+      corniceLines.push(
+        { face: '-z', line: T.minZ - 1, u0: T.minX, u1: T.maxX, y: C.eaveY, trim: PALE },
+        { face: '+z', line: T.maxZ + 1, u0: T.minX, u1: T.maxX, y: C.eaveY, trim: PALE },
+        { face: '-x', line: T.minX - 1, u0: T.minZ, u1: T.maxZ, y: C.eaveY, trim: PALE },
+        { face: '+x', line: T.maxX + 1, u0: T.minZ, u1: T.maxZ, y: C.eaveY, trim: PALE },
+      );
+    }
   }
 
-  // Tall arched clerestory lancet windows on east & west upper nave walls (y43..45)
-  for (const wz of [737, 740, 742]) {
-    kit.box(nave.minX, y + 7, wz, nave.minX, y + 9, wz, GLASS);
-    kit.box(nave.maxX, y + 7, wz, nave.maxX, y + 9, wz, GLASS);
-    windowRuns.push(
-      { face: '-x', line: nave.minX, u0: wz, u1: wz, y0: y + 7, y1: y + 9, arched: true },
-      { face: '+x', line: nave.maxX, u0: wz, u1: wz, y0: y + 7, y1: y + 9, arched: true },
-    );
-  }
-
-  // Sanctuary interior: blonde spruce pews (leaving chancel arch z=735 & side doors z=739..740 clear!)
-  // + heavy nave timber stave pillars, collar beams, king-post truss & hanging amber chandeliers
-  for (const pz of [737, 742]) {
-    kit.box(nave.minX + 1, y + 1, pz, C.cx - 2, y + 1, pz, PLANK);
-    kit.box(C.cx + 2, y + 1, pz, nave.maxX - 1, y + 1, pz, PLANK);
-    kit.box(nave.minX + 1, y + 1, pz, nave.minX + 1, C.naveEave, pz, TIMBER);
-    kit.box(nave.maxX - 1, y + 1, pz, nave.maxX - 1, C.naveEave, pz, TIMBER);
-    kit.box(nave.minX + 1, C.naveEave, pz, nave.maxX - 1, C.naveEave, pz, TIMBER);
-    // Authentic Nordic stave king-post rising from collar-beam to ridge (0 roof pins!)
-    kit.box(C.cx, C.naveEave + 1, pz, C.cx, C.naveRidge - 1, pz, TIMBER);
-    // Warm amber chandelier block recessed in centre of collar beam + hanging glow globe
-    kit.set(C.cx, C.naveEave, pz, MC_GLOWSTONE);
-    kit.set(C.cx, C.naveEave - 1, pz, MC_GLOWSTONE);
-    lampRecords.push({ x: C.cx, y: C.naveEave - 1, z: pz, mount: 'ceiling', material: MC_GLOWSTONE });
-  }
-  // Tier 2 Nave steep 1:1 Norwegian slate roof (eave y47 -> ridge y52)
-  cleanGableRoof(kit, nave.minX, nave.minZ, nave.maxX, nave.maxZ, C.naveEave + 1, 'z', ROOF, TIMBER, { overhang: 1, trussEvery: 12 });
-  // Carved dark-timber Nordic dragon-prow gable finial on north ridge peak
-  kit.set(C.cx, C.naveRidge + 1, nave.minZ - 1, TIMBER);
-
-  // 5. Grand South Stave Belfry & Soaring Spire Tower (269..275, 744..750, belfry y55, cross y71)
-  kit.walls(tower.minX, tower.minZ, tower.maxX, tower.maxZ, y + 1, C.belfryY, TIMBER);
-  kit.walls(tower.minX, tower.minZ, tower.maxX, tower.maxZ, y + 1, y + 2, COBBLE_WALL);
-  for (const [qx, qz] of [[tower.minX, tower.minZ], [tower.maxX, tower.minZ], [tower.minX, tower.maxZ], [tower.maxX, tower.maxZ]]) {
-    kit.box(qx, y + 1, qz, qx, C.belfryY, qz, DUST_SANDSTONE);
-  }
-  kit.clear(tower.minX + 1, y + 1, tower.minZ + 1, tower.maxX - 1, C.belfryY - 1, tower.maxZ - 1);
-
-  // Grand South Portal (3 wide x 4 tall) facing Market Square + Nave Vestibule Arch (north)
-  kit.clear(C.cx - 1, y + 1, tower.maxZ, C.cx + 1, y + 4, tower.maxZ);
-  kit.clear(C.cx - 1, y + 1, tower.minZ, C.cx + 1, y + 4, tower.minZ);
-  doorRecords.push({ face: '+z', line: tower.maxZ, u0: C.cx - 1, u1: C.cx + 1, y0: y + 1, y1: y + 4, arch: true });
-
-  // Tall arched tower shaft lancet windows (south, west & east faces)
-  for (const [wy0, wy1] of [[y + 7, y + 9], [y + 11, y + 13]]) {
-    kit.box(C.cx, wy0, tower.maxZ, C.cx, wy1, tower.maxZ, GLASS);
-    kit.box(tower.minX, wy0, 747, tower.minX, wy1, 747, GLASS);
-    kit.box(tower.maxX, wy0, 747, tower.maxX, wy1, 747, GLASS);
-    windowRuns.push(
-      { face: '+z', line: tower.maxZ, u0: C.cx, u1: C.cx, y0: wy0, y1: wy1, arched: true },
-      { face: '-x', line: tower.minX, u0: 747, u1: 747, y0: wy0, y1: wy1, arched: true },
-      { face: '+x', line: tower.maxX, u0: 747, u1: 747, y0: wy0, y1: wy1, arched: true },
-    );
-  }
-
-  // Walkable interior spiral wooden staircase climbing 5x5 tower shaft from y36 -> y50 Belfry Overlook!
-  // Flight 1 (west inner wall x=270, rising -z from z=749 to z=746 onto NW landing 745@y40)
-  for (let s = 0; s < 4; s++) kit.box(270, y + 1, 749 - s, 270, y + 1 + s, 749 - s, PLANK);
-  kit.set(270, y + 4, 745, PLANK); // NW landing y40
-  stairRecords.push({ x0: 270, y0: y + 1, z0: 746, x1: 270, y1: y + 4, z1: 749, rise: '-z', material: PLANK });
-
-  // Flight 2 (north inner wall z=745, rising +x from x=271 to x=273 onto NE landing 274@y43)
-  for (let s = 0; s < 3; s++) kit.set(271 + s, y + 5 + s, 745, PLANK);
-  kit.set(274, y + 7, 745, PLANK); // NE landing y43
-  stairRecords.push({ x0: 271, y0: y + 5, z0: 745, x1: 273, y1: y + 7, z1: 745, rise: '+x', material: PLANK });
-
-  // Flight 3 (east inner wall x=274, rising +z from z=746 to z=748 onto SE landing 749@y46)
-  for (let s = 0; s < 3; s++) kit.set(274, y + 8 + s, 746 + s, PLANK);
-  kit.set(274, y + 10, 749, PLANK); // SE landing y46
-  stairRecords.push({ x0: 274, y0: y + 8, z0: 746, x1: 274, y1: y + 10, z1: 748, rise: '+z', material: PLANK });
-
-  // Flight 4 (south inner wall z=749, rising -x from x=273 to x=271 onto SW Belfry Deck y50)
-  for (let s = 0; s < 3; s++) kit.set(273 - s, y + 11 + s, 749, PLANK);
-  stairRecords.push({ x0: 271, y0: y + 11, z0: 749, x1: 273, y1: y + 13, z1: 749, rise: '-x', material: PLANK });
-
-  // Belfry Overlook Floor (y = 50) with clean open stairwell hatch above Flight 4 (271..273, 749)
-  kit.box(tower.minX + 1, C.belfryFloorY, tower.minZ + 1, tower.maxX - 1, C.belfryFloorY, tower.maxZ - 1, PLANK);
-  kit.clear(271, C.belfryFloorY, 749, 274, C.belfryFloorY, 749);
-  // Warm tower wall sconces lighting the stairwell
-  kit.set(274, y + 5, 747, MC_GLOWSTONE);
-  kit.set(270, y + 10, 747, MC_GLOWSTONE);
-  lampRecords.push(
-    { x: 274, y: y + 5, z: 747, mount: 'wall', face: '-x', material: MC_GLOWSTONE },
-    { x: 270, y: y + 10, z: 747, mount: 'wall', face: '+x', material: MC_GLOWSTONE },
-  );
-
-  // Belfry Bell Chamber (y = 51..55): open panoramic 3x3 arches on all 4 sides + timber louvre bar
-  for (const [ax, az, bx, bz] of [
-    [C.cx - 1, tower.minZ, C.cx + 1, tower.minZ],
-    [C.cx - 1, tower.maxZ, C.cx + 1, tower.maxZ],
-    [tower.minX, 746, tower.minX, 748],
-    [tower.maxX, 746, tower.maxX, 748],
-  ]) {
-    kit.clear(ax, C.belfryFloorY + 2, az, bx, C.belfryY - 1, bz);
-    kit.box(ax, C.belfryY - 1, az, bx, C.belfryY - 1, bz, TIMBER);
-  }
-  // Flared belfry cornice (y = 55) + heavy iron ceiling crossbeams carrying the hanging bronze bell (0 pins!)
-  kit.box(tower.minX - 1, C.belfryY, tower.minZ - 1, tower.maxX + 1, C.belfryY, tower.maxZ + 1, TIMBER);
-  kit.clear(tower.minX + 1, C.belfryY, tower.minZ + 1, tower.maxX - 1, C.belfryY, tower.maxZ - 1);
-  kit.box(tower.minX + 1, C.belfryY, 747, tower.maxX - 1, C.belfryY, 747, METAL);
-  kit.box(C.cx, C.belfryY, tower.minZ + 1, C.cx, C.belfryY, tower.maxZ - 1, METAL);
-  // Hanging bronze church bell (matches conquest-soundscape.js bell at Flag B!) + belfry lamp
-  kit.set(C.cx, C.belfryY - 1, 747, METAL);
-  kit.set(C.cx, C.belfryY - 2, 747, BUS_YELLOW);
-  kit.set(C.cx, C.belfryY - 1, 746, MC_GLOWSTONE);
-  lampRecords.push({ x: C.cx, y: C.belfryY - 1, z: 746, mount: 'ceiling', material: MC_GLOWSTONE });
-
-  // 6. Tier 3 Soaring Tapered Norwegian Slate Spire (y = 56..68, ROOF) + Iron Cross (y = 69..71)
-  // Four clean concentric square pyramid rings (0.25m twin + smooth revolve piece in fjord-village.js)
+  // 4. Tapered Norwegian Dark-Slate Square-Pyramid Spire (y = 62..74 -> spireParts + ringStacks!)
+  // Grounded concrete ring at y=61 + internal central concrete core post inside y=62..73 keeps spire & finial 0 pins!
   const spireTiers = [
-    [56, 58, 3], // 7x7: 269..275, 744..750
-    [59, 62, 2], // 5x5: 270..274, 745..749
-    [63, 66, 1], // 3x3: 271..273, 746..748
-    [67, 68, 0], // 1x1: 272, 747
+    [62, 64, 3], // 7x7: 267..273, 734..740
+    [65, 68, 2], // 5x5: 268..272, 735..739
+    [69, 72, 1], // 3x3: 269..271, 736..738
+    [73, 74, 0], // 1x1: 270, 737
   ];
   for (const [y0, y1, half] of spireTiers) {
     for (let yy = y0; yy <= y1; yy++) {
       if (half >= 1) {
-        kit.walls(C.cx - half, 747 - half, C.cx + half, 747 + half, yy, yy, ROOF);
-        // Step-in ring cap on transition layers guarantees 100% vertical face-contact support (0 pins!)
-        if (yy === y1 && half >= 1) {
-          kit.walls(C.cx - (half - 1), 747 - (half - 1), C.cx + (half - 1), 747 + (half - 1), yy, yy, ROOF);
+        kit.walls(mx - half, mz - half, mx + half, mz + half, yy, yy, ROOF);
+        if (yy === y1) {
+          kit.walls(mx - (half - 1), mz - (half - 1), mx + (half - 1), mz + (half - 1), yy, yy, ROOF);
         }
       } else {
-        kit.set(C.cx, yy, 747, ROOF);
+        kit.set(mx, yy, mz, ROOF);
       }
     }
   }
-  // Slender Norwegian iron cross finial topping out at y71
-  kit.box(C.cx, C.spireTopY + 1, 747, C.cx, C.crossTopY, 747, METAL);
-  kit.box(C.cx - 1, C.crossTopY - 1, 747, C.cx + 1, C.crossTopY - 1, 747, METAL);
-
-  // Windward snowdrift against west & north church plinth
-  snowDrift(kit, apse.minX - 2, apse.minZ - 1, apse.minX - 1, apse.maxZ - 1, { height: 2, wallEdge: '+x' });
+  // Slender finial spire mast & beacon (y = 75..77), supported via internal concrete king-post stopping at y=71 (strictly below y=72 ROOF cap!)
+  kit.box(mx, C.eaveY + 1, mz, mx, C.spireTopY - 3, mz, CONCRETE);
+  kit.box(mx, C.spireTopY + 1, mz, mx, C.crossTopY, mz, RUST);
+  kit.box(mx - 1, C.crossTopY - 1, mz, mx + 1, C.crossTopY - 1, mz, RUST);
 
   kit.feature('building', {
     id: C.id,
     flag: 'B',
     church: true,
-    minX: cloister.minX, minZ: cloister.minZ, maxX: cloister.maxX, maxZ: cloister.maxZ,
-    floorY: y, eave: C.naveEave, ridge: C.crossTopY,
-    enterable: true, hard: true,
+    minX: ax, minZ: az, maxX: bx, maxZ: bz,
+    floorY: y,
+    eave: C.eaveY,
+    ridge: C.crossTopY,
+    enterable: true,
+    hard: true,
     windows: windowRuns,
     doors: doorRecords,
     stairs: stairRecords,
     lamps: lampRecords,
+    cornices: corniceLines,
   });
-  kit.feature('hard-building', {
-    flag: 'B', id: C.id,
-    minX: nave.minX, minZ: nave.minZ, maxX: nave.maxX, maxZ: tower.maxZ,
-  });
-  kit.feature('landmark', {
-    id: C.id, kind: 'church spire', x: C.cx + 0.5, y: C.crossTopY, z: 747.5, primary: true,
-  });
+  kit.feature('hard-building', { flag: 'B', id: C.id, minX: ax, minZ: az, maxX: bx, maxZ: bz });
+  kit.feature('landmark', { id: C.id, kind: 'civic spire', x: mx + 0.5, y: C.crossTopY, z: mz + 0.5, primary: true });
 }
 
-// --------------------------------------------------- 2. Chalets, Inn, Bakery & Town Hall
+// --------------------------------------------------- 3. Twin Staggered Destructible Skybridges
 
 /**
- * Add bespoke warm interiors (glowing `MOLTEN` fireplace hearths w/ soot-brick
- * chimneys rising cleanly through the roofline, oak banquet tables, barracks
- * bunks, workbenches, crate shelving) to each enterable Nordic building while
- * preserving unobstructed doorways and stairs.
+ * Build twin staggered glazed pedestrian skybridges spanning East Boulevard (`b-e`)
+ * between `solberg-east-north` and `solberg-east-south`. Blastable CONCRETE decks
+ * and roofs (`span 10`, max hop 9 -> 0 pins!), panoramic GLASS corridors, structural
+ * frame ribs every 4 m, warm overhead lights, and open walk-through portals at both ends.
  */
-function furnishNordicInterior(kit, b, spec) {
-  const { minX: ax, maxX: bx, minZ: az, maxZ: bz, floorY: y, floors, storeyH } = b;
-  const mx = (ax + bx) >> 1, mz = (az + bz) >> 1;
-  const hearths = [];
+function buildSkybridges(kit) {
+  for (const sb of SKYBRIDGES) {
+    const { x0, x1, z0, z1, northWallZ, southWallZ, deckY, height } = sb;
+    const roofY = deckY + height;
+    const windowRuns = [];
+    const lampRecords = [];
 
-  // 1. Glowing MOLTEN fireplace hearth + vertical soot-brick chimney breast
-  if (spec.hearth) {
-    let hx = mx, hz = mz, face = '-z';
-    if (spec.hearth.side === 'e') { hx = bx - 2; hz = mz; face = '-x'; }
-    else if (spec.hearth.side === 'w') { hx = ax + 2; hz = mz; face = '+x'; }
-    else if (spec.hearth.side === 'n') { hx = mx; hz = az + 2; face = '+z'; }
-    else if (spec.hearth.side === 's') { hx = mx; hz = bz - 2; face = '-z'; }
+    // 1. Continuous blastable CONCRETE floor deck & roof slab (ties cleanly into both tower walls!)
+    kit.box(x0, deckY, northWallZ, x1, deckY, southWallZ, CONCRETE);
+    kit.box(x0, roofY, northWallZ, x1, roofY, southWallZ, CONCRETE);
 
-    if (interiorClear(b, hx - 1, hz - 1, hx + 1, hz + 1)) {
-      furnishFurnaceHearth(kit, hx, y, hz, { face, height: storeyH - 1, molten: spec.hearth.molten });
-      // Narrow 1x1 soot-brick chimney flue rising cleanly through the roofline with a dressed granite cap
-      const flueTop = b.ridge + 1;
-      kit.box(hx, y + storeyH, hz, hx, flueTop, hz, SOOT_BRICK);
-      kit.set(hx, flueTop + 1, hz, DUST_SANDSTONE); // stone chimney cap
-      const grateX = face === '-x' ? hx - 1 : face === '+x' ? hx + 1 : hx;
-      const grateZ = face === '-z' ? hz - 1 : face === '+z' ? hz + 1 : hz;
-      hearths.push({ x: grateX, y: y + 2, z: grateZ, face });
+    // 2. Clear walkable interior corridor (2 m wide x 3 m tall) + punch walk-through portals in both towers!
+    kit.clear(x0 + 1, deckY + 1, northWallZ, x1 - 1, roofY - 1, southWallZ);
+
+    // 3. Low solid PALE/CONCRETE sill (deckY+1) + full panoramic GLASS walls (deckY+2..deckY+3)
+    kit.box(x0, deckY + 1, z0, x0, deckY + 1, z1, PALE);
+    kit.box(x1, deckY + 1, z0, x1, deckY + 1, z1, PALE);
+    kit.box(x0, deckY + 2, z0, x0, roofY - 1, z1, GLASS);
+    kit.box(x1, deckY + 2, z0, x1, roofY - 1, z1, GLASS);
+
+    // 4. Rhythmic CONCRETE portal frame ribs every 4 m (breaking glass into sleek 3 m glazed bays!)
+    let segStart = z0;
+    for (let z = z0 + 3; z <= z1; z += 4) {
+      if (z - 1 >= segStart) {
+        windowRuns.push(
+          { face: '-x', line: x0, u0: segStart, u1: z - 1, y0: deckY + 2, y1: roofY - 1 },
+          { face: '+x', line: x1, u0: segStart, u1: z - 1, y0: deckY + 2, y1: roofY - 1 },
+        );
+      }
+      kit.box(x0, deckY + 1, z, x0, roofY - 1, z, CONCRETE);
+      kit.box(x1, deckY + 1, z, x1, roofY - 1, z, CONCRETE);
+      segStart = z + 1;
     }
-  }
-
-  // 2. Role-specific interior furnishings (strictly clear of doors, stairs & hearth)
-  const avoidHearth = (x0, z0, x1, z1) => !hearths.some((h) => x0 <= h.x + 2 && x1 >= h.x - 2 && z0 <= h.z + 2 && z1 >= h.z - 2);
-  const canPlace = (x0, z0, x1, z1) => x0 > ax && x1 < bx && z0 > az && z1 < bz && interiorClear(b, x0, z0, x1, z1) && avoidHearth(x0, z0, x1, z1);
-
-  if (spec.role === 'townhall') {
-    // Grand council banquet table on ground floor + warm upstairs study/crates
-    if (canPlace(ax + 4, mz - 1, ax + 7, mz + 1)) furnishTable(kit, ax + 4, y, mz - 1, { w: 4, d: 2 });
-    if (canPlace(ax + 2, az + 1, ax + 5, az + 1)) furnishCrateShelf(kit, ax + 2, y, az + 1, { alongX: true, length: 4 });
-    if (floors >= 2) {
-      const y2 = y + storeyH;
-      if (canPlace(ax + 3, az + 2, ax + 5, az + 3)) furnishTable(kit, ax + 3, y2, az + 2, { w: 3, d: 2 });
-      if (canPlace(bx - 5, az + 1, bx - 3, az + 1)) furnishBunk(kit, bx - 5, y2, az + 1, { alongX: true, blanket: MC_WOOL_RED });
+    if (segStart <= z1) {
+      windowRuns.push(
+        { face: '-x', line: x0, u0: segStart, u1: z1, y0: deckY + 2, y1: roofY - 1 },
+        { face: '+x', line: x1, u0: segStart, u1: z1, y0: deckY + 2, y1: roofY - 1 },
+      );
     }
-  } else if (spec.role === 'inn') {
-    // Long alpine tavern tables & upstairs guest bunks
-    if (canPlace(mx - 1, az + 2, mx + 1, az + 4)) furnishTable(kit, mx - 1, y, az + 2, { w: 3, d: 2 });
-    if (canPlace(mx - 1, bz - 4, mx + 1, bz - 3)) furnishTable(kit, mx - 1, y, bz - 4, { w: 3, d: 2 });
-    if (floors >= 2) {
-      const y2 = y + storeyH;
-      if (canPlace(bx - 4, az + 1, bx - 2, az + 1)) furnishBunk(kit, bx - 4, y2, az + 1, { alongX: true, blanket: MC_WOOL_RED });
-      if (canPlace(bx - 4, bz - 2, bx - 2, bz - 2)) furnishBunk(kit, bx - 4, y2, bz - 2, { alongX: true, blanket: MC_WOOL_WHITE });
+
+    // 5. Recessed overhead corridor lamps spaced every 4 m
+    const mx = (x0 + x1) >> 1;
+    for (let lz = z0 + 2; lz <= z1 - 2; lz += 4) {
+      kit.set(mx, roofY, lz, MC_GLOWSTONE);
+      lampRecords.push({ x: mx, y: roofY, z: lz, mount: 'ceiling', material: MC_GLOWSTONE });
     }
-  } else if (spec.role === 'bakery') {
-    if (canPlace(ax + 4, bz - 2, ax + 7, bz - 2)) furnishCrateShelf(kit, ax + 4, y, bz - 2, { alongX: true, length: 4 });
-    if (canPlace(bx - 4, az + 2, bx - 2, az + 3)) furnishTable(kit, bx - 4, y, az + 2, { w: 3, d: 2 });
-  } else if (spec.role === 'smithy') {
-    if (canPlace(ax + 2, az + 1, ax + 5, az + 1)) furnishWorkbench(kit, ax + 2, y, az + 1, { alongX: true, length: 4 });
-    if (canPlace(ax + 2, bz - 2, ax + 5, bz - 2)) furnishCrateShelf(kit, ax + 2, y, bz - 2, { alongX: true, length: 4 });
-  } else if (spec.role === 'office') {
-    if (canPlace(mx - 1, mz - 1, mx + 1, mz)) furnishTable(kit, mx - 1, y, mz - 1, { w: 3, d: 2 });
-    if (canPlace(bx - 4, bz - 2, bx - 1, bz - 2)) furnishCrateShelf(kit, bx - 4, y, bz - 2, { alongX: true, length: 3 });
-  } else {
-    // Cozy Nordic quarters: bunk bed + table or supply rack
-    if (canPlace(ax + 2, bz - 2, ax + 4, bz - 2)) furnishBunk(kit, ax + 2, y, bz - 2, { alongX: true, blanket: MC_WOOL_RED });
-    if (canPlace(bx - 4, az + 2, bx - 2, az + 3)) furnishTable(kit, bx - 4, y, az + 2, { w: 3, d: 2 });
-  }
 
-  b.hearths = hearths;
-  b.villageSpec = spec;
-}
-
-function buildBuildings(kit) {
-  for (const spec of VILLAGE_BUILDINGS) {
-    const { r } = spec;
-    const b = nordicBuilding(kit, r.minX, r.minZ, r.maxX, r.maxZ, {
-      id: spec.id,
+    kit.feature('skybridge', {
+      id: sb.id,
       flag: 'B',
-      hard: spec.hard,
-      floors: spec.floors,
-      storeyH: spec.storeyH,
-      axis: spec.axis,
-      doors: spec.doors,
-      wall: spec.wall,
-      plinth: COBBLE_WALL,
-      quoin: DUST_SANDSTONE,
-      floorMat: PLANK,
-      roofMat: spec.roofMat,
-      gableMat: spec.wall,
-      trimMat: TIMBER,
-      roofStyle: 'gable',
-      pitchOverhang: 1,
-      skylights: false,
-      lights: true,
-      lightMat: MC_GLOWSTONE,
-      partitions: false,
-      stairs: spec.floors > 1,
-      stairCorner: spec.stairCorner,
-      windows: true,
-      windowH: 2,
-      snowDrifts: spec.snowDrifts,
-      interior: 'empty',
+      minX: x0, maxX: x1, minZ: z0, maxZ: z1,
+      deckY, roofY,
+      windows: windowRuns,
+      lamps: lampRecords,
     });
-    finishGableEaveBeam(kit, b);
-    furnishNordicInterior(kit, b, spec);
   }
 }
 
-// --------------------------------------------------- 3. Cobbled Market Square, Well & Stalls
+// --------------------------------------------------- 4. Urban Avenues, Transit Plaza & Street Furniture
 
-function buildMarketSquare(kit) {
-  // Organic cobbled market plaza centered on Flag B (294, 774), leaving roads untouched
-  for (let z = FLAG.z - 22; z <= FLAG.z + 24; z++) {
-    for (let x = FLAG.x - 24; x <= FLAG.x + 22; x++) {
-      if (!inBox(x, z)) continue;
-      if (kit.isRoad(x, z, 0.2) || kit.isWater(x, z)) continue;
-      const dx = (x + 0.5 - (FLAG.x - 1)) / 21;
-      const dz = (z + 0.5 - (FLAG.z + 2)) / 20;
-      const d = Math.hypot(dx, dz);
-      if (d > 1.0) continue;
+function buildUrbanPlazaAndStreets(kit) {
+  // 1. Paved urban sidewalk apron & Solberg Central Transit Plaza centered on Flag B (294, 774)
+  for (let z = 708; z <= 822; z++) {
+    for (let x = 246; x <= 346; x++) {
+      if (!inBox(x, z) || kit.isRoad(x, z, 0.2) || kit.isWater(x, z)) continue;
       const g = kit.top(x, z);
-      // Only paint exposed natural terrain top (never overwrite building floors)
-      if (kit.surface(x, z) !== g) continue;
-      // Decorative dressed granite border curb around the inner flag plaza
+      if (kit.surface(x, z) !== g) continue; // never overwrite building foundations!
       const ring = Math.hypot(x + 0.5 - FLAG.x, z + 0.5 - FLAG.z);
-      kit.paint(x, z, ring >= 6.5 && ring <= 7.5 ? DUST_SANDSTONE : MC_COBBLE);
+      if (ring <= 26) {
+        // Central Transit Plaza: dressed granite cobbles + crisp PALE concentric plaza inlays
+        const inlay = (ring >= 6.5 && ring <= 7.5) || (ring >= 15.5 && ring <= 16.5);
+        kit.paint(x, z, inlay ? PALE : MC_COBBLE);
+      } else if (x >= 248 && x <= 344 && z >= 710 && z <= 818) {
+        // City block sidewalks surrounding every high-rise
+        kit.paint(x, z, ((x + z) & 3) === 0 ? MC_COBBLE : CONCRETE);
+      }
     }
   }
 
-  // Stepped cobble village lanes connecting square -> church, inn, bakery, town hall & upper terraces
-  for (const lane of VILLAGE_LANES) {
-    for (let i = 1; i < lane.length; i++) {
-      for (const [x, z] of lineCells(lane[i - 1][0], lane[i - 1][1], lane[i][0], lane[i][1])) {
-        for (let dz = -1; dz <= 1; dz++) {
-          for (let dx = -1; dx <= 1; dx++) {
+  // 2. Paved ASPHALT urban cross-streets with crosswalk zebra stripes connecting every block
+  for (const avenue of CITY_AVENUES) {
+    for (let i = 1; i < avenue.length; i++) {
+      for (const [x, z] of lineCells(avenue[i - 1][0], avenue[i - 1][1], avenue[i][0], avenue[i][1])) {
+        for (let dz = -2; dz <= 2; dz++) {
+          for (let dx = -2; dx <= 2; dx++) {
             const cx = x + dx, cz = z + dz;
-            if (!inBox(cx, cz) || kit.isRoad(cx, cz, 0.2)) continue;
+            if (!inBox(cx, cz) || kit.isRoad(cx, cz, 0.2) || kit.isWater(cx, cz)) continue;
             if (kit.surface(cx, cz) !== kit.top(cx, cz)) continue;
-            kit.paint(cx, cz, MC_COBBLE);
+            // Subtle pale lane markings along street centerlines
+            const center = dx === 0 && dz === 0 && (((cx + cz) % 5) < 2);
+            kit.paint(cx, cz, center ? PALE : ASPHALT);
           }
         }
       }
     }
   }
 
-  // Dressed Granite Village Well / Fountain (WELL_AT = 286.5, 779.5) — smooth revolved kerb + roof!
+  // 3. Dressed Granite Plaza Fountain Pavilion (`WELL_AT = 286.5, 779.5`, revolve.well compatible!)
   const wx = Math.floor(WELL_AT.x), wz = Math.floor(WELL_AT.z);
   const wg = kit.top(wx, wz);
   kit.cylinder(WELL_AT.x, WELL_AT.z, 1.6, wg + 1, wg + 1, COBBLE_WALL);
-  kit.set(wx, wg, wz, MC_CLAY); // frozen glacial ice / cold water mirror at basin center
+  kit.set(wx, wg, wz, MC_CLAY);
   for (const [dx, dz] of [[-1, -1], [1, 1]]) {
     kit.box(wx + dx, wg + 2, wz + dz, wx + dx, wg + 3, wz + dz, TIMBER);
   }
   kit.box(wx - 1, wg + 4, wz - 1, wx + 1, wg + 4, wz + 1, ROOF);
   kit.feature('cover', { cover: 'well', x: WELL_AT.x, z: WELL_AT.z, y: wg + 1, height: 1 });
 
-  // Covered Nordic Timber Market Stalls (solid posts, plank counter, crate wares, striped timber awning + lantern)
+  // 4. Covered Transit Plaza Kiosks / Bus Shelters (clean urban cover & warm glow)
   for (const st of MARKET_STALLS) {
     const g = kit.maxTop(st.x0, st.z0, st.x1, st.z1);
-    kit.foundation(st.x0, st.z0, st.x1, st.z1, g, MC_COBBLE, COBBLE_WALL, 5);
-    // 4 dark timber corner posts
+    kit.foundation(st.x0, st.z0, st.x1, st.z1, g, CONCRETE, COBBLE_WALL, 5);
     for (const [px, pz] of [[st.x0, st.z0], [st.x1, st.z0], [st.x0, st.z1], [st.x1, st.z1]]) {
       kit.box(px, g + 1, pz, px, g + 3, pz, TIMBER);
     }
-    // Counter bench + Nordic goods crates + vibrant Nordic painted awning canopy
     if (st.axis === 'x') {
-      kit.box(st.x0 + 1, g + 1, st.z1, st.x1 - 1, g + 1, st.z1, PLANK);
-      kit.set(st.x0 + 1, g + 1, st.z0, DUST_CRATE);
-      kit.set(st.x1 - 1, g + 1, st.z0, DUST_CRATE);
+      kit.box(st.x0 + 1, g + 1, st.z1, st.x1 - 1, g + 1, st.z1, CONCRETE);
+      kit.box(st.x0 + 1, g + 2, st.z1, st.x1 - 1, g + 3, st.z1, GLASS);
       kit.box(st.x0, g + 3, st.z0, st.x1, g + 3, st.z0, TIMBER);
       for (let x = st.x0; x <= st.x1; x++) {
         kit.box(x, g + 4, st.z0, x, g + 4, st.z1, (x & 1) === 0 ? st.trim : WHITE_PLASTER);
       }
       kit.set((st.x0 + st.x1) >> 1, g + 3, st.z1, MC_GLOWSTONE);
     } else {
-      kit.box(st.x1, g + 1, st.z0 + 1, st.x1, g + 1, st.z1 - 1, PLANK);
-      kit.set(st.x0, g + 1, st.z0 + 1, DUST_CRATE);
-      kit.set(st.x0, g + 1, st.z1 - 1, DUST_CRATE);
+      kit.box(st.x1, g + 1, st.z0 + 1, st.x1, g + 1, st.z1 - 1, CONCRETE);
+      kit.box(st.x1, g + 2, st.z0 + 1, st.x1, g + 3, st.z1 - 1, GLASS);
       kit.box(st.x0, g + 3, st.z0, st.x0, g + 3, st.z1, TIMBER);
       for (let z = st.z0; z <= st.z1; z++) {
         kit.box(st.x0, g + 4, z, st.x1, g + 4, z, (z & 1) === 0 ? st.trim : WHITE_PLASTER);
@@ -699,87 +1103,57 @@ function buildMarketSquare(kit) {
     kit.feature('cover', { cover: 'stall', id: st.id, minX: st.x0, minZ: st.z0, maxX: st.x1, maxZ: st.z1, floorY: g, height: 4 });
   }
 
-  // Alpine Woodpile Sheds (timber log stacks under sheltered plank canopies)
-  for (const sh of WOODPILE_SHEDS) {
-    const g = kit.maxTop(sh.x0, sh.z0, sh.x1, sh.z1);
-    kit.foundation(sh.x0, sh.z0, sh.x1, sh.z1, g, GRAVEL, COBBLE_WALL, 4);
-    for (const [px, pz] of [[sh.x0, sh.z0], [sh.x1, sh.z0], [sh.x0, sh.z1], [sh.x1, sh.z1]]) {
-      kit.box(px, g + 1, pz, px, g + 3, pz, TIMBER);
-    }
-    kit.box(sh.x0 + 1, g + 1, sh.z0 + 1, sh.x1 - 1, g + 2, sh.z1 - 1, WOOD);
-    kit.box(sh.x0, g + 3, sh.z0, sh.x1, g + 3, sh.z1, PLANK);
-    kit.feature('cover', { cover: 'woodpile', minX: sh.x0, minZ: sh.z0, maxX: sh.x1, maxZ: sh.z1, height: 3 });
-  }
-
-  // Warm Nordic street lantern posts lighting the square, churchyard & lanes
+  // 5. Sleek Urban Streetlights flanking avenues & plaza margins
   for (const lp of LANTERN_POSTS) {
     if (!inBox(lp.x, lp.z) || kit.isRoad(lp.x, lp.z, 1.0)) continue;
     const g = kit.top(lp.x, lp.z);
     if (kit.surface(lp.x, lp.z) !== g) continue;
-    kit.box(lp.x, g + 1, lp.z, lp.x, g + 3, lp.z, TIMBER);
+    kit.box(lp.x, g + 1, lp.z, lp.x, g + 3, lp.z, RUST);
     kit.set(lp.x, g + 4, lp.z, MC_GLOWSTONE);
     kit.feature('lantern-post', { x: lp.x, y: g + 4, z: lp.z });
-    kit.recordLight({ x: lp.x + 0.5, y: g + 4.5, z: lp.z + 0.5, color: 0xffc87a, range: 14 });
+    kit.recordLight({ x: lp.x + 0.5, y: g + 4.5, z: lp.z + 0.5, color: 0xffd28a, range: 15 });
   }
 
-  // Jeep gravel parking apron (keeps flag-B-jeep pad 277..284, 789..796 clean & readable)
-  kit.paintRect(277, 789, 284, 796, GRAVEL);
+  // 6. Clean paved Jeep motor-pool parking bay (`flag-B-jeep` at 280.5, 792.5)
+  kit.paintRect(277, 789, 284, 796, ASPHALT);
 }
 
-// --------------------------------------------------- 4. Terraced Walls, Fences, Tactics & Flora
+// --------------------------------------------------- 5. Urban Defenses, Street Cover & Framing Nature
 
-function buildVillageDefensesAndNature(kit, rng) {
-  // Terraced granite cobble retaining walls & churchyard stone walls
-  stoneWall(kit, [[262, 730], [262, 746]], { height: 2, snowCap: false, roadMargin: 1.8 });
-  stoneWall(kit, [[267, 752], [270, 752]], { height: 1, snowCap: false, roadMargin: 1.5 });
-  stoneWall(kit, [[275, 752], [277, 752]], { height: 1, snowCap: false, roadMargin: 1.5 });
-  stoneWall(kit, [[248, 764], [248, 784], [252, 784]], { height: 2, snowCap: false, roadMargin: 1.8 });
-  stoneWall(kit, [[251, 790], [251, 806], [262, 806]], { height: 2, snowCap: false, roadMargin: 1.8 });
-  stoneWall(kit, [[288, 814], [308, 814]], { height: 2, snowCap: false, roadMargin: 1.8 });
-  stoneWall(kit, [[331, 785], [338, 785], [338, 802]], { height: 2, snowCap: false, roadMargin: 1.8 });
-  stoneWall(kit, [[316, 748], [334, 748]], { height: 1, snowCap: false, roadMargin: 1.8 });
+function buildUrbanDefensesAndNature(kit, rng) {
+  // Concrete Jersey barriers & urban sandbag checkpoints along main avenue approaches
+  concreteBarrier(kit, 319, 772, { alongX: true, length: 4, height: 2 });
+  concreteBarrier(kit, 319, 784, { alongX: true, length: 4, height: 2 });
+  concreteBarrier(kit, 290, 746, { alongX: true, length: 4, height: 2 });
+  concreteBarrier(kit, 270, 758, { alongX: false, length: 4, height: 2 });
+  concreteBarrier(kit, 282, 799, { alongX: true, length: 4, height: 1 });
 
-  // Nordic post-and-rail timber fences bordering yards, lanes & upper pasture terraces
-  timberFence(kit, [[230, 758], [248, 758]], { roadMargin: 2.0 });
-  timberFence(kit, [[230, 782], [244, 782]], { roadMargin: 2.0 });
-  timberFence(kit, [[260, 828], [292, 828]], { roadMargin: 2.0 });
-  timberFence(kit, [[312, 821], [336, 821]], { roadMargin: 2.0 });
-  timberFence(kit, [[289, 715], [307, 715]], { roadMargin: 2.0 });
-  timberFence(kit, [[348, 754], [354, 754], [354, 772]], { roadMargin: 2.0 });
+  sandbagLine(kit, [[318, 764], [322, 764]], { height: 2, roadMargin: 2.0 });
+  sandbagLine(kit, [[344, 766], [350, 766]], { height: 2, roadMargin: 2.0 });
+  sandbagLine(kit, [[344, 790], [350, 790]], { height: 2, roadMargin: 2.0 });
+  sandbagNest(kit, 351, 796, { facing: '+x', snowCap: false });
+  sandbagNest(kit, 318, 738, { facing: '+x', snowCap: false });
 
-  // Tactical sandbag barricades & arctic MG nests covering eastern & northern approaches
-  // (keeps eastern roads wide open for infantry/vehicles while giving crisp urban firefights!)
-  sandbagLine(kit, [[320, 770], [328, 770]], { height: 2, roadMargin: 2.0 });
-  sandbagLine(kit, [[331, 782], [339, 782]], { height: 2, roadMargin: 2.0 });
-  sandbagLine(kit, [[286, 742], [294, 742]], { height: 2, roadMargin: 2.0 });
-  sandbagLine(kit, [[299, 761], [303, 761]], { height: 1, roadMargin: 2.0 });
-  sandbagNest(kit, 344, 790, { facing: '+x', snowCap: false });
-  sandbagNest(kit, 320, 742, { facing: '+x', snowCap: false });
+  // Low granite street-edge planter retaining walls framing outer avenues
+  stoneWall(kit, [[244, 766], [244, 783]], { height: 1, snowCap: false, roadMargin: 2.0 });
+  stoneWall(kit, [[284, 822], [302, 822]], { height: 2, snowCap: false, roadMargin: 2.0 });
+  stoneWall(kit, [[322, 812], [342, 812]], { height: 2, snowCap: false, roadMargin: 2.0 });
 
-  // Parked Arctic Supply Truck / Snowplow near Bakery & Jeep Yard (off road & clear of jeep!)
-  arcticTruck(kit, 267, 800, { alongX: true, snowplow: true, colour: BUS_YELLOW });
+  // Parked Nordic City Utility Snowplow Truck on the SW avenue (clear of jeep & buildings!)
+  arcticTruck(kit, 276, 814, { alongX: false, snowplow: true, colour: BUS_YELLOW });
 
-  // Supply crate stacks & timber log stacks providing crisp micro-cover
-  supplyCrates(kit, 289, 793, { w: 2, d: 2, h: 2, tarp: true });
-  supplyCrates(kit, 309, 796, { w: 2, d: 2, h: 1 });
-  supplyCrates(kit, 333, 766, { w: 2, d: 2, h: 2 });
-  timberStack(kit, 250, 799, { alongX: false, length: 5, rows: 2 });
-  timberStack(kit, 244, 718, { alongX: false, length: 5, rows: 2 });
+  // Urban supply crates near plaza corners & boulevard checkpoints
+  supplyCrates(kit, 287, 796, { w: 2, d: 2, h: 2, tarp: true });
+  supplyCrates(kit, 319, 792, { w: 2, d: 2, h: 1 });
+  supplyCrates(kit, 344, 756, { w: 2, d: 2, h: 2 });
 
-  // Scenic windward snowdrifts banking along outer hillside fences & walls
-  snowDrift(kit, 224, 765, 229, 776, { height: 2, wallEdge: '+x' });
-  snowDrift(kit, 228, 792, 233, 802, { height: 2, wallEdge: '+x' });
-  snowDrift(kit, 274, 826, 286, 829, { height: 2, wallEdge: '-z' });
-
-  // Snow-dusted Boreal Spruces (`nordicPine`, height <= 13 keeps crown span <= 4 -> 0 pins!),
-  // Alpine Birches (`alpineBirch`) & Granite Boulders framing the village & hillside terraces.
+  // Boreal pines, alpine birches & granite boulders framing the outer city perimeter
   const pines = [
     [224, 744, 13], [228, 756, 12], [222, 782, 13], [226, 808, 13], [234, 824, 12],
     [252, 832, 13], [270, 838, 12], [296, 834, 13], [322, 832, 12], [344, 822, 12],
-    [354, 804, 13], [358, 776, 12], [356, 748, 13], [346, 734, 12], [318, 714, 13],
-    [298, 706, 13], [266, 708, 12], [240, 708, 12], [232, 728, 13], [260, 728, 11],
-    [308, 726, 12], [336, 808, 12], [254, 812, 12], [226, 836, 13], [362, 816, 12],
-    [254, 718, 13], [320, 812, 12], [328, 814, 11], [248, 722, 11],
+    [358, 806, 13], [360, 774, 12], [358, 748, 13], [350, 734, 12], [318, 712, 13],
+    [298, 704, 13], [266, 708, 12], [240, 708, 12], [232, 728, 13], [254, 720, 12],
+    [238, 770, 12], [240, 798, 12], [250, 818, 12], [354, 760, 12], [356, 790, 12],
   ];
   for (const [tx, tz, h] of pines) {
     if (!inBox(tx, tz) || roadClearance(tx + 0.5, tz + 0.5) < 3.5) continue;
@@ -788,9 +1162,8 @@ function buildVillageDefensesAndNature(kit, rng) {
   }
 
   const birches = [
-    [262, 755, 8], [283, 732, 9], [316, 744, 8], [306, 808, 9],
-    [252, 758, 8], [278, 806, 8], [334, 796, 8], [244, 784, 9],
-    [304, 718, 8], [346, 778, 8],
+    [244, 754, 8], [283, 734, 9], [316, 744, 8], [308, 808, 9],
+    [248, 796, 8], [278, 826, 8], [346, 806, 8], [314, 720, 8],
   ];
   for (const [bx, bz, h] of birches) {
     if (!inBox(bx, bz) || roadClearance(bx + 0.5, bz + 0.5) < 2.5) continue;
@@ -799,7 +1172,7 @@ function buildVillageDefensesAndNature(kit, rng) {
   }
 
   const boulders = [
-    [224, 794], [248, 822], [306, 828], [348, 798], [350, 740], [236, 738], [278, 710],
+    [224, 794], [248, 826], [306, 832], [354, 814], [354, 738], [236, 738], [278, 708],
   ];
   for (const [rx, rz] of boulders) {
     if (!inBox(rx, rz) || roadClearance(rx + 0.5, rz + 0.5) < 3.0) continue;
@@ -810,24 +1183,27 @@ function buildVillageDefensesAndNature(kit, rng) {
 // --------------------------------------------------- public entry point
 
 /**
- * Build Flag B: Solberg Village (`fjord`), strictly inside `SITE_BOXES.village`.
+ * Build Flag B: Solberg City West (`fjord`), strictly inside `SITE_BOXES.village`.
  */
 export function buildVillage(kit) {
   const rng = seededRandom(0x501b39);
 
-  // 1. Iconic Multi-Tier Nordic Stave Church
-  buildStaveChurch(kit);
+  // 1. Six Distinct Urban High-Rise & Mid-Rise City Blocks (26-42 m tall)
+  for (const spec of VILLAGE_BUILDINGS) buildHighRise(kit, spec);
 
-  // 2. Twelve Terraced Nordic Chalets, Town Hall Lodge, Inn, Bakery & Smithy Barn
-  buildBuildings(kit);
+  // 2. Iconic NW Nordic Civic Clock & Bell Spire Tower (tapered slate spire y74, finial y77)
+  buildCivicSpire(kit);
 
-  // 3. Cobbled Market Square, Dressed Granite Well, Market Stalls, Woodpile Sheds & Street Lanterns
-  buildMarketSquare(kit);
+  // 3. Twin Staggered Destructible Glass Pedestrian Skybridges over East Boulevard (`b-e`)
+  buildSkybridges(kit);
 
-  // 4. Terraced Granite Retaining Walls, Timber Fences, Sandbag Barricades, Truck, Snowdrifts & Pines
-  buildVillageDefensesAndNature(kit, rng);
+  // 4. Solberg Central Transit Plaza, Paved Avenues, Fountain Pavilion, Kiosks & Streetlights
+  buildUrbanPlazaAndStreets(kit);
 
-  // 5. Explicit safety reservations for Flag B, Supply Cache & Jeep Pad
+  // 5. Urban Barriers, Sandbag Checkpoints, Utility Truck & Framing Alpine Pines/Birches
+  buildUrbanDefensesAndNature(kit, rng);
+
+  // 6. Explicit safety reservations for Flag B, Supply Cache & Jeep Pad
   kit.reserve(FLAG.x - 2, FLAG.z - 2, FLAG.x + 2, FLAG.z + 2, 5, 'flag-B');
   kit.reserve(JEEP.x - 3.5, JEEP.z - 3.5, JEEP.x + 3.5, JEEP.z + 3.5, 5, 'flag-B-jeep');
 }

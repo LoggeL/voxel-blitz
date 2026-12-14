@@ -17,7 +17,7 @@ import { AIR, isSolidBlock } from '../../shared/world/blocks.js';
 import { rubbleShape } from '../../shared/world/voxel-shapes.js';
 import {
   STRUCTURE_RULES, STRUCTURE_KIND as KIND, STRUCTURE_SIDE_COST as COST, STRUCTURE_DENSITY as DENSITY,
-  STRUCTURE_RUBBLE as RUBBLE, STRUCTURE_LOAD as LOAD, COLLAPSE_WEAPON,
+  STRUCTURE_RUBBLE as RUBBLE, STRUCTURE_LOAD as LOAD, COLLAPSE_WEAPON, structureRulesFor,
 } from '../../shared/structure.js';
 import { vehicleDef } from '../../shared/vehicle-defs.js';
 import {
@@ -76,6 +76,26 @@ const hash = (...values) => values.reduce((h, v) => Math.imul(h ^ (v | 0), 0x9E3
 /** True when the axis-aligned boxes [a0, a1] and [b0, b1] overlap on all axes. */
 const overlaps = (ax0, ay0, az0, ax1, ay1, az1, bx0, by0, bz0, bx1, by1, bz1) =>
   ax0 < bx1 && ax1 > bx0 && ay0 < by1 && ay1 > by0 && az0 < bz1 && az1 > bz0;
+
+/** Deterministic bottom-to-top 8^3 spatial bin order for overloaded releases. */
+const binOf = (key) => ((key >> 23) << 14) | (((key >> 13) & 127) << 7) | ((key >> 3) & 127);
+const orderLoadCells = (cells) => cells.slice().sort((a, b) => (binOf(a) - binOf(b)) || (a - b));
+
+/** Always bin directed-topple (`doom.fall`) towers into 8^3 height bands so each tier arcs out by its own rise. */
+function binGroups(cells, limit) {
+  const bins = new Map(), groups = [];
+  for (const c of cells) {
+    const key = pack(c.x >> 3, c.y >> 3, c.z >> 3);
+    let group = bins.get(key);
+    if (!group || group.length === limit) {
+      group = [];
+      bins.set(key, group);
+      groups.push(group);
+    }
+    group.push(c);
+  }
+  return groups.sort((a, b) => b.length - a.length);
+}
 
 /** A cell can carry rubble when at least half of its top is there (whole cells always). */
 function carriesRubble(shape) {
@@ -150,9 +170,11 @@ export function warmStructureTemplates(worlds, {
 }
 
 export class StructureSystem {
-  constructor(engine, { enabled = true, rules = STRUCTURE_RULES } = {}) {
+  constructor(engine, { enabled = true, rules = null } = {}) {
     this.engine = engine;
-    this.rules = rules;
+    this.autoRules = rules === null;
+    this.rules = rules ?? STRUCTURE_RULES;
+    this.resolvedRules = this.rules;
     this.enabled = enabled !== false;
     this.listener = (x, y, z, before, after) => this.onChange(x, y, z, before, after);
     this.world = null;
@@ -210,6 +232,10 @@ export class StructureSystem {
     if (this.world && this.world.onBlockChange === this.listener) this.world.onBlockChange = null;
     this.world = world;
     this.field = null;
+    if (this.autoRules && this.rules === this.resolvedRules) {
+      this.rules = structureRulesFor(world?.dimensions);
+      this.resolvedRules = this.rules;
+    }
     this.clearState();
     if (!this.enabled || !world || typeof world.getBlock !== 'function' || !world.dimensions
       || !Object.hasOwn(world, 'onBlockChange')) return false;
@@ -472,12 +498,13 @@ export class StructureSystem {
           group.push(next);
           if (!pass.groupTag && !tag.authored) pass.groupTag = tag;
         };
-        visit(pack(x, y + 1, z));
+        const { sx, sy, sz } = this.field;
+        if (y + 1 < sy) visit(pack(x, y + 1, z));
         if (y > 0) visit(pack(x, y - 1, z));
         if (x > 0) visit(pack(x - 1, y, z));
-        visit(pack(x + 1, y, z));
+        if (x + 1 < sx) visit(pack(x + 1, y, z));
         if (z > 0) visit(pack(x, y, z - 1));
-        visit(pack(x, y, z + 1));
+        if (z + 1 < sz) visit(pack(x, y, z + 1));
       }
       if (pass.expand >= group.length) {
         const tag = pass.groupTag;
@@ -541,7 +568,7 @@ export class StructureSystem {
       cuts.set(removed[i] & 0xFFFFF, { type: removed[i + 1], tag: removed[i + 2] });
     }
     let checks = 0;
-    this.loadBudget = rules.maxCells;
+    this.loadBudget = rules.maxVisits ?? rules.maxCells;
     for (const y of [...layers.keys()].sort((a, b) => a - b)) {
       const cuts = layers.get(y), settled = new Set(), planed = new Set();
       for (const [first, cut] of cuts) {
@@ -557,15 +584,19 @@ export class StructureSystem {
             const start = pack(sx, y + 1, sz);
             if (settled.has(start) || this.doomed.has(start) || field.kindAt(sx, y + 1, sz) !== 2 || field.read(sx, y + 1, sz) === 0) continue;
             if (checks >= rules.maxChecks || this.loadBudget <= 0) return;
-            checks++;
+            const budgetBefore = this.loadBudget;
             const load = this.weigh(start, y, settled);
+            // Tiny crater-edge splinters (< minCells) consume visit budget only, never starving a real building above them.
+            if (budgetBefore - this.loadBudget >= rules.minCells) checks++;
             if (!load) continue;
-            const before = load.bearing.concat(this.cutBearing(load, cuts));
+            const before = load.bearing.concat(this.cutBearing(load, cuts, y));
             if (this.fails(load, before)) continue;
             const failure = this.fails(load, load.bearing);
             if (!failure) continue;
             const crush = new Set(load.bearing.map(c => pack(c.x, y, c.z)));
-            this.doom([...load.cells, ...crush], cut.tag.cause, cut.tag.origin, { crush, topple: failure.topple });
+            // Release crushed bearing blocks first and pack upper cells bottom-to-top by 8^3 bin so
+            // multi-tick falls never stall on their own unreleased base or fragment across ticks.
+            this.doom([...crush, ...orderLoadCells(load.cells)], cut.tag.cause, cut.tag.origin, { crush, topple: failure.topple });
             this.stats.overloads = (this.stats.overloads ?? 0) + 1;
           }
         }
@@ -619,22 +650,26 @@ export class StructureSystem {
    */
   weigh(start, y, settled) {
     const field = this.field, rules = this.loadRules, world = this.world;
+    const { sx, sy, sz } = field;
     const cells = [start], seen = new Set(cells);
-    let mass = 0, mx = 0, mz = 0, anchored = false;
+    let mass = 0, mx = 0, mz = 0, anchored = false, touchedDooms = null;
     for (let i = 0; i < cells.length; i++) {
       const key = cells[i], x = key & 1023, z = (key >> 10) & 1023, cy = key >> 20, d = DENSITY[world.getBlock(x, cy, z) & 255];
       mass += d; mx += d * (x + 0.5); mz += d * (z + 0.5);
       for (let n = 0; n < 18; n += 3) {
         const nx = x + FACES[n], ny = cy + FACES[n + 1], nz = z + FACES[n + 2];
-        if (ny <= y || !field.inside(nx, ny, nz)) continue;
+        if (ny <= y || nx < 0 || nz < 0 || nx >= sx || nz >= sz || ny >= sy) continue;
+        const type = world.getBlock(nx, ny, nz) & 255;
+        if (KIND[type] === 0) continue;
         const next = pack(nx, ny, nz);
         if (seen.has(next)) continue;
-        const kind = field.kindAt(nx, ny, nz);
-        if (kind === 0) continue;
-        seen.add(next);
-        if (kind === 1) { anchored = true; break; }
+        const kind = field.kindOf(type, nx, ny, nz);
+        if (kind === 1) { seen.add(next); anchored = true; break; }
+        if (this.doomed.has(next)) { seen.add(next); (touchedDooms ??= new Set()).add(this.doomed.get(next)); continue; }
         const value = field.read(nx, ny, nz);
-        if (value === 0 || this.doomed.has(next)) continue;
+        if (value === 0) { seen.add(next); continue; }
+        if (settled.has(next)) { anchored = true; break; }
+        seen.add(next);
         if (value === PIN && !field.isProp(next)) { anchored = true; break; }
         cells.push(next);
       }
@@ -651,29 +686,61 @@ export class StructureSystem {
       columns.push({ x, z, column: below & 0xFFFFF });
       const kind = field.kindAt(x, y, z);
       if (kind === 1) return null;
-      if (kind === 2 && field.read(x, y, z) !== 0 && !this.doomed.has(below)) bearing.push({ x, z, type: world.getBlock(x, y, z) & 255 });
+      if (kind === 2) {
+        if (this.doomed.has(below)) (touchedDooms ??= new Set()).add(this.doomed.get(below));
+        else if (field.read(x, y, z) !== 0) bearing.push({ x, z, type: world.getBlock(x, y, z) & 255 });
+      }
     }
-    return { cells, mass, cx: mx / mass, cz: mz / mass, bearing, columns };
+    return { cells, mass, cx: mx / mass, cz: mz / mass, bearing, columns, touchedDooms };
   }
 
   /**
    * The blocks of this layer's cut (`cuts`, column -> { type }) that bore
-   * `load` before: cut cells under its bottom, and cut cells joined to those
-   * or to its bearing blocks in the layer (8-connected), whose blocks above
-   * may have fallen already.
+   * `load` before: cut cells under its bottom, cut cells under walls that
+   * touched `load` before losing support in this pass, and cut cells joined
+   * to those or to its bearing blocks in the layer (8-connected).
    */
-  cutBearing(load, cuts) {
+  cutBearing(load, cuts, y) {
+    const { sx, sz } = this.field;
     const out = [], reached = new Set(), queue = [];
     for (const c of load.bearing) queue.push(c.x, c.z);
-    for (const c of load.columns) if (cuts.has(c.column) && !reached.has(c.column)) { reached.add(c.column); queue.push(c.x, c.z); out.push({ x: c.x, z: c.z, type: cuts.get(c.column).type }); }
+    const addCut = (x, z, column) => {
+      if (reached.has(column)) return;
+      reached.add(column);
+      queue.push(x, z);
+      out.push({ x, z, type: cuts.get(column).type });
+    };
+    for (const c of load.columns) if (cuts.has(c.column)) addCut(c.x, c.z, c.column);
+    if (load.touchedDooms?.size) {
+      const scan = (list, includeLayer) => {
+        for (const doom of list) {
+          if (!load.touchedDooms.has(doom.id)) continue;
+          for (const key of doom.keys) {
+            const ky = key >> 20;
+            if (ky === y + 1) {
+              const col = key & 0xFFFFF;
+              if (cuts.has(col)) addCut(key & 1023, (key >> 10) & 1023, col);
+            } else if (includeLayer && ky === y && this.doomed.has(key)) {
+              const col = key & 0xFFFFF;
+              if (!reached.has(col)) {
+                const x = key & 1023, z = (key >> 10) & 1023;
+                reached.add(col);
+                queue.push(x, z);
+                out.push({ x, z, type: this.world.getBlock(x, y, z) & 255 });
+              }
+            }
+          }
+        }
+      };
+      scan(this.creakQueue, true);
+      scan(this.dooms, false);
+    }
     for (let i = 0; i < queue.length; i += 2) {
       const x = queue[i], z = queue[i + 1];
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
         const nx = x + dx, nz = z + dz, column = (nz << 10) | nx;
-        if (nx < 0 || nz < 0 || reached.has(column) || !cuts.has(column)) continue;
-        reached.add(column);
-        queue.push(nx, nz);
-        out.push({ x: nx, z: nz, type: cuts.get(column).type });
+        if (nx < 0 || nz < 0 || nx >= sx || nz >= sz || reached.has(column) || !cuts.has(column)) continue;
+        addCut(nx, nz, column);
       }
     }
     return out;
@@ -793,6 +860,7 @@ export class StructureSystem {
   fallDue() {
     const now = this.engine.now, field = this.field;
     let budget = this.rules.maxRemovalsPerTick;
+    const batches = [];
     while (this.dooms.length && budget > 0 && this.dooms[0].fallAt <= now) {
       const doom = this.dooms[0], end = releaseEnd(doom, budget, this.rules.maxRemovalsPerTick);
       if (end === doom.next) break;
@@ -808,12 +876,16 @@ export class StructureSystem {
         // A block that regained support (a pillar placed in time) stays; an overloaded structure falls anyway.
         if (field.kindOf(t, x, y, z) === 2 && (doom.crush || field.read(x, y, z) === 0)) cells.push({ x, y, z, t });
       }
-      if (cells.length) this.release(doom, cells);
+      if (cells.length) {
+        this.clearRelease(doom, cells);
+        batches.push({ doom, cells });
+      }
     }
+    for (const batch of batches) this.emitRelease(batch.doom, batch.cells);
   }
 
-  /** Remove a doomed cluster from the world and send it down as chunks (or crumble it). */
-  release(doom, cells) {
+  /** Clear a released slice to air so co-falling clusters this tick never block each other's clearance. */
+  clearRelease(doom, cells) {
     const engine = this.engine, cause = this.cause;
     // The removals carry the cluster's credit (to what they held: prop checks).
     this.cause = doom.cause ?? null;
@@ -824,6 +896,17 @@ export class StructureSystem {
     }
     this.releasing = false;
     this.cause = cause;
+  }
+
+  /** Remove a doomed cluster from the world and send it down as chunks (or crumble it). */
+  release(doom, cells) {
+    this.clearRelease(doom, cells);
+    this.emitRelease(doom, cells);
+  }
+
+  /** Fracture/group already-cleared cells and emit falling chunks or crumble events. */
+  emitRelease(doom, cells) {
+    const engine = this.engine;
     // Bearing blocks crushed under an overloaded structure crumble where they stood.
     const crumble = doom.crush ? cells.filter(c => doom.crush.has(pack(c.x, c.y, c.z))) : [];
     if (crumble.length) cells = cells.filter(c => !doom.crush.has(pack(c.x, c.y, c.z)));
@@ -832,7 +915,8 @@ export class StructureSystem {
     if ((doom.spawned ?? 0) >= limit || this.chunks.length >= this.rules.maxActiveChunks) {
       crumble.push(...cells);
     } else {
-      const groups = doom.crush ? rigidGroups(cells, this.rules.maxChunkCells)
+      const groups = doom.fall ? binGroups(cells, this.rules.maxChunkCells)
+        : doom.crush ? rigidGroups(cells, this.rules.maxChunkCells)
         : fracturePanels(cells, this.rules, (x, y, z) => this.gapBelow(x, y, z));
       for (const group of groups) {
         const room = (doom.spawned ?? 0) < limit && this.chunks.length < this.rules.maxActiveChunks;

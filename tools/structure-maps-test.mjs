@@ -11,7 +11,8 @@ import { destroyBlockDirect } from '../server/sim/combat.js';
 import { SupportField, keyX, keyY, keyZ, pack } from '../server/sim/structure-field.js';
 import { MAP_IDS, createMapState, getMapMeta } from '../shared/worlddata.js';
 import { MODE_IDS, isModeMapCompatible } from '../shared/modes.js';
-import { STRUCTURE_EVENT_KINDS } from '../shared/structure.js';
+import { STRUCTURE_EVENT_KINDS, STRUCTURE_LARGE_WORLD_AREA, STRUCTURE_LARGE_WORLD_RULES, STRUCTURE_RULES } from '../shared/structure.js';
+import { MAX_CHIPPED_CELLS } from '../server/sim/damage-surfaces.js';
 import { BRICK, GROUND, MC_CLOUD, MC_STONE, STONE, isSolidBlock } from '../shared/world/blocks.js';
 
 let passed = 0;
@@ -29,6 +30,13 @@ for (const id of MAP_IDS) {
   const bindMs = performance.now() - started;
   const structure = engine.structure;
   ok(structure.active, `${id}: structural integrity is on by default`);
+  const largeWorld = world.dimensions.sx * world.dimensions.sz > STRUCTURE_LARGE_WORLD_AREA;
+  eq(structure.rules, largeWorld ? STRUCTURE_LARGE_WORLD_RULES : STRUCTURE_RULES,
+    `${id}: selects ${largeWorld ? 'large-world' : 'arena'} structural rules`);
+  if (largeWorld) {
+    const headroom = MAX_CHIPPED_CELLS - world.shapeCount;
+    ok(headroom >= 16384, `${id}: rubble/fine-damage shape headroom is healthy (${headroom} of ${MAX_CHIPPED_CELLS})`);
+  }
   const field = structure.field, base = field.base;
   ok(base, `${id}: the room forks the template's support field`);
   for (let i = 0; i < 30; i++) engine.step();
@@ -231,6 +239,57 @@ const cutBox = (engine, [x0, y0, z0, x1, y1, z1]) => {
   const ticks = settle(engine), after = solidIn(world, above);
   ok(before > 900, `citadel: the bell tower stands at load (${before} blocks above the cut)`);
   eq(after, 0, `citadel: cutting the bell tower below its cornice brings down all ${before} blocks above (${ticks} ticks)`);
+  engine.stop();
+}
+
+// Conquest battlefields (frontier, redrock, fjord): cutting ground-floor walls
+// across doorway-split buildings triggers load topples and drops >90% of their
+// mass as animated rigid chunks rather than crumbling into dust. The Ironfjord
+// high-rises (Downtown Island, Solberg City West, Borealis Metro East) stand on
+// blastable ground-floor columns: cutting 60% of the ground ring brings each
+// whole tower down in rigid chunks.
+for (const spec of [
+  { map: 'frontier', name: 'kestrel-barn', box: [196, 35, 210, 218, 55, 228], cutFrac: 0.8 },
+  { map: 'redrock', name: 'palmera-house-2', box: [244, 29, 208, 256, 41, 218], cutFrac: 0.8 },
+  { map: 'fjord', name: 'nordhavn-drydock-hall', box: [256, 26, 268, 270, 45, 281], cutFrac: 0.6 },
+  { map: 'fjord', name: 'citadel-tower-nw', box: [472, 35, 487, 486, 76, 503], cutFrac: 0.6 },
+  { map: 'fjord', name: 'solberg-nordlys-tower', box: [249, 36, 768, 263, 83, 783], cutFrac: 0.6 },
+  { map: 'fjord', name: 'borealis-west-lofts', box: [676, 34, 750, 690, 65, 766], cutFrac: 0.6 },
+]) {
+  const events = [];
+  const engine = new GameEngine({
+    world: createMapState(spec.map),
+    mode: 'conquest',
+    mapMeta: getMapMeta(spec.map),
+    broadcast: (s) => events.push(...s.events),
+  });
+  const { world, structure } = engine;
+  const [x0, floorY, z0, x1, y1, z1] = spec.box;
+  const above = [x0 - 1, floorY + 3, z0 - 1, x1 + 1, y1, z1 + 1];
+  const before = solidIn(world, above);
+  const perim = [];
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+    if (x !== x0 && x !== x1 && z !== z0 && z !== z1) continue;
+    if (isSolidBlock(world.getBlock(x, floorY + 1, z))) perim.push([x, z]);
+  }
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  perim.sort((a, b) => Math.atan2(a[1] - cz, a[0] - cx) - Math.atan2(b[1] - cz, b[0] - cx));
+  const count = Math.ceil(perim.length * spec.cutFrac);
+  for (let i = 0; i < count; i++) {
+    const [x, z] = perim[i];
+    for (let dy = 1; dy <= 2; dy++) {
+      if (isSolidBlock(world.getBlock(x, floorY + dy, z))) destroyBlockDirect(x, floorY + dy, z, null, engine.contexts.combat, 'sapper');
+    }
+  }
+  const ticks = settle(engine);
+  const after = solidIn(world, above);
+  const fell = before - after;
+  const collapsedBlocks = events.filter(e => e.kind === 'collapse').reduce((n, e) => n + e.n, 0);
+  const crumbledBlocks = events.filter(e => e.kind === 'crumble').reduce((n, e) => n + e.n, 0);
+  const rigidShare = collapsedBlocks / Math.max(1, collapsedBlocks + crumbledBlocks);
+  ok((structure.stats.overloads ?? 0) >= 1, `${spec.map}/${spec.name}: ground-floor breach triggers load topple`);
+  ok(fell / Math.max(1, before) >= 0.95, `${spec.map}/${spec.name}: brings down ${fell}/${before} blocks (${ticks} ticks)`);
+  ok(rigidShare >= 0.9, `${spec.map}/${spec.name}: falls as rigid chunks (${collapsedBlocks} falling, ${crumbledBlocks} crumbled, ${(rigidShare * 100).toFixed(1)}%)`);
   engine.stop();
 }
 console.log(`structure-maps-test: ${passed} checks passed`);

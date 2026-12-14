@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../public/js/vendor/three.module.js';
-import { ImpactFX } from '../public/js/weapons/impacts.js';
+import { ImpactFX, BLOCK_TINTS, blockSoundFor } from '../public/js/weapons/impacts.js';
 import { CHIP_HALF } from '../public/js/fx/voxel-break.js';
 import { BreakEdges } from '../public/js/engine/break-edges.js';
-import { AIR, BRICK, STONE, GLASS, PLANK, METAL } from '../shared/world/blocks.js';
+import { AIR, BRICK, STONE, GLASS, PLANK, METAL, DUST_ROCK, MEADOW, PINE_LEAVES, WHITE_PLASTER, SOOT_BRICK } from '../shared/world/blocks.js';
 import { createShape, fullShapeCells, carveShape } from '../shared/world/voxel-shapes.js';
 
 function setup(get = (_x, y) => y < 1 ? STONE : AIR, tier = 'high') {
@@ -67,11 +67,79 @@ assert.deepEqual([stone.kind, wood.kind, glass.kind, steel.kind], ['smoke', 'smo
   fx.mine({ ...event, nx: 0, ny: 0, nz: 1 });
   fx.chipBlock(event);
   assert.equal(fx.particlesSpawned, count * 2, 'mining and health feedback share one pane burst');
-  for (let i = 0; i < 500; i++) fx.breaks.cellChanged(i, 2, 1, BRICK, before, BRICK, after);
-  assert.ok(fx.breaks.changes.size <= 96);
+  for (let i = 0; i < 600; i++) fx.breaks.cellChanged(i % 25, 2 + Math.floor(i / 25), 1, BRICK, before, BRICK, after);
+  assert.ok(fx.breaks.changes.size <= 512 && fx.breaks.changes.size > 96, 'local change buffer scales up to 512 for large local craters');
   fx.update(1);
   assert.equal(fx.breaks.changes.size, 0);
   fx.dispose();
+}
+
+{
+  // Conquest: 200+ distant cellChanged deltas must NOT evict local carved/broken cells before delayed events drain.
+  const authoredCells = fullShapeCells(WHITE_PLASTER);
+  for (let i = 0; i < 16; i++) authoredCells[i] = 0; // 48/64 authored shaped wall
+  const authored = createShape(4, authoredCells);
+  const carved = carveShape(authored, (x, y, z) => x === 2 && y >= 1 && y <= 2 && z >= 1 && z <= 2).shape;
+  assert.ok(carved.count < authored.count);
+  let destroyed = false;
+  const get = (x, y, z) => {
+    if (y < 1) return STONE;
+    if (x === 12 && y === 5 && z === 12) return WHITE_PLASTER;
+    if (x === 13 && y === 5 && z === 12) return destroyed ? AIR : WHITE_PLASTER;
+    return AIR;
+  };
+  get.shapeAt = (x, y, z) => {
+    if (x === 12 && y === 5 && z === 12) return carved;
+    if (x === 13 && y === 5 && z === 12) return destroyed ? null : authored;
+    return null;
+  };
+  const { fx, calls } = setup(get, 'high');
+  fx.camera.position.set(10, 5, 10);
+  // Local authored wall chipped + adjacent authored wall destroyed.
+  fx.breaks.cellChanged(12, 5, 12, WHITE_PLASTER, authored, WHITE_PLASTER, carved);
+  destroyed = true;
+  fx.breaks.cellChanged(13, 5, 12, WHITE_PLASTER, authored, AIR, null);
+  assert.equal(fx.breaks.changes.size, 2);
+  // Flood 300 distant Conquest deltas across the 1024x1024 map.
+  for (let i = 0; i < 300; i++) {
+    fx.breaks.cellChanged(500 + i, 10, 600, WHITE_PLASTER, authored, WHITE_PLASTER, carved);
+  }
+  assert.equal(fx.breaks.changes.size, 2, 'distant cellChanged deltas are ignored outside local range');
+  // Delayed blockDamage & block events arrive 150 ms later.
+  fx.update(0.15);
+  fx.chipBlock({ x: 12, y: 5, z: 12, v: WHITE_PLASTER, from: WHITE_PLASTER, progress: 0.4 });
+  const afterChip = fx.particlesSpawned;
+  const plumesAfterChip = calls.length;
+  assert.ok(afterChip > 0, 'delayed chip() still spawns debris chips after distant delta flood');
+  assert.ok(plumesAfterChip > 0 && calls[0].kind === 'smoke', 'delayed chip() still spawns dust plume');
+  fx.explodeBlock(13, 5, 12, WHITE_PLASTER);
+  assert.ok(fx.particlesSpawned > afterChip, 'delayed burst() still spawns chips from remaining authored sub-voxels');
+  assert.ok(calls.length > plumesAfterChip, 'delayed burst() still spawns dust plume');
+  // Distant wallDust and blastDebris do not thrash the local particle pool.
+  const beforeFar = fx.particlesSpawned;
+  fx.wallDust(WHITE_PLASTER, { x: 600, y: 5, z: 600, nx: 0, ny: 0, nz: 1 }, [600, 5, 600]);
+  fx.blastDebris(600, 5, 600);
+  assert.equal(fx.particlesSpawned, beforeFar, 'distant wallDust and blastDebris are culled');
+  fx.dispose();
+}
+
+{
+  // Conquest block tints (96..110) never fall back to grey 0x999999 and respect map surface.sides.
+  for (let id = MEADOW; id <= SOOT_BRICK; id++) {
+    assert.ok(BLOCK_TINTS[id] && BLOCK_TINTS[id] !== 0x999999, `BLOCK_TINTS[${id}] is defined`);
+  }
+  assert.equal(blockSoundFor(PINE_LEAVES), 'wood', 'Conquest pine foliage snaps like wood');
+  for (const mapId of ['frontier', 'redrock', 'fjord']) {
+    const fx = new ImpactFX(new THREE.Scene(), new THREE.PerspectiveCamera(), () => AIR, mapId);
+    for (let id = MEADOW; id <= SOOT_BRICK; id++) {
+      assert.notEqual(fx.tintAt(id, 0, 512, 30, 512), 0x999999, `${mapId} tintAt(${id}) avoids fallback`);
+    }
+    if (mapId === 'redrock') {
+      assert.notEqual(fx.tintAt(DUST_ROCK, 0, 512, 30, 512), fx.tintAt(DUST_ROCK, 2, 512, 30, 512),
+        'redrock cliff side tint follows surface.sides');
+    }
+    fx.dispose();
+  }
 }
 
 {
@@ -131,7 +199,7 @@ assert.deepEqual([stone.kind, wood.kind, glass.kind, steel.kind], ['smoke', 'smo
   fx.dispose();
 }
 
-for (const [tier, chipCap, spriteCap] of [['low', 54, 6], ['medium', 108, 10], ['high', 160, 16], ['ultra', 160, 16]]) {
+for (const [tier, chipCap, spriteCap] of [['low', 54, 8], ['medium', 120, 14], ['high', 192, 22], ['ultra', 240, 28]]) {
   const { fx, calls } = setup(undefined, tier);
   fx.explodeBlock(800, 1, 900, STONE);
   assert.equal(fx.particlesSpawned, 0);
@@ -157,11 +225,79 @@ for (const [tier, chipCap, spriteCap] of [['low', 54, 6], ['medium', 108, 10], [
   assert.ok(cuts.begin(1, 0, () => BRICK).every(m => m === 0), 'an earlier replay cannot reveal a future break');
   cuts.change(16, 5, 2, AIR, null, BRICK, null);
   assert.equal(cuts.begin(0, 0, () => AIR), null, 'repair clears the adjacent chunk too');
-  for (let n = 0; n < 3000; n++) cuts.change(n % 96, 1, Math.floor(n / 96), BRICK, null, AIR, null);
-  assert.ok(cuts.cells.size <= 2048);
+  for (let n = 0; n < 5000; n++) cuts.change(n % 96, 1, Math.floor(n / 96), BRICK, null, AIR, null);
+  assert.ok(cuts.cells.size <= 4096);
   assert.equal([...cuts.chunks.values()].reduce((sum, set) => sum + set.size, 0), cuts.cells.size);
   cuts.clear();
   assert.equal(cuts.chunks.size, 0);
+
+  // Authored shaped cells: chipping and destruction record fracture edges; restoring clears them.
+  const wallCells = fullShapeCells(WHITE_PLASTER);
+  for (let i = 0; i < 16; i++) wallCells[i] = 0; // 48/64 authored shaped wall
+  const authored = createShape(4, wallCells);
+  const chipped = carveShape(authored, (x, y, z) => x === 3 && y >= 1 && y <= 2 && z >= 1 && z <= 2).shape;
+  const deeper = carveShape(chipped, (x, y, z) => x === 2 && y === 1 && z === 1).shape;
+  assert.ok(deeper.count < chipped.count && chipped.count < authored.count);
+
+  // 1) Authored shaped cell chipped -> interior fracture bit 64; earlier replay stays clean; restore clears.
+  cuts.change(5, 3, 5, WHITE_PLASTER, authored, WHITE_PLASTER, chipped);
+  const chippedMask = cuts.begin(0, 0, () => WHITE_PLASTER, () => chipped);
+  assert.equal(chippedMask[at(5, 3, 5)], 64, 'chipped authored shaped cell gets interior fracture mask');
+  const replayAuthoredMask = cuts.begin(0, 0, () => WHITE_PLASTER, () => authored);
+  assert.equal(replayAuthoredMask[at(5, 3, 5)], 0, 'replay before authored chip stays clean');
+  cuts.change(5, 3, 5, WHITE_PLASTER, chipped, WHITE_PLASTER, deeper);
+  assert.equal(cuts.begin(0, 0, () => WHITE_PLASTER, () => deeper)[at(5, 3, 5)], 64, 'further chipping preserves fracture');
+  cuts.change(5, 3, 5, WHITE_PLASTER, deeper, WHITE_PLASTER, authored);
+  assert.equal(cuts.begin(0, 0, () => WHITE_PLASTER, () => authored), null, 'restoring authored shape clears fracture');
+
+  // 2) Authored shaped cell destroyed to air -> marks neighboring faces; restoring full block clears.
+  cuts.change(16, 5, 2, WHITE_PLASTER, authored, AIR, null);
+  assert.equal(cuts.begin(0, 0, () => AIR)[at(15, 5, 2)], 1, 'destroyed authored shaped cell marks neighbor across seam');
+  assert.equal(cuts.begin(1, 0, () => WHITE_PLASTER, () => authored)[at(0, 5, 2)], 0, 'replay before authored break stays clean');
+  cuts.change(16, 5, 2, AIR, null, WHITE_PLASTER, null);
+  assert.equal(cuts.begin(0, 0, () => AIR), null, 'rebuilding clears destroyed authored cell');
+
+  // 3) Same-count authored swap is not treated as damage.
+  const altCells = fullShapeCells(WHITE_PLASTER);
+  for (let i = 48; i < 64; i++) altCells[i] = 0; // also 48/64
+  const sameCount = createShape(4, altCells);
+  cuts.change(6, 3, 5, WHITE_PLASTER, authored, WHITE_PLASTER, sameCount);
+  assert.equal(cuts.begin(0, 0, () => WHITE_PLASTER, () => sameCount), null, 'equal-count authored swap stays clean');
+}
+
+{
+  // Conquest 1024x1024 view-aware eviction: distant battles never evict nearby BreakEdges.
+  const large = new BreakEdges({ sx: 1024, sy: 96, sz: 1024 });
+  large.setView(2, 2);
+  // Local breaks in chunk (2, 2).
+  large.change(35, 10, 35, WHITE_PLASTER, null, AIR, null);
+  large.change(36, 10, 35, WHITE_PLASTER, null, AIR, null);
+  // Flood 5000 distant breaks at chunks (50, 50)..(53, 53) (> 12 chunks away).
+  for (let n = 0; n < 5000; n++) {
+    const x = 800 + (n % 64);
+    const z = 800 + Math.floor(n / 64) % 64;
+    const y = 5 + Math.floor(n / 4096);
+    large.change(x, y, z, BRICK, null, AIR, null);
+  }
+  // Flood 5000 mid-range breaks at chunks (8, 8)..(10, 10) (within 12 chunks, still farther than (2, 2)).
+  for (let n = 0; n < 5000; n++) {
+    const x = 128 + (n % 48);
+    const z = 128 + Math.floor(n / 48) % 48;
+    const y = 5 + Math.floor(n / 2304);
+    large.change(x, y, z, BRICK, null, AIR, null);
+  }
+  assert.ok(large.cells.size <= 4096);
+  assert.equal([...large.chunks.values()].reduce((sum, set) => sum + set.size, 0), large.cells.size);
+  const at = (x, y, z) => x + (z + y * 16) * 16;
+  const nearMask = large.begin(2, 2, () => AIR);
+  assert.ok(nearMask && nearMask[at(2, 10, 3)] === 1, 'local BreakEdges survive 10,000 distant and mid-range breaks');
+
+  // Moving view across the map lets breaks at the new location evict stale far entries.
+  large.setView(50, 50);
+  large.change(805, 12, 805, WHITE_PLASTER, null, AIR, null);
+  const newViewMask = large.begin(50, 50, () => AIR);
+  assert.ok(newViewMask && newViewMask[at(4, 12, 5)] === 1, 'breaks at updated view chunk evict farthest old entries');
+  large.clear();
 }
 
 console.log('ok - voxel breakup materials, deterministic replay, ground and slab support, bounded effects and exposed edges');
