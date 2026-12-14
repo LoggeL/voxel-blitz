@@ -13,7 +13,10 @@ import {
 } from '../shared/world/ground-field.js';
 
 // Changes with the map geometry or the derivation: re-pin together with atlastest.
-const PINNED = { frontier: '6d856222', redrock: '2ba88377' };
+// Updated after pinning relief in ground-field.js (wet: 0 gradual shorelines, tighter
+// plant canopy reach=1, and self-demoting sloped bushes/trunks/standalone low fences)
+// plus Track A ground-level shaped cells (Frontier: 165, Redrock: 12).
+const PINNED = { frontier: '0a2eeb0b', redrock: '4646dde5' };
 const TERRAIN = { frontier: frontierTerrain, redrock: redrockTerrain };
 
 let seed = 12345;

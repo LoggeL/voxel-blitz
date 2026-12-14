@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { AIR } from '../../../shared/world/blocks.js';
 import { TILE_PAINTERS, TILE_PX, faceTile } from './atlas.js';
+import { MACRO_PX, paintMacroNoise } from './terrain-detail.js';
 import { patchVoxelLitMaterial } from './voxel-light.js';
 
 const CHUNK_SIZE = 16;
@@ -20,6 +21,86 @@ const FULL_UPLOADS = new WeakSet();
 function endFullUpload() { FULL_UPLOADS.delete(this); }
 const NORMALS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 const TILE_COLORS = new Map();
+
+let sharedFarMacroMap = null;
+/**
+ * Shared 128 x 128 deterministic macro-variation texture for FarTerrain and
+ * DistantVoxelShell (matches chunks.js / ground-surface.js paintMacroNoise so
+ * the 192 m detail-to-far boundary shows no visual seam).
+ */
+export function farMacroMap() {
+  if (!sharedFarMacroMap) {
+    sharedFarMacroMap = new THREE.DataTexture(paintMacroNoise(), MACRO_PX, MACRO_PX);
+    sharedFarMacroMap.name = 'far-terrain-macro';
+    sharedFarMacroMap.wrapS = sharedFarMacroMap.wrapT = THREE.RepeatWrapping;
+    sharedFarMacroMap.magFilter = THREE.LinearFilter;
+    sharedFarMacroMap.minFilter = THREE.LinearMipmapLinearFilter;
+    sharedFarMacroMap.generateMipmaps = true;
+    sharedFarMacroMap.needsUpdate = true;
+  }
+  return sharedFarMacroMap;
+}
+
+const FAR_MACRO_VERTEX_PARS = /* glsl */ `
+varying vec3 vFarWorld;
+varying vec3 vFarNormal;
+`;
+
+const FAR_MACRO_FRAGMENT_PARS = /* glsl */ `
+uniform sampler2D terrainMacroMap;
+varying vec3 vFarWorld;
+varying vec3 vFarNormal;
+`;
+
+const FAR_MACRO_COLOR = /* glsl */ `
+#include <color_fragment>
+{
+  vec3 farAxis = abs( normalize( vFarNormal ) );
+  vec2 farUv = farAxis.y > 0.55 ? vFarWorld.xz : vec2( vFarWorld.x + vFarWorld.z, vFarWorld.y );
+  float farBroad = texture( terrainMacroMap, farUv / 41.0 ).r - 0.5;
+  float farPatchy = texture( terrainMacroMap, farUv / 11.0 + 0.37 ).g - 0.5;
+  float farLandscape = texture( terrainMacroMap, vFarWorld.xz / 137.0 + 0.19 ).r - 0.5;
+  diffuseColor.rgb *= 1.0 + farBroad * 0.24 + farPatchy * 0.12 + farLandscape * 0.08;
+  diffuseColor.rgb *= vec3( 1.0 + farBroad * 0.06, 1.0, 1.0 - farBroad * 0.08 );
+  // Steep distant hills and cliff walls keep subtle vertical runoff and strata breakup.
+  float farSlope = 1.0 - smoothstep( 0.45, 0.88, farAxis.y );
+  if ( farSlope > 0.01 ) {
+    float farStreak = texture( terrainMacroMap, vec2( farUv.x / 9.0, farUv.y / 31.0 ) ).b;
+    float farRun = smoothstep( 0.38, 0.66, texture( terrainMacroMap, farUv / 17.0 + 0.71 ).g );
+    diffuseColor.rgb *= 1.0 - farSlope * smoothstep( 0.58, 0.86, farStreak ) * farRun * 0.14;
+    float farDip = sin( vFarWorld.x * 0.023 + vFarWorld.z * 0.017 ) * 1.35;
+    float farBed = sin( ( vFarWorld.y + farDip ) * 0.95 ) * 0.6 + sin( ( vFarWorld.y + farDip ) * 2.15 + 1.3 ) * 0.4;
+    diffuseColor.rgb *= 1.0 + farBed * 0.09 * farSlope;
+    diffuseColor.rgb *= vec3( 1.0 + farBed * 0.03 * farSlope, 1.0, 1.0 - farBed * 0.035 * farSlope );
+  }
+}
+`;
+
+/**
+ * Patch a FarTerrain or DistantVoxelShell Lambert material with world-space
+ * macro variation matching the near-terrain detail shader (0 extra draw calls).
+ */
+export function patchFarMacroMaterial(material, { macroMap = farMacroMap(), key = 'far-macro' } = {}) {
+  const uniforms = { terrainMacroMap: { value: macroMap } };
+  material.userData.farMacroUniforms = uniforms;
+  const previous = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    previous?.call(material, shader, renderer);
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${FAR_MACRO_VERTEX_PARS}`)
+      .replace('#include <uv_vertex>', `#include <uv_vertex>
+  vFarWorld = ( modelMatrix * vec4( position, 1.0 ) ).xyz;
+  vFarNormal = mat3( modelMatrix ) * normal;`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${FAR_MACRO_FRAGMENT_PARS}`)
+      .replace('#include <color_fragment>', FAR_MACRO_COLOR);
+  };
+  const previousKey = material.customProgramCacheKey?.bind(material);
+  material.customProgramCacheKey = () => `${previousKey ? previousKey() : ''}|${key}`;
+  material.needsUpdate = true;
+  return material;
+}
 
 /**
  * Average the same material painter used by detailed chunks, in linear RGB (0..255).
@@ -85,6 +166,7 @@ export function rawVoxelReader(voxels, dimensions) {
 export class DistantVoxelShell {
   constructor(scene, getBlock, dimensions, {
     step = 2, groundHeight = 11, floor = null, lightUniforms = null, remap = null, voxels = null, buriedTop = null,
+    macroMap = null,
   } = {}) {
     if (!Number.isInteger(step) || step < 1 || CHUNK_SIZE % step !== 0) {
       throw new RangeError('Distant voxel step must be a positive divisor of 16');
@@ -137,6 +219,7 @@ export class DistantVoxelShell {
     for (const record of this.records.values()) this.buildChunk(record);
     this.material = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.material.name = 'distant-voxel-shell';
+    patchFarMacroMaterial(this.material, { macroMap: macroMap || farMacroMap() });
     if (lightUniforms) patchVoxelLitMaterial(this.material, lightUniforms, 'voxel-lit');
     this.geometry = null;
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);

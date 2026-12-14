@@ -36,6 +36,9 @@ const STREAM_REGION = 16;
 const STREAM_BUILDS_PER_FRAME = 2;
 /** Chebyshev reach (in detail chunks) of streamed tufts around the view chunk. */
 export const TUFT_STREAM_RADIUS = 3;
+/** Horizontal distance (m) over which streamed tufts shrink cleanly into the ground. */
+export const TUFT_FADE_START = 34;
+export const TUFT_FADE_END = 47.5;
 
 // Frontier's meadow, dry grass and wheat (WP4 blocks) once those ids exist.
 const LARGE_WORLD_GRASS = [WORLD_BLOCKS.MEADOW, WORLD_BLOCKS.DRY_GRASS, WORLD_BLOCKS.FIELD_WHEAT,
@@ -57,6 +60,27 @@ const ROOT_SHADE = 0.55;
 /** Sunlit, slightly yellowed tips (r, g, b gain over the base tone). */
 const TIP_GAIN = [1.5, 1.34, 1.05];
 
+// Arid Redrock desert-scrub variants (dusty grey-green sagebrush and sun-bleached
+// straw bunchgrass), strictly <= TUFT_MAX_HEIGHT so they never read as cover.
+const ARID_STYLES = Object.freeze({
+  sage: Object.freeze({
+    tone: new THREE.Color().setRGB(106 / 255, 116 / 255, 80 / 255, THREE.SRGBColorSpace),
+    rootShade: 0.58,
+    tipGain: [1.34, 1.32, 1.18],
+    heightMin: 0.48, heightSpan: 0.44,
+    widthMin: 0.044, widthSpan: 0.024,
+    leanMin: 0.45, leanSpan: 0.40,
+  }),
+  scrub: Object.freeze({
+    tone: new THREE.Color().setRGB(174 / 255, 134 / 255, 84 / 255, THREE.SRGBColorSpace),
+    rootShade: 0.56,
+    tipGain: [1.34, 1.24, 1.06],
+    heightMin: 0.44, heightSpan: 0.44,
+    widthMin: 0.026, widthSpan: 0.018,
+    leanMin: 0.30, leanSpan: 0.32,
+  }),
+});
+
 function hash(x, y, z, salt) {
   let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 2147483647) ^ Math.imul(salt, 144665);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -67,6 +91,8 @@ const TUFT_VERTEX_PARS = /* glsl */ `
 attribute float tuftSway;
 uniform float tuftTime;
 uniform float tuftAmplitude;
+uniform float tuftFadeStart;
+uniform float tuftFadeEnd;
 `;
 
 // Normals point straight up so blades shade exactly like the grass top they
@@ -78,20 +104,31 @@ vec3 objectNormal = vec3( 0.0, 1.0, 0.0 );
 const TUFT_BEGIN_VERTEX = /* glsl */ `
 #include <begin_vertex>
 {
+  float tuftScale = 1.0;
+  if ( tuftFadeEnd > 0.0 ) {
+    float tuftDist = length( position.xz - cameraPosition.xz );
+    tuftScale = 1.0 - smoothstep( tuftFadeStart, tuftFadeEnd, tuftDist );
+  }
+  float tuftTip = tuftSway / ${TUFT_MAX_HEIGHT.toFixed(4)};
   float tuftPhase = dot( position.xz, vec2( 0.61, 0.37 ) ) + tuftTime * 1.9;
   float gust = 0.65 + 0.35 * sin( tuftTime * 0.43 + position.x * 0.05 );
-  transformed.xz += tuftSway * tuftAmplitude * gust
+  transformed.xz += tuftTip * tuftAmplitude * tuftScale * gust
     * vec2( sin( tuftPhase ) + 0.6, 0.55 * cos( tuftPhase * 0.83 ) );
+  // Shrink blade height smoothly to 0 and tuck collapsed blades 6 mm below the
+  // surface ahead of the 48 m stream edge so chunks stream with zero pop-in.
+  transformed.y -= tuftSway * ( 1.0 - tuftScale ) + 0.006 * ( 1.0 - tuftScale );
 }
 `;
 
-/** Lambert, vertex coloured, voxel lit, with the sway patch. One program per map. */
-export function createTuftMaterial(lightUniforms = createVoxelLightUniforms()) {
+/** Lambert, vertex coloured, voxel lit, with the sway & distance-fade patch. One program per map. */
+export function createTuftMaterial(lightUniforms = createVoxelLightUniforms(), { fadeStart = 0, fadeEnd = 0 } = {}) {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
   material.name = 'grass-tufts';
   const uniforms = {
     tuftTime: { value: 0 },
     tuftAmplitude: { value: SWAY_AMPLITUDE },
+    tuftFadeStart: { value: fadeStart },
+    tuftFadeEnd: { value: fadeEnd },
   };
   material.userData.tuftUniforms = uniforms;
   material.onBeforeCompile = (shader) => {
@@ -119,21 +156,27 @@ function tuftCount(x, y, z, perBlock) {
  * when `pos` is given. On smooth ground (`ground`, the field whose column top
  * is this block) every blade roots on the surface.
  */
-function writeTuft(pos, col, sway, v, x, y, z, k, tone, ground = null) {
+function writeTuft(pos, col, sway, v, x, y, z, k, tone, ground = null, style = null) {
   const cx = x + 0.14 + hash(x, y, z, 11 + k) * 0.72;
   const cz = z + 0.14 + hash(x, y, z, 23 + k) * 0.72;
   const top = y + 1.002;
-  const height = TUFT_MAX_HEIGHT * (0.55 + 0.45 * hash(x, y, z, 37 + k));
+  const hMin = style ? style.heightMin : 0.55, hSpan = style ? style.heightSpan : 0.45;
+  const wMin = style ? style.widthMin : 0.032, wSpan = style ? style.widthSpan : 0.02;
+  const lMin = style ? style.leanMin : 0.25, lSpan = style ? style.leanSpan : 0.3;
+  const height = TUFT_MAX_HEIGHT * (hMin + hSpan * hash(x, y, z, 37 + k));
   const hue = 0.9 + hash(x, y, z, 41 + k) * 0.2;
   const spin = hash(x, y, z, 53 + k) * Math.PI * 2;
-  const r = tone.r * hue, g = tone.g, bl = tone.b * hue;
+  const baseTone = style ? style.tone : tone;
+  const rootShade = style ? style.rootShade : ROOT_SHADE;
+  const tipGain = style ? style.tipGain : TIP_GAIN;
+  const r = baseTone.r * hue, g = baseTone.g, bl = baseTone.b * hue;
   for (let b = 0; b < BLADES; b++, v += 3) {
+    const bladeHeight = height * (0.62 + 0.38 * hash(x, y + b, z, 67 + k));
     if (pos) {
       const angle = spin + (b / BLADES) * Math.PI * 2 + (hash(x, y + b, z, 61 + k) - 0.5) * 0.9;
       const dx = Math.cos(angle), dz = Math.sin(angle);
-      const bladeHeight = height * (0.62 + 0.38 * hash(x, y + b, z, 67 + k));
-      const width = 0.032 + 0.02 * hash(x, y + b, z, 71 + k);
-      const lean = bladeHeight * (0.25 + 0.3 * hash(x, y + b, z, 73 + k));
+      const width = wMin + wSpan * hash(x, y + b, z, 71 + k);
+      const lean = bladeHeight * (lMin + lSpan * hash(x, y + b, z, 73 + k));
       const bx = cx + dx * 0.04, bz = cz + dz * 0.04;
       const root = ground ? ground.surfaceY(bx, bz) + 0.002 : top;
       // Root pair across the blade, tip leaning outwards.
@@ -144,11 +187,12 @@ function writeTuft(pos, col, sway, v, x, y, z, k, tone, ground = null) {
     }
     if (col) {
       const o = v * 3;
-      col[o] = col[o + 3] = r * ROOT_SHADE;
-      col[o + 1] = col[o + 4] = g * ROOT_SHADE;
-      col[o + 2] = col[o + 5] = bl * ROOT_SHADE;
-      col[o + 6] = r * TIP_GAIN[0]; col[o + 7] = g * TIP_GAIN[1]; col[o + 8] = bl * TIP_GAIN[2];
-      sway[v] = 0; sway[v + 1] = 0; sway[v + 2] = 1;
+      col[o] = col[o + 3] = r * rootShade;
+      col[o + 1] = col[o + 4] = g * rootShade;
+      col[o + 2] = col[o + 5] = bl * rootShade;
+      col[o + 6] = r * tipGain[0]; col[o + 7] = g * tipGain[1]; col[o + 8] = bl * tipGain[2];
+      // Tip stores its exact bladeHeight for distance height-fade & proportional sway.
+      sway[v] = 0; sway[v + 1] = 0; sway[v + 2] = bladeHeight;
     }
   }
 }
@@ -163,7 +207,7 @@ export class GrassTufts {
    *   density is the graphics tier's grassDensity (0 disables tufts entirely).
    */
   constructor(parent, getBlock, getBlockDamage, dimensions, {
-    density = 0, lightUniforms, receiveShadow = false, streaming = false,
+    density = 0, lightUniforms, receiveShadow = false, streaming = false, mapId = null,
   } = {}) {
     this.parent = parent;
     this.getBlock = getBlock;
@@ -174,6 +218,7 @@ export class GrassTufts {
     this.perBlock = TUFTS_PER_BLOCK * this.density;
     this.receiveShadow = receiveShadow;
     this.streaming = streaming === true;
+    this.mapId = mapId || null;
     this.width = Math.ceil(dimensions.sx / TUFT_REGION);
     this.depth = Math.ceil(dimensions.sz / TUFT_REGION);
     this.regions = [];
@@ -185,7 +230,10 @@ export class GrassTufts {
     this.group.name = 'grass-tufts';
     // Stays at the origin: no per-frame matrix work for it and its regions.
     this.group.matrixAutoUpdate = false;
-    this.material = this.enabled ? createTuftMaterial(lightUniforms) : null;
+    this.material = this.enabled ? createTuftMaterial(lightUniforms, {
+      fadeStart: this.streaming ? TUFT_FADE_START : 0,
+      fadeEnd: this.streaming ? TUFT_FADE_END : 0,
+    }) : null;
     this.uniforms = this.material?.userData.tuftUniforms || null;
     // Streamed regions appear as the player moves; a zero-draw mesh with the
     // same attributes keeps the tuft program in the scene from the start, so
@@ -227,9 +275,38 @@ export class GrassTufts {
     return this.regions[((z / TUFT_REGION) | 0) * this.width + ((x / TUFT_REGION) | 0)];
   }
 
-  /** Grass top that may carry tufts right now: open air above, no damage, a whole block. */
+  /** Blocks that may carry grass or (on Redrock) desert-scrub tufts. */
+  isTuftBlock(id) {
+    return GRASS_BLOCKS.has(id) || (this.mapId === 'redrock' && id === WORLD_BLOCKS.SAND);
+  }
+
+  /** Number of tufts for one cell (clumped arid scatter on Redrock desert sand). */
+  tuftCountFor(x, y, z, id) {
+    if (this.mapId === 'redrock' && id === WORLD_BLOCKS.SAND) {
+      const patch = hash(x >> 2, 0, z >> 2, 91);
+      const chance = (patch > 0.35 ? 0.36 : 0.08) * this.density;
+      if (hash(x, y, z, 97) >= chance) return 0;
+      return hash(x, y, z, 103) < 0.32 ? 2 : 1;
+    }
+    return tuftCount(x, y, z, this.perBlock);
+  }
+
+  /** Arid sage/scrub style override for Redrock's desert floor and dry grass, or null. */
+  tuftStyleFor(x, y, z, id, k) {
+    if (this.mapId === 'redrock') {
+      if (id === WORLD_BLOCKS.SAND) {
+        return hash(x, y, z, 109 + k) < 0.56 ? ARID_STYLES.sage : ARID_STYLES.scrub;
+      }
+      if (id === WORLD_BLOCKS.DRY_GRASS) {
+        return hash(x, y, z, 109 + k) < 0.45 ? ARID_STYLES.sage : ARID_STYLES.scrub;
+      }
+    }
+    return null;
+  }
+
+  /** Grass/scrub top that may carry tufts right now: open air above, no damage, a whole block. */
   exposed(x, y, z) {
-    return GRASS_BLOCKS.has(this.getBlock(x, y, z))
+    return this.isTuftBlock(this.getBlock(x, y, z))
       && y + 1 < this.dimensions.sy && this.getBlock(x, y + 1, z) === AIR
       && !(this.getBlockDamage(x, y, z) > 0)
       && !this.getBlock.shapeAt?.(x, y, z);
@@ -248,7 +325,7 @@ export class GrassTufts {
       for (let x = 0; x < SX; x++) {
         const region = this.regionOf(x, z);
         for (let y = 0; y < SY; y++) {
-          if (GRASS_BLOCKS.has(this.getBlock(x, y, z))) region.cells.add(this.cellIndex(x, y, z));
+          if (this.isTuftBlock(this.getBlock(x, y, z))) region.cells.add(this.cellIndex(x, y, z));
         }
       }
     }
@@ -268,7 +345,7 @@ export class GrassTufts {
     if (x < 0 || z < 0 || x >= SX || z >= SZ || y < 0 || y >= SY) return;
     const region = this.regionOf(x, z);
     if (!region) return;
-    if (GRASS_BLOCKS.has(v)) region.cells.add(this.cellIndex(x, y, z));
+    if (this.isTuftBlock(v)) region.cells.add(this.cellIndex(x, y, z));
     for (let yy = y; yy >= y - 1 && yy >= 0; yy--) {
       const index = this.cellIndex(x, yy, z);
       if (!region.cells.has(index)) continue;
@@ -282,18 +359,20 @@ export class GrassTufts {
     const slot = region.slots.get(index);
     if (slot === undefined || !region.mesh) {
       // No slot: an empty-hash cell stays bare; a new grass cell needs a relayout.
-      if (show && tuftCount(x, y, z, this.perBlock) > 0) this.queue(region);
+      if (show && this.tuftCountFor(x, y, z, this.getBlock(x, y, z)) > 0) this.queue(region);
       return;
     }
     const geometry = region.mesh.geometry;
     const position = geometry.attributes.position;
+    const swayAttr = geometry.attributes.tuftSway;
     const count = slot.count * VERTS_PER_TUFT;
     if (show) {
       const id = this.getBlock(x, y, z);
       const color = geometry.attributes.color;
       for (let k = 0; k < slot.count; k++) {
-        writeTuft(position.array, color.array, geometry.attributes.tuftSway.array,
-          slot.start + k * VERTS_PER_TUFT, x, y, z, k, TONES.get(id), this.groundAt(x, y, z));
+        writeTuft(position.array, color.array, swayAttr.array,
+          slot.start + k * VERTS_PER_TUFT, x, y, z, k, TONES.get(id), this.groundAt(x, y, z),
+          this.tuftStyleFor(x, y, z, id, k));
       }
       color.addUpdateRange(slot.start * 3, count * 3);
       color.needsUpdate = true;
@@ -301,8 +380,11 @@ export class GrassTufts {
     } else {
       // Zero-area triangles: every vertex of the slot collapses onto one point.
       position.array.fill(0, slot.start * 3, (slot.start + count) * 3);
+      swayAttr.array.fill(0, slot.start, slot.start + count);
       region.tufts.delete(index);
     }
+    swayAttr.addUpdateRange(slot.start, count);
+    swayAttr.needsUpdate = true;
     position.addUpdateRange(slot.start * 3, count * 3);
     position.needsUpdate = true;
     region.mesh.visible = region.tufts.size > 0;
@@ -333,8 +415,9 @@ export class GrassTufts {
       const x = index % SX;
       const z = ((index / SX) | 0) % SZ;
       const y = (index / (SX * SZ)) | 0;
-      if (!GRASS_BLOCKS.has(this.getBlock(x, y, z))) { region.cells.delete(index); continue; }
-      const count = tuftCount(x, y, z, this.perBlock);
+      const id = this.getBlock(x, y, z);
+      if (!this.isTuftBlock(id)) { region.cells.delete(index); continue; }
+      const count = this.tuftCountFor(x, y, z, id);
       if (count === 0) continue;
       region.slots.set(index, { start: verts, count });
       verts += count * VERTS_PER_TUFT;
@@ -352,10 +435,12 @@ export class GrassTufts {
       const x = cell % SX;
       const z = ((cell / SX) | 0) % SZ;
       const y = (cell / (SX * SZ)) | 0;
-      const tone = TONES.get(this.getBlock(x, y, z));
+      const id = this.getBlock(x, y, z);
+      const tone = TONES.get(id);
       const ground = this.groundAt(x, y, z);
       for (let k = 0; k < slot.count; k++) {
-        writeTuft(pos, col, sway, slot.start + k * VERTS_PER_TUFT, x, y, z, k, tone, ground);
+        writeTuft(pos, col, sway, slot.start + k * VERTS_PER_TUFT, x, y, z, k, tone, ground,
+          this.tuftStyleFor(x, y, z, id, k));
       }
     }
     const geometry = new THREE.BufferGeometry();
@@ -372,7 +457,10 @@ export class GrassTufts {
       const z = ((cell / SX) | 0) % SZ;
       const y = (cell / (SX * SZ)) | 0;
       if (this.exposed(x, y, z)) region.tufts.add(cell);
-      else pos.fill(0, slot.start * 3, (slot.start + slot.count * VERTS_PER_TUFT) * 3);
+      else {
+        pos.fill(0, slot.start * 3, (slot.start + slot.count * VERTS_PER_TUFT) * 3);
+        sway.fill(0, slot.start, slot.start + slot.count * VERTS_PER_TUFT);
+      }
     }
     const mesh = new THREE.Mesh(geometry, this.material);
     mesh.name = `grass-tufts-${region.index}`;
@@ -393,6 +481,7 @@ export class GrassTufts {
    */
   syncChunks(chunkStore, { budget = STREAM_BUILDS_PER_FRAME, radius = TUFT_STREAM_RADIUS } = {}) {
     if (!this.enabled || !this.streaming) return;
+    if (!this.mapId && chunkStore?.mapId) this.mapId = chunkStore.mapId;
     const chunks = chunkStore.chunks;
     const view = chunkStore.viewChunk;
     const reach = (key) => {
@@ -418,7 +507,7 @@ export class GrassTufts {
     for (let i = 0; i < missing.length && i < budget; i++) this.streamRegion(missing[i]);
   }
 
-  /** Scan one detail chunk's columns for grass and lay out its region. */
+  /** Scan one detail chunk's columns for grass/scrub and lay out its region. */
   streamRegion(key) {
     const [cx, cz] = key.split(',').map(Number);
     const { sx: SX, sy: SY, sz: SZ } = this.dimensions;
@@ -426,7 +515,7 @@ export class GrassTufts {
     for (let z = cz * STREAM_REGION; z < Math.min(SZ, (cz + 1) * STREAM_REGION); z++) {
       for (let x = cx * STREAM_REGION; x < Math.min(SX, (cx + 1) * STREAM_REGION); x++) {
         for (let y = 0; y < SY; y++) {
-          if (GRASS_BLOCKS.has(this.getBlock(x, y, z))) region.cells.add(this.cellIndex(x, y, z));
+          if (this.isTuftBlock(this.getBlock(x, y, z))) region.cells.add(this.cellIndex(x, y, z));
         }
       }
     }

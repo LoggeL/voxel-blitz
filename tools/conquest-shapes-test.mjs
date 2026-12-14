@@ -169,10 +169,12 @@ function ruleCases(mapId, world, blocks, kit) {
     refused(`radar mount ${site.flag}`, [Math.floor(x), Math.floor(y) - 1, Math.floor(z)],
       'radar', 'natural', 'ladder', 'bridge', 'air');
   }
-  // Any built cell of the west HQ's hangar (x 70..106, z 228..262).
+  // HQ runway strip & helipad floor stay protected ('airfield'), while HQ hangar walls/roof (y >= 37) may be shaped.
+  refused('HQ runway', [44, 36, 384], 'airfield', 'natural');
+  refused('HQ helipad', [112, 36, 300], 'airfield', 'natural');
   let hangar = null;
   for (let x = 70; x <= 106 && !hangar; x++) for (let z = 228; z <= 262 && !hangar; z++) hangar = first(x, z, 39, 45);
-  refused('HQ hangar', hangar, 'airfield');
+  check(hangar && why(...hangar) === null, `${mapId} rule HQ hangar wall at ${hangar}: ${hangar ? why(...hangar) : 'missing'}, expected accepted (null)`);
   if (mapId === 'frontier') {
     refused('Iron Bridge deck', [384, 25, 383], 'bridge', 'natural', 'flag', 'spawn');
     refused('sluice gate leaf', [WEIR.bays[0].x0, WEIR.shutTopY, WEIR.gateZ], 'gate', 'water');

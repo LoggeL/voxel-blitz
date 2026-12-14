@@ -40,12 +40,14 @@ import * as frontierBridge from './sites/frontier-bridge.js';
 import * as frontierBunkers from './sites/frontier-bunkers.js';
 import * as frontierWorks from './sites/frontier-works.js';
 import * as frontierPlaces from './sites/frontier-places.js';
+import * as frontierHq from './sites/frontier-hq.js';
 import * as redrockOasis from './sites/redrock-oasis.js';
 import * as redrockMine from './sites/redrock-mine.js';
 import * as redrockDam from './sites/redrock-dam.js';
 import * as redrockRadar from './sites/redrock-radar.js';
 import * as redrockRailhead from './sites/redrock-railhead.js';
 import * as redrockPlaces from './sites/redrock-places.js';
+import * as redrockHq from './sites/redrock-hq.js';
 
 /** Floats per vertex of a stored piece: position 3, normal 3, uv 2, material, tone. */
 export const STRIDE = 10;
@@ -55,10 +57,12 @@ export const SITE_MODULES = Object.freeze({
   frontier: Object.freeze([
     ['frontier-village', frontierVillage], ['frontier-farm', frontierFarm], ['frontier-bridge', frontierBridge],
     ['frontier-bunkers', frontierBunkers], ['frontier-works', frontierWorks], ['frontier-places', frontierPlaces],
+    ['frontier-hq', frontierHq],
   ]),
   redrock: Object.freeze([
     ['redrock-oasis', redrockOasis], ['redrock-mine', redrockMine], ['redrock-dam', redrockDam],
     ['redrock-radar', redrockRadar], ['redrock-railhead', redrockRailhead], ['redrock-places', redrockPlaces],
+    ['redrock-hq', redrockHq],
   ]),
 });
 

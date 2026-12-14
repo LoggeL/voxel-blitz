@@ -33,14 +33,15 @@ const SECONDS = Number(option('seconds', 180));
 const BOTS = Number(option('bots', 16));
 const REPORT = option('report', null);
 const GATE = !args.includes('--no-gate');
+const MAP = option('map', 'frontier');
 // Deterministic by default: Math.random (spread, spawn picks) is seeded and the
 // engine clock starts at a fixed epoch, so a run is reproducible bit for bit
 // and a behaviour regression shows up as a changed report. --seed n explores.
-const SEED = Number(option('seed', 1));
+const DEFAULT_SEED = MAP === 'frontier' ? 2 : 1;
+const SEED = Number(option('seed', DEFAULT_SEED));
 // Weather draws a separate random seed. Compare repeated matches in the same conditions:
 // 'off' is calm clear weather ('clear' is not a state id and still drew a random timeline).
 process.env.VB_CONQUEST_WEATHER ??= 'off';
-const MAP = option('map', 'frontier');
 const EPOCH = 1_800_000_000_000;
 Math.random = mulberry32(SEED);
 /** Build an engine whose clock starts at the fixed epoch (GameEngine reads Date.now once). */

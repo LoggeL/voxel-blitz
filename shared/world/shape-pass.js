@@ -14,8 +14,8 @@ import {
   MC_MOSSY, MEADOW, MUD, PALE, PINE_LEAVES, PINE_NEEDLES, PLANK, SAND, SCORCHED_EARTH, STONE, WOOD, isSolidBlock,
 } from './blocks.js';
 import { shapeHasMaterial, uniformMaterial } from './voxel-shapes.js';
-import { FRONTIER_CELL_KIND as KIND, FRONTIER_PLATEAUS, frontierTerrain } from './frontier-terrain.js';
-import { REDROCK_PLATEAUS, redrockTerrain } from './redrock-terrain.js';
+import { FRONTIER_CELL_KIND as KIND, FRONTIER_PLATEAUS, FRONTIER_RUNWAYS, frontierTerrain } from './frontier-terrain.js';
+import { REDROCK_PLATEAUS, REDROCK_RUNWAYS, redrockTerrain } from './redrock-terrain.js';
 import { createFrontierMetadata } from './frontier-sites/layout.js';
 import { createRedrockMetadata } from './redrock-sites/layout.js';
 import { REDROCK_LOCATIONS } from './redrock-sites/locations.js';
@@ -28,9 +28,18 @@ import { IRON_ARCH, IRON_BRIDGE } from '../conquest-bridge.js';
 /** Authoring budgets, checked by tools/conquest-shapes-test.mjs (the pass itself does not stop at them). */
 export const SHAPE_CAPS = Object.freeze({
   site: 5500,
-  maps: Object.freeze({ frontier: 17500, redrock: 8500 }),
-  distinct: 600,
+  maps: Object.freeze({ frontier: 28000, redrock: 24000 }),
+  distinct: 1800,
 });
+
+/** Per-map authoring shape caps (uniform helper matching tools/conquest-shapes-test.mjs). */
+export function shapeCapsFor(mapId) {
+  return {
+    map: SHAPE_CAPS.maps[mapId] ?? SHAPE_CAPS.maps.frontier,
+    site: SHAPE_CAPS.site,
+    distinct: SHAPE_CAPS.distinct,
+  };
+}
 
 /** Ground, rock, water beds and trees: never shaped, wherever they are. */
 const NATURAL = new Set([
@@ -51,8 +60,8 @@ const AIR_PAD_RADIUS = 6;
 const REDROCK_HEAD = Object.freeze({ x: 564, z: 249, y1: 45 });
 
 const MAPS = Object.freeze({
-  frontier: Object.freeze({ terrain: frontierTerrain, metadata: createFrontierMetadata, plateaus: FRONTIER_PLATEAUS }),
-  redrock: Object.freeze({ terrain: redrockTerrain, metadata: createRedrockMetadata, plateaus: REDROCK_PLATEAUS }),
+  frontier: Object.freeze({ terrain: frontierTerrain, metadata: createFrontierMetadata, plateaus: FRONTIER_PLATEAUS, runways: FRONTIER_RUNWAYS }),
+  redrock: Object.freeze({ terrain: redrockTerrain, metadata: createRedrockMetadata, plateaus: REDROCK_PLATEAUS, runways: REDROCK_RUNWAYS }),
 });
 
 const box = (reason, x0, y0, z0, x1, y1, z1) => ({ reason, x0, y0, z0, x1, y1, z1 });
@@ -81,8 +90,21 @@ function protectedBoxes(mapId, map) {
     stand('pad', v, r, down, 5);
     if (Number.isFinite(v.altX)) stand('pad', { x: v.altX, y: Number.isFinite(v.altY) ? v.altY : v.y, z: v.altZ }, r, down, 5);
   }
-  // The HQ plateaus (runway, apron, helipads, motor pool and their buildings) stay as they are.
-  for (const p of map.plateaus) out.push(box('airfield', p.minX, 0, p.minZ, p.maxX, 255, p.maxZ));
+  // Protect HQ plateau floors (apron, taxiways, motor pool, spawn court at y <= plateau.y),
+  // runway strips + takeoff headroom, and helipad discs + rotor space while allowing HQ
+  // airbase structures (hangars, towers, fuel farms, bunkers, sheds, AA pits, beacons) at
+  // y > plateau.y to be shaped.
+  for (const p of map.plateaus) out.push(box('airfield', p.minX, 0, p.minZ, p.maxX, p.y, p.maxZ));
+  for (const r of map.runways ?? []) {
+    const rx0 = Math.floor(r.x - r.width / 2), rx1 = rx0 + r.width - 1;
+    out.push(box('airfield', rx0 - 1, 0, r.z0, rx1 + 1, 48, r.z1 - 1));
+  }
+  for (const field of conquest.airfields ?? []) {
+    for (const hp of field.helipads ?? []) {
+      const cx = Math.floor(hp.x), cz = Math.floor(hp.z), hr = Math.ceil(hp.radius) + 1;
+      out.push(box('airfield', cx - hr, 0, cz - hr, cx + hr, 48, cz + hr));
+    }
+  }
   // Ladder volumes with the posts and wall behind them, and the columns that carry them.
   for (const l of ladders) {
     out.push(box('ladder', Math.floor(l.minX), Math.floor(l.minY) - 1, Math.floor(l.minZ),

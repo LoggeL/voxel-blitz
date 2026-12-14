@@ -548,9 +548,9 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
 
     const key = blockKey(x, probeY, z);
     const index = (probeY * SZ + z) * SX + x;
-    // At battlefield HQ a first hit changes HP only. The other spawn
-    // probes publish a partial shape, then clear it within this same tick.
-    const atHQ = mapId === 'frontier' || mapId === 'redrock';
+    // Frontier & Redrock now shape HQ structures above plateau floor (y > 36),
+    // matching arenas: every map's spawn probe publishes a partial chip shape,
+    // then clears it within this same tick.
     const deltas = engineA.tickBlocks;
     damageBlock(x, probeY, z, GLASS, 1, engineA.contexts.combat);
     const chip = roomA.shapeAt(x, probeY, z);
@@ -558,10 +558,8 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
       && !engineB.blockHp.has(key)
       && roomA.getBlock(x, probeY, z) === GLASS
       && roomB.shapeAt(x, probeY, z) === null
-      && (atHQ
-        ? chip === null && deltas.length === 0
-        : chip && chip.count > 0 && chip.count < chip.cells.length && deltas.length === 1
-          && deltas[0].i === index && deltas[0].v === GLASS && deltas[0].s === chip.code)
+      && chip && chip.count > 0 && chip.count < chip.cells.length && deltas.length === 1
+      && deltas[0].i === index && deltas[0].v === GLASS && deltas[0].s === chip.code
       && engineB.tickBlocks.length === 0,
     `${mapId} partial block damage is isolated per room`);
     damageBlock(x, probeY, z, GLASS, BLOCK_HP[GLASS], engineA.contexts.combat);
@@ -569,8 +567,8 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
       && roomB.getBlock(x, probeY, z) === AIR
       && !engineA.blockHp.has(key) && !engineB.blockHp.has(key)
       && roomA.shapeAt(x, probeY, z) === null && roomB.shapeAt(x, probeY, z) === null
-      && deltas.length === (atHQ ? 1 : 2)
-      && (atHQ || (deltas[0].i === index && deltas[0].v === GLASS && deltas[0].s === chip.code))
+      && deltas.length === 2
+      && deltas[0].i === index && deltas[0].v === GLASS && deltas[0].s === chip.code
       && deltas.at(-1).i === index && deltas.at(-1).v === AIR && !('s' in deltas.at(-1))
       && engineB.tickBlocks.length === 0,
     `${mapId} destruction deltas are isolated per room`);

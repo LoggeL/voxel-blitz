@@ -39,6 +39,8 @@ const SCORCH_RESEAT_WINDOW_S = 1.2;
 const SCORCH_CHECK_INTERVAL_S = 0.25;
 const SCORCH_EMBER_S = 1.6;
 const SCORCH_LIFT = 0.012;
+/** Crater floors on blasted smooth ground carry a thin organic soil bowl (ground-surface.js). */
+const SCORCH_CRATER_LIFT = 0.085;
 /** A mark on smooth ground bends with it: the quad's segments and its lift (m). */
 const SCORCH_SEGMENTS = 10;
 const SCORCH_DRAPE_LIFT = 0.035;
@@ -303,7 +305,9 @@ export class ScorchDecals {
       const surface = this._ground(bx, by, bz, decal.ox, decal.oz);
       decal.smooth = surface !== null;
       const level = surface ?? by + height;
-      decal.y = level + SCORCH_LIFT;
+      const field = this.isSolid.groundField?.();
+      const inCrater = !decal.smooth && !!field && field.topAt(bx, bz) > by;
+      decal.y = level + (inCrater ? SCORCH_CRATER_LIFT : SCORCH_LIFT);
       decal.z = decal.oz;
       // The blast rested on a surface that is gone now: its own crater. The pit
       // mark sits on the crater floor; a ring on the old surface chars the rim.

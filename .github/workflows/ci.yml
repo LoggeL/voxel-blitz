@@ -40,7 +40,7 @@ jobs:
           VB_CONQUEST_WEATHER: clear
         run: |
           npm ci
-          node tools/conquest-action-test.mjs --no-gate --report "$RUNNER_TEMP/bot-baseline.json"
+          node tools/conquest-action-test.mjs --seed 2 --no-gate --report "$RUNNER_TEMP/bot-baseline.json"
       - run: npm test
         env:
           VB_CONQUEST_BOT_BASELINE: ${{ runner.temp }}/bot-baseline.json

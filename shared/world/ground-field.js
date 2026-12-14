@@ -27,7 +27,7 @@
 
 import {
   AIR, FLUID_BLOCKS, isSolidBlock, LEAVES, PINE_LEAVES, MC_LEAVES, BB_PINE_LEAF, BB_KELP, MC_CACTUS,
-  WOOD, MC_LOG, BIRCH_LOG, DUST_WOOD,
+  WOOD, MC_LOG, BIRCH_LOG, DUST_WOOD, PLANK, TIMBER, COBBLE_WALL,
 } from './blocks.js';
 import { frontierTerrain, FRONTIER_CELL_KIND as KIND } from './frontier-terrain.js';
 import { redrockTerrain } from './redrock-terrain.js';
@@ -42,17 +42,20 @@ export const GROUND_HEADROOM = 4;
  * Pin radius in cells per reason (0: only the column's own four corners).
  * built: solid non-plant voxels on the column or within 2 m over it, bridges.
  * carved: pits, trenches, quarry, mine (the lip stays as high as today).
- * wet: water columns (banks stay as high as today, swimmers can still get out).
- * under: plants, trunks and overhead parts within GROUND_HEADROOM.
+ * wet: water columns (the four water-edge corners stay at block top, while
+ *   inland corners relax into a gradual shoreline slope).
+ * under: plants, trunks, low fences and overhead parts within GROUND_HEADROOM.
  * step: a column left voxel because it stands 2 m or more over a neighbour.
  * canopy: two free cells and a solid third one (low crowns): a standing body
  * only just fits, so the ground there must not rise. The same holds for one
  * free cell and a solid second one (crawl gaps, bush undersides): a prone body
  * only just fits.
  */
-export const GROUND_PINS = Object.freeze({ built: 2, carved: 1, wet: 1, under: 0, step: 0, canopy: 1 });
-/** Cells around a low canopy or crawl gap within which a column one higher stays voxel (the ramp up to it would reach in). */
+export const GROUND_PINS = Object.freeze({ built: 2, carved: 1, wet: 0, under: 0, step: 0, canopy: 1 });
+/** Cells around a built low canopy or crawl gap within which a column one higher stays voxel (the ramp up to it would reach in). */
 export const GROUND_CANOPY_REACH = 2;
+/** Tighter reach for natural foliage canopies/bushes so forest slopes stay smooth outside the drip line. */
+export const GROUND_CANOPY_PLANT_REACH = 1;
 /** Room a prone and a standing body need (0.75 and 1.9 m), in lattice units rounded up. */
 const GROUND_BODY = Object.freeze([192, 487]);
 
@@ -68,6 +71,7 @@ const table = (ids) => { const t = new Uint8Array(256); for (const id of ids) t[
 const PLANT = table([LEAVES, PINE_LEAVES, MC_LEAVES, BB_PINE_LEAF, BB_KELP, MC_CACTUS]);
 // Trunk woods also build things; a log is a trunk only with foliage over it.
 const TRUNK = table([WOOD, MC_LOG, BIRCH_LOG, DUST_WOOD]);
+const FENCE = table([PLANK, TIMBER, COBBLE_WALL, WOOD, DUST_WOOD]);
 const TRUNK_REACH = 24;
 const FLUID = table(FLUID_BLOCKS);
 
@@ -98,9 +102,26 @@ export function deriveGroundField(mapId, blocks, dimensions, {
     for (let v = y + 1; v <= end; v++) if (PLANT[blocks[v * N + i]]) return true;
     return false;
   };
+  const cellBlock = (x, y, z) => (x >= 0 && z >= 0 && x < SX && z < SZ && y >= 0 && y < SY ? blocks[y * N + z * SX + x] : AIR);
+  // Thin standalone 1-2 m field wall or timber fence (never attached to a building or under a roof).
+  const isLowFence = (x, z, h) => {
+    const b1 = cellBlock(x, h + 1, z);
+    if (!FENCE[b1]) return false;
+    const b2 = cellBlock(x, h + 2, z);
+    if (isSolidBlock(b2) && !FENCE[b2]) return false;
+    if (isSolidBlock(cellBlock(x, h + 3, z)) || isSolidBlock(cellBlock(x, h + 4, z))) return false;
+    const e = cellBlock(x + 1, h + 1, z), w = cellBlock(x - 1, h + 1, z);
+    const s = cellBlock(x, h + 1, z + 1), n = cellBlock(x, h + 1, z - 1);
+    const openEW = !isSolidBlock(e) && !isSolidBlock(w);
+    const openNS = !isSolidBlock(s) && !isSolidBlock(n);
+    if (!(openEW || openNS)) return false;
+    // Stay pinned as built whenever joined to non-fence masonry/structures.
+    for (const nb of [e, w, s, n]) if (isSolidBlock(nb) && !FENCE[nb] && !PLANT[nb]) return false;
+    return true;
+  };
   const stats = { smooth: 0, outside: 0, wet: 0, cliff: 0, bridge: 0, carved: 0, shaped: 0, step: 0, builtOn: 0, under: 0,
     canopy: 0, resting: 0, corners: 0, pinned: 0, free: 0, ms: 0 };
-  const canopies = [];
+  const canopies = [], plantCanopies = [];
   const free3 = (i, h) => h >= 1 && h + 3 < SY && !isSolidBlock(blocks[(h + 1) * N + i])
     && !isSolidBlock(blocks[(h + 2) * N + i]) && isSolidBlock(blocks[(h + 3) * N + i]);
   const free1 = (i, h) => h >= 1 && h + 2 < SY && !isSolidBlock(blocks[(h + 1) * N + i]) && isSolidBlock(blocks[(h + 2) * N + i]);
@@ -118,12 +139,13 @@ export function deriveGroundField(mapId, blocks, dimensions, {
       const shaped = !!shapes?.has(h * N + i);
       if (shaped) built = true;
       const head = Math.min(SY - 1, h + GROUND_HEADROOM);
+      const fence = !built && !carved && isLowFence(x, z, h);
       for (let y = Math.max(1, h + 1); y <= head; y++) {
         const v = blocks[y * N + i];
         if (v === AIR) continue;
         if (FLUID[v]) wet = true;
         else if (!isSolidBlock(v)) continue;
-        else if (PLANT[v] || (TRUNK[v] && leafOver(i, y))) under = true;
+        else if (PLANT[v] || (TRUNK[v] && leafOver(i, y)) || (fence && y - h <= 2)) under = true;
         // Doors, sills, walls and props stand within 2 m; higher parts only overhang.
         else if (y - h <= 2) built = true;
         else under = true;
@@ -133,7 +155,14 @@ export function deriveGroundField(mapId, blocks, dimensions, {
       else if (under) { pin(x, z, GROUND_PINS.under); stats.under++; }
       if (carved) pin(x, z, GROUND_PINS.carved);
       if (wet) pin(x, z, GROUND_PINS.wet);
-      if ((!built && free3(i, h)) || (!wet && !carved && !bridge && free1(i, h))) { pin(x, z, GROUND_PINS.canopy); canopies.push(i); }
+      const hasFree1 = !wet && !carved && !bridge && free1(i, h);
+      const hasFree3 = !built && free3(i, h);
+      if (hasFree1 || hasFree3) {
+        const plantOnly = (hasFree1 ? PLANT[blocks[(h + 2) * N + i]] : true)
+          && (hasFree3 ? PLANT[blocks[(h + 3) * N + i]] : true);
+        if (plantOnly) { pin(x, z, 0); plantCanopies.push(i); }
+        else { pin(x, z, GROUND_PINS.canopy); canopies.push(i); }
+      }
       let why = null;
       if (!row.some(r => x >= r.minX && x <= r.maxX)) why = 'outside';
       else if (bridge) why = 'bridge';
@@ -149,15 +178,19 @@ export function deriveGroundField(mapId, blocks, dimensions, {
     }
   }
   // Under a low canopy or over a crawl gap the next level stays a block step: set-wise, so the order does not matter.
-  for (const c of canopies) {
-    const cx = c % SX, cz = (c / SX) | 0, over = heights[c] + 1, r = GROUND_CANOPY_REACH;
-    for (let z = Math.max(0, cz - r); z <= Math.min(SZ - 1, cz + r); z++) {
-      for (let x = Math.max(0, cx - r); x <= Math.min(SX - 1, cx + r); x++) {
-        const i = z * SX + x;
-        if (smooth[i] && top[i] === over) { smooth[i] = 0; top[i] = 0; stats.canopy++; }
+  const demoteCanopy = (list, r) => {
+    for (const c of list) {
+      const cx = c % SX, cz = (c / SX) | 0, over = heights[c] + 1;
+      for (let z = Math.max(0, cz - r); z <= Math.min(SZ - 1, cz + r); z++) {
+        for (let x = Math.max(0, cx - r); x <= Math.min(SX - 1, cx + r); x++) {
+          const i = z * SX + x;
+          if (smooth[i] && top[i] === over) { smooth[i] = 0; top[i] = 0; stats.canopy++; }
+        }
       }
     }
-  }
+  };
+  demoteCanopy(canopies, GROUND_CANOPY_REACH);
+  demoteCanopy(plantCanopies, GROUND_CANOPY_PLANT_REACH);
   // The map rim stays flush with the apron beyond it.
   for (let cx = 0; cx < W; cx++) pinned[cx] = pinned[(D - 1) * W + cx] = 1;
   for (let cz = 0; cz < D; cz++) pinned[cz * W] = pinned[cz * W + SX] = 1;
@@ -196,13 +229,30 @@ export function deriveGroundField(mapId, blocks, dimensions, {
 
   // 3. Flat under what rests on a column (wall, bush, trunk, prop): its corners
   // stay at its block top, so the ground neither buries it nor creeps up its
-  // sides. A neighbour one higher cannot share such a corner and stays voxel.
+  // sides. For buildings/walls/props a neighbour one higher cannot share such a
+  // corner and stays voxel; for natural shrubs, tree trunks and standalone low
+  // fences on a slope, only the covered column itself stays voxel so the open
+  // uphill slope around it stays smooth instead of breaking into 1 m steps.
   // Marked first, applied after (order-free).
-  const resting = [], higher = [];
+  const resting = [], higher = [], selfDemote = [];
   for (let z = 0, i = 0; z < SZ; z++) {
     for (let x = 0; x < SX; x++, i++) {
-      if (!smooth[i] || !isSolidBlock(blocks[(top[i] + 1) * N + i])) continue;
+      if (!smooth[i]) continue;
+      const b1 = blocks[(top[i] + 1) * N + i];
+      if (!isSolidBlock(b1)) continue;
+      let hasHigher = false;
+      for (let nz = Math.max(0, z - 1); nz <= Math.min(SZ - 1, z + 1); nz++) {
+        for (let nx = Math.max(0, x - 1); nx <= Math.min(SX - 1, x + 1); nx++) {
+          const n = nz * SX + nx;
+          if (smooth[n] && top[n] > top[i]) hasHigher = true;
+        }
+      }
+      if (hasHigher && (PLANT[b1] || (TRUNK[b1] && leafOver(i, top[i] + 1)) || isLowFence(x, z, top[i]))) {
+        selfDemote.push(i);
+        continue;
+      }
       resting.push(i);
+      if (!hasHigher) continue;
       for (let nz = Math.max(0, z - 1); nz <= Math.min(SZ - 1, z + 1); nz++) {
         for (let nx = Math.max(0, x - 1); nx <= Math.min(SX - 1, x + 1); nx++) {
           const n = nz * SX + nx;
@@ -210,6 +260,10 @@ export function deriveGroundField(mapId, blocks, dimensions, {
         }
       }
     }
+  }
+  for (const i of selfDemote) {
+    if (!smooth[i]) continue;
+    smooth[i] = 0; top[i] = 0; stats.resting++;
   }
   for (const i of resting) pin(i % SX, (i / SX) | 0, 0);
   for (const n of higher) {

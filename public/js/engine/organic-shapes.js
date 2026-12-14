@@ -33,18 +33,26 @@ export const DEBRIS_RANGE = 46;
  * the ring's remeshes and triangles within the frame budget.
  */
 export const SHAPE_RADIUS = 4;
+/**
+ * Outer lightweight cliff-chamfer ring (in 16 m chunks): rock silhouettes stay
+ * naturally beveled out to 80 m even on HIGH (where `shapeRadius` is 2), with
+ * zero interior roughness subdivision and zero pebble/rubble debris.
+ */
+export const CLIFF_SHAPE_RADIUS = 5;
 
 export const SHAPE = Object.freeze({
-  AIR: 0, CRISP: 1, TURF: 2, SOIL: 3, SAND: 4, GRAVEL: 5, ROCK: 6, FOLIAGE: 7,
+  AIR: 0, CRISP: 1, TURF: 2, SOIL: 3, SAND: 4, GRAVEL: 5, ROCK: 6, FOLIAGE: 7, ROCK_FAR: 8,
 });
 
 // Per shape: convex rounding, concave fill, roughness (m), roughness damping on
 // level surfaces (1 = tops stay flat) and edge raggedness (0..1).
-const CONVEX = [0, 0, 0.44, 0.45, 0.50, 0.44, 0.42, 0.34];
-const CONCAVE = [0, 0, 0.42, 0.48, 0.56, 0.50, 0.28, 0.00];
-const ROUGH = [0, 0, 0.000, 0.045, 0.000, 0.000, 0.080, 0.000];
-const LEVEL_DAMP = [0, 0, 1, 1, 1, 1, 0.7, 0];
-const RAGGED = [0, 0, 0.55, 0.60, 0.30, 0.70, 0.70, 0.55];
+// ROCK_FAR matches ROCK's edge chamfer and talus fill with zero face roughness,
+// so flat cliff interiors stay single quads while silhouettes stay softened.
+const CONVEX = [0, 0, 0.44, 0.45, 0.50, 0.44, 0.42, 0.34, 0.42];
+const CONCAVE = [0, 0, 0.42, 0.48, 0.56, 0.50, 0.28, 0.00, 0.28];
+const ROUGH = [0, 0, 0.000, 0.045, 0.000, 0.000, 0.080, 0.000, 0.000];
+const LEVEL_DAMP = [0, 0, 1, 1, 1, 1, 0.7, 0, 1];
+const RAGGED = [0, 0, 0.55, 0.60, 0.30, 0.70, 0.70, 0.55, 0.65];
 
 // BAILEY_* (Citadel's ward) is concrete to the rules but is drawn as the ground
 // it looks like.
@@ -112,13 +120,14 @@ const EPS = 0.004;
  * All lattice coordinates `q` are in quarter blocks.
  */
 export class OrganicShapes {
-  constructor({ mapId = null, table = shapeTable(mapId), dimensions, getBlock, isPinned = null, isShaped = null }) {
+  constructor({ mapId = null, table = shapeTable(mapId), dimensions, getBlock, isPinned = null, isShaped = null, rockOnly = null }) {
     this.table = table;
     this.masonry = MASONRY_BY_MAP[mapId] || null;
     this.dimensions = dimensions;
     this.getBlock = getBlock;
     this.isPinned = isPinned;
     this.isShaped = isShaped;
+    this.rockOnly = rockOnly;
     this.cache = null;
     this.scratch = new Float64Array(8);   // dx, dy, dz, shape sign, dir xyz, rough amplitude
   }
@@ -154,7 +163,9 @@ export class OrganicShapes {
     const id = this.getBlock(x, y, z);
     if (id === AIR) return SHAPE.AIR;
     if (this.isPinned?.(x, y, z) || this.besideShaped(x, y, z) || this.architectural(x, y, z, id)) return SHAPE.CRISP;
-    return this.table[id] ?? SHAPE.CRISP;
+    const shape = this.table[id] ?? SHAPE.CRISP;
+    if (this.rockOnly?.(x, y, z)) return shape === SHAPE.ROCK ? SHAPE.ROCK_FAR : SHAPE.CRISP;
+    return shape;
   }
 
   /** A shaped cell within Chebyshev distance 1 (the cell itself included). */
@@ -447,7 +458,7 @@ export class OrganicShapes {
     for (let d = 0; d < 4; d++) {
       const [dx, dz] = SIDE_DIRS[d];
       const wall = this.cell(wx + dx, wy + 1, wz + dz);
-      if (wall === SHAPE.ROCK || wall === SHAPE.SOIL || wall === SHAPE.GRAVEL || wall === SHAPE.TURF) {
+      if (wall === SHAPE.ROCK || wall === SHAPE.ROCK_FAR || wall === SHAPE.SOIL || wall === SHAPE.GRAVEL || wall === SHAPE.TURF) {
         this.footRubble(solid, wx, wy, wz, dx, dz, wall, this.getBlock(wx + dx, wy + 1, wz + dz), resolveTile, light);
       }
     }
@@ -481,7 +492,7 @@ export class OrganicShapes {
     for (let d = 0; d < 4; d++) {
       const [dx, dz] = SIDE_DIRS[d];
       const wall = this.cell(wx + dx, h + 1, wz + dz);
-      if (wall === SHAPE.ROCK || wall === SHAPE.SOIL || wall === SHAPE.GRAVEL || wall === SHAPE.TURF) {
+      if (wall === SHAPE.ROCK || wall === SHAPE.ROCK_FAR || wall === SHAPE.SOIL || wall === SHAPE.GRAVEL || wall === SHAPE.TURF) {
         this.footRubble(bucket, wx, h, wz, dx, dz, wall, this.getBlock(wx + dx, h + 1, wz + dz), resolveTile, light);
       }
     }
@@ -506,7 +517,7 @@ export class OrganicShapes {
   footRubble(bucket, wx, wy, wz, dx, dz, wallShape, wallId, resolveTile, light) {
     const salt = 200 + (dx + 1) * 11 + (dz + 1) * 5;
     const count = Math.floor(hash(wx, wy, wz, salt) * 3);
-    const layer = wallShape === SHAPE.ROCK ? resolveTile(wallId, 0, wx + dx, wy + 1, wz + dz)
+    const layer = (wallShape === SHAPE.ROCK || wallShape === SHAPE.ROCK_FAR) ? resolveTile(wallId, 0, wx + dx, wy + 1, wz + dz)
       : wallShape === SHAPE.GRAVEL ? TILE.GRAVEL : TILE.DIRT;
     for (let n = 0; n < count; n++) {
       const s = salt + 1 + n * 9;

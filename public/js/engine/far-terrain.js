@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import { DistantVoxelShell, materialColor, rawVoxelReader } from './distant-voxel-shell.js';
+import { DistantVoxelShell, materialColor, rawVoxelReader, patchFarMacroMaterial, farMacroMap } from './distant-voxel-shell.js';
 import { patchVoxelLitMaterial } from './voxel-light.js';
 import { AIR } from '../../../shared/world/blocks.js';
 import * as BLOCKS from '../../../shared/world/blocks.js';
@@ -49,7 +49,7 @@ export class FarTerrain {
    */
   constructor(scene, getBlock, dimensions, {
     step = 16, silhouetteStep = null, groundHeight = null, surfaceHint = null, lightUniforms = null, remap = null,
-    voxels = null, ground = null,
+    voxels = null, ground = null, macroMap = null,
   } = {}) {
     if (!Number.isInteger(step) || step <= 0 || 16 % step !== 0) throw new RangeError('FarTerrain step must divide a 16m detail chunk');
     this.scene = scene; this.getBlock = getBlock; this.dimensions = dimensions;
@@ -88,6 +88,7 @@ export class FarTerrain {
     this.geometry.boundingSphere = new THREE.Sphere(center, center.length());
     this.material = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     this.material.name = 'far-terrain';
+    patchFarMacroMaterial(this.material, { macroMap: macroMap || farMacroMap() });
     if (lightUniforms) patchVoxelLitMaterial(this.material, lightUniforms, 'voxel-lit');
     this.mesh = new THREE.Mesh(this.geometry, this.material); this.mesh.name = 'frontier-far-terrain';
     this.mesh.matrixAutoUpdate = false; scene.add(this.mesh);
@@ -97,7 +98,7 @@ export class FarTerrain {
       this.silhouette = silhouetteStep != null ? new DistantVoxelShell(scene, getBlock, dimensions, {
         step: silhouetteStep, groundHeight: groundHeight ?? 0,
         buriedTop: this.ground ? (x, z) => this.coveredGround(x, z) : null,
-        floor: this.shellFloor(silhouetteStep), lightUniforms, remap, voxels,
+        floor: this.shellFloor(silhouetteStep), lightUniforms, remap, voxels, macroMap,
       }) : null;
     } finally { this.getBlock = getBlock; }
   }

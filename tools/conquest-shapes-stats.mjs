@@ -33,11 +33,18 @@ import {
   TOOL_ROOT, createTable, load, median, parseArgs, percentile, readAaRows, resolveSides, runWorker, serveWorker, usedBytes,
 } from './conquest-shapes-bench.mjs';
 
+import { SHAPE_CAPS } from '../shared/world/shape-pass.js';
+
 const SELF = fileURLToPath(import.meta.url);
 const MB = 1e6;
 
-/** Plan G2 shapes (twins): Frontier 17,500, Redrock 8,500 cells, one site 5,500, 600 distinct per map. cqgrid's: 14,000 / 8,500 / 3,200. */
-const CAPS = Object.freeze({ frontier: 17_500, redrock: 8_500, site: 5_500, distinct: 600 });
+/** Authoring shape caps (sourced from shared/world/shape-pass.js SHAPE_CAPS). */
+const CAPS = Object.freeze({
+  frontier: SHAPE_CAPS.maps.frontier,
+  redrock: SHAPE_CAPS.maps.redrock,
+  site: SHAPE_CAPS.site,
+  distinct: SHAPE_CAPS.distinct,
+});
 /** fnv1a of the unshaped V2 serialization (tools/atlastest.mjs). */
 const COARSE_HASH = Object.freeze({ frontier: '2d3a3f6b', redrock: '7c47d30e' });
 /**

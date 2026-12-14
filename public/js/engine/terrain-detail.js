@@ -45,12 +45,28 @@ const CLASSES = {
   needles: { names: ['PINE_NEEDLES'], jx: 0.8, jy: 0.8, sigma: 20, calm: 0.3, bump: 1.4 },
   turfSide: { names: ['GRASS_SIDE', 'MEADOW_SIDE', 'DRY_GRASS_SIDE', 'FIELD_WHEAT_SIDE'], jx: 0.35, jy: 0.35, sigma: 18, calm: 0.3, bump: 1.8 },
   soil: { names: ['DIRT', 'MUD', 'SCORCHED_EARTH'], jx: 0.35, jy: 0.35, sigma: 22, calm: 0.4, bump: 2 },
-  gravel: { names: ['GRAVEL'], jx: 0, jy: 0, sigma: 20, bump: 1.25 },
+  gravel: { names: ['GRAVEL'], jx: 0, jy: 0, sigma: 20, bump: 1.25, gloss: 0.18 },
   sand: { names: ['SAND', 'DUST_FLOOR', 'REDROCK_SAND'], jx: 0.6, jy: 0.6, sigma: 18, calm: 0.2, bump: 1.1 },
-  asphalt: { names: ['ASPHALT'], jx: 0.6, jy: 0.6, sigma: 16, calm: 0.25, bump: 1.3, gloss: 0.08 },
-  stone: { names: ['STONE'], jx: 0.4, jy: 0.4, sigma: 12, bump: 1.8, gloss: 0.06 },
-  strata: { names: ['DUST_ROCK', 'REDROCK_STRATA', 'REDROCK_BAND', 'BEDROCK'], jx: 0.45, jy: 0.15, sigma: 20, bump: 1.8, gloss: 0.05 },
-  concrete: { names: ['CONCRETE', 'PALE', 'ARMOR_CONCRETE'], jx: 0, jy: 0, sigma: 12, bump: 1.4 },
+  asphalt: { names: ['ASPHALT', 'ASPHALT_PATCH', 'ASPHALT_SKID', 'REDROCK_ASPHALT_DUST'], jx: 0.6, jy: 0.6, sigma: 16, calm: 0.25, bump: 1.3, gloss: 0.16 },
+  stone: { names: ['STONE'], jx: 0.4, jy: 0.4, sigma: 12, bump: 1.8, gloss: 0.13 },
+  strata: {
+    names: [
+      'DUST_ROCK', 'REDROCK_STRATA', 'REDROCK_BAND', 'BEDROCK',
+      'FRONTIER_CLIFF_STONE', 'FRONTIER_CLIFF_SHALE', 'FRONTIER_CLIFF_DARK',
+      'REDROCK_CLIFF_RED', 'REDROCK_CLIFF_OCHRE', 'REDROCK_CLIFF_CREAM',
+    ],
+    jx: 0.45, jy: 0.15, sigma: 20, bump: 1.8, gloss: 0.09,
+  },
+  concrete: {
+    names: [
+      'CONCRETE', 'PALE', 'ARMOR_CONCRETE',
+      'CONC_SLAB', 'CONC_JOINT_X', 'CONC_JOINT_Z', 'CONC_JOINT_XZ',
+      'CONC_PATCH', 'CONC_STAIN', 'CONC_SEAM', 'RUNWAY_MARKING',
+      'REDROCK_CONCRETE', 'REDROCK_CONC_JOINT_X', 'REDROCK_CONC_JOINT_Z', 'REDROCK_CONC_JOINT_XZ',
+      'REDROCK_CONC_PATCH', 'REDROCK_CONC_STAIN', 'REDROCK_CONC_SEAM',
+    ],
+    jx: 0, jy: 0, sigma: 12, bump: 1.4, gloss: 0.05,
+  },
   plaster: { names: ['DUST_PLASTER', 'WHITE_PLASTER', 'DUST_TRIM'], jx: 0.3, jy: 0.3, sigma: 30, calm: 0.35, bump: 1.2 },
   masonry: { names: ['BRICK', 'SOOT_BRICK', 'DUST_SANDSTONE', 'COBBLE_WALL'], jx: 0.16, jy: 0.16, sigma: 14, bump: 2.4 },
   roof: { names: ['TERRACOTTA_ROOF', 'ROOF'], jx: 0, jy: 0, sigma: 14, bump: 2.2 },
@@ -73,6 +89,22 @@ const CLASS_BY_NAME = new Map(Object.entries(CLASSES).flatMap(([kind, { names }]
 export function materialClass(tileName) {
   return CLASS_BY_NAME.get(tileName) ?? 'pixel';
 }
+
+/** Per-tile gloss overrides (wet mud, damp cliff rock, oil stains, dusty tarmac). */
+const GLOSS_BY_NAME = Object.freeze({
+  MUD: 0.28,
+  GRAVEL: 0.18,
+  ASPHALT: 0.16,
+  ASPHALT_PATCH: 0.14,
+  ASPHALT_SKID: 0.19,
+  REDROCK_ASPHALT_DUST: 0.07,
+  STONE: 0.13,
+  FRONTIER_CLIFF_STONE: 0.14,
+  FRONTIER_CLIFF_DARK: 0.20,
+  CONC_STAIN: 0.22,
+  REDROCK_CONC_STAIN: 0.22,
+  RUNWAY_MARKING: 0.10,
+});
 
 /** Manufactured panels: the shader gives every block of these its own tone. */
 const PANEL = new Set(['cladding', 'plate', 'paint', 'rust']);
@@ -520,7 +552,7 @@ export function paintDetailLayers(base, basePx, names, structure = () => null, n
     const mean = want.map((v) => v / (wanted || 1));
     const gain = mean.map((v, c) => (kind === 'pixel' || !have[c] ? 1 : v / (have[c] / solid)));
     const relief = CLASSES[kind]?.bump ?? 0;
-    const gloss = names[layer] === 'MUD' ? 0.2 : CLASSES[kind]?.gloss ?? 0.03;
+    const gloss = GLOSS_BY_NAME[names[layer]] ?? CLASSES[kind]?.gloss ?? 0.03;
     for (let y = 0; y < S; y++) {
       for (let x = 0; x < S; x++) {
         const i = y * S + x;

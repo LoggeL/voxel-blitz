@@ -93,7 +93,7 @@ for (const [map, world] of Object.entries(worlds)) {
   assert.ok(yields >= 2, `${map}: the sliced build yields between pieces (${yields})`);
   assert.equal(await buildMeshPiecesAsync(world, map, { sliceMs: 0, yieldControl: async () => {}, isActive: () => false }), null, `${map}: an inactive build resolves to null`);
 }
-assert.ok(SITE_MODULES.frontier.length === 6 && SITE_MODULES.redrock.length === 6, 'twelve site modules');
+assert.ok(SITE_MODULES.frontier.length === 7 && SITE_MODULES.redrock.length === 7, 'fourteen site modules');
 assert.ok(SITE_MODULES.frontier.concat(SITE_MODULES.redrock).every(([, m]) => typeof m.ENABLED === 'boolean' && typeof m.addPieces === 'function'), 'every site module has ENABLED and addPieces');
 
 if (LANE) {
@@ -120,8 +120,15 @@ for (const [map, world] of Object.entries(worlds)) {
   const off = chunkPrint(makeStore(map, null), cx, cz);
   assert.equal(chunkPrint(makeStore(map, buildMeshPieces(world, map, { only: [] })), cx, cz).hash, off.hash, `${map}: an empty store meshes like none`);
   assert.notEqual(chunkPrint(makeStore(map, pieces), cx, cz).hash, off.hash, `${map}: the pieces change their chunk`);
-  const elsewhere = [cx >= 8 ? cx - 8 : cx + 8, cz];
-  assert.ok(!pieces.chunkHas(...elsewhere), `${map}: a chunk away from the sites`);
+  const chunksX = dimsOf(map).sx >> 4, chunksZ = dimsOf(map).sz >> 4;
+  let elsewhere = null;
+  for (let dz = 0; dz < chunksZ && !elsewhere; dz++) {
+    for (let dx = 0; dx < chunksX && !elsewhere; dx++) {
+      const ex = (cx + 8 + dx) % chunksX, ez = (cz + dz) % chunksZ;
+      if (!pieces.chunkHas(ex, ez)) elsewhere = [ex, ez];
+    }
+  }
+  assert.ok(elsewhere && !pieces.chunkHas(...elsewhere), `${map}: a chunk away from the sites`);
   const plain = chunkPrint(makeStore(map, null), ...elsewhere);
   assert.ok(plain.tris > 0, `${map}: and it is not empty`);
   assert.equal(chunkPrint(makeStore(map, pieces), ...elsewhere).hash, plain.hash, `${map}: a chunk without pieces is untouched`);
@@ -129,8 +136,10 @@ for (const [map, world] of Object.entries(worlds)) {
 
 // Destroy, wound and restore one covered cell of every piece class.
 const CLASSES = [
-  ['frontier', 'roof'], ['frontier', 'spire'], ['frontier', 'well'], // the iron-bridge arch is off until it has a collision twin (frontier-bridge.js ENABLED)
+  ['frontier', 'roof'], ['frontier', 'spire'], ['frontier', 'well'],
+  ['frontier', 'hangar-ribs'], ['frontier', 'fuel-tanks'], ['frontier', 'hangar-roof'],
   ['redrock', 'headframe'], ['redrock', 'rope'], ['redrock', 'conveyor'],
+  ['redrock', 'hangar-ribs'], ['redrock', 'fuel-tanks'], ['redrock', 'hangar-roof'],
 ];
 const stage = damageStage(0.9);
 for (const [map, klass] of CLASSES) {

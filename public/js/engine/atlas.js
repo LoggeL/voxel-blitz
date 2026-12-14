@@ -86,7 +86,24 @@ export const TILE = {
   WW_STEEL: 150, WW_CLADDING: 151, WW_MOSAIC: 152, WW_DECK: 153, WW_CERAMIC: 154,
   WW_SLIDE_BLUE: 155, WW_SLIDE_YELLOW: 156, WW_RENDER: 157, WW_GLASS: 158,
   WW_PALM_BARK: 159, WW_PALM_TOP: 160, WW_PLANTER: 161, WW_KIOSK: 162, WW_MATS: 163, WW_COUNTER: 164,
+  // Frontier & Redrock surface zoning: expansion-jointed concrete slabs, oil stains,
+  // formwork lift seams, runway markings, worn asphalt and altitude-banded cliff
+  // strata (183..188 contiguous for the opaque cliff-strata chunk shader).
+  CONC_SLAB: 165, CONC_JOINT_X: 166, CONC_JOINT_Z: 167, CONC_JOINT_XZ: 168,
+  CONC_PATCH: 169, CONC_STAIN: 170, CONC_SEAM: 171,
+  RUNWAY_MARKING: 172, ASPHALT_PATCH: 173, ASPHALT_SKID: 174,
+  REDROCK_CONCRETE: 175, REDROCK_CONC_JOINT_X: 176, REDROCK_CONC_JOINT_Z: 177, REDROCK_CONC_JOINT_XZ: 178,
+  REDROCK_CONC_PATCH: 179, REDROCK_CONC_STAIN: 180, REDROCK_CONC_SEAM: 181,
+  REDROCK_ASPHALT_DUST: 182,
+  FRONTIER_CLIFF_STONE: 183, FRONTIER_CLIFF_SHALE: 184, FRONTIER_CLIFF_DARK: 185,
+  REDROCK_CLIFF_RED: 186, REDROCK_CLIFF_OCHRE: 187, REDROCK_CLIFF_CREAM: 188,
 };
+
+/** Contiguous TILE slot span for vertical cliff strata side faces (chunks.js). */
+export const CLIFF_STRATA_TILES = Object.freeze({
+  min: TILE.FRONTIER_CLIFF_STONE,
+  max: TILE.REDROCK_CLIFF_CREAM,
+});
 
 /** Deterministic integer wobble -> 0..k-1. The atlas' only "randomness". */
 export function wob(x, y, salt, k) {
@@ -1321,6 +1338,172 @@ function sootBrick(x, y) {
   return dustColor([132 - soot, 70 - soot * 0.5, 54 - soot * 0.4], brickTone - 12 + grain(x, y, 236, 7) - 3);
 }
 
+// -------------------------------------- Conquest surface zoning & cliff strata
+
+/** Poured temperate concrete (no 1 m block-edge ring; matches CONCRETE mean tone). */
+function concSlab(x, y) {
+  const m = mottle(x, y, 601);
+  let v = 169 + m * 10 + (grain(x, y, 602, 9) - 4);
+  if (grain(x, y, 603, 61) === 0) v -= 15;
+  if (tileNoise(x, y, 2, 604) > 0.89) v += 7;
+  return [clamp255(v), clamp255(v + 2), clamp255(v + 4), 255];
+}
+
+/** Sun-baked desert buff concrete for Redrock Dam, Radar & desert airbases. */
+function redrockConcrete(x, y) {
+  const m = mottle(x, y, 621);
+  let v = 172 + m * 10 + (grain(x, y, 622, 9) - 4);
+  if (grain(x, y, 623, 59) === 0) v -= 15;
+  if (tileNoise(x, y, 2, 624) > 0.88) v += 7;
+  return [clamp255(v + 5), clamp255(v - 1), clamp255(v - 12), 255];
+}
+
+/** Expansion joint on a 4 m slab: dark sealed groove + lit arris (y=15 low-x, x=0 low-z). */
+function concJoint(baseFn, x, y, alongX, alongZ, salt) {
+  const c = baseFn(x, y);
+  const gap = (alongX && y === 15) || (alongZ && x === 0);
+  const arris = (alongX && y === 14) || (alongZ && x === 1);
+  const d = gap ? -38 + grain(x, y, salt, 9) : arris ? 11 : 0;
+  return [clamp255(c[0] + d), clamp255(c[1] + d), clamp255(c[2] + d), 255];
+}
+
+/** Resurfaced/aged concrete slab patch (slightly darker and finer). */
+function concPatch(baseFn, x, y, salt) {
+  const c = baseFn(x, y);
+  const d = -13 + (grain(x, y, salt, 5) - 2);
+  return [clamp255(c[0] + d), clamp255(c[1] + d), clamp255(c[2] + d + 1), 255];
+}
+
+/** Soft-edged oil/hydraulic stain soaked into an airbase or dam deck. */
+function concStain(baseFn, x, y, salt) {
+  const c = baseFn(x, y);
+  const reach = Math.hypot((x - 7) * 1.1, y - 8) + (tileNoise(x, y, 4, salt) - 0.5) * 7;
+  const dark = Math.max(0, Math.min(1, (6.5 - reach) / 3)) * 34;
+  return [clamp255(c[0] - dark), clamp255(c[1] - dark), clamp255(c[2] - dark * 0.86), 255];
+}
+
+/**
+ * Poured-concrete vertical formwork lift seam: recessed horizontal pour joint
+ * at the lower course edge (y=15), catch-light lip (y=14), subtle plywood
+ * panel seam, recessed tie-rod cone holes and gentle weathering streaks.
+ */
+function concSeam(baseFn, x, y, salt) {
+  const c = baseFn(x, y);
+  const panel = x === 0 ? -9 : x >= 8 ? 3 : -2;
+  const streak = tileNoise(x, y >> 2, 4, salt) > 0.72 ? -10 : 0;
+  const tie = (x === 4 || x === 12) && y === 7 ? -26 : (x === 4 || x === 12) && y === 8 ? 8 : 0;
+  const lift = y === 15 ? -34 + grain(x, y, salt + 1, 7) : y === 14 ? 11 : 0;
+  const d = lift || (panel + streak + tie);
+  return [clamp255(c[0] + d), clamp255(c[1] + d), clamp255(c[2] + d), 255];
+}
+
+/** Weathered airfield runway/helipad/motor-pool line paint with worn aggregate scuffs. */
+function runwayMarking(x, y) {
+  const scuff = tileNoise(x, y, 4, 609) > 0.72 ? -16 : 0;
+  const chip = grain(x, y, 608, 41) === 0 ? -34 : 0;
+  const v = grain(x, y, 610, 7) - 3 + mottle(x, y, 611) * 5 + scuff + chip;
+  return [clamp255(212 + v), clamp255(210 + v), clamp255(200 + v), 255];
+}
+
+/** Resurfaced/tar-sealed asphalt patch breaking up long roads and runways. */
+function asphaltPatch(x, y) {
+  const n = grain(x, y, 612, 9) - 4 + mottle(x, y, 613) * 5;
+  const speck = grain(x, y, 614, 23) === 0 ? 12 : 0;
+  return [clamp255(61 + n + speck), clamp255(64 + n + speck), clamp255(67 + n + speck), 255];
+}
+
+/**
+ * Tyre touchdown skid marks along the runway axis (on top faces, tile u/x runs
+ * along world +Z, matching the north-south HQ runways).
+ */
+function asphaltSkid(x, y) {
+  const c = asphalt(x, y);
+  const lane = grain(0, y, 615, 7);
+  const streak = lane < 3 ? -14 - (grain(x >> 2, y, 616, 7)) : 0;
+  return [clamp255(c[0] + streak), clamp255(c[1] + streak), clamp255(c[2] + streak), 255];
+}
+
+/** Desert canyon dust drifted across Redrock asphalt highways and runways. */
+function redrockAsphaltDust(x, y) {
+  const c = asphalt(x, y);
+  const fine = tileNoise(x, y, 2, 628);
+  const wisp = tileNoise(x, y >> 1, 4, 629);
+  const drift = 0.08 + Math.max(0, fine * 0.55 + wisp * 0.45 - 0.35) * 0.24;
+  return [
+    clamp255(c[0] + (164 - c[0]) * drift),
+    clamp255(c[1] + (126 - c[1]) * drift),
+    clamp255(c[2] + (96 - c[2]) * drift),
+    255,
+  ];
+}
+
+/** Frontier stratified mountain granite cliff face (STONE side). */
+function frontierCliffStone(x, y) {
+  const drift = [0, 0, 1, 1, 1, 0, 0, -1, -1, -1, 0, 0, 1, 0, 0, -1][x];
+  const bed = (y + drift + 16) & 15;
+  const strata = [5, 8, 3, -2, -5, 1, 6, -12, -3, 4, 7, 2, -4, 1, 5, -14][bed];
+  const m = mottle(x, y, 631) * 10 + (grain(x, y, 632, 11) - 5);
+  let v = 120 + strata + m;
+  if (bed === 7 || bed === 15) v -= 10;                                    // bedding parting shadow
+  else if (tileNoise(x, y, 4, 633) > 0.78) v += 12;                       // pale quartz vein
+  if ((x === 5 || x === 13) && (y & 7) > 1 && grain(x, y, 634, 3) === 0) v -= 16; // vertical cleavage
+  return [clamp255(v - 1), clamp255(v + 2), clamp255(v + 5), 255];
+}
+
+/** Frontier warm ochre-brown sedimentary shale cliff face (DUST_ROCK side). */
+function frontierCliffShale(x, y) {
+  const drift = [0, 1, 1, 0, -1, -1, 0, 1, 1, 0, 0, -1, -1, 0, 1, 0][x];
+  const bed = (y + drift + 16) & 15;
+  const strata = [4, 7, 2, -4, -10, -2, 5, 8, 3, -3, -6, 2, 6, -12, -4, 3][bed];
+  const g = dustGrain(x, y, 636, 13) - 6 + mottle(x, y, 637) * 6;
+  if ((bed === 4 || bed === 13) && dustGrain(x, y, 638, 4) < 3) return dustColor([102, 82, 54], g >> 1);
+  return dustColor([150, 124, 86], strata + g);
+}
+
+/** Frontier damp/mineralized lower gorge & dark altitude-band cliff strata. */
+function frontierCliffDark(x, y) {
+  const drift = [0, 0, 1, 1, 0, -1, -1, 0, 0, 1, 1, 0, -1, 0, 0, 1][x];
+  const bed = (y + drift + 16) & 15;
+  const strata = [4, 7, 2, -4, -9, -1, 5, -13, -3, 3, 6, 1, -5, 0, 4, -12][bed];
+  const m = mottle(x, y, 641) * 9 + (grain(x, y, 642, 11) - 5);
+  const v = 94 + strata + m;
+  const moss = (bed === 0 || bed === 8) && tileNoise(x, y, 4, 643) > 0.68 ? 10 : 0;
+  return [clamp255(v - 3), clamp255(v + 2 + moss), clamp255(v + 5), 255];
+}
+
+/** Redrock Navajo terracotta sandstone cliff face (REDROCK_STRATA side). */
+function redrockCliffRed(x, y) {
+  const drift = [0, 1, 1, 2, 1, 0, -1, -1, -2, -1, 0, 1, 1, 0, -1, 0][x];
+  const bed = (y + drift + 16) & 15;
+  const tone = [8, 12, 5, -4, -11, -3, 6, 10, 4, -2, -8, -14, -5, 4, 9, 3][bed];
+  const g = dustGrain(x, y, 646, 13) - 6;
+  const varnish = tileNoise(x, y >> 2, 4, 647) > 0.78 ? -14 : 0;          // desert-varnish vertical streak
+  if ((bed === 4 || bed === 11) && dustGrain(x, y, 648, 5) < 4) return dustColor([104, 46, 30], g >> 1);
+  return dustColor([168, 82, 50], tone + g + varnish);
+}
+
+/** Redrock altitude-banded deep rust/iron-ochre geological cliff horizon. */
+function redrockCliffOchre(x, y) {
+  const drift = [0, 0, 1, 1, 1, 0, -1, -1, -1, 0, 1, 1, 0, -1, -1, 0][x];
+  const bed = (y + drift + 16) & 15;
+  const tone = [6, 10, 4, -5, -12, -4, 5, 9, 3, -3, -9, -13, -4, 3, 7, 2][bed];
+  const g = dustGrain(x, y, 651, 13) - 6;
+  const varnish = tileNoise(x, y >> 2, 4, 652) > 0.76 ? -12 : 0;
+  if ((bed === 4 || bed === 11) && dustGrain(x, y, 653, 5) < 4) return dustColor([86, 36, 26], g >> 1);
+  return dustColor([142, 64, 44], tone + g + varnish);
+}
+
+/** Redrock buff/cream cross-bedded sandstone cliff & masonry side (REDROCK_BAND side). */
+function redrockCliffCream(x, y) {
+  const drift = [0, 0, 1, 1, 0, 0, -1, -1, 0, 1, 1, 0, -1, -1, 0, 0][x];
+  const bed = (y + drift + 16) & 15;
+  const tone = [4, 7, 3, -3, -8, -1, 4, 6, 2, -2, -6, -10, -3, 3, 5, 2][bed];
+  const cross = ((x + y * 2 + dustGrain(x >> 2, 0, 656, 4)) % 9) === 0 ? -5 : 0;
+  const g = dustGrain(x, y, 657, 9) - 4 + (dustGrain(x >> 2, y >> 2, 658, 7) - 3);
+  if (bed === 11 && dustGrain(x, y, 659, 4) < 3) return dustColor([176, 146, 106], g >> 1);
+  return dustColor([214, 184, 140], tone + cross + g);
+}
+
 export const TILE_PAINTERS = Object.freeze({
   [TILE.AIR_DEBUG]: airDebug,
   [TILE.GRASS_TOP]: grassTop,
@@ -1472,6 +1655,30 @@ export const TILE_PAINTERS = Object.freeze({
   [TILE.WW_KIOSK]: wwKiosk,
   [TILE.WW_MATS]: wwMats,
   [TILE.WW_COUNTER]: wwCounter,
+  [TILE.CONC_SLAB]: concSlab,
+  [TILE.CONC_JOINT_X]: (x, y) => concJoint(concSlab, x, y, true, false, 605),
+  [TILE.CONC_JOINT_Z]: (x, y) => concJoint(concSlab, x, y, false, true, 605),
+  [TILE.CONC_JOINT_XZ]: (x, y) => concJoint(concSlab, x, y, true, true, 605),
+  [TILE.CONC_PATCH]: (x, y) => concPatch(concSlab, x, y, 606),
+  [TILE.CONC_STAIN]: (x, y) => concStain(concSlab, x, y, 607),
+  [TILE.CONC_SEAM]: (x, y) => concSeam(concSlab, x, y, 618),
+  [TILE.RUNWAY_MARKING]: runwayMarking,
+  [TILE.ASPHALT_PATCH]: asphaltPatch,
+  [TILE.ASPHALT_SKID]: asphaltSkid,
+  [TILE.REDROCK_CONCRETE]: redrockConcrete,
+  [TILE.REDROCK_CONC_JOINT_X]: (x, y) => concJoint(redrockConcrete, x, y, true, false, 625),
+  [TILE.REDROCK_CONC_JOINT_Z]: (x, y) => concJoint(redrockConcrete, x, y, false, true, 625),
+  [TILE.REDROCK_CONC_JOINT_XZ]: (x, y) => concJoint(redrockConcrete, x, y, true, true, 625),
+  [TILE.REDROCK_CONC_PATCH]: (x, y) => concPatch(redrockConcrete, x, y, 626),
+  [TILE.REDROCK_CONC_STAIN]: (x, y) => concStain(redrockConcrete, x, y, 627),
+  [TILE.REDROCK_CONC_SEAM]: (x, y) => concSeam(redrockConcrete, x, y, 629),
+  [TILE.REDROCK_ASPHALT_DUST]: redrockAsphaltDust,
+  [TILE.FRONTIER_CLIFF_STONE]: frontierCliffStone,
+  [TILE.FRONTIER_CLIFF_SHALE]: frontierCliffShale,
+  [TILE.FRONTIER_CLIFF_DARK]: frontierCliffDark,
+  [TILE.REDROCK_CLIFF_RED]: redrockCliffRed,
+  [TILE.REDROCK_CLIFF_OCHRE]: redrockCliffOchre,
+  [TILE.REDROCK_CLIFF_CREAM]: redrockCliffCream,
 });
 
 // ------------------------------------------------------------- face mapping
@@ -1632,6 +1839,82 @@ function harborSurface(tile, x, z, { sx, sz }, face, y) {
   return quayHash(x, z, 315) < 22 ? TILE.QUAY_STAIN : tile;
 }
 
+const CONC_JOINTS = Object.freeze([null, TILE.CONC_JOINT_X, TILE.CONC_JOINT_Z, TILE.CONC_JOINT_XZ]);
+const REDROCK_CONC_JOINTS = Object.freeze([null, TILE.REDROCK_CONC_JOINT_X, TILE.REDROCK_CONC_JOINT_Z, TILE.REDROCK_CONC_JOINT_XZ]);
+
+/**
+ * Frontier's location- and elevation-aware surface zoning (looks only):
+ * 4 m expansion-joint concrete slabs + resurfaced patches + oil stains on HQ
+ * airfields, bridge decks and works aprons; 3 m vertical concrete formwork lift
+ * seams on Ridge Bunkers pillboxes, HQ bunkers and abutments; weathered runway
+ * markings and touchdown tyre skids; altitude-banded dark mineral cliff strata;
+ * bright ribbed hangar/shed soffits.
+ */
+function frontierSurface(tile, x, z, { sx }, face, y) {
+  if (tile === TILE.CORRUGATED_STEEL) return face === 3 ? TILE.QUAY_SOFFIT : tile;
+  if (tile === TILE.CONC_SLAB) {
+    if (face !== 2 && face !== 3) return y % 3 === 0 ? TILE.CONC_SEAM : tile;
+    if (face !== 2) return tile;
+    const joint = (x % QUAY_SLAB === 0 ? 1 : 0) + (z % QUAY_SLAB === 0 ? 2 : 0);
+    if (joint) return CONC_JOINTS[joint];
+    if (quayHash(x >> 2, z >> 2, 614) < 120) return TILE.CONC_PATCH;
+    return (y === 36 || y <= 28) && quayHash(x, z, 615) < 32 ? TILE.CONC_STAIN : tile;
+  }
+  if (tile === TILE.FRONTIER_CLIFF_STONE && face !== 2 && face !== 3) {
+    return (y <= 24 || y % 9 === 0 || y % 9 === 1) ? TILE.FRONTIER_CLIFF_DARK : tile;
+  }
+  if (face !== 2) return tile;
+  if (tile === TILE.PALE) {
+    return y === 36 && (x < 160 || x > sx - 160) ? TILE.RUNWAY_MARKING : tile;
+  }
+  if (tile === TILE.ASPHALT) {
+    const runwayTouchdown = y === 36 && (x < 64 || x > sx - 64)
+      && ((z >= 244 && z <= 290) || (z >= 478 && z <= 524));
+    if (runwayTouchdown && quayHash(x, z >> 2, 616) < 420) return TILE.ASPHALT_SKID;
+    return quayHash(x >> 2, z >> 2, 617) < 130 ? TILE.ASPHALT_PATCH : tile;
+  }
+  return tile;
+}
+
+/**
+ * Redrock Canyon's location- and elevation-aware surface zoning (looks only):
+ * sun-baked desert concrete with 4 m slab joints, weathered patches and oil
+ * stains on HQ airfields, dam decks and radar pads; 3 m horizontal formwork
+ * lift seams on Redrock Dam's 14 m downstream wall, buttresses and bunkers;
+ * weathered runway markings, touchdown skids and wind-blown red dust on desert
+ * tarmac; altitude-banded rust/iron-ochre geological cliff horizons.
+ */
+function redrockSurface(tile, x, z, { sx }, face, y) {
+  if (tile === TILE.CORRUGATED_STEEL) return face === 3 ? TILE.QUAY_SOFFIT : tile;
+  if (tile === TILE.REDROCK_CONCRETE) {
+    if (face !== 2 && face !== 3) return y % 3 === 0 ? TILE.REDROCK_CONC_SEAM : tile;
+    if (face !== 2) return tile;
+    const joint = (x % QUAY_SLAB === 0 ? 1 : 0) + (z % QUAY_SLAB === 0 ? 2 : 0);
+    if (joint) return REDROCK_CONC_JOINTS[joint];
+    if (quayHash(x >> 2, z >> 2, 714) < 130) return TILE.REDROCK_CONC_PATCH;
+    return y <= 36 && quayHash(x, z, 715) < 32 ? TILE.REDROCK_CONC_STAIN : tile;
+  }
+  if (face !== 2 && face !== 3) {
+    if (tile === TILE.REDROCK_CLIFF_RED) {
+      return (y <= 23 || y % 11 === 0 || y % 11 === 1 || (y >= 42 && y <= 44)) ? TILE.REDROCK_CLIFF_OCHRE : tile;
+    }
+    if (tile === TILE.STONE) return TILE.FRONTIER_CLIFF_DARK;
+    return tile;
+  }
+  if (face !== 2) return tile;
+  if (tile === TILE.PALE) {
+    return y === 36 && (x < 160 || x > sx - 160) ? TILE.RUNWAY_MARKING : tile;
+  }
+  if (tile === TILE.ASPHALT) {
+    const runwayTouchdown = y === 36 && (x < 64 || x > sx - 64)
+      && ((z >= 244 && z <= 290) || (z >= 478 && z <= 524));
+    if (runwayTouchdown && quayHash(x, z >> 2, 716) < 420) return TILE.ASPHALT_SKID;
+    if (quayHash(x >> 1, z >> 1, 717) < 210) return TILE.REDROCK_ASPHALT_DUST;
+    return quayHash(x >> 2, z >> 2, 718) < 110 ? TILE.ASPHALT_PATCH : tile;
+  }
+  return tile;
+}
+
 /**
  * Per-map surface treatment, applied by the chunk mesher on top of faceTile:
  * `remap` swaps whole tiles (for example the near-black BEDROCK streets of
@@ -1664,11 +1947,18 @@ export const MAP_SURFACES = Object.freeze({
   }),
   // Frontier's valley palette: stray generic GRASS (hedge banks, yard lawns)
   // reads as the same late-summer meadow as the generated terrain around it,
-  // and generic LEAVES (hedges, shrubs, oak and birch crowns) turn olive.
+  // generic LEAVES turn olive, CONCRETE pours into jointed slabs/formwork walls
+  // and cliff rock sides pick up stratified mountain bedding.
   // The open perimeter is mountains, never a tall shell, so no boundary skin.
   frontier: Object.freeze({
-    remap: Object.freeze({ [TILE.GRASS_TOP]: TILE.MEADOW_TOP, [TILE.GRASS_SIDE]: TILE.MEADOW_SIDE, [TILE.LEAVES]: TILE.FRONTIER_LEAVES }),
-    boundary: false, pilasterEvery: 0,
+    remap: Object.freeze({
+      [TILE.GRASS_TOP]: TILE.MEADOW_TOP, [TILE.GRASS_SIDE]: TILE.MEADOW_SIDE,
+      [TILE.LEAVES]: TILE.FRONTIER_LEAVES, [TILE.CONCRETE]: TILE.CONC_SLAB,
+    }),
+    sides: Object.freeze({
+      [TILE.STONE]: TILE.FRONTIER_CLIFF_STONE, [TILE.DUST_ROCK]: TILE.FRONTIER_CLIFF_SHALE,
+    }),
+    zone: frontierSurface, boundary: false, pilasterEvery: 0,
   }),
   // Leith Waterworld: white hall steel, powder-coated cladding, warm render,
   // glass mosaic basins, pale deck tiles, smooth flume plastic, clear glazing
@@ -1684,14 +1974,21 @@ export const MAP_SURFACES = Object.freeze({
     }),
     boundary: false, pilasterEvery: 0,
   }),
-  // Redrock Canyon's desert palette: the canyon walls, mesas and slickrock
-  // (DUST_ROCK) turn red, DUST_SANDSTONE becomes the natural cream cap-rock
-  // band (also the sites' masonry), SAND the orange desert floor and LEAVES
-  // dusty sage. Like Frontier: open mountains, no boundary skin.
+  // Redrock Canyon's desert palette: canyon walls, mesas and slickrock
+  // (DUST_ROCK) turn red with altitude-banded horizontal cliff strata,
+  // DUST_SANDSTONE becomes cream cap-rock, SAND the orange desert floor,
+  // LEAVES dusty sage and CONCRETE sun-baked desert concrete with formwork
+  // lift seams on Redrock Dam and 4 m slab joints on airbases/decks.
   redrock: Object.freeze({
-    remap: Object.freeze({ [TILE.DUST_ROCK]: TILE.REDROCK_STRATA, [TILE.SAND]: TILE.REDROCK_SAND,
-      [TILE.DUST_SANDSTONE]: TILE.REDROCK_BAND, [TILE.LEAVES]: TILE.REDROCK_SAGE }),
-    boundary: false, pilasterEvery: 0,
+    remap: Object.freeze({
+      [TILE.DUST_ROCK]: TILE.REDROCK_STRATA, [TILE.SAND]: TILE.REDROCK_SAND,
+      [TILE.DUST_SANDSTONE]: TILE.REDROCK_BAND, [TILE.LEAVES]: TILE.REDROCK_SAGE,
+      [TILE.CONCRETE]: TILE.REDROCK_CONCRETE,
+    }),
+    sides: Object.freeze({
+      [TILE.REDROCK_STRATA]: TILE.REDROCK_CLIFF_RED, [TILE.REDROCK_BAND]: TILE.REDROCK_CLIFF_CREAM,
+    }),
+    zone: redrockSurface, boundary: false, pilasterEvery: 0,
   }),
 });
 const NO_SURFACE = Object.freeze({ remap: null, boundary: false, pilasterEvery: 0 });
@@ -1757,6 +2054,15 @@ const NO_RING_DARKEN = new Set([
   TILE.QUAY_STAIN, TILE.QUAY_LINE, TILE.QUAY_SOFFIT, TILE.ROOFLIGHT, TILE.ROOFLIGHT_GLOW,
   // Redrock's strata, sand, cap rock and sage are natural surfaces too.
   TILE.REDROCK_STRATA, TILE.REDROCK_SAND, TILE.REDROCK_BAND, TILE.REDROCK_SAGE,
+  // Conquest surface zoning & stratified cliff faces carry their own slab/lift seams.
+  TILE.CONC_SLAB, TILE.CONC_JOINT_X, TILE.CONC_JOINT_Z, TILE.CONC_JOINT_XZ,
+  TILE.CONC_PATCH, TILE.CONC_STAIN, TILE.CONC_SEAM,
+  TILE.RUNWAY_MARKING, TILE.ASPHALT_PATCH, TILE.ASPHALT_SKID,
+  TILE.REDROCK_CONCRETE, TILE.REDROCK_CONC_JOINT_X, TILE.REDROCK_CONC_JOINT_Z, TILE.REDROCK_CONC_JOINT_XZ,
+  TILE.REDROCK_CONC_PATCH, TILE.REDROCK_CONC_STAIN, TILE.REDROCK_CONC_SEAM,
+  TILE.REDROCK_ASPHALT_DUST,
+  TILE.FRONTIER_CLIFF_STONE, TILE.FRONTIER_CLIFF_SHALE, TILE.FRONTIER_CLIFF_DARK,
+  TILE.REDROCK_CLIFF_RED, TILE.REDROCK_CLIFF_OCHRE, TILE.REDROCK_CLIFF_CREAM,
   // Waterworld's finishes carry their own joints, or none at all.
   ...Object.entries(TILE).filter(([name]) => name.startsWith('WW_')).map(([, slot]) => slot),
   ...Object.entries(TILE).filter(([name]) => name.startsWith('MC_')).map(([, slot]) => slot),
@@ -1783,6 +2089,10 @@ const JOINTS = new Map([
   [TILE.METAL, metalSeam], [TILE.RUST, (x, y) => y === 15], [TILE.FIELD_WHEAT_TOP, (x) => (x & 3) === 0],
   [TILE.FACADE_PANEL, (x) => (x & 7) === 0], [TILE.FACADE_PILLAR, (x) => (x & 7) === 0],
   [TILE.FACADE_JOINT, (x, y) => (x & 7) === 0 || y === 15], [TILE.FACADE_BASE, (x, y) => y === 9 || (y < 9 && (x & 7) === 0)],
+  [TILE.CONC_JOINT_X, (_x, y) => y === 15], [TILE.CONC_JOINT_Z, (x) => x === 0],
+  [TILE.CONC_JOINT_XZ, (x, y) => y === 15 || x === 0], [TILE.CONC_SEAM, (_x, y) => y === 15],
+  [TILE.REDROCK_CONC_JOINT_X, (_x, y) => y === 15], [TILE.REDROCK_CONC_JOINT_Z, (x) => x === 0],
+  [TILE.REDROCK_CONC_JOINT_XZ, (x, y) => y === 15 || x === 0], [TILE.REDROCK_CONC_SEAM, (_x, y) => y === 15],
 ]);
 /** Texels raised above their surroundings: bolt heads and crate slats. */
 const RAISED = new Map([

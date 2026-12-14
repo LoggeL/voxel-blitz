@@ -23,9 +23,9 @@ import { DAMAGE_GRID, damageStage, damageCells } from './block-damage-geometry.j
 import { CUT, boundaryRects, erodedShape, pitchFace, shapePitch, shapeRects } from './shape-mesh.js';
 import { dressChunk, DRESSABLE, DRESS_MAPS, DRESS_RADIUS } from './dress-mesh.js';
 import { GroundSurface, buildGroundMesh, createGroundMaterial, underOf } from './ground-surface.js';
-import { TILE, mapSurface, BOUNDARY_SKIN } from './atlas.js';
+import { TILE, mapSurface, BOUNDARY_SKIN, CLIFF_STRATA_TILES } from './atlas.js';
 import {
-  OrganicShapes, shapeTable, SHAPE, SPILL_FRAGMENT, ARRIS_FRAGMENT, DEBRIS_RANGE, SHAPE_RADIUS,
+  OrganicShapes, shapeTable, SHAPE, SPILL_FRAGMENT, ARRIS_FRAGMENT, DEBRIS_RANGE, SHAPE_RADIUS, CLIFF_SHAPE_RADIUS,
 } from './organic-shapes.js';
 import { FOLIAGE_MAPS, LEAF_IDS, CrownNormals, softenLeafVerts, trunkMask, emitTrunk } from './foliage.js';
 import {
@@ -129,6 +129,8 @@ const ROTATABLE = new Set([
   TILE.ARMOR_CONCRETE,
   TILE.MOLTEN, TILE.BASALT, TILE.ASH_PAVING,
   TILE.QUAY_PAVING, TILE.QUAY_PATCH, TILE.QUAY_STAIN, TILE.QUAY_LINE,
+  TILE.CONC_SLAB, TILE.CONC_PATCH, TILE.CONC_STAIN, TILE.RUNWAY_MARKING, TILE.ASPHALT_PATCH,
+  TILE.REDROCK_CONCRETE, TILE.REDROCK_CONC_PATCH, TILE.REDROCK_CONC_STAIN, TILE.REDROCK_ASPHALT_DUST,
   TILE.MEADOW_TOP, TILE.DRY_GRASS_TOP, TILE.MUD, TILE.SCORCHED_EARTH, TILE.GRAVEL, TILE.PINE_NEEDLES,
 ]);
 /** Side tiles with lettering or handed detail keep their orientation. */
@@ -136,8 +138,8 @@ const NO_MIRROR = new Set([
   TILE.MC_TNT_SIDE, TILE.AIR_DEBUG,
   // Facade ribs and hazard stripes must line up across neighbouring blocks.
   TILE.FACADE_PANEL, TILE.FACADE_JOINT, TILE.FACADE_PILLAR, TILE.FACADE_BASE,
-  // Basalt prisms must run on unbroken from block to block.
-  TILE.BASALT_COLUMN,
+  // Basalt prisms and concrete formwork shuttering seams line up block to block.
+  TILE.BASALT_COLUMN, TILE.CONC_SEAM, TILE.REDROCK_CONC_SEAM,
 ]);
 
 /** Boundary skins cover cells this close to the map edge... */
@@ -343,6 +345,47 @@ vec4 terrainTexel = texture( terrainMap, vTerrainUv );
 #endif
 ${SPILL_FRAGMENT}
 diffuseColor *= terrainTexel;
+float terrainCliffMask = 0.0;
+float terrainCliffRough = 1.0;
+float terrainCliffLedge = 0.0;
+#ifdef TERRAIN_STRATA
+{
+  // World-space geological strata color/roughness banding and vertical fracture
+  // crevices on cliff side faces (all graphics tiers, 0 extra triangles).
+  float tid = floor( vTerrainUv.z + 0.5 );
+  float isCliff = step( ${CLIFF_STRATA_TILES.min}.0 - 0.5, tid ) * step( tid, ${CLIFF_STRATA_TILES.max}.0 + 0.5 );
+  isCliff = max( isCliff, step( abs( tid - ${TILE.DUST_ROCK}.0 ), 0.5 ) );
+  isCliff = max( isCliff, step( abs( tid - ${TILE.REDROCK_STRATA}.0 ), 0.5 ) );
+  float sideMask = 1.0 - smoothstep( 0.35, 0.78, abs( normalize( vVoxelNormal ).y ) );
+  float capScale = mix( 1.0, 0.6, step( abs( tid - ${TILE.REDROCK_CLIFF_CREAM}.0 ), 0.5 ) );
+  terrainCliffMask = isCliff * sideMask * capScale;
+  if ( terrainCliffMask > 0.001 ) {
+    float dip = sin( vVoxelWorld.x * 0.023 + vVoxelWorld.z * 0.017 ) * 1.35
+      + sin( vVoxelWorld.x * 0.067 - vVoxelWorld.z * 0.053 ) * 0.45;
+    float sy = vVoxelWorld.y + dip;
+    float bedBroad = sin( sy * 0.95 ) * 0.55 + sin( sy * 2.15 + 1.3 ) * 0.45;
+    float bedWave = sy * 5.4 + sin( ( vVoxelWorld.x + vVoxelWorld.z ) * 0.35 ) * 0.8;
+    float bedFine = sin( bedWave );
+    float parting = smoothstep( 0.76, 0.98, -bedFine );
+    vec3 wn = abs( vVoxelNormal );
+    float horiz = wn.x > wn.z ? vVoxelWorld.z : vVoxelWorld.x;
+    float c1 = abs( sin( horiz * 0.41 + sin( vVoxelWorld.y * 0.19 ) * 0.65 ) );
+    float c2 = abs( sin( horiz * 1.13 + 2.1 + sin( vVoxelWorld.y * 0.31 ) * 0.45 ) );
+    float crevice = ( 1.0 - smoothstep( 0.0, 0.14, c1 ) ) * 0.65 + ( 1.0 - smoothstep( 0.0, 0.11, c2 ) ) * 0.35;
+    float fissureGate = 0.45 + 0.55 * smoothstep( -0.3, 0.6, sin( sy * 0.7 + horiz * 0.17 ) );
+    float creviceDark = crevice * fissureGate * 0.18;
+    float val = 1.0 + ( bedBroad * 0.11 - parting * 0.14 - creviceDark ) * terrainCliffMask;
+    vec3 tint = vec3(
+      1.0 + bedBroad * 0.045 * terrainCliffMask,
+      1.0 + bedBroad * 0.010 * terrainCliffMask,
+      1.0 - bedBroad * 0.050 * terrainCliffMask
+    );
+    diffuseColor.rgb *= val * tint;
+    terrainCliffRough = clamp( 1.0 + bedBroad * 0.42 - parting * 0.65 - crevice * fissureGate * 0.65, 0.2, 1.55 );
+    terrainCliffLedge = cos( bedWave ) * 0.14 * terrainCliffMask;
+  }
+}
+#endif
 #ifdef TERRAIN_DETAIL
 {
   // World-space variation over many blocks hides the per-block repeat: broad
@@ -430,6 +473,12 @@ float terrainGloss = 0.0;
   // Creeping material hides the relief and shine underneath it.
   mapN.xy *= 1.0 - terrainCreep;
   terrainGloss *= 1.0 - terrainCreep;
+  #ifdef TERRAIN_STRATA
+    if ( terrainCliffMask > 0.001 ) {
+      mapN = normalize( vec3( mapN.x, mapN.y + terrainCliffLedge, mapN.z ) );
+      terrainGloss *= mix( 1.0, terrainCliffRough, terrainCliffMask );
+    }
+  #endif
 ${ARRIS_FRAGMENT}
   normal = normalize( mat3( T * scale, B * scale, normal ) * mapN );
 }
@@ -544,6 +593,7 @@ export function createTerrainMaterial(kind, {
   const defines = [
     kind === 'cutout' ? '#define TERRAIN_CUTOUT' : '',
     kind === 'opaque' ? '#define TERRAIN_PITCH' : '',
+    kind === 'opaque' ? '#define TERRAIN_STRATA' : '',
     edgeShading && kind === 'opaque' ? '#define TERRAIN_EDGES' : '',
     normalMap && kind !== 'glass' ? '#define TERRAIN_NORMALS' : '',
     macroMap && kind !== 'glass' ? '#define TERRAIN_DETAIL' : '',
@@ -624,6 +674,11 @@ export class ChunkStore {
     this.mapId = mapId;
     this.organicTable = organic ? shapeTable(mapId) : null;
     this.shapeRadius = shapeRadius;
+    // Maps with rock landscapes keep lightweight cliff edge chamfering (zero
+    // debris, flat interiors) out to CLIFF_SHAPE_RADIUS (80 m) even on HIGH.
+    this.cliffRadius = this.organicTable?.includes(SHAPE.ROCK)
+      ? Math.max(shapeRadius, CLIFF_SHAPE_RADIUS)
+      : shapeRadius;
     // Whether rock is masonry depends on the cells around it, so edits next to
     // a chunk border reach one cell further.
     this.editReach = this.organicTable?.includes(SHAPE.ROCK) ? 1 : 0;
@@ -637,7 +692,7 @@ export class ChunkStore {
     this.dressed = new Set();        // chunks that came into the ring; they keep their trim until dressRing sheds it
     this.dressStats = { boxes: 0, quads: 0, ms: 0, chunks: 0 };
     this.focusPinned = false;
-    this.levels = new Map();         // chunk key -> 0 plain, 1 shaped, 2 + debris
+    this.levels = new Map();         // chunk key -> 0 plain, 1 cliff chamfer, 2 full shapes, 3 + debris
     this.detailQueue = new Set();
     this.width = Math.ceil(dimensions.sx / CHUNK_X);
     this.depth = Math.ceil(dimensions.sz / CHUNK_Z);
@@ -876,29 +931,56 @@ export class ChunkStore {
     this.focus = { cx, cz };
     this.dressRing(cx, cz);
     if (!this.organicTable) return;
-    // Chunks left behind keep their shape and shed only their debris: meshing
-    // them plain again, and their neighbours with them, is work nobody sees.
+    // Chunks left behind keep their full shape and shed only their debris (3 -> 2):
+    // meshing them plain again, and their neighbours with them, is work nobody sees.
     for (const [key, level] of this.levels) {
-      if (level !== 2) continue;
+      if (level !== 3) continue;
       const [x, z] = key.split(',').map(Number);
       if (Math.max(Math.abs(x - cx), Math.abs(z - cz)) <= this.shapeRadius + 1) continue;
-      this.levels.set(key, 1);
+      this.levels.set(key, 2);
       this.disposeDebris(this.chunks.get(key));
     }
-    // A chunk entering the ring is shaped and gets its debris in one rebuild.
+    // A chunk entering the near ring gets full organic shapes and debris in one rebuild.
     for (let z = cz - this.shapeRadius; z <= cz + this.shapeRadius; z++) {
       for (let x = cx - this.shapeRadius; x <= cx + this.shapeRadius; x++) {
         const key = this.chunkKey(x, z), before = this.levels.get(key) || 0;
-        if (before === 2) continue;
-        this.levels.set(key, 2);
+        if (before === 3) continue;
+        this.levels.set(key, 3);
         if (this.chunks.has(key)) this.detailQueue.add(key);
-        if (before) continue;
-        // A chunk that turns shaped also moves the borders of its shaped
-        // neighbours. Plain ones pin every point they have, whatever lies beside.
+        if (before >= 2) continue;
+        // Turning full-shaped (from plain 0 or cliff-only 1) moves the borders of
+        // shaped neighbours. Plain ones pin every point they have, whatever lies beside.
         for (let dz = -1; dz <= 1; dz++) {
           for (let dx = -1; dx <= 1; dx++) {
             const other = this.chunkKey(x + dx, z + dz);
-            if (this.levels.has(other) && this.chunks.has(other)) this.detailQueue.add(other);
+            const otherLevel = this.levels.get(other) || 0;
+            const otherRec = this.chunks.get(other);
+            if (otherRec && (otherLevel >= 2 || (otherLevel === 1 && otherRec.hasRock))) this.detailQueue.add(other);
+          }
+        }
+      }
+    }
+    // Outer lightweight cliff ring: soften rock/cliff silhouettes out to cliffRadius
+    // (64-80 m) with zero debris and zero wasted remeshes on rock-free chunks.
+    if (this.cliffRadius > this.shapeRadius) {
+      for (let z = cz - this.cliffRadius; z <= cz + this.cliffRadius; z++) {
+        for (let x = cx - this.cliffRadius; x <= cx + this.cliffRadius; x++) {
+          const key = this.chunkKey(x, z), before = this.levels.get(key) || 0;
+          if (before >= 1) continue;
+          this.levels.set(key, 1);
+          const rec = this.chunks.get(key);
+          if (!rec || !rec.hasRock) continue;
+          this.detailQueue.add(key);
+          for (let dz = -1; dz <= 1; dz++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              if (!dx && !dz) continue;
+              const other = this.chunkKey(x + dx, z + dz);
+              const otherLevel = this.levels.get(other) || 0;
+              const otherRec = this.chunks.get(other);
+              if (otherRec && otherLevel >= 1 && (otherRec.hasRock || otherLevel >= 2)) {
+                this.detailQueue.add(other);
+              }
+            }
           }
         }
       }
@@ -911,9 +993,9 @@ export class ChunkStore {
       .sort((a, b) => distance(a) - distance(b)));
   }
 
-  /** 0 plain voxels, 1 organic shapes, 2 shapes and debris. */
+  /** 0 plain voxels, 1 lightweight cliff chamfer, 2 full organic shapes, 3 shapes and debris. */
   levelOf(cx, cz) {
-    if (!this.streaming) return 2;
+    if (!this.streaming) return 3;
     return this.levels.get(this.chunkKey(cx, cz)) || 0;
   }
 
@@ -1270,6 +1352,9 @@ export class ChunkStore {
         const base = this.wallBaseAt(x, z);
         return base >= 0 && y >= base;
       } : null,
+      rockOnly: far && this.cliffRadius > this.shapeRadius
+        ? (x, _y, z) => this.levelOf(x >> 4, z >> 4) === 1
+        : null,
     });
   }
 
@@ -1528,7 +1613,7 @@ export class ChunkStore {
     const key = this.chunkKey(cx, cz);
     let rec = this.chunks.get(key);
     if (rec === undefined) {
-      rec = { cx, cz, meshes: [], serial: 0 };
+      rec = { cx, cz, meshes: [], serial: 0, hasRock: false };
       this.chunks.set(key, rec);
     } else {
       this.disposeRecord(rec);          // dispose-safe: old geometry freed first
@@ -1582,7 +1667,7 @@ export class ChunkStore {
     if (lookup && this.organicTable) this.editReach = 2;
     const organic = this.organicShapes(solid, (x, y, z) => damageAt(x, y, z) !== null,
       shaped?.isShaped ?? null)?.beginChunk(x0, z0);
-    const details = organic && this.levelOf(cx, cz) === 2 ? { solid: newBucket(), leaf: newBucket({ cutout: true }) } : null;
+    const details = organic && this.levelOf(cx, cz) === 3 ? { solid: newBucket(), leaf: newBucket({ cutout: true }) } : null;
     if (fine) {
       fine.organic = organic;
       fine.bucketOf = (id) => this.bucketOf(buckets, id);
@@ -1607,6 +1692,8 @@ export class ChunkStore {
     // Trim (dress-mesh.js) once the chunk has come within the trim ring: this pass lists the cells it may dress.
     const fractures = this.breakEdges.begin(cx, cz, this.getBlock, this.shapeAt);
     const dressCells = this.dress && (!this.streaming || this.dressed.has(key)) ? [] : null;
+    const rockTable = this.cliffRadius > this.shapeRadius ? this.organicTable : null;
+    let hasRock = false;
     for (let ly = first; ly <= last; ly++) {
       for (let lz = 0; lz < CHUNK_Z; lz++) {
         const wz = z0 + lz;
@@ -1676,6 +1763,9 @@ export class ChunkStore {
             // The cell under a surface never shows through a chipped top voxel.
             if (!open && smooth && ground.top(nx, nz) === ny) continue;
             if (open) {
+              if (!hasRock && rockTable && rockTable[id] === SHAPE.ROCK && organic && !organic.architectural(wx, ly, wz, id)) {
+                hasRock = true;
+              }
               // A shaped cell beside an open face, in the slab it opens onto or
               // along its edges changes culling or corner shading.
               if (fine && shapesTouch(fine, f, at)) {
@@ -1695,6 +1785,8 @@ export class ChunkStore {
         }
       }
     }
+
+    rec.hasRock = hasRock;
 
     // Render-only trim on plain built walls (dress-mesh.js), once the chunk has come within the trim ring. A cell that is
     // shaped, damaged or covered by a mesh piece keeps its own picture; the rules read one cell around a cell.

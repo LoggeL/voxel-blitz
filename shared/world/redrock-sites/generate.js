@@ -30,11 +30,13 @@ import * as damShapes from './shapes/dam.js';
 import * as radarShapes from './shapes/radar.js';
 import * as railheadShapes from './shapes/railhead.js';
 import * as placeShapes from './shapes/places.js';
+import * as hqShapes from './shapes/hq.js';
 
-/** Shape pass order: the flag sites, then the places. */
+/** Shape pass order: the flag sites, the places, then the HQ airbases. */
 const SHAPE_SITES = Object.freeze([
   ['oasis', oasisShapes], ['mine', mineShapes], ['dam', damShapes],
   ['radar', radarShapes], ['railhead', railheadShapes], ['places', placeShapes],
+  ['hq', hqShapes],
 ]);
 
 /** Fill terrain columns: red strata in cliffs and rock, sand and dirt under the plains. */

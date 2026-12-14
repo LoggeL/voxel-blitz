@@ -32,11 +32,13 @@ import * as bridgeShapes from './shapes/bridge.js';
 import * as bunkerShapes from './shapes/bunkers.js';
 import * as worksShapes from './shapes/works.js';
 import * as placeShapes from './shapes/places.js';
+import * as hqShapes from './shapes/hq.js';
 
-/** Shape pass order: the flag sites, then the places between them. */
+/** Shape pass order: the flag sites, the places between them, then the HQ airbases. */
 const SHAPE_SITES = Object.freeze([
   ['farm', farmShapes], ['village', villageShapes], ['bridge', bridgeShapes],
   ['bunkers', bunkerShapes], ['works', worksShapes], ['places', placeShapes],
+  ['hq', hqShapes],
 ]);
 
 /** Fill terrain columns. Deep subsoil is single-material to keep runs low. */
