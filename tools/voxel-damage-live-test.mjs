@@ -16,7 +16,7 @@ import { DAM_TUNING } from '../shared/map-events/dam.js';
 import { SLUICES } from '../shared/map-events/weir.js';
 import { trapWallCell } from '../shared/world/traps.js';
 import {
-  AIR, BARRICADE, BEDROCK, BLOCK_HP, GROUND, MC_WATER, METAL, MINING_HITS, STONE, isSolidBlock,
+  AIR, BARRICADE, BEDROCK, BLOCK_HP, BRICK, CONCRETE, GROUND, MC_WATER, METAL, MINING_HITS, SOOT_BRICK, STONE, isSolidBlock,
 } from '../shared/world/blocks.js';
 import { isGlassMaterial } from '../shared/world/voxel-shapes.js';
 
@@ -531,4 +531,110 @@ for (const map of MAP_IDS) {
   assert.equal(world.shapeAt(...c), null);
 }
 
-console.log('Live voxel damage passed on ' + MAP_IDS.length + ' maps, including mining, glass, protected cells, blast and resets.');
+// Blasting BRICK / CONCRETE / SOOT_BRICK building walls drops deterministic,
+// settled rubble piles onto the floor below, and restoreWorld() clears them cleanly.
+{
+  function blastWall(material) {
+    const game = room('foundry');
+    const { world } = game;
+    const initialShapes = world.shapeCount;
+    for (let x = 24; x <= 36; x++) for (let y = 28; y <= 38; y++) for (let z = 24; z <= 36; z++) {
+      const value = y === 28 ? STONE : (x === 31 && y >= 29 && y <= 34 && z >= 28 && z <= 32 ? material : AIR);
+      if (world.getBlock(x, y, z) !== value || world.shapeAt(x, y, z)) {
+        world.setBlock(x, y, z, value);
+        game.pushBlockDelta(x, y, z, value);
+      }
+    }
+    const rules = { terrainRadius: 4.5, terrainPower: 210, maxDestroyedBlocks: 130 };
+    const origin = [29.8, 31.5, 30.5];
+    game.projectiles._destroyTerrain(origin, rules, game.contexts.projectiles, 'a');
+    assert.ok(game.structure.stats.blastRubble > 0, `blast on ${material} wall dropped rubble`);
+    const piles = [];
+    for (let x = 24; x <= 36; x++) for (let y = 29; y <= 34; y++) for (let z = 24; z <= 36; z++) {
+      const shape = world.shapeAt(x, y, z);
+      if (!shape || shape.material !== material) continue;
+      // Ignore surviving wall-fringe cells on x === 31 above the floor; check settled floor rubble.
+      if (y === 29 && isSolidBlock(world.getBlock(x, y - 1, z)) && shape.fill <= 0.75) {
+        piles.push(`${x},${y},${z}:${shape.code}`);
+      }
+    }
+    assert.ok(piles.length > 0, `blast on ${material} wall left settled floor rubble piles`);
+    game.restoreWorld();
+    assert.ok(world.matchesTemplate(), `restoreWorld cleared ${material} blast rubble cleanly`);
+    assert.equal(world.shapeCount, initialShapes, `restoreWorld restored shape count after ${material} blast`);
+    assert.equal(game.changedBlocks.size, 0, `restoreWorld cleared changedBlocks after ${material} blast`);
+    return piles;
+  }
+  for (const material of [BRICK, CONCRETE, SOOT_BRICK]) {
+    const first = blastWall(material);
+    assert.deepEqual(blastWall(material), first, `blast rubble on ${material} is deterministic`);
+  }
+  // Stub contexts without onShapeChange / dropBlastRubble keep working cleanly.
+  const game = room('foundry');
+  const { world } = game;
+  for (let x = 28; x <= 34; x++) for (let y = 28; y <= 34; y++) for (let z = 28; z <= 34; z++) {
+    world.setBlock(x, y, z, y === 28 ? STONE : (x === 31 && y <= 32 ? BRICK : AIR));
+  }
+  const stub = { ...game.contexts.projectiles, onShapeChange: undefined, dropBlastRubble: undefined };
+  game.projectiles._destroyTerrain([29.8, 30.5, 30.5], { terrainRadius: 3.5, terrainPower: 210, maxDestroyedBlocks: 64 }, stub, 'a');
+  assert.equal(game.structure.stats.blastRubble, 0, 'stub without dropBlastRubble skips structure rubble');
+}
+
+// Bullet-chipping a load-bearing structural base triggers onShapeChange and
+// collapses the unsupported upper tower once weakened to slivers.
+{
+  const game = room('foundry');
+  const { world, contexts: { combat: ctx } } = game;
+  const initialShapes = world.shapeCount;
+  const setTracked = (x, y, z, value) => {
+    if (world.getBlock(x, y, z) !== value || world.shapeAt(x, y, z)) {
+      world.setBlock(x, y, z, value);
+      game.pushBlockDelta(x, y, z, value);
+    }
+  };
+  for (let x = 25; x <= 37; x++) for (let y = 15; y <= 36; y++) for (let z = 25; z <= 37; z++) {
+    setTracked(x, y, z, y === 15 ? STONE : AIR);
+  }
+  // 2x2 load-bearing BRICK base at y=16 supporting a 3x3x12 BRICK tower (108 blocks).
+  const base = [[30, 16, 30], [31, 16, 30], [30, 16, 31], [31, 16, 31]];
+  for (const [x, y, z] of base) setTracked(x, y, z, BRICK);
+  for (let y = 17; y <= 28; y++) for (let x = 29; x <= 31; x++) for (let z = 29; z <= 31; z++) {
+    setTracked(x, y, z, BRICK);
+  }
+  for (let i = 0; i < 15; i++) { game.now += 16; game.step(); }
+  assert.equal(game.structure.stats.creaks, 0, 'intact tower stands on full 2x2 base');
+  assert.equal(world.getBlock(30, 28, 30), BRICK);
+
+  const calls = [];
+  const origOnShapeChange = game.structure.onShapeChange.bind(game.structure);
+  game.structure.onShapeChange = (x, y, z, beforeShape, afterShape, cause) => {
+    calls.push({ x, y, z, beforeShape, afterShape, cause });
+    return origOnShapeChange(x, y, z, beforeShape, afterShape, cause);
+  };
+  for (const [x, y, z] of base) {
+    damageBlock(x, y, z, BRICK, BLOCK_HP[BRICK] * 0.9, ctx, 'sniper', impact(BRICK));
+    assert.equal(world.getBlock(x, y, z), BRICK, 'chipped base block stays non-AIR');
+    assert.ok(world.shapeAt(x, y, z)?.fill <= 0.35, 'chipped base block reduced to sliver');
+  }
+  assert.equal(calls.length, 4, 'onShapeChange notified for all 4 carved base blocks');
+  for (const call of calls) {
+    assert.equal(call.beforeShape, null, 'plain block reports beforeShape === null');
+    assert.equal(call.afterShape, world.shapeAt(call.x, call.y, call.z), 'afterShape matches live shape');
+    assert.equal(call.cause, 'sniper', 'cause propagated to onShapeChange');
+  }
+  for (let i = 0; i < 600; i++) {
+    game.now += 16;
+    game.step();
+    if (game.structure.idle && i > 60) break;
+  }
+  assert.ok(game.structure.stats.overloads >= 1, 'weakened sliver base triggered load failure');
+  assert.ok(game.structure.stats.creaks >= 1, 'sliver collapse emitted creak');
+  assert.ok(game.structure.stats.collapses >= 1, 'sliver collapse spawned falling chunks');
+  assert.equal(world.getBlock(30, 28, 30), AIR, 'upper tower collapsed');
+  assert.equal(world.getBlock(30, 22, 30), AIR, 'mid tower collapsed');
+  game.restoreWorld();
+  assert.ok(world.matchesTemplate(), 'restoreWorld restored sliver-collapse arena cleanly');
+  assert.equal(world.shapeCount, initialShapes);
+}
+
+console.log('Live voxel damage passed on ' + MAP_IDS.length + ' maps, including mining, glass, protected cells, blast rubble, sliver collapse and resets.');

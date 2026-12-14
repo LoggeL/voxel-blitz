@@ -45,6 +45,7 @@ export function createSimulationContexts(engine) {
     templateBlock: (x, y, z) => (engine.world.templateBlock ? engine.world.templateBlock(x, y, z) : engine.world.getBlock(x, y, z)),
     templateShape: (x, y, z) => engine.world.templateShape?.(x, y, z) ?? null,
     pushShapeDelta: (x, y, z) => engine.pushShapeDelta(x, y, z),
+    onShapeChange: (x, y, z, before, after, cause) => engine.structure?.onShapeChange?.(x, y, z, before, after, cause),
     get blockGlass() { return engine.blockGlass; },
     /** True on maps whose damage removes sub-voxels. */
     get fineDamage() { return engine.world?.fineDamage === true; },
@@ -117,6 +118,7 @@ export function createSimulationContexts(engine) {
     templateBlock: combat.templateBlock,
     templateShape: combat.templateShape,
     pushShapeDelta: combat.pushShapeDelta,
+    onShapeChange: combat.onShapeChange,
     get blockGlass() { return engine.blockGlass; },
     get fineDamage() { return engine.world?.fineDamage === true; },
     get preserveCellBalance() { return combat.preserveCellBalance; },
@@ -134,6 +136,7 @@ export function createSimulationContexts(engine) {
     placeBeacon: (player, dir, index) => engine.mode?.policy?.reconGadgets?.placeBeacon(player, dir, index) ?? null,
     deploySensor: (projectile) => engine.mode?.policy?.reconGadgets?.deploySensor(projectile) ?? false,
     destroyBlock: (x, y, z, cause = null) => destroyBlockDirect(x, y, z, null, combat, cause),
+    dropBlastRubble: (cells, seed) => engine.structure?.dropBlastRubble?.(cells, seed) ?? 0,
     // `impact` ({ sub, mat, d }) names the sub-voxel struck on fine-damage maps.
     damageBlock: (x, y, z, type, damage, cause = null, impact = null) => damageBlock(x, y, z, type, damage, combat, cause, impact),
     // Every blast reaches the mode (Conquest wears the Iron Bridge supports down).

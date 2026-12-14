@@ -145,6 +145,13 @@ export const PROJECTILE_RULES = Object.freeze({
 const finitePoint = (x, y, z) =>
   Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z);
 
+/** Deterministic 32-bit hash of a blast origin (tenths of a metre) for rubble placement. */
+function blastSeed(origin) {
+  let h = 0x811C9DC5;
+  for (let i = 0; i < 3; i++) h = Math.imul(h ^ (Math.round(origin[i] * 10) | 0), 0x9E3779B1) >>> 0;
+  return h;
+}
+
 /** What a bolt or disc bounced off, for fine damage: the cast that found `contact`. */
 function bounceImpact(ctx, cast, contact, type) {
   if (!ctx.fineDamage || !cast?.hit || cast.hit.x !== contact.x || cast.hit.y !== contact.y
@@ -1835,7 +1842,7 @@ export class ProjectileSystem {
           const distance = Math.hypot(dx, dy, dz);
           if (distance > radius) continue;
           const power = rules.terrainPower * Math.pow(Math.max(0, 1 - distance / radius), 0.58);
-          if (!hard && power >= resistance) candidates.push({ x, y, z, distance });
+          if (!hard && power >= resistance) candidates.push({ x, y, z, distance, type });
           else if (fine) fringe.push({ x, y, z, distance });
         }
       }
@@ -1852,12 +1859,17 @@ export class ProjectileSystem {
       return !hit || (hit.x === block.x && hit.y === block.y && hit.z === block.z);
     };
     let destroyed = 0;
+    const destroyedCells = [];
     for (const block of candidates) {
       if (destroyed >= rules.maxDestroyedBlocks) break;
       if (!reaches(block)) continue;
-      if (ctx.destroyBlock(block.x, block.y, block.z, cause)) destroyed++;
+      if (ctx.destroyBlock(block.x, block.y, block.z, cause)) {
+        destroyed++;
+        destroyedCells.push({ x: block.x, y: block.y, z: block.z, t: block.type });
+      }
     }
     if (fringe.length) carveBlastFringe(fringe, origin, rules, cause, ctx, reaches);
+    if (destroyedCells.length) ctx.dropBlastRubble?.(destroyedCells, blastSeed(origin));
   }
 
   /** Any other live explosive inside the blast (with line of sight) goes off next tick. */

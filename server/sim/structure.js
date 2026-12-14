@@ -14,7 +14,10 @@
 // bodies and hulls it sweeps, damages the blocks it lands on and leaves one
 // layer of rubble as ordinary block deltas.
 import { AIR, isSolidBlock } from '../../shared/world/blocks.js';
-import { rubbleShape } from '../../shared/world/voxel-shapes.js';
+import { growRubbleShape, rubbleMoundShape, rubbleShape } from '../../shared/world/voxel-shapes.js';
+import { battlefieldDamageProtection } from '../../shared/world/shape-pass.js';
+import { ladderContact, portalAt } from '../../shared/world/state.js';
+import { trapWallCell } from '../../shared/world/traps.js';
 import {
   STRUCTURE_RULES, STRUCTURE_KIND as KIND, STRUCTURE_SIDE_COST as COST, STRUCTURE_DENSITY as DENSITY,
   STRUCTURE_RUBBLE as RUBBLE, STRUCTURE_LOAD as LOAD, COLLAPSE_WEAPON, structureRulesFor,
@@ -97,13 +100,114 @@ function binGroups(cells, limit) {
   return groups.sort((a, b) => b.length - a.length);
 }
 
+const SHAPE_METRICS = new WeakMap();
+
+/** Cached per-interned-shape geometry metrics: top rubble support, vertical path, and local XZ bounds. */
+function shapeMetrics(shape) {
+  let m = SHAPE_METRICS.get(shape);
+  if (m) return m;
+  const { res, cells } = shape;
+  let top = 0, vertical = true;
+  let minX = res, maxX = -1, minZ = res, maxZ = -1;
+  for (let iy = 0; iy < res; iy++) {
+    let sliceHas = false;
+    const isTop = iy === res - 1;
+    for (let iz = 0; iz < res; iz++) {
+      const row = res * (iy + res * iz);
+      for (let ix = 0; ix < res; ix++) {
+        if (!cells[row + ix]) continue;
+        sliceHas = true;
+        if (isTop) top++;
+        if (ix < minX) minX = ix;
+        if (ix > maxX) maxX = ix;
+        if (iz < minZ) minZ = iz;
+        if (iz > maxZ) maxZ = iz;
+      }
+    }
+    if (!sliceHas) vertical = false;
+  }
+  m = {
+    carries: top * 2 >= res * res,
+    vertical,
+    box: maxX >= 0 ? [minX / res, minZ / res, (maxX + 1) / res, (maxZ + 1) / res] : null,
+  };
+  SHAPE_METRICS.set(shape, m);
+  return m;
+}
+
 /** A cell can carry rubble when at least half of its top is there (whole cells always). */
 function carriesRubble(shape) {
-  if (!shape) return true;
-  const { res, cells } = shape;
-  let top = 0;
-  for (let z = 0; z < res; z++) for (let x = 0; x < res; x++) if (cells[x + res * (res - 1 + res * z)]) top++;
-  return top * 2 >= res * res;
+  return !shape || shapeMetrics(shape).carries;
+}
+
+/** Surviving sub-voxel ratio (0..1) of `shape` relative to its template shape (or a full cell). */
+function shapeIntegrity(shape, baseShape) {
+  if (!shape || shape === baseShape) return 1;
+  const baseCount = baseShape && baseShape.res === shape.res ? baseShape.count : shape.cells.length;
+  return Math.min(1, shape.count / baseCount);
+}
+
+/** True when a carved cell has lost enough mass (<= limit) or vertical continuity to count as weakened. */
+function isWeakenedShape(shape, baseShape, limit = 0.65) {
+  if (!shape || shape === baseShape) return false;
+  const ratio = shapeIntegrity(shape, baseShape);
+  if (ratio >= 1) return false;
+  return ratio <= limit || !shapeMetrics(shape).vertical;
+}
+
+/** Load capacity of one bearing cell, penalising damaged slivers and paper-thin curved rims. */
+function bearingCapacity(type, shape, baseShape, isRubble = false) {
+  if (isRubble) return 0;
+  const full = LOAD[type];
+  if (!shape) return full;
+  const ratio = shapeIntegrity(shape, baseShape);
+  if (ratio >= 1) return full * (shape.fill < 0.35 ? shape.fill : 1);
+  if (!shapeMetrics(shape).vertical) return 0;
+  const baseScale = baseShape && baseShape.fill < 0.35 ? baseShape.fill : 1;
+  return full * baseScale * ratio * ratio;
+}
+
+const BATTLEFIELD_RUBBLE_PROTECT = new Map();
+const ARENA_RUBBLE_PROTECT = new WeakMap();
+const CARDINALS = Object.freeze([[1, 0], [-1, 0], [0, 1], [0, -1]]);
+
+/** Cached protected-surface predicate (roads, pads, spawns, traps) for blast rubble. */
+function rubbleProtectionFor(world) {
+  const meta = world?.meta;
+  if (!meta) return null;
+  const id = world.mapId;
+  if (id && BATTLEFIELD_RUBBLE_PROTECT.has(id)) return BATTLEFIELD_RUBBLE_PROTECT.get(id);
+  const battlefield = id ? battlefieldDamageProtection(id) : null;
+  if (battlefield) {
+    BATTLEFIELD_RUBBLE_PROTECT.set(id, battlefield);
+    return battlefield;
+  }
+  let arena = ARENA_RUBBLE_PROTECT.get(meta);
+  if (arena !== undefined) return arena;
+  const { sx, sz } = world.dimensions;
+  const pinned = new Set();
+  const key = (x, y, z) => (y * sz + z) * sx + x;
+  const stand = ({ x, y, z }) => {
+    const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+    if (ix >= 0 && iz >= 0 && ix < sx && iz < sz && iy >= 1) {
+      pinned.add(key(ix, iy - 1, iz));
+      pinned.add(key(ix, iy, iz));
+    }
+  };
+  for (const pool of Object.values(meta.spawns ?? {})) {
+    for (const spawns of Array.isArray(pool) ? [pool] : Object.values(pool)) spawns.forEach(stand);
+  }
+  for (const post of meta.dummyPosts ?? []) stand(post);
+  for (const portal of meta.portals ?? []) stand(portal);
+  for (const trap of meta.traps ?? []) {
+    const b = trap.button, wall = trapWallCell(trap);
+    stand(b);
+    pinned.add(key(wall.x, wall.y, wall.z));
+    pinned.add(key(wall.x, wall.y + 1, wall.z));
+  }
+  arena = pinned.size ? (x, y, z) => pinned.has(key(x, y, z)) : null;
+  ARENA_RUBBLE_PROTECT.set(meta, arena);
+  return arena;
 }
 
 /**
@@ -183,9 +287,13 @@ export class StructureSystem {
     this.raise = new SupportQueue();
     this.cause = null;
     this.bulk = false;
+    this.placingRubble = false;
     this.doomSerial = 0;
     this.chunkSerial = 0;
-    this.stats = { units: 0, peakUnits: 0, raiseUnits: 0, passes: 0, creaks: 0, collapses: 0, crumbles: 0, rubble: 0, hits: 0, released: 0 };
+    this.stats = {
+      units: 0, peakUnits: 0, raiseUnits: 0, passes: 0, creaks: 0, collapses: 0, crumbles: 0,
+      rubble: 0, blastRubble: 0, crumbleRubble: 0, hits: 0, released: 0,
+    };
     this.clearState();
     this.bind();
   }
@@ -203,7 +311,7 @@ export class StructureSystem {
     this.dooms = [];
     // Removed cells ([key, tag] pairs) whose neighbours the next prop check visits.
     this.cuts = [];
-    // Removed cells ([key, type before, tag] triples) whose layer the next load check weighs.
+    // Removed or weakened cells ([key, type before, tag, beforeShape] 4-tuples) whose layer the next load check weighs.
     this.loadCuts = [];
     // Conservative upper bound on earlier template losses per layer. A
     // world already edited at bind/reset has no complete removal history.
@@ -211,6 +319,9 @@ export class StructureSystem {
     // Clusters found unsupported but not yet announced (per-tick creak cap).
     this.creakQueue = [];
     this.doomed = new Map(); // packed key -> id of the creak that owns the cell
+    this.rubbleCells = new Set(); // packed keys of loose rubble piles placed by this system
+    this.rubbleSettle = []; // packed keys of tracked rubble cells whose support underneath changed
+    this.weakenedCells = new Set(); // packed keys of sub-voxel-weakened structural cells
     this.chunks = [];
   }
 
@@ -223,7 +334,7 @@ export class StructureSystem {
   /** Nothing queued, creaking or falling. */
   get idle() {
     return !this.pass && !this.pending.length && !this.orphans.length && !this.cuts.length && !this.loadCuts.length && !this.creakQueue.length
-      && !this.dooms.length && !this.chunks.length;
+      && !this.dooms.length && !this.chunks.length && !this.rubbleSettle.length;
   }
 
   /** Attach to the engine's current world (state API worlds only; ad-hoc test worlds stay inert). */
@@ -277,7 +388,11 @@ export class StructureSystem {
   /** Block listener: the world just replaced `before` with `after` at a cell. */
   onChange(x, y, z, before, after) {
     if (this.bulk || !this.field) return;
-    const field = this.field, kindBefore = field.kindOf(before, x, y, z), kindAfter = field.kindOf(after, x, y, z);
+    const field = this.field, key = pack(x, y, z);
+    const wasRubble = this.rubbleCells.has(key);
+    if (!this.placingRubble && wasRubble) this.rubbleCells.delete(key);
+    this.weakenedCells.delete(key);
+    const kindBefore = field.kindOf(before, x, y, z), kindAfter = field.kindOf(after, x, y, z);
     if (kindBefore !== 0) {
       let old = MAX;
       if (kindBefore === 2) {
@@ -287,26 +402,68 @@ export class StructureSystem {
         const stored = field.read(x, y, z);
         old = stored === PIN ? MAX : stored;
         field.write(x, y, z, 0);
-        this.doomed.delete(pack(x, y, z));
+        this.doomed.delete(key);
       }
-      if (old > 0) this.pending.push(pack(x, y, z), old, this.tag(x, y, z));
-      if (field.props !== null) this.cuts.push(pack(x, y, z), this.tag(x, y, z));
+      if (old > 0) this.pending.push(key, old, this.tag(x, y, z));
+      if (field.props !== null) this.cuts.push(key, this.tag(x, y, z));
       // A collapse only removes unsupported blocks, which bear nothing that stays.
-      if (!this.releasing) this.loadCuts.push(pack(x, y, z), before & 255, this.tag(x, y, z));
+      if (!this.releasing && !this.placingRubble && !wasRubble) this.loadCuts.push(key, before & 255, this.tag(x, y, z), undefined);
     }
     if (kindAfter === 1) {
-      this.raise.push(pack(x, y, z), MAX);
+      this.raise.push(key, MAX);
       this.stats.raiseUnits += field.propagate(this.raise);
     } else if (kindAfter === 2) {
       const best = field.bestFrom(x, y, z, after);
       if (best > 0) {
         field.write(x, y, z, best);
-        this.raise.push(pack(x, y, z), best);
+        this.raise.push(key, best);
         this.stats.raiseUnits += field.propagate(this.raise);
       } else {
-        this.orphans.push(pack(x, y, z), this.tag(x, y, z));
+        this.orphans.push(key, this.tag(x, y, z));
       }
+    } else if (!this.placingRubble && this.rubbleCells.size > 0 && y + 1 < field.sy) {
+      const above = pack(x, y + 1, z);
+      if (this.rubbleCells.has(above)) this.rubbleSettle.push(above);
     }
+  }
+
+  /** True when at least one structural block sits above (x, y, z) or its 4 cardinal neighbours. */
+  hasStructuralAbove(x, y, z) {
+    const field = this.field, ny = y + 1;
+    if (ny >= field.sy) return false;
+    if (field.kindAt(x, ny, z) === 2) return true;
+    if (x > 0 && field.kindAt(x - 1, ny, z) === 2) return true;
+    if (x + 1 < field.sx && field.kindAt(x + 1, ny, z) === 2) return true;
+    if (z > 0 && field.kindAt(x, ny, z - 1) === 2) return true;
+    if (z + 1 < field.sz && field.kindAt(x, ny, z + 1) === 2) return true;
+    return false;
+  }
+
+  /** Sub-voxel damage listener: `afterShape` replaced `beforeShape` (null if plain) at (x, y, z). */
+  onShapeChange(x, y, z, beforeShape, afterShape, cause = null) {
+    if (this.bulk || this.releasing || this.placingRubble || !this.field || !afterShape) return;
+    const field = this.field;
+    if (!field.inside(x, y, z)) return;
+    if (this.rubbleCells.size > 0 && y + 1 < field.sy) {
+      const above = pack(x, y + 1, z);
+      if (this.rubbleCells.has(above) && !carriesRubble(afterShape)) this.rubbleSettle.push(above);
+    }
+    if (field.kindAt(x, y, z) !== 2) return;
+    const key = pack(x, y, z);
+    if (this.rubbleCells.has(key) || this.doomed.has(key) || field.read(x, y, z) === 0) return;
+    const beforeCount = beforeShape ? beforeShape.count : afterShape.cells.length;
+    if (afterShape.count >= beforeCount) return;
+    if (!this.hasStructuralAbove(x, y, z)) return;
+    const baseShape = this.world.templateShape?.(x, y, z) ?? null;
+    if (!isWeakenedShape(afterShape, baseShape, 0.65)) return;
+    if (isWeakenedShape(afterShape, baseShape, 0.5)) {
+      if (this.removedByLayer && !this.weakenedCells.has(key)) this.removedByLayer[y]++;
+      this.weakenedCells.add(key);
+    }
+    const type = this.world.getBlock(x, y, z) & 255;
+    const attribution = cause == null || cause === '' ? this.cause : String(cause);
+    const tag = { cause: attribution, origin: [x, y, z], authored: this.authoredDepth > 0 };
+    this.loadCuts.push(key, type, tag, beforeShape ?? null);
   }
 
   /** Attribution of a mutation made now at a cell: who caused it, where, and whether a script did. */
@@ -359,6 +516,7 @@ export class StructureSystem {
     if (this.creakQueue.length) this.announce();
     if (this.dooms.length) this.fallDue();
     if (this.chunks.length) this.stepChunks();
+    if (this.rubbleSettle.length) this.settleFloatingRubble();
   }
 
   startPass() {
@@ -561,11 +719,12 @@ export class StructureSystem {
     const field = this.field, rules = this.loadRules, removed = this.loadCuts;
     this.loadCuts = [];
     const layers = new Map();
-    for (let i = 0; i < removed.length; i += 3) {
+    for (let i = 0; i < removed.length; i += 4) {
       const y = removed[i] >> 20;
       let cuts = layers.get(y);
       if (!cuts) layers.set(y, cuts = new Map());
-      cuts.set(removed[i] & 0xFFFFF, { type: removed[i + 1], tag: removed[i + 2] });
+      const col = removed[i] & 0xFFFFF;
+      if (!cuts.has(col)) cuts.set(col, { type: removed[i + 1], tag: removed[i + 2], beforeShape: removed[i + 3] });
     }
     let checks = 0;
     this.loadBudget = rules.maxVisits ?? rules.maxCells;
@@ -589,7 +748,17 @@ export class StructureSystem {
             // Tiny crater-edge splinters (< minCells) consume visit budget only, never starving a real building above them.
             if (budgetBefore - this.loadBudget >= rules.minCells) checks++;
             if (!load) continue;
-            const before = load.bearing.concat(this.cutBearing(load, cuts, y));
+            const cutList = this.cutBearing(load, cuts, y);
+            const cutCols = new Map();
+            for (const c of cutList) cutCols.set((c.z << 10) | c.x, c);
+            const before = [];
+            for (const c of load.bearing) {
+              const col = (c.z << 10) | c.x;
+              const prev = cutCols.get(col);
+              if (prev) { before.push(prev); cutCols.delete(col); }
+              else before.push(c);
+            }
+            for (const c of cutCols.values()) before.push(c);
             if (this.fails(load, before)) continue;
             const failure = this.fails(load, load.bearing);
             if (!failure) continue;
@@ -606,9 +775,9 @@ export class StructureSystem {
 
   /**
    * The cross-section of layer `y` around a cut cell: the cut cells
-   * (`cuts`), cells of the map template's structure already lost before
-   * (`lost`) and live structural blocks of the layer (`solid`), joined
-   * 8-connected in the layer, at most `planeCells`. Its cut columns join
+   * (`cuts`), cells of the map template's structure already lost or heavily
+   * weakened before and live intact structural blocks of the layer (`solid`),
+   * joined 8-connected in the layer, at most `planeCells`. Its cut columns join
    * `planed`. Counting the earlier losses lets a layer chipped away block by
    * block reach the weighing share too.
    */
@@ -616,11 +785,17 @@ export class StructureSystem {
     const field = this.field, world = this.world, { planeCells: limit, minCutShare } = this.loadRules;
     const template = typeof world.templateBlock === 'function' && world.templateBlocks ? world : null;
     const maxCut = cuts.size + (template ? this.removedByLayer?.[y] ?? Infinity : 0);
+    const checkWeak = this.rubbleCells.size > 0 || this.weakenedCells.size > 0;
+    const isCellWeak = (x, z) => {
+      if (!checkWeak) return false;
+      const key = pack(x, y, z);
+      return this.rubbleCells.has(key) || this.weakenedCells.has(key);
+    };
     const queue = [first], seen = new Set(queue), out = { cut: 0, solid: 0, cuts: [] };
     for (let i = 0; i < queue.length; i++) {
       const column = queue[i], x = column & 1023, z = column >> 10;
       if (cuts.has(column)) { out.cut++; out.cuts.push(column); planed.add(column); }
-      else if (field.kindAt(x, y, z) === 2) out.solid++;
+      else if (field.kindAt(x, y, z) === 2 && !isCellWeak(x, z)) out.solid++;
       else out.cut++;
       // Once every new cut is accounted for, stop if even every possible
       // old hole in this layer together could not reach the weighing share.
@@ -688,27 +863,39 @@ export class StructureSystem {
       if (kind === 1) return null;
       if (kind === 2) {
         if (this.doomed.has(below)) (touchedDooms ??= new Set()).add(this.doomed.get(below));
-        else if (field.read(x, y, z) !== 0) bearing.push({ x, z, type: world.getBlock(x, y, z) & 255 });
+        else if (field.read(x, y, z) !== 0) {
+          const shape = world.shapeAt ? world.shapeAt(x, y, z) : null;
+          bearing.push({
+            x, z,
+            type: world.getBlock(x, y, z) & 255,
+            shape,
+            baseShape: shape ? (world.templateShape?.(x, y, z) ?? null) : null,
+            rubble: this.rubbleCells.size > 0 && this.rubbleCells.has(below),
+          });
+        }
       }
     }
     return { cells, mass, cx: mx / mass, cz: mz / mass, bearing, columns, touchedDooms };
   }
 
   /**
-   * The blocks of this layer's cut (`cuts`, column -> { type }) that bore
+   * The blocks of this layer's cut (`cuts`, column -> { type, beforeShape }) that bore
    * `load` before: cut cells under its bottom, cut cells under walls that
    * touched `load` before losing support in this pass, and cut cells joined
    * to those or to its bearing blocks in the layer (8-connected).
    */
   cutBearing(load, cuts, y) {
-    const { sx, sz } = this.field;
+    const { sx, sz } = this.field, world = this.world;
     const out = [], reached = new Set(), queue = [];
     for (const c of load.bearing) queue.push(c.x, c.z);
     const addCut = (x, z, column) => {
       if (reached.has(column)) return;
       reached.add(column);
       queue.push(x, z);
-      out.push({ x, z, type: cuts.get(column).type });
+      const cut = cuts.get(column);
+      const baseShape = cut.beforeShape === null ? null : (world.templateShape?.(x, y, z) ?? null);
+      const shape = cut.beforeShape === undefined ? baseShape : cut.beforeShape;
+      out.push({ x, z, type: cut.type, shape, baseShape, rubble: false });
     };
     for (const c of load.columns) if (cuts.has(c.column)) addCut(c.x, c.z, c.column);
     if (load.touchedDooms?.size) {
@@ -726,7 +913,14 @@ export class StructureSystem {
                 const x = key & 1023, z = (key >> 10) & 1023;
                 reached.add(col);
                 queue.push(x, z);
-                out.push({ x, z, type: this.world.getBlock(x, y, z) & 255 });
+                const shape = world.shapeAt ? world.shapeAt(x, y, z) : null;
+                out.push({
+                  x, z,
+                  type: world.getBlock(x, y, z) & 255,
+                  shape,
+                  baseShape: shape ? (world.templateShape?.(x, y, z) ?? null) : null,
+                  rubble: this.rubbleCells.size > 0 && this.rubbleCells.has(key),
+                });
               }
             }
           }
@@ -749,13 +943,34 @@ export class StructureSystem {
   /** Does `load` fail on these bearing blocks? { topple } (a unit [x, z] lean, or null when crushed), or null. */
   fails(load, bearing) {
     if (!bearing.length) return null;
-    let capacity = 0, bx = 0, bz = 0;
+    let capacity = 0, bx = 0, bz = 0, active = 0;
     const points = [];
     for (const c of bearing) {
-      capacity += LOAD[c.type]; bx += c.x + 0.5; bz += c.z + 0.5;
-      points.push([c.x, c.z], [c.x + 1, c.z], [c.x, c.z + 1], [c.x + 1, c.z + 1]);
+      const shape = c.shape ?? null;
+      if (!shape && !c.rubble) {
+        capacity += LOAD[c.type];
+        active++;
+        bx += c.x + 0.5;
+        bz += c.z + 0.5;
+        points.push([c.x, c.z], [c.x + 1, c.z], [c.x, c.z + 1], [c.x + 1, c.z + 1]);
+        continue;
+      }
+      const baseShape = c.baseShape ?? null;
+      const cap = bearingCapacity(c.type, shape, baseShape, c.rubble === true);
+      if (!(cap > 0)) continue;
+      capacity += cap;
+      active++;
+      let x0 = c.x, z0 = c.z, x1 = c.x + 1, z1 = c.z + 1;
+      if (shape && shapeIntegrity(shape, baseShape) < 1) {
+        const box = shapeMetrics(shape).box;
+        if (box) { x0 = c.x + box[0]; z0 = c.z + box[1]; x1 = c.x + box[2]; z1 = c.z + box[3]; }
+      }
+      bx += (x0 + x1) * 0.5;
+      bz += (z0 + z1) * 0.5;
+      points.push([x0, z0], [x1, z0], [x0, z1], [x1, z1]);
     }
-    bx /= bearing.length; bz /= bearing.length;
+    if (!active) return { topple: null };
+    bx /= active; bz /= active;
     const lean = Math.hypot(load.cx - bx, load.cz - bz), topple = lean > 1e-6 ? [(load.cx - bx) / lean, (load.cz - bz) / lean] : null;
     if (insideHull(convexHull(points), load.cx, load.cz) < this.loadRules.tipMargin) return { topple: topple ?? [1, 0] };
     return load.mass > capacity ? { topple: null } : null;
@@ -928,6 +1143,7 @@ export class StructureSystem {
       const { o, b, n } = this.encode(crumble);
       engine.tickEvents.push(evCrumble(doom.id, engine.now, o, b, n));
       this.stats.crumbles++;
+      this.dropCrumbleRubble(crumble, hash(this.doomSerial, o[0], o[1], o[2], crumble.length));
     }
   }
 
@@ -1120,6 +1336,9 @@ export class StructureSystem {
     for (const vehicle of engine.vehicles?.vehicles?.values?.() ?? []) {
       if (!(vehicle.hp > 0) || chunk.hit.has(vehicle)) continue;
       const def = vehicleDef(vehicle), height = def?.height ?? 2;
+      const reach = def ? Math.max(def.collider.halfWidth + def.collider.halfLength, height) + 6 : 2;
+      if (!overlaps(ax0, ay0, az0, ax1, ay1, az1, vehicle.x - reach, vehicle.y - reach, vehicle.z - reach,
+        vehicle.x + reach, vehicle.y + reach, vehicle.z + reach)) continue;
       let cell;
       if (def) {
         const pose = vehicle.type ? vehicle : { ...vehicle, type: def.type };
@@ -1193,7 +1412,330 @@ export class StructureSystem {
     return false;
   }
 
-  /** Touchdown: damage what it landed on, leave one layer of rubble, report the impact. */
+  /** True when (x, y, z) lies on a protected road, pad, spawn, portal or ladder where blast rubble stays clear. */
+  isRubbleProtected(x, y, z) {
+    const world = this.world, meta = world?.meta;
+    if (!meta) return false;
+    const protect = rubbleProtectionFor(world);
+    if (protect && (protect(x, y, z) || protect(x, y - 1, z))) return true;
+    // Battlefields already fold ladders/portals into `battlefieldDamageProtection`.
+    if (BATTLEFIELD_RUBBLE_PROTECT.has(world.mapId)) return false;
+    if (meta.portals?.length && portalAt(meta, x + 0.5, y + 0.5, z + 0.5)) return true;
+    if (meta.ladders?.length && ladderContact(meta, x + 0.5, y + 0.5, z + 0.5)) return true;
+    return false;
+  }
+
+  /** Re-settle any tracked rubble columns whose floor underneath was removed or chipped away. */
+  settleFloatingRubble() {
+    if (!this.field || !this.rubbleSettle.length) return;
+    const queued = this.rubbleSettle;
+    this.rubbleSettle = [];
+    const seen = new Set();
+    // Process lowest y first so stacked columns settle cleanly from bottom to top.
+    queued.sort((a, b) => (a >> 20) - (b >> 20));
+    for (const key of queued) {
+      const col = key & 0xFFFFF;
+      if (seen.has(col) || !this.rubbleCells.has(key)) continue;
+      seen.add(col);
+      this.settleRubbleColumn(key & 1023, key >> 20, (key >> 10) & 1023);
+    }
+  }
+
+  /** Drop a contiguous tracked rubble column starting at (x, startY, z) onto solid carrying ground below. */
+  settleRubbleColumn(x, startY, z) {
+    const world = this.world, engine = this.engine, field = this.field;
+    // Walk down to the lowest floating tracked rubble cell in this contiguous stack.
+    while (startY > 1 && this.rubbleCells.has(pack(x, startY - 1, z))) startY--;
+    if (!this.rubbleCells.has(pack(x, startY, z))) return;
+    const groundedBelow = (y) => y > 0 && this.solidAt(x, y - 1, z)
+      && carriesRubble(world.shapeAt ? world.shapeAt(x, y - 1, z) : null)
+      && field.valueAt(x, y - 1, z) > 0 && !this.doomed.has(pack(x, y - 1, z));
+    if (groundedBelow(startY)) return;
+    const stack = [];
+    for (let cy = startY; cy < field.sy; cy++) {
+      const k = pack(x, cy, z);
+      if (!this.rubbleCells.has(k)) break;
+      const t = world.getBlock(x, cy, z) & 255;
+      const shape = world.shapeAt ? world.shapeAt(x, cy, z) : null;
+      stack.push({ y: cy, t, shape });
+      this.rubbleCells.delete(k);
+    }
+    if (!stack.length) return;
+    const prev = this.placingRubble;
+    this.placingRubble = true;
+    for (const c of stack) {
+      world.setBlock(x, c.y, z, AIR);
+      engine.pushBlockDelta(x, c.y, z, AIR);
+    }
+    let floorY = startY;
+    while (floorY > 1 && world.getBlock(x, floorY - 1, z) === AIR) floorY--;
+    for (let i = 0; i < stack.length; i++) {
+      const c = stack[i];
+      if (!RUBBLE[c.t]) continue;
+      // If we landed on a low/mid rubble pile that cannot yet carry a stack, merge into it first.
+      if (world.fineDamage && floorY > 1 && this.rubbleCells.has(pack(x, floorY - 1, z))
+        && !carriesRubble(world.shapeAt ? world.shapeAt(x, floorY - 1, z) : null)) {
+        if (!this.occupied(x, floorY - 1, z) && this.growExistingRubble(x, floorY - 1, z, hash(x, floorY - 1, z, i))) {
+          continue;
+        }
+        break;
+      }
+      if (floorY >= field.sy || world.getBlock(x, floorY, z) !== AIR || !groundedBelow(floorY) || this.occupied(x, floorY, z)) break;
+      if (world.fineDamage && c.shape) {
+        if (world.shapeCount >= MAX_CHIPPED_CELLS) break;
+        if (world.setShape(x, floorY, z, c.shape, { id: c.shape.material })) {
+          engine.pushShapeDelta(x, floorY, z);
+          this.rubbleCells.add(pack(x, floorY, z));
+          floorY++;
+        } else break;
+      } else if (world.setBlock(x, floorY, z, c.t)) {
+        engine.pushBlockDelta(x, floorY, z, c.t);
+        this.rubbleCells.add(pack(x, floorY, z));
+        floorY++;
+      } else break;
+    }
+    this.placingRubble = prev;
+  }
+
+  /** Number of contiguous tracked rubble cells directly below (x, y, z). */
+  rubbleStackBelow(x, y, z) {
+    let h = 0;
+    while (y - 1 - h > 0 && this.rubbleCells.has(pack(x, y - 1 - h, z))) h++;
+    return h;
+  }
+
+  /** True when at least `min` cardinal neighbours at (x, y, z) are solid (natural angle of repose for high stacks). */
+  hasRubbleShoulder(x, y, z, min = 3) {
+    let n = 0;
+    if (this.solidAt(x - 1, y, z)) n++;
+    if (this.solidAt(x + 1, y, z)) n++;
+    if (this.solidAt(x, y, z - 1)) n++;
+    if (this.solidAt(x, y, z + 1)) n++;
+    return n >= min;
+  }
+
+  /** Commit a fresh rubble cell into empty AIR at (x, y, z). */
+  commitNewRubble(x, y, z, material, seed, tier = 1) {
+    const world = this.world, engine = this.engine;
+    if (world.fineDamage && world.shapeCount >= MAX_CHIPPED_CELLS) return false;
+    const prev = this.placingRubble;
+    this.placingRubble = true;
+    let placed = false;
+    if (world.fineDamage) {
+      const shape = tier > 1 ? rubbleMoundShape(material, seed, tier) : rubbleShape(material, seed);
+      placed = world.setShape(x, y, z, shape);
+      if (placed) engine.pushShapeDelta(x, y, z);
+    } else {
+      placed = world.setBlock(x, y, z, material);
+      if (placed) engine.pushBlockDelta(x, y, z, material);
+    }
+    this.placingRubble = prev;
+    if (placed) this.rubbleCells.add(pack(x, y, z));
+    return placed;
+  }
+
+  /** Thicken an existing tracked rubble cell at (x, y, z) by one tier; false when already full height. */
+  growExistingRubble(x, y, z, seed) {
+    const world = this.world, engine = this.engine;
+    if (!world.fineDamage) return false;
+    const existing = world.shapeAt(x, y, z);
+    if (!existing) return false;
+    const next = growRubbleShape(existing, existing.material, seed);
+    if (!next) return false;
+    const prev = this.placingRubble;
+    this.placingRubble = true;
+    const updated = world.setShape(x, y, z, next, { id: existing.material });
+    this.placingRubble = prev;
+    if (updated) engine.pushShapeDelta(x, y, z);
+    return updated;
+  }
+
+  /**
+   * Deposit up to `layers` rubble increments at (x, y, z), settling down through air,
+   * thickening existing rubble piles (tier 1 -> 2 -> 3), stacking onto full tier-3 mounds
+   * up to `maxStack`, and optionally spilling 1 cell outward onto adjacent floor.
+   */
+  depositRubble(x, y, z, material, seed, layers, {
+    settle = 6, maxStack = 3, allowGrow = true, allowStack = true, allowSpread = false,
+    requireHeadroom = false, avoidPropping = false, protect = false,
+  } = {}) {
+    const world = this.world, field = this.field;
+    if (!field || !field.inside(x, y, z) || y <= 0 || !RUBBLE[material]) return { placed: 0, grown: 0 };
+    const startBlock = world.getBlock(x, y, z);
+    if (startBlock === AIR) {
+      for (let s = 0; s < settle && y > 1 && world.getBlock(x, y - 1, z) === AIR; s++) y--;
+    } else if (!allowGrow || !this.rubbleCells.has(pack(x, y, z))) {
+      return { placed: 0, grown: 0 };
+    }
+    if (this.rubbleCells.has(pack(x, y, z))) {
+      while (y + 1 < field.sy && this.rubbleCells.has(pack(x, y + 1, z))) y++;
+    } else if (allowGrow && world.fineDamage && y > 1 && this.rubbleCells.has(pack(x, y - 1, z))) {
+      const below = world.shapeAt(x, y - 1, z);
+      if (below && growRubbleShape(below, below.material, seed) !== null) y--;
+    }
+    const canPlaceAir = (cx, cy, cz) => {
+      if (!field.inside(cx, cy, cz) || cy <= 0 || world.getBlock(cx, cy, cz) !== AIR) return false;
+      if (!this.solidAt(cx, cy - 1, cz) || !carriesRubble(world.shapeAt?.(cx, cy - 1, cz))) return false;
+      if (field.valueAt(cx, cy - 1, cz) === 0 || this.doomed.has(pack(cx, cy - 1, cz))) return false;
+      const stack = this.rubbleStackBelow(cx, cy, cz);
+      if (stack >= maxStack) return false;
+      if (stack >= 2 && !this.hasRubbleShoulder(cx, cy - 1, cz, 3)) return false;
+      if (requireHeadroom && cy + 1 < field.sy && world.getBlock(cx, cy + 1, cz) !== AIR) return false;
+      if (avoidPropping) {
+        for (const [dx, dz] of CARDINALS) {
+          const nx = cx + dx, nz = cz + dz;
+          if (!field.inside(nx, cy, nz)) continue;
+          if (field.kindAt(nx, cy, nz) === 2 && !this.rubbleCells.has(pack(nx, cy, nz)) && !this.solidAt(nx, cy - 1, nz)) return false;
+        }
+      }
+      if (protect && this.isRubbleProtected(cx, cy, cz)) return false;
+      return !this.occupied(cx, cy, cz);
+    };
+    let placed = 0, grown = 0;
+    for (let step = 0; step < layers; step++) {
+      const k = pack(x, y, z), h = hash(seed, x, y, z, step);
+      if (world.getBlock(x, y, z) === AIR) {
+        if (!canPlaceAir(x, y, z)) break;
+        if (!this.commitNewRubble(x, y, z, material, h, 1)) break;
+        placed++;
+      } else if (allowGrow && this.rubbleCells.has(k)) {
+        if (this.occupied(x, y, z) || (protect && this.isRubbleProtected(x, y, z))) break;
+        if (this.growExistingRubble(x, y, z, h)) {
+          grown++;
+          continue;
+        }
+        if (allowStack && y + 1 < field.sy && canPlaceAir(x, y + 1, z)) {
+          y++;
+          if (this.commitNewRubble(x, y, z, material, hash(seed, x, y, z, step + 7), 1)) {
+            placed++;
+            continue;
+          }
+          break;
+        }
+        if (allowSpread) {
+          const offset = h & 3;
+          let spilled = false;
+          for (let d = 0; d < 4; d++) {
+            const [dx, dz] = CARDINALS[(offset + d) & 3], nx = x + dx, nz = z + dz;
+            if (!field.inside(nx, y, nz)) continue;
+            let ny = y;
+            if (world.getBlock(nx, ny, nz) === AIR) {
+              for (let s = 0; s < settle && ny > 1 && world.getBlock(nx, ny - 1, nz) === AIR; s++) ny--;
+            }
+            if (world.getBlock(nx, ny, nz) === AIR && ny > 1 && this.rubbleCells.has(pack(nx, ny - 1, nz))
+              && !this.occupied(nx, ny - 1, nz) && !(protect && this.isRubbleProtected(nx, ny - 1, nz))
+              && this.growExistingRubble(nx, ny - 1, nz, hash(seed, nx, ny - 1, nz, step))) {
+              grown++; spilled = true; break;
+            }
+            if (world.getBlock(nx, ny, nz) === AIR && canPlaceAir(nx, ny, nz)
+              && this.commitNewRubble(nx, ny, nz, material, hash(seed, nx, ny, nz, step), 1)) {
+              placed++; spilled = true; break;
+            }
+            if (this.rubbleCells.has(pack(nx, ny, nz)) && !this.occupied(nx, ny, nz)
+              && !(protect && this.isRubbleProtected(nx, ny, nz))
+              && this.growExistingRubble(nx, ny, nz, hash(seed, nx, ny, nz, step))) {
+              grown++; spilled = true; break;
+            }
+          }
+          if (!spilled) break;
+        }
+        break;
+      } else {
+        break;
+      }
+    }
+    return { placed, grown };
+  }
+
+  /** Settle bounded rubble from crumbled/crushed structural blocks instead of deleting them into thin air. */
+  dropCrumbleRubble(cells, seed) {
+    if (!this.field || !this.enabled || !cells.length) return 0;
+    const world = this.world, rules = this.rules.rubble;
+    const max = rules.crumbleMax ?? 24;
+    if (!(max > 0)) return 0;
+    const eligible = [];
+    for (const c of cells) if (RUBBLE[c.t & 255]) eligible.push(c);
+    if (!eligible.length) return 0;
+    const random = prng(seed ^ 0x27d4eb2d);
+    const step = eligible.length > max ? eligible.length / max : 1;
+    let total = 0;
+    for (let i = 0; i < eligible.length && total < max; i += step) {
+      if (world.fineDamage && world.shapeCount >= MAX_CHIPPED_CELLS) break;
+      const idx = Math.min(eligible.length - 1, Math.floor(i + random() * Math.min(1, step)));
+      const c = eligible[idx];
+      const res = this.depositRubble(c.x, c.y, c.z, c.t, hash(seed, c.x, c.y, c.z), 1, {
+        settle: rules.settle,
+        maxStack: rules.maxStack ?? 3,
+        allowGrow: true,
+        allowStack: true,
+        allowSpread: false,
+        requireHeadroom: true,
+        avoidPropping: true,
+        protect: false,
+      });
+      total += res.placed + res.grown;
+    }
+    this.stats.crumbleRubble = (this.stats.crumbleRubble ?? 0) + total;
+    return total;
+  }
+
+  /**
+   * Scatter bounded settled rubble beneath/adjacent to structural building blocks
+   * destroyed by an explosion (called by ProjectileSystem._destroyTerrain).
+   */
+  dropBlastRubble(destroyedCells, seed) {
+    if (!this.field || !this.enabled || !Array.isArray(destroyedCells) || !destroyedCells.length) return 0;
+    const world = this.world, rules = this.rules.rubble;
+    const max = rules.blastMax ?? 14;
+    if (!(max > 0)) return 0;
+    if (world.fineDamage && world.shapeCount >= MAX_CHIPPED_CELLS) return 0;
+    const eligible = [];
+    for (const c of destroyedCells) {
+      const t = c.t & 255;
+      if (RUBBLE[t]) eligible.push({ x: c.x | 0, y: c.y | 0, z: c.z | 0, t });
+    }
+    if (!eligible.length) return 0;
+    // Prefer lowest destroyed cells per column first so rubble lands along the whole breach footprint,
+    // plus seeded 1-cell outward spill onto adjacent floor beside walls.
+    const byCol = new Map();
+    for (const c of eligible) {
+      const col = (c.z << 10) | c.x;
+      const prev = byCol.get(col);
+      if (!prev || c.y < prev.y) byCol.set(col, c);
+    }
+    const baseList = [...byCol.values()];
+    const random = prng((Number(seed) | 0) ^ 0x9e3779b9);
+    for (let i = baseList.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      const tmp = baseList[i]; baseList[i] = baseList[j]; baseList[j] = tmp;
+    }
+    const candidates = [];
+    for (const c of baseList) candidates.push(c);
+    for (const c of baseList) {
+      const [dx, dz] = CARDINALS[Math.floor(random() * 4)];
+      candidates.push({ x: c.x + dx, y: c.y, z: c.z + dz, t: c.t });
+    }
+    let total = 0;
+    for (const c of candidates) {
+      if (total >= max) break;
+      if (world.fineDamage && world.shapeCount >= MAX_CHIPPED_CELLS) break;
+      const res = this.depositRubble(c.x, c.y, c.z, c.t, hash(seed, c.x, c.y, c.z), 1, {
+        settle: (rules.settle ?? 6) + 2,
+        maxStack: 2,
+        allowGrow: true,
+        allowStack: false,
+        allowSpread: false,
+        requireHeadroom: true,
+        avoidPropping: true,
+        protect: true,
+      });
+      total += res.placed + res.grown;
+    }
+    this.stats.blastRubble = (this.stats.blastRubble ?? 0) + total;
+    return total;
+  }
+
+  /** Touchdown: damage what it landed on, build multi-layer rubble mounds, report the impact. */
   land(chunk) {
     const engine = this.engine, world = this.world, rules = this.rules;
     const d = this.offset(chunk, chunk.landMs), sx = Math.round(d[0]), sz = Math.round(d[2]), sy = -chunk.drop;
@@ -1209,32 +1751,54 @@ export class StructureSystem {
         if (hits >= rules.impact.maxCells) break;
         const x = c.x + sx, y = c.y + sy - 1, z = c.z + sz, type = world.getBlock(x, y, z) & 255;
         if (this.field.kindOf(type, x, y, z) !== 2 || y <= 0) continue;
+        // Loose rubble cushions impacts instead of self-destructing under stacked mounds.
+        if (this.rubbleCells.size > 0 && this.rubbleCells.has(pack(x, y, z))) continue;
         hits++;
         damageBlock(x, y, z, type, per, combat, chunk.cause);
       }
+      if (this.rubbleSettle.length) this.settleFloatingRubble();
     }
     const random = prng(chunk.seed ^ 0x5bd1e995);
-    let rubble = 0;
-    for (const c of bottoms) {
-      if (rubble >= rules.rubble.max) break;
-      if (world.fineDamage && world.shapeCount >= MAX_CHIPPED_CELLS) break;
-      if (!RUBBLE[c.t] || random() >= rules.rubble.fraction) continue;
-      const x = c.x + sx, z = c.z + sz;
-      let y = c.y + sy;
-      if (!this.field.inside(x, y, z) || y <= 0 || this.solidAt(x, y, z)) continue;
-      for (let s = 0; s < rules.rubble.settle && y > 1 && !this.solidAt(x, y - 1, z); s++) y--;
-      // Passable map cells (water, portals, ghost geometry) are not empty
-      // building space. Debris also needs an actual supporting surface.
-      if (world.getBlock(x, y, z) !== AIR || !this.solidAt(x, y - 1, z) || this.occupied(x, y, z)) continue;
-      if (!carriesRubble(world.shapeAt?.(x, y - 1, z))) continue;
-      if (world.fineDamage) {
-        world.setShape(x, y, z, rubbleShape(c.t, hash(chunk.seed, x, y, z)));
-        engine.pushShapeDelta(x, y, z);
-      } else {
-        world.setBlock(x, y, z, c.t);
-        engine.pushBlockDelta(x, y, z, c.t);
+    const heavy = chunk.cells.length >= 32 || chunk.mass >= 20;
+    const colHeight = heavy ? new Map() : null;
+    if (colHeight) {
+      for (const c of chunk.cells) {
+        if (!RUBBLE[c.t]) continue;
+        const col = (c.z << 10) | c.x;
+        colHeight.set(col, (colHeight.get(col) ?? 0) + 1);
       }
-      rubble++;
+    }
+    const maxRubble = rules.rubble.max, maxOps = maxRubble * 2;
+    const maxStack = rules.rubble.maxStack ?? 3, allowSpread = heavy && (rules.rubble.spread ?? 0) > 0;
+    let rubble = 0, ops = 0;
+    for (const c of bottoms) {
+      if (rubble >= maxRubble || ops >= maxOps) break;
+      if (world.fineDamage && world.shapeCount >= MAX_CHIPPED_CELLS && !heavy) break;
+      if (!RUBBLE[c.t] || random() >= rules.rubble.fraction) continue;
+      const x = c.x + sx, z = c.z + sz, y = c.y + sy;
+      if (!heavy) {
+        const res = this.depositRubble(x, y, z, c.t, hash(chunk.seed, x, y, z), 1, {
+          settle: rules.rubble.settle,
+          maxStack: 1,
+          allowGrow: false,
+          allowStack: false,
+          allowSpread: false,
+        });
+        rubble += res.placed;
+        ops += res.placed;
+      } else {
+        const h = colHeight.get((c.z << 10) | c.x) ?? 1;
+        const layers = h >= 8 ? 4 : h >= 4 ? 3 : h >= 2 ? 2 : 1;
+        const res = this.depositRubble(x, y, z, c.t, hash(chunk.seed, x, y, z), Math.min(layers, maxOps - ops), {
+          settle: rules.rubble.settle,
+          maxStack,
+          allowGrow: true,
+          allowStack: true,
+          allowSpread,
+        });
+        rubble += res.placed;
+        ops += res.placed + res.grown;
+      }
     }
     this.stats.rubble += rubble;
     engine.tickEvents.push(evCollapseLand(chunk.id, engine.now,

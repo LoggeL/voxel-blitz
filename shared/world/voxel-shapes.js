@@ -211,6 +211,103 @@ export function rubbleShape(material, seed, res = SHAPE_RES) {
   return createShape(res, cells);
 }
 
+/**
+ * Tier of a rubble shape: 0 none, 1 low pile (<= 0.5 m), 2 mid pile (~0.75 m),
+ * 3 full-height rugged mound (~1 m with at least half its top solid to carry stacked rubble).
+ */
+export function rubbleTier(shape) {
+  if (!shape) return 0;
+  const { res, cells } = shape, half = res >> 1;
+  let maxY = -1, top = 0;
+  for (let z = 0; z < res; z++) {
+    for (let y = 0; y < res; y++) {
+      const row = res * (y + res * z);
+      for (let x = 0; x < res; x++) {
+        if (!cells[row + x]) continue;
+        if (y > maxY) maxY = y;
+        if (y === res - 1) top++;
+      }
+    }
+  }
+  if (maxY >= res - 1 && top * 2 >= res * res) return 3;
+  if (maxY >= half) return 2;
+  return 1;
+}
+
+/**
+ * Deterministic tiered rubble shape (tier 1 low 0.25-0.5 m, tier 2 mid 0.5-0.75 m,
+ * tier 3 rugged 0.75-1.0 m mound). Uses a small variant pool per tier and material
+ * (16 for tier 1, 8 each for tiers 2 and 3) so the interned shape table stays tiny.
+ */
+export function rubbleMoundShape(material, seed, tier = 1, res = SHAPE_RES) {
+  checkResolution(res);
+  if (tier <= 1) return rubbleShape(material, seed, res);
+  const variant = hash32(Number(seed) | 0) & 7;
+  const half = res >> 1;
+  const cells = new Uint8Array(res ** 3);
+  if (tier === 2) {
+    const maxH = Math.max(half, res - 1);
+    for (let z = 0; z < res; z++) {
+      for (let x = 0; x < res; x++) {
+        const dx = (x + 0.5) / res - 0.5, dz = (z + 0.5) / res - 0.5;
+        const middle = 1 - Math.min(1, Math.hypot(dx, dz) * 1.6);
+        const noise = hash32((variant * 977 + 131 + z * 31 + x) | 0) / 0x100000000;
+        const height = Math.max(middle > 0.25 ? 1 : 0, Math.min(maxH, Math.round(maxH * (0.35 + 0.45 * middle + 0.35 * noise))));
+        for (let y = 0; y < height; y++) cells[x + res * (y + res * z)] = material;
+      }
+    }
+    // Guarantee the crest reaches tier-2 height (and stays non-uniform at res = 2).
+    const crest = Math.max(half, res - 2);
+    for (let y = 0; y <= crest; y++) cells[half + res * (y + res * half)] = material;
+    if (res === 2) cells[res * (res - 1)] = 0;
+    return createShape(res, cells);
+  }
+  // Tier 3: solid lower half, rugged top half with >= 62.5% crown so stacked rubble stays grounded,
+  // while chipping outer corners so it never collapses to a uniform cube.
+  for (let z = 0; z < res; z++) {
+    for (let x = 0; x < res; x++) {
+      const dx = (x + 0.5) / res - 0.5, dz = (z + 0.5) / res - 0.5;
+      const middle = 1 - Math.min(1, Math.hypot(dx, dz) * 1.6);
+      const noise = hash32((variant * 977 + 263 + z * 31 + x) | 0) / 0x100000000;
+      const height = Math.max(half, Math.min(res, Math.round(half + (res - half) * (0.3 + 0.7 * middle + 0.5 * noise))));
+      for (let y = 0; y < height; y++) cells[x + res * (y + res * z)] = material;
+    }
+  }
+  const cx = variant & 1 ? res - 1 : 0, cz = variant & 2 ? res - 1 : 0;
+  cells[cx + res * (res - 1 + res * cz)] = 0;
+  if (res >= 4) cells[(res - 1 - cx) + res * (res - 1 + res * cz)] = 0;
+  let top = 0;
+  for (let z = 0; z < res; z++) for (let x = 0; x < res; x++) if (cells[x + res * (res - 1 + res * z)]) top++;
+  const need = Math.max(Math.ceil(res * res * 0.5), res >= 4 ? Math.ceil(res * res * 0.625) : res * res - 1);
+  if (top < need) {
+    const order = [];
+    for (let z = 0; z < res; z++) for (let x = 0; x < res; x++) {
+      if ((x === cx && z === cz) || (res >= 4 && x === res - 1 - cx && z === cz)) continue;
+      if (cells[x + res * (res - 1 + res * z)]) continue;
+      const d = Math.hypot((x + 0.5) / res - 0.5, (z + 0.5) / res - 0.5);
+      order.push([d, x, z]);
+    }
+    order.sort((a, b) => a[0] - b[0]);
+    for (const [, x, z] of order) {
+      for (let y = half; y < res; y++) cells[x + res * (y + res * z)] = material;
+      if (++top >= need) break;
+    }
+  }
+  return createShape(res, cells);
+}
+
+/**
+ * Thicken an existing rubble shape by one tier (1 -> 2 -> 3). Returns null
+ * once `existing` is already a full-height tier-3 mound (caller stacks on y + 1).
+ */
+export function growRubbleShape(existing, material, seed) {
+  if (!existing) return rubbleShape(material, seed);
+  const tier = rubbleTier(existing);
+  if (tier >= 3) return null;
+  const mat = isShapeMaterial(material) ? material : existing.material;
+  return rubbleMoundShape(mat, seed, tier + 1, existing.res);
+}
+
 /** Wire bytes of a shape: [res u8, runCount u16le, (length u8, material u8)*]. */
 export function shapeBytes(shape) {
   return encodeCells(shape.res, shape.cells);

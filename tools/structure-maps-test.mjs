@@ -7,13 +7,15 @@
 // Minecraft B5 lighthouse and the Citadel bell tower come down whole.
 import assert from 'node:assert/strict';
 import { GameEngine } from '../server/game.js';
-import { destroyBlockDirect } from '../server/sim/combat.js';
+import { damageBlock, destroyBlockDirect } from '../server/sim/combat.js';
+import { PROJECTILE_RULES } from '../server/sim/projectiles.js';
 import { SupportField, keyX, keyY, keyZ, pack } from '../server/sim/structure-field.js';
 import { MAP_IDS, createMapState, getMapMeta } from '../shared/worlddata.js';
 import { MODE_IDS, isModeMapCompatible } from '../shared/modes.js';
 import { STRUCTURE_EVENT_KINDS, STRUCTURE_LARGE_WORLD_AREA, STRUCTURE_LARGE_WORLD_RULES, STRUCTURE_RULES } from '../shared/structure.js';
 import { MAX_CHIPPED_CELLS } from '../server/sim/damage-surfaces.js';
-import { BRICK, GROUND, MC_CLOUD, MC_STONE, STONE, isSolidBlock } from '../shared/world/blocks.js';
+import { AIR, BLOCK_HP, BRICK, GROUND, MC_CLOUD, MC_STONE, STONE, isSolidBlock } from '../shared/world/blocks.js';
+import { rubbleTier } from '../shared/world/voxel-shapes.js';
 
 let passed = 0;
 const ok = (value, message) => { assert.ok(value, message); passed++; };
@@ -290,6 +292,74 @@ for (const spec of [
   ok((structure.stats.overloads ?? 0) >= 1, `${spec.map}/${spec.name}: ground-floor breach triggers load topple`);
   ok(fell / Math.max(1, before) >= 0.95, `${spec.map}/${spec.name}: brings down ${fell}/${before} blocks (${ticks} ticks)`);
   ok(rigidShare >= 0.9, `${spec.map}/${spec.name}: falls as rigid chunks (${collapsedBlocks} falling, ${crumbledBlocks} crumbled, ${(rigidShare * 100).toFixed(1)}%)`);
+  if (spec.name === 'citadel-tower-nw' || spec.name === 'borealis-west-lofts') {
+    let maxStack = 0, tier3 = 0, floating = 0;
+    for (const key of structure.rubbleCells) {
+      const rx = keyX(key), ry = keyY(key), rz = keyZ(key);
+      const shape = world.shapeAt(rx, ry, rz);
+      if (shape && rubbleTier(shape) === 3) tier3++;
+      if (!isSolidBlock(world.getBlock(rx, ry - 1, rz))) floating++;
+      let h = 1;
+      while (structure.rubbleCells.has(pack(rx, ry - h, rz))) h++;
+      if (h > maxStack) maxStack = h;
+    }
+    eq(floating, 0, `${spec.map}/${spec.name}: zero floating rubble cells after collapse`);
+    ok(structure.rubbleCells.size >= 100 && maxStack >= 2 && tier3 > 0,
+      `${spec.map}/${spec.name}: leaves stacked multi-layer rubble (${structure.rubbleCells.size} cells, stack ${maxStack}, ${tier3} tier-3 mounds)`);
+    engine.restoreWorld();
+    ok(world.matchesTemplate() && structure.rubbleCells.size === 0, `${spec.map}/${spec.name}: restoreWorld clears all rubble back to template`);
+  }
   engine.stop();
+}
+
+// Ironfjord smoke stacks (`borealis-chimney-west` & `borealis-chimney-east`):
+// chipping the shaft base to 25% slivers or frag-blasting the plinth collapses
+// the entire stack instead of balancing on thin outer rim slivers, and leaves
+// settled soot-brick/concrete rubble without trapping nearby players.
+{
+  const nonRubbleIn = (engine, [x0, y0, z0, x1, y1, z1]) => {
+    let n = 0;
+    for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+      if (isSolidBlock(engine.world.getBlock(x, y, z)) && !engine.structure.rubbleCells.has(pack(x, y, z))) n++;
+    }
+    return n;
+  };
+  // Bullet-chipping borealis-chimney-west at y = 38 to ~25% slivers (zero whole blocks destroyed).
+  const chipped = roomFor('fjord');
+  const { world: cw, structure: cs } = chipped;
+  for (let z = 750; z <= 759; z++) for (let x = 706; x <= 715; x++) {
+    const t = cw.getBlock(x, 38, z);
+    if (!isSolidBlock(t)) continue;
+    damageBlock(x, 38, z, t, BLOCK_HP[t] * 0.92, chipped.contexts.combat, 'sniper', { sub: [0, 1, 1], mat: t, d: [1, 0, 0] });
+    ok(isSolidBlock(cw.getBlock(x, 38, z)), 'chipping leaves a coarse sliver before load check');
+  }
+  settle(chipped);
+  ok((cs.stats.overloads ?? 0) >= 1, 'fjord/borealis-chimney-west: 25% slivers trigger load collapse');
+  eq(nonRubbleIn(chipped, [706, 39, 750, 715, 72, 759]), 0, 'fjord/borealis-chimney-west: entire shaft collapses off slivers');
+  ok(cs.rubbleCells.size >= 16, `fjord/borealis-chimney-west: chipped collapse leaves rubble (${cs.rubbleCells.size} cells)`);
+  chipped.stop();
+
+  // Frag grenades at borealis-chimney-west & borealis-chimney-east plinths (y = 35.5) with bystander clearance.
+  for (const ch of [
+    { name: 'borealis-chimney-west', box: [706, 39, 750, 715, 72, 759], frags: [[707.2, 35.5, 754.5], [713.8, 35.5, 754.5]], bystander: [705.5, 35, 754.5] },
+    { name: 'borealis-chimney-east', box: [744, 39, 750, 753, 68, 759], frags: [[745.2, 35.5, 754.5], [751.8, 35.5, 754.5]], bystander: [743.5, 35, 754.5] },
+  ]) {
+    const engine = roomFor('fjord');
+    engine.addClient('spotter', 'Spotter');
+    const spotter = engine.entities.get('spotter');
+    Object.assign(spotter, { x: ch.bystander[0], y: ch.bystander[1], z: ch.bystander[2], spawnProtected: true, hp: 100 });
+    for (const origin of ch.frags) {
+      engine.projectiles._destroyTerrain(origin, PROJECTILE_RULES.frag, engine.contexts.projectiles, 'grenadier');
+      settle(engine);
+    }
+    ok((engine.structure.stats.overloads ?? 0) >= 1, `fjord/${ch.name}: frag blasts overload plinth instead of floating on slivers`);
+    eq(nonRubbleIn(engine, ch.box), 0, `fjord/${ch.name}: entire smoke stack comes down after frags`);
+    ok(engine.structure.rubbleCells.size >= 20, `fjord/${ch.name}: leaves visible rubble mound (${engine.structure.rubbleCells.size} cells)`);
+    eq(engine.world.getBlock(Math.floor(spotter.x), Math.floor(spotter.y), Math.floor(spotter.z)), AIR,
+      `fjord/${ch.name}: rubble never traps nearby player`);
+    engine.restoreWorld();
+    ok(engine.world.matchesTemplate() && engine.structure.rubbleCells.size === 0, `fjord/${ch.name}: restoreWorld restores 100% cleanly`);
+    engine.stop();
+  }
 }
 console.log(`structure-maps-test: ${passed} checks passed`);

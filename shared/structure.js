@@ -40,8 +40,10 @@ export const STRUCTURE_RULES = Object.freeze({
   maxFallMs: 6000,
   /** Body hits: `perMass * sqrt(mass) * (speed - minSpeed)`, crush when buried at landing. */
   damage: Object.freeze({ minSpeed: 2, perMass: 2.2, crush: 30, max: 250, vehicleScale: 3 }),
-  /** Landing: part of the bottom layer stays as one rubble layer, never inside a body. */
-  rubble: Object.freeze({ fraction: 0.4, max: 24, settle: 6, clearance: 0.25 }),
+  /** Landing: collapsed masonry piles into multi-layer rubble mounds, never inside a body. */
+  rubble: Object.freeze({
+    fraction: 0.7, max: 48, settle: 6, clearance: 0.25, maxStack: 3, spread: 1, crumbleMax: 24, blastMax: 14,
+  }),
   /** Landing damage to the structural blocks under the chunk (chain collapses). */
   impact: Object.freeze({ perSpeed: 6, maxCells: 32 }),
   /** Blocks listed per event (`n` still counts them all). */

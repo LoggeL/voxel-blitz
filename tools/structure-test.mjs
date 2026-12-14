@@ -6,7 +6,7 @@
 // (docs/structural-physics.md).
 import assert from 'node:assert/strict';
 import { GameEngine } from '../server/game.js';
-import { destroyBlockDirect } from '../server/sim/combat.js';
+import { damageBlock, destroyBlockDirect } from '../server/sim/combat.js';
 import { MAX_CHIPPED_CELLS } from '../server/sim/damage-surfaces.js';
 import { StructureSystem } from '../server/sim/structure.js';
 import { SupportField, PIN, pack } from '../server/sim/structure-field.js';
@@ -15,10 +15,10 @@ import { TerrainWatch } from '../server/bot-surface-nav.js';
 import { createMapState } from '../shared/worlddata.js';
 import { decodeMapFrame } from '../shared/world/serialize.js';
 import { createStateApi } from '../shared/world/state.js';
-import { rubbleShape } from '../shared/world/voxel-shapes.js';
+import { growRubbleShape, rubbleMoundShape, rubbleShape, rubbleTier, shapeFromBoxes, uniformMaterial } from '../shared/world/voxel-shapes.js';
 import { footprintCells, hullFootprint } from '../shared/vehicle-collision.js';
 import {
-  AIR, STONE, SAND, DIRT, BEDROCK, WOOD, PLANK, CONCRETE, BRICK, GLASS, ACCENT, BARRICADE, GROUND, SX, SZ, MC_WATER, MC_PORTAL,
+  AIR, BLOCK_HP, STONE, SAND, DIRT, BEDROCK, WOOD, PLANK, CONCRETE, BRICK, GLASS, ACCENT, BARRICADE, GROUND, SX, SZ, MC_WATER, MC_PORTAL,
 } from '../shared/world/blocks.js';
 import {
   STRUCTURE_RULES, STRUCTURE_LARGE_WORLD_AREA, STRUCTURE_LARGE_WORLD_RULES, structureRulesFor,
@@ -1036,6 +1036,121 @@ for (const type of [PLANK, CONCRETE, STONE]) {
     if (s.world.getBlock(x, 11, z) === CONCRETE) rubbleNorth++;
   }
   ok(rubbleNorth >= 4, `thrown upper bands deposit rubble north of the footing (${rubbleNorth} blocks)`);
+}
+
+// 40. Sub-voxel sliver collapse: chipping every base block of a heavy tower
+// down to 25% slivers (without removing any whole coarse block to AIR) or
+// carving a horizontal gap through the bearing layer triggers `onShapeChange`
+// + `checkLoads`, crushes the slivers, collapses the tower, and builds
+// multi-layer stacked rubble; tiny >65% scratches never queue spurious checks.
+{
+  const s = scene({
+    prebuild(set) {
+      for (let y = 11; y <= 26; y++) for (let x = 40; x <= 44; x++) for (let z = 40; z <= 44; z++) set(x, y, z, CONCRETE);
+    },
+  });
+  const ctx = s.engine.contexts.combat;
+  // A tiny scratch (> 65% intact) leaves loadCuts empty and the tower standing.
+  damageBlock(40, 12, 40, CONCRETE, BLOCK_HP[CONCRETE] * 0.1, ctx, 'chipper', { sub: [0, 1, 1], mat: CONCRETE, d: [1, 0, 0] });
+  eq(s.structure.loadCuts.length, 0, 'a tiny >65% sub-voxel scratch skips load checks');
+  s.settle();
+  eq(s.structure.stats.overloads ?? 0, 0, 'scratched tower stays standing');
+  // Chip all 25 bearing blocks at y = 12 down to 25% slivers (16/64 sub-voxels) without breaking any whole block.
+  for (let x = 40; x <= 44; x++) for (let z = 40; z <= 44; z++) {
+    const spent = s.engine.blockHp.has(`${x},12,${z}`) ? BLOCK_HP[CONCRETE] - s.engine.blockHp.get(`${x},12,${z}`) : 0;
+    damageBlock(x, 12, z, CONCRETE, BLOCK_HP[CONCRETE] * 0.98 - spent, ctx, 'chipper', { sub: [0, 1, 1], mat: CONCRETE, d: [1, 0, 0] });
+    eq(s.world.getBlock(x, 12, z), CONCRETE, `cell ${x},12,${z} stays coarse CONCRETE before collapse`);
+    ok(s.world.shapeAt(x, 12, z)?.count <= 18, `cell ${x},12,${z} chipped to ~25% sliver`);
+  }
+  ok(s.structure.loadCuts.length > 0, 'onShapeChange queued weakened slivers for load check');
+  s.settle();
+  ok((s.structure.stats.overloads ?? 0) >= 1, 'chipped 25% slivers fail load capacity and trigger collapse');
+  let standing = 0;
+  for (let y = 14; y <= 26; y++) for (let x = 40; x <= 44; x++) for (let z = 40; z <= 44; z++) {
+    if (s.world.getBlock(x, y, z) !== AIR && !s.structure.rubbleCells.has(pack(x, y, z))) standing++;
+  }
+  eq(standing, 0, 'the entire concrete tower above the slivers comes down');
+  ok(s.kinds('collapse').every(e => s.creditOf(e) === 'chipper'), 'sliver collapse credits the shooter');
+  let maxStack = 0;
+  for (const key of s.structure.rubbleCells) {
+    const rx = key & 1023, rz = (key >> 10) & 1023, ry = key >> 20;
+    let h = 1;
+    while (s.structure.rubbleCells.has(pack(rx, ry - h, rz))) h++;
+    if (h > maxStack) maxStack = h;
+  }
+  ok(s.structure.rubbleCells.size >= 16 && maxStack >= 2,
+    `collapsed tower forms multi-layer rubble mound (${s.structure.rubbleCells.size} cells, stack ${maxStack})`);
+  assertFieldMatches(s, 'sliver collapse');
+}
+{
+  // Vertical severance: carving away the top sub-voxel slice (iy = 3) across
+  // the bearing layer drops bearing capacity to 0 even with 75% mass left.
+  const s = scene({
+    prebuild(set) {
+      for (let y = 11; y <= 18; y++) for (let x = 60; x <= 63; x++) for (let z = 50; z <= 53; z++) set(x, y, z, BRICK);
+    },
+  });
+  const severed = shapeFromBoxes([[0, 0, 0, 4, 3, 4, BRICK]]);
+  for (let x = 60; x <= 63; x++) for (let z = 50; z <= 53; z++) {
+    s.world.setShape(x, 12, z, severed);
+    s.engine.pushShapeDelta(x, 12, z);
+    s.structure.onShapeChange(x, 12, z, null, severed, 'cutter');
+  }
+  s.settle();
+  ok((s.structure.stats.overloads ?? 0) >= 1, 'vertically severed bearing cells carry 0 load');
+  let standing = 0;
+  for (let y = 14; y <= 18; y++) for (let x = 60; x <= 63; x++) for (let z = 50; z <= 53; z++) {
+    if (s.world.getBlock(x, y, z) !== AIR && !s.structure.rubbleCells.has(pack(x, y, z))) standing++;
+  }
+  eq(standing, 0, 'tower above vertically severed bearing layer collapses');
+}
+
+// 41. Tiered rubble shapes (`rubbleMoundShape`, `growRubbleShape`) stay compact
+// in the intern table, and `dropBlastRubble` scatters destructible rubble piles
+// beneath breached walls while skipping ground materials, occupied players,
+// and 1-block undercuts.
+{
+  for (const res of [2, 4, 8]) {
+    const codes = new Set();
+    for (let seed = 0; seed < 32; seed++) {
+      const t1 = rubbleShape(BRICK, seed, res);
+      const t2 = growRubbleShape(t1, BRICK, seed);
+      const t3 = growRubbleShape(t2, BRICK, seed);
+      codes.add(t1.code); codes.add(t2.code); codes.add(t3.code);
+      ok(rubbleTier(t1) === 1 && t1.fill <= 0.5, `res ${res} tier 1 is low`);
+      if (res > 2) eq(rubbleTier(t2), 2, `res ${res} grows tier 1 -> 2`);
+      ok(rubbleTier(t3) === 3 && uniformMaterial(t3) === 0, `res ${res} tier 3 is rugged full-height mound`);
+      eq(growRubbleShape(t3, BRICK, seed), null, `res ${res} tier 3 signals stack on y+1`);
+    }
+    ok(codes.size <= 32, `res ${res} tiered rubble stays inside a tiny variant pool (${codes.size} <= 32)`);
+    eq(rubbleMoundShape(BRICK, 7, 1, res).code, rubbleShape(BRICK, 7, res).code, `res ${res} tier 1 matches rubbleShape`);
+  }
+  const s = scene();
+  s.box(30, 11, 40, 36, 15, 40, BRICK);
+  s.settle();
+  // Stand a live player right beside the breach to verify clearance.
+  s.engine.addClient('bystander', 'Bystander');
+  const p = s.engine.entities.get('bystander');
+  Object.assign(p, { x: 33.5, y: 11, z: 41.5, spawnProtected: false, spawnProtectedUntil: 0, hp: 100 });
+  // Pure ground materials (STONE) leave zero blast rubble.
+  eq(s.structure.dropBlastRubble([{ x: 33, y: 11, z: 40, t: STONE }], 123), 0, 'ground material drops no blast rubble');
+  // Blast a 2-high breach through the brick wall.
+  const destroyed = [];
+  for (let x = 31; x <= 35; x++) for (let y = 11; y <= 13; y++) {
+    s.destroy(x, y, 40, 'demo');
+    destroyed.push({ x, y, z: 40, t: BRICK });
+  }
+  const placed = s.structure.dropBlastRubble(destroyed, 456);
+  ok(placed > 0 && placed <= STRUCTURE_RULES.rubble.blastMax, `blast drops bounded brick rubble (${placed})`);
+  eq(s.world.getBlock(33, 11, 41), AIR, 'blast rubble never spawns inside a live player');
+  // Rubble is 100% destructible and tracked cleanly.
+  const firstKey = [...s.structure.rubbleCells][0];
+  const rx = firstKey & 1023, rz = (firstKey >> 10) & 1023, ry = firstKey >> 20;
+  s.destroy(rx, ry, rz, 'cleaner');
+  eq(s.world.getBlock(rx, ry, rz), AIR, 'rubble pile is destructible');
+  eq(s.structure.rubbleCells.has(firstKey), false, 'destroying rubble removes it from tracked rubbleCells');
+  s.settle();
+  assertFieldMatches(s, 'blast rubble');
 }
 
 console.log(`structure-test: ${passed} checks passed`);

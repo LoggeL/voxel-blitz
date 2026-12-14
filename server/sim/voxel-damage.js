@@ -307,6 +307,7 @@ function carve(x, y, z, live, indices, cause, ctx, mayCollapse = true) {
   const shape = createShape(live.res, cells);
   const key = keyOf(x, y, z);
   const maxBefore = cellMaxHp(x, y, z, typeBefore, ctx);
+  const beforeShape = ctx.shapeAt(x, y, z);
   ctx.attributeBlocks?.(cause);
   // A window can retain GLASS as its coarse id until the pane breaks. The
   // surviving frame then becomes the coarse block, with its prior damage.
@@ -323,6 +324,7 @@ function carve(x, y, z, live, indices, cause, ctx, mayCollapse = true) {
     ctx.blockHp.set(key, (hp / maxBefore) * cellMaxHp(x, y, z, type, ctx));
   }
   ctx.pushShapeDelta(x, y, z);
+  ctx.onShapeChange?.(x, y, z, beforeShape, shape, cause);
   return { removed, collapsed: false };
 }
 
