@@ -14,7 +14,7 @@ import { LobbyManager } from './lobby.js';
 import { ServerDiagnostics } from './diagnostics.js';
 import { createMapState, getMapDimensions } from '../shared/worlddata.js';
 import { MAP_IDS } from '../shared/modes.js';
-import { isBattlefieldMap, BATTLEFIELD_INFO } from '../shared/world/battlefields.js';
+import { isBattlefieldMap, BATTLEFIELD_INFO, BATTLEFIELD_MAP_IDS } from '../shared/world/battlefields.js';
 import { warmStructureTemplates } from './sim/structure.js';
 import { afterRoomTick } from './game.js';
 import { prepareBattlefield, warmConquestRoom, warmGroundGrids } from './boot-warmup.js';
@@ -25,8 +25,8 @@ import { TICK_MS, parseAdmissionFrame, parseBuyFrame, parseConquestIntent, parse
 const MAX_CONNECTIONS = 256;
 const MAX_MESSAGE_BYTES = 64 * 1024;
 const MAX_MESSAGES_PER_SECOND = 180;
-// Allow two complete large-map replacements plus snapshots during host edits.
-const MAX_QUEUED_BYTES = 4 * 1024 * 1024;
+// Allow two complete mega-battlefield replacements plus snapshots during host edits.
+const MAX_QUEUED_BYTES = 12 * 1024 * 1024;
 // Server-initiated closes that a rejoin would only repeat (bad join, ban, stale page).
 const KICK_CLOSE_CODES = new Set([4002, 4003, 4010]);
 // Consecutive snapshots repeat almost every byte, so a per-connection deflate
@@ -514,13 +514,20 @@ async function main() {
     const address = server.address();
     const boundPort = address && typeof address === 'object' ? address.port : port;
     console.log(`voxel-blitz listening on :${boundPort}`);
-    // Redrock Canyon (the second battlefield, ~1 s of synchronous work here)
-    // prepares once, right after a room tick (or at once while none runs),
-    // so boot is not delayed and the first Redrock room does not stall.
+    // Secondary battlefields (Redrock Canyon, Ironfjord, ...) prepare once each,
+    // one per room tick (or at once while none runs), so boot is not delayed
+    // and the first room on any battlefield does not stall.
     if (process.env.VOXEL_BATTLEFIELD_WARM !== '0') {
-      afterRoomTick(() => {
-        try { prepareBattlefieldLogged('redrock'); } catch (err) { console.error('[voxel-blitz] Redrock prepare failed:', err); }
-      });
+      const secondary = BATTLEFIELD_MAP_IDS.filter(id => id !== 'frontier');
+      const warmNext = (index) => {
+        if (index >= secondary.length) return;
+        const id = secondary[index];
+        afterRoomTick(() => {
+          try { prepareBattlefieldLogged(id); } catch (err) { console.error(`[voxel-blitz] ${BATTLEFIELD_INFO[id]?.name ?? id} prepare failed:`, err); }
+          warmNext(index + 1);
+        });
+      };
+      warmNext(0);
     }
     // The other maps' structural template fields (2-50 ms each), smallest first,
     // in slices of at most 2 ms run right after a room tick (or at once while no

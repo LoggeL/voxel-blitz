@@ -29,24 +29,27 @@
  */
 import { AmbientBeds } from './map-soundscape.js';
 import { createThunderRoll } from './field-cues.js';
-import { riverSurfaceAt } from '../../../shared/world/battlefield-plans.js';
+import { conquestPlanFor, riverSurfaceAt } from '../../../shared/world/battlefield-plans.js';
 export { STREAM_CROSSFADE } from './map-soundscape.js';
 import { FRONTIER_PLAN } from '../../../shared/conquest-contract.js';
 import { REDROCK_PLAN } from '../../../shared/world/redrock-plan.js';
 
 /** Wind factor per weather preset (same values as ConquestAmbience's WEATHER looks); storm is the dynamic weather's. */
-const WEATHER_WIND = Object.freeze({ golden: 1.6, mist: 0.8, overcast: 2.2, desert: 1.9, storm: 2.2 });
+const WEATHER_WIND = Object.freeze({ golden: 1.6, mist: 0.8, overcast: 2.2, desert: 1.9, arctic: 1.8, storm: 2.2 });
 /**
  * Where each battlefield's zones sit: the plan (river, crossings, flags, HQs),
  * the two songbird flags (their calm keys), the bell flag and the industrial
  * flag. Frontier: Kestrel Farm and St. Aldric birds, the St. Aldric bell, the
  * Kessler Works drone. Redrock Canyon reuses the same takes: birds at the
  * Palmera Oasis palms and the reservoir by the dam, the Palmera mission bell
- * and the Copperhead Mine machinery.
+ * and the Copperhead Mine machinery. Ironfjord: birds at Solberg Village (B)
+ * and Frostpeak Observatory (F), the Solberg church bell (B) and the Borealis
+ * Foundry industrial drone (G).
  */
 const SOUND_SITES = Object.freeze({
   frontier: Object.freeze({ plan: FRONTIER_PLAN, birds: Object.freeze(['A', 'B']), bell: 'B', industrial: 'E' }),
   redrock: Object.freeze({ plan: REDROCK_PLAN, birds: Object.freeze(['A', 'C']), bell: 'A', industrial: 'B' }),
+  fjord: Object.freeze({ plan: conquestPlanFor('fjord'), birds: Object.freeze(['B', 'F']), bell: 'B', industrial: 'G' }),
 });
 /** The sound sites of a battlefield (Frontier's for any other id). */
 export const soundscapeSites = mapId => SOUND_SITES[mapId] ?? SOUND_SITES.frontier;

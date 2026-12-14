@@ -27,10 +27,11 @@
 // shared/world/redrock-sites/radar.js and oasis.js) and is checked against
 // the real worlds by tools/conquest-map-event-radar-test.mjs.
 import {
-  ACCENT, CONCRETE, CORRUGATED_STEEL, METAL, PALE, PLANK, RUST, TERRACOTTA_ROOF, TIMBER, TRUCK_RED, WHITE_PLASTER,
+  ACCENT, CONCRETE, CORRUGATED_STEEL, MC_GLOWSTONE, METAL, PALE, PLANK, RUST, TERRACOTTA_ROOF, TIMBER, TRUCK_RED, WHITE_PLASTER,
 } from '../world/blocks.js';
 import { FRONTIER_PLAN } from '../conquest-contract.js';
 import { REDROCK_PLAN } from '../world/redrock-plan.js';
+import { FJORD_PLAN } from '../world/fjord-plan.js';
 import { defineMapEvent } from './define.js';
 
 /**
@@ -125,9 +126,31 @@ export const RADAR_SITES = Object.freeze({
         topple: Object.freeze({ hinge: Object.freeze([264.5, 33, 245]), dir: Object.freeze([0, -1]), minRise: 3 }) }),
     ]),
   }),
+  // Ironfjord D, Bastion Citadel: steel naval radar mast atop the Command Keep
+  // rooftop AA deck; topples south off the keep away from Flag D and the axis highway.
+  'radar-citadel': Object.freeze({
+    map: 'fjord', flag: 'D', name: 'Citadel Radar', anchor: Object.freeze({ x: 512.5, y: 68, z: 534.5 }),
+    mount: Object.freeze({ x: 512.5, y: 68, z: 534.5, scale: 1.15 }),
+    parts: Object.freeze([
+      Object.freeze({ id: 'tower', boxes: Object.freeze([box(510, 55, 532, 514, 67, 536)]),
+        blocks: Object.freeze([METAL, RUST, CONCRETE, PALE, ACCENT]), chunkCap: 12,
+        topple: Object.freeze({ hinge: Object.freeze([512.5, 55, 536]), dir: Object.freeze([0, 1]), minRise: 3 }) }),
+    ]),
+  }),
+  // Ironfjord F, Frostpeak Observatory: tall arctic early-warning radar mast on
+  // the summit ridge; topples north down the open snow slope away from Flag F.
+  'radar-observatory': Object.freeze({
+    map: 'fjord', flag: 'F', name: 'Frostpeak Radar', anchor: Object.freeze({ x: 715.5, y: 82, z: 216.5 }),
+    mount: Object.freeze({ x: 715.5, y: 83, z: 216.5, scale: 1.2 }),
+    parts: Object.freeze([
+      Object.freeze({ id: 'tower', boxes: Object.freeze([box(712, 53, 213, 718, 82, 219)]),
+        blocks: Object.freeze([METAL, RUST, CONCRETE, PALE, TRUCK_RED, ACCENT, MC_GLOWSTONE]), chunkCap: 12,
+        topple: Object.freeze({ hinge: Object.freeze([715.5, 53, 213]), dir: Object.freeze([0, -1]), minRise: 3 }) }),
+    ]),
+  }),
 });
 
-const PLANS = Object.freeze({ frontier: FRONTIER_PLAN, redrock: REDROCK_PLAN });
+const PLANS = Object.freeze({ frontier: FRONTIER_PLAN, redrock: REDROCK_PLAN, fjord: FJORD_PLAN });
 /** The sweep's centre: the radar's flag {x, z} (the map plan's, as the capture state's). */
 export function radarCentre(site) {
   const f = PLANS[site?.map]?.flags?.find(flag => flag.id === site.flag);

@@ -8,6 +8,7 @@ import { solidFrom } from '../shared/world/voxel-shapes.js';
 import { raycastVoxels } from '../shared/raycast.js';
 import { frontierTerrain, FRONTIER_CELL_KIND as KIND } from '../shared/world/frontier-terrain.js';
 import { redrockTerrain } from '../shared/world/redrock-terrain.js';
+import { fjordTerrain } from '../shared/world/fjord-terrain.js';
 import {
   GroundField, deriveGroundField, groundFieldHash, groundRegions, solidPoint,
 } from '../shared/world/ground-field.js';
@@ -16,14 +17,14 @@ import {
 // Updated after pinning relief in ground-field.js (wet: 0 gradual shorelines, tighter
 // plant canopy reach=1, and self-demoting sloped bushes/trunks/standalone low fences)
 // plus Track A ground-level shaped cells (Frontier: 165, Redrock: 12).
-const PINNED = { frontier: '0a2eeb0b', redrock: '4646dde5' };
-const TERRAIN = { frontier: frontierTerrain, redrock: redrockTerrain };
+const PINNED = { frontier: '0a2eeb0b', redrock: '4646dde5', fjord: '9f277463' };
+const TERRAIN = { frontier: frontierTerrain, redrock: redrockTerrain, fjord: fjordTerrain };
 
 let seed = 12345;
 const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 0x100000000; };
 
-// Only the two battlefields are smooth.
-assert.deepEqual(MAP_IDS.filter(id => groundRegions(id).length).sort(), ['frontier', 'redrock']);
+// Only the Conquest battlefields are smooth.
+assert.deepEqual(MAP_IDS.filter(id => groundRegions(id).length).sort(), ['fjord', 'frontier', 'redrock']);
 assert.equal(createMapState('foundry').groundField(), null);
 
 function checkBands(id, world, template) {
@@ -192,7 +193,7 @@ function checkBoxes(id, world) {
   assert.ok(hits > 50 && hits < 380, `${id}: ${hits} boxes hit`);
 }
 
-for (const id of ['frontier', 'redrock']) {
+for (const id of ['frontier', 'redrock', 'fjord']) {
   const world = createMapState(id);
   const started = performance.now();
   const field = world.groundField();

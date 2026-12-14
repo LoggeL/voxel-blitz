@@ -2,30 +2,44 @@ import { DEFAULT_TRAITOR_PERCENT, TTT_TRAITOR_PERCENTS } from '../../../shared/t
 import { DUEL_KILL_LIMITS, DEFAULT_DUEL_KILL_LIMIT, DUEL_WEAPONS, MAP_IDS, MODE_IDS, MODE_RULES, isModeMapCompatible, mapForMode, titanfallScoreLimit } from '../../../shared/modes.js';
 import { el, MAP_LABELS, MODE_LABELS, WEAPON_NAMES, savePref } from './hud-support.js';
 import {
-  BREAKTHROUGH_RULES, CONQUEST_VARIANTS, DEFAULT_CONQUEST_VARIANT, FRONTIER_PLAN, KIT_IDS, KITS, TEAM_DISPLAY,
+  BREAKTHROUGH_RULES, CONQUEST_VARIANTS, DEFAULT_CONQUEST_VARIANT, KIT_IDS, KITS, TEAM_DISPLAY,
 } from '../../../shared/conquest-contract.js';
 import { BATTLEFIELD_INFO } from '../../../shared/world/battlefields.js';
+import { conquestPlanFor } from '../../../shared/world/battlefield-plans.js';
 import { MAX_BOTS, lobbyCapacity, modeAllowsBots } from '../../../shared/lobby-limits.js';
 
-/** Lobby summary of a Conquest match, read from the frozen plan so it never drifts from the map. */
-const CONQUEST_HINT = `${FRONTIER_PLAN.dimensions.sx} × ${FRONTIER_PLAN.dimensions.sz} battlefield · ${TEAM_DISPLAY.alpha} vs ${TEAM_DISPLAY.bravo} · `
-  + `${FRONTIER_PLAN.flags.length} flags · kits: ${KIT_IDS.map(id => KITS[id].label.toLowerCase()).join(', ')}. `
-  + 'Squads of four deploy on HQ, held flags, squadmates or vehicles. Drive jeeps and tanks, fly attack and transport helicopters and jets. '
-  + 'Hold three or more flags to bleed enemy tickets.';
+const CONQUEST_KITS = KIT_IDS.map(id => KITS[id].label.toLowerCase()).join(', ');
+const COUNT_WORDS = Object.freeze({ 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven' });
+const majorityWord = flags => {
+  const n = Math.floor(flags / 2) + 1;
+  return COUNT_WORDS[n] ?? String(n);
+};
 const CONQUEST_VARIANT_LABELS = Object.freeze({ conquest: 'Conquest · ticket bleed', breakthrough: 'Breakthrough · sectors' });
-/** The battlefield's identity (Frontier, Redrock Canyon) that leads the Conquest and Breakthrough hints. */
+/** The battlefield's identity (Frontier, Redrock Canyon, Ironfjord) that leads the Conquest and Breakthrough hints. */
 const battlefieldLead = map => (BATTLEFIELD_INFO[map] ? `${BATTLEFIELD_INFO[map].name}: ${BATTLEFIELD_INFO[map].tagline}. ` : '');
 /** The one line that stays visible under the rules menu; the full hint sits behind MATCH DETAILS. */
-const variantSummary = (variant, map) => (variant === 'breakthrough'
-  ? `${TEAM_DISPLAY[BREAKTHROUGH_RULES.attackers]} attacks ${(BREAKTHROUGH_RULES.sectors[map] ?? BREAKTHROUGH_RULES.sectors.frontier).length} sectors in order.`
-  : `${FRONTIER_PLAN.flags.length} flags. Hold three or more to bleed enemy tickets.`);
-/** The Conquest hint with the chosen battlefield's identity first (Frontier, Redrock Canyon). */
-export const conquestHint = map => battlefieldLead(map) + CONQUEST_HINT;
-/** Lobby summary of Breakthrough, read from BREAKTHROUGH_RULES and the battlefield's sector table (Frontier's by default). */
+const variantSummary = (variant, map) => {
+  if (variant === 'breakthrough') {
+    return `${TEAM_DISPLAY[BREAKTHROUGH_RULES.attackers]} attacks ${(BREAKTHROUGH_RULES.sectors[map] ?? BREAKTHROUGH_RULES.sectors.frontier).length} sectors in order.`;
+  }
+  const flags = conquestPlanFor(map).flags.length;
+  return `${flags} flags. Hold ${majorityWord(flags)} or more to bleed enemy tickets.`;
+};
+/** The Conquest hint with the chosen battlefield's identity, dimensions and flag count. */
+export const conquestHint = (map) => {
+  const plan = conquestPlanFor(map);
+  return battlefieldLead(map)
+    + `${plan.dimensions.sx} × ${plan.dimensions.sz} battlefield · ${TEAM_DISPLAY.alpha} vs ${TEAM_DISPLAY.bravo} · `
+    + `${plan.flags.length} flags · kits: ${CONQUEST_KITS}. `
+    + 'Squads of four deploy on HQ, held flags, squadmates or vehicles. Drive jeeps and tanks, fly attack and transport helicopters and jets. '
+    + `Hold ${majorityWord(plan.flags.length)} or more flags to bleed enemy tickets.`;
+};
+/** Lobby summary of Breakthrough, read from BREAKTHROUGH_RULES and the battlefield's plan and sector table. */
 export const breakthroughHint = (map) => {
+  const plan = conquestPlanFor(map);
   const sectors = BREAKTHROUGH_RULES.sectors[map] ?? BREAKTHROUGH_RULES.sectors.frontier;
   return battlefieldLead(map)
-    + `Breakthrough on ${FRONTIER_PLAN.dimensions.sx} × ${FRONTIER_PLAN.dimensions.sz}: ${TEAM_DISPLAY[BREAKTHROUGH_RULES.attackers]} attacks, `
+    + `Breakthrough on ${plan.dimensions.sx} × ${plan.dimensions.sz}: ${TEAM_DISPLAY[BREAKTHROUGH_RULES.attackers]} attacks, `
     + `${TEAM_DISPLAY[BREAKTHROUGH_RULES.attackers === 'alpha' ? 'bravo' : 'alpha']} defends ${sectors.length} sectors `
     + `(${sectors.map(s => s.join(' + ')).join(' → ')}). Attackers start with ${BREAKTHROUGH_RULES.tickets} tickets, `
     + `+${BREAKTHROUGH_RULES.refillPerSector} per sector taken; hold every flag of a sector to break through. Defenders fall back behind each lost sector. `

@@ -1,4 +1,6 @@
 import { redrockAtmosphere, resolveRedrockWeather } from './redrock-atmosphere.js';
+import { fjordAtmosphere, resolveFjordWeather } from './fjord-atmosphere.js';
+import { isBattlefieldMap } from '../../../shared/world/battlefields.js';
 
 /**
  * Per-map atmosphere. Colours, fog, sun placement, the post grade and the
@@ -314,9 +316,10 @@ const FRONTIER_PRESETS = {
     backdropHaze: '#6c757d', backdropLight: { sun: '#949ca4', sky: '#7c8791' }, backdropAirFog: 0.85, backdropBaseHaze: 0.9, backdropHazeHeight: 120 },
 };
 
-/** The weather a map shows: a capture override, else the authored mapMeta value, else golden (Redrock: desert). */
+/** The weather a map shows: a capture override, else the authored mapMeta value, else golden (Redrock: desert, Fjord: arctic). */
 export function resolveWeather(meta, override = null) {
   if (meta?.id === 'redrock') return resolveRedrockWeather(meta, override);
+  if (meta?.id === 'fjord') return resolveFjordWeather(meta, override);
   const wanted = override ?? meta?.conquest?.weather ?? null;
   return FRONTIER_WEATHER.includes(wanted) ? wanted : 'golden';
 }
@@ -340,8 +343,9 @@ function frontierAtmosphere(weather) {
 
 export function mapAtmosphere(mapId, { weather = null } = {}) {
   const palette = mapId === 'frontier' ? frontierAtmosphere(weather)
-    : mapId === 'redrock' ? redrockAtmosphere(weather) : PALETTES[mapId] || {};
-  const battlefield = mapId === 'frontier' || mapId === 'redrock';
+    : mapId === 'redrock' ? redrockAtmosphere(weather)
+    : mapId === 'fjord' ? fjordAtmosphere(weather) : PALETTES[mapId] || {};
+  const battlefield = isBattlefieldMap(mapId) || mapId === 'fjord';
   return {
     ...DEFAULT,
     ...(battlefield ? null : DAY_SKY),

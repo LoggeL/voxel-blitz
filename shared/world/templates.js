@@ -1,5 +1,6 @@
 import { generateFrontierInto } from './flatmap-frontier.js';
 import { generateRedrockInto } from './flatmap-redrock.js';
+import { generateFjordInto } from './flatmap-fjord.js';
 import { isBattlefieldMap } from './battlefields.js';
 import { getMapDimensions } from './dimensions.js';
 import { generateHarborInto, generateCanyonInto } from './flatmap-large.js';
@@ -52,6 +53,7 @@ function buildPristineTemplate(id) {
 
   if (id === 'frontier') generateFrontierInto(world, blocks, heights);
   else if (id === 'redrock') generateRedrockInto(world, blocks, heights);
+  else if (id === 'fjord') generateFjordInto(world, blocks, heights);
   else if (id === 'harbor') generateHarborInto(world, blocks, heights);
   else if (id === 'canyon') generateCanyonInto(world, blocks, heights);
   else if (id === 'foundry') generateFoundryInto(world, blocks, heights);
@@ -191,8 +193,8 @@ function decodedGroundField(mapId, { blocks, shapes, dimensions }, fingerprint) 
     field = deriveGroundField(mapId, blocks, dimensions, { shapes });
     if (key) {
       decodedGrounds.set(key, field);
-      // Both battlefields stay; older server generations drop out.
-      if (decodedGrounds.size > 2) decodedGrounds.delete(decodedGrounds.keys().next().value);
+      // Keep all active battlefields cached; older server generations drop out.
+      if (decodedGrounds.size > 4) decodedGrounds.delete(decodedGrounds.keys().next().value);
     }
   }
   return field;

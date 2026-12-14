@@ -9,15 +9,17 @@
 // (templates.js imports the generators).
 
 import {
-  AIR, ASPHALT, BEDROCK, BIRCH_LOG, COBBLE_WALL, CONCRETE, DIRT, DRY_GRASS, DUST_FLOOR, DUST_ROCK, DUST_SANDSTONE,
+  AIR, ASPHALT, BB_SAND, BEDROCK, BIRCH_LOG, COBBLE_WALL, CONCRETE, DIRT, DRY_GRASS, DUST_FLOOR, DUST_ROCK, DUST_SANDSTONE,
   DUST_WOOD, FIELD_WHEAT, FLUID_BLOCKS, GRASS, GRAVEL, LEAVES, MC_CACTUS, MC_CLAY, MC_COBBLE, MC_GRAVEL, MC_LOG,
   MC_MOSSY, MEADOW, MUD, PALE, PINE_LEAVES, PINE_NEEDLES, PLANK, SAND, SCORCHED_EARTH, STONE, WOOD, isSolidBlock,
 } from './blocks.js';
 import { shapeHasMaterial, uniformMaterial } from './voxel-shapes.js';
 import { FRONTIER_CELL_KIND as KIND, FRONTIER_PLATEAUS, FRONTIER_RUNWAYS, frontierTerrain } from './frontier-terrain.js';
 import { REDROCK_PLATEAUS, REDROCK_RUNWAYS, redrockTerrain } from './redrock-terrain.js';
+import { FJORD_PLATEAUS, FJORD_RUNWAYS, fjordTerrain } from './fjord-terrain.js';
 import { createFrontierMetadata } from './frontier-sites/layout.js';
 import { createRedrockMetadata } from './redrock-sites/layout.js';
+import { createFjordMetadata } from './fjord-sites/layout.js';
 import { REDROCK_LOCATIONS } from './redrock-sites/locations.js';
 import { DAM_TUNING } from '../map-events/dam.js';
 import { SLUICES } from '../map-events/weir.js';
@@ -28,22 +30,24 @@ import { IRON_ARCH, IRON_BRIDGE } from '../conquest-bridge.js';
 /** Authoring budgets, checked by tools/conquest-shapes-test.mjs (the pass itself does not stop at them). */
 export const SHAPE_CAPS = Object.freeze({
   site: 5500,
-  maps: Object.freeze({ frontier: 28000, redrock: 24000 }),
+  maps: Object.freeze({ frontier: 28000, redrock: 24000, fjord: 48000 }),
   distinct: 1800,
+  siteByMap: Object.freeze({ frontier: 5500, redrock: 5500, fjord: 7500 }),
+  distinctByMap: Object.freeze({ frontier: 1800, redrock: 1800, fjord: 1850 }),
 });
 
 /** Per-map authoring shape caps (uniform helper matching tools/conquest-shapes-test.mjs). */
 export function shapeCapsFor(mapId) {
   return {
     map: SHAPE_CAPS.maps[mapId] ?? SHAPE_CAPS.maps.frontier,
-    site: SHAPE_CAPS.site,
-    distinct: SHAPE_CAPS.distinct,
+    site: SHAPE_CAPS.siteByMap[mapId] ?? SHAPE_CAPS.site,
+    distinct: SHAPE_CAPS.distinctByMap[mapId] ?? SHAPE_CAPS.distinct,
   };
 }
 
 /** Ground, rock, water beds and trees: never shaped, wherever they are. */
 const NATURAL = new Set([
-  BEDROCK, GRASS, DIRT, SAND, LEAVES, DUST_ROCK, MUD, GRAVEL, MC_CLAY, MC_GRAVEL, MEADOW, DRY_GRASS,
+  BEDROCK, GRASS, DIRT, SAND, BB_SAND, LEAVES, DUST_ROCK, MUD, GRAVEL, MC_CLAY, MC_GRAVEL, MEADOW, DRY_GRASS,
   PINE_NEEDLES, PINE_LEAVES, WOOD, MC_LOG, BIRCH_LOG, MC_CACTUS,
 ]);
 /** Also ground when at or below the terrain's top voxel of the column. */
@@ -62,6 +66,7 @@ const REDROCK_HEAD = Object.freeze({ x: 564, z: 249, y1: 45 });
 const MAPS = Object.freeze({
   frontier: Object.freeze({ terrain: frontierTerrain, metadata: createFrontierMetadata, plateaus: FRONTIER_PLATEAUS, runways: FRONTIER_RUNWAYS }),
   redrock: Object.freeze({ terrain: redrockTerrain, metadata: createRedrockMetadata, plateaus: REDROCK_PLATEAUS, runways: REDROCK_RUNWAYS }),
+  fjord: Object.freeze({ terrain: fjordTerrain, metadata: createFjordMetadata, plateaus: FJORD_PLATEAUS, runways: FJORD_RUNWAYS }),
 });
 
 const box = (reason, x0, y0, z0, x1, y1, z1) => ({ reason, x0, y0, z0, x1, y1, z1 });
@@ -94,15 +99,24 @@ function protectedBoxes(mapId, map) {
   // runway strips + takeoff headroom, and helipad discs + rotor space while allowing HQ
   // airbase structures (hangars, towers, fuel farms, bunkers, sheds, AA pits, beacons) at
   // y > plateau.y to be shaped.
+  const airTopY = mapId === 'fjord' ? 54 : 48;
   for (const p of map.plateaus) out.push(box('airfield', p.minX, 0, p.minZ, p.maxX, p.y, p.maxZ));
   for (const r of map.runways ?? []) {
     const rx0 = Math.floor(r.x - r.width / 2), rx1 = rx0 + r.width - 1;
-    out.push(box('airfield', rx0 - 1, 0, r.z0, rx1 + 1, 48, r.z1 - 1));
+    out.push(box('airfield', rx0 - 1, 0, r.z0, rx1 + 1, airTopY, r.z1 - 1));
   }
   for (const field of conquest.airfields ?? []) {
     for (const hp of field.helipads ?? []) {
       const cx = Math.floor(hp.x), cz = Math.floor(hp.z), hr = Math.ceil(hp.radius) + 1;
-      out.push(box('airfield', cx - hr, 0, cz - hr, cx + hr, 48, cz + hr));
+      out.push(box('airfield', cx - hr, 0, cz - hr, cx + hr, airTopY, cz + hr));
+    }
+  }
+  if (mapId === 'fjord') {
+    for (const w of conquest.waterways ?? []) {
+      if (w.kind !== 'boat-lane') continue;
+      for (const [wx, wy, wz] of w.points ?? []) {
+        out.push(box('water', Math.floor(wx - 6), 0, Math.floor(wz - 6), Math.ceil(wx + 6), Math.ceil(wy), Math.ceil(wz + 6)));
+      }
     }
   }
   // Ladder volumes with the posts and wall behind them, and the columns that carry them.
@@ -148,6 +162,16 @@ function floodBoxes(mapId) {
       for (let d = 0; d <= rules.reachM; d++) {
         const z = bore.zAt(d), centre = bore.centre(z + 0.5);
         out.push(box('flood', Math.ceil(centre - rules.halfWidth - 0.5), 0, z, Math.floor(centre + rules.halfWidth - 0.5), top, z));
+      }
+    }
+  }
+  if (mapId === 'fjord') {
+    // Keep underwater fjord channel & bridge abutment foundations below waterSurface=22 unshaped.
+    const { conquest } = MAPS.fjord.metadata();
+    for (const w of conquest.waterways ?? []) {
+      if (w.kind !== 'boat-lane') continue;
+      for (const [wx, , wz] of w.points ?? []) {
+        out.push(box('flood', Math.floor(wx - 10), 0, Math.floor(wz - 8), Math.ceil(wx + 10), 22, Math.ceil(wz + 8)));
       }
     }
   }
@@ -197,6 +221,14 @@ export function battlefieldDamageProtection(mapId) {
 /** Natural rock that is built of the same material as walls: boulder tumbles and the two rock landmarks. */
 function rockBoxes(mapId, features) {
   const out = [];
+  if (mapId === 'fjord') {
+    for (const f of features) {
+      if (f.kind === 'cover' && (f.cover === 'boulders' || f.cover === 'boulder')) {
+        out.push(box('rock', Math.floor(f.x - 3), 0, Math.floor(f.z - 3), Math.ceil(f.x + 3), 255, Math.ceil(f.z + 3)));
+      }
+    }
+    return out;
+  }
   if (mapId !== 'redrock') return out;
   for (const f of features) {
     if (f.kind === 'cover' && f.cover === 'boulders') out.push(box('rock', f.x - 3, 0, f.z - 3, f.x + 4, 255, f.z + 3));
@@ -260,10 +292,10 @@ export function createShapePass({ world, blocks, dimensions, mapId, features = [
   /** Why the cell is landscape rather than something built, or null. */
   function natural(x, y, z, id) {
     if (NATURAL.has(id)) return 'natural';
-    if (id === DUST_WOOD && palmTrunk(x, y, z)) return 'natural';
+    if (mapId === 'redrock' && id === DUST_WOOD && palmTrunk(x, y, z)) return 'natural';
     const { terrain, rock } = ruleSet();
     if (id === DUST_SANDSTONE) {
-      if (rock?.(x, y, z) || FACES.some(([dx, dy, dz]) => get(x + dx, y + dy, z + dz) === DUST_ROCK)) return 'rock';
+      if (rock?.(x, y, z) || (mapId === 'redrock' && FACES.some(([dx, dy, dz]) => get(x + dx, y + dy, z + dz) === DUST_ROCK))) return 'rock';
     }
     if (!terrain) return null;
     const i = z * SX + x, kind = terrain.kind[i];

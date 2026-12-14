@@ -21,7 +21,7 @@
  *            none for the bridge into the groan (armed) or a neutral flag
  */
 import { isAircraftType, isDroneType } from '../../../../../shared/vehicle-defs.js';
-import { RADAR_TUNING as T, radarCentre, radarOnline, radarSweepSeconds } from '../../../../../shared/map-events/radar.js';
+import { RADAR_SITES, RADAR_TUNING as T, radarCentre, radarOnline, radarSweepSeconds } from '../../../../../shared/map-events/radar.js';
 import { el } from '../../hud-support.js';
 import { svgIcon } from '../icons.js';
 
@@ -198,6 +198,4 @@ export const RADAR_PRESENTER = Object.freeze({
 });
 
 /** The presenter of every radar id (the HUD registry spreads it into its radar slot). */
-export const RADAR_PRESENTERS = Object.freeze({
-  'radar-aldric': RADAR_PRESENTER, 'radar-ridge': RADAR_PRESENTER, 'radar-mesa': RADAR_PRESENTER, 'radar-palmera': RADAR_PRESENTER,
-});
+export const RADAR_PRESENTERS = Object.freeze(Object.fromEntries(Object.keys(RADAR_SITES).map(id => [id, RADAR_PRESENTER])));

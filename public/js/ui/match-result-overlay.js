@@ -8,6 +8,11 @@ import { conquestMvps, relativeTeam, ticketGraphModel } from './conquest/scoring
 import { ConquestDebrief } from './conquest/debrief.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const CONQUEST_RESULT_TERRITORY = Object.freeze({
+  frontier: 'THE FRONTIER',
+  redrock: 'THE CANYON',
+  fjord: 'THE IRONFJORD',
+});
 
 function upper(value, fallback) {
   return String(value || fallback).toUpperCase();
@@ -169,7 +174,7 @@ export class MatchResultOverlay {
       if (winner == null) {
         this.dom.title.textContent = 'DRAW';
         this.dom.detail.textContent = 'TICKETS AND FLAGS EVEN';
-      } else this.dom.detail.textContent = `${winnerName} HOLDS ${match?.map === 'redrock' ? 'THE CANYON' : 'THE FRONTIER'}`;
+      } else this.dom.detail.textContent = `${winnerName} HOLDS ${CONQUEST_RESULT_TERRITORY[match?.map] ?? CONQUEST_RESULT_TERRITORY.frontier}`;
       // Breakthrough (match.conquest.bt): the sectors taken tell the round, not a ticket pair.
       const bt = decodeBreakthrough(match?.conquest?.bt);
       if (bt) {

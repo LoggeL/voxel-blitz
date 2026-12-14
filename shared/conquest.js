@@ -36,7 +36,7 @@ export const FLAG_DEPLOY_BLOCKING_STATES = Object.freeze(['neutralizing', 'conte
 const DEPLOY_BLOCKING = new Set(FLAG_DEPLOY_BLOCKING_STATES);
 
 /** Strict deploy spawn grammar shared by the frame parser and the policy. */
-export const SPAWN_CHOICE_PATTERN = /^(hq|flag:[A-E]|squad:[\w-]{1,64}|vehicle:[\w-]{1,64}(:[\w-]{1,32})?|beacon:[\w-]{1,64})$/;
+export const SPAWN_CHOICE_PATTERN = /^(hq|flag:[A-Z]|squad:[\w-]{1,64}|vehicle:[\w-]{1,64}(:[\w-]{1,32})?|beacon:[\w-]{1,64})$/;
 
 export const isConquestTeam = team => TEAM_SET.has(team);
 export function oppositeTeam(team) { return team === 'alpha' ? 'bravo' : 'alpha'; }

@@ -42,11 +42,14 @@ const MB = 1e6;
 const CAPS = Object.freeze({
   frontier: SHAPE_CAPS.maps.frontier,
   redrock: SHAPE_CAPS.maps.redrock,
+  fjord: SHAPE_CAPS.maps.fjord,
   site: SHAPE_CAPS.site,
+  siteByMap: SHAPE_CAPS.siteByMap,
   distinct: SHAPE_CAPS.distinct,
+  distinctByMap: SHAPE_CAPS.distinctByMap,
 });
 /** fnv1a of the unshaped V2 serialization (tools/atlastest.mjs). */
-const COARSE_HASH = Object.freeze({ frontier: '2d3a3f6b', redrock: '7c47d30e' });
+const COARSE_HASH = Object.freeze({ frontier: '2d3a3f6b', redrock: '7c47d30e', fjord: '386ffede' });
 /**
  * `pieces`: the piece detail when the profile has no meshPieces knob. `piecesTris`/`piecesBytes`: what the pieces may add
  * to the base ring (plan G2); `shapeTris`/`shapeRatio`/`shapeBytes`: what shapes and pieces together may add to the unshaped tree.
@@ -57,7 +60,7 @@ export const TIERS = Object.freeze({
   low: { profile: 'low', edgeShading: false, organic: false, castShadows: false, pieces: 'planes',
     piecesTris: 30_000, piecesRatio: null, piecesBytes: null, shapeTris: 90_000, shapeRatio: null, shapeBytes: null },
 });
-export const BATTLEFIELDS = Object.freeze(['frontier', 'redrock']);
+export const BATTLEFIELDS = Object.freeze(['frontier', 'redrock', 'fjord']);
 
 export function fakeAtlas() {
   return { texture: () => null, faceTile: () => 0, tileRect: () => ({ u0: 0, u1: 1, v0: 0, v1: 1 }) };
@@ -132,7 +135,8 @@ const workers = {
     const [{ createStateApi }, { getMapDimensions }, generator, { fnv1a }] = await Promise.all([
       load(root, 'shared/world/state.js'), load(root, 'shared/world/dimensions.js'), load(root, `shared/world/${map}-sites/generate.js`),
       load(TOOL_ROOT, 'tools/lib/assert.mjs')]);
-    const generate = map === 'frontier' ? generator.generateFrontierV2Into : generator.generateRedrockInto;
+    const generate = map === 'frontier' ? generator.generateFrontierV2Into
+      : map === 'redrock' ? generator.generateRedrockInto : generator.generateFjordInto;
     const { sx, sy, sz } = getMapDimensions(map);
     const blocks = new Uint8Array(sx * sy * sz), heights = new Int16Array(sx * sz);
     const state = createStateApi(blocks, heights, null, map);
@@ -266,13 +270,15 @@ async function main() {
     if (sections.includes('shapes')) {
       table.row(map, 'shaped cells', { unit: 'cells', base: baseCount.cells, lane: shapes, limit: CAPS[map], on: 'lane',
         note: `plan cap ${CAPS[map]} (decision 3; cqgrid's was ${map === 'frontier' ? '14,000' : '8,500'})` });
-      table.row(map, 'distinct shapes', { unit: 'codes', base: baseCount.distinct, lane: laneCount.distinct, limit: CAPS.distinct, on: 'lane' });
+      const distinctCap = CAPS.distinctByMap?.[map] ?? CAPS.distinct;
+      const siteCap = CAPS.siteByMap?.[map] ?? CAPS.site;
+      table.row(map, 'distinct shapes', { unit: 'codes', base: baseCount.distinct, lane: laneCount.distinct, limit: distinctCap, on: 'lane' });
       for (const site of laneCount.sites) {
-        table.row(map, `site ${site.name}${site.enabled ? '' : ' (off)'}`, { unit: 'cells', lane: site.cells, limit: CAPS.site, on: 'lane' });
+        table.row(map, `site ${site.name}${site.enabled ? '' : ' (off)'}`, { unit: 'cells', lane: site.cells, limit: siteCap, on: 'lane' });
       }
       if (!laneCount.sites.length) {
         // The whole map bounds every one of its sites.
-        table.row(map, 'one site', { unit: 'cells', lane: shapes, ok: shapes <= CAPS.site ? true : undefined,
+        table.row(map, 'one site', { unit: 'cells', lane: shapes, ok: shapes <= siteCap ? true : undefined,
           note: 'no shape pass report on the lane; the map total bounds each site' });
       }
     }

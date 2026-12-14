@@ -26,14 +26,14 @@
 // caps, eaves and gutters were narrowed to where they read as such (see the rules below).
 import {
   AIR, GLASS, BRICK, SOOT_BRICK, DUST_SANDSTONE, COBBLE_WALL, DUST_TRIM, WHITE_PLASTER, DUST_PLASTER, PALE, CONCRETE,
-  ROOF, TERRACOTTA_ROOF, DUST_TILE, PLANK, TIMBER, DUST_WOOD, METAL, RUST, CORRUGATED_STEEL,
+  ROOF, TERRACOTTA_ROOF, DUST_TILE, PLANK, TIMBER, DUST_WOOD, METAL, RUST, CORRUGATED_STEEL, TEAL_SIDING, YELLOW_SIDING,
 } from '../../../shared/world/blocks.js';
 
 /** Farthest a piece stands off the block face it is glued to (metres). */
 export const MAX_OUT = 0.125;
 
-/** Only the two Conquest battlefields are dressed (every other map meshes exactly as before). */
-export const DRESS_MAPS = Object.freeze(new Set(['frontier', 'redrock']));
+/** Only the Conquest battlefields are dressed (every other map meshes exactly as before). */
+export const DRESS_MAPS = Object.freeze(new Set(['frontier', 'redrock', 'fjord']));
 
 /**
  * Trim ring around the view, in chunks, per mode (chunks come into it once and keep their trim). Beyond about 50 m a
@@ -67,10 +67,10 @@ export function trimFlags(modeOrSets) {
 const WALL = 1, ROOFING = 2, GLAZING = 4, STEEL = 8, PLASTERED = 16, MASONRY = 32, TIMBERED = 64, QUOINED = 128;
 const CLASS = new Uint8Array(256);
 for (const id of [WHITE_PLASTER, DUST_PLASTER, PALE, CONCRETE]) CLASS[id] |= WALL | PLASTERED;
-// DUST_SANDSTONE is left out on purpose: on Redrock it is also cap rock, and a rule cannot tell the two apart.
+// DUST_SANDSTONE is left out on Redrock (where it is also cap rock), but enabled on Ironfjord (dressed granite ashlar).
 for (const id of [BRICK, SOOT_BRICK, COBBLE_WALL, DUST_TRIM]) CLASS[id] |= WALL | MASONRY;
 for (const id of [PLANK, TIMBER, DUST_WOOD]) CLASS[id] |= WALL | TIMBERED;
-CLASS[CORRUGATED_STEEL] |= WALL | STEEL;
+for (const id of [CORRUGATED_STEEL, TEAL_SIDING, YELLOW_SIDING]) CLASS[id] |= WALL | STEEL;
 // Plain steel is no wall (frames, gantries stay as they are) but it is solid for the rules that look beside an opening.
 for (const id of [METAL, RUST]) CLASS[id] |= STEEL;
 for (const id of [ROOF, TERRACOTTA_ROOF, DUST_TILE]) CLASS[id] |= ROOFING;
@@ -79,8 +79,13 @@ for (const id of [ROOF, TERRACOTTA_ROOF, DUST_TILE]) CLASS[id] |= ROOFING;
 for (const id of [WHITE_PLASTER, DUST_PLASTER, PALE]) CLASS[id] |= QUOINED;
 CLASS[GLASS] |= GLAZING;
 
+const FJORD_CLASS = CLASS.slice();
+FJORD_CLASS[DUST_SANDSTONE] |= WALL | MASONRY;
+
 /** Block ids the rules dress (non-zero entries; read only): the mesher lists such cells for `dressChunk({ cells })`. */
 export const DRESSABLE = CLASS;
+/** Per-map dress class table (Ironfjord adds dressed Nordic granite ashlar DUST_SANDSTONE as masonry). */
+export const dressTable = (mapId = null) => (mapId === 'fjord' ? FJORD_CLASS : CLASS);
 
 // Face frames of chunks.js FACES (origin corner o, edge directions u and v, normal n).
 const FACES = [
@@ -130,9 +135,11 @@ const GUTTER_TINT = [0.62, 0.64, 0.68];
  */
 export function dressChunk({
   bucket, gb, x0, z0, first, last, skip, tileOf, lite = false, flags = null, collect = null, piece = null, cells = null,
+  mapId = null,
 }) {
   const on = flags ?? (lite ? TRIM_MODES.lite : TRIM_MODES.full);
   if (!on) return 0;
+  const clsTable = dressTable(mapId);
   let boxes = 0;
 
   // The face being dressed: its wall plane, the tangent origin and the cell it belongs to.
@@ -192,12 +199,12 @@ export function dressChunk({
     else box(set, bid, tLo, y + h0, aLo, tHi, y + h1, aHi, mask, tint);
   }
 
-  const solidAt = (x, y, z) => CLASS[gb(x, y, z)] !== 0;
+  const solidAt = (x, y, z) => clsTable[gb(x, y, z)] !== 0;
   // A wall (or window) cell whose front is open and that has its own plain picture: trim can stand on it.
-  const wallFront = (x, yy, z) => (CLASS[gb(x, yy, z)] & (WALL | GLAZING)) !== 0
+  const wallFront = (x, yy, z) => (clsTable[gb(x, yy, z)] & (WALL | GLAZING)) !== 0
     && gb(x + fr.nx, yy, z + fr.nz) === AIR && !skip(x, yy, z);
   // A pane of glass that is part of the window being dressed (same plane, plain, open front).
-  const pane = (x, yy, z) => (CLASS[gb(x, yy, z)] & GLAZING) !== 0 && gb(x + fr.nx, yy, z + fr.nz) === AIR && !skip(x, yy, z);
+  const pane = (x, yy, z) => (clsTable[gb(x, yy, z)] & GLAZING) !== 0 && gb(x + fr.nx, yy, z + fr.nz) === AIR && !skip(x, yy, z);
   // The full-width strips that run along a wall (eave with its gutter, cap, plinth ledge): whether the cell at (x, y, z)
   // carries the same strip on the face being dressed. Where both neighbours carry it, the side faces between them are
   // hidden and left out (same profile, so the outer faces meet edge to edge).
@@ -209,17 +216,17 @@ export function dressChunk({
   } : () => false;
   // The eave of a roof: its lowest course, both straight down (a roof laid on a wall) and down the slope (a stair roof's
   // steps are not eaves: the next step lies in front of and below each of them). The rake steps of a gable count.
-  const eaveAt = (x, yy, z) => (CLASS[gb(x, yy, z)] & ROOFING) !== 0 && !(CLASS[gb(x, yy - 1, z)] & ROOFING)
-    && !(CLASS[gb(x + fr.nx, yy - 1, z + fr.nz)] & ROOFING) && dressable(x, yy, z) && !nearPiece(x, yy, z);
+  const eaveAt = (x, yy, z) => (clsTable[gb(x, yy, z)] & ROOFING) !== 0 && !(clsTable[gb(x, yy - 1, z)] & ROOFING)
+    && !(clsTable[gb(x + fr.nx, yy - 1, z + fr.nz)] & ROOFING) && dressable(x, yy, z) && !nearPiece(x, yy, z);
   // The top of a wall (a coping): two courses or more, not sheet steel (it has no coping), and nothing behind it one
   // course up, so the steps of a stepped mass (the cooling tower, terraces) are not capped one by one.
   const capAt = (x, yy, z) => {
-    const cls = CLASS[gb(x, yy, z)];
-    return (cls & WALL) !== 0 && !(cls & STEEL) && gb(x, yy + 1, z) === AIR && (CLASS[gb(x, yy - 1, z)] & WALL) !== 0
+    const cls = clsTable[gb(x, yy, z)];
+    return (cls & WALL) !== 0 && !(cls & STEEL) && gb(x, yy + 1, z) === AIR && (clsTable[gb(x, yy - 1, z)] & WALL) !== 0
       && gb(x - fr.nx, yy + 1, z - fr.nz) === AIR && dressable(x, yy, z);
   };
   const plinthAt = (x, yy, z) => {
-    const cls = CLASS[gb(x, yy, z)], up = CLASS[gb(x, yy + 1, z)];
+    const cls = clsTable[gb(x, yy, z)], up = clsTable[gb(x, yy + 1, z)];
     return (cls & WALL) !== 0 && (cls & MASONRY) !== 0 && (up & WALL) !== 0 && (up & (PLASTERED | TIMBERED)) !== 0
       && gb(x + fr.nx, yy + 1, z + fr.nz) === AIR && dressable(x, yy, z);
   };
@@ -230,11 +237,11 @@ export function dressChunk({
     if (gb(px, yy, pz) !== AIR || gb(px + fr.nx, yy, pz + fr.nz) !== AIR) return false;
     for (let k = 1; k <= 3; k++) {
       const up = gb(px, yy + k, pz);
-      if (up !== AIR) return (CLASS[up] & (WALL | GLAZING)) !== 0;
+      if (up !== AIR) return (clsTable[up] & (WALL | GLAZING)) !== 0;
     }
     return false;
   };
-  const surroundAt = (x, yy, z, dir) => (CLASS[gb(x, yy, z)] & WALL) !== 0 && dressable(x, yy, z) && openingBeside(x, yy, z, dir);
+  const surroundAt = (x, yy, z, dir) => (clsTable[gb(x, yy, z)] & WALL) !== 0 && dressable(x, yy, z) && openingBeside(x, yy, z, dir);
   // Faces of a run strip: all but the side faces towards neighbours that carry the same strip.
   const runFaces = (carries) => {
     const { tx, tz, x, y, z } = fr;
@@ -245,7 +252,7 @@ export function dressChunk({
   // A wall corner that runs straight up: the cells above and below show the same two open faces.
   const straightCorner = (x, yy, z, nx, nz, tx, tz) => {
     for (const dy of [-1, 1]) {
-      if (!(CLASS[gb(x, yy + dy, z)] & WALL)) return false;
+      if (!(clsTable[gb(x, yy + dy, z)] & WALL)) return false;
       if (gb(x + nx, yy + dy, z + nz) !== AIR || gb(x + tx, yy + dy, z + tz) !== AIR) return false;
     }
     return true;
@@ -253,7 +260,7 @@ export function dressChunk({
 
   // One cell: every open wall face of it.
   const dressCell = (wx, y, wz, id) => {
-    const cls = CLASS[id];
+    const cls = clsTable[id];
     if (!cls || skip(wx, y, wz)) return;
     const above = gb(wx, y + 1, wz), below = gb(wx, y - 1, wz);
     fr.x = wx; fr.y = y; fr.z = wz;
@@ -273,15 +280,15 @@ export function dressChunk({
 
       if (cls & GLAZING) {
         // ---- window: sill, lintel, frame, mullion cross, shutters. Decided over the whole window run.
-        const noGlassAbove = !(CLASS[above] & GLAZING), noGlassBelow = !(CLASS[below] & GLAZING);
-        const leftEnd = !(CLASS[L] & GLAZING), rightEnd = !(CLASS[R] & GLAZING);
+        const noGlassAbove = !(clsTable[above] & GLAZING), noGlassBelow = !(clsTable[below] & GLAZING);
+        const leftEnd = !(clsTable[L] & GLAZING), rightEnd = !(clsTable[R] & GLAZING);
         // A strip that runs on over a neighbour carries on only where that neighbour has a front of its own.
         const reachL = leftEnd && wallFront(Lx, y, Lz), reachR = rightEnd && wallFront(Rx, y, Rz);
-        if (noGlassBelow && (CLASS[below] & WALL) && wallFront(wx, y - 1, wz)) {
+        if (noGlassBelow && (clsTable[below] & WALL) && wallFront(wx, y - 1, wz)) {
           const rl = reachL && wallFront(Lx, y - 1, Lz), rr = reachR && wallFront(Rx, y - 1, Rz);
           strip(TRIM_SETS.sills, rl ? -0.1 : 0, rr ? 1.1 : 1, -0.07, 0.08, 0, MAX_OUT, DUST_SANDSTONE, STONE_TINT);
         }
-        if (noGlassAbove && (CLASS[above] & WALL) && wallFront(wx, y + 1, wz)) {
+        if (noGlassAbove && (clsTable[above] & WALL) && wallFront(wx, y + 1, wz)) {
           const rl = reachL && wallFront(Lx, y + 1, Lz), rr = reachR && wallFront(Rx, y + 1, Rz);
           strip(TRIM_SETS.lintels, rl ? -0.08 : 0, rr ? 1.08 : 1, 0.9, 1.1, 0, 0.1, DUST_SANDSTONE, STONE_TINT);
         }
@@ -307,8 +314,8 @@ export function dressChunk({
             const bx = wx + tx * rw, bz = wz + tz * rw;
             let fits = true;
             for (let yy = yb; yy <= yt && fits; yy++) {
-              fits = (CLASS[gb(ax - tx, yy, az - tz)] & WALL) !== 0 && wallFront(ax - tx, yy, az - tz)
-                && (CLASS[gb(bx + tx, yy, bz + tz)] & WALL) !== 0 && wallFront(bx + tx, yy, bz + tz);
+              fits = (clsTable[gb(ax - tx, yy, az - tz)] & WALL) !== 0 && wallFront(ax - tx, yy, az - tz)
+                && (clsTable[gb(bx + tx, yy, bz + tz)] & WALL) !== 0 && wallFront(bx + tx, yy, bz + tz);
             }
             if (fits) {
               const tint = SHUTTER_TINTS[(hash(ax >> 2, 0, az >> 2, 9) * SHUTTER_TINTS.length) | 0];
@@ -341,7 +348,7 @@ export function dressChunk({
       const dFree = below === AIR && gb(wx + nx, y - 1, wz + nz) === AIR
         && solidAt(Lx, y - 1, Lz) && solidAt(Rx, y - 1, Rz);
       if (dFree && wallFront(wx, y, wz)) {
-        const rl = (CLASS[L] & WALL) && wallFront(Lx, y, Lz), rr = (CLASS[R] & WALL) && wallFront(Rx, y, Rz);
+        const rl = (clsTable[L] & WALL) && wallFront(Lx, y, Lz), rr = (clsTable[R] & WALL) && wallFront(Rx, y, Rz);
         strip(TRIM_SETS.doorheads, rl ? -0.12 : 0, rr ? 1.12 : 1, 0.0, 0.16, 0, 0.1, DUST_SANDSTONE, STONE_TINT);
       }
       if (on & TRIM_SETS.surrounds) {
@@ -357,7 +364,7 @@ export function dressChunk({
       // ---- cap on a wall that ends in the air; a ledge where another course stands on this one
       if (above === AIR) {
         if ((on & TRIM_SETS.caps) && capAt(wx, y, wz)) strip(TRIM_SETS.caps, 0.0, 1.0, 0.84, 1.0, 0, 0.1, id, STONE_TINT, runFaces(capAt));
-      } else if ((CLASS[above] & WALL) && (CLASS[above] & (PLASTERED | TIMBERED)) && (cls & MASONRY)
+      } else if ((clsTable[above] & WALL) && (clsTable[above] & (PLASTERED | TIMBERED)) && (cls & MASONRY)
         && gb(wx + nx, y + 1, wz + nz) === AIR) {
         if (on & TRIM_SETS.plinths) strip(TRIM_SETS.plinths, 0.0, 1.0, 0.86, 1.0, 0, 0.1, id, STONE_TINT, runFaces(plinthAt));
       }
@@ -365,11 +372,11 @@ export function dressChunk({
       // ---- quoins on a corner of a house wall (three courses, and the wall runs on beside the corner: a one cell
       // pillar or chimney has edges, not corners)
       if ((on & TRIM_SETS.quoins) && (cls & QUOINED)) {
-        if (gb(Rx, y, Rz) === AIR && (CLASS[L] & WALL) && straightCorner(wx, y, wz, nx, nz, tx, tz)) {
+        if (gb(Rx, y, Rz) === AIR && (clsTable[L] & WALL) && straightCorner(wx, y, wz, nx, nz, tx, tz)) {
           const long = ((wx + y * 3 + wz) & 1) === 0;
           strip(TRIM_SETS.quoins, long ? 0.62 : 0.78, 1.0, 0.03, 0.97, 0, 0.045, DUST_SANDSTONE, STONE_TINT);
         }
-        if (gb(Lx, y, Lz) === AIR && (CLASS[R] & WALL) && straightCorner(wx, y, wz, nx, nz, -tx, -tz)) {
+        if (gb(Lx, y, Lz) === AIR && (clsTable[R] & WALL) && straightCorner(wx, y, wz, nx, nz, -tx, -tz)) {
           const long = ((wx + y * 3 + wz) & 1) === 1;
           strip(TRIM_SETS.quoins, 0.0, long ? 0.38 : 0.22, 0.03, 0.97, 0, 0.045, DUST_SANDSTONE, STONE_TINT);
         }
@@ -385,7 +392,7 @@ export function dressChunk({
       for (let lz = 0; lz < 16; lz++) {
         for (let lx = 0; lx < 16; lx++) {
           const id = gb(x0 + lx, y, z0 + lz);
-          if (CLASS[id]) dressCell(x0 + lx, y, z0 + lz, id);
+          if (clsTable[id]) dressCell(x0 + lx, y, z0 + lz, id);
         }
       }
     }

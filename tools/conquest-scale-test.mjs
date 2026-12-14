@@ -11,17 +11,23 @@ import { TICK_MS } from '../server/protocol/admission.js';
 import { raycastVoxels } from '../shared/raycast.js';
 import { KillcamTerrain } from '../public/js/player/killcam-terrain.js';
 import { MAP_EVENT_RULES, mapEventWireBytes } from '../shared/conquest-map-events.js';
-import { CONQUEST_POUCH_BUDGET_BYTES, CONQUEST_CRATE_BUDGET_BYTES } from './lib/protocol-contract.mjs';
+import { CONQUEST_MATCH_BUDGET_BYTES, CONQUEST_POUCH_BUDGET_BYTES, CONQUEST_CRATE_BUDGET_BYTES } from './lib/protocol-contract.mjs';
 
 // match.conquest is measured without its Recon gadget block (`recon`), the map event rows (`ev` / `evp`), the pouch list (`pch`) and the supply crates (`crates`),
 // which have budgets of their own.
-const BUDGET = Object.freeze({ rowBytes: 260, tickBytes: 27 * 1024, tickP95Ms: 10, matchConquestBytes: 440, reconBytes: 700,
+const BUDGET = Object.freeze({ rowBytes: 260, tickBytes: 27 * 1024, tickP95Ms: 10, matchConquestBytes: CONQUEST_MATCH_BUDGET_BYTES, reconBytes: 700,
   mapEventBytes: MAP_EVENT_RULES.wire.budgetBytes, pouchBytes: CONQUEST_POUCH_BUDGET_BYTES, crateBytes: CONQUEST_CRATE_BUDGET_BYTES });
 const seconds = Number(process.argv.find(arg => arg.startsWith('--seconds='))?.slice(10)) || 120;
+const mapId = (() => {
+  const eq = process.argv.find(arg => arg.startsWith('--map='));
+  if (eq) return eq.slice(6);
+  const idx = process.argv.indexOf('--map');
+  return idx >= 0 && process.argv[idx + 1] ? process.argv[idx + 1] : 'frontier';
+})();
 
-const importedMemory = process.memoryUsage(), start = performance.now(), world = createMapState('frontier');
+const importedMemory = process.memoryUsage(), start = performance.now(), world = createMapState(mapId);
 const generationMs = performance.now() - start, bytes = world.serializeWorld();
-const meta = getMapMeta('frontier'), { sx, sy, sz } = meta.dimensions;
+const meta = getMapMeta(mapId), { sx, sy, sz } = meta.dimensions;
 assert.strictEqual(world.meta, meta, 'the world and the engine share one mapMeta');
 const worldMemory = process.memoryUsage();
 let snapshot = null;

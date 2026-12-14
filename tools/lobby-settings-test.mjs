@@ -61,11 +61,14 @@ try {
   assert.ok(frontier.textContent.length <= 26, 'the Frontier option fits the closed menu');
   assert.match(settings.capacity.textContent, /FRONTIER · 768 × 768$/, 'the capacity line keeps the battlefield size');
 
-  // Conquest offers both battlefields, Frontier first (the default): one rules line stays visible,
+  // Conquest offers the battlefields, Frontier first (the default): one rules line stays visible,
   // the long copy that names the chosen one sits behind MATCH DETAILS.
   settings.update(lobby('conquest'), true);
-  assert.deepEqual(settings.controls.map.options.map(option => option.value), ['frontier', 'redrock'], 'Conquest lists only the battlefields');
+  assert.deepEqual(settings.controls.map.options.map(option => option.value), ['frontier', 'redrock', 'fjord'], 'Conquest lists only the battlefields');
   assert.equal(settings.controls.map.value, 'frontier', 'Frontier stays the default Conquest map');
+  const fjord = settings.controls.map.options.find(option => option.value === 'fjord');
+  assert.match(fjord.textContent, /^IRONFJORD · \d+ PLAYERS$/, `short Ironfjord option (${fjord.textContent})`);
+  assert.ok(fjord.textContent.length <= 30, 'the Ironfjord option fits the closed menu');
   assert.equal(settings.brief.hidden, false, 'Conquest offers the match details');
   assert.ok(!settings.brief.open, 'the match details start folded');
   assert.match(settings.briefText.textContent, /^Frontier: river valley/);

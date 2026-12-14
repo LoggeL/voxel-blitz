@@ -3,6 +3,7 @@ import * as THREE from '../../public/js/vendor/three.module.js';
 import { findMapCaptureShot } from '../../shared/map-capture-shots.js';
 import { MAP_PREVIEWS } from '../../public/js/ui/hud-support.js';
 import { MAP_IDS } from '../../shared/modes.js';
+import { isBattlefieldMap } from '../../shared/world/battlefields.js';
 import { buildMapSigns } from '../../public/js/engine/map-signs.js';
 import { getMapDimensions } from '../../shared/world/dimensions.js';
 
@@ -29,12 +30,13 @@ export function runMapPresentationContracts(ok) {
       const world = createMapState(id);
       const signs = buildMapSigns(id, world.getBlock);
       if (id === 'frontier' || id === 'redrock') {
-        // The battlefields use capture markers, not painted wall signage.
+        // Frontier and Redrock use capture markers, not painted wall signage.
         ok(signs.group.children.length === 0, `${id} has no unauthored wall signage`);
         signs.dispose();
         continue;
       }
-      ok(signs.group.children.length > 0 && signs.group.children.length <= 4,
+      const maxSigns = isBattlefieldMap(id) ? 16 : 4;
+      ok(signs.group.children.length > 0 && signs.group.children.length <= maxSigns,
         `${id} has bounded, fully supported landmark signage`);
       const painted = signs.group.children[0];
       if (!painted) { signs.dispose(); continue; }

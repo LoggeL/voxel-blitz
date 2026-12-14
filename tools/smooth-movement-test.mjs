@@ -232,7 +232,7 @@ function gentleSlope(world, ramp) {
   assert.fail('no gentle slope beside the ramp');
 }
 
-for (const id of ['frontier', 'redrock']) {
+for (const id of ['frontier', 'redrock', 'fjord']) {
   const world = createMapState(id);
   const engine = new GameEngine({ mode: 'conquest', world, mapMeta: world.meta });
   engine.addClient('walker', 'Walker');

@@ -16,6 +16,7 @@ import {
 } from '../shared/worlddata.js';
 import * as BLOCKS from '../shared/world/blocks.js';
 import { MAP_SHAPED_HEADER_BYTES, MAP_SHAPED_VERSION, VOXEL_SHAPE_VERSION } from '../shared/world/serialize.js';
+import { isBattlefieldMap } from '../shared/world/battlefields.js';
 import { lightClass } from '../public/js/engine/voxel-light-worker.js';
 import {
   MODE_IDS, TEAM_IDS, MAP_IDS, MODE_RULES, WEAPON_PRICES,
@@ -243,7 +244,7 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
 // ---------------------------------------------- mode + map foundation contract
 {
   ok(sameValue(MODE_IDS, ['fun', 'ttt', 'duel', 'chaos', 'tdm', 'snd', 'gungame', 'bastion', 'training', 'conquest', 'titanfall'])
-    && sameValue(MAP_IDS, ['foundry', 'depot', 'citadel', 'solstice', 'caldera', 'nuketown', 'dust2', 'reactor', 'killhouse', 'harbor', 'canyon', 'minecraft_b5', 'waterworld', 'causeway', 'bikini_bottom', 'ashfall', 'frontier', 'redrock'])
+    && sameValue(MAP_IDS, ['foundry', 'depot', 'citadel', 'solstice', 'caldera', 'nuketown', 'dust2', 'reactor', 'killhouse', 'harbor', 'canyon', 'minecraft_b5', 'waterworld', 'causeway', 'bikini_bottom', 'ashfall', 'frontier', 'redrock', 'fjord'])
     && sameValue(TEAM_IDS, ['alpha', 'bravo'])
     && WORLD_MAP_IDS === MAP_IDS
     && deeplyFrozen(MODE_IDS) && deeplyFrozen(MAP_IDS) && deeplyFrozen(TEAM_IDS),
@@ -363,6 +364,7 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
   const expectedCompatibility = {
     frontier: ['conquest', 'titanfall'],
     redrock: ['conquest'],
+    fjord: ['conquest'],
     ashfall: ['titanfall'],
     harbor: ['fun', 'ttt', 'duel', 'chaos', 'tdm', 'snd', 'gungame', 'titanfall'],
     canyon: ['fun', 'ttt', 'duel', 'chaos', 'tdm', 'snd', 'gungame', 'titanfall'],
@@ -406,6 +408,7 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
   const expectedMapNames = {
     frontier: 'Frontier',
     redrock: 'Redrock Canyon',
+    fjord: 'Ironfjord',
     ashfall: 'Ashfall',
     harbor: 'Harbor', canyon: 'Canyon',
     reactor: 'Reactor 9',
@@ -425,6 +428,7 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
   const expectedMapHashes = {
     frontier: '2d3a3f6b',
     redrock: '7c47d30e',
+    fjord: '386ffede',
     ashfall: 'a63d23e4',
     harbor: '98e73738', canyon: 'b8e254a7',
     reactor: 'b16fd13e',
@@ -444,6 +448,7 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
   const expectedSpawnCounts = {
     frontier: { fun: 16, tdmAlpha: 8, tdmBravo: 8, sndAttackers: 8, sndDefenders: 8 },
     redrock: { fun: 16, tdmAlpha: 8, tdmBravo: 8, sndAttackers: 8, sndDefenders: 8 },
+    fjord: { fun: 16, tdmAlpha: 8, tdmBravo: 8, sndAttackers: 8, sndDefenders: 8 },
     ashfall: { fun: 32, tdmAlpha: 16, tdmBravo: 16, sndAttackers: 0, sndDefenders: 0 },
     harbor: { fun: 32, tdmAlpha: 16, tdmBravo: 16, sndAttackers: 16, sndDefenders: 16 },
     canyon: { fun: 32, tdmAlpha: 16, tdmBravo: 16, sndAttackers: 16, sndDefenders: 16 },
@@ -470,7 +475,7 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
     const bytes = roomA.serializeWorld();
     pristineBytes.set(mapId, bytes);
     // The battlefields ship run-length encoded (VB v2); every other map is raw v1.
-    const rleLength = { frontier: 2018094, redrock: 1565649 }[mapId];
+    const rleLength = { frontier: 2018094, redrock: 1565649, fjord: 4552769 }[mapId];
     // A battlefield with shaped cells ships VB v4 around those v2 bytes (shaped
     // cells keep their block ids), so its pins stay on that coarse base.
     const shaped = rleLength !== undefined && bytes[0] === 86 && bytes[1] === 66
@@ -548,7 +553,7 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
 
     const key = blockKey(x, probeY, z);
     const index = (probeY * SZ + z) * SX + x;
-    // Frontier & Redrock now shape HQ structures above plateau floor (y > 36),
+    // All Conquest battlefields now shape HQ structures above plateau floor,
     // matching arenas: every map's spawn probe publishes a partial chip shape,
     // then clears it within this same tick.
     const deltas = engineA.tickBlocks;

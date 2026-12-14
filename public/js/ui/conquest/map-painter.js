@@ -11,6 +11,7 @@ import { paintMapEventUnit } from './map-events.js';
 export const OVERVIEW_URLS = Object.freeze({
   frontier: './assets/maps/frontier-overview.png',
   redrock: './assets/maps/redrock-overview.png',
+  fjord: './assets/maps/fjord-overview.png',
 });
 export const OVERVIEW_URL = OVERVIEW_URLS.frontier;
 let overviewUrl = OVERVIEW_URL;

@@ -13,7 +13,7 @@ const faces = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -
 // Map-frame shape codes have a 16-bit table. Fresh dents and rubble share
 // a smaller budget so the table fits even if every shape is unique.
 // At the cap existing cuts can deepen and whole-cell damage still works.
-export const MAX_CHIPPED_CELLS = 32768;
+export const MAX_CHIPPED_CELLS = 65536;
 
 function arenaProtection(meta) {
   const battlefield = battlefieldDamageProtection(meta.id);

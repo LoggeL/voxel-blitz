@@ -18,6 +18,8 @@ import { RADAR_EVENTS } from './radar.js';
 import { TRESTLE_EVENT } from './trestle.js';
 // slot comeback (both maps, trailing team call-in):
 import { COMEBACK_EVENT } from './comeback.js';
+// slot viaduct (Ironfjord Valkyrie Viaduct collapse):
+import { VIADUCT_EVENT } from './viaduct.js';
 // end of import slots
 
 /** Every map event the game knows, in no particular order. */
@@ -34,5 +36,7 @@ export const MAP_EVENT_DEFS = Object.freeze([
   TRESTLE_EVENT,
   // slot comeback:
   COMEBACK_EVENT,
+  // slot viaduct:
+  VIADUCT_EVENT,
   // end of list slots
 ].filter(Boolean));

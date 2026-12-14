@@ -2,6 +2,7 @@ import { FRONTIER_PLAN } from './conquest-contract.js';
 import { frontierSurfaceY } from './world/frontier-terrain.js';
 import { getMapDimensions } from './world/dimensions.js';
 import { redrockCaptureShots, redrockCaptureSurface } from './redrock-capture-shots.js';
+import { fjordCaptureShots, fjordCaptureSurface } from './fjord-capture-shots.js';
 
 const shot = (map, id, position, target, fov = 75, mode = null, options = {}) => Object.freeze({
   map,
@@ -27,7 +28,7 @@ const HQ = FRONTIER_PLAN.hqs.alpha;
  * world when that is not the planned one.
  */
 // Planned surfaces per battlefield (`surface` on a shot, Frontier by default).
-const PLANNED_SURFACES = Object.freeze({ frontier: frontierSurfaceY, redrock: redrockCaptureSurface });
+const PLANNED_SURFACES = Object.freeze({ frontier: frontierSurfaceY, redrock: redrockCaptureSurface, fjord: fjordCaptureSurface });
 const plannedSurface = (entry) => PLANNED_SURFACES[entry?.surface] || frontierSurfaceY;
 
 const groundShot = (id, from, to, fov, options = {}) => {
@@ -56,10 +57,11 @@ function resolveAnchors(from, to, surfaceY) {
 }
 
 /**
- * Frontier airspace cameras (shared/world/airspace.js): absolute positions,
+ * Battlefield airspace cameras (shared/world/airspace.js): absolute positions,
  * most of them over the apron beyond the map; `airspace` marks them.
  */
-const airShot = (id, position, target, fov) => shot('frontier', id, position, target, fov, 'conquest', { airspace: true });
+const airShotFor = (map) => (id, position, target, fov) => shot(map, id, position, target, fov, 'conquest', { airspace: true });
+const airShot = airShotFor('frontier');
 
 const battlefieldOverview = (map) => {
   const { sx, sz } = getMapDimensions(map);
@@ -187,6 +189,8 @@ export const MAP_CAPTURE_SHOTS = Object.freeze([
   frontierOverview(),
   // Redrock Canyon (shared/redrock-capture-shots.js), overview included.
   ...redrockCaptureShots({ groundShot, headShot, overview: () => battlefieldOverview('redrock') }),
+  // Ironfjord (shared/fjord-capture-shots.js), overview included.
+  ...fjordCaptureShots({ groundShot, headShot, airShot: airShotFor('fjord'), overview: () => battlefieldOverview('fjord') }),
   shot('harbor', 'hero', [174, 80, 136], [94, 18, 68], 64),
   shot('harbor', 'cargo-lanes', [75, 19, 104], [98, 25, 61], 78),
   shot('harbor', 'freight-lightboxes', [65, 16.62, 61], [43, 23, 46], 76),

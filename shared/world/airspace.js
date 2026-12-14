@@ -25,6 +25,9 @@ export const AIRSPACE = Object.freeze({
   }),
   // Redrock Canyon flies the same envelope over red desert badlands.
   redrock: Object.freeze({ combat: 480, limit: 800, botMargin: 120 }),
+  // Ironfjord flies a wide Nordic alpine fjord envelope over outer snowfields,
+  // boreal spruce slopes and the widening glacial fjord channels.
+  fjord: Object.freeze({ combat: 540, limit: 900, botMargin: 130 }),
 });
 
 /** The airspace of a map, or null (no aircraft beyond the map). */
@@ -164,6 +167,53 @@ function redrockField(edge, river) {
   };
 }
 
+/**
+ * Ironfjord's outer alpine fjord: the snow-capped granite rim rolls out into
+ * glacially carved highlands (56-104 m) with wind-drifted snowfields
+ * (APRON_KIND.DESERT -> SAND), dark gneiss ridges (RED_ROCK -> DUST_ROCK),
+ * boreal spruce woods (FOREST with 7-12 m canopy) in sheltered valleys and a
+ * widening deep fjord channel exiting north and south.
+ */
+function fjordField(edge, fjord) {
+  return (x, z, gap) => {
+    let h = 60 + 16 * fbm(x / 320, z / 320, 4, 97) + 7 * fbm(x / 88, z / 88, 3, 103);
+    const ridge = 1 - Math.abs(fbm(x / 190, z / 190, 3, 107));
+    if (ridge > 0.62) h += (ridge - 0.62) * 86;
+    let water = 0, dr = Infinity, half = fjord.half;
+    if (z < 0 || z > fjord.sz) {
+      const out = z < 0 ? -z : z - fjord.sz;
+      const centre = fjord.x + 68 * fbm(out / 300, z < 0 ? 3.5 : 9.5, 3, 113) * smooth(0, 180, out);
+      dr = Math.abs(x - centre);
+      half = fjord.half + out * 0.08;
+      // Steep glacially carved fjord walls rising out of the water channel.
+      const valley = smooth(half + 4, half + 84, dr);
+      h = fjord.bank + (h - fjord.bank) * valley;
+      if (dr < half) { h = fjord.bed; water = fjord.surface; }
+    }
+    const top = edge(x, z) + 1, blend = smooth(0, 150, gap);
+    h = top + (h - top) * blend;
+    if (water && blend < 1) water = fjord.surface;
+    h = Math.round(clamp(h, fjord.bed, 104));
+    let kind;
+    if (water && h < water) kind = APRON_KIND.WATER;
+    else if (dr < half + 10 + gap * 0.04) kind = APRON_KIND.SHORE;
+    else if (h > 90) kind = fbm(x / 95, z / 95, 2, 127) > 0.15 ? APRON_KIND.ROCK : APRON_KIND.DESERT;
+    else if (h > 64) {
+      const crag = fbm(x / 110, z / 110, 3, 131);
+      kind = crag > 0.3 ? APRON_KIND.ROCK : crag > 0.14 ? APRON_KIND.RED_ROCK : APRON_KIND.DESERT;
+    } else {
+      const wood = fbm(x / 125, z / 125, 3, 137) + 0.22 * fbm(x / 32, z / 32, 2, 139);
+      const snow = fbm(x / 90 + 20, z / 90, 2, 149);
+      if (wood > 0.08 && gap > 28 && h < 58) kind = APRON_KIND.FOREST;
+      else if (h > 50 && snow > -0.15) kind = APRON_KIND.DESERT;
+      else if (snow > 0.25) kind = APRON_KIND.GRAVEL;
+      else kind = h < 42 && fbm(x / 70, z / 70, 2, 151) < 0.1 ? APRON_KIND.MEADOW : APRON_KIND.DRY;
+    }
+    const canopy = kind === APRON_KIND.FOREST ? 7 + Math.round(5 * (fbm(x / 22, z / 22, 2, 157) * 0.5 + 0.5)) : 0;
+    return { h: h + canopy, kind, canopy, water: kind === APRON_KIND.WATER ? water : 0 };
+  };
+}
+
 const APRONS = new Map();
 
 /**
@@ -190,7 +240,9 @@ export function apronFor(mapId, dimensions, edgeTop) {
     ? frontierField(edge, { x: sx / 2, sz, half: 19, bed: 17, surface: 22, bank: 30 })
     : mapId === 'redrock'
       ? redrockField(edge, { x: sx / 2, sz, half: 9, bed: 16, north: 26, south: 19 })
-      : (x, z) => ({ h: edge(x, z) + 1, kind: APRON_KIND.MEADOW, canopy: 0, water: 0 });
+      : mapId === 'fjord'
+        ? fjordField(edge, { x: sx / 2, sz, half: 16, bed: 15, surface: 23, bank: 30 })
+        : (x, z) => ({ h: edge(x, z) + 1, kind: APRON_KIND.MEADOW, canopy: 0, water: 0 });
   for (let iz = 0; iz < nz; iz++) {
     for (let ix = 0; ix < nx; ix++) {
       let x0 = origin + ix * CELL, z0 = origin + iz * CELL;

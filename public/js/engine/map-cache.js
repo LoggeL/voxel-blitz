@@ -24,11 +24,11 @@ const PERSIST_LIMIT = 6;
 /** Fingerprints announced per admission (server/protocol/admission.js MAX_ADMISSION_MAP_CACHE). */
 const ANNOUNCE_LIMIT = 8;
 /**
- * Template bytes kept (memory and storage): both Conquest battlefields at once
- * (Frontier 2.0 MB + Redrock Canyon 1.56 MB) plus an arena, so switching
- * between the two battlefields never re-downloads either template.
+ * Template bytes kept (memory and storage): all Conquest battlefields at once
+ * (Frontier ~2.1 MB + Redrock Canyon ~1.6 MB + Ironfjord ~3-4 MB) plus arenas,
+ * so switching between battlefields never re-downloads a template.
  */
-export const MAP_CACHE_BYTE_BUDGET = 4 * 1024 * 1024;
+export const MAP_CACHE_BYTE_BUDGET = 12 * 1024 * 1024;
 
 export class MapCache {
   constructor({ storage = (typeof caches !== 'undefined' ? caches : null), limit = PERSIST_LIMIT,

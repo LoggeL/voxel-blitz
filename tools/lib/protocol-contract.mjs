@@ -40,8 +40,8 @@ export const CONQUEST_BRIDGE_KEY = 'br';
 export const CONQUEST_FLAG_TUPLE_LENGTH = 6;
 export const CONQUEST_SQUAD_TUPLE_LENGTH = 3;
 export const CONQUEST_SQUAD_TUPLE_MAX_LENGTH = 4;
-/** 400 B before contract v6; the weather tuple `wx` adds about 26 B. */
-export const CONQUEST_MATCH_BUDGET_BYTES = 440;
+/** 400 B before contract v6; weather tuple `wx` (+26 B) and 7-flag battlefields (+~60 B) fit under 560 B. */
+export const CONQUEST_MATCH_BUDGET_BYTES = 560;
 /** Contract v7: the map event rows `ev` / `evp` ride `match.conquest` under a budget of their own (MAP_EVENT_RULES.wire.budgetBytes). */
 export const CONQUEST_MAP_EVENT_KEYS = 'ev,evp';
 /** Contract v8: the ammo pouch list `pch` rides only change and keyframe ticks, under a budget of its own. */

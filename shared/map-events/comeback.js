@@ -26,7 +26,7 @@ export const comebackKindOf = code => COMEBACK_KINDS[(code | 0) - 1] ?? null;
 
 export const COMEBACK_EVENT = defineMapEvent({
   id: 'comeback',
-  maps: ['frontier', 'redrock'],
+  maps: ['frontier', 'redrock', 'fjord'],
   kind: 'callin',
   name: 'Call-in',
   short: 'CALL-IN',

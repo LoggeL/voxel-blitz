@@ -11,7 +11,7 @@ export const CONQUEST_RULES = Object.freeze({
   captureHalfMs: 8000,
   maxRateMult: 2.5,
   decayPerSec: 0.05,
-  bleedMsByFlags: Object.freeze({ 3: 3000, 4: 2000, 5: 1000 }),
+  bleedMsByFlags: Object.freeze({ 3: 3000, 4: 2000, 5: 1000, 6: 750, 7: 500 }),
   deathTicketCost: 1,
   ticketLowFractions: Object.freeze([0.25, 0.1]),
   respawnMs: 6000,
@@ -72,6 +72,8 @@ export const BREAKTHROUGH_RULES = Object.freeze({
     frontier: Object.freeze([Object.freeze(['A', 'B']), Object.freeze(['C']), Object.freeze(['D', 'E'])]),
     // Redrock Canyon mirrors Frontier's layout: oasis and mine, then the dam, then radar and railhead.
     redrock: Object.freeze([Object.freeze(['A', 'B']), Object.freeze(['C']), Object.freeze(['D', 'E'])]),
+    // Ironfjord: western shipyard & village, the central fjord line (viaduct, citadel, hydro), then observatory & foundry.
+    fjord: Object.freeze([Object.freeze(['A', 'B']), Object.freeze(['C', 'D', 'E']), Object.freeze(['F', 'G'])]),
   }),
   // Hull changes per side, keyed by the HQ pad suffix of `<team>-<pad>` spawns: the attackers
   // bring a second tank (offset in metres in the attackers' frame, mirrored for bravo; 20 m

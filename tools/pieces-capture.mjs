@@ -114,7 +114,7 @@ function resolveShot(entry) {
   const [first, second] = entry.split('/');
   const [map, raw] = second === undefined ? [null, first] : [first, second];
   const found = [];
-  for (const candidate of map ? [map] : ['frontier', 'redrock']) {
+  for (const candidate of map ? [map] : ['frontier', 'redrock', 'fjord']) {
     const shot = findMapCaptureShot(candidate, BLDG_SHOT_ALIASES[`${candidate}/${raw}`] ?? raw);
     if (shot) found.push(shot);
   }
@@ -128,7 +128,7 @@ function selectSites(spec) {
   const out = [];
   for (const word of wanted) {
     const rows = word === 'all' ? all
-      : word === 'frontier' || word === 'redrock' ? all.filter((site) => site.map === word)
+      : word === 'frontier' || word === 'redrock' || word === 'fjord' ? all.filter((site) => site.map === word)
         : word === 'pilots' ? all.filter((site) => site.pilot)
           : all.filter((site) => site.id === word || `${site.map}/${site.id}` === word);
     if (!rows.length) throw new Error(`unknown site: ${word}`);

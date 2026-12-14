@@ -82,6 +82,44 @@ export const DEPOT_SITES = Object.freeze({
       road: Object.freeze({ shape: 'box', x0: 196, z0: 378, x1: 220, z1: 391 }),
     }),
   }),
+  fjord: Object.freeze({
+    // Ironfjord East (Krag Depot, bound to Flag G Borealis Foundry): upright tank farm + forecourt bay.
+    east: Object.freeze({
+      id: 'krag', name: 'KRAG DEPOT', flag: 'G',
+      pump: Object.freeze({ x: 808.5, y: 34, z: 528.5 }),
+      anchor: Object.freeze({ x: 808.5, y: 36, z: 488.5 }),
+      tanks: Object.freeze([
+        Object.freeze({ id: 'tank-w', x: 802.5, z: 483.5, y0: 35, shape: 'upright', box: Object.freeze({ x0: 798, y0: 36, z0: 479, x1: 806, y1: 42, z1: 487 }) }),
+        Object.freeze({ id: 'tank-e', x: 814.5, z: 483.5, y0: 35, shape: 'upright', box: Object.freeze({ x0: 810, y0: 36, z0: 479, x1: 818, y1: 42, z1: 487 }) }),
+        Object.freeze({ id: 'tank-s', x: 808.5, z: 495.5, y0: 35, shape: 'upright', box: Object.freeze({ x0: 804, y0: 36, z0: 491, x1: 812, y1: 42, z1: 499 }) }),
+      ]),
+      bund: Object.freeze({ x0: 795, z0: 475, x1: 821, z1: 503 }),
+      wreck: Object.freeze([
+        Object.freeze({ id: 'canopy', x0: 800, y0: 34, z0: 522, x1: 816, y1: 42, z1: 534 }),
+        Object.freeze({ id: 'pipes', x0: 807, y0: 34, z0: 500, x1: 809, y1: 42, z1: 505 }),
+      ]),
+      canopy: Object.freeze({ x: 808, z: 528, r: 6 }),
+      road: Object.freeze({ shape: 'box', x0: 794, z0: 506, x1: 818, z1: 518 }),
+    }),
+    // Ironfjord West (Warden Depot, bound to Flag A Nordhavn Shipyard): horizontal fuel tanks + forecourt bay.
+    west: Object.freeze({
+      id: 'warden', name: 'WARDEN DEPOT', flag: 'A',
+      pump: Object.freeze({ x: 217.5, y: 34, z: 495.5 }),
+      anchor: Object.freeze({ x: 216.5, y: 35, z: 532.5 }),
+      tanks: Object.freeze([
+        Object.freeze({ id: 'tank-nw', x: 210.5, z: 528.5, y0: 34, shape: 'horiz', box: Object.freeze({ x0: 206, y0: 35, z0: 526, x1: 214, y1: 41, z1: 530 }) }),
+        Object.freeze({ id: 'tank-ne', x: 222.5, z: 528.5, y0: 34, shape: 'horiz', box: Object.freeze({ x0: 218, y0: 35, z0: 526, x1: 226, y1: 41, z1: 530 }) }),
+        Object.freeze({ id: 'tank-s', x: 216.5, z: 539.5, y0: 34, shape: 'horiz', box: Object.freeze({ x0: 211, y0: 35, z0: 537, x1: 221, y1: 41, z1: 541 }) }),
+      ]),
+      bund: Object.freeze({ x0: 203, z0: 522, x1: 229, z1: 548 }),
+      wreck: Object.freeze([
+        Object.freeze({ id: 'canopy', x0: 209, y0: 34, z0: 488, x1: 225, y1: 42, z1: 500 }),
+        Object.freeze({ id: 'pipes', x0: 215, y0: 34, z0: 519, x1: 217, y1: 41, z1: 526 }),
+      ]),
+      canopy: Object.freeze({ x: 217, z: 494, r: 6 }),
+      road: Object.freeze({ shape: 'box', x0: 206, z0: 506, x1: 230, z1: 518 }),
+    }),
+  }),
 });
 
 /** The site of a depot definition on a map, or null. */
@@ -217,17 +255,22 @@ const TEXTS = Object.freeze({
 });
 
 function depotDef(id, side, name) {
-  const sites = Object.freeze({ frontier: DEPOT_SITES.frontier[side], redrock: DEPOT_SITES.redrock[side] });
+  const sites = Object.freeze({
+    frontier: DEPOT_SITES.frontier[side],
+    redrock: DEPOT_SITES.redrock[side],
+    fjord: DEPOT_SITES.fjord[side],
+  });
+  const flags = new Set(Object.values(sites).map(s => s.flag));
   return defineMapEvent({
     id,
-    maps: ['frontier', 'redrock'],
+    maps: ['frontier', 'redrock', 'fjord'],
     kind: 'supply',
     name,
     short: 'DEPOT',
     glyph: 'depot-service',
-    anchor: { frontier: sites.frontier.anchor, redrock: sites.redrock.anchor },
-    // The east depot binds to E on both maps; the west one to A (Frontier) or B (Redrock): `sites[map].flag`.
-    flag: sites.frontier.flag === sites.redrock.flag ? sites.frontier.flag : null,
+    anchor: { frontier: sites.frontier.anchor, redrock: sites.redrock.anchor, fjord: sites.fjord.anchor },
+    // Each site's flag is read from `sites[map].flag`; def.flag is set only when identical across all maps.
+    flag: flags.size === 1 ? sites.frontier.flag : null,
     big: true,
     repeat: null,
     breakthrough: true,

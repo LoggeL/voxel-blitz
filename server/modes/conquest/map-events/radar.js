@@ -24,7 +24,7 @@
 // rematch restores the world and reset() starts the radar over.
 import { AIR, isSolidBlock } from '../../../../shared/world/blocks.js';
 import { isAircraftType, isDroneType } from '../../../../shared/vehicle-defs.js';
-import { radarFallZone, radarPartCells } from '../../../../shared/map-events/radar.js';
+import { RADAR_SITES, radarFallZone, radarPartCells } from '../../../../shared/map-events/radar.js';
 import { evCreak } from '../../../protocol/events.js';
 import { MapEventController } from './controller.js';
 
@@ -254,6 +254,4 @@ export class RadarController extends MapEventController {
 }
 
 /** The controller of every radar id (the server registry spreads it into its radar slot). */
-export const RADAR_CONTROLLERS = Object.freeze({
-  'radar-aldric': RadarController, 'radar-ridge': RadarController, 'radar-mesa': RadarController, 'radar-palmera': RadarController,
-});
+export const RADAR_CONTROLLERS = Object.freeze(Object.fromEntries(Object.keys(RADAR_SITES).map(id => [id, RadarController])));

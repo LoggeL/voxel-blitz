@@ -45,7 +45,7 @@ const option = (name, fallback) => {
 };
 const ROOT = path.resolve(option('root', TOOL_ROOT));
 const MAP = option('map', 'frontier');
-if (!['frontier', 'redrock'].includes(MAP)) throw new Error(`invalid --map: ${MAP}`);
+if (!['frontier', 'redrock', 'fjord'].includes(MAP)) throw new Error(`invalid --map: ${MAP}`);
 /** A module of the measured checkout (its contract version and map, not this one's). */
 const fromRoot = relative => import(pathToFileURL(path.join(ROOT, relative)).href);
 const RUNS = Math.max(1, Number(option('runs', 3)));

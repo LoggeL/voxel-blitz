@@ -11,11 +11,13 @@ import { createStateApi } from '../shared/world/state.js';
 import { FLUID_BLOCKS, GLASS, STONE, isSolidBlock } from '../shared/world/blocks.js';
 import { shapeFromBoxes, shapeHasMaterial, solidFrom, fullShape } from '../shared/world/voxel-shapes.js';
 import { MAP_SHAPED_HEADER_BYTES, MAP_SHAPED_VERSION } from '../shared/world/serialize.js';
-import { SHAPE_CAPS, createShapePass } from '../shared/world/shape-pass.js';
+import { SHAPE_CAPS, createShapePass, shapeCapsFor } from '../shared/world/shape-pass.js';
 import { generateFrontierV2Into } from '../shared/world/frontier-sites/generate.js';
 import { generateRedrockInto } from '../shared/world/redrock-sites/generate.js';
+import { generateFjordInto } from '../shared/world/fjord-sites/generate.js';
 import { frontierTerrain } from '../shared/world/frontier-terrain.js';
 import { redrockTerrain } from '../shared/world/redrock-terrain.js';
+import { fjordTerrain } from '../shared/world/fjord-terrain.js';
 import { RADAR_SITES } from '../shared/map-events/radar.js';
 import { WEIR } from '../shared/map-events/weir.js';
 import { PHYSICS, boxCollides, solidBelow } from '../shared/player-movement.js';
@@ -26,6 +28,7 @@ import { SurfaceNav } from '../server/bot-surface-nav.js';
 const MAPS = {
   frontier: { generate: generateFrontierV2Into, terrain: frontierTerrain, fnv: '2d3a3f6b', bytes: 2018094 },
   redrock: { generate: generateRedrockInto, terrain: redrockTerrain, fnv: '7c47d30e', bytes: 1565649 },
+  fjord: { generate: generateFjordInto, terrain: fjordTerrain, fnv: '386ffede', bytes: 4552769 },
 };
 const TICK = 1 / 60;
 
@@ -159,8 +162,9 @@ function ruleCases(mapId, world, blocks, kit) {
   };
   const terrain = MAPS[mapId].terrain();
   const groundCell = (x, z) => [x, terrain.heights[z * sx + x], z];
+  const skyY = dimensions.sy - 5;
   refused('bedrock layer', [200, 0, 200], 'outside');
-  refused('air', [200, 75, 200], 'air');
+  refused('air', [200, skyY, 200], 'air');
   refused('open ground', groundCell(200, 130), 'natural', 'rock', 'road');
   check(pass.refusal(200, 5, 200, slab(GLASS)) === 'material', `${mapId} a shape without the cell's block id is refused`);
   check(pass.refusal(200, 5, 200, null) === 'empty', `${mapId} an empty shape is refused`);
@@ -169,18 +173,24 @@ function ruleCases(mapId, world, blocks, kit) {
     refused(`radar mount ${site.flag}`, [Math.floor(x), Math.floor(y) - 1, Math.floor(z)],
       'radar', 'natural', 'ladder', 'bridge', 'air');
   }
-  // HQ runway strip & helipad floor stay protected ('airfield'), while HQ hangar walls/roof (y >= 37) may be shaped.
-  refused('HQ runway', [44, 36, 384], 'airfield', 'natural');
-  refused('HQ helipad', [112, 36, 300], 'airfield', 'natural');
-  let hangar = null;
-  for (let x = 70; x <= 106 && !hangar; x++) for (let z = 228; z <= 262 && !hangar; z++) hangar = first(x, z, 39, 45);
-  check(hangar && why(...hangar) === null, `${mapId} rule HQ hangar wall at ${hangar}: ${hangar ? why(...hangar) : 'missing'}, expected accepted (null)`);
-  if (mapId === 'frontier') {
-    refused('Iron Bridge deck', [384, 25, 383], 'bridge', 'natural', 'flag', 'spawn');
-    refused('sluice gate leaf', [WEIR.bays[0].x0, WEIR.shutTopY, WEIR.gateZ], 'gate', 'water');
+  if (mapId === 'fjord') {
+    refused('Koldvik runway', [52, 42, 512], 'airfield', 'natural');
+    refused('Valkyrie Viaduct deck', [512, 36, 236], 'bridge', 'flag', 'spawn', 'natural');
+    refused('fjord boat-lane', [512, 22, 236], 'air', 'water', 'airfield', 'bridge');
   } else {
-    refused('dam crest road', [384, 33, 383], 'bridge');
-    refused('radar head column', first(564, 249, 34, 45), 'radar');
+    // HQ runway strip & helipad floor stay protected ('airfield'), while HQ hangar walls/roof (y >= 37) may be shaped.
+    refused('HQ runway', [44, 36, 384], 'airfield', 'natural');
+    refused('HQ helipad', [112, 36, 300], 'airfield', 'natural');
+    let hangar = null;
+    for (let x = 70; x <= 106 && !hangar; x++) for (let z = 228; z <= 262 && !hangar; z++) hangar = first(x, z, 39, 45);
+    check(hangar && why(...hangar) === null, `${mapId} rule HQ hangar wall at ${hangar}: ${hangar ? why(...hangar) : 'missing'}, expected accepted (null)`);
+    if (mapId === 'frontier') {
+      refused('Iron Bridge deck', [384, 25, 383], 'bridge', 'natural', 'flag', 'spawn');
+      refused('sluice gate leaf', [WEIR.bays[0].x0, WEIR.shutTopY, WEIR.gateZ], 'gate', 'water');
+    } else {
+      refused('dam crest road', [384, 33, 383], 'bridge');
+      refused('radar head column', first(564, 249, 34, 45), 'radar');
+    }
   }
   // Something built is accepted, written with its id, and given back as a block.
   let wall = null;
@@ -201,7 +211,7 @@ function ruleCases(mapId, world, blocks, kit) {
     && world.shapeAt(...wall) === null && at(...wall) === id, `${mapId}: a full shape gives the block back`);
   const refusedBefore = pass.refused;
   check(!pass.put(...wall, fullShape(id)) && pass.refused === refusedBefore, `${mapId}: an unchanged block is no refusal`);
-  check(!pass.put(200, 75, 200, shape) && pass.refused === refusedBefore + 1, `${mapId}: refusals are counted`);
+  check(!pass.put(200, skyY, 200, shape) && pass.refused === refusedBefore + 1, `${mapId}: refusals are counted`);
 }
 
 for (const mapId of mapIds) {
@@ -234,12 +244,13 @@ for (const mapId of mapIds) {
   const picked = (x, z) => !args.site || siteBoxes.some((b) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1);
 
   // Rules, boxes and caps of every shaped cell.
+  const caps = shapeCapsFor(mapId);
   const rules = createShapePass({ world: rerun, blocks, dimensions: shaped.dimensions, mapId, features: kit.features });
   const entries = new Map(shaped.shapeEntries());
   const broken = [], cells = [];
   for (const name of names) {
     const { box, cells: own } = report.sites[name];
-    check(own.length <= SHAPE_CAPS.site, `${mapId} ${name}: ${own.length} cells, cap ${SHAPE_CAPS.site}`);
+    check(own.length <= caps.site, `${mapId} ${name}: ${own.length} cells, cap ${caps.site}`);
     for (const i of own) {
       const x = i % sx, z = (i % layer) / sx | 0, y = i / layer | 0, shape = entries.get(i);
       cells.push([x, y, z]);
@@ -253,8 +264,8 @@ for (const mapId of mapIds) {
   }
   check(!broken.length, `${mapId}: ${broken.length} cells break the rules, e.g. ${broken.slice(0, 8).join('; ')}`);
   const distinct = new Set([...entries.values()].map((s) => s.code)).size;
-  check(shaped.shapeCount <= SHAPE_CAPS.maps[mapId], `${mapId}: ${shaped.shapeCount} cells, cap ${SHAPE_CAPS.maps[mapId]}`);
-  check(distinct <= SHAPE_CAPS.distinct, `${mapId}: ${distinct} distinct shapes, cap ${SHAPE_CAPS.distinct}`);
+  check(shaped.shapeCount <= caps.map, `${mapId}: ${shaped.shapeCount} cells, cap ${caps.map}`);
+  check(distinct <= caps.distinct, `${mapId}: ${distinct} distinct shapes, cap ${caps.distinct}`);
 
   // Walking in: at least as often as on the unshaped map.
   const fine = view(shaped), coarse = view(plain);

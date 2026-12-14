@@ -48,6 +48,15 @@ import * as redrockRadar from './sites/redrock-radar.js';
 import * as redrockRailhead from './sites/redrock-railhead.js';
 import * as redrockPlaces from './sites/redrock-places.js';
 import * as redrockHq from './sites/redrock-hq.js';
+import * as fjordShipyard from './sites/fjord-shipyard.js';
+import * as fjordVillage from './sites/fjord-village.js';
+import * as fjordViaduct from './sites/fjord-viaduct.js';
+import * as fjordCitadel from './sites/fjord-citadel.js';
+import * as fjordHydro from './sites/fjord-hydro.js';
+import * as fjordObservatory from './sites/fjord-observatory.js';
+import * as fjordFoundry from './sites/fjord-foundry.js';
+import * as fjordLocations from './sites/fjord-locations.js';
+import * as fjordAirfields from './sites/fjord-airfields.js';
 
 /** Floats per vertex of a stored piece: position 3, normal 3, uv 2, material, tone. */
 export const STRIDE = 10;
@@ -63,6 +72,11 @@ export const SITE_MODULES = Object.freeze({
     ['redrock-oasis', redrockOasis], ['redrock-mine', redrockMine], ['redrock-dam', redrockDam],
     ['redrock-radar', redrockRadar], ['redrock-railhead', redrockRailhead], ['redrock-places', redrockPlaces],
     ['redrock-hq', redrockHq],
+  ]),
+  fjord: Object.freeze([
+    ['fjord-shipyard', fjordShipyard], ['fjord-village', fjordVillage], ['fjord-viaduct', fjordViaduct],
+    ['fjord-citadel', fjordCitadel], ['fjord-hydro', fjordHydro], ['fjord-observatory', fjordObservatory],
+    ['fjord-foundry', fjordFoundry], ['fjord-locations', fjordLocations], ['fjord-airfields', fjordAirfields],
   ]),
 });
 

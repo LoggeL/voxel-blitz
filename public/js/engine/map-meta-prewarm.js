@@ -3,6 +3,7 @@
 // callers of getMapMeta(id) before it lands simply build it themselves; both
 // paths run the same shared code and give equal data.
 import { primeBattlefieldMetadata } from '../../../shared/world/metadata.js';
+import { isBattlefieldMap } from '../../../shared/world/battlefields.js';
 
 const pending = new Map();
 /** 'idle' | 'running' | 'primed' | 'failed' (debug and the join profile read it). */
@@ -17,7 +18,7 @@ const setState = (mapId, state) => {
 
 /** Start the worker once per page and map; resolves true when the metadata was primed. */
 export function prewarmBattlefieldMetadata(mapId = 'frontier') {
-  if (mapId !== 'frontier' && mapId !== 'redrock') return Promise.resolve(false);
+  if (!isBattlefieldMap(mapId)) return Promise.resolve(false);
   if (pending.has(mapId)) return pending.get(mapId);
   setState(mapId, 'running');
   const job = new Promise((resolve) => {

@@ -97,6 +97,20 @@ export const TILE = {
   REDROCK_ASPHALT_DUST: 182,
   FRONTIER_CLIFF_STONE: 183, FRONTIER_CLIFF_SHALE: 184, FRONTIER_CLIFF_DARK: 185,
   REDROCK_CLIFF_RED: 186, REDROCK_CLIFF_OCHRE: 187, REDROCK_CLIFF_CREAM: 188,
+  // Ironfjord's Nordic Alpine Glacial Fjord palette (slots 189..233).
+  FJORD_SNOW: 189, FJORD_SNOW_DRIFT: 190, FJORD_SNOW_CRUST: 191,
+  FJORD_ICE: 192, FJORD_ICE_CLIFF: 193, FJORD_FROST_SNOW: 194,
+  FJORD_TUNDRA_TOP: 195, FJORD_TUNDRA_SIDE: 196, FJORD_HEATHER_TOP: 197, FJORD_HEATHER_SIDE: 198,
+  FJORD_GRANITE: 199, FJORD_GRANITE_SNOW: 200, FJORD_CLIFF: 201, FJORD_CLIFF_STRATA: 202,
+  FJORD_ASHLAR: 203, FJORD_GRAVEL: 204, FJORD_PERMAFROST: 205, FJORD_SLUSH: 206, FJORD_NEEDLES: 207,
+  FJORD_PINE: 208, FJORD_PINE_TOP: 209, FJORD_LEAVES: 210,
+  FJORD_SLATE_ROOF: 211, FJORD_SLATE_SNOW: 212, FJORD_COPPER_ROOF: 213,
+  FJORD_DARK_TIMBER: 214, FJORD_HONEY_PLANK: 215, FJORD_FALU_TIMBER: 216,
+  FJORD_OCHRE_TIMBER: 217, FJORD_FROST_PLASTER: 218, FJORD_BRICK: 219, FJORD_COBBLE: 220,
+  FJORD_NAVAL_SIDING: 221, FJORD_OCHRE_SIDING: 222,
+  FJORD_CONCRETE: 223, FJORD_CONC_JOINT_X: 224, FJORD_CONC_JOINT_Z: 225, FJORD_CONC_JOINT_XZ: 226,
+  FJORD_CONC_FROST: 227, FJORD_CONC_STAIN: 228, FJORD_CONC_SEAM: 229,
+  FJORD_ASPHALT: 230, FJORD_ASPHALT_FROST: 231, FJORD_PALE: 232, FJORD_RUNWAY_LINE: 233,
 };
 
 /** Contiguous TILE slot span for vertical cliff strata side faces (chunks.js). */
@@ -1437,6 +1451,331 @@ function redrockAsphaltDust(x, y) {
   ];
 }
 
+// --------------------------------------------------- Ironfjord (Nordic Alpine)
+// Sunlit glacial snowfields, sapphire glacier ice, dark wet Norwegian fjord
+// gneiss & alpine granite, frosted tundra, snow-laden spruce, dark slate &
+// patinated copper roofs, Falu-red/ochre/tarred timber and weathered arctic
+// naval concrete with expansion joints, frost drifts and oil stains.
+
+function fjordSnow(x, y) {
+  const m = mottle(x, y, 401);
+  const wave = Math.sin(((x + y * 2) / 16) * Math.PI * 2) * 5;
+  const g = grain(x, y, 402, 7) - 3;
+  let r = 225 + m * 10 + wave * 0.8 + g;
+  let gr = 233 + m * 9 + wave * 0.9 + g;
+  let b = 243 + m * 7 + wave + g;
+  if (grain(x, y, 403, 47) === 0) { r += 10; gr += 10; b += 8; }                // ice crystal glint
+  return [clamp255(r), clamp255(gr), clamp255(b), 255];
+}
+
+function fjordSnowDrift(x, y) {
+  const drift = [0, 0, 1, 1, 0, -1, -1, 0][x >> 1];
+  const layer = (y + drift + 16) & 7;
+  const band = [5, 7, 3, -3, -9, -6, -1, 3][layer];
+  const m = mottle(x, y, 404) * 7 + (grain(x, y, 405, 7) - 3);
+  return [clamp255(216 + band + m), clamp255(226 + band * 0.9 + m), clamp255(239 + band * 0.7 + m), 255];
+}
+
+function fjordSnowCrust(x, y) {
+  const m = mottle(x, y, 406);
+  const ridge = Math.sin(((x * 2 - y) / 16) * Math.PI * 2);
+  const g = grain(x, y, 407, 7) - 3;
+  const s = ridge > 0.45 ? 11 : ridge < -0.55 ? -13 : ridge * 6;
+  return [clamp255(212 + m * 10 + s + g), clamp255(225 + m * 9 + s * 0.9 + g), clamp255(240 + m * 7 + s * 0.7 + g), 255];
+}
+
+function fjordIce(x, y) {
+  const m = mottle(x, y, 408);
+  const g = grain(x, y, 409, 9) - 4;
+  let r = 126 + m * 18 + g, gr = 182 + m * 16 + g, b = 214 + m * 14 + g;
+  const crack = ((x * 2 + y + (grain(x >> 2, y >> 2, 410, 3) - 1)) & 15);
+  if (crack === 0 && tileNoise(x, y, 4, 411) > 0.35) { r = 204; gr = 232; b = 246; } // frost pressure vein
+  else if (crack === 8 && tileNoise(x, y, 4, 412) > 0.42) { r -= 38; gr -= 36; b -= 30; } // sapphire fracture
+  return [clamp255(r), clamp255(gr), clamp255(b), 255];
+}
+
+function fjordIceCliff(x, y) {
+  const m = mottle(x, y, 413);
+  const g = grain(x, y, 414, 7) - 3;
+  const facet = Math.sin(((x * 2 + y * 3) / 16) * Math.PI * 2) * 7
+    + Math.cos(((x * 3 - y * 2) / 16) * Math.PI * 2) * 5;
+  let r = 122 + m * 16 + facet * 0.85 + g;
+  let gr = 180 + m * 15 + facet * 0.9 + g;
+  let b = 214 + m * 12 + facet * 0.75 + g;
+  const vein = ((x * 2 + y + (grain(x >> 2, y >> 2, 415, 3) - 1)) & 15);
+  if (vein === 0 && tileNoise(x, y, 4, 411) > 0.46) { r += 26; gr += 22; b += 15; }  // translucent frost fracture
+  else if (vein === 9 && tileNoise(x, y, 4, 412) > 0.48) { r -= 20; gr -= 15; b -= 8; } // deep sapphire facet shadow
+  else if (grain(x, y, 403, 53) === 0) { r += 16; gr += 14; b += 10; }              // ice crystal glint
+  return [clamp255(r), clamp255(gr), clamp255(b), 255];
+}
+
+function fjordFrostSnow(x, y) {
+  const m = mottle(x, y, 416);
+  const g = grain(x, y, 417, 11) - 5;
+  let r = 196 + m * 14 + g, gr = 208 + m * 13 + g, b = 222 + m * 11 + g;
+  if (grain(x, y, 418, 29) === 0) { r = 116; gr = 124; b = 134; }               // exposed slate grit
+  else if (tileNoise(x, y, 4, 419) > 0.74) { r += 20; gr += 20; b += 18; }      // snow drift patch
+  return [clamp255(r), clamp255(gr), clamp255(b), 255];
+}
+
+function fjordPermafrost(x, y) {
+  const m = mottle(x, y, 420);
+  const g = grain(x, y, 421, 13) - 6;
+  let r = 74 + m * 10 + g, gr = 68 + m * 9 + g, b = 66 + m * 8 + g;
+  if (grain(x, y, 422, 37) === 0) { r = 122; gr = 126; b = 132; }               // granite grit
+  else if (grain(x, y, 423, 53) === 0) { r = 166; gr = 176; b = 186; }          // frost vein
+  return [clamp255(r), clamp255(gr), clamp255(b), 255];
+}
+
+function fjordTundraTop(x, y) {
+  const m = mottle(x, y, 424);
+  const g = grain(x, y, 425, 13) - 6;
+  let r = 76 + m * 12 + (g >> 1), gr = 98 + m * 14 + g, b = 72 + m * 9 + (g >> 1);
+  if (tileNoise(x, y, 4, 426) > 0.72) { r = 178 + m * 8; gr = 190 + m * 8; b = 198 + m * 6; } // rime frost patch
+  else if (grain(x, y, 427, 23) < 2) { r = 112 + g; gr = 126 + g; b = 98 + g; } // pale lichen
+  return [clamp255(r), clamp255(gr), clamp255(b), 255];
+}
+
+function fjordTundraSide(x, y) {
+  const lip = 3 + grain(x, 0, 428, 3);
+  if (y < lip - 1) { const p = fjordTundraTop(x, y); return [p[0] * 0.92 | 0, p[1] * 0.93 | 0, p[2] * 0.94 | 0, 255]; }
+  if (y < lip) return [56, 70, 58, 255];
+  return fjordPermafrost(x, y);
+}
+
+function fjordHeatherTop(x, y) {
+  const m = mottle(x, y, 429);
+  const g = grain(x, y, 430, 13) - 6;
+  let r = 132 + m * 14 + g, gr = 120 + m * 12 + g, b = 92 + m * 9 + (g >> 1);
+  if (tileNoise(x, y, 4, 431) > 0.68) { r = 190 + m * 8; gr = 200 + m * 8; b = 208 + m * 6; } // snow-frost dusting
+  else if (grain(x, y, 432, 19) < 2) { r -= 28; gr -= 24; b -= 18; }            // dark heather tufts
+  return [clamp255(r), clamp255(gr), clamp255(b), 255];
+}
+
+function fjordHeatherSide(x, y) {
+  const lip = 2 + grain(x, 0, 433, 3);
+  if (y < lip - 1) { const p = fjordHeatherTop(x, y); return [p[0] * 0.92 | 0, p[1] * 0.92 | 0, p[2] * 0.93 | 0, 255]; }
+  if (y < lip) return [84, 78, 66, 255];
+  return fjordPermafrost(x, y);
+}
+
+function fjordGranite(x, y) {
+  const m = mottle(x, y, 434);
+  let v = 98 + m * 16 + (grain(x, y, 435, 13) - 6);
+  if (tileNoise(x, y, 2, 436) > 0.84) v += 16;                                  // pale quartz flecks
+  if (grain(x, y, 437, 43) === 0) v -= 24;                                      // biotite pits
+  return [clamp255(v - 2), clamp255(v + 4), clamp255(v + 12), 255];
+}
+
+function fjordGraniteSnow(x, y) {
+  const cover = tileNoise(x, y, 8, 438) * 0.65 + tileNoise(x, y, 4, 439) * 0.35;
+  if (cover < 0.28) return fjordGranite(x, y);
+  const s = fjordSnow(x, y);
+  if (cover < 0.36) {
+    const r = fjordGranite(x, y);
+    return [(s[0] + r[0]) >> 1, (s[1] + r[1]) >> 1, (s[2] + r[2]) >> 1, 255];
+  }
+  return s;
+}
+
+function fjordCliff(x, y) {
+  const m = mottle(x, y, 440);
+  let v = 84 + m * 16 + (grain(x, y, 441, 13) - 6);
+  if (tileNoise(x, y, 4, 442) > 0.72) v += 18;                                  // pale gneiss quartz bands
+  else if (grain(x, y, 446, 31) === 0) v -= 14;                                 // dark mica flecks
+  if (grain(x, y, 443, 41) === 0) return [162, 178, 194, 255];                  // alpine frost grain
+  return [clamp255(v - 3), clamp255(v + 3), clamp255(v + 13), 255];
+}
+
+function fjordCliffStrata(x, y) {
+  const fold = Math.sin(((y * 2 + x) / 16) * Math.PI * 2) * 7
+    + Math.sin(((y - x * 2) / 16) * Math.PI * 2) * 4;
+  const m = mottle(x, y, 445) * 14 + (grain(x, y, 444, 13) - 6);
+  let v = 80 + fold + m;
+  if (tileNoise(x, y, 4, 442) > 0.74) v += 18;                                  // pale metamorphic quartz vein
+  else if (grain(x, y, 446, 37) === 0) v -= 16;                                 // dark gneiss cleavage grain
+  if (tileNoise(x, y, 4, 447) > 0.78 && grain(x, y, 446, 3) === 0) {
+    return [168, 184, 198, 255];                                                // windblown rime-frost grain
+  }
+  return [clamp255(v - 3), clamp255(v + 3), clamp255(v + 13), 255];
+}
+
+function fjordAshlar(x, y) {
+  if (sandstoneJoint(x, y)) return dustColor([96, 104, 114], grain(x, y, 447, 7) - 3);
+  const blockTone = (grain((x + (y >> 3) * 8) >> 4, y >> 3, 448, 5) - 2) * 5;
+  const bevel = (y & 7) === 0 ? 10 : (y & 7) === 6 ? -8 : 0;
+  const v = 148 + blockTone + bevel + mottle(x, y, 449) * 7 + (grain(x, y, 450, 7) - 3);
+  return [clamp255(v - 4), clamp255(v + 1), clamp255(v + 9), 255];
+}
+
+function fjordGravel(x, y) {
+  const cell = grain(x >> 1, y >> 1, 451, 7);
+  const g = grain(x, y, 452, 9) - 4;
+  let v = 104 + cell * 8 + g;
+  if (((x ^ y) & 3) === 0 && cell > 4) v -= 22;
+  if (grain(x, y, 453, 29) === 0) v += 36;                                      // frost grit
+  return [clamp255(v - 2), clamp255(v + 2), clamp255(v + 9), 255];
+}
+
+function fjordSlush(x, y) {
+  const m = mottle(x, y, 454);
+  const g = grain(x, y, 455, 11) - 5;
+  let r = 64 + m * 10 + g, gr = 70 + m * 10 + g, b = 78 + m * 10 + g;
+  if (tileNoise(x, y, 4, 456) > 0.72) { r += 48; gr += 56; b += 64; }           // icy slush puddle glint
+  return [clamp255(r), clamp255(gr), clamp255(b), 255];
+}
+
+function fjordNeedles(x, y) {
+  const m = mottle(x, y, 457);
+  if (tileNoise(x, y, 4, 458) > 0.72) return fjordFrostSnow(x, y);
+  const g = grain(x, y, 459, 11) - 5;
+  let r = 82 + m * 10 + g, gr = 68 + m * 8 + g, b = 56 + m * 6;
+  if ((x * 3 + y * 5) % 7 === 0) { r += 18; gr += 14; b += 10; }
+  return [clamp255(r), clamp255(gr), clamp255(b), 255];
+}
+
+function fjordPine(x, y) {
+  const cluster = (((x >> 1) * 11 ^ (y >> 1) * 19 ^ ((x - y + 16) >> 2) * 5) >>> 0) % 3;
+  const base = [[22, 50, 42], [30, 64, 52], [40, 78, 62]][cluster];
+  const shade = grain(x, y, 460, 11) - 5;
+  if (y < 4 && tileNoise(x, y, 4, 461) > 0.62) return dustColor([204, 218, 230], shade); // snow-rimmed upper bough
+  if (grain(x, y, 462, 13) === 0) return dustColor([196, 212, 224], shade);              // frost-dusted tips
+  if (grain(x, y, 463, 17) < 2) return [14, 34, 28, 255];                                // deep bough gap
+  return dustColor(base, shade);
+}
+
+function fjordPineTop(x, y) {
+  if (tileNoise(x, y, 4, 464) > 0.44) return fjordSnow(x, y);
+  return fjordPine(x, y);
+}
+
+function fjordLeaves(x, y) {
+  const leaf = leaves(x, y);
+  if (!leaf[3]) return leaf;
+  const cluster = ((x >> 1) * 13 ^ (y >> 1) * 23 ^ ((x + y) >> 2) * 7) % 3;
+  const base = [[62, 82, 74], [82, 102, 94], [116, 134, 126]][cluster];
+  const shade = leaf[0] - [42, 55, 70][cluster];
+  return [clamp255(base[0] + shade), clamp255(base[1] + shade), clamp255(base[2] + (shade >> 1)), 255];
+}
+
+function fjordSlateRoof(x, y) {
+  const course = y >> 2, ly = y & 3;
+  if (roofJoint(x, y)) return dustColor([34, 40, 50], grain(x, y, 465, 5) - 2);
+  const tile = (x + (course & 1) * 8) >> 3;
+  const tone = (grain(tile, course, 466, 5) - 2) * 5;
+  const lip = ly === 0 ? 12 : 0;
+  const g = grain(x, y, 467, 7) - 3 + mottle(x, y, 468) * 5;
+  return [clamp255(54 + tone + lip + g), clamp255(62 + tone + lip + g), clamp255(74 + tone + lip + g), 255];
+}
+
+function fjordSlateSnow(x, y) {
+  const ly = y & 3;
+  if (ly <= 1 && tileNoise(x, y, 4, 469) > 0.36) return fjordSnow(x, y);
+  return fjordSlateRoof(x, y);
+}
+
+function fjordCopperRoof(x, y) {
+  const seam = x & 3;
+  const m = mottle(x, y, 470) * 12 + (grain(x, y, 471, 7) - 3);
+  const delta = seam === 0 ? -24 : seam === 1 ? 16 : 0;
+  return [clamp255(70 + delta + m), clamp255(114 + delta + m), clamp255(110 + delta + m), 255];
+}
+
+function fjordDarkTimber(x, y) {
+  const board = x >> 2;
+  const tone = (grain(board, 0, 472, 5) - 2) * 4;
+  if (boardColumnJoint(x)) return [36, 30, 28, 255];
+  const fiber = (tileNoise(x * 4 + board, y, 4, 473) - 0.5) * 18;
+  let r = 62 + tone + fiber, g = 54 + tone * 0.9 + fiber * 0.85, b = 48 + tone * 0.8 + fiber * 0.7;
+  if ((x & 3) === 1 && (y === 2 || y === 13)) { r = 84; g = 88; b = 94; }
+  return [clamp255(r), clamp255(g), clamp255(b), 255];
+}
+
+function fjordHoneyPlank(x, y) {
+  const board = (y >> 2) & 3;
+  const tone = (grain(board, 0, 474, 7) - 3) * 4;
+  if (boardRowJoint(x, y)) return [108, 82, 54, 255];
+  const fiber = (tileNoise(x, y * 4 + board * 5, 4, 475) - 0.5) * 20;
+  const g = grain(x, y, 476, 7) - 3;
+  return [clamp255(172 + tone + fiber + g), clamp255(138 + tone * 0.85 + fiber * 0.8 + g), clamp255(96 + tone * 0.6 + g), 255];
+}
+
+function fjordFaluTimber(x, y) {
+  const board = x >> 2;
+  const tone = (grain(board, 0, 477, 5) - 2) * 5;
+  if (boardColumnJoint(x)) return [78, 24, 22, 255];
+  const fiber = (tileNoise(x * 4 + board, y, 4, 478) - 0.5) * 18;
+  const g = grain(x, y, 479, 7) - 3;
+  let r = 144 + tone + fiber + g, gr = 48 + tone * 0.4 + fiber * 0.4, b = 42 + tone * 0.3 + fiber * 0.3;
+  if (y === 14 && grain(x, 0, 480, 3) === 0) { r += 26; gr += 36; b += 40; }    // faint bottom frost rim
+  return [clamp255(r), clamp255(gr), clamp255(b), 255];
+}
+
+function fjordOchreTimber(x, y) {
+  const n = grain(x, y, 481, 9) - 4 + mottle(x, y, 482) * 7;
+  const clap = sidingJoint(x, y) ? -28 : (y & 7) === 0 ? 12 : 0;
+  return [clamp255(188 + n + clap), clamp255(146 + n + clap), clamp255(74 + n + clap), 255];
+}
+
+function fjordFrostPlaster(x, y) {
+  const m = mottle(x, y, 483);
+  const g = grain(x, y, 484, 7) - 3;
+  let r = 218 + m * 8 + g, gr = 224 + m * 8 + g, b = 230 + m * 7 + g;
+  if (tileNoise(x, y, 4, 485) > 0.84) { r -= 18; gr -= 16; b -= 14; }
+  return [clamp255(r), clamp255(gr), clamp255(b), 255];
+}
+
+function fjordBrick(x, y) {
+  const course = (y >> 2) & 7;
+  const headOff = (course & 1) * 4;
+  if (brickJoint(x, y)) {
+    const m = grain(x, y, 486, 7) - 3;
+    return [clamp255(162 + m), clamp255(166 + m), clamp255(172 + m), 255];
+  }
+  const brickCol = ((x + headOff) >> 3) & 1;
+  const tone = grain(brickCol, course, 487, 11) * 3;
+  const fleck = grain(x, y, 488, 11) - 5 + mottle(x, y, 489) * 5;
+  let r = 122 + tone + fleck, gr = 64 + tone * 0.6 + fleck * 0.5, b = 56 + fleck * 0.5;
+  if ((y & 3) === 0) { r -= 12; gr -= 7; b -= 6; }
+  return [clamp255(r), clamp255(gr), clamp255(b), 255];
+}
+
+function fjordCobble(x, y) {
+  const course = y >> 2;
+  const shift = cobbleShift(y);
+  if (cobbleJoint(x, y)) return dustColor([58, 64, 72], grain(x, y, 490, 7) - 3);
+  const stoneTone = grain((x + shift) >> 2, course, 491, 5) * 8 - 16;
+  const base = grain((x + shift) >> 2, course, 492, 3) === 0 ? [124, 130, 138] : [104, 112, 122];
+  return dustColor(base, stoneTone + grain(x, y, 493, 9) - 4 + ((y & 3) === 0 ? 10 : 0));
+}
+
+function fjordConcrete(x, y) {
+  const m = mottle(x, y, 494);
+  let v = 148 + m * 10 + (grain(x, y, 495, 9) - 4);
+  if (grain(x, y, 496, 61) === 0) v -= 16;
+  if (tileNoise(x, y, 2, 497) > 0.88) v += 8;
+  return [clamp255(v - 3), clamp255(v + 2), clamp255(v + 8), 255];
+}
+
+function fjordConcJoint(x, y, alongX, alongZ) {
+  const c = fjordConcrete(x, y);
+  const gap = (alongX && y === 15) || (alongZ && x === 0);
+  const arris = (alongX && y === 14) || (alongZ && x === 1);
+  const d = gap ? -36 + grain(x, y, 498, 9) : arris ? 13 : 0;
+  return [clamp255(c[0] + d), clamp255(c[1] + d), clamp255(c[2] + d + (arris ? 4 : 0)), 255];
+}
+
+function fjordConcFrost(x, y) {
+  const c = fjordConcrete(x, y);
+  const frost = Math.max(0, (tileNoise(x, y, 4, 499) - 0.35) / 0.65);
+  return [
+    clamp255(c[0] + (214 - c[0]) * frost * 0.72),
+    clamp255(c[1] + (224 - c[1]) * frost * 0.72),
+    clamp255(c[2] + (236 - c[2]) * frost * 0.72),
+    255,
+  ];
+}
+
 /** Frontier stratified mountain granite cliff face (STONE side). */
 function frontierCliffStone(x, y) {
   const drift = [0, 0, 1, 1, 1, 0, 0, -1, -1, -1, 0, 0, 1, 0, 0, -1][x];
@@ -1502,6 +1841,49 @@ function redrockCliffCream(x, y) {
   const g = dustGrain(x, y, 657, 9) - 4 + (dustGrain(x >> 2, y >> 2, 658, 7) - 3);
   if (bed === 11 && dustGrain(x, y, 659, 4) < 3) return dustColor([176, 146, 106], g >> 1);
   return dustColor([214, 184, 140], tone + cross + g);
+}
+
+function fjordConcStain(x, y) {
+  const c = fjordConcrete(x, y);
+  const reach = Math.hypot((x - 7) * 1.1, y - 8) + (tileNoise(x, y, 4, 500) - 0.5) * 7;
+  const dark = Math.max(0, Math.min(1, (6.5 - reach) / 3)) * 34;
+  return [clamp255(c[0] - dark), clamp255(c[1] - dark), clamp255(c[2] - dark * 0.85), 255];
+}
+
+function fjordConcSeam(x, y) {
+  const c = fjordConcrete(x, y);
+  const k = y === 15 ? -30 : y === 14 ? 10 : ((x === 4 || x === 12) && y === 7) ? -22 : 0;
+  return [clamp255(c[0] + k), clamp255(c[1] + k), clamp255(c[2] + k), 255];
+}
+
+function fjordAsphalt(x, y) {
+  const n = grain(x, y, 501, 11) - 5 + mottle(x, y, 502) * 6;
+  const speck = grain(x, y, 503, 29) === 0 ? 18 : 0;
+  return [clamp255(56 + n + speck), clamp255(62 + n + speck), clamp255(70 + n + speck), 255];
+}
+
+function fjordAsphaltFrost(x, y) {
+  const c = fjordAsphalt(x, y);
+  const drift = Math.max(0, (tileNoise(x, y, 4, 504) - 0.38) / 0.62) * 0.58;
+  return [
+    clamp255(c[0] + (194 - c[0]) * drift),
+    clamp255(c[1] + (206 - c[1]) * drift),
+    clamp255(c[2] + (220 - c[2]) * drift),
+    255,
+  ];
+}
+
+function fjordPale(x, y) {
+  const m = mottle(x, y, 505);
+  let v = 206 + m * 8 + (grain(x, y, 506, 7) - 3);
+  if (grain(x, y, 507, 73) < 2) v -= 14;
+  return [clamp255(v - 2), clamp255(v + 3), clamp255(v + 10), 255];
+}
+
+function fjordRunwayLine(x, y) {
+  if (grain(x, y, 508, 37) === 0) return fjordAsphalt(x, y);
+  const v = grain(x, y, 509, 7) - 3 + mottle(x, y, 510) * 5;
+  return [clamp255(212 + v), clamp255(218 + v), clamp255(222 + v), 255];
 }
 
 export const TILE_PAINTERS = Object.freeze({
@@ -1679,6 +2061,51 @@ export const TILE_PAINTERS = Object.freeze({
   [TILE.REDROCK_CLIFF_RED]: redrockCliffRed,
   [TILE.REDROCK_CLIFF_OCHRE]: redrockCliffOchre,
   [TILE.REDROCK_CLIFF_CREAM]: redrockCliffCream,
+  [TILE.FJORD_SNOW]: fjordSnow,
+  [TILE.FJORD_SNOW_DRIFT]: fjordSnowDrift,
+  [TILE.FJORD_SNOW_CRUST]: fjordSnowCrust,
+  [TILE.FJORD_ICE]: fjordIce,
+  [TILE.FJORD_ICE_CLIFF]: fjordIceCliff,
+  [TILE.FJORD_FROST_SNOW]: fjordFrostSnow,
+  [TILE.FJORD_TUNDRA_TOP]: fjordTundraTop,
+  [TILE.FJORD_TUNDRA_SIDE]: fjordTundraSide,
+  [TILE.FJORD_HEATHER_TOP]: fjordHeatherTop,
+  [TILE.FJORD_HEATHER_SIDE]: fjordHeatherSide,
+  [TILE.FJORD_GRANITE]: fjordGranite,
+  [TILE.FJORD_GRANITE_SNOW]: fjordGraniteSnow,
+  [TILE.FJORD_CLIFF]: fjordCliff,
+  [TILE.FJORD_CLIFF_STRATA]: fjordCliffStrata,
+  [TILE.FJORD_ASHLAR]: fjordAshlar,
+  [TILE.FJORD_GRAVEL]: fjordGravel,
+  [TILE.FJORD_PERMAFROST]: fjordPermafrost,
+  [TILE.FJORD_SLUSH]: fjordSlush,
+  [TILE.FJORD_NEEDLES]: fjordNeedles,
+  [TILE.FJORD_PINE]: fjordPine,
+  [TILE.FJORD_PINE_TOP]: fjordPineTop,
+  [TILE.FJORD_LEAVES]: fjordLeaves,
+  [TILE.FJORD_SLATE_ROOF]: fjordSlateRoof,
+  [TILE.FJORD_SLATE_SNOW]: fjordSlateSnow,
+  [TILE.FJORD_COPPER_ROOF]: fjordCopperRoof,
+  [TILE.FJORD_DARK_TIMBER]: fjordDarkTimber,
+  [TILE.FJORD_HONEY_PLANK]: fjordHoneyPlank,
+  [TILE.FJORD_FALU_TIMBER]: fjordFaluTimber,
+  [TILE.FJORD_OCHRE_TIMBER]: fjordOchreTimber,
+  [TILE.FJORD_FROST_PLASTER]: fjordFrostPlaster,
+  [TILE.FJORD_BRICK]: fjordBrick,
+  [TILE.FJORD_COBBLE]: fjordCobble,
+  [TILE.FJORD_NAVAL_SIDING]: (x, y) => siding([54, 88, 116], x, y),
+  [TILE.FJORD_OCHRE_SIDING]: (x, y) => siding([192, 148, 60], x, y),
+  [TILE.FJORD_CONCRETE]: fjordConcrete,
+  [TILE.FJORD_CONC_JOINT_X]: (x, y) => fjordConcJoint(x, y, true, false),
+  [TILE.FJORD_CONC_JOINT_Z]: (x, y) => fjordConcJoint(x, y, false, true),
+  [TILE.FJORD_CONC_JOINT_XZ]: (x, y) => fjordConcJoint(x, y, true, true),
+  [TILE.FJORD_CONC_FROST]: fjordConcFrost,
+  [TILE.FJORD_CONC_STAIN]: fjordConcStain,
+  [TILE.FJORD_CONC_SEAM]: fjordConcSeam,
+  [TILE.FJORD_ASPHALT]: fjordAsphalt,
+  [TILE.FJORD_ASPHALT_FROST]: fjordAsphaltFrost,
+  [TILE.FJORD_PALE]: fjordPale,
+  [TILE.FJORD_RUNWAY_LINE]: fjordRunwayLine,
 });
 
 // ------------------------------------------------------------- face mapping
@@ -1915,6 +2342,49 @@ function redrockSurface(tile, x, z, { sx }, face, y) {
   return tile;
 }
 
+const FJORD_JOINTS = Object.freeze([null, TILE.FJORD_CONC_JOINT_X, TILE.FJORD_CONC_JOINT_Z, TILE.FJORD_CONC_JOINT_XZ]);
+
+/**
+ * Ironfjord's location- and elevation-aware surface weathering (looks only):
+ * snow-capped high granite & fjord cliffs, snow-laden pine crowns, frosted
+ * slate roofs, 4 m harbour/airbase concrete slab joints + frost patches + oil
+ * stains, 4 m vertical formwork lift seams, runway/quay lane stripes and pale
+ * hangar soffits.
+ */
+function fjordSurface(tile, x, z, { sx }, face, y) {
+  if (tile === TILE.CORRUGATED_STEEL) return face === 3 ? TILE.QUAY_SOFFIT : tile;
+  if (tile === TILE.FJORD_CONCRETE) {
+    if (face !== 2 && face !== 3) return y % 4 === 0 ? TILE.FJORD_CONC_SEAM : tile;
+    if (face !== 2) return tile;
+    const joint = (x % QUAY_SLAB === 0 ? 1 : 0) + (z % QUAY_SLAB === 0 ? 2 : 0);
+    if (joint) return FJORD_JOINTS[joint];
+    const slab = quayHash(Math.floor(x / QUAY_SLAB), Math.floor(z / QUAY_SLAB), 514);
+    if (slab < 140) return TILE.FJORD_CONC_FROST;
+    return y <= 43 && quayHash(x, z, 515) < 24 ? TILE.FJORD_CONC_STAIN : tile;
+  }
+  if (face !== 2) return tile;
+  if (tile === TILE.FJORD_PINE) return TILE.FJORD_PINE_TOP;
+  if (tile === TILE.FJORD_GRANITE) return y >= 46 ? TILE.FJORD_GRANITE_SNOW : tile;
+  if (tile === TILE.FJORD_CLIFF) return y >= 44 ? TILE.FJORD_GRANITE_SNOW : tile;
+  if (tile === TILE.FJORD_SNOW) {
+    return y >= 56 || quayHash(x >> 2, z >> 2, 516) < 220 ? TILE.FJORD_SNOW_CRUST : tile;
+  }
+  if (tile === TILE.FJORD_SLATE_ROOF) {
+    return y >= 34 && quayHash(x >> 1, z >> 1, 517) < 620 ? TILE.FJORD_SLATE_SNOW : tile;
+  }
+  if (tile === TILE.FJORD_TUNDRA_TOP || tile === TILE.FJORD_HEATHER_TOP) {
+    return y >= 46 ? TILE.FJORD_FROST_SNOW : tile;
+  }
+  if (tile === TILE.FJORD_ASPHALT) {
+    return quayHash(x >> 1, z >> 1, 518) < 240 ? TILE.FJORD_ASPHALT_FROST : tile;
+  }
+  if (tile === TILE.FJORD_PALE) {
+    const airfield = y === 42 && (x < 180 || x > sx - 180);
+    return airfield || y <= 27 ? TILE.FJORD_RUNWAY_LINE : tile;
+  }
+  return tile;
+}
+
 /**
  * Per-map surface treatment, applied by the chunk mesher on top of faceTile:
  * `remap` swaps whole tiles (for example the near-black BEDROCK streets of
@@ -1989,6 +2459,55 @@ export const MAP_SURFACES = Object.freeze({
       [TILE.REDROCK_STRATA]: TILE.REDROCK_CLIFF_RED, [TILE.REDROCK_BAND]: TILE.REDROCK_CLIFF_CREAM,
     }),
     zone: redrockSurface, boundary: false, pilasterEvery: 0,
+  }),
+  // Ironfjord's Nordic Alpine Glacial Fjord palette: sunlit alpine snow (SAND),
+  // frost-packed snow (BB_SAND), blue glacial ice (MC_CLAY), cold granite &
+  // dark fjord cliffs (STONE/DUST_ROCK), dressed pale granite ashlar
+  // (DUST_SANDSTONE), frosted tundra/heather, snow-dusted spruce (PINE_LEAVES),
+  // Norwegian slate & copper roofs, Falu-red/ochre/tarred timber, and frost-
+  // weathered harbour/airfield concrete with slab joints, frost & oil stains.
+  fjord: Object.freeze({
+    remap: Object.freeze({
+      [TILE.SAND]: TILE.FJORD_SNOW,
+      [TILE.BB_SAND]: TILE.FJORD_FROST_SNOW,
+      [TILE.MC_CLAY]: TILE.FJORD_ICE,
+      [TILE.STONE]: TILE.FJORD_GRANITE,
+      [TILE.DUST_ROCK]: TILE.FJORD_CLIFF,
+      [TILE.DUST_SANDSTONE]: TILE.FJORD_ASHLAR,
+      [TILE.GRASS_TOP]: TILE.FJORD_TUNDRA_TOP,
+      [TILE.GRASS_SIDE]: TILE.FJORD_TUNDRA_SIDE,
+      [TILE.MEADOW_TOP]: TILE.FJORD_TUNDRA_TOP,
+      [TILE.MEADOW_SIDE]: TILE.FJORD_TUNDRA_SIDE,
+      [TILE.DRY_GRASS_TOP]: TILE.FJORD_HEATHER_TOP,
+      [TILE.DRY_GRASS_SIDE]: TILE.FJORD_HEATHER_SIDE,
+      [TILE.GRAVEL]: TILE.FJORD_GRAVEL,
+      [TILE.DIRT]: TILE.FJORD_PERMAFROST,
+      [TILE.MUD]: TILE.FJORD_SLUSH,
+      [TILE.PINE_NEEDLES]: TILE.FJORD_NEEDLES,
+      [TILE.PINE_LEAVES]: TILE.FJORD_PINE,
+      [TILE.LEAVES]: TILE.FJORD_LEAVES,
+      [TILE.ROOF]: TILE.FJORD_SLATE_ROOF,
+      [TILE.TERRACOTTA_ROOF]: TILE.FJORD_COPPER_ROOF,
+      [TILE.TIMBER]: TILE.FJORD_DARK_TIMBER,
+      [TILE.PLANK]: TILE.FJORD_HONEY_PLANK,
+      [TILE.DUST_WOOD]: TILE.FJORD_FALU_TIMBER,
+      [TILE.DUST_PLASTER]: TILE.FJORD_OCHRE_TIMBER,
+      [TILE.WHITE_PLASTER]: TILE.FJORD_FROST_PLASTER,
+      [TILE.BRICK]: TILE.FJORD_BRICK,
+      [TILE.COBBLE_WALL]: TILE.FJORD_COBBLE,
+      [TILE.TEAL_SIDING]: TILE.FJORD_NAVAL_SIDING,
+      [TILE.YELLOW_SIDING]: TILE.FJORD_OCHRE_SIDING,
+      [TILE.CONCRETE]: TILE.FJORD_CONCRETE,
+      [TILE.ASPHALT]: TILE.FJORD_ASPHALT,
+      [TILE.PALE]: TILE.FJORD_PALE,
+    }),
+    sides: Object.freeze({
+      [TILE.FJORD_SNOW]: TILE.FJORD_SNOW_DRIFT,
+      [TILE.FJORD_ICE]: TILE.FJORD_ICE_CLIFF,
+      [TILE.FJORD_CLIFF]: TILE.FJORD_CLIFF_STRATA,
+    }),
+    zone: fjordSurface,
+    boundary: false, pilasterEvery: 0,
   }),
 });
 const NO_SURFACE = Object.freeze({ remap: null, boundary: false, pilasterEvery: 0 });
@@ -2065,6 +2584,8 @@ const NO_RING_DARKEN = new Set([
   TILE.REDROCK_CLIFF_RED, TILE.REDROCK_CLIFF_OCHRE, TILE.REDROCK_CLIFF_CREAM,
   // Waterworld's finishes carry their own joints, or none at all.
   ...Object.entries(TILE).filter(([name]) => name.startsWith('WW_')).map(([, slot]) => slot),
+  // Ironfjord's alpine & industrial finishes supply their own seamless surfaces or joints.
+  ...Object.entries(TILE).filter(([name]) => name.startsWith('FJORD_')).map(([, slot]) => slot),
   ...Object.entries(TILE).filter(([name]) => name.startsWith('MC_')).map(([, slot]) => slot),
 ]);
 const RING_DARKEN = 0.9;
@@ -2093,6 +2614,11 @@ const JOINTS = new Map([
   [TILE.CONC_JOINT_XZ, (x, y) => y === 15 || x === 0], [TILE.CONC_SEAM, (_x, y) => y === 15],
   [TILE.REDROCK_CONC_JOINT_X, (_x, y) => y === 15], [TILE.REDROCK_CONC_JOINT_Z, (x) => x === 0],
   [TILE.REDROCK_CONC_JOINT_XZ, (x, y) => y === 15 || x === 0], [TILE.REDROCK_CONC_SEAM, (_x, y) => y === 15],
+  [TILE.FJORD_ASHLAR, sandstoneJoint], [TILE.FJORD_BRICK, brickJoint], [TILE.FJORD_COBBLE, cobbleJoint],
+  [TILE.FJORD_SLATE_ROOF, roofJoint], [TILE.FJORD_COPPER_ROOF, (x) => (x & 3) === 0],
+  [TILE.FJORD_DARK_TIMBER, boardColumnJoint], [TILE.FJORD_FALU_TIMBER, boardColumnJoint],
+  [TILE.FJORD_HONEY_PLANK, boardRowJoint], [TILE.FJORD_OCHRE_TIMBER, sidingJoint],
+  [TILE.FJORD_NAVAL_SIDING, sidingJoint], [TILE.FJORD_OCHRE_SIDING, sidingJoint],
 ]);
 /** Texels raised above their surroundings: bolt heads and crate slats. */
 const RAISED = new Map([

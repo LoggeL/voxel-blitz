@@ -7,6 +7,7 @@
 //   node tools/conquest-action-test.mjs --seconds 90 --report out.json --no-gate
 //   node tools/conquest-action-test.mjs --difficulty easy --trace --dump-stuck   # diagnostics
 //   node tools/conquest-action-test.mjs --map redrock     # the same gate on Redrock Canyon
+//   node tools/conquest-action-test.mjs --map fjord       # mega-map (1024 m, 7 flags) action gate
 //
 // Run it through .conquest-work/heavy.sh on a shared machine: ~10 800 ticks.
 import assert from 'node:assert/strict';
@@ -26,6 +27,9 @@ import { kitOfPlayer } from '../server/bot-commander.js';
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => {
+  const prefix = `--${name}=`;
+  const eq = args.find(arg => arg.startsWith(prefix));
+  if (eq !== undefined) return eq.slice(prefix.length);
   const i = args.indexOf(`--${name}`);
   return i >= 0 && i + 1 < args.length ? args[i + 1] : fallback;
 };
@@ -72,7 +76,8 @@ if (!SKIP_P0) {
   const policy = game.mode.policy;
   policy.setLobbyTeam?.(bot, 'alpha');
   policy.setLobbyTeam?.(target, 'bravo');
-  const flagC = meta.conquest.flags.find(f => f.id === 'C');
+  const flagC = meta.conquest.flags.find(f => f.home == null && f.spawns.some(s => flat(s, f) <= f.radius - 2))
+    ?? meta.conquest.flags.find(f => f.id === 'C');
   // Bot on a spawn cell inside the zone, the enemy on another of the flag's
   // spawn cells 12-35 m away with a clear eye-to-chest line.
   // The enemy stands toward the nearest bravo flag: the axis a holding bot watches.
@@ -88,7 +93,7 @@ if (!SKIP_P0) {
     if (raycastVoxels(game.solidAt, a.x, a.y + 1.6, a.z, dir[0] / len, dir[1] / len, dir[2] / len, len)) continue;
     if (!pair || off(a, b) < off(pair[0], pair[1])) pair = [a, b];
   }
-  assert(pair, 'P0: flag C offers a spawn pair with a clear line of sight');
+  assert(pair, `P0: flag ${flagC.id} offers a spawn pair with a clear line of sight`);
   const [spot, far] = pair;
   for (let i = 0; i < 3; i++) game.step(TICK_MS);
   Object.assign(bot, { x: spot.x, y: spot.y, z: spot.z, vx: 0, vy: 0, vz: 0, spawnProtectedUntil: 0 });
@@ -106,9 +111,9 @@ if (!SKIP_P0) {
     }
   }
   const shots = events.filter(e => e.kind === 'shoot' && e.id === bot.id).length;
-  assert(shots > 0, `P0: a bot inside capture zone C fires at a visible enemy (shots ${shots})`);
+  assert(shots > 0, `P0: a bot inside capture zone ${flagC.id} fires at a visible enemy (shots ${shots})`);
   assert(inZoneTicks / ticks > 0.8, `P0: the bot keeps holding the zone while it fights (${(inZoneTicks / ticks).toFixed(2)})`);
-  console.log(`P0 fixture: ${shots} shots from inside zone C, in-zone ${(100 * inZoneTicks / ticks).toFixed(0)} %`);
+  console.log(`P0 fixture: ${shots} shots from inside zone ${flagC.id}, in-zone ${(100 * inZoneTicks / ticks).toFixed(0)} %`);
   bots.dispose();
   game.stop?.();
 }
@@ -333,19 +338,37 @@ bots.dispose();
 game.stop?.();
 
 if (GATE) {
+  // Reference §9 thresholds are calibrated for a 768 m, 5-flag, 180 s match
+  // (Frontier / Redrock). Scale spatial and count thresholds proportionally
+  // when running a larger battlefield (e.g. 1024 m, 7-flag Ironfjord) or a
+  // shorter smoke window (--seconds < 180), keeping the 768 m / 180 s gate exact.
+  const mapScale = Math.max(1, Math.max(meta.dimensions.sx, meta.dimensions.sz) / 768);
+  const spanScale = hqs.alpha && hqs.bravo ? Math.max(mapScale, flat(hqs.alpha, hqs.bravo) / 624) : mapScale;
+  const flagScale = Math.max(1, meta.conquest.flags.length / 5);
+  const densityScale = spanScale * spanScale * flagScale;
+  const timeScale = SECONDS >= 180 ? 1 : Math.max(0.15, (SECONDS - 30) / 150);
+  const maxFirstKillS = Math.round(35 * spanScale);
+  const minInfantryKills = Math.max(2, Math.floor(25 * timeScale / densityScale));
+  const minVehicleShots = Math.max(10, Math.round(40 * timeScale));
+  const minVehicleWeaponKeys = SECONDS >= 180 ? 4 : 3;
+  const minVehicleHits = Math.max(3, Math.round(10 * timeScale));
+  const minFlagTransitions = Math.max(1, Math.round(3 * timeScale));
+  const maxRespawnEnemyM = Math.round(170 * spanScale * (1 + 0.15 * (1 - timeScale)));
+  const minTicketLoss = Math.max(5, Math.round(40 * timeScale));
+
   const failures = [];
   const gate = (ok, text) => { if (!ok) failures.push(text); };
-  gate(report.firstKillS !== null && report.firstKillS <= 35, `first kill <= 35 s (${report.firstKillS})`);
+  gate(report.firstKillS !== null && report.firstKillS <= maxFirstKillS, `first kill <= ${maxFirstKillS} s (${report.firstKillS})`);
   gate(report.firstCaptureS !== null && report.firstCaptureS <= 60, `first flag_captured <= 60 s (${report.firstCaptureS})`);
-  gate(report.infantryKills >= 25, `infantry kills >= 25 (${report.infantryKills})`);
-  gate(report.vehicleShots >= 40 && vehicleWeaponKeys.length >= 4, `vehicle-weapon shoot >= 40 across >= 4 keys (${report.vehicleShots}, ${vehicleWeaponKeys.join(',')})`);
-  gate(report.vehicleHits >= 10, `vehicle_hit >= 10 (${report.vehicleHits})`);
+  gate(report.infantryKills >= minInfantryKills, `infantry kills >= ${minInfantryKills} (${report.infantryKills})`);
+  gate(report.vehicleShots >= minVehicleShots && vehicleWeaponKeys.length >= minVehicleWeaponKeys, `vehicle-weapon shoot >= ${minVehicleShots} across >= ${minVehicleWeaponKeys} keys (${report.vehicleShots}, ${vehicleWeaponKeys.join(',')})`);
+  gate(report.vehicleHits >= minVehicleHits, `vehicle_hit >= ${minVehicleHits} (${report.vehicleHits})`);
   gate(report.vehiclesDestroyed >= 1, `vehicle_destroyed >= 1 (${report.vehiclesDestroyed})`);
-  gate(report.flagTransitions >= 3, `>= 3 flag transitions (${report.flagTransitions})`);
-  gate(report.medianRespawnEnemyM <= 170, `median respawn-to-enemy <= 170 m (${report.medianRespawnEnemyM})`);
+  gate(report.flagTransitions >= minFlagTransitions, `>= ${minFlagTransitions} flag transitions (${report.flagTransitions})`);
+  gate(report.medianRespawnEnemyM <= maxRespawnEnemyM, `median respawn-to-enemy <= ${maxRespawnEnemyM} m (${report.medianRespawnEnemyM})`);
   gate(report.seatedFraction >= 0.15 && report.seatedFraction <= 0.4, `seated time 15-40 % (${report.seatedFraction})`);
   gate(report.stuckFraction < 0.05, `stuck < 5 % (${report.stuckFraction})`);
-  gate(report.ticketLoss >= 40, `one team down >= 40 tickets (${report.ticketLoss})`);
+  gate(report.ticketLoss >= minTicketLoss, `one team down >= ${minTicketLoss} tickets (${report.ticketLoss})`);
   gate(report.tickP95Ms <= 10, `tick p95 <= 10 ms (${report.tickP95Ms})`);
   // The reference job enforces 1.2 ms. Shared Linux runners also compare against
   // a fixed revision on the same VM, allowing 5% run-to-run timing variation.

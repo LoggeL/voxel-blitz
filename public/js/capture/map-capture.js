@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { createMapState } from '../../../shared/worlddata.js';
 import { findMapCaptureShot, resolveMapCaptureShot } from '../../../shared/map-capture-shots.js';
-import { FRONTIER_PLAN } from '../../../shared/conquest-contract.js';
+import { conquestPlanFor } from '../../../shared/world/battlefield-plans.js';
 import { isBattlefieldMap } from '../../../shared/world/battlefields.js';
 import { WorldView } from '../engine/worldview.js';
 import { CombatPostProcess } from '../engine/combat-post-process.js';
@@ -10,9 +10,10 @@ import { rendererCapabilities, resolveGraphicsProfile } from '../engine/graphics
 // Static, muted map captures: no game loop, network, audio or HUD. Optional
 // layers: ?vehicles=1 parks the authored fleet (plus a shot's staged hull),
 // voxel-lit through VehicleView.lightingRoot(); ?weather=golden|mist|overcast|storm
-// overrides the Frontier mood (desert|dusk on Redrock Canyon) and, on Frontier, runs
-// the Conquest weather view pinned at that state (rain, wet ground; ?flash=1 freezes
-// a lightning strike at its peak); ?ambience=1 adds the Conquest chimney plumes,
+// overrides the battlefield mood (desert|dusk on Redrock Canyon, arctic on Ironfjord)
+// and runs the Conquest weather view on battlefields when pinned to a WEATHER_STATES
+// state (rain, wet ground; ?flash=1 freezes a lightning strike at its peak);
+// ?ambience=1 adds the Conquest chimney plumes,
 // wreck columns and off-map salvos through the shared ParticleField;
 // ?pieces=0 (today's plain mesh, the A/B base) | planes | full | 1 sets the detail of the mesh pieces
 // (engine/mesh-pieces; absent follows the tier's `meshPieces` knob, 1 that knob or 'full'; a list such as
@@ -61,16 +62,18 @@ function worldSurface(x, z) {
   return y;
 }
 
-// Battlefield cameras stand on the planned terrain (Frontier and Redrock share dimensions); a world that is not the
-// planned one yet (other dimensions) is measured directly instead.
-const plan = FRONTIER_PLAN.dimensions;
-const planned = world.dimensions.sx === plan.sx && world.dimensions.sy === plan.sy && world.dimensions.sz === plan.sz;
+// Battlefield cameras stand on their planned terrain; a world whose dimensions
+// do not match its plan yet is measured directly from the generated voxels instead.
+const battlefield = isBattlefieldMap(map) || authored.mode === 'conquest';
+const plan = battlefield ? conquestPlanFor(map)?.dimensions : null;
+const planned = Boolean(plan)
+  && world.dimensions.sx === plan.sx && world.dimensions.sy === plan.sy && world.dimensions.sz === plan.sz;
 const shot = authored.anchor
   ? resolveMapCaptureShot(authored, { surfaceY: planned ? null : worldSurface, meta: world.meta })
   : authored;
 
 const overview = shot.kind === 'orthographic';
-const far = isBattlefieldMap(map) ? 3000 : 400;
+const far = battlefield ? Math.max(3800, overview ? shot.position[1] + 200 : 0) : 400;
 const camera = overview
   ? new THREE.OrthographicCamera(-shot.scale / 2, shot.scale / 2, shot.scale / 2, -shot.scale / 2, 0.05, far)
   : new THREE.PerspectiveCamera(shot.fov, innerWidth / innerHeight, 0.05, far);
@@ -164,11 +167,14 @@ if (shot.mode === 'conquest' && params.get('ambience') === '1' && world.meta?.co
     weather: worldview.weather || 'golden', getBlock: world.getBlock });
   for (let i = 0; i < 16 * 30; i++) { ambience.update(1 / 30, camera); particles.update(1 / 30, camera); }
 }
-// Conquest weather on Frontier: the live ConquestWeatherView pinned at the ?weather= state
+// Conquest weather on battlefields: the live ConquestWeatherView pinned at the ?weather= state
 // (the server's `wx` tuple for a held state), so rain, wet ground and the blended uniforms
 // are the match's; ?flash=1 adds one strike ahead of the camera, frozen at its brightest.
+// Map-native clear moods outside WEATHER_STATES (e.g. Redrock desert/dusk, Fjord arctic)
+// keep the WorldView palette directly; map-native overcast/mist/storm presets keep their look
+// while still driving live rain, wetness and lightning.
 let weatherView = null;
-if (map === 'frontier' && params.get('weather') && !overview) {
+if (isBattlefieldMap(map) && params.get('weather') && !overview) {
   const [{ ConquestWeatherView }, { WEATHER_IDS, WEATHER_STATES, decodeConquestWeather }] = await Promise.all([
     import('../engine/conquest-weather-view.js'), import('../../../shared/conquest-weather.js'),
   ]);
@@ -178,6 +184,7 @@ if (map === 'frontier' && params.get('weather') && !overview) {
     const random = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
     weatherView = new ConquestWeatherView({ worldview, post, graphics, random });
     const index = WEATHER_IDS.indexOf(id);
+    if (map !== 'frontier' && worldview.weather === id) weatherView.looks[index] = weatherView.baseLook;
     weatherView.set(decodeConquestWeather([index, index, 0, 0, 210, Math.round(WEATHER_STATES[id].rain * 100), -1]));
     for (let i = 0; i < 30; i++) weatherView.update(1 / 30, camera);
     if (params.get('flash') === '1') {

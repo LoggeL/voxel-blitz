@@ -18,11 +18,12 @@ import { tileColor } from './atlas.js';
 import { patchVoxelLitMaterial } from './voxel-light.js';
 
 /** Maps whose plants are softened; every other map keeps exact cubes. */
-export const FOLIAGE_MAPS = new Set(['frontier', 'redrock']);
+export const FOLIAGE_MAPS = new Set(['frontier', 'redrock', 'fjord']);
 export const LEAF_IDS = new Set([LEAVES, PINE_LEAVES]);
 const TRUNK_IDS = Object.freeze({
   frontier: new Set([WOOD, BIRCH_LOG, MC_LOG]),
   redrock: new Set([DUST_WOOD, MC_CACTUS]),
+  fjord: new Set([WOOD, BIRCH_LOG, MC_LOG]),
 });
 
 /**
@@ -437,7 +438,7 @@ export function leafTufts(out, getBlock, normals, mapId, x, y, z, id) {
 
 const SPRITE_PX = 256;
 
-/** One ragged tuft: leaves, needles or small sage leaves on a clear ground. */
+/** One ragged tuft: leaves, needles, small sage leaves or snow-dusted alpine boughs on a clear ground. */
 function paintTuft(data, width, offsetX, kind, colour) {
   const base = [(colour >> 16) & 255, (colour >> 8) & 255, colour & 255];
   const half = SPRITE_PX / 2;
@@ -449,7 +450,7 @@ function paintTuft(data, width, offsetX, kind, colour) {
       data[i] = base[0]; data[i + 1] = base[1]; data[i + 2] = base[2]; data[i + 3] = 0;
     }
   }
-  const stamp = (cx, cy, long, short, angle, gain) => {
+  const stamp = (cx, cy, long, short, angle, gain, rgb = base) => {
     const cos = Math.cos(angle), sin = Math.sin(angle);
     const r = Math.ceil(long);
     for (let y = Math.max(0, (cy - r) | 0); y <= Math.min(SPRITE_PX - 1, cy + r); y++) {
@@ -459,22 +460,32 @@ function paintTuft(data, width, offsetX, kind, colour) {
         const i = (y * width + offsetX + x) * 4;
         // A midrib: one half of every leaf catches a little more light.
         const k = gain * (b > 0 ? 1.1 : 0.92);
-        data[i] = Math.min(255, base[0] * k); data[i + 1] = Math.min(255, base[1] * k);
-        data[i + 2] = Math.min(255, base[2] * k); data[i + 3] = 255;
+        data[i] = Math.min(255, rgb[0] * k); data[i + 1] = Math.min(255, rgb[1] * k);
+        data[i + 2] = Math.min(255, rgb[2] * k); data[i + 3] = 255;
       }
     }
   };
-  const count = kind === 1 ? 620 : kind === 2 ? 900 : 380;
+  const snowPine = kind === 3, frostLeaf = kind === 4;
+  const count = kind === 1 || snowPine ? 620 : kind === 2 ? 900 : 380;
   for (let n = 0; n < count; n++) {
     const angle = random() * Math.PI * 2;
     const distance = Math.sqrt(random()) * half * 0.86;
     const cx = half + Math.cos(angle) * distance, cy = half + Math.sin(angle) * distance;
     // Later leaves lie on top and read brighter.
     const gain = 0.66 + 0.62 * (n / count) * (0.6 + 0.4 * random()) + 0.16 * random();
-    // Sizes in sprite pixels: needles, small sage leaves, broad leaves.
-    if (kind === 1) stamp(cx, cy, 13 + random() * 8, 2.2 + random() * 1.4, angle + (random() - 0.5) * 1.3, gain);
-    else if (kind === 2) stamp(cx, cy, 7 + random() * 5, 3.6 + random() * 2.4, random() * Math.PI, gain);
-    else stamp(cx, cy, 11 + random() * 6, 5.4 + random() * 3, angle + (random() - 0.5) * 1.8, gain);
+    // Sizes in sprite pixels: needles (plain or snow-dusted), small sage leaves, broad leaves.
+    if (kind === 1 || snowPine) {
+      const frosted = snowPine && n > count * 0.76 && (cy < half * 1.15 || random() < 0.35);
+      const rgb = frosted ? [216, 228, 240] : base;
+      const g = frosted ? 0.86 + 0.2 * random() : gain;
+      stamp(cx, cy, 13 + random() * 8, (frosted ? 2.8 : 2.2) + random() * 1.4, angle + (random() - 0.5) * 1.3, g, rgb);
+    } else if (kind === 2) stamp(cx, cy, 7 + random() * 5, 3.6 + random() * 2.4, random() * Math.PI, gain);
+    else {
+      const frosted = frostLeaf && n > count * 0.84;
+      const rgb = frosted ? [210, 224, 236] : base;
+      const g = frosted ? 0.85 + 0.2 * random() : gain;
+      stamp(cx, cy, 11 + random() * 6, 5.4 + random() * 3, angle + (random() - 0.5) * 1.8, g, rgb);
+    }
   }
 }
 
@@ -519,13 +530,13 @@ function coverageMipmaps(data, width, height) {
   return levels;
 }
 
-/** Two sprites side by side: this map's broadleaf (or sage) and its pine. */
+/** Two sprites side by side: this map's broadleaf (or sage/frost birch) and its pine (or snow-dusted pine). */
 export function paintTufts(mapId, resolveTile) {
   const width = SPRITE_PX * 2;
   const data = new Uint8Array(width * SPRITE_PX * 4);
   const colour = (id, fallback) => tileColor(resolveTile(id, 0, 0, 0, 0)) ?? fallback;
-  paintTuft(data, width, 0, mapId === 'redrock' ? 2 : 0, colour(LEAVES, 0x52683a));
-  paintTuft(data, width, SPRITE_PX, 1, colour(PINE_LEAVES, 0x26503a));
+  paintTuft(data, width, 0, mapId === 'redrock' ? 2 : mapId === 'fjord' ? 4 : 0, colour(LEAVES, 0x52683a));
+  paintTuft(data, width, SPRITE_PX, mapId === 'fjord' ? 3 : 1, colour(PINE_LEAVES, 0x26503a));
   return { data, width, height: SPRITE_PX };
 }
 

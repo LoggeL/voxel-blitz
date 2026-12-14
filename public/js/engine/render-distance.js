@@ -1,4 +1,5 @@
 import { isBattlefieldMap } from '../../../shared/world/battlefields.js';
+import { getMapDimensions } from '../../../shared/world/dimensions.js';
 
 // Keep the camera, atmosphere and streamed detail on the same map profile.
 // The full-map silhouette remains visible when adaptive detail backs off.
@@ -7,22 +8,32 @@ const LEGACY = Object.freeze({
   fogGroundDensity: null, fogAirDensity: null, detail: null,
 });
 const detail = (minRadius, initialRadius, maxRadius) => Object.freeze({ minRadius, initialRadius, maxRadius });
-const FRONTIER = Object.freeze(Object.fromEntries([
+const DETAIL_RANGES = [
   ['low', detail(6, 8, 8)],
   ['medium', detail(8, 10, 12)],
   ['high', detail(10, 12, 14)],
   ['ultra', detail(12, 14, 16)],
-].map(([tier, range]) => [tier, Object.freeze({
-  // Past the map's airspace apron (800 m) the horizon ranges reach ~2.3 km
-  // from the map centre; a pilot at the airspace limit still sees the map.
-  cameraFar: 2800, fadeStart: 2150, fadeEnd: 2740,
-  fogGroundDensity: tier === 'low' ? 0.0028 : 0.002,
-  fogAirDensity: tier === 'low' ? 0.001 : 0.00065,
-  terrainStep: 8, silhouetteStep: 2, detail: range,
-})])));
+];
+const battlefieldProfiles = ({ cameraFar, fadeStart, fadeEnd }) => Object.freeze(Object.fromEntries(
+  DETAIL_RANGES.map(([tier, range]) => [tier, Object.freeze({
+    cameraFar, fadeStart, fadeEnd,
+    fogGroundDensity: tier === 'low' ? 0.0028 : 0.002,
+    fogAirDensity: tier === 'low' ? 0.001 : 0.00065,
+    terrainStep: 8, silhouetteStep: 2, detail: range,
+  })]),
+));
+// Past a 768 m map's airspace apron (800 m) the horizon ranges reach ~2.3 km
+// from the map centre; a pilot at the airspace limit still sees the map.
+const FRONTIER = battlefieldProfiles({ cameraFar: 2800, fadeStart: 2150, fadeEnd: 2740 });
+// Mega battlefields (1024 m + outer airspace apron + ranges) need a wider far plane.
+const MEGA_BATTLEFIELD = battlefieldProfiles({ cameraFar: 3400, fadeStart: 2550, fadeEnd: 3320 });
 
 export function renderDistanceProfile(mapId, tier = 'medium') {
-  return isBattlefieldMap(mapId) ? FRONTIER[tier] || FRONTIER.medium : LEGACY;
+  const { sx, sz } = getMapDimensions(mapId);
+  const mega = Math.max(sx, sz) > 768;
+  if (!isBattlefieldMap(mapId) && !mega) return LEGACY;
+  const profiles = mega ? MEGA_BATTLEFIELD : FRONTIER;
+  return profiles[tier] || profiles.medium;
 }
 
 /** Hysteresis prevents geometry churn during short stalls or camera turns. */

@@ -7,7 +7,7 @@ export const MAP_HEADER_BYTES = 6;
 // V2: VB, version, codec, uint16 LE sx/sz/sy, uint32 LE payload length.
 // Codec 0 is raw; codec 1 is (uint32 LE run length, uint8 block) records.
 export const MAP_V2_HEADER_BYTES = 14;
-export const MAX_MAP_VOXELS = 64 * 1024 * 1024;
+export const MAX_MAP_VOXELS = 128 * 1024 * 1024;
 const MAX_AXIS = 2048;
 // V4 (only for worlds with shaped cells, voxel-shapes.js): 'VB', 4,
 // VOXEL_SHAPE_VERSION, 0, uint32 LE base length, a V1/V2 serialization of the

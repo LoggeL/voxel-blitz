@@ -52,7 +52,7 @@ function chunkPrint(store, cx, cz) {
   return { hash: h.digest('hex'), tris };
 }
 
-const worlds = { frontier: createMapState('frontier'), redrock: createMapState('redrock') };
+const worlds = { frontier: createMapState('frontier'), redrock: createMapState('redrock'), fjord: createMapState('fjord') };
 
 // ------------------------------------------------------------- builders
 for (const [map, world] of Object.entries(worlds)) {
@@ -93,8 +93,8 @@ for (const [map, world] of Object.entries(worlds)) {
   assert.ok(yields >= 2, `${map}: the sliced build yields between pieces (${yields})`);
   assert.equal(await buildMeshPiecesAsync(world, map, { sliceMs: 0, yieldControl: async () => {}, isActive: () => false }), null, `${map}: an inactive build resolves to null`);
 }
-assert.ok(SITE_MODULES.frontier.length === 7 && SITE_MODULES.redrock.length === 7, 'fourteen site modules');
-assert.ok(SITE_MODULES.frontier.concat(SITE_MODULES.redrock).every(([, m]) => typeof m.ENABLED === 'boolean' && typeof m.addPieces === 'function'), 'every site module has ENABLED and addPieces');
+assert.ok(SITE_MODULES.frontier.length === 7 && SITE_MODULES.redrock.length === 7 && SITE_MODULES.fjord.length === 9, 'twenty-three site modules across frontier, redrock and fjord');
+assert.ok([...SITE_MODULES.frontier, ...SITE_MODULES.redrock, ...SITE_MODULES.fjord].every(([, m]) => typeof m.ENABLED === 'boolean' && typeof m.addPieces === 'function'), 'every site module has ENABLED and addPieces');
 
 if (LANE) {
   const f = buildMeshPieces(worlds.frontier, 'frontier'), r = buildMeshPieces(worlds.redrock, 'redrock');
@@ -140,6 +140,7 @@ const CLASSES = [
   ['frontier', 'hangar-ribs'], ['frontier', 'fuel-tanks'], ['frontier', 'hangar-roof'],
   ['redrock', 'headframe'], ['redrock', 'rope'], ['redrock', 'conveyor'],
   ['redrock', 'hangar-ribs'], ['redrock', 'fuel-tanks'], ['redrock', 'hangar-roof'],
+  ['fjord', 'roof'], ['fjord', 'lighthouse'], ['fjord', 'dome'], ['fjord', 'crane'],
 ];
 const stage = damageStage(0.9);
 for (const [map, klass] of CLASSES) {

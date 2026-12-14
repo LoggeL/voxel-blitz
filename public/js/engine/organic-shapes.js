@@ -15,7 +15,7 @@
 import {
   AIR, GRASS, DIRT, STONE, SAND, LEAVES, DUST_ROCK, DUST_SANDSTONE, BB_SAND, BB_ROCK,
   MEADOW, DRY_GRASS, FIELD_WHEAT, MUD, SCORCHED_EARTH, GRAVEL, PINE_NEEDLES, PINE_LEAVES, BEDROCK, FLUID_BLOCKS,
-  BAILEY_TURF, BAILEY_STRAW, BAILEY_EARTH, BAILEY_GRAVEL,
+  MC_CLAY, BAILEY_TURF, BAILEY_STRAW, BAILEY_EARTH, BAILEY_GRAVEL,
 } from '../../../shared/world/blocks.js';
 import { TILE } from './atlas.js';
 
@@ -62,6 +62,7 @@ const SOIL_IDS = [DIRT, MUD, SCORCHED_EARTH, BAILEY_EARTH];
 const ROCK_BY_MAP = Object.freeze({
   frontier: [STONE, DUST_ROCK],
   redrock: [STONE, DUST_ROCK, DUST_SANDSTONE],
+  fjord: [STONE, DUST_ROCK, MC_CLAY],
   canyon: [DUST_ROCK],
   bikini_bottom: [BB_ROCK],
 });
@@ -89,7 +90,7 @@ const SPILL_RANK = new Uint8Array(256);
 for (const [id, rank] of [
   [GRASS, 16], [MEADOW, 16], [FIELD_WHEAT, 15], [DRY_GRASS, 14], [PINE_NEEDLES, 12],
   [MUD, 10], [SCORCHED_EARTH, 9], [DIRT, 8], [SAND, 6], [BB_SAND, 6], [GRAVEL, 4],
-  [STONE, 2], [DUST_SANDSTONE, 2], [DUST_ROCK, 1],
+  [MC_CLAY, 3], [STONE, 2], [DUST_SANDSTONE, 2], [DUST_ROCK, 1],
   [BAILEY_TURF, 16], [BAILEY_STRAW, 14], [BAILEY_EARTH, 8], [BAILEY_GRAVEL, 4],
 ]) SPILL_RANK[id] = rank;
 /** Ranks below this only receive (rock never creeps over anything). */
@@ -121,6 +122,7 @@ const EPS = 0.004;
  */
 export class OrganicShapes {
   constructor({ mapId = null, table = shapeTable(mapId), dimensions, getBlock, isPinned = null, isShaped = null, rockOnly = null }) {
+    this.mapId = mapId;
     this.table = table;
     this.masonry = MASONRY_BY_MAP[mapId] || null;
     this.dimensions = dimensions;
@@ -192,11 +194,17 @@ export class OrganicShapes {
       for (const [x0, z0, x1, z1] of this.masonry) if (x >= x0 && x <= x1 && z >= z0 && z <= z1) return true;
     }
     if (this.table[id] !== SHAPE.ROCK) return false;
+    // Ironfjord glacial blue ice (MC_CLAY) is purely natural landscape — even thin coastal shelves round organically
+    // (shared edges against crisp masonry stay watertight via displace()).
+    if (this.mapId === 'fjord' && id === MC_CLAY) return false;
     for (let d = 0; d < 6; d++) {
       const [ox, oy, oz] = AXIS_DIRS[d];
       const other = this.getBlock(x + ox, y + oy, z + oz);
       if (this.table[other] === SHAPE.CRISP && other !== BEDROCK && !FLUID_BLOCKS.has(other)) return true;
     }
+    // Ironfjord architecture uses DUST_SANDSTONE/COBBLE_WALL/CONCRETE, never raw STONE/DUST_ROCK walls, so standalone
+    // granite boulders and alpine ridge crests stay organic instead of being pinned by the 2x2 wall heuristic.
+    if (this.mapId === 'fjord') return false;
     const solid = (ox, oz) => this.getBlock(x + ox, y, z + oz) !== AIR;
     for (let c = 0; c < 4; c++) {
       const [ox, oz] = CORNER_DIRS[c];
@@ -476,7 +484,8 @@ export class OrganicShapes {
     const rank = SPILL_RANK[this.getBlock(wx, wy, wz)];
     const inset = (dx, dz) => (this.cell(wx + dx, wy, wz + dz) === SHAPE.AIR
       || SPILL_RANK[this.getBlock(wx + dx, wy, wz + dz)] > Math.max(rank, MIN_GIVER - 1) ? 0.26 : 0.06);
-    this.pebbles(solid, wx, wy, wz, DEBRIS[shape], tile, light,
+    const kind = this.debrisKind(shape);
+    this.pebbles(solid, wx, wy, wz, kind, kind.block ? resolveTile(kind.block, 2, wx, wy, wz) : tile, light,
       inset(-1, 0), 1 - inset(1, 0), inset(0, -1), 1 - inset(0, 1));
   }
 
@@ -486,7 +495,7 @@ export class OrganicShapes {
    * is raised by `lift(x, z)`, the surface height above that level.
    */
   scatter(bucket, wx, h, wz, id, resolveTile, light, lift) {
-    const shape = this.table[id] ?? SHAPE.CRISP, kind = DEBRIS[shape];
+    const shape = this.table[id] ?? SHAPE.CRISP, kind = this.debrisKind(shape);
     if (!kind) return;
     const first = bucket.verts;
     for (let d = 0; d < 4; d++) {
@@ -496,8 +505,17 @@ export class OrganicShapes {
         this.footRubble(bucket, wx, h, wz, dx, dz, wall, this.getBlock(wx + dx, h + 1, wz + dz), resolveTile, light);
       }
     }
-    this.pebbles(bucket, wx, h, wz, kind, resolveTile(id, 2, wx, h, wz), light, 0.06, 0.94, 0.06, 0.94);
+    const tile = kind.block ? resolveTile(kind.block, 2, wx, h, wz) : resolveTile(id, 2, wx, h, wz);
+    this.pebbles(bucket, wx, h, wz, kind, tile, light, 0.06, 0.94, 0.06, 0.94);
     for (let v = first; v < bucket.verts; v++) bucket.pos[v * 3 + 1] += lift(bucket.pos[v * 3], bucket.pos[v * 3 + 2]);
+  }
+
+  debrisKind(shape) {
+    if (this.mapId === 'fjord') {
+      if (shape === SHAPE.SAND) return FJORD_SNOW_DEBRIS;
+      if (shape === SHAPE.TURF) return FJORD_TURF_DEBRIS;
+    }
+    return DEBRIS[shape];
   }
 
   pebbles(bucket, wx, wy, wz, kind, tile, light, x0, x1, z0, z1) {
@@ -510,7 +528,7 @@ export class OrganicShapes {
       const z = wz + z0 + hash(wx, wy, wz, salt + 1) * (z1 - z0);
       const shade = light * (kind.tone[0] + hash(wx, wy, wz, salt + 3) * (kind.tone[1] - kind.tone[0]));
       pebble(bucket, x, wy + 1, z, r, Math.min(MAX_DEVIATION - 0.012, r * (0.4 + 0.3 * hash(wx, wy, wz, salt + 4))),
-        kind.layer ?? tile, shade, kind.tint, wx * 92821 + wy * 68917 + wz * 31337 + salt);
+        tile, shade, kind.tint, wx * 92821 + wy * 68917 + wz * 31337 + salt);
     }
   }
 
@@ -518,7 +536,8 @@ export class OrganicShapes {
     const salt = 200 + (dx + 1) * 11 + (dz + 1) * 5;
     const count = Math.floor(hash(wx, wy, wz, salt) * 3);
     const layer = (wallShape === SHAPE.ROCK || wallShape === SHAPE.ROCK_FAR) ? resolveTile(wallId, 0, wx + dx, wy + 1, wz + dz)
-      : wallShape === SHAPE.GRAVEL ? TILE.GRAVEL : TILE.DIRT;
+      : wallShape === SHAPE.GRAVEL ? resolveTile(GRAVEL, 2, wx + dx, wy + 1, wz + dz)
+      : resolveTile(DIRT, 2, wx + dx, wy + 1, wz + dz);
     for (let n = 0; n < count; n++) {
       const s = salt + 1 + n * 9;
       const r = 0.04 + hash(wx, wy, wz, s) * 0.06;
@@ -603,14 +622,16 @@ const AXIS_DIRS = [[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0,
 const NEUTRAL = [1, 1, 1];
 /** Linear-space ratio of the pine needle colour to the borrowed leaf tile. */
 const PINE_TINT = [0.46, 1.05, 1.7];
-// Pebbles per exposed top block, radius range, brightness range, tint, tile.
+// Pebbles per exposed top block, radius range, brightness range, tint, optional block override.
 const DEBRIS = {
-  [SHAPE.TURF]: { count: 0.16, min: 0.025, max: 0.06, tone: [0.5, 0.7], tint: [1, 0.95, 0.86], layer: TILE.STONE },
-  [SHAPE.SOIL]: { count: 1.1, min: 0.022, max: 0.075, tone: [0.78, 1.08], tint: [1.02, 1, 0.96], layer: null },
-  [SHAPE.SAND]: { count: 0.3, min: 0.016, max: 0.045, tone: [0.7, 0.92], tint: [1, 0.96, 0.9], layer: null },
-  [SHAPE.GRAVEL]: { count: 0.9, min: 0.046, max: 0.08, tone: [0.9, 1.1], tint: NEUTRAL, layer: null },
-  [SHAPE.ROCK]: { count: 0.5, min: 0.03, max: 0.085, tone: [0.76, 1.02], tint: NEUTRAL, layer: null },
+  [SHAPE.TURF]: { count: 0.16, min: 0.025, max: 0.06, tone: [0.5, 0.7], tint: [1, 0.95, 0.86], block: STONE },
+  [SHAPE.SOIL]: { count: 1.1, min: 0.022, max: 0.075, tone: [0.78, 1.08], tint: [1.02, 1, 0.96], block: null },
+  [SHAPE.SAND]: { count: 0.3, min: 0.016, max: 0.045, tone: [0.7, 0.92], tint: [1, 0.96, 0.9], block: null },
+  [SHAPE.GRAVEL]: { count: 0.9, min: 0.046, max: 0.08, tone: [0.9, 1.1], tint: NEUTRAL, block: null },
+  [SHAPE.ROCK]: { count: 0.5, min: 0.03, max: 0.085, tone: [0.76, 1.02], tint: NEUTRAL, block: null },
 };
+const FJORD_SNOW_DEBRIS = { count: 0.3, min: 0.016, max: 0.045, tone: [0.86, 1.02], tint: [0.95, 0.98, 1.03], block: null };
+const FJORD_TURF_DEBRIS = { count: 0.16, min: 0.025, max: 0.06, tone: [0.56, 0.78], tint: [0.95, 0.98, 1.02], block: STONE };
 
 function pushVertex(bucket, x, y, z, nx, ny, nz, r, g, b, u, v, layer) {
   bucket.pos.push(x, y, z);

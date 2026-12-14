@@ -33,6 +33,8 @@ import { RADAR_FX_HOOKS } from './radar.js';
 import { levolutionFx } from './levolution.js';
 // slot comeback:
 import { COMEBACK_FX } from './comeback.js';
+// slot viaduct:
+import { VIADUCT_FX } from './viaduct.js';
 // end of import slots
 
 export const MAP_EVENT_FX = Object.freeze({
@@ -48,5 +50,7 @@ export const MAP_EVENT_FX = Object.freeze({
   trestle: levolutionFx({ material: 'metal' }),
   // slot comeback:
   comeback: COMEBACK_FX,
+  // slot viaduct:
+  viaduct: VIADUCT_FX,
   // end of map slots
 });

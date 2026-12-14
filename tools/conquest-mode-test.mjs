@@ -366,8 +366,10 @@ assert.deepEqual(parseConquestIntent({ t: 'conquest', deploy: { spawn: 'squad:p3
 assert.deepEqual(parseConquestIntent({ t: 'conquest', spot: 1 }), { type: 'spot' });
 assert.deepEqual(parseConquestIntent({ t: 'conquest', redeploy: 1 }), { type: 'redeploy' }, 'the in-game menu RESPAWN intent');
 assert.deepEqual(parseConquestIntent({ t: 'conquest', support: { type: 'repair', targetId: 'alpha-tank' } }), { type: 'support', support: 'repair', targetId: 'alpha-tank' });
+assert.deepEqual(parseConquestIntent({ t: 'conquest', deploy: { spawn: 'flag:G' } }), { type: 'deploy', spawn: 'flag:G', kit: 'assault', variant: 0, gadget: 0 },
+  'flag deploy grammar accepts A-Z for larger battlefields');
 for (const bad of [
-  { t: 'conquest', deploy: { spawn: 'flag:F' } }, { t: 'conquest', deploy: { spawn: 'flag:a' } },
+  { t: 'conquest', deploy: { spawn: 'flag:1' } }, { t: 'conquest', deploy: { spawn: 'flag:AB' } }, { t: 'conquest', deploy: { spawn: 'flag:a' } },
   { t: 'conquest', deploy: { spawn: 'hq', kit: 'medicine' } }, { t: 'conquest', deploy: { spawn: 'hq', variant: 2 } },
   { t: 'conquest', deploy: { spawn: 'hq', extra: 1 } }, { t: 'conquest', deploy: { spawn: 'squad:' } },
   { t: 'conquest', deploy: { spawn: 'hq', kit: 'engineer', gadget: 3 } }, { t: 'conquest', deploy: { spawn: 'hq', kit: 'engineer', gadget: '1' } },

@@ -17,6 +17,8 @@ import { RADAR_CONTROLLERS } from './radar.js';
 import { TrestleController } from './trestle.js';
 // slot comeback:
 import { ComebackController } from './comeback.js';
+// slot viaduct:
+import { ViaductController } from './viaduct.js';
 // end of import slots
 
 export const MAP_EVENT_CONTROLLERS = Object.freeze({
@@ -32,5 +34,7 @@ export const MAP_EVENT_CONTROLLERS = Object.freeze({
   trestle: TrestleController,
   // slot comeback:
   comeback: ComebackController,
+  // slot viaduct:
+  viaduct: ViaductController,
   // end of map slots
 });

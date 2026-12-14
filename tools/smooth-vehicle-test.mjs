@@ -34,14 +34,14 @@ function openRun(world, field, x, z, dx, dz, length, half, headroom, beyond = 5)
 }
 
 /** The open runs that climb most. */
-function hills(world, field, length, half, count, beyond = 5) {
+function hills(world, field, length, half, count, beyond = 5, { height = 5, maxRise = Infinity } = {}) {
   const found = [];
   for (let z = 48; z < field.sz - 48; z += 5) {
     for (let x = 48; x < field.sx - 48; x += 5) {
       for (let k = 0; k < HEADINGS; k++) {
         const yaw = k * Math.PI * 2 / HEADINGS, dx = -Math.sin(yaw), dz = -Math.cos(yaw);
         const from = field.surfaceY(x + 0.5, z + 0.5), to = field.surfaceY(x + 0.5 + dx * length, z + 0.5 + dz * length);
-        if (from === null || to === null || to - from < 2) continue;
+        if (from === null || to === null || to - from < 2 || to - from > maxRise) continue;
         found.push({ x: x + 0.5, z: z + 0.5, yaw, dx, dz, rise: to - from });
       }
     }
@@ -50,7 +50,7 @@ function hills(world, field, length, half, count, beyond = 5) {
   const runs = [];
   for (const run of found) {
     if (runs.some(other => Math.hypot(other.x - run.x, other.z - run.z) < 40)) continue;
-    if (!openRun(world, field, run.x, run.z, run.dx, run.dz, length, half, 5, beyond)) continue;
+    if (!openRun(world, field, run.x, run.z, run.dx, run.dz, length, half, height, beyond)) continue;
     runs.push(run);
     if (runs.length === count) break;
   }
@@ -114,7 +114,7 @@ function runStraight(system, v, run, length, seconds, each = null) {
 }
 
 const report = [];
-for (const id of ['frontier', 'redrock']) {
+for (const id of ['frontier', 'redrock', 'fjord']) {
   const world = createMapState(id);
   const engine = new GameEngine({ mode: 'conquest', world, mapMeta: world.meta });
   const system = engine.vehicles, field = world.groundField(), d = world.dimensions;
@@ -208,7 +208,9 @@ for (const id of ['frontier', 'redrock']) {
   for (let z = 60; z < d.sz - 60 && !spot; z += 4) {
     for (let x = 60; x < d.sx - 60 && !spot; x += 4) {
       const dz = field.surfaceY(x + 0.5, z - 2.5), up = field.surfaceY(x + 0.5, z + 3.5), mid = field.surfaceY(x + 0.5, z + 0.5);
-      if (dz === null || up === null || mid === null || Math.abs(dz - up) < 0.8 || Math.abs(dz - up) > 1.4) continue;
+      const lx = field.surfaceY(x - 1.5, z + 0.5), rx = field.surfaceY(x + 2.5, z + 0.5);
+      if (dz === null || up === null || mid === null || lx === null || rx === null) continue;
+      if (Math.abs(dz - up) < 0.8 || Math.abs(dz - up) > 1.4 || Math.abs(lx - rx) > 0.4) continue;
       if (Math.abs((dz + up) / 2 - mid) > 0.08) continue;
       if (openRun(world, field, x + 0.5, z + 0.5, 0, 1, 1, 5, 12)) spot = { x: x + 0.5, z: z + 0.5, y: mid };
     }
@@ -245,7 +247,7 @@ for (const id of ['frontier', 'redrock']) {
   }
 
   // 5. A titan walks a hill up and back, never airborne.
-  const run = hills(world, field, 20, 3, 1)[0];
+  const run = hills(world, field, 20, 3, 1, 5, id === 'fjord' ? { height: 7, maxRise: 8 } : {})[0];
   // Conquest has no titans here: the shared walker itself is what is checked.
   const titanWorld = { solidAt: (x, y, z) => system.solid(x, y, z), groundField: () => field, bounds: null, ceiling: Infinity };
   const titan = { type: 'titan_ion', x: run.x, y: 0, z: run.z, yaw: run.yaw, grounded: false, vx: 0, vy: 0, vz: 0, tfMove: createTitanMove() };

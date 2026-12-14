@@ -6,15 +6,16 @@
 import * as THREE from '../vendor/three.module.js';
 import { flatTop } from '../engine/shape-mesh.js';
 import { GROUND_COLUMNS, GROUND_HEIGHT_GLSL } from '../engine/ground-surface.js';
+import { isBattlefieldMap } from '../../../shared/world/battlefields.js';
 
 export const SCORCH_CAPACITY = 24;
-/** Large battlefields (Frontier) keep many more craters charred at once. */
+/** Large battlefields (Frontier, Redrock, Ironfjord) keep many more craters charred at once. */
 export const SCORCH_CAPACITY_LARGE = 256;
-const LARGE_POOL_MAPS = new Set(['frontier', 'redrock']);
+const LARGE_POOL_MAPS = new Set(['frontier', 'redrock', 'fjord']);
 
 /** Active scorch pool size for a map. */
 export function scorchCapacityForMap(mapId) {
-  return LARGE_POOL_MAPS.has(mapId) ? SCORCH_CAPACITY_LARGE : SCORCH_CAPACITY;
+  return isBattlefieldMap(mapId) || LARGE_POOL_MAPS.has(mapId) ? SCORCH_CAPACITY_LARGE : SCORCH_CAPACITY;
 }
 
 // Pools built without an explicit capacity follow the loaded map: WorldView

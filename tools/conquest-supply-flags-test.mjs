@@ -51,9 +51,10 @@ const eq = (a, b, message) => { assert.deepEqual(a, b, message); checks++; };
 }
 
 // ------------------------------------------------ every flag has a spot --
-for (const id of ['frontier', 'redrock']) {
+for (const id of ['frontier', 'redrock', 'fjord']) {
   const world = createMapState(id), meta = getMapMeta(id);
-  eq(meta.conquest.flags.length, 5, `${id}: five flags`);
+  const expectedFlags = id === 'fjord' ? 7 : 5;
+  eq(meta.conquest.flags.length, expectedFlags, `${id}: ${expectedFlags} flags`);
   for (const f of meta.conquest.flags) {
     const c = f.cache, at = `${id} ${f.id}`;
     ok(c && [c.x, c.y, c.z, c.yaw].every(Number.isFinite), `${at}: cache spot in the metadata`);

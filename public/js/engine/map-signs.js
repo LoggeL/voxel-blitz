@@ -94,6 +94,22 @@ const SIGNS = {
     ['THE POUR', 'MOLTEN SLAG · KEEP CLEAR', 109.5, 15.6, 80, 2.8, 1.1, '-z', 'warm'],
     ['THE POUR', 'MOLTEN SLAG · KEEP CLEAR', 114.5, 15.6, 96, 2.8, 1.1, '+z', 'warm'],
   ],
+  // Ironfjord: flush hangar, sector, depot and gallery fascia signs verified on solid
+  // non-glass walls (+z/-z) with unobstructed air in front.
+  fjord: [
+    ['KOLDVIK AIRBASE', 'ALPHA COMMAND · HANGAR 01', 96.5, 47.5, 383, 12, 2.2, '+z', 'cyan'],
+    ['SKARVHEIM AIRBASE', 'BRAVO COMMAND · HANGAR 02', 927.5, 47.5, 641, 12, 2.2, '-z', 'amber'],
+    ['NORDHAVN DOCK', 'SECTOR A · DRYDOCK 01', 298.5, 35, 274, 10, 1.8, '-z', 'cyan'],
+    ['SOLBERG', 'ALPINE VILLAGE · SECTOR B', 321, 41, 785, 8.6, 1.6, '-z'],
+    ['VALKYRIE VIADUCT', 'SECTOR C · NORTH SPAN', 464.5, 43, 230, 9.6, 1.8, '-z', 'amber'],
+    ['BASTION CITADEL', 'SECTOR D · FJORD COMMAND', 512, 43, 521, 12, 2.0, '-z', 'cyan'],
+    ['GLACIER HYDRO', 'SECTOR E · TURBINE DAM', 512, 43, 777, 11, 1.9, '-z', 'cyan'],
+    ['FROSTPEAK OBS', 'SECTOR F · RADAR SUMMIT', 768, 57, 256, 11, 1.8, '-z', 'cyan'],
+    ['BOREALIS FOUNDRY', 'SECTOR G · SMELTER WORKS', 708, 41, 742, 12, 2.0, '-z', 'amber'],
+    ['WARDEN DEPOT', 'WEST SUPPLY & FUEL', 210, 39, 486, 8, 1.5, '+z', 'amber'],
+    ['KRAG DEPOT', 'EAST SUPPLY & FUEL', 806, 40, 537, 8, 1.5, '-z', 'amber'],
+    ['AVALANCHE GALLERY', 'EAST BRIDGEHEAD', 660, 41.5, 504, 10, 1.8, '-z'],
+  ],
 };
 const COLORS = {
   harbor: ['#173239', '#b9f4ff'], canyon: ['#265452', '#f8deb1'],
@@ -107,6 +123,7 @@ const COLORS = {
   causeway: ['#1e3a4a', '#d9f2ff'],
   bikini_bottom: ['#fff1c9', '#1d5f86'],
   ashfall: ['#3a2a26', '#ffcf94'],
+  fjord: ['#192d3b', '#d8f0ff'],
 };
 // Lit sign frames; Harbor's match its quadrant colours.
 const GLOWS = { cyan: '#b9f4ff', amber: '#ffda94', red: '#ffa892', blue: '#9ec8ff' };

@@ -1,14 +1,17 @@
 // Layout builders shared by the Conquest battlefields' map metadata
-// (shared/world/frontier-sites/layout.js, shared/world/redrock-sites/layout.js).
-// Both maps put the same HQ plateaus (HQ_LAYOUT: airfield, motor pool, HQ
-// spawns) in the alpha corner and point-mirror them for bravo, so the HQ
-// airfields, HQ hull pads, flags, roads, crossings, landmarks and the reserved
-// cells all derive the same way from a map's plan, sites and terrain height.
+// (shared/world/frontier-sites/layout.js, shared/world/redrock-sites/layout.js,
+// shared/world/fjord-sites/layout.js). Each map puts an alpha HQ plateau
+// (`hqLayout`, defaulting to Frontier's `HQ_LAYOUT`: airfield, motor pool, HQ
+// spawns) on the west side and point-mirrors it for bravo, so the HQ airfields,
+// HQ hull pads, flags, roads, crossings, landmarks and reserved cells all
+// derive the same way from a map's plan, sites and terrain height.
 // Pure data: no voxels are built here.
 
-import { HQ_LAYOUT, hqTowerLadder } from './frontier-sites/hq-airfield.js';
+import { HQ_LAYOUT, createHqLayout, hqTowerLadder } from './frontier-sites/hq-airfield.js';
 import { flagCacheSpot } from '../flag-cache.js';
 import { VOXEL_DAMAGE } from './voxel-shapes.js';
+
+export { createHqLayout };
 
 const FEET = 1.02;
 export const round2 = v => Math.round(v * 100) / 100;
@@ -25,10 +28,12 @@ export const deepFreeze = value => {
  * top terrain voxel y (every y is read from it: feet = top voxel + 1.02);
  * `waterY(x, z)` the water surface (0 on dry ground); `walkTopY(x, z)` the
  * voxel feet stand on where a site builds it off the terrain height (the
- * flag supply caches read it).
+ * flag supply caches read it); `hqLayout` (or `hq` options passed to
+ * `createHqLayout`) overriding the default Frontier/Redrock HQ geometry.
  */
-export function battlefieldLayoutKit({ dimensions, topY, waterY = () => 0, walkTopY = topY }) {
+export function battlefieldLayoutKit({ dimensions, topY, waterY = () => 0, walkTopY = topY, hqLayout = null, hq = null }) {
   const { sx: SX, sz: SZ } = dimensions;
+  const hqCfg = hqLayout ?? (hq ? createHqLayout(hq) : HQ_LAYOUT);
   /** Feet position on the terrain at continuous (x, z). */
   const feet = (x, z) => Object.freeze({ x, y: round2(topY(x, z) + FEET), z });
   const feetY = (x, z) => round2(topY(x, z) + FEET);
@@ -49,29 +54,29 @@ export function battlefieldLayoutKit({ dimensions, topY, waterY = () => 0, walkT
     });
   }
 
-  /** HQ bases: alpha's HQ_LAYOUT spawns, point-mirrored for bravo. `names` overrides the plan's HQ names. */
+  /** HQ bases: alpha's `hqLayout` spawns, point-mirrored for bravo. `names` overrides the plan's HQ names. */
   function buildBases(hqs, names = {}) {
     const out = {};
     for (const team of ['alpha', 'bravo']) {
-      const hq = hqs[team];
-      const spawns = HQ_LAYOUT.spawns.map(([x, z]) => (team === 'alpha' ? feet(x, z) : mirrorFeet({ x, z })));
-      out[team] = { id: team, name: names[team] ?? hq.name, ...feet(hq.x, hq.z), radius: hq.radius, spawns };
+      const hqBase = hqs[team];
+      const spawns = hqCfg.spawns.map(([x, z]) => (team === 'alpha' ? feet(x, z) : mirrorFeet({ x, z })));
+      out[team] = { id: team, name: names[team] ?? hqBase.name, ...feet(hqBase.x, hqBase.z), radius: hqBase.radius, spawns };
     }
     return out;
   }
 
   /** Alpha-frame airfield; bravo is produced by mirroring every coordinate. */
   function alphaAirfield() {
-    const r = HQ_LAYOUT.runway, y = feetY(r.x, (r.z0 + r.z1) / 2);
+    const r = hqCfg.runway, y = feetY(r.x, (r.z0 + r.z1) / 2);
     const p = (x, z) => ({ ...feet(x, z) });
     const runway = {
       x: r.x, y, z0: r.z0, z1: r.z1, width: r.width, length: r.z1 - r.z0, yaw: 0,
       takeoffStart: p(r.x, r.takeoffStartZ), takeoffEnd: p(r.x, r.takeoffEndZ),
       approach: { minX: r.x - r.width / 2 - 5, maxX: r.x + r.width / 2 + 5, minZ: r.z0 - 90, maxZ: r.z1 + 4 },
     };
-    const helipads = HQ_LAYOUT.helipads.map(h => ({ ...p(h.x, h.z), radius: h.radius, rotorClearance: h.rotorClearance }));
-    const base = p(HQ_LAYOUT.base.x, HQ_LAYOUT.base.z);
-    const hangar = HQ_LAYOUT.hangar, tower = HQ_LAYOUT.tower, fuel = HQ_LAYOUT.fuel;
+    const helipads = hqCfg.helipads.map(h => ({ ...p(h.x, h.z), radius: h.radius, rotorClearance: h.rotorClearance }));
+    const base = p(hqCfg.base.x, hqCfg.base.z);
+    const hangar = hqCfg.hangar, tower = hqCfg.tower, fuel = hqCfg.fuel;
     const centre = rect => ({ x: (rect.minX + rect.maxX + 1) / 2, z: (rect.minZ + rect.maxZ + 1) / 2, w: rect.maxX - rect.minX + 1, d: rect.maxZ - rect.minZ + 1 });
     const towerEntrance = p(tower.maxX + 2.5, ((tower.minZ + tower.maxZ) >> 1) + 0.5);
     const walkingRoutes = vehicleWalkingRoutes(base);
@@ -79,11 +84,11 @@ export function battlefieldLayoutKit({ dimensions, topY, waterY = () => 0, walkT
       runway, runways: [runway],
       helipad: helipads[0], helipads,
       motorBays: [
-        { id: 'jeep', ...p(HQ_LAYOUT.jeep.x, HQ_LAYOUT.jeep.z), width: 10, depth: 10 },
-        { id: 'tank', ...p(HQ_LAYOUT.tank.x, HQ_LAYOUT.tank.z), width: 10, depth: 10 },
+        { id: 'jeep', ...p(hqCfg.jeep.x, hqCfg.jeep.z), width: 10, depth: 10 },
+        { id: 'tank', ...p(hqCfg.tank.x, hqCfg.tank.z), width: 10, depth: 10 },
       ],
       hangars: [{ id: 'hangar', ...centre(hangar), height: 14, entrance: p(hangar.minX - 4, (hangar.minZ + hangar.maxZ + 1) / 2), kind: 'aircraft hangar' }],
-      tower: { ...centre(tower), height: 25, entrance: towerEntrance, ladder: hqTowerLadder(topY(tower.minX + 1, tower.minZ + 1)) },
+      tower: { ...centre(tower), height: 25, entrance: towerEntrance, ladder: hqTowerLadder(topY(tower.minX + 1, tower.minZ + 1), hqCfg) },
       fuelFarm: centre(fuel),
       taxiways: [[p(r.x + r.width / 2, (hangar.minZ + hangar.maxZ + 1) / 2), p(hangar.minX, (hangar.minZ + hangar.maxZ + 1) / 2)]],
       walkingRoutes: Object.values(walkingRoutes),
@@ -95,17 +100,19 @@ export function battlefieldLayoutKit({ dimensions, topY, waterY = () => 0, walkT
   function vehicleWalkingRoutes(base) {
     const p = (x, z) => ({ ...feet(x, z) });
     const b = p(base.x, base.z);
-    const [heli, transport] = HQ_LAYOUT.helipads;
-    const jeep = HQ_LAYOUT.jeep, tank = HQ_LAYOUT.tank, jeepAt = HQ_LAYOUT.jeep_at, aa = HQ_LAYOUT.aaVehicle, arty = HQ_LAYOUT.artillery, r = HQ_LAYOUT.runway;
+    const [heli, transport] = hqCfg.helipads;
+    const jeep = hqCfg.jeep, tank = hqCfg.tank, jeepAt = hqCfg.jeep_at, aa = hqCfg.aaVehicle, arty = hqCfg.artillery, r = hqCfg.runway;
+    const walkX = hqCfg.walkX ?? (hqCfg.motorPool.minX - 1.5);
+    const planeWalkX = hqCfg.planeWalkX ?? (r.x + r.width / 2 + 5.5);
     return {
-      jeep: [b, p(110.5, base.z), p(110.5, jeep.z), p(jeep.x - 3.2, jeep.z)],
-      tank: [b, p(110.5, base.z), p(110.5, tank.z), p(tank.x - 4.1, tank.z)],
-      jeep_at: [b, p(110.5, base.z), p(110.5, jeepAt.z), p(jeepAt.x - 3.2, jeepAt.z)],
-      aa: [b, p(110.5, base.z), p(110.5, aa.z), p(aa.x - 4.1, aa.z)],
-      artillery: [b, p(110.5, base.z), p(110.5, arty.z), p(arty.x - 4.6, arty.z)],
-      helicopter: [b, p(110.5, base.z), p(110.5, heli.z + 14), p(heli.x, heli.z + 5)],
-      transport: [b, p(110.5, base.z), p(110.5, transport.z - 14), p(transport.x, transport.z - 5.5)],
-      plane: [b, p(62.5, base.z), p(62.5, r.takeoffStartZ), p(r.x + 6.5, r.takeoffStartZ)],
+      jeep: [b, p(walkX, base.z), p(walkX, jeep.z), p(jeep.x - 3.2, jeep.z)],
+      tank: [b, p(walkX, base.z), p(walkX, tank.z), p(tank.x - 4.1, tank.z)],
+      jeep_at: [b, p(walkX, base.z), p(walkX, jeepAt.z), p(jeepAt.x - 3.2, jeepAt.z)],
+      aa: [b, p(walkX, base.z), p(walkX, aa.z), p(aa.x - 4.1, aa.z)],
+      artillery: [b, p(walkX, base.z), p(walkX, arty.z), p(arty.x - 4.6, arty.z)],
+      helicopter: [b, p(walkX, base.z), p(walkX, heli.z + 14), p(heli.x, heli.z + 5)],
+      transport: [b, p(walkX, base.z), p(walkX, transport.z - 14), p(transport.x, transport.z - 5.5)],
+      plane: [b, p(planeWalkX, base.z), p(planeWalkX, r.takeoffStartZ), p(r.x + 6.5, r.takeoffStartZ)],
     };
   }
 
@@ -136,13 +143,13 @@ export function battlefieldLayoutKit({ dimensions, topY, waterY = () => 0, walkT
   }
 
   /** Both HQ airfields; each keeps `routesByVehicle` until the bundle drops it after the vehicle spawns. */
-  function buildAirfields() {
+  function buildAirfields(names = {}) {
     const alpha = alphaAirfield();
     const fields = { alpha, bravo: mirrorAirfield(alpha) };
     return ['alpha', 'bravo'].map(team => {
       const f = fields[team];
       return {
-        id: `${team}-airfield`, team, name: team === 'alpha' ? 'West airfield' : 'East airfield',
+        id: `${team}-airfield`, team, name: names[team] ?? (team === 'alpha' ? 'West airfield' : 'East airfield'),
         ...f,
         motorBays: f.motorBays.map(bay => ({ ...bay, id: `${team}-${bay.id}` })),
         hangars: f.hangars.map(h => ({ ...h, id: `${team}-${h.id}` })),
@@ -154,15 +161,15 @@ export function battlefieldLayoutKit({ dimensions, topY, waterY = () => 0, walkT
   function hqVehicleSpawns(airfields) {
     const spawns = [];
     const yawFor = (team, yaw) => (team === 'alpha' ? yaw : mirrorYaw(yaw));
+    const lane = hqCfg.exitLaneX ?? (hqCfg.jeep.x + 12);
     for (const field of airfields) {
       const team = field.team, routes = field.routesByVehicle;
       const hqPos = (alphaPos) => (team === 'alpha' ? feet(alphaPos.x, alphaPos.z) : mirrorFeet(alphaPos));
-      // The mobile AA parks in the motor pool's south bay (HQ_LAYOUT.aaVehicle).
+      // The mobile AA parks in the motor pool's south bay (hqCfg.aaVehicle).
       for (const type of ['jeep', 'tank', 'jeep_at', 'aa', 'artillery']) {
-        const pad = type === 'aa' ? HQ_LAYOUT.aaVehicle : HQ_LAYOUT[type], at = hqPos(pad);
+        const pad = type === 'aa' ? hqCfg.aaVehicle : hqCfg[type], at = hqPos(pad);
         // Drive east out of the motor pool, then north onto the paved axis.
-        const lane = HQ_LAYOUT.jeep.x + 12;
-        const out = hqPos({ x: lane, z: pad.z }), road = hqPos({ x: lane, z: HQ_LAYOUT.base.z });
+        const out = hqPos({ x: lane, z: pad.z }), road = hqPos({ x: lane, z: hqCfg.base.z });
         spawns.push({ id: `${team}-${type}`, team, type, ...at, yaw: yawFor(team, pad.yaw),
           walkingRoute: routes[type], exitRoute: [at, out, road] });
       }
@@ -174,14 +181,18 @@ export function battlefieldLayoutKit({ dimensions, topY, waterY = () => 0, walkT
     return spawns;
   }
 
-  /** Each flag site's own hull, with its alternative pad when the site has one. */
+  /** Each flag site's own hull(s), with alternative pad when the site has one. */
   function siteVehicleSpawns(sites) {
-    return sites.map(site => {
-      const v = site.vehicle;
-      const entry = { id: v.id, team: v.team, type: v.type, ...feet(v.x, v.z), yaw: v.yaw, flag: site.flag };
-      if (Number.isFinite(v.altX)) Object.assign(entry, { altX: v.altX, altY: feetY(v.altX, v.altZ), altZ: v.altZ, altYaw: v.altYaw });
-      return entry;
-    });
+    const out = [];
+    for (const site of sites) {
+      const vehicles = Array.isArray(site.vehicles) ? site.vehicles : (site.vehicle ? [site.vehicle] : []);
+      for (const v of vehicles) {
+        const entry = { id: v.id, team: v.team, type: v.type, ...feet(v.x, v.z), yaw: v.yaw, flag: site.flag };
+        if (Number.isFinite(v.altX)) Object.assign(entry, { altX: v.altX, altY: feetY(v.altX, v.altZ), altZ: v.altZ, altYaw: v.altYaw });
+        out.push(entry);
+      }
+    }
+    return out;
   }
 
   /** Road centrelines resampled every <= 10 m, keeping the authored vertices. */
@@ -221,14 +232,14 @@ export function battlefieldLayoutKit({ dimensions, topY, waterY = () => 0, walkT
       }
     }
     // The hangar ridge stands 14 voxels above the plateau floor.
-    const hangar = HQ_LAYOUT.hangar;
+    const hangar = hqCfg.hangar;
     const hx = (hangar.minX + hangar.maxX + 1) / 2, hz = (hangar.minZ + hangar.maxZ + 1) / 2;
     tops.push({ id: 'west-hq-hangar', kind: 'hangar', x: hx, y: topY(hx, hz) + 14, z: hz });
     tops.push({ id: 'east-hq-hangar', kind: 'hangar', x: SX - hx, y: topY(SX - hx, SZ - hz) + 14, z: SZ - hz });
     // The places between the flags: a named row (kind 'place', for map labels)
     // and the landmark top that names its place.
     const places = locations.map(l => ({ id: l.id, kind: 'place', name: l.name, ...feet(l.x, l.z), ...(Number.isFinite(l.floorY) ? { y: l.floorY + FEET } : {}) }));
-    for (const l of locations) tops.push({ id: l.landmark.id, kind: l.landmark.kind, place: l.id, x: l.landmark.x, y: l.landmark.y, z: l.landmark.z });
+    for (const l of locations) if (l.landmark) tops.push({ id: l.landmark.id, kind: l.landmark.kind, place: l.id, x: l.landmark.x, y: l.landmark.y, z: l.landmark.z });
     return [
       ...flags.map(f => ({ id: f.id, kind: 'flag', name: f.name, x: f.x, y: f.y, z: f.z, radius: f.radius })),
       ...places,
@@ -236,7 +247,7 @@ export function battlefieldLayoutKit({ dimensions, topY, waterY = () => 0, walkT
     ];
   }
 
-  return { feet, mirrorFeet, mirrorYaw, buildFlags, buildBases, buildAirfields, hqVehicleSpawns, siteVehicleSpawns, buildRoads, buildCrossings, buildLandmarks };
+  return { hqLayout: hqCfg, feet, mirrorFeet, mirrorYaw, buildFlags, buildBases, buildAirfields, hqVehicleSpawns, siteVehicleSpawns, buildRoads, buildCrossings, buildLandmarks };
 }
 
 /**

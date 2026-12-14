@@ -39,7 +39,8 @@ for (const id of MAP_IDS) {
   let templateChunks = 0;
   for (const chunk of base.slots) if (chunk) templateChunks++;
   const templateBytes = templateChunks * 512 + base.slots.length * 8;
-  ok(templateBytes < 8e6, `${id}: template support memory bounded (${(templateBytes / 1e6).toFixed(2)} MB)`);
+  const byteBudget = world.dimensions.sx > 768 ? 16e6 : 8e6;
+  ok(templateBytes < byteBudget, `${id}: template support memory bounded (${(templateBytes / 1e6).toFixed(2)} MB)`);
   ok(structure.memory().chunks === 0, `${id}: an untouched room owns no support chunks`);
 
   // Damage around the pinned (authored-floating) blocks and through ordinary

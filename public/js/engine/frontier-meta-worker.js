@@ -12,6 +12,11 @@ self.onmessage = async (event) => {
       self.postMessage({ type: 'meta', meta: createRedrockMetadata() });
       return;
     }
+    if (event.data?.map === 'fjord') {
+      const { createFjordMetadata } = await import('../../../shared/world/fjord-sites/layout.js');
+      self.postMessage({ type: 'meta', meta: createFjordMetadata() });
+      return;
+    }
     self.postMessage({ type: 'meta', meta: createFrontierMetadata() });
   } catch (error) {
     self.postMessage({ type: 'error', message: String(error?.message || error) });

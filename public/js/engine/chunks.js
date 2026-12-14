@@ -21,7 +21,7 @@ import { AdaptiveChunkRange } from './render-distance.js';
 import { BreakEdges, BREAK_EDGES } from './break-edges.js';
 import { DAMAGE_GRID, damageStage, damageCells } from './block-damage-geometry.js';
 import { CUT, boundaryRects, erodedShape, pitchFace, shapePitch, shapeRects } from './shape-mesh.js';
-import { dressChunk, DRESSABLE, DRESS_MAPS, DRESS_RADIUS } from './dress-mesh.js';
+import { dressChunk, dressTable, DRESS_MAPS, DRESS_RADIUS } from './dress-mesh.js';
 import { GroundSurface, buildGroundMesh, createGroundMaterial, underOf } from './ground-surface.js';
 import { TILE, mapSurface, BOUNDARY_SKIN, CLIFF_STRATA_TILES } from './atlas.js';
 import {
@@ -132,6 +132,11 @@ const ROTATABLE = new Set([
   TILE.CONC_SLAB, TILE.CONC_PATCH, TILE.CONC_STAIN, TILE.RUNWAY_MARKING, TILE.ASPHALT_PATCH,
   TILE.REDROCK_CONCRETE, TILE.REDROCK_CONC_PATCH, TILE.REDROCK_CONC_STAIN, TILE.REDROCK_ASPHALT_DUST,
   TILE.MEADOW_TOP, TILE.DRY_GRASS_TOP, TILE.MUD, TILE.SCORCHED_EARTH, TILE.GRAVEL, TILE.PINE_NEEDLES,
+  TILE.FJORD_SNOW, TILE.FJORD_FROST_SNOW, TILE.FJORD_ICE, TILE.FJORD_TUNDRA_TOP, TILE.FJORD_HEATHER_TOP,
+  TILE.FJORD_GRANITE, TILE.FJORD_GRANITE_SNOW, TILE.FJORD_CLIFF, TILE.FJORD_GRAVEL, TILE.FJORD_PERMAFROST,
+  TILE.FJORD_SLUSH, TILE.FJORD_NEEDLES, TILE.FJORD_PINE, TILE.FJORD_PINE_TOP, TILE.FJORD_LEAVES,
+  TILE.FJORD_CONCRETE, TILE.FJORD_CONC_FROST, TILE.FJORD_CONC_STAIN,
+  TILE.FJORD_ASPHALT, TILE.FJORD_ASPHALT_FROST, TILE.FJORD_PALE, TILE.FJORD_COBBLE,
 ]);
 /** Side tiles with lettering or handed detail keep their orientation. */
 const NO_MIRROR = new Set([
@@ -1692,6 +1697,7 @@ export class ChunkStore {
     // Trim (dress-mesh.js) once the chunk has come within the trim ring: this pass lists the cells it may dress.
     const fractures = this.breakEdges.begin(cx, cz, this.getBlock, this.shapeAt);
     const dressCells = this.dress && (!this.streaming || this.dressed.has(key)) ? [] : null;
+    const dressable = dressCells !== null ? dressTable(this.mapId) : null;
     const rockTable = this.cliffRadius > this.shapeRadius ? this.organicTable : null;
     let hasRock = false;
     for (let ly = first; ly <= last; ly++) {
@@ -1702,7 +1708,7 @@ export class ChunkStore {
           const id = gb(wx, ly, wz);
           if (id === AIR) continue;
           if (fractures) buckets.opaque.breakMask = fractures[lx + 16 * (lz + 16 * ly)];
-          if (dressCells !== null && DRESSABLE[id]) dressCells.push(wx, ly, wz);
+          if (dressCells !== null && dressable[id]) dressCells.push(wx, ly, wz);
           const at = lx + 1 + strideX * (lz + 1 + strideZ * (ly + 1));
           const slot = fine ? fine.slot[at] : 0;
           // A mesh piece draws instead of the cell's own faces (all of them, or the faces its skip lists).
@@ -1804,6 +1810,7 @@ export class ChunkStore {
       stats.boxes += dressChunk({
         bucket: buckets.opaque, gb, x0, z0, first, last, lite: this.dress === 'lite', flags: this.dressSets,
         skip: skipDress, tileOf: resolveTile, piece: store ? (x, y, z) => !!store.pieceAt(x, y, z) : null, cells: dressCells,
+        mapId: this.mapId,
       });
       stats.quads += (buckets.opaque.verts - quads) / 4;
       stats.ms += performance.now() - started;

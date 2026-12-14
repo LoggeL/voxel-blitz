@@ -47,7 +47,7 @@ function slopes(world, field, step = 11) {
   return out;
 }
 
-for (const id of ['frontier', 'redrock']) {
+for (const id of ['frontier', 'redrock', 'fjord']) {
   const world = createMapState(id);
   const meta = world.meta;
   const engine = new GameEngine({ mode: 'conquest', world, mapMeta: meta });

@@ -1,5 +1,6 @@
 import { createFrontierMetadata } from './frontier-layout.js';
 import { createRedrockMetadata } from './redrock-sites/layout.js';
+import { createFjordMetadata } from './fjord-sites/layout.js';
 import { LARGE_SPAWN_ANCHORS, LARGE_SITES, LARGE_LANDMARKS } from './large-layout.js';
 import { worldDimensions } from './dimensions.js';
 import { VOXEL_DAMAGE } from './voxel-shapes.js';
@@ -350,14 +351,18 @@ function resolveSpawnPool(world, anchors, floorY = null) {
 }
 
 // Shared identity contract, while the battlefields' voxel templates remain lazy.
-const BATTLEFIELD_METADATA = { frontier: createFrontierMetadata, redrock: createRedrockMetadata };
+const BATTLEFIELD_METADATA = {
+  frontier: createFrontierMetadata,
+  redrock: createRedrockMetadata,
+  fjord: createFjordMetadata,
+};
 const battlefieldMetadata = new Map();
 
 /**
  * Adopt battlefield metadata computed elsewhere (the browser derives it in a
  * worker, see public/js/engine/frontier-meta-worker.js): `raw` is a clone of
- * createFrontierMetadata() or createRedrockMetadata(). No-op once that map's
- * metadata exists. Returns it.
+ * createFrontierMetadata(), createRedrockMetadata() or createFjordMetadata().
+ * No-op once that map's metadata exists. Returns it.
  */
 export function primeBattlefieldMetadata(raw) {
   const id = raw && typeof raw === 'object' ? raw.id : null;

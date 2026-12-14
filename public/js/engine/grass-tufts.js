@@ -59,6 +59,24 @@ for (const id of LARGE_WORLD_GRASS) {
 const ROOT_SHADE = 0.55;
 /** Sunlit, slightly yellowed tips (r, g, b gain over the base tone). */
 const TIP_GAIN = [1.5, 1.34, 1.05];
+/** Ironfjord frosted Nordic tundra & alpine heather blade tones (matching MAP_SURFACES.fjord). */
+const FJORD_TONES = new Map([
+  [GRASS, new THREE.Color().setRGB(102 / 255, 122 / 255, 102 / 255, THREE.SRGBColorSpace)],
+  [MC_GRASS, new THREE.Color().setRGB(102 / 255, 122 / 255, 102 / 255, THREE.SRGBColorSpace)],
+  ...(Number.isInteger(WORLD_BLOCKS.MEADOW) ? [[WORLD_BLOCKS.MEADOW, new THREE.Color().setRGB(102 / 255, 122 / 255, 102 / 255, THREE.SRGBColorSpace)]] : []),
+  ...(Number.isInteger(WORLD_BLOCKS.DRY_GRASS) ? [[WORLD_BLOCKS.DRY_GRASS, new THREE.Color().setRGB(148 / 255, 142 / 255, 124 / 255, THREE.SRGBColorSpace)]] : []),
+  ...(Number.isInteger(WORLD_BLOCKS.FIELD_WHEAT) ? [[WORLD_BLOCKS.FIELD_WHEAT, new THREE.Color().setRGB(154 / 255, 148 / 255, 132 / 255, THREE.SRGBColorSpace)]] : []),
+]);
+/** Subtle cool rime-frosted blade tips on Ironfjord instead of warm summer yellow. */
+const FJORD_TIP_GAIN = [1.28, 1.35, 1.42];
+const FJORD_STYLES = new Map([...FJORD_TONES].map(([id, tone]) => [id, Object.freeze({
+  tone,
+  rootShade: ROOT_SHADE,
+  tipGain: FJORD_TIP_GAIN,
+  heightMin: 0.55, heightSpan: 0.45,
+  widthMin: 0.032, widthSpan: 0.02,
+  leanMin: 0.25, leanSpan: 0.3,
+})]));
 
 // Arid Redrock desert-scrub variants (dusty grey-green sagebrush and sun-bleached
 // straw bunchgrass), strictly <= TUFT_MAX_HEIGHT so they never read as cover.
@@ -203,7 +221,7 @@ export class GrassTufts {
    * @param {Function} getBlock live visual block getter
    * @param {Function} getBlockDamage live visual damage getter (0..1)
    * @param {{sx:number,sy:number,sz:number}} dimensions
-   * @param {{density?:number, lightUniforms?:object, receiveShadow?:boolean}} options
+   * @param {{density?:number, lightUniforms?:object, receiveShadow?:boolean, mapId?:string|null}} options
    *   density is the graphics tier's grassDensity (0 disables tufts entirely).
    */
   constructor(parent, getBlock, getBlockDamage, dimensions, {
@@ -213,12 +231,12 @@ export class GrassTufts {
     this.getBlock = getBlock;
     this.getBlockDamage = getBlockDamage || (() => 0);
     this.dimensions = dimensions;
+    this.mapId = mapId || getBlock?.groundField?.()?.template?.mapId || null;
     this.density = Math.max(0, Math.min(1, Number(density) || 0));
     this.enabled = this.density > 0;
     this.perBlock = TUFTS_PER_BLOCK * this.density;
     this.receiveShadow = receiveShadow;
     this.streaming = streaming === true;
-    this.mapId = mapId || null;
     this.width = Math.ceil(dimensions.sx / TUFT_REGION);
     this.depth = Math.ceil(dimensions.sz / TUFT_REGION);
     this.regions = [];
@@ -291,7 +309,7 @@ export class GrassTufts {
     return tuftCount(x, y, z, this.perBlock);
   }
 
-  /** Arid sage/scrub style override for Redrock's desert floor and dry grass, or null. */
+  /** Map-specific style override (Redrock arid sage/scrub, Ironfjord frosted tundra), or null. */
   tuftStyleFor(x, y, z, id, k) {
     if (this.mapId === 'redrock') {
       if (id === WORLD_BLOCKS.SAND) {
@@ -301,6 +319,7 @@ export class GrassTufts {
         return hash(x, y, z, 109 + k) < 0.45 ? ARID_STYLES.sage : ARID_STYLES.scrub;
       }
     }
+    if (this.isFjord()) return FJORD_STYLES.get(id) ?? null;
     return null;
   }
 
@@ -354,6 +373,14 @@ export class GrassTufts {
     }
   }
 
+  isFjord() {
+    return (this.mapId || this.getBlock?.groundField?.()?.template?.mapId) === 'fjord';
+  }
+
+  toneOf(id) {
+    return (this.isFjord() ? FJORD_TONES.get(id) : null) || TONES.get(id);
+  }
+
   /** Show or collapse one cell's tufts inside its region mesh. */
   setShown(region, index, x, y, z, show) {
     const slot = region.slots.get(index);
@@ -371,7 +398,7 @@ export class GrassTufts {
       const color = geometry.attributes.color;
       for (let k = 0; k < slot.count; k++) {
         writeTuft(position.array, color.array, swayAttr.array,
-          slot.start + k * VERTS_PER_TUFT, x, y, z, k, TONES.get(id), this.groundAt(x, y, z),
+          slot.start + k * VERTS_PER_TUFT, x, y, z, k, this.toneOf(id), this.groundAt(x, y, z),
           this.tuftStyleFor(x, y, z, id, k));
       }
       color.addUpdateRange(slot.start * 3, count * 3);
@@ -436,7 +463,7 @@ export class GrassTufts {
       const z = ((cell / SX) | 0) % SZ;
       const y = (cell / (SX * SZ)) | 0;
       const id = this.getBlock(x, y, z);
-      const tone = TONES.get(id);
+      const tone = this.toneOf(id);
       const ground = this.groundAt(x, y, z);
       for (let k = 0; k < slot.count; k++) {
         writeTuft(pos, col, sway, slot.start + k * VERTS_PER_TUFT, x, y, z, k, tone, ground,

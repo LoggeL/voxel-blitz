@@ -236,10 +236,11 @@ console.log('Scorch pool passed: 24 on arenas, 256 on Frontier, resized in place
     'halt-40m', 'halt-90m', 'depot-40m', 'depot-90m', 'signal-rock-40m', 'signal-rock-90m', 'quarry-40m', 'quarry-90m',
     'overview'],
     'the old Frontier shots are replaced by the v2 set plus the building study cameras');
-  // Every flag of both battlefields has one close shot standing inside its site.
+  // Every flag of every battlefield has one close shot standing inside its site.
   const { REDROCK_PLAN } = await import('../shared/world/redrock-plan.js');
+  const { FJORD_PLAN } = await import('../shared/world/fjord-plan.js');
   const { FRONTIER_PLAN } = await import('../shared/conquest-contract.js');
-  for (const [map, plan] of [['frontier', FRONTIER_PLAN], ['redrock', REDROCK_PLAN]]) {
+  for (const [map, plan] of [['frontier', FRONTIER_PLAN], ['redrock', REDROCK_PLAN], ['fjord', FJORD_PLAN]]) {
     const close = MAP_CAPTURE_SHOTS.filter(shot => shot.map === map && shot.id.endsWith('-close'));
     for (const flag of plan.flags) {
       assert.equal(close.filter(({ position }) => Math.hypot(position[0] - flag.x, position[2] - flag.z) <= flag.radius + 12).length, 1,

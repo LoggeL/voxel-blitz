@@ -48,6 +48,11 @@ const WEATHER = Object.freeze({
     smoke0: [0.07, 0.07, 0.075], smoke1: [0.26, 0.265, 0.27],
     flash: [5.4, 3.3, 1.5], flashSmoke: [0.36, 0.37, 0.38], flashes: 0.85, alpha: 0.95, wind: 2.2,
   }),
+  arctic: Object.freeze({
+    plume0: [0.16, 0.17, 0.19], plume1: [0.46, 0.49, 0.54],
+    smoke0: [0.025, 0.026, 0.03], smoke1: [0.13, 0.14, 0.16],
+    flash: [6, 3.8, 1.6], flashSmoke: [0.34, 0.37, 0.41], flashes: 1, alpha: 1, wind: 1.8,
+  }),
 });
 
 /**
@@ -134,7 +139,7 @@ export function conquestAmbienceSources(mapMeta, { getBlock = null } = {}) {
   ];
   const dims = mapMeta?.dimensions || null;
   if (!chimneys.length && getBlock) {
-    const works = (mapMeta?.conquest?.flags || []).find((flag) => flag?.site === 'works');
+    const works = (mapMeta?.conquest?.flags || []).find((flag) => flag?.site === 'works' || flag?.site === 'foundry');
     if (works) chimneys = findChimneyTops(getBlock, { cx: works.x, cz: works.z, sx: dims?.sx, sz: dims?.sz, maxY: dims?.sy || 80 });
   }
   const unique = (points) => points.filter((p, i) => points.findIndex((q) => Math.hypot(q.x - p.x, q.z - p.z) < 3) === i);

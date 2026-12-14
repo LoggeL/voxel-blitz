@@ -373,8 +373,8 @@ const park = (team, players) => players.forEach((p, i) => place(p, team === 'alp
   eq([extra.x, extra.z - tank.z, extra.y, extra.exitRoute.length], [tank.x, 20, tank.y, tank.exitRoute.length], 'the second tank parks 20 m south of the first');
   const bravoAttack = breakthroughVehicleSpawns(meta.vehicleSpawns, { ...BREAKTHROUGH_RULES, attackers: 'bravo' });
   eq(bravoAttack.find(s => s.id === 'bravo-tank-2').z, meta.vehicleSpawns.find(s => s.id === 'bravo-tank').z - 20, 'mirrored for an EAST attack');
-  // No two ground hulls share a pad (the mobile AA's bay sits 9 m south of the HQ tank), on either battlefield.
-  for (const mapId of ['frontier', 'redrock']) {
+  // No two ground hulls share a pad (the mobile AA's bay sits 9 m south of the HQ tank), on any battlefield.
+  for (const mapId of ['frontier', 'redrock', 'fjord']) {
     const spawns = breakthroughVehicleSpawns(getMapMeta(mapId).conquest.vehicleSpawns);
     const ground = spawns.filter(s => ['jeep', 'jeep_at', 'tank', 'aa'].includes(s.type) && !s.flag);
     for (const a of ground) for (const b of ground) {
