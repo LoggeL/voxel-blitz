@@ -31,6 +31,9 @@ export class CareerService {
     this.store = store;
     this.claims = store ? new DatabaseCareerClaims(store) : new CareerClaims(this.directory);
     this.profiles = new Map();
+    // Bounded in-memory read cache for Postgres mode (single-writer advisory lock
+    // guarantees exclusivity; updated/invalidated on every write and error).
+    this.profileCache = new Map();
     this.loadouts = new Map();
     this.decoratedSnapshots = new WeakMap();
     this.dirty = new Set();
@@ -65,8 +68,8 @@ export class CareerService {
     if (this.store) return this.store.claimGuest(guest, account, profile).then(claim => {
       if (!claim) return false;
       this.claims.remember(claim);
-      this.loadouts.delete(guest);
-      this.cacheLoadout(account, claim.profile);
+      this._dropCachedProfile(guest);
+      this._cacheProfile(account, claim.profile);
       return true;
     });
     if (!GUEST_TOKEN.test(guest || '') || !careerProfilePath(this.directory, account)
@@ -84,7 +87,26 @@ export class CareerService {
     return true;
   }
 
-  profile(id) {
+  _cacheProfile(id, profile) {
+    if (!id || !profile) { this._dropCachedProfile(id); return; }
+    if (this.store) {
+      this.profileCache.delete(id);
+      if (this.profileCache.size >= 2048) {
+        const oldest = this.profileCache.keys().next().value;
+        this.profileCache.delete(oldest);
+      }
+      this.profileCache.set(id, profile);
+    }
+    this.cacheLoadout(id, profile);
+  }
+
+  _dropCachedProfile(id) {
+    if (!id) return;
+    this.profileCache.delete(id);
+    this.loadouts.delete(id);
+  }
+
+  profile(id, { readOnly = false } = {}) {
     if (this.store) throw new Error('PostgreSQL careers require awaited readProfile');
     const file = careerProfilePath(this.directory, id);
     if (!file || this.claims.hasGuest(id)) return null;
@@ -97,11 +119,19 @@ export class CareerService {
       return profile;
     }
     let profile;
+    let missing = false;
     try {
       profile = validateProfile(JSON.parse(readFileSync(file, 'utf8')));
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
+      missing = true;
       profile = validateProfile(this.claims.forAccount(id) || emptyProfile());
+    }
+    // Anonymous / read-only GETs must not persist empty guest files to disk;
+    // profiles become durable on first reward, equip, or attachment change.
+    if (readOnly && missing && !this.claims.forAccount(id)) {
+      this.cacheLoadout(id, profile);
+      return profile;
     }
     this.profiles.set(id, profile);
     this.dirty.add(id);
@@ -109,14 +139,14 @@ export class CareerService {
     return profile;
   }
 
-  readProfile(id) {
-    if (!this.store) return this.profile(id);
+  readProfile(id, { readOnly = false } = {}) {
+    if (!this.store) return this.profile(id, { readOnly });
     if (id.startsWith('account:') && this.accounts?.registrationPending?.(id.slice(8)) && !this.claims.forAccount(id))
       throw new Error('Your guest career transfer is pending. Please try again shortly.');
     return this.store.readProfile(id).then(profile => {
-      this.cacheLoadout(id, profile);
+      this._cacheProfile(id, profile);
       return profile;
-    }, error => { this.loadouts.delete(id); throw error; });
+    }, error => { this._dropCachedProfile(id); throw error; });
   }
 
   cacheLoadout(id, profile) {
@@ -217,9 +247,9 @@ export class CareerService {
     const changes = normalizeCareerProgress(delta);
     if (this.store) {
       const saving = this.store.applyProgress(id, changes).then(profile => {
-        this.cacheLoadout(id, profile);
+        this._cacheProfile(id, profile);
         return profile;
-      }, error => { this.loadouts.delete(id); throw error; });
+      }, error => { this._dropCachedProfile(id); throw error; });
       this.pendingRewards.add(saving);
       saving.then(() => this.pendingRewards.delete(saving), error => {
         this.pendingRewards.delete(saving);
@@ -370,10 +400,11 @@ export class CareerService {
 
   /** Equip only. Unlocks are granted by progression, never bought. */
   equip(id, itemId, authorized = () => true, selection = {}) {
-    if (this.store) return this.store.equip(id, itemId, authorized, selection).then(profile => {
-      this.cacheLoadout(id, profile);
-      return profile;
-    });
+    if (this.store) return this.store.equip(id, itemId, authorized, selection).then(view => {
+      this.profileCache.delete(id);
+      this.cacheLoadout(id, view);
+      return view;
+    }, error => { this.profileCache.delete(id); throw error; });
     if (!authorized()) throw new Error('Your session changed. Reopen your career before equipping.');
     const profile = this.profile(id);
     const item = itemId === 'standard' ? { id: 'standard', kind: selection.slot, weapon: selection.weapon } : treeNode(itemId);
@@ -399,9 +430,14 @@ export class CareerService {
   async saveAttachments(id, weapon, selection, authorized = () => true) {
     validateAttachments(weapon, selection);
     if (this.store) {
-      const profile = await saveStoredAttachments(this.store, id, weapon, selection, authorized);
-      this.cacheLoadout(id, profile);
-      return careerView(profile);
+      try {
+        const profile = await saveStoredAttachments(this.store, id, weapon, selection, authorized);
+        this._cacheProfile(id, profile);
+        return careerView(profile);
+      } catch (error) {
+        this.profileCache.delete(id);
+        throw error;
+      }
     }
     if (!authorized()) throw new Error('Your session changed. Reopen the armory.');
     const profile = this.profile(id);
@@ -419,6 +455,42 @@ export class CareerService {
     return careerView(profile);
   }
 
+  _issueGuestCookie(req, res) {
+    const id = randomBytes(32).toString('hex');
+    const secure = req.socket?.encrypted || req.headers?.['x-forwarded-proto'] === 'https';
+    const cookie = `${COOKIE}=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${secure ? '; Secure' : ''}`;
+    const existing = res.getHeader?.('Set-Cookie');
+    res.setHeader?.('Set-Cookie', existing ? [...(Array.isArray(existing) ? existing : [existing]), cookie] : cookie);
+    return id;
+  }
+
+  /**
+   * Read-only career view for GET /api/career and GET /api/bootstrap.
+   * For anonymous visitors without a career cookie, issues the HttpOnly guest
+   * cookie and returns the default empty view immediately without inserting
+   * an empty row into PostgreSQL or writing a file to disk.
+   */
+  async readCareerView(req, res, { useCache = false } = {}) {
+    let id = this.identity(req);
+    if (this.store) this.store.assertAvailable?.();
+    if (!id) {
+      this._issueGuestCookie(req, res);
+      return careerView(emptyProfile());
+    }
+    if (id.startsWith('account:') && this.accounts?.registrationPending?.(id.slice(8)) && !this.claims.forAccount(id)) {
+      throw new Error('Your guest career transfer is pending. Please try again shortly.');
+    }
+    if (useCache && this.store && this.profileCache.has(id)) {
+      return careerView(this.profileCache.get(id));
+    }
+    const profile = await this.readProfile(id, { readOnly: true });
+    if (!profile) {
+      this._issueGuestCookie(req, res);
+      return careerView(emptyProfile());
+    }
+    return careerView(profile);
+  }
+
   async handleHttp(req, res) {
     const route = (req.url || '').split('?')[0];
     if (!Object.hasOwn(CAREER_ROUTES, route)) return false;
@@ -432,17 +504,15 @@ export class CareerService {
     // A custom header plus same-origin requests prevents ambient-cookie purchases.
     if (!isRead && (req.headers['x-vb-career'] !== '1' || req.headers['sec-fetch-site'] === 'cross-site'))
       return reply(403, { error: 'Open your career from the game' });
+    if (isRead) {
+      try { return reply(200, await this.readCareerView(req, res, { useCache: false })); }
+      catch { return reply(503, { error: 'Your career is temporarily unavailable. Please try again shortly.' }); }
+    }
     let id;
     try {
       id = this.identity(req);
-      if (!id && !isRead) return reply(401, { error: 'Open your career first' });
-      if (!id) {
-        id = randomBytes(32).toString('hex');
-        const secure = req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https';
-        res.setHeader('Set-Cookie', `${COOKIE}=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${secure ? '; Secure' : ''}`);
-      }
-      const profile = await this.readProfile(id);
-      if (isRead) return reply(200, careerView(profile));
+      if (!id) return reply(401, { error: 'Open your career first' });
+      await this.readProfile(id);
     } catch { return reply(503, { error: 'Your career is temporarily unavailable. Please try again shortly.' }); }
     let body = '';
     try {

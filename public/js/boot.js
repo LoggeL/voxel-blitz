@@ -1,25 +1,18 @@
 import { loadingScreen, formatBytes } from './ui/loading-screen.js';
+import { startMenuBoot } from './boot/menu-boot.js';
 
-// Startup stages weighted by their share of a cold menu load: the menu's
-// module graph, then the two account requests. Every stage reports real
-// requests, never elapsed time. three.js, the Blender weapon/operator library,
-// the sound samples and the match systems load in the background after the
-// menu is interactive (see the asset scheduler in main.js); readyMs is the
-// time to an interactive menu.
+// Ultra-lean startup: boot.js loads only the minimal main menu shell (~11
+// modules; 1 tiny chunk when bundled). Account/career hydration consumes the
+// parallel /api/bootstrap fetch without blocking first paint, Play actions are
+// enabled immediately, and match systems / Three.js / Blender models / audio
+// warm concurrently in the background.
 const startedAt = performance.now();
 const moduleCount = Number(document.querySelector('meta[name="vb-module-count"]')?.content) || 0;
 const boot = { startedAt, readyMs: 0, menuReadyMs: 0, phases: {}, modules: { done: 0, total: moduleCount, bytes: 0 } };
 window.__vbBoot = boot;
 
-loadingScreen?.show('boot', { status: 'Loading game systems…' });
-loadingScreen?.setPlan([
-  { id: 'modules', label: 'GAME SYSTEMS', weight: 70 },
-  { id: 'account', label: 'ACCOUNT', weight: 12 },
-  { id: 'career', label: 'CAREER & EQUIPMENT', weight: 18 },
-], { startedAt });
-loadingScreen?.step('modules', { status: 'active', done: 0, total: moduleCount });
+loadingScreen?.show('boot', { status: 'Loading menu…' });
 
-// Count module responses as they land so the rail moves during the import.
 let observer = null;
 const countModules = (entries) => {
   for (const entry of entries) {
@@ -29,8 +22,11 @@ const countModules = (entries) => {
   }
   const { done, total, bytes } = boot.modules;
   const size = formatBytes(bytes);
-  loadingScreen?.step('modules', { done, total: total || Math.max(done, 1),
-    detail: `${done}${total ? ` / ${total}` : ''} MODULES${size ? ` · ${size}` : ''}` });
+  loadingScreen?.step('modules', {
+    done,
+    total: total || Math.max(done, 1),
+    detail: `${done}${total ? ` / ${total}` : ''} MODULES${size ? ` · ${size}` : ''}`,
+  });
 };
 try {
   countModules(performance.getEntriesByType('resource'));
@@ -39,11 +35,9 @@ try {
 } catch { /* progress detail is optional */ }
 
 try {
-  await import('./main.js');
+  boot.phases.modules = Math.round(performance.now() - startedAt);
+  startMenuBoot();
   observer?.disconnect();
-  boot.phases.modules = boot.phases.modules ?? Math.round(performance.now() - startedAt);
-  boot.readyMs = boot.menuReadyMs = Math.round(performance.now() - startedAt);
-  loadingScreen?.hide();
 } catch (error) {
   observer?.disconnect();
   console.error('[vb] startup failed:', error);

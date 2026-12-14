@@ -4,6 +4,7 @@ import { FOOTSTEP_SLOTS } from './footsteps.js';
 import { pickaxeSampleFiles } from './pickaxe.js';
 import { infantrySampleFiles } from './infantry-samples.js';
 import { quarrySampleFiles } from './quarry.js';
+import { assetUrl } from '../boot/asset-url.js';
 
 const SLOT_ROOT = '/assets/audio';
 const announcerManifest = Object.fromEntries(Object.keys(ANNOUNCER_CUES).map(cue =>
@@ -166,7 +167,7 @@ export class LocalSampleBank {
           && this._getContext() === ctx && ctx.state !== 'closed' && this._loading.get(slot) === entry;
         entry.promise = (async () => {
           try {
-            const response = await fetchImpl(url);
+            const response = await fetchImpl(assetUrl(url));
             if (!response?.ok || !current()) return false;
             const bytes = await response.arrayBuffer();
             if (!current()) return false;

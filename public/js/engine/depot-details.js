@@ -8,10 +8,11 @@
 // the track, paint, wheels, signal box, crane and lamps and drops the rest.
 import * as THREE from '../vendor/three.module.js';
 import {
-  BUS_YELLOW, CORRUGATED_STEEL, DUST_CRATE, DUST_FLOOR, GLASS, GROUND, TEAL_SIDING, TRUCK_RED, WOOD,
+  BEDROCK, BUS_YELLOW, CORRUGATED_STEEL, DUST_CRATE, DUST_FLOOR, GLASS, GROUND, SY, TEAL_SIDING, TRUCK_RED, WOOD,
 } from '../../../shared/world/blocks.js';
 import { mulberry32 } from '../../../shared/noise.js';
-import { createMapState } from '../../../shared/worlddata.js';
+import { generateDepotInto } from '../../../shared/world/flatmap-depot.js';
+import { createStateApi } from '../../../shared/world/state.js';
 import { DEPOT_LAYOUT } from '../../../shared/world/setpiece-depot.js';
 import { patchVoxelLitMaterial } from './voxel-light.js';
 
@@ -536,9 +537,22 @@ function addMastLamps(b) {
 
 // ---------------------------------------------------------------- assembly
 
+let depotPristineGetter = null;
+function depotPristineGetBlock() {
+  if (!depotPristineGetter) {
+    const blocks = new Uint8Array(SX * SY * SZ);
+    const heights = new Int16Array(SX * SZ);
+    const world = createStateApi(blocks, heights, null, 'depot');
+    generateDepotInto(world, blocks, heights);
+    blocks.fill(BEDROCK, 0, SX * SZ);
+    depotPristineGetter = world.getBlock;
+  }
+  return depotPristineGetter;
+}
+
 export function buildDepotDetails(getBlock, { lightUniforms = null, tier = 'medium' } = {}) {
   const low = tier === 'low';
-  const pristine = createMapState('depot').getBlock;
+  const pristine = depotPristineGetBlock();
   const b = new Builder(pristine);
   /** A part shows while the live voxel under it is still the pristine block. */
   const standing = ([x, y, z]) => getBlock(x, y, z) === pristine(x, y, z);

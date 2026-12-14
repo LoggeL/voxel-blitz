@@ -27,7 +27,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { decodeTitanRow, TITAN_PHASE } from '../../../shared/titan-contract.js';
 import { TITAN_RULES, titanFrame } from '../../../shared/vehicle-handling/titan.js';
-import { isSolidBlock } from '../../../shared/worlddata.js';
+import { isSolidBlock } from '../../../shared/world/blocks.js';
 import { TEAM_FX_COLORS } from './titan-ability-fx.js';
 import { footstepSurfaceAt } from '../audio/footsteps.js';
 import { blockDustTint } from '../vehicles/vehicle-fx.js';

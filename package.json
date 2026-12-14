@@ -6,6 +6,8 @@
   "description": "Browser multiplayer voxel arena shooter with a three.js client, authoritative ws server, sixteen weapons, five throwables, and a full feedback stack.",
   "scripts": {
     "start": "node server/index.js",
+    "build": "node tools/build-client.mjs",
+    "build:fast": "node tools/build-client.mjs --no-precompress",
     "smoke": "node tools/smoke.mjs",
     "container:smoke": "node tools/container-smoke.mjs",
     "lobby": "node tools/lobby-smoke.mjs",
@@ -139,6 +141,7 @@
     "ws": "^8.18.0"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "jsqr": "^1.4.0",
     "three": "^0.180.0"
   },

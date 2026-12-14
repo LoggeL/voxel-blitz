@@ -15,7 +15,7 @@ import { refreshAvatarMaterialLists } from '../avatar/avatar.js';
 import { SkinLayer } from '../cosmetics/skin-layer.js';
 import { imagegenMap } from '../engine/blender-assets.js';
 import { WEAPON_IDS } from '../../../shared/combatmath.js';
-import { getBlock as worldGetBlock } from '../../../shared/worlddata.js';
+import { getBlock as worldGetBlock } from '../../../shared/world/client-state.js';
 import { nowMs } from '../util/math.js';
 
 /** Wire kind codes (server/sim/titanfall/grunts.js GRUNT_RULES.kinds[*].code). */

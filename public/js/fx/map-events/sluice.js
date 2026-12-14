@@ -14,7 +14,7 @@
 import { mapEventDef } from '../../../../shared/conquest-map-events.js';
 import { sluiceBore } from '../../../../shared/map-events/sluice.js';
 import { LOCAL_FLOOD } from '../../../../shared/world/flood-field.js';
-import { getBlock } from '../../../../shared/worlddata.js';
+import { getBlock } from '../../../../shared/world/client-state.js';
 import { sluiceReleaseMs } from '../../ui/conquest/map-events/sluice.js';
 import { levolutionFx } from './levolution.js';
 

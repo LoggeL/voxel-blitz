@@ -1,3 +1,5 @@
+import { assetUrl } from '../boot/asset-url.js';
+
 /** Decode before blending over an opaque image. Rapid changes keep only the latest request. */
 export class CrossfadeImage {
   constructor(root, image = null) {
@@ -11,6 +13,7 @@ export class CrossfadeImage {
   }
 
   set(src, alt = '') {
+    src = assetUrl(src);
     this.image.alt = alt;
     // Older DOM implementations can still display the map without animation.
     if (typeof this.image.decode !== 'function') {

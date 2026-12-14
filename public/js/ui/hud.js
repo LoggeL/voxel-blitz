@@ -11,7 +11,8 @@ import { WeaponWheelController } from './weapon-wheel.js';
 export class HUD {
   constructor() {
     this._disposed = false;
-    this.menuHistory = new MenuHistory();
+    const bootHistory = typeof window !== 'undefined' ? window.__vbMenuBoot?.menuHistory : null;
+    this.menuHistory = bootHistory && !bootHistory.disposed ? bootHistory : new MenuHistory();
     const readModel = {};
     Object.defineProperties(readModel, {
       dead: { enumerable: true, get: () => this.combat?.dead || false },

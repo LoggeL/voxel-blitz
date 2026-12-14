@@ -3,6 +3,8 @@
  * ever derived from real work: module and asset requests during startup,
  * completed mesh sectors during arena preparation. No timed progress.
  */
+import { assetUrl } from '../boot/asset-url.js';
+
 const STEP_STATUSES = new Set(['pending', 'active', 'done', 'failed']);
 
 function formatBytes(bytes) {
@@ -50,7 +52,7 @@ export class LoadingScreen {
     this.clearPlan();
     if (image) {
       // CSS resolves relative URLs against the stylesheet, so use the page URL.
-      const url = new URL(image, this.root.ownerDocument.baseURI).href;
+      const url = new URL(assetUrl(image), this.root.ownerDocument.baseURI).href;
       this.root.style.setProperty('--loading-image', `url("${url}")`);
     }
     else if (stage === 'boot' || stage === 'connect') this.root.style.removeProperty('--loading-image');

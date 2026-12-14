@@ -1,7 +1,12 @@
-import { MAP_LABELS, MAP_PREVIEWS, MODE_LABELS } from '../ui/hud-support.js';
+import { MAP_LABELS, MAP_PREVIEWS, MODE_LABELS } from '../ui/menu-constants.js';
 import { MAX_BOTS } from '../../../shared/lobby-limits.js';
 import { mapCache } from '../engine/map-cache.js';
-import { getMapMeta } from '../../../shared/worlddata.js';
+import { loadCssChunk } from '../boot/asset-url.js';
+
+let cachedGetMapMeta = null;
+const loadGetMapMeta = () => cachedGetMapMeta
+  ? Promise.resolve(cachedGetMapMeta)
+  : import('../../../shared/worlddata.js').then((m) => (cachedGetMapMeta = m.getMapMeta));
 
 /** Join timeline marks (see tools/conquest-join-profile.mjs). */
 const joinMark = (stage) => { try { performance.mark(`vb:join:${stage}`); } catch { /* no User Timing */ } };
@@ -131,8 +136,8 @@ export class PregameFlow {
     const audioReady = this._unlockAudio();
     // Usually loaded at menu idle already; a cold read takes a few ms.
     const cacheReady = mapCache.load();
-
     const mode = action.mode === 'create' || action.mode === 'join' ? action.mode : 'quick';
+    void loadCssChunk(mode === 'create' && action.directStart !== true ? 'lobby' : 'match');
     const name = String(action.name || '').trim().slice(0, 16) || 'Rookie';
     const requestedBots = Number(action.bots);
     const fallbackBots = mode === 'quick' ? 5 : 3;
@@ -309,7 +314,9 @@ export class PregameFlow {
   _prewarmMapMeta(map) {
     if (typeof map !== 'string' || this._prewarmedMap === map) return;
     this._prewarmedMap = map;
-    setTimeout(() => { try { getMapMeta(map); } catch { /* unknown map: the boot reports it */ } }, 0);
+    setTimeout(() => {
+      void loadGetMapMeta().then((getMapMeta) => { try { getMapMeta(map); } catch {} }).catch(() => {});
+    }, 0);
   }
 
   clearInviteQuery() {

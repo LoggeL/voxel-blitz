@@ -1,5 +1,6 @@
-import { cleanCode, el, MAP_LABELS, MAP_PREVIEWS, MODE_LABELS } from './hud-support.js';
+import { cleanCode, el, MAP_LABELS, MAP_PREVIEWS, MODE_LABELS } from './menu-constants.js';
 import { mountMusicControl } from './music-control.js';
+import { assetUrl, loadCssChunk } from '../boot/asset-url.js';
 
 const PREPARING_MESSAGE = 'PREPARING THE ARENA. PLEASE WAIT.';
 
@@ -14,6 +15,8 @@ export class LobbyBrowser {
     this.retry = null;
     this.returnFocus = null;
     this.playReady = false;
+    const stalePlaceholder = typeof document !== 'undefined' ? document.getElementById('lobby-browser') : null;
+    if (stalePlaceholder?.dataset?.placeholder === 'true') stalePlaceholder.remove();
     this.dialog = el('dialog', 'vb-lobby-browser', parent, 'lobby-browser');
     this.dialog.setAttribute('aria-labelledby', 'lobby-browser-title');
     const topbar = el('div', 'vb-browser-topbar', this.dialog);
@@ -131,6 +134,7 @@ export class LobbyBrowser {
   }
 
   show({ code, passwordRequired = false } = {}, returnFocus = document.activeElement) {
+    void loadCssChunk('lobby');
     this.retry = null;
     this.returnFocus = returnFocus;
     this.showJoinState(this.playReady ? '' : PREPARING_MESSAGE);
@@ -256,7 +260,7 @@ export class LobbyBrowser {
   renderLobby(lobby) {
     const row = el('form', 'vb-browser-room', this.rows);
     const preview = el('img', 'vb-browser-map', row);
-    preview.src = MAP_PREVIEWS[lobby.map] || MAP_PREVIEWS.foundry;
+    preview.src = assetUrl(MAP_PREVIEWS[lobby.map] || MAP_PREVIEWS.foundry);
     preview.alt = MAP_LABELS[lobby.map] || 'Arena';
     preview.loading = 'lazy';
     const info = el('div', 'vb-browser-room-info', row);

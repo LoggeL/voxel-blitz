@@ -2,15 +2,27 @@ FROM node:24-alpine@sha256:705813e7dd798f8a69a2b0d8fb958ecafe5fc3b2a52139ae03a03
 
 WORKDIR /app
 
-# Brotli 11 is slow and Blender geometry plus the vendor bundles are most of its
-# input, so their copies get a stage of their own: it stays cached until one of
-# those files or the compressor changes.
+# Brotli 11 is slow and Blender geometry is most of its input, so those copies
+# get a stage of their own: it stays cached until one of those files or the
+# compressor changes. Emits both .br (q11) and .gz (level 9) into
+# /app/dist/precompressed so the client builder stage reuses them immediately.
 FROM base AS precompress
 RUN echo '{"type":"module"}' > package.json
 COPY server/precompressed.js ./server/
 COPY public/assets/blender/*.bin public/assets/blender/*.gltf ./public/assets/blender/
-COPY public/js/vendor ./public/js/vendor
-RUN node server/precompressed.js public
+RUN node server/precompressed.js --out /app/dist/precompressed public/assets/blender
+
+# Build the production client bundles (esbuild JS/CSS splitting, asset manifest,
+# dist/index.html) and precompress the emitted bundles plus remaining assets.
+# Dev dependencies (esbuild) remain in this builder stage only.
+FROM base AS builder
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY public ./public
+COPY shared ./shared
+COPY tools/build-client.mjs ./tools/build-client.mjs
+COPY --from=precompress /app/dist/precompressed ./dist/precompressed
+RUN npm run build
 
 FROM base
 
@@ -20,9 +32,7 @@ RUN npm ci --omit=dev
 COPY server ./server
 COPY shared ./shared
 COPY public ./public
-# Add the copies for everything else; only files without one are compressed.
-COPY --from=precompress /app/precompressed ./precompressed
-RUN node server/precompressed.js public shared
+COPY --from=builder /app/dist ./dist
 
 ENV NODE_ENV=production
 ENV PORT=8070

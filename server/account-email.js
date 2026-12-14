@@ -105,14 +105,20 @@ export class AccountEmail {
     return `${this.accounts.publicOrigin}/#account-${kind}=${token}`;
   }
 
-  async prepareEmail(record, email) {
+  /** Persist a pending verification link inside the caller's critical section and return the mail job. */
+  async prepareEmailSave(record, email) {
     const a = this.accounts;
     if ([...a.records.values()].some(other => other.id !== record.id && other.emailRecovery?.email === email))
       throw new AccountError(409, 'This email cannot be added to this account.');
     const { token, saved } = this.link(record, 'verify');
     await a._save({ ...record, updatedAt: a.now(), emailRecovery: { email: record.emailRecovery?.email || null,
       reset: record.emailRecovery?.reset || null, pending: { ...saved, email } } });
-    await this.mailer.send({ to: email, username: record.username, url: this.url('verify', token), kind: 'verify' });
+    return { to: email, username: record.username, url: this.url('verify', token), kind: 'verify' };
+  }
+
+  async prepareEmail(record, email) {
+    const job = await this.prepareEmailSave(record, email);
+    await this.mailer.send(job);
   }
 
   async setEmail(req, _res, data) {
@@ -124,12 +130,18 @@ export class AccountEmail {
     if (!identity) throw new AccountError(401, 'Sign in before adding a recovery email.');
     this.throttle(req, email);
     const record = a.records.get(identity.user.id);
+    // Run scrypt outside AccountService._serialize() so menu reads and other
+    // account requests never stall behind password verification.
     const valid = await a.hasher.verify(data.currentPassword, record.password);
-    a._available();
-    const current = a.records.get(record.id);
-    if (!valid || current.authVersion !== record.authVersion || a.sessionIdentity(req)?.sessionId !== identity.sessionId)
-      throw new AccountError(401, 'Current password is incorrect or your session has expired.');
-    await this.prepareEmail(current, email);
+    const job = await a._serialize(async () => {
+      a._available();
+      const current = a.records.get(record.id);
+      if (!valid || !current || current.authVersion !== record.authVersion || a.sessionIdentity(req)?.sessionId !== identity.sessionId)
+        throw new AccountError(401, 'Current password is incorrect or your session has expired.');
+      return this.prepareEmailSave(current, email);
+    });
+    // Deliver outbound mail outside _serialize() so provider latency never blocks other players.
+    await this.mailer.send(job);
     return { payload: { user: a.identity(req), ...this.view(req), message: 'Check your inbox and confirm your email address. The link expires in 30 minutes.' } };
   }
 
@@ -145,12 +157,16 @@ export class AccountEmail {
 
   async verify(req, _res, data) {
     if (!exactObject(data, ['token'])) throw new AccountError(400, INVALID_LINK);
-    const a = this.accounts, record = this.validateLink(data.token, 'verify');
-    const email = record.emailRecovery.pending.email;
-    if ([...a.records.values()].some(other => other.id !== record.id && other.emailRecovery?.email === email))
-      throw new AccountError(409, 'This email cannot be added to this account.');
-    await a._save({ ...record, updatedAt: a.now(), emailRecovery: { email, pending: null, reset: null } });
-    return { payload: { user: a.identity(req), ...this.view(req), message: 'Email confirmed. You can now reset your password by email.' } };
+    const a = this.accounts;
+    return a._serialize(async () => {
+      a._available();
+      const record = this.validateLink(data.token, 'verify');
+      const email = record.emailRecovery.pending.email;
+      if ([...a.records.values()].some(other => other.id !== record.id && other.emailRecovery?.email === email))
+        throw new AccountError(409, 'This email cannot be added to this account.');
+      await a._save({ ...record, updatedAt: a.now(), emailRecovery: { email, pending: null, reset: null } });
+      return { payload: { user: a.identity(req), ...this.view(req), message: 'Email confirmed. You can now reset your password by email.' } };
+    });
   }
 
   async forgot(req, _res, data) {
@@ -159,14 +175,19 @@ export class AccountEmail {
     if (!exactObject(data, ['email']) || !email) throw new AccountError(400, 'Enter a valid email address.');
     this.throttle(req, email);
     const a = this.accounts;
-    const record = [...a.records.values()].find(item => item.emailRecovery?.email === email);
-    if (record) {
+    const job = await a._serialize(async () => {
+      a._available();
+      const record = [...a.records.values()].find(item => item.emailRecovery?.email === email);
+      if (!record) return null;
       const { token, saved } = this.link(record, 'reset');
       await a._save({ ...record, updatedAt: a.now(), emailRecovery: { ...record.emailRecovery, reset: saved } });
+      return { to: email, username: record.username, url: this.url('reset', token), kind: 'reset' };
+    });
+    if (job) {
       // The HTTP result does not wait for the provider only for known addresses.
       // This avoids exposing account existence through provider latency/failures.
-      const delivery = Promise.resolve().then(() => this.mailer.send({ to: email, username: record.username,
-        url: this.url('reset', token), kind: 'reset' })).catch(() => console.error('[accounts] reset email delivery failed'));
+      const delivery = Promise.resolve().then(() => this.mailer.send(job))
+        .catch(() => console.error('[accounts] reset email delivery failed'));
       this.deliveries.add(delivery);
       delivery.finally(() => this.deliveries.delete(delivery));
     }
@@ -178,12 +199,15 @@ export class AccountEmail {
       throw new AccountError(400, 'Use a password with 12 to 128 characters.');
     const a = this.accounts, record = this.validateLink(data.token, 'reset');
     a.limits.consume('username', record.username.toLowerCase());
+    // Run scrypt outside _serialize(); re-validate single-use token atomically inside.
     const password = await a.hasher.hash(data.newPassword);
-    a._available();
-    const current = this.validateLink(data.token, 'reset');
-    await a._save({ ...current, password, updatedAt: a.now(), authVersion: current.authVersion + 1, sessions: [],
-      emailRecovery: { ...current.emailRecovery, pending: null, reset: null } });
-    a._cookie(req, res);
-    return { payload: { user: null, message: 'Password reset. Log in with your new password.' } };
+    return a._serialize(async () => {
+      a._available();
+      const current = this.validateLink(data.token, 'reset');
+      await a._save({ ...current, password, updatedAt: a.now(), authVersion: current.authVersion + 1, sessions: [],
+        emailRecovery: { ...current.emailRecovery, pending: null, reset: null } });
+      a._cookie(req, res);
+      return { payload: { user: null, message: 'Password reset. Log in with your new password.' } };
+    });
   }
 }

@@ -15,7 +15,7 @@
 // is 0.22 m: past ~55 m it is below a pixel, so farther regions are wasted.
 
 import * as THREE from '../vendor/three.module.js';
-import { AIR, GRASS, MC_GRASS } from '../../../shared/worlddata.js';
+import { AIR, GRASS, MC_GRASS } from '../../../shared/world/blocks.js';
 import * as WORLD_BLOCKS from '../../../shared/world/blocks.js';
 import { patchVoxelLitMaterial, createVoxelLightUniforms } from './voxel-light.js';
 import { displaySettings } from '../ui/display-settings.js';

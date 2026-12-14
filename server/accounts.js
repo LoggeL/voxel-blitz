@@ -275,27 +275,38 @@ export class AccountService {
     this.limits.consume('username', normalized);
     if (this.usernames.has(normalized)) throw new AccountError(409, 'That username is already taken');
     if (this.records.size >= this.maxAccounts) throw new AccountError(503, 'New accounts are temporarily unavailable');
+    // Run scrypt outside _serialize() so reads and concurrent logins never block.
     const password = await this.hasher.hash(data.password);
-    this._available();
-    if (this.usernames.has(normalized)) throw new AccountError(409, 'That username is already taken');
-    if (this.records.size >= this.maxAccounts) throw new AccountError(503, 'New accounts are temporarily unavailable');
-    const code = freshRecoveryCode(), session = freshSession(), now = this.now();
-    const id = randomBytes(16).toString('hex');
-    const record = this._withSession({ version: 1, id, username: data.username, password,
-      recoveryHash: recoveryHash(id, code), authVersion: 1, createdAt: now, updatedAt: now, sessions: [] }, session);
-    if (this.onRegistered) {
-      const context = await this.onRegistering?.(req) ?? null;
-      const serialized = JSON.stringify(context);
-      if (Buffer.byteLength(serialized) > MAX_REGISTRATION_CONTEXT_BYTES) throw new AccountError(503, 'Accounts are temporarily unavailable');
-      record.registrationContext = JSON.parse(serialized);
-    }
-    await this._saveSessionRotation(record, true, req);
-    const user = publicUser(record);
-    const transferred = await this._finishRegistration(req, id);
+    const { user, code, session, transferred, mailJob, emailWarning } = await this._serialize(async () => {
+      this._available();
+      if (this.usernames.has(normalized)) throw new AccountError(409, 'That username is already taken');
+      if (this.records.size >= this.maxAccounts) throw new AccountError(503, 'New accounts are temporarily unavailable');
+      const recoveryCode = freshRecoveryCode(), fresh = freshSession(), now = this.now();
+      const id = randomBytes(16).toString('hex');
+      const record = this._withSession({ version: 1, id, username: data.username, password,
+        recoveryHash: recoveryHash(id, recoveryCode), authVersion: 1, createdAt: now, updatedAt: now, sessions: [] }, fresh);
+      if (this.onRegistered) {
+        const context = await this.onRegistering?.(req) ?? null;
+        const serialized = JSON.stringify(context);
+        if (Buffer.byteLength(serialized) > MAX_REGISTRATION_CONTEXT_BYTES) throw new AccountError(503, 'Accounts are temporarily unavailable');
+        record.registrationContext = JSON.parse(serialized);
+      }
+      await this._saveSessionRotation(record, true, req);
+      const adopted = await this._finishRegistration(req, id);
+      let job = null;
+      let warning = null;
+      if (email) {
+        try { job = await this.email.prepareEmailSave(this.records.get(id), email); }
+        catch { warning = 'Your account was created, but the confirmation email could not be sent. Retry in account settings.'; }
+      }
+      return { user: publicUser(record), code: recoveryCode, session: fresh, transferred: adopted, mailJob: job, emailWarning: warning };
+    });
     this._cookie(req, res, session.token);
     const warnings = transferred ? [] : [TRANSFER_WARNING];
-    if (email) {
-      try { await this.email.prepareEmail(this.records.get(id), email); }
+    if (emailWarning) warnings.push(emailWarning);
+    else if (mailJob) {
+      // Deliver outbound mail outside _serialize() so provider latency never blocks other players.
+      try { await this.email.mailer.send(mailJob); }
       catch { warnings.push('Your account was created, but the confirmation email could not be sent. Retry in account settings.'); }
     }
     return { status: 201, payload: { user, recoveryCode: code, ...(warnings.length ? { warning: warnings.join(' ') } : {}) } };
@@ -306,38 +317,47 @@ export class AccountService {
     const normalized = data.username.toLowerCase();
     this.limits.consume('username', normalized);
     const record = this.records.get(this.usernames.get(normalized));
+    // Run scrypt outside _serialize() so menu reads never queue behind password verification.
     const valid = await this.hasher.verify(data.password, record?.password);
-    this._available();
-    const current = record && this.records.get(record.id);
-    if (!valid || !current || current.authVersion !== record.authVersion)
-      throw new AccountError(401, 'Username or password is incorrect');
-    const session = freshSession();
-    await this._saveSessionRotation(this._withSession(current, session), false, req);
-    const transferred = await this._finishRegistration(req, current.id);
-    this._cookie(req, res, session.token);
-    return { payload: { user: publicUser(current), ...(!transferred ? { warning: TRANSFER_WARNING } : {}) } };
+    return this._serialize(async () => {
+      this._available();
+      const current = record && this.records.get(record.id);
+      if (!valid || !current || current.authVersion !== record.authVersion)
+        throw new AccountError(401, 'Username or password is incorrect');
+      const session = freshSession();
+      await this._saveSessionRotation(this._withSession(current, session), false, req);
+      const transferred = await this._finishRegistration(req, current.id);
+      this._cookie(req, res, session.token);
+      return { payload: { user: publicUser(current), ...(!transferred ? { warning: TRANSFER_WARNING } : {}) } };
+    });
   }
 
   async _keybindings(req, res, data) {
-    const user = this.identity(req);
-    if (!user) throw new AccountError(401, 'Sign in to save keybindings');
-    if (!exactObject(data, ['userId', 'keybindings']) || data.userId !== user.id
-      || !data.keybindings || typeof data.keybindings !== 'object' || Array.isArray(data.keybindings))
-      throw new AccountError(400, 'Invalid keybindings request');
-    const keybindings = normalizeKeybindings(data.keybindings);
-    await this._save({ ...this.records.get(user.id), updatedAt: this.now(), keybindings });
-    return { payload: { userId: user.id, keybindings } };
+    return this._serialize(async () => {
+      this._available();
+      const user = this.identity(req);
+      if (!user) throw new AccountError(401, 'Sign in to save keybindings');
+      if (!exactObject(data, ['userId', 'keybindings']) || data.userId !== user.id
+        || !data.keybindings || typeof data.keybindings !== 'object' || Array.isArray(data.keybindings))
+        throw new AccountError(400, 'Invalid keybindings request');
+      const keybindings = normalizeKeybindings(data.keybindings);
+      await this._save({ ...this.records.get(user.id), updatedAt: this.now(), keybindings });
+      return { payload: { userId: user.id, keybindings } };
+    });
   }
 
   async _logout(req, res, data) {
     if (!exactObject(data, [])) throw new AccountError(400, 'Invalid account request');
-    const identity = this.sessionIdentity(req);
-    if (identity) {
-      const record = this.records.get(identity.user.id);
-      await this._save({ ...record, updatedAt: this.now(), sessions: record.sessions.filter(session => session.hash !== identity.sessionId) });
-    }
-    this._cookie(req, res);
-    return { payload: { user: null } };
+    return this._serialize(async () => {
+      this._available();
+      const identity = this.sessionIdentity(req);
+      if (identity) {
+        const record = this.records.get(identity.user.id);
+        await this._save({ ...record, updatedAt: this.now(), sessions: record.sessions.filter(session => session.hash !== identity.sessionId) });
+      }
+      this._cookie(req, res);
+      return { payload: { user: null } };
+    });
   }
 
   async _password(req, res, data) {
@@ -350,14 +370,16 @@ export class AccountService {
     const valid = await this.hasher.verify(data.currentPassword, record.password);
     if (!valid) throw new AccountError(401, 'Current password is incorrect');
     const password = await this.hasher.hash(data.newPassword);
-    this._available();
-    const current = this.records.get(record.id);
-    if (current.authVersion !== record.authVersion || this.sessionIdentity(req)?.sessionId !== identity.sessionId)
-      throw new AccountError(401, 'Sign in again before changing your password');
-    const session = freshSession();
-    await this._save(this._withSession({ ...current, password, authVersion: current.authVersion + 1 }, session, true));
-    this._cookie(req, res, session.token);
-    return { payload: { user: publicUser(current) } };
+    return this._serialize(async () => {
+      this._available();
+      const current = this.records.get(record.id);
+      if (!current || current.authVersion !== record.authVersion || this.sessionIdentity(req)?.sessionId !== identity.sessionId)
+        throw new AccountError(401, 'Sign in again before changing your password');
+      const session = freshSession();
+      await this._save(this._withSession({ ...current, password, authVersion: current.authVersion + 1 }, session, true));
+      this._cookie(req, res, session.token);
+      return { payload: { user: publicUser(current) } };
+    });
   }
 
   async _recover(req, res, data) {
@@ -370,15 +392,45 @@ export class AccountService {
     const supplied = recoveryHash(record?.id || '0'.repeat(32), data.recoveryCode);
     if (!equalHash(supplied, record?.recoveryHash || '0'.repeat(64))) throw new AccountError(401, 'Recovery details are incorrect');
     const password = await this.hasher.hash(data.newPassword);
+    return this._serialize(async () => {
+      this._available();
+      const current = this.records.get(record.id);
+      if (!current || current.authVersion !== record.authVersion || current.recoveryHash !== record.recoveryHash)
+        throw new AccountError(401, 'Recovery details are incorrect');
+      const code = freshRecoveryCode(), session = freshSession();
+      await this._save(this._withSession({ ...current, password, recoveryHash: recoveryHash(current.id, code),
+        authVersion: current.authVersion + 1 }, session, true));
+      this._cookie(req, res, session.token);
+      return { payload: { user: publicUser(current), recoveryCode: code } };
+    });
+  }
+
+  /** Fast read-only account lookup from memory; only serializes when retrying a pending guest transfer. */
+  async readAccountView(req) {
     this._available();
-    const current = this.records.get(record.id);
-    if (current.authVersion !== record.authVersion || current.recoveryHash !== record.recoveryHash)
-      throw new AccountError(401, 'Recovery details are incorrect');
-    const code = freshRecoveryCode(), session = freshSession();
-    await this._save(this._withSession({ ...current, password, recoveryHash: recoveryHash(current.id, code),
-      authVersion: current.authVersion + 1 }, session, true));
-    this._cookie(req, res, session.token);
-    return { payload: { user: publicUser(current), recoveryCode: code } };
+    const user = this.identity(req);
+    let transferred = true;
+    if (user && this.registrationPending(user.id)) {
+      transferred = await this._serialize(() => {
+        this._available();
+        const current = this.identity(req);
+        return !current || this._finishRegistration(req, current.id);
+      });
+    }
+    const resolved = this.identity(req);
+    return {
+      user: resolved,
+      ...this.email.view(req, resolved),
+      ...(!transferred ? { warning: TRANSFER_WARNING } : {}),
+    };
+  }
+
+  /** Fast read-only keybindings lookup from memory (null when not signed in). */
+  readKeybindingsView(req) {
+    this._available();
+    const user = this.identity(req);
+    if (!user) return null;
+    return { userId: user.id, keybindings: this.records.get(user.id)?.keybindings ?? null };
   }
 
   async handleHttp(req, res) {
@@ -396,20 +448,12 @@ export class AccountService {
       this._available();
       if (route === '/api/account') {
         if (req.method !== 'GET') return reply(405, { error: 'Method not allowed' });
-        return await this._serialize(async () => {
-          this._available();
-          const user = this.identity(req);
-          const transferred = !user || await this._finishRegistration(req, user.id);
-          return reply(200, { user: this.identity(req), ...this.email.view(req), ...(!transferred ? { warning: TRANSFER_WARNING } : {}) });
-        });
+        return reply(200, await this.readAccountView(req));
       }
       if (route === '/api/account/keybindings' && req.method === 'GET') {
-        return await this._serialize(() => {
-          this._available();
-          const user = this.identity(req);
-          if (!user) throw new AccountError(401, 'Sign in to load keybindings');
-          return reply(200, { userId: user.id, keybindings: this.records.get(user.id).keybindings ?? null });
-        });
+        const view = this.readKeybindingsView(req);
+        if (!view) throw new AccountError(401, 'Sign in to load keybindings');
+        return reply(200, view);
       }
       const action = { '/api/account/keybindings': '_keybindings', '/api/account/register': '_register', '/api/account/login': '_login',
         '/api/account/logout': '_logout', '/api/account/password': '_password', '/api/account/recover': '_recover',
@@ -422,10 +466,7 @@ export class AccountService {
       this.limits.consume('ip', req.socket?.remoteAddress || 'unknown');
       const data = await readAccountJson(req, { timeoutMs: this.bodyTimeoutMs });
       this._available();
-      const result = await this._serialize(() => {
-        this._available();
-        return action.startsWith('_') ? this[action](req, res, data) : this.email[action](req, res, data);
-      });
+      const result = await (action.startsWith('_') ? this[action](req, res, data) : this.email[action](req, res, data));
       return reply(result.status || 200, { ...result.payload,
         ...(Object.hasOwn(result.payload, 'user') ? this.email.view(req, result.payload.user) : {}) });
     } catch (error) {

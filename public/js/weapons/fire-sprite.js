@@ -1,10 +1,11 @@
 import * as THREE from '../vendor/three.module.js';
+import { assetUrl } from '../boot/asset-url.js';
 
 /** Each effect owns its texture so teardown never invalidates another fire batch. */
 export function createFireAtlas() {
   const texture = typeof document === 'undefined'
     ? new THREE.Texture()
-    : new THREE.TextureLoader().load('/assets/fx/fire-atlas.png');
+    : new THREE.TextureLoader().load(assetUrl('/assets/fx/fire-atlas.png'));
   texture.magFilter = THREE.NearestFilter;
   texture.minFilter = THREE.NearestFilter;
   texture.generateMipmaps = false;

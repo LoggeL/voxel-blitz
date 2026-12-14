@@ -14,7 +14,7 @@
 // player.adoptPilotFrame (the frame trails its tick on the socket).
 // frame plays the local wallrun footsteps (main.js steps only on the ground).
 import { decodeTitanfallPlayer, TITAN_PILOT_PRIMARIES, TITAN_PILOT_AT, TITAN_PILOT_SIDEARM, TITAN_PILOT_MELEE } from '../../../shared/titan-contract.js';
-import { getBlock, isSolidBlock } from '../../../shared/worlddata.js';
+import { getBlock, isSolidBlock } from '../../../shared/world/client-state.js';
 import { solidFrom } from '../../../shared/world/voxel-shapes.js';
 import { FootstepCadence, footstepSurfaceAt } from '../audio/footsteps.js';
 import { PilotCamera } from './pilot-camera.js';

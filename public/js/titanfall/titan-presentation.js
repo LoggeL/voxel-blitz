@@ -24,7 +24,7 @@ import * as THREE from '../vendor/three.module.js';
 import { decodeTitanRow, TITAN_PHASE, TITAN_WEAPON_META, isTitanType } from '../../../shared/titan-contract.js';
 import { TITAN_RULES } from '../../../shared/vehicle-handling/titan.js';
 import { vehicleOccupiedSeats } from '../../../shared/vehicle-seats.js';
-import { isSolidBlock } from '../../../shared/worlddata.js';
+import { isSolidBlock } from '../../../shared/world/blocks.js';
 import { pointSolid, shapeTopAt, solidFrom } from '../../../shared/world/voxel-shapes.js';
 import { surfaceAbove } from '../engine/shape-mesh.js';
 import { makeAvatar, setAvatarTeam, disposeAvatar } from '../avatar/avatar.js';

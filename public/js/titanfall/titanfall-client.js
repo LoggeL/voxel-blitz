@@ -64,9 +64,12 @@ export const TITANFALL_CLIENT_MODULES = Object.freeze([
   Object.freeze(['titanProjectiles', titanProjectileViews]),// WP5
   Object.freeze(['npcs', npcView]),                         // WP8
 ]);
+import { assetUrl } from '../boot/asset-url.js';
 export const TITANFALL_CLIENT_HOOKS = Object.freeze(['tick', 'frame', 'onEvent', 'dispose']);
 export const TITANFALL_CSS_ID = 'titanfall-styles';
-export const TITANFALL_CSS_HREF = new URL('../../styles/titanfall.css', import.meta.url).href;
+export const TITANFALL_CSS_HREF = import.meta.url.includes('/dist/')
+  ? '/styles/titanfall.css'
+  : new URL('../../styles/titanfall.css', import.meta.url).href;
 
 function injectStyles() {
   if (typeof document === 'undefined' || !document.head) return null;
@@ -75,7 +78,7 @@ function injectStyles() {
   const link = document.createElement('link');
   link.id = TITANFALL_CSS_ID;
   link.rel = 'stylesheet';
-  link.href = TITANFALL_CSS_HREF;
+  link.href = assetUrl(TITANFALL_CSS_HREF);
   document.head.appendChild(link);
   return link;
 }

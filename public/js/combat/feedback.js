@@ -1,7 +1,7 @@
 // Combat event routing and presentation. Simulation and resource ownership stay
 // with the injected player, roster, world, effects, HUD, and audio collaborators.
 import * as THREE from '../vendor/three.module.js';
-import { DUST_CRATE, MC_WOOL_WHITE, worldDimensions } from '../../../shared/worlddata.js';
+import { DUST_CRATE, MC_WOOL_WHITE, worldDimensions } from '../../../shared/world/client-state.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
 import { decodeShape, shapeHasMaterial, withShapes } from '../../../shared/world/voxel-shapes.js';
 import { bulletSurfaceFor } from '../weapons/effects.js';

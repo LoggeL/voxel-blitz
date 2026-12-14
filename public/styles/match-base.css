@@ -1,0 +1,4372 @@
+/* ---------- hud shell ---------- */
+
+#hud {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-hud);
+  pointer-events: none;
+  font-family: var(--font-ui);
+  color: var(--txt);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---------- match header (top bar) ---------- */
+
+.vb-match-header {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  min-width: min(680px, calc(100vw - 32px));
+  max-width: 860px;
+  padding: 6px 12px;
+  background: var(--glass-soft);
+  border: 1px solid var(--line-dim);
+  border-radius: var(--radius);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  z-index: var(--z-feed);
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+}
+
+/* ---------- live player status strip ---------- */
+
+.vb-player-status-strip {
+  position: absolute;
+  top: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: min(1040px, calc(100vw - 380px));
+  min-width: 420px;
+  z-index: var(--z-feed);
+  pointer-events: none;
+}
+
+.vb-player-status-group {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.vb-player-status-strip.is-team-mode .vb-player-status-group {
+  flex: 1 1 50%;
+}
+
+.vb-player-status-strip.is-team-mode .vb-player-team-alpha {
+  flex-direction: row-reverse;
+}
+
+.vb-player-status-summary {
+  flex: 0 0 auto;
+  padding: 3px 5px;
+  font: 700 8px/1 var(--font-mono);
+  letter-spacing: 0.12em;
+  color: var(--sub);
+  background: rgba(4, 7, 10, 0.78);
+  border: 1px solid var(--line-dim);
+}
+
+.vb-player-status-card {
+  --status-team: var(--amber);
+  position: relative;
+  display: grid;
+  grid-template-columns: 9px minmax(34px, 76px) minmax(14px, auto);
+  align-items: center;
+  gap: 3px;
+  min-width: 74px;
+  max-width: 112px;
+  padding: 4px 6px;
+  overflow: hidden;
+  color: var(--txt);
+  background: rgba(5, 8, 12, 0.82);
+  border: 1px solid color-mix(in srgb, var(--status-team) 32%, var(--line-dim));
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+}
+
+.vb-player-status-card.vb-player-team-alpha { --status-team: var(--team-alpha); }
+.vb-player-status-card.vb-player-team-bravo { --status-team: var(--team-bravo); }
+
+.vb-player-status-card.is-self {
+  border-color: var(--status-team);
+  box-shadow: inset 0 -2px 0 var(--status-team), 0 0 8px color-mix(in srgb, var(--status-team) 22%, transparent);
+}
+
+.vb-player-status-card.is-dead {
+  opacity: 0.42;
+  filter: saturate(0.25);
+}
+
+.vb-player-status-dot {
+  color: var(--ok);
+  font: 700 8px/1 var(--font-mono);
+  text-shadow: 0 0 5px rgba(127, 208, 105, 0.7);
+}
+
+.vb-player-status-card.is-dead .vb-player-status-dot {
+  color: var(--danger);
+  font-size: 11px;
+  text-shadow: none;
+}
+
+/* ---------- final match result ---------- */
+
+.vb-match-result {
+  --result-accent: var(--amber-hi);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  z-index: calc(var(--z-menu) - 1);
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 44%, color-mix(in srgb, var(--result-accent) 13%, transparent), transparent 42%),
+    linear-gradient(180deg, rgba(3, 5, 8, 0.28), rgba(3, 5, 8, 0.82));
+  -webkit-backdrop-filter: blur(2px) saturate(0.7);
+  backdrop-filter: blur(2px) saturate(0.7);
+}
+
+.vb-match-result.hidden {
+  display: none;
+}
+
+.vb-match-result.is-victory {
+  --result-accent: var(--ok);
+}
+
+.vb-match-result.is-defeat {
+  --result-accent: var(--danger);
+}
+
+.vb-match-result-scan {
+  position: absolute;
+  inset: 0;
+  opacity: 0.18;
+  background: repeating-linear-gradient(
+    180deg,
+    transparent 0,
+    transparent 3px,
+    rgba(255, 255, 255, 0.05) 4px
+  );
+  mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+}
+
+.vb-match-result-panel {
+  position: relative;
+  width: min(680px, calc(100vw - 40px));
+  padding: 40px 56px 34px;
+  text-align: center;
+  background: linear-gradient(135deg, rgba(8, 11, 15, 0.96), rgba(13, 17, 23, 0.9));
+  border: 1px solid color-mix(in srgb, var(--result-accent) 48%, var(--line));
+  box-shadow:
+    0 30px 90px rgba(0, 0, 0, 0.72),
+    inset 4px 0 0 var(--result-accent),
+    inset -4px 0 0 var(--result-accent);
+  clip-path: polygon(24px 0, 100% 0, 100% calc(100% - 24px), calc(100% - 24px) 100%, 0 100%, 0 24px);
+  animation: vb-match-result-enter 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vb-match-result-eyebrow,
+.vb-match-result-countdown {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  color: var(--sub);
+}
+
+.vb-match-result-title {
+  margin: 6px 0 4px;
+  font-family: var(--font-ui);
+  font-size: clamp(58px, 9vw, 112px);
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: 0.1em;
+  text-indent: 0.1em;
+  color: var(--result-accent);
+  text-shadow: 0 0 30px color-mix(in srgb, var(--result-accent) 36%, transparent);
+}
+
+.vb-match-result-rule {
+  width: min(420px, 84%);
+  height: 2px;
+  margin: 20px auto 18px;
+  background: linear-gradient(90deg, transparent, var(--result-accent), transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--result-accent) 55%, transparent);
+}
+
+.vb-match-result-detail {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--txt);
+}
+
+.vb-match-result-score {
+  margin: 12px 0 24px;
+  font-family: var(--font-mono);
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--result-accent);
+}
+
+.vb-match-result-countdown {
+  color: var(--txt);
+}
+
+@keyframes vb-match-result-enter {
+  from { opacity: 0; transform: translateY(18px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vb-match-result-panel { animation: none; }
+}
+
+.vb-match-team {
+  flex: 0 0 145px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  background: #090c10;
+  border: 1px solid var(--line-dim);
+  border-radius: var(--radius);
+}
+
+.vb-team-alpha {
+  border-color: var(--team-alpha-dim);
+  box-shadow: inset 2px 0 0 var(--team-alpha);
+}
+
+.vb-team-bravo {
+  border-color: var(--team-bravo-dim);
+  box-shadow: inset -2px 0 0 var(--team-bravo);
+}
+
+.vb-team-details {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.vb-team-alpha .vb-team-name {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--team-alpha);
+}
+
+.vb-team-bravo .vb-team-name {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--team-bravo);
+}
+
+.vb-team-role {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.vb-role-attack {
+  color: var(--danger);
+}
+
+.vb-role-defend {
+  color: var(--ok);
+}
+
+.vb-team-score {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--txt);
+  font-variant-numeric: tabular-nums;
+}
+
+.vb-match-center {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.vb-match-meta-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vb-match-mode-chip,
+.vb-match-map-chip {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--sub);
+  padding: 1px 5px;
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 1px;
+}
+
+.vb-match-clock-box {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.vb-match-clock {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--amber-hi);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 10px rgba(255, 159, 28, 0.35);
+}
+
+.vb-match-clock.vb-clock-urgent {
+  color: var(--danger);
+  text-shadow: 0 0 12px rgba(255, 51, 85, 0.7);
+  animation: clockPulse 800ms infinite alternate;
+}
+
+@keyframes clockPulse {
+  from { opacity: 0.75; transform: scale(0.98); }
+  to   { opacity: 1; transform: scale(1.04); }
+}
+
+.vb-match-phase-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: var(--txt);
+}
+
+.vb-match-bomb-banner {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  margin-top: 2px;
+}
+
+.vb-match-bomb-banner.state-carried {
+  color: var(--amber-hi);
+  background: rgba(255, 159, 28, 0.15);
+  border: 1px solid rgba(255, 159, 28, 0.4);
+}
+
+.vb-match-bomb-banner.state-dropped {
+  color: var(--w-sniper);
+  background: rgba(143, 199, 255, 0.15);
+  border: 1px solid rgba(143, 199, 255, 0.4);
+}
+
+.vb-match-bomb-banner.state-planted {
+  color: #ffffff;
+  background: rgba(255, 51, 85, 0.35);
+  border: 1px solid var(--danger);
+  animation: bombArmedBlink 600ms infinite alternate;
+}
+
+@keyframes bombArmedBlink {
+  from { box-shadow: 0 0 4px rgba(255, 51, 85, 0.3); }
+  to   { box-shadow: 0 0 14px rgba(255, 51, 85, 0.8); }
+}
+
+.vb-match-bomb-banner.state-defused {
+  color: var(--ok);
+  background: rgba(127, 208, 105, 0.18);
+  border: 1px solid var(--ok);
+}
+
+.vb-match-bomb-banner.state-exploded {
+  color: var(--danger);
+  background: rgba(255, 51, 85, 0.2);
+  border: 1px solid var(--danger);
+}
+
+/* ---------- spectator / respawn ---------- */
+
+.vb-spectator {
+  position: absolute;
+  left: 50%;
+  bottom: 8vh;
+  transform: translateX(-50%);
+  min-width: min(390px, calc(100vw - 32px));
+  padding: 12px 18px 14px;
+  text-align: center;
+  color: var(--txt);
+  background: rgba(5, 8, 12, 0.82);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--amber);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.58);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  z-index: var(--z-feed);
+}
+
+.vb-spectator.hidden {
+  display: none;
+}
+
+.vb-spectator-respawn {
+  margin-bottom: 6px;
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  color: var(--amber-hi);
+  font-variant-numeric: tabular-nums;
+}
+
+.vb-spectator-label {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  color: var(--sub);
+}
+
+.vb-spectator-target {
+  margin-top: 2px;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  color: #ffffff;
+}
+
+.vb-spectator-hint {
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: var(--sub);
+}
+
+.vb-spectator-controls {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 10px;
+  pointer-events: auto;
+}
+
+.vb-spectator-cycle {
+  min-width: 72px;
+  padding: 5px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--amber-hi);
+  background: rgba(255, 159, 28, 0.09);
+  border: 1px solid rgba(255, 159, 28, 0.46);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.vb-spectator-cycle:hover,
+.vb-spectator-cycle:focus-visible {
+  color: #111317;
+  background: var(--amber-hi);
+  outline: none;
+}
+
+/* ---------- training run ---------- */
+
+.vb-run-hud {
+  position: absolute;
+  left: 22px;
+  top: 30%;
+  min-width: 250px;
+  max-width: min(340px, calc(100vw - 44px));
+  padding: 12px 16px 14px;
+  color: var(--txt);
+  background: rgba(5, 8, 12, 0.82);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--amber);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.58);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  z-index: var(--z-feed);
+}
+
+.vb-run-hint {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--amber-hi);
+}
+
+.vb-run-best {
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+}
+
+.vb-run-timer {
+  display: none;
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.vb-run-stage {
+  display: none;
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  color: var(--amber);
+  font-variant-numeric: tabular-nums;
+}
+
+.vb-run-result {
+  display: none;
+  margin-top: 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--txt);
+  font-variant-numeric: tabular-nums;
+}
+
+.vb-run-newbest {
+  display: none;
+  margin-top: 8px;
+  padding: 3px 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  color: #111317;
+  background: var(--amber-hi);
+  border-radius: var(--radius);
+}
+
+.vb-run-toast {
+  margin-top: 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--amber-hi);
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 260ms ease, transform 260ms ease;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.vb-run-toast.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.vb-run-hud.state-live .vb-run-timer,
+.vb-run-hud.state-live .vb-run-stage,
+.vb-run-hud.state-result .vb-run-timer,
+.vb-run-hud.state-result .vb-run-stage,
+.vb-run-hud.state-result .vb-run-result {
+  display: block;
+}
+
+.vb-run-hud.state-live .vb-run-hint,
+.vb-run-hud.state-result .vb-run-hint,
+.vb-run-hud.state-result .vb-run-best {
+  display: none;
+}
+
+.vb-run-hud.state-result.is-new-best .vb-run-newbest {
+  display: inline-block;
+}
+
+@media (max-width: 720px) {
+  .vb-run-hud {
+    left: 10px;
+    top: 24%;
+    min-width: 0;
+    max-width: calc(100vw - 32px);
+    padding: 10px 12px 12px;
+  }
+
+  .vb-run-timer {
+    font-size: 24px;
+  }
+}
+
+/* ---------- interaction progress ---------- */
+
+.vb-interaction-bar {
+  position: absolute;
+  left: 50%;
+  top: 64%;
+  transform: translate(-50%, -50%);
+  width: 280px;
+  padding: 10px 14px;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+  z-index: var(--z-feed);
+  text-align: center;
+}
+
+.vb-interaction-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: var(--amber-hi);
+  margin-bottom: 6px;
+}
+
+.vb-interaction-track {
+  width: 100%;
+  height: 8px;
+  background: #10141a;
+  border: 1px solid var(--line-dim);
+  border-radius: 1px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.vb-interaction-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--amber), var(--ok));
+  transition: width 50ms linear;
+}
+
+.vb-interaction-hint {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  color: var(--sub);
+  margin-top: 5px;
+}
+
+/* ---------- economy & prompt cluster ---------- */
+
+/* Bottom-left dock: the economy rows sit in the same column as the health card, above
+   it, however tall the card grows (medkit, armour, pain, panic). Design:
+   docs/design/design-fixes-2026-12/hud-2-health-corner/. */
+.vb-vitals-dock {
+  position: absolute;
+  left: 22px;
+  bottom: 22px;
+  width: 244px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  /* No z-index: the dock dims with the damage and death treatments like the ammo card. */
+  filter: drop-shadow(0 5px 9px rgba(0, 0, 0, 0.42));
+}
+
+/* Touch and Conquest place the health card themselves. */
+.vb-touch-mode .vb-vitals-dock,
+#hud[data-mode="conquest"] .vb-vitals-dock { display: contents; }
+
+/* A see-through carrier tag washes out over bright sky on small screens. */
+.vb-touch-mode .vb-vitals-dock .vb-carrier-badge {
+  color: #1b1105;
+  background: linear-gradient(180deg, #ffb844, #e8890d);
+  border-color: #ffc46a;
+  box-shadow: none;
+}
+/* Short landscape phones: tighter rows keep them clear of the move stick below. */
+@media (max-height: 450px) {
+  .vb-touch-mode .vb-vitals-dock .vb-econ-cluster { gap: 3px; }
+  .vb-touch-mode .vb-vitals-dock .vb-hud-credits { padding-block: 2px; }
+  .vb-touch-mode .vb-vitals-dock .vb-build-prompt { margin-top: 0; padding-block: 3px; }
+}
+
+.vb-econ-cluster {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: var(--z-feed);
+}
+
+.vb-hud-credits {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--glass-soft);
+  border: 1px solid var(--line-dim);
+  border-radius: var(--radius);
+  width: fit-content;
+}
+
+.vb-hud-credits-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  color: var(--sub);
+}
+
+.vb-hud-credits-val {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--ok);
+}
+
+.vb-carrier-badge {
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: #ffffff;
+  background: rgba(255, 159, 28, 0.25);
+  border: 1px solid var(--amber);
+  border-radius: var(--radius);
+  box-shadow: 0 0 10px rgba(255, 159, 28, 0.4);
+  width: fit-content;
+}
+
+.vb-buy-prompt {
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--amber-hi);
+  background: rgba(11, 14, 18, 0.85);
+  border: 1px solid var(--amber);
+  border-radius: var(--radius);
+  animation: promptBlink 1200ms infinite alternate;
+  width: fit-content;
+}
+
+@keyframes promptBlink {
+  from { opacity: 0.6; }
+  to   { opacity: 1; }
+}
+
+/* ---------- buy menu overlay ---------- */
+
+#buy-menu {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-menu);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  background:
+    radial-gradient(1200px 720px at 50% 40%, rgba(10, 13, 18, 0.50), rgba(5, 7, 10, 0.92) 76%),
+    linear-gradient(180deg, rgba(5, 7, 10, 0.88), rgba(5, 7, 10, 0.98));
+  -webkit-backdrop-filter: blur(10px) saturate(115%);
+  backdrop-filter: blur(10px) saturate(115%);
+}
+
+#buy-menu.hidden {
+  display: none !important;
+}
+
+.vb-buy-panel {
+  width: min(840px, calc(100vw - 36px));
+  max-height: calc(100vh - 36px);
+  overflow-y: auto;
+  padding: 24px 28px;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow:
+    inset 0 1px 0 rgba(232, 236, 241, 0.05),
+    0 18px 50px rgba(0, 0, 0, 0.75),
+    0 2px 10px rgba(0, 0, 0, 0.4);
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+}
+
+.vb-buy-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line-dim);
+}
+
+.vb-buy-titles .vb-title {
+  margin: 0 0 4px;
+  font-size: 30px;
+}
+
+.vb-buy-titles .vb-sub {
+  margin: 0;
+}
+
+.vb-buy-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.vb-buy-meta-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.vb-buy-credits-val {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--ok);
+  text-shadow: 0 0 8px rgba(127, 208, 105, 0.35);
+}
+
+.vb-buy-phase-val {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  padding: 2px 6px;
+  border-radius: var(--radius);
+}
+
+.vb-buy-phase-val.is-open {
+  color: var(--ok);
+  background: rgba(127, 208, 105, 0.15);
+  border: 1px solid var(--ok);
+}
+
+.vb-buy-phase-val.is-closed {
+  color: var(--danger);
+  background: rgba(255, 51, 85, 0.15);
+  border: 1px solid var(--danger);
+}
+
+.vb-buy-close-btn {
+  padding: 6px 12px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--sub);
+  background: #18202b;
+  border: 1px solid var(--line-dim);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: all 90ms linear;
+}
+
+.vb-buy-close-btn:hover {
+  color: var(--txt);
+  border-color: var(--amber);
+  background: #243040;
+}
+
+.vb-buy-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.vb-buy-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 14px;
+  background: #0f131a;
+  border: 1px solid var(--line-dim);
+  border-radius: var(--radius);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.4);
+  transition: border-color 90ms linear, background 90ms linear, transform 90ms ease-out;
+}
+
+.vb-buy-card:hover {
+  border-color: var(--line);
+  background: #141a24;
+}
+
+.vb-buy-card.can-buy:hover {
+  border-color: var(--amber);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5), inset 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.vb-buy-card.is-owned {
+  border-color: rgba(127, 208, 105, 0.4);
+  background: rgba(127, 208, 105, 0.05);
+}
+
+.vb-buy-card.is-unaffordable {
+  opacity: 0.65;
+}
+
+.vb-buy-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.vb-buy-key-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--amber-hi);
+  padding: 1px 5px;
+  background: rgba(255, 159, 28, 0.12);
+  border: 1px solid rgba(255, 159, 28, 0.35);
+  border-radius: 1px;
+}
+
+.vb-buy-price-badge {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--txt);
+}
+
+.vb-buy-card-body {
+  flex: 1;
+  margin-bottom: 12px;
+}
+
+.vb-buy-wname {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--txt);
+  margin-bottom: 2px;
+}
+
+.vb-buy-wclass {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  color: var(--sub);
+  margin-bottom: 6px;
+}
+
+.vb-buy-wstats {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--sub);
+  text-transform: none;
+}
+
+.vb-buy-card-bottom {
+  margin-top: auto;
+}
+
+.vb-buy-btn {
+  width: 100%;
+  padding: 9px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
+  color: #131313;
+  background: var(--amber);
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: all 90ms linear;
+}
+
+.vb-buy-btn:hover:not([disabled]) {
+  background: var(--amber-hi);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(255, 159, 28, 0.35);
+}
+
+.vb-buy-btn[disabled] {
+  opacity: 0.55;
+  background: #18202b;
+  color: var(--sub);
+  border-color: var(--line-dim);
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.vb-buy-card.is-owned .vb-buy-btn {
+  background: rgba(127, 208, 105, 0.18);
+  color: var(--ok);
+  border-color: var(--ok);
+}
+
+.vb-buy-footer {
+  text-align: center;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-dim);
+}
+
+.vb-buy-footer-hint {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: var(--sub);
+}
+
+/* S&D prep countdown, in the dialog because the dialog covers the match clock. */
+.vb-buy-header { position: relative; }
+.vb-buy-countdown {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--amber-hi);
+}
+.vb-buy-countdown.is-urgent { color: var(--danger); }
+.vb-buy-timebar { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; }
+.vb-buy-timebar > i {
+  display: block;
+  height: 100%;
+  background: var(--amber);
+  transform-origin: left;
+  transition: transform 100ms linear;
+}
+.vb-buy-art, .vb-buy-dmg, .vb-buy-owned-tag, .vb-buy-inspector, .vb-buy-insp-confirm { display: none; }
+/* The S&D armory is only open during prep, so the countdown stands in for the status badge;
+   with both, every header label wrapped. */
+.vb-snd-shop .vb-buy-status { display: none; }
+.vb-snd-shop .vb-buy-meta-row { flex: none; gap: 20px; }
+.vb-snd-shop .vb-buy-meta-row :is(.vb-label, .vb-buy-close-btn) { white-space: nowrap; }
+
+/* ---------- S&D armory, desktop (docs/design/wave-2026-12-05/hud-4-buymenu) ----------
+   The whole armory on one screen for the 10 s buy window: a 6 x 3 tile grid in digit
+   order plus an inspector for the hovered, focused or key-bought weapon. */
+.vb-buy-dmg-bar { display: block; flex: 1; height: 5px; overflow: hidden; background: rgba(147, 160, 173, 0.18); }
+.vb-buy-dmg-bar > i { display: block; height: 100%; background: linear-gradient(90deg, #d97b0c, var(--amber-hi)); transform-origin: left; }
+
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(1420px, calc(100vw - 28px));
+  height: min(860px, calc(100vh - 24px));
+  max-height: none;
+  overflow: hidden;
+  padding: 12px 14px 8px;
+  background: linear-gradient(180deg, rgba(30, 37, 47, 0.97), rgba(13, 17, 23, 0.98) 96px, rgba(9, 11, 15, 0.98));
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+  grid-template-areas: 'titles time credits close';
+  align-items: center;
+  flex: none;
+  gap: 18px;
+  margin: 0 0 10px;
+  padding: 0 0 16px;
+  border-bottom: 0;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-meta-row { display: contents; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-titles { grid-area: titles; min-width: 0; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-titles .vb-title { margin: 0; font-size: 38px; line-height: 1; letter-spacing: 0.08em; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-title-long { display: none; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-titles .vb-sub { margin-top: 4px; font-size: 11px; color: var(--amber-hi); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-time { grid-area: time; flex-direction: row; align-items: center; gap: 14px; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-time .vb-label { font-size: 12px; text-align: right; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-countdown {
+  min-width: 3.4ch;
+  font-size: clamp(48px, 7.4vh, 68px);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-shadow: 0 0 18px rgba(255, 159, 28, 0.35);
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-countdown.is-urgent {
+  color: var(--danger);
+  text-shadow: 0 0 22px rgba(255, 51, 85, 0.6);
+  animation: vb-buy-urgent 1s steps(2, jump-none) infinite;
+}
+@keyframes vb-buy-urgent { 50% { opacity: 0.72; } }
+/* As specific as the rule that starts the blink, plus the attribute, so it really stops. */
+html[data-reduced-motion="true"] #buy-menu.vb-snd-shop .vb-buy-countdown.is-urgent { animation: none; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-meta-item:has(.vb-buy-credits-val) { grid-area: credits; justify-self: end; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-credits-val { font-size: 32px; line-height: 1.1; letter-spacing: 0.04em; white-space: nowrap; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-close-btn { grid-area: close; padding: 10px 12px; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-timebar { height: 8px; bottom: 0; background: rgba(147, 160, 173, 0.16); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-timebar > i.is-urgent { background: var(--danger); }
+
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(248px, 22vw, 320px);
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-rows: minmax(150px, 1fr);
+  gap: 8px;
+  min-height: 0;
+  margin: 0;
+  padding: 2px;
+  overflow-y: auto;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 6px 8px 7px;
+  overflow: hidden;
+  transform: none;
+  background:
+    radial-gradient(62% 36% at 50% 40%, rgba(176, 198, 228, 0.20), transparent 100%),
+    linear-gradient(180deg, #1a212c, #0c1016);
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.can-buy { border-color: rgba(255, 159, 28, 0.55); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-owned {
+  border-color: var(--ok);
+  background:
+    radial-gradient(62% 36% at 50% 40%, rgba(160, 230, 140, 0.22), transparent 100%),
+    linear-gradient(180deg, #172619, #0c120e);
+}
+/* Unaffordable tiles lose their colour and amber frame, not their picture or price:
+   in the opening round almost every tile is one. */
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable {
+  opacity: 1;
+  border-color: var(--line-dim);
+  background:
+    radial-gradient(64% 38% at 50% 40%, rgba(150, 168, 192, 0.17), transparent 100%),
+    linear-gradient(180deg, #141a22, #0b0e13);
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable .vb-buy-art {
+  opacity: 0.9;
+  filter: brightness(calc(var(--vb-art-light, 1.2) * 0.85)) saturate(0.3) drop-shadow(0 4px 3px rgba(0, 0, 0, 0.75));
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable :is(.vb-buy-wname, .vb-buy-dmg-val) { color: #7f8b98; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable .vb-buy-dmg-bar > i { background: #5d6875; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-locked { opacity: 0.6; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-inspected {
+  box-shadow: 0 0 0 1px var(--amber-hi), 0 0 18px rgba(255, 159, 28, 0.28);
+  border-color: var(--amber-hi);
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-owned.is-inspected { box-shadow: 0 0 0 1px var(--ok), 0 0 18px rgba(127, 208, 105, 0.3); border-color: var(--ok); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable.is-inspected { box-shadow: 0 0 0 1px #8794a3; border-color: #8794a3; }
+
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card-top { margin: 0; min-height: 22px; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-key-bracket { display: none; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-key-badge {
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  font-size: 14px;
+  color: var(--txt);
+  letter-spacing: 0;
+  background: linear-gradient(180deg, #2b3441, #1a212b);
+  border: 1px solid #66738a;
+  border-bottom-width: 3px;
+  border-radius: 4px;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-key-badge.is-click {
+  height: auto;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: var(--sub);
+  background: none;
+  border: 0;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-price-badge { font-size: 15px; letter-spacing: 0.02em; color: #8d99a6; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.can-buy .vb-buy-price-badge { color: var(--amber-hi); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card.is-owned .vb-buy-price-badge { color: var(--ok); }
+
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card-body { display: flex; flex-direction: column; flex: 1; min-height: 0; margin: 0; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-art {
+  display: block;
+  order: -1;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+  /* A small lift off the dark tile (--vb-art-light: next to .vb-weapon-art). */
+  filter: brightness(var(--vb-art-light, 1.2)) contrast(1.06) drop-shadow(0 4px 3px rgba(0, 0, 0, 0.75));
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-wname {
+  overflow: hidden;
+  margin: 0;
+  font-size: clamp(12px, 1.05vw, 15px);
+  line-height: 1.2;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-wclass { overflow: hidden; margin: 0 0 3px; font-size: 11px; letter-spacing: 0.08em; color: #9db0c6; white-space: nowrap; text-overflow: ellipsis; }
+/* The full stat line stays as the buy button's accessible description. */
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-wstats { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-dmg { display: flex; align-items: center; gap: 7px; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-dmg-val { font: 700 11px/1.2 var(--font-mono); color: var(--txt); white-space: nowrap; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-owned-tag:not(:empty) {
+  display: block;
+  position: absolute;
+  top: 32px;
+  right: 6px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #0c1a0b;
+  background: var(--ok);
+  pointer-events: none;
+}
+/* The button is the whole tile: a click anywhere on it buys. */
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card-bottom { margin: 0; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-card .vb-buy-btn {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  font-size: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  opacity: 1;
+  transform: none;
+}
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-btn:not([disabled]):hover { background: rgba(255, 159, 28, 0.07); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-btn:not([disabled]):active { background: rgba(255, 159, 28, 0.2); }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-btn:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+/* Disabled tiles still report hover, so the inspector can explain them. */
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-btn[disabled] { pointer-events: none; }
+
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px 14px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #182029, #0b0f15);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--amber);
+}
+.vb-buy-insp-name { margin: 0; font-size: 26px; line-height: 1.05; letter-spacing: 0.05em; color: var(--txt); }
+.vb-buy-insp-class { margin-top: -4px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; line-height: 1.35; color: #9db0c6; }
+.vb-buy-insp-stage {
+  display: flex;
+  flex: 1;
+  min-height: 56px;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(60% 55% at 50% 52%, rgba(255, 190, 110, 0.22), transparent 100%);
+}
+.vb-buy-insp-art { width: 100%; height: 100%; min-height: 0; object-fit: contain; filter: brightness(var(--vb-art-light, 1.2)) contrast(1.06) drop-shadow(0 6px 5px rgba(0, 0, 0, 0.75)); }
+.vb-buy-insp-stats { display: grid; grid-template-columns: auto minmax(0, 1fr); margin: 0; }
+.vb-buy-insp-stats :is(dt, dd) { margin: 0; padding: 4px 0; border-bottom: 1px solid var(--line-dim); line-height: 1.25; }
+.vb-buy-insp-stats dt { padding-right: 10px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; color: var(--sub); }
+.vb-buy-insp-stats dd { font: 700 12px/1.25 var(--font-mono); text-align: right; text-transform: none; letter-spacing: 0.02em; color: var(--txt); }
+.vb-buy-insp-health { display: flex; flex-direction: column; gap: 4px; }
+.vb-buy-insp-health .vb-buy-dmg-bar { flex: none; height: 8px; }
+.vb-buy-insp-kill { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--amber-hi); }
+.vb-buy-insp-status {
+  padding: 9px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.35;
+  text-align: center;
+  color: #131313;
+  background: var(--amber);
+}
+.vb-buy-insp-status[data-tone="owned"] { color: #0c1a0b; background: var(--ok); }
+.vb-buy-insp-status[data-tone="short"], .vb-buy-insp-status[data-tone="locked"] { color: #c4ced9; background: #232c38; }
+html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-footer { flex: none; margin-top: 8px; padding-top: 6px; }
+
+/* Smaller desktop windows. */
+@media (max-height: 760px) {
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-inspector { gap: 6px; padding: 9px 12px; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-insp-name { font-size: 21px; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-insp-stats :is(dt, dd) { padding: 2px 0; }
+}
+@media (max-height: 700px) {
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-grid { grid-auto-rows: minmax(124px, 1fr); }
+}
+/* Narrow but tall windows trade a column for height; short ones keep three rows. */
+@media (max-width: 1150px) and (min-height: 700px) {
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: minmax(124px, 1fr); }
+}
+@media (max-width: 1150px) {
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-titles .vb-sub { display: none; }
+}
+@media (max-width: 900px) {
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-main { grid-template-columns: minmax(0, 1fr); }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-inspector { display: none; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-header { gap: 10px; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-titles .vb-title { font-size: 22px; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop :is(.vb-buy-time .vb-label, .vb-buy-footer) { display: none; }
+}
+@media (max-width: 640px) {
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-countdown { font-size: 34px; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-credits-val { font-size: 18px; }
+  html:not(.vb-touch-mode) #buy-menu.vb-snd-shop :is(.vb-label, .vb-buy-close-text, .vb-buy-close-key) { display: none; }
+}
+
+/* ---------- buy menu on touch: no key hints, large close ---------- */
+
+.vb-touch-mode .vb-buy-key-badge,
+.vb-touch-mode .vb-buy-close-key,
+.vb-touch-mode #buy-menu:is(.vb-snd-shop, .vb-chaos-shop) .vb-buy-footer { display: none; }
+.vb-touch-mode #buy-menu:is(.vb-snd-shop, .vb-chaos-shop) .vb-buy-close-btn { flex: none; min-width: 48px; min-height: 48px; }
+
+/* S&D has a 10 s buy window: the whole armory on one phone screen. A row tap only
+   selects; the button in the inspector beside the rows (portrait: below them) buys.
+   Same class, damage and stats as the desktop armory
+   (docs/design/wave-2026-12-05/mobile-2-notes). */
+.vb-touch-mode #buy-menu.vb-snd-shop {
+  padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 980px;
+  height: 100%;
+  max-height: 660px;
+  overflow: hidden;
+  padding: 8px;
+  background:
+    linear-gradient(180deg, rgba(38, 46, 56, 0.97), rgba(17, 21, 27, 0.98) 64px, rgba(10, 12, 16, 0.98));
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-header {
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 0 0 7px 4px;
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-titles .vb-title { margin: 0; font-size: 20px; letter-spacing: 0.08em; }
+.vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-titles .vb-sub, .vb-buy-title-long, .vb-label, .vb-buy-close-text) { display: none; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-meta-row { flex: 1; width: auto; min-width: 0; gap: 12px; justify-content: flex-end; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-time { align-items: center; margin: 0 auto; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-countdown { font-size: 26px; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-countdown.is-urgent { color: var(--danger); }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-credits-val { white-space: nowrap; letter-spacing: 0.02em; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-meta-item:has(.vb-buy-credits-val) { order: 1; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-close-btn { order: 2; padding: 0; font-size: 20px; color: var(--txt); }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-timebar { height: 3px; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-timebar > i.is-urgent { background: var(--danger); }
+
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(188px, 28vw, 264px);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 7px;
+  flex: 1;
+  min-height: 0;
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-grid {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  margin: 0;
+  padding: 0;
+  gap: 5px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(42px, 1fr);
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card {
+  position: relative;
+  container-type: inline-size;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+  transform: none;
+  background:
+    radial-gradient(34% 78% at 17% 50%, rgba(188, 208, 235, 0.24), transparent),
+    linear-gradient(180deg, #1c242f, #0b0f14);
+  box-shadow: inset 0 1px 0 rgba(232, 236, 241, 0.07);
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.can-buy { border-color: rgba(255, 159, 28, 0.6); }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-owned { border-color: var(--ok); }
+/* Dim the unaffordable row's art and name, not the whole row: its price must stay legible. */
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable { opacity: 1; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable .vb-buy-art {
+  opacity: 0.9;
+  filter: brightness(calc(var(--vb-art-light, 1.2) * 0.85)) saturate(0.3) drop-shadow(0 3px 2px rgba(0, 0, 0, 0.8));
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-unaffordable :is(.vb-buy-wname, .vb-buy-dmg-val) { color: #8a96a3; }
+/* The chosen row: what the confirm button acts on. */
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-inspected {
+  border-color: #fff;
+  box-shadow: inset 0 0 0 1px #fff, inset 0 0 16px rgba(255, 184, 77, 0.55);
+  background: linear-gradient(180deg, #4a3514, #241a0b);
+}
+.vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-card-top, .vb-buy-wstats, .vb-buy-owned-tag, .vb-buy-dmg-bar) { display: none; }
+/* Text sits on the bottom edge, so the damage line and the price share one line. */
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 1px 4px 2px 31%;
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-art {
+  display: block;
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: calc(31% - 4px);
+  height: calc(100% - 4px);
+  object-fit: contain;
+  /* The icon renders are lit for the dark HUD (tools/render-hud-icon.mjs): much more gain clips them. */
+  filter: brightness(var(--vb-art-light, 1.2)) contrast(1.08) drop-shadow(0 3px 2px rgba(0, 0, 0, 0.8));
+}
+.vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-wname, .vb-buy-wclass) {
+  overflow: hidden;
+  margin: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 2px #000;
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-wname { font-size: 11px; line-height: 1.2; letter-spacing: 0.02em; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-wclass { font-size: 9px; line-height: 1.25; letter-spacing: 0.04em; color: #9db0c6; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-dmg { display: flex; margin: 0; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-dmg-val { font: 700 9px/1.3 var(--font-mono); letter-spacing: 0; color: var(--txt); white-space: nowrap; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card-bottom { margin: 0; }
+/* The button is the whole row and only selects; its label (price / owned) sits lower right. */
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card .vb-buy-btn {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0 4px 2px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-indent: 0;
+  text-shadow: 0 1px 2px #000;
+  white-space: nowrap;
+  color: #9aa6b4;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  transform: none;
+  opacity: 1;
+  touch-action: pan-y;
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.can-buy .vb-buy-btn { color: var(--amber-hi); }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card.is-owned .vb-buy-btn { color: var(--ok); }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card .vb-buy-btn:active { background: rgba(255, 159, 28, 0.2); }
+/* Narrow rows give the art up so class, damage and price never collide. */
+@container (max-width: 164px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-art { display: none; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card-body { padding-left: 5px; }
+}
+@container (max-width: 124px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-wname { font-size: 10px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-wclass, .vb-buy-dmg-val) { font-size: 8px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card .vb-buy-btn { font-size: 9.5px; }
+}
+
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  padding: 7px 8px 8px 9px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #182029, #0b0f15);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--amber);
+}
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-name { overflow: hidden; font-size: 17px; white-space: nowrap; text-overflow: ellipsis; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-class { margin-top: -2px; font-size: 9px; letter-spacing: 0.08em; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stage { flex: 1 1 0; min-height: 0; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats { flex: 0 1 auto; min-height: 0; overflow-y: auto; align-content: start; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats :is(dt, dd) { padding: 1px 0; line-height: 1.25; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dt { padding-right: 6px; font-size: 9px; letter-spacing: 0.08em; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dd { font-size: 10px; letter-spacing: 0; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-health { flex: none; gap: 3px; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-kill { font-size: 9.5px; letter-spacing: 0.05em; line-height: 1.25; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-health .vb-buy-dmg-bar { height: 5px; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-status { display: none; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 52px;
+  margin: auto 0 0;
+  padding: 4px 6px;
+  font-family: var(--font-ui);
+  line-height: 1.15;
+  text-align: center;
+  text-transform: uppercase;
+  color: #131313;
+  background: var(--amber);
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 14px rgba(255, 159, 28, 0.25);
+  touch-action: manipulation;
+}
+.vb-buy-insp-confirm strong { font-size: 16px; font-weight: 800; letter-spacing: 0.07em; }
+.vb-buy-insp-confirm span { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm[data-tone="owned"] { color: #0c1a0b; background: var(--ok); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm:disabled { color: #c4ced9; background: #232c38; border-color: var(--line); box-shadow: none; }
+.vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm:not(:disabled):active { filter: brightness(1.18); }
+
+@media (orientation: portrait) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-panel { max-height: 800px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* A fixed height: the rows above must not move when the chosen weapon has more stats. */
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-inspector {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 36%;
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'name art' 'class art' 'stats stats' 'health health' 'confirm confirm';
+    gap: 3px 8px;
+    height: 214px;
+    border-left-width: 1px;
+    border-top: 3px solid var(--amber);
+  }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-name { grid-area: name; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-class { grid-area: class; margin: 0; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stage { grid-area: art; height: 40px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats { grid-area: stats; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); column-gap: 0; }
+  /* Damage can read "43.2 OUT · 57.6 BACK": it takes the whole first line. */
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dt:first-of-type + dd { grid-column: span 3; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dt:nth-of-type(odd):not(:first-of-type) { padding-left: 9px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-health { grid-area: health; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm { grid-area: confirm; margin: 3px 0 0; }
+}
+/* Tablets have room for larger rows. */
+@media (min-width: 900px) and (min-height: 620px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-wname { font-size: 13px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-wclass, .vb-buy-dmg-val) { font-size: 11px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card .vb-buy-btn { padding: 0 6px 3px; font-size: 13px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card-body { justify-content: flex-end; padding-bottom: 3px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats :is(dt, dd) { padding: 4px 0; font-size: 12px; }
+}
+/* Short phones: the inspector drops its meter, never the confirm button. */
+@media (orientation: portrait) and (max-height: 700px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-grid { grid-auto-rows: minmax(34px, 1fr); gap: 4px; }
+  /* No class line here: the rows already name the class, the stats need the room. */
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-inspector {
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'name art' 'stats stats' 'health health' 'confirm confirm';
+    height: 190px;
+    padding-bottom: 6px;
+  }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-class { display: none; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stage { height: 22px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats :is(dt, dd) { padding: 0; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-health .vb-buy-dmg-bar { display: none; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm { min-height: 48px; margin: 0; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-wclass { font-size: 8.5px; line-height: 1.15; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-dmg-val { line-height: 1.15; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-card .vb-buy-btn { font-size: 10px; line-height: 1.1; padding-bottom: 2px; }
+}
+@media (orientation: landscape) and (max-height: 380px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-header { margin-bottom: 5px; padding-bottom: 5px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-inspector { gap: 4px; padding-top: 5px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-confirm { min-height: 48px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-grid { grid-auto-rows: minmax(38px, 1fr); gap: 4px; }
+}
+/* Very short landscape: all rows stay on screen. The rows already name the class, and a
+   picture this flat would only be a smudge. */
+@media (orientation: landscape) and (max-height: 340px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-header { margin-bottom: 3px; padding-bottom: 4px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-grid { grid-auto-rows: minmax(36px, 1fr); gap: 3px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop :is(.vb-buy-insp-class, .vb-buy-insp-stage) { display: none; }
+}
+/* 320 px phones: a smaller header keeps the countdown off the title, and the paired
+   stats keep to one line each. */
+@media (max-width: 340px) {
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-header { gap: 5px; padding-left: 1px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-titles .vb-title { font-size: 15px; letter-spacing: 0.04em; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-meta-row { gap: 6px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-countdown { font-size: 20px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-credits-val { font-size: 15px; letter-spacing: 0; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dt { padding-right: 3px; font-size: 8px; letter-spacing: 0.02em; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dd { font-size: 9px; }
+  .vb-touch-mode #buy-menu.vb-snd-shop .vb-buy-insp-stats dt:nth-of-type(odd):not(:first-of-type) { padding-left: 5px; }
+}
+
+/* ---------- crosshair ---------- */
+
+#crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  --gap: 4px;
+  --gap-ease: 52ms;
+  --ch-jx: 0px;
+  --ch-jy: 0px;
+  --ch-rot: 0deg;
+  --ch-arm-opacity: 0.78;
+  --ch-glow: 4px;
+}
+
+.ch-arm {
+  position: absolute;
+  background: #fffdd8;
+  opacity: var(--ch-arm-opacity);
+  filter: drop-shadow(0 0 var(--ch-glow) rgba(255, 246, 190, 0.2));
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.7);
+  transition: transform var(--gap-ease) cubic-bezier(0.2, 0.7, 0.2, 1), opacity 45ms linear, filter 65ms linear;
+  will-change: transform;
+}
+
+.ch-arm:nth-child(1) {
+  left: -1px;
+  top: 0;
+  width: 2px;
+  height: 9px;
+  transform: translateY(calc(-1 * var(--gap, 4px) - 100% + var(--ch-jy))) translateX(var(--ch-jx)) rotate(var(--ch-rot));
+}
+
+.ch-arm:nth-child(2) {
+  left: -1px;
+  top: 0;
+  width: 2px;
+  height: 9px;
+  transform: translateY(calc(var(--gap, 4px) + var(--ch-jy))) translateX(var(--ch-jx)) rotate(calc(-1 * var(--ch-rot)));
+}
+
+.ch-arm:nth-child(3) {
+  left: 0;
+  top: -1px;
+  width: 9px;
+  height: 2px;
+  transform: translateX(calc(-1 * var(--gap, 4px) - 100% + var(--ch-jx))) translateY(var(--ch-jy)) rotate(calc(-1 * var(--ch-rot)));
+}
+
+.ch-arm:nth-child(4) {
+  left: 0;
+  top: -1px;
+  width: 9px;
+  height: 2px;
+  transform: translateX(calc(var(--gap, 4px) + var(--ch-jx))) translateY(var(--ch-jy)) rotate(var(--ch-rot));
+}
+
+#crosshair::after {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: -1px;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.8);
+}
+
+#crosshair.vb-dead {
+  opacity: 0 !important;
+}
+
+/* ---------- reload ring + hint ---------- */
+
+.vb-reload-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 64px;
+  height: 64px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  --pct: 0%;
+}
+
+.vb-reload-ring::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  padding: 3px;
+  background: conic-gradient(
+    var(--amber) var(--pct),
+    rgba(58, 66, 80, 0.3) var(--pct) 100%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.vb-reload-ring.vb-reload-flash::before {
+  background: conic-gradient(
+    var(--ok) var(--pct),
+    rgba(58, 66, 80, 0.3) var(--pct) 100%
+  );
+  filter: drop-shadow(0 0 6px rgba(127, 208, 105, 0.8));
+}
+
+#reload-hint {
+  position: absolute;
+  left: 50%;
+  top: 42px;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  color: var(--amber);
+  white-space: nowrap;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+  animation: reloadPulse 600ms ease-in-out infinite alternate;
+}
+
+@keyframes reloadPulse {
+  from { opacity: 0.45; }
+  to   { opacity: 0.9; }
+}
+
+/* ---------- hitmarker ---------- */
+
+:is(#hitmarker, .vb-killcam-hitmarker) {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%) scale(0.7);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 80ms linear, transform 80ms ease-out;
+}
+
+:is(#hitmarker, .vb-killcam-hitmarker)::before,
+:is(#hitmarker, .vb-killcam-hitmarker)::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.8);
+}
+
+:is(#hitmarker, .vb-killcam-hitmarker)::before {
+  width: 14px;
+  height: 2px;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+:is(#hitmarker, .vb-killcam-hitmarker)::after {
+  width: 14px;
+  height: 2px;
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+:is(#hitmarker, .vb-killcam-hitmarker).vb-show,
+:is(#hitmarker, .vb-killcam-hitmarker).show {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1.15);
+}
+
+:is(#hitmarker, .vb-killcam-hitmarker).vb-hs::before,
+:is(#hitmarker, .vb-killcam-hitmarker).vb-hs::after,
+:is(#hitmarker, .vb-killcam-hitmarker).hs::before,
+:is(#hitmarker, .vb-killcam-hitmarker).hs::after {
+  background: var(--danger);
+  box-shadow: 0 0 8px rgba(255, 51, 85, 0.9);
+}
+
+/* Kill confirmation: a heavier red X that blooms outward and holds longer. */
+:is(#hitmarker, .vb-killcam-hitmarker).vb-kill {
+  transform: translate(-50%, -50%) scale(1.55);
+  transition: opacity 120ms linear, transform 180ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+:is(#hitmarker, .vb-killcam-hitmarker).vb-kill::before,
+:is(#hitmarker, .vb-killcam-hitmarker).vb-kill::after {
+  width: 18px;
+  height: 3px;
+  background: var(--danger);
+  box-shadow: 0 0 12px rgba(255, 51, 85, 1), 0 0 3px #fff;
+}
+
+:is(#hitmarker, .vb-killcam-hitmarker).vb-kill.vb-hs::before,
+:is(#hitmarker, .vb-killcam-hitmarker).vb-kill.vb-hs::after {
+  background: #fff;
+  box-shadow: 0 0 14px rgba(255, 51, 85, 1), 0 0 4px rgba(255, 255, 255, 0.9);
+}
+
+/* ---------- breath meter (independent of hidden ADS crosshair) ---------- */
+
+.vb-breath-meter {
+  z-index: calc(var(--z-scope) + 1);
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 34px);
+  width: 64px;
+  height: 3px;
+  transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 2px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.vb-breath-meter > i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background: rgba(200, 225, 255, 0.85);
+  border-radius: 2px;
+  transition: background 120ms linear;
+}
+
+.vb-breath-meter.is-holding > i { background: #fff; box-shadow: 0 0 8px rgba(200, 225, 255, 0.8); }
+.vb-breath-meter.is-spent > i { background: var(--danger); }
+
+.vb-breath-hint {
+  position: absolute;
+  left: 50%;
+  top: 7px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font: 700 8px/1 var(--font-mono);
+  letter-spacing: 0.16em;
+  color: rgba(232, 236, 241, 0.62);
+}
+
+/* ---------- health ---------- */
+
+#healthbar {
+  position: absolute;
+  left: 22px;
+  bottom: 22px;
+  width: 220px;
+  padding: 10px 12px 12px;
+  background: var(--glass-soft);
+  border: 1px solid var(--line-dim);
+  box-shadow: inset 0 1px 0 rgba(232, 236, 241, 0.04);
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+}
+
+#healthbar::before {
+  content: 'INTEGRITY';
+  display: block;
+  margin-bottom: 7px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  color: var(--sub);
+}
+
+#hpfill,
+#healthbar .hp-track {
+  display: block;
+  width: 100%;
+  height: 10px;
+}
+
+#healthbar .hp-track {
+  position: relative;
+  overflow: hidden;
+  background: rgba(232, 236, 241, 0.07);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+  border-radius: 1px;
+}
+
+/* The whole fill takes the colour of the current HP band (data-band, gameplay-hud.js). */
+#healthbar { --hp-hi: #a2ea84; --hp-lo: #58a941; }
+#healthbar[data-band="hurt"] { --hp-hi: #ffca62; --hp-lo: #e8870a; }
+#healthbar[data-band="critical"] { --hp-hi: #ff6a7f; --hp-lo: #d61c3b; }
+
+#hpfill { background: linear-gradient(180deg, var(--hp-hi), var(--hp-lo)); }
+
+#healthbar .hp-track #hpfill { height: 100%; }
+
+#healthbar::after {
+  position: absolute;
+  right: 12px;
+  top: 9px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--txt);
+  text-transform: none;
+}
+
+#healthbar::after { content: attr(data-hp); }
+
+#healthbar.critical::before { color: var(--danger); }
+
+/* Desktop vitals plates (Conquest has its own cards, touch its compact card):
+   machined dark metal, key caps, a segmented health bar. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar,
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock :is(.vb-hud-credits, .vb-buy-prompt) {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0) 20px),
+    repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, rgba(27, 33, 42, 0.93), rgba(10, 13, 17, 0.93));
+  border: 1px solid rgba(138, 154, 174, 0.3);
+  box-shadow: inset 0 1px 0 rgba(232, 236, 241, 0.1), inset 0 -2px 0 rgba(0, 0, 0, 0.4);
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar {
+  position: relative;
+  inset: auto;
+  width: auto;
+  display: grid;
+  grid-template-columns: 20px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px 12px;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar.critical {
+  border-color: rgba(255, 51, 85, 0.65);
+}
+/* Medical cross in the band colour, in place of the INTEGRITY caption. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar::before {
+  content: '';
+  grid-area: 1 / 1;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  background:
+    linear-gradient(var(--hp-hi), var(--hp-lo)) center / 20px 7px no-repeat,
+    linear-gradient(var(--hp-hi), var(--hp-lo)) center / 7px 20px no-repeat;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar::after {
+  position: static;
+  grid-area: 1 / 2;
+  min-width: 3ch;
+  font: 800 28px/1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar.critical::after {
+  color: #ff6a7f;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar > .hp-track {
+  grid-area: 1 / 3;
+  height: 14px;
+  background: rgba(150, 166, 186, 0.17);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(232, 236, 241, 0.09);
+}
+/* Ten cells: the gaps are cut over both the fill and the empty track. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar > .hp-track::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent calc(100% - 2px), #0b0e12 0) 0 0 / 10% 100%;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock #hpfill {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -2px 0 rgba(0, 0, 0, 0.22);
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar > :not(.hp-track) {
+  grid-column: 1 / -1;
+}
+/* Armour, pain and panic: label, value and bar on one line each. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar > :is(.vb-armor, .vb-condition-meter):not([hidden]) {
+  grid-template-columns: 46px 34px minmax(0, 1fr);
+  align-items: center;
+  gap: 0 8px;
+  margin: 0;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock :is(.vb-armor, .vb-condition-meter) > b {
+  text-align: right;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock :is(.vb-armor-track, .vb-condition-track) {
+  grid-area: 1 / 3;
+  height: 5px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-medkit-inventory:not([hidden]) {
+  order: 1; /* footer, below armour, pain and panic */
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid rgba(138, 154, 174, 0.22);
+  font-size: 0;
+  white-space: nowrap;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-medkit-inventory::after {
+  content: attr(data-compact) attr(data-note);
+  margin-left: 9px;
+  font: 700 11px/1 var(--font-mono);
+  letter-spacing: 0.06em;
+}
+/* Key caps for the medkit and the buy prompt. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock :is(.vb-medkit-inventory, .vb-buy-prompt)::before {
+  content: attr(data-key);
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 4px;
+  font: 700 11px/17px var(--font-mono);
+  letter-spacing: 0;
+  text-align: center;
+  color: var(--txt);
+  background: linear-gradient(180deg, #333e4a, #171d24);
+  border: 1px solid rgba(170, 186, 204, 0.45);
+  border-radius: 3px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.6);
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-medkit-inventory[data-key=""]::before {
+  display: none;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-hud-credits {
+  width: auto;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 12px;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-hud-credits-val {
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+/* Stamped warning tag with a hazard edge. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-carrier-badge {
+  width: auto;
+  padding: 7px 12px 7px 40px;
+  color: #1b1105;
+  background:
+    repeating-linear-gradient(135deg, #1b1105 0 5px, #f7a01f 5px 10px) left / 28px 100% no-repeat,
+    linear-gradient(180deg, #ffb844, #e8890d);
+  border-color: #ffc46a;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 -2px 0 rgba(0, 0, 0, 0.25);
+}
+/* The key and label come from data attributes so long labels wrap beside the cap. */
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-buy-prompt {
+  position: relative;
+  width: auto;
+  min-height: 31px;
+  box-sizing: border-box;
+  padding: 7px 8px 7px 40px;
+  font-size: 0;
+  line-height: 0;
+  border-color: rgba(255, 159, 28, 0.6);
+  animation: none;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-buy-prompt::before {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--amber-hi);
+  border-color: var(--amber);
+  animation: promptBlink 1200ms infinite alternate;
+}
+html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-buy-prompt::after {
+  content: attr(data-label);
+  font: 700 11px/15px var(--font-mono);
+  letter-spacing: 0.1em;
+  color: var(--amber-hi);
+}
+/* Bastion's build line may run wider than the column. */
+html:not(.vb-touch-mode) .vb-vitals-dock .vb-build-prompt {
+  box-sizing: border-box;
+  margin-top: 0;
+  align-self: flex-start;
+  width: max-content;
+  min-width: 100%;
+}
+/* The idle budget row is one more plate: all three counts on one line (up to 48/48). */
+html:not(.vb-touch-mode) .vb-vitals-dock .vb-build-prompt[data-state="budget"] {
+  width: auto;
+  padding: 7px 4px 7px 7px;
+  font: 700 10px/15px var(--font-mono);
+  letter-spacing: 0;
+  background: linear-gradient(180deg, rgba(27, 33, 42, 0.93), rgba(10, 13, 17, 0.93));
+  box-shadow: inset 0 1px 0 rgba(232, 236, 241, 0.1), inset 0 -2px 0 rgba(0, 0, 0, 0.4);
+}
+html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animation: none; }
+@media (max-width: 520px) {
+  html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar {
+    grid-template-columns: 0 auto minmax(0, 1fr);
+    gap: 8px 4px;
+    padding-inline: 8px;
+  }
+  html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock > #healthbar::before { visibility: hidden; width: 0; }
+  html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) .vb-vitals-dock .vb-medkit-inventory::after { content: attr(data-compact); }
+}
+
+.vb-armor {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px;
+  margin-top: 10px;
+  color: #66cfff;
+  font: 10px var(--font-mono);
+  letter-spacing: 0.14em;
+}
+.vb-armor[hidden], .vb-powerup-toast[hidden] { display: none; }
+.vb-armor b { font-weight: 500; letter-spacing: 0; }
+.vb-armor-track { grid-column: 1 / -1; height: 4px; background: #66cfff22; }
+.vb-armor-track i { display: block; height: 100%; background: #66cfff; }
+.vb-powerup-toast {
+  position: absolute;
+  left: 50%;
+  top: 27%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  width: max-content;
+  padding: 10px 16px;
+  border: 1px solid var(--pickup-color, #66cfff);
+  background: var(--glass-soft);
+  color: var(--pickup-color, #66cfff);
+  font: 600 12px var(--font-mono);
+  letter-spacing: 0.1em;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* ---------- ammo ---------- */
+
+#ammo {
+  position: absolute;
+  right: 22px;
+  bottom: 22px;
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  min-width: 282px;
+  padding: 8px 14px 10px 126px;
+  background: var(--glass-soft);
+  border: 1px solid var(--line-dim);
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+}
+
+#weapon-icon {
+  position: absolute;
+  left: 10px;
+  bottom: 7px;
+  width: 98px;
+  height: 56px;
+  object-fit: contain;
+  object-position: center;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.78));
+}
+
+/* The HUD PNGs share a 2:1 canvas, but their visible silhouettes do not. Keep
+   their optical size aligned across the wheel, HUD, kill feed and shop. The long
+   guns already fill 92.5% of the canvas width, so a scale above 1.08 cuts muzzle
+   and stock off in tiles that clip. */
+.vb-weapon-art {
+  transform: scale(var(--vb-weapon-art-scale, 1));
+  transform-origin: center;
+}
+
+.vb-weapon-art[data-weapon-id='revolver'] { --vb-weapon-art-scale: 1; }
+.vb-weapon-art[data-weapon-id='smg'] { --vb-weapon-art-scale: 0.82; }
+.vb-weapon-art[data-weapon-id='shotgun'] { --vb-weapon-art-scale: 1.06; }
+.vb-weapon-art[data-weapon-id='rifle'] { --vb-weapon-art-scale: 1.01; }
+.vb-weapon-art[data-weapon-id='doppler'] { --vb-weapon-art-scale: 0.88; }
+.vb-weapon-art[data-weapon-id='lmg'] { --vb-weapon-art-scale: 1.06; }
+.vb-weapon-art[data-weapon-id='minigun'] { --vb-weapon-art-scale: 0.82; }
+.vb-weapon-art[data-weapon-id='sniper'] { --vb-weapon-art-scale: 1.06; }
+.vb-weapon-art[data-weapon-id='longarc'] { --vb-weapon-art-scale: 1.06; }
+.vb-weapon-art[data-weapon-id='rocket'] { --vb-weapon-art-scale: 0.93; }
+.vb-weapon-art[data-weapon-id='lance'] { --vb-weapon-art-scale: 1.06; }
+.vb-weapon-art[data-weapon-id='knife'] { --vb-weapon-art-scale: 0.72; }
+.vb-weapon-art[data-weapon-id='flamethrower'] { --vb-weapon-art-scale: 1; }
+.vb-weapon-art[data-weapon-id='glaive'] { --vb-weapon-art-scale: 0.8; }
+.vb-weapon-art[data-weapon-id='bubble'] { --vb-weapon-art-scale: 0.98; }
+.vb-weapon-art[data-weapon-id='quarry'] { --vb-weapon-art-scale: 0.94; }
+
+/* Gain for these renders on the dark menu tiles (shop, wheel, armory), which all
+   read var(--vb-art-light, 1.2). The renders are already lit for the dark HUD
+   (tools/render-hud-icon.mjs); pale bodies clip to white first and take less.
+   [data-weapon] is the armory's weapon rail button. */
+:is([data-weapon-id='bubble'], [data-weapon-id='medcrate'], [data-weapon-id='quarry'],
+  [data-weapon='bubble'], [data-weapon='quarry']) { --vb-art-light: 1; }
+:is([data-weapon-id='glaive'], [data-weapon-id='knife'], [data-weapon-id='thunderbolt'],
+  [data-weapon='glaive'], [data-weapon='knife']) { --vb-art-light: 1.05; }
+
+/* Grenade Ready Card, readied tag, aim reticle and pouch: styles/grenade-pouch.css. */
+
+/* ---------- charge weapon (LONGARC) coil meter ---------- */
+
+#charge-meter {
+  position: absolute;
+  right: 26px;
+  bottom: 96px;
+  display: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  width: 150px;
+  pointer-events: none;
+}
+
+#charge-meter.is-visible { display: flex; }
+
+.vb-charge-track {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 4px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(53, 224, 255, 0.35);
+}
+
+.vb-charge-track i:first-child {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: scaleX(0);
+  transform-origin: left center;
+  background: linear-gradient(90deg, #1c8fa8, #35e0ff 70%, #dffbff);
+  box-shadow: 0 0 8px #35e0ff;
+}
+
+.vb-charge-label {
+  font: 700 7px/1 var(--font-mono);
+  letter-spacing: 0.12em;
+  color: rgba(53, 224, 255, 0.7);
+  transition: color 80ms linear;
+}
+
+#charge-meter.is-charging .vb-charge-label { color: #35e0ff; }
+
+/* A full cell earns the bright charged treatment for both charge weapons. */
+#charge-meter.is-full .vb-charge-label {
+  color: #dffbff;
+  text-shadow: 0 0 8px #35e0ff;
+}
+
+#charge-meter.is-full .vb-charge-track {
+  border-color: #dffbff;
+  box-shadow: 0 0 12px rgba(53, 224, 255, 0.5);
+}
+
+/* ---------- live telemetry ---------- */
+
+#net-meter {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  width: 178px;
+  padding: 6px 8px 5px;
+  color: var(--ok);
+  background: rgba(5, 8, 11, 0.76);
+  border: 1px solid rgba(127, 208, 105, 0.28);
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+}
+
+.vb-net-values {
+  display: flex;
+  justify-content: space-between;
+  font: 700 10px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+}
+
+.vb-net-limit {
+  margin-top: 5px;
+  font: 500 8px/1.3 var(--font-mono);
+  letter-spacing: 0.03em;
+  color: var(--sub);
+}
+
+.vb-net-history {
+  display: flex;
+  align-items: end;
+  gap: 2px;
+  height: 24px;
+  margin-top: 3px;
+  border-bottom: 1px solid rgba(127, 208, 105, 0.18);
+}
+
+.vb-net-history i {
+  flex: 1 1 0;
+  min-width: 1px;
+  height: 2px;
+  background: currentColor;
+  opacity: 0.78;
+  transition: height 120ms linear;
+}
+
+.vb-net-history i.warn { background: var(--amber); }
+.vb-net-history i.bad { background: var(--danger); }
+.vb-net-buffer {
+  display: block;
+  margin-top: 3px;
+  font: 500 8px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  color: var(--sub);
+}
+#net-meter.vb-net-warn { color: var(--amber); border-color: rgba(255, 159, 28, 0.38); }
+#net-meter.vb-net-bad { color: var(--danger); border-color: rgba(255, 51, 85, 0.5); }
+
+#weaponname {
+  position: absolute;
+  right: 14px;
+  bottom: calc(100% + 8px);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  white-space: nowrap;
+  color: var(--amber);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+#ammocount {
+  font-family: var(--font-ui);
+  font-size: 52px;
+  font-weight: 700;
+  line-height: 0.9;
+  color: var(--txt);
+  font-variant-numeric: tabular-nums lining-nums;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+
+#ammocount.vb-low { color: var(--danger); }
+
+#ammoreserve {
+  font-size: 20px;
+  font-weight: 500;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* per-gun tints */
+.vb-w-rifle    { --gun-tint: var(--w-rifle); }
+.vb-w-smg      { --gun-tint: var(--w-smg); }
+.vb-w-shotgun  { --gun-tint: var(--w-shotgun); }
+.vb-w-sniper   { --gun-tint: var(--w-sniper); }
+.vb-w-lmg      { --gun-tint: var(--w-lmg); }
+.vb-w-longarc  { --gun-tint: var(--w-longarc); }
+.vb-w-rocket   { --gun-tint: var(--w-rocket); }
+.vb-w-minigun  { --gun-tint: var(--w-minigun); }
+.vb-w-flamethrower { --gun-tint: var(--w-flamethrower); }
+.vb-w-revolver { --gun-tint: var(--w-revolver); }
+.vb-w-lance    { --gun-tint: var(--w-lance); }
+.vb-w-knife    { --gun-tint: var(--w-knife); }
+.vb-w-glaive   { --gun-tint: var(--w-glaive); }
+.vb-w-bubble   { --gun-tint: var(--w-bubble); }
+.vb-w-quarry   { --gun-tint: var(--w-quarry); }
+.vb-w-doppler  { --gun-tint: var(--w-doppler); }
+.vb-w-stinger  { --gun-tint: var(--w-stinger); }
+.vb-w-chargerifle { --gun-tint: var(--w-chargerifle); }
+.vb-w-archer   { --gun-tint: var(--w-archer); }
+.vb-w-thunderbolt { --gun-tint: var(--w-thunderbolt); }
+.vb-w-kraber   { --gun-tint: var(--w-kraber); }
+
+#ammo.vb-w-rifle #weaponname, #weaponname.vb-w-rifle       { color: var(--w-rifle); }
+#ammo.vb-w-smg #weaponname, #weaponname.vb-w-smg           { color: var(--w-smg); }
+#ammo.vb-w-shotgun #weaponname, #weaponname.vb-w-shotgun   { color: var(--w-shotgun); }
+#ammo.vb-w-sniper #weaponname, #weaponname.vb-w-sniper     { color: var(--w-sniper); }
+#ammo.vb-w-lmg #weaponname, #weaponname.vb-w-lmg           { color: var(--w-lmg); }
+#ammo.vb-w-longarc #weaponname, #weaponname.vb-w-longarc   { color: var(--w-longarc); }
+#ammo.vb-w-rocket #weaponname, #weaponname.vb-w-rocket     { color: var(--w-rocket); }
+#ammo.vb-w-minigun #weaponname, #weaponname.vb-w-minigun   { color: var(--w-minigun); }
+#ammo.vb-w-flamethrower #weaponname, #weaponname.vb-w-flamethrower { color: var(--w-flamethrower); }
+#ammo.vb-w-revolver #weaponname, #weaponname.vb-w-revolver { color: var(--w-revolver); }
+#ammo.vb-w-lance #weaponname, #weaponname.vb-w-lance       { color: var(--w-lance); }
+#ammo.vb-w-knife #weaponname, #weaponname.vb-w-knife       { color: var(--w-knife); }
+#ammo.vb-w-glaive #weaponname, #weaponname.vb-w-glaive     { color: var(--w-glaive); }
+#ammo.vb-w-bubble #weaponname, #weaponname.vb-w-bubble     { color: var(--w-bubble); }
+#ammo.vb-w-quarry #weaponname, #weaponname.vb-w-quarry       { color: var(--w-quarry); }
+#ammo.vb-w-doppler #weaponname, #weaponname.vb-w-doppler     { color: var(--w-doppler); }
+#ammo.vb-w-stinger #weaponname, #weaponname.vb-w-stinger     { color: var(--w-stinger); }
+#ammo.vb-w-chargerifle #weaponname, #weaponname.vb-w-chargerifle { color: var(--w-chargerifle); }
+#ammo.vb-w-archer #weaponname, #weaponname.vb-w-archer       { color: var(--w-archer); }
+#ammo.vb-w-thunderbolt #weaponname, #weaponname.vb-w-thunderbolt { color: var(--w-thunderbolt); }
+#ammo.vb-w-kraber #weaponname, #weaponname.vb-w-kraber       { color: var(--w-kraber); }
+
+/* RIPTIDE: disc pips replace the mag/reserve readout. Filled = in hand,
+   spinning ring = in flight, pinned ring = embedded pickup, conic fill =
+   launcher fabricating a replacement. */
+#ammo.is-discs { align-items: center; }
+#ammo.is-discs #ammocount,
+#ammo.is-discs .vb-ammo-sep,
+#ammo.is-discs #ammoreserve { display: none; }
+
+.vb-disc-pips[hidden],
+.vb-disc-return[hidden],
+.vb-ch-discs[hidden] { display: none; }
+
+.vb-disc-pips {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+}
+
+.vb-disc-pip {
+  --fill: 0%;
+  position: relative;
+  display: block;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  transition: opacity 120ms linear, transform 160ms ease;
+}
+
+/* Toothed rim: a dashed border reads as a sawblade at pip size. */
+.vb-disc-pip::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px dashed var(--w-glaive);
+}
+
+.vb-disc-pip::after {
+  content: '';
+  position: absolute;
+  inset: 11px;
+  border-radius: 50%;
+  background: #07090b;
+  border: 1px solid color-mix(in srgb, var(--w-glaive) 60%, #fff);
+}
+
+.vb-disc-pip.is-hand {
+  background: radial-gradient(circle, color-mix(in srgb, var(--w-glaive) 55%, #fff) 0 30%, var(--w-glaive) 31% 62%, color-mix(in srgb, var(--w-glaive) 45%, #000) 63%);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--w-glaive) 55%, transparent);
+}
+
+.vb-disc-pip.is-flight {
+  opacity: 0.85;
+}
+.vb-disc-pip.is-flight::before {
+  animation: vbDiscSpin 520ms linear infinite;
+}
+
+.vb-disc-pip.is-embedded {
+  opacity: 0.6;
+  transform: rotate(18deg);
+}
+.vb-disc-pip.is-embedded::before { border-style: dotted; }
+.vb-disc-pip.is-embedded::after {
+  inset: auto 12px -5px;
+  height: 7px;
+  border-radius: 1px;
+  background: var(--w-glaive);
+  border: 0;
+}
+
+.vb-disc-pip.is-fab {
+  background: conic-gradient(color-mix(in srgb, var(--w-glaive) 70%, transparent) var(--fill), rgba(58, 66, 80, 0.35) var(--fill) 100%);
+  -webkit-mask: radial-gradient(circle, transparent 0 8px, #000 9px);
+  mask: radial-gradient(circle, transparent 0 8px, #000 9px);
+}
+.vb-disc-pip.is-fab::before { opacity: 0.35; }
+.vb-disc-pip.is-fab::after { display: none; }
+
+.vb-disc-pip.is-empty { opacity: 0.18; filter: grayscale(1); }
+
+.vb-disc-return {
+  align-self: center;
+  padding: 3px 6px;
+  font: 700 10px/1 var(--font-mono);
+  letter-spacing: 0.18em;
+  white-space: nowrap;
+  color: var(--sub);
+  border: 1px solid var(--line-dim);
+  border-radius: 2px;
+  transition: color 120ms linear, border-color 120ms linear, background 120ms linear;
+}
+.vb-disc-return.is-ready {
+  color: #07090b;
+  background: var(--w-glaive);
+  border-color: var(--w-glaive);
+}
+
+.vb-ch-discs {
+  position: absolute;
+  left: 0;
+  top: 16px;
+  display: flex;
+  gap: 5px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.vb-ch-disc {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  border: 1px solid var(--w-glaive);
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.8);
+  opacity: 0.55;
+}
+.vb-ch-disc.is-ready {
+  background: var(--w-glaive);
+  opacity: 1;
+}
+
+@keyframes vbDiscSpin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .vb-disc-pip.is-flight::before { animation: none; }
+}
+
+/* ---------- killfeed ---------- */
+
+#killfeed {
+  position: absolute;
+  /* Stacks under the network meter and the career badge whatever readouts are on. */
+  top: max(112px, calc(var(--vb-net-meter-clear, 0px) + 44px));
+  right: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  z-index: var(--z-feed);
+}
+
+.kf-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+  color: var(--txt);
+  background: var(--glass-soft);
+  border: 1px solid var(--line-dim);
+  border-radius: var(--radius);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: kfIn 240ms ease-out forwards;
+}
+
+.kf-row b { color: var(--amber-hi); font-weight: 600; }
+.kf-row em { color: var(--sub); font-style: normal; font-size: 10px; letter-spacing: 0.2em; }
+
+.kf-row .kf-weapon {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 64px;
+  padding: 2px 5px;
+  color: var(--amber-hi);
+  background: rgba(255, 159, 28, 0.07);
+  border: 1px solid rgba(255, 159, 28, 0.2);
+}
+
+.kf-weapon-icon {
+  width: 38px;
+  height: 17px;
+  object-fit: contain;
+  filter: sepia(1) saturate(1.2) drop-shadow(0 1px 2px #000);
+}
+
+.kf-grenade-icon {
+  width: 17px;
+  height: 17px;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 2px #000);
+}
+
+.kf-world-icon {
+  font-size: 11px;
+}
+
+.kf-weapon-name {
+  max-width: 88px;
+  overflow: hidden;
+  font: 700 7px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kf-row .kf-marker {
+  padding: 2px 4px;
+  color: var(--amber-hi);
+  background: rgba(255, 178, 36, 0.1);
+  border: 1px solid rgba(255, 178, 36, 0.3);
+  border-radius: 2px;
+  font-size: 8px;
+  letter-spacing: 0.08em;
+}
+
+.kf-row.kf-hs .kf-marker:first-of-type { color: var(--danger); }
+.kf-row.kf-no-scope .kf-marker:last-of-type { color: #bfe8ff; }
+
+.kf-hs::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 6px rgba(255, 51, 85, 0.7);
+}
+
+@keyframes kfIn {
+  from { opacity: 0; transform: translateX(12px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+
+/* ---------- scoreboard ---------- */
+
+:is(#scoreboard, #match-result-scoreboard) {
+  position: absolute;
+  left: 50%;
+  top: 48%;
+  transform: translate(-50%, -50%);
+  min-width: 480px;
+  max-width: min(640px, calc(100vw - 48px));
+  padding: 18px 20px 20px;
+  background: rgba(11, 14, 18, 0.88);
+  border: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.75);
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+  z-index: var(--z-feed);
+}
+
+/* The result card lays the board out inside its own column, so it drops the held overlay's layer and glass:
+   otherwise it paints over, and blurs, the card's pinned vote footer. `isolation` keeps the sticky table heads inside. */
+#match-result-scoreboard {
+  z-index: auto;
+  isolation: isolate;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:is(#scoreboard, #match-result-scoreboard)::before {
+  content: 'TACTICAL SCOREBOARD';
+  display: block;
+  margin-bottom: 12px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.34em;
+  color: var(--sub);
+}
+
+:is(#scoreboard, #match-result-scoreboard) table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+:is(#scoreboard, #match-result-scoreboard) th {
+  padding: 6px 10px 8px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-align: left;
+  color: var(--sub);
+  border-bottom: 1px solid var(--line);
+}
+
+:is(#scoreboard, #match-result-scoreboard) th:not(:first-child):not(:last-child),
+:is(#scoreboard, #match-result-scoreboard) td:not(:first-child):not(:last-child) { text-align: right; }
+
+:is(#scoreboard, #match-result-scoreboard) th:last-child,
+:is(#scoreboard, #match-result-scoreboard) td:last-child { text-align: left; padding-left: 14px; }
+
+:is(#scoreboard, #match-result-scoreboard) td {
+  padding: 7px 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--txt);
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid rgba(58, 66, 80, 0.28);
+}
+
+:is(#scoreboard, #match-result-scoreboard) tr:last-child td { border-bottom: none; }
+
+:is(#scoreboard, #match-result-scoreboard) tr.vb-me td:first-child {
+  box-shadow: inset 3px 0 0 var(--amber);
+}
+
+:is(#scoreboard, #match-result-scoreboard) tr.vb-me {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+:is(#scoreboard, #match-result-scoreboard) tr.vb-team-alpha {
+  background: rgba(56, 189, 248, 0.04);
+}
+
+:is(#scoreboard, #match-result-scoreboard) tr.vb-team-alpha td:first-child {
+  box-shadow: inset 3px 0 0 var(--team-alpha);
+}
+
+:is(#scoreboard, #match-result-scoreboard) tr.vb-team-bravo {
+  background: rgba(251, 146, 60, 0.04);
+}
+
+:is(#scoreboard, #match-result-scoreboard) tr.vb-team-bravo td:first-child {
+  box-shadow: inset 3px 0 0 var(--team-bravo);
+}
+
+:is(#scoreboard, #match-result-scoreboard) tr.dead td { color: var(--sub); opacity: 0.65; }
+
+.vb-badge-alpha {
+  background: var(--team-alpha-bg);
+  color: var(--team-alpha);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+}
+
+.vb-badge-bravo {
+  background: var(--team-bravo-bg);
+  color: var(--team-bravo);
+  border: 1px solid rgba(251, 146, 60, 0.4);
+}
+
+.vb-sb-bomb-badge {
+  margin-left: 6px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--amber-hi);
+  padding: 1px 4px;
+  background: rgba(255, 159, 28, 0.2);
+  border: 1px solid rgba(255, 159, 28, 0.4);
+  border-radius: 1px;
+}
+
+/* ---------- compass ---------- */
+
+#compass {
+  position: absolute;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 340px;
+  height: 28px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14%, #000 86%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 14%, #000 86%, transparent 100%);
+}
+
+#compassstrip {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  white-space: nowrap;
+  will-change: transform;
+}
+
+#compassstrip > * {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 11px;
+  border-left: 1px solid rgba(58, 66, 80, 0.65);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: var(--txt);
+}
+
+#compassstrip .deg,
+#compassstrip .minor {
+  font-size: 10px;
+  color: var(--sub);
+}
+
+/* ---------- sniper scope ---------- */
+
+.sniper-scope {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-scope);
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.sniper-scope.active,
+.sniper-scope.exiting { display: block; }
+
+.scope-reticle-window,
+.scope-reticle {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.scope-reticle-window { clip-path: circle(33.4vmin at 50% 50%); }
+.scope-reticle {
+  transform: translate(var(--scope-aim-x, 0px), var(--scope-aim-y, 0px));
+}
+
+.scope-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(8, 16, 26, 0.05) 0 32vmin,
+    rgba(3, 6, 10, 0.5) 33vmin,
+    #000000 33.6vmin 100%
+  );
+}
+
+.scope-vignette::before,
+.scope-vignette::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.scope-vignette::before {
+  width: calc(67.2vmin + 4px);
+  height: calc(67.2vmin + 4px);
+  border: 3px solid #06080b;
+  box-shadow: 0 0 40px rgba(0, 0, 0, 0.95);
+}
+
+.scope-vignette::after {
+  width: 66.8vmin;
+  height: 66.8vmin;
+  border: 1px solid rgba(160, 185, 210, 0.45);
+  box-shadow:
+    0 0 28px rgba(0, 0, 0, 0.75) inset,
+    0 0 8px rgba(70, 150, 220, 0.15);
+}
+
+.scope-line.h {
+  position: absolute;
+  left: calc(50% - 33.4vmin);
+  width: 66.8vmin;
+  top: 50%;
+  height: 1px;
+  margin-top: -0.5px;
+  background: rgba(10, 14, 18, 0.92);
+  box-shadow: 0 0 1px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+
+.scope-line.v {
+  position: absolute;
+  top: calc(50% - 33.4vmin);
+  height: 66.8vmin;
+  left: 50%;
+  width: 1px;
+  margin-left: -0.5px;
+  background: rgba(10, 14, 18, 0.92);
+  box-shadow: 0 0 1px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+
+.scope-duplex {
+  position: absolute;
+  background: rgba(10, 14, 18, 0.95);
+  pointer-events: none;
+}
+
+.scope-duplex-left {
+  left: calc(50% - 33.4vmin);
+  top: 50%;
+  width: 18vmin;
+  height: 3px;
+  margin-top: -1.5px;
+}
+
+.scope-duplex-right {
+  right: calc(50% - 33.4vmin);
+  top: 50%;
+  width: 18vmin;
+  height: 3px;
+  margin-top: -1.5px;
+}
+
+.scope-duplex-top {
+  top: calc(50% - 33.4vmin);
+  left: 50%;
+  height: 18vmin;
+  width: 3px;
+  margin-left: -1.5px;
+}
+
+.scope-duplex-bottom {
+  bottom: calc(50% - 33.4vmin);
+  left: 50%;
+  height: 18vmin;
+  width: 3px;
+  margin-left: -1.5px;
+}
+
+.scope-zoom-label {
+  position: absolute;
+  right: calc(50% - 21vmin);
+  bottom: calc(50% - 21vmin);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: rgba(160, 185, 210, 0.85);
+  text-transform: none;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  pointer-events: none;
+}
+
+.scope-model-label {
+  position: absolute;
+  left: calc(50% - 21vmin);
+  bottom: calc(50% - 21vmin);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: rgba(147, 160, 173, 0.65);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  pointer-events: none;
+}
+
+/* First-focal-plane mil marks: offsets are mil counts times --scope-mil
+   (one milliradian of the live view, set by updateScopeOptics). Dark ink with a
+   faint light rim stays legible against sky and ground alike. */
+.scope-lead-dot {
+  position: absolute;
+  top: 50%;
+  width: 3px;
+  height: 3px;
+  margin: -1.5px 0 0 -1.5px;
+  border-radius: 50%;
+  background: rgba(10, 14, 18, 0.95);
+  box-shadow: 0 0 0 1px rgba(190, 210, 228, 0.28);
+}
+.scope-lead-dot.major { width: 4px; height: 4px; margin: -2px 0 0 -2px; }
+
+.scope-bdc { display: none; }
+.sniper-scope.has-ballistics .scope-bdc { display: block; }
+
+.scope-bdc-tick {
+  position: absolute;
+  left: 50%;
+  width: 7px;
+  height: 1px;
+  margin: -0.5px 0 0 -3.5px;
+  background: rgba(10, 14, 18, 0.95);
+  box-shadow: 0 0 0 1px rgba(190, 210, 228, 0.24);
+}
+.scope-bdc-tick.major { width: 13px; margin-left: -6.5px; height: 2px; margin-top: -1px; }
+
+.scope-bdc-label {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  color: rgba(190, 210, 228, 0.9);
+  text-shadow: 0 0 2px #000, 0 1px 2px rgba(0, 0, 0, 0.95);
+}
+.sniper-scope.scope-compact .scope-bdc-label,
+.sniper-scope.scope-compact .scope-bdc-tick:not(.major) { display: none; }
+.scope-bdc-label.right { left: 17px; }
+.scope-bdc-label.left { right: 17px; }
+
+.scope-zero-label {
+  display: none;
+  position: absolute;
+  right: calc(50% - 21vmin);
+  top: calc(50% - 21vmin);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: rgba(147, 160, 173, 0.65);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  pointer-events: none;
+}
+.sniper-scope.has-ballistics .scope-zero-label { display: block; }
+
+/* RX-8 launcher sight: the same tube and mil scale as the rifle scope, with an
+   illuminated amber reticle (aim chevron, centre stem, holdover bars sized to a
+   tank's width at their range) and a rangefinder readout. Marks are mil counts
+   times --scope-mil, like the rifle ladder. */
+.launcher-reticle,
+.launcher-readout,
+.launcher-impact { display: none; }
+.sniper-scope.launcher-sight .launcher-reticle,
+.sniper-scope.launcher-sight .launcher-readout { display: block; }
+.sniper-scope.launcher-sight .launcher-impact:not([hidden]) { display: block; }
+.sniper-scope.launcher-sight .scope-rings,
+.sniper-scope.launcher-sight .scope-line,
+.sniper-scope.launcher-sight .scope-duplex,
+.sniper-scope.launcher-sight .scope-model-label,
+.sniper-scope.launcher-sight .scope-zero-label { display: none; }
+/* The lower half belongs to the drop ladder: the zoom moves up beside the readout's opposite side. */
+.sniper-scope.launcher-sight .scope-zoom-label { bottom: auto; top: calc(50% - 22vmin); right: calc(50% - 20vmin); color: rgba(255, 209, 138, 0.8); }
+
+.launcher-reticle {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  --launcher-ink: #ffb648;
+  --launcher-rim: rgba(16, 8, 0, 0.9);
+}
+.launcher-chevron {
+  position: absolute;
+  left: calc(50% - 13px);
+  top: calc(50% - 2px);
+  width: 26px;
+  height: 14px;
+}
+.launcher-chevron svg { display: block; overflow: visible; }
+.launcher-chevron polyline {
+  fill: none;
+  stroke: var(--launcher-ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 1px var(--launcher-rim)) drop-shadow(0 0 1px var(--launcher-rim));
+}
+.launcher-wing {
+  position: absolute;
+  top: 50%;
+  width: calc(60 * var(--scope-mil, 0.33vh));
+  height: 2px;
+  margin-top: -1px;
+  background: var(--launcher-ink);
+  box-shadow: 0 0 0 1px var(--launcher-rim);
+}
+.launcher-wing.left { right: calc(50% + 22px); }
+.launcher-wing.right { left: calc(50% + 22px); }
+.launcher-stem {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 15px);
+  width: 1px;
+  margin-left: -0.5px;
+  background: color-mix(in srgb, var(--launcher-ink) 70%, transparent);
+  box-shadow: 0 0 0 1px rgba(16, 8, 0, 0.45);
+}
+.launcher-bar {
+  position: absolute;
+  left: 50%;
+  height: 2px;
+  margin-top: -1px;
+  transform: translateX(-50%);
+  background: var(--launcher-ink);
+  box-shadow: 0 0 0 1px var(--launcher-rim);
+}
+.launcher-bar::before,
+.launcher-bar::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 8px;
+  background: var(--launcher-ink);
+  box-shadow: 0 0 0 1px var(--launcher-rim);
+}
+.launcher-bar::before { left: -1px; }
+.launcher-bar::after { right: -1px; }
+.launcher-bar-label {
+  position: absolute;
+  left: calc(100% + 7px);
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--launcher-ink);
+  text-shadow: 0 0 2px #000, 0 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+.launcher-readout {
+  position: absolute;
+  right: calc(50% + 6vmin);
+  bottom: calc(50% + 6vmin);
+  padding: 4px 8px 5px;
+  text-align: right;
+  border: 1px solid rgba(255, 182, 72, 0.55);
+  border-radius: 3px;
+  background: rgba(14, 9, 3, 0.62);
+  font-family: var(--font-mono);
+  color: #ffd18a;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  white-space: nowrap;
+  line-height: 1;
+}
+.launcher-readout-tag {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: rgba(255, 209, 138, 0.7);
+}
+.launcher-readout-value {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.launcher-readout-unit {
+  margin-left: 3px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.launcher-readout-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: rgba(255, 209, 138, 0.62);
+}
+.launcher-readout[data-state='none'] .launcher-readout-value,
+.launcher-readout[data-held='true'] .launcher-readout-value { color: rgba(255, 209, 138, 0.55); }
+.launcher-readout[data-state='beyond'] { border-color: rgba(255, 92, 72, 0.7); }
+.launcher-readout[data-state='beyond'] .launcher-readout-value,
+.launcher-readout[data-state='beyond'] .launcher-readout-note { color: #ff7a64; }
+
+/* Estimated impact (shared rocket integrator vs. solid terrain and hulls). */
+.launcher-impact {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  margin: -5.5px 0 0 -5.5px;
+  border: 2px solid #7ef29a;
+  transform: rotate(45deg);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.75), inset 0 0 0 1px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+.launcher-impact.airburst { border-style: dashed; border-color: rgba(255, 182, 72, 0.85); }
+
+@media (max-height: 500px) {
+  .launcher-readout { right: calc(50% + 5vmin); bottom: calc(50% + 6vmin); padding: 2px 5px 3px; }
+  .launcher-readout-tag { margin-bottom: 2px; font-size: 8px; }
+  .launcher-readout-value { font-size: 16px; }
+  .launcher-readout-note { margin-top: 2px; font-size: 8px; }
+  .launcher-bar-label { font-size: 10px; left: calc(100% + 5px); }
+}
+/* Portrait: the tube is only as wide as the screen, so the readout centres above the chevron. */
+@media (orientation: portrait) {
+  .launcher-readout { right: auto; left: 50%; bottom: calc(50% + 12vmin); transform: translateX(-50%); text-align: center; }
+  .sniper-scope.launcher-sight .scope-zoom-label { display: none; }
+}
+
+/* ---------- damage numbers ---------- */
+
+#dmglayer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.dmgnum {
+  position: absolute;
+  font-family: var(--font-ui);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--amber);
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+  text-shadow:
+    0 0 2px rgba(0, 0, 0, 0.95),
+    1px 1px 0 rgba(0, 0, 0, 0.85),
+    0 2px 5px rgba(0, 0, 0, 0.7);
+  will-change: transform, opacity;
+}
+
+.dmgnum.vb-stack {
+  animation: vb-dmg-stack 140ms ease-out;
+}
+
+@keyframes vb-dmg-stack {
+  from { transform: translate3d(var(--x, 0), var(--y, 0), 0) scale(1.35); }
+  to   { transform: translate3d(var(--x, 0), var(--y, 0), 0) scale(1); }
+}
+
+.dmgnum.vb-crit,
+.dmgnum.crit,
+.dmgnum.hs {
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--danger);
+  transform: skewX(-6deg);
+}
+
+.dmgnum.vb-crit::after,
+.dmgnum.crit::after,
+.dmgnum.hs::after {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: -4px;
+  width: 4px;
+  height: 4px;
+  background: var(--danger);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+/* ---------- low-hp vignette ---------- */
+
+#lowhp-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-lowhp);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms linear;
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(255, 40, 60, 0) 42%,
+    rgba(255, 40, 60, 0.16) 72%,
+    rgba(255, 40, 60, 0.4) 100%
+  );
+}
+
+/* ---------- own damage: pain vignette and blood at the screen edges ---------- */
+
+/* The mask keeps the aiming area clear whatever the layers inside draw. */
+#hitflash {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-lowhp);
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  --pain-x: 98%;
+  --pain-y: 50%;
+  --pain-rotation: 0deg;
+  --pain-flip: 1;
+  --pain-scale: 1;
+  -webkit-mask: radial-gradient(ellipse closest-side at 50% 50%, transparent 60%, rgba(0, 0, 0, 0.55) 80%, #000 100%);
+  mask: radial-gradient(ellipse closest-side at 50% 50%, transparent 60%, rgba(0, 0, 0, 0.55) 80%, #000 100%);
+}
+
+.vb-pain-edge,
+.vb-pain-blood {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  will-change: opacity;
+}
+
+.vb-pain-edge {
+  background:
+    radial-gradient(ellipse 44% 66% at var(--pain-x) var(--pain-y), rgba(150, 6, 14, 0.78) 0, rgba(112, 0, 10, 0.4) 42%, transparent 100%),
+    radial-gradient(ellipse at 50% 50%, transparent 46%, rgba(92, 0, 8, 0.32) 70%, rgba(36, 0, 4, 0.78) 100%);
+}
+
+/* Shade under the blood: it lingers with the wound after the pain flash is gone. */
+.vb-pain-blood {
+  background:
+    radial-gradient(ellipse 32% 50% at var(--pain-x) var(--pain-y), rgba(74, 0, 7, 0.62) 0, rgba(62, 0, 6, 0.28) 48%, transparent 100%),
+    radial-gradient(ellipse at 50% 50%, transparent 54%, rgba(52, 0, 6, 0.2) 74%, rgba(28, 0, 3, 0.55) 100%);
+}
+
+/* Damage without a source: the border darkens evenly, no hot spot and no smear.
+   !important: the last directed hit left its position inline on the node. */
+#hitflash.vb-pain-undirected {
+  --pain-x: -100% !important;
+  --pain-y: -100% !important;
+}
+
+#hitflash.vb-pain-undirected .vb-pain-smear {
+  display: none;
+}
+
+/* Wet smear: its bulge faces outward at --pain-rotation 0, so it arcs toward the attacker. */
+.vb-pain-smear {
+  position: absolute;
+  left: var(--pain-x);
+  top: var(--pain-y);
+  height: calc(min(80vh, 100vw) * var(--pain-scale));
+  aspect-ratio: 516 / 1024;
+  background: url('/assets/fx/pain-smear.webp') center / contain no-repeat;
+  transform: translate(-50%, -50%) rotate(var(--pain-rotation)) translateX(-34%) scaleY(var(--pain-flip));
+  opacity: 0.92;
+}
+
+/* Drips run downward, so spatter only ever sits in the top corners. */
+.vb-pain-spatter {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: min(32vw, 52vh);
+  aspect-ratio: 778 / 560;
+  background: url('/assets/fx/pain-spatter.webp') top right / contain no-repeat;
+  opacity: 0;
+}
+
+.vb-pain-spatter-left {
+  right: auto;
+  left: 0;
+  transform: scaleX(-1);
+}
+
+/* ---------- damage direction: one blade per source around the crosshair ---------- */
+
+#damage-direction {
+  position: fixed;
+  inset: 0;
+  /* Under the held scoreboard and the feeds; the scope rule below lifts it over the scope mask. */
+  z-index: calc(var(--z-feed) - 1);
+  overflow: hidden;
+  pointer-events: none;
+  /* Thin blades on a ring well outside the aiming area; the ring is 100 of the blade's 240 units. */
+  --dmgdir-size: calc(clamp(112px, 27vmin, 300px) * 2.4);
+}
+
+#hud:has(> .sniper-scope:is(.active, .exiting)) > #damage-direction {
+  z-index: calc(var(--z-scope) + 1);
+}
+
+.vb-dmgdir {
+  position: absolute;
+  left: calc(50% - var(--dmgdir-size) / 2);
+  top: calc(50% - var(--dmgdir-size) / 2);
+  width: var(--dmgdir-size);
+  height: var(--dmgdir-size);
+  will-change: transform, opacity;
+  --blade: #ff3b20;
+  --blade-deep: #a30806;
+  --blade-core: #ffd9ae;
+  --blade-glow: rgba(255, 44, 20, 0.3);
+}
+
+.vb-dmgdir[data-kind="armor"] {
+  --blade: #7bdcff;
+  --blade-deep: #1769a8;
+  --blade-core: #f2fcff;
+  --blade-glow: rgba(102, 207, 255, 0.3);
+}
+
+.vb-dmgdir svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.vb-dmgdir-shape { display: none; }
+.vb-dmgdir[data-weight="1"] .vb-dmgdir-w1,
+.vb-dmgdir[data-weight="2"] .vb-dmgdir-w2,
+.vb-dmgdir[data-weight="3"] .vb-dmgdir-w3 { display: inline; }
+
+.vb-dmgdir-glow {
+  fill: none;
+  stroke: var(--blade-glow);
+  stroke-width: 9;
+  stroke-linejoin: round;
+}
+
+/* The dark rim keeps the blade legible on bright sky, sand and red walls. */
+.vb-dmgdir-edge {
+  fill: none;
+  stroke: rgba(16, 0, 3, 0.85);
+  stroke-width: 2.8;
+  stroke-linejoin: round;
+}
+
+.vb-dmgdir-body { stop-color: var(--blade); }
+.vb-dmgdir-deep { stop-color: var(--blade-deep); }
+
+.vb-dmgdir-core {
+  fill: none;
+  stroke: var(--blade-core);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+.vb-death-fx {
+  position: fixed;
+  inset: -10px;
+  z-index: calc(var(--z-hud) - 8);
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  --death-opacity: 0.58;
+  --death-blood-opacity: 0.38;
+  background:
+    radial-gradient(ellipse at 50% 46%, transparent 32%, rgba(62, 0, 9, 0.16) 58%, rgba(35, 0, 7, 0.68) 82%, rgba(7, 0, 3, 0.96) 100%),
+    linear-gradient(180deg, rgba(47, 0, 8, 0.08), rgba(12, 0, 4, 0.34));
+  -webkit-backdrop-filter: grayscale(0.88) saturate(0.42) contrast(1.22);
+  backdrop-filter: grayscale(0.88) saturate(0.42) contrast(1.22);
+  transition: opacity 110ms linear, visibility 0s linear 110ms;
+  will-change: transform, opacity, backdrop-filter;
+}
+
+.vb-death-fx::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: var(--death-blood-opacity);
+  background:
+    radial-gradient(ellipse at 8% 18%, rgba(107, 0, 18, 0.62) 0 1%, transparent 8%),
+    radial-gradient(ellipse at 92% 72%, rgba(103, 0, 15, 0.48) 0 1.5%, transparent 10%),
+    radial-gradient(ellipse at 18% 94%, rgba(89, 0, 13, 0.6) 0 2%, transparent 12%);
+}
+
+.vb-death-fx.vb-active {
+  visibility: visible;
+  opacity: var(--death-opacity);
+  transition-delay: 0s;
+}
+
+.vb-death-fx.vb-impact {
+  animation: vbDeathImpact 380ms cubic-bezier(0.18, 0.78, 0.22, 1) both;
+}
+
+@keyframes vbDeathImpact {
+  0% {
+    transform: translate3d(-7px, 4px, 0) scale(1.025);
+    -webkit-backdrop-filter: grayscale(1) saturate(0.22) contrast(1.38) blur(4px);
+    backdrop-filter: grayscale(1) saturate(0.22) contrast(1.38) blur(4px);
+  }
+  28% {
+    transform: translate3d(5px, -3px, 0) scale(1.018);
+    -webkit-backdrop-filter: grayscale(0.96) saturate(0.3) contrast(1.3) blur(2.2px);
+    backdrop-filter: grayscale(0.96) saturate(0.3) contrast(1.3) blur(2.2px);
+  }
+  58% {
+    transform: translate3d(-2px, 1px, 0) scale(1.008);
+    -webkit-backdrop-filter: grayscale(0.9) saturate(0.38) contrast(1.25) blur(0.7px);
+    backdrop-filter: grayscale(0.9) saturate(0.38) contrast(1.25) blur(0.7px);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    -webkit-backdrop-filter: grayscale(0.88) saturate(0.42) contrast(1.22);
+    backdrop-filter: grayscale(0.88) saturate(0.42) contrast(1.22);
+  }
+}
+
+/* ---------- death banner ---------- */
+
+/* Death banner: the note stands on one line and the recap hangs under it, so
+   wrapped text on narrow screens never overlaps. */
+#hud { --death-line: calc(56% + 22px); }
+
+#deathrecap {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: calc(var(--death-line) + 4px);
+  width: max-content;
+  transform: translateX(-50%);
+  padding: 6px 16px;
+  max-width: min(680px, calc(100vw - 48px));
+  text-align: center;
+  background: rgba(11, 14, 18, 0.82);
+  border: 1px solid rgba(255, 51, 85, 0.45);
+  border-radius: var(--radius);
+  font: 700 10px/1.4 var(--font-mono);
+  letter-spacing: 0.2em;
+  color: rgba(232, 236, 241, 0.86);
+  text-transform: uppercase;
+  pointer-events: none;
+  z-index: var(--z-hud);
+}
+
+.vb-spectator.is-killcam .vb-spectator-label { color: var(--danger); }
+
+.vb-killcam {
+  position: fixed; inset: 0; z-index: 50; pointer-events: none;
+  color: #f6eee7; font-family: var(--font-mono, monospace);
+  box-shadow: inset 0 0 0 3px #ff6549;
+}
+.vb-killcam-top {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 18px 28px; background: linear-gradient(#201413ed, #20141300);
+  letter-spacing: .14em; font-size: 12px;
+}
+.vb-killcam-top b { color: #ff8768; font-size: 18px; }
+.vb-killcam-bottom {
+  position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%);
+  width: min(440px, calc(100vw - 36px)); padding: 16px 20px;
+  background: #171d24ed; border: 1px solid #ff654975;
+  display: grid; grid-template-columns: 1fr auto; gap: 8px 16px;
+}
+.vb-killcam-name { font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vb-killcam-weapon { grid-column: 1; font-size: 11px; color: #b6c1c9; }
+.vb-killcam button {
+  grid-row: 1 / 3; grid-column: 2; pointer-events: auto; cursor: pointer;
+  background: #2e3943; color: #fff; border: 1px solid #617481; padding: 8px 12px;
+  font: inherit; font-size: 11px;
+}
+.vb-killcam button small { display: block; margin-top: 5px; color: #adc0ca; }
+.vb-killcam button small:empty { display: none; }
+/* Touch: finger-sized replay and spectator controls, no keyboard lines or tab. */
+.vb-touch-mode .vb-killcam button { min-width: 132px; min-height: 52px; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; touch-action: manipulation; }
+.vb-touch-mode .vb-killcam button:active { background: #46586a; }
+.vb-touch-mode .vb-spectator-cycle { min-width: 112px; min-height: 48px; font-size: 13px; touch-action: manipulation; }
+.vb-touch-mode .vb-spectator-cycle:active { color: #111317; background: var(--amber-hi); }
+.vb-touch-mode .vb-spectator-controls { gap: 16px; }
+/* A tap leaves :hover behind on touch; only the finger that is down lights the button. */
+.vb-touch-mode .vb-spectator-cycle:hover:not(:active) { color: var(--amber-hi); background: rgba(255, 159, 28, 0.09); }
+/* At left: 50% a banner only gets half the screen to wrap in: phones size it to its text, and the
+   recap hangs below "eliminated by" so wrapped lines never cross. */
+.vb-touch-mode #deathnote:not(:has(.vb-death-signature)),
+.vb-touch-mode #deathrecap { width: max-content; }
+.vb-touch-mode #deathrecap { top: calc(56% + 36px); transform: translateX(-50%); }
+.vb-touch-mode .vb-spectator-hint { font-size: 11px; text-wrap: balance; }
+/* Short landscape phones: both banners sit above a tighter spectator card, not under it. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .vb-touch-mode #deathnote:not(:has(.vb-death-signature)) { top: 33%; }
+  .vb-touch-mode #deathrecap { top: calc(33% + 28px); }
+  /* A death signature (styles/cosmetics.css) is a tall card anchored by its foot: compact, and
+     its recap still fits between it and the spectator card. */
+  .vb-touch-mode #deathnote:has(.vb-death-signature) { top: 42%; padding-block: 6px; }
+  .vb-touch-mode .vb-death-signature { min-height: 52px; margin-top: 6px; padding-block: 6px; }
+  .vb-touch-mode:has(#deathnote .vb-death-signature) #deathrecap { top: calc(42% + 4px); }
+  .vb-touch-mode .vb-spectator { padding: 8px 18px 10px; }
+  .vb-touch-mode .vb-spectator-controls { margin-top: 8px; }
+}
+.vb-touch-mode #settings-overlay .vb-resume-hint { display: none; }
+/* The disc prompt names a key; touch gets a RETURN button in the thumb cluster instead. */
+.vb-touch-mode:not(.vb-pad-active) .vb-disc-return { display: none; }
+.vb-touch-mode:not(.vb-keyboard-seen) #settings-tab-keyboard { display: none; }
+/* Upright phones: the four remaining tabs pair up instead of wrapping three and one. */
+@media (max-width: 460px) {
+  .vb-touch-mode:not(.vb-keyboard-seen) #settings-overlay .vb-settings-tab { flex-basis: calc(50% - 6px); }
+}
+.vb-killcam button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.vb-killcam-progress { grid-column: 1 / -1; height: 3px; margin-top: 6px; background: #48525b; }
+.vb-killcam-progress i { display: block; height: 100%; background: #ff8768; transform-origin: left; }
+body.is-replaying #hud, body.is-replaying .vb-touch-controls, body.is-replaying .vb-conquest-hud { visibility: hidden; }
+/* .vb-death-fx.vb-active sets visibility itself, so the hidden #hud alone would leave its grey veil on the replay. */
+body.is-replaying .vb-death-fx { visibility: hidden; }
+/* Keyboard and gamepad hint of the skip button. */
+.vb-touch-mode .vb-killcam button small { display: none; }
+/* Local death cut: the severed-head flight blacks out before the killcam or spectator view. */
+.vb-death-fade {
+  position: fixed; inset: 0; z-index: calc(var(--z-scope) + 2); pointer-events: none;
+  background: #000; opacity: 0;
+}
+body.is-dying .vb-spectator { visibility: hidden; }
+@media (max-width: 600px) {
+  .vb-killcam-top { padding: 14px 16px; }
+  .vb-killcam-bottom { bottom: 16px; }
+  .vb-killcam-name { font-size: 16px; }
+}
+/* Landscape phones: a slim replay frame, so the lower third of the shot stays visible. */
+@media (max-height: 480px) {
+  .vb-killcam-top { padding: 10px 20px; }
+  .vb-killcam-bottom { bottom: 8px; padding: 8px 14px; gap: 3px 14px; }
+  .vb-killcam-name { font-size: 15px; }
+  .vb-killcam-progress { margin-top: 3px; }
+}
+
+#deathnote {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: var(--death-line);
+  width: max-content;
+  transform: translate(-50%, -100%);
+  padding: 12px 28px;
+  max-width: min(680px, calc(100vw - 48px));
+  line-height: 1.35;
+  text-align: center;
+  background: rgba(11, 14, 18, 0.92);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  box-shadow: 0 0 24px rgba(255, 51, 85, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  color: #ffffff;
+  text-transform: uppercase;
+  text-shadow: 0 0 12px rgba(255, 51, 85, 0.8), 0 2px 4px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+  z-index: var(--z-hud);
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+  animation: deathPop 200ms cubic-bezier(0.16, 1, 0.3, 1) 1 forwards;
+}
+
+@keyframes deathPop {
+  0%   { opacity: 0; transform: translate(-50%, -95%) scale(0.92); }
+  100% { opacity: 1; transform: translate(-50%, -100%) scale(1); }
+}
+
+/* The weapon is gone with its owner: no ammo, grenades or rank chip while dead. */
+#hud:has(> #crosshair.vb-dead) > :is(#ammo, #grenade-count, .vb-career-badge) { visibility: hidden; }
+
+/* The spectator view frames its target mid-screen: the banner moves up under the match header. */
+body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)) { --death-line: max(22%, 104px); }
+@media (orientation: portrait) and (max-width: 600px) {
+  body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)) { --death-line: 31%; }
+}
+@media (max-height: 480px) {
+  #deathnote { padding: 8px 18px; font-size: 12px; }
+  /* 112px clears the two-row Search and Destroy header. */
+  body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)) { --death-line: 112px; }
+  .vb-spectator { bottom: 8px; padding: 6px 14px 8px; }
+  .vb-spectator-respawn { margin-bottom: 2px; font-size: 14px; }
+  .vb-spectator-target { font-size: 16px; }
+  .vb-spectator-controls { margin-top: 6px; }
+}
+.vb-touch-mode .vb-spectator-cycle { min-width: 96px; min-height: 34px; }
+/* A killer's signature card (styles/cosmetics.css) makes the banner tall: the line
+   comes down so its top still clears the match header (and the phone's credits chip). */
+body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)):has(> #deathnote .vb-death-signature) { --death-line: max(31%, 290px); }
+@media (max-height: 480px) {
+  #hud #deathnote .vb-death-signature { min-height: 0; margin-top: 6px; padding: 5px 16px; }
+  #hud #deathnote .vb-death-signature svg { width: 28px; height: 28px; }
+  #hud #deathnote .vb-death-signature strong { font-size: 16px; }
+  body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)):has(> #deathnote .vb-death-signature) { --death-line: 178px; }
+}
+/* Conquest's deploy screen names the killer itself (Titanfall's loadout does the same). */
+body:has(.cq-deploy:not([hidden])) :is(#deathnote, #deathrecap) { visibility: hidden; }
+
+/* ---------- settings overlay ---------- */
+
+#settings-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-menu);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  background:
+    radial-gradient(1200px 720px at 50% 40%, rgba(10, 13, 18, 0.45), rgba(5, 7, 10, 0.88) 76%),
+    linear-gradient(180deg, rgba(5, 7, 10, 0.84), rgba(5, 7, 10, 0.96));
+  -webkit-backdrop-filter: blur(8px) saturate(115%);
+  backdrop-filter: blur(8px) saturate(115%);
+}
+
+#settings-overlay.hidden {
+  display: none !important;
+}
+
+.vb-settings-panel {
+  width: min(440px, calc(100vw - 36px));
+  max-height: calc(100vh - 36px);
+  overflow-y: auto;
+  padding: 26px;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow:
+    inset 0 1px 0 rgba(232, 236, 241, 0.05),
+    0 18px 50px rgba(0, 0, 0, 0.65),
+    0 2px 10px rgba(0, 0, 0, 0.4);
+  clip-path: polygon(
+    var(--cut) 0,
+    100% 0,
+    100% calc(100% - var(--cut)),
+    calc(100% - var(--cut)) 100%,
+    0 100%,
+    0 var(--cut)
+  );
+}
+
+.vb-setting-row {
+  margin: 0 0 16px;
+}
+
+.vb-setting-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0 0 6px;
+}
+
+.vb-setting-header .vb-label {
+  margin: 0;
+}
+
+.vb-setting-val {
+  min-width: 44px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-align: right;
+  color: var(--amber-hi);
+}
+
+.vb-slider,
+.vb-settings-panel input[type="range"] {
+  display: block;
+  width: 100%;
+  height: 20px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  transition: none;
+}
+
+.vb-slider::-webkit-slider-runnable-track,
+.vb-settings-panel input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  background: #10141a;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.vb-slider::-webkit-slider-thumb,
+.vb-settings-panel input[type="range"]::-webkit-slider-thumb {
+  width: 12px;
+  height: 16px;
+  margin-top: -7px;
+  background: var(--amber);
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 8px rgba(255, 159, 28, 0.3);
+  cursor: pointer;
+}
+
+.vb-slider::-moz-range-track,
+.vb-settings-panel input[type="range"]::-moz-range-track {
+  height: 4px;
+  background: #10141a;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+.vb-slider::-moz-range-thumb,
+.vb-settings-panel input[type="range"]::-moz-range-thumb {
+  width: 12px;
+  height: 16px;
+  background: var(--amber);
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: var(--radius);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 0 8px rgba(255, 159, 28, 0.3);
+  cursor: pointer;
+}
+
+.vb-slider:focus,
+.vb-settings-panel input[type="range"]:focus {
+  outline: none;
+  border: none;
+}
+
+.vb-slider:focus-visible,
+.vb-settings-panel input[type="range"]:focus-visible {
+  outline: 1px solid var(--amber);
+  outline-offset: 3px;
+}
+
+.vb-btn,
+.vb-resume-btn {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 13px 16px;
+  font-family: var(--font-ui);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.25em;
+  text-indent: 0.25em;
+  text-transform: uppercase;
+  color: #131313;
+  background: var(--amber);
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 18px rgba(255, 159, 28, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+  transition: transform 90ms ease-out, box-shadow 90ms ease-out, background 90ms linear;
+}
+
+.vb-btn:hover,
+.vb-resume-btn:hover {
+  background: var(--amber-hi);
+  transform: translateY(-1px);
+  box-shadow: 0 7px 22px rgba(255, 159, 28, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.vb-btn:active,
+.vb-resume-btn:active {
+  transform: scale(0.98);
+  box-shadow: 0 2px 8px rgba(255, 159, 28, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.vb-btn:focus-visible,
+.vb-resume-btn:focus-visible {
+  outline: 1px solid var(--amber);
+  outline-offset: 3px;
+}
+
+.vb-leave-match-btn {
+  color: #ffffff;
+  background: rgba(255, 51, 85, 0.14);
+  border-color: rgba(255, 51, 85, 0.72);
+  box-shadow: none;
+}
+
+.vb-leave-match-btn:hover,
+.vb-leave-match-btn:focus-visible {
+  color: #ffffff;
+  background: rgba(255, 51, 85, 0.38);
+  border-color: var(--danger);
+  box-shadow: 0 7px 22px rgba(255, 51, 85, 0.2);
+}
+
+.vb-settings-hint {
+  margin-top: 12px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: var(--sub);
+}
+
+/* ---------- responsive breakpoints ---------- */
+
+@media (max-width: 1280px) {
+  .vb-match-header {
+    min-width: min(640px, calc(100vw - 32px));
+  }
+}
+
+/* Health contains medkit, armor and optional condition readouts. Let their
+   actual height and the economy rows place touch diagnostics below them. */
+.vb-touch-mode #hud {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: calc(max(10px, env(safe-area-inset-top)) + 54px) 0 0 max(12px, env(safe-area-inset-left));
+}
+.vb-touch-mode #hud #healthbar,
+.vb-touch-mode #hud #econ-cluster,
+.vb-touch-mode #hud .vb-run-hud,
+.vb-touch-mode #hud #net-meter {
+  position: relative;
+  inset: auto;
+  flex-shrink: 0;
+}
+.vb-touch-mode #hud #healthbar { order: 0; }
+.vb-touch-mode #hud #econ-cluster { order: 1; }
+.vb-touch-mode #hud .vb-run-hud { order: 2; }
+.vb-touch-mode #hud #net-meter { order: 3; }
+
+@media (max-width: 960px) {
+  #net-meter {
+    top: 104px;
+    right: auto;
+    left: 12px;
+    width: 156px;
+  }
+
+  .vb-match-header {
+    min-width: calc(100vw - 24px);
+    padding: 5px 8px;
+    gap: 6px;
+  }
+
+  .vb-player-status-strip {
+    width: calc(100vw - 220px);
+    min-width: 420px;
+  }
+
+  .vb-match-team {
+    flex: 0 0 115px;
+    padding: 3px 6px;
+  }
+
+  .vb-team-alpha .vb-team-name,
+  .vb-team-bravo .vb-team-name {
+    font-size: 11px;
+  }
+
+  .vb-team-score {
+    font-size: 18px;
+  }
+
+  .vb-match-clock {
+    font-size: 18px;
+  }
+
+  .vb-buy-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 480px) and (min-width: 480px) {
+  /* Both hands can use the side button stacks. Diagnostics use the free
+     column between them while retaining the health/economy flow height. */
+  .vb-touch-mode #hud #net-meter { margin-left: 224px; }
+}
+
+@media (orientation: landscape) and (min-width: 480px) {
+  /* Training and diagnostics share a separate column, beside the actual
+     health/economy rows rather than covering them or extending offscreen. */
+  .vb-touch-mode #hud:has(.vb-run-hud:not(.hidden)) {
+    display: grid;
+    grid-template-columns: 224px 210px;
+    grid-template-rows: auto auto;
+    align-content: start;
+    align-items: start;
+  }
+  .vb-touch-mode #hud:has(.vb-run-hud:not(.hidden)) #healthbar { grid-column: 1; grid-row: 1; }
+  .vb-touch-mode #hud:has(.vb-run-hud:not(.hidden)) #econ-cluster { grid-column: 1; grid-row: 2; }
+  .vb-touch-mode #hud:has(.vb-run-hud:not(.hidden)) .vb-run-hud { grid-column: 2; grid-row: 1; }
+  .vb-touch-mode #hud:has(.vb-run-hud:not(.hidden)) #net-meter { grid-column: 2; grid-row: 2; margin-left: 0; }
+}
+
+@media (orientation: landscape) and (max-height: 480px) and (min-width: 480px) and (max-width: 640px) {
+  /* The side controls and expanded health/economy cards use the full height.
+     Keep enabled diagnostics in the open column between both thumb stacks. */
+  .vb-touch-mode #hud #net-meter {
+    position: absolute;
+    top: calc(max(10px, env(safe-area-inset-top)) + 170px);
+    left: 50%;
+    width: 156px;
+    margin-left: 0;
+    transform: translateX(-50%);
+  }
+  .vb-touch-mode #hud .vb-net-history { height: 14px; }
+  .vb-touch-mode #hud:has(.vb-run-hud:not(.hidden)) {
+    grid-template-columns: minmax(0, 1fr) 156px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    gap: 4px;
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+  .vb-touch-mode #hud:has(.vb-run-hud:not(.hidden)) .vb-run-hud {
+    grid-row: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px 4px;
+    width: 156px;
+    padding: 4px;
+    margin-top: 116px;
+  }
+  .vb-touch-mode #hud:has(.vb-run-hud:not(.hidden)) #net-meter {
+    grid-row: 2;
+    position: relative;
+    inset: auto;
+    transform: none;
+  }
+  .vb-touch-mode #hud .vb-run-hud :is(.vb-run-hint, .vb-run-best, .vb-run-result, .vb-run-newbest, .vb-run-toast) {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: 8px;
+  }
+  .vb-touch-mode #hud .vb-run-timer { margin: 0; font-size: 16px; }
+  .vb-touch-mode #hud .vb-run-stage { margin: 0; font-size: 8px; align-self: center; }
+  .vb-touch-mode #hud .vb-run-newbest { padding: 2px 4px; }
+  .vb-touch-mode #hud .vb-run-toast:not(.is-visible) { display: none; }
+}
+
+@media (max-width: 640px) {
+  .vb-match-result-panel {
+    padding: 32px 22px 28px;
+  }
+
+  .vb-match-result-title {
+    font-size: clamp(46px, 17vw, 72px);
+  }
+
+  .vb-match-result-detail {
+    font-size: 13px;
+    letter-spacing: 0.14em;
+  }
+
+  .vb-match-result-score {
+    font-size: 22px;
+  }
+
+  .vb-match-header {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .vb-match-center {
+    order: -1;
+    width: 100%;
+    margin-bottom: 2px;
+  }
+
+  .vb-match-team {
+    flex: 1;
+    min-width: 90px;
+  }
+
+  .vb-player-status-strip {
+    top: 98px;
+    width: calc(100vw - 20px);
+    min-width: 0;
+  }
+
+  .vb-player-status-summary {
+    display: none;
+  }
+
+  .vb-player-status-card {
+    grid-template-columns: 8px 16px;
+    min-width: 34px;
+    padding: 4px;
+  }
+
+  #killfeed { top: max(132px, calc(var(--vb-net-meter-clear, 0px) + 44px)); }
+
+  .vb-buy-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .vb-buy-header {
+    flex-direction: column;
+  }
+
+  .vb-buy-meta-row {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  :is(#scoreboard, #match-result-scoreboard) {
+    min-width: calc(100vw - 20px);
+    padding: 12px 14px;
+  }
+
+}
+
+@media (max-width: 520px) {
+  .vb-vitals-dock {
+    left: 10px;
+    bottom: 12px;
+    width: 160px;
+  }
+
+  #healthbar {
+    left: 10px;
+    bottom: 12px;
+    width: 138px;
+    padding-inline: 10px;
+  }
+
+  #ammo {
+    right: 10px;
+    bottom: 12px;
+    min-width: 0;
+    width: 200px;
+    gap: 4px;
+    padding: 7px 8px 9px 72px;
+  }
+
+  #weapon-icon {
+    left: 5px;
+    bottom: 7px;
+    width: 58px;
+    height: 40px;
+  }
+
+  #weaponname {
+    right: 8px;
+    bottom: calc(100% + 6px);
+    font-size: 10px;
+  }
+
+  #ammocount { font-size: 38px; }
+  #ammoreserve { font-size: 14px; }
+  .vb-disc-pips { gap: 6px; min-height: 34px; }
+  .vb-disc-pip { width: 22px; height: 22px; }
+  .vb-disc-pip::before { border-width: 2px; }
+  .vb-disc-pip::after { inset: 8px; }
+  .vb-disc-pip.is-embedded::after { inset: auto 8px -4px; height: 5px; }
+  .vb-disc-pip.is-fab { -webkit-mask: radial-gradient(circle, transparent 0 6px, #000 7px); mask: radial-gradient(circle, transparent 0 6px, #000 7px); }
+  /* Up to three pips plus the return chip outgrow the fixed mobile panel. */
+  #ammo.is-discs { width: auto; min-width: 200px; }
+  .vb-disc-return { padding: 2px 4px; font-size: 8px; letter-spacing: 0.1em; }
+
+  #net-meter {
+    width: 138px;
+  }
+
+  .vb-net-history {
+    height: 14px;
+  }
+
+  .vb-net-buffer {
+    display: none;
+  }
+}
+
+
+/* Charged rail collision width, projected at the surface under the crosshair. */
+.vb-beam-reticle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -50%);
+  border: 1px solid rgba(210, 183, 255, 0.85);
+  border-radius: 50%;
+  box-sizing: border-box;
+  box-shadow: 0 0 7px rgba(165, 112, 255, 0.4), inset 0 0 5px rgba(165, 112, 255, 0.18);
+  pointer-events: none;
+}
+
+/* Minigun: a fixed 65% threshold makes controlled bursts readable at a glance. */
+#charge-meter.is-thermal { width: 210px; }
+#charge-meter.is-thermal .vb-charge-track {
+  height: 7px;
+  border-color: #b87736;
+  background: linear-gradient(90deg, #332a20 65%, #65431e 65%, #65431e 90%, #6b2424 90%);
+  box-shadow: none;
+}
+#charge-meter.is-thermal .vb-charge-track::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 65%;
+  width: 2px;
+  background: #fff0c4;
+}
+#charge-meter.is-thermal .vb-charge-track i { box-shadow: 0 0 8px #ff9f32; }
+#charge-meter.is-thermal .vb-charge-label { color: #ffd06b; font-size: 9px; text-shadow: none; }
+#charge-meter.is-overheated .vb-charge-label { color: #ff6960; }
+#charge-meter.is-overheated .vb-charge-track { border-color: #ff6960; }
+#charge-meter.is-critical .vb-charge-label { color: #ff8170; }
+#charge-meter.is-critical .vb-charge-track { border-color: #ff8170; }
+#charge-meter.is-quarry { --quarry-tone: var(--w-quarry); }
+#charge-meter.is-quarry.is-critical { --quarry-tone: #ff9957; }
+#charge-meter.is-quarry .vb-charge-label {
+  color: var(--quarry-tone); font-size: 11px; line-height: 1.3; letter-spacing: 0.06em;
+  white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 5px #000;
+}
+.vb-touch-mode #charge-meter.is-quarry .vb-charge-label { font-size: 9px; }
+#charge-meter.is-quarry .vb-charge-track { border-color: #448e88; box-shadow: none; }
+#charge-meter.is-quarry:not(.is-charging) .vb-charge-track { visibility: hidden; }
+#charge-meter.is-quarry .vb-charge-track i { background: var(--quarry-tone); box-shadow: none; }
+/* Leave the sight line below the reticle clear for the core and its range
+   marks. Keep the release countdown visible over a fitted 2x sight's mask. */
+#hud:has(> #ammo.vb-w-quarry) .vb-breath-meter { top: calc(50% - 60px); }
+#hud:has(> .sniper-scope.active) #charge-meter.is-quarry.is-charging { z-index: calc(var(--z-scope) + 1); }
+/* QUARRY range marks sit below the aim point while a block is in the jaws. */
+#quarry-ladder { position: absolute; inset: 0; pointer-events: none; }
+.vb-quarry-mark {
+  position: absolute; left: 0; top: -2px; width: 5px; height: 5px;
+  border: 1px solid var(--w-quarry); box-shadow: 0 0 3px #000b, inset 0 0 2px #0005;
+}
+.vb-quarry-mark span {
+  position: absolute; left: 9px; top: 50%; transform: translateY(-50%);
+  font: 700 9px/1 var(--font-mono); color: #d3fff9; text-shadow: 0 1px 2px #000, 0 0 4px #000;
+}
+body:has(.vb-conquest-hud:not([hidden]) .cq-ring:not([hidden])) #quarry-ladder { display: none; }
+/* On narrower desktops the default pouch sits over the QUARRY's physical dial.
+   Dock it above the charge gauge. Conquest and touch have their own card stacks. */
+@media (max-width: 1440px), (max-aspect-ratio: 3/2) {
+  html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) #ammo.vb-w-quarry + #grenade-count {
+    right: 22px; bottom: 126px;
+  }
+}
+@media (max-width: 960px) {
+  html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) #ammo.vb-w-quarry {
+    right: 12px; min-width: 0; padding-left: 110px;
+  }
+  html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) #ammo.vb-w-quarry + #grenade-count {
+    right: 12px; min-width: 0; width: 190px; column-gap: 3px;
+  }
+  html:not(.vb-touch-mode) #hud:not([data-mode="conquest"]) #ammo.vb-w-quarry + #grenade-count .vb-grenade-dots { gap: 3px; }
+}
+#charge-meter.is-fuel { width: 210px; }
+#charge-meter.is-fuel .vb-charge-label { color: #ffc18f; font-size: 9px; text-shadow: none; }
+#charge-meter.is-fuel .vb-charge-track { height: 7px; border-color: #a9693e; box-shadow: none; }
+#charge-meter.is-fuel .vb-charge-track i { box-shadow: 0 0 8px #ff8c42; }
+
+/* Optional condition readouts share the health panel's responsive placement. */
+.vb-condition-meter {
+  --condition-color: #ff856f;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px;
+  margin-top: 10px;
+  font: 700 10px var(--font-ui, sans-serif);
+  letter-spacing: 0.06em;
+  color: #eef4fa;
+}
+.vb-condition-meter[hidden] { display: none; }
+.vb-condition-panic { --condition-color: #ffc76b; }
+.vb-condition-meter > b { color: var(--condition-color); font-variant-numeric: tabular-nums; }
+.vb-condition-track { grid-column: 1 / -1; height: 4px; background: rgba(255,255,255,0.15); overflow: hidden; }
+.vb-condition-track > i {
+  display: block;
+  height: 100%;
+  background: var(--condition-color);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 100ms linear;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vb-condition-track > i { transition: none; }
+}
+
+/* The in-game preference also works independently of the operating system. */
+html[data-reduced-motion="true"] #hitflash { filter: opacity(0.55); }
+html[data-reduced-motion="true"] .vb-condition-track > i { transition: none; }
+
+.vb-killcam > .sniper-scope{z-index:0}
+.vb-killcam-top{position:relative;z-index:1}
+.vb-killcam-bottom{z-index:1}
+
+/* ---------- unlockable reticle styles ----------
+   `:root[data-reticle]` shapes the live #crosshair (cosmetics/local-presentation.js).
+   `.vb-reticle-preview[data-reticle] > .vb-reticle-crosshair > .ch-arm x4` renders the
+   same shape anywhere else; every rule below lists both selectors. */
+.vb-reticle-preview { position: relative; }
+.vb-reticle-crosshair {
+  position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none;
+  transform: scale(var(--reticle-scale, 1));
+  --gap: 4px; --gap-ease: 52ms; --ch-jx: 0px; --ch-jy: 0px; --ch-rot: 0deg; --ch-arm-opacity: 1; --ch-glow: 4px;
+}
+.vb-reticle-crosshair::after {
+  content: ''; position: absolute; left: -1px; top: -1px; width: 2px; height: 2px; border-radius: 50%;
+  background: #ffffff; box-shadow: 0 0 3px rgba(0, 0, 0, 0.8);
+}
+
+/* dot: a single enlarged center dot */
+:root[data-reticle='dot'] #crosshair .ch-arm,
+.vb-reticle-preview[data-reticle='dot'] .vb-reticle-crosshair .ch-arm { display: none; }
+:root[data-reticle='dot'] #crosshair::after,
+.vb-reticle-preview[data-reticle='dot'] .vb-reticle-crosshair::after { width: 4px; height: 4px; left: -2px; top: -2px; }
+
+/* chevron: downward-open angle */
+:root[data-reticle='chevron'] #crosshair .ch-arm:nth-child(1),
+.vb-reticle-preview[data-reticle='chevron'] .vb-reticle-crosshair .ch-arm:nth-child(1) { display: none; }
+:root[data-reticle='chevron'] #crosshair .ch-arm:nth-child(3),
+.vb-reticle-preview[data-reticle='chevron'] .vb-reticle-crosshair .ch-arm:nth-child(3) { transform: translateX(calc(-1 * var(--gap, 4px) - 100% + var(--ch-jx))) translateY(var(--ch-jy)) rotate(38deg); }
+:root[data-reticle='chevron'] #crosshair .ch-arm:nth-child(4),
+.vb-reticle-preview[data-reticle='chevron'] .vb-reticle-crosshair .ch-arm:nth-child(4) { transform: translateX(calc(var(--gap, 4px) + var(--ch-jx))) translateY(var(--ch-jy)) rotate(-38deg); }
+
+/* halo: spread ring around the center dot */
+:root[data-reticle='halo'] #crosshair .ch-arm,
+.vb-reticle-preview[data-reticle='halo'] .vb-reticle-crosshair .ch-arm { display: none; }
+:root[data-reticle='halo'] #crosshair::before,
+.vb-reticle-preview[data-reticle='halo'] .vb-reticle-crosshair::before {
+  content: ''; position: absolute; left: 50%; top: 50%; width: calc(var(--gap, 4px) * 2 + 10px); height: calc(var(--gap, 4px) * 2 + 10px);
+  transform: translate(-50%, -50%); border: 1px solid var(--career-accent, #fffdd8); border-radius: 50%; opacity: .8; }
+
+/* gap: four short arms around a wide open center, no dot */
+:root[data-reticle='gap'] #crosshair::after,
+.vb-reticle-preview[data-reticle='gap'] .vb-reticle-crosshair::after { display: none; }
+:root[data-reticle='gap'] #crosshair .ch-arm:nth-child(1),
+.vb-reticle-preview[data-reticle='gap'] .vb-reticle-crosshair .ch-arm:nth-child(1) { height: 6px; transform: translateY(calc(-1 * var(--gap, 4px) - 5px - 100% + var(--ch-jy))) translateX(var(--ch-jx)) rotate(var(--ch-rot)); }
+:root[data-reticle='gap'] #crosshair .ch-arm:nth-child(2),
+.vb-reticle-preview[data-reticle='gap'] .vb-reticle-crosshair .ch-arm:nth-child(2) { height: 6px; transform: translateY(calc(var(--gap, 4px) + 5px + var(--ch-jy))) translateX(var(--ch-jx)) rotate(calc(-1 * var(--ch-rot))); }
+:root[data-reticle='gap'] #crosshair .ch-arm:nth-child(3),
+.vb-reticle-preview[data-reticle='gap'] .vb-reticle-crosshair .ch-arm:nth-child(3) { width: 6px; transform: translateX(calc(-1 * var(--gap, 4px) - 5px - 100% + var(--ch-jx))) translateY(var(--ch-jy)) rotate(calc(-1 * var(--ch-rot))); }
+:root[data-reticle='gap'] #crosshair .ch-arm:nth-child(4),
+.vb-reticle-preview[data-reticle='gap'] .vb-reticle-crosshair .ch-arm:nth-child(4) { width: 6px; transform: translateX(calc(var(--gap, 4px) + 5px + var(--ch-jx))) translateY(var(--ch-jy)) rotate(var(--ch-rot)); }
+
+/* bracket: two side brackets frame the center dot */
+:root[data-reticle='bracket'] #crosshair .ch-arm:is(:nth-child(1), :nth-child(2)),
+.vb-reticle-preview[data-reticle='bracket'] .vb-reticle-crosshair .ch-arm:is(:nth-child(1), :nth-child(2)) { display: none; }
+:root[data-reticle='bracket'] #crosshair .ch-arm:is(:nth-child(3), :nth-child(4)),
+.vb-reticle-preview[data-reticle='bracket'] .vb-reticle-crosshair .ch-arm:is(:nth-child(3), :nth-child(4)) {
+  top: -7px; width: 5px; height: 14px; box-sizing: border-box; background: transparent; box-shadow: none;
+  border: 2px solid var(--career-accent, #fffdd8); filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9)); }
+:root[data-reticle='bracket'] #crosshair .ch-arm:nth-child(3),
+.vb-reticle-preview[data-reticle='bracket'] .vb-reticle-crosshair .ch-arm:nth-child(3) { border-right: 0; transform: translateX(calc(-1 * var(--gap, 4px) - 3px - 100% + var(--ch-jx))) translateY(var(--ch-jy)); }
+:root[data-reticle='bracket'] #crosshair .ch-arm:nth-child(4),
+.vb-reticle-preview[data-reticle='bracket'] .vb-reticle-crosshair .ch-arm:nth-child(4) { border-left: 0; transform: translateX(calc(var(--gap, 4px) + 3px + var(--ch-jx))) translateY(var(--ch-jy)); }
+
+/* diamond: a small rotated square outline around the center dot */
+:root[data-reticle='diamond'] #crosshair .ch-arm,
+.vb-reticle-preview[data-reticle='diamond'] .vb-reticle-crosshair .ch-arm { display: none; }
+:root[data-reticle='diamond'] #crosshair::before,
+.vb-reticle-preview[data-reticle='diamond'] .vb-reticle-crosshair::before {
+  content: ''; position: absolute; left: 50%; top: 50%; width: calc(var(--gap, 4px) + 7px); height: calc(var(--gap, 4px) + 7px);
+  box-sizing: border-box; transform: translate(-50%, -50%) rotate(45deg); border: 1.5px solid var(--career-accent, #fffdd8);
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.7); opacity: .9; }

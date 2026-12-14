@@ -13,7 +13,10 @@ export const battlefieldMetadataPrewarm = {};
 
 const setState = (mapId, state) => {
   battlefieldMetadataPrewarm[mapId] = state;
-  if (mapId === 'frontier') frontierMetadataPrewarm = state;
+  if (mapId === 'frontier') {
+    frontierMetadataPrewarm = state;
+    if (typeof globalThis !== 'undefined') globalThis.__vbFrontierMetaPrewarm = state;
+  }
 };
 
 /** Start the worker once per page and map; resolves true when the metadata was primed. */
@@ -25,7 +28,10 @@ export function prewarmBattlefieldMetadata(mapId = 'frontier') {
     let worker = null;
     try {
       if (typeof Worker !== 'function') throw new Error('no workers');
-      worker = new Worker(new URL('./frontier-meta-worker.js', import.meta.url), { type: 'module', name: `${mapId}-meta` });
+      const workerUrl = globalThis.__VB_WORKERS__?.frontierMeta
+        || (import.meta.url.includes('/dist/') ? '/js/engine/frontier-meta-worker.js'
+          : new URL('./frontier-meta-worker.js', import.meta.url));
+      worker = new Worker(workerUrl, { type: 'module', name: `${mapId}-meta` });
     } catch { setState(mapId, 'failed'); resolve(false); return; }
     const finish = (primed) => { worker.terminate(); setState(mapId, primed ? 'primed' : 'failed'); resolve(primed); };
     worker.onmessage = (event) => {

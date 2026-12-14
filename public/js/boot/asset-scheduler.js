@@ -116,22 +116,38 @@ export class AssetScheduler {
     return promise;
   }
 
-  /** Load every task in definition order, one at a time. A failure never stops the queue. */
-  startAll() {
+  /**
+   * Load every task in definition order. `concurrency = 1` (default) loads one
+   * task at a time; passing a higher concurrency runs up to that many tasks in
+   * parallel. A failure never stops the queue.
+   */
+  startAll({ concurrency = 1 } = {}) {
     return this._background ??= (async () => {
-      for (const task of this.tasks) {
-        try { await this.start(task.id); } catch { /* reported by start() */ }
+      const limit = Math.max(1, Math.min(this.tasks.length || 1, Number(concurrency) || 1));
+      if (limit <= 1) {
+        for (const task of this.tasks) {
+          try { await this.start(task.id); } catch { /* reported by start() */ }
+        }
+        return;
       }
+      let next = 0;
+      const runWorker = async () => {
+        while (next < this.tasks.length) {
+          const task = this.tasks[next++];
+          try { await this.start(task.id); } catch { /* reported by start() */ }
+        }
+      };
+      await Promise.all(Array.from({ length: limit }, runWorker));
     })();
   }
 
   /**
-   * Wait for the listed tasks in order. When a loading screen is given and
-   * some are outstanding, they become its stages (followed by `trailing`
-   * stages the caller reports itself, e.g. mesh sectors). Resolves to the
-   * task values by id; rejects with the first task failure.
+   * Wait for the listed tasks. When a loading screen is given and some are
+   * outstanding, they become its stages (followed by `trailing` stages the
+   * caller reports itself, e.g. mesh sectors). Resolves to the task values by
+   * id; rejects with the first task failure.
    */
-  async require(ids, { loading = null, trailing = [] } = {}) {
+  async require(ids, { loading = null, trailing = [], concurrency = 1 } = {}) {
     const outstanding = new Set(this.outstanding(ids));
     const staged = loading && outstanding.size > 0;
     if (staged) {
@@ -144,7 +160,7 @@ export class AssetScheduler {
       ]);
     }
     const values = {};
-    for (const id of ids) {
+    const runOne = async (id) => {
       const task = this.get(id);
       const shown = staged && outstanding.has(id) && task;
       const forward = shown ? () => loading.step(id, { fraction: task.fraction, detail: task.detail }) : null;
@@ -161,6 +177,11 @@ export class AssetScheduler {
       } finally {
         if (shown) task.listeners.delete(forward);
       }
+    };
+    if ((Number(concurrency) || 1) > 1 && ids.length > 1) {
+      await Promise.all(ids.map((id) => runOne(id)));
+    } else {
+      for (const id of ids) await runOne(id);
     }
     return values;
   }

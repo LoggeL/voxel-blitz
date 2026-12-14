@@ -38,7 +38,7 @@ export function setProfileAttachments(profile, weapon, selection) {
 /** Use the existing row lock and JSON equipment column for SQL persistence. */
 export function saveStoredAttachments(store, id, weapon, selection, authorized) {
   validateAttachments(weapon, selection);
-  return store.transaction(async client => {
+  const work = store.transaction(async client => {
     const profile = await store.lockedProfile(client, id);
     if (!authorized()) throw new Error('Your session changed. Reopen the armory.');
     if (!profile) throw new Error('Career unavailable.');
@@ -47,4 +47,5 @@ export function saveStoredAttachments(store, id, weapon, selection, authorized) 
     await store.writeProfile(client, id, profile);
     return profile;
   });
+  return typeof store._trackWrite === 'function' ? store._trackWrite(id, work) : work;
 }

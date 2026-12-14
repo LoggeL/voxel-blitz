@@ -17,7 +17,7 @@
 // presented hull, so the cockpit view and the model budget stay untouched.
 import * as THREE from '../vendor/three.module.js';
 import { TITAN_ABILITY_BITS as BITS, TITAN_ABILITIES, decodeTitanRow } from '../../../shared/titan-contract.js';
-import { isSolidBlock } from '../../../shared/worlddata.js';
+import { isSolidBlock } from '../../../shared/world/blocks.js';
 import { titanFrame } from '../../../shared/vehicle-handling/titan.js';
 import { vehicleDef, vehicleLocalPoint, mountPose } from '../../../shared/vehicle-defs.js';
 import { vehicleHullParts, rayHullPartSpan, solidHull } from '../../../shared/vehicle-collision.js';

@@ -45,7 +45,12 @@ const now = () => (typeof performance !== 'undefined' ? performance.now() : Date
 // load: posted from inside a long synchronous build it idled ~0.35 s. A
 // worker started ahead of the WorldView is already running when the bake posts.
 let spareWorker = null;
-const newLightWorker = () => new Worker(new URL('./voxel-light-worker.js', import.meta.url), { type: 'module', name: 'voxel-light' });
+const newLightWorker = () => {
+  const workerUrl = globalThis.__VB_WORKERS__?.voxelLight
+    || (import.meta.url.includes('/dist/') ? '/js/engine/voxel-light-worker.js'
+      : new URL('./voxel-light-worker.js', import.meta.url));
+  return new Worker(workerUrl, { type: 'module', name: 'voxel-light' });
+};
 
 /** Start the bake worker ahead of a large-world load (the next bake takes it). */
 // A load error (script or import failed to fetch) can fire before a bake

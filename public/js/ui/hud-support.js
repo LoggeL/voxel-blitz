@@ -7,6 +7,41 @@ import { QUARRY_RULES } from '../../../shared/quarry-rules.js';
 import { VEHICLE_WEAPON_META } from '../../../shared/conquest-contract.js';
 import { TITAN_WEAPON_META, TITAN_KILL_KEYS } from '../../../shared/titan-contract.js';
 import { MAP_EVENT_KILL_KEYS } from '../../../shared/conquest-map-events.js';
+import {
+  MODE_LABELS,
+  MAP_LABELS,
+  MAP_PREVIEWS,
+  el,
+  clamp01,
+  formatClock,
+  resolveInviteBase,
+  loadName,
+  saveName,
+  loadPref,
+  savePref,
+  loadPrefNum,
+  cleanCode,
+  copyInviteLink,
+  HudSupport,
+} from './menu-constants.js';
+import { assetUrl } from '../boot/asset-url.js';
+export {
+  MODE_LABELS,
+  MAP_LABELS,
+  MAP_PREVIEWS,
+  el,
+  clamp01,
+  formatClock,
+  resolveInviteBase,
+  loadName,
+  saveName,
+  loadPref,
+  savePref,
+  loadPrefNum,
+  cleanCode,
+  copyInviteLink,
+  HudSupport,
+};
 
 export const GLYPH = Object.freeze({
   rifle: 'R',
@@ -88,7 +123,19 @@ export const isVehicleKillKey = key => typeof key === 'string' && VEHICLE_KILL_K
 
 /** Slot art, rendered from the live gun model by tools/render-hud-icon.mjs. */
 export function weaponImagePath(weaponId) {
-  return `./assets/weapons/hud/${weaponId}.png`;
+  return assetUrl(`./assets/weapons/hud/${weaponId}.png`);
+}
+
+/** Build a frozen lookup table whose enumerable reads always resolve through assetUrl(). */
+function assetMap(entries) {
+  const map = {};
+  for (const [key, path] of Object.entries(entries)) {
+    Object.defineProperty(map, key, {
+      enumerable: true,
+      get() { return assetUrl(path); },
+    });
+  }
+  return Object.freeze(map);
 }
 
 /**
@@ -97,11 +144,18 @@ export function weaponImagePath(weaponId) {
  * deploy-screen gadget toggles, the touch button and the kill feed show them.
  * Rendered from the world models, like the weapon art.
  */
-export const DEPLOYABLE_ART = Object.freeze({ mortar: weaponImagePath('mortar'), fpv: weaponImagePath('fpv'),
+export const DEPLOYABLE_ART = assetMap({
+  mortar: './assets/weapons/hud/mortar.png',
+  fpv: './assets/weapons/hud/fpv.png',
   // The supply crates.
-  ammocrate: weaponImagePath('ammocrate'), medcrate: weaponImagePath('medcrate') });
+  ammocrate: './assets/weapons/hud/ammocrate.png',
+  medcrate: './assets/weapons/hud/medcrate.png',
+});
 /** Kill keys drawn with a deployable's art in the kill feed (the drone's charge, the mortar's shell). */
-export const DEPLOYABLE_KILL_ART = Object.freeze({ fpv: DEPLOYABLE_ART.fpv, mortarHE: DEPLOYABLE_ART.mortar });
+export const DEPLOYABLE_KILL_ART = assetMap({
+  fpv: './assets/weapons/hud/fpv.png',
+  mortarHE: './assets/weapons/hud/mortar.png',
+});
 
 /** Kill-feed / recap names for explosives that are not weapon slots. */
 export const THROWABLE_NAMES = Object.freeze({
@@ -117,7 +171,7 @@ export const THROWABLE_NAMES = Object.freeze({
 });
 
 /** One icon per throwable for the Ready Card, pouch, shop and kill feed. */
-export const GRENADE_HUD_ICONS = Object.freeze({
+export const GRENADE_HUD_ICONS = assetMap({
   frag: './assets/grenades/hud/frag.png',
   limpet: './assets/grenades/hud/limpet.png',
   pulse: './assets/grenades/hud/pulse.png',
@@ -240,73 +294,7 @@ export function weaponCardStats(def) {
   return `${damage}${rpm} · ${def.magSize || 0} RDS · ${spare} ${def.spareRounds != null ? 'SHELLS' : 'MAGS'}`;
 }
 
-export const MODE_LABELS = Object.freeze({
-  bastion: 'BASTION · CO-OP PVE',
-  conquest: 'CONQUEST',
-  duel: '1V1 DUEL',
-  ttt: 'TROUBLE IN TERRORIST TOWN',
-  chaos: 'CHAOS LAB',
-  fun: 'FUN · FREE FOR ALL',
-  tdm: 'TEAM DEATHMATCH',
-  snd: 'SEARCH & DESTROY',
-  gungame: 'GUN GAME',
-  training: 'TRAINING · RANGE & KILLHOUSE',
-  titanfall: 'TITANFALL',
-});
-
-export const MAP_LABELS = Object.freeze({
-  frontier: 'FRONTIER · 768 × 768',
-  redrock: 'REDROCK CANYON · 768 × 768',
-  fjord: 'IRONFJORD · 1024 × 1024',
-  harbor: 'HARBOR · LARGE',
-  canyon: 'CANYON · LARGE',
-  reactor: 'REACTOR 9',
-  foundry: 'FOUNDRY',
-  depot: 'DEPOT',
-  citadel: 'CITADEL',
-  solstice: 'SOLSTICE',
-  caldera: 'CALDERA',
-  nuketown: 'NUKETOWN',
-  dust2: 'DUST 2',
-  killhouse: 'KILLHOUSE',
-  minecraft_b5: 'MINECRAFT B5',
-  waterworld: 'WATERWORLD',
-  causeway: 'CAUSEWAY · LINEAR',
-  bikini_bottom: 'BIKINI BOTTOM',
-  ashfall: 'ASHFALL · TITAN ARENA',
-});
-
-export const MAP_PREVIEWS = Object.freeze({
-  frontier: './assets/maps/frontier.jpg',
-  redrock: './assets/maps/redrock.jpg',
-  fjord: './assets/maps/fjord.jpg',
-  harbor: './assets/maps/harbor.webp',
-  canyon: './assets/maps/canyon.webp',
-  reactor: './assets/maps/reactor-preview.webp',
-  foundry: './assets/maps/foundry-concept.webp',
-  depot: './assets/maps/depot-concept.webp',
-  citadel: './assets/maps/citadel-concept.webp',
-  solstice: './assets/maps/solstice-concept.webp',
-  caldera: './assets/maps/caldera-concept.webp',
-  nuketown: './assets/maps/nuketown.webp',
-  dust2: './assets/maps/dust2.webp',
-  killhouse: './assets/maps/killhouse-range.webp',
-  minecraft_b5: './assets/maps/minecraft-b5.webp',
-  waterworld: './assets/maps/waterworld.webp',
-  causeway: './assets/maps/causeway.webp',
-  bikini_bottom: './assets/maps/bikini-bottom.webp',
-  ashfall: './assets/maps/ashfall.webp',
-});
-
 export const CARDINAL = Object.freeze({ 0: 'N', 90: 'E', 180: 'S', 270: 'W' });
-
-export function el(tag, cls, parent, id) {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  if (id) node.id = id;
-  if (parent) parent.appendChild(node);
-  return node;
-}
 
 /** The bottom-left column that holds the economy rows above the health card, so they
  *  stack instead of overlapping. Touch and Conquest dissolve it (style.css). */
@@ -341,61 +329,6 @@ export function watchVitalsClear(hud) {
   };
 }
 
-export function clamp01(value) {
-  return Math.min(1, Math.max(0, Number(value) || 0));
-}
-
-export function formatClock(seconds) {
-  const total = Math.max(0, Math.ceil(seconds));
-  const minutes = Math.floor(total / 60);
-  const remainingSeconds = String(total % 60).padStart(2, '0');
-  return `${minutes}:${remainingSeconds}`;
-}
-
-export function resolveInviteBase() {
-  try {
-    const browserLocation =
-      (typeof window !== 'undefined' && window.location)
-      || (typeof globalThis !== 'undefined' && globalThis.location)
-      || null;
-    if (!browserLocation) return '';
-    const { origin, pathname } = browserLocation;
-    if (typeof origin !== 'string' || typeof pathname !== 'string') return '';
-    return `${origin}${pathname}`;
-  } catch (_) {
-    return '';
-  }
-}
-
-export function loadName() {
-  try { return localStorage.getItem('vb-name') || ''; } catch (_) { return ''; }
-}
-
-export function saveName(value) {
-  try { localStorage.setItem('vb-name', value); } catch (_) {}
-}
-
-export function loadPref(key, fallback) {
-  try { return localStorage.getItem(key) || fallback; } catch (_) { return fallback; }
-}
-
-export function savePref(key, value) {
-  try { localStorage.setItem(key, String(value)); } catch (_) {}
-}
-
-export function loadPrefNum(key, fallback, minValue, maxValue) {
-  try {
-    const value = parseFloat(localStorage.getItem(key));
-    if (Number.isFinite(value)) {
-      if (minValue != null && maxValue != null) {
-        return Math.min(maxValue, Math.max(minValue, value));
-      }
-      return value;
-    }
-  } catch (_) {}
-  return fallback;
-}
-
 export function resolveKey(weaponId) {
   if (typeof weaponId === 'number') return WEAPON_IDS[weaponId] || '';
   if (typeof weaponId === 'string') return weaponId;
@@ -405,96 +338,6 @@ export function resolveKey(weaponId) {
 export function spreadFromCone(coneDegrees) {
   const cone = Math.max(0, Number(coneDegrees) || 0);
   return 4 + 72 * (1 - Math.exp(-cone / 7));
-}
-
-export function cleanCode(raw) {
-  if (typeof raw !== 'string') return '';
-  return raw.toUpperCase().replace(/[^ABCDEFGHJKMNPQRSTUVWXYZ23456789]/g, '').slice(0, 5);
-}
-
-export async function copyInviteLink(url) {
-  let copied = false;
-  if (
-    typeof navigator !== 'undefined'
-    && navigator.clipboard
-    && typeof navigator.clipboard.writeText === 'function'
-  ) {
-    try {
-      await navigator.clipboard.writeText(url);
-      copied = true;
-    } catch (_) {
-      copied = false;
-    }
-  }
-
-  if (!copied) {
-    let textarea = null;
-    try {
-      textarea = document.createElement('textarea');
-      textarea.value = url;
-      textarea.setAttribute('readonly', '');
-      textarea.style.position = 'fixed';
-      textarea.style.top = '0';
-      textarea.style.left = '-9999px';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.focus();
-      textarea.select();
-      textarea.setSelectionRange(0, 99999);
-      copied = document.execCommand('copy');
-    } catch (_) {
-      copied = false;
-    } finally {
-      if (textarea?.parentNode) textarea.parentNode.removeChild(textarea);
-    }
-  }
-
-  return copied;
-}
-
-export class HudSupport {
-  constructor() {
-    this._roots = new Set();
-    this._ownedRoots = new Set();
-    this._deferredTimers = new Set();
-  }
-
-  root(id, { className = '', attributes = null } = {}) {
-    let root = document.getElementById(id);
-    if (!root) {
-      root = el('div', className, document.body, id);
-      if (attributes) {
-        for (const [name, value] of Object.entries(attributes)) {
-          root.setAttribute(name, value);
-        }
-      }
-      this._ownedRoots.add(root);
-    }
-    this._roots.add(root);
-    return root;
-  }
-
-  defer(callback) {
-    const timer = setTimeout(() => {
-      this._deferredTimers.delete(timer);
-      callback();
-    }, 0);
-    this._deferredTimers.add(timer);
-    return timer;
-  }
-
-  dispose() {
-    for (const timer of this._deferredTimers) clearTimeout(timer);
-    this._deferredTimers.clear();
-
-    for (const root of this._roots) {
-      if (this._ownedRoots.has(root)) root.remove();
-      else root.innerHTML = '';
-    }
-
-    this._roots.clear();
-    this._ownedRoots.clear();
-  }
 }
 
 /** Project the beam radius at the aimed surface into CSS pixels, independent of device pixel ratio. */

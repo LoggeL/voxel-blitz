@@ -1,0 +1,47 @@
+{
+  "critical": [
+    "styles/menu-base.css",
+    "styles/loading-screen.css",
+    "styles/menu-shell.css",
+    "styles/main-menu.css",
+    "styles/accounts.css",
+    "styles/music-controls.css"
+  ],
+  "chunks": {
+    "lobby": [
+      "styles/lobby-base.css",
+      "styles/lobby-browser.css",
+      "styles/session-menu.css",
+      "styles/lobby-roster.css"
+    ],
+    "armory": [
+      "styles/armory.css",
+      "styles/armory-bench.css",
+      "styles/model-viewer.css",
+      "styles/cosmetics.css",
+      "styles/armory-loadout.css",
+      "styles/armory-tracks.css",
+      "styles/armory-art.css",
+      "styles/armory-career.css"
+    ],
+    "match": [
+      "styles/match-base.css",
+      "styles/cosmetics.css",
+      "styles/bastion.css",
+      "styles/weapon-wheel.css",
+      "styles/grenade-pouch.css",
+      "styles/touch-controls.css",
+      "styles/mode-hud.css",
+      "styles/conquest.css",
+      "styles/conquest-ribbons.css",
+      "styles/conquest-callin.css",
+      "styles/melee-hud.css",
+      "styles/medkit.css",
+      "styles/bubble-hud.css",
+      "styles/conquest-cards.css",
+      "styles/conquest-radar.css",
+      "styles/chaos.css",
+      "styles/ttt.css"
+    ]
+  }
+}

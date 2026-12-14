@@ -1,4 +1,5 @@
 import { rampLevel } from './short-voice.js';
+import { assetUrl } from '../boot/asset-url.js';
 
 export const DEFAULT_MENU_TRACK = '/assets/audio/music/menu-foundry-assault.ogg';
 export const MENU_GAIN = 0.16;
@@ -142,7 +143,7 @@ export class MenuMusicLoop {
 
     const loading = (async () => {
       try {
-        const response = await fetchImpl(this._url);
+        const response = await fetchImpl(assetUrl(this._url));
         if (!response?.ok) return null;
         const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
         if (this._loadPromise !== loading) return null;

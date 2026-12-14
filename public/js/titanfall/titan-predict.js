@@ -30,7 +30,7 @@ import { stepTitanWalk, titanFrame, createTitanMove } from '../../../shared/vehi
 import { decodeTitanRow, isTitanType, TITAN_PHASE, TITAN_ABILITIES } from '../../../shared/titan-contract.js';
 import { hullFootprint, footprintsOverlap, solidHull } from '../../../shared/vehicle-collision.js';
 import { VEHICLE_RULES } from '../../../shared/vehicles.js';
-import { getBlock, isSolidBlock, getMapDimensions } from '../../../shared/worlddata.js';
+import { getBlock, isSolidBlock, getMapDimensions } from '../../../shared/world/client-state.js';
 import { FLUID_BLOCKS } from '../../../shared/world/blocks.js';
 
 export const PREDICT_RULES = Object.freeze({

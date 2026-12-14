@@ -49,10 +49,29 @@ export class AccountMenu {
     window.addEventListener('pagehide', this.onPagehide);
     this.onHashchange = () => this.consumeEmailLink();
     window.addEventListener('hashchange', this.onHashchange);
-    this.render();
   }
 
-  async start() {
+  /** Apply an already-fetched /api/bootstrap account payload without another round-trip. */
+  applyPayload(payload) {
+    if (!payload || typeof payload !== 'object' || !Object.hasOwn(payload, 'user')) return false;
+    const account = safeAccount(payload);
+    const previousId = this.user?.id || null;
+    if (!account.user && (previousId || (!this.loaded && this.guestName != null))) this.restoreGuest = true;
+    this.user = account.user;
+    if (payload.emailRecovery) this.emailRecovery = payload.emailRecovery;
+    else if (!account.user) this.emailRecovery = { ...this.emailRecovery, email: null, pendingEmail: null };
+    this.loaded = true;
+    this.warning = typeof payload.warning === 'string' ? payload.warning : '';
+    this.mount();
+    this.syncWarning?.();
+    if (previousId !== (account.user?.id || null)) {
+      this.onChange?.(account);
+      window.dispatchEvent(new CustomEvent('vb-account-change', { detail: account }));
+    }
+    return true;
+  }
+
+  async start({ bootstrap = null } = {}) {
     if (this.started || this.disposed) return;
     this.started = true;
     this.mount();
@@ -60,6 +79,10 @@ export class AccountMenu {
     if (menu) {
       this.observer = new MutationObserver(() => this.mount());
       this.observer.observe(menu, { childList: true, subtree: true });
+    }
+    if (bootstrap && this.applyPayload(bootstrap)) {
+      this.consumeEmailLink();
+      return;
     }
     try { await this.refresh(); }
     catch (_) { this.loaded = true; this.mount(); }

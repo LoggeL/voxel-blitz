@@ -12,12 +12,14 @@ pnpm-debug.log*
 coverage
 .nyc_output
 data
+dist
 precompressed
 
 test
 tests
 __tests__
-tools
+tools/*
+!tools/build-client.mjs
 
 .vscode
 .idea

@@ -16,7 +16,7 @@
 
 import { createMapState, getMapMeta } from '../shared/worlddata.js';
 import { MAP_IDS } from '../shared/modes.js';
-import { prepareStructureTemplate } from './sim/structure.js';
+import { prepareStructureTemplate, warmStructureTemplates } from './sim/structure.js';
 import { groundNavigation, groundNavigationSteps, surfaceNavigation } from './bot-navigation.js';
 import { roadGraph } from './bot-vehicle-driving.js';
 import { CoverIndex } from './bot-cover.js';
@@ -54,6 +54,71 @@ export function prepareBattlefield(id, { structural = true } = {}) {
   const field = structural ? performance.now() - fieldStarted : null;
   // Map event plans built from the pristine voxels (the Redrock Dam breach's ~50 ms flood timeline).
   for (const def of mapEventsFor(id)) MAP_EVENT_CONTROLLERS[def.id]?.prepare?.(world, def);
+  return { total: performance.now() - started, cover, field };
+}
+
+/**
+ * Asynchronous yielded variant of `prepareBattlefield` for post-listen
+ * secondary battlefields (Redrock Canyon, Ironfjord). Yields to the event loop
+ * between phases and slices structure template compilation so incoming HTTP
+ * traffic immediately after a deploy/restart is never frozen for seconds.
+ */
+export async function prepareBattlefieldAsync(id, {
+  structural = true,
+  yieldStep = () => new Promise(resolve => setTimeout(resolve, 20).unref()),
+  schedule = (fn) => setImmediate(fn),
+  isCancelled = () => false,
+} = {}) {
+  const started = performance.now();
+  const mapMeta = getMapMeta(id);
+  if (isCancelled()) return null;
+  await yieldStep();
+  if (isCancelled()) return null;
+
+  const world = createMapState(id);
+  await yieldStep();
+  if (isCancelled()) return null;
+
+  world.serializeWorld();
+  world.mapFrame();
+  await yieldStep();
+  if (isCancelled()) return null;
+
+  world.groundField();
+  await yieldStep();
+  if (isCancelled()) return null;
+
+  surfaceNavigation(world);
+  await yieldStep();
+  if (isCancelled()) return null;
+
+  roadGraph({ mapMeta });
+  await yieldStep();
+  if (isCancelled()) return null;
+
+  const coverStarted = performance.now();
+  const coverIndex = new CoverIndex({ world, mapMeta });
+  for (const flag of mapMeta.conquest?.flags ?? []) {
+    if (isCancelled()) return null;
+    coverIndex.ensure([flag]);
+    await yieldStep();
+  }
+  const cover = performance.now() - coverStarted;
+  if (isCancelled()) return null;
+
+  let field = null;
+  if (structural) {
+    const fieldStarted = performance.now();
+    await warmStructureTemplates([() => world], { schedule, sliceMs: 2 });
+    field = performance.now() - fieldStarted;
+  }
+  if (isCancelled()) return null;
+
+  for (const def of mapEventsFor(id)) {
+    if (isCancelled()) return null;
+    MAP_EVENT_CONTROLLERS[def.id]?.prepare?.(world, def);
+    await yieldStep();
+  }
   return { total: performance.now() - started, cover, field };
 }
 

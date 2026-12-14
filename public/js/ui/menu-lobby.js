@@ -11,12 +11,12 @@ import {
   loadPrefNum,
   resolveInviteBase,
   saveName,
-} from './hud-support.js';
+} from './menu-constants.js';
+import { assetUrl, loadCssChunk } from '../boot/asset-url.js';
 import { LobbyInviteQr } from './lobby-invite-qr.js';
 import { addMenuIcon } from './menu-icons.js';
 import { LobbyBrowser } from './lobby-browser.js';
 import { LobbySettings } from './lobby-settings.js';
-import { prewarmBattlefieldMetadata } from '../engine/map-meta-prewarm.js';
 import { isBattlefieldMap } from '../../../shared/world/battlefields.js';
 import { normalizeModeId, mapForMode } from '../../../shared/modes.js';
 import { MAX_BOTS, modeAllowsBots } from '../../../shared/lobby-limits.js';
@@ -181,7 +181,8 @@ export class MenuLobbyController {
 
     const training = el('section', 'vb-training-card', deployment);
     const trainingImage = el('img', 'vb-training-image', training);
-    trainingImage.src = '/assets/maps/killhouse-range.webp';
+    trainingImage.src = assetUrl('/assets/maps/killhouse-range.webp');
+    trainingImage.decoding = 'async';
     trainingImage.alt = 'Covered firing bays in the Killhouse training facility';
     trainingImage.width = 1280;
     trainingImage.height = 720;
@@ -315,6 +316,7 @@ export class MenuLobbyController {
     });
 
     root.innerHTML = '';
+    void loadCssChunk('lobby');
     setMenuBackdrop(root, 'foundry');
     const { stage } = buildMenuShell(root, { context: 'LOBBY' });
     const panel = el('div', 'vb-lobby-panel', stage);
@@ -569,7 +571,9 @@ export class MenuLobbyController {
       && String(state.selfId) === String(state.host);
     dom.settings.update(state, isHost);
     // Non-default battlefields derive their metadata in a worker while the lobby fills (Frontier's at menu boot).
-    if (isBattlefieldMap(state.map) && state.map !== 'frontier') void prewarmBattlefieldMetadata(state.map);
+    if (isBattlefieldMap(state.map) && state.map !== 'frontier') {
+      void import('../engine/map-meta-prewarm.js').then((m) => m.prewarmBattlefieldMetadata(state.map)).catch(() => {});
+    }
     if (isHost) {
       if (dom.startBtn) {
         dom.startBtn.style.display = 'block';

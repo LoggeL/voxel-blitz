@@ -1,5 +1,6 @@
 import { CAREER_CATALOG } from '../../../shared/career.js';
 import { shortVoice } from './short-voice.js';
+import { assetUrl } from '../boot/asset-url.js';
 
 export const COSMETIC_AUDIO_CHANNELS = Object.freeze({
   kill: Object.freeze({ key: 'vb-cosmetic-kill-volume', volume: 0.5, seconds: 0.5 }),
@@ -59,7 +60,7 @@ export class CosmeticAudio {
         if (this.buffers.has(url)) continue;
         if (!this.loading.has(url)) {
           const epoch = this.epoch;
-          const task = this.fetcher(url).then(response => {
+          const task = this.fetcher(assetUrl(url)).then(response => {
             if (!response.ok) throw new Error('Cosmetic audio unavailable');
             return response.arrayBuffer();
           }).then(bytes => ctx.decodeAudioData(bytes)).then(buffer => {

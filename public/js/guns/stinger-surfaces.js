@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
+import { assetUrl } from '../boot/asset-url.js';
 
 // The decoded ImageGen maps live for the page. A rig owns only its material
 // clones and UV geometry, so fading or disposing a preview cannot affect play.
@@ -14,8 +15,8 @@ export function loadStingerSurfaces() {
   return loading ??= (async () => {
     const loader = new THREE.TextureLoader();
     const results = await Promise.allSettled(Object.entries(SURFACES).map(async ([surface, spec]) => {
-      const url = new URL(`../../assets/weapons/textures/stinger/${spec.file}.webp`, import.meta.url);
-      const texture = await loader.loadAsync(url.href);
+      const url = assetUrl(`/assets/weapons/textures/stinger/${spec.file}.webp`);
+      const texture = await loader.loadAsync(url);
       texture.name = `stinger/${spec.file}`;
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;

@@ -1,19 +1,26 @@
-// Static delivery contract: compressed modules and geometry, ETag revalidation,
-// immutable vendor bundles, HEAD parity, the Docker build's prepared Brotli
-// copies, and the traversal guard.
+// Static delivery contract: compressed modules and geometry, content-hash ETag
+// revalidation (stable across mtime bumps), ?h=<10-hex> immutability, immutable
+// vendor and dist/assets bundles, dist/index.html build-meta injection, HEAD
+// parity, prepared Brotli/gzip copies, traversal guard, and GET /api/bootstrap.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import http from 'node:http';
 import { gunzipSync, brotliDecompressSync } from 'node:zlib';
 import zlib from 'node:zlib';
 import { syncBuiltinESMExports } from 'node:module';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildInfo } from '../server/version.js';
+import { startServer, stopServer, waitForHttp } from './lib/server-process.mjs';
 
 // A throwaway copy directory: a local precompressed/ must not change what is tested.
 const copies = mkdtempSync(path.join(os.tmpdir(), 'vb-br-'));
+const originalPrecompressedEnv = process.env.VB_PRECOMPRESSED_DIR;
+const originalNoDistEnv = process.env.VB_NO_DIST;
 process.env.VB_PRECOMPRESSED_DIR = copies;
+process.env.VB_NO_DIST = '1';
 
 // Count real zlib work while retaining its native callback/compression behavior.
 const originalBrotli = zlib.brotliCompress;
@@ -216,21 +223,157 @@ try {
   assert.equal(vendor.headers.get('content-encoding'), 'gzip');
   assert.equal((await vendor.arrayBuffer()).byteLength, 0);
 
-  // The page itself and its generated preload block are served fresh.
+  // The raw page itself and its generated preload block are served fresh under VB_NO_DIST=1.
   const index = await get('/', { 'accept-encoding': 'br' });
   assert.equal(index.status, 200);
   assert.equal(index.headers.get('content-encoding'), 'br');
+  assert.equal(index.headers.get('cache-control'), 'no-cache');
   const html = brotliDecompressSync(Buffer.from(await index.arrayBuffer())).toString();
-  assert.match(html, /<link rel="modulepreload" href="\.\/js\/main\.js">/);
+  assert.match(html, /<link rel="modulepreload" href="\.\/js\/boot\.js">/);
   assert.match(html, /<meta name="vb-module-count" content="\d+">/);
 
-  // Traversal and unknown types still fall through to the caller's 404.
-  for (const path of ['/../package.json', '/%2e%2e/package.json', '/shared/../server/index.js', '/js/', '/README.md']) {
-    const res = await get(path, { 'accept-encoding': 'gzip' });
-    assert.equal(res.status, 404, `${path} is refused`);
+  // Content-hash ?h=<10-hex> grants 1-year immutability only when the hash matches the file bytes.
+  for (const [urlPath, relPath] of [
+    ['/assets/ui/armory/menu-hero.webp', '../public/assets/ui/armory/menu-hero.webp'],
+    ['/shared/modes.js', '../shared/modes.js'],
+  ]) {
+    const sha256 = createHash('sha256').update(readFileSync(new URL(relPath, import.meta.url))).digest('hex');
+    const expectedEtag = `W/"${sha256.slice(0, 16)}"`;
+    const matched = await get(`${urlPath}?h=${sha256.slice(0, 10)}`, { 'accept-encoding': 'gzip' });
+    assert.equal(matched.status, 200);
+    assert.equal(matched.headers.get('cache-control'), 'public, max-age=31536000, immutable', `${urlPath} matching ?h= is immutable`);
+    assert.equal(matched.headers.get('etag'), expectedEtag, `${urlPath} uses content SHA-256 ETag`);
+    for (const bad of ['0000000000', 'not-a-hash', sha256.slice(0, 9)]) {
+      const mismatched = await get(`${urlPath}?h=${bad}`, { 'accept-encoding': 'identity' });
+      assert.equal(mismatched.status, 200);
+      assert.equal(mismatched.headers.get('cache-control'), 'no-cache', `${urlPath}?h=${bad} stays no-cache`);
+    }
   }
-  console.log('static server: shared cold compression, encoding quality/refusal, ETag revalidation, identity fallback, prepared copies, immutable vendor, HEAD parity and traversal guard passed');
+
+  // Content-hash ETags stay identical across mtime bumps (fresh git checkout / Docker COPY).
+  {
+    const targetPath = fileURLToPath(new URL('../public/assets/maps/frontier.jpg', import.meta.url));
+    const originalTimes = statSync(targetPath);
+    try {
+      const before = await get('/assets/maps/frontier.jpg');
+      const etagBefore = before.headers.get('etag');
+      assert.ok(etagBefore?.startsWith('W/"'));
+      utimesSync(targetPath, originalTimes.atime, new Date(originalTimes.mtimeMs + 10_000));
+      const after = await get('/assets/maps/frontier.jpg');
+      assert.equal(after.headers.get('etag'), etagBefore, 'ETag survives file mtime bump unchanged');
+      const revalidated = await get('/assets/maps/frontier.jpg', { 'if-none-match': etagBefore });
+      assert.equal(revalidated.status, 304, 'bumped mtime still revalidates with 304');
+    } finally {
+      utimesSync(targetPath, originalTimes.atime, originalTimes.mtime);
+    }
+  }
+
+  // Prepared gzip copies work alongside Brotli copies.
+  {
+    const file = new URL('../shared/modes.js', import.meta.url);
+    const source = readFileSync(file);
+    const gzDone = await precompress([fileURLToPath(file)], { gzip: true, writeIndex: true });
+    assert.equal(gzDone.writtenGz, 1);
+    const gzHash = createHash('sha256').update(source).digest('hex');
+    const gzCopy = readFileSync(path.join(copies, `${gzHash}.gz`));
+    const served = await get('/shared/modes.js', { 'accept-encoding': 'gzip' });
+    assert.equal(served.status, 200);
+    assert.equal(served.headers.get('content-encoding'), 'gzip');
+    assert.deepEqual(gunzipSync(Buffer.from(await served.arrayBuffer())), source);
+    assert.ok(gzCopy.length > 0);
+  }
+
+  // Built dist/ delivery: dist/index.html with live vb-build meta injection and immutable /dist/assets/*.
+  const distIndexPath = fileURLToPath(new URL('../dist/index.html', import.meta.url));
+  if (existsSync(distIndexPath)) {
+    delete process.env.VB_NO_DIST;
+    try {
+      const distRes = await get('/', { 'accept-encoding': 'br' });
+      assert.equal(distRes.status, 200);
+      assert.equal(distRes.headers.get('cache-control'), 'no-cache');
+      assert.equal(distRes.headers.get('content-encoding'), 'br');
+      const distHtml = brotliDecompressSync(Buffer.from(await distRes.arrayBuffer())).toString('utf8');
+      assert.ok(!distHtml.includes('<!--__VB_BUILD_META__-->'), 'dist/index.html placeholder is replaced');
+      const expectedMeta = JSON.stringify(buildInfo())
+        .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      assert.ok(distHtml.includes(`<meta name="vb-build" content="${expectedMeta}">`), 'vb-build meta is injected');
+      const dist304 = await get('/', { 'if-none-match': distRes.headers.get('etag'), 'accept-encoding': 'br' });
+      assert.equal(dist304.status, 304, 'injected dist/index.html supports 304 revalidation');
+
+      const distAssetMatches = [...distHtml.matchAll(/\/dist\/assets\/[^"']+\.(?:js|css)/g)].map(m => m[0]);
+      assert.ok(distAssetMatches.length > 0, 'dist/index.html references hashed /dist/assets/* files');
+      for (const assetHref of distAssetMatches.slice(0, 3)) {
+        const assetRes = await get(assetHref, { 'accept-encoding': 'br' });
+        assert.equal(assetRes.status, 200, `${assetHref} is served`);
+        assert.equal(assetRes.headers.get('cache-control'), 'public, max-age=31536000, immutable', `${assetHref} is immutable`);
+      }
+    } finally {
+      process.env.VB_NO_DIST = '1';
+    }
+  }
+
+  // Traversal, internal precompressed copies, and unknown types fall through to 404.
+  for (const target of [
+    '/../package.json',
+    '/%2e%2e/package.json',
+    '/shared/../server/index.js',
+    '/dist/../package.json',
+    '/dist/precompressed/index.json',
+    '/dist/Precompressed/index.json',
+    '/dist/precompressed/anything.br',
+    '/js/',
+    '/README.md',
+  ]) {
+    const res = await get(target, { 'accept-encoding': 'gzip' });
+    assert.equal(res.status, 404, `${target} is refused`);
+  }
+
+  // Unified GET /api/bootstrap contract: 1-RTT version + account + career + keybindings,
+  // HttpOnly guest cookie, no-store, and zero empty guest files written on anonymous read.
+  {
+    const bootDataDir = mkdtempSync(path.join(os.tmpdir(), 'vb-boot-api-'));
+    const appServer = startServer({
+      env: {
+        VB_DATA_DIR: bootDataDir,
+        VOXEL_ROOM_WARM: '0',
+        VOXEL_BATTLEFIELD_WARM: '0',
+        VOXEL_STRUCTURE_WARM: '0',
+        VOXEL_NAV_WARM: '0',
+      },
+      failureContext: 'static-server-test /api/bootstrap',
+    });
+    try {
+      const appPort = await appServer.port;
+      await waitForHttp(appPort);
+      const base = `http://127.0.0.1:${appPort}`;
+      const [bootRes, verRes] = await Promise.all([
+        fetch(`${base}/api/bootstrap`),
+        fetch(`${base}/api/version`),
+      ]);
+      assert.equal(bootRes.status, 200);
+      assert.equal(bootRes.headers.get('cache-control'), 'no-store');
+      assert.match(bootRes.headers.get('set-cookie') || '', /vb-career=[0-9a-f]{64}; HttpOnly; SameSite=Strict/);
+      const bootBody = await bootRes.json();
+      const verBody = await verRes.json();
+      assert.deepEqual(bootBody.version, verBody, '/api/bootstrap version matches /api/version');
+      assert.deepEqual(bootBody.account, { user: null });
+      assert.equal(bootBody.career.xp, 0);
+      assert.equal(bootBody.keybindings, null);
+      assert.deepEqual(readdirSync(bootDataDir).filter(name => name.endsWith('.json')), [],
+        'anonymous GET /api/bootstrap writes no empty guest career files');
+      assert.equal((await fetch(`${base}/api/bootstrap`, { method: 'POST' })).status, 405);
+    } finally {
+      await stopServer(appServer);
+      rmSync(bootDataDir, { recursive: true, force: true });
+    }
+  }
+
+  console.log('static server: shared cold compression, encoding quality/refusal, content-hash ETag/mtime stability, ?h= immutability, dist/ serving, prepared br/gz copies, immutable vendor, HEAD parity, traversal guard, and /api/bootstrap passed');
 } finally {
+  if (originalPrecompressedEnv === undefined) delete process.env.VB_PRECOMPRESSED_DIR;
+  else process.env.VB_PRECOMPRESSED_DIR = originalPrecompressedEnv;
+  if (originalNoDistEnv === undefined) delete process.env.VB_NO_DIST;
+  else process.env.VB_NO_DIST = originalNoDistEnv;
   server.close();
   rmSync(copies, { recursive: true, force: true });
 }

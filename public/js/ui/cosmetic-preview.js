@@ -1,6 +1,7 @@
 import { signatureEmblem } from '../cosmetics/signature.js';
 import { cosmeticTrim } from '../audio/cosmetics.js';
 import { serviceStars, treeNode } from '../../../shared/career.js';
+import { assetUrl } from '../boot/asset-url.js';
 
 const LEGACY_ART = ['amber', 'arctic', 'orchid', 'mint', 'rookie', 'pathfinder', 'vanguard', 'veteran'];
 
@@ -77,7 +78,7 @@ export const classIcon = kitId => iconUrl(`class-${kitId}`);
 /** A decorative `img.vb-armory-icon`; a missing file hides itself and leaves the plate beside it. */
 export function iconImage(parent, src, className = 'vb-armory-icon') {
   const image = append('img', parent, '', className);
-  image.src = src;
+  image.src = assetUrl(src);
   image.alt = '';
   image.decoding = 'async';
   image.draggable = false;
@@ -177,7 +178,7 @@ export function cosmeticArtwork(parent, item, className = '', { size = 'stage', 
     append('span', plate, KIND_WORDS[item?.kind] || 'ISSUE');
   } else if (render) {
     const image = append('img', art, '', 'vb-cosmetic-render');
-    image.src = item.preview || `/assets/cosmetics/${item.id}.webp`;
+    image.src = assetUrl(item.preview || `/assets/cosmetics/${item.id}.webp`);
     image.alt = standard ? `Standard ${item.kind === 'weaponSkin' ? 'finish' : 'operator'}`
       : `${item.name} ${item.kind === 'weaponSkin' ? 'weapon' : 'character'} skin`;
     image.decoding = 'async';
@@ -261,7 +262,7 @@ export class CosmeticAudition {
     this.stop();
     if (toggleOff) return;
     const version = this.version;
-    const audio = this.audio = new Audio(`${item.audio || `/assets/audio/cosmetics/${item.id}/`}${cue}.ogg`);
+    const audio = this.audio = new Audio(assetUrl(`${item.audio || `/assets/audio/cosmetics/${item.id}/`}${cue}.ogg`));
     // HTMLAudio cannot boost above unity. Cap the trim, not the slider, so
     // the upper end of the range still changes the preview level.
     this.trim = Math.min(1, cosmeticTrim(item.id, cue));

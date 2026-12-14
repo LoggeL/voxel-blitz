@@ -15,7 +15,7 @@ import { DEFAULT_DIMENSIONS } from '../../../shared/world/dimensions.js';
 
 import * as THREE from '../vendor/three.module.js';
 import { mulberry32 } from '../../../shared/noise.js';
-import { SEED } from '../../../shared/worlddata.js';
+import { SEED } from '../../../shared/world/blocks.js';
 import { createSkyNoiseTexture } from './sky-noise.js';
 
 /** Canonical sunlight direction (matches WorldView's DirectionalLight placement). */

@@ -1,7 +1,7 @@
 import { BOT_DIFFICULTIES, botDifficulty, DEFAULT_BOT_DIFFICULTY } from '../../../shared/bot-difficulty.js';
 import { MAX_TEAM_PLAYERS, hasLobbyTeams, lobbyCapacity } from '../../../shared/lobby-limits.js';
 import { TEAM_DISPLAY } from '../../../shared/conquest-contract.js';
-import { el, loadPref, savePref } from './hud-support.js';
+import { el, loadPref, savePref } from './menu-constants.js';
 
 /** Conquest shows its teams as WEST/EAST so flag letters never read as teams. */
 const TITANFALL_TEAMS = Object.freeze({ alpha: 'MILITIA', bravo: 'IMC' });

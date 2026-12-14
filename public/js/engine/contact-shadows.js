@@ -9,7 +9,7 @@
 // on) and per-frame work only rewrites instance matrices and colours.
 
 import * as THREE from '../vendor/three.module.js';
-import { AIR, FLUID_BLOCKS, MC_PORTAL } from '../../../shared/worlddata.js';
+import { AIR, FLUID_BLOCKS, MC_PORTAL } from '../../../shared/world/blocks.js';
 import { prepareCharacterTree, setCharacterNearRoots, updateCharacterProbe } from './character-light.js';
 import { columnTopBelow } from './shape-mesh.js';
 

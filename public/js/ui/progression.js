@@ -13,6 +13,7 @@ import { ProgressPanel } from './armory/progress-panel.js';
 import { MasteryPanel } from './armory/mastery-panel.js';
 import { SeenStore } from './armory/seen-store.js';
 import { rovingKeys, rovingSync } from './armory/focus-nav.js';
+import { loadCssChunk } from '../boot/asset-url.js';
 
 export { unlockSummary };
 
@@ -52,6 +53,8 @@ export class ProgressionTree {
     this.busy = false;
     this.tab = 'career';
     this.loadWeaponBench = loadWeaponBench;
+    const stalePlaceholder = typeof document !== 'undefined' ? document.getElementById('career-shop') : null;
+    if (stalePlaceholder?.dataset?.placeholder === 'true') stalePlaceholder.remove();
     this.dialog = node('dialog', document.body, '', 'vb-career vb-armory');
     this.dialog.id = 'career-shop';
     this.dialog.setAttribute('aria-labelledby', 'career-title');
@@ -84,7 +87,8 @@ export class ProgressionTree {
     this.stale = new Set(TAB_IDS);
     // The rank chip is a HUD readout: inside #hud, so own-damage overlays stay under it and the
     // scoreboard, death view and replay cover or hide it with the rest. HUD rebuilds keep it.
-    this.badge = node('div', document.getElementById('hud') || document.body, '', 'vb-career-badge');
+    this.badge = (typeof document !== 'undefined' && document.getElementById('career-badge'))
+      || node('div', document.getElementById('hud') || document.body, '', 'vb-career-badge');
     this.badge.id = 'career-badge';
     this.badge.dataset.hudPersist = '';
     this.dialog.addEventListener('keydown', event => event.stopPropagation());
@@ -207,19 +211,37 @@ export class ProgressionTree {
     catch (error) { this.loadFailed(error); return null; }
   }
 
-  async start() {
+  applyProfile(payload) {
+    if (!payload || typeof payload !== 'object') return false;
+    this.profile = payload;
+    this._lastRefreshAt = Date.now();
+    this.render();
+    announceCareer(payload);
+    return true;
+  }
+
+  async start({ bootstrap = null } = {}) {
     this.mountButton();
     this.observer = new MutationObserver(() => this.mountButton());
     const menu = document.getElementById('menu');
     if (menu) this.observer.observe(menu, { childList: true, subtree: true });
-    // Establish the HttpOnly career cookie before the gameplay socket connects.
-    try { await this.request(); } catch (error) { this.loadFailed(error); }
+    this._lastRefreshAt = 0;
+    this.timer = null;
+    if (bootstrap) {
+      this.applyProfile(bootstrap);
+    } else {
+      // Establish the HttpOnly career cookie before the gameplay socket connects.
+      try { await this.request(); this._lastRefreshAt = Date.now(); } catch (error) { this.loadFailed(error); }
+    }
     this.mountButton();
-    this.timer = setInterval(() => {
-      if (!document.hidden && !this.dialog.open && !this.accounts?.dialog?.open) {
-        Promise.resolve(this.accounts?.refresh()).then(() => this.request()).catch(() => {});
-      }
-    }, 15000);
+    // Event-driven refresh on tab visibility resume (replaces 15s polling).
+    this.onVisibility = () => {
+      if (document.hidden || this.disposed || this.dialog.open || this.accounts?.dialog?.open) return;
+      if (Date.now() - this._lastRefreshAt < 15000) return;
+      this._lastRefreshAt = Date.now();
+      Promise.resolve(this.accounts?.refresh()).then(() => this.request()).catch(() => {});
+    };
+    document.addEventListener?.('visibilitychange', this.onVisibility);
   }
 
   // ---------- NEW flags ----------
@@ -290,6 +312,7 @@ export class ProgressionTree {
   // ---------- opening and tabs ----------
   /** open({tab, weapon, part, item}); an element argument is the legacy focus-return opener. */
   async open(options = {}, opener = null) {
+    await loadCssChunk('armory');
     if (options && typeof options === 'object' && 'nodeType' in options) { opener = options; options = {}; }
     const { tab = null, weapon = null, part = null, item = null } = options || {};
     const wasOpen = this.dialog.open;
@@ -373,6 +396,7 @@ export class ProgressionTree {
   async showBench({ weapon, part = null, item = null, land = false } = {}) {
     this.benchRequest = null;
     try {
+      void import('../engine/blender-assets.js').then((m) => m.loadExtraBlenderAssets?.()).catch(() => {});
       const bench = await this.ensureBench();
       if (!bench || this.tab !== 'weapons') return;
       // FIT ON <WEAPON> lands on the inspected attachment itself.
@@ -547,12 +571,18 @@ export class ProgressionTree {
       this.renderNav();
     }
     const showcase = document.querySelector('#menu .vb-menu-showcase');
-    if (showcase && !document.getElementById('career-menu-preview')) {
-      this.menuPreview = button(showcase, '', 'vb-career-menu-preview');
-      this.menuPreview.id = 'career-menu-preview';
-      this.menuPreview.setAttribute('aria-haspopup', 'dialog');
-      this.menuPreview.addEventListener('click', () => this.open({ tab: 'career' }, this.menuPreview));
-      this.renderMenuPreview();
+    if (showcase) {
+      const existing = document.getElementById('career-menu-preview');
+      if (!existing) {
+        this.menuPreview = button(showcase, '', 'vb-career-menu-preview');
+        this.menuPreview.id = 'career-menu-preview';
+        this.menuPreview.setAttribute('aria-haspopup', 'dialog');
+        this.menuPreview.addEventListener('click', () => this.open({ tab: 'career' }, this.menuPreview));
+        this.renderMenuPreview();
+      } else if (this.menuPreview !== existing) {
+        this.menuPreview = existing;
+        this.renderMenuPreview();
+      }
     }
   }
 
@@ -655,6 +685,7 @@ export class ProgressionTree {
     this.career.dispose();
     this.bench?.dispose();
     clearInterval(this.timer);
+    if (this.onVisibility) document.removeEventListener?.('visibilitychange', this.onVisibility);
     this.observer?.disconnect();
     window.removeEventListener('pagehide', this.onPagehide);
     window.removeEventListener('vb-account-change', this.onAccountChange);

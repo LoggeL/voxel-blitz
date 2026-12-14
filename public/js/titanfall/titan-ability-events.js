@@ -32,7 +32,7 @@ import * as THREE from '../vendor/three.module.js';
 import { TITAN_ABILITIES, TITAN_COMMON_ABILITIES } from '../../../shared/titan-contract.js';
 import { titanFrame } from '../../../shared/vehicle-handling/titan.js';
 import { vehicleOccupiedSeats } from '../../../shared/vehicle-seats.js';
-import { isSolidBlock } from '../../../shared/worlddata.js';
+import { isSolidBlock } from '../../../shared/world/blocks.js';
 import { fireMaterial, scorchMaterial, guardSphere, TEAM_FX_COLORS, TITAN_FLAME } from './titan-ability-fx.js';
 
 /**

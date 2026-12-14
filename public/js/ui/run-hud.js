@@ -9,8 +9,8 @@ import {
   el,
   loadPrefNum,
   savePref,
-} from './hud-support.js';
-import { MAP_RUN_COURSE } from '../../../shared/world/metadata.js';
+} from './menu-constants.js';
+import { MAP_RUN_COURSE } from '../../../shared/world/run-course.js';
 
 export const RUN_BEST_KEY = 'vb-run-best-killhouse';
 export const RUN_STAGES = MAP_RUN_COURSE.killhouse.stages.length;

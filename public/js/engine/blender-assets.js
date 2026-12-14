@@ -2,16 +2,26 @@ import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { loadRivetDetail } from './rivet-detail.js';
 import { loadingScreen } from '../ui/loading-screen.js';
+import { assetUrl } from '../boot/asset-url.js';
 
-const ASSET_IDS = Object.freeze(['rivet', 'kestrel', 'peregrine', 'bison', 'fang', 'halo', 'hydra', 'ifrit', 'mastiff', 'pike', 'torch', 'wasp', 'skua', 'thunderbolt', 'doppler', 'doppler-world', 'quarry', 'quarry-world', 'kraber', 'kraber-world', 'chargerifle', 'chargerifle-world', 'archer', 'archer-world', 'hands', 'grenades']);
-// Procedural models use Three's UV origin. The tintable mirror shares the
-// exported goggle's glTF UVs, which run top to bottom. `ext` is the delivered
-// file (tools/optimize-assets.mjs); the `.jpg` texture key is only a name.
-const STANDALONE_MAPS = [
+// Standard match models: operator, hands, grenades, and all non-Titanfall weapons.
+export const CORE_ASSET_IDS = Object.freeze([
+  'rivet', 'hands', 'grenades',
+  'kestrel', 'peregrine', 'bison', 'fang', 'halo', 'hydra', 'ifrit', 'mastiff',
+  'pike', 'torch', 'wasp', 'skua', 'doppler', 'doppler-world', 'quarry', 'quarry-world',
+]);
+// Mode-specific (Titanfall) weapon models: loaded in the secondary background
+// task and awaited on demand when entering a Titanfall match or the Armory bench.
+export const EXTRA_ASSET_IDS = Object.freeze([
+  'thunderbolt', 'kraber', 'kraber-world', 'chargerifle', 'chargerifle-world', 'archer', 'archer-world',
+]);
+const CORE_STANDALONE_MAPS = Object.freeze([
+  { name: 'rivet/silver-lens', flipY: false, ext: 'jpg' },
+]);
+const EXTRA_STANDALONE_MAPS = Object.freeze([
   { name: 'archer-olive', flipY: true, ext: 'webp' },
   { name: 'archer-tan', flipY: true, ext: 'webp' },
-  { name: 'rivet/silver-lens', flipY: false, ext: 'jpg' },
-];
+]);
 
 // Geometry and decoded ImageGen maps belong to the page, not to a player or a
 // preview. Only materials are cloned, so one skin/fade cannot affect another rig.
@@ -20,7 +30,11 @@ const textures = new Map();
 const contracts = new Map();
 // Every map slot a baked-atlas asset ships besides the base colour.
 const DATA_MAPS = Object.freeze(['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']);
-let loading;
+let coreLoading;
+let extraLoading;
+let allLoading;
+let activeBatches = 0;
+let savedCacheEnabled = false;
 
 export function imagegenMap(name) {
   return textures.get(`textures/${name}.jpg`) || null;
@@ -31,25 +45,35 @@ export function blenderContract(id) {
   return contracts.get(id) || null;
 }
 
-export function loadBlenderAssets() {
-  return loading ??= (async () => {
-    // The weapon set and supporting assets share palette texture files.
-    // three.js only reuses a response through its loader cache, so enable it for the library load and
-    // release the raw buffers afterwards (decoded textures stay on the GPU).
-    const cacheWasEnabled = THREE.Cache.enabled;
+function resolveBlenderUrl(rel) {
+  const path = `/assets/blender/${rel}`;
+  return assetUrl(path);
+}
+
+async function loadBatch(assetIds, standaloneMaps, { reportStep = null } = {}) {
+  // The weapon set and supporting assets share palette texture files.
+  // three.js only reuses a response through its loader cache, so enable it
+  // while batches run and release the raw buffers once all batches settle.
+  if (activeBatches === 0) {
+    savedCacheEnabled = THREE.Cache.enabled;
     THREE.Cache.enabled = true;
+  }
+  activeBatches++;
+  try {
     const manager = new THREE.LoadingManager();
-    let items = 0;
-    manager.onStart = (url, loaded, total) => { items = Math.max(items, total); report(loaded, total); };
-    manager.onProgress = (url, loaded, total) => { items = Math.max(items, total); report(loaded, total); };
+    manager.setURLModifier((url) => assetUrl(url));
+    if (reportStep) {
+      let items = 0;
+      manager.onStart = (url, loaded, total) => { items = Math.max(items, total); report(reportStep, loaded, total); };
+      manager.onProgress = (url, loaded, total) => { items = Math.max(items, total); report(reportStep, loaded, total); };
+      loadingScreen?.step(reportStep, { status: 'active', done: 0, total: 1, detail: 'REQUESTING MODEL LIBRARY' });
+    }
     const loader = new GLTFLoader(manager);
     const textureLoader = new THREE.TextureLoader(manager);
-    loadingScreen?.step('models', { status: 'active', done: 0, total: 1, detail: 'REQUESTING MODEL LIBRARY' });
-    // Procedural articulated models can use the same page-owned image library
-    // without a glTF wrapper. Missing images retain their flat-color fallback.
-    const mapLoads = Promise.allSettled(STANDALONE_MAPS.map(async ({ name, flipY, ext }) => {
+    const mapLoads = Promise.allSettled(standaloneMaps.map(async ({ name, flipY, ext }) => {
       const key = `textures/${name}.jpg`;
-      const map = await textureLoader.loadAsync(new URL(`../../assets/blender/textures/${name}.${ext}`, import.meta.url).href);
+      if (textures.has(key)) return;
+      const map = await textureLoader.loadAsync(resolveBlenderUrl(`textures/${name}.${ext}`));
       map.name = key;
       map.flipY = flipY;
       map.colorSpace = THREE.SRGBColorSpace;
@@ -58,17 +82,15 @@ export function loadBlenderAssets() {
       map.userData.pageOwned = true;
       textures.set(key, map);
     }));
-    const modelLoads = Promise.allSettled(ASSET_IDS.map(async id => {
-      const gltf = await loader.loadAsync(new URL(`../../assets/blender/${id}.gltf`, import.meta.url).href);
+    const modelLoads = Promise.allSettled(assetIds.map(async id => {
+      if (templates.has(id)) return;
+      const gltf = await loader.loadAsync(resolveBlenderUrl(`${id}.gltf`));
       if (id === 'rivet') await loadRivetDetail(gltf);
       const atlasId = id.replace(/-world$/, '');
       gltf.scene.traverse(object => {
         if (object.geometry) object.geometry.userData.pageOwned = true;
         for (const material of [].concat(object.material || [])) {
           if (material.userData.glass) material.depthWrite = false;
-          // Both levels of detail reference the same atlas. GLTFLoader makes
-          // distinct Texture wrappers per file even when it reuses an image.
-          // Keep the normal and packed ORM textures shared on the GPU too.
           for (const slot of DATA_MAPS) {
             const data = material[slot];
             if (!data) continue;
@@ -89,8 +111,6 @@ export function loadBlenderAssets() {
             map.anisotropy = 4;
             textures.set(key, map);
           }
-          // The material library uses the same shared scan as a small height
-          // detail map. Reusing the canonical texture avoids a second GPU copy.
           const bumpScale = material.userData.textureBumpScale;
           if (Number.isFinite(bumpScale) && bumpScale > 0) {
             material.bumpMap = material.map;
@@ -109,16 +129,37 @@ export function loadBlenderAssets() {
     for (const result of mapResults) {
       if (result.status === 'rejected') console.warn('[vb] ImageGen texture unavailable; using solid material', result.reason);
     }
-    loadingScreen?.step('models', { status: missing === results.length ? 'failed' : 'done',
-      detail: `${results.length - missing} / ${results.length} MODELS` });
-    THREE.Cache.clear();
-    THREE.Cache.enabled = cacheWasEnabled;
-  })();
+    if (reportStep) {
+      loadingScreen?.step(reportStep, { status: missing === results.length ? 'failed' : 'done',
+        detail: `${results.length - missing} / ${results.length} MODELS` });
+    }
+  } finally {
+    activeBatches--;
+    if (activeBatches === 0) {
+      THREE.Cache.clear();
+      THREE.Cache.enabled = savedCacheEnabled;
+    }
+  }
 }
 
-function report(loaded, total) {
+/** Load standard arena/weapon/operator Blender models. */
+export function loadCoreBlenderAssets() {
+  return coreLoading ??= loadBatch(CORE_ASSET_IDS, CORE_STANDALONE_MAPS, { reportStep: 'models' });
+}
+
+/** Load secondary Titanfall weapon Blender models on demand or in background. */
+export function loadExtraBlenderAssets() {
+  return extraLoading ??= loadBatch(EXTRA_ASSET_IDS, EXTRA_STANDALONE_MAPS);
+}
+
+/** Load the full Blender model library (core + extra). */
+export function loadBlenderAssets() {
+  return allLoading ??= Promise.all([loadCoreBlenderAssets(), loadExtraBlenderAssets()]).then(() => {});
+}
+
+function report(step, loaded, total) {
   if (!Number.isFinite(total) || total <= 0) return;
-  loadingScreen?.step('models', { done: loaded, total, detail: `${loaded} / ${total} FILES` });
+  loadingScreen?.step(step, { done: loaded, total, detail: `${loaded} / ${total} FILES` });
 }
 
 /** True once the template of `id` is loaded (a world-model variant may be missing while its full model is not). */
@@ -138,11 +179,6 @@ export function createBlenderParts(id, { names, materialFor } = {}) {
     part.name = source.name;
     part.userData.blenderAsset = id;
     if (source.userData.skeleton) part.userData.skeleton = source.userData.skeleton;
-    // Flatten glTF's primitive wrapper so arm extension scales each rigid mesh.
-    // The runtime export writes translation-only intermediate nodes (rounds,
-    // gate leaves, cover leaves); the loader splits multi-primitive meshes and
-    // sanitizes names, so accumulate every ancestor translation onto the mesh
-    // and match meshes by normalized name downstream. Vertices stay untouched.
     const zero = new THREE.Vector3();
     source.traverse(object => {
       if (!object.isMesh) return;
@@ -165,9 +201,10 @@ export function createBlenderParts(id, { names, materialFor } = {}) {
   return parts;
 }
 
-// All synchronous builders (match, killcam, armory and capture pages) see the
-// same loaded templates. The boot overlay is already visible during this await.
-// Node simulation tests keep their DOM-free procedural models.
+// Standalone capture/preview pages expect every template present upon import.
+// The main game page (window.__vbBoot) loads core models first and schedules
+// Titanfall-only models in a secondary background task (`models-extra`).
 if (typeof window !== 'undefined' && /^https?:$/.test(globalThis.location?.protocol)) {
-  await loadBlenderAssets();
+  if (globalThis.__vbBoot) await loadCoreBlenderAssets();
+  else await loadBlenderAssets();
 }

@@ -23,7 +23,7 @@
  */
 import { DAM_TUNING } from '../../../../shared/map-events/dam.js';
 import { LOCAL_FLOOD, buildDamFlood } from '../../../../shared/world/flood-field.js';
-import { getBlock } from '../../../../shared/worlddata.js';
+import { getBlock } from '../../../../shared/world/client-state.js';
 import { riverCentreX } from '../../../../shared/world/redrock-terrain.js';
 import { FloodSurface } from '../flood-surface.js';
 

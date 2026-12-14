@@ -1,4 +1,4 @@
-import { Client } from 'pg';
+import { Client, Pool } from 'pg';
 import { isDeepStrictEqual } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
@@ -12,8 +12,9 @@ const profileFromRow = row => validateProfile({ xp: Number(row.xp),
   kills: Number(row.kills), matches: Number(row.matches), pvpKills: Number(row.pvp_kills ?? 0), wins: Number(row.wins ?? 0),
   mastery: row.mastery ?? {}, owned: row.owned, equipped: row.equipped });
 
-/** One connection owns both the writer lease and serialized transactions.
- * Losing it invalidates the auth/claim cache; a new process must reload it.
+/** One connection owns both the writer lease and serialized transactions, while a
+ * small read pool serves lock-free profile reads without queueing behind writes.
+ * Losing the writer invalidates the auth/claim cache; a new process must reload it.
  * https://node-postgres.com/features/transactions */
 export class PostgresStore {
   static async open({ connectionString = process.env.DATABASE_URL, onLost = null } = {}) {
@@ -26,16 +27,28 @@ export class PostgresStore {
       store.active = true;
       await store.migrate();
       return store;
-    } catch (error) { await store.client.end().catch(() => {}); throw error; }
+    } catch (error) {
+      await Promise.allSettled([store.client.end(), store.readPool.end()]);
+      throw error;
+    }
   }
 
   constructor(connectionString, onLost) {
     this.client = new Client({ connectionString, application_name: 'voxel-blitz',
       connectionTimeoutMillis: 5000, statement_timeout: 10000, query_timeout: 12000,
       keepAlive: true, keepAliveInitialDelayMillis: 1000 });
+    // Read-only pool for lock-free GET /api/career and /api/bootstrap queries.
+    this.readPool = new Pool({ connectionString, application_name: 'voxel-blitz-read',
+      max: 4, idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 5000, statement_timeout: 10000, query_timeout: 12000,
+      keepAlive: true, keepAliveInitialDelayMillis: 1000 });
+    this.readPool.on('error', () => { /* writer client owns lease-loss handling */ });
     this.active = false;
     this.closing = false;
     this.pending = Promise.resolve();
+    this.pendingProfileWrites = new Map();
+    this.pendingClaims = 0;
+    this.pendingClaimPromise = Promise.resolve();
     this.onLost = onLost;
     this.retryingReward = false;
     this.rewardError = null;
@@ -43,6 +56,15 @@ export class PostgresStore {
       this.active = false;
       if (!this.closing) this.onLost?.();
     });
+  }
+
+  _trackWrite(id, promise) {
+    const settled = promise.then(() => {}, () => {});
+    const prev = this.pendingProfileWrites.get(id);
+    const chained = prev ? prev.then(() => settled) : settled;
+    this.pendingProfileWrites.set(id, chained);
+    chained.then(() => { if (this.pendingProfileWrites.get(id) === chained) this.pendingProfileWrites.delete(id); });
+    return promise;
   }
 
   assertAvailable() {
@@ -98,7 +120,7 @@ export class PostgresStore {
     this.closing = true;
     await this.pending;
     this.active = false;
-    await this.client.end();
+    await Promise.allSettled([this.client.end(), this.readPool.end()]);
     if (this.rewardError) throw new Error('A reward could not be persisted');
   }
 
@@ -186,13 +208,42 @@ export class PostgresStore {
     return profile;
   }
 
-  readProfile(id) { return this.transaction(client => this.lockedProfile(client, id)); }
+  /**
+   * Lock-free, non-transactional profile read via `readPool`. Never inserts an
+   * empty row on miss (anonymous/new profiles persist lazily on first mutation),
+   * and waits only for in-flight writes targeting this same profile id or claims.
+   */
+  async readProfile(id) {
+    if (!CAREER_ID.test(id || '')) throw new Error('Invalid career identity');
+    this.assertAvailable();
+    if (this.pendingClaims > 0) await this.pendingClaimPromise;
+    const inflight = this.pendingProfileWrites.get(id);
+    if (inflight) await inflight;
+    this.assertAvailable();
+    if (!id.startsWith('account:')) {
+      const result = await this.readPool.query(
+        `SELECT EXISTS(SELECT 1 FROM vb_career_claims WHERE guest_id = $1) AS claimed,
+                p.id AS found, p.xp, p.kills, p.matches, p.pvp_kills, p.wins, p.mastery, p.owned, p.equipped
+         FROM (SELECT 1) AS _
+         LEFT JOIN vb_careers AS p ON p.id = $1`,
+        [id],
+      );
+      const row = result.rows[0];
+      if (row.claimed) return null;
+      return row.found ? profileFromRow(row) : emptyProfile();
+    }
+    const rows = await this.readPool.query(
+      'SELECT xp, kills, matches, pvp_kills, wins, mastery, owned, equipped FROM vb_careers WHERE id = $1',
+      [id],
+    );
+    return rows.rowCount ? profileFromRow(rows.rows[0]) : emptyProfile();
+  }
 
   applyProgress(id, delta, { operationId = randomUUID() } = {}) {
     let changes;
     try { changes = normalizeCareerProgress(delta); } catch (error) { return Promise.reject(error); }
     if (!CAREER_ID.test(id || '')) return Promise.reject(new Error('Invalid career reward'));
-    return this.transaction(async client => {
+    return this._trackWrite(id, this.transaction(async client => {
       const receipt = await client.query('INSERT INTO vb_reward_receipts(id, profile_id, delta) VALUES ($1,$2,$3) ON CONFLICT (id) DO NOTHING RETURNING id',
         [operationId, id, JSON.stringify(changes)]);
       if (!receipt.rowCount) {
@@ -208,11 +259,11 @@ export class PostgresStore {
       applyCareerProgress(profile, changes, granted);
       await this.writeProfile(client, id, profile);
       return profile;
-    }, { retryReward: true }).catch(error => { this.rewardError = error; throw error; });
+    }, { retryReward: true }).catch(error => { this.rewardError = error; throw error; }));
   }
 
   equip(id, itemId, authorized = () => true, selection = {}) {
-    return this.transaction(async client => {
+    return this._trackWrite(id, this.transaction(async client => {
       if (!authorized()) throw new Error('Your session changed. Reopen your career before equipping.');
       const profile = await this.lockedProfile(client, id);
       const item = itemId === 'standard' ? { id: 'standard', kind: selection.slot, weapon: selection.weapon } : treeNode(itemId);
@@ -223,11 +274,12 @@ export class PostgresStore {
       equipCareerItem(profile, item);
       await this.writeProfile(client, id, profile);
       return careerView(profile);
-    });
+    }));
   }
 
   claimGuest(guest, account, snapshot) {
-    return this.transaction(async client => {
+    this.pendingClaims++;
+    const work = this.transaction(async client => {
       if (!/^[a-f0-9]{64}$/.test(guest || '') || !/^account:[a-f0-9]{32}$/.test(account || '')) throw new Error('Invalid guest transfer');
       validateProfile(snapshot);
       const existing = await client.query('SELECT guest_id, account_id, profile FROM vb_career_claims WHERE guest_id=$1 OR account_id=$2', [guest, account.slice(8)]);
@@ -243,5 +295,8 @@ export class PostgresStore {
       await client.query('INSERT INTO vb_career_claims(guest_id, account_id, profile) VALUES ($1,$2,$3)', [guest, account.slice(8), JSON.stringify(profile)]);
       return { guest, account, profile };
     });
+    const done = work.then(() => {}, () => {}).finally(() => { this.pendingClaims--; });
+    this.pendingClaimPromise = this.pendingClaimPromise.then(() => done);
+    return work;
   }
 }

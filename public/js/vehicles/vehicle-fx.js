@@ -11,7 +11,7 @@ import * as THREE from '../vendor/three.module.js';
 import { vehicleWeaponMeta, vehicleStatus } from '../../../shared/conquest-contract.js';
 import { VEHICLE_WEAPONS, vehicleDef, vehicleMaxHp } from '../../../shared/vehicle-defs.js';
 import { vehicleOccupiedSeats } from '../../../shared/vehicle-seats.js';
-import { AIR, FLUID_BLOCKS } from '../../../shared/worlddata.js';
+import { AIR, FLUID_BLOCKS } from '../../../shared/world/blocks.js';
 import { TILE_PAINTERS, TILE_PX, faceTile } from '../engine/atlas.js';
 import { DUST_TINTS } from '../fx/presets.js';
 import { canonicalMountKey, isAircraftType, rowMaxHp } from './voxel-model/anchors.js';

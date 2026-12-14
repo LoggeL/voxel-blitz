@@ -8,7 +8,7 @@ import { masteryView } from './persistence/career-profile.js';
 import { AccountService } from './accounts.js';
 import { PostgresStore } from './persistence/postgres.js';
 import { WebSocketServer, WebSocket } from 'ws';
-import { staticHandler } from './static.js';
+import { staticHandler, setBuildInfo } from './static.js';
 import { buildInfo } from './version.js';
 import { LobbyManager } from './lobby.js';
 import { ServerDiagnostics } from './diagnostics.js';
@@ -17,7 +17,7 @@ import { MAP_IDS } from '../shared/modes.js';
 import { isBattlefieldMap, BATTLEFIELD_INFO, BATTLEFIELD_MAP_IDS } from '../shared/world/battlefields.js';
 import { warmStructureTemplates } from './sim/structure.js';
 import { afterRoomTick } from './game.js';
-import { prepareBattlefield, warmConquestRoom, warmGroundGrids } from './boot-warmup.js';
+import { prepareBattlefield, prepareBattlefieldAsync, warmConquestRoom, warmGroundGrids } from './boot-warmup.js';
 import { coalesceTick, resetHeldTicks, tickSent, tickSettled } from './protocol/tick-backlog.js';
 import { serializeTick, tickTextFor } from './protocol/snapshot.js';
 import { TICK_MS, parseAdmissionFrame, parseBuyFrame, parseConquestIntent, parseTitanfallIntent, sanitizeName } from './protocol/admission.js';
@@ -182,6 +182,7 @@ async function main() {
   });
 
   const build = buildInfo();
+  setBuildInfo(build);
   console.log(`[voxel-blitz] build ${build.label}`);
   const server = http.createServer(async (req, res) => {
     try {
@@ -192,9 +193,39 @@ async function main() {
         res.end(JSON.stringify({ t: 'error', msg: 'bad request' }));
         return;
       }
+      const route = (req.url || '').split('?')[0];
+      if (route === '/api/bootstrap') {
+        if (req.method !== 'GET') {
+          res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+        let account = null;
+        let keybindings = null;
+        let careerPayload = null;
+        try {
+          account = await accounts.readAccountView(req);
+          keybindings = accounts.readKeybindingsView(req);
+        } catch {
+          account = null;
+          keybindings = null;
+        }
+        try {
+          careerPayload = await career.readCareerView(req, res, { useCache: true });
+        } catch {
+          careerPayload = null;
+        }
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(JSON.stringify({ version: build, account, career: careerPayload, keybindings }));
+        return;
+      }
       if (await accounts.handleHttp(req, res)) return;
       if (await career.handleHttp(req, res)) return;
-      if ((req.url || '').split('?')[0] === '/healthz' && req.method === 'GET') {
+      if (route === '/healthz' && req.method === 'GET') {
         // `healthy` already covers a lost writer and a failed reward save.
         const healthy = !store || store.healthy;
         const status = healthy ? 'ok' : store.rewardError ? 'saving failed' : store.active ? 'saving delayed' : 'unavailable';
@@ -202,12 +233,12 @@ async function main() {
         res.end(JSON.stringify({ status, persistence, version: build.version, build: build.build }));
         return;
       }
-      if ((req.url || '').split('?')[0] === '/api/version' && req.method === 'GET') {
+      if (route === '/api/version' && req.method === 'GET') {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify(build));
         return;
       }
-      if ((req.url || '').split('?')[0] === '/api/lobbies' && req.method === 'GET') {
+      if (route === '/api/lobbies' && req.method === 'GET') {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify({ lobbies: manager.list() }));
         return;
@@ -223,6 +254,9 @@ async function main() {
       if (!res.writableEnded) res.end(JSON.stringify({ t: 'error', msg: 'internal error' }));
     }
   });
+  // Keep upstream HTTP/1.1 sockets alive longer than typical 60 s reverse-proxy pools.
+  server.keepAliveTimeout = 65_000;
+  server.headersTimeout = 66_000;
 
   const wss = new WebSocketServer({
     server,
@@ -510,66 +544,93 @@ async function main() {
     } catch (err) { console.error('[voxel-blitz] Conquest tick warm-up failed:', err); }
   }
 
+  let shuttingDown = false;
+  let secondaryWarmTimer = null;
+  let postListenWarmTimer = null;
   server.listen(port, () => {
     const address = server.address();
     const boundPort = address && typeof address === 'object' ? address.port : port;
     console.log(`voxel-blitz listening on :${boundPort}`);
-    // Secondary battlefields (Redrock Canyon, Ironfjord, ...) prepare once each,
-    // one per room tick (or at once while none runs), so boot is not delayed
-    // and the first room on any battlefield does not stall.
+    // Secondary battlefields (Redrock Canyon, Ironfjord, ...) prepare after a
+    // short startup grace window in yielded steps so post-deploy HTTP bursts
+    // never stall on the event loop, while still warming before rooms use them.
     if (process.env.VOXEL_BATTLEFIELD_WARM !== '0') {
       const secondary = BATTLEFIELD_MAP_IDS.filter(id => id !== 'frontier');
-      const warmNext = (index) => {
-        if (index >= secondary.length) return;
-        const id = secondary[index];
-        afterRoomTick(() => {
-          try { prepareBattlefieldLogged(id); } catch (err) { console.error(`[voxel-blitz] ${BATTLEFIELD_INFO[id]?.name ?? id} prepare failed:`, err); }
-          warmNext(index + 1);
+      const yieldStep = () => new Promise(resolve => afterRoomTick(() => {
+        const t = setTimeout(resolve, 20);
+        t.unref();
+      }));
+      secondaryWarmTimer = setTimeout(async () => {
+        secondaryWarmTimer = null;
+        for (const id of secondary) {
+          if (shuttingDown) break;
+          try {
+            const timings = await prepareBattlefieldAsync(id, {
+              structural,
+              yieldStep,
+              schedule: afterRoomTick,
+              isCancelled: () => shuttingDown,
+            });
+            if (timings) {
+              console.log(`[voxel-blitz] ${BATTLEFIELD_INFO[id]?.name ?? id} prepared in ${Math.round(timings.total)} ms (cover sets ${Math.round(timings.cover)} ms`
+                + (structural ? `, structure field ${Math.round(timings.field)} ms)` : ')'));
+            }
+          } catch (err) {
+            console.error(`[voxel-blitz] ${BATTLEFIELD_INFO[id]?.name ?? id} prepare failed:`, err);
+          }
+        }
+      }, 1500);
+      secondaryWarmTimer.unref();
+    }
+    // Defer lazy-map structure template & nav grid warming past the initial listen
+    // grace window so the first cold HTTP requests right after startup never stall
+    // behind synchronous template generation.
+    const startedAfterListen = performance.now();
+    postListenWarmTimer = setTimeout(() => {
+      postListenWarmTimer = null;
+      if (shuttingDown) return;
+      // The other maps' structural template fields (2-50 ms each), smallest first,
+      // in slices of at most 2 ms run right after a room tick (or at once while no
+      // room ticks), so no running room waits for one and no first room on a map
+      // builds its field inside its creation.
+      if (structural && process.env.VOXEL_STRUCTURE_WARM !== '0') {
+        const volume = (id) => { const d = getMapDimensions(id); return d.sx * d.sy * d.sz; };
+        const maps = MAP_IDS.filter(id => !isBattlefieldMap(id)).sort((a, b) => volume(a) - volume(b));
+        void warmStructureTemplates(maps.map(id => () => createMapState(id)), {
+          schedule: afterRoomTick, sliceMs: 2,
+        }).then((timings) => {
+          const failed = timings.filter(row => row.error);
+          console.log(`[voxel-blitz] structure templates warmed: ${timings.length - failed.length} maps by ${Math.round(performance.now() - startedAfterListen)} ms`
+            + ` after listening (work ${Math.round(timings.reduce((sum, row) => sum + row.ms, 0))} ms in ${timings.reduce((sum, row) => sum + row.slices, 0)}`
+            + ` slices, longest slice ${(Math.max(0, ...timings.map(row => row.longest))).toFixed(1)} ms)`);
+          for (const row of failed) console.error('[voxel-blitz] structure template warm failed:', row.error);
         });
-      };
-      warmNext(0);
-    }
-    // The other maps' structural template fields (2-50 ms each), smallest first,
-    // in slices of at most 2 ms run right after a room tick (or at once while no
-    // room ticks), so no running room waits for one and no first room on a map
-    // builds its field inside its creation.
-    if (structural && process.env.VOXEL_STRUCTURE_WARM !== '0') {
-      const started = performance.now();
-      const volume = (id) => { const d = getMapDimensions(id); return d.sx * d.sy * d.sz; };
-      const maps = MAP_IDS.filter(id => !isBattlefieldMap(id)).sort((a, b) => volume(a) - volume(b));
-      void warmStructureTemplates(maps.map(id => () => createMapState(id)), {
-        schedule: afterRoomTick, sliceMs: 2,
-      }).then((timings) => {
-        const failed = timings.filter(row => row.error);
-        console.log(`[voxel-blitz] structure templates warmed: ${timings.length - failed.length} maps by ${Math.round(performance.now() - started)} ms`
-          + ` after listening (work ${Math.round(timings.reduce((sum, row) => sum + row.ms, 0))} ms in ${timings.reduce((sum, row) => sum + row.slices, 0)}`
-          + ` slices, longest slice ${(Math.max(0, ...timings.map(row => row.longest))).toFixed(1)} ms)`);
-        for (const row of failed) console.error('[voxel-blitz] structure template warm failed:', row.error);
-      });
-    }
-    // The bots' ground grids of the flat-floor maps, the same way: the first bot
-    // room on Harbor, Canyon, Depot, Ashfall or Waterworld copies its grid instead
-    // of sweeping it (20-60 ms) inside its first tick.
-    if (process.env.VOXEL_NAV_WARM !== '0') {
-      const started = performance.now();
-      void warmGroundGrids(undefined, { schedule: afterRoomTick, sliceMs: 2 }).then((timings) => {
-        const built = timings.filter(row => row.built && !row.error), failed = timings.filter(row => row.error);
-        console.log(`[voxel-blitz] ground grids warmed: ${built.length} maps by ${Math.round(performance.now() - started)} ms`
-          + ` after listening (work ${Math.round(timings.reduce((sum, row) => sum + row.ms, 0))} ms,`
-          + ` longest slice ${(Math.max(0, ...timings.map(row => row.longest))).toFixed(1)} ms)`);
-        for (const row of failed) console.error(`[voxel-blitz] ground grid warm failed (${row.label}):`, row.error);
-      });
-    }
+      }
+      // The bots' ground grids of the flat-floor maps, the same way: the first bot
+      // room on Harbor, Canyon, Depot, Ashfall or Waterworld copies its grid instead
+      // of sweeping it (20-60 ms) inside its first tick.
+      if (process.env.VOXEL_NAV_WARM !== '0') {
+        void warmGroundGrids(undefined, { schedule: afterRoomTick, sliceMs: 2 }).then((timings) => {
+          const built = timings.filter(row => row.built && !row.error), failed = timings.filter(row => row.error);
+          console.log(`[voxel-blitz] ground grids warmed: ${built.length} maps by ${Math.round(performance.now() - startedAfterListen)} ms`
+            + ` after listening (work ${Math.round(timings.reduce((sum, row) => sum + row.ms, 0))} ms,`
+            + ` longest slice ${(Math.max(0, ...timings.map(row => row.longest))).toFixed(1)} ms)`);
+          for (const row of failed) console.error(`[voxel-blitz] ground grid warm failed (${row.label}):`, row.error);
+        });
+      }
+    }, 1500);
+    postListenWarmTimer.unref();
   });
   server.on('error', (err) => {
     console.error('[voxel-blitz] server error:', err.message);
     process.exit(1);
   });
 
-  let shuttingDown = false;
   const shutdown = async (sig) => {
     if (shuttingDown) return;
     shuttingDown = true;
+    clearTimeout(secondaryWarmTimer);
+    clearTimeout(postListenWarmTimer);
     console.log(`\n[voxel-blitz] ${sig} received, shutting down`);
     clearInterval(heartbeat);
     diagnostics.dispose();

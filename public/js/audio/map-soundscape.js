@@ -2,6 +2,7 @@
 // sample bank. The battlefield uses the same stream handover and shelter mix.
 import { CONQUEST_STREAMS } from './conquest-bank.js';
 import { createRainStream } from './field-cues.js';
+import { assetUrl } from '../boot/asset-url.js';
 import { MC_WATER, isSolidBlock } from '../../../shared/world/blocks.js';
 
 /** Equal-power crossfade (s) between the two media elements of a streamed bed at its loop point. */
@@ -75,7 +76,7 @@ function defaultStream(ctx, url) {
     });
   }
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
-  const ready = fetch(url, { signal: controller?.signal }).then(response => (response.ok ? response.blob() : null)).then(blob => {
+  const ready = fetch(assetUrl(url), { signal: controller?.signal }).then(response => (response.ok ? response.blob() : null)).then(blob => {
     if (!blob || disposed) return;
     objectUrl = URL.createObjectURL(blob);
     for (const voice of voices) voice.element.src = objectUrl;
@@ -167,7 +168,8 @@ export class AmbientBeds {
     let bed = this.beds.get(key);
     const audible = target.gain > 0.002;
     if (!bed) {
-      const url = CONQUEST_STREAMS[key];
+      const rawUrl = CONQUEST_STREAMS[key];
+      const url = rawUrl ? assetUrl(rawUrl) : null;
       if (!audible || (!url && key !== 'rain')) return;
       let stream = null;
       try { stream = url ? this.createStream(ctx, url) : this.createRain(ctx); } catch { stream = null; }

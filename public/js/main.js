@@ -9,8 +9,6 @@
 import { AccountKeybindings } from './account-keybindings.js';
 import { loadingScreen, formatBytes } from './ui/loading-screen.js';
 import { claymoreProfile } from '../../shared/claymore-rules.js';
-import { ProgressionTree } from './ui/progression.js';
-import { AccountMenu } from './ui/account-menu.js';
 import { applyReticle, applyLocalPresentation, resetLocalPresentation } from './cosmetics/local-presentation.js';
 import { bastionRepairAvailable } from '../../shared/bastion.js';
 import { FrameRateController } from './engine/frame-rate.js';
@@ -20,11 +18,12 @@ import { decodeConquestPlayer } from '../../shared/conquest-contract.js';
 import { TITANFALL_PLAYER_FLAGS } from '../../shared/titan-contract.js';
 import { VAULT_SECONDS } from '../../shared/player-movement.js';
 import { medkitRulesFor } from '../../shared/medkit.js';
-import { deserializeWorld, worldBlocks, getBlock, getMapMeta, getMapDimensions, setBlock, setCell, shapeAt, shapesIn } from '../../shared/worlddata.js';
+import { deserializeWorld, worldBlocks, getBlock, getMapDimensions, setBlock, setCell, shapeAt, shapesIn } from '../../shared/world/client-state.js';
 import { isMapFrame, parseMapFrame } from '../../shared/world/serialize.js';
 import { mapCache } from './engine/map-cache.js';
-import { prewarmFrontierMetadata, frontierMetadataPrewarm } from './engine/map-meta-prewarm.js';
 import { isBattlefieldMap } from '../../shared/world/battlefields.js';
+import { normalizeModeId, mapForMode } from '../../shared/modes.js';
+import { MAX_BOTS, modeAllowsBots } from '../../shared/lobby-limits.js';
 import { Input } from './engine/input.js';
 import { HUD } from './ui/hud.js';
 import { bastionEventBanner } from './ui/bastion-hud.js';
@@ -34,6 +33,7 @@ import { mapAtmosphere } from './engine/map-atmosphere.js';
 import { GrenadePouchSessionController, WeaponWheelController } from './session/weapon-wheel-controller.js';
 import { RunHud } from './ui/run-hud.js';
 import { sfx } from './audio/sfx.js';
+import { musicVolume } from './audio/music-volume.js';
 import { footstepSurfaceAt } from './audio/footsteps.js';
 import { Session } from './session/session.js';
 import { aimAssistStrength } from './player/aim-assist.js';
@@ -44,6 +44,8 @@ import { GRENADE_TYPES, GRENADE_TYPE_IDS, grenadeEffectRadius, grenadeThrowFuseM
 import { beaconRestricted } from '../../shared/recon-gadgets.js';
 import { chaosLevel } from '../../shared/chaos.js';
 import { AssetScheduler } from './boot/asset-scheduler.js';
+import { assetUrl, loadCssChunk } from './boot/asset-url.js';
+import { getBootstrap } from './boot/bootstrap.js';
 
 window.__vbBoot?.phases && (window.__vbBoot.phases.modules ??= Math.round(performance.now() - window.__vbBoot.startedAt));
 
@@ -51,12 +53,22 @@ window.__vbBoot?.phases && (window.__vbBoot.phases.modules ??= Math.round(perfor
 let runtime = null;
 /** Free identifier for Game.handleTick; assigned with the runtime, injected by Node tests. */
 let applySnapshotBlocks = null;
+/** Lazy map metadata loader (shared/worlddata.js stays off the critical boot graph). */
+let _getMapMeta = null;
+async function ensureMapMetaLoader() {
+  if (!_getMapMeta) _getMapMeta = (await import('../../shared/worlddata.js')).getMapMeta;
+  return _getMapMeta;
+}
+function getMapMeta(id) {
+  return _getMapMeta ? _getMapMeta(id) : null;
+}
 // The menu's play gate needs the HUD before the Game instance exists; a
 // `let` declared below `new Game()` would sit in its temporal dead zone.
 let hudRef = null;
-/** Asset tasks a live match waits for, in loading order. */
+/** Asset tasks a live match waits for, loaded concurrently. */
 const MATCH_ASSETS = Object.freeze(['models', 'runtime', 'audio']);
-const assets = new AssetScheduler({ onChange: () => renderAssetStatus() });
+const menuBoot = typeof window !== 'undefined' ? window.__vbMenuBoot || null : null;
+const assets = menuBoot?.assets || new AssetScheduler({ onChange: () => renderAssetStatus() });
 /** Join timeline for tools/conquest-join-profile.mjs: User Timing marks `vb:join:<stage>`. */
 const joinMark = (stage) => { try { performance.mark(`vb:join:${stage}`); } catch { /* no User Timing */ } };
 
@@ -270,8 +282,10 @@ class Game {
         },
         onGameplayInputEnabled: () => this.player?.setGameplayInputEnabled(true),
         onMenuBuilt: () => {
+          hudRef?.menu?.setPlayReady?.(true);
           if (this._menuReturn) returnToMenuPresentation();
           this._menuReturn = false;
+          menuBoot?.remountMenuControls?.();
           renderAssetStatus();
         },
         onResize: () => this.resize(),
@@ -411,8 +425,15 @@ class Game {
    * refused WebGL context) leaves nothing half-built for the retry to reuse.
    */
   async ensureRuntime() {
-    await assets.require(MATCH_ASSETS, { loading: loadingScreen,
-      trailing: [{ id: 'world', label: 'ARENA GEOMETRY', weight: 30 }] });
+    await Promise.all([
+      typeof loadCssChunk === 'function' ? loadCssChunk('match') : null,
+      typeof ensureMapMetaLoader === 'function' ? ensureMapMetaLoader() : null,
+      assets.require(MATCH_ASSETS, {
+        loading: loadingScreen,
+        trailing: [{ id: 'world', label: 'ARENA GEOMETRY', weight: 30 }],
+        concurrency: MATCH_ASSETS.length,
+      }),
+    ]);
     if (this.rt || this._disposed) return this.rt;
     const rt = runtime;
     try {
@@ -454,6 +475,9 @@ class Game {
     this._bootBlockDeltas = [];
     joinMark('boot');
     await this.ensureRuntime();
+    if (welcome?.gameMode === 'titanfall' && typeof assets !== 'undefined' && assets.get('models-extra')) {
+      await assets.require(['models-extra'], { loading: loadingScreen });
+    }
     joinMark('runtime');
     if (!isActive()) return;
     if (!net.isOpen()) return this.session.handleDisconnect();
@@ -2230,32 +2254,20 @@ if (debugMode) {
 
 const accountKeybindings = new AccountKeybindings();
 window.addEventListener('vb-account-change', event => accountKeybindings.setAccount(event.detail.user?.id || null));
-const accounts = new AccountMenu({ onOpen: () => { if (career.dialog.open) career.close(); } });
-const career = new ProgressionTree({ accounts });
+let accounts = null;
+let career = null;
 
 /** Leaving a match: drop the snapshot-driven reticle, restore the menu loadout, then re-read the career. */
 function returnToMenuPresentation() {
   resetLocalPresentation();
-  if (career.profile) applyLocalPresentation(career.profile.equipped);
-  Promise.resolve().then(() => career.refresh()).catch(() => {});
+  const activeCareer = career || menuBoot?.career || null;
+  if (activeCareer) {
+    if (activeCareer.profile) applyLocalPresentation(activeCareer.profile.equipped);
+    Promise.resolve().then(() => activeCareer.refresh()).catch(() => {});
+  } else if (menuBoot) {
+    void menuBoot.ensureCareer().then((c) => c?.refresh()).catch(() => {});
+  }
 }
-
-// Background tasks in the order a match needs them. Each loader reports the
-// real responses it observes; nothing is timed.
-assets.define('models', { label: 'WEAPON & OPERATOR MODELS', weight: 55,
-  load: (report) => observeResources(/\/assets\/blender\//, report, () => import('./engine/blender-assets.js')) });
-assets.define('runtime', { label: 'ARENA & COMBAT SYSTEMS', weight: 20,
-  load: (report) => observeResources(/\.js(\?|$)/, report, async () => {
-    runtime = await import('./boot/match-runtime.js');
-    applySnapshotBlocks = runtime.applySnapshotBlocks;
-    return runtime;
-  }) });
-assets.define('audio', { label: 'SOUND SAMPLES', weight: 10,
-  load: (report) => observeResources(/\/assets\/audio\//, report, () => sfx.preloadSamples()) });
-// Prewarm only: the ARMORY dialog imports these itself when its WEAPONS tab opens.
-assets.define('armory', { label: 'ARMORY', weight: 5,
-  load: () => Promise.all([import('./ui/armory/weapon-bench.js'), import('./ui/model-viewer.js')]) });
-assets.define('art', { label: 'SKYBOXES & HUD ART', weight: 5, load: (report) => prefetchArt(report) });
 
 /** Count matching resource responses while `run` is pending; detail is files and bytes. */
 function observeResources(pattern, report, run) {
@@ -2277,12 +2289,12 @@ function observeResources(pattern, report, run) {
 }
 
 /** Warm the HTTP cache for the skyboxes and HUD icons the first match will request. */
-async function prefetchArt(report) {
-  const grenadeIcon = (id) => `./assets/grenades/hud/${id}.png`;
+export async function prefetchArt(report) {
+  const grenadeIcon = (id) => assetUrl(`./assets/grenades/hud/${id}.png`);
   const urls = [...new Set([
-    ...Object.keys(MAP_LABELS).map((map) => mapAtmosphere(map)?.skybox).filter(Boolean),
+    ...Object.keys(MAP_LABELS).map((map) => mapAtmosphere(map)?.skybox).filter(Boolean).map(assetUrl),
     ...WEAPON_IDS.map(weaponImagePath),
-    ...Object.values(DEPLOYABLE_ART),
+    ...Object.values(DEPLOYABLE_ART).map(assetUrl),
     ...GRENADE_TYPE_IDS.map(grenadeIcon),
   ])];
   let done = 0;
@@ -2294,7 +2306,7 @@ async function prefetchArt(report) {
   return urls.length;
 }
 
-// Small "preparing assets 2 / 5" line in the menu; hidden once idle or in a match.
+// Small "preparing assets 2 / 6" line in the menu; hidden once idle or in a match.
 const assetStatusDom = {
   root: document.getElementById('asset-status'),
   count: document.getElementById('asset-status-count'),
@@ -2302,6 +2314,7 @@ const assetStatusDom = {
   detail: document.getElementById('asset-status-detail'),
 };
 function renderAssetStatus() {
+  if (menuBoot?.renderAssetStatus) { menuBoot.renderAssetStatus(); return; }
   const { root, count, label, detail } = assetStatusDom;
   if (!root) return;
   const status = assets.status;
@@ -2313,43 +2326,123 @@ function renderAssetStatus() {
   if (label.textContent !== labelText) label.textContent = labelText;
   const detailText = status.active?.detail || '';
   if (detail.textContent !== detailText) detail.textContent = detailText;
-  // Gate every menu play action until the match set is ready. Failed tasks
-  // count as ready: the join path retries them under the loading screen.
-  const blocked = MATCH_ASSETS.some((id) => {
-    const state = assets.get(id)?.status;
-    return state !== 'done' && state !== 'failed';
-  });
-  hudRef?.menu?.setPlayReady?.(!blocked, {
-    fraction: assets.fraction(MATCH_ASSETS),
-    label: blocked && status.active ? `LOADING ${status.active.label}…` : '',
-  });
+}
+
+export function installMatchRuntime(rt) {
+  runtime = rt;
+  applySnapshotBlocks = rt.applySnapshotBlocks;
+}
+
+export function preloadAudioSamples() {
+  return sfx.preloadSamples();
+}
+
+export function getMenuHistory() {
+  return game.hud.menuHistory;
+}
+
+export function attachLobbyBrowser(browser) {
+  if (browser && !browser.navigation) browser.navigation = game.hud.menuHistory;
+  if (browser && !game.hud.menu.browser) game.hud.menu.browser = browser;
+}
+
+export function startMenuMusicFromGesture() {
+  void game.session.unlockAudioFromGesture();
+  sfx.setMenuMusicVolume(musicVolume.value / 100);
+  if (musicVolume.value > 0) Promise.resolve(sfx.startMenuMusic()).catch(() => {});
+}
+
+export function beginMenuAction(rawAction) {
+  const action = { ...rawAction };
+  if (action.mode === 'create' && action.directStart !== true && action.gameMode !== 'duel') {
+    const gameMode = normalizeModeId(action.gameMode || 'fun', 'fun');
+    action.gameMode = gameMode;
+    action.map = mapForMode(gameMode, action.map || 'foundry');
+    action.bots = !modeAllowsBots(gameMode) ? 0 : Math.max(0, Math.min(MAX_BOTS, Math.round(Number(action.bots) || 0)));
+  }
+  if (game.session.phase === 'idle') {
+    game.session._phase = 'menu';
+    game.session._pregame.replaceNet();
+    game.session._menuMusicActive = true;
+  }
+  void game.session.begin(action);
+}
+
+export async function adoptMenuBoot(bootState) {
+  if (game.session.phase === 'idle') {
+    game.session._phase = 'menu';
+    game.session._pregame.replaceNet();
+    game.session._menuMusicActive = true;
+    game.hud.menu.setPlayReady(true);
+  }
+  if (bootState.browser && !game.hud.menu.browser) game.hud.menu.browser = bootState.browser;
+  const syncKeybindings = (payload) => {
+    const uid = payload?.account?.user?.id || null;
+    if (uid) void accountKeybindings.setAccount(uid);
+  };
+  if (bootState.bootstrap) syncKeybindings(bootState.bootstrap);
+  else if (bootState.bootstrapPromise) void bootState.bootstrapPromise.then(syncKeybindings);
 }
 
 window.__vbMapCache = Object.freeze({
-  get stats() { return { ...mapCache.stats, entries: mapCache.templates.size, frontierMetadata: frontierMetadataPrewarm }; },
-});
-window.__vbAssets = Object.freeze({
-  get status() { return assets.status; },
-  get idle() { return assets.status.idle; },
-  require: (ids) => assets.require(ids),
+  get stats() {
+    return {
+      ...mapCache.stats,
+      entries: mapCache.templates.size,
+      frontierMetadata: globalThis.__vbFrontierMetaPrewarm || 'idle',
+    };
+  },
 });
 
-loadingScreen?.update('Loading your account…');
-loadingScreen?.step('account', { status: 'active' });
-await accounts.start();
-window.__vbBoot?.phases && (window.__vbBoot.phases.account = Math.round(performance.now() - window.__vbBoot.startedAt));
-loadingScreen?.step('account', { status: 'done' });
-loadingScreen?.update('Loading your career and equipment…');
-loadingScreen?.step('career', { status: 'active' });
-await career.start();
-window.__vbBoot?.phases && (window.__vbBoot.phases.career = Math.round(performance.now() - window.__vbBoot.startedAt));
-loadingScreen?.step('career', { status: 'done' });
-game.session.start();
-window.__vbBoot?.phases && (window.__vbBoot.phases.menu = Math.round(performance.now() - window.__vbBoot.startedAt));
+if (!menuBoot) {
+  // Standalone direct import of main.js (e.g., capture/browser tests that import
+  // /js/main.js without boot.js): define scheduler tasks and start non-blocking menu.
+  assets.define('models', { label: 'WEAPON & OPERATOR MODELS', weight: 45,
+    load: (report) => observeResources(/\/assets\/blender\//, report, () => import('./engine/blender-assets.js')) });
+  assets.define('runtime', { label: 'ARENA & COMBAT SYSTEMS', weight: 25,
+    load: (report) => observeResources(/\.js(\?|$)/, report, async () => {
+      runtime = await import('./boot/match-runtime.js');
+      applySnapshotBlocks = runtime.applySnapshotBlocks;
+      return runtime;
+    }) });
+  assets.define('audio', { label: 'SOUND SAMPLES', weight: 10,
+    load: (report) => observeResources(/\/assets\/audio\//, report, () => sfx.preloadSamples()) });
+  assets.define('models-extra', { label: 'TITANFALL MODELS', weight: 10,
+    load: (report) => observeResources(/\/assets\/blender\//, report, async () => {
+      const mod = await import('./engine/blender-assets.js');
+      await mod.loadExtraBlenderAssets();
+      return mod;
+    }) });
+  assets.define('armory', { label: 'ARMORY', weight: 5,
+    load: () => Promise.all([import('./ui/armory/weapon-bench.js'), import('./ui/model-viewer.js')]) });
+  assets.define('art', { label: 'SKYBOXES & HUD ART', weight: 5, load: (report) => prefetchArt(report) });
 
-// The menu is interactive now. Let it paint, then load the rest in the background.
-const startBackgroundLoads = () => { void assets.startAll(); void mapCache.load(); };
-// Conquest's Frontier metadata is derived off the main thread while the menu idles.
-setTimeout(() => { void prewarmFrontierMetadata(); }, 1500);
-requestAnimationFrame(() => setTimeout(startBackgroundLoads, 0));
-setTimeout(startBackgroundLoads, 1000);
+  window.__vbAssets = Object.freeze({
+    get status() { return assets.status; },
+    get idle() { return assets.status.idle; },
+    require: (ids, opts) => assets.require(ids, opts),
+  });
+
+  game.session.start();
+  hudRef?.menu?.setPlayReady?.(true);
+  window.__vbBoot?.phases && (window.__vbBoot.phases.menu = Math.round(performance.now() - window.__vbBoot.startedAt));
+
+  // Hydrate account + career non-blocking in parallel via /api/bootstrap.
+  void Promise.all([
+    getBootstrap(),
+    import('./ui/account-menu.js'),
+    import('./ui/progression.js'),
+  ]).then(async ([bootstrap, { AccountMenu }, { ProgressionTree }]) => {
+    accounts = new AccountMenu({ onOpen: () => { if (career?.dialog?.open) career.close(); } });
+    career = new ProgressionTree({ accounts });
+    await accounts.start({ bootstrap: bootstrap?.account ?? null });
+    window.__vbBoot?.phases && (window.__vbBoot.phases.account = Math.round(performance.now() - window.__vbBoot.startedAt));
+    await career.start({ bootstrap: bootstrap?.career ?? null });
+    window.__vbBoot?.phases && (window.__vbBoot.phases.career = Math.round(performance.now() - window.__vbBoot.startedAt));
+  }).catch(() => {});
+
+  const startBackgroundLoads = () => { void assets.startAll({ concurrency: 3 }); };
+  setTimeout(() => { void import('./engine/map-meta-prewarm.js').then((m) => m.prewarmFrontierMetadata()).catch(() => {}); }, 1500);
+  requestAnimationFrame(() => setTimeout(startBackgroundLoads, 0));
+  setTimeout(startBackgroundLoads, 1000);
+}

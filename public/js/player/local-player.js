@@ -4,7 +4,7 @@ import { stanceEye } from '../../../shared/player-stance.js';
 import { LEAN, leanBlocked, leanInput, leanPose } from '../../../shared/player-lean.js';
 import { canClimb, MOVEMENT_RULES } from '../../../shared/player-movement.js';
 import { PlayerPhysics, moveSpeedFor } from '../player-physics.js';
-import { getBlock } from '../../../shared/worlddata.js';
+import { getBlock } from '../../../shared/world/client-state.js';
 import { FootstepCadence, inLava } from '../audio/footsteps.js';
 import { hashInt } from '../util/hash.js';
 import { clamp01, clampPitch, easeOut, nowMs, smooth01 } from '../util/math.js';

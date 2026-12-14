@@ -15,7 +15,7 @@ import {
   AIR, GRASS, DIRT, LEAVES, GLASS, MC_GRASS, MC_GLASS, MC_LEAVES, MC_WATER, MC_LAVA, MC_PORTAL,
   MC_GHOST_GRASS, MC_GLOWSTONE, MC_GHOST_GLOWSTONE,
   BB_PINE_LEAF, BB_KELP, MOLTEN, ROOFLIGHT,
-} from '../../../shared/worlddata.js';
+} from '../../../shared/world/blocks.js';
 import { createFluidMaterial } from './fluid-material.js';
 import { AdaptiveChunkRange } from './render-distance.js';
 import { BreakEdges, BREAK_EDGES } from './break-edges.js';

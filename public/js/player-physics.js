@@ -5,7 +5,7 @@ import { PRONE, stanceEye, stanceHeight } from '../../shared/player-stance.js';
 import { leanBlocked, leanEyeOffset, stepBodyLean } from '../../shared/player-lean.js';
 import { EYE_HEIGHT } from '../../shared/combatmath.js';
 import { PHYSICS, MOVEMENT_RULES, SWIM_RULES, fluidContact, swimVerticalVelocity, slidePlayerAxis, solidBelow, boxCollides, onSmoothGround, stepPlayerProne, canStartVault, findVault, findSwimExit, stepVault, swimStepAhead } from '../../shared/player-movement.js';
-import { getBlock, ladderContact, isSolidBlock, FLUID_BLOCKS } from '../../shared/worlddata.js';
+import { getBlock, ladderContact, isSolidBlock, FLUID_BLOCKS } from '../../shared/world/client-state.js';
 import { solidFrom, usesShapes } from '../../shared/world/voxel-shapes.js';
 import { LOCAL_FLOOD } from '../../shared/world/flood-field.js';
 import { slideTerrainAxis, settleStepDown } from '../../shared/terrain-steps.js';

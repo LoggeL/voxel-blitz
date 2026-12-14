@@ -4,6 +4,7 @@ coverage/
 .artifacts/
 __pycache__/
 /precompressed/
+dist/
 
 .env
 .env.*

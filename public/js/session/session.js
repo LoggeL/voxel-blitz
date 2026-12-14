@@ -1,4 +1,3 @@
-import { getMapMeta } from '../../../shared/worlddata.js';
 import { GRENADE_TYPE_IDS } from '../../../shared/grenade-rules.js';
 import { NetClient } from '../engine/netclient.js';
 import { GameplayUiFlow } from './gameplay-ui.js';
@@ -160,6 +159,15 @@ export class Session {
       ? browser.storage
       : (typeof localStorage !== 'undefined' ? localStorage : null);
     this._menuMusicActive = false;
+    this._menuMusicGestureArmed = false;
+    this._onMenuMusicGesture = () => {
+      this._disarmMenuMusicGesture();
+      if (this._tornDown || !this._menuMusicActive || musicVolume.value <= 0) return;
+      try {
+        this.audio.setMenuMusicVolume?.(musicVolume.value / 100);
+        Promise.resolve(this.audio.startMenuMusic?.()).catch(() => {});
+      } catch (_) {}
+    };
     musicVolume.configure(this._storage);
     this._unsubscribeMusicVolume = musicVolume.subscribe((value, { gesture }) => {
       this.audio.setMenuMusicVolume?.(value / 100);
@@ -408,16 +416,40 @@ export class Session {
   }
 
   /**
-   * Menu music starts once the menu has painted. Creating the AudioContext is
-   * synchronous and, right after a reload, can wait on the previous page's
-   * context teardown; that wait must never sit in front of the first paint.
+   * Menu music starts only after a user gesture (browsers block autoplay
+   * before activation anyway, and creating an AudioContext eagerly burns
+   * ~90 ms of main-thread CPU + fetches a 1.1 MB OGG during initial menu boot).
+   * Once the page has already been activated (e.g., returning from a match),
+   * music starts on the next frame after paint.
    */
+  _armMenuMusicGesture() {
+    if (this._menuMusicGestureArmed || !this._document?.addEventListener) return;
+    this._menuMusicGestureArmed = true;
+    for (const type of ['pointerdown', 'keydown', 'touchend']) {
+      this._document.addEventListener(type, this._onMenuMusicGesture, { capture: true, passive: true });
+    }
+  }
+
+  _disarmMenuMusicGesture() {
+    if (!this._menuMusicGestureArmed || !this._document?.removeEventListener) return;
+    this._menuMusicGestureArmed = false;
+    for (const type of ['pointerdown', 'keydown', 'touchend']) {
+      this._document.removeEventListener(type, this._onMenuMusicGesture, { capture: true });
+    }
+  }
+
   _startMenuMusicAfterPaint() {
     const start = () => {
       if (this._tornDown || !this._menuMusicActive) return;
+      if (musicVolume.value <= 0) return;
+      const activation = typeof navigator !== 'undefined' ? navigator.userActivation : null;
+      if (activation && activation.hasBeenActive === false) {
+        this._armMenuMusicGesture();
+        return;
+      }
       try {
         this.audio.setMenuMusicVolume?.(musicVolume.value / 100);
-        if (musicVolume.value > 0) Promise.resolve(this.audio.startMenuMusic?.()).catch(() => {});
+        Promise.resolve(this.audio.startMenuMusic?.()).catch(() => {});
       } catch (_) {}
     };
     const raf = this._window?.requestAnimationFrame;
@@ -560,6 +592,7 @@ export class Session {
     this.loading?.hide();
     this._tornDown = true;
     this._menuMusicActive = false;
+    this._disarmMenuMusicGesture();
     this._unsubscribeMusicVolume?.();
     this._phase = 'torn-down';
     this._pregame.invalidate();
@@ -657,7 +690,7 @@ export class Session {
     try {
       this._welcome = attempt.welcome;
       this._myId = attempt.welcome.id;
-      this._mapMeta = getMapMeta(attempt.welcome.map);
+      this._mapMeta = null;
       const handoff = requireFunction(this.onEnterLive, 'onEnterLive');
       const payload = Object.freeze({
         net: attempt.net,
@@ -764,6 +797,7 @@ export class Session {
     });
     this.hud.hideLobby();
     this._menuMusicActive = false;
+    this._disarmMenuMusicGesture();
     this.audio.stopMenuMusic?.();
     this.hud.menuDone();
 

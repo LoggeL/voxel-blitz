@@ -1,6 +1,8 @@
-import { el, MAP_PREVIEWS } from './hud-support.js';
+import { el, MAP_PREVIEWS } from './menu-constants.js';
 import { mountMusicControl } from './music-control.js';
 import { CrossfadeImage } from './crossfade-image.js';
+import { assetUrl } from '../boot/asset-url.js';
+import { getBootstrap, readInlineBuildInfo } from '../boot/bootstrap.js';
 
 const MENU_BACKDROPS = Object.freeze({
   harbor: '/assets/maps/harbor.webp',
@@ -25,6 +27,10 @@ export function setMenuBackdrop(root, map = 'foundry') {
   if (!root) return;
   const normalized = MENU_BACKDROPS[map] ? map : 'foundry';
   root.dataset.map = normalized;
+  // #menu paints menu-hero.webp via main-menu.css and hides ::before, so setting
+  // --vb-menu-backdrop there would only trigger an unused image reference.
+  if (root.id === 'menu') return;
+  const resolved = assetUrl(MENU_BACKDROPS[normalized]);
   if (root.id === 'lobby') {
     let backdrop = backdrops.get(root);
     if (!backdrop || backdrop.root.parentNode !== root) {
@@ -34,10 +40,10 @@ export function setMenuBackdrop(root, map = 'foundry') {
       backdrop = new CrossfadeImage(layer);
       backdrops.set(root, backdrop);
     }
-    backdrop.set(MENU_BACKDROPS[normalized]);
+    backdrop.set(resolved);
     return;
   }
-  root.style.setProperty('--vb-menu-backdrop', `url("${MENU_BACKDROPS[normalized]}")`);
+  root.style.setProperty('--vb-menu-backdrop', `url("${resolved}")`);
 }
 
 export function disposeMenuBackdrop(root) {
@@ -57,19 +63,40 @@ function buildBrandRail(parent, { context = 'DEPLOYMENT', titleId = '' } = {}) {
   return rail;
 }
 
-// One /api/version request per page; the tag stays empty when it fails.
+// Prefer inline <meta name="vb-build">, then bootstrap payload, then /api/version.
 let buildLabel = null;
 function fetchBuildLabel() {
-  buildLabel ??= fetch('/api/version', { cache: 'no-store' })
-    .then(res => (res.ok ? res.json() : null))
-    .then(info => (typeof info?.label === 'string' ? info.label : ''))
-    .catch(() => '');
+  if (buildLabel) return buildLabel;
+  const inline = readInlineBuildInfo();
+  if (typeof inline?.label === 'string') {
+    buildLabel = Promise.resolve(inline.label);
+    return buildLabel;
+  }
+  buildLabel = (async () => {
+    try {
+      const boot = typeof globalThis !== 'undefined' && globalThis.__VB_BOOTSTRAP__
+        ? await getBootstrap() : null;
+      if (typeof boot?.version?.label === 'string') return boot.version.label;
+    } catch { /* fall through */ }
+    try {
+      const res = await fetch('/api/version', { cache: 'no-store' });
+      const info = res.ok ? await res.json() : null;
+      return typeof info?.label === 'string' ? info.label : '';
+    } catch {
+      return '';
+    }
+  })();
   return buildLabel;
 }
 
 function mountBuildVersion(shell) {
   const tag = el('span', 'vb-build-version', shell);
   tag.setAttribute('aria-label', 'Game version');
+  const inline = readInlineBuildInfo();
+  if (typeof inline?.label === 'string') {
+    tag.textContent = inline.label;
+    return;
+  }
   fetchBuildLabel().then(label => { tag.textContent = label; });
 }
 
