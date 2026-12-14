@@ -16,7 +16,7 @@ import { makeBoatModel } from '../vehicles/models/boat.js';
 import { boatSwell } from '../../../shared/vehicle-handling/boat.js';
 import { JeepDriver } from '../vehicles/jeep-driver.js';
 import { AircraftPilot } from '../vehicles/aircraft-pilot.js';
-import { hasCockpitOverlay, makeCockpitOverlay } from '../vehicles/cockpit-overlay.js';
+import * as cockpitOverlay from '../vehicles/cockpit-overlay.js';
 import { createVehicleFragments, fragmentMaterial } from '../vehicles/vehicle-fragments.js';
 import { addFrontFaces, createVehicleMaterial, createVehicleGlassMaterial, createRotorBlurMaterial, setVehicleMaterialState } from '../vehicles/voxel-model/material.js';
 import { canonicalMountKey, isAircraftType, rowMaxHp, mountIndex, TITAN_TYPES, isWalkerType } from '../vehicles/voxel-model/anchors.js';
@@ -148,6 +148,9 @@ export class VehicleView {
     this._position = new THREE.Vector3();
     this._quaternion = new THREE.Quaternion(); this._cameraRotation = new THREE.Quaternion();
     this._direction = new THREE.Vector3(); this._vector = new THREE.Vector3();
+    this._a = new THREE.Vector3(); this._b = new THREE.Vector3();
+    this._up = new THREE.Vector3(0, 1, 0); this._invQ = new THREE.Quaternion();
+    this._cockpitCtx = { dt: 0, seatId: null, sight: false, clock: 0, time: 0, model: null, team: null, camera: null, firing: null };
     this._warmup = this._createWarmup();
     /** Idle geometry prebuild (prewarmGeometry): types handed to it, its promise, last stats or error. */
     this._prewarm = { types: new Set(), promise: null, runs: 0, finished: new Set(), error: null };
@@ -228,10 +231,14 @@ export class VehicleView {
     const bar = createHpBar();
     bar.visible = true;
     // The jeep interior is built on first use mid-match: its textured steel program links here.
-    const cockpit = makeCockpitOverlay('jeep');
-    group.add(model.group, fragment, blur, glass, bar, cockpit.group);
+    // Also warm aircraft/custom cockpit material families so first cockpit entry compiles nothing.
+    const cockpits = typeof cockpitOverlay.warmupCockpitOverlays === 'function'
+      ? (cockpitOverlay.warmupCockpitOverlays() || []).filter(Boolean)
+      : [cockpitOverlay.makeCockpitOverlay('jeep'), cockpitOverlay.hasCockpitOverlay('plane') ? cockpitOverlay.makeCockpitOverlay('plane') : null].filter(Boolean);
+    group.add(model.group, fragment, blur, glass, bar);
+    for (const overlay of cockpits) group.add(overlay.group);
     this.group.add(group);
-    return { group, model, cockpit, materials: [model.kit.material, blur.material, glass.material], geometries: [blur.geometry, glass.geometry, bar.geometry] };
+    return { group, model, cockpits, materials: [model.kit.material, blur.material, glass.material], geometries: [blur.geometry, glass.geometry, bar.geometry] };
   }
 
   sync(rows = [], players = [], self = null, { events = [], snapSeq = null } = {}) {
@@ -354,7 +361,14 @@ export class VehicleView {
       kind, team, root, model, materials, hpBar, hull: model.group, turret: model.turret, gun: model.gun,
       wheels: model.wheels, row: null, wreck: false, wreckAge: 0, lampLevel: 1, walker: isWalkerType(kind),
       crew: new Map(), driver: null, pendingDestruction: null, cancelledDestructions: new Set(),
-      mounts: new Map(), restYaw, recoil: new Map(),
+      mounts: new Map(), restYaw, recoil: new Map(), sideRecoil: new Map(), spinners: new Map(),
+      animState: {
+        speed: 0, visualSteer: 0, leftTrackSpeed: 0, rightTrackSpeed: 0, rotorSpeed: 0,
+        throttle: 0, collective: 0, grounded: true, wreck: false, engine: false,
+        railAmmo: null, bombAmmo: null, yawRate: 0, pitchRate: 0, rollRate: 0, gLoad: 1, time: 0,
+        mountPitch: Object.create(null), mountYaw: Object.create(null), firing: Object.create(null),
+      },
+      motion: { yaw: 0, pitch: 0, roll: 0, vx: 0, vy: 0, vz: 0, yawRate: 0, pitchRate: 0, rollRate: 0, gLoad: 1, seeded: false },
       attitude: { pitch: 0, roll: 0, targetPitch: 0, targetRoll: 0, x: NaN, z: NaN, yaw: NaN, age: Infinity, seeded: false },
       spring: { pitch: 0, roll: 0, heave: 0, vp: 0, vr: 0, vh: 0, speed: 0, yaw: 0, seeded: false },
     };
@@ -398,19 +412,40 @@ export class VehicleView {
     item.model.group.position.y = -Math.sin(tilt) * (vehicleDef(item.kind)?.collider?.halfWidth ?? 1) - belly;
   }
 
-  /** Recoil and hull rock from an authoritative shot (VehicleFx calls this). */
-  kick(id, mount, strength = 1) {
+  /** Recoil, barrel spin impulse, and hull rock from an authoritative shot (VehicleFx calls this). */
+  kick(id, mount, strength = 1, { side = 0 } = {}) {
     const item = this.items.get(String(id));
     if (!item || item.wreck) return false;
     const key = canonicalMountKey(item.kind, mount);
     const rig = key && item.model.mounts[key];
     if (!rig) return false;
-    if (rig.recoilNode) item.recoil.set(key, VEHICLE_VIEW.tankRecoil * clamp(strength, 0, 2));
-    if (item.kind === 'tank' && rig.recoilNode) {
-      // Rock the hull away from the barrel: the turret's local yaw picks the axis.
-      const yaw = item.model.turret?.rotation.y ?? 0;
-      item.spring.vp += Math.cos(yaw) * VEHICLE_VIEW.tankRock * VEHICLE_VIEW.rockImpulse * strength;
-      item.spring.vr += -Math.sin(yaw) * VEHICLE_VIEW.tankRock * VEHICLE_VIEW.rockImpulse * strength;
+    const mag = clamp(strength, 0, 2);
+    item.animState.firing[rig.mountId] = 1;
+    item.animState.firing[key] = 1;
+    const travel = (rig.recoilTravel ?? VEHICLE_VIEW.tankRecoil) * mag;
+    if (rig.recoilNodes?.length) {
+      const slot = Math.abs(Math.floor(finite(side))) % rig.recoilNodes.length;
+      const node = rig.recoilNodes[slot];
+      if (node) {
+        item.sideRecoil.set(`${key}:${slot}`, { key, node, amount: travel, returnTime: rig.recoilReturn ?? VEHICLE_VIEW.recoilReturn });
+        item.recoil.set(key, travel);
+      }
+    } else if (rig.recoilNode) {
+      item.recoil.set(key, travel);
+    }
+    const rockScale = rig.hullRock ?? (
+      item.kind === 'tank' && rig.recoilNode ? 1
+        : item.kind === 'aa' && (rig.recoilNode || rig.recoilNodes) ? 0.14
+          : item.kind === 'artillery' && rig.mountId === 'pod' ? 0.55
+            : item.kind === 'jeep_at' && rig.mountId === 'pintle' ? 0.2
+              : 0
+    );
+    if (rockScale > 0) {
+      // Rock the hull away from the barrel: the turret/mount yaw picks the axis.
+      const yaw = rig.yawNode?.rotation.y ?? item.model.turret?.rotation.y ?? 0;
+      const impulse = VEHICLE_VIEW.tankRock * VEHICLE_VIEW.rockImpulse * mag * rockScale;
+      item.spring.vp += Math.cos(yaw) * impulse;
+      item.spring.vr += -Math.sin(yaw) * impulse;
     }
     return true;
   }
@@ -455,18 +490,41 @@ export class VehicleView {
       root.updateMatrixWorld(true);
       if (!item.wreck) this._aimMounts(item, row, step);
       this._recoil(item, step);
+      const motion = this._motionRates(item, row, step);
       const railIndex = RAIL_MOUNTS[item.kind] ? mountIndex(item.kind, RAIL_MOUNTS[item.kind]) : -1;
       const bombIndex = BOMB_MOUNTS[item.kind] ? mountIndex(item.kind, BOMB_MOUNTS[item.kind]) : -1;
       const loaded = index => (index >= 0 && Array.isArray(row.mounts?.[index]) ? row.mounts[index][2] : null);
+      const handling = vehicleDef(item.kind)?.handling;
       // Zeroes are omitted on the wire. If just one belt has a speed, the
       // other is stopped. A speed-only row still drives the pair together.
-      const beltFallback = item.kind === 'tank' && (row.leftTrackSpeed != null || row.rightTrackSpeed != null) ? 0 : row.speed;
-      if (!item.walker) item.model.animate(step, {
-        speed: finite(row.speed), visualSteer: finite(row.visualSteer),
-        leftTrackSpeed: finite(row.leftTrackSpeed ?? beltFallback), rightTrackSpeed: finite(row.rightTrackSpeed ?? beltFallback),
-        rotorSpeed: this._rotorSpeed(item, row), grounded: row.grounded ?? (row.st != null ? item.status?.grounded : true),
-        wreck: item.wreck, railAmmo: loaded(railIndex), bombAmmo: loaded(bombIndex),
-      });
+      const beltFallback = handling === 'tracked' && (row.leftTrackSpeed != null || row.rightTrackSpeed != null) ? 0 : row.speed;
+      const anim = item.animState;
+      const decay = step > 0 ? Math.exp(-step * 5.5) : 1;
+      for (const k in anim.firing) {
+        const next = anim.firing[k] * decay;
+        anim.firing[k] = next < 0.01 ? 0 : next;
+      }
+      anim.speed = finite(row.speed);
+      anim.visualSteer = finite(row.visualSteer);
+      anim.leftTrackSpeed = finite(row.leftTrackSpeed ?? beltFallback);
+      anim.rightTrackSpeed = finite(row.rightTrackSpeed ?? beltFallback);
+      anim.rotorSpeed = this._rotorSpeed(item, row);
+      anim.throttle = clamp(finite(row.enginePower ?? row.throttle), 0, 1);
+      anim.collective = clamp(finite(row.collective), 0, 1);
+      anim.grounded = row.grounded ?? (row.st != null ? item.status?.grounded : true);
+      anim.wreck = item.wreck;
+      anim.engine = !item.wreck && (item.status?.engine || row.engineOn === true || item.occupied) && row.engineOn !== false;
+      anim.railAmmo = loaded(railIndex);
+      anim.bombAmmo = loaded(bombIndex);
+      anim.yawRate = motion.yawRate;
+      anim.pitchRate = motion.pitchRate;
+      anim.rollRate = motion.rollRate;
+      anim.gLoad = motion.gLoad;
+      anim.time = this._clock;
+      if (!item.walker) {
+        item.model.animate(step, anim);
+        this._animateHooks(item, anim, step);
+      }
       const local = this.localView, inside = !!local && local.id === item.id;
       for (const actor of item.crew.values()) {
         actor.update(finite(row.visualSteer));
@@ -479,7 +537,7 @@ export class VehicleView {
       const opacity = inside ? VEHICLE_VIEW.insideGlassOpacity : glass.userData.baseOpacity;
       if (glass.opacity !== opacity) glass.opacity = opacity;
       const forced = item.walker ? this.cockpitOverride?.(item, inside) ?? null : null;
-      this._cockpitOverlay(item, (forced ?? inside) && !item.wreck);
+      this._cockpitOverlay(item, (forced ?? inside) && !item.wreck, step, camera, local);
       // A mount sight (chin gimbal, tank gunner's sight) looks from inside the
       // gun: the own hull, crew and rotor would fill the lens, so they hide.
       const sight = inside && local.sight === true && !item.wreck;
@@ -489,7 +547,33 @@ export class VehicleView {
     }
   }
 
+  _motionRates(item, row, step) {
+    const m = item.motion;
+    const yaw = finite(row.yaw), pitch = finite(row.pitch), roll = finite(row.roll);
+    const vx = finite(row.vx), vy = finite(row.vy), vz = finite(row.vz);
+    if (!m.seeded) {
+      m.yaw = yaw; m.pitch = pitch; m.roll = roll; m.vx = vx; m.vy = vy; m.vz = vz;
+      m.yawRate = m.pitchRate = m.rollRate = 0; m.gLoad = 1; m.seeded = true;
+      return m;
+    }
+    if (step > 1e-4) {
+      const blend = 1 - Math.exp(-step * 12);
+      const rawYaw = clamp(angleDelta(yaw, m.yaw) / step, -8, 8);
+      const rawPitch = clamp(angleDelta(pitch, m.pitch) / step, -8, 8);
+      const rawRoll = clamp(angleDelta(roll, m.roll) / step, -10, 10);
+      m.yawRate += (rawYaw - m.yawRate) * blend;
+      m.pitchRate += (rawPitch - m.pitchRate) * blend;
+      m.rollRate += (rawRoll - m.rollRate) * blend;
+      const ax = (vx - m.vx) / step, ay = (vy - m.vy) / step + 9.81, az = (vz - m.vz) / step;
+      const g = clamp(Math.hypot(ax, ay, az) / 9.81, 0, 12);
+      m.gLoad += (g - m.gLoad) * blend;
+      m.yaw = yaw; m.pitch = pitch; m.roll = roll; m.vx = vx; m.vy = vy; m.vz = vz;
+    }
+    return m;
+  }
+
   _rotorSpeed(item, row) {
+    if (item.kind === 'fpv') return item.wreck ? 0 : 1;
     if (!(item.kind === 'helicopter' || item.kind === 'transport') || item.wreck) return 0;
     if (Number.isFinite(row.rotorSpeed)) return clamp(row.rotorSpeed, 0, 1);
     // Authoritative rows (they always carry `st` for aircraft) omit a zero
@@ -498,6 +582,112 @@ export class VehicleView {
     const running = item.occupied || row.airborne || Math.abs(row.speed || 0) > 0.1 || Math.abs(row.verticalSpeed || 0) > 0.1;
     item.fallbackRotor = finite(item.fallbackRotor) + ((running ? 1 : 0) - finite(item.fallbackRotor)) * 0.05;
     return item.fallbackRotor;
+  }
+
+  /** Optional model-declared animation hooks (spinners, radars, pistons, control surfaces, afterburners, props). */
+  _animateHooks(item, anim, step) {
+    const model = item.model, hooks = model.anim;
+    // 1. Mount rotary barrel spinners (model.anim.spinners takes precedence over rig.spinNode; never double-step).
+    const spinTick = (item._spinTick = (item._spinTick || 0) + 1);
+    if (hooks?.spinners) {
+      for (const s of hooks.spinners) {
+        if (!s?.node) continue;
+        const active = anim.wreck ? 0 : (s.mountId ? (anim.firing[s.mountId] || 0) : (anim.engine ? 1 : 0));
+        this._stepSpinner(item, s.node, active, s.axis || 'z', s.maxRate ?? 45, step, spinTick);
+      }
+    }
+    for (const rig of Object.values(model.mounts)) {
+      if (rig.spinNode) this._stepSpinner(item, rig.spinNode, anim.wreck ? 0 : (anim.firing[rig.mountId] || 0), 'z', 48, step, spinTick);
+    }
+    // 2. Radars (opt-in list; models that already animate model.radar in animate() don't register here).
+    if (hooks?.radars && !anim.wreck && step > 0) {
+      for (const r of hooks.radars) {
+        if (!r?.node) continue;
+        const axis = r.axis || 'y';
+        r.node.rotation[axis] = (r.node.rotation[axis] - (r.rate ?? 2.4) * step) % (Math.PI * 2);
+      }
+    }
+    // 3. Hydraulic elevation pistons (aim cylinder + telescoping rod between baseAnchor and tipAnchor).
+    if (hooks?.pistons) {
+      for (const p of hooks.pistons) {
+        if (!p?.cylinder || !p.baseAnchor || !p.tipAnchor) continue;
+        const parent = p.cylinder.parent;
+        if (!parent) continue;
+        parent.updateWorldMatrix(true, false);
+        p.baseAnchor.getWorldPosition(this._a);
+        p.tipAnchor.getWorldPosition(this._b);
+        parent.worldToLocal(this._a);
+        parent.worldToLocal(this._b);
+        this._direction.subVectors(this._b, this._a);
+        const dist = Math.max(0.05, this._direction.length());
+        this._direction.divideScalar(dist);
+        p.cylinder.position.copy(this._a);
+        p.cylinder.quaternion.setFromUnitVectors(this._up, this._direction);
+        if (p.rod) {
+          p.rod.position.copy(this._a);
+          p.rod.quaternion.copy(p.cylinder.quaternion);
+          p.rod.scale.y = dist / Math.max(0.05, p.restLength || 1);
+        } else if (p.restLength > 0) {
+          p.cylinder.scale.y = dist / p.restLength;
+        }
+      }
+    }
+    // 4. Aircraft aerodynamic control surfaces (pivoted at hinge line).
+    if (hooks?.surfaces && !anim.wreck) {
+      const s = hooks.surfaces, k = step > 0 ? 1 - Math.exp(-step * 14) : 1;
+      const aileron = clamp(anim.rollRate * 0.25, -0.42, 0.42);
+      const elevator = clamp(-anim.pitchRate * 0.28, -0.38, 0.38);
+      const rudder = clamp(anim.yawRate * 0.3, -0.38, 0.38);
+      const flap = anim.grounded ? 0.3 : anim.speed < 28 ? 0.18 : 0;
+      if (s.aileronLeft) s.aileronLeft.rotation.x += (aileron - s.aileronLeft.rotation.x) * k;
+      if (s.aileronRight) s.aileronRight.rotation.x += (-aileron - s.aileronRight.rotation.x) * k;
+      if (s.elevatorLeft) s.elevatorLeft.rotation.x += (elevator - s.elevatorLeft.rotation.x) * k;
+      if (s.elevatorRight) s.elevatorRight.rotation.x += (elevator - s.elevatorRight.rotation.x) * k;
+      if (s.rudderLeft) s.rudderLeft.rotation.y += (rudder - s.rudderLeft.rotation.y) * k;
+      if (s.rudderRight) s.rudderRight.rotation.y += (rudder - s.rudderRight.rotation.y) * k;
+      if (s.flaps) s.flaps.rotation.x += (flap - s.flaps.rotation.x) * k;
+    }
+    // 5. Jet afterburner glow nodes (optional meshes scaled by throttle > 0.78).
+    if (hooks?.afterburners) {
+      const lit = anim.engine && !anim.wreck && anim.throttle > 0.78;
+      const power = lit ? clamp((anim.throttle - 0.78) / 0.22, 0, 1) : 0;
+      const flicker = lit ? 0.88 + 0.12 * Math.sin(anim.time * 67 + item.root.id) : 0;
+      for (const node of hooks.afterburners) {
+        if (!node) continue;
+        node.visible = lit;
+        if (lit) node.scale.set(0.85 + power * 0.2, 0.85 + power * 0.2, (0.45 + power * 0.85) * flicker);
+      }
+    }
+    // 6. Boat propellers (spin about local Z with speed + idle when engine is on).
+    const propellers = hooks?.propellers || model.propellers;
+    if (propellers && !anim.wreck && step > 0) {
+      const spin = Math.abs(anim.speed) > 0.1 ? anim.speed * 3.8 : anim.engine ? 6 : 0;
+      if (spin) for (let i = 0; i < propellers.length; i++) {
+        const node = propellers[i];
+        if (node) node.rotation.z = (node.rotation.z + spin * (i % 2 ? -1 : 1) * step) % (Math.PI * 2);
+      }
+    }
+    // 7. FPV quadrotor props (spin alternating CW/CCW around local Y while alive).
+    const props = hooks?.props || model.props;
+    if (props && !anim.wreck && step > 0) {
+      const spin = 65 * anim.rotorSpeed;
+      for (let i = 0; i < props.length; i++) {
+        const node = props[i];
+        if (node) node.rotation.y = (node.rotation.y + spin * (i === 0 || i === 3 ? 1 : -1) * step) % (Math.PI * 2);
+      }
+    }
+  }
+
+  _stepSpinner(item, node, active, axis, maxRate, step, tick) {
+    let state = item.spinners.get(node);
+    if (!state) { state = { rate: 0, tick: -1 }; item.spinners.set(node, state); }
+    if (state.tick === tick) return;
+    state.tick = tick;
+    const target = active > 0.05 ? maxRate : 0;
+    const response = target > state.rate ? 18 : 4.5;
+    state.rate += (target - state.rate) * (step > 0 ? 1 - Math.exp(-step * response) : 0);
+    if (state.rate < 0.05) { state.rate = 0; return; }
+    node.rotation[axis] = (node.rotation[axis] + state.rate * step) % (Math.PI * 2);
   }
 
   /** Pitch and roll fitted to the voxel support (the server's own function). */
@@ -521,12 +711,14 @@ export class VehicleView {
     state.seeded = true;
   }
 
-  /** Spring body over the running gear: squat, dive, lean and shot rock. */
+  /** Spring body over the running gear: squat, dive, lean, terrain heave and shot rock. */
   _suspension(item, row, step, cameraPosition) {
     const spring = item.spring, body = item.model.body;
+    const handling = vehicleDef(item.kind)?.handling;
+    const tracked = handling === 'tracked';
     if (!body || item.wreck) {
       if (body) body.rotation.set(0, 0, 0);
-      if (body && item.kind === 'tank') body.position.y = 0;
+      if (body && (tracked || handling === 'wheeled')) body.position.y = 0;
       return;
     }
     const speed = finite(row.speed);
@@ -535,29 +727,35 @@ export class VehicleView {
     const accel = clamp((speed - spring.speed) / step, -20, 20);
     const yawRate = angleDelta(row.yaw, spring.yaw) / step;
     spring.speed = speed; spring.yaw = row.yaw;
-    // Sample the residual under individual links only up close. The root and
+    // Sample the residual under individual links/wheels only up close. The root and
     // its authoritative ground attitude remain independent of this spring.
-    const tracked = item.kind === 'tank';
-    const support = tracked && item.model.suspension?.update(
-      !cameraPosition || cameraPosition.distanceToSquared(item.root.position) < 70 * 70 ? this.getBlock : null,
-      item.root, step);
-    const scale = tracked ? 0.75 : item.kind === 'boat' ? 0.3 : 1;
-    const targetPitch = clamp(accel * 0.004 * scale + (support?.pitch || 0) * 0.6, -0.05, 0.05);
-    const targetRoll = clamp(-yawRate * speed * 0.004 * scale + (support?.roll || 0) * 0.65, -0.06, 0.06);
+    const near = !cameraPosition || cameraPosition.distanceToSquared(item.root.position) < 70 * 70;
+    const sampler = tracked ? item.model.suspension : item.model.wheelSuspension;
+    const support = sampler?.update(near ? this.getBlock : null, item.root, step) ?? null;
+    const scale = tracked ? 0.75 : item.kind === 'boat' ? 0.3 : item.kind === 'artillery' ? 0.85 : 1;
+    // Subtle speed-scaled chassis bounce on moving wheeled vehicles (zero when parked).
+    const move = handling === 'wheeled' && !support ? clamp((Math.abs(speed) - 1.5) / 11, 0, 1) : 0;
+    const phase = this._clock * (9 + Math.abs(speed) * 0.6) + item.root.id * 1.7;
+    const rumblePitch = move * Math.sin(phase) * 0.0055;
+    const rumbleRoll = move * Math.cos(phase * 1.37) * 0.007;
+    const rumbleHeave = move * (Math.sin(phase * 1.8) * 0.014 + Math.cos(phase * 0.9) * 0.008);
+    const targetPitch = clamp(accel * 0.004 * scale + (support?.pitch || 0) * 0.6 + rumblePitch, -0.05, 0.05);
+    const targetRoll = clamp(-yawRate * speed * 0.004 * scale + (support?.roll || 0) * 0.65 + rumbleRoll, -0.06, 0.06);
+    const targetHeave = support ? support.heave * 0.65 : rumbleHeave;
     const k = VEHICLE_VIEW.spring, c = 2 * Math.sqrt(k) * VEHICLE_VIEW.damping;
     // Short substeps keep a dropped frame from snapping the cab to its stop.
-    const ticks = tracked ? Math.ceil(step * 90) : 1, dt = step / ticks;
+    const ticks = tracked || support ? Math.ceil(step * 90) : 1, dt = step / ticks;
     for (let i = 0; i < ticks; i++) {
       spring.vp += (k * (targetPitch - spring.pitch) - c * spring.vp) * dt;
       spring.vr += (k * (targetRoll - spring.roll) - c * spring.vr) * dt;
       spring.pitch = clamp(spring.pitch + spring.vp * dt, -0.12, 0.12);
       spring.roll = clamp(spring.roll + spring.vr * dt, -0.12, 0.12);
-      if (support) {
-        spring.vh += (k * (support.heave * 0.65 - spring.heave) - c * spring.vh) * dt;
+      if (support || handling === 'wheeled') {
+        spring.vh += (k * (targetHeave - spring.heave) - c * spring.vh) * dt;
         spring.heave = clamp(spring.heave + spring.vh * dt, -0.08, 0.10);
       }
     }
-    if (support) body.position.y = spring.heave;
+    if (support || handling === 'wheeled') body.position.y = spring.heave;
     body.rotation.set(spring.pitch, 0, spring.roll);
   }
 
@@ -586,15 +784,39 @@ export class VehicleView {
         driven.add(rig.yawNode);
       }
       if (rig.pitchNode !== rig.yawNode) { rig.pitchNode.rotation.x = state.pitch; rig.pitchNode.updateWorldMatrix(false, true); }
+      item.animState.mountYaw[rig.mountId] = state.yaw;
+      item.animState.mountPitch[rig.mountId] = state.pitch;
     }
   }
 
   _recoil(item, step) {
+    for (const [slotKey, entry] of item.sideRecoil) {
+      const node = entry.node;
+      if (!node) { item.sideRecoil.delete(slotKey); continue; }
+      const base = node.userData.restZ ??= node.position.z;
+      const next = entry.amount * Math.exp(-step / entry.returnTime);
+      node.position.z = base + next;
+      if (next < 0.002) { node.position.z = base; item.sideRecoil.delete(slotKey); }
+      else entry.amount = next;
+    }
     for (const [key, amount] of item.recoil) {
       const rig = item.model.mounts[key];
-      if (!rig?.recoilNode) { item.recoil.delete(key); continue; }
+      if (!rig?.recoilNode) {
+        if (rig?.recoilNodes?.length) {
+          let maxSide = 0;
+          for (const entry of item.sideRecoil.values()) {
+            if (entry.key === key && entry.amount > maxSide) maxSide = entry.amount;
+          }
+          if (maxSide >= 0.002) item.recoil.set(key, maxSide);
+          else item.recoil.delete(key);
+        } else {
+          item.recoil.delete(key);
+        }
+        continue;
+      }
       const base = rig.recoilNode.userData.restZ ??= rig.recoilNode.position.z;
-      const next = amount * Math.exp(-step / VEHICLE_VIEW.recoilReturn);
+      const tau = rig.recoilReturn ?? VEHICLE_VIEW.recoilReturn;
+      const next = amount * Math.exp(-step / tau);
       rig.recoilNode.position.z = base + next;
       if (next < 0.002) { rig.recoilNode.position.z = base; item.recoil.delete(key); }
       else item.recoil.set(key, next);
@@ -618,16 +840,43 @@ export class VehicleView {
   }
 
   /** First-person cockpit dressing (frames, panel, displays) on the local hull only, built on first use. */
-  _cockpitOverlay(item, wanted) {
-    if (wanted && !item.cockpit && hasCockpitOverlay(item.kind)) {
-      item.cockpit = makeCockpitOverlay(item.kind, { team: item.team, model: item.model });
-      if (item.cockpit) (item.model.body || item.model.group).add(item.cockpit.group);
+  _cockpitOverlay(item, wanted, step = 0, camera = null, local = null) {
+    if (wanted && !item.cockpit && cockpitOverlay.hasCockpitOverlay(item.kind)) {
+      item.cockpit = cockpitOverlay.makeCockpitOverlay(item.kind, { team: item.team, model: item.model, seatId: local?.seatId ?? null });
+      if (item.cockpit) {
+        const host = item.cockpit.frame === 'turret' && item.model.turret ? item.model.turret : (item.model.body || item.model.group);
+        host.add(item.cockpit.group);
+        if (item.cockpit.turretGroup && item.model.turret) item.model.turret.add(item.cockpit.turretGroup);
+      }
     }
-    if (item.cockpit) item.cockpit.group.visible = wanted;
-    // Live cockpits (the titan's MFDs and warning lamps) follow the presented row.
-    if (wanted) item.cockpit?.update?.(item.row);
-    // Voxel parts the dressing replaces or that would box in a first-person seat (the jeep windscreen) fold away.
-    for (const node of item.model.firstPersonHidden || []) node.visible = !wanted;
+    if (item.cockpit) {
+      item.cockpit.group.visible = wanted;
+      if (item.cockpit.turretGroup) item.cockpit.turretGroup.visible = wanted;
+    }
+    // Live cockpits (MFDs, gauges, HUDs, warning lamps) follow the presented row and seat context.
+    if (wanted && item.cockpit?.update) {
+      const ctx = this._cockpitCtx;
+      ctx.dt = step; ctx.seatId = local?.seatId ?? null; ctx.sight = local?.sight === true;
+      ctx.clock = this._clock ?? 0; ctx.time = this._clock ?? 0;
+      ctx.model = item.model; ctx.team = item.team; ctx.camera = camera; ctx.firing = item.animState.firing;
+      item.cockpit.update(item.row, ctx);
+    }
+    // Voxel parts the dressing replaces or that would box in a first-person seat fold away.
+    // Two-pass restore-then-hide so a node shared across multiple seats or lists is never clobbered.
+    const hiddenAll = item.model.firstPersonHidden;
+    const hiddenBySeat = item.model.firstPersonHiddenBySeat;
+    if (hiddenAll) for (const node of hiddenAll) if (node) node.visible = true;
+    if (hiddenBySeat) {
+      for (const seatId in hiddenBySeat) {
+        const nodes = hiddenBySeat[seatId];
+        if (nodes) for (const node of nodes) if (node) node.visible = true;
+      }
+    }
+    if (wanted) {
+      if (hiddenAll) for (const node of hiddenAll) if (node) node.visible = false;
+      const seatNodes = hiddenBySeat && local?.seatId ? hiddenBySeat[local.seatId] : null;
+      if (seatNodes) for (const node of seatNodes) if (node) node.visible = false;
+    }
   }
 
   /**
@@ -648,7 +897,7 @@ export class VehicleView {
     if (!item?.row) return null;
     const pose = { ...item.row, x: item.root.position.x, y: item.root.position.y, z: item.root.position.z,
       yaw: item.root.rotation.y, pitch: item.root.rotation.x, roll: item.root.rotation.z };
-    if (item.kind === 'tank') {
+    if (item.kind === 'tank' || item.kind === 'aa') {
       pose.cabPitch = item.model.body.rotation.x;
       pose.cabRoll = item.model.body.rotation.z;
       pose.cabHeave = item.model.body.position.y;
@@ -720,6 +969,7 @@ export class VehicleView {
   remove(id) {
     id = String(id); const item = this.items.get(id); if (!item) return;
     clearCrew(item);
+    item.cockpit?.turretGroup?.removeFromParent?.();
     item.cockpit?.dispose(); item.cockpit = null;
     item.hpBar.geometry.dispose();
     for (const mesh of item.model.kit.extraMeshes) if (mesh.userData.ownedGeometry) mesh.geometry.dispose();
@@ -733,7 +983,7 @@ export class VehicleView {
     for (const id of [...this.items.keys()]) this.remove(id);
     for (const entry of this._warmup.model?.kit?.instanced || []) entry.mesh?.dispose?.();
     for (const mesh of this._warmup.model?.kit?.extraMeshes || []) if (mesh.userData?.ownedGeometry) mesh.geometry?.dispose?.();
-    this._warmup.cockpit.dispose();
+    for (const overlay of this._warmup.cockpits || []) overlay.dispose?.();
     for (const material of this._warmup.materials) material.dispose();
     for (const geometry of this._warmup.geometries) geometry.dispose();
     this._warmup.group.removeFromParent();

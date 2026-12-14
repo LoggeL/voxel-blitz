@@ -1,13 +1,17 @@
 // Support mortar (shared/mortar-rules.js): a ribbed baseplate with its open
 // ammunition box, a bipod that traverses with the azimuth (the mount's yaw
 // node), the finned tube that elevates in it (the pitch node) and the elevating
-// screw between them, which follows the lay. Small hardware, so it is meshed in
-// 2.5 cm voxels (finePart). The tube pivot and length come from
-// VEHICLE_DEFS.mortar.mounts.tube, so the drawn muzzle is the server's. The HUD
-// icon is rendered from this model (tools/render-hud-icon.mjs).
+// screw between them, which follows the lay. The tube pivot and length come
+// from VEHICLE_DEFS.mortar.mounts.tube, so the drawn muzzle is the server's.
+// Under the round geometry profile, the hardware is built from smooth lathed
+// and swept primitives (mortar-trim.js); `?vehgeo=0` keeps the legacy 2.5 cm
+// voxel finePart mesh identically. The HUD icon is rendered from this model
+// (tools/render-hud-icon.mjs).
+import { VoxelPart } from '../voxel-model/dsl.js';
 import { VEHICLE_DEFS } from '../../../../shared/vehicle-defs.js';
 import { MORTAR_RULES } from '../../../../shared/mortar-rules.js';
-import { blueprint, createKit, buildSeatAnchors, buildMounts, finePart, finishModel } from './common.js';
+import { blueprint, createKit, buildSeatAnchors, buildMounts, finePart, finishModel, vehicleGeometryProfile } from './common.js';
+import { dressAmmoCrate, dressBaseplate, dressBipod, dressScrew, dressTube } from './mortar-trim.js';
 
 const V = 0.025;
 /** Clamp distance up the tube from its pivot, where the elevating screw takes it. */
@@ -17,7 +21,8 @@ const HEAD = Object.freeze([0, 0.33, -0.23]);
 /** The screw is authored this long and stretched to the clamp. */
 const SCREW = 0.2;
 
-function buildParts() {
+/** Legacy 2.5 cm voxel mortar (`?vehgeo=0` kill-switch fallback). */
+function buildVoxelParts() {
   const tube = VEHICLE_DEFS.mortar.mounts.tube, P = tube.pivot, length = tube.muzzle;
   const bz = P[2];
 
@@ -102,6 +107,33 @@ function buildParts() {
   return { base: base.part, bipod: bipod.part, barrel: barrel.part, screw: screw.part };
 }
 
+/** Upgraded Support mortar under the round geometry profile (4 draws, same pivots & anchors). */
+function buildRoundParts(detailed) {
+  const tube = VEHICLE_DEFS.mortar.mounts.tube, P = tube.pivot, length = tube.muzzle;
+  const bz = P[2];
+  const foot = P.map((n, i) => n + HEAD[i]);
+
+  const base = new VoxelPart('mortar-base');
+  dressBaseplate(base, bz, detailed);
+  dressAmmoCrate(base, bz, detailed);
+
+  const bipod = new VoxelPart('mortar-bipod', { pivot: P });
+  dressBipod(bipod, P, HEAD, detailed);
+
+  const barrel = new VoxelPart('mortar-tube', { pivot: P });
+  dressTube(barrel, P, length, CLAMP, detailed);
+
+  const screw = new VoxelPart('mortar-screw', { pivot: foot });
+  dressScrew(screw, foot, SCREW, detailed);
+
+  return { base, bipod, barrel, screw };
+}
+
+function buildParts() {
+  const geo = vehicleGeometryProfile('mortar');
+  return geo.round ? buildRoundParts(geo.roundDetail === 'full') : buildVoxelParts();
+}
+
 /** The Support mortar. Options: { team, material, glass, blur }. */
 export function makeMortarModel(options = {}) {
   const type = 'mortar';
@@ -114,18 +146,24 @@ export function makeMortarModel(options = {}) {
   const traverse = kit.node(body, 'mortar-yaw', P);
   kit.part(traverse, parts.bipod);
   const cradle = kit.node(traverse, 'mortar-pitch', P);
-  kit.part(cradle, parts.barrel);
+  const barrelEntry = kit.part(cradle, parts.barrel);
   const screw = kit.node(traverse, 'mortar-screw', P.map((n, i) => n + HEAD[i]));
   kit.part(screw, parts.screw);
-  /** Point the screw at the tube's clamp for the cradle's elevation. */
-  const follow = () => {
+
+  /** Point the screw at the tube's clamp for the cradle's elevation, plus subtle firing buffer kick. */
+  const follow = (_dt, state = null) => {
     const pitch = cradle.rotation.x;
     const dy = CLAMP * Math.sin(pitch) - HEAD[1], dz = -CLAMP * Math.cos(pitch) - HEAD[2];
     screw.rotation.x = Math.atan2(dz, dy);
     screw.scale.y = Math.max(0.05, Math.hypot(dy, dz)) / SCREW;
+    if (barrelEntry.mesh) {
+      const kick = Number.isFinite(state?.firing?.tube) ? Math.max(0, Math.min(1, state.firing.tube)) : 0;
+      barrelEntry.mesh.position.z = kick * 0.042;
+    }
   };
   cradle.rotation.x = MORTAR_RULES.restPitch;
   follow();
+
   // Traverse handwheels on the yaw node: the crouched operator holds them.
   const grips = {
     left: kit.anchor(traverse, 'mortar-grip-left', [P[0] - 0.16, P[1] + 0.3, P[2] + 0.05]),

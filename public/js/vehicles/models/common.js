@@ -117,8 +117,11 @@ export function buildMounts(kit, type, nodes) {
     if (anchor.sides) {
       // Fixed pods and rails fire from the side point itself; an aimed twin
       // mount (the AA's guns) from each barrel's tip, `muzzle` ahead of it.
-      anchor.sides.forEach((side, i) => muzzles.push(kit.anchor(anchor.fixed ? pitchNode : rig.recoilNode || pitchNode,
-        `${type}-${anchor.mountId}-muzzle-${i}`, anchor.fixed ? side : [side[0], side[1], side[2] - anchor.muzzle])));
+      anchor.sides.forEach((side, i) => {
+        const recoilParent = Array.isArray(rig.recoilNodes) && rig.recoilNodes[i] ? rig.recoilNodes[i] : rig.recoilNode;
+        muzzles.push(kit.anchor(anchor.fixed ? pitchNode : recoilParent || pitchNode,
+          `${type}-${anchor.mountId}-muzzle-${i}`, anchor.fixed ? side : [side[0], side[1], side[2] - anchor.muzzle]));
+      });
     } else {
       const pivot = anchor.pivot;
       const point = anchor.fixed ? pivot : [pivot[0], pivot[1], pivot[2] - anchor.muzzle];
@@ -126,7 +129,13 @@ export function buildMounts(kit, type, nodes) {
     }
     mounts[anchor.key] = {
       key: anchor.key, seatId: anchor.seatId, mountId: anchor.mountId,
-      yawNode, pitchNode, recoilNode: rig.recoilNode || null, muzzle: muzzles[0], muzzles,
+      yawNode, pitchNode, recoilNode: rig.recoilNode || null,
+      recoilNodes: Array.isArray(rig.recoilNodes) && rig.recoilNodes.length ? rig.recoilNodes : null,
+      spinNode: rig.spinNode || null,
+      recoilTravel: Number.isFinite(rig.recoilTravel) ? rig.recoilTravel : null,
+      recoilReturn: Number.isFinite(rig.recoilReturn) ? rig.recoilReturn : null,
+      hullRock: Number.isFinite(rig.hullRock) ? rig.hullRock : null,
+      muzzle: muzzles[0], muzzles,
       fixed: anchor.fixed, slavedTo: anchor.slavedTo, frame: anchor.frame, yawLimit: anchor.yawLimit,
       grips: rig.grips || null, recoil: 0,
     };

@@ -139,8 +139,12 @@ export class Reticles {
         case 'jet': this._jet(ctx, model, width, height); break;
         case 'flight': this._nose(ctx, model.nose); break;
         case 'mg': this._mg(ctx, model); break;
-        case 'aa': this.reserved.push(drawAaReticle(ctx, model, width, height,
-          { touch, text: (c, text, x, y, color) => this._text(c, text, x, y, color), shadowed })); break;
+        case 'aa': {
+          this._aaOptic(ctx, model, width, height, touch);
+          this.reserved.push(drawAaReticle(ctx, model, width, height,
+            { touch, text: (c, text, x, y, color) => this._text(c, text, x, y, color), shadowed }));
+          break;
+        }
         default: break;
       }
       if (model.hull) this._hull(ctx, model.hull, width, height, touch);
@@ -686,33 +690,100 @@ export class Reticles {
     // The gun marks stay inside the brackets, below the tape and above the console (desktop).
     return { top: tapeBottom + 16, bottom: touch ? 110 : height - consoleBox.top + 16, left: 44, right: 44 };
   }
+  /** Subtle SPAAG fire-control optic framing & cardinal mil-ticks around the 35mm flak reticle. */
+  _aaOptic(ctx, m, width, height, touch = false) {
+    const { x, y } = m.center;
+    const tone = m.overheated ? RED : m.track?.onTarget ? GREEN : '#7ef29ab8';
+    ctx.save();
+    glow(ctx, m.overheated ? RED : GREEN, 4);
+    // Cardinal mil-ticks anchored to the outer rim of the 34 px flak circle (keeps center crystal clear).
+    ctx.lineWidth = 1.4; ctx.strokeStyle = tone;
+    shadowed(ctx, () => {
+      ctx.beginPath();
+      for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
+        const ca = Math.cos(a), sa = Math.sin(a);
+        ctx.moveTo(x + ca * 34, y + sa * 34);
+        ctx.lineTo(x + ca * 44, y + sa * 44);
+      }
+      // Fine 45° diagonal bracket pips.
+      for (const a of [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75]) {
+        const ca = Math.cos(a), sa = Math.sin(a);
+        ctx.moveTo(x + ca * 28, y + sa * 28);
+        ctx.lineTo(x + ca * 34, y + sa * 34);
+      }
+      ctx.stroke();
+    });
+    // Compact optical corner gate framing on desktop (cleanly clear of radar scope & HUD panels).
+    if (!touch && width >= 720 && height >= 480) {
+      const gx = 92, gy = 62, arm = 12;
+      ctx.lineWidth = 1.25; ctx.strokeStyle = m.track ? '#ff8a3da8' : '#7ef29a70';
+      shadowed(ctx, () => {
+        ctx.beginPath();
+        for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          ctx.moveTo(x + sx * (gx - arm), y + sy * gy);
+          ctx.lineTo(x + sx * gx, y + sy * gy);
+          ctx.lineTo(x + sx * gx, y + sy * (gy - arm));
+        }
+        ctx.stroke();
+      });
+    }
+    ctx.restore();
+  }
+
   _pods(ctx, m) {
     const p = m.pip ?? m.center;
-    ctx.lineWidth = 2; ctx.strokeStyle = AMBER;
+    const tone = m.reload > 0 ? WHITE : AMBER;
+    ctx.save();
+    glow(ctx, tone, 5);
+    ctx.lineWidth = 1.8; ctx.strokeStyle = tone;
     shadowed(ctx, () => {
+      // Gunship rocket convergence ring with cardinal wing & I-beam elevation ticks.
       ctx.beginPath(); ctx.arc(p.x, p.y, 14, 0, TAU); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(p.x - 22, p.y); ctx.lineTo(p.x - 14, p.y); ctx.moveTo(p.x + 14, p.y); ctx.lineTo(p.x + 22, p.y); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(p.x - 26, p.y); ctx.lineTo(p.x - 14, p.y);
+      ctx.moveTo(p.x + 14, p.y); ctx.lineTo(p.x + 26, p.y);
+      ctx.moveTo(p.x - 26, p.y - 4); ctx.lineTo(p.x - 26, p.y + 4);
+      ctx.moveTo(p.x + 26, p.y - 4); ctx.lineTo(p.x + 26, p.y + 4);
+      ctx.moveTo(p.x, p.y - 20); ctx.lineTo(p.x, p.y - 14);
+      ctx.moveTo(p.x, p.y + 14); ctx.lineTo(p.x, p.y + 20);
+      ctx.stroke();
       ctx.beginPath(); ctx.arc(p.x, p.y, 2, 0, TAU); ctx.stroke();
     });
     if (m.reload > 0) {
       ctx.lineWidth = 3; ctx.strokeStyle = WHITE;
-      shadowed(ctx, () => { ctx.beginPath(); ctx.arc(p.x, p.y, 19, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - m.reload)); ctx.stroke(); });
+      shadowed(ctx, () => { ctx.beginPath(); ctx.arc(p.x, p.y, 20, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - m.reload)); ctx.stroke(); });
+    } else if (Number.isFinite(m.ammo) && m.ammo > 0) {
+      // Subtle lower-arc salvo fullness indicator.
+      const frac = Math.min(1, m.ammo / 14);
+      ctx.lineWidth = 2; ctx.strokeStyle = '#ffcf5ca0';
+      shadowed(ctx, () => { ctx.beginPath(); ctx.arc(p.x, p.y, 19, Math.PI * 0.72, Math.PI * (0.72 - 0.44 * frac), true); ctx.stroke(); });
     }
+    ctx.restore();
     const ammo = m.reload > 0 ? 'RELOADING' : Number.isFinite(m.ammo) ? `${m.ammo} RKT` : 'RKT';
-    this._text(ctx, `${ammo} · ${m.convergence} M`, p.x, p.y + 36, m.reload > 0 ? WHITE : AMBER);
+    this._text(ctx, `${ammo} · ${m.convergence} M`, p.x, p.y + 36, tone);
   }
 
   _gimbal(ctx, m, width, height, touch = false) {
     if (m.sensor) { this._sensor(ctx, m, width, height, touch); return; }
     const { x, y } = m.center;
     // Crosshair on the camera ray (the chin camera looks along the gun).
-    ctx.lineWidth = 1.5; ctx.strokeStyle = m.overheated ? RED : WHITE;
+    ctx.save();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = m.overheated ? RED : m.missile ? GREEN : WHITE;
     shadowed(ctx, () => {
       ctx.beginPath();
-      ctx.moveTo(x - 16, y); ctx.lineTo(x - 6, y); ctx.moveTo(x + 6, y); ctx.lineTo(x + 16, y);
-      ctx.moveTo(x, y - 16); ctx.lineTo(x, y - 6); ctx.moveTo(x, y + 6); ctx.lineTo(x, y + 16);
+      ctx.moveTo(x - 18, y); ctx.lineTo(x - 6, y); ctx.moveTo(x + 6, y); ctx.lineTo(x + 18, y);
+      ctx.moveTo(x, y - 18); ctx.lineTo(x, y - 6); ctx.moveTo(x, y + 6); ctx.lineTo(x, y + 18);
+      if (m.missile) {
+        // SACLOS missile guidance gate corners.
+        for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          ctx.moveTo(x + sx * 19, y + sy * 12); ctx.lineTo(x + sx * 19, y + sy * 19); ctx.lineTo(x + sx * 12, y + sy * 19);
+        }
+      }
       ctx.stroke();
     });
+    ctx.fillStyle = m.overheated ? RED : WHITE;
+    ctx.beginPath(); ctx.arc(x, y, 1.5, 0, TAU); ctx.fill();
+    ctx.restore();
     // Gimbal box: the gun's yaw / pitch envelope with the current pointing dot. On phones the
     // tap-to-exit prompt sits under the crosshair (portrait 50% + 120 px, landscape 108 px above
     // the bottom), so the box goes beside the crosshair (landscape) or ends above the prompt.
@@ -726,18 +797,25 @@ export class Reticles {
   /** The gun's yaw / pitch envelope with the pointing dot, the heat bar and its label. */
   _gimbalBox(ctx, m, bx, by, bw, bh, label = m.missile ? missileText(m.missile) : '25MM CHIN \u00B7 GIMBAL') {
     this.reserved.push({ left: bx - 4, top: by - 20, right: bx + bw + 4, bottom: by + bh + 12 });
+    ctx.save();
+    ctx.fillStyle = '#030c0855';
+    ctx.fillRect(bx, by, bw, bh);
     ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffffff90';
     shadowed(ctx, () => { ctx.strokeRect(bx, by, bw, bh); });
     const u = 0.5 - (m.yaw / m.yawLimit) / 2;
     const v = (m.pitchMax - m.pitch) / (m.pitchMax - m.pitchMin);
     const dx = bx + Math.max(0, Math.min(1, u)) * bw, dy = by + Math.max(0, Math.min(1, v)) * bh;
+    ctx.strokeStyle = '#ffffff40'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(bx + bw / 2, by); ctx.lineTo(bx + bw / 2, by + bh);
+    ctx.moveTo(bx, by + bh / 2); ctx.lineTo(bx + bw, by + bh / 2);
+    ctx.stroke();
     ctx.fillStyle = m.overheated ? RED : AMBER;
     ctx.beginPath(); ctx.arc(dx, dy, 4, 0, TAU); ctx.fill();
-    ctx.strokeStyle = '#ffffff40'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(bx + bw / 2, by); ctx.lineTo(bx + bw / 2, by + bh); ctx.stroke();
     // Heat bar under the box.
     ctx.fillStyle = '#0008'; ctx.fillRect(bx, by + bh + 6, bw, 4);
     ctx.fillStyle = m.overheated ? RED : m.heat > 0.75 ? AMBER : CYAN; ctx.fillRect(bx, by + bh + 6, bw * m.heat, 4);
+    ctx.restore();
     this._text(ctx, m.overheated ? 'OVERHEAT' : label, bx + bw / 2, by - 6, m.overheated ? RED : WHITE);
   }
 
@@ -755,13 +833,15 @@ export class Reticles {
     const fh = touch ? Math.min(height * (narrow ? 0.26 : 0.4), 220) : Math.min(height * 0.38, 320);
     const left = x - fw / 2, right = x + fw / 2, top = y - fh / 2, bottom = y + fh / 2;
     const line = m.overheated ? RED : SENSOR;
+    ctx.save();
+    glow(ctx, m.overheated ? RED : PHOS, 4);
     // Range brackets with stadia ticks.
     ctx.lineWidth = 1.5; ctx.strokeStyle = SENSOR_DIM;
     shadowed(ctx, () => {
       ctx.beginPath();
       for (const side of [-1, 1]) {
         const bx = side < 0 ? left : right;
-        ctx.moveTo(bx - side * 12, top); ctx.lineTo(bx, top); ctx.lineTo(bx, bottom); ctx.lineTo(bx - side * 12, bottom);
+        ctx.moveTo(bx - side * 14, top); ctx.lineTo(bx, top); ctx.lineTo(bx, bottom); ctx.lineTo(bx - side * 14, bottom);
         for (let k = 1; k < 8; k++) {
           const ty = top + (fh * k) / 8;
           ctx.moveTo(bx, ty); ctx.lineTo(bx - side * (k % 2 ? 5 : 9), ty);
@@ -769,13 +849,31 @@ export class Reticles {
       }
       ctx.stroke();
     });
-    // Bar reticle on the sight line: four bars around an open centre and a dot.
-    const gap = 14, horizontal = touch ? 34 : 46, vertical = touch ? 28 : 38;
-    ctx.lineWidth = 2.5; ctx.strokeStyle = line;
+    // Bar reticle on the sight line: four bars around an open centre, mil-dot stadia ticks and centre dot.
+    const gap = 14, horizontal = touch ? 36 : 50, vertical = touch ? 28 : 40;
+    ctx.lineWidth = 2.4; ctx.strokeStyle = line;
     shadowed(ctx, () => {
       ctx.beginPath();
       ctx.moveTo(x - horizontal, y); ctx.lineTo(x - gap, y); ctx.moveTo(x + gap, y); ctx.lineTo(x + horizontal, y);
       ctx.moveTo(x, y - vertical); ctx.lineTo(x, y - gap); ctx.moveTo(x, y + gap); ctx.lineTo(x, y + vertical);
+      ctx.stroke();
+    });
+    // Fine TADS mil-stadia ticks along horizontal bars + missile guidance gate corners when armed.
+    ctx.lineWidth = 1.2; ctx.strokeStyle = SENSOR_DIM;
+    shadowed(ctx, () => {
+      ctx.beginPath();
+      for (const side of [-1, 1]) {
+        for (const d of [24, 36]) {
+          if (d >= horizontal) continue;
+          ctx.moveTo(x + side * d, y - 4); ctx.lineTo(x + side * d, y + 4);
+        }
+      }
+      if (m.missile) {
+        const g = 22, arm = 7;
+        for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          ctx.moveTo(x + sx * g, y + sy * (g - arm)); ctx.lineTo(x + sx * g, y + sy * g); ctx.lineTo(x + sx * (g - arm), y + sy * g);
+        }
+      }
       ctx.stroke();
     });
     ctx.fillStyle = line;
@@ -786,6 +884,7 @@ export class Reticles {
       ctx.lineWidth = 1.5; ctx.strokeStyle = onTarget ? SENSOR_DIM : AMBER;
       shadowed(ctx, () => { ctx.beginPath(); ctx.arc(p.x, p.y, 9, 0, TAU); ctx.stroke(); });
     }
+    ctx.restore();
     // Readouts above the frame: rangefinder (left), sensor mode and zoom (centre), heading / elevation (right).
     ctx.save();
     ctx.font = `700 ${touch ? 12 : 14}px "Rajdhani", "Barlow Condensed", system-ui, sans-serif`;
@@ -810,8 +909,22 @@ export class Reticles {
 
   _door(ctx, m, width) {
     const { x, y } = m.center;
-    ctx.lineWidth = 1.5; ctx.strokeStyle = m.overheated ? RED : WHITE;
-    shadowed(ctx, () => { ctx.beginPath(); ctx.arc(x, y, 10, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, 1.5, 0, TAU); ctx.stroke(); });
+    ctx.save();
+    ctx.lineWidth = 1.6; ctx.strokeStyle = m.overheated ? RED : WHITE;
+    shadowed(ctx, () => {
+      // M134 reflex ring sight with 4-cardinal ticks and open center dot.
+      ctx.beginPath(); ctx.arc(x, y, 11, 0, TAU); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x - 19, y); ctx.lineTo(x - 11, y); ctx.moveTo(x + 11, y); ctx.lineTo(x + 19, y);
+      ctx.moveTo(x, y - 19); ctx.lineTo(x, y - 11); ctx.moveTo(x, y + 11); ctx.lineTo(x, y + 19);
+      ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, y, 1.6, 0, TAU); ctx.stroke();
+    });
+    // Integrated barrel heat arc hugging the reflex ring when firing.
+    if (m.heat > 0.01) {
+      ctx.lineWidth = 2.6; ctx.strokeStyle = m.overheated ? RED : m.heat > 0.75 ? AMBER : CYAN;
+      shadowed(ctx, () => { ctx.beginPath(); ctx.arc(x, y, 16, Math.PI * 0.75, Math.PI * 0.75 + Math.PI * 1.5 * Math.min(1, m.heat)); ctx.stroke(); });
+    }
     // Arc limit bracket: the traverse window and where the gun sits in it.
     const r = Math.min(150, width * 0.22);
     const span = m.arc;
@@ -825,57 +938,151 @@ export class Reticles {
       ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * (r - 7), y + Math.sin(a) * (r - 7)); ctx.lineTo(x + Math.cos(a) * (r + 7), y + Math.sin(a) * (r + 7));
       ctx.strokeStyle = m.atLimit ? RED : WHITE; ctx.lineWidth = 2; ctx.stroke();
     }
+    ctx.restore();
     this._text(ctx, m.atLimit ? 'ARC LIMIT' : m.overheated ? 'OVERHEAT' : `DOOR GUN · ${m.side.toUpperCase()}`, x, y + 34, m.atLimit || m.overheated ? RED : WHITE);
   }
 
   _mg(ctx, m) {
     const p = m.barrel ?? m.center;
-    ctx.lineWidth = 1.5; ctx.strokeStyle = m.overheated ? RED : WHITE;
+    ctx.save();
+    if (m.missile) {
+      // Sight-guided TOW SACLOS optical reticle: crisp stadia crosshairs, optical corner gate & reload arc.
+      const tone = m.missile.ready ? GREEN : AMBER;
+      glow(ctx, tone, 5);
+      ctx.lineWidth = 1.6; ctx.strokeStyle = tone;
+      shadowed(ctx, () => {
+        ctx.beginPath();
+        ctx.moveTo(p.x - 36, p.y); ctx.lineTo(p.x - 6, p.y);
+        ctx.moveTo(p.x + 6, p.y); ctx.lineTo(p.x + 36, p.y);
+        ctx.moveTo(p.x, p.y - 24); ctx.lineTo(p.x, p.y - 6);
+        ctx.moveTo(p.x, p.y + 6); ctx.lineTo(p.x, p.y + 24);
+        // Horizontal mil-stadia range/lead hashes.
+        for (const d of [14, 24, 32]) {
+          ctx.moveTo(p.x - d, p.y - 4); ctx.lineTo(p.x - d, p.y + 4);
+          ctx.moveTo(p.x + d, p.y - 4); ctx.lineTo(p.x + d, p.y + 4);
+        }
+        // Subtle optical guidance gate corners.
+        for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          ctx.moveTo(p.x + sx * 44, p.y + sy * 22);
+          ctx.lineTo(p.x + sx * 44, p.y + sy * 29);
+          ctx.lineTo(p.x + sx * 36, p.y + sy * 29);
+        }
+        ctx.stroke();
+      });
+      ctx.fillStyle = WHITE;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 1.6, 0, TAU); ctx.fill();
+      if (m.missile.reload > 0) {
+        ctx.lineWidth = 2.6; ctx.strokeStyle = AMBER;
+        shadowed(ctx, () => { ctx.beginPath(); ctx.arc(p.x, p.y, 15, -Math.PI / 2, -Math.PI / 2 + TAU * (1 - m.missile.reload)); ctx.stroke(); });
+      }
+      ctx.restore();
+      this._text(ctx, missileText(m.missile), p.x, p.y + 42, tone);
+      return;
+    }
+    // Pintle / bow / roof HMG reflex sight: 3-post cross + crisp center dot + heat arc.
+    ctx.lineWidth = 1.6; ctx.strokeStyle = m.overheated ? RED : WHITE;
     shadowed(ctx, () => {
       ctx.beginPath();
-      ctx.moveTo(p.x - 13, p.y); ctx.lineTo(p.x - 5, p.y); ctx.moveTo(p.x + 5, p.y); ctx.lineTo(p.x + 13, p.y);
-      ctx.moveTo(p.x, p.y + 5); ctx.lineTo(p.x, p.y + 13);
+      ctx.moveTo(p.x - 15, p.y); ctx.lineTo(p.x - 5, p.y); ctx.moveTo(p.x + 5, p.y); ctx.lineTo(p.x + 15, p.y);
+      ctx.moveTo(p.x, p.y + 5); ctx.lineTo(p.x, p.y + 15);
+      // Subtle top aperture tick so target head stays visible.
+      ctx.moveTo(p.x, p.y - 12); ctx.lineTo(p.x, p.y - 8);
       ctx.stroke();
     });
+    ctx.fillStyle = m.overheated ? RED : GREEN;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 1.5, 0, TAU); ctx.fill();
     if (m.heat > 0) {
       ctx.lineWidth = 2.5; ctx.strokeStyle = m.overheated ? RED : m.heat > 0.75 ? AMBER : CYAN;
-      shadowed(ctx, () => { ctx.beginPath(); ctx.arc(p.x, p.y, 18, Math.PI * 0.75, Math.PI * 0.75 + Math.PI * 1.5 * m.heat); ctx.stroke(); });
+      shadowed(ctx, () => { ctx.beginPath(); ctx.arc(p.x, p.y, 19, Math.PI * 0.75, Math.PI * 0.75 + Math.PI * 1.5 * m.heat); ctx.stroke(); });
     }
-    // A sight-guided launcher (the AT jeep's TOW): rounds and readiness under the crosshair.
-    if (m.missile) this._text(ctx, missileText(m.missile), p.x, p.y + 34, m.missile.ready ? GREEN : AMBER);
+    ctx.restore();
   }
 
   _jet(ctx, m, width, height) {
     const b = m.boresight ?? m.center;
     // Older models without instruments keep their speed / altitude tapes.
     if (!m.flight) this._instruments(ctx, { speedKmh: m.speedKmh, agl: null, altitude: m.altitude, throttle: null, rotor: false }, width, height);
-    // Boresight cross.
-    ctx.lineWidth = 1.5; ctx.strokeStyle = GREEN;
+    ctx.save();
+    glow(ctx, GREEN, 5);
+    // Collimated fighter waterline / boresight symbol (open center dot + crisp horizon wings).
+    ctx.lineWidth = 1.6; ctx.strokeStyle = GREEN;
     shadowed(ctx, () => {
-      ctx.beginPath(); ctx.moveTo(b.x - 10, b.y); ctx.lineTo(b.x + 10, b.y); ctx.moveTo(b.x, b.y - 10); ctx.lineTo(b.x, b.y + 10); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(b.x - 18, b.y); ctx.lineTo(b.x - 7, b.y); ctx.lineTo(b.x - 4, b.y + 4);
+      ctx.moveTo(b.x + 18, b.y); ctx.lineTo(b.x + 7, b.y); ctx.lineTo(b.x + 4, b.y + 4);
+      ctx.moveTo(b.x, b.y - 11); ctx.lineTo(b.x, b.y - 5);
+      ctx.stroke();
     });
-    if (m.ccip !== undefined) { this._ccip(ctx, m, b, width, height); return; }
-    // Gun funnel: walls converge on the boresight from below (bullet drop envelope).
-    ctx.lineWidth = 1.5; ctx.strokeStyle = '#7ef29ab0';
-    shadowed(ctx, () => {
-      for (const side of [-1, 1]) {
+    ctx.fillStyle = GREEN;
+    ctx.beginPath(); ctx.arc(b.x, b.y, 1.5, 0, TAU); ctx.fill();
+    // Subtle collimated pitch ladder reference bars nestled inside the combiner glass on desktop.
+    if (width >= 760 && height >= 520) {
+      ctx.lineWidth = 1.2; ctx.strokeStyle = '#7ef29a85';
+      shadowed(ctx, () => {
         ctx.beginPath();
-        ctx.moveTo(b.x + side * 9, b.y + 4);
-        ctx.quadraticCurveTo(b.x + side * 16, b.y + 70, b.x + side * 46, b.y + 150);
+        for (const dy of [-26, 36]) {
+          for (const side of [-1, 1]) {
+            ctx.moveTo(b.x + side * 38, b.y + dy);
+            ctx.lineTo(b.x + side * 56, b.y + dy);
+            ctx.lineTo(b.x + side * 56, b.y + dy + (dy < 0 ? 5 : -5));
+          }
+        }
         ctx.stroke();
-      }
-    });
+      });
+    }
+    if (m.ccip !== undefined) { ctx.restore(); this._ccip(ctx, m, b, width, height); return; }
+    if (m.weapon === 'aaMissile') {
+      // AA Missile seeker FOV reticle: dashed green acquisition ring around boresight.
+      ctx.lineWidth = 1.4; ctx.strokeStyle = '#7ef29aa8';
+      ctx.setLineDash([7, 5]);
+      shadowed(ctx, () => { ctx.beginPath(); ctx.arc(b.x, b.y, 44, 0, TAU); ctx.stroke(); });
+      ctx.setLineDash([]);
+    } else {
+      // Gun funnel: walls converge on the boresight from below (bullet drop envelope) with 200m / 400m ticks.
+      ctx.lineWidth = 1.5; ctx.strokeStyle = '#7ef29ab8';
+      shadowed(ctx, () => {
+        for (const side of [-1, 1]) {
+          ctx.beginPath();
+          ctx.moveTo(b.x + side * 9, b.y + 6);
+          ctx.quadraticCurveTo(b.x + side * 16, b.y + 70, b.x + side * 46, b.y + 150);
+          ctx.stroke();
+          // Range stadia wing ticks along the funnel walls.
+          ctx.beginPath();
+          ctx.moveTo(b.x + side * 16, b.y + 52); ctx.lineTo(b.x + side * 22, b.y + 52);
+          ctx.moveTo(b.x + side * 28, b.y + 102); ctx.lineTo(b.x + side * 35, b.y + 102);
+          ctx.stroke();
+        }
+      });
+    }
     if (m.pipper) {
       const p = m.pipper;
       ctx.lineWidth = 2; ctx.strokeStyle = AMBER;
-      shadowed(ctx, () => { ctx.beginPath(); ctx.arc(p.x, p.y, 11, 0, TAU); ctx.stroke(); ctx.beginPath(); ctx.arc(p.x, p.y, 1.8, 0, TAU); ctx.stroke(); });
+      shadowed(ctx, () => {
+        ctx.beginPath(); ctx.arc(p.x, p.y, 11, 0, TAU); ctx.stroke();
+        ctx.beginPath(); ctx.arc(p.x, p.y, 1.8, 0, TAU); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(p.x - 16, p.y); ctx.lineTo(p.x - 11, p.y);
+        ctx.moveTo(p.x + 11, p.y); ctx.lineTo(p.x + 16, p.y);
+        ctx.stroke();
+      });
       this._text(ctx, `${p.range} M`, p.x, p.y - 17, AMBER);
     }
     if (m.target) {
       const t = m.target;
-      ctx.lineWidth = 1.5; ctx.strokeStyle = RED;
-      shadowed(ctx, () => { ctx.strokeRect(t.x - 14, t.y - 14, 28, 28); });
+      ctx.lineWidth = 1.6; ctx.strokeStyle = RED;
+      shadowed(ctx, () => {
+        // Crisp target designator corner box.
+        const s = 14, arm = 6;
+        ctx.beginPath();
+        for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          ctx.moveTo(t.x + sx * s, t.y + sy * (s - arm));
+          ctx.lineTo(t.x + sx * s, t.y + sy * s);
+          ctx.lineTo(t.x + sx * (s - arm), t.y + sy * s);
+        }
+        ctx.stroke();
+      });
     }
+    ctx.restore();
     if (m.heat > 0) {
       ctx.fillStyle = '#0008'; ctx.fillRect(width / 2 - 40, height / 2 + 60, 80, 3);
       ctx.fillStyle = m.heat >= 0.999 ? RED : m.heat > 0.75 ? AMBER : GREEN; ctx.fillRect(width / 2 - 40, height / 2 + 60, 80 * m.heat, 3);
@@ -1065,16 +1272,22 @@ export class Reticles {
     ctx.beginPath(); ctx.arc(x, y, 1.6, 0, TAU); ctx.fill();
   }
 
-  /** Nose marker of an unarmed pilot seat: a small gun cross where the nose points. */
+  /** Nose marker of an unarmed pilot seat: tactical glowing waterline wings and top reference tick. */
   _nose(ctx, nose) {
     if (!nose) return;
-    ctx.lineWidth = 1.5; ctx.strokeStyle = GREEN;
+    ctx.save();
+    glow(ctx, GREEN, 5);
+    ctx.lineWidth = 1.6; ctx.strokeStyle = GREEN;
     shadowed(ctx, () => {
       ctx.beginPath();
-      ctx.moveTo(nose.x - 11, nose.y); ctx.lineTo(nose.x - 4, nose.y); ctx.moveTo(nose.x + 4, nose.y); ctx.lineTo(nose.x + 11, nose.y);
-      ctx.moveTo(nose.x, nose.y - 4); ctx.lineTo(nose.x, nose.y - 9);
+      ctx.moveTo(nose.x - 16, nose.y); ctx.lineTo(nose.x - 6, nose.y); ctx.lineTo(nose.x - 3, nose.y + 3);
+      ctx.moveTo(nose.x + 16, nose.y); ctx.lineTo(nose.x + 6, nose.y); ctx.lineTo(nose.x + 3, nose.y + 3);
+      ctx.moveTo(nose.x, nose.y - 5); ctx.lineTo(nose.x, nose.y - 11);
       ctx.stroke();
     });
+    ctx.fillStyle = GREEN;
+    ctx.beginPath(); ctx.arc(nose.x, nose.y, 1.4, 0, TAU); ctx.fill();
+    ctx.restore();
   }
 
   _locker(ctx, locker, width, height) {

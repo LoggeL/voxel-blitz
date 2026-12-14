@@ -29,10 +29,10 @@ export const VEHICLE_BLAST_STYLE = Object.freeze({
  * column is snapshot-driven in VehicleFx so late joiners see it too.
  */
 export const VEHICLE_DESTRUCTION_STYLE = Object.freeze({
-  tossTags: Object.freeze(['turret', 'gun', 'barrel', 'rws', 'rotor', 'pintle']),
+  tossTags: Object.freeze(['turret', 'gun', 'barrel', 'rws', 'rotor', 'pintle', 'radar', 'radar-track', 'pod', 'turntable', 'ring', 'outboard', 'tail-rotor']),
   tossSpeed: Object.freeze([11, 15]),
   cookoffDelay: Object.freeze([0.7, 2.4]),
-  cookoffCount: Object.freeze({ jeep: 1, tank: 2, helicopter: 2, transport: 2, plane: 1, boat: 1 }),
+  cookoffCount: Object.freeze({ jeep: 1, jeep_at: 2, tank: 2, aa: 2, artillery: 2, helicopter: 2, transport: 2, plane: 1, boat: 1 }),
   smokingFragments: 3,
   ringParticles: 26,
   cookoff: Object.freeze({
@@ -232,7 +232,7 @@ export class VehicleDestructionFX {
   /** One or two secondary detonations as stored ammunition or fuel cooks off. */
   _scheduleCookoffs(id, type, x, y, z, radius) {
     const style = VEHICLE_DESTRUCTION_STYLE;
-    const count = style.cookoffCount[vehicleHullType(type)] ?? 1;
+    const count = style.cookoffCount[type] ?? style.cookoffCount[vehicleHullType(type)] ?? 1;
     for (let i = 0; i < count; i++) {
       const delay = style.cookoffDelay[0] + this._rand() * (style.cookoffDelay[1] - style.cookoffDelay[0]);
       const spread = radius * .18;

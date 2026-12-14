@@ -17,6 +17,9 @@ import { DUST_TINTS } from '../fx/presets.js';
 import { canonicalMountKey, isAircraftType, rowMaxHp } from './voxel-model/anchors.js';
 import { ParachuteFx } from './parachute-fx.js';
 import { TankGroundFx } from './tank-ground-fx.js';
+import { WheeledGroundFx } from './vehicle-ground-fx.js';
+import { AircraftFx } from './aircraft-fx.js';
+import { BoatWakeFx } from './boat-wake-fx.js';
 import { TITAN_WEAPON_META } from '../../../shared/titan-contract.js';
 
 /** Presentation tuning (no gameplay values). */
@@ -193,9 +196,6 @@ void main() {
   #include <colorspace_fragment>
 }
 `;
-
-// Scratch for marks tilted onto smooth ground.
-const TILT = new THREE.Quaternion(), UP = new THREE.Vector3();
 
 /** Ring buffer of flat quads (track/tyre marks on the ground, scorch marks on hulls). */
 export class DecalLayer {
@@ -430,11 +430,18 @@ export class VehicleFx {
     this.group.name = 'vehicle-fx';
     root?.add(this.group);
     this.decals = new DecalLayer(this.group, { capacity: VEHICLE_FX.decalCapacity, fade: VEHICLE_FX.decalFadeSeconds, name: 'vehicle-track-decals',
-      onRemove: (slot, meta) => this.tankGround.release(slot, meta) });
+      onRemove: (slot, meta) => { this.tankGround.release(slot, meta); this.wheeledGround.release(slot, meta); } });
+    const groundFn = this.ground.bind(this);
     this.tankGround = new TankGroundFx({ decals: this.decals, particles: fx, getBlock: this.getBlock,
-      ground: this.ground.bind(this), tint: blockDustTint });
+      ground: groundFn, tint: blockDustTint });
+    this.wheeledGround = new WheeledGroundFx({ decals: this.decals, particles: fx, getBlock: this.getBlock,
+      ground: groundFn, tint: blockDustTint, stampStep: VEHICLE_FX.trackStamp });
     this.hullMarks = new DecalLayer(this.group, { capacity: VEHICLE_FX.hullMarkCapacity, fade: VEHICLE_FX.hullMarkSeconds, name: 'vehicle-hull-marks' });
     this.sprites = new LightSprites(this.group, VEHICLE_FX.lightCapacity);
+    const rateFn = this._rate.bind(this);
+    this.aircraftFx = new AircraftFx({ particles: fx, sprites: this.sprites, tint: blockDustTint, config: VEHICLE_FX,
+      agl: this._agl.bind(this), rate: rateFn, count: this._count.bind(this) });
+    this.boatWake = new BoatWakeFx({ particles: fx, config: VEHICLE_FX, rate: rateFn });
     // Canopies, ejection seats and the jet's canopy glass (synced per frame from the player rows).
     this.parachutes = new ParachuteFx({ group: this.group, fx, cameraShake, sfx });
     this.state = new Map();       // vehicleId -> per-hull FX state
@@ -446,6 +453,7 @@ export class VehicleFx {
     this.counts = Object.create(null);
     this._v = new THREE.Vector3(); this._w = new THREE.Vector3(); this._q = new THREE.Quaternion();
     this._m = new THREE.Matrix4(); this._s = new THREE.Vector3();
+    this._lightCol = [0, 0, 0]; this._exPos = [0, 0, 0]; this._exDir = [0, 0, 0];
     this._disposed = false;
   }
 
@@ -454,6 +462,7 @@ export class VehicleFx {
   /** Clear just the impressions affected by a voxel or shape edit. */
   terrainChanged(x, y, z) {
     this.tankGround.terrainChanged(x, y, z);
+    this.wheeledGround.terrainChanged(x, y, z);
   }
 
   /**
@@ -507,13 +516,16 @@ export class VehicleFx {
     const item = this.view?.item(ev.vehicleId);
     const self = item ? this._rowIsSelf(item.row) : String(ev.id) === this.selfId;
     const pose = item ? this.view.mountWorldPose(ev.vehicleId, ev.mount, { side: finite(ev.side) }) : null;
+    const rig = pose?.key ? item?.model?.mounts?.[pose.key] : null;
     const origin = pose?.origin ?? vec(ev.o);
     const dir = pose?.dir ?? vec(ev.d);
     if (!origin || !origin.every(Number.isFinite)) return false;
     this._count('shoot');
     if (Object.hasOwn(TITAN_WEAPON_META, weapon)) return this._titanShot(ev, weapon, meta, item, self, origin, dir);
     if (meta.kind === 'bomb') {
-      // A bomb leaves the pylon with no flash: the release clunk and a small jolt.
+      // A bomb leaves the pylon with a crisp ejector puff, release clunk and small jolt.
+      const inherit = item?.row ? [finite(item.row.vx), finite(item.row.vy), finite(item.row.vz)] : null;
+      this.fx?.emit('smoke', origin, { count: 5, dir: [0, -1, 0], speed: 1.6, scale: 0.45, alpha: 0.45, life: 0.55, velocity: inherit });
       this.sfx?.vehicleBombRelease?.(origin, { self });
       if (self) this.shake?.add(0.04);
       return true;
@@ -563,6 +575,11 @@ export class VehicleFx {
       const end = vec(segment?.end);
       if (ev.tracer) this._tracer(origin, dir, end, weapon);
       if (segment?.hit) this._impact(segment.hit, end);
+      this.view?.kick(ev.vehicleId, ev.mount, rig?.recoilTravel != null ? 1 : (weapon === 'hmg' ? 0.14 : weapon === 'planeCannon' ? 0.1 : 0.06), { side: finite(ev.side) });
+      if (weapon === 'doorMinigun' || weapon === 'hmg' || weapon === 'planeCannon') {
+        this.fx?.emit('smoke', origin, { count: 1, dir, speed: 1.1, scale: weapon === 'planeCannon' ? 0.42 : 0.3, alpha: 0.4, life: 0.38, velocity: inherit });
+        if (ev.tracer && (weapon === 'doorMinigun' || weapon === 'hmg')) this._casing(origin, dir);
+      }
       const index = item ? this._mountIndex(item, ev.mount) : -1;
       const heat = index >= 0 && Array.isArray(item.row?.mounts?.[index]) ? finite(item.row.mounts[index][3]) / 100 : 0;
       this.sfx?.vehicleGun?.(`${ev.vehicleId}:${ev.mount}`, origin, weapon, { heat, self });
@@ -570,10 +587,12 @@ export class VehicleFx {
       return true;
     }
     if (weapon === 'chinCannon' || weapon === 'flak35') {
-      // The AA's 35 mm: a bigger muzzle puff, the hull's gun kicks back, its own procedural report (audio/field-cues.js).
+      // The AA's twin 35 mm / heli chin cannon: crisp muzzle puff, sparks, recoil kick and flash.
       const flak = weapon === 'flak35';
-      this.fx?.emit('smoke', origin, { count: flak ? 3 : 2, dir, speed: 1.5, scale: flak ? 0.55 : 0.4 });
-      if (flak) { this.view?.kick(ev.vehicleId, ev.mount, 0.35); this._flashLight(origin, 0.35); }
+      this.fx?.emit('smoke', origin, { count: flak ? 4 : 2, dir, speed: flak ? 1.8 : 1.5, scale: flak ? 0.58 : 0.42, velocity: inherit });
+      this.fx?.emit('spark', origin, { count: flak ? 4 : 3, dir, speed: 1.6, spread: 0.35, velocity: inherit });
+      this.view?.kick(ev.vehicleId, ev.mount, rig?.recoilTravel != null ? 1 : (flak ? 0.42 : 0.25), { side: finite(ev.side) });
+      this._flashLight(origin, flak ? 0.42 : 0.28);
       if (flak) this.sfx?.fieldCue?.('flak_shot', origin, { self });
       else this.sfx?.vehicleAutocannon?.(origin, { self });
       if (self) this.shake?.add(flak ? 0.05 : 0.04);
@@ -582,10 +601,13 @@ export class VehicleFx {
     if (ARTILLERY_ROCKETS.has(weapon)) {
       // Rocket truck: the backblast out of the pod's rear, dust off the ground behind it, the pod's kick, the light.
       const big = weapon === 'artyCluster', back = [-dir[0], -dir[1], -dir[2]];
-      this.fx?.emit('smoke', origin, { count: big ? 26 : 16, dir: back, speed: big ? 6 : 4.5, scale: big ? 1.4 : 1, spread: 0.5 });
-      this.fx?.emit('fire', origin, { count: big ? 8 : 5, dir: back, speed: 3, scale: 0.6, spread: 0.3 });
-      const behind = [origin[0] + back[0] * 5, origin[1], origin[2] + back[2] * 5];
-      const below = this.ground(behind[0], origin[1], behind[2], 6);
+      const rearAnchor = item?.model?.emitters?.backblast?.[0]?.node;
+      const blastAt = rearAnchor ? this._anchorPos(rearAnchor) : origin;
+      this.fx?.emit('smoke', origin, { count: big ? 10 : 6, dir, speed: 2.6, scale: 0.75, spread: 0.45 });
+      this.fx?.emit('smoke', blastAt, { count: big ? 26 : 16, dir: back, speed: big ? 6 : 4.5, scale: big ? 1.4 : 1, spread: 0.5 });
+      this.fx?.emit('fire', blastAt, { count: big ? 10 : 6, dir: back, speed: 3.4, scale: big ? 0.85 : 0.65, spread: 0.32 });
+      const behind = [blastAt[0] + back[0] * 4, blastAt[1], blastAt[2] + back[2] * 4];
+      const below = this.ground(behind[0], blastAt[1], behind[2], 6);
       if (below && !below.fluid) this._ring(behind, below.y, big ? 16 : 10, big ? 6 : 4.5, blockDustTint(below.block));
       this.view?.kick(ev.vehicleId, ev.mount, big ? 1 : 0.6);
       this._flashLight(origin, big ? 1.2 : 0.8);
@@ -595,8 +617,18 @@ export class VehicleFx {
     }
     // Rocket pods and missiles: launch puff (the trail follows projectileLaunch).
     // A guided AT round (heli GUIDED MSL, the AT jeep's TOW) kicks a big backblast.
-    const guided = GUIDED_MISSILES.has(weapon);
-    this.fx?.emit('smoke', origin, { count: weapon === 'aaMissile' ? 10 : guided ? 14 : 5, dir: [-dir[0], -dir[1], -dir[2]], speed: guided ? 3 : 2, scale: guided ? 0.8 : 0.6, velocity: inherit });
+    const guided = GUIDED_MISSILES.has(weapon), back = [-dir[0], -dir[1], -dir[2]];
+    this.fx?.emit('smoke', origin, { count: weapon === 'aaMissile' ? 10 : guided ? 14 : 6, dir: back, speed: guided ? 3.2 : 2.2, scale: guided ? 0.85 : 0.62, velocity: inherit });
+    if (guided || weapon === 'helicopterRocket') {
+      this.fx?.emit('fire', origin, { count: guided ? 5 : 2, dir: back, speed: guided ? 2.8 : 1.6, scale: guided ? 0.55 : 0.4, spread: 0.25, velocity: inherit });
+    }
+    if (weapon === 'towMissile') {
+      const behind = [origin[0] + back[0] * 2.5, origin[1], origin[2] + back[2] * 2.5];
+      const below = this.ground(behind[0], origin[1], behind[2], 4);
+      if (below && !below.fluid) this._ring(behind, below.y, 10, 4, blockDustTint(below.block));
+      this.view?.kick(ev.vehicleId, ev.mount, 0.35);
+      this._flashLight(origin, 0.55);
+    }
     this.sfx?.vehicleMissileLaunch?.(origin, { self, kind: weapon === 'aaMissile' ? 'aa' : guided ? 'atgm' : 'pod' });
     if (self) this.shake?.add(weapon === 'aaMissile' || guided ? 0.08 : 0.05);
     return true;
@@ -802,9 +834,10 @@ export class VehicleFx {
     }
     if (bomb) this._flashLight(pos, 1.6);
     if (ev.vehicleWeapon === 'flak35' && !(below && !below.fluid)) {
-      // Flak airburst: a hanging black puff with a hot core.
-      this.fx?.emit('smoke', pos, { count: 7, dir: [0, 0.2, 0], speed: 1.4, scale: 1.25, spread: 1, color0: [0.07, 0.07, 0.07], color1: [0.16, 0.15, 0.14] });
-      this.fx?.emit('spark', pos, { count: 6, dir: [0, 1, 0], speed: 3, spread: 1 });
+      // Flak airburst: a hanging black puff with a crisp hot core and sparks.
+      this.fx?.emit('smoke', pos, { count: 8, dir: [0, 0.2, 0], speed: 1.5, scale: 1.3, spread: 1, color0: [0.06, 0.06, 0.06], color1: [0.16, 0.15, 0.14] });
+      this.fx?.emit('fire', pos, { count: 2, dir: [0, 0, 0], speed: 0.4, scale: 0.72, life: 0.14, spread: Math.PI });
+      this.fx?.emit('spark', pos, { count: 7, dir: [0, 1, 0], speed: 3.4, spread: 1 });
     }
     this.shake?.addExplosion(pos, radius, this.camera);
     return true;
@@ -1049,7 +1082,7 @@ export class VehicleFx {
     // it). Continuous emitters close over anchors of the detached old model,
     // so they would stay at its last pose: rebind them to the new model.
     if (state.model !== item.model) {
-      if (state.model) { this._releaseEmitters(state); state.travel = []; state.belts = null; }
+      if (state.model) { this._releaseEmitters(state); state.travel = []; state.belts = null; state.wheelTracks = null; }
       state.model = item.model;
     }
     const row = item.row, emitters = item.model.emitters || {};
@@ -1076,97 +1109,41 @@ export class VehicleFx {
     state.columnFire = this._sustain(state.columnFire, wreckFire, fireAnchor || item.root, 'fire', 26, { scale: 1.4 });
     if (state.smoke) state.smoke.rate = smokeRate;
 
-    if (wreck) { state.last = null; state.belts = null; return; }
+    if (wreck) { state.last = null; state.belts = null; state.wheelTracks = null; return; }
     const def = vehicleDef(item.kind), handling = def?.handling;
     const occupied = vehicleOccupiedSeats(row).length > 0;
     const engine = (status.engine || occupied) && row.engineOn !== false;
     const speed = Math.abs(finite(row.speed));
 
-    // Ground: block-tinted dust, track and tyre marks, exhaust.
-    if (handling === 'wheeled' || handling === 'tracked') {
-      const trackSpeed = Math.max(speed, Math.abs(finite(row.leftTrackSpeed)), Math.abs(finite(row.rightTrackSpeed)));
-      if (item.kind === 'tank') {
-        const stamps = this.tankGround.update(item, state, this.camera, status);
-        if (stamps) this.counts.decal = (this.counts.decal || 0) + stamps;
-      } else if (trackSpeed > VEHICLE_FX.dustSpeed) {
-        const count = this._rate(state, 'dust', (trackSpeed - VEHICLE_FX.dustSpeed) * (handling === 'tracked' ? 3.2 : 2.4), step);
-        for (let i = 0; i < count; i++) {
-          const anchor = emitters.dust?.[(i + Math.floor(this.time * 7)) % Math.max(1, emitters.dust.length)];
-          if (!anchor) break;
-          const at = this._anchorPos(anchor);
-          const below = this.ground(at[0], at[1] + 0.5, at[2], 2);
-          if (!below || below.fluid) continue;
-          const tint = blockDustTint(below.block);
-          this.fx?.emit('dust', [at[0], below.y + 0.1, at[2]], { count: 1, dir: [0, 1, 0], speed: 0.6 + trackSpeed * 0.06,
-            scale: 0.8 + trackSpeed * 0.05, color0: tint, color1: tint, ground: below.y });
-        }
-      }
-      if (item.kind !== 'tank') this._tracks(item, state, handling === 'tracked');
-      if (engine) {
-        const rate = VEHICLE_FX.exhaustIdle + Math.min(1, speed / 10) * VEHICLE_FX.exhaustMoving;
+    // Ground: Tank-grade cleat imprints for all tracked hulls (tank + AA),
+    // surface-aware tyre tracks, roostertails, clods and ford splashes for wheeled hulls, plus exhaust.
+    if (handling === 'tracked' || handling === 'wheeled') {
+      const stamps = handling === 'tracked'
+        ? this.tankGround.update(item, state, this.camera, status)
+        : this.wheeledGround.update(item, state, this.camera, status, step);
+      if (stamps) this.counts.decal = (this.counts.decal || 0) + stamps;
+      if (engine && emitters.exhaust?.length) {
+        const heavy = handling === 'tracked' || item.kind === 'artillery';
+        const rate = (VEHICLE_FX.exhaustIdle + Math.min(1, speed / 10) * VEHICLE_FX.exhaustMoving) * (heavy ? 1.1 : 0.9);
         const count = this._rate(state, 'exhaust', rate, step);
         for (let i = 0; i < count; i++) {
-          const source = emitters.exhaust?.[i % Math.max(1, emitters.exhaust.length)];
+          const source = emitters.exhaust[i % emitters.exhaust.length];
           if (!source) break;
-          const dir = this._w.fromArray(source.direction).applyQuaternion(item.root.quaternion).toArray();
-          this.fx?.emit('exhaust', this._anchorPos(source.node), { count: 1, dir, speed: 0.6 + speed * 0.05 });
+          source.node.getWorldPosition(this._v);
+          this._exPos[0] = this._v.x; this._exPos[1] = this._v.y; this._exPos[2] = this._v.z;
+          this._w.fromArray(source.direction).applyQuaternion(item.root.quaternion);
+          this._exDir[0] = this._w.x; this._exDir[1] = this._w.y; this._exDir[2] = this._w.z;
+          this.fx?.emit('exhaust', this._exPos, { count: 1, dir: this._exDir, speed: 0.6 + speed * 0.05, scale: heavy ? 1.05 : 0.85 });
         }
       }
     } else if (handling === 'rotor') {
-      this._rotorWash(item, state, step);
-      if (engine && finite(row.rotorSpeed) > 0.2) {
-        const count = this._rate(state, 'exhaust', 8 * finite(row.rotorSpeed), step);
-        for (let i = 0; i < count; i++) {
-          const source = emitters.exhaust?.[i % Math.max(1, emitters.exhaust.length)];
-          if (!source) break;
-          const dir = this._w.fromArray(source.direction).applyQuaternion(item.root.quaternion).toArray();
-          this.fx?.emit('exhaust', this._anchorPos(source.node), { count: 1, dir, speed: 0.8, scale: 0.6, alpha: 0.6 });
-        }
-      }
+      this.aircraftFx.updateHelicopter(item, state, step, this.time, engine);
     } else if (handling === 'fixedwing') {
-      this._jet(item, state, step);
+      this.aircraftFx.updateJet(item, state, step, this.time, occupied);
     } else if (handling === 'boat') {
-      this._boatWake(item, state, step, finite(row.speed), engine);
+      this.boatWake.update(item, state, step, this.time, finite(row.speed), engine);
     }
     this._lights(item, engine);
-  }
-
-  /**
-   * Patrol boat: a foaming wake off the stern and the outboards that grows with
-   * speed, white spray off the bow shoulders on the plane, outboard exhaust.
-   */
-  _boatWake(item, state, step, signed, engine) {
-    const emitters = item.model.emitters || {}, speed = Math.abs(signed);
-    const back = this._w.set(0, 0, signed >= 0 ? 1 : -1).applyQuaternion(item.root.quaternion).toArray();
-    if (speed > VEHICLE_FX.wakeSpeed) {
-      const wake = emitters.wake || [];
-      const count = this._rate(state, 'wake', (speed - VEHICLE_FX.wakeSpeed) * 3.4, step);
-      for (let i = 0; i < count && wake.length; i++) {
-        const at = this._anchorPos(wake[(i + Math.floor(this.time * 11)) % wake.length]);
-        this.fx?.emit('water', at, { count: 1, dir: [back[0] * 0.6, 1, back[2] * 0.6], speed: 0.6 + speed * 0.09,
-          scale: 0.7 + speed * 0.05, alpha: 0.45, ground: at[1] - 0.05 });
-      }
-    }
-    if (speed > VEHICLE_FX.spraySpeed) {
-      const spray = emitters.spray || [];
-      const count = this._rate(state, 'spray', (speed - VEHICLE_FX.spraySpeed) * 2.6, step);
-      const right = this._v.set(1, 0, 0).applyQuaternion(item.root.quaternion).toArray();
-      for (let i = 0; i < count && spray.length; i++) {
-        const k = (i + Math.floor(this.time * 13)) % spray.length, side = k === 0 ? -1 : 1;
-        const at = this._anchorPos(spray[k]);
-        this.fx?.emit('water', at, { count: 1, dir: [right[0] * side + back[0] * 0.4, 0.8, right[2] * side + back[2] * 0.4],
-          speed: 1.5 + speed * 0.12, scale: 0.5 + speed * 0.03, alpha: 0.55, ground: at[1] - 0.1 });
-      }
-    }
-    if (engine) {
-      const count = this._rate(state, 'exhaust', VEHICLE_FX.exhaustIdle * 0.6 + Math.min(1, speed / 10) * VEHICLE_FX.exhaustMoving * 0.5, step);
-      for (let i = 0; i < count; i++) {
-        const source = emitters.exhaust?.[i % Math.max(1, emitters.exhaust.length)];
-        if (!source) break;
-        const dir = this._w.fromArray(source.direction).applyQuaternion(item.root.quaternion).toArray();
-        this.fx?.emit('exhaust', this._anchorPos(source.node), { count: 1, dir, speed: 0.5 + speed * 0.04, scale: 0.7 });
-      }
-    }
   }
 
   /** Keep or drop a continuous emitter bound to an anchor's world position. */
@@ -1178,33 +1155,6 @@ export class VehicleFx {
     return this.fx?.addEmitter({ kind, pos: position, rate, params }) || null;
   }
 
-  _tracks(item, state, tracked) {
-    const anchors = item.model.emitters?.tracks || [];
-    if (!anchors.length) return;
-    if (!state.travel.length) state.travel = anchors.map(anchor => this._anchorPos(anchor));
-    anchors.forEach((anchor, i) => {
-      const at = this._anchorPos(anchor), last = state.travel[i];
-      const moved = Math.hypot(at[0] - last[0], at[2] - last[2]);
-      if (moved < VEHICLE_FX.trackStamp) return;
-      if (moved > 6) { state.travel[i] = at; return; } // teleport or respawn
-      state.travel[i] = at;
-      const below = this.ground(at[0], at[1] + 0.6, at[2], 2);
-      if (!below || below.fluid) return;
-      const yaw = Math.atan2(at[0] - last[0], at[2] - last[2]);
-      this._q.setFromAxisAngle(this._w.set(0, 1, 0), yaw);
-      // Marks lie flat on the surface under them, tilted with the ground.
-      const x = (at[0] + last[0]) / 2, z = (at[2] + last[2]) / 2;
-      const normal = below.field?.normalAt(x, z) ?? null;
-      if (normal) this._q.premultiply(TILT.setFromUnitVectors(this._w, UP.set(normal.x, normal.y, normal.z)));
-      const y = below.field?.surfaceY(x, z) ?? below.y;
-      this._s.set(tracked ? 0.62 : 0.3, 1, moved + 0.04);
-      this._m.compose(this._v.set(x, y + (normal ? 0.04 : 0.025), z), this._q, this._s);
-      const tint = blockDustTint(below.block).map(v => v * 0.38);
-      this.decals.add(this._m, tint, tracked ? 0.55 : 0.42);
-      this._count('decal');
-    });
-  }
-
   _agl(item, state) {
     if (state.aglAt > this.time - 0.15 && state.agl) return state.agl;
     const p = item.root.position;
@@ -1212,68 +1162,6 @@ export class VehicleFx {
     state.agl = ground ? { height: p.y - ground.y, ground } : { height: Infinity, ground: null };
     state.aglAt = this.time;
     return state.agl;
-  }
-
-  _rotorWash(item, state, step) {
-    const rotor = Math.max(0, Math.min(1, finite(item.row.rotorSpeed)));
-    if (rotor < 0.3) return;
-    const agl = this._agl(item, state);
-    if (!agl.ground || agl.height > VEHICLE_FX.rotorWashAgl) return;
-    const strength = rotor * (1 - Math.max(0, agl.height) / VEHICLE_FX.rotorWashAgl);
-    const count = this._rate(state, 'wash', 40 * strength, step);
-    const p = item.root.position, radius = item.model.emitters?.rotor?.radius ?? 5;
-    const fluid = agl.ground.fluid;
-    const tint = fluid ? null : blockDustTint(agl.ground.block);
-    for (let i = 0; i < count; i++) {
-      const a = Math.random() * Math.PI * 2, r = radius * (0.4 + Math.random() * 0.5);
-      const at = [p.x + Math.cos(a) * r, agl.ground.y + 0.15, p.z + Math.sin(a) * r];
-      if (fluid) this.fx?.emit('water', at, { count: 1, dir: [Math.cos(a), 0.5, Math.sin(a)], speed: 1.4, ground: agl.ground.y - 0.1 });
-      else this.fx?.emit('dust', at, { count: 1, dir: [Math.cos(a), 0.15, Math.sin(a)], speed: 2.2 + strength * 3, scale: 1.2,
-        color0: tint, color1: tint, ground: agl.ground.y });
-    }
-    if (count) this._count(fluid ? 'spray' : 'wash');
-  }
-
-  _jet(item, state, step) {
-    const row = item.row, emitters = item.model.emitters || {};
-    const power = Math.max(0, Math.min(1, finite(row.enginePower ?? row.throttle)));
-    const occupied = vehicleOccupiedSeats(row).length > 0;
-    if (!occupied || row.engineOn === false || power <= 0.01) return;
-    const back = this._w.set(0, 0, 1).applyQuaternion(item.root.quaternion).toArray();
-    const velocity = [finite(row.vx), finite(row.vy), finite(row.vz)];
-    // Afterburner above 80 % power: a hot, short plume at each nozzle.
-    if (power > 0.8) {
-      const count = this._rate(state, 'burner', 90 * (power - 0.8) / 0.2, step);
-      for (let i = 0; i < count; i++) {
-        const nozzle = emitters.afterburner?.[i % Math.max(1, emitters.afterburner.length)];
-        if (!nozzle) break;
-        this.fx?.emit('fire', this._anchorPos(nozzle.node), { count: 1, dir: back, speed: 4, scale: 0.7, life: 0.4,
-          color0: [2.2, 1.6, 3.4], color1: [3, 1.2, 0.3], velocity });
-      }
-      if (count) this._count('afterburner');
-    }
-    const agl = this._agl(item, state);
-    if (agl.height > VEHICLE_FX.contrailAgl) {
-      const count = this._rate(state, 'contrail', 30, step);
-      for (let i = 0; i < count; i++) {
-        const tip = emitters.wingtips?.[i % Math.max(1, emitters.wingtips.length)];
-        if (tip) this.fx?.emit('water', this._anchorPos(tip), { count: 1, speed: 0.1, life: 3, scale: 0.6, alpha: 0.8, near: true });
-      }
-      if (count) this._count('contrail');
-    }
-    // Wingtip vortices when the authoritative velocity turns hard (high G).
-    if (state.vel && step > 0) {
-      const g = Math.hypot(velocity[0] - state.vel[0], velocity[1] - state.vel[1], velocity[2] - state.vel[2]) / step / 9.81;
-      if (g > VEHICLE_FX.vortexG) {
-        const count = this._rate(state, 'vortex', 60, step);
-        for (let i = 0; i < count; i++) {
-          const tip = emitters.wingtips?.[i % Math.max(1, emitters.wingtips.length)];
-          if (tip) this.fx?.emit('water', this._anchorPos(tip), { count: 1, speed: 0.05, life: 0.5, scale: 0.3, alpha: 0.7 });
-        }
-        if (count) this._count('vortex');
-      }
-    }
-    state.vel = velocity;
   }
 
   _lights(item, engine) {
@@ -1291,7 +1179,10 @@ export class VehicleFx {
         if (phase > 0.07) continue;
       }
       light.node.getWorldPosition(this._v);
-      this.sprites.push(this._v, look.color.map(c => c * gain), look.size);
+      this._lightCol[0] = look.color[0] * gain;
+      this._lightCol[1] = look.color[1] * gain;
+      this._lightCol[2] = look.color[2] * gain;
+      this.sprites.push(this._v, this._lightCol, look.size);
     }
   }
 
@@ -1375,6 +1266,9 @@ export class VehicleFx {
     for (const [id, state] of [...this.state]) this._dropHull(id, state);
     for (const id of [...this.missiles.keys()]) this._endTrail(id);
     this.tankGround.dispose();
+    this.wheeledGround.dispose();
+    this.aircraftFx.dispose();
+    this.boatWake.dispose();
     this.decals.dispose();
     this.hullMarks.dispose();
     this.sprites.dispose();

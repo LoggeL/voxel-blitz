@@ -281,9 +281,15 @@ function dash(p, scheme) {
   for (let x = -0.9; x <= 0.91; x += 0.12) p.tube([x, 1.62, -0.482], [x, 1.628, -0.482], 0.008, STEEL, 6);
   for (const x of [-0.65, -0.19, 0.46, 0.9]) p.slab(onFace(x, 1.56, 0.008), [0.008, 0.15, 0.004], dark, slant);
   // Instrument binnacle behind the wheel, proud of the cowl, with its glare visor.
-  p.slab([-0.4, 1.652, -0.436], [0.34, 0.15, 0.04], GUNMETAL, 0.45);
-  p.tube([-0.56, 1.731, -0.446], [-0.24, 1.731, -0.446], 0.011, BLACK);
-  for (const x of [-0.56, -0.24]) { p.ball([x, 1.731, -0.446], 0.011, BLACK); p.tube([x, 1.731, -0.446], [x, 1.643, -0.404], 0.007, BLACK, 6); }
+  p.slab([-0.39, 1.652, -0.436], [0.39, 0.155, 0.044], GUNMETAL, 0.45);
+  p.tube([-0.575, 1.734, -0.448], [-0.205, 1.734, -0.448], 0.011, BLACK);
+  for (const x of [-0.575, -0.205]) { p.ball([x, 1.734, -0.448], 0.011, BLACK); p.tube([x, 1.734, -0.448], [x, 1.643, -0.404], 0.007, BLACK, 6); }
+  // Transmission tunnel shifter & 4WD transfer lever between the front seats (visible when glancing down/right).
+  p.box([-0.08, 0.92, -0.32], [0.08, 1.06, 0.08], dark);
+  p.tube([0.0, 1.04, -0.18], [0.02, 1.36, -0.12], 0.011, GUNMETAL, 8);
+  p.ball([0.02, 1.375, -0.118], 0.024, BLACK);
+  p.tube([-0.045, 1.04, -0.02], [-0.045, 1.24, 0.02], 0.009, GUNMETAL, 6);
+  p.ball([-0.045, 1.252, 0.022], 0.018, LEATHER);
   // Switch plate: three bat-handle toggles and the starter button.
   p.slab(onFace(0.045, 1.565, 0.012), [0.18, 0.085, 0.008], GUNMETAL, slant);
   for (let i = 0; i < 3; i++) {
@@ -392,10 +398,13 @@ function pintleGun(p, scheme) {
   p.tube([0, 0, -0.68], [0, 0, -0.34], 0.042, GUNMETAL, 14);
   for (let i = 0; i < 5; i++) p.ring([0, 0, -0.64 + i * 0.06], 0.043, 0.005, BLACK, { segments: 20 });
   p.tube([0, 0, -1.0], [0, 0, -0.93], 0.034, GUNMETAL, 12);
-  // Sights.
+  // Sights: front post + rear machined anti-air / reflex ring sight.
   p.box([-0.008, 0.02, -0.92], [0.008, 0.09, -0.9], BLACK);
-  p.box([-0.035, 0.085, 0.02], [0.035, 0.095, 0.05], BLACK);
-  for (const x of [-0.03, 0.03]) p.box([x - 0.006, 0.09, 0.025], [x + 0.006, 0.135, 0.045], BLACK);
+  p.box([-0.035, 0.085, 0.01], [0.035, 0.102, 0.06], GUNMETAL);
+  p.ring([0, 0.154, 0.035], 0.046, 0.0055, BLACK, { segments: 24 });
+  p.tube([-0.044, 0.154, 0.035], [-0.016, 0.154, 0.035], 0.0025, STEEL, 6);
+  p.tube([0.016, 0.154, 0.035], [0.044, 0.154, 0.035], 0.0025, STEEL, 6);
+  p.tube([0, 0.108, 0.035], [0, 0.132, 0.035], 0.0025, STEEL, 6);
   // Spade grips and butterfly trigger.
   for (const x of [-0.14, 0.14]) {
     p.tube([x * 0.35, -0.03, 0.2], [x, -0.03, 0.27], 0.014, GUNMETAL);
@@ -433,13 +442,16 @@ function towTube(p, scheme) {
   p.tube([0, 0.2, -0.3], [0, 0.2, 0.04], 0.016, BLACK);
   for (const z of [-0.3, 0.04]) { p.tube([0, 0.15, z], [0, 0.2, z], 0.014, GUNMETAL); p.ball([0, 0.2, z], 0.016, BLACK); }
   p.slab([0.095, 0.134, 0.34], [0.09, 0.006, 0.16], 0xcdbf6a);
-  // Optical sight: armoured box, hooded objective and the rubber eyepiece.
+  // Optical sight: armoured box, hooded thermal objective, micrometer knobs, umbilical cable & rubber eyepiece.
   p.box([-0.37, -0.12, -0.42], [-0.19, 0.12, 0.2], GUNMETAL);
   p.box([-0.38, 0.12, -0.44], [-0.18, 0.138, 0.02], worn);
   p.tube([-0.28, 0, -0.45], [-0.28, 0, -0.42], 0.075, BLACK, 20);
-  p.tube([-0.28, 0, -0.452], [-0.28, 0, -0.45], 0.052, 0x2c5560, 20);
+  p.tube([-0.28, 0, -0.452], [-0.28, 0, -0.45], 0.054, 0x2e706c, 20);
+  p.ring([-0.28, 0, -0.452], 0.068, 0.008, STEEL, { segments: 20 });
   p.tube([-0.28, 0.03, 0.2], [-0.28, 0.03, 0.31], 0.036, BLACK, 16);
   p.ring([-0.28, 0.03, 0.31], 0.038, 0.014, RUBBER, { segments: 20 });
+  // Coiled guidance cable from optical unit to traverse box.
+  p.tube([-0.24, -0.12, 0.12], [-0.12, -0.22, 0.24], 0.011, BLACK, 8);
   for (const z of [-0.3, -0.05, 0.12]) p.ball([-0.28, 0.142, z], 0.012, STEEL);
   for (const z of [-0.16, 0.06]) p.tube([-0.378, 0.06, z], [-0.41, 0.06, z], 0.026, BLACK, 12);
   p.tube([-0.2, -0.02, -0.1], [-0.12, -0.02, -0.1], 0.03, dark);
@@ -500,45 +512,50 @@ function wheelParts(p) {
 }
 
 let dials = null;
-/** Dial faces (speedometer, hull gauge, mirror reflection) on one canvas; null without a DOM. */
+/** Dial faces (speedometer, hull gauge, RPM tachometer, mirror reflection) on one canvas; null without a DOM. */
 function dialAtlas() {
   if (dials !== null) return dials || null;
   const canvas = globalThis.document?.createElement?.('canvas');
   const g = canvas?.getContext?.('2d');
   if (!g || typeof g.arc !== 'function' || typeof g.fillText !== 'function') { dials = false; return null; }
-  canvas.width = 768; canvas.height = 256;
-  const face = (x0, label, unit, { start, sweep, marks, labels = [], red = null }) => {
+  canvas.width = 1024; canvas.height = 256;
+  const face = (x0, label, unit, { start, sweep, marks, labels = [], red = null, redStart = 0 }) => {
     g.save(); g.translate(x0 + 128, 128);
-    g.fillStyle = '#121413'; g.beginPath(); g.arc(0, 0, 126, 0, Math.PI * 2); g.fill();
-    if (red) { g.strokeStyle = '#a83a28'; g.lineWidth = 14; g.beginPath(); g.arc(0, 0, 108, -start, -start + sweep * red); g.stroke(); }
-    g.strokeStyle = '#d8d6c8';
+    g.fillStyle = '#0f1412'; g.beginPath(); g.arc(0, 0, 126, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#25332a'; g.lineWidth = 5; g.beginPath(); g.arc(0, 0, 118, 0, Math.PI * 2); g.stroke();
+    if (red) { g.strokeStyle = '#b83c28'; g.lineWidth = 14; g.beginPath(); g.arc(0, 0, 106, -start + sweep * redStart, -start + sweep * (redStart + red)); g.stroke(); }
+    g.strokeStyle = '#dde6d2';
     for (let i = 0; i <= marks; i++) {
       const a = start - sweep * i / marks, major = i % 2 === 0;
       g.lineWidth = major ? 6 : 3;
-      g.beginPath(); g.moveTo(Math.cos(a) * (major ? 94 : 104), -Math.sin(a) * (major ? 94 : 104));
-      g.lineTo(Math.cos(a) * 116, -Math.sin(a) * 116); g.stroke();
+      g.beginPath(); g.moveTo(Math.cos(a) * (major ? 92 : 103), -Math.sin(a) * (major ? 92 : 103));
+      g.lineTo(Math.cos(a) * 115, -Math.sin(a) * 115); g.stroke();
     }
-    g.fillStyle = '#e8e6d8'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#e8f0dc'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = 'bold 25px sans-serif';
     labels.forEach((text, i) => {
       const a = start - sweep * i / (labels.length - 1);
-      g.fillText(text, Math.cos(a) * 71, -Math.sin(a) * 71);
+      g.fillText(text, Math.cos(a) * 70, -Math.sin(a) * 70);
     });
     g.font = 'bold 22px sans-serif'; g.fillText(label, 0, 46);
-    if (unit) { g.font = '19px sans-serif'; g.fillText(unit, 0, 72); }
+    if (unit) { g.font = '18px sans-serif'; g.fillStyle = '#9db29c'; g.fillText(unit, 0, 72); }
+    // Subtle instrument glass reflection highlight.
+    g.fillStyle = 'rgba(220,255,235,0.06)';
+    g.beginPath(); g.arc(-32, -44, 72, 0, Math.PI * 2); g.fill();
     g.restore();
   };
   face(0, 'km/h', '', { start: Math.PI * 1.25, sweep: Math.PI * 1.5, marks: 12, labels: ['0', '20', '40', '60', '80', '100', '120'] });
-  face(256, 'HULL', '', { start: Math.PI * 7 / 6, sweep: Math.PI * 4 / 3, marks: 8, red: 0.35 });
+  face(256, 'HULL', '', { start: Math.PI * 7 / 6, sweep: Math.PI * 4 / 3, marks: 8, red: 0.35, redStart: 0 });
+  face(512, 'RPM', 'x1000', { start: Math.PI * 1.25, sweep: Math.PI * 1.5, marks: 10, labels: ['0', '1', '2', '3', '4', '5'], red: 0.22, redStart: 0.78 });
   // Mirror glass in neutral values (tinted by the haze): sky, a broken
   // treeline, the road falling away behind and a diagonal glint.
   const sky = g.createLinearGradient(0, 0, 0, 256);
   for (const [at, colour] of [[0, '#c4c6c8'], [0.5, '#f2f2f0'], [0.52, '#67665c'], [1, '#34342c']]) sky?.addColorStop(at, colour);
-  g.fillStyle = sky ?? '#c4c6c8'; g.fillRect(512, 0, 256, 256);
+  g.fillStyle = sky ?? '#c4c6c8'; g.fillRect(768, 0, 256, 256);
   g.fillStyle = '#55584c';
-  for (let i = 0; i < 22; i++) g.fillRect(512 + i * 12, 128 - Math.floor(hash(i, 21) * 4) * 7, 12, Math.floor(hash(i, 21) * 4) * 7 + 5);
-  g.fillStyle = '#8b887e'; g.beginPath(); g.moveTo(632, 132); g.lineTo(652, 132); g.lineTo(748, 256); g.lineTo(560, 256); g.closePath(); g.fill();
-  g.fillStyle = 'rgba(255,255,255,0.16)'; g.beginPath(); g.moveTo(540, 0); g.lineTo(600, 0); g.lineTo(512, 150); g.lineTo(512, 60); g.closePath(); g.fill();
+  for (let i = 0; i < 22; i++) g.fillRect(768 + i * 12, 128 - Math.floor(hash(i, 21) * 4) * 7, 12, Math.floor(hash(i, 21) * 4) * 7 + 5);
+  g.fillStyle = '#8b887e'; g.beginPath(); g.moveTo(888, 132); g.lineTo(908, 132); g.lineTo(1004, 256); g.lineTo(816, 256); g.closePath(); g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.16)'; g.beginPath(); g.moveTo(796, 0); g.lineTo(856, 0); g.lineTo(768, 150); g.lineTo(768, 60); g.closePath(); g.fill();
   dials = new THREE.CanvasTexture(canvas);
   dials.colorSpace = THREE.SRGBColorSpace;
   dials.anisotropy = 4;
@@ -546,10 +563,10 @@ function dialAtlas() {
   return dials;
 }
 
-/** A flat geometry showing one of the three atlas cells. */
+/** A flat geometry showing one of the four atlas cells. */
 function cell(geometry, index) {
   const uv = geometry.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setX(i, (index + uv.getX(i)) / 3);
+  for (let i = 0; i < uv.count; i++) uv.setX(i, (index + uv.getX(i)) / 4);
   return geometry;
 }
 
@@ -600,19 +617,19 @@ export function makeJeepCockpit({ team = 'neutral', model = null } = {}) {
     cowl.ring([x, y + normal[1] * 0.002, z + normal[2] * 0.002], radius, radius * 0.1, CHROME, { normal, segments: 32 });
     return needle;
   };
-  // Between the hands: the hull gauge and lamp flank the speedometer. The
-  // gauge sits left, clear of the portrait phone's SEAT button.
+  // Between the hands: hull gauge left, speedometer centre, RPM tachometer right, warning lamp upper-right.
   const speedNeedle = gauge(-0.4, 1.6645, -0.408, 0.058, 0, 0.45, 'speed');
-  const hullNeedle = gauge(-0.497, 1.6465, -0.399, 0.031, 1, 0.45, 'hull');
-  // Low-hull warning lamp right of the speedometer.
-  const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.017, 16), materials.lamp);
+  const hullNeedle = gauge(-0.502, 1.6465, -0.399, 0.032, 1, 0.45, 'hull');
+  const rpmNeedle = gauge(-0.298, 1.6465, -0.399, 0.032, 2, 0.45, 'rpm');
+  // Low-hull warning lamp upper-right of the speedometer.
+  const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.014, 16), materials.lamp);
   lamp.name = 'hull-lamp';
-  lamp.position.set(-0.321, 1.669 - DROP, -0.408);
+  lamp.position.set(-0.242, 1.688 - DROP, -0.418);
   lamp.rotation.x = -0.45;
   group.add(lamp);
-  cowl.ring([-0.321, 1.669, -0.407], 0.019, 0.005, CHROME, { normal: [0, Math.sin(0.45), Math.cos(0.45)], segments: 18 });
+  cowl.ring([-0.242, 1.688, -0.417], 0.016, 0.004, CHROME, { normal: [0, Math.sin(0.45), Math.cos(0.45)], segments: 18 });
 
-  const glass = new THREE.Mesh(cell(new THREE.PlaneGeometry(0.112, 0.152), 2), materials.mirror);
+  const glass = new THREE.Mesh(cell(new THREE.PlaneGeometry(0.112, 0.152), 3), materials.mirror);
   glass.name = 'wing-mirror';
   glass.position.set(MIRROR[0], MIRROR[1] - DROP, -0.594);
   // The glass takes the weather: its sky is whatever colour the horizon haze is.
@@ -654,7 +671,7 @@ export function makeJeepCockpit({ team = 'neutral', model = null } = {}) {
   const nose = gun && model.towRound ? built(towNose, 'cockpit-overlay-jeep-missile') : null;
   if (nose) gun.add(nose);
 
-  const update = row => {
+  const update = (row, ctx = null) => {
     if (ring) {
       model.turret.updateMatrix();
       ring.matrix.copy(model.turret.matrix);
@@ -670,6 +687,9 @@ export function makeJeepCockpit({ team = 'neutral', model = null } = {}) {
     wheel.rotation.set(JEEP_WHEEL.tilt, 0, -steer * JEEP_WHEEL.spin);
     const kmh = Math.abs(Number.isFinite(row?.speed) ? row.speed : 0) * 3.6;
     speedNeedle.rotation.z = Math.PI * (1.25 - 1.5 * Math.min(1, kmh / JEEP_SPEEDO_MAX));
+    const t = Number.isFinite(ctx?.time) ? ctx.time : Number.isFinite(ctx?.clock) ? ctx.clock : 0;
+    const rpmFrac = THREE.MathUtils.clamp(0.16 + Math.min(1, kmh / JEEP_SPEEDO_MAX) * 0.72 + Math.sin(t * 28) * 0.015, 0.12, 0.96);
+    rpmNeedle.rotation.z = Math.PI * (1.25 - 1.5 * rpmFrac);
     const max = vehicleDef(row?.type ?? row?.kind)?.hp;
     const hull = Number.isFinite(row?.hp) && max > 0 ? THREE.MathUtils.clamp(row.hp / max, 0, 1) : 1;
     hullNeedle.rotation.z = Math.PI * (7 / 6 - 4 / 3 * hull);

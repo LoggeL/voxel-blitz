@@ -108,6 +108,7 @@ for (const [name, node] of [['cockpit-pintle-ring', pintle.yawNode], ['cockpit-p
 dressed.dispose();
 // The AT jeep gets its TOW redrawn, with the missile nose only while a round is up.
 const atModel = makeJeepModel({ team: 'bravo' }, 'jeep_at');
+check(() => assert.ok(atModel.stats.draws <= 9 && atModel.stats.triangles <= 12000, JSON.stringify(atModel.stats)));
 const tow = makeJeepCockpit({ team: 'bravo', model: atModel });
 for (const railAmmo of [1, 0]) {
   atModel.animate(0.1, { railAmmo });
@@ -115,6 +116,15 @@ for (const railAmmo of [1, 0]) {
   check(() => assert.equal(tow.group.getObjectByName('cockpit-overlay-jeep-missile').visible, railAmmo > 0));
 }
 tow.dispose();
+// Firing kick animates the pintle weapon node subtly and resets cleanly when idle or wrecked.
+model.animate(0.05, { firing: { pintle: 1 } });
+check(() => assert.ok(model.firstPersonPintle.position.z > 0.01 && model.firstPersonPintle.position.z < 0.05, 'HMG firing kick'));
+model.animate(0.05, { firing: { pintle: 0 } });
+check(() => assert.equal(model.firstPersonPintle.position.z, 0, 'HMG firing kick resets'));
+// Independent 4-wheel suspension hook stays level without a world sampler and travels over terrain.
+check(() => assert.ok(model.wheelSuspension && model.wheelSuspension.travel.length === 4, 'wheelSuspension exposed'));
+model.wheelSuspension.update(null, model.group, 0.05);
+check(() => assert.ok(model.wheelSuspension.travel.every(v => v === 0), 'null world keeps wheels level'));
 // The rocket truck is a jeep hull variant for driving only: it keeps its own cab dressing.
 for (const [type, name] of [['jeep_at', 'cockpit-overlay-jeep'], ['artillery', 'cockpit-overlay-artillery']]) {
   check(() => assert.equal(makeCockpitOverlay(type).group.name, name));

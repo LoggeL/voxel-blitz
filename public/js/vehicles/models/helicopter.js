@@ -1,13 +1,20 @@
 import * as THREE from '../../vendor/three.module.js';
 import { VoxelPart } from '../voxel-model/dsl.js';
 import { VEHICLE_DEFS, VEHICLE_WEAPONS } from '../../../../shared/vehicle-defs.js';
-import { blueprint, createKit, buildSeatAnchors, buildMounts, lightAnchor, finishModel } from './common.js';
+import { blueprint, createKit, buildSeatAnchors, buildMounts, lightAnchor, finishModel, vehicleGeometryProfile } from './common.js';
+import { buildMainRotor, buildTailRotor } from './helicopter-rotors.js';
+import {
+  dressCanopyAndCockpit, dressFuselageAndNose, dressEngines, dressWingsAndPods,
+  dressLandingGear, dressTail, buildChinYaw, buildChinGun, buildMissile,
+} from './helicopter-trim.js';
 
 export const HELICOPTER_ROTOR = Object.freeze({ hub: [0, 3.1, -0.35], radius: 5.4, tail: [0.3, 2.1, 3.3], tailRadius: 0.8 });
 /** Rail missiles drawn: two on the wingtip rails, a third (EXTRA MISSILE) `stackDrop` m under the left one. */
 export const HELICOPTER_RACK = Object.freeze({ stackDrop: -0.45 });
 
 const PAINT = material => material === 'paint' || material === 'panel';
+// Crisp armor edge bevel matching the 0.4.0 Tank; sloped trim panels supply the sculpted faces.
+const HELICOPTER_SKIN = Object.freeze({ clamp: 0.22, sigma: 0.48 });
 
 /** Rocket pod face: a ring of tube mouths (dark) on the front cells of a pod. */
 function podFace(part, [px, py, pz], tag) {
@@ -41,8 +48,8 @@ export function rotorPart(name, hub, radius) {
   return rotor;
 }
 
-// Hull-frame boxes snap to the 0.2 m grid: symmetric pairs use even tenths.
-function buildParts() {
+// Legacy voxel blueprint (?vehgeo=0): kept verbatim so the kill-switch hashes identically to base.
+function buildVoxelParts() {
   const def = VEHICLE_DEFS.helicopter, chin = def.mounts.chin;
   const hull = new VoxelPart('helicopter-hull');
   // Narrow gunship fuselage: sensor nose, deep cockpit section, tapering aft.
@@ -146,12 +153,88 @@ function buildParts() {
   missile.box([-0.3, -0.1, 0.8], [0.3, 0.1, 1.0], 'missile');
   missile.box([-0.1, -0.3, 0.8], [0.1, -0.1, 1.0], 'missile');
   missile.userData.breaks = true;
-  return { hull, rotor, tail, chinYaw, chinGun, missile };
+  return { hull, rotor, tail, chinYaw, chinGun, missile, round: false };
 }
 
 /**
- * Attack helicopter: side-by-side crew under glass, pilot rocket pods on
- * stub wings, the gunner's chin cannon, main and tail rotors with a blur disc.
+ * Tank-standard Attack Helicopter blueprint (geometry profile `round`):
+ * bevel-skinned armored voxel fuselage & nacelles carrying all team markings,
+ * paired with faceted armored glass canopy & 3D cockpit interior, twin turbine
+ * intakes/IR exhausts, wheeled trailing-arm oleo gear, TADS/FLIR nose turret,
+ * swept stub wings with Hydra rocket pods & Hellfire ATGMs, M230 30mm chin
+ * autocannon, and articulated 4-blade main + scissored 4-blade tail rotors.
+ * Exact 8 draw calls; zero 1P camera clipping.
+ */
+function buildRoundParts(geo) {
+  const detailed = geo.roundDetail === 'full';
+  const def = VEHICLE_DEFS.helicopter, chin = def.mounts.chin;
+  const hull = new VoxelPart('helicopter-hull');
+
+  // Core armored voxel fuselage (continuous hull-frame camo): nose ends cleanly
+  // at z=-2.10 where the sculpted tapered camo nose cone & EFABS cheeks take
+  // over (eliminates doubled hidden camo faces and keeps chin turret exposed).
+  hull.loft([
+    [-2.1, 0.62, 0.66, 1.56, 4], [-1.0, 0.68, 0.62, 1.58, 6],
+    [-0.2, 0.82, 0.60, 2.35, 6], [0.2, 0.85, 0.60, 2.35, 6],
+    [1.0, 0.80, 0.70, 2.30, 6], [1.6, 0.55, 1.00, 2.20, 4],
+  ], 'paint');
+  // Open cockpit tub cleanly carved above y=1.00 (exterior trim fills sleek sill/canopy).
+  hull.carve([-0.6, 1.0, -2.0], [0.6, 2.4, -0.2]);
+  hull.box([-0.6, 0.8, -2.0], [0.6, 1.0, -0.2], 'interior');
+
+  // Twin turbine engine nacelle armor shells (intakes & IR exhaust ducts are round trim).
+  for (const side of [-1, 1]) {
+    const tag = side < 0 ? 'engine-left' : 'engine-right';
+    hull.loft([
+      [0.0, 0.30, 1.90, 2.55, 4], [0.3, 0.34, 1.85, 2.60, 4],
+      [1.4, 0.34, 1.85, 2.60, 4], [1.6, 0.28, 1.92, 2.55, 4],
+    ], 'panel', { xOffset: side * 0.8, tag });
+  }
+  // Central rotor transmission housing core (top cowling & mast boot added in dressEngines).
+  hull.box([-0.4, 2.2, -0.6], [0.4, 2.6, 0.4], 'panel');
+
+  // Tapered armored tail boom and swept vertical tail fin.
+  hull.loft([[1.4, 0.45, 1.2, 2.2, 4], [2.6, 0.3, 1.55, 2.2, 4], [3.8, 0.22, 1.7, 2.25, 4]], 'paint', { tag: 'tail' });
+  hull.prism('x', [[3.0, 1.8], [3.5, 3.1], [3.9, 3.1], [3.9, 1.8]], [-0.2, 0.2], 'paint', { tag: 'tail' });
+
+  // Team markings strictly preserved: wide recognition band behind cockpit,
+  // roundels on nacelles and tail boom, fin and nacelle tops in recog colour.
+  for (const side of [-1, 1]) {
+    hull.skin([side < 0 ? -1.4 : 0.0, 0.4, 0.0], [side < 0 ? 0.0 : 1.4, 2.8, 1.0], 'recog', { normal: [side, 0, 0], where: PAINT });
+    hull.roundel([side * 1.1, 2.2, 1.25], 0.3, [side, 0, 0], { depth: 0.2, ring: 0.14 });
+    hull.roundel([side * 0.4, 1.85, 2.3], 0.3, [side, 0, 0], { depth: 0.3, ring: 0.14 });
+  }
+  hull.paint([-0.2, 2.4, 3.0], [0.2, 3.2, 4.0], 'recog', { where: PAINT });
+  hull.skin([-1.2, 2.4, 0.0], [1.2, 2.8, 1.6], 'recog', { normal: [0, 1, 0], where: PAINT });
+
+  // Close-up round/planar trim authored into hull.rounds (0 extra draw calls).
+  dressCanopyAndCockpit(hull, def.seats, detailed);
+  dressFuselageAndNose(hull, detailed);
+  dressEngines(hull, detailed);
+  dressWingsAndPods(hull, def.mounts.pods, detailed);
+  dressLandingGear(hull, detailed);
+  dressTail(hull, detailed);
+
+  hull.userData.priority = { tail: 100, 'wing-left': 70, 'wing-right': 70, 'engine-left': 60, 'engine-right': 60, 'gear-left': 40, 'gear-right': 40 };
+  hull.skin('bevel', HELICOPTER_SKIN);
+
+  const rotor = buildMainRotor('helicopter-rotor', HELICOPTER_ROTOR.hub, HELICOPTER_ROTOR.radius, detailed);
+  const tail = buildTailRotor('helicopter-tail-rotor', HELICOPTER_ROTOR.tail, HELICOPTER_ROTOR.tailRadius, detailed);
+  const chinYaw = buildChinYaw(chin, detailed);
+  const chinGun = buildChinGun(chin, detailed);
+  const missile = buildMissile(detailed);
+  return { hull, rotor, tail, chinYaw, chinGun, missile, round: true };
+}
+
+function buildParts() {
+  const geo = vehicleGeometryProfile('helicopter');
+  return geo.round ? buildRoundParts(geo) : buildVoxelParts();
+}
+
+/**
+ * Attack helicopter: side-by-side crew under faceted armored glass, pilot
+ * rocket pods on stub wings, the gunner's 30mm chin autocannon, guided AT
+ * missiles on wingtip rails, main and scissored tail rotors with a blur disc.
  */
 export function makeHelicopterModel(options = {}) {
   const parts = blueprint('helicopter', buildParts);
@@ -169,7 +252,8 @@ export function makeHelicopterModel(options = {}) {
   const chinYaw = kit.node(body, 'helicopter-chin-yaw', chin.pivot);
   kit.part(chinYaw, parts.chinYaw);
   const chinPitch = kit.node(chinYaw, 'helicopter-chin-pitch', chin.pivot);
-  kit.part(chinPitch, parts.chinGun);
+  const chinRecoil = parts.round ? kit.node(chinPitch, 'helicopter-chin-recoil', chin.pivot) : null;
+  kit.part(chinRecoil || chinPitch, parts.chinGun);
   const podRig = kit.node(body, 'helicopter-pods', pods.pivot);
   const railRig = kit.node(body, 'helicopter-rails', atgm.pivot);
   // A third round (the EXTRA MISSILE upgrade's rack) hangs stacked under the left rail's missile.
@@ -180,7 +264,9 @@ export function makeHelicopterModel(options = {}) {
   const seatAnchors = buildSeatAnchors(kit, 'helicopter', { body });
   const mounts = buildMounts(kit, 'helicopter', {
     pods: { yawNode: podRig, pitchNode: podRig },
-    chin: { yawNode: chinYaw, pitchNode: chinPitch },
+    chin: chinRecoil
+      ? { yawNode: chinYaw, pitchNode: chinPitch, recoilNode: chinRecoil, recoilTravel: 0.1, recoilReturn: 0.1 }
+      : { yawNode: chinYaw, pitchNode: chinPitch },
     atgm: { yawNode: railRig, pitchNode: railRig },
   });
   const controlAnchors = {
@@ -232,6 +318,7 @@ export function makeHelicopterModel(options = {}) {
     const blurAmount = Math.max(0, Math.min(1, (spin - 0.35) / 0.4));
     blur.visible = blurAmount > 0.01;
     blur.material.opacity = 0.55 * blurAmount;
+    if (blur.visible) blur.rotation.y = (rotorAngle * 0.5) % (Math.PI * 2);
     mainRotor.visible = blurAmount < 0.98;
   };
   return finishModel(kit, {

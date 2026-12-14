@@ -1,17 +1,23 @@
 // Engineer FPV drone (shared/fpv-rules.js): a 5-inch quad frame with its flight
-// stack and strapped battery, the camera pod on its nose, a VTX antenna, the
-// shaped charge slung under it and a team LED on its tail (the recognition
-// colour, unlit by the scene, so it reads at night and against the sky). Meshed
-// in 1.25 cm voxels (finePart). The four props are blur discs that spin up while
-// it flies; the row's pitch and roll (fpvAttitude) tilt the whole frame. The
-// HUD icon is rendered from this model (tools/render-hud-icon.mjs).
+// stack and strapped battery, the tilted camera pod on its nose, a lollipop VTX
+// antenna, the finned shaped charge slung under it and a team LED on its tail
+// (the recognition colour, unlit by the scene, so it reads at night and against
+// the sky). Under the round geometry profile, the airframe and warhead merge
+// into one smooth draw call while 4 curved 3-blade propellers spin as one
+// instanced draw call beneath the four blur discs (7 draws total, matching
+// `?vehgeo=0`). The row's pitch and roll (fpvAttitude) tilt the whole frame.
+// The HUD icon is rendered from this model (tools/render-hud-icon.mjs).
 import * as THREE from '../../vendor/three.module.js';
+import { VoxelPart } from '../voxel-model/dsl.js';
 import { teamScheme } from '../voxel-model/material.js';
-import { blueprint, createKit, finePart, finishModel } from './common.js';
+import { blueprint, createKit, finePart, finishModel, vehicleGeometryProfile } from './common.js';
+import { dressAirframe, dressBattery, dressOpticsAndVtx, dressPropeller, dressWarhead } from './fpv-trim.js';
 
 const V = 0.0125;
 /** Motor centres (real metres, forward -Z). */
 const MOTORS = Object.freeze([[-0.17, 0.13, -0.17], [0.17, 0.13, -0.17], [-0.17, 0.13, 0.17], [0.17, 0.13, 0.17]]);
+/** Quad-X spin directions (CW / CCW alternating diagonal pairs). */
+const PROP_DIR = Object.freeze([1, -1, -1, 1]);
 const PROP_RADIUS = 0.11;
 /** One LED material per team, shared by every drone (never disposed). */
 const ledMaterials = new Map();
@@ -20,7 +26,8 @@ const ledMaterial = team => {
   return ledMaterials.get(team);
 };
 
-function buildParts() {
+/** Legacy 1.25 cm voxel FPV drone (`?vehgeo=0` kill-switch fallback). */
+function buildVoxelParts() {
   const frame = finePart('fpv-frame', V);
   // Two carbon plates on standoffs with the flight stack between them.
   frame.box([-0.05, 0.1, -0.09], [0.05, 0.1125, 0.1], 'dark');
@@ -69,7 +76,25 @@ function buildParts() {
   charge.box([-0.045, 0.04375, 0.11], [0.045, 0.05625, 0.14], 'steel');
   charge.box([-0.00625, 0.0125, 0.11], [0.00625, 0.0875, 0.14], 'steel');
   for (const z of [-0.0375, 0.0375]) charge.box([-0.0125, 0.0875, z - 0.00625], [0.0125, 0.1, z + 0.00625], 'rubber');
-  return { frame: frame.part, charge: charge.part };
+  return { frame: frame.part, charge: charge.part, prop: null };
+}
+
+/** Upgraded FPV combat drone under the round geometry profile (exact 7 draws). */
+function buildRoundParts(detailed) {
+  const frame = new VoxelPart('fpv-frame');
+  dressAirframe(frame, MOTORS, detailed);
+  dressBattery(frame, detailed);
+  dressOpticsAndVtx(frame, detailed);
+  dressWarhead(frame, detailed);
+
+  const prop = new VoxelPart('fpv-prop');
+  dressPropeller(prop, PROP_RADIUS);
+  return { frame, charge: null, prop };
+}
+
+function buildParts() {
+  const geo = vehicleGeometryProfile('fpv');
+  return geo.round ? buildRoundParts(geo.roundDetail === 'full') : buildVoxelParts();
 }
 
 /** The FPV drone. Options: { team, material, glass, blur }. */
@@ -80,30 +105,68 @@ export function makeFpvModel(options = {}) {
   const { group } = kit;
   const body = kit.node(group, 'fpv-body', [0, 0, 0]);
   kit.part(body, parts.frame);
-  kit.part(body, parts.charge);
+  if (parts.charge) kit.part(body, parts.charge);
+
+  // Instanced curved 3-blade propellers (round profile: 1 draw for all 4 spinning props).
+  const propTransforms = parts.prop
+    ? MOTORS.map((m, i) => ({ position: [m[0], m[1] + 0.037, m[2]], phase: i * 0.85, dir: PROP_DIR[i] }))
+    : null;
+  const propsMesh = parts.prop ? kit.instances(body, parts.prop, propTransforms, 'fpv-props') : null;
+
+  const propNodes = [];
   const discs = MOTORS.map((m, i) => {
     const node = kit.node(body, `fpv-prop-${i}`, [m[0], m[1] + 0.045, m[2]]);
+    propNodes.push(node);
     return kit.blurDisc(node, PROP_RADIUS, `fpv-prop-blur-${i}`);
   });
-  // Team LED: an unlit cube on the tail, so a drone overhead reads friend or foe.
-  const led = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.03, 0.035), ledMaterial(team));
+
+  // Team LED: unlit tail beacon so a drone overhead reads friend or foe at night and range.
+  const ledGeo = parts.prop ? new THREE.SphereGeometry(0.017, 10, 8) : new THREE.BoxGeometry(0.035, 0.03, 0.035);
+  const led = new THREE.Mesh(ledGeo, ledMaterial(team));
   led.name = 'fpv-led';
-  led.position.set(0, 0.175, 0.105);
+  led.position.set(parts.prop ? 0.010 : 0, parts.prop ? 0.178 : 0.175, parts.prop ? 0.106 : 0.105);
   led.userData.ownedGeometry = true;
   body.add(led);
   kit.extraMeshes.push(led);
-  let clock = 0;
-  const animate = (dt, { wreck = false } = {}) => {
-    clock += Math.max(0, Math.min(0.1, dt || 0));
-    for (const disc of discs) {
-      disc.visible = !wreck;
-      if (disc.material) disc.material.opacity = 0.32;
+
+  const matrix = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quaternion(), euler = new THREE.Euler(0, 0, 0, 'YXZ');
+  const unit = new THREE.Vector3(1, 1, 1);
+  let clock = 0, spinAngle = 0;
+  const writeProps = () => {
+    if (!propsMesh) return;
+    for (let i = 0; i < propTransforms.length; i++) {
+      const t = propTransforms[i];
+      pos.fromArray(t.position);
+      quat.setFromEuler(euler.set(0, t.phase + spinAngle * t.dir, 0));
+      matrix.compose(pos, quat, unit);
+      propsMesh.setMatrixAt(i, matrix);
     }
-    // A slow blink (2 Hz) so the eye catches it; a wreck goes dark.
+    propsMesh.instanceMatrix.needsUpdate = true;
+  };
+  writeProps();
+
+  const animate = (dt, { wreck = false, speed = 0, rotorSpeed = null } = {}) => {
+    const step = Math.max(0, Math.min(0.1, dt || 0));
+    clock += step;
+    // Always spin while alive (or driven by rotorSpeed / flight speed from VehicleView).
+    const thrust = wreck ? 0 : Math.max(0.65, Number.isFinite(rotorSpeed) && rotorSpeed > 0 ? rotorSpeed : 0.85, Math.min(1.4, 0.7 + Math.abs(speed || 0) * 0.03));
+    if (propsMesh && !wreck && step > 0) {
+      spinAngle = (spinAngle + step * 36 * thrust) % (Math.PI * 2);
+      writeProps();
+    }
+    for (let i = 0; i < discs.length; i++) {
+      const disc = discs[i];
+      disc.visible = !wreck;
+      if (disc.material) disc.material.opacity = propsMesh ? 0.24 : 0.32;
+      if (!wreck && step > 0) propNodes[i].rotation.y = (propNodes[i].rotation.y + step * 26 * PROP_DIR[i]) % (Math.PI * 2);
+    }
+    // A crisp 2 Hz blink so the eye catches it; a wreck goes dark.
     led.visible = !wreck && (clock * 2) % 1 < 0.7;
   };
+
   return finishModel(kit, {
     body, mounts: {}, seatAnchors: {}, wheels: [], contacts: [], animate,
+    propBlades: propsMesh, propBlurs: discs, statusLed: led,
     emitters: { exhaust: [], dust: [], tracks: [], lights: [], fire: [], cookoff: [] },
     floorTop: 0,
   });
