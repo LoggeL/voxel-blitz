@@ -534,10 +534,10 @@ function buildTerrain() {
   // cell computes the blended value once and writes it to its mirror too.
   // Only the 28 m seam band blends with the mirrored relief.
   for (let z = 0; z < SZ; z++) for (let x = 0; x < SX / 2; x++) {
-    const i = z * SX + x, [mx, mz] = mirrorCell(x, z), j = mz * SX + mx;
+    const i = z * SX + x, j = N - 1 - i;
     const w = smoothstep(SX / 2 - 14, SX / 2 + 14, x + 0.5);
     const a = Math.fround(canonicalHeight(x + 0.5, z + 0.5));
-    const v = w ? (1 - w) * a + w * Math.fround(canonicalHeight(mx + 0.5, mz + 0.5)) : a;
+    const v = w ? (1 - w) * a + w * Math.fround(canonicalHeight(SX - x - 0.5, SZ - z - 0.5)) : a;
     raw[i] = v; raw[j] = v;
   }
 
@@ -589,13 +589,15 @@ function buildTerrain() {
   for (let z = 0; z < SZ; z++) {
     const pz = z + 0.5, half = riverHalfAt(pz), meander = riverMeander(pz);
     const beach = 7 * Math.min(1, Math.abs(meander) / 9);
+    // Both the ford and its bank gradient depend only on the row.
+    let fordDistance = INF;
+    for (const ford of fords) fordDistance = Math.min(fordDistance, Math.abs(pz - ford.z) - ford.width / 2);
     for (let x = 0; x < SX; x++) {
       const i = z * SX + x, px = x + 0.5;
       const offset = riverOffset(px, pz), dr = Math.abs(offset);
       if (dr <= half) {
-        const ford = fords.find(f => Math.abs(pz - f.z) <= f.width / 2);
         water[i] = RIVER.surfaceY;
-        if (ford) { kind[i] = KIND.FORD; fixed[i] = 1; fixedY[i] = FORD_BED; raw[i] = FORD_BED; continue; }
+        if (fordDistance <= 0) { kind[i] = KIND.FORD; fixed[i] = 1; fixedY[i] = FORD_BED; raw[i] = FORD_BED; continue; }
         kind[i] = KIND.RIVER; fixed[i] = 0;
         const shelf = half - dr;
         let bed = shelf < 1.5 ? RIVER_BED + 2 : shelf < 3 ? RIVER_BED + 1 : half > 14 && dr < half * 0.5 ? DEEP_BED : RIVER_BED;
@@ -614,12 +616,9 @@ function buildTerrain() {
         const cap = inside > 0.5 ? RIVER.surfaceY + 1 + Math.max(0, dr - half - inside) : RIVER.surfaceY + Math.max(0, dr - half);
         if (!fixed[i] && raw[i] > cap) raw[i] = cap;
         // Fords keep gentle banks for wheels and boots alike.
-        for (const ford of fords) {
-          const along = Math.abs(pz - ford.z) - ford.width / 2;
-          if (along < 10) {
-            const gentle = FORD_BED + 1 + Math.max(0, dr - half) / 2.5 + Math.max(0, along);
-            if (!fixed[i] && raw[i] > gentle) raw[i] = gentle;
-          }
+        if (fordDistance < 10) {
+          const gentle = FORD_BED + 1 + Math.max(0, dr - half) / 2.5 + Math.max(0, fordDistance);
+          if (!fixed[i] && raw[i] > gentle) raw[i] = gentle;
         }
       }
     }
@@ -816,10 +815,12 @@ function buildTerrain() {
       for (let x = Math.floor(p.x - p.radius); x <= Math.ceil(p.x + p.radius); x++)
         if (Math.hypot(x + 0.5 - p.x, z + 0.5 - p.z) <= p.radius) padMask[z * SX + x] = n + 1;
   });
-  // Woodland floor density on a 2 m lattice (point-symmetric: 768 is even).
-  const woodBlocks = new Float32Array((SX / 2) * (SZ / 2)).fill(-1);
+  // The 2 m lattice is point-symmetric, so opposite cells share a sample.
+  const woodCells = (SX / 2) * (SZ / 2);
+  const woodBlocks = new Float32Array(woodCells / 2).fill(-1);
   const woodAt = (x, z) => {
-    const b = (z >> 1) * (SX / 2) + (x >> 1);
+    const cell = (z >> 1) * (SX / 2) + (x >> 1);
+    const b = Math.min(cell, woodCells - 1 - cell);
     if (woodBlocks[b] < 0) woodBlocks[b] = frontierWoodDensity((x | 1), (z | 1));
     return woodBlocks[b];
   };

@@ -241,13 +241,19 @@ export function deserializeBlocks(buf, expected = null) {
 
 export function rebuildHeights(blocks, heights, dimensions = DEFAULT_DIMENSIONS) {
   const { sx, sy, sz } = dimensions;
-  for (let z = 0; z < sz; z++) {
-    for (let x = 0; x < sx; x++) {
-      let top = -1;
-      for (let y = sy - 1; y >= 0; y--) {
-        if (blocks[(y * sz + z) * sx + x] !== AIR) { top = y; break; }
-      }
-      heights[z * sx + x] = top;
+  const plane = sx * sz;
+  // Skip the empty sky over four adjacent columns at once. A zero word is
+  // four air cells in either byte order. Still resolve each skyline separately.
+  const words = AIR === 0 && blocks instanceof Uint8Array && blocks.byteOffset % 4 === 0 && plane % 4 === 0 && blocks.length >= plane * sy
+    ? new Uint32Array(blocks.buffer, blocks.byteOffset, plane * sy / 4) : null;
+  const width = words ? 4 : 1;
+  for (let i = 0; i < plane; i += width) {
+    let start = sy - 1;
+    if (words) while (start >= 0 && words[(start * plane + i) / 4] === 0) start--;
+    for (let j = i; j < i + width; j++) {
+      let top = start;
+      while (top >= 0 && blocks[top * plane + j] === AIR) top--;
+      heights[j] = top;
     }
   }
 }

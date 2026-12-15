@@ -46,28 +46,30 @@ export function fillFrontierTerrain(blocks, dimensions, terrain) {
   const { sx: SX, sy: SY, sz: SZ } = dimensions;
   const plane = SX * SZ;
   const { heights, ground, surface, kind, water } = terrain;
-  blocks.fill(AIR);
-  // Column-major fill would thrash the y/z/x layout; walk layer by layer.
-  for (let y = 0; y < SY; y++) {
-    const layer = y * plane;
-    for (let i = 0; i < plane; i++) {
-      const k = kind[i];
-      const top = k === KIND.BRIDGE ? ground[i] : heights[i];
-      let m = AIR;
-      if (y === 0) m = BEDROCK;
-      else if (y < top - 3) m = STONE;
-      else if (y < top) {
-        if (k === KIND.CLIFF || surface[i] === STONE || surface[i] === DUST_ROCK) m = ((y / 3) | 0) % 2 ? STONE : DUST_ROCK;
-        else if (k === KIND.RIVER || k === KIND.BRIDGE) m = MC_CLAY;
-        else m = DIRT;
-      } else if (y === top) {
-        if (k === KIND.RIVER && !water[i]) m = surface[i];               // a gravel island
-        else if (k === KIND.RIVER || k === KIND.BRIDGE) m = top <= 18 ? MC_GRAVEL : MUD;
-        else if (k === KIND.FORD) m = GRAVEL;
-        else m = surface[i];
-      } else if (water[i] && y <= water[i]) m = MC_WATER;
-      if (m !== AIR) blocks[layer + i] = m;
+  // Start with flat stone up to the mean subsoil level. Each column only
+  // needs the difference from that plane plus its surface and water.
+  let total = 0;
+  for (let i = 0; i < plane; i++) total += heights[i];
+  const stoneEnd = Math.max(1, Math.min(SY, Math.floor(total / plane) - 3));
+  blocks.fill(BEDROCK, 0, plane);
+  blocks.fill(STONE, plane, stoneEnd * plane);
+  blocks.fill(AIR, stoneEnd * plane);
+  for (let i = 0; i < plane; i++) {
+    const k = kind[i];
+    const top = k === KIND.BRIDGE ? ground[i] : heights[i];
+    const rock = k === KIND.CLIFF || surface[i] === STONE || surface[i] === DUST_ROCK;
+    const soil = k === KIND.RIVER || k === KIND.BRIDGE ? MC_CLAY : DIRT;
+    for (let y = stoneEnd; y < top - 3; y++) blocks[y * plane + i] = STONE;
+    for (let y = Math.max(1, top - 3); y < top; y++) {
+      blocks[y * plane + i] = rock ? (((y / 3) | 0) % 2 ? STONE : DUST_ROCK) : soil;
     }
+    let m = surface[i];
+    if (k === KIND.BRIDGE || (k === KIND.RIVER && water[i])) m = top <= 18 ? MC_GRAVEL : MUD;
+    else if (k === KIND.FORD) m = GRAVEL;
+    if (top > 0) blocks[top * plane + i] = m;
+    let y = Math.max(1, top + 1);
+    for (; y <= water[i]; y++) blocks[y * plane + i] = MC_WATER;
+    for (; y < stoneEnd; y++) blocks[y * plane + i] = AIR;
   }
 }
 
