@@ -398,13 +398,20 @@ export class ConquestAircraftDriving {
         // with a crew order stays on its gun until the commander says otherwise.
         const gunnerSeat = seatWeapons(this.game, v, seat.id).length > 0;
         const drop = trip?.phase === 'drop' || (landed && (!mine || (!gunnerSeat && !botVehicleDriver(v))));
-        if (landed && drop) { inp.vehicleAction = { type: 'exit' }; this.release(br.id); this.commander?.leaveTransit(v.id, p.id); }
+        if (landed && drop) {
+          // A passenger can get out a tick before the rest of the squad. The
+          // same ride order must not send it straight back through the door.
+          if (mine?.transit) br.completedRide = mine.transit;
+          inp.vehicleAction = { type: 'exit' };
+          this.release(br.id);
+          this.commander?.leaveTransit(v.id, p.id);
+        }
       }
       br.intendsMove = false;
       const weapon = !seat.drives && seatWeapons(this.game, v, seat.id).length > 0 && !inp.vehicleAction;
       return { vehicle: v, seatId: seat.id, weapon };
     }
-    if (!assignment) return null;
+    if (!assignment || (assignment.transit && assignment.transit === br.completedRide)) return null;
     const hull = this.game.vehicles.vehicles.get(assignment.vehicleId);
     if (!aircraft(hull) || hull.hp <= 0 || p.vehicleId) return null;
     // Only board a grounded aircraft.

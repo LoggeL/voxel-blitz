@@ -112,11 +112,15 @@ const ground = (game, p) => { let y = Math.min(game.world.dimensions.sy - 1, Mat
     destination, flagId: 'C', createdAt: f.game.now, departAt: 0, until: f.game.now + 80000, done: false };
   for (const [id, seatId] of transit.seats) f.orders.set(id, { role: 'transit', vehicleId: f.hull.id, seatId, transit, destination });
   let dropAt = null, liftAfterDrop = 0, pilotExited = false, peak = 0;
+  const dropped = new Set();
   for (let i = 0; i < Math.round(90000 / TICK_MS); i++) {
     f.game.step(TICK_MS);
     peak = Math.max(peak, f.hull.y - ground(f.game, f.hull));
-    const out = [a, b].filter(p => p.vehicleId !== f.hull.id).length;
-    if (out === 2 && dropAt === null) dropAt = { x: f.hull.x, z: f.hull.z, y: f.hull.y };
+    for (const rider of [a, b]) {
+      if (rider.vehicleId !== f.hull.id) dropped.add(rider.id);
+      else assert(!dropped.has(rider.id), 'the completed transit cannot reboard a passenger before lift-off');
+    }
+    if (dropped.size === 2 && dropAt === null) dropAt = { x: f.hull.x, z: f.hull.z, y: f.hull.y };
     if (dropAt) liftAfterDrop = Math.max(liftAfterDrop, f.hull.y - dropAt.y);
     if (pilot.vehicleId !== f.hull.id) pilotExited = true;
     if (dropAt && liftAfterDrop > 12) break;
