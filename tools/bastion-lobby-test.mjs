@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { startServer, stopServer } from './lib/server-process.mjs';
 import { Client } from './lib/ws-client.mjs';
-import { bastionPurchaseId, bastionWave } from '../shared/bastion.js';
+import { BASTION_RULES, bastionPurchaseId, bastionWave } from '../shared/bastion.js';
 import { BARRICADE } from '../shared/world/blocks.js';
-const server=startServer({failureContext:'Bastion lobby'}), clients=[];
+// Background Conquest map generation shares the room's event loop. On slower
+// runners it can stall Bastion's fixed-step prep clock for several seconds.
+const server=startServer({failureContext:'Bastion lobby',env:{VOXEL_BATTLEFIELD_WARM:'0'}}), clients=[];
 const probeTotal=bastionWave('probe',1).total;
 try {
   const port=await server.port;
@@ -20,6 +22,12 @@ try {
   assert.equal(bought.players.find(p=>p.id===host.id).armor,100);
   host.send({t:'buy',weapon:bastionPurchaseId(tick.match.bastion,2,'ready')});
   const live=await host.waitForJson(m=>m.t==='tick'&&m.match.phase==='live','ready wave',0,12000);
+  // Count game time at the wave event, independent of packet delivery time.
+  assert.equal(live.match.bastion.ready,1);
+  const readyAt=tick.match.phaseEndsAt-BASTION_RULES.prepMs+BASTION_RULES.minimumPrepMs;
+  const waveAt=live.events.find(ev=>ev.kind==='bastion_wave')?.at;
+  assert.ok(waveAt>=readyAt && waveAt<=readyAt+1000/welcome.tickRate,
+    'a ready defender starts the wave on the first eligible simulation tick');
   assert.equal(live.match.bastion.total,probeTotal);
   assert.equal(live.match.bastion.stage.index,0);assert.equal(live.match.bastion.waves,7);
   assert(Array.isArray(live.match.bastion.structures));assert.equal(live.match.bastion.budget.turrets.max,2);

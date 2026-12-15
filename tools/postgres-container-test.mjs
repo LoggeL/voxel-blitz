@@ -20,10 +20,15 @@ try {
     return value;
   };
   const user = (await request('/api/account/register', { username: 'ContainerAccount', password: 'Container-only test password 123' })).user;
-  await request('/api/career');
-  await stack.compose('exec', '-T', 'db', 'psql', '-U', 'voxel', '-d', 'voxel', '-v', 'ON_ERROR_STOP=1', '-c',
+  assert.equal((await request('/api/career')).xp, 0);
+  // GET returns a new career without persisting it. Equip a starter theme to
+  // create the account's row before granting the XP for Arctic.
+  await request('/api/career/equip', { item: 'amber' });
+  const updated = await stack.compose('exec', '-T', 'db', 'psql', '-U', 'voxel', '-d', 'voxel', '-v', 'ON_ERROR_STOP=1', '-c',
     `UPDATE vb_careers SET xp=900, credits=500 WHERE id='account:${user.id}'`);
+  assert.equal(updated, 'UPDATE 1', 'XP grant must target the registered account');
   const equipped = await request('/api/career/equip', { item: 'arctic' });
+  assert.equal(equipped.xp, 900);
   assert.equal(equipped.credits, undefined, 'the career view carries no currency');
   assert.equal(equipped.equipped.theme, 'arctic');
   const gameId = await stack.compose('ps', '-q', 'game'), dbId = await stack.compose('ps', '-q', 'db');
