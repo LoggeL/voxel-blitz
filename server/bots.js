@@ -524,7 +524,11 @@ class BotManager {
       // or weapon change and an ongoing engagement all get immediate decisions.
       // Never replay an action by submitting a previous packet a second time.
       const input = p.input;
-      const quiet = cruise && input && br.lastLives === p.lives && br.inputState === p.state
+      // Flight controllers close the loop on the aircraft's current velocity.
+      // Holding cyclic or lift between ticks can prevent a transport landing.
+      const piloting = cruise && p.vehicleId && p.vehicleSeatId === 'driver'
+        && isAircraft(this.game.vehicles?.vehicles?.get(p.vehicleId)?.type);
+      const quiet = cruise && !piloting && input && br.lastLives === p.lives && br.inputState === p.state
         && br.inputVehicle === p.vehicleId && br.inputSeat === p.vehicleSeatId && br.inputWeapon === p.weapon
         && !(p.hp < br.lastHp) && !p.charging && !input.wantFire && !input.throwGrenade && !input.quickMelee
         && !(br.enemyId && br.noticeProgress >= 1) && !br.inBurst;
