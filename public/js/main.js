@@ -587,6 +587,7 @@ class Game {
       }
     }
     this.vehicleController = new rt.VehicleController({ camera: this.camera,
+      conquestMeta: this.mapMeta?.conquest,
       raycast: (origin, direction, distance) => this.worldview.pickCameraRay(origin, direction, distance),
       inputBlocked: () => !this.session.gameplayInputEnabled || this.input.wheelActive || this.input.uiCaptured,
       cameraShake: this.cameraShake, getBaseFov: () => this.session.baseFov,
@@ -611,6 +612,7 @@ class Game {
       // The rose and the map's order cursor own the aim while up: look and fire pause.
       onCapture: (capture) => this.input?.setUiCapture?.(capture),
       onRadio: () => this.objectiveCues?.radio?.(),
+      onClusterCue: phase => sfx.clusterCue(phase),
       combatHud: this.hud.combat,
       inputEnabled: () => this.session.gameplayInputEnabled && !this.input.wheelActive,
       shellRaycast: (origin, direction, distance) => this.worldview?.pickSolidRay(origin, direction, distance) ?? null,
@@ -1541,8 +1543,13 @@ class Game {
         this._seatCancelChargeQueued = true;
       }
       this.vehicleController.setFlightOptions?.(this.input.flightOptions?.(now));
-      const controls = this.vehicleController.controls(seatKeys,
-        this.input.consumeDelta(), this.session.gameplayInputEnabled && this.input.wantFireHeld && this.matchState?.phase === 'live', frameDt);
+      const liveInput = this.session.gameplayInputEnabled && this.matchState?.phase === 'live';
+      const launcher = this.vehicleController.launcher;
+      const tapped = this.input.consumeFireTap?.();
+      const fire = launcher
+        ? this.vehicleController.launcherTrigger(!!tapped, this.input.wantFireHeld, liveInput, this.conquestHud?.mortarSight?.canWatchCluster)
+        : liveInput && this.input.wantFireHeld;
+      const controls = this.vehicleController.controls(seatKeys, this.input.consumeDelta(), fire, frameDt);
       const row = this.vehicleController.vehicle;
       Object.assign(this.player.pos, { x: row.x, y: row.y, z: row.z });
       Object.assign(this.player.physics.vel, { x: 0, y: 0, z: 0 });
@@ -1573,6 +1580,7 @@ class Game {
         }
         const vehicleAction = this.session.gameplayInputEnabled ? this.vehicleController.consumeAction() : null;
         if (vehicleAction?.type === 'exit') { sampled.wantFire = false; this._vehicleControlSample = null; }
+        if (launcher && vehicleAction) sampled.wantFire = false;
         if (this._seatCancelChargeQueued && this.weapon.def.id === 'quarry') {
           sampled.wantFire = false;
           sampled.cancelCharge = true;
@@ -1581,10 +1589,11 @@ class Game {
           reload: this._seatReloadQueued === true, ...(this.titanfall ? { titanHold: this.titanfall.titanHold() } : {}),
           vehicleControlId: row.id, vehicleControlSeatId: this.vehicleController.seatId });
         if (sent) this._seatCancelChargeQueued = false;
+        if (launcher && (sent || vehicleAction)) this.vehicleController.clearLauncherTap();
         this._seatReloadQueued = false;
       }
       // Drain infantry one-shot actions so leaving a seat cannot replay them.
-      for (const method of ['consumeQuickMelee', 'consumeMedkit', 'consumeFireTap',
+      for (const method of ['consumeQuickMelee', 'consumeMedkit',
         'consumeWeaponSwitch', 'consumeWeaponSlot', 'consumeLastWeaponRequest', 'consumeGrenadeThrow']) this.input[method]?.();
     } else if (piloting) {
       this._vehicleControlSample = null;

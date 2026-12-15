@@ -259,6 +259,6 @@ export const COMEBACK_PRESENTER = {
     ui.pill.dataset.leader = String(!!model?.leader);
     const deficit = Math.abs((cq?.tickets?.alpha ?? 0) - (cq?.tickets?.bravo ?? 0));
     const sub = cq?.breakthrough ? 'ONE STRIKE THIS ROUND' : `${deficit} TICKETS BEHIND · ONE STRIKE THIS ROUND`;
-    ui.designator.update({ active: !!model && leader, team: selfTeam, meta: cq?.meta ?? null, sub });
+    ui.designator.update({ active: !!model && leader && !hud.bigMap.launcher?.active, team: selfTeam, meta: cq?.meta ?? null, sub });
   },
 };

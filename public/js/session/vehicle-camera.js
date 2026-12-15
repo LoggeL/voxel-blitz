@@ -196,6 +196,7 @@ export const VEHICLE_VIEW_LABELS = Object.freeze({
 export const VEHICLE_VIEW_PREF_KEY = 'vb-vehicle-view-v1';
 
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
+const CLUSTER_ZOOM = 2.45;
 const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
 const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const AIRCRAFT = new Set(['rotor', 'fixedwing']);
@@ -247,6 +248,7 @@ export const seatViews = (type, seatId) => seatCameraProfile(type, seatId).views
 
 /** HUD name of one view for a seat ("COCKPIT", "HATCH", "FIRST PERSON", ...). */
 export function vehicleViewLabel(type, seatId, view) {
+  if (type === 'artillery' && seatId === 'launcher' && view === 'mortar') return 'LAUNCHER';
   if (view !== 'cockpit') return VEHICLE_VIEW_LABELS[view] ?? String(view || '').toUpperCase();
   const def = vehicleDef(type), seat = def?.seats.find(entry => entry.id === seatId);
   if (AIRCRAFT.has(def?.handling) && seat?.drives) return 'COCKPIT';
@@ -529,7 +531,7 @@ export class VehicleCamera {
    * freeLook (bool held), optic (bool held), flightAim ({ yaw, pitch } world
    * aim of a mouse-aim pilot, or null) }.
    */
-  update(dt, { row, seatId, aimYaw = 0, aimPitch = 0, freeLook = false, optic = false, flightAim = null, flightInput = null } = {}) {
+  update(dt, { row, seatId, aimYaw = 0, aimPitch = 0, freeLook = false, optic = false, clusterZoom = false, flightAim = null, flightInput = null } = {}) {
     const camera = this.camera;
     if (!camera || !row) return false;
     if (!this.seated) this.begin();
@@ -541,7 +543,8 @@ export class VehicleCamera {
     const seat = def?.seats.find(entry => entry.id === seatId);
     this._syncView(type, seatId);
     const view = this.view;
-    const opticFactor = optic ? profile.optic : 1;
+    const launcher = type === 'artillery' && seatId === 'launcher';
+    const opticFactor = launcher && clusterZoom && !freeLook ? CLUSTER_ZOOM : optic ? profile.optic : 1;
     const reducedMotion = !!this.shake?.reducedMotion;
     const tank = type === 'tank', reduced = tank && reducedMotion;
     if (tank) {
@@ -583,7 +586,7 @@ export class VehicleCamera {
     const targetFov = wide / opticFactor;
     // Optics snap in and out quickly; the speed FOV breathes smoothly.
     const zooming = opticFactor > 1 || camera.fov < wide * 0.85;
-    const rate = zooming ? VEHICLE_CAMERA.opticRate : VEHICLE_CAMERA.fovRate;
+    const rate = launcher && zooming ? 7 : zooming ? VEHICLE_CAMERA.opticRate : VEHICLE_CAMERA.fovRate;
     camera.fov = this._seeded ? camera.fov + (targetFov - camera.fov) * (1 - Math.exp(-step * rate)) : targetFov;
     this.zoom = wide / Math.max(1e-3, camera.fov);
 
@@ -871,19 +874,32 @@ export class VehicleCamera {
     const pivot = pose?.pivot || [finite(row.x), finite(row.y) + 0.4, finite(row.z)];
     const yaw = wrap(aimYaw + this._freeYaw);
     // The seat's own ballistics (the mortar's bomb, the rocket truck's rocket).
-    const range = Math.max(0, mortarFlatRange(aimPitch, indirectFireRules(row.type ?? row.kind, seatId) ?? undefined));
+    const rules = indirectFireRules(row.type ?? row.kind, seatId);
+    const range = Math.max(0, mortarFlatRange(aimPitch, rules ?? undefined));
     const forward = [-Math.sin(yaw), -Math.cos(yaw)];
     const impact = [pivot[0] + forward[0] * range, finite(row.y), pivot[2] + forward[1] * range];
     this.mortarImpact = impact;
     const focus = this._focus.set(pivot[0], pivot[1] + 0.6, pivot[2]);
-    const lift = profile.height + range * 0.03;
-    this._direction.set(-forward[0] * profile.distance, lift, -forward[1] * profile.distance);
+    // On the truck, frame the launcher off the reticle so the pod, smoke and recoil stay in view.
+    const launcher = rules?.type === 'artillery';
+    const aspect = finite(camera.aspect, 1);
+    const side = launcher ? 4.5 * Math.min(1, aspect / 1.4) : 0;
+    const lift = profile.height + (launcher ? (range - 250) * 0.004 : range * 0.03);
+    this._direction.set(-forward[0] * profile.distance + Math.cos(yaw) * side, lift,
+      -forward[1] * profile.distance - Math.sin(yaw) * side);
     const length = this._direction.length();
     this._direction.divideScalar(length);
-    this._boom(focus, length, step);
+    this._boom(focus, length, step, launcher ? yaw : null);
     const dx = impact[0] - camera.position.x, dz = impact[2] - camera.position.z;
-    const pitch = clamp(Math.atan2(impact[1] - camera.position.y, Math.hypot(dx, dz)) + this._freePitch, -0.9, 0.5);
-    camera.rotation.set(pitch, yaw, 0, 'YXZ');
+    // Keep the aim above the map and MODE button on narrow portrait screens.
+    const portrait = 0.14 * clamp((0.9 - aspect) / 0.4, 0, 1);
+    // The voluntary zoom stays on the truck's boom, looking along the player's
+    // aim. Leave space above the marker for the cluster to open in view.
+    const wideTilt = clamp(0.82 - camera.fov * this.zoom * Math.PI / 360, 0.1, 0.35) + portrait;
+    const closeTilt = -0.07 + portrait * 0.4;
+    const tilt = launcher ? wideTilt + (closeTilt - wideTilt) * clamp((this.zoom - 1) / (CLUSTER_ZOOM - 1), 0, 1) : 0;
+    const pitch = clamp(Math.atan2(impact[1] - camera.position.y, Math.hypot(dx, dz)) - tilt + this._freePitch, -0.9, 0.5);
+    camera.rotation.set(pitch, launcher ? Math.atan2(-dx, -dz) : yaw, 0, 'YXZ');
     return this._finish(step);
   }
 

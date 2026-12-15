@@ -65,6 +65,74 @@ const frames = (h, rows, count, dt = 1 / 60, players = []) => {
   }
 };
 
+// Fast rockets leave a continuous streak even at low frame rates. It is
+// independent of the two emitters that carry on after the initial flash.
+for (const fps of [20, 120]) {
+  const h = harness();
+  h.vfx.handleEvent({ kind: 'projectileLaunch', pid: 'pod', o: [0, 15, 0], v: [0, 100, -75], g: 39, vehicleWeapon: 'artyRocket' }, 'me');
+  for (let frame = 0; frame < fps / 5; frame++) h.vfx.update(1 / fps, h.camera, []);
+  check(() => assert.equal(h.fx.emitted, 40, `bounded launch flare at ${fps} fps`));
+  h.vfx.update(0.1, h.camera, []);
+  check(() => assert.equal(h.fx.emitted, 40, 'the flare ends'));
+  h.vfx.endMissile('pod');
+  check(() => assert.equal(h.fx.emitters.size, 0, 'the trail ends'));
+  h.vfx.dispose(); h.fx.dispose(); h.view.dispose();
+}
+
+// A confirmed cluster split makes a two-tone firework. Only child launch
+// events add falling lights to the shared sprite batch.
+{
+  const h = harness({ capacity: 2048 });
+  const origin = [0, 40, -320], carrier = { pid: 'parent', id: 'me', vehicleWeapon: 'artyCluster' };
+  const split = { ...carrier, kind: 'projectileExplode', x: origin[0], y: origin[1], z: origin[2], burst: 1 };
+  const child = i => ({ kind: 'projectileLaunch', id: 'me', pid: 'child' + i, vehicleWeapon: 'artyBomblet',
+    o: origin, v: [i - 7, -6, -8], g: 14, fuse: 8000 });
+  const { cluster, sprites } = h.vfx;
+  frames(h, [], 1);
+  h.vfx.handleEvent({ ...split, burst: 0 }, 'me');
+  check(() => assert.equal(cluster.splits.length, 0, 'a direct impact never splits'));
+  h.vfx.handleEvent({ ...carrier, kind: 'projectileLaunch', o: [0, 15, 0], v: [0, 100, -75], g: 39 }, 'me');
+  h.vfx.handleEvent(split, 'me');
+  check(() => assert.equal(h.fx.emitters.size, 0, 'the split ends the carrier trail'));
+  check(() => assert.equal(cluster.comets.size, 0, 'no invented children'));
+  check(() => assert.ok(h.fx.emitsByKind.spark > 0 && !h.fx.emitsByKind.smoke, 'the split lights up without a smoke screen'));
+  for (let i = 0; i < 14; i++) h.vfx.handleEvent(child(i));
+  frames(h, [], 6, 0.05);
+  check(() => assert.equal(cluster.comets.size, 14));
+  check(() => assert.equal(h.vfx.missiles.size, 0, 'comets never displace a missile trail'));
+  check(() => assert.ok(sprites.count > 14 * 9 && sprites.count <= sprites.capacity, 'split and trails share the lamp draw'));
+  const glows = sprites.glow.array;
+  const heads = () => Array.from({ length: sprites.count }, (_, i) => i).filter(i => glows[4 * i + 3] > 4);
+  frames(h, [], 14, 0.05);
+  const lights = heads();
+  check(() => assert.equal(lights.length, 14, 'one bright head per child remains after the flower fades'));
+  check(() => assert.ok(lights.some(i => glows[4 * i] > 3) && lights.some(i => glows[4 * i + 2] > 3), 'amber and cyan comets'));
+  const at = new THREE.Matrix4();
+  sprites.mesh.getMatrixAt(lights[0], at);
+  check(() => assert.deepEqual(at.elements.slice(12, 15), [-7, 27, -328], 'at one second the head follows its own event'));
+  const fire = h.fx.emitsByKind.fire;
+  h.vfx.handleEvent({ kind: 'projectileExplode', pid: 'child0', vehicleWeapon: 'artyBomblet', x: -7, y: GROUND, z: -329 });
+  check(() => assert.ok(h.fx.emitsByKind.fire > fire, 'a child landing flashes'));
+  const emitted = h.fx.emitted;
+  check(() => assert.ok(h.vfx.endMissile('child1'), 'a replay can end a comet silently'));
+  frames(h, [], 1);
+  check(() => assert.ok(h.fx.emitted === emitted && heads().length === 12, 'both ended tails vanish without new emissions'));
+  for (let i = 0; i < 64; i++) h.vfx.handleEvent(child(i));
+  check(() => assert.ok(cluster.comets.size <= 32, 'child effects are capped'));
+  h.scene.visible = false;
+  frames(h, [], 1);
+  h.scene.visible = true;
+  frames(h, [], 1);
+  check(() => assert.ok(!cluster.comets.size && !sprites.count, 'a hidden live scene cannot restore stale trails'));
+  h.vfx.handleEvent({ ...child(0), fuse: 60 });
+  frames(h, [], 2, 0.05);
+  check(() => assert.equal(sprites.count, 0, 'a missing impact expires with the event lifetime'));
+  h.vfx.handleEvent(split); h.vfx.handleEvent(child(0));
+  h.vfx.dispose();
+  check(() => assert.ok(!cluster.comets.size && !cluster.splits.length, 'dispose drops all cluster state'));
+  h.fx.dispose(); h.view.dispose();
+}
+
 // --- Draw budget ---------------------------------------------------------------------
 {
   const h = harness();

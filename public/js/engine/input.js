@@ -290,7 +290,7 @@ export class Input {
     this._uiCapture = capture && typeof capture === 'object' ? capture : null;
     if (this._uiCapture) {
       this._padFireBlocked ||= this._padFire;
-      this._padFire = this._mouseFire = this._fireTapQueued = false;
+      this._padFire = this._mouseFire = this._keyboardFire = this._touchFire = this._fireTapQueued = false;
     }
     return !!this._uiCapture;
   }
@@ -1640,6 +1640,7 @@ export class Input {
         }
         break;
       case 'fire':
+        if (down && this._uiCapture) return false;
         if (this._buildMode) { if (down) this._placeQueued = true; break; }
         if (down && !this._touchFire) this._fireTapQueued = true;
         this._touchFire = down;
@@ -1741,7 +1742,7 @@ export class Input {
         break;
       case 'interact': if (!e.repeat && !this._selection.active) this.keys.interact = true; break;
       case 'fire':
-        if (!e.repeat && !this._selection.active) {
+        if (!e.repeat && !this._selection.active && !this._uiCapture) {
           if (!this._keyboardFire) this._fireTapQueued = true;
           this._keyboardFire = true;
         }

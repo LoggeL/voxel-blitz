@@ -135,6 +135,9 @@ function withTitanfall(context) {
 }
 const vehicleCanDrive = context => context.vehicleCanDrive ?? (!context.vehicleRole || ['driver', 'pilot'].includes(context.vehicleRole));
 const AIRCRAFT_TYPES = new Set(['helicopter', 'transport', 'plane']);
+// The launcher has one view and no countermeasure. Its MODE and SNAP buttons reuse those two slots.
+const isLauncher = context => context?.conquest === true && context.vehicleSeated === true
+  && context.vehicleType === 'artillery' && context.vehicleSeatId === 'launcher';
 
 /**
  * Which touch buttons a gameplay context earns. Null context (menu, dead, spectating)
@@ -171,6 +174,7 @@ function visibleTouchMask(context) {
     if (drives && context.vehicleCountermeasure) mask |= ACTION_BITS.countermeasure;
     // VIEW cycles the seat's camera views (V on a keyboard), when it has more than one.
     if (Number(context.vehicleViewCount) > 1) mask |= ACTION_BITS.vehicleView;
+    if (isLauncher(context)) mask |= ACTION_BITS.vehicleView | ACTION_BITS.countermeasure;
     return mask | conquest;
   }
   mask |= conquest;
@@ -343,7 +347,9 @@ export class TouchControls {
       this.dom.move.setAttribute('aria-hidden', canMove ? 'false' : 'true');
     }
     const flying = next?.vehicleSeated && vehicleCanDrive(next) && AIRCRAFT_TYPES.has(next.vehicleType);
+    const launcher = isLauncher(next);
     this.root?.classList.toggle('is-aircraft', !!flying);
+    this.root?.classList.toggle('is-launcher', launcher);
     if (this.root) this.root.dataset.vehicleType = next?.vehicleSeated ? next.vehicleType || '' : '';
     for (const action of changed) {
       const button = this.dom[action];
@@ -383,11 +389,12 @@ export class TouchControls {
     }
     if (this.dom.countermeasure) {
       const smoke = next?.vehicleCountermeasure === 'smoke';
-      this.dom.countermeasure.textContent = smoke ? 'SMOKE' : 'FLARES';
-      this.dom.countermeasure.setAttribute('aria-label', smoke ? 'Fire smoke screen' : 'Release flares');
-      this.dom.countermeasure.dataset.ready = String(next?.vehicleCountermeasureReady !== false);
+      this.dom.countermeasure.textContent = launcher ? 'SNAP' : smoke ? 'SMOKE' : 'FLARES';
+      this.dom.countermeasure.setAttribute('aria-label', launcher ? 'Snap launcher aim to a spotted target' : smoke ? 'Fire smoke screen' : 'Release flares');
+      if (launcher) delete this.dom.countermeasure.dataset.ready;
+      else this.dom.countermeasure.dataset.ready = String(next?.vehicleCountermeasureReady !== false);
     }
-    this._paintVehicleView(next);
+    this._paintVehicleView(next, launcher);
     if (this.dom.flightUp) this.dom.flightUp.setAttribute('aria-label', next?.vehicleType === 'plane' ? 'Pitch aircraft up' : 'Climb helicopter');
     if (this.dom.flightDown) this.dom.flightDown.setAttribute('aria-label', next?.vehicleType === 'plane' ? 'Pitch aircraft down' : 'Descend helicopter');
     this._paintGrenade(next);
@@ -399,14 +406,15 @@ export class TouchControls {
    * VIEW face: the active camera view's name (context.vehicleViewLabel, e.g. CHASE)
    * under a camera glyph (data-view, styles/conquest-cards.css); plain VIEW without one.
    */
-  _paintVehicleView(next) {
+  _paintVehicleView(next, launcher) {
     const button = this.dom.vehicleView;
     if (!button) return;
-    const view = typeof next?.vehicleViewLabel === 'string' ? next.vehicleViewLabel : '';
-    if ((button.dataset.view ?? '') === view && button.textContent === (view || 'VIEW')) return;
-    button.textContent = view || 'VIEW';
+    const view = !launcher && typeof next?.vehicleViewLabel === 'string' ? next.vehicleViewLabel : '';
+    const label = launcher ? 'MODE' : view || 'VIEW';
+    if ((button.dataset.view ?? '') === view && button.textContent === label) return;
+    button.textContent = label;
     button.dataset.view = view;
-    button.setAttribute('aria-label', view ? `Next camera view (now ${view})` : 'Next camera view');
+    button.setAttribute('aria-label', launcher ? 'Switch between HE rockets and cluster' : view ? `Next camera view (now ${view})` : 'Next camera view');
   }
 
   /** Titanfall button faces: the pilot context label and each ability's readiness (--ready, data-ready). */
@@ -1049,6 +1057,10 @@ export class TouchControls {
 
   /** Route one Conquest button press (see CONQUEST_TOUCH_ACTIONS). */
   _conquestAction(action) {
+    if (isLauncher(this._context)) {
+      if (action === 'vehicleView') action = 'launcherMode';
+      else if (action === 'countermeasure') action = 'launcherSnap';
+    }
     if (this.onConquest) { this.onConquest(action); return; }
     const target = this.document?.defaultView ?? (typeof window !== 'undefined' ? window : null);
     const Event = target?.CustomEvent ?? globalThis.CustomEvent;

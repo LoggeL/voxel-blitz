@@ -40,6 +40,8 @@ import {
   squadOrderModel, visibleRequests, withOrderRing,
 } from './conquest/comms-state.js';
 import { MortarSight, mortarBanner, mortarSightModel } from './conquest/mortar-sight.js';
+import { LauncherMap } from './conquest/artillery-map.js';
+import { ArtilleryTracks } from './conquest/artillery-tracks.js';
 import { indirectFireRules } from '../../../shared/artillery-rules.js';
 import { FpvFeed, fpvBanner, fpvFeedModel } from './conquest/fpv-feed.js';
 import { RibbonToast, ribbonToastEntry } from './conquest/ribbons.js';
@@ -108,7 +110,7 @@ export class ConquestHud {
     onInteract = () => {}, onDeploy = () => {}, onDeployOpen = () => {}, onSpot = () => {}, onSupport = () => {},
     combatHud = null, eventTarget = typeof window !== 'undefined' ? window : null, inputEnabled = () => true,
     shellRaycast = null, careerProfile = () => null, replayHold = () => false, mapId = null,
-    onComm = () => {}, onOrder = () => {}, onCapture = () => {}, onRadio = () => {}, onMortar = () => {},
+    onComm = () => {}, onOrder = () => {}, onCapture = () => {}, onRadio = () => {}, onMortar = () => {}, onClusterCue = null,
   } = {}) {
     // The battlefield's overview image, picked before the minimap, big map and
     // deploy map load it (update() keeps it in step with mapMeta.id after).
@@ -170,7 +172,7 @@ export class ConquestHud {
     this.radio = new RadioFeed(this.root);
     this.vehiclePanel = new VehiclePanel(this.root);
     // Support mortar fire control (right edge, above the vehicle card) and its in-world impact ring.
-    this.mortarSight = new MortarSight(this.root, { hints: `MOUSE AIM · RMB SNAP · LMB FIRE · ${bindingLabel('interact')} LEAVE` });
+    this.mortarSight = new MortarSight(this.root, { hints: `MOUSE AIM · RMB SNAP · LMB FIRE · ${bindingLabel('interact')} LEAVE`, onClusterCue });
     // Engineer FPV drone feed (docs/design/conquest/fpv/): the goggle view while the own drone flies.
     // (Crouch lists every key bound to it; the hint names the last, C by default.)
     this.fpvFeed = new FpvFeed(this.root, { hints: `MOUSE AIM · ${bindingLabel('forward')} FLY · ${bindingLabel('jump')} / ${String(bindingLabel('crouch')).split(' / ').pop()} CLIMB / SINK · LMB DETONATE · ${bindingLabel('slot3')} CUT` });
@@ -183,7 +185,14 @@ export class ConquestHud {
     this.hitCallout.setAttribute('aria-live', 'polite');
     this.hitCallout.hidden = true;
     this.bigMapHint = el('div', 'cq-map-hint', this.root);
-    this.bigMap = new BigMap(this.root, { onOrder: flagId => this.sendOrder(flagId) });
+    this.rocketTracks = new ArtilleryTracks();
+    this.launcherMap = new LauncherMap((target, aim) => {
+      if (this.inputEnabled() && this.vehicleController?.launcher && this.vehicleController.aimIndirect(target, aim)) {
+        this.toggleBigMap(false);
+      }
+    }, this.shellRaycast);
+    this.bigMap = new BigMap(this.root, { onOrder: flagId => this.sendOrder(flagId),
+      onClose: () => this.toggleBigMap(false), launcher: this.launcherMap });
     this.rose = new CommRose(this.root, { onPick: segment => this._sendComm(segment), onClose: () => this._syncCapture() });
     this._capture = null;
     this._captureKind = '';
@@ -257,6 +266,9 @@ export class ConquestHud {
     if (this.dead && matchesBinding(event, 'commRose')) { this.callMedic(); return; }
     if (!this.inputEnabled()) return;
     if (matchesBinding(event, 'bigMap') && !this.dead) { this.toggleBigMap(); return; }
+    if (this.bigMap.open && matchesBinding(event, 'vehicleWeaponNext') && this.bigMap.toggleMode()) {
+      event.preventDefault(); return;
+    }
     if (matchesBinding(event, 'commRose') && !this.dead) { this.openRose('hold'); return; }
     if (matchesBinding(event, 'spot') && !this.dead) this.spot();
   }
@@ -316,6 +328,11 @@ export class ConquestHud {
     else if (pressed.buy) this.spot();
     if (pressed.zoom && !scoped) this.toggleBigMap();
     if (this.seated) {
+      if (this.bigMap.open && this.launcherMap.row) {
+        if (pressed.weapon) this.bigMap.toggleMode();
+        return true;
+      }
+      if (pressed.ads && this.launcherMap.row) this.conquestAction('launcherSnap');
       if (pressed.slotUp) this.conquestAction('vehicleSeat');
       if (pressed.lastWeapon) this.conquestAction('countermeasure');
       if (pressed.weapon) this.vehicleController?.queueWeaponNext?.();
@@ -394,7 +411,8 @@ export class ConquestHud {
    * else the full map's order cursor for a squad leader; null when neither.
    */
   _syncCapture() {
-    const kind = this.rose.open ? 'rose' : this.bigMap.open && this.active && !this.dead && isSquadLeader(this.cq, this.self) ? 'map' : '';
+    const mapCursor = this.bigMap.open && this.active && !this.dead && (this.launcherMap.active || isSquadLeader(this.cq, this.self));
+    const kind = this.rose.open ? 'rose' : mapCursor ? 'map' : '';
     if (kind === this._captureKind) return;
     this._captureKind = kind;
     if (kind !== 'map') this.bigMap.showCursor(false);
@@ -468,6 +486,12 @@ export class ConquestHud {
         return index >= 0 ? !!this.vehicleController?.requestSeat?.(index) : false;
       }
       case 'countermeasure': return !!this.vehicleController?.queueCountermeasure?.();
+      case 'launcherMode':
+      case 'launcherSnap': {
+        const vc = this.vehicleController;
+        if (!vc?.launcher || !this.inputEnabled() || this.bigMap.open || this.rose.open) return false;
+        return action === 'launcherMode' ? vc.queueWeaponNext() : !!vc.snapMortar();
+      }
       // VIEW: the seat's next camera view, like V and the pad's D-pad down.
       case 'vehicleView': return this.seated ? !!this.vehicleController?.cycleView?.() : false;
       // MORTAR: a Support with the M-81 on foot places and mans it (the server checks kit and ground).
@@ -579,6 +603,7 @@ export class ConquestHud {
     const vehicles = Array.isArray(args.vehicles) ? args.vehicles : [];
     const alive = !!self && self.state !== 'dead' && self.hp > 0;
     this.seated = alive ? seatedVehicle(self, vehicles) : null;
+    this.launcherMap.sync(this.seated, cq);
     // The Iron Bridge collapsing banner also follows the snapshot's stage: a player who
     // joined during the groan missed the `failing` event (pushed once per collapse).
     const collapsing = post ? null : bridgeStateBanner(cq, now);
@@ -720,10 +745,14 @@ export class ConquestHud {
     setData(this.root, 'vehicleView', periscope ? 'driver' : '');
     const aim = periscope && Number.isFinite(this.vehicleController?.yaw) ? { yaw: this.vehicleController.yaw, pitch: this.vehicleController.pitch } : null;
     // The mortar operator gets the fire-control panel and the ground ring instead of a reticle.
+    const sightTime = clockNow();
     const mortar = seated && indirectFireRules(seated.row.type, seated.seat?.id) ? mortarSightModel(seated, { items, raycast: this.shellRaycast, projector,
       aim: Number.isFinite(this.vehicleController?.yaw) ? { yaw: this.vehicleController.yaw, pitch: this.vehicleController.pitch } : null,
-      snap: this.vehicleController?.mortarSnap ?? null, nowMs: clockNow(), meta: cq.meta }) : null;
-    this.mortarSight.update(mortar, { items, meta: cq.meta, size: cq.size, viewYaw: angles?.yaw ?? null, nowMs: now, clockMs: clockNow() });
+      snap: this.vehicleController?.mortarSnap ?? null, nowMs: sightTime, meta: cq.meta }) : null;
+    if (mortar && this.launcherMap.row) mortar.tracks = this.rocketTracks.sample(mortar.vehicleId, sightTime);
+    this.launcherMap.sight = this.launcherMap.row ? mortar : null;
+    this.mortarSight.update(mortar, { items, meta: cq.meta, size: cq.size, viewYaw: angles?.yaw ?? null, nowMs: now, clockMs: sightTime,
+      overlay: this.bigMap.open || this.rose.open || !this.inputEnabled(), watching: this.vehicleController?.watchingCluster });
     const reticle = !mortar && seated && projector ? reticleModel(seated, { projector, players, vehicles, selfTeam,
       raycast: this.shellRaycast, flightAim: vc?.aimFlight === true, flightAimDir: vc?.flightAim ?? null,
       flightMode, flightStick: vc?.stick ?? null, freeLook: vc?.freeLook === true,
@@ -888,6 +917,10 @@ export class ConquestHud {
     const now = this._lastNow || Date.now();
     const selfTeam = this.selfTeam;
     switch (ev.kind) {
+      case 'projectileLaunch':
+      case 'projectileExplode':
+        this.rocketTracks.handleEvent(ev, selfId, clockNow(), this.shellRaycast);
+        break;
       case 'kit_unlocks': {
         const own = ownKitUnlocks(ev, selfId);
         // The same event can arrive twice (boot replay, then the snapshot drain).
@@ -1056,6 +1089,8 @@ export class ConquestHud {
     if (this.root.hidden) return;
     this.root.hidden = true;
     this.bigMap.setOpen(false);
+    this.launcherMap.sync(null, null);
+    this.rocketTracks.clear();
     this.rose.close();
     this.radio.clear();
     this._syncCapture();

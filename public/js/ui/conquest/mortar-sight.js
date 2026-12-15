@@ -18,9 +18,13 @@ import { MORTAR_RULES, mortarFlatRange, mortarFlatTime, mortarRangeEnvelope } fr
 import { indirectFireRules, artilleryTargetRefusal } from '../../../../shared/artillery-rules.js';
 import { mountPoseOf, mountState, seatWeapons, minimapPlacement } from '../conquest-hud-state.js';
 import { ballisticImpact } from './projection.js';
+import { clusterFallSeconds, clusterImpactSeconds } from './artillery-tracks.js';
+import { paintRocketTracks } from './artillery-map.js';
+import { ClusterReload, clusterBeatModel } from './cluster-reload.js';
+import { bindingLabel, hintDevice } from '../../keybindings.js';
 import { el } from '../hud-support.js';
 import { imageReady, overviewImage, paintFlag, paintUnit, paintVectorBase, toneColor } from './map-painter.js';
-import { drawIcon } from './icons.js';
+import { drawIcon, svgIcon } from './icons.js';
 
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -88,26 +92,33 @@ export function mortarSightModel(seated, { items = [], raycast = null, aim = nul
   const envelope = mortarRangeEnvelope(rules);
   // A cluster carrier's footprint: its bomblets' throw over their fall (server/sim/cluster-fuse.js).
   const cluster = def?.cluster ?? null;
-  const fall = cluster ? (-cluster.sink + Math.sqrt(cluster.sink ** 2 + 2 * finite(meta.gravity, 14) * cluster.height)) / finite(meta.gravity, 14) : 0;
+  const fall = cluster ? clusterFallSeconds(cluster.height) : 0;
+  const arrival = cluster ? clusterImpactSeconds(tof, meta.speed * Math.sin(pitch), meta.gravity) : tof;
+  const waiting = rules.rack && ammo === 0 && weapon?.reload > 0;
+  const waitSeconds = waiting ? weapon.reload * (cluster ? rules.rack.clusterSeconds : rules.rack.firstRefillSeconds) : 0;
+  const restricted = rules.hqPad && artilleryTargetRefusal(mapMeta, origin[0] + forward[0] * flatRange, origin[2] + forward[1] * flatRange, rules);
+  const minimum = rules.rack ? vehicleDefs.clampMountAim(row, rules.mount, yaw, -Math.PI).pitch : rules.minPitch;
+  const raising = state.pitch < minimum - 0.02;
   return {
     vehicleId: String(row.id), center, origin, yaw,
     azimuth: heading(yaw), elevation: Math.round(pitch * 1800 / Math.PI) / 10,
-    range: Math.round(range), tof: Math.round(tof * 10) / 10,
+    range: Math.round(range), tof: Math.round(arrival * 10) / 10,
     title: rules.title, icon: rules.icon, weaponLabel: meta.label || weaponKey,
     impact, blastRadius: cluster ? cluster.spread * fall + 3 : finite(def?.splashRadius, 5),
-    screen: screen && !screen.behind ? { x: screen.x, y: screen.y } : null,
+    screen: screen && !screen.behind && !raising ? { x: screen.x, y: screen.y } : null,
     laying, laid: !laying, snapped, targets,
     envelope: { min: Math.round(envelope.min), max: Math.round(envelope.max) },
     rounds: { ammo, magazine, reload: finite(weapon?.reload), ready: !!weapon?.ready },
-    status: rules.hqPad && artilleryTargetRefusal(mapMeta, origin[0] + forward[0] * flatRange, origin[2] + forward[1] * flatRange, rules) ? 'RESTRICTED'
-      : state.pitch < rules.minPitch - 0.02 ? 'RAISING' : weapon?.reload > 0 && ammo === 0 ? 'RELOADING' : weapon?.reload > 0 ? 'LOADING' : laying ? 'LAYING' : 'READY',
+    waitSeconds, cluster: !!cluster, podBeat: cluster ? row.podBeat : null,
+    status: raising ? 'RAISING' : restricted ? 'RESTRICTED' : weapon?.reload > 0 && ammo === 0 ? 'RELOADING'
+      : weapon?.reload > 0 ? 'LOADING' : laying ? 'LAYING' : 'READY',
     reach,
   };
 }
 
 /** The panel (right edge, above the vehicle card) and the in-world impact ring. */
 export class MortarSight {
-  constructor(parent, { hints = '' } = {}) {
+  constructor(parent, { hints = '', onClusterCue = null } = {}) {
     this.root = el('section', 'cq-mortar', parent);
     this.root.hidden = true;
     this.root.setAttribute('aria-label', 'Mortar fire control');
@@ -118,6 +129,13 @@ export class MortarSight {
     this.mapBox = el('div', 'cq-mortar-map', this.root);
     this.canvas = el('canvas', 'cq-mortar-canvas', this.mapBox);
     this.context = this.canvas.getContext?.('2d') ?? null;
+    this.flights = el('div', 'cq-rocket-flights', this.mapBox);
+    this.flights.hidden = true;
+    const tag = el('div', 'cq-rocket-tag', this.flights);
+    const glyph = svgIcon(globalThis.document, 'rocket', 'cq-rocket-icon');
+    if (glyph) tag.appendChild(glyph);
+    this.flightCount = el('span', '', tag);
+    this.arrival = el('b', '', this.flights);
     const readouts = el('div', 'cq-mortar-readouts', this.root);
     this.values = {};
     for (const [key, label] of [['az', 'AZ'], ['elev', 'ELEV'], ['range', 'RANGE'], ['tof', 'TOF']]) {
@@ -139,6 +157,7 @@ export class MortarSight {
     this.ring = el('div', 'cq-mortar-impact', parent);
     this.ring.hidden = true;
     this.ringLabel = el('span', 'cq-mortar-impact-label', this.ring);
+    this.clusterReload = new ClusterReload(parent, onClusterCue);
     this.image = overviewImage();
     this._px = 0; this._pips = -1;
     this.model = null;
@@ -147,18 +166,38 @@ export class MortarSight {
   setHints(text) { this._hintText = text; }
 
   /** `clockMs` (a monotonic clock) times the key hints: shown for MORTAR_HINT_MS after a mortar is manned, never a permanent line. */
-  update(model, { items = [], meta = null, size = { x: 768, z: 768 }, viewYaw = null, nowMs = 0, clockMs = nowMs } = {}) {
+  update(model, { items = [], meta = null, size = { x: 768, z: 768 }, viewYaw = null, nowMs = 0, clockMs = nowMs,
+    overlay = false, watching = false } = {}) {
     this.model = model;
     this.root.hidden = !model;
     this.ring.hidden = !model?.screen;
     if (model?.vehicleId !== this._hintFor) { this._hintFor = model?.vehicleId ?? null; this._hintAt = clockMs; }
-    const hint = model && clockMs - this._hintAt < MORTAR_HINT_MS ? this._hintText : '';
+    const launcher = model?.icon === 'artillery';
+    const hint = model && clockMs - this._hintAt < MORTAR_HINT_MS
+      ? launcher ? launcherHint() : this._hintText : '';
     if (this.hints.textContent !== hint) this.hints.textContent = hint;
     this.hints.hidden = !hint;
+    const { flights, impacts, pieces, landed = 0 } = model?.tracks ?? {};
+    const beat = clusterBeatModel(model?.podBeat, nowMs);
+    const carrier = flights?.find(f => f.weapon === 'artyCluster');
+    this.canWatchCluster = !!(model?.cluster && !model.rounds.ammo && (carrier || pieces || landed) && !overlay && beat?.progress == null);
+    this.clusterReload.update(beat, this.canWatchCluster && carrier && !watching && !pieces, overlay);
     if (!model) return;
-    if (this.title.textContent !== model.title) this.title.textContent = model.title;
+    this.root.dataset.watching = String(!!watching && this.canWatchCluster);
+    if (this.title.textContent !== model.title) {
+      this.title.textContent = model.title;
+      this.root.setAttribute('aria-label', model.title);
+    }
+    this.root.dataset.launcher = String(launcher);
+    this.flights.hidden = !flights?.length && !impacts?.length && !pieces;
+    if (!this.flights.hidden) {
+      this.flightCount.textContent = pieces ? `SPLIT ×${pieces.length + landed}`
+        : flights.length ? (carrier && flights.length === 1 ? 'CLUSTER' : `${flights.length} IN FLIGHT`)
+        : landed > 1 ? `${landed} IMPACTS` : 'IMPACT';
+      this.arrival.textContent = flights.length ? `${flights[0].remaining.toFixed(1)} S` : '';
+    }
     if (this.weapon.textContent !== model.weaponLabel) this.weapon.textContent = model.weaponLabel;
-    this.status.textContent = model.status;
+    this.status.textContent = model.waitSeconds && model.status === 'RELOADING' ? `NEXT ${model.waitSeconds.toFixed(1)} S` : model.status;
     this.status.dataset.state = model.status.toLowerCase();
     this.values.az.textContent = `${String(model.azimuth).padStart(3, '0')}°`;
     this.values.elev.textContent = `${model.elevation.toFixed(1)}°`;
@@ -192,6 +231,7 @@ export class MortarSight {
     if (px !== this._px) { this._px = px; this.canvas.width = px; this.canvas.height = px; }
     const k = px / css;
     // Heading-up on the view: the mortar sits at the bottom centre, its maximum range near the top edge.
+    const hasTracks = !!(model.tracks?.flights.length || model.tracks?.impacts.length || model.tracks?.pieces?.length);
     const ox = px / 2, oy = px - 14 * k;
     const s = (oy - 10 * k) / (model.envelope.max + 8);
     const c = Math.cos(viewYaw), sn = Math.sin(viewYaw);
@@ -248,6 +288,7 @@ export class MortarSight {
       ctx.strokeStyle = toneColor('spotted'); ctx.lineWidth = 1.5 * k;
       ctx.strokeRect(t.x - 8 * k, t.y - 8 * k, 16 * k, 16 * k);
     }
+    if (hasTracks) paintRocketTracks(ctx, model.tracks, at, k * Math.min(1, css / 190));
     // The mortar itself at the bottom centre.
     ctx.beginPath(); ctx.arc(ox, oy, 9 * k, 0, Math.PI * 2); ctx.fillStyle = '#0b1218e6'; ctx.fill();
     ctx.strokeStyle = toneColor('own'); ctx.lineWidth = 1.5 * k; ctx.stroke();
@@ -255,7 +296,12 @@ export class MortarSight {
     ctx.restore();
   }
 
-  dispose() { this.root.remove(); this.ring.remove(); }
+  dispose() { this.root.remove(); this.ring.remove(); this.clusterReload.root.remove(); }
+}
+
+function launcherHint() {
+  return hintDevice() === 'pad' ? 'R3 MAP · LT SNAP · TAP OR HOLD RT · Y MODE'
+    : `${bindingLabel('bigMap')} MAP AIM · RMB SNAP · TAP OR HOLD LMB · ${bindingLabel('vehicleWeaponNext')} MODE`;
 }
 
 const REFUSED_DETAIL = Object.freeze({

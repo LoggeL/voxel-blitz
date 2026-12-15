@@ -205,6 +205,12 @@ try {
   const panners = nodes => nodes.filter(node => node.kind === 'panner');
   const sources = nodes => nodes.filter(node => node.kind === 'noise' || node.kind === 'oscillator');
 
+  for (const [phase, count] of [['wait', 0], ['gold', 1], ['success', 2], ['early', 0]]) {
+    const cue = fresh(() => sfx.clusterCue(phase));
+    check(() => assert.equal(sources(cue).length, count, `cluster timing cue: ${phase}`));
+    check(() => assert.equal(panners(cue).length, 0, 'a private reload cue stays with the player'));
+  }
+
   // Tank cannon: near crack in range, far thump past 150 m, nothing past 400 m, in-head for the crew.
   let nodes = fresh(() => check(() => assert.deepEqual(sfx.vehicleCannon([0, 2, -60]), { near: true, far: false })));
   check(() => assert.equal(panners(nodes).length, 1));

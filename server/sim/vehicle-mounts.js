@@ -8,7 +8,7 @@ import { VEHICLE_DAMAGE_RULES, VEHICLE_WEAPONS, vehicleDef, mountPose, clampMoun
 import { TANK_SUBSYSTEMS } from '../../shared/tank-armor.js';
 import { raycastVoxels } from '../../shared/raycast.js';
 import { solidPoint } from '../../shared/world/ground-field.js';
-import { artilleryFlatImpact, artilleryTargetRefusal } from '../../shared/artillery-rules.js';
+import { ARTILLERY_RULES, CLUSTER_BEAT, artilleryFlatImpact, artilleryRackAmmo, artilleryTargetRefusal } from '../../shared/artillery-rules.js';
 import { fireMountedRay } from './combat.js';
 import { evVehicleShoot } from '../protocol/events.js';
 import { isTitanType } from '../../shared/titan-contract.js';
@@ -40,6 +40,52 @@ function clampAim(vehicle, mountId, yaw, pitch) {
 
 /** A stowing mount counts as laid within this many radians of its operator's clamped aim. */
 const STOW_LAID = 0.012;
+
+// Keep the newest sequence even if the batched release is an older packet.
+const podInputSeq = input => Math.max(0, input?.seq ?? 0, input?.launcherTapSeq ?? 0);
+
+// Each missing pod charge gets one timer. HE joins the back of the queue,
+// so switching modes and taking single shots preserve a partly filled rack.
+function spendPodCharge(state, salvo) {
+  const rack = ARTILLERY_RULES.rack;
+  if (state.weapon === 'artyCluster') {
+    state.cooldown = VEHICLE_WEAPONS.artyCluster.cooldown;
+    for (let i = 0; i < rack.capacity; i++) state.rearm.push(rack.firstRefillSeconds + i * rack.refillSeconds);
+  } else {
+    state.rearm.push((state.rearm.at(-1) ?? 0) + rack.refillSeconds);
+    // The opening delay starts on an accepted shot, even when the trigger
+    // was held while the mount was coming up. Only follow-ups carry credit.
+    state.cooldown = state.ripple ? rack.rippleGap + Math.min(0, state.cooldown) : rack.firstGap;
+  }
+  state.ammo = artilleryRackAmmo(state.weapon, state.rearm.length);
+  state.ripple = state.ammo ? salvo : null;
+}
+
+/** Advance only the rearm timers. A bonus uses the same expiry rules as a tick. */
+function advanceRearm(state, seconds, magazine) {
+  const pod = state.mountId === ARTILLERY_RULES.mount;
+  for (let i = 0; i < state.rearm.length; i++) state.rearm[i] -= seconds;
+  while (state.rearm.length && state.rearm[0] <= (pod ? 1e-9 : 0)) {
+    state.rearm.shift();
+    state.ammo = pod ? artilleryRackAmmo(state.weapon, state.rearm.length) : Math.min(magazine, state.ammo + 1);
+  }
+}
+
+/** Remaining wait for the selected mode in the standard reload field. */
+function podReload100(state) {
+  const rack = ARTILLERY_RULES.rack;
+  if (state.weapon === 'artyCluster') {
+    const pending = state.rearm.length;
+    if (!pending) return 0;
+    // Keep quantisation inside this charge's interval (artilleryRackPending).
+    // The empty rack also includes the cluster's longer first refill.
+    const step = 100 * rack.refillSeconds / rack.clusterSeconds;
+    return clamp(Math.round(100 * state.rearm.at(-1) / rack.clusterSeconds),
+      Math.floor((pending - 1) * step) + 1, pending === rack.capacity ? 100 : Math.floor(pending * step));
+  }
+  const wait = state.ammo ? state.cooldown / rack.firstGap : state.rearm[0] / rack.firstRefillSeconds;
+  return wait > 1e-9 ? clamp(Math.round(100 * wait), 1, 100) : 0;
+}
 
 /** Small deterministic spread generator per mount (xorshift on a seeded state). */
 function nextRandom(state) {
@@ -82,6 +128,7 @@ export class VehicleMounts {
   reset(vehicle) {
     vehicle.mounts = this.create(vehicle);
     vehicle.sel = {};
+    if (vehicle.podBeat) vehicle.podBeat = null;
     const main = this.state(vehicle, 'main');
     if (main) { vehicle.turretYaw = main.yaw; vehicle.turretPitch = main.pitch; }
   }
@@ -116,10 +163,43 @@ export class VehicleMounts {
       // Loading a different shell into the shared breech restarts its reload.
       const cooldown = VEHICLE_WEAPONS[weapon].cooldown;
       if (VEHICLE_WEAPONS[weapon].sharedCooldown) state.cooldown = Math.max(state.cooldown, Math.min(cooldown, 1));
-      // Swapping the store of a magazine mount (the rocket truck's pod): the pod is empty until the new store's full reload is done.
-      if (VEHICLE_WEAPONS[weapon].swapReload) { state.ammo = 0; state.rearm.length = 0; state.reloadT = mountSeconds(vehicle, state, 'reload'); }
+      if (mount === ARTILLERY_RULES.mount) {
+        state.ammo = artilleryRackAmmo(weapon, state.rearm.length);
+        state.ripple = null;
+        vehicle.podBeat = null;
+      }
     }
     return true;
+  }
+
+  /** Shared expiry for the simulation and snapshots, including a depot
+   * restoring a charge after the mount tick but before the next snapshot. */
+  activePodBeat(vehicle, now = this.system.nowMs()) {
+    const beat = vehicle.podBeat;
+    if (!beat || !(vehicle.hp > 0)) return null;
+    const operator = this.system.seatOccupant(vehicle, ARTILLERY_RULES.seat);
+    if (operator?.id !== beat.ownerId || !this.system.canOperate(operator)) return null;
+    const state = this.state(vehicle, ARTILLERY_RULES.mount);
+    if (state?.weapon !== 'artyCluster' || state.ammo) return null;
+    if (beat.result) return Math.round(now - beat.resultAt) < CLUSTER_BEAT.resultMs ? beat : null;
+    return state.rearm.length === ARTILLERY_RULES.rack.capacity && Math.round(now - beat.start) <= CLUSTER_BEAT.closeMs ? beat : null;
+  }
+
+  /** Consume only the first fresh mounted press after launch. A held trigger
+   * and the initiating tap cannot score. The window uses server time only. */
+  stepPodBeat(vehicle, input, tapped) {
+    const now = this.system.nowMs();
+    const beat = this.activePodBeat(vehicle, now);
+    if (!beat) { vehicle.podBeat = null; return; }
+    if (beat.result || input?.vehicleControlId !== vehicle.id || input.vehicleControlSeatId !== ARTILLERY_RULES.seat) return;
+    // A batched release can have a newer sequence than the actual press.
+    // Sequence zero is the legacy unnumbered input stream.
+    const fresh = !beat.seq || input.launcherTapSeq > beat.seq;
+    beat.seq = Math.max(beat.seq, podInputSeq(input));
+    if (!tapped || !fresh) return;
+    beat.resultAt = now;
+    beat.result = Math.round(now - beat.start) >= CLUSTER_BEAT.openMs ? 1 : -1;
+    if (beat.result === 1) advanceRearm(this.state(vehicle, ARTILLERY_RULES.mount), CLUSTER_BEAT.bonusSeconds, VEHICLE_WEAPONS.artyCluster.magazine);
   }
 
   /** Slew, cool, reload, rearm and fire every mount of one live hull. */
@@ -162,8 +242,16 @@ export class VehicleMounts {
         const main = this.state(vehicle, 'main');
         vehicle.turretYaw = main.yaw; vehicle.turretPitch = main.pitch;
       }
-      const trigger = !!(operator && input?.wantFire && this.system.canOperate(operator));
-      for (const mountId of seat.mounts) { const state = this.state(vehicle, mountId); if (state) state.held = trigger; }
+      const tapped = seat.id === ARTILLERY_RULES.seat && input?.launcherTap;
+      if (tapped) input.launcherTap = false; // A blocked attempt must not fire later.
+      if (vehicle.podBeat && seat.id === ARTILLERY_RULES.seat) this.stepPodBeat(vehicle, input, tapped);
+      const trigger = !!(operator && (input?.wantFire || tapped) && this.system.canOperate(operator));
+      for (const mountId of seat.mounts) {
+        const state = this.state(vehicle, mountId);
+        if (!state) continue;
+        state.held = trigger;
+        if (!trigger && state.ripple) state.ripple = null;
+      }
       if (!trigger) continue;
       const choice = this.selected(vehicle, seat.id);
       if (choice) this.fire(vehicle, seat, operator, choice.mount, choice.weapon);
@@ -185,10 +273,7 @@ export class VehicleMounts {
       state.reloadT = Math.max(0, state.reloadT - dt);
       if (state.reloadT === 0 && Number.isFinite(weapon.magazine)) state.ammo = magazine;
     }
-    if (state.rearm.length) {
-      for (let i = 0; i < state.rearm.length; i++) state.rearm[i] -= dt;
-      while (state.rearm.length && state.rearm[0] <= 0) { state.rearm.shift(); state.ammo = Math.min(magazine, state.ammo + 1); }
-    }
+    if (state.rearm.length) advanceRearm(state, dt, magazine);
     // Rounds above a shrunk upgraded magazine (server/sim/vehicle-upgrades.js) keep re-arming off the rack.
     if (state.heldRearm) for (let i = 0; i < state.heldRearm.length; i++) state.heldRearm[i] = Math.max(0, state.heldRearm[i] - dt);
   }
@@ -219,6 +304,8 @@ export class VehicleMounts {
     // The rocket truck never shells an HQ (shared/artillery-rules.js).
     if (mount.stow && artilleryTargetRefusal(this.engine.mapMeta?.conquest, ...artilleryFlatImpact(pose.origin, state.yaw, state.pitch))) return false;
     const engine = this.engine;
+    // Rockets of the same held volley must not chain-detonate in midair.
+    const salvo = weaponKey === 'artyRocket' ? state.ripple ?? `pod:${vehicle.id}:${state.shots}` : null;
     let result = null, dir = pose.dir;
     if (weapon.kind === 'bomb') {
       const velocity = bombReleaseVelocity(vehicle), speed = Math.hypot(...velocity);
@@ -236,20 +323,26 @@ export class VehicleMounts {
       // A scattering tube (the Support mortar's `spreadDeg`) throws each round a little off the bore.
       if (weapon.spreadDeg > 0) dir = spreadDirection(pose.dir, weapon.spreadDeg, state);
       result = engine.projectiles?.launchVehicleProjectile?.(operator,
-        { weapon: weapon.key, origin: pose.origin, dir, vehicleId: vehicle.id, targetId, beam }, this.system.projectileContext());
+        { weapon: weapon.key, origin: pose.origin, dir, vehicleId: vehicle.id, targetId, beam, salvo }, this.system.projectileContext());
       if (!result) return false;
     }
     state.shots++;
     // Hull upgrades scale the mount's timers (an autoloader, a quick TOW reload, a quick rearm).
-    state.cooldown = mountSeconds(vehicle, state, 'cooldown') + Math.min(0, state.cooldown);
+    if (mountId === ARTILLERY_RULES.mount) {
+      spendPodCharge(state, salvo);
+      if (weaponKey === 'artyCluster') vehicle.podBeat = { ownerId: operator.id, start: this.system.nowMs(),
+        result: 0, resultAt: 0, seq: podInputSeq(operator.input) };
+    } else {
+      state.cooldown = mountSeconds(vehicle, state, 'cooldown') + Math.min(0, state.cooldown);
+      if (Number.isFinite(weapon.magazine)) {
+        state.ammo--;
+        if (weapon.rearmSeconds) state.rearm.push(mountSeconds(vehicle, state, 'rearm'));
+        else if (state.ammo <= 0 && weapon.reloadSeconds) state.reloadT = mountSeconds(vehicle, state, 'reload');
+      }
+    }
     if (weapon.heatPerShot) {
       state.heat = Math.min(1, state.heat + weapon.heatPerShot);
       if (state.heat >= 1) { state.overheated = true; state.overheatT = weapon.overheatSeconds; }
-    }
-    if (Number.isFinite(weapon.magazine)) {
-      state.ammo--;
-      if (weapon.rearmSeconds) state.rearm.push(mountSeconds(vehicle, state, 'rearm'));
-      else if (state.ammo <= 0 && weapon.reloadSeconds) state.reloadT = mountSeconds(vehicle, state, 'reload');
     }
     const side = mount.sides ? state.side : null;
     if (mount.sides) state.side = (state.side + 1) % mount.sides.length;
@@ -268,6 +361,7 @@ export class VehicleMounts {
   rows(vehicle) {
     if (isTitanType(vehicle.type)) return titanMountRows(vehicle);
     return (vehicle.mounts || []).map(state => {
+      if (state.mountId === ARTILLERY_RULES.mount) return [round(state.yaw, 1000), round(state.pitch, 1000), state.ammo, 0, podReload100(state)];
       const weapon = VEHICLE_WEAPONS[state.weapon];
       let reload = 0;
       if (state.reloadT > 0) reload = state.reloadT / mountSeconds(vehicle, state, 'reload');

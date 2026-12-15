@@ -49,6 +49,10 @@ const actions = ctx => [...visibleTouchActions(ctx)].sort();
     'plane:driver': ['bigMap', 'comms', 'countermeasure', 'fire', 'flightBrake', 'flightDown', 'flightUp', 'spot', 'vehicleView'],
     'jeep:driver': ['bigMap', 'comms', 'jump', 'spot', 'vehicleSeat', 'vehicleView'],
     'jeep:gunner': ['bigMap', 'comms', 'fire', 'spot', 'vehicleSeat', 'vehicleView'],
+    'artillery:driver': ['bigMap', 'comms', 'jump', 'spot', 'vehicleSeat', 'vehicleView'],
+    'artillery:launcher': ['bigMap', 'comms', 'countermeasure', 'fire', 'spot', 'vehicleSeat', 'vehicleView'],
+    'artillery:top-gunner': ['bigMap', 'comms', 'fire', 'spot', 'vehicleSeat', 'vehicleView'],
+    'mortar:operator': ['bigMap', 'comms', 'fire', 'spot'],
   };
   for (const [key, list] of Object.entries(expected)) {
     const [type, seatId] = key.split(':');
@@ -60,8 +64,7 @@ const actions = ctx => [...visibleTouchActions(ctx)].sort();
     assert.equal(seatContext(type, 'driver').vehicleCountermeasure, cm, `${type} countermeasure kind`);
   }
   assert.equal(seatContext('tank', 'driver', { cmr: 40 }).vehicleCountermeasureReady, false);
-  // VIEW cycles the seat's camera views (V): every seat has two or more; the
-  // tank driver's include the DRIVER periscope.
+  // VIEW cycles the seat's camera views (V). The tank driver's include the DRIVER periscope.
   assert.equal(seatContext('tank', 'driver').vehicleViewCount, 4);
   assert.equal(seatContext('tank', 'commander').vehicleViewCount, 2);
   assert.equal(visibleTouchActions({ ...seatContext('jeep', 'gunner'), vehicleViewCount: 1 }).has('vehicleView'), false, 'a single view needs no VIEW');
@@ -99,6 +102,47 @@ const actions = ctx => [...visibleTouchActions(ctx)].sort();
   assert.equal(touch.dom.jump.textContent, 'JUMP'); assert.equal(touch.dom.move.hidden, false);
   assert.equal(touch.root.classList.contains('is-aircraft'), false);
   touch.dispose();
+}
+
+/* ---------------------- Launcher reuses two slots without stale presses */
+
+{
+  const actions = [];
+  const record = event => actions.push(event.detail.action);
+  dom.window.addEventListener(CONQUEST_TOUCH_EVENT, record);
+  const touch = new TouchControls({ documentRef: document });
+  touch.mount(document.body); touch.setEnabled(true);
+  const { vehicleView: mode, countermeasure: snap } = touch.dom;
+  const launcher = seatContext('artillery', 'launcher');
+  const press = (button, type, pointerId) => button.dispatchEvent({ type, pointerId });
+  const tap = button => { press(button, 'pointerdown', 1); press(button, 'pointerup', 1); };
+  touch.setContext({ ...seatContext('tank', 'driver'), vehicleViewLabel: 'CHASE' });
+  touch.setContext(launcher);
+  assert.ok(touch.root.classList.contains('is-launcher'));
+  assert.equal(mode.textContent, 'MODE');
+  assert.equal(mode.dataset.view, '', 'the camera icon is cleared');
+  assert.match(mode.getAttribute('aria-label'), /HE.*cluster/);
+  assert.equal(snap.textContent, 'SNAP');
+  assert.match(snap.getAttribute('aria-label'), /Snap launcher/);
+  assert.equal(snap.dataset.ready, undefined, 'the countermeasure timer is cleared');
+  tap(mode); tap(snap); tap(touch.dom.vehicleSeat);
+  assert.deepEqual(actions, ['launcherMode', 'launcherSnap', 'vehicleSeat']);
+  actions.length = 0;
+  press(mode, 'pointerdown', 2); press(mode, 'pointercancel', 2); press(mode, 'pointerup', 2);
+  press(snap, 'pointerdown', 3);
+  touch.setContext({ ...launcher, scoreboardOpen: true });
+  touch.setContext(launcher);
+  press(snap, 'pointerup', 3);
+  press(mode, 'pointerdown', 4); press(snap, 'pointerdown', 5);
+  touch.setContext({ ...seatContext('tank', 'driver'), vehicleViewLabel: 'CHASE' });
+  press(mode, 'pointerup', 4); press(snap, 'pointerup', 5);
+  assert.deepEqual(actions, [], 'cancellation, overlays and swapping seats all discard pending taps');
+  assert.ok(!touch.root.classList.contains('is-launcher'));
+  assert.equal(mode.textContent, 'CHASE'); assert.equal(snap.textContent, 'SMOKE');
+  tap(mode); tap(snap);
+  assert.deepEqual(actions, ['vehicleView', 'countermeasure']);
+  touch.dispose();
+  dom.window.removeEventListener(CONQUEST_TOUCH_EVENT, record);
 }
 
 /* ------------------------ Conquest buttons -> HUD -> vehicle controller */
@@ -281,4 +325,4 @@ const actions = ctx => [...visibleTouchActions(ctx)].sort();
 }
 
 dom.restore();
-console.log('Conquest vehicle touch: per-seat buttons, seat cycle, view cycle, countermeasure, map and spot routing, seat-change release, MORTAR passed');
+console.log('Conquest vehicle touch: per-seat buttons, launcher mode and snap, seat cycle, view cycle, countermeasure, map and spot routing, seat-change release, MORTAR passed');

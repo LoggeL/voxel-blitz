@@ -311,9 +311,7 @@ for (const type of VEHICLE_TYPE_IDS) {
       const look = lookAt([p.x, p.y, p.z], vehicleLocalPoint(f.vehicle('v'), seat.position[0] * 10, 1.5, -12));
       f.aim(p, { ...look, wantFire: true });
       let shot = null;
-      // The rocket truck's store swap is a full reload of the new store (swapReload): wait it out.
-      const wait = VEHICLE_WEAPONS[entry.weapon]?.swapReload ? Math.ceil(60 * (VEHICLE_WEAPONS[entry.weapon].reloadSeconds + 4)) : 400;
-      for (let i = 0; i < wait && !shot; i++) {
+      for (let i = 0; i < 400 && !shot; i++) {
         f.tick();
         shot = f.events('shoot').find(event => event.id === p.id && event.mount === entry.mount && event.vehicleWeapon === entry.weapon);
       }

@@ -6,7 +6,7 @@ import { isTypingTarget, matchesBinding } from '../keybindings.js';
 import { VehicleCamera, VEHICLE_CAMERA } from './vehicle-camera.js';
 import { isTitanType } from '../../../shared/titan-contract.js';
 import { mortarAim, mortarSnapTargets } from '../../../shared/mortar-rules.js';
-import { indirectFireRules } from '../../../shared/artillery-rules.js';
+import { artilleryTargetRefusal, indirectFireRules } from '../../../shared/artillery-rules.js';
 import { VEHICLE_DEFS, vehicleDef, clampMountAim } from '../../../shared/vehicle-defs.js';
 /**
  * Upper look limit of a ground seat: `floor` (a driver 0.65 rad, a gunner
@@ -132,9 +132,10 @@ const VEHICLE_CONTEXT_ACTIONS = Object.freeze(['vehicleCamera', 'vehicleView', '
  */
 export class VehicleController {
   constructor({ camera, raycast, eventTarget = typeof window !== 'undefined' ? window : null, onPresent = () => {},
-    cameraShake = null, getBaseFov = null, now = nowMs, inputBlocked = () => false } = {}) {
+    cameraShake = null, getBaseFov = null, now = nowMs, inputBlocked = () => false, conquestMeta = null } = {}) {
     this.camera = camera; this.raycast = raycast || (() => null); this.eventTarget = eventTarget;
     this.inputBlocked = inputBlocked;
+    this.conquestMeta = conquestMeta;
     this.onPresent = onPresent; this.enabled = false; this.self = null; this.rows = [];
     this.vehicle = null; this.seat = null; this.nearest = null; this.renderRow = null; this._actions = [];
     // Local stick / brake intent for the driving display. Speed and heading
@@ -181,10 +182,16 @@ export class VehicleController {
      */
     this.mortarTargets = null;
     this.mortarSnap = null;
+    this._launcherTap = false;
+    this._watchHeld = false;
+    this._watchAt = null;
     this.players = [];
     this._mouseUp = event => { if (event.button === 2) this._setOptic(false); };
     this._blur = () => {
       this.freeLook = false;
+      this._launcherTap = false;
+      this._watchHeld = false;
+      this._watchAt = null;
       this.driveInput = null;
       this._stick.x = this._stick.y = 0;
       this._touchStick.x = this._touchStick.y = 0;
@@ -244,6 +251,7 @@ export class VehicleController {
   get isDriver() { return !!this.seat?.drives; }
   /** Fire-control rules of an indirect-fire seat (shared/artillery-rules.js: the mortar, the rocket truck's launcher), else null. */
   get indirect() { return this.active ? indirectFireRules(this.type, this.seatId) : null; }
+  get launcher() { return this.type === 'artillery' && this.seatId === 'launcher'; }
   get type() { return this.vehicle ? this.vehicle.type ?? this.vehicle.kind : null; }
   /** True while seated in a titanfall walker. */
   get titan() { return isTitanType(this.type); }
@@ -432,6 +440,7 @@ export class VehicleController {
     const seatChanged = this.vehicle?.id !== oldId || this.seatId !== oldSeatId;
     if (seatChanged) {
       this._seeded = false;
+      this.mortarSnap = null;
       this._blur();
       this.renderRow = null;
       this._stick.x = this._stick.y = 0;
@@ -468,7 +477,12 @@ export class VehicleController {
     if (hullLook) { this.yaw = wrap(finite(row.yaw)); this.pitch = finite(row.pitch); return; }
     const mountId = this.seat?.mounts?.[0];
     const aim = mountId && Array.isArray(row.mounts) ? this._mountAim(mountId) : null;
-    if (aim) { this.yaw = aim.yaw; this.pitch = aim.pitch; return; }
+    if (aim) {
+      this.yaw = aim.yaw;
+      // Only seed once. A truck parked on a slope can legitimately aim below the flat-ground limit.
+      this.pitch = this.launcher && aim.pitch < this.indirect.minPitch ? this.indirect.restPitch : aim.pitch;
+      return;
+    }
     if (type === 'tank' && Number.isFinite(row.turretYaw) && this.isDriver) { this.yaw = row.turretYaw; this.pitch = finite(row.turretPitch); return; }
     this.yaw = wrap(finite(row.yaw)); this.pitch = 0;
   }
@@ -540,6 +554,25 @@ export class VehicleController {
   /** The seat's current camera view state for the HUD ({ view, label, views, changedAt }) or null. */
   viewState() { return this.active ? this.view.viewState() : null; }
 
+  /** Preserve a quick tap between vehicle input packets. A menu, seat or mode change drops it. */
+  launcherTrigger(tapped, held, enabled, canWatch = false) {
+    // Holding after a cluster's bonus window zooms the existing view. Never
+    // carry that hold into a replenished rack or a switch back to HE.
+    const live = enabled && this.launcher && !this.inputBlocked() && !this.freeLook;
+    this._watchHeld = !!held && (this._watchHeld || (live && canWatch));
+    this._watchAt = this._watchHeld && live && canWatch ? this._watchAt ?? this.now() : null;
+    if (!live || canWatch || this._watchHeld) {
+      this._launcherTap = false;
+      return false;
+    }
+    this._launcherTap ||= tapped;
+    return held || this._launcherTap;
+  }
+
+  clearLauncherTap() { this._launcherTap = false; }
+
+  get watchingCluster() { return this.launcher && this._watchAt != null && this.now() - this._watchAt >= 120; }
+
   controls(keys = {}, look = null, fire = false, dt = 1 / 60) {
     if (!this.active) return null;
     keys = keys && typeof keys === 'object' ? keys : {};
@@ -552,9 +585,12 @@ export class VehicleController {
       // 45 degrees (farther), back raises it (nearer), at a reduced look rate for fine laying.
       if (this.freeLook) this.view.addFreeLook(dx, dy);
       else {
-        this.yaw = wrap(finite(this.yaw) - dx);
+        // A held sweep walks the next rockets across the map more slowly for fine control.
+        const gain = this.launcher && (wantsFire || this.watchingCluster) ? 0.48 : 1;
+        this.yaw = wrap(finite(this.yaw) - dx * gain);
         const pitch = finite(this.pitch, indirect.restPitch);
-        this.pitch = clamp((pitch < indirect.minPitch ? indirect.restPitch : pitch) + dy * indirect.lookScale, indirect.minPitch, indirect.maxPitch);
+        const base = !this.launcher && pitch < indirect.minPitch ? indirect.restPitch : pitch;
+        this.pitch = clamp(base + dy * indirect.lookScale * gain, indirect.minPitch, indirect.maxPitch);
         // On a slope the mount's limits tilt with the hull: hold the aim where the server's clamp will put the tube.
         this.pitch = clampMountAim(this.vehicle, indirect.mount, this.yaw, this.pitch).pitch;
       }
@@ -782,19 +818,37 @@ export class VehicleController {
       targets = typeof this.mortarTargets === 'function' ? this.mortarTargets() || []
         : mortarSnapTargets({ players: this.players, vehicles: this.rows, team: this.self?.team ?? null });
     } catch (_) { targets = []; }
-    if (!impact || !targets.length) return null;
-    let best = null, bestDistance = rules.snapRadius;
-    for (const target of targets) {
-      if (!Array.isArray(target) || !target.every(Number.isFinite)) continue;
-      const distance = Math.hypot(target[0] - impact[0], target[2] - impact[2]);
-      if (distance > bestDistance) continue;
-      const aim = mortarAim(this.vehicle, VEHICLE_DEFS[rules.type].mounts[rules.mount], target, rules);
-      if (!Number.isFinite(aim?.pitch)) continue;
-      best = { target, aim }; bestDistance = distance;
+    if (!impact) return null;
+    const nearest = (points, radius) => {
+      let best = null;
+      for (const target of points) {
+        if (!Array.isArray(target) || target.length !== 3 || !target.every(Number.isFinite)) continue;
+        const distance = Math.hypot(target[0] - impact[0], target[2] - impact[2]);
+        if (distance > radius || (this.launcher && artilleryTargetRefusal(this.conquestMeta, target[0], target[2]))) continue;
+        const aim = mortarAim(this.vehicle, VEHICLE_DEFS[rules.type].mounts[rules.mount], target, rules);
+        if (!Number.isFinite(aim?.pitch)) continue;
+        best = { target, aim }; radius = distance;
+      }
+      return best;
+    };
+    let best = nearest(targets, rules.snapRadius);
+    // With no scout marks, the truck can still snap to a public capture point.
+    if (!best && this.launcher && this.conquestMeta?.flags) {
+      const points = this.conquestMeta.flags.map(f => [f.x, finite(f.y, this.vehicle.y), f.z]);
+      best = nearest(points, rules.flagSnapRadius);
     }
-    if (!best) return null;
-    this.yaw = wrap(best.aim.yaw); this.pitch = clampMountAim(this.vehicle, rules.mount, this.yaw, best.aim.pitch).pitch;
-    this.mortarSnap = { target: [...best.target], at: this.now() };
+    return best ? this.aimIndirect(best.target, best.aim) : null;
+  }
+
+  /** Both the tactical map and the snap button move the local aim. Neither requests a shot. */
+  aimIndirect(target, aim) {
+    const rules = this.indirect;
+    if (!rules || !Number.isFinite(aim?.yaw) || !Number.isFinite(aim?.pitch)) return null;
+    const laid = clampMountAim(this.vehicle, rules.mount, aim.yaw, aim.pitch);
+    this.yaw = laid.yaw;
+    this.pitch = laid.pitch;
+    this._launcherTap = false;
+    this.mortarSnap = { target: [...target], at: this.now() };
     return this.mortarSnap;
   }
 
@@ -806,7 +860,7 @@ export class VehicleController {
     // The hull as drawn this frame: the HUD's tank hull indicator turns with it.
     this.renderRow = renderVehicle ?? null;
     const posed = this.view.update(dt, { row, seatId: this.seatId, aimYaw: this.yaw, aimPitch: this.pitch,
-      freeLook: this.freeLook, optic: this.opticHeld, flightAim: this.flightAim ?? null,
+      freeLook: this.freeLook, optic: this.opticHeld, clusterZoom: this.watchingCluster, flightAim: this.flightAim ?? null,
       flightInput: this.type === 'plane' && this.isDriver ? {
         boost: this._boostHeld, brake: this._brakeHeld, firing: this._firingHeld,
         pitch: this._flightCmd.pitch, roll: this._flightCmd.roll, rudder: this._flightCmd.rudder,

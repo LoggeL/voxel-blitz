@@ -20,13 +20,14 @@ import { TankGroundFx } from './tank-ground-fx.js';
 import { WheeledGroundFx } from './vehicle-ground-fx.js';
 import { AircraftFx } from './aircraft-fx.js';
 import { BoatWakeFx } from './boat-wake-fx.js';
+import { ClusterFx } from './cluster-fx.js';
 import { TITAN_WEAPON_META } from '../../../shared/titan-contract.js';
 
 /** Presentation tuning (no gameplay values). */
 export const VEHICLE_FX = Object.freeze({
   decalCapacity: 2048, decalFadeSeconds: 30, trackStamp: 0.42,
   hullMarkCapacity: 256, hullMarkSeconds: 60,
-  lightCapacity: 256,
+  lightCapacity: 512, // Vehicle lamps plus two simultaneous cluster blooms and their falling lights.
   // Tank shell pass-by cue: closest approach within this radius (m) and flight time (s).
   shellPassRadius: 14, shellPassSeconds: 3,
   // Falling bomb: listeners within this radius (m) of its predicted impact hear the whistle.
@@ -57,6 +58,20 @@ const TRACERS = Object.freeze({
 const GUIDED_MISSILES = new Set(['guidedMissile', 'towMissile']);
 /** The rocket truck's pod stores (shared/artillery-rules.js): a big launch, a long smoke trail, an incoming whistle. */
 const ARTILLERY_ROCKETS = new Set(['artyRocket', 'artyCluster']);
+// Sample the first 75 ms of the launch between frames so even a short
+// burst reads as a streak. Each shot adds 30 sparks and 10 puffs.
+const POD_FLARE_STEPS = 30;
+function podFlare(fx, trail) {
+  const { o, v, g } = trail;
+  const end = Math.min(POD_FLARE_STEPS, Math.ceil(trail.age / 0.0025));
+  while (trail.flare < end) {
+    const t = trail.flare * 0.0025;
+    const p = [o[0] + v[0] * t, o[1] + v[1] * t - 0.5 * g * t * t, o[2] + v[2] * t];
+    fx.emit('fire', p, { speed: 0.1, jitter: 0.06, scale: 1.15, life: 0.4 });
+    if (trail.flare % 3 === 0) fx.emit('smoke', p, { speed: 0.3, scale: 0.85, life: 0.3, alpha: 0.7 });
+    trail.flare++;
+  }
+}
 /** Muzzle flash scale per vehicle weapon. */
 const MUZZLE_SCALE = Object.freeze({
   tankAP: 2.4, tankHE: 2.4, coaxMG: 0.55, hmg: 0.75, helicopterRocket: 1.1, chinCannon: 0.9, flak35: 1.15,
@@ -399,7 +414,12 @@ export class LightSprites {
 
   end() {
     this.mesh.count = this.count;
-    if (this.count) { this.mesh.instanceMatrix.needsUpdate = true; this.glow.needsUpdate = true; }
+    // Keep ordinary frames uploading just their lamps when no fireworks are visible.
+    if (this.count) for (const attr of [this.mesh.instanceMatrix, this.glow]) {
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0, this.count * attr.itemSize);
+      attr.needsUpdate = true;
+    }
   }
 
   dispose() {
@@ -438,6 +458,7 @@ export class VehicleFx {
       ground: groundFn, tint: blockDustTint, stampStep: VEHICLE_FX.trackStamp });
     this.hullMarks = new DecalLayer(this.group, { capacity: VEHICLE_FX.hullMarkCapacity, fade: VEHICLE_FX.hullMarkSeconds, name: 'vehicle-hull-marks' });
     this.sprites = new LightSprites(this.group, VEHICLE_FX.lightCapacity);
+    this.cluster = new ClusterFx(fx, this.sprites);
     const rateFn = this._rate.bind(this);
     this.aircraftFx = new AircraftFx({ particles: fx, sprites: this.sprites, tint: blockDustTint, config: VEHICLE_FX,
       agl: this._agl.bind(this), rate: rateFn, count: this._count.bind(this) });
@@ -772,6 +793,11 @@ export class VehicleFx {
     const weapon = ev.vehicleWeapon, meta = vehicleWeaponMeta(weapon);
     if (!meta) return false;
     this._count('launch');
+    if (weapon === 'artyBomblet') {
+      const max = VEHICLE_WEAPONS.artyBomblet.lifetimeMs;
+      const life = Number.isFinite(ev.fuse) && ev.fuse > 0 ? Math.min(ev.fuse, max) : max;
+      return this.cluster.launch(ev.pid, o, v, Number.isFinite(ev.g) ? ev.g : meta.gravity, life / 1000);
+    }
     if (weapon === 'tankAP' || weapon === 'tankHE') this._shellPass(ev, o, v, weapon);
     // Bombs and mortar rounds whistle in on whoever stands near the impact.
     if (meta.kind === 'bomb' || weapon === 'mortarHE' || ARTILLERY_ROCKETS.has(weapon)) this._bombWhistle(ev, o, v);
@@ -784,6 +810,7 @@ export class VehicleFx {
     // Guided AT missiles fly up to 9 s (VEHICLE_WEAPONS lifetimeMs) with a thick white trail the target can follow back.
     const arty = ARTILLERY_ROCKETS.has(weapon), guided = GUIDED_MISSILES.has(weapon) || arty, heavy = weapon === 'aaMissile' || guided;
     const trail = { id: String(ev.pid), weapon, o, v, g: finite(ev.g) || 0, age: 0, life: weapon === 'aaMissile' ? 6 : arty ? 16 : guided ? 9 : 5, pos: [...o], emitter: null };
+    if (arty) trail.flare = 0;
     trail.emitter = this.fx?.addEmitter({ kind: 'smoke', pos: () => trail.pos, rate: heavy ? 70 : 45,
       params: { speed: 0.2, scale: guided ? 0.5 : heavy ? 0.45 : 0.35, life: guided ? 1.1 : 0.7, spread: Math.PI } }) || null;
     trail.glow = this.fx?.addEmitter({ kind: 'fire', pos: () => trail.pos, rate: 40, params: { speed: 0.1, scale: 0.35, life: 0.25 } }) || null;
@@ -795,6 +822,7 @@ export class VehicleFx {
   endMissile(id) { return id != null && this._endTrail(id); }
 
   _endTrail(id) {
+    if (this.cluster.comets.delete(String(id))) return true;
     const trail = this.missiles.get(String(id));
     if (!trail) return false;
     this.fx?.removeEmitter(trail.emitter);
@@ -813,21 +841,21 @@ export class VehicleFx {
     const pos = [ev.x, ev.y, ev.z];
     if (!pos.every(Number.isFinite)) return ended;
     this._count('explode');
-    if (ev.burst) {
-      // A cluster carrier opening over the target: a flash and a dark puff where the bomblets leave it.
-      this.fx?.emit('smoke', pos, { count: 14, dir: [0, -0.3, 0], speed: 3, scale: 1.6, spread: 1, color0: [0.1, 0.1, 0.1], color1: [0.24, 0.22, 0.2] });
-      this.fx?.emit('spark', pos, { count: 18, dir: [0, -1, 0], speed: 7, spread: 1.1 });
+    if (ev.burst && ev.vehicleWeapon === 'artyCluster') {
+      this.cluster.split(pos, this.camera?.position);
       this._flashLight(pos, 1.1);
       return true;
     }
-    const bomb = ev.vehicleWeapon === 'jetBomb', mortar = ev.vehicleWeapon === 'mortarHE' || ev.vehicleWeapon === 'artyBomblet';
+    const child = ev.vehicleWeapon === 'artyBomblet';
+    if (child) this.cluster.land(pos, ev.pid);
+    const bomb = ev.vehicleWeapon === 'jetBomb', mortar = ev.vehicleWeapon === 'mortarHE' || child;
     const arty = ARTILLERY_ROCKETS.has(ev.vehicleWeapon);
     const heavy = arty || bomb || mortar || ev.vehicleWeapon === 'tankHE' || ev.vehicleWeapon === 'tankAP';
     const radius = bomb ? 9 : arty ? 8 : mortar ? 5.5 : heavy ? (ev.vehicleWeapon === 'tankHE' ? 5.5 : 2.5) : ev.vehicleWeapon === 'helicopterRocket' ? 4 : GUIDED_MISSILES.has(ev.vehicleWeapon) ? 3 : 2;
     const below = this.ground(pos[0], pos[1] + 0.5, pos[2], 3);
     if (below && !below.fluid) {
       const tint = blockDustTint(below.block);
-      this._ring(pos, below.y, bomb ? 28 : heavy ? 18 : 10, bomb ? 10 : heavy ? 7 : 4.5, tint);
+      this._ring(pos, below.y, child ? 5 : bomb ? 28 : heavy ? 18 : 10, child ? 3 : bomb ? 10 : heavy ? 7 : 4.5, tint);
       // A bomb also throws a dirt fountain out of the crater.
       if (bomb) this.fx?.emit('dust', [pos[0], below.y + 0.3, pos[2]], { count: 26, dir: [0, 1, 0], speed: 7, spread: 0.7, scale: 1.8,
         color0: tint, color1: tint.map(v => v * 0.7), ground: below.y });
@@ -1037,6 +1065,9 @@ export class VehicleFx {
       this._updateHull(item, step);
     }
     for (const [id, state] of this.state) if (!present.has(id)) this._dropHull(id, state);
+    // The live effects group is hidden while killcam owns the scene.
+    if (this.group.parent?.visible === false) this.cluster.clear();
+    else this.cluster.update(step, this.camera?.position);
     this.sprites.end();
     this._updateMarks();
     this.decals.flush();
@@ -1206,6 +1237,7 @@ export class VehicleFx {
       trail.age += step;
       if (trail.age >= trail.life) { this._endTrail(trail.id); continue; }
       const t = trail.age;
+      if (trail.flare < POD_FLARE_STEPS && this.fx) podFlare(this.fx, trail);
       trail.pos[0] = trail.o[0] + trail.v[0] * t;
       trail.pos[1] = trail.o[1] + trail.v[1] * t - 0.5 * trail.g * t * t;
       trail.pos[2] = trail.o[2] + trail.v[2] * t;
@@ -1216,7 +1248,7 @@ export class VehicleFx {
 
   /** Authoritative mid-flight correction for a tracked missile. */
   correctMissile(ev) {
-    const trail = ev?.pid != null && this.missiles.get(String(ev.pid));
+    const trail = ev?.pid != null && (this.missiles.get(String(ev.pid)) || this.cluster.comets.get(String(ev.pid)));
     const o = vec(ev?.o ?? ev?.pos), v = vec(ev?.v);
     if (!trail || !o || !o.every(Number.isFinite)) return false;
     // Re-base the path on the correction but keep the remaining trail lifetime.
@@ -1266,6 +1298,7 @@ export class VehicleFx {
     this._disposed = true;
     for (const [id, state] of [...this.state]) this._dropHull(id, state);
     for (const id of [...this.missiles.keys()]) this._endTrail(id);
+    this.cluster.clear();
     this.tankGround.dispose();
     this.wheeledGround.dispose();
     this.aircraftFx.dispose();

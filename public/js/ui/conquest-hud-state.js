@@ -14,6 +14,7 @@ import {
   decodeConquestMatch, deployOptions, deployViewFromSnapshot, isBotId, oppositeTeam, parseSpawnChoice, resolveDeployChoice, teamSign,
 } from '../../../shared/conquest.js';
 import * as vehicleDefs from '../../../shared/vehicle-defs.js';
+import { ARTILLERY_RULES, artilleryRackAmmo, artilleryRackPending } from '../../../shared/artillery-rules.js';
 import { WEATHER_STATES } from '../../../shared/conquest-weather.js';
 import { breakthroughFront, outsideFront, sectorRole } from '../../../shared/breakthrough.js';
 import { vehicleHijackable } from '../../../shared/vehicle-seats.js';
@@ -43,6 +44,7 @@ export const VEHICLE_LABELS = Object.freeze({ jeep: 'JEEP', tank: 'TANK', helico
   aa: 'MOBILE AA', mortar: 'MORTAR', boat: 'PATROL BOAT', fpv: 'FPV DRONE', artillery: 'ROCKET TRUCK' });
 const ROLE_LABELS = Object.freeze({ driver: 'DRIVER', pilot: 'PILOT', gunner: 'GUNNER', passenger: 'PASSENGER' });
 const SEAT_LABELS = Object.freeze({
+  launcher: 'LAUNCHER', 'top-gunner': 'TOP GUNNER',
   driver: 'DRIVER', gunner: 'GUNNER', commander: 'COMMANDER', 'front-passenger': 'PASSENGER', 'rear-left': 'REAR LEFT',
   'rear-right': 'REAR RIGHT', 'door-left': 'LEFT DOOR', 'door-right': 'RIGHT DOOR',
 });
@@ -437,13 +439,19 @@ export function seatWeapons(row, seatId) {
   return list.map(({ mount, weapon }, index) => {
     const meta = VEHICLE_WEAPON_META[weapon] || {};
     const state = mountState(row, seatId, mount);
-    // A store that shares its mount's magazine with the loaded one (the rocket truck's pod) shows no rounds of its own.
-    const unloaded = index !== selected && state?.ammo >= 0 && list[selected]?.mount === mount;
-    const heat = state?.heat ?? 0, reload = unloaded ? 0 : state?.reload ?? 0;
+    const heat = state?.heat ?? 0;
+    let ammo = state?.ammo ?? null, reload = state?.reload ?? 0;
+    if (row.type === ARTILLERY_RULES.type && mount === ARTILLERY_RULES.mount && index !== selected && state) {
+      // The unselected mode draws from the same rack. Its meter shows available charges.
+      const { capacity } = ARTILLERY_RULES.rack;
+      const pending = list[selected].weapon === 'artyCluster' ? artilleryRackPending(Math.round(reload * 100)) : capacity - ammo;
+      ammo = artilleryRackAmmo(weapon, pending);
+      reload = weapon === 'artyCluster' ? pending / capacity : Number(ammo === 0);
+    }
     return {
       index, mount, weapon, label: meta.label || weapon, kind: meta.kind || null, cls: meta.cls || null,
-      selected: index === selected, ammo: unloaded ? null : state?.ammo ?? null, heat, overheated: heat >= 0.999,
-      reload, ready: reload <= 0 && heat < 0.999 && (state?.ammo == null || state.ammo !== 0),
+      selected: index === selected, ammo, heat, overheated: heat >= 0.999,
+      reload, ready: reload <= 0 && heat < 0.999 && ammo !== 0,
       key: `${index + 1}`,
     };
   });

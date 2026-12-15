@@ -2639,6 +2639,20 @@ export const sfx = {
     return true;
   },
 
+  /** Local arcade cue. A single high note opens the timing window, then
+   * an ascending pair acknowledges a bonus accepted by the server. */
+  clusterCue(phase) {
+    if (phase !== 'gold' && phase !== 'success') return false;
+    run('clusterCue', () => {
+      const output = pool.acquire({ pos: null, priority: 1 }, 0.45);
+      const start = primitives.nowT();
+      const notes = phase === 'gold' ? [740] : [988, 1480];
+      notes.forEach((f, i) => primitives.tone(output, { t0: start + 0.09 * i, type: 'sine',
+        f0: f, f1: f, att: 0.007, dec: 0.12, g: 0.08 }));
+    });
+    return true;
+  },
+
   /** Reload complete: the breech or feed tray clunks home. */
   vehicleReload(pos, { self = false, heavy = false } = {}) {
     const at = positionFrom(pos);

@@ -4,8 +4,9 @@
  * driver, a launcher operator and a hatch gunner. The operator lays the pod
  * like the Support's mortar (input yaw = azimuth, input pitch = elevation, the
  * same high-arc math: shared/mortar-rules.js with these ballistics) and cycles
- * two stores on the one pod: six HE rockets or one cluster carrier. Both fly
- * the same arc, so the sight's range holds for either.
+ * two modes on one rack. HE spends one charge, cluster needs all six. Charges
+ * return in sequence even while the rack is partly full or the seat is empty.
+ * Both fly the same arc, so the sight's range holds for either.
  *
  * `indirectFireRules(type, seatId)` answers "is this seat an indirect-fire
  * sight, and with which numbers" for the camera, the controller and the HUD
@@ -23,6 +24,12 @@ const freeze = value => {
 };
 
 const META = VEHICLE_WEAPON_META.artyRocket;
+// The first gap lets the operator tap for one shot. Keep holding to ripple.
+const rack = { capacity: 6, refillSeconds: 2, firstGap: 0.36, rippleGap: 1 / META.rate,
+  clusterSeconds: 1 / VEHICLE_WEAPON_META.artyCluster.rate };
+
+/** An optional second press after a cluster launch advances the rack once. */
+export const CLUSTER_BEAT = Object.freeze({ openMs: 2000, closeMs: 2900, bonusSeconds: 4, resultMs: 1400 });
 
 /**
  * Elevation 45 degrees (the longest range, ~400 m) to 80 degrees (the
@@ -34,11 +41,24 @@ export const ARTILLERY_RULES = freeze({
   type: 'artillery', weapon: 'artyRocket', weapons: ['artyRocket', 'artyCluster'], seat: 'launcher', mount: 'pod',
   minPitch: Math.PI / 4, maxPitch: 80 * Math.PI / 180, restPitch: 1.0,
   speed: META.speed, gravity: META.gravity,
-  snapRadius: 80, sightRange: 500,
+  rack: { ...rack, firstRefillSeconds: rack.clusterSeconds - (rack.capacity - 1) * rack.refillSeconds },
+  snapRadius: 80, flagSnapRadius: 120, sightRange: 500,
   // No fire into either HQ: an aimed impact within this many metres of an HQ circle is refused (artilleryTargetRefusal).
   hqPad: 15,
   title: 'ROCKET FIRE-CONTROL', icon: 'artillery', lookScale: 0.35,
 });
+
+/** Usable rounds of the selected mode. One rearm timer per missing HE charge. */
+export function artilleryRackAmmo(weapon, pending) {
+  return weapon === 'artyCluster' ? Number(pending === 0) : rack.capacity - pending;
+}
+
+/** Missing charges while cluster is selected. The server rounds within each
+ * charge's band so the 0..100 reload field still gives the exact count. */
+export function artilleryRackPending(reload100) {
+  const pending = Math.ceil(reload100 * rack.clusterSeconds / (100 * rack.refillSeconds));
+  return Math.max(0, Math.min(rack.capacity, pending));
+}
 
 const MORTAR_SIGHT = freeze({ ...MORTAR_RULES, weapons: [MORTAR_RULES.weapon], ...MORTAR_BALLISTICS,
   title: 'MORTAR FIRE-CONTROL', icon: 'mortar', lookScale: 0.5 });

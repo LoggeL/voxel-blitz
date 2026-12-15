@@ -352,6 +352,23 @@ eq([roseCode, bindingLabel('commRose')], ['KeyU', 'U'], 'U holds the comm rose')
   eq(input.consumeDelta().dx, 0, 'touch look is frozen too');
   input.setUiCapture(null);
   ok(!input.uiCaptured);
+  input._bindings = { ...input._bindings, fire: ['F12'] };
+  const fireKey = { code: 'F12', preventDefault() {} };
+  for (const press of [() => input._onTouchHold('fire', true), () => input._onKeyDown(fireKey)]) {
+    press();
+    ok(input.wantFireHeld && input.consumeFireTap(), 'a fresh touch or bound key fires');
+    input.setUiCapture({});
+    input.setUiCapture(null);
+    ok(!input.wantFireHeld && !input.consumeFireTap(), 'closing the map cannot resume a held shot');
+    input._onTouchHold('fire', false);
+    input._onKeyUp(fireKey);
+    input.setUiCapture({});
+    press();
+    input.setUiCapture(null);
+    ok(!input.wantFireHeld && !input.consumeFireTap(), 'a fire press during map selection cannot escape the overlay');
+    input._onTouchHold('fire', false);
+    input._onKeyUp(fireKey);
+  }
   input._onMouseMove({ movementX: 12, movementY: 0 });
   ok(input.consumeDelta().dx > 0, 'released: the mouse turns the camera again');
   input.dispose?.();

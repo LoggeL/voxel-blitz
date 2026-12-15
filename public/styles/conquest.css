@@ -642,6 +642,23 @@ html:not(.vb-touch-mode) .vb-conquest-hud[data-vehicle-view="driver"] .cq-intera
 .cq-bigmap-head { display: flex; align-items: center; gap: 12px; }
 .cq-bigmap-head h2 { margin: 0; font-size: 18px; letter-spacing: 3px; }
 .cq-bigmap-hint { font-size: 11px; color: var(--cq-sub); }
+.cq-bigmap-mode {
+  margin-left: auto; padding: 0 10px; height: 36px; border-radius: 4px; background: #16222b;
+  border: 1px solid var(--cq-line); font: 800 11px var(--font-ui); color: var(--cq-text); letter-spacing: 1px; cursor: pointer;
+}
+.cq-bigmap-mode:hover { border-color: var(--cq-contested); }
+.cq-bigmap-mode:not([hidden]) + .cq-bigmap-close { margin-left: 0; }
+.cq-bigmap[data-launcher="true"] .cq-bigmap-head .cq-bigmap-hint { color: var(--cq-contested); font-weight: 800; letter-spacing: 1px; }
+.cq-bigmap[data-launcher="true"] .cq-bigmap-map .cq-northmap-canvas { cursor: crosshair; }
+.cq-bigmap[data-launcher="true"] .cq-bigmap-map { justify-self: center; }
+.cq-bigmap[data-launcher="true"] .cq-bigmap-legend { justify-content: center; }
+@media (max-width: 760px), (max-height: 500px) {
+  .cq-bigmap:is([data-launcher="true"], :has(.cq-bigmap-mode:not([hidden]))) .cq-bigmap-head { gap: 6px; }
+  .cq-bigmap:is([data-launcher="true"], :has(.cq-bigmap-mode:not([hidden]))) .cq-bigmap-head h2 { display: none; }
+  .cq-bigmap[data-launcher="true"] .cq-bigmap-panel { max-width: 100vw; }
+  .cq-bigmap[data-launcher="true"] .cq-bigmap-legend { gap: 7px; font-size: 9px; }
+  .cq-bigmap-mode { padding-inline: 7px; font-size: 10px; }
+}
 .cq-bigmap-close { margin-left: auto; width: 44px; height: 36px; border: 1px solid var(--cq-line); border-radius: 4px; background: #16222b; color: #fff; font: 700 16px var(--font-ui); cursor: pointer; }
 .cq-northmap { position: relative; aspect-ratio: 1; }
 .cq-bigmap-map { width: min(78vh, 82vw, 860px); }
@@ -825,10 +842,19 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
 .vb-touch-controls.is-aircraft .vb-touch-move-zone.is-sprinting .vb-touch-stick-knob { border-color: #ffffff80; background: #ffffff55; }
 .vb-touch-vehicleSeat { --touch-row: calc(var(--touch-fire) + var(--touch-button) + 24px); width: 64px; border-radius: 8px; font-size: 10px; }
 .vb-touch-countermeasure { --touch-column: 76px; --touch-row: calc(var(--touch-fire) + var(--touch-button) + 24px); border-color: #ffcf5caa; color: #ffe6a8; font-size: 9px; }
+/* The launcher map occupies the upper thumb row. Keep SNAP and SEAT alongside FIRE. */
+.vb-touch-controls.is-launcher .vb-touch-countermeasure { --touch-row: 0px; --touch-column: calc(var(--touch-fire) + 12px); }
+.vb-touch-controls.is-launcher .vb-touch-vehicleSeat { --touch-row: 0px; --touch-column: calc(var(--touch-fire) + var(--touch-button) + 24px); }
 /* VIEW (seated): the seat's next camera view, under MAP, SPOT and COMMS. */
 .vb-touch-vehicleView {
   right: auto; bottom: auto; left: calc(max(12px, env(safe-area-inset-left)) + 112px); top: calc(max(10px, env(safe-area-inset-top)) + 270px);
   width: 44px; height: 44px; border-radius: 8px; font-size: 10px; border-color: #7ef29aaa; color: #d9ffe3;
+}
+@media (orientation: portrait) and (max-width: 380px) {
+  /* MODE fits below the minimap beside COMMS on narrow phones. */
+  .vb-touch-controls.is-launcher .vb-touch-vehicleView {
+    left: calc(var(--touch-edge-x) + 30px); top: calc(max(10px, env(safe-area-inset-top)) + 232px);
+  }
 }
 .vb-touch-bigMap, .vb-touch-spot {
   right: auto; bottom: auto; left: calc(max(12px, env(safe-area-inset-left)) + 112px); top: calc(max(10px, env(safe-area-inset-top)) + 114px);
@@ -1454,6 +1480,81 @@ body:has(#match-result-screen[data-mode="conquest"]:not(.hidden)) :is(.vb-conque
 .cq-mortar-status { font-size: 10px; font-weight: 800; letter-spacing: 1.4px; color: var(--cq-squad); }
 .cq-mortar-status:is([data-state="laying"], [data-state="loading"]) { color: var(--cq-contested); }
 .cq-mortar-status[data-state="reloading"] { color: var(--cq-danger); }
+.cq-mortar-status[data-state="restricted"] { color: var(--cq-danger); }
+.cq-mortar[data-launcher="true"] .cq-mortar-status[data-state="reloading"] { color: var(--cq-contested); font-variant-numeric: tabular-nums; }
+.cq-mortar[data-launcher="true"] .cq-mortar-hints { letter-spacing: 0.65px; white-space: normal; }
+.cq-rocket-flights {
+  position: absolute; bottom: 3px; left: 3px; right: 3px; display: flex; justify-content: space-between;
+  color: #eefaff; font: 800 11px/1 var(--font-ui); letter-spacing: 1.15px; font-variant-numeric: tabular-nums;
+}
+.cq-rocket-tag, .cq-rocket-flights b {
+  display: flex; align-items: center; gap: 5px; white-space: nowrap;
+  border: 1px solid #68eafa70; border-radius: 4px; background: #071119eb; box-shadow: 0 2px 6px #0006; padding: 4px 8px;
+}
+.cq-rocket-flights[hidden], .cq-rocket-flights b:empty { display: none; }
+.cq-rocket-icon { width: 18px; height: 16px; color: #68eafa; transform: rotate(-40deg); }
+.cq-rocket-flights b { color: var(--cq-contested); font-size: 13px; }
+/* The brief reload challenge sits under the reticle. It never captures the
+   pointer. The same normal fire action works with mouse, pad and touch. */
+.cq-cluster-reload {
+  position: absolute; top: calc(50% + 17px); left: 50%; transform: translateX(-50%); pointer-events: none;
+  --bonus: #ffd166;
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; width: 248px; padding: 9px 12px 11px;
+  color: #f7fbff; background: #0c151df2; border: 1px solid #ffd166af; border-radius: 6px;
+  box-shadow: 0 3px 14px #0007; font: 800 13px/1.1 var(--font-ui); letter-spacing: 1.15px; white-space: nowrap;
+}
+.cq-cluster-reload[hidden], .cq-cluster-rail[hidden], .cq-cluster-reward:empty { display: none; }
+.cq-cluster-label { display: flex; align-items: center; gap: 8px; }
+.cq-cluster-label::before {
+  content: ''; width: 17px; height: 11px; background: var(--bonus);
+  clip-path: polygon(0 0, 27% 0, 52% 50%, 27% 100%, 0 100%, 25% 50%, 0 0,
+    48% 0, 75% 0, 100% 50%, 75% 100%, 48% 100%, 73% 50%, 48% 0);
+}
+.cq-cluster-reward { color: var(--bonus); font-weight: 800; font-variant-numeric: tabular-nums; }
+.cq-cluster-rail {
+  position: relative; grid-column: 1 / -1; height: 7px; border-radius: 2px;
+  background: linear-gradient(90deg, #5a646e var(--gold), #ffbd36 var(--gold));
+}
+.cq-cluster-rail i {
+  position: absolute; width: 4px; top: -4px; bottom: -4px; transform: translateX(-50%);
+  background: white; border-radius: 2px; box-shadow: 0 0 3px 1px #0f1720, 0 0 9px #fff;
+}
+.cq-cluster-reload[data-phase="gold"] { color: var(--bonus); border-color: var(--bonus); box-shadow: 0 1px 15px #f7b02c91; }
+.cq-cluster-reload[data-phase="gold"] .cq-cluster-rail { background: linear-gradient(90deg, #5a646e var(--gold), #ffdc65 var(--gold)); }
+.cq-cluster-reload[data-phase="success"] { --bonus: #78f7c4; border-color: var(--bonus); }
+.cq-cluster-reload[data-phase="early"] { --bonus: #d3dae0; border-color: #9eb4bf9e; }
+.cq-cluster-reload[data-phase="watch"] { --bonus: #68eafa; border-color: #68eafa99; width: auto; gap: 0; }
+.vb-touch-mode .cq-cluster-reload { width: 184px; top: calc(50% + 13px); padding: 7px 8px 8px; font-size: 11px; letter-spacing: 0.6px; gap: 6px; }
+.vb-touch-mode .cq-cluster-reload[data-phase="watch"] { width: auto; gap: 0; }
+.vb-touch-mode .cq-cluster-label { gap: 5px; }
+.vb-touch-mode .cq-cluster-label::before { width: 13px; height: 9px; }
+@media (orientation: landscape) {
+  .vb-conquest-hud:has(.cq-mortar[data-watching="true"]) .cq-cluster-reload {
+    top: calc(50% - clamp(66px, 13vh, 105px));
+  }
+}
+@media (orientation: portrait) {
+  .vb-touch-mode .cq-cluster-reload {
+    left: max(10px, env(safe-area-inset-left)); top: calc(max(10px, env(safe-area-inset-top)) + 326px);
+    transform: none; width: min(178px, calc(100vw - 210px)); font-size: clamp(9px, 2.5vw, 11px); letter-spacing: 0.3px;
+  }
+}
+@media (orientation: portrait) and (max-width: 368px) {
+  .vb-touch-mode .cq-cluster-reload { grid-template-columns: 1fr; gap: 5px; }
+  .vb-touch-mode .cq-cluster-reward { display: none; }
+}
+.vb-touch-mode .cq-rocket-flights { font-size: 9px; letter-spacing: 0.4px; }
+.vb-touch-mode .cq-rocket-flights > * { padding: 2px 3px; gap: 2px; }
+.vb-touch-mode .cq-rocket-flights b { font-size: 10px; }
+.vb-touch-mode .cq-rocket-icon { width: 11px; height: 13px; }
+.vb-touch-mode .cq-mortar[data-launcher="true"] .cq-mortar-rounds { gap: 5px; font-size: 9px; letter-spacing: 0.6px; white-space: nowrap; }
+.vb-touch-mode .cq-mortar[data-launcher="true"] .cq-mortar-pips { gap: 3px; }
+@media (orientation: landscape) and (max-height: 620px) {
+  .vb-touch-mode .cq-rocket-flights { left: 1px; right: 1px; bottom: 5px; font-size: 8px; letter-spacing: 0; }
+  .vb-touch-mode .cq-rocket-flights > * { padding: 2px; }
+  .vb-touch-mode .cq-rocket-icon { display: none; }
+  .vb-touch-mode .cq-rocket-flights b { font-size: 9px; }
+}
 .cq-mortar-map { position: relative; width: 100%; aspect-ratio: 1; border: 1px solid var(--cq-line); border-radius: 3px; overflow: hidden; }
 .cq-mortar-canvas { display: block; width: 100%; height: 100%; }
 .cq-mortar-readouts { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--cq-line); border-radius: 3px; }
@@ -1496,6 +1597,20 @@ body:has(#match-result-screen[data-mode="conquest"]:not(.hidden)) :is(.vb-conque
 }
 /* Portrait banner (270 px, under COMMS): the panel steps below it, and the EXIT prompt below the panel. */
 @media (orientation: portrait) {
+  .vb-touch-mode:has(.vb-conquest-hud[data-seated="artillery"] .cq-mortar:not([hidden])) {
+    --vb-career-badge-top: calc(max(10px, env(safe-area-inset-top)) + 176px);
+  }
+  /* Momentarily collapse the sight to its readout while watching the split.
+     The normal heading-up map returns as soon as the player lets go. */
+  .vb-touch-mode .vb-conquest-hud[data-seated="artillery"] .cq-mortar[data-watching="true"] {
+    top: calc(max(10px, env(safe-area-inset-top)) + 214px);
+    width: min(146px, calc(100vw - 184px)); padding: 3px 4px; background: #09161adb; border-color: #68eafa6b;
+  }
+  .vb-touch-mode .cq-mortar[data-watching="true"] > :not(.cq-mortar-map),
+  .vb-touch-mode .cq-mortar[data-watching="true"] .cq-mortar-canvas { display: none; }
+  .vb-touch-mode .cq-mortar[data-watching="true"] .cq-mortar-map { aspect-ratio: auto; border: 0; }
+  .vb-touch-mode .cq-mortar[data-watching="true"] .cq-rocket-flights { position: static; justify-content: center; gap: 7px; }
+  .vb-touch-mode .cq-mortar[data-watching="true"] .cq-rocket-flights > * { background: none; border: none; }
   .vb-touch-mode .vb-conquest-hud:has(.cq-banner:not([hidden])) .cq-mortar { top: calc(max(10px, env(safe-area-inset-top)) + 318px); }
   .vb-touch-mode .vb-conquest-hud:has(.cq-banner:not([hidden])):has(.cq-mortar:not([hidden])) .cq-interact { top: calc(50% + 152px); }
 }

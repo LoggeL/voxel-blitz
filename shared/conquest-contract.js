@@ -327,6 +327,8 @@ export const isCrateType = type => typeof type === 'string' && CRATE_TYPE_IDS.in
 // and tyre sounds) and fills every per-hull table of its own (shared/vehicle-defs.js).
 export const VEHICLE_HULL_VARIANTS = Object.freeze({ jeep_at: 'jeep', aa: 'tank', artillery: 'jeep' });
 export const vehicleHullType = type => VEHICLE_HULL_VARIANTS[type] ?? type;
+// Both pod modes keep the same map footprint at a quicker game pace.
+const POD_FLIGHT = { kind: 'rocket', cls: 'he', speed: 125, gravity: 14 * (125 / 75) ** 2, presentation: 'rocket' };
 export const VEHICLE_WEAPON_META = Object.freeze({
   // Tank main gun: real cannon shells (`shell` presentation: tracer streak, no rocket
   // motor or smoke trail) with true ballistic drop (gravity 9.8 m/s^2). The AP sabot
@@ -358,8 +360,8 @@ export const VEHICLE_WEAPON_META = Object.freeze({
   // Rocket artillery truck (v9, shared/artillery-rules.js): the pod's HE rocket and its cluster
   // carrier fly one ballistic arc (same speed and gravity, so one sight solves both). The carrier
   // bursts over the ground into `artyBomblet`s (VEHICLE_WEAPONS.artyCluster.cluster), which no seat fires.
-  artyRocket:       Object.freeze({ label: 'HE ROCKET',  kind: 'rocket',  cls: 'he',         speed: 75,  gravity: 14, rate: 1 / 0.5, presentation: 'rocket' }),
-  artyCluster:      Object.freeze({ label: 'CLUSTER',    kind: 'rocket',  cls: 'he',         speed: 75,  gravity: 14, rate: 1,       presentation: 'rocket' }),
+  artyRocket:       Object.freeze({ label: 'HE ROCKET', ...POD_FLIGHT, rate: 1 / 0.18 }),
+  artyCluster:      Object.freeze({ label: 'CLUSTER',   ...POD_FLIGHT, rate: 1 / 16 }),
   artyBomblet:      Object.freeze({ label: 'BOMBLET',    kind: 'shell',   cls: 'he',         speed: 0,   gravity: 14, rate: 1,       presentation: 'bomb' }),
 });
 export const COUNTERMEASURES = Object.freeze({ tank: 'smoke', helicopter: 'flares', transport: 'flares', plane: 'flares', jeep: null, jeep_at: null, mortar: null, aa: 'smoke', boat: null, fpv: null, artillery: null });

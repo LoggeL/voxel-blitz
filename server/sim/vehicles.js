@@ -684,6 +684,7 @@ export class VehicleSystem {
     const bot = vehicleSeatOccupantId(v, to.id) != null ? this.botTakeover(p, v, to.id) : null;
     if (vehicleSeatOccupantId(v, to.id) != null && !bot) return false;
     const airborne = isAircraft(v.type) && !v.grounded;
+    if (v.podBeat && (v.podBeat.ownerId === p.id || v.podBeat.ownerId === bot?.id)) v.podBeat = null;
     v.seatOccupants[from.id] = null;
     if (from.drives) {
       this.trackPressure.delete(v);
@@ -815,6 +816,7 @@ export class VehicleSystem {
   release(p) {
     const v = this.vehicles.get(p?.vehicleId);
     if(v && p) {
+      if (v.podBeat?.ownerId === p.id) v.podBeat = null;
       if (!v.seatOccupants) v.seatOccupants = this.emptySeats(v.type);
       for (const seat of vehicleSeats(v)) if (vehicleSeatOccupantId(v, seat.id) === String(p.id)) {
         v.seatOccupants[seat.id] = null;
@@ -2514,6 +2516,10 @@ export class VehicleSystem {
       else if (v.edgeSteer > 0.5) row.edgeSteer = q(v.edgeSteer, 100);
     }
     if (v.mounts?.length) row.mounts = this.mounts.rows(v);
+    if (v.podBeat) {
+      const beat = this.mounts.activePodBeat(v, now);
+      if (beat) row.podBeat = [Math.round(beat.start), beat.result, Math.round(beat.resultAt)];
+    }
     // sel lists multi-weapon seats whose selection differs from the default index 0.
     for (const seat of def.seats) {
       if (seat.mounts.reduce((n, id) => n + def.mounts[id].weapons.length, 0) < 2) continue;

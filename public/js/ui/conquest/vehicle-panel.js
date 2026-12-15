@@ -5,6 +5,7 @@
  */
 import { el } from '../hud-support.js';
 import { bindingLabel, hintDevice } from '../../keybindings.js';
+import { ARTILLERY_RULES } from '../../../../shared/artillery-rules.js';
 import { svgIcon } from './icons.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -224,7 +225,7 @@ export class VehiclePanel {
         row.classList.toggle('is-selected', w.selected);
         // In the jet Q is the rudder, so its weapons are picked with the slot keys (1, 2, 3).
         el('kbd', 'cq-weapon-key', row).textContent = model.weapons.length > 1
-          ? (model.type === 'plane' ? bindingLabel(`slot${index + 1}`) : bindingLabel('vehicleWeaponNext')) : '';
+          ? (model.type === 'plane' || model.type === 'artillery' ? bindingLabel(`slot${index + 1}`) : bindingLabel('vehicleWeaponNext')) : '';
         el('span', 'cq-weapon-name', row).textContent = w.label;
         const meter = el('span', 'cq-weapon-meter', row);
         const fill = el('i', '', meter);
@@ -240,7 +241,15 @@ export class VehiclePanel {
       const value = heatWeapon ? w.heat : 1 - w.reload;
       dom.fill.style.width = `${(Math.max(0, Math.min(1, value)) * 100).toFixed(0)}%`;
       dom.row.dataset.state = w.overheated ? 'overheated' : heatWeapon ? (w.heat > 0.75 ? 'hot' : 'ok') : w.reload > 0 ? 'reloading' : 'ready';
-      const ammoText = w.overheated ? 'OVERHEAT' : w.reload > 0 && !heatWeapon ? 'RELOAD' : Number.isFinite(w.ammo) && w.ammo >= 0 ? String(w.ammo) : '∞';
+      let ammoText = w.overheated ? 'OVERHEAT' : w.reload > 0 && !heatWeapon ? 'RELOAD' : Number.isFinite(w.ammo) && w.ammo >= 0 ? String(w.ammo) : '∞';
+      if (model.type === 'artillery' && w.mount === 'pod') {
+        const rack = ARTILLERY_RULES.rack;
+        if (w.selected && w.ammo === 0) {
+          const wait = w.reload * (w.weapon === 'artyCluster' ? rack.clusterSeconds : rack.firstRefillSeconds);
+          ammoText = `${wait.toFixed(1)} S`;
+        } else if (w.weapon === 'artyCluster') ammoText = `${w.ready ? 'USES' : 'NEEDS'} ${rack.capacity}`;
+        else ammoText = String(w.ammo);
+      }
       if (dom.ammo.textContent !== ammoText) dom.ammo.textContent = ammoText;
     });
     this.cm.hidden = !model.cm;

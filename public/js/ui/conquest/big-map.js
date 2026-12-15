@@ -4,6 +4,7 @@
  * spawn points (selectable by pointer).
  */
 import { el } from '../hud-support.js';
+import { promptLabel } from '../../keybindings.js';
 import { CQ_COLORS } from '../conquest-hud-state.js';
 import { drawIcon } from './icons.js';
 import { imageReady, overviewImage, paintFlag, paintFrontLine, paintSensorRing, paintUnit, paintVectorBase, sortItems, toneColor } from './map-painter.js';
@@ -36,7 +37,8 @@ export class NorthUpMap {
         const rect = this.canvas.getBoundingClientRect?.();
         if (rect?.width) onHover(this.worldAt((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height));
       });
-      this.canvas.addEventListener('pointerleave', () => onHover(null));
+      // On touch, leave immediately follows the tap. Keep any refusal readable until the next tap.
+      this.canvas.addEventListener('pointerleave', event => { if (event.pointerType !== 'touch') onHover(null); });
     }
     if (onPick || onFlag || onPoint) {
       this.canvas.addEventListener('pointerdown', event => {
@@ -307,8 +309,9 @@ const CURSOR_STICK_RATE = 0.7;
  * a pad a cursor (the Input UI capture) does the pointing.
  */
 export class BigMap {
-  constructor(parent, { onOrder = null } = {}) {
+  constructor(parent, { onOrder = null, launcher = null, onClose = null } = {}) {
     this.onOrder = onOrder;
+    this.launcher = launcher;
     this.orders = { leader: false, orderFlag: null };
     this.root = el('section', 'cq-bigmap', parent);
     this.root.hidden = true;
@@ -317,16 +320,20 @@ export class BigMap {
     const head = el('div', 'cq-bigmap-head', panel);
     el('h2', '', head).textContent = 'BATTLEFIELD';
     this.hint = el('span', 'cq-bigmap-hint', head);
+    this.mode = el('button', 'cq-bigmap-mode', head);
+    this.mode.type = 'button';
+    this.mode.hidden = true;
+    this.mode.addEventListener('click', () => this.toggleMode());
     this.close = el('button', 'cq-bigmap-close', head);
     this.close.type = 'button';
     this.close.textContent = '✕';
     this.close.setAttribute('aria-label', 'Close map');
-    this.close.addEventListener('click', () => this.setOpen(false));
+    this.close.addEventListener('click', () => onClose ? onClose() : this.setOpen(false));
     // `tool` (a map event's designator: {active, pick(x, z), hoverAt(x, z), paint(ctx, opts), hint()}) takes picks first.
     this.tool = null;
     this.map = new NorthUpMap(panel, 'cq-northmap cq-bigmap-map', { onFlag: id => this.orderFlag(id),
-      onPoint: at => (this.open && this.tool?.active ? this.tool.pick(at.x, at.z) === true : false),
-      onHover: at => this.tool?.hoverAt?.(at?.x, at?.z) });
+      onPoint: at => this.open && this.activeTool?.pick(at.x, at.z) === true,
+      onHover: at => this.activeTool?.hoverAt?.(at?.x, at?.z) });
     // Order cursor (locked pointer / pad), in 0..1 map coordinates.
     this.cursor = el('i', 'cq-bigmap-cursor', this.map.root);
     this.cursor.hidden = true;
@@ -342,16 +349,40 @@ export class BigMap {
 
   setOpen(open) {
     this.open = !!open;
+    this.launcher?.reset();
     this.root.hidden = !this.open;
     if (this.open) this.cursorAt = { u: 0.5, v: 0.5 };
     this.showCursor(false);
     return this.open;
   }
 
+  /** Leaders can switch back to orders or their team's call-in while operating the truck. */
+  get activeTool() {
+    if (this.launcher?.active) return this.launcher;
+    return this.tool?.active ? this.tool : null;
+  }
+
+  toggleMode() {
+    if (!this.open || !this.launcher?.row || !this.orders.leader) return false;
+    this.launcher.squad = !this.launcher.squad;
+    this.launcher.hover = null;
+    this._placeCursor();
+    this.setOrders(this.orders);
+    return true;
+  }
+
   /** Who may order and on which flag the order stands ({leader, orderFlag}); the head hint follows. */
   setOrders({ leader = false, orderFlag = null } = {}) {
     this.orders = { leader: !!leader, orderFlag: orderFlag ?? null };
-    const hint = !this.open ? '' : this.tool?.active ? this.tool.hint()
+    if (this.launcher && !leader) this.launcher.squad = false;
+    this.mode.hidden = !(this.launcher?.row && leader);
+    if (!this.mode.hidden) {
+      const key = promptLabel('vehicleWeaponNext', { pad: 'Y', touch: '' });
+      const label = (key ? key + ' · ' : '') + (this.launcher.active ? 'SQUAD' : 'LAUNCHER');
+      if (this.mode.textContent !== label) this.mode.textContent = label;
+    }
+    this.root.dataset.launcher = String(!!this.launcher?.active);
+    const hint = !this.open ? '' : this.activeTool ? this.activeTool.hint()
       : leader ? (orderFlag ? `SQUAD ORDER ${orderFlag} · PICK A FLAG · SAME FLAG CLEARS` : 'PICK A FLAG TO ORDER YOUR SQUAD')
         : 'SQUAD LEADERS ORDER FROM THIS MAP';
     if (this.hint.textContent !== hint) this.hint.textContent = hint;
@@ -381,7 +412,7 @@ export class BigMap {
 
   /** LMB / RT with the cursor up: pick the flag under it. */
   clickCursor() {
-    if (this.tool?.active) { const at = this.map.worldAt(this.cursorAt.u, this.cursorAt.v); if (this.tool.pick(at.x, at.z) === true) return true; }
+    if (this.activeTool) { const at = this.map.worldAt(this.cursorAt.u, this.cursorAt.v); if (this.activeTool.pick(at.x, at.z) === true) return true; }
     return this.orderFlag(this.map.flagAt(this.cursorAt.u, this.cursorAt.v));
   }
 
@@ -394,7 +425,7 @@ export class BigMap {
     if (!this.cursorVisible) return;
     this.cursor.style.left = `${(this.cursorAt.u * 100).toFixed(2)}%`;
     this.cursor.style.top = `${(this.cursorAt.v * 100).toFixed(2)}%`;
-    if (this.tool?.active) { const at = this.map.worldAt(this.cursorAt.u, this.cursorAt.v); this.tool.hoverAt?.(at.x, at.z); }
+    if (this.activeTool) { const at = this.map.worldAt(this.cursorAt.u, this.cursorAt.v); this.activeTool.hoverAt?.(at.x, at.z); }
     const over = this.map.flagAt(this.cursorAt.u, this.cursorAt.v);
     this.cursor.dataset.over = String(!!over);
   }
@@ -402,7 +433,7 @@ export class BigMap {
 
   draw(args) {
     if (!this.open) return;
-    const tool = this.tool?.active ? this.tool : null;
+    const tool = this.activeTool;
     this.map.draw(tool ? { ...args, overlay: (ctx, opts) => tool.paint(ctx, opts) } : args);
   }
 }

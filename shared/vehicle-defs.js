@@ -19,6 +19,7 @@ import { TRANSPORT_RULES } from './vehicle-handling/transport.js';
 import { PLANE_RULES } from './vehicle-handling/plane.js';
 import { BOAT_RULES } from './vehicle-handling/boat.js';
 import { ARTILLERY_TRUCK_RULES } from './vehicle-handling/artillery.js';
+import { ARTILLERY_RULES } from './artillery-rules.js';
 import { FPV_RULES } from './fpv-rules.js';
 
 const freeze = value => {
@@ -229,17 +230,17 @@ export const VEHICLE_WEAPONS = freeze({
   flak35: weapon('flak35', { cooldown: 1 / 8, damage: 12, splash: 16, splashRadius: 4, splashCls: 'aa',
     heatPerShot: 0.07, coolPerSecond: 0.25, overheatSeconds: 3.5, terrainRadius: 0.8, terrainPower: 40, maxDestroyedBlocks: 2,
     lifetimeMs: 1500, knockback: 3, infantrySplashScale: 0.5, flak: { proximity: 3, armDistance: 25 } }),
-  // Rocket artillery truck (shared/artillery-rules.js): six HE rockets on a high arc, then the pod
-  // reloads. One rocket kills infantry inside ~4 m and hurts out to 8 m, a jeep in two direct hits;
-  // armour takes the HE class (heavy x0.35). Picking the other store swaps the pod (`swapReload`,
-  // server/sim/vehicle-mounts.js): the pod is empty for the new store's full reload, so swapping never beats reloading.
-  artyRocket: weapon('artyRocket', { cooldown: 0.4, magazine: 6, reloadSeconds: 10, swapReload: true, damage: 220, splash: 180, splashRadius: 8,
+  // The truck's HE and cluster modes draw from one rack. The first shot has
+  // a longer cooldown than the rest of a held volley (vehicle-mounts.js).
+  artyRocket: weapon('artyRocket', { cooldown: ARTILLERY_RULES.rack.firstGap, magazine: ARTILLERY_RULES.rack.capacity,
+    rearmSeconds: ARTILLERY_RULES.rack.refillSeconds, damage: 220, splash: 180, splashRadius: 8,
     splashCls: 'he', terrainRadius: 3.2, terrainPower: 200, maxDestroyedBlocks: 90, lifetimeMs: 16000, knockback: 24, spreadDeg: 0.5 }),
   // The cluster carrier: one round, a long reload. `cluster` is its fuse (server/sim/cluster-fuse.js):
   // on the way down, `height` m over the ground, it bursts into `count` bomblets (`weapon`) thrown
   // sideways at up to `spread` m/s, so they cover a ~20 m circle. A carrier that hits something
   // before the burst goes off as one warhead.
-  artyCluster: weapon('artyCluster', { cooldown: 0.8, magazine: 1, reloadSeconds: 18, swapReload: true, damage: 250, splash: 150, splashRadius: 6,
+  artyCluster: weapon('artyCluster', { cooldown: 0.8, magazine: 1, rearmSeconds: ARTILLERY_RULES.rack.clusterSeconds,
+    damage: 250, splash: 150, splashRadius: 6,
     splashCls: 'he', terrainRadius: 2.5, terrainPower: 160, maxDestroyedBlocks: 50, lifetimeMs: 16000, knockback: 20,
     cluster: { height: 30, count: 14, weapon: 'artyBomblet', spread: 9, sink: 6 } }),
   artyBomblet: weapon('artyBomblet', { cooldown: 1, damage: 90, splash: 110, splashRadius: 5, splashCls: 'he',
@@ -402,7 +403,7 @@ const mountAnchors = {
   // 45..80 degrees, shared/artillery-rules.js). `stow`: unmanned, the pod lies flat along the hull and
   // fires only once it is raised into its limits (server/sim/vehicle-mounts.js). The .50 rides a ring on the cab roof.
   artillery: {
-    pod: { pivot: [0, 2.15, 2.35], muzzle: 3.5, yawLimit: null, pitchLimit: [Math.PI / 4, 80 * Math.PI / 180], yawRate: 0.7, pitchRate: 0.55, stow: true },
+    pod: { pivot: [0, 2.15, 2.35], muzzle: 3.5, yawLimit: null, pitchLimit: [ARTILLERY_RULES.minPitch, ARTILLERY_RULES.maxPitch], yawRate: 1.45, pitchRate: 1.05, stow: true },
     ring: { pivot: [0, 3.2, -2.5], muzzle: 1, yawLimit: null, pitchLimit: [-0.3, 0.8], yawRate: 3, pitchRate: 2.4 },
   },
   // The tube on its bipod: full traverse, elevation 45..85 degrees (shared/mortar-rules.js).

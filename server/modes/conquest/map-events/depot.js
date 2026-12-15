@@ -37,6 +37,7 @@
 import { AIR, BEDROCK, SCORCHED_EARTH, isSolidBlock } from '../../../../shared/world/blocks.js';
 import { depotColumnRadius, cylinderChord, depotSite } from '../../../../shared/map-events/depot.js';
 import { isAircraft, vehicleMaxHp } from '../../../../shared/vehicles.js';
+import { ARTILLERY_RULES, artilleryRackAmmo } from '../../../../shared/artillery-rules.js';
 import { mountMagazine } from '../../../sim/vehicle-upgrades.js';
 import { markLaunched } from '../../../sim/player.js';
 import { MapEventController } from './controller.js';
@@ -142,8 +143,23 @@ export class DepotController extends MapEventController {
     (v.mounts ?? []).forEach((state, i) => {
       const mag = mountMagazine(v, state);
       if (!(mag > 0) || state.ammo >= mag) return;
-      serving.carry[i] = (serving.carry[i] ?? 0) + mag * dtS * 1000 / this.T.service.rearmMs;
-      while (serving.carry[i] >= 1 && state.ammo < mag) { state.ammo++; serving.carry[i]--; state.rearm?.shift?.(); }
+      // Service the shared rack by charge, at the same rate in both modes.
+      // Cancel the last timer so a visit cannot delay the next natural refill.
+      const pod = state.mountId === ARTILLERY_RULES.mount;
+      const capacity = pod ? ARTILLERY_RULES.rack.capacity : mag;
+      serving.carry[i] = (serving.carry[i] ?? 0) + capacity * dtS * 1000 / this.T.service.rearmMs;
+      while (serving.carry[i] >= 1 && state.ammo < mag) {
+        serving.carry[i]--;
+        if (pod) {
+          state.rearm.pop();
+          // A depot can finish the rack during a shot's cooldown. Keep the
+          // last charge pending until both modes can use it.
+          if (state.rearm.length <= 1 && state.cooldown > 0) state.rearm[0] = Math.max(state.rearm[0] ?? 0, state.cooldown);
+          // A serviced charge ends the cluster's initial empty-rack delay.
+          for (let j = 0; j < state.rearm.length; j++) state.rearm[j] = Math.min(state.rearm[j], (j + 1) * ARTILLERY_RULES.rack.refillSeconds);
+          state.ammo = artilleryRackAmmo(state.weapon, state.rearm.length);
+        } else { state.ammo++; state.rearm?.shift?.(); }
+      }
       if (state.ammo >= mag) { state.rearm = []; state.reloadT = 0; serving.carry[i] = 0; } else full = false;
     });
     if (full && (v.cmReadyAt ?? 0) > now) v.cmReadyAt = now;

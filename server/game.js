@@ -18,6 +18,7 @@ import {
 import { shapeHasMaterial } from '../shared/world/voxel-shapes.js';
 import { DEFAULT_MAP_ID, isTitanfall, modeHasVehicles } from '../shared/modes.js';
 import { NETWORK_PRESENTATION } from '../shared/networking.js';
+import { ARTILLERY_RULES } from '../shared/artillery-rules.js';
 import { TICK_MS } from './protocol/admission.js';
 import { TickTiming } from './diagnostics.js';
 import { KILLCAM, isTitanHullKillKey, killcamEligible } from '../shared/killcam-rules.js';
@@ -696,6 +697,15 @@ export class GameEngine {
       if (suppressInfantry) { player.fireEdgeQueued = false; player.fireAimQueued = null; }
       player.grenadeHandlingQueued = false; player.grenadeEdgeQueued = false; player.quickMeleeQueued = null;
       player.grenadeChargeQueued = 0; player.grenadeTypeQueued = 0; player.grenadeCookQueued = 0; player.grenadeAimQueued = null;
+    }
+    // Two vehicle packets can land in one simulation tick. Carry a launcher
+    // press only to the next mount step and only within this seat and mode.
+    if (validMountedContext && !staleMountedControls && !action && player.vehicleSeatId === ARTILLERY_RULES.seat) {
+      const queued = previous?.launcherTap === true && previous.vehicleControlId === player.vehicleId;
+      input.launcherTap = queued || (input.wantFire && !previous?.wantFire);
+      // The timing challenge judges the original press, even if a later
+      // release or look packet replaces this input before the next tick.
+      if (input.launcherTap) input.launcherTapSeq = queued ? previous.launcherTapSeq : input.seq;
     }
     player.input = input;
   }
