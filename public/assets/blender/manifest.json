@@ -149,12 +149,12 @@
     },
     {
       "asset": "rivet",
-      "source_parts": 425,
+      "source_parts": 575,
       "draws": 86,
-      "triangles": 64285,
-      "distance_draws": 57,
-      "distance_triangles": 20931,
-      "geometry_bytes": 2583108
+      "triangles": 76537,
+      "distance_draws": 55,
+      "distance_triangles": 20027,
+      "geometry_bytes": 3192432
     },
     {
       "asset": "skua",

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import * as THREE from '../public/js/vendor/three.module.js';
 import { AvatarMotion } from '../public/js/avatar/avatar-motion.js';
 import { AvatarRoster } from '../public/js/avatar/avatar-roster.js';
-import { makeAvatar, updateAvatarWeaponPose, updateAvatarStancePose, resetAvatarPose, disposeAvatar } from '../public/js/avatar/avatar.js';
+import { makeAvatar, makeOperatorPreview, updateOperatorPreview, updateAvatarWeaponPose, updateAvatarStancePose, resetAvatarPose, disposeAvatar } from '../public/js/avatar/avatar.js';
 import { WEAPON_IDS } from '../shared/combatmath.js';
 import { playerHitboxes, pointPlayerDistance } from '../shared/player-hitboxes.js';
 import { PICKAXE_SWING_SECONDS } from '../public/js/guns/pickaxe-swing.js';
@@ -36,8 +36,41 @@ assert.ok(Math.max(...responses.map(state => state.side)) - Math.min(...response
 assert.ok(Math.max(...responses.map(state => state.gearRoll)) - Math.min(...responses.map(state => state.gearRoll)) < 0.002,
   'gear follow-through remains consistent across render rates');
 
+// A leading left knee advances the opposite shoulder. The pack follows the
+// turn of the chest and the visor stays trained on the aim direction.
+for (const sign of [-1, 1]) {
+  const m = new AvatarMotion();
+  const run = { stride: 1, swing: sign, runPhase: sign * Math.PI / 2, forwardSpeed: 5.8 };
+  for (let i = 0; i < 80; i++) m.update(1 / 60, run);
+  assert.ok(m.chestYaw * sign > 0.075 && m.pelvisYaw * sign < -0.09, 'shoulders oppose the hip twist');
+  assert.ok(m.chestPitch < -0.095 && Math.abs(m.headYaw) < 0.005, 'run leans forward under a stable gaze');
+  for (let i = 0; i < 40; i++) m.update(1 / 60, { ...run, focused: true });
+  assert.ok(Math.abs(m.chestYaw) < 0.04, 'steadying the upper body damps the step');
+  m.reset();
+  m.update(1 / 60, { ...run, stride: 0.2, swing: 0.2 * sign, prone: 1 });
+  assert.ok(m.chestYaw * sign > 0.04 && m.shift * sign > 0.01, 'crawl reaches across the recovering knee');
+  m.reset();
+  for (let i = 0; i < 20; i++) m.update(1 / 60, { grounded: false, verticalSpeed: -8, swim: 1, stroke: sign });
+  assert.ok(m.chestYaw * sign > 0.02, 'swim stroke turns the chest');
+  m.update(1 / 60, { grounded: true });
+  assert.equal(m.landing, 0, 'swimming down does not create an impact when wading out');
+}
+
 let checkedFrames = 0, worstArmGap = 0;
 try {
+  const preview = makeOperatorPreview();
+  try {
+    const boots = [preview.lLeg, preview.rLeg].map(leg => leg.userData.joints.boot);
+    const planted = boots.map(boot => boot.getWorldPosition(new THREE.Vector3()));
+    const yaw = [];
+    for (let i = 0; i < 240; i++) {
+      updateOperatorPreview(preview, 1 / 60);
+      yaw.push(preview.head.rotation.y);
+    }
+    assert.ok(Math.max(...yaw) - Math.min(...yaw) > 0.06, 'preview has an independent idle glance');
+    boots.forEach((boot, i) => assert.ok(boot.getWorldPosition(new THREE.Vector3()).distanceTo(planted[i]) < 1e-8,
+      'preview breathing leaves both boots planted'));
+  } finally { disposeAvatar(preview); }
   const av = makeAvatar('motion-fixture', 'Motion');
   try {
     av.group.position.set(4, 2, -3);

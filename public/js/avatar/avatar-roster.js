@@ -415,17 +415,16 @@ export class AvatarRoster {
       }
 
       const swing = Math.sin(avatar.runPhase) * stride;
-      const cadence = 0.5 - Math.cos(avatar.runPhase * 2) * 0.5;
       const poseBlend = 1 - Math.exp(-dt * (9 + stride * 5));
       const hit01 = avatar.hitT > 0 ? avatar.hitT / 0.18 : 0;
       avatar.hitT = Math.max(0, avatar.hitT - dt);
-      const flinch = avatar.hitSide * hit01 * 0.2;
+      const flinch = avatar.hitSide * hit01 * 0.064;
 
       // Floating swimmers bob under a steady head; wading in shallow water keeps walking.
       const floating = remote.swimming === true && !grounded;
-      avatar.group.position.set(remote.x,
-        remote.y + cadence * stride * 0.025 * (1 - avatar.motion.air) * (1 - (avatar.swimPose || 0)) + (avatar.swimBob || 0),
-        remote.z);
+      // The legs absorb each stride below the waist. Moving the root as well
+      // would float the support foot and lift the head away from its target.
+      avatar.group.position.set(remote.x, remote.y + (avatar.swimBob || 0), remote.z);
       const pickaxeUntil = this._pickaxeSwings.get(remote.id);
       const pickaxe = pickaxeUntil !== undefined;
       // Chop clock: every swing event restarts one quick-melee window, so its
@@ -477,10 +476,12 @@ export class AvatarRoster {
       unposeAvatarInteract(avatar);
       updateAvatarStancePose(avatar, { stride, swing, blend: poseBlend });
       poseAvatarInteract(avatar, hold, dt, now / 1000);
-      avatar.torso.rotation.z += ((-swing * stride * 0.055) + flinch + (avatar.leanRoll || 0) - avatar.torso.rotation.z) * poseBlend;
-      avatar.hips.rotation.z += (swing * stride * 0.045 - avatar.hips.rotation.z) * poseBlend;
-      avatar.head.rotation.x += (remote.pitch * 0.7 - hit01 * 0.1 + (avatar.swimHeadTilt || 0) - avatar.head.rotation.x) * poseBlend;
-      avatar.head.rotation.z += (-flinch * 0.7 + (avatar.leanRoll || 0) - avatar.head.rotation.z) * poseBlend;
+      // The stance sets the base roll every frame. Add the reaction once, even
+      // at high render rates, and let the gaze recover independently of it.
+      avatar.torso.rotation.z += flinch;
+      avatar.head.rotation.z -= flinch * 0.7;
+      const gaze = (remote.pitch || 0) * 0.7 - hit01 * 0.1 + avatar.swimHeadTilt + avatar.motion.nod;
+      avatar.head.rotation.x += (gaze - avatar.head.rotation.x) * poseBlend;
       this._presentation?.avatarState?.(remote, avatar, dt);
       setAvatarFlash(avatar, hit01);
       // The flash owns the emissive channel while it lasts; the tell returns after it.

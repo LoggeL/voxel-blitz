@@ -3,11 +3,11 @@
   "design": "Alpine rescue operator",
   "blender": "5.2.1 LTS",
   "authoring_source": "tools/blender/build-character.py",
-  "editable_parts": 425,
+  "editable_parts": 575,
   "runtime_joints": 17,
   "skin_meshes": 1,
   "materials": 12,
-  "triangles": 64285,
+  "triangles": 76537,
   "bones": [
     "root",
     "pelvis",
@@ -44,7 +44,7 @@
     "pebbled-rubber.jpg",
     "ripstop.jpg"
   ],
-  "glb_bytes": 4314992,
+  "glb_bytes": 5165076,
   "runtime": {
     "path": "public/assets/blender/rivet.gltf",
     "exporter": "tools/blender/export-game-assets.py",

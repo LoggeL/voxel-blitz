@@ -8,7 +8,8 @@ import { MaterialCache } from '../guns/kit.js';
 import { buildGun, disposeGunModels } from '../guns/assemble.js';
 import { applyAttachmentModel } from '../guns/attachment-model.js';
 import { applyStattrakModule } from '../guns/stattrak-module.js';
-import { makeOperatorPreview, disposeAvatar } from '../avatar/avatar.js';
+import { makeOperatorPreview, updateOperatorPreview, disposeAvatar } from '../avatar/avatar.js';
+import { displaySettings } from './display-settings.js';
 import { applyGunCosmetics, applyAvatarCosmetics } from '../cosmetics/skins.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -134,9 +135,6 @@ export class ModelViewer {
     this.shadow = contactShadow();
     if (this.shadow) this.scene.add(this.shadow);
     this.pointers = new Map();
-    // No idle spin or eased camera moves when the player asks for less motion.
-    this.reducedMotion = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    this.element.dataset.motion = this.reducedMotion ? 'reduced' : 'full';
     this.events = new AbortController();
     const on = (target, type, handler, options = {}) => target.addEventListener(type, handler, { ...options, signal: this.events.signal });
     on(this.canvas, 'pointerdown', event => {
@@ -193,6 +191,12 @@ export class ModelViewer {
     });
     this.resize = new ResizeObserver(() => this.render());
     this.resize.observe(this.stage);
+    this.visibility = new IntersectionObserver(([entry]) => {
+      this.inView = entry.isIntersecting;
+      if (this.inView) this.render();
+      else this.stopIdle();
+    });
+    this.visibility.observe(this.stage);
   }
 
   pinchDistance() {
@@ -225,6 +229,7 @@ export class ModelViewer {
   }
 
   clearModel() {
+    this.stopIdle();
     if (this.gun) disposeGunModels([this.gun], this.cache);
     if (this.avatar) { disposeAvatar(this.avatar); this.avatar.group.removeFromParent(); }
     this.gun = this.avatar = this.cache = this.root = this.detailGroup = null;
@@ -328,8 +333,37 @@ export class ModelViewer {
     this.render();
   }
 
+  stopIdle() {
+    if (this.idleFrame) cancelAnimationFrame(this.idleFrame);
+    this.idleFrame = null;
+  }
+
+  // Only an operator in a visible inspect stage needs the idle loop. Keep the
+  // current camera fit and redraw the pose at 30 Hz, pausing while dragging.
+  startIdle() {
+    if (this.idleFrame || !this.avatar || !this.inView || displaySettings().reducedMotion) return;
+    let last = performance.now();
+    const tick = now => {
+      if (!this.avatar || this.disposed || this.contextLost || document.hidden || !this.inView
+        || displaySettings().reducedMotion || !this.stage.clientWidth) {
+        this.idleFrame = null;
+        return;
+      }
+      if (now - last >= 1000 / 30 - 0.5) {
+        if (!this.pointers.size) {
+          updateOperatorPreview(this.avatar, (now - last) / 1000);
+          this.renderer.render(this.scene, this.camera);
+        }
+        last = now;
+      }
+      this.idleFrame = requestAnimationFrame(tick);
+    };
+    this.idleFrame = requestAnimationFrame(tick);
+  }
+
   render() {
     if (this.disposed || this.contextLost || !this.root || document.hidden || !this.element.getClientRects().length) return;
+    this.element.dataset.motion = displaySettings().reducedMotion ? 'reduced' : 'full';
     const width = this.stage.clientWidth, height = this.stage.clientHeight;
     if (!width || !height) return;
     const size = this.renderer.getSize(new THREE.Vector2());
@@ -351,6 +385,7 @@ export class ModelViewer {
     this.zoomOut.disabled = this.zoom <= 0.65;
     this.zoomIn.disabled = this.zoom >= 2.5;
     this.canvas.dataset.ready = 'true';
+    this.startIdle();
   }
 
   dispose() {
@@ -358,6 +393,7 @@ export class ModelViewer {
     this.disposed = true;
     this.events.abort();
     this.resize.disconnect();
+    this.visibility.disconnect();
     this.pointers.clear();
     this.clearModel();
     if (this.shadow) {

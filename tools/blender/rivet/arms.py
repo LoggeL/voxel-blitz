@@ -1,6 +1,6 @@
 """Articulated field jacket and gloves, in Rivet's shoulder, elbow and palm frames."""
 from bisect import bisect_right
-from math import ceil, cos, exp, pi, sin, sqrt, tau
+from math import ceil, cos, exp, pi, sin, tau
 
 from .model import cross, sub, unit
 
@@ -167,6 +167,24 @@ def unit_patch(m, part, side):
              [(-.114,-.51),(-.084,-.29),(-.103,-.17),(-.077,-.025),(-.114,.20)], .0078, .0025)
         seam(m, part, 'Squad tab', 'orange', UPPER, side, [(-.126,-.24),(-.126,.03)], .0076, .0018)
 
+    # Reflective tape tracks the back edge of the yoke and turns over the
+    # shoulder. Leave the badge and the team fabric clear on the outside.
+    cloth_panel(m, part, 'Reflective shoulder binding', 'ink', UPPER, side,
+                [(-.108,.46,.53),(-.087,.74,.92),(-.061,1.10,1.28),
+                 (-.033,1.51,1.62),(-.017,1.70,1.74)], .003, 3)
+    if side > 0:
+        # A bellows pocket below the mountain badge. Its opening and pull
+        # sit forward of the elbow where they remain visible as the arm bends.
+        pocket = [(-.265,-.49,.18),(-.250,-.70,.37),(-.194,-.79,.31),
+                  (-.162,-.75,.22),(-.152,-.63,.13)]
+        cloth_panel(m,part,'Sleeve pass pocket','cloth',UPPER,side,pocket,.005)
+        edge = [(y,a) for y,a,_ in pocket] + [(y,b) for y,_,b in reversed(pocket)]
+        seam(m,part,'Pocket binding','dark',UPPER,side,edge+[edge[0]],.005,.0032)
+        seam(m,part,'Sealed pass zipper','dark',UPPER,side,
+             [(-.246,-.50),(-.210,-.58),(-.168,-.55)],.0078,.005)
+        seam(m,part,'Pass zipper pull','orange',UPPER,side,
+             [(-.171,-.54),(-.188,-.40),(-.205,-.39)],.012,.0037)
+
 
 # The angular boundaries of the reinforcement are measured on the lower
 # sleeve. Both fabrics are cut from one skin, including the rolled binding.
@@ -259,14 +277,15 @@ def forearm_shell(m, part, side):
 
 def forearm_details(m, part, side):
     m.loft(part, 'Glove gauntlet', 'rubber', [
-        (-.353,.026,.030,0,.005),(-.345,.036,.038,0,.003),
-        (-.335,.041,.042,0,.001),(-.324,.045,.046,0,.002),
+        (-.342,.022,.028,0,.005),(-.335,.032,.037,0,.003),
+        (-.326,.039,.043,0,.001),(-.320,.045,.046,0,.002),
         (-.299,.046,.049,-side*.001,.002),(-.289,.045,.048,-side*.001,.002)], 20, .85)
     m.loft(part, 'Wrist cinch', 'cloth', [
-        (-.319,.046,.048,0,.002),(-.317,.048,.050,0,.002),
-        (-.305,.048,.051,0,.002),(-.303,.046,.050,0,.002)], 20, .85)
-    m.box(part, 'Cinch release', 'rubber', (side*.046,-.310,.003), (.009,.022,.038),.003)
-    m.box(part, 'Cinch size index', 'orange', (side*.051,-.310,-.005),(.002,.011,.005),.0008)
+        (-.320,.046,.048,0,.002),(-.318,.049,.051,0,.002),
+        (-.300,.049,.052,0,.002),(-.298,.046,.050,0,.002)], 20, .85)
+    m.box(part, 'Cinch release', 'rubber', (side*.048,-.309,.003), (.010,.025,.040),.003)
+    m.box(part, 'Cinch size index', 'orange', (side*.053,-.309,-.005),(.003,.014,.010),.001)
+    m.box(part, 'Cinch catch', 'cloth', (side*.053,-.309,.009),(.004,.016,.005),.001)
     if side < 0:
         seam(m, part, 'Forearm pocket coil', 'cloth', FOREARM, side,
              [(-.216,-.32),(-.176,-.54),(-.114,-.68)], .0026,.0026)
@@ -278,17 +297,17 @@ def finger(m, part, name, side, path, radii):
     """A continuous tapered glove finger with a crease at each interphalangeal joint."""
     sections = 9
     verts = []
+    # Keep the seam on the side of each digit. The two hands curl around
+    # different axes, so a horizontal frame would twist at the left knuckles.
+    spread = (0,1,0) if side == 1 else (0,0,1)
     for i, ((x,y,z), radius) in enumerate(zip(path, radii)):
         prev, nxt = path[max(0,i-1)], path[min(len(path)-1,i+1)]
-        dx,dy,dz = (b-a for a,b in zip(prev,nxt))
-        length = sqrt(dx*dx+dy*dy+dz*dz)
-        dx,dy,dz = dx/length,dy/length,dz/length
-        span = sqrt(dx*dx+dz*dz)
-        a = (dz/span, 0, -dx/span)
-        b = (dy*a[2], dz*a[0]-dx*a[2], -dy*a[0])
+        tangent = unit(sub(nxt,prev))
+        a = unit(cross(spread,tangent))
+        b = cross(tangent,a)
         for j in range(sections):
-            u,v = radius*cos(tau*j/sections),radius*.88*sin(tau*j/sections)
-            verts.append((side*(x+u*a[0]+v*b[0]),y+v*b[1],z+u*a[2]+v*b[2]))
+            u,v = radius*cos(tau*j/sections),radius*.95*sin(tau*j/sections)
+            verts.append((side*(x+u*a[0]+v*b[0]),y+u*a[1]+v*b[1],z+u*a[2]+v*b[2]))
     faces = []
     for i in range(len(path)-1):
         for j in range(sections):
@@ -299,47 +318,64 @@ def finger(m, part, name, side, path, radii):
     m.mesh(part,name,'cloth',verts,faces if side == 1 else [tuple(reversed(f)) for f in faces])
 
 
+def knuckle(m, part, side, x, y, z, width):
+    """A low rubber pad wrapped over the knuckle, chamfered at the flex line."""
+    rows = []
+    for along, half, rise in [(-.017,.65,-.005),(-.013,.94,.001),
+                              (.001,1,.004),(.012,.88,.002),(.016,.6,-.004)]:
+        row = []
+        for across in (-1,-.77,0,.77,1):
+            w = across*half*width
+            # The right pad runs along Z and the left along Y.
+            dy, dz = (w,along) if side == 1 else (along,w)
+            row.append((side*(x+rise-.006*across**4),y+dy,z+dz))
+        rows.append(row)
+    m.surface(part,'Articulated knuckle pad','rubber',rows[::-1])
+
+
 def glove(m, part, side):
     # The palm anchor is on the side of the grip. Each hand has its own grasp:
     # the dominant fingers go round the upright grip and the support fingers
     # cup the underside of the fore-end. The thumb opposes the other fingers.
     m.ellipsoid(part,'Glove heel and wrist gusset','cloth',
-                (side*.002,-.007,.015),(.029,.031,.036),16,8)
+                (side*.002,-.003,.015),(.028,.028,.034),16,8)
     if side == 1:
         m.loft(part,'Leather palm','cloth',[
-            (-.059,.009,.022,.005,.002),(-.049,.016,.033,.009,.004),
-            (-.030,.019,.042,.012,.002),(-.006,.021,.046,.014,-.001),
+            (-.058,.009,.022,.005,.002),(-.049,.016,.033,.009,.004),
+            (-.030,.019,.042,.012,.002),(-.006,.020,.046,.014,-.001),
             (.014,.016,.042,.012,.002),(.028,.012,.031,.010,.010),(.034,.008,.016,.007,.014)],18,.82)
         for i in range(4):
-            y = .009-i*.017
-            knuckle = -.040 + .0025*i
-            end = -.046 + .004*i
-            path = [( .015,y,knuckle+.013),(.017,y+.002,knuckle+.003),
-                    (.015,y+.002,knuckle-.009),(.007,y+.0005,knuckle-.014),
-                    (-.005,y-.001,knuckle-.015),(-.014,y-.002,knuckle-.016),
-                    (-.024,y-.004,end),(-.029,y-.005,end+.007),(-.030,y-.005,end+.011)]
+            y = .009-i*.0175
+            z = (-.040,-.042,-.039,-.033)[i]
+            x = (.022,.024,.021,.017)[i]
+            end = -.047 + .004*i
+            path = [(x,y,z+.022),(x+.002,y+.002,z+.005),
+                    (x-.002,y+.002,z-.007),(.007,y+.0005,z-.013),
+                    (-.005,y-.001,z-.014),(-.014,y-.002,z-.014),
+                    (-.023,y-.004,end),(-.028,y-.005,end+.008),(-.029,y-.005,end+.012)]
             if i == 0:
                 # The index rests slightly forward of the other fingertips.
                 path = [(x,y,z-max(0,j-2)*.00135) for j,(x,y,z) in enumerate(path)]
             finger(m,part,'Gripping finger %d'%(i+1),side,path,
-                   [.0073,.0090,.0088,.0073,.0082,.0070,.0075,.0065,.0032])
-            m.ellipsoid(part,'Knuckle overlay %d'%i,'rubber',(.026,y+.001,knuckle+.012),(.0065,.008,.013),12,6)
+                   [.0115,.011,.010,.0088,.0091,.0084,.0086,.0074,.0042])
+            knuckle(m,part,side,x+.011,y+.001,z+.016,.008)
         thumb = [( .015,.012,.029),(.012,.021,.028),(.006,.027,.020),
                  (-.004,.029,.010),(-.010,.025,.001),(-.014,.021,-.010),(-.014,.018,-.018)]
     else:
         m.loft(part,'Fore-end support palm','cloth',[
-            (-.050,.010,.025,-.004,.002),(-.043,.022,.039,-.005,.001),
-            (-.029,.026,.045,-.007,.000),(-.015,.023,.046,-.011,.001),
+            (-.038,.010,.022,-.006,.002),(-.032,.018,.036,-.007,.001),
+            (-.025,.019,.042,-.010,.000),(-.015,.018,.044,-.012,.001),
             (.001,.017,.040,-.013,.004),(.013,.011,.027,-.013,.007),(.019,.007,.013,-.011,.010)],18,.84)
         for i in range(4):
             z = -.030+.018*i
             rise = .011 - .003*i
-            path=[(.015,-.020,z+.001),(.013,-.030,z),(.008,-.038,z-.002),
+            x = (.018,.022,.021,.017)[i]
+            path=[(x,-.011,z+.001),(x+.001,-.026,z),(.012,-.037,z-.002),
                   (-.002,-.042,z-.002),(-.012,-.043,z-.001),(-.023,-.041,z),
-                  (-.032,-.034,z+.002),(-.037,-.024,z+.002),(-.037,-.016+rise,z+.003)]
+                  (-.032,-.034,z+.002),(-.036,-.024,z+.002),(-.036,-.016+rise,z+.003)]
             finger(m,part,'Supporting finger %d'%(i+1),side,path,
-                   [.0078,.0092,.0084,.0076,.0081,.0076,.0080,.0073,.0040])
-            m.ellipsoid(part,'Knuckle overlay %d'%i,'rubber',(-.024,-.016,z),(.007,.012,.0075),12,6)
+                   [.011,.011,.010,.009,.0094,.0087,.0086,.0078,.0042])
+            knuckle(m,part,side,x+.010,-.019,z,.008)
         thumb = [(.010,-.014,.030),(.014,-.005,.032),(.017,.003,.024),
                  (.018,.009,.015),(.016,.014,.005),(.015,.018,-.007),(.013,.019,-.015)]
     finger(m,part,'Opposed glove thumb',side,thumb,[.010,.012,.012,.010,.010,.0085,.0037])

@@ -223,5 +223,19 @@ for (let weapon = 0; weapon < WEAPON_IDS.length; weapon++) {
   }
 }
 assert.ok(worst < 0.03, `glove vertices stay within ${worst.toFixed(3)}m of the arm zones for every weapon`);
+// At mid-transition the pad and the curved toe project well beyond their
+// joint pivots. Check the exported surfaces through both ways of going prone.
+av.group.position.set(0, 0, 0);
+for (const crouching of [false, true]) {
+  for (let frame = 0; frame <= 80; frame++) {
+    updateAvatarWeaponPose(av, { proneT: frame / 80, crouching, dt: 0, blend: 1 });
+    updateAvatarStancePose(av, { blend: 1 });
+    av.group.updateMatrixWorld(true);
+    for (const part of ['lBoot', 'rBoot', 'lKnee', 'rKnee']) {
+      const lowest = worldVertices(part).reduce((y, v) => Math.min(y, v.y), Infinity);
+      assert.ok(lowest >= -0.001, `${part} clips the ground at ${frame}/80, crouch=${crouching}: ${lowest}m`);
+    }
+  }
+}
 disposeAvatar(av);
 console.log(`hitbox model tests passed: ${checks} part coverages across ${stances.length} stances, running stride, ${swimChecks} swim-cycle coverages, zone probes, ${WEAPON_IDS.length} weapon sight heights`);

@@ -13,7 +13,12 @@ from .model import cross, dot, sub, unit
 _RADIUS = .06
 _BIAS = .00065
 _CELL = .012
-_STRENGTH = .45
+_STRENGTH = .63
+
+# These secondary joints pivot on the jacket. Bake the contact shade under the
+# harness and pockets in their neutral pose, leaving free limbs independent.
+# Offsets are relative to the chest, matching buildOperator in operator-model.js.
+_CHEST_ATTACHMENTS = {'pack': (0, .20, .18), 'pouches': (0, -.075, -.19)}
 
 
 def _joint_mesh(pieces):
@@ -23,8 +28,9 @@ def _joint_mesh(pieces):
     xyz, normals, faces, vertex_lists = [], [], [], []
     for piece in pieces:
         lookup, local_ids = {}, []
+        offset = _CHEST_ATTACHMENTS.get(piece.part, (0, 0, 0))
         for p in piece.verts:
-            position = tuple(round(v, 6) for v in p)
+            position = tuple(round(v + d, 6) for v, d in zip(p, offset))
             index = lookup.get(position)
             if index is None:
                 index = lookup[position] = len(xyz)
@@ -109,7 +115,7 @@ def bake_occlusion(model):
     """Return linear diffuse multipliers indexed by original piece and vertex."""
     groups = defaultdict(list)
     for i, piece in enumerate(model.pieces):
-        groups[piece.part].append(i)
+        groups['torso' if piece.part in _CHEST_ATTACHMENTS else piece.part].append(i)
     result = [None] * len(model.pieces)
     directions = [unit(d) for d in product((-1, 0, 1), repeat=3)
                   if next((c for c in d if c), 0) == 1]

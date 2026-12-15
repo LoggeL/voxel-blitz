@@ -1,6 +1,6 @@
 """Rivet's alpine field jacket, load-bearing webbing and radio pack, in joint space."""
 
-from math import atan, cos, exp, pi, sin, tau
+from math import atan, cos, exp, sin, tau
 
 
 def _sgn_pow(value, exponent):
@@ -62,9 +62,9 @@ def _jacket_contact(m):
     return contact
 
 
-def _ribbon(m, part, name, mat, path, width, contact=None):
+def _ribbon(m, part, name, mat, path, width, contact=None, tape=None):
     """A webbing strip draped front to back, with a small crown on the weave."""
-    rows = []
+    rows, inlay, padding = [], [], []
     for i, (x, y, z) in enumerate(path):
         before, after = path[max(0, i-1)], path[min(len(path)-1, i+1)]
         dy, dz = after[1]-before[1], after[2]-before[2]
@@ -75,7 +75,17 @@ def _ribbon(m, part, name, mat, path, width, contact=None):
             point=(x+f*width/2, y + ny*(1-abs(f))*.002, z + nz*(1-abs(f))*.002)
             row.append(contact(*point,ny,nz) if contact else point)
         rows.append(row)
+        if tape:
+            inlay.append([(px,py+.0028*ny,pz+.0028*nz) for px,py,pz in row[1:-1]])
+            padding.append([(px,py-.009*ny,pz-.009*nz) for px,py,pz in (row[0],row[-1])])
     m.surface(part, name, mat, rows)
+    if tape:
+        m.surface(part, name+' load tape', tape, inlay)
+        # Show the side of the padding where the strap bridges a jacket seam.
+        for i in [0,-1]:
+            m.surface(part, name+' pad edge', tape, [
+                [pad[i],row[i]] if i==0 else [row[i],pad[i]]
+                for pad,row in zip(padding,rows)])
     for edge in [0,-1]:
         m.tube(part, name+' bound edge', mat, [row[edge] for row in rows], .002, 6)
 
@@ -119,6 +129,13 @@ def _jacket(m):
     faces += [tuple(range(segments)),tuple(reversed(range(len(vertices)-segments,len(vertices))))]
     m.mesh('torso','Tailored ripstop jacket','dark',vertices,faces)
 
+    # The split tails belong to the hips. A continuous wind skirt tucks
+    # behind them into the belt, closing the centre even as the chest twists.
+    m.loft('torso','Tucked wind skirt','dark',[
+        (-.322,.169,.102,0,.002),(-.285,.184,.111,0,.002),
+        (-.257,.198,.117,0,.003),(-.233,.203,.125,0,.003),
+    ],28,.87)
+
     for side in [-1,1]:
         # The raglan panel follows the crown of each shoulder over the stitch
         # line. It spans from the armhole to the neck like a real jacket yoke.
@@ -135,7 +152,7 @@ def _jacket(m):
         # A fitted waist gusset is quilted on the bias. Keep the lines on
         # the surface so the fabric retains its continuous silhouette.
         for start in [0,2,4]:
-            slant=[cut(row,side*(1.02 + .73*j/4),.0014)
+            slant=[cut(row,side*tau*(7+j)/segments,.0014)
                    for j,row in enumerate(range(start,start+5))]
             m.tube('torso','Quilted flank dart','cloth',slant,.0017,6)
         hem=[cut(1,side*(.18+2.75*j/20),.0014) for j in range(21)]
@@ -177,6 +194,40 @@ def _jacket(m):
            (.018,.230,-.110),(.013,.232,-.110)],.0024,7)
 
 
+def _side_webbing(m, side):
+    """A diagonal stay distributes the pull of the shoulder straps to the waist."""
+    # Follow the ribcage around to the back. The lower edge starts under the
+    # bib and the far end is sewn into the lowest webbing channel.
+    path = [(.124,.039,-.149),(.149,.031,-.142),(.169,.019,-.120),
+            (.191,.004,-.091),(.203,-.009,-.058),(.208,-.019,-.027),
+            (.209,-.031,.002),(.207,-.047,.042),(.195,-.060,.076),
+            (.180,-.065,.093),(.140,-.068,.114),(.110,-.068,.125),(.096,-.068,.118)]
+
+    def row(point, width, relief):
+        x,y,z = point
+        # A rounded welt turns the face back down onto the fabric at the edges.
+        return [(side*(x+raise_by*x/.20), y+f*width/2, z+raise_by*z/.15)
+                for f,raise_by in [(-1,0),(-.86,relief),(.86,relief),(1,0)]]
+
+    rows = [row(p,.038,.003) for p in path]
+    # Travel from back to front on the right so both stays face outward.
+    m.surface('torso','Cummerbund diagonal stay','cloth',rows[::-side])
+    # A stamped buckle sits on the flattest part under the arm. The web
+    # returns through the central bar and doubles back under its keeper.
+    for bow in [
+        [(-.031,-.041),(-.055,-.031),(-.060,-.026),(-.060,.007),(-.055,.012),(-.031,.001)],
+        [(-.031,.001),(-.002,-.010),(.002,-.015),(.002,-.047),(-.002,-.052),(-.031,-.041)],
+    ]:
+        m.tube('torso','Waist cinch bow','metal',
+               [(side*(.217-1.6*z*z),y,z) for z,y in bow],.003,6)
+    m.tube('torso','Waist cinch bar','metal',
+           [(side*.216,y,-.031) for y in [-.041,.001]],.003,6)
+    folded = [(.211,-.014,-.044),(.221,-.018,-.033),(.221,-.020,-.026),
+              (.214,-.027,-.008),(.214,-.039,.021),(.212,-.045,.036)]
+    m.surface('torso','Waist cinch doubled web','web',[row(p,.026,.002) for p in folded][::-side])
+    m.box('torso','Waist cinch keeper','rubber',(side*.214,-.039,.021),(.010,.038,.010),.002)
+
+
 def _carrier(m):
     part = 'torso'
     # The back and side panels of the harness wrap under the arms. The front
@@ -207,13 +258,14 @@ def _carrier(m):
     # beneath the pack. Matching hardware on each strap anchors the chest bib.
     jacket_contact=_jacket_contact(m)
     for side in [-1,1]:
+        _side_webbing(m,side)
         path = [(side*x,y,z) for x,y,z in [
-            (.121,.035,-.155),(.124,.081,-.157),(.130,.127,-.153),
-            (.139,.159,-.140),(.149,.186,-.124),(.153,.218,-.096),
-            (.155,.243,-.054),(.156,.255,.002),(.154,.247,.054),
-            (.150,.219,.096),(.145,.169,.122),(.137,.102,.137),
-            (.124,.044,.140),(.119,-.024,.141)]]
-        _ribbon(m,part,'Shoulder harness','web',path,.044,jacket_contact)
+            (.123,.014,-.148),(.124,.081,-.157),(.130,.127,-.153),
+            (.139,.159,-.140),(.149,.186,-.124),(.153,.218,-.099),
+            (.154,.238,-.079),(.155,.247,-.054),(.156,.255,.002),
+            (.154,.252,.054),(.152,.242,.079),(.150,.221,.102),
+            (.145,.169,.122),(.137,.102,.137),(.124,.044,.140),(.119,-.024,.141)]]
+        _ribbon(m,part,'Shoulder harness','web',path,.052,jacket_contact,'cloth')
         # Rectangular wire ladder lock, following the angle of the strap.
         loc = path[3]
         x,y,z = loc
@@ -222,8 +274,16 @@ def _carrier(m):
                   (.020,.015),(.024,.011),(.024,-.009),(.021,-.012),(-.022,-.012)]]
         m.tube(part,'Harness ladder-lock frame','metal',frame,.0037,7)
         m.tube(part,'Harness ladder-lock bar','metal',[(x-.021,y,z-.009),(x+.021,y,z-.009)],.0037,7)
-        for yy in [.074,.092]:
-            m.box(part,'Shoulder keeper', 'cloth',(side*.126,yy,-.161),(.041,.008,.008),.002)
+        # Fold the free end over the horizontal bar and back under the keeper.
+        fold = [(.124,.055,-.163),(.125,.098,-.165),(.131,.127,-.163),
+                (.134,.145,-.150),(.139,.154,-.153),(.140,.161,-.153),
+                (.141,.166,-.147),(.142,.168,-.140)]
+        m.surface(part,'Doubled ladder-lock web','rubber',[
+            [(side*x+dx,y,z+abs(dx)*.13) for dx in [-.015,0,.015]] for x,y,z in fold])
+        m.box(part,'Elastic shoulder keeper','cloth',(side*.126,.092,-.165),(.050,.015,.010),.002)
+        m.box(part,'Harness reflective tab','shell',(side*.126,.092,-.171),(.030,.005,.003),.001)
+        m.tube(part,'Harness bar tack','web',[(side*.130+dx,.114,-.163)
+               for dx in [-.012,0,.012]],.0015,5)
 
     # The pouch backs follow the lower ribcage. A single 24 mm woven belt
     # lies against the coat; the three narrow hanging loops bridge from
@@ -258,28 +318,48 @@ def _carrier(m):
             x=side*(.086 if y<0 else .080)
             z=ceramic_depth(x,y)-.002
             m.ellipsoid(part,'Captive plate fastener','metal',(x,y,z),(.006,.006,.0025),10,6)
-    # A small molded ridge, removable ID strip and its two visible screw heads.
+    # A removable ID strip and the carrier's formed stiffening ribs.
     _panel(m,part,'Chest ID strip','rubber',
            [(-.062,.076),(-.060,.098),(.054,.098),(.064,.084),(.059,.076)],
            lambda x,y:ceramic_depth(x,y)-.004,.005)
     for x in [-.046,-.035,-.024]:
         m.box(part,'Rescue ID stripe','shell',(x,.0855,ceramic_depth(x,.085)-.0058),(.006,.008,.0025),.001)
-    for y in [-.013,.003,.019]:
+    for y in [-.013,.004,.021]:
         pts = [(x,y+.004*(abs(x)/.050),ceramic_depth(x,y)-.002) for x in [-.054,-.027,0,.027,.054]]
         m.tube(part,'Formed stiffening rib','orange',pts,.0027,6)
+    for side in [-1,1]:
+        bevel = [(side*x,y) for x,y in [(.065,-.028),(.076,-.008),(.077,.044),
+                                        (.069,.055),(.062,.050),(.061,-.024)]]
+        _panel(m,part,'Raised plate shoulder','orange',bevel,
+               lambda x,y:ceramic_depth(x,y)-.005,.008)
+    # A thin reflective bar matches the tabs on the shoulder harness.
+    _panel(m,part,'Carrier reflective tab','shell',
+           [(-.044,.045),(-.037,.057),(.043,.057),(.036,.045)],
+           lambda x,y:ceramic_depth(x,y)-.0035,.006)
 
     # Push-to-talk clipped to the wearer's left strap, with the lead retained
     # above the carrier rather than stretching between independently posed parts.
-    x=.147
+    x=.135
     _panel(m,part,'Comms push-to-talk','rubber',[
         (x-.022,.033),(x-.018,.091),(x+.010,.094),(x+.018,.085),
         (x+.016,.032),(x+.006,.024),(x-.014,.025)],
-        lambda x,y:-.158+1.2*(x-.128)**2,.023,.15)
-    for y in [.052,.059,.066,.073]:
-        m.tube(part,'Remote microphone grille','metal',[(x-.011,y,-.158),(x+.009,y,-.157)],.0015,5)
-    m.box(part,'PTT key','orange',(x+.018,.058,-.150),(.005,.025,.008),.002)
+        lambda x,y:-.184+1.2*(x-.128)**2,.025,.15)
+    for y in [.044,.051,.058,.065]:
+        m.tube(part,'Remote microphone grille','metal',[(x-.011,y,-.185),(x+.009,y,-.184)],.0015,5)
+    m.box(part,'PTT key','orange',(x+.018,.058,-.175),(.005,.025,.008),.002)
+    m.box(part,'Radio status window','suit',(x-.004,.078,-.184),(.018,.007,.004),.001)
+    # The short slack loop is coiled only on the free span. Both ends are
+    # fixed to the bib, so the cable follows the chest through a full bend.
+    coil = [(x,.029,-.174),(x,.016,-.177)]
+    for i in range(37):
+        a = tau*i/6
+        coil.append((x+.005*cos(a),.011-.0015*i,-.176+.005*sin(a)))
+    coil.extend([(.141,-.050,-.171),(.142,-.057,-.157),(.140,-.060,-.149)])
+    m.tube(part,'Radio coiled drop lead','rubber',coil,.0027,5)
+    m.box(part,'Cord strain relief','rubber',(x,.023,-.174),(.011,.015,.012),.003)
+    m.box(part,'Lead retaining clip','metal',(.140,-.057,-.152),(.016,.017,.016),.0025)
     m.tube(part,'Clipped headset lead','rubber',[
-        (.146,.091,-.147),(.162,.117,-.136),(.164,.151,-.121),(.158,.175,-.113),
+        (.141,.085,-.174),(.158,.110,-.155),(.164,.151,-.121),(.158,.175,-.113),
         (.148,.193,-.091),(.146,.207,-.060),(.142,.216,-.024),(.136,.214,.021),
         (.130,.206,.061),(.128,.189,.091),(.124,.169,.115)],.0044,8)
 
@@ -298,7 +378,9 @@ def _pouches(m):
         first_piece=len(m.pieces)
         m.loft(part,'Soft utility pouch','web',[
             (bottom,w*.35,depth*.32,x,z), (bottom+.007,w*.46,depth*.48,x,z),
-            (bottom+.024,w*.50,depth*.52,x,z-.002),
+            (bottom+.020,w*.50,depth*.52,x,z-.002),
+            (bottom+.032,w*.47,depth*.46,x,z),
+            (bottom+.039,w*.49,depth*.51,x,z-.001),
             (top-.026,w*.48,depth*.52,x,z),
             (top-.010,w*.46,depth*.47,x,z+.001),(top,w*.35,depth*.36,x,z+.002),
         ],20,.53)
@@ -312,10 +394,18 @@ def _pouches(m):
         m.tube(part,'Pouch flap binding','cloth',stitched,.0022,6)
         # Narrow pull web and rounded snap hardware.
         m.box(part,'Pouch pull web','cloth',(x,top-.047,front(x,top)-.002),
-              (.017,.045,.008),.003)
+              (.022,.049,.008),.003)
         m.ellipsoid(part,'Blackened pouch snap','metal',(x,top-.041,front(x,top)-.007),
                     (.005,.005,.0025),10,6)
-        m.box(part,'Pouch pull tip','web',(x,top-.073,front(x,top)-.003),(.014,.011,.007),.0018)
+        m.box(part,'Pouch pull tip','web',(x,top-.075,front(x,top)-.003),(.019,.011,.007),.0018)
+        m.box(part,'Pouch pull retainer','metal',(x,top-.061,front(x,top)-.006),
+              (.029,.007,.006),.0015)
+        # A welt follows the lower bellows, rising into the outer flap corners.
+        binding = [(-.425,height-.036,.48),(-.425,.061,.46),(-.433,.041,.46),(-.427,.020,.465),
+                   (-.335,.012,.48),(0,.009,.504),(.335,.012,.48),(.427,.020,.465),
+                   (.433,.041,.46),(.425,.061,.46),(.425,height-.036,.48)]
+        m.tube(part,'Pouch reinforced welt','cloth',
+               [(x+dx*w,bottom+dy,z-.002-dz*depth) for dx,dy,dz in binding],.0018,5)
         # Each pouch lies tangent to the belt. Turning the complete sewn
         # assembly keeps its flap, snap and web pull on the same face.
         angle=-atan(2*1.48*x)
@@ -326,6 +416,52 @@ def _pouches(m):
                 piece.normals=[(c*nx+s*nz,ny,-s*nx+c*nz) for nx,ny,nz in piece.normals]
 
 
+def _pack_badge(m, face):
+    """Reflective ridgeline and the same 07 call sign as the sleeve patch."""
+    # The transfer follows the rounded pack. Wide strokes and a dark ground
+    # keep the white thread visible when the operator is moving away.
+    patch=[(-.082,-.151),(-.087,-.139),(-.082,-.088),(-.067,-.079),
+           (.068,-.079),(.082,-.089),(.087,-.139),(.079,-.151)]
+    _panel(m,'pack','Woven ID patch','rubber',patch,face,.012,.09,1)
+    for label, line in [
+        ('Alpine crest',[(-.069,-.130),(-.048,-.104),(-.035,-.118),(-.018,-.099),(.005,-.130)]),
+        ('Call sign 0',[(.019,-.105),(.025,-.098),(.035,-.098),(.041,-.105),
+                         (.041,-.124),(.035,-.131),(.025,-.131),(.019,-.124),(.019,-.105)]),
+        ('Call sign 7',[(.050,-.098),(.072,-.098),(.055,-.132)]),
+    ]:
+        m.tube('pack',label,'shell',[(x,y,face(x,y)+.001) for x,y in line],.0035,6)
+    m.tube('pack','Squad stripe','orange',[(x,-.135,face(x,-.135)+.001) for x in [-.049,-.015]],.0025,6)
+
+
+def _compression_strap(m, side):
+    """Drape a cinch over the pack dome and round its lower cargo pocket."""
+    # The web stretches over a flat lock just above the pocket. The taper
+    # at each end lets the fixing disappear into the shell seam.
+    path = [(.068,-.024,.067),(.076,-.027,.097),(.082,-.041,.110),
+            (.087,-.055,.118),(.092,-.071,.124),(.096,-.095,.128),
+            (.097,-.139,.128),(.097,-.165,.130),(.096,-.182,.142),
+            (.095,-.196,.154),(.095,-.235,.154),(.095,-.268,.153),
+            (.091,-.292,.153),(.084,-.303,.146),(.079,-.311,.123),
+            (.076,-.317,.105),(.075,-.319,.074)]
+    rows = []
+    for x,y,z in path:
+        rows.append([(side*(x+dx),y,z+rise-.30*dx)
+                     for dx,rise in [(-.013,-.002),(-.010,0),(.010,0),(.013,-.002)]][::side])
+    m.surface('pack','Cargo compression web','cloth',rows)
+    for i in [0,-1]:
+        m.tube('pack','Cinch bound edge','web',[row[i] for row in rows],.0018,5)
+        edge = []
+        for row in rows:
+            x,y,z = row[i]
+            inner = (x,y,z-.006)
+            edge.append([inner,row[i]] if i==0 else [row[i],inner])
+        m.surface('pack','Cinch turned hem','cloth',edge)
+    x = side*.097
+    m.box('pack','Cam buckle body','rubber',(x,-.137,.130),(.040,.049,.016),.004)
+    m.box('pack','Cam buckle latch','metal',(x,-.137,.139),(.025,.025,.009),.003)
+    m.box('pack','Cam buckle tab','orange',(x,-.142,.145),(.020,.010,.005),.0015)
+    m.box('pack','Strap elastic keeper','rubber',(side*.095,-.224,.154),(.034,.012,.009),.002)
+
 
 def _pack(m):
     part = 'pack'
@@ -334,7 +470,7 @@ def _pack(m):
         (-.245,.148,.055,0,-.015),(-.083,.147,.057,0,-.015),
         (-.039,.124,.052,0,-.013),(-.014,.080,.041,0,-.007),
     ],28,.74)
-    m.loft(part,'Clamshell radio pack','dark',[
+    shell = m.loft(part,'Clamshell radio pack','dark',[
         (-.330,.096,.043,0,.042),(-.324,.132,.061,0,.044),
         (-.306,.145,.069,0,.050),(-.239,.151,.073,0,.055),
         (-.115,.149,.075,0,.055),(-.063,.145,.074,0,.051),
@@ -346,21 +482,32 @@ def _pack(m):
     def pocket_face(x,y):
         return .159-.96*x*x-.32*(y+.235)**2
     _panel(m,part,'Pack field pocket','web',pocket,pocket_face,.048,.15,1)
+    # Trace a meridian of the loft so the seam sits flush at its rounded top.
     for side in [-1,1]:
-        m.tube(part,'Pack edge piping','cloth',[(side*x,y,z) for x,y,z in [
-            (.102,-.317,.089),(.133,-.296,.086),(.142,-.250,.087),(.143,-.124,.088),
-            (.134,-.075,.091),(.117,-.052,.094),(.084,-.038,.090)]],.0038,7)
-    # Rear-facing relief patch and two reflective bars read from spectator view.
+        m.tube(part,'Pack edge piping','cloth',[(side*(x+.001),y,z+.001)
+               for x,y,z in shell.verts[11::32]],.0033,6)
+    # A shallow pad carries the reflective team badge.
     patch=[(-.104,-.157),(-.112,-.142),(-.105,-.083),(-.083,-.070),
            (.080,-.070),(.104,-.083),(.108,-.145),(.088,-.157)]
     def rear_face(x,y):
         return .133-.85*x*x-.36*(y+.110)**2
     _panel(m,part,'Pack upper reinforcement','cloth',patch,rear_face,.023,.09,1)
-    for y,width in [(-.103,.100),(-.121,.061)]:
-        points=[(x,y,rear_face(x,y)+.002) for x in [-width/2,0,width/2]]
-        m.tube(part,'Pack reflective identification','shell',points,.0038,6)
+    _pack_badge(m,lambda x,y:rear_face(x,y)+.005)
+    for side in [-1,1]:
+        _compression_strap(m,side)
+    # One zip track continues over both shoulders of the clamshell and runs
+    # under the side sleeves, with a webbed pull parked near the left stop.
+    track = [(.142,-.310,.068),(.148,-.298,.068),(.153,-.239,.068),
+             (.151,-.115,.068),(.147,-.063,.068),(.135,-.045,.068),
+             (.115,-.027,.067),(.061,-.016,.067)]
+    m.tube(part,'Clamshell zip track','rubber',
+           track+[(-x,y,z) for x,y,z in reversed(track)],.0036,6)
+    m.box(part,'Clamshell slider','metal',(-.149,-.081,.068),(.012,.024,.016),.0025)
+    m.tube(part,'Clamshell pull loop','orange',[
+        (-.153,-.082,.071),(-.159,-.094,.076),(-.159,-.115,.080),
+        (-.158,-.123,.077),(-.157,-.121,.069),(-.157,-.102,.064),(-.153,-.082,.064)],.0024,6)
     # Bent sliders traverse a matching zipper track on the pocket.
-    zipline=[(-.098,-.201),(-.063,-.196),(-.018,-.194),(.038,-.194),(.081,-.196),(.097,-.204)]
+    zipline=[(-.096,-.201),(-.063,-.196),(-.018,-.194),(.038,-.194),(.081,-.196),(.096,-.204)]
     m.tube(part,'Field pocket zipper','rubber',[(x,y,pocket_face(x,y)+.001) for x,y in zipline],.0033,7)
     for x in [.015,.032]:
         z=pocket_face(x,-.195)
@@ -374,12 +521,16 @@ def _pack(m):
             (-.143,.023,.039,x,.040)],16,.70)
         # Side fasteners and short tension tails.
         m.box(part,'Side compression slide','rubber',(side*.162,-.169,.040),(.010,.026,.026),.004)
-    # Bottom shock cord makes a conspicuous opposing diagonal on the rear.
+    # A continuous cable runs through the four anchors and a low cord lock.
     for side in [-1,1]:
-        pts=[(side*.079,-.225,.151),(side*.043,-.249,.160),(side*.005,-.275,.161),
-             (-side*.024,-.281,.159)]
+        pts=[(side*x,y,pocket_face(x,y)+.003+side*.002) for x,y in [
+            (.075,-.224),(.034,-.242),(0,-.256),(-.035,-.271),(-.073,-.282),
+            (-.042,-.289),(-.010,-.289)]]
         m.tube(part,'Lower pocket shock cord','rubber',pts,.0035,7)
-        m.ellipsoid(part,'Cord anchor','metal',(side*.079,-.225,.151),(.006,.006,.006),10,6)
+        for endpoint in [pts[0],pts[4]]:
+            m.ellipsoid(part,'Cord anchor','metal',endpoint,(.006,.006,.005),8,4)
+    m.box(part,'Drawcord clamp','rubber',(0,-.289,.159),(.029,.013,.009),.003)
+    m.box(part,'Drawcord plunger','orange',(0,-.289,.164),(.014,.007,.004),.0015)
     # Sewn grab handle sits against the top and a short low-profile aerial
     # bends toward the shoulder. All moving electronics stay on the pack joint.
     m.tube(part,'Grab handle','web',[(-.044,-.030,.047),(-.040,-.002,.044),

@@ -6,14 +6,14 @@ from .model import cross, dot, sub
 
 
 # About one screen pixel at the distance transition on a 1080p display.
-CELL = .032
+CELL = .034
 
 
 def distant_triangles(indices, vertices, shared_edges):
     lo = [min(p[k] for p in vertices) for k in range(3)]
     hi = [max(p[k] for p in vertices) for k in range(3)]
     sizes = sorted(b-a for a, b in zip(lo, hi))
-    if sizes[1] < .040 or sizes[2] < .050:
+    if sizes[1] < .046 or sizes[2] < .054:
         return []
     # A curved length of stitching can span a large box while covering
     # only a fraction of a pixel across its width. Drop those pieces too.
@@ -22,7 +22,7 @@ def distant_triangles(indices, vertices, shared_edges):
         a, b, c = [vertices[i][:3] for i in indices[j:j+3]]
         n = cross(sub(b, a), sub(c, a))
         area += .5*sqrt(dot(n, n))
-    if area < sizes[2]*.019:
+    if area < sizes[2]*CELL:
         return []
 
     cells = {}

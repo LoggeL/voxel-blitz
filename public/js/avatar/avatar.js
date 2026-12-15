@@ -97,7 +97,6 @@ export function updateAvatarWeaponPose(av, {
   const stanceBlend = dt > 0 ? 1 - Math.exp(-dt * 12) : poseBlend;
   av.pronePose = pronePose(proneT);
   av.crouchPose += ((crouching ? 1 : 0) - av.crouchPose) * stanceBlend;
-  av.motion.update(dt, { stride, swing, ...movement });
   // Floating (swimming while not grounded) eases into the swim pose; wading
   // keeps walking. Crouch (the dive input) and prone keep their hitbox-backed
   // stances, so the lean fades out underneath them.
@@ -112,6 +111,10 @@ export function updateAvatarWeaponPose(av, {
   av.swimLean = cycle.torsoPitch;
   av.swimHeadTilt = -cycle.headTilt;
   av.swimBob = cycle.bob;
+  av.motion.update(dt, {
+    stride, swing, runPhase: av.runPhase, ...movement, crouch: av.crouchPose,
+    prone: av.pronePose, swim: cycle.weight, stroke: cycle.sway * cycle.stroke, focused: ads || reloading,
+  });
   av.weaponModel.update({
     weapon,
     pitch,
@@ -135,9 +138,10 @@ export function updateAvatarWeaponPose(av, {
   });
   // Add the tiny carrier motion before solving the arms so palms stay on the gun.
   const upright = 1 - av.pronePose;
-  const aimDamping = ads || reloading ? 0.25 : 1;
-  av.weaponModel.root.position.y += (av.motion.breath * 0.004 - av.motion.landing * 0.009) * upright * aimDamping;
-  av.weaponModel.root.rotation.z += (av.motion.side * -0.008 + av.motion.turn * -0.008) * upright * aimDamping;
+  const aimDamping = 1 - av.motion.focus * 0.75;
+  av.weaponModel.root.position.y += av.motion.lift * aimDamping;
+  av.weaponModel.root.position.x += av.motion.shift * 0.46 * aimDamping;
+  av.weaponModel.root.rotation.z += (av.motion.chestRoll * 0.21 - av.motion.turn * 0.008) * upright * aimDamping;
   // Peek lean rolls the carried weapon with the upper body about the hips; the
   // arms below solve to its palms and the stance pose rolls head and chest.
   av.leanT = (Number(leanT) || 0) * upright;
@@ -166,38 +170,46 @@ export function updateAvatarStancePose(av, {
   const motion = av.motion;
   const upright = 1 - (av.pronePose || 0);
   const settle = motion.landing * (1 - crouch * 0.6) * upright;
-  const legScale = 1 - crouch * 0.35 - (settle * 0.022 + motion.air * 0.025) * upright;
-  av.lLeg.position.y += ((0.73 - crouch * 0.26 - settle * 0.008) - av.lLeg.position.y) * poseBlend;
-  av.rLeg.position.y += ((0.73 - crouch * 0.26 - settle * 0.008) - av.rLeg.position.y) * poseBlend;
-  av.lLeg.scale.y += (legScale - av.lLeg.scale.y) * poseBlend;
-  av.rLeg.scale.y += (legScale - av.rLeg.scale.y) * poseBlend;
-  // Swimming: the walk gait gives way to a flutter kick behind a leaning torso.
-  // Every angle stays inside the standing hitbox envelope (see SWIM).
   const cycle = av.swimCycle || swimCycle(0, 0, 0);
   const swim = cycle.weight;
-  const gait = swing * 0.78 * (1 - crouch * 0.6) * (1 - motion.air * 0.9) * (1 - swim);
-  // A small asymmetric foot tuck fits inside the standing combat leg envelopes.
-  av.lLeg.rotation.x += (gait - motion.air * 0.02 * upright * (1 - swim) - cycle.legTrail - cycle.kick -
-    av.lLeg.rotation.x) * poseBlend;
-  av.rLeg.rotation.x += (-gait - motion.air * 0.08 * upright * (1 - swim) - cycle.legTrail + cycle.kick -
-    av.rLeg.rotation.x) * poseBlend;
+  stride = clamp01(stride);
+  // Contacts are at +π/2 (left) and -π/2 (right). Capture poses can supply
+  // a fixed swing without the live roster's clock.
+  const phase = av.runPhase || (stride && Math.asin(Math.max(-1, Math.min(1, swing / stride))));
+  const air = Math.max(0, motion.air - motion.landing * 1.4);
+  const support = Math.sin(phase - 0.46);
+  const gaitDrop = (0.026 + 0.024 * support ** 2) * stride * (1 - 0.65 * crouch)
+    * upright * (1 - air) * (1 - swim);
+  // Speed, crouch and airborne weight are already eased. Filtering the angles
+  // again makes the feet lag the footstep clock, especially at low frame rates.
+  av.lLeg.position.y = av.rLeg.position.y = 0.73 - crouch * 0.26 - settle * 0.032 - gaitDrop;
+  av.lLeg.scale.y = av.rLeg.scale.y = 1 - crouch * 0.35;
+  av.lLeg.rotation.x = -cycle.legTrail - cycle.kick;
+  av.rLeg.rotation.x = -cycle.legTrail + cycle.kick;
   const lean = av.leanT || 0;
-  const chest = leanBodyPoint([0, 1.18 - crouch * 0.27 - settle * 0.012, 0], lean, crouch, LEAN_POINT);
+  // The collar stays at the neck as the chest expands. The clavicles and
+  // hands can rise on an inhale without lifting the whole jacket with them.
+  const expansion = motion.breath * upright;
+  const jacketY = 1.18 - crouch * 0.27 - gaitDrop * 0.5 + Math.min(0, motion.lift) - expansion * 0.0015;
+  const chest = leanBodyPoint([motion.shift * 0.56, jacketY, 0],
+    lean, crouch, LEAN_POINT);
   av.torso.position.x += (chest[0] - av.torso.position.x) * poseBlend;
   av.torso.position.y += (chest[1] - av.torso.position.y) * poseBlend;
-  av.hips.position.y += ((0.84 - crouch * 0.20 - settle * 0.008) - av.hips.position.y) * poseBlend;
+  av.hips.position.x = motion.shift;
+  av.hips.position.y = 0.84 - crouch * 0.20 - settle * 0.032 - gaitDrop;
   const head = leanBodyPoint([0, 1.66 - crouch * 0.34, 0], lean, crouch, LEAN_POINT);
   av.head.position.x += (head[0] - av.head.position.x) * poseBlend;
   av.head.position.y += (head[1] - av.head.position.y) * poseBlend;
-  av.torso.rotation.z = av.head.rotation.z = av.leanRoll || 0;
-  av.torso.rotation.x += (stride * 0.16 * (1 - swim) + crouch * 0.12 - cycle.torsoPitch -
+  av.head.rotation.y = motion.headYaw;
+  av.head.rotation.z = (av.leanRoll || 0) + motion.headRoll;
+  av.torso.rotation.z = (av.leanRoll || 0) + motion.chestRoll;
+  av.torso.rotation.x += (motion.chestPitch + crouch * 0.12 - cycle.torsoPitch -
     av.torso.rotation.x) * poseBlend;
-  av.torso.rotation.y = (motion.turn * 0.018 - motion.side * 0.008) * upright;
-  av.torso.scale.set(1 + motion.breath * 0.004 * upright,
-    1 + motion.breath * 0.006 * upright, 1 + motion.breath * 0.01 * upright);
+  av.torso.rotation.y = motion.chestYaw;
+  av.torso.scale.set(1 + expansion * 0.004, 1 + expansion * 0.006, 1 + expansion * 0.01);
   av.pack.rotation.set(motion.gearPitch * upright, 0, motion.gearRoll * upright);
   av.pouches.rotation.set(-motion.gearPitch * 0.7 * upright, 0, -motion.gearRoll * 0.45 * upright);
-  av.hips.rotation.x = -cycle.hipsPitch;
+  av.hips.rotation.set(-cycle.hipsPitch, motion.pelvisYaw, motion.pelvisRoll);
   const prone = av.pronePose || 0;
   for (const [part, y, z, tilt] of [
     [av.head, 0.48, 0, null], [av.torso, 0.3, 0.4, -Math.PI / 2],
@@ -209,8 +221,18 @@ export function updateAvatarStancePose(av, {
     part.position.z = z * prone;
     if (tilt !== null) part.rotation.x = part.rotation.x * (1 - prone) + tilt * prone;
   }
-  poseOperatorLeg(av.lLeg, prone, swing, stride, { weight: swim, kneeFlex: cycle.kneeFlex, kick: cycle.kick * 0.8 });
-  poseOperatorLeg(av.rLeg, prone, -swing, stride, { weight: swim, kneeFlex: cycle.kneeFlex, kick: -cycle.kick * 0.8 });
+  // During an abrupt reversal the smoothed velocity passes through zero.
+  // Shorten the stride there instead of flipping both feet in one frame.
+  const speed = Math.hypot(motion.forward, motion.side);
+  const reference = Math.max(speed, stride * 0.75, 0.02);
+  const gait = {
+    phase, cycle, air, crouch,
+    tuck: air * (1 - 0.7 * clamp01(motion.fallSpeed / 8)),
+    forward: speed || av.motionSeeded ? motion.forward / reference : 1,
+    lateral: motion.side / reference,
+  };
+  poseOperatorLeg(av.lLeg, prone, swing, stride, gait);
+  poseOperatorLeg(av.rLeg, prone, -swing, stride, gait);
 }
 
 export function resetAvatarPose(av) {
@@ -517,5 +539,40 @@ export function makeOperatorPreview() {
   const avatar = createOperator('cosmetic-preview', 'OPERATOR');
   avatar.tag.visible = avatar.hpSpr.visible = false;
   avatar.weaponModel.root.visible = false;
+  // Stagger the feet and carry more weight on the rear leg. Tilt the boot
+  // back by the total angle of its two links so the sole stays on the stage.
+  for (const [leg, reach, bend, yaw] of [[avatar.lLeg, 0.21, 0.14, 0.11], [avatar.rLeg, -0.07, 0.09, -0.18]]) {
+    const { thigh, knee, boot } = leg.userData.joints;
+    leg.position.y = 0.068 + 0.65 * Math.cos(reach) * Math.cos(bend);
+    leg.rotation.set(reach, yaw, 0, 'YXZ');
+    thigh.rotation.x = bend;
+    knee.rotation.x = -2 * bend;
+    boot.rotation.x = bend - reach;
+  }
+  // Open the grasp toward the thigh and let the cuffs cover both wrists.
+  avatar.lHand.rotation.set(-0.22, 0.27, 0);
+  avatar.rHand.rotation.set(-0.92, -0.54, 0);
+  avatar.lHand.scale.setScalar(1.13);
+  avatar.rHand.scale.setScalar(1.13);
+  updateOperatorPreview(avatar, 0);
   return avatar;
+}
+
+/** Unarmed idle for the inspect view. Leave the feet and orbit camera alone. */
+export function updateOperatorPreview(av, dt) {
+  const m = av.motion;
+  m.update(dt);
+  av.hips.position.set(0.016 + m.shift, 0.822, 0);
+  av.hips.rotation.set(0, -0.072, 0.035 + m.pelvisRoll);
+  av.torso.position.set(0.01 + m.shift, 1.163 + m.lift, 0);
+  av.torso.rotation.set(-0.026 + m.chestPitch, 0.046 + m.chestYaw, -0.023 + m.chestRoll);
+  av.torso.scale.z = 1 + m.breath * 0.014;
+  av.head.position.set(0.018 + m.shift, 1.637 + m.lift * 0.65, -0.025);
+  av.head.rotation.set(-0.045 + m.nod, -0.115 + m.headYaw * 2, 0.016 + m.headRoll);
+  av.lArm.position.set(-0.30 + m.shift, 1.423 + m.lift, 0.008 + m.chestYaw * 0.24);
+  av.rArm.position.set(0.331 + m.shift, 1.405 + m.lift, -0.025 - m.chestYaw * 0.24);
+  av.lArm.rotation.set(-0.11 + m.chestPitch, 0.12, -0.14);
+  av.rArm.rotation.set(-0.03 + m.chestPitch, -0.06, 0.17);
+  av.lElbow.rotation.set(0.39 + m.breath * 0.026, 0, 0.13);
+  av.rElbow.rotation.set(0.29 + m.breath * 0.021, 0, -0.19);
 }

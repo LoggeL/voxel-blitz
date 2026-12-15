@@ -146,11 +146,15 @@ assert.ok(at30.distanceTo(at120) < 0.012 && at60.distanceTo(at120) < 0.006,
     for (let i = 0; i < frames; i++) updateFirstPersonBody(body, 1 / 60, pos, 0, speed,
       crouch, true, 0, 1, false, 0, motion);
   };
+  const world = node => node.getWorldPosition(new THREE.Vector3());
+  const sole = boot => new THREE.Box3().setFromObject(boot, true).min.y - pos.y;
   try {
     step({ grounded: true });
     step({ grounded: false, verticalVelocity: 5 }, 5, false, 20);
-    assert.ok(body.left.leg.rotation.x < -0.3 && body.left.knee.rotation.x > 0.6,
-      'airborne legs tuck instead of continuing the running cycle');
+    for (const { leg, knee, boot } of [body.left, body.right]) {
+      assert.ok(world(knee).z < world(leg).z - 0.14 && world(knee).z < world(boot).z - 0.09
+        && sole(boot) > 0.03, 'both knees fold forward and the soles lift off the ground in a jump');
+    }
     step({ grounded: false, verticalVelocity: -9 }, 0, false, 10);
     step({ grounded: true });
     const landingY = body.hips.position.y;
@@ -199,8 +203,12 @@ assert.ok(at30.distanceTo(at120) < 0.012 && at60.distanceTo(at120) < 0.006,
       'treading bobs the local body gently');
     assert.ok(Number.isFinite(hipsBefore));
     step({ grounded: false, swimming: true, verticalVelocity: -1 }, 2.6, true, 60);
-    assert.ok(Math.abs(body.torso.rotation.x - (body.crouch * 0.12)) < 0.2 && body.left.leg.rotation.x < -0.5,
+    assert.ok(Math.abs(body.torso.rotation.x - (body.crouch * 0.12)) < 0.2,
       'crouching (the dive input) shows the crouch under the swim');
+    for (const { leg, knee, boot } of [body.left, body.right]) {
+      assert.ok(world(knee).z < world(leg).z - 0.2 && world(knee).z < world(boot).z - 0.2
+        && Math.abs(sole(boot)) < 0.001, 'dive folds the knees forward and draws both heels under the hips');
+    }
     step({ grounded: true, swimming: false }, 0, false, 1);
     assert.ok(body.swim < 1 && body.swim > 0.8, 'leaving the water blends out over frames');
     step({ grounded: true, swimming: false }, 0, false, 120);

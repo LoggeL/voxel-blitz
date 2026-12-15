@@ -7,6 +7,10 @@ import { smooth01 } from '../util/math.js';
 import { createBlenderParts } from '../engine/blender-assets.js';
 import { FootstepCadence } from '../audio/footsteps.js';
 
+// RIVET's joint spacing and the distance from its ankle to the lowest lug.
+const SEGMENT = 0.325;
+const SOLE = 0.068;
+
 // The chest reaches from the hips up to the shoulder line the first-person
 // arms hang from (viewmodel-arms.js), so looking down shows a whole upper body
 // instead of a stump. Its front face still stays behind the eye plane, and the
@@ -19,23 +23,75 @@ const BODY_POSE = Object.freeze({
   torsoHeight: 0.56,
   torsoCrouchDrop: 0.46,
   torsoCrouchSquash: 0.45,
+  hipCrouchDrop: 0.205,
   legX: 0.13,
-  legY: 0.66,
+  legY: SEGMENT * 2 + SOLE,
 });
 
-const ankle = new THREE.Vector3();
-const levelBoot = new THREE.Quaternion();
+const PITCH_AXIS = new THREE.Vector3(1, 0, 0);
+const bootPitch = new THREE.Quaternion();
 
-// A swinging straight leg shortens its vertical reach. Keep the support
-// boot at its standing height while the other foot clears the floor.
-function placeWalkingBoot({ leg, knee, boot }, lift, weight) {
-  levelBoot.copy(leg.quaternion).multiply(knee.quaternion).invert();
-  boot.quaternion.slerp(levelBoot, weight);
-  ankle.copy(boot.position).applyQuaternion(knee.quaternion).add(knee.position).applyQuaternion(leg.quaternion);
-  const restY = BODY_POSE.legY + knee.position.y + boot.position.y;
-  const shift = (restY + lift - leg.position.y - ankle.y) * weight;
-  leg.position.y += shift;
-  return shift;
+// Height of the ankle when balanced on the heel, ball or toe lugs in
+// rivet/limbs.py. The fallback boot has a flat rectangular sole instead.
+function ankleHeight(pitch, rivet) {
+  const c = Math.cos(pitch), s = Math.sin(pitch);
+  if (!rivet) return SOLE * c + Math.max(0.10 * s, -0.20 * s);
+  return Math.max(SOLE * c + Math.max(0.060 * s, -0.147 * s), 0.063 * c - 0.188 * s);
+}
+
+/** Place the ankle in body space and return the highest reachable hip.
+ * The left boot touches down at +π/2, the right at -π/2. Lift peaks before
+ * the feet pass so the heel recovers first and the shin swings through.
+ */
+function stepTarget(entry, body, swing, passing, shift, emphasis, prone) {
+  const { side, target } = entry;
+  const { forward, lateral, stride, crouch } = body;
+  const lead = -side * swing;
+  const lift = Math.max(0, -side * passing);
+  const upright = 1 - prone;
+  const crawl = Math.max(0, lead) * stride * prone;
+  // Extend the shins behind the player before the hips drop into prone.
+  const walking = upright ** 3;
+  const travel = lead * stride * (1 - 0.18 * passing ** 2) * (1 - 0.5 * crouch) * walking;
+  const across = lateral * travel;
+  // The closing leg steps in beside the other boot, never through it.
+  target.x = across * (side * across > 0 ? 0.215 : 0.034) - shift + side * crawl * 0.06;
+  target.z = -forward * travel * 0.31 + 0.645 * (1 - walking) - 0.025 * crawl;
+  const roll = lead * forward;
+  entry.pitch = (roll > 0 ? 0.15 : -0.29) * roll ** 2 * stride * (1 - 0.7 * crouch) * emphasis * upright - 1.1 * prone;
+  target.y = ankleHeight(entry.pitch, body.group.userData.blenderAsset === 'rivet')
+    + lift ** 2 * stride * (0.14 - 0.07 * crouch) * (1 - 0.25 * lead) * upright + 0.018 * prone;
+  return target.y + Math.sqrt(Math.max(0, (2 * SEGMENT) ** 2 - target.x ** 2 - target.z ** 2));
+}
+
+/** Roll toward the ankle, then solve the two equal links in that plane.
+ * The knee faces -Z. A free foot folds up on takeoff and reaches down on
+ * descent. Swimming takes over as the body settles into the water.
+ */
+function poseLeg(entry, cycle, air, tuck, swing, rivet) {
+  const { leg, knee, boot, target, side } = entry;
+  const planted = 1 - air - cycle.weight;
+  const { x, z } = target;
+  const y = leg.position.y - target.y;
+  const down = Math.hypot(x, y);
+  const bend = Math.acos(Math.min(1, Math.hypot(down, z) / (2 * SEGMENT)));
+  const lead = 0.5 - side * (0.17 + swing * 0.32);
+  const kick = -side * cycle.kick;
+  const thigh = (Math.atan2(-z, down) + bend) * planted
+    + (0.16 + tuck * (0.32 + lead * 0.42)) * air - (cycle.legTrail + kick) * 2;
+  leg.rotation.set(thigh, 0, Math.atan2(x, y) * planted, 'ZXY');
+  knee.rotation.x = -2 * bend * planted - (0.25 + tuck * (0.95 - lead * 0.16)) * air
+    - (cycle.kneeFlex + Math.max(0, kick)) * 2.2;
+  // Point the toes only after the knees lift, then flatten for touch-down.
+  const pitch = entry.pitch * planted
+    - (0.08 + tuck * (0.34 - lead * 0.28)) * air ** 2 * tuck - cycle.legTrail * 3 - kick;
+  boot.quaternion.copy(leg.quaternion).multiply(knee.quaternion).invert()
+    .multiply(bootPitch.setFromAxisAngle(PITCH_AXIS, pitch));
+  // Blending free and planted joint angles changes the vertical reach.
+  // Recheck the sole while the foot is leaving or returning to the floor.
+  if (planted === 1) return 0;
+  const reach = SEGMENT * (Math.cos(thigh) + Math.cos(thigh + knee.rotation.x)) * Math.cos(leg.rotation.z);
+  return Math.max(0, reach + ankleHeight(pitch, rivet) - leg.position.y);
 }
 
 export function makeFirstPersonBody() {
@@ -53,7 +109,7 @@ export function makeFirstPersonBody() {
   torso.position.set(0, BODY_POSE.torsoY, BODY_POSE.torsoZ);
   const thighGeometry = new THREE.BoxGeometry(0.18, 0.36, 0.21);
   const shinGeometry = new THREE.BoxGeometry(0.16, 0.34, 0.19);
-  const bootGeometry = new THREE.BoxGeometry(0.18, 0.13, 0.3);
+  const bootGeometry = new THREE.BoxGeometry(0.18, SOLE * 2, 0.3).translate(0, 0, -0.05);
 
   function makeLeg(side) {
     const leg = new THREE.Group();
@@ -61,14 +117,14 @@ export function makeFirstPersonBody() {
     const thigh = new THREE.Mesh(thighGeometry, cloth);
     thigh.position.y = -0.17;
     const knee = new THREE.Group();
-    knee.position.y = -0.34;
+    knee.position.y = -SEGMENT;
     const shin = new THREE.Mesh(shinGeometry, armor);
     shin.position.y = -0.16;
     const boot = new THREE.Mesh(bootGeometry, bootMaterial);
-    boot.position.set(0, -0.36, -0.05);
+    boot.position.y = -SEGMENT;
     knee.add(shin, boot);
     leg.add(thigh, knee);
-    return { leg, knee, boot };
+    return { leg, knee, boot, side, target: new THREE.Vector3(), pitch: 0 };
   }
 
   const left = makeLeg(-1);
@@ -97,7 +153,6 @@ export function makeFirstPersonBody() {
       // The delivered limb meshes already contain their offset from the joint.
       rivet[`${side}Thigh`].position.y = .17;
       rivet[`${side}Knee`].position.y = .16;
-      rivet[`${side}Boot`].position.set(0, .115, .05);
     }
     const oldGeometry = new Set(), oldMaterials = new Set();
     for (const [carrier, replacement] of replacements) {
@@ -110,12 +165,6 @@ export function makeFirstPersonBody() {
     for (const geometry of oldGeometry) geometry.dispose();
     for (const material of oldMaterials) material.dispose();
     group.userData.blenderAsset = 'rivet';
-  } else {
-    // The fallback is a solid box centred at its origin. The authored boot
-    // already has its own ankle offset. Align the box sole with the floor.
-    for (const { knee, boot } of [left, right]) {
-      boot.position.y = -BODY_POSE.legY - knee.position.y + bootGeometry.parameters.height / 2;
-    }
   }
   const body = {
     group,
@@ -138,6 +187,7 @@ export function resetFirstPersonBody(body) {
   body.stride = 0;
   body.air = 0;
   body.land = 0;
+  body.settle = 0;
   body.forward = 1;
   body.lateral = 0;
   body.clock = 0;
@@ -190,7 +240,7 @@ export function updateFirstPersonBody(
   body.clock += seconds;
   body.stride += ((alive && grounded ? Math.min(1, Math.max(0, speed) / 5.8) : 0) - body.stride) * follow;
   body.air += ((alive && !grounded ? 1 : 0) - body.air) * follow;
-  body.land = Math.max(contact.landing, body.land * Math.exp(-12 * seconds));
+  body.land = Math.max(contact.landing || 0, body.land * Math.exp(-12 * seconds));
   // Floating (swimming, not touching the bottom) leans the body into the water;
   // wading in shallow water keeps the walk. The lean fades under crouch (the
   // dive input) and prone, which keep their own stances.
@@ -205,21 +255,6 @@ export function updateFirstPersonBody(
   const stride = body.stride;
   body.crouch += ((crouching && alive ? 1 : 0) - body.crouch) * follow;
   const crouch = body.crouch;
-  // The left boot meets the floor at +π/2 and the right at -π/2. The hips
-  // rise once between contacts, as the planted leg passes under the torso.
-  const swing = Math.sin(contact.phase) * stride;
-  const liftPhase = Math.cos(contact.phase);
-  const leftLift = Math.max(0, liftPhase) * stride;
-  const rightLift = Math.max(0, -liftPhase) * stride;
-  const bounce = liftPhase ** 2 * stride * 0.025 * (motion.reducedMotion ? 0.15 : 1);
-  // Flex the thigh and shin equally around the knee. Lowering the hip by
-  // that shortening, and levelling the ankle, keeps the boot on its sole.
-  const bend = 0.48 * Math.sqrt(body.land);
-  const compression = -(body.left.knee.position.y + body.left.boot.position.y) * (1 - Math.cos(bend))
-    - body.left.boot.position.z * Math.sin(bend);
-  const tuck = grounded ? 0 : body.air;
-  const breathing = Math.sin(body.clock * 2.3) * 0.004 * (1 - stride) * (1 - body.air);
-
   if (!alive) {
     const death = smooth01(deathElapsed / 0.9);
     body.group.position.y -= death * 0.14;
@@ -235,59 +270,60 @@ export function updateFirstPersonBody(
 
   // The local body has no hitbox to honour, so its swim lean and flutter kick
   // are wider than the third-person avatar's; the airborne tuck yields to them.
-  const cycle = swimCycle(body.swimPhase || 0, body.swimEffort, body.swim * (1 - crouch));
-  const swim = cycle.weight;
-  const dry = 1 - swim;
-  body.group.rotation.set(0, yaw, 0);
-  body.hips.position.y = BODY_POSE.hipsY - crouch * 0.28 + bounce - compression + cycle.bob * 1.5;
-  // Crouching drops the eye by 0.68 m, so the chest has to give way by more
-  // than the hips do and compress on top of that, or it climbs into the view.
-  body.torso.position.y = BODY_POSE.torsoY - crouch * BODY_POSE.torsoCrouchDrop
-    + bounce - compression + breathing + cycle.bob * 1.5;
-  body.torso.scale.y = 1 - crouch * BODY_POSE.torsoCrouchSquash;
-  body.torso.rotation.x = crouch * 0.12 + body.land * 0.08 - cycle.torsoPitch * 1.4;
-  body.hips.rotation.x = -cycle.hipsPitch * 1.4;
-  body.hips.rotation.z = swing * stride * 0.045 + cycle.sway * 0.03 * swim;
-  body.left.leg.position.y = BODY_POSE.legY - crouch * 0.24 + cycle.bob * 1.5 - compression;
-  body.right.leg.position.y = body.left.leg.position.y;
-  body.left.leg.rotation.x = swing * 0.52 * body.forward - crouch * 0.58 - (tuck * 0.42 + bend) * dry -
-    (cycle.legTrail + cycle.kick) * 2;
-  body.right.leg.rotation.x = -swing * 0.52 * body.forward - crouch * 0.58 - (tuck * 0.28 + bend) * dry -
-    (cycle.legTrail - cycle.kick) * 2;
-  body.left.leg.rotation.z = swing * 0.42 * body.lateral;
-  body.right.leg.rotation.z = -swing * 0.42 * body.lateral;
-  body.left.knee.rotation.x = crouch * 1.02 + leftLift * 0.32 + (tuck * 0.72 + 2 * bend) * dry -
-    (cycle.kneeFlex + Math.max(0, cycle.kick)) * 2.2;
-  body.right.knee.rotation.x = crouch * 1.02 + rightLift * 0.32 + (tuck * 0.55 + 2 * bend) * dry -
-    (cycle.kneeFlex + Math.max(0, -cycle.kick)) * 2.2;
-  body.left.boot.rotation.set(-(tuck * 0.14 + bend) * dry - Math.max(0, swing) * 0.12 + cycle.kneeFlex * 2, 0, 0);
-  body.right.boot.rotation.set(-(tuck * 0.10 + bend) * dry - Math.max(0, -swing) * 0.12 + cycle.kneeFlex * 2, 0, 0);
   const prone = pronePose(proneT);
-  const plantWeight = grounded ? Math.min(1, stride * 3) * (1 - crouch) * (1 - prone) : 0;
-  if (plantWeight > 0) {
-    const leftShift = placeWalkingBoot(body.left, leftLift ** 2 * 0.11, plantWeight);
-    const rightShift = placeWalkingBoot(body.right, rightLift ** 2 * 0.11, plantWeight);
-    const hipShift = (leftShift + rightShift) * 0.5;
-    body.hips.position.y += hipShift;
-    body.torso.position.y += hipShift;
+  const upright = 1 - prone;
+  const cycle = swimCycle(body.swimPhase, body.swimEffort, body.swim * (1 - crouch) * upright);
+  const air = grounded ? 0 : body.air * (1 - body.swim) * upright * (1 - crouch);
+  const tuck = motion.vaulting ? 1.15 : 1 - 0.77 * smooth01(-(motion.verticalVelocity || 0) / 9);
+  const swing = Math.sin(contact.phase), passing = Math.cos(contact.phase);
+  const emphasis = motion.reducedMotion ? 0.15 : 1;
+  const weight = stride * emphasis * upright * (1 - cycle.weight - air);
+  const shift = passing * weight * 0.026;
+  const twist = swing * weight * body.forward;
+  const leftLimit = stepTarget(body.left, body, swing, passing, shift, emphasis, prone);
+  const rightLimit = stepTarget(body.right, body, swing, passing, shift, emphasis, prone);
+
+  // The pelvis carries both legs. Leave room for the longer reach at
+  // contact, then rise into mid-stance as the supporting foot passes under it.
+  body.settle += (body.land - body.settle) * follow;
+  const compression = (0.104 * body.land + 0.055 * body.settle) * (1 - 0.85 * crouch);
+  const reachDrop = (stride * body.forward) ** 2 * (0.081 - 0.038 * passing ** 2 * emphasis) * (1 - crouch);
+  const drop = crouch * BODY_POSE.hipCrouchDrop + compression + reachDrop;
+  let hipY = Math.min(leftLimit, rightLimit, (BODY_POSE.legY - drop * upright) * upright + 0.25 * prone);
+  const bob = cycle.bob * 1.5 * emphasis;
+  const hipZ = 0.04 + 0.81 * prone;
+  body.group.rotation.set(0, yaw, 0);
+  body.left.leg.position.set(-BODY_POSE.legX + shift, hipY + bob, hipZ);
+  body.right.leg.position.set(BODY_POSE.legX + shift, hipY + bob, hipZ);
+  const rivet = body.group.userData.blenderAsset === 'rivet';
+  const leftRaise = poseLeg(body.left, cycle, air, tuck, swing, rivet);
+  const rightRaise = poseLeg(body.right, cycle, air, tuck, swing, rivet);
+  if (!floating) {
+    hipY += Math.max(leftRaise, rightRaise);
+    body.left.leg.position.y = body.right.leg.position.y = hipY + bob;
   }
-  for (const [part, y, z] of [[body.hips, 0.25, 0.8], [body.torso, 0.3, 0.4],
-    [body.left.leg, 0.25, 0.85], [body.right.leg, 0.25, 0.85]]) {
-    part.position.y += (y - part.position.y) * prone;
-    const standingZ = part === body.hips ? BODY_POSE.hipsZ : part === body.torso ? BODY_POSE.torsoZ : 0.04;
-    part.position.z = standingZ + (z - standingZ) * prone;
-    part.rotation.x = part.rotation.x * (1 - prone) - Math.PI / 2 * prone;
-  }
-  body.left.knee.rotation.x *= 1 - prone;
-  body.right.knee.rotation.x *= 1 - prone;
-  body.left.leg.rotation.z *= 1 - prone;
-  body.right.leg.rotation.z *= 1 - prone;
+
+  const pelvis = body.hips;
+  pelvis.position.set(shift, hipY + bob + (BODY_POSE.hipsY - BODY_POSE.legY) * upright,
+    BODY_POSE.hipsZ * upright + 0.8 * prone);
+  pelvis.rotation.set(-cycle.hipsPitch * 1.4 - Math.PI / 2 * prone,
+    -twist * 0.1, weight * passing * 0.04 + cycle.sway * 0.03 * emphasis);
+  // The chest counter-rotates against the hips. Its front stays behind
+  // the eye plane during a stroke and below the lowered crouch camera.
+  const breathing = Math.sin(body.clock * 2.3) * 0.004 * (1 - stride) * (1 - body.air) * emphasis;
+  const chestHeight = BODY_POSE.torsoY - BODY_POSE.legY - crouch * (BODY_POSE.torsoCrouchDrop - BODY_POSE.hipCrouchDrop)
+    + breathing - body.settle * 0.012;
+  body.torso.position.y = hipY + chestHeight * upright + 0.05 * prone + bob;
+  body.torso.position.z = BODY_POSE.torsoZ * upright + 0.4 * prone + cycle.torsoPitch * 0.27;
+  body.torso.scale.y = 1 - crouch * BODY_POSE.torsoCrouchSquash;
+  body.torso.rotation.x = (crouch * 0.12 - body.settle * 0.1) * upright - cycle.torsoPitch * 1.4 - Math.PI / 2 * prone;
+  body.torso.rotation.y = twist * 0.047;
   // The peek lean rolls the chest about the hips together with the camera.
   const lean = (Number(motion.leanT) || 0) * (1 - prone);
-  const chest = leanBodyPoint([0, body.torso.position.y, body.torso.position.z], lean, crouch);
+  const chest = leanBodyPoint([shift * 0.55, body.torso.position.y, body.torso.position.z], lean, crouch);
   body.torso.position.x = chest[0];
   body.torso.position.y = chest[1];
-  body.torso.rotation.z = leanRoll(lean);
+  body.torso.rotation.z = leanRoll(lean) - passing * weight * 0.02;
 }
 
 /** Terminal cleanup for every scene object and GPU resource created by the factory. */

@@ -18,7 +18,9 @@ await writeFile(path.join(directory, `${earnedGuest}.json`), JSON.stringify({
   equipped: { theme: 'amber', title: 'rookie', characterSkin: 'salvager', weaponSkins: {},
     weaponAttachments: { rifle: { optic: 'reflex', grip: 'vertical' } } },
 }));
-const server = startServer({ cwd: process.cwd(), env: { VB_DATA_DIR: directory, VB_PERSISTENCE: 'file' } });
+// The probe instruments ModelViewer.prototype via its source module URL.
+// Loading a bundled copy of the class would leave the probe disconnected.
+const server = startServer({ cwd: process.cwd(), env: { VB_DATA_DIR: directory, VB_PERSISTENCE: 'file', VB_NO_DIST: '1' } });
 let browser;
 try {
   const url = `http://127.0.0.1:${await server.port}/?debug=1&headless=1`;
@@ -51,6 +53,7 @@ try {
   const ready = skin => page.waitFor(`document.querySelector('.vb-armory-stage-viewer:not([hidden]) .vb-model-stage canvas[data-ready="true"]')?.dataset.skin === ${JSON.stringify(skin)}`, { label: `viewer shows ${skin}` });
   const openLoadout = async () => {
     await click('#career-open');
+    await page.waitFor(`!!document.getElementById('armory-tab-loadout')`, { label: 'armory module mounted' });
     await click('#armory-tab-loadout');
     await page.waitFor(`window.__viewer?.avatar && !__viewer.disposed`, { label: 'Loadout operator' });
     await ready('salvager');
@@ -111,6 +114,22 @@ try {
   await ready('standard');
   assert.equal(await page.evaluate(`document.getElementById('armory-tab-loadout').getAttribute('aria-selected')`), 'true');
   assert.equal(await page.evaluate(`document.querySelector('.vb-armory-stage [data-ready="true"]')?.dataset.model`), 'character', 'the viewer loads in LOADOUT');
+  await page.waitFor(`__viewer.avatar.motion.seeded`, { label: 'visible operator breathes' });
+  const idleView = await view();
+  await page.evaluate(`(async () => {
+    const {setDisplaySetting} = await import('/js/ui/display-settings.js');
+    setDisplaySetting('reducedMotion', true);
+    __viewer.render();
+  })()`);
+  await page.waitFor(`__viewer.idleFrame == null`, { label: 'reduced motion stops operator idle' });
+  const phase = await page.evaluate('__viewer.avatar.motion.phase');
+  await page.evaluate(`(async () => {
+    const {setDisplaySetting} = await import('/js/ui/display-settings.js');
+    setDisplaySetting('reducedMotion', false);
+    __viewer.render();
+  })()`);
+  await page.waitFor(`__viewer.avatar.motion.phase > ${phase}`, { label: 'operator idle resumes' });
+  assert.deepEqual(await view(), idleView, 'idle animation never moves the inspect camera');
   await click('[data-option="salvager"]'); await ready('salvager');
   assert.equal(await page.evaluate(`document.getElementById('armory-inspector').dataset.featuredItem`), 'salvager');
   assert.equal(await page.evaluate(`document.getElementById('armory-action').disabled && !document.getElementById('armory-action').dataset.item`), true, 'locked skins preview without being equippable');
@@ -155,6 +174,7 @@ try {
   assert.equal(await page.evaluate(`__viewers.filter(v => !v.disposed).length`), 1, 'every preview reuses one WebGL context');
   await click('#progression-tree [data-tree-node="arctic"]');
   await page.waitFor(`document.querySelector('.vb-armory-stage-viewer').hidden && document.querySelector('.vb-armory-stage').dataset.kind === 'theme'`);
+  await page.waitFor('__viewer.idleFrame == null', { label: 'hidden preview releases the idle loop' });
   await click('#progression-tree [data-tree-node="salvager"]'); await ready('salvager');
   for (const [width, height] of [[1280, 720], [390, 844], [360, 800]]) {
     await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
@@ -244,7 +264,17 @@ try {
     __viewers.length = 0;
   `);
   // Closing while the lazy module/show operation is pending must not revive a viewer.
-  await page.evaluate(`document.getElementById('career-open').click(); document.getElementById('career-shop').close()`);
+  await page.evaluate(`new Promise(resolve => {
+    const dialog = document.getElementById('career-shop');
+    const opened = new MutationObserver(() => {
+      if (!dialog.open) return;
+      opened.disconnect();
+      dialog.close();
+      resolve();
+    });
+    opened.observe(dialog, { attributes: true, attributeFilter: ['open'] });
+    document.getElementById('career-open').click();
+  })`);
   await page.waitFor(`!document.getElementById('career-shop').open && !document.querySelector('.vb-model-viewer')`);
   await page.evaluate(`new Promise(resolve => setTimeout(resolve, 150))`);
   assert.equal(await page.evaluate(`__viewers.filter(v => !v.disposed).length`), 0, 'pending preview stays closed');

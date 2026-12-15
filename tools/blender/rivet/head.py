@@ -3,6 +3,36 @@
 from math import cos, exp, pi, sin
 
 
+def _headlamp(m):
+    """Recessed spot and flood reflectors in a weather-sealed brow lamp."""
+    # Taper the shoe into the dome, keeping the brow clear for fitted
+    # helmets and the Bastion signal band (which ends at y = .104).
+    m.loft('head', 'Lamp / curved mounting shoe', 'rubber', [
+        (.106,.044,.012,0,-.139), (.111,.050,.018,0,-.132),
+        (.146,.050,.029,0,-.106), (.155,.039,.027,0,-.096),
+    ], segments=16, exponent=.36)
+    m.box('head', 'Lamp / tilt housing', 'cloth', (0,.130,-.142),
+          (.092,.044,.030), bevel=.009)
+    m.box('head', 'Lamp / recessed bezel', 'rubber', (0,.130,-.156),
+          (.076,.037,.008), bevel=.005)
+    m.box('head', 'Lamp / switch boot', 'orange', (.017,.152,-.139),
+          (.030,.008,.015), bevel=.003)
+    for side in (-1, 1):
+        for i in range(3):
+            m.box('head', 'Lamp / dial grip', 'rubber',
+                  (side*.046,.121+.009*i,-.142), (.005,.004,.016), bevel=.001)
+
+    for x, radius, lens in ((.013,.017,'ink'), (-.021,.011,'orange')):
+        # A turned lip, deep parabolic well and central diffuser. Keep the
+        # reflector separate from the goggles' team mirror coating.
+        angles = [i*pi/9 for i in range(19)]
+        rows = [[(x+r*radius*cos(a), .130+r*radius*sin(a), z) for a in angles]
+                for r,z in [(1,-.159), (.94,-.165), (.79,-.165), (.67,-.162), (.31,-.161)]]
+        m.surface('head', 'Lamp / turned reflector', 'metal', rows)
+        m.ellipsoid('head', 'Lamp / diffuser', lens, (x,.130,-.161),
+                    (.45*radius,.45*radius,.0025), segments=12, rings=5)
+
+
 def build_head(m):
     part = 'head'
 
@@ -46,9 +76,9 @@ def build_head(m):
         (-.151, .082, .092, -.005, .034),
         (-.143, .087, .101, -.006, .044),
         (-.121, .094, .108, -.008, .045),
-        (-.089, .105, .121, -.003, .029),
-        (-.064, .112, .127, .000, .014),
-        (-.043, .117, .131, .001, .036),
+        (-.089, .105, .121, -.003, .036),
+        (-.064, .112, .127, .000, .035),
+        (-.043, .117, .131, .001, .044),
         (-.026, .122, .139, .003, .054),
         (-.012, .124, .142, .003, .046),
         (.002, .125, .142, .004, .040),
@@ -120,26 +150,39 @@ def build_head(m):
                     for a, r in zip(steps(start, end, len(seq) - 1), seq)]
             m.tube(part, 'Mask / flatlock', 'dark', line, .0011, sides=5)
 
-        # Bias-cut lower cheeks have a rolled top seam; the panel folds under
-        # the chin. Small dark eyelets are pierced away from its centre seam.
+        # Bias-cut cheek gussets wrap the jaw. The louvres follow the convex
+        # surface, each with a shadowed slit under a raised cloth lip.
         def panel(a, t):
-            side_t = (abs(a) - .25) / .69
-            y = -.132 + .034 * side_t + t * (.042 + .010 * side_t)
-            lift = .001 + .0018 * sin(t * pi)
+            side_t = (abs(a) - .17) / .77
+            y = -.131 + .033 * side_t + t * (.064 - .011 * side_t)
+            lift = .002 + .004 * sin(t * pi)
             return cloth_height(a, y, lift)
-        panel_angles = steps(.25, .94, 10) if side == 1 else steps(-.94, -.25, 10)
-        m.surface(part, 'Wind mask / woven cheek facing', 'cloth',
-                  coords(panel_angles, steps(0, 1, 5), panel))
+        panel_angles = steps(.17, .94, 10) if side == 1 else steps(-.94, -.17, 10)
+        m.surface(part, 'Wind mask / molded cheek facing', 'rubber',
+                  coords(panel_angles, steps(0, 1, 6), panel))
+        # Turn the panel edges back into the balaclava to seal side views.
+        panel_edge = [panel(a, 0) for a in panel_angles]
+        panel_edge += [panel(panel_angles[-1], t) for t in steps(0,1,6)[1:]]
+        panel_edge += [panel(a, 1) for a in reversed(panel_angles[:-1])]
+        panel_edge += [panel(panel_angles[0], t) for t in steps(1,0,6)[1:]]
+        m.surface(part, 'Wind mask / cheek binding', 'rubber',
+                  [[(.91*x,y,.91*z) for x,y,z in panel_edge], panel_edge])
         m.tube(part, 'Wind mask / piping', 'rubber',
-               [panel(a, .97) for a in panel_angles], .0011, sides=5)
-        for vent_row in range(2):
-            for i in range(4):
-                a = side * (.33 + .095*i + .025*vent_row)
-                y = -.102 + i * .0035 + vent_row * .0055
-                vent = [cloth_height(a + .010*cos(t), y + .0016*sin(t), .0034)
-                        for t in steps(0, -2*pi, 7)[:-1]]
-                m.mesh(part, 'Cheek / laser cut vent', 'rubber',
-                       vent, [tuple(range(len(vent)))])
+               [panel(a, .97) for a in panel_angles], .0016, sides=5)
+        for i in range(4):
+            vent_angles = steps(.245, .49 + .08*i, 6)
+            if side < 0:
+                vent_angles = [-a for a in reversed(vent_angles)]
+            rows = []
+            for dt, depth in [(-.06,.002),(.030,.003),(.045,.005),(.092,.001)]:
+                row = []
+                for j,a in enumerate(vent_angles):
+                    x,y,z = panel(a, .19 + .18*i + dt)
+                    lift = -.001 if j in (0, len(vent_angles)-1) else depth
+                    row.append((x+lift*sin(a), y, z-lift*cos(a)))
+                rows.append(row)
+            m.surface(part, 'Mask / breathing slit', 'rubber', rows[:2])
+            m.surface(part, 'Mask / raised vent rib', 'dark', rows[1:])
 
     # The sidewalls descend over the temples and nape. Their raised ear cut
     # clears the cups; the frontal brim sits above the lens without a flat peak.
@@ -199,6 +242,20 @@ def build_head(m):
             stripe('Shell / temporal ' + name, mat, panel_center, panel_width,
                    steps(.06 + height, .62 - height, 10), lambda a, t: crown(a, t, lift))
 
+        # A bonded version of the ridgeline badge on the upper arm. Subdivide
+        # each stroke so even its long diagonals follow the curved side panel.
+        ridge = [(.845,.258), (1.004,.429), (1.115,.323), (1.225,.465), (1.343,.273)]
+        lower = []
+        for (u,t),(u1,t1) in zip(ridge,ridge[1:]):
+            lower.extend((u+(u1-u)*i/4,t+(t1-t)*i/4) for i in range(4))
+        lower.append(ridge[-1])
+        if side < 0:
+            lower.reverse()
+        m.surface(part, 'Shell / Alpine badge', 'ink',
+                  [[crown(side*u,t+d,.004) for u,t in lower] for d in (0,.040)])
+        stripe('Shell / squad tab', 'orange', lambda t: side*1.10,
+               lambda t: .105, [.209,.234], lambda a, t: crown(a,t,.004))
+
         # Longitudinal channels on the rear quarter, set into a small gasket.
         for n, u in enumerate((2.02, 2.26, 2.50)):
             for label,mat,hw,h,lift in [('surround', 'metal', .061, 0, .0013),
@@ -213,11 +270,31 @@ def build_head(m):
     # patches so there is no pinching texture at the pole.
     stripe('Helmet / high visibility rescue tape', 'orange',
            lambda t: 0, lambda t: .056 / max(.24, cos(t * pi / 2)),
-           steps(.20, .90, 14), lambda a, t: crown(a, t, .0022))
-    for y in (.21, .275):
+           steps(.35, .90, 12), lambda a, t: crown(a, t, .0022))
+    for y in (.61, .68):
         stripe('Tape / reflective break', 'ink', lambda t: 0,
                lambda t: .055 / cos(t * pi / 2), [y, y+.012],
                lambda a, t: crown(a, t, .0029))
+    _headlamp(m)
+
+    # The orange stripe returns at the nape, flanked by reflective slashes.
+    # Wrap angles past pi back around the same elliptical shell profile.
+    stripe('Helmet / rear rescue tape', 'orange', lambda t: pi,
+           lambda t: .058 / max(.24, cos(t*pi/2)), steps(.12,.90,15),
+           lambda a, t: crown(a, t, .0023))
+    for side in (-1, 1):
+        stripe('Helmet / rear retroreflector', 'metal',
+               lambda t: pi + side*(.18+.45*t), lambda t: .074,
+               steps(.14,.41,7), lambda a, t: crown(a, t, .0024), across=3)
+        # A pair of pressed flutes adds stiffness where the shell turns
+        # into the crown. Each ridge fades flush at both ends.
+        flute = []
+        for i in range(13):
+            t = i/12
+            center = pi + side*(.51+.13*t)
+            flute.append([crown(center + u, .15+.62*t, lift*sin(pi*t)+.0008)
+                          for u, lift in [(-.058,0),(-.028,.004),(.028,.004),(.058,0)]])
+        m.surface(part, 'Shell / rear reinforcement flute', 'shell', flute)
 
     # The back strap is laid below the helmet rim and behind both cups.
     def strap(a, t):
@@ -225,6 +302,12 @@ def build_head(m):
                 .012 - .154 * cos(a))
     m.surface(part, 'Goggle / woven retention strap', 'rubber',
               coords(steps(1.04, 2*pi-1.04, 40), [0,.16,.84,1], strap))
+    m.box(part, 'Strap / tensioner saddle', 'cloth', (0,-.061,.158),
+          (.091,.032,.018), bevel=.006)
+    m.box(part, 'Strap / cam buckle', 'rubber', (0,-.061,.169),
+          (.052,.026,.014), bevel=.004)
+    m.box(part, 'Strap / release tab', 'orange', (0,-.061,.177),
+          (.033,.012,.005), bevel=.002)
     for side in (-1,1):
         for name, mat, x, y, z, rx, ry, rz in (
                 ('Circumaural ear cushion', 'rubber', .133,-.022,.021,.022,.068,.057),
@@ -232,11 +315,22 @@ def build_head(m):
                 ('Comm earcup molded side', 'rubber', .153,-.025,.019,.015,.049,.043),
                 ('Comm earcup rescue cap', 'orange', .163,-.026,.019,.007,.037,.031)):
             m.ellipsoid(part, name, mat, (side*x, y, z), (rx,ry,rz), segments=16, rings=8)
-        # Counterbored earcap screws and recessed horizontal sound ports.
+        # Follow the shell so the yoke seats at both ends, above the cup.
+        m.tube(part, 'Ear defender / suspension arch', 'rubber',
+               [(side*.135,.042,-.051), (side*.148,.053,-.023),
+                (side*.150,.056,.019), (side*.144,.048,.063),
+                (side*.136,.033,.088)], .007, sides=7)
+        for x,y,z in [(.135,.043,-.050), (.136,.033,.087)]:
+            m.ellipsoid(part, 'Ear defender / hinge boss', 'cloth',
+                        (side*x,y,z), (.012,.015,.015), segments=10, rings=5)
+            m.ellipsoid(part, 'Ear defender / hinge pin', 'metal',
+                        (side*(x+.010),y,z), (.004,.006,.006), segments=8, rings=4)
+        # Recessed horizontal sound ports.
         for i in range(3):
-            z0, z1 = .001 + .010*i, .007 + .010*i
+            zhalf = .018-.003*i
             m.tube(part, 'Comms / baffled opening', 'rubber',
-                   [(side*.1691,-.023,z0),(side*.1694,-.022,z1)], .0016, sides=6)
+                   [(side*x,-.018-.009*i,.019+dz)
+                    for x, dz in [(.168,-zhalf),(.169,0),(.168,zhalf)]], .0024, sides=6)
         for z in (-.010,.047):
             m.ellipsoid(part, 'Communication cup / pivot', 'metal',
                         (side*.163,-.025,z), (.004,.005,.005), segments=8, rings=4)
