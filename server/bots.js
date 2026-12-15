@@ -86,6 +86,7 @@ const LISTEN_EVERY = 3;           // ... and listen every n ticks
 // As a multiple of SCAN_EVERY, each turn includes a full sight sweep.
 // The server still integrates held input, physics and objectives at 60 Hz.
 const CRUISE_TICKS = 4;
+const CREW_GOAL = Object.freeze({ kind: 'crew' });
 const HEARD_STEP_MS = 2500;       // how long footsteps stay worth a look
 const RECOIL_RESET_DEFAULT_MS = 280;
 const JUMP_CD_MS = 650;           // between hops
@@ -459,6 +460,7 @@ class BotManager {
     if (this._unhook) { this._unhook(); this._unhook = null; }
     for (const br of this.brains) this.game.removeClient(br.id);
     this.brains = [];
+    this.brainIds.clear();
   }
 
   /** Hand the newest bot's complete live entity state to a human player. */
@@ -474,6 +476,7 @@ class BotManager {
     this.fpvBots.release(brain.id);
     this.titanfall.release(brain.id);
     this.brains.pop();
+    this.brainIds.delete(brain.id);
     return spawnInfo;
   }
 
@@ -501,6 +504,9 @@ class BotManager {
       this.game.addBot(pid);
       this.brains.push(new Brain(pid, i, mulberry32((BOT_SEED ^ Math.imul(i + 1, 2654435761)) >>> 0), this.difficulties.get(pid), this.personalitySeed));
     }
+    // Both driver systems check ownership every tick. Only a roster change
+    // requires a new membership set.
+    this.brainIds = new Set(this.brains.map(br => br.id));
     // Conquest: with the roster complete, freshly spawned bots take their final squad slot kit.
     this.game.mode.policy?.reseedFreshBots?.();
   }
@@ -513,15 +519,18 @@ class BotManager {
       this.attachCommander();
       if (this.game.mode.phase === 'live') this.commander?.update(now);
     }
-    this.vehicleDriving.update(this.brains, now);
-    this.aircraftDriving.update(this.brains, now);
+    this.vehicleDriving.update(this.brains, now, this.brainIds);
+    this.aircraftDriving.update(this.brains, now, this.brainIds);
     this.titanfall.update(this.brains, now);
     const cruise = this.game.mode.mode === 'conquest' && this.game.mode.phase === 'live'
       && dtS > 0 && dtS <= 1 / 60;
     for (let i = this.brains.length - 1; i >= 0; i--) {
       const br = this.brains[i];
       const p = this.game.entities.get(br.id);
-      if (!p) { this.brains.splice(i, 1); continue; }
+      if (!p) { this.brainIds.delete(br.id); this.brains.splice(i, 1); continue; }
+      // Clear held controls once on death. Deployment belongs to the mode
+      // and the first tick of a revive or a new life always gets fresh input.
+      if (cruise && p.state !== 'alive' && p.state === br.inputState && br.lastLives === p.lives) continue;
       // Reuse only continuous, non-firing controls. Damage, a new life, a seat
       // or weapon change and an ongoing burst all get immediate decisions.
       // Never replay an action by submitting a previous packet a second time.
@@ -556,8 +565,9 @@ class BotManager {
    * cover sets incrementally (4 Hz), never by a wholesale rebuild mid-match.
    */
   pollTerrain(now) {
+    if (now < (this.terrainPollAt ?? 0)) return;
     const nav = surfaceNavigation(this.game.world);
-    if (!nav || now < (this.terrainPollAt ?? 0)) return;
+    if (!nav) return;
     this.terrainPollAt = now + TERRAIN_POLL_MS;
     if (nav.watch?.game !== this.game) nav.watch = new TerrainWatch(this.game);
     const columns = nav.watch.poll();
@@ -1224,7 +1234,12 @@ class BotManager {
       else inp.switchTo = preferred;
     }
 
-    let goal = this.goalFor(p);
+    // A seated crew member should not reserve infantry cover or run errands
+    // on foot. Unassigned drivers can still need the squad's flag as a fallback.
+    const assignment = cq && !tf ? this.commander?.crewFor(p.id) ?? null : null;
+    const seated = p.vehicleId && this.game.mode.mode === 'conquest' && this.game.mode.phase === 'live'
+      && (p.vehicleSeatId !== 'driver' || (assignment?.vehicleId === p.vehicleId && (assignment.flag || assignment.role === 'transit')));
+    let goal = seated ? CREW_GOAL : this.goalFor(p);
     if (goal.kind !== br.goalKind) {
       br.goalKind = goal.kind;
       br.detourUntil = 0;
@@ -1242,7 +1257,6 @@ class BotManager {
     if (cq && !vehicleIntent) {
       // Only a rider or an assigned bot can board or steer. Resolve the
       // assignment once, including AA cover, before dispatching to a driver.
-      const assignment = this.commander?.crewFor(p.id) ?? null;
       if (p.vehicleId || assignment) {
         vehicleIntent = this.aircraftDriving.think(br, p, goal, now, dtS, inp, assignment)
           ?? this.vehicleDriving.think(br, p, goal, now, dtS, inp, assignment);
@@ -1283,6 +1297,7 @@ class BotManager {
       return inp;
     }
 
+    if (goal === CREW_GOAL) goal = this.goalFor(p);
     return this.onFoot(br, p, now, dtS, inp, goal, ownedSlots, profile, cq, tf);
   }
 

@@ -207,6 +207,17 @@ function fixture(n, seed = 11) {
   const tracking = calls.filter(c => c.index === 0);
   ok(tracking.length === 1 && Math.abs(tracking[0].dt - 2 * TICK_MS / 1000) < 1e-8,
     'between bursts a recognized opponent is tracked at twice the travel rate');
+  // Hold the mode clock still to isolate the bot hook from automatic respawns.
+  bot.state = 'dead';
+  calls.length = 0;
+  for (let i = 0; i < 9; i++) f.bots.tick(TICK_MS);
+  ok(calls.filter(c => c.index === 0).length === 1 && !br.enemyId && !bot.input?.wantFire,
+    'a dead bot releases its controls once and waits for deployment');
+  bot.state = 'alive';
+  calls.length = 0;
+  f.bots.tick(TICK_MS);
+  ok(calls.some(c => c.index === 0 && Math.abs(c.dt - TICK_MS / 1000) < 1e-8),
+    'reviving in the same life immediately restores decisions');
   f.bots.dispose(); f.game.stop();
 }
 

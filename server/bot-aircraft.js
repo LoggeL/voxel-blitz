@@ -312,10 +312,10 @@ export class ConquestAircraftDriving {
   }
   active() { return this.game.mode.mode === 'conquest' && this.game.mode.phase === 'live' && !!this.game.vehicles; }
 
-  update(brains, now) {
+  update(brains, now, ids = null) {
     if (!this.active()) { this.clear(); return; }
-    const ids = new Set(brains.map(br => br.id));
-    for (const id of [...this.drivers.keys(), ...this.boarding.keys()]) {
+    ids ??= new Set(brains.map(br => br.id));
+    for (const group of [this.drivers, this.boarding]) for (const id of group.keys()) {
       const p = this.game.entities.get(id);
       if (!ids.has(id) || p?.state !== 'alive') this.release(id);
     }

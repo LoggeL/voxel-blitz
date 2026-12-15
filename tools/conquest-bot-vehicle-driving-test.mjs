@@ -131,6 +131,7 @@ function crewedTank() {
 {
   const { game, bots, tank, driver, actions } = crewedTank();
   for (let i = 0; i < 1200; i++) { game.step(TICK_MS); if (bots.vehicleDriving.drivers.get(driver.id)?.settleAt) break; }
+  assert.equal(bots.brains.find(b => b.id === driver.id).goalKind, 'crew', 'a seated driver follows the crew order without booking infantry cover');
   // Lock warning: the smoke reflex fires after the difficulty's reaction time.
   tank.lk = 2;
   const reaction = botDifficulty(bots.brains.find(b => b.id === driver.id).difficulty).countermeasureMs;
