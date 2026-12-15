@@ -173,6 +173,7 @@ function teamEngine(map = 'harbor') {
         for (const e of engine.entities.values()) ok(e.x >= minX && e.x <= maxX && e.z >= minZ && e.z <= maxZ, `frontier spawn ${e.id} inside the play area`);
       } else {
         ok(!policy.playArea.frontier && policy.teamSpawnPool('alpha') === getMapMeta(map).spawns.tdm.alpha, `${map}: tdm spawns`);
+        eq(engine.spawnSelector.spawnBounds, engine.mapMeta.spawnBounds ?? null, `${map}: use the whole map's spawn bounds`);
       }
       // Ten live ticks through the real broadcast path.
       sent.length = 0;
@@ -560,6 +561,13 @@ function teamEngine(map = 'harbor') {
   try {
     const policy = engine.mode.policy, b = policy.botBounds();
     eq(b, { ...PLAY_AREA_RULES.frontier }, 'frontier botBounds = play rectangle');
+    eq(engine.spawnSelector.spawnBounds, { ...engine.mapMeta.spawnBounds, ...b }, 'frontier retains the map elevation limits');
+    const inside = p => p.x >= b.minX && p.x <= b.maxX && p.z >= b.minZ && p.z <= b.maxZ;
+    ok(engine.spawnPoints.length && engine.spawnPoints.every(inside), 'initial placement uses the play area');
+    for (const [team, seeds] of Object.entries(policy.playArea.spawns)) {
+      const candidates = engine.spawnSelector.expand(seeds);
+      ok(candidates.length > seeds.length && candidates.every(inside), `${team} expanded spawns stay in the play area`);
+    }
     // Every seeded spawn sits in the open navigation region (no walled pocket that traps a bot).
     const nav = surfaceNavigation(engine.world);
     const labels = new Set([...policy.playArea.spawns.alpha, ...policy.playArea.spawns.bravo].map(s => nav.component[nav.nodeAt(s)]));

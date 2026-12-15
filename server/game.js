@@ -222,13 +222,18 @@ export class GameEngine {
       enabled: callbacks.structural !== false && this.mode.rules?.structural !== false
         && process.env.VOXEL_STRUCTURAL !== '0',
     });
+    // Titanfall on Frontier uses only the central play area. Its team seeds
+    // are inside, but expanding them by up to 9 m can cross the edge. Keep
+    // initial placement, expansion and terrain recovery in the same bounds.
+    const area = this.mode.mode === 'titanfall' ? this.mode.policy.playArea : null;
+    if (area?.spawns) this.spawnPoints = Object.values(area.spawns).flat();
     this.spawnSelector = new SpawnSelector({
       entities: this.entities,
       isEnemy: (left, right) => this.mode.isEnemy(left, right),
       solidAt: this.solidAt,
       fluidAt: this.fluidAt,
       portalAt: (x, y, z) => portalAt(this.mapMeta, x, y, z),
-      spawnBounds: this.mapMeta?.spawnBounds,
+      spawnBounds: area?.spawns ? { ...this.mapMeta?.spawnBounds, ...area.bounds } : this.mapMeta?.spawnBounds,
       dimensions: this.world.dimensions,
       now: this.now,
       // Every voxel replacement, so cached spawn candidates follow the terrain.
