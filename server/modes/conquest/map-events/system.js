@@ -248,27 +248,33 @@ export class MapEventSystem {
     return { ...(ev.length ? { ev } : {}), ...(evp.length ? { evp } : {}) };
   }
 
-  /** Bot tasks per team (BotCommander.plan), hazard zones, closed crossings and the levolution structures (server/bot-map-events.js). */
-  view() {
-    const now = this.now;
-    const tasks = { alpha: [], bravo: [] };
+  /** Movement needs current hazards and spans on every tick, even between orders. */
+  navigationView() {
     const closed = new Set();
     const structures = [];
-    // Resolve every crossing before the first task asks for routes through the map.
     for (const instance of this.instances) {
       for (const id of instance.controller.closedCrossings() ?? []) closed.add(id);
-    }
-    for (const instance of this.instances) {
       const structure = instance.controller.structureView?.();
       if (structure) structures.push(structure);
-      const inputs = instance.controller.botTaskInputs?.(structure, closed);
+    }
+    return { active: this.instances.length > 0, hazards: this.hazards.avoidZones(this.now), closed, structures };
+  }
+
+  /** Only orders and shoot-task scans need a census of the two teams and route costs. */
+  view(navigation = this.navigationView()) {
+    const tasks = { alpha: [], bravo: [] };
+    for (const instance of this.instances) {
+      // The levolution view names its event. All crossing closures are known before
+      // the first controller asks for routes, including closures from later events.
+      const inputs = instance.controller.botTaskInputs?.(
+        navigation.structures.find(s => s.event === instance.id) ?? null, navigation.closed);
       for (const team of ['alpha', 'bravo']) {
         for (const task of instance.controller.botTasks(team, this, inputs) ?? []) {
           if (task?.point) tasks[team].push({ priority: 1, squad: 1, radius: 3, kind: 'hold', ...task, event: instance.id, id: `${instance.id}:${task.id ?? task.kind}` });
         }
       }
     }
-    return { active: this.instances.length > 0, tasks, hazards: this.hazards.avoidZones(now), closed, structures,
+    return { ...navigation, tasks,
       events: this.instances.map(i => ({ id: i.id, phase: i.phase, team: i.team, by: i.by, anchor: this.anchorOf(i), endsAt: i.endsAt })) };
   }
 

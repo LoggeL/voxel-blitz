@@ -61,6 +61,9 @@ export function normalizeWeaponLoadout(value) {
 /** Finite cache of immutable catalog combinations; mode upgrades are applied afterwards. */
 const cache = new WeakMap();
 export function weaponWithAttachments(def, value) {
+  // Stock loadouts omit the entry. Avoid normalizing and freezing three
+  // default selections on every player.def read during simulation.
+  if (value == null) return def;
   const selection = normalizeAttachments(def.id, value);
   if (selection.optic === 'standard' && selection.grip === 'standard' && selection.counter === 'standard') return def;
   // The counter is presentation-only: it joins the cache key so mixed setups never

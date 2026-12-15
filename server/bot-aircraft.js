@@ -24,7 +24,7 @@ import { VEHICLE_WEAPON_META, seatWeaponList } from '../shared/conquest-contract
 import { botVehicleSeat, botVehicleDriver, botPassengerInput, boardingGoal, countermeasureReady, maxHullHp, transitRidersMissing } from './bot-vehicle-driving.js';
 import { observeBotTarget, recognitionThreshold } from './bot-perception.js';
 import { weatherLockScale, weatherSight } from './bot-weather.js';
-import { observeBotVehicle, hullTarget, hullCrew, seatedExposed, mountSystem, seatWeapons, CQ_MOUNT_AIM } from './bot-vehicle-combat.js';
+import { observeBotVehicle, hullTarget, hullCrew, seatedExposed, mountSystem, seatWeapons, CQ_MOUNT_AIM, sightBounds, outsideSight } from './bot-vehicle-combat.js';
 import { AimSteering } from './bot-aim.js';
 import { botDifficulty, BOT_AIRCRAFT_SIGHT_RANGE } from '../shared/bot-difficulty.js';
 import { ROCKET_RULES } from '../shared/rocket-rules.js';
@@ -111,13 +111,14 @@ function clearAircraftShot(game, p, v, target, origin, dir, distance, speed, gra
 function observeAircraftTarget(game, br, p, v, { airOnly = false, heldId = null } = {}) {
   const observer = { x: v.x, z: v.z, eyeY: bodyOrigin(v)[1], yaw: v.yaw, pitch: v.pitch || 0 };
   const options = weatherSight(game, { sightRange: BOT_AIRCRAFT_SIGHT_RANGE });
+  const team = game.mode.teamFor?.(p) ?? p.team;
   const hullSighting = hull => {
-    if (hull === v || hull.hp <= 0 || (hull.team && hull.team === (game.mode.teamFor?.(p) ?? p.team))) return null;
+    if (hull === v || hull.hp <= 0 || (hull.team && hull.team === team)) return null;
     if (airOnly && !aircraft(hull)) return null;
-    const crew = hullCrew(game, hull).filter(o => game.mode.isEnemy(p, o));
-    if (!crew.length || game.mode.canDamage?.(p, hull) === false) return null;
+    const occupant = hullCrew(game, hull).find(o => game.mode.isEnemy(p, o));
+    if (!occupant || game.mode.canDamage?.(p, hull) === false) return null;
     const sighting = observeBotVehicle(observer, hull, game.solidAt, game.projectiles.smoke, game.now, false, br.difficulty, options);
-    return sighting ? { target: hullTarget(hull, crew[0]), sighting, score: sighting.distance * (aircraft(hull) && v.type === 'plane' ? 0.5 : 1) } : null;
+    return sighting ? { target: hullTarget(hull, occupant), sighting, score: sighting.distance * (aircraft(hull) && v.type === 'plane' ? 0.5 : 1) } : null;
   };
   const bodySighting = target => {
     if (target.state !== 'alive' || !game.mode.isEnemy(p, target) || game.mode.canDamage?.(p, target) === false) return null;
@@ -125,20 +126,27 @@ function observeAircraftTarget(game, br, p, v, { airOnly = false, heldId = null 
     const sighting = observeBotTarget(observer, target, game.solidAt, game.projectiles.smoke, game.now, false, br.difficulty, options);
     return sighting ? { target, sighting, score: sighting.distance } : null;
   };
+  let missed = null;
   if (heldId) {
     const hullId = heldId.startsWith('vehicle:') ? heldId.slice(8) : null;
     const hull = hullId !== null ? game.vehicles.vehicles.get(hullId) : null;
     const body = hullId === null && !airOnly ? game.entities.get(heldId) : null;
     const held = hull ? hullSighting(hull) : body ? bodySighting(body) : null;
     if (held) return held;
+    missed = hull ?? body;
   }
+  // Pilots use the same eye for both hulls and bodies. Reject candidates
+  // outside the widest sight cone before looking up seats and tracing rays.
+  const bounds = Math.abs(v.yaw) < 1e6 ? sightBounds(observer, botDifficulty(br.difficulty), options, false, false) : null;
   let best = null;
   for (const hull of game.vehicles.vehicles.values()) {
+    if (hull === missed || (bounds && outsideSight(bounds, hull))) continue;
     const seen = hullSighting(hull);
     if (seen && (!best || seen.score < best.score)) best = seen;
   }
   if (best || airOnly) return best;
   for (const target of game.entities.values()) {
+    if (target === missed || (bounds && outsideSight(bounds, target))) continue;
     const seen = bodySighting(target);
     if (seen && (!best || seen.score < best.score)) best = seen;
   }
@@ -357,11 +365,11 @@ export class ConquestAircraftDriving {
     }
   }
 
-  think(br, p, goal, now, dt, inp) {
+  think(br, p, goal, now, dt, inp, assignment) {
     if (!this.active()) return null;
+    if (assignment === undefined) assignment = this.commander?.crewFor(p.id) ?? null;
     const v = this.game.vehicles.vehicles.get(p.vehicleId);
     const seat = aircraft(v) ? botVehicleSeat(p, v) : null;
-    const assignment = this.commander?.crewFor(p.id) ?? null;
     if (seat) {
       // A hitch (a ride with a human pilot) never flies: a bot swapped into the
       // pilot seat is unassigned there (gets out once landed).

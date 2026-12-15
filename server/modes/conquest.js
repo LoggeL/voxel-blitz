@@ -771,9 +771,14 @@ export class ConquestPolicy extends TdmPolicy {
     };
   }
 
-  /** Decoded-rich state for bots and roles, cached per tick. */
-  conquestView() {
-    if (this._view && this._view.at === this.now) return this._view.value;
+  /** Navigation and orders share a tick's flags, hazards and crossing closures.
+   * Bot movement can skip the event orders until the first planner or scanner. */
+  conquestView(withTasks = true) {
+    if (this._view && this._view.at === this.now) {
+      const value = this._view.value;
+      if (withTasks && !value.mapEvents.tasks) value.mapEvents = this.mapEvents.view(value.mapEvents);
+      return value;
+    }
     const value = {
       flags: this.capture.flags.map(f => {
         const [, , , , atk, def] = encodeConquestFlag(f);
@@ -787,7 +792,7 @@ export class ConquestPolicy extends TdmPolicy {
       squads: this.squads.map(),
       weather: this.weather.effects,
       bridge: this.bridge.view(),
-      mapEvents: this.mapEvents.view(),
+      mapEvents: withTasks ? this.mapEvents.view() : this.mapEvents.navigationView(),
       teamOf: p => this.teamFor(p),
       deployOptions: p => { const e = this._entity(p); return e && this._state(e) ? this.deploy.options(e) : []; },
     };

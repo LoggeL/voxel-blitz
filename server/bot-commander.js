@@ -194,17 +194,22 @@ export function hullSeatIds(v) {
 export function readConquestView(game) {
   const policy = game.mode?.policy;
   const meta = game.mapMeta?.conquest ?? {};
-  const statics = new Map((meta.flags ?? []).map(f => [f.id, f]));
+  const statics = meta.flags ?? [];
   const bases = meta.bases ?? {};
   const axis = homeAxis(bases);
-  const homeOf = f => f.home !== undefined ? f.home : axis ? (axis.t(f) < 0.4 ? 'alpha' : axis.t(f) > 0.6 ? 'bravo' : null) : null;
+  const homeOf = f => {
+    if (f.home !== undefined) return f.home;
+    const t = axis?.t(f);
+    return t < 0.4 ? 'alpha' : t > 0.6 ? 'bravo' : null;
+  };
   if (typeof policy?.conquestView === 'function') {
-    const view = policy.conquestView();
+    const view = policy.conquestView(false);
     // Breakthrough: the commander plans with the active sector's flags only (the rest
     // are locked) and no flag is a "home" flag; spawn lookups and cover use every flag.
     const breakthrough = view?.breakthrough ?? null;
-    const allFlags = (view?.flags ?? []).map(f => {
-      const s = statics.get(f.id) ?? {};
+    const allFlags = (view?.flags ?? []).map((f, index) => {
+      // Capture flags usually retain map order. Also support reordered policy views.
+      const s = statics[index]?.id === f.id ? statics[index] : statics.find(candidate => candidate.id === f.id) ?? {};
       const x = f.x ?? s.x, y = f.y ?? s.y, z = f.z ?? s.z;
       return { id: f.id, x, y, z, radius: f.radius ?? s.radius ?? 20, owner: f.owner ?? null,
         control: Number.isFinite(f.control) ? f.control : 0, state: f.state ?? 'idle',
@@ -1160,10 +1165,11 @@ export class BotCommander {
 
   /** The flag the team's armour and aircraft work: the defended flag when all-in, else the attack flag. */
   focusFlag(ts) {
-    const allIn = [...ts.squads.values()].find(s => s.order?.allIn);
     const view = this.view;
     if (!view) return null;
-    if (allIn) return view.flags.find(f => f.id === allIn.order.flagId) ?? null;
+    for (const squad of ts.squads.values()) {
+      if (squad.order?.allIn) return view.flags.find(f => f.id === squad.order.flagId) ?? null;
+    }
     return ts.attackFlags?.[0] ?? ts.threatened?.[0] ?? view.flags.find(f => f.owner !== ts.team) ?? view.flags[0] ?? null;
   }
 
@@ -1722,7 +1728,11 @@ export class BotCommander {
     if (br?.damageFrom && Number.isFinite(br.damageFrom.x) && now - br.damageFrom.at < 5000) return bearing(p, br.damageFrom);
     const ts = this.teams.get(this.teamOf(p));
     if (!ts) return null;
-    const near = ts.knowledge.filter(k => flat(k, p) < 160).sort((a, b) => flat(a, p) - flat(b, p))[0];
+    let near = null, nearest = 160;
+    for (const k of ts.knowledge) {
+      const d = flat(k, p);
+      if (d < nearest) { near = k; nearest = d; }
+    }
     if (near) return bearing(p, near);
     const flag = this.focusFlag(ts);
     if (!flag) return null;

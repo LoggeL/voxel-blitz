@@ -73,27 +73,27 @@ const EMPTY = Object.freeze({ active: false, tasks: { alpha: [], bravo: [] }, ha
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** The policy's per-tick map event view (ConquestPolicy.conquestView().mapEvents), or an empty one. */
-export function mapEventsView(game) {
+export function mapEventsView(game, withTasks = true) {
   const policy = game?.mode?.policy;
-  const view = typeof policy?.conquestView === 'function' ? policy.conquestView()?.mapEvents : null;
+  const view = typeof policy?.conquestView === 'function' ? policy.conquestView(withTasks)?.mapEvents : null;
   return view?.active ? view : EMPTY;
 }
 
 /** Crossing ids the map events close for bot drivers now. */
-export function eventClosedCrossings(game) { return mapEventsView(game).closed; }
+export function eventClosedCrossings(game) { return mapEventsView(game, false).closed; }
 
 const spared = (zone, team) => team && zone.spareTeam && zone.byTeam === team;
 
 /** Zones a bot of `team` keeps out of now. */
 export function avoidZonesFor(game, team) {
-  const zones = mapEventsView(game).hazards;
+  const zones = mapEventsView(game, false).hazards;
   return team ? zones.filter(z => !spared(z, team)) : zones;
 }
 
 /** The zone (avoided by `team`) containing a point, or null. */
 export function hazardAt(game, point, team = null) {
   if (!point) return null;
-  for (const zone of mapEventsView(game).hazards) {
+  for (const zone of mapEventsView(game, false).hazards) {
     if (!spared(zone, team) && zoneContains(zone, point.x, point.y, point.z, 0.5)) return zone;
   }
   return null;
@@ -360,7 +360,7 @@ export function structureViews(game, closedSpansOnly = false) {
     const view = bridge.structureView();
     if (!closedSpansOnly || (view?.closed && view.span)) list.push(view);
   }
-  for (const s of mapEventsView(game).structures ?? []) {
+  for (const s of mapEventsView(game, false).structures ?? []) {
     if (!closedSpansOnly || (s?.closed && s.span)) list.push(s);
   }
   return list;

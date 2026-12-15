@@ -386,6 +386,24 @@ const run = (f, seconds, decide = null) => {
   assert.equal(next?.target?.id, soldier.id, 'with the tank blacklisted the gun takes the rifleman');
   const picked = pickBotThreat(f.game, f.p, { ...f.br, enemyId: null, noticeProgress: 0 }, { exclude: id => id === hullId });
   assert.equal(picked?.target?.id, soldier.id, 'pickBotThreat skips excluded targets');
+  f.br.mounted.targetId = null;
+  const retry = applyMountedCombat(f.game, f.br, f.p, f.own, 'driver', f.game.now + 2500, 1 / 60, f.input(), {});
+  assert.equal(retry?.target?.id, hullId, 'the hull is eligible on the first scan after expiry');
+  assert.equal(f.br.mounted.blacklist.size, 0, 'expired entries no longer force a filtered scan');
+}
+
+{
+  const { bots, p } = fixture({ managed: true });
+  const br = bots.brains[0];
+  p.owned = ['rifle', 'rocket'];
+  const initial = bots.prepareLoadout(br, p);
+  assert.deepEqual(initial, [rifle, rocket]);
+  assert.equal(bots.prepareLoadout(br, p), initial, 'unchanged kits reuse the slot list');
+  p.owned[1] = 'revolver';
+  assert.deepEqual(bots.prepareLoadout(br, p), [rifle, WEAPON_IDS.indexOf('revolver')], 'a pickup can replace one slot in place');
+  p.owned = ['rocket'];
+  assert.deepEqual(bots.prepareLoadout(br, p), [rocket], 'a new kit drops unavailable slots');
+  bots.dispose();
 }
 
 {

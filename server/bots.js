@@ -354,6 +354,9 @@ class Brain {
     this.spawnSwitchPending = false;
     this.buyRound = null;
     this.goalKind = null;
+    this.kitSlots = [];
+    this.turnErgonomics = null;
+    this.turnSpeed = 0;
     this.detourUntil = 0;
     // Stuck watchdog (positions latched lazily on first tick).
     this.intendsMove = false;
@@ -987,8 +990,12 @@ class BotManager {
     if (isCombinedArms(mode.mode)) {
       // Kits narrow the arsenal (WP8 roles set p.owned on every spawn; the titanfall loadout likewise).
       if (!Array.isArray(p.owned)) return ALL_WEAPON_SLOTS;
-      const slots = p.owned.map(id => WEAPON_IDS.indexOf(id)).filter(slot => slot >= 0);
-      return slots.length ? slots : [DEFAULT_WEAPON_SLOT];
+      // Check contents as well as length. A kit can change in place after a pickup.
+      const slots = br.kitSlots;
+      if (slots?.length && slots.length === p.owned.length && slots.every((s, i) => WEAPON_IDS[s] === p.owned[i])) return slots;
+      const owned = p.owned.map(id => WEAPON_IDS.indexOf(id)).filter(slot => slot >= 0);
+      br.kitSlots = owned.length ? owned : [DEFAULT_WEAPON_SLOT];
+      return br.kitSlots;
     }
     if (mode.mode !== 'snd') return ALL_WEAPON_SLOTS;
 
@@ -1134,10 +1141,6 @@ class BotManager {
 
   think(br, p, now, dtS) {
     const profile = botDifficulty(br.difficulty);
-    const pers = BOT_PERSONALITIES[br.personality] || BOT_PERSONALITIES[DEFAULT_BOT_PERSONALITY];
-    const weaponTurnRate = weaponTurnProfile(p.def.handling).maxSpeed;
-    const turnRate = Math.min(profile.turnRate, weaponTurnRate);
-    const pitchTurnRate = Math.min(PITCH_TURN_RATE, weaponTurnRate);
     // Combined arms (conquest, titanfall): hull-aware threats, AT weapons, kits.
     // Commander, flag and capture logic stays conquest-only (attachCommander).
     const cq = isCombinedArms(this.game.mode.mode);
@@ -1198,11 +1201,18 @@ class BotManager {
     }
     if (cq) this.trackDamage(br, p, now);
 
-    const vehicleIntent = (tf ? this.titanfall.think(br, p, goal, now, dtS, inp) : null)
+    let vehicleIntent = (tf ? this.titanfall.think(br, p, goal, now, dtS, inp) : null)
       ?? (cq && !tf ? this.mortarBots.think(br, p, goal, now, dtS, inp) : null)
-      ?? (cq && !tf ? this.fpvBots.think(br, p, goal, now, dtS, inp) : null)
-      ?? this.aircraftDriving.think(br, p, goal, now, dtS, inp)
-      ?? this.vehicleDriving.think(br, p, goal, now, dtS, inp);
+      ?? (cq && !tf ? this.fpvBots.think(br, p, goal, now, dtS, inp) : null);
+    if (cq && !vehicleIntent) {
+      // Only a rider or an assigned bot can board or steer. Resolve the
+      // assignment once, including AA cover, before dispatching to a driver.
+      const assignment = this.commander?.crewFor(p.id) ?? null;
+      if (p.vehicleId || assignment) {
+        vehicleIntent = this.aircraftDriving.think(br, p, goal, now, dtS, inp, assignment)
+          ?? this.vehicleDriving.think(br, p, goal, now, dtS, inp, assignment);
+      }
+    }
     if (vehicleIntent?.board) {
       // Walking to an assigned seat is an ordinary objective: route, look and
       // fight on the way, then ask for the seat inside enter reach.
@@ -1238,6 +1248,20 @@ class BotManager {
       return inp;
     }
 
+    return this.onFoot(br, p, now, dtS, inp, goal, ownedSlots, profile, cq, tf);
+  }
+
+  onFoot(br, p, now, dtS, inp, goal, ownedSlots, profile, cq, tf) {
+    const pers = BOT_PERSONALITIES[br.personality] || BOT_PERSONALITIES[DEFAULT_BOT_PERSONALITY];
+    const def = p.def;
+    // The turn ceiling depends only on ergonomics. Recompute it on changes
+    // to the equipped item or its handling, never for a seated or dead bot.
+    if (!br.turnSpeed || br.turnErgonomics !== def.handling?.ergonomics) {
+      br.turnSpeed = weaponTurnProfile(def.handling).maxSpeed;
+      br.turnErgonomics = def.handling?.ergonomics;
+    }
+    const turnRate = Math.min(profile.turnRate, br.turnSpeed);
+    const pitchTurnRate = Math.min(PITCH_TURN_RATE, br.turnSpeed);
     // Low on primary ammo with no enemy in sight: a pouch of the fallen within reach (server/bot-pouches.js).
     if (cq && !tf) goal = pouchGoal(this.game, br, p, goal, now) ?? goal;
     // Hurt with a Medic or medical crate close by: walk into its reach (server/bot-medic.js).
@@ -1483,7 +1507,7 @@ class BotManager {
     const combatMovement = cq ? cqMotion === 'combat' || cqMotion === 'zone'
       : br.state === 'fight' && enemy && !objectiveUrgent && !interactionReady;
     // IRON PICK: no magazine, reach-limited — it closes in instead of spacing.
-    const melee = p.def.mode === 'melee' && !!p.def.melee;
+    const melee = def.mode === 'melee' && !!def.melee;
     // Engage on damage permission, not fire permission: TTT prep lets the knife
     // "fire" but nobody can be hurt, and a live swing would only mine the wall.
     const meleeLive = melee && !!enemy && !hullTarget && this.game.mode.canDamage(p, enemy);
@@ -1646,9 +1670,9 @@ class BotManager {
 
     // Every accepted shot kicks the view the way the client kicks a human's.
     if (p.shotSeq !== br.lastShotSeq) {
-      if (br.lastShotSeq >= 0 && p.def.recoil) {
-        if (now - br.lastShotAt > (p.def.recoil.resetMs || RECOIL_RESET_DEFAULT_MS)) br.recoilIndex = 0;
-        const kick = computeRecoilKickDeg(p.def, br.recoilIndex++, p.adsT, br.rng());
+      if (br.lastShotSeq >= 0 && def.recoil) {
+        if (now - br.lastShotAt > (def.recoil.resetMs || RECOIL_RESET_DEFAULT_MS)) br.recoilIndex = 0;
+        const kick = computeRecoilKickDeg(def, br.recoilIndex++, p.adsT, br.rng());
         br.aim.kick(kick.yaw, kick.pitch);
       }
       br.lastShotSeq = p.shotSeq;
@@ -1669,7 +1693,7 @@ class BotManager {
         let wanted = hullTarget ? bestWeaponFor(p, ownedSlots, enemy, dist) : null;
         // Launchers give way to a gun for infantry: the AT rocket up close, the STINGER always.
         // Titanfall: the AT weapons give way to the primary for pilots.
-        if (!hullTarget && (p.def.projectile === 'rocket' && dist < 30 || p.def.projectile === 'stinger' || (tf && TF_AT_IDS.has(p.def.id)))) {
+        if (!hullTarget && (def.projectile === 'rocket' && dist < 30 || def.projectile === 'stinger' || (tf && TF_AT_IDS.has(def.id)))) {
           wanted = ownedSlots.find(s => s !== p.weapon && WEAPONS[WEAPON_IDS[s]]?.mode !== 'melee'
             && WEAPONS[WEAPON_IDS[s]]?.projectile !== 'rocket' && WEAPONS[WEAPON_IDS[s]]?.projectile !== 'stinger'
             && !(tf && TF_AT_IDS.has(WEAPON_IDS[s]))
@@ -1687,18 +1711,18 @@ class BotManager {
       // target's horizontal motion in proportion to skill so the eased
       // steering does not trail a strafing enemy.
       // The RIPTIDE's disc is slow enough that the lead follows its flight time.
-      const glaive = p.weapon === GLAIVE_SLOT && !!p.def.glaive;
+      const glaive = p.weapon === GLAIVE_SLOT && !!def.glaive;
       const glaiveRules = glaive ? glaiveDef(p).glaive : null;
       const [aimX, aimY, aimZ] = br.sighting.aimPoint;
       // SUDSBLASTER bubbles hook upward: lead by the closed-form flight time and aim
       // under the target by the rise (low skill under-compensates, so misses float over).
-      const bubble = p.def.projectile === 'bubble';
+      const bubble = def.projectile === 'bubble';
       const quarry = p.weapon === QUARRY_SLOT ? quarryPlan(this.game, br, p, eye, now) : null;
-      const rocket = cq && p.def.projectile === 'rocket';
+      const rocket = cq && def.projectile === 'rocket';
       // STINGER: hold the seeker on the hull centre; the missile does the leading.
-      const stingerAim = cq && (p.def.projectile === 'stinger' || (tf && p.def.projectile === 'archer'));
+      const stingerAim = cq && (def.projectile === 'stinger' || (tf && def.projectile === 'archer'));
       // Titanfall THUNDERBOLT: a slow straight orb, led by its flight time.
-      const orb = tf && p.def.projectile === 'thunderbolt';
+      const orb = tf && def.projectile === 'thunderbolt';
       const bubbleFlat = bubble ? Math.hypot(aimX - p.x, aimZ - p.z) : 0;
       // Only a Big Bubble actually being blown aims on the Big Bubble profile: a stale
       // flag from the last hold must not null the flight (and so the shot) at 12.5-18 m.
@@ -1708,7 +1732,7 @@ class BotManager {
         gravity: ROCKET_RULES.gravity, maxSeconds: ROCKET_RULES.lifetimeMs / 1000, leadSkill: 0.8 + 0.2 * br.skill }) : null;
       // Lead by flight time and hold over for the drop. The QUARRY's trajectory
       // follows the actual material caught, including an empty pressure tap.
-      const ballistic = quarry?.cover ? null : quarry?.profile ?? ballisticProfile(p.def);
+      const ballistic = quarry?.cover ? null : quarry?.profile ?? ballisticProfile(def);
       const roundAim = ballistic ? ballisticIntercept(ballistic, eye,
         [aimX + (enemy.vx || 0) * LEAD_S * br.skill, aimY, aimZ + (enemy.vz || 0) * LEAD_S * br.skill],
         [enemy.vx || 0, 0, enemy.vz || 0], 0.8 + 0.2 * br.skill) : null;
@@ -1719,7 +1743,7 @@ class BotManager {
           ? projectileLead(enemy, dist3(eye[0], eye[1], eye[2], aimX, aimY, aimZ), glaiveRules.speedOut, br.skill)
           : flight ? (flight.t > 0 ? projectileLead(enemy, bubbleFlat, bubbleFlat / flight.t, br.skill) : [0, 0])
             // The FIRESTORM stream flies at FLAME_RULES.speed: lead by its flight time.
-            : p.def.flame ? projectileLead(enemy, dist3(eye[0], eye[1], eye[2], aimX, aimY, aimZ), FLAME_RULES.speed, br.skill)
+            : def.flame ? projectileLead(enemy, dist3(eye[0], eye[1], eye[2], aimX, aimY, aimZ), FLAME_RULES.speed, br.skill)
               : orb ? projectileLead(enemy, dist3(eye[0], eye[1], eye[2], aimX, aimY, aimZ), PILOT_AT_RULES.thunderbolt.speed, br.skill)
                 : [(enemy.vx || 0) * LEAD_S * br.skill, (enemy.vz || 0) * LEAD_S * br.skill];
       // Conquest: this burst's lead is off by a held fraction of the target's motion
@@ -1748,9 +1772,9 @@ class BotManager {
       const basePitch = br.aim.steer('pitch', p.pitch - recoil.prev.pitch, intendedPitch, pitchTurnRate, dtS);
       inp.yaw = wrapAngle(baseYaw + recoil.yaw);
       inp.pitch = Math.max(-1.5, Math.min(1.5, basePitch + recoil.pitch));
-      inp.wantAds = (quarry && flat > 6) || (flat > 28 && p.def.id === 'sniper') || (rocket && (enemy.armor === 'air' || flat > 20)) || stingerAim
+      inp.wantAds = (quarry && flat > 6) || (flat > 28 && def.id === 'sniper') || (rocket && (enemy.armor === 'air' || flat > 20)) || stingerAim
         // Conquest ranges: aim down sights with any hitscan gun whose sight tightens the cone.
-        || (cq && !melee && !p.def.projectile && flat > ADS_RANGE && p.def.spreadDeg?.ads < p.def.spreadDeg?.hip * 0.7);
+        || (cq && !melee && !def.projectile && flat > ADS_RANGE && def.spreadDeg?.ads < def.spreadDeg?.hip * 0.7);
 
       // Ammo logistics mid-fight: reload, else cycle to any loaded slot. The
       // RIPTIDE reloads by catching: with a disc still in the air it waits.
@@ -1788,7 +1812,7 @@ class BotManager {
             : !raycastVoxels(this.solidAt, ...eye, ...aimDir, aimDistance));
       // The STINGER only releases on a complete lock (the server refuses it otherwise).
       // The ARCHER flies unguided after ARCHER_UNLOCKED_MS on a titan without a lock.
-      if (stingerAim && tf && p.def.projectile === 'archer') {
+      if (stingerAim && tf && def.projectile === 'archer') {
         if (!hullTarget || br.archerId !== enemy.id) { br.archerId = hullTarget ? enemy.id : null; br.archerSince = now; }
         canShoot &&= hullTarget && ((p.lockProgress ?? 0) >= 0.99 || now - br.archerSince >= ARCHER_UNLOCKED_MS);
       } else if (stingerAim) canShoot &&= hullTarget && (p.lockProgress ?? 0) >= 0.99;
@@ -1798,7 +1822,7 @@ class BotManager {
       // The swing reaches the body centre (server meleeSwing); while a hop still
       // rises the pick waits for the fall, where the hit crits.
       if (melee) canShoot &&= dist3(eye[0], eye[1], eye[2], enemy.x, enemy.y + PLAYER_HALF.h, enemy.z)
-        <= p.def.melee.reach + PLAYER_HALF.x - MELEE_REACH_SLACK && !(!p.grounded && p.vy > 0);
+        <= def.melee.reach + PLAYER_HALF.x - MELEE_REACH_SLACK && !(!p.grounded && p.vy > 0);
 
       // RIPTIDE: throw only inside its reach, swap to the revolver outside the
       // band, and press R to bring a disc back through the target.
@@ -1852,7 +1876,7 @@ class BotManager {
           if (!br.inBurst) {
             const shots = pers.burst[0] + Math.floor(br.rng() * (pers.burst[1] - pers.burst[0] + 1));
             // The FIRESTORM sweeps a stream (0.6-1.2 s), not a 3-5 packet tap at 20 packets/s.
-            br.burstEnd = now + (p.weapon === FLAME_SLOT ? 600 + Math.round(br.rng() * 600) : shots * Math.round(60000 / p.def.rpm));
+            br.burstEnd = now + (p.weapon === FLAME_SLOT ? 600 + Math.round(br.rng() * 600) : shots * Math.round(60000 / def.rpm));
             br.inBurst = true;
           }
           // A Big Bubble or cargo hold can outlast a short burst.
@@ -1864,15 +1888,15 @@ class BotManager {
             } else if (bubble) {
               // Taps press one tick and release the next; a Big Bubble holds ~95% charge.
               if (!p.charging && !p.triggerPrev) br.bubbleBig = this.wantsBigBubble(p, enemy, aimDistance);
-              const holdMs = br.bubbleBig ? 0.95 * p.def.charge.ms : 0;
+              const holdMs = br.bubbleBig ? 0.95 * def.charge.ms : 0;
               inp.wantFire = p.charging ? p.chargeT < holdMs : !p.triggerPrev;
-            } else if (p.def.mode === 'charge') {
+            } else if (def.mode === 'charge') {
               // Charge weapons release near full power; a full-charge-only capacitor
               // (the titanfall LONGBOW) is held until it fires itself.
-              const chargeMs = p.def.charge?.ms || 850;
-              inp.wantFire = p.charging ? (p.def.charge?.fullOnly === true || p.chargeT < chargeMs * 0.95) : !p.triggerPrev;
+              const chargeMs = def.charge?.ms || 850;
+              inp.wantFire = p.charging ? (def.charge?.fullOnly === true || p.chargeT < chargeMs * 0.95) : !p.triggerPrev;
             } else {
-              inp.wantFire = p.def.mode === 'auto' || !p.triggerPrev;
+              inp.wantFire = def.mode === 'auto' || !p.triggerPrev;
             }
           }
           else {

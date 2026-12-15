@@ -201,8 +201,28 @@ assert(game.vehicles.enter(crew, westTank.id, 'driver'));
     westTank.x = fordN.x + controller.release.bots.reach + 1;
     assert(!posted(), 'a vehicle leaving the ford clears the task immediately');
     assert.equal(calls, 2, 'the census is shared only within one view');
+    // A movement-only read builds the navigation snapshot, not the event orders.
+    // The first complete read of that tick adds both sides' tasks exactly once.
+    westTank.x = x;
+    policy._view = null;
+    const closures = closedCrossings(game);
+    const navigation = policy.conquestView(false).mapEvents;
+    assert.equal(calls, 2, 'a movement tick does not enumerate armour');
+    const full = policy.conquestView().mapEvents;
+    assert.equal(full.hazards, navigation.hazards);
+    assert.equal(full.structures, navigation.structures);
+    assert.equal(full.closed, navigation.closed);
+    assert.equal(full.closed.has(NORTH.crossing), closures.has(NORTH.crossing));
+    assert(full.tasks.bravo.some(t => t.id === 'sluice-north:demolish:sluice-north'));
+    assert.equal(policy.conquestView().mapEvents, full);
+    assert.equal(calls, 3, 'one census for all callers during this tick');
+    westTank.x = fordN.x + controller.release.bots.reach + 1;
+    policy._view = null;
+    assert(!policy.conquestView().mapEvents.tasks.bravo.some(t => t.id === 'sluice-north:demolish:sluice-north'));
+    assert.equal(calls, 4, 'invalidation refreshes the orders and census together');
   } finally {
     westTank.x = x;
+    policy._view = null;
     delete controller.fordArmour;
   }
 }

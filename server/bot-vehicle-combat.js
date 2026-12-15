@@ -170,14 +170,14 @@ const teamOf = (game, p) => game.mode.teamFor?.(p) ?? p.team;
 // Broad phase for full sweeps only. Use the widest cone and leave a margin at
 // the boundaries. The exact 3D range, pitch, yaw and five rays still decide.
 const WIDE_CONE_COS_SQ = Math.cos(TRACK_FOV + 1e-6) ** 2;
-function sightBounds(observer, profile, options, tracking, hull) {
+export function sightBounds(observer, profile, options, tracking, hull) {
   const range = (options.sightRange ?? profile.sightRange) * (options.visionScale ?? 1) + (tracking ? 12 : 0);
   const omni = Math.max(0.01, options.omniRange ?? 0);
   return { x: hull ? observer.eyeX ?? observer.x : observer.x, z: hull ? observer.eyeZ ?? observer.z : observer.z,
     forwardX: -Math.sin(observer.yaw), forwardZ: -Math.cos(observer.yaw),
     rangeSq: range * range + 1e-8, omniSq: omni * omni + 1e-8 };
 }
-function outsideSight(bounds, target) {
+export function outsideSight(bounds, target) {
   const dx = target.x - bounds.x, dz = target.z - bounds.z;
   const flatSq = dx * dx + dz * dz;
   if (flatSq > bounds.rangeSq) return true;
@@ -605,7 +605,7 @@ export function applyMountedCombat(game, br, p, v, seatId, now, dtS, inp, { thre
   }
   const omniRange = v.type === 'tank' && seatId === 'driver' ? TANK_OMNI_RANGE : GUNNER_OMNI_RANGE;
   const primary = weapons[0].mount;
-  const { observer } = mountedObserver(game, v, seatId, primary, p);
+  const { observer, pose: primaryPose } = mountedObserver(game, v, seatId, primary, p);
   // While its sight-guided missile flies the gunner keeps the sight on that
   // target: no full sweeps and no weapon change until it has arrived. A
   // missile still riding this gunner's sight counts too (one launched on the
@@ -617,10 +617,13 @@ export function applyMountedCombat(game, br, p, v, seatId, now, dtS, inp, { thre
   const heldBr = { enemyId: state.targetId, noticeProgress: state.progress, difficulty: br.difficulty, damageFrom: br.damageFrom };
   // Targets the mount just failed to bring to bear are skipped inside the
   // picker, so the next-best visible threat is engaged meanwhile.
-  const blacklisted = id => (state.blacklist.get(id) ?? 0) > now;
+  // An expired exclusion must not keep disabling the cheap range and cone checks.
+  if (state.blacklist.size) {
+    for (const [id, until] of state.blacklist) if (until <= now) state.blacklist.delete(id);
+  }
   const observed = pickBotThreat(game, p, heldBr, { observer, effectFor, infantryEffect, omniRange, ignoreVehicleId: v.id,
     sightRange, ...(radar ? { airSightRange: AA_BOT.airSightRange, airOmniRange: AA_BOT.airOmniRange } : {}), scan: !guiding && ((br.index + (game.tickCounter ?? Math.floor(now / 50))) % 2 === 0 || !state.targetId), now,
-    exclude: state.blacklist.size ? blacklisted : null });
+    exclude: state.blacklist.size ? id => state.blacklist.has(id) : null });
   const profile = botDifficulty(br.difficulty);
   const pers = BOT_PERSONALITIES[br.personality] ?? BOT_PERSONALITIES[DEFAULT_BOT_PERSONALITY];
   if (!observed?.target) {
@@ -663,7 +666,8 @@ export function applyMountedCombat(game, br, p, v, seatId, now, dtS, inp, { thre
   const active = riding ? beamWeapon : weapons[Math.min(weapons.length - 1, Math.max(0, selected))];
   const meta = vehicleWeaponMeta(active.weapon), beam = VEHICLE_WEAPONS[active.weapon]?.beam ?? null;
   // A sight-guided missile is aimed (and judged on target) through its sight mount (the heli's chin gimbal).
-  const { pose } = mountedObserver(game, v, seatId, beam ? VEHICLE_DEFS[v.type]?.mounts?.[active.mount]?.sight ?? active.mount : active.mount, p);
+  const sightMount = beam ? VEHICLE_DEFS[v.type]?.mounts?.[active.mount]?.sight ?? active.mount : active.mount;
+  const pose = sightMount === primary ? primaryPose : mountedObserver(game, v, seatId, sightMount, p).pose;
   const origin = pose?.origin ?? [observer.x, observer.eyeY, observer.z];
   const skill = br.skill ?? 0.5;
   // A sight-guided missile flies to where the sight looks when it arrives, so
@@ -698,7 +702,6 @@ export function applyMountedCombat(game, br, p, v, seatId, now, dtS, inp, { thre
   state.lastError = error;
   if (error > 0.35 && now - state.trackSince > 1500) {
     // The mount cannot reach this target (arc limit or blocked slew): drop it briefly.
-    for (const [id, until] of state.blacklist) if (until <= now) state.blacklist.delete(id);
     state.blacklist.set(target.id, now + 2500); state.targetId = null; state.lastError = Infinity;
     return { target, sighting, recognized: true };
   }

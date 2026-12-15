@@ -310,11 +310,11 @@ export class ConquestVehicleDriving {
     return true;
   }
 
-  think(br, p, goal, now, dtS, inp) {
+  think(br, p, goal, now, dtS, inp, assignment) {
     if (!this.active()) return null;
+    if (assignment === undefined) assignment = this.commander?.crewFor(p.id) ?? null;
     const v = this.game.vehicles.vehicles.get(p.vehicleId);
     const seat = v && GROUND.has(v.type) ? botVehicleSeat(p, v) : null;
-    const assignment = this.commander?.crewFor(p.id) ?? null;
     if (seat) {
       // A hitch (a ride with a human driver) never drives: a bot the human
       // swapped into the driver seat parks and gets out.
