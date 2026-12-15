@@ -18,6 +18,7 @@ import { createMapState, getMapMeta } from '../shared/worlddata.js';
 import { FLUID_BLOCKS, AIR, STONE } from '../shared/world/blocks.js';
 import { mulberry32 } from '../shared/noise.js';
 import { SurfaceNav, surfaceNavigation, TerrainWatch } from '../server/bot-surface-nav.js';
+import { ChangedBlocks } from '../server/sim/changed-blocks.js';
 import { groundNavigation, groundSegmentClear } from '../server/bot-navigation.js';
 import { CoverIndex } from '../server/bot-cover.js';
 
@@ -27,6 +28,35 @@ const median = list => { const s = list.slice().sort((a, b) => a - b); return s[
 const meta = getMapMeta('frontier');
 assert.equal(meta.navigation?.mode, 'surface', 'Frontier declares 2.5D surface navigation');
 const world = createMapState('frontier');
+
+// A large edit crosses both bitmap and insertion-order page boundaries.
+// Two consumers can poll independently, including after a repeated change.
+{
+  const changedBlocks = new ChangedBlocks();
+  const game = { world, changedBlocks, blockRevision: 0, blockJournal: [] };
+  const early = new TerrainWatch(game);
+  const indices = Array.from({ length: 16400 }, (_, i) => 16399 - i);
+  for (const index of indices) {
+    changedBlocks.add(index);
+    game.blockRevision++;
+  }
+  assert.deepEqual([...changedBlocks], indices);
+  assert.deepEqual([...early.poll()], indices);
+  assert.deepEqual([...changedBlocks.valuesFrom(16383)], indices.slice(16383));
+  for (const i of [0, 31, 32, 1023, 1024, 4095, 4096, 16384]) assert(changedBlocks.has(i));
+  assert(!changedBlocks.has(16400));
+  const late = new TerrainWatch(game);
+  const edit = i => { changedBlocks.add(i); game.blockJournal.push(++game.blockRevision, i); };
+  edit(16400);
+  assert.deepEqual([...early.poll()], [16400]);
+  edit(31);
+  assert.deepEqual(early.poll(), new Set([31]));
+  assert.deepEqual(late.poll(), new Set([31, 16400]));
+  assert.equal(changedBlocks.size, indices.length + 1);
+  changedBlocks.clear();
+  assert(!changedBlocks.has(31));
+  assert.deepEqual([...changedBlocks.add(31)], [31]);
+}
 
 // --- build budget ------------------------------------------------------------
 {

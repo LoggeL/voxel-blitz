@@ -1018,9 +1018,12 @@ export class TerrainWatch {
       return journalColumns(game.blockJournal, since, changes, sx * sz);
     }
     const out = new Set();
-    let i = 0;
-    for (const index of set) {
-      if (i++ < this.cursor) continue;
+    // Seek straight to the first new edit. Plain Sets in standalone worlds
+    // have only an iterator, so skip the previously seen prefix there.
+    const tail = set.valuesFrom?.(this.cursor);
+    let skip = tail ? 0 : this.cursor;
+    for (const index of tail ?? set) {
+      if (skip-- > 0) continue;
       out.add(index % (sx * sz));
     }
     this.cursor = set.size;

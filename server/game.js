@@ -43,6 +43,7 @@ import { parseVehicleAction } from './protocol/admission.js';
 import { ProjectileSystem } from './sim/projectiles.js';
 import { createSimulationContexts } from './sim/context.js';
 import { StructureSystem } from './sim/structure.js';
+import { ChangedBlocks } from './sim/changed-blocks.js';
 import { CHAOS_CASH_RULES, TRAINING_AMMO_RULES } from '../shared/powerups.js';
 import { findChaosCashSites } from '../shared/chaos-cash-sites.js';
 import { PowerupSystem } from './sim/powerups.js';
@@ -156,7 +157,7 @@ export class GameEngine {
       has(id) { return this.humans.has(id) || this.npcs.has(id); },
     };
     this.objectives = new Map();
-    this.changedBlocks = new Set();
+    this.changedBlocks = new ChangedBlocks();
     // Monotonic count of block replacements; navigation fields key their rebuild on it.
     this.blockRevision = 0;
     // Bounded [revision, voxel index] log of recent deltas: lets terrain watchers
@@ -817,12 +818,14 @@ export class GameEngine {
   }
 
   pushBlockDelta(x, y, z, value) {
-    // Any block replacement (including a repair to the same type) is fresh.
-    const key = `${x},${y},${z}`;
-    this.blockHp.delete(key);
-    this.blockMining.delete(key);
-    this.blockGlass.delete(key);
-    this.clearBlockDamageRow(key, x, y, z, value);
+    // Replacements are fresh. A staged edit on an undamaged map needs no keys.
+    if (this.blockHp.size || this.blockMining.size || this.blockGlass.size || this.blockDamage.size) {
+      const key = `${x},${y},${z}`;
+      this.blockHp.delete(key);
+      this.blockMining.delete(key);
+      this.blockGlass.delete(key);
+      this.clearBlockDamageRow(key, x, y, z, value);
+    }
     this.recordBlockChange(x, y, z, value);
   }
 
