@@ -45,7 +45,7 @@ export function raycastVoxels(solidAt, ox, oy, oz, dx, dy, dz, maxDist) {
 
   let x = Math.floor(ox), y = Math.floor(oy), z = Math.floor(oz);
   const shapeAt = solidAt.shapeAt;
-  const isSolid = solidAt.rayPredicate?.() ?? solidAt;
+  const solidVoxel = solidAt.rayPredicate?.();
 
   const stepX = dx > 0 ? 1 : -1;
   const stepY = dy > 0 ? 1 : -1;
@@ -82,7 +82,9 @@ export function raycastVoxels(solidAt, ox, oy, oz, dx, dy, dz, maxDist) {
     if (ground !== null && ground.t < t - 1e-6) return ground;
     if (t > maxDist) return ground;
     if (y < 0) return { x, y, z, nx, ny, nz, t }; // below-world counts as solid floor
-    if (isSolid(x, y, z)) {
+    // Keep the standard world reader at its own call site. Mixing in filtered
+    // predicates here prevents V8 from inlining it along long sight lines.
+    if (solidVoxel ? solidVoxel(x, y, z) : solidAt(x, y, z)) {
       const shape = shapeAt ? shapeAt(x, y, z) : null;
       if (!shape) return ground !== null && ground.t < t - 1e-6 ? ground : { x, y, z, nx, ny, nz, t };
       const fine = raycastShape(shape, ox - x, oy - y, oz - z, dx, dy, dz, t, nx, ny, nz, maxDist);

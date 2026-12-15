@@ -1134,10 +1134,10 @@ export class BotCommander {
 
   /** Vehicle assignment of a bot: {vehicleId, seatId, role:'crew'|'transit'|'hitch', ...} or null. */
   crewFor(id) {
-    const p = this.game.entities.get(id);
-    const ts = this.teams.get(this.teamOf(p));
+    const ts = this.teams.get(this.teamOf(this.game.entities.get(id)));
     if (!ts) return null;
-    const crew = ts.crews.get(String(id));
+    const key = String(id);
+    const crew = ts.crews.get(key);
     if (crew) {
       const focus = this.focusFlag(ts), hull = this.game.vehicles?.vehicles?.get?.(crew.vehicleId);
       // An AA crew covers the own flag under the enemy aircraft instead (held a while, bot-aa.js).
@@ -1149,16 +1149,19 @@ export class BotCommander {
         if (cover.held) ts.aaCover.set(hull.id, cover.held); else ts.aaCover.delete(hull.id);
         flag = cover.flag;
       }
-      return { role: 'crew', vehicleId: crew.vehicleId, seatId: crew.seatId, prio: crew.prio, flag, ...(crew.slot?.recall ? { recall: true } : {}),
+      const assignment = { role: 'crew', vehicleId: crew.vehicleId, seatId: crew.seatId, prio: crew.prio, flag,
         friendlyYaw: flag ? bearing(flag, this.view?.bases?.[ts.team] ?? flag) : null };
+      if (crew.slot?.recall) assignment.recall = true;
+      return assignment;
     }
     // A bot on foot booked for a map event task (a crate, a charge) walks to it instead of a squad ride's seat.
-    const evented = !p?.vehicleId && ts.eventAssign?.has(String(id));
-    for (const transit of evented ? [] : ts.transits.values()) {
-      const seatId = transit.seats.get(String(id));
-      if (seatId) return { role: 'transit', vehicleId: transit.vehicleId, seatId, transit, destination: transit.destination };
+    if (ts.transits.size && (!ts.eventAssign?.has(key) || this.game.entities.get(id)?.vehicleId)) {
+      for (const transit of ts.transits.values()) {
+        const seatId = transit.seats.get(key);
+        if (seatId) return { role: 'transit', vehicleId: transit.vehicleId, seatId, transit, destination: transit.destination };
+      }
     }
-    const hitch = ts.hitches.get(String(id));
+    const hitch = ts.hitches.get(key);
     if (hitch) return { role: 'hitch', vehicleId: hitch.vehicleId, seatId: hitch.seatId, driverId: hitch.driverId };
     return null;
   }
@@ -1407,15 +1410,21 @@ export class BotCommander {
     // Breakthrough: a body on the wrong side of the front (a defender behind the
     // lost sector's line, an attacker past the lead) walks back to the nearest
     // active flag first, shooting on the move, before the out-of-bounds timer runs out.
-    const fallback = this.frontFallback(p, team, view);
-    if (fallback) return fallback;
+    if (view.breakthrough) {
+      const fallback = this.frontFallback(p, team, view);
+      if (fallback) return fallback;
+    }
     // A class job at hand (a revive, a comm answer, a hurt mate, a damaged hull) comes before
     // a map event task the commander booked this bot for (plant, defuse, hold, claim).
     const kit = this.kitOf(p);
-    const role = this.roleGoal(p, kit, ts, now);
-    if (role) return role;
-    const eventTask = mapEventGoal(this, p, ts);
-    if (eventTask) return eventTask;
+    if (kit === 'engineer' || KITS[kit]?.ability === 'revive' || KITS[kit]?.aura === 'heal' || ts.commAssign?.size) {
+      const role = this.roleGoal(p, kit, ts, now);
+      if (role) return role;
+    }
+    if (ts.eventAssign?.size) {
+      const eventTask = mapEventGoal(this, p, ts);
+      if (eventTask) return eventTask;
+    }
     const squad = ts.memberSquad?.get(String(p.id));
     const order = squad?.order;
     // Low on ammo or bandages: restock at the nearest held flag's supply cache first.
@@ -1424,6 +1433,11 @@ export class BotCommander {
     let flag = order ? view.flags.find(f => f.id === order.flagId) : null;
     if (!flag) flag = this.focusFlag(ts);
     if (!flag) return spectate;
+    return this.captureGoal(p, now, team, view, ts, kit, squad, order, flag);
+  }
+
+  /** Position for the current squad order, after urgent jobs and supply runs. */
+  captureGoal(p, now, team, view, ts, kit, squad, order, flag) {
     // Capture flow (bot-flag-flow.js): a bot in a zone its team is taking stays until the flag
     // turns, and one passing an undefended enemy flag takes it on the way.
     const local = this.localFlag(p, team, ts, view, order, flag);
@@ -1473,7 +1487,7 @@ export class BotCommander {
       }
     }
     let point, arrive = 2.5, escort = false;
-    if (medic) {
+    if (medic && stance !== 'defend') {
       // Medic: no body to revive and no hurt mate, so it trails a mate to keep the heal aura
       // on someone. Standing in a zone it is taking, it only trails mates inside it too.
       const inZone = flat(p, flag) <= flag.radius * 0.85 && Math.abs(p.y - flag.y) <= 8 && flag.owner !== team;
@@ -1500,8 +1514,10 @@ export class BotCommander {
       point = this.walkablePoint({ x: flag.x + Math.cos(angle) * r, y: flag.y, z: flag.z + Math.sin(angle) * r }) ?? target;
     }
     // A fallen (or failing) Iron Bridge: points on the span move to the bridgehead on the bot's bank.
-    return { kind: 'capture', target, interact: false, stance: stance === 'defend' ? 'defend' : 'attack', point: avoidSpan(this.game, point, p),
-      arrive, lookYaw: towardEnemy ?? this.enemyAxis(flag, team), ...(escort ? { escort } : {}) };
+    const goal = { kind: 'capture', target, interact: false, stance: stance === 'defend' ? 'defend' : 'attack', point: avoidSpan(this.game, point, p),
+      arrive, lookYaw: towardEnemy ?? this.enemyAxis(flag, team) };
+    if (escort) goal.escort = true;
+    return goal;
   }
 
   /**
@@ -1600,8 +1616,10 @@ export class BotCommander {
       }
     }
     // A teammate's comm rose request this bot answers (server/bot-comms.js): medic, ammo, repair.
-    const answer = commGoal(this, p, kit, ts, now);
-    if (answer) return answer;
+    if (ts.commAssign?.size) {
+      const answer = commGoal(this, p, kit, ts, now);
+      if (answer) return answer;
+    }
     if (KITS[kit]?.aura === 'heal') {
       const mate = this.hurtMate(p, ts, now);
       if (mate) {
@@ -1659,9 +1677,7 @@ export class BotCommander {
    */
   hurtMate(p, ts, now) {
     const id = key(p);
-    const inFight = (this.view?.flags ?? []).some(f => (f.owner !== ts.team || f.state !== 'idle')
-      && flat(f, p) <= f.radius && Math.abs(f.y - p.y) <= 8);
-    const range = inFight ? HEAL_ZONE_RANGE : HEAL_SEEK_RANGE;
+    let inFight;
     let best = null;
     for (const mate of this.game.entities.values()) {
       if (mate === p || mate.state !== 'alive' || mate.vehicleId) continue;
@@ -1669,7 +1685,13 @@ export class BotCommander {
       const share = Number.isFinite(mate.hp) ? mate.hp / max : 1;
       if (!(share < HEAL_SEEK_BELOW) || !finitePoint(mate) || Math.abs(mate.y - p.y) > 6) continue;
       const d = flat(mate, p);
-      if (d > range || String(mate.id) === id || this.teamOf(mate) !== ts.team || this.claimedByOther(`heal:${mate.id}`, id, now)) continue;
+      if (d > HEAL_SEEK_RANGE || String(mate.id) === id || this.teamOf(mate) !== ts.team || this.claimedByOther(`heal:${mate.id}`, id, now)) continue;
+      // Only mates in the outer band need the flag check.
+      if (d > HEAL_ZONE_RANGE) {
+        inFight ??= (this.view?.flags ?? []).some(f => (f.owner !== ts.team || f.state !== 'idle')
+          && Math.abs(f.y - p.y) <= 8 && flat(f, p) <= f.radius);
+        if (inFight) continue;
+      }
       const score = d + share * 30;
       if (!best || score < best.score) best = { mate, score };
     }

@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import { CONQUEST_CONTRACT_VERSION, CONQUEST_EVENT_KINDS, SCORE_CATEGORIES, SCORE_POINTS } from '../shared/conquest-contract.js';
 import { CAREER_REWARDS } from '../shared/career.js';
+import { WEAPON_IDS } from '../shared/combatmath.js';
 import { decodeConquestPlayer } from '../shared/conquest-contract.js';
 import { AIR, MC_WATER } from '../shared/world/blocks.js';
 import { getMapMeta } from '../shared/worlddata.js';
@@ -23,7 +24,7 @@ import {
 import { IRON_BRIDGE, IRON_BRIDGE_RULES, bridgeBlastDamage } from '../shared/conquest-bridge.js';
 import { MapEventSystem, mapEventsOptionFromEnv } from '../server/modes/conquest/map-events/system.js';
 import { planBoxEdit } from '../server/modes/conquest/map-events/staged-edits.js';
-import { TASK_RANGE, hazardAt, hazardEscape, mapEventGoal, planMapEventTasks } from '../server/bot-map-events.js';
+import { TASK_RANGE, hazardAt, hazardEscape, mapEventGoal, mapEventShoot, planMapEventTasks } from '../server/bot-map-events.js';
 import { mapEventBanner } from '../public/js/ui/conquest/map-events.js';
 import { interactModel } from '../public/js/ui/conquest-hud-state.js';
 import { mapEventAudio } from '../public/js/audio/objective-cues.js';
@@ -38,6 +39,38 @@ assert.equal(SCORE_POINTS.map_event, 200);
 assert(SCORE_CATEGORIES.objective.includes('map_event') && CAREER_REWARDS.conquestObjective.major.includes('map_event'), 'objective points, major career XP');
 assert.deepEqual(parseConquestIntent({ t: 'conquest', support: { type: 'use', targetId: 'dam:0' } }), { type: 'support', support: 'use', targetId: 'dam:0' });
 assert.throws(() => defineMapEvent({ id: 'Bad Id', maps: ['frontier'], kind: 'levolution' }), /must match/);
+
+// A scan without ammunition still consumes its interval. A live booking can be
+// checked directly, but disappearing orders and expired jobs drop immediately.
+{
+  let views = 0;
+  const task = { id: 'demolish', kind: 'demolish', priority: 2, shoot: { point: { x: 50, y: 1.6, z: 0 } } };
+  const team = { eventAssign: new Map([['bot', task.id]]), eventTasks: new Map([[task.id, task]]) };
+  const commander = { teams: new Map([['alpha', team]]) };
+  const game = { mode: { policy: { conquestView() { views++; return null; } } }, solidAt: () => false };
+  const br = {}, p = { id: 'bot', x: 0, y: 0, z: 0, weapon: 0, mag: [], reserve: [] };
+  const slot = WEAPON_IDS.indexOf('rocket');
+  const scan = now => mapEventShoot(game, br, p, {}, now, 0.02, [0, slot], 1, 1, 'alpha', commander);
+  assert(!scan(0));
+  p.reserve[slot] = 1;
+  assert(!scan(499));
+  assert.equal(views, 0);
+  assert(scan(500));
+  assert(scan(501));
+  assert.equal(views, 1, 'a current booking needs no other event tasks to confirm it');
+  team.eventAssign.clear();
+  assert(!scan(502));
+  assert.equal(br.eventShoot, null);
+  team.eventAssign.set('bot', task.id);
+  assert(!scan(999));
+  assert(scan(1000));
+  assert(scan(9000));
+  assert.equal(br.eventShoot.giveUpAt, 9000);
+  p.reserve[slot] = 0;
+  assert(!scan(9001));
+  assert.equal(br.eventShoot, null);
+  assert.equal(br.eventShootScanAt, 9501, 'expiry starts a fresh scan on the same tick');
+}
 
 // ---------------------------------------------------------------- fixture world
 const B = getMapMeta('frontier').conquest.flags.find(f => f.id === 'B');

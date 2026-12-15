@@ -59,7 +59,9 @@ function facingCandidates(set, kind, yaw) {
   const entries = [];
   for (const node of set[kind]) {
     const side = direction === null ? 0 : Math.abs(wrap(bearing(set.flag, node) - direction));
-    if (side <= halfAngle) entries.push({ node, side });
+    if (side <= halfAngle) entries.push(armor ? { node, side } : {
+      node, angleCost: side * 25, heightCredit: Math.max(0, node.height) * 3, rangeCost: Math.abs(node.dist - 85) * 0.3,
+    });
   }
   const result = armor ? entries
     .sort((a, b) => a.side - b.side || Math.abs(a.node.dist - 60) - Math.abs(b.node.dist - 60))
@@ -81,6 +83,7 @@ export class CoverIndex {
     // Rays pass the gaps of shaped cells and stop at their thin parts, as bullets and
     // sight do: a rail a round passes over or through is no shield.
     this.solidAt = (x, y, z) => isSolidBlock(game.world.getBlock(x, y, z));
+    this.solidAt.rayPredicate = () => game.world.getBlock.solidVoxel;
     this.solidAt.shapeAt = (x, y, z) => game.world.shapeAt?.(x, y, z) ?? null;
     this.solidAt.hasShapes = () => game.world.hasShapes === true;
     this.solidAt.groundField = () => game.world.groundField?.() ?? null;
@@ -364,9 +367,12 @@ export class CoverIndex {
     const set = this.sets.get(flagId);
     if (!set) return null;
     let best = null, bestScore = Infinity;
-    for (const { node, side } of facingCandidates(set, 'overwatch', friendlyYaw)) {
-      const score = Math.hypot(node.x - from.x, node.z - from.z) * 0.4 + side * 25 - Math.max(0, node.height) * 3
-        + Math.abs(node.dist - 85) * 0.3;
+    for (const { node, angleCost, heightCredit, rangeCost } of facingCandidates(set, 'overwatch', friendlyYaw)) {
+      const dx = node.x - from.x, dz = node.z - from.z;
+      // Neither axis alone can be longer than the walk. Rejected candidates
+      // cannot beat the current pick, even if they are unclaimed.
+      if (Math.max(Math.abs(dx), Math.abs(dz)) * 0.4 + angleCost - heightCredit + rangeCost >= bestScore) continue;
+      const score = Math.hypot(dx, dz) * 0.4 + angleCost - heightCredit + rangeCost;
       if (score < bestScore && !this.claimedByOther(node, id, now)) { bestScore = score; best = node; }
     }
     return best;

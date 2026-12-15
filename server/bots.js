@@ -80,8 +80,11 @@ const RETREAT_MS = 4000;          // how long a retreat lasts
 const RETREAT_COOLDOWN_MS = 2500; // before the next panic
 const STRAFE_HZ = 1.5;            // perpendicular wobble while fighting
 const LEAD_S = 0.08;              // seconds of target motion a fully skilled bot leads
-const SCAN_EVERY = 2;             // idle bots look for new targets every n ticks
+const SCAN_EVERY = 2;             // full sweeps alternate with tracking a contact
 const LISTEN_EVERY = 3;           // ... and listen every n ticks
+// Quiet Conquest bots reconsider their controls on their hearing tick (20 Hz).
+// The server still integrates held input, physics and objectives at 60 Hz.
+const CRUISE_TICKS = LISTEN_EVERY;
 const HEARD_STEP_MS = 2500;       // how long footsteps stay worth a look
 const RECOIL_RESET_DEFAULT_MS = 280;
 const JUMP_CD_MS = 650;           // between hops
@@ -357,6 +360,11 @@ class Brain {
     this.kitSlots = [];
     this.turnErgonomics = null;
     this.turnSpeed = 0;
+    this.deferredSeconds = 0;
+    this.inputState = null;
+    this.inputVehicle = null;
+    this.inputSeat = null;
+    this.inputWeapon = null;
     this.detourUntil = 0;
     // Stuck watchdog (positions latched lazily on first tick).
     this.intendsMove = false;
@@ -506,12 +514,32 @@ class BotManager {
     this.vehicleDriving.update(this.brains, now);
     this.aircraftDriving.update(this.brains, now);
     this.titanfall.update(this.brains, now);
+    const cruise = this.game.mode.mode === 'conquest' && this.game.mode.phase === 'live'
+      && dtS > 0 && dtS * CRUISE_TICKS <= 1 / 20;
     for (let i = this.brains.length - 1; i >= 0; i--) {
       const br = this.brains[i];
       const p = this.game.entities.get(br.id);
       if (!p) { this.brains.splice(i, 1); continue; }
+      // Reuse only continuous, non-firing controls. Damage, a new life, a seat
+      // or weapon change and an ongoing engagement all get immediate decisions.
+      // Never replay an action by submitting a previous packet a second time.
+      const input = p.input;
+      const quiet = cruise && input && br.lastLives === p.lives && br.inputState === p.state
+        && br.inputVehicle === p.vehicleId && br.inputSeat === p.vehicleSeatId && br.inputWeapon === p.weapon
+        && !(p.hp < br.lastHp) && !p.charging && !input.wantFire && !input.throwGrenade && !input.quickMelee
+        && !(br.enemyId && br.noticeProgress >= 1) && !br.inBurst;
+      if (quiet && (this.tickIndex + br.index) % CRUISE_TICKS !== 0 && br.deferredSeconds < (CRUISE_TICKS - 1) * dtS) {
+        br.deferredSeconds += dtS;
+        continue;
+      }
+      const elapsed = quiet ? dtS + br.deferredSeconds : dtS;
+      br.deferredSeconds = 0;
+      br.inputState = cruise ? p.state : null;
+      br.inputVehicle = p.vehicleId;
+      br.inputSeat = p.vehicleSeatId;
+      br.inputWeapon = p.weapon;
       this.watchStuck(br, p, now);
-      this.game.applyInput(br.id, this.think(br, p, now, dtS));
+      this.game.applyInput(br.id, this.think(br, p, now, elapsed));
     }
   }
 
@@ -1074,10 +1102,12 @@ class BotManager {
 
   /** Conquest: nearest visible threat over infantry, exposed crew and hulls, scored by danger and armour effect. */
   pickThreat(p, br, ownedSlots, now) {
-    // A held target is re-checked every tick; full sweeps (five raycasts per
-    // candidate, infantry and hulls) take turns like pickTarget's idle scan.
-    // An idle bot off its turn keeps the last sweep's danger and waits a tick.
-    const scan = !((this.tickIndex + br.index) % SCAN_EVERY);
+    // Recheck a held target on every decision. Full sweeps (five raycasts
+    // per candidate) alternate with direct checks once a fight begins.
+    const turn = this.tickIndex + br.index;
+    // Cruise decisions see and hear together. Otherwise an idle bot would
+    // miss half its scans when the two staggered schedules cross.
+    const scan = turn % SCAN_EVERY === 0 || (!br.enemyId && this.game.mode.mode === 'conquest' && turn % CRUISE_TICKS === 0);
     if (!scan && !br.enemyId) return null;
     // An Engineer carrying a loaded STINGER scans the sky out to its lock range.
     const stinger = STINGER_SLOT >= 0 && ownedSlots.includes(STINGER_SLOT) && (p.mag[STINGER_SLOT] > 0 || p.reserve[STINGER_SLOT] > 0);

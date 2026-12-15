@@ -137,7 +137,6 @@ export function goalOutOfHazards(game, goal, p, team) {
  */
 export function planMapEventTasks(commander, ts, now, view = commander.view) {
   const posted = [...(mapEventsView(commander.game).tasks?.[ts.team] ?? []), ...planStructureTasks(commander, ts, now)];
-  const structures = new Map(structureViews(commander.game).map(s => [s.id, s]));
   const alerts = ts.eventAlerts ??= new Map();
   const alerted = t => {
     if (!Number.isFinite(t.alert)) return true;
@@ -150,6 +149,7 @@ export function planMapEventTasks(commander, ts, now, view = commander.view) {
   ts.eventAssign = new Map();
   bookStructureHulls(commander, ts, tasks);
   if (!tasks.length) return;
+  const structures = new Map(structureViews(commander.game).map(s => [s.id, s]));
   const humanSquads = new Set();
   for (const squad of ts.squads?.values?.() ?? []) if (squad.order?.human) humanSquads.add(squad.id);
   // A bot taking a flag (in a zone its team is turning, or passing an undefended one) stays on it.
@@ -191,7 +191,7 @@ export function planMapEventTasks(commander, ts, now, view = commander.view) {
   for (const task of tasks) {
     const want = Math.max(1, task.squad | 0);
     const keep = bots.filter(p => prior.get(String(p.id)) === task.id && !booked.has(String(p.id)) && eligible(p, task, true)).slice(0, want);
-    const fresh = bots.filter(p => !booked.has(String(p.id)) && !keep.includes(p) && eligible(p, task))
+    const fresh = keep.length === want ? [] : bots.filter(p => !booked.has(String(p.id)) && !keep.includes(p) && eligible(p, task))
       .map(p => ({ p, d: flat(p, task.point) + (commander.kitOf(p) === 'medic' ? MEDIC_TASK_PENALTY : 0)
         + (task.mines && !carriesLauncher(p, task.launchers) ? MINE_TASK_PENALTY : 0) }))
       .sort((a, b) => a.d - b.d).slice(0, Math.max(0, want - keep.length)).map(row => row.p);
@@ -235,22 +235,26 @@ function launcherSlot(p, ownedSlots, projectiles) {
   return ownedSlots.find(s => projectiles.includes(WEAPONS[WEAPON_IDS[s]]?.projectile) && (p.mag[s] > 0 || p.reserve[s] > 0));
 }
 
-/**
- * The shoot targets open to this bot: the events' posted `shoot` tasks, plus
- * the support of the `demolish` task its commander booked it for (as a shoot
- * task under the demolish task's id).
- */
-function shootTasks(game, p, team, commander = null) {
-  const tasks = (mapEventsView(game).tasks?.[team] ?? []).filter(t => t.kind === 'shoot');
+/** A booked support stays available until the commander withdraws the order. */
+function bookedSupport(commander, team, p) {
   const ts = commander?.teams?.get?.(team);
   const booked = ts?.eventTasks?.get(ts.eventAssign?.get(String(p.id)));
-  if (booked?.kind === 'demolish' && booked.shoot) tasks.push({ ...booked.shoot, id: booked.id, priority: booked.priority });
-  return tasks;
+  return booked?.kind === 'demolish' && booked.shoot ? booked : null;
+}
+
+function stillPosted(game, p, team, commander, id) {
+  if (bookedSupport(commander, team, p)?.id === id) return true;
+  return mapEventsView(game).tasks?.[team]?.some(t => t.kind === 'shoot' && t.id === id);
 }
 
 /** The shoot task of `team` this bot can take now (range, launcher, a clear line), or null. */
 function shootTaskFor(game, p, team, ownedSlots, commander = null) {
-  const tasks = shootTasks(game, p, team, commander);
+  // Don't compile a map's event orders on behalf of a bot without a loaded
+  // projectile weapon. The caller still advances the normal scan timer.
+  if (!ownedSlots.some(s => WEAPONS[WEAPON_IDS[s]]?.projectile && (p.mag[s] > 0 || p.reserve[s] > 0))) return null;
+  const tasks = (mapEventsView(game).tasks?.[team] ?? []).filter(t => t.kind === 'shoot');
+  const booked = bookedSupport(commander, team, p);
+  if (booked) tasks.push({ ...booked.shoot, id: booked.id, priority: booked.priority });
   if (!tasks.length) return null;
   const eye = [p.x, p.eyeY ?? p.y + 1.6, p.z];
   let best = null;
@@ -276,7 +280,7 @@ function shootTaskFor(game, p, team, ownedSlots, commander = null) {
 export function mapEventShoot(game, br, p, inp, now, dtS, ownedSlots, turnRate, pitchTurnRate, team, commander = null) {
   if (!p || p.vehicleId || !team) { if (br) br.eventShoot = null; return false; }
   let job = br.eventShoot;
-  if (job && (now > job.giveUpAt || !shootTasks(game, p, team, commander).some(t => t.id === job.task.id))) job = br.eventShoot = null;
+  if (job && (now > job.giveUpAt || !stillPosted(game, p, team, commander, job.task.id))) job = br.eventShoot = null;
   if (!job && now >= (br.eventShootScanAt ?? 0)) {
     br.eventShootScanAt = now + SHOOT_SCAN_MS;
     const found = shootTaskFor(game, p, team, ownedSlots, commander);
@@ -391,7 +395,14 @@ function roadCosts(graph, start, closed) {
   return costs;
 }
 
-const nearestNode = (graph, point) => graph.nodes.reduce((best, n) => (!best || flat(n, point) < flat(best, point) ? n : best), null);
+function nearestNode(graph, point) {
+  let best = null, nearest = Infinity;
+  for (const node of graph.nodes) {
+    const d = flat(node, point);
+    if (!best || d < nearest) { best = node; nearest = d; }
+  }
+  return best;
+}
 const DENIAL_CACHE = new WeakMap(), COST_CACHE = new WeakMap();
 
 /** The road graph is static. Only the start node and the set of closures change its route costs. */
