@@ -551,15 +551,10 @@ async function main() {
     const address = server.address();
     const boundPort = address && typeof address === 'object' ? address.port : port;
     console.log(`voxel-blitz listening on :${boundPort}`);
-    // Secondary battlefields (Redrock Canyon, Ironfjord, ...) prepare after a
-    // short startup grace window in yielded steps so post-deploy HTTP bursts
-    // never stall on the event loop, while still warming before rooms use them.
+    // Defer unsliced work on secondary battlefields until there are no rooms.
+    // Explicit map selection still builds a cold map on demand.
     if (process.env.VOXEL_BATTLEFIELD_WARM !== '0') {
       const secondary = BATTLEFIELD_MAP_IDS.filter(id => id !== 'frontier');
-      const yieldStep = () => new Promise(resolve => afterRoomTick(() => {
-        const t = setTimeout(resolve, 20);
-        t.unref();
-      }));
       secondaryWarmTimer = setTimeout(async () => {
         secondaryWarmTimer = null;
         for (const id of secondary) {
@@ -567,7 +562,7 @@ async function main() {
           try {
             const timings = await prepareBattlefieldAsync(id, {
               structural,
-              yieldStep,
+              isBusy: () => manager.rooms.size > 0,
               schedule: afterRoomTick,
               isCancelled: () => shuttingDown,
             });

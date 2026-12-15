@@ -4,7 +4,7 @@
 // server builds them at boot, or in short slices between room ticks.
 //
 // - The battlefields (Frontier synchronous, before listening; Redrock Canyon
-//   right after a room tick once listening): template, metadata, wire bytes,
+//   and Ironfjord between rooms once listening): template, metadata, wire bytes,
 //   surface graph, road graph, the bots' per-flag cover sets and the
 //   structural template field.
 // - Flat-floor maps (sliced, after listening): the bots' ground grid
@@ -59,67 +59,73 @@ export function prepareBattlefield(id, { structural = true } = {}) {
 
 /**
  * Asynchronous yielded variant of `prepareBattlefield` for post-listen
- * secondary battlefields (Redrock Canyon, Ironfjord). Yields to the event loop
- * between phases and slices structure template compilation so incoming HTTP
- * traffic immediately after a deploy/restart is never frozen for seconds.
+ * secondary battlefields (Redrock Canyon, Ironfjord). A single terrain build
+ * or serialization can take longer than a second. Only begin these stages when
+ * idle, checking again after each yield in case a player just opened a room.
+ * The structure compiler already works in bounded slices between ticks.
  */
 export async function prepareBattlefieldAsync(id, {
   structural = true,
-  yieldStep = () => new Promise(resolve => setTimeout(resolve, 20).unref()),
+  yieldStep = ms => new Promise(resolve => setTimeout(resolve, ms).unref()),
   schedule = (fn) => setImmediate(fn),
   isCancelled = () => false,
+  isBusy = () => false,
 } = {}) {
-  const started = performance.now();
+  // An idle wait can span an entire match. Keep it out of the boot timings.
+  let pausedMs = 0;
+  const workClock = () => performance.now() - pausedMs;
+  const idleSlot = async () => {
+    const before = performance.now();
+    do {
+      if (isCancelled()) return false;
+      await yieldStep(isBusy() ? 500 : 20);
+    } while (isBusy());
+    pausedMs += performance.now() - before;
+    return !isCancelled();
+  };
+  if (!await idleSlot()) return null;
+  const started = workClock();
   const mapMeta = getMapMeta(id);
-  if (isCancelled()) return null;
-  await yieldStep();
-  if (isCancelled()) return null;
+  if (!await idleSlot()) return null;
 
   const world = createMapState(id);
-  await yieldStep();
-  if (isCancelled()) return null;
+  if (!await idleSlot()) return null;
 
   world.serializeWorld();
   world.mapFrame();
-  await yieldStep();
-  if (isCancelled()) return null;
+  if (!await idleSlot()) return null;
 
   world.groundField();
-  await yieldStep();
-  if (isCancelled()) return null;
+  if (!await idleSlot()) return null;
 
   surfaceNavigation(world);
-  await yieldStep();
-  if (isCancelled()) return null;
+  if (!await idleSlot()) return null;
 
   roadGraph({ mapMeta });
-  await yieldStep();
-  if (isCancelled()) return null;
+  if (!await idleSlot()) return null;
 
-  const coverStarted = performance.now();
+  const coverStarted = workClock();
   const coverIndex = new CoverIndex({ world, mapMeta });
   for (const flag of mapMeta.conquest?.flags ?? []) {
-    if (isCancelled()) return null;
     coverIndex.ensure([flag]);
-    await yieldStep();
+    if (!await idleSlot()) return null;
   }
-  const cover = performance.now() - coverStarted;
-  if (isCancelled()) return null;
+  const cover = workClock() - coverStarted;
 
   let field = null;
   if (structural) {
     const fieldStarted = performance.now();
-    await warmStructureTemplates([() => world], { schedule, sliceMs: 2 });
-    field = performance.now() - fieldStarted;
+    const slices = await warmStructureTemplates([() => world], { schedule, sliceMs: 2 });
+    field = slices.reduce((ms, row) => ms + row.ms, 0);
+    pausedMs += performance.now() - fieldStarted - field;
   }
   if (isCancelled()) return null;
 
   for (const def of mapEventsFor(id)) {
-    if (isCancelled()) return null;
+    if (!await idleSlot()) return null;
     MAP_EVENT_CONTROLLERS[def.id]?.prepare?.(world, def);
-    await yieldStep();
   }
-  return { total: performance.now() - started, cover, field };
+  return { total: workClock() - started, cover, field };
 }
 
 /**

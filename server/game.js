@@ -81,6 +81,8 @@ function runAfterTick() {
   const fn = afterTickQueue.shift();
   if (!fn) return;
   try { fn(); } catch (error) { console.error('[voxel-blitz] after-tick task failed:', error); }
+  // When the last room closes, there is no next tick to wake queued work.
+  if (tickingEngines === 0) flushAfterTick();
 }
 function flushAfterTick() {
   if (afterTickQueue.length && !afterTickScheduled) { afterTickScheduled = true; setImmediate(runAfterTick); }

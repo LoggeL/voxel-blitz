@@ -21,7 +21,7 @@ import { createMapState, getMapMeta } from '../shared/worlddata.js';
 import { STONE } from '../shared/world/blocks.js';
 import { groundNavigation, groundNavigationSteps, groundRoute, groundSegmentClear } from '../server/bot-navigation.js';
 import { CoverIndex } from '../server/bot-cover.js';
-import { prepareFrontier, warmConquestRoom, warmGroundGrids, groundGridMaps, runSliced } from '../server/boot-warmup.js';
+import { prepareBattlefieldAsync, prepareFrontier, warmConquestRoom, warmGroundGrids, groundGridMaps, runSliced } from '../server/boot-warmup.js';
 import { GameEngine, afterRoomTick } from '../server/game.js';
 import { attachBots } from '../server/bots.js';
 import { ServerDiagnostics, TickTiming } from '../server/diagnostics.js';
@@ -324,6 +324,36 @@ console.log(`spawn pick: ${spawnPicks} picks equal to the full scan (variety, pr
   console.log('Frontier warm-up: cover sets equal a cold build, the first room samples none');
 }
 
+// An occupied server can shut down before the first idle slot. The sentinel
+// map would throw if even the metadata lookup ran before that check.
+{
+  let cancelled = false;
+  assert.equal(await prepareBattlefieldAsync('unavailable', {
+    isBusy: () => true,
+    isCancelled: () => cancelled,
+    yieldStep: () => { cancelled = true; },
+  }), null);
+
+  // Open a room during each yield, then close it on the next poll. All
+  // phases must resume where they paused, without building flags twice.
+  const ensure = CoverIndex.prototype.ensure, flags = [];
+  let occupied = false;
+  CoverIndex.prototype.ensure = function (batch) {
+    assert.ok(!occupied, 'secondary map work pauses while a room is open');
+    flags.push(...batch.map(flag => flag.id));
+    return ensure.call(this, batch);
+  };
+  try {
+    await prepareBattlefieldAsync('frontier', {
+      structural: false,
+      isBusy: () => occupied,
+      yieldStep: () => { occupied = !occupied; },
+    });
+  } finally { CoverIndex.prototype.ensure = ensure; }
+  assert.deepEqual(flags, getMapMeta('frontier').conquest.flags.map(flag => flag.id));
+  console.log('Battlefield warm-up: defers during rooms, resumes exactly once per flag and cancels while busy');
+}
+
 // ---------------------------------------------------------------------------
 // 4b. Boot tick warm-up: a throwaway room changes no later room's play.
 // ---------------------------------------------------------------------------
@@ -353,10 +383,13 @@ console.log(`spawn pick: ${spawnPicks} picks equal to the full scan (variety, pr
   for (let i = 0; i < before.frames.length; i++) assert.equal(after.frames[i], before.frames[i], `snapshot ${i} equal after the warm-up room`);
   assert.deepEqual(after.bodies, before.bodies, 'bodies equal after the warm-up room');
   // It never started its clock: an after-tick task still runs at once.
-  let ran = false;
-  afterRoomTick(() => { ran = true; });
+  const idleWork = [];
+  afterRoomTick(() => { idleWork.push('grid'); });
+  afterRoomTick(() => { idleWork.push('structure'); });
   await new Promise(resolve => setImmediate(resolve));
-  assert.ok(ran, 'no room counts as ticking after the warm-up room');
+  assert.deepEqual(idleWork, ['grid'], 'idle warm-up still yields between slices');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(idleWork, ['grid', 'structure'], 'both idle queues progress without another room tick');
   console.log(`Conquest tick warm-up: ${Math.round(total)} ms (first tick ${first.toFixed(1)} ms), 300 seeded ticks equal before and after it`);
 }
 

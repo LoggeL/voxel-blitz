@@ -3,9 +3,7 @@ import { startServer, stopServer } from './lib/server-process.mjs';
 import { Client } from './lib/ws-client.mjs';
 import { BASTION_RULES, bastionPurchaseId, bastionWave } from '../shared/bastion.js';
 import { BARRICADE } from '../shared/world/blocks.js';
-// Background Conquest map generation shares the room's event loop. On slower
-// runners it can stall Bastion's fixed-step prep clock for several seconds.
-const server=startServer({failureContext:'Bastion lobby',env:{VOXEL_BATTLEFIELD_WARM:'0'}}), clients=[];
+const server=startServer({failureContext:'Bastion lobby'}), clients=[];
 const probeTotal=bastionWave('probe',1).total;
 try {
   const port=await server.port;
