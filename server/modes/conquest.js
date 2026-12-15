@@ -789,7 +789,7 @@ export class ConquestPolicy extends TdmPolicy {
       tickets: { ...this.ledger.tickets },
       bleed: this.ledger.snapshotBleed(),
       endsAt: this.ledger.endsAt,
-      squads: this.squads.map(),
+      squads: this.squads.view(),
       weather: this.weather.effects,
       bridge: this.bridge.view(),
       mapEvents: withTasks ? this.mapEvents.view() : this.mapEvents.navigationView(),

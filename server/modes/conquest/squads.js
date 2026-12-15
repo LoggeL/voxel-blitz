@@ -18,6 +18,7 @@ export class SquadRoster {
 
   clear() {
     this.seq = 0;
+    this.snapshot = null;
     this.members = new Map(); // playerId -> { team, squadId, since }
     this.squads = Object.fromEntries(CONQUEST_TEAMS.map(team => [team, new Map()])); // squadId -> Set(ids)
   }
@@ -42,6 +43,7 @@ export class SquadRoster {
     const id = String(playerId);
     const member = this.members.get(id);
     if (!member) return false;
+    this.snapshot = null;
     this.members.delete(id);
     const squads = this.squads[member.team];
     squads.get(member.squadId)?.delete(id);
@@ -57,6 +59,7 @@ export class SquadRoster {
     const prior = String(priorId), next = String(nextId);
     const member = this.members.get(prior);
     if (!member || this.members.has(next)) return false;
+    this.snapshot = null;
     this.members.delete(prior);
     this.members.set(next, member);
     const set = this.squads[member.team].get(member.squadId);
@@ -75,7 +78,14 @@ export class SquadRoster {
     return [...set].sort((a, b) => this.members.get(a).since - this.members.get(b).since);
   }
 
-  leaderOf(team, squadId) { return this.membersOf(team, squadId)[0] ?? null; }
+  leaderOf(team, squadId) {
+    let leader = null, earliest = Infinity;
+    for (const id of this.squads[team]?.get(squadId) ?? []) {
+      const { since } = this.members.get(id);
+      if (since < earliest) { leader = id; earliest = since; }
+    }
+    return leader;
+  }
 
   /** Same team and squad, distinct players. */
   areSquadmates(a, b) {
@@ -104,6 +114,9 @@ export class SquadRoster {
     return out;
   }
 
+  /** Shared read-only snapshot for consecutive ticks with the same roster. */
+  view() { return this.snapshot ??= this.map(); }
+
   sizes(team) { return [...this.squads[team].values()].map(set => set.size); }
 
   _teamSize(team) { let n = 0; for (const set of this.squads[team].values()) n += set.size; return n; }
@@ -128,6 +141,7 @@ export class SquadRoster {
   }
 
   _place(id, team, squadId) {
+    this.snapshot = null;
     this.squads[team].get(squadId).add(id);
     this.members.set(id, { team, squadId, since: ++this.seq });
   }

@@ -395,16 +395,25 @@ const inRing = (p, flag) => Math.abs(Math.hypot(p.x - flag.x, p.z - flag.z) - 6)
   assert(balanced(), 'balanced after joins');
   let rng = 7;
   for (let i = 0; i < 200; i++) {
+    const snapshot = roster.view();
+    assert.equal(roster.view(), snapshot, 'no roster change between ticks');
     rng = (rng * 1103515245 + 12345) % 2147483648;
     if (order.length > 2 && rng % 3 === 0) roster.remove(order.splice(rng % order.length, 1)[0]);
     else { const id = `q${i}`; roster.add(id, rng % 2 ? 'alpha' : 'bravo'); order.push(id); }
     assert(balanced(), `balanced after step ${i}: ${roster.sizes('alpha')} / ${roster.sizes('bravo')}`);
+    assert.deepEqual(roster.view(), roster.map(), 'the next snapshot reflects moves and balancing');
   }
   const [team, squadId, leader] = roster.tuples()[0];
   const members = roster.membersOf(team, squadId);
   assert.equal(leader, members[0], 'the leader is the longest-standing member');
-  roster.remove(leader);
+  const prior = roster.view();
+  assert(roster.rename(leader, 'replacement'));
+  assert.equal(roster.view().get('replacement').leaderId, 'replacement', 'hand-off preserves seniority');
+  assert(prior.has(leader) && !roster.view().has(leader), 'the prior snapshot is unchanged');
+  roster.remove('replacement');
   assert.equal(roster.leaderOf(team, squadId) ?? roster.tuples()[0][2], roster.membersOf(team, squadId)[0] ?? roster.tuples()[0][2], 'leadership passes on');
+  roster.clear();
+  assert.equal(roster.view().size, 0);
 }
 
 // --- forward spawns beat the old safest-spawn picker on distance to the fight ----------------
