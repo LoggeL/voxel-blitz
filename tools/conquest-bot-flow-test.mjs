@@ -172,21 +172,21 @@ function fixture(n, seed = 11) {
   return { game, bots, policy, list, enemy, events, place, kit, setFlag };
 }
 
-// Three bots on an empty approach take different turns. The engine consumes
+// Four bots on an empty approach take different turns. The engine consumes
 // their held inputs in between. Track the actual decisions and their time step.
 {
-  const f = fixture(3, 5);
+  const f = fixture(4, 5);
   const think = f.bots.think.bind(f.bots);
   const calls = [];
   f.bots.think = (br, p, now, dt) => {
     calls.push({ index: br.index, dt });
     return think(br, p, now, dt);
   };
-  for (let i = 0; i < 6; i++) f.game.step(TICK_MS);
+  for (let i = 0; i < 9; i++) f.game.step(TICK_MS);
   calls.length = 0;
-  for (let i = 0; i < 6; i++) f.game.step(TICK_MS);
-  assert.deepEqual(calls.map(c => c.index), [2, 1, 0, 2, 1, 0], 'one quiet brain per tick');
-  ok(calls.every(c => Math.abs(c.dt - 0.05) < 1e-8), 'each quiet decision accounts for the entire elapsed interval');
+  for (let i = 0; i < 8; i++) f.game.step(TICK_MS);
+  assert.deepEqual(calls.map(c => c.index), [3, 2, 1, 0, 3, 2, 1, 0], 'one quiet brain per tick');
+  ok(calls.every(c => Math.abs(c.dt - 4 * TICK_MS / 1000) < 1e-8), 'each quiet decision accounts for the entire elapsed interval');
   const [bot] = f.list;
   const [br] = f.bots.brains;
   const immediate = (change, label) => {
@@ -194,12 +194,19 @@ function fixture(n, seed = 11) {
     calls.length = 0;
     f.game.step(TICK_MS);
     ok(calls.some(c => c.index === 0 && Math.abs(c.dt - TICK_MS / 1000) < 1e-8), label);
-    while (f.bots.tickIndex % 3) f.game.step(TICK_MS);
+    while (f.bots.tickIndex % 4) f.game.step(TICK_MS);
   };
   immediate(() => { bot.hp -= 1; }, 'damage wakes a travelling bot');
   immediate(() => { bot.input.wantFire = true; }, 'a fire press is reconsidered on the very next tick');
-  immediate(() => { br.enemyId = f.enemy.id; br.noticeProgress = 1; }, 'a recognized opponent gets a full-rate response');
+  immediate(() => { br.inBurst = true; }, 'a burst keeps full-rate aim corrections between shots');
   immediate(() => { br.inputSeat = 'driver'; }, 'a seat change interrupts the held controls');
+  br.enemyId = f.enemy.id; br.noticeProgress = 1;
+  calls.length = 0;
+  f.game.step(TICK_MS);
+  f.game.step(TICK_MS);
+  const tracking = calls.filter(c => c.index === 0);
+  ok(tracking.length === 1 && Math.abs(tracking[0].dt - 2 * TICK_MS / 1000) < 1e-8,
+    'between bursts a recognized opponent is tracked at twice the travel rate');
   f.bots.dispose(); f.game.stop();
 }
 

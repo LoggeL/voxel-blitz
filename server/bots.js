@@ -82,9 +82,10 @@ const STRAFE_HZ = 1.5;            // perpendicular wobble while fighting
 const LEAD_S = 0.08;              // seconds of target motion a fully skilled bot leads
 const SCAN_EVERY = 2;             // full sweeps alternate with tracking a contact
 const LISTEN_EVERY = 3;           // ... and listen every n ticks
-// Quiet Conquest bots reconsider their controls on their hearing tick (20 Hz).
+// Quiet Conquest bots reconsider their controls every four ticks (15 Hz).
+// As a multiple of SCAN_EVERY, each turn includes a full sight sweep.
 // The server still integrates held input, physics and objectives at 60 Hz.
-const CRUISE_TICKS = LISTEN_EVERY;
+const CRUISE_TICKS = 4;
 const HEARD_STEP_MS = 2500;       // how long footsteps stay worth a look
 const RECOIL_RESET_DEFAULT_MS = 280;
 const JUMP_CD_MS = 650;           // between hops
@@ -414,6 +415,7 @@ class BotManager {
     this.solidAt = this.game.solidAt;
     this.brains = [];
     this.tickIndex = 0;                 // staggers idle scans and listening across bots
+    this.listenEvery = game.mode?.mode === 'conquest' ? CRUISE_TICKS : LISTEN_EVERY;
     this.vehicleDriving = new ConquestVehicleDriving(game, this);
     this.aircraftDriving = new ConquestAircraftDriving(game, this);
     // Conquest Support bots with the mortar gadget (place, man and fire it).
@@ -515,28 +517,30 @@ class BotManager {
     this.aircraftDriving.update(this.brains, now);
     this.titanfall.update(this.brains, now);
     const cruise = this.game.mode.mode === 'conquest' && this.game.mode.phase === 'live'
-      && dtS > 0 && dtS * CRUISE_TICKS <= 1 / 20;
+      && dtS > 0 && dtS <= 1 / 60;
     for (let i = this.brains.length - 1; i >= 0; i--) {
       const br = this.brains[i];
       const p = this.game.entities.get(br.id);
       if (!p) { this.brains.splice(i, 1); continue; }
       // Reuse only continuous, non-firing controls. Damage, a new life, a seat
-      // or weapon change and an ongoing engagement all get immediate decisions.
+      // or weapon change and an ongoing burst all get immediate decisions.
       // Never replay an action by submitting a previous packet a second time.
       const input = p.input;
-      // Flight controllers close the loop on the aircraft's current velocity.
-      // Holding cyclic or lift between ticks can prevent a transport landing.
-      const piloting = cruise && p.vehicleId && p.vehicleSeatId === 'driver'
-        && isAircraft(this.game.vehicles?.vehicles?.get(p.vehicleId)?.type);
-      const quiet = cruise && !piloting && input && br.lastLives === p.lives && br.inputState === p.state
+      // Jets need fine steering on fast passes. Transport pilots coordinate
+      // landings with the crew. A driver under lock needs the exact reaction time.
+      const vehicle = cruise && p.vehicleId && p.vehicleSeatId === 'driver' && this.game.vehicles?.vehicles?.get(p.vehicleId);
+      const precise = vehicle && (vehicle.type === 'plane' || vehicle.type === 'transport' || vehicle.lk >= 2 || vehicle.msl);
+      const canHold = cruise && !precise && input && br.lastLives === p.lives && br.inputState === p.state
         && br.inputVehicle === p.vehicleId && br.inputSeat === p.vehicleSeatId && br.inputWeapon === p.weapon
-        && !(p.hp < br.lastHp) && !p.charging && !input.wantFire && !input.throwGrenade && !input.quickMelee
-        && !(br.enemyId && br.noticeProgress >= 1) && !br.inBurst;
-      if (quiet && (this.tickIndex + br.index) % CRUISE_TICKS !== 0 && br.deferredSeconds < (CRUISE_TICKS - 1) * dtS) {
+        && !(p.hp < br.lastHp) && !p.charging && !input.wantFire && !input.throwGrenade && !input.quickMelee && !br.inBurst;
+      // Track a recognized opponent at 30 Hz between bursts. During a burst
+      // we decide every tick, including the release between trigger presses.
+      const stride = br.enemyId && br.noticeProgress >= 1 ? SCAN_EVERY : CRUISE_TICKS;
+      if (canHold && (this.tickIndex + br.index) % stride !== 0 && br.deferredSeconds < (stride - 1) * dtS) {
         br.deferredSeconds += dtS;
         continue;
       }
-      const elapsed = quiet ? dtS + br.deferredSeconds : dtS;
+      const elapsed = canHold ? dtS + br.deferredSeconds : dtS;
       br.deferredSeconds = 0;
       br.inputState = cruise ? p.state : null;
       br.inputVehicle = p.vehicleId;
@@ -622,10 +626,10 @@ class BotManager {
    * swim exit (the physics' own ledge grab, jump held) lands on dry footing.
    * Normally only exits roughly toward the route count (a planned river
    * crossing keeps swimming); a swimmer that has stopped making progress
-   * takes any exit that is not straight back. Checked every third tick.
+   * takes any exit that is not straight back. Checked on the hearing tick.
    */
   swimExit(br, p, inp, toward) {
-    if ((this.tickIndex + br.index) % 3 === 0) {
+    if ((this.tickIndex + br.index) % this.listenEvery === 0) {
       const sin = Math.sin(inp.yaw), cos = Math.cos(inp.yaw);
       let wx = (toward?.x ?? p.x) - p.x, wz = (toward?.z ?? p.z) - p.z;
       const length = Math.hypot(wx, wz);
@@ -994,7 +998,7 @@ class BotManager {
     const rangeScale = profile.sightRange / 120;
     // Listens skipped while fighting or on an urgent objective leave a stale
     // shotSeq baseline: re-baseline then instead of hearing those old shots.
-    const fresh = this.tickIndex - br.lastListenTick <= LISTEN_EVERY;
+    const fresh = this.tickIndex - br.lastListenTick <= this.listenEvery;
     br.lastListenTick = this.tickIndex;
     let best = null;
     for (const o of this.game.entities.values()) {
@@ -1108,10 +1112,7 @@ class BotManager {
   pickThreat(p, br, ownedSlots, now) {
     // Recheck a held target on every decision. Full sweeps (five raycasts
     // per candidate) alternate with direct checks once a fight begins.
-    const turn = this.tickIndex + br.index;
-    // Cruise decisions see and hear together. Otherwise an idle bot would
-    // miss half its scans when the two staggered schedules cross.
-    const scan = turn % SCAN_EVERY === 0 || (!br.enemyId && this.game.mode.mode === 'conquest' && turn % CRUISE_TICKS === 0);
+    const scan = (this.tickIndex + br.index) % SCAN_EVERY === 0;
     if (!scan && !br.enemyId) return null;
     // An Engineer carrying a loaded STINGER scans the sky out to its lock range.
     const stinger = STINGER_SLOT >= 0 && ownedSlots.includes(STINGER_SLOT) && (p.mag[STINGER_SLOT] > 0 || p.reserve[STINGER_SLOT] > 0);
@@ -1375,7 +1376,7 @@ class BotManager {
     // Ears fill in when the eyes have nothing: a heard position becomes a
     // remembered one. Sight memory of the same body is refreshed, a gunshot
     // outranks footsteps, and footsteps never overwrite a fresh sighting.
-    if (!enemy && combatAllowed && !objectiveUrgent && (this.tickIndex + br.index) % LISTEN_EVERY === 0) {
+    if (!enemy && combatAllowed && !objectiveUrgent && (this.tickIndex + br.index) % this.listenEvery === 0) {
       const heard = this.listen(br, p, profile);
       if (heard && (!br.lastSeen || br.lastSeen.id === heard.id || br.lastSeen.heard || heard.kind === 'shot')) {
         br.lastSeen = { id: heard.id, lives: heard.lives, heard: true,
