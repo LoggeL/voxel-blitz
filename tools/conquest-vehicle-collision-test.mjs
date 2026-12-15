@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { VehicleSystem } from '../server/sim/vehicles.js';
 import { hullFootprint, footprintsOverlap } from '../shared/vehicle-collision.js';
+import { createStateApi } from '../shared/world/state.js';
+import { AIR, STONE } from '../shared/world/blocks.js';
 function fixture(type='tank', x=20.2, z=20.2) {
   const walls = new Set();
   const p={id:'p',state:'alive',team:0,x,y:1,z,input:{keys:{},vehicleSteer:1},yaw:0,pitch:0};
@@ -50,4 +52,29 @@ function fixture(type='tank', x=20.2, z=20.2) {
   assert.equal(system.clearHull(v,v.x,v.y,v.z),false,'vehicle footprints cannot overlap');
   assert.equal(footprintsOverlap(a,hullFootprint('jeep',30,20,0)),false);
 }
-console.log('Vehicle collision: oriented corners, clearance, pivot, terrain, bounds and vehicle separation passed');
+{
+  // An aircraft passes through the same clear volume for several substeps.
+  // Changes to the world and other vehicles must take effect on the next query.
+  const { engine, system, v } = fixture('helicopter', 20, 20);
+  const dims = { sx: 48, sy: 48, sz: 48 };
+  const world = engine.world = createStateApi(new Uint8Array(48 ** 3), new Int16Array(48 ** 2), null, 'foundry', null, dims);
+  Object.assign(v, { y: 20, pitch: 0, roll: 0, grounded: false });
+  const clear = () => system.clearHull(v, v.x, v.y, v.z);
+  assert.equal(system.placement(v, 20, 20), null);
+  assert(clear());
+  system.vehicles.set('other', { id: 'other', type: 'jeep', hp: 100, x: 20, y: 20, z: 20, yaw: 0 });
+  assert(!clear(), 'an approaching hull still collides in clear air');
+  system.vehicles.delete('other');
+  const read = world.getBlock;
+  world.getBlock = (x, y, z) => x === 20 && y === 21 && z === 20 ? STONE : read(x, y, z);
+  assert(!clear(), 'a replacement voxel reader invalidates the shortcut');
+  world.getBlock = read;
+  world.setBlock(20, 21, 20, STONE);
+  assert(!clear(), 'a new wall in the last clear volume immediately blocks flight');
+  world.setBlock(20, 21, 20, AIR);
+  assert.equal(system.placement(v, 20, 20), null);
+  assert(clear());
+  for (let x = 14; x < 26; x++) for (let z = 14; z < 26; z++) world.setBlock(x, 19, z, STONE);
+  assert.equal(system.placement(v, 20, 20), 20, 'a new landing surface immediately supports the aircraft');
+}
+console.log('Vehicle collision: oriented corners, clearance, pivot, terrain, bounds, live airspace edits and vehicle separation passed');

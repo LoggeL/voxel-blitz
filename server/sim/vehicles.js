@@ -28,7 +28,7 @@ import { markLaunched } from './player.js';
 import { TitanSystem } from './titans.js';
 import { isTitanfall } from '../../shared/modes.js';
 import { isTitanType } from '../../shared/titan-contract.js';
-import { isWalkerType, isBoatType } from '../../shared/vehicle-defs.js';
+import { isBoatType } from '../../shared/vehicle-defs.js';
 import { MortarSystem } from './mortars.js';
 import { FpvSystem } from './fpv-drones.js';
 import { upgradeCode, upgradeScale } from '../../shared/vehicle-upgrades.js';
@@ -235,6 +235,7 @@ export class VehicleSystem {
     // Rest replay: a hull at rest whose collision pass would see exactly the
     // inputs of its last pass replays that pass's result (see advanceGround).
     this.restMemos = new WeakMap(); this.attitudeKeys = new WeakMap(); this.infantryTouches = 0;
+    this.airPockets = new WeakMap();
     this.bodySolidAt = this.shapedSolid(false); this.airBodySolidAt = this.shapedSolid(true);
     this.groundBlock = (x, y, z) => this.engine.world.getBlock(x, y, z);
     this.groundBlock.groundField = () => this.groundView();
@@ -442,10 +443,15 @@ export class VehicleSystem {
     if (y == null) Object.assign(v, before); else v.y = y;
   }
   ground(x, z, around, rise = 1, fall = 3) {
-    const world = this.engine.world, d = world.dimensions, limit = this.airLimit();
-    if (d && (x < -limit || z < -limit || x >= d.sx + limit || z >= d.sz + limit)) return null;
+    const world = this.engine.world, d = world.dimensions;
+    let cap = d?.sy ?? Infinity;
+    if (d && (x < 0 || z < 0 || x >= d.sx || z >= d.sz)) {
+      const apron = world.apron, limit = apron?.limit ?? 0;
+      if (x < -limit || z < -limit || x >= d.sx + limit || z >= d.sz + limit) return null;
+      cap = apron?.top ?? 0;
+    }
     // The column and every probed y are in bounds: solid() is isSolidBlock(getBlock()).
-    const bx = Math.floor(x), bz = Math.floor(z), cap = d ? this.columnTop(x, z) : Infinity;
+    const bx = Math.floor(x), bz = Math.floor(z);
     for (let y = Math.floor(around + rise - 0.001); y >= Math.floor(around - fall); y--)
       if (y >= 0 && y < cap && isSolidBlock(world.getBlock(bx, y, bz))) return y + 1;
     return null;
@@ -501,11 +507,14 @@ export class VehicleSystem {
     if (!(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z) && Number.isFinite(yaw)
       && Number.isFinite(v.pitch ?? 0) && Number.isFinite(v.roll ?? 0))) return false;
     const parts=vehicleHullParts(v,x,y,z,yaw),world=this.engine.world,d=world.dimensions,limit=this.airLimit();
-    const field=this.groundView();
+    const field=this.groundView(), pocket=this.airPockets.get(v);
+    const empty=pocket?.empty && pocket.world===world && pocket.read===world.getBlock && pocket.revision===world.mutationCount;
     if(field && aircraftOver(field,parts) > SMOOTH_HULL_RULES.airOverlap) return false;
     for(const part of parts) {
       const hull=part.hull;
       if(part.minY < -1e-7 || part.maxY > (VEHICLE_RULES[v.type].ceiling??180)+1e-7 || (d && (hull.minX<-limit||hull.maxX>d.sx+limit||hull.minZ<-limit||hull.maxZ>d.sz+limit)))return false;
+      if (empty && hull.minX >= pocket.x0 && hull.maxX <= pocket.x1 && hull.minZ >= pocket.z0
+          && hull.maxZ <= pocket.z1 && part.minY >= pocket.y0 && part.maxY <= pocket.y1) continue;
       // Voxel data ends at the map's height; beyond the map, at the apron's highest ground.
       const onMap=!d||hull.minX>=0&&hull.maxX<=d.sx&&hull.minZ>=0&&hull.maxZ<=d.sz;
       const cap=!d?Infinity:onMap?d.sy:Math.max(d.sy,world.apron?.top??0);
@@ -526,12 +535,35 @@ export class VehicleSystem {
     }
     return true;
   }
+  /** A flying hull probes almost the same air twice per substep. Certify a
+   * padded volume against live voxels, only for worlds that track edits.
+   * An occupied volume merely sends us through the original exact probes. */
+  overOpenAir(v, hull, feet, step) {
+    const world = this.engine.world, d = world.dimensions, revision = world.mutationCount;
+    if (!d || !Number.isSafeInteger(revision) || !world.getBlock.solidVoxel) return false;
+    const prev = this.airPockets.get(v);
+    if (prev && prev.world === world && prev.read === world.getBlock && prev.revision === revision
+        && hull.minX >= prev.x0 && hull.maxX <= prev.x1 && hull.minZ >= prev.z0 && hull.maxZ <= prev.z1
+        && feet - 3 >= prev.y0 && feet + step <= prev.y1) return prev.empty;
+    const x0 = Math.floor(hull.minX) - 3, x1 = Math.ceil(hull.maxX) + 3;
+    const z0 = Math.floor(hull.minZ) - 3, z1 = Math.ceil(hull.maxZ) + 3;
+    const y0 = Math.floor(feet) - 5, y1 = Math.ceil(feet + step) + 5;
+    if (x0 < 0 || z0 < 0 || x1 > d.sx || z1 > d.sz || y0 < 0) return false;
+    const pocket = { world, read: world.getBlock, revision, x0, x1, z0, z1, y0, y1, empty: false };
+    this.airPockets.set(v, pocket);
+    const solid = world.getBlock.solidVoxel, end = Math.min(d.sy, y1);
+    for (let y = y0; y < end; y++) for (let z = z0; z < z1; z++)
+      for (let x = x0; x < x1; x++) if (solid(x, y, z)) return false;
+    pocket.empty = true;
+    return true;
+  }
   placement(v, x, z) {
     // A boat rides the water surface (server/sim/boat.js); its wreck rests on the bed.
     if (isBoatType(v.type)) return boatPlacement(this, v, x, z);
     const def = VEHICLE_RULES[v.type], hull = hullFootprint(v.type, x, z, v.yaw);
     const maxStep = def.maxStep ?? 0.25, maxSlope = def.maxSlope ?? 0.1;
     const aircraft = isAircraft(v.type), offset = aircraft ? vehicleSupportOffset(v) : 0;
+    if (aircraft && !v.grounded && this.overOpenAir(v, hull, v.y + offset, maxStep)) return null;
     const cells=footprintCells(hull), heights=new Array(cells.length >> 1), spans=new Array(cells.length >> 1);
     // On smooth ground a column's support is the root height at which the hull
     // (tilted floor, or aircraft boxes) touches its surface or its voxel top.
@@ -851,14 +883,14 @@ export class VehicleSystem {
   /** Clear invalid references individually, leaving every other crew member seated. */
   cleanCrew(v) {
     if (!v.seatOccupants) v.seatOccupants = this.emptySeats(v.type);
-    const seen = new Set();
+    let seen;
     for (const seat of vehicleSeats(v)) {
       const id = vehicleSeatOccupantId(v, seat.id), p = id == null ? null : this.engine.entities.get(id);
       if (id == null) continue;
-      if (!p || seen.has(id) || p.state !== 'alive' || p.vehicleId !== v.id || p.vehicleSeatId !== seat.id || this.teamOf(p) !== v.team) {
+      if (!p || seen?.has(id) || p.state !== 'alive' || p.vehicleId !== v.id || p.vehicleSeatId !== seat.id || this.teamOf(p) !== v.team) {
         v.seatOccupants[seat.id] = null;
         if (p?.vehicleId === v.id && p.vehicleSeatId === seat.id) { p.vehicleId = null; p.vehicleSeatId = null; p.vehicleSeatExposed = false; this.clearSeatStance(p); }
-      } else seen.add(id);
+      } else (seen ??= new Set()).add(id);
     }
     v.occupantId = vehicleSeatOccupantId(v, vehicleDriverSeat(v)?.id ?? 'driver');
     if (v.occupantId == null) v.engineOn = false;
@@ -2125,7 +2157,8 @@ export class VehicleSystem {
     for (const v of this.vehicles.values()) {
       if (!(v.hp > 0)) continue;
       // Walkers and emplacements (the mortar's level baseplate) keep their own attitude and never go home.
-      const own = isWalkerType(v.type) || vehicleDef(v).handling === 'emplacement' || vehicleDef(v).handling === 'drone';
+      const handling = vehicleDef(v).handling;
+      const own = handling === 'walker' || handling === 'emplacement' || handling === 'drone';
       if (!own) this.updateAttitude(v, duration);
       this.mounts.step(v, duration);
       if (!own) this.checkAbandoned(v, duration);
@@ -2259,14 +2292,14 @@ export class VehicleSystem {
       // A fresh human pilot of an airborne hull holds the stick neutral until
       // their client's first mounted packet (vehicleControlId) arrives.
       if (p && p.seatGraceUntil > this.contactClock && p.seatGraceVehicleId === v.id && input.vehicleControlId !== v.id) input = TAKEOVER_HOLD_INPUT;
-      if (this.titans && vehicleDef(v).handling === 'walker') { this.titans.advance(v, p, input, dt); if (v.hp > 0) this.syncCrew(v); continue; }
-      if (vehicleDef(v).handling === 'emplacement') { this.mortars?.advance(v, dt); if (v.hp > 0) this.syncCrew(v); continue; }
-      if (vehicleDef(v).handling === 'drone') { this.fpv?.advance(v, dt); continue; }
+      const handling = vehicleDef(v).handling;
+      if (this.titans && handling === 'walker') { this.titans.advance(v, p, input, dt); if (v.hp > 0) this.syncCrew(v); continue; }
+      if (handling === 'emplacement') { this.mortars?.advance(v, dt); if (v.hp > 0) this.syncCrew(v); continue; }
+      if (handling === 'drone') { this.fpv?.advance(v, dt); continue; }
       const k=input.keys || {};
       const allowed = this.canOperate(p);
       v.engineOn=allowed;
       const throttle=allowed ? clamp(input.vehicleThrottle ?? ((k.f?1:0)-(k.b?1:0)),-1,1) : 0;
-      const handling = vehicleDef(v).handling;
       if (handling === 'rotor' || handling === 'fixedwing') {
         const steer = allowed ? clamp(input.vehicleSteer ?? ((k.r?1:0)-(k.l?1:0)),-1,1) : 0;
         this.advanceAircraft(v, p, input, { allowed, throttle, steer, brake: allowed ? clamp(input.vehicleBrake ?? (k.crouch ? 1 : 0), 0, 1) : 0 }, dt);
