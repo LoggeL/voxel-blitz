@@ -26,7 +26,7 @@
 // sections a collapse claims), and a chunk still unmeshed at its start is
 // built then, so every block stays drawn exactly once.
 import * as THREE from '../vendor/three.module.js';
-import { collapseMatrix, STRUCTURE_EVENT_KINDS, STRUCTURE_RULES } from '../../../shared/structure.js';
+import { collapseMatrix, collapseOffset, landedCell, tipSpeed, STRUCTURE_EVENT_KINDS, STRUCTURE_RULES } from '../../../shared/structure.js';
 import { blockSoundFor } from '../weapons/impacts.js';
 import { collapseFootprint, collapsePatches, StructureSpray } from './structure-spray.js';
 export { blockTintLinear } from './structure-spray.js';
@@ -202,6 +202,20 @@ export class StructureFx {
     return out;
   }
 
+  // Boot can take longer than a fall. Replay only still-moving chunks,
+  // never old impacts or terrain edits already applied by the map loader.
+  resumeFalls(initial, pending, serverNow) {
+    if (!Number.isFinite(serverNow)) return;
+    const live = new Map();
+    const take = event => {
+      if (event.kind === 'collapse' && event.at + event.land > serverNow) live.set(event.id, event);
+      else if (event.kind === 'collapseLand') live.delete(event.id);
+    };
+    initial?.forEach(take);
+    for (const tick of pending) tick.events?.forEach(take);
+    if (live.size) this.receive({ serverNow, events: [...live.values()] });
+  }
+
   // ---------------------------------------------------------------- receipt
 
   /**
@@ -307,8 +321,8 @@ export class StructureFx {
     const chunk = {
       id, event, at: Number(event.at) || 0, land, cells, index,
       ...collapseFootprint(cells, index, local, this.SX, this.SZ), seed: index[0] ^ event.at,
-      floor: minY + (event.v?.[1] || 0) * seconds - gravity * seconds * seconds / 2,
-      speed: Math.hypot(event.v?.[0] || 0, gravity * seconds - (event.v?.[1] || 0), event.v?.[2] || 0),
+      floor: event.hinge ? event.hinge[1] - event.hinge[3] : minY + (event.v?.[1] || 0) * seconds - gravity * seconds * seconds / 2,
+      speed: event.hinge ? tipSpeed(event, land, (maxY - minY + 1) * 0.65) : Math.hypot(event.v?.[0] || 0, gravity * seconds - (event.v?.[1] || 0), event.v?.[2] || 0),
       n: Number(event.n) || index.length, min: [minX, minY, minZ], max: [maxX, maxY, maxZ],
       material: dominantMaterial(types),
       group: null, meshes: [], state: 'waiting', rubble: null, rubbleSerial: 0, trailBeat: 0,
@@ -378,25 +392,47 @@ export class StructureFx {
     }
   }
 
+  // A toppled facade comes to rest on its front, with a different
+  // footprint. Rebuild only the cheap contact list, never a terrain mesh.
+  _tippedFootprint(chunk, impact) {
+    const m = collapseMatrix(chunk.event, chunk.land, this._matrix);
+    const cells = [], index = [], local = new Map(), min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < chunk.cells.length; i += 4) {
+      const pt = landedCell(m, chunk.cells[i], chunk.cells[i + 1], chunk.cells[i + 2]);
+      const k = this.index(...pt);
+      if (local.has(k)) continue;
+      index.push(k);
+      local.set(k, chunk.cells[i + 3]);
+      cells.push(...pt, chunk.cells[i + 3]);
+      for (let d = 0; d < 3; d++) {
+        min[d] = Math.min(min[d], pt[d]); max[d] = Math.max(max[d], pt[d]);
+      }
+    }
+    return { min, max, cells, ...collapseFootprint(cells, index, local, this.SX, this.SZ),
+      seed: chunk.seed, material: chunk.material, event: { p: [impact.x, impact.y, impact.z] } };
+  }
+
   _receiveLand(event, blocks) {
     if (![event.x, event.y, event.z].every(Number.isFinite)) return;
     const id = String(event.id ?? '');
     const chunk = this.chunkById.get(id) ?? this.recentLandings.get(id);
     this.recentLandings.delete(id);
     if (chunk) chunk.hasImpact = true;
+    const hinged = !!chunk?.event.hinge;
+    if (hinged && Number.isFinite(event.stop)) chunk.land = Math.max(0, Math.min(chunk.land, event.stop));
+    const contact = hinged ? this._tippedFootprint(chunk, event) : chunk;
+    if (hinged) { chunk.floor = contact.min[1]; chunk.speed = event.speed; }
     this.lands.push({ at: Number(event.at) || 0, x: event.x, y: event.y, z: event.z, n: Number(event.n) || 1,
-      speed: Number(event.speed) || 0, chunk: chunk || null });
+      speed: Number(event.speed) || 0, chunk: contact || null });
     // Rubble arrives with this snapshot but must appear when the chunk lands on the presented clock.
     if (!this.masking || !chunk || chunk.state === 'landed' || chunk.state === 'done' || !Array.isArray(blocks) || !blocks.length) return;
-    // Landing offset of the pivot (the server collides the unrotated blocks): d = p(land) - p.
-    const pose = collapseMatrix(chunk.event, chunk.land, this._matrix);
-    const p = chunk.event.p, off = [0, 0, 0];
-    off[0] = pose[0] * p[0] + pose[1] * p[1] + pose[2] * p[2] + pose[3] - p[0];
-    off[1] = pose[4] * p[0] + pose[5] * p[1] + pose[6] * p[2] + pose[7] - p[1];
-    off[2] = pose[8] * p[0] + pose[9] * p[1] + pose[10] * p[2] + pose[11] - p[2];
-    const x0 = chunk.min[0] + Math.floor(off[0]) - 1, x1 = chunk.max[0] + Math.ceil(off[0]) + 1;
-    const z0 = chunk.min[2] + Math.floor(off[2]) - 1, z1 = chunk.max[2] + Math.ceil(off[2]) + 1;
-    const y0 = chunk.min[1] + Math.floor(off[1]) - STRUCTURE_RULES.rubble.settle - 1, y1 = chunk.max[1] + Math.ceil(off[1]);
+    const { min, max } = contact;
+    // A hinged footprint already uses world coordinates. Ordinary panels
+    // use their original ballistic translation, independent of packet rounding.
+    const [dx, dy, dz] = hinged ? [0, 0, 0] : collapseOffset(chunk.event, chunk.land);
+    const x0 = min[0] + Math.floor(dx) - 1, x1 = max[0] + Math.ceil(dx) + 1;
+    const z0 = min[2] + Math.floor(dz) - 1, z1 = max[2] + Math.ceil(dz) + 1;
+    const y0 = min[1] + Math.floor(dy) - STRUCTURE_RULES.rubble.settle - 1, y1 = max[1] + Math.ceil(dy);
     const rubble = [];
     const SX = this.SX, SZ = this.SZ;
     for (let i = 0; i < blocks.length; i++) {
@@ -799,7 +835,8 @@ export class StructureFx {
     const until = chunk.at + chunk.land + STRUCTURE_FX.impactGraceMs;
     if (!chunk.hasImpact && this.clock < until && this.recentLandings.size < 32) {
       const { id, cells, rim, bottom, seed, min, material, event } = chunk;
-      this.recentLandings.set(id, { until, cells, rim, bottom, seed, min, material, event: { p: event.p }, state: 'done' });
+      this.recentLandings.set(id, { until, cells, rim, bottom, seed, min, material, land: chunk.land,
+        event: event.hinge ? event : { p: event.p }, state: 'done' });
     }
     const m = collapseMatrix(chunk.event, chunk.land, this._matrix);
     // The chunk breaks up: block-coloured chips from a sample of its blocks where they landed.

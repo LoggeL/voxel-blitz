@@ -740,6 +740,10 @@ export class LobbyManager {
         mastery: meta.mastery,
       });
 
+      // A late join's map already has the holes. Send any moving panels
+      // once, with their original clocks, so a warm client sees them fall.
+      if (room.gameMode === 'conquest' && room.engine.structure?.chunks?.length)
+        welcome.falling = room.engine.structure.chunks.map(c => c.motion);
       if (this.sendJson(meta, welcome) === false) throw new Error('welcome send failed');
       if (this.sendFrame(meta, worldBytes) === false) throw new Error('world send failed');
       this._broadcastLobbyState(room);

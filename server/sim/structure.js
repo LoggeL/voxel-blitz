@@ -19,7 +19,7 @@ import { battlefieldDamageProtection } from '../../shared/world/shape-pass.js';
 import { ladderContact, portalAt } from '../../shared/world/state.js';
 import { trapWallCell } from '../../shared/world/traps.js';
 import {
-  STRUCTURE_RULES, STRUCTURE_KIND as KIND, STRUCTURE_SIDE_COST as COST, STRUCTURE_DENSITY as DENSITY,
+  collapseOffset, tipSpeed, STRUCTURE_RULES, STRUCTURE_KIND as KIND, STRUCTURE_SIDE_COST as COST, STRUCTURE_DENSITY as DENSITY,
   STRUCTURE_RUBBLE as RUBBLE, STRUCTURE_LOAD as LOAD, COLLAPSE_WEAPON, structureRulesFor,
 } from '../../shared/structure.js';
 import { vehicleDef } from '../../shared/vehicle-defs.js';
@@ -27,8 +27,9 @@ import {
   footprintsOverlap, hullBoxesOverlap, hullFootprint, rectangleFootprint, vehicleHullParts, voxelHullBox,
 } from '../../shared/vehicle-collision.js';
 import { SupportField, SupportQueue, PIN, SUPPORT_MAX as MAX, LINKED, pack } from './structure-field.js';
+import { advanceTip, planTip, tipPanels, tipSection, tippedCells } from './structure-tip.js';
 import { fracturePanels, releaseEnd, releaseOrder, rigidGroups } from './structure-fracture.js';
-import { MAX_CHIPPED_CELLS } from './damage-surfaces.js';
+import { MAX_CHIPPED_CELLS, canChipCell } from './damage-surfaces.js';
 import { evCollapse, evCollapseLand, evCreak, evCrumble, evHit } from '../protocol/events.js';
 import { damageBlock } from './combat.js';
 
@@ -292,7 +293,7 @@ export class StructureSystem {
     this.chunkSerial = 0;
     this.stats = {
       units: 0, peakUnits: 0, raiseUnits: 0, passes: 0, creaks: 0, collapses: 0, crumbles: 0,
-      rubble: 0, blastRubble: 0, crumbleRubble: 0, hits: 0, released: 0,
+      tips: 0, sweptBreaks: 0, rubble: 0, blastRubble: 0, crumbleRubble: 0, hits: 0, released: 0,
     };
     this.clearState();
     this.bind();
@@ -1130,12 +1131,13 @@ export class StructureSystem {
     if ((doom.spawned ?? 0) >= limit || this.chunks.length >= this.rules.maxActiveChunks) {
       crumble.push(...cells);
     } else {
-      const groups = doom.fall ? binGroups(cells, this.rules.maxChunkCells)
+      const tip = planTip(this, doom, cells);
+      const groups = tip ? tipPanels(cells, this.rules.maxChunkCells) : doom.fall ? binGroups(cells, this.rules.maxChunkCells)
         : doom.crush ? rigidGroups(cells, this.rules.maxChunkCells)
         : fracturePanels(cells, this.rules, (x, y, z) => this.gapBelow(x, y, z));
       for (const group of groups) {
         const room = (doom.spawned ?? 0) < limit && this.chunks.length < this.rules.maxActiveChunks;
-        if (room && group[0].gap !== 0 && this.spawnChunk(doom, group)) doom.spawned = (doom.spawned ?? 0) + 1;
+        if (room && group[0].gap !== 0 && this.spawnChunk(doom, group, tip)) doom.spawned = (doom.spawned ?? 0) + 1;
         else crumble.push(...group);
       }
     }
@@ -1215,7 +1217,7 @@ export class StructureSystem {
     return { drop, ms, vx: sx / (ms / 1000), vz: sz / (ms / 1000) };
   }
 
-  spawnChunk(doom, cells) {
+  spawnChunk(doom, cells, tip = null) {
     const engine = this.engine, rules = this.rules, serial = ++this.chunkSerial;
     let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
     let mass = 0, px = 0, py = 0, pz = 0;
@@ -1246,7 +1248,7 @@ export class StructureSystem {
     }
     const thrown = doom.fall ? this.toppleLanding(doom.fall, cells, pivot) : null;
     if (thrown) heading = Math.atan2(doom.fall.dir[1], doom.fall.dir[0]);
-    const land = thrown ?? this.landing(cells, vx, vz);
+    const land = tip ? { ms: tip.ms, drop: tip.hinge[3], vx: 0, vz: 0 } : thrown ?? this.landing(cells, vx, vz);
     if (!land) return false;
     // Tumble about the horizontal axis across the drift.
     let rate = (rules.spin[0] + (rules.spin[1] - rules.spin[0]) * random()) * (random() < 0.5 ? -1 : 1);
@@ -1255,11 +1257,11 @@ export class StructureSystem {
     if (doom.topple) rate = -this.loadRules.toppleSpin * (0.8 + 0.4 * random());
     // A toppled tower's chunk lies on its side as it lands.
     if (thrown) rate = -(Math.PI / 2) / Math.max(0.05, land.ms / 1000) * (0.9 + 0.2 * random());
-    const axis = heading + Math.PI / 2, spin = [Math.cos(axis) * rate, 0, Math.sin(axis) * rate];
+    const axis = heading + Math.PI / 2, spin = tip?.spin ?? [Math.cos(axis) * rate, 0, Math.sin(axis) * rate];
     const id = 'c' + serial, at = engine.now, velocity = [land.vx, 0, land.vz];
     // A natural collapse can shear beneath a single player. Partitioning
     // the same mass for collision must not award multiple hits on that body.
-    const hit = doom.crush ? new Set() : (doom.hit ??= new Set());
+    const hit = doom.crush && !tip ? new Set() : (doom.hit ??= new Set());
     const chunk = {
       id, doom: doom.id, at, landAt: at + land.ms, landMs: land.ms, cells, o: [minX, minY, minZ],
       size: [maxX - minX + 1, maxY - minY + 1, maxZ - minZ + 1], pivot, v: velocity, drop: land.drop,
@@ -1267,13 +1269,21 @@ export class StructureSystem {
     };
     this.chunks.push(chunk);
     const { o, b, n } = this.encode(cells);
-    engine.tickEvents.push(evCollapse(id, doom.id, at, o, b, n, pivot, velocity, spin, rules.gravity, land.ms));
+    const event = evCollapse(id, doom.id, at, o, b, n, pivot, velocity, spin, rules.gravity, land.ms);
+    if (tip) {
+      this.stats.tips++;
+      chunk.tip = tipSection(tip, cells);
+      event.hinge = tip.hinge;
+    }
+    chunk.motion = event;
+    engine.tickEvents.push(event);
     this.stats.collapses++;
     return true;
   }
 
   /** Translation of a chunk `ms` after its start. */
   offset(chunk, ms) {
+    if (chunk.tip) return collapseOffset(chunk.motion, Math.min(ms, chunk.landMs));
     const t = Math.min(ms, chunk.landMs) / 1000;
     return [chunk.v[0] * t, -0.5 * this.rules.gravity * t * t, chunk.v[2] * t];
   }
@@ -1281,7 +1291,9 @@ export class StructureSystem {
   stepChunks() {
     const now = this.engine.now;
     for (let i = 0; i < this.chunks.length; i++) {
-      const chunk = this.chunks[i], landed = now >= chunk.landAt, ms = Math.min(now - chunk.at, chunk.landMs);
+      const chunk = this.chunks[i], end = Math.min(now - chunk.at, chunk.landMs);
+      const ms = chunk.tip ? advanceTip(this, chunk, end) : end;
+      const landed = now >= chunk.landAt;
       this.contacts(chunk, chunk.prevMs, ms, landed);
       chunk.prevMs = ms;
       if (landed || now - chunk.at > this.rules.maxFallMs) {
@@ -1300,28 +1312,34 @@ export class StructureSystem {
     const lowZ = Math.min(d0[2], d1[2]), highZ = Math.max(d0[2], d1[2]);
     const lowY = d1[1], highY = d0[1];
     const [ox, oy, oz] = chunk.o, [sx, sy, sz] = chunk.size;
-    const ax0 = ox + lowX, ay0 = oy + lowY, az0 = oz + lowZ, ax1 = ox + sx + highX, ay1 = oy + sy + highY, az1 = oz + sz + highZ;
-    const speed = Math.hypot(chunk.v[0], this.rules.gravity * t, chunk.v[2]);
+    const [ax0, ay0, az0, ax1, ay1, az1] = chunk.tip?.bounds ??
+      [ox + lowX, oy + lowY, oz + lowZ, ox + sx + highX, oy + sy + highY, oz + sz + highZ];
+    const speed = chunk.tip?.speed ?? Math.hypot(chunk.v[0], this.rules.gravity * t, chunk.v[2]);
     const sweptHits = (bx0, by0, bz0, bx1, by1, bz1, part = null) => {
       if (!overlaps(ax0, ay0, az0, ax1, ay1, az1, bx0, by0, bz0, bx1, by1, bz1)) return null;
       for (const c of chunk.cells) {
-        if (!overlaps(c.x + lowX, c.y + lowY, c.z + lowZ, c.x + 1 + highX, c.y + 1 + highY, c.z + 1 + highZ,
-          bx0, by0, bz0, bx1, by1, bz1)) continue;
+        const x0 = c.x0 ?? c.x + lowX, y0 = c.y0 ?? c.y + lowY, z0 = c.z0 ?? c.z + lowZ;
+        const x1 = c.x1 ?? c.x + 1 + highX, y1 = c.y1 ?? c.y + 1 + highY, z1 = c.z1 ?? c.z + 1 + highZ;
+        if (!overlaps(x0, y0, z0, x1, y1, z1, bx0, by0, bz0, bx1, by1, bz1)) continue;
         if (part) {
           // A rotated hull leaves empty corners inside its bounds. Test
           // the full swept cell against the actual oriented part.
-          const box = voxelHullBox(c.x + (lowX + highX) / 2, c.y + (lowY + highY) / 2, c.z + (lowZ + highZ) / 2);
-          box.half[0] += (highX - lowX) / 2;
-          box.half[1] += (highY - lowY) / 2;
-          box.half[2] += (highZ - lowZ) / 2;
+          const box = voxelHullBox((x0 + x1 - 1) / 2, (y0 + y1 - 1) / 2, (z0 + z1 - 1) / 2);
+          box.half[0] = (x1 - x0) / 2;
+          box.half[1] = (y1 - y0) / 2;
+          box.half[2] = (z1 - z0) / 2;
           if (!hullBoxesOverlap(part, box)) continue;
         }
+        if (chunk.tip) return { x: (x0 + x1) / 2 - 0.5 - d1[0], z: (z0 + z1) / 2 - 0.5 - d1[2], radius: c.radius };
         return c;
       }
       return null;
     };
     const rules = this.rules.damage, root = Math.sqrt(Math.max(0.1, chunk.mass));
-    const impact = Math.min(rules.max, rules.perMass * root * Math.max(0, speed - rules.minSpeed));
+    const impact = cell => {
+      const local = chunk.tip ? tipSpeed(chunk.motion, toMs, cell.radius) : speed;
+      return Math.min(rules.max, rules.perMass * root * Math.max(0, local - rules.minSpeed));
+    };
     const crush = landed ? Math.min(rules.max, rules.crush * root) : 0;
     for (const victim of engine.combatants.values()) {
       if (victim.state !== 'alive' || victim.vehicleId || victim.objective || chunk.hit.has(victim)) continue;
@@ -1329,7 +1347,8 @@ export class StructureSystem {
       const half = BODY_HALF * (victim.bodyScale || 1);
       const cell = sweptHits(victim.x - half, victim.y, victim.z - half, victim.x + half, victim.y + height, victim.z + half);
       if (!cell) continue;
-      const damage = Math.max(impact, crush);
+      const damage = Math.max(impact(cell), crush);
+      if (chunk.tip && damage <= 0) continue;
       chunk.hit.add(victim);
       if (damage > 0) this.hurt(chunk, victim, damage, [cell.x + 0.5 + d1[0], victim.y + height, cell.z + 0.5 + d1[2]]);
     }
@@ -1351,8 +1370,9 @@ export class StructureSystem {
         cell = sweptHits(vehicle.x - 1.5, vehicle.y, vehicle.z - 1.5, vehicle.x + 1.5, vehicle.y + height, vehicle.z + 1.5);
       }
       if (!cell) continue;
+      const damage = Math.max(impact(cell), crush) * rules.vehicleScale;
+      if (chunk.tip && damage <= 0) continue;
       chunk.hit.add(vehicle);
-      const damage = Math.max(impact, crush) * rules.vehicleScale;
       if (!(damage > 0)) continue;
       // The hull model refuses a credited hit the cause may not deal (own team,
       // the mode's rules): such a chunk leaves the hull alone (no world retry).
@@ -1738,23 +1758,27 @@ export class StructureSystem {
   /** Touchdown: damage what it landed on, build multi-layer rubble mounds, report the impact. */
   land(chunk) {
     const engine = this.engine, world = this.world, rules = this.rules;
-    const d = this.offset(chunk, chunk.landMs), sx = Math.round(d[0]), sz = Math.round(d[2]), sy = -chunk.drop;
-    const speed = Math.hypot(chunk.v[0], rules.gravity * chunk.landMs / 1000, chunk.v[2]);
-    const own = new Set(chunk.cells.map(c => pack(c.x, c.y, c.z)));
-    const bottoms = chunk.cells.filter(c => !own.has(pack(c.x, c.y - 1, c.z)));
+    const d = this.offset(chunk, chunk.landMs);
+    const sx = chunk.tip ? 0 : Math.round(d[0]), sz = chunk.tip ? 0 : Math.round(d[2]), sy = chunk.tip ? 0 : -chunk.drop;
+    const cells = chunk.tip ? tippedCells(chunk) : chunk.cells;
+    const speed = chunk.tip?.speed ?? Math.hypot(chunk.v[0], rules.gravity * chunk.landMs / 1000, chunk.v[2]);
+    const own = new Set(cells.map(c => pack(c.x, c.y, c.z)));
+    const bottoms = cells.filter(c => !own.has(pack(c.x, c.y - 1, c.z)));
     // Heavy chunks break what they hit (planks, roofs): chain collapses.
     const combat = engine.contexts?.combat;
     if (combat) {
-      const per = rules.impact.perSpeed * speed * Math.min(4, Math.sqrt(chunk.mass));
+      const scale = rules.impact.perSpeed * Math.min(4, Math.sqrt(chunk.mass));
       let hits = 0;
       for (const c of bottoms) {
         if (hits >= rules.impact.maxCells) break;
         const x = c.x + sx, y = c.y + sy - 1, z = c.z + sz, type = world.getBlock(x, y, z) & 255;
         if (this.field.kindOf(type, x, y, z) !== 2 || y <= 0) continue;
+        if (chunk.tip && (chunk.tip.strikes.has(pack(x, y, z)) || !canChipCell(engine, x, y, z, type))) continue;
         // Loose rubble cushions impacts instead of self-destructing under stacked mounds.
         if (this.rubbleCells.size > 0 && this.rubbleCells.has(pack(x, y, z))) continue;
         hits++;
-        damageBlock(x, y, z, type, per, combat, chunk.cause);
+        const local = chunk.tip ? tipSpeed(chunk.motion, chunk.landMs, c.radius) : speed;
+        damageBlock(x, y, z, type, scale * local, combat, chunk.cause);
       }
       if (this.rubbleSettle.length) this.settleFloatingRubble();
     }
@@ -1762,7 +1786,7 @@ export class StructureSystem {
     const heavy = chunk.cells.length >= 32 || chunk.mass >= 20;
     const colHeight = heavy ? new Map() : null;
     if (colHeight) {
-      for (const c of chunk.cells) {
+      for (const c of cells) {
         if (!RUBBLE[c.t]) continue;
         const col = (c.z << 10) | c.x;
         colHeight.set(col, (colHeight.get(col) ?? 0) + 1);
@@ -1779,6 +1803,7 @@ export class StructureSystem {
       if (!heavy) {
         const res = this.depositRubble(x, y, z, c.t, hash(chunk.seed, x, y, z), 1, {
           settle: rules.rubble.settle,
+          protect: !!chunk.tip,
           maxStack: 1,
           allowGrow: false,
           allowStack: false,
@@ -1791,6 +1816,7 @@ export class StructureSystem {
         const layers = h >= 8 ? 4 : h >= 4 ? 3 : h >= 2 ? 2 : 1;
         const res = this.depositRubble(x, y, z, c.t, hash(chunk.seed, x, y, z), Math.min(layers, maxOps - ops), {
           settle: rules.rubble.settle,
+          protect: !!chunk.tip,
           maxStack,
           allowGrow: true,
           allowStack: true,
@@ -1801,8 +1827,10 @@ export class StructureSystem {
       }
     }
     this.stats.rubble += rubble;
-    engine.tickEvents.push(evCollapseLand(chunk.id, engine.now,
-      [chunk.pivot[0] + d[0], chunk.pivot[1] + d[1], chunk.pivot[2] + d[2]], chunk.cells.length, rubble, speed));
+    const event = evCollapseLand(chunk.id, engine.now,
+      [chunk.pivot[0] + d[0], chunk.pivot[1] + d[1], chunk.pivot[2] + d[2]], chunk.cells.length, rubble, speed);
+    if (chunk.tip && chunk.landMs < chunk.motion.land) event.stop = chunk.landMs;
+    engine.tickEvents.push(event);
   }
 
   /** Per-room support memory (owned chunks only; template chunks are shared). */

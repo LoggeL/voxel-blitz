@@ -96,3 +96,9 @@ export const STRUCTURE_EVENT_KEYS = Object.freeze({
   collapseLand: 'at,id,kind,n,r,speed,t,x,y,z',
   crumble: 'at,b,id,kind,n,o,t',
 });
+
+/** Conquest adds a pivot to natural tips and a stop time on premature contact. */
+export const TIPPING_EVENT_KEYS = Object.freeze({
+  collapse: 'at,b,g,hinge,id,k,kind,land,n,o,p,t,v,w',
+  collapseLand: 'at,id,kind,n,r,speed,stop,t,x,y,z',
+});

@@ -850,7 +850,13 @@ class Game {
 
     complete({
       activateLive: () => { this.running = true; joinMark('running'); this.clock.start(); this.frameRate.reset(); this.resolution.reset(); renderAssetStatus(); },
-      flushQueuedSnapshots: () => this.flushPendingAuthoritativeSnapshots(),
+      flushQueuedSnapshots: () => {
+        if (welcome.gameMode === 'conquest') {
+          this.effects.impacts.breaks.enableFragments(graphics.tier);
+          this.structureFx.resumeFalls(welcome.falling, this._pendingAuthoritativeSnapshots, net.latestSnapshots.at(-1)?.serverNow);
+        }
+        this.flushPendingAuthoritativeSnapshots();
+      },
       consumeLatestAuthoritativeState: () => this.consumeLatestAuthoritativeState(),
       startLoop: () => {
         // Apply visual-debug overrides after authoritative boot reconciliation
@@ -2216,6 +2222,8 @@ window.__vb = {
       ping: Math.round(game.net?.ping || 0),
       avatars: game.roster?.size || 0,
       chunks: game.worldview?.chunkStore.stats || null,
+      structure: game.structureFx?.stats ?? null,
+      rigidFragments: game.effects?.impacts?.breaks?.rigid?.spawned ?? null,
       lightBake: game.worldview?.lightVolume ? (({ bakeMode, buildMs, classifyMs, bakeMs, workerMs, workerClassifyMs, workerStartMs, workerReplyMs }) => ({
         bakeMode, buildMs, classifyMs, bakeMs, workerMs, workerClassifyMs, workerStartMs, workerReplyMs }))(game.worldview.lightVolume) : null,
       renderDistance: game.worldview?.renderDistanceProfile ? {

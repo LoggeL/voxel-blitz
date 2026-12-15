@@ -925,6 +925,7 @@ export class NetClient {
           map: msg.map,
           phase: msg.phase,
           blockDamage: Array.isArray(msg.blockDamage) ? msg.blockDamage : [],
+          ...(Array.isArray(msg.falling) ? { falling: msg.falling } : {}),
         });
         this.welcome = w;
         this.id = w.id;

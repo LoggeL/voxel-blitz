@@ -191,7 +191,9 @@ export class StructureSpray {
     d.ground = chunk.floor; d.jitter = 0.22; d.spread = 0.9;
     const k = Math.min(1, beat * 0.12);
     for (let i = 0; i < count; i++) {
-      const edge = rim[Math.floor((i + this.random()) * rim.length / count)];
+      // During a tip the outer face, not just the stationary foot, sheds grit.
+      const edge = chunk.event.hinge ? 4 * Math.floor((i + this.random()) * cells.length / (4 * count)) + (i & 3)
+        : rim[Math.floor((i + this.random()) * rim.length / count)];
       const c = edge & ~3, face = edge & 3, type = cells[c + 3];
       const x = cells[c] + 0.5 + 0.51 * NX[face], y = cells[c + 1] + 0.8, z = cells[c + 2] + 0.5 + 0.51 * NZ[face];
       pos[0] = m[0] * x + m[1] * y + m[2] * z + m[3];
@@ -239,12 +241,14 @@ export class StructureSpray {
       const pz = m ? m[8] * x + m[9] * y + m[10] * z + m[11] : z;
       const base = m && large ? liftToGround(this.getBlock, px, pz, this.surface(px, floor, pz) ?? floor) : floor;
       const py = m ? Math.max(base + (large ? 0.49 : 0.31), m[4] * x + m[5] * y + m[6] * z + m[7]) : y;
+      if (large && i < 16 && this.chips.breaks?.rigid?.available) this.chips.breaks.scatter(Math.floor(px), Math.floor(py), Math.floor(pz), type,
+        [0, 1, 0], null, 4);
       this.chips.spawnParticles(px, py, pz, 1, tint, opt);
     }
   }
 
-  // Contact follows the unrotated column used by the server, not the
-  // decorative spin. Respect newly settled rubble, holes and shaped steps.
+  // Sample the contact footprint used by the server, accounting for
+  // newly settled rubble, holes and shaped steps.
   surface(x, y, z) {
     const ix = Math.floor(x), iz = Math.floor(z);
     for (let h = Math.floor(y + 0.01); h >= y - 1.26; h--) {

@@ -223,20 +223,33 @@ the cut layers carry (`StructureSystem.checkLoads`, `STRUCTURE_RULES.load`):
   A ten-cell plank beam over a flat floor splits into two equal halves.
   An identical concrete beam falls whole.
 * **Limits.** Each chunk holds at most `maxChunkCells` (384) cells.
-  Scripted falls and overloaded towers retain their prescribed motion,
-  splitting large releases along an 8³ grid and subdividing any oversized
-  bins. The default `maxChunksPerCluster` (12) covers every tick of one
+  Scripted falls and overloaded towers without a hinge split large
+  releases along an 8³ grid and subdivide oversized bins. The default `maxChunksPerCluster` (12) covers every tick of one
   release. The room allows `maxActiveChunks` (32) in flight. Larger pieces
   in each batch take priority and excess pieces crumble in place.
-* **Falling.** Each panel drops by its smallest clearance in whole cells.
+* **Free fall.** Each detached panel without a hinge drops by its smallest clearance in whole cells.
   Small panels (up to 64 cells) can drift at 0.2 to 0.9 m/s away from the
   lost support. If an obstacle blocks that path, the panel drops the full
   distance straight down. Spin is visual only. The chunk serial and
   origin seed the motion so equal games give equal events.
+* **Tipping in Conquest.** A connected upright section can rotate around
+  its lowest supported edge after a cut. The mass distribution and the lost
+  support determine the direction. A fixed tie break resolves symmetry.
+  `STRUCTURE_RULES.tip` limits height, aspect ratio, gap, cell count and
+  contacts. The room sweeps up to 1,408 rotating cells at once. Larger
+  releases use the existing fracture rules. Scripted map events retain
+  their authored motion.
+  `server/sim/structure-tip.js` checks the rotating cells against current
+  terrain at intervals of at most 0.32 m at the tip. A breakable contact
+  takes damage based on speed at that radius. A surviving obstacle stops
+  the section. Tall stacks split into height bands around one hinge.
+  The upper band can continue to the street after the lower one hits
+  the plinth. The server deposits rubble under the rotated footprint.
 * **Crush damage.** Every tick the server sweeps the cells of each falling
   chunk against body and hull boxes. Panels from one natural collapse
-  share a hit list, so a body on a seam takes a single hit. Scripted and
-  overloaded falls track hits per chunk. Damage is
+  share a hit list, so a body on a seam takes a single hit. This includes
+  all bands of a tipping tower. Scripted and other overloaded falls
+  track hits per chunk. Damage is
   `min(250, 2.2 * sqrt(mass) * max(0, speed - 2))` with mass equal to the
   sum of block densities. A contact at landing deals at least
   `30 * sqrt(mass)` to anyone buried under the chunk. Hulls take three
@@ -421,16 +434,22 @@ support stay, so stop at `at + fall` whether or not a `collapse` follows.
   brought the structure down.
 * The same tick's `tick.blocks` already set these cells to air (no per-block
   `block` events are sent for collapses, so no per-block debris either).
-* Motion, `t` ms after `at`, clamped to `land`:
+* Free motion, `t` ms after `at`, clamped to `land`:
   `d(t) = v t + (0, -g t^2 / 2, 0)` (seconds inside), and a rotation of
   `|w| t` radians about the unit axis `w / |w|` through the pivot `p`. A
   block centre `c` is drawn at `p + d(t) + R(t) (c - p)`. Use
   `collapsePoint(event, point, tMs)`, `collapseOffset` and
   `collapseRotation` from `shared/structure.js`. Rotation is visual; the
   server collides the unrotated blocks.
-* At `land` the chunk is on the ground: the server's `collapseLand` arrives in
-  that tick together with the rubble block deltas. Replace the chunk by
-  debris then.
+* A Conquest tip adds `hinge: [x, y, z, drop, turnMs?]`. The first three
+  values mark the pivot edge. The pivot drops by at most `drop` blocks.
+  The axis of `w` gives the direction. With `u = t / (turnMs ?? land)`,
+  the angle in radians is `π/2 × u × (0.18 + 0.82 × u)`. A shorter
+  `turnMs` lets the tip swing past horizontal over a lower surface.
+  Server and renderer use `collapseMatrix` for the same pose.
+* The server sends `collapseLand` with the rubble deltas. When a tip hits
+  something early, the optional `stop` is the elapsed time in milliseconds
+  to sample on the original curve. Keep the original `land` for the curve.
 
 ### `collapseLand` — impact
 
@@ -461,15 +480,23 @@ Crushes are ordinary `hit` events (`attacker` the credited id or `''`) and
 
 ### Late joiners and reconnects
 
-Collapses are ordinary block deltas: the V3 map frame (template + patch) and
-`serializeWorld()` always carry the final voxels, including rubble. Chunks
-in flight are not replayed; a client joining mid-fall simply sees the cells
-already empty and the rubble appear on landing.
+Map frames and patches contain the current voxels and shaped rubble.
+Conquest also sends active `collapse` events once in `welcome.falling`.
+At the end of boot, `StructureFx.resumeFalls` combines these with buffered
+events by ID and presents only sections still moving on the server clock.
+Other modes receive the edited terrain and subsequent landing deltas.
 
 ## Client presentation
 
 `public/js/fx/structure-fx.js` (`StructureFx`) presents the four events in every
 mode; `main.js` owns one per match, the killcam one per replay.
+
+In Conquest, the client loads Rapier after entering play. Nearby losses
+spawn a bounded set of short-lived convex fragments. The fragment colliders
+track local changes to the terrain, including shaped openings. These pieces
+are visual only. If the physics module cannot load, ordinary chips still
+play. Support, collisions with players and vehicles, and solid rubble stay
+on the server.
 
 ### Timing: deltas arrive before their events
 
@@ -633,6 +660,11 @@ without warm-up), where building each map whole in one macrotask stretched
 an interval to 57 ms (Waterworld, 46 ms).
 
 ## Tests
+
+* `tools/multiplayer-fracture-test.mjs` checks the Juniper Post sign through
+  the lobby with two observers, a mid-fall join and a post-impact join.
+* `tools/rigid-fragments-test.mjs` checks glass and frame separation, support
+  removal, frame rates, capacity and cleanup.
 
 * `tools/structure-test.mjs`: material spans, roof and pillars, bridge pier,
   chain reaction through a plank floor, budget spreading and chunk caps,

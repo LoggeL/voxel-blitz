@@ -362,4 +362,50 @@ for (const spec of [
     engine.stop();
   }
 }
+// Existing Conquest landmarks, untouched until their supports give way.
+// Frontier is also playable in Titanfall, which keeps its previous collapse model.
+for (const [id, mode, x0, y, z0, width, minimum] of [
+  ['frontier', 'conquest', 476, 34, 430, 2, 100], // Hollin Depot sign
+  ['redrock', 'conquest', 571, 34, 404, 1, 40],   // Juniper Post sign
+  ['fjord', 'conquest', 708, 38, 752, 5, 700],    // west Borealis stack
+  ['frontier', 'titanfall', 476, 34, 430, 2, 0],
+]) {
+  const events = [], world = createMapState(id);
+  const engine = new GameEngine({ world, mode, mapMeta: getMapMeta(id), broadcast: s => events.push(...s.events) });
+  const label = `${id}/${mode}`;
+  for (let x = x0; x < x0 + width; x++) for (let z = z0; z < z0 + width; z++) {
+    const t = world.getBlock(x, y, z);
+    damageBlock(x, y, z, t, BLOCK_HP[t], engine.contexts.combat, 'sapper');
+  }
+  settle(engine);
+  for (let n = 0; n < 4; n++) engine.step();
+  ok(engine.structure.idle, `${label}: no pending debris`);
+  const falls = events.filter(e => e.kind === 'collapse');
+  const tips = falls.filter(e => e.hinge);
+  ok(falls.length > 0, `${label}: the support cut releases the structure`);
+  if (mode !== 'conquest') {
+    eq(tips.length, 0, `${label}: no Conquest hinges`);
+  } else {
+    ok(tips.reduce((n, e) => n + e.n, 0) >= minimum, `${label}: the upright section tips`);
+    if (id === 'fjord') {
+      const [foot, crown] = tips.map(tip => events.find(e => e.kind === 'collapseLand' && e.id === tip.id));
+      ok(foot.at < crown.at && crown.stop > tips[0].hinge[4], 'the crown hits the lower street after the plinth');
+    }
+    for (const tip of tips) {
+      ok(tip.n <= engine.structure.rules.maxChunkCells, `${label}: bounded wire panel`);
+      const landings = events.filter(e => e.kind === 'collapseLand' && e.id === tip.id);
+      eq(landings.length, 1, `${label}: exactly one touchdown`);
+      if (id === 'fjord') {
+        eq([tip.hinge, tip.w, tip.at, tip.land], [tips[0].hinge, tips[0].w, tips[0].at, tips[0].land],
+          'Borealis: all sections pivot together');
+      } else {
+        ok(engine.structure.stats.sweptBreaks > 0 && landings[0].stop < tip.land,
+          `${label}: hits nearby cover before the full quarter turn`);
+      }
+    }
+  }
+  engine.restoreWorld();
+  ok(world.matchesTemplate(), `${label}: reset leaves no damage`);
+  engine.stop();
+}
 console.log(`structure-maps-test: ${passed} checks passed`);

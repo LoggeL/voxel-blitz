@@ -38,8 +38,14 @@ Combat attacks deal 20% less damage than the original balance. A close rifle bod
 | Search and Destroy | Plant or defuse the bomb, buy your loadout and make each life count. |
 | Gun Game | Every kill advances your weapon. Finish the ladder to win. |
 | Bastion | Cooperative linear defense for 1–4 players on Reactor 9 or Causeway: staged objectives, buildable walls and sentries, eight enemy tiers including vehicles, and a timed extraction. |
-| Conquest | 8 vs 8 on Frontier: capture three flags, drain enemy tickets, drive jeeps or tanks, and fly helicopters or jets. |
+| Conquest | Capture flags and drain enemy tickets on Frontier, Redrock Canyon or Ironfjord. |
 | Training | Respawning range targets and a timed four-stage Killhouse course. |
+
+### Structural damage in Conquest
+
+Cut the support under the roadside sign at Juniper Post in Redrock Canyon. Watch it lean into the canopy and break through the roof. The same rules apply to tall, narrow sections across all three Conquest maps, including the Hollin Depot sign on Frontier and the Borealis stacks on Ironfjord. Broad roofs still break into falling panels.
+
+The server resolves the fall, damage along its path, secondary collapses and solid rubble. A player joining during a fall receives the same motion and clock. Small fragments bounce off nearby surfaces locally and have no effect on movement or damage. Run `node tools/multiplayer-fracture-test.mjs` to compare four clients before and after the collapse.
 
 ## Screenshots
 
@@ -54,7 +60,7 @@ Actual browser captures from the game. Arena shots use the built-in fixed-camera
 
 The Killhouse firing line. Practice here, then head into the timed course.
 
-Sixteen maps ship with the game: Foundry, Depot, Citadel, Solstice, Caldera, Nuketown, Dust 2, Minecraft B5, Waterworld, Bikini Bottom, Harbor, Canyon, Killhouse, Reactor 9, Causeway and Frontier. Frontier covers 1024 × 1024 blocks for Conquest, with three capture flags, Jeeps, Tanks, Helicopters, Jets, detailed airfields, rocky ridges, groves, industrial landmark detail and roadside cover. Harbor and Canyon cover 192 × 144 blocks, 2.25 times the area of the original arenas, with 16 spawn anchors per team and two S&D sites; Causeway shares those dimensions as a linear defense causeway. [Bastion](docs/pve-bastion.md) uses Reactor 9 and Causeway. Create a custom Bastion lobby, ready up and start; B opens supplies, N builds, E repairs the objective between waves. [Dust 2](docs/maps/dust2.md) brings Long A, Short/Catwalk, Mid Doors and B Tunnels to the destructible voxel world. Select it in a custom lobby for Fun, Chaos Lab, Team Deathmatch, Search and Destroy or Gun Game. [Minecraft B5](docs/maps/minecraft-b5.md) is a block-for-block replica of `ttt_minecraft_b5` with a swimmable ocean, working Nether portals and the Nether below the island. [Bikini Bottom](docs/maps/bikini-bottom.md) is an original undersea town inspired by the cartoon: the Krusty Krab (site A) faces the Chum Bucket (site B) across a boating school whose flume shoots riders into Goo Lagoon. [Waterworld](docs/maps/waterworld.md) replicates `ttt_waterworld`, the Leith Waterworld leisure pools with their flumes, changing rooms, traitor room teleport and glass foyer. See the [map compatibility table](docs/development.md#map-compatibility) for supported modes.
+Nineteen maps ship with the game: Foundry, Depot, Citadel, Solstice, Caldera, Nuketown, Dust 2, Minecraft B5, Waterworld, Bikini Bottom, Harbor, Canyon, Killhouse, Reactor 9, Causeway, Ashfall, Frontier, Redrock Canyon and Ironfjord. Frontier covers 1024 × 1024 blocks for Conquest, with capture flags, Jeeps, Tanks, Helicopters, Jets, detailed airfields, rocky ridges, groves, industrial landmark detail and roadside cover. Harbor and Canyon cover 192 × 144 blocks, 2.25 times the area of the original arenas, with 16 spawn anchors per team and two S&D sites; Causeway shares those dimensions as a linear defense causeway. [Bastion](docs/pve-bastion.md) uses Reactor 9 and Causeway. Create a custom Bastion lobby, ready up and start; B opens supplies, N builds, E repairs the objective between waves. [Dust 2](docs/maps/dust2.md) brings Long A, Short/Catwalk, Mid Doors and B Tunnels to the destructible voxel world. Select it in a custom lobby for Fun, Chaos Lab, Team Deathmatch, Search and Destroy or Gun Game. [Minecraft B5](docs/maps/minecraft-b5.md) is a block-for-block replica of `ttt_minecraft_b5` with a swimmable ocean, working Nether portals and the Nether below the island. [Bikini Bottom](docs/maps/bikini-bottom.md) is an original undersea town inspired by the cartoon: the Krusty Krab (site A) faces the Chum Bucket (site B) across a boating school whose flume shoots riders into Goo Lagoon. [Waterworld](docs/maps/waterworld.md) replicates `ttt_waterworld`, the Leith Waterworld leisure pools with their flumes, changing rooms, traitor room teleport and glass foyer. See the [map compatibility table](docs/development.md#map-compatibility) for supported modes.
 
 ## Get started
 
@@ -146,6 +152,8 @@ Browser checks and capture tools require a Chromium-based browser. Generated QA 
 For hosting, forward HTTP and WebSocket traffic to the same port. Match state lives in memory and resets when the server restarts. The [developer guide](docs/development.md) covers the protocol, weapon behavior, settings, testing and [container deployment](docs/development.md#container-deployment).
 
 ## Asset credits
+
+Conquest uses the browser module from `@dimforge/rapier3d-compat` 0.19.3 under the [Apache 2.0 license](public/js/vendor/RAPIER-LICENSE.txt).
 
 Audio sources and usage terms are recorded in [audio credits](public/assets/audio/LICENSES.md). The bundled QR generator includes its [license notice](public/js/vendor/qrcode-generator-2.0.4.LICENSE.txt). Generated audio has separate usage terms from the CC0 recordings.
 

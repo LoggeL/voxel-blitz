@@ -44,6 +44,8 @@ export const STRUCTURE_RULES = Object.freeze({
   rubble: Object.freeze({
     fraction: 0.7, max: 48, settle: 6, clearance: 0.25, maxStack: 3, spread: 1, crumbleMax: 24, blastMax: 14,
   }),
+  /** Tall freestanding sections can pivot, with bounded sweeps against live terrain. */
+  tip: Object.freeze({ minRise: 3, minAspect: 1.55, maxRise: 44, maxGap: 4, maxCells: 960, activeCells: 1408, maxStrikes: 28 }),
   /** Landing damage to the structural blocks under the chunk (chain collapses). */
   impact: Object.freeze({ perSpeed: 6, maxCells: 32 }),
   /** Blocks listed per event (`n` still counts them all). */
@@ -147,12 +149,32 @@ export function structureEventCells(event) {
 
 /**
  * Translation of a falling chunk `t` ms after `collapse.at` (clamped to the
- * landing time): d = v t + (0, -g t^2 / 2, 0). Add it to every block.
+ * landing time). Free panels use d = v t + (0, -g t^2 / 2, 0).
+ * A hinged panel reports the translation of its centre, including rotation
+ * about the toe. Existing pivot-relative callers can use either path.
  */
 export function collapseOffset(event, tMs) {
   const t = Math.max(0, Math.min(Number(event.land) || 0, tMs)) / 1000, g = Number(event.g) || STRUCTURE_RULES.gravity;
+  if (event.hinge) {
+    const m = collapseMatrix(event, tMs), [x, y, z] = event.p;
+    return [m[0]*x + m[1]*y + m[2]*z + m[3] - x,
+      m[4]*x + m[5]*y + m[6]*z + m[7] - y, m[8]*x + m[9]*y + m[10]*z + m[11] - z];
+  }
   const v = event.v || [0, 0, 0];
   return [v[0] * t, v[1] * t - 0.5 * g * t * t, v[2] * t];
+}
+
+// Angular acceleration after the footing gives way. Measure the quarter
+// turn by elapsed time, so rounding the wire spin never shifts a voxel.
+function tipAngle(event, seconds) {
+  const u = seconds * 1000 / Math.max(1, event.hinge[4] ?? event.land);
+  return Math.PI * 0.5 * u * (0.18 + 0.82 * u);
+}
+
+export function tipSpeed(event, ms, radius) {
+  const seconds = Math.max(0.001, (event.hinge[4] ?? event.land) / 1000);
+  const u = Math.max(0, Math.min(event.land, ms)) / (seconds * 1000);
+  return radius * Math.PI * 0.5 * (0.18 + 1.64 * u) / seconds;
 }
 
 /** Rotation of a falling chunk about its pivot `p`: unit axis and angle (radians), clamped to landing. */
@@ -160,7 +182,7 @@ export function collapseRotation(event, tMs) {
   const t = Math.max(0, Math.min(Number(event.land) || 0, tMs)) / 1000, w = event.w || [0, 0, 0];
   const rate = Math.hypot(w[0], w[1], w[2]);
   if (!(rate > 0)) return { axis: [0, 1, 0], angle: 0 };
-  return { axis: [w[0] / rate, w[1] / rate, w[2] / rate], angle: rate * t };
+  return { axis: [w[0] / rate, w[1] / rate, w[2] / rate], angle: event.hinge ? tipAngle(event, t) : rate * t };
 }
 
 /**
@@ -171,17 +193,18 @@ export function collapseRotation(event, tMs) {
  */
 export function collapseMatrix(event, tMs, out = new Float64Array(12)) {
   const t = Math.max(0, Math.min(Number(event.land) || 0, tMs)) / 1000, g = Number(event.g) || STRUCTURE_RULES.gravity;
-  const v = event.v || ZERO3, w = event.w || ZERO3, p = event.p || ZERO3;
+  const v = event.v || ZERO3, w = event.w || ZERO3, p = event.hinge || event.p || ZERO3;
   const rate = Math.hypot(w[0], w[1], w[2]);
   let ax = 0, ay = 1, az = 0, angle = 0;
-  if (rate > 0) { ax = w[0] / rate; ay = w[1] / rate; az = w[2] / rate; angle = rate * t; }
+  if (rate > 0) { ax = w[0] / rate; ay = w[1] / rate; az = w[2] / rate; angle = event.hinge ? tipAngle(event, t) : rate * t; }
   const c = Math.cos(angle), s = Math.sin(angle), k = 1 - c;
   // Rodrigues' formula as a matrix: R = c I + s [a]x + (1 - c) a a^T.
   out[0] = c + ax * ax * k; out[1] = ax * ay * k - az * s; out[2] = ax * az * k + ay * s;
   out[4] = ay * ax * k + az * s; out[5] = c + ay * ay * k; out[6] = ay * az * k - ax * s;
   out[8] = az * ax * k - ay * s; out[9] = az * ay * k + ax * s; out[10] = c + az * az * k;
   // t = p + d - R p
-  const dx = v[0] * t, dy = v[1] * t - 0.5 * g * t * t, dz = v[2] * t;
+  const dx = event.hinge ? 0 : v[0] * t, dz = event.hinge ? 0 : v[2] * t;
+  const dy = event.hinge ? -Math.min(p[3], 0.5 * g * t * t) : v[1] * t - 0.5 * g * t * t;
   out[3] = p[0] + dx - (out[0] * p[0] + out[1] * p[1] + out[2] * p[2]);
   out[7] = p[1] + dy - (out[4] * p[0] + out[5] * p[1] + out[6] * p[2]);
   out[11] = p[2] + dz - (out[8] * p[0] + out[9] * p[1] + out[10] * p[2]);
@@ -199,4 +222,11 @@ export function collapsePoint(event, point, tMs) {
   const y = ry * c + (az * rx - ax * rz) * s + ay * dot * (1 - c);
   const z = rz * c + (ax * ry - ay * rx) * s + az * dot * (1 - c);
   return [p[0] + d[0] + x, p[1] + d[1] + y, p[2] + d[2] + z];
+}
+
+/** Quantize the centre of a struck voxel once, identically for debris and dust. */
+export function landedCell(m, x, y, z) {
+  x += 0.5; y += 0.5; z += 0.5;
+  return [Math.floor(m[0]*x + m[1]*y + m[2]*z + m[3]),
+    Math.floor(m[4]*x + m[5]*y + m[6]*z + m[7]), Math.floor(m[8]*x + m[9]*y + m[10]*z + m[11])];
 }

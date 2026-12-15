@@ -1,5 +1,6 @@
 // Local, render-only breakup of individual cells. Uses the impact pool, field
 // and shadow batch already owned by the live scene or its replay.
+import { fractureBurst } from './fracture-burst.js';
 import { pickaxeDigMaterial } from '../audio/pickaxe.js';
 import { DAMAGE_GRID, damageCells, damageStage, removedDamageCells } from '../engine/block-damage-geometry.js';
 import { surfaceAbove } from '../engine/shape-mesh.js';
@@ -37,8 +38,12 @@ function material(type) {
   return materials[pickaxeDigMaterial(type)] || stone;
 }
 
+function cellSeed(x, y, z, type) {
+  return Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791) ^ Math.imul(type, 2654435761);
+}
+
 function seeded(x, y, z, type) {
-  let seed = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791) ^ Math.imul(type, 2654435761);
+  let seed = cellSeed(x, y, z, type);
   return () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
 }
 
@@ -87,6 +92,31 @@ export class VoxelBreakFx {
     this.plumes = this.level.plumes;
   }
 
+  // Loaded only after a match actually starts. Keep ordinary GPU chips
+  // available while Wasm initialises, or if the device disallows Wasm.
+  enableFragments(tier) {
+    return this.pending ??= import('./rigid-fragments.js').then(async mod => {
+      await mod.initFragments();
+      if (this.host._disposed) return;
+      this.rigid = new mod.RigidFragments(this.host, tier);
+      this.lostVolume = mod.lostVolume;
+    }).catch(error => console.warn('Using lightweight terrain fragments', error));
+  }
+
+  scatter(x, y, z, from, normal, change = null, max = 14) {
+    if (!this.rigid?.available || distanceSq(this.host.camera, x + .5, y + .5, z + .5) > 30 ** 2) return;
+    const cut = this.lostVolume(change || { from });
+    if (!cut) return;
+    const { size, center, t } = cut;
+    const mat = material(t);
+    if (mat === leaf || mat === soil || mat === materials.sand || mat === materials.cloth) return;
+    const kind = mat === materials.glass ? 'glass' : mat === materials.metal ? 'metal' : mat === materials.wood ? 'wood' : 'stone';
+    const tint = this.host.tintAt(t, normal[1] > 0 ? 2 : 0, x, y, z);
+    const seed = cellSeed(x, y, z, t);
+    const cap = Math.max(2, Math.ceil(max * Math.cbrt(size[0] * size[1] * size[2])));
+    this.rigid.release({ x: x + center[0], y: y + center[1], z: z + center[2] }, size, normal, kind, tint, seed, cap);
+  }
+
   /** Shared by structure fragments that use the same material and contacts. */
   fragment(type, large = false) {
     return { mat: material(type), large, solid: this.host._solidAt };
@@ -94,6 +124,7 @@ export class VoxelBreakFx {
 
   update(dt) {
     this.time += dt;
+    this.rigid?.tick(dt);
     this.chips = Math.min(this.level.chips, this.chips + dt * 1.5 * this.level.chips);
     this.plumes = Math.min(this.level.plumes, this.plumes + dt * 2.5 * this.level.plumes);
     if (!this.changes.size) return;
@@ -140,6 +171,16 @@ export class VoxelBreakFx {
   plume(type, tint, x, y, z, normal, size) {
     if (!this.field || this.plumes < 1 || distanceSq(this.host.camera, x, y, z) > this.level.range ** 2) return;
     const mat = material(type);
+    if (this.rigid) {
+      const family = mat === materials.glass ? 'glass' : mat === materials.metal ? 'metal'
+        : mat === materials.wood ? 'wood' : 'stone';
+      if (!mat.dust && family === 'stone') return;
+      const col = this.color.setHex(tint);
+      const color = [col.r * .79 + .29, col.g * .79 + .25, col.b * .79 + .22];
+      const budget = Math.min(this.plumes, size < .7 ? 1 : this.level === LEVELS.low ? 3 : 7);
+      this.plumes -= fractureBurst(this.field, family, [x, y, z], normal, size, budget, color);
+      return;
+    }
     const count = Math.min(Math.floor(this.plumes), size < .7 ? 1 : 3);
     const pos = [x, y, z];
     if (mat.dust) {
@@ -178,6 +219,12 @@ export class VoxelBreakFx {
     const starts = change && sampleLoss(change, count, random);
     if (starts && !starts.length) return;
     const offset = Math.floor(random() * faces.length);
+    // Prefer a thin wall's exposed axis. The side and grain are seeded,
+    // independent of which player happens to be looking at the block.
+    if (this.rigid?.available) {
+      const axis = faces.find(f => faces.some(n => n[0] === -f[0] && n[1] === -f[1] && n[2] === -f[2]));
+      this.scatter(x, y, z, type, axis || faces[offset], change);
+    }
     for (let i = 0; i < count; i++) {
       const [dx, dy, dz] = faces[(i + offset) % faces.length];
       const start = starts && starts[i % starts.length];
@@ -219,6 +266,11 @@ export class VoxelBreakFx {
       const change = this._take(x, y, z, shape);
       if (!change) return;
       loss = sampleLoss(change, isGlassMaterial(ev.from) ? 7 : 3, random);
+      if (this.rigid?.available && loss.length) {
+        const [u, h, w] = loss[0];
+        const shattered = isGlassMaterial(loss[0][3]);
+        this.scatter(x, y, z, change.from, [ev.nx ?? u - .5, ev.ny ?? h - .5, ev.nz ?? w - .5], change, shattered ? 16 : 6);
+      }
     } else {
       if (this.get(x, y, z) !== v || !v) return;
       loss = removedDamageCells(x, y, z, previousProgress, progress);
@@ -294,7 +346,7 @@ export class VoxelBreakFx {
   }
 
   addContactShadows(shadows) {
-    let left = this.level.shadows;
+    let left = this.rigid?.shadows(shadows, this.level.shadows) ?? this.level.shadows;
     for (let i = 0; i < this.host._partCount && left; i++) {
       const p = this.host.parts[i];
       if (!p.fragment?.large || !p.landed) continue;
@@ -305,6 +357,8 @@ export class VoxelBreakFx {
   }
 
   dispose() {
+    this.rigid?.dispose();
+    this.rigid = null;
     this.field = null;
     this.changes.clear();
   }

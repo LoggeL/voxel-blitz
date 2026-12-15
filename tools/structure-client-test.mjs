@@ -926,4 +926,25 @@ await (async () => {
   checks++;
 })();
 
+check(() => {
+  const world = makeWorld(), f = fakes(), fx = makeFx(world, f, { masking: false });
+  const cells = box(10, 10, 3, 11, 10, 10, METAL);
+  const tip = { ...collapseEvent('tip', 'post', 0, cells, { w: [0, 0, -1] }), land: 1200, hinge: [11, 3, 10, 1] };
+  fx.resumeFalls([tip], [{ events: [tip] }], 300);
+  frame(world, fx, 450);
+  assert.equal(fx.chunks.length, 1, 'welcome and queued copy only spawn one mesh');
+  const top = new THREE.Vector3(10, 12, 10).applyMatrix4(fx.chunks[0].group.matrix);
+  assert(top.distanceTo(new THREE.Vector3(...collapsePoint(tip, [10, 12, 10], 450))) < 1e-6);
+  const [x, y, z] = collapsePoint(tip, tip.p, 800);
+  const land = { kind: 'collapseLand', id: tip.id, at: 850, stop: 800, x, y, z, n: tip.n, r: 0, speed: 14 };
+  fx.receive({ serverNow: 850, events: [land] });
+  frame(world, fx, 850);
+  assert.equal(fx.stats.landed, 1, 'the contact ends the motion before the planned landing');
+  fx.resumeFalls([tip], [{ events: [land] }], 900);
+  frame(world, fx, 900);
+  assert.equal(fx.counts.chunks, 0, 'a contact during boot cancels the queued fall');
+  fx.dispose();
+  world.store.dispose();
+}, 'Conquest mid-fall admission and early touchdown');
+
 console.log(`structure client checks passed (${checks})`);

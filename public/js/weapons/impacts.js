@@ -493,6 +493,8 @@ export class ImpactFX {
     const material = pickaxeMaterial(ev.from);
     const tint = this.tintAt(ev.from, ev.ny > 0 ? 2 : ev.ny < 0 ? 3 : 0, ev.x, ev.y, ev.z);
     const broken = ev.progress >= 1;
+    if (broken && this.breaks.rigid?.available && !this.getBlockFn(ev.x, ev.y, ev.z))
+      this.breaks.scatter(ev.x, ev.y, ev.z, ev.from, [ev.nx, ev.ny, ev.nz]);
     // A shaped cell's surface can lie inside the cell.
     const depth = broken ? 0 : this._faceDepth(ev);
     const x = ev.x + 0.5 + ev.nx * (broken ? 0 : 0.53 - depth);

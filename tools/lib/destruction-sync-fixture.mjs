@@ -30,6 +30,16 @@ function blocked(engine) {
 }
 
 serveEngineCommands({
+  cutMast(engine) {
+    // The existing roadside sign at Juniper Post. Only remove one
+    // support. All contacts with the fuel canopy are simulated in play.
+    if (engine.mode.mode !== 'conquest' || engine.world.mapId !== 'redrock' ||
+        !engine.world.matchesTemplate()) throw new Error('Expected pristine Redrock Canyon');
+    const [x,y,z] = [571,34,404];
+    const type = engine.world.getBlock(x, y, z);
+    damageBlock(x, y, z, type, BLOCK_HP[type], engine.contexts.combat, 'sapper');
+    return true;
+  },
   stage(engine) {
     const world = engine.world;
     if (!world.fineDamage) throw new Error('Production map lacks fine damage');
@@ -69,7 +79,7 @@ serveEngineCommands({
   state(engine) {
     if (!engine.structure.idle) return { now: engine.now, idle: false };
     return { now: engine.now, idle: true, cells: Array.from(engine.changedBlocks, i => readCell(engine.world, i)),
-      rubble: engine.structure.stats.rubble, shapes: engine.world.shapeMap.size };
+      rubble: engine.structure.stats.rubble, sweptBreaks: engine.structure.stats.sweptBreaks, shapes: engine.world.shapeMap.size };
   },
   repair(engine) {
     put(engine, probe.x, probe.y, probe.z);
