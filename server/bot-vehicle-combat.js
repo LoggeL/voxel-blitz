@@ -263,6 +263,9 @@ export function pickBotThreat(game, p, br, {
     // Titanfall: attrition minions (engine.npcs, WP8) too, weighted below pilots.
     const pool = isTitanfall(game.mode.mode) ? game.combatants ?? game.entities : game.entities;
     const bounds = broadPhase ? sightBounds(observer, profile, options, tracking, false) : null;
+    // With a fixed body rating the score is known before raycasting. Keep
+    // dynamic ratings and exclusion callbacks in their original order.
+    const ranked = sweepAll && infantryEffect != null && !exclude ? [] : null;
     for (const o of sweepAll ? pool.values() : [pool.get(heldId)]) {
       if (!o || o === p || o.state !== 'alive' || (bounds && outsideSight(bounds, o)) || !game.mode.isEnemy(p, o)) continue;
       if (exclude?.(o.id)) continue;
@@ -271,15 +274,31 @@ export function pickBotThreat(game, p, br, {
       if (seated && !seatedExposed(game, o)) continue;
       if (game.mode.canDamage?.(p, o) === false) continue;
       const kind = seated ? 'crew' : o.tfNpc ? 'minion' : 'infantry';
-      // Only hulls can produce a separate danger contact. A body's horizontal
-      // distance gives an upper bound on its score; equal scores keep the first.
-      if (best && infantryEffect != null) {
+      if (ranked || (best && infantryEffect != null)) {
         const flat = Math.hypot(o.x - observer.x, o.z - observer.z);
-        const weight = threatWeight(o, kind, flat, shooterId);
-        if (threatScore(weight, infantryEffect, o.id === heldId) <= best.score) continue;
+        // Match observeBotTarget's distance exactly when ranking. A filtered
+        // sweep only needs the upper bound given by horizontal distance.
+        const distance = ranked ? Math.hypot(flat, o.eyeY - observer.eyeY) : flat;
+        const score = threatScore(threatWeight(o, kind, distance, shooterId), infantryEffect, o.id === heldId);
+        if (ranked) {
+          ranked.push({ target: o, kind, score });
+          continue;
+        }
+        if (score <= best.score) continue;
       }
       const sighting = observeBotTarget(observer, o, game.solidAt, smoke, now, tracked(o.id), br.difficulty, options);
       if (sighting) consider(o, sighting, kind);
+    }
+    if (ranked?.length) {
+      // Stable sort preserves ties. Only hulls can add a separate danger
+      // contact, so the first visible body wins the infantry comparison.
+      if (ranked.length > 1) ranked.sort((a, b) => b.score - a.score);
+      for (const { target, kind } of ranked) {
+        const sighting = observeBotTarget(observer, target, game.solidAt, smoke, now, tracked(target.id), br.difficulty, options);
+        if (!sighting) continue;
+        consider(target, sighting, kind);
+        break;
+      }
     }
   }
   if (includeHulls && (sweepAll || (typeof heldId === 'string' && heldId.startsWith('vehicle:')))) {

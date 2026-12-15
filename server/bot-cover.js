@@ -17,7 +17,7 @@
 
 import { raycastVoxels } from '../shared/raycast.js';
 import { FLUID_BLOCKS, isSolidBlock } from '../shared/world/blocks.js';
-import { surfaceNavigation } from './bot-surface-nav.js';
+import { surfaceNavigation, TerrainWatch } from './bot-surface-nav.js';
 import { restOnGround } from '../shared/world/ground-field.js';
 import { PLAYER_HALF } from '../shared/combatmath.js';
 
@@ -45,6 +45,59 @@ const passable = block => !isSolidBlock(block) && !FLUID_BLOCKS.has(block);
 // voxels, map metadata (HQ starts) and flag: a new room or a restored map
 // copies them instead of sampling ~1000 points per flag again.
 const PRISTINE_SETS = new WeakMap();
+
+// The samples and their order are the same on every map.
+const SLICES = 64;
+const MAX_RAY_EDITS = 2048; // Large staged edits are cheaper to resample outright.
+function rings(kind, min, max, step, density, spacing) {
+  const out = [];
+  for (let r = min; r <= max; r += step) {
+    const count = Math.max(density, Math.round(TAU * r / spacing));
+    const offset = kind === 'cover' ? (r % 2) * 0.5 : 0;
+    const points = [];
+    for (let k = 0; k < count; k++) {
+      const a = (k + offset) / count * TAU;
+      points.push({ dx: Math.cos(a) * r, dz: Math.sin(a) * r, slice: Math.floor(a / TAU * SLICES) });
+    }
+    out.push({ kind, r, points });
+  }
+  return out;
+}
+const RINGS = [
+  ...rings('cover', COVER_MIN, COVER_MAX, 3, 16, 4),
+  ...rings('overwatch', OVERWATCH_MIN, OVERWATCH_MAX, 10, 24, 9),
+  ...rings('armor', ARMOR_MIN, ARMOR_MAX, 8, 20, 10),
+];
+
+// Rays run towards the flag, or at most SHIELD_REACH around their origin.
+// The radius also covers both roundings to column centres (sqrt(2) total).
+// Each slice records how far from the flag the old rays are still clear of edits.
+function invalidateRays(prior, flag, ranges) {
+  const { world, blockRevision } = prior.watch.game;
+  const delta = blockRevision - prior.watch.revision;
+  // Untracked writes or an incomplete change journal need a fresh scan.
+  if (world !== prior.world || world.getBlock !== prior.getBlock || world.shapeAt !== prior.shapeAt
+      || world.groundField?.() !== prior.ground || !prior.watch.game.changedBlocks
+      || delta < 0 || delta !== world.mutationCount - prior.mutations || delta > MAX_RAY_EDITS) return false;
+  if (!delta) return true;
+  const columns = prior.watch.poll();
+  if (!columns) return false;
+  prior.mutations = world.mutationCount;
+  const pad = SHIELD_REACH + 1.5, sx = world.dimensions.sx;
+  for (const key of columns) {
+    const x = key % sx + 0.5 - flag.x, z = Math.floor(key / sx) + 0.5 - flag.z;
+    const d = Math.hypot(x, z);
+    if (d > OVERWATCH_MAX + pad) continue;
+    if (d <= pad) return false;
+    const a = Math.atan2(z, x), half = Math.asin(pad / d);
+    const lo = Math.floor((a - half) / TAU * SLICES), hi = Math.floor((a + half) / TAU * SLICES);
+    for (let i = lo; i <= hi; i++) {
+      const slice = (i + SLICES) % SLICES;
+      ranges[slice] = Math.min(ranges[slice], d - pad);
+    }
+  }
+  return true;
+}
 
 // A flag's sets are replaced as a unit on refresh. Only the exact bearings
 // and order are shared across bots, never a choice, distance or claim.
@@ -76,6 +129,7 @@ export class CoverIndex {
   constructor(game) {
     this.game = game;
     this.sets = new Map();
+    this.rays = new Map();
     this.dirty = new Set();
     this.nextRebuildAt = 0;
     this.rebuilding = null;    // { id, steps } of the flag whose sets are being rebuilt
@@ -212,56 +266,63 @@ export class CoverIndex {
       step = reach.next();
     }
     const seen = step.value;
-    const pause = function* () { elapsed += performance.now() - started; yield; started = performance.now(); };
-    for (let r = COVER_MIN; r <= COVER_MAX; r += 3) {
-      yield* pause();
-      const count = Math.max(16, Math.round(TAU * r / 4));
-      for (let k = 0; k < count; k++) {
-        const a = (k + (r % 2) * 0.5) / count * TAU;
-        const x = Math.floor(flag.x + Math.cos(a) * r) + 0.5, z = Math.floor(flag.z + Math.sin(a) * r) + 0.5;
+    const { world } = this.game;
+    const rays = this.rays;
+    const cached = rays.get(flag.id);
+    // Keep an independent journal cursor so an interrupted build cannot consume edits.
+    let prior = cached && cached.x === flag.x && cached.y === flag.y && cached.z === flag.z
+      ? { ...cached, watch: Object.assign(new TerrainWatch(this.game), cached.watch) } : null;
+    const ranges = new Float64Array(SLICES).fill(Infinity);
+    const samples = [];
+    // Start watching before the first ring, so subsequent edits to rings
+    // already sampled will be included in the next rebuild.
+    const next = { x: flag.x, y: flag.y, z: flag.z, world, getBlock: world.getBlock, shapeAt: world.shapeAt,
+      ground: world.groundField?.(), mutations: world.mutationCount, watch: new TerrainWatch(this.game), samples };
+    let slot = -1;
+    for (const { kind, r, points } of RINGS) {
+      elapsed += performance.now() - started; yield; started = performance.now();
+      // Terrain may change between rings. Refresh the dirty slices before using any rays.
+      if (prior && (rays !== this.rays || !invalidateRays(prior, flag, ranges))) prior = null;
+      const list = kind === 'cover' ? cover : kind === 'overwatch' ? overwatch : armor;
+      for (const point of points) {
+        slot++;
+        const x = Math.floor(flag.x + point.dx) + 0.5, z = Math.floor(flag.z + point.dz) + 0.5;
+        // A distant edit can disconnect an entire area, so always check
+        // current footing and the directed HQ flood, even for an unchanged ray.
         const feet = this.floorAt(x, z, flag.y);
-        if (!Number.isFinite(feet) || Math.abs(feet - flag.y) > 12 || !this.reachablePoint(seen, x, feet, z)) continue;
+        if (!Number.isFinite(feet) || (kind === 'cover' && Math.abs(feet - flag.y) > 12) || !this.reachablePoint(seen, x, feet, z)) continue;
         const y = this.standY(x, feet, z);
-        let mask = 0, peekMask = 0;
-        for (let s = 0; s < SECTORS; s++) {
-          const { dx, dz } = SHIELD_DIRECTIONS[s];
-          if (raycastVoxels(this.solidAt, x, y + CHEST, z, dx, 0, dz, SHIELD_REACH)) {
-            mask |= 1 << s;
-            if (!raycastVoxels(this.solidAt, x, y + STAND_EYE + 0.1, z, dx, 0, dz, SHIELD_REACH)) peekMask |= 1 << s;
-          }
+        const old = prior && prior.samples[slot];
+        if (old && r < ranges[point.slice] && old.y === y && old.feet === feet) {
+          samples[slot] = old;
+          if (old.node) list.push(old.node);
+          continue;
         }
-        if (!mask) continue;
-        const seesFlag = !this.ray([x, y + STAND_EYE, z], center);
-        if (!seesFlag && !peekMask) continue;
-        cover.push({ key: `${flag.id}:c:${x},${z}`, x, y: y + 0.02, z, dist: r, mask, peekMask, seesFlag });
+        const sample = samples[slot] = { feet, y, node: null };
+        if (kind === 'cover') {
+          let mask = 0, peekMask = 0;
+          for (let s = 0; s < SECTORS; s++) {
+            const { dx, dz } = SHIELD_DIRECTIONS[s];
+            if (raycastVoxels(this.solidAt, x, y + CHEST, z, dx, 0, dz, SHIELD_REACH)) {
+              mask |= 1 << s;
+              if (!raycastVoxels(this.solidAt, x, y + STAND_EYE + 0.1, z, dx, 0, dz, SHIELD_REACH)) peekMask |= 1 << s;
+            }
+          }
+          if (!mask) continue;
+          const seesFlag = !this.ray([x, y + STAND_EYE, z], center);
+          if (!seesFlag && !peekMask) continue;
+          sample.node = { key: `${flag.id}:c:${x},${z}`, x, y: y + 0.02, z, dist: r, mask, peekMask, seesFlag };
+        } else if (kind === 'overwatch') {
+          if (this.ray([x, y + STAND_EYE, z], center)) continue;
+          sample.node = { key: `${flag.id}:o:${x},${z}`, x, y: y + 0.02, z, dist: r, height: feet - flag.y };
+        } else {
+          if (this.ray([x, y + TURRET_EYE, z], center)) continue;
+          sample.node = { key: `${flag.id}:a:${x},${z}`, x, y: y + 0.02, z, dist: r };
+        }
+        list.push(sample.node);
       }
     }
-    for (let r = OVERWATCH_MIN; r <= OVERWATCH_MAX; r += 10) {
-      yield* pause();
-      const count = Math.max(24, Math.round(TAU * r / 9));
-      for (let k = 0; k < count; k++) {
-        const a = k / count * TAU;
-        const x = Math.floor(flag.x + Math.cos(a) * r) + 0.5, z = Math.floor(flag.z + Math.sin(a) * r) + 0.5;
-        const feet = this.floorAt(x, z, flag.y);
-        if (!Number.isFinite(feet) || !this.reachablePoint(seen, x, feet, z)) continue;
-        const y = this.standY(x, feet, z);
-        if (this.ray([x, y + STAND_EYE, z], center)) continue;
-        overwatch.push({ key: `${flag.id}:o:${x},${z}`, x, y: y + 0.02, z, dist: r, height: feet - flag.y });
-      }
-    }
-    for (let r = ARMOR_MIN; r <= ARMOR_MAX; r += 8) {
-      yield* pause();
-      const count = Math.max(20, Math.round(TAU * r / 10));
-      for (let k = 0; k < count; k++) {
-        const a = k / count * TAU;
-        const x = Math.floor(flag.x + Math.cos(a) * r) + 0.5, z = Math.floor(flag.z + Math.sin(a) * r) + 0.5;
-        const feet = this.floorAt(x, z, flag.y);
-        if (!Number.isFinite(feet) || !this.reachablePoint(seen, x, feet, z)) continue;
-        const y = this.standY(x, feet, z);
-        if (this.ray([x, y + TURRET_EYE, z], center)) continue;
-        armor.push({ key: `${flag.id}:a:${x},${z}`, x, y: y + 0.02, z, dist: r });
-      }
-    }
+    if (this.game.changedBlocks && world.dimensions?.sx && Number.isFinite(next.mutations)) rays.set(flag.id, next);
     return { flag: { id: flag.id, x: flag.x, y: flag.y, z: flag.z, radius: flag.radius }, cover, overwatch, armor,
       buildMs: elapsed + performance.now() - started };
   }
@@ -285,6 +346,7 @@ export class CoverIndex {
 
   /** Every set may be stale (world restore): rebuild them all, one per interval. */
   markAllChanged() {
+    this.rays = new Map();
     for (const id of this.sets.keys()) this.dirty.add(id);
   }
 

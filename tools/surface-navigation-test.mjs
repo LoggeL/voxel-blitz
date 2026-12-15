@@ -375,6 +375,31 @@ function checkLabels(graph, reference, context) {
   assert.equal(graph.nodeAt(a), west, 'a closer water node can lose to a dry neighbour');
 }
 
+// --- a new wall between rings invalidates its sight lines --------------------
+{
+  const flag = { id: 'C', x: 128.5, y: 6, z: 128.5 }, sx = 256;
+  const map = { dimensions: { sx, sy: 16, sz: sx }, mutationCount: 0,
+    getBlock: (x, y, z) => y === 5 || (map.mutationCount && x === 160 && y === 7 && z === 128) ? STONE : AIR };
+  const game = { world: map, changedBlocks: new Set(), blockRevision: 0 };
+  const index = new CoverIndex(game), ray = index.ray.bind(index);
+  let rays = 0;
+  index.ray = (...args) => { rays++; return ray(...args); };
+  const original = index.build(flag), fullCount = rays;
+  rays = 0;
+  const steps = index.buildSteps(flag);
+  steps.next();
+  steps.next(); // The first cover ring is complete, the overwatch rings still ahead.
+  map.mutationCount++;
+  game.changedBlocks.add((7 * sx + 128) * sx + 160);
+  game.blockRevision++;
+  let step;
+  do { step = steps.next(); } while (!step.done);
+  const fresh = new CoverIndex(game).build(flag);
+  assert(fresh.overwatch.length < original.overwatch.length, 'the wall obscures previously open positions');
+  for (const kind of ['cover', 'overwatch', 'armor']) assert.deepEqual(step.value[kind], fresh[kind]);
+  assert(rays > 0 && rays < fullCount, 'affected rays were checked and unrelated ones reused');
+}
+
 // --- only fixed per-flag geometry is reusable across cover queries ------------
 {
   const index = new CoverIndex({ world });

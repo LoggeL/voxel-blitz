@@ -110,6 +110,27 @@ const run = (f, seconds, decide = null) => {
     'a sealed crew member is never shot at as infantry');
 }
 
+// The fast constant-rating sweep must match the exhaustive callback path.
+{
+  const f = fixture({ enemySeat: null });
+  f.game.addClient('other', 'Other');
+  const other = f.game.entities.get('other');
+  f.game.mode.policy.setLobbyTeam(other, 'bravo');
+  Object.assign(other, { x: 50, y: f.floor, z: 50, spawnProtectedUntil: 0 });
+  const check = (expected, message) => {
+    const pick = options => pickBotThreat(f.game, f.p, f.br, { includeHulls: false, ...options });
+    const best = pick({ infantryEffect: 1 });
+    assert.equal(best?.target?.id, expected, message);
+    assert.deepEqual(best, pick({ effectFor: () => 1 }), 'same sighting and score as a full scan');
+  };
+  check(other.id, 'a stronger contact can come later in the roster');
+  for (let x = 43; x <= 50; x++) for (let y = f.floor; y < f.floor + 5; y++) f.blocks.add(`${x},${y},55`);
+  check(f.human.id, 'a hidden top choice leaves the next visible contact');
+  f.blocks.clear();
+  Object.assign(other, { x: f.human.x, z: f.human.z });
+  check(f.human.id, 'equal scores keep roster order');
+}
+
 // A recheck reads only the held contact, including seat changes within the same tick.
 {
   const f = fixture({ enemyType: 'jeep', enemySeat: 'driver' });
