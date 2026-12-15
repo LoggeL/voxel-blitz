@@ -338,6 +338,23 @@ const frames = (h, rows, count, dt = 1 / 60, players = []) => {
   const burner = h.vfx.counts.afterburner;
   frames(h, [{ ...jet, enginePower: 0.5, vx: 30, vz: -50 }], 30);
   check(() => assert.equal(h.vfx.counts.afterburner, burner, 'no afterburner at cruise power'));
+  // Authoritative `ab`, continuous `gLoad` (steady velocity!), low-AGL ground/water wake, airbrake, stall, mach.
+  frames(h, [{ ...jet, enginePower: 0.7, ab: 1 }], 20);
+  check(() => assert.ok(h.vfx.counts.afterburner > burner, 'authoritative ab lights afterburner'));
+  const vorticesBefore = h.vfx.counts.vortex || 0;
+  frames(h, [{ ...jet, enginePower: 0.7, ab: 0, gLoad: 4.0, vx: 0, vy: 0, vz: -50, speed: 50 }], 10);
+  check(() => assert.ok((h.vfx.counts.vortex || 0) > vorticesBefore + 2, 'authoritative gLoad emits continuous vortices even with unchanged snapshot vel'));
+  frames(h, [{ ...jet, x: 50, y: GROUND + 5, enginePower: 0.7, ab: 0, vx: 0, vy: 0, vz: -50, speed: 50 }], 25);
+  check(() => assert.ok(h.vfx.counts.jetWake > 0, 'low-AGL jet kicks up ground dust wake'));
+  const sprayBefore = h.vfx.counts.spray || 0;
+  frames(h, [{ ...jet, x: 220, y: GROUND + 5, enginePower: 0.7, ab: 0, vx: 0, vy: 0, vz: -50, speed: 50 }], 25);
+  check(() => assert.ok((h.vfx.counts.spray || 0) > sprayBefore, 'low-AGL jet kicks up water spray wake'));
+  frames(h, [{ ...jet, y: GROUND + 40, enginePower: 0.5, ab: 0, airbrake: 1, vx: 0, vy: 0, vz: -48, speed: 48 }], 25);
+  check(() => assert.ok(h.vfx.counts.airbrake > 0, 'airbrake emits turbulent dorsal wake'));
+  frames(h, [{ ...jet, y: GROUND + 40, enginePower: 0.5, ab: 0, stalled: true, vx: 0, vy: -5, vz: -16, speed: 17 }], 25);
+  check(() => assert.ok(h.vfx.counts.stall > 0, 'stalled jet emits separated wing wisps'));
+  frames(h, [{ ...jet, y: GROUND + 40, enginePower: 1, ab: 1, vx: 0, vy: 0, vz: -74, speed: 74, airspeed: 74 }], 25);
+  check(() => assert.ok(h.vfx.counts.mach > 0, 'high-speed jet emits transonic airflow shimmer'));
   h.vfx.dispose(); h.fx.dispose(); h.view.dispose();
 }
 

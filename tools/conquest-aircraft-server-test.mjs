@@ -299,4 +299,15 @@ for (const [gap,fast] of [[6,false],[30,true]]) {
   }
 }
 
+// Firm jet touchdown bleeds speed into a roll-out instead of teleport-stopping,
+// and plane seat camera exposes 1.6x tactical zoom while keeping cockpit default.
+{
+  const f=fixture('plane'),v=f.vehicle,hp=VEHICLE_RULES.plane.hp;
+  Object.assign(v,{x:450,y:1.25,z:700,yaw:0,pitch:0,roll:0,vx:0,vy:-13.5,vz:-28,speed:31,airspeed:31,grounded:false,gearDown:true,throttle:0,enginePower:0});
+  f.input({vehiclePitchControl:0,vehicleRollControl:0,vehicleYawControl:0,vehicleThrottle:0});
+  f.ticks(20);
+  assert(v.grounded&&v.hp>0&&v.hp<hp,`firm 13 m/s touchdown takes partial damage (${v.hp}/${hp}) without killing the jet`);
+  assert(Math.hypot(v.vx,v.vz)>8,`firm touchdown rolls out instead of dead-stopping (${Math.hypot(v.vx,v.vz).toFixed(1)} m/s)`);
+}
+
 console.log('Aircraft server: real input takeoff, finite flight snapshots, sky ceiling, swept crashes, landing/ejection, unoccupied gravity, mounted combat/cooldowns, ownership, hull rays, respawn and bounds passed');

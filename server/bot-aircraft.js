@@ -55,7 +55,7 @@ export const HELI_RESUME_HP = 0.58;
 // box at these speeds leaves ~260 m from the centre to its edge.
 export const JET_RUN = Object.freeze({ rollIn: 300, minRollIn: 90, pullUpAgl: 45, cruiseAgl: 75, extend: 330 });
 const RUN_SIDES = [0.7, -0.7, 0.35, -0.35];
-const JET_SPEED = Object.freeze({ climb: 32, ingress: 32, turnin: 28, dive: 36, extend: 32 });
+const JET_SPEED = Object.freeze({ climb: 36, ingress: 40, turnin: 38, dive: 42, extend: 40 });
 
 function rayBox(origin, dir, lo, hi, max) {
   let near = 0, far = max;
@@ -682,7 +682,7 @@ export class ConquestAircraftDriving {
     const def = rulesOf(v), { sx, sz } = this.game.world.dimensions, apron = this.game.world.apron;
     const gap = apron ? Math.max(0, apron.combat - apron.botMargin) : 0;
     const speed = Math.max(def.takeoffSpeed ?? 24, horizontalSpeed(v));
-    const rate = Math.min(def.turn, def.gravity * Math.tan(Math.min(def.maxBank, 1.05)) / speed);
+    const rate = Math.min(def.turn, def.gravity * Math.tan(Math.min(def.maxBank, 1.28)) / speed);
     const radius = speed / Math.max(0.1, rate);
     const margin = Math.min(Math.min(sx, sz) * 0.43 + gap, Math.max(110, radius + speed * 1.2 + 20)) + 12 - gap;
     return { minX: margin, maxX: sx - margin, minZ: margin, maxZ: sz - margin, radius };
@@ -702,14 +702,16 @@ export class ConquestAircraftDriving {
     state.selectAt = now + 500;
   }
 
-  planeAxes(v, inp, maxBank = 1) {
+  planeAxes(v, inp, maxBank = 1.15) {
     const def = rulesOf(v), error = wrap(inp.yaw - v.yaw), speed = Math.max(def.takeoffSpeed, horizontalSpeed(v));
-    const bank = v.grounded ? 0 : clamp(Math.atan2(error * 0.9 * speed, def.gravity), -maxBank, maxBank);
-    const pitchRate = clamp((inp.pitch - (v.pitch || 0)) * 3 - (v.pitchRate || 0) * 0.45, -def.pitchRate, def.pitchRate);
-    const rollRate = clamp((bank - (v.roll || 0)) * 3 - (v.rollRate || 0) * 0.4, -def.bankRate, def.bankRate);
+    const bank = v.grounded ? 0 : clamp(Math.atan2(error * 1.15 * speed, def.gravity), -maxBank, maxBank);
+    const cr = Math.cos(v.roll || 0), pitchScale = v.grounded ? 1 : Math.max(0.35, cr * cr);
+    const pitchRate = clamp(((inp.pitch - (v.pitch || 0)) * 4.5 / pitchScale) - (v.pitchRate || 0) * 0.65, -def.pitchRate, def.pitchRate);
+    const rollRate = clamp((bank - (v.roll || 0)) * 5.5 - (v.rollRate || 0) * 0.85, -def.bankRate, def.bankRate);
     inp.vehiclePitchControl = pitchRate / def.pitchRate;
     inp.vehicleRollControl = -rollRate / def.bankRate;
-    inp.vehicleYawControl = v.grounded ? clamp(-error * 2, -1, 1) : 0;
+    inp.vehicleYawControl = v.grounded ? clamp(-error * 2, -1, 1)
+      : Math.abs(error) < 0.18 ? clamp(-error * 6, -1, 1) : 0;
   }
 }
 

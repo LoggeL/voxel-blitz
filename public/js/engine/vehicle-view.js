@@ -150,7 +150,9 @@ export class VehicleView {
     this._direction = new THREE.Vector3(); this._vector = new THREE.Vector3();
     this._a = new THREE.Vector3(); this._b = new THREE.Vector3();
     this._up = new THREE.Vector3(0, 1, 0); this._invQ = new THREE.Quaternion();
-    this._cockpitCtx = { dt: 0, seatId: null, sight: false, clock: 0, time: 0, model: null, team: null, camera: null, firing: null };
+    this._cockpitCtx = { dt: 0, seatId: null, sight: false, clock: 0, time: 0, model: null, team: null, camera: null, firing: null,
+      pitchRate: 0, rollRate: 0, yawRate: 0, contacts: [], stick: null, seated: false };
+    this._cockpitContacts = [];
     this._warmup = this._createWarmup();
     /** Idle geometry prebuild (prewarmGeometry): types handed to it, its promise, last stats or error. */
     this._prewarm = { types: new Set(), promise: null, runs: 0, finished: new Set(), error: null };
@@ -275,6 +277,11 @@ export class VehicleView {
         item.root.position.set(row.x, row.y, row.z);
         item.root.rotation.set(aircraft ? row.pitch : 0, row.yaw, aircraft ? row.roll : 0, 'YXZ');
       }
+      const prevRow = item.row;
+      if (!prevRow || prevRow.x !== row.x || prevRow.y !== row.y || prevRow.z !== row.z || (seq != null && seq !== item.lastSnapSeq)) {
+        item.syncAge = 0;
+        item.lastSnapSeq = seq;
+      }
       item.row = { ...row, ...(row.seatOccupants ? { seatOccupants: { ...row.seatOccupants } } : {}) };
       const wreck = !!row.wreck || row.hp <= 0 || vehicleStatus(row).wreck;
       // A respawn received before the view clock catches up cancels that life.
@@ -364,11 +371,12 @@ export class VehicleView {
       mounts: new Map(), restYaw, recoil: new Map(), sideRecoil: new Map(), spinners: new Map(),
       animState: {
         speed: 0, visualSteer: 0, leftTrackSpeed: 0, rightTrackSpeed: 0, rotorSpeed: 0,
-        throttle: 0, collective: 0, grounded: true, wreck: false, engine: false,
+        throttle: 0, ab: 0, collective: 0, grounded: true, wreck: false, engine: false,
         railAmmo: null, bombAmmo: null, yawRate: 0, pitchRate: 0, rollRate: 0, gLoad: 1, time: 0,
         mountPitch: Object.create(null), mountYaw: Object.create(null), firing: Object.create(null),
       },
-      motion: { yaw: 0, pitch: 0, roll: 0, vx: 0, vy: 0, vz: 0, yawRate: 0, pitchRate: 0, rollRate: 0, gLoad: 1, seeded: false },
+      syncAge: 0, lastSnapSeq: null,
+      motion: { yaw: 0, pitch: 0, roll: 0, vx: 0, vy: 0, vz: 0, yawRate: 0, pitchRate: 0, rollRate: 0, gLoad: 1, sampleDt: 0, seeded: false },
       attitude: { pitch: 0, roll: 0, targetPitch: 0, targetRoll: 0, x: NaN, z: NaN, yaw: NaN, age: Infinity, seeded: false },
       spring: { pitch: 0, roll: 0, heave: 0, vp: 0, vr: 0, vh: 0, speed: 0, yaw: 0, seeded: false },
     };
@@ -462,12 +470,29 @@ export class VehicleView {
       const root = item.root, aircraft = isAircraftType(item.kind) || item.kind === 'fpv';
       // A predicted pose (own titan) is already smooth: it is presented as is.
       const predicted = item.walker && !item.wreck ? this.predicted.get(item.id) : null;
+      const airborneAircraft = aircraft && !item.wreck && row.grounded === false;
+      const airAlpha = airborneAircraft ? 1 - Math.exp(-step * 22) : alpha;
       if (predicted) root.position.set(predicted.x, predicted.y, predicted.z);
-      else root.position.lerp(this._position.set(row.x, row.y, row.z), alpha);
-      const yaw = predicted ? predicted.yaw : root.rotation.y + angleDelta(row.yaw, root.rotation.y) * alpha;
+      else if (airborneAircraft) {
+        // Velocity-assisted dead-reckoning between snapshots (capped at 60 ms)
+        // eliminates the 3-5 m steady-state exponential drag lag on fast jets.
+        const vx = finite(row.vx), vy = finite(row.vy), vz = finite(row.vz);
+        const prevAge = finite(item.syncAge);
+        const nextAge = Math.min(0.06, prevAge + step);
+        const adv = Math.max(0, nextAge - prevAge);
+        item.syncAge = nextAge;
+        this._position.set(row.x + vx * nextAge, row.y + vy * nextAge, row.z + vz * nextAge);
+        if (root.position.distanceToSquared(this._position) > 625) root.position.copy(this._position);
+        else {
+          if (adv > 0) { root.position.x += vx * adv; root.position.y += vy * adv; root.position.z += vz * adv; }
+          root.position.lerp(this._position, airAlpha);
+        }
+      } else root.position.lerp(this._position.set(row.x, row.y, row.z), alpha);
+      const rotAlpha = airborneAircraft ? airAlpha : alpha;
+      const yaw = predicted ? predicted.yaw : root.rotation.y + angleDelta(row.yaw, root.rotation.y) * rotAlpha;
       if (aircraft) {
-        root.rotation.set(root.rotation.x + angleDelta(row.pitch, root.rotation.x) * alpha, yaw,
-          root.rotation.z + angleDelta(row.roll, root.rotation.z) * alpha, 'YXZ');
+        root.rotation.set(root.rotation.x + angleDelta(row.pitch, root.rotation.x) * rotAlpha, yaw,
+          root.rotation.z + angleDelta(row.roll, root.rotation.z) * rotAlpha, 'YXZ');
       } else if (item.walker) {
         // Walkers stand upright; titan-presentation.js poses the rig (legs, pelvis, hatch).
         root.rotation.set(0, yaw, 0, 'YXZ');
@@ -510,6 +535,8 @@ export class VehicleView {
       anim.rightTrackSpeed = finite(row.rightTrackSpeed ?? beltFallback);
       anim.rotorSpeed = this._rotorSpeed(item, row);
       anim.throttle = clamp(finite(row.enginePower ?? row.throttle), 0, 1);
+      anim.ab = Number.isFinite(row.ab) ? clamp(row.ab, 0, 1)
+        : (row.gearDown === undefined && anim.throttle > 0.78 ? clamp((anim.throttle - 0.78) / 0.22, 0, 1) : 0);
       anim.collective = clamp(finite(row.collective), 0, 1);
       anim.grounded = row.grounded ?? (row.st != null ? item.status?.grounded : true);
       anim.wreck = item.wreck;
@@ -527,7 +554,8 @@ export class VehicleView {
       }
       const local = this.localView, inside = !!local && local.id === item.id;
       for (const actor of item.crew.values()) {
-        actor.update(finite(row.visualSteer));
+        actor.update(finite(row.visualSteer), { throttle: anim.throttle, pitchRate: anim.pitchRate, rollRate: anim.rollRate,
+          stick: inside && local.seatId === actor.seatId ? local.stick : null });
         // First person from this seat: the own head and chest would fill the near plane.
         actor.setFirstPerson?.(inside && local.seatId === actor.seatId);
       }
@@ -551,23 +579,39 @@ export class VehicleView {
     const m = item.motion;
     const yaw = finite(row.yaw), pitch = finite(row.pitch), roll = finite(row.roll);
     const vx = finite(row.vx), vy = finite(row.vy), vz = finite(row.vz);
+    const hasAuthoritativeG = Number.isFinite(row.gLoad);
     if (!m.seeded) {
       m.yaw = yaw; m.pitch = pitch; m.roll = roll; m.vx = vx; m.vy = vy; m.vz = vz;
-      m.yawRate = m.pitchRate = m.rollRate = 0; m.gLoad = 1; m.seeded = true;
+      m.yawRate = m.pitchRate = m.rollRate = 0; m.gLoad = hasAuthoritativeG ? clamp(row.gLoad, 0, 12) : 1;
+      m.sampleDt = 0; m.seeded = true;
       return m;
     }
     if (step > 1e-4) {
       const blend = 1 - Math.exp(-step * 12);
-      const rawYaw = clamp(angleDelta(yaw, m.yaw) / step, -8, 8);
-      const rawPitch = clamp(angleDelta(pitch, m.pitch) / step, -8, 8);
-      const rawRoll = clamp(angleDelta(roll, m.roll) / step, -10, 10);
-      m.yawRate += (rawYaw - m.yawRate) * blend;
-      m.pitchRate += (rawPitch - m.pitchRate) * blend;
-      m.rollRate += (rawRoll - m.rollRate) * blend;
-      const ax = (vx - m.vx) / step, ay = (vy - m.vy) / step + 9.81, az = (vz - m.vz) / step;
-      const g = clamp(Math.hypot(ax, ay, az) / 9.81, 0, 12);
-      m.gLoad += (g - m.gLoad) * blend;
-      m.yaw = yaw; m.pitch = pitch; m.roll = roll; m.vx = vx; m.vy = vy; m.vz = vz;
+      m.sampleDt += step;
+      const changed = yaw !== m.yaw || pitch !== m.pitch || roll !== m.roll || vx !== m.vx || vy !== m.vy || vz !== m.vz;
+      if (changed) {
+        const dtSample = Math.max(step, m.sampleDt);
+        const rawYaw = clamp(angleDelta(yaw, m.yaw) / dtSample, -8, 8);
+        const rawPitch = clamp(angleDelta(pitch, m.pitch) / dtSample, -8, 8);
+        const rawRoll = clamp(angleDelta(roll, m.roll) / dtSample, -10, 10);
+        m.yawRate += (rawYaw - m.yawRate) * blend;
+        m.pitchRate += (rawPitch - m.pitchRate) * blend;
+        m.rollRate += (rawRoll - m.rollRate) * blend;
+        if (!hasAuthoritativeG) {
+          const ax = (vx - m.vx) / dtSample, ay = (vy - m.vy) / dtSample + 9.81, az = (vz - m.vz) / dtSample;
+          const g = clamp(Math.hypot(ax, ay, az) / 9.81, 0, 12);
+          m.gLoad += (g - m.gLoad) * blend;
+        }
+        m.yaw = yaw; m.pitch = pitch; m.roll = roll; m.vx = vx; m.vy = vy; m.vz = vz;
+        m.sampleDt = 0;
+      } else if (m.sampleDt >= 0.05) {
+        m.yawRate += (0 - m.yawRate) * blend;
+        m.pitchRate += (0 - m.pitchRate) * blend;
+        m.rollRate += (0 - m.rollRate) * blend;
+        if (!hasAuthoritativeG) m.gLoad += (1 - m.gLoad) * blend;
+      }
+      if (hasAuthoritativeG) m.gLoad += (clamp(row.gLoad, 0, 12) - m.gLoad) * blend;
     }
     return m;
   }
@@ -647,10 +691,10 @@ export class VehicleView {
       if (s.rudderRight) s.rudderRight.rotation.y += (rudder - s.rudderRight.rotation.y) * k;
       if (s.flaps) s.flaps.rotation.x += (flap - s.flaps.rotation.x) * k;
     }
-    // 5. Jet afterburner glow nodes (optional meshes scaled by throttle > 0.78).
+    // 5. Jet afterburner glow nodes (unified on authoritative row.ab with throttle fallback).
     if (hooks?.afterburners) {
-      const lit = anim.engine && !anim.wreck && anim.throttle > 0.78;
-      const power = lit ? clamp((anim.throttle - 0.78) / 0.22, 0, 1) : 0;
+      const power = anim.engine && !anim.wreck ? clamp(anim.ab, 0, 1) : 0;
+      const lit = power > 0.02;
       const flicker = lit ? 0.88 + 0.12 * Math.sin(anim.time * 67 + item.root.id) : 0;
       for (const node of hooks.afterburners) {
         if (!node) continue;
@@ -859,6 +903,27 @@ export class VehicleView {
       ctx.dt = step; ctx.seatId = local?.seatId ?? null; ctx.sight = local?.sight === true;
       ctx.clock = this._clock ?? 0; ctx.time = this._clock ?? 0;
       ctx.model = item.model; ctx.team = item.team; ctx.camera = camera; ctx.firing = item.animState.firing;
+      ctx.pitchRate = item.animState.pitchRate;
+      ctx.rollRate = item.animState.rollRate;
+      ctx.yawRate = item.animState.yawRate;
+      ctx.stick = local?.stick ?? null;
+      ctx.seated = !!local && local.id === item.id;
+      const contacts = this._cockpitContacts;
+      contacts.length = 0;
+      if (item.kind === 'plane') {
+        for (const other of this.items.values()) {
+          if (other === item || other.wreck || !other.row || !(other.row.hp > 0)) continue;
+          const airborne = isAircraftType(other.kind) && other.row.grounded === false;
+          const friendly = item.row?.team != null && other.row.team === item.row.team;
+          const spotted = other.row.sp === 1;
+          if (!airborne && !friendly && !spotted) continue;
+          contacts.push({
+            id: other.id, x: other.root.position.x, y: other.root.position.y, z: other.root.position.z,
+            team: other.row.team ?? null, type: other.kind,
+          });
+        }
+      }
+      ctx.contacts = contacts;
       item.cockpit.update(item.row, ctx);
     }
     // Voxel parts the dressing replaces or that would box in a first-person seat fold away.
@@ -887,7 +952,7 @@ export class VehicleView {
    */
   setLocalView(view = null) {
     this.localView = view && view.id != null && view.seatId
-      ? { id: String(view.id), seatId: String(view.seatId), sight: view.sight === true } : null;
+      ? { id: String(view.id), seatId: String(view.seatId), sight: view.sight === true, stick: view.stick ?? null } : null;
   }
 
   presentedRow(id) {

@@ -231,6 +231,8 @@ export class Input {
     };
     this._padFire = false;
     this._padAds = false;
+    this._padBoost = false;
+    this._padFlightLook = null;
     this._padCrouchLatched = false;
     this._padCrouchUnlatch = false;
     this._padCrouchSince = 0;
@@ -776,6 +778,7 @@ export class Input {
     pk.sprint = !!this._padSprintLatched || (pk.forward && move.magnitude >= 0.98);
     pk.jump = frame.held.jump;
     pk.interact = frame.held.interact && !this._padInteractBlocked;
+    this._padBoost = !!this._vehicleSeatContext?.canDrive && !!(frame.held.sprint || frame.held.grenade);
 
     // Y opens on hold and cycles on tap. Resolve it before RT and the D-pad,
     // so the frame that crosses the hold threshold already belongs to the wheel.
@@ -786,11 +789,16 @@ export class Input {
     }
 
     // Crouch: a quick tap latches, the next tap releases, a long hold follows the button.
+    // Seated in a vehicle, B is a momentary brake/airbrake hold and never latches on tap.
     if (this._pouchOpen) {
       if (frame.pressed.crouch) {
         this._closeGrenadePouch();
         this._padPouchSpent = true;
       }
+    } else if (this._vehicleSeatContext) {
+      this._padCrouchLatched = false;
+      this._padCrouchUnlatch = false;
+      pk.crouch = frame.held.crouch && !this._padCrouchBlocked;
     } else if (frame.pressed.crouch) {
       this._padCrouchSince = now;
       this._padCrouchUnlatch = this._padCrouchLatched;
@@ -853,7 +861,7 @@ export class Input {
     if (frame.pressed.zoom) this._zoomStepQueue += 1;
     if (frame.pressed.pause) this._pauseHandler?.();
     this._padScoreboard = frame.held.scoreboard;
-    if (frame.pressed.grenade && !this._grenadeHeld) {
+    if (frame.pressed.grenade && !this._grenadeHeld && !this._vehicleSeatContext) {
       // RB with the pouch up readies the hovered slot and begins the hold in one press.
       if (this._pouchOpen) {
         this.setGrenadePouchOpen(false, { confirm: true });
@@ -865,6 +873,8 @@ export class Input {
     }
 
     const look = frame.look;
+    this._padFlightLook = this._vehicleSeatContext?.canDrive && this._pad.isActive(now) && !this._uiCapture && !this._pouchOpen && !this._padLookBlocked
+      ? { x: look.x, y: look.y } : null;
     if (look.magnitude > 0) {
       if (this._uiCapture) {
         // Pad look steers the HUD overlay; the camera stays put.
@@ -944,6 +954,8 @@ export class Input {
     for (const name of MOVEMENT_KEYS) pk[name] = false;
     this._padFire = false;
     this._padAds = false;
+    this._padBoost = false;
+    this._padFlightLook = null;
     this._padCrouchLatched = false;
     this._padCrouchUnlatch = false;
     this._padSprintLatched = false;
@@ -973,6 +985,9 @@ export class Input {
       flightUp: !!(k.jump || p.jump || t.flightUp),
       flightDown: !!(k.sprint || this._padAds || t.flightDown),
       flightBrake: !!(k.crouch || p.crouch || t.flightBrake),
+      flightBoost: !!(k.sprint || this._padBoost || t.sprint),
+      flightPadBrake: !!this._padAds,
+      flightPitchDown: !!t.flightDown,
       flightYawLeft: !!k.leanLeft,
       flightYawRight: !!k.leanRight,
       crouch: k.crouch || p.crouch || !!t.crouch,
@@ -988,9 +1003,13 @@ export class Input {
       const move = this._touchMove ?? this._padMove;
       out.vehicleSteer = k.left || k.right ? Number(k.right) - Number(k.left) : (move?.x || 0);
       out.vehicleThrottle = k.forward || k.back ? Number(k.forward) - Number(k.back) : (-move?.y || 0);
+      if (this._padFlightLook) out.flightPadLook = this._padFlightLook;
+      if (this._padMove) out.flightPadRudder = this._padMove.x || 0;
+      if (this._touchMode && !this._padMove) out.flightTouch = true;
     } else if (this._vehicleSeatContext) {
       for (const name of ['forward', 'back', 'left', 'right', 'jump', 'sprint', 'crouch', 'prone',
-        'leanLeft', 'leanRight', 'flightUp', 'flightDown', 'flightBrake', 'flightYawLeft', 'flightYawRight']) out[name] = false;
+        'leanLeft', 'leanRight', 'flightUp', 'flightDown', 'flightBrake', 'flightBoost', 'flightPadBrake', 'flightPitchDown',
+        'flightYawLeft', 'flightYawRight']) out[name] = false;
     }
     this._reloadQueued = false;
     return out;

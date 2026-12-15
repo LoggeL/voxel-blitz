@@ -516,22 +516,85 @@ export function aircraftAgl(row, raycast = null) {
   return hit && Number.isFinite(hit.t) ? Math.max(0, Math.round(hit.t - 0.5)) : null;
 }
 
+/** Envelope speeds/angles for the jet from shared PLANE_RULES (with safe defaults). */
+function planeEnvelope(registry = vehicleDefs) {
+  const r = registry?.VEHICLE_RULES?.plane ?? registry?.vehicleDef?.('plane')?.rules ?? {};
+  const stallSpeed = finite(r.stallSpeed, 20);
+  const takeoffSpeed = finite(r.takeoffSpeed, 24);
+  const cruiseSpeed = finite(r.cruiseSpeed, finite(r.speed, 60));
+  const maxSpeed = finite(r.afterburnerSpeed, finite(r.maxSpeed, cruiseSpeed));
+  const cornerMin = finite(r.cornerSpeedMin, 36);
+  const cornerMax = finite(r.cornerSpeedMax, 48);
+  const stallAngle = finite(r.stallAngle, 0.3);
+  return { stallSpeed, takeoffSpeed, cruiseSpeed, maxSpeed, cornerMin, cornerMax, stallAngle };
+}
+
+/** Authoritative angle of attack (rad) for a jet row, or exact aerodynamic fallback from velocity & attitude. */
+export function planeAngleOfAttack(row) {
+  if (!row) return 0;
+  if (Number.isFinite(row.aoa)) return row.aoa;
+  const vx = finite(row.vx), vy = finite(row.vy), vz = finite(row.vz);
+  if (Math.hypot(vx, vy, vz) < 1) return 0;
+  const yaw = finite(row.yaw), pitch = finite(row.pitch), roll = finite(row.roll);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch), sy = Math.sin(yaw), cy = Math.cos(yaw), cr = Math.cos(roll), sr = Math.sin(roll);
+  const flow = Math.max(0, -sy * cp * vx + sp * vy - cy * cp * vz);
+  const upFlow = (-cy * sr + sy * sp * cr) * vx + cp * cr * vy + (sy * sr + cy * sp * cr) * vz;
+  return Math.atan2(-upFlow, Math.max(0.001, flow));
+}
+
 /**
  * Pilot flight instruments from the authoritative row: airspeed (km/h), height
  * above ground, climb rate (m/s), the jet's persistent throttle (0..1, null
- * for rotors), its stall flag and the map-edge guidance state (airborne only).
+ * for rotors), spool power, afterburner, airbrake, G-load, AoA/pre-stall,
+ * GPWS pull-up urgency, attitude (pitch/roll/heading) and map-edge guidance.
  */
-export function flightInstruments(row, { raycast = null } = {}) {
+export function flightInstruments(row, { raycast = null, registry = vehicleDefs, pose = null, boostHeld = false, brakeHeld = false } = {}) {
   if (!row || !isAircraftType(row.type)) return null;
   const jet = row.type === 'plane';
   const speed = jet && Number.isFinite(row.airspeed) ? row.airspeed : Math.hypot(finite(row.vx), finite(row.vy), finite(row.vz));
   const airborne = row.grounded === false;
-  return { rotor: !jet, speedKmh: Math.round(speed * 3.6), agl: aircraftAgl(row, raycast),
-    altitude: Number.isFinite(row.y) ? Math.round(row.y) : null, climb: Math.round(finite(row.vy) * 10) / 10,
-    throttle: jet ? clamp01(finite(row.throttle)) : null, stalled: jet && airborne && row.stalled === true, airborne,
+  const agl = aircraftAgl(row, raycast);
+  const climb = Math.round(finite(row.vy) * 10) / 10;
+  const throttle = jet ? clamp01(finite(row.throttle)) : null;
+  const enginePower = jet ? clamp01(finite(row.enginePower, finite(row.throttle))) : null;
+  const stalled = jet && airborne && row.stalled === true;
+  const env = jet ? planeEnvelope(registry) : null;
+  const aoa = jet && airborne ? planeAngleOfAttack(row) : 0;
+  const afterburner = jet ? (Number.isFinite(row.ab) ? clamp01(row.ab) : (boostHeld && enginePower > 0.6 ? 1 : 0)) : 0;
+  const airbrake = jet ? (Number.isFinite(row.airbrake) ? clamp01(row.airbrake) : (brakeHeld && airborne ? 1 : 0)) : 0;
+  const gLoad = jet && airborne ? Math.round(finite(row.gLoad, 1) * 10) / 10 : null;
+  const aoaRatio = jet && airborne ? Math.abs(aoa) / Math.max(0.05, env.stallAngle) : 0;
+  const lowSpd = jet && airborne && !stalled && speed < env.stallSpeed * 1.25;
+  const highAoa = jet && airborne && !stalled && aoaRatio > 0.72;
+  const preStall = lowSpd || highAoa;
+  const preStallReason = highAoa ? 'aoa' : lowSpd ? 'speed' : null;
+  let gpws = 0;
+  if (jet && airborne) {
+    if (Number.isFinite(row.gpws)) gpws = clamp01(row.gpws);
+    else if (agl != null && agl > 2 && agl < 65 && climb < -8 && speed > env.takeoffSpeed * 1.2) {
+      const tti = agl / Math.max(1, -climb);
+      if (tti < 2.0) gpws = clamp01(1 - tti / 2.0);
+    }
+  }
+  const att = pose && String(pose.id) === String(row.id) ? pose : row;
+  return {
+    rotor: !jet, speedKmh: Math.round(speed * 3.6), agl,
+    altitude: Number.isFinite(row.y) ? Math.round(row.y) : null, climb,
+    throttle, enginePower, afterburner, airbrake, gLoad, aoa,
+    stalled, preStall, preStallReason, gpws, airborne,
+    pitch: finite(att.pitch), roll: finite(att.roll), headingDeg: compassDegrees(finite(att.yaw)),
+    ...(jet ? {
+      stallKmh: Math.round(env.stallSpeed * 3.6),
+      cornerMinKmh: Math.round(env.cornerMin * 3.6),
+      cornerMaxKmh: Math.round(env.cornerMax * 3.6),
+      cruiseKmh: Math.round(env.cruiseSpeed * 3.6),
+      maxKmh: Math.round(env.maxSpeed * 3.6),
+      inCorner: airborne && speed >= env.cornerMin && speed <= env.cornerMax,
+    } : {}),
     // Map-edge guidance: 'autopilot' while the safety pilot holds the
     // controls, 'edge' while the soft steer pulls hard toward the centre.
-    edge: !airborne ? null : row.autopilot === true ? 'autopilot' : finite(row.edgeSteer) > 0.5 ? 'edge' : null };
+    edge: !airborne ? null : row.autopilot === true ? 'autopilot' : finite(row.edgeSteer) > 0.5 ? 'edge' : null,
+  };
 }
 
 const compassDegrees = yaw => ((-yaw * 180 / Math.PI) % 360 + 360) % 360;
@@ -561,7 +624,7 @@ function tankDrive(row, hullYaw, driveInput) {
 
 /** The vehicle panel: seats, hull HP and badges, movement, countermeasure and lock state. */
 export function vehiclePanelModel(seated, { selfId, players = [], selfTeam = null, yaw = null, raycast = null,
-  hullYaw = null, driveInput = null } = {}) {
+  hullYaw = null, driveInput = null, boostHeld = false, brakeHeld = false } = {}) {
   if (!seated?.row) return null;
   const { row, seat } = seated;
   const status = vehicleStatus(row);
@@ -597,6 +660,9 @@ export function vehiclePanelModel(seated, { selfId, players = [], selfTeam = nul
     speedKmh: Math.round(speed * 3.6), altitude: isAircraftType(row.type) && Number.isFinite(row.y) ? Math.round(row.y) : null,
     agl: aircraftAgl(row, raycast),
     throttle: row.type === 'plane' && drives ? Math.round(clamp01(finite(row.throttle)) * 100) : null,
+    afterburner: row.type === 'plane' && drives ? (Number.isFinite(row.ab) ? clamp01(row.ab) : (boostHeld ? 1 : 0)) : 0,
+    airbrake: row.type === 'plane' && drives ? (Number.isFinite(row.airbrake) ? clamp01(row.airbrake) : (brakeHeld && row.grounded === false ? 1 : 0)) : 0,
+    gLoad: row.type === 'plane' && drives && row.grounded === false && Number.isFinite(row.gLoad) ? Math.round(row.gLoad * 10) / 10 : null,
     stalled: row.type === 'plane' && row.grounded === false && row.stalled === true,
     aircraft: isAircraftType(row.type),
   };
@@ -718,24 +784,52 @@ function armament(w) {
  * `aimMark`, the projection of the mouse aim (`driverAim` { yaw, pitch }).
  */
 export function reticleModel(seated, { projector = null, players = [], vehicles = [], selfTeam = null, aimDistance = 150, registry = vehicleDefs, raycast = null,
-  flightAim = false, sight = null, viewYaw = null, hullYaw = null, view = null, driverAim = null, lockScale = 1 } = {}) {
+  flightAim = false, flightAimDir = null, flightMode = null, flightStick = null, freeLook = false, rollOverride = 0, boostHeld = false, brakeHeld = false,
+  presented = null, cameraEye = null, sight = null, viewYaw = null, hullYaw = null, view = null, driverAim = null, lockScale = 1 } = {}) {
   if (!seated?.row || !projector) return null;
   const { row, seat } = seated;
+  const poseRow = presented && String(presented.id) === String(row.id)
+    ? {
+      ...row,
+      x: finite(presented.x, row.x), y: finite(presented.y, row.y), z: finite(presented.z, row.z),
+      yaw: finite(presented.yaw, row.yaw), pitch: finite(presented.pitch, row.pitch), roll: finite(presented.roll, row.roll),
+    } : row;
   const weapons = seatWeapons(row, seat.id);
   const selected = weapons.find(w => w.selected) || weapons[0] || null;
   const center = { x: projector.width / 2, y: projector.height / 2 };
   const pilot = seat.drives && isAircraftType(row.type);
+  const project = p => { const s = projector.project(p[0], p[1], p[2]); return s.behind ? null : s; };
+  const refOrigin = cameraEye && Number.isFinite(cameraEye.x) ? [cameraEye.x, cameraEye.y, cameraEye.z] : [finite(poseRow.x), finite(poseRow.y) + 1.5, finite(poseRow.z)];
+  let aimPoint = null;
+  if (pilot && flightAim === true && !freeLook) {
+    if (flightAimDir && Number.isFinite(flightAimDir.yaw) && Number.isFinite(flightAimDir.pitch)) {
+      const aDir = forwardFromAngles(flightAimDir.yaw, flightAimDir.pitch);
+      const raw = projector.project(refOrigin[0] + aDir[0] * 1000, refOrigin[1] + aDir[1] * 1000, refOrigin[2] + aDir[2] * 1000);
+      const clamped = clampToEdge(raw, projector.width, projector.height, { top: 46, bottom: 56, left: 46, right: 46 });
+      aimPoint = { x: clamped.x, y: clamped.y, edge: clamped.edge, angle: clamped.angle };
+    } else {
+      aimPoint = { x: center.x, y: center.y, edge: false, angle: 0 };
+    }
+  }
+  const stick = pilot && flightMode === 'mouse' && !freeLook && flightStick && Number.isFinite(flightStick.x) && Number.isFinite(flightStick.y)
+    ? { x: Math.max(-1, Math.min(1, flightStick.x)), y: Math.max(-1, Math.min(1, flightStick.y)) } : null;
   // Pilots get the flight instruments; a mouse-aim pilot also the aim circle
-  // (screen centre, where the camera looks) apart from the nose marker.
+  // (at the projected world aim, hidden while freelooking) apart from the nose marker.
   const periscope = view === 'driver' && row.type === 'tank' && seat.id === 'driver';
   const hull = periscope ? null : hullIndicatorModel(row, { viewYaw, hullYaw });
   const base = { type: row.type, seatId: seat.id, center, weapon: selected?.weapon ?? null,
-    ...(pilot ? { flight: flightInstruments(row, { raycast }), aim: flightAim === true } : {}), ...(hull ? { hull } : {}) };
-  const project = p => { const s = projector.project(p[0], p[1], p[2]); return s.behind ? null : s; };
+    ...(pilot ? {
+      flight: flightInstruments(row, { raycast, registry, pose: poseRow, boostHeld, brakeHeld }),
+      aim: flightAim === true && !freeLook,
+      ...(aimPoint ? { aimPoint } : {}),
+      ...(flightMode ? { flightMode } : {}),
+      ...(stick ? { stick } : {}),
+      ...(rollOverride ? { rollOverride: Math.sign(finite(rollOverride)) } : {}),
+    } : {}), ...(hull ? { hull } : {}) };
   if (!selected) {
     if (pilot) {
       // Unarmed pilot (transport): the nose marker 150 m along the hull.
-      const ahead = hullPoint(row, registry, null, -150);
+      const ahead = hullPoint(poseRow, registry, null, -150);
       const nose = ahead ? project(ahead) : null;
       return { ...base, kind: 'flight', nose: nose ? { x: nose.x, y: nose.y } : null };
     }
@@ -822,20 +916,63 @@ export function reticleModel(seated, { projector = null, players = [], vehicles 
       atLimit: Math.abs(offset) > arc - 0.08, heat: selected.heat, overheated: selected.overheated };
   }
   if (row.type === 'plane') {
-    const nose = hullPoint(row, registry, 'nose', 0) ?? [row.x, finite(row.y) + 1, row.z];
-    const far = hullPoint(row, registry, 'nose', -300);
-    const dir = far ? [far[0] - nose[0], far[1] - nose[1], far[2] - nose[2]].map(v => v / 300) : forwardFromAngles(finite(row.yaw), finite(row.pitch));
+    const nose = hullPoint(poseRow, registry, 'nose', 0) ?? [poseRow.x, finite(poseRow.y) + 1, poseRow.z];
+    const far = hullPoint(poseRow, registry, 'nose', -300);
+    const dir = far ? [far[0] - nose[0], far[1] - nose[1], far[2] - nose[2]].map(v => v / 300) : forwardFromAngles(finite(poseRow.yaw), finite(poseRow.pitch));
     const bore = project(far ?? [nose[0] + dir[0] * 300, nose[1] + dir[1] * 300, nose[2] + dir[2] * 300]);
     const speed = Number.isFinite(row.airspeed) ? row.airspeed : Math.hypot(finite(row.vx), finite(row.vy), finite(row.vz));
-    const common = { ...base, kind: 'jet', boresight: bore ? { x: bore.x, y: bore.y } : null,
+    // Flight path marker (velocity vector): projected along true 3D velocity while airborne.
+    let fpm = null;
+    if (row.grounded === false && speed > 5) {
+      const vx = finite(row.vx), vy = finite(row.vy), vz = finite(row.vz), vLen = Math.hypot(vx, vy, vz);
+      if (vLen > 5) {
+        const p = project([refOrigin[0] + (vx / vLen) * 1000, refOrigin[1] + (vy / vLen) * 1000, refOrigin[2] + (vz / vLen) * 1000]);
+        if (p) fpm = { x: p.x, y: p.y, inside: p.inside };
+      }
+    }
+    // Infinity-collimated 3D pitch ladder & horizon along the view/hull heading, auto-rolling with camera.
+    const ladder = [];
+    const ladderYaw = Number.isFinite(viewYaw) ? viewYaw : finite(poseRow.yaw);
+    const rCos = Math.cos(ladderYaw), rSin = Math.sin(ladderYaw);
+    const rightVec = [rCos, 0, -rSin];
+    const farDist = 1000;
+    const projDir = (d, sRight, sUp, upVec) => project([
+      refOrigin[0] + (d[0] + rightVec[0] * sRight + upVec[0] * sUp) * farDist,
+      refOrigin[1] + (d[1] + rightVec[1] * sRight + upVec[1] * sUp) * farDist,
+      refOrigin[2] + (d[2] + rightVec[2] * sRight + upVec[2] * sUp) * farDist,
+    ]);
+    for (const deg of [-40, -30, -20, -10, 0, 10, 20, 30, 40]) {
+      const rad = deg * Math.PI / 180;
+      const fwd = forwardFromAngles(ladderYaw, rad);
+      const upVec = [rSin * Math.sin(rad), Math.cos(rad), rCos * Math.sin(rad)];
+      const gap = deg === 0 ? 0.042 : 0.036;
+      const span = deg === 0 ? 0.19 : 0.095;
+      const tick = deg === 0 ? 0 : (deg > 0 ? -0.015 : 0.015);
+      const lOut = projDir(fwd, -span, 0, upVec), lIn = projDir(fwd, -gap, 0, upVec);
+      const rIn = projDir(fwd, gap, 0, upVec), rOut = projDir(fwd, span, 0, upVec);
+      if (!lOut || !lIn || !rIn || !rOut) continue;
+      // Keep only rungs near the central viewport so steep climbs/dives never spill outside the combiner.
+      const midY = (lIn.y + rIn.y) * 0.5, midX = (lIn.x + rIn.x) * 0.5;
+      if (Math.hypot(midX - center.x, midY - center.y) > Math.max(projector.width, projector.height) * 0.45) continue;
+      const lTick = tick ? projDir(fwd, -span, tick, upVec) : null;
+      const rTick = tick ? projDir(fwd, span, tick, upVec) : null;
+      ladder.push({
+        deg,
+        left: [lOut.x, lOut.y, lIn.x, lIn.y],
+        right: [rIn.x, rIn.y, rOut.x, rOut.y],
+        ...(lTick ? { lTick: [lTick.x, lTick.y] } : {}),
+        ...(rTick ? { rTick: [rTick.x, rTick.y] } : {}),
+      });
+    }
+    const common = { ...base, kind: 'jet', boresight: bore ? { x: bore.x, y: bore.y } : null, fpm, ladder,
       speedKmh: Math.round(speed * 3.6), altitude: base.flight?.agl ?? Math.round(finite(row.y)), heat: selected.heat, label: selected.label };
     if (selected.kind === 'bomb') {
       return { ...common, pipper: null, target: null,
-        ccip: bombImpactCue(row, seat.id, selected, { registry, raycast, projector }) };
+        ccip: bombImpactCue(poseRow, seat.id, selected, { registry, raycast, projector }) };
     }
     // The AA missile's box stays inside the server's lock range (weather `lock`, cq.weather).
     const aaScale = Number.isFinite(lockScale) && lockScale > 0 ? lockScale : 1;
-    const target = pickAirTarget(row, dir, nose, vehicles, selfTeam, selected.weapon === 'aaMissile' ? 350 * aaScale : 600);
+    const target = pickAirTarget(poseRow, dir, nose, vehicles, selfTeam, selected.weapon === 'aaMissile' ? 350 * aaScale : 600);
     let pipper = null, lockBox = null;
     if (target) {
       const velocity = [finite(target.vx), finite(target.vy), finite(target.vz)];

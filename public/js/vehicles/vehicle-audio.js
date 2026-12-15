@@ -118,6 +118,7 @@ export class VehicleAudio {
     this.turrets = new Set();
     this.wading = new Set();
     this._cues = false;
+    this.jetCockpit = new JetCockpitAudio(sfx); // seated jet pilot envelope cues (wind, G-buffet, AB/airbrake, stall/GPWS, touchdown)
     this.titan = new TitanSynth(sfx);   // titanfall walkers: synthesized loops and one-shots (docs/titanfall.md §7.4)
   }
 
@@ -250,6 +251,7 @@ export class VehicleAudio {
     this.seats = presentSeats;
 
     this._crewCues(ownHull, ownSeat, self);
+    this.jetCockpit.update(audible && ownHull?.type === 'plane' ? ownHull : null, now);
   }
 
   /** Alarm, lock tones and reload clunks for the local crew. */
@@ -340,14 +342,17 @@ export class VehicleAudio {
     }
 
     if (kind === 'plane') {
-      // Match the visible plume threshold. A hull first seen at full power
-      // hasn't just lit its afterburner, and small throttle corrections don't
-      // repeatedly trigger the ignition take.
+      // Match the visible plume threshold (authoritative `row.ab` when present,
+      // else legacy enginePower > 0.8). A hull first seen lit hasn't just lit
+      // its afterburner, and small corrections don't re-trigger light-off.
       const power = seats.length && row.engineOn !== false ? finite(row.enginePower) : 0;
-      if (state.burner === false && power > 0.8 && (self || distance <= VEHICLE_AUDIO.airRange)) {
+      const hasAb = Number.isFinite(row.ab);
+      const burnerOn = seats.length && row.engineOn !== false && (hasAb ? row.ab > 0.05 : power > 0.8);
+      const burnerOff = !seats.length || row.engineOn === false || (hasAb ? row.ab <= 0.01 : power <= 0.72);
+      if (state.burner === false && burnerOn && (self || distance <= VEHICLE_AUDIO.airRange)) {
         this.sfx.jetBurnerOn?.(pos, { self });
       }
-      if (state.burner == null || power <= 0.72 || power > 0.8) state.burner = power > 0.8;
+      if (state.burner == null || burnerOff || burnerOn) state.burner = burnerOn;
       const vel = [finite(row.vx), finite(row.vy), finite(row.vz)];
       const flying = !self && seats.length && row.engineOn !== false && row.grounded !== true && !grounded
         && Math.hypot(...vel) >= VEHICLE_AUDIO.flybySpeed;
@@ -447,6 +452,7 @@ export class VehicleAudio {
     this.burning.clear();
     this.sfx.vehicleAlarm?.(false);
     this.sfx.vehicleLockTone?.(null);
+    this.jetCockpit.dispose();
     this.titan.dispose();
     this.seats.clear();
     this.reloads.clear();
@@ -1343,5 +1349,224 @@ export class TitanSynth {
     this.rounds.length = 0;
     this.bursts.clear();
     this.budgets.clear();
+  }
+}
+
+/**
+ * Seated jet pilot cockpit & aerodynamic audio: one reusable head-locked graph
+ * (2 broadband noise layers + 1 gated sine alert, zero per-frame allocations)
+ * for airspeed wind rush, airbrake whoosh, high-G / AoA airframe buffet,
+ * afterburner cabin rumble, stall/GPWS tone cues, and runway touchdown thump.
+ */
+const JET_COCKPIT_HOLD = 0.45, JET_COCKPIT_FADE = 0.14, JET_COCKPIT_LEVEL = 0.085;
+class JetCockpitAudio {
+  constructor(sfx) {
+    this.sfx = sfx;
+    this.loop = null;
+    this.hullId = null;
+    this.wasAirborne = false;
+    this.oneShots = new Set();
+  }
+
+  _audio() {
+    const { engine, pool } = this.sfx?.objectiveAudio?.() ?? {};
+    const ctx = engine?.ctx;
+    if (!ctx || ctx.state !== 'running' || !engine.bus || !engine.noiseBuffer) return null;
+    return { engine, ctx, pool };
+  }
+
+  _stopLoop() {
+    const loop = this.loop;
+    if (!loop) return;
+    this.loop = null;
+    if (loop.pool && loop.output) {
+      loop.pool.release(loop.output);
+    } else {
+      loop.cleanup();
+    }
+  }
+
+  _createLoop(audio) {
+    const { engine, ctx, pool } = audio;
+    const at = ctx.currentTime;
+    const life = JET_COCKPIT_HOLD + JET_COCKPIT_FADE;
+    const output = pool ? pool.acquire({ priority: 1 }, life) : ctx.createGain();
+    if (!pool) output.connect(engine.bus);
+    const master = ctx.createGain();
+    master.gain.value = 0;
+    master.connect(output);
+
+    const makeNoise = (type, freq, q, offset) => {
+      const source = ctx.createBufferSource();
+      source.buffer = engine.noiseBuffer;
+      source.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.value = freq;
+      filter.Q.value = q;
+      const mix = ctx.createGain();
+      mix.gain.value = 0;
+      source.connect(filter).connect(mix).connect(master);
+      source.start(at, offset);
+      return { source, filter, mix };
+    };
+    const wind = makeNoise('bandpass', 420, 0.9, 0.07);
+    const rumble = makeNoise('lowpass', 110, 1.3, 0.29);
+    const alert = ctx.createOscillator();
+    alert.type = 'sine';
+    alert.frequency.value = 520;
+    const alertGain = ctx.createGain();
+    alertGain.gain.value = 0;
+    alert.connect(alertGain).connect(master);
+    alert.start(at);
+
+    const sources = [wind.source, rumble.source, alert];
+    const nodes = [wind.filter, wind.mix, rumble.filter, rumble.mix, alertGain, master];
+    if (!pool) nodes.push(output);
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      for (const s of sources) { try { s.stop(); } catch {} try { s.disconnect(); } catch {} }
+      for (const n of nodes) { try { n.disconnect(); } catch {} }
+      if (this.loop === loop) this.loop = null;
+    };
+    const loop = { ctx, pool, output, master, wind, rumble, alert, alertGain, sources, nodes, end: at + life, cleanup };
+    if (pool) pool.addCleanup(output, cleanup);
+    return loop;
+  }
+
+  _touchdown(audio, speed) {
+    const { engine, ctx, pool } = audio;
+    const at = ctx.currentTime, life = 0.3;
+    const strength = Math.max(0.35, Math.min(1, speed / 45));
+    const output = pool ? pool.acquire({ priority: 1 }, life) : ctx.createGain();
+    if (!pool) output.connect(engine.bus);
+    const thump = ctx.createOscillator();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(92, at);
+    thump.frequency.exponentialRampToValueAtTime(38, at + 0.16);
+    const thumpGain = ctx.createGain();
+    thumpGain.gain.setValueAtTime(0.0001, at);
+    thumpGain.gain.linearRampToValueAtTime(0.08 * strength, at + 0.006);
+    thumpGain.gain.exponentialRampToValueAtTime(0.0001, at + 0.19);
+    thump.connect(thumpGain).connect(output);
+    thump.start(at); thump.stop(at + 0.21);
+
+    const chirp = ctx.createBufferSource();
+    chirp.buffer = engine.noiseBuffer;
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.setValueAtTime(1950, at);
+    band.frequency.exponentialRampToValueAtTime(1050, at + 0.14);
+    band.Q.value = 3.2;
+    const chirpGain = ctx.createGain();
+    chirpGain.gain.setValueAtTime(0.0001, at);
+    chirpGain.gain.linearRampToValueAtTime(0.045 * strength, at + 0.008);
+    chirpGain.gain.exponentialRampToValueAtTime(0.0001, at + 0.16);
+    chirp.connect(band).connect(chirpGain).connect(output);
+    chirp.start(at); chirp.stop(at + 0.18);
+
+    const sources = [thump, chirp], nodes = [thumpGain, band, chirpGain];
+    if (!pool) nodes.push(output);
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      this.oneShots.delete(cleanup);
+      for (const s of sources) { try { s.stop(); } catch {} try { s.disconnect(); } catch {} }
+      for (const n of nodes) { try { n.disconnect(); } catch {} }
+    };
+    this.oneShots.add(cleanup);
+    if (pool) pool.addCleanup(output, cleanup);
+  }
+
+  update(row, now = 0) {
+    if (!row || !(row.hp > 0) || row.wreck || row.engineOn === false) {
+      this._stopLoop();
+      this.hullId = null;
+      this.wasAirborne = false;
+      return;
+    }
+    const audio = this._audio();
+    if (!audio) { this._stopLoop(); return; }
+    const { ctx } = audio, at = ctx.currentTime;
+    const id = String(row.id);
+    const airborne = row.grounded === false;
+    const speed = Number.isFinite(row.airspeed) ? row.airspeed : Math.hypot(finite(row.vx), finite(row.vy), finite(row.vz));
+    if (this.hullId === id && this.wasAirborne && !airborne && speed > 10) {
+      this._touchdown(audio, speed);
+    }
+    this.hullId = id;
+    this.wasAirborne = airborne;
+
+    if (this.loop && (this.loop.ctx !== ctx || at >= this.loop.end)) this._stopLoop();
+    if (!this.loop) this.loop = this._createLoop(audio);
+    const loop = this.loop;
+    const tune = (param, value, tau = 0.07) => {
+      param.cancelScheduledValues(at);
+      param.setTargetAtTime(value, at, tau);
+    };
+
+    const air = Math.max(0, Math.min(1, (speed - 14) / 62));
+    const ab = Number.isFinite(row.ab) ? Math.max(0, Math.min(1, row.ab)) : (finite(row.enginePower) > 0.85 ? (finite(row.enginePower) - 0.85) / 0.15 : 0);
+    const airbrake = airborne && Number.isFinite(row.airbrake) ? Math.max(0, Math.min(1, row.airbrake)) : 0;
+    const gLoad = airborne && Number.isFinite(row.gLoad) ? Math.max(0, row.gLoad) : 1;
+    const aoa = airborne && Number.isFinite(row.aoa) ? Math.abs(row.aoa) : 0;
+    const stalled = airborne && row.stalled === true;
+    const gpws = airborne && Number.isFinite(row.gpws) ? Math.max(0, Math.min(1, row.gpws)) : 0;
+
+    // 1. Airspeed wind rush + airbrake drag whoosh.
+    tune(loop.wind.filter.frequency, 360 + air * 1350 + airbrake * 320, 0.07);
+    tune(loop.wind.filter.Q, Math.max(0.45, 0.95 - airbrake * 0.4), 0.08);
+    tune(loop.wind.source.playbackRate, 0.72 + air * 0.58 + airbrake * 0.12, 0.08);
+    tune(loop.wind.mix.gain, Math.min(1, air * air * 0.42 + airbrake * 0.58 * Math.min(1, speed / 32)), 0.06);
+
+    // 2. High-G / AoA / stall airframe buffet + afterburner bass + runway roll rumble.
+    const gBuffet = Math.max(0, Math.min(1, (gLoad - 2.2) / 3.2));
+    const aoaBuffet = Math.max(0, Math.min(1, (aoa - 0.16) / 0.14));
+    const buffet = Math.max(gBuffet, aoaBuffet, stalled ? 0.85 : 0);
+    const runwayRoll = !airborne && speed > 4 ? Math.min(0.35, speed / 40) : 0;
+    tune(loop.rumble.filter.frequency, 88 + buffet * 155 + ab * 55 + runwayRoll * 60, 0.06);
+    tune(loop.rumble.filter.Q, 1.2 + buffet * 1.4, 0.08);
+    tune(loop.rumble.source.playbackRate, 0.62 + buffet * 0.32 + ab * 0.18, 0.08);
+    tune(loop.rumble.mix.gain, Math.min(1, buffet * 0.78 + ab * 0.42 + runwayRoll), 0.06);
+
+    // 3. Soft sine cockpit warning tone (GPWS pull-up > stall chime > pre-stall pip).
+    const preStall = airborne && !stalled && (aoa > 0.22 || (speed > 2 && speed < 24.5));
+    const tClock = Number.isFinite(now) ? now : at;
+    let alertHz = 520, alertLevel = 0;
+    if (gpws > 0.3) {
+      const phase = (tClock * 5.5) % 1;
+      alertHz = phase < 0.5 ? 740 : 980;
+      alertLevel = phase < 0.82 ? 0.24 : 0;
+    } else if (stalled) {
+      alertHz = 520;
+      alertLevel = ((tClock * 4) % 1) < 0.48 ? 0.2 : 0;
+    } else if (preStall) {
+      alertHz = 440;
+      alertLevel = ((tClock * 2.2) % 1) < 0.28 ? 0.085 : 0;
+    }
+    tune(loop.alert.frequency, alertHz, 0.025);
+    tune(loop.alertGain.gain, alertLevel, 0.02);
+
+    const g = loop.master.gain;
+    const prev = at >= loop.end ? 0 : g.value;
+    loop.end = at + JET_COCKPIT_HOLD + JET_COCKPIT_FADE;
+    g.cancelScheduledValues(at);
+    g.setValueAtTime(prev, at);
+    g.linearRampToValueAtTime(JET_COCKPIT_LEVEL, at + 0.08);
+    g.setValueAtTime(JET_COCKPIT_LEVEL, at + JET_COCKPIT_HOLD);
+    g.linearRampToValueAtTime(0, loop.end);
+    for (const s of loop.sources) s.stop(loop.end + 0.05);
+    loop.pool?.refresh(loop.output, null, JET_COCKPIT_HOLD + JET_COCKPIT_FADE);
+  }
+
+  dispose() {
+    this._stopLoop();
+    for (const cleanup of [...this.oneShots]) cleanup();
+    this.oneShots.clear();
+    this.hullId = null;
+    this.wasAirborne = false;
   }
 }

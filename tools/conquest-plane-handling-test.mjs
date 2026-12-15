@@ -3,7 +3,7 @@ import { PLANE_RULES as rules, PILOT_ASSISTS, stepPlaneFlight } from '../shared/
 
 const ground = 11;
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
-const numericFields = ['yaw', 'pitch', 'roll', 'pitchRate', 'rollRate', 'rudderRate', 'yawRate', 'vx', 'vy', 'vz', 'speed', 'airspeed', 'throttle', 'enginePower', 'angleOfAttack'];
+const numericFields = ['yaw', 'pitch', 'roll', 'pitchRate', 'rollRate', 'rudderRate', 'yawRate', 'vx', 'vy', 'vz', 'speed', 'airspeed', 'throttle', 'enginePower', 'afterburner', 'airbrake', 'angleOfAttack', 'gLoad', 'gpws'];
 const manual = { active: true, grounded: false, pitchControl: 0, rollControl: 0, yawControl: 0 };
 function run(seconds, input, state = {}, hz = 120) {
   for (let i = 0; i < Math.round(seconds * hz); i++) stepPlaneFlight(state, input, 1 / hz);
@@ -38,37 +38,42 @@ assert.equal(parked.yaw, 0, 'A stationary jet cannot pivot on its landing gear')
 assert.equal(parked.roll, 0);
 
 const taxi = run(1, { active: true, grounded: true, throttle: 1, pitch: 0, lift: 1 });
-assert(taxi.speed > 3 && taxi.speed < 5, 'Engine spool gives a gradual launch');
+assert(taxi.speed > 5 && taxi.speed < 10, `Engine spool gives a crisp, gradual launch (${taxi.speed.toFixed(2)} m/s)`);
 assert(taxi.speed < rules.takeoffSpeed && taxi.vy === 0, 'Airspeed below rotation speed stays on the runway');
 const takeoff = simulate(4, { throttle: 1, lift: 1, pitch: 0, yaw: 0 });
 assert(takeoff.takeoff && takeoff.takeoff.distance < 300, 'Jet rotates within the available runway');
 assert(takeoff.takeoff.speed >= rules.takeoffSpeed && takeoff.takeoff.time > 1);
 assert(takeoff.state.y > ground + 5 && takeoff.state.vy > 5, 'Nose-up lift continues climbing after rotation');
 const level = simulate(12, { throttle: 1, pitch: 0, yaw: 0 }, takeoff.state).state;
-// 2026-10-16: top speed 60 m/s (was 72) for tighter, easier turns.
-assert.equal(rules.maxSpeed, 60);
-assert(level.speed > rules.maxSpeed - 3 && level.speed <= rules.maxSpeed + 1e-8);
-assert(Math.abs(level.vy) < 0.1, `a level aim cruises level at full power (${level.vy.toFixed(2)} m/s)`);
-assert(level.z < -600 && !level.stalled);
+assert.equal(rules.cruiseSpeed, 60);
+assert.equal(rules.afterburnerSpeed, 76);
+assert.equal(rules.maxSpeed, 76);
+assert.deepEqual([rules.cornerSpeedMin, rules.cornerSpeedMax], [36, 48]);
+assert(level.speed > rules.cruiseSpeed - 3 && level.speed <= rules.cruiseSpeed + 1.5, `military full throttle cruises near ${rules.cruiseSpeed} m/s (${level.speed.toFixed(1)})`);
+assert(Math.abs(level.vy) < 0.15, `a level aim cruises level at full power (${level.vy.toFixed(2)} m/s)`);
+assert(level.z < -600 && !level.stalled && level.afterburner === 0);
+const burner = simulate(10, { throttle: 1, boost: true, pitch: 0, yaw: 0 }, { ...level }).state;
+assert(burner.speed > rules.afterburnerSpeed - 2 && burner.speed <= rules.afterburnerSpeed + 1.5, `afterburner accelerates to ~${rules.afterburnerSpeed} m/s (${burner.speed.toFixed(1)})`);
+assert(burner.afterburner > 0.99 && Math.abs(burner.vy) < 0.15 && !burner.stalled, 'afterburner holds level flight');
+// Steep dive gains real energy beyond cruise/afterburner with soft overspeed drag.
+const diveGain = run(4, { active: true, grounded: false, yaw: 0, pitch: -0.9, throttle: 0 }, { speed: 60, vz: -60, throttle: 1, enginePower: 1 });
+assert(diveGain.speed > 70 && diveGain.speed <= rules.diveMaxSpeed + 1e-8, `dive builds speed beyond cruise (${diveGain.speed.toFixed(1)} m/s)`);
 
-const right = run(4, { active: true, grounded: false, throttle: 1, steer: 1, yaw: 0, pitch: 0 }, { speed: 50, throttle: 1, enginePower: 1 });
-const left = run(4, { active: true, grounded: false, throttle: 1, steer: -1, yaw: 0, pitch: 0 }, { speed: 50, throttle: 1, enginePower: 1 });
+const right = run(2, { active: true, grounded: false, throttle: 1, steer: 1, yaw: 0, pitch: 0 }, { speed: 50, throttle: 1, enginePower: 1 });
+const left = run(2, { active: true, grounded: false, throttle: 1, steer: -1, yaw: 0, pitch: 0 }, { speed: 50, throttle: 1, enginePower: 1 });
 assert(right.yaw < -0.8 && left.yaw > 0.8, 'Held A/D continues banking despite unchanged mouse yaw');
 assert(right.vx > 0 && left.vx < 0, 'Velocity follows the bank into the turn');
-assert(Math.abs(right.roll + rules.maxBank) < 0.01);
-assert(Math.abs(left.roll - rules.maxBank) < 0.01);
-assert(Math.abs(right.yawRate) <= rules.turn && right.vy > -2, 'Bank turn remains bounded and loses only modest height');
+assert(Math.abs(right.roll + rules.maxBank) < 0.05);
+assert(Math.abs(left.roll - rules.maxBank) < 0.05);
+assert(Math.abs(right.yawRate) <= rules.turn + 1e-6 && right.vy > -2, 'Bank turn remains bounded and loses only modest height');
 const aimed = run(1, { active: true, grounded: false, throttle: 1, yaw: 0.6, pitch: 0.12 }, { speed: 50, throttle: 1, enginePower: 1 });
-assert(aimed.yaw > 0.05 && aimed.yaw < 0.4, 'Mouse heading turns the aircraft gradually');
-run(3, { active: true, grounded: false, throttle: 1, yaw: 0.6, pitch: 0.12 }, aimed);
+assert(aimed.yaw > 0.25 && aimed.yaw < 0.58, `Mouse heading turns the aircraft crisply (${aimed.yaw.toFixed(3)})`);
+run(2.5, { active: true, grounded: false, throttle: 1, yaw: 0.6, pitch: 0.12 }, aimed);
 assert(Math.abs(aimed.yaw - 0.6) < 0.01 && Math.abs(aimed.roll) < 0.02, 'The nose settles on the aim with the wings level');
-assert(Math.abs(aimed.pitch - 0.12) < 0.001 && aimed.vy > 3);
-// Mouse-aim responsiveness from a trimmed top-speed cruise: a 10° correction
-// settles within a second, a 30° turn within 2 s, 90° within 3.8 s, 179° within
-// 6 s (2026-10-19: 1.93 / 3.57 / 5.60 s; before 2.05 / 4.30 / 7.45 s), and the
-// roll-out stops on the aim with a small counter-bank; a held turn neither
-// sinks nor balloons.
-assert.deepEqual([rules.maxBank, rules.bankRate, rules.turn, rules.maxLiftLoad, rules.pitchRate, rules.minPitch], [1.36, 3, 0.9, 5.5, 1, -0.8]);
+assert(Math.abs(aimed.pitch - 0.12) < 0.002 && aimed.vy > 3);
+// Upgraded agile envelope & mouse-aim responsiveness: tighter turn settle
+// times with crisp micro-aim rudder priority and near-zero counter-bank.
+assert.deepEqual([rules.maxBank, rules.bankRate, rules.turn, rules.maxLiftLoad, rules.pitchRate, rules.minPitch, rules.maxPitch], [1.42, 5.0, 1.25, 6.5, 1.75, -1.05, 0.95]);
 const cruise = (speed, power) => run(20, { active: true, grounded: false, yaw: 0, pitch: 0 }, { speed, vz: -speed, throttle: power, enginePower: power }, 60);
 // Cruise trim (mouse aim): the flight path follows the nose on the aim, so a
 // level aim holds the altitude (before: +1.5 m/s at top speed). Stick flight
@@ -83,16 +88,27 @@ for (const [power, aim] of [[1, 0], [0.55, 0], [1, -0.1], [1, 0.12]]) {
 for (const input of [manual, { active: true, grounded: false, yaw: 0, pitch: 0, plainWing: true }])
   assert(run(4, input, { speed: 60, vz: -60, throttle: 1, enginePower: 1 }).vy > 1, 'stick flight and the safety pilot (plainWing) keep the untrimmed wing');
 {
-  for (const [degrees, limit] of [[10, 1], [30, 2], [90, 3.8], [179, 6]]) {
-    const s = cruise(rules.maxSpeed, 1), target = degrees * Math.PI / 180;
+  for (const [degrees, limit] of [[10, 0.6], [30, 1.4], [90, 2.6], [179, 4.1]]) {
+    const s = cruise(rules.cruiseSpeed, 1), target = degrees * Math.PI / 180;
     let settled = null, counter = 0;
     for (let i = 0; i < 9 * 60; i++) {
       stepPlaneFlight(s, { active: true, grounded: false, yaw: target, pitch: 0 }, 1 / 60);
       counter = Math.max(counter, -s.roll);
       if (Math.abs(target - s.yaw) < 3 * Math.PI / 180) settled ??= (i + 1) / 60; else settled = null;
     }
-    assert(settled !== null && settled < limit, `a ${degrees}° aim change settles in ${settled?.toFixed(2)} s`);
-    assert(counter < 0.08, `roll-out counter-bank ${counter.toFixed(3)} rad`);
+    assert(settled !== null && settled < limit, `a ${degrees}° aim change settles in ${settled?.toFixed(2)} s (< ${limit} s)`);
+    assert(counter < 0.06, `roll-out counter-bank ${counter.toFixed(3)} rad`);
+  }
+  // Micro-aim strafing correction (3°): rudder-priority settles quickly with minimal roll wobble.
+  {
+    const s = cruise(55, 1), target = -3 * Math.PI / 180;
+    let maxRoll = 0, settled = null;
+    for (let i = 0; i < 3 * 60; i++) {
+      stepPlaneFlight(s, { active: true, grounded: false, yaw: target, pitch: 0 }, 1 / 60);
+      maxRoll = Math.max(maxRoll, Math.abs(s.roll));
+      if (Math.abs(target - s.yaw) < 0.5 * Math.PI / 180) settled ??= (i + 1) / 60; else settled = null;
+    }
+    assert(settled !== null && settled < 0.45 && maxRoll < 0.1, `3° strafe micro-aim settles in ${settled?.toFixed(2)} s with ${(maxRoll * 180 / Math.PI).toFixed(1)}° bank`);
   }
   const s = cruise(50, 0.55);
   let climb = 0, turned = 0;
@@ -104,26 +120,32 @@ for (const input of [manual, { active: true, grounded: false, yaw: 0, pitch: 0, 
   assert(turned > 2 * Math.PI * 1.1, `a held turn at 50 m/s comes round in 12 s (${turned.toFixed(2)} rad)`);
   assert(Math.abs(climb) < 25, `a held turn keeps its height (${climb.toFixed(1)} m)`);
 }
-// A sustained mouse-aim turn (aim held 2 rad ahead of the nose), speed held
-// with the throttle like a pilot on a bomb run. 2026-10-19: at the 60 m/s top
-// speed at least 42°/s and a radius under 85 m (44.0°/s, 78 m; before 28.2°/s,
-// 122 m), at 40 m/s at least 48°/s and under 50 m (51°/s, 45 m; before 33°/s,
-// 71 m and a 113 m sink per 10 s), never stalling and sinking at most 20 m
-// per 10 s: the instructor banks no steeper than the wing can lift
-// (AIM_INSTRUCTOR.turnAlpha).
-for (const [hold, minRate, maxRadius] of [[rules.maxSpeed, 42, 85], [40, 48, 50]]) {
+// Sustained mouse-aim turn & cornering-speed sweet spot: corner speed (44 m/s)
+// turns sharply faster and tighter than afterburner (76 m/s); high-G sustained
+// military turns naturally bleed excess cruise speed into the corner band.
+const turnStats = {};
+for (const [hold, minRate, maxRadius, boost] of [[rules.afterburnerSpeed, 42, 95, true], [rules.cruiseSpeed, 55, 58, false], [44, 60, 42, false]]) {
   const s = cruise(hold, 1);
-  let swept = 0, speedSum = 0, height = 0;
+  let swept = 0, speedSum = 0, height = 0, maxG = 0;
   for (let i = 0; i < 16 * 60; i++) {
     const before = s.yaw, throttle = s.speed < hold - 1 ? 1 : s.speed > hold + 1 ? -1 : 0;
-    stepPlaneFlight(s, { active: true, grounded: false, yaw: s.yaw - 2, pitch: 0, throttle }, 1 / 60);
-    if (i >= 6 * 60) { swept += Math.abs(Math.atan2(Math.sin(s.yaw - before), Math.cos(s.yaw - before))); speedSum += s.speed; height += s.vy / 60; }
+    stepPlaneFlight(s, { active: true, grounded: false, yaw: s.yaw - 2, pitch: 0, throttle, boost }, 1 / 60);
+    if (i >= 6 * 60) { swept += Math.abs(Math.atan2(Math.sin(s.yaw - before), Math.cos(s.yaw - before))); speedSum += s.speed; height += s.vy / 60; maxG = Math.max(maxG, s.gLoad); }
     assert(!s.stalled, `a sustained ${hold} m/s turn never stalls`);
   }
   const rate = swept / 10, radius = speedSum / (10 * 60) / rate;
+  turnStats[hold] = { rate, radius, maxG };
   assert(rate > minRate * Math.PI / 180, `sustained turn at ${hold} m/s: ${(rate * 180 / Math.PI).toFixed(1)}°/s`);
   assert(radius < maxRadius, `turn radius at ${hold} m/s: ${radius.toFixed(0)} m`);
   assert(height > -20, `a held ${hold} m/s turn sinks ${(-height).toFixed(1)} m in 10 s`);
+}
+assert(turnStats[44].rate > turnStats[rules.afterburnerSpeed].rate * 1.2 && turnStats[44].radius < turnStats[rules.afterburnerSpeed].radius * 0.65,
+  'cornering speed turns much faster and tighter than afterburner');
+{
+  const bleed = cruise(rules.cruiseSpeed, 1);
+  for (let i = 0; i < 8 * 60; i++) stepPlaneFlight(bleed, { active: true, grounded: false, yaw: bleed.yaw - 2, pitch: 0 }, 1 / 60);
+  assert(bleed.speed < rules.cruiseSpeed - 6 && bleed.speed >= rules.cornerSpeedMin, `high-G sustained turn bleeds cruise speed into corner band (${bleed.speed.toFixed(1)} m/s)`);
+  assert(bleed.gLoad > 4.5, `high-G turn exposes authoritative gLoad (${bleed.gLoad.toFixed(1)} G)`);
 }
 // Nose response: a 0.4 rad aim-pitch step settles within 0.75 s (2026-10-19:
 // 0.65 s; before 0.95 s), and the nose dives to minPitch (46°, was 31°).
@@ -198,8 +220,18 @@ for (const [hold, minRate, maxRadius] of [[rules.maxSpeed, 42, 85], [40, 48, 50]
   assert(alpha < rules.stallAngle && alpha > PILOT_ASSISTS.alphaFade, `peak angle of attack ${alpha.toFixed(3)}`);
 }
 const down = run(2, { active: true, grounded: false, throttle: 1, pitch: 0, lift: -1 }, { speed: 50, throttle: 1, enginePower: 1 });
-assert(Math.abs(down.pitch + 0.28) < 0.001);
-assert(down.vy < -8, 'Negative lift noses down rather than applying a helicopter descent force');
+assert(Math.abs(down.pitch + 0.35) < 0.002);
+assert(down.vy < -10, 'Negative lift noses down rather than applying a helicopter descent force');
+// Airborne airbrake (Ctrl) sheds speed crisply WITHOUT wiping persistent throttle;
+// holding S cuts throttle smoothly without phantom-braking into a stall.
+{
+  const airbrake = run(2, { active: true, grounded: false, yaw: 0, pitch: 0, brake: 1 }, { speed: 72, vz: -72, throttle: 0.85, enginePower: 0.85 });
+  assert(airbrake.speed < 48 && Math.abs(airbrake.throttle - 0.85) < 1e-6 && airbrake.airbrake > 0.9,
+    `airborne airbrake slows cleanly while preserving throttle (spd ${airbrake.speed.toFixed(1)}, thr ${airbrake.throttle})`);
+  const sCut = run(5, { active: true, grounded: false, yaw: 0, pitch: 0, throttle: -1 }, { speed: 60, vz: -60, throttle: 1, enginePower: 1 });
+  assert(sCut.throttle === 0 && !sCut.stalled && sCut.speed > rules.stallSpeed,
+    `holding S cuts throttle to idle without stalling (${sCut.speed.toFixed(1)} m/s)`);
+}
 
 const stalled = run(2, { active: true, grounded: false, pitch: 0.5, lift: 1 }, { speed: 10, pitch: 0, vy: 0 });
 assert(stalled.stalled && stalled.vy < -10, 'Low forward airspeed sinks despite nose-up controls');
@@ -234,11 +266,20 @@ assert.equal(emptyGround.vy, 0, 'Ground contact prevents abandoned aircraft sink
 assert.equal(emptyGround.roll, 0);
 
 const pulse = run(0.5, { ...manual, pitchControl: 0.3, rollControl: 0.4 }, { speed: 50, throttle: 1, enginePower: 1 });
-assert(pulse.pitch > 0 && pulse.pitch < 0.1 && pulse.roll < -0.1, 'Signed elevator and aileron input moves attitude gradually');
+assert(pulse.pitch > 0.08 && pulse.pitch < 0.3 && pulse.roll < -0.2, 'Signed elevator and aileron input moves attitude smoothly');
 assert(pulse.pitchRate > 0 && pulse.pitchRate <= rules.pitchRate && pulse.rollRate < 0 && Math.abs(pulse.rollRate) <= rules.bankRate);
 const released = run(1.5, manual, { ...pulse });
 assert(released.pitch > pulse.pitch && released.roll < pulse.roll, 'Angular inertia continues briefly after control release');
+assert(released.pitch - pulse.pitch < 0.08 && Math.abs(released.roll - pulse.roll) < 0.16, 'Crisp stop damping prevents floaty overshoot on release');
 assert(Math.abs(released.pitchRate) < 0.002 && Math.abs(released.rollRate) < 0.005, 'Released control surfaces damp angular velocity');
+// Bank-and-pull turning (stick/KB/pad): banking 78° and pulling back carves a
+// tight level high-G turn instead of pitching skyward!
+{
+  const neutralBank = run(3, manual, { speed: 48, roll: -1.36, throttle: 1, enginePower: 1 });
+  const pullBank = run(3, { ...manual, pitchControl: 1 }, { speed: 48, roll: -1.36, throttle: 1, enginePower: 1 });
+  assert(Math.abs(pullBank.yaw) > Math.abs(neutralBank.yaw) * 1.8 && pullBank.pitch < 0.3 && pullBank.gLoad > 3.8,
+    `bank-and-pull carves a tight high-G horizontal turn (pull yaw ${pullBank.yaw.toFixed(2)} vs neutral ${neutralBank.yaw.toFixed(2)}, pitch ${pullBank.pitch.toFixed(2)}, ${pullBank.gLoad.toFixed(1)}G)`);
+}
 const held = run(2, { ...manual, yaw: 2, pitch: -0.5, steer: -1 }, { ...released });
 assert(Math.abs(held.pitch - released.pitch) < 0.001 && Math.abs(held.roll - released.roll) < 0.001, 'Released manual controls retain pitch and bank despite legacy aim values');
 assert(held.yaw < released.yaw - 0.05, 'A retained right bank continues its aerodynamic turn');
@@ -287,6 +328,7 @@ const stalledWing = run(1 / 120, manual, { speed: 50, pitch: rules.maxPitch, vx:
 assert(flowingWing.vy > 0.1 && stalledWing.vy < 0 && stalledWing.stalled, 'Excessive angle of attack loses wing lift despite high airspeed');
 const manualStall = run(2, manual, { speed: 10, pitch: 0.5, vy: 0 });
 assert(manualStall.stalled && manualStall.vy < -10, 'Manual nose-up attitude cannot hover below stall speed');
+assert(manualStall.pitch < 0.25, `Aerodynamic stall stability naturally drops the nose (${manualStall.pitch.toFixed(2)} rad)`);
 const recovery = run(5, { ...manual, pitchControl: -1 }, { ...manualStall });
 const recoveryFlow = -Math.cos(recovery.pitch) * recovery.vz + Math.sin(recovery.pitch) * recovery.vy;
 assert(recovery.pitch < -0.4 && recoveryFlow > rules.stallSpeed, 'Reduced tail authority permits nose-down recovery after the stalled axial flow reverses');
@@ -310,7 +352,7 @@ const taxiReference = run(3, taxiInput, { ...taxiInitial }, 120);
 for (const hz of [30, 60, 144]) {
   const actual = run(4, rateInput, { ...initial }, hz);
   for (const field of numericFields) assert(Math.abs(actual[field] - rateReference[field]) < 0.02, `Consistent manual ${field} at ${hz} Hz`);
-  assert(actual.speed <= rules.maxSpeed + 1e-8);
+  assert(actual.speed <= rules.diveMaxSpeed + 1e-8);
   const actualTaxi = run(3, taxiInput, { ...taxiInitial }, hz);
   for (const field of numericFields) assert(Math.abs(actualTaxi[field] - taxiReference[field]) < 0.02, `Consistent taxi ${field} at ${hz} Hz`);
 }

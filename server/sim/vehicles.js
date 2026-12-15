@@ -53,8 +53,9 @@ const FLIGHT_STEPPERS = Object.freeze({
   rotor: (v, input, dt, def) => stepHelicopterFlight(v, input, dt, def.rules),
   fixedwing: (v, input, dt) => stepPlaneFlight(v, input, dt),
 });
-const flightRest = () => ({ pitch: 0, roll: 0, pitchRate: 0, rollRate: 0, rudderRate: 0, vx: 0, vy: 0, vz: 0, grounded: false, throttle: 0,
-  rotorSpeed: 0, collective: 0, enginePower: 0, throttlePower: 0, airspeed: 0, stalled: false, gearDown: true, attitudeHeld: false });
+const flightRest = () => ({ pitch: 0, roll: 0, pitchRate: 0, rollRate: 0, rudderRate: 0, bankYawRate: 0, vx: 0, vy: 0, vz: 0, grounded: false, throttle: 0,
+  rotorSpeed: 0, collective: 0, enginePower: 0, throttlePower: 0, afterburner: 0, airbrake: 0, gLoad: 1, gpws: 0, angleOfAttack: 0,
+  airspeed: 0, stalled: false, gearDown: true, attitudeHeld: false });
 const rest = v => Object.assign(v,{speed:0,yawRate:0,visualSteer:0,leftTrackSpeed:0,rightTrackSpeed:0,vx:0,vy:0,vz:0},isAircraft(v.type)?flightRest():{});
 const angleDelta = (a,b) => Math.atan2(Math.sin(a-b),Math.cos(a-b));
 const spawnRoutes = spawn => Object.fromEntries(['walkingRoute','exitRoute'].flatMap(key => {
@@ -69,7 +70,7 @@ const padAlternate = spawn => Number.isFinite(spawn.altX) && Number.isFinite(spa
  * mounted control packet arrives, so the hull never lurches or drops. */
 export const SEAT_TAKEOVER_GRACE_SECONDS = 1;
 const TAKEOVER_HOLD_INPUT = Object.freeze({ keys: Object.freeze({}), vehicleThrottle: 0, vehicleSteer: 0, vehicleLift: 0, vehicleBrake: 0,
-  vehiclePitchControl: 0, vehicleRollControl: 0, vehicleYawControl: 0 });
+  vehicleBoost: false, vehicleRudder: 0, vehiclePitchControl: 0, vehicleRollControl: 0, vehicleYawControl: 0 });
 const EJECTION_TYPES = new Set(EJECTION.types);
 /** Height of the thin box that feels for a dismounted body's footing: one sub-voxel. */
 const FOOTING_PROBE = 0.25;
@@ -1170,30 +1171,42 @@ export class VehicleSystem {
     // Near smooth ground: the lean it asks for, and a contact gap wide enough for a hull taxiing downhill.
     const slope = floor == null ? null : this.slopeUnder(v);
     const contactGap = () => slope ? Math.max(0.08, Math.hypot(v.vx, v.vz) * dt * 0.5 + 0.02) : 0.08;
-    v.grounded = floor != null && Math.abs(v.y - floor) < contactGap() && v.vy <= 0.2;
+    v.grounded = floor != null && Math.abs(v.y - floor) < contactGap() && v.vy <= 0.2 && v.vy >= -4;
     if (v.grounded) v.y = floor;
-    let groundClearance=Infinity;
+    let groundClearance=Infinity, groundSinkLimit=Infinity, agl=Infinity;
     if(fixedWing) {
       const dataHeight=this.engine.world.dimensions?this.columnTop(v.x,v.z):180;
       const terrain=this.ground(v.x,v.z,Math.min(v.y+0.01,dataHeight),0,dataHeight);
       const clearance=terrain==null?Infinity:v.y-terrain;
+      agl=clearance;
       const previousGear=v.gearDown;
-      if(v.grounded||clearance<5&&v.vy<=1)v.gearDown=true;
-      else if(clearance>5)v.gearDown=false;
+      const slowApproach=Math.hypot(v.vx,v.vz)<def.takeoffSpeed*1.85;
+      if(v.grounded||clearance<5&&v.vy<=1||clearance<9&&v.vy<=1&&slowApproach)v.gearDown=true;
+      else if(clearance>10||clearance>5&&!slowApproach)v.gearDown=false;
       // Deployment adds wheels and struts below the stowed hull. Keep the
       // existing clear configuration until those real boxes fit at this pose.
       if(v.gearDown!==previousGear&&!this.clearHull(v,v.x,v.y,v.z))v.gearDown=previousGear;
-      // Mouse-aim ground proximity (plane.js PILOT_ASSISTS): the height above
-      // the highest terrain under the jet and its next 1-3 s of track.
+      // Slope-based ground proximity (GPWS): sample finer lookahead points
+      // (0.5..3 s) so close obstacles are caught without distant hills
+      // hijacking strafing passes.
       groundClearance=clearance;
-      for(const t of [1,2,3]) {
+      if(clearance<Infinity) groundSinkLimit=(clearance-10)/1.5;
+      for(const t of [0.5,1,1.5,2,2.5,3]) {
         const x=v.x+v.vx*t,z=v.z+v.vz*t,top=this.engine.world.dimensions?this.columnTop(x,z):180,h=this.ground(x,z,top,0,top);
-        if(h!=null)groundClearance=Math.min(groundClearance,v.y-h);
+        if(h==null)continue;
+        const gap=v.y-(h+10);
+        if(t<=1.5) {
+          groundClearance=Math.min(groundClearance,v.y-h);
+          groundSinkLimit=Math.min(groundSinkLimit,gap<0?gap/Math.max(0.6,t):gap/1.5);
+        } else if(gap<0) {
+          groundClearance=Math.min(groundClearance,v.y-h);
+          groundSinkLimit=Math.min(groundSinkLimit,gap/t);
+        }
       }
     }
     const safeAttitude={yaw:v.yaw,pitch:v.pitch,roll:v.roll,y:v.y};
     const power = v.disabled ? VEHICLE_DAMAGE_RULES.disabledPower : 1;
-    const lift = controls.allowed ? clamp(input.vehicleLift ?? ((input.keys?.jump ? 1 : 0) - (input.keys?.sprint ? 1 : 0)), -1, 1) : 0;
+    const lift = controls.allowed ? clamp(input.vehicleLift ?? ((input.keys?.jump ? 1 : 0) - (!fixedWing && input.keys?.sprint ? 1 : 0)), -1, 1) : 0;
     const flightInput = { ...controls, throttle: controls.throttle * power, active: controls.allowed, grounded: v.grounded,
       lift: lift > 0 ? lift * power : lift,
       yaw: input.yaw ?? p?.yaw ?? v.yaw, pitch: input.pitch ?? p?.pitch ?? v.pitch };
@@ -1202,7 +1215,13 @@ export class VehicleSystem {
       if (input[field] !== undefined) flightInput[`${axis.toLowerCase()}Control`] = controls.allowed ? clamp(input[field], -1, 1) : 0;
     }
     flightInput.attitudeHold = input.vehicleAttitudeHold === true;
-    if(fixedWing)flightInput.groundClearance=groundClearance;
+    if(fixedWing) {
+      flightInput.boost = controls.allowed && !v.disabled && input.vehicleBoost === true;
+      flightInput.rudder = controls.allowed ? clamp(input.vehicleRudder, -1, 1) : 0;
+      flightInput.groundClearance = groundClearance;
+      if (Number.isFinite(groundSinkLimit)) flightInput.groundSinkLimit = groundSinkLimit;
+      flightInput.agl = agl;
+    }
     // Map-edge guidance has two layers. A soft steer-back blends in only
     // inside a band near the edge while the aircraft moves outward: it pulls a
     // mouse-aim/attitude request toward the map centre, adds a centre turn to a
@@ -1213,7 +1232,7 @@ export class VehicleSystem {
     // bot pilot is kept inside the combat apron less its margin instead.
     const dimensions = this.engine.world.dimensions, area = dimensions && this.flightArea(v, driver);
     if (dimensions && !v.grounded && controls.allowed) {
-      const horizontal=Math.hypot(v.vx,v.vz), bank=Math.min(def.maxBank,1.05), size=Math.min(area.maxX-area.minX,area.maxZ-area.minZ);
+      const horizontal=Math.hypot(v.vx,v.vz), bank=Math.min(def.maxBank,1.28), size=Math.min(area.maxX-area.minX,area.maxZ-area.minZ);
       const rate=fixedWing?Math.min(def.turn,def.gravity*Math.tan(bank)/Math.max(def.takeoffSpeed,horizontal)):def.turn;
       const radius=horizontal/Math.max(.1,rate);
       let pressure=0,steep=0,threatened=false,tight=false;
@@ -1318,7 +1337,7 @@ export class VehicleSystem {
         if(clearCourse&&(aimInward||stickLevel)||interior&&(leveled||rotorAligned)&&pressure<.05) {
           // Hand the jet back with the pilot's own throttle setting, not the
           // safety pilot's speed management.
-          if(fixedWing&&Number.isFinite(recovery.throttle))v.throttle=Math.max(finite(v.throttle),recovery.throttle);
+          if(fixedWing&&Number.isFinite(recovery.throttle))v.throttle=recovery.throttle;
           this.boundaryAvoidance.delete(v.id); recovery=null;
         }
         else {
@@ -1326,16 +1345,16 @@ export class VehicleSystem {
           // controller and dynamics as a human. Explicit neutral manual axes
           // must not mask this temporary heading/altitude request.
           delete flightInput.pitchControl;delete flightInput.rollControl;delete flightInput.yawControl;
-          if(Math.abs(error)<.25)recovery.turning=false;
+          if(Math.abs(error)<.2)recovery.turning=false;
           flightInput.yaw=targetYaw;
           // A jet sinking fast (after a stall at the edge) unloads the bank
           // so the wings can arrest the sink before the turn goes on.
           const unload=fixedWing?clamp(1+(v.vy+4)/12,.35,1):1;
-          flightInput.steer=recovery.turning?-recovery.turnSense*Math.min(1,Math.abs(error)/.6)*unload:0;
+          flightInput.steer=recovery.turning?-recovery.turnSense*Math.min(1,Math.abs(error)/.5)*unload:0;
           // A jet scrubbed slow (an edge graze) cannot bank without falling:
           // wings level along its heading until it has flying speed again.
           // On a clear inward course a stick jet levels out for the hand-back.
-          if(fixedWing&&(horizontal<def.takeoffSpeed*1.35||clearCourse&&!aimPilot)){flightInput.yaw=v.yaw;flightInput.steer=0;}
+          if(fixedWing&&(horizontal<def.takeoffSpeed*1.18||clearCourse&&!aimPilot)){flightInput.yaw=v.yaw;flightInput.steer=0;}
           if(fixedWing) {
             const desiredClimb=clamp((recovery.altitude-v.y)*.4,-6,8);
             const verticalAcceleration=clamp((desiredClimb-v.vy)*1.2,-3,5);
@@ -1348,7 +1367,11 @@ export class VehicleSystem {
             // That pitch law assumes the untrimmed wing (plane.js cruise trim).
             flightInput.plainWing=true;
             flightInput.lift=0;
-            flightInput.throttle=v.speed>48?-1:v.speed<40?1:0;
+            // Let speedBrake shed excess speed while keeping throttle spooled so
+            // any edge graze accelerates straight back into cornering speed.
+            flightInput.boost=horizontal<def.takeoffSpeed*1.45&&!steep;
+            flightInput.rudder=0;
+            flightInput.throttle=v.speed<40?1:0;
             flightInput.brake=0;
           } else {
             flightInput.throttle=1;flightInput.lift=0;
@@ -1359,25 +1382,29 @@ export class VehicleSystem {
       }
       v.edgeSteer=recovery?1:pressure;
       // A fast jet heading steeply at the edge airbrakes (its throttle setting stays).
-      if(fixedWing&&horizontal>46&&(recovery||pressure>.3)&&steep>.4)flightInput.speedBrake=recovery?1:clamp((pressure-.3)/.4,0,1);
+      const edgeBrakeSpeed = def.cornerSpeedMax ?? 48;
+      if(fixedWing&&horizontal>edgeBrakeSpeed&&(recovery||pressure>.3)&&steep>.4)
+        flightInput.speedBrake=recovery?clamp((horizontal-edgeBrakeSpeed)/12,.4,1):clamp((pressure-.3)/.4,0,1);
       if(!recovery&&pressure>0) {
         if(fixedWing) {
+          if(pressure>.3)flightInput.boost=false;
           const manualStick=Object.hasOwn(flightInput,'pitchControl')||Object.hasOwn(flightInput,'rollControl')||Object.hasOwn(flightInput,'yawControl');
           if(manualStick) {
             // Blend a moderate centre-turn bank into the pilot's own stick and,
             // deeper in the band, an elevator that holds the flight path level
             // (a banked jet on a neutral stick would sink).
             const error=centreTurn(),speed=Math.max(def.takeoffSpeed,horizontal);
-            const bankTarget=clamp(Math.atan(error*speed/def.gravity),-def.maxBank,def.maxBank);
-            const auto=clamp(-((bankTarget-v.roll)*4-(v.rollRate||0)*.7)/def.bankRate,-1,1);
+            const bankTarget=clamp(Math.atan(error*speed/def.gravity),-1.1,1.1);
+            const auto=clamp(-((bankTarget-v.roll)*7.5-(v.rollRate||0)*1.1)/def.bankRate,-1,1);
             flightInput.rollControl=clamp(finite(flightInput.rollControl)*(1-pressure)+auto*pressure,-1,1);
             if(Object.hasOwn(flightInput,'yawControl'))flightInput.yawControl=finite(flightInput.yawControl)*(1-pressure);
             const cosBank=Math.max(.4,Math.cos(v.roll)),dynamic=(speed/def.takeoffSpeed)**2;
             const coefficient=(def.gravity+clamp(-v.vy*1.2,-3,5))/(def.gravity*dynamic*cosBank);
             const aoa=clamp((coefficient-def.liftIncidence)/def.liftSlope,-.12,.2);
             const pitchTarget=clamp(Math.atan2(v.vy,Math.max(1,horizontal))+aoa/cosBank,def.minPitch,def.maxPitch);
-            const elevator=clamp(((pitchTarget-v.pitch)*5-(v.pitchRate||0)*.7)/def.pitchRate,-1,1),deep=pressure*pressure;
+            const elevator=clamp(((pitchTarget-v.pitch)*6/Math.max(.35,cosBank*cosBank)-(v.pitchRate||0)*.8)/def.pitchRate,-1,1),deep=pressure*pressure;
             flightInput.pitchControl=clamp(finite(flightInput.pitchControl)*(1-deep)+elevator*deep,-1,1);
+            if(pressure>.15)v.edgeUnwind=true;
           } else {
             // Mouse aim and attitude requests: pull the aim toward the centre.
             const aimYaw=Number.isFinite(flightInput.yaw)?flightInput.yaw:v.yaw;
@@ -1388,8 +1415,16 @@ export class VehicleSystem {
           // Rotors brake toward a hover (counter tilt) while drifting outward.
           flightInput.brake=Math.max(finite(flightInput.brake),Math.min(1,pressure*3));
         }
+      } else if (fixedWing && !recovery && v.edgeUnwind) {
+        // After soft edge steer banks a manual-stick jet inward, smoothly level
+        // the wings back out unless the pilot is actively rolling.
+        const pilotRoll = Math.abs(finite(flightInput.rollControl));
+        if (pilotRoll > 0.05 || Math.abs(v.roll) < 0.04) v.edgeUnwind = false;
+        else if (Object.hasOwn(flightInput, 'rollControl')) {
+          flightInput.rollControl = clamp(-((-v.roll) * 6 - (v.rollRate || 0) * 1.1) / def.bankRate, -1, 1);
+        }
       }
-    } else { this.boundaryAvoidance.delete(v.id); v.edgeSteer=0; }
+    } else { this.boundaryAvoidance.delete(v.id); v.edgeSteer=0; v.edgeUnwind=false; }
     // A slow jet lying on a wingtip, its nose or its tail (a slope, a roof,
     // the foot of the map edge or a corner of it) is not level on its gear
     // and has no airflow over its control surfaces: its attitude would stay
@@ -1419,8 +1454,9 @@ export class VehicleSystem {
     v.throttle = clamp(fixedWing ? v.throttle : Math.abs(controls.throttle), 0, 1);
     if (handling === 'rotor') v.enginePower = v.rotorSpeed;
     v.airspeed = Math.max(0, Number.isFinite(v.airspeed) && fixedWing ? v.airspeed : Math.hypot(v.vx, v.vz));
-    for (const field of ['yaw','pitch','roll','vx','vy','vz','speed','yawRate','pitchRate','rollRate','rudderRate','rotorSpeed','collective','enginePower','throttle','throttlePower','airspeed'])
+    for (const field of ['yaw','pitch','roll','vx','vy','vz','speed','yawRate','pitchRate','rollRate','rudderRate','bankYawRate','rotorSpeed','collective','enginePower','throttle','throttlePower','afterburner','airbrake','gpws','angleOfAttack','airspeed'])
       if (!Number.isFinite(v[field])) v[field] = 0;
+    if (!Number.isFinite(v.gLoad)) v.gLoad = 1;
     // A long wing or tail can pass through a voxel during a turn even when
     // both endpoint attitudes are clear. Sweep its actual compound boxes.
     const requestedAttitude = { yaw: v.yaw, pitch: v.pitch, roll: v.roll, y: v.y };
@@ -1470,6 +1506,14 @@ export class VehicleSystem {
       // Level a step toward the gear.
       const tip=1.5*dt;
       this.easePose(v,{pitch:v.pitch+clamp(-v.pitch,-tip,tip),roll:v.roll+clamp(lean-v.roll,-tip,tip)},dt,driver);
+    }
+    // Soft high-altitude ceiling cushion for jets: gently damp high climb rates
+    // in the final 8 m before ceiling contact so reaching 180 m feels aerodynamic.
+    if (fixedWing && !v.grounded && v.vy > 4 && v.y > flightCeiling - 12) {
+      const headroom = clamp((flightCeiling - 3 - v.y) / 9, 0, 1);
+      const cushion = 1 - Math.exp(-(1 - headroom) * 3.5 * dt);
+      v.vy -= (v.vy - 4) * cushion;
+      v.speed = v.airspeed = Math.hypot(v.vx, v.vy, v.vz);
     }
     const destination = { x: v.x + v.vx * dt, y: v.y + v.vy * dt, z: v.z + v.vz * dt };
     if(Math.max(v.y,destination.y)+def.radius+def.height>=flightCeiling-ceilingGap) {
@@ -1555,14 +1599,17 @@ export class VehicleSystem {
       const landingFloor = this.placement(v, v.x, v.z);
       const landing = blockedAxes.has('y') && closing.y <= 0 && landingFloor != null && Math.abs(landingFloor - v.y) < 0.2;
       const impact = Math.sqrt(crashSquared);
-      const gentle = landing && impact <= (handling === 'rotor' ? 6.5 : 8) && Math.abs(v.pitch) < 0.4 && Math.abs(v.roll) < 0.5;
+      const gentle = landing && impact <= (fixedWing ? 10.5 : 6.5) && Math.abs(v.pitch) < (fixedWing ? 0.48 : 0.4) && Math.abs(v.roll) < (fixedWing ? 0.58 : 0.5);
+      const firmRollout = fixedWing && landing && !gentle && impact <= 16 && Math.abs(v.roll) < 0.7;
       if (landing) { v.y = landingFloor; v.vy = 0; v.grounded = true; }
-      // A hard touchdown ends the run on the spot instead of rolling on.
-      if (landing && !gentle) { v.vx = 0; v.vz = 0; }
+      // A firm jet touchdown bleeds speed into a roll-out; a severe crash stops dead.
+      if (firmRollout) { v.vx *= 0.55; v.vz *= 0.55; }
+      else if (landing && !gentle) { v.vx = 0; v.vz = 0; }
       v.speed = v.airspeed = fixedWing ? Math.hypot(v.vx, v.vy, v.vz) : Math.hypot(v.vx, v.vz);
-      // Taxi bumps below the pedestrian-nudge speed are scrapes, not crashes.
-      const threshold = taxiing ? VEHICLE_LIFECYCLE.plainCollisionSafeSpeed : 4;
-      if (!gentle && impact > threshold) this.damage(v.id, def.hp * clamp((impact - threshold) / 12, 0, 1), null,
+      // Taxi bumps below the pedestrian-nudge speed are scrapes; glancing jet grazes are forgiving.
+      const threshold = taxiing ? VEHICLE_LIFECYCLE.plainCollisionSafeSpeed : fixedWing ? (firmRollout ? 10.5 : 7) : 4;
+      const span = fixedWing ? (firmRollout ? 14 : 18) : 12;
+      if (!gentle && impact > threshold) this.damage(v.id, def.hp * clamp((impact - threshold) / span, 0, 1), null,
         { cls: 'collision', impactVelocity: approach });
     }
     if (v.hp <= 0) return;
@@ -1575,7 +1622,7 @@ export class VehicleSystem {
       if (this.easePose(v, { yaw }, dt, driver)) v.yawRate = 0;
     }
     const supported = this.placement(v, v.x, v.z);
-    v.grounded = supported != null && Math.abs(v.y - supported) < contactGap() && v.vy <= 0.2;
+    v.grounded = supported != null && Math.abs(v.y - supported) < contactGap() && v.vy <= 0.2 && v.vy >= -4;
     if (v.grounded) { v.y = supported; v.vy = Math.max(0, v.vy); }
     // A hull still leaning onto smooth ground stays awake (asleep).
     if (slope && (v.pitch !== safeAttitude.pitch || v.roll !== safeAttitude.roll)) v.sleepRevision = null;
@@ -2275,7 +2322,7 @@ export class VehicleSystem {
     v.wreckRestRevision = null;
     this.boundaryAvoidance.delete(v.id);this.lastDrivers.delete(v.id);
     v.hp=0; v.respawnIn=vehicleDef(v).respawnSeconds;v.wreckAge=0;v.engineOn=false;
-    if(isAircraft(v.type)) Object.assign(v,velocity,{throttle:0,enginePower:0,throttlePower:0,rotorSpeed:0,collective:0,yawRate:0,pitchRate:0,rollRate:0,rudderRate:0});
+    if(isAircraft(v.type)) Object.assign(v,velocity,{throttle:0,enginePower:0,throttlePower:0,afterburner:0,airbrake:0,gpws:0,gLoad:1,rotorSpeed:0,collective:0,yawRate:0,pitchRate:0,rollRate:0,rudderRate:0,bankYawRate:0});
     else rest(v);
     const crew=this.crew(v);
     let crewKilled=0;
@@ -2450,7 +2497,17 @@ export class VehicleSystem {
       if (!v.grounded) row.grounded = false;
       put('throttle', v.throttle, 100); put('enginePower', v.enginePower, 100);
       if (handling === 'rotor') { put('rotorSpeed', v.rotorSpeed, 100); put('collective', v.collective, 100); }
-      else { put('airspeed', v.airspeed, 100); row.gearDown = v.gearDown !== false; if (v.stalled) row.stalled = true; }
+      else {
+        put('airspeed', v.airspeed, 100); row.gearDown = v.gearDown !== false;
+        if (v.stalled) row.stalled = true;
+        const gLoad = q(finite(v.gLoad, 1), 10);
+        if (!v.grounded && gLoad !== 1) row.gLoad = gLoad;
+        put('aoa', v.angleOfAttack, 1000);
+        const ab = q(v.afterburner, 100);
+        if (ab !== 0 || v.enginePower > 0.65) row.ab = ab;
+        put('airbrake', v.airbrake, 100);
+        put('gpws', v.gpws, 100);
+      }
       // Map-edge guidance for the pilot HUD: the safety pilot holds the
       // controls (autopilot) or the soft steer is pulling hard (edgeSteer).
       if (this.boundaryAvoidance.has(v.id)) row.autopilot = true;

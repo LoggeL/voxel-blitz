@@ -567,6 +567,8 @@ export class GameEngine {
       vehicleSteer: Number.isFinite(msg.vehicleSteer) ? Math.max(-1, Math.min(1, msg.vehicleSteer)) : undefined,
       vehicleLift: Number.isFinite(msg.vehicleLift) ? Math.max(-1, Math.min(1, msg.vehicleLift)) : undefined,
       vehicleBrake: Number.isFinite(msg.vehicleBrake) ? Math.max(0, Math.min(1, msg.vehicleBrake)) : undefined,
+      vehicleBoost: msg.vehicleBoost === true,
+      vehicleRudder: Number.isFinite(msg.vehicleRudder) ? Math.max(-1, Math.min(1, msg.vehicleRudder)) : 0,
       vehicleControlId: validMountedContext ? msg.vehicleControlId : undefined,
       vehicleControlSeatId: validMountedContext ? msg.vehicleControlSeatId : undefined,
       // Present rate controls, including zero, suppress legacy angle aiming.
@@ -623,7 +625,8 @@ export class GameEngine {
     }
     if (seatTransition || staleMountedControls) input.wantFire = false;
     if (staleMountedControls) {
-      for (const axis of ['vehicleThrottle','vehicleSteer','vehicleLift','vehicleBrake','vehiclePitchControl','vehicleRollControl','vehicleYawControl']) input[axis] = 0;
+      for (const axis of ['vehicleThrottle','vehicleSteer','vehicleLift','vehicleBrake','vehicleRudder','vehiclePitchControl','vehicleRollControl','vehicleYawControl']) input[axis] = 0;
+      input.vehicleBoost = false;
     }
     if (seatTransition) {
       // This packet still describes the previous controls. A fresh packet can

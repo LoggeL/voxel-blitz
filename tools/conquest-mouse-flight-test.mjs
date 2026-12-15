@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { Input } from '../public/js/engine/input.js';
 import { NetClient } from '../public/js/engine/netclient.js';
 import { FLIGHT_MODES, FLIGHT_SENSITIVITY, INPUT_PREF_KEYS, LEGACY_FLIGHT_MODE_KEY, clampFlightSensitivity, readFlightMode } from '../public/js/input-settings.js';
-import { MOUSE_AIM, MOUSE_FLIGHT, VehicleController, stepMouseFlightStick } from '../public/js/session/vehicle-controller.js';
+import { FLIGHT_DEADZONE, FLIGHT_EXPO, MOUSE_AIM, MOUSE_FLIGHT, VehicleController, flightAxis, stepMouseFlightStick } from '../public/js/session/vehicle-controller.js';
 import { GameEngine } from '../server/game.js';
 import { HELICOPTER_RULES, stepHelicopterFlight } from '../shared/vehicle-handling/helicopter.js';
 
@@ -21,17 +21,31 @@ const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
   // the slow frames (8 and 4 fps) a struggling client renders.
   const held = [1 / 4, 1 / 8, 1 / 30, 1 / 60, 1 / 144].map(dt => {
     const stick = { x: 0, y: 0 };
-    for (let t = 0; t < 1; t += dt) stepMouseFlightStick(stick, { dx: 0.5 * dt, dy: -0.5 * dt }, dt);
+    for (let t = 0; t < 1.5; t += dt) stepMouseFlightStick(stick, { dx: 0.5 * dt, dy: -0.5 * dt }, dt);
     return stick;
   });
   for (const stick of held) {
     assert(near(stick.x, 0.5 / MOUSE_FLIGHT.rate, 2e-3), `steady motion deflects the stick (${stick.x})`);
     assert(near(stick.y, 0.5 / MOUSE_FLIGHT.rate, 2e-3), 'pointer up raises the nose');
   }
-  // It springs back to centre once the mouse stops.
+  // It springs back to centre once the mouse stops and settles inside the neutral deadzone.
   const stick = { x: 1, y: -1 };
   for (let i = 0; i < 60; i++) stepMouseFlightStick(stick, {}, 1 / 60);
-  assert(Math.abs(stick.x) < 0.001 && Math.abs(stick.y) < 0.001, 'the stick springs back within a second');
+  assert(Math.abs(stick.x) < 0.01 && Math.abs(stick.y) < 0.01, 'the stick springs back within a second');
+  assert(flightAxis(stick.x) === 0 && flightAxis(stick.y) === 0, 'released stick rests at exact neutral');
+  // Radial clamp bounds diagonal full deflection to the unit circle.
+  const diag = { x: 0, y: 0 };
+  for (let i = 0; i < 120; i++) stepMouseFlightStick(diag, { dx: 0.2, dy: -0.2 }, 1 / 60);
+  assert(Math.hypot(diag.x, diag.y) <= 1 + 1e-12 && diag.x > 0.65 && diag.y > 0.65, 'circular stick clamping');
+  // Counter-input reversal moves faster toward neutral than deflecting from rest (kills PIO).
+  const fromRest = stepMouseFlightStick({ x: 0, y: 0 }, { dx: -0.02 }, 1 / 60);
+  const reversing = stepMouseFlightStick({ x: 0.5, y: 0 }, { dx: -0.02 }, 1 / 60);
+  assert(0.5 - reversing.x > Math.abs(fromRest.x) * 1.4, 'counter-input reversal gets counterGain');
+  // Deadzone + expo curve: zero inside deadzone, softened mid-range, full authority at rim.
+  assert.equal(flightAxis(FLIGHT_DEADZONE), 0);
+  assert.equal(flightAxis(-FLIGHT_DEADZONE * 0.5), 0);
+  assert(flightAxis(0.5) > 0 && flightAxis(0.5) < 0.5 && FLIGHT_EXPO > 1, 'expo softens small stick motions');
+  assert(near(flightAxis(1), 1) && near(flightAxis(-1), -1), 'full authority at the rim');
   // The release decays on real time: the same after 0.5 s at 60, 8 and 4 fps.
   for (const fps of [4, 8, 60]) {
     const released = { x: 1, y: 0 };
@@ -82,7 +96,7 @@ const axes = ['vehiclePitchControl', 'vehicleRollControl', 'vehicleYawControl'];
     k.setFlightOptions({ mouse: true, sensitivity: 1, invertY: false });
     seat(k, 'plane');
     let out;
-    for (let t = 0; t < 1; t += frame) out = k.controls({}, mouse(0.5 * frame, -0.5 * frame), false, frame);
+    for (let t = 0; t < 1.5; t += frame) out = k.controls({}, mouse(0.5 * frame, -0.5 * frame), false, frame);
     return out;
   };
   for (const frame of [1 / 8, 1 / 12]) {
@@ -92,13 +106,23 @@ const axes = ['vehiclePitchControl', 'vehicleRollControl', 'vehicleYawControl'];
   }
   for (const axis of axes) assert.equal(cmd[axis], 0, 'the jet stick springs back to exact neutral');
   cmd = c.controls({ right: true, forward: true }, mouse(0, 0), false, 1 / 60);
-  assert.equal(cmd.vehicleYawControl, 1, 'jet: D is right rudder');
-  assert.equal(cmd.vehicleRollControl, 0, 'jet: A/D no longer bank');
+  assert.equal(cmd.vehicleRollControl, 1, 'jet: D banks right');
+  assert.equal(cmd.vehicleYawControl, 0, 'jet: D is roll, not rudder');
   assert.equal(cmd.vehicleThrottle, 1, 'jet: W is throttle');
-  cmd = c.controls({ left: true, leanLeft: true }, mouse(0, 0), false, 1 / 60);
-  assert.equal(cmd.vehicleYawControl, -1, 'A and Q share the rudder without overflowing');
-  assert.equal(c.controls({ crouch: true }, mouse(0, 0)).vehicleBrake, 1, 'airbrake stays on the brake key');
-  assert.equal(c.controls({ jump: true }, mouse(0, 0)).vehicleLift, 1, 'Space still pulls the jet up');
+  cmd = c.controls({ leanLeft: true }, mouse(0, 0), false, 1 / 60);
+  assert.equal(cmd.vehicleYawControl, -1, 'jet: Q applies left rudder');
+  assert.equal(cmd.vehicleRudder, -1, 'jet: Q sends vehicleRudder');
+  cmd = c.controls({ leanRight: true }, mouse(0, 0), false, 1 / 60);
+  assert.equal(cmd.vehicleYawControl, 1, 'jet: E applies right rudder');
+  assert.equal(cmd.vehicleRudder, 1, 'jet: E sends vehicleRudder');
+  cmd = c.controls({ sprint: true }, mouse(0, 0), false, 1 / 60);
+  assert.equal(cmd.vehicleBoost, true, 'jet: Shift fires afterburner');
+  assert.equal(cmd.vehicleLift, 0, 'jet: Shift never pitches nose down');
+  assert.equal(c.boostHeld, true, 'boostHeld tracks Shift');
+  cmd = c.controls({ crouch: true }, mouse(0, 0), false, 1 / 60);
+  assert.equal(cmd.vehicleBrake, 1, 'airbrake stays on Ctrl');
+  assert.equal(c.brakeHeld, true, 'brakeHeld tracks Ctrl');
+  assert.equal(c.controls({ jump: true }, mouse(0, 0)).vehicleLift, 1, 'Space pulls the jet up');
 
   for (const type of ['helicopter', 'transport']) {
     seat(c, type);
@@ -154,16 +178,60 @@ const axes = ['vehiclePitchControl', 'vehicleRollControl', 'vehicleYawControl'];
   const c = new VehicleController({ eventTarget: null });
   c.setFlightOptions({ mode: 'aim', sensitivity: 1, invertY: false });
   seat(c, 'plane');
-  assert(c.aimFlight && !c.mouseFlight, 'aim mode is not the mouse stick');
+  assert(c.aimFlight && !c.mouseFlight && c.flightMode === 'aim', 'aim mode is not the mouse stick');
   let cmd = c.controls({}, mouse(0.1, -0.05), false, 1 / 60);
   assert(near(cmd.yaw, wrap(0.3 - 0.1)) && near(cmd.pitch, 0.05 + 0.05), 'jet: the mouse moves the world aim from the hull attitude');
   for (const axis of axes) assert(!(axis in cmd), `jet: no ${axis}, the server instructor flies to the aim`);
   assert.deepEqual(c.flightAim, { yaw: cmd.yaw, pitch: cmd.pitch }, 'the camera reads the same aim');
   cmd = c.controls({ forward: true, right: true, crouch: true }, mouse(0, 0), false, 1 / 60);
   assert(cmd.vehicleThrottle === 1 && cmd.vehicleSteer === 1 && cmd.vehicleBrake === 1, 'jet: W throttle, D roll override, Ctrl airbrake');
+  assert.equal(c.rollOverride, 1, 'rollOverride reports active A/D override');
+  assert.equal(c.brakeHeld, true, 'brakeHeld reports active airbrake');
+  cmd = c.controls({ sprint: true }, mouse(0, 0), false, 1 / 60);
+  assert.equal(cmd.vehicleBoost, true, 'jet aim: Shift triggers afterburner');
+  assert.equal(cmd.vehicleLift, 0, 'jet aim: Shift never lowers nose');
+  assert.equal(c.boostHeld, true);
   const aimYaw = cmd.yaw;
   cmd = c.controls({ leanRight: true }, mouse(0, 0), false, 0.2);
   assert(near(cmd.yaw, wrap(aimYaw - MOUSE_AIM.nudge * 0.2)), 'E nudges the aim right');
+  assert.equal(cmd.vehicleRudder, 1, 'E also fires right rudder impulse');
+  // Manual A/D roll override and Space pitch override smoothly slave flightAim so releasing never snaps back.
+  c.sync({ self, enabled: true, vehicles: [{ ...row('plane'), yaw: -0.6, pitch: 0.45, roll: -0.8 }] });
+  const preSlaveYaw = c.flightAim.yaw, preSlavePitch = c.flightAim.pitch;
+  for (let i = 0; i < 30; i++) cmd = c.controls({ right: true, jump: true }, mouse(0, 0), false, 1 / 60);
+  assert(Math.abs(wrap(cmd.yaw - (-0.6))) < Math.abs(wrap(preSlaveYaw - (-0.6))) * 0.2, 'A/D override slaves aim yaw toward hull');
+  assert(Math.abs(cmd.pitch - 0.45) < Math.abs(preSlavePitch - 0.45) * 0.2, 'Space override slaves aim pitch toward hull');
+  // Boundary autopilot slaves flightAim while idle, and aligns cleanly if still far off on hand-back.
+  c.sync({ self, enabled: true, vehicles: [{ ...row('plane'), yaw: 2.1, pitch: 0.1, autopilot: true }] });
+  const beforeAutoErr = Math.abs(wrap(c.flightAim.yaw - 2.1));
+  for (let i = 0; i < 30; i++) cmd = c.controls({}, mouse(0, 0), false, 1 / 60);
+  assert(Math.abs(wrap(cmd.yaw - 2.1)) < beforeAutoErr * 0.2, 'idle autopilot smoothly slaves aim toward hull');
+  // Even if aim drifted >0.5 rad off during autopilot, hand-back aligns cleanly instead of whipping OOB.
+  cmd = c.controls({}, mouse(1.2, 0), false, 1 / 60);
+  c.sync({ self, enabled: true, vehicles: [{ ...row('plane'), yaw: 2.1, pitch: 0.1, autopilot: false }] });
+  cmd = c.controls({}, mouse(0, 0), false, 1 / 60);
+  assert(near(cmd.yaw, 2.1, 1e-6) && near(cmd.pitch, 0.1, 1e-6), 'autopilot hand-back aligns aim cleanly');
+  // 1P cockpit rolled aim rotates pointer deltas by roll so mouse-up pulls toward the canopy roof.
+  c.sync({ self, enabled: true, vehicles: [{ ...row('plane'), yaw: 0, pitch: 0, roll: Math.PI / 2 }] });
+  c.view.setView('plane', 'driver', 'cockpit', { remember: false });
+  c.controls({}, mouse(0, 0), false, 1 / 60);
+  const rolledBefore = { ...c.flightAim };
+  cmd = c.controls({}, mouse(0, -0.1), false, 1 / 60);
+  assert(Math.abs(wrap(cmd.yaw - rolledBefore.yaw)) > 0.08 && Math.abs(cmd.pitch - rolledBefore.pitch) < 0.02,
+    'cockpit rolled aim: mouse-up pulls toward canopy roof (yaw when rolled 90 deg)');
+  // Focal-length RMB zoom scales aim sensitivity by 1 / optic.
+  c.sync({ self, enabled: true, vehicles: [{ ...row('plane'), yaw: 0, pitch: 0, roll: 0 }] });
+  c.controls({}, mouse(0, 0), false, 1 / 60);
+  const unzoomedBefore = c.flightAim.yaw;
+  const unzoomedStep = wrap(unzoomedBefore - c.controls({}, mouse(0.08, 0), false, 1 / 60).yaw);
+  c.opticHeld = true;
+  const zoomedBefore = c.flightAim.yaw;
+  const zoomedStep = wrap(zoomedBefore - c.controls({}, mouse(0.08, 0), false, 1 / 60).yaw);
+  c.opticHeld = false;
+  assert(near(zoomedStep, unzoomedStep / 1.6, 1e-6), `RMB zoom scales aim sensitivity (${zoomedStep} vs ${unzoomedStep})`);
+  // Restore clean level jet row for freelook and pitch-bound checks.
+  seat(c, 'plane');
+  cmd = c.controls({}, mouse(0, 0), false, 1 / 60);
   c.freeLook = true;
   const held = c.controls({}, mouse(0.4, 0.2), false, 1 / 60);
   assert(near(held.yaw, cmd.yaw) && near(held.pitch, cmd.pitch), 'free look leaves the aim in place');
@@ -247,11 +315,16 @@ const axes = ['vehiclePitchControl', 'vehicleRollControl', 'vehicleYawControl'];
 {
   const net = new NetClient(), sent = [];
   net.ws = { readyState: 1, send: frame => sent.push(JSON.parse(frame)) };
-  net.sendInput({ keys: {}, vehicleAttitudeHold: true });
+  net.sendInput({ keys: {}, vehicleAttitudeHold: true, vehicleBoost: true, vehicleRudder: 0.75 });
   assert.equal(sent.at(-1).vehicleAttitudeHold, true);
+  assert.equal(sent.at(-1).vehicleBoost, true);
+  assert.equal(sent.at(-1).vehicleRudder, 0.75);
+  net.sendInput({ keys: {}, vehicleRudder: -9 });
+  assert.equal(sent.at(-1).vehicleRudder, -1, 'vehicleRudder is clamped on the wire');
   for (const value of [false, 1, 'true', undefined]) {
-    net.sendInput({ keys: {}, vehicleAttitudeHold: value });
+    net.sendInput({ keys: {}, vehicleAttitudeHold: value, vehicleBoost: value });
     assert(!('vehicleAttitudeHold' in sent.at(-1)), 'only a literal true travels');
+    assert(!('vehicleBoost' in sent.at(-1)), 'only a literal vehicleBoost true travels');
   }
 
   const fly = hold => {
@@ -501,8 +574,24 @@ function liveFlight(type, mode = 'mouse') {
   assert(Math.abs(v.pitch - 0.05) < 0.03, `jet aim: nose pitch on the aim (${v.pitch.toFixed(3)})`);
   for (let i = 0; i < f.seconds(3); i++) f.frame(['KeyW'], 0, 0);
   assert(Math.abs(wrap(target - v.yaw)) < 0.03 && Math.abs(v.roll) < 0.05, 'jet aim: a still mouse keeps flying straight');
+  // Full end-to-end Shift afterburner -> Ctrl airbrake -> E rudder -> D roll override (no snap-back).
+  const cruiseSpeed = v.speed;
+  assert.equal(v.afterburner, 0, 'jet aim: W alone stays in military cruise (no afterburner)');
+  for (let i = 0; i < f.seconds(3); i++) f.frame(['KeyW', 'ShiftLeft'], 0, 0);
+  assert(v.afterburner > 0.9 && v.speed > cruiseSpeed + 8, `jet aim: Shift ignites afterburner (${cruiseSpeed.toFixed(1)} -> ${v.speed.toFixed(1)} m/s)`);
+  const abSpeed = v.speed;
+  for (let i = 0; i < f.seconds(2); i++) f.frame(['ControlLeft'], 0, 0);
+  assert(v.airbrake > 0.8 && v.speed < abSpeed - 12, `jet aim: Ctrl deploys airbrake (${abSpeed.toFixed(1)} -> ${v.speed.toFixed(1)} m/s)`);
+  const beforeRudder = v.yaw;
+  for (let i = 0; i < f.seconds(1); i++) f.frame(['KeyW', 'KeyE'], 0, 0);
+  assert(wrap(beforeRudder - v.yaw) > 0.35, `jet aim: E rudder yaws right (${wrap(beforeRudder - v.yaw).toFixed(2)} rad)`);
+  for (let i = 0; i < f.seconds(1.5); i++) f.frame(['KeyW', 'KeyD'], 0, 0);
+  const headingAfterRoll = v.yaw;
+  for (let i = 0; i < f.seconds(1.5); i++) f.frame(['KeyW'], 0, 0);
+  assert(Math.abs(wrap(v.yaw - headingAfterRoll)) < 0.45,
+    `jet aim: releasing D roll override does not snap heading back (${wrap(v.yaw - headingAfterRoll).toFixed(2)} rad)`);
   assert(!f.boundary && v.hp > 0, 'jet aim: no safety takeover');
-  console.log(`  jet aim: airborne ${(t / 60).toFixed(1)} s, turn 1.2 rad settled in ${settledAt.toFixed(1)} s, max bank ${maxRoll.toFixed(2)} rad`);
+  console.log(`  jet aim: airborne ${(t / 60).toFixed(1)} s, turn 1.2 rad settled in ${settledAt.toFixed(1)} s, max bank ${maxRoll.toFixed(2)} rad, AB ${abSpeed.toFixed(1)} m/s`);
   f.dispose();
 }
 

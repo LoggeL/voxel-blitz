@@ -339,7 +339,7 @@ const seatCameras = {
   transport: { driver: { mode: 'chase', distance: 15, height: 4.2, views: FLY_VIEWS },
     'door-left': { mode: 'mount', distance: 2.5, height: 0.9, optic: 1.5, views: ['cockpit', 'mount'], eye: [-0.22, 0.38, 0.45], eyeFrame: 'mount' },
     'door-right': { mode: 'mount', distance: 2.5, height: 0.9, optic: 1.5, views: ['cockpit', 'mount'], eye: [0.22, 0.38, 0.45], eyeFrame: 'mount' } },
-  plane: { driver: { mode: 'chase', distance: 17, height: 4.4, views: FLY_VIEWS } },
+  plane: { driver: { mode: 'chase', distance: 17, height: 4.4, optic: 1.6, views: FLY_VIEWS } },
   // Rocket truck: the launcher operator gets the indirect-fire view (the mortar's, shared/artillery-rules.js).
   artillery: { driver: { mode: 'chase', distance: 10.5, height: 3.8, views: DRIVE_VIEWS, eye: [-0.5, 2.4, -2.55] },
     launcher: { mode: 'mortar', distance: 11, height: 6, views: ['mortar'], eye: [0.5, 2.4, -2.55] },

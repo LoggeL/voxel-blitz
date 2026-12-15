@@ -634,7 +634,7 @@ export class NetClient {
       cancelMedkit: !!input.cancelMedkit,
       viewAge: Math.round(this._timing.interpolationDelayMs + this._timing.rttMs),
     };
-    for (const field of ['vehicleThrottle', 'vehicleSteer', 'vehicleLift']) {
+    for (const field of ['vehicleThrottle', 'vehicleSteer', 'vehicleLift', 'vehicleRudder']) {
       if (Number.isFinite(input[field])) msg[field] = Math.max(-1, Math.min(1, input[field]));
     }
     for (const field of ['vehiclePitchControl', 'vehicleRollControl', 'vehicleYawControl']) {
@@ -642,6 +642,8 @@ export class NetClient {
         ? Math.max(-1, Math.min(1, input[field])) : 0;
     }
     if (Number.isFinite(input.vehicleBrake)) msg.vehicleBrake = Math.max(0, Math.min(1, input.vehicleBrake));
+    // Jet afterburner boost (Shift / pad L3 or RB): optional boolean, omitted at false.
+    if (input.vehicleBoost === true) msg.vehicleBoost = true;
     // Mouse-flown helicopters ask the server to hold attitude on a centred stick.
     if (input.vehicleAttitudeHold === true) msg.vehicleAttitudeHold = true;
     for (const [field, limit] of [['vehicleControlId', 64], ['vehicleControlSeatId', 32]]) {

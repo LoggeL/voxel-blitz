@@ -31,7 +31,7 @@ export const VEHICLE_FX = Object.freeze({
   shellPassRadius: 14, shellPassSeconds: 3,
   // Falling bomb: listeners within this radius (m) of its predicted impact hear the whistle.
   bombWhistleRadius: 45,
-  rotorWashAgl: 14, contrailAgl: 120, vortexG: 3.2,
+  rotorWashAgl: 14, contrailAgl: 120, vortexG: 2.3, jetWakeAgl: 14,
   damageSmokeBelow: 0.5, wreckColumn: [30, 45], wreckFireSeconds: 14,
   flashSeconds: 0.09,
   cannonShake: 0.35, cannonShakeNear: 0.18, hitShakePerFraction: 2.2,
@@ -1049,7 +1049,8 @@ export class VehicleFx {
     let state = this.state.get(item.id);
     if (!state) {
       state = { travel: [], last: null, smoke: null, fire: null, column: null, columnUntil: 0, wreck: false,
-        agl: null, aglAt: -1, vel: null, life: 0, carry: { dust: 0, exhaust: 0, wash: 0, contrail: 0, vortex: 0, burner: 0, wake: 0, spray: 0 } };
+        agl: null, aglAt: -1, vel: null, velAge: 0, gLoad: 1, life: 0,
+        carry: { dust: 0, exhaust: 0, wash: 0, contrail: 0, vortex: 0, burner: 0, wake: 0, spray: 0, jetWake: 0, airbrake: 0, stall: 0, mach: 0 } };
       this.state.set(item.id, state);
     }
     return state;

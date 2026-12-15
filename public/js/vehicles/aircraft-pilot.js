@@ -82,9 +82,18 @@ export class AircraftPilot {
     return target;
   }
 
-  update() {
+  update(_visualSteer = 0, flight = null) {
     if (this._disposed) return;
-    // The control anchor can itself animate, so the palms follow its world transform.
+    const jetDriver = this.model?.type === 'plane' && this.seatDefinition?.drives === true;
+    const throttle = Number.isFinite(flight?.throttle) ? THREE.MathUtils.clamp(flight.throttle, 0, 1) : null;
+    const stickX = Number.isFinite(flight?.stick?.x) && Math.abs(flight.stick.x) > 1e-3
+      ? THREE.MathUtils.clamp(flight.stick.x, -1, 1)
+      : Number.isFinite(flight?.rollRate) ? THREE.MathUtils.clamp(-flight.rollRate / 3.5, -1, 1) : 0;
+    const stickY = Number.isFinite(flight?.stick?.y) && Math.abs(flight.stick.y) > 1e-3
+      ? THREE.MathUtils.clamp(flight.stick.y, -1, 1)
+      : Number.isFinite(flight?.pitchRate) ? THREE.MathUtils.clamp(flight.pitchRate / 1.5, -1, 1) : 0;
+    // The control anchor can itself animate, so the palms follow its world transform
+    // plus live HOTAS throttle travel and stick deflection in the jet cockpit.
     for (const side of [-1, 1]) {
       const anchor = side < 0 ? this.handAnchors.left : this.handAnchors.right;
       const avatar = this.avatar;
@@ -94,6 +103,17 @@ export class AircraftPilot {
       arm.position.set(side * this._shoulderWidth, .56, 0);
       if (anchor) this.anchorInAvatar(anchor, this._target);
       else this._target.set(side * .16, .15, -.27);
+      if (jetDriver) {
+        if (side < 0 && throttle !== null) {
+          // Left hand slides forward/back along the throttle rail (-Z is forward).
+          this._target.z += (0.5 - throttle) * 0.14;
+        } else if (side > 0 && (stickX !== 0 || stickY !== 0)) {
+          // Right hand tracks the HOTAS grip tilting around its base pivot (~0.17 m below).
+          this._target.x += stickX * 0.048;
+          this._target.z += stickY * 0.048;
+          this._target.y -= (stickX * stickX + stickY * stickY) * 0.01;
+        }
+      }
       this.poseSegments(arm, elbow, hand, arm.position, this._target, UPPER_ARM, FOREARM, side);
     }
   }

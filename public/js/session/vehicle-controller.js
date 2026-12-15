@@ -31,56 +31,82 @@ const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const AIRCRAFT = new Set(['helicopter', 'transport', 'plane']);
 const aircraft = type => AIRCRAFT.has(type);
 const ROTORCRAFT = new Set(['helicopter', 'transport']);
-// Look deltas arrive in radians per frame. Treat pointer motion as a spring-
-// centred flight stick, preserving device sensitivity without accumulating aim.
+// Look deltas arrive in radians per frame. Treat pointer motion as a virtual
+// flight stick with a deadzone + expo response curve for crisp fine aiming and
+// full authority at the rim, without accumulating unbounded aim.
 const FLIGHT_LOOK_RATE = 2;
-const FLIGHT_DEADZONE = 0.015;
-const flightAxis = value => {
+export const FLIGHT_DEADZONE = 0.045;
+export const FLIGHT_EXPO = 1.35;
+export const flightAxis = (value, { deadzone = FLIGHT_DEADZONE, expo = FLIGHT_EXPO } = {}) => {
   const axis = clamp(finite(value), -1, 1), magnitude = Math.abs(axis);
-  return magnitude <= FLIGHT_DEADZONE ? 0 : Math.sign(axis) * (magnitude - FLIGHT_DEADZONE) / (1 - FLIGHT_DEADZONE);
+  if (magnitude <= deadzone) return 0;
+  const linear = (magnitude - deadzone) / (1 - deadzone);
+  return Math.sign(axis) * Math.pow(linear, expo);
 };
 
 /**
- * Battlefield-style mouse flight (the desktop default). Mouse motion deflects a
- * virtual stick that springs back to centre: steady motion of `rate` rad/s of
- * look (at flight sensitivity 1) holds full deflection, and the stick relaxes
- * with a 1/`spring` s time constant once the mouse stops. The stick is a rate
- * command, so the total attitude change follows mouse travel. Jet: Y pitch,
- * X roll. Helicopters: Y pitch, X yaw.
+ * Virtual mouse-flight stick ('mouse' mode). Mouse motion displaces a circular
+ * stick that springs smoothly back to centre when idle and reverses quickly on
+ * counter-input (killing level-out PIO): steady motion of `rate` rad/s of look
+ * (at flight sensitivity 1) holds full deflection, `spring` sets the return
+ * rate, and `counterGain` accelerates reversing across centre.
+ * Jet: Y pitch, X roll (A/D also roll, Q/E rudder). Helicopters: Y pitch, X yaw.
  */
-export const MOUSE_FLIGHT = Object.freeze({ rate: FLIGHT_LOOK_RATE, spring: 8 });
+export const MOUSE_FLIGHT = Object.freeze({ rate: 1.65, spring: 7.5, counterGain: 1.8 });
+const TOUCH_FLIGHT_STICK = Object.freeze({ rate: 1.8, spring: 9.0, counterGain: 1.6 });
 /** Longest frame a look delta is converted over (main.js caps frame time at 0.25 s). */
 const LOOK_STEP_MAX = 0.25;
 const DEFAULT_FLIGHT_OPTIONS = Object.freeze({ mode: 'keyboard', mouse: false, aim: false, sensitivity: 1, invertY: false });
 /**
  * Mouse aim (War Thunder-style instructor, the desktop default). The mouse
- * moves a free world aim direction that the chase camera looks along; the
- * pilot's input yaw/pitch carry it and the server flies the nose toward it
- * (jet: bank-to-turn instructor in shared/vehicle-handling/plane.js; rotors:
- * the nose follows the aim yaw, W/S/A/D tilt the disk, released = hover).
- * pitch: aim pitch limits (jet / rotor, the rotor's only moves the camera);
- * nudge: rad/s Q/E turn the aim.
+ * moves a world aim direction that the chase camera looks along; the pilot's
+ * input yaw/pitch carry it and the server flies the nose toward it (jet:
+ * bank-to-turn instructor in shared/vehicle-handling/plane.js; rotors: the nose
+ * follows the aim yaw, W/S/A/D tilt the disk, released = hover).
+ * pitch: aim pitch limits aligned to the jet flight envelope;
+ * nudge: rad/s Q/E rudder aim yaw slaving; overrideSlaveRate / autopilotSlaveRate:
+ * how smoothly aim tracks the jet during manual A/D/Space overrides or autopilot.
  */
-export const MOUSE_AIM = Object.freeze({ pitch: Object.freeze([-1.3, 1.3]), rotorPitch: Object.freeze([-1.1, 0.8]), nudge: 0.9 });
+export const MOUSE_AIM = Object.freeze({
+  pitch: Object.freeze([-1.08, 0.98]),
+  rotorPitch: Object.freeze([-1.1, 0.8]),
+  nudge: 0.9,
+  overrideSlaveRate: 7,
+  autopilotSlaveRate: 4.5,
+});
 
-/**
- * Advance a mouse-flight stick `{x, y}` (x: right, y: nose up, each -1..1) by one
- * frame of pointer motion in look radians (Input.consumeDelta's mouseDx/mouseDy).
- * Exact first-order spring over the frame, so a steady mouse speed gives the same
- * deflection at any frame rate. Mutates and returns `stick`.
- */
-export function stepMouseFlightStick(stick, { dx = 0, dy = 0 } = {}, dt = 1 / 60, options = DEFAULT_FLIGHT_OPTIONS) {
+function stepVirtualStick(stick, { dx = 0, dy = 0 } = {}, dt = 1 / 60, options = DEFAULT_FLIGHT_OPTIONS, tune = MOUSE_FLIGHT) {
   // dt must be the real frame time the pointer delta covers (main.js passes
   // its 0.25 s-capped frame time); a shorter step would scale the gain up.
   const step = clamp(Number.isFinite(dt) && dt > 0 ? dt : 1 / 60, 1 / 240, LOOK_STEP_MAX);
-  const gain = clamp(finite(options?.sensitivity, 1), 0.05, 10) / (MOUSE_FLIGHT.rate * step);
-  const decay = Math.exp(-MOUSE_FLIGHT.spring * step);
+  const sens = clamp(finite(options?.sensitivity, 1), 0.05, 10);
   const invert = options?.invertY ? -1 : 1;
+  const decay = Math.exp(-tune.spring * step);
+  const prevX = finite(stick.x), prevY = finite(stick.y);
   // Pointer down (dy > 0) is look down, so it lowers the nose unless inverted.
-  const targetX = clamp(finite(dx) * gain, -1e3, 1e3), targetY = clamp(-finite(dy) * gain * invert, -1e3, 1e3);
-  stick.x = clamp(targetX + (finite(stick.x) - targetX) * decay, -1, 1);
-  stick.y = clamp(targetY + (finite(stick.y) - targetY) * decay, -1, 1);
+  const vx = (finite(dx) * sens) / step;
+  const vy = (-finite(dy) * sens * invert) / step;
+  const gainX = (vx * prevX < 0 ? tune.counterGain : 1) / tune.rate;
+  const gainY = (vy * prevY < 0 ? tune.counterGain : 1) / tune.rate;
+  const targetX = clamp(vx * gainX, -1e3, 1e3);
+  const targetY = clamp(vy * gainY, -1e3, 1e3);
+  let nx = targetX + (prevX - targetX) * decay;
+  let ny = targetY + (prevY - targetY) * decay;
+  const radius = Math.hypot(nx, ny);
+  if (radius > 1) { nx /= radius; ny /= radius; }
+  stick.x = nx;
+  stick.y = ny;
   return stick;
+}
+
+/**
+ * Advance a mouse-flight stick `{x, y}` (x: right, y: nose up, radial norm <= 1)
+ * by one frame of pointer motion in look radians (Input.consumeDelta's mouseDx/mouseDy).
+ * Exact first-order spring over the frame, so a steady mouse speed gives the same
+ * deflection at any frame rate. Mutates and returns `stick`.
+ */
+export function stepMouseFlightStick(stick, delta = {}, dt = 1 / 60, options = DEFAULT_FLIGHT_OPTIONS) {
+  return stepVirtualStick(stick, delta, dt, options, MOUSE_FLIGHT);
 }
 /** F1..F5 pick seats in topology order (not rebindable: F keys are not bindable codes). */
 export const SEAT_KEYS = Object.freeze(['F1', 'F2', 'F3', 'F4', 'F5']);
@@ -122,8 +148,15 @@ export class VehicleController {
     this.flight = DEFAULT_FLIGHT_OPTIONS;
     this._flightSource = DEFAULT_FLIGHT_OPTIONS;
     this._stick = { x: 0, y: 0 };
+    this._touchStick = { x: 0, y: 0 };
     /** Mouse-aim pilot's world aim { yaw, pitch } (null until seated in aim mode). */
     this._aim = null;
+    this._rollOverride = 0;
+    this._boostHeld = false;
+    this._brakeHeld = false;
+    this._firingHeld = false;
+    this._wasAutopilot = false;
+    this._flightCmd = { pitch: 0, roll: 0, rudder: 0 };
     this._rideYaw = NaN;
     this.opticHeld = false;
     this._opticListeners = new Set();
@@ -153,6 +186,13 @@ export class VehicleController {
     this._blur = () => {
       this.freeLook = false;
       this.driveInput = null;
+      this._stick.x = this._stick.y = 0;
+      this._touchStick.x = this._touchStick.y = 0;
+      this._rollOverride = 0;
+      this._boostHeld = false;
+      this._brakeHeld = false;
+      this._firingHeld = false;
+      this._flightCmd.pitch = this._flightCmd.roll = this._flightCmd.rudder = 0;
       this._setOptic(false);
       this.cancelInteraction();
     };
@@ -164,6 +204,8 @@ export class VehicleController {
   }
 
   get active() { return !!this.vehicle; }
+  /** Active desktop/device aircraft control mode ('aim' | 'mouse' | 'keyboard'). */
+  get flightMode() { return this.flight.mode; }
   /** True when this seat flies with the mouse-stick layout this frame. */
   get mouseFlight() { return !!this.flight.mouse && this.isDriver && aircraft(this.type); }
   /** True when this seat flies with mouse aim (the instructor) this frame. */
@@ -172,6 +214,12 @@ export class VehicleController {
   get flightAim() { return this.aimFlight && this._aim ? { yaw: this._aim.yaw, pitch: this._aim.pitch } : null; }
   /** Current mouse-flight stick deflection (x right, y nose up), for HUD and tests. */
   get stick() { return { x: this._stick.x, y: this._stick.y }; }
+  /** Active manual A/D roll override (-1..1) while in mouse-aim mode, else 0. */
+  get rollOverride() { return this._rollOverride; }
+  /** True while jet afterburner boost (Shift / pad L3 or RB) is held. */
+  get boostHeld() { return this._boostHeld; }
+  /** True while jet airbrake (Ctrl / pad LT or B) is held. */
+  get brakeHeld() { return this._brakeHeld; }
 
   /**
    * Pilot preferences from Input.flightOptions(): { mode, mouse, aim, sensitivity,
@@ -387,7 +435,9 @@ export class VehicleController {
       this._blur();
       this.renderRow = null;
       this._stick.x = this._stick.y = 0;
+      this._touchStick.x = this._touchStick.y = 0;
       this._aim = null;
+      this._wasAutopilot = false;
       this._rideYaw = NaN;
       this.walker = null;
       if (this.vehicle) {
@@ -521,10 +571,9 @@ export class VehicleController {
     }
     const steerKey = Number(!!(keys.right ?? keys.r)) - Number(!!(keys.left ?? keys.l));
     const driveKey = Number(!!(keys.forward ?? keys.f)) - Number(!!(keys.back ?? keys.b));
-    // Preserve the stick's travel rather than mapping a tiny course
-    // correction to a full turn. The server still owns all drive physics.
-    const steer = type === 'tank' ? clamp(finite(keys.vehicleSteer, steerKey), -1, 1) : steerKey;
-    const drive = type === 'tank' ? clamp(finite(keys.vehicleThrottle, driveKey), -1, 1) : driveKey;
+    // Preserve signed analog stick travel for all drivable vehicles (gamepad/touch).
+    const steer = clamp(finite(keys.vehicleSteer, steerKey), -1, 1);
+    const drive = clamp(finite(keys.vehicleThrottle, driveKey), -1, 1);
     if (isTitanType(type)) {
       // Walker (§3.6): throttle = forward/back, steer = strafe, yaw/pitch = aim; the hull
       // turns 1:1 with the aim on the server. Sprint and reload ride titanHold (titan-ui).
@@ -539,37 +588,89 @@ export class VehicleController {
       return { vehicleThrottle: drive, vehicleSteer: steer, vehicleBrake: 0, vehicleLift: 0, yaw: this.yaw, pitch: this.pitch, wantFire: wantsFire,
         ...(titanSight ? { titanSight } : {}) };
     }
+    const plane = type === 'plane';
     const mouseFlight = flying && this.mouseFlight;
     const aimFlight = flying && this.aimFlight;
     const rotor = ROTORCRAFT.has(type);
+    const padActive = flying && !!keys.flightPadLook;
+    // Jet: Space pulls full nose-up, Shift triggers afterburner (never nose-down!),
+    // Ctrl / pad LT holds airbrake, touch DOWN button pitches nose-down.
+    // Rotors keep Space/Shift as collective up/down.
+    const up = !!(keys.flightUp || keys.jump);
+    const down = plane ? !!keys.flightPitchDown : !!(keys.flightDown ?? keys.sprint);
+    const boost = plane && !!(keys.flightBoost || keys.sprint);
+    // Mouse-stick helicopters put the collective on W/S as well as Space/Shift.
+    const keyLift = Number(up) - Number(down) + (mouseFlight && rotor ? drive : 0);
+    const lift = Number.isFinite(keys.vehicleLift) ? clamp(keys.vehicleLift, -1, 1) : clamp(keyLift, -1, 1);
+    const brake = Number(flying ? !!(keys.flightBrake || keys.brake || keys.crouch || (plane && keys.flightPadBrake)) : !!(keys.jump || keys.brake));
+    const keyRudder = Number(!!(keys.flightYawRight ?? keys.leanRight)) - Number(!!(keys.flightYawLeft ?? keys.leanLeft));
+    const padRudder = plane && padActive ? flightAxis(keys.flightPadRudder, { deadzone: 0.02, expo: 1.3 }) : 0;
+    const rudder = keyRudder !== 0 ? keyRudder : padRudder;
+    const steerRoll = plane && padActive ? 0 : steer;
     let flightControls = {};
     if (aimFlight) {
       // Mouse aim: the mouse moves the world aim (the camera looks along it);
       // the input yaw/pitch carry it and the server's instructor flies the
-      // nose toward it. Q/E nudge the aim; free look (C) leaves it in place.
+      // nose toward it. Q/E apply crisp rudder yaw and slave the aim; A/D roll
+      // override and Space pull-up slave the aim smoothly so releasing never snaps back.
       const frameStep = clamp(Number.isFinite(dt) && dt > 0 ? dt : 1 / 60, 0, LOOK_STEP_MAX);
-      if (!this._aim) this._aim = { yaw: wrap(finite(this.vehicle.yaw)), pitch: rotor ? 0 : finite(this.vehicle.pitch) };
-      const gain = this.flight.sensitivity, invert = this.flight.invertY ? -1 : 1;
+      const hullYaw = wrap(finite(this.vehicle.yaw)), hullPitch = finite(this.vehicle.pitch);
       const [low, high] = rotor ? MOUSE_AIM.rotorPitch : MOUSE_AIM.pitch;
+      if (!this._aim) this._aim = { yaw: hullYaw, pitch: rotor ? 0 : clamp(hullPitch, low, high) };
+      const opticScale = this.opticHeld ? 1 / this._opticFactor() : 1;
+      const gain = this.flight.sensitivity * opticScale, invert = this.flight.invertY ? -1 : 1;
       if (this.freeLook) this.view.addFreeLook(dx, dy);
-      else {
+      else if (plane && this.view.firstPerson && Math.abs(finite(this.vehicle.roll)) > 1e-4) {
+        // 1P cockpit rolls with the airframe: rotate screen-space mouse deltas
+        // by the cockpit roll so moving the mouse up/right moves on-screen up/right.
+        const roll = finite(this.vehicle.roll), cr = Math.cos(roll), sr = Math.sin(roll);
+        const screenRight = dx * gain, screenUp = -dy * gain * invert;
+        const worldRight = screenRight * cr - screenUp * sr;
+        const worldUp = screenRight * sr + screenUp * cr;
+        this._aim.yaw = wrap(this._aim.yaw - worldRight);
+        this._aim.pitch = clamp(this._aim.pitch + worldUp, low, high);
+      } else {
         this._aim.yaw = wrap(this._aim.yaw - dx * gain);
         this._aim.pitch = clamp(this._aim.pitch - dy * gain * invert, low, high);
       }
-      const rudder = Number(!!(keys.flightYawRight ?? keys.leanRight)) - Number(!!(keys.flightYawLeft ?? keys.leanLeft));
+      const overrideRoll = plane && Math.abs(steerRoll) > 0.01;
+      const overridePitch = plane && Math.abs(lift) > 0.01;
+      const autopilot = plane && this.vehicle.autopilot === true;
+      this._rollOverride = overrideRoll ? steerRoll : 0;
+      if (plane) {
+        const clampedHullPitch = clamp(hullPitch, low, high);
+        if (this._wasAutopilot && !autopilot && Math.abs(wrap(this._aim.yaw - hullYaw)) > 0.5) {
+          this._aim.yaw = hullYaw;
+          this._aim.pitch = clampedHullPitch;
+        } else if (autopilot && Math.hypot(dx, dy) < 1e-4) {
+          const k = 1 - Math.exp(-frameStep * MOUSE_AIM.autopilotSlaveRate);
+          this._aim.yaw = wrap(this._aim.yaw + wrap(hullYaw - this._aim.yaw) * k);
+          this._aim.pitch = clamp(this._aim.pitch + (clampedHullPitch - this._aim.pitch) * k, low, high);
+        }
+        if (overrideRoll || overridePitch) {
+          const k = 1 - Math.exp(-frameStep * MOUSE_AIM.overrideSlaveRate);
+          if (overrideRoll) this._aim.yaw = wrap(this._aim.yaw + wrap(hullYaw - this._aim.yaw) * k);
+          if (overridePitch) this._aim.pitch = clamp(this._aim.pitch + (clampedHullPitch - this._aim.pitch) * k, low, high);
+        }
+        this._wasAutopilot = autopilot;
+      }
       if (rudder) this._aim.yaw = wrap(this._aim.yaw - rudder * MOUSE_AIM.nudge * frameStep);
       this.yaw = this._aim.yaw; this.pitch = this._aim.pitch;
       // Rotors: W/S and A/D are the assisted cyclic (a tilt while held, the
       // auto-hover once released); the omitted yaw axis lets the nose follow
       // the aim yaw. Jet: no stick axes at all, so the server's attitude
-      // instructor flies to the aim; A/D (steer) override its bank.
+      // instructor flies to the aim; A/D override bank, Q/E kick rudder.
       if (rotor) {
         flightControls = {
           vehiclePitchControl: Object.hasOwn(keys, 'vehiclePitchControl') ? flightAxis(keys.vehiclePitchControl) : 0,
           vehicleRollControl: Object.hasOwn(keys, 'vehicleRollControl') ? flightAxis(keys.vehicleRollControl) : steer,
         };
+      } else if (plane) {
+        flightControls = { vehicleRudder: rudder };
       }
     } else if (flying) {
+      this._rollOverride = 0;
+      this._wasAutopilot = false;
       this.yaw = wrap(finite(this.vehicle.yaw));
       this.pitch = finite(this.vehicle.pitch);
       // dt is the real frame time (main.js caps it at 0.25 s). The mouse stick
@@ -579,36 +680,60 @@ export class VehicleController {
       const frameStep = Number.isFinite(dt) && dt > 0 ? dt : 1 / 60;
       const step = clamp(frameStep, 1 / 240, 0.05);
       // Mouse flight reads only the pointer share; pad and touch look (the rest)
-      // keep their direct stick mapping below.
+      // keep their direct/smoothed stick mapping below.
       const mouseDx = mouseFlight ? finite(look?.mouseDx) : 0, mouseDy = mouseFlight ? finite(look?.mouseDy) : 0;
-      // Free look turns the camera and leaves the stick centred.
+      const opticScale = this.opticHeld ? 1 / this._opticFactor() : 1;
+      const gain = this.flight.sensitivity * opticScale, invert = this.flight.invertY ? -1 : 1;
+      // Free look turns the camera and leaves the virtual sticks centred.
       if (this.freeLook) {
         this.view.addFreeLook(dx, dy);
         this._stick.x = this._stick.y = 0;
-      } else if (mouseFlight) stepMouseFlightStick(this._stick, { dx: mouseDx, dy: mouseDy }, frameStep, this.flight);
-      const pointerPitch = this.freeLook ? 0 : flightAxis(-(dy - mouseDy) / (step * FLIGHT_LOOK_RATE));
-      const pointerRoll = this.freeLook ? 0 : flightAxis((dx - mouseDx) / (step * FLIGHT_LOOK_RATE));
-      const rudder = Number(!!(keys.flightYawRight ?? keys.leanRight)) - Number(!!(keys.flightYawLeft ?? keys.leanLeft));
-      let pitchAxis = pointerPitch, rollAxis = clamp(steer + pointerRoll, -1, 1), yawAxis = rudder;
+        this._touchStick.x = this._touchStick.y = 0;
+      } else if (mouseFlight) stepMouseFlightStick(this._stick, { dx: mouseDx, dy: mouseDy }, frameStep,
+        opticScale < 1 ? { ...this.flight, sensitivity: gain } : this.flight);
+      const axisOpts = plane ? undefined : { deadzone: 0.02, expo: 1 };
+      let pointerPitch = 0, pointerRoll = 0;
+      if (!this.freeLook) {
+        if (padActive) {
+          // Gamepad right stick (already deadzoned + expo-curved in GamepadInput).
+          pointerRoll = clamp(finite(keys.flightPadLook.x) * gain, -1, 1);
+          pointerPitch = clamp(-finite(keys.flightPadLook.y) * gain * invert, -1, 1);
+        } else if (keys.flightTouch) {
+          stepVirtualStick(this._touchStick, { dx: dx - mouseDx, dy: dy - mouseDy }, frameStep, this.flight, TOUCH_FLIGHT_STICK);
+          pointerRoll = flightAxis(this._touchStick.x, axisOpts);
+          pointerPitch = flightAxis(this._touchStick.y, axisOpts);
+        } else {
+          pointerPitch = flightAxis((-(dy - mouseDy) * gain * invert) / (step * FLIGHT_LOOK_RATE), axisOpts);
+          pointerRoll = flightAxis(((dx - mouseDx) * gain) / (step * FLIGHT_LOOK_RATE), axisOpts);
+        }
+      }
+      let pitchAxis = pointerPitch, rollAxis = clamp(steerRoll + pointerRoll, -1, 1), yawAxis = rudder;
       if (mouseFlight) {
-        const stickX = flightAxis(this._stick.x), stickY = flightAxis(this._stick.y);
+        const stickX = flightAxis(this._stick.x, axisOpts), stickY = flightAxis(this._stick.y, axisOpts);
         pitchAxis = clamp(stickY + pointerPitch, -1, 1);
-        // Jet: mouse X is the aileron and A/D join Q/E on the rudder.
+        // Jet: mouse X + A/D roll the airframe, Q/E drive rudder.
         // Helicopters: mouse X is the pedals and A/D bank (strafe).
         if (rotor) yawAxis = clamp(stickX + rudder, -1, 1);
-        else { rollAxis = clamp(stickX + pointerRoll, -1, 1); yawAxis = clamp(steer + rudder, -1, 1); }
+        else { rollAxis = clamp(stickX + steerRoll + pointerRoll, -1, 1); yawAxis = rudder; }
       }
       // All axes, including explicit neutral, distinguish human stick control
       // from the absolute world-attitude requests used by aircraft bots.
+      const explicitAxis = value => flightAxis(value, { deadzone: 0.02, expo: 1 });
+      const resolvedPitch = Object.hasOwn(keys, 'vehiclePitchControl') ? explicitAxis(keys.vehiclePitchControl) : pitchAxis;
+      const resolvedRoll = Object.hasOwn(keys, 'vehicleRollControl') ? explicitAxis(keys.vehicleRollControl) : rollAxis;
+      const resolvedYaw = Object.hasOwn(keys, 'vehicleYawControl') ? explicitAxis(keys.vehicleYawControl) : yawAxis;
       flightControls = {
-        vehiclePitchControl: Object.hasOwn(keys, 'vehiclePitchControl') ? flightAxis(keys.vehiclePitchControl) : pitchAxis,
-        vehicleRollControl: Object.hasOwn(keys, 'vehicleRollControl') ? flightAxis(keys.vehicleRollControl) : rollAxis,
-        vehicleYawControl: Object.hasOwn(keys, 'vehicleYawControl') ? flightAxis(keys.vehicleYawControl) : yawAxis,
+        vehiclePitchControl: resolvedPitch,
+        vehicleRollControl: resolvedRoll,
+        vehicleYawControl: resolvedYaw,
+        ...(plane ? { vehicleRudder: resolvedYaw } : {}),
       };
       // A mouse-flown helicopter keeps the attitude the pilot set instead of
       // levelling itself whenever the springing stick returns to centre.
       if (mouseFlight && rotor) flightControls.vehicleAttitudeHold = true;
     } else {
+      this._rollOverride = 0;
+      this._wasAutopilot = false;
       // In the jeep's first-person view the look rides the hull: it turns with
       // the jeep and the mouse turns the head relative to it.
       const ride = this.view.hullLook;
@@ -622,14 +747,12 @@ export class VehicleController {
       }
       if (ride) this.yaw = wrap(hullYaw + clamp(wrap(this.yaw - hullYaw), -VEHICLE_CAMERA.driverHeadYaw, VEHICLE_CAMERA.driverHeadYaw));
     }
-    // Space/Shift are flight inputs only while seated in an aircraft. Mobile
-    // lift holds are separate from the stick's infantry auto-sprint state.
-    const up = !!(keys.flightUp || keys.jump);
-    const down = !!(keys.flightDown ?? keys.sprint);
-    // Mouse-stick helicopters put the collective on W/S as well as Space/Shift.
-    const keyLift = Number(up) - Number(down) + (mouseFlight && rotor ? drive : 0);
-    const lift = Number.isFinite(keys.vehicleLift) ? clamp(keys.vehicleLift, -1, 1) : clamp(keyLift, -1, 1);
-    const brake = Number(flying ? !!(keys.flightBrake || keys.brake || keys.crouch) : !!(keys.jump || keys.brake));
+    this._boostHeld = boost;
+    this._brakeHeld = plane && brake > 0;
+    this._firingHeld = wantsFire;
+    this._flightCmd.pitch = plane ? clamp(finite(flightControls.vehiclePitchControl, 0) + lift, -1, 1) : 0;
+    this._flightCmd.roll = plane ? clamp(finite(flightControls.vehicleRollControl, steerRoll), -1, 1) : 0;
+    this._flightCmd.rudder = plane ? rudder : 0;
     if (type === 'tank') {
       const input = this.driveInput ??= {};
       input.throttle = drive;
@@ -638,9 +761,10 @@ export class VehicleController {
     }
     return { vehicleThrottle: mouseFlight && rotor ? 0 : drive,
       // A mouse-aim rotor banks through its roll axis (steer would be ignored).
-      vehicleSteer: aimFlight && rotor ? 0 : steer,
+      vehicleSteer: aimFlight && rotor ? 0 : steerRoll,
       vehicleBrake: brake,
       vehicleLift: flying ? lift : 0,
+      ...(plane ? { vehicleBoost: boost } : {}),
       ...flightControls, yaw: this.yaw, pitch: this.pitch, wantFire: wantsFire };
   }
 
@@ -682,7 +806,11 @@ export class VehicleController {
     // The hull as drawn this frame: the HUD's tank hull indicator turns with it.
     this.renderRow = renderVehicle ?? null;
     const posed = this.view.update(dt, { row, seatId: this.seatId, aimYaw: this.yaw, aimPitch: this.pitch,
-      freeLook: this.freeLook, optic: this.opticHeld, flightAim: this.flightAim ?? null });
+      freeLook: this.freeLook, optic: this.opticHeld, flightAim: this.flightAim ?? null,
+      flightInput: this.type === 'plane' && this.isDriver ? {
+        boost: this._boostHeld, brake: this._brakeHeld, firing: this._firingHeld,
+        pitch: this._flightCmd.pitch, roll: this._flightCmd.roll, rudder: this._flightCmd.rudder,
+      } : null });
     this._seeded = true;
     return posed;
   }

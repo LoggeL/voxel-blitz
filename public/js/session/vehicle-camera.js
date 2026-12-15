@@ -44,27 +44,148 @@ import { TankRide } from './tank-ride.js';
 
 /** Camera tuning (presentation only). */
 export const VEHICLE_CAMERA = Object.freeze({
-  speedFov: 8,            // degrees added at top speed
+  speedFov: 8,            // degrees added at cruise/top speed
   fovRate: 6,             // speed-FOV easing per second
   opticRate: 22,          // optic zoom easing per second (~0.15 s)
-  follow: 8,              // aircraft hull follow rate
+  follow: 8,              // helicopter hull follow rate
+  jetFollow: 11,          // jet hull follow rate (crisper for high-agility rolls/pulls)
   freeLookReturn: 6,      // free-look spring back rate
-  freeLookPitch: [-0.9, 0.7],
+  freeLookPitch: [-0.9, 1.35],
   boresightRange: 160,    // aircraft aim point distance
   clearance: 0.3,
   thinFill: 0.35,         // shaped cells filled less than this (rails, posts) do not stop a boom or sight line
   thinSkips: 16,          // at most this many of them per ray
   action: { distance: 0.62, height: 0.45, focus: 0.62 },  // action chase: share of the chase distance, height and focus height
   cockpitYaw: 2.5,        // head turn limit inside a cockpit (radians either side)
-  cockpitPitch: [-0.9, 0.8],
+  cockpitPitch: [-0.9, 1.35],
   driverHeadYaw: 1.75,    // jeep driver: mouse head turn limit
-  aimHeadYaw: 1.2,        // mouse-aim pilots: how far the head follows the aim
-  aimHeadPitch: [-0.6, 0.7],
+  aimHeadYaw: 1.25,       // mouse-aim pilots: how far the head follows the aim
+  aimHeadPitch: [-0.65, 1.0],
   aimOrbitLift: 0.14,     // mouse-aim chase: camera this far (rad) above the aim line
+  jetOrbitLift: 0.17,     // stick/keyboard jet chase: camera this far (rad) above the nose line
   eyeLift: 0.74,          // default eye above the seat hip
   eyeForward: 0.1,        // default eye ahead of the seat hip
   flyby: { lead: 2.4, minLead: 30, maxLead: 170, side: 7, lift: 2.5, maxAge: 7, pass: 22, minFov: 14 },
+  jet: Object.freeze({
+    boostFov: 6.5,        // extra FOV degrees at full afterburner
+    overspeedFov: 2.5,    // extra FOV degrees in high-speed dive past afterburnerSpeed
+    brakeFov: 3.5,        // FOV tightening degrees when airbrake is deployed
+    boomBoost: 2.1,       // chase boom pullback (m) on afterburner
+    boomBrake: 1.7,       // chase boom tuck-in (m) on airbrake
+    turnYawMax: 0.12,     // lateral turn-sweep orbit lead (rad) in banked turns
+    aimBlendMax: 0.18,    // max total boom yaw lag/sweep in mouse-aim chase (rad)
+    actionRollShare: 0.14,// bank-lean share in action view only (chase stays strictly 0)
+    actionRollMax: 0.20,  // max action-view camera roll (rad)
+    headSinkMax: 0.05,    // max 1P cockpit G-sink (m) — keeps >0.19 m clearance
+    headSurgeMax: 0.04,   // max 1P cockpit AB/brake longitudinal head shift (m)
+  }),
 });
+
+/**
+ * Presentation-only jet camera dynamics (mirrors TankRide): afterburner boom
+ * pullback, airbrake compression, banked turn sweep, action-view subtle bank
+ * lean, 1P cockpit G-load head inertia, and aerodynamic/cannon/touchdown shake.
+ * Zeroed cleanly when reducedMotion is active and neutral on a static rest frame.
+ */
+class JetRide {
+  constructor() { this.reset(); }
+
+  reset() {
+    this.ready = false;
+    this.id = null;
+    this.fastSpeed = 0;
+    this.slowSpeed = 0;
+    this.wasGrounded = true;
+    this.ab = 0;
+    this.airbrake = 0;
+    this.boomOffset = 0;
+    this.turnYaw = 0;
+    this.actionRoll = 0;
+    this.headSink = 0;
+    this.headSurge = 0;
+  }
+
+  update(row, dt, { flightInput = null, shake = null, reducedMotion = false } = {}) {
+    const speed = Math.abs(finite(row.airspeed, finite(row.speed, Math.hypot(finite(row.vx), finite(row.vy), finite(row.vz)))));
+    const grounded = row.grounded !== false;
+    const roll = finite(row.roll);
+    const gLoad = Number.isFinite(row.gLoad) ? row.gLoad : 1;
+    const aoa = Math.abs(finite(row.aoa));
+    const stalled = !grounded && row.stalled === true;
+    const rawAb = clamp(Math.max(finite(row.ab), flightInput?.boost && !grounded ? 0.65 : 0), 0, 1);
+    const rawBrake = clamp(Math.max(finite(row.airbrake), flightInput?.brake ? 0.75 : 0), 0, 1);
+    const tune = VEHICLE_CAMERA.jet;
+
+    if (!this.ready || row.id !== this.id) {
+      this.reset();
+      this.ready = true;
+      this.id = row.id;
+      this.fastSpeed = this.slowSpeed = speed;
+      this.wasGrounded = grounded;
+    }
+
+    if (reducedMotion || dt <= 0) {
+      this.ab = rawAb;
+      this.airbrake = rawBrake;
+      if (reducedMotion) {
+        this.boomOffset = this.turnYaw = this.actionRoll = this.headSink = this.headSurge = 0;
+      }
+      this.wasGrounded = grounded;
+      return;
+    }
+
+    const fast = 1 - Math.exp(-dt * 12);
+    const med = 1 - Math.exp(-dt * 6);
+    const slow = 1 - Math.exp(-dt * 3.8);
+    this.fastSpeed += (speed - this.fastSpeed) * fast;
+    this.slowSpeed += (speed - this.slowSpeed) * slow;
+    this.ab += (rawAb - this.ab) * med;
+    this.airbrake += (rawBrake - this.airbrake) * med;
+
+    const accelTerm = !grounded ? clamp((this.fastSpeed - this.slowSpeed) / 14, -0.55, 0.75) : 0;
+    const targetBoom = (!grounded ? this.ab * tune.boomBoost - this.airbrake * tune.boomBrake : 0) + accelTerm;
+    this.boomOffset += (targetBoom - this.boomOffset) * med;
+
+    // Centrifugal sweep: subtle horizontal boom shift into the turn arc so the
+    // inside of the turn opens up while framing the banking airframe.
+    const gFactor = 0.65 + clamp(gLoad - 1, 0, 5) * 0.14;
+    const targetTurnYaw = !grounded ? clamp(Math.sin(roll) * 0.095 * gFactor, -tune.turnYawMax, tune.turnYawMax) : 0;
+    this.turnYaw += (targetTurnYaw - this.turnYaw) * slow;
+
+    const targetActionRoll = !grounded ? clamp(roll * tune.actionRollShare, -tune.actionRollMax, tune.actionRollMax) : 0;
+    this.actionRoll += (targetActionRoll - this.actionRoll) * med;
+
+    // 1P cockpit pilot head inertia: gentle seat compression under G, slight aft/fwd surge on AB/airbrake.
+    const targetSink = !grounded ? -clamp((gLoad - 1) * 0.011, -0.015, tune.headSinkMax) : 0;
+    const targetSurge = !grounded ? clamp(this.ab * tune.headSurgeMax - this.airbrake * 0.03 + accelTerm * 0.018, -0.035, tune.headSurgeMax) : 0;
+    this.headSink += (targetSink - this.headSink) * med;
+    this.headSurge += (targetSurge - this.headSurge) * med;
+
+    // Tactile flight shake & aerodynamic buffet (respecting reducedMotion via early branch above).
+    if (shake) {
+      if (!this.wasGrounded && grounded && speed > 6) {
+        shake.add(clamp(0.16 + Math.abs(finite(row.vy)) * 0.04, 0.16, 0.4));
+      }
+      const abRumble = this.ab > 0.05 ? 0.11 * this.ab : 0;
+      const brakeRumble = !grounded && this.airbrake > 0.05 && speed > 22 ? 0.15 * this.airbrake * clamp(speed / 60, 0.3, 1) : 0;
+      const gBuffet = !grounded && gLoad > 3.2 ? clamp((gLoad - 3.2) / 3.3, 0, 1) * 0.24 : 0;
+      const aoaBuffet = !grounded && aoa > 0.2 ? clamp((aoa - 0.2) / 0.12, 0, 1) * 0.25 : 0;
+      const stallBuffet = stalled ? 0.34 : 0;
+      const runwayRumble = grounded && speed > 8 ? clamp((speed - 8) / 30, 0, 1) * 0.12 : 0;
+      const gunRumble = flightInput?.firing ? 0.13 : 0;
+      const floor = Math.max(abRumble, brakeRumble, gBuffet, aoaBuffet, stallBuffet, runwayRumble, gunRumble);
+      if (floor > finite(shake.trauma)) shake.add(floor - finite(shake.trauma));
+    }
+    this.wasGrounded = grounded;
+  }
+
+  /** Apply small G-sink and AB/brake surge to the 1P cockpit eye in hull space. */
+  applyHeadOffset(position, hullQuaternion, scratch) {
+    if (Math.abs(this.headSink) < 1e-6 && Math.abs(this.headSurge) < 1e-6) return;
+    scratch.set(0, this.headSink, this.headSurge).applyQuaternion(hullQuaternion);
+    position.add(scratch);
+  }
+}
 
 /** HUD names of the views (VEHICLE_VIEW_LABELS[view]; the first-person name depends on the seat). */
 export const VEHICLE_VIEW_LABELS = Object.freeze({
@@ -239,11 +360,14 @@ export class VehicleCamera {
     this._vector = new THREE.Vector3();
     this._quaternion = new THREE.Quaternion();
     this._head = new THREE.Quaternion();
+    this._identityQ = new THREE.Quaternion();
     this._euler = new THREE.Euler(0, 0, 0, 'YXZ');
     this._forward = new THREE.Vector3();
     this._from = new THREE.Vector3();
     this._probe = new THREE.Vector3();
     this._ride = new TankRide();
+    this._jet = new JetRide();
+    this._freeBlend = 0;
     this._lowDetail = false;
     /** Mortar view: the flat-ground impact [x, y, z] of the aimed elevation (null otherwise). */
     this.mortarImpact = null;
@@ -259,6 +383,8 @@ export class VehicleCamera {
     this.zoom = 1;
     this.sight = false;
     this._ride.reset();
+    this._jet.reset();
+    this._freeBlend = 0;
     this._lowDetail = vehicleGeometryProfile('tank').roundDetail === 'low';
     if (type && seatId) this._syncView(type, seatId);
   }
@@ -280,6 +406,8 @@ export class VehicleCamera {
     this._fly = null;
     this.zoom = 1;
     this._ride.reset();
+    this._jet.reset();
+    this._freeBlend = 0;
   }
 
   /** Free-look offsets (radians, camera only). */
@@ -324,6 +452,8 @@ export class VehicleCamera {
     this._seeded = false;
     this._freeYaw = this._freePitch = 0;
     this._ride.reset();
+    this._jet.reset();
+    this._freeBlend = 0;
     this._fly = null;
   }
 
@@ -338,6 +468,8 @@ export class VehicleCamera {
       this.view = view;
       this._seeded = false;
       this._ride.reset();
+      this._jet.reset();
+      this._freeBlend = 0;
       this._fly = null;
       this._freeYaw = this._freePitch = 0;
     }
@@ -397,7 +529,7 @@ export class VehicleCamera {
    * freeLook (bool held), optic (bool held), flightAim ({ yaw, pitch } world
    * aim of a mouse-aim pilot, or null) }.
    */
-  update(dt, { row, seatId, aimYaw = 0, aimPitch = 0, freeLook = false, optic = false, flightAim = null } = {}) {
+  update(dt, { row, seatId, aimYaw = 0, aimPitch = 0, freeLook = false, optic = false, flightAim = null, flightInput = null } = {}) {
     const camera = this.camera;
     if (!camera || !row) return false;
     if (!this.seated) this.begin();
@@ -405,26 +537,51 @@ export class VehicleCamera {
     const type = row.type ?? row.kind, def = vehicleDef(type);
     const profile = seatCameraProfile(type, seatId);
     const aircraft = AIRCRAFT.has(def?.handling);
+    const plane = type === 'plane';
     const seat = def?.seats.find(entry => entry.id === seatId);
     this._syncView(type, seatId);
     const view = this.view;
     const opticFactor = optic ? profile.optic : 1;
-    const tank = type === 'tank', reduced = tank && this.shake?.reducedMotion;
+    const reducedMotion = !!this.shake?.reducedMotion;
+    const tank = type === 'tank', reduced = tank && reducedMotion;
     if (tank) {
       if (reduced) this._ride.reset();
       else this._ride.update(row, step, def.rules.width);
     }
+    if (plane && seat?.drives) {
+      this._jet.update(row, step, { flightInput, shake: this.shake, reducedMotion });
+    } else if (this._jet.ready) {
+      this._jet.reset();
+    }
     if (!freeLook) {
       const k = 1 - Math.exp(-step * VEHICLE_CAMERA.freeLookReturn);
       this._freeYaw -= this._freeYaw * k; this._freePitch -= this._freePitch * k;
+      this._freeBlend -= this._freeBlend * k;
+    } else {
+      this._freeBlend += (1 - this._freeBlend) * (1 - Math.exp(-step * 14));
     }
 
-    // Speed FOV, then the optic divides it.
-    const speed = Math.abs(finite(row.speed, Math.hypot(finite(row.vx), finite(row.vy), finite(row.vz))));
+    // Speed FOV (with jet afterburner kick, dive overspeed, and airbrake tighten), then optic divides it.
+    const speed = Math.abs(finite(row.airspeed, finite(row.speed, Math.hypot(finite(row.vx), finite(row.vy), finite(row.vz)))));
     const base = this.getBaseFov?.() ?? this.baseFov;
-    const wide = reduced ? base : base + VEHICLE_CAMERA.speedFov * clamp(speed / topSpeed(type), 0, 1);
+    let wide;
+    if (plane && seat?.drives) {
+      if (reducedMotion) wide = base;
+      else {
+        const rules = def?.rules;
+        const cruise = Math.max(1, finite(rules?.cruiseSpeed, Math.min(60, topSpeed(type))));
+        const abTop = Math.max(cruise + 1, finite(rules?.afterburnerSpeed, 76));
+        const speedShare = Math.pow(clamp(speed / cruise, 0, 1), 1.35);
+        const abBonus = VEHICLE_CAMERA.jet.boostFov * this._jet.ab;
+        const overspeedBonus = speed > abTop ? VEHICLE_CAMERA.jet.overspeedFov * clamp((speed - abTop) / 10, 0, 1) : 0;
+        const brakeTighten = VEHICLE_CAMERA.jet.brakeFov * this._jet.airbrake;
+        wide = Math.max(base - 5, base + VEHICLE_CAMERA.speedFov * speedShare + abBonus + overspeedBonus - brakeTighten);
+      }
+    } else {
+      wide = reduced ? base : base + VEHICLE_CAMERA.speedFov * clamp(speed / topSpeed(type), 0, 1);
+    }
     const targetFov = wide / opticFactor;
-    // Optics snap in and out quickly; the speed FOV breathes slowly.
+    // Optics snap in and out quickly; the speed FOV breathes smoothly.
     const zooming = opticFactor > 1 || camera.fov < wide * 0.85;
     const rate = zooming ? VEHICLE_CAMERA.opticRate : VEHICLE_CAMERA.fovRate;
     camera.fov = this._seeded ? camera.fov + (targetFov - camera.fov) * (1 - Math.exp(-step * rate)) : targetFov;
@@ -479,12 +636,14 @@ export class VehicleCamera {
       lookPitch = clamp(aimPitch + this._freePitch, -0.9, 0.7);
       height = 0;
     } else if (aircraft) {
-      // Follow the presented hull with a small lag and a level horizon.
+      // Follow the presented hull with a small lag and a level horizon (action view adds subtle jet bank lean).
       const look = this.aircraftChaseLook(step, row, { flightAim });
       aimLook = look.aim === true;
       focus = this._focus.set(finite(row.x), finite(row.y) + focusHeight + 0.3, finite(row.z));
       lookYaw = wrap(look.yaw + this._freeYaw);
-      lookPitch = aimLook ? clamp(look.pitch + this._freePitch, -1.35, 1.35) : clamp(look.pitch + this._freePitch, -0.6, 0.5);
+      lookPitch = aimLook ? clamp(look.pitch + this._freePitch, -1.35, 1.35)
+        : plane ? clamp(look.pitch + this._freePitch, -1.15, 1.15)
+        : clamp(look.pitch + this._freePitch, -0.6, 0.5);
     } else {
       // Ground drivers orbit behind their look (the tank's gun aim).
       focus = this._focus.set(finite(row.x), finite(row.y) + focusHeight + 0.3, finite(row.z));
@@ -493,10 +652,12 @@ export class VehicleCamera {
     }
 
     // Orbit: behind the look direction, a little above, wall safe.
-    // A mouse-aim pilot's orbit sits on the aim line, a little above it, so
-    // the screen centre is the aim and the hull rides just below it.
+    // Aircraft chase sits above the flight/aim pitch line so steep climbs and
+    // dives never crop the airframe off the bottom or top of the viewport.
     let orbitPitch;
     const tankDriver = tank && seat?.drives;
+    const jetDriver = plane && seat?.drives;
+    let boomYaw = lookYaw;
     if (tankDriver) {
       // Pivot above the hatch so even a fully retracted boom clears the
       // body. Looking down raises the camera to reveal the road ahead.
@@ -509,19 +670,35 @@ export class VehicleCamera {
       const fit = radius * Math.hypot(1, 1 / (halfWidth * (action ? 0.91 : 0.81)));
       distance = Math.max(profile.distance * (action ? 0.83 : 1), fit);
       orbitPitch = clamp((action ? -0.028 : -0.15) + lookPitch * (lookPitch < 0 ? 0.96 : 0.58), -0.58, 0.045);
+    } else if (aimLook) {
+      orbitPitch = clamp(lookPitch - VEHICLE_CAMERA.aimOrbitLift + (action ? 0.04 : 0), -1.3, 1.3);
+      if (jetDriver) {
+        distance = Math.max(6, distance + this._jet.boomOffset * (action ? 0.72 : 1));
+        if (!freeLook) {
+          // Gently sweep the boom between aim and jet heading/bank while keeping the camera aimed 1:1 at flightAim.
+          const lag = wrap(this._yaw - lookYaw) * 0.16;
+          boomYaw = wrap(lookYaw + clamp(lag + this._jet.turnYaw, -VEHICLE_CAMERA.jet.aimBlendMax, VEHICLE_CAMERA.jet.aimBlendMax));
+        }
+      }
+    } else if (jetDriver) {
+      // Non-aim jet chase/action: orbit tracks the hull pitch directly (eliminating climb bottom-crop).
+      distance = Math.max(6, distance + this._jet.boomOffset * (action ? 0.72 : 1));
+      orbitPitch = clamp(lookPitch - (action ? 0.13 : VEHICLE_CAMERA.jetOrbitLift), -1.18, 1.18);
+      if (!freeLook) boomYaw = wrap(lookYaw + this._jet.turnYaw);
     } else {
-      orbitPitch = aimLook ? clamp(lookPitch - VEHICLE_CAMERA.aimOrbitLift + (action ? 0.05 : 0), -1.3, 1.3)
-        : clamp(-0.18 - lookPitch * 0.35, -0.6, -0.05) - (height > 0 ? Math.atan2(height, distance) * 0.25 : 0)
+      orbitPitch = clamp(-0.18 - lookPitch * 0.35, -0.6, -0.05) - (height > 0 ? Math.atan2(height, distance) * 0.25 : 0)
         + (action ? 0.08 : 0);
     }
-    this._direction.set(Math.sin(lookYaw) * Math.cos(orbitPitch), -Math.sin(orbitPitch), Math.cos(lookYaw) * Math.cos(orbitPitch));
+    this._direction.set(Math.sin(boomYaw) * Math.cos(orbitPitch), -Math.sin(orbitPitch), Math.cos(boomYaw) * Math.cos(orbitPitch));
     if (tankDriver && this._ride.ready && !this._lowDetail && camera.aspect >= 1) {
       const shift = this._sideRoom(focus, distance, lookYaw, step);
       focus.x += Math.cos(lookYaw) * shift;
       focus.z -= Math.sin(lookYaw) * shift;
       focus.y += Math.abs(shift) * 0.42;
     }
-    this._boom(focus, distance, step, tankDriver ? lookYaw : null);
+    this._boom(focus, distance, step, tankDriver ? lookYaw : null, aircraft ? 12 : 8);
+    // Chase strictly preserves a level horizon (0 roll); action view adds subtle dynamic jet bank lean.
+    const cameraRoll = jetDriver && action && !freeLook ? this._jet.actionRoll : 0;
     const bore = aircraft && seat?.drives && !freeLook && !aimLook ? aircraftBoresight(row) : null;
     if (bore) {
       // The crosshair sits on the guns' convergence point.
@@ -529,9 +706,9 @@ export class VehicleCamera {
         bore.origin[1] + bore.dir[1] * VEHICLE_CAMERA.boresightRange, bore.origin[2] + bore.dir[2] * VEHICLE_CAMERA.boresightRange);
       const to = this._eye.copy(this._target).sub(camera.position);
       const yaw = Math.atan2(-to.x, -to.z), pitch = Math.atan2(to.y, Math.hypot(to.x, to.z));
-      camera.rotation.set(clamp(pitch, -1.2, 1.2), yaw, 0, 'YXZ');
+      camera.rotation.set(clamp(pitch, -1.35, 1.35), yaw, cameraRoll, 'YXZ');
     } else {
-      camera.rotation.set(lookPitch, lookYaw, 0, 'YXZ');
+      camera.rotation.set(lookPitch, lookYaw, cameraRoll, 'YXZ');
     }
     return this._finish(step);
   }
@@ -542,10 +719,12 @@ export class VehicleCamera {
    * horizon. `flightAim` is the mouse-aim pilot's world aim (or null).
    */
   aircraftChaseLook(step, row, { flightAim = null } = {}) {
+    const type = row?.type ?? row?.kind;
     const hullYaw = wrap(finite(row.yaw)), hullPitch = finite(row.pitch);
     if (!this._seeded) { this._yaw = hullYaw; this._pitch = hullPitch; }
     else {
-      const follow = 1 - Math.exp(-step * VEHICLE_CAMERA.follow);
+      const rate = type === 'plane' ? VEHICLE_CAMERA.jetFollow : VEHICLE_CAMERA.follow;
+      const follow = 1 - Math.exp(-step * rate);
       this._yaw = wrap(this._yaw + wrap(hullYaw - this._yaw) * follow);
       this._pitch += (hullPitch - this._pitch) * follow;
     }
@@ -554,7 +733,7 @@ export class VehicleCamera {
     if (flightAim && Number.isFinite(flightAim.yaw) && Number.isFinite(flightAim.pitch)) {
       return { yaw: wrap(flightAim.yaw), pitch: flightAim.pitch, aim: true };
     }
-    return { yaw: this._yaw, pitch: -0.12 + this._pitch * 0.45 };
+    return { yaw: this._yaw, pitch: type === 'plane' ? this._pitch : -0.12 + this._pitch * 0.45 };
   }
 
   /** First person from the seat's eye. */
@@ -572,16 +751,25 @@ export class VehicleCamera {
     }
     // The head rides the hull attitude, roll included.
     const hull = this._quaternion.setFromEuler(this._euler.set(finite(row.pitch), finite(row.yaw), finite(row.roll), 'YXZ'));
+    if (type === 'plane' && this._jet.ready) {
+      this._jet.applyHeadOffset(camera.position, hull, this._vector);
+    }
     let headYaw = this._freeYaw, headPitch = this._freePitch;
     if (aircraft) {
       const bore = !freeLook ? aircraftBoresight(row) : null;
       if (bore) {
-        // Keep the screen centre on the guns' convergence point from the eye.
+        // Keep the screen centre on the guns' convergence point from the eye,
+        // smoothly fading back in as freelook releases instead of snapping.
         const range = VEHICLE_CAMERA.boresightRange;
-        this._target.set(bore.origin[0] + bore.dir[0] * range - eye[0], bore.origin[1] + bore.dir[1] * range - eye[1],
-          bore.origin[2] + bore.dir[2] * range - eye[2]).normalize();
+        this._target.set(bore.origin[0] + bore.dir[0] * range - camera.position.x,
+          bore.origin[1] + bore.dir[1] * range - camera.position.y,
+          bore.origin[2] + bore.dir[2] * range - camera.position.z).normalize();
         this._forward.set(0, 0, -1).applyQuaternion(hull);
-        hull.premultiply(this._head.setFromUnitVectors(this._forward, this._target));
+        this._head.setFromUnitVectors(this._forward, this._target);
+        if (this._freeBlend > 1e-3) {
+          this._head.slerp(this._identityQ, clamp(this._freeBlend, 0, 1));
+        }
+        hull.premultiply(this._head);
       }
       const aim = flightAim && Number.isFinite(flightAim.yaw) && Number.isFinite(flightAim.pitch) ? flightAim : null;
       if (aim && !freeLook) {
@@ -737,7 +925,7 @@ export class VehicleCamera {
    * `_direction`, at most `distance` m and short of the first wall; it pulls in
    * at once and eases back out.
    */
-  _boom(focus, distance, step, probeYaw = null) {
+  _boom(focus, distance, step, probeYaw = null, recoverRate = 8) {
     let reach = distance;
     const hit = this._sightHit(focus, this._direction, distance);
     if (Number.isFinite(hit?.t)) reach = clamp(hit.t - VEHICLE_CAMERA.clearance, 0, distance);
@@ -753,7 +941,7 @@ export class VehicleCamera {
       }
     }
     if (!this._seeded || this._distance == null || reach < this._distance) this._distance = reach;
-    else this._distance += (reach - this._distance) * (1 - Math.exp(-step * 8));
+    else this._distance += (reach - this._distance) * (1 - Math.exp(-step * recoverRate));
     this._seeded = true;
     this.camera.position.copy(focus).addScaledVector(this._direction, this._distance);
     clearCameraGround(this.camera.position, this.raycast);

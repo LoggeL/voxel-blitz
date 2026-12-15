@@ -9,6 +9,7 @@ import * as THREE from '../public/js/vendor/three.module.js';
 import { Input } from '../public/js/engine/input.js';
 import { VehicleController } from '../public/js/session/vehicle-controller.js';
 import { VEHICLE_CAMERA, seatCameraProfile, aircraftBoresight } from '../public/js/session/vehicle-camera.js';
+import { CameraShake } from '../public/js/engine/camera-shake.js';
 import { VEHICLE_RULES } from '../shared/vehicles.js';
 
 const self = {id:'pilot',state:'alive',hp:100,team:'alpha',x:100,y:11,z:100};
@@ -196,4 +197,134 @@ input.clearTransient();assert.equal(input.getKeys().flightYawRight,false);input.
   keys.dispose();
 }
 
-console.log('Aircraft manual flight axes, ground regressions, entry distances, Input flight bridge, aircraft chase cameras, mouse-aim chase camera and seated X passed');
+// Gamepad & touch jet bindings: analog throttle/rudder/look, L3/RB afterburner,
+// LT airbrake, no crouch-latch on B tap while seated, touch DOWN vs full-forward boost.
+{
+  const input = new Input({});
+  input.fallback = true; input._locked = true;
+  input.setTouchContext({ vehicleSeated: true, vehicleRole: 'driver', vehicleCanDrive: true, vehicleId: 'jet', vehicleSeatId: 'driver', vehicleType: 'plane' });
+  const c = new VehicleController({ eventTarget: null });
+  c.sync({ self: { ...self, vehicleId: 'jet' }, vehicles: [{ ...base, id: 'jet', type: 'plane', yaw: 0, pitch: 0, roll: 0, speed: 50 }], enabled: true });
+  // Pad active: test the real Input.poll() pipeline end-to-end.
+  input.setGameplayEnabled?.(true);
+  const padFrame = ({ move = { x: 0, y: 0, magnitude: 0 }, look = { x: 0, y: 0, magnitude: 0 }, held = {}, pressed = {}, released = {} } = {}) => ({
+    connected: true, active: true, move, look, held, pressed, released,
+  });
+  let nextPad = padFrame({ move: { x: -0.6, y: -0.7, magnitude: 0.92 }, look: { x: 0.5, y: -0.4, magnitude: 0.64 }, held: { sprint: true, ads: true } });
+  input._pad.poll = () => nextPad;
+  input._pad._activeUntil = 5000;
+  input.poll(1000, 1 / 60);
+  const padKeys = input.getKeys();
+  assert.equal(padKeys.flightBoost, true, 'pad L3 exposes flightBoost');
+  assert.equal(padKeys.flightPadBrake, true, 'pad LT exposes flightPadBrake');
+  assert.ok(padKeys.flightPadLook && padKeys.flightPadLook.x === 0.5, 'pad right stick exposes flightPadLook');
+  c.setFlightOptions({ mode: 'keyboard', sensitivity: 1, invertY: false });
+  let cmd = c.controls(padKeys, input.consumeDelta(), false, 1 / 60);
+  assert.equal(cmd.vehicleBoost, true, 'pad boost lights jet afterburner');
+  assert.equal(cmd.vehicleBrake, 1, 'pad LT deploys jet airbrake');
+  assert.equal(cmd.vehicleLift, 0, 'pad boost/brake never pitches nose down');
+  assert(Math.abs(cmd.vehicleThrottle - 0.7) < 1e-6, `pad preserves analog throttle (${cmd.vehicleThrottle})`);
+  assert(cmd.vehicleRudder < -0.3 && cmd.vehicleYawControl === cmd.vehicleRudder, 'pad left-stick X drives jet rudder');
+  assert(cmd.vehicleRollControl > 0.4 && cmd.vehiclePitchControl > 0.3, 'pad right stick drives roll and pitch');
+  // B tap while seated must not crouch-latch airbrake on.
+  nextPad = padFrame({ held: { crouch: true }, pressed: { crouch: true } });
+  input.poll(1050, 1 / 60);
+  assert.equal(input.getKeys().crouch, true, 'holding B applies airbrake');
+  nextPad = padFrame({ held: {}, released: { crouch: true } });
+  input.poll(1120, 1 / 60);
+  assert.equal(input.getKeys().crouch, false, 'releasing B tap while seated never crouch-latches airbrake');
+  // RB while seated triggers jet boost and never starts an infantry grenade hold.
+  nextPad = padFrame({ held: { grenade: true }, pressed: { grenade: true } });
+  input.poll(1180, 1 / 60);
+  assert.equal(input.getKeys().flightBoost, true, 'RB triggers seated jet boost');
+  assert.equal(input._grenadeHoldType, -1, 'seated RB never starts a grenade hold');
+  input._pad.poll = () => null;
+  input._clearPadState();
+  // Touch jet: full-forward rim fires afterburner (not nose-down); DOWN button pitches nose down; drag uses smoothed touch stick.
+  input._touchMode = true;
+  input._onTouchMove({ x: 0.4, y: -1, magnitude: 1 });
+  const touchKeys = input.getKeys();
+  assert.equal(touchKeys.flightTouch, true);
+  assert.equal(touchKeys.flightPitchDown, false, 'touch full-forward rim does not pitch nose down');
+  cmd = c.controls(touchKeys, { dx: 0.04, dy: -0.04 }, false, 1 / 60);
+  assert.equal(cmd.vehicleBoost, true, 'touch full-forward rim triggers jet afterburner');
+  assert.equal(cmd.vehicleLift, 0);
+  assert(cmd.vehicleRollControl > 0 && cmd.vehiclePitchControl > 0, 'touch drag smoothly steers stick');
+  input._onTouchHold('flightDown', true);
+  cmd = c.controls(input.getKeys(), { dx: 0, dy: 0 }, false, 1 / 60);
+  assert.equal(cmd.vehicleLift, -1, 'touch DOWN button pitches jet nose down');
+  input._onTouchHold('flightDown', false);
+  c.dispose();
+  input.dispose();
+}
+
+// Jet camera framing in steep climb/dive, action bank lean, JetRide FOV/boom/shake/1P G-sink, and bubble-canopy freelook.
+{
+  const jetCam = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 1000);
+  const shake = new CameraShake();
+  const jc = new VehicleController({ camera: jetCam, cameraShake: shake, eventTarget: null, raycast: () => null });
+  const jetRow = (over = {}) => ({
+    ...base, id: 'jet-ride', type: 'plane', yaw: 0, pitch: 0, roll: 0, speed: 60, airspeed: 60,
+    vx: 0, vy: 0, vz: -60, grounded: false, gLoad: 1, aoa: 0, ab: 0, airbrake: 0, ...over,
+  });
+  jc.sync({ self: { ...self, vehicleId: 'jet-ride' }, vehicles: [jetRow()], enabled: true });
+  jc.view.setView('plane', 'driver', 'chase', { remember: false });
+  // Non-aim steep climb (+0.55 rad) and steep dive (-0.75 rad) keep the jet cleanly centered (no bottom-edge crop).
+  for (const pitch of [0.55, -0.75]) {
+    const row = jetRow({ pitch, roll: -0.9 });
+    for (let i = 0; i < 90; i++) jc.updateCamera(1 / 60, row);
+    const center = new THREE.Vector3(row.x, row.y + 1.4, row.z).project(jetCam);
+    assert(Math.abs(center.y) < 0.55, `non-aim chase keeps jet framed at pitch ${pitch} (ndc.y=${center.y.toFixed(3)})`);
+    assert.equal(jetCam.rotation.z, 0, 'chase keeps strictly level horizon');
+  }
+  // Action view adds subtle dynamic bank lean; reducedMotion zeroes it.
+  jc.view.setView('plane', 'driver', 'action', { remember: false });
+  const banked = jetRow({ roll: -1.1, gLoad: 3.5 });
+  for (let i = 0; i < 60; i++) jc.updateCamera(1 / 60, banked);
+  assert(Math.abs(jetCam.rotation.z) > 0.05 && Math.abs(jetCam.rotation.z) <= VEHICLE_CAMERA.jet.actionRollMax + 0.05,
+    `action view leans subtly into bank (z=${jetCam.rotation.z.toFixed(3)})`);
+  // Afterburner widens FOV beyond cruise and pulls boom out; airbrake compresses FOV and tucks boom in.
+  jc.view.setView('plane', 'driver', 'chase', { remember: false });
+  for (let i = 0; i < 120; i++) jc.updateCamera(1 / 60, jetRow({ speed: 60, airspeed: 60, ab: 0, airbrake: 0 }));
+  const cruiseFov = jetCam.fov, cruiseDist = jetCam.position.distanceTo(jc._focus);
+  for (let i = 0; i < 120; i++) jc.updateCamera(1 / 60, jetRow({ speed: 76, airspeed: 76, ab: 1, airbrake: 0 }));
+  const abFov = jetCam.fov, abDist = jetCam.position.distanceTo(jc._focus);
+  assert(abFov > cruiseFov + 5.5, `afterburner widens FOV (${cruiseFov.toFixed(1)} -> ${abFov.toFixed(1)})`);
+  assert(abDist > cruiseDist + 1.2, `afterburner pulls chase boom back (${cruiseDist.toFixed(2)} -> ${abDist.toFixed(2)})`);
+  for (let i = 0; i < 120; i++) jc.updateCamera(1 / 60, jetRow({ speed: 40, airspeed: 40, ab: 0, airbrake: 1 }));
+  assert(jetCam.fov < cruiseFov - 4, `airbrake tightens FOV (${jetCam.fov.toFixed(1)} vs ${cruiseFov.toFixed(1)})`);
+  // High-G / stall / touchdown add bounded CameraShake trauma.
+  shake.reset();
+  jc.updateCamera(1 / 60, jetRow({ gLoad: 5.5, aoa: 0.28, stalled: true }));
+  assert(shake.trauma >= 0.3, `stall/high-G adds buffet trauma (${shake.trauma})`);
+  shake.reset();
+  jc.updateCamera(1 / 60, jetRow({ grounded: false, vy: -5, speed: 30 }));
+  jc.updateCamera(1 / 60, jetRow({ grounded: true, vy: -5, speed: 30 }));
+  assert(shake.trauma >= 0.15, `runway touchdown triggers thump trauma (${shake.trauma})`);
+  // 1P cockpit: subtle G-sink + AB surge (zero at rest) and +1.35 rad upward canopy freelook.
+  jc.view.setView('plane', 'driver', 'cockpit', { remember: false });
+  shake.reset();
+  const restRow = jetRow({ grounded: true, speed: 0, airspeed: 0, gLoad: 1, ab: 0, airbrake: 0 });
+  for (let i = 0; i < 90; i++) jc.updateCamera(1 / 60, restRow);
+  const restY = jetCam.position.y, restZ = jetCam.position.z;
+  const pullRow = jetRow({ grounded: false, speed: 76, airspeed: 76, gLoad: 5.5, ab: 1 });
+  for (let i = 0; i < 90; i++) jc.updateCamera(1 / 60, pullRow);
+  const dy = jetCam.position.y - restY, dz = jetCam.position.z - restZ;
+  assert(dy < -0.02 && dy > -0.07, `1P high-G compresses pilot seat subtly (dy=${dy.toFixed(4)})`);
+  assert(dz > 0.015 && dz < 0.06, `1P afterburner surges pilot slightly aft (dz=${dz.toFixed(4)})`);
+  jc.freeLook = true;
+  jc.view.addFreeLook(0, -3);
+  assert(jc.view._freePitch > 1.3, `bubble canopy upward freelook reaches +1.35 rad (${jc.view._freePitch.toFixed(2)})`);
+  jc.freeLook = false;
+  // reducedMotion disables dynamic jet FOV, boom offset, action bank lean and buffet trauma.
+  shake.reset();
+  shake.setReducedMotion(true);
+  jc.view.setView('plane', 'driver', 'action', { remember: false });
+  for (let i = 0; i < 120; i++) jc.updateCamera(1 / 60, jetRow({ speed: 76, airspeed: 76, ab: 1, roll: -1.1, gLoad: 6, stalled: true }));
+  assert(Math.abs(jetCam.fov - 70) < 0.2, `reducedMotion holds base FOV (${jetCam.fov.toFixed(2)})`);
+  assert.equal(jetCam.rotation.z, 0, 'reducedMotion disables action bank lean');
+  assert.equal(shake.trauma, 0, 'reducedMotion disables continuous buffet shake');
+  jc.dispose();
+}
+
+console.log('Aircraft manual flight axes, ground regressions, entry distances, Input flight bridge, aircraft chase cameras, mouse-aim chase camera, gamepad/touch jet controls, JetRide dynamics and seated X passed');

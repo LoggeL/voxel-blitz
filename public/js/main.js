@@ -1560,8 +1560,10 @@ class Game {
         sample.duration += dt;
         axes.forEach((field, i) => { sample.totals[i] += (Number.isFinite(controls[field]) ? controls[field] : 0) * dt; });
       } else this._vehicleControlSample = null;
+      const aircraftPilot = this.vehicleController.isDriver && ['helicopter', 'transport', 'plane'].includes(this.vehicleController.type);
+      const sendIntervalMs = aircraftPilot ? 15 : 50;
       if (now >= (this._vehicleSendAt || 0)) {
-        this._vehicleSendAt = now + 50;
+        this._vehicleSendAt = now + sendIntervalMs;
         const sampled = { ...controls };
         if (this._vehicleControlSample?.duration > 0) {
           const sample = this._vehicleControlSample;
@@ -1680,7 +1682,8 @@ class Game {
     } else if (seated) {
       const sight = this.vehicleController.sightActive === true;
       const fp = sight || this.vehicleController.view?.firstPerson === true;
-      this.vehicleView?.setLocalView(fp ? { id: this.vehicleController.vehicle?.id, seatId: this.vehicleController.seatId, sight } : null);
+      this.vehicleView?.setLocalView(fp ? { id: this.vehicleController.vehicle?.id, seatId: this.vehicleController.seatId, sight,
+        stick: this.vehicleController.mouseFlight ? this.vehicleController.stick : null } : null);
       // Same failure phase as the unseated update in the fx/rig block below.
       try { this.vehicleView?.update(dt, this.camera); } catch (error) { this.phaseError('fx/rig', error); }
       this.vehicleController.updateCamera(dt, this.vehicleView?.presentedRow(this.vehicleController.vehicle?.id));

@@ -112,4 +112,64 @@ const flatGround = (_x, y) => (y < 10 ? 1 : 0);
   check(() => assert.equal(blobs.length, 3));
   view.dispose();
 }
+
+// 1P fighter cockpit: real radar blips (zero fake contacts), rate/stick-driven HOTAS,
+// afterburner throttle detent, and real AoA indexer lamp.
+{
+  const { makePlaneCockpit } = await import('../public/js/vehicles/plane-cockpit.js');
+  const prevDoc = globalThis.document;
+  const fillRects = [];
+  globalThis.document = {
+    createElement: () => ({
+      width: 0, height: 0,
+      getContext: () => new Proxy({
+        fillStyle: '',
+        measureText: () => ({ width: 40 }),
+        fillRect(x, y, w, h) { fillRects.push([this.fillStyle, x, y, w, h]); },
+      }, { get: (o, k) => (k in o ? o[k] : () => {}) }),
+    }),
+  };
+  try {
+    const cockpit = makePlaneCockpit();
+    const { stick, throttle } = cockpit.group.userData.hotas;
+    const aoaLamp = cockpit.group.getObjectByName('plane-aoa-lamp');
+    const row = { id: 'j', type: 'plane', team: 'alpha', x: 0, y: 60, z: 0, yaw: 0, pitch: 0.45, roll: -0.6,
+      vx: 0, vy: 0, vz: -50, airspeed: 50, hp: 450, grounded: false, throttle: 1, enginePower: 1, aoa: 0.05, ab: 0 };
+    // Empty contacts -> zero radar blips (no fake 6x6 blip squares).
+    fillRects.length = 0;
+    cockpit.update(row, { time: 1, dt: 1 / 60, contacts: [] });
+    const emptyBlips = fillRects.filter(([c, , , w, h]) => w === 6 && h === 6 && ['#5ef295', '#ff5252', '#ff9f43', '#4cc3ff'].includes(c));
+    check(() => assert.equal(emptyBlips.length, 0, 'empty radar draws zero fake blips'));
+    // Real enemy aircraft contact -> draws red blip on radar scope.
+    fillRects.length = 0;
+    cockpit.update(row, { time: 2, dt: 1 / 60, contacts: [{ id: 'e1', type: 'plane', team: 'bravo', x: 120, y: 60, z: -240 }] });
+    const enemyBlips = fillRects.filter(([c, , , w, h]) => w === 6 && h === 6 && c === '#ff5252');
+    check(() => assert.equal(enemyBlips.length, 1, 'real enemy air contact draws a red radar blip'));
+    // HOTAS stick follows live rate/stick input and settles back to neutral on static attitude.
+    for (let i = 0; i < 40; i++) cockpit.update(row, { time: 3 + i / 60, dt: 1 / 60, pitchRate: 0, rollRate: 0 });
+    check(() => assert.ok(Math.abs(stick.rotation.x) < 0.02 && Math.abs(stick.rotation.z) < 0.02, 'stick centres on steady attitude'));
+    for (let i = 0; i < 20; i++) cockpit.update(row, { time: 4 + i / 60, dt: 1 / 60, stick: { x: 0.8, y: 0.9 } });
+    check(() => assert.ok(stick.rotation.x > 0.15 && stick.rotation.z < -0.15, 'stick deflects with live stick command'));
+    // An inert {0, 0} mouse-stick object (e.g. in mouse-aim / keyboard mode) must not freeze rate-driven stick motion.
+    for (let i = 0; i < 25; i++) cockpit.update(row, { time: 4.5 + i / 60, dt: 1 / 60, stick: { x: 0, y: 0 }, pitchRate: -1.1, rollRate: 3.2 });
+    check(() => assert.ok(stick.rotation.x < -0.12 && stick.rotation.z > 0.12, 'stick still moves with pitchRate/rollRate when stick is inert {0,0}'));
+    // Throttle lever pushes past military detent in afterburner.
+    const milZ = throttle.position.z;
+    cockpit.update({ ...row, ab: 1 }, { time: 5, dt: 1 / 60 });
+    check(() => assert.ok(throttle.position.z < milZ - 0.04, 'throttle advances past military detent in AB'));
+    // AoA indexer reflects real AoA, not throttle.
+    cockpit.update({ ...row, throttle: 1, aoa: 0.04, stalled: false }, { time: 6, dt: 1 / 60 });
+    check(() => assert.equal(aoaLamp.material.color.getHex(), 0x5ef295, 'low AoA at full throttle stays green'));
+    cockpit.update({ ...row, throttle: 0.5, aoa: 0.25, stalled: false }, { time: 7, dt: 1 / 60 });
+    check(() => assert.equal(aoaLamp.material.color.getHex(), 0xffcf5c, 'high AoA turns indexer amber'));
+    cockpit.update({ ...row, stalled: true }, { time: 8, dt: 1 / 60 });
+    check(() => assert.equal(aoaLamp.material.color.getHex(), 0xff4030, 'stalled jet turns indexer red'));
+    // Tolerates omitted ctx / null row cleanly.
+    cockpit.update(row);
+    cockpit.update(null);
+    cockpit.dispose();
+  } finally {
+    globalThis.document = prevDoc;
+  }
+}
 console.log(`Aircraft view: ${checks} checks passed.`);

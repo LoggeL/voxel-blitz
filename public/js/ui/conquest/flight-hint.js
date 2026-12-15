@@ -29,7 +29,7 @@ export function flightHintItems(type, mode, bindings = readKeybindings()) {
   const jet = type === 'plane';
   if (mode === 'aim') {
     return jet ? [
-      { keys: null, text: 'MOUSE AIM' }, { keys: [k('forward'), k('back')], text: 'THROTTLE' },
+      { keys: null, text: 'MOUSE AIM' }, { keys: [k('forward'), k('back'), k('sprint')], text: 'THROTTLE / AB' },
       { keys: [k('left'), k('right')], text: 'ROLL' }, { keys: [k('crouch')], text: 'AIRBRAKE' },
     ] : [
       { keys: null, text: 'MOUSE AIM' }, { keys: [k('jump'), k('sprint')], text: 'UP / DOWN' },
@@ -38,16 +38,16 @@ export function flightHintItems(type, mode, bindings = readKeybindings()) {
   }
   if (mode === 'mouse') {
     return jet ? [
-      { keys: null, text: 'MOUSE STICK' }, { keys: [k('forward'), k('back')], text: 'THROTTLE' },
-      { keys: [k('left'), k('right')], text: 'RUDDER' }, { keys: [k('crouch')], text: 'AIRBRAKE' },
+      { keys: null, text: 'MOUSE STICK' }, { keys: [k('forward'), k('back'), k('sprint')], text: 'THROTTLE / AB' },
+      { keys: [k('leanLeft'), k('leanRight')], text: 'RUDDER' }, { keys: [k('crouch')], text: 'AIRBRAKE' },
     ] : [
       { keys: null, text: 'MOUSE STICK' }, { keys: [k('forward'), k('back')], text: 'UP / DOWN' },
       { keys: [k('left'), k('right')], text: 'STRAFE' },
     ];
   }
   return jet ? [
-    { keys: [k('forward'), k('back')], text: 'THROTTLE' }, { keys: [k('left'), k('right')], text: 'BANK' },
-    { keys: null, text: 'MOUSE PITCH' }, { keys: [k('crouch')], text: 'AIRBRAKE' },
+    { keys: [k('forward'), k('back'), k('sprint')], text: 'THROTTLE / AB' }, { keys: [k('left'), k('right')], text: 'ROLL' },
+    { keys: [k('jump')], text: 'PULL UP' }, { keys: [k('crouch')], text: 'AIRBRAKE' },
   ] : [
     { keys: [k('jump'), k('sprint')], text: 'UP / DOWN' }, { keys: [k('forward'), k('left'), k('back'), k('right')], text: 'MOVE' },
     { keys: [k('leanLeft'), k('leanRight')], text: 'YAW' }, { keys: null, text: 'RELEASE = HOVER' },

@@ -350,4 +350,49 @@ for(const type of ['helicopter','plane']) {
 }
 
 
+// Wire validation & authoritative jet telemetry (vehicleBoost, vehicleRudder,
+// gLoad, aoa, ab, airbrake, gpws) on GameEngine + VehicleSystem.row().
+{
+  const f=fixture('plane');
+  f.input({vehicleBoost:true,vehicleRudder:99});
+  assert.equal(f.p.input.vehicleBoost,true);assert.equal(f.p.input.vehicleRudder,1);
+  f.input({vehicleBoost:1,vehicleRudder:-99});
+  assert.equal(f.p.input.vehicleBoost,false,'only literal true arms boost');assert.equal(f.p.input.vehicleRudder,-1);
+  f.input({vehicleBoost:'yes',vehicleRudder:NaN});
+  assert.equal(f.p.input.vehicleBoost,false);assert.equal(f.p.input.vehicleRudder,0);
+  // Stale mounted packet zeroes boost & rudder too.
+  f.input({vehicleControlId:'other',vehicleControlSeatId:'driver',vehicleBoost:true,vehicleRudder:1});
+  assert.equal(f.p.input.vehicleBoost,false);assert.equal(f.p.input.vehicleRudder,0);
+
+  // Military full cruise explicitly emits ab:0 (distinguishing from legacy rows).
+  f.airborne({speed:60,airspeed:60,vz:-60,throttle:1,enginePower:1,afterburner:0});
+  f.input({yaw:0,pitch:0,vehicleThrottle:0,vehicleBoost:false});f.fly(.2);
+  let row=f.game.vehicles.row(f.v,0);
+  assert.equal(row.ab,0,'full military cruise emits explicit ab:0');
+  assert.equal(row.airbrake,undefined,'no airbrake when not braking');
+
+  // Afterburner boost accelerates past cruise and reports ab > 0.9; airborne airbrake reports airbrake > 0.8 without wiping throttle.
+  f.input({yaw:0,pitch:0,vehicleThrottle:0,vehicleBoost:true});f.fly(2);
+  row=f.game.vehicles.row(f.v,0);
+  assert(f.v.speed>66&&row.ab>0.9,`afterburner accelerates (${f.v.speed.toFixed(1)} m/s) and publishes ab=${row.ab}`);
+  f.input({yaw:0,pitch:0,vehicleThrottle:0,vehicleBrake:1,vehicleBoost:false});f.fly(1);
+  row=f.game.vehicles.row(f.v,0);
+  assert(row.airbrake>0.8&&f.v.throttle>0.95,`airborne airbrake publishes airbrake=${row.airbrake} while preserving throttle=${f.v.throttle}`);
+
+  // High-G banked turn publishes gLoad > 3 and non-zero aoa; Q/E rudder turns heading.
+  f.airborne({speed:50,airspeed:50,vz:-50,throttle:1,enginePower:1});
+  f.input({yaw:0,pitch:0,vehicleRudder:1});f.fly(.4);
+  assert(f.v.yaw<-0.05,'vehicleRudder kicks heading right in mouse-aim');
+  f.input({yaw:-2,pitch:0,vehicleThrottle:0});f.fly(1.2);
+  row=f.game.vehicles.row(f.v,0);
+  assert(row.gLoad>3&&Number.isFinite(row.aoa)&&Math.abs(row.aoa)>0.02,`high-G turn publishes gLoad=${row.gLoad} and aoa=${row.aoa}`);
+
+  // Steep low dive publishes gpws > 0 and pulls clear of ground.
+  f.airborne({x:450,y:42,z:650,pitch:-0.85,vx:0,vy:-45,vz:-40,speed:60,airspeed:60,throttle:1,enginePower:1});
+  f.input({yaw:0,pitch:-1.0,vehicleThrottle:0});
+  let maxGpws=0;
+  f.fly(1.5,()=>{const r=f.game.vehicles.row(f.v,0);if(r.gpws>maxGpws)maxGpws=r.gpws;});
+  assert(maxGpws>0.5&&f.v.hp===VEHICLE_RULES.plane.hp&&f.v.y>6,`slope GPWS triggers (peak ${maxGpws}) and saves steep low dive`);
+}
+
 console.log('Flight authority: normalized wire controls, neutral precedence, real banking, compound angular sweeps, runway pivot, physical boundary recovery and bounded manual handoff passed.');

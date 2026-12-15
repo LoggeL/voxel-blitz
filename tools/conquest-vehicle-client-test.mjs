@@ -715,6 +715,95 @@ function keyTarget() {
   view.dispose();
 }
 
+// VehicleView airborne smoothing, unified row.ab, live cockpit telemetry/contacts, and 1P HOTAS hands.
+{
+  const view = new VehicleView();
+  const me = { id: 'me', team: 'alpha', state: 'alive', hp: 100, vehicleId: 'jet', vehicleSeatId: 'driver' };
+  const jetAt = (z, over = {}) => ({
+    id: 'jet', type: 'plane', team: 'alpha', x: 0, y: 80, z, yaw: 0, pitch: 0, roll: 0,
+    vx: 0, vy: 0, vz: -60, speed: 60, airspeed: 60, grounded: false, gearDown: false,
+    enginePower: 1, ab: 0, hp: 450, seatOccupants: { driver: 'me' }, ...over,
+  });
+  // Velocity-assisted airborne smoothing tracks 20 Hz snapshots at 60 Hz with <0.5 m lag (not 3-5 m),
+  // and caps dead-reckoning cleanly at 60 ms on packet loss.
+  view.sync([jetAt(0)], [me], me);
+  view.update(1 / 60);
+  let trueZ = 0;
+  for (let tick = 1; tick <= 12; tick++) {
+    for (let sub = 0; sub < 3; sub++) {
+      view.update(1 / 60);
+      trueZ -= 1.0; // 60 m/s * 1/60 s = 1 m/frame
+    }
+    view.sync([jetAt(trueZ)], [me], me);
+  }
+  const err = Math.abs(view.presentedRow('jet').z - trueZ);
+  check(() => assert.ok(err < 0.5, `velocity-assisted airborne smoothing avoids drag lag (err=${err.toFixed(3)} m)`));
+  const pausedAt = view.presentedRow('jet').z;
+  for (let i = 0; i < 30; i++) view.update(1 / 60); // 0.5 s without snapshots
+  const drift = Math.abs(view.presentedRow('jet').z - pausedAt);
+  check(() => assert.ok(drift <= 4.0, `dead-reckoning caps cleanly on packet pause (drift=${drift.toFixed(2)} m)`));
+
+  // Unified row.ab: military cruise with gearDown present and ab=0 (or omitted) does not light AB glow; ab=1 does.
+  view.sync([jetAt(trueZ, { enginePower: 1, ab: 0 })], [me], me);
+  view.update(1 / 60);
+  check(() => assert.equal(view.item('jet').animState.ab, 0, 'military cruise ab:0 keeps nozzle glow off'));
+  view.sync([jetAt(trueZ, { enginePower: 1, ab: 1 })], [me], me);
+  view.update(1 / 60);
+  check(() => assert.equal(view.item('jet').animState.ab, 1, 'afterburner ab:1 drives nozzle glow'));
+
+  // Cockpit update receives live { pitchRate, rollRate, yawRate, contacts, stick, seated } with filtered contacts.
+  const enemyJet = { id: 'e-jet', type: 'plane', team: 'bravo', x: 120, y: 90, z: -200, yaw: 0, grounded: false, hp: 450, seatOccupants: { driver: 'b1' } };
+  const allyHeli = { id: 'a-heli', type: 'helicopter', team: 'alpha', x: -80, y: 40, z: -150, yaw: 0, grounded: false, hp: 650, seatOccupants: { driver: 'a1' } };
+  const hiddenTank = { id: 'e-tank', type: 'tank', team: 'bravo', x: 50, y: 2, z: -100, yaw: 0, grounded: true, hp: 1000, seatOccupants: { driver: 'b2' } };
+  const spottedTank = { id: 'e-tank2', type: 'tank', team: 'bravo', x: 80, y: 2, z: -120, yaw: 0, grounded: true, hp: 1000, sp: 1, seatOccupants: { driver: 'b3' } };
+  const wreckJet = { id: 'w-jet', type: 'plane', team: 'bravo', x: 40, y: 2, z: -90, yaw: 0, grounded: false, hp: 0, wreck: true, seatOccupants: {} };
+  view.setLocalView({ id: 'jet', seatId: 'driver', stick: { x: 0.6, y: -0.4 } });
+  view.sync([jetAt(trueZ, { pitch: 0.1, roll: -0.2, gLoad: 4.2 }), enemyJet, allyHeli, hiddenTank, spottedTank, wreckJet], [me], me);
+  view.update(1 / 60);
+  const cockpit = view.item('jet').cockpit;
+  let capturedCtx = null;
+  const origUpdate = cockpit.update.bind(cockpit);
+  cockpit.update = (row, ctx) => { capturedCtx = ctx; return origUpdate(row, ctx); };
+  view.sync([jetAt(trueZ - 3, { pitch: 0.2, roll: -0.4, gLoad: 4.2 }), enemyJet, allyHeli, hiddenTank, spottedTank, wreckJet], [me], me);
+  view.update(1 / 60);
+  check(() => assert.ok(capturedCtx && capturedCtx.seated === true, 'cockpit.update receives seated ctx'));
+  check(() => assert.deepEqual(capturedCtx.stick, { x: 0.6, y: -0.4 }, 'cockpit.update receives live stick'));
+  check(() => assert.ok(Number.isFinite(capturedCtx.pitchRate) && Number.isFinite(capturedCtx.rollRate) && Number.isFinite(capturedCtx.yawRate)));
+  const contactIds = capturedCtx.contacts.map(entry => entry.id).sort();
+  check(() => assert.deepEqual(contactIds, ['a-heli', 'e-jet', 'e-tank2'],
+    `cockpit radar filters to airborne/friendly/spotted non-wrecks (${contactIds.join(',')})`));
+
+  // 1P jet pilot hands track throttle travel and HOTAS stick deflection within <0.15 m of base anchor.
+  const pilot = view.item('jet').crew.get('driver');
+  const handLocal = node => {
+    view.item('jet').root.updateMatrixWorld(true);
+    return pilot.avatar.group.worldToLocal(node.getWorldPosition(new THREE.Vector3()));
+  };
+  view.setLocalView({ id: 'jet', seatId: 'driver', stick: { x: 0, y: 0 } });
+  view.sync([jetAt(trueZ - 3, { enginePower: 0, throttle: 0 })], [me], me);
+  view.update(1 / 60);
+  const idleLeft = handLocal(pilot.avatar.lHand), idleRight = handLocal(pilot.avatar.rHand);
+  view.setLocalView({ id: 'jet', seatId: 'driver', stick: { x: 1, y: -1 } });
+  view.sync([jetAt(trueZ - 6, { enginePower: 1, throttle: 1 })], [me], me);
+  view.update(1 / 60);
+  const hotLeft = handLocal(pilot.avatar.lHand), hotRight = handLocal(pilot.avatar.rHand);
+  check(() => assert.ok(idleLeft.z - hotLeft.z > 0.08 && idleLeft.distanceTo(hotLeft) < 0.15,
+    `left hand tracks throttle forward cleanly (dz=${(hotLeft.z - idleLeft.z).toFixed(3)})`));
+  check(() => assert.ok(idleRight.distanceTo(hotRight) > 0.04 && idleRight.distanceTo(hotRight) < 0.15,
+    `right hand tracks stick deflection cleanly (d=${idleRight.distanceTo(hotRight).toFixed(3)})`));
+  // In default mouse-aim / keyboard mode (stick: null), both HOTAS stick and pilot right hand follow live pitchRate/rollRate.
+  view.setLocalView({ id: 'jet', seatId: 'driver', stick: null });
+  view.sync([jetAt(trueZ - 9, { pitch: 0.45, roll: -0.7 })], [me], me);
+  view.update(1 / 60);
+  const aimRight = handLocal(pilot.avatar.rHand);
+  check(() => assert.ok(idleRight.distanceTo(aimRight) > 0.01,
+    `mouse-aim (stick: null) drives right hand from live pitchRate/rollRate (d=${idleRight.distanceTo(aimRight).toFixed(3)})`));
+  const mainSrc = readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+  check(() => assert.ok(mainSrc.includes('this.vehicleController.mouseFlight ? this.vehicleController.stick : null'),
+    'main.js only passes mouseFlight stick to VehicleView so aim/keyboard use angular rates'));
+  view.dispose();
+}
+
 // First-person clearance: from every seat's default first-person view (and the chin
 // sensor), at rest and turned, nothing of the hull, its guns or the crew sits in the
 // face. A 15x9 ray grid through the frustum hits no visible opaque vehicle geometry

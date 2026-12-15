@@ -113,6 +113,7 @@ export class Reticles {
     this._mirrored = mirrored;
     this._keepClear = keepClear;
     this._card = card;
+    this._flightAperture = null;
     this.flightBoxes = null;
     this.reserved = [];
     this.hullBox = null;
@@ -148,7 +149,8 @@ export class Reticles {
         default: break;
       }
       if (model.hull) this._hull(ctx, model.hull, width, height, touch);
-      if (model.aim) this._aimCircle(ctx, model.center, model.kind === 'jet' ? model.boresight : model.kind === 'pods' ? model.pip : model.nose);
+      if (model.aim) this._aimCircle(ctx, model.aimPoint ?? model.center, model.kind === 'jet' ? model.boresight : model.kind === 'pods' ? model.pip : model.nose, model.rollOverride ?? 0);
+      if (model.stick && model.flightMode === 'mouse') this._virtualStick(ctx, model.center, model.stick);
     }
     if (locker) this._locker(ctx, locker, width, height);
   }
@@ -1003,6 +1005,93 @@ export class Reticles {
     // Older models without instruments keep their speed / altitude tapes.
     if (!m.flight) this._instruments(ctx, { speedKmh: m.speedKmh, agl: null, altitude: m.altitude, throttle: null, rotor: false }, width, height);
     ctx.save();
+    // True world-projected horizon line & pitch ladder, clipped cleanly inside the central aperture.
+    if (Array.isArray(m.ladder) && m.ladder.length) {
+      const cx = width / 2, cy = height / 2;
+      const apW = this._flightAperture ? Math.max(56, this._flightAperture.halfW) : Math.min(130, width * 0.16);
+      const apH = Math.min(115, height * 0.22);
+      ctx.save();
+      ctx.beginPath(); ctx.rect(cx - apW, cy - apH, apW * 2, apH * 2); ctx.clip();
+      ctx.font = '600 9px "Rajdhani", system-ui, sans-serif';
+      ctx.textBaseline = 'middle';
+      for (const rung of m.ladder) {
+        const horizon = rung.deg === 0;
+        ctx.lineWidth = horizon ? 1.3 : 1.1;
+        ctx.strokeStyle = horizon ? '#7ef29a8c' : '#7ef29a66';
+        ctx.setLineDash(rung.deg < 0 ? [4, 4] : []);
+        shadowed(ctx, () => {
+          ctx.beginPath();
+          ctx.moveTo(rung.left[0], rung.left[1]); ctx.lineTo(rung.left[2], rung.left[3]);
+          ctx.moveTo(rung.right[0], rung.right[1]); ctx.lineTo(rung.right[2], rung.right[3]);
+          if (rung.lTick) { ctx.moveTo(rung.left[0], rung.left[1]); ctx.lineTo(rung.lTick[0], rung.lTick[1]); }
+          if (rung.rTick) { ctx.moveTo(rung.right[2], rung.right[3]); ctx.lineTo(rung.rTick[0], rung.rTick[1]); }
+          ctx.stroke();
+        });
+        ctx.setLineDash([]);
+        if (!horizon && width >= 760 && height >= 520) {
+          const label = String(Math.abs(rung.deg));
+          ctx.fillStyle = '#c9f7d699';
+          ctx.textAlign = 'right'; ctx.fillText(label, rung.left[0] - 4, rung.left[1]);
+          ctx.textAlign = 'left'; ctx.fillText(label, rung.right[2] + 4, rung.right[3]);
+        }
+      }
+      ctx.restore();
+    }
+    // Compact bank-angle arc cleanly above the central aperture & warning chip (desktop, airborne).
+    if (m.flight && !m.flight.rotor && m.flight.airborne !== false && Number.isFinite(m.flight.roll)
+        && width >= 760 && height >= 520 && (this._flightChips ?? 0) < 2) {
+      const cx = width / 2, cy = height / 2;
+      const r = Math.min(116, Math.max(96, height * 0.14));
+      if (r >= 96 && (this._flightAperture?.halfW ?? 110) >= 88) {
+        ctx.save();
+        const span = Math.PI / 4;
+        ctx.strokeStyle = '#7ef29a55'; ctx.lineWidth = 1.1;
+        ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2 - span, -Math.PI / 2 + span); ctx.stroke();
+        ctx.beginPath();
+        for (const deg of [-45, -30, -15, 0, 15, 30, 45]) {
+          const a = -Math.PI / 2 + deg * Math.PI / 180;
+          const len = deg === 0 ? 7 : deg % 30 === 0 ? 5 : 3;
+          ctx.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+          ctx.lineTo(cx + Math.cos(a) * (r + len), cy + Math.sin(a) * (r + len));
+        }
+        ctx.stroke();
+        // Roll pointer bug: negative YXZ roll = right bank -> clockwise (+angle from top).
+        const bank = Math.max(-span, Math.min(span, -m.flight.roll * 0.75));
+        const a = -Math.PI / 2 + bank;
+        ctx.translate(cx + Math.cos(a) * (r - 2), cy + Math.sin(a) * (r - 2));
+        ctx.rotate(bank);
+        ctx.fillStyle = Math.abs(m.flight.roll) > 1.1 ? AMBER : GREEN;
+        ctx.beginPath(); ctx.moveTo(0, -1); ctx.lineTo(-4, 6); ctx.lineTo(4, 6); ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    // Flight Path Marker (velocity vector): where the jet is truly travelling vs nose boresight.
+    if (m.fpm && m.fpm.inside) {
+      const f = m.fpm;
+      const fpmTone = m.flight?.stalled ? RED : m.flight?.preStall ? AMBER : '#7ef29ae8';
+      ctx.save();
+      glow(ctx, fpmTone, 4);
+      ctx.lineWidth = 1.5; ctx.strokeStyle = fpmTone;
+      shadowed(ctx, () => {
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, 6, 0, TAU);
+        ctx.moveTo(f.x - 14, f.y); ctx.lineTo(f.x - 6, f.y);
+        ctx.moveTo(f.x + 6, f.y); ctx.lineTo(f.x + 14, f.y);
+        ctx.moveTo(f.x, f.y - 6); ctx.lineTo(f.x, f.y - 11);
+        ctx.stroke();
+      });
+      if ((m.flight?.gpws ?? 0) > 0.25) {
+        ctx.lineWidth = 2; ctx.strokeStyle = RED;
+        shadowed(ctx, () => {
+          ctx.beginPath();
+          ctx.moveTo(f.x - 10, f.y - 16); ctx.lineTo(f.x, f.y - 25); ctx.lineTo(f.x + 10, f.y - 16);
+          ctx.moveTo(f.x - 7, f.y - 23); ctx.lineTo(f.x, f.y - 30); ctx.lineTo(f.x + 7, f.y - 23);
+          ctx.stroke();
+        });
+      }
+      ctx.restore();
+    }
     glow(ctx, GREEN, 5);
     // Collimated fighter waterline / boresight symbol (open center dot + crisp horizon wings).
     ctx.lineWidth = 1.6; ctx.strokeStyle = GREEN;
@@ -1015,21 +1104,6 @@ export class Reticles {
     });
     ctx.fillStyle = GREEN;
     ctx.beginPath(); ctx.arc(b.x, b.y, 1.5, 0, TAU); ctx.fill();
-    // Subtle collimated pitch ladder reference bars nestled inside the combiner glass on desktop.
-    if (width >= 760 && height >= 520) {
-      ctx.lineWidth = 1.2; ctx.strokeStyle = '#7ef29a85';
-      shadowed(ctx, () => {
-        ctx.beginPath();
-        for (const dy of [-26, 36]) {
-          for (const side of [-1, 1]) {
-            ctx.moveTo(b.x + side * 38, b.y + dy);
-            ctx.lineTo(b.x + side * 56, b.y + dy);
-            ctx.lineTo(b.x + side * 56, b.y + dy + (dy < 0 ? 5 : -5));
-          }
-        }
-        ctx.stroke();
-      });
-    }
     if (m.ccip !== undefined) { ctx.restore(); this._ccip(ctx, m, b, width, height); return; }
     if (m.weapon === 'aaMissile') {
       // AA Missile seeker FOV reticle: dashed green acquisition ring around boresight.
@@ -1161,17 +1235,44 @@ export class Reticles {
       width, top - 14, top + tapeH + 18);
     const narrow = width < 600 || band.right - band.left < 400;
     const half = narrow ? 26 : 34, box = narrow ? 24 : 30;
-    const tape = (x, value, step, unit, align) => {
+    // Subtle peripheral darkening under sustained high-G pull (>4.2G) before instruments paint.
+    if (!f.rotor && f.airborne && Number.isFinite(f.gLoad) && f.gLoad > 4.2 && typeof ctx.createRadialGradient === 'function') {
+      const strain = Math.min(0.28, (f.gLoad - 4.2) * 0.11);
+      const r0 = Math.min(width, height) * 0.34, r1 = Math.hypot(width, height) * 0.56;
+      const grad = ctx.createRadialGradient(width / 2, height / 2, r0, width / 2, height / 2, r1);
+      grad?.addColorStop(0, 'rgba(0,0,0,0)');
+      grad?.addColorStop(1, `rgba(4,6,10,${strain.toFixed(3)})`);
+      ctx.save(); ctx.fillStyle = grad; ctx.fillRect(0, 0, width, height); ctx.restore();
+    }
+    const tape = (x, value, step, unit, align, { bands = null, boxTone = GREEN, floor = false } = {}) => {
       this.reserved.push({ left: x - half, top: top - 18, right: x + half, bottom: top + tapeH + 18 });
       ctx.save();
       ctx.beginPath(); ctx.rect(x - half, top, half * 2, tapeH); ctx.clip();
       ctx.fillStyle = '#05090cb0'; ctx.fillRect(x - half, top, half * 2, tapeH);
       // Scale spine on the tick side.
-      ctx.fillStyle = '#7ef29a50'; ctx.fillRect(align === 'left' ? x + half - 1 : x - half, top, 1, tapeH);
-      ctx.strokeStyle = '#7ef29a90'; ctx.lineWidth = 1; ctx.fillStyle = '#c9f7d6';
-      ctx.font = '600 10px "Rajdhani", system-ui, sans-serif'; ctx.textAlign = align === 'left' ? 'right' : 'left';
+      const spineX = align === 'left' ? x + half - 1 : x - half;
+      ctx.fillStyle = '#7ef29a50'; ctx.fillRect(spineX, top, 1, tapeH);
       const known = Number.isFinite(value), shown = known ? value : 0;
       const pxPer = tapeH / (step * 6);
+      // Envelope bands (stall floor, optimal corner-speed bracket, afterburner/overspeed cap).
+      if (known && Array.isArray(bands)) {
+        const bx = align === 'left' ? x + half - 3 : x - half;
+        for (const band of bands) {
+          const yHi = mid - (band.hi - shown) * pxPer, yLo = mid - (band.lo - shown) * pxPer;
+          const y0 = Math.max(top, Math.min(yHi, yLo)), y1 = Math.min(top + tapeH, Math.max(yHi, yLo));
+          if (y1 > y0) { ctx.fillStyle = band.color; ctx.fillRect(bx, y0, 3, y1 - y0); }
+        }
+      }
+      if (known && floor) {
+        const y0 = mid + shown * pxPer;
+        if (y0 >= top && y0 <= top + tapeH) {
+          ctx.fillStyle = '#ff4b4b60'; ctx.fillRect(x - half, y0, half * 2, top + tapeH - y0);
+          ctx.strokeStyle = RED; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(x - half, y0); ctx.lineTo(x + half, y0); ctx.stroke();
+        }
+      }
+      ctx.strokeStyle = '#7ef29a90'; ctx.lineWidth = 1; ctx.fillStyle = '#c9f7d6';
+      ctx.font = '600 10px "Rajdhani", system-ui, sans-serif'; ctx.textAlign = align === 'left' ? 'right' : 'left';
       const base = Math.floor(shown / step) * step;
       for (let k = -4; k <= 4 && known; k++) {
         const v = base + k * step, y = mid - (v - shown) * pxPer;
@@ -1185,9 +1286,9 @@ export class Reticles {
         if (v >= 0 && y > top + 6 && y < top + tapeH - 4) ctx.fillText(String(v), tick + dir * 10, y + 3);
       }
       ctx.restore();
-      ctx.fillStyle = '#0b1218'; ctx.strokeStyle = GREEN; ctx.lineWidth = 1.5;
+      ctx.fillStyle = '#0b1218'; ctx.strokeStyle = boxTone; ctx.lineWidth = 1.5;
       ctx.fillRect(x - box, mid - 11, box * 2, 22); ctx.strokeRect(x - box, mid - 11, box * 2, 22);
-      ctx.fillStyle = GREEN; ctx.font = `700 ${narrow ? 13 : 14}px "Rajdhani", system-ui, sans-serif`; ctx.textAlign = 'center';
+      ctx.fillStyle = boxTone; ctx.font = `700 ${narrow ? 13 : 14}px "Rajdhani", system-ui, sans-serif`; ctx.textAlign = 'center';
       ctx.fillText(known ? String(Math.round(value)) : '--', x, mid + 5);
       ctx.font = '700 10px "Rajdhani", system-ui, sans-serif';
       this._text(ctx, unit, x, top - 6, '#c9f7d6');
@@ -1197,6 +1298,7 @@ export class Reticles {
     const gap = Math.max(40 + half, Math.min(260, width * (narrow ? 0.3 : 0.26),
       width / 2 - band.left - half - 4, band.right - width / 2 - half - 4));
     const left = width / 2 - gap, right = width / 2 + gap;
+    this._flightAperture = { halfW: Math.max(40, gap - half - (Number.isFinite(f.throttle) ? 26 : 12)) };
     // Fallback where the free band cannot take the tapes past the vehicle card: shorter, and moved
     // below a card in the top half, else up until the climb rate clears it.
     if (card && card.left < right + half && card.right > right - half
@@ -1211,35 +1313,67 @@ export class Reticles {
       altitude: { left: right - half, top: top - 14, right: right + half, bottom: top + tapeH + 16 },
       throttle: null,
     };
-    tape(left, f.speedKmh, 50, 'KM/H', 'left');
+    const speedBands = !f.rotor && Number.isFinite(f.stallKmh) ? [
+      { lo: 0, hi: f.stallKmh, color: '#ff4b4bcc' },
+      ...(Number.isFinite(f.cornerMinKmh) && Number.isFinite(f.cornerMaxKmh)
+        ? [{ lo: f.cornerMinKmh, hi: f.cornerMaxKmh, color: '#4cc3ffcc' }] : []),
+      ...(Number.isFinite(f.cruiseKmh) ? [{ lo: f.cruiseKmh, hi: (f.maxKmh ?? f.cruiseKmh) + 80, color: '#ffcf5c99' }] : []),
+    ] : null;
+    const speedTone = f.stalled ? RED : f.preStall ? AMBER : f.inCorner ? CYAN : GREEN;
+    tape(left, f.speedKmh, 50, 'KM/H', 'left', { bands: speedBands, boxTone: speedTone });
     // Height above ground; the absolute height only when no ground cast is available.
     const agl = Number.isFinite(f.agl);
-    tape(right, agl ? f.agl : f.altitude, f.rotor ? 10 : 20, agl ? 'AGL M' : 'ALT M', 'right');
+    const altTone = (f.gpws ?? 0) > 0.25 ? RED : agl && f.airborne && f.agl < 25 && (f.climb ?? 0) < -4 ? AMBER : GREEN;
+    tape(right, agl ? f.agl : f.altitude, f.rotor ? 10 : 20, agl ? 'AGL M' : 'ALT M', 'right', { boxTone: altTone, floor: agl && !f.rotor });
     ctx.save();
     ctx.font = '700 10px "Rajdhani", system-ui, sans-serif'; ctx.textAlign = 'center';
     if (Number.isFinite(f.climb) && f.airborne !== false) {
-      // Climb rate under the altitude tape: the collective's effect at a glance.
+      // Climb rate under the altitude tape: the collective's / pitch's effect at a glance.
       const climb = Math.abs(f.climb) < 0.3 ? 'LEVEL' : `${f.climb > 0 ? '\u25B2' : '\u25BC'} ${Math.abs(f.climb).toFixed(1)} M/S`;
-      this._text(ctx, climb, right, top + tapeH + 13, Math.abs(f.climb) < 0.3 ? '#c9f7d6' : WHITE);
+      const climbTone = (f.gpws ?? 0) > 0.25 ? RED : agl && f.agl < 55 && f.climb < -6 ? AMBER : Math.abs(f.climb) < 0.3 ? '#c9f7d6' : WHITE;
+      this._text(ctx, climb, right, top + tapeH + 13, climbTone);
+    }
+    // Compact G-load readout on its own row under the speed tape (jets, airborne) — strictly clear of THR %.
+    if (!f.rotor && f.airborne) {
+      const showG = Number.isFinite(f.gLoad) && (Math.abs(f.gLoad - 1) > 0.35 || f.gLoad >= 2);
+      if (showG) {
+        const gTone = f.gLoad >= 5.5 ? RED : f.gLoad >= 4.0 ? AMBER : '#c9f7d6';
+        const gY = top + tapeH + 26;
+        this._text(ctx, `${f.gLoad.toFixed(1)} G`, left, gY, gTone);
+        this.flightBoxes.speed.bottom = gY + 4;
+        this.reserved.push({ left: left - half, top: top + tapeH + 16, right: left + half, bottom: gY + 4 });
+      }
     }
     if (Number.isFinite(f.throttle)) {
-      // Throttle bar on the inner side of the speed tape.
+      // Dual throttle / spool bar on the inner side of the speed tape: filled by actual spool (`enginePower`),
+      // with a crisp white command tick (`throttle`) and amber AB / BRK indicator.
       const bx = left + half + 6, bw = narrow ? 6 : 8, fill = Math.max(0, Math.min(1, f.throttle));
+      const spool = Math.max(0, Math.min(1, Number.isFinite(f.enginePower) ? f.enginePower : fill));
+      const ab = (f.afterburner ?? 0) > 0.02, brk = (f.airbrake ?? 0) > 0.05;
       this.reserved.push({ left: bx - 2, top: top - 18, right: bx + bw + 16, bottom: top + tapeH + 18 });
       this.flightBoxes.throttle = { left: bx, top, right: bx + bw, bottom: top + tapeH };
       ctx.fillStyle = '#05090cb0'; ctx.fillRect(bx, top, bw, tapeH);
-      ctx.fillStyle = fill > 0.95 ? AMBER : GREEN; ctx.fillRect(bx, top + tapeH * (1 - fill), bw, tapeH * fill);
-      ctx.strokeStyle = '#7ef29a90'; ctx.lineWidth = 1; ctx.strokeRect(bx + 0.5, top + 0.5, bw - 1, tapeH - 1);
-      this._text(ctx, `THR ${Math.round(fill * 100)}%`, bx + bw / 2, top + tapeH + 13, '#c9f7d6');
+      ctx.fillStyle = ab ? '#ff9f43' : fill > 0.95 ? AMBER : GREEN;
+      ctx.fillRect(bx, top + tapeH * (1 - spool), bw, tapeH * spool);
+      if (Math.abs(spool - fill) > 0.03) {
+        const ty = top + tapeH * (1 - fill);
+        ctx.fillStyle = WHITE; ctx.fillRect(bx - 1, ty - 1, bw + 2, 2);
+      }
+      ctx.strokeStyle = ab ? AMBER : '#7ef29a90'; ctx.lineWidth = 1; ctx.strokeRect(bx + 0.5, top + 0.5, bw - 1, tapeH - 1);
+      if (ab) this._text(ctx, 'AB', bx + bw / 2, top - 6, AMBER);
+      else if (brk) this._text(ctx, 'BRK', bx + bw / 2, top - 6, AMBER);
+      this._text(ctx, `THR ${Math.round(fill * 100)}%`, bx + bw / 2, top + tapeH + 13, ab ? AMBER : '#c9f7d6');
     }
     ctx.restore();
-    // Warning chips above the aim, sized to their text: the stall warning
-    // (red) nearest, the map-edge guidance (amber) above it, so a turn the
-    // pilot did not ask for is explained. Where a chip would cover the tapes
-    // (phones) the stack sits above them instead.
+    // Warning chips above the aim, sized to their text: GPWS pull-up and stall
+    // (red) nearest, pre-stall & map-edge guidance (amber) above them. Where a
+    // chip would cover the tapes (phones) the stack sits above them instead.
     const chips = [];
+    if ((f.gpws ?? 0) > 0.2) chips.push({ label: '\u25B2 PULL UP \u25B2', color: RED, fill: '#38080ae0' });
     if (f.stalled) chips.push({ label: 'STALL \u00B7 NOSE DOWN', color: RED, fill: '#2a0b0dd0' });
+    else if (f.preStall) chips.push({ label: f.preStallReason === 'aoa' ? 'HIGH AOA' : 'LOW SPEED', color: AMBER, fill: '#2a1f08d0' });
     if (f.edge) chips.push({ label: f.edge === 'autopilot' ? 'MAP EDGE \u00B7 AUTOPILOT' : 'MAP EDGE \u00B7 TURN BACK', color: AMBER, fill: '#2a1f08d0' });
+    this._flightChips = chips.length;
     chips.forEach(({ label, color, fill }, slot) => {
       ctx.save();
       ctx.font = '700 12px "Rajdhani", "Barlow Condensed", system-ui, sans-serif'; ctx.textAlign = 'center';
@@ -1254,9 +1388,18 @@ export class Reticles {
     });
   }
 
-  /** Mouse aim: the white aim circle at the screen centre, a dotted line to the nose marker. */
-  _aimCircle(ctx, center, nose) {
-    const { x, y } = center, r = 17;
+  /** Mouse aim: white aim circle at the projected world aim (or edge arrow when off-screen in 1P), dotted line to nose. */
+  _aimCircle(ctx, aim, nose, rollOverride = 0) {
+    const { x, y } = aim, r = 17;
+    if (aim.edge) {
+      ctx.save();
+      ctx.translate(x, y); ctx.rotate(aim.angle || 0);
+      ctx.fillStyle = '#ffffffe0'; ctx.lineWidth = 3; ctx.strokeStyle = '#000000a0';
+      ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(8, 4); ctx.lineTo(0, -1); ctx.lineTo(-8, 4); ctx.closePath();
+      ctx.stroke(); ctx.fill();
+      ctx.restore();
+      return;
+    }
     if (nose && Number.isFinite(nose.x) && Number.isFinite(nose.y)) {
       const dx = nose.x - x, dy = nose.y - y, d = Math.hypot(dx, dy);
       if (d > r + 12) {
@@ -1266,10 +1409,38 @@ export class Reticles {
         ctx.restore();
       }
     }
-    ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffffffe0';
+    ctx.lineWidth = 1.5; ctx.strokeStyle = rollOverride ? AMBER : '#ffffffe0';
     shadowed(ctx, () => { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke(); });
+    if (rollOverride) {
+      // Manual A/D roll-override cue hugging the aim ring.
+      const dir = rollOverride > 0 ? 0 : Math.PI;
+      ctx.lineWidth = 2.2; ctx.strokeStyle = AMBER;
+      shadowed(ctx, () => {
+        ctx.beginPath(); ctx.arc(x, y, r + 5, dir - 0.55, dir + 0.55); ctx.stroke();
+      });
+    }
     ctx.fillStyle = '#ffffffe0';
     ctx.beginPath(); ctx.arc(x, y, 1.6, 0, TAU); ctx.fill();
+  }
+
+  /** Virtual flight stick ring & deflection pip for desktop mouse-stick mode. */
+  _virtualStick(ctx, center, stick) {
+    const { x: cx, y: cy } = center, r = 42;
+    const mag = Math.hypot(stick.x, stick.y);
+    const sx = cx + stick.x * r, sy = cy - stick.y * r;
+    ctx.save();
+    ctx.lineWidth = 1.2; ctx.strokeStyle = '#ffffff38';
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.stroke();
+    ctx.fillStyle = '#ffffff60';
+    ctx.beginPath(); ctx.arc(cx, cy, 1.5, 0, TAU); ctx.fill();
+    if (mag > 0.03) {
+      ctx.lineWidth = 1.6; ctx.strokeStyle = '#7ef29ab0';
+      shadowed(ctx, () => { ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(sx, sy); ctx.stroke(); });
+      ctx.fillStyle = mag > 0.85 ? AMBER : GREEN;
+      ctx.strokeStyle = '#000000a0'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(sx, sy, 4, 0, TAU); ctx.stroke(); ctx.fill();
+    }
+    ctx.restore();
   }
 
   /** Nose marker of an unarmed pilot seat: tactical glowing waterline wings and top reference tick. */

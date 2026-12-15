@@ -694,14 +694,17 @@ export class ConquestHud {
     const airborne = !!seated && isAircraftType(seated.row.type) && seated.row.grounded === false;
     this.ring.update(airborne ? null : captureRingModel(cq, self, selfTeam));
     // Both heading displays follow the eased hull this frame. Lock bearings use the camera yaw.
-    const presented = seated ? this.vehicleController?.renderRow : null;
+    const vc = this.vehicleController;
+    const presented = seated ? vc?.renderRow : null;
     const hullYaw = presented && presented.id === seated.row.id ? presented.yaw : null;
+    const boostHeld = vc?.boostHeld === true;
+    const brakeHeld = vc?.brakeHeld === true;
     const panel = vehiclePanelModel(seated, { selfId: self.id, players, selfTeam, yaw, raycast: this.shellRaycast,
-      hullYaw, driveInput: this.vehicleController?.driveInput });
+      hullYaw, driveInput: vc?.driveInput, boostHeld, brakeHeld });
     // Pilot control hint (desktop): the first few pilot-seat entries per aircraft type and flight mode.
     const pilotSeat = !!seated && !touch && seated.seat?.drives === true && isAircraftType(seated.row.type);
-    this.flightHint.update(pilotSeat ? { type: seated.row.type, vehicleId: seated.row.id,
-      mode: this.vehicleController?.flight?.mode ?? 'keyboard' } : null, clockNow());
+    const flightMode = vc?.flightMode ?? vc?.flight?.mode ?? 'keyboard';
+    this.flightHint.update(pilotSeat ? { type: seated.row.type, vehicleId: seated.row.id, mode: flightMode } : null, clockNow());
     this.vehiclePanel.update(panel, now);
     // V / D-pad down: the seat's camera views, shown briefly after a change.
     this.viewStrip.update(seated ? viewStripModel(this.vehicleController?.viewState?.(), clockNow(), bindingLabel('vehicleView')) : null);
@@ -722,7 +725,9 @@ export class ConquestHud {
       snap: this.vehicleController?.mortarSnap ?? null, nowMs: clockNow(), meta: cq.meta }) : null;
     this.mortarSight.update(mortar, { items, meta: cq.meta, size: cq.size, viewYaw: angles?.yaw ?? null, nowMs: now, clockMs: clockNow() });
     const reticle = !mortar && seated && projector ? reticleModel(seated, { projector, players, vehicles, selfTeam,
-      raycast: this.shellRaycast, flightAim: this.vehicleController?.aimFlight === true, sight,
+      raycast: this.shellRaycast, flightAim: vc?.aimFlight === true, flightAimDir: vc?.flightAim ?? null,
+      flightMode, flightStick: vc?.stick ?? null, freeLook: vc?.freeLook === true,
+      rollOverride: vc?.rollOverride ?? 0, boostHeld, brakeHeld, presented, cameraEye: eye, sight,
       viewYaw: angles?.yaw ?? null, hullYaw,
       view: periscope ? 'driver' : null, driverAim: aim, lockScale: cq?.weather?.lock ?? 1 }) : null;
     this._setSight(reticle?.sensor ? 'sensor' : reticle?.periscope ? 'periscope' : '');

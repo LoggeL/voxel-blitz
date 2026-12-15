@@ -218,6 +218,49 @@ try {
   for (let frame = 0; frame < 60; frame++) audio.update([helicopter, plane], [0, 2, 0]);
   assert.equal(ctx.nodes.length, suspendedCount, 'suspension queues no per-frame aircraft audio');
   ctx.state = 'running';
+
+  // Seated jet pilot cockpit & aerodynamic audio: reusable graph (2 noise + 1 sine, zero
+  // per-frame allocs), airspeed wind rush, airbrake whoosh, G-buffet, stall/GPWS alert & touchdown.
+  ctx.currentTime = 7;
+  const selfPilot = { id: 'pilot' };
+  const flyingJet = (extra = {}) => row('self-jet', 'plane', {
+    occupantId: 'pilot', seatOccupants: { driver: 'pilot' }, grounded: false,
+    enginePower: 0.7, throttle: 0.7, speed: 22, airspeed: 22, vx: 0, vy: 0, vz: -22, gLoad: 1, aoa: 0.04, ab: 0, airbrake: 0, gpws: 0,
+    ...extra,
+  });
+  const beforeCockpit = ctx.nodes.length;
+  audio.update([flyingJet()], [12, 10, 18], { self: selfPilot, now: 7 });
+  const cockpitLoop = audio.jetCockpit.loop;
+  assert.ok(cockpitLoop, 'seated live jet creates cockpit envelope audio loop');
+  assert.equal(cockpitLoop.sources.filter(s => s.kind === 'noise').length, 2, 'cockpit loop uses 2 broadband noise layers');
+  assert.ok(cockpitLoop.sources.every(s => s.type !== 'square' && s.type !== 'sawtooth'), 'no harsh square/sawtooth in cockpit audio');
+  const slowWindHz = target(cockpitLoop.wind.filter.frequency);
+  const calmRumbleGain = target(cockpitLoop.rumble.mix.gain);
+  const steadyNodeCount = ctx.nodes.length;
+  assert.ok(steadyNodeCount > beforeCockpit);
+  // 60 frames of dynamic maneuvers reuse the exact same cockpit graph with zero allocations.
+  for (let f = 1; f <= 60; f++) {
+    ctx.currentTime = 7 + f / 60;
+    audio.update([flyingJet({
+      airspeed: 22 + f * 0.85, speed: 22 + f * 0.85, vz: -(22 + f * 0.85),
+      gLoad: 1 + (f / 60) * 4.2, ab: f > 30 ? 1 : 0, airbrake: f > 45 ? 1 : 0,
+      stalled: f === 40, gpws: f > 50 ? 0.85 : 0,
+    })], [12, 10, 18], { self: selfPilot, now: 7 + f / 60 });
+  }
+  assert.equal(ctx.nodes.length, steadyNodeCount, '60 frames of jet envelope modulation allocate zero new audio nodes');
+  assert.ok(target(cockpitLoop.wind.filter.frequency) > slowWindHz * 2, 'wind filter brightens sharply with airspeed and airbrake');
+  assert.ok(target(cockpitLoop.rumble.mix.gain) > calmRumbleGain + 0.3, 'high-G buffet and afterburner raise airframe rumble');
+  assert.ok(target(cockpitLoop.alert.frequency) >= 740, 'GPWS pull-up elevates cockpit warning pitch');
+  // Touchdown transition (airborne -> grounded at speed) triggers touchdown thump + chirp cleanly.
+  ctx.currentTime = 8.1;
+  const beforeTouchdown = ctx.nodes.length;
+  audio.update([flyingJet({ grounded: true, speed: 32, airspeed: 32, vz: -32 })], [12, 10, 18], { self: selfPilot, now: 8.1 });
+  assert.ok(ctx.nodes.length > beforeTouchdown, 'runway touchdown emits touchdown cue');
+  // Advance past touchdown cue end so final disposal check verifies zero active sources.
+  ctx.currentTime = 8.5;
+  audio.update([], [12, 10, 18], { self: selfPilot, now: 8.5 });
+  assert.equal(audio.jetCockpit.loop, null, 'leaving jet stops cockpit loop immediately');
+
   await sfx.dispose();
   // One-shot cues (a hatch closing as the pilot left) have already ended on the audio clock.
   assert.ok(ctx.nodes.filter(node => ['noise', 'oscillator'].includes(node.kind))

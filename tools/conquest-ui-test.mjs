@@ -1228,9 +1228,70 @@ ok();
     hint.update(null, 1500); hint.update(pilot('c'), 1600); assert.equal(hint.root.hidden, true, 'not after the first entries');
     hint.update(null, 1700); hint.update(pilot('d', 'keyboard'), 1800); assert.equal(hint.root.hidden, false, 'a new flight mode gets its own hint');
     assert.deepEqual(flightHintItems('plane', 'aim', defaultKeybindings()).map(i => [...(i.keys ?? []), i.text].join(' ')),
-      ['MOUSE AIM', 'W S THROTTLE', 'A D ROLL', 'CTRL AIRBRAKE']);
+      ['MOUSE AIM', 'W S SHIFT THROTTLE / AB', 'A D ROLL', 'CTRL AIRBRAKE']);
+    assert.deepEqual(flightHintItems('plane', 'mouse', defaultKeybindings()).map(i => [...(i.keys ?? []), i.text].join(' ')),
+      ['MOUSE STICK', 'W S SHIFT THROTTLE / AB', 'Q E RUDDER', 'CTRL AIRBRAKE']);
+    assert.deepEqual(flightHintItems('plane', 'keyboard', defaultKeybindings()).map(i => [...(i.keys ?? []), i.text].join(' ')),
+      ['W S SHIFT THROTTLE / AB', 'A D ROLL', 'SPACE PULL UP', 'CTRL AIRBRAKE']);
     assert.deepEqual(flightHintItems('helicopter', 'aim', defaultKeybindings()).map(i => [...(i.keys ?? []), i.text].join(' ')),
       ['MOUSE AIM', 'SPACE SHIFT UP / DOWN', 'W A S D MOVE', 'RELEASE = HOVER']);
+  }
+  {
+    // Jet handling telemetry: 60 fps presented pose, FPM velocity vector, real 3D pitch ladder,
+    // 1P flightAim projection + freelook suppression, mouse-stick virtual ring, AB/BRK/G/pre-stall/GPWS.
+    const f = byId('jet-aim'), seated = seatedOf(f), row = seated.row;
+    const proj = projectorFor(f);
+    const { Reticles } = await import('../public/js/ui/conquest/reticles.js');
+    const canvas = new Reticles(document.body);
+    const baseModel = state.reticleModel(seated, { projector: proj, vehicles: f.vehicles, selfTeam: f.selfTeam,
+      flightAim: true, cameraEye: f.camera, viewYaw: f.camera.yaw });
+    assert.ok(baseModel.fpm && Number.isFinite(baseModel.fpm.x), 'airborne jet exposes FPM velocity vector');
+    assert.ok(Array.isArray(baseModel.ladder) && baseModel.ladder.some(r => r.deg === 0), '3D pitch ladder includes true horizon');
+    const shifted = state.reticleModel(seated, { projector: proj, vehicles: f.vehicles, selfTeam: f.selfTeam,
+      presented: { ...row, yaw: row.yaw + 0.12, pitch: row.pitch + 0.08 }, cameraEye: f.camera, viewYaw: f.camera.yaw });
+    assert.ok(Math.hypot(shifted.boresight.x - baseModel.boresight.x, shifted.boresight.y - baseModel.boresight.y) > 20,
+      '60 fps presented pose moves boresight smoothly ahead of raw snapshot');
+    const offAim = state.reticleModel(seated, { projector: proj, vehicles: f.vehicles, selfTeam: f.selfTeam,
+      flightAim: true, flightAimDir: { yaw: f.camera.yaw + 0.35, pitch: f.camera.pitch + 0.2 }, cameraEye: f.camera });
+    assert.ok(Math.hypot(offAim.aimPoint.x - offAim.center.x, offAim.aimPoint.y - offAim.center.y) > 40,
+      '1P flightAimDir projects off-center aim accurately');
+    const freelook = state.reticleModel(seated, { projector: proj, vehicles: f.vehicles, selfTeam: f.selfTeam,
+      flightAim: true, flightAimDir: { yaw: f.camera.yaw, pitch: f.camera.pitch }, freeLook: true });
+    assert.equal(freelook.aim, false, 'freelook suppresses mouse-aim steering circle');
+    const stickModel = state.reticleModel(seated, { projector: proj, vehicles: f.vehicles, selfTeam: f.selfTeam,
+      flightMode: 'mouse', flightStick: { x: 0.65, y: -0.4 }, cameraEye: f.camera, viewYaw: f.camera.yaw });
+    assert.deepEqual(stickModel.stick, { x: 0.65, y: -0.4 });
+    canvas.draw(stickModel, null, 1280, 720);
+    // AB, G-load, GPWS, airbrake & pre-stall HUD readouts + panel tags.
+    const hotRow = { ...row, ab: 1, gLoad: 4.6, gpws: 0.8, airbrake: 0, throttle: 1, enginePower: 1 };
+    const hotModel = state.reticleModel({ ...seated, row: hotRow }, { projector: proj, vehicles: f.vehicles, selfTeam: f.selfTeam,
+      flightAim: true, rollOverride: 1, cameraEye: f.camera, viewYaw: f.camera.yaw });
+    assert.equal(hotModel.flight.afterburner, 1);
+    assert.equal(hotModel.flight.gLoad, 4.6);
+    assert.equal(hotModel.flight.gpws, 0.8);
+    assert.ok(hotModel.flight.cornerMinKmh > hotModel.flight.stallKmh && hotModel.flight.cornerMaxKmh > hotModel.flight.cornerMinKmh);
+    canvas.draw(hotModel, null, 1280, 720);
+    const hotText = textsDrawn(canvas.context);
+    assert.ok(hotText.includes('AB') && hotText.includes('4.6 G') && hotText.includes('\u25B2 PULL UP \u25B2'), `AB/G/GPWS HUD (${hotText.join('|')})`);
+    // G-load sits on its own row strictly below THR % so the two readouts never overlap horizontally.
+    const gCall = canvas.context.calls.find(c => c[0] === 'fillText' && c[1] === '4.6 G');
+    const thrCall = canvas.context.calls.find(c => c[0] === 'fillText' && String(c[1]).startsWith('THR '));
+    assert.ok(gCall && thrCall && gCall[3] >= thrCall[3] + 10, `G readout clears THR vertically (${gCall?.[3]} vs ${thrCall?.[3]})`);
+    assert.ok(canvas.flightBoxes.speed.bottom > canvas.flightBoxes.throttle.bottom + 20, 'speed box covers G-load row');
+    const hotPanel = new VehiclePanel(document.body);
+    hotPanel.update(state.vehiclePanelModel({ ...seated, row: hotRow }, { selfId: f.self.id, players: f.players, selfTeam: f.selfTeam,
+      raycast: (_o, d) => (d?.y < -0.9 ? { t: 94.5 } : null) }), 0);
+    assert.ok(hotPanel.telemetry.textContent.endsWith(' · AB') && hotPanel.telemetry.dataset.ab === 'true');
+    const brkRow = { ...row, ab: 0, airbrake: 1, aoa: 0.25, stalled: false, gLoad: 1.0 };
+    const brkModel = state.reticleModel({ ...seated, row: brkRow }, { projector: proj, vehicles: f.vehicles, selfTeam: f.selfTeam,
+      cameraEye: f.camera, viewYaw: f.camera.yaw });
+    assert.equal(brkModel.flight.preStall, true); assert.equal(brkModel.flight.preStallReason, 'aoa');
+    canvas.draw(brkModel, null, 1280, 720);
+    const brkText = textsDrawn(canvas.context);
+    assert.ok(brkText.includes('BRK') && brkText.includes('HIGH AOA'), `BRK/pre-stall HUD (${brkText.join('|')})`);
+    hotPanel.update(state.vehiclePanelModel({ ...seated, row: brkRow }, { selfId: f.self.id, players: f.players, selfTeam: f.selfTeam }), 0);
+    assert.ok(hotPanel.telemetry.textContent.endsWith(' · BRK') && hotPanel.telemetry.dataset.airbrake === 'true');
+    hotPanel.root.remove(); canvas.canvas.remove();
   }
 
   const enter = rendered.get('enter-jeep').hud;
