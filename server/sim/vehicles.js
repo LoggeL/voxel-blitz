@@ -47,6 +47,14 @@ const GROUND_STEPPERS = Object.freeze({
   wheeled: (v, input, dt, rules, tune) => stepJeepDrive(v, input, dt, tune, rules),
   tracked: (v, input, dt, rules) => stepTankDrive(v, input, dt, rules),
 });
+// Only for seats already obtained from vehicleSeats(v): no second lookup
+// in the seat index, including on every empty seat in a parked hull.
+function knownSeatOccupantId(v, id) {
+  const seats = v.seatOccupants;
+  const raw = seats && Object.hasOwn(seats, id) ? seats[id] : id === 'driver' ? v.occupantId : null;
+  return typeof raw === 'string' || typeof raw === 'number' ? String(raw) : null;
+}
+
 /** Drive tuning of a hull's upgrade (a jeep's turbo); the tracked stepper ignores it (the boat's waterjet: server/sim/boat.js). */
 const groundTune = v => ({ speed: upgradeScale(v, 'speed'), acceleration: upgradeScale(v, 'acceleration') });
 const FLIGHT_STEPPERS = Object.freeze({
@@ -878,15 +886,17 @@ export class VehicleSystem {
   }
   seatOccupant(v, seatId) {
     const id = vehicleSeatOccupantId(v, seatId), p = id == null ? null : this.engine.entities.get(id);
-    return this.seatFor(p, v)?.id === seatId ? p : null;
+    // The seat lookup above already established that this ID holds the seat.
+    return p && p.vehicleId === v.id && p.vehicleSeatId === seatId && String(p.id) === id ? p : null;
   }
   /** Clear invalid references individually, leaving every other crew member seated. */
   cleanCrew(v) {
     if (!v.seatOccupants) v.seatOccupants = this.emptySeats(v.type);
     let seen;
     for (const seat of vehicleSeats(v)) {
-      const id = vehicleSeatOccupantId(v, seat.id), p = id == null ? null : this.engine.entities.get(id);
+      const id = knownSeatOccupantId(v, seat.id);
       if (id == null) continue;
+      const p = this.engine.entities.get(id);
       if (!p || seen?.has(id) || p.state !== 'alive' || p.vehicleId !== v.id || p.vehicleSeatId !== seat.id || this.teamOf(p) !== v.team) {
         v.seatOccupants[seat.id] = null;
         if (p?.vehicleId === v.id && p.vehicleSeatId === seat.id) { p.vehicleId = null; p.vehicleSeatId = null; p.vehicleSeatExposed = false; this.clearSeatStance(p); }
@@ -897,12 +907,10 @@ export class VehicleSystem {
   }
   /** Seated, valid crew in seat order (vehicleOccupiedSeats without its seat copies). */
   crew(v) {
-    const result = [], occupants = v.seatOccupants;
+    const result = [];
     for (const seat of vehicleSeats(v)) {
-      // vehicleSeatOccupantId for a seat of this hull's own list.
-      const raw = occupants && Object.hasOwn(occupants, seat.id) ? occupants[seat.id] : seat.id === 'driver' ? v.occupantId : null;
-      if (typeof raw !== 'string' && typeof raw !== 'number') continue;
-      const id = String(raw);
+      const id = knownSeatOccupantId(v, seat.id);
+      if (id == null) continue;
       const p = this.engine.entities.get(id);
       if (this.seatFor(p, v)) result.push(p);
     }
@@ -916,8 +924,7 @@ export class VehicleSystem {
   }
   /** True when the player's seat owns at least one mount. */
   canUseWeapon(p,v) { return !!this.seatFor(p,v)?.mounts.length; }
-  momentumDriver(v) {
-    const current = this.seatOccupant(v, vehicleDriverSeat(v)?.id ?? 'driver');
+  momentumDriver(v, current = this.seatOccupant(v, vehicleDriverSeat(v)?.id ?? 'driver')) {
     if(current && this.teamOf(current) === v.team) return current;
     const record = this.lastDrivers.get(v.id), p = record?.player;
     if(!p || record.expires < this.contactClock || this.engine.entities.get(String(p.id)) !== p || p.state !== 'alive'
@@ -1163,7 +1170,7 @@ export class VehicleSystem {
   /** A parked, crewless, grounded aircraft at rest skips its flight substeps
    * until terrain changes or someone boards (the profiled CPU hog). */
   asleep(v) {
-    const resting = v.grounded && !v.occupantId && !vehicleSeats(v).some(seat => vehicleSeatOccupantId(v, seat.id) != null) && !(v.rotorSpeed > 1e-4) && !(v.enginePower > 1e-4)
+    const resting = v.grounded && !v.occupantId && !vehicleSeats(v).some(seat => knownSeatOccupantId(v, seat.id) != null) && !(v.rotorSpeed > 1e-4) && !(v.enginePower > 1e-4)
       && !(v.throttle > 1e-4) && Math.abs(v.vx) < 1e-6 && Math.abs(v.vy) < 1e-6 && Math.abs(v.vz) < 1e-6 && !(Math.abs(v.speed) > 1e-6);
     if (!resting) { v.sleepRevision = null; return false; }
     const revision = this.engine.blockRevision ?? 0;
@@ -1195,7 +1202,7 @@ export class VehicleSystem {
   /** Aircraft move through the same voxel world, with sky above the voxel data.
    * Small spatial sweeps include descending roofs, wings and living hulls. */
   advanceAircraft(v, p, input, controls, dt) {
-    const def = VEHICLE_RULES[v.type], handling = vehicleDef(v).handling, driver = this.momentumDriver(v);
+    const def = VEHICLE_RULES[v.type], handling = vehicleDef(v).handling, driver = this.momentumDriver(v, p);
     const fixedWing = handling === 'fixedwing';
     if (this.asleep(v)) return;
     const flightCeiling=def.ceiling??180,ceilingGap=1e-5;
@@ -1678,7 +1685,7 @@ export class VehicleSystem {
     return best;
   }
   advanceGround(v, p, controls, dt) {
-    const def = VEHICLE_RULES[v.type], handling = vehicleDef(v).handling, driver = this.momentumDriver(v);
+    const def = VEHICLE_RULES[v.type], handling = vehicleDef(v).handling, driver = this.momentumDriver(v, p);
     const previous = { x: v.x, y: v.y, z: v.z, yaw: v.yaw }, startSpeed = v.speed;
     // Broken tracks stop the hull outright (no drive, no pivot); a damaged engine caps the drive.
     const now = this.nowMs(), tracks = v.subsystems && subsystemBroken(v, 'tracks', now);
@@ -1686,7 +1693,7 @@ export class VehicleSystem {
       * (tracks ? 0 : v.subsystems && subsystemBroken(v, 'engine', now) ? TANK_SUBSYSTEMS.engine.drive : 1);
     // Deeper water than the hull wades (WADE_RULES): the engine floods, the hull only crawls.
     const flooded = this.flooded(v);
-    GROUND_STEPPERS[handling](v, { throttle: controls.throttle * (flooded ? 0 : drive), steer: tracks ? 0 : controls.steer, brake: controls.brake }, dt, def, groundTune(v));
+    GROUND_STEPPERS[handling](v, { throttle: controls.throttle * (flooded ? 0 : drive), steer: tracks ? 0 : controls.steer, brake: controls.brake }, dt, def, handling === 'wheeled' ? groundTune(v) : null);
     if (flooded && Math.abs(controls.throttle) > 0.05 && !tracks) v.speed = Math.sign(controls.throttle) * Math.min(WADE_RULES.crawl, Math.abs(controls.throttle) * WADE_RULES.crawl);
     else if (flooded) v.speed = clamp(v.speed, -WADE_RULES.crawl, WADE_RULES.crawl);
     v.flooded = flooded;
@@ -2305,7 +2312,8 @@ export class VehicleSystem {
         this.advanceAircraft(v, p, input, { allowed, throttle, steer, brake: allowed ? clamp(input.vehicleBrake ?? (k.crouch ? 1 : 0), 0, 1) : 0 }, dt);
       } else {
         // An abandoned wheeled hull lets its steering unwind instead of snapping straight.
-        const coastSteer = handling==='wheeled' ? clamp((v.visualSteer || 0)*Math.exp(-2.8*dt)/(0.43/(1+(Math.abs(v.speed)/15)**2)),-1,1) : 0;
+        const coastSteer = !allowed && handling === 'wheeled' && v.visualSteer
+          ? clamp(v.visualSteer * Math.exp(-2.8 * dt) / (0.43 / (1 + (Math.abs(v.speed) / 15) ** 2)), -1, 1) : 0;
         const steer=allowed ? clamp(input.vehicleSteer ?? ((k.r?1:0)-(k.l?1:0)),-1,1) : coastSteer;
         const brake = allowed ? clamp(input.vehicleBrake ?? (k.jump ? 1 : 0), 0, 1) : 0;
         if (handling === 'boat') advanceBoat(this, v, p, { throttle, steer, brake }, dt);

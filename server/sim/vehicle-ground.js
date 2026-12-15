@@ -76,22 +76,33 @@ export function tiltedFloor(field, hull, count, type, y, yaw, pitch, roll) {
 }
 
 // Scratch outlines [x0, z0, x1, z1, ...] for floorCell: a quad cut to a cell has at most 8 corners.
-let cutFrom = new Float64Array(64), cutTo = new Float64Array(64);
+const quad = new Float64Array(8), column = new Float64Array(64);
+const scratch = new Float64Array(64), cutFrom = new Float64Array(64);
+let lastCorners = null, lastX, columnSize;
 
-/** supportPatch's cut of a footprint-ordered quad to cell (bx, bz) into cutFrom; returns the corner count. */
+/** The footprint list is x-major. Keep the two x cuts for the whole column,
+ * then clip that same outline against each pair of z boundaries. */
 function cutQuad(corners, bx, bz) {
-  for (let i = 0; i < 4; i++) {
-    const corner = corners[i < 2 ? i : 5 - i];   // 0, 1, 3, 2
-    cutFrom[2 * i] = corner[0];
-    cutFrom[2 * i + 1] = corner[1];
+  const reuse = corners === lastCorners && lastX === bx;
+  if (!reuse) {
+    for (let i = 0; i < 4; i++) {
+      const corner = corners[i < 2 ? i : 5 - i];   // 0, 1, 3, 2
+      quad[2 * i] = corner[0];
+      quad[2 * i + 1] = corner[1];
+    }
+    lastCorners = corners;
+    lastX = bx;
+    columnSize = 0;
   }
-  let n = 4;
-  for (let k = 0; k < 4 && n; k++) {
+  let n = reuse ? columnSize : 4;
+  for (let k = reuse ? 2 : 0; k < 4 && n; k++) {
+    const source = k === 0 ? quad : k === 2 ? column : scratch;
+    const cutTo = k === 1 ? column : k === 3 ? cutFrom : scratch;
     const axis = k < 2 ? 0 : 1, edge = (axis ? bz : bx) + (k & 1), sign = k & 1 ? -1 : 1;
     let m = 0;
     for (let i = 0; i < n; i++) {
       const j = i + 1 === n ? 0 : i + 1;
-      const ax = cutFrom[2 * i], az = cutFrom[2 * i + 1], qx = cutFrom[2 * j], qz = cutFrom[2 * j + 1];
+      const ax = source[2 * i], az = source[2 * i + 1], qx = source[2 * j], qz = source[2 * j + 1];
       const da = ((axis ? az : ax) - edge) * sign, db = ((axis ? qz : qx) - edge) * sign;
       if (da >= 0) { cutTo[2 * m] = ax; cutTo[2 * m + 1] = az; m++; }
       if ((da >= 0) !== (db >= 0)) {
@@ -99,7 +110,7 @@ function cutQuad(corners, bx, bz) {
         cutTo[2 * m] = ax + (qx - ax) * t; cutTo[2 * m + 1] = az + (qz - az) * t; m++;
       }
     }
-    const swap = cutFrom; cutFrom = cutTo; cutTo = swap;
+    if (k === 1) columnSize = m;
     n = m;
   }
   return n;
