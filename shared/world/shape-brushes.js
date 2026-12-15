@@ -301,7 +301,9 @@ function eachCell(pass, box, match, visit) {
   for (let y = y0; y <= y1; y++) {
     for (let z = z0; z <= z1; z++) {
       for (let x = x0; x <= x1; x++) {
-        if (pass.solid(x, y, z) && match(pass.get(x, y, z)) && visit(x, y, z, pass.get(x, y, z))) written++;
+        if (!pass.solid(x, y, z)) continue;
+        const id = pass.get(x, y, z);
+        if (match(id) && visit(x, y, z, id)) written++;
       }
     }
   }
@@ -373,7 +375,11 @@ export function roofPitch(pass, box, { materials, eave = 2, ridge, rafters, verg
         && !pass.solid(x + STEP[to][0], y + 1, z + STEP[to][1]));
     }
     const crest = rises.length > 0 && SIDES.some((to) => rises.includes(to) && !course(to, 1));
-    let height = rises.length ? (ix, iz) => 1 + Math.max(...rises.map((to) => climb(to, ix, iz))) : null;
+    let height = rises.length ? (ix, iz) => {
+      let highest = 0;
+      for (const to of rises) highest = Math.max(highest, climb(to, ix, iz));
+      return 1 + highest;
+    } : null;
     let tented = false;
     if (!height) {
       // Hip: the higher course starts diagonally inward.
@@ -598,8 +604,12 @@ function armBox(node, offset) {
   return node.map(([from, to], axis) => [offset[axis] < 0 ? 0 : from, offset[axis] > 0 ? Q : to]);
 }
 
-const inBoxes = (boxes) => (ix, iy, iz) => boxes.some(([[x0, x1], [y0, y1], [z0, z1]]) => (
-  ix >= x0 && ix < x1 && iy >= y0 && iy < y1 && iz >= z0 && iz < z1));
+const inBoxes = (boxes) => (ix, iy, iz) => {
+  for (const box of boxes) {
+    if (ix >= box[0][0] && ix < box[0][1] && iy >= box[1][0] && iy < box[1][1] && iz >= box[2][0] && iz < box[2][1]) return true;
+  }
+  return false;
+};
 
 /** Node, arms to solid face neighbours and stepped links to members touching only by an edge or corner. */
 function frameBoxes(pass, joins, x, y, z, thickness) {

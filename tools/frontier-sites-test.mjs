@@ -11,8 +11,8 @@ import { frontierForestPlan, FRONTIER_TREE_CAP } from '../shared/world/frontier-
 import { frontierWrecks, DRESSING_HEDGES, DRESSING_WALLS } from '../shared/world/frontier-sites/dressing.js';
 import { BUNKER_TRENCHES } from '../shared/world/frontier-sites/bunkers.js';
 import { FRONTIER_LOCATIONS } from '../shared/world/frontier-sites/locations.js';
-import { roadClearance } from '../shared/world/frontier-sites/plan.js';
-import { frontierTopY, FRONTIER_CROSSINGS, FRONTIER_CELL_KIND as KIND, frontierTerrain } from '../shared/world/frontier-terrain.js';
+import { roadClearance, roadPlanClearance } from '../shared/world/frontier-sites/plan.js';
+import { frontierTopY, FRONTIER_CROSSINGS, FRONTIER_ROAD_PLAN, FRONTIER_CELL_KIND as KIND, frontierTerrain } from '../shared/world/frontier-terrain.js';
 import { createMapState, getMapMeta } from '../shared/world/templates.js';
 import { serializeBlocks } from '../shared/world/serialize.js';
 import {
@@ -28,6 +28,15 @@ const at = (x, y, z) => (x < 0 || z < 0 || y < 0 || x >= dims.sx || y >= dims.sy
 const solid = (x, y, z) => isSolidBlock(at(x, y, z));
 const meta = getMapMeta('frontier');
 const world = createMapState('frontier');
+
+// Compare the bounds shortcut to the full scan on junctions, verges and
+// open ground. Inside the road the closest edge has a negative clearance.
+for (const { points, width } of FRONTIER_ROAD_PLAN) for (const [cx, cz] of points) {
+  for (const d of [-48, -width / 2, 0, 0.5, width / 2, 48]) {
+    const x = cx + d, z = cz - d / 2;
+    assert.equal(roadClearance(x, z), roadPlanClearance(FRONTIER_ROAD_PLAN, x, z));
+  }
+}
 
 // The template is exactly this generator's output. Shaped cells wrap those bytes in a
 // V4 header (docs/voxel-shapes.md); compared without deepEqual, whose diff of 2 MB runs out of memory.

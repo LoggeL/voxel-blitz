@@ -25,8 +25,24 @@ export function roadPlanClearance(roadPlan, x, z) {
   return best;
 }
 
+// The forest and roadside passes check thousands of points against the
+// same roads. A segment cannot improve the best clearance if its bounding
+// box, expanded by its half width, is already farther away on either axis.
+const segments = FRONTIER_ROAD_PLAN.flatMap(({ points, width }) => points.slice(1).map((b, i) => {
+  const a = points[i], r = width / 2;
+  return { a, b, r, minX: Math.min(a[0], b[0]) - r, maxX: Math.max(a[0], b[0]) + r,
+    minZ: Math.min(a[1], b[1]) - r, maxZ: Math.max(a[1], b[1]) + r };
+}));
+
 /** Distance from (x, z) to the nearest Frontier road edge (negative on the road). */
-export function roadClearance(x, z) { return roadPlanClearance(FRONTIER_ROAD_PLAN, x, z); }
+export function roadClearance(x, z) {
+  let best = Infinity;
+  for (const s of segments) {
+    if (s.minX - x > best || x - s.maxX > best || s.minZ - z > best || z - s.maxZ > best) continue;
+    best = Math.min(best, segmentDistance(x, z, s.a, s.b) - s.r);
+  }
+  return best;
+}
 
 /**
  * Twelve dry, open spawn cells around a flag: rings at the given radii,

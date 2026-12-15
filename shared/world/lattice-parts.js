@@ -391,23 +391,27 @@ export function primitivesOf(part, n = 0) {
 function outlineRadius(profile, y) {
   let r = -1;
   for (let i = 0; i + 1 < profile.length; i++) {
-    const [r0, y0] = profile[i], [r1, y1] = profile[i + 1];
-    if (y < y0 || y > y1) continue;
+    const y0 = profile[i][1], y1 = profile[i + 1][1];
+    if (y < y0) break; // Profiles ascend, including repeated heights at a step.
+    if (y > y1) continue;
+    const r0 = profile[i][0], r1 = profile[i + 1][0];
     r = Math.max(r, y1 === y0 ? Math.max(r0, r1) : r0 + (r1 - r0) * (y - y0) / (y1 - y0));
   }
   return r;
 }
 
-/** Distance in the (radius, height) half plane of a point from the revolve outline. */
-function outlineDistance(profile, rho, y) {
-  let best = Infinity;
+/** Whether any segment of the revolve outline is within the shell thickness. */
+function nearOutline(profile, rho, y, thickness) {
   for (let i = 0; i + 1 < profile.length; i++) {
-    const [r0, y0] = profile[i], [r1, y1] = profile[i + 1];
+    const y0 = profile[i][1], y1 = profile[i + 1][1];
+    if (y0 - y > thickness) break;
+    if (y - y1 > thickness) continue;
+    const r0 = profile[i][0], r1 = profile[i + 1][0];
     const dr = r1 - r0, dy = y1 - y0, den = dr * dr + dy * dy;
     const t = den ? Math.max(0, Math.min(1, ((rho - r0) * dr + (y - y0) * dy) / den)) : 0;
-    best = Math.min(best, Math.hypot(rho - (r0 + dr * t), y - (y0 + dy * t)));
+    if (Math.hypot(rho - (r0 + dr * t), y - (y0 + dy * t)) <= thickness) return true;
   }
-  return best;
+  return false;
 }
 
 /** Whether the point (x, y, z) lies inside the primitive. Faces are closed below and open above (parts tile). */
@@ -425,7 +429,7 @@ export function insidePrimitive(prim, x, y, z) {
       const t = vx * d[0] + vy * d[1] + vz * d[2];
       if (t < -EPS || t >= prim.L - EPS) return false;
       const ps = vx * s[0] + vy * s[1] + vz * s[2], pu = vx * u[0] + vy * u[1] + vz * u[2];
-      for (const [fs, fu] of prim.flats) if (ps * fs + pu * fu > prim.r + EPS) return false;
+      for (const flat of prim.flats) if (ps * flat[0] + pu * flat[1] > prim.r + EPS) return false;
       return true;
     }
     default: {
@@ -435,10 +439,15 @@ export function insidePrimitive(prim, x, y, z) {
       const dx = x - prim.cx, dz = z - prim.cz;
       const rad = outlineRadius(prim.profile, ry), rho = prim.square ? Math.max(Math.abs(dx), Math.abs(dz)) : Math.hypot(dx, dz);
       if (rad < 0 || rho > rad + EPS) return false;
-      return !(prim.thickness > 0) || outlineDistance(prim.profile, rho, ry) <= prim.thickness + EPS;
+      return !(prim.thickness > 0) || nearOutline(prim.profile, rho, ry, prim.thickness + EPS);
     }
   }
 }
+
+// Clamp the centre samples to the primitive's box. Keep a margin for the
+// projected EPS of each face and let insidePrimitive settle boundary cases.
+const firstSample = (lo, cell, grain) => Math.max(0, Math.ceil((lo - cell - 4 * EPS) * SUB / grain - 0.5)) * grain;
+const lastSample = (hi, cell, grain) => Math.min(SUB - 1, (hi - cell + 4 * EPS) * SUB - grain / 2);
 
 /**
  * The sub-voxels of one cell a primitive fills: a sub-voxel is solid when its centre lies inside (a coarse revolve,
@@ -446,14 +455,26 @@ export function insidePrimitive(prim, x, y, z) {
  * the part's surface (gate G1, B direction); a staircase never pokes out further. Null when empty.
  */
 function rasterCell(prim, cx, cy, cz) {
-  const mask = new Uint8Array(CELL);
   const g = prim.type === 'revolve' ? prim.grain : 1;
-  let n = 0;
-  for (let iz = 0; iz < SUB; iz++) for (let iy = 0; iy < SUB; iy++) for (let ix = 0; ix < SUB; ix++) {
-    const px = cx + (Math.floor(ix / g) + 0.5) * g / SUB, py = cy + (Math.floor(iy / g) + 0.5) * g / SUB, pz = cz + (Math.floor(iz / g) + 0.5) * g / SUB;
-    if (insidePrimitive(prim, px, py, pz)) { mask[ix + SUB * (iy + SUB * iz)] = 1; n++; }
+  const { lo, hi } = prim.box;
+  const x0 = firstSample(lo[0], cx, g), x1 = lastSample(hi[0], cx, g);
+  const y0 = firstSample(lo[1], cy, g), y1 = lastSample(hi[1], cy, g);
+  const z0 = firstSample(lo[2], cz, g), z1 = lastSample(hi[2], cz, g);
+  let mask = null;
+  for (let iz = z0; iz <= z1; iz += g) for (let iy = y0; iy <= y1; iy += g) for (let ix = x0; ix <= x1; ix += g) {
+    const px = cx + (ix + g / 2) / SUB, py = cy + (iy + g / 2) / SUB, pz = cz + (iz + g / 2) / SUB;
+    if (!insidePrimitive(prim, px, py, pz)) continue;
+    mask ??= new Uint8Array(CELL);
+    const index = ix + SUB * (iy + SUB * iz);
+    if (g === 1) mask[index] = 1;
+    else {
+      for (let dz = 0; dz < 2; dz++) for (let dy = 0; dy < 2; dy++) {
+        const row = index + SUB * (dy + SUB * dz);
+        mask[row] = mask[row + 1] = 1;
+      }
+    }
   }
-  return n ? mask : null;
+  return mask;
 }
 
 // ---------------------------------------------------------------- the twin

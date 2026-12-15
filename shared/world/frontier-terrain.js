@@ -286,6 +286,12 @@ function symNoise(x, z, salt) {
   return x < SX / 2 ? valueNoise(x, z, salt) : valueNoise(SX - x, SZ - z, salt);
 }
 
+// Keep only woods whose bounding boxes overlap each row. The same index
+// serves the surface pass and the tree placement pass at fractional positions.
+const woodReach = w => Math.max(w.rx, w.rz) * 1.25;
+const WOODS_BY_ROW = Array.from({ length: SZ }, (_, z) =>
+  FRONTIER_WOODS.filter(w => Math.abs(z + 0.5 - w.z) <= woodReach(w) + 0.5));
+
 /**
  * Woodland density 0..1 at a cell centre: the authored woods with soft,
  * clumpy edges plus tree lines along both river banks that break up into
@@ -294,7 +300,7 @@ function symNoise(x, z, salt) {
 export function frontierWoodDensity(x, z) {
   if (x >= SX / 2) { x = SX - x; z = SZ - z; }
   let d = 0;
-  for (const w of FRONTIER_WOODS) {
+  for (const w of WOODS_BY_ROW[Math.floor(z)] ?? FRONTIER_WOODS) {
     const weight = forestWeight(w, x, z);
     if (weight > 0) d = Math.max(d, smoothstep(0, 0.22, weight));
   }
@@ -376,7 +382,7 @@ function inRoundedRect(x, z, r) {
 }
 
 export function forestWeight(forest, x, z) {
-  const dx = x - forest.x, dz = z - forest.z, reach = Math.max(forest.rx, forest.rz) * 1.25;
+  const dx = x - forest.x, dz = z - forest.z, reach = woodReach(forest);
   if (dx > reach || dx < -reach || dz > reach || dz < -reach) return -1;
   const c = Math.cos(forest.angle), s = Math.sin(forest.angle);
   const u = (dx * c + dz * s) / forest.rx, v = (-dx * s + dz * c) / forest.rz;
@@ -426,7 +432,7 @@ export const FRONTIER_CELL_KIND = KIND;
 /**
  * Chamfer passes with Chebyshev unit cost over active cells until stable.
  * In-place forward then backward raster sweeps over the four already-visited
- * neighbours (unrolled: this runs three times on every Frontier load). Shared
+ * neighbours (unrolled: this runs twice on every Frontier load). Shared
  * with shared/world/redrock-terrain.js (`sx`, `sz`: the grid, Frontier's by default).
  */
 export function relax(values, active, mode, sx = SX, sz = SZ) {
@@ -451,6 +457,10 @@ export function relax(values, active, mode, sx = SX, sz = SZ) {
         if (v !== v0) { values[i] = v; changed = true; }
       }
     }
+    // Each sweep satisfies all edges pointing in its direction. Once the
+    // opposite sweep changes nothing, both sets of constraints still hold.
+    if (iter > 0 && !changed) break;
+    changed = false;
     for (let z = sz - 1, i = N - 1; z >= 0; z--) {
       for (let x = last; x >= 0; x--, i--) {
         if (!active[i]) continue;
@@ -523,6 +533,11 @@ export function polylineAt(points, s) {
   }
   const p = points.at(-1);
   return { x: p[0], z: p[1], dx: 1, dz: 0 };
+}
+
+function shellWeight(dx, dz, radius) {
+  if (Math.abs(dx) >= radius || Math.abs(dz) >= radius) return 0;
+  return 1 - Math.hypot(dx, dz) / radius;
 }
 
 function buildTerrain() {
@@ -712,25 +727,23 @@ function buildTerrain() {
   }
 
   // 5. Drivability clamp: neighbour steps <= 1 everywhere except the
-  // mountains outside the combat area and authored rock outcrops. All values
-  // are whole voxels, so the envelopes live in Int16 with +-SENTINEL as
-  // "unbounded" (relax never moves a sentinel: it only compares +-1 steps).
+  // mountains outside the combat area and authored rock outcrops.
+  // Propagate the minimum height allowed by each fixed point first.
   const active = new Uint8Array(N);
-  for (let i = 0; i < N; i++) active[i] = kind[i] === KIND.RIVER || kind[i] === KIND.BRIDGE ? 0 : 1;
-  const U = new Int16Array(N), L = new Int16Array(N);
-  for (let i = 0; i < N; i++) {
-    U[i] = fixed[i] ? fixedY[i] : SENTINEL;
-    L[i] = fixed[i] ? fixedY[i] : -SENTINEL;
-  }
-  relax(U, active, -1);
-  relax(L, active, 1);
-  // `raw` now holds the rounded natural relief; `heights` doubles as the
-  // clamped ground before the lower envelope is applied.
+  const L = new Int16Array(N);
   const natural = raw;
+  for (let i = 0; i < N; i++) {
+    active[i] = kind[i] === KIND.RIVER || kind[i] === KIND.BRIDGE ? 0 : 1;
+    L[i] = fixed[i] ? fixedY[i] : -SENTINEL;
+    natural[i] = Math.round(raw[i]);
+  }
+  relax(L, active, 1);
+  // The downward sweep already includes every fixed point. Its minimum over
+  // all sources therefore includes the upper envelope of the fixed points,
+  // without a separate pass to calculate and apply that ceiling.
   const heights = new Int16Array(N);
   for (let i = 0; i < N; i++) {
-    natural[i] = Math.round(raw[i]);
-    heights[i] = fixed[i] ? fixedY[i] : clamp(natural[i], L[i], U[i]);
+    heights[i] = fixed[i] ? fixedY[i] : Math.max(natural[i], L[i]);
   }
   relax(heights, active, -1);
   for (let i = 0; i < N; i++) heights[i] = active[i] ? Math.max(L[i], heights[i]) : (kind[i] === KIND.BRIDGE ? fixedY[i] : natural[i]);
@@ -767,13 +780,17 @@ function buildTerrain() {
   // bed) are flooded too, so no water face ever stands over open ground.
   const wet = [];
   for (let i = 0; i < N; i++) if (water[i] && kind[i] !== KIND.BRIDGE) wet.push(i);
+  const flood = j => {
+    if (water[j] || kind[j] === KIND.BRIDGE || heights[j] >= RIVER.surfaceY) return;
+    water[j] = RIVER.surfaceY;
+    wet.push(j);
+  };
   while (wet.length) {
     const i = wet.pop(), x = i % SX;
-    for (const j of [x > 0 ? i - 1 : -1, x < SX - 1 ? i + 1 : -1, i - SX, i + SX]) {
-      if (j < 0 || j >= N || water[j] || kind[j] === KIND.BRIDGE || heights[j] >= RIVER.surfaceY) continue;
-      water[j] = RIVER.surfaceY;
-      wet.push(j);
-    }
+    if (x > 0) flood(i - 1);
+    if (x < SX - 1) flood(i + 1);
+    if (i >= SX) flood(i - SX);
+    if (i < N - SX) flood(i + SX);
   }
   // Keep the bed under bridge decks for the generator.
   const ground = new Int16Array(N);
@@ -879,7 +896,7 @@ function buildTerrain() {
       continue;
     }
     // Shell-churned ground in the contested middle around C and D.
-    const shelled = Math.max(1 - Math.hypot(px - 384, pz - 384) / 110, 1 - Math.hypot(px - 486, pz - 262) / 70);
+    const shelled = Math.max(shellWeight(px - 384, pz - 384, 110), shellWeight(px - 486, pz - 262, 70));
     if (shelled > 0) {
       const n = valueNoise(px / 7, pz / 7, 167);
       if (n > 0.62 - shelled * 0.5) { surface[i] = n > 0.8 - shelled * 0.3 ? SCORCHED_EARTH : MUD; continue; }
