@@ -17,15 +17,28 @@ import { hullSeatIds } from '../server/bot-commander.js';
 import { mulberry32 } from '../shared/noise.js';
 
 // Reproducible: spread and spawn picks draw from Math.random.
-Math.random = mulberry32(Number(process.env.VB_TEST_SEED ?? 1));
+const seed = Number(process.env.VB_TEST_SEED ?? 1);
+Math.random = mulberry32(seed);
 
 const meta = getMapMeta('frontier');
+// Use the action fixture's epoch for the time-based steering and look
+// cycles. Weather has a separate random source, so seed that timeline too.
+function createGame() {
+  const real = Date.now;
+  Date.now = () => 1_800_000_000_000;
+  try {
+    const game = new GameEngine({ mode: 'conquest', world: createMapState('frontier'), mapMeta: meta, broadcast: () => {} });
+    const policy = game.mode.policy;
+    policy.weather.reset(policy.ledger.startedAt, seed);
+    return game;
+  } finally { Date.now = real; }
+}
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // --- road graph and routes --------------------------------------------------------
 {
-  const game = new GameEngine({ mode: 'conquest', world: createMapState('frontier'), mapMeta: meta, broadcast: () => {} });
+  const game = createGame();
   const graph = roadGraph(game);
   assert(graph.nodes.length > 20, `road graph built from mapMeta.conquest.roads (${graph.nodes.length} nodes)`);
   for (const crossing of meta.conquest.crossings) {
@@ -50,7 +63,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // --- live crews: tank overwatch and jeep squad rides ----------------------------------
 {
-  const game = new GameEngine({ mode: 'conquest', world: createMapState('frontier'), mapMeta: meta, broadcast: () => {} });
+  const game = createGame();
   const bots = attachBots(game, 16);
   const actions = [];
   const applyInput = game.applyInput.bind(game);
@@ -114,7 +127,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // --- reflexes on a crewed tank: reverse below 40 %, smoke on lock, bail when disabled ---
 function crewedTank() {
-  const game = new GameEngine({ mode: 'conquest', world: createMapState('frontier'), mapMeta: meta, broadcast: () => {} });
+  const game = createGame();
   const bots = attachBots(game, 2);
   const actions = [];
   const applyInput = game.applyInput.bind(game);
@@ -170,7 +183,7 @@ function crewedTank() {
 
 // --- a tank commander waiting for its driver keeps its seat ------------------------------
 {
-  const game = new GameEngine({ mode: 'conquest', world: createMapState('frontier'), mapMeta: meta, broadcast: () => {} });
+  const game = createGame();
   const bots = attachBots(game, 2);
   const actions = [];
   const applyInput = game.applyInput.bind(game);
@@ -226,7 +239,7 @@ function crewedTank() {
 
 // --- human priority -----------------------------------------------------------------
 {
-  const game = new GameEngine({ mode: 'conquest', world: createMapState('frontier'), mapMeta: meta, broadcast: () => {} });
+  const game = createGame();
   const bots = attachBots(game, 8);
   game.addClient('human-driver', 'Human');
   const human = game.entities.get('human-driver');
