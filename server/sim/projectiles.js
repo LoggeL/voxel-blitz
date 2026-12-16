@@ -14,6 +14,7 @@ import {
   AIR,
   BLOCK_HP,
   GRENADE_RESISTANCE,
+  METAL,
   worldDimensions,
 } from '../../shared/worlddata.js';
 import { raycastVoxels } from '../../shared/raycast.js';
@@ -516,7 +517,9 @@ export class ProjectileSystem {
       projectile.directVictim = contact.victim;
       return this.explode(projectile, ctx);
     }
-    if (projectile.hit) return this.explode(projectile, ctx);
+    // The terrain ray can extend past a closer hull or player in this step.
+    // Only the winning voxel contact can cut a steel support.
+    if (projectile.hit) return this.explode(projectile, ctx, projectile.hit);
     return false;
   }
 
@@ -1653,7 +1656,7 @@ export class ProjectileSystem {
     return this.explode(projectile, ctx);
   }
 
-  explode(projectile, ctx) {
+  explode(projectile, ctx, terrainHit = null) {
     if (projectile.type === 'bolt') return this._fizzleBolt(projectile, ctx);
     if (projectile.type === 'glaive') return this._endGlaive(projectile, ctx, 'expire');
     if (projectile.type === 'quarry') return expireQuarry(this, projectile, ctx);
@@ -1722,7 +1725,11 @@ export class ProjectileSystem {
       || projectile.type === 'pulse' || projectile.type === 'bubble') {
       suppressExplosion(owner, origin, rules.damageRadius, hitVictims, ctx);
     }
-    if (rules.terrainRadius > 0) this._destroyTerrain(origin, rules, ctx, owner?.id ?? null);
+    if (rules.terrainRadius > 0) {
+      const tankHit = terrainHit && ctx.vehicles?.combatProfile === 'conquest'
+        && (projectile.vehicleWeapon === 'tankAP' || projectile.vehicleWeapon === 'tankHE');
+      this._destroyTerrain(origin, rules, ctx, owner?.id ?? null, tankHit ? terrainHit : null);
+    }
     ctx.onBlast?.(origin, { key: projectile.weaponKey || projectile.type, radius: rules.damageRadius, ownerId: ownerId ?? null,
       ...(projectile.salvo != null ? { salvo: projectile.salvo } : {}) });
     // A burning blast (the jet's bomb) lights its crater and rim once the
@@ -1812,11 +1819,12 @@ export class ProjectileSystem {
     }
   }
 
-  _destroyTerrain(origin, rules, ctx, cause = null) {
+  _destroyTerrain(origin, rules, ctx, cause = null, tankHit = null) {
     const { sx: SX, sy: SY, sz: SZ } = worldDimensions(ctx);
     const radius = rules.terrainRadius;
     const radiusSquared = radius * radius;
     const candidates = [];
+    let struckSteel = null;
     // Fine-damage maps: cells the blast leaves standing may still lose sub-voxels.
     const fine = ctx.fineDamage === true;
     const fringe = [];
@@ -1835,6 +1843,10 @@ export class ProjectileSystem {
           // Keep the original distance calculation for ordering and damage.
           if (dx * dx + dy * dy + dz * dz > radiusSquared + 1e-9) continue;
           const type = ctx.getBlock(x, y, z);
+          if (type === METAL && tankHit?.x === x && tankHit.y === y && tankHit.z === z) {
+            struckSteel = { x, y, z, type };
+            continue;
+          }
           const resistance = GRENADE_RESISTANCE[type];
           // A hard coarse cell may still hold softer sub-voxels.
           const hard = !Number.isFinite(resistance);
@@ -1848,6 +1860,9 @@ export class ProjectileSystem {
       }
     }
     candidates.sort((left, right) => left.distance - right.distance);
+    // Count the direct hit against the normal budget. The flight ray already
+    // hit the beam's occupied shape, which need not cover its cell centre.
+    if (struckSteel) candidates.unshift(struckSteel);
     // The blast reaches a cell when no other stands on the way to its centre.
     const reaches = (block) => {
       const hit = raycastVoxels(
@@ -1862,7 +1877,7 @@ export class ProjectileSystem {
     const destroyedCells = [];
     for (const block of candidates) {
       if (destroyed >= rules.maxDestroyedBlocks) break;
-      if (!reaches(block)) continue;
+      if (block !== struckSteel && !reaches(block)) continue;
       if (ctx.destroyBlock(block.x, block.y, block.z, cause)) {
         destroyed++;
         destroyedCells.push({ x: block.x, y: block.y, z: block.z, t: block.type });

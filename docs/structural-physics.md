@@ -195,6 +195,10 @@ the cut layers carry (`StructureSystem.checkLoads`, `STRUCTURE_RULES.load`):
   (`world.onBlockChange`, `shared/world/state.js`): explosions, rockets, tank
   shells, bullets, mining, vehicle ramming, Bastion building and NPC breaching,
   TTT traps and restores, training gates, rubble. No call site has to opt in.
+* In Conquest, a direct tank AP or HE hit breaks the one `METAL` cell the
+  server traced through the voxel shape. It counts against the blast's block
+  budget. Splash leaves steel intact. A closer player or vehicle intercepts
+  the hit even if the same simulation step also reaches a beam.
 * **Additions** raise support at once (max-relaxation over a bucket queue).
 * **Removals** queue a pass that runs under `tickBudget` (1500 cell visits per
   tick) and resumes next tick: invalidate every block whose support was

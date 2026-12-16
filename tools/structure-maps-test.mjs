@@ -14,7 +14,7 @@ import { MAP_IDS, createMapState, getMapMeta } from '../shared/worlddata.js';
 import { MODE_IDS, isModeMapCompatible } from '../shared/modes.js';
 import { STRUCTURE_EVENT_KINDS, STRUCTURE_LARGE_WORLD_AREA, STRUCTURE_LARGE_WORLD_RULES, STRUCTURE_RULES } from '../shared/structure.js';
 import { MAX_CHIPPED_CELLS } from '../server/sim/damage-surfaces.js';
-import { AIR, BLOCK_HP, BRICK, GROUND, MC_CLOUD, MC_STONE, STONE, isSolidBlock } from '../shared/world/blocks.js';
+import { AIR, BLOCK_HP, BRICK, GROUND, MC_CLOUD, MC_STONE, METAL, STONE, isSolidBlock } from '../shared/world/blocks.js';
 import { rubbleTier } from '../shared/world/voxel-shapes.js';
 
 let passed = 0;
@@ -406,6 +406,46 @@ for (const [id, mode, x0, y, z0, width, minimum] of [
   }
   engine.restoreWorld();
   ok(world.matchesTemplate(), `${label}: reset leaves no damage`);
+  engine.stop();
+}
+// Trace the actual projectile through authored thin steel on each Conquest map.
+// Check the cut before the support solver can take the neighbouring cells down.
+for (const [id, mode, x, y, z, side] of [
+  ['frontier', 'conquest', 476, 34, 430, -1],
+  ['redrock', 'conquest', 571, 34, 404, 1],
+  ['fjord', 'conquest', 539, 41, 242, 1],
+  ['frontier', 'titanfall', 476, 34, 430, -1],
+]) {
+  const world = createMapState(id);
+  const engine = new GameEngine({ world, mode, mapMeta: getMapMeta(id) });
+  const ctx = engine.contexts.projectiles;
+  for (const weapon of ['tankAP', 'tankHE']) {
+    const label = `${id}/${mode}/${weapon}`;
+    ok(ctx.canAffectWorld() && world.getBlock(x, y, z) === METAL && world.shapeAt(x, y, z), `${label}: live steel post`);
+    const neighbour = world.shapeAt(x, y + 1, z)?.code;
+    const round = engine.projectiles.launchVehicleProjectile({ id: 'driver', team: 'alpha' }, {
+      weapon, origin: [x + 0.5 + side * 7, y + 0.5, z + 0.5], dir: [-side, 0, 0], vehicleId: 'test-tank',
+    }, ctx);
+    for (let i = 0; i < 10 && engine.projectiles.active.has(round.id); i++) engine.step();
+    eq([round.hit?.x, round.hit?.y, round.hit?.z], [x, y, z], `${label}: direct voxel contact`);
+    eq(world.getBlock(x, y, z), mode === 'conquest' ? AIR : METAL, `${label}: only Conquest cuts steel`);
+    eq([world.getBlock(x, y + 1, z), world.shapeAt(x, y + 1, z)?.code], [METAL, neighbour],
+      `${label}: splash leaves adjacent steel intact`);
+    engine.restoreWorld();
+    ok(world.matchesTemplate(), `${label}: reset restores the original post`);
+  }
+  if (id === 'redrock') {
+    // The swept voxel ray reaches the post this tick, but a closer hull
+    // actually took the hit. Only its splash reaches the post.
+    const jeep = engine.vehicles.vehicles.get('alpha-jeep');
+    Object.assign(jeep, { x: x + 2.25, y: y - 0.25, z: z + 0.5, yaw: 0 });
+    const round = engine.projectiles.launchVehicleProjectile({ id: 'driver', team: 'bravo' }, {
+      weapon: 'tankAP', origin: [x + 4.5, y + 0.5, z + 0.5], dir: [-1, 0, 0], vehicleId: 'test-tank',
+    }, ctx);
+    engine.step();
+    eq([round.hit?.x, round.directVehicleId], [x, jeep.id], 'the hull intercepts the same-step terrain hit');
+    eq(world.getBlock(x, y, z), METAL, 'no cut behind an intervening hull');
+  }
   engine.stop();
 }
 console.log(`structure-maps-test: ${passed} checks passed`);

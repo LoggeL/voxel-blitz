@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { CONQUEST_CONTRACT_VERSION } from '../shared/conquest-contract.js';
 import { NetClient } from '../public/js/engine/netclient.js';
 import { applySnapshotBlocks } from '../public/js/combat/feedback.js';
+import { AIR, METAL } from '../shared/world/blocks.js';
 import { createStateApi } from '../shared/world/state.js';
 import { decodeMapFrame } from '../shared/world/serialize.js';
 import { collapseMatrix, collapsePoint, STRUCTURE_EVENT_KINDS } from '../shared/structure.js';
@@ -96,6 +97,12 @@ try {
   for (const peer of [host, observer, halfway])
     await peer.waitForJson((m) => m.t === 'tick' && m.now >= state.now - 0.1, 'settled');
   const structures = (peer) => peer.events.filter((e) => STRUCTURE_EVENT_KINDS.includes(e.kind));
+  for (const peer of [host, observer]) {
+    assert(peer.events.some(e => e.kind === 'projectileExplode' && e.vehicleWeapon === 'tankAP'));
+    const cuts = peer.events.filter(e => e.kind === 'block' && e.x === 571 && e.y === 34 && e.z === 404
+      && e.from === METAL && e.v === AIR);
+    assert.equal(cuts.length, 1, 'one authoritative steel cut reaches each observer');
+  }
   assert.deepEqual(structures(host), structures(observer));
   const lands = structures(host).filter((e) => e.kind === 'collapseLand');
   assert(lands.length > 1, 'secondary structural impacts');

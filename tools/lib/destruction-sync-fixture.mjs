@@ -31,13 +31,14 @@ function blocked(engine) {
 
 serveEngineCommands({
   cutMast(engine) {
-    // The existing roadside sign at Juniper Post. Only remove one
-    // support. All contacts with the fuel canopy are simulated in play.
+    // Let the server resolve flight, the hit on the Juniper Post steel
+    // post and the falling sign's contacts with the fuel canopy.
     if (engine.mode.mode !== 'conquest' || engine.world.mapId !== 'redrock' ||
         !engine.world.matchesTemplate()) throw new Error('Expected pristine Redrock Canyon');
-    const [x,y,z] = [571,34,404];
-    const type = engine.world.getBlock(x, y, z);
-    damageBlock(x, y, z, type, BLOCK_HP[type], engine.contexts.combat, 'sapper');
+    const round = engine.projectiles.launchVehicleProjectile({ id: 'sapper', team: 'alpha' }, {
+      weapon: 'tankAP', origin: [578.5, 34.5, 404.5], dir: [-1, 0, 0], vehicleId: 'test-tank',
+    }, engine.contexts.projectiles);
+    if (!round) throw new Error('Expected tank projectile');
     return true;
   },
   stage(engine) {
