@@ -6,9 +6,9 @@
 
 import { loadingScreen, formatBytes } from '../ui/loading-screen.js';
 import { AssetScheduler } from './asset-scheduler.js';
-import { assetUrl, loadCssChunk } from './asset-url.js';
+import { loadCssChunk } from './asset-url.js';
 import { getBootstrap } from './bootstrap.js';
-import { buildMenuShell, setMenuBackdrop } from '../ui/menu-chrome.js';
+import { buildTrainingCard, buildMenuShell, setMenuBackdrop } from '../ui/menu-chrome.js';
 import { MenuHistory } from '../ui/menu-history.js';
 import { addMenuIcon } from '../ui/menu-icons.js';
 import { musicVolume } from '../audio/music-volume.js';
@@ -225,19 +225,7 @@ export function startMenuBoot() {
   joinStatus.setAttribute('role', 'status');
   joinStatus.setAttribute('aria-live', 'polite');
 
-  const training = el('section', 'vb-training-card', deployment);
-  const trainingImage = el('img', 'vb-training-image', training);
-  trainingImage.src = assetUrl('/assets/maps/killhouse-range.webp');
-  trainingImage.decoding = 'async';
-  trainingImage.alt = 'Covered firing bays in the Killhouse training facility';
-  trainingImage.width = 1280;
-  trainingImage.height = 720;
-  const trainingInfo = el('div', 'vb-training-info', training);
-  el('span', 'vb-step-kicker', trainingInfo).textContent = 'WARM UP';
-  el('h2', '', trainingInfo).textContent = 'KILLHOUSE';
-  const trainingButton = el('button', 'vb-btn vb-training-btn', trainingInfo, 'training-btn');
-  trainingButton.type = 'button';
-  trainingButton.textContent = 'PLAY SOLO';
+  const trainingButton = buildTrainingCard(deployment);
 
   // Showcase column: account callout + career preview placeholder (hydrated non-blocking).
   const showcase = el('aside', 'vb-menu-showcase', primary);

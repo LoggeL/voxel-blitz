@@ -47,6 +47,12 @@ Cut the support under the roadside sign at Juniper Post in Redrock Canyon. Watch
 
 The server resolves the fall, damage along its path, secondary collapses and solid rubble. A player joining during a fall receives the same motion and clock. Small fragments bounce off nearby surfaces locally and have no effect on movement or damage. Run `node tools/multiplayer-fracture-test.mjs` to compare four clients before and after the collapse.
 
+### West Quay demolition
+
+Choose **Demolition** next to Killhouse or open [West Quay](http://localhost:8070/demolition.html) after starting the game locally. Click to swing the hammer, move with WASD, jump with Space and hold Shift to run. Keys 1 through 6 take you to the concrete wall, window, timber shutter, canopy, signal tower and glass walkway. Hit the striped pedestal at site 5 and step back to watch the tower fall. Q toggles quarter speed, M toggles audio and R rebuilds the yard. On touchscreens, drag left to move, drag right to look and tap Swing.
+
+The yard runs locally in the browser at 60 simulation steps per second. It shares the game's sky, particle field, material effects and sounds. Run `node tools/demolition-test.mjs` to check the six sites.
+
 ## Screenshots
 
 Actual browser captures from the game. Arena shots use the built-in fixed-camera capture view, without the gameplay HUD.
@@ -153,7 +159,7 @@ For hosting, forward HTTP and WebSocket traffic to the same port. Match state li
 
 ## Asset credits
 
-Conquest uses the browser module from `@dimforge/rapier3d-compat` 0.19.3 under the [Apache 2.0 license](public/js/vendor/RAPIER-LICENSE.txt).
+West Quay and Conquest use the browser module from `@dimforge/rapier3d-compat` 0.19.3 under the [Apache 2.0 license](public/js/vendor/RAPIER-LICENSE.txt).
 
 Audio sources and usage terms are recorded in [audio credits](public/assets/audio/LICENSES.md). The bundled QR generator includes its [license notice](public/js/vendor/qrcode-generator-2.0.4.LICENSE.txt). Generated audio has separate usage terms from the CC0 recordings.
 

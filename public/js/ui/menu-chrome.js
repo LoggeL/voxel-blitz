@@ -51,6 +51,28 @@ export function disposeMenuBackdrop(root) {
   backdrops.delete(root);
 }
 
+// The lightweight boot shell and the full lobby use the same solo entry points.
+export function buildTrainingCard(deployment) {
+  const training = el('section', 'vb-training-card', deployment);
+  const trainingImage = el('img', 'vb-training-image', training);
+  trainingImage.src = assetUrl('/assets/maps/killhouse-range.webp');
+  trainingImage.decoding = 'async';
+  trainingImage.alt = 'Covered firing bays in the Killhouse training facility';
+  trainingImage.width = 1280;
+  trainingImage.height = 720;
+  const trainingInfo = el('div', 'vb-training-info', training);
+  el('span', 'vb-step-kicker', trainingInfo).textContent = 'WARM UP';
+  el('h2', '', trainingInfo).textContent = 'KILLHOUSE';
+  const trainingButton = el('button', 'vb-btn vb-training-btn', trainingInfo, 'training-btn');
+  trainingButton.type = 'button';
+  trainingButton.textContent = 'PLAY SOLO';
+  const yard = el('a', 'vb-demolition-link', training, 'demolition-link');
+  yard.href = './demolition.html';
+  yard.textContent = 'DEMOLITION';
+  yard.setAttribute('aria-label', 'Play solo demolition at West Quay');
+  return trainingButton;
+}
+
 function buildBrandRail(parent, { context = 'DEPLOYMENT', titleId = '' } = {}) {
   const rail = el('aside', 'vb-brand-rail', parent);
   rail.setAttribute('aria-label', 'Voxel Blitz');

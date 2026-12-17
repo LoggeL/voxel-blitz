@@ -214,7 +214,9 @@ async function captureRoutes(page,port) {
   return captures;
 }
 
-const server = startServer({cwd:root,failureContext:'block damage browser test'});
+// liveClient instruments /js/engine/chunks.js. The production bundle contains
+// a separate ChunkStore class, so the test and the game must load the same module.
+const server = startServer({cwd:root,env:{VB_NO_DIST:'1'},failureContext:'block damage browser test'});
 let browser;
 try {
   const port=await server.port;

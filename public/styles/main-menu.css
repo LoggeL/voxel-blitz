@@ -79,6 +79,8 @@
 #menu .vb-training-info p { display: none; }
 #menu .vb-menu-primary .vb-training-btn { min-height: 34px; padding: 7px; border-color: #b98a45; background: #151c2390; font: 600 10px/1.2 Arial,sans-serif; letter-spacing: .04em; }
 #menu .vb-training-btn::after { content: ' ›'; margin-left: 12px; color: #ffb32d; }
+#menu .vb-demolition-link { position: absolute; z-index: 1; bottom: 12px; left: 12px; width: calc(43% - 13px); padding: 10px 0; border: 1px solid #b98a45; background: #10191ef0; text-align: center; text-decoration: none; color: #ffce7e; font: 700 10px/12px Arial,sans-serif; letter-spacing: .04em; }
+#menu .vb-demolition-link:hover, #menu .vb-demolition-link:focus-visible { background: #ffb32d; color: #15191d; }
 #menu .vb-menu-showcase { align-self: end; justify-self: end; display: flex; flex-direction: column; gap: 14px; width: min(100%,500px); min-width: 0; }
 #menu .vb-menu-footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 40px; border-top: 1px solid #9aabbc60; color: #c0c4c8; font: 500 9px/1.4 var(--font-mono); letter-spacing: .14em; }
 #menu .vb-menu-footer span:last-child { color: #a6b2bc; font-size: 8px; }

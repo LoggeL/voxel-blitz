@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>West Quay • Demolition | Voxel Blitz</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * {box-sizing:border-box; touch-action:none; user-select:none; -webkit-user-select:none}
+    html,body {margin:0; width:100%; height:100%; overflow:hidden; background:#0b1521; color:#fff; font:600 12px/1.5 system-ui,sans-serif}
+    canvas {position:absolute; inset:0; width:100%; height:100%; cursor:crosshair}
+    #aim {position:absolute; left:50%; top:50%; translate:-50% -50%; border-radius:50%; width:5px; height:5px; background:white; box-shadow:0 0 0 1.4px #0009; pointer-events:none}
+    #aim.hot {background:#ffc241; box-shadow:0 0 0 2px #1c2231a6,0 0 0 5px #ffe2a12b}
+    #tools, #hint {position:fixed; left:max(16px,env(safe-area-inset-left)); display:flex; gap:4px; flex-wrap:wrap; right:14px; align-items:center}
+    #tools {top:max(15px,env(safe-area-inset-top)); pointer-events:none}
+    #hint {bottom:max(15px,env(safe-area-inset-bottom)); gap:8px; width:fit-content; padding:10px 15px; max-width:calc(100% - 32px); background:#101a23df; border-left:3px solid #ffb32d; pointer-events:none}
+    b {color:#ffc451}
+    #hint strong {font:italic 22px/1.1 Impact, sans-serif; letter-spacing:.04em}
+    #hint span {font-weight:500; color:#e4e6e9}
+    #hint[hidden],body.playing #hint,body.playing #tools,body.capture #ui,body:not(.touch) .touch-only, .touch .mouse-only {display:none}
+    #slow {position:fixed; right:15px; top:15px; color:#ffd579; text-shadow:0 1px 3px #000}
+    a,button {border:none; border-radius:2px; padding:8px 11px; background:#101a23cf; color:white; font:700 11px system-ui; cursor:pointer; letter-spacing:.04em; text-decoration:none; pointer-events:auto}
+    a:hover,button:hover {background:#233444}
+    #swing,#jump {position:absolute; border:1px solid #fff9; background:#101a2380; color:white; border-radius:50%; width:78px; height:78px; bottom:max(22px,env(safe-area-inset-bottom)); right:max(23px,env(safe-area-inset-right))}
+    #jump {width:52px; height:52px; right:max(112px,calc(env(safe-area-inset-right) + 92px)); bottom:30px}
+    #stick {position:absolute; left:27px; bottom:22px; background:#101a2345; width:97px; height:97px; border:1px solid #fff8; border-radius:50%; pointer-events:none}
+    #stick i {width:40px; height:40px; background:#fffd; position:absolute; border-radius:50%; top:27px; left:27px}
+    .touch #hint {bottom:135px}
+    .touch button, .touch a {min-height:40px; display:flex; align-items:center; justify-content:center}
+    .touch #slow {top:68px}
+    @media(max-width:550px){#tools{left:9px;right:5px;gap:3px}a,button{padding:7px;font-size:10px}}
+  </style>
+</head>
+<body>
+  <canvas aria-label="West Quay demolition range"></canvas>
+  <div id="ui">
+    <div id="aim"></div>
+    <div id="tools">
+      <a href="./" id="back">‹ MENU</a>
+      <button id="next">NEXT SITE</button>
+      <button id="reset">RESET</button>
+      <button id="time">SLOW MO</button>
+      <button id="mute">SOUND OFF</button>
+    </div>
+    <div class="touch-only" id="stick"><i></i></div>
+    <button class="touch-only" id="jump">JUMP</button>
+    <button class="touch-only" id="swing">SWING</button>
+    <div id="hint" role="status">LOADING WEST QUAY…</div>
+    <div id="slow" hidden>0.25×</div>
+  </div>
+  <script type="module" src="./js/demolition/main.js"></script>
+</body>
+</html>

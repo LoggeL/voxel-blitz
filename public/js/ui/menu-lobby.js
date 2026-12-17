@@ -15,7 +15,7 @@ import {
   resolveInviteBase,
   saveName,
 } from './menu-constants.js';
-import { assetUrl, loadCssChunk } from '../boot/asset-url.js';
+import { loadCssChunk } from '../boot/asset-url.js';
 import { LobbyInviteQr } from './lobby-invite-qr.js';
 import { addMenuIcon } from './menu-icons.js';
 import { LobbyBrowser } from './lobby-browser.js';
@@ -30,7 +30,7 @@ import {
   MOUSE_SENSITIVITY,
   SENSITIVITY_PREF_KEY,
 } from '../input-settings.js';
-import { buildMenuShell, setMenuBackdrop, disposeMenuBackdrop } from './menu-chrome.js';
+import { buildTrainingCard, buildMenuShell, setMenuBackdrop, disposeMenuBackdrop } from './menu-chrome.js';
 
 const LEAVE_CONFIRM_MS = 4000;
 const LEAVE_PROMPT = 'PRESS ESC AGAIN TO LEAVE';
@@ -194,19 +194,7 @@ export class MenuLobbyController {
     this.joinStatus.setAttribute('role', 'status');
     this.joinStatus.setAttribute('aria-live', 'polite');
 
-    const training = el('section', 'vb-training-card', deployment);
-    const trainingImage = el('img', 'vb-training-image', training);
-    trainingImage.src = assetUrl('/assets/maps/killhouse-range.webp');
-    trainingImage.decoding = 'async';
-    trainingImage.alt = 'Covered firing bays in the Killhouse training facility';
-    trainingImage.width = 1280;
-    trainingImage.height = 720;
-    const trainingInfo = el('div', 'vb-training-info', training);
-    el('span', 'vb-step-kicker', trainingInfo).textContent = 'WARM UP';
-    el('h2', '', trainingInfo).textContent = 'KILLHOUSE';
-    const trainingButton = el('button', 'vb-btn vb-training-btn', trainingInfo, 'training-btn');
-    trainingButton.type = 'button';
-    trainingButton.textContent = 'PLAY SOLO';
+    const trainingButton = buildTrainingCard(deployment);
     this._playButtons = [quickPlayButton, invasionButton, createLobbyButton, duelButton, trainingButton];
 
     el('aside', 'vb-menu-showcase', primary).setAttribute('aria-label', 'Your account and career');
