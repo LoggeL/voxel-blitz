@@ -1,0 +1,21 @@
+/** What the new-contact callout says about each Iron Choir unit (docs/pve-invasion.md). */
+export const CONTACT_INFO = Object.freeze({
+  mite: { role: 'SWARM CRAWLER', tip: 'Bites and climbs low walls. Spray it down.' },
+  acolyte: { role: 'LINE INFANTRY', tip: 'Volley rifle. Weak point: chest core.' },
+  scythe: { role: 'SPRINTER', tip: 'Blades that hack through walls. Weak point: chest core.' },
+  moth: { role: 'DRONE', tip: 'Circles overhead and stings with arcs. Look up.' },
+  bellringer: { role: 'WALL BREAKER', tip: 'Carries a charge to your wall. Shoot the bell to set it off early.' },
+  warden: { role: 'SHIELD BEARER', tip: 'Tower shield stops bullets. Flank it, weak point: back core.' },
+  hound: { role: 'LEAPER', tip: 'Jumps over walls. Weak point: neck core.' },
+  cantor: { role: 'ROCKET SUPPORT', tip: 'Fires at your turrets from range. Weak point: pipe rack.' },
+  deacon: { role: 'JET INFANTRY', tip: 'Lands behind your walls. Weak point: halo thruster.' },
+  sexton: { role: 'HEAVY DRILLER', tip: 'Eats through walls. Heavy armor, weak point: back core.' },
+  stilt: { role: 'HEAVY WALKER', tip: 'Autocannon, kicks walls in. Weak points: belly core, knees.' },
+  ark: { role: 'DROPSHIP', tip: 'Lands squads behind the wall. Weak points: engines.' },
+  censer: { role: 'MORTAR', tip: 'Lobs shells over your wall. Weak point: censer core.' },
+  seraph: { role: 'GUNSHIP', tip: 'Rocket pods. Shoot two rotors off and it crashes.' },
+  plowshare: { role: 'SIEGE RAM', tip: 'Charges a wide breach. Tank traps stop it, weak point: rear radiator.' },
+  abbot: { role: 'SIEGE TANK', tip: 'Cannon and coax. Use anti-tank weapons, weak point: rear core.' },
+  organist: { role: 'ARTILLERY', tip: 'Telegraphed barrages on walls and posts. Weak point: pipe core.' },
+  cathedral: { role: 'SIEGE TITAN', tip: 'Walks through walls. Break the knee cores, then the heart.' },
+});

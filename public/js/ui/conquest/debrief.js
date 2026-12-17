@@ -105,25 +105,34 @@ export class ConquestDebrief {
     this._sig = '';
   }
 
-  update(results, selfId, selfTeam) {
-    const rows = teamRows(results);
+  /** `coop` (Invasion): one side only, and no Conquest ribbons or medals. */
+  update(results, selfId, selfTeam, { coop = false } = {}) {
+    const rows = teamRows(results).filter(r => !coop || r.team === selfTeam || !selfTeam);
+    this.coop = coop;
+    this.root.dataset.coop = String(coop);
+    this.ribbons.hidden = coop;
+    this.medals.hidden = coop;
+    const awardsTitle = this.awards.querySelector?.('.vb-debrief-title');
+    if (awardsTitle) awardsTitle.textContent = coop ? 'CAREER' : 'RIBBONS & MEDALS';
     const self = selfId == null ? null : rows.find(r => String(r.id) === String(selfId)) ?? null;
-    const sig = JSON.stringify([selfId, selfTeam, rows.map(r => [r.id, r.name, r.team, r.score, r.squad, r.cqr, r.cqm, r.cqp, r.cxp])]);
+    const sig = JSON.stringify([selfId, selfTeam, coop, rows.map(r => [r.id, r.name, r.team, r.score, r.squad, r.cqr, r.cqm, r.cqp, r.cxp])]);
     this.root.hidden = rows.length === 0;
     if (sig === this._sig) return;
     this._sig = sig;
     this._renderMvp(rows, selfTeam);
-    this._renderSelf(conquestPersonalSummary(self));
+    const summary = conquestPersonalSummary(self);
+    if (summary && coop) summary.categories = summary.categories.filter(c => c.id !== 'ribbons');
+    this._renderSelf(summary);
   }
 
   _renderMvp(rows, selfTeam) {
     this.mvpCards.textContent = '';
     const mvps = conquestTeamMvps(rows);
-    for (const team of TEAMS) {
+    for (const team of this.coop ? [selfTeam === 'bravo' ? 'bravo' : 'alpha'] : TEAMS) {
       const mvp = mvps.find(m => m.team === team);
       const card = el('div', 'vb-debrief-mvp-card', this.mvpCards);
       card.dataset.rel = relativeTeam(team, selfTeam);
-      el('span', 'vb-debrief-eyebrow', card).textContent = `${TEAM_DISPLAY[team]} MVP`;
+      el('span', 'vb-debrief-eyebrow', card).textContent = this.coop ? 'SQUAD MVP' : `${TEAM_DISPLAY[team]} MVP`;
       el('strong', 'vb-debrief-name', card).textContent = mvp ? mvp.name : '—';
       el('span', 'vb-debrief-value', card).textContent = mvp ? `${fmt(mvp.score)} PTS` : 'NO SCORE';
     }
@@ -133,7 +142,7 @@ export class ConquestDebrief {
     if (!top) return;
     this.squad.dataset.rel = relativeTeam(top.team, selfTeam);
     const head = el('div', 'vb-debrief-squad-head', this.squad);
-    el('span', 'vb-debrief-eyebrow', head).textContent = `TOP SQUAD · ${TEAM_DISPLAY[top.team]}`;
+    el('span', 'vb-debrief-eyebrow', head).textContent = this.coop ? 'TOP SQUAD' : `TOP SQUAD · ${TEAM_DISPLAY[top.team]}`;
     el('strong', 'vb-debrief-name', head).textContent = top.name;
     el('span', 'vb-debrief-value', head).textContent = `${fmt(top.score)} PTS`;
     const list = el('ol', 'vb-debrief-squad-list', this.squad);

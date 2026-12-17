@@ -1,6 +1,7 @@
 import { isTttRequest } from '../../../shared/ttt.js';
 import { parseBastionPurchase } from '../../../shared/bastion.js';
 import { parseChaosPurchase } from '../../../shared/chaos.js';
+import { parseInvasionAction } from '../../../shared/invasion/actions.js';
 import { getMapDimensions } from '../../../shared/world/dimensions.js';
 import {
   mapForMode,
@@ -262,6 +263,8 @@ export class NetClient {
     this.latestLobbyState = null;
     /** Newest immutable authoritative match snapshot. */
     this.latestMatch = null;
+    /** Newest Invasion unit frame `{t, rows}` (shared/invasion/wire.js); also emitted as 'units'. */
+    this.latestUnits = null;
     /** Authoritative persistent damage, keyed by "x,y,z". */
     this.blockDamage = new BlockDamageMap();
 
@@ -369,6 +372,7 @@ export class NetClient {
     this.spawn = null;
     this.latestLobbyState = null;
     this.latestMatch = null;
+    this.latestUnits = null;
     this.blockDamage.clear();
     this.latestEvents = Object.freeze([]);
     this.latestSnapshots.length = 0;
@@ -757,8 +761,8 @@ export class NetClient {
     return this._sendJson({ t: 'continue', roundId });
   }
 
-  configureLobby({ gameMode, map, bots, duelKillLimit, traitorPercent, conquestVariant }) {
-    return this._sendJson({ t: 'configure', gameMode, map, bots, duelKillLimit, traitorPercent, conquestVariant });
+  configureLobby({ gameMode, map, bots, duelKillLimit, traitorPercent, conquestVariant, invasionDifficulty }) {
+    return this._sendJson({ t: 'configure', gameMode, map, bots, duelKillLimit, traitorPercent, conquestVariant, invasionDifficulty });
   }
 
   setBotDifficulty(id, difficulty) {
@@ -771,7 +775,7 @@ export class NetClient {
 
   /** Buy one exact shared-contract weapon id. */
   buyWeapon(id) {
-    if (!isTttRequest(id) && !isWeaponId(id) && !parseChaosPurchase(id) && !parseBastionPurchase(id)) return false;
+    if (!isTttRequest(id) && !isWeaponId(id) && !parseChaosPurchase(id) && !parseBastionPurchase(id) && !parseInvasionAction(id)) return false;
     return this._sendJson({ t: 'buy', weapon: id });
   }
 
@@ -959,6 +963,7 @@ export class NetClient {
           traitorPercent: msg.traitorPercent,
           traitorCount: msg.traitorCount,
           conquestVariant: msg.conquestVariant,
+          invasionDifficulty: msg.invasionDifficulty,
           gameMode: msg.gameMode,
           map: msg.map,
           members,
@@ -1048,6 +1053,10 @@ export class NetClient {
     this._playerIndexes.set(snapshot, indexById(snapshot.players));
     this.latestSnapshots.push(snapshot);
     if (this.latestSnapshots.length > RING_LEN) this._retainConfirmations(this.latestSnapshots.shift());
+    if (snapshot.units) {
+      this.latestUnits = snapshot.units;
+      this._emit('units', snapshot.units);
+    }
     this._emit('tick', snapshot);
   }
 

@@ -85,6 +85,8 @@ export class VehicleDamageModel {
     if (system.titans && vehicleDef(v)?.armor === 'titan') return system.titans.applyDamage(v, amount, cls, attacker, { point, origin, impactVelocity, sourceTeam }) !== false;
     if (!isDamageClass(cls) && !PHYSICAL_DAMAGE_CLASSES.includes(cls)) return false;
     if (attacker && (system.teamOf(attacker) === v.team || this.engine.mode?.canDamage?.(attacker, v) === false)) return false;
+    // Invasion difficulty: unit weapons hit hulls harder or softer (rams stay physics).
+    if (attacker && cls !== 'collision') amount *= this.engine.mode?.policy?.enemyDamageScale?.(attacker) ?? 1;
     const def = vehicleDef(v), max = def.hp, now = system.nowMs();
     const at = point ?? origin;
     const tank = def.armorModel === 'tank' && cls !== 'collision' && at ? tankArmorHit(v, at, { dir: point ? dir : null, cls, weapon }) : null;

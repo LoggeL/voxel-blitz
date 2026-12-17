@@ -48,13 +48,15 @@ export function expireQuarry(system, p, ctx) {
   return finish(system, p, ctx, [p.x, p.y, p.z], null, true);
 }
 
-function hitBody(p, ctx, victim, start, dir, point, rules, distance) {
+function hitBody(p, ctx, victim, start, dir, point, rules, distance, zone) {
   if (victim.spawnProtectedUntil > ctx.now) return;
   // A glancing touch by the outer edge (or an empty pressure ring) is a
   // body hit. Only the core's centre line through the helmet gets a bonus.
   const straight = p.block && rayPlayerHitboxes(start, dir, occupantHitPose(victim), distance + 0.8);
   const hs = straight?.zone === 'head' && !raycastVoxels(raySolid(ctx), ...start, dir.x, dir.y, dir.z, straight.t);
   const damage = combatDamage(rules.damage * (hs ? WEAPONS.quarry.headMult : 1) * occupantDamageScale(victim));
+  // An Invasion unit takes the hit on the zone touched, with the weapon's class (armour applies).
+  if (victim.unitBody) victim.markHit(zone ?? null, point, infantryDamageClass(WEAPONS.quarry));
   const lethal = victim.takeDamage(damage, hs, p.owner, 'quarry');
   if (victim.lastDamage?.cancelled) return;
   if (!victim.objective && !victim.vehicleId && !victim.npcVehicle) {
@@ -125,7 +127,7 @@ function sweep(system, p, ctx, from, solidAt) {
   } else {
     const point = [body.x, body.y, body.z];
     finish(system, p, ctx, point, null, false);
-    hitBody(p, ctx, body.victim, start, vector, point, rules, bodyT);
+    hitBody(p, ctx, body.victim, start, vector, point, rules, bodyT, body.zone);
   }
   return true;
 }

@@ -10,13 +10,16 @@ export const WATERWORLD_DIMENSIONS = Object.freeze({ sx: 200, sy: 36, sz: 188 })
 export const FRONTIER_DIMENSIONS = Object.freeze({ sx: 768, sy: 80, sz: 768 });
 /** Ironfjord: the 1024 x 112 x 1024 Nordic alpine glacial fjord battlefield. */
 export const FJORD_DIMENSIONS = Object.freeze({ sx: 1024, sy: 112, sz: 1024 });
+/** The Long Watch: the 1024 x 96 x 320 Invasion battlefield, five defence lines west to east. */
+export const LONGWATCH_DIMENSIONS = Object.freeze({ sx: 1024, sy: 96, sz: 320 });
 /** Ashfall: the Titanfall arena, a 224 x 176 m colony (shared/world/ashfall-layout.js). */
 export const ASHFALL_DIMENSIONS = Object.freeze({ sx: 224, sy: SY, sz: 176 });
-export const KNOWN_DIMENSIONS = Object.freeze([DEFAULT_DIMENSIONS, LARGE_DIMENSIONS, TALL_DIMENSIONS, WATERWORLD_DIMENSIONS, FRONTIER_DIMENSIONS, FJORD_DIMENSIONS, ASHFALL_DIMENSIONS]);
+export const KNOWN_DIMENSIONS = Object.freeze([DEFAULT_DIMENSIONS, LARGE_DIMENSIONS, TALL_DIMENSIONS, WATERWORLD_DIMENSIONS, FRONTIER_DIMENSIONS, FJORD_DIMENSIONS, LONGWATCH_DIMENSIONS, ASHFALL_DIMENSIONS]);
 
 /** Authored extents. Legacy maps keep their original voxel scale and footprint. */
 export function getMapDimensions(mapId) {
   if (mapId === 'fjord') return FJORD_DIMENSIONS;
+  if (mapId === 'longwatch') return LONGWATCH_DIMENSIONS;
   // Redrock Canyon shares Frontier's battlefield extents.
   if (mapId === 'frontier' || mapId === 'redrock') return FRONTIER_DIMENSIONS;
   if (mapId === 'harbor' || mapId === 'canyon' || mapId === 'causeway') return LARGE_DIMENSIONS;

@@ -1,0 +1,177 @@
+/**
+ * Read model of the Invasion HUD. Pure: every value comes from match.conquest.invasion
+ * (docs/pve-invasion-contract.md), the map statics or the player rows.
+ */
+import { UNIT_DEFS } from '../../../../shared/invasion/units/index.js';
+import { UNIT_STATE, decodeUnit } from '../../../../shared/invasion/wire.js';
+
+const clamp01 = value => Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+export const roman = n => ROMAN[Math.max(1, Math.min(ROMAN.length - 1, n | 0))];
+export const count = n => Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US');
+export const percent = f => `${Math.round(clamp01(f) * 100)}%`;
+
+export function clock(ms) {
+  const total = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/** The five diamonds, line 1 (east) to line 5 (home). `fill` is the Choir's progress, or ours while retaking. */
+export function linesModel(state) {
+  const rows = Array.isArray(state?.lines) ? state.lines : [];
+  const front = state?.front | 0;
+  return [...rows].sort((a, b) => a.n - b.n).map(line => {
+    const capture = clamp01(line.capture);
+    const isFront = line.n === front;
+    if (line.state === 'lost') {
+      // `reclaim` is null once this build phase's one retake is used: the next lost line is closed.
+      const open = state.phase === 'build' && state.reclaim !== null && line.n === front - 1;
+      const retaken = open ? 1 - capture : 0;
+      if (retaken > 0.005) return { n: line.n, name: line.name, state: 'retaking', front: false, fill: retaken, label: `RETAKING ${percent(retaken)}`, short: percent(retaken) };
+      return { n: line.n, name: line.name, state: 'lost', front: false, fill: 0, label: open ? 'RETAKE' : 'LOST', short: open ? 'RETAKE' : 'LOST' };
+    }
+    if (line.state === 'contested') {
+      const text = capture > 0.005 ? percent(capture) : '';
+      return { n: line.n, name: line.name, state: 'contested', front: isFront, fill: capture, label: 'UNDER ATTACK', short: text || 'ATTACK' };
+    }
+    return { n: line.n, name: line.name, state: 'held', front: isFront, fill: 0, label: isFront ? 'FRONT' : '', short: isFront ? 'FRONT' : '' };
+  });
+}
+
+/** Second row of the lines panel. */
+export function waveModel(state, nowMs) {
+  const waves = state?.waves | 0, wave = state?.wave | 0;
+  if (state?.phase === 'build') {
+    const left = Number.isFinite(state.phaseEndsAt) && Number.isFinite(nowMs) ? Math.max(0, state.phaseEndsAt - nowMs) : null;
+    return { phase: 'build', wave: `WAVE ${Math.min(waves, wave + 1)} / ${waves}`, extra: 'BUILD',
+      value: left === null ? '--:--' : clock(left), label: '', urgent: left !== null && left <= 10000 };
+  }
+  if (state?.phase === 'victory') return { phase: 'victory', wave: `WAVE ${wave} / ${waves}`, extra: '', label: '', value: 'LINE HELD', urgent: false };
+  if (state?.phase === 'defeat') return { phase: 'defeat', wave: `WAVE ${wave} / ${waves}`, extra: '', label: '', value: 'OVERRUN', urgent: false };
+  const hostiles = (state?.hostiles?.alive | 0) + (state?.hostiles?.queued | 0);
+  return { phase: 'assault', wave: `WAVE ${wave} / ${waves}`, extra: `THREAT ${roman(state?.threat)}`, label: 'HOSTILES', value: count(hostiles), urgent: false };
+}
+
+const rowsOf = players => (players instanceof Map ? [...players.values()] : Array.isArray(players) ? players : []);
+
+/** Who is ready in the build phase: the humans, by name. */
+export function readyModel(state, players, selfId) {
+  if (state?.phase !== 'build') return null;
+  const ready = new Set((state.ready || []).map(String));
+  const humans = rowsOf(players).filter(p => p && p.id != null && p.bot !== true && !p.npcRole && !String(p.id).startsWith('bot'))
+    .map(p => ({ id: String(p.id), name: String(p.name || p.id), ready: ready.has(String(p.id)), self: String(p.id) === String(selfId) }))
+    .sort((a, b) => (b.self - a.self) || a.name.localeCompare(b.name));
+  const needed = Math.max(state.readyNeeded | 0, 1);
+  return { mine: ready.has(String(selfId)), count: Math.min(ready.size, needed), needed, humans };
+}
+
+const BOSS_TITLES = { CATHEDRAL: 'SIEGE TITAN', ABBOT: 'SIEGE TANK' };
+
+/** state.boss as bar + pips: weak points are the parts whose zone is marked weak, the rest are guns. */
+export function bossModel(state) {
+  const boss = state?.boss;
+  if (!boss || !(boss.maxHp > 0)) return null;
+  const def = UNIT_DEFS.find(d => d.name === boss.name) ?? null;
+  const zones = new Map((def?.zones || []).map(zone => [zone.id, zone]));
+  const weak = [], guns = [];
+  for (const part of boss.parts || []) {
+    const zone = zones.get(part.id);
+    (zone && !zone.weak ? guns : weak).push({ id: part.id, alive: part.alive !== false });
+  }
+  const hp = Math.max(0, boss.hp);
+  return { name: boss.name, title: BOSS_TITLES[boss.name] ?? 'WAR ENGINE', fraction: clamp01(hp / boss.maxHp),
+    hp: `${count(hp)} / ${count(boss.maxHp)}`, weak, guns };
+}
+
+/** Command post of line `n` from the map statics, or null. */
+export function postOf(mapMeta, n) {
+  const line = mapMeta?.invasion?.lines?.find(l => l.n === n);
+  return line?.post ?? null;
+}
+
+/**
+ * Screen-relative bearing in degrees of (x, z) seen from `eye` looking along
+ * (fx, fz): 0 ahead, 90 to the right, 180 behind.
+ */
+export function bearing(eye, fx, fz, x, z) {
+  const dx = x - eye.x, dz = z - eye.z, len = Math.hypot(fx, fz);
+  if (!(len > 1e-6) || Math.abs(dx) + Math.abs(dz) < 1e-6) return 0;
+  return Math.atan2(dx * -fz + dz * fx, dx * fx + dz * fz) * 180 / Math.PI;
+}
+
+/** The front post while the Choir is taking it, or null. */
+export function postAlert(state, mapMeta) {
+  if (!state || state.phase === 'victory' || state.phase === 'defeat') return null;
+  const line = state.lines?.find(l => l.n === state.front);
+  if (!line || line.state !== 'contested') return null;
+  const post = postOf(mapMeta, line.n);
+  if (!post) return null;
+  return { n: line.n, name: line.name, capture: clamp01(line.capture), x: post.x, z: post.z, radius: post.radius ?? 12 };
+}
+
+/**
+ * The end of a wave: how many units are left (the server's count) and where they are (unit rows),
+ * nearest to `eye` first. Null outside of it.
+ */
+export function stragglersModel(state, rows, eye) {
+  const left = state?.phase === 'assault' ? state.stragglers | 0 : 0;
+  if (!(left > 0)) return null;
+  const targets = [];
+  for (const row of rows || []) {
+    const u = decodeUnit(row);
+    if (u.state === UNIT_STATE.DYING) continue;
+    targets.push({ n: u.n, x: u.x, z: u.z, distance: eye ? Math.hypot(u.x - eye.x, u.z - eye.z) : 0 });
+  }
+  targets.sort((a, b) => a.distance - b.distance);
+  if (targets.length > 5) targets.length = 5;
+  return { label: `${left} LEFT`, targets };
+}
+
+/**
+ * Banner of one inv_fx entry, or null. `state` is the latest match.conquest.invasion.
+ * `target` points the banner's arrow at a world position.
+ */
+export function bannersFor(entry, state, mapMeta) {
+  const [kind] = entry;
+  if (kind === 'wave') {
+    const [, n, phase] = entry;
+    if (phase === 'assault') {
+      const boss = n === 12 ? 'THE CATHEDRAL IS COMING' : n === 6 ? 'AN ABBOT LEADS THE COLUMN' : `THREAT ${roman(state?.threat || Math.ceil(n / 2))}`;
+      return [{ key: `wave:${n}`, tone: 'enemy', title: `WAVE ${n} INCOMING`, detail: boss, ms: 4200, priority: 3 }];
+    }
+    if (phase === 'build' && n > 1) return [{ key: `clear:${n - 1}`, tone: 'own', title: `WAVE ${n - 1} CLEARED`, detail: 'REPAIR AND REBUILD', ms: 3800, priority: 3 }];
+    if (phase === 'build') return [{ key: 'clear:0', tone: 'own', title: 'HOLD THE LINES', detail: `${state?.waves || 12} WAVES · BUILD YOUR DEFENSES`, ms: 4200, priority: 2 }];
+    return [];
+  }
+  // A server-worded callout (set pieces, server/modes/conquest/invasion/setpieces/index.js).
+  if (kind === 'banner') {
+    const [, key, title, detail, tone, ms, x, z, stripes, priority] = entry;
+    return [{ key, tone, title, detail, ms, priority, stripes: !!stripes, target: Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null }];
+  }
+  if (kind === 'breach') {
+    const [, line, side, x, , z] = entry;
+    return [{ key: `breach:${line}:${side}`, tone: 'enemy', stripes: true, title: `BREACH · LINE ${line} ${String(side || 'CENTER').toUpperCase()}`,
+      detail: '', ms: 4500, priority: 4, target: Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null }];
+  }
+  if (kind === 'line') {
+    const [, n, what] = entry;
+    if (what !== 'lost') return [];
+    const next = state?.lines?.find(l => l.n > n && l.state !== 'lost') ?? (n < 5 ? state?.lines?.find(l => l.n === n + 1) : null);
+    const out = [{ key: `lost:${n}`, tone: 'danger', stripes: true, title: `LINE ${n} LOST`, detail: next ? '' : 'THE KEEP HAS FALLEN', ms: 3400, priority: 6 }];
+    if (next) {
+      const post = postOf(mapMeta, next.n);
+      out.push({ key: `fall:${next.n}`, tone: 'warn', title: 'FALL BACK', detail: `LINE ${next.n} · ${next.name || ''}`, ms: 6500, priority: 5,
+        target: post ? { x: post.x, z: post.z } : null });
+    }
+    return out;
+  }
+  return [];
+}
+
+/** Banner for a line that was lost in `before` and is held in `after` (the counter-attack worked). */
+export function retakenBanner(before, after) {
+  if (!before || !after || (after.front | 0) >= (before.front | 0)) return null;
+  const line = after.lines?.find(l => l.n === after.front);
+  if (!line || line.state === 'lost') return null;
+  return { key: `retaken:${line.n}:${after.wave}`, tone: 'own', title: `LINE ${line.n} RETAKEN`, detail: line.name || '', ms: 4200, priority: 5 };
+}

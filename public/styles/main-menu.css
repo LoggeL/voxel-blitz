@@ -34,16 +34,31 @@
 #menu .vb-menu-primary #name-input { box-sizing: border-box; width: 100%; height: 44px; min-height: 44px; margin: 0; padding: 8px 12px; border: 1px solid #7f8b9280; border-radius: 1px; background: #060b1090; color: #eee; font: 600 14px/1.2 var(--font-mono); letter-spacing: .04em; }
 #menu .vb-menu-primary #name-input[readonly] { color: #ffce83; }
 #menu .vb-menu-primary .vb-menu-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin: 0; }
-#menu :is(.vb-quick-box,.vb-browse-box,.vb-create-box,.vb-duel-box) { position: relative; min-width: 0; }
-#menu :is(.vb-quick-box,.vb-browse-box) { grid-column: 1/-1; }
+#menu :is(.vb-quick-box,.vb-invasion-box,.vb-browse-box,.vb-create-box,.vb-duel-box) { position: relative; min-width: 0; }
+#menu :is(.vb-quick-box,.vb-invasion-box,.vb-browse-box) { grid-column: 1/-1; }
 #menu .vb-menu-primary .vb-btn { box-sizing: border-box; margin: 0; width: 100%; border-radius: 0; clip-path: var(--menu-cut); border: 1px solid #8d9aa4; background: linear-gradient(125deg,#46515d90,#171d23e6); color: #e6e8ea; box-shadow: inset 0 0 0 2px #ffffff0b; text-align: center; text-indent: 0; transition: filter .15s; }
 #menu .vb-menu-primary .vb-btn:hover { filter: brightness(1.18); }
 #menu .vb-menu-primary .vb-btn:disabled { opacity: .5; cursor: wait; }
-#menu .vb-menu-primary :is(#play-btn,.vb-browse-btn) { min-height: 74px; padding: 12px 28px 28px 46px; font: italic 500 clamp(24px,2.15vw,34px)/1 Impact,'Arial Black',sans-serif; letter-spacing: .025em; }
+#menu .vb-menu-primary :is(#play-btn,#invasion-btn,.vb-browse-btn) { min-height: 74px; padding: 12px 28px 28px 46px; font: italic 500 clamp(24px,2.15vw,34px)/1 Impact,'Arial Black',sans-serif; letter-spacing: .025em; }
 #menu .vb-menu-primary #play-btn { color: #171109; border-color: #ffe298; background: linear-gradient(115deg,#ffd372,#ffac21 55%,#dc830f); box-shadow: inset 0 0 0 2px #ffedb24d; }
+#menu .vb-main-nav-codex { order: 1; gap: .45em; text-decoration: none; }
 #menu .vb-menu-primary .vb-action-hint { position: absolute; bottom: 13px; left: 44px; right: 20px; margin: 0; text-align: center; font: 500 8px/1.2 Arial,sans-serif; letter-spacing: .04em; color: #c9d1d6; white-space: nowrap; pointer-events: none; }
 #menu .vb-menu-primary .vb-quick-box .vb-action-hint { color: #34220c; font-weight: 700; }
 #menu .vb-menu-primary :is(.vb-quick-box,.vb-create-box)::after { display: none; }
+/* INVASION is the headline PvE entry: a tall ember tile with three silhouettes of the Iron Choir. */
+#menu .vb-menu-primary #invasion-btn { min-height: 116px; padding: 16px 132px 46px 54px; text-align: left; color: #fff3ea; font-size: clamp(32px,2.9vw,46px); border-color: #ff7a55; background: radial-gradient(115% 150% at 100% 100%,#ff5a1f70,transparent 64%), linear-gradient(112deg,#a92d17f2,#5b1510f2 52%,#1d0c0cf2); box-shadow: inset 0 0 0 2px #ff8a6b38, inset 0 -22px 34px #ff5a1f26; text-shadow: 0 2px 0 #3a0905; }
+#menu .vb-menu-primary .vb-invasion-box .vb-action-hint { left: 20px; right: 128px; bottom: 14px; text-align: left; white-space: normal; font-weight: 700; font-size: 8.5px; line-height: 1.35; color: #ffc4ae; }
+#menu .vb-invasion-box .vb-action-icon { left: 17px; top: 22px; width: 29px; height: 38px; color: #ff9a7c; }
+#menu .vb-invasion-box::after {
+  content: ''; position: absolute; top: 9px; right: 10px; bottom: 9px; width: 116px; pointer-events: none;
+  background: linear-gradient(#ffc09c, #ff5a24); opacity: .72; transition: opacity .15s;
+  --choir-mask: url('/assets/invasion/icons/acolyte.svg') left bottom / 30px 30px no-repeat,
+    url('/assets/invasion/icons/stilt.svg') 28px bottom / 44px 44px no-repeat,
+    url('/assets/invasion/icons/cathedral.svg') right bottom / 82px 82px no-repeat;
+  -webkit-mask: var(--choir-mask); mask: var(--choir-mask);
+}
+#menu .vb-invasion-box:has(.vb-btn:disabled)::after { opacity: .25; }
+#menu .vb-invasion-box:has(.vb-btn:hover:not(:disabled))::after { opacity: 1; }
 #menu .vb-action-icon { position: absolute; left: 16px; top: 24%; width: 28px; height: 42%; color: #c4cdd3; pointer-events: none; }
 #menu .vb-quick-box .vb-action-icon { color: #8d510c; }
 #menu .vb-menu-primary :is(.vb-create-lobby-btn,#create-duel-btn) { min-height: 62px; padding: 10px 6px 10px 30px; font: 500 clamp(11px,1.03vw,16px)/1.2 Impact,'Arial Black',sans-serif; letter-spacing: .01em; }
@@ -80,11 +95,18 @@
   #menu .vb-menu-eyebrow { margin-bottom: 8px; }
   #menu h1.vb-deployment-title { font-size: 48px; margin-bottom: 10px; }
   #menu .vb-menu-primary .vb-sub { margin-bottom: 12px; }
-  #menu .vb-menu-primary :is(#play-btn,.vb-browse-btn) { min-height: 64px; }
-  #menu .vb-menu-primary :is(.vb-create-lobby-btn,#create-duel-btn) { min-height: 52px; }
+  #menu .vb-menu-primary :is(#play-btn,#invasion-btn,.vb-browse-btn) { min-height: 56px; padding-block: 9px 22px; }
+  #menu .vb-menu-primary .vb-action-hint { bottom: 9px; }
+  #menu .vb-menu-primary :is(.vb-create-lobby-btn,#create-duel-btn) { min-height: 46px; }
   #menu .vb-menu-deployment { gap: 12px; }
   #menu .vb-training-card { min-height: 96px; }
   #menu .vb-training-info { padding-block: 8px; }
+  #menu .vb-menu-primary #invasion-btn { min-height: 88px; padding-block: 10px 36px; font-size: 32px; }
+  #menu .vb-menu-primary .vb-invasion-box .vb-action-hint { bottom: 9px; }
+  #menu .vb-invasion-box .vb-action-icon { top: 13px; height: 30px; }
+}
+@media (max-width: 1050px) {
+  #menu .vb-main-nav-codex .vb-nav-wide { display: none; }
 }
 @media (max-width: 1050px) and (min-width: 761px) {
   #menu .vb-brand-rail { gap: 16px; }
@@ -107,6 +129,10 @@
   #menu .vb-menu-primary-body { padding: 20px; }
   #menu h1.vb-deployment-title { font-size: clamp(44px,12vw,62px); }
   #menu .vb-menu-primary :is(#play-btn,.vb-browse-btn) { font-size: 28px; }
+  #menu .vb-menu-primary #invasion-btn { min-height: 112px; padding: 16px 96px 48px 50px; font-size: clamp(27px,8.4vw,38px); }
+  #menu .vb-menu-primary .vb-invasion-box .vb-action-hint { left: 16px; right: 94px; }
+  #menu .vb-invasion-box .vb-action-icon { left: 15px; }
+  #menu .vb-invasion-box::after { width: 82px; right: 8px; --choir-mask: url('/assets/invasion/icons/stilt.svg') left bottom / 32px 32px no-repeat, url('/assets/invasion/icons/cathedral.svg') right bottom / 58px 58px no-repeat; }
   #menu .vb-menu-primary :is(.vb-create-lobby-btn,#create-duel-btn) { font-size: 14px; }
   #menu .vb-menu-footer { min-height: 38px; font-size: 8px; }
   #menu .vb-menu-footer span:last-child { display: none; }

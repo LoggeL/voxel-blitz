@@ -1,5 +1,6 @@
 import { redrockAtmosphere, resolveRedrockWeather } from './redrock-atmosphere.js';
 import { fjordAtmosphere, resolveFjordWeather } from './fjord-atmosphere.js';
+import { longwatchAtmosphere, resolveLongwatchWeather } from './longwatch-atmosphere.js';
 import { isBattlefieldMap } from '../../../shared/world/battlefields.js';
 
 /**
@@ -320,6 +321,7 @@ const FRONTIER_PRESETS = {
 export function resolveWeather(meta, override = null) {
   if (meta?.id === 'redrock') return resolveRedrockWeather(meta, override);
   if (meta?.id === 'fjord') return resolveFjordWeather(meta, override);
+  if (meta?.id === 'longwatch') return resolveLongwatchWeather(meta, override);
   const wanted = override ?? meta?.conquest?.weather ?? null;
   return FRONTIER_WEATHER.includes(wanted) ? wanted : 'golden';
 }
@@ -344,7 +346,8 @@ function frontierAtmosphere(weather) {
 export function mapAtmosphere(mapId, { weather = null } = {}) {
   const palette = mapId === 'frontier' ? frontierAtmosphere(weather)
     : mapId === 'redrock' ? redrockAtmosphere(weather)
-    : mapId === 'fjord' ? fjordAtmosphere(weather) : PALETTES[mapId] || {};
+    : mapId === 'fjord' ? fjordAtmosphere(weather)
+    : mapId === 'longwatch' ? longwatchAtmosphere(weather) : PALETTES[mapId] || {};
   const battlefield = isBattlefieldMap(mapId) || mapId === 'fjord';
   return {
     ...DEFAULT,

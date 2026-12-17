@@ -6,6 +6,7 @@ import { airspaceFor, apronFor } from './airspace.js';
 import { frontierTopY } from './frontier-terrain.js';
 import { redrockTopY } from './redrock-terrain.js';
 import { fjordTopY } from './fjord-terrain.js';
+import { longwatchTopY } from './longwatch/terrain.js';
 import { isBattlefieldMap } from './battlefields.js';
 import { createShapeColumns, decodeShape, shapeHasMaterial, uniformMaterial } from './voxel-shapes.js';
 import { GroundField, templateGroundField } from './ground-field.js';
@@ -15,11 +16,12 @@ const APRON_TERRAINS = Object.freeze({
   frontier: Object.freeze({ dimensions: getMapDimensions('frontier'), topY: frontierTopY }),
   redrock: Object.freeze({ dimensions: getMapDimensions('redrock'), topY: redrockTopY }),
   fjord: Object.freeze({ dimensions: getMapDimensions('fjord'), topY: fjordTopY }),
+  longwatch: Object.freeze({ dimensions: getMapDimensions('longwatch'), topY: longwatchTopY }),
 });
 
 /**
  * The airspace apron of a map (shared/world/airspace.js), or null: a
- * battlefield (Frontier, Redrock, Ironfjord) at its authored size, whose rim
+ * battlefield (Frontier, Redrock, Ironfjord, The Long Watch) at its authored size, whose rim
  * the pure terrain builder supplies.
  */
 export function mapApron(mapId, dimensions) {

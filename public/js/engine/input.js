@@ -835,7 +835,8 @@ export class Input {
       if (frame.pressed.slotUp) this._stepGrenadePouch(-1);
       if (frame.pressed.grenadePouch) this._stepGrenadePouch(1);
     } else {
-      if (frame.pressed.slotUp) this._switchQueue -= 1;
+      // Invasion takes D-pad up for build mode (public/js/invasion/build).
+      if (frame.pressed.slotUp) { if (this.padBuildClaim?.()) this._buildToggleQueued = true; else this._switchQueue -= 1; }
       // Seated, D-pad down is the vehicle camera view (ConquestHud.padInput), not the pouch.
       if (frame.pressed.grenadePouch && !this._buildMode && !this._vehicleSeatContext) {
         this._padPouchHeld = true;
@@ -856,8 +857,9 @@ export class Input {
       this._padPouchHeld = false;
       this._padPouchSpent = false;
     }
-    if (frame.pressed.lastWeapon) this._lastWeaponReq = true;
-    if (frame.pressed.buy) this._buyMenuQueued = true;
+    if (frame.pressed.lastWeapon && !(this._buildMode && this.padBuildClaim)) this._lastWeaponReq = true;
+    // With the claim, D-pad right is SPOT alone.
+    if (frame.pressed.buy && !this.padBuildClaim?.()) this._buyMenuQueued = true;
     if (frame.pressed.zoom) this._zoomStepQueue += 1;
     if (frame.pressed.pause) this._pauseHandler?.();
     this._padScoreboard = frame.held.scoreboard;

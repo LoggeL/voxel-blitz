@@ -1,0 +1,214 @@
+# Invasion: Co-op-PvE gegen die Iron Choir
+
+Status: spielbar (Stand 17. Dezember 2026). Invasion ist der neue PvE-Modus
+und löst Bastion als Hauptmodus ab. Bastion bleibt im Code und spielbar.
+Maßgeblich für alle Zahlen sind `shared/invasion/rules.js`,
+`shared/invasion/build.js` und die Einheitenwerte in `shared/invasion/units/`.
+
+Referenzen: [Fraktion](design/invasion/faction-reference.png),
+[HUD (gewählt: A, Boss-Balken aus C)](design/invasion/hud-a-reference.png).
+
+## So testest du es
+
+1. `cd /Users/logge/Documents/Projects/voxel-blitz-pve`
+2. `PORT=8177 VB_NO_DIST=1 npm start`
+3. `http://localhost:8177` öffnen und **INVASION** klicken.
+4. In der Lobby bei Bedarf die Schwierigkeit wählen, dann **START MATCH**.
+
+Tasten (Standardbelegung):
+
+| Taste | Wirkung |
+| --- | --- |
+| B oder N | Baumodus an/aus |
+| 1 bis 9, 0 | Im Baumodus: Bauwerk 1 bis 10 (Sandsäcke bis Munitionskiste) |
+| Umschalt + 1 / 2 / 3 | Im Baumodus: TESLA COIL / FLAME TURRET / MORTAR PIT |
+| Mausrad | Im Baumodus: Bauwerke durchschalten |
+| Linksklick | Bauen bzw. Support-Ziel bestätigen |
+| R | Bauwerk oder Bombenstreifen drehen |
+| Q / E | Im Baumodus: Reihe kürzer / länger |
+| T | Im Baumodus: anvisiertes Bauwerk reparieren |
+| X halten | Im Baumodus: anvisiertes Bauwerk verkaufen |
+| Esc oder Rechtsklick | Baumodus oder Zielen abbrechen |
+| 5 / 6 / 7 | Außerhalb des Baumodus: AIRSTRIKE / ORBITAL LANCE / RESUPPLY |
+| 8 / 9 / 0 | Außerhalb des Baumodus: SENTRY POD / NAPALM RUN / EMP STRIKE |
+| P | Bereit (beendet den Aufbau früher) |
+| O | Tutorial ein-/ausblenden |
+
+## Fantasie
+
+Ein Team aus Menschen und verbündeten Soldaten hält eine Kette von fünf
+Verteidigungslinien gegen eine Roboterarmee, die Iron Choir. Man baut Mauern,
+Tore und Geschütze, die Armee rennt dagegen an, die Mauern reißen, verlieren
+Steine und brechen schließlich ein. Fällt der Kommandoposten einer Linie, zieht
+sich das Team zur nächsten zurück. Die Gegner werden von Welle zu Welle größer,
+bis am Ende ein 24 Meter hoher Titan über die Karte läuft.
+
+## Ablauf
+
+- Modus-ID `invasion`, Karte `longwatch`. 1 bis 8 Menschen, ein Team (west).
+- 12 Wellen. Vor Welle 1: 60 s Aufbau. Zwischen den Wellen: 40 s Aufbau, endet
+  früher, wenn alle Menschen bereit sind (frühestens nach 8 s).
+- Gegner kommen von Osten (+X) und laufen auf den Kommandoposten der
+  vordersten gehaltenen Linie zu.
+- **Kommandoposten** funktionieren wie Conquest-Flaggen: Stehen Gegner im Ring
+  und kein Verteidiger, füllt sich der Balken (25 s, mit mehr Gegnern
+  schneller, mit einem Verteidiger im Ring eingefroren, ohne Gegner läuft er
+  zurück). Voll = Linie verloren, die Front springt eine Linie nach Westen,
+  die Welle läuft weiter.
+- **Gegenangriff**: In einer Aufbauphase kann die zuletzt verlorene Linie
+  zurückerobert werden (12 s im Ring stehen). Dann springt die Front wieder
+  nach Osten.
+- **Sieg**: Welle 12 überstanden (Cathedral zerstört, keine Gegner mehr).
+  **Niederlage**: Linie 5 verloren.
+- **Tod**: Respawn nach 8 s an der vordersten gehaltenen Linie (Deploy-Punkt
+  westlich des Kommandopostens). Kein Ticket-System.
+
+## Linien (West nach Ost)
+
+| Linie | Name | Gelände |
+| --- | --- | --- |
+| 5 | LONGWATCH KEEP | Heimatfestung: Radar, Fuhrpark, Landeplatz, alte Ringmauer |
+| 4 | STAUSTUFE | Staudamm mit Serpentinenstraße und Felsflanken |
+| 3 | BRÜCKENAU | Flussstadt mit drei Brücken und zerstörbaren Häusern |
+| 2 | KALKBRUCH | Kalksteinbruch mit zwei Engstellen und hohen Terrassen |
+| 1 | DORNFELD | Offenes Ackerland mit Hecken, Gräben, Hofruinen |
+| – | THE FORGE | Gegnerseite: Schmelzen, Orgelpfeifen-Schlote, Landefelder |
+
+## Set-Pieces pro Linie
+
+Jede Linie hat einen Gegenschlag, einmal pro Match, mit 3 s Vorwarnung. Schaden
+nehmen nur Einheiten der Choir.
+
+| Linie | Auslöser | Was passiert |
+| --- | --- | --- |
+| 1 DORNFELD | Linie fällt | Treibstofflager und zwei Getreidesilos explodieren, das Dorf brennt 30 s |
+| 2 KALKBRUCH | Linie fällt | Die Westwand des Steinbruchs stürzt über den Posten, Überlebende sind betäubt, der Südengpass bleibt verschüttet |
+| 3 BRÜCKENAU | Linie fällt | Die Hauptbrücke wird gesprengt. Am Boden geht es nur über Nord- und Südbrücke, in der nächsten Welle ist der mittlere Einfall zu |
+| 4 STAUSTUFE | Linie fällt | Flutwelle vom Damm: leichte und mittlere Maschinen werden zerstört, schwere betäubt und gebremst, der Nachschub wartet 26 s |
+| 5 LONGWATCH KEEP | Posten halb eingenommen | Die Festungsgeschütze feuern über Posten und alle drei Wege, der Balken fällt um 30 % zurück und bleibt 10 s unten |
+
+## Die Iron Choir
+
+Gemeinsame Formensprache: knochenweiße Keramikplatten über dunklem Stahl,
+Messinggelenke, Bögen, Glocken und Orgelpfeifen, bernsteinfarbene Sehschlitze.
+Schwachstellen sind immer grell orange leuchtende Kerne.
+
+Panzerklassen (Faktor auf Kleinwaffen; Sprengstoff, Raketen, Panzerabwehr und
+Schwachstellen ignorieren die Klasse): `light` 1,0 · `medium` 0,6 ·
+`heavy` 0,25 · `siege` 0,1.
+
+| ID | Name | Klasse | HP | m/s | Höhe | Rolle | Schwachstelle | Ab Welle |
+| --- | --- | --- | ---: | ---: | ---: | --- | --- | ---: |
+| `mite` | MITE | light | 40 | 6,5 | 0,6 | Schwarmkrabbler, beißt, klettert über niedrige Mauern | – | 1 |
+| `acolyte` | ACOLYTE | light | 110 | 3,6 | 1,9 | Schützenlinie mit Salvengewehr | Brustkern | 1 |
+| `scythe` | SCYTHE | light | 160 | 6,0 | 2,0 | Sprintet, zwei Klingen, hackt auf Mauern | Brustkern | 2 |
+| `moth` | MOTH | light | 60 | 9,0 | 0,8 | Fliegende Drohne, umkreist und sticht mit Lichtbögen | – | 2 |
+| `bellringer` | BELLRINGER | medium | 240 | 4,2 | 2,3 | Trägt eine Glockenladung an die Mauer und zündet | Glocke (zündet sofort) | 3 |
+| `warden` | WARDEN | medium | 280 | 2,8 | 2,1 | Turmschild fängt Kugeln von vorn, Schrot auf kurz | Rückenkern | 4 |
+| `hound` | HOUND | light | 190 | 8,5 | 1,2 | Vierbeiner, springt über Mauern | Kern im Nacken | 4 |
+| `cantor` | CANTOR | medium | 210 | 3,0 | 2,1 | Orgelpfeifen-Raketen auf Distanz, gern auf Türme | Pfeifenrack | 5 |
+| `deacon` | DEACON | medium | 250 | 4,0 | 2,2 | Jetpack, setzt hinter Mauern auf | Halo-Triebwerk | 5 |
+| `sexton` | SEXTON | heavy | 1400 | 2,6 | 2,8 | Zwei Bohrer, frisst sich durch Mauern | Rückenkern | 6 |
+| `stilt` | STILT | heavy | 2200 | 3,4 | 6,0 | Läufer mit Maschinenkanone, tritt Mauern ein | Bauchkern, Knie | 6 |
+| `ark` | ARK | heavy | 3000 | 14 | 5,0 | Fliegender Transporter, setzt Trupps hinter der Mauer ab | Triebwerke | 6 |
+| `censer` | CENSER | heavy | 900 | 2,4 | 2,6 | Mörser über die Mauer | Rauchfass-Kern | 7 |
+| `seraph` | SERAPH | heavy | 1600 | 12 | 2,5 | Kampfflieger mit Raketenkästen | Rotoren (zwei weg = Absturz) | 8 |
+| `plowshare` | PLOWSHARE | siege | 3500 | 5,0 | 3,2 | Ramme: nimmt Anlauf und reißt eine breite Bresche | Heckkühler | 9 |
+| `abbot` | ABBOT | siege | 11000 | 3,0 | 4,2 | Belagerungspanzer, Kanone und Koax-MG. Miniboss in Welle 6, kommt in 10 und 12 wieder | Heckkern | 6 |
+| `organist` | ORGANIST | siege | 4500 | 1,8 | 6,5 | Sechsbeinige Artillerie, angekündigte Salven auf Mauern und Posten | Pfeifenkern | 11 |
+| `cathedral` | CATHEDRAL | siege | 14000 | 1,45 | 24 | Boss: vier Geschütze, Stampfer, wirft Mites aus, läuft durch Mauern | Kniekerne, danach Herzkern | 12 |
+
+HP sind Grundwerte (VETERAN, ein Mensch). Bei der CATHEDRAL sind die 14.000 HP
+nur der Herzkern; dazu haben die vier Kniekerne je 3.000 und die vier
+Geschütztürme je 1.400 HP.
+
+### Aufgestiegene Gegner
+
+Ab Welle 7 kommt ein Teil der Gegner als **ASCENDED**: größer, zäher,
+gold-glühende Kanten und genau ein zusätzlicher Trick (Standard: 1,3-fach groß,
+1,8-fache HP, 1,3-facher Schaden; einzelne Typen weichen ab). Anteil auf
+VETERAN: 10 % ab Welle 7, 20 % ab Welle 9, 30 % ab Welle 11, multipliziert mit
+dem Faktor der Schwierigkeit. ABBOT, CATHEDRAL und von anderen Gegnern
+ausgeworfene Einheiten steigen nie auf. Ein Abschuss gibt doppelten Supply und
+doppelte XP.
+
+## Wellen
+
+Ein Direktor kauft jede Welle aus einem Budget:
+`(40 + 30 × (Welle − 1) + 2 × (Welle − 1)²) × Teamgröße × Schwierigkeit`
+(Teamgröße siehe unten). Neue Einheiten werden in ihrer Einführungswelle
+garantiert gezeigt. Gleichzeitig leben
+`min(120, 40 + 5 × Welle + 16 × Teamgröße)` Gegner; der Rest wartet in der
+Schlange. Welle 6 hat den Miniboss ABBOT, Welle 12 die CATHEDRAL.
+
+## Schwierigkeit
+
+Der Host wählt sie in der Lobby. Faktoren gegenüber VETERAN (Standard):
+
+| Stufe | Wellenbudget | Gegner-HP | Gegnerschaden | Supply-Einnahmen | Anteil ASCENDED |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| RECRUIT | 0,55 | 0,6 | 0,4 | 1,4 | 0,6 |
+| VETERAN | 1 | 1 | 1 | 1 | 1 |
+| NIGHTMARE | 1,35 | 1,3 | 1,4 | 0,85 | 1,4 |
+
+Startkasse und Verkaufserlöse bleiben gleich.
+
+## Mehrspieler-Skalierung
+
+- **Teamgröße** = `0,7 + 0,3 × Menschen + 0,1 × Verbündete` (höchstens 12
+  Verbündete zählen). Sie geht in Wellenbudget und Zahl der gleichzeitig
+  lebenden Gegner ein.
+- **ABBOT und CATHEDRAL**: +50 % HP (samt Teilen) je Mensch über den ersten
+  hinaus, gezählt beim Erscheinen. Zu viert also das 2,5-Fache.
+- **Startkasse**: +400 Supply je Mensch über den ersten hinaus.
+- **Einnahmen**: Wellenprämien wachsen leicht mit der Teamgröße, Abschussprämien
+  werden in späteren Wellen durch die Wurzel der Teamgröße geteilt.
+
+## Bauen
+
+Teamkasse **Supply**: Start 1500, dazu Abschüsse und Wellenprämien. Abschüsse
+zahlen ab Welle 4 immer weniger (in Welle 12 noch 30 %), eine verlorene Linie
+bringt einmalig 1500 für die neue Front. Verkaufen gibt 50 % zurück. Bauen geht
+in der Bauzone der vordersten gehaltenen Linie, auch während einer Welle (dann
+mit Bauzeit). Es gibt 13 Bauwerke:
+
+| Bauwerk | Supply | HP | Wirkung |
+| --- | ---: | ---: | --- |
+| SANDBAGS | 60 | 600 | Hüfthohe Deckung, 4 m |
+| WALL | 150 | 2400 | 4 m × 3 m Beton mit Schießscharten |
+| STEEL WALL | 300 | 5500 | 4 m × 4 m, hält auch Panzertreffer aus |
+| GATE | 300 | 3000 | 7 m breit, öffnet für Menschen, Soldaten und eigene Fahrzeuge |
+| RAZOR WIRE | 80 | 300 | Bremst Bodeneinheiten |
+| TANK TRAPS | 120 | 1800 | Sperrt Fahrzeuge, schwere Einheiten und Rammen |
+| MINES | 200 | – | Fünf Minen |
+| MG TURRET | 550 | 700 | Automatisch, gegen leichte Einheiten |
+| AT TURRET | 950 | 900 | Automatisch, bevorzugt schwere Einheiten |
+| AMMO CRATE | 200 | 300 | Munition und Heilung |
+| TESLA COIL | 550 | 750 | Blitz, der durch bis zu 8 leichte und mittlere Einheiten springt, 30 m |
+| FLAME TURRET | 400 | 1200 | Flammenkegel gegen Schwärme auf 17 m, Ziele brennen nach |
+| MORTAR PIT | 900 | 800 | Salven aus drei Granaten auf Gruppen in 16 bis 115 m, braucht freien Himmel |
+
+**Mauern brechen in Stufen**: über 66 % heil, unter 66 % Risse und
+abplatzende Kanten, unter 33 % fallen Steine heraus und es entstehen Löcher,
+bei 0 % stürzt das Segment in Trümmern ein und hinterlässt einen begehbaren
+Schutthaufen. Ein Einbruch löst Sirene, Banner `BREACH · LINE n <NORTH|CENTER|SOUTH>`
+und einen Richtungspfeil aus. Reparatur mit dem Bauwerkzeug, kostet Supply.
+
+## Support-Abrufe
+
+Sechs Abrufe, bezahlt aus der Teamkasse.
+
+| Abruf | Supply | Abklingzeit | Wirkung |
+| --- | ---: | ---: | --- |
+| AIRSTRIKE | 300 | 60 s | Bombenteppich entlang der Blickrichtung |
+| ORBITAL LANCE | 450 | 120 s | 3,5 s Warnring, dann Einschlag mit 12 m Radius |
+| RESUPPLY | 250 | 45 s | Kiste am Fallschirm: Munition, Heilung |
+| SENTRY POD | 500 | 90 s | Kapsel schlägt ein und wird zum Geschütz für 90 s |
+| NAPALM RUN | 550 | 75 s | Jet legt einen 48 m langen Brandstreifen, der 10 s Schaden macht (Panzerung zählt) |
+| EMP STRIKE | 400 | 90 s | Gegner in 18 m stehen 5 s still, Flieger stürzen zu Boden und nehmen Fallschaden |
+
+## Fahrzeuge und Verbündete
+
+An jeder gehaltenen Linie stehen Conquest-Fahrzeuge auf Pads (Panzer, Jeep,
+AT-Jeep, Helikopter), mit Respawn. Verbündete KI-Soldaten füllen das Team auf,
+verteidigen die vorderste Linie und schießen auf die Choir.

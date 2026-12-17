@@ -17,6 +17,7 @@ import { KILL_KEY_ICONS, svgIcon } from './conquest/icons.js';
 import { TITAN_LABELS } from '../../../shared/titan-contract.js';
 import { DamageNumberPool } from './damage-numbers.js';
 import { BASTION_ENEMIES } from '../../../shared/bastion.js';
+import { unitDisplayName, unitIcon } from '../invasion/unit-names.js';
 import { DeathTreatment } from './death-treatment.js';
 import { DamageDirectionIndicator } from './damage-direction.js';
 import { displaySettings } from './display-settings.js';
@@ -56,6 +57,14 @@ function cancelFrameDefault(handle) {
 }
 
 /** Owns transient combat presentation across gameplay HUD rebuilds. */
+
+/** Invasion support calls and defences: credited kills, no weapon slot art. */
+const INVASION_KILL_NAMES = Object.freeze({
+  airstrike: 'AIRSTRIKE', orbital: 'ORBITAL LANCE', napalm: 'NAPALM RUN', emp: 'EMP STRIKE', sentry: 'SENTRY POD',
+  mines: 'MINES', mgturret: 'MG TURRET', atturret: 'AT TURRET', tesla: 'TESLA TOWER', flameturret: 'FLAME TURRET',
+  mortarpit: 'MORTAR PIT',
+});
+
 export class CombatHudController {
   constructor({ dom, matchDom, state, isBuilt, getHudRoot, closeBuyMenuDirect,
     resetScope, setReloadProgress, hideCrosshairForAds, updateCrosshairStress }) {
@@ -148,7 +157,7 @@ export class CombatHudController {
 
   nameFor(id) {
     const key = String(id);
-    return this.names.get(key) ?? (key.startsWith('struct-') ? 'SENTRY' : key);
+    return this.names.get(key) ?? unitDisplayName(key) ?? (key.startsWith('struct-') ? 'SENTRY' : key);
   }
 
   killfeed(ev, selfId = null) {
@@ -166,6 +175,8 @@ export class CombatHudController {
     const row = el('div', classes.join(' '));
     const killer = el('b', '', row);
     killer.textContent = this.nameFor(ev.killer);
+    const killerIcon = ev.ktype ? unitIcon(ev.ktype, '20px') : null;
+    if (killerIcon) killer.prepend(killerIcon);
     const weaponKey = resolveKey(ev.w);
     const throwable = !!(weaponKey && THROWABLE_NAMES[weaponKey]);
     const weapon = el('span', `kf-weapon kf-weapon-${weaponKey || 'world'}`, row);
@@ -180,7 +191,8 @@ export class CombatHudController {
       // Mounted weapons, roadkills and the restricted-area timer have no slot art.
       const icon = svgIcon(globalThis.document, KILL_KEY_ICONS[weaponKey], 'kf-vehicle-icon');
       if (icon) weapon.appendChild(icon);
-    } else if (weaponKey && WEAPON_NAMES[weaponKey]) {
+    } else if (weaponKey && WEAPON_NAMES[weaponKey] && !weaponKey.startsWith('choir_')) {
+      // (Iron Choir weapons have a name and no slot art: they take the world icon.)
       const icon = el('img', 'kf-weapon-icon vb-weapon-art', weapon);
       icon.src = weaponImagePath(weaponKey);
       icon.dataset.weaponId = weaponKey;
@@ -200,7 +212,7 @@ export class CombatHudController {
     const weaponName = el('span', 'kf-weapon-name', weapon);
     weaponName.textContent = throwable
       ? THROWABLE_NAMES[weaponKey]
-      : (WEAPON_NAMES[weaponKey] || 'ENVIRONMENT');
+      : (WEAPON_NAMES[weaponKey] || INVASION_KILL_NAMES[weaponKey] || 'ENVIRONMENT');
     const markers = [];
     if (ev.hs) markers.push('HEADSHOT');
     if (ev.lr) markers.push('LONG RANGE');
@@ -211,6 +223,8 @@ export class CombatHudController {
     }
     const victim = el('span', '', row);
     victim.textContent = this.nameFor(ev.victim);
+    const victimIcon = ev.vtype ? unitIcon(ev.vtype, '20px') : null;
+    if (victimIcon) victim.prepend(victimIcon);
 
     this._appendFeedRow(row);
   }
@@ -472,7 +486,7 @@ export class CombatHudController {
     this._deathTreatment.setBrutality(value);
   }
 
-  setDead(dead, killerName = '', recap = '', cosmetics = null) {
+  setDead(dead, killerName = '', recap = '', cosmetics = null, unitType = null) {
     if (this._disposed) return;
     this.dead = !!dead;
     if (!this.dead) this._deathTreatment.reset();
@@ -501,7 +515,7 @@ export class CombatHudController {
       this.clearOwnDamage();
       if (d.lowhp) d.lowhp.style.opacity = '0';
       this._deathTreatment.activate();
-      this._deathTreatment.showNote(killerName, recap, cosmetics);
+      this._deathTreatment.showNote(killerName, recap, cosmetics, unitType);
     } else {
       this.hideDeathNote();
       const state = this.st;

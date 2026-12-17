@@ -12,9 +12,15 @@ export function createSimulationContexts(engine) {
   // Objectives participate in damage queries, never player movement, firing,
   // suppression, lobby counts or avatar snapshots. Iterate live collections.
   const targets = {
-    *values() { yield* (engine.combatants || engine.entities).values(); if (engine.objectives) yield* engine.objectives.values(); },
-    get(id) { return (engine.combatants || engine.entities).get(id) || engine.objectives?.get(id); },
-    has(id) { return (engine.combatants || engine.entities).has(id) || engine.objectives?.has(id) === true; },
+    *values() {
+      yield* (engine.combatants || engine.entities).values();
+      if (engine.objectives) yield* engine.objectives.values();
+      // Invasion units (server/modes/conquest/invasion/units/system.js).
+      const choir = engine.mode?.policy?.choir;
+      if (choir) yield* choir.bodies();
+    },
+    get(id) { return (engine.combatants || engine.entities).get(id) || engine.objectives?.get(id) || engine.mode?.policy?.choir?.body(id) || undefined; },
+    has(id) { return (engine.combatants || engine.entities).has(id) || engine.objectives?.has(id) === true || !!engine.mode?.policy?.choir?.body(id); },
   };
   // Block and shape together (shared/world/voxel-shapes.js: support travels with the getter).
   // Ad-hoc worlds may lack shapes.

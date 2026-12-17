@@ -1,4 +1,4 @@
-import { cleanCode, el, MAP_LABELS, MAP_PREVIEWS, MODE_LABELS } from './menu-constants.js';
+import { cleanCode, el, INVASION_LABEL, isInvasionLobby, MAP_LABELS, MAP_PREVIEWS, MODE_LABELS, modeLabelFor } from './menu-constants.js';
 import { mountMusicControl } from './music-control.js';
 import { assetUrl, loadCssChunk } from '../boot/asset-url.js';
 
@@ -110,7 +110,7 @@ export class LobbyBrowser {
     const modeLabel = el('label', '', filters);
     modeLabel.textContent = 'GAME MODE';
     this.mode = el('select', '', modeLabel, 'lobby-mode-filter');
-    for (const [value, text] of [['', 'All modes'], ...Object.entries(MODE_LABELS)]) {
+    for (const [value, text] of [['', 'All modes'], ...Object.entries(MODE_LABELS), ['invasion', INVASION_LABEL]]) {
       const option = el('option', '', this.mode); option.value = value; option.textContent = text;
     }
     const availableLabel = el('label', 'vb-browser-available', filters);
@@ -229,9 +229,9 @@ export class LobbyBrowser {
     if (!this.loaded) return;
     const query = this.search.value.trim().toLowerCase();
     const rooms = this.lobbies.filter((room) =>
-      (!this.mode.value || room.gameMode === this.mode.value)
+      (!this.mode.value || (isInvasionLobby(room.gameMode, room.map, room.conquestVariant) ? 'invasion' : room.gameMode) === this.mode.value)
       && (!this.available.checked || room.players < room.capacity)
-      && [room.host, room.code, MAP_LABELS[room.map] || room.map, MODE_LABELS[room.gameMode] || room.gameMode]
+      && [room.host, room.code, MAP_LABELS[room.map] || room.map, modeLabelFor(room.gameMode, room.map, room.conquestVariant)]
         .some((value) => String(value).toLowerCase().includes(query)));
     rooms.sort((a, b) => Number(a.players >= a.capacity) - Number(b.players >= b.capacity) || b.players - a.players);
     this.rows.replaceChildren();
@@ -265,7 +265,7 @@ export class LobbyBrowser {
     preview.loading = 'lazy';
     const info = el('div', 'vb-browser-room-info', row);
     el('h3', '', info).textContent = `${lobby.host}'s lobby`;
-    el('p', '', info).textContent = `${MODE_LABELS[lobby.gameMode] || lobby.gameMode} · ${MAP_LABELS[lobby.map] || lobby.map}`;
+    el('p', '', info).textContent = `${modeLabelFor(lobby.gameMode, lobby.map, lobby.conquestVariant)} · ${MAP_LABELS[lobby.map] || lobby.map}`;
     const meta = el('p', 'vb-browser-room-meta', info);
     el('span', '', meta).textContent = `${lobby.players}/${lobby.capacity} players`;
     const phase = el('span', 'vb-browser-phase', meta);

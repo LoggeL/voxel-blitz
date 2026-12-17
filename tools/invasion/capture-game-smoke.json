@@ -1,0 +1,362 @@
+[
+ {
+  "state": "deployed on Longwatch"
+ },
+ {
+  "eval": "[...document.getElementById(\"game-mode-select\").options].map(o => o.value + \"=\" + o.textContent)",
+  "label": "game mode options"
+ },
+ {
+  "expect": "[...document.getElementById(\"game-mode-select\").options].some(o => o.value === \"bastion\" && !o.disabled)",
+  "label": "Bastion is still available"
+ },
+ {
+  "expect": "s.alive && st.lines.length === 5 && st.front === 1 && st.phase === \"build\"",
+  "label": "map loaded, deployed, build phase at line 1"
+ },
+ {
+  "expect": "s.vehicles.length >= 4",
+  "label": "vehicles spawned"
+ },
+ {
+  "god": true
+ },
+ {
+  "tp": [
+   764,
+   202
+  ]
+ },
+ {
+  "wait": 1.5
+ },
+ {
+  "face": [
+   764.5,
+   32,
+   204.5
+  ]
+ },
+ {
+  "wait": 0.5
+ },
+ {
+  "key": "KeyT",
+  "hold": 0.15
+ },
+ {
+  "wait": 1.8
+ },
+ {
+  "expect": "!!s.vehicleSeat && s.vehicle.type === \"jeep\"",
+  "label": "T enters a jeep"
+ },
+ {
+  "key": "KeyT",
+  "hold": 0.15
+ },
+ {
+  "wait": 1.8
+ },
+ {
+  "expect": "!s.vehicleSeat",
+  "label": "T leaves the jeep"
+ },
+ {
+  "act": "inv:ready"
+ },
+ {
+  "waitFor": "st.phase === \"assault\" && st.wave === 1",
+  "timeout": 40,
+  "label": "READY starts wave 1"
+ },
+ {
+  "waitFor": "inv.units.length >= 5",
+  "timeout": 40,
+  "label": "units spawn"
+ },
+ {
+  "eval": "(window.__u0 = Object.fromEntries(inv.units.map(u => [u.id, [u.x, u.z]])), inv.units.length)",
+  "label": "units at t0"
+ },
+ {
+  "wait": 7
+ },
+ {
+  "expect": "inv.units.filter(u => window.__u0[u.id] && Math.hypot(u.x - window.__u0[u.id][0], u.z - window.__u0[u.id][1]) > 8).length >= 3",
+  "label": "units march"
+ },
+ {
+  "expect": "inv.view.units > 0",
+  "label": "units are drawn"
+ },
+ {
+  "debug": "skip"
+ },
+ {
+  "waitFor": "st.phase === \"build\" && st.wave === 1",
+  "timeout": 30,
+  "label": "wave 1 beaten: build phase"
+ },
+ {
+  "debug": "skip"
+ },
+ {
+  "waitFor": "st.phase === \"assault\" && st.wave === 2",
+  "timeout": 15,
+  "label": "wave 2 starts"
+ },
+ {
+  "waitFor": "inv.units.length > 0",
+  "timeout": 40,
+  "label": "wave 2 units"
+ },
+ {
+  "debug": "skip"
+ },
+ {
+  "waitFor": "st.phase === \"build\" && st.wave === 2 && inv.units.length === 0",
+  "timeout": 30,
+  "label": "wave 2 beaten"
+ },
+ {
+  "tp": [
+   797,
+   117
+  ]
+ },
+ {
+  "wait": 1
+ },
+ {
+  "eval": "(window.__k0 = s.players.find(p => p.id === s.localId).kills)",
+  "label": "kills before"
+ },
+ {
+  "debug": "spawnat:acolyte_797_107"
+ },
+ {
+  "waitFor": "inv.units.some(u => u.type === \"acolyte\" && u.present)",
+  "timeout": 10,
+  "label": "target spawned"
+ },
+ {
+  "face": {
+   "unit": "acolyte"
+  }
+ },
+ {
+  "fire": 2.6,
+  "track": true,
+  "shot": "40-kill",
+  "after": 0.25,
+  "count": 2
+ },
+ {
+  "waitFor": "s.players.find(p => p.id === s.localId).kills > window.__k0",
+  "timeout": 12,
+  "label": "rifle kills the unit"
+ },
+ {
+  "debug": "killall"
+ },
+ {
+  "key": "KeyR"
+ },
+ {
+  "wait": 3
+ },
+ {
+  "god": false
+ },
+ {
+  "debug": "spawnat:acolyte_795_109"
+ },
+ {
+  "debug": "spawnat:acolyte_799_109"
+ },
+ {
+  "debug": "spawnat:scythe_797_108"
+ },
+ {
+  "waitFor": "s.hp < 100",
+  "timeout": 30,
+  "label": "units shoot back"
+ },
+ {
+  "waitFor": "!s.alive",
+  "timeout": 60,
+  "label": "units kill the soldier"
+ },
+ {
+  "wait": 2
+ },
+ {
+  "shot": "41-killed"
+ },
+ {
+  "eval": "[...document.querySelectorAll(\"body *\")].filter(e => !e.children.length && e.offsetParent && /CHOIR|KILLED BY/.test(e.textContent)).map(e => e.textContent).slice(0, 6)",
+  "label": "death card"
+ },
+ {
+  "debug": "killall"
+ },
+ {
+  "deploy": true
+ },
+ {
+  "wait": 1.5
+ },
+ {
+  "expect": "s.alive && s.hp === 100",
+  "label": "respawn works"
+ },
+ {
+  "god": true
+ },
+ {
+  "tp": [
+   797,
+   117
+  ]
+ },
+ {
+  "wait": 1
+ },
+ {
+  "debug": "build:wall_790_94_0"
+ },
+ {
+  "debug": "build:wall_805_94_0"
+ },
+ {
+  "debug": "build:wall_790_98_0"
+ },
+ {
+  "debug": "build:wall_805_98_0"
+ },
+ {
+  "debug": "build:wall_790_102_0"
+ },
+ {
+  "debug": "build:wall_805_102_0"
+ },
+ {
+  "debug": "build:wall_790_106_0"
+ },
+ {
+  "debug": "build:wall_805_106_0"
+ },
+ {
+  "debug": "build:wall_792_91_1"
+ },
+ {
+  "debug": "build:wall_792_108_1"
+ },
+ {
+  "debug": "build:wall_796_91_1"
+ },
+ {
+  "debug": "build:wall_796_108_1"
+ },
+ {
+  "debug": "build:wall_800_91_1"
+ },
+ {
+  "debug": "build:wall_800_108_1"
+ },
+ {
+  "debug": "build:wall_804_91_1"
+ },
+ {
+  "debug": "build:wall_804_108_1"
+ },
+ {
+  "wait": 1.5
+ },
+ {
+  "expect": "inv.structures.length === 16",
+  "label": "16 walls stand"
+ },
+ {
+  "debug": "spawnat:acolyte_796_99"
+ },
+ {
+  "debug": "spawnat:acolyte_798_101"
+ },
+ {
+  "debug": "spawnat:scythe_797_100"
+ },
+ {
+  "debug": "spawnat:acolyte_799_103"
+ },
+ {
+  "debug": "spawnat:scythe_795_103"
+ },
+ {
+  "waitFor": "inv.units.length >= 5",
+  "timeout": 10,
+  "label": "units inside the walls"
+ },
+ {
+  "face": [
+   797,
+   34,
+   108
+  ]
+ },
+ {
+  "wait": 5
+ },
+ {
+  "expect": "inv.units.every(u => u.x > 790 && u.x < 806 && u.z > 90 && u.z < 109.5)",
+  "label": "walls block the units"
+ },
+ {
+  "shot": "42-wall-holds"
+ },
+ {
+  "waitFor": "inv.structures.length < 16",
+  "timeout": 180,
+  "label": "the units break a wall"
+ },
+ {
+  "wait": 2
+ },
+ {
+  "shot": "43-wall-breached"
+ },
+ {
+  "debug": "killall"
+ },
+ {
+  "tp": [
+   700,
+   120
+  ]
+ },
+ {
+  "wait": 1
+ },
+ {
+  "debug": "spawnat:acolyte_800_160"
+ },
+ {
+  "debug": "spawnat:acolyte_803_163"
+ },
+ {
+  "debug": "spawnat:acolyte_797_158"
+ },
+ {
+  "waitFor": "st.front === 2 && st.lines[0].state === \"lost\"",
+  "timeout": 150,
+  "label": "losing Dornfeld moves the front to Kalkbruch"
+ },
+ {
+  "state": "end"
+ },
+ {
+  "expect": "s.shaderErrors.length === 0",
+  "label": "no shader errors"
+ }
+]

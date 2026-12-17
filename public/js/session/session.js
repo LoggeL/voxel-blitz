@@ -14,6 +14,8 @@ const DEFAULT_PERSIST = Object.freeze({
 
 const GAMEPLAY_EVENT_KINDS = Object.freeze([
   'shoot',
+  // Invasion: batched unit and match effects (docs/pve-invasion-contract.md).
+  'inv_fx',
   'quarryGrab',
   // A flying (ballistic) round settled: streak cut, continuation legs, flyby crack.
   'bullet',

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Invasion unit capture</title>
+  <style>
+    html, body { margin: 0; overflow: hidden; background: #7d8288; }
+    canvas { display: block; }
+    #overlay { position: fixed; inset: 0; pointer-events: none; font: 600 13px ui-monospace, Menlo, monospace; color: #14171a; }
+    #overlay .label { position: absolute; padding: 3px 7px; background: rgb(255 255 255 / 0.72); border-radius: 4px; }
+    #overlay .swatch { display: inline-block; width: 10px; height: 10px; margin: 0 5px 0 10px; border-radius: 2px; vertical-align: -1px; }
+  </style>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="overlay"></div>
+  <script type="module" src="./js/capture/invasion-capture.js"></script>
+</body>
+</html>

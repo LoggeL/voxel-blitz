@@ -1,7 +1,7 @@
 import { BOT_DIFFICULTIES, botDifficulty, DEFAULT_BOT_DIFFICULTY } from '../../../shared/bot-difficulty.js';
 import { MAX_TEAM_PLAYERS, hasLobbyTeams, lobbyCapacity } from '../../../shared/lobby-limits.js';
 import { TEAM_DISPLAY } from '../../../shared/conquest-contract.js';
-import { el, loadPref, savePref } from './menu-constants.js';
+import { el, isInvasionLobby, loadPref, savePref } from './menu-constants.js';
 
 /** Conquest shows its teams as WEST/EAST so flag letters never read as teams. */
 const TITANFALL_TEAMS = Object.freeze({ alpha: 'MILITIA', bravo: 'IMC' });
@@ -70,7 +70,9 @@ export class LobbyRoster {
     if (!state) return;
     this.state = state;
     const members = Array.isArray(state.members) ? state.members : [];
-    const teams = hasLobbyTeams(state.gameMode);
+    // Invasion is co-op: everyone is on the defending side.
+    const invasion = isInvasionLobby(state.gameMode, state.map, state.conquestVariant);
+    const teams = hasLobbyTeams(state.gameMode) && !invasion;
     const humans = members.filter(member => !member.bot);
     const ready = humans.filter(member => member.ready).length;
     const counts = { all: members.length, humans: humans.length, bots: members.length - humans.length, waiting: humans.length - ready };
@@ -94,7 +96,9 @@ export class LobbyRoster {
       button.textContent = `${filter.toUpperCase()} (${counts[filter]})`;
       button.setAttribute('aria-pressed', String(filter === this.filter));
     }
-    this.hint.textContent = teams
+    this.hint.textContent = invasion
+      ? 'Co-op: everyone defends the lines together against the Iron Choir.'
+      : teams
       ? (selfIsHost ? `Assign teams in List or Teams view. Up to ${Math.min(MAX_TEAM_PLAYERS, limit)} per team within the ${limit}-player map limit. Changes reset readiness.` : 'The host assigns teams. Team changes reset readiness.')
       : 'Select an operator in Overview to see details in List view.';
     const filtered = members.filter(member => (!this.query || (member.name || '').toLowerCase().includes(this.query))

@@ -5,6 +5,9 @@ import { normalizeWeaponLoadout } from '../../shared/weapon-attachments.js';
 
 export const CAREER_ID = /^(?:[a-f0-9]{64}|account:[a-f0-9]{32})$/;
 export const CAREER_COUNTERS = ['xp', 'kills', 'matches', 'pvpKills', 'wins'];
+/** The Invasion record (server/career-invasion.js), apart from `matches`, `wins` and `kills`: an operation is no
+ * match against players and a unit is no kill. Lifetime sums, except `bestWave`, the highest wave survived. */
+export const INVASION_COUNTERS = ['matches', 'wins', 'waves', 'bestWave', 'units', 'structures'];
 export const emptyProfile = () => ({ xp: 0, kills: 0, matches: 0, pvpKills: 0, wins: 0, mastery: {},
   owned: ['amber', 'rookie'], equipped: { theme: 'amber', title: 'rookie', ...defaultCosmeticLoadout() } });
 const counter = value => Number.isSafeInteger(value) && value >= 0;
@@ -32,6 +35,14 @@ function validateMastery(value) {
   return Object.fromEntries(STORED_WEAPONS.filter(weapon => Object.hasOwn(value, weapon))
     .map(weapon => [weapon, { kills: value[weapon].kills, headshots: value[weapon].headshots,
       ...(value[weapon].botKills > 0 ? { botKills: value[weapon].botKills } : {}) }]));
+}
+/** Null without a single positive counter, so careers and reward receipts of other modes round-trip identically. */
+function validateInvasion(value) {
+  if (value === undefined || value === null) return null;
+  if (!record(value) || INVASION_COUNTERS.some(key => value[key] !== undefined && !counter(value[key])))
+    throw new Error('Invalid career Invasion record');
+  const kept = INVASION_COUNTERS.filter(key => value[key] > 0);
+  return kept.length ? Object.fromEntries(kept.map(key => [key, value[key]])) : null;
 }
 /** Detached per-weapon kill counts for the admission welcome payload. Empty
  * rows are dropped so matches without mastery history send no extra bytes. */
@@ -96,8 +107,9 @@ export function validateProfile(profile) {
     && catalogKind(id, kind) && (kind !== 'weaponSkin' || treeNode(id).weapon === weapon);
   if (Object.entries(equipped.weaponSkins).some(([weapon, id]) => !WEAPON_IDS.includes(weapon) || !validSlot(id, 'weaponSkin', weapon))
     || EQUIPPABLE_SLOTS.some(kind => !validSlot(equipped[kind], kind))) throw new Error('Invalid career cosmetics');
+  const invasion = validateInvasion(profile.invasion);
   const migrated = { ...Object.fromEntries(CAREER_COUNTERS.map(key => [key, profile[key] ?? 0])),
-    mastery: validateMastery(profile.mastery ?? {}), owned: [...profile.owned], equipped };
+    mastery: validateMastery(profile.mastery ?? {}), owned: [...profile.owned], equipped, ...(invasion ? { invasion } : {}) };
   reconcileCareerUnlocks(migrated);
   return migrated;
 }
@@ -106,6 +118,8 @@ export function normalizeCareerProgress(delta) {
   const result = Object.fromEntries(CAREER_COUNTERS.map(key => [key, delta?.[key] ?? 0]));
   if (!Object.values(result).every(counter)) throw new Error('Invalid career reward');
   result.mastery = validateMastery(delta?.mastery ?? {});
+  const invasion = validateInvasion(delta?.invasion);
+  if (invasion) result.invasion = invasion;
   return result;
 }
 
@@ -129,6 +143,16 @@ export function applyCareerProgress(profile, changes, granted = []) {
     next.mastery[weapon] = merged;
   }
   validateMastery(next.mastery);
+  if (changes.invasion) {
+    const previous = profile.invasion || {}, merged = {};
+    for (const key of INVASION_COUNTERS) {
+      const before = previous[key] || 0, gain = changes.invasion[key] || 0;
+      const value = key === 'bestWave' ? Math.max(before, gain) : before + gain;
+      if (!counter(value)) throw new Error('Career reward exceeds supported progress');
+      if (value) merged[key] = value;
+    }
+    next.invasion = merged;
+  }
   Object.assign(profile, next);
   granted.push(...reconcileCareerUnlocks(profile));
   return profile;

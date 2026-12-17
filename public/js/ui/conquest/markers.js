@@ -55,7 +55,7 @@ export class WorldMarkers {
     for (const m of flagModels) {
       seen.add(m.id);
       let n = this.flags.get(m.id);
-      if (!n) { n = flagNode(this.root); this.flags.set(m.id, n); n.letter.textContent = m.id; }
+      if (!n) { n = flagNode(this.root); this.flags.set(m.id, n); n.letter.textContent = m.letter ?? m.id; }
       n.hidden = m.inside;
       n.style.transform = `translate(${m.x.toFixed(1)}px, ${m.y.toFixed(1)}px)`;
       n.dataset.owner = m.owner;

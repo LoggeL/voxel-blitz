@@ -1,0 +1,244 @@
+/**
+ * Invasion client entry. main.js imports this file lazily the first time a snapshot carries
+ * `match.conquest.invasion` and drives it with four calls:
+ *
+ *   client = createInvasionClient(app)    app is the Game instance of main.js
+ *   client.ingest(snapshot)               every consumed snapshot (units + match state)
+ *   client.handleEvent(event)             every gameplay event, including the batched inv_fx
+ *   client.update(frameDt)                every rendered frame
+ *   client.dispose()                      leaving the match
+ *
+ * MODULES
+ * Each system lives in its own file and exports `create(ctx)`, which returns an object with any of
+ *   update(dt, frame)        per rendered frame, after the units were posed
+ *   onEvent(entry)           one inv_fx entry: [kind, ...args] (kinds: see docs/pve-invasion-contract.md)
+ *   onGameEvent(event)       every other gameplay event (hit, kill, die, ...), as main.js receives it
+ *   onState(state, match)    after every snapshot; state = match.conquest.invasion, or null
+ *   dispose()                remove listeners, DOM, meshes
+ * A hook that throws is logged once and the other modules keep running. The files are already wired
+ * into MODULES below: fill them in without touching this file.
+ *
+ *   fx/router.js       core inv_fx kinds, unit deaths, custom unit events; owns ctx.fx
+ *   fx/structures.js   walls, turrets, mines: meshes, damage stages, `wall` / `breach` fx
+ *   fx/defences.js     turrets, mines, ammo crates
+ *   fx/destruction.js  large-scale destruction presentation
+ *   build/index.js     build mode: ghost, placement, repair, sell
+ *   support/index.js   support calls: targeting and `call` fx
+ *   hud/index.js       wave / line / supply / boss HUD layer
+ *   audio.js           Invasion sound
+ *
+ * CTX (one object per match, shared by all modules; getters read the live game)
+ *   ctx.app            the Game instance (escape hatch; prefer the fields below)
+ *   ctx.THREE          the vendored three.js module
+ *   ctx.root           THREE.Group for this mode's world-space objects (hidden during the killcam,
+ *                      removed on dispose)
+ *   ctx.scene ctx.camera ctx.renderer ctx.worldview
+ *   ctx.net            NetClient
+ *   ctx.act(action)    send one 'inv:...' action string over the buy frame (shared/invasion/actions.js);
+ *                      false if it was not sent
+ *   ctx.match          latest match snapshot; ctx.state = ctx.match.conquest.invasion (or null)
+ *   ctx.snapshot       latest consumed snapshot (units, players, serverNow, ...)
+ *   ctx.self ctx.selfId ctx.players   own authoritative row, own id, presented player rows
+ *   ctx.mapMeta        meta of the loaded map
+ *   ctx.serverTime()   presented server time in ms (what units are drawn at), or null
+ *   ctx.getBlock(x, y, z)   client voxel store
+ *   ctx.groundAt(x, y, z)   top of the first block at or below y + 1 in that column (y if none)
+ *   ctx.units          UnitView: get(n|id), partPoint(n, part, local), aimTargets(), stats
+ *   ctx.fx             tracer / explosion / sparks / shards / emit / telegraph / shake (see fx/router.js)
+ *   ctx.effects        weapons Effects (tracers, impacts, projectiles.explosions)
+ *   ctx.particles      ParticleField, may be null
+ *   ctx.cameraShake    CameraShake, may be null
+ *   ctx.sfx            the shared audio engine (public/js/audio/sfx.js)
+ *   ctx.hud            the game HUD (app.hud)
+ *   ctx.player         LocalPlayer (physics, view, shotYaw / shotPitch, alive)
+ *   ctx.input          Input: setBuildMode / consumePlaceRequest / consumeBuildRotate /
+ *                      consumeBuildToggle / setUiCapture / getKeys / uiCaptured
+ *   ctx.onKey(fn)      window keydown listener that is removed on dispose; returns an unsubscribe
+ *
+ * FRAME (reused object passed to update)
+ *   { dt, now (performance.now), serverTime (ms or null), camera, state, match, self }
+ */
+import * as THREE from '../vendor/three.module.js';
+import { getBlock } from '../../../shared/world/client-state.js';
+import { isUnitId } from '../../../shared/invasion/wire.js';
+import { UNIT_DEFS } from '../../../shared/invasion/units/index.js';
+import { sfx } from '../audio/sfx.js';
+import { UnitView } from './units/view.js';
+import { clearUnitNames } from './unit-names.js';
+import * as router from './fx/router.js';
+import * as finale from './fx/finale.js';
+import * as structures from './fx/structures.js';
+import * as destruction from './fx/destruction.js';
+import * as defences from './fx/defences.js';
+import * as build from './build/index.js';
+import * as support from './support/index.js';
+import * as hud from './hud/index.js';
+import * as audio from './audio.js';
+import * as sky from './fx/sky.js';
+import * as bossIntro from './fx/boss-intro.js';
+import * as ambience from './fx/ambience.js';
+import * as pickups from './fx/pickups.js';
+import * as titanWeight from './fx/titan-weight.js';
+import * as wardamage from './fx/wardamage.js';
+import * as outposts from './fx/outposts.js';
+import * as radio from './radio/index.js';
+import * as tutorial from './tutorial/index.js';
+import * as report from './report/index.js';
+import * as unitDamage from './fx/unit-damage.js';
+import * as weakpoints from './fx/weakpoints.js';
+
+// The router is first: it installs ctx.fx for the others.
+const MODULES = [
+  ['router', router], ['finale', finale], ['weakpoints', weakpoints], ['unit-damage', unitDamage],['structures', structures], ['defences', defences], ['destruction', destruction],
+  ['build', build], ['support', support], ['hud', hud], ['audio', audio],
+  ['wardamage', wardamage], ['outposts', outposts], ['sky', sky], ['boss-intro', bossIntro], ['ambience', ambience], ['pickups', pickups], ['titan-weight', titanWeight], ['radio', radio], ['tutorial', tutorial], ['report', report],
+];
+
+function groundAt(x, y, z) {
+  const bx = Math.floor(x), bz = Math.floor(z);
+  for (let by = Math.floor(y + 1), i = 0; i < 96 && by >= 0; i++, by--) if (getBlock(bx, by, bz)) return by + 1;
+  return y;
+}
+
+function createContext(app, root, units, listeners) {
+  return {
+    app, THREE, root, units, fx: null, getBlock, groundAt, sfx,
+    get scene() { return app.worldview?.scene ?? null; },
+    get camera() { return app.camera; },
+    get renderer() { return app.renderer; },
+    get worldview() { return app.worldview; },
+    get net() { return app.net ?? null; },
+    get match() { return app.matchState; },
+    get state() { return app.matchState?.conquest?.invasion ?? null; },
+    snapshot: null,
+    get self() { return app.selfRow; },
+    get selfId() { return app.myId; },
+    get players() { return app.playersCache; },
+    get mapMeta() { return app.mapMeta; },
+    get effects() { return app.effects; },
+    get particles() { return app.particleField ?? null; },
+    get cameraShake() { return app.cameraShake; },
+    get hud() { return app.hud; },
+    get player() { return app.player; },
+    get input() { return app.input; },
+    serverTime() { return app.net?.presentedServerTime?.(performance.now()) ?? null; },
+    act(action) {
+      if (typeof action !== 'string' || !action.startsWith('inv:')) return false;
+      return !!app.net?.buyWeapon?.(action);
+    },
+    onKey(fn) {
+      if (typeof window === 'undefined') return () => {};
+      window.addEventListener('keydown', fn);
+      const off = () => { window.removeEventListener('keydown', fn); listeners.delete(off); };
+      listeners.add(off);
+      return off;
+    },
+  };
+}
+
+export function createInvasionClient(app) {
+  clearUnitNames();
+  const root = new THREE.Group();
+  root.name = 'invasion';
+  (app.liveEffectsGroup ?? app.worldview?.scene)?.add(root);
+  const units = new UnitView({ parent: root, groundAt });
+  app.worldview?.dynamicShadows?.addCasterRoot(units.group);
+  const listeners = new Set();
+  const ctx = createContext(app, root, units, listeners);
+  const modules = [];
+  const guard = (entry, hook, a, b) => {
+    const fn = entry.instance[hook];
+    if (!fn) return;
+    try {
+      fn.call(entry.instance, a, b);
+    } catch (error) {
+      if (!entry.failed.has(hook)) {
+        entry.failed.add(hook);
+        console.error(`[invasion] ${entry.name}.${hook} failed`, error);
+      }
+    }
+  };
+  for (const [name, module] of MODULES) {
+    try {
+      modules.push({ name, instance: module.create(ctx) || {}, failed: new Set() });
+    } catch (error) {
+      console.error(`[invasion] ${name}.create failed`, error);
+    }
+  }
+
+  // Models are built one per frame after the start, so a wave's first sight of a type does not hitch.
+  const prebuild = Object.values(UNIT_DEFS);
+  let warmed = false;
+  const frame = { dt: 0, now: 0, serverTime: null, camera: null, state: null, match: null, self: null };
+  const viewFrame = { serverTime: null, camera: null };
+  let disposed = false;
+  // Structure rows ride only some snapshots; diagnostics keep the latest.
+  let structureRows = [];
+
+  return {
+    ctx,
+    ingest(snapshot) {
+      if (disposed || !snapshot) return;
+      ctx.snapshot = snapshot;
+      if (snapshot.units) units.ingest(snapshot.units);
+      const state = ctx.state, match = ctx.match;
+      if (state?.structures) structureRows = state.structures;
+      for (const entry of modules) guard(entry, 'onState', state, match);
+    },
+    handleEvent(event) {
+      if (disposed || !event) return;
+      if ((event.kind ?? event.e) === 'inv_fx') {
+        if (!Array.isArray(event.list)) return;
+        for (const item of event.list) {
+          if (!Array.isArray(item)) continue;
+          for (const entry of modules) guard(entry, 'onEvent', item);
+        }
+        return;
+      }
+      if (event.kind === 'hit' && isUnitId(event.victim)) units.hit(event.victim);
+      for (const entry of modules) guard(entry, 'onGameEvent', event);
+    },
+    update(dt) {
+      if (disposed) return;
+      if (prebuild.length) {
+        const type = units.typeFor(prebuild.shift());
+        if (type && !warmed && app.renderer?.compileAsync && app.camera && ctx.scene) {
+          warmed = true;
+          // All types share one material: compiling it once covers them all.
+          void app.renderer.compileAsync(units.group, app.camera, ctx.scene).catch(() => {});
+        }
+      }
+      frame.dt = dt;
+      frame.now = performance.now();
+      frame.serverTime = viewFrame.serverTime = ctx.serverTime();
+      frame.camera = viewFrame.camera = app.camera;
+      frame.state = ctx.state;
+      frame.match = ctx.match;
+      frame.self = app.selfRow;
+      units.update(dt, viewFrame);
+      for (const entry of modules) guard(entry, 'update', dt, frame);
+    },
+    aimTargets() {
+      return disposed ? null : units.aimTargets();
+    },
+    /** Diagnostics: `window.__vb.stats.invasion` (tools/invasion/capture-game.mjs). */
+    debugState() {
+      if (disposed) return null;
+      const list = [];
+      for (const u of units.units.values()) {
+        list.push({ id: u.id, type: u.def.id, x: u.x, y: u.y, z: u.z, height: u.def.height,
+          hp: u.hp, state: u.state, speed: u.speed, visible: u.visible, present: u.present });
+      }
+      return { state: ctx.state, units: list, view: { ...units.stats }, structures: structureRows };
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      for (let i = modules.length - 1; i >= 0; i--) guard(modules[i], 'dispose');
+      for (const off of [...listeners]) off();
+      app.worldview?.dynamicShadows?.removeCasterRoot(units.group);
+      units.dispose();
+      root.parent?.remove(root);
+    },
+  };
+}

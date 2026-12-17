@@ -307,6 +307,8 @@ export class GameEngine {
   }
 
   step(intervalMs = this.intervalMs) {
+    // A co-op match whose players all disconnected waits for them (InvasionPolicy.holdSimulation).
+    if (this.mode.policy?.holdSimulation?.()) return;
     const dt = intervalMs / 1000;
     const phases = this.tickPhases;
     let phaseAt = performance.now();
@@ -324,6 +326,7 @@ export class GameEngine {
     for (const player of this.combatants.values()) updateTimers(player, dt);
     for (const player of this.combatants.values()) player.firing = false;
     this.vehicles?.step(dt);
+    this.mode.policy?.stepUnits?.(dt);
     for (const player of this.combatants.values()) {
       const pose = this.vehicles?.seatedPose(player);
       if (!pose) continue;
@@ -341,6 +344,8 @@ export class GameEngine {
     phaseAt = endPhase(phases, 3, phaseAt);
     const combat = this.contexts.combat;
     for (const player of this.combatants.values()) updateBurn(player, dt, combat);
+    const choir = this.mode.policy?.choir;
+    if (choir) for (const body of choir.bodies()) if (body.burn) updateBurn(body, dt, combat);
     this.flames.step(dt, combat);
     this.projectiles.step(dt, this.contexts.projectiles);
     stepFlyingRounds(this.flyingRounds, dt, combat);
@@ -401,6 +406,8 @@ export class GameEngine {
       this.world.dimensions,
       this.vehicles?.snapshot() ?? [],
     );
+    const units = this.mode.policy?.unitSnapshot?.();
+    if (units) snapshot.units = units;
 
     this.tickBlocks.length = 0;
     this.tickBlockDamage.clear();
@@ -876,6 +883,7 @@ export class GameEngine {
 
   killPlayer(victim, killer, weaponKey, headshot, markers = null) {
     if (victim.state !== 'alive') return;
+    if (victim.unitBody) { this.killUnit(victim, killer, weaponKey, headshot, markers); return; }
     if (victim.objective) {
       victim.hp = 0;
       victim.state = 'dead';
@@ -884,7 +892,9 @@ export class GameEngine {
     this.vehicles?.release(victim);
     const damage = victim.hp <= 0 && victim.lastDamage?.lethal ? victim.lastDamage : null;
     // TTT deliberately carries no kill-reward metadata across hidden roles.
-    const announcer = this.killAnnouncer.kill(victim, killer, this.now,
+    // An Invasion unit is no announcer subject and no killcam focus.
+    const unitKiller = killer?.unitBody === true;
+    const announcer = this.killAnnouncer.kill(victim, unitKiller ? null : killer, this.now,
       this.mode.phase === 'live' && this.mode.mode !== 'ttt' && this.mode.isEnemy(killer, victim));
     victim.hp = 0;
     victim.armor = 0;
@@ -923,20 +933,33 @@ export class GameEngine {
     const killcamFocus = this.killcamFocus(killer, weaponKey);
     this.mode.onPlayerDeath(victim, killer, modeContext);
     // Human replay time is authoritative; bots, minion and world deaths keep mode pacing.
-    const killcam = killcamEligible({ mode: this.mode.mode, victim, killer, weapon: weaponKey, focus: killcamFocus });
+    const killcam = !unitKiller && killcamEligible({ mode: this.mode.mode, victim, killer, weapon: weaponKey, focus: killcamFocus });
     if (killcam && Number.isFinite(victim.respawnAt)) {
       victim.respawnAt = Math.max(victim.respawnAt, this.now + KILLCAM.respawnMs);
     }
     if (killcam && killcamFocus) shotTraits.killcam = killcamFocus;
     this.tickEvents.push(evDie(victim.id, damage));
-    this.tickEvents.push(evKill(
+    const event = evKill(
       killer ? killer.id : '',
       victim.id,
       weaponKey || '',
       !!headshot,
       shotTraits,
-    ));
+    );
+    if (unitKiller) event.ktype = killer.unitDef.id;
+    this.tickEvents.push(event);
     victim.spawnProtected = false;
+  }
+
+  /** A dead Invasion unit: kill credit and a feed row (`vtype` names it), none of a player's death bookkeeping. */
+  killUnit(victim, killer, weaponKey, headshot, markers = null) {
+    const damage = victim.lastDamage?.lethal ? victim.lastDamage : null;
+    if (!this.mode.policy.onUnitKilled?.(victim, killer, weaponKey || '')) return;
+    const event = evKill(killer ? killer.id : '', victim.id, weaponKey || '', !!headshot, {
+      longRange: !!markers?.longRange, noScope: !!markers?.noScope, dist: markers?.dist, damage,
+    });
+    event.vtype = victim.unitDef.id;
+    this.tickEvents.push(event);
   }
 
   /**

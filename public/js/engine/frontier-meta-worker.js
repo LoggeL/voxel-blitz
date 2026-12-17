@@ -17,6 +17,11 @@ self.onmessage = async (event) => {
       self.postMessage({ type: 'meta', meta: createFjordMetadata() });
       return;
     }
+    if (event.data?.map === 'longwatch') {
+      const { createLongwatchMetadata } = await import('../../../shared/world/longwatch/layout.js');
+      self.postMessage({ type: 'meta', meta: createLongwatchMetadata() });
+      return;
+    }
     self.postMessage({ type: 'meta', meta: createFrontierMetadata() });
   } catch (error) {
     self.postMessage({ type: 'error', message: String(error?.message || error) });

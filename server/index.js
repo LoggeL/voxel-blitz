@@ -29,6 +29,8 @@ const MAX_MESSAGES_PER_SECOND = 180;
 const MAX_QUEUED_BYTES = 12 * 1024 * 1024;
 // Server-initiated closes that a rejoin would only repeat (bad join, ban, stale page).
 const KICK_CLOSE_CODES = new Set([4002, 4003, 4010]);
+// Battlefields prepared when a lobby first asks for them instead of at boot.
+const ON_DEMAND_BATTLEFIELDS = Object.freeze(['longwatch']);
 // Consecutive snapshots repeat almost every byte, so a per-connection deflate
 // context (window >= one full 20 kB snapshot) shrinks them 20-40x. Less data on
 // the wire keeps home and mobile uplinks free of queueing delay, which is what
@@ -401,6 +403,11 @@ async function main() {
           if (admission.kind === 'quick') {
             admitted = manager.quickPlay(meta, name, admission.bots);
           } else if (admission.kind === 'create') {
+            const preparing = mapPreparation(admission.map);
+            if (preparing) {
+              clearTimeout(joinTimer); // create() admits or closes the socket itself
+              await preparing;
+            }
             admitted = await manager.create(
               meta,
               name,
@@ -431,6 +438,23 @@ async function main() {
       try { msg = JSON.parse(data.toString('utf8')); } catch { return; }
       if (!msg || typeof msg.t !== 'string') return;
 
+      // A host switching the lobby to a map that is not prepared yet waits for it,
+      // and this client's later messages (a START) keep their place behind it.
+      if (msg.t !== 'ping') {
+        const preparing = meta.mapWait
+          ?? (msg.t === 'configure' && meta.room?.phase === 'waiting' && meta.room.host === id ? mapPreparation(msg.map) : null);
+        if (preparing) {
+          const held = meta.mapWait = preparing.then(() => {
+            if (meta.mapWait === held) meta.mapWait = null;
+            if (!meta.closed) handleMessage(msg);
+          });
+          return;
+        }
+      }
+      handleMessage(msg);
+    });
+
+    function handleMessage(msg) {
       try {
         if (msg.t === 'ping') {
           if (Number.isSafeInteger(msg.nonce)) {
@@ -491,7 +515,7 @@ async function main() {
         }
         if (msg.t === 'chat') manager.chat(meta, msg.text);
       } catch { /* malformed game traffic must not kill sockets */ }
-    });
+    }
 
     ws.on('close', (code, reason) => {
       meta.closed = true;
@@ -528,11 +552,11 @@ async function main() {
   // before accepting players, so the first Conquest room does not stall every
   // match (server/boot-warmup.js).
   const structural = process.env.VOXEL_STRUCTURAL !== '0';
-  const prepareBattlefieldLogged = (id) => {
-    const { total, cover, field } = prepareBattlefield(id, { structural });
+  const logPrepared = (id, { total, cover, field }) => {
     console.log(`[voxel-blitz] ${BATTLEFIELD_INFO[id]?.name ?? id} prepared in ${Math.round(total)} ms (cover sets ${Math.round(cover)} ms`
       + (structural ? `, structure field ${Math.round(field)} ms)` : ')'));
   };
+  const prepareBattlefieldLogged = (id) => logPrepared(id, prepareBattlefield(id, { structural }));
   prepareBattlefieldLogged('frontier');
   // Then one throwaway Frontier room with bots, stepped a second (~0.1 s here),
   // so the first player's room does not run its first tick cold: 16-22 ms,
@@ -547,6 +571,22 @@ async function main() {
   let shuttingDown = false;
   let secondaryWarmTimer = null;
   let postListenWarmTimer = null;
+  // The Invasion map's template and caches hold ~45 MB for the life of the process,
+  // so they are built for the first lobby that asks for the map: in stages, so
+  // running matches keep ticking instead of waiting ~1 s (4 s on the production host).
+  const onDemand = new Map();  // id -> its running preparation, null once done
+  /** The preparation to wait for before a room is built on `id`, or null. */
+  function mapPreparation(id) {
+    if (!ON_DEMAND_BATTLEFIELDS.includes(id)) return null;
+    if (!onDemand.has(id)) {
+      onDemand.set(id, prepareBattlefieldAsync(id, { structural, isCancelled: () => shuttingDown })
+        .then((timings) => { if (timings) logPrepared(id, timings); })
+        // After a failure the room builds what is missing itself.
+        .catch((err) => console.error(`[voxel-blitz] ${BATTLEFIELD_INFO[id]?.name ?? id} prepare failed:`, err))
+        .then(() => { onDemand.set(id, null); }));
+    }
+    return onDemand.get(id);
+  }
   server.listen(port, () => {
     const address = server.address();
     const boundPort = address && typeof address === 'object' ? address.port : port;
@@ -554,7 +594,7 @@ async function main() {
     // Defer unsliced work on secondary battlefields until there are no rooms.
     // Explicit map selection still builds a cold map on demand.
     if (process.env.VOXEL_BATTLEFIELD_WARM !== '0') {
-      const secondary = BATTLEFIELD_MAP_IDS.filter(id => id !== 'frontier');
+      const secondary = BATTLEFIELD_MAP_IDS.filter(id => id !== 'frontier' && !ON_DEMAND_BATTLEFIELDS.includes(id));
       secondaryWarmTimer = setTimeout(async () => {
         secondaryWarmTimer = null;
         for (const id of secondary) {
@@ -566,10 +606,7 @@ async function main() {
               schedule: afterRoomTick,
               isCancelled: () => shuttingDown,
             });
-            if (timings) {
-              console.log(`[voxel-blitz] ${BATTLEFIELD_INFO[id]?.name ?? id} prepared in ${Math.round(timings.total)} ms (cover sets ${Math.round(timings.cover)} ms`
-                + (structural ? `, structure field ${Math.round(timings.field)} ms)` : ')'));
-            }
+            if (timings) logPrepared(id, timings);
           } catch (err) {
             console.error(`[voxel-blitz] ${BATTLEFIELD_INFO[id]?.name ?? id} prepare failed:`, err);
           }

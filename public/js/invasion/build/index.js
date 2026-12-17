@@ -1,0 +1,519 @@
+/**
+ * Invasion build mode and support calls, player side: the hotbar, the placement ghost, look-at
+ * repair and sell, and ground targeting for the support calls. Everything that changes the match goes
+ * out as an `inv:*` action; supply, structures and cooldowns are read from the server's state.
+ *
+ *   B / N        build mode on or off          1..9, 0   structure (wheel cycles)
+ *   (B is the `buy` binding, which Invasion takes over; a pad uses D-pad up, then LB / Y for the
+ *   structure and D-pad down for the support calls)
+ *   LMB          place (hold to lay a line)    R         rotate
+ *   Q / E        segments per click            T         repair the structure in view
+ *   hold X       sell the structure in view    RMB       leave
+ *   5..9, 0      support call: aim, LMB to call it in (airstrike and napalm take a second click for their heading)
+ *
+ * Keys follow the player's bindings (slot1..slot10, reload, leanLeft / leanRight, interact, prone,
+ * buy, build). Slots 5..10 are unused on foot in Conquest; while the mode is open this module takes
+ * its keys in the capture phase, so weapons, lean and prone do not see them.
+ */
+import { BUILD_CATALOG, BUILD_KINDS, buildFootprint } from '../../../../shared/invasion/build.js';
+import { SUPPORT_CALLS } from '../../../../shared/invasion/rules.js';
+import { formatInvasionAction } from '../../../../shared/invasion/actions.js';
+import { isSolidBlock } from '../../../../shared/world/blocks.js';
+import { bindingLabel, isTypingTarget, matchesBinding, readKeybindings, subscribeKeybindings } from '../../keybindings.js';
+import { fwdFromAngles } from '../../util/look.js';
+import {
+  MAX_ROW, WORK_REACH, anchorFromAim, cellKey, cellMap, facingFromYaw, planRow, reasonText,
+  refundOf, repairCostOf, snapAnchor, structureAlong, yaw256,
+} from './placement.js';
+import { createGhost } from './ghost.js';
+import { createUi } from './ui.js';
+
+const CALL_IDS = Object.keys(SUPPORT_CALLS);
+const CALL_SLOTS = ['slot5', 'slot6', 'slot7', 'slot8', 'slot9', 'slot10'];
+/** Calls that lay a strip: a second click sets its heading. */
+const STRIP_CALLS = new Set(['airstrike', 'napalm']);
+const AIM_REACH = 30, CALL_REACH = 160, LOOK_REACH = 26;
+const SELL_HOLD_MS = 650;
+/** Hold LMB: the next segment goes down when the ghost has moved on, at most this often. */
+const PAINT_MS = 240;
+/** Cells of a sent placement count as taken until the server's rows arrive (or it refuses). */
+const PENDING_MS = 1500;
+const WIRE_REFUSALS = new Set(['build', 'repair', 'sell', 'call']);
+
+export function create(ctx) {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return {};
+  const input = ctx.input;
+  if (!input || !ctx.THREE || !ctx.root) return {};
+
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = '/styles/invasion-build.css';
+  document.head.appendChild(link);
+
+  const touch = !!input.usesTouchControls?.();
+  const ghost = createGhost(ctx.THREE, ctx.root, ctx.groundAt);
+  const solid = (x, y, z) => isSolidBlock(ctx.getBlock(x, y, z));
+  let bindings = readKeybindings();
+  const unsubscribe = subscribeKeybindings(next => { bindings = next; });
+
+  let mode = 'idle';                 // idle | build | target
+  let kind = 'wall', rotation = 0, row = 1;
+  let target = null;                 // { id, center: {x, y, z} | null, turn }
+  let plan = null, aim = null;
+  let rows = [], rowsSource = null, cells = cellMap([]);
+  const pending = new Map();         // cell key -> expiry
+  let focus = null;                  // snapshot row under the crosshair
+  let sellHold = null;               // { id, since }
+  let lmbHeld = false, placedAt = -Infinity, wheelAt = -Infinity;
+  let serverNow = 0, serverAt = 0;
+  let usable = false;
+  let lastPhase = null;
+
+  const send = action => ctx.act(formatInvasionAction(action));
+  const supply = () => ctx.state?.supply ?? 0;
+  const now = () => performance.now();
+  const callRow = id => {
+    const wire = ctx.state?.calls?.[id], rule = SUPPORT_CALLS[id];
+    const clock = serverNow ? serverNow + (now() - serverAt) : 0;
+    const readyAt = wire?.readyAt ?? 0;
+    return { cost: wire?.cost ?? rule.cost, cooldownMs: rule.cooldownMs,
+      waitMs: clock && readyAt > clock ? Math.min(rule.cooldownMs, readyAt - clock) : 0 };
+  };
+  const frontZone = () => {
+    const state = ctx.state, line = ctx.mapMeta?.invasion?.lines?.find(l => l.n === state?.front);
+    return line?.buildZone ?? null;
+  };
+
+  function canUse() {
+    const state = ctx.state, app = ctx.app;
+    if (!state || state.phase === 'victory' || state.phase === 'defeat' || ctx.match?.phase === 'post') return false;
+    if (ctx.self?.state !== 'alive' || !ctx.player?.alive) return false;
+    if (app.vehicleController?.active || app.killcam?.active || app.conquestHud?.bigMap?.open) return false;
+    return app.session?.gameplayInputEnabled !== false;
+  }
+
+  function setMode(next, call = null) {
+    if (next === mode && (next !== 'target' || target?.id === call)) return;
+    mode = next;
+    target = next === 'target' ? { id: call, center: null, turn: 0 } : null;
+    plan = null;
+    aim = null;
+    focus = null;
+    sellHold = null;
+    lmbHeld = false;
+    ghost.hide();
+    // Input routes LMB / RT / touch FIRE to a place request and holds fire and grenades while this is on.
+    input.setBuildMode(next !== 'idle');
+    // RT stays held in build mode: without the block, the pull that confirmed a call fires the weapon.
+    if (next === 'idle' && input._padFire) { input._padFireBlocked = true; input._padFire = false; }
+  }
+
+  function startCall(id) {
+    if (!usable) return;
+    if (mode === 'target' && target.id === id) { setMode('idle'); return; }
+    const call = callRow(id);
+    if (call.waitMs > 0) { ui.toast(`${SUPPORT_CALLS[id].name} READY IN ${Math.ceil(call.waitMs / 1000)} S`, now()); return; }
+    if (supply() < call.cost) { ui.toast(reasonText('supply'), now()); return; }
+    setMode('target', id);
+  }
+
+  function toggleBuild() {
+    if (mode === 'build') setMode('idle');
+    else if (usable) setMode('build');
+  }
+
+  function selectKind(id) {
+    if (!BUILD_CATALOG[id]) return;
+    kind = id;
+    if (mode !== 'build' && usable) setMode('build');
+  }
+
+  function rotate() {
+    if (mode === 'build') rotation = (rotation + 1) % 4;
+    else if (mode === 'target') { target.turn += Math.PI / 12; }
+  }
+
+  function changeRow(step) {
+    row = Math.max(1, Math.min(MAX_ROW, row + step));
+  }
+
+  function repair() {
+    if (!focus || mode !== 'build') return;
+    if (focus[10] > 0) { ui.toast(reasonText('building'), now()); return; }
+    if (repairCostOf(focus) <= 0) { ui.toast(reasonText('full'), now()); return; }
+    send({ type: 'repair', id: focus[0] });
+  }
+
+  function sell(down) {
+    if (!down) { sellHold = null; return; }
+    if (!focus || mode !== 'build' || sellHold) return;
+    sellHold = { id: focus[0], since: now() };
+  }
+
+  const ui = createUi({
+    kind: selectKind, call: startCall, toggle: toggleBuild, rotate, row: changeRow, repair, sell,
+    close: () => setMode('idle'),
+  }, touch);
+
+  // --- devices ------------------------------------------------------------
+
+  const readable = () => (typeof input._canReadGameplay === 'function' ? input._canReadGameplay() : true);
+  const take = event => { event.preventDefault(); event.stopImmediatePropagation(); };
+  const is = (event, action) => matchesBinding(event, action, bindings);
+
+  function onKeyDown(event) {
+    if (!usable || event.defaultPrevented || isTypingTarget(event.target) || event.metaKey || !readable()) return;
+    if (input.wheelActive || input.uiCaptured || input.isGrenadePouchOpen?.()) return;
+    if (is(event, 'buy') || is(event, 'build')) {
+      take(event);
+      if (!event.repeat) toggleBuild();
+      return;
+    }
+    if (event.code === 'Escape' && mode !== 'idle') {
+      take(event);
+      setMode('idle');
+      return;
+    }
+    if (mode === 'build') {
+      for (let i = 0; i < 10 && i < BUILD_KINDS.length; i++) {
+        if (!is(event, `slot${i + 1}`)) continue;
+        take(event);
+        // Kinds past the tenth sit on Shift + slot.
+        selectKind((event.shiftKey && BUILD_KINDS[i + 10]) || BUILD_KINDS[i]);
+        return;
+      }
+      if (is(event, 'leanLeft') || is(event, 'leanRight')) {
+        take(event);
+        if (!event.repeat) changeRow(is(event, 'leanRight') ? 1 : -1);
+      } else if (is(event, 'reload')) {
+        take(event);
+        if (!event.repeat) rotate();
+      } else if (is(event, 'interact') && focus) {
+        // Without a structure in view the key keeps its usual job (vehicles, pickups).
+        take(event);
+        if (!event.repeat) repair();
+      } else if (is(event, 'prone')) {
+        take(event);
+        if (!event.repeat) sell(true);
+      }
+      return;
+    }
+    const slot = CALL_SLOTS.findIndex(action => is(event, action));
+    if (slot >= 0 && CALL_IDS[slot]) {
+      take(event);
+      if (!event.repeat) startCall(CALL_IDS[slot]);
+      return;
+    }
+    if (mode === 'target' && is(event, 'reload')) {
+      take(event);
+      if (!event.repeat) rotate();
+    }
+  }
+
+  function onKeyUp(event) {
+    if (is(event, 'prone')) sell(false);
+  }
+
+  const onCanvas = event => event.target === input.canvas || event.target === document || event.target === document.body;
+
+  function onMouseDown(event) {
+    if (mode === 'idle' || !onCanvas(event) || !readable()) return;
+    if (event.button === 0) lmbHeld = true;
+    else if (event.button === 2) {
+      take(event);
+      if (mode === 'target' && target.center) target.center = null;
+      else setMode('idle');
+    }
+  }
+
+  function onMouseUp(event) {
+    if (event.button === 0) lmbHeld = false;
+  }
+
+  function onWheel(event) {
+    if (mode === 'idle' || !event.deltaY || !readable() || input.wheelActive) return;
+    if (mode === 'target' && !STRIP_CALLS.has(target.id)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const t = now();
+    if (t - wheelAt < 90) return;
+    wheelAt = t;
+    const step = event.deltaY > 0 ? 1 : -1;
+    if (mode === 'target') { target.turn += step * Math.PI / 12; return; }
+    const index = BUILD_KINDS.indexOf(kind);
+    kind = BUILD_KINDS[(index + step + BUILD_KINDS.length) % BUILD_KINDS.length];
+  }
+
+  function onBlur() {
+    lmbHeld = false;
+    sellHold = null;
+  }
+
+  function padMode() {
+    const pad = input.padButtons?.pressed;
+    if (!pad || mode === 'idle') return;
+    if (mode === 'build' && (pad.weapon || pad.lastWeapon)) {
+      const index = BUILD_KINDS.indexOf(kind);
+      kind = BUILD_KINDS[(index + (pad.weapon ? 1 : -1) + BUILD_KINDS.length) % BUILD_KINDS.length];
+    }
+    if (!pad.grenadePouch) return;
+    // D-pad down walks the calls that can be made now, then returns to building.
+    const ids = CALL_IDS.slice(0, CALL_SLOTS.length);
+    for (let i = mode === 'target' ? ids.indexOf(target.id) + 1 : 0; i < ids.length; i++) {
+      const call = callRow(ids[i]);
+      if (call.waitMs <= 0 && supply() >= call.cost) { startCall(ids[i]); return; }
+    }
+    if (mode === 'target') setMode('build');
+    else ui.toast('NO SUPPORT CALL READY', now());
+  }
+
+  // With a structure in view in build mode the interact key repairs, even next to a parked vehicle.
+  let claimedVehicles = null, priorClaim = null;
+  const claimInteract = event => (usable && mode === 'build' && !!focus) || priorClaim?.(event) === true;
+  function claimVehicles() {
+    const controller = ctx.app?.vehicleController;
+    if (!controller || controller === claimedVehicles) return;
+    claimedVehicles = controller;
+    priorClaim = controller.interactClaim ?? null;
+    controller.interactClaim = claimInteract;
+  }
+
+  // Invasion has no buy menu: the buy action opens build mode. Keyboard B is taken in onKeyDown; a pad
+  // toggles with D-pad up through this claim, because D-pad right is SPOT.
+  const padClaim = () => usable;
+  input.padBuildClaim = padClaim;
+  const buyRequest = input.consumeBuyMenuRequest;
+  const ownBuyRequest = Object.prototype.hasOwnProperty.call(input, 'consumeBuyMenuRequest');
+  if (buyRequest) input.consumeBuyMenuRequest = function () {
+    const queued = buyRequest.call(this);
+    if (!queued || !usable) return queued;
+    if (readable()) toggleBuild();
+    return false;
+  };
+
+  window.addEventListener('keydown', onKeyDown, true);
+  window.addEventListener('keyup', onKeyUp, true);
+  window.addEventListener('mousedown', onMouseDown, true);
+  window.addEventListener('mouseup', onMouseUp, true);
+  window.addEventListener('wheel', onWheel, { capture: true, passive: false });
+  window.addEventListener('blur', onBlur);
+
+  // --- per frame ----------------------------------------------------------
+
+  function bodies() {
+    const out = [];
+    const selfId = String(ctx.selfId);
+    for (const p of ctx.players ?? []) {
+      if (p && String(p.id) !== selfId && (p.state ?? 'alive') === 'alive' && Number.isFinite(p.x)) out.push(p);
+    }
+    const me = ctx.player?.pos;
+    if (me) out.push({ x: me.x, y: me.y, z: me.z });
+    for (const u of ctx.units?.units?.values?.() ?? []) if (u.def.nav !== 'air' && u.present !== false) out.push(u);
+    return out;
+  }
+
+  const deployPoints = () => (ctx.mapMeta?.invasion?.lines ?? []).flatMap(line => line.deploy ?? []);
+
+  const occupied = (x, y, z) => {
+    const key = cellKey(x, y, z);
+    return cells.owned.has(key) || pending.has(key);
+  };
+
+  function updatePlan(origin, dir) {
+    const hit = ctx.worldview?.pickSolidRay?.(origin, dir, AIM_REACH) ?? null;
+    const facing = (facingFromYaw(ctx.player.shotYaw) + rotation) % 4;
+    let anchor = anchorFromAim(hit, origin, dir, (x, y, z) => solid(x, y, z) && !cells.owned.has(cellKey(x, y, z)));
+    if (row === 1) anchor = snapAnchor(kind, anchor, facing, rows);
+    const zone = frontZone();
+    plan = planRow({
+      kind, anchor, facing, count: row, supply: supply(), player: ctx.player.pos,
+      env: { block: ctx.getBlock, solid, zones: zone ? [zone] : [], occupied, bodies: bodies(), reserved: deployPoints() },
+    });
+    plan.snapped = anchor.snapped === true;
+  }
+
+  function place(t) {
+    if (!plan) return false;
+    if (!plan.ok) { ui.toast(reasonText(plan.reason), t); return false; }
+    for (const seg of plan.segs) {
+      if (!seg.ok) continue;
+      if (!send({ type: 'build', kind: plan.kind, ...seg.cell, facing: plan.facing })) break;
+      for (const [x, y, z] of seg.cells) pending.set(cellKey(x, y, z), t + PENDING_MS);
+    }
+    placedAt = t;
+    return true;
+  }
+
+  function updateTarget(origin, dir) {
+    const hit = ctx.worldview?.pickSolidRay?.(origin, dir, CALL_REACH) ?? null;
+    const point = hit ? { x: origin.x + dir.x * hit.t, z: origin.z + dir.z * hit.t } : null;
+    const flat = Math.hypot(dir.x, dir.z) || 1;
+    let dx = dir.x / flat, dz = dir.z / flat;
+    let center = target.center;
+    if (center && point && Math.hypot(point.x - center.x, point.z - center.z) > 2.5) {
+      const len = Math.hypot(point.x - center.x, point.z - center.z);
+      dx = (point.x - center.x) / len; dz = (point.z - center.z) / len;
+    }
+    if (target.turn) {
+      const c = Math.cos(target.turn), s = Math.sin(target.turn);
+      [dx, dz] = [dx * c - dz * s, dx * s + dz * c];
+    }
+    if (!center && point) center = { x: point.x, y: ctx.groundAt(point.x, origin.y + dir.y * hit.t + 1, point.z), z: point.z };
+    aim = center ? { id: target.id, ...center, dx, dz, locked: !!target.center } : null;
+    if (aim) {
+      const call = callRow(target.id);
+      aim.ok = call.waitMs <= 0 && supply() >= call.cost && aim.x >= 0 && aim.z >= 0;
+    }
+  }
+
+  function confirmTarget(t) {
+    if (!aim) { ui.toast(reasonText('aim'), t); return; }
+    const call = callRow(target.id);
+    if (call.waitMs > 0) { ui.toast(reasonText('cooldown'), t); return; }
+    if (supply() < call.cost) { ui.toast(reasonText('supply'), t); return; }
+    if (STRIP_CALLS.has(target.id) && !target.center) {
+      target.center = { x: aim.x, y: aim.y, z: aim.z };
+      target.turn = 0;
+      return;
+    }
+    if (send({ type: 'call', id: target.id, x: Math.max(0, aim.x), y: Math.max(0, aim.y), z: Math.max(0, aim.z), yaw: yaw256(aim.dx, aim.dz) })) setMode('idle');
+  }
+
+  function workReach(rowData) {
+    const me = ctx.player.pos, fp = buildFootprint(rowData[1], { x: rowData[3], y: rowData[4], z: rowData[5] }, rowData[6]);
+    let best = Infinity;
+    for (const [x, , z] of fp) best = Math.min(best, Math.hypot(Math.max(x - me.x, 0, me.x - x - 1), Math.max(z - me.z, 0, me.z - z - 1)));
+    return best <= WORK_REACH;
+  }
+
+  function viewModel() {
+    const keys = {
+      build: touch ? '' : bindingLabel('buy', bindings),
+      slots: BUILD_KINDS.map((_, i) => (i < 10 ? bindingLabel(`slot${i + 1}`, bindings) : `⇧${bindingLabel(`slot${i - 9}`, bindings)}`)),
+      calls: CALL_SLOTS.map(action => bindingLabel(action, bindings)),
+      repair: touch ? '' : bindingLabel('interact', bindings),
+      sell: touch ? '' : `HOLD ${bindingLabel('prone', bindings)}`,
+    };
+    const calls = {};
+    for (const id of CALL_IDS) calls[id] = callRow(id);
+    let verdict = null, card = null, hints = null;
+    if (mode === 'build') {
+      if (focus) {
+        card = { name: BUILD_CATALOG[focus[1]]?.name ?? String(focus[1]).toUpperCase(), stage: focus[9], hp: focus[7], maxHp: focus[8],
+          building: focus[10] > 0,
+          cost: repairCostOf(focus), refund: refundOf(focus), reach: workReach(focus),
+          sell: sellHold ? Math.min(1, (now() - sellHold.since) / SELL_HOLD_MS) : 0 };
+      }
+      if (plan) {
+        const name = BUILD_CATALOG[plan.kind].name, count = plan.segs.length;
+        if (!plan.ok && !focus) verdict = { ok: false, text: reasonText(plan.reason) };
+        else if (plan.ok) {
+          const partial = plan.ok < count ? `  ${plan.ok} OF ${count}` : count > 1 ? `  ×${count}` : '';
+          verdict = { ok: true, text: `${name}${partial}   −${plan.cost}` };
+        }
+      }
+      hints = [['LMB', 'PLACE'], [bindingLabel('reload', bindings), 'ROTATE'],
+        [`${bindingLabel('leanLeft', bindings)} ${bindingLabel('leanRight', bindings)}`, `ROW ×${row}`],
+        ...(focus?.[10] > 0 ? [] : [[keys.repair, 'REPAIR']]), [keys.sell, 'SELL'], [keys.build, 'CLOSE']];
+    } else if (mode === 'target') {
+      const name = SUPPORT_CALLS[target.id].name;
+      if (!aim) verdict = { ok: false, text: `${name} · ${reasonText('aim')}` };
+      else if (STRIP_CALLS.has(target.id)) verdict = { ok: aim.ok, text: target.center ? `${name} · AIM THE RUN, ${touch ? 'FIRE' : 'CLICK'} TO CONFIRM` : `${name} · ${touch ? 'FIRE' : 'CLICK'} TO SET THE TARGET` };
+      else verdict = { ok: aim.ok, text: `${name} · ${touch ? 'FIRE' : 'CLICK'} TO CALL IT IN` };
+      hints = STRIP_CALLS.has(target.id)
+        ? [['LMB', target.center ? 'CONFIRM' : 'SET TARGET'], [`${bindingLabel('reload', bindings)} / WHEEL`, 'TURN'], ['RMB', target.center ? 'BACK' : 'CANCEL']]
+        : [['LMB', 'CALL IN'], ['RMB', 'CANCEL']];
+    }
+    return { mode, supply: supply(), kind, row, calls, target: target?.id ?? null, keys, verdict, card, hints };
+  }
+
+  return {
+    update(dt, frame) {
+      usable = canUse();
+      claimVehicles();
+      // The assault takes LMB back for the weapon, once: build mode can be reopened during the wave.
+      const phase = ctx.state?.phase;
+      if (phase === 'assault' && lastPhase === 'build' && mode === 'build') setMode('idle');
+      if (phase) lastPhase = phase;
+      const t = frame.now;
+      if (!usable) {
+        if (mode !== 'idle') setMode('idle');
+        ui.hide();
+        return;
+      }
+      if (mode !== 'idle' && !input.isBuildMode?.()) input.setBuildMode(true);
+      const toggle = input.consumeBuildToggle?.();
+      if (toggle === 'exit' && mode !== 'idle') setMode('idle');
+      else if (toggle === 'next') toggleBuild();
+      else padMode();
+      if (pending.size) for (const [key, until] of pending) if (t >= until || cells.owned.has(key)) pending.delete(key);
+
+      if (mode !== 'idle' && frame.camera) {
+        const request = input.consumePlaceRequest();
+        if (input.consumeBuildRotate()) rotate();
+        const origin = frame.camera.position, dir = fwdFromAngles(ctx.player.shotYaw, ctx.player.shotPitch);
+        if (mode === 'build') {
+          const found = structureAlong(origin, dir, LOOK_REACH, cells.hit, solid);
+          focus = found;
+          if (sellHold) {
+            if (!focus || focus[0] !== sellHold.id || !workReach(focus)) sellHold = null;
+            else if (t - sellHold.since >= SELL_HOLD_MS) {
+              send({ type: 'sell', id: sellHold.id });
+              sellHold = null;
+              focus = null;
+            }
+          }
+          updatePlan(origin, dir);
+          if (request) place(t);
+          // Holding LMB continues a line: only into spots that join a segment already standing.
+          else if (lmbHeld && !touch && plan.ok && plan.snapped && t - placedAt >= PAINT_MS) place(t);
+          // While a structure is in view and the ghost has no valid spot, the outline says more than a red box.
+          ghost.showPlan(focus && !plan.ok ? null : plan);
+          ghost.showFocus(focus ? buildFootprint(focus[1], { x: focus[3], y: focus[4], z: focus[5] }, focus[6]) : null, !!sellHold);
+          ghost.showZone(frontZone(), Math.floor(ctx.player.pos.y));
+          ghost.showCall(null, t);
+        } else {
+          updateTarget(origin, dir);
+          if (request) confirmTarget(t);
+          if (mode === 'target') ghost.showCall(aim, t);
+        }
+      }
+      ui.render(viewModel(), t);
+    },
+    onEvent(entry) {
+      if (entry[0] !== 'refused' || String(entry[1]) !== String(ctx.selfId) || !WIRE_REFUSALS.has(entry[2])) return;
+      if (entry[2] === 'build') pending.clear();
+      // For repair and sell, `structure` means the id no longer exists.
+      const gone = entry[3] === 'structure' && (entry[2] === 'repair' || entry[2] === 'sell');
+      ui.toast(reasonText(gone ? 'gone' : entry[3]), now());
+    },
+    onState(state) {
+      const stamp = Number(ctx.snapshot?.serverNow);
+      if (Number.isFinite(stamp) && stamp !== serverNow) { serverNow = stamp; serverAt = now(); }
+      // Structure rows ride only some snapshots; the last ones stand.
+      if (state?.structures && state.structures !== rowsSource) {
+        rowsSource = rows = state.structures;
+        cells = cellMap(rows);
+      }
+    },
+    dispose() {
+      if (mode !== 'idle') input.setBuildMode(false);
+      if (input.padBuildClaim === padClaim) delete input.padBuildClaim;
+      if (claimedVehicles?.interactClaim === claimInteract) claimedVehicles.interactClaim = priorClaim;
+      if (buyRequest) {
+        if (ownBuyRequest) input.consumeBuyMenuRequest = buyRequest;
+        else delete input.consumeBuyMenuRequest;
+      }
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('mousedown', onMouseDown, true);
+      window.removeEventListener('mouseup', onMouseUp, true);
+      window.removeEventListener('wheel', onWheel, { capture: true });
+      window.removeEventListener('blur', onBlur);
+      unsubscribe();
+      ui.dispose();
+      ghost.dispose();
+      link.remove();
+    },
+  };
+}

@@ -111,6 +111,14 @@ export const WEAPON_NAMES = Object.freeze({
   ...Object.fromEntries(Object.entries(MAP_EVENT_KILL_KEYS).map(([key, meta]) => [key, meta.label])),
   // The Engineer's FPV kamikaze drone (shared/fpv-rules.js killKey).
   fpv: 'FPV DRONE',
+  // Iron Choir weapon keys (choir_<style>, server/modes/conquest/invasion/units/api.js).
+  choir_bolt: 'CHOIR BOLT',
+  choir_arc: 'CHOIR ARC',
+  choir_beam: 'CHOIR BEAM',
+  choir_melee: 'CHOIR BLADE',
+  choir_mortar: 'CHOIR MORTAR',
+  choir_shell: 'CHOIR SHELL',
+  choir_rocket: 'CHOIR ROCKET',
 });
 
 /** Kill keys that have no weapon-slot art; the kill feed draws a vector icon for them. */

@@ -1,5 +1,6 @@
 import { createDeathSignature } from '../cosmetics/signature.js';
 import { clamp01, el } from './hud-support.js';
+import { unitIcon } from '../invasion/unit-names.js';
 
 const DEATH_IMPACT_MS = 420;
 
@@ -45,10 +46,15 @@ export class DeathTreatment {
     return recap;
   }
 
-  showNote(killerName, recapText = '', cosmetics = null) {
+  showNote(killerName, recapText = '', cosmetics = null, unitType = null) {
     const note = this.ensureNote();
     if (!note) return;
     note.textContent = killerName ? `eliminated by ${killerName}` : 'eliminated';
+    const icon = unitType ? unitIcon(unitType, '2em') : null;
+    if (icon) {
+      icon.style.verticalAlign = '-.68em';
+      note.prepend(icon);
+    }
     note.style.display = 'block';
     this._signature?.remove();
     this._signature = cosmetics?.signature ? createDeathSignature(cosmetics.signature) : null;

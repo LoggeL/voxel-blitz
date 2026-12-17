@@ -248,6 +248,8 @@ export function decodeConquestMatch(matchConquest, metaConquest = null, { mapId 
     mapEvents: decodeMapEvents(match.ev, match.evp, mapId, eventDefs),
     // Breakthrough variant state (shared/breakthrough.js), null in plain Conquest.
     breakthrough: decodeBreakthrough(match.bt),
+    // Invasion variant state (docs/pve-invasion-contract.md), null in the other variants.
+    invasion: match.invasion && typeof match.invasion === 'object' ? match.invasion : null,
   };
 }
 

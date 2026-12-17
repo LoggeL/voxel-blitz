@@ -5,7 +5,8 @@ import { bindingLabel, subscribeKeybindings } from '../keybindings.js';
 import { ConnectionSettings } from './connection-settings.js';
 import { FrameRateSettings } from './frame-rate-settings.js';
 import { GraphicsSettings } from './graphics-settings.js';
-import { MODE_LABELS, el, loadPref, loadPrefNum, savePref } from './hud-support.js';
+import { el, loadPref, loadPrefNum, savePref } from './hud-support.js';
+import { modeLabelFor } from './menu-constants.js';
 import { mapOptionLabel } from './lobby-settings.js';
 import {
   ADS_MODES,
@@ -623,7 +624,7 @@ export class SettingsController {
     this._syncRespawn();
 
     const summary = this.host.getMatchSummary?.() || {};
-    const mode = MODE_LABELS[summary.mode] || String(summary.mode || 'LIVE MATCH').toUpperCase();
+    const mode = modeLabelFor(summary.mode, summary.map) || 'LIVE MATCH';
     // Without the battlefield size, which wrapped the line and pushed the music slider off short screens.
     const map = summary.map ? mapOptionLabel(summary.map) : '';
     if (dom.matchSub) dom.matchSub.textContent = map ? `${mode} · ${map}` : mode;

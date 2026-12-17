@@ -1,4 +1,4 @@
-import { pointPlayerDistance, rayPlayerHitboxes, vehicleBounds } from '../../shared/player-hitboxes.js';
+import { pointPlayerDistance, rayPlayerHitboxes, unitBounds, vehicleBounds } from '../../shared/player-hitboxes.js';
 
 /** First body touched by a swept projectile, independent of entity insertion order. */
 export function sweepPlayers(from, to, radius, entities, canHit) {
@@ -13,8 +13,8 @@ export function sweepPlayers(from, to, radius, entities, canHit) {
     if (!canHit(victim)) continue;
     // Conservative envelope around the feet covers every animated combat pose.
     // Reject distant segments before building and intersecting eleven body boxes.
-    // Vehicle hulls are wider and taller than that envelope.
-    const hull = victim.npcVehicle ? vehicleBounds(victim) : null;
+    // Vehicle hulls and Invasion units are wider and taller than that envelope.
+    const hull = victim.npcVehicle ? vehicleBounds(victim) : victim.unitDef ? unitBounds(victim) : null;
     const side = hull ? Math.max(0, hull.radius - 3) : 0, up = hull ? Math.max(0, hull.maxY - 3) : 0;
     if (victim.x < minX - side || victim.x > maxX + side
       || victim.y < minY - up || victim.y > maxY
@@ -39,7 +39,7 @@ export function touchesPlayer(point, radius, victim) {
   // envelope is conservative across poses; scaled bodies scale it as well.
   // Static objectives use their explicit box, whose centre is above the feet.
   const scale = Number.isFinite(victim.bodyScale) && victim.bodyScale > 0 ? victim.bodyScale : 1;
-  const hull = victim.npcVehicle ? vehicleBounds(victim) : null;
+  const hull = victim.npcVehicle ? vehicleBounds(victim) : victim.unitDef ? unitBounds(victim) : null;
   const box = hull ? [hull.radius, (hull.maxY - hull.minY) / 2, hull.radius] : victim.combatBox;
   // Leave tangencies to the exact test despite floating-point reassociation.
   const reach = radius + 1e-9;

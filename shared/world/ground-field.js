@@ -32,6 +32,7 @@ import {
 import { frontierTerrain, FRONTIER_CELL_KIND as KIND } from './frontier-terrain.js';
 import { redrockTerrain } from './redrock-terrain.js';
 import { fjordTerrain } from './fjord-terrain.js';
+import { longwatchTerrain } from './longwatch/terrain.js';
 import { pointSolid } from './voxel-shapes.js';
 
 /** Lattice units per metre. */
@@ -63,10 +64,10 @@ const GROUND_BODY = Object.freeze([192, 487]);
 const whole = Object.freeze([Object.freeze({ minX: 0, minZ: 0, maxX: Infinity, maxZ: Infinity })]);
 const NONE = Object.freeze([]);
 /** Smooth regions per map (inclusive cell rectangles); a map without one stays blocky. */
-export const GROUND_REGIONS = Object.freeze({ frontier: whole, redrock: whole, fjord: whole });
+export const GROUND_REGIONS = Object.freeze({ frontier: whole, redrock: whole, fjord: whole, longwatch: whole });
 export const groundRegions = (mapId) => (Object.hasOwn(GROUND_REGIONS, mapId) ? GROUND_REGIONS[mapId] : NONE);
 
-const TERRAINS = { frontier: frontierTerrain, redrock: redrockTerrain, fjord: fjordTerrain };
+const TERRAINS = { frontier: frontierTerrain, redrock: redrockTerrain, fjord: fjordTerrain, longwatch: longwatchTerrain };
 
 const table = (ids) => { const t = new Uint8Array(256); for (const id of ids) t[id] = 1; return t; };
 const PLANT = table([LEAVES, PINE_LEAVES, MC_LEAVES, BB_PINE_LEAF, BB_KELP, MC_CACTUS]);

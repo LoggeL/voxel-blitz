@@ -1,5 +1,5 @@
 import { raycastVoxels } from './raycast.js';
-import { rayPlayerHitboxes, vehicleBounds } from './player-hitboxes.js';
+import { rayPlayerHitboxes, unitBounds, vehicleBounds } from './player-hitboxes.js';
 import { pointSolid } from './world/voxel-shapes.js';
 
 // The inventory/network id remains `limpet` so existing loadouts keep their slot.
@@ -64,9 +64,12 @@ export function crossesClaymore(beam, player, previous = null) {
       x: previous.x + (player.x - previous.x) * t,
       y: previous.y + (player.y - previous.y) * t,
       z: previous.z + (player.z - previous.z) * t };
-    const side = pose.npcVehicle ? Math.max(2, vehicleBounds(pose)?.radius ?? 2) : 2;
+    // Invasion units' zones reach past their movement radius and above a soldier's height.
+    const unit = pose.unitDef ? unitBounds(pose) : null;
+    const side = pose.npcVehicle ? Math.max(2, vehicleBounds(pose)?.radius ?? 2) : unit ? Math.max(2, unit.radius) : 2;
+    const below = unit ? Math.max(3, unit.maxY) : 3;
     if (pose.x < Math.min(beam.origin[0], beam.end[0]) - side || pose.x > Math.max(beam.origin[0], beam.end[0]) + side
-      || pose.y < beam.origin[1] - 3 || pose.y > beam.origin[1] + 1
+      || pose.y < beam.origin[1] - below || pose.y > beam.origin[1] + 1
       || pose.z < Math.min(beam.origin[2], beam.end[2]) - side || pose.z > Math.max(beam.origin[2], beam.end[2]) + side) continue;
     if (rayPlayerHitboxes(beam.origin, direction, pose, 1, { radius: CLAYMORE_RULES.laserRadius })) return true;
   }

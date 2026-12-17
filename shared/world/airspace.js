@@ -28,6 +28,8 @@ export const AIRSPACE = Object.freeze({
   // Ironfjord flies a wide Nordic alpine fjord envelope over outer snowfields,
   // boreal spruce slopes and the widening glacial fjord channels.
   fjord: Object.freeze({ combat: 540, limit: 900, botMargin: 130 }),
+  // The Long Watch is a 320 m wide front: a tighter envelope over Frontier's valley field.
+  longwatch: Object.freeze({ combat: 360, limit: 640, botMargin: 100 }),
 });
 
 /** The airspace of a map, or null (no aircraft beyond the map). */
@@ -242,6 +244,8 @@ export function apronFor(mapId, dimensions, edgeTop) {
       ? redrockField(edge, { x: sx / 2, sz, half: 9, bed: 16, north: 26, south: 19 })
       : mapId === 'fjord'
         ? fjordField(edge, { x: sx / 2, sz, half: 16, bed: 15, surface: 23, bank: 30 })
+        // The Long Watch: the same outer valley, with Brückenau's river leaving north and south.
+        : mapId === 'longwatch' ? frontierField(edge, { x: 524, sz, half: 14, bed: 22, surface: 27, bank: 33 })
         : (x, z) => ({ h: edge(x, z) + 1, kind: APRON_KIND.MEADOW, canopy: 0, water: 0 });
   for (let iz = 0; iz < nz; iz++) {
     for (let ix = 0; ix < nx; ix++) {

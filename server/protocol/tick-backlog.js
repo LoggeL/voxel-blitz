@@ -7,7 +7,9 @@
 // client thus receives fewer, fresher snapshots instead of a growing backlog
 // that delays everything behind it (pongs, pings) until the hard queue limit
 // drops the socket. The wire format is unchanged: a merged snapshot is an
-// ordinary tick whose delta arrays cover several ticks.
+// ordinary tick whose delta arrays cover several ticks. Invasion `units` and
+// `match.conquest.invasion.structures` ride only some ticks, so the newest held
+// rows go with a tick that has none.
 
 /** Snapshots allowed in flight (sent, not yet handed to the OS) per client. */
 export const MAX_TICKS_IN_FLIGHT = 3;
@@ -30,8 +32,11 @@ function deltaBytes(value) {
 
 /** Accumulate one skipped tick's deltas into `held` (null starts a new hold). */
 export function holdTickDeltas(held, tick) {
-  held ??= { blocks: [], blockDamage: new Map(), events: [], ticks: 0, bytes: 0 };
+  held ??= { blocks: [], blockDamage: new Map(), events: [], ticks: 0, bytes: 0, units: null, structures: null };
   appendDeltas(held, tick, true);
+  if (tick.units) held.units = tick.units;
+  const structures = tick.match?.conquest?.invasion?.structures;
+  if (structures) held.structures = structures;
   held.ticks++;
   return held;
 }
@@ -61,7 +66,11 @@ function appendDeltas(held, tick, account) {
 export function mergeHeldDeltas(held, tick) {
   if (!held) return tick;
   appendDeltas(held, tick, false);
-  return { ...tick, blocks: held.blocks, blockDamage: [...held.blockDamage.values()], events: held.events };
+  const conquest = tick.match?.conquest, invasion = conquest?.invasion;
+  return { ...tick, blocks: held.blocks, blockDamage: [...held.blockDamage.values()], events: held.events,
+    ...(held.units && !tick.units ? { units: held.units } : {}),
+    ...(held.structures && invasion && !invasion.structures
+      ? { match: { ...tick.match, conquest: { ...conquest, invasion: { ...invasion, structures: held.structures } } } } : {}) };
 }
 
 /**

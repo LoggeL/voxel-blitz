@@ -18,6 +18,7 @@ import { FPV_RULES, FPV_LINK, encodeFpvRow, fpvControls, fpvLook, fpvSignal, ste
 import { vehicleDef, VEHICLE_RULES } from '../../shared/vehicle-defs.js';
 import { raycastVoxels } from '../../shared/raycast.js';
 import { occupantBodyCenter, occupantShielded } from './vehicle-damage.js';
+import { nearestCombatPoint } from '../../shared/player-hitboxes.js';
 import { evFpv } from '../protocol/events.js';
 
 const TYPE = FPV_RULES.type;
@@ -288,9 +289,15 @@ export class FpvSystem {
   /** The nearest live body (not the operator, not behind armour) within FPV_RULES.bodyRadius of the path. */
   _bodyOnPath(from, dir, reach, owner, v) {
     let best = null;
-    for (const e of this.engine.entities.values()) {
+    const choir = this.engine.mode?.policy?.choir;
+    for (const e of choir ? [...this.engine.entities.values(), ...choir.bodies()] : this.engine.entities.values()) {
       if (e === owner || e.state !== 'alive' || occupantShielded(e)) continue;
-      const c = occupantBodyCenter(e), o = c.map((n, i) => n - from[i]);
+      let c;
+      if (e.unitBody) {
+        const along = Math.max(0, Math.min(reach, (e.x - from[0]) * dir[0] + (e.y + e.unitDef.height / 2 - from[1]) * dir[1] + (e.z - from[2]) * dir[2]));
+        c = nearestCombatPoint(from.map((n, i) => n + dir[i] * along), e).point;
+      } else c = occupantBodyCenter(e);
+      const o = c.map((n, i) => n - from[i]);
       const t = o[0] * dir[0] + o[1] * dir[1] + o[2] * dir[2];
       if (t < -FPV_RULES.bodyRadius || t > reach + FPV_RULES.bodyRadius) continue;
       const tc = Math.max(0, Math.min(reach, t));

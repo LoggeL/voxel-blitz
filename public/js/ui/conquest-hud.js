@@ -77,7 +77,8 @@ export function landscapeRails(safe = {}, mirrored = false) {
     right: (mirrored ? base.left : base.right) + Math.max(0, right - 12) };
 }
 /** Fixed HUD panels edge-clamped flag markers keep clear of (re-measured at most every OBSTACLE_MS). */
-const MARKER_OBSTACLES = ['.cq-minimap', '.cq-squad', '.cq-order', '.cq-radio', '.cq-map-hint', '.cq-vehicle', '.cq-top', '.cq-weather', '.cq-view', '.cq-banner', '.cq-ring', '.cq-interact', '.cq-lock', '.cq-missile',
+const MARKER_OBSTACLES = ['.inv-lines', '.inv-ready', '.inv-boss', '.inv-banner', '.inv-post', '.inv-contact',
+  '.inv-radio.is-in', '.vbi-tut', '.invb-bar', '.invb-card', '.invb-touch-btn', '.cq-minimap', '.cq-squad', '.cq-order', '.cq-radio', '.cq-map-hint', '.cq-vehicle', '.cq-top', '.cq-weather', '.cq-view', '.cq-banner', '.cq-ring', '.cq-interact', '.cq-lock', '.cq-missile',
   '.cq-restricted', '.cq-mortar', '.cq-flight-hint', '#healthbar', '#ammo', '#grenade-count', '#charge-meter', '#medkit-progress', '.vb-career-badge', '.vb-touch-button', '.vb-touch-stick-base'].join(', ');
 const OBSTACLE_MS = 400;
 /** The crosshair and its reticle labels (vehicle ammo, lock, pipper): clamped edge markers stay out of it. */
@@ -600,6 +601,8 @@ export class ConquestHud {
     const selfTeam = self?.team === 'alpha' || self?.team === 'bravo' ? self.team : null;
     this.selfTeam = selfTeam;
     setData(this.root, 'team', selfTeam || '');
+    // Invasion brings its own top HUD (public/js/invasion/hud/): styles/invasion-hud.css hides the ticket bar.
+    setData(this.root, 'invasion', String(!!cq.invasion));
     const vehicles = Array.isArray(args.vehicles) ? args.vehicles : [];
     const alive = !!self && self.state !== 'dead' && self.hp > 0;
     this.seated = alive ? seatedVehicle(self, vehicles) : null;
@@ -661,8 +664,10 @@ export class ConquestHud {
       this.minimap.draw({ items, center: { x: self.x, z: self.z }, yaw, size: cq.size, meta: cq.meta, nowMs: now, bridge, mapEvents: cq.mapEvents });
     }
 
-    this.topBar.update(ticketModel(cq, selfTeam, now), flagChipModels(cq, selfTeam), { bridge: bridgeChipBadge(cq) });
-    const weather = this.weather.update(weatherChipModel(cq, { kit: this._selfKit(self), seatedType: this.seated?.row?.type ?? null,
+    // Invasion has no tickets: the defense-lines HUD owns the top of the screen.
+    setHidden(this.topBar.root, !!cq.invasion);
+    if (!cq.invasion) this.topBar.update(ticketModel(cq, selfTeam, now), flagChipModels(cq, selfTeam), { bridge: bridgeChipBadge(cq) });
+    const weather = !cq.invasion && this.weather.update(weatherChipModel(cq, { kit: this._selfKit(self), seatedType: this.seated?.row?.type ?? null,
       hullSpot: this.seated?.row ? upgradeSpot(this.seated.row)?.range ?? null : null }), now);
     // The weather tab hangs under the ticket bar: banners drop below it (conquest.css).
     setData(this.root, 'weather', String(weather));
@@ -880,6 +885,8 @@ export class ConquestHud {
       if (r && r.width > 0 && r.height > 0) rects.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom,
         button: node.classList?.contains('vb-touch-button') === true, vehicle: node.classList?.contains('cq-vehicle') === true,
         hint: node.classList?.contains('cq-flight-hint') === true,
+        // Invasion's new-contact card: a world-anchored flag marker under it steps aside.
+        aside: node.classList?.contains('inv-contact') === true,
         // The opaque use / exit prompt: even a world-anchored flag marker steps above it.
         solid: node.classList?.contains('cq-interact') === true });
     }
@@ -956,6 +963,8 @@ export class ConquestHud {
         break;
       }
       case 'flag_captured': case 'flag_neutralized': case 'flag_state': case 'ticket_low': case 'sector_captured': case 'sector_overtime': {
+        // Invasion announces its lines itself.
+        if (this.cq?.invasion) break;
         const flag = this.cq?.flags?.find(f => f.id === ev.flag);
         const banner = bannerForEvent(ev, selfTeam, { flagOwner: flag?.owner ?? null, flagName: flag?.name ?? null });
         if (banner) this.banners.push(banner, now);

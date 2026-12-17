@@ -10,6 +10,9 @@ import { art, bar, button, glyph, node } from './inspector.js';
 import { focusKey, restoreFocus, rovingSync, treeKeys } from './focus-nav.js';
 
 const FILTERS = [['all', 'ALL'], ...LEVEL_BRANCHES.map(branch => [branch.id, branch.name])];
+/** Rows of the Invasion record (`profile.invasion`); co-op operations are not in MATCHES or WINS. */
+const INVASION_ROWS = [['matches', 'Operations completed'], ['wins', 'Operations won'], ['bestWave', 'Best wave survived'],
+  ['waves', 'Waves survived'], ['units', 'Units destroyed'], ['structures', 'Structures built']];
 const TREE_STATE = { equipped: 'unlocked', owned: 'unlocked', next: 'next', locked: 'locked' };
 const BRANCHES = LEVEL_BRANCHES.map(branch => ({
   ...branch, items: PROGRESSION_TREE.filter(item => item.branch === branch.id), lanes: branchLanes(branch.id),
@@ -103,6 +106,8 @@ export class ProgressPanel {
     this.intro.hidden = true;
     // Conquest classes opened by career level: display-only rows, not tree nodes.
     this.classes = node('section', panel, '', 'vb-career-classes');
+    this.invasion = node('details', panel, '', 'vb-armory-earn vb-armory-invasion');
+    this.invasion.hidden = true;
     const earn = this.earn = node('details', panel, '', 'vb-armory-earn');
     node('summary', earn, 'HOW TO EARN XP');
     const table = node('table', earn, '', 'vb-armory-earn-table');
@@ -145,7 +150,25 @@ export class ProgressPanel {
     this.renderJourney(profile);
     this.renderTree();
     this.renderClasses(profile);
+    this.renderInvasion(profile);
     restoreFocus(this.panel, key);
+  }
+
+  /** Shown once the career has played Invasion. */
+  renderInvasion(profile) {
+    const record = profile.invasion;
+    this.invasion.hidden = !record;
+    this.invasion.replaceChildren();
+    if (!record) return;
+    node('summary', this.invasion, 'INVASION RECORD');
+    const body = node('tbody', node('table', this.invasion, '', 'vb-armory-earn-table'));
+    for (const [key, label] of INVASION_ROWS) {
+      const row = node('tr', body);
+      row.dataset.stat = key;
+      node('th', row, label).setAttribute('scope', 'row');
+      node('td', row, format(record[key] || 0));
+    }
+    node('p', this.invasion, 'Invasion is co-op: its operations are counted here, not in MATCHES or WINS.', 'vb-armory-earn-note');
   }
 
   /** Conquest class unlocks as level rewards (the server gates deploys on the same levels). */

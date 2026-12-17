@@ -1,0 +1,219 @@
+// CATHEDRAL on a synthetic map: closed heart, knees, kneel windows, staged death, stomp with its shockwave,
+// independent turrets, mites and walking through walls.
+//   node tools/invasion/units/cathedral-test.mjs
+import assert from 'node:assert/strict';
+import { GameEngine } from '../../../server/game.js';
+import { TICK_MS } from '../../../server/protocol/admission.js';
+import { CATHEDRAL as C } from '../../../server/modes/conquest/invasion/units/behaviors/cathedral.js';
+import { UNIT_STATE as S } from '../../../shared/invasion/wire.js';
+
+let checks = 0;
+const ok = (value, message) => { assert.ok(value, message); checks++; };
+const eq = (actual, expected, message) => { assert.deepEqual(actual, expected, message); checks++; };
+
+const SX = 420, SY = 48, SZ = 120, GROUND = 2;
+const spot = (x, z) => ({ x: x + 0.5, y: GROUND, z: z + 0.5 });
+const ring = (x, z) => Array.from({ length: 8 }, (_, i) => ({ ...spot(x + Math.round(Math.cos(i * Math.PI / 4) * 5), z + Math.round(Math.sin(i * Math.PI / 4) * 5)), yaw: 0 }));
+const lineRow = (n, flag, x) => ({
+  n, name: `LINE ${n}`, flag, post: { ...spot(x, 60), radius: 12 },
+  buildZone: { x0: x, z0: 20, x1: x + 70, z1: 100 },
+  spawns: [{ side: 'center', x: x + 100, z: 52, w: 16, d: 14 }],
+  deploy: ring(x - 25, 60), airEntry: [{ x: x + 110, y: 26, z: 60 }], vehiclePads: [],
+});
+const lines = [lineRow(1, 'E', 290), lineRow(2, 'D', 180), lineRow(3, 'C', 70)];
+const flagRow = (id, x) => ({ id, name: `Flag ${id}`, ...spot(x, 60), radius: 12, home: 'alpha', spawns: ring(x - 25, 60) });
+const mapMeta = {
+  id: 'longwatch', dimensions: { sx: SX, sy: SY, sz: SZ },
+  spawns: { conquest: { alpha: ring(30, 60), bravo: ring(400, 60) } },
+  invasion: { lines, forge: null },
+  conquest: { version: 2, bases: {}, combatArea: { minX: 2, maxX: SX - 2, minZ: 2, maxZ: SZ - 2 }, vehicleSpawns: [],
+    flags: [flagRow('C', 70), flagRow('D', 180), flagRow('E', 290)] },
+};
+
+function makeWorld() {
+  const cells = new Uint8Array(SX * SY * SZ);
+  const index = (x, y, z) => (y * SZ + z) * SX + x;
+  for (let x = 0; x < SX; x++) for (let z = 0; z < SZ; z++) for (let y = 0; y < GROUND; y++) cells[index(x, y, z)] = 1;
+  return {
+    dimensions: { sx: SX, sy: SY, sz: SZ },
+    getBlock(x, y, z) {
+      if (x < 0 || z < 0 || x >= SX || z >= SZ || y < 0) return 1;
+      return y >= SY ? 0 : cells[index(x, y, z)];
+    },
+    setBlock(x, y, z, id) {
+      if (x < 0 || z < 0 || x >= SX || z >= SZ || y < 0 || y >= SY) return false;
+      cells[index(x, y, z)] = id;
+      return true;
+    },
+    findSpawns: () => [spot(20, 20)],
+  };
+}
+
+function fixture() {
+  const events = [];
+  const world = makeWorld();
+  const game = new GameEngine({ mode: 'conquest', conquestVariant: 'invasion', mapMeta, world,
+    broadcast: snap => { events.push(...snap.events); game.lastSnapshot = snap; } });
+  const policy = game.mode.policy;
+  const run = (ms, each = null) => { for (let t = 0; t < ms - 1e-6; t += TICK_MS) { each?.(); game.step(TICK_MS); } };
+  const runUntil = (test, ms, each = null) => { let t = 0; while (t < ms && !test()) { each?.(); game.step(TICK_MS); t += TICK_MS; } return t; };
+  const soldier = (id, x, z) => {
+    game.addClient(id, id);
+    const p = game.entities.get(id);
+    Object.assign(p, { x, y: GROUND, z, vx: 0, vy: 0, vz: 0, hp: 100, state: 'alive', spawnProtected: false, spawnProtectedUntil: 0, lastDamage: null });
+    return p;
+  };
+  const fx = kind => events.filter(e => e.kind === 'inv_fx').flatMap(e => e.list).filter(row => row[0] === kind);
+  return { game, world, policy, units: policy.units, events, run, runUntil, soldier, fx };
+}
+
+const KNEES = ['kneeFL', 'kneeFR', 'kneeRL', 'kneeRR'], GUNS = ['turretFL', 'turretFR', 'turretRL', 'turretRR'];
+const hit = (u, zone, amount, attacker = null) => {
+  const before = u.hp;
+  u.body.markHit(zone, null, 'explosive').takeDamage(amount, false, attacker, 'rocket');
+  return before - u.hp;
+};
+
+// --- the signature: knees -> kneel -> heart, three windows, staged death -----------------------------
+{
+  const f = fixture();
+  f.run(100);
+  const u = f.units.spawn('cathedral', 390.5, GROUND, 60.5, { force: true });
+  // Keep stomps and mites out of this part.
+  const calm = () => { u.data.stompAt = Infinity; u.data.miteAt = Infinity; };
+  calm();
+  eq(hit(u, 'heart', 5000), 0, 'the closed heart takes nothing');
+  eq(hit(u, 'hull', 5000), 0, 'the hull takes nothing');
+
+  eq(hit(u, 'turretFL', 600), 0, 'a turret hit leaves the boss bar alone');
+  ok(u.partHp.turretFL < 1400 && u.partHp.turretFL > 0, 'and wears the turret down');
+  hit(u, 'turretFL', 5000);
+  let boss = f.units.bossSnapshot();
+  eq([boss.name, boss.hp, boss.maxHp, boss.parts.length], ['CATHEDRAL', 14000, 14000, 8], 'boss bar data');
+  eq(boss.parts.filter(p => !p.alive).map(p => p.id), ['turretFL'], 'the lost turret shows in bossSnapshot');
+
+  for (const knee of KNEES.slice(0, 3)) { hit(u, knee, 20000); eq(u.state, S.STAGGER, `${knee} staggers it`); }
+  f.run(3000, calm);
+  ok(u.state !== S.SPECIAL, 'three knees are not enough to kneel');
+  eq(hit(u, 'heart', 5000), 0, 'and the heart stays closed');
+  hit(u, KNEES[3], 20000);
+  boss = f.units.bossSnapshot();
+  eq(boss.parts.filter(p => KNEES.includes(p.id) && p.alive).length, 0, 'all knee pips are out');
+  eq(boss.hp, 14000, 'knees took nothing off the bar');
+  ok(f.runUntil(() => u.state === S.SPECIAL, 4000, calm) < 4000, 'it kneels after the last knee');
+  eq(hit(u, 'heart', 500), 0, 'the doors need a moment to open');
+  f.run(1100, calm);
+  ok(hit(u, 'heart', 500) === 1500, 'the open heart is a x3 weak point');
+  eq(hit(u, 'hull', 5000), 0, 'still nothing but the heart counts');
+  hit(u, 'heart', 1e6);
+  ok(u.alive && Math.abs(u.hp - 8400) < 1, `one window takes 40 % at most (hp ${u.hp})`);
+  f.run(300, calm);
+  ok(u.state === S.IDLE, 'the doors slam at once and stay shut while it gets up');
+  ok(f.runUntil(() => u.state !== S.SPECIAL, 2500, calm) < 2500, 'then the doors slam and it rises');
+  eq(hit(u, 'heart', 1e6), 0, 'and the heart is closed again');
+  f.run(3000, calm);
+  ok(u.state !== S.SPECIAL, 'it stays up for a while');
+
+  u.data.kneelAt = f.game.now;
+  ok(f.runUntil(() => u.state === S.SPECIAL, 4000, calm) < 4000, 'later it kneels again');
+  f.run(1100, calm);
+  hit(u, 'heart', 1e6);
+  ok(Math.abs(u.hp - 2800) < 1, `second window (hp ${u.hp})`);
+  f.runUntil(() => u.state !== S.SPECIAL, 2500, calm);
+  f.run(2200, calm);
+  u.data.kneelAt = f.game.now;
+  ok(f.runUntil(() => u.state === S.SPECIAL, 4000, calm) < 4000, 'third kneel');
+  f.run(1100, calm);
+  const killer = f.soldier('k1', 20.5, 10.5);
+  const kills = killer.kills;
+  hit(u, 'heart', 1e6, killer);
+  ok(u.alive && u.state === S.DYING, 'the last blow starts the collapse');
+  f.run(C.dieMs - 500);
+  ok(u.alive && u.state === S.DYING, 'it takes its time to fall');
+  hit(u, 'heart', 1e6, killer);
+  ok(u.alive, 'nothing shortens the collapse');
+  ok(f.runUntil(() => !u.alive, 2500) < 2500, 'then it is gone');
+  eq(killer.kills, kills + 1, 'the heart shooter gets the kill');
+  eq(f.units.bossSnapshot(), null, 'and the boss bar clears');
+  eq(f.units.errors, 0, `no behavior threw: ${f.units.lastError?.stack ?? ''}`);
+}
+
+// --- stomp: a readable windup, the impact, and a shockwave a jump beats --------------------------------
+{
+  const f = fixture();
+  f.run(100);
+  const u = f.units.spawn('cathedral', 392.5, GROUND, 60.5, { force: true });
+  for (const id of GUNS) hit(u, id, 1e5);
+  u.data.miteAt = Infinity;
+  u.data.stompAt = f.game.now;
+  const close = f.soldier('a', 384.5, 63.5), grounded = f.soldier('b', 365.5, 63.5), jumper = f.soldier('c', 365.5, 57.5);
+  const pin = () => {
+    for (const [p, x, y, z] of [[close, 384.5, GROUND, 63.5], [grounded, 365.5, GROUND, 63.5], [jumper, 365.5, GROUND + 1.3, 57.5]]) {
+      Object.assign(p, { x, y, z, vx: 0, vy: 0, vz: 0 });
+    }
+  };
+  ok(f.runUntil(() => u.state === S.WINDUP, 1500, pin) < 1500, 'an enemy in front starts a stomp');
+  const began = f.game.now, at = { ...u.data.stomp };
+  const windup = f.runUntil(() => u.state === S.ATTACK, 3000, pin);
+  ok(windup > 1300, `the windup is long enough to react (${Math.round(windup)} ms)`);
+  eq([close.hp, grounded.hp, jumper.hp], [100, 100, 100], 'nobody is hurt during the windup');
+  ok(f.fx('telegraph').some(row => row[6] === 'stomp' && row[4] === C.stomp.radius), 'the impact ring is telegraphed');
+  ok(Math.abs(at.x - u.x) < 12 && Math.abs(at.z - u.z) < 12 && f.game.now > began, 'the ring lies at a front foot');
+  f.runUntil(() => close.hp < 100, 1000, pin);
+  ok(close.hp < 100, 'the impact hits whoever stayed in the ring');
+  eq(grounded.hp, 100, 'the shockwave has not reached the far soldier yet');
+  f.run(2400, pin);
+  ok(grounded.hp < 100, 'then the shockwave hits a soldier standing on the ground');
+  eq(jumper.hp, 100, 'and passes under one who jumped');
+  ok(f.fx('telegraph').some(row => row[4] === C.stomp.wave.radius), 'the shockwave is drawn as a ring');
+  eq(f.units.errors, 0, `no behavior threw: ${f.units.lastError?.stack ?? ''}`);
+}
+
+// --- turrets fire on their own and stop when shot off; mites come out of the belly; walls do not hold it --
+{
+  const f = fixture();
+  f.run(100);
+  const u = f.units.spawn('cathedral', 390.5, GROUND, 60.5, { force: true });
+  u.data.stompAt = Infinity;
+  u.data.miteAt = Infinity;
+  const north = f.soldier('n', 390.5, 20.5), south = f.soldier('s', 390.5, 105.5);
+  for (const p of [north, south]) p.takeDamage = () => false;
+  const pin = () => { u.x = 390.5; u.z = 60.5; north.x = 390.5; north.z = 20.5; south.x = 390.5; south.z = 105.5; };
+  const aimed = f.runUntil(() => f.fx('custom').some(row => row[1] === u.n && row[3] === 'aim'), 5000, pin);
+  ok(aimed < 5000, 'a turret announces its target');
+  f.run(C.turrets.aimMs - 200, pin);
+  eq(f.fx('shot').length, 0, 'and swings onto it before the first bolt');
+  f.run(7000, pin);
+  const shots = f.fx('shot').filter(row => row[1] === u.n);
+  const zs = shots.map(row => row[4]);
+  ok(shots.length >= 12, `the turrets fire (${shots.length} bolts)`);
+  ok(zs.some(z => z < 60) && zs.some(z => z > 61), 'from both flanks');
+  for (const id of GUNS) hit(u, id, 1e5);
+  f.run(4500, pin);
+  const before = f.fx('shot').length;
+  f.run(4000, pin);
+  eq(f.fx('shot').length, before, 'without turrets it does not shoot');
+
+  u.data.miteAt = f.game.now;
+  ok(f.runUntil(() => u.state === S.SPECIAL2, 1500, pin) < 1500, 'it opens the belly hatch');
+  f.run(C.mites.ms + 300, pin);
+  ok(f.units.countOf('mite') >= 3, `and coughs out mites (${f.units.countOf('mite')})`);
+  for (const m of f.units.list()) if (m.type === 'mite') f.units.kill(m, { silent: true });
+  u.data.miteAt = Infinity;
+  north.state = south.state = 'dead';
+  north.respawnAt = south.respawnAt = Infinity;
+
+  const walls = [];
+  for (let z = 50; z <= 66; z += 4) {
+    const placed = f.policy.structures.place('steelwall', { x: 374, y: GROUND, z }, 0, null, { free: true, instant: true });
+    ok(placed.ok, `steel wall placed: ${placed.reason}`);
+    walls.push(placed.structure);
+  }
+  f.units.nav.configure(f.policy.lines.region(f.world.dimensions), f.policy.lines.objective());
+  const t = f.runUntil(() => u.x < 366, 45000, () => { u.data.stompAt = Infinity; u.data.miteAt = Infinity; });
+  ok(t < 45000, `it walks through a line of steel walls (x ${u.x.toFixed(1)}, ${Math.round(t)} ms)`);
+  ok(walls.some(s => !f.policy.structures.get(s.id)), 'and they are gone');
+  eq(f.units.errors, 0, `no behavior threw: ${f.units.lastError?.stack ?? ''}`);
+}
+
+console.log(`invasion cathedral: ${checks} checks passed`);

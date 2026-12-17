@@ -1,0 +1,253 @@
+/* Invasion build hotbar, placement verdict, repair / sell card and support slots
+   (public/js/invasion/build/). Loaded by the module for the duration of a match. */
+.invb {
+  --invb-panel: rgba(9, 15, 21, 0.8);
+  --invb-line: rgba(150, 190, 220, 0.26);
+  --invb-cyan: #4cc4ff;
+  --invb-green: #49e39a;
+  --invb-red: #ff5d4f;
+  --invb-amber: #ffa53a;
+  position: fixed; inset: 0; pointer-events: none;
+  z-index: calc(var(--z-menu, 100) - 9);
+  color: #e8f0f6; font-family: var(--font-ui, system-ui, sans-serif);
+  -webkit-user-select: none; user-select: none;
+}
+.invb[hidden], .invb [hidden] { display: none !important; }
+
+/* Bottom centre on desktop, kept between the minimap column and the weapon card. */
+.invb-bar {
+  --w: 520px;
+  position: absolute; bottom: 22px; width: var(--w); box-sizing: border-box;
+  left: clamp(225px, calc(50vw - var(--w) / 2), calc(100vw - 440px - var(--w)));
+  padding: 6px 8px 8px; border-radius: 9px;
+  background: var(--invb-panel); border: 1px solid var(--invb-line);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(210, 235, 255, 0.06);
+}
+.invb[data-mode="build"] .invb-bar { --w: min(774px, calc(100vw - 668px)); }
+.invb:not([data-mode="build"]) .invb-bar { --w: min(620px, calc(100vw - 668px)); }
+
+.invb-head {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 0 0 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.24em; line-height: 1;
+}
+.invb-head::before, .invb-head::after { content: ''; flex: 1; height: 1px; background: var(--invb-line); }
+.invb-head svg { width: 21px; height: 15px; color: var(--invb-cyan); }
+.invb-head b {
+  font-size: 18px; letter-spacing: 0.04em; color: var(--invb-green);
+  font-variant-numeric: tabular-nums; text-shadow: 0 0 12px rgba(73, 227, 154, 0.4);
+}
+
+.invb-slots { display: grid; gap: 5px; }
+.invb-calls { grid-template-columns: 1fr 1px repeat(6, minmax(0, 1fr)); }
+.invb-kinds { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+.invb-divider { background: var(--invb-line); margin: 8px 0; }
+
+.invb-slot {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 3px;
+  min-width: 0; min-height: 84px; padding: 16px 2px 6px; margin: 0; box-sizing: border-box; overflow: hidden;
+  border-radius: 6px; border: 1px solid rgba(170, 200, 225, 0.2);
+  background: linear-gradient(180deg, rgba(32, 45, 58, 0.58), rgba(11, 18, 25, 0.7));
+  color: inherit; font: inherit; pointer-events: auto; cursor: pointer;
+  transition: border-color 120ms, box-shadow 120ms, background 120ms;
+  -webkit-tap-highlight-color: transparent;
+}
+.invb-key {
+  position: absolute; top: 3px; left: 3px; min-width: 15px; box-sizing: border-box; padding: 1px 3px;
+  border-radius: 3px; border: 1px solid rgba(200, 225, 245, 0.45); background: rgba(5, 9, 13, 0.72);
+  font: 700 9px/1.25 var(--font-ui, system-ui, sans-serif); color: #cfe2f0; text-align: center;
+}
+.invb-key:empty { display: none; }
+.invb-icon { display: block; width: 100%; max-width: 46px; color: #dbe6ee; transition: opacity 120ms; }
+.invb-icon svg { display: block; width: 100%; height: auto; }
+.invb-name {
+  max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: clip;
+  font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; line-height: 1;
+}
+.invb-cost {
+  display: flex; align-items: center; gap: 3px; line-height: 1;
+  font-size: 11px; color: var(--invb-green); font-variant-numeric: tabular-nums;
+}
+.invb-cost svg { width: 13px; height: 9px; }
+.invb-cost b { font-weight: 700; white-space: nowrap; }
+.invb-slot[data-id="build"] .invb-cost { color: rgba(207, 226, 240, 0.65); font-size: 8px; letter-spacing: 0.08em; }
+.invb-slot[data-id="build"] .invb-icon { color: var(--invb-cyan); }
+.invb-slot[data-selected="1"] {
+  border-color: var(--invb-cyan);
+  background: linear-gradient(180deg, rgba(38, 112, 154, 0.5), rgba(13, 34, 49, 0.75));
+  box-shadow: 0 0 0 1px var(--invb-cyan), 0 0 16px rgba(76, 196, 255, 0.35);
+}
+.invb-slot[data-selected="1"] .invb-icon { color: #fff; }
+.invb-slot[data-poor="1"] .invb-cost { color: var(--invb-red); }
+.invb-slot[data-poor="1"] .invb-icon, .invb-slot[data-cooling="1"] .invb-icon { opacity: 0.4; }
+.invb-cool {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding-bottom: 14px;
+  background: conic-gradient(rgba(4, 8, 12, 0.76) calc(var(--invb-left, 1) * 1turn), rgba(4, 8, 12, 0.3) 0);
+  font-size: 20px; font-weight: 800; color: #fff; text-shadow: 0 1px 4px #000; font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.invb-hints {
+  display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 12px; padding-top: 7px;
+  font-size: 9px; font-weight: 600; letter-spacing: 0.1em; color: rgba(210, 228, 240, 0.78); line-height: 1;
+}
+.invb-hint { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.invb-hint kbd {
+  padding: 2px 4px; border-radius: 3px; border: 1px solid rgba(200, 225, 245, 0.4); background: rgba(5, 9, 13, 0.6);
+  font: 700 8.5px/1.2 var(--font-ui, system-ui, sans-serif); color: #e8f0f6;
+}
+
+/* Placement / targeting verdict under the crosshair. */
+.invb-verdict {
+  position: absolute; left: 50%; top: calc(50% + 40px); transform: translateX(-50%);
+  max-width: calc(100vw - 24px); box-sizing: border-box; padding: 6px 12px; border-radius: 6px;
+  background: var(--invb-panel); border: 1px solid; text-align: center;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.15em; line-height: 1.25; white-space: pre-wrap;
+}
+.invb-verdict[data-ok="1"] { color: var(--invb-green); border-color: rgba(73, 227, 154, 0.6); }
+.invb-verdict[data-ok="0"] { color: var(--invb-red); border-color: rgba(255, 93, 79, 0.65); }
+
+/* Repair / sell card for the structure in view. */
+.invb-card {
+  position: absolute; left: 50%; top: calc(50% + 78px); transform: translateX(-50%);
+  width: 262px; box-sizing: border-box; padding: 9px 10px 10px; border-radius: 8px;
+  background: var(--invb-panel); border: 1px solid var(--invb-line);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+.invb-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.invb-card-head b { font-size: 12px; letter-spacing: 0.16em; }
+.invb-card-head i { font-style: normal; font-size: 9px; font-weight: 700; letter-spacing: 0.16em; color: var(--invb-green); }
+.invb-card[data-stage="1"] .invb-card-head i { color: var(--invb-amber); }
+.invb-card[data-stage="2"] .invb-card-head i, .invb-card[data-stage="3"] .invb-card-head i { color: var(--invb-red); }
+.invb-card-bar { margin-top: 7px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.invb-card-bar span { display: block; height: 100%; background: var(--invb-green); transition: width 160ms; }
+.invb-card[data-stage="1"] .invb-card-bar span { background: var(--invb-amber); }
+.invb-card[data-stage="2"] .invb-card-bar span, .invb-card[data-stage="3"] .invb-card-bar span { background: var(--invb-red); }
+.invb-card-hp { margin-top: 4px; text-align: right; font-size: 10px; color: rgba(214, 230, 242, 0.8); font-variant-numeric: tabular-nums; }
+.invb-card-actions { display: grid; gap: 5px; margin-top: 6px; }
+.invb-card-act {
+  position: relative; overflow: hidden; display: flex; align-items: center; gap: 8px;
+  min-height: 28px; padding: 4px 7px; border-radius: 5px; box-sizing: border-box;
+  border: 1px solid rgba(170, 200, 225, 0.24); background: rgba(24, 36, 48, 0.7);
+  color: inherit; font: 700 10.5px/1 var(--font-ui, system-ui, sans-serif); letter-spacing: 0.12em; text-align: left;
+  pointer-events: auto; cursor: pointer; white-space: pre; touch-action: none;
+}
+.invb-card-act kbd {
+  position: relative; padding: 2px 4px; border-radius: 3px; border: 1px solid rgba(200, 225, 245, 0.45); background: rgba(5, 9, 13, 0.7);
+  font: 700 9px/1.2 var(--font-ui, system-ui, sans-serif); color: #e8f0f6; letter-spacing: 0.06em;
+}
+.invb-card-act kbd:empty { display: none; }
+.invb-card-act span { position: relative; }
+.invb-card-act em { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255, 165, 58, 0.38); pointer-events: none; }
+.invb-repair[data-state="ready"] { color: var(--invb-green); border-color: rgba(73, 227, 154, 0.45); }
+.invb-repair[data-state="poor"] { color: var(--invb-red); border-color: rgba(255, 93, 79, 0.45); }
+.invb-repair[data-state="off"], .invb-sell[data-state="off"] { color: rgba(207, 226, 240, 0.42); }
+.invb-sell[data-state="ready"] { color: var(--invb-amber); border-color: rgba(255, 165, 58, 0.45); }
+
+.invb-toast {
+  position: absolute; left: 50%; top: calc(50% - 104px); transform: translateX(-50%);
+  max-width: calc(100vw - 24px); box-sizing: border-box; padding: 8px 16px; border-radius: 6px;
+  background: rgba(28, 8, 8, 0.86); border: 1px solid rgba(255, 93, 79, 0.75); color: #ffb3ab;
+  font-size: 12px; font-weight: 700; letter-spacing: 0.17em; text-align: center;
+  animation: invb-toast-in 180ms ease-out;
+}
+@keyframes invb-toast-in { from { opacity: 0; transform: translate(-50%, 6px); } }
+
+/* Narrow desktop windows: the ten structures in two rows. */
+@media (max-width: 1239px) {
+  .invb[data-touch="0"][data-mode="build"] .invb-bar { --w: min(430px, calc(100vw - 668px)); }
+  .invb[data-touch="0"] .invb-kinds { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .invb[data-touch="0"] .invb-slot { min-height: 72px; padding-top: 13px; }
+}
+/* No room between the minimap and the weapon card: docked right above that card, beside the crosshair and READY. */
+@media (max-width: 1179px) {
+  .invb[data-touch="0"] .invb-bar, .invb[data-touch="0"][data-mode="build"] .invb-bar {
+    --w: min(clamp(280px, calc(50vw - 155px), 340px), calc(50vw - 36px));
+    left: auto; right: max(22px, env(safe-area-inset-right)); bottom: 176px;
+  }
+  .invb[data-touch="0"] .invb-calls { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .invb[data-touch="0"] .invb-divider { display: none; }
+}
+
+/* ------------------------------------------------------------------ touch */
+
+.invb-touch {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 6px; pointer-events: none;
+}
+.invb-touch-btn {
+  min-width: 44px; min-height: 40px; padding: 0 12px; border-radius: 8px; box-sizing: border-box;
+  border: 1px solid var(--invb-line); background: var(--invb-panel); color: #e8f0f6;
+  font: 700 10px/1 var(--font-ui, system-ui, sans-serif); letter-spacing: 0.12em;
+  pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent;
+}
+.invb-touch-btn.is-step { padding: 0; font-size: 19px; letter-spacing: 0; }
+.invb-touch-btn.is-close { color: var(--invb-red); border-color: rgba(255, 93, 79, 0.5); }
+.invb-touch-btn:active { background: rgba(38, 112, 154, 0.6); }
+.invb-touch-row { min-width: 26px; text-align: center; font-size: 12px; font-weight: 700; text-shadow: 0 1px 3px #000; }
+
+/* Idle: a slim column on the right edge, above the thumb cluster. */
+.invb[data-touch="1"] .invb-bar {
+  --w: 108px;
+  left: auto; bottom: auto; right: max(8px, env(safe-area-inset-right)); top: calc(env(safe-area-inset-top, 0px) + 150px);
+  padding: 4px; border-radius: 10px;
+}
+.invb[data-touch="1"] .invb-head { flex-direction: column; gap: 2px; padding-bottom: 4px; }
+.invb[data-touch="1"] .invb-head::before, .invb[data-touch="1"] .invb-head::after, .invb[data-touch="1"] .invb-head span { display: none; }
+.invb[data-touch="1"] .invb-head svg { width: 18px; height: 12px; }
+.invb[data-touch="1"] .invb-head b { font-size: 12px; letter-spacing: 0; }
+.invb[data-touch="1"] .invb-calls { grid-template-columns: 1fr 1fr; gap: 4px; }
+.invb[data-touch="1"] .invb-divider, .invb[data-touch="1"] .invb-key, .invb[data-touch="1"] .invb-cost svg,
+.invb[data-touch="1"] .invb-slot[data-id="build"] .invb-cost { display: none; }
+.invb[data-touch="1"] .invb-slot { min-height: 48px; padding: 4px 1px; gap: 2px; justify-content: center; touch-action: none; }
+.invb[data-touch="1"] .invb-icon { max-width: 32px; }
+.invb[data-touch="1"] .invb-name { font-size: 7.5px; letter-spacing: 0.04em; }
+.invb[data-touch="1"] .invb-cost { font-size: 9px; }
+.invb[data-touch="1"] .invb-cool { font-size: 15px; padding-bottom: 0; }
+
+/* Build mode: a horizontal strip of structures under the top HUD. */
+.invb[data-touch="1"][data-mode="build"] .invb-bar {
+  --w: min(560px, calc(100vw - 16px));
+  left: calc(50vw - var(--w) / 2); right: auto; top: calc(env(safe-area-inset-top, 0px) + 122px);
+  padding: 5px 6px 6px;
+}
+.invb[data-touch="1"][data-mode="build"] .invb-head { flex-direction: row; gap: 6px; padding-bottom: 5px; }
+.invb[data-touch="1"][data-mode="build"] .invb-head span { display: inline; font-size: 9px; }
+.invb[data-touch="1"][data-mode="build"] .invb-kinds {
+  display: flex; gap: 4px; overflow-x: auto; pointer-events: auto; touch-action: pan-x;
+  scrollbar-width: none; overscroll-behavior-x: contain;
+}
+.invb[data-touch="1"][data-mode="build"] .invb-kinds::-webkit-scrollbar { display: none; }
+.invb[data-touch="1"][data-mode="build"] .invb-kinds .invb-slot { flex: 0 0 64px; min-height: 66px; touch-action: pan-x; }
+.invb[data-touch="1"][data-mode="build"] .invb-icon { max-width: 38px; }
+.invb[data-touch="1"] .invb-touch { top: calc(env(safe-area-inset-top, 0px) + 228px); }
+.invb[data-touch="1"][data-mode="target"] .invb-touch { top: calc(50% + 86px); }
+.invb[data-touch="1"] .invb-verdict { top: calc(50% + 34px); font-size: 10px; letter-spacing: 0.1em; width: max-content; max-width: calc(100vw - 110px); }
+.invb[data-touch="1"] .invb-card { top: calc(50% + 66px); width: 224px; padding: 7px 8px 8px; }
+.invb[data-touch="1"] .invb-card-act { min-height: 38px; }
+.invb[data-touch="1"] .invb-toast { top: calc(50% - 76px); font-size: 10.5px; letter-spacing: 0.1em; width: max-content; }
+
+/* Phone landscape: the column would sit on the thumb buttons; run it along the top instead. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .invb[data-touch="1"] .invb-bar {
+    --w: 410px; left: calc(50vw - var(--w) / 2); right: auto; top: calc(env(safe-area-inset-top, 0px) + 92px);
+  }
+  .invb[data-touch="1"] .invb-head { flex-direction: row; gap: 6px; }
+  .invb[data-touch="1"] .invb-calls { grid-template-columns: repeat(7, 1fr); }
+  .invb[data-touch="1"] .invb-slot { min-height: 44px; }
+  .invb[data-touch="1"] .invb-name { display: none; }
+  .invb[data-touch="1"][data-mode="build"] .invb-bar { --w: min(520px, calc(100vw - 320px)); top: calc(env(safe-area-inset-top, 0px) + 84px); }
+  .invb[data-touch="1"][data-mode="build"] .invb-kinds .invb-slot { min-height: 54px; }
+  .invb[data-touch="1"] .invb-touch { top: calc(env(safe-area-inset-top, 0px) + 176px); }
+  .invb[data-touch="1"] .invb-verdict { top: calc(50% + 24px); }
+}
+
+/* The structure strip takes the place of the minimap, the rank chip and the map / spot / comms buttons. */
+.vb-touch-mode body.invb-building .vb-career-badge { visibility: hidden; }
+body.invb-building :is(.vb-touch-bigMap, .vb-touch-spot, .vb-touch-comms), .vb-touch-mode body.invb-building .cq-minimap { visibility: hidden; }
+
+/* The FIRE button places and confirms while the mode is open. */
+body.invb-building .vb-touch-button.vb-touch-fire, body.invb-targeting .vb-touch-button.vb-touch-fire {
+  font-size: 0; border-color: #49e39a; box-shadow: 0 0 16px rgba(73, 227, 154, 0.35);
+}
+body.invb-building .vb-touch-button.vb-touch-fire::after { content: 'PLACE'; font-size: 12px; }
+body.invb-targeting .vb-touch-button.vb-touch-fire::after { content: 'CALL IN'; font-size: 11px; }

@@ -84,11 +84,26 @@ masteryScore(row) = row.kills + floor(row.botKills / 4)
 combatScore(profile) = pvpKills + floor(max(0, kills - pvpKills) / 4)
 ```
 
-Human kills count 1. Bot and Bastion kills count ¼, up to 40 per weapon per
-match. Training, team kills and self-kills do not count. The ARMORY prints this
+Human kills count 1. Bot and Bastion kills (and destroyed Invasion units) count ¼,
+up to 40 per weapon per match. Training, team kills and self-kills do not count. The ARMORY prints this
 sentence from the constants (`MASTERY_RULES_TEXT`). `mastery[w].kills` stays
 human-only, so StatTrak and the welcome frame's `mastery` are unchanged; bot
 kills are stored beside it as `mastery[w].botKills` (only when above 0).
+
+### Invasion
+
+An Invasion match (Conquest variant `invasion`) pays by `CAREER_REWARDS.invasion*`
+through `server/career-invasion.js`: a destroyed unit by size (2 to 60 XP, up to
+1,500 a match, the boss 400 on top), 60 for a cleared wave the player was active
+in, 10 for a structure of theirs that stood 10 s (25 a match), and a win bonus of
+up to 600 scaled by the waves they were paid for. Active minutes, the match XP
+and Conquest teamwork XP apply; Conquest ribbons and medals pay nothing.
+
+Invasion never touches `kills`, `pvpKills`, `matches` or `wins`. It keeps its own
+record, `profile.invasion` (`INVASION_COUNTERS`: matches, wins, waves, bestWave,
+units, structures; absent until first earned; PostgreSQL column
+`vb_careers.invasion`), shown as INVASION RECORD on the UNLOCKS tab. Unit rewards
+are saved in batches of 5 s; waves and the end of a match are saved at once.
 
 ### Mastery weapons
 

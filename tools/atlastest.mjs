@@ -244,7 +244,7 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
 // ---------------------------------------------- mode + map foundation contract
 {
   ok(sameValue(MODE_IDS, ['fun', 'ttt', 'duel', 'chaos', 'tdm', 'snd', 'gungame', 'bastion', 'training', 'conquest', 'titanfall'])
-    && sameValue(MAP_IDS, ['foundry', 'depot', 'citadel', 'solstice', 'caldera', 'nuketown', 'dust2', 'reactor', 'killhouse', 'harbor', 'canyon', 'minecraft_b5', 'waterworld', 'causeway', 'bikini_bottom', 'ashfall', 'frontier', 'redrock', 'fjord'])
+    && sameValue(MAP_IDS, ['foundry', 'depot', 'citadel', 'solstice', 'caldera', 'nuketown', 'dust2', 'reactor', 'killhouse', 'harbor', 'canyon', 'minecraft_b5', 'waterworld', 'causeway', 'bikini_bottom', 'ashfall', 'frontier', 'redrock', 'fjord', 'longwatch'])
     && sameValue(TEAM_IDS, ['alpha', 'bravo'])
     && WORLD_MAP_IDS === MAP_IDS
     && deeplyFrozen(MODE_IDS) && deeplyFrozen(MAP_IDS) && deeplyFrozen(TEAM_IDS),
@@ -365,6 +365,7 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
     frontier: ['conquest', 'titanfall'],
     redrock: ['conquest'],
     fjord: ['conquest'],
+    longwatch: ['conquest'],
     ashfall: ['titanfall'],
     harbor: ['fun', 'ttt', 'duel', 'chaos', 'tdm', 'snd', 'gungame', 'titanfall'],
     canyon: ['fun', 'ttt', 'duel', 'chaos', 'tdm', 'snd', 'gungame', 'titanfall'],
@@ -409,6 +410,7 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
     frontier: 'Frontier',
     redrock: 'Redrock Canyon',
     fjord: 'Ironfjord',
+    longwatch: 'The Long Watch',
     ashfall: 'Ashfall',
     harbor: 'Harbor', canyon: 'Canyon',
     reactor: 'Reactor 9',
@@ -449,6 +451,7 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
     frontier: { fun: 16, tdmAlpha: 8, tdmBravo: 8, sndAttackers: 8, sndDefenders: 8 },
     redrock: { fun: 16, tdmAlpha: 8, tdmBravo: 8, sndAttackers: 8, sndDefenders: 8 },
     fjord: { fun: 16, tdmAlpha: 8, tdmBravo: 8, sndAttackers: 8, sndDefenders: 8 },
+    longwatch: { fun: 16, tdmAlpha: 8, tdmBravo: 8, sndAttackers: 8, sndDefenders: 8 },
     ashfall: { fun: 32, tdmAlpha: 16, tdmBravo: 16, sndAttackers: 0, sndDefenders: 0 },
     harbor: { fun: 32, tdmAlpha: 16, tdmBravo: 16, sndAttackers: 16, sndDefenders: 16 },
     canyon: { fun: 32, tdmAlpha: 16, tdmBravo: 16, sndAttackers: 16, sndDefenders: 16 },
@@ -476,6 +479,9 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
     pristineBytes.set(mapId, bytes);
     // The battlefields ship run-length encoded (VB v2); every other map is raw v1.
     const rleLength = { frontier: 2018094, redrock: 1565649, fjord: 4689579 }[mapId];
+    // The Long Watch is authored sector by sector: header only, its layout and
+    // determinism are checked by tools/invasion/map-test.mjs.
+    const unpinned = mapId === 'longwatch';
     // A battlefield with shaped cells ships VB v4 around those v2 bytes (shaped
     // cells keep their block ids), so its pins stay on that coarse base.
     const shaped = rleLength !== undefined && bytes[0] === 86 && bytes[1] === 66
@@ -483,7 +489,11 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
     const base = shaped ? bytes.subarray(MAP_SHAPED_HEADER_BYTES,
       MAP_SHAPED_HEADER_BYTES + new DataView(bytes.buffer, bytes.byteOffset).getUint32(5, true)) : bytes;
     const view = new DataView(base.buffer, base.byteOffset, base.byteLength);
-    const exactHeader = rleLength
+    const exactHeader = unpinned
+      ? base.length > 14 && base[0] === 86 && base[1] === 66 && base[2] === 2 && base[3] === 1
+        && view.getUint16(4, true) === SX && view.getUint16(6, true) === SZ && view.getUint16(8, true) === SY
+        && view.getUint32(10, true) === base.length - 14
+      : rleLength
       ? base.length === rleLength && base[0] === 86 && base[1] === 66
         && base[2] === 2 && base[3] === 1 && view.getUint16(4, true) === SX
         && view.getUint16(6, true) === SZ && view.getUint16(8, true) === SY
@@ -491,7 +501,7 @@ ok(DEFAULT_BLOCK_TILES[GLASS].all === TILE.GLASS, 'glass uniform');
       : base.length === 6 + SX * SY * SZ
       && base[0] === 86 && base[1] === 66 && base[2] === 1
       && base[3] === SX && base[4] === SZ && base[5] === SY;
-    ok(exactHeader && fnv1a(base) === expectedMapHashes[mapId],
+    ok(exactHeader && (unpinned || fnv1a(base) === expectedMapHashes[mapId]),
     `${mapId} template keeps its exact VB header, length, and byte fingerprint`);
 
     const meta = getMapMeta(mapId);

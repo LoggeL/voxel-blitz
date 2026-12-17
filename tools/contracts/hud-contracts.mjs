@@ -575,7 +575,9 @@ export async function runHudContracts(ok, installGlobals) {
       }, { onConfigure: (settings) => edits.push(settings) });
       const modeSelect = document.getElementById('game-mode-select');
       const mapSelect = document.getElementById('map-select');
-      ok(modeSelect.options.map((option) => option.value).join(',') === MODE_IDS.join(','),
+      // Invasion is a Conquest variant with its own entry right behind Conquest.
+      ok(modeSelect.options.map((option) => option.value).join(',')
+        === MODE_IDS.flatMap((id) => (id === 'conquest' ? [id, 'invasion'] : [id])).join(','),
         'Waiting lobby exposes all modes');
       modeSelect.value = 'snd';
       modeSelect.dispatchEvent(event('change'));

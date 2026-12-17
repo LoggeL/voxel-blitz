@@ -3270,6 +3270,18 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
   to   { transform: translate3d(var(--x, 0), var(--y, 0), 0) scale(1); }
 }
 
+/* Invasion: the pop is added to the inline position. The `scale` property would not do:
+   it applies outside `transform` and multiplies the position too. */
+body[data-invasion] .dmgnum.vb-stack {
+  animation-name: vb-dmg-stack-add;
+  animation-composition: add;
+}
+
+@keyframes vb-dmg-stack-add {
+  from { transform: scale(1.35); }
+  to   { transform: scale(1); }
+}
+
 .dmgnum.vb-crit,
 .dmgnum.crit,
 .dmgnum.hs {

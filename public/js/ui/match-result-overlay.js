@@ -12,6 +12,7 @@ const CONQUEST_RESULT_TERRITORY = Object.freeze({
   frontier: 'THE FRONTIER',
   redrock: 'THE CANYON',
   fjord: 'THE IRONFJORD',
+  longwatch: 'THE LONG WATCH',
 });
 
 function upper(value, fallback) {
@@ -109,6 +110,7 @@ export class MatchResultOverlay {
 
     const mode = match.mode || 'fun';
     this.dom.root.dataset.mode = mode;
+    this.dom.root.dataset.variant = mode === 'conquest' && match.conquest?.invasion ? 'invasion' : '';
     this.dom.modeLabel.textContent = MODE_TITLES[mode] || mode.toUpperCase();
     this.dom.mapLabel.textContent = MAP_LABELS[match.map] || '';
     const teamMode = isTeamMode(mode);
@@ -188,6 +190,14 @@ export class MatchResultOverlay {
           this.dom.detail.textContent = winner === bt.attackers ? `${winnerName} BROKE THROUGH · ${bt.count} OF ${bt.count} SECTORS`
             : `${winnerName} HELD THE LINE · ${taken} OF ${bt.count} SECTORS LOST`;
         }
+      }
+      // Invasion (match.conquest.invasion): the wave reached tells the match; there are no tickets.
+      const inv = match?.conquest?.invasion;
+      if (inv) {
+        this.dom.modeLabel.textContent = 'INVASION';
+        if (winner != null) this.dom.detail.textContent = victory ? 'THE LINE HELD' : 'THE IRON CHOIR BROKE THROUGH';
+        this.dom.score.classList.remove('is-team-score');
+        this.dom.score.textContent = `WAVE ${Math.max(1, inv.wave | 0)} / ${inv.waves | 0}`;
       }
     }
     if (mode === 'bastion') {
@@ -273,10 +283,11 @@ export class MatchResultOverlay {
     if (!conquest) return;
     conquest.hidden = !match;
     const selfTeam = selfRow?.team;
-    this.debrief?.update(match ? results : [], selfRow?.id ?? null, selfTeam);
+    const coop = !!match?.conquest?.invasion;
+    this.debrief?.update(match ? results : [], selfRow?.id ?? null, selfTeam, { coop });
     if (!match) return;
     const own = selfTeam === 'bravo' ? 'bravo' : 'alpha';
-    const model = ticketGraphModel(match.conquest?.ticketGraph, { width: 480, height: 110, maxTickets: match.conquest?.maxTickets });
+    const model = ticketGraphModel(coop ? null : match.conquest?.ticketGraph, { width: 480, height: 110, maxTickets: match.conquest?.maxTickets });
     graph.textContent = '';
     graph.parentNode.hidden = !model;
     if (model) {

@@ -1,0 +1,348 @@
+/**
+ * The radio script of LONGWATCH ACTUAL: every line id with its variants, card tone and queue defaults.
+ * `priority` decides what plays first (see queue.js), `ttl` is how long a line may wait before it is stale.
+ * Placeholders: {wave} {waves} {s} {n} {name} {side} {next} {nextName} {left} {Left}.
+ */
+const line = (tone, priority, ttl, lines) => Object.freeze({ tone, priority, ttl, lines: Object.freeze(lines) });
+const wave = lines => line('warn', 74, 10000, lines);
+const intel = lines => line('info', 44, 25000, lines);
+// First sighting of a unit type: what it is and how to kill it.
+const light = lines => line('warn', 52, 40000, lines);
+const medium = lines => line('warn', 58, 40000, lines);
+const heavy = lines => line('danger', 66, 40000, lines);
+
+export const LINES = Object.freeze({
+  'match.start': line('info', 72, 20000, [
+    'All callsigns, this is LONGWATCH ACTUAL. Dig in at {name}. Walls first, turrets second.',
+    'LONGWATCH ACTUAL here. The Iron Choir is coming from the east. Five lines between them and home.',
+    'This is LONGWATCH ACTUAL. You hold {name}. Build while it is quiet.',
+  ]),
+  'match.join': line('info', 72, 20000, [
+    'Reinforcement, this is LONGWATCH ACTUAL. We are holding line {n}, {name}. Move up.',
+    'Good, another rifle. Front is line {n}, {name}. Find a wall.',
+    'You are late, soldier. We hold {name}. Get on the line.',
+  ]),
+
+  'wave.1': wave([
+    'Wave one. MITES and ACOLYTES from the east. Let them come to your guns.',
+    'Here they come. Crawlers in front, riflemen behind. Stay on the wall.',
+    'First contact. Light units only. Find your range.',
+  ]),
+  'wave.2': wave([
+    'Wave two. Blades on foot and drones in the air. Keep somebody looking up.',
+    'SCYTHES and MOTHS this time. Watch the sky and the gaps.',
+  ]),
+  'wave.3': wave([
+    'Wave three. Bomb carriers. Nobody lets a BELLRINGER touch the wall.',
+    'BELLRINGERS in the mix. Drop them at range, before they reach the concrete.',
+  ]),
+  'wave.4': wave([
+    'Wave four. Shields up front, and HOUNDS that jump walls. Cover each other.',
+    'Shield bearers and wall jumpers. Flank the one, catch the other.',
+  ]),
+  'wave.5': wave([
+    'Wave five. Rockets for our turrets, jetpacks for our backline. Watch behind you.',
+    'CANTORS and DEACONS. Keep a gun facing west, some of them will land behind us.',
+  ]),
+  'wave.6': wave([
+    'Wave six. Walkers, drills, a transport, and an ABBOT leading them. Bring rockets.',
+    'Heavy armor on the road. Get your anti-armor weapons out, now.',
+  ]),
+  'wave.7': wave([
+    'Wave seven. Mortars. If the ground starts glowing, get out of the ring.',
+    'CENSERS this time. They will shell over the wall. Stay mobile.',
+  ]),
+  'wave.8': wave([
+    'Wave eight. Gunships inbound. Save something that reaches up.',
+    'Air attack. SERAPHS on the way. Shoot the rotors off them.',
+  ]),
+  'wave.9': wave([
+    'Wave nine. Rams. Traps in front of the walls, or we will not have walls.',
+    'PLOWSHARES coming. When one lines up to charge, do not stand behind that wall.',
+  ]),
+  'wave.10': wave([
+    'Wave ten. They are sending a full column. Spend the supply.',
+    'Wave ten. Everything they have, in volume. Repair what you can while you can.',
+  ]),
+  'wave.11': wave([
+    'Wave eleven. Their artillery is walking up. Kill the ORGANISTS or lose the post.',
+    'ORGANISTS in this one. When a salvo ring appears on the ground, move.',
+  ]),
+  'wave.12': wave([
+    'Wave twelve. Last one. Something very large just stood up at the Forge.',
+    'This is it, final wave. Hold, no matter what walks over that ridge.',
+  ]),
+  'wave.generic': wave([
+    'Wave {wave}, contact east.',
+    'Wave {wave} is moving. Man the wall.',
+    'Here comes wave {wave}.',
+  ]),
+
+  'intel.2': intel([
+    'Next up: blades and drones. Shotguns and MG turrets will earn their keep.',
+    'Intel says fast movers and drones next. Put wire down in front of the wall.',
+  ]),
+  'intel.3': intel([
+    'Next wave carries bombs. Layer your walls, one line of concrete is not enough.',
+    'Intel: bomb carriers next. Mines in front of the wall would be money well spent.',
+  ]),
+  'intel.4': intel([
+    'Next up: shields and wall jumpers. Keep a second position behind the wall.',
+    'Next wave jumps walls. Cover the inside of the line too.',
+  ]),
+  'intel.5': intel([
+    'Next: rockets that hunt turrets, and jetpacks. Do not put every gun on one wall.',
+    'Intel: they are bringing rockets and jumpers. Spread the turrets out.',
+  ]),
+  'intel.6': intel([
+    'Next wave has heavy armor. Buy AT turrets. I am not joking.',
+    'Intel: walkers and a siege tank next. Steel walls and anti-armor.',
+  ]),
+  'intel.7': intel([
+    'Next wave brings mortars. Do not stack your turrets in one spot.',
+    'Intel: indirect fire next. Walls will not help against what comes over them.',
+  ]),
+  'intel.8': intel([
+    'Next wave flies. Gunships. Think about what you point upward.',
+    'Intel: armed fliers next. Rockets, mounted guns, anything that reaches.',
+  ]),
+  'intel.9': intel([
+    'Next wave has rams. Tank traps, now, in front of anything you like.',
+    'Intel: breaching rams next. Traps out front, steel behind.',
+  ]),
+  'intel.10': intel([
+    'Next wave is a full column. Repair first, then build.',
+    'Intel: heavy numbers next. Fill every gap you can find.',
+  ]),
+  'intel.11': intel([
+    'Next wave has artillery. Expect shells on the post itself.',
+    'Intel: walking artillery next. Keep rockets and a vehicle ready to go out and kill it.',
+  ]),
+  'intel.12': intel([
+    'The last wave is next. Spend everything. Supply does not fight.',
+    'Intel has gone very quiet. Whatever comes next, build like it is the last time.',
+  ]),
+  'intel.generic': intel([
+    'Rebuild while it is quiet. Wave {wave} will not wait long.',
+    'Use the pause. Walls, ammo, turrets, in that order.',
+  ]),
+
+  'wave.clear': line('good', 54, 12000, [
+    'Wave {wave} is scrap. Repair and rebuild.',
+    'That is wave {wave}. Patch the walls while it is quiet.',
+    'Wave {wave} down. Good shooting.',
+  ]),
+  'wave.soon': line('info', 61, 4500, [
+    '{s} seconds. Get to your positions.',
+    'Contact in {s}. Finish what you are building.',
+    '{s} seconds out. Eyes east.',
+  ]),
+
+  'sight.mite': light([
+    'MITES. Small, fast, they climb low walls. Any gun works, just do not let them pile up.',
+    'Crawlers. One burst each. Use a grenade when they bunch.',
+    'That is a MITE. It bites. Shoot it before it reaches your boots.',
+  ]),
+  'sight.acolyte': light([
+    'ACOLYTES, riflemen. The orange core in the chest drops them fast.',
+    'That is an ACOLYTE. Aim for the glowing core on its chest.',
+    'Gun line forming. Use cover and put your rounds into the chest cores.',
+  ]),
+  'sight.scythe': light([
+    'SCYTHES. They sprint and they chop walls. Chest core, before they close.',
+    'Blade units, coming fast. Kill them at range. Core is in the chest.',
+  ]),
+  'sight.moth': light([
+    'MOTHS overhead. No armor at all. Shotguns, or let the MG turrets have them.',
+    'Drones. They circle and sting. Lead them a little and they come apart.',
+  ]),
+  'sight.bellringer': medium([
+    'BELLRINGER. It walks a bomb to your wall. Shoot the bell and it blows early.',
+    'Bomb carrier! Hit the bell while it is still far away from us.',
+    'That one is carrying a charge. Pop the bell in the middle of its friends.',
+  ]),
+  'sight.warden': medium([
+    'WARDEN. That shield eats bullets. Flank it, the core is on its back.',
+    'Shield bearer. Do not shoot the door. Get around it or use explosives.',
+  ]),
+  'sight.hound': light([
+    'HOUNDS. They jump walls. Core is at the neck, shoot it as it comes in.',
+    'Four legs and very fast. Aim for the glowing neck, and watch inside the wall.',
+  ]),
+  'sight.cantor': medium([
+    'CANTOR. It rockets our turrets from range. Shoot the pipe rack on it.',
+    'Rocket unit, hanging back. Hit the glowing organ pipes before it kills a turret.',
+  ]),
+  'sight.deacon': medium([
+    'DEACONS on jetpacks. They land behind the wall. Shoot the halo thruster on the back.',
+    'Jumpers in the air. Watch your six, and hit the jetpack.',
+  ]),
+  'sight.sexton': heavy([
+    'SEXTON. It drills straight through walls. Explosives, or the core on its back.',
+    'That one eats concrete. Heavy armor in front. Get behind it and shoot the core.',
+  ]),
+  'sight.stilt': heavy([
+    'STILT. Walker with an autocannon. Break a knee, or hit the core under its belly.',
+    'Walker! Rifles will not dent the hull. Go for the knees and the belly core.',
+  ]),
+  'sight.ark': heavy([
+    'ARK inbound. It drops troops behind our walls. Shoot out the engines.',
+    'Transport overhead. The engines are the weak spot. Do not let it unload in our laps.',
+  ]),
+  'sight.censer': heavy([
+    'CENSER. It mortars over the wall. Get out of the rings, then hit the core on its back.',
+    'Mortar unit. Flank it and shoot the orange censer core.',
+  ]),
+  'sight.seraph': heavy([
+    'SERAPH gunship. Shoot the rotors. Take two and it falls out of the sky.',
+    'Gunship! Go for the fans. Two rotors gone and it crashes.',
+  ]),
+  'sight.plowshare': heavy([
+    'PLOWSHARE. A ram. Bullets bounce off the blade. Traps stop it, the radiator is on its tail.',
+    'Ram! Step aside when it charges, then shoot the radiator at the back.',
+  ]),
+  'sight.organist': heavy([
+    'ORGANIST. Walking artillery. When the ring appears, move. The pipes on top are the weak point.',
+    'That is their artillery. Get out there and put rockets into its pipes.',
+  ]),
+  'sight.abbot': line('boss', 85, 25000, [
+    'ABBOT. Siege tank. Rifles are useless: rockets, AT turrets, or the core on its rear.',
+    'That is an ABBOT. Keep it off the wall and get somebody around to the rear core.',
+    'ABBOT on the field. Heavy cannon up front, soft core at the back. Flank it.',
+  ]),
+  'sight.cathedral': line('boss', 95, 40000, [
+    'All callsigns, that is the CATHEDRAL. Knee cores first. Then we go for the heart.',
+    'CATHEDRAL. Twenty-four meters and it walks through walls. Take its knees.',
+    'My god. CATHEDRAL, coming over the line. Shoot the orange cores in its knees.',
+  ]),
+
+  'breach': line('danger', 86, 8000, [
+    'Breach! Line {n}, {side}. Get guns on that gap.',
+    'Wall is down, {side} section of line {n}. Plug it!',
+    'They are through at the {side}. Shift fire, now.',
+    'Breach, {side}. Somebody close that hole.',
+  ]),
+
+  'post.attack': line('warn', 76, 10000, [
+    'They are on the command post at {name}. Get in the ring.',
+    'Hostiles on the post. One of you standing in that ring stops them cold.',
+    'Post at {name} is under attack. Fall back and clear it.',
+  ]),
+  'post.half': line('danger', 80, 9000, [
+    'They have half the post at {name}. Get in there.',
+    '{name} post is half gone. I need boots in the ring.',
+    'Half the post is theirs. Drop what you are doing and clear it.',
+  ]),
+  'post.critical': line('danger', 88, 6000, [
+    'We are losing {name}! Everybody to the post!',
+    'Seconds left on the post. Get in the ring, now!',
+    '{name} is about to fall. Get on that post!',
+  ]),
+  'post.clear': line('good', 38, 6000, [
+    'Post is clear. Nice work.',
+    'Ring is ours again. Back to the wall.',
+    'Good. {name} stays ours.',
+  ]),
+
+  'line.lost': line('danger', 90, 15000, [
+    '{name} is gone. Fall back to line {next}, {nextName}.',
+    'We lost line {n}. Everybody west, to {nextName}.',
+    'Line {n} has fallen. Break contact and re-form at {nextName}.',
+  ]),
+  'line.lost.last': line('danger', 91, 15000, [
+    '{name} is gone. {nextName} is the last line. There is nothing behind it.',
+    'Fall back to {nextName}. If that falls, we lose everything.',
+    'Last line, all callsigns. {nextName}. We have no more ground to give.',
+  ]),
+  'line.retaken': line('good', 78, 12000, [
+    '{name} is ours again. Front is line {n}.',
+    'Line {n} retaken. That is how it is done.',
+    'We have {name} back. Get walls up before they notice.',
+  ]),
+  'line.reclaim': line('info', 48, 6000, [
+    'That is it, hold the ring at {name}. We can take it back.',
+    'Retaking {name}. Stay on that post.',
+    '{name} is coming back to us. Do not leave the ring.',
+  ]),
+
+  'boss.abbot.half': line('boss', 80, 9000, [
+    'That ABBOT is half gone. Stay on it.',
+    'ABBOT is burning. Keep hitting the rear core.',
+  ]),
+  'boss.abbot.low': line('boss', 82, 8000, [
+    'ABBOT is nearly done. Finish it.',
+    'One more push and that ABBOT is scrap.',
+  ]),
+  'boss.abbot.down': line('good', 92, 12000, [
+    'ABBOT down! That is how you kill one.',
+    'Scratch one ABBOT.',
+    'Siege tank destroyed. Outstanding.',
+  ]),
+
+  'boss.cathedral.75': line('boss', 81, 9000, [
+    'It feels that. Keep the fire on the knees.',
+    'The CATHEDRAL is taking damage. Do not let up.',
+  ]),
+  'boss.cathedral.50': line('boss', 82, 9000, [
+    'CATHEDRAL at half. Watch for what it drops on us.',
+    'Halfway through it. Stay out from under its feet and keep shooting.',
+  ]),
+  'boss.cathedral.25': line('boss', 83, 9000, [
+    'A quarter left. Everything you have, now.',
+    'It is coming apart. Call in the lance. Call in anything.',
+  ]),
+  'boss.cathedral.10': line('boss', 89, 8000, [
+    'It is nearly dead. Finish it!',
+    'Almost there. Put it down!',
+  ]),
+  'boss.cathedral.knee': line('boss', 84, 10000, [
+    'Knee core down. {Left} to go.',
+    'That is a knee. {Left} left on it.',
+    'It is limping. {Left} knee cores still lit.',
+  ]),
+  'boss.cathedral.heart': line('boss', 96, 15000, [
+    'The knees are gone. Heart core, on the chest. Put everything into it!',
+    'No knees left. Go for the heart!',
+    'It is open! Everything into the chest core.',
+  ]),
+  'boss.cathedral.turret': line('boss', 56, 8000, [
+    'Turret off. {Left} still firing.',
+    'One of its guns is gone. {Left} left.',
+  ]),
+  'boss.cathedral.turrets': line('boss', 79, 10000, [
+    'It has no turrets left. Close in and finish it.',
+    'All four guns are off it. Now take it apart.',
+  ]),
+  'boss.cathedral.down': line('good', 97, 15000, [
+    'It is down. The CATHEDRAL is down!',
+    'I do not believe it. You killed the CATHEDRAL.',
+    'Titan down. All callsigns, titan down!',
+  ]),
+
+  'victory': line('good', 100, 30000, [
+    'It is over. LONGWATCH holds. All callsigns, outstanding work.',
+    'That was the last of them. {waves} waves, and the line is still ours.',
+    'The Iron Choir has gone silent. LONGWATCH ACTUAL out.',
+  ]),
+  'defeat': line('danger', 100, 30000, [
+    'All lines are gone. LONGWATCH ACTUAL, signing off.',
+    'We made it to wave {wave}. You held longer than anyone could ask.',
+    'LONGWATCH has fallen. Anyone who can hear this: get out.',
+  ]),
+});
+
+const SLOT = /\{(\w+)\}/g;
+
+/** The variants of `template` set that can be filled completely from `vars`. */
+export function usableVariants(def, vars) {
+  const out = [];
+  def.lines.forEach((text, i) => {
+    for (const match of text.matchAll(SLOT)) if (vars[match[1]] === undefined || vars[match[1]] === null || vars[match[1]] === '') return;
+    out.push(i);
+  });
+  return out;
+}
+
+export function fillLine(text, vars) {
+  return text.replace(SLOT, (_, key) => String(vars[key] ?? ''));
+}

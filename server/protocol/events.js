@@ -45,9 +45,11 @@ export function evHit(attacker, victim, dmg, hs, v, damage = null) {
   return {
     t: 'ev', kind: 'hit',
     attacker: String(attacker), victim: String(victim),
-    dmg: round(dmg, 1), hs: !!hs,
+    // An Invasion unit's armour and zones decide its damage: the event carries what it took.
+    dmg: round(Number.isFinite(damage?.unitDamage) ? damage.unitDamage : dmg, 1), hs: !!hs,
     vx: round(v[0], D2), vy: round(v[1], D2), vz: round(v[2], D2),
     ...damageMetadata(damage),
+    ...(damage?.unitFx ? { uf: damage.unitFx } : {}),
   };
 }
 

@@ -1,4 +1,4 @@
-import { MAP_LABELS, MAP_PREVIEWS, MODE_LABELS } from '../ui/menu-constants.js';
+import { MAP_LABELS, MAP_PREVIEWS, modeLabelFor } from '../ui/menu-constants.js';
 import { MAX_BOTS } from '../../../shared/lobby-limits.js';
 import { mapCache } from '../engine/map-cache.js';
 import { loadCssChunk } from '../boot/asset-url.js';
@@ -342,7 +342,7 @@ export class PregameFlow {
     const map = attempt.welcome.map;
     this._loading?.show('arena', {
       title: MAP_LABELS[map] || 'PREPARING ARENA',
-      context: `${MODE_LABELS[attempt.welcome.gameMode] || 'DEPLOYMENT'} / ARENA PREPARATION`,
+      context: `${modeLabelFor(attempt.welcome.gameMode, map) || 'DEPLOYMENT'} / ARENA PREPARATION`,
       status: 'Preparing the battlefield…', image: MAP_PREVIEWS[map],
       onCancel: () => {
         if (!this.isActive(attempt)) return;

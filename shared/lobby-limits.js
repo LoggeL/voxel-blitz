@@ -25,6 +25,7 @@ export const MAP_PLAYER_LIMITS = Object.freeze({
   ashfall: 16,
   redrock: 16,
   fjord: 24,
+  longwatch: 16,
 });
 
 export function lobbyCapacity(gameMode, map = 'foundry') {

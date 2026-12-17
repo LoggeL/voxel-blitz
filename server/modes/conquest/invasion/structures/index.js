@@ -1,0 +1,409 @@
+// Defender structures of an Invasion match: placement, health in stages,
+// cell ownership for hits and navigation, construction and collapse. What a kind
+// looks like and does lives in structures/kinds/<kind>.js; sync() writes it into the world.
+import { BUILD_CATALOG, checkPlacement } from '../../../../../shared/invasion/build.js';
+import { INVASION_RULES } from '../../../../../shared/invasion/rules.js';
+import { AIR } from '../../../../../shared/world/blocks.js';
+import { kindFor } from './kinds/index.js';
+
+/** Health share at or below which a structure enters stage 1 (cracked) and 2 (ruined). */
+export const STAGE_AT = Object.freeze([0.66, 0.33]);
+export function stageFor(hp, maxHp) {
+  if (!(hp > 0)) return 3;
+  const share = hp / maxHp;
+  return share > STAGE_AT[0] ? 0 : share > STAGE_AT[1] ? 1 : 2;
+}
+
+/** A structure placed during an assault starts here and finishes over its def's buildMs. */
+const BUILD_START = 0.25;
+/** Every structure looks for voxels it lost this often (player explosives and collapses take cells too). */
+const AUDIT_MS = 500;
+/** Cells held back because somebody stood in them are retried this often. */
+const RETRY_MS = 300;
+const SNAPSHOT_MIN_MS = 200;
+const SNAPSHOT_KEYFRAME_MS = 1000;
+
+const cellKey = (x, y, z) => (x * 2048 + z) * 256 + y;
+const columnKey = (x, z) => x * 2048 + z;
+
+export class StructureSystem {
+  constructor(policy) {
+    this.policy = policy;
+    this.engine = policy.engine;
+    this.items = new Map();
+    this.cells = new Map();
+    this.columns = new Map();
+    this.next = 1;
+    this.version = 0;
+    this.revision = 0;
+    this.sent = -1;
+    this.sentAt = -Infinity;
+    /** What kind modules get as their last argument. */
+    this.ctx = {
+      engine: this.engine, policy, system: this,
+      get units() { return policy.units; },
+      get api() { return policy.units.api; },
+      setBlock: (x, y, z, id) => this.setBlock(x, y, z, id),
+      fx: (kind, ...args) => policy.fx.push([kind, ...args]),
+    };
+  }
+
+  reset() {
+    this.items.clear();
+    this.cells.clear();
+    this.columns.clear();
+    this.version++;
+    this.revision++;
+  }
+
+  list() { return [...this.items.values()]; }
+  get(id) { return this.items.get(String(id)) ?? null; }
+  atCell(x, y, z) { return this.items.get(this.cells.get(cellKey(x, y, z))) ?? null; }
+  blockingAt(x, z) {
+    if (!this.columns.size) return null;
+    return this.columns.get(columnKey(Math.floor(x), Math.floor(z))) ?? null;
+  }
+
+  /** Is any structure within r of (x, z)? near() without the list: bots ask per scored unit. */
+  anyNear(x, z, r) {
+    for (const s of this.items.values()) {
+      const b = s.bounds, dx = Math.max(b.x0 - x, 0, x - b.x1), dz = Math.max(b.z0 - z, 0, z - b.z1);
+      if (dx * dx + dz * dz <= r * r) return true;
+    }
+    return false;
+  }
+
+  near(x, z, r) {
+    const out = [];
+    for (const s of this.items.values()) {
+      const b = s.bounds, dx = Math.max(b.x0 - x, 0, x - b.x1), dz = Math.max(b.z0 - z, 0, z - b.z1);
+      if (dx * dx + dz * dz <= r * r) out.push(s);
+    }
+    return out;
+  }
+
+  setBlock(x, y, z, id) {
+    const world = this.engine.world;
+    if (world.getBlock(x, y, z) === id) return false;
+    // Authored: cells left unsupported by a stage change stay where they are.
+    const sim = this.engine.structure;
+    if (typeof sim?.authored === 'function') sim.authored(() => world.setBlock(x, y, z, id));
+    else world.setBlock(x, y, z, id);
+    this.engine.pushBlockDelta(x, y, z, id);
+    return true;
+  }
+
+  /** Does a soldier (standing or revivable), a ground unit or a hull occupy voxel (x, y, z)? */
+  bodyIn(x, y, z) {
+    for (const p of this.engine.entities.values()) {
+      if (p.state === 'alive' && !p.vehicleId && p.x > x - 0.35 && p.x < x + 1.35 && p.z > z - 0.35 && p.z < z + 1.35 && p.y < y + 1 && p.y + 1.8 > y) return true;
+    }
+    for (const p of this.policy.roles?.downedBodies?.() ?? []) {
+      if (p.x > x - 0.35 && p.x < x + 1.35 && p.z > z - 0.35 && p.z < z + 1.35 && p.y < y + 1 && p.y + 1.8 > y) return true;
+    }
+    for (const u of this.policy.units.units.values()) {
+      if (!u.alive || u.def.nav === 'air') continue;
+      const r = Math.min(u.def.radius, 1.2) * 0.8;
+      if (u.x > x - r && u.x < x + 1 + r && u.z > z - r && u.z < z + 1 + r && u.y < y + 1 && u.y + u.def.height > y) return true;
+    }
+    for (const v of this.engine.vehicles?.vehicles?.values?.() ?? []) {
+      if (v.hp > 0 && Math.abs(v.x - x - 0.5) < 2.4 && Math.abs(v.z - z - 0.5) < 2.4 && v.y < y + 1 && v.y + 3 > y) return true;
+    }
+    return false;
+  }
+
+  /** The block owned cell `i` of `s` should show right now. */
+  _target(s, i) {
+    if (s.stage < 3) {
+      if (i >= s.placed || s.gone.has(i)) return AIR;
+      if (s.data.open && s.parts[i].door) return AIR;
+    }
+    return s.module.look ? s.module.look(s, i, s.stage) : s.parts[i].block;
+  }
+
+  /** Write the current look of `s` into the world. Cells with a body in them wait for a later call. */
+  sync(s) {
+    if (s.def.block === null) return;
+    const world = this.engine.world;
+    let pending = false;
+    for (let i = 0; i < s.cells.length; i++) {
+      const [x, y, z] = s.cells[i], want = this._target(s, i), cur = world.getBlock(x, y, z);
+      if (cur !== want) {
+        if (want !== AIR && cur === AIR && this.bodyIn(x, y, z)) { pending = true; s.solid[i] = 0; continue; }
+        this.setBlock(x, y, z, want);
+      }
+      s.solid[i] = want !== AIR ? 1 : 0;
+    }
+    s.pending = pending;
+  }
+
+  /** Take the world as it stands for the baseline of scan(): kinds may write their own voxels. */
+  observe(s) {
+    if (s.def.block === null) return;
+    const world = this.engine.world;
+    for (let i = 0; i < s.cells.length; i++) s.solid[i] = world.getBlock(...s.cells[i]) !== AIR ? 1 : 0;
+  }
+
+  /** Note cells that something else took since the last look; they stay gone until a full repair. */
+  scan(s) {
+    if (s.def.block === null) return;
+    const world = this.engine.world;
+    for (let i = 0; i < s.cells.length; i++) {
+      if (!s.solid[i]) continue;
+      const [x, y, z] = s.cells[i];
+      if (world.getBlock(x, y, z) === AIR) { s.solid[i] = 0; s.gone.add(i); s.lost++; }
+    }
+  }
+
+  _bodies() {
+    const out = [];
+    for (const p of this.engine.entities.values()) if (p.state === 'alive') out.push({ x: p.x, y: p.y, z: p.z });
+    for (const u of this.policy.units.units.values()) if (u.def.nav !== 'air') out.push({ x: u.x, y: u.y, z: u.z });
+    for (const b of this.policy.roles?.downedBodies?.() ?? []) out.push({ x: b.x, y: b.y, z: b.z });
+    return out;
+  }
+
+  /**
+   * Put a structure of `kind` with its anchor cell at `cell` {x, y, z}.
+   * opts: { free } skips the price and the build zone (map presets, tests);
+   * { instant } skips the build time of an assault.
+   */
+  place(kind, cell, facing, by = null, { free = false, instant = false } = {}) {
+    const def = Object.hasOwn(BUILD_CATALOG, kind) ? BUILD_CATALOG[kind] : null, line = this.policy.lines.frontLine();
+    if (!def || !line) return { ok: false, reason: 'kind', structure: null };
+    // The deploy points of every line stay free to respawn on.
+    const reserved = free ? [] : this.policy.lines.lines.flatMap(l => l.def.deploy ?? []);
+    const zones = free ? [{ x0: -Infinity, z0: -Infinity, x1: Infinity, z1: Infinity }] : [line.def.buildZone].filter(Boolean);
+    const check = checkPlacement(kind, cell, facing, {
+      block: (x, y, z) => this.engine.world.getBlock(x, y, z),
+      solid: (x, y, z) => this.engine.solidAt(x, y, z),
+      zones, occupied: (x, y, z) => this.cells.has(cellKey(x, y, z)),
+      bodies: this._bodies(), reserved,
+      ...(free ? {} : { supply: this.policy.economy.supply }),
+    });
+    if (!check.ok) return { ok: false, reason: check.reason, structure: null };
+    // Hulls too: turret and crate build hooks write their voxels at once, past sync().
+    if (!free && def.block !== null && check.cells.some(([x, y, z]) => this.bodyIn(x, y, z))) return { ok: false, reason: 'body', structure: null };
+    if (!free && !this.policy.economy.spend(def.cost)) return { ok: false, reason: 'supply', structure: null };
+    const now = this.engine.now, building = !instant && this.policy.waves.phase === 'assault';
+    const xs = check.cells.map(c => c[0]), zs = check.cells.map(c => c[2]);
+    const foundation = check.parts.filter(p => p.level < 0).length;
+    const s = {
+      id: `s${this.next++}`, kind, line: line.n, x: cell.x, y: cell.y, z: cell.z, facing,
+      hp: building ? Math.ceil(def.hp * BUILD_START) : def.hp, maxHp: def.hp, stage: 0,
+      cells: check.cells, parts: check.parts, def, data: {}, by: by ? String(by.id ?? by) : null,
+      bounds: { x0: Math.min(...xs), x1: Math.max(...xs) + 1, z0: Math.min(...zs), z1: Math.max(...zs) + 1 },
+      // While building, only the first `placed` cells (bottom up) stand; stages start counting once it is finished.
+      building: building ? { from: now, until: now + (def.buildMs ?? 4000), foundation } : null,
+      placed: building ? foundation : Infinity,
+      solid: new Uint8Array(check.cells.length), gone: new Set(), lost: 0, pending: false, retryAt: 0,
+      auditAt: now + AUDIT_MS + (this.next % 8) * 40, module: kindFor(kind),
+    };
+    this.items.set(s.id, s);
+    for (const [x, y, z] of s.cells) this.cells.set(cellKey(x, y, z), s.id);
+    if (def.blocksNav) {
+      for (const [x, , z] of s.cells) this.columns.set(columnKey(x, z), s);
+      this.version++;
+    }
+    s.module.build?.(s, this.ctx);
+    if (building) this.sync(s);
+    else this.observe(s);
+    this.revision++;
+    return { ok: true, reason: null, structure: s };
+  }
+
+  _setStage(s, stage) {
+    if (stage === s.stage) return;
+    this.scan(s);
+    s.stage = stage;
+    s.module.stage?.(s, stage, this.ctx);
+    this.observe(s);
+    this.policy.fx.push(['wall', s.id, stage, s.x, s.y, s.z]);
+    this.revision++;
+  }
+
+  /** Take `amount` health off a structure. `source`: a unit, a player or null. Returns the damage dealt. */
+  damage(id, amount, source = null) {
+    const s = this.get(id);
+    if (!s || !(amount > 0)) return 0;
+    amount *= this.policy.enemyDamageScale?.(source) ?? 1;
+    const before = s.hp;
+    s.hp = Math.max(0, s.hp - amount);
+    // Health alone rides the 1 Hz keyframe; stage changes and collapses bump the revision themselves.
+    if (s.hp <= 0) this._collapse(s, source);
+    else if (!s.building) this._setStage(s, stageFor(s.hp, s.maxHp));
+    return before - s.hp;
+  }
+
+  /** Splash from an explosion at (x, y, z): full damage at the point, 40 % at the rim. */
+  blast(x, y, z, radius, amount, source = null) {
+    const reach = Math.max(radius, 0.5);
+    for (const s of this.near(x, z, reach)) {
+      let best = Infinity;
+      for (const [cx, cy, cz] of s.cells) {
+        const dx = Math.max(cx - x, 0, x - cx - 1), dy = Math.max(cy - y, 0, y - cy - 1), dz = Math.max(cz - z, 0, z - cz - 1);
+        best = Math.min(best, dx * dx + dy * dy + dz * dz);
+      }
+      const d = Math.sqrt(best);
+      if (d <= reach) this.damage(s.id, amount * (1 - 0.6 * d / reach), source);
+    }
+  }
+
+  /** Restore up to `amount` health; full health also puts every lost voxel back. Returns the health restored. */
+  repair(id, amount, _by = null) {
+    const s = this.get(id);
+    if (!s || !(amount > 0) || !this._settle(s)) return 0;
+    const before = s.hp;
+    s.hp = Math.min(s.maxHp, s.hp + amount);
+    const mended = s.hp >= s.maxHp && s.gone.size > 0;
+    if (s.hp >= s.maxHp) { s.gone.clear(); s.lost = 0; }
+    if (s.hp !== before || mended) {
+      this.revision++;
+      s.module.repair?.(s, this.ctx);
+      const stage = s.building ? s.stage : stageFor(s.hp, s.maxHp);
+      if (stage !== s.stage) this._setStage(s, stage);
+      else if (mended) { this.sync(s); this.policy.fx.push(['wall', s.id, stage, s.x, s.y, s.z]); }
+    }
+    return s.hp - before;
+  }
+
+  /**
+   * Turn the voxels `s` lost since the last look into damage. The audit does this every AUDIT_MS;
+   * prices and repairs do it first, or the window pays for voxels that are already gone.
+   * False when that brought `s` down.
+   */
+  _settle(s) {
+    this.scan(s);
+    if (s.lost > 0) {
+      const lost = s.lost;
+      s.lost = 0;
+      // A kind of very few voxels sets `lossCells`: one stray hole costs 1/lossCells, only the last voxel brings it down.
+      const min = s.module.lossCells ?? 0;
+      const share = min && s.gone.size >= s.cells.length ? 1 : lost / Math.max(s.cells.length, min);
+      this.damage(s.id, s.maxHp * share, null);
+    }
+    return this.items.has(s.id);
+  }
+
+  /** Has `s` lost the ground under it? True when almost none of its columns still stands on anything. */
+  _floating(s) {
+    if (!s.def.blocksNav || s.building) return false;
+    const feet = new Map();
+    for (const [x, y, z] of s.cells) {
+      const key = columnKey(x, z), at = feet.get(key);
+      if (!at || y < at[1]) feet.set(key, [x, y, z]);
+    }
+    let held = 0;
+    for (const [x, y, z] of feet.values()) if (this.engine.solidAt(x, y - 1, z) || this.engine.solidAt(x, y - 2, z)) held++;
+    return held * 4 < feet.size;
+  }
+
+  /** Price of restoring `s` to full health. */
+  repairCost(s) {
+    if (!this._settle(s)) return 0;
+    return Math.max(s.gone.size ? 1 : 0, Math.ceil(s.def.cost * INVASION_RULES.repairCostScale * (1 - s.hp / s.maxHp)));
+  }
+
+  refundFor(s) {
+    if (!this._settle(s)) return 0;
+    return Math.floor(s.def.cost * INVASION_RULES.sellRefund * (s.hp / s.maxHp));
+  }
+
+  _unindex(s) {
+    this.items.delete(s.id);
+    for (const [x, y, z] of s.cells) this.cells.delete(cellKey(x, y, z));
+    if (s.def.blocksNav) {
+      for (const [x, , z] of s.cells) {
+        const key = columnKey(x, z);
+        if (this.columns.get(key) !== s) continue;
+        this.columns.delete(key);
+        // Another blocking structure in this column (below or above) keeps blocking it.
+        for (const o of this.items.values()) {
+          const b = o.bounds;
+          if (o.def.blocksNav && x >= b.x0 && x < b.x1 && z >= b.z0 && z < b.z1 && o.cells.some(c => c[0] === x && c[2] === z)) { this.columns.set(key, o); break; }
+        }
+      }
+      this.version++;
+    }
+    this.revision++;
+  }
+
+  /** Take a structure out of the match, voxels and all (selling, resets). */
+  remove(id) {
+    const s = this.get(id);
+    if (!s) return false;
+    this._unindex(s);
+    s.module.remove?.(s, this.ctx);
+    return true;
+  }
+
+  _collapse(s, source) {
+    s.hp = 0;
+    s.stage = 3;
+    this._unindex(s);
+    s.module.stage?.(s, 3, this.ctx);
+    this.policy.fx.push(['wall', s.id, 3, s.x, s.y, s.z]);
+    if (s.def.breach) this.policy.fx.push(['breach', s.line, this._side(s), s.x, s.y, s.z]);
+    this.policy.onStructureLost?.(s, source);
+  }
+
+  _side(s) {
+    const zone = this.policy.lines.get(s.line)?.def.buildZone;
+    if (!zone) return 'center';
+    const t = (s.z - zone.z0) / Math.max(1, zone.z1 - zone.z0);
+    return t < 1 / 3 ? 'north' : t > 2 / 3 ? 'south' : 'center';
+  }
+
+  tick(dt) {
+    const now = this.engine.now;
+    for (const s of this.items.values()) {
+      if (s.building) {
+        const b = s.building;
+        s.hp = Math.min(s.maxHp, s.hp + s.maxHp * (1 - BUILD_START) * dt * 1000 / (b.until - b.from));
+        if (now >= b.until) {
+          this.revision++;
+          s.building = null;
+          s.placed = Infinity;
+          this.scan(s);
+          this.sync(s);
+          this._setStage(s, stageFor(s.hp, s.maxHp));
+        } else {
+          const placed = b.foundation + Math.floor((s.cells.length - b.foundation) * (now - b.from) / (b.until - b.from));
+          if (placed > s.placed) { s.placed = placed; this.scan(s); this.sync(s); }
+        }
+      }
+      if (s.pending && now >= s.retryAt) {
+        s.retryAt = now + RETRY_MS;
+        this.scan(s);
+        this.sync(s);
+      }
+      if (s.def.block !== null && now >= s.auditAt) {
+        s.auditAt = now + AUDIT_MS;
+        if (!this._settle(s)) continue;
+        if (this._floating(s)) { this.damage(s.id, s.hp + s.maxHp * 100, null); continue; }
+      }
+      s.module.tick?.(s, dt, this.ctx);
+    }
+  }
+
+  /** Compact rows: [id, kind, line, x, y, z, facing, hp, maxHp, stage, buildUntil (server ms, 0: finished), open]. */
+  snapshot() {
+    const rows = [];
+    for (const s of this.items.values()) {
+      rows.push([s.id, s.kind, s.line, s.x, s.y, s.z, s.facing, Math.ceil(s.hp), s.maxHp, s.stage, s.building ? Math.round(s.building.until) : 0, s.data.open ? 1 : 0]);
+    }
+    return rows;
+  }
+
+  /** The rows on a change (throttled) or keyframe tick, else null: the field stays off the other ticks. */
+  wireRows(now) {
+    const changed = this.revision !== this.sent;
+    // Somebody who just arrived does not wait for the keyframe.
+    const humans = this.policy.humanIds?.().join(',') ?? '';
+    if (humans === this.sentTo && now - this.sentAt < (changed ? SNAPSHOT_MIN_MS : SNAPSHOT_KEYFRAME_MS)) return null;
+    this.sentTo = humans;
+    this.sent = this.revision;
+    this.sentAt = now;
+    return this.snapshot();
+  }
+}

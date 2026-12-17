@@ -24,7 +24,7 @@ let seed = 12345;
 const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 0x100000000; };
 
 // Only the Conquest battlefields are smooth.
-assert.deepEqual(MAP_IDS.filter(id => groundRegions(id).length).sort(), ['fjord', 'frontier', 'redrock']);
+assert.deepEqual(MAP_IDS.filter(id => groundRegions(id).length).sort(), ['fjord', 'frontier', 'longwatch', 'redrock']);
 assert.equal(createMapState('foundry').groundField(), null);
 
 function checkBands(id, world, template) {

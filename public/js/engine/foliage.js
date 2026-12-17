@@ -18,12 +18,13 @@ import { tileColor } from './atlas.js';
 import { patchVoxelLitMaterial } from './voxel-light.js';
 
 /** Maps whose plants are softened; every other map keeps exact cubes. */
-export const FOLIAGE_MAPS = new Set(['frontier', 'redrock', 'fjord']);
+export const FOLIAGE_MAPS = new Set(['frontier', 'redrock', 'fjord', 'longwatch']);
 export const LEAF_IDS = new Set([LEAVES, PINE_LEAVES]);
 const TRUNK_IDS = Object.freeze({
   frontier: new Set([WOOD, BIRCH_LOG, MC_LOG]),
   redrock: new Set([DUST_WOOD, MC_CACTUS]),
   fjord: new Set([WOOD, BIRCH_LOG, MC_LOG]),
+  longwatch: new Set([WOOD, BIRCH_LOG, MC_LOG]),
 });
 
 /**

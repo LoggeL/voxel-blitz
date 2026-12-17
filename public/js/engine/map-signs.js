@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
 import { AIR, GLASS } from '../../../shared/world/blocks.js';
+import { LONGWATCH_SIGNS } from '../../../shared/world/longwatch/plan.js';
 
 const groundedPosts = (xs, z, top) => xs.flatMap(x =>
   Array.from({ length: top - 13 }, (_, index) => [x, 14 + index, z]));
@@ -110,6 +111,8 @@ const SIGNS = {
     ['KRAG DEPOT', 'EAST SUPPLY & FUEL', 806, 40, 537, 8, 1.5, '-z', 'amber'],
     ['AVALANCHE GALLERY', 'EAST BRIDGEHEAD', 660, 41.5, 504, 10, 1.8, '-z'],
   ],
+  // Authored by each sector file (shared/world/longwatch/sectors/*.js, `signs`).
+  longwatch: LONGWATCH_SIGNS,
 };
 const COLORS = {
   harbor: ['#173239', '#b9f4ff'], canyon: ['#265452', '#f8deb1'],
@@ -124,6 +127,7 @@ const COLORS = {
   bikini_bottom: ['#fff1c9', '#1d5f86'],
   ashfall: ['#3a2a26', '#ffcf94'],
   fjord: ['#192d3b', '#d8f0ff'],
+  longwatch: ['#2b2824', '#f0d3a2'],
 };
 // Lit sign frames; Harbor's match its quadrant colours.
 const GLOWS = { cyan: '#b9f4ff', amber: '#ffda94', red: '#ffa892', blue: '#9ec8ff' };

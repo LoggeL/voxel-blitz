@@ -1,0 +1,335 @@
+// Flow-field navigation for Iron Choir ground units. One Dijkstra field per nav
+// class on a 2 m grid, grown outward from the front command post. Blocking
+// structures are passable at the cost of breaking them. Rebuilds are
+// time-sliced: the old field serves until the new one is finished.
+import { FLUID_BLOCKS } from '../../../../../shared/worlddata.js';
+import { BUILD_CATALOG } from '../../../../../shared/invasion/build.js';
+
+export const NAV_CLASSES = Object.freeze({
+  small: Object.freeze({ clear: 1, stepUp: 1, drop: 8, wallDps: 15, speed: 6, wade: false }),
+  infantry: Object.freeze({ clear: 2, stepUp: 1, drop: 6, wallDps: 30, speed: 4, wade: false }),
+  heavy: Object.freeze({ clear: 3, stepUp: 1, drop: 5, wallDps: 300, speed: 3, wade: false }),
+  giant: Object.freeze({ clear: 4, stepUp: 3, drop: 12, wallDps: 900, speed: 1.6, wade: true }),
+  // Units that get over walls (api.tryClimb / leapOver / hopOver): a wall costs them at most `over`.
+  // With `overKinds` only those kinds are that cheap (climbed, or small and soft enough to chew);
+  // anything else (steel walls, gates) costs its full chewing time.
+  climber: Object.freeze({ clear: 1, stepUp: 1, drop: 8, wallDps: 15, speed: 6, wade: false, over: 110, overKinds: Object.freeze(['sandbags', 'wall', 'mgturret', 'atturret', 'ammo', 'tesla', 'flame', 'mortar']) }),
+  leaper: Object.freeze({ clear: 2, stepUp: 1, drop: 10, wallDps: 40, speed: 8, wade: false, over: 90 }),
+  jetpack: Object.freeze({ clear: 2, stepUp: 1, drop: 14, wallDps: 30, speed: 4, wade: false, over: 90 }),
+});
+
+export const NAV_CELL = 2;
+const UNREACHED = 1e9;
+// dx, dz, cost in tenths of a cell.
+const NEIGHBOURS = Object.freeze([[1, 0, 10], [-1, 0, 10], [0, 1, 10], [0, -1, 10], [1, 1, 14], [1, -1, 14], [-1, 1, 14], [-1, -1, 14]]);
+// The same, flat: the field expansion runs hundreds of times a tick.
+const NX = Int8Array.from(NEIGHBOURS, n => n[0]), NZ = Int8Array.from(NEIGHBOURS, n => n[1]), NC = Int8Array.from(NEIGHBOURS, n => n[2]);
+export const fluid = id => (FLUID_BLOCKS?.has ? FLUID_BLOCKS.has(id) : Array.isArray(FLUID_BLOCKS) && FLUID_BLOCKS.includes(id));
+
+function standable(solid, x, y, z, clear) {
+  if (y < 1 || !solid(x, y - 1, z)) return false;
+  for (let i = 0; i < clear; i++) if (solid(x, y + i, z)) return false;
+  return true;
+}
+
+/** Standable floor level of column (x, z) closest to `ref`, within [ref - down, ref + up]; -1 for none. */
+export function findFloor(solid, x, z, ref, up, down, clear) {
+  for (let k = 0, max = Math.max(up, down); k <= max; k++) {
+    if (k <= up && standable(solid, x, ref + k, z, clear)) return ref + k;
+    if (k > 0 && k <= down && standable(solid, x, ref - k, z, clear)) return ref - k;
+  }
+  return -1;
+}
+
+class Heap {
+  constructor() { this.ids = []; this.keys = []; }
+  get size() { return this.ids.length; }
+  push(id, key) {
+    const ids = this.ids, keys = this.keys;
+    let i = ids.length;
+    ids.push(id); keys.push(key);
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (keys[p] <= key) break;
+      ids[i] = ids[p]; keys[i] = keys[p]; i = p;
+    }
+    ids[i] = id; keys[i] = key;
+  }
+  pop() {
+    const ids = this.ids, keys = this.keys, top = ids[0], topKey = keys[0];
+    const id = ids.pop(), key = keys.pop();
+    const n = ids.length;
+    if (n) {
+      let i = 0;
+      for (;;) {
+        let c = i * 2 + 1;
+        if (c >= n) break;
+        if (c + 1 < n && keys[c + 1] < keys[c]) c++;
+        if (keys[c] >= key) break;
+        ids[i] = ids[c]; keys[i] = keys[c]; i = c;
+      }
+      ids[i] = id; keys[i] = key;
+    }
+    this.topKey = topKey;
+    return top;
+  }
+}
+
+/** One class's cost field toward `goal` {x, y, z, radius} over `region` {x0, z0, x1, z1}. */
+export class FlowField {
+  constructor({ solid, blockAt, structures }, cls, region, goal) {
+    this.solid = solid;
+    this.blockAt = blockAt;
+    this.structures = structures;
+    this.cls = NAV_CLASSES[cls] ?? NAV_CLASSES.infantry;
+    this.x0 = Math.floor(region.x0 / NAV_CELL) * NAV_CELL;
+    this.z0 = Math.floor(region.z0 / NAV_CELL) * NAV_CELL;
+    this.w = Math.max(1, Math.ceil((region.x1 - this.x0) / NAV_CELL));
+    this.d = Math.max(1, Math.ceil((region.z1 - this.z0) / NAV_CELL));
+    const n = this.w * this.d;
+    this.cost = new Float32Array(n).fill(UNREACHED);
+    this.height = new Int16Array(n).fill(-1);
+    this.closed = new Uint8Array(n);
+    this.heap = new Heap();
+    this.goal = goal;
+    this.done = false;
+    this.cells = 0;
+    const r = Math.max(2, Math.min(6, (goal.radius ?? 12) * 0.5));
+    const gy = Math.floor(goal.y + 0.01);
+    for (let x = goal.x - r; x <= goal.x + r; x += NAV_CELL) {
+      for (let z = goal.z - r; z <= goal.z + r; z += NAV_CELL) {
+        const i = this.index(x, z);
+        if (i < 0 || this.cost[i] === 0) continue;
+        const [cx, cz] = this.centre(i);
+        const h = findFloor(solid, cx, cz, gy, 4, 6, this.cls.clear);
+        if (h < 0) continue;
+        this.cost[i] = 0;
+        this.height[i] = h;
+        this.heap.push(i, 0);
+      }
+    }
+  }
+
+  index(x, z) {
+    const i = Math.floor((x - this.x0) / NAV_CELL), j = Math.floor((z - this.z0) / NAV_CELL);
+    return i < 0 || j < 0 || i >= this.w || j >= this.d ? -1 : j * this.w + i;
+  }
+
+  /** The integer column sampled for cell `id`. */
+  centre(id) {
+    return [this.x0 + (id % this.w) * NAV_CELL + 1, this.z0 + Math.floor(id / this.w) * NAV_CELL + 1];
+  }
+
+  /** Extra cost (tenths of a cell) of breaking through the blocking structure over column (x, z), or -1. */
+  _breakCost(structures, x, z) {
+    const s = structures.blockingAt(x, z);
+    if (!s) return -1;
+    if (BUILD_CATALOG[s.kind] && !BUILD_CATALOG[s.kind].blocksNav) return -1;
+    const cost = 10 * (s.hp / this.cls.wallDps) * this.cls.speed / NAV_CELL;
+    const { over, overKinds } = this.cls;
+    return over && (!overKinds || overKinds.includes(s.kind)) ? Math.min(cost, over) : cost;
+  }
+
+  /** Expand up to `budget` cells. Returns true once the field is complete. */
+  step(budget) {
+    if (this.done) return true;
+    const { solid, cls, heap } = this;
+    const structures = this.structures() ?? null;
+    for (let n = 0; n < budget; n++) {
+      if (!heap.size) { this.done = true; return true; }
+      const id = heap.pop();
+      if (this.closed[id]) continue;
+      this.closed[id] = 1;
+      this.cells++;
+      const base = this.cost[id], h = this.height[id];
+      const i = id % this.w, j = (id - i) / this.w;
+      const cx = this.x0 + i * NAV_CELL + 1, cz = this.z0 + j * NAV_CELL + 1;
+      for (let k = 0; k < 8; k++) {
+        const dx = NX[k], dz = NZ[k], move = NC[k];
+        const ni = i + dx, nj = j + dz;
+        if (ni < 0 || nj < 0 || ni >= this.w || nj >= this.d) continue;
+        const nid = nj * this.w + ni;
+        if (this.closed[nid] || this.cost[nid] <= base + move) continue;
+        const nx = cx + dx * NAV_CELL, nz = cz + dz * NAV_CELL, mx = cx + dx, mz = cz + dz;
+        let extra = 0, nh;
+        const wall = structures ? Math.max(this._breakCost(structures, nx, nz), this._breakCost(structures, mx, mz)) : -1;
+        if (wall >= 0) {
+          nh = h;
+          extra = wall;
+        } else {
+          // The unit walks neighbour -> here: it may drop `drop` and climb `stepUp` per metre.
+          nh = findFloor(solid, nx, nz, h, cls.drop, cls.stepUp * 2, cls.clear);
+          if (nh < 0) continue;
+          const mh = findFloor(solid, mx, mz, nh, cls.stepUp, cls.drop, cls.clear);
+          if (mh < 0 || h - mh > cls.stepUp) continue;
+          if (this.blockAt && (fluid(this.blockAt(nx, nh, nz)) || fluid(this.blockAt(mx, mh, mz)))) {
+            if (!cls.wade) continue;
+            extra += 40;
+          }
+          extra += Math.abs(nh - h) * 3;
+        }
+        const cost = base + move + extra;
+        if (cost < this.cost[nid]) {
+          this.cost[nid] = cost;
+          this.height[nid] = nh;
+          heap.push(nid, cost);
+        }
+      }
+    }
+    return false;
+  }
+
+  /** Can a body with its feet on `feet` walk onto cell column (nx, nz) over (mx, mz)? Walls count as a way: they get broken. */
+  _walks(nx, nz, mx, mz, feet) {
+    const structures = this.structures() ?? null;
+    if (structures && (this._breakCost(structures, nx, nz) >= 0 || this._breakCost(structures, mx, mz) >= 0)) return true;
+    const { stepUp, drop, clear } = this.cls;
+    const mh = findFloor(this.solid, mx, mz, feet, stepUp, drop, clear);
+    return mh >= 0 && findFloor(this.solid, nx, nz, mh, stepUp, drop, clear) >= 0;
+  }
+
+  /** Do two ledges meet at the corner a diagonal step from column (x, z) would cross? Structures do not count: they get broken. */
+  _pinched(x, z, dx, dz, feet, structures) {
+    const y = feet + this.cls.stepUp;
+    if (!this.solid(x + dx, y, z) || !this.solid(x, y, z + dz)) return false;
+    return !structures || (!structures.blockingAt(x + dx, z) && !structures.blockingAt(x, z + dz));
+  }
+
+  /**
+   * The next waypoint for a body at (x, y, z): `{ x, z, cost }` (centre of the
+   * cheapest reachable neighbour cell), `{ arrived: true }` inside the goal
+   * cells, or null when the field does not cover the body.
+   */
+  next(x, y, z) {
+    let id = this.index(x, z);
+    if (id < 0) return null;
+    if (this.cost[id] === 0) return { arrived: true };
+    const i = id % this.w, j = (id - i) / this.w;
+    const own = this.cost[id], structures = this.structures() ?? null;
+    let best = -1, bestCost = own, bestScore = Infinity;
+    const climb = y + this.cls.stepUp + 1.2, feet = Math.floor(y + 0.01);
+    const [ox, oz] = this.centre(id);
+    for (const [dx, dz] of NEIGHBOURS) {
+      const ni = i + dx, nj = j + dz;
+      if (ni < 0 || nj < 0 || ni >= this.w || nj >= this.d) continue;
+      const nid = nj * this.w + ni, c = this.cost[nid];
+      if (!(c < own) || this.height[nid] > climb) continue;
+      const mx = ox + dx, mz = oz + dz;
+      // A wall between the two cells counts: the cell behind a steel wall is cheap, the way through it is not.
+      const score = c + (structures ? Math.max(0, this._breakCost(structures, mx, mz)) : 0);
+      if (!(score < bestScore)) continue;
+      // Only over a real step: a two-block ledge is no way on, whether the cell behind it lies higher or not.
+      if ((this.height[nid] > feet || this.solid(mx, feet + this.cls.stepUp, mz)) && !this._walks(ox + dx * NAV_CELL, oz + dz * NAV_CELL, mx, mz, feet)) continue;
+      if (dx && dz && (this._pinched(ox, oz, dx, dz, feet, structures) || this._pinched(mx, mz, dx, dz, feet, structures))) continue;
+      bestScore = score; bestCost = c; best = nid;
+    }
+    if (best < 0) {
+      // No way on from where the body stands in the cell: the cell's own column has one.
+      if (own < UNREACHED && this.height[id] <= feet + this.cls.stepUp) return Math.hypot(ox + 0.5 - x, oz + 0.5 - z) > 0.3 ? { x: ox + 0.5, z: oz + 0.5, cost: bestCost } : null;
+      if (own < UNREACHED) {
+        // The cell's own column is up on a ledge: back to the cheapest cell on the body's level.
+        let back = -1, least = Infinity;
+        for (const [dx, dz] of NEIGHBOURS) {
+          const ni = i + dx, nj = j + dz;
+          if (ni < 0 || nj < 0 || ni >= this.w || nj >= this.d) continue;
+          const nid = nj * this.w + ni;
+          if (!(this.cost[nid] < least) || Math.abs(this.height[nid] - feet) > this.cls.stepUp) continue;
+          least = this.cost[nid]; back = nid;
+        }
+        if (back < 0) return null;
+        const [bx, bz] = this.centre(back);
+        return { x: bx + 0.5, z: bz + 0.5, cost: least };
+      }
+      // Off the field (pushed into a closed cell): head for the cheapest cell within two rings.
+      for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+        const ni = i + di, nj = j + dj;
+        if (ni < 0 || nj < 0 || ni >= this.w || nj >= this.d) continue;
+        const c = this.cost[nj * this.w + ni];
+        if (c < bestCost) { bestCost = c; best = nj * this.w + ni; }
+      }
+      if (best < 0) return null;
+    }
+    const [cx, cz] = this.centre(best);
+    return { x: cx + 0.5, z: cz + 0.5, cost: bestCost };
+  }
+}
+
+/**
+ * The fields of a match: one per nav class, rebuilt when the goal, the
+ * structures or (every few seconds) the terrain change. `step` works on one
+ * field per call: `budget` cell expansions while that class has no field at
+ * all, `refreshBudget` while an older field still serves (a refresh must not
+ * show up in the tick time). Stale classes are taken oldest first, so walls
+ * that keep changing cannot starve the last ones.
+ */
+export class NavSystem {
+  constructor(deps, { budget = 1400, refreshBudget = 320, terrainMs = 4000 } = {}) {
+    this.deps = deps;
+    this.budget = budget;
+    this.refreshBudget = refreshBudget;
+    this.terrainMs = terrainMs;
+    this.reset();
+  }
+
+  reset() {
+    this.fields = new Map();   // cls -> { ready, building, key }
+    this.region = null;
+    this.goal = null;
+    this.epoch = 0;
+    this.serial = 0;
+    this.terrainAt = 0;
+    this.terrainRevision = null;
+  }
+
+  /** Point every field at a new goal; fields for the old goal are dropped. */
+  configure(region, goal) {
+    this.region = region;
+    this.goal = goal;
+    this.epoch++;
+    this.fields.clear();
+  }
+
+  markDirty() { this.epoch++; }
+
+  field(cls) {
+    let entry = this.fields.get(cls);
+    if (!entry) this.fields.set(cls, entry = { ready: null, building: null, key: null, serial: 0 });
+    return entry.ready;
+  }
+
+  _key() { return `${this.epoch}|${this.deps.structures()?.version ?? 0}`; }
+
+  step(now, revision = 0) {
+    if (!this.goal) return;
+    if (revision !== this.terrainRevision && now >= this.terrainAt) {
+      if (this.terrainRevision !== null) this.epoch++;
+      this.terrainRevision = revision;
+      this.terrainAt = now + this.terrainMs;
+    }
+    const key = this._key();
+    // A class without any field comes first, then the field under construction, then the stalest.
+    let entry = null, cls = null, best = Infinity;
+    for (const [name, e] of this.fields) {
+      if (!NAV_CLASSES[name] || (!e.building && e.key === key)) continue;
+      const rank = !e.ready ? (e.building ? -2e9 : -1e9) : e.building ? -1 : e.serial;
+      if (rank < best) { best = rank; entry = e; cls = name; }
+    }
+    if (!entry) return;
+    if (!entry.building) {
+      entry.building = new FlowField(this.deps, cls, this.region, this.goal);
+      entry.key = key;
+      entry.serial = ++this.serial;
+    }
+    if (entry.building.step(entry.ready ? this.refreshBudget : this.budget)) {
+      entry.ready = entry.building;
+      entry.building = null;
+    }
+  }
+
+  /** True when every requested field exists and none is being rebuilt. */
+  settled() {
+    const key = this._key();
+    for (const entry of this.fields.values()) if (entry.building || entry.key !== key) return false;
+    return true;
+  }
+}

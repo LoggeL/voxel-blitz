@@ -1341,10 +1341,12 @@ export class StructureSystem {
       return Math.min(rules.max, rules.perMass * root * Math.max(0, local - rules.minSpeed));
     };
     const crush = landed ? Math.min(rules.max, rules.crush * root) : 0;
-    for (const victim of engine.combatants.values()) {
+    const choir = engine.mode?.policy?.choir;
+    for (const victim of choir ? [...engine.combatants.values(), ...choir.bodies()] : engine.combatants.values()) {
       if (victim.state !== 'alive' || victim.vehicleId || victim.objective || chunk.hit.has(victim)) continue;
-      const height = victim.proneT > 0.5 ? 0.7 : victim.crouch ? 1.3 : 1.85 * (victim.bodyScale || 1);
-      const half = BODY_HALF * (victim.bodyScale || 1);
+      const unit = victim.unitDef;
+      const height = unit ? unit.height : victim.proneT > 0.5 ? 0.7 : victim.crouch ? 1.3 : 1.85 * (victim.bodyScale || 1);
+      const half = unit ? unit.radius : BODY_HALF * (victim.bodyScale || 1);
       const cell = sweptHits(victim.x - half, victim.y, victim.z - half, victim.x + half, victim.y + height, victim.z + half);
       if (!cell) continue;
       const damage = Math.max(impact(cell), crush);
@@ -1400,6 +1402,7 @@ export class StructureSystem {
     if (victim.spawnProtected || (Number.isFinite(victim.spawnProtectedUntil) && victim.spawnProtectedUntil > engine.now)) return;
     const { killer, refused } = this.credit(chunk, victim);
     if (refused) return;
+    if (victim.unitBody) victim.markHit(null, point, 'he');
     const lethal = victim.takeDamage(damage, false, killer, COLLAPSE_WEAPON);
     // Falling rubble: the demolisher's position is not where it came from.
     engine.tickEvents.push(Object.assign(evHit(killer ? killer.id : '', victim.id, damage, false, point, victim.lastDamage), { from: null }));

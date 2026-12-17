@@ -50,5 +50,5 @@ export function arsenalCount(profile, tierId) {
 }
 const fraction = divisor => ({ 2: '½', 3: '⅓', 4: '¼' })[divisor] || `1/${divisor}`;
 /** Player-facing rule copy, generated so it can never drift from the constants. */
-export const MASTERY_RULES_TEXT = `Human kills count 1. Bot and Bastion kills count ${fraction(BOT_MASTERY_DIVISOR)}, `
+export const MASTERY_RULES_TEXT = `Human kills count 1. Bot and Bastion kills count ${fraction(BOT_MASTERY_DIVISOR)} (Invasion units too), `
   + `up to ${BOT_MASTERY_CAP_PER_MATCH} per weapon per match. Training, team kills and self-kills do not count.`;

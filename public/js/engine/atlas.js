@@ -2430,6 +2430,17 @@ export const MAP_SURFACES = Object.freeze({
     }),
     zone: frontierSurface, boundary: false, pilasterEvery: 0,
   }),
+  // The Long Watch: Frontier's late-summer valley materials under a war dusk.
+  longwatch: Object.freeze({
+    remap: Object.freeze({
+      [TILE.GRASS_TOP]: TILE.MEADOW_TOP, [TILE.GRASS_SIDE]: TILE.MEADOW_SIDE,
+      [TILE.LEAVES]: TILE.FRONTIER_LEAVES, [TILE.CONCRETE]: TILE.CONC_SLAB,
+    }),
+    sides: Object.freeze({
+      [TILE.STONE]: TILE.FRONTIER_CLIFF_STONE, [TILE.DUST_ROCK]: TILE.FRONTIER_CLIFF_SHALE,
+    }),
+    boundary: false, pilasterEvery: 0,
+  }),
   // Leith Waterworld: white hall steel, powder-coated cladding, warm render,
   // glass mosaic basins, pale deck tiles, smooth flume plastic, clear glazing
   // and the reception counter (PALE). The wood, brick, plank and accent blocks

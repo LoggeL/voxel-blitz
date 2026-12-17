@@ -1,0 +1,228 @@
+// Invasion build catalog, voxel shapes and placement predicate. The server
+// decides with it and the client draws its ghost with it, so both see the same answer.
+import { AIR, BARRICADE, BUS_YELLOW, CONCRETE, METAL, PALE, RUST, SOOT_BRICK } from '../world/blocks.js';
+
+const entry = (name, cost, hp, size, block, blocksNav, buildMs, extra = {}) =>
+  Object.freeze({ name, cost, hp, size: Object.freeze(size), block, blocksNav, buildMs, ...extra });
+
+/**
+ * kind -> { name, cost, hp, size: [width, height, depth], block, blocksNav, buildMs, breach?, run? }.
+ * `width` runs across the facing, `depth` along it. `block` is the main voxel (null: no voxels).
+ * `buildMs` is the construction time during a wave, `breach` announces a collapse as a breach,
+ * kinds with the same `run` snap onto each other into one line.
+ */
+export const BUILD_CATALOG = Object.freeze({
+  sandbags: entry('SANDBAGS', 60, 600, [4, 1, 1], BARRICADE, true, 2500, { run: 'wall' }),
+  wall: entry('WALL', 150, 2400, [4, 3, 1], CONCRETE, true, 5000, { breach: true, run: 'wall' }),
+  steelwall: entry('STEEL WALL', 300, 5500, [4, 4, 1], METAL, true, 7000, { breach: true, run: 'wall' }),
+  gate: entry('GATE', 300, 3000, [7, 4, 1], METAL, true, 7000, { breach: true, run: 'wall' }),
+  wire: entry('RAZOR WIRE', 80, 300, [4, 1, 2], null, false, 2000, { run: 'wire' }),
+  // Traps do not block the flow field: infantry walks between them, heavy units and rams are stopped by the kind.
+  traps: entry('TANK TRAPS', 120, 1800, [5, 2, 2], METAL, false, 4000, { run: 'traps' }),
+  mines: entry('MINES', 200, 1, [3, 1, 3], null, false, 2000),
+  mgturret: entry('MG TURRET', 550, 700, [2, 2, 2], BARRICADE, true, 5000),
+  atturret: entry('AT TURRET', 950, 900, [3, 2, 3], CONCRETE, true, 6000),
+  ammo: entry('AMMO CRATE', 200, 300, [2, 1, 1], BARRICADE, true, 3000),
+  tesla: entry('TESLA COIL', 550, 750, [2, 2, 2], METAL, true, 6000),
+  flame: entry('FLAME TURRET', 400, 1200, [2, 3, 2], CONCRETE, true, 5500),
+  mortar: entry('MORTAR PIT', 900, 800, [3, 2, 3], BARRICADE, true, 7000),
+});
+
+/** Wire order of kinds: structure snapshot rows carry this index. Append only. */
+export const BUILD_KINDS = Object.freeze(Object.keys(BUILD_CATALOG));
+export const buildKindCode = kind => BUILD_KINDS.indexOf(kind);
+
+/** [across, along] unit steps in cells of each facing 0..3 (0: front toward +X, the enemy). */
+export const BUILD_FACINGS = Object.freeze([
+  Object.freeze({ across: Object.freeze([0, 1]), along: Object.freeze([1, 0]) }),
+  Object.freeze({ across: Object.freeze([-1, 0]), along: Object.freeze([0, 1]) }),
+  Object.freeze({ across: Object.freeze([0, -1]), along: Object.freeze([-1, 0]) }),
+  Object.freeze({ across: Object.freeze([1, 0]), along: Object.freeze([0, -1]) }),
+]);
+
+/** Where the firing slit of a kind sits: [across index, level]. */
+export const BUILD_SLITS = Object.freeze({ wall: Object.freeze([2, 1]), steelwall: Object.freeze([1, 1]) });
+
+// Local voxel shapes: [a, level, b, block, door?] with a = 0..width-1 across and b along the
+// facing (0 = the anchor row, -1 = behind it, toward home). Kinds not listed fill their box.
+const SHAPES = {
+  wall() {
+    const out = [];
+    for (let a = 0; a < 4; a++) {
+      out.push([a, 0, 0, SOOT_BRICK]);
+      if (a !== 2) out.push([a, 1, 0, CONCRETE]);
+      out.push([a, 2, 0, PALE]);
+    }
+    out.push([0, 0, -1, CONCRETE], [0, 1, -1, CONCRETE]);
+    return out;
+  },
+  steelwall() {
+    const out = [];
+    for (let a = 0; a < 4; a++) for (let y = 0; y < 4; y++) {
+      if (a === 1 && y === 1) continue;
+      out.push([a, y, 0, y === 3 ? BUS_YELLOW : METAL]);
+    }
+    out.push([0, 0, -1, RUST], [0, 1, -1, RUST], [0, 2, -1, RUST], [3, 0, -1, RUST], [3, 1, -1, RUST]);
+    return out;
+  },
+  gate() {
+    const out = [];
+    for (const a of [0, 6]) {
+      for (let y = 0; y < 4; y++) out.push([a, y, 0, y === 3 ? BUS_YELLOW : CONCRETE]);
+      out.push([a, 0, -1, CONCRETE], [a, 1, -1, CONCRETE]);
+    }
+    for (let a = 1; a < 6; a++) for (let y = 0; y < 3; y++) out.push([a, y, 0, METAL, true]);
+    return out;
+  },
+  mortar() {
+    // A floor and a ring of bags around the tube.
+    const out = [];
+    for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) {
+      out.push([a, 0, b, BARRICADE]);
+      if (a !== 1 || b !== 1) out.push([a, 1, b, BARRICADE]);
+    }
+    return out;
+  },
+  traps() {
+    const out = [];
+    for (const [a, b] of [[0, 0], [2, 1], [4, 0]]) out.push([a, 0, b, METAL], [a, 1, b, METAL]);
+    return out;
+  },
+};
+
+/**
+ * The voxels of a structure anchored at `cell` {x, y, z}: centred across, bottom row at y.
+ * -> [{ x, y, z, block, a, level, b, door }], bottom row first.
+ */
+export function buildShape(kind, cell, facing) {
+  const def = Object.hasOwn(BUILD_CATALOG, kind) ? BUILD_CATALOG[kind] : null, dir = BUILD_FACINGS[facing];
+  if (!def || !dir) return [];
+  const [w, h, d] = def.size, start = -Math.floor(w / 2);
+  let local = SHAPES[kind]?.();
+  if (!local) {
+    local = [];
+    for (let y = 0; y < h; y++) for (let a = 0; a < w; a++) for (let b = 0; b < d; b++) local.push([a, y, b, def.block]);
+  }
+  return local.map(([a, level, b, block, door]) => ({
+    x: cell.x + dir.across[0] * (start + a) + dir.along[0] * b, y: cell.y + level,
+    z: cell.z + dir.across[1] * (start + a) + dir.along[1] * b, block, a, level, b, door: !!door,
+  })).sort((p, q) => p.level - q.level || p.a - q.a);
+}
+
+/** Voxel cells [x, y, z] of a structure anchored at `cell`, before it is fitted to the ground. */
+export function buildFootprint(kind, cell, facing) {
+  return buildShape(kind, cell, facing).map(c => [c.x, c.y, c.z]);
+}
+
+/**
+ * Anchor for `kind` aimed at `cell` so that it continues a neighbouring segment without a gap.
+ * `rows`: structure snapshot rows [id, kind, line, x, y, z, facing, ...]. Returns a new {x, y, z}
+ * (the input cell when nothing is within `range`).
+ */
+export function snapBuildCell(kind, cell, facing, rows, range = 2.6) {
+  const def = BUILD_CATALOG[kind], dir = BUILD_FACINGS[facing];
+  let best = { x: cell.x, y: cell.y, z: cell.z }, bestD = range + 1e-6;
+  if (!def?.run || !dir || !Array.isArray(rows)) return best;
+  const [ax, az] = dir.across, [lx, lz] = dir.along;
+  const w = def.size[0], start = -Math.floor(w / 2);
+  for (const row of rows) {
+    const other = BUILD_CATALOG[row[1]];
+    if (!other || other.run !== def.run || row[6] !== facing || Math.abs(row[4] - cell.y) > 4) continue;
+    const ow = other.size[0], ostart = -Math.floor(ow / 2);
+    const s = row[3] * ax + row[5] * az, t = row[3] * lx + row[5] * lz;
+    for (const sn of [s + ostart + ow - start, s + ostart - w - start]) {
+      const x = sn * ax + t * lx, z = sn * az + t * lz;
+      const d = Math.hypot(x - cell.x, z - cell.z);
+      if (d < bestD) { bestD = d; best = { x, y: cell.y, z }; }
+    }
+  }
+  return best;
+}
+
+/** Deepest foundation under a column on falling ground, and how far rising ground may bury a column. */
+const MAX_FILL = 3;
+const MAX_EMBED = 2;
+
+const inZone = (zone, x, z) => !!zone && x >= zone.x0 && x <= zone.x1 && z >= zone.z0 && z <= zone.z1;
+
+/**
+ * May `kind` stand at `cell` with `facing`? The shape is fitted to the ground: columns over a dip
+ * get foundation down to it, rows inside rising ground are left out. ctx:
+ *   block(x, y, z) -> block id, solid(x, y, z) -> boolean,
+ *   zones: [{x0, z0, x1, z1}] build zones of the held lines,
+ *   occupied(x, y, z) -> truthy when a structure owns the cell,
+ *   supply: team supply (omit to skip the cost check),
+ *   bodies: [{x, y, z}] soldiers that must not be walled in (optional),
+ *   reserved: [{x, y, z}] deploy points that must stay free to respawn on (optional).
+ * Returns { ok, reason, cells, parts }: cells [[x, y, z]] the structure will own, parts the matching
+ * [{ block, a, level, b, door }] (level < 0 is foundation).
+ * Reasons: kind, facing, cell, zone, support, blocked, structure, body, deploy, supply.
+ */
+export function checkPlacement(kind, cell, facing, ctx) {
+  const def = Object.hasOwn(BUILD_CATALOG, kind) ? BUILD_CATALOG[kind] : null;
+  if (!def) return { ok: false, reason: 'kind', cells: [], parts: [] };
+  if (!Number.isInteger(facing) || facing < 0 || facing > 3) return { ok: false, reason: 'facing', cells: [], parts: [] };
+  if (!cell || ![cell.x, cell.y, cell.z].every(Number.isInteger) || cell.y < 1) return { ok: false, reason: 'cell', cells: [], parts: [] };
+  const shape = buildShape(kind, cell, facing);
+  let cells = shape.map(c => [c.x, c.y, c.z]), parts = shape;
+  const fail = reason => ({ ok: false, reason, cells, parts });
+  const zones = ctx.zones ?? [];
+  for (const [x, , z] of cells) if (!zones.some(zone => inZone(zone, x, z))) return fail('zone');
+  // Hedgehogs stand apart: on a slope one of them may vanish into the bank entirely.
+  const embed = def.block === null ? 0 : kind === 'traps' ? MAX_EMBED : Math.min(MAX_EMBED, def.size[1] - 1);
+  const keep = [], dropped = new Set();
+  // A buttress that would stand in another structure is left out, the whole column of it.
+  for (const c of shape) if (c.b < 0 && ctx.occupied?.(c.x, c.y, c.z)) dropped.add(`${c.x},${c.z}`);
+  for (let c of shape) {
+    if (dropped.has(`${c.x},${c.z}`)) continue;
+    if (ctx.occupied?.(c.x, c.y, c.z)) return fail('structure');
+    if (kind === 'mines') {
+      // Every column of a mine field lies on its own ground, one block up or down a slope.
+      if (ctx.solid(c.x, c.y, c.z)) c = { ...c, y: c.y + 1 };
+      else if (!ctx.solid(c.x, c.y - 1, c.z) && ctx.solid(c.x, c.y - 2, c.z)) c = { ...c, y: c.y - 1 };
+      if (ctx.occupied?.(c.x, c.y, c.z)) return fail('structure');
+    }
+    if (ctx.solid(c.x, c.y, c.z)) {
+      if (c.level < embed) continue;
+      // Wire drapes over a one-block step.
+      if (kind !== 'wire' || ctx.solid(c.x, c.y + 1, c.z)) return fail('blocked');
+      keep.push(c);
+      continue;
+    }
+    if (ctx.block && ctx.block(c.x, c.y, c.z) !== AIR) return fail('blocked');
+    keep.push(c);
+  }
+  if (keep.length * 2 < shape.length) return fail('blocked');
+  const fill = [];
+  for (const c of keep) {
+    if (c.level !== 0) continue;
+    // Another structure is no ground: it can be sold from under this one.
+    if (ctx.occupied?.(c.x, c.y - 1, c.z)) return fail('support');
+    if (ctx.solid(c.x, c.y - 1, c.z)) continue;
+    if (kind === 'wire' && (ctx.solid(c.x, c.y, c.z) || ctx.solid(c.x, c.y - 2, c.z))) continue;
+    let depth = 0;
+    if (def.block !== null) for (let k = 1; k <= MAX_FILL && !depth; k++) if (ctx.solid(c.x, c.y - 1 - k, c.z)) depth = k;
+    if (!depth) {
+      // A buttress over a drop is left out; the wall itself needs ground.
+      if (c.b < 0) { dropped.add(`${c.x},${c.z}`); continue; }
+      return fail('support');
+    }
+    if (ctx.occupied?.(c.x, c.y - 1 - depth, c.z)) return fail('support');
+    for (let k = depth; k >= 1; k--) {
+      const y = c.y - k;
+      if (ctx.occupied?.(c.x, y, c.z)) return fail('structure');
+      if (ctx.block && ctx.block(c.x, y, c.z) !== AIR) return fail('blocked');
+      fill.push({ x: c.x, y, z: c.z, block: SOOT_BRICK, a: c.a, level: -k, b: c.b, door: false });
+    }
+  }
+  const owned = keep.filter(c => !dropped.has(`${c.x},${c.z}`));
+  parts = [...fill.sort((p, q) => p.level - q.level), ...owned];
+  cells = parts.map(c => [c.x, c.y, c.z]);
+  if (def.blocksNav || def.block !== null) {
+    const covers = body => cells.some(([x, y, z]) => body.x > x - 0.35 && body.x < x + 1.35 && body.z > z - 0.35 && body.z < z + 1.35 && body.y < y + 1 && body.y + 1.8 > y);
+    if (ctx.bodies?.some?.(covers)) return fail('body');
+    if (ctx.reserved?.some?.(covers)) return fail('deploy');
+  }
+  if (ctx.supply !== undefined && ctx.supply < def.cost) return fail('supply');
+  return { ok: true, reason: null, cells, parts };
+}

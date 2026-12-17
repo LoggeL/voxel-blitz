@@ -15,6 +15,7 @@ import {
 import { SndPolicy } from './modes/snd.js';
 import { ConquestPolicy } from './modes/conquest.js';
 import { BreakthroughPolicy } from './modes/conquest/breakthrough.js';
+import { InvasionPolicy } from './modes/conquest/invasion/policy.js';
 import { normalizeConquestVariant } from '../shared/conquest-contract.js';
 import { TdmPolicy } from './modes/tdm.js';
 import { GunGamePolicy } from './modes/gungame.js';
@@ -185,9 +186,10 @@ export class ModeController {
     else if (modeId === 'chaos') this.policy = new ChaosPolicy(context);
     else if (modeId === 'snd') this.policy = new SndPolicy(context);
     else if (modeId === 'conquest') {
-      // Conquest variants (CONQUEST_VARIANTS) keep the mode id; Breakthrough swaps the objective rules.
-      this.policy = normalizeConquestVariant(variant) === 'breakthrough'
-        ? new BreakthroughPolicy(context, engine) : new ConquestPolicy(context, engine);
+      // Conquest variants (CONQUEST_VARIANTS) keep the mode id and swap the objective rules.
+      const rules = normalizeConquestVariant(variant);
+      this.policy = rules === 'breakthrough' ? new BreakthroughPolicy(context, engine)
+        : rules === 'invasion' ? new InvasionPolicy(context, engine) : new ConquestPolicy(context, engine);
     }
     else if (modeId === 'tdm') this.policy = new TdmPolicy(context);
     else if (modeId === 'gungame') this.policy = new GunGamePolicy(context);
@@ -197,7 +199,7 @@ export class ModeController {
   }
 
   get mode() { return this.policy.mode; }
-  /** Conquest rule variant ('conquest' | 'breakthrough'), null in other modes. */
+  /** Conquest rule variant ('conquest' | 'breakthrough' | 'invasion'), null in other modes. */
   get variant() { return this.policy.mode === 'conquest' ? this.policy.variant ?? 'conquest' : null; }
   get rules() { return this.policy.rules; }
   get mapMeta() { return this.policy.mapMeta; }

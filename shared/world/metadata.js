@@ -3,6 +3,7 @@ export { MAP_RUN_COURSE };
 import { createFrontierMetadata } from './frontier-layout.js';
 import { createRedrockMetadata } from './redrock-sites/layout.js';
 import { createFjordMetadata } from './fjord-sites/layout.js';
+import { createLongwatchMetadata } from './longwatch/layout.js';
 import { LARGE_SPAWN_ANCHORS, LARGE_SITES, LARGE_LANDMARKS } from './large-layout.js';
 import { worldDimensions } from './dimensions.js';
 import { VOXEL_DAMAGE } from './voxel-shapes.js';
@@ -338,6 +339,7 @@ const BATTLEFIELD_METADATA = {
   frontier: createFrontierMetadata,
   redrock: createRedrockMetadata,
   fjord: createFjordMetadata,
+  longwatch: createLongwatchMetadata,
 };
 const battlefieldMetadata = new Map();
 

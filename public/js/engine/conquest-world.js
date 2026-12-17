@@ -379,7 +379,7 @@ function paintLabel(flag, colorFor) {
   }
   ctx.font = '900 150px Arial, sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#fff8e9'; ctx.fillText(flag.id, center, center + 8);
+  ctx.fillStyle = '#fff8e9'; ctx.fillText(flag.badge ?? flag.id, center, center + 8);
   flag.texture.needsUpdate = true;
 }
 
@@ -414,7 +414,7 @@ export class ConquestWorld {
       const radius = Number.isFinite(definition.radius) && definition.radius > 0 ? definition.radius : 20;
       const cache = definition.cache && [definition.cache.x, definition.cache.y, definition.cache.z].every(Number.isFinite)
         ? { x: definition.cache.x, y: definition.cache.y, z: definition.cache.z, yaw: Number.isFinite(definition.cache.yaw) ? definition.cache.yaw : 0 } : null;
-      const flag = { id, index: this.order.length, x: definition.x, y: definition.y, z: definition.z, radius,
+      const flag = { id, badge: definition.badge ?? null, index: this.order.length, x: definition.x, y: definition.y, z: definition.z, radius,
         owner: null, control: 0, state: 'idle', atk: 0, def: 0, shown: 0, ringDirty: true, label: null,
         cache, cacheIndex: -1, cacheDirty: !!cache };
       this.flags.set(id, flag); this.order.push(flag);

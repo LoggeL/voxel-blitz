@@ -42,7 +42,7 @@ const feetY = (x, z) => Math.round((redrockTopY(x, z) + 1.02) * 100) / 100;
 
 // ------------------------------------------------- identity and wiring
 assert.ok(MAP_IDS.includes('redrock') && MAP_IDS.indexOf('redrock') > MAP_IDS.indexOf('frontier'), 'redrock follows frontier in MAP_IDS');
-assert.deepEqual(BATTLEFIELD_MAP_IDS, ['frontier', 'redrock', 'fjord']);
+assert.deepEqual(BATTLEFIELD_MAP_IDS, ['frontier', 'redrock', 'fjord', 'longwatch']);
 assert.ok(isBattlefieldMap('redrock') && isBattlefieldMap('frontier') && isBattlefieldMap('fjord') && !isBattlefieldMap('harbor'));
 assert.deepEqual([...MAP_MODE_COMPATIBILITY.redrock], ['conquest'], 'Redrock is Conquest-only');
 assert.ok(MAP_MODE_COMPATIBILITY.frontier.includes('conquest'), 'Frontier stays a Conquest map');

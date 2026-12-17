@@ -64,7 +64,7 @@ try {
   // Conquest offers the battlefields, Frontier first (the default): one rules line stays visible,
   // the long copy that names the chosen one sits behind MATCH DETAILS.
   settings.update(lobby('conquest'), true);
-  assert.deepEqual(settings.controls.map.options.map(option => option.value), ['frontier', 'redrock', 'fjord'], 'Conquest lists only the battlefields');
+  assert.deepEqual(settings.controls.map.options.map(option => option.value), ['frontier', 'redrock', 'fjord'], 'Conquest lists only its battlefields');
   assert.equal(settings.controls.map.value, 'frontier', 'Frontier stays the default Conquest map');
   const fjord = settings.controls.map.options.find(option => option.value === 'fjord');
   assert.match(fjord.textContent, /^IRONFJORD · \d+ PLAYERS$/, `short Ironfjord option (${fjord.textContent})`);
@@ -93,6 +93,17 @@ try {
   settings.controls.map.dispatch('change');
   assert.equal(changes.at(-1).map, 'redrock', 'the host requests Redrock');
   assert.equal(changes.at(-1).gameMode, 'conquest');
+  // Invasion is its own entry in the mode menu: Conquest on Longwatch with the invasion variant.
+  settings.controls.gameMode.value = 'invasion';
+  settings.controls.gameMode.dispatch('change');
+  assert.deepEqual([changes.at(-1).gameMode, changes.at(-1).map, changes.at(-1).conquestVariant], ['conquest', 'longwatch', 'invasion'], 'the host requests Invasion');
+  settings.update(lobby('conquest', { map: 'longwatch', conquestVariant: 'invasion' }), true);
+  assert.equal(settings.controls.gameMode.value, 'invasion');
+  assert.deepEqual(settings.controls.map.options.map(option => option.value), ['longwatch']);
+  assert.equal(settings.controls.conquestVariant.parentNode.hidden, true, 'Invasion hides the Conquest rules menu');
+  settings.controls.gameMode.value = 'conquest';
+  settings.controls.gameMode.dispatch('change');
+  assert.deepEqual([changes.at(-1).map, changes.at(-1).conquestVariant], ['frontier', 'conquest'], 'Conquest leaves Longwatch and the variant behind');
   // Leaving Conquest drops the Conquest-only map.
   settings.controls.gameMode.value = 'tdm';
   settings.controls.gameMode.dispatch('change');

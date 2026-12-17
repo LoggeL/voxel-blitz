@@ -1,8 +1,11 @@
 import {
   HudSupport,
+  INVASION_BOTS_PREF,
+  INVASION_DEFAULT_BOTS,
+  INVASION_LOBBY,
   MAP_LABELS,
   MAP_PREVIEWS,
-  MODE_LABELS,
+  modeLabelFor,
   cleanCode,
   copyInviteLink as copyInviteText,
   el,
@@ -84,6 +87,12 @@ export class MenuLobbyController {
     const playTab = el('span', 'vb-main-nav-current', navigation);
     playTab.textContent = 'PLAY';
     playTab.setAttribute('aria-current', 'page');
+    // ARMORY is mounted into this nav later; the stylesheet keeps the codex link behind it.
+    const codexLink = el('a', 'vb-main-nav-button vb-main-nav-codex', navigation, 'codex-open');
+    codexLink.href = '/invasion-codex.html';
+    codexLink.setAttribute('aria-label', 'Enemy codex');
+    el('span', 'vb-nav-wide', codexLink).textContent = 'ENEMY';
+    el('span', '', codexLink).textContent = 'CODEX';
     rail.insertBefore(navigation, rail.querySelector('.vb-music-control'));
     el('div', 'vb-main-account-nav', rail);
     const panel = el('div', 'vb-panel vb-main-menu-panel', stage);
@@ -114,6 +123,12 @@ export class MenuLobbyController {
     quickPlayButton.textContent = 'QUICK PLAY';
     const quickHint = el('div', 'vb-action-hint', quickBox);
     quickHint.textContent = `${QUICK_PLAY_BOTS}+ BOTS · AUTO ARENA`;
+
+    const invasionBox = el('div', 'vb-invasion-box', actionsBox);
+    const invasionButton = el('button', 'vb-btn vb-invasion-btn', invasionBox, 'invasion-btn');
+    invasionButton.type = 'button';
+    invasionButton.textContent = 'INVASION';
+    el('div', 'vb-action-hint', invasionBox).textContent = 'CO-OP PVE · BUILD WALLS AND HOLD THE LINE AGAINST THE IRON CHOIR';
 
     const createBox = el('div', 'vb-create-box', actionsBox);
     const createLobbyButton = el(
@@ -154,12 +169,12 @@ export class MenuLobbyController {
     browseButton.setAttribute('aria-haspopup', 'dialog');
     el('div', 'vb-action-hint', browseBox).textContent = 'BROWSE ROOMS OR ENTER A CODE';
     actionsBox.insertBefore(browseBox, createBox);
-    for (const button of [quickPlayButton, browseButton, createLobbyButton, duelButton]) {
+    for (const button of [quickPlayButton, invasionButton, browseButton, createLobbyButton, duelButton]) {
       const text = button.textContent;
       button.textContent = '';
       el('span', 'vb-action-title', button).textContent = text;
     }
-    for (const [box, icon] of [[quickBox, 'arrows'], [browseBox, 'globe'], [createBox, 'squad'], [duelBox, 'duel']]) addMenuIcon(box, icon);
+    for (const [box, icon] of [[quickBox, 'arrows'], [invasionBox, 'shield'], [browseBox, 'globe'], [createBox, 'squad'], [duelBox, 'duel']]) addMenuIcon(box, icon);
     // Match-asset load bar: frosted rail with real scheduler progress. Play
     // actions stay disabled until the match asset set is ready (see setPlayReady).
     const loadBar = el('div', 'vb-load-bar', actionsBox, 'menu-load-bar');
@@ -192,7 +207,7 @@ export class MenuLobbyController {
     const trainingButton = el('button', 'vb-btn vb-training-btn', trainingInfo, 'training-btn');
     trainingButton.type = 'button';
     trainingButton.textContent = 'PLAY SOLO';
-    this._playButtons = [quickPlayButton, createLobbyButton, duelButton, trainingButton];
+    this._playButtons = [quickPlayButton, invasionButton, createLobbyButton, duelButton, trainingButton];
 
     el('aside', 'vb-menu-showcase', primary).setAttribute('aria-label', 'Your account and career');
 
@@ -233,6 +248,12 @@ export class MenuLobbyController {
       if (event.key === 'Enter') { event.preventDefault(); triggerCreate(); }
     });
 
+    invasionButton.addEventListener('click', () => {
+      if (invasionButton.disabled) return;
+      this.onMenuAction({ mode: 'create', gameMode: INVASION_LOBBY.gameMode, map: INVASION_LOBBY.map,
+        bots: Math.round(loadPrefNum(INVASION_BOTS_PREF, INVASION_DEFAULT_BOTS, 0, MAX_BOTS)),
+        code: '', password: createPassword.value, ...getIdentity() });
+    });
     trainingButton.addEventListener('click', () => {
       if (trainingButton.disabled) return;
       this.onMenuAction({ mode: 'create', gameMode: 'training', map: 'killhouse', bots: 0,
@@ -540,7 +561,7 @@ export class MenuLobbyController {
     const gameMode = state.gameMode || 'fun';
     const map = state.map || 'foundry';
     setMenuBackdrop(dom.root, map);
-    if (dom.modeVal) dom.modeVal.textContent = MODE_LABELS[gameMode] || gameMode.toUpperCase();
+    if (dom.modeVal) dom.modeVal.textContent = modeLabelFor(gameMode, map, state.conquestVariant);
     if (dom.mapVal) dom.mapVal.textContent = MAP_LABELS[map] || map.toUpperCase();
     dom.missionFade.set(MAP_PREVIEWS[map] || MAP_PREVIEWS.foundry, `${MAP_LABELS[map] || map} arena preview`);
 

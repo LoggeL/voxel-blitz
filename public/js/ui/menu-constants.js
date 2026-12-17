@@ -16,10 +16,26 @@ export const MODE_LABELS = Object.freeze({
   titanfall: 'TITANFALL',
 });
 
+/** Invasion is a Conquest variant on its own map; the lobby presents it as a mode. */
+export const INVASION_LABEL = 'INVASION · CO-OP PVE';
+export const INVASION_LOBBY = Object.freeze({ gameMode: 'conquest', map: 'longwatch', conquestVariant: 'invasion' });
+export const INVASION_DEFAULT_BOTS = 4;
+export const INVASION_BOTS_PREF = 'vb-invasion-bots';
+/** `variant` may be unknown (welcome, pause summary): the map decides then. */
+export function isInvasionLobby(gameMode, map, variant = null) {
+  return gameMode === INVASION_LOBBY.gameMode
+    && (variant ? variant === INVASION_LOBBY.conquestVariant : map === INVASION_LOBBY.map);
+}
+export function modeLabelFor(gameMode, map, variant = null) {
+  if (isInvasionLobby(gameMode, map, variant)) return INVASION_LABEL;
+  return MODE_LABELS[gameMode] || (gameMode ? String(gameMode).toUpperCase() : '');
+}
+
 export const MAP_LABELS = Object.freeze({
   frontier: 'FRONTIER · 768 × 768',
   redrock: 'REDROCK CANYON · 768 × 768',
   fjord: 'IRONFJORD · 1024 × 1024',
+  longwatch: 'THE LONG WATCH · 1024 × 320',
   harbor: 'HARBOR · LARGE',
   canyon: 'CANYON · LARGE',
   reactor: 'REACTOR 9',
@@ -42,6 +58,7 @@ export const MAP_PREVIEWS = Object.freeze({
   frontier: './assets/maps/frontier.jpg',
   redrock: './assets/maps/redrock.jpg',
   fjord: './assets/maps/fjord.jpg',
+  longwatch: './assets/maps/longwatch.jpg',
   harbor: './assets/maps/harbor.webp',
   canyon: './assets/maps/canyon.webp',
   reactor: './assets/maps/reactor-preview.webp',

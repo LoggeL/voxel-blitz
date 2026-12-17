@@ -1,0 +1,170 @@
+// Codex copy for the Iron Choir: role, one-line description, kill tip and weak-point names.
+// Every number on the page is derived here from shared/invasion/; this file only adds words.
+import { UNIT_DEFS } from '../../../../shared/invasion/units/index.js';
+import { ARMOR_FACTOR } from '../../../../shared/invasion/wire.js';
+import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
+
+export { UNIT_DEFS, ARMOR_FACTOR, INVASION_RULES };
+
+const COPY = {
+  mite: {
+    role: 'Swarm crawler',
+    blurb: 'Skitters in by the dozen, bites, and climbs over low walls.',
+    tip: 'Sweep the swarm with automatic fire or buckshot before it reaches the wall top.',
+  },
+  acolyte: {
+    role: 'Line rifleman',
+    blurb: 'Advances in firing lines and holds at mid range with a volley rifle.',
+    tip: 'Put a short burst into the glowing core on its chest.',
+    zones: { core: 'Chest core' },
+  },
+  scythe: {
+    role: 'Blade sprinter',
+    blurb: 'Sprints in behind two blades and hacks at soldiers and walls.',
+    tip: 'Open fire early and track the chest core; it closes the gap in seconds.',
+    zones: { core: 'Chest core' },
+  },
+  moth: {
+    role: 'Arc drone',
+    blurb: 'A small flyer that circles the line and stings with arcs of light.',
+    tip: 'No armor and no core: lead it and spray, or let the MG turrets do it.',
+  },
+  bellringer: {
+    role: 'Walking bomb',
+    blurb: 'Carries a bell charge to your wall and sets it off.',
+    tip: 'Shoot the bell while it is still far from your wall and close to its friends.',
+    zones: { bell: 'Bell charge' },
+  },
+  warden: {
+    role: 'Shield bearer',
+    blurb: 'Walks in behind a tower shield that eats fire from the front.',
+    tip: 'Never shoot the shield: flank it and hit the core on its back.',
+    zones: { core: 'Back core', shield: 'Tower shield' },
+  },
+  hound: {
+    role: 'Leaping flanker',
+    blurb: 'A four-legged runner that leaps over walls and runs soldiers down.',
+    tip: 'Catch it as it lands and put the burst into the core at its neck.',
+    zones: { core: 'Neck core' },
+  },
+  cantor: {
+    role: 'Rocket infantry',
+    blurb: 'Fires homing rockets from a rack of organ pipes, often at your turrets.',
+    tip: 'Aim high: the pipe rack above its shoulders is the soft spot.',
+    zones: { rack: 'Pipe rack' },
+  },
+  deacon: {
+    role: 'Jump infantry',
+    blurb: 'Jets over the line and sets down behind your walls.',
+    tip: 'Let it pass, turn around and burn out the halo thruster on its back.',
+    zones: { thruster: 'Halo thruster' },
+  },
+  sexton: {
+    role: 'Wall borer',
+    blurb: 'Two heavy drills that chew straight through walls and whoever holds them.',
+    tip: 'While it drills, get behind it and empty the magazine into the back core.',
+    zones: { core: 'Back core' },
+  },
+  stilt: {
+    role: 'Gun walker',
+    blurb: 'Fires long bursts over the walls from high up and kicks them in up close.',
+    tip: 'Shoot out the knee cores or put anti-tank rounds into the belly core.',
+    zones: { core: 'Belly core', kneeL: 'Knee core', kneeR: 'Knee core' },
+  },
+  ark: {
+    role: 'Dropship',
+    blurb: 'A flying transport that circles and unloads squads behind the wall.',
+    tip: 'Focus the glowing engines with rockets or AT turrets before it unloads again.',
+    zones: { engineL: 'Engine', engineR: 'Engine' },
+  },
+  censer: {
+    role: 'Mortar carrier',
+    blurb: 'Stays back and lobs shells over your walls. Watch for the ground marker.',
+    tip: 'Get in under its arc and shoot the censer core at its back.',
+    zones: { core: 'Censer core' },
+  },
+  seraph: {
+    role: 'Gunship',
+    blurb: 'Orbits the line on four rotors and fires homing rockets.',
+    tip: 'Shoot out two rotors and it falls out of the sky.',
+    zones: { fanFL: 'Rotor', fanFR: 'Rotor', fanRL: 'Rotor', fanRR: 'Rotor' },
+  },
+  plowshare: {
+    role: 'Siege ram',
+    blurb: 'Takes a run-up behind its blade and tears a wide breach into the line.',
+    tip: 'Step out of the run-up, ignore the blade and hit the radiator at its rear.',
+    zones: { blade: 'Ram blade', radiator: 'Rear radiator' },
+  },
+  abbot: {
+    role: 'Siege tank',
+    blurb: 'A heavy gun carrier that shells the line and sheds Mites as it comes.',
+    tip: 'Circle behind the hull and put everything you have into the rear core.',
+    zones: { core: 'Rear core' },
+  },
+  organist: {
+    role: 'Siege artillery',
+    blurb: 'Six-legged artillery that drops announced salvos on walls and command posts.',
+    tip: 'Break the pipes to silence it; an airstrike works best while it stands to fire.',
+    zones: { pipes: 'Pipe core' },
+  },
+  cathedral: {
+    role: 'Titan',
+    blurb: 'The last hymn: four guns, shell salvos, fresh infantry, and no wall stops it.',
+    tip: 'Break the four knee cores first, then pour everything into the heart.',
+    zones: {
+      heart: 'Heart core',
+      kneeFL: 'Knee core', kneeFR: 'Knee core', kneeRL: 'Knee core', kneeRR: 'Knee core',
+      turretFL: 'Gun turret', turretFR: 'Gun turret', turretRL: 'Gun turret', turretRR: 'Gun turret',
+    },
+  },
+};
+
+export const ARMOR_ORDER = ['light', 'medium', 'heavy', 'siege'];
+
+export function copyFor(def) {
+  return COPY[def.id] ?? { role: 'Iron Choir unit', blurb: '', tip: '' };
+}
+
+/** `weak` = bonus-damage core, `shield` = soaks bullets, `part` = breaks off without a bonus. */
+export function zoneKind(zone) {
+  if (zone.bullets !== undefined) return 'shield';
+  if (zone.weak) return 'weak';
+  if (zone.hp) return 'part';
+  return null;
+}
+
+/** The hit zones worth pointing at, grouped by name (both knees are one entry). */
+export function markedZones(def) {
+  const names = copyFor(def).zones ?? {};
+  const groups = new Map();
+  for (const zone of def.zones ?? []) {
+    const kind = zoneKind(zone);
+    if (!kind) continue;
+    const label = names[zone.id] ?? zone.id.replace(/([a-z])([A-Z])/g, '$1 $2');
+    const key = `${kind}:${label}`;
+    let group = groups.get(key);
+    if (!group) groups.set(key, group = { key, kind, label, weak: zone.weak ?? null, hp: zone.hp ?? null, bullets: zone.bullets ?? null, zones: [] });
+    group.zones.push(zone);
+  }
+  const rank = { weak: 0, part: 1, shield: 2 };
+  return [...groups.values()].sort((a, b) => rank[a.kind] - rank[b.kind]);
+}
+
+const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+export const fmt = (value) => number.format(value);
+export const percent = (value) => `${number.format(value * 100)}%`;
+
+/** Short effect line of one zone group, e.g. "x3 damage" or "bullets 5%". */
+export function zoneEffect(group) {
+  if (group.kind === 'shield') return `bullets ${percent(group.bullets)}`;
+  if (group.kind === 'weak') return `×${fmt(group.weak)} damage`;
+  return 'destructible';
+}
+
+/** Badge for the two scripted appearances of the director. */
+export function bossNote(def, rules = INVASION_RULES) {
+  const d = rules.director;
+  if (def.id === d.boss) return `Final boss · wave ${d.bossWave}`;
+  if (def.id === d.miniboss) return `Miniboss · wave ${d.minibossWave}`;
+  return '';
+}

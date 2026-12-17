@@ -259,7 +259,25 @@ export const CAREER_REWARDS = Object.freeze({
   /** Conquest ribbons (a `score` with reason `ribbon`) and end-of-match medals (`medal` events). */
   conquestRibbon: Object.freeze({ xp: 20 }),
   conquestMedal: Object.freeze({ xp: 50 }),
+  /** Invasion (server/career-invasion.js; it pays no ribbons or medals). A destroyed unit pays by size: the
+   * first tier its wave `cost` reaches, else `xp`, up to `capPerMatch`; a boss pays `bossXp` outside the cap. */
+  invasionUnit: Object.freeze({ xp: 2, bossXp: 400, capPerMatch: 1500, tiers: Object.freeze([
+    Object.freeze({ cost: 40, xp: 60 }), Object.freeze({ cost: 14, xp: 20 }), Object.freeze({ cost: 5, xp: 5 }),
+  ]) }),
+  /** A cleared wave, for a player who was active this long in its build and assault. */
+  invasionWave: Object.freeze({ xp: 60, minActiveMs: 5000 }),
+  /** A structure the player placed, once it has stood finished for `standMs`. */
+  invasionStructure: Object.freeze({ xp: 10, capPerMatch: 25, standMs: 10000 }),
+  /** The win, scaled by the share of the waves the player was paid for; never below `victory`. */
+  invasionVictory: Object.freeze({ xp: 600 }),
 });
+/** Career XP for destroying the Invasion unit with definition `def` ({ cost, boss }), before the match cap. */
+export function invasionUnitXp(def) {
+  const rule = CAREER_REWARDS.invasionUnit;
+  if (!def) return 0;
+  if (def.boss) return rule.bossXp;
+  return rule.tiers.find(tier => def.cost >= tier.cost)?.xp ?? rule.xp;
+}
 /** UI copy for CAREER_REWARDS. `xp` is read from CAREER_REWARDS here, so the copy cannot drift. */
 export const CAREER_REWARD_RULES = Object.freeze([
   { id: 'kill', label: 'Human kill' }, { id: 'botKill', label: 'Bot kill' }, { id: 'activeMinute', label: 'Active minute' },
@@ -269,6 +287,10 @@ export const CAREER_REWARD_RULES = Object.freeze([
   { id: 'conquestObjective', label: `Conquest heal, repair, resupply, vehicle damage, driver or spot assist, spawn on you (up to ${CAREER_REWARDS.conquestObjective.minorCapPerMinute} XP a minute)`,
     xp: CAREER_REWARDS.conquestObjective.minorXp },
   { id: 'conquestRibbon', label: 'Conquest ribbon' }, { id: 'conquestMedal', label: 'Conquest medal' },
+  { id: 'invasionUnit', label: `Invasion unit destroyed (bigger units pay up to ${CAREER_REWARDS.invasionUnit.tiers[0].xp}, the boss ${CAREER_REWARDS.invasionUnit.bossXp}; up to ${CAREER_REWARDS.invasionUnit.capPerMatch.toLocaleString('en-US')} XP a match)` },
+  { id: 'invasionWave', label: 'Invasion wave survived' },
+  { id: 'invasionStructure', label: `Invasion structure built and standing (up to ${CAREER_REWARDS.invasionStructure.capPerMatch} a match)` },
+  { id: 'invasionVictory', label: 'Invasion win, scaled by the waves you fought' },
 ].map(rule => Object.freeze({ xp: CAREER_REWARDS[rule.id].xp, ...rule })));
 
 /** Square-root curve to level 51 (250,000 XP), then a flat 9,900 XP per level.

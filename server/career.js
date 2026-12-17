@@ -9,6 +9,7 @@ import { emptyProfile, validateProfile, normalizeCareerProgress, applyCareerProg
 import { WEAPON_IDS } from '../shared/combatmath.js';
 import { setProfileAttachments, saveStoredAttachments, assertUnlockedAttachments } from './weapon-loadouts.js';
 import { validateAttachments } from '../shared/weapon-attachments.js';
+import { InvasionCareer, invasionOf } from './career-invasion.js';
 
 const COOKIE = 'vb-career';
 /** Fun/FFA and chaos never enter 'post': their bot-mastery cap window is 10 minutes of match time. */
@@ -40,6 +41,8 @@ export class CareerService {
     this.sessions = new WeakMap();
     // Bot-mastery caps belong to the match, not the connection: engine -> {post, since, counts: profileId -> {w: n}}.
     this.botMastery = new WeakMap();
+    // Invasion matches pay their own rewards and keep their own record (career-invasion.js).
+    this.invasion = new InvasionCareer();
     this.pendingRewards = new Set();
     this.rewardError = null;
     this.timer = store ? null : setInterval(() => {
@@ -203,9 +206,18 @@ export class CareerService {
     }
   }
 
+  /** Invasion rewards still waiting for their batched save: the client disconnected or left that match. */
+  saveInvasion(client) {
+    try {
+      const delta = this.invasion.take(client);
+      if (delta) this.applyProgress(client.profileId, delta)?.catch?.(() => {});
+    } catch (error) { console.error('[career] Invasion reward save failed:', error.message); }
+  }
+
   /** Preserve a kill's presentation if its owner disconnects before broadcasting. */
   detachClient(client) {
     const loadout = this.clientLoadout(client);
+    this.saveInvasion(client);
     for (const event of client.room?.engine?.tickEvents || []) {
       if (event.kind === 'kill' && event.killer === client.id) event.cosmetics = loadout;
     }
@@ -267,19 +279,22 @@ export class CareerService {
 
   /** Called only with authoritative snapshots, once per connection and tick. */
   observe(client, snapshot) {
-    if (!client.profileId || snapshot.t !== 'tick' || !client.room) return;
+    if (!client.room) { this.saveInvasion(client); return; }
+    if (!client.profileId || snapshot.t !== 'tick') return;
     const match = snapshot.match;
     if (!match || match.mode === 'training') return;
     const self = snapshot.players?.find(p => p.id === client.id);
     if (!self) return;
     let state = this.sessions.get(client);
     if (!state || state.engine !== client.room.engine) {
-      state = { engine: client.room.engine, now: -1, active: 0, participated: 0, post: false, objectiveAt: -Infinity, objectiveXp: 0, matchXp: 0, matchSeq: 0, pushedXp: 0 };
+      if (state) this.saveInvasion(client);
+      state = { engine: client.room.engine, now: -1, active: 0, participated: 0, post: false, objectiveAt: -Infinity, objectiveXp: 0, matchXp: 0, matchSeq: 0, pushedXp: 0, wave: {} };
       this.sessions.set(client, state);
     }
     if (snapshot.now <= state.now) return;
     const delta = state.now < 0 ? 0 : Math.min(1000, snapshot.now - state.now);
     state.now = snapshot.now;
+    const invasion = invasionOf(match);
     const botMastery = this.botMasteryCounts(client, match, snapshot.now);
     const reward = { xp: 0, kills: 0, matches: 0, pvpKills: 0, wins: 0, mastery: {} };
     const addReward = delta => { reward.xp += delta.xp; };
@@ -289,6 +304,7 @@ export class CareerService {
     const side = sideOf(client.id, self.team);
     for (const event of snapshot.events || []) {
       if (event.kind === 'kill' && event.killer === client.id && event.victim !== client.id) {
+        if (invasion && event.vtype) { this.invasion.unitKill(client, match, event, snapshot.now, botMastery); continue; }
         const victim = client.room.engine.entities.get(event.victim) || client.room.engine.combatants?.get(event.victim);
         if (!victim || (side && sideOf(event.victim, victim.team) === side)) continue;
         // Titanfall minions (grunts, spectres) are tracked apart from kills (docs/titanfall.md §10).
@@ -325,10 +341,10 @@ export class CareerService {
           if (snapshot.now - state.objectiveAt >= 60000) { state.objectiveAt = snapshot.now; state.objectiveXp = 0; }
           const xp = Math.min(objective.minorXp, objective.minorCapPerMinute - state.objectiveXp);
           if (xp > 0) { state.objectiveXp += xp; addReward({ xp }); }
-        } else if (event.reason === 'ribbon') addReward(CAREER_REWARDS.conquestRibbon);
+        } else if (event.reason === 'ribbon' && !invasion) addReward(CAREER_REWARDS.conquestRibbon);
       }
       // Conquest medals are decided at match end from the match's ribbons.
-      if (match.mode === 'conquest' && event.kind === 'medal' && event.id === client.id) addReward(CAREER_REWARDS.conquestMedal);
+      if (match.mode === 'conquest' && !invasion && event.kind === 'medal' && event.id === client.id) addReward(CAREER_REWARDS.conquestMedal);
     }
     const player = client.room.engine.entities.get(client.id);
     const input = player?.input;
@@ -343,13 +359,19 @@ export class CareerService {
         addReward(CAREER_REWARDS.activeMinute);
       }
     }
+    if (invasion) this.invasion.step(client, snapshot, state.wave, { active, delta });
     if (match.phase === 'post' && match.winner != null && !state.post) {
       if (state.participated >= 10000) {
         addReward(CAREER_REWARDS.match);
-        reward.matches++;
-        if (match.winner === self.id || (side && match.winner === side)) {
-          addReward(CAREER_REWARDS.victory);
-          reward.wins++;
+        const won = match.winner === self.id || !!(side && match.winner === side);
+        // An Invasion is an operation against the Choir: it counts in the Invasion record, not as a match or a win.
+        if (invasion) this.invasion.finish(client, snapshot, won);
+        else {
+          reward.matches++;
+          if (won) {
+            addReward(CAREER_REWARDS.victory);
+            reward.wins++;
+          }
         }
       }
       state.post = true;
@@ -359,10 +381,19 @@ export class CareerService {
       if (state.post) { state.matchXp = 0; state.matchSeq++; state.pushedXp = 0; }
       state.post = false;
     }
+    const batch = invasion ? this.invasion.due(client, snapshot) : null;
+    if (batch) {
+      reward.xp += batch.xp;
+      reward.invasion = batch.invasion;
+      for (const [weapon, row] of Object.entries(batch.mastery)) {
+        const mastery = reward.mastery[weapon] ||= { kills: 0, headshots: 0 };
+        mastery.botKills = (mastery.botKills || 0) + row.botKills;
+      }
+    }
     state.matchXp += reward.xp;
     // The 20 Hz observation path is synchronous and makes no database calls
     // until an authoritative event actually earns a nonzero reward.
-    if (['xp', 'kills', 'matches', 'pvpKills', 'wins'].some(key => reward[key] > 0)) {
+    if (reward.invasion || ['xp', 'kills', 'matches', 'pvpKills', 'wins'].some(key => reward[key] > 0)) {
       const saved = this.applyProgress(client.profileId, reward);
       const gained = state.matchXp, seq = state.matchSeq;
       const sync = profile => {

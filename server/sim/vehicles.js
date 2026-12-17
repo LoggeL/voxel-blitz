@@ -33,6 +33,7 @@ import { MortarSystem } from './mortars.js';
 import { FpvSystem } from './fpv-drones.js';
 import { upgradeCode, upgradeScale } from '../../shared/vehicle-upgrades.js';
 import { advanceBoat, boatPlacement, boatSwimExit, sinkBoatWreck, updateBoatAttitude } from './boat.js';
+import { stepUnitContacts } from './vehicles-invasion.js';
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(n) ? n : 0));
 const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
@@ -300,8 +301,8 @@ export class VehicleSystem {
       this.mounts.reset(v);
       this.liftOnto(v);
       if (v.spawn.flag && (s.team == null)) Object.assign(v, { hp: 0, padInactive: true, wreckAge: Infinity });
-      // A held pad (`held`, setPadHeld) starts empty and waits for its release.
-      else if (s.held === true && !v.spawn.flag) Object.assign(v, { hp: 0, padInactive: true, padHeld: true, wreckAge: Infinity });
+      // A held pad (`held`, setPadHeld; Invasion's motor pool holds flag pads too) starts empty and waits for its release.
+      else if (s.held === true && (!v.spawn.flag || s.invasion === true)) Object.assign(v, { hp: 0, padInactive: true, padHeld: true, wreckAge: Infinity });
       this.vehicles.set(s.id, v);
     }
     for (const v of this.vehicles.values()) if (isAircraft(v.type) && v.hp > 0) {
@@ -1059,7 +1060,8 @@ export class VehicleSystem {
     for (const v of this.vehicles.values()) {
       if (v.spawn.flag !== flagId) continue;
       if (v.padInactive) {
-        if (owner) { v.team = owner; v.padInactive = false; v.respawnIn = 0; v.wreckAge = Infinity; }
+        // An Invasion pad that does not serve yet stays empty when its line changes hands.
+        if (owner && !v.padHeld) { v.team = owner; v.padInactive = false; v.respawnIn = 0; v.wreckAge = Infinity; }
         continue;
       }
       if (!owner || !(v.hp > 0) || this.crew(v).length) continue;
@@ -1957,7 +1959,8 @@ export class VehicleSystem {
         // The terrain under a smooth surface is ground to drive on, never something to break.
         if (!isSolidBlock(type) || field && by <= field.topY(bx, bz)) continue;
         const kind = RAM_CLASS[type], need = glancing && kind !== 'brush' ? undefined : ram.classes[kind];
-        let breaks = need != null && by > 0 && !this.ramGuarded(bx, bz);
+        // Invasion walls and turrets stop a hull; their own health decides when they fall.
+        let breaks = need != null && by > 0 && !this.ramGuarded(bx, bz) && !this.engine.mode?.policy?.structures?.atCell?.(bx, by, bz);
         // A wall at one corner must not open a hole in a deck at another.
         if (breaks && tank && by === bottom && (stepping || !isSolidBlock(world.getBlock(bx, by + 1, bz))))
           breaks = this.looseStep(bx, by, bz);
@@ -2130,6 +2133,8 @@ export class VehicleSystem {
     return true;
   }
   runover(v, victim, driver, impactSpeed) {
+    // Iron Choir units are run over or rammed by stepUnitContacts (vehicles-invasion.js).
+    if (victim.unitBody) return;
     const key = `${v.id}:${victim.id}`, prior = this.infantryContacts.get(key);
     const renewed = !prior || this.contactClock - prior.lastContact > RUNOVER_RULES.separateSeconds;
     const contact = prior || { vehicleId: v.id, playerId: String(victim.id), lastDamage: -Infinity };
@@ -2161,6 +2166,7 @@ export class VehicleSystem {
     // Each hull's VEHICLE_RAM.perTick block cap restarts with every server tick.
     this.ramTickId = (this.ramTickId || 0) + 1;
     for(let i=0;i<steps;i++) this.advance(h);
+    if (this.engine.mode?.policy?.choir) stepUnitContacts(this);
     for (const v of this.vehicles.values()) {
       if (!(v.hp > 0)) continue;
       // Walkers and emplacements (the mortar's level baseplate) keep their own attitude and never go home.
@@ -2213,6 +2219,8 @@ export class VehicleSystem {
   /** Crewless hulls far from their pad, undamaged for a while, return to it quietly. */
   checkAbandoned(v, dt) {
     if (this.crew(v).length) { v.crewlessFor = 0; return; }
+    // An Invasion pad that stopped serving never pulls its hull home; the motor pool retires it.
+    if (v.padHeld && v.spawn.flag) return;
     v.crewlessFor = (v.crewlessFor || 0) + dt;
     const rules = VEHICLE_LIFECYCLE;
     if (v.crewlessFor < rules.abandonSeconds || this.nowMs() - (v.lastDamagedAt ?? -Infinity) < rules.abandonUndamagedSeconds * 1000) return;

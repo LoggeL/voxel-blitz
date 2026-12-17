@@ -2,7 +2,7 @@ import { combatDamage } from '../../shared/combat-balance.js';
 // Authoritative travelling fire packets. Every packet can hit one body once.
 import { WEAPONS, damageAtDistance } from '../../shared/combatmath.js';
 import { FLAME_RULES, flamePanicFloor } from '../../shared/flame-rules.js';
-import { rayPlayerHitboxes, vehicleBounds } from '../../shared/player-hitboxes.js';
+import { rayPlayerHitboxes, unitBounds, vehicleBounds } from '../../shared/player-hitboxes.js';
 import { raycastVoxels } from '../../shared/raycast.js';
 import { evHit } from '../protocol/events.js';
 import { visibleBodyContact } from './body-contact.js';
@@ -41,7 +41,7 @@ export class FlameSystem {
         for (const victim of (ctx.targets || ctx.entities).values()) {
           // A fire-immune body (Conquest Pyro) lets the stream through: no hit, burn or panic.
           if (victim.fireImmune === true || occupantShielded(victim) || victim === packet.owner || victim.state !== 'alive' || !ctx.canDamage(packet.owner, victim)) continue;
-          const bodyReach = victim.npcVehicle ? vehicleBounds(victim)?.fromFeet ?? 3 : 3;
+          const bodyReach = victim.npcVehicle ? vehicleBounds(victim)?.fromFeet ?? 3 : victim.unitDef ? unitBounds(victim)?.fromFeet ?? 3 : 3;
           if (Math.hypot(victim.x - origin[0], victim.y - origin[1], victim.z - origin[2]) > Math.max(3, bodyReach) + radius + limit) continue;
           const pose = occupantHitPose(victim);
           const hit = rayPlayerHitboxes(origin, dir, pose, limit, { radius });
@@ -49,7 +49,7 @@ export class FlameSystem {
             || (hull && hit.t >= hull.distance && victim.vehicleId !== hull.id)) continue;
           const center = [origin[0] + dir.x * hit.t, origin[1] + dir.y * hit.t, origin[2] + dir.z * hit.t];
           const point = visibleBodyContact(center, pose, radius, packet.origin, ctx.solidAt);
-          if (point) nearest = { victim, point, t: hit.t };
+          if (point) nearest = { victim, point, t: hit.t, zone: hit.zone };
         }
         if (!nearest && hull) {
           const point = [origin[0] + dir.x * hull.distance, origin[1] + dir.y * hull.distance, origin[2] + dir.z * hull.distance];
@@ -59,6 +59,7 @@ export class FlameSystem {
           const { victim, point, t } = nearest;
           const def = WEAPONS.flamethrower;
           const damage = combatDamage(damageAtDistance(def, packet.distance + t) * occupantDamageScale(victim));
+          if (victim.unitBody) victim.markHit(nearest.zone, point, 'fire');
           const lethal = victim.takeDamage(damage, false, packet.owner, 'flamethrower');
           ctx.pushEvent(evHit(packet.owner.id, victim.id, damage, false, point, victim.lastDamage));
           if (lethal) ctx.killPlayer(victim, packet.owner, def.id, false);

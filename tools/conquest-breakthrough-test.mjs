@@ -64,8 +64,8 @@ const park = (team, players) => players.forEach((p, i) => place(p, team === 'alp
 
 // --- contract, wire form and pure rules ----------------------------------------------
 {
-  eq(CONQUEST_CONTRACT_VERSION, 11, 'contract v6 adds the Breakthrough variant');
-  eq(CONQUEST_VARIANTS, ['conquest', 'breakthrough']);
+  eq(CONQUEST_CONTRACT_VERSION, 12, 'contract v6 adds the Breakthrough variant');
+  eq(CONQUEST_VARIANTS, ['conquest', 'breakthrough', 'invasion']);
   eq([normalizeConquestVariant('breakthrough'), normalizeConquestVariant('rush'), normalizeConquestVariant(undefined)], ['breakthrough', 'conquest', 'conquest']);
   ok(CONQUEST_EVENT_KINDS.indexOf('sector_captured') === CONQUEST_EVENT_KINDS.indexOf('bridge') + 1
     && CONQUEST_EVENT_KINDS.indexOf('sector_overtime') === CONQUEST_EVENT_KINDS.indexOf('sector_captured') + 1, 'the sector events are appended after the bridge');

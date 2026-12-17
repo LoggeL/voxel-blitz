@@ -1,6 +1,6 @@
 import { combatDamage } from '../../shared/combat-balance.js';
 import { collectNearMisses, applyNearMisses, suppressExplosion } from './suppression.js';
-import { rayPlayerHitboxes, vehicleBounds } from '../../shared/player-hitboxes.js';
+import { nearestCombatPoint, rayPlayerHitboxes, vehicleBounds } from '../../shared/player-hitboxes.js';
 import { chaosLevel, chaosWeaponDef } from '../../shared/chaos.js';
 import { chaosGlaiveContact } from './chaos-combat.js';
 // Room-scoped authoritative projectile simulation: five throwable types, the
@@ -73,7 +73,8 @@ import { MolotovFireSystem } from './molotov-fire.js';
 import { TitanfallProjectiles } from './titanfall/index.js';
 import { CLAYMORE_RULES, rayClaymore, placeClaymore, claymoreProfile, claymoreBeam, crossesClaymore } from '../../shared/claymore-rules.js';
 import { AT_MINE_RULES, placeAtMine, rayAtMine } from '../../shared/at-mine-rules.js';
-import { atMineTriggeredBy } from '../../shared/at-mine-trigger.js';
+import { atMineTriggeredBy, atMineTriggeredByUnit } from '../../shared/at-mine-trigger.js';
+import { airUnitFor, unitCenter } from './unit-targets.js';
 
 /** Persistent placed mines: the wall claymore (`limpet`) and the Conquest AT MINE. */
 const isMine = projectile => projectile.type === 'limpet' || projectile.type === 'atmine';
@@ -367,7 +368,18 @@ export class ProjectileSystem {
       return;
     }
     if (ctx.now < mine.armedAt || (ctx.canAffectWorld && !ctx.canAffectWorld())) return;
-    if (this._atMineHull(mine, ctx)) return this.explode(mine, ctx);
+    if (this._atMineHull(mine, ctx) || this._atMineUnit(mine, ctx)) return this.explode(mine, ctx);
+  }
+
+  /** The heavy or siege Invasion unit over `mine`, recorded as the belly charge's target; else null. */
+  _atMineUnit(mine, ctx) {
+    for (const body of (ctx.targets || ctx.entities)?.values?.() ?? []) {
+      if (!atMineTriggeredByUnit(mine, body)) continue;
+      mine.directUnitId = body.id;
+      mine.unitDirect = { damage: AT_MINE_RULES.hullDamage, cls: AT_MINE_RULES.hullCls };
+      return body;
+    }
+    return null;
   }
 
   /** The enemy ground hull over `mine`, recorded as the belly charge's target; else null. */
@@ -416,8 +428,9 @@ export class ProjectileSystem {
     }
     if (ctx.now < mine.armedAt || (ctx.canAffectWorld && !ctx.canAffectWorld())) return;
     const beam = claymoreBeam(mine, raySolid(ctx));
-    for (const victim of ctx.entities.values()) {
-      if (victim === mine.owner || victim.state !== 'alive' || victim.spawnProtectedUntil > ctx.now
+    // Invasion units trip the laser like players; static objectives do not.
+    for (const victim of (ctx.targets || ctx.entities).values()) {
+      if (victim.objective || victim === mine.owner || victim.state !== 'alive' || victim.spawnProtectedUntil > ctx.now
         || !ctx.canDamage(mine.owner, victim)) continue;
       const previous = this._previousPlayers.get(victim.id);
       if (crossesClaymore(beam, victim, previous?.now >= mine.armedAt ? previous : null)) {
@@ -668,6 +681,7 @@ export class ProjectileSystem {
           * chargeDamageMult(WEAPONS.longarc, projectile.charge01);
         if (hs) dmg *= WEAPONS.longarc.headMult;
         dmg = combatDamage(Math.round(dmg * 10) / 10);
+        if (victim.unitBody) victim.markHit(contact.zone, [x, y, z]);
         const lethal = victim.takeDamage(dmg, hs, projectile.owner, 'longarc');
         ctx.pushEvent(evHit(projectile.ownerId, victim.id, dmg, hs, [x, y, z], victim.lastDamage));
         if (lethal) ctx.killPlayer(victim, projectile.owner, projectile.weaponKey || WEAPONS.longarc.id, hs, {});
@@ -788,6 +802,7 @@ export class ProjectileSystem {
       hits.add(victim);
       disc.lastHitAt.set(victim, ctx.now);
       if (leg === 'out') disc.lastOutHitAt = ctx.now;
+      if (victim.unitBody) victim.markHit(probe?.zone ?? null, [x, y, z]);
       const lethal = victim.takeDamage(dmg, hs, owner, 'glaive');
       // `w` lets clients play the disc's slice (and headshot ring) cue.
       ctx.pushEvent(Object.assign(evHit(owner.id, victim.id, dmg, hs, [x, y, z], victim.lastDamage), { w: 'glaive' }));
@@ -1150,7 +1165,9 @@ export class ProjectileSystem {
     // the AT class, softer infantry splash). Locks belong to the AX-9 STINGER.
     if (ctx.vehicles?.combatProfile === 'conquest' || ctx.vehicles?.combatProfile === 'titanfall') {
       Object.assign(projectile, { hullDirect: CONQUEST_ROCKET_PROFILE.hullDirect, hullSplash: CONQUEST_ROCKET_PROFILE.hullSplash,
-        hullCls: CONQUEST_ROCKET_PROFILE.cls, infantrySplashScale: CONQUEST_ROCKET_PROFILE.infantrySplashScale });
+        hullCls: CONQUEST_ROCKET_PROFILE.cls, infantrySplashScale: CONQUEST_ROCKET_PROFILE.infantrySplashScale,
+        // An Invasion unit struck by the rocket takes what a hull takes, on top of the splash.
+        unitDirect: { damage: CONQUEST_ROCKET_PROFILE.hullDirect, cls: CONQUEST_ROCKET_PROFILE.cls } });
       projectile.chaosLevel = 0;
       projectile.chaosHoming = false;
     } else this._configureChaos(projectile);
@@ -1178,7 +1195,7 @@ export class ProjectileSystem {
     const rules = STINGER_RULES;
     const d = Array.isArray(dir) ? dir : [dir?.x, dir?.y, dir?.z];
     if (!player || !ctx || !targetId || !d.every(Number.isFinite) || !this._hasRoom()) return null;
-    const target = ctx.vehicles?.vehicles?.get?.(targetId);
+    const target = ctx.vehicles?.vehicles?.get?.(targetId) ?? airUnitFor(ctx, targetId);
     if (!target || !(target.hp > 0)) return null;
     const length = Math.hypot(d[0], d[1], d[2]) || 1, unit = d.map(n => n / length);
     const eye = [player.eyeX ?? player.x, player.eyeY ?? player.y + 1.6, player.eyeZ ?? player.z];
@@ -1195,6 +1212,8 @@ export class ProjectileSystem {
       stuck: false, hit: null, directVictim: null,
       blastRules: vehicleWeaponBlast(rules), chaosLevel: 0, chaosHoming: false,
       hullSplash: 0, hullCls: rules.cls, hullDamageByType: rules.hullDamage,
+      // A flying Invasion unit takes what a helicopter takes.
+      ...(target.unitBody ? { unitDirect: { damage: rules.hullDamage.helicopter, cls: rules.cls, airOnly: true } } : {}),
       guidance: { targetId, turnRate: rules.turnRate, navConstant: rules.navConstant, proximity: rules.proximity },
       raycast: (ox, oy, oz, dx, dy, dz, max) => raycastVoxels(raySolid(ctx), ox, oy, oz, dx, dy, dz, max),
     };
@@ -1265,9 +1284,9 @@ export class ProjectileSystem {
     if (!(speed > 0.1) || !(dt > 0)) return;
     let target = null, velocity = [0, 0, 0];
     if (g.targetId) {
-      const v = ctx.vehicles?.vehicles?.get(g.targetId);
+      const v = ctx.vehicles?.vehicles?.get(g.targetId) ?? airUnitFor(ctx, g.targetId);
       if (!v || !(v.hp > 0)) g.targetId = null;
-      else { target = ctx.vehicles.hullCenter(v); velocity = [v.vx || 0, v.vy || 0, v.vz || 0]; }
+      else { target = v.unitBody ? unitCenter(v) : ctx.vehicles.hullCenter(v); velocity = [v.vx || 0, v.vy || 0, v.vz || 0]; }
     }
     if (!target && g.decoy) {
       const d = g.decoy;
@@ -1361,9 +1380,16 @@ export class ProjectileSystem {
   _proximity(projectile, ctx) {
     const g = projectile.guidance;
     if (!g?.targetId || !(g.proximity > 0)) return false;
+    const point = [projectile.x, projectile.y, projectile.z];
+    const unit = airUnitFor(ctx, g.targetId);
+    if (unit) {
+      if (!(nearestCombatPoint(point, unit)?.distance <= g.proximity)) return false;
+      projectile.directUnitId = unit.id;
+      this.explode(projectile, ctx);
+      return true;
+    }
     const v = ctx.vehicles?.vehicles?.get(g.targetId);
     if (!v || !(v.hp > 0)) return false;
-    const point = [projectile.x, projectile.y, projectile.z];
     for (const part of vehicleHullParts(v)) {
       const nearest = nearestHullPoint(part, point);
       if (Math.hypot(nearest[0] - point[0], nearest[1] - point[1], nearest[2] - point[2]) <= g.proximity) {
@@ -1701,9 +1727,11 @@ export class ProjectileSystem {
     }
     // A shot or chained AT MINE still lands its belly charge on a hull standing over it.
     if (projectile.type === 'atmine' && !projectile.directVehicleId) this._atMineHull(projectile, ctx);
+    if (projectile.type === 'atmine' && !projectile.directVehicleId && !projectile.directUnitId) this._atMineUnit(projectile, ctx);
     if (projectile.clearedBy != null) ctx.mineCleared?.(projectile, projectile.clearedBy);
     const hitVictims = new Set();
     this._damagePlayers(owner, origin, rules, projectile, ctx, hitVictims);
+    if (projectile.unitDirect) this._unitWarhead(projectile, owner, origin, ctx);
     if (ctx.grenadeDamage !== false || projectile.type === 'rocket') {
       // Hull classes come from the weapon (vehicle rounds), the Conquest rocket
       // profile, or the blast type; the zone follows the blast or impact point.
@@ -1749,6 +1777,23 @@ export class ProjectileSystem {
     return true;
   }
 
+  /** The direct charge on the Invasion unit a STINGER or AT MINE went off against, on top of the splash. */
+  _unitWarhead(projectile, owner, origin, ctx) {
+    const charge = projectile.unitDirect;
+    const id = projectile.directUnitId ?? (projectile.directVictim?.unitBody ? projectile.directVictim.id : null);
+    const body = id == null ? null : ctx.targets?.get?.(id);
+    if (!body?.unitBody || body.state !== 'alive' || !ctx.canDamage(owner, body)) return;
+    if (charge.airOnly && body.unitDef.nav !== 'air') return;
+    const contact = nearestCombatPoint(origin, body), point = contact?.point ?? origin;
+    const damage = combatDamage(charge.damage), weapon = projectile.weaponKey || projectile.type;
+    body.markHit(contact?.zone ?? null, point, charge.cls);
+    const lethal = body.takeDamage(damage, false, owner, weapon);
+    const hit = evHit(owner?.id || '', body.id, damage, false, point, body.lastDamage);
+    hit.from = hitFrom(origin[0], origin[2]);
+    ctx.pushEvent(hit);
+    if (lethal) ctx.killPlayer(body, owner, weapon, false, null);
+  }
+
   _damagePlayers(owner, origin, rules, projectile, ctx, hitVictims = new Set()) {
     const damageEnabled = ctx.grenadeDamage !== false || projectile.type === 'rocket'
       || projectile.type === 'bubble';
@@ -1763,7 +1808,13 @@ export class ProjectileSystem {
       if (!isSelf && !ctx.canDamage(owner, victim)) continue;
       // Exposed crew are a crouched body in their seat: centre, share and no shove.
       const seated = !!victim.vehicleId;
-      const target = occupantBodyCenter(victim);
+      // Invasion units are large: a blast measures to their nearest surface. When a step
+      // hides that point (the foot of a unit standing higher), to the nearest one at mid height.
+      let contact = victim.unitBody ? nearestCombatPoint(origin, victim) : null;
+      if (contact && contact.distance < rules.damageRadius && !visibleTo(ctx, origin, contact.point)) {
+        contact = nearestCombatPoint([origin[0], Math.max(origin[1], victim.y + victim.unitDef.height * 0.5), origin[2]], victim);
+      }
+      const target = contact ? contact.point : occupantBodyCenter(victim);
       const dx = target[0] - origin[0];
       const dy = target[1] - origin[1];
       const dz = target[2] - origin[2];
@@ -1773,7 +1824,8 @@ export class ProjectileSystem {
       const falloff = direct
         ? 1
         : Math.pow(1 - distance / rules.damageRadius, rules.damageFalloffExponent ?? 1.22);
-      let damage = rules.damage * falloff * (projectile.infantrySplashScale ?? 1);
+      // Flak's infantry share does not apply to the flying units its fuse bursts on.
+      let damage = rules.damage * falloff * (victim.unitBody && projectile.flak ? 1 : projectile.infantrySplashScale ?? 1);
       if (direct && Number.isFinite(rules.directDamage)) damage += rules.directDamage;
       damage *= occupantDamageScale(victim);
       // Soaked by an earlier bubble: this pop lands harder.
@@ -1786,6 +1838,7 @@ export class ProjectileSystem {
       if (damageEnabled && damage > 0) {
         hitVictims.add(victim);
         damage = combatDamage(damage);
+        if (contact) victim.markHit(contact.zone, origin, 'explosive');
         lethal = victim.takeDamage(damage, false, owner, projectile.type);
         const hit = evHit(owner?.id || '', victim.id, damage, false, target, victim.lastDamage);
         // A blast comes from where it went off, not from whoever threw it.
@@ -1794,7 +1847,7 @@ export class ProjectileSystem {
         if (projectile.type === 'bubble' && rules.concussMs > 0 && !isSelf) hit.soak = Math.round(rules.concussMs);
         ctx.pushEvent(hit);
       }
-      const strength = victim.objective || seated ? 0 : isSelf && Number.isFinite(rules.selfKnockback)
+      const strength = victim.objective || victim.unitBody || seated ? 0 : isSelf && Number.isFinite(rules.selfKnockback)
         ? rules.selfKnockback
         : rules.knockback;
       // Pressure falls off more gently than damage for displacement-focused blasts.

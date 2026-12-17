@@ -1,7 +1,7 @@
 /** Frozen cross-package contract for Conquest v2. Edit only through the integrator (WP9). */
 // Titanfall additive helpers (docs/titanfall.md §2.3): conquest types resolve first, titan types second.
 import { TITAN_TOPOLOGY, TITAN_WEAPON_META } from './titan-contract.js';
-export const CONQUEST_CONTRACT_VERSION = 11; // 11: shaped cells on the battlefields (docs/voxel-shapes.md)
+export const CONQUEST_CONTRACT_VERSION = 12; // 12: the Invasion variant (docs/pve-invasion.md), units in the tick
 export const CONQUEST_TEAMS = Object.freeze(['alpha', 'bravo']);
 export const TEAM_DISPLAY = Object.freeze({ alpha: 'WEST', bravo: 'EAST' });
 
@@ -42,7 +42,7 @@ export const CONQUEST_RULES = Object.freeze({
  * stays 'conquest' for every variant: kits, vehicles, deploy, squads and bots
  * are shared; a variant only swaps the objective rules (server/modes/conquest/).
  */
-export const CONQUEST_VARIANTS = Object.freeze(['conquest', 'breakthrough']);
+export const CONQUEST_VARIANTS = Object.freeze(['conquest', 'breakthrough', 'invasion']);
 export const DEFAULT_CONQUEST_VARIANT = CONQUEST_VARIANTS[0];
 export const normalizeConquestVariant = value => (CONQUEST_VARIANTS.includes(value) ? value : DEFAULT_CONQUEST_VARIANT);
 

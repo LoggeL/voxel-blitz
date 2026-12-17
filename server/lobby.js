@@ -18,6 +18,8 @@ import {
 } from './protocol/admission.js';
 import { makeLobbyState, makeWelcome } from './protocol/welcome.js';
 import { CONQUEST_CONTRACT_VERSION, CONQUEST_VARIANTS, DEFAULT_CONQUEST_VARIANT } from '../shared/conquest-contract.js';
+import { DEFAULT_INVASION_DIFFICULTY, INVASION_MAP_ID, INVASION_VARIANT, isInvasionDifficulty } from '../shared/invasion/rules.js';
+import { hasInvasionLayout } from './modes/conquest/invasion/layout.js';
 import { TITANFALL_CONTRACT_VERSION } from '../shared/titan-contract.js';
 import {
   DUEL_KILL_LIMITS,
@@ -34,6 +36,7 @@ import { MAX_BOTS, MAX_TEAM_PLAYERS, lobbyCapacity, hasLobbyTeams, modeAllowsBot
 
 const scryptAsync = promisify(scrypt);
 const capacity = (room) => lobbyCapacity(room.gameMode, room.map);
+const invasionAllowed = (map) => hasInvasionLayout(getMapMeta(map)) || process.env.INVASION_DEBUG === '1';
 const MAX_ROOMS = 16;
 const QUICK_MIN_BOTS = 5;
 
@@ -305,6 +308,7 @@ export class LobbyManager {
         code: room.code,
         host: room.members.get(room.host)?.name || 'PLAYER',
         gameMode: room.gameMode,
+        ...(room.gameMode === 'conquest' ? { conquestVariant: room.conquestVariant } : {}),
         map: room.map,
         phase: room.phase,
         players: room.members.size,
@@ -340,6 +344,9 @@ export class LobbyManager {
     if (!hasLobbyTeams(room.gameMode)) return this._error(meta, 'This mode has no team selection');
     if (typeof id !== 'string' || (!room.members.has(id) && !room.botTeams.has(id)) || !isTeamId(team)) {
       return this._error(meta, 'Invalid team selection');
+    }
+    if (room.gameMode === 'conquest' && room.conquestVariant === INVASION_VARIANT && team !== 'alpha') {
+      return this._error(meta, 'Invasion is co-op: everyone defends');
     }
     if (room.host !== member.id) {
       return this._error(meta, 'Only the host can assign teams');
@@ -392,7 +399,7 @@ export class LobbyManager {
     return true;
   }
 
-  configure(meta, { gameMode, map, bots, duelKillLimit, traitorPercent, conquestVariant } = {}) {
+  configure(meta, { gameMode, map, bots, duelKillLimit, traitorPercent, conquestVariant, invasionDifficulty } = {}) {
     const found = this._memberFor(meta);
     if (!found) return this._error(meta, 'Not in a lobby');
     const { room, member } = found;
@@ -422,10 +429,20 @@ export class LobbyManager {
     if (!TTT_TRAITOR_PERCENTS.includes(traitorPercent)) return this._error(meta, 'Invalid traitor percentage');
     duelKillLimit ??= room.duelKillLimit;
     if (!DUEL_KILL_LIMITS.includes(duelKillLimit)) return this._error(meta, 'Invalid 1v1 kill target');
-    // Conquest rule variant (Conquest or Breakthrough): the policy is built with the engine.
+    invasionDifficulty ??= room.invasionDifficulty ?? DEFAULT_INVASION_DIFFICULTY;
+    if (!isInvasionDifficulty(invasionDifficulty)) return this._error(meta, 'Invalid Invasion difficulty');
+    // Conquest rule variant (Conquest, Breakthrough or Invasion): the policy is built with the engine.
     // Rooms made by _createRoom always carry one; fall back to the default for any other room shape.
-    conquestVariant ??= room.conquestVariant ?? DEFAULT_CONQUEST_VARIANT;
+    // Longwatch opens as Invasion; Invasion leaves with its map.
+    if (conquestVariant == null) {
+      conquestVariant = gameMode === 'conquest' && map !== room.map && map === INVASION_MAP_ID ? INVASION_VARIANT
+        : room.conquestVariant ?? DEFAULT_CONQUEST_VARIANT;
+      if (conquestVariant === INVASION_VARIANT && !invasionAllowed(map)) conquestVariant = DEFAULT_CONQUEST_VARIANT;
+    }
     if (!CONQUEST_VARIANTS.includes(conquestVariant)) return this._error(meta, 'Invalid Conquest variant');
+    if (gameMode === 'conquest' && conquestVariant === INVASION_VARIANT && !invasionAllowed(map)) {
+      return this._error(meta, 'Invasion needs the Longwatch map');
+    }
     bots = modeAllowsBots(gameMode) ? bots : 0;
     const limit = lobbyCapacity(gameMode, map);
     if (room.members.size > limit) {
@@ -441,7 +458,8 @@ export class LobbyManager {
     const arenaChanged = gameMode !== room.gameMode || map !== room.map
       || (gameMode === 'conquest' && conquestVariant !== room.conquestVariant);
     if (!arenaChanged && bots === room.bots && duelKillLimit === room.duelKillLimit && traitorPercent === room.traitorPercent
-      && conquestVariant === room.conquestVariant) return true;
+      && conquestVariant === room.conquestVariant
+      && invasionDifficulty === (room.invasionDifficulty ?? DEFAULT_INVASION_DIFFICULTY)) return true;
     if (arenaChanged) {
       // Build the replacement before changing the shared room. Sockets, ids and
       // the invite code stay attached to the same room throughout configuration.
@@ -487,8 +505,12 @@ export class LobbyManager {
     }
     room.traitorPercent = traitorPercent;
     if (gameMode === 'ttt') room.engine.mode.rules.traitorPercent = traitorPercent;
+    room.invasionDifficulty = invasionDifficulty;
+    room.engine.mode?.policy?.setDifficulty?.(invasionDifficulty);
     room.duelKillLimit = duelKillLimit;
     if (gameMode === 'duel') room.engine.mode.rules.killLimit = duelKillLimit;
+    // Leaving co-op rebalances the planned bots over both teams.
+    if (room.conquestVariant === INVASION_VARIANT && conquestVariant !== INVASION_VARIANT) room.botTeams.clear();
     room.conquestVariant = conquestVariant;
     room.bots = bots;
     this._syncWaitingBots(room);
@@ -604,6 +626,11 @@ export class LobbyManager {
     if (room.phase === 'waiting') room.engine.discardPendingEventsFor(member.id);
     this._clearMeta(meta, room);
 
+    // A joiner who took over a bot gets it back from _syncBots while others play on; every other slot waits for them.
+    if (reconnectable && room.phase === 'live' && room.conquestVariant === INVASION_VARIANT && (!member.tookBot || room.members.size === 0)) {
+      (room.reservedSlots ??= new Map()).set(meta.admittedProfileId || member.name, { tookBot: !!member.tookBot });
+    }
+
     if (room.members.size === 0) {
       if (reconnectable) {
         room.host = '';
@@ -652,7 +679,8 @@ export class LobbyManager {
       phase: 'waiting',
       duelKillLimit: DEFAULT_DUEL_KILL_LIMIT,
       traitorPercent: DEFAULT_TRAITOR_PERCENT,
-      conquestVariant: DEFAULT_CONQUEST_VARIANT,
+      invasionDifficulty: DEFAULT_INVASION_DIFFICULTY,
+      conquestVariant: gameMode === 'conquest' && map === INVASION_MAP_ID ? INVASION_VARIANT : DEFAULT_CONQUEST_VARIANT,
       bots: !modeAllowsBots(gameMode) ? 0 : Math.min(bots, lobbyCapacity(gameMode, map) - 1),
       botTeams: new Map(),
       botDifficulties: new Map(),
@@ -669,6 +697,7 @@ export class LobbyManager {
       world,
       mode: gameMode,
       mapMeta,
+      conquestVariant: room.conquestVariant,
     });
     this.rooms.set(code, room);
     return room;
@@ -701,9 +730,12 @@ export class LobbyManager {
     const member = { id, name, ready: false, meta };
     let added = false;
     try {
-      let spawnInfo = room.phase === 'live' && room.botManager
-        ? (room.botManager.takeover(id, name) || room.engine.addClient(id, name))
-        : room.engine.addClient(id, name);
+      // Co-op: a player back from a reload keeps the slot they had and takes no further ally.
+      const slotKey = meta.admittedProfileId || name, reserved = room.reservedSlots?.get(slotKey) ?? null;
+      if (reserved) room.reservedSlots.delete(slotKey);
+      const takeover = room.phase === 'live' && room.botManager && !reserved ? room.botManager.takeover(id, name) : null;
+      member.tookBot = reserved ? reserved.tookBot : !!takeover;
+      let spawnInfo = takeover || room.engine.addClient(id, name);
       added = true;
       room.engine.entities.get(id).weaponLoadout = meta.weaponLoadout;
       stampCareerLevel(room.engine, id, meta);
@@ -776,6 +808,7 @@ export class LobbyManager {
       } else {
         this._syncWaitingBots(room);
         room.bots = Math.min(room.bots, capacity(room) - room.members.size);
+        room.allies = room.bots;
         manager = attachBots(room.engine, room.bots, {
           difficulties: room.botDifficulties, personalitySeed: randomInt(2 ** 32),
         });
@@ -815,7 +848,13 @@ export class LobbyManager {
     if (room.phase === 'waiting') return this._syncWaitingBots(room);
     if (!room.botManager) return;
     if (!room.quick) {
-      room.bots = Math.min(room.botManager.brains.length, capacity(room) - room.members.size);
+      let wanted = room.botManager.brains.length;
+      if (room.gameMode === 'conquest' && room.conquestVariant === INVASION_VARIANT) {
+        // Co-op keeps its configured allies: a slot a mid-match joiner took goes back to a bot when they leave.
+        wanted = room.allies ?? wanted;
+        for (const human of room.members.values()) if (human.tookBot) wanted--;
+      }
+      room.bots = Math.max(0, Math.min(wanted, capacity(room) - room.members.size));
       room.botManager.setCount(room.bots);
       return;
     }
@@ -849,6 +888,11 @@ export class LobbyManager {
       if (!ids.has(id) || !hasLobbyTeams(room.gameMode)) room.botTeams.delete(id);
     }
     if (!hasLobbyTeams(room.gameMode)) return;
+    if (room.gameMode === 'conquest' && room.conquestVariant === INVASION_VARIANT) {
+      // Co-op: every planned bot defends beside the humans.
+      for (const id of ids) room.botTeams.set(id, 'alpha');
+      return;
+    }
     if (joiningId && room.botTeams.size) {
       const counts = this._teamCounts(room, joiningId);
       const team = counts.alpha <= counts.bravo ? 'alpha' : 'bravo';
@@ -913,6 +957,7 @@ export class LobbyManager {
       duelKillLimit: room.duelKillLimit,
       traitorPercent: room.traitorPercent,
       conquestVariant: room.conquestVariant,
+      invasionDifficulty: room.invasionDifficulty,
       gameMode: room.gameMode,
       map: room.map,
     });

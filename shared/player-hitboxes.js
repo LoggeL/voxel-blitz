@@ -59,7 +59,8 @@ export function playerHitboxes(p) {
  * and needs no limbs.
  */
 export function playerCoreHitboxes(p) {
-  return buildHitboxes(p, true);
+  const unit = unitKind(p);
+  return unit ? unitCoreBoxes(p, unit) : buildHitboxes(p, true);
 }
 
 function buildHitboxes(p, coreOnly) {
@@ -252,13 +253,114 @@ function vehicleHitboxes(p, kind) {
     basis: [rotate(basis[0], yaw), rotate(basis[1], yaw), rotate(basis[2], yaw)] }));
 }
 
-/** Vehicles use their hull boxes, static objectives an explicit box, combatants their body zones. */
+// Invasion units (shared/invasion/units/<id>.js): the def's zones, turned by the body yaw.
+// Zones marked `weak` win a ray that reaches them within UNIT_WEAK_SLACK of the first plate.
+const UNIT_WEAK_SLACK = 0.25;
+const localUnits = new WeakMap();
+// An ascended unit's body and history samples carry `unitScale`; whatever pose def is swapped in is scaled here.
+const unitKind = p => (p.unitDef && Array.isArray(p.unitDef.zones) ? scaledUnitDef(p.unitDef, p.unitScale) : null);
+const scaledDefs = new WeakMap();
+/** `def` with name, size, zones and stances of an ascended unit of that scale (cached). `def` itself at scale 1 or when already scaled. */
+export function scaledUnitDef(def, scale) {
+  if (!(scale > 1) || def.eliteScale) return def;
+  let byScale = scaledDefs.get(def);
+  if (!byScale) scaledDefs.set(def, byScale = new Map());
+  let out = byScale.get(scale);
+  if (out) return out;
+  const size = v => v * scale;
+  const zones = list => Object.freeze(list.map(z => Object.freeze({ ...z, min: Object.freeze(z.min.map(size)), max: Object.freeze(z.max.map(size)) })));
+  out = { ...def, name: `ASCENDED ${def.name}`, eliteScale: scale, height: def.height * scale, radius: def.radius * scale, zones: zones(def.zones) };
+  if (def.stances) out.stances = Object.freeze(Object.fromEntries(Object.entries(def.stances).map(([id, stance]) =>
+    [id, Object.freeze({ ...stance, height: stance.height * scale, zones: zones(stance.zones) })])));
+  byScale.set(scale, Object.freeze(out));
+  return out;
+}
+function localUnit(def) {
+  let entry = localUnits.get(def);
+  if (entry) return entry;
+  let radius = 0, minY = Infinity, maxY = -Infinity;
+  const boxes = def.zones.map(zone => {
+    const center = zone.min.map((v, i) => (v + zone.max[i]) / 2), half = zone.min.map((v, i) => (zone.max[i] - v) / 2);
+    for (const x of [zone.min[0], zone.max[0]]) for (const z of [zone.min[2], zone.max[2]]) radius = Math.max(radius, Math.hypot(x, z));
+    minY = Math.min(minY, zone.min[1]); maxY = Math.max(maxY, zone.max[1]);
+    // On a weak zone `states` only closes it (UnitSystem.damage); on any other zone it removes the box.
+    return { zone: zone.id, weak: !!zone.weak, center, half,
+      states: !zone.weak && Array.isArray(zone.states) ? zone.states : null, drop: !!zone.dropOnBreak };
+  });
+  const cy = (minY + maxY) / 2;
+  entry = { boxes, gated: boxes.some(box => box.states || box.drop),
+    bounds: Object.freeze({ radius, minY, maxY, cy, reach: Math.hypot(radius, (maxY - minY) / 2),
+    fromFeet: Math.hypot(radius, Math.max(Math.abs(minY), Math.abs(maxY))) }) };
+  localUnits.set(def, entry);
+  return entry;
+}
+
+/** Whether a zone box exists for this body or history sample. A pose without state or parts has every box. */
+function unitBoxPresent(box, p) {
+  if (box.states && p.unitState !== undefined && !box.states.includes(p.unitState)) return false;
+  if (box.drop && p.unitParts) {
+    const bit = p.unitHpZones?.findIndex(zone => zone.id === box.zone) ?? -1;
+    if (bit >= 0 && (p.unitParts >> bit) & 1) return false;
+  }
+  return true;
+}
+
+/** Yaw-invariant envelope of an Invasion unit around its feet, or null for other bodies. */
+export function unitBounds(p) {
+  const def = unitKind(p);
+  return def ? localUnit(def).bounds : null;
+}
+
+function unitHitboxes(p, def) {
+  const yaw = p.yaw || 0, c = Math.cos(yaw), s = Math.sin(yaw);
+  const basis = [[c, 0, -s], [0, 1, 0], [s, 0, c]];
+  const entry = localUnit(def);
+  let local = entry.boxes;
+  if (entry.gated) {
+    const present = local.filter(box => unitBoxPresent(box, p));
+    // Never empty: contact queries rely on at least one box.
+    if (present.length) local = present;
+  }
+  return local.map(box => ({ zone: box.zone, weak: box.weak,
+    center: [p.x + box.center[0] * c + box.center[2] * s, p.y + box.center[1], p.z - box.center[0] * s + box.center[2] * c],
+    half: box.half, basis }));
+}
+
+/** Aim samples for bot perception: thirds of the unit's largest zone as head, torso and hips. */
+function unitCoreBoxes(p, def) {
+  const boxes = unitHitboxes(p, def);
+  let main = boxes[0], volume = -1;
+  for (const box of boxes) {
+    const v = box.half[0] * box.half[1] * box.half[2];
+    if (v > volume) { volume = v; main = box; }
+  }
+  const at = (zone, f) => ({ zone, center: [main.center[0], main.center[1] + main.half[1] * f, main.center[2]],
+    half: [main.half[0], main.half[1] / 3, main.half[2]], basis: main.basis });
+  return [at('head', 2 / 3), at('torso', 0), at('hips', -2 / 3)];
+}
+
+/** Vehicles and units use their hull or zone boxes, static objectives an explicit box, combatants their body zones. */
 export function combatHitboxes(p) {
+  const unit = unitKind(p);
+  if (unit) return unitHitboxes(p, unit);
   const kind = hullKind(p);
   if (kind) return vehicleHitboxes(p, kind);
   if (!p.combatBox) return playerHitboxes(p);
   return [{ zone: 'object', center: [p.x, p.y + p.combatBox[1], p.z],
     half: p.combatBox, basis: IDENTITY_BASIS }];
+}
+
+/** The point on a body's combat volumes nearest to `point`: {point: [x,y,z], zone, distance}. */
+export function nearestCombatPoint(point, p) {
+  let best = null, bestSq = Infinity;
+  for (const box of combatHitboxes(p)) {
+    const offset = [point[0] - box.center[0], point[1] - box.center[1], point[2] - box.center[2]];
+    const local = box.basis.map((axis, i) => Math.max(-box.half[i], Math.min(box.half[i], dot(axis, offset))));
+    const q = add(box.center, rotate(local, box.basis));
+    const sq = (q[0] - point[0]) ** 2 + (q[1] - point[1]) ** 2 + (q[2] - point[2]) ** 2;
+    if (sq < bestSq) { bestSq = sq; best = { point: q, zone: box.zone, distance: Math.sqrt(sq) }; }
+  }
+  return best;
 }
 
 export function pointPlayerDistance(point, p) {
@@ -273,12 +375,13 @@ export function pointPlayerDistance(point, p) {
 
 /** Unit rays use metres; projectile segment directions use fractions [0,1]. */
 export function rayPlayerHitboxes(origin, direction, p, limit, { minT = 0, radius = 0, preferCore = false } = {}) {
-  let best = null, core = null;
+  let best = null, core = null, weak = null;
   const ray = [direction.x, direction.y, direction.z];
   for (const box of combatHitboxes(p)) {
     const { o, d } = localRay(origin, ray, box);
     const direct = interval(o, d, box.half, 0, minT, limit);
     if (direct && (!core || direct[0] < core.t)) core = { t: direct[0], zone: box.zone, coreHit: true, radialDistance: 0 };
+    if (direct && box.weak && (!weak || direct[0] < weak.t)) weak = { t: direct[0], zone: box.zone, coreHit: true, radialDistance: 0 };
     const bounds = radius === 0 ? direct : interval(o, d, box.half, radius, minT, limit);
     if (!bounds) continue;
     let t = bounds[0], radialDistance = 0;
@@ -300,6 +403,12 @@ export function rayPlayerHitboxes(origin, direction, p, limit, { minT = 0, radiu
       t = preferCore ? closest : high;
     }
     if (!best || (preferCore && radius > 0 ? radialDistance < best.radialDistance : t < best.t)) best = { t, zone: box.zone, coreHit: !!direct, radialDistance };
+  }
+  if (weak) {
+    // Slack in ray units: segment directions span the whole segment.
+    const slack = UNIT_WEAK_SLACK / (Math.hypot(...ray) || 1);
+    if (core && weak.t <= core.t + slack) core = weak;
+    if (best?.coreHit && weak.t <= best.t + slack) best = weak;
   }
   return preferCore && core ? core : best;
 }

@@ -13,6 +13,9 @@ import { MenuHistory } from '../ui/menu-history.js';
 import { addMenuIcon } from '../ui/menu-icons.js';
 import { musicVolume } from '../audio/music-volume.js';
 import {
+  INVASION_BOTS_PREF,
+  INVASION_DEFAULT_BOTS,
+  INVASION_LOBBY,
   cleanCode,
   el,
   loadName,
@@ -111,6 +114,12 @@ export function startMenuBoot() {
   careerBadge.textContent = '0';
   careerBadge.hidden = true;
 
+  const codexLink = el('a', 'vb-main-nav-button vb-main-nav-codex', navigation, 'codex-open');
+  codexLink.href = '/invasion-codex.html';
+  codexLink.setAttribute('aria-label', 'Enemy codex');
+  el('span', 'vb-nav-wide', codexLink).textContent = 'ENEMY';
+  el('span', '', codexLink).textContent = 'CODEX';
+
   rail.insertBefore(navigation, rail.querySelector('.vb-music-control'));
   const accountNav = el('div', 'vb-main-account-nav', rail);
   const accountNavOpen = el('button', 'vb-main-nav-button', accountNav, 'account-nav-open');
@@ -160,6 +169,12 @@ export function startMenuBoot() {
   const quickHint = el('div', 'vb-action-hint', quickBox);
   quickHint.textContent = `${QUICK_PLAY_BOTS}+ BOTS · AUTO ARENA`;
 
+  const invasionBox = el('div', 'vb-invasion-box', actionsBox);
+  const invasionButton = el('button', 'vb-btn vb-invasion-btn', invasionBox, 'invasion-btn');
+  invasionButton.type = 'button';
+  invasionButton.textContent = 'INVASION';
+  el('div', 'vb-action-hint', invasionBox).textContent = 'CO-OP PVE · BUILD WALLS AND HOLD THE LINE AGAINST THE IRON CHOIR';
+
   const browseBox = el('div', 'vb-browse-box', actionsBox);
   const browseButton = el('button', 'vb-btn vb-browse-btn', browseBox, 'browse-lobbies-btn');
   browseButton.type = 'button';
@@ -178,12 +193,12 @@ export function startMenuBoot() {
   duelButton.textContent = 'INVITE TO 1V1';
   el('div', 'vb-action-hint', duelBox).textContent = 'A PRIVATE DUEL WITH A FRIEND';
 
-  for (const button of [quickPlayButton, browseButton, createLobbyButton, duelButton]) {
+  for (const button of [quickPlayButton, invasionButton, browseButton, createLobbyButton, duelButton]) {
     const text = button.textContent;
     button.textContent = '';
     el('span', 'vb-action-title', button).textContent = text;
   }
-  for (const [box, icon] of [[quickBox, 'arrows'], [browseBox, 'globe'], [createBox, 'squad'], [duelBox, 'duel']]) {
+  for (const [box, icon] of [[quickBox, 'arrows'], [invasionBox, 'shield'], [browseBox, 'globe'], [createBox, 'squad'], [duelBox, 'duel']]) {
     addMenuIcon(box, icon);
   }
 
@@ -400,6 +415,13 @@ export function startMenuBoot() {
   duelButton.addEventListener('click', () => {
     void handleMenuAction({
       mode: 'create', gameMode: 'duel', map: 'depot', bots: 0,
+      code: '', password: createPassword.value, ...getIdentity(),
+    });
+  });
+  invasionButton.addEventListener('click', () => {
+    void handleMenuAction({
+      mode: 'create', gameMode: INVASION_LOBBY.gameMode, map: INVASION_LOBBY.map,
+      bots: Math.round(loadPrefNum(INVASION_BOTS_PREF, INVASION_DEFAULT_BOTS, 0, MAX_BOTS)),
       code: '', password: createPassword.value, ...getIdentity(),
     });
   });

@@ -1,0 +1,55 @@
+/**
+ * Invasion sound, procedural WebAudio on the game's shared audio engine:
+ *
+ *   audio/mixer.js     submix into engine.bus, voice caps, distance and panning
+ *   audio/synth.js     the sounds themselves
+ *   audio/profiles.js  size, gait and loop of each unit type
+ *   audio/units.js     footfalls, state cues, servo / rotor / tread loops
+ *   audio/choir.js     the drone that swells with the enemies around the listener
+ *   audio/cues.js      fx events and match state: weapons, telegraphs, deaths, walls, alerts
+ *   audio/war.js       war-damage fires and collapses, fabricators going down
+ *
+ * Unit explosions and hits on units are voiced by the game (feedback.js); this adds the rest.
+ * Nothing plays until the engine's context is running, and master volume applies through its bus.
+ */
+import { Mixer } from './audio/mixer.js';
+import { UnitSounds } from './audio/units.js';
+import { ChoirDrone } from './audio/choir.js';
+import { Cues } from './audio/cues.js';
+import { WarSounds } from './audio/war.js';
+
+export function create(ctx) {
+  const mixer = new Mixer({
+    getEngine: () => ctx.sfx?.objectiveAudio?.()?.engine ?? null,
+    camera: () => ctx.camera,
+  });
+  const units = new UnitSounds(mixer);
+  const choir = new ChoirDrone(mixer);
+  const cues = new Cues(ctx, mixer);
+  const war = new WarSounds(ctx, mixer);
+  return {
+    update(dt) {
+      const step = Math.min(0.25, Math.max(0, dt || 0));
+      if (mixer.ready()) mixer.prune();
+      units.update(step, ctx.units?.units);
+      choir.update(step, ctx.units?.units);
+      cues.update(step);
+      war.update(step);
+    },
+    onEvent(entry) {
+      cues.onFx(entry);
+      war.onFx(entry);
+    },
+    onState(state) {
+      cues.onState(state);
+      war.onState(state);
+    },
+    dispose() {
+      cues.dispose();
+      war.dispose();
+      units.dispose();
+      choir.dispose();
+      mixer.dispose();
+    },
+  };
+}

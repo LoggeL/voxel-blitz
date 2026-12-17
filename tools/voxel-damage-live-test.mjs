@@ -324,7 +324,8 @@ for (const map of MAP_IDS) {
   assert.equal(ray(.375), null, map + ' ray travels through the opening');
   assert.ok(ray(.625), map + ' material beside the opening is still solid');
   protectedCells(engine);
-  if (mode === 'conquest') {
+  // Authored shapes, windows and fords of the three hand-pinned battlefields (The Long Watch has none yet).
+  if (mode === 'conquest' && CONQUEST_TERRAINS[map]) {
     checkWindow(engine);
     checkConquestAuthoredCratering(engine);
     checkConquestTerrainChipping(engine);

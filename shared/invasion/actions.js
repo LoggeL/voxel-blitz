@@ -1,0 +1,65 @@
+// Invasion client actions. They travel on the buy frame as strings
+// ({t:'buy', weapon}); this is the one parser and formatter of both sides.
+//
+//   inv:ready
+//   inv:build:<kind>:<x>:<y>:<z>:<facing>
+//   inv:repair:<structureId>
+//   inv:sell:<structureId>
+//   inv:call:<callId>:<x>:<y>:<z>:<yaw256>
+//   inv:debug:<command>[:<arg>]
+
+const MAX_LENGTH = 96;
+const WORD = /^[a-z][a-z0-9_]{0,31}$/;
+const ID = /^[\w-]{1,48}$/;
+const INT = /^-?\d{1,5}$/;
+
+export const INVASION_DEBUG_COMMANDS = Object.freeze(['wave', 'skip', 'spawn', 'supply', 'line', 'killall', 'tp', 'god', 'spawnat', 'elite', 'build', 'push', 'lose']);
+
+const int = text => (INT.test(text) ? Number(text) : null);
+
+/** `{type, ...}` of an action string, or null when it is not a valid one. */
+export function parseInvasionAction(raw) {
+  if (typeof raw !== 'string' || raw.length > MAX_LENGTH || !raw.startsWith('inv:')) return null;
+  const [, type, ...rest] = raw.split(':');
+  switch (type) {
+    case 'ready':
+      return rest.length === 0 ? { type } : null;
+    case 'build': {
+      if (rest.length !== 5 || !WORD.test(rest[0])) return null;
+      const [x, y, z, facing] = rest.slice(1).map(int);
+      // null >= 0: an unparsed number has to be caught before the range check.
+      if ([x, y, z, facing].some(n => n === null || n < 0) || facing > 3) return null;
+      return { type, kind: rest[0], x, y, z, facing };
+    }
+    case 'repair':
+    case 'sell':
+      return rest.length === 1 && ID.test(rest[0]) ? { type, id: rest[0] } : null;
+    case 'call': {
+      if (rest.length !== 5 || !WORD.test(rest[0])) return null;
+      const [x, y, z, yaw] = rest.slice(1).map(int);
+      if ([x, y, z, yaw].some(n => n === null || n < 0) || yaw > 255) return null;
+      return { type, id: rest[0], x, y, z, yaw };
+    }
+    case 'debug': {
+      if (rest.length < 1 || rest.length > 2 || !INVASION_DEBUG_COMMANDS.includes(rest[0])) return null;
+      if (rest.length === 2 && !/^[\w-]{1,32}$/.test(rest[1])) return null;
+      return { type, command: rest[0], arg: rest.length === 2 ? rest[1] : null };
+    }
+    default:
+      return null;
+  }
+}
+
+/** The wire string of an action (the inverse of parseInvasionAction). */
+export function formatInvasionAction(action) {
+  const n = value => Math.floor(value);
+  switch (action?.type) {
+    case 'ready': return 'inv:ready';
+    case 'build': return `inv:build:${action.kind}:${n(action.x)}:${n(action.y)}:${n(action.z)}:${n(action.facing)}`;
+    case 'repair': return `inv:repair:${action.id}`;
+    case 'sell': return `inv:sell:${action.id}`;
+    case 'call': return `inv:call:${action.id}:${n(action.x)}:${n(action.y)}:${n(action.z)}:${n(action.yaw ?? 0) & 255}`;
+    case 'debug': return `inv:debug:${action.command}${action.arg != null && action.arg !== '' ? `:${action.arg}` : ''}`;
+    default: return null;
+  }
+}

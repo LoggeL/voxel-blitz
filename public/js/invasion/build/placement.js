@@ -1,0 +1,167 @@
+// Pure placement logic of the Invasion build mode: where the ghost stands, how a row of segments
+// is laid out, and what a structure row is worth. The verdict itself is the server's predicate
+// (shared/invasion/build.js checkPlacement).
+import { BUILD_CATALOG, buildFootprint, checkPlacement, snapBuildCell } from '../../../../shared/invasion/build.js';
+import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
+
+/** Server limit on the distance from the soldier to a placement anchor, with a metre to spare. */
+export const BUILD_REACH = 31;
+/** Server limit for repair and sell, measured to the structure's bounds. */
+export const WORK_REACH = 20;
+export const MAX_ROW = 6;
+
+/** Unit steps [dx, dz] of each facing 0..3, as in shared/invasion/build.js. */
+export const ALONG = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+export const ACROSS = [[0, 1], [-1, 0], [0, -1], [1, 0]];
+
+export const cellKey = (x, y, z) => `${x},${y},${z}`;
+
+/** Facing 0..3 whose front points where a view with `yaw` looks. */
+export function facingFromYaw(yaw) {
+  const turns = Math.round(Math.atan2(-Math.cos(yaw), -Math.sin(yaw)) / (Math.PI / 2));
+  return ((turns % 4) + 4) % 4;
+}
+
+/** The free cell resting on solid ground in column (x, z), nearest to `y`: up out of the ground first, then down. */
+export function groundCell(solid, x, y, z, up = 3, down = 16) {
+  let cy = y;
+  for (let i = 0; i < up && solid(x, cy, z); i++) cy++;
+  for (let i = 0; i < down && cy > 1 && !solid(x, cy - 1, z); i++) cy--;
+  return cy;
+}
+
+/** Anchor cell under the crosshair. `hit` is a voxel raycast hit or null. */
+export function anchorFromAim(hit, origin, dir, solid) {
+  if (hit) {
+    // Smoothed ground and shaped cells report sloped normals: anything mostly upward counts as a top face.
+    if (hit.ground || hit.ny > 0.5) {
+      const x = Math.floor(origin.x + dir.x * hit.t), z = Math.floor(origin.z + dir.z * hit.t);
+      return { x, y: groundCell(solid, x, Math.round(origin.y + dir.y * hit.t), z), z };
+    }
+    const x = Math.floor(hit.x + Math.round(hit.nx)), z = Math.floor(hit.z + Math.round(hit.nz));
+    return { x, y: groundCell(solid, x, Math.floor(hit.y), z), z };
+  }
+  const flat = Math.hypot(dir.x, dir.z) || 1;
+  const x = Math.floor(origin.x + dir.x / flat * 10), z = Math.floor(origin.z + dir.z / flat * 10);
+  return { x, y: groundCell(solid, x, Math.floor(origin.y), z), z };
+}
+
+/** Pull `anchor` flush against a neighbouring segment of the same run (shared snapBuildCell). */
+export function snapAnchor(kind, anchor, facing, rows) {
+  if (!rows?.length) return anchor;
+  const cell = snapBuildCell(kind, anchor, facing, rows, 1.9);
+  return cell.x === anchor.x && cell.z === anchor.z ? anchor : { ...cell, snapped: true };
+}
+
+/**
+ * The segments of one click: `count` structures side by side around `anchor`, each judged by the
+ * shared predicate with the earlier ones counted as built and paid for.
+ * env: { block, solid, zones, occupied, bodies }.
+ */
+export function planRow({ kind, anchor, facing, count, supply, env, player }) {
+  const def = BUILD_CATALOG[kind];
+  const w = def.size[0], [ax, az] = ACROSS[facing];
+  const taken = new Set();
+  const ctx = { ...env, occupied: (x, y, z) => taken.has(cellKey(x, y, z)) || env.occupied(x, y, z) };
+  delete ctx.supply;
+  const first = -Math.floor((count - 1) / 2);
+  const segs = [];
+  let budget = supply, ok = 0, reason = null;
+  for (let i = 0; i < count; i++) {
+    const k = first + i, x = anchor.x + ax * w * k, z = anchor.z + az * w * k;
+    const base = k === 0 ? anchor.y : groundCell(env.solid, x, anchor.y, z, 2, 6);
+    // A step in the terrain under the segment: try the neighbouring heights before refusing.
+    let seg = null;
+    for (const dy of [0, -1, 1, 2]) {
+      const cell = { x, y: base + dy, z };
+      const res = checkPlacement(kind, cell, facing, ctx);
+      if (res.ok || !seg) seg = { cell, ok: res.ok, reason: res.reason, cells: res.cells };
+      if (res.ok || (res.reason !== 'support' && res.reason !== 'blocked')) break;
+    }
+    if (seg.ok && player && Math.hypot(player.x - x, player.z - z) > BUILD_REACH) { seg.ok = false; seg.reason = 'reach'; }
+    if (seg.ok && budget < def.cost) { seg.ok = false; seg.reason = 'supply'; }
+    if (seg.ok) {
+      budget -= def.cost;
+      ok++;
+      for (const [cx, cy, cz] of seg.cells) taken.add(cellKey(cx, cy, cz));
+    } else reason ??= seg.reason;
+    if (!seg.cells.length) seg.cells = buildFootprint(kind, seg.cell, facing);
+    segs.push(seg);
+  }
+  return { kind, facing, segs, ok, cost: ok * def.cost, reason: ok ? null : reason };
+}
+
+/**
+ * Snapshot rows as two cell indexes: `owned` answers the placement predicate (the voxels themselves),
+ * `hit` maps the whole bounding box to its row, so firing slits and gaps still pick the structure.
+ */
+export function cellMap(rows) {
+  const owned = new Set(), hit = new Map();
+  for (const row of rows ?? []) {
+    const cells = buildFootprint(row[1], { x: row[3], y: row[4], z: row[5] }, row[6]);
+    if (!cells.length) continue;
+    for (const [x, y, z] of cells) owned.add(cellKey(x, y, z));
+    const b = cellBounds(cells);
+    for (let x = b.x0; x < b.x1; x++) for (let y = b.y0; y < b.y1; y++) for (let z = b.z0; z < b.z1; z++) {
+      const key = cellKey(x, y, z);
+      if (!hit.has(key)) hit.set(key, row);
+    }
+  }
+  return { owned, hit };
+}
+
+/** The structure under the crosshair, or null. Flat kinds (wire, mines) are found through the ground below them. */
+export function structureAlong(origin, dir, reach, cells, solid) {
+  if (!cells.size) return null;
+  let last = '';
+  for (let t = 0; t <= reach; t += 0.12) {
+    const x = Math.floor(origin.x + dir.x * t), y = Math.floor(origin.y + dir.y * t), z = Math.floor(origin.z + dir.z * t);
+    const key = cellKey(x, y, z);
+    if (key === last) continue;
+    last = key;
+    const row = cells.get(key);
+    if (row) return row;
+    if (solid(x, y, z)) return cells.get(cellKey(x, y + 1, z)) ?? null;
+  }
+  return null;
+}
+
+/** World-space box { x0, y0, z0, x1, y1, z1 } of a list of cells. */
+export function cellBounds(cells) {
+  const b = { x0: Infinity, y0: Infinity, z0: Infinity, x1: -Infinity, y1: -Infinity, z1: -Infinity };
+  for (const [x, y, z] of cells) {
+    b.x0 = Math.min(b.x0, x); b.y0 = Math.min(b.y0, y); b.z0 = Math.min(b.z0, z);
+    b.x1 = Math.max(b.x1, x + 1); b.y1 = Math.max(b.y1, y + 1); b.z1 = Math.max(b.z1, z + 1);
+  }
+  return b;
+}
+
+/** Supply a full repair of `row` costs, as StructureSystem.repairCost computes it. */
+export function repairCostOf(row) {
+  const def = BUILD_CATALOG[row[1]];
+  return def ? Math.ceil(def.cost * INVASION_RULES.repairCostScale * Math.max(0, 1 - row[7] / row[8])) : 0;
+}
+
+/** Supply selling `row` returns, as StructureSystem.refundFor computes it. */
+export function refundOf(row) {
+  const def = BUILD_CATALOG[row[1]];
+  return def ? Math.floor(def.cost * INVASION_RULES.sellRefund * (row[7] / row[8])) : 0;
+}
+
+/** Wire yaw (0..255) of the direction (dx, dz); yaw 0 looks along -Z. */
+export function yaw256(dx, dz) {
+  return ((Math.round(Math.atan2(-dx, -dz) / (Math.PI * 2) * 256) % 256) + 256) % 256;
+}
+
+const REASONS = {
+  kind: 'CANNOT BUILD THAT', facing: 'BAD ROTATION', cell: 'BAD SPOT', zone: 'OUTSIDE THE BUILD ZONE',
+  support: 'NEEDS FLAT GROUND', blocked: 'SOMETHING IS IN THE WAY', structure: 'OVERLAPS A STRUCTURE',
+  body: 'SOMEONE IS STANDING THERE', deploy: 'DEPLOY POINT, KEEP IT CLEAR', supply: 'NOT ENOUGH SUPPLY', reach: 'TOO FAR AWAY', full: 'ALREADY AT FULL HEALTH',
+  dead: 'YOU ARE DOWN', phase: 'NOT NOW', cooldown: 'STILL ON COOLDOWN', call: 'CALL UNAVAILABLE',
+  gone: 'THAT STRUCTURE IS GONE', action: 'NOT AVAILABLE', limit: 'LIMIT REACHED', cap: 'LIMIT REACHED', aim: 'AIM AT THE GROUND', building: 'STILL UNDER CONSTRUCTION',
+};
+
+/** Player-facing text of a refusal reason (server `refused` fx or the local verdict). */
+export function reasonText(reason) {
+  return REASONS[reason] ?? (reason ? String(reason).replace(/[_-]+/g, ' ').toUpperCase() : 'NOT POSSIBLE');
+}

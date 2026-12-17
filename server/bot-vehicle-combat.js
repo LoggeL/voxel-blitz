@@ -259,7 +259,13 @@ export function pickBotThreat(game, p, br, {
   const broadPhase = sweepAll && !exclude && Math.abs(observer.yaw) < 1e6;
   const profile = broadPhase ? botDifficulty(br.difficulty) : null;
   const tracking = br.noticeProgress >= 1;
-  if (includeInfantry) {
+  // Invasion: up to 120 units. The allies module picks among them on a fixed ray budget.
+  const policy = game.mode.policy;
+  const allies = policy?.variant === 'invasion' ? policy.allies : null;
+  if (includeInfantry && allies) {
+    const found = allies.pickThreat(p, br, { observer, exclude, explosive: observer !== p, sightRange: sightRange ?? null });
+    if (found) consider(found.target, found.sighting, 'infantry');
+  } else if (includeInfantry) {
     // Titanfall: attrition minions (engine.npcs, WP8) too, weighted below pilots.
     const pool = isTitanfall(game.mode.mode) ? game.combatants ?? game.entities : game.entities;
     const bounds = broadPhase ? sightBounds(observer, profile, options, tracking, false) : null;
@@ -550,6 +556,13 @@ function mountedSuitability(meta, target, distance, rules = null) {
   if (meta.kind === 'hitscan') range = distance <= (meta.cls === 'autocannon' ? 350 : 140) ? 1 : 0;
   else if (meta.kind === 'missile') range = target.kind === 'hull' && target.armor === 'air' ? 1 : 0;
   else if (meta.speed > 0) range = distance <= meta.speed * 2.2 ? 1 : 0.3;
+  // Invasion units: shells and missiles for armour, machine guns for the light ones.
+  if (target.unitBody) {
+    const armored = target.unitDef.armor === 'heavy' || target.unitDef.armor === 'siege';
+    if (meta.kind === 'hitscan') return range * (armored ? 0.45 : 1);
+    if (meta.kind === 'missile') return 0;
+    return range * (armored ? 1.5 : 0.6);
+  }
   // Versus soft targets the machine guns are the right tool up close; the
   // main gun's splash keeps value at range and against groups.
   if (target.kind !== 'hull') {

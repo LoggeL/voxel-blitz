@@ -27,6 +27,7 @@ import { flagCacheTeam, inFlagCacheReach } from '../../../shared/flag-cache.js';
 import { MAP_EVENT_SUPPORT, mapEventPointKey, usableMapEventPoint } from '../../../shared/conquest-map-events.js';
 import { DEPOT_EVENT } from '../../../shared/map-events/depot.js';
 import { WEAPON_NAMES } from './hud-support.js';
+import { unitDisplayName } from '../invasion/unit-names.js';
 import { aaReticleModel } from './conquest/aa-hud.js';
 import { relativeTeam, squadName, teamDisplayName } from './conquest/scoring.js';
 import {
@@ -72,7 +73,16 @@ export function readConquest(match, mapMeta, { eventDefs } = {}) {
   // Map events decode against the map's registered events (`eventDefs` swaps them for fixtures).
   const mapId = mapMeta?.id ?? match.map ?? null;
   const decoded = decodeConquestMatch(match.conquest, meta, { mapId, ...(eventDefs ? { eventDefs } : {}) });
-  return { ...decoded, size: worldSize(mapMeta), meta, mapId };
+  return { ...decoded, size: worldSize(mapMeta), meta, mapId, ...(decoded.invasion ? { invasionMeta: mapMeta?.invasion ?? null } : {}) };
+}
+
+/** Invasion: the defense line a flag stands for (`match.conquest.invasion.lines`), else null. */
+export function invasionLineOf(cq, flagId) {
+  return cq?.invasion?.lines?.find(line => line.flag === flagId) ?? null;
+}
+/** Invasion: the front line's statics from mapMeta.invasion, else null. */
+function invasionFront(cq) {
+  return cq?.invasion ? cq.invasionMeta?.lines?.find(line => line.n === cq.invasion.front) ?? null : null;
 }
 
 /** The side moving a flag's control, recovered from its state and per-team counts. */
@@ -100,6 +110,7 @@ export function clockText(ms) {
 /** Own team left in blue, enemy right in orange; bleed is non-zero for the team losing tickets. */
 export function ticketModel(cq, selfTeam, nowMs) {
   if (!cq) return null;
+  if (cq.invasion) return invasionTopModel(cq.invasion, nowMs);
   const own = selfTeam === 'bravo' ? 'bravo' : 'alpha', enemy = oppositeTeam(own);
   const max = Math.max(1, finite(cq.maxTickets, CONQUEST_RULES.tickets));
   const bt = cq.breakthrough ?? null;
@@ -118,6 +129,21 @@ export function ticketModel(cq, selfTeam, nowMs) {
   const timeLeftMs = Number.isFinite(cq.endsAt) && Number.isFinite(nowMs) ? Math.max(0, cq.endsAt - nowMs) : null;
   return { own: side(own, 'own'), enemy: side(enemy, 'enemy'), timeLeftMs, clock: timeLeftMs === null ? '--:--' : clockText(timeLeftMs),
     breakthrough: bt ? breakthroughModel(cq, own, nowMs) : null };
+}
+
+/** Invasion has no tickets: supply on the defenders' side, the wave and its hostiles on the Choir's. */
+function invasionTopModel(inv, nowMs) {
+  const side = (team, rel, name, tickets, bleed) => ({ team, rel, name, tickets, max: 1, fraction: 1,
+    bleedMs: 0, bleeding: false, bleed, low: false });
+  const building = inv.phase === 'build';
+  const wave = `WAVE ${building ? (inv.wave | 0) + 1 : inv.wave | 0} / ${inv.waves | 0}`;
+  const timeLeftMs = building && Number.isFinite(inv.phaseEndsAt) && Number.isFinite(nowMs) ? Math.max(0, inv.phaseEndsAt - nowMs) : null;
+  return {
+    own: side('alpha', 'own', 'SUPPLY', Math.max(0, inv.supply | 0), building ? 'BUILD PHASE' : 'HOLD THE LINE'),
+    enemy: side('bravo', 'enemy', 'IRON CHOIR', building ? null : (inv.hostiles?.alive | 0) + (inv.hostiles?.queued | 0), wave),
+    timeLeftMs, clock: timeLeftMs !== null ? clockText(timeLeftMs) : String(inv.phase || '').toUpperCase(),
+    breakthrough: null,
+  };
 }
 
 /* ------------------------------------------------------------ breakthrough */
@@ -264,6 +290,8 @@ export function captureRingModel(cq, self, selfTeam) {
   if (!cq || !self || self.state === 'dead' || !(self.hp > 0)) return null;
   const flag = zoneAt(cq, self);
   if (!flag) return null;
+  const line = invasionLineOf(cq, flag.id);
+  if (line) return invasionRingModel(cq, flag, line, self, selfTeam);
   const own = selfTeam === 'bravo' ? 'bravo' : 'alpha', enemy = oppositeTeam(own);
   const ownCount = flag[own] | 0, enemyCount = flag[enemy] | 0;
   const owner = relativeTeam(flag.owner, own);
@@ -288,6 +316,37 @@ export function captureRingModel(cq, self, selfTeam) {
     // RESUPPLYING: the own flag cache pays this player now (shared/flag-cache.js).
     supply: !!flagCacheServing(cq, self, selfTeam),
   };
+}
+
+/**
+ * The same ring on an Invasion command post. Iron Choir units are not player
+ * rows, so the per-team counts say nothing: the line's state and capture do.
+ */
+function invasionRingModel(cq, flag, line, self, selfTeam) {
+  const capture = clamp01(line.capture), percent = value => `${Math.round(value * 100)}%`;
+  let label, tone, lean, fill, detail;
+  if (line.state === 'lost') {
+    const open = cq.invasion.phase === 'build' && line.n === cq.invasion.front - 1;
+    fill = open ? 1 - capture : 1;
+    label = open ? 'RETAKING' : 'LINE LOST';
+    tone = open ? 'own' : 'enemy';
+    lean = open ? 'own' : 'enemy';
+    detail = open ? percent(fill) : 'RETAKE IT BETWEEN WAVES';
+  } else if (line.state === 'contested') {
+    label = capture > 0.005 ? 'COMMAND POST CONTESTED' : 'HOSTILES IN THE RING';
+    tone = 'contested';
+    lean = 'enemy';
+    fill = capture;
+    detail = capture > 0.005 ? `TAKEN ${percent(capture)} \u00b7 STAY IN TO FREEZE IT` : 'CLEAR THEM OUT';
+  } else {
+    label = line.n === cq.invasion.front ? 'HOLDING THE COMMAND POST' : 'COMMAND POST SECURE';
+    tone = lean = 'own';
+    fill = 1;
+    detail = line.name || '';
+  }
+  return { flagId: flag.id, letter: String(line.n), name: line.name, label, tone, state: flag.state,
+    owner: line.state === 'lost' ? 'enemy' : 'own', own: 0, enemy: 0, counts: detail, detail,
+    control: fill, fill, lean, supply: !!flagCacheServing(cq, self, selfTeam) };
 }
 
 /* ------------------------------------------------------------- self + rows */
@@ -1131,7 +1190,8 @@ export function flagMarkerModels(cq, self, selfTeam, projector, insets, { compac
     const p = projector.project(flag.x, y, flag.z);
     const placed = clampToEdge(p, projector.width, projector.height, insets);
     const chip = chips.get(flag.id);
-    return { id: flag.id, x: placed.x, y: placed.y, edge: placed.edge, angle: placed.angle,
+    const line = invasionLineOf(cq, flag.id);
+    return { id: flag.id, ...(line ? { letter: String(line.n) } : {}), x: placed.x, y: placed.y, edge: placed.edge, angle: placed.angle,
       distance: Math.round(Math.hypot(flag.x - eye.x, flag.z - eye.z)), owner: chip.owner, lean: chip.lean,
       fill: chip.fill, contested: chip.contested, moving: chip.moving, inside: zoneAt(cq, self)?.id === flag.id, role: chip.role };
   });
@@ -1168,7 +1228,7 @@ const rectsHit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bot
  * (the use / exit prompt) that would hide their diamond.
  */
 export function spreadEdgeMarkers(models, { width, height, insets = {}, obstacles = [], box = FLAG_MARKER_BOX, quietBox = QUIET_MARKER_BOX, gap = EDGE_MARKER_GAP } = {}) {
-  if (!Array.isArray(models) || !(models.some(m => m.edge && !m.inside) || obstacles.some(o => o?.solid))) return models;
+  if (!Array.isArray(models) || !(models.some(m => m.edge && !m.inside) || obstacles.some(o => o?.solid || o?.aside))) return models;
   const { top = 72, bottom = 96, left = 40, right = 40 } = insets;
   const minX = left, maxX = width - right, minY = top, maxY = height - bottom;
   const pad = gap / 2;
@@ -1182,6 +1242,13 @@ export function spreadEdgeMarkers(models, { width, height, insets = {}, obstacle
     // Only a covered diamond moves; a prompt grazing the distance label leaves the marker on its point.
     const diamond = { left: m.x - DIAMOND_HALF, right: m.x + DIAMOND_HALF, top: m.y - DIAMOND_HALF, bottom: m.y + DIAMOND_HALF };
     for (const o of obstacles) if (o?.solid && rectsHit(diamond, o)) m.y = o.top - (m.quiet ? quietBox : box).bottom;
+    // A card at the side (`aside`) pushes a marker to its inner side, a centred one (phones) above itself.
+    for (const o of obstacles) {
+      if (!o?.aside || !rectsHit(rectAt(m, m.x, m.y), o)) continue;
+      const b = m.quiet ? quietBox : box;
+      if (o.left > width / 2) m.x = o.left - b.right - EDGE_ARROW_REACH;
+      else m.y = o.top - b.bottom - EDGE_ARROW_REACH;
+    }
   }
   // Marker rects carry half the gap each, so two neighbours keep `gap` px between them.
   const placed = out.filter(m => !m.edge && !m.inside).map(m => rectAt(m, m.x, m.y, pad));
@@ -1435,7 +1502,10 @@ export function mapItems({ cq, self, players = [], vehicles = [], selfTeam }) {
   const selfId = String(self?.id ?? '');
   const squad = decodeConquestPlayer(self)?.squad | 0;
   const sensed = new Set(selfTeam ? cq.recon?.sensed?.[selfTeam] ?? [] : []);
-  for (const [team, base] of Object.entries(cq.bases || {})) {
+  // Invasion: there is no enemy HQ, and the soldiers' HQ is wherever the front line deploys them.
+  const front = invasionFront(cq)?.deploy?.[0] ?? null;
+  if (front) items.push({ kind: 'hq', team: 'alpha', rel: 'own', x: front.x, z: front.z, radius: 16, label: 'HQ', name: 'FRONT LINE' });
+  for (const [team, base] of cq.invasion ? [] : Object.entries(cq.bases || {})) {
     if (!Number.isFinite(base?.x)) continue;
     items.push({ kind: 'hq', team, rel: relativeTeam(team, selfTeam), x: base.x, z: base.z, radius: finite(base.radius, 56), label: 'HQ', name: base.name || `${teamDisplayName(team)} HQ` });
   }
@@ -1443,7 +1513,7 @@ export function mapItems({ cq, self, players = [], vehicles = [], selfTeam }) {
     const flag = cq.flags.find(f => f.id === chip.id);
     if (!Number.isFinite(flag?.x)) continue;
     items.push({ kind: 'flag', id: flag.id, rel: chip.owner, lean: chip.lean, fill: chip.fill, contested: chip.contested,
-      x: flag.x, z: flag.z, radius: flag.radius, label: flag.id, name: flag.name, ...(chip.role ? { role: chip.role } : {}),
+      x: flag.x, z: flag.z, radius: flag.radius, label: invasionLineOf(cq, flag.id)?.n?.toString() ?? flag.id, name: flag.name, ...(chip.role ? { role: chip.role } : {}),
       ...(flagSupplyPip(flag, selfTeam) ? { supply: flagSupplyPip(flag, selfTeam) } : {}) });
   }
   items.push(...frontLineItems(cq, selfTeam));
@@ -1615,8 +1685,9 @@ export function matchEndBanner(match, selfTeam) {
   const winner = match.winner ?? null;
   if (winner == null) return { key: 'end:draw', tone: 'neutral', title: 'DRAW', detail: 'TICKETS AND FLAGS EVEN', priority: 9, outcome: 'draw' };
   const won = winner === selfTeam;
-  const bt = decodeConquestMatch(match.conquest).breakthrough;
-  const detail = !bt ? `${teamDisplayName(winner)} WINS` : winner === bt.attackers ? 'ATTACKERS BROKE THROUGH' : 'DEFENDERS HELD THE LINE';
+  const { breakthrough: bt, invasion } = decodeConquestMatch(match.conquest);
+  const detail = invasion ? (won ? 'THE LINE HELD' : 'THE IRON CHOIR BROKE THROUGH')
+    : !bt ? `${teamDisplayName(winner)} WINS` : winner === bt.attackers ? 'ATTACKERS BROKE THROUGH' : 'DEFENDERS HELD THE LINE';
   return { key: `end:${winner}`, tone: won ? 'own' : 'enemy', title: won ? 'VICTORY' : 'DEFEAT',
     detail, priority: 9, outcome: won ? 'victory' : 'defeat' };
 }
@@ -1727,9 +1798,10 @@ export function killerCard(ev, selfId, players = []) {
     : killer && victim && [killer.x, killer.y, killer.z, victim.x, victim.y, victim.z].every(Number.isFinite)
       ? Math.hypot(killer.x - victim.x, killer.y - victim.y, killer.z - victim.z) : null;
   return {
-    self: own, killerId, name: own ? (weaponName || 'YOU DIED') : String(killer?.name || killerId),
+    self: own, killerId, name: own ? (weaponName || 'YOU DIED') : String(killer?.name || unitDisplayName(killerId) || killerId),
     weapon: key || null, weaponName: own ? null : weaponName, distance, headshot: ev.hs === true || ev.hs === 1,
     team: killer?.team ?? null,
+    ...(!own && typeof ev.ktype === 'string' ? { unitType: ev.ktype } : null),
   };
 }
 
@@ -1790,6 +1862,16 @@ export function nearestMedic(players = [], self) {
   return best;
 }
 
+/** Invasion: the line whose command post is nearest to `point`, or 0. */
+function nearestLine(cq, point) {
+  let best = 0, bestDistance = Infinity;
+  for (const line of cq.invasionMeta?.lines ?? []) {
+    const distance = Math.hypot((line.post?.x ?? 0) - finite(point.x), (line.post?.z ?? 0) - finite(point.z));
+    if (distance < bestDistance) { bestDistance = distance; best = line.n; }
+  }
+  return best;
+}
+
 /**
  * Deploy screen model: spawn options from the shared deployOptions (the same
  * function the server validates with), the selected choice, countdown to
@@ -1801,11 +1883,17 @@ export function deployModel({ cq, self, players = [], vehicles = [], nowMs = nul
   const team = playerTeam(self);
   const info = decodeConquestPlayer(self);
   const view = deployViewFromSnapshot(cq, players, vehicles, decodeConquestPlayer);
-  const options = deployOptions(view, { id: self.id, team, squad: info?.squad | 0 });
+  const front = invasionFront(cq);
+  let options = deployOptions(view, { id: self.id, team, squad: info?.squad | 0 });
+  // Invasion: only the front line's vehicles are offered; hulls of other lines wait for their line.
+  if (front) options = options.filter(option => option.kind !== 'vehicle' || nearestLine(cq, option) === front.n);
   const names = new Map((players || []).map(p => [String(p.id), p.name || String(p.id)]));
   const decorated = options.map(option => {
     let label, detail, takeoverNames = null;
-    if (option.kind === 'hq' && option.forward) { label = 'FORWARD HQ'; detail = `FLAGS ${(option.flags || []).join(' ')}`.trim(); }
+    const line = option.kind === 'flag' ? invasionLineOf(cq, option.id) : null;
+    if (option.kind === 'hq' && front) { label = 'FRONT LINE'; detail = `LINE ${front.n} \u00b7 ${front.name || ''}`; }
+    else if (line) { label = `LINE ${line.n}`; detail = line.name || ''; }
+    else if (option.kind === 'hq' && option.forward) { label = 'FORWARD HQ'; detail = `FLAGS ${(option.flags || []).join(' ')}`.trim(); }
     else if (option.kind === 'hq') { label = `${teamDisplayName(team)} HQ`; detail = cq.bases?.[team]?.name || 'HEADQUARTERS'; }
     else if (option.kind === 'flag') {
       const f = cq.flags.find(fl => fl.id === option.id); label = `FLAG ${option.id}`;
@@ -1831,8 +1919,8 @@ export function deployModel({ cq, self, players = [], vehicles = [], nowMs = nul
       detail = option.seats?.length ? `${option.seats.length} FREE SEAT${option.seats.length === 1 ? '' : 'S'}`
         : option.takeover?.length ? `TAKE SEAT · ${takeoverNames[option.takeover[0]]}` : 'FULL';
     }
-    const base = option.kind === 'hq' ? cq.bases?.[team] : null;
-    return { ...option, label, detail, x: option.x ?? base?.x ?? null, z: option.z ?? base?.z ?? null,
+    const base = option.kind === 'hq' ? (front ? front.deploy?.[0] ?? front.post : cq.bases?.[team]) : null;
+    return { ...option, label, detail, ...(line ? { letter: String(line.n) } : {}), x: option.x ?? base?.x ?? null, z: option.z ?? base?.z ?? null,
       ...(takeoverNames ? { takeoverNames, seatChoices: topology(option.type).map(seat => seat.id)
         .filter(id => option.seats?.includes(id) || option.takeover.includes(id)) } : {}),
       // A refused beacon row names its owner and the countdown (detail); other rows the refusal.
@@ -1856,7 +1944,7 @@ export function deployModel({ cq, self, players = [], vehicles = [], nowMs = nul
   const upgrades = upgradeChoice(selection?.upgrades, unlockState.level);
   const spawnType = resolved.option?.kind === 'vehicle' ? resolved.option.type ?? null : null;
   return {
-    team, teamName: teamDisplayName(team), options: decorated, spawn, valid: resolved.ok, reason: resolved.reason,
+    team, teamName: cq.invasion ? 'DEFENDERS' : teamDisplayName(team), options: decorated, spawn, valid: resolved.ok, reason: resolved.reason,
     reasonText: resolved.ok ? '' : (resolved.option?.kind === 'beacon' && BEACON_REFUSED_TEXT[resolved.reason]) || DEPLOY_REFUSED_TEXT[resolved.reason] || '',
     seatId: resolved.seatId, kit, variant, gadget, kits: kitCards(kit, variant, gadget, { unlocked: unlockState.unlocked, career }),
     level: unlockState.level, medic: down ? nearestMedic(players, self) : null,

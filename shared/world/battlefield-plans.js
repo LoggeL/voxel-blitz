@@ -1,12 +1,14 @@
 // The frozen Conquest plan of each battlefield (flags, HQs, river, crossings):
 // FRONTIER_PLAN (shared/conquest-contract.js), REDROCK_PLAN
-// (shared/world/redrock-plan.js) and FJORD_PLAN (shared/world/fjord-plan.js).
+// (shared/world/redrock-plan.js), FJORD_PLAN (shared/world/fjord-plan.js) and
+// LONGWATCH_PLAN (shared/world/longwatch/plan.js).
 // All are dependency-free data, so the client reads them without building any terrain.
 import { FRONTIER_PLAN } from '../conquest-contract.js';
 import { REDROCK_PLAN } from './redrock-plan.js';
 import { FJORD_PLAN } from './fjord-plan.js';
+import { LONGWATCH_PLAN } from './longwatch/plan.js';
 
-const PLANS = Object.freeze({ frontier: FRONTIER_PLAN, redrock: REDROCK_PLAN, fjord: FJORD_PLAN });
+const PLANS = Object.freeze({ frontier: FRONTIER_PLAN, redrock: REDROCK_PLAN, fjord: FJORD_PLAN, longwatch: LONGWATCH_PLAN });
 
 /** The plan of a battlefield id; Frontier's for any other id (the default Conquest map). */
 export const conquestPlanFor = mapId => PLANS[mapId] ?? FRONTIER_PLAN;

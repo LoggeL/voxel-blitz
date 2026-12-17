@@ -10,7 +10,7 @@ const LOCK = [1447185492, 1];
 const RETRYABLE = new Set(['57014', '40001', '40P01', '55P03']);
 const profileFromRow = row => validateProfile({ xp: Number(row.xp),
   kills: Number(row.kills), matches: Number(row.matches), pvpKills: Number(row.pvp_kills ?? 0), wins: Number(row.wins ?? 0),
-  mastery: row.mastery ?? {}, owned: row.owned, equipped: row.equipped });
+  mastery: row.mastery ?? {}, invasion: row.invasion ?? undefined, owned: row.owned, equipped: row.equipped });
 
 /** One connection owns both the writer lease and serialized transactions, while a
  * small read pool serves lock-free profile reads without queueing behind writes.
@@ -100,7 +100,7 @@ export class PostgresStore {
 
   async migrate() {
     // Version 1 remains immutable: existing installations verify its original checksum.
-    const migrations = await Promise.all(['schema.sql', 'schema-cosmetics.sql', 'schema-email-recovery.sql', 'schema-keybindings.sql'].map(async (name, index) => {
+    const migrations = await Promise.all(['schema.sql', 'schema-cosmetics.sql', 'schema-email-recovery.sql', 'schema-keybindings.sql', 'schema-invasion.sql'].map(async (name, index) => {
       const sql = await readFile(new URL(name, import.meta.url), 'utf8');
       return { version: index + 1, sql, checksum: createHash('sha256').update(sql).digest('hex') };
     }));
@@ -181,12 +181,13 @@ export class PostgresStore {
   async writeProfile(client, id, profile) {
     if (!CAREER_ID.test(id || '')) throw new Error('Invalid career identity');
     profile = validateProfile(profile);
-    await client.query(`INSERT INTO vb_careers(id, account_id, xp, kills, matches, owned, equipped, pvp_kills, wins, mastery)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (id) DO UPDATE SET
+    await client.query(`INSERT INTO vb_careers(id, account_id, xp, kills, matches, owned, equipped, pvp_kills, wins, mastery, invasion)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (id) DO UPDATE SET
       xp=EXCLUDED.xp, kills=EXCLUDED.kills, matches=EXCLUDED.matches,
-      owned=EXCLUDED.owned, equipped=EXCLUDED.equipped, pvp_kills=EXCLUDED.pvp_kills, wins=EXCLUDED.wins, mastery=EXCLUDED.mastery`, [id, id.startsWith('account:') ? id.slice(8) : null,
+      owned=EXCLUDED.owned, equipped=EXCLUDED.equipped, pvp_kills=EXCLUDED.pvp_kills, wins=EXCLUDED.wins, mastery=EXCLUDED.mastery,
+      invasion=EXCLUDED.invasion`, [id, id.startsWith('account:') ? id.slice(8) : null,
       profile.xp, profile.kills, profile.matches, JSON.stringify(profile.owned), JSON.stringify(profile.equipped),
-      profile.pvpKills, profile.wins, JSON.stringify(profile.mastery)]);
+      profile.pvpKills, profile.wins, JSON.stringify(profile.mastery), JSON.stringify(profile.invasion ?? {})]);
   }
 
   async lockedProfile(client, id) {
@@ -223,7 +224,7 @@ export class PostgresStore {
     if (!id.startsWith('account:')) {
       const result = await this.readPool.query(
         `SELECT EXISTS(SELECT 1 FROM vb_career_claims WHERE guest_id = $1) AS claimed,
-                p.id AS found, p.xp, p.kills, p.matches, p.pvp_kills, p.wins, p.mastery, p.owned, p.equipped
+                p.id AS found, p.xp, p.kills, p.matches, p.pvp_kills, p.wins, p.mastery, p.invasion, p.owned, p.equipped
          FROM (SELECT 1) AS _
          LEFT JOIN vb_careers AS p ON p.id = $1`,
         [id],
@@ -233,7 +234,7 @@ export class PostgresStore {
       return row.found ? profileFromRow(row) : emptyProfile();
     }
     const rows = await this.readPool.query(
-      'SELECT xp, kills, matches, pvp_kills, wins, mastery, owned, equipped FROM vb_careers WHERE id = $1',
+      'SELECT xp, kills, matches, pvp_kills, wins, mastery, invasion, owned, equipped FROM vb_careers WHERE id = $1',
       [id],
     );
     return rows.rowCount ? profileFromRow(rows.rows[0]) : emptyProfile();

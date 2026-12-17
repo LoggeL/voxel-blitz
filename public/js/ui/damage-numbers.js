@@ -27,7 +27,9 @@ export class DamageNumberPool {
 
   spawn(amount, sx, sy, visible = true, headshot = false, stackKey = null) {
     if (!this._isBuilt() || visible === false || this._isDisposed()) return;
-    const crit = !!headshot;
+    // 'weak' and 'armor' are the tones of an Invasion unit hit; plating is never a crit.
+    const armor = headshot === 'armor', weak = headshot === 'weak';
+    const crit = !!headshot && !armor;
     const now = this._now();
     if (stackKey != null) {
       // Rapid hits on one target read as a single growing number, not confetti.
@@ -37,6 +39,8 @@ export class DamageNumberPool {
         rec.total += Math.max(0, Number(amount) || 0);
         rec.node.textContent = String(Math.round(rec.total));
         if (crit && !rec.node.classList.contains('vb-crit')) rec.node.classList.add('vb-crit');
+        if (weak) rec.node.classList.add('vb-weak');
+        if (!armor) rec.node.classList.remove('vb-armor');
         rec.node.classList.remove('vb-stack');
         void rec.node.offsetWidth;
         rec.node.classList.add('vb-stack');
@@ -58,6 +62,8 @@ export class DamageNumberPool {
     if (!rec) return;
     rec.node.textContent = String(Math.round(amount));
     rec.node.classList.toggle('vb-crit', crit);
+    rec.node.classList.toggle('vb-weak', weak);
+    rec.node.classList.toggle('vb-armor', armor);
     rec.node.style.opacity = '1';
     rec.sx = sx;
     rec.sy = sy;

@@ -7,7 +7,7 @@ import { combatDamage } from '../../shared/combat-balance.js';
 import { collectNearMisses, applyNearMisses } from './suppression.js';
 import { beginReload, reloadPhase } from '../../shared/reload.js';
 import { createMinigunState, stepMinigun, heatMinigun, minigunDamageMult } from '../../shared/minigun.js';
-import { rayPlayerHitboxes, vehicleBounds } from '../../shared/player-hitboxes.js';
+import { rayPlayerHitboxes, vehicleBounds, nearestCombatPoint, unitBounds } from '../../shared/player-hitboxes.js';
 import { chaosShot, chaosHit } from './chaos-combat.js';
 import { chaosLevel, chaosWeaponDef } from '../../shared/chaos.js';
 import { QUICK_MELEE_SECONDS } from '../../shared/quick-melee.js';
@@ -341,11 +341,18 @@ function meleeSwing(p, ctx, def = p.def, aim = p, quick = false) {
   for (const v of (ctx.targets || ctx.entities).values()) {
     if (occupantShielded(v) || v === p || v.state !== 'alive') continue;
     if (!ctx.canDamage(p, v)) continue;
-    const dx = v.x - oEye[0];
-    const dy = occupantHitPose(v).y + PLAYER_HALF.h - oEye[1];
-    const dz = v.z - oEye[2];
-    const dist = Math.hypot(dx, dy, dz);
-    if (dist > melee.reach + PLAYER_HALF.x) continue;
+    let dx, dy, dz, dist, contact = null;
+    if (v.unitBody) {
+      // Units are reached at their surface: aim at the zone point nearest the blade's path.
+      contact = nearestCombatPoint([oEye[0] + fwd.x * melee.reach * 0.6, oEye[1] + fwd.y * melee.reach * 0.6, oEye[2] + fwd.z * melee.reach * 0.6], v);
+      dx = contact.point[0] - oEye[0]; dy = contact.point[1] - oEye[1]; dz = contact.point[2] - oEye[2];
+    } else {
+      dx = v.x - oEye[0];
+      dy = occupantHitPose(v).y + PLAYER_HALF.h - oEye[1];
+      dz = v.z - oEye[2];
+    }
+    dist = Math.hypot(dx, dy, dz);
+    if (dist > melee.reach + (contact ? 0 : PLAYER_HALF.x)) continue;
     const dot = dist > 0 ? (dx * fwd.x + dy * fwd.y + dz * fwd.z) / dist : 1;
     if (dot < cosHalf) continue;
     // Smallest angle to the aim ray wins; ties break to the nearer victim.
@@ -354,7 +361,7 @@ function meleeSwing(p, ctx, def = p.def, aim = p, quick = false) {
     }
     bestDot = dot;
     bestDist = dist;
-    best = { victim: v, dx, dy, dz, dist };
+    best = { victim: v, dx, dy, dz, dist, contact };
   }
   const mine = () => mineBlock(p, oEye, fwd, ctx, def.melee.reach);
   if (!best) {
@@ -385,13 +392,14 @@ function meleeSwing(p, ctx, def = p.def, aim = p, quick = false) {
   const backstab = vFwd.x * dirX + vFwd.y * dirY + vFwd.z * dirZ > melee.backstabDot;
   const hit = meleeHitProfile(def, p, { backstab, ladder: ladderContact(ctx.mapMeta, p.x, p.y, p.z, 0, ctx.solidAt) });
   const dmg = meleeDamage(def, hit.mult) * occupantDamageScale(victim);
+  if (best.contact) victim.markHit(best.contact.zone, best.contact.point, infantryDamageClass(def));
   const lethal = victim.takeDamage(dmg, false, p, def.id);
   // `w`/`mk`/`q` let clients pick the pickaxe attack cue; fully armored hits keep
   // the lastDamage fields, from which the client derives the armor clank.
-  ctx.pushEvent(Object.assign(evHit(p.id, victim.id, dmg, false, [victim.x, victim.eyeY, victim.z],
+  ctx.pushEvent(Object.assign(evHit(p.id, victim.id, dmg, false, best.contact?.point ?? [victim.x, victim.eyeY, victim.z],
     victim.lastDamage), { w: 'knife', mk: hit.kind, q: quick ? 1 : 0 }));
   if (lethal) ctx.killPlayer(victim, p, def.id, false);
-  else if (!victim.vehicleId) applyMeleeKnockback(victim, aim.yaw, hit.knockback);
+  else if (!victim.vehicleId && !victim.unitBody) applyMeleeKnockback(victim, aim.yaw, hit.knockback);
 }
 
 /** Accepted swings leave shared damage on the block until it is replaced. */
@@ -453,7 +461,7 @@ function rewindVictim(v, now, viewAgeMs = NETWORK_PRESENTATION.defaultViewAgeMs)
 
 /** True when every hitbox of `pos` is out of reach of the segment o + d·[0, limit]. */
 function segmentFar(o, d, limit, pos, radius) {
-  const hull = pos.npcVehicle ? vehicleBounds(pos) : null;
+  const hull = pos.npcVehicle ? vehicleBounds(pos) : pos.unitDef ? unitBounds(pos) : null;
   const box = pos.combatBox;
   const reach = (hull ? hull.reach : box ? Math.hypot(box[0], box[1] * 2, box[2]) : 2.5 * (pos.bodyScale || 1)) + radius;
   const cx = pos.x - o[0], cy = pos.y + (hull ? hull.cy : box ? box[1] : 0.95) - o[1], cz = pos.z - o[2];
@@ -775,6 +783,7 @@ function walkRoundLeg(p, def, round, legLength, ctx) {
       const radialScale = shotProfile.hitRadius > 0 ? railDamageMult(shotProfile, tgt.radialDistance) : 1;
       const dmg = combatDamage(Math.round(radialScale * damageAtDistance(def, dist) * (hs ? def.headMult : 1)
         * round.damageScale * occupantDamageScale(tgt.victim) * 10) / 10);
+      if (tgt.victim.unitBody) tgt.victim.markHit(tgt.zone, point, infantryDamageClass(def));
       const lethal = tgt.victim.takeDamage(dmg, hs, p, def.id);
       ctx.pushEvent(evHit(p.id, tgt.victim.id, dmg, hs, point, tgt.victim.lastDamage));
       if (lethal) ctx.killPlayer(tgt.victim, p, def.id, hs, {
@@ -982,6 +991,7 @@ export function fireMountedRay(owner, origin, dir, weapon, ctx, { vehicleId = ow
     end = at(target.t);
     const headshot = !!target.coreHit && target.zone === 'head';
     const damage = combatDamage(Math.round((weapon.infantryDamage ?? weapon.damage) * (headshot ? weapon.headMult ?? 1 : 1) * occupantDamageScale(target.victim) * 10) / 10);
+    if (target.victim.unitBody) target.victim.markHit(target.zone, end, weapon.cls);
     const lethal = target.victim.takeDamage(damage, headshot, owner, weapon.key);
     ctx.pushEvent(Object.assign(evHit(owner.id, target.victim.id, damage, headshot, end, target.victim.lastDamage),
       { from: hitFrom(source[0], source[2]) }));

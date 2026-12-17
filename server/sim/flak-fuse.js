@@ -6,11 +6,14 @@
  * aircraft's hull boxes when that passes within `proximity` m. The burst carries
  * no direct hit: the splash (vehicles.explosion) falls off with the distance
  * from the burst to the nearest hull face, so a near miss hurts less than a
- * graze. Ground hulls, landed aircraft, friendly aircraft and infantry never
- * trigger it; those only take a contact hit or the end-of-life airburst.
+ * graze. Flying Invasion units count as aircraft. Ground hulls, landed aircraft,
+ * friendly aircraft, infantry and ground units never trigger it; those only take
+ * a contact hit or the end-of-life airburst.
  */
 import { isAircraftType, isDroneType } from '../../shared/vehicle-defs.js';
 import { nearestHullPoint, vehicleHullParts } from '../../shared/vehicle-collision.js';
+import { nearestCombatPoint } from '../../shared/player-hitboxes.js';
+import { isAirUnit } from './unit-targets.js';
 
 /** Segment samples are at most this far apart (m), well under the fuse radius. */
 const SAMPLE_STEP = 1;
@@ -22,6 +25,16 @@ export function flakTargets(vehicles, team) {
     if (!(v.hp > 0) || !(isDroneType(v.type) || (v.grounded === false && isAircraftType(v.type)))) continue;
     if (team != null && v.team === team) continue;
     out.push(v);
+  }
+  return out;
+}
+
+/** Living enemy flying Invasion units among a context's `targets`. */
+export function flakUnitTargets(targets, team) {
+  const out = [];
+  for (const body of targets?.values?.() ?? []) {
+    if (!isAirUnit(body) || (team != null && body.team === team)) continue;
+    out.push(body);
   }
   return out;
 }
@@ -40,12 +53,15 @@ export function flakTrigger(from, to, targets, proximity) {
   let best = null;
   for (const v of targets) {
     // Cheap reject: the hull's centre far off the whole segment.
-    const reach = proximity + 12 + length;
+    const reach = proximity + 12 + length + (v.unitBody ? v.unitDef.radius + v.unitDef.height : 0);
     if (Math.hypot(v.x - to[0], v.y - to[1], v.z - to[2]) > reach) continue;
-    const parts = vehicleHullParts(v);
+    // A unit is measured to its hit zones, a hull to its boxes.
+    const parts = v.unitBody ? [] : vehicleHullParts(v);
     let closest = null;
     for (let i = 0; i <= steps; i++) {
       const t = i / steps, point = [from[0] + delta[0] * t, from[1] + delta[1] * t, from[2] + delta[2] * t];
+      const zone = v.unitBody ? nearestCombatPoint(point, v) : null;
+      if (zone && (!closest || zone.distance < closest.distance)) closest = { vehicle: v, point, nearest: zone.point, distance: zone.distance, t, i };
       for (const part of parts) {
         const nearest = nearestHullPoint(part, point);
         const distance = Math.hypot(nearest[0] - point[0], nearest[1] - point[1], nearest[2] - point[2]);
@@ -69,12 +85,14 @@ export function flakFuse(system, projectile, from, ctx) {
   const to = [projectile.x, projectile.y, projectile.z];
   const start = projectile.flakOrigin;
   if (start && Math.hypot(to[0] - start[0], to[1] - start[1], to[2] - start[2]) < flak.armDistance) return false;
-  const targets = flakTargets(ctx.vehicles?.vehicles, projectile.flakTeam ?? null);
+  const team = projectile.flakTeam ?? null;
+  const targets = flakTargets(ctx.vehicles?.vehicles, team);
+  for (const unit of flakUnitTargets(ctx.targets, team)) targets.push(unit);
   if (!targets.length) return false;
   const hit = flakTrigger(from, to, targets, flak.proximity);
   if (!hit) return false;
   [projectile.x, projectile.y, projectile.z] = hit.point;
-  projectile.flakBurst = { vehicleId: hit.vehicle.id, distance: hit.distance };
+  projectile.flakBurst = { [hit.vehicle.unitBody ? 'unitId' : 'vehicleId']: hit.vehicle.id, distance: hit.distance };
   system.explode(projectile, ctx);
   return true;
 }

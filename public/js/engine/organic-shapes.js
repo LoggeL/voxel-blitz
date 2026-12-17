@@ -63,6 +63,7 @@ const ROCK_BY_MAP = Object.freeze({
   frontier: [STONE, DUST_ROCK],
   redrock: [STONE, DUST_ROCK, DUST_SANDSTONE],
   fjord: [STONE, DUST_ROCK, MC_CLAY],
+  longwatch: [STONE, DUST_ROCK],
   canyon: [DUST_ROCK],
   bikini_bottom: [BB_ROCK],
 });

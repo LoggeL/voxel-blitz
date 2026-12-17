@@ -197,7 +197,7 @@ export class NorthUpMap {
       else {
         ctx.fillStyle = active ? '#101418' : spawn.ok ? CQ_COLORS.own : '#9a7070';
         ctx.font = `800 ${r * 1.1}px "Rajdhani", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(spawn.id, entry.x, entry.y + 1);
+        ctx.fillText(spawn.letter ?? spawn.id, entry.x, entry.y + 1);
       }
       ctx.restore();
       this.spawnHits.push({ spawn: spawn.spawn, u: entry.x / px, v: entry.y / px });

@@ -440,6 +440,12 @@ class BotManager {
     this._unhook = game.registerTickHook((dt) => this.tick(dt * 1000));
     this.setCount(n | 0);
   }
+  /** Invasion: the allied squad logic (server/modes/conquest/invasion/allies.js), else null. */
+  invasionAllies() {
+    const policy = this.game.mode.policy;
+    return policy?.variant === 'invasion' ? policy.allies ?? null : null;
+  }
+
   /** Conquest only: build the commander and register it with the mode (spec 3.5). */
   attachCommander() {
     if (this.game.mode?.mode !== 'conquest' || this.commander) return;
@@ -517,7 +523,11 @@ class BotManager {
     this.pollTerrain(now);
     if (this.game.mode.mode === 'conquest') {
       this.attachCommander();
-      if (this.game.mode.phase === 'live') this.commander?.update(now);
+      if (this.game.mode.phase === 'live') {
+        // Invasion plans in its own allies module; the commander only keeps the cover sets fresh.
+        if (this.invasionAllies()) this.commander?.cover.refresh(now);
+        else this.commander?.update(now);
+      }
     }
     this.vehicleDriving.update(this.brains, now, this.brainIds);
     this.aircraftDriving.update(this.brains, now, this.brainIds);
@@ -925,7 +935,8 @@ class BotManager {
   pickTarget(p, br = null) {
     const heldId = br?.enemyId;
     // Titanfall: attrition minions (engine.npcs, WP8) are targets too, after pilots at a similar range.
-    const pool = this.game.mode.mode === 'titanfall' ? this.game.combatants ?? this.game.entities : this.game.entities;
+    const pool = this.game.mode.policy?.botPool?.()
+      ?? (this.game.mode.mode === 'titanfall' ? this.game.combatants ?? this.game.entities : this.game.entities);
     const held = heldId ? pool.get(heldId) : null;
     const sight = weatherSight(this.game);
     const observe = target => observeBotTarget(p, target, this.solidAt,
@@ -1115,11 +1126,22 @@ class BotManager {
   }
 
   goalFor(p) {
+    if (this.invasionAllies()) return this.game.mode.botGoal(p);
     return this.director?.goalFor(p) ?? this.game.mode.botGoal(p);
   }
 
   /** Conquest: nearest visible threat over infantry, exposed crew and hulls, scored by danger and armour effect. */
   pickThreat(p, br, ownedSlots, now) {
+    // Invasion: up to 120 units; the allies module sweeps them on a fixed ray budget.
+    const allies = this.invasionAllies();
+    if (allies) {
+      const found = allies.pickThreat(p, br, { explosive: ownedSlots.some(s => WEAPONS[WEAPON_IDS[s]]?.projectile === 'rocket' && (p.mag[s] > 0 || p.reserve[s] > 0)) });
+      br.enemyId = found?.target.id ?? null;
+      br.sighting = found?.sighting ?? null;
+      br.enemyKind = found?.kind ?? null;
+      br.danger = null;
+      return found?.target ?? null;
+    }
     // Recheck a held target on every decision. Full sweeps (five raycasts
     // per candidate) alternate with direct checks once a fight begins.
     const scan = (this.tickIndex + br.index) % SCAN_EVERY === 0;
@@ -1159,7 +1181,11 @@ class BotManager {
         br.damageFrom = { id: o.vehicleId && hull ? `vehicle:${o.vehicleId}` : o.id, occupantId: o.id,
           airborne: hull?.grounded === false && isAircraft(hull.type),
           x: hull?.x ?? o.x, y: hull?.y ?? o.y, z: hull?.z ?? o.z, at: now };
-      } else br.damageFrom = { id: null, x: null, y: null, z: null, at: now, unknown: true };
+      } else {
+        const unit = this.invasionAllies()?.attackerFor(p);
+        br.damageFrom = unit ? { ...unit, occupantId: unit.id, airborne: false, at: now }
+          : { id: null, x: null, y: null, z: null, at: now, unknown: true };
+      }
       br.hurtAt = now;
     }
     br.lastHp = p.hp;
@@ -1236,7 +1262,8 @@ class BotManager {
 
     // A seated crew member should not reserve infantry cover or run errands
     // on foot. Unassigned drivers can still need the squad's flag as a fallback.
-    const assignment = cq && !tf ? this.commander?.crewFor(p.id) ?? null : null;
+    // Invasion: the vehicles on the pads are the humans'.
+    const assignment = cq && !tf && !this.invasionAllies() ? this.commander?.crewFor(p.id) ?? null : null;
     const seated = p.vehicleId && this.game.mode.mode === 'conquest' && this.game.mode.phase === 'live'
       && (p.vehicleSeatId !== 'driver' || (assignment?.vehicleId === p.vehicleId && (assignment.flag || assignment.role === 'transit')));
     let goal = seated ? CREW_GOAL : this.goalFor(p);
@@ -1399,7 +1426,7 @@ class BotManager {
           position: heard.position };
       }
     }
-    const remembered = br.lastSeen && this.game.entities.get(br.lastSeen.id);
+    const remembered = br.lastSeen && (this.game.entities.get(br.lastSeen.id) ?? this.game.mode.policy?.choir?.body(br.lastSeen.id));
     if (br.lastSeen && (now >= br.lastSeen.until || remembered?.state !== 'alive'
         || remembered.lives !== br.lastSeen.lives || !this.game.mode.isEnemy(p, remembered))) {
       br.lastSeen = null;
@@ -1707,6 +1734,15 @@ class BotManager {
       // Waist-high cover: duck most of the time, rise to look over it.
       inp.keys.crouch = !!goal.crouch && Math.sin(now / 1700 + br.strafePhase) < 0.35;
     }
+    // Invasion: melee units and charges closing in are backed away from, gun up.
+    const kite = cq && !swimming && !supportHold ? this.invasionAllies()?.kite(p, now) : null;
+    if (kite) {
+      cqMotion = 'kite';
+      br.moveWish = kite;
+      moving = true;
+      sprint = false;
+      inp.keys.crouch = false;
+    }
     inp.keys.sprint = !!sprint;
 
     // Aim error shrinks as the fight wears on.
@@ -1741,9 +1777,12 @@ class BotManager {
       if (cq && inp.switchTo === undefined) {
         const dist = Math.hypot(enemyFlat, enemy.y - p.y);
         let wanted = hullTarget ? bestWeaponFor(p, ownedSlots, enemy, dist) : null;
+        // Invasion: the launcher for armoured units without an exposed weak point, a gun for the rest.
+        const allies = this.invasionAllies();
+        if (allies) wanted = allies.weaponFor(p, ownedSlots, enemy, br.sighting, dist);
         // Launchers give way to a gun for infantry: the AT rocket up close, the STINGER always.
         // Titanfall: the AT weapons give way to the primary for pilots.
-        if (!hullTarget && (def.projectile === 'rocket' && dist < 30 || def.projectile === 'stinger' || (tf && TF_AT_IDS.has(def.id)))) {
+        else if (!hullTarget && (def.projectile === 'rocket' && dist < 30 || def.projectile === 'stinger' || (tf && TF_AT_IDS.has(def.id)))) {
           wanted = ownedSlots.find(s => s !== p.weapon && WEAPONS[WEAPON_IDS[s]]?.mode !== 'melee'
             && WEAPONS[WEAPON_IDS[s]]?.projectile !== 'rocket' && WEAPONS[WEAPON_IDS[s]]?.projectile !== 'stinger'
             && !(tf && TF_AT_IDS.has(WEAPON_IDS[s]))
@@ -1960,7 +1999,7 @@ class BotManager {
       // it for movement can strand a squad just outside a capture zone.
       // Titanfall keeps its existing cadence and never stops against a titan.
       const brace = tf ? br.inBurst && !hullTarget : activeBurst;
-      if (cq && brace && aimDistance > STOP_AND_POP_RANGE && cqMotion && cqMotion !== 'zone' && cqMotion !== 'hold') {
+      if (cq && brace && aimDistance > STOP_AND_POP_RANGE && cqMotion && cqMotion !== 'zone' && cqMotion !== 'hold' && cqMotion !== 'kite') {
         moving = false; br.moveWish = null;
         inp.keys.f = inp.keys.b = inp.keys.l = inp.keys.r = false;
         inp.keys.sprint = false;

@@ -11,6 +11,8 @@ import { GRENADE_TYPE_IDS } from '../../../shared/grenade-rules.js';
 import { FLUID_BLOCKS } from '../../../shared/world/blocks.js';
 import { closestBulletFlyby, BULLET_FLYBY_COOLDOWN_MS, BULLET_FLYBY_RADIUS } from './bullet-flyby.js';
 import { bearingDeg } from '../ui/damage-direction.js';
+import { isUnitId } from '../../../shared/invasion/wire.js';
+import { unitDisplayName } from '../invasion/unit-names.js';
 
 export { bearingDeg };
 
@@ -246,7 +248,10 @@ export class CombatFeedback {
       }
       case 'hit': {
         const localVictim = ev.victim === myId;
-        if (!localVictim) {
+        // Invasion units are machines and not player rows: sparks and a metal ring, no body, blood or voice.
+        const unitVictim = isUnitId(ev.victim);
+        if (unitVictim) this.unitImpact(ev);
+        else if (!localVictim) {
           const victimRow = this.getPlayersCache().find((row) => row.id === ev.victim);
           const lethal = ev.lethal ?? (victimRow?.state === 'dead' ||
             (Number.isFinite(victimRow?.hp) && victimRow.hp <= 0));
@@ -269,7 +274,7 @@ export class CombatFeedback {
           }
         }
         // World impact effects sit on the body; the victim's own body is inches from the eye.
-        if (!localVictim) this.effects.impact(ev);
+        if (!localVictim && !unitVictim) this.effects.impact(ev);
         // A RIPTIDE cut: steel slice, with the ring on a headshot.
         if (ev.w === 'glaive') this.sfx.glaiveCue?.('slice', { pos: impactPosition(ev), head: !!ev.hs });
         // An IRON PICK hit: attack cue per kind, crit stars and the wrist rebound.
@@ -277,8 +282,8 @@ export class CombatFeedback {
         if (ev.attacker === myId && !localVictim) {
           const visible = this.isImpactVisible(ev);
           if (visible) {
-            this.hud.hitmark(ev.hs ? 'head' : 'body');
-            this.sfx.hitmark(ev.hs);
+            this.hud.hitmark(ev.uf === 'weak' ? 'armor' : ev.uf === 'armor' ? 'spark' : ev.hs ? 'head' : 'body');
+            this.sfx.hitmark(ev.hs || ev.uf === 'weak');
             if (meleeKind) this.hud.gameplay?.meleeHitmark?.(meleeKind);
           }
           this.spawnDamageNumber(ev, visible);
@@ -300,7 +305,7 @@ export class CombatFeedback {
         if (ev.victim === myId) {
           this.localDeath(ev.killer, { headshot: ev.hs, event: ev });
         } else {
-          this.roster.death(ev.victim, undefined, ev);
+          if (!isUnitId(ev.victim)) this.roster.death(ev.victim, undefined, ev);
           if (ev.killer === myId) {
             // Kill confirmation outranks the body/head mark of the lethal hit.
             this.hud.hitmark(ev.hs ? 'killHead' : 'kill');
@@ -419,10 +424,19 @@ export class CombatFeedback {
       }
       case 'die': {
         if (ev.id === myId) this.localDeath(null, { event: ev });
-        else this.roster.death(ev.id, undefined, ev);
+        else if (!isUnitId(ev.id)) this.roster.death(ev.id, undefined, ev);
         break;
       }
     }
+  }
+
+  unitImpact(ev) {
+    const pos = impactPosition(ev);
+    if (!pos) return;
+    // Weak-point and plating hits (`ev.uf`) are drawn by invasion/fx/weakpoints.js.
+    if (!ev.uf) this.effects.impacts?.spawnParticles(pos[0], pos[1], pos[2], ev.hs ? 9 : 5, ev.hs ? 0xff7a1c : 0xffc061,
+      { speed: 6, gravity: 18, size: 0.9, life: 0.32, sparks: true });
+    this.sfx.impact('metal', Math.min(1, (Number(ev.dmg) || 0) / 60 + 0.35), { pos, armor: true });
   }
 
   blockSound(type) {
@@ -451,7 +465,7 @@ export class CombatFeedback {
     const x = (v.x * 0.5 + 0.5) * this.viewport.innerWidth;
     const y = (-v.y * 0.5 + 0.5) * this.viewport.innerHeight;
     const visible = !behind && impactVisible;
-    this.hud.spawnDamage(ev.dmg, x, y, !!visible, ev.hs, ev.victim ?? null);
+    this.hud.spawnDamage(ev.dmg, x, y, !!visible, ev.uf || ev.hs, ev.victim ?? null);
   }
 
   /**
@@ -549,7 +563,7 @@ export class CombatFeedback {
     this.sfx.stopCosmetics?.('kill');
     this.sfx.stopCosmetics?.('death');
     this.sfx.playCosmetic?.(cosmetics?.sound, 'death');
-    this.hud.setDead(true, killerId ? this.nameOf(killerId) : '', this.deathRecap(killerId, event, headshot), cosmetics);
+    this.hud.setDead(true, killerId ? this.nameOf(killerId) : '', this.deathRecap(killerId, event, headshot), cosmetics, event?.ktype ?? null);
     return true;
   }
 
@@ -585,7 +599,7 @@ export class CombatFeedback {
 
   nameOf(id) {
     const player = this.getPlayersCache().find((row) => row.id === id);
-    return player ? player.name : id;
+    return player ? player.name : unitDisplayName(id) ?? id;
   }
 
   dispose() {

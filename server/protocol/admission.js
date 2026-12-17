@@ -1,6 +1,7 @@
 import { isTttRequest } from '../../shared/ttt.js';
 import { parseBastionPurchase } from '../../shared/bastion.js';
 import { parseChaosPurchase } from '../../shared/chaos.js';
+import { parseInvasionAction } from '../../shared/invasion/actions.js';
 import { MAX_BOTS } from '../../shared/lobby-limits.js';
 import { KIT_IDS, KITS } from '../../shared/conquest-contract.js';
 import { SPAWN_CHOICE_PATTERN } from '../../shared/conquest.js';
@@ -212,7 +213,8 @@ export function parseBuyFrame(raw) {
   return isRecord(raw) &&
     hasExactKeys(raw, ['t', 'weapon']) &&
     raw.t === 'buy' &&
-    (isTttRequest(raw.weapon) || isWeaponId(raw.weapon) || parseChaosPurchase(raw.weapon) || parseBastionPurchase(raw.weapon))
+    (isTttRequest(raw.weapon) || isWeaponId(raw.weapon) || parseChaosPurchase(raw.weapon) || parseBastionPurchase(raw.weapon)
+      || parseInvasionAction(raw.weapon))
     ? raw.weapon
     : null;
 }

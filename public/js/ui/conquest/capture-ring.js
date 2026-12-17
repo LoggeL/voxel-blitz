@@ -30,6 +30,8 @@ export class CaptureRing {
     this.ownCount = el('b', 'cq-ring-own', this.counts);
     el('span', 'cq-ring-vs', this.counts).textContent = 'vs';
     this.enemyCount = el('b', 'cq-ring-enemy', this.counts);
+    this.detail = el('div', 'cq-ring-counts cq-ring-detail', this.root);
+    this.detail.hidden = true;
     // The own flag's supply cache pays this player now (flagCacheServing).
     this.supply = el('div', 'cq-ring-supply', this.root);
     this.supply.textContent = 'RESUPPLYING';
@@ -41,17 +43,22 @@ export class CaptureRing {
     if (!model) { if (!this.root.hidden) this.root.hidden = true; this._key = ''; return; }
     this.root.hidden = false;
     if (this.supply.hidden === !!model.supply) this.supply.hidden = !model.supply;
-    const key = `${model.flagId}|${model.label}|${model.own}|${model.enemy}|${model.tone}|${model.lean}`;
+    const key = `${model.flagId}|${model.label}|${model.own}|${model.enemy}|${model.tone}|${model.lean}|${model.detail ?? ''}`;
     if (key !== this._key) {
       this._key = key;
-      this.letter.textContent = model.flagId;
+      this.letter.textContent = model.letter ?? model.flagId;
       this.label.textContent = model.label;
       this.ownCount.textContent = String(model.own);
       this.enemyCount.textContent = String(model.enemy);
+      // Invasion posts read a status line instead of per-team head counts.
+      const detail = model.detail ?? null;
+      this.detail.hidden = detail === null;
+      this.counts.hidden = detail !== null;
+      this.detail.textContent = detail ?? '';
       this.root.dataset.tone = model.tone;
       this.root.dataset.lean = model.lean;
       this.root.dataset.owner = model.owner;
-      this.root.setAttribute('aria-label', `${model.label} ${model.flagId} · ${model.own} versus ${model.enemy}`);
+      this.root.setAttribute('aria-label', detail !== null ? `${model.label} ${detail}` : `${model.label} ${model.flagId} · ${model.own} versus ${model.enemy}`);
     }
     this.arc.setAttribute('stroke-dashoffset', (CIRCUMFERENCE * (1 - model.fill)).toFixed(2));
   }

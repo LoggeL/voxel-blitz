@@ -1,0 +1,282 @@
+// Invasion match constants (docs/pve-invasion.md), shared by the server rules
+// and the client presentation. Times in ms, distances in metres.
+
+export const INVASION_VARIANT = 'invasion';
+export const INVASION_MAP_ID = 'longwatch';
+/** Team of the humans and allied bots, and of the Iron Choir units. */
+export const DEFENDER_TEAM = 'alpha';
+export const CHOIR_TEAM = 'bravo';
+
+export const INVASION_RULES = Object.freeze({
+  waves: 12,
+  lines: 5,
+  firstBuildMs: 60000,
+  buildMs: 40000,
+  /** READY ends a build phase at the earliest this long after it began. */
+  readyMinMs: 8000,
+  respawnMs: 8000,
+  maxAlive: 120,
+  startSupply: 1500,
+  /** Added to the start supply per human beyond the first, once per seat and match. */
+  startSupplyPerHuman: 400,
+  maxSupply: 99999,
+  waveBonus: Object.freeze({
+    base: 250, perWave: 70,
+    /** Extra for a wave in which no line fell. */
+    held: 250,
+  }),
+  /**
+   * Kill supply is paid in full up to `killFullWave`, then falls to `killFloor` by the
+   * last wave. Over the same first waves the team size starts to count: bigger teams
+   * kill more, and end up earning with the square root of their size.
+   */
+  income: Object.freeze({
+    killFullWave: 3,
+    killFloor: 0.3,
+    /** Paid once per lost line, so the team can put something up behind the new front. */
+    fallbackGrant: 1500,
+  }),
+  sellRefund: 0.5,
+  repairCostScale: 0.5,
+  /** Command post capture by units, fallback and reclaim. */
+  capture: Object.freeze({
+    fullMs: 25000,
+    decayMs: 25000,
+    /** Each unit past the first adds this share of the base rate, up to maxRate. */
+    perExtraUnit: 0.15,
+    maxRate: 2.5,
+    reclaimMs: 12000,
+    reclaimDecayMs: 6000,
+    presenceDy: 10,
+    /** After a loss the Choir holds on the fallen post this long (and no push arrives): time to run west. */
+    fallbackMs: 15000,
+    /** After a loss the new front cannot fall for this long; its bar stops at `lockCap`. */
+    relockMs: 120000,
+    lockCap: 0.5,
+  }),
+  /** Build phase length around line changes. */
+  build: Object.freeze({
+    /** Extra time after a wave that cost a line. */
+    lossMs: 15000,
+    /** A line that falls during a build phase leaves at least this much of it. */
+    fallbackWindowMs: 30000,
+    /** A running reclaim holds the phase open, by this much at most. */
+    reclaimHoldMs: 20000,
+    /** A finished reclaim leaves at least this much time to build on the retaken line. */
+    reclaimWindowMs: 25000,
+  }),
+  /** Where soldiers may appear while units are about. */
+  deploy: Object.freeze({
+    /** A deploy point with a unit this close is not used. */
+    hotRadius: 22,
+    /** A flag with a unit this close to one of its deploy points is closed on the deploy screen. */
+    flagRadius: 16,
+    /** A squadmate with a unit this close is no spawn. */
+    squadRadius: 12,
+    refreshMs: 500,
+  }),
+  director: Object.freeze({
+    /** Points of wave w: (base + perWave*(w-1) + perWaveSq*(w-1)^2) * teamScale. */
+    base: 40,
+    perWave: 30,
+    perWaveSq: 2,
+    humanBase: 0.7,
+    perHuman: 0.3,
+    perAlly: 0.1,
+    maxAllies: 12,
+    /** Units one wave may consist of, whatever the budget. */
+    maxUnits: 380,
+    /** Heavy buys (cost >= heavyCost) take at most this share of a push; the rest is its screen. */
+    heavyCost: 14,
+    heavyShare: 0.6,
+    /** Units alive at once: min(maxAlive, base + perWave*wave + perScale*teamScale). */
+    alive: Object.freeze({ base: 40, perWave: 5, perScale: 16 }),
+    /** Warning before the first push of a wave, and the lull before each later one. */
+    firstSpawnMs: 4000,
+    lullMs: 9000,
+    /** The next push is called once this share of the last one is left, or after pushMaxMs. */
+    pushClearShare: 0.25,
+    pushMaxMs: 75000,
+    /** A push walks in as groups of `groupSize + groupPerScale*teamScale` units. */
+    groupEveryMs: 2200,
+    groupSize: 6,
+    groupPerScale: 2,
+    /** Ground units do not appear this close to a soldier, unless the entries stay blocked for spawnPatienceMs. */
+    spawnClearance: 26,
+    spawnPatienceMs: 20000,
+    minibossWave: 6,
+    miniboss: 'abbot',
+    bossWave: 12,
+    boss: 'cathedral',
+    /** Miniboss and boss health (parts included) per human beyond the first, counted when they spawn. */
+    bossHpPerHuman: 0.5,
+  }),
+  snapshot: Object.freeze({
+    /** Unit rows ride every Nth tick (60 Hz); crowded waves slow down to stay under 80 KB/s. */
+    everyTicks: 3,
+    everyTicksCrowded: 4,
+    crowded: 90,
+    /** A dead unit stays in the rows with state DYING this long. */
+    dyingMs: 900,
+  }),
+});
+
+/**
+ * Lobby difficulty (the host picks it). Factors on the wave budget, unit health
+ * (parts included), the damage units deal to soldiers, hulls and structures, and
+ * supply income (kills, wave bonuses, cores, the fallback grant; not the start
+ * supply or refunds), and on the share of ascended units (`elite`). VETERAN is
+ * the game as tuned above.
+ */
+export const INVASION_DIFFICULTIES = Object.freeze({
+  recruit: Object.freeze({ name: 'RECRUIT', budget: 0.55, hp: 0.6, damage: 0.4, income: 1.4, elite: 0.6 }),
+  veteran: Object.freeze({ name: 'VETERAN', budget: 1, hp: 1, damage: 1, income: 1, elite: 1 }),
+  nightmare: Object.freeze({ name: 'NIGHTMARE', budget: 1.35, hp: 1.3, damage: 1.4, income: 0.85, elite: 1.4 }),
+});
+
+/**
+ * Ascended units (server/modes/conquest/invasion/units/elite/). `waves` is
+ * [from this wave on, share of the director's spawns that arrive ascended] on
+ * VETERAN. Bosses, the miniboss and units that other units spawn never ascend.
+ * `supply` and `xp` are the factors on what killing one is worth.
+ */
+export const INVASION_ELITES = Object.freeze({
+  waves: Object.freeze([Object.freeze([7, 0.1]), Object.freeze([9, 0.2]), Object.freeze([11, 0.3])]),
+  supply: 2,
+  xp: 2,
+});
+
+/** Chance that a unit of `def` entering in `wave` arrives ascended; `difficulty` is an INVASION_DIFFICULTIES entry. */
+export function eliteChance(wave, def, difficulty = null, rules = INVASION_RULES) {
+  if (!def || def.boss || def.id === rules.director.boss || def.id === rules.director.miniboss) return 0;
+  let share = 0;
+  for (const [from, value] of INVASION_ELITES.waves) if (wave >= from) share = value;
+  return Math.min(1, share * (difficulty?.elite ?? 1));
+}
+export const INVASION_DIFFICULTY_IDS = Object.freeze(Object.keys(INVASION_DIFFICULTIES));
+export const DEFAULT_INVASION_DIFFICULTY = 'veteran';
+export const isInvasionDifficulty = id => typeof id === 'string' && Object.hasOwn(INVASION_DIFFICULTIES, id);
+export const normalizeInvasionDifficulty = id => (isInvasionDifficulty(id) ? id : DEFAULT_INVASION_DIFFICULTY);
+
+const push = (share, sides, mix, must = null) => Object.freeze({ share, sides: Object.freeze(sides.split('+')), mix: Object.freeze(mix), must: must && Object.freeze(must) });
+const wave = (name, character, pushes) => Object.freeze({ name, character, pushes: Object.freeze(pushes) });
+
+/**
+ * The twelve waves. A push takes `share` of the wave's budget, enters from
+ * `sides` and buys from `mix`: for light and medium types the number is a
+ * weight, for heavy ones (cost >= director.heavyCost) it is how many a solo
+ * push may bring. `must` units come regardless of budget. Types that are not
+ * unlocked yet are skipped; a type whose unlockWave is this wave is shown first
+ * in the first push that lists it.
+ */
+export const WAVE_PLANS = Object.freeze([
+  wave('FIRST CONTACT', 'probe', [
+    push(0.45, 'center', { acolyte: 3, mite: 2 }),
+    push(0.55, 'north+south', { acolyte: 2, mite: 5 }),
+  ]),
+  wave('THE SWARM', 'swarm', [
+    push(0.3, 'center', { mite: 8, acolyte: 2 }),
+    push(0.35, 'north', { mite: 6, scythe: 3, moth: 1 }),
+    push(0.35, 'south+center', { mite: 9, scythe: 2, moth: 2 }),
+  ]),
+  wave('BELL TOLL', 'breach', [
+    push(0.3, 'south', { acolyte: 4, mite: 3, scythe: 1 }),
+    push(0.35, 'center', { bellringer: 2, scythe: 3, acolyte: 2 }),
+    push(0.35, 'north+south', { bellringer: 2, mite: 5, moth: 1, scythe: 2 }),
+  ]),
+  wave('SHIELD PUSH', 'shield', [
+    push(0.35, 'center', { warden: 3, acolyte: 4 }),
+    push(0.3, 'north+south', { hound: 3, scythe: 2, mite: 2 }),
+    push(0.35, 'center', { warden: 3, acolyte: 3, bellringer: 1, moth: 1 }),
+  ]),
+  wave('AIR ASSAULT', 'air', [
+    push(0.22, 'north', { moth: 5, scythe: 2, acolyte: 2 }),
+    push(0.28, 'center', { deacon: 4, moth: 2 }),
+    push(0.25, 'south', { cantor: 2, warden: 2, acolyte: 3 }),
+    push(0.25, 'north+south', { deacon: 3, moth: 4, hound: 2 }),
+  ]),
+  wave('THE ABBOT', 'miniboss', [
+    push(0.25, 'north', { sexton: 1, acolyte: 4, scythe: 2 }),
+    push(0.25, 'south', { stilt: 1, hound: 3, mite: 3 }),
+    push(0.25, 'north+south', { ark: 1, deacon: 2, moth: 3 }),
+    push(0.25, 'center', { warden: 3, cantor: 2, acolyte: 3, bellringer: 1 }, { abbot: 1 }),
+  ]),
+  wave('CENSER RAIN', 'siege', [
+    push(0.2, 'center', { warden: 3, acolyte: 4, scythe: 2 }),
+    push(0.3, 'north', { censer: 1, warden: 2, scythe: 2, mite: 2 }),
+    push(0.25, 'south', { sexton: 1, bellringer: 3, hound: 2 }),
+    push(0.25, 'north+south', { stilt: 1, cantor: 2, deacon: 2 }),
+  ]),
+  wave('SERAPH STORM', 'air', [
+    push(0.2, 'north+center+south', { moth: 5, mite: 5, scythe: 2 }),
+    push(0.3, 'north', { seraph: 1, deacon: 3, hound: 2 }),
+    push(0.25, 'south', { ark: 1, deacon: 3, moth: 3, acolyte: 2 }),
+    push(0.25, 'center', { seraph: 1, stilt: 1, cantor: 2, warden: 2 }),
+  ]),
+  wave('THE RAM', 'breach', [
+    push(0.2, 'south', { hound: 4, scythe: 4, moth: 2 }),
+    push(0.3, 'center', { plowshare: 1, scythe: 4, mite: 6, hound: 2 }),
+    push(0.25, 'north', { sexton: 2, censer: 1, bellringer: 3, warden: 2 }),
+    push(0.25, 'north+south', { plowshare: 1, stilt: 1, deacon: 3, acolyte: 3 }),
+  ]),
+  wave('IRON PROCESSION', 'armor', [
+    push(0.18, 'center', { warden: 4, acolyte: 5, cantor: 2 }),
+    push(0.25, 'north', { stilt: 2, sexton: 1, hound: 3 }),
+    push(0.25, 'south', { censer: 2, seraph: 1, moth: 4, deacon: 2 }),
+    push(0.32, 'center', { plowshare: 1, ark: 1, warden: 3, bellringer: 2 }, { abbot: 1 }),
+  ]),
+  wave('THE ORGAN', 'artillery', [
+    push(0.15, 'north+south', { mite: 8, scythe: 4, hound: 3 }),
+    push(0.25, 'north', { organist: 1, warden: 3, cantor: 2 }),
+    push(0.2, 'south', { censer: 2, sexton: 2, bellringer: 3 }),
+    push(0.2, 'center', { seraph: 2, ark: 1, deacon: 3, moth: 3 }),
+    push(0.2, 'north+south', { organist: 1, stilt: 2, plowshare: 1, acolyte: 4 }),
+  ]),
+  wave('CATHEDRAL', 'finale', [
+    push(0.18, 'north+center+south', { acolyte: 4, mite: 6, scythe: 3, warden: 3, hound: 2 }),
+    push(0.2, 'north+south', { stilt: 2, sexton: 2, censer: 1, deacon: 3, moth: 3 }),
+    push(0.24, 'center', { ark: 1, warden: 3, cantor: 3, bellringer: 3 }, { cathedral: 1 }),
+    push(0.2, 'north+south', { seraph: 2, plowshare: 2, hound: 4, scythe: 3 }, { abbot: 1 }),
+    push(0.18, 'north+center+south', { organist: 1, censer: 2, mite: 10, acolyte: 4, moth: 3 }),
+  ]),
+]);
+
+/** Support calls paid from team supply (docs/pve-invasion.md). */
+export const SUPPORT_CALLS = Object.freeze({
+  airstrike: Object.freeze({ name: 'AIRSTRIKE', cost: 300, cooldownMs: 60000, delayMs: 2500 }),
+  lance: Object.freeze({ name: 'ORBITAL LANCE', cost: 450, cooldownMs: 120000, delayMs: 3500 }),
+  resupply: Object.freeze({ name: 'RESUPPLY', cost: 250, cooldownMs: 45000, delayMs: 2000 }),
+  sentry: Object.freeze({ name: 'SENTRY POD', cost: 500, cooldownMs: 90000, delayMs: 3000 }),
+  napalm: Object.freeze({ name: 'NAPALM RUN', cost: 550, cooldownMs: 75000, delayMs: 2500 }),
+  emp: Object.freeze({ name: 'EMP STRIKE', cost: 400, cooldownMs: 90000, delayMs: 2000 }),
+});
+
+/** Size factor of a team: humans carry the wave, allied bots add a little. */
+export function teamScale(humans, allies = 0, rules = INVASION_RULES) {
+  const d = rules.director;
+  return d.humanBase + d.perHuman * Math.max(1, humans) + d.perAlly * Math.min(d.maxAllies, Math.max(0, allies));
+}
+
+/** Points of wave `wave` for `humans` human players and `allies` allied bots; `factor` is the difficulty's `budget`. */
+export function waveBudget(wave, humans, allies = 0, rules = INVASION_RULES, factor = 1) {
+  const d = rules.director, k = Math.max(0, wave - 1);
+  return Math.round((d.base + d.perWave * k + d.perWaveSq * k * k) * teamScale(humans, allies, rules) * factor);
+}
+
+/** Threat pips 1..6 of a wave. */
+export function threatLevel(wave) {
+  return Math.max(1, Math.min(6, Math.ceil(Math.max(1, wave) / 2)));
+}
+
+/** Supply for clearing `wave`. A bigger team gets a somewhat bigger bonus; `held` = no line fell. */
+export function waveBonus(wave, { scale = 1, held = false } = {}, rules = INVASION_RULES) {
+  const b = rules.waveBonus;
+  return Math.round((b.base + b.perWave * wave) * (0.7 + 0.3 * Math.sqrt(scale)) + (held ? b.held : 0));
+}
+
+/** Share of a unit's `supply` that a kill in `wave` pays to a team of size `scale` (teamScale). */
+export function killFactor(wave, scale = 1, rules = INVASION_RULES) {
+  const i = rules.income, late = Math.max(0, wave - i.killFullWave);
+  const age = 1 - (1 - i.killFloor) * Math.min(1, late / (rules.waves - i.killFullWave));
+  return age / Math.pow(Math.max(1, scale), 0.5 * Math.min(1, late / i.killFullWave));
+}

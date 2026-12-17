@@ -46,7 +46,7 @@ export class ScoreLedger {
     const hook = (dmg, attacker, weapon) => {
       let amount = prior ? (prior(dmg, attacker, weapon) ?? dmg) : dmg;
       // Kit damage scaling (Pyro FIREPROOF) before the hit is recorded, so assists see the real damage.
-      const scale = this.host.damageTakenScale?.(entity, weapon);
+      const scale = this.host.damageTakenScale?.(entity, weapon, attacker);
       if (Number.isFinite(scale) && scale !== 1) amount *= Math.max(0, scale);
       this.recordDamage(entity, attacker, amount);
       if (amount > 0) this.host.onInfantryHit?.(entity, attacker, weapon, amount);
@@ -91,7 +91,8 @@ export class ScoreLedger {
   award(playerId, reason, scale = 1) {
     const base = SCORE_POINTS[reason];
     const entity = this.host.entity(playerId);
-    if (!Number.isFinite(base) || !entity || !Number.isFinite(scale) || scale <= 0) return 0;
+    // Invasion units resolve as entities so their damage is attributed, but they are never paid.
+    if (!Number.isFinite(base) || !entity || entity.unitBody || !Number.isFinite(scale) || scale <= 0) return 0;
     const pts = Math.round(base * scale);
     if (pts <= 0) return 0;
     const id = String(entity.id);

@@ -23,3 +23,18 @@ export function atMineTriggeredBy(mine, vehicle) {
     && Math.abs(local[2]) <= half.halfLength - r.triggerInset
     && local[1] >= r.triggerBelow && local[1] <= r.triggerAbove;
 }
+
+/**
+ * True when Invasion unit body `body` sets off `mine`: a living enemy ground
+ * unit with heavy or siege plating whose footprint (its radius plus
+ * `footprintMargin`) covers the mine at ground height. Lighter units and
+ * flyers walk or fly over it.
+ */
+export function atMineTriggeredByUnit(mine, body) {
+  if (!mine || !body?.unitBody || body.state !== 'alive' || mine.team == null || body.team === mine.team) return false;
+  const def = body.unitDef;
+  if (def.nav === 'air' || (def.armor !== 'heavy' && def.armor !== 'siege') || body.unit.motion?.invulnerable) return false;
+  const r = AT_MINE_RULES, dy = mine.y - body.y;
+  return dy >= r.triggerBelow && dy <= r.triggerAbove
+    && Math.hypot(body.x - mine.x, body.z - mine.z) <= def.radius + r.footprintMargin;
+}

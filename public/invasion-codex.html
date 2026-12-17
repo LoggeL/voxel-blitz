@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Iron Choir Codex · VOXEL BLITZ</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Enemy codex for the Invasion mode of VOXEL BLITZ: all units of the Iron Choir with armor, weak points and how to kill them.">
+  <meta name="theme-color" content="#ff9f1c">
+  <link rel="icon" type="image/png" sizes="32x32" href="./assets/brand/favicon-32.png">
+  <link rel="stylesheet" href="./styles/invasion-codex.css">
+</head>
+<body>
+  <header class="cx-rail">
+    <div class="cx-lockup"><span>VOXEL</span><span>BLITZ</span></div>
+    <span class="cx-mode">INVASION</span>
+    <a class="cx-back" href="./" id="codex-back">MAIN MENU</a>
+  </header>
+
+  <div class="cx-head">
+    <h1>ENEMY <span>CODEX</span></h1>
+    <p class="cx-eyebrow">INVASION DOSSIER // THE IRON CHOIR</p>
+    <p class="cx-faction"><b>THE IRON CHOIR</b><span>Bone-white ceramic over dark steel. Whatever glows orange is where you shoot.</span></p>
+  </div>
+
+  <main class="cx-main">
+    <section class="cx-panel cx-roster-panel" aria-labelledby="codex-roster-title">
+      <h2 class="cx-panel-title" id="codex-roster-title">// ENEMY ROSTER (<span id="codex-count">18</span>)</h2>
+      <div class="cx-roster" id="codex-roster"></div>
+    </section>
+
+    <section class="cx-panel cx-stage" aria-labelledby="codex-name">
+      <div class="cx-stage-head">
+        <p class="cx-panel-title">// UNIT <span id="codex-index"></span></p>
+        <h2 class="cx-name"><span id="codex-name"></span><em id="codex-role"></em></h2>
+        <p class="cx-blurb" id="codex-blurb"></p>
+        <p class="cx-badge" id="codex-badge" hidden></p>
+      </div>
+      <div class="cx-viewport">
+        <canvas id="codex-view" role="img" aria-label="Rotating 3D model of the selected unit"></canvas>
+        <svg id="codex-lines" aria-hidden="true"></svg>
+        <div id="codex-callouts" aria-hidden="true"></div>
+        <p class="cx-message" id="codex-message" role="status" hidden></p>
+      </div>
+      <div class="cx-controls">
+        <button type="button" class="cx-btn cx-step" id="codex-prev" aria-label="Previous unit">‹</button>
+        <div class="cx-segment" role="group" aria-label="Animation">
+          <button type="button" class="cx-btn" data-mode="idle" aria-pressed="true">IDLE</button>
+          <button type="button" class="cx-btn" data-mode="march" aria-pressed="false">MARCH</button>
+          <button type="button" class="cx-btn" data-mode="attack" aria-pressed="false">ATTACK</button>
+        </div>
+        <button type="button" class="cx-btn" data-toggle="zones">WEAK POINTS</button>
+        <button type="button" class="cx-btn" data-toggle="figure">SCALE</button>
+        <button type="button" class="cx-btn" data-toggle="spin">ROTATE</button>
+        <button type="button" class="cx-btn cx-step" id="codex-next" aria-label="Next unit">›</button>
+      </div>
+    </section>
+
+    <aside class="cx-panel cx-details" aria-label="Unit details">
+      <h2 class="cx-panel-title">// UNIT DETAILS</h2>
+      <div class="cx-box cx-row">
+        <span class="cx-label">HP <small>hit points</small></span>
+        <output class="cx-big" id="codex-hp"></output>
+      </div>
+      <div class="cx-box">
+        <div class="cx-row">
+          <span class="cx-label">ARMOR CLASS</span>
+          <span class="cx-chip cx-chip-big" id="codex-armor"></span>
+        </div>
+        <div class="cx-row cx-taken"><span>Small-arms damage taken</span><b id="codex-factor"></b></div>
+        <div class="cx-bar" id="codex-bar" aria-hidden="true"></div>
+        <p class="cx-note" id="codex-armor-note"></p>
+        <div class="cx-scale" id="codex-armor-scale"></div>
+      </div>
+      <div class="cx-box">
+        <div class="cx-row">
+          <span class="cx-label">FIRST WAVE</span>
+          <output class="cx-big" id="codex-wave"></output>
+        </div>
+        <div class="cx-waves" id="codex-waves" aria-hidden="true"></div>
+      </div>
+      <div class="cx-box">
+        <h3 class="cx-label">WEAK POINTS</h3>
+        <ul class="cx-weak" id="codex-weak"></ul>
+      </div>
+      <div class="cx-box">
+        <h3 class="cx-label">KILL TIP</h3>
+        <p class="cx-tip" id="codex-tip"></p>
+      </div>
+      <dl class="cx-box cx-facts" id="codex-facts"></dl>
+    </aside>
+  </main>
+
+  <script type="module" src="./js/invasion/codex/main.js"></script>
+</body>
+</html>

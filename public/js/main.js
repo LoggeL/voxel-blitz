@@ -216,6 +216,10 @@ class Game {
         onEnterLive: (payload) => this.bootLive(payload),
         onDisconnect: () => this.disposeLiveResources(),
         onGameplayEvent: (event) => {
+          // Invasion sees every event; its batched unit effects are for it alone and wait while it loads.
+          if (this.invasion) this.invasion.handleEvent(event);
+          else if (event.kind === 'inv_fx') this._invasionLoad?.held?.push(event);
+          if (event.kind === 'inv_fx') return;
           // Conquest HUD (ticker, banners, kill feed, hitmarkers) and objective audio see every event first.
           this.conquestHud?.handleEvent(event, this.myId);
           this.titanfall?.onEvent(event);
@@ -944,6 +948,7 @@ class Game {
       this.killcam?.start(killEvent, match?.mode, { delayMs: this.rt.DEATH_HEAD.introMs });
     }
     this.matchState = match;
+    if (match?.conquest?.invasion || this._invasionLoad) this.syncInvasion(snapshot);
     this.worldview?.setMatch(match, Number.isFinite(snapshot.serverNow) ? snapshot.serverNow : undefined);
     // Conquest weather (shared/conquest-weather.js): one decode feeds the view, the soundscape and the canopy.
     const weather = match?.mode === 'conquest' ? this.rt?.decodeConquestWeather?.(match?.conquest?.wx) ?? null : null;
@@ -1380,6 +1385,7 @@ class Game {
     }
     this.input.setAimAssist(aimAssistStrength({
       players: this.playersCache,
+      units: this.invasion?.aimTargets(),
       self: this.selfRow,
       mode: this.matchState?.mode,
       eye: this.camera.position,
@@ -1387,6 +1393,37 @@ class Game {
       isVisible: (point) => !this.smokeObscures(this.camera.position, { x: point[0], y: point[1], z: point[2] })
         && this.rt.isWorldPointVisible(this._world, this.camera, point, 0.6),
     }));
+  }
+
+  /** Invasion (co-op PvE): its client loads with the first snapshot that carries the mode's state. */
+  syncInvasion(snapshot) {
+    if (!this.matchState?.conquest?.invasion) {
+      if (this.matchState) {
+        this.invasion?.dispose();
+        this.invasion = this._invasionLoad = null;
+      }
+      return;
+    }
+    if (!this._invasionLoad) {
+      const load = this._invasionLoad = { snapshot: null, held: [] };
+      import('./invasion/index.js').then(({ createInvasionClient }) => {
+        if (this._invasionLoad !== load || !this.worldview) return;
+        this.invasion = createInvasionClient(this);
+        this.invasion.ingest(load.snapshot);
+        // Of the effects held while loading, match beats and pickup state still count; shots and blasts are stale.
+        const lasting = new Set(['wave', 'line', 'breach', 'core', 'core_take', 'core_gone', 'cores']);
+        for (const event of load.held) {
+          const list = Array.isArray(event.list) ? event.list.filter((entry) => lasting.has(entry?.[0])) : [];
+          if (list.length) this.invasion.handleEvent({ ...event, list });
+        }
+        load.snapshot = load.held = null;
+      }).catch((error) => {
+        load.held = null;
+        console.error('[invasion] client failed to load', error);
+      });
+    }
+    if (this.invasion) this.invasion.ingest(snapshot);
+    else this._invasionLoad.snapshot = snapshot;
   }
 
   /** Settings copy reacts to the live device (pad appears, trackpad detected). */
@@ -1779,6 +1816,7 @@ class Game {
       if (!seated && !droneCamera) this.vehicleView?.update(dt, this.camera);
       this.vehicleFx?.update(dt, this.camera);
       this.particleField?.update(dt, this.camera);
+      this.invasion?.update(frameDt);
       this.vehicleDestructionFX?.update(dt);
       this.conquestAmbience?.update(dt, this.camera);
       this.weatherView?.update(dt, this.camera);
@@ -2002,6 +2040,7 @@ class Game {
     this._bootBlockDeltas = null;
     this._lastConsumedSnapSeq = null;
     this.titanfall?.dispose(); this.titanfall = null;
+    this.invasion?.dispose(); this.invasion = this._invasionLoad = null;
     this.vehicleController?.dispose(); this.vehicleController = null;
     this.fpvPilot?.clear(); this.fpvPilot = null;
     this.fpvTransition = null; this._fpvLastTelemetry = null;
@@ -2233,10 +2272,23 @@ window.__vb = {
       } : null,
       damagedBlocks: game.net?.blockDamage?.size || 0,
       acoustics: sfx.acousticsDiagnostics(),
+      invasion: game.invasion?.debugState() ?? null,
     };
   },
   get wheelOpen() { return game.weaponWheel.open; },
 };
+
+if (debugMode) {
+  // Capture tools: aim the view and send a buy-frame action (Invasion debug commands).
+  window.__vb.look = (yaw, pitch) => {
+    const view = game.player?.view;
+    if (!view) return false;
+    if (Number.isFinite(yaw)) view.yaw = yaw;
+    if (Number.isFinite(pitch)) view.pitch = pitch;
+    return true;
+  };
+  window.__vb.act = (action) => !!game.net?.buyWeapon?.(action);
+}
 
 if (debugMode) {
   const root = document.documentElement;

@@ -17,6 +17,8 @@ import { shapeHasMaterial, uniformMaterial } from './voxel-shapes.js';
 import { FRONTIER_CELL_KIND as KIND, FRONTIER_PLATEAUS, FRONTIER_RUNWAYS, frontierTerrain } from './frontier-terrain.js';
 import { REDROCK_PLATEAUS, REDROCK_RUNWAYS, redrockTerrain } from './redrock-terrain.js';
 import { FJORD_PLATEAUS, FJORD_RUNWAYS, fjordTerrain } from './fjord-terrain.js';
+import { createLongwatchMetadata } from './longwatch/layout.js';
+import { longwatchTerrain } from './longwatch/terrain.js';
 import { createFrontierMetadata } from './frontier-sites/layout.js';
 import { createRedrockMetadata } from './redrock-sites/layout.js';
 import { createFjordMetadata } from './fjord-sites/layout.js';
@@ -67,6 +69,7 @@ const MAPS = Object.freeze({
   frontier: Object.freeze({ terrain: frontierTerrain, metadata: createFrontierMetadata, plateaus: FRONTIER_PLATEAUS, runways: FRONTIER_RUNWAYS }),
   redrock: Object.freeze({ terrain: redrockTerrain, metadata: createRedrockMetadata, plateaus: REDROCK_PLATEAUS, runways: REDROCK_RUNWAYS }),
   fjord: Object.freeze({ terrain: fjordTerrain, metadata: createFjordMetadata, plateaus: FJORD_PLATEAUS, runways: FJORD_RUNWAYS }),
+  longwatch: Object.freeze({ terrain: longwatchTerrain, metadata: createLongwatchMetadata, plateaus: [], runways: [] }),
 });
 
 const box = (reason, x0, y0, z0, x1, y1, z1) => ({ reason, x0, y0, z0, x1, y1, z1 });

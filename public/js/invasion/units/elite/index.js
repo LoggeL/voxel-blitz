@@ -1,0 +1,21 @@
+// Client hook modules of the ascended units, one per unit id. Written once; work happens in the per-unit files.
+import mite from './mite.js';
+import acolyte from './acolyte.js';
+import scythe from './scythe.js';
+import moth from './moth.js';
+import bellringer from './bellringer.js';
+import warden from './warden.js';
+import hound from './hound.js';
+import cantor from './cantor.js';
+import deacon from './deacon.js';
+import sexton from './sexton.js';
+import stilt from './stilt.js';
+import ark from './ark.js';
+import censer from './censer.js';
+import seraph from './seraph.js';
+import plowshare from './plowshare.js';
+import abbot from './abbot.js';
+import organist from './organist.js';
+import cathedral from './cathedral.js';
+
+export const ELITE_FX = Object.freeze({ mite, acolyte, scythe, moth, bellringer, warden, hound, cantor, deacon, sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral });

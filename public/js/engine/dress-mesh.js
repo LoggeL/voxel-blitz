@@ -33,7 +33,7 @@ import {
 export const MAX_OUT = 0.125;
 
 /** Only the Conquest battlefields are dressed (every other map meshes exactly as before). */
-export const DRESS_MAPS = Object.freeze(new Set(['frontier', 'redrock', 'fjord']));
+export const DRESS_MAPS = Object.freeze(new Set(['frontier', 'redrock', 'fjord', 'longwatch']));
 
 /**
  * Trim ring around the view, in chunks, per mode (chunks come into it once and keep their trim). Beyond about 50 m a

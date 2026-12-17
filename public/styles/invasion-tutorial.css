@@ -1,0 +1,214 @@
+/* Invasion first-match coaching (public/js/invasion/tutorial). Colours follow the HUD reference A:
+   navy glass, cyan frame, amber for alarms, green for done. */
+.vbi-tut, .vbi-tut-toast {
+  --tut-cyan: #5fd4ee;
+  --tut-amber: #ff8a3a;
+  --tut-done: #55e08a;
+  --tut-text: #e8eef2;
+  --tut-dim: #8fa0ad;
+  position: absolute;
+  z-index: 6;
+  box-sizing: border-box;
+  color: var(--tut-text);
+  font-family: inherit;
+  pointer-events: none;
+}
+.vbi-tut[hidden], .vbi-tut-toast[hidden] { display: none; }
+.vbi-tut {
+  top: max(96px, calc(env(safe-area-inset-top) + 88px));
+  left: max(22px, env(safe-area-inset-left));
+  width: 238px;
+  padding: 7px 9px 6px;
+  background: rgba(9, 16, 27, 0.74);
+  border: 1px solid rgba(150, 196, 215, 0.34);
+  border-radius: 5px;
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+.vbi-tut-head { display: flex; align-items: center; gap: 4px; }
+.vbi-tut button {
+  appearance: none;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.vbi-tut .vbi-tut-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0;
+  text-align: left;
+  pointer-events: none;
+  cursor: default;
+}
+.vbi-tut-title { font-size: 10px; font-weight: 800; letter-spacing: 0.22em; color: var(--tut-cyan); }
+.vbi-tut-count { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--tut-dim); }
+.vbi-tut-now { display: none; }
+.vbi-tut .vbi-tut-close {
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  font-size: 17px;
+  line-height: 20px;
+  color: var(--tut-dim);
+  border-radius: 3px;
+}
+.vbi-tut .vbi-tut-close:hover, .vbi-tut .vbi-tut-close:focus-visible { color: var(--tut-text); background: rgba(255, 255, 255, 0.09); outline: none; }
+
+.vbi-tut-bar { height: 2px; margin: 4px 0 6px; background: rgba(150, 196, 215, 0.16); overflow: hidden; }
+.vbi-tut-bar i { display: block; width: 0; height: 100%; background: var(--tut-done); transition: width 0.35s ease; }
+
+.vbi-tut-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.vbi-tut-step {
+  display: grid;
+  grid-template-columns: 14px 1fr;
+  gap: 8px;
+  align-items: start;
+  padding: 2px 3px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  transition: background-color 0.25s ease, border-color 0.25s ease, opacity 0.25s ease;
+}
+.vbi-tut-mark {
+  position: relative;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  margin: 2px 2px 0;
+  border: 1.5px solid rgba(150, 196, 215, 0.6);
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+.vbi-tut-text { display: grid; gap: 2px; min-width: 0; }
+.vbi-tut-text b { font-size: 11.5px; font-weight: 700; letter-spacing: 0.03em; line-height: 1.25; }
+.vbi-tut-how { font-size: 10.5px; line-height: 1.35; color: var(--tut-dim); }
+.vbi-tut-how:empty { display: none; }
+.vbi-tut kbd, .vbi-tut-foot kbd {
+  display: inline-block;
+  min-width: 15px;
+  padding: 0 4px;
+  font: 700 9.5px/15px ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: center;
+  color: var(--tut-text);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(232, 238, 242, 0.42);
+  border-radius: 3px;
+}
+
+.vbi-tut-step[data-state="todo"] { opacity: 0.66; }
+.vbi-tut-step[data-state="current"] { background: rgba(95, 212, 238, 0.1); border-color: rgba(95, 212, 238, 0.38); }
+.vbi-tut-step[data-state="current"] .vbi-tut-mark { border-color: var(--tut-cyan); box-shadow: 0 0 6px rgba(95, 212, 238, 0.7); }
+.vbi-tut-step[data-state="done"] { opacity: 0.55; }
+.vbi-tut-step[data-state="done"] b { text-decoration: line-through; text-decoration-color: rgba(232, 238, 242, 0.45); }
+.vbi-tut-step[data-state="done"] .vbi-tut-mark { background: var(--tut-done); border-color: var(--tut-done); }
+.vbi-tut-step.is-alert { background: rgba(255, 138, 58, 0.14); border-color: rgba(255, 138, 58, 0.55); }
+.vbi-tut-step.is-alert .vbi-tut-mark { border-color: var(--tut-amber); box-shadow: 0 0 7px rgba(255, 138, 58, 0.8); }
+.vbi-tut-step.is-alert .vbi-tut-how { color: #ffc49b; }
+.vbi-tut-step.is-just { opacity: 1; animation: vbi-tut-tick 1.4s ease; }
+@keyframes vbi-tut-tick {
+  0%, 45% { background-color: rgba(85, 224, 138, 0.28); border-color: rgba(85, 224, 138, 0.7); }
+  100% { background-color: transparent; border-color: transparent; }
+}
+
+.vbi-tut-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--tut-dim);
+  opacity: 0.75;
+}
+
+.vbi-tut-toast {
+  top: max(96px, calc(env(safe-area-inset-top) + 88px));
+  left: max(22px, env(safe-area-inset-left));
+  max-width: 238px;
+  padding: 6px 10px;
+  font-size: 11px;
+  background: rgba(9, 16, 27, 0.74);
+  border: 1px solid rgba(150, 196, 215, 0.34);
+  border-radius: 5px;
+}
+
+/* Other full-screen surfaces own the screen. */
+body:has(#scoreboard.is-open) .vbi-tut,
+body:has(#scoreboard.is-open) .vbi-tut-toast,
+.vb-touch-deploying .vbi-tut,
+.vb-touch-deploying .vbi-tut-toast,
+.vb-touch-spectating .vbi-tut { visibility: hidden; }
+
+/* Pad: nothing to press for hiding with O. */
+.vb-pad-active .vbi-tut-foot { display: none; }
+
+/* Touch: a pill with the current step; a tap opens the list. */
+.vb-touch-mode .vbi-tut {
+  top: calc(max(10px, env(safe-area-inset-top)) + 116px);
+  left: auto;
+  right: max(10px, env(safe-area-inset-right));
+  width: min(214px, 56vw);
+  padding: 2px 2px 2px 9px;
+  border-radius: 8px;
+}
+.vb-touch-mode .vbi-tut .vbi-tut-toggle {
+  min-height: 40px;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: baseline;
+  gap: 2px 7px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.vb-touch-mode .vbi-tut-title { font-size: 9px; letter-spacing: 0.16em; }
+.vb-touch-mode .vbi-tut-now {
+  display: block;
+  flex-basis: 100%;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.vb-touch-mode .vbi-tut .vbi-tut-close { width: 40px; height: 40px; font-size: 21px; line-height: 38px; }
+.vb-touch-mode .vbi-tut-bar { margin: 0 7px 2px 0; }
+.vb-touch-mode .vbi-tut-list, .vb-touch-mode .vbi-tut-foot { display: none; }
+.vb-touch-mode .vbi-tut.is-expanded .vbi-tut-list {
+  display: grid;
+  gap: 3px;
+  padding: 5px 7px 6px 0;
+  max-height: min(46vh, 300px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+.vb-touch-mode .vbi-tut-text b { font-size: 11px; }
+.vb-touch-mode .vbi-tut-how { font-size: 10px; }
+.vb-touch-mode .vbi-tut-toast { display: none; }
+
+/* Portrait: under READY on the left (the minimap, MAP / SPOT / COMMS and the support column fill the rows above); on the right while building. A banner takes the slot for its few seconds. */
+@media (orientation: portrait) {
+  body:has(.inv-hud:not([hidden]) .inv-banner:not([hidden])) .vbi-tut:not(.is-expanded) { visibility: hidden; }
+  .vb-touch-mode .vbi-tut { top: calc(max(10px, env(safe-area-inset-top)) + 318px); left: max(12px, env(safe-area-inset-left)); right: auto; width: min(196px, 52vw); }
+  .vb-touch-mode .vbi-tut.is-expanded { z-index: 7; background: rgba(9, 16, 27, 0.92); }
+  .vb-touch-mode body.invb-building .vbi-tut { top: calc(max(10px, env(safe-area-inset-top)) + 342px); left: auto; right: max(10px, env(safe-area-inset-right)); width: min(190px, 48vw); }
+}
+/* Short desktop windows keep only the open steps' titles and the current how-to. */
+@media (max-height: 640px) {
+  html:not(.vb-touch-mode) .vbi-tut-step[data-state="done"]:not(.is-just) { display: none; }
+  html:not(.vb-touch-mode) .vbi-tut-foot { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vbi-tut-step, .vbi-tut-bar i { transition: none; }
+  .vbi-tut-step.is-just { animation: none; }
+}

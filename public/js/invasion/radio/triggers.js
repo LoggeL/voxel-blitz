@@ -1,0 +1,245 @@
+/**
+ * Turns match state, inv_fx entries and the units on screen into radio lines. Pure logic on top of RadioQueue.
+ *
+ *   onState(state, serverNow)         state = match.conquest.invasion; serverNow in server ms or null
+ *   onFx(entry)                       one inv_fx entry: [kind, ...args]
+ *   onUnits(units, { camera, self })  presented UnitView records; detects first sightings
+ */
+import { unitDef } from '../../../../shared/invasion/units/index.js';
+import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
+import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
+
+const BOSSES = new Set([INVASION_RULES.director.boss, INVASION_RULES.director.miniboss]);
+/** Health marks that are called out, highest first. */
+const HEALTH_MARKS = {
+  abbot: [[0.5, 'boss.abbot.half'], [0.2, 'boss.abbot.low']],
+  cathedral: [[0.75, 'boss.cathedral.75'], [0.5, 'boss.cathedral.50'], [0.25, 'boss.cathedral.25'], [0.1, 'boss.cathedral.10']],
+};
+const SIDES = { north: 'north', center: 'center', south: 'south' };
+const WORDS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
+/** A unit this close counts as seen even outside the view cone (it is on top of the player). */
+const NEAR = 45;
+
+const count = n => ({ left: WORDS[n] ?? String(n), Left: (WORDS[n] ?? String(n)).replace(/^./, c => c.toUpperCase()) });
+const over = phase => phase === 'victory' || phase === 'defeat';
+/** How far away a unit of this size is recognisable. */
+export const sightRange = def => Math.min(260, 85 + (def.height ?? 2) * 25);
+
+export class RadioTriggers {
+  constructor(queue, { now = () => performance.now() } = {}) {
+    this.queue = queue;
+    this.now = now;
+    this.reset();
+  }
+
+  reset() {
+    this.prev = null;
+    this.sighted = new Set();
+    this.bosses = new Map();   // unit id -> { marks: Set, lost: Set }
+    this.soonFor = -1;
+    this.reclaimFor = -1;
+    this.peak = 0;             // highest capture of the front post since it was last clear
+  }
+
+  say(id, options) {
+    return this.queue.push(id, this.now(), options);
+  }
+
+  onState(state, serverNow = null) {
+    if (!state || typeof state !== 'object' || typeof state.phase !== 'string') return;
+    let prev = this.prev;
+    const next = { phase: state.phase, wave: state.wave | 0, waves: state.waves | 0 || INVASION_RULES.waves,
+      front: state.front | 0, lines: (state.lines ?? []).map(l => ({ n: l.n, name: l.name, state: l.state, capture: +l.capture || 0 })) };
+    // A rematch in the same room starts over.
+    if (prev && next.phase === 'build' && next.wave === 0 && (over(prev.phase) || prev.wave > 0)) {
+      this.reset();
+      this.queue.reset();
+      prev = null;
+    }
+    this.prev = next;
+    const front = next.lines.find(l => l.n === next.front) ?? null;
+
+    if (!prev) {
+      if (over(next.phase)) return;
+      const fresh = next.phase === 'build' && next.wave === 0;
+      this.say(fresh ? 'match.start' : 'match.join', { vars: { n: next.front, name: front?.name } });
+      // What was already broken or burning before this client arrived is not news.
+      if (state.boss) this._boss(state.boss, false);
+      if (front) this.peak = front.capture;
+      return;
+    }
+
+    if (over(next.phase)) {
+      if (!over(prev.phase)) this.say(next.phase, { key: 'outcome', exclusive: true, vars: { wave: next.wave, waves: next.waves } });
+      return;
+    }
+
+    if (next.phase === 'assault' && (prev.phase !== 'assault' || next.wave !== prev.wave)) this._waveStart(next.wave);
+    if (next.phase === 'build' && prev.phase === 'assault') {
+      const coming = next.wave + 1;
+      this.queue.drop(entry => entry.id.startsWith('wave.') || entry.id === 'breach' || entry.id.startsWith('post.'));
+      this.say('wave.clear', { key: `clear:${next.wave}`, vars: { wave: next.wave } });
+      if (coming <= next.waves) this._intel(coming);
+    }
+    if (next.phase === 'build' && Number.isFinite(serverNow) && Number.isFinite(state.phaseEndsAt)) {
+      const seconds = (state.phaseEndsAt - serverNow) / 1000;
+      if (seconds <= 10.5 && seconds >= 3 && this.soonFor !== next.wave + 1) {
+        this.soonFor = next.wave + 1;
+        this.say('wave.soon', { key: `soon:${this.soonFor}`, vars: { s: Math.min(10, Math.round(seconds)) } });
+      }
+    }
+
+    if (next.front > prev.front) {
+      this._lineLost(next.front - 1, next.front, next.lines);
+      this.peak = 0;
+    } else if (next.front < prev.front) {
+      if (front && front.state !== 'lost') {
+        this.queue.drop(entry => entry.id === 'line.reclaim');
+        this.say('line.retaken', { key: `retaken:${next.front}`, cooldown: 10000, vars: { n: next.front, name: front.name } });
+      }
+      this.peak = 0;
+    } else if (front && front.state !== 'lost') {
+      this._post(front, prev.lines.find(l => l.n === front.n) ?? null);
+    }
+
+    if (next.phase === 'build' && this.reclaimFor !== next.wave) {
+      const lost = next.lines.find(l => l.n === next.front - 1);
+      if (lost?.state === 'lost' && lost.capture < 0.97) {
+        this.reclaimFor = next.wave;
+        this.say('line.reclaim', { key: `reclaim:${lost.n}`, vars: { n: lost.n, name: lost.name } });
+      }
+    }
+
+    if (state.boss) this._boss(state.boss, true);
+  }
+
+  _waveStart(wave) {
+    this.queue.drop(entry => entry.id.startsWith('intel.') || entry.id === 'wave.soon' || entry.id === 'wave.clear');
+    const id = `wave.${wave}`;
+    this.say(this.queue.lines[id] ? id : 'wave.generic', { key: `wave:${wave}`, cooldown: 30000, vars: { wave } });
+  }
+
+  _intel(wave) {
+    const id = `intel.${wave}`;
+    this.say(this.queue.lines[id] ? id : 'intel.generic', { key: `intel:${wave}`, cooldown: 30000, vars: { wave } });
+  }
+
+  _lineLost(lost, fallback, lines) {
+    const gone = lines?.find(l => l.n === lost), to = lines?.find(l => l.n === fallback);
+    if (!gone || !to) return;
+    this.queue.drop(entry => entry.id.startsWith('post.') || entry.id === 'breach');
+    const last = fallback >= INVASION_RULES.lines;
+    this.say(last ? 'line.lost.last' : 'line.lost', { key: `lost:${lost}`, cooldown: 15000,
+      vars: { n: lost, name: gone.name, next: fallback, nextName: to.name } });
+  }
+
+  _post(front, before) {
+    const n = front.n, vars = { n, name: front.name };
+    this.peak = Math.max(this.peak, front.capture);
+    const was = before?.state ?? 'held';
+    if (front.state === 'contested' && was === 'held') this.say('post.attack', { key: `post:${n}`, cooldown: 30000, vars });
+    if (front.capture >= 0.8) {
+      this.queue.drop(entry => entry.id === 'post.attack' || entry.id === 'post.half');
+      this.say('post.critical', { key: `post.critical:${n}`, cooldown: 30000, vars });
+    } else if (front.capture >= 0.5 && (before?.capture ?? 0) < front.capture) {
+      this.say('post.half', { key: `post.half:${n}`, cooldown: 45000, vars });
+    }
+    if (front.state === 'held' && was === 'contested') {
+      this.queue.drop(entry => entry.id === 'post.attack' || entry.id === 'post.half' || entry.id === 'post.critical');
+      if (this.peak >= 0.25) this.say('post.clear', { key: `post.clear:${n}`, cooldown: 30000, vars });
+      this.peak = 0;
+    }
+  }
+
+  /** Boss arrival, health marks and broken parts, from state.boss. */
+  _boss(boss, announce) {
+    const id = String(boss.name ?? '').toLowerCase();
+    if (!BOSSES.has(id)) return;
+    let record = this.bosses.get(id);
+    const fresh = !record;
+    if (fresh) {
+      record = { marks: new Set(), lost: new Set() };
+      this.bosses.set(id, record);
+      if (announce && !this.sighted.has(id)) this.say(`sight.${id}`, { key: `sight:${id}` });
+      this.sighted.add(id);
+    }
+    const quiet = !announce;
+    const ratio = boss.maxHp > 0 ? boss.hp / boss.maxHp : 1;
+    let call = null;
+    for (const [mark, line] of HEALTH_MARKS[id] ?? []) {
+      if (ratio > mark || record.marks.has(mark)) continue;
+      record.marks.add(mark);
+      call = line;   // several marks passed at once: only the lowest is called
+    }
+    if (call && !quiet && ratio > 0) {
+      this.queue.drop(entry => entry.key.startsWith(`boss.hp:${id}`));
+      this.say(call, { key: `boss.hp:${id}:${call}` });
+    }
+
+    let knees = 0, turrets = 0, kneesUp = 0, turretsUp = 0, kneeFell = false, turretFell = false;
+    for (const part of boss.parts ?? []) {
+      const knee = String(part.id).startsWith('knee'), turret = String(part.id).startsWith('turret');
+      if (knee) { knees++; if (part.alive) kneesUp++; }
+      if (turret) { turrets++; if (part.alive) turretsUp++; }
+      if (part.alive || record.lost.has(part.id)) continue;
+      record.lost.add(part.id);
+      kneeFell ||= knee;
+      turretFell ||= turret;
+    }
+    if (quiet || id !== 'cathedral') return;
+    if (kneeFell && knees) {
+      this.queue.drop(entry => entry.id === 'boss.cathedral.knee');
+      if (kneesUp === 0) this.say('boss.cathedral.heart');
+      else this.say('boss.cathedral.knee', { key: `boss.knee:${kneesUp}`, vars: count(kneesUp) });
+    }
+    if (turretFell && turrets) {
+      this.queue.drop(entry => entry.id === 'boss.cathedral.turret');
+      if (turretsUp === 0) this.say('boss.cathedral.turrets');
+      else this.say('boss.cathedral.turret', { key: `boss.turret:${turretsUp}`, vars: count(turretsUp) });
+    }
+  }
+
+  onFx(entry) {
+    const prev = this.prev;
+    if (!Array.isArray(entry) || !prev || over(prev.phase)) return;
+    switch (entry[0]) {
+      case 'wave':
+        if (entry[2] === 'assault' && entry[1] > 0) this._waveStart(entry[1] | 0);
+        break;
+      case 'line':
+        if (entry[2] === 'lost' && entry[1] < INVASION_RULES.lines) this._lineLost(entry[1] | 0, (entry[1] | 0) + 1, prev.lines);
+        break;
+      case 'breach': {
+        const n = entry[1] | 0, side = SIDES[entry[2]];
+        // Walls still falling on a line that is already lost are not news.
+        if (!side || n < prev.front) break;
+        this.say('breach', { key: `breach:${n}:${side}`, cooldown: 20000, vars: { n, side } });
+        break;
+      }
+      case 'death': {
+        const id = unitDef(entry[2])?.id;
+        if (!BOSSES.has(id)) break;
+        this.queue.drop(e => e.key.startsWith(`boss.hp:${id}`) || e.key === `sight:${id}` || (id === 'cathedral' && e.id.startsWith('boss.cathedral.')));
+        this.say(`boss.${id}.down`, { key: `boss.down:${id}`, cooldown: 15000 });
+        break;
+      }
+      default: break;
+    }
+  }
+
+  onUnits(units, { camera = null, self = null } = {}) {
+    const prev = this.prev;
+    if (!prev || over(prev.phase)) return;
+    if (self && self.state !== undefined && self.state !== 'alive') return;
+    const eye = camera?.position ?? self;
+    if (!eye || !Number.isFinite(eye.x) || !Number.isFinite(eye.z)) return;
+    for (const unit of units) {
+      const def = unit?.def, id = def?.id;
+      if (!id || this.sighted.has(id) || !unit.present || unit.state === UNIT_STATE.DYING) continue;
+      const distance = Math.hypot(unit.x - eye.x, unit.z - eye.z);
+      if (!(distance < NEAR || (unit.visible && distance < sightRange(def)))) continue;
+      // A line that never made it on air (queue full, too old) may be called at a later sighting.
+      if (this.say(`sight.${id}`, { key: `sight:${id}`, onDrop: () => this.sighted.delete(id) })) this.sighted.add(id);
+    }
+  }
+}

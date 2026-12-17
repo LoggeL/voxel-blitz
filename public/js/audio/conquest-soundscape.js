@@ -50,6 +50,7 @@ const SOUND_SITES = Object.freeze({
   frontier: Object.freeze({ plan: FRONTIER_PLAN, birds: Object.freeze(['A', 'B']), bell: 'B', industrial: 'E' }),
   redrock: Object.freeze({ plan: REDROCK_PLAN, birds: Object.freeze(['A', 'C']), bell: 'A', industrial: 'B' }),
   fjord: Object.freeze({ plan: conquestPlanFor('fjord'), birds: Object.freeze(['B', 'F']), bell: 'B', industrial: 'G' }),
+  longwatch: Object.freeze({ plan: conquestPlanFor('longwatch'), birds: Object.freeze(['B', 'E']), bell: 'C', industrial: 'D' }),
 });
 /** The sound sites of a battlefield (Frontier's for any other id). */
 export const soundscapeSites = mapId => SOUND_SITES[mapId] ?? SOUND_SITES.frontier;

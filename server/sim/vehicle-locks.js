@@ -17,6 +17,7 @@ import { isPerceivable } from './titanfall/perception.js';
 import { raycastVoxels } from '../../shared/raycast.js';
 import { evCountermeasure, evBeamJammed } from '../protocol/events.js';
 import { upgradeCmCharges, upgradeScale } from '../../shared/vehicle-upgrades.js';
+import { isAirUnit, unitCenter } from './unit-targets.js';
 
 const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
 const fwd = (yaw, pitch) => vehicleDirection(yaw, pitch);
@@ -28,6 +29,13 @@ export class VehicleLocks {
     this.lockers = new Map();
   }
   get engine() { return this.system.engine; }
+  get choir() { return this.engine?.mode?.policy?.choir ?? null; }
+  /** Everything a source may search for a target: hulls, and for the STINGER the Invasion units. */
+  *lockable(info) {
+    yield* this.system.vehicles.values();
+    if (info.source === 'stinger' && this.choir) yield* this.choir.bodies();
+  }
+  targetFor(id) { return this.system.vehicles.get(id) ?? this.choir?.body(id) ?? null; }
   reset() {
     for (const id of this.lockers.keys()) {
       const p = this.engine.entities?.get(id);
@@ -59,18 +67,21 @@ export class VehicleLocks {
   }
 
   /**
-   * A hull a source may lock: hostile, alive, airborne aircraft without active flares;
-   * for the ARCHER (titanfall) an enemy titan that is landed, not phased, not in its
+   * A hull a source may lock: hostile, alive, airborne aircraft without active flares
+   * (the STINGER also takes a flying Invasion unit); for the ARCHER (titanfall) an enemy titan that is landed, not phased, not in its
    * electric smoke and perceivable.
    */
   candidate(p, v, info, rules, now) {
-    if (info.source === 'archer') {
+    if (v?.unitBody) {
+      if (info.source !== 'stinger' || !isAirUnit(v)) return null;
+    } else if (info.source === 'archer') {
       if (!v || !(v.hp > 0) || !isTitanType(v.type) || v.dropping || v.id === info.vehicleId) return null;
       if (v.team == null || v.team === this.system.teamOf(p)) return null;
       if ((v.tfMove?.phasedUntil ?? 0) > now || (v.tfAbility?.smokeUntil ?? 0) > now || !isPerceivable(p, v, now)) return null;
     } else if (!v || !(v.hp > 0) || v.padInactive || v.id === info.vehicleId || !isAircraftType(v) || v.grounded) return null;
     if (v.team == null || v.team === this.system.teamOf(p) || v.flaresUntil > now) return null;
-    const center = this.system.hullCenter(v), delta = center.map((n, i) => n - info.eye[i]), distance = Math.hypot(...delta);
+    const center = v.unitBody ? unitCenter(v) : this.system.hullCenter(v);
+    const delta = center.map((n, i) => n - info.eye[i]), distance = Math.hypot(...delta);
     if (!(distance > 0.5) || distance > rules.range) return null;
     const cos = (delta[0] * info.aim[0] + delta[1] * info.aim[1] + delta[2] * info.aim[2]) / distance;
     const angle = Math.acos(clamp(cos, -1, 1));
@@ -98,10 +109,10 @@ export class VehicleLocks {
       const rules = scaled !== 1 && info.source !== 'archer' ? { ...base, range: base.range * scaled } : base;
       let lock = this.lockers.get(id);
       if (!lock || lock.source !== info.source) { lock = { source: info.source, targetId: null, progress: 0, losAt: -Infinity, los: false }; this.lockers.set(id, lock); }
-      let current = lock.targetId ? this.candidate(p, this.system.vehicles.get(lock.targetId), info, { ...rules, cone: rules.cone * 1.5 }, now) : null;
+      let current = lock.targetId ? this.candidate(p, this.targetFor(lock.targetId), info, { ...rules, cone: rules.cone * 1.5 }, now) : null;
       if (!current) {
         let best = null;
-        for (const v of this.system.vehicles.values()) {
+        for (const v of this.lockable(info)) {
           const found = this.candidate(p, v, info, rules, now);
           if (found && (!best || found.angle < best.found.angle)) best = { v, found };
         }

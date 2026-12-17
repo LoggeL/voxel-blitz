@@ -4,6 +4,7 @@ import { VEHICLE_DEFS, vehicleDef } from '../../shared/vehicle-defs.js';
 import { isSolidBlock } from '../../shared/worlddata.js';
 import { evHit, hitFrom } from '../protocol/events.js';
 import { occupantShielded, occupantBodyCenter, occupantDamageScale } from './vehicle-damage.js';
+import { nearestCombatPoint } from '../../shared/player-hitboxes.js';
 
 /** Wreck blasts retain terrain, so cover remains effective through chain reactions. */
 export const VEHICLE_DESTRUCTION_RULES = Object.freeze(Object.fromEntries(
@@ -36,7 +37,8 @@ export function vehicleDestructionBlast(system, vehicle, attacker = null, { sour
     ? engine.mode?.teamFor?.(attacker) ?? attacker.team
     : environmentalTeam;
   const solidAt = engine.solidAt || ((x, y, z) => isSolidBlock(engine.world.getBlock(x, y, z)));
-  for (const victim of (engine.combatants || engine.entities).values()) {
+  const soldiers = (engine.combatants || engine.entities).values(), choir = engine.mode?.policy?.choir;
+  for (const victim of choir ? [...soldiers, ...choir.bodies()] : soldiers) {
     if (occupantShielded(victim) || victim.state !== 'alive' || typeof victim.takeDamage !== 'function'
         || victim.spawnProtectedUntil > engine.now) continue;
     // Titanfall: a pilot just ejected from this hull leaves before its destruction blast (eject cloak window).
@@ -47,7 +49,8 @@ export function vehicleDestructionBlast(system, vehicle, attacker = null, { sour
       if (sourceTeam != null && victimTeam === sourceTeam) continue;
       if (engine.mode?.canDamage?.(attacker, victim) === false) continue;
     }
-    const target = occupantBodyCenter(victim);
+    const contact = victim.unitBody ? nearestCombatPoint(origin, victim) : null;
+    const target = contact ? contact.point : occupantBodyCenter(victim);
     const delta = target.map((value, index) => value - origin[index]);
     const distance = Math.hypot(...delta);
     if (!(distance < rules.radius)) continue;
@@ -56,6 +59,7 @@ export function vehicleDestructionBlast(system, vehicle, attacker = null, { sour
     const falloff = Math.pow(1 - distance / rules.radius, rules.damageFalloffExponent);
     const damage = combatDamage(Math.round(rules.damage * falloff * occupantDamageScale(victim) * 10) / 10);
     if (!(damage > 0)) continue;
+    if (contact) victim.markHit(contact.zone, origin, 'explosive');
     const lethal = victim.takeDamage(damage, false, attacker, 'vehicle');
     engine.tickEvents?.push(Object.assign(evHit(attacker?.id || '', victim.id, damage, false, target, victim.lastDamage),
       { from: hitFrom(origin[0], origin[2]) }));

@@ -134,11 +134,12 @@ export class MolotovFireSystem {
   _contact(field, body, ctx) {
     // Exposed crew burn at their crouched seat pose; sealed crew never reach here.
     const victim = occupantHitPose(body), reach = MOLOTOV_FIRE.cellRadius * (field.cellSize ?? 1);
-    if (Math.hypot(victim.x - field.x, victim.z - field.z) > field.radius + PLAYER_HALF.x + reach) return false;
+    const half = body.unitDef ? body.unitDef.radius : PLAYER_HALF.x;
+    if (Math.hypot(victim.x - field.x, victim.z - field.z) > field.radius + half + reach) return false;
     const target = [victim.x, victim.y + 0.22, victim.z];
     for (const cell of field.cells) {
       if (victim.y < cell[1] - 0.3 || victim.y > cell[1] + MOLOTOV_FIRE.height) continue;
-      if (Math.hypot(victim.x - cell[0], victim.z - cell[2]) > reach + PLAYER_HALF.x) continue;
+      if (Math.hypot(victim.x - cell[0], victim.z - cell[2]) > reach + half) continue;
       if (visible(ctx, [cell[0], cell[1] + 0.12, cell[2]], target)) return true;
     }
     return false;
@@ -201,6 +202,8 @@ export class MolotovFireSystem {
       if (pending.elapsed + 1e-9 < MOLOTOV_FIRE.damageInterval && contact && contact.expiresAt > ctx.now) continue;
       this.pending.delete(victim.id);
       pending.damage = combatDamage(pending.damage);
+      // Armour applies whatever the field's kill key is (a bomb's burn is no blast).
+      if (victim.unitBody) victim.markHit(null, null, 'fire');
       const lethal = victim.takeDamage(pending.damage, false, pending.owner, pending.key ?? 'molotov');
       ctx.pushEvent(Object.assign(evHit(pending.owner?.id || '', victim.id, pending.damage, false,
         [victim.x, victim.y + 0.22, victim.z], victim.lastDamage), { from: null }));
@@ -210,7 +213,8 @@ export class MolotovFireSystem {
         ctx.killPlayer(victim, pending.owner, pending.key ?? 'molotov', false, null);
       }
     }
-    for (const id of this.pending.keys()) if (!ctx.entities.has(id)) this.pending.delete(id);
+    // Doses carry over for players and Invasion units, never for static objectives.
+    for (const id of this.pending.keys()) if (!ctx.entities.has(id) && !ctx.targets?.get(id)?.unitBody) this.pending.delete(id);
     if (damageEnabled) this._burnHulls(dt, ctx);
     for (const [id, field] of this.active) if (field.expiresAt <= ctx.now) this.active.delete(id);
   }

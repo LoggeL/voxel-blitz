@@ -18,6 +18,7 @@
 import { DEPLOYABLE_ART, GRENADE_HUD_ICONS, el, loadPref, savePref, weaponImagePath } from '../hud-support.js';
 import { WEAPONS } from '../../../../shared/combatmath.js';
 import { deployModel } from '../conquest-hud-state.js';
+import { unitIcon } from '../../invasion/unit-names.js';
 import { NorthUpMap } from './big-map.js';
 import { bridgeMapModel } from './bridge-hud.js';
 import { svgIcon } from './icons.js';
@@ -162,6 +163,8 @@ export class DeployScreen {
     if (!has) return;
     this.killerTitle.textContent = info.self ? 'YOU DIED' : 'KILLED BY';
     this.killerName.textContent = String(info.name || info.killerName).toUpperCase();
+    const icon = info.unitType ? unitIcon(info.unitType, '1.5em') : null;
+    if (icon) this.killerName.prepend(icon);
     const bits = [info.weaponName || info.weapon, Number.isFinite(info.distance) ? `${Math.round(info.distance)} M` : null,
       info.headshot ? 'HEADSHOT' : null, Number.isFinite(info.hp) ? `${Math.ceil(info.hp)} HP LEFT` : null].filter(Boolean);
     this.killerDetail.textContent = bits.join(' · ');
@@ -404,7 +407,7 @@ export class DeployScreen {
         b.setAttribute('aria-selected', String(option.spawn === model.selectedKey));
         b.classList.toggle('is-selected', option.spawn === model.selectedKey);
         const icon = svgIcon(globalThis.document, option.kind === 'hq' ? 'hq' : option.kind === 'squad' ? 'squad' : option.kind === 'beacon' ? 'beacon' : option.kind === 'vehicle' ? option.type || 'tank' : 'hq', 'cq-spawn-icon');
-        if (option.kind === 'flag') el('span', 'cq-spawn-letter', b).textContent = option.id;
+        if (option.kind === 'flag') el('span', 'cq-spawn-letter', b).textContent = option.letter ?? option.id;
         else if (icon) b.appendChild(icon);
         const text = el('span', 'cq-spawn-text', b);
         el('b', '', text).textContent = option.label;

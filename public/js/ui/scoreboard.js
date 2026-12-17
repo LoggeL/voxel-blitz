@@ -62,7 +62,8 @@ export class Scoreboard {
     const ranked = rankPlayers(roster, mode);
     if (isTeamMode(mode)) {
       // Bastion is co-op: every human defends on alpha against unlisted NPCs.
-      const squad = mode === 'bastion';
+      // Invasion is co-op as well: the Iron Choir has no roster.
+      const squad = mode === 'bastion' || (mode === 'conquest' && !!match?.conquest?.invasion);
       const selfTeam = roster.find(p => p.local === true || (selfId != null && String(p.id) === String(selfId)))?.team;
       for (const team of squad ? ['alpha'] : ['alpha', 'bravo']) {
         const section = el('section', `vb-scoreboard-team vb-sb-${team}`, this.body);

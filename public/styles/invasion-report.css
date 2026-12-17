@@ -1,0 +1,163 @@
+/* Invasion after-action report on the match result screen (public/js/invasion/report/).
+   Design: docs/design/invasion/results-c-reference.png. */
+.vb-inv-report {
+  --inv-report-blue: #6fc7ef;
+  --inv-report-orange: #ff8a3d;
+  --inv-report-line: #71838d50;
+  --inv-report-muted: #9fb0b9;
+  --inv-report-icon: 44px;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  margin: 0 12px 20px;
+  color: #e8eef1;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+.vb-inv-report-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: .22em;
+  color: #c9d6dd;
+}
+.vb-inv-report-title::before,
+.vb-inv-report-title::after { content: ''; flex: 1; border-top: 1px solid var(--inv-report-line); }
+.vb-inv-report-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .16em;
+  color: var(--inv-report-muted);
+}
+
+.vb-inv-report-waves { display: flex; align-items: center; gap: 14px; }
+.vb-inv-report-pips { display: flex; flex: 1; gap: 6px; min-width: 0; }
+.vb-inv-report-pips i {
+  flex: 1;
+  height: 14px;
+  box-sizing: border-box;
+  border: 1px solid var(--inv-report-line);
+  border-radius: 4px;
+  background: #0a1116;
+}
+.vb-inv-report-pips i.is-done {
+  border-color: var(--inv-report-blue);
+  background: var(--inv-report-blue);
+  box-shadow: 0 0 8px #6fc7ef40;
+}
+.vb-inv-report-waves-value { font-size: 18px; font-weight: 800; letter-spacing: .08em; white-space: nowrap; color: var(--inv-report-blue); }
+
+.vb-inv-report-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 14px 0;
+  padding: 10px 0;
+  border-block: 1px solid var(--inv-report-line);
+}
+.vb-inv-report-stats > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  min-width: 0;
+  padding: 0 8px;
+  text-align: center;
+}
+.vb-inv-report-stats > div + div { border-left: 1px solid var(--inv-report-line); }
+.vb-inv-report-stats dt { font-size: 11px; font-weight: 700; letter-spacing: .1em; color: var(--inv-report-muted); }
+.vb-inv-report-stats dd { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: .04em; color: var(--inv-report-blue); }
+.vb-inv-report-stats [data-stat="titans"] dd,
+.vb-inv-report-stats [data-stat="lost"] dd { color: var(--inv-report-orange); }
+
+.vb-inv-report-units {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vb-inv-report-units li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 4px 8px;
+  border: 1px solid #52646d;
+  border-radius: 6px;
+  background: #0a1218cc;
+  text-align: center;
+}
+.vb-inv-report-units li.is-titan { border-color: var(--inv-report-orange); box-shadow: inset 0 0 18px #ff8a3d14; }
+.vb-inv-report-icon { display: grid; place-items: center; width: var(--inv-report-icon); height: var(--inv-report-icon); color: #f2f5f6; }
+.vb-inv-report-icon .vb-unit-icon { margin: 0 !important; }
+.vb-inv-report-unit-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: #c9d6dd;
+}
+.vb-inv-report-units strong { font-size: 19px; line-height: 1; font-weight: 800; color: var(--inv-report-blue); }
+.vb-inv-report-units li.is-titan strong { color: var(--inv-report-orange); }
+.vb-inv-report-none {
+  margin: 0;
+  padding: 16px;
+  border: 1px dashed var(--inv-report-line);
+  border-radius: 6px;
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: .16em;
+  color: var(--inv-report-muted);
+}
+
+.vb-inv-report-best {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border: 1px solid #6fc7ef80;
+  border-radius: 6px;
+  background: #6fc7ef0d;
+}
+.vb-inv-report-best strong { min-width: 0; overflow-wrap: anywhere; font-size: 20px; font-weight: 800; letter-spacing: .1em; color: var(--inv-report-blue); text-transform: none; }
+.vb-inv-report-best-stat { font-size: 13px; font-weight: 700; letter-spacing: .1em; white-space: nowrap; }
+.vb-inv-report-best-stat::before { content: ''; display: inline-block; height: 12px; margin-right: 18px; border-left: 1px solid var(--inv-report-line); vertical-align: -1px; }
+
+@media (max-width: 700px) {
+  .vb-inv-report { --inv-report-icon: 34px; margin: 0 0 14px; }
+  .vb-inv-report-title { font-size: 12px; letter-spacing: .16em; margin-bottom: 10px; gap: 10px; }
+  .vb-inv-report-waves { flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+  .vb-inv-report-pips { order: 1; flex-basis: 100%; gap: 4px; }
+  .vb-inv-report-pips i { height: 10px; border-radius: 3px; }
+  .vb-inv-report-waves-value { font-size: 15px; }
+  .vb-inv-report-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 10px; margin: 10px 0; padding: 8px 0; }
+  .vb-inv-report-stats > div { flex-direction: column; align-items: center; gap: 1px; padding: 0 4px; }
+  .vb-inv-report-stats > div:nth-child(3) { border-left: 0; }
+  .vb-inv-report-stats dt { font-size: 9px; letter-spacing: .06em; }
+  .vb-inv-report-stats dd { font-size: 18px; }
+  .vb-inv-report-units { grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 6px; }
+  .vb-inv-report-units li { padding: 7px 3px 6px; gap: 3px; }
+  .vb-inv-report-unit-name { font-size: 9px; letter-spacing: .03em; }
+  .vb-inv-report-units strong { font-size: 16px; }
+  .vb-inv-report-best { gap: 3px 12px; padding: 8px 10px; }
+  .vb-inv-report-best .vb-inv-report-label { flex-basis: 100%; text-align: center; font-size: 9px; }
+  .vb-inv-report-best strong { flex-basis: 100%; text-align: center; font-size: 17px; }
+  .vb-inv-report-best-stat { font-size: 11px; letter-spacing: .06em; }
+  .vb-inv-report-best-stat::before { display: none; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .vb-inv-report { --inv-report-icon: 28px; margin-bottom: 10px; }
+  .vb-inv-report-units li { padding: 6px 3px; }
+}
