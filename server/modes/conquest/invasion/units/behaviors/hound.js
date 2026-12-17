@@ -5,6 +5,7 @@
 //   - stepping out of the ring makes it skid into STAGGER, core up
 //   - enough damage on the core while it crouches breaks the pounce; in the air it drops out of the arc
 //   - close up it only bites, after a shorter crouch
+//   - shoot a leg pair off (legsF, legsR): it limps, slower, and cannot pounce or leap a wall any more
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
 
 export const HOUND = Object.freeze({
@@ -25,6 +26,9 @@ export const HOUND = Object.freeze({
 });
 
 const P = HOUND.pounce, B = HOUND.bite, W = HOUND.wall;
+const LEGS = ['legsF', 'legsR'];
+/** Lame: a pounce and a wall leap both push off with all four legs. */
+const lame = (u, api) => api.partsLost(u, LEGS) > 0;
 const WALL_SWING_MS = 500;
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -42,7 +46,7 @@ function nearbyPrey(u, api) {
 }
 
 function canPounce(u, api, t) {
-  if (t?.kind !== 'soldier' || t.ref.vehicleId || api.now < u.data.pounceAt) return false;
+  if (t?.kind !== 'soldier' || t.ref.vehicleId || api.now < u.data.pounceAt || lame(u, api)) return false;
   const d = flat(u, t.ref);
   if (d < P.min || d > P.max || t.ref.y - u.y > P.maxRise || u.y - t.ref.y > 6) return false;
   // Not the whole pack at once: a soldier has at most `perTarget` rings on him.
@@ -215,7 +219,7 @@ export default {
         const prey = nearbyPrey(u, api);
         if (prey && canPounce(u, api, prey)) return startPounce(u, api, prey);
       }
-      if (now >= (d.leapAt ?? 0) && now >= (d.chewUntil ?? 0)) {
+      if (now >= (d.leapAt ?? 0) && now >= (d.chewUntil ?? 0) && !lame(u, api)) {
         d.pounce = { wall: true };
         d.jolt = 0;
         api.setState(u, S.WINDUP, W.gatherMs);
@@ -257,6 +261,10 @@ export default {
     return hit.amount;
   },
 
-  onPartDestroyed() {},
+  onPartDestroyed(u, zoneId, api) {
+    const d = u.data;
+    d.pounce = null; d.bite = null; d.jolt = 0;
+    api.custom(u, 'part', zoneId);
+  },
   onDeath() {},
 };

@@ -8,7 +8,8 @@
 //   walls   ATTACK   hops sandbags, hacks at anything taller.
 //
 // Raised blades can be shot off: that staggers it out of the attack, and every lost blade weakens
-// its cuts. With both gone it cannot leap.
+// its cuts. With both gone it is disarmed: it never cuts, leaps or chases again, it just runs on for
+// the post, climbs sandbags and shoulders walls (slowly).
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
 
 export const SCYTHE = Object.freeze({
@@ -22,14 +23,17 @@ export const SCYTHE = Object.freeze({
   hack: Object.freeze({ swingMs: 700, cutMs: 140 }),
   climb: Object.freeze({ maxHeight: 1.3, speed: 3.2 }),
   prowlSpeed: 2.6,
-  /** Cut damage by blades lost. */
-  power: Object.freeze([1, 0.6, 0.3]),
+  /** Cut damage by blades lost (the last entry is never used: with both gone it does not cut). */
+  power: Object.freeze([1, 0.6, 0]),
+  /** Disarmed: share of its wall damage that is left. */
+  bare: 0.4,
   /** Core damage while it is staggered. */
   punish: 1.35,
 });
 
 const BLADES = ['bladeR', 'bladeL'];
 const bladesLost = (u, api) => api.partsLost(u, BLADES);
+const disarmed = (u, api) => bladesLost(u, api) >= BLADES.length;
 const power = (u, api) => SCYTHE.power[bladesLost(u, api)];
 const stand = (u, api, dt) => { api.moveToward(u, dt, u.x, u.z); };
 const posOf = t => (t.kind === 'structure' ? t : t.ref);
@@ -58,7 +62,7 @@ function climbOver(u, api) {
 /** Room for the leap: nothing taller than a sandbag between here and the target, not too many leapers on it. */
 function mayLeap(u, api, t) {
   const L = SCYTHE.leap;
-  if (bladesLost(u, api) >= BLADES.length || Math.abs(t.y - u.y) > L.maxHeight) return false;
+  if (Math.abs(t.y - u.y) > L.maxHeight) return false;
   let others = 0;
   for (const o of api.unitsNear(u.x, u.z, 14)) {
     const a = o !== u && o.type === u.type ? o.data.act : null;
@@ -177,7 +181,8 @@ const ACTS = {
     api.face(u, s.x + 0.5, s.z + 0.5, 8, dt);
     if (!a.done && now >= a.hitAt) {
       a.done = true;
-      if (s.stage < 3) api.damageStructure(s, u.def.wallDps * SCYTHE.hack.swingMs / 1000 * Math.max(0.5, power(u, api)), u);
+      const share = disarmed(u, api) ? SCYTHE.bare : Math.max(0.5, power(u, api));
+      if (s.stage < 3) api.damageStructure(s, u.def.wallDps * SCYTHE.hack.swingMs / 1000 * share, u);
     }
     if (now >= a.until) u.data.act = null;
   },
@@ -239,6 +244,7 @@ export default {
     const d = u.data;
     if (api.staggered(u, dt)) { d.act = null; return; }
     if (d.act) { ACTS[d.act.kind](u, api, dt, d.act); return; }
+    if (disarmed(u, api)) { u.target = null; march(u, api, dt); return; }
     const enemy = api.findEnemy(u, { range: SCYTHE.sight, los: true });
     u.target = enemy?.id ?? null;
     if (enemy && Math.abs(enemy.y - u.y) < 4) {

@@ -138,6 +138,61 @@ dem Faktor der Schwierigkeit. ABBOT, CATHEDRAL und von anderen Gegnern
 ausgeworfene Einheiten steigen nie auf. Ein Abschuss gibt doppelten Supply und
 doppelte XP.
 
+### Teile und ihre Folgen
+
+Fast jede Einheit hat Teile mit eigener HP (`hp` auf einer Trefferzone in
+`shared/invasion/units/<id>.js`). Ein Teiltreffer schadet auch dem Körper; ist das
+Teil kaputt, fällt es ab (Client: `breaks` im Modell), die Einheit wird kurz
+betäubt oder gebremst und das Verhalten ändert sich wirklich, nicht nur optisch.
+Ausnahme: MITE (kein Platz für Teile, 40 HP). Teile stecken im `parts`-Bitfeld
+der Einheit; die Codex-Seite liest sie aus den Definitionen.
+
+| Einheit | Teile (HP) | Folge, wenn das Teil weg ist |
+| --- | --- | --- |
+| ACOLYTE | Gewehr (40), nur beim Anlegen sichtbar | Keine Salven mehr; läuft 1,35-fach schnell los und schlägt mit den Fäusten, hackt auch auf Mauern |
+| SCYTHE | Klinge links / rechts (je 50), nur erhoben | Eine Klinge: Schnitt und Sprung mit 60 % Wirkung. Beide: entwaffnet, schneidet und springt nie mehr, rennt trotzdem zum Posten und hackt blockierende Mauern mit 40 % |
+| MOTH | Flügel links / rechts (je 20) | Ein Flügel: humpelt mit 55 % Tempo tief (2,6 bis 5 m), taucht nicht mehr. Beide: Absturz mit kleiner Explosion |
+| BELLRINGER | Glocke (150, Schwachstelle) | Glocke kaputt = sie zündet sofort (Explosion, die auch Choir in der Nähe trifft); sie hat keine Fähigkeit, die ohne Glocke weiterläuft |
+| WARDEN | Turmschild (240), fängt Kugeln von vorn | Schild weg: Betäubung, danach stürmt er in einer markierten Bahn, schneller (x1,35), dreht schneller, Waffe feuert schneller |
+| CANTOR | Pfeifenrack (110, Schwachstelle) | Geladenes Rack kocht über; keine Raketen und kein Flugabwehrfeuer mehr, nur noch die Seitenwaffe, langsamer |
+| DEACON | Halo-Triebwerk (110, Schwachstelle) | Kein Jetpack-Sprung mehr, läuft nur noch (3,2 m/s), betäubt; ein Treffer beim Anlaufen oder im Flug wirft ihn aus der Bahn |
+| MASON | Schweißarm mit Brenner (110) | Kein Brenner, kein Auftrag (Brücke, Krater), kein Feldgeschütz mehr; die Arbeit in der Hand ist verloren, er läuft nur noch weiter und schlägt Mauern mit 40 % |
+| HOUND | Vorderbeine / Hinterbeine (je 45) | Hinkt mit 70 % Tempo und kann weder anspringen noch über Mauern setzen; ein Sprung im Anlauf bricht ab, er nagt an der Mauer |
+| VIGIL | Geschützkopf (240) | Das Geschütz ist tot: kein Aufschalten, kein Schuss mehr. Der Rumpf bleibt als Deckung stehen und sperrt weiter das Zurückholen des Postens |
+| SEXTON | Bohrarm links / rechts (je 240) | Bohrt nur noch mit 50 % (ein Arm) oder 20 % (kein Arm), Schlag kürzer und schwächer |
+| SERAPH | Rotoren (je 420, Schwachstelle), Raketenkästen (je 240) | Ein Rotor: langsamer und betäubt, zwei: Absturz. Fehlende Kästen: weniger Raketen, ohne beide stürzt er sich im Sturzflug auf das Ziel |
+| ARK | Triebwerke (je 900, Schwachstelle) | Ein Triebwerk: tiefer, 65 % Tempo, langsamere Absetzer. Beide: Absturz |
+| MITE | keine | – |
+| PLOWSHARE | Ketten, Schild, Auge | geplant (anderes Paket) |
+| STILT | Kanone | geplant (anderes Paket) |
+| CENSER | Beine | geplant (anderes Paket) |
+
+Teile am Boden sind nur dann trefferfähig, wenn die Einheit sie zeigt: Gewehr und
+Klingen gelten nur in den Zuständen, in denen sie erhoben sind.
+
+### Leichte Einheiten gegen Fahrzeuge
+
+Choir-Kugeln waren gegen schwere Rümpfe machtlos (Klasse `mg` gegen Panzer: Faktor
+0), Beißen und Klauen trafen ohne Trefferpunkt. Jetzt zählen sie in
+`server/modes/conquest/invasion/units/api.js`: ACOLYTE-Bolzen und andere
+`mg`-Treffer wirken auf schwere Rümpfe als `he` (Faktor 0,35, dazu die Teilmultiplikatoren des Panzermodells), auf mittlere
+(AA-Panzer) als `hmg`; Jeeps und Flugzeuge behalten `mg`. Nahkampf gegen einen Panzer kommt mit
+Ursprung knapp über dem Boden an, so dass das Panzermodell (Ketten, Wanne) greift, und
+zählt 1,25-fach. Ein Dutzend MITEs, die sich an einen Kampfpanzer hängen, kosten ihn
+in 8 s rund ein Viertel seiner HP und füllen seinen Ketten-Pool; ein einzelner
+ACOLYTE kratzt kaum. Überrollen und Rammen (`vehicles-invasion.js`) sind
+unverändert stark. Conquest ist nicht berührt.
+
+### Krater und Wegfindung
+
+Das Flowfield (`units/nav.js`) bewertet offene Mulden (mindestens zwei Blöcke tief, auf
+mindestens drei Seiten innerhalb von 8 m von Wänden umgeben, kein Dach darüber) mit
+Zuschlag pro Tiefe (`PIT_COST`). Bodeneinheiten laufen so um frische Krater herum,
+wo es einen Weg drum herum gibt; füllt ein Krater die ganze Gasse, wird er
+weiterhin durchquert. Auf der unberührten Karte gelten rund 3 % der Zellen als
+Mulde (vorhandene Krater). Der MASON, der Krater auf Bahnen einebnet
+(`masonry.js`), ist unverändert.
+
 ## Wellen
 
 Ein Direktor kauft jede Welle aus einem Budget: Punkte je Welle

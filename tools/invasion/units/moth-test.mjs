@@ -174,10 +174,22 @@ const hit = (u, zone, amount) => u.body.markHit(zone, null, 'small').takeDamage(
   reset();
   const u = moth(9, 1e9);
   f.run(1500);
-  hit(u, 'wingR', 15);
+  hit(u, 'wingR', 10);
   ok(!u.motion, 'one hit on a wing is not enough');
-  hit(u, 'wingR', 15);
-  ok(u.alive && u.motion?.kind === 'crash' && u.state === UNIT_STATE.DYING, 'a shot-off wing sends it spinning down');
+  hit(u, 'wingR', 10);
+  ok(u.alive && !u.motion && u.data._speed.limp.factor < 1, 'one wing gone: it limps on, slower');
+  u.data.readyAt = game.now;
+  let high = 0, dived = false;
+  for (let i = 0; i < 50; i++) {
+    f.run(120);
+    dived ||= u.state === UNIT_STATE.WINDUP || u.state === UNIT_STATE.SPECIAL;
+    if (i >= 25) high = Math.max(high, u.y - GROUND);
+  }
+  ok(!dived && u.alive, 'and it no longer dives');
+  ok(high < MOTH.limp.altitude[1] + 1.5, `circling low (${high.toFixed(1)} m)`);
+  hit(u, 'wingL', 10);
+  hit(u, 'wingL', 10);
+  ok(u.alive && u.motion?.kind === 'crash' && u.state === UNIT_STATE.DYING, 'the second wing sends it spinning down');
   ok(f.runUntil(() => !u.alive, 8000) < 8000 && u.y < GROUND + 3, 'and it crashes on the ground');
 }
 

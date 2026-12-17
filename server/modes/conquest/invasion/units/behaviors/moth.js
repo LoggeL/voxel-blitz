@@ -6,8 +6,9 @@
 //   ATTACK   three arc pulses from about 3 m away, into that ring
 //   SPECIAL2 afterwards drained, low and slow for a moment: the punish window
 //   STAGGER  hit during the dive or the zap: shorted out, it drops to head height
-// Answers: step out of the ring, get behind cover, swat it mid-dive, or shoot off a fan wing
-// (it spins down and crashes). A drone killed while charged bursts and hurts the flock around it.
+// Answers: step out of the ring, get behind cover, swat it mid-dive, or shoot off a fan wing: one and it
+// limps (slow, low, no more dives), both and it spins down and crashes. A drone killed while charged
+// bursts and hurts the flock around it.
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
 
 export const MOTH = Object.freeze({
@@ -35,6 +36,8 @@ export const MOTH = Object.freeze({
   /** Damage taken during dive and zap that shorts the drone out. */
   interrupt: 12,
   staggerMs: 1000,
+  /** One wing gone: it circles at this share of its speed, this low, and no longer dives. */
+  limp: Object.freeze({ speed: 0.55, altitude: Object.freeze([2.6, 5]) }),
   burst: Object.freeze({ radius: 3, units: 40, delayMs: 120 }),
   crash: Object.freeze({ damage: 12, radius: 2.6, units: 35 }),
 });
@@ -45,6 +48,7 @@ const between = ([a, b], k) => a + (b - a) * k;
 const aimY = target => (target.kind === 'vehicle' ? 1.4 : 1.1);
 const round2 = n => Math.round(n * 100) / 100;
 const attacking = phase => phase === 'dive' || phase === 'zap';
+const WINGS = ['wingL', 'wingR'];
 
 // Where the model draws its charge ball: the point on the head part, turned by the head and body
 // angles of the model's ATTACK pose (models/moth.js).
@@ -171,7 +175,7 @@ function circle(u, api, dt, target) {
   }
   const radius = between(target ? MOTH.orbitRadius : MOTH.patrolRadius, d.size) + 1.6 * Math.sin(t * 0.83 + d.p1);
   d.ang += d.dir * 6.5 / radius * (0.8 + 0.35 * Math.sin(t * 1.3 + d.p1)) * dt;
-  const [low, high] = MOTH.altitude;
+  const [low, high] = api.partsLost(u, WINGS) ? MOTH.limp.altitude : MOTH.altitude;
   const altitude = clamp((low + high) / 2 + 2.2 * Math.sin(t * 0.61 + d.p2) + 0.8 * Math.sin(t * 2.7 + d.p3) + d.jy, low, high);
   api.hover(u, dt, {
     x: d.ax + Math.cos(d.ang) * radius + d.jx + d.sx,
@@ -251,7 +255,7 @@ export default {
     }
 
     circle(u, api, dt, target);
-    if (target && now >= d.readyAt && Math.hypot(target.x - u.x, target.z - u.z) <= MOTH.diveRange) {
+    if (target && now >= d.readyAt && !api.partsLost(u, WINGS) && Math.hypot(target.x - u.x, target.z - u.z) <= MOTH.diveRange) {
       if (mayDive(u, api, target) && startDive(u, api, target)) return;
       d.readyAt = now + 200 + api.rand() * 300;
     }
@@ -278,9 +282,15 @@ export default {
 
   onPartDestroyed(u, zoneId, api) {
     api.custom(u, 'part', zoneId);
-    if (zoneId !== 'wingL' && zoneId !== 'wingR') return;
-    u.data.phase = 'down';
+    if (!WINGS.includes(zoneId)) return;
     u.data.chargedUntil = 0;
+    if (api.partsLost(u, WINGS) < WINGS.length) {
+      // One wing left: whatever it was doing is over, it wobbles on slowly.
+      if (attacking(u.data.phase)) recover(u, api, MOTH.recoverMs);
+      api.speedMul(u, 'limp', MOTH.limp.speed);
+      return;
+    }
+    u.data.phase = 'down';
     api.crash(u, { ...MOTH.crash, structureDamage: 0, style: 'arc', spin: zoneId === 'wingL' ? -7 : 7 });
   },
 

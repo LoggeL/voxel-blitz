@@ -5,7 +5,8 @@
 //   WINDUP    it has somebody: a sight line and a ring at their feet for 1 s. Break line of sight and the lock is gone.
 //   ATTACK    six bolts at a point that follows the target slowly, so running sideways beats most of them.
 //   SPECIAL2  the gun vents for 1.4 s. Nothing fires.
-// Explosives do 1.6 times their damage, the lantern on top takes double.
+// Explosives do 1.6 times their damage, the lantern on top takes double. Shoot the gun head to pieces (the
+// `head` part) and it never locks or fires again: a dead gun that still blocks the post and the shots.
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
 
 export const VIGIL = Object.freeze({
@@ -123,6 +124,7 @@ export default {
     const d = u.data, now = api.now;
     settle(u, api, dt);
     u.vx = u.vz = 0;
+    if (api.partLost(u, 'head')) { u.target = null; return; }
     if (d.phase === 'unfold') {
       if (now < d.readyAt) return;
       idle(u, api);
@@ -169,7 +171,10 @@ export default {
     return hit.explosive ? hit.amount * V.explosive : hit.amount;
   },
 
-  onPartDestroyed() {},
+  onPartDestroyed(u, zoneId, api) {
+    idle(u, api);
+    api.custom(u, 'part', zoneId);
+  },
 
   onDeath(u, api) {
     api.fx('tend', ringKey(u));

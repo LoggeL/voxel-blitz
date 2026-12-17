@@ -99,6 +99,7 @@ import { raycastVoxels } from '../../../../../shared/raycast.js';
 import { AIR, BEDROCK, BLOCK_HARDNESS, DIRT, GRASS, SAND } from '../../../../../shared/world/blocks.js';
 import { nearestCombatPoint } from '../../../../../shared/player-hitboxes.js';
 import { UNIT_STATE } from '../../../../../shared/invasion/wire.js';
+import { vehicleDef } from '../../../../../shared/vehicle-defs.js';
 import { evHit, hitFrom } from '../../../../protocol/events.js';
 import { destroyBlockDirect } from '../../../../sim/combat.js';
 import { markLaunched } from '../../../../sim/player.js';
@@ -115,6 +116,18 @@ const SOFT_HARDNESS = 35;
 const soft = id => BLOCK_HARDNESS[id] <= SOFT_HARDNESS && id !== AIR && id !== GRASS && id !== DIRT && id !== SAND;
 /** Units at least this wide rise onto steps smoothly instead of snapping. */
 const LARGE_RADIUS = 1.4;
+/**
+ * Choir small arms against a hull. Class 'mg' does nothing to heavy plating (x0) and next to nothing to medium
+ * (x0.1), which made a tank immune to a whole firing line: there a bolt counts as 'he' (heavy x0.35) or 'hmg'
+ * (medium x0.3). One shooter still barely scratches a tank, a dozen wear it down. Jeeps and aircraft keep 'mg'.
+ */
+const BOLT_CLASS = Object.freeze({ heavy: 'he', medium: 'hmg' });
+const boltClass = (hull, cls) => (cls === 'mg' ? BOLT_CLASS[vehicleDef(hull)?.armor] ?? cls : cls);
+/**
+ * Claws, jaws and blades against heavy plating: the blow lands low on the hull next to the attacker (a tank's
+ * tracks or tub, shared/tank-armor.js, so a swarm can wear its running gear down) and counts `HEAVY_MELEE` times.
+ */
+const HEAVY_MELEE = 1.25;
 const round2 = n => Math.round(n * 100) / 100;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const yawToward = (dx, dz) => Math.atan2(-dx, -dz);
@@ -669,7 +682,7 @@ export function createApi(system) {
         hurtSoldier(u, victim, damage, weaponKey(style), end);
       } else if (hull && hull.vehicle.team === 'alpha') {
         end = at(hull.distance);
-        engine.vehicles.damage(hull.id, damage, u.body, { cls: 'mg', point: end });
+        engine.vehicles.damage(hull.id, damage, u.body, { cls: boltClass(hull.vehicle, 'mg'), point: end });
       } else {
         end = at(wallT);
         const s = wall ? structures().atCell(wall.x, wall.y, wall.z) : null;
@@ -740,7 +753,9 @@ export function createApi(system) {
       const t = target.ref, dx = t.x - u.x, dz = t.z - u.z, d = Math.hypot(dx, dz);
       if (target.kind === 'vehicle') {
         if (d > reach + 2.5) return false;
-        engine.vehicles.damage(t.id, damage, u.body, { cls: 'he' });
+        const heavy = vehicleDef(t)?.armor === 'heavy';
+        engine.vehicles.damage(t.id, heavy ? damage * HEAVY_MELEE : damage, u.body,
+          { cls: 'he', ...(heavy && { origin: [u.x, u.y + Math.min(0.7, u.def.height * 0.4), u.z] }) });
         return true;
       }
       if (d > reach + 0.5 || Math.abs(t.y - u.y) > u.def.height + 1 || !policy.canDamage(u.body, t)) return false;
@@ -1144,7 +1159,7 @@ export function createApi(system) {
     damageVehicle(u, target, amount, { cls = 'he', point = null } = {}) {
       const v = target?.ref ?? target;
       if (!v || !(v.hp > 0)) return false;
-      return engine.vehicles.damage(v.id, amount, u.body, { cls, point, origin: [u.x, u.y + 1, u.z] });
+      return engine.vehicles.damage(v.id, amount, u.body, { cls: boltClass(v, cls), point, origin: [u.x, u.y + 1, u.z] });
     },
 
     telegraph(x, y, z, radius, ms, style = 'mortar') {
