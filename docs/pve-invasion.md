@@ -110,13 +110,13 @@ Schwachstellen ignorieren die Klasse): `light` 1,0 · `medium` 0,6 ·
 | `cantor` | CANTOR | medium | 210 | 3,0 | 2,1 | Orgelpfeifen-Raketen auf Distanz, gern auf Türme | Pfeifenrack | 5 |
 | `deacon` | DEACON | medium | 250 | 4,0 | 2,2 | Jetpack, setzt hinter Mauern auf | Halo-Triebwerk | 5 |
 | `sexton` | SEXTON | heavy | 1400 | 2,6 | 2,8 | Zwei Bohrer, frisst sich durch Mauern | Rückenkern | 6 |
-| `stilt` | STILT | heavy | 2200 | 3,4 | 6,0 | Läufer mit Maschinenkanone, tritt Mauern ein | Bauchkern, Knie | 6 |
+| `stilt` | STILT | heavy | 2200 | 3,4 | 6,0 | Läufer mit Maschinenkanone, tritt Mauern ein | Bauchkern, Knie (Kanone als Teil) | 6 |
 | `ark` | ARK | heavy | 3000 | 14 | 5,0 | Fliegender Transporter, setzt Trupps hinter der Mauer ab | Triebwerke | 6 |
-| `censer` | CENSER | heavy | 900 | 2,4 | 2,6 | Mörser über die Mauer | Rauchfass-Kern | 7 |
+| `censer` | CENSER | heavy | 620 | 2,4 | 2,6 | Mörser über die Mauer | Rauchfass-Kern (Rohr und Beine als Teile) | 7 |
 | `seraph` | SERAPH | heavy | 1600 | 12 | 2,5 | Kampfflieger mit Raketenkästen | Rotoren (zwei weg = Absturz) | 8 |
-| `plowshare` | PLOWSHARE | siege | 3500 | 5,0 | 3,2 | Ramme: nimmt Anlauf und reißt eine breite Bresche | Heckkühler | 9 |
-| `abbot` | ABBOT | siege | 11000 | 3,0 | 4,2 | Belagerungspanzer, Kanone und Koax-MG. Miniboss in Welle 6, kommt in 10 und 12 wieder | Heckkern | 6 |
-| `organist` | ORGANIST | siege | 4500 | 1,8 | 6,5 | Sechsbeinige Artillerie, angekündigte Salven auf Mauern und Posten | Pfeifenkern | 11 |
+| `plowshare` | PLOWSHARE | siege | 3500 | 5,0 | 3,2 | Ramme: nimmt Anlauf und reißt eine breite Bresche | Heckkühler (Ketten, Schaufel, Auge als Teile) | 9 |
+| `abbot` | ABBOT | siege | 11000 | 3,0 | 4,2 | Belagerungspanzer, Kanone und Koax-MG. Miniboss in Welle 6, kommt in 10 und 12 wieder | Heckkern (Ketten, Sponsons als Teile) | 6 |
+| `organist` | ORGANIST | siege | 4500 | 1,8 | 6,5 | Sechsbeinige Artillerie, angekündigte Salven auf Mauern und Posten | Pfeifenkern (Wangenkanonen als Teile) | 11 |
 | `basilica` | BASILICA | siege | 20000 | 1,2 | 14,2 | Fahrende Festung mit Turmgeschützen und Haubitze, lässt alle 15 s Truppen über die Zugbrücke raus | Fabrikkern | 10 |
 | `vigil` | VIGIL | medium | 700 | 0 | 2,75 | Feldgeschütz: steht kurz nach dem Fall einer Linie auf deren Posten, sperrt das Zurückholen | Laterne oben | – |
 | `cathedral` | CATHEDRAL | siege | 14000 | 1,0 | 24 | Boss: vier Geschütze, Stampfer, wirft Mites aus, läuft durch Mauern | Kniekerne, danach Herzkern | 12 |
@@ -127,6 +127,26 @@ Geschütztürme je 1.400 HP (Knie: 2.400). Sie marschiert mit 2,5 m/s, kämpft m
 1,0 m/s und dreht langsam, damit man an die Knie kommt. ABBOT, BASILICA und
 CATHEDRAL kommen immer hinten in der Mitte (Forge) rein und laufen die ganze
 Karte; alle anderen erscheinen 130 bis 190 m vor der Front.
+
+### Schwere Gegner sind modular
+
+Die schweren Einheiten bestehen aus Teilen mit eigenen HP; fällt eines, hat das
+eine Folge auf dem Server, und das Modell wirft das Teil sichtbar ab:
+
+- **PLOWSHARE**: Ketten (je 700 HP, Sprengstoff voll, Kugeln 30 %): eine weg =
+  60 % Tempo, beide weg = steht still, kann nur noch heben, kein Anlauf; danach
+  dampft der Motor regelmäßig ab (Kühler offen). Schaufel (1.500 HP, Raketen
+  zählen zur Hälfte): weg = Ramme dellt Mauern nur noch (30 %), Kugeln prallen
+  nicht mehr ab. Auge (300 HP): weg = längeres Anlaufen (3 s) und schiefe Bahn.
+- **STILT**: Kanone samt Lauf (500 HP) ist ein Teil: weg = schießt nie wieder,
+  läuft heran und tritt. Knie wie bisher.
+- **CENSER**: Beine (je 160 HP): eins weg = 75 % Tempo; zwei auf einer Seite oder
+  drei insgesamt = es steht fest, schießt aber weiter. Kern (250) und Rohr (180)
+  bleiben zusammen unter den 620 HP.
+- **ABBOT**: Sponson-Doppelläufe (je 500 HP, Kugeln 30 %) feuern kurze Salven auf
+  alles vor dem Rumpf in Reichweite; weg = diese Seite schweigt. Ketten wie bisher.
+- **ORGANIST**: Wangenkanonen (je 600 HP, Kugeln 30 %) werfen alle paar Sekunden
+  eine Granate auf Ziele im Nahbereich vor dem Rumpf; weg = diese Seite schweigt.
 
 ### Aufgestiegene Gegner
 

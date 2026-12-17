@@ -5,7 +5,8 @@
  * the unit heaves up and the fan swings open (`pipes` is the orb's box in that pose); in every other state
  * it is plain plating. Destroying it silences the unit (the fan breaks off). The closed fan's boxes carry the
  * id `pipes` so they drop with it (outside SPECIAL that id is closed plating); the open leaves are `rack`,
- * either side of the orb.
+ * either side of the orb. The two cheek cannons are parts as well: they cover what is inside the pipes' minimum
+ * range, and shot off, that side goes quiet.
  * States: WINDUP legs plant (2.6 s), SPECIAL pipes open and charge (3 to 4.2 s), ATTACK the fan shuts and
  * shells leave the back pipes one by one, SPECIAL2 pipes settle and legs unplant (2.2 s), STAGGER misfire.
  */
@@ -16,7 +17,8 @@ const leg = (id, side, z0, z1) => zone(id, [side < 0 ? -3.4 : 1.95, 0, z0], [sid
 // The fan's plating: over the core while it is shut, gone once it is shot off.
 const fan = (min, max) => zone('pipes', min, max, { states: Object.freeze(Object.values(UNIT_STATE).filter(s => s !== UNIT_STATE.SPECIAL)), dropOnBreak: true });
 const leaf = side => zone('rack', [side < 0 ? -2.25 : 0.8, 3.95, -0.85], [side < 0 ? -0.8 : 2.25, 6.6, 1.7], { states: Object.freeze([UNIT_STATE.SPECIAL]) });
-const cannon = (id, side) => zone(id, [side < 0 ? -1.6 : 0.92, 2.35, -5], [side < 0 ? -0.92 : 1.6, 3.8, -2.7]);
+const cannon = (id, side) => zone(id, [side < 0 ? -1.6 : 0.92, 2.35, -5], [side < 0 ? -0.92 : 1.6, 3.8, -2.7],
+  { hp: 600, bullets: 3, stagger: 700, dropOnBreak: true });
 
 export default Object.freeze({
   id: 'organist',

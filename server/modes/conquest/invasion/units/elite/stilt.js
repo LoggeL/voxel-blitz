@@ -39,8 +39,8 @@ function plant(u, api, f, w) {
 
 function crankStep(u, api, f) {
   const d = u.data, c = f.crank, now = api.now;
-  // A stagger, a lost knee or the fall takes the stance away, and the shell with it.
-  if (d.kick !== c.hold || u.state === S.STAGGER || d.crippled || api.partsLost(u, KNEES) > 0) {
+  // A stagger, a lost knee or the fall takes the stance away, and the shell with it; so does the gun.
+  if (d.kick !== c.hold || u.state === S.STAGGER || d.crippled || api.partsLost(u, KNEES) > 0 || api.partLost(u, 'gun')) {
     f.crank = null;
     return;
   }
@@ -61,7 +61,7 @@ export default {
     const d = u.data, f = d.flush, now = api.now;
     if (!f || !u.alive) return;
     if (f.crank) return crankStep(u, api, f);
-    if (d.crippled || api.partsLost(u, KNEES) > 0) { f.watch = null; return; }
+    if (d.crippled || api.partsLost(u, KNEES) > 0 || api.partLost(u, 'gun')) { f.watch = null; return; }
     // It remembers whoever it last settled its gun on.
     const t = d.phase === 'windup' || d.phase === 'burst' ? d.lock : null;
     if (t && living(t)) {

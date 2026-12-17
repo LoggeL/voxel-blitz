@@ -102,7 +102,7 @@ const f = fixture();
   u.body.markHit('core', null, 'small').takeDamage(100, false, null, 'test');
   ok(Math.abs(before - u.hp - 300) < 1, 'the core takes triple');
   const bar = f.units.bossSnapshot();
-  ok(bar?.name === 'ABBOT' && bar.parts.map(p => p.id).join() === 'trackL,trackR', 'it has a boss bar with both tracks');
+  ok(bar?.name === 'ABBOT' && bar.parts.map(p => p.id).join() === 'trackL,trackR,sponsonL,sponsonR', 'it has a boss bar with both tracks and both sponsons');
   u.body.markHit('trackL', null, 'explosive').takeDamage(950, false, null, 'rocket');
   ok(u.parts === 1 && u.state === S.STAGGER, 'blowing a track off staggers it');
   ok(Math.abs(f.api.speedOf(u) - 1.8) < 0.01, 'and slows it');

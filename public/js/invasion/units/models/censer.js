@@ -31,7 +31,7 @@ const LEGS = [
     a0: Math.atan2(dx, dz),
     l1: Math.hypot(kr, ky), l2: Math.hypot(reach - kr, foot[1] - hip[1] - ky),
     t1: Math.atan2(ky, kr), t2: Math.atan2(foot[1] - hip[1] - ky, reach - kr),
-    thigh: `thigh${spec.tag}`, shin: `shin${spec.tag}`,
+    thigh: `thigh${spec.tag}`, shin: `shin${spec.tag}`, zone: `leg${spec.tag}`,
   };
 });
 
@@ -471,6 +471,12 @@ export default {
       swingX += Math.sin(ts * 3.1) * 0.25; swingZ += Math.sin(ts * 2.4) * 0.25;
     }
 
+    // A shot-off leg drops its corner of the hull (right is +X, the front is -Z, +rx lifts the front).
+    for (const L of LEGS) {
+      if (!u.lost(L.zone)) continue;
+      my -= 0.07; bx += L.sz * 0.04; bz -= L.sx * 0.05;
+    }
+
     st.bx = bx; st.by = by; st.bz = bz; st.mx = mx; st.my = my; st.mz = mz;
     p.rot('body', bx, by, bz);
     p.move('body', mx, my, mz);
@@ -512,7 +518,8 @@ export default {
     }
   },
 
-  breaks: { core: ['censer'], barrel: ['tube'] },
+  // A leg's thigh takes its shin along.
+  breaks: { core: ['censer'], barrel: ['tube'], ...Object.fromEntries(LEGS.map(L => [L.zone, [L.thigh]])) },
 
   // A broken salvo or a burst censer: sparks and smoke from where the coal hangs.
   custom(name, args, ctx) {

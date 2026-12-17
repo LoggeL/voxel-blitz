@@ -4,9 +4,12 @@
 //           then fires (ATTACK). Prefers walls and defence turrets, hulls first, soldiers every other shot.
 //   coax    bursts at soldiers between shells (SPECIAL), while it keeps rolling. The stream starts short
 //           of the target and walks onto it.
+// Beside them the two sponson guns, fixed to the hull, give short bursts at whoever is close in front of it (inside
+// the cannon's minimum range); a sponson shot off, that gun is silent.
 // The answers: step out of the ring, sprint or take cover when the tracers walk in, get inside the
-// barrel's minimum range, get behind it for the core (turret and hull need seconds to come round),
-// blow a track off, or break a shell by hitting the core hard during the WINDUP (STAGGER).
+// barrel's minimum range (past the sponsons, or after shooting them off), get behind it for the core (turret
+// and hull need seconds to come round), blow a track off, or break a shell by hitting the core hard during the
+// WINDUP (STAGGER).
 //
 // Client events (api.custom): charge ms x y z | fire | coax | misfire | enrage | part zoneId
 // The shell's ring is keyed with u.n: a shot that never leaves takes it back with fx 'tend'.
@@ -36,6 +39,9 @@ export const ABBOT = Object.freeze({
     onTarget: 0.3,
     driveSpeed: 0.6,
   }),
+  /** Hull guns: a burst each at the nearest target within `arc` radians of the hull's heading, one gun after the other. */
+  sponson: Object.freeze({ range: 26, arc: 0.7, lockMs: 450, burst: 3, gapMs: 100, pauseMs: 2200, firstMs: 1200, offsetMs: 1000,
+    damage: 6, spread: 0.03 }),
   /** Damage taken during one WINDUP that breaks the shot. */
   interrupt: Object.freeze({ core: 450, explosive: 900, staggerMs: 2800, lockoutMs: 9000, reloadMs: 5200 }),
   /** Below this health share the reloads shorten and the coax bursts grow. */
@@ -48,6 +54,8 @@ export const ABBOT = Object.freeze({
 // trunnion PIVOT ahead of it at GUN_Y. The muzzles are measured from the trunnion. The model clamps to the same pitch.
 const RING_Z = -0.05, GUN_Y = 2.98, PIVOT = 1.15, ROOT = 1.4, MUZZLE = 3.9;
 const COAX = Object.freeze({ length: 1.4, side: 0.74, up: 0.22 });
+// Muzzles of the sponson pipes in unit space (models/abbot.js buildSponson).
+const SPONSONS = Object.freeze([{ id: 'sponsonL', muzzle: [-1.45, 1.98, -3.0] }, { id: 'sponsonR', muzzle: [1.45, 1.98, -3.0] }]);
 const PITCH_MIN = -0.2, PITCH_MAX = 0.6;
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -215,6 +223,49 @@ function coaxStep(u, api, dt) {
   }
 }
 
+/** The nearest target in the sponsons' cone in front of the hull and in sight, or null. Rescanned a few times a second. */
+function sponsonTarget(u, api) {
+  const d = u.data, now = api.now, P = ABBOT.sponson;
+  if (now >= d.sponsonScan) {
+    d.sponsonScan = now + 300;
+    d.sponsonTarget = null;
+    let best = Infinity;
+    for (const t of api.enemiesNear(u.x, u.y, u.z, P.range)) {
+      const dist = flat(u, t);
+      if (dist >= best || Math.abs(wrap(Math.atan2(u.x - t.x, u.z - t.z) - u.yaw)) > P.arc) continue;
+      if (!api.canSee(u, t.x, t.y + 1.1, t.z)) continue;
+      best = dist;
+      d.sponsonTarget = t;
+    }
+  }
+  const t = d.sponsonTarget;
+  if (!t) return null;
+  if (t.kind === 'soldier' ? t.ref.state !== 'alive' : !(t.ref.hp > 0)) return (d.sponsonTarget = null);
+  t.x = t.ref.x; t.y = t.ref.y; t.z = t.ref.z;
+  return t;
+}
+
+/** Each intact sponson locks on, then fires its burst; they take turns by their offsets. */
+function sponsons(u, api) {
+  const d = u.data, now = api.now, P = ABBOT.sponson;
+  SPONSONS.forEach((gun, i) => {
+    const g = d.sponson[i];
+    if (api.partLost(u, gun.id)) { g.left = 0; return; }
+    const t = sponsonTarget(u, api);
+    if (g.left > 0) {
+      if (now < g.at) return;
+      g.left--;
+      g.at = now + P.gapMs;
+      if (t) api.hitscan(u, { from: api.localToWorld(u, gun.muzzle), to: [t.x, t.y + 1.1, t.z], damage: P.damage, spread: P.spread, style: 'bolt', range: P.range + 20 });
+      return;
+    }
+    if (!t || now < g.readyAt) return;
+    g.left = P.burst;
+    g.at = now + P.lockMs;
+    g.readyAt = now + P.lockMs + P.pauseMs;
+  });
+}
+
 /** Follow the flow field, with a tank's turn rate on the hull. */
 function drive(u, api, dt, speedK) {
   const before = u.yaw;
@@ -237,13 +288,22 @@ export default {
     d.shots = 0;
     d.cannonAt = now + ABBOT.cannon.firstMs;
     d.coaxAt = now + ABBOT.coax.firstMs;
+    d.sponson = SPONSONS.map((gun, i) => ({ left: 0, at: 0, readyAt: now + ABBOT.sponson.firstMs + i * ABBOT.sponson.offsetMs }));
+    d.sponsonScan = 0;
+    d.sponsonTarget = null;
     u.aimYaw = u.yaw;
   },
 
   update(u, api, dt) {
     const d = u.data, now = api.now, C = ABBOT.cannon;
-    if (api.staggered(u, dt)) { if (d.act === 'aim') api.fx('tend', u.n); d.act = null; d.shot = null; d.coax = null; return; }
+    if (api.staggered(u, dt)) {
+      if (d.act === 'aim') api.fx('tend', u.n);
+      d.act = null; d.shot = null; d.coax = null;
+      for (const g of d.sponson) g.left = 0;
+      return;
+    }
     api.pushOut(u);
+    sponsons(u, api);
     if (d.act === 'aim') {
       lay(u, api, d.shot, dt, ABBOT.layTurn);
       api.moveToward(u, dt, u.x, u.z);
@@ -305,8 +365,9 @@ export default {
 
   onPartDestroyed(u, zoneId, api) {
     api.custom(u, 'part', zoneId);
-    const [x, y, z] = api.localToWorld(u, [zoneId === 'trackL' ? -1.6 : 1.6, 0.9, 0]);
-    api.fx('boom', round2(x), round2(y), round2(z), 2, 'shell');
+    const sponson = zoneId.startsWith('sponson');
+    const [x, y, z] = api.localToWorld(u, [zoneId.endsWith('L') ? -1.6 : 1.6, sponson ? 2.0 : 0.9, sponson ? -2.2 : 0]);
+    api.fx('boom', round2(x), round2(y), round2(z), sponson ? 1.4 : 2, 'shell');
   },
 
   onDeath(u, api) {
