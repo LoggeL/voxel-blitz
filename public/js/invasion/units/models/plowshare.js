@@ -1,5 +1,6 @@
 // PLOWSHARE: Iron Choir siege ram. A low tracked casemate behind a concave plough blade with bone ribs
 // and brass teeth; the rear radiator behind two louvred doors is the weak point (they swing open in STAGGER).
+// Parts that break off by their zone id: trackL, trackR (with their cleats and wheels), blade, eye.
 import { kit as K } from '../kit.js';
 
 const TAU = Math.PI * 2;
@@ -14,6 +15,9 @@ const AXLES = [
   { name: 'axle2', z: 0.68, y: 0.58, r: 0.44 },
   { name: 'axle3', z: END_R, y: END_Y, r: 0.45, sprocket: true },
 ];
+// Each side is its own part tree (belt, two cleat runs, four wheels) so a shot-off track takes all of it along.
+const TRACK_PARTS = 3 + AXLES.length;
+const SIDES = ['L', 'R'].map(side => ({ side, top: `treadTop${side}`, bot: `treadBot${side}`, axles: AXLES.map(ax => `${ax.name}${side}`) }));
 
 /**
  * Closed skin through a list of rings (each the same number of [x, y, z] points). Repeat a point for a hard
@@ -231,7 +235,7 @@ function buildEye(kit) {
   const { geo } = kit, z = -0.74, arc = 1.9;
   const out = [
     geo.cyl(0.53, 0.14, { mat: 'brass', seg: 16, at: [0, 2.8, z] }),
-    geo.lathe([[0.47, 0], [0.49, 0.1], [0.45, 0.22], [0.34, 0.32], [0.17, 0.385], [0.001, 0.4]], { seg: 16, at: [0, 2.84, z] }),
+    geo.lathe([[0.47, 0], [0.49, 0.1], [0.45, 0.22], [0.34, 0.32], [0.17, 0.385], [0.001, 0.4]], { mat: 'core', seg: 16, at: [0, 2.84, z] }),
     geo.torus(0.485, 0.05, { mat: 'amber', arc, seg: 12, tubeSeg: 4, rot: [0, arc / 2 + Math.PI / 2, 0], at: [0, 2.965, z] }),
     geo.slit(0.08, 0.3, { d: 0.09, rot: [0.2, 0, 0], at: [0, 2.99, z - 0.465] }),
     geo.box(0.06, 0.28, 0.06, { mat: 'brass', bevel: 0, at: [0, 3.29, z + 0.06] }),
@@ -241,53 +245,59 @@ function buildEye(kit) {
   return out;
 }
 
-function buildTracks(kit) {
+/** One side's track: the belt, the plates round the sprockets and the roller beam. */
+function buildTrack(kit, s) {
   const { geo } = kit, out = [];
   const path = []; // [z, y, angle of the outward normal]
   path.push([END_F, END_Y, -Math.PI / 2]);
   for (let i = 0; i <= 8; i++) path.push([END_R, END_Y, -Math.PI / 2 + i / 8 * Math.PI]);
   for (let i = 0; i <= 8; i++) path.push([END_F, END_Y, Math.PI / 2 + i / 8 * Math.PI]);
   path.pop();
-  for (const s of [-1, 1]) {
-    const rings = path.map(([cz, cy, a]) => {
-      const c = Math.cos(a), n = Math.sin(a);
-      return hard([[s * 1.06, cy + n * R_OUT, cz + c * R_OUT], [s * 1.68, cy + n * R_OUT, cz + c * R_OUT],
-        [s * 1.68, cy + n * R_IN, cz + c * R_IN], [s * 1.06, cy + n * R_IN, cz + c * R_IN]]);
-    });
-    out.push(loft(kit, rings, 'dark', { loop: true }));
-    for (const [cz, dir] of [[END_F, -1], [END_R, 1]]) {
-      for (let i = 1; i < 7; i++) {
-        const a = -Math.PI / 2 + i / 7 * Math.PI, c = Math.cos(a) * dir, n = Math.sin(a), r = R_OUT + 0.025;
-        out.push(geo.box(0.66, 0.075, 0.12, { mat: 'steel', bevel: 0, rot: [Math.atan2(c, n), 0, 0], at: [s * 1.37, END_Y + n * r, cz + c * r] }));
-      }
+  const rings = path.map(([cz, cy, a]) => {
+    const c = Math.cos(a), n = Math.sin(a);
+    return hard([[s * 1.06, cy + n * R_OUT, cz + c * R_OUT], [s * 1.68, cy + n * R_OUT, cz + c * R_OUT],
+      [s * 1.68, cy + n * R_IN, cz + c * R_IN], [s * 1.06, cy + n * R_IN, cz + c * R_IN]]);
+  });
+  out.push(loft(kit, rings, 'dark', { loop: true }));
+  for (const [cz, dir] of [[END_F, -1], [END_R, 1]]) {
+    for (let i = 1; i < 7; i++) {
+      const a = -Math.PI / 2 + i / 7 * Math.PI, c = Math.cos(a) * dir, n = Math.sin(a), r = R_OUT + 0.025;
+      out.push(geo.box(0.66, 0.075, 0.12, { mat: 'steel', bevel: 0, rot: [Math.atan2(c, n), 0, 0], at: [s * 1.37, END_Y + n * r, cz + c * r] }));
     }
-    out.push(geo.box(0.24, 0.6, 3.3, { mat: 'steel', bevel: 0.1, at: [s * 1.18, 0.68, 0.08] }),
-      geo.box(0.12, 0.13, 2.9, { mat: 'brass', bevel: 0, at: [s * 1.36, 1.06, 0.08] }));
   }
+  out.push(geo.box(0.24, 0.6, 3.3, { mat: 'steel', bevel: 0.1, at: [s * 1.18, 0.68, 0.08] }),
+    geo.box(0.12, 0.13, 2.9, { mat: 'brass', bevel: 0, at: [s * 1.36, 1.06, 0.08] }));
   return out;
 }
 
-function buildCleats(kit, y) {
+function buildCleats(kit, y, s) {
   const { geo } = kit, out = [];
-  for (const s of [-1, 1]) {
-    for (let z = END_F + 0.12; z < END_R - 0.05; z += LINK) out.push(geo.box(0.66, 0.075, 0.13, { mat: 'steel', bevel: 0, at: [s * 1.37, y, z] }));
+  for (let z = END_F + 0.12; z < END_R - 0.05; z += LINK) out.push(geo.box(0.66, 0.075, 0.13, { mat: 'steel', bevel: 0, at: [s * 1.37, y, z] }));
+  return out;
+}
+
+function buildAxle(kit, ax, s) {
+  const { geo } = kit, out = [], { z, y, r } = ax;
+  out.push(geo.lathe([[0, -0.17], [r - 0.07, -0.17], [r, -0.1], [r, 0.1], [r - 0.07, 0.17], [0, 0.17]], { mat: 'dark', seg: 12, rot: [0, 0, Math.PI / 2], at: [s * 1.4, y, z] }),
+    geo.cyl(r * 0.76, 0.05, { mat: ax.sprocket ? 'brass' : 'steel', axis: 'x', seg: 12, at: [s * 1.585, y, z] }),
+    geo.cyl(r * 0.36, 0.12, { mat: ax.sprocket ? 'ceramic' : 'brass', axis: 'x', seg: 8, at: [s * 1.6, y, z] }));
+  for (let i = 0; i < 4; i++) {
+    const a = i / 4 * TAU;
+    out.push(geo.box(0.07, 0.1, r * 0.4, { mat: ax.sprocket ? 'dark' : 'ceramic', bevel: 0, rot: [a, 0, 0],
+      at: [s * 1.615, y - Math.sin(a) * r * 0.55, z + Math.cos(a) * r * 0.55] }));
   }
   return out;
 }
 
-function buildAxle(kit, ax) {
-  const { geo } = kit, out = [], { z, y, r } = ax;
-  for (const s of [-1, 1]) {
-    out.push(geo.lathe([[0, -0.17], [r - 0.07, -0.17], [r, -0.1], [r, 0.1], [r - 0.07, 0.17], [0, 0.17]], { mat: 'dark', seg: 12, rot: [0, 0, Math.PI / 2], at: [s * 1.4, y, z] }),
-      geo.cyl(r * 0.76, 0.05, { mat: ax.sprocket ? 'brass' : 'steel', axis: 'x', seg: 12, at: [s * 1.585, y, z] }),
-      geo.cyl(r * 0.36, 0.12, { mat: ax.sprocket ? 'ceramic' : 'brass', axis: 'x', seg: 8, at: [s * 1.6, y, z] }));
-    for (let i = 0; i < 4; i++) {
-      const a = i / 4 * TAU;
-      out.push(geo.box(0.07, 0.1, r * 0.4, { mat: ax.sprocket ? 'dark' : 'ceramic', bevel: 0, rot: [a, 0, 0],
-        at: [s * 1.615, y - Math.sin(a) * r * 0.55, z + Math.cos(a) * r * 0.55] }));
-    }
-  }
-  return out;
+/** One side's running gear as parts: the belt, its two cleat runs and four wheels hang off `trackX`, so they break off with it. */
+function trackParts(kit, side, s, parent) {
+  const base = parent;
+  return [
+    { name: `track${side}`, parent: -1, pivot: [s * 1.37, 0.6, 0], geometry: buildTrack(kit, s), shadow: true },
+    { name: `treadTop${side}`, parent: base, pivot: [0, END_Y + R_OUT, 0], geometry: buildCleats(kit, END_Y + R_OUT + 0.025, s), shadow: false },
+    { name: `treadBot${side}`, parent: base, pivot: [0, 0.03, 0], geometry: buildCleats(kit, 0.034, s), shadow: false },
+    ...AXLES.map(ax => ({ name: `${ax.name}${side}`, parent: base, pivot: [0, ax.y, ax.z], geometry: buildAxle(kit, ax, s), shadow: false })),
+  ];
 }
 
 function buildFlap(kit) {
@@ -333,20 +343,19 @@ export default {
   id: 'plowshare',
   build(kit) {
     const flap = kit.merge(buildFlap(kit));
+    const hull = 2 * TRACK_PARTS;
     const parts = [
-      { name: 'tracks', parent: -1, pivot: [0, 0.6, 0], geometry: buildTracks(kit), shadow: true },
-      { name: 'treadTop', parent: 0, pivot: [0, END_Y + R_OUT, 0], geometry: buildCleats(kit, END_Y + R_OUT + 0.025), shadow: false },
-      { name: 'treadBot', parent: 0, pivot: [0, 0.03, 0], geometry: buildCleats(kit, 0.034), shadow: false },
-      ...AXLES.map(ax => ({ name: ax.name, parent: 0, pivot: [0, ax.y, ax.z], geometry: buildAxle(kit, ax), shadow: false })),
+      ...trackParts(kit, 'L', -1, 0),
+      ...trackParts(kit, 'R', 1, TRACK_PARTS),
       { name: 'hull', parent: -1, pivot: [0, 1.0, 0.3], geometry: buildHull(kit), shadow: true },
-      { name: 'eye', parent: 7, pivot: [0, 2.8, -0.74], geometry: buildEye(kit), shadow: false },
-      { name: 'arms', parent: 7, pivot: [0, 0.86, -0.3], geometry: buildArms(kit), shadow: false },
-      { name: 'blade', parent: 9, pivot: [0, 0.1, -3.1], geometry: buildBlade(kit), shadow: true },
-      { name: 'flapL', parent: 7, pivot: [-0.95, 1.8, 2.9], geometry: flap, shadow: false },
-      { name: 'flapR', parent: 7, pivot: [0.95, 1.8, 2.9], geometry: kit.mirror(flap), shadow: false },
-      { name: 'core', parent: 7, pivot: [0, 1.8, 2.7], geometry: buildCore(kit), shadow: false },
-      { name: 'flames', parent: 7, pivot: [0, 3.2, 1.88], geometry: buildFlames(kit), shadow: false },
-      { name: 'banner', parent: 7, pivot: [0, 2.52, 2.7], geometry: buildBanners(kit), shadow: false },
+      { name: 'eye', parent: hull, pivot: [0, 2.8, -0.74], geometry: buildEye(kit), shadow: false },
+      { name: 'arms', parent: hull, pivot: [0, 0.86, -0.3], geometry: buildArms(kit), shadow: false },
+      { name: 'blade', parent: hull + 2, pivot: [0, 0.1, -3.1], geometry: buildBlade(kit), shadow: true },
+      { name: 'flapL', parent: hull, pivot: [-0.95, 1.8, 2.9], geometry: flap, shadow: false },
+      { name: 'flapR', parent: hull, pivot: [0.95, 1.8, 2.9], geometry: kit.mirror(flap), shadow: false },
+      { name: 'core', parent: hull, pivot: [0, 1.8, 2.7], geometry: buildCore(kit), shadow: false },
+      { name: 'flames', parent: hull, pivot: [0, 3.2, 1.88], geometry: buildFlames(kit), shadow: false },
+      { name: 'banner', parent: hull, pivot: [0, 2.52, 2.7], geometry: buildBanners(kit), shadow: false },
     ];
     return { parts };
   },
@@ -473,6 +482,14 @@ export default {
       }
     }
 
+    // A shot-off track drops that side of the casemate onto its bogies (right is +X); with both gone it sits low.
+    const lostL = u.lost('trackL'), lostR = u.lost('trackR');
+    if (lostL || lostR) {
+      rz += (lostL ? 0.07 : 0) - (lostR ? 0.07 : 0);
+      py -= lostL && lostR ? 0.2 : 0.1;
+      rx -= lostL && lostR ? 0.03 : 0;
+    }
+
     if (st !== S.DYING) {
       const fl = A.flinch(u), rc = A.recoil(u, 7);
       rx += fl * 0.015 + rc * 0.05; px += fl * Math.sin(t * 60) * 0.015; pz += rc * 0.22;
@@ -509,9 +526,11 @@ export default {
     p.glow('blade', hullG);
 
     const off = ((roll % LINK) + LINK) % LINK - LINK / 2;
-    p.move('treadTop', 0, 0, -off);
-    p.move('treadBot', 0, 0, off);
-    for (let i = 0; i < AXLES.length; i++) p.rot(AXLES[i].name, -(roll / AXLES[i].r) % TAU, 0, 0);
+    for (const side of SIDES) {
+      p.move(side.top, 0, 0, -off);
+      p.move(side.bot, 0, 0, off);
+      for (let i = 0; i < AXLES.length; i++) p.rot(side.axles[i], -(roll / AXLES[i].r) % TAU, 0, 0);
+    }
 
     if (u.lost('blade')) p.hide('blade');
     if (u.lost('radiator')) { p.hide('flapL'); p.hide('flapR'); p.glow('core', 0.15); }
@@ -558,6 +577,16 @@ export default {
     const fx = ctx?.fx;
     if (!fx || u.dist > 110) return;
     const d = u.data, S = K.anim.STATE;
+    const lostL = u.lost('trackL'), lostR = u.lost('trackR');
+    if ((lostL || lostR) && u.state !== S.DYING && (d.fxStump = (d.fxStump ?? 0) - dt) <= 0) {
+      // A shot-off track leaves a smoking stump along that side.
+      d.fxStump = 0.3 + Math.random() * 0.5;
+      const sx = lostL && (!lostR || Math.random() < 0.5) ? -1 : 1, q = ctx.partPoint('hull', [sx * 1.5, 1.1, (Math.random() - 0.3) * 4]);
+      if (q) {
+        fx.emit('smoke', q, { count: 1, scale: 0.8 });
+        fx.sparks(q[0], q[1], q[2], 4, { speed: 5 });
+      }
+    }
     d.fx = (d.fx ?? 0) - dt;
     if (d.fx > 0) return;
     const at = (part, x, y, z) => ctx.partPoint(part, [x, y, z]);

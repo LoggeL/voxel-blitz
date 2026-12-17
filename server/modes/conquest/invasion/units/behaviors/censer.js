@@ -6,6 +6,7 @@
 //   SPECIAL  it turns its back on the target to stoke the coal for 3.2 s: the core is open to fire.
 // Barrel shot off: no more shells, it marches on the post and goes for soldiers it can see to stamp them.
 // Core shot out: one shell per salvo, no stoking.
+// Legs shot off: one slows it; two on a side or three in all and it stands where it is, still shelling and stamping.
 // Inside 30 m it gives ground for a while; inside stomp range it rears up (SPECIAL2) and stamps (ringed).
 // A wall in its way gets the same stamp.
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
@@ -35,6 +36,10 @@ export const CENSER = Object.freeze({
 });
 
 const C = CENSER;
+const LEGS = ['legFL', 'legFR', 'legRL', 'legRR'];
+const SIDES = [['legFL', 'legRL'], ['legFR', 'legRR']];
+/** Two legs gone on one side, or three in all: it cannot walk any more. */
+const grounded = (u, api) => api.partsLost(u, LEGS) >= 3 || SIDES.some(side => api.partsLost(u, side) === 2);
 const round2 = n => Math.round(n * 100) / 100;
 const flat = (u, t) => Math.hypot(t.x - u.x, t.z - u.z);
 const inRange = (u, t) => { const r = flat(u, t); return r >= C.minRange && r <= C.maxRange; };
@@ -205,6 +210,14 @@ function hunt(u, api, dt, close) {
   return true;
 }
 
+/** Grounded: it turns toward whoever is at its feet, else the post. */
+function plant(u, api, dt, close) {
+  const at = close ?? api.objective();
+  hold(u, api, dt);
+  api.face(u, at.x, at.z, 2, dt);
+  show(u, api, UNIT_STATE.IDLE);
+}
+
 /** Between salvos: give ground to anyone close, otherwise keep the standoff to the post. */
 function position(u, api, dt, close) {
   const d = u.data, now = api.now;
@@ -258,7 +271,12 @@ export default {
       startSlam(u, api);
       return;
     }
-    if (api.partLost(u, 'barrel')) { if (!hunt(u, api, dt, close)) march(u, api, dt); return; }
+    const stuck = grounded(u, api);
+    if (api.partLost(u, 'barrel')) {
+      if (stuck) plant(u, api, dt, close);
+      else if (!hunt(u, api, dt, close)) march(u, api, dt);
+      return;
+    }
     if (now >= (d.nextAt ?? 0)) {
       const aim = pickAim(u, api);
       if (aim) {
@@ -269,7 +287,8 @@ export default {
       }
       d.nextAt = now + 700;
     }
-    position(u, api, dt, close);
+    if (stuck) plant(u, api, dt, close);
+    else position(u, api, dt, close);
   },
 
   onDamage(u, hit, api) {

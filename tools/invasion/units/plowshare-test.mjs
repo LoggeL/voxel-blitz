@@ -107,7 +107,7 @@ function ram(f, x = 362.5) {
   near(hit('radiator', 'small'), 300, 'stunned, the radiator is open');
   near(hit('hull', 'small'), 100 * ARMOR_FACTOR.siege, 'the hull is siege plating');
   near(hit('blade', 'small'), 100 * 0.02 * ARMOR_FACTOR.siege, 'bullets ring off the blade', 0.05);
-  near(hit('blade', 'explosive'), 30, 'the blade takes most of a rocket');
+  near(hit('blade', 'explosive'), 50, 'the blade takes half of a rocket');
 
   ok(f.runUntil(() => u.state !== S.STAGGER, 6000) < 6000, 'the stun ends');
   f.run(TICK_MS * 3);

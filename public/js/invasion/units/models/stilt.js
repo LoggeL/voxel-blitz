@@ -540,6 +540,12 @@ function frame(u, dt, ctx) {
     const at = ctx.partPoint(I.shinL, [-KNEE[0], KNEE[1], KNEE[2]]);
     if (at) ctx.fx.sparks(at[0], at[1], at[2], 7, { speed: 4 });
   }
+  // The gun's mount on the head, where it was torn off.
+  if (u.lost('gun') && (d.sparkG = (d.sparkG ?? 0) - dt) <= 0) {
+    d.sparkG = 0.4 + Math.random() * 1.2;
+    const at = ctx.partPoint(I.head, [0.98, 5.0, -0.2]);
+    if (at) ctx.fx.sparks(at[0], at[1], at[2], 6, { speed: 4 });
+  }
 }
 
 /** Optional one-shot effects a behavior may ask for: 'kick' at the striking foot, 'fall' under the belly. */

@@ -15,6 +15,8 @@ const CORE = [0, 4.74, 0.08];
 const LEAF_PIVOT = [1.2, 3.9, 1.3];
 const PIPE_BASE = 4.16;
 const FLASH0 = [0, 6.0, 1.28];
+// The cheek cannons (hinge at the trunnion). The right muzzle is where the server lobs from; the left is its mirror.
+const CANNON_X = 1.24, CANNON_MUZZLE = [CANNON_X, 3.5, -4.95];
 
 const STRIDE = 2.5, DUTY = 0.56, LIFT = 0.66;
 // The volley timing comes from the def (shared with the behavior); these are the fallbacks.
@@ -99,6 +101,25 @@ function trim(geo, theta, s) {
   return g;
 }
 
+/** Twin stacked cannons on an armoured cheek. A part of their own, so they can be shot off. */
+function cannonGeometry(geo, sx) {
+  const x = sx * CANNON_X;
+  return [
+    geo.box(0.72, 1.0, 1.4, { at: [x, 3.28, -1.98], bevel: 0.26 }),
+    geo.cyl(0.4, 0.82, { mat: 'brass', axis: 'x', at: [x, 3.28, -1.62], seg: 10 }),
+    geo.cyl(0.175, 2.4, { mat: 'ceramic', axis: 'z', at: [x, 3.5, -3.55], seg: 9 }),
+    geo.cyl(0.225, 0.17, { mat: 'brass', axis: 'z', at: [x, 3.5, -3.1], seg: 9 }),
+    geo.cyl(0.225, 0.17, { mat: 'brass', axis: 'z', at: [x, 3.5, -3.9], seg: 9 }),
+    geo.cyl(0.265, 0.42, { mat: 'brass', axis: 'z', at: [x, 3.5, -4.72], seg: 10, r2: 0.235 }),
+    geo.cyl(0.155, 0.06, { mat: 'dark', axis: 'z', at: [x, 3.5, -4.95], seg: 8 }),
+    geo.cyl(0.14, 1.8, { mat: 'steel', axis: 'z', at: [x, 3.04, -3.28], seg: 8 }),
+    geo.cyl(0.2, 0.32, { mat: 'brass', axis: 'z', at: [x, 3.04, -4.2], seg: 8 }),
+    geo.cyl(0.115, 0.06, { mat: 'dark', axis: 'z', at: [x, 3.04, -4.38], seg: 6 }),
+    cross(geo, 0.56, [sx * 1.62, 3.32, -2.14], [0, sx * PI / 2, 0], 0.05),
+    geo.box(0.06, 0.1, 0.7, { mat: 'amber', at: [sx * 1.61, 2.94, -2.05], bevel: 0 }),
+  ];
+}
+
 function bodyGeometry(geo) {
   const out = [
     geo.sphere(1, { mat: 'steel', seg: [12, 8], scale: [1.56, 0.82, 2.28], at: [0, 2.48, 0] }),
@@ -118,24 +139,8 @@ function bodyGeometry(geo) {
   ];
   for (let i = -2; i <= 2; i++) out.push(geo.box(0.11, 0.3, 0.1, { mat: 'amber', tint: 0.75, at: [i * 0.24, 1.7, -2.31], bevel: 0 }));
 
-  // Twin stacked cannons on armoured cheeks.
+  // Flank skirts with oxblood banners.
   for (const sx of [1, -1]) {
-    const x = sx * 1.24;
-    out.push(
-      geo.box(0.72, 1.0, 1.4, { at: [x, 3.28, -1.98], bevel: 0.26 }),
-      geo.cyl(0.4, 0.82, { mat: 'brass', axis: 'x', at: [x, 3.28, -1.62], seg: 10 }),
-      geo.cyl(0.175, 2.4, { mat: 'ceramic', axis: 'z', at: [x, 3.5, -3.55], seg: 9 }),
-      geo.cyl(0.225, 0.17, { mat: 'brass', axis: 'z', at: [x, 3.5, -3.1], seg: 9 }),
-      geo.cyl(0.225, 0.17, { mat: 'brass', axis: 'z', at: [x, 3.5, -3.9], seg: 9 }),
-      geo.cyl(0.265, 0.42, { mat: 'brass', axis: 'z', at: [x, 3.5, -4.72], seg: 10, r2: 0.235 }),
-      geo.cyl(0.155, 0.06, { mat: 'dark', axis: 'z', at: [x, 3.5, -4.95], seg: 8 }),
-      geo.cyl(0.14, 1.8, { mat: 'steel', axis: 'z', at: [x, 3.04, -3.28], seg: 8 }),
-      geo.cyl(0.2, 0.32, { mat: 'brass', axis: 'z', at: [x, 3.04, -4.2], seg: 8 }),
-      geo.cyl(0.115, 0.06, { mat: 'dark', axis: 'z', at: [x, 3.04, -4.38], seg: 6 }),
-      cross(geo, 0.56, [sx * 1.62, 3.32, -2.14], [0, sx * PI / 2, 0], 0.05),
-      geo.box(0.06, 0.1, 0.7, { mat: 'amber', at: [sx * 1.61, 2.94, -2.05], bevel: 0 }),
-    );
-    // Flank skirts with oxblood banners.
     for (const z of [-0.7, 0.92]) {
       out.push(
         geo.plate(0.82, 0.7, 0.1, { bend: 0.5, rot: [0, -sx * PI / 2, 0], at: [sx * 1.88, 2.48, z] }),
@@ -458,6 +463,12 @@ function pose(p, u, t) {
 
   // The ringed leg stomp: rear up on four legs, slam the front pair down.
   const d = u.data;
+  // Each cannon kicks back when the behavior's 'cannon' event says it lobbed a shell (0 = left).
+  for (let i = 0; i < 2; i++) {
+    if (d.organCannonReq?.[i]) { d.organCannonReq[i] = false; (d.organCannonAt ??= [])[i] = u.age; }
+    const since = u.age - (d.organCannonAt?.[i] ?? -9);
+    p.move(i ? 'cannonR' : 'cannonL', 0, 0, since >= 0 && since < 0.7 ? 0.4 * Math.exp(-since * 6) : 0);
+  }
   if (d.organStompReq) { d.organStompReq = false; d.organStompAt = u.age; }
   let rear = 0;
   if (d.organStompAt !== undefined && st !== S.DYING && st !== S.STAGGER) {
@@ -599,6 +610,9 @@ export default {
       { name: 'pipesR', parent: 0, pivot: LEAF_PIVOT.slice(), geometry: leaf, shadow: true },
       { name: 'pipesL', parent: 0, pivot: [-LEAF_PIVOT[0], LEAF_PIVOT[1], LEAF_PIVOT[2]], geometry: mirror(leaf), shadow: true },
       { name: 'flash', parent: 0, pivot: FLASH0.slice(), geometry: flashGeometry(geo), shadow: false },
+      // Named like their zones, so a shot-off cannon breaks off by itself.
+      { name: 'cannonL', parent: 0, pivot: [-CANNON_X, 3.28, -1.62], geometry: cannonGeometry(geo, -1), shadow: true },
+      { name: 'cannonR', parent: 0, pivot: [CANNON_X, 3.28, -1.62], geometry: cannonGeometry(geo, 1), shadow: true },
     ];
     for (const L of LEGS) {
       const [upper, lower] = legGeometry(geo, L);
@@ -612,6 +626,16 @@ export default {
   custom(name, args, ctx) {
     if (name === 'stomp') { if (ctx?.unit?.data) ctx.unit.data.organStompReq = true; return; }
     const fx = ctx?.fx;
+    if (name === 'cannon') {
+      const side = args[0] | 0;
+      if (ctx?.unit?.data) (ctx.unit.data.organCannonReq ??= [false, false])[side] = true;
+      const at = fx && typeof ctx.partPoint === 'function' && ctx.partPoint(side ? 'cannonR' : 'cannonL', [side ? CANNON_MUZZLE[0] : -CANNON_MUZZLE[0], CANNON_MUZZLE[1], CANNON_MUZZLE[2]]);
+      if (at) {
+        fx.emit('smoke', at, { count: 4, scale: 0.8, speed: 1.6 });
+        fx.sparks(at[0], at[1], at[2], 10, { speed: 8 });
+      }
+      return;
+    }
     if (!fx || typeof ctx.partPoint !== 'function') return;
     if (name !== 'open' && name !== 'misfire' && name !== 'silenced') return;
     const m = ctx.partPoint('body', CORE);

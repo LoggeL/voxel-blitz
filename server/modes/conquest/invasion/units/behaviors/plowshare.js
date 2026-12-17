@@ -4,6 +4,9 @@
 // Up close, and against a wall between charges, it heaves (SPECIAL): the blade digs in, then rips upward.
 // Answers: step out of the lane or around the blade; shoot the radiator while it revs to stall it; let it
 // hit TANK TRAPS or a wall that holds; get behind it while it is stunned.
+// Parts: a track shot off slows it, staggers it and makes the engine vent through the open radiator now and then;
+// with both gone it sits where it is (heave only). No blade: the ram only dents walls and bullets bite. No eye:
+// it revs longer and charges off the line (the rings show the real lane).
 import { BUILD_FACINGS } from '../../../../../../shared/invasion/build.js';
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
 
@@ -23,14 +26,25 @@ export const PLOW = Object.freeze({
   cooldownMs: 7000,
   stallDamage: 90,          // post-armour damage to the radiator during the rev that stalls the charge
   stallStunMs: 3200,
-  frontExplosive: 0.3,      // explosives on the blade
+  frontExplosive: 0.5,      // explosives on the blade, while it stands
+  // Blade shot off: share of the wall damage of charge, cracks and grind, and of the heave's blow.
+  bladeless: { wall: 0.3, heave: 0.6 },
+  blind: { revMs: 3000, spread: 0.3 },  // eye gone: longer rev, charge line off by up to this many radians
+  // Strained engine (tracks gone): it vents (SPECIAL2, radiator open) this often, by number of tracks lost.
+  strain: { firstMs: 2500, everyMs: [Infinity, 9000, 5500], ventMs: 2200 },
   // One SPECIAL: the blow lands at strikeMs (the model rips the blade up then), on whoever is still in front.
   heave: { damage: 55, range: 2.2, strikeMs: 900, totalMs: 1900, cooldownMs: 3200, knockback: 14, arcCos: 0.2 },
   grind: { everyMs: 2200, factor: 0.8 },
   chase: { range: 20, giveUpSec: 2.5, restMs: 6000 },
 });
 
+const TRACKS = ['trackL', 'trackR'];
 const yawToward = (dx, dz) => Math.atan2(-dx, -dz);
+/** Both tracks gone: it cannot move at all. */
+const immobile = (u, api) => api.partsLost(u, TRACKS) >= TRACKS.length;
+/** What is left of the ram's wall damage: the blade does the breaking. */
+const wallShare = (u, api) => (api.partLost(u, 'blade') ? PLOW.bladeless.wall : 1);
+const revMs = (u, api) => (api.partLost(u, 'eye') ? PLOW.blind.revMs : PLOW.revMs);
 const blocking = s => s.stage < 3 && s.def.blocksNav;
 
 /** Standing height in column (x, z) within a step or two of y, or null (cliff, wall, pit). */
@@ -92,7 +106,7 @@ function planCharge(u, api) {
 function finishCharge(u, api, reason) {
   const d = u.data, ms = reason === 'trap' ? PLOW.trapStunMs : PLOW.stunMs;
   d.readyAt = api.now + ms + PLOW.cooldownMs;
-  d.vent = true;
+  d.vent = PLOW.ventMs;
   u.vx = u.vz = 0;
   api.custom(u, 'slam', reason);
   api.stagger(u, ms);
@@ -100,7 +114,7 @@ function finishCharge(u, api, reason) {
 
 function stepCharge(u, api, m, dt) {
   m.t += dt;
-  const rev = PLOW.revMs / 1000, { dx, dz } = m;
+  const rev = m.rev, { dx, dz } = m, share = wallShare(u, api);
   if (m.t < rev) {
     settle(u, api, dt);
     u.vx = u.vz = 0;
@@ -122,11 +136,11 @@ function stepCharge(u, api, m, dt) {
     if (!inside) continue;
     m.hit.add(s.id);
     if (s.kind === 'traps') {
-      api.damageStructure(s, s.maxHp * PLOW.trapDamage, u);
+      api.damageStructure(s, s.maxHp * PLOW.trapDamage * share, u);
       stop = 'trap';
       continue;
     }
-    api.damageStructure(s, PLOW.wallDamage, u);
+    api.damageStructure(s, PLOW.wallDamage * share, u);
     fresh++;
     if (s.stage < 3 && s.def.blocksNav) stop ??= 'wall';
     else m.broken++;
@@ -137,7 +151,7 @@ function stepCharge(u, api, m, dt) {
     const ix = u.x + dx * nose, iz = u.z + dz * nose;
     for (const s of api.structuresNear(ix, iz, half + 4)) {
       if (m.hit.has(s.id) || s.stage >= 3 || s.kind === 'traps') continue;
-      api.damageStructure(s, PLOW.crackDamage, u);
+      api.damageStructure(s, PLOW.crackDamage * share, u);
     }
     api.explode(ix, u.y + 1.2, iz, { radius: 5, damage: 25, terrain: 2.2, style: 'shell', owner: u });
     api.custom(u, 'breach');
@@ -169,17 +183,23 @@ function stepCharge(u, api, m, dt) {
 }
 
 function startRev(u, api, dx, dz, len) {
+  if (api.partLost(u, 'eye')) {
+    // Blind, it squares up on where the wall was: the lane is whatever it ends up facing.
+    const turn = (api.rand() < 0.5 ? -1 : 1) * PLOW.blind.spread * (0.5 + 0.5 * api.rand()), c = Math.cos(turn), s = Math.sin(turn);
+    [dx, dz] = [dx * c - dz * s, dx * s + dz * c];
+  }
   u.yaw = yawToward(dx, dz);
-  api.setState(u, UNIT_STATE.WINDUP, PLOW.revMs);
+  const ms = revMs(u, api);
+  api.setState(u, UNIT_STATE.WINDUP, ms);
   const maxRun = Math.min(PLOW.maxRun, len + PLOW.overrun), half = PLOW.width / 2;
   // The lane lights up as a row of rings from the blade to the far side of the wall.
   for (let k = u.def.radius + half * 0.8; k < maxRun; k += half) {
     const x = u.x + dx * k, z = u.z + dz * k;
-    api.telegraph(x, floorNear(api, x, z, u.y) ?? u.y, z, half, PLOW.revMs, 'stomp');
+    api.telegraph(x, floorNear(api, x, z, u.y) ?? u.y, z, half, ms, 'stomp');
   }
-  api.custom(u, 'rev', PLOW.revMs);
+  api.custom(u, 'rev', ms);
   u.data.stall = 0;
-  u.motion = { kind: 'charge', plowshare: true, t: 0, run: 0, broken: 0, stopAt: null, maxRun, dx, dz, hit: new Set(),
+  u.motion = { kind: 'charge', plowshare: true, t: 0, rev: ms / 1000, run: 0, broken: 0, stopAt: null, maxRun, dx, dz, hit: new Set(),
     step(unit, dt) { return stepCharge(unit, api, this, dt); } };
 }
 
@@ -213,12 +233,12 @@ function followPlan(u, api, dt, plan) {
 function strike(u, api, s) {
   api.custom(u, 'heave');
   if (s.wall) {
-    if (s.wall.stage < 3) api.damageStructure(s.wall, u.def.wallDps * PLOW.grind.everyMs / 1000 * PLOW.grind.factor, u);
+    if (s.wall.stage < 3) api.damageStructure(s.wall, u.def.wallDps * wallShare(u, api) * PLOW.grind.everyMs / 1000 * PLOW.grind.factor, u);
     return;
   }
   const h = PLOW.heave, t = s.enemy.ref, dx = t.x - u.x, dz = t.z - u.z, dist = Math.hypot(dx, dz);
   if (dist > 1e-3 && (-dx * Math.sin(u.yaw) - dz * Math.cos(u.yaw)) / dist < h.arcCos) return; // got around the blade
-  api.melee(u, s.enemy, { damage: h.damage, range: h.range + 1, knockback: h.knockback });
+  api.melee(u, s.enemy, { damage: h.damage * (api.partLost(u, 'blade') ? PLOW.bladeless.heave : 1), range: h.range + 1, knockback: h.knockback });
 }
 
 /** It does not park next to defenders it can see: it rolls at them until they are in blade reach. */
@@ -252,7 +272,7 @@ export default {
   update(u, api, dt) {
     const d = u.data, now = api.now;
     if (api.staggered(u, dt)) { d.strike = null; d.plan = null; return; }
-    if (d.vent) { d.vent = false; api.setState(u, UNIT_STATE.SPECIAL2, PLOW.ventMs); }
+    if (d.vent) { api.setState(u, UNIT_STATE.SPECIAL2, d.vent); d.vent = 0; }
     if (u.state === UNIT_STATE.SPECIAL2) {
       if (now < u.stateUntil) { api.moveToward(u, dt, u.x, u.z); return; }
       api.setState(u, UNIT_STATE.IDLE);
@@ -276,6 +296,13 @@ export default {
       return;
     }
     d.strike = null;
+    // A strained engine (tracks gone) keeps venting through the open radiator.
+    const lost = api.partsLost(u, TRACKS);
+    if (lost && now >= (d.ventAt ?? Infinity) && !u.motion) {
+      d.ventAt = now + PLOW.strain.everyMs[lost];
+      d.vent = PLOW.strain.ventMs;
+      return;
+    }
     if (enemy && now >= (d.meleeAt ?? 0) && Math.hypot(enemy.x - u.x, enemy.z - u.z) <= u.def.radius + h.range + (enemy.kind === 'vehicle' ? 2 : 0)
         && Math.abs(enemy.y - u.y) <= u.def.height + 1) {
       d.meleeAt = now + h.cooldownMs;
@@ -285,6 +312,13 @@ export default {
       return;
     }
 
+    if (immobile(u, api)) {
+      // It can only turn on the spot toward whoever is nearest; the heave above still answers what comes within reach.
+      api.moveToward(u, dt, u.x, u.z);
+      if (enemy) api.face(u, enemy.x, enemy.z, 1.2, dt);
+      if (u.state !== UNIT_STATE.IDLE && u.stateUntil <= now) api.setState(u, UNIT_STATE.IDLE);
+      return;
+    }
     if (d.plan && followPlan(u, api, dt, d.plan)) return;
     if (!d.plan && now >= (d.readyAt ?? 0) && now >= (d.scanAt ?? 0)) {
       d.scanAt = now + 700 + (u.n % 5) * 60;
@@ -309,14 +343,14 @@ export default {
 
   onDamage(u, hit, api) {
     let amount = hit.amount;
-    if (hit.explosive && hit.zone === 'blade') amount *= PLOW.frontExplosive;
+    if (hit.explosive && hit.zone === 'blade' && !api.partLost(u, 'blade')) amount *= PLOW.frontExplosive;
     if (u.state === UNIT_STATE.WINDUP && u.motion?.plowshare) {
       // Enough into the radiator while it revs (or a heavy blast into its flank) stalls the engine.
       if (hit.zone === 'radiator') u.data.stall += amount;
       else if (hit.explosive && hit.zone !== 'blade') u.data.stall += amount * 0.2;
       if (u.data.stall >= PLOW.stallDamage) {
         u.data.readyAt = api.now + PLOW.stallStunMs + PLOW.cooldownMs;
-        u.data.vent = true;
+        u.data.vent = PLOW.ventMs;
         api.custom(u, 'stall');
         api.stagger(u, PLOW.stallStunMs);
       }
@@ -324,7 +358,14 @@ export default {
     return amount;
   },
 
-  onPartDestroyed() {},
+  onPartDestroyed(u, zoneId, api) {
+    const d = u.data, now = api.now;
+    // The zone's own stagger has just cut off any charge or heave: it does not pick up where it was.
+    d.plan = null;
+    d.strike = null;
+    d.readyAt = Math.max(d.readyAt ?? 0, now + PLOW.cooldownMs);
+    if (TRACKS.includes(zoneId)) d.ventAt = now + PLOW.strain.firstMs;
+  },
 
   onDeath(u, api, hit) {
     // The boiler goes a moment after the hull drops; the Choir around it feels that more than the defenders.

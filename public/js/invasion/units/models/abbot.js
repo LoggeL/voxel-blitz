@@ -204,13 +204,6 @@ function buildHull(kit) {
     // Banner rod on its bracket.
     out.push(geo.cyl(0.05, 0.92, { mat: 'brass', axis: 'z', seg: 6, at: [s * 1.98, 2.21, -0.55] }),
       geo.box(0.5, 0.07, 0.09, { mat: 'steel', bevel: 0, at: [s * 1.74, 2.21, -0.55] }));
-    // Sponson: blister with twin pipe guns.
-    out.push(geo.sphere(0.36, { mat: 'shade', seg: [10, 6], scale: [1, 0.85, 1.25], at: [s * 1.45, 2.03, -1.6] }),
-      geo.box(0.34, 0.07, 0.1, { mat: 'amber', bevel: 0, at: [s * 1.45, 2.19, -1.97] }));
-    for (const dx of [-0.12, 0.12]) {
-      out.push(geo.cyl(0.062, 1.05, { mat: 'steel', axis: 'z', seg: 6, at: [s * 1.45 + dx, 1.98, -2.45] }),
-        geo.cyl(0.1, 0.18, { mat: 'brass', axis: 'z', seg: 8, at: [s * 1.45 + dx, 1.98, -2.98] }));
-    }
     // Sensor slits along the casemate.
     out.push(geo.box(0.12, 0.11, 0.72, { mat: 'amber', bevel: 0, at: [s * 1.56, 1.9, 0.75] }),
       geo.box(0.12, 0.11, 0.5, { mat: 'amber', bevel: 0, at: [s * 1.54, 1.9, 1.75] }));
@@ -230,6 +223,17 @@ function buildHull(kit) {
     geo.cyl(0.4, 0.12, { mat: 'steel', seg: 10, at: [0, 2.42, 1.88] }),
     flatCross(kit, 0.5, [0, 2.505, 1.88]));
   for (const x of [-0.58, 0.58]) out.push(geo.box(0.09, 0.09, 1.1, { mat: 'brass', bevel: 0, at: [x, 2.39, 1.8] }));
+  return out;
+}
+
+/** A sponson: blister with twin pipe guns. Its own part, so it can be shot off. */
+function buildSponson(kit, s) {
+  const { geo } = kit, out = [geo.sphere(0.36, { mat: 'shade', seg: [10, 6], scale: [1, 0.85, 1.25], at: [s * 1.45, 2.03, -1.6] }),
+    geo.box(0.34, 0.07, 0.1, { mat: 'amber', bevel: 0, at: [s * 1.45, 2.19, -1.97] })];
+  for (const dx of [-0.12, 0.12]) {
+    out.push(geo.cyl(0.062, 1.05, { mat: 'steel', axis: 'z', seg: 6, at: [s * 1.45 + dx, 1.98, -2.45] }),
+      geo.cyl(0.1, 0.18, { mat: 'brass', axis: 'z', seg: 8, at: [s * 1.45 + dx, 1.98, -2.98] }));
+  }
   return out;
 }
 
@@ -439,8 +443,8 @@ const fract = x => x - Math.floor(x);
 
 export default {
   id: 'abbot',
-  // The tracks are the destructible zones; their idler and sprocket are children and go with them.
-  breaks: { trackL: ['trackL'], trackR: ['trackR'], hull: [], deck: [] },
+  // The tracks (their idler and sprocket are children and go with them) and the sponsons are the destructible zones.
+  breaks: { trackL: ['trackL'], trackR: ['trackR'], sponsonL: ['sponsonL'], sponsonR: ['sponsonR'], hull: [], deck: [] },
 
   build(kit) {
     const y = GUN_Y;
@@ -462,6 +466,8 @@ export default {
       { name: 'coax', parent: 10, pivot: [COAX_X, COAX_Y, -2.1], geometry: buildCoax(kit), shadow: false },
       { name: 'flash', parent: 11, pivot: [0, y, MUZZLE_Z], geometry: buildFlash(kit, 0, y, MUZZLE_Z, 1, 7), shadow: false },
       { name: 'coaxFlash', parent: 10, pivot: [COAX_X, COAX_Y, COAX_MUZZLE_Z], geometry: buildFlash(kit, COAX_X, COAX_Y, COAX_MUZZLE_Z, 0.46, 5), shadow: false },
+      { name: 'sponsonL', parent: 7, pivot: [-1.45, 2.0, -2.0], geometry: buildSponson(kit, -1), shadow: false },
+      { name: 'sponsonR', parent: 7, pivot: [1.45, 2.0, -2.0], geometry: buildSponson(kit, 1), shadow: false },
     ] };
   },
 
@@ -690,7 +696,8 @@ export default {
         for (const x of [-0.92, 0.92]) burst('hull', [x, 2.6, 2.42], 5, 8, 1.1);
         break;
       case 'part':
-        burst('chassis', [args[0] === 'trackL' ? -1.6 : 1.6, 0.9, 0], 8, 22, 1.3);
+        if (/^sponson/.test(args[0])) burst('hull', [args[0] === 'sponsonL' ? -1.45 : 1.45, 2.0, -2.2], 6, 16, 1.1);
+        else burst('chassis', [args[0] === 'trackL' ? -1.6 : 1.6, 0.9, 0], 8, 22, 1.3);
         break;
       default: break;
     }

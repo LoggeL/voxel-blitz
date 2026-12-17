@@ -11,6 +11,8 @@
 //   SPECIAL2 it packs up, sidesteps to a new spot on the same radius and starts over.
 // Pipe core destroyed: no more shells, it walks in and kicks the walls down.
 // Soldiers under it get a ringed leg stomp in any phase but a stagger.
+// Its two cheek cannons cover the ground the pipes barely reach (around `minRange`): each lobs a shell at the
+// nearest defender in front of it, in every phase but a stagger, pipes or no pipes. A cannon shot off is silent.
 import DEF from '../../../../../../shared/invasion/units/organist.js';
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
 
@@ -33,11 +35,16 @@ export const ORGANIST = Object.freeze({
   death: Object.freeze({ radius: 7, damage: 90, structureDamage: 500, units: 350, delayMs: 1300 }),
   core: Object.freeze([0, 4.65, 0.2]),
   turn: 1.2,
+  /** Cheek cannons: `arc` is the half-angle of the cone ahead of the body they can lay on; muzzles as models/organist.js draws them. */
+  cannon: Object.freeze({ range: 32, minRange: 6, arc: 0.8, flightMs: 1000, cooldownMs: 3800, firstMs: 3000, offsetMs: 1900,
+    radius: 3.5, damage: 45, structureDamage: 150, scanMs: 400,
+    guns: Object.freeze([{ id: 'cannonL', muzzle: Object.freeze([-1.24, 3.5, -4.95]) }, { id: 'cannonR', muzzle: Object.freeze([1.24, 3.5, -4.95]) }]) }),
 });
 
 const C = ORGANIST;
 const WEIGHTS = { railgun: 3, mgturret: 3, atturret: 3, wall: 2, steelwall: 2, gate: 2, ammo: 1.5 };
 const round2 = n => Math.round(n * 100) / 100;
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const flat = (u, t) => Math.hypot(t.x - u.x, t.z - u.z);
 const inRange = (u, t) => { const r = flat(u, t); return r >= C.minRange && r <= C.maxRange; };
 const hold = (u, api, dt) => api.moveToward(u, dt, u.x, u.z);
@@ -207,6 +214,42 @@ function walk(u, api, dt) {
   show(u, api, move.status === 'arrived' ? S.IDLE : S.MOVE);
 }
 
+/** The nearest defender in the cannons' cone ahead of the body and in sight, or null. Rescanned a few times a second. */
+function cannonTarget(u, api) {
+  const d = u.data, now = api.now, K = C.cannon;
+  if (now >= d.cannonScan) {
+    d.cannonScan = now + K.scanMs;
+    d.cannonTarget = null;
+    let best = Infinity;
+    for (const t of api.enemiesNear(u.x, u.y, u.z, K.range)) {
+      const r = flat(u, t);
+      if (r < K.minRange || r >= best || Math.abs(wrap(Math.atan2(u.x - t.x, u.z - t.z) - u.yaw)) > K.arc) continue;
+      if (!api.canSee(u, t.x, t.y + 1.1, t.z)) continue;
+      best = r;
+      d.cannonTarget = t;
+    }
+  }
+  const t = d.cannonTarget;
+  if (!t) return null;
+  if (t.kind === 'soldier' ? t.ref.state !== 'alive' : !(t.ref.hp > 0)) return (d.cannonTarget = null);
+  t.x = t.ref.x; t.y = t.ref.y; t.z = t.ref.z;
+  return t;
+}
+
+/** One cannon at a time fires: the first that is intact and reloaded lobs a shell onto where the target stands. */
+function cannons(u, api) {
+  const d = u.data, now = api.now, K = C.cannon;
+  const i = K.guns.findIndex((gun, n) => now >= d.cannonAt[n] && !api.partLost(u, gun.id));
+  if (i < 0) return;
+  const t = cannonTarget(u, api);
+  if (!t) return;
+  d.cannonAt[i] = now + K.cooldownMs;
+  const [fx, fy, fz] = api.localToWorld(u, K.guns[i].muzzle);
+  api.lob(u, { from: [fx, fy, fz], to: [t.x, api.groundY(t.x, t.z), t.z], flightMs: K.flightMs, damage: K.damage, radius: K.radius,
+    structureDamage: K.structureDamage, style: 'mortar' });
+  api.custom(u, 'cannon', i);
+}
+
 /** Ringed leg stomp against whoever walks under it. Runs beside the phases and owns no state. */
 function stomp(u, api) {
   const d = u.data, now = api.now, T = C.stomp;
@@ -229,7 +272,8 @@ function stomp(u, api) {
 export default {
   spawn(u, api) {
     Object.assign(u.data, { phase: 'march', readyAt: api.now + C.firstMs, backUntil: api.now + C.backMs, volleys: 0, wall: null,
-      dir: api.rand() < 0.5 ? -1 : 1, coreDamage: 0, points: null });
+      dir: api.rand() < 0.5 ? -1 : 1, coreDamage: 0, points: null,
+      cannonAt: C.cannon.guns.map((gun, i) => api.now + C.cannon.firstMs + i * C.cannon.offsetMs), cannonScan: 0, cannonTarget: null });
   },
 
   update(u, api, dt) {
@@ -242,6 +286,7 @@ export default {
     }
     api.pushOut(u);
     stomp(u, api);
+    cannons(u, api);
     if (api.partLost(u, 'pipes')) { walk(u, api, dt); return; }
     if (d.phase === 'recover') enter(u, api, 'pack');
     u.target = null;

@@ -2,8 +2,9 @@
 // target), then walks a burst of shells onto the target (ATTACK): the aim point starts short and trails
 // the target slower than a sprint. Walls in its way and soldiers at its feet are kicked (SPECIAL, ring
 // first). One knee gone: it limps. Both gone: it drops and fights on as a slow turret (SPECIAL2).
+// Gun shot off: it never fires again and just walks into whoever it can reach to kick them.
 // Answers: sprint or break sight, punish the belly core while it settles (breaks the burst), shoot the
-// knees, stay behind the fallen turret.
+// knees or the gun, stay behind the fallen turret.
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
 import DEF from '../../../../../../shared/invasion/units/stilt.js';
 
@@ -20,6 +21,7 @@ export const TUNING = Object.freeze({
 });
 
 const KNEES = ['kneeL', 'kneeR'];
+const armed = (u, api) => !api.partLost(u, 'gun');
 const LOS_EVERY_MS = 150;
 const LOS_GRACE_MS = 600;
 const STANCES = { rest: DEF };
@@ -251,11 +253,11 @@ function march(u, api, dt) {
       return beginKick(u, api, enemy.x, enemy.z, null);
     }
     // Against a wall it kicks first and only fires between kicks.
-    if (dist >= gun.minRange && dist <= gun.range && now >= (d.fireAt ?? 0) && (!d.blocked || (d.kicks ?? 0) >= K.burstEvery)) {
+    if (armed(u, api) && dist >= gun.minRange && dist <= gun.range && now >= (d.fireAt ?? 0) && (!d.blocked || (d.kicks ?? 0) >= K.burstEvery)) {
       return beginWindup(u, api, enemy, gun);
     }
-    // Holds its ground at gun distance, unless a wall is in between: that gets kicked in.
-    if (dist < TUNING.hold && !api.structureAhead(u, Math.max(1.6, dist - u.def.radius))) {
+    // Holds its ground at gun distance, unless a wall is in between: that gets kicked in. Without a gun it walks in.
+    if (armed(u, api) && dist < TUNING.hold && !api.structureAhead(u, Math.max(1.6, dist - u.def.radius))) {
       d.blocked = false;
       api.face(u, enemy.x, enemy.z, gun.turn * 2, dt);
       api.moveToward(u, dt, u.x, u.z);
@@ -302,7 +304,7 @@ function turret(u, api, dt) {
   if (!enemy) return;
   api.face(u, enemy.x, enemy.z, gun.turn, dt);
   api.aim(u, enemy.x, enemy.y + 1.1, enemy.z);
-  if (now >= (d.fireAt ?? 0) && flat(u, enemy.x, enemy.z) >= gun.minRange
+  if (armed(u, api) && now >= (d.fireAt ?? 0) && flat(u, enemy.x, enemy.z) >= gun.minRange
       && Math.abs(wrap(yawTo(u, enemy.x, enemy.z) - u.yaw)) <= gun.startArc) beginWindup(u, api, enemy, gun);
 }
 
@@ -351,6 +353,11 @@ export default {
   },
   onPartDestroyed(u, zoneId, api) {
     api.custom(u, 'part', zoneId);
+    if (zoneId === 'gun') {
+      // A burst or windup in progress ends here; the zone's own stagger follows.
+      if (u.data.phase === 'windup' || u.data.phase === 'burst') stand(u, api, 0);
+      return;
+    }
     if (u.data.crippled || !KNEES.includes(zoneId)) return;
     if (api.partsLost(u, KNEES) >= 2) return cripple(u, api);
     api.speedMul(u, 'limp', TUNING.limp.speed);

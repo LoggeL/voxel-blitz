@@ -168,7 +168,7 @@ ok(api.partLost(u, 'kneeL'), 'a knee breaks');
 eq(u.state, S.STAGGER, 'it reels');
 ok(Math.abs(api.speedOf(u) - u.def.speed * T.limp.speed) < 0.01, 'and limps at half speed');
 eq(zoneAt(3.25, 0.28), 'core', 'the core hangs over with the body');
-eq(u.hpZones.map(z => z.id), ['kneeL', 'kneeR'], 'the knee bits keep their order');
+eq(u.hpZones.map(z => z.id), ['kneeL', 'kneeR', 'gun'], 'the knee bits keep their order, the gun follows');
 
 // --- both knees: it drops and fights on as a turret -----------------------------------------
 u.body.markHit('kneeR', null, 'explosive').takeDamage(400, false, p, 'rocket');
