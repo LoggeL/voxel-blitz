@@ -7,6 +7,7 @@
 // `air.seekers` slow homing rockets, within the Choir's shared budget for that aircraft (_antiair.js).
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
 import { ANTI_AIR, airborne, claim, findAircraft, holdLock, launch, release, warn } from './_antiair.js';
+import { throwVeil } from './_veil.js';
 
 // States as the model reads them: WINDUP / ATTACK / SPECIAL2 are always rockets, SPECIAL is always the carbine.
 const { IDLE, MOVE, WINDUP, ATTACK, SPECIAL, SPECIAL2 } = UNIT_STATE;
@@ -324,6 +325,7 @@ export default {
     const disarmed = api.partLost(u, 'rack');
     const t = d.tgt, threat = d.threat;
     u.target = (disarmed ? threat : t ?? threat)?.id ?? null;
+    if (throwVeil(u, api, threat ?? t)) return stand(u, api, dt);
     if (d.side && sidearm(u, api, dt, null)) return;
     if (disarmed) {
       if (!sidearm(u, api, dt, threat)) disarmedUpdate(u, api, dt);

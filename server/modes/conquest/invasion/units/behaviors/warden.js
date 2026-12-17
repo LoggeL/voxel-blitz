@@ -7,6 +7,7 @@
 // winded afterwards. STAGGER is used for the break only: the model blows the door apart on it.
 import def from '../../../../../../shared/invasion/units/warden.js';
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
+import { throwVeil } from './_veil.js';
 
 export const TUNING = Object.freeze({
   sight: 38,
@@ -276,6 +277,7 @@ function update(u, api, dt) {
 
   const enemy = api.findEnemy(u, { range: TUNING.sight, los: true });
   u.target = enemy?.id ?? null;
+  if (!isBroken && throwVeil(u, api, enemy)) return stand(u, api, dt);
   const focus = focusOf(u, api, enemy);
   let dist = Infinity;
   if (enemy) {

@@ -123,6 +123,8 @@ Schwachstellen ignorieren die Klasse): `light` 1,0 · `medium` 0,6 ·
 | `basilica` | BASILICA | siege | 20000 | 1,2 | 14,2 | Fahrende Festung mit Turmgeschützen und Haubitze, lässt alle 15 s Truppen über die Zugbrücke raus | Fabrikkern | 10 |
 | `vigil` | VIGIL | medium | 700 | 0 | 2,75 | Feldgeschütz: steht kurz nach dem Fall einer Linie auf deren Posten, sperrt das Zurückholen | Laterne oben | – |
 | `cathedral` | CATHEDRAL | siege | 14000 | 1,0 | 24 | Boss: vier Geschütze, Stampfer, wirft Mites aus, läuft durch Mauern | Kniekerne, danach Herzkern | 12 |
+| `candle` | CANDLE | light | 45 | 12,0 | 0,6 | Selbstmorddrohne im Schwarm (3-6): Bogenflug, Sturz, Sprengung bei Kontakt; ein Flügel weg taumelt und verfehlt, beide weg stürzt mit 0,6 s Zischen | Flügel (je 20 HP) | 4 |
+| `zealot` | ZEALOT | light | 90 | 4,6 | 1,9 | Läuft im Rudel an und sprüht mit schlechter Zielgenauigkeit (unterdrückt, kratzt Fahrzeuge), beißt im Nahkampf | Gewehr (weg: beißt nur noch), Munitionskiste (Treffer: stolpert) | 2 |
 
 HP sind Grundwerte (VETERAN, ein Mensch). Bei der CATHEDRAL sind die 14.000 HP
 nur der Herzkern; dazu haben die vier Kniekerne je 3.000 und die vier
@@ -150,6 +152,15 @@ eine Folge auf dem Server, und das Modell wirft das Teil sichtbar ab:
   alles vor dem Rumpf in Reichweite; weg = diese Seite schweigt. Ketten wie bisher.
 - **ORGANIST**: Wangenkanonen (je 600 HP, Kugeln 30 %) werfen alle paar Sekunden
   eine Granate auf Ziele im Nahbereich vor dem Rumpf; weg = diese Seite schweigt.
+
+### Rauch und Luft
+
+Rauch (VEIL): ACOLYTE, CANTOR und WARDEN werfen Rauchgranaten (Radius 5 m,
+9 s), wenn sie auf über 20 m beschossen werden oder eine Gruppe anrückt.
+Pro Einheit alle 14 s, höchstens zwei Wolken im Spiel; die Wolke sperrt die Sicht
+in beide Richtungen (`behaviors/_veil.js`). Ab Welle 5 hat jeder Push mindestens
+ein Luftziel, ab Welle 9 bis zu vier (`must` in `WAVE_PLANS`); CANDLE-Schwärme
+zählen mit.
 
 ### Aufgestiegene Gegner
 

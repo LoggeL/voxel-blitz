@@ -22,8 +22,10 @@ import cathedral from './cathedral.js';
 import basilica from './basilica.js';
 import vigil from './vigil.js';
 import mason from './mason.js';
+import candle from './candle.js';
+import zealot from './zealot.js';
 
-const BEHAVIORS = { mite, acolyte, scythe, moth, bellringer, warden, hound, cantor, deacon, sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason };
+const BEHAVIORS = { mite, acolyte, scythe, moth, bellringer, warden, hound, cantor, deacon, sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason, candle, zealot };
 
 export function behaviorFor(id) {
   return BEHAVIORS[id] ?? fallback;

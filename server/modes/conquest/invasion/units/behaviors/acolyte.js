@@ -13,6 +13,7 @@
 // both fists (WINDUP, then ATTACK).
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
 import { airborne } from './_antiair.js';
+import { throwVeil } from './_veil.js';
 
 export const TUNE = Object.freeze({
   sight: 55,
@@ -209,6 +210,7 @@ function march(u, api, dt) {
   const d = u.data, now = api.now, armed = !api.partLost(u, 'gun');
   const enemy = api.findEnemy(u, { range: TUNE.sight, los: true });
   u.target = enemy?.id ?? null;
+  if (throwVeil(u, api, enemy)) return stand(u, api, dt);
   if (enemy) {
     const who = enemy.ref, dist = flat(u, who);
     const reach = u.def.radius + TUNE.club.range + (enemy.kind === 'vehicle' ? 2 : 0);

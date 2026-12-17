@@ -82,6 +82,9 @@ export function planWave(wave, humans, rand, { allies = 0, budget: factor = 1 } 
       for (const o of options) { pick -= o.weight; if (pick <= 0) { chosen = o; break; } }
       light.push(count(chosen.def.id));
       left -= chosen.def.cost;
+      // A swarm type (`def.swarm`: [min, max]) comes as a bunch, not one by one.
+      const bunch = chosen.def.swarm ? chosen.def.swarm[0] + Math.floor(rand() * (chosen.def.swarm[1] - chosen.def.swarm[0] + 1)) : 1;
+      for (let i = 1; i < bunch && size() < room && chosen.def.cost <= left; i++) { light.push(count(chosen.def.id)); left -= chosen.def.cost; }
     }
     while (size() < 3 && fillers.length) light.push(count(fillers[0].def.id));
     // Arrival order: debuts, a screen, the big ones spread through the middle, the rest.

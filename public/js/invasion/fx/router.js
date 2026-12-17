@@ -46,6 +46,7 @@ const DEFAULT_STYLES = {
   bell: { color: '#ffcf70', width: 2.2, len: 12, blast: 'pulse' },
   core: { color: '#ff6a1e', width: 2.2, len: 12, blast: 'frag' },
   stomp: { color: '#ff9a3a', width: 2.2, len: 10, blast: 'shell' },
+  smoke: { color: '#b9c0c4', width: 2, len: 8, blast: 'pulse' },
 };
 
 const SPARK = 0xffc061;
