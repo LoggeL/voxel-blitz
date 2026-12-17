@@ -14,6 +14,12 @@ export function damageClassOf(weapon) {
   return 'small';
 }
 
+/**
+ * Weapon keys of the player-built defences (structures/kinds). Their damage is credited to the builder, but it is
+ * the structure's: hit and kill events carry `sf` (public/js/combat/feedback.js gives no hit or kill confirmation for them).
+ */
+export const STRUCTURE_WEAPONS = Object.freeze(new Set(['mgturret', 'atturret', 'flameturret', 'mortarpit', 'railgun', 'tesla', 'mines']));
+
 export class UnitBody {
   constructor(system, unit) {
     this.system = system;
@@ -86,8 +92,10 @@ export class UnitBody {
   takeDamage(amount, _headshot = false, attacker = null, weapon = '') {
     const mark = this.pendingHit;
     this.pendingHit = null;
-    return this.system.damage(this.unit, { amount, attacker, weapon,
+    const lethal = this.system.damage(this.unit, { amount, attacker, weapon,
       zone: mark?.zone ?? null, point: mark?.point ?? null, cls: mark?.cls ?? null });
+    if (this.lastDamage && STRUCTURE_WEAPONS.has(weapon)) this.lastDamage.structure = true;
+    return lethal;
   }
 
   /** Lag-compensation sample (server/sim/combat.js rewindVictim). */

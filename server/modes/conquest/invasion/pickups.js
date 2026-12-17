@@ -11,6 +11,7 @@
 //   ['core_gone', id]                                          expired
 //   ['cores', [[id, tier, x, y, z, msLeft], ...]]              all lying cores: keyframe for late joiners
 import { DEFENDER_TEAM } from '../../../../shared/invasion/rules.js';
+import { supplyDefender } from './supply.js';
 
 export const CORE_RULES = Object.freeze({
   lifeMs: 30000,
@@ -29,9 +30,9 @@ export const CORE_RULES = Object.freeze({
   /** Index = tier. */
   tiers: Object.freeze([
     null,
-    Object.freeze({ radius: 0.3, mags: 2, grenades: 1, rocket: false, supply: 75 }),
-    Object.freeze({ radius: 0.45, mags: 4, grenades: 2, rocket: true, supply: 200 }),
-    Object.freeze({ radius: 0.75, mags: 8, grenades: 4, rocket: true, supply: 600 }),
+    Object.freeze({ radius: 0.3, mags: 3, sidearm: 2, grenades: 1, rocket: false, supply: 75 }),
+    Object.freeze({ radius: 0.45, mags: 8, sidearm: 8, grenades: 3, rocket: true, supply: 200 }),
+    Object.freeze({ radius: 0.75, mags: 8, sidearm: 8, grenades: 4, rocket: true, supply: 600 }),
   ]),
 });
 
@@ -150,8 +151,8 @@ export function createPickups(policy, rules = CORE_RULES) {
   /** Ammunition for the collector, one magazine and grenade at a time (each capped at the kit's issue). */
   function give(p, tier) {
     const got = { mags: 0, grenades: 0, rockets: 0 };
-    for (let i = 0, steps = Math.max(tier.mags, tier.grenades); i < steps; i++) {
-      const given = policy.roles?.supply?.(p, { mags: i < tier.mags ? 1 : 0, grenades: i < tier.grenades ? 1 : 0, gadgetRound: tier.rocket && i === 0 });
+    for (let i = 0, steps = Math.max(tier.mags, tier.grenades, tier.sidearm); i < steps; i++) {
+      const given = supplyDefender(policy, p, { mags: i < tier.mags ? 1 : 0, grenades: i < tier.grenades ? 1 : 0, gadgetRound: tier.rocket && i === 0, sidearm: i < tier.sidearm ? 1 : 0 });
       if (!given?.any) continue;
       if (given.reserve > 0) got.mags++;
       got.grenades += given.grenades;

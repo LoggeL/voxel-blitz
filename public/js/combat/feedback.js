@@ -279,7 +279,8 @@ export class CombatFeedback {
         if (ev.w === 'glaive') this.sfx.glaiveCue?.('slice', { pos: impactPosition(ev), head: !!ev.hs });
         // An IRON PICK hit: attack cue per kind, crit stars and the wrist rebound.
         const meleeKind = ev.w === 'knife' ? this.meleeHit(ev, myId, localVictim) : null;
-        if (ev.attacker === myId && !localVictim) {
+        // `sf`: a defence structure of ours did it (Invasion): no confirmation, as for a shot of our own.
+        if (ev.attacker === myId && !localVictim && !ev.sf) {
           const visible = this.isImpactVisible(ev);
           if (visible) {
             this.hud.hitmark(ev.uf === 'weak' ? 'armor' : ev.uf === 'armor' ? 'spark' : ev.hs ? 'head' : 'body');
@@ -306,7 +307,7 @@ export class CombatFeedback {
           this.localDeath(ev.killer, { headshot: ev.hs, event: ev });
         } else {
           if (!isUnitId(ev.victim)) this.roster.death(ev.victim, undefined, ev);
-          if (ev.killer === myId) {
+          if (ev.killer === myId && !ev.sf) {
             // Kill confirmation outranks the body/head mark of the lethal hit.
             this.hud.hitmark(ev.hs ? 'killHead' : 'kill');
             if (!this.sfx.playCosmetic?.(this.getSelfRow()?.cosmetics?.sound, 'kill')) this.sfx.killConfirm?.(!!ev.hs);

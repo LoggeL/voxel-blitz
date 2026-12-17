@@ -61,7 +61,10 @@ bis am Ende ein 24 Meter hoher Titan über die Karte läuft.
 - **Sieg**: Welle 12 überstanden (Cathedral zerstört, keine Gegner mehr).
   **Niederlage**: Linie 5 verloren.
 - **Tod**: Respawn nach 8 s an der vordersten gehaltenen Linie (Deploy-Punkt
-  westlich des Kommandopostens). Kein Ticket-System.
+  westlich des Kommandopostens). Kein Ticket-System. Ein bedrängter Frontpunkt
+  (Gegner näher als 22 m) bleibt Spawn, solange mindestens zwei Punkte 8 m Abstand
+  haben; erst dann geht es eine Linie nach Westen. Jedes Leben beginnt auf dem
+  Standard "FRONT LINE", auch nach Ablauf des Deploy-Timers.
 
 ## Linien (West nach Ost)
 
@@ -198,7 +201,7 @@ mit Bauzeit). Es gibt 14 Bauwerke:
 | MG TURRET | 550 | 700 | Automatisch, gegen leichte Einheiten |
 | AT TURRET | 950 | 900 | Automatisch, bevorzugt schwere Einheiten |
 | RAILGUN | 1800 | – | Automatisch gegen Großgerät, 140 m, 6,5 s Takt, 1900 Schaden durch bis zu 3 Einheiten, zwei je Linie |
-| AMMO CRATE | 200 | 300 | Munition und Heilung |
+| AMMO CRATE | 200 | 300 | Munition und Heilung: beim Eintreffen sofort voller Gürtel (Hauptwaffe, Pistole, Granaten, Rakete), danach alle 20 s und als Tropf |
 | TESLA COIL | 550 | 750 | Blitz, der durch bis zu 8 leichte und mittlere Einheiten springt, 30 m |
 | FLAME TURRET | 400 | 1200 | Flammenkegel gegen Schwärme auf 17 m, Ziele brennen nach |
 | MORTAR PIT | 900 | 800 | Salven aus drei Granaten auf Gruppen in 16 bis 115 m, braucht freien Himmel |

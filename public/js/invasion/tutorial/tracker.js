@@ -123,7 +123,7 @@ export class TutorialTracker {
   onGameEvent(event, now) {
     if (this.done.has('core')) return;
     const victim = event.victim;
-    if (!isUnitId(victim)) return;
+    if (!isUnitId(victim) || event.sf) return;
     if (event.kind === 'hit') {
       if (!this._isSelf(event.attacker)) return;
       const weak = !!weakZoneAt(this.unitAt(victim), event.vx, event.vy, event.vz);

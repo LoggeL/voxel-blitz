@@ -69,6 +69,8 @@ export const INVASION_RULES = Object.freeze({
   deploy: Object.freeze({
     /** A deploy point with a unit this close is not used. */
     hotRadius: 22,
+    /** A front whose points are all hot still takes the ones with no unit closer than this, before soldiers go a line west. */
+    pressedRadius: 8,
     /** A flag with a unit this close to one of its deploy points is closed on the deploy screen. */
     flagRadius: 16,
     /** A squadmate with a unit this close is no spawn. */

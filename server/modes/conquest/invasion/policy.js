@@ -306,9 +306,9 @@ export class InvasionPolicy extends ConquestPolicy {
   }
 
   /** The same for a deploy point: a field gun is as close as the edge of what it can shoot. */
-  _threatDistance(x, z) {
+  _threatDistance(x, z, radius = INVASION_RULES.deploy.hotRadius) {
     let best = Infinity;
-    const reach = this.emplacements.range + 2 - INVASION_RULES.deploy.hotRadius;
+    const reach = this.emplacements.range + 2 - radius;
     for (const u of this.units.units.values()) best = Math.min(best, Math.hypot(u.x - x, u.z - z) - (u.def.static ? reach : 0));
     return best;
   }
@@ -316,7 +316,8 @@ export class InvasionPolicy extends ConquestPolicy {
   /**
    * Soldiers deploy at the front line's points (the deploy screen offers the other
    * held lines). Points with units on them are left out; a front whose points are
-   * overrun sends them to the next held line west.
+   * overrun sends them to the next held line west, but only once not even two
+   * points have a gap of `pressedRadius` (a pressed front is still the front).
    */
   hqPool(player) {
     const front = this.lines?.frontLine();
@@ -330,6 +331,11 @@ export class InvasionPolicy extends ConquestPolicy {
       last = points;
       const safe = points.filter(p => this._threatDistance(p.x, p.z) > radius);
       if (safe.length >= Math.min(2, points.length)) return safe.length === points.length ? points : safe;
+      if (line.n === front.n) {
+        const pressed = INVASION_RULES.deploy.pressedRadius;
+        const gap = points.filter(p => this._threatDistance(p.x, p.z, pressed) > pressed);
+        if (gap.length >= Math.min(2, points.length)) return gap;
+      }
     }
     if (!last) return front.def.deploy;
     return last.map(p => ({ p, d: this._threatDistance(p.x, p.z) })).sort((a, b) => b.d - a.d).slice(0, 2).map(row => row.p);
@@ -446,6 +452,9 @@ export class InvasionPolicy extends ConquestPolicy {
   }
 
   onPlayerDeath(victim, killer = null, context = {}) {
+    // A deploy screen left to time out re-deploys at the front, not at the rear line chosen in an earlier life.
+    const last = victim?.bot || victim?.unitBody ? null : this.deploy.state(String(victim?.id)).lastValid;
+    if (last) last.spawn = 'hq';
     // Score, ribbons and revive bookkeeping know soldiers only.
     return super.onPlayerDeath(victim, killer?.unitBody ? null : killer, context);
   }
