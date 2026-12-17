@@ -402,6 +402,8 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
 export default {
   id: 'hound',
+  // A shot-off leg pair comes off with its shins.
+  breaks: { legsF: ['legFR', 'legFL'], legsR: ['legRR', 'legRL'] },
   build(kit) {
     const { geo, merge, mirror, THREE: T } = kit;
     const frontUp = merge(buildFrontUpper(T, geo)), frontLo = merge(buildFrontLower(T, geo));

@@ -1,7 +1,9 @@
 // Flow-field navigation for Iron Choir ground units. One Dijkstra field per nav
 // class on a 2 m grid, grown outward from the front command post. Blocking
 // structures are passable at the cost of breaking them. Rebuilds are
-// time-sliced: the old field serves until the new one is finished.
+// time-sliced: the old field serves until the new one is finished. Open-air pits
+// (shell craters) cost extra per block of depth: units walk around them, not
+// into them, where a way around exists.
 import { FLUID_BLOCKS } from '../../../../../shared/worlddata.js';
 import { BUILD_CATALOG } from '../../../../../shared/invasion/build.js';
 
@@ -19,6 +21,9 @@ export const NAV_CLASSES = Object.freeze({
 });
 
 export const NAV_CELL = 2;
+/** Tenths of a cell a pit cell costs per level of depth (a bowl 4 blocks deep: each cell crossed costs 3.6 flat ones). */
+export const PIT_COST = 12;
+const SIDES = Object.freeze([[1, 0], [-1, 0], [0, 1], [0, -1]]);
 const UNREACHED = 1e9;
 // dx, dz, cost in tenths of a cell.
 const NEIGHBOURS = Object.freeze([[1, 0, 10], [-1, 0, 10], [0, 1, 10], [0, -1, 10], [1, 1, 14], [1, -1, 14], [-1, 1, 14], [-1, -1, 14]]);
@@ -90,6 +95,7 @@ export class FlowField {
     this.cost = new Float32Array(n).fill(UNREACHED);
     this.height = new Int16Array(n).fill(-1);
     this.closed = new Uint8Array(n);
+    this.pits = new Uint8Array(n);
     this.heap = new Heap();
     this.goal = goal;
     this.done = false;
@@ -130,6 +136,29 @@ export class FlowField {
     return over && (!overKinds || overKinds.includes(s.kind)) ? Math.min(cost, over) : cost;
   }
 
+  /**
+   * How deep, 0 to 3, the open-air bowl is that column (x, z) with its floor at feet height `h` lies in: it counts the
+   * levels h+1..h+3 where solid blocks stand within 8 m on at least three of four sides (a 1-deep dip is no pit). A
+   * roof over it (a house) makes it no crater; a trench has two sides open. Cached per cell.
+   */
+  _pit(id, x, z, h) {
+    if (this.pits[id]) return this.pits[id] - 1;
+    let depth = 0;
+    const { solid } = this;
+    if (!solid(x, h + 5, z) && !solid(x, h + 8, z)) {
+      for (const rise of [1, 2, 3]) {
+        let open = 0;
+        for (const [dx, dz] of SIDES) {
+          let wall = false;
+          for (let r = 2; r <= 8 && !wall; r += 2) wall = solid(x + dx * r, h + rise, z + dz * r);
+          if (!wall && ++open > 1) return (this.pits[id] = depth + 1) - 1;
+        }
+        depth++;
+      }
+    }
+    return (this.pits[id] = depth + 1) - 1;
+  }
+
   /** Expand up to `budget` cells. Returns true once the field is complete. */
   step(budget) {
     if (this.done) return true;
@@ -167,6 +196,7 @@ export class FlowField {
             extra += 40;
           }
           extra += Math.abs(nh - h) * 3;
+          if (base + move + extra < this.cost[nid]) extra += this._pit(nid, nx, nz, nh) * PIT_COST;
         }
         const cost = base + move + extra;
         if (cost < this.cost[nid]) {

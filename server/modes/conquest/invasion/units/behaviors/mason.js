@@ -5,6 +5,7 @@
 //   MOVE     marching, or walking to its work.
 //   SPECIAL  welding: it stands, faces the work and the voxels change a few at a time. Kill it and the work stops.
 //   WINDUP / ATTACK  the torch, for anybody who comes within reach. It does not chase.
+// Shoot the torch arm off (armR) and it is only a walker: no work, no gun, no torch, and its wall bashing is weak.
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
 import { MASONRY } from '../../masonry.js';
 
@@ -20,6 +21,8 @@ export const MASON = Object.freeze({
 });
 
 const M = MASON;
+/** Share of its wall damage a MASON without its arm still does. */
+const ARMLESS_WALL = 0.4;
 const WALL_SWING_MS = 500;
 const round2 = n => Math.round(n * 100) / 100;
 const gunKey = u => `mason:${u.n}`;
@@ -105,7 +108,7 @@ function march(u, api, dt) {
   if (move.status === 'blocked' && move.structure) {
     if (now >= (d.wallAt ?? 0)) {
       d.wallAt = now + WALL_SWING_MS;
-      api.damageStructure(move.structure, u.def.wallDps * WALL_SWING_MS / 1000, u);
+      api.damageStructure(move.structure, u.def.wallDps * WALL_SWING_MS / 1000 * (api.partLost(u, 'armR') ? ARMLESS_WALL : 1), u);
       api.setState(u, S.ATTACK, WALL_SWING_MS);
     }
     return;
@@ -150,8 +153,10 @@ export default {
   update(u, api, dt) {
     if (api.staggered(u, dt)) return;
     const d = u.data, now = api.now;
-    if (fight(u, api, dt)) return;
-    if (!d.job && !d.gun && now >= (d.lookAt ?? 0) && api.masonry) {
+    const armed = !api.partLost(u, 'armR');
+    if (!armed) u.target = null;
+    else if (fight(u, api, dt)) return;
+    if (armed && !d.job && !d.gun && now >= (d.lookAt ?? 0) && api.masonry) {
       d.lookAt = now + M.lookMs + (u.n % 5) * 70;
       d.job = api.masonry.findJob(u);
       if (!d.job && now >= (d.gunAt ?? 0)) {
@@ -168,7 +173,12 @@ export default {
 
   onDamage(_u, hit) { return hit.amount; },
 
-  onPartDestroyed() {},
+  onPartDestroyed(u, zoneId, api) {
+    // The work in hand (and a half-built gun) is lost with the arm.
+    drop(u, api, 0);
+    u.data.strike = null;
+    api.custom(u, 'part', zoneId);
+  },
 
   onDeath(u, api) {
     if (u.data.gun?.at) api.fx('tend', gunKey(u));

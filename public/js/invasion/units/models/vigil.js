@@ -119,6 +119,8 @@ function buildLantern(geo) {
 
 export default {
   id: 'vigil',
+  // A shot-off gun head loses its cradle and barrels; the head ring stays up as cover.
+  breaks: { head: ['cradle'] },
   build(kit) {
     const { geo } = kit;
     const parts = [

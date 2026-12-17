@@ -1,4 +1,8 @@
-/** HOUND stats and hit volumes. Local space: metres, origin at ground contact, +Y up, forward = -Z. */
+/**
+ * HOUND stats and hit volumes. Local space: metres, origin at ground contact, +Y up, forward = -Z.
+ * The two leg pairs are parts: lose either and it is lame (slower, no more pounces or wall leaps, it only bites).
+ * They exist while it is on the ground; in a pounce the legs stream out in boxes of their own.
+ */
 import { UNIT_STATE as S } from '../wire.js';
 
 // The body drops 0.25 m when the hound gathers itself (WINDUP), and the core with it: one weak box per pose.
@@ -37,7 +41,8 @@ export default Object.freeze({
     // Wide enough for the shoulder and haunch plates.
     zone('body', [-0.35, 0.48, -0.66], [0.35, 1.07, 0.7]),
     zone('tail', [-0.07, 0.84, 0.7], [0.07, 1.21, 1.36]),
-    zone('legs', [-0.38, 0, -0.58], [0.38, 0.48, 0.68], GROUNDED),
+    zone('legsF', [-0.38, 0, -0.58], [0.38, 0.48, 0.05], { ...GROUNDED, hp: 45, stagger: 600, slow: 0.7, dropOnBreak: true }),
+    zone('legsR', [-0.38, 0, 0.05], [0.38, 0.48, 0.68], { ...GROUNDED, hp: 45, stagger: 600, slow: 0.7, dropOnBreak: true }),
     // Outside x +-0.18, so the stretched front legs do not shield the core from the front.
     zone('legs_air_fr', [0.18, 0.38, -1.36], [0.39, 0.92, -0.58], AIRBORNE),
     zone('legs_air_fl', [-0.39, 0.38, -1.36], [-0.18, 0.92, -0.58], AIRBORNE),

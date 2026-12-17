@@ -116,8 +116,8 @@ const zapped = elite => {
 {
   const u = zapped(true);
   run(300);
-  for (let i = 0; i < 10 && !u.motion; i++) hit(u, 'wingR', 15);
-  ok(u.alive && u.motion?.kind === 'crash', 'the wing comes off before the body gives');
+  for (let i = 0; i < 10 && !u.motion; i++) hit(u, i < 5 ? 'wingR' : 'wingL', 8);
+  ok(u.alive && u.motion?.kind === 'crash', 'both wings come off before the body gives');
   run(TICK_MS * 4);
   eq(u.data.elite.field, null, 'a drone that is going down feeds nothing');
 }
