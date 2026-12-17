@@ -36,7 +36,7 @@ export const ORGANIST = Object.freeze({
 });
 
 const C = ORGANIST;
-const WEIGHTS = { mgturret: 3, atturret: 3, wall: 2, steelwall: 2, gate: 2, ammo: 1.5 };
+const WEIGHTS = { railgun: 3, mgturret: 3, atturret: 3, wall: 2, steelwall: 2, gate: 2, ammo: 1.5 };
 const round2 = n => Math.round(n * 100) / 100;
 const flat = (u, t) => Math.hypot(t.x - u.x, t.z - u.z);
 const inRange = (u, t) => { const r = flat(u, t); return r >= C.minRange && r <= C.maxRange; };

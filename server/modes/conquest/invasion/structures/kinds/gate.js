@@ -20,7 +20,7 @@ function scan(s, ctx) {
   };
   let friend = false, threat = false;
   for (const u of ctx.units.units.values()) {
-    if (u.alive && u.def.nav !== 'air' && inZone(u, THREAT_ZONE)) { threat = true; break; }
+    if (u.alive && !u.def.static && u.def.nav !== 'air' && inZone(u, THREAT_ZONE)) { threat = true; break; }
   }
   for (const p of ctx.engine.entities.values()) {
     if (friend) break;

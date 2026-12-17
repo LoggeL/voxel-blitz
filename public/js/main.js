@@ -1568,7 +1568,7 @@ class Game {
     if (document.body.dataset.fpvHandset !== String(handsetUp)) document.body.dataset.fpvHandset = String(handsetUp);
     if (this._battlefieldFog && this.worldview?.scene.fog) {
       const row = this.vehicleController?.vehicle;
-      const flying = seated && ['helicopter', 'transport', 'plane'].includes(row?.type) && row?.grounded === false;
+      const flying = seated && ['helicopter', 'gunship', 'transport', 'plane'].includes(row?.type) && row?.grounded === false;
       const density = (flying ? this.worldview.renderDistanceProfile.fogAirDensity : this._conquestGroundFogDensity)
         * (this.weatherView?.fogScale(flying) ?? 1);
       this.worldview.scene.fog.density += (density - this.worldview.scene.fog.density) * (1 - Math.exp(-Math.max(0, dt) * 2));
@@ -1610,7 +1610,7 @@ class Game {
         sample.duration += dt;
         axes.forEach((field, i) => { sample.totals[i] += (Number.isFinite(controls[field]) ? controls[field] : 0) * dt; });
       } else this._vehicleControlSample = null;
-      const aircraftPilot = this.vehicleController.isDriver && ['helicopter', 'transport', 'plane'].includes(this.vehicleController.type);
+      const aircraftPilot = this.vehicleController.isDriver && ['helicopter', 'gunship', 'transport', 'plane'].includes(this.vehicleController.type);
       const sendIntervalMs = aircraftPilot ? 15 : 50;
       if (now >= (this._vehicleSendAt || 0)) {
         this._vehicleSendAt = now + sendIntervalMs;

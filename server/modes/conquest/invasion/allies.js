@@ -55,11 +55,40 @@ export const ALLY_RULES = Object.freeze({
   ringAt: 0.03,
   ringAllAt: 0.55,
   ringReach: 110,
-  /** Rockets: no closer (splash), no farther (flight time). */
+  /** Rockets: no closer (splash), no farther (flight time), and how much a carrier prefers armour in that band. */
   rocketMin: 14,
   rocketMax: 130,
+  rocketTarget: 5,
+  /** ms per rocket a carrier gets back, up to what its kit deployed with. */
+  rocketEveryMs: 8000,
   reviveRange: 32,
+  /** A fallen player is fetched from further away, and from further off the line. */
+  revivePlayerRange: 60,
+  revivePlayerLeash: 55,
+  /**
+   * A player on foot more than `escortFrom` metres off the front post (and no more
+   * than `escortTo`) has half the squad with it, at `escortBack` metres behind
+   * and `escortSide` to the flanks. It lets them go again inside `escortFrom - 6`.
+   */
+  escortFrom: 28,
+  escortTo: 210,
+  escortBack: 5,
+  escortSide: 4.5,
+  /** A lost post a player has walked to this closely is taken back with it, wave or not. */
+  pushReach: 60,
 });
+
+/**
+ * How an allied soldier handles its gun, over the lobby's bot difficulty. The PvP
+ * values are a handicap for the sake of human opponents (a new lobby is `easy`);
+ * against machines the squad reacts, turns and holds its trigger like a player.
+ */
+const PROFILES = Object.freeze(Object.fromEntries(Object.entries({
+  easy: { reactionMs: 200, recognition: 1.6, aimError: 0.8, turnRate: 4.8, skillCeiling: 0.95, burstPauseMs: 130, burstScale: 3 },
+  normal: { reactionMs: 160, recognition: 1.9, aimError: 0.68, turnRate: 5.4, skillCeiling: 1, burstPauseMs: 110, burstScale: 3 },
+  hard: { reactionMs: 130, recognition: 2.2, aimError: 0.58, turnRate: 6, skillCeiling: 1, burstPauseMs: 90, burstScale: 3 },
+}).map(([id, tune]) => [id, Object.freeze({ ...botDifficulty(id), ...tune })])));
+export const allyProfile = difficulty => PROFILES[difficulty] ?? PROFILES.easy;
 
 /** East is +X: the yaw every defender watches by default (forward = -sin, -cos). */
 export const YAW_EAST = -Math.PI / 2;
@@ -82,6 +111,8 @@ const FLEE = new Set(['bellringer', 'plowshare', 'cathedral']);
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const isHeavy = def => def.armor === 'heavy' || def.armor === 'siege';
 const isLauncher = slot => WEAPONS[WEAPON_IDS[slot]]?.projectile === 'rocket';
+/** Armour a shoulder rocket can be trusted to hit: nothing that flies, but the ARK hangs still enough. */
+const rocketTarget = (def, type) => isHeavy(def) && (def.nav !== 'air' || type === 'ark');
 function hashOf(id) {
   let h = 0;
   for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -94,6 +125,14 @@ function partDestroyed(u, zoneId) {
 }
 
 /** Score of one unit for a shooter `d` metres away, before line of sight. */
+/** A weak zone can be closed: by the unit's state (a shut gate, a standing Cathedral) or by parts that still stand in front of it. */
+function weakOpen(u, zoneId) {
+  const zone = u.def.zones.find(z => z.weak && z.id === zoneId);
+  if (!zone || partDestroyed(u, zoneId)) return false;
+  if (Array.isArray(zone.states) && !zone.states.includes(u.state)) return false;
+  return !zone.requires || zone.requires.every(id => partDestroyed(u, id));
+}
+
 export function threatScore(u, d, observer, { explosive = false, structures = null, post = null } = {}) {
   const def = u.def;
   let weight = THREAT[u.type] ?? 2;
@@ -111,9 +150,10 @@ export function threatScore(u, d, observer, { explosive = false, structures = nu
     else if (off <= ALLY_RULES.postApproach) score *= ALLY_RULES.nearPost;
   }
   if (explosive) {
-    if (isHeavy(def)) score *= 1.5;
+    if (rocketTarget(def, u.type) && d >= ALLY_RULES.rocketMin && d <= ALLY_RULES.rocketMax) score *= ALLY_RULES.rocketTarget;
+    else if (isHeavy(def)) score *= 1.5;
   } else {
-    const weak = def.zones.some(zone => zone.weak && !partDestroyed(u, zone.id));
+    const weak = def.zones.some(zone => zone.weak && weakOpen(u, zone.id));
     score *= Math.max(ARMOR_FACTOR[def.armor] ?? 1, weak ? 0.55 : 0.2);
     // A tower shield turned this way eats the burst.
     if (u.type === 'warden') {
@@ -147,7 +187,7 @@ export function createAllies(policy) {
     const points = [];
     let main = null, volume = -1;
     for (const box of boxes) {
-      if (box.weak && !partDestroyed(u, box.zone) && points.length < 2) points.push({ at: box.center, weak: box.zone });
+      if (box.weak && weakOpen(u, box.zone) && points.length < 2) points.push({ at: box.center, weak: box.zone });
       const v = box.half[0] * box.half[1] * box.half[2];
       if (v > volume) { volume = v; main = box; }
     }
@@ -175,7 +215,7 @@ export function createAllies(policy) {
   function showsWeak(eye, u) {
     if (!u.def.zones.some(zone => zone.weak)) return false;
     for (const box of combatHitboxes(u.body)) {
-      if (!box.weak || partDestroyed(u, box.zone)) continue;
+      if (!box.weak || !weakOpen(u, box.zone)) continue;
       const dx = box.center[0] - eye[0], dy = box.center[1] - eye[1], dz = box.center[2] - eye[2];
       const d = Math.hypot(dx, dy, dz);
       const hit = rayPlayerHitboxes(eye, { x: dx / d, y: dy / d, z: dz / d }, u.body, d + 2);
@@ -185,7 +225,7 @@ export function createAllies(policy) {
   }
 
   function sightingFor(found, u, difficulty) {
-    const profile = botDifficulty(difficulty);
+    const profile = allyProfile(difficulty);
     const rate = Math.max(1.2, Math.min(5, 45 * u.def.height / Math.max(8, found.distance))) * profile.recognition;
     return { aimPoint: found.aimPoint, weak: found.weak, distance: found.distance, exposure: 1,
       detectionRate: rate, reactionMs: profile.reactionMs * 0.8, recognitionMs: profile.reactionMs * 0.8 + 1000 / rate };
@@ -271,7 +311,7 @@ export function createAllies(policy) {
     const def = enemy?.unitDef;
     if (!def) return null;
     const loaded = slot => p.mag[slot] > 0 || p.reserve[slot] > 0;
-    let worth = isHeavy(def) && (def.nav !== 'air' || enemy.unit.type === 'ark') && dist >= rules.rocketMin && dist <= rules.rocketMax;
+    let worth = rocketTarget(def, enemy.unit.type) && dist >= rules.rocketMin && dist <= rules.rocketMax;
     if (worth) {
       // No rocket into the squad.
       for (const o of engine.entities.values()) {
@@ -307,6 +347,8 @@ export function createAllies(policy) {
     const id = String(p.id), front = policy.lines.frontLine();
     let line = task === 'retake' ? taskLine : task === 'ring' && ring.has(id) ? front : null;
     if (!line) {
+      const beside = escortPoint(p);
+      if (beside) return { x: beside.x, z: beside.z, leash: 9 };
       const slot = posts.get(id)?.slot;
       if (slot) return { x: slot.x, z: slot.z, leash: rules.leash };
       line = front;
@@ -410,7 +452,7 @@ export function createAllies(policy) {
       found.push({ key, x: cx + 0.5, y: y + 0.02, z: cz + 0.5, score: score + open / 32, crouch, bot: null, overrunUntil: 0 });
     };
     for (const s of policy.structures.list()) {
-      if (s.stage >= 3 || !s.def.blocksNav || s.kind === 'mgturret' || s.kind === 'atturret' || s.kind === 'traps') continue;
+      if (s.stage >= 3 || !s.def.blocksNav || s.kind === 'mgturret' || s.kind === 'atturret' || s.kind === 'railgun' || s.kind === 'traps') continue;
       if (s.line !== line.n && (s.x < zone.x0 || s.x > zone.x1)) continue;
       if (s.x < post.x - 40 || Math.abs(s.z - post.z) > 140) continue;
       const low = s.kind === 'sandbags' || s.kind === 'ammo';
@@ -467,6 +509,68 @@ export function createAllies(policy) {
   }
   let planAt = -Infinity, front = null, task = 'hold', taskLine = null;
 
+  // --- at a player's side --------------------------------------------------
+
+  /** bot id -> { id: the player's id, side: -1 | 1 } */
+  const escorts = new Map();
+
+  function assignEscorts(line, bots) {
+    const post = line.def.post, players = [];
+    for (const e of engine.entities.values()) {
+      if (e.bot || e.npcRole || e.state !== 'alive' || e.vehicleId) continue;
+      const off = flat(e, post), followed = [...escorts.values()].some(row => row.id === String(e.id));
+      if (off > rules.escortFrom - (followed ? 6 : 0) && off < rules.escortTo) players.push(e);
+    }
+    const free = new Map();
+    for (const p of bots) if (!ring.has(String(p.id))) free.set(String(p.id), p);
+    const want = task === 'retake' || !players.length ? 0 : Math.ceil(bots.length / 2);
+    for (const [id, row] of escorts) {
+      if (!free.has(id) || escorts.size > want || !players.some(e => String(e.id) === row.id)) escorts.delete(id);
+    }
+    while (escorts.size < want) {
+      let best = null, bestD = Infinity, whom = null;
+      for (const e of players) {
+        for (const [id, p] of free) {
+          if (escorts.has(id)) continue;
+          const d = flat(p, e);
+          if (d < bestD) { bestD = d; best = id; whom = String(e.id); }
+        }
+      }
+      if (best === null) break;
+      let side = 1;
+      for (const row of escorts.values()) if (row.id === whom && row.side === 1) side = -1;
+      escorts.set(best, { id: whom, side });
+      release(best);
+    }
+  }
+
+  /** Where an escorting soldier wants to stand: behind and beside its player, or null. */
+  function escortPoint(p) {
+    const row = escorts.get(String(p.id));
+    const who = row && engine.entities.get(row.id);
+    if (!who || who.state !== 'alive') return null;
+    return { x: who.x - rules.escortBack, y: who.y, z: who.z + row.side * rules.escortSide, player: row.id };
+  }
+
+  /** bot id -> { at, cap: { slot: rockets it deployed with } } */
+  const stores = new Map();
+
+  function resupply(p, now) {
+    if (!p.owned) return;
+    const id = String(p.id);
+    let row = stores.get(id);
+    if (!row || row.lives !== p.lives) {
+      row = { lives: p.lives, at: now, cap: null, slot: WEAPON_IDS.findIndex((w, slot) => isLauncher(slot) && p.owned.includes(w)) };
+      if (row.slot >= 0) row.cap = p.reserve[row.slot];
+      stores.set(id, row);
+    }
+    if (row.slot < 0) return;
+    if (p.reserve[row.slot] >= row.cap) { row.at = now; return; }
+    if (now - row.at < rules.rocketEveryMs) return;
+    row.at = now;
+    p.reserve[row.slot]++;
+  }
+
   function chooseSlot(p, rank, count, now, avoid = null) {
     const post = policy.lines.frontLine().def.post;
     const zWant = post.z + ((rank + 0.5) / Math.max(1, count) - 0.5) * Math.min(110, count * 16);
@@ -491,6 +595,16 @@ export function createAllies(policy) {
   function chooseTask() {
     const lines = policy.lines, line = lines.frontLine();
     if (!line) return { task: 'hold', line: null };
+    if (policy.waves.phase !== 'build') {
+      // The front also moves east during a wave: the squad goes along with a player who takes a post back.
+      const lost = lines.get(lines.front - 1);
+      if (lost && lost.state === 'lost' && line.state !== 'contested') {
+        for (const e of engine.entities.values()) {
+          if (e.bot || e.npcRole || e.state !== 'alive' || e.vehicleId) continue;
+          if (flat(e, lost.def.post) < rules.pushReach) return { task: 'retake', line: lost };
+        }
+      }
+    }
     if (policy.waves.phase === 'build') {
       const lost = lines.get(lines.front - 1);
       if (lost && lost.state === 'lost') {
@@ -519,7 +633,7 @@ export function createAllies(policy) {
       // The line fell (or was retaken): the whole squad drops its old positions and errands at once.
       if (front !== null) {
         for (const id of [...posts.keys()]) release(id);
-        ring.clear(); kites.clear(); revives.clear();
+        ring.clear(); kites.clear(); revives.clear(); escorts.clear();
       }
       front = line.n;
     }
@@ -545,11 +659,14 @@ export function createAllies(policy) {
     for (const e of engine.entities.values()) if (e.bot && e.state === 'alive') bots.push(e);
     bots.sort((a, b) => (String(a.id) < String(b.id) ? -1 : 1));
     muster(line, bots);
+    assignEscorts(line, bots);
+    for (const p of bots) resupply(p, now);
     const alive = new Set(bots.map(e => String(e.id)));
     for (const id of posts.keys()) if (!alive.has(id)) release(id);
     const crowd = [];
     bots.forEach((p, rank) => {
       const id = String(p.id);
+      if (escorts.has(id)) return;
       let held = posts.get(id);
       if (held?.slot) {
         const slot = held.slot;
@@ -578,19 +695,20 @@ export function createAllies(policy) {
   function reviveGoal(p, now) {
     const roles = policy.roles, id = String(p.id);
     if (!roles?.downedBodies || KITS[roles.kitOf?.(p)]?.ability !== 'revive') return null;
-    let best = null, bestD = rules.reviveRange;
+    let best = null, bestScore = Infinity;
     const home = anchorOf(p);
     for (const body of roles.downedBodies(DEFENDER_TEAM) ?? []) {
       if (String(body.id) === id || !(body.until > now + 1500)) continue;
-      // Not off the line for it, and not back east into a lost one.
-      if (home && flat(body, home) > rules.reviveLeash) continue;
+      const player = engine.entities.get(body.id)?.bot === false;
+      // Not off the line for it, and not back east into a lost one. A player is worth a longer walk.
+      if (home && flat(body, home) > (player ? rules.revivePlayerLeash : rules.reviveLeash)) continue;
       const claim = revives.get(String(body.id));
       if (claim && claim.id !== id && claim.until > now) continue;
-      const d = flat(body, p);
-      if (d >= bestD) continue;
+      const d = flat(body, p), score = d * (player ? 0.35 : 1);
+      if (d >= (player ? rules.revivePlayerRange : rules.reviveRange) || score >= bestScore) continue;
       close.length = 0;
-      if (policy.units.grid.query(body.x, body.z, 6, close).length > 2) continue;
-      best = body; bestD = d;
+      if (policy.units.grid.query(body.x, body.z, 6, close).length > (player ? 5 : 2)) continue;
+      best = body; bestScore = score;
     }
     if (!best) return null;
     revives.set(String(best.id), { id, until: now + 1500 });
@@ -619,7 +737,7 @@ export function createAllies(policy) {
       policy.director = deployDirector;
       poolAt = -Infinity;
       pool = [];
-      eyes.clear(); kites.clear(); posts.clear(); revives.clear(); ring.clear();
+      eyes.clear(); kites.clear(); posts.clear(); revives.clear(); ring.clear(); escorts.clear(); stores.clear();
       slots = []; slotFront = null; slotVersion = -1; surveyedAt = -Infinity;
       planAt = -Infinity; front = null; task = 'hold'; taskLine = null;
     },
@@ -634,7 +752,7 @@ export function createAllies(policy) {
     snapshot() { return null; },
     onAction() { return null; },
 
-    pickThreat, weaponFor, kite, attackerFor,
+    pickThreat, weaponFor, kite, attackerFor, profileFor: allyProfile,
     /** Replan now (tests). */
     replan() { plan(engine.now); },
     /** Sight rays spent in the current tick (tests, profiling). */
@@ -642,6 +760,8 @@ export function createAllies(policy) {
     /** The surveyed firing positions of the front line. */
     slots: () => slots,
     task: () => task,
+    /** The player this bot is escorting, or null. */
+    escorting: id => escorts.get(String(id))?.id ?? null,
 
     /** Target candidates for bot code without an Invasion branch: every soldier, plus the units anywhere near one. */
     botPool() {
@@ -672,6 +792,12 @@ export function createAllies(policy) {
       if (revive) return revive;
       if (task === 'retake' && taskLine) return ringGoal(player, taskLine);
       if (task === 'ring' && ring.has(String(player.id))) return ringGoal(player, line);
+      const beside = escortPoint(player);
+      if (beside) {
+        const point = { x: beside.x, y: beside.y, z: beside.z };
+        return { kind: 'defend', stance: 'defend', escort: true, interact: false, target: { id: `escort:${beside.player}`, ...point }, point,
+          arrive: 3.5, lookYaw: YAW_EAST, ...(flat(player, point) > 9 || wouldRun(player) ? { fallback: true } : {}) };
+      }
       const slot = posts.get(String(player.id))?.slot;
       if (!slot) return ringGoal(player, line);
       const point = { x: slot.x, y: slot.y, z: slot.z };

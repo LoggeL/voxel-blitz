@@ -64,7 +64,8 @@ ok(policy.phase === 'live', 'the match is live');
 eq(standing().map(r => r.side).sort(), ['center', 'north', 'south'], 'one fabricator per enemy entry');
 for (const r of standing()) {
   ok(r.line === 1 && r.x > 40 + 30 && r.x < 214 && r.y === GROUND, `${r.side}: east of the post, west of the entry, on the ground`);
-  ok(Math.abs(r.z - (sideZ[r.side] + 8)) < 45, `${r.side}: near its own entry`);
+  ok(Math.abs(r.z - (sideZ[r.side] + 8)) < 45, `${r.side}: toward its own entry`);
+  ok(Math.hypot(r.x - lines[0].post.x, r.z - lines[0].post.z) >= 85, `${r.side}: well out from the flag`);
   ok(lines[0].spawns.every(s => r.x + 4 < s.x || r.x - 4 > s.x + s.w || r.z + 4 < s.z || r.z - 4 > s.z + s.d), `${r.side}: outside the spawn rectangles`);
   ok(Math.abs(r.z - 100.5) > 9, `${r.side}: off the lane`);
   eq(world.getBlock(Math.floor(r.x), r.y + 2, Math.floor(r.z)), MOLTEN, `${r.side}: its furnace is built`);

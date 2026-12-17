@@ -24,6 +24,7 @@ export default Object.freeze({
   armor: 'siege',
   hp: 4500,
   speed: 1.8,
+  turnRate: 1.2,
   radius: 2.5,
   height: 6.5,
   nav: 'heavy',

@@ -7,7 +7,7 @@ import { iconFor } from './icons.js';
 
 const SHORT_NAMES = {
   sandbags: 'BAGS', steelwall: 'STEEL', wire: 'WIRE', traps: 'TRAPS', mgturret: 'MG', atturret: 'AT GUN', ammo: 'AMMO',
-  tesla: 'TESLA', flame: 'FLAME', mortar: 'MORTAR', tesla: 'TESLA', flame: 'FLAME', mortar: 'MORTAR',
+  tesla: 'TESLA', flame: 'FLAME', mortar: 'MORTAR', railgun: 'RAILGUN',
   airstrike: 'STRIKE', lance: 'LANCE', resupply: 'DROP', sentry: 'SENTRY', napalm: 'NAPALM', emp: 'EMP',
 };
 const STAGES = ['INTACT', 'CRACKED', 'RUINED', 'COLLAPSED'];
@@ -50,13 +50,13 @@ export function createUi(handlers, touch) {
     const key = make('kbd', 'invb-key', node);
     const art = make('span', 'invb-icon', node);
     art.innerHTML = iconFor(icon);
-    make('span', 'invb-name', node, SHORT_NAMES[id] ?? name);
+    const label = make('span', 'invb-name', node, SHORT_NAMES[id] ?? name);
     const price = make('span', 'invb-cost', node);
     price.innerHTML = iconFor('supply');
     const cost = make('b', '', price);
     const cool = make('span', 'invb-cool', node);
     cool.hidden = true;
-    return { node, key, cost, price, cool };
+    return { node, key, label, cost, price, cool };
   };
 
   const toast = make('div', 'invb-toast', root);
@@ -185,8 +185,9 @@ export function createUi(handlers, touch) {
           const def = BUILD_CATALOG[s.id];
           setText(s.key, vm.keys.slots[i] ?? '');
           setText(s.cost, num(def.cost));
+          if (def.cap) setText(s.label, `${SHORT_NAMES[s.id] ?? def.name} ${vm.caps?.[s.id] ?? 0}/${def.cap}`);
           setData(s.node, 'selected', s.id === vm.kind ? '1' : '0');
-          setData(s.node, 'poor', vm.supply < def.cost ? '1' : '0');
+          setData(s.node, 'poor', vm.supply < def.cost || (def.cap && vm.caps?.[s.id] >= def.cap) ? '1' : '0');
           if (touch && s.id === vm.kind && s.node.dataset.seen !== '1') s.node.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
           setData(s.node, 'seen', s.id === vm.kind ? '1' : '0');
         });

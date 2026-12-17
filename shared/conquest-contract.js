@@ -1,7 +1,7 @@
 /** Frozen cross-package contract for Conquest v2. Edit only through the integrator (WP9). */
 // Titanfall additive helpers (docs/titanfall.md §2.3): conquest types resolve first, titan types second.
 import { TITAN_TOPOLOGY, TITAN_WEAPON_META } from './titan-contract.js';
-export const CONQUEST_CONTRACT_VERSION = 12; // 12: the Invasion variant (docs/pve-invasion.md), units in the tick
+export const CONQUEST_CONTRACT_VERSION = 13; // 13: Invasion gets the gunship, three more unit types and mid-wave retakes
 export const CONQUEST_TEAMS = Object.freeze(['alpha', 'bravo']);
 export const TEAM_DISPLAY = Object.freeze({ alpha: 'WEST', bravo: 'EAST' });
 
@@ -325,7 +325,10 @@ export const CRATE_TYPE_IDS = Object.freeze(['ammocrate', 'medcrate']);
 export const isCrateType = type => typeof type === 'string' && CRATE_TYPE_IDS.includes(type);
 // The rocket artillery truck (`artillery`, v9) drives on the jeep's wheeled gear (drive stepper, engine
 // and tyre sounds) and fills every per-hull table of its own (shared/vehicle-defs.js).
-export const VEHICLE_HULL_VARIANTS = Object.freeze({ jeep_at: 'jeep', aa: 'tank', artillery: 'jeep' });
+// Invasion's single-seat gunship (`gunship`) is the attack helicopter with everything on the pilot's
+// trigger and a belly gun for a second crewman. No Conquest map or pad spawns it.
+export const INVASION_TYPE_IDS = Object.freeze(['gunship']);
+export const VEHICLE_HULL_VARIANTS = Object.freeze({ jeep_at: 'jeep', aa: 'tank', artillery: 'jeep', gunship: 'helicopter' });
 export const vehicleHullType = type => VEHICLE_HULL_VARIANTS[type] ?? type;
 // Both pod modes keep the same map footprint at a quicker game pace.
 const POD_FLIGHT = { kind: 'rocket', cls: 'he', speed: 125, gravity: 14 * (125 / 75) ** 2, presentation: 'rocket' };
@@ -346,6 +349,10 @@ export const VEHICLE_WEAPON_META = Object.freeze({
   // Jet free-fall bomb (the inner `bombs` pylons): released with the airframe's
   // velocity (speed 0: no muzzle velocity of its own) and dropping under gravity.
   jetBomb:          Object.freeze({ label: 'BOMB',       kind: 'bomb',    cls: 'at',         speed: 0,   gravity: 9.8, rate: 1 / 10,  presentation: 'bomb' }),
+  // Invasion gunship weapons (VEHICLE_WEAPONS carries the numbers; `fx` names the Conquest weapon they are drawn and heard as).
+  gunshipCannon:    Object.freeze({ label: '30MM CHIN',  kind: 'shell',   cls: 'autocannon', speed: 300, gravity: 2, rate: 8,       presentation: 'seed' }),
+  gunshipRocket:    Object.freeze({ label: 'ROCKETS',    kind: 'rocket',  cls: 'he',         speed: 115, gravity: 0, rate: 1 / 0.14, presentation: 'rocket' }),
+  gunshipMissile:   Object.freeze({ label: 'HELLFIRE',   kind: 'missile', cls: 'at',         speed: 110, gravity: 0, rate: 1 / 1.1, presentation: 'rocket' }),
   // Sight-guided AT missiles (SACLOS): no lock, the missile rides the gunner's
   // line of sight (the heli's chin gimbal, the AT jeep's launcher) while he
   // stays in the seat. Aircraft flares can blind the gunner's tracker for a
@@ -364,7 +371,7 @@ export const VEHICLE_WEAPON_META = Object.freeze({
   artyCluster:      Object.freeze({ label: 'CLUSTER',   ...POD_FLIGHT, rate: 1 / 16 }),
   artyBomblet:      Object.freeze({ label: 'BOMBLET',    kind: 'shell',   cls: 'he',         speed: 0,   gravity: 14, rate: 1,       presentation: 'bomb' }),
 });
-export const COUNTERMEASURES = Object.freeze({ tank: 'smoke', helicopter: 'flares', transport: 'flares', plane: 'flares', jeep: null, jeep_at: null, mortar: null, aa: 'smoke', boat: null, fpv: null, artillery: null });
+export const COUNTERMEASURES = Object.freeze({ tank: 'smoke', gunship: 'flares', helicopter: 'flares', transport: 'flares', plane: 'flares', jeep: null, jeep_at: null, mortar: null, aa: 'smoke', boat: null, fpv: null, artillery: null });
 
 /** Seat and mount topology. Order is significant (F1..F5, mounts[] in snapshot rows). Positions/anchors live in shared/vehicle-defs.js. */
 const S = (id, role, drives, exposed, personalWeapons, mounts) => Object.freeze({ id, role, drives, exposed, personalWeapons, mounts: Object.freeze(mounts) });
@@ -385,6 +392,12 @@ export const VEHICLE_TOPOLOGY = Object.freeze({
     // The gunner cycles the chin cannon and the wingtip guided missiles; the
     // chin gimbal is his sight for both (VEHICLE_WEAPONS.guidedMissile.beam).
     S('gunner', 'gunner', false, false, false, [M('chin', ['chinCannon']), M('atgm', ['guidedMissile'])]),
+  ]),
+  // Invasion only (INVASION_TYPE_IDS): the pilot lays the chin cannon, the rocket pods and the
+  // Hellfires on his crosshair; a second crewman gets a belly gun of his own.
+  gunship: Object.freeze([
+    S('driver', 'pilot', true, false, false, [M('chin', ['gunshipCannon']), M('pods', ['gunshipRocket']), M('atgm', ['gunshipMissile'])]),
+    S('gunner', 'gunner', false, false, false, [M('belly', ['gunshipCannon'])]),
   ]),
   transport: Object.freeze([
     S('driver', 'pilot', true, false, false, []),

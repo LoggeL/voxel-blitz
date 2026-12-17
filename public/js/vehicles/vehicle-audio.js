@@ -25,8 +25,8 @@ export const VEHICLE_AUDIO = Object.freeze({
   // FPV drone buzz: heard this far (the defender's warning).
   droneRange: 80,
 });
-const AIRCRAFT = new Set(['helicopter', 'transport', 'plane']);
-const ROTORCRAFT = new Set(['helicopter', 'transport']);
+const AIRCRAFT = new Set(['helicopter', 'gunship', 'transport', 'plane']);
+const ROTORCRAFT = new Set(['helicopter', 'gunship', 'transport']);
 const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 
 /** Horizontal distance from (x, z) to a polyline of [x, z] points. */

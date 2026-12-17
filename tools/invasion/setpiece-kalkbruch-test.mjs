@@ -94,7 +94,7 @@ const field = (cls, goal, region) => {
   return (x, z) => { const id = f.index(x, z); return id < 0 ? Infinity : f.cost[id]; };
 };
 const line = n => mapMeta.invasion.lines.find(l => l.n === n);
-const quarry = { x0: 560, z0: 0, x1: 740, z1: 320 }, classes = ['infantry', 'heavy'];
+const quarry = { x0: 560, z0: 0, x1: 830, z1: 320 }, classes = ['infantry', 'heavy'];
 const before = Object.fromEntries(classes.map(cls => [cls, field(cls, line(2).post, quarry)]));
 for (const [x, y, z, id] of plan) fresh.setBlock(x, y, z, id);
 const report = [];

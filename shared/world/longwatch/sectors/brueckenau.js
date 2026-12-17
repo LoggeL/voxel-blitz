@@ -23,13 +23,14 @@ const line = {
   n: 3, name: 'BRÜCKENAU', title: 'Brückenau', flag: 'C',
   post: { x: 472.5, z: 160.5, radius: 12 },
   buildZone: { x0: 420, z0: 36, x1: 512, z1: 288 },
+  // Enemy entries lie about one line further east than the post's own sector: the Choir marches in.
   spawns: [
-    { side: 'north', x: 546, z: 51, w: 14, d: 28 },
-    { side: 'center', x: 546, z: 146, w: 14, d: 28 },
-    { side: 'south', x: 546, z: 242, w: 14, d: 28 },
+    { side: 'north', x: 564, z: 36, w: 10, d: 14 },
+    { side: 'center', x: 608, z: 146, w: 14, d: 24 },
+    { side: 'south', x: 553, z: 277, w: 10, d: 14 },
   ],
   deploy: [[428, 140], [424, 150], [422, 160], [424, 170], [428, 180], [432, 190]].map(([x, z]) => [x + 0.5, z + 0.5, YAW_EAST]),
-  airEntry: [[584, 64, 40], [592, 160, 44], [584, 256, 40]],
+  airEntry: [[658, 64, 40], [668, 160, 44], [658, 256, 40]],
   vehiclePads: [
     { type: 'tank', x: 430.5, z: 129.5, yaw: YAW_EAST },
     { type: 'jeep', x: 428.5, z: 202.5, yaw: YAW_EAST },

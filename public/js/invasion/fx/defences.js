@@ -1,6 +1,6 @@
 /**
  * Automated defences: MG and AT turrets, mine fields, ammo crates, the tesla coil, the flame
- * turret and the mortar pit.
+ * turret, the mortar pit and the railgun (and the beam of the tank's railgun).
  *
  * What stands comes from the structure rows of ctx.state (hp, stage), what happens from the fx
  * entries of server/.../invasion/structures/kinds/:
@@ -12,6 +12,8 @@
  *   ['flame_jet', id, yaw, pitch, firing]                       aim of a flame turret, 1 while it sprays
  *   ['flame_burn', ms, unitNumber, ...]                         units that burn for `ms`
  *   ['mortar_fire', id, fx, fy, fz, tx, ty, tz, ms, radius]     one shell, landing after `ms`
+ *   ['rail_charge', id, ms]                                     a railgun charges for `ms` (0: cancelled)
+ *   ['rail_beam', fx, fy, fz, tx, ty, tz, source]               one rail shot; source: structure id, 0 for a tank
  * The voxels of a turret or crate are its solid core; the meshes here enclose them.
  */
 import * as THREE from '../../vendor/three.module.js';
@@ -26,7 +28,11 @@ const TURRETS = {
   atturret: { pivotY: 3.5, turn: 2.2, kick: 0.55, settle: 5.5, top: 4, blast: 4 },
   flame: { pivotY: 4.25, turn: 3.4, kick: 0.06, settle: 10, top: 4.7, blast: 4.4 },
   mortar: { pivotY: 1.3, turn: 2.6, kick: 0.5, settle: 3.2, top: 2.7, blast: 4.6 },
+  railgun: { pivotY: 3.7, turn: 1.7, kick: 0.6, settle: 3.4, top: 4.6, blast: 4.8 },
 };
+/** Muzzle of the railgun in front of its trunnion; matches RAIL_SPEC.muzzle on the server. */
+const RAIL_MUZZLE = 4.3;
+const RAIL_BEAM_LIFE = 0.75;
 const TESLA = { top: 6.5, blast: 3.8 };
 /** [orb, halo] of the coil by damage stage: blue, amber once cracked, red when it is about to break. */
 const TESLA_GLOW = [[0xbff4ff, 0x3aa8ff], [0xfff0c0, 0xffa321], [0xffb8a6, 0xff2f12]];
@@ -309,6 +315,61 @@ function mortarParts() {
   return { base: merge(base), yaw: merge(yaw), pitch: merge(pitch), barrel: merge(barrel) };
 }
 
+function railgunParts() {
+  const base = [
+    box(P.steel, 3.14, 2.06, 3.14, { at: [0, 1.03, 0], bevel: 0.19, seg: 2 }),
+    box(P.concreteDark, 3.7, 0.26, 3.7, { at: [0, 0.12, 0], bevel: 0.1 }),
+    cyl(P.gun, 1.46, 0.2, { at: [0, 2.15, 0], seg: 30, bevel: 0.05 }),
+    torus(P.volt, 1.5, 0.04, { at: [0, 2.24, 0], seg: 36 }),
+  ];
+  for (const s of [-1, 1]) {
+    base.push(box(P.yellow, 2.8, 0.14, 0.07, { at: [0, 1.82, s * 1.59], bevel: 0.025 }));
+    base.push(box(P.yellow, 0.07, 0.14, 2.8, { at: [s * 1.59, 1.82, 0], bevel: 0.025 }));
+    // Capacitor banks on the flanks, cabled into the turntable.
+    for (const z of [-0.85, 0, 0.85]) {
+      base.push(cyl(P.ceramic, 0.3, 1.5, { at: [s * 1.82, 1.0, z], seg: 14, bevel: 0.08 }),
+        torus(P.volt, 0.31, 0.035, { at: [s * 1.82, 0.75, z], seg: 18 }),
+        torus(P.volt, 0.31, 0.035, { at: [s * 1.82, 1.25, z], seg: 18 }),
+        cyl(P.brass, 0.33, 0.12, { at: [s * 1.82, 1.8, z], seg: 14, bevel: 0.03 }),
+        tube(P.copper, [s * 1.82, 1.86, z], [s * 1.25, 2.28, z * 0.8], 0.06));
+    }
+  }
+  const yaw = [
+    cyl(P.oliveDark, 1.18, 0.34, { at: [0, 2.4, 0], seg: 26, bevel: 0.07 }),
+    box(P.olive, 1.75, 1.05, 2.3, { at: [0, 3.02, 0.85], bevel: 0.28, seg: 2 }),
+    box(P.olive, 0.26, 1.35, 1.2, { at: [-0.72, 3.35, -0.05], bevel: 0.09 }),
+    box(P.olive, 0.26, 1.35, 1.2, { at: [0.72, 3.35, -0.05], bevel: 0.09 }),
+    cyl(P.steel, 0.3, 1.9, { axis: 'x', at: [0, 3.7, 0], seg: 16 }),
+    cyl(P.copper, 0.46, 1.95, { axis: 'x', at: [0, 3.55, 1.75], seg: 20, bevel: 0.1 }),
+    torus(P.volt, 0.47, 0.04, { axis: 'x', at: [-0.55, 3.55, 1.75], seg: 24 }),
+    torus(P.volt, 0.47, 0.04, { axis: 'x', at: [0.55, 3.55, 1.75], seg: 24 }),
+    tube(P.gun, [0.6, 3.5, 1.3], [0.66, 5.3, 1.45], 0.028),
+    box(P.gun, 0.34, 0.34, 0.6, { at: [-1.04, 3.95, -0.2], bevel: 0.08 }),
+    cyl(P.lens, 0.11, 0.06, { axis: 'z', at: [-1.04, 3.95, -0.53] }),
+  ];
+  const pitch = [
+    box(P.oliveDark, 0.95, 0.82, 1.5, { at: [0, 0, -0.25], bevel: 0.19, seg: 2 }),
+    box(P.yellow, 0.99, 0.08, 0.12, { at: [0, 0.38, -0.85], bevel: 0.02 }),
+    box(P.gun, 0.28, 0.24, 0.7, { at: [0, 0.54, -0.2], bevel: 0.06 }),
+    cyl(P.lens, 0.09, 0.05, { axis: 'z', at: [0, 0.54, -0.57] }),
+  ];
+  const barrel = [
+    box(P.volt, 0.07, 0.07, 3.35, { at: [0, 0, -2.6], bevel: 0.015 }),
+  ];
+  for (const y of [-0.21, 0.21]) {
+    barrel.push(box(P.gun, 0.24, 0.13, 3.55, { at: [0, y, -2.55], bevel: 0.04 }),
+      box(P.steel, 0.32, 0.06, 3.3, { at: [0, y * 1.42, -2.5], bevel: 0.02 }));
+  }
+  for (let i = 0; i < 4; i++) {
+    const z = -1.35 - i * 0.82;
+    barrel.push(box(P.oliveDark, 0.62, 0.86, 0.22, { at: [0, 0, z], bevel: 0.07 }),
+      torus(P.copper, 0.5, 0.085, { axis: 'z', at: [0, 0, z - 0.2], seg: 22 }),
+      torus(P.volt, 0.5, 0.03, { axis: 'z', at: [0, 0, z - 0.33], seg: 22 }));
+  }
+  barrel.push(box(P.steel, 0.46, 0.66, 0.2, { at: [0, 0, -4.2], bevel: 0.06 }));
+  return { base: merge(base), yaw: merge(yaw), pitch: merge(pitch), barrel: merge(barrel) };
+}
+
 /**
  * Lightning: jagged camera-facing ribbons in one dynamic mesh, a soft wide layer under a thin
  * white one. A bolt re-jitters every few frames until its life is over.
@@ -498,7 +559,7 @@ float defHash( vec3 p ) {
 }
 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-const BUILDERS = { mgturret: mgParts, atturret: atParts, ammo: crateParts, mines: mineParts, tesla: teslaParts, flame: flameParts, mortar: mortarParts };
+const BUILDERS = { mgturret: mgParts, atturret: atParts, ammo: crateParts, mines: mineParts, tesla: teslaParts, flame: flameParts, mortar: mortarParts, railgun: railgunParts };
 
 export function create(ctx) {
   const group = new THREE.Group();
@@ -526,6 +587,12 @@ export function create(ctx) {
   const shellGeometry = new THREE.SphereGeometry(1, 10, 6);
   const shellMaterial = new THREE.MeshBasicMaterial({ color: 0xffc46a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
   const ringGeometry = new THREE.RingGeometry(0.82, 1, 48).rotateX(-Math.PI / 2);
+  const beams = [];
+  // One metre of beam along +Z, scaled to its length.
+  const beamGeometry = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
+  const chargeRingGeometry = new THREE.TorusGeometry(0.6, 0.045, 6, 28);
+  // The layers stay dim: where their sum runs far past white the post chain draws it black.
+  const beamLayers = [{ color: 0xcdeeff, width: 0.07, opacity: 0.5 }, { color: 0x3aa8ff, width: 0.22, opacity: 0.28 }, { color: 0x1f5dff, width: 0.6, opacity: 0.1 }];
 
   const near = (x, y, z) => {
     const c = ctx.camera?.position;
@@ -574,6 +641,7 @@ export function create(ctx) {
       view.head.add(view.gun);
       root.add(view.head);
       view.leds.push(kind === 'atturret' ? led(view.head, 0.5, 3.94, 0.55, 0.11)
+        : kind === 'railgun' ? led(view.head, 0.66, 5.34, 1.45, 0.1)
         : kind === 'flame' ? led(view.head, 0.55, 5.34, 0.95, 0.08)
           // On the muzzle: anything lower is hidden behind the pit's sandbags.
           : kind === 'mortar' ? led(view.barrel, 0, 0.35, -2.08, 0.1) : led(view.gun, 0.2, 0.27, 0.2, 0.065));
@@ -593,6 +661,20 @@ export function create(ctx) {
         view.jet.visible = false;
         view.gun.add(view.jet);
       } else if (kind === 'mortar') view.pitch = MORTAR_PITCH;
+      else if (kind === 'railgun') {
+        view.chargeAt = -10; view.chargeFor = 0;
+        // Rings of light that run down the rails while the gun charges.
+        view.rings = [0, 1, 2].map(() => {
+          const ring = new THREE.Mesh(chargeRingGeometry, new THREE.MeshBasicMaterial({ color: 0x3aa8ff, transparent: true, opacity: 0.4, ...GLOW, depthWrite: false, toneMapped: false }));
+          ring.userData.noShadow = true;
+          ring.visible = false;
+          view.gun.add(ring);
+          return ring;
+        });
+        view.orb = new THREE.Mesh(orbGeometry, new THREE.MeshBasicMaterial({ color: 0xbfeaff, transparent: true, opacity: 0.55, ...GLOW, depthWrite: false, toneMapped: false }));
+        view.halo = new THREE.Mesh(orbGeometry, new THREE.MeshBasicMaterial({ color: 0x3aa8ff, transparent: true, opacity: 0.25, ...GLOW, depthWrite: false, toneMapped: false }));
+        for (const m of [view.orb, view.halo]) { m.position.z = -RAIL_MUZZLE - 0.1; m.userData.noShadow = true; m.visible = false; view.gun.add(m); }
+      }
     } else if (kind === 'tesla') {
       const base = mesh(parts.base, root);
       base.rotation.y = facingYaw;
@@ -634,6 +716,7 @@ export function create(ctx) {
     view.jetMaterial?.dispose();
     view.orb?.material.dispose();
     view.halo?.material.dispose();
+    for (const ring of view.rings ?? []) ring.material.dispose();
   }
 
   function destroyView(view) {
@@ -658,6 +741,7 @@ export function create(ctx) {
       head.position.copy(p);
       group.add(head);
       for (const l of view.leds) l.visible = false;
+      if (view.kind === 'railgun') for (const m of [view.orb, view.halo, ...view.rings]) { m.visible = false; m.material.dispose(); }
       wrecks.push({ head, material: view.material, age: 0, vx: Math.sin(view.seed) * 2.5, vy: 6.5, vz: Math.cos(view.seed) * 2.5, floor: p.y - 2.4 });
       views.delete(view.id);
       group.remove(view.root);
@@ -725,6 +809,89 @@ export function create(ctx) {
       if (!hitN) fx.emit('dust', to, { count: 2, scale: 0.5 });
     }
     if (hitN) ctx.units?.hit?.(unitIdFor(hitN));
+  }
+
+  function railCharge([, id, ms]) {
+    const view = views.get(id);
+    if (view?.kind !== 'railgun') return;
+    view.chargeAt = time; view.chargeFor = ms / 1000;
+  }
+
+  function railBeam([, x0, y0, z0, x1, y1, z1, source]) {
+    const view = source ? views.get(source) : null;
+    const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, length = Math.hypot(dx, dy, dz);
+    if (!(length > 0.1)) return;
+    if (view?.kind === 'railgun') {
+      view.yaw = Math.atan2(-dx, -dz);
+      view.pitch = Math.atan2(dy, Math.hypot(dx, dz));
+      view.recoil = 1;
+      view.lastShot = time;
+      view.chargeFor = 0;
+    }
+    const root = new THREE.Group();
+    root.position.set(x0, y0, z0);
+    root.lookAt(x1, y1, z1);
+    const layers = beamLayers.map(spec => {
+      const mesh = new THREE.Mesh(beamGeometry, new THREE.MeshBasicMaterial({ color: spec.color, transparent: true, opacity: spec.opacity, ...GLOW, depthWrite: false, toneMapped: false, fog: false }));
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 6;
+      mesh.userData.noShadow = true;
+      root.add(mesh);
+      return { mesh, ...spec };
+    });
+    group.add(root);
+    if (beams.length > 12) dropBeam(0);
+    beams.push({ root, layers, length, age: 0 });
+    const fx = ctx.fx;
+    if (!fx) return;
+    fx.sparks(x1, y1, z1, 26, { color: 0x9fe4ff, speed: 14, size: 1.4, life: 0.6 });
+    fx.emit('fire', [x1, y1, z1], { count: 12, scale: 1.6 });
+    fx.emit('smoke', [x1, y1, z1], { count: 8, scale: 1.8 });
+    fx.shards(x1, y1, z1, 12, 0.12);
+    fx.shakeAt(x0, y0, z0, 4);
+    fx.shakeAt(x1, y1, z1, 4);
+  }
+
+  function dropBeam(i) {
+    const [beam] = beams.splice(i, 1);
+    group.remove(beam.root);
+    for (const layer of beam.layers) layer.mesh.material.dispose();
+  }
+
+  function updateBeams(dt) {
+    const cam = ctx.camera?.position;
+    for (let i = beams.length - 1; i >= 0; i--) {
+      const beam = beams[i];
+      beam.age += dt;
+      if (beam.age >= RAIL_BEAM_LIFE) { dropBeam(i); continue; }
+      const k = beam.age / RAIL_BEAM_LIFE;
+      // Far beams keep a minimum width on screen.
+      const far = cam ? Math.max(1, Math.min(4, cam.distanceTo(beam.root.position) / 45)) : 1;
+      for (const layer of beam.layers) {
+        const w = layer.width * far * (0.55 + 1.1 * k);
+        layer.mesh.scale.set(w, w, beam.length);
+        layer.mesh.material.opacity = layer.opacity * (1 - k) ** 1.6;
+      }
+    }
+  }
+
+  function updateRailgun(view, dt) {
+    updateTurret(view, dt);
+    const t = time - view.chargeAt, charging = view.chargeFor > 0 && t < view.chargeFor + 0.6 && view.stage < 3;
+    view.orb.visible = view.halo.visible = charging;
+    for (const ring of view.rings) ring.visible = charging;
+    if (!charging) return;
+    const k = Math.min(1, t / view.chargeFor), flicker = 0.9 + 0.1 * Math.sin(time * 43 + view.seed);
+    view.orb.scale.setScalar((0.08 + 0.34 * k * k) * flicker);
+    view.halo.scale.setScalar((0.3 + 1.25 * k * k) * flicker);
+    view.halo.material.opacity = 0.1 + 0.34 * k;
+    view.leds[0].material.color.setHex(Math.sin(time * (10 + 26 * k)) > 0 ? 0xbff4ff : 0x0b3a5c);
+    view.rings.forEach((ring, i) => {
+      const run = (t * (0.8 + 1.6 * k) + i / 3) % 1;
+      ring.position.z = -1 - run * (RAIL_MUZZLE - 1);
+      ring.scale.setScalar(1.15 - 0.45 * run);
+      ring.material.opacity = 0.5 * k * Math.sin(run * Math.PI);
+    });
   }
 
   function teslaArc([, id, points, numbers]) {
@@ -967,6 +1134,8 @@ export function create(ctx) {
         case 'flame_jet': flameJet(entry); break;
         case 'flame_burn': flameBurn(entry); break;
         case 'mortar_fire': mortarFire(entry); break;
+        case 'rail_charge': railCharge(entry); break;
+        case 'rail_beam': railBeam(entry); break;
         case 'crate_use': { const view = views.get(entry[1]); if (view) view.used = time; break; }
         case 'wall': {
           const view = entry[2] === 3 ? views.get(entry[1]) : null;
@@ -985,6 +1154,7 @@ export function create(ctx) {
         if (view.kind === 'tesla') updateTesla(view, dt);
         else if (view.kind === 'flame') updateFlame(view, dt);
         else if (view.kind === 'mortar') updateMortar(view, dt);
+        else if (view.kind === 'railgun') updateRailgun(view, dt);
         else if (view.head) updateTurret(view, dt);
         else if (view.mines) {
           for (let i = 0; i < view.leds.length; i++) {
@@ -1006,6 +1176,7 @@ export function create(ctx) {
         updateDamage(view, dt);
       }
       updatePoweredFx(dt);
+      updateBeams(dt);
       for (let i = shells.length - 1; i >= 0; i--) {
         const s = shells[i];
         s.age += dt;
@@ -1030,6 +1201,8 @@ export function create(ctx) {
       for (const view of [...views.values()]) removeView(view);
       for (const w of wrecks) w.material.dispose();
       wrecks.length = 0;
+      while (beams.length) dropBeam(0);
+      beamGeometry.dispose(); chargeRingGeometry.dispose();
       shells.length = 0;
       lobs.length = 0;
       burning.clear();

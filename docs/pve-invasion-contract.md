@@ -337,6 +337,22 @@ Mac, unit snapshot traffic under 80 KB/s per client uncompressed, client adds at
 most 120 draw calls and under 3 ms CPU per frame for units. Stagger think and
 line-of-sight work across ticks; use a spatial grid for unit queries.
 
+## As built (feedback wave, 17 Dec 2026)
+
+Conquest contract 13. Additions on top of the foundation below:
+
+- `def.static`: an emplacement (VIGIL). It does not count towards a wave
+  (`units.mobileCount`), does not march, and gates and razor wire ignore it.
+- `def.noElite`: the type never ascends.
+- `def.turnRate` caps how fast a unit turns (rad/s).
+- Line state `reclaim` carries `assault`, `blocked` and `lockedUntil` for the
+  mid-wave retake.
+- Behaviors get `api.masonry` (bridge repair, lane work, building VIGILs;
+  `server/modes/conquest/invasion/masonry.js`).
+- FX kinds `rail_charge` and `rail_beam` (railgun emplacement and tank railgun).
+- Vehicle type `gunship` exists only in Invasion (`INVASION_TYPE_IDS`); it is a
+  hull variant of `helicopter`.
+
 ## As built (foundation, 17 Dec 2026)
 
 The mode runs end to end in the real game. What you need to know:

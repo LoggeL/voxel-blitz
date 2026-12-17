@@ -15,6 +15,7 @@ import { battlefieldDamageProtection } from '../../shared/world/shape-pass.js';
 import { getMapDimensions } from '../../shared/world/dimensions.js';
 import { generateLongwatchInto } from '../../shared/world/longwatch/generate.js';
 import { LONGWATCH_SECTORS, LONGWATCH_SIGNS } from '../../shared/world/longwatch/plan.js';
+import { FlowField } from '../../server/modes/conquest/invasion/units/nav.js';
 import { loadLongwatch, printWalkability, walkabilityReport } from './map-preview.mjs';
 
 let checks = 0;
@@ -59,7 +60,8 @@ for (const [k, l] of inv.lines.entries()) {
   eq(l.spawns.map(s => s.side), ['north', 'center', 'south'], `${tag}: north, center and south spawns`);
   for (const s of l.spawns) {
     ok([s.x, s.z, s.w, s.d].every(Number.isInteger) && s.w > 0 && s.d > 0, `${tag} ${s.side}: rectangle`);
-    ok(s.x > l.post.x + 30, `${tag} ${s.side}: enemies enter from the east`);
+    const out = Math.hypot(s.x + s.w / 2 - l.post.x, s.z + s.d / 2 - l.post.z), least = s.side === 'center' ? 130 : 150;
+    ok(s.x > l.post.x + 30 && out >= least, `${tag} ${s.side}: enemies march in from the east, ${Math.round(out)} m out`);
   }
   ok(l.deploy.length >= 4, `${tag}: deploy points`);
   for (const d of l.deploy) {
@@ -76,6 +78,19 @@ for (const [k, l] of inv.lines.entries()) {
 const ids = inv.lines.flatMap(l => l.vehiclePads.map(p => p.id));
 eq(new Set(ids).size, ids.length, 'vehicle pad ids are unique');
 ok(inv.forge.x0 >= 880 && inv.forge.x1 <= 1023 && inv.forge.z0 < inv.forge.z1, 'forge rectangle');
+{
+  // Bosses and the miniboss enter at the back of the Forge, whichever line is the front.
+  const b = inv.bossEntry;
+  ok(b.x >= 920 && b.x + b.w <= 965 && b.z >= 140 && b.z + b.d <= 180, 'boss entry at the back centre of the Forge');
+  for (const cls of ['heavy', 'giant']) {
+    const f = new FlowField({ solid: (x, y, z) => B.isSolidBlock(get(x, y, z)), blockAt: get, structures: () => null },
+      cls, { x0: 740, z0: 0, x1: b.x + b.w + 16, z1: 320 }, inv.lines[0].post);
+    while (!f.step(100000));
+    let free = true;
+    for (let z = b.z + 0.5; z < b.z + b.d; z += 2) for (let x = b.x + 0.5; x < b.x + b.w; x += 2) free &&= f.cost[f.index(x, z)] < 1e8;
+    ok(free, `boss entry: every spot has a ${cls} way out`);
+  }
+}
 
 // Conquest layout.
 const cq = meta.conquest;

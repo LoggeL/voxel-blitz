@@ -296,6 +296,8 @@ export class VehicleSystem {
         hp: def.hp, occupantId: null, seatOccupants: this.emptySeats(s.type),
         respawnIn: 0, engineOn: false, wreckAge: 0,
         spawn: { x: s.x, y: s.y, z: s.z, yaw, team: s.team ?? null, ...(typeof s.flag === 'string' ? { flag: s.flag } : {}),
+          // Invasion motor pool: this tank's AP slot is a railgun (server/sim/vehicles-invasion.js).
+          ...(s.rail === true ? { rail: true } : {}),
           ...(padAlternate(s) ? { alt: padAlternate(s) } : {}), ...spawnRoutes(s) } };
       this.freshCondition(v);
       this.mounts.reset(v);
@@ -2537,6 +2539,7 @@ export class VehicleSystem {
     if (v.occupantId != null) row.occupantId = v.occupantId;
     row.seatOccupants = {};
     for (const [seatId, occupant] of Object.entries(v.seatOccupants || {})) if (occupant != null) row.seatOccupants[seatId] = occupant;
+    if (v.spawn?.rail) row.rail = 1;
     if (handling === 'tracked') {
       row.turretYaw = q(v.turretYaw, 1000); put('turretPitch', v.turretPitch, 1000);
       put('leftTrackSpeed', v.leftTrackSpeed, 100); put('rightTrackSpeed', v.rightTrackSpeed, 100);

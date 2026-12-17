@@ -25,15 +25,15 @@ function derivedLine(flag, n, count, size) {
   };
 }
 
-/** `{ lines, forge }` with lines ordered front-most first (line 1 = index 0), or null. */
+/** `{ lines, forge, bossEntry }` with lines ordered front-most first (line 1 = index 0), or null. */
 export function resolveLayout(mapMeta) {
   if (hasInvasionLayout(mapMeta)) {
     const lines = mapMeta.invasion.lines.slice().sort((a, b) => a.n - b.n);
-    return { lines, forge: mapMeta.invasion.forge ?? null };
+    return { lines, forge: mapMeta.invasion.forge ?? null, bossEntry: mapMeta.invasion.bossEntry ?? null };
   }
   const flags = (mapMeta?.conquest?.flags ?? []).filter(finite).slice().sort((a, b) => b.x - a.x);
   if (!flags.length) return null;
   const size = { sx: mapMeta?.dimensions?.sx ?? 1024, sz: mapMeta?.dimensions?.sz ?? 320 };
   const picked = flags.slice(0, INVASION_RULES.lines);
-  return { lines: picked.map((flag, i) => derivedLine(flag, i + 1, picked.length, size)), forge: null };
+  return { lines: picked.map((flag, i) => derivedLine(flag, i + 1, picked.length, size)), forge: null, bossEntry: null };
 }

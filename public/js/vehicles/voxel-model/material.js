@@ -181,7 +181,8 @@ export function camoIndex(weights, x, y, z, seed = 7, detail = 0.28) {
  * metalness, emissive gain and whether it is glass. Cached per scheme.
  * `detail` is the camo's second-octave weight (titans use 0.1: big plate blots, no flecks).
  */
-export function createPaletteResolver(team, seed = 7, { detail = 0.28 } = {}) {
+/** `shade` darkens the camouflage (the Invasion gunship's armed livery). */
+export function createPaletteResolver(team, seed = 7, { detail = 0.28, shade = 1 } = {}) {
   const scheme = teamScheme(team);
   const resolved = new Map();
   const entry = (name, color) => {
@@ -199,7 +200,9 @@ export function createPaletteResolver(team, seed = 7, { detail = 0.28 } = {}) {
     const spec = VOXEL_MATERIALS[name] || VOXEL_MATERIALS.dark;
     if (spec.camo) {
       const weights = scheme[spec.camo] || scheme.body;
-      return entry(name, weights[camoIndex(weights, x, y, z, seed, detail)][0]);
+      const hex = weights[camoIndex(weights, x, y, z, seed, detail)][0];
+      return entry(name, shade === 1 ? hex
+        : (Math.round((hex >> 16 & 255) * shade) << 16) | (Math.round((hex >> 8 & 255) * shade) << 8) | Math.round((hex & 255) * shade));
     }
     if (spec.team) return entry(name, scheme[spec.team]);
     return entry(name, spec.color);

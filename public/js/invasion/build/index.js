@@ -313,6 +313,8 @@ export function create(ctx) {
   }
 
   const deployPoints = () => (ctx.mapMeta?.invasion?.lines ?? []).flatMap(line => line.deploy ?? []);
+  // Structures of `kind` on the front line, from the server's rows.
+  const countOf = kind => rows.reduce((n, r) => n + (r[1] === kind && r[2] === ctx.state?.front && r[9] < 3 ? 1 : 0), 0);
 
   const occupied = (x, y, z) => {
     const key = cellKey(x, y, z);
@@ -327,7 +329,7 @@ export function create(ctx) {
     const zone = frontZone();
     plan = planRow({
       kind, anchor, facing, count: row, supply: supply(), player: ctx.player.pos,
-      env: { block: ctx.getBlock, solid, zones: zone ? [zone] : [], occupied, bodies: bodies(), reserved: deployPoints() },
+      env: { block: ctx.getBlock, solid, zones: zone ? [zone] : [], occupied, bodies: bodies(), reserved: deployPoints(), count: countOf },
     });
     plan.snapped = anchor.snapped === true;
   }
@@ -396,6 +398,8 @@ export function create(ctx) {
     };
     const calls = {};
     for (const id of CALL_IDS) calls[id] = callRow(id);
+    const caps = {};
+    for (const id of BUILD_KINDS) if (BUILD_CATALOG[id].cap) caps[id] = countOf(id);
     let verdict = null, card = null, hints = null;
     if (mode === 'build') {
       if (focus) {
@@ -424,7 +428,7 @@ export function create(ctx) {
         ? [['LMB', target.center ? 'CONFIRM' : 'SET TARGET'], [`${bindingLabel('reload', bindings)} / WHEEL`, 'TURN'], ['RMB', target.center ? 'BACK' : 'CANCEL']]
         : [['LMB', 'CALL IN'], ['RMB', 'CANCEL']];
     }
-    return { mode, supply: supply(), kind, row, calls, target: target?.id ?? null, keys, verdict, card, hints };
+    return { mode, supply: supply(), kind, row, calls, caps, target: target?.id ?? null, keys, verdict, card, hints };
   }
 
   return {

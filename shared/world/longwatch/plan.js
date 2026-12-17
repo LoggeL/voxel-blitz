@@ -32,6 +32,9 @@ export const LONGWATCH_LINES = Object.freeze(LONGWATCH_SECTORS.filter(s => s.lin
 
 export const LONGWATCH_FORGE = Object.freeze({ x0: 890, z0: 40, x1: 1010, z1: 280 });
 
+/** Where the Choir's big ones enter, whichever line is the front: open ground at the back centre of the Forge. */
+export const LONGWATCH_BOSS_ENTRY = Object.freeze({ x: 938, z: 153, w: 16, d: 14 });
+
 /** Conquest HQs: `base` of the keep (alpha) and the Forge (bravo). */
 export const LONGWATCH_BASES = Object.freeze({ alpha: keep.base, bravo: forge.base });
 

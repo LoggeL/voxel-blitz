@@ -9,6 +9,8 @@ import { isUnitId } from '../../../../shared/invasion/wire.js';
 import { ConquestPolicy } from '../../conquest.js';
 import { createAllies } from './allies.js';
 import { createDestruction } from './destruction.js';
+import { createEmplacements } from './emplacements.js';
+import { createMasonry } from './masonry.js';
 import { createOutposts } from './outposts.js';
 import { createWarDamage } from './wardamage.js';
 import { createPickups } from './pickups.js';
@@ -18,7 +20,7 @@ import { createSetPieces } from './setpieces/index.js';
 import { Director } from './director.js';
 import { Economy } from './economy.js';
 import { resolveLayout } from './layout.js';
-import { Lines } from './lines.js';
+import { Lines, RETAKE } from './lines.js';
 import { StructureSystem } from './structures/index.js';
 import { createSupport } from './support/index.js';
 import { UnitSystem } from './units/system.js';
@@ -100,6 +102,8 @@ export class InvasionPolicy extends ConquestPolicy {
     this.finale = createFinale(this);
     this.report = createReport(this);
     this.setpieces = createSetPieces(this);
+    this.emplacements = createEmplacements(this);
+    this.units.api.masonry = createMasonry(this);
     this._resetInvasion();
   }
 
@@ -139,9 +143,13 @@ export class InvasionPolicy extends ConquestPolicy {
     this.outposts.reset();
     this.pickups.reset();
     this.setpieces.reset();
+    this.emplacements.reset();
+    this.units.api.masonry.reset();
     this.finale.reset();
     this.waves.reset();
     this.fx = [];
+    /** `line:wave` keys a retake reward was paid for. */
+    this._retakePaid = new Set();
     this._frame = 0;
     this._sentEmpty = false;
     this._navKey = null;
@@ -215,6 +223,7 @@ export class InvasionPolicy extends ConquestPolicy {
   onLineLost(line, next) {
     this.setpieces.onLineLost(line, next);
     if (!next) return;
+    this.emplacements.onLineLost(line);
     this.fx.push(['line', next.n, next.state]);
     this.fx.push(['fallback', line.n, next.n, INVASION_RULES.capture.fallbackMs]);
     this.waves.onLineLost(this.now);
@@ -222,7 +231,17 @@ export class InvasionPolicy extends ConquestPolicy {
     if (grant) this.fx.push(['supply', grant, 'fallback']);
   }
 
-  onLineReclaimed() { this.waves.onReclaim(this.now); }
+  /** A lost post is ours again. Taking one back while a wave runs pays, once per line and wave. */
+  onLineReclaimed(line, { assault = false } = {}) {
+    this.emplacements.onLineReclaimed(line);
+    this.waves.onReclaim(this.now);
+    if (!assault) return;
+    const key = `${line.n}:${this.waves.wave}`;
+    if (this._retakePaid.has(key)) return;
+    this._retakePaid.add(key);
+    const paid = this.economy.income(RETAKE.reward);
+    if (paid) this.fx.push(['supply', paid, 'retake']);
+  }
 
   humanIds() {
     const out = [];
@@ -286,6 +305,14 @@ export class InvasionPolicy extends ConquestPolicy {
     return Math.sqrt(best);
   }
 
+  /** The same for a deploy point: a field gun is as close as the edge of what it can shoot. */
+  _threatDistance(x, z) {
+    let best = Infinity;
+    const reach = this.emplacements.range + 2 - INVASION_RULES.deploy.hotRadius;
+    for (const u of this.units.units.values()) best = Math.min(best, Math.hypot(u.x - x, u.z - z) - (u.def.static ? reach : 0));
+    return best;
+  }
+
   /**
    * Soldiers deploy at the front line's points (the deploy screen offers the other
    * held lines). Points with units on them are left out; a front whose points are
@@ -301,11 +328,11 @@ export class InvasionPolicy extends ConquestPolicy {
       const points = line.def.deploy;
       if (line.n < front.n || line.state === 'lost' || !points?.length) continue;
       last = points;
-      const safe = points.filter(p => this._unitDistance(p.x, p.z) > radius);
+      const safe = points.filter(p => this._threatDistance(p.x, p.z) > radius);
       if (safe.length >= Math.min(2, points.length)) return safe.length === points.length ? points : safe;
     }
     if (!last) return front.def.deploy;
-    return last.map(p => ({ p, d: this._unitDistance(p.x, p.z) })).sort((a, b) => b.d - a.d).slice(0, 2).map(row => row.p);
+    return last.map(p => ({ p, d: this._threatDistance(p.x, p.z) })).sort((a, b) => b.d - a.d).slice(0, 2).map(row => row.p);
   }
 
   /** A squadmate or a parked hull with units on top of it is no spawn. */
@@ -314,7 +341,7 @@ export class InvasionPolicy extends ConquestPolicy {
     if (this.units.aliveCount) {
       const radius = INVASION_RULES.deploy.squadRadius, near = p => this._unitDistance(p.x, p.z) < radius;
       view.players = view.players.map(p => (p.state === 'alive' && !p.vehicleId && near(p) ? { ...p, state: 'engaged' } : p));
-      view.vehicles = view.vehicles.filter(v => v.type === 'helicopter' || !near(v));
+      view.vehicles = view.vehicles.filter(v => v.type === 'gunship' || v.type === 'helicopter' || !near(v));
     }
     return view;
   }
@@ -381,6 +408,7 @@ export class InvasionPolicy extends ConquestPolicy {
     this.outposts.tick(seconds);
     this.pickups.tick(seconds);
     this.setpieces.tick(seconds);
+    this.emplacements.tick();
     this.upgrades.tick();
     this.roles.tick(now, dt);
     this.flagCaches.tick(now);

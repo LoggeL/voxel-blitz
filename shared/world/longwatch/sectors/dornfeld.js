@@ -15,15 +15,16 @@ const line = {
   n: 1, name: 'DORNFELD', title: 'Dornfeld', flag: 'E',
   post: { x: 800.5, z: 160.5, radius: 12 },
   buildZone: { x0: 752, z0: 40, x1: 846, z1: 280 },
+  // Enemy entries lie about one line further east than the post's own sector: the Choir marches in.
   spawns: [
-    { side: 'north', x: 852, z: 50, w: 14, d: 28 },
-    { side: 'center', x: 864, z: 146, w: 14, d: 28 },
-    { side: 'south', x: 864, z: 242, w: 14, d: 28 },
+    { side: 'north', x: 908, z: 44, w: 14, d: 24 },
+    { side: 'center', x: 928, z: 152, w: 12, d: 18 },
+    { side: 'south', x: 918, z: 246, w: 14, d: 24 },
   ],
   // [x, z, yaw], west of the post.
   deploy: [[760, 140], [756, 150], [754, 160], [756, 170], [760, 180], [766, 188]].map(([x, z]) => [x + 0.5, z + 0.5, YAW_EAST]),
   // [x, z, height over the ground]
-  airEntry: [[906, 64, 38], [916, 160, 42], [906, 256, 38]],
+  airEntry: [[975, 64, 38], [985, 160, 42], [975, 256, 38]],
   vehiclePads: [
     { type: 'tank', x: 764.5, z: 131.5, yaw: YAW_EAST },
     { type: 'jeep', x: 756.5, z: 195.5, yaw: YAW_EAST },

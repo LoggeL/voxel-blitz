@@ -8,6 +8,7 @@ import gate from './gate.js';
 import mgturret from './mgturret.js';
 import mines from './mines.js';
 import mortar from './mortar.js';
+import railgun from './railgun.js';
 import sandbags from './sandbags.js';
 import steelwall from './steelwall.js';
 import tesla from './tesla.js';
@@ -15,7 +16,7 @@ import traps from './traps.js';
 import wall from './wall.js';
 import wire from './wire.js';
 
-const KINDS = { sandbags, wall, steelwall, gate, wire, traps, mines, mgturret, atturret, ammo, tesla, flame, mortar };
+const KINDS = { sandbags, wall, steelwall, gate, wire, traps, mines, mgturret, atturret, ammo, tesla, flame, mortar, railgun };
 
 export function kindFor(kind) {
   return KINDS[kind] ?? wire;

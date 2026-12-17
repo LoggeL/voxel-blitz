@@ -34,11 +34,11 @@ function buildRoster() {
     card.type = 'button';
     card.dataset.id = def.id;
     card.dataset.armor = def.armor;
-    card.setAttribute('aria-label', `${def.name}, ${copyFor(def).role}, ${def.armor} armor, from wave ${def.unlockWave}`);
+    card.setAttribute('aria-label', `${def.name}, ${copyFor(def).role}, ${def.armor} armor, ${def.static ? 'emplacement' : `from wave ${def.unlockWave}`}`);
     const canvas = el('canvas', 'cx-thumb', card);
     canvas.setAttribute('aria-hidden', 'true');
     el('span', 'cx-card-index', card, numberOf(def));
-    el('span', 'cx-card-wave', card, `W${String(def.unlockWave).padStart(2, '0')}`);
+    el('span', 'cx-card-wave', card, def.static ? '--' : `W${String(def.unlockWave).padStart(2, '0')}`);
     el('span', 'cx-card-name', card, def.name);
     // Beside the thumbnail, so long names keep the full width of the card.
     const cardIcon = unitIcon(def.id, '16px');
@@ -90,7 +90,7 @@ function renderDossier(def) {
     el('small', '', step, percent(ARMOR_FACTOR[key]));
   }
 
-  $('#codex-wave').textContent = String(def.unlockWave).padStart(2, '0');
+  $('#codex-wave').textContent = def.static ? '--' : String(def.unlockWave).padStart(2, '0');
   const waves = $('#codex-waves');
   waves.replaceChildren();
   for (let n = 1; n <= INVASION_RULES.waves; n++) {

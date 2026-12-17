@@ -43,11 +43,14 @@ function drawHeliAtlas(g, state, now) {
   const altM = finite(row?.y, 0);
   const climbMs = finite(row?.vy, 0);
   const rotor = clamp(finite(row?.rotorSpeed, row?.grounded === false ? 1 : 0.8), 0, 1);
-  const maxHp = vehicleDef('helicopter')?.hp ?? 650;
+  // The Invasion gunship's mounts lead with the chin (chin, pods, atgm); the attack helicopter's with the pods.
+  const gunship = row?.type === 'gunship';
+  const maxHp = vehicleDef(gunship ? 'gunship' : 'helicopter')?.hp ?? 650;
   const hpFrac = Number.isFinite(row?.hp) ? clamp(row.hp / maxHp, 0, 1) : 1;
   const mounts = Array.isArray(row?.mounts) ? row.mounts : [];
-  const podAmmo = Number.isFinite(mounts[0]?.[2]) ? mounts[0][2] : 14;
-  const chinHeat = clamp(finite(mounts[1]?.[3], 0) / 100, 0, 1);
+  const pods = mounts[gunship ? 1 : 0], chin = mounts[gunship ? 0 : 1];
+  const podAmmo = Number.isFinite(pods?.[2]) ? pods[2] : 14;
+  const chinHeat = clamp(finite(chin?.[3], 0) / 100, 0, 1);
   const atgmAmmo = Number.isFinite(mounts[2]?.[2]) ? mounts[2][2] : 2;
   const locked = (row?.lk | 0) > 0;
   const flaresReady = finite(row?.cmr, 100) >= 100;
@@ -225,7 +228,7 @@ export function makeHelicopterCockpit() {
     const climb = clamp(finite(row?.vy, 0) / 14, -0.3, 0.45);
     collective.rotation.x = climb * 0.28;
 
-    const maxHp = vehicleDef('helicopter')?.hp ?? 650;
+    const maxHp = vehicleDef(row?.type === 'gunship' ? 'gunship' : 'helicopter')?.hp ?? 650;
     const hpFrac = Number.isFinite(row?.hp) ? clamp(row.hp / maxHp, 0, 1) : 1;
     const locked = (row?.lk | 0) > 0;
     const blink = Math.floor(now * 6) % 2 === 0;

@@ -225,7 +225,7 @@ export class VehiclePanel {
         row.classList.toggle('is-selected', w.selected);
         // In the jet Q is the rudder, so its weapons are picked with the slot keys (1, 2, 3).
         el('kbd', 'cq-weapon-key', row).textContent = model.weapons.length > 1
-          ? (model.type === 'plane' || model.type === 'artillery' ? bindingLabel(`slot${index + 1}`) : bindingLabel('vehicleWeaponNext')) : '';
+          ? (model.type === 'plane' || model.type === 'gunship' || model.type === 'artillery' ? bindingLabel(`slot${index + 1}`) : bindingLabel('vehicleWeaponNext')) : '';
         el('span', 'cq-weapon-name', row).textContent = w.label;
         const meter = el('span', 'cq-weapon-meter', row);
         const fill = el('i', '', meter);
@@ -237,7 +237,7 @@ export class VehiclePanel {
       const dom = this._weaponRows?.[i];
       if (!dom) return;
       // Reload sweeps 0→1 as it completes; heat weapons show heat, red when locked out.
-      const heatWeapon = w.kind === 'hitscan' || w.weapon === 'chinCannon' || w.weapon === 'flak35';
+      const heatWeapon = w.kind === 'hitscan' || w.weapon === 'chinCannon' || w.weapon === 'gunshipCannon' || w.weapon === 'flak35';
       const value = heatWeapon ? w.heat : 1 - w.reload;
       dom.fill.style.width = `${(Math.max(0, Math.min(1, value)) * 100).toFixed(0)}%`;
       dom.row.dataset.state = w.overheated ? 'overheated' : heatWeapon ? (w.heat > 0.75 ? 'hot' : 'ok') : w.reload > 0 ? 'reloading' : 'ready';

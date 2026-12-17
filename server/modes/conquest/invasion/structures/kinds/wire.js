@@ -20,7 +20,7 @@ export default {
     let wear = 0;
     for (const u of ctx.units.units.values()) {
       const k = WIRE_SPEED[u.def.nav];
-      if (!k || !u.alive) continue;
+      if (!k || !u.alive || u.def.static) continue;
       const r = Math.min(u.def.radius, 1.5);
       if (u.x < b.x0 - r || u.x > b.x1 + r || u.z < b.z0 - r || u.z > b.z1 + r || u.y < s.y - 2 || u.y > s.y + 2) continue;
       wear += WEAR[u.def.nav] * dt;

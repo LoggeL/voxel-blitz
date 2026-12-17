@@ -8,7 +8,8 @@ import { TICK_MS } from '../../server/protocol/admission.js';
 import { fireMountedRay } from '../../server/sim/combat.js';
 import { stepUnitContacts } from '../../server/sim/vehicles-invasion.js';
 import { MOTOR_POOL, padServes } from '../../server/modes/conquest/invasion/vehicles.js';
-import { VEHICLE_WEAPONS } from '../../shared/vehicle-defs.js';
+import { VEHICLE_WEAPONS, seatWeaponList, vehicleDef } from '../../shared/vehicle-defs.js';
+import { seatWeapons } from '../../public/js/ui/conquest-hud-state.js';
 
 let checks = 0;
 const ok = (value, message) => { assert.ok(value, message); checks++; };
@@ -74,7 +75,8 @@ stand(20, 130);
 {
   run(1200);
   for (const n of [1, 2, 3]) {
-    for (const type of Object.keys(MOTOR_POOL)) ok(vehicles.vehicles.has(`line${n}-${type}`), `line ${n} has a ${type} pad`);
+    for (const type of Object.keys(MOTOR_POOL)) ok(vehicles.vehicles.has(`line${n}-${type === 'gunship' ? 'helicopter' : type}`), `line ${n} has a ${type} pad`);
+    eq(vehicles.vehicles.get(`line${n}-helicopter`).type, 'gunship', `line ${n}: the helipad serves the gunship`);
     ok(live(`line${n}-jeep`) && live(`line${n}-jeep_at`), `line ${n} serves jeeps from the start`);
     for (const type of ['tank', 'helicopter', 'aa', 'artillery']) ok(!live(`line${n}-${type}`), `line ${n}: no ${type} before its wave`);
   }
@@ -202,6 +204,95 @@ const shoot = (weapon, u, y = 1.4) => {
   const tank = vehicles.vehicles.get('line1-tank'), full = tank.hp;
   units.api.explode(tank.x, tank.y + 1, tank.z + 2.6, { radius: 5, damage: 120, owner: u });
   ok(tank.hp < full, 'a unit rocket hurts the tank');
+  clearUnits();
+}
+
+// --- the single-seat gunship ----------------------------------------------------------
+{
+  build(9);
+  const heli = vehicles.vehicles.get('line1-helicopter');
+  ok(live(heli.id) && heli.hp === 1400, `a gunship stands at the pad with 1400 hp (${heli.hp})`);
+  stand(heli.x, heli.z + 2.2);
+  ok(vehicles.enter(driver, heli.id), 'the defender takes the gunship');
+  const pose = { x: 250.5, y: 22, z: 70.5, yaw: EAST, pitch: 0, roll: 0, vx: 0, vy: 0, vz: 0, grounded: false, hp: 1400, speed: 0 };
+  const u = frozen('stilt', 330.5, 70.5);
+  run(200);
+  u.hp = u.maxHp = 50000;
+  // The pilot looks at the unit from his chase camera; the guns must lay on it from the chin and the pods.
+  const eye = [pose.x - 13, pose.y + 8, pose.z], at = [u.x, u.y + u.def.height * 0.55, u.z];
+  const yaw = Math.atan2(eye[0] - at[0], eye[2] - at[2]);
+  const pitch = Math.atan2(at[1] - eye[1], Math.hypot(at[0] - eye[0], at[2] - eye[2]));
+  const fly = (ms, fire) => {
+    for (let t = 0; t < ms; t += TICK_MS) {
+      Object.assign(heli, pose);
+      driver.input = { seq: 1, keys: {}, yaw, pitch, viewYaw: yaw, wantFire: fire, titanSight: [...eye, yaw, pitch], vehicleControlId: heli.id, vehicleControlSeatId: 'driver' };
+      game.step(TICK_MS);
+    }
+  };
+  const volley = (index, ms) => {
+    vehicles.mounts.select(heli, 'driver', index);
+    fly(700, false);
+    const before = u.hp, from = events.length;
+    fly(ms, true);
+    fly(2500, false);
+    return { damage: before - u.hp, shots: events.slice(from).filter(e => e.kind === 'shoot' && e.vehicleId === heli.id) };
+  };
+  fly(900, false);
+  const chin = vehicles.mounts.state(heli, 'chin');
+  ok(chin.pitch > pitch + 0.025, `the chin lies on the crosshair point, not parallel to the camera's aim (${chin.pitch.toFixed(3)} vs ${pitch.toFixed(3)})`);
+  const cannon = volley(0, 1500);
+  ok(cannon.damage > 500, `the pilot's 30 mm hits what his crosshair is on (${cannon.damage.toFixed(0)})`);
+  ok(cannon.shots.length >= 8 && cannon.shots.every(e => e.vehicleWeapon === 'chinCannon'), 'and it is drawn and heard as the chin cannon');
+  const rockets = volley(1, 1500);
+  ok(rockets.damage > 900, `the pilot's rockets hit it too (${rockets.damage.toFixed(0)})`);
+  const hellfire = volley(2, 200);
+  ok(hellfire.damage > 500, `and his Hellfire ride the crosshair (${hellfire.damage.toFixed(0)})`);
+  eq(seatWeaponList('gunship', 'gunner').map(w => w.mount), ['belly'], 'a second crewman gets the belly gun');
+  eq(seatWeaponList('helicopter', 'driver').map(w => w.weapon), ['helicopterRocket'], 'the Conquest attack helicopter is unchanged');
+  eq(vehicleDef('helicopter').hp, 650, 'the Conquest hull points are unchanged');
+  vehicles.exit(driver);
+  driver.input = null;
+  stand(20, 130);
+  clearUnits();
+}
+
+// --- the tank railgun -----------------------------------------------------------------
+{
+  const tank = vehicles.vehicles.get('line1-tank');
+  Object.assign(tank, { x: 310.5, z: 30.5, yaw: EAST, speed: 0, hp: 1000 });
+  stand(tank.x, tank.z + 2.6);
+  ok(vehicles.enter(driver, tank.id), 'the defender takes the tank');
+  run(400);
+  ok(vehicles.row(tank).rail === 1 && vehicles.row(vehicles.vehicles.get('line1-jeep')).rail === undefined, 'only the tank is marked as a rail hull');
+  const state = vehicles.mounts.state(tank, 'main'), seat = vehicleDef(tank).seats[0];
+  const file = [14, 22, 30].map(dx => frozen('acolyte', tank.x + dx, tank.z));
+  run(200);
+  for (const u of file) { u.hp = u.maxHp = 50000; }
+  Object.assign(tank, { turretYaw: EAST, turretPitch: -0.052, pitch: 0, roll: 0 });
+  Object.assign(state, { yaw: EAST, pitch: -0.052, cooldown: 0 });
+  const from = events.length, shells = game.projectiles.active.size;
+  ok(vehicles.mounts.fire(tank, seat, driver, 'main', 'tankAP'), 'the AP slot fires');
+  const taken = file.map(u => 50000 - u.hp);
+  ok(taken.every(d => d > 500) && taken[0] > taken[2], `one shot goes through three units, weaker with each (${taken.map(Math.round).join('/')})`);
+  eq(game.projectiles.active.size, shells, 'and no shell is launched');
+  ok(!vehicles.mounts.fire(tank, seat, driver, 'main', 'tankAP'), 'it has to charge again');
+  const index = vehicles.mounts.rows(tank)[vehicleDef(tank).mounts.main.index];
+  ok(index[4] >= 95, `the snapshot shows the charge running (${index[4]})`);
+  run(120);
+  ok(events.slice(from).some(e => e.kind === 'inv_fx' && e.list.some(row => row[0] === 'rail_beam' && row[7] === 0)), 'the beam is on the fx stream');
+  vehicles.mounts.select(tank, 'driver', 1);
+  state.cooldown = 0;
+  Object.assign(state, { yaw: EAST, pitch: 0.3 });
+  ok(vehicles.mounts.fire(tank, seat, driver, 'main', 'tankHE'), 'HE fires while the railgun charges');
+  const hud = rail => seatWeapons({ type: 'tank', ...(rail ? { rail: 1 } : {}), mounts: [[0, 0, -1, 0, 60], [0, 0, -1, 0, 0], [0, 0, -1, 0, 0]] }, 'driver');
+  eq(hud(true).slice(0, 2).map(w => [w.label, w.ready]), [['RAILGUN', false], ['120MM HE', true]], 'the HUD shows the railgun charging and HE free');
+  eq(hud(false).slice(0, 2).map(w => [w.label, w.ready]), [['120MM AP', false], ['120MM HE', false]], 'a Conquest tank keeps its shared breech readout');
+  vehicles.mounts.select(tank, 'driver', 0);
+  run(7200);
+  Object.assign(state, { cooldown: 0 });
+  eq(state.railT, 0, 'charged after six seconds');
+  vehicles.exit(driver);
+  stand(20, 130);
   clearUnits();
 }
 

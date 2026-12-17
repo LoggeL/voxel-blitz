@@ -3,7 +3,10 @@
 // the pipes down again (SPECIAL2). Turrets and walls come before soldiers.
 // Answers: step out of the ring or behind cover, run him down during the reload or inside his minimum
 // range, or shoot the rack: without it he only has a sidearm, and a loaded rack cooks off in his own line.
+// An aircraft in the air comes before all of that: he locks it (the pilot hears it) and sends up to
+// `air.seekers` slow homing rockets, within the Choir's shared budget for that aircraft (_antiair.js).
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
+import { ANTI_AIR, airborne, claim, findAircraft, holdLock, launch, release, warn } from './_antiair.js';
 
 // States as the model reads them: WINDUP / ATTACK / SPECIAL2 are always rockets, SPECIAL is always the carbine.
 const { IDLE, MOVE, WINDUP, ATTACK, SPECIAL, SPECIAL2 } = UNIT_STATE;
@@ -17,7 +20,7 @@ export const CANTOR = Object.freeze({
   backSpeed: 2.4,
   retargetMs: 450,
   minRange: Object.freeze({ soldier: 16, vehicle: 14, structure: 10 }),
-  weight: Object.freeze({ tesla: 0.3, mortar: 0.3, flame: 0.35, atturret: 0.3, mgturret: 0.35, gate: 0.65, wall: 0.7, steelwall: 0.75, ammo: 0.8, sandbags: 1, vehicle: 0.85, soldier: 1 }),
+  weight: Object.freeze({ railgun: 0.3, tesla: 0.3, mortar: 0.3, flame: 0.35, atturret: 0.3, mgturret: 0.35, gate: 0.65, wall: 0.7, steelwall: 0.75, ammo: 0.8, sandbags: 1, vehicle: 0.85, soldier: 1 }),
   windupMs: 1700,
   lockMs: 550,           // the aim freezes and the ring appears this long before the first rocket
   attackMs: 1200,
@@ -32,6 +35,8 @@ export const CANTOR = Object.freeze({
   rocket: Object.freeze({ speed: 24, damage: 30, radius: 3, structureDamage: 130 }),
   scatter: Object.freeze({ soldier: 3.2, vehicle: 1.8, structure: 1.1 }),
   vehicleHoming: 0.6,
+  air: Object.freeze({ range: 85, seekers: 2, lockMs: 1400, gapMs: 520, reloadMs: 2600, pauseMs: Object.freeze([700, 1800]),
+    speed: 27, damage: 95, radius: 3.5, homing: 1.7, pipes: Object.freeze([0, 4]) }),
   cookoff: Object.freeze({ radius: 5, damage: 28, units: 170, delayMs: 140 }),
   sidearm: Object.freeze({ range: 32, hold: 20, damage: 6, burst: 3, gapMs: 150, everyMs: 2300, windupMs: 450, spread: 0.055,
     muzzle: Object.freeze([0.22, 1.46, -0.69]) }),
@@ -70,7 +75,8 @@ function scan(u, api) {
     if (dist < C.minRange[t.kind]) score += 200;
     found.push({ t, dist, score });
   };
-  for (const t of api.enemiesNear(u.x, u.y, u.z, C.sight)) add(t);
+  // Aircraft in the air are not for the salvo: they get seekers, or nothing until it is his turn.
+  for (const t of api.enemiesNear(u.x, u.y, u.z, C.sight)) if (!airborne(t)) add(t);
   const soldiers = found.filter(c => c.t.kind === 'soldier').sort((a, b) => a.dist - b.dist);
   for (const s of api.structuresNear(u.x, u.z, C.sight)) {
     if (s.stage >= 3 || !C.weight[s.kind] || !s.cells?.length) continue;
@@ -163,7 +169,7 @@ function runSalvo(u, api, dt) {
   if (u.state === WINDUP) api.setState(u, ATTACK, C.attackMs);
   const t = now - u.stateSince;
   while (s.fired < C.fireAtMs.length && t >= C.fireAtMs[s.fired]) {
-    const i = s.fired++, tracked = s.target.kind === 'vehicle' && alive(s.target);
+    const i = s.fired++, tracked = s.target.kind === 'vehicle' && alive(s.target) && !airborne(s.target);
     api.missile(u, { from: api.localToWorld(u, C.pipes[i]), target: tracked ? s.target : s.points[i],
       speed: C.rocket.speed, damage: C.rocket.damage, radius: C.rocket.radius, structureDamage: C.rocket.structureDamage,
       homing: tracked ? C.vehicleHoming : 0, style: 'rocket' });
@@ -173,6 +179,56 @@ function runSalvo(u, api, dt) {
     d.salvoAt = now + C.reloadMs + C.pauseMs[0] + api.rand() * (C.pauseMs[1] - C.pauseMs[0]);
     api.setState(u, SPECIAL2, C.reloadMs);
   }
+}
+
+/** Starts a lock on an aircraft he can see, if the Choir has seekers to spare for it. */
+function startAntiAir(u, api) {
+  const d = u.data, now = api.now, o = C.air;
+  if (now < (d.salvoAt ?? 0) || now < (d.airScanAt ?? 0)) return false;
+  d.airScanAt = now + ANTI_AIR.scanMs + (u.n % 8) * 30;
+  const hull = findAircraft(u, api, o.range);
+  if (!hull) return false;
+  const count = claim(api, u, hull, o.seekers, o.lockMs + o.seekers * o.gapMs + 800);
+  if (!count) return false;
+  d.air = { hull, count, fired: 0, fireAt: now + o.lockMs };
+  d.side = null;
+  u.target = hull.id;
+  warn(hull, 1);
+  api.setState(u, WINDUP, o.lockMs);
+  return true;
+}
+
+function dropAntiAir(u, api) {
+  if (!u.data.air) return;
+  release(api, u, u.data.air.hull);
+  u.data.air = null;
+}
+
+function runAntiAir(u, api, dt) {
+  const d = u.data, a = d.air, v = a.hull, now = api.now, o = C.air;
+  api.moveToward(u, dt, u.x, u.z);
+  // Once the first seeker is away he finishes the pair unless the aircraft is gone.
+  const held = holdLock(u, api, dt, a, o.range, a.fireAt - now < o.lockMs / 2 ? 2 : 1);
+  if ((u.state !== WINDUP && u.state !== ATTACK) || !held) {
+    dropAntiAir(u, api);
+    d.salvoAt = now + 1500;
+    if (u.state === WINDUP || u.state === ATTACK) api.setState(u, IDLE);
+    return;
+  }
+  api.face(u, v.x, v.z, 6, dt);
+  api.aim(u, v.x, v.y + 1.4, v.z);
+  if (now < a.fireAt) return;
+  if (u.state === WINDUP) api.setState(u, ATTACK, a.count * o.gapMs);
+  if (a.fired < a.count) {
+    launch(u, api, v, { from: api.localToWorld(u, C.pipes[o.pipes[a.fired % o.pipes.length]]),
+      speed: o.speed, damage: o.damage, radius: o.radius, homing: o.homing });
+    a.fired++;
+    a.fireAt = now + o.gapMs;
+    return;
+  }
+  dropAntiAir(u, api);
+  d.salvoAt = now + o.reloadMs + o.pauseMs[0] + api.rand() * (o.pauseMs[1] - o.pauseMs[0]);
+  api.setState(u, SPECIAL2, o.reloadMs);
 }
 
 /**
@@ -235,7 +291,7 @@ function disarmedUpdate(u, api, dt) {
   if (u.state !== want) api.setState(u, want);
 }
 
-const loaded = u => !!u.data.salvo && u.data.salvo.fired < C.fireAtMs.length;
+const loaded = u => (!!u.data.salvo && u.data.salvo.fired < C.fireAtMs.length) || (!!u.data.air && u.data.air.fired < u.data.air.count);
 
 function cookOff(u, api) {
   const [x, y, z] = api.localToWorld(u, [0, 2.1, 0.3]);
@@ -252,14 +308,17 @@ export default {
     const d = u.data, now = api.now;
     if (api.staggered(u, dt)) {
       // An interrupted salvo is lost; he has to brace again.
-      if (d.salvo) d.salvoAt = now + 2500;
+      if (d.salvo || d.air) d.salvoAt = now + 2500;
+      dropAntiAir(u, api);
       d.salvo = null; d.side = null;
       return;
     }
     if (d.salvo) {
       return runSalvo(u, api, dt);
     }
+    if (d.air) return runAntiAir(u, api, dt);
     if (u.state === SPECIAL2 && now < u.stateUntil) { api.moveToward(u, dt, u.x, u.z); return; }
+    if (!api.partLost(u, 'rack') && startAntiAir(u, api)) return;
 
     scan(u, api);
     const disarmed = api.partLost(u, 'rack');
@@ -342,6 +401,7 @@ export default {
     api.custom(u, 'part', zoneId);
     if (zoneId !== 'rack') return;
     if (loaded(u)) cookOff(u, api);
+    dropAntiAir(u, api);
     u.data.salvo = null;
     u.data.side = null;
     api.speedMul(u, 'disarmed', C.disarmedSpeed);
@@ -350,5 +410,6 @@ export default {
   onDeath(u, api) {
     // Killed with lit pipes: the rockets go off where he falls.
     if (loaded(u) && !api.partLost(u, 'rack')) cookOff(u, api);
+    dropAntiAir(u, api);
   },
 };

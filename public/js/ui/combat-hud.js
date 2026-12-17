@@ -34,7 +34,7 @@ const BLOOD_FADE_PER_S = 0.75;
 const bloodOpacity = (value) => Math.min(1, value * 1.4);
 
 const EMPTY = Object.freeze({});
-const VEHICLE_TYPE_LABELS = Object.freeze({ jeep: 'JEEP', tank: 'TANK', helicopter: 'ATTACK HELI', transport: 'TRANSPORT', plane: 'JET', jeep_at: 'AT JEEP',
+const VEHICLE_TYPE_LABELS = Object.freeze({ jeep: 'JEEP', tank: 'TANK', gunship: 'GUNSHIP', helicopter: 'ATTACK HELI', transport: 'TRANSPORT', plane: 'JET', jeep_at: 'AT JEEP',
   aa: 'MOBILE AA', mortar: 'MORTAR', boat: 'PATROL BOAT', fpv: 'FPV DRONE', artillery: 'ROCKET TRUCK' });
 const TITANFALL_MINION_ID = /^tfg\d+$/;
 /** Armour hit confirmations: yellow when the hit did damage, a white spark when the armour shrugged it off. */
@@ -62,7 +62,8 @@ function cancelFrameDefault(handle) {
 const INVASION_KILL_NAMES = Object.freeze({
   airstrike: 'AIRSTRIKE', orbital: 'ORBITAL LANCE', napalm: 'NAPALM RUN', emp: 'EMP STRIKE', sentry: 'SENTRY POD',
   mines: 'MINES', mgturret: 'MG TURRET', atturret: 'AT TURRET', tesla: 'TESLA TOWER', flameturret: 'FLAME TURRET',
-  mortarpit: 'MORTAR PIT',
+  mortarpit: 'MORTAR PIT', railgun: 'RAILGUN', tankRail: 'TANK RAILGUN',
+  gunshipCannon: 'GUNSHIP 30MM', gunshipRocket: 'GUNSHIP ROCKETS', gunshipMissile: 'HELLFIRE',
 });
 
 export class CombatHudController {

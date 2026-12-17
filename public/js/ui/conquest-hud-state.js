@@ -41,7 +41,7 @@ export const CQ_COLORS = Object.freeze({
   own: '#4cc3ff', enemy: '#ff8a3d', neutral: '#d8d8d8', squad: '#7ef29a', self: '#ffffff',
   spotted: '#ff4b4b', down: '#ff6b6b', contested: '#ffd166',
 });
-export const VEHICLE_LABELS = Object.freeze({ jeep: 'JEEP', tank: 'TANK', helicopter: 'ATTACK HELI', transport: 'TRANSPORT', plane: 'JET', jeep_at: 'AT JEEP',
+export const VEHICLE_LABELS = Object.freeze({ jeep: 'JEEP', tank: 'TANK', gunship: 'GUNSHIP', helicopter: 'ATTACK HELI', transport: 'TRANSPORT', plane: 'JET', jeep_at: 'AT JEEP',
   aa: 'MOBILE AA', mortar: 'MORTAR', boat: 'PATROL BOAT', fpv: 'FPV DRONE', artillery: 'ROCKET TRUCK' });
 const ROLE_LABELS = Object.freeze({ driver: 'DRIVER', pilot: 'PILOT', gunner: 'GUNNER', passenger: 'PASSENGER' });
 const SEAT_LABELS = Object.freeze({
@@ -49,7 +49,7 @@ const SEAT_LABELS = Object.freeze({
   driver: 'DRIVER', gunner: 'GUNNER', commander: 'COMMANDER', 'front-passenger': 'PASSENGER', 'rear-left': 'REAR LEFT',
   'rear-right': 'REAR RIGHT', 'door-left': 'LEFT DOOR', 'door-right': 'RIGHT DOOR',
 });
-const AIR = new Set(['helicopter', 'transport', 'plane']);
+const AIR = new Set(['helicopter', 'gunship', 'transport', 'plane']);
 export const isAircraftType = type => AIR.has(type);
 
 export { relativeTeam, teamDisplayName, scoreboardRow, conquestMvps, ticketGraphModel } from './conquest/scoring.js';
@@ -326,12 +326,14 @@ function invasionRingModel(cq, flag, line, self, selfTeam) {
   const capture = clamp01(line.capture), percent = value => `${Math.round(value * 100)}%`;
   let label, tone, lean, fill, detail;
   if (line.state === 'lost') {
-    const open = cq.invasion.phase === 'build' && line.n === cq.invasion.front - 1;
+    const { phase, reclaim } = cq.invasion, behind = line.n === cq.invasion.front - 1;
+    const waiting = behind && reclaim?.blocked ? 'CLEAR THE CHOIR OFF THE POST' : behind && reclaim?.lockedUntil ? 'TOO SOON TO RETAKE' : '';
+    const open = behind && !waiting && (phase === 'build' || (phase === 'assault' && reclaim?.assault === true));
     fill = open ? 1 - capture : 1;
     label = open ? 'RETAKING' : 'LINE LOST';
     tone = open ? 'own' : 'enemy';
     lean = open ? 'own' : 'enemy';
-    detail = open ? percent(fill) : 'RETAKE IT BETWEEN WAVES';
+    detail = open ? percent(fill) : waiting || 'RETAKE THE LINE IN FRONT FIRST';
   } else if (line.state === 'contested') {
     label = capture > 0.005 ? 'COMMAND POST CONTESTED' : 'HOSTILES IN THE RING';
     tone = 'contested';
@@ -500,6 +502,8 @@ export function seatWeapons(row, seatId) {
     const state = mountState(row, seatId, mount);
     const heat = state?.heat ?? 0;
     let ammo = state?.ammo ?? null, reload = state?.reload ?? 0;
+    // The charge on the breech row is the railgun's own: HE is free while it runs.
+    if (row.rail && weapon === 'tankHE' && list[selected]?.weapon === 'tankAP') reload = 0;
     if (row.type === ARTILLERY_RULES.type && mount === ARTILLERY_RULES.mount && index !== selected && state) {
       // The unselected mode draws from the same rack. Its meter shows available charges.
       const { capacity } = ARTILLERY_RULES.rack;
@@ -508,7 +512,9 @@ export function seatWeapons(row, seatId) {
       reload = weapon === 'artyCluster' ? pending / capacity : Number(ammo === 0);
     }
     return {
-      index, mount, weapon, label: meta.label || weapon, kind: meta.kind || null, cls: meta.cls || null,
+      // Invasion's motor pool tanks fire a railgun from the AP slot (row.rail).
+      index, mount, weapon, label: row.rail && weapon === 'tankAP' ? 'RAILGUN' : meta.label || weapon,
+      kind: row.rail && weapon === 'tankAP' ? 'rail' : meta.kind || null, cls: meta.cls || null,
       selected: index === selected, ammo, heat, overheated: heat >= 0.999,
       reload, ready: reload <= 0 && heat < 0.999 && ammo !== 0,
       key: `${index + 1}`,
@@ -752,7 +758,7 @@ export function nextFreeSeatIndex(row, seatId) {
 
 /** Tank gunner range ladder: horizontal ranges (m) marked along the shell's arc. */
 export const TANK_RANGE_TICKS = Object.freeze([100, 200, 300, 400, 500]);
-const MOUNT_DEFAULT_HEIGHT = Object.freeze({ jeep: 2.15, tank: 2.3, helicopter: 1.1, transport: 1.5, plane: 1, jeep_at: 2.15, mortar: 0.4, aa: 2.3, boat: 1.95, artillery: 2.6 });
+const MOUNT_DEFAULT_HEIGHT = Object.freeze({ jeep: 2.15, tank: 2.3, gunship: 1.1, helicopter: 1.1, transport: 1.5, plane: 1, jeep_at: 2.15, mortar: 0.4, aa: 2.3, boat: 1.95, artillery: 2.6 });
 
 /** Muzzle pose from the shared vehicle registry (mountPose), else from the row mount angles at the hull. */
 export function mountPoseOf(row, seatId, mountId, registry = vehicleDefs) {
@@ -808,7 +814,7 @@ export function driverHudModel(row, seatId = 'driver', { hullYaw = null, players
   const cm = COUNTERMEASURES[row.type] ?? null;
   const headingDeg = compassDegrees(yaw);
   // The main gun is the shell weapon in use (AP and HE share its breech), else the first one.
-  const gun = selected?.kind === 'shell' ? selected : weapons.find(w => w.kind === 'shell') ?? null;
+  const gun = selected?.kind === 'shell' || selected?.kind === 'rail' ? selected : weapons.find(w => w.kind === 'shell' || w.kind === 'rail') ?? null;
   const coax = weapons.find(w => w.kind === 'hitscan') ?? null;
   const lockState = Math.max(0, Math.min(3, row.lk | 0));
   return {
@@ -830,10 +836,10 @@ export function driverHudModel(row, seatId = 'driver', { hullYaw = null, players
 /** Short seat names on the driver's crew line. */
 const CREW_LABELS = Object.freeze({ commander: 'CMDR', gunner: 'GNR', driver: 'DRVR' });
 /** Short weapon names for the phone armament chips. */
-const WEAPON_SHORT = Object.freeze({ tankAP: 'AP', tankHE: 'HE', coaxMG: 'COAX' });
+const WEAPON_SHORT = Object.freeze({ tankAP: 'AP', tankHE: 'HE', coaxMG: 'COAX', gunshipCannon: '30MM', gunshipRocket: 'ROCKETS', gunshipMissile: 'HELLFIRE' });
 /** One armament row of the driver display; `ammo` only for a magazine (snapshot -1 = unlimited). */
 function armament(w) {
-  return { key: w.key, weapon: w.weapon, label: w.label, short: WEAPON_SHORT[w.weapon] ?? w.label, kind: w.kind, selected: w.selected,
+  return { key: w.key, weapon: w.weapon, label: w.label, short: w.kind === 'rail' ? 'RAIL' : WEAPON_SHORT[w.weapon] ?? w.label, kind: w.kind, selected: w.selected,
     ready: w.ready, reload: w.reload, heat: w.heat, overheated: w.overheated, ammo: Number.isFinite(w.ammo) && w.ammo >= 0 ? w.ammo : null };
 }
 
@@ -914,9 +920,15 @@ export function reticleModel(seated, { projector = null, players = [], vehicles 
     // Without a world picker it falls back to `aimDistance` along the arc. The
     // range ladder marks the arc at TANK_RANGE_TICKS metres up to the impact.
     const lifetime = finite(registry?.vehicleWeapon?.(selected.weapon)?.lifetimeMs, 4000) / 1000;
-    const landed = pose && raycast ? ballisticImpact(pose.origin, pose.dir, meta.speed, meta.gravity, raycast, { maxSeconds: lifetime }) : null;
+    // The railgun has no arc: its mark is the first surface straight down the barrel.
+    const rail = selected.kind === 'rail';
+    const railHit = rail && pose && raycast ? raycast({ x: pose.origin[0], y: pose.origin[1], z: pose.origin[2] }, { x: pose.dir[0], y: pose.dir[1], z: pose.dir[2] }, 260) : null;
+    const landed = rail
+      ? railHit && Number.isFinite(railHit.t) ? { point: pose.origin.map((n, i) => n + pose.dir[i] * railHit.t), range: railHit.t * Math.hypot(pose.dir[0], pose.dir[2]) } : null
+      : pose && raycast ? ballisticImpact(pose.origin, pose.dir, meta.speed, meta.gravity, raycast, { maxSeconds: lifetime }) : null;
     let reach = landed, airburst = false;
-    if (pose && raycast && !landed && meta.speed > 0) {
+    if (rail && pose && !landed) reach = { point: pose.origin.map((n, i) => n + pose.dir[i] * 260), range: 260 };
+    else if (pose && raycast && !landed && meta.speed > 0) {
       const point = ballisticAtTime(pose.origin, pose.dir, meta.speed, meta.gravity, lifetime);
       reach = { point, range: Math.hypot(point[0] - pose.origin[0], point[2] - pose.origin[2]), time: lifetime };
       airburst = true;
@@ -925,14 +937,14 @@ export function reticleModel(seated, { projector = null, players = [], vehicles 
     const impact = reach?.point ?? (pose ? ballisticPoint(pose.origin, pose.dir, meta.speed, meta.gravity, distance * Math.hypot(pose.dir[0], pose.dir[2])) : null);
     const point = impact ? project(impact) : null;
     const ladder = [];
-    for (const range of pose ? TANK_RANGE_TICKS : []) {
+    for (const range of pose && !rail ? TANK_RANGE_TICKS : []) {
       if (reach && range > reach.range + 1) break;
       const at = ballisticPoint(pose.origin, pose.dir, meta.speed, meta.gravity, range);
       const tick = at ? project(at) : null;
       if (tick && Number.isFinite(tick.x) && Number.isFinite(tick.y)) ladder.push({ x: tick.x, y: tick.y, range });
     }
     const model = { ...base, kind: 'tank', impact: point ? { x: point.x, y: point.y } : null, reload: selected.reload,
-      range: reach ? Math.round(reach.range) : null, airburst, ladder,
+      range: reach ? Math.round(reach.range) : null, airburst, ladder, ...(rail ? { rail: true } : {}),
       ready: selected.ready, label: selected.label, aligned: point ? Math.hypot(point.x - center.x, point.y - center.y) < 6 : false };
     if (!periscope) return model;
     // Periscope: the screen centre is the hull's nose, so "aligned" means the shell marker on the aim mark.
@@ -946,6 +958,23 @@ export function reticleModel(seated, { projector = null, players = [], vehicles 
     return { ...model, periscope: true, driver: driverHudModel(row, seat.id, { hullYaw, players }),
       impactRaw: raw ? { x: raw.x, y: raw.y, inside: raw.inside, behind: raw.behind } : null, aimMark,
       aligned: point && aimMark?.inside ? Math.hypot(point.x - aimMark.x, point.y - aimMark.y) < 6 : false };
+  }
+  // Invasion gunship pilot: a pip where the selected weapon's mount lies on the world (the Hellfire rides the chin's sight).
+  if (row.type === 'gunship' && seat.drives) {
+    const sightMount = registry?.vehicleDef?.(row)?.mounts?.[selected.mount]?.sight ?? selected.mount;
+    const gun = mountPoseOf(row, seat.id, sightMount, registry);
+    let pip = null, range = null;
+    if (gun) {
+      const [ox, oy, oz] = gun.origin, [dx, dy, dz] = gun.dir;
+      const hit = raycast ? raycast({ x: ox, y: oy, z: oz }, { x: dx, y: dy, z: dz }, 400) : null;
+      const t = hit && Number.isFinite(hit.t) ? hit.t : Math.max(20, Math.min(400, finite(aimDistance, 150)));
+      range = hit && Number.isFinite(hit.t) ? Math.round(hit.t) : null;
+      const s = project([ox + dx * t, oy + dy * t, oz + dz * t]);
+      pip = s ? { x: s.x, y: s.y } : null;
+    }
+    return { ...base, kind: 'gunship', pip, range, label: selected.label, ammo: selected.ammo, reload: selected.reload, ready: selected.ready,
+      heat: selected.heat, overheated: selected.overheated, heatWeapon: selected.kind === 'shell',
+      missile: selected.kind === 'missile', weapons: weapons.map(armament) };
   }
   if (row.type === 'helicopter' && seat.drives) {
     const convergence = finite(registry?.vehicleWeapon?.(selected.weapon)?.convergence, 120);
@@ -962,7 +991,7 @@ export function reticleModel(seated, { projector = null, players = [], vehicles 
   // Sight-guided missile readout: rounds, ready, reload (the gunner steers it with the crosshair).
   const missile = registry?.vehicleWeapon?.(selected.weapon)?.beam
     ? { label: selected.label, ammo: selected.ammo, ready: selected.ready, reload: selected.reload } : null;
-  if (row.type === 'helicopter' && seat.id === 'gunner') {
+  if ((row.type === 'helicopter' || row.type === 'gunship') && seat.id === 'gunner') {
     const state = mountState(row, seat.id, sightMount);
     const sightPose = sightMount === selected.mount ? pose : mountPoseOf(row, seat.id, sightMount, registry);
     const [centre, yawLimit] = Array.isArray(mountDef?.yawLimit) ? mountDef.yawLimit : [0, 1.9];

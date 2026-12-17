@@ -8,7 +8,7 @@ import { UNIT_DEFS } from '../../../../shared/invasion/units/index.js';
 import { isTypingTarget } from '../../keybindings.js';
 import { CONTACT_INFO } from './enemies.js';
 import {
-  bannersFor, bearing, bossModel, linesModel, postAlert, readyModel, retakenBanner, stragglersModel, waveModel,
+  bannersFor, bearing, bossModel, linesModel, postAlert, readyModel, retakeModel, retakenBanner, stragglersModel, waveModel,
 } from './model.js';
 
 const READY_KEY = 'KeyP';
@@ -113,6 +113,16 @@ function buildDom() {
     return { mark, arrow, distance: el('span', 'inv-distance', mark) };
   });
 
+  // The lost post behind the front: whether it can be pushed for, and how far the push has come.
+  const retake = el('div', 'inv-post inv-retake', top);
+  retake.hidden = true;
+  const retakeArrow = el('span', 'inv-arrow', retake);
+  retakeArrow.innerHTML = ARROW;
+  const retakeBody = el('div', 'inv-post-body', retake);
+  const retakeTitle = el('div', 'inv-post-title', retakeBody);
+  const retakeDetail = el('div', 'inv-post-detail', retakeBody);
+  const retakeFill = el('i', '', el('span', 'inv-post-bar', retakeBody));
+
   const contact = el('aside', 'inv-contact', root);
   contact.hidden = true;
   el('span', 'inv-contact-eyebrow', contact, 'NEW CONTACT');
@@ -127,6 +137,7 @@ function buildDom() {
     banner, bannerTitle, bannerDetail, bannerText, bannerArrow, bannerDistance,
     alert, alertArrow, alertTitle, alertDetail, alertFill,
     left, leftLabel, leftMarks,
+    retake, retakeArrow, retakeTitle, retakeDetail, retakeFill,
     contact, contactName, contactRole, contactTip, contactTime };
 }
 
@@ -308,6 +319,20 @@ export function create(ctx) {
     dom.alertFill.style.width = `${(model.capture * 100).toFixed(0)}%`;
   }
 
+  function drawRetake(frame, state) {
+    const self = frame.self;
+    const model = self && frame.camera ? retakeModel(state, ctx.mapMeta, frame.serverTime ?? ctx.snapshot?.serverNow ?? null, self) : null;
+    show(dom.retake, !!model);
+    if (!model) return;
+    aim(dom.retakeArrow.firstElementChild, frame.camera, self, model);
+    show(dom.retakeArrow, !model.inside);
+    setData(dom.retake, 'inside', String(model.inside));
+    setData(dom.retake, 'tone', model.tone);
+    setText(dom.retakeTitle, model.title);
+    setText(dom.retakeDetail, model.detail);
+    dom.retakeFill.style.width = `${(model.progress * 100).toFixed(0)}%`;
+  }
+
   function drawStragglers(frame, state) {
     const self = frame.self, model = stragglersModel(state, unitRows, self);
     show(dom.left, !!model);
@@ -351,6 +376,7 @@ export function create(ctx) {
       drawBanner(frame, now);
       drawAlert(frame, state);
       drawStragglers(frame, state);
+      drawRetake(frame, state);
       drawContact(now);
     },
     onEvent(entry) {

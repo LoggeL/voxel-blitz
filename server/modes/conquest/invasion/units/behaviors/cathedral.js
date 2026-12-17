@@ -2,7 +2,10 @@
 // fire on their own, stomps (ring on the ground, then an expanding shockwave that cover or a jump beats) and
 // coughs mites out of its belly. Its hp only drains through the heart: with all four knee cores shot out it
 // kneels with the chest open (SPECIAL), takes at most `capShare` of its health in that window, gets up again
-// and kneels again later. Turrets and knees take damage on their own part health.
+// and kneels again later. Turrets and knees take damage on their own part health. Explosives and fire that
+// land anywhere else are not wasted: a share goes into the nearest knee (then turret), or into the open heart,
+// with a ceiling per shooter and weapon so that one support call cannot strip it.
+// It marches fast while it has the field to itself and drops to its fighting pace as defenders come near.
 //
 // Model cues: WINDUP lifts a front leg (side from the stomp event, else aimYaw), ATTACK is the stomp, SPECIAL the
 // kneel with open doors (left for IDLE as soon as the doors slam), SPECIAL2 the belly hatch, DYING the collapse.
@@ -23,6 +26,12 @@ export const CATHEDRAL = Object.freeze({
   }),
   mites: Object.freeze({ firstMs: 9000, everyMs: 15000, riseEveryMs: 11000, ms: 2700, coughs: Object.freeze([900, 1750, 2600]), perCough: 3, maxOwn: 24 }),
   crush: Object.freeze({ structureDps: 5000, reach: 2.5 }),
+  march: Object.freeze({ speed: 2.5, near: 140, far: 185 }),
+  /**
+   * Factors on a blast or fire hit that reaches a part instead (fire arrives with the siege armour already off it:
+   * 3.5 is 35 % of the flame), and the most one shooter's weapon moves per window, in knees.
+   */
+  splash: Object.freeze({ blast: 0.6, fire: 3.5, knees: 1.25, windowMs: 6000 }),
   dieMs: 4300,
 });
 
@@ -231,6 +240,8 @@ function kneel(u, api) {
   d.mode = 'kneel';
   d.slammed = false;
   d.stomp = d.mites = null;
+  d.front = null;
+  for (const t of api.enemiesNear(u.x, u.y, u.z, 90)) if (!d.front || flat(t, u) < flat(d.front, u)) d.front = { x: t.x, z: t.z };
   d.openAt = now + K.openMs;
   d.kneelUntil = now + K.ms;
   d.windowDamage = 0;
@@ -242,6 +253,10 @@ function kneel(u, api) {
 function kneelUpdate(u, api, dt) {
   const d = u.data, now = api.now, K = C.kneel;
   hold(u, api, dt);
+  // The chest comes round to whoever is nearest while the doors open, so the heart is there to be shot.
+  if (d.front && now < d.openAt + 4000 && Math.abs(wrap(Math.atan2(u.x - d.front.x, u.z - d.front.z) - u.yaw)) > 0.6) {
+    api.face(u, d.front.x, d.front.z, u.def.turnRate, dt);
+  }
   turrets(u, api);
   // A bolt can collapse a minefield whose blast kills it right here: the collapse must not be overwritten.
   if (d.mode !== 'kneel') return;
@@ -277,9 +292,67 @@ function smash(u, api) {
   }
 }
 
+// --- damage -------------------------------------------------------------------------------------------
+
+const heartOpen = (u, api) => u.data.mode === 'kneel' && u.state === UNIT_STATE.SPECIAL && api.now >= u.data.openAt;
+
+/** What the open heart takes of `amount`: never more than the rest of this window, and the last of it slams the doors. */
+function heartTake(u, api, amount) {
+  const d = u.data, dealt = Math.min(amount, Math.max(0, d.windowCap - d.windowDamage));
+  d.windowDamage += dealt;
+  if (dealt > 0 && d.windowDamage >= d.windowCap - 1e-6) {
+    // Enough for one window: the doors slam and it gets up.
+    d.kneelUntil = Math.min(d.kneelUntil, api.now + C.kneel.slamMs);
+    d.slammed = true;
+    api.setState(u, UNIT_STATE.IDLE, C.kneel.slamMs);
+    api.custom(u, 'slam');
+  }
+  return dealt;
+}
+
+/** Intact parts a blast goes into, first choice first: by distance to where it went off, or the weakest without a point. */
+function splashOrder(u, api, point) {
+  let ids = KNEES.filter(id => !api.partLost(u, id));
+  if (!ids.length) ids = TURRETS.map(t => t[0]).filter(id => !api.partLost(u, id));
+  if (!point) return ids.sort((a, b) => u.partHp[a] - u.partHp[b]);
+  const away = id => {
+    const zone = u.hpZones.find(z => z.id === id);
+    const [x, y, z] = api.localToWorld(u, zone.min.map((v, i) => (v + zone.max[i]) / 2));
+    return (x - point.x) ** 2 + (y - point.y) ** 2 + (z - point.z) ** 2;
+  };
+  return ids.sort((a, b) => away(a) - away(b));
+}
+
+/** An explosion or fire that found no live part: part of it still counts. Returns the damage dealt. */
+function splash(u, hit, api, open) {
+  const S = C.splash, share = hit.explosive ? S.blast : hit.cls === 'fire' ? S.fire : 0;
+  if (!share || !(hit.amount > 0)) return 0;
+  const d = u.data, now = api.now, key = `${hit.attacker?.id ?? ''}|${hit.weapon}`;
+  const calls = d.splash ??= new Map();
+  for (const [k, c] of calls) if (now - c.at > S.windowMs) calls.delete(k);
+  let call = calls.get(key);
+  if (!call) calls.set(key, call = { at: now, used: 0 });
+  let left = Math.min(hit.amount * share, S.knees * d.kneeMax - call.used);
+  if (!(left > 0)) return 0;
+  let dealt = 0;
+  if (open) dealt = heartTake(u, api, left);
+  else {
+    for (const id of splashOrder(u, api, hit.point)) {
+      const took = api.hurtPart(u, id, left);
+      dealt += took; left -= took;
+      if (left <= 1e-6 || d.mode === 'dying') break;
+    }
+    // Part damage stays off the boss bar.
+    u.hp += dealt;
+  }
+  call.used += dealt;
+  return dealt;
+}
+
 function init(u, api) {
   const d = u.data, now = api.now;
   d.mode ??= 'walk';
+  d.kneeMax ??= Math.max(1, ...KNEES.map(id => u.partHp[id] ?? 0));
   d.waves ??= [];
   d.brood ??= [];
   d.kneelAt ??= 0;
@@ -320,33 +393,22 @@ export default {
 
     api.crush(u, dt, C.crush);
     smash(u, api);
-    const move = api.advance(u, dt);
+    const move = api.advance(u, dt, { speed: api.pace(u, dt, C.march) });
     setState(u, api, move.status === 'arrived' ? UNIT_STATE.IDLE : UNIT_STATE.MOVE);
   },
 
   onDamage(u, hit, api) {
     const d = u.data;
     if (d.mode === 'dying') return d.finalize ? u.hp + 1 : 0;
-    if (hit.zone === 'heart') {
-      if (d.mode !== 'kneel' || u.state !== UNIT_STATE.SPECIAL || api.now < d.openAt) return 0;
-      const dealt = Math.min(hit.amount, Math.max(0, d.windowCap - d.windowDamage));
-      d.windowDamage += dealt;
-      if (dealt > 0 && d.windowDamage >= d.windowCap - 1e-6) {
-        // Enough for one window: the doors slam and it gets up.
-        d.kneelUntil = Math.min(d.kneelUntil, api.now + C.kneel.slamMs);
-        d.slammed = true;
-        api.setState(u, UNIT_STATE.IDLE, C.kneel.slamMs);
-        api.custom(u, 'slam');
-      }
-      return dealt;
-    }
+    const open = heartOpen(u, api);
+    if (hit.zone === 'heart' && open) return heartTake(u, api, hit.amount);
     if (hit.zone && u.hpZones.some(zone => zone.id === hit.zone) && !api.partLost(u, hit.zone)) {
       // Knees and turrets soak the hit on their own health; the boss bar belongs to the heart.
       const amount = Math.min(hit.amount, u.partHp[hit.zone]);
       u.hp += amount;
       return amount;
     }
-    return 0;
+    return splash(u, hit, api, open);
   },
 
   onLethal(u, _hit, api) {

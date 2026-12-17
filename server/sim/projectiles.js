@@ -1245,7 +1245,7 @@ export class ProjectileSystem {
     const launch = velocity ?? dir.map(n => n * rules.speed);
     const id = `r${this._nextId++}`;
     const projectile = {
-      id, type: 'rocket', eventType: rules.presentation, vehicleId, vehicleWeapon: weapon, weaponKey: weapon,
+      id, type: 'rocket', eventType: rules.presentation, vehicleId, vehicleWeapon: rules.fx ?? weapon, weaponKey: weapon,
       ownerId: String(owner.id), owner,
       x: origin[0], y: origin[1], z: origin[2],
       vx: launch[0], vy: launch[1], vz: launch[2],
@@ -1273,7 +1273,7 @@ export class ProjectileSystem {
     this.active.set(id, projectile);
     ctx.pushEvent(Object.assign(evProjectileLaunch(owner.id, id, rules.presentation, origin,
       [projectile.vx, projectile.vy, projectile.vz], rules.lifetimeMs),
-    { chaos: 0, vehicleId: String(vehicleId), vehicleWeapon: weapon, g: projectile.gravity, ...(targetId ? { target: targetId } : {}),
+    { chaos: 0, vehicleId: String(vehicleId), vehicleWeapon: rules.fx ?? weapon, g: projectile.gravity, ...(targetId ? { target: targetId } : {}),
       ...(projectile.beam ? { beam: 1 } : {}) }));
     return projectile;
   }

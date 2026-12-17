@@ -32,13 +32,21 @@ for (const humans of [1, 4, 8]) for (let wave = 1; wave <= R.waves; wave++) {
   }
   ok(all.length <= R.director.maxUnits + 40, `wave ${wave}: unit count is bounded (${all.length})`);
   eq(all.includes('cathedral'), wave === 12, `wave ${wave}: CATHEDRAL only in 12`);
-  if (wave < 6) ok(!all.includes('abbot'), `wave ${wave}: no ABBOT yet`);
+  eq(all.includes('basilica'), wave === 10, `wave ${wave}: BASILICA only in 10`);
+  if (wave < 6 || wave === 10) ok(!all.includes('abbot'), `wave ${wave}: no ABBOT`);
+  ok(all.every(id => !def(id).static), `wave ${wave}: emplacements are not bought`);
 }
 ok(planWave(6, 1, mulberry32(3)).pushes.at(-1).units.includes('abbot'), 'ABBOT closes wave 6');
 ok(!planWave(12, 1, mulberry32(3)).pushes[0].units.includes('cathedral'), 'CATHEDRAL does not open wave 12');
+ok(planWave(10, 1, mulberry32(3)).pushes.at(-1).units.includes('basilica') && planWave(10, 1, mulberry32(3)).fresh.includes('basilica'), 'BASILICA closes wave 10, announced');
+ok(WAVE_PLANS.every((w, i) => i >= 3 || w.pushes.every(p => !p.mix.mason)) && WAVE_PLANS.filter(w => w.pushes.some(p => p.mix.mason > 0 && p.mix.mason < 1)).length >= 4, 'MASONs are a light part of several waves from wave 4 on');
 const heavies = plan => plan.pushes.flatMap(p => p.units).filter(id => ['heavy', 'siege'].includes(def(id).armor)).length;
 ok(heavies(planWave(3, 1, mulberry32(1))) === 0 && heavies(planWave(11, 1, mulberry32(1))) >= 6, 'late waves mix heavy and siege units in');
 ok(waveBudget(6, 4) > waveBudget(6, 1) && waveBudget(6, 1, 8) > waveBudget(6, 1), 'humans and allied bots grow the budget');
+for (let wave = 2; wave <= R.waves; wave++) {
+  const step = waveBudget(wave, 1) / waveBudget(wave - 1, 1);
+  ok(step > 0.8 && step < 1.75, `wave ${wave}: no cliff in the budget (${step.toFixed(2)})`);
+}
 ok(planWave(5, 4, mulberry32(5)).pushes.flatMap(p => p.units).length > planWave(5, 1, mulberry32(5)).pushes.flatMap(p => p.units).length, 'and the wave');
 
 // --- the first build clock ------------------------------------------------------------
@@ -129,7 +137,7 @@ run(300);
   waves.skip(game.now);
   run(100);
   const a = state();
-  eq([a.phase, a.push.n, a.push.of, a.push.sides], ['assault', 1, 2, sides], 'the assault enters where the forecast said');
+  eq([a.phase, a.push.n, a.push.of, a.push.sides], ['assault', 1, 3, sides], 'the assault enters where the forecast said');
   ok(a.push.at > game.now && a.total === a.hostiles.queued && a.total > 10, 'push 1 is announced before it arrives');
   run(2500);
   eq(entered.length, 0, 'nobody enters during the warning');
@@ -149,7 +157,7 @@ run(300);
   eq(entered.length, before, 'after a lull');
   ok(runUntil(() => entered.length > before, 5000) < 5000, 'push 2 enters');
   run(TICK_MS * 3);
-  ok(fx('push').some(row => row[1] === 2 && row[2] === 2), 'and was announced');
+  ok(fx('push').some(row => row[1] === 2 && row[2] === 3), 'and was announced');
   waves.queue = [];
   clear();
   run(300);
@@ -234,6 +242,39 @@ run(300);
   for (let i = 0; i < 900; i++) { stand(1); game.step(TICK_MS); }
   eq(policy.lines.front, 2, 'standing on the next lost post does nothing');
   eq(units.errors, 0, 'no behavior threw');
+}
+
+// --- the big ones come from the back and may take their time -------------------------
+{
+  policy.lines.setFront(1);
+  clear();
+  run(300);
+  const front = policy.lines.frontLine().def, back = { x: 396, z: 20, w: 16, d: 12 };
+  policy.layout.bossEntry = back;
+  const inBack = u => u.x >= back.x && u.x <= back.x + back.w && u.z >= back.z && u.z <= back.z + back.d;
+  const rect = front.spawns[1];
+  for (const type of ['abbot', 'basilica', 'cathedral']) {
+    const u = waves.spawnOne(type, front, rect, { side: 'center' });
+    ok(u && inBack(u), `${type} enters at the boss entry, not at the front's`);
+    units.kill(u, { silent: true });
+  }
+  const grunt = waves.spawnOne('acolyte', front, rect, { side: 'center' });
+  ok(grunt && !inBack(grunt), 'everybody else enters at the front entries');
+  ok(units.nav.region.x1 >= Math.min(SX, back.x + back.w), 'the flow fields reach back to it');
+  clear();
+  waves.step = Director.prototype.step.bind(waves);
+  policy.lines.step = () => {};
+  units.stragglers.drive = () => false;
+  run(1500);
+  Object.assign(waves, { phase: 'assault', wave: 6, queue: [], pushLeft: 0, holdUntil: 0, lastAlive: -1, plan: null });
+  const far = units.spawn('abbot', front.post.x + 110.5, GROUND, 60.5, { force: true });
+  const walk = (ms, speed) => {
+    for (let t = 0; t < ms && far.alive; t += 1000) { far.x -= speed; run(1000); }
+  };
+  walk(230000, 0.19);
+  ok(far.alive, 'a miniboss that keeps closing in from far out outlives the stall clock');
+  walk(200000, 0);
+  ok(!far.alive, 'one that stopped coming does not');
 }
 
 console.log(`invasion director: ${checks} checks passed`);

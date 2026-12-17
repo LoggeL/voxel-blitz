@@ -7,6 +7,9 @@ import { TICK_MS } from '../../server/protocol/admission.js';
 import { defaultBehavior } from '../../server/modes/conquest/invasion/units/behaviors/_default.js';
 import { AT_SPEC } from '../../server/modes/conquest/invasion/structures/kinds/atturret.js';
 import { MINE_SPEC } from '../../server/modes/conquest/invasion/structures/kinds/mines.js';
+import { RAIL_SPEC } from '../../server/modes/conquest/invasion/structures/kinds/railgun.js';
+import { BUILD_CATALOG, checkPlacement } from '../../shared/invasion/build.js';
+import { planRow } from '../../public/js/invasion/build/placement.js';
 import { UNIT_DEFS } from '../../shared/invasion/units/index.js';
 
 let checks = 0;
@@ -231,6 +234,54 @@ policy.waves.phaseEndsAt = 1e12;
     ok(!structures.get(t.id), `a unit explosion destroys the ${kind}`);
     clear();
   }
+}
+
+// --- railgun: capped, long range, heavy first, charges, pierces ---------------------------
+{
+  policy.economy.supply = 20000;
+  const spot = n => ({ x: 300 + n * 8, y: GROUND, z: 30 });
+  eq(structures.place('railgun', spot(0), 0).reason, null, 'a railgun is bought');
+  eq(structures.place('railgun', spot(1), 0).reason, null, 'and a second one');
+  const paid = policy.economy.supply;
+  eq(paid, 20000 - 2 * BUILD_CATALOG.railgun.cost, 'both are paid for');
+  eq(structures.place('railgun', spot(2), 0).reason, 'cap', 'the third on this line is refused');
+  eq(policy.economy.supply, paid, 'and costs nothing');
+  const rows = structures.snapshot();
+  const env = count => ({ block: () => 0, solid: (x, y) => y < GROUND, zones: [lines[0].buildZone], occupied: () => false, count });
+  const plan = n => planRow({ kind: 'railgun', anchor: { x: 320, y: GROUND, z: 70 }, facing: 0, count: n, supply: 20000, env: env(() => 1) });
+  eq(plan(2).ok, 1, 'the client plan stops at the cap inside one row');
+  eq(checkPlacement('railgun', { x: 320, y: GROUND, z: 70 }, 0, env(k => rows.filter(r => r[1] === k).length)).reason, 'cap', 'the ghost judges by the server rows');
+  clear();
+
+  const s = place('railgun', 292, 60);
+  structures.repair(s.id, 1);
+  const near = dummy('acolyte', 305.5, 75.5);
+  const front = dummy('stilt', 405.5, 60.5, { hp: 100000, yaw: -Math.PI / 2 }), behind = dummy('stilt', 413.5, 60.5, { hp: 100000, yaw: -Math.PI / 2 });
+  const charged = runUntil(() => s.data.turret.chargeUntil > 0, 8000);
+  ok(charged < 8000, 'it starts charging');
+  eq(s.data.turret.target, front.id, 'on the heavy unit 113 m out, not the acolyte next to it');
+  eq(front.hp, 100000, 'nothing is hit while it charges');
+  run(TICK_MS * 3);
+  ok(fx('rail_charge').some(row => row[1] === s.id && row[2] === RAIL_SPEC.chargeMs), 'the charge-up goes to the client');
+  ok(runUntil(() => front.hp < 100000, 4000) < 4000, 'then the beam lands');
+  const first = 100000 - front.hp;
+  ok(first >= RAIL_SPEC.beam.damage * 0.99, `one shot hits hard through heavy armour (${first.toFixed(0)})`);
+  ok(behind.hp < 100000, `and goes on into the unit behind it (${(100000 - behind.hp).toFixed(0)})`);
+  run(TICK_MS * 3);
+  ok(fx('rail_beam').some(row => row[7] === s.id), 'the beam goes to the client');
+  events.length = 0;
+  run(5000);
+  eq(fx('rail_beam').length, 0, 'the cycle is slow');
+  ok(runUntil(() => s.data.turret.chargeUntil > 0, 4000) < 4000, 'it charges again');
+  units.kill(front, { silent: true }); units.kill(behind, { silent: true }); units.kill(near, { silent: true });
+  run(400);
+  eq(s.data.turret.chargeUntil, 0, 'a lost target cancels the charge');
+  ok(fx('rail_charge').some(row => row[1] === s.id && row[2] === 0), 'and tells the client');
+  structures.damage(s.id, s.maxHp * 0.5, null);
+  ok(structures.repairCost(s) > 0, 'it is repaired like the other turrets');
+  structures.repair(s.id, s.maxHp);
+  eq(s.hp, s.maxHp, 'back to full health');
+  clear();
 }
 
 eq(units.errors, 0, `no behavior threw: ${units.lastError?.stack ?? ''}`);

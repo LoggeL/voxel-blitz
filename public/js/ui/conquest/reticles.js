@@ -135,6 +135,7 @@ export class Reticles {
       switch (model.kind) {
         case 'tank': if (model.periscope) this._periscope(ctx, model, width, height, touch); else this._tank(ctx, model); break;
         case 'pods': this._pods(ctx, model); break;
+        case 'gunship': this._gunship(ctx, model); break;
         case 'gimbal': this._gimbal(ctx, model, width, height, touch); break;
         case 'door': this._door(ctx, model, width, height); break;
         case 'jet': this._jet(ctx, model, width, height); break;
@@ -149,7 +150,7 @@ export class Reticles {
         default: break;
       }
       if (model.hull) this._hull(ctx, model.hull, width, height, touch);
-      if (model.aim) this._aimCircle(ctx, model.aimPoint ?? model.center, model.kind === 'jet' ? model.boresight : model.kind === 'pods' ? model.pip : model.nose, model.rollOverride ?? 0);
+      if (model.aim) this._aimCircle(ctx, model.aimPoint ?? model.center, model.kind === 'jet' ? model.boresight : model.kind === 'pods' || model.kind === 'gunship' ? model.pip : model.nose, model.rollOverride ?? 0);
       if (model.stick && model.flightMode === 'mouse') this._virtualStick(ctx, model.center, model.stick);
     }
     if (locker) this._locker(ctx, locker, width, height);
@@ -168,7 +169,7 @@ export class Reticles {
     const { x, y } = m.center;
     this._aimRing(ctx, x, y, m);
     this._shellMarks(ctx, m);
-    this._text(ctx, m.ready ? `${m.label} · READY` : `${m.label} · LOADING`, x, y + 46, m.ready ? GREEN : AMBER);
+    this._text(ctx, m.ready ? `${m.label} · READY` : m.rail ? `${m.label} · CHARGING ${Math.round((1 - m.reload) * 100)} %` : `${m.label} · LOADING`, x, y + 46, m.ready ? GREEN : AMBER);
   }
 
   /** Desired aim: a dashed circle with the reload arc around it (clockwise as the breech reloads); `look` recolours it. */
@@ -765,6 +766,53 @@ export class Reticles {
     this._text(ctx, `${ammo} · ${m.convergence} M`, p.x, p.y + 36, tone);
   }
 
+  /** Invasion gunship pilot: the pip where the guns lie, heat or reload around it, and the three weapons with their slot keys. */
+  _gunship(ctx, m) {
+    const p = m.pip ?? m.center;
+    const tone = m.overheated ? RED : m.ready ? (m.missile ? GREEN : AMBER) : WHITE;
+    ctx.save();
+    glow(ctx, tone, 5);
+    ctx.lineWidth = 1.8; ctx.strokeStyle = tone;
+    shadowed(ctx, () => {
+      ctx.beginPath();
+      if (m.heatWeapon) {
+        ctx.arc(p.x, p.y, 12, 0, TAU);
+        ctx.moveTo(p.x - 24, p.y); ctx.lineTo(p.x - 12, p.y); ctx.moveTo(p.x + 12, p.y); ctx.lineTo(p.x + 24, p.y);
+        ctx.moveTo(p.x, p.y + 12); ctx.lineTo(p.x, p.y + 22);
+      } else if (m.missile) {
+        for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          ctx.moveTo(p.x + sx * 19, p.y + sy * 9); ctx.lineTo(p.x + sx * 19, p.y + sy * 19); ctx.lineTo(p.x + sx * 9, p.y + sy * 19);
+        }
+      } else {
+        ctx.arc(p.x, p.y, 15, 0, TAU);
+        ctx.moveTo(p.x - 27, p.y); ctx.lineTo(p.x - 15, p.y); ctx.moveTo(p.x + 15, p.y); ctx.lineTo(p.x + 27, p.y);
+        ctx.moveTo(p.x, p.y - 22); ctx.lineTo(p.x, p.y - 15); ctx.moveTo(p.x, p.y + 15); ctx.lineTo(p.x, p.y + 22);
+      }
+      ctx.stroke();
+      ctx.beginPath(); ctx.arc(p.x, p.y, 2, 0, TAU); ctx.stroke();
+    });
+    const fill = m.heatWeapon ? m.heat : m.reload > 0 ? 1 - m.reload : 0;
+    if (fill > 0.01) {
+      ctx.lineWidth = 3; ctx.strokeStyle = m.heatWeapon ? (m.overheated || m.heat > 0.75 ? RED : AMBER) : WHITE;
+      shadowed(ctx, () => { ctx.beginPath(); ctx.arc(p.x, p.y, 28, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, fill)); ctx.stroke(); });
+    }
+    ctx.restore();
+    const state = m.overheated ? 'OVERHEAT' : m.reload > 0 && !m.ready ? 'RELOADING'
+      : m.heatWeapon ? `HEAT ${Math.round(m.heat * 100)} %` : Number.isFinite(m.ammo) ? `${m.ammo} READY` : 'READY';
+    this._text(ctx, `${m.label} \u00B7 ${state}${Number.isFinite(m.range) ? ` \u00B7 ${m.range} M` : ''}`, p.x, p.y + 48, tone);
+    const strip = (m.weapons ?? []).map(w => ({ text: `${w.key}  ${w.short}`, on: w.selected }));
+    ctx.save();
+    ctx.font = '700 12px "Rajdhani", "Barlow Condensed", system-ui, sans-serif';
+    const gap = 22, widths = strip.map(item => ctx.measureText?.(item.text)?.width ?? item.text.length * 7);
+    let x = m.center.x - (widths.reduce((sum, w) => sum + w, 0) + gap * Math.max(0, strip.length - 1)) / 2;
+    ctx.textAlign = 'left';
+    strip.forEach((item, i) => {
+      this._text(ctx, item.text, x, m.center.y * 2 - 54, item.on ? AMBER : '#ffffff80');
+      x += widths[i] + gap;
+    });
+    ctx.restore();
+  }
+
   _gimbal(ctx, m, width, height, touch = false) {
     if (m.sensor) { this._sensor(ctx, m, width, height, touch); return; }
     const { x, y } = m.center;
@@ -797,7 +845,7 @@ export class Reticles {
   }
 
   /** The gun's yaw / pitch envelope with the pointing dot, the heat bar and its label. */
-  _gimbalBox(ctx, m, bx, by, bw, bh, label = m.missile ? missileText(m.missile) : '25MM CHIN \u00B7 GIMBAL') {
+  _gimbalBox(ctx, m, bx, by, bw, bh, label = m.missile ? missileText(m.missile) : m.type === 'gunship' ? `${m.label} \u00B7 BELLY GUN` : '25MM CHIN \u00B7 GIMBAL') {
     this.reserved.push({ left: bx - 4, top: by - 20, right: bx + bw + 4, bottom: by + bh + 12 });
     ctx.save();
     ctx.fillStyle = '#030c0855';

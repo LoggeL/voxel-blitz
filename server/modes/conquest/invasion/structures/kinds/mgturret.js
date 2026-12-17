@@ -61,7 +61,8 @@ function aimPoints(u, weakFirst) {
   return out;
 }
 
-export function turretKind(id, spec) {
+/** `hooks.fire(s, ctx, t, { solid, owner, credit })` replaces the round (the railgun's beam). */
+export function turretKind(id, spec, hooks = {}) {
   const solid = (s, ctx) => {
     const at = ctx.engine.solidAt, own = ctx.system;
     // The gun sits on its own plinth; its cells never block its sight.
@@ -127,6 +128,7 @@ export function turretKind(id, spec) {
   }
 
   function fire(s, ctx, t) {
+    if (hooks.fire) { hooks.fire(s, ctx, t, { solid: solid(s, ctx), owner: blastOwner(s, ctx), credit: builderOf(s, ctx) }); return; }
     const cp = Math.cos(t.pitch), api = ctx.api;
     let dx = -Math.sin(t.yaw) * cp, dy = Math.sin(t.pitch), dz = -Math.cos(t.yaw) * cp;
     if (spec.spread > 0) {
@@ -154,7 +156,9 @@ export function turretKind(id, spec) {
     }
     if (s.building || s.stage >= 3) return;
     let u = t.target ? ctx.units.get(t.target) : null;
-    if (now >= t.scanAt || (t.target && !u)) {
+    if (t.chargeUntil && !u?.alive) { t.chargeUntil = 0; ctx.fx('rail_charge', s.id, 0); }
+    // A charging gun holds its target until the shot.
+    if ((now >= t.scanAt && !t.chargeUntil) || (t.target && !u)) {
       t.scanAt = now + SCAN_MS;
       const found = acquire(s, ctx);
       u = found?.u ?? null;
@@ -182,6 +186,12 @@ export function turretKind(id, spec) {
     t.pitch += Math.max(-max, Math.min(max, dpitch));
     if (Math.abs(dyaw) > spec.aligned || Math.abs(dpitch) > spec.aligned) return;
     if (now < t.fireAt) return;
+    if (spec.chargeMs) {
+      if (!t.chargeUntil) { t.chargeUntil = now + spec.chargeMs; ctx.fx('rail_charge', s.id, spec.chargeMs); return; }
+      if (now < t.chargeUntil) return;
+      t.chargeUntil = 0;
+      if (!sees(s, ctx, [px, py, pz])) { t.target = null; t.scanAt = now; ctx.fx('rail_charge', s.id, 0); return; }
+    }
     const slow = s.stage === 2 ? RUINED_SLOWDOWN : 1;
     if (!(t.burstLeft > 0)) t.burstLeft = spec.burst;
     t.burstLeft--;
@@ -202,7 +212,7 @@ export function turretKind(id, spec) {
       for (const [x, y, z] of s.cells) ctx.setBlock(x, y, z, s.def.block);
       const b = s.bounds, yaw = FACING_YAW[s.facing] ?? 0;
       s.data.turret = { x: (b.x0 + b.x1) / 2, y: s.y + spec.pivotY, z: (b.z0 + b.z1) / 2, yaw, pitch: 0,
-        target: null, offset: [0, 0, 0], scanAt: ctx.engine.now + (Number(String(s.id).replace(/\D/g, "")) * 53) % SCAN_MS, aimSentAt: 0, fireAt: 0, burstLeft: 0, rounds: [] };
+        target: null, offset: [0, 0, 0], scanAt: ctx.engine.now + (Number(String(s.id).replace(/\D/g, "")) * 53) % SCAN_MS, aimSentAt: 0, fireAt: 0, burstLeft: 0, chargeUntil: 0, rounds: [] };
     },
     stage(s, stage, ctx) {
       // Damage shows on the mesh; only the collapse takes the plinth apart. Through sync(): a cell somebody stands in waits.

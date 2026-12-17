@@ -104,13 +104,14 @@ const line = {
   n: 2, name: 'KALKBRUCH', title: 'Kalkbruch', flag: 'D',
   post: { x: 645.5, z: 160.5, radius: 12 },
   buildZone: { x0: 594, z0: 40, x1: 680, z1: 284 },
+  // Enemy entries lie about one line further east than the post's own sector: the Choir marches in.
   spawns: [
-    { side: 'north', x: 705, z: 40, w: 14, d: 26 },
-    { side: 'center', x: 705, z: 146, w: 14, d: 28 },
-    { side: 'south', x: 705, z: 242, w: 14, d: 28 },
+    { side: 'north', x: 756, z: 36, w: 14, d: 24 },
+    { side: 'center', x: 773, z: 152, w: 14, d: 20 },
+    { side: 'south', x: 761, z: 242, w: 12, d: 20 },
   ],
   deploy: [[602, 140], [598, 150], [596, 160], [598, 170], [602, 180], [608, 188]].map(([x, z]) => [x + 0.5, z + 0.5, YAW_EAST]),
-  airEntry: [[744, 58, 40], [752, 160, 44], [744, 256, 40]],
+  airEntry: [[826, 58, 40], [834, 160, 44], [826, 256, 40]],
   vehiclePads: [
     { type: 'tank', x: 610.5, z: 126.5, yaw: YAW_EAST },
     { type: 'jeep', x: 600.5, z: 198.5, yaw: YAW_EAST },

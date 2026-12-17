@@ -75,6 +75,11 @@
 //   { id: 'bladeUp',   min: [0.3, 1.8, -0.5], max: [0.6, 2.9, 0.1], states: [UNIT_STATE.ATTACK] },    // raised only
 //   { id: 'armL',      min: [-0.9, 0.8, -0.3], max: [-0.4, 1.7, 0.3], hp: 400, dropOnBreak: true },   // shot off
 //
+// TURNING: a def with `turnRate` (rad/s) never turns faster than that, whatever rate a behavior or the march asks
+// for; on the march it also steers by the next several metres of the field and ignores a few degrees of error.
+//   api.advance(u, dt, { speed: api.pace(u, dt, { speed: 2.5, near: 140, far: 185 }) });  // fast until defenders are near
+//   api.hurtPart(u, 'kneeFL', 300);   // damage into a part's own health (breaks it like a hit would)
+//
 // VEHICLES: findEnemy returns crewed hulls (kind 'vehicle'); hitscan, melee, explode, lob, missile all damage them.
 //   const tank = api.findVehicle(u, { range: 70 });
 //   if (tank) api.missile(u, { target: tank, homing: 2.5, damage: 90, style: 'rocket' });
@@ -113,6 +118,9 @@ const LARGE_RADIUS = 1.4;
 const round2 = n => Math.round(n * 100) / 100;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const yawToward = (dx, dz) => Math.atan2(-dx, -dz);
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+/** A body with a turn rate starts to come round once its heading is this far off (rad), and settles this close. */
+const TURN_START = 0.1, TURN_STOP = 0.015;
 
 export function createApi(system) {
   const policy = system.policy;
@@ -185,9 +193,10 @@ export function createApi(system) {
     if (!best) return false;
     const x0 = u.x, y0 = u.y, z0 = u.z, [x1, y1, z1] = best, high = Math.max(y0, y1) + 0.3, dur = 1.2;
     api.setState(u, UNIT_STATE.CLIMB, dur * 1000);
-    u.yaw = yawToward(x1 - x0, z1 - z0);
+    const turn = headingFor(u, yawToward(x1 - x0, z1 - z0));
     u.motion = { kind: 'climb', t: 0, step(unit, step) {
       this.t = Math.min(dur, this.t + step);
+      turn(unit, step);
       const k = this.t / dur, run = smooth(Math.max(0, (k - 0.35) / 0.65));
       const nx = x0 + (x1 - x0) * run, nz = z0 + (z1 - z0) * run;
       const ny = k < 0.4 ? y0 + (high - y0) * smooth(k / 0.4) : high + (y1 - high) * smooth(Math.max(0, (k - 0.8) / 0.2));
@@ -196,6 +205,41 @@ export function createApi(system) {
       return this.t >= dur;
     } };
     return true;
+  }
+
+  /** The yaw of a scripted motion: set at once, or swung over the motion by a body with a turn rate. */
+  function headingFor(u, yaw) {
+    if (!u.def.turnRate) { u.yaw = yaw; return () => {}; }
+    return (unit, dt) => {
+      const max = unit.def.turnRate * dt;
+      unit.yaw = wrap(unit.yaw + clamp(wrap(yaw - unit.yaw), -max, max));
+    };
+  }
+
+  /**
+   * The march heading of a body with a turn rate: toward where the field leads over the next several metres
+   * (the next 2 m cell flips between its eight neighbours), low-passed, and left alone while it is within a few
+   * degrees. Returns the share of its speed it makes while it is still coming round.
+   */
+  function steer(u, dt, tx, tz) {
+    const field = system.nav.field(u.def.nav), reach = 6 + u.def.radius * 2;
+    let px = tx, pz = tz;
+    for (let k = 0; field && k < 12 && Math.hypot(px - u.x, pz - u.z) < reach; k++) {
+      const i = field.index(px, pz), n = i < 0 ? null : field.next(px, field.height[i], pz);
+      if (!n || n.arrived) break;
+      px = n.x; pz = n.z;
+    }
+    if (Math.hypot(px - u.x, pz - u.z) < 0.5) return 1;
+    const want = yawToward(px - u.x, pz - u.z), now = engine.now;
+    const s = u.data._steer ??= { yaw: u.yaw, on: false, at: now };
+    if (now - s.at > 500) s.yaw = u.yaw;
+    s.at = now;
+    s.yaw = wrap(s.yaw + wrap(want - s.yaw) * Math.min(1, dt / 0.5));
+    const off = Math.abs(wrap(s.yaw - u.yaw));
+    if (off > TURN_START) s.on = true;
+    else if (off < TURN_STOP) s.on = false;
+    if (s.on) api.face(u, u.x - Math.sin(s.yaw), u.z - Math.cos(s.yaw), 8, dt);
+    return 1 - 0.55 * clamp((Math.abs(wrap(want - u.yaw)) - 0.6) / 1.2, 0, 1);
   }
 
   function settle(u, dt) {
@@ -376,9 +420,10 @@ export function createApi(system) {
     if (peak - y0 > maxHeight + 0.05) return false;
     const dur = durationMs ? durationMs / 1000 : Math.min(2.6, Math.max(0.7, dist / speed + 0.35));
     api.setState(u, UNIT_STATE.JUMP, dur * 1000);
-    u.yaw = dist > 0.1 ? yawToward(x1 - x0, z1 - z0) : u.yaw;
+    const turn = headingFor(u, dist > 0.1 ? yawToward(x1 - x0, z1 - z0) : u.yaw);
     u.motion = { kind, t: 0, onLand, step(unit, dt) {
       this.t = Math.min(1, this.t + dt / dur);
+      turn(unit, dt);
       const k = smooth(this.t);
       const nx = x0 + (x1 - x0) * k, nz = z0 + (z1 - z0) * k, ny = y0 + (y1 - y0) * k + h * curve(k);
       unit.vx = (nx - unit.x) / dt; unit.vy = (ny - unit.y) / dt; unit.vz = (nz - unit.z) / dt;
@@ -496,7 +541,8 @@ export function createApi(system) {
         }
       }
       if (u.def.nav !== 'giant' && speed > 1 && scramble(u, dt)) return { status: 'moving', structure: null };
-      api.face(u, tx, tz, 8, dt);
+      if (u.def.turnRate) speed *= steer(u, dt, tx, tz);
+      else api.face(u, tx, tz, 8, dt);
       const x0 = u.x, z0 = u.z;
       let moved = step(u, dt, dx, dz, speed);
       // A few centimetres of slide along a ledge is not headway.
@@ -512,6 +558,24 @@ export function createApi(system) {
         }
       } else u.data._stuck = 0;
       return { status: moved ? 'moving' : 'blocked', structure: null };
+    },
+
+    /**
+     * m/s for a body that marches at `speed` while no soldier or crewed hull is within `far` metres and is down
+     * to its own def.speed by the time one is `near`. Feed it to advance; it changes by at most `rate` per second.
+     */
+    pace(u, dt, { speed, near = 140, far = 185, rate = 0.5 }) {
+      const d = u.data, now = engine.now;
+      if (now >= (d._paceAt ?? 0)) {
+        d._paceAt = now + 400;
+        let sq = far * far;
+        for (const t of hostiles()) sq = Math.min(sq, (t.x - u.x) ** 2 + (t.z - u.z) ** 2);
+        const k = clamp((Math.sqrt(sq) - near) / (far - near), 0, 1);
+        d._paceWant = u.def.speed + (speed - u.def.speed) * k * k * (3 - 2 * k);
+      }
+      d._pace ??= d._paceWant;
+      d._pace += clamp(d._paceWant - d._pace, -rate * dt, rate * dt);
+      return d._pace;
     },
 
     moveToward(u, dt, x, z, { speed = u.def.speed } = {}) {
@@ -543,9 +607,25 @@ export function createApi(system) {
 
     face(u, x, z, turnRate = 8, dt = 1 / 60) {
       const want = yawToward(x - u.x, z - u.z);
-      const delta = wrap(want - u.yaw), max = turnRate * dt;
+      const delta = wrap(want - u.yaw), max = Math.min(turnRate, u.def.turnRate ?? Infinity) * dt;
       u.yaw = wrap(u.yaw + Math.max(-max, Math.min(max, delta)));
       return Math.abs(delta) <= max + 1e-6;
+    },
+
+    /** Damage into the health of part `id`, breaking it like a hit on its zone does. Returns what the part took. */
+    hurtPart(u, id, amount) {
+      const i = u.hpZones.findIndex(zone => zone.id === id);
+      if (i < 0 || (u.parts >> i) & 1 || !(amount > 0)) return 0;
+      const zone = u.hpZones[i], dealt = Math.min(amount, u.partHp[id]);
+      u.partHp[id] -= dealt;
+      if (u.partHp[id] <= 1e-6) {
+        u.partHp[id] = 0;
+        u.parts |= 1 << i;
+        u.behavior?.onPartDestroyed?.(u, id, u.api ?? api);
+        if (zone.stagger > 0) api.stagger(u, zone.stagger);
+        if (zone.slow > 0) api.speedMul(u, `part:${id}`, zone.slow);
+      }
+      return dealt;
     },
 
     aim(u, x, y, z) {
@@ -766,9 +846,10 @@ export function createApi(system) {
       const up = (high - y0) / pace, over = Math.hypot(x1 - x0, z1 - z0) / (pace * 1.3), down = (high - y1) / (pace * 1.8);
       const dur = up + over + down;
       api.setState(u, UNIT_STATE.CLIMB, dur * 1000);
-      u.yaw = yawToward(dx, dz);
+      const turn = headingFor(u, yawToward(dx, dz));
       u.motion = { kind: 'climb', t: 0, step(unit, step) {
         this.t = Math.min(dur, this.t + step);
+        turn(unit, step);
         let nx, ny, nz;
         if (this.t < up) { nx = x0; nz = z0; ny = y0 + (high - y0) * (this.t / up); }
         else if (this.t < up + over) { const k = (this.t - up) / over; nx = x0 + (x1 - x0) * k; nz = z0 + (z1 - z0) * k; ny = high; }
@@ -807,12 +888,13 @@ export function createApi(system) {
       const len = Math.hypot(x - u.x, z - u.z);
       if (!(len > 0.5)) return false;
       const dx = (x - u.x) / len, dz = (z - u.z) / len;
-      u.yaw = yawToward(dx, dz);
+      const turn = headingFor(u, yawToward(dx, dz));
       api.setState(u, UNIT_STATE.WINDUP, windupMs);
       const reach = Math.min(len, maxDist);
       api.telegraph(u.x + dx * reach, api.groundY(u.x + dx * reach, u.z + dz * reach), u.z + dz * reach, width / 2, windupMs, style);
       const hitSet = new Set();
       u.motion = { kind: 'charge', wait: windupMs / 1000, run: 0, step(unit, step) {
+        turn(unit, step);
         if (this.wait > 0) {
           this.wait -= step;
           settle(unit, step);

@@ -52,13 +52,14 @@ const line = {
   n: 5, name: 'LONGWATCH KEEP', title: 'Longwatch Keep', flag: 'A',
   post: { x: POST.x, z: POST.z, radius: 12 },
   buildZone: { x0: 70, z0: 60, x1: 212, z1: 262 },
+  // Enemy entries lie about one line further east than the post's own sector: the Choir marches in.
   spawns: [
-    { side: 'north', x: 206, z: 44, w: 14, d: 28 },
-    { side: 'center', x: 208, z: 146, w: 14, d: 28 },
-    { side: 'south', x: 206, z: 248, w: 14, d: 28 },
+    { side: 'north', x: 266, z: 44, w: 14, d: 24 },
+    { side: 'center', x: 269, z: 146, w: 14, d: 24 },
+    { side: 'south', x: 268, z: 252, w: 14, d: 24 },
   ],
   deploy: [[96, 156], [94, 166], [96, 176], [100, 186], [100, 148], [110, 190]].map(([x, z]) => [x + 0.5, z + 0.5, YAW_EAST]),
-  airEntry: [[248, 58, 40], [258, 160, 46], [248, 262, 40]],
+  airEntry: [[322, 58, 40], [332, 160, 46], [322, 262, 40]],
   vehiclePads: [
     { type: 'tank', x: 62.5, z: 228.5, yaw: YAW_EAST },
     { type: 'jeep', x: 50.5, z: 244.5, yaw: YAW_EAST },

@@ -173,6 +173,17 @@ body:has(.invb:not([hidden]) :is(.invb-verdict, .invb-card):not([hidden])) .vb-c
 .inv-post-bar { display: block; height: 4px; background: #ffffff17; border-radius: 2px; overflow: hidden; }
 .inv-post-bar i { display: block; height: 100%; background: var(--inv-orange); box-shadow: 0 0 8px var(--inv-orange); transition: width 250ms linear; }
 
+/* --------------------- the lost post behind the front: push it back */
+.inv-retake { border-color: #5ad2ff77; }
+.inv-retake .inv-arrow { color: var(--inv-cyan); filter: drop-shadow(0 0 5px #5ad2ff99); }
+.inv-retake .inv-post-title { color: var(--inv-cyan); }
+.inv-retake .inv-post-bar i { background: var(--inv-cyan); box-shadow: 0 0 8px var(--inv-cyan); }
+.inv-retake[data-tone="blocked"] { border-color: #ffb02077; }
+.inv-retake[data-tone="blocked"] .inv-post-detail { color: var(--inv-amber); }
+.inv-retake[data-tone="locked"] { border-color: var(--inv-line); }
+.inv-retake[data-tone="locked"] .inv-post-title { color: var(--inv-sub); }
+.inv-retake[data-tone="locked"] .inv-arrow { color: var(--inv-grey); filter: none; }
+
 /* ------------------------------------- end of a wave: the last units */
 .inv-left {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 3px 12px; padding: 5px 12px 6px;
@@ -253,6 +264,10 @@ body:has(#scoreboard.is-touch-open) .inv-hud { visibility: hidden; }
 .vb-touch-mode .inv-post-detail { font-size: 9px; letter-spacing: 0.8px; }
 .vb-touch-mode .inv-left { position: absolute; left: max(12px, env(safe-area-inset-left)); top: 272px; justify-content: flex-start; max-width: 176px; gap: 2px 7px; padding: 4px 8px; }
 .vb-touch-mode .inv-post:not([hidden]) + .inv-left { top: 326px; }
+/* The retake card takes the next free place in that column. */
+.vb-touch-mode .inv-retake { top: 272px; }
+.vb-touch-mode :is(.inv-ready, .inv-post:not(.inv-retake), .inv-left):not([hidden]) ~ .inv-retake { top: 326px; }
+.vb-touch-mode .inv-post:not(.inv-retake):not([hidden]) + .inv-left:not([hidden]) + .inv-retake { top: 376px; }
 .vb-touch-mode .inv-left-label { font-size: 11px; letter-spacing: 1.6px; }
 .vb-touch-mode .inv-left-mark { font-size: 9px; gap: 2px; letter-spacing: 0.4px; }
 .vb-touch-mode .inv-left .inv-arrow { width: 15px; height: 15px; }
@@ -268,7 +283,7 @@ body:has(#scoreboard.is-touch-open) .inv-hud { visibility: hidden; }
 
 /* Phone landscape: little height, the strip stays slim. */
 @media (orientation: landscape) and (max-height: 500px) {
-  .vb-touch-mode .inv-ready, .vb-touch-mode .inv-post, .vb-touch-mode .inv-banner, .vb-touch-mode .inv-left { position: static; }
+  .vb-touch-mode .inv-ready, .vb-touch-mode .inv-post, .vb-touch-mode .inv-post.inv-retake, .vb-touch-mode .inv-banner, .vb-touch-mode .inv-left { position: static; }
   .vb-touch-mode .inv-contact { left: auto; right: 210px; transform: none; bottom: auto; top: 96px; width: 210px; }
 }
 

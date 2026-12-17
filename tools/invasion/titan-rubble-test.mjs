@@ -153,6 +153,17 @@ ok(buried === 0, 'a soldier standing there is not buried');
 ok(walled === 0, 'and not walled in');
 soldier = null;
 
+// --- the basilica: it dies staged alive, so the heap follows its blast -------
+peakWrites = 0;
+kill('basilica', 265, 105);
+run(5000);
+settle();
+const hulk = survey(265, 105, 24);
+ok(hulk.count > 700 && hulk.height >= 6, `a basilica leaves a hulk (${hulk.count} voxels, ${hulk.height} high)`);
+ok([CORRUGATED_STEEL, SOOT_BRICK].some(id => hulk.ids.has(id)) && hulk.ids.has(RUST), 'of gunmetal and brass');
+ok(peakWrites <= RUBBLE_RULES.editsPerTick, `its heap stays inside the per-tick cap (peak ${peakWrites})`);
+d.reset();
+
 // --- the cathedral ----------------------------------------------------------
 peakWrites = 0;
 kill('cathedral', 160, 130);

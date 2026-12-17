@@ -12,6 +12,7 @@
 // Up close: an armed frame strikes with the stock (SPECIAL2, blow at windupMs), a disarmed one slams
 // both fists (WINDUP, then ATTACK).
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
+import { airborne } from './_antiair.js';
 
 export const TUNE = Object.freeze({
   sight: 55,
@@ -44,7 +45,8 @@ const pointOn = (d, t) => (t.kind === 'structure' ? d.wallPoint.slice()
 const rosters = new WeakMap();
 
 function claim(api, u, target, ms) {
-  if (target.kind !== 'soldier') return true;
+  // An aircraft in the air draws no more rifles than a soldier does.
+  if (target.kind !== 'soldier' && !airborne(target)) return true;
   // An ascended unit has an api of its own over the shared one; the turns are shared.
   const shared = api.base ?? api;
   let targets = rosters.get(shared);

@@ -1,5 +1,5 @@
-// CATHEDRAL on a synthetic map: closed heart, knees, kneel windows, staged death, stomp with its shockwave,
-// independent turrets, mites and walking through walls.
+// CATHEDRAL on a synthetic map: closed heart, knees, blasts that miss the knees, kneel windows, staged death,
+// stomp with its shockwave, independent turrets, mites, march and fighting pace, turn rate, walking through walls.
 //   node tools/invasion/units/cathedral-test.mjs
 import assert from 'node:assert/strict';
 import { GameEngine } from '../../../server/game.js';
@@ -68,11 +68,12 @@ function fixture() {
 }
 
 const KNEES = ['kneeFL', 'kneeFR', 'kneeRL', 'kneeRR'], GUNS = ['turretFL', 'turretFR', 'turretRL', 'turretRR'];
-const hit = (u, zone, amount, attacker = null) => {
+const hit = (u, zone, amount, attacker = null, { cls = 'explosive', weapon = 'rocket', point = null } = {}) => {
   const before = u.hp;
-  u.body.markHit(zone, null, 'explosive').takeDamage(amount, false, attacker, 'rocket');
+  u.body.markHit(zone, point, cls).takeDamage(amount, false, attacker, weapon);
   return before - u.hp;
 };
+const shot = (u, zone, amount) => hit(u, zone, amount, null, { cls: 'small', weapon: 'rifle' });
 
 // --- the signature: knees -> kneel -> heart, three windows, staged death -----------------------------
 {
@@ -82,8 +83,9 @@ const hit = (u, zone, amount, attacker = null) => {
   // Keep stomps and mites out of this part.
   const calm = () => { u.data.stompAt = Infinity; u.data.miteAt = Infinity; };
   calm();
-  eq(hit(u, 'heart', 5000), 0, 'the closed heart takes nothing');
-  eq(hit(u, 'hull', 5000), 0, 'the hull takes nothing');
+  eq(shot(u, 'heart', 5000), 0, 'the closed heart takes nothing');
+  eq(shot(u, 'hull', 5000), 0, 'the hull takes nothing from bullets');
+  eq(KNEES.map(id => u.partHp[id]), [2400, 2400, 2400, 2400], 'nor do its knees');
 
   eq(hit(u, 'turretFL', 600), 0, 'a turret hit leaves the boss bar alone');
   ok(u.partHp.turretFL < 1400 && u.partHp.turretFL > 0, 'and wears the turret down');
@@ -95,22 +97,24 @@ const hit = (u, zone, amount, attacker = null) => {
   for (const knee of KNEES.slice(0, 3)) { hit(u, knee, 20000); eq(u.state, S.STAGGER, `${knee} staggers it`); }
   f.run(3000, calm);
   ok(u.state !== S.SPECIAL, 'three knees are not enough to kneel');
-  eq(hit(u, 'heart', 5000), 0, 'and the heart stays closed');
+  eq(shot(u, 'heart', 5000), 0, 'and the heart stays closed');
+  ok(u.partHp[KNEES[3]] === 2400, 'the last knee is untouched');
   hit(u, KNEES[3], 20000);
   boss = f.units.bossSnapshot();
   eq(boss.parts.filter(p => KNEES.includes(p.id) && p.alive).length, 0, 'all knee pips are out');
   eq(boss.hp, 14000, 'knees took nothing off the bar');
   ok(f.runUntil(() => u.state === S.SPECIAL, 4000, calm) < 4000, 'it kneels after the last knee');
-  eq(hit(u, 'heart', 500), 0, 'the doors need a moment to open');
+  eq(shot(u, 'heart', 500), 0, 'the doors need a moment to open');
   f.run(1100, calm);
   ok(hit(u, 'heart', 500) === 1500, 'the open heart is a x3 weak point');
-  eq(hit(u, 'hull', 5000), 0, 'still nothing but the heart counts');
+  eq(shot(u, 'hull', 5000), 0, 'bullets on the plating still do nothing');
+  ok(Math.abs(hit(u, 'hull', 500) - 300) < 1, 'a blast on the plating reaches the open heart at 60 %');
   hit(u, 'heart', 1e6);
   ok(u.alive && Math.abs(u.hp - 8400) < 1, `one window takes 40 % at most (hp ${u.hp})`);
   f.run(300, calm);
   ok(u.state === S.IDLE, 'the doors slam at once and stay shut while it gets up');
   ok(f.runUntil(() => u.state !== S.SPECIAL, 2500, calm) < 2500, 'then the doors slam and it rises');
-  eq(hit(u, 'heart', 1e6), 0, 'and the heart is closed again');
+  eq(shot(u, 'heart', 1e6), 0, 'and the heart is closed again');
   f.run(3000, calm);
   ok(u.state !== S.SPECIAL, 'it stays up for a while');
 
@@ -135,6 +139,64 @@ const hit = (u, zone, amount, attacker = null) => {
   ok(f.runUntil(() => !u.alive, 2500) < 2500, 'then it is gone');
   eq(killer.kills, kills + 1, 'the heart shooter gets the kill');
   eq(f.units.bossSnapshot(), null, 'and the boss bar clears');
+  eq(f.units.errors, 0, `no behavior threw: ${f.units.lastError?.stack ?? ''}`);
+}
+
+// --- rockets and support calls that miss the knees -------------------------------------------------------
+{
+  const f = fixture();
+  f.run(100);
+  const u = f.units.spawn('cathedral', 390.5, GROUND, 60.5, { force: true });
+  u.yaw = 0;
+  const near = (x, z) => ({ point: [390.5 + x, GROUND + 6, 60.5 + z] });
+  eq(hit(u, 'hull', 400, null, near(7, -7)), 0, 'a rocket on the hull leaves the boss bar alone');
+  eq(KNEES.map(id => Math.round(u.partHp[id])), [2400, 2160, 2400, 2400], 'and hurts the knee nearest to where it burst');
+  hit(u, null, 1000, null, { weapon: 'lance' });
+  eq(Math.round(u.partHp.kneeFR), 1560, 'a lance without a point goes into the weakest knee');
+  hit(u, 'legRL', 300, null, { cls: 'fire', weapon: 'napalm', ...near(-7, 7) });
+  eq(Math.round(u.partHp.kneeRL), 2295, 'fire counts for less');
+  const caller = f.soldier('caller', 20.5, 10.5);
+  const before = KNEES.reduce((sum, id) => sum + u.partHp[id], 0);
+  for (let i = 0; i < 16; i++) hit(u, 'hull', 420, caller, { weapon: 'airstrike', ...near(-7, -7) });
+  const taken = before - KNEES.reduce((sum, id) => sum + u.partHp[id], 0);
+  ok(Math.abs(taken - 3000) < 1, `one airstrike moves a knee and a quarter at most (${Math.round(taken)})`);
+  ok(u.parts && KNEES.filter(id => u.partHp[id] <= 0).length === 1, 'it breaks one knee and no more');
+  eq(u.hp, 14000, 'and none of it came off the bar');
+  eq(f.units.errors, 0, `no behavior threw: ${f.units.lastError?.stack ?? ''}`);
+}
+
+// --- pace and turning -------------------------------------------------------------------------------------
+{
+  const f = fixture();
+  f.run(100);
+  const u = f.units.spawn('cathedral', 398.5, GROUND, 30.5, { force: true });
+  const calm = () => { u.data.stompAt = Infinity; u.data.miteAt = Infinity; };
+  calm();
+  f.units.nav.configure(f.policy.lines.region(f.world.dimensions), f.policy.lines.objective());
+  // Nobody alive near it: it marches. It starts facing away from the post, so it first has to come round.
+  u.yaw = -Math.PI / 2;
+  const samples = [], second = Math.round(1000 / TICK_MS);
+  const watch = () => { calm(); samples.push(u.yaw); };
+  f.run(14000, watch);
+  let x = u.x, z = u.z;
+  f.run(5000, watch);
+  const march = Math.hypot(u.x - x, u.z - z) / 5;
+  ok(march > 2.2 && march < 2.6, `alone it marches (${march.toFixed(2)} m/s)`);
+  // Over any second: a unit far from everyone is stepped at half rate, with twice the dt.
+  let worst = 0;
+  for (let i = second; i < samples.length; i++) {
+    const a = samples[i] - samples[i - second];
+    worst = Math.max(worst, Math.abs(Math.atan2(Math.sin(a), Math.cos(a))));
+  }
+  ok(worst > 0.2 && worst <= 0.35 * (1 + 2 / second), `it comes round at 0.35 rad/s and no faster (${worst.toFixed(3)} in a second)`);
+  const guard = f.soldier('g', u.x - 110, u.z);
+  guard.takeDamage = () => false;
+  const stay = () => { guard.x = u.x - 110; guard.z = u.z; guard.state = 'alive'; calm(); };
+  f.run(6000, stay);
+  x = u.x; z = u.z;
+  f.run(5000, stay);
+  const fight = Math.hypot(u.x - x, u.z - z) / 5;
+  ok(fight > 0.8 && fight < 1.1, `with a defender in reach it walks at its fighting pace (${fight.toFixed(2)} m/s)`);
   eq(f.units.errors, 0, `no behavior threw: ${f.units.lastError?.stack ?? ''}`);
 }
 

@@ -34,6 +34,8 @@ export const OUTPOST_RULES = Object.freeze({
   editsPerTick: 220,
   emitMs: 2000,
   changeMs: 200,
+  /** None stands nearer the front post than `postClear`; the preferred spot is `postReach` out, toward its entry. */
+  postClear: 88, postReach: 108,
   /** After the front moves, its fabricators appear this much later. */
   frontDelayMs: 6000,
   /** A failed placement (no site, soldiers in the way) is tried again after this. */
@@ -212,8 +214,10 @@ export function createOutposts(policy) {
     const layout = policy.layout, size = dims(), h = RULES.half;
     if (cx < h + 4 || cz < h + 4 || cx > size.sx - h - 5 || cz > size.sz - h - 5) return false;
     const post = line.def.post;
-    // East of the post, out on the Choir's side of the line.
-    if (cx < post.x + (post.radius ?? 12) + 22) return false;
+    // East of the post and well out on the Choir's side: never at the flag.
+    if (cx < post.x + 20 || Math.hypot(cx + 0.5 - post.x, cz + 0.5 - post.z) < RULES.postClear) return false;
+    const back = layout.bossEntry;
+    if (back && cx > back.x - h - 8 && cx < back.x + back.w + h + 8 && cz > back.z - h - 8 && cz < back.z + back.d + h + 8) return false;
     if (laneDistance(layout, cx + 0.5, cz + 0.5) < (loose ? 7 : h + 6.5)) return false;
     for (const other of layout.lines) {
       const b = other.buildZone;
@@ -251,10 +255,21 @@ export function createOutposts(policy) {
   }
 
   function findSite(line, rect, f) {
-    const w = rect.w ?? 20, d = rect.d ?? 20, ix = Math.round(rect.x - 14), iz = Math.round(rect.z + d / 2);
-    const spots = [];
-    // As far as behind the entry: at the last line everything west of it is build zone.
-    for (let dx = -66; dx <= w + 40; dx += 3) for (let dz = -48; dz <= 48; dz += 3) spots.push([ix + dx, iz + dz, Math.hypot(dx, dz * 1.25)]);
+    const w = rect.w ?? 20, d = rect.d ?? 20, post = line.def.post;
+    // Preferred: on the way from the post to the entry, far enough out to be a push and short of a deep entry.
+    const ex = rect.x + w / 2 - post.x, ez = rect.z + d / 2 - post.z, far = Math.hypot(ex, ez) || 1;
+    const out = Math.min(far - 22, RULES.postReach) / far;
+    const px = Math.round(post.x + ex * out), pz = Math.round(post.z + ez * out);
+    const spots = [], seen = new Set();
+    const add = (cx, cz) => {
+      if (seen.has(cx + cz * 4096)) return;
+      seen.add(cx + cz * 4096);
+      spots.push([cx, cz, Math.hypot(cx - px, (cz - pz) * 1.25)]);
+    };
+    for (let dx = -48; dx <= 48; dx += 3) for (let dz = -48; dz <= 48; dz += 3) add(px + dx, pz + dz);
+    // As far as behind the entry, for ground that takes nothing nearer.
+    const ix = Math.round(rect.x - 14), iz = Math.round(rect.z + d / 2);
+    for (let dx = -66; dx <= w + 40; dx += 3) for (let dz = -48; dz <= 48; dz += 3) add(ix + dx, iz + dz);
     spots.sort((a, b) => a[2] - b[2]);
     for (const loose of [false, true]) {
       for (const [cx, cz] of spots) {

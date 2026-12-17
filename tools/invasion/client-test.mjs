@@ -36,7 +36,7 @@ for (const id of ONLY ? [ONLY] : UNIT_IDS) {
   assert.equal(model.id, id);
   const group = new THREE.Group();
   const type = new UnitType(def, model, material, group);
-  const budget = id === 'cathedral' ? 40 : 16;
+  const budget = { cathedral: 40, basilica: 24 }[id] ?? 16;
   if (type.parts.length > budget) problems.push(`${id}: ${type.parts.length} parts (budget ${budget})`);
   let triangles = 0, weakVertices = [];
   for (const part of type.parts) {
@@ -48,7 +48,7 @@ for (const id of ONLY ? [ONLY] : UNIT_IDS) {
       if (surf.getW(i) > 1.5 && surf.getW(i) < 2.5) weakVertices.push([position.getX(i), position.getY(i), position.getZ(i)]);
     }
   }
-  if (triangles > (id === 'cathedral' ? 40000 : 12000)) problems.push(`${id}: ${triangles} triangles`);
+  if (triangles > (id === 'cathedral' || id === 'basilica' ? 40000 : 12000)) problems.push(`${id}: ${triangles} triangles`);
 
   // Bounds against the zones: same height, every zone holds model volume, weak zones hold core material.
   const bounds = type.bounds, top = Math.max(...def.zones.map(z => z.max[1]));
@@ -398,11 +398,14 @@ assert.equal(app.liveEffectsGroup.children.length, 0, 'dispose removes the mode 
   run(1);
   assert.equal(banners.at(-1).title, 'CATHEDRAL');
   assert.notEqual(weatherView.looks[0], look);
+  put(4, 'basilica', 90);
+  run(1);
+  assert.equal(banners.at(-1).title, 'BASILICA');
   intro.dispose();
   assert.equal(weatherView.looks[0], look, 'dispose gives the look back');
   const late = createBossIntro(bossCtx);
   for (let i = 0; i < 80; i++) late.update(0.05, frame);
-  assert.equal(banners.length, 2, 'a boss already on the field at join gets no entrance');
+  assert.equal(banners.length, 3, 'a boss already on the field at join gets no entrance');
   late.dispose();
 }
 

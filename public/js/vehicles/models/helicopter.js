@@ -236,9 +236,11 @@ function buildParts() {
  * rocket pods on stub wings, the gunner's 30mm chin autocannon, guided AT
  * missiles on wingtip rails, main and scissored tail rotors with a blur disc.
  */
-export function makeHelicopterModel(options = {}) {
-  const parts = blueprint('helicopter', buildParts);
-  const { kit } = createKit('helicopter', options);
+/** `variant` (models/gunship.js): another type on this airframe, with its own parts and extra rigs. */
+export function makeHelicopterModel(options = {}, variant = null) {
+  const type = variant?.type ?? 'helicopter';
+  const parts = blueprint(type, variant ? () => variant.parts(buildParts()) : buildParts);
+  const { kit } = createKit(type, options);
   const { group } = kit;
   const body = kit.node(group, 'helicopter-body', [0, 0, 0]);
   kit.part(body, parts.hull);
@@ -248,7 +250,7 @@ export function makeHelicopterModel(options = {}) {
   blur.position.copy(mainRotor.position);
   const tailRotor = kit.node(body, 'helicopter-tail-rotor', HELICOPTER_ROTOR.tail);
   kit.part(tailRotor, parts.tail);
-  const chin = VEHICLE_DEFS.helicopter.mounts.chin, pods = VEHICLE_DEFS.helicopter.mounts.pods, atgm = VEHICLE_DEFS.helicopter.mounts.atgm;
+  const { chin, pods, atgm } = VEHICLE_DEFS[type].mounts;
   const chinYaw = kit.node(body, 'helicopter-chin-yaw', chin.pivot);
   kit.part(chinYaw, parts.chinYaw);
   const chinPitch = kit.node(chinYaw, 'helicopter-chin-pitch', chin.pivot);
@@ -257,12 +259,13 @@ export function makeHelicopterModel(options = {}) {
   const podRig = kit.node(body, 'helicopter-pods', pods.pivot);
   const railRig = kit.node(body, 'helicopter-rails', atgm.pivot);
   // A third round (the EXTRA MISSILE upgrade's rack) hangs stacked under the left rail's missile.
-  const [left] = atgm.sides;
+  // The gunship's four-round rack hangs a second missile under each rail.
   const missileTransforms = [...atgm.sides.map(([x, y, z]) => ({ position: [x, y, z + 0.2] })),
-    { position: [left[0], left[1] + HELICOPTER_RACK.stackDrop, left[2] + 0.2] }];
+    ...atgm.sides.slice(0, variant ? 2 : 1).map(([x, y, z]) => ({ position: [x, y + HELICOPTER_RACK.stackDrop, z + 0.2] }))];
   const missiles = kit.instances(body, parts.missile, missileTransforms, 'helicopter-missiles');
-  const seatAnchors = buildSeatAnchors(kit, 'helicopter', { body });
-  const mounts = buildMounts(kit, 'helicopter', {
+  const seatAnchors = buildSeatAnchors(kit, type, { body });
+  const mounts = buildMounts(kit, type, {
+    ...variant?.rig(kit, body, parts),
     pods: { yawNode: podRig, pitchNode: podRig },
     chin: chinRecoil
       ? { yawNode: chinYaw, pitchNode: chinPitch, recoilNode: chinRecoil, recoilTravel: 0.1, recoilReturn: 0.1 }
@@ -304,7 +307,7 @@ export function makeHelicopterModel(options = {}) {
     missiles.instanceMatrix.needsUpdate = true;
   };
   // A fresh hull shows the stock rack until a row says otherwise.
-  setMissiles(VEHICLE_WEAPONS.guidedMissile.magazine);
+  setMissiles((variant ? VEHICLE_WEAPONS.gunshipMissile : VEHICLE_WEAPONS.guidedMissile).magazine);
   let rotorAngle = 0, tailAngle = 0;
   const animate = (dt, { rotorSpeed = 0, wreck = false, railAmmo = null } = {}) => {
     if (Number.isFinite(railAmmo)) setMissiles(railAmmo);
@@ -325,7 +328,7 @@ export function makeHelicopterModel(options = {}) {
     body, turret: chinYaw, gun: chinPitch, mainRotor, tailRotor, rotorBlur: blur,
     mounts, seatAnchors, emitters, contacts, animate, wheels: [],
     controlAnchors, gunnerAnchors, cockpitControls: { leftHand: controlAnchors.left, rightHand: controlAnchors.right },
-    muzzle: mounts['gunner:chin'].muzzle, floorTop: 1.0, missiles, setMissiles,
+    muzzle: mounts[variant ? 'driver:chin' : 'gunner:chin'].muzzle, floorTop: 1.0, missiles, setMissiles,
     // The wheeled gear breaks away with the wreck: the belly settles this far.
     wreckDrop: 0.5,
   });

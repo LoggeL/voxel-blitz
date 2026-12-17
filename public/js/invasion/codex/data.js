@@ -110,7 +110,8 @@ const COPY = {
   basilica: {
     role: "Mobile fortress",
     blurb: "A tracked fortress with heavy guns that builds new machines while it rolls.",
-    tip: "Strip its guns, then burn down the factory core.",
+    tip: "Strip its guns, then shoot into the furnace core whenever the gate drops.",
+    zones: { gunL: 'Gun turret', gunR: 'Gun turret', howitzer: 'Howitzer', core: 'Factory core' },
   },
   vigil: {
     role: "Field turret",
@@ -181,5 +182,7 @@ export function bossNote(def, rules = INVASION_RULES) {
   const d = rules.director;
   if (def.id === d.boss) return `Final boss · wave ${d.bossWave}`;
   if (def.id === d.miniboss) return `Miniboss · wave ${d.minibossWave}`;
+  if (def.boss) return `Boss · wave ${def.unlockWave}`;
+  if (def.static) return 'Emplacement';
   return '';
 }

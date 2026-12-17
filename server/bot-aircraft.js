@@ -32,8 +32,8 @@ import { AIRCRAFT_PROJECTILE_WEAPONS } from '../shared/weapon-aircraft-projectil
 import { raycastVoxels } from '../shared/raycast.js';
 import { arcReaches, bombLandsOn, structureFireOrder } from './bot-map-events.js';
 
-const AIRCRAFT = new Set(['helicopter', 'transport', 'plane']);
-const ROTOR = new Set(['helicopter', 'transport']);
+const AIRCRAFT = new Set(['helicopter', 'gunship', 'transport', 'plane']);
+const ROTOR = new Set(['helicopter', 'gunship', 'transport']);
 const aircraft = v => AIRCRAFT.has(v?.type);
 const flatDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -166,7 +166,7 @@ function pilotWeapon(game, v, seatId = 'driver') {
       // The AA missile reaches as far as its lock: fog and storms shorten both (bot-weather.js).
       range: entry.weapon === 'planeCannon' ? 340 : entry.weapon === 'aaMissile' ? 350 * weatherLockScale(game) : BOT_AIRCRAFT_SIGHT_RANGE };
   }
-  const legacy = AIRCRAFT_PROJECTILE_WEAPONS?.[v.type === 'helicopter' ? 'helicopterRocket' : 'planeCannon'];
+  const legacy = AIRCRAFT_PROJECTILE_WEAPONS?.[v.type === 'helicopter' || v.type === 'gunship' ? 'helicopterRocket' : 'planeCannon'];
   return legacy ? { key: legacy.id, speed: legacy.speed, gravity: legacy.gravity ?? ROCKET_RULES.gravity, origin: vehicleMuzzlePose(v).origin,
     range: BOT_AIRCRAFT_SIGHT_RANGE, index: 0, list: [] } : null;
 }

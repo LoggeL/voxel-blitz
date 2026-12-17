@@ -630,6 +630,9 @@ export class GameEngine {
       // The seated pilot's crosshair ray [x, y, z, yaw, pitch] (camera eye and look); the titan mount converges on it.
       input.titanSight = Array.isArray(msg.titanSight) && msg.titanSight.length === 5 && msg.titanSight.every(Number.isFinite)
         ? msg.titanSight.slice() : undefined;
+    } else if (this.mode?.policy?.choir && Array.isArray(msg.titanSight) && msg.titanSight.length === 5 && msg.titanSight.every(Number.isFinite)) {
+      // Invasion: the gunship pilot's crosshair ray (server/sim/vehicles-invasion.js).
+      input.titanSight = msg.titanSight.slice();
     }
     const requestedWeapon = msg.switchTo != null ? msg.switchTo : msg.weapon;
     if (Number.isFinite(requestedWeapon)) input.switchTo = clampWeaponSlot(requestedWeapon);

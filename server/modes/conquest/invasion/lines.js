@@ -1,9 +1,26 @@
 // The defence lines: units take the front post by standing on it, the front
-// falls back one line west, and soldiers retake a lost post in the build phase.
+// falls back one line west, and soldiers push it east again by holding the
+// lost post behind it: quickly in the build phase, slowly while a wave runs.
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
 import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
 
 const HELD = 'held', CONTESTED = 'contested', LOST = 'lost';
+
+/** Retaking a lost post while a wave is running. The build phase uses INVASION_RULES.capture.reclaim*. */
+export const RETAKE = Object.freeze({
+  /** One soldier alone on the post; every further one adds `perExtra`, up to `maxRate`. */
+  ms: 28000, perExtra: 0.2, maxRate: 1.6,
+  /** Nobody on the post: the progress drains this slowly. With the Choir on it, at capture.reclaimDecayMs. */
+  idleDecayMs: 20000,
+  /** A post that just fell stays the Choir's for this long. */
+  settleMs: 35000,
+  /** After any retake, before a wave allows the next one. */
+  cooldownMs: 75000,
+  /** A front taken back during a wave cannot fall past capture.lockCap for this long. */
+  holdMs: 40000,
+  /** Supply for a retake during a wave, once per line and wave. */
+  reward: 500,
+});
 
 export class Lines {
   constructor(policy) {
@@ -14,17 +31,25 @@ export class Lines {
     this.fallback = null;
     this.reclaiming = false;
     this.reclaimUsed = false;
+    this.hold = null;
+    this.retakeLockUntil = -Infinity;
+    this.retakeBlocked = false;
   }
 
   reset(layout) {
     this.layout = layout;
     this.lines = (layout?.lines ?? []).map(line => ({ n: line.n, name: line.name, flag: line.flag, def: line,
-      state: HELD, capture: 0 }));
+      state: HELD, capture: 0, lostAt: -Infinity }));
     this.front = this.lines[0]?.n ?? 1;
     /** The last loss: `{ from, to, until, safeUntil }` in server ms, until the new front may fall again. */
     this.fallback = null;
     this.reclaiming = false;
     this.reclaimUsed = false;
+    /** The front that was last taken back during a wave, while it cannot fall: `{ n, until }`. */
+    this.hold = null;
+    this.retakeLockUntil = -Infinity;
+    /** Choir units or field guns stand on the post that is next to be retaken. */
+    this.retakeBlocked = false;
     this._apply();
   }
 
@@ -64,7 +89,8 @@ export class Lines {
     const prior = this.get(this.front - 1)?.def;
     if (prior) for (const rect of prior.spawns ?? []) x1 = Math.max(x1, rect.x + (rect.w ?? 0) + 16);
     // A slow unit (CATHEDRAL, ORGANIST) can be two lines behind the front: outside the field it would stick on the terrain.
-    for (const u of this.policy.units?.units?.values() ?? []) if (u.alive) x1 = Math.max(x1, u.x + 16);
+    // Field guns never ask the way.
+    for (const u of this.policy.units?.units?.values() ?? []) if (u.alive && !u.def.static) x1 = Math.max(x1, u.x + 16);
     return { x0: Math.max(0, x0), z0: 0, x1: Math.min(dimensions.sx, x1), z1: dimensions.sz };
   }
 
@@ -72,9 +98,15 @@ export class Lines {
   setFront(n) {
     const target = this.get(n);
     if (!target) return false;
-    for (const line of this.lines) { line.state = line.n < n ? LOST : HELD; line.capture = line.n < n ? 1 : 0; }
+    for (const line of this.lines) {
+      line.state = line.n < n ? LOST : HELD;
+      line.capture = line.n < n ? 1 : 0;
+      line.lostAt = -Infinity;
+    }
     this.front = n;
     this.fallback = null;
+    this.hold = null;
+    this.retakeLockUntil = -Infinity;
     this._apply();
     return true;
   }
@@ -93,50 +125,72 @@ export class Lines {
   step(dtMs, phase) {
     const rules = INVASION_RULES.capture, now = this.now;
     if (this.fallback && now >= this.fallback.safeUntil) this.fallback = null;
+    if (this.hold && now >= this.hold.until) this.hold = null;
     const front = this.frontLine();
     if (front && front.state !== LOST) {
-      const { units, soldiers } = this._presence(front.def.post);
+      const { units, emplaced, soldiers } = this._presence(front.def.post);
       const before = front.state;
+      // Field guns hold ground but take none: only units that march count toward a capture.
       if (units > 0 && soldiers === 0) {
         const rate = Math.min(rules.maxRate, 1 + (units - 1) * rules.perExtraUnit);
-        // A front that just took over cannot fall straight away.
-        const cap = this.fallback?.to === front.n ? Math.max(front.capture, rules.lockCap) : 1;
+        // A front that just took over, or was just taken back, cannot fall straight away.
+        const locked = this.fallback?.to === front.n || this.hold?.n === front.n;
+        const cap = locked ? Math.max(front.capture, rules.lockCap) : 1;
         front.capture = Math.min(cap, front.capture + rate * dtMs / rules.fullMs);
-      } else if (units === 0) {
+      } else if (units + emplaced === 0) {
         front.capture = Math.max(0, front.capture - dtMs / rules.decayMs);
       }
-      front.state = front.capture >= 1 ? LOST : (units > 0 || front.capture > 0 ? CONTESTED : HELD);
+      front.state = front.capture >= 1 ? LOST : (units + emplaced > 0 || front.capture > 0 ? CONTESTED : HELD);
       if (front.state !== before) this._changed(front);
       if (front.state === LOST) this._fallBack(front);
     }
     this.reclaiming = false;
-    if (phase !== 'build') return;
-    // Reclaim: the nearest lost line can be retaken while no wave runs, once per build phase.
+    this.retakeBlocked = false;
+    const assault = phase === 'assault';
+    if (!assault && phase !== 'build') return;
+    // Only the nearest lost line can be retaken: once per build phase, and during a wave
+    // once the post has settled and the last retake is some time ago.
     const lost = this.get(this.front - 1);
     if (!lost || lost.state !== LOST) return;
-    const { units, soldiers } = this._presence(lost.def.post);
-    if (soldiers > 0 && units === 0 && !this.reclaimUsed) {
+    const { units, emplaced, soldiers } = this._presence(lost.def.post);
+    this.retakeBlocked = units + emplaced > 0;
+    const open = assault ? this._lockedUntil(lost) <= now : !this.reclaimUsed;
+    if (open && soldiers > 0 && !this.retakeBlocked) {
       this.reclaiming = true;
-      lost.capture = Math.max(0, lost.capture - dtMs / rules.reclaimMs);
-    } else lost.capture = Math.min(1, lost.capture + dtMs / rules.reclaimDecayMs);
-    if (lost.capture <= 0) {
-      // Only the front decays: the line that stops being the front must not stay contested behind it.
-      const old = this.frontLine();
-      if (old && old.state !== LOST) { old.capture = 0; old.state = HELD; }
-      lost.state = HELD;
-      this.front = lost.n;
-      this.fallback = null;
-      this.reclaiming = false;
-      this.reclaimUsed = true;
-      this._apply();
-      this._changed(lost);
-      this.policy.onLineReclaimed?.(lost);
+      const span = assault ? RETAKE.ms / Math.min(RETAKE.maxRate, 1 + (soldiers - 1) * RETAKE.perExtra) : rules.reclaimMs;
+      lost.capture = Math.max(0, lost.capture - dtMs / span);
+    } else {
+      const decay = assault && !this.retakeBlocked ? RETAKE.idleDecayMs : rules.reclaimDecayMs;
+      lost.capture = Math.min(1, lost.capture + dtMs / decay);
     }
+    if (lost.capture <= 0) this._retaken(lost, assault);
+  }
+
+  _lockedUntil(lost) { return Math.max(lost.lostAt + RETAKE.settleMs, this.retakeLockUntil); }
+
+  _retaken(lost, assault) {
+    const now = this.now;
+    // Only the front decays: the line that stops being the front must not stay contested behind it.
+    const old = this.frontLine();
+    if (old && old.state !== LOST) { old.capture = 0; old.state = HELD; }
+    lost.state = HELD;
+    lost.capture = 0;
+    this.front = lost.n;
+    this.fallback = null;
+    this.reclaiming = false;
+    if (!assault) this.reclaimUsed = true;
+    this.retakeLockUntil = now + RETAKE.cooldownMs;
+    this.hold = assault ? { n: lost.n, until: now + RETAKE.holdMs } : null;
+    this._apply();
+    this._changed(lost);
+    this.policy.onLineReclaimed?.(lost, { assault });
   }
 
   _fallBack(line) {
     const rules = INVASION_RULES.capture, now = this.now;
     line.capture = 1;
+    line.lostAt = now;
+    this.hold = null;
     const next = this.lines.find(other => other.n > line.n && other.state !== LOST);
     if (next) {
       this.front = next.n;
@@ -155,9 +209,10 @@ export class Lines {
 
   _apply() { this.policy.onLinesChanged?.(); }
 
+  /** Who is on a post: marching Choir units, Choir field guns, and soldiers on their feet. */
   _presence(post) {
     const rules = INVASION_RULES.capture, r = post.radius ?? 12, r2 = r * r;
-    let units = 0, soldiers = 0;
+    let units = 0, emplaced = 0, soldiers = 0;
     for (const u of this.policy.units.units.values()) {
       // A unit that is collapsing or crashing is still alive until its last blast, but takes nothing.
       if (!u.alive || u.state === UNIT_STATE.DYING || u.data?.mode === 'dying' || u.motion?.kind === 'crash') continue;
@@ -165,14 +220,14 @@ export class Lines {
       if (dx * dx + dz * dz > reach * reach) continue;
       const ground = u.def.nav === 'air' ? u.y - u.def.flyHeight : u.y;
       if (u.def.nav === 'air' || Math.abs(ground - post.y) > rules.presenceDy) continue;
-      units++;
+      if (u.def.static) emplaced++; else units++;
     }
     for (const p of this.policy.engine.entities.values()) {
       if (p.state !== 'alive' || this.policy.roles?.isDown?.(p) === true) continue;
       if ((p.x - post.x) ** 2 + (p.z - post.z) ** 2 > r2 || Math.abs(p.y - post.y) > rules.presenceDy) continue;
       soldiers++;
     }
-    return { units, soldiers };
+    return { units, emplaced, soldiers };
   }
 
   snapshot() {
@@ -187,11 +242,22 @@ export class Lines {
     return { from: fall.from, to: fall.to, until: Math.round(fall.until), safeUntil: Math.round(fall.safeUntil) };
   }
 
-  /** `match.conquest.invasion.reclaim`: the line that can be retaken now, or null. */
+  /**
+   * `match.conquest.invasion.reclaim`: the lost line behind the front, or null when this phase allows no retake.
+   * `{ n, name, progress, holding }`, plus `blocked` while the Choir is on the post and, during a wave,
+   * `assault` and `lockedUntil` (server ms) while the retake is not open yet.
+   */
   reclaimSnapshot(phase) {
-    if (phase !== 'build' || this.reclaimUsed) return null;
+    if (phase === 'build' ? this.reclaimUsed : phase !== 'assault') return null;
     const lost = this.get(this.front - 1);
     if (!lost || lost.state !== LOST) return null;
-    return { n: lost.n, name: lost.name, progress: Math.round((1 - lost.capture) * 100) / 100, holding: this.reclaiming };
+    const out = { n: lost.n, name: lost.name, progress: Math.round((1 - lost.capture) * 100) / 100, holding: this.reclaiming };
+    if (this.retakeBlocked) out.blocked = true;
+    if (phase === 'assault') {
+      out.assault = true;
+      const until = this._lockedUntil(lost);
+      if (until > this.now) out.lockedUntil = Math.round(until);
+    }
+    return out;
   }
 }

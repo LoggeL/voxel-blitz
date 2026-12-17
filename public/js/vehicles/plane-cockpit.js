@@ -63,7 +63,7 @@ function projectRadarContacts(row, contacts) {
     if (mag > 1.05) continue;
     if (mag > 0.92) { bx = (bx / mag) * 0.92; by = (by / mag) * 0.92; }
     const friendly = c.team && row.team && c.team === row.team;
-    const air = c.type === 'plane' || c.type === 'helicopter' || c.type === 'transport';
+    const air = c.type === 'plane' || c.type === 'helicopter' || c.type === 'gunship' || c.type === 'transport';
     blips.push([bx, by, friendly ? '#4cc3ff' : air ? '#ff5252' : '#ff9f43']);
   }
   return blips;

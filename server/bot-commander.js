@@ -138,7 +138,7 @@ export function eventFlagWeights(game) {
 }
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const finitePoint = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
-const isAircraftType = type => type === 'helicopter' || type === 'plane' || type === 'transport';
+const isAircraftType = type => type === 'helicopter' || type === 'gunship' || type === 'plane' || type === 'transport';
 const airborne = hull => hull?.grounded === false && isAircraftType(hull.type);
 const disabledHull = v => ((v?.st | 0) & 2) !== 0 || v?.disabled === true;
 /** Ground hulls by their drive speed; aircraft only on the ground, by their horizontal speed. */
@@ -678,7 +678,7 @@ export class BotCommander {
     const push = (list, seatOf, prio) => list.sort(byFront).forEach(v => { const seat = seatOf(v); if (seat) slots.push({ v, seat, prio }); });
     const tanks = hulls.filter(v => v.type === 'tank').sort(byFront);
     push(tanks.slice(0, 1), v => hullSeatIds(v).driver, 0);
-    push(hulls.filter(v => v.type === 'helicopter'), v => hullSeatIds(v).driver, 1);
+    push(hulls.filter(v => v.type === 'helicopter' || v.type === 'gunship'), v => hullSeatIds(v).driver, 1);
     // The mobile AA is crewed while the enemy has aircraft crewed; one with a
     // bot in the driver seat keeps its crew for AA_BOT.holdMs after that (bot-aa.js).
     // Its driver may run past the budget inside the ceil(teamBots / 3) cap

@@ -56,7 +56,7 @@ export function snapAnchor(kind, anchor, facing, rows) {
 /**
  * The segments of one click: `count` structures side by side around `anchor`, each judged by the
  * shared predicate with the earlier ones counted as built and paid for.
- * env: { block, solid, zones, occupied, bodies }.
+ * env: { block, solid, zones, occupied, bodies, count }.
  */
 export function planRow({ kind, anchor, facing, count, supply, env, player }) {
   const def = BUILD_CATALOG[kind];
@@ -64,6 +64,8 @@ export function planRow({ kind, anchor, facing, count, supply, env, player }) {
   const taken = new Set();
   const ctx = { ...env, occupied: (x, y, z) => taken.has(cellKey(x, y, z)) || env.occupied(x, y, z) };
   delete ctx.supply;
+  // A capped kind counts the earlier segments of this click as built.
+  if (env.count) ctx.count = k => env.count(k) + ok;
   const first = -Math.floor((count - 1) / 2);
   const segs = [];
   let budget = supply, ok = 0, reason = null;

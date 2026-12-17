@@ -105,6 +105,7 @@ Schwachstellen ignorieren die Klasse): `light` 1,0 · `medium` 0,6 ·
 | `moth` | MOTH | light | 60 | 9,0 | 0,8 | Fliegende Drohne, umkreist und sticht mit Lichtbögen | – | 2 |
 | `bellringer` | BELLRINGER | medium | 240 | 4,2 | 2,3 | Trägt eine Glockenladung an die Mauer und zündet | Glocke (zündet sofort) | 3 |
 | `warden` | WARDEN | medium | 280 | 2,8 | 2,1 | Turmschild fängt Kugeln von vorn, Schrot auf kurz | Rückenkern | 4 |
+| `mason` | MASON | medium | 520 | 3,2 | 2,6 | Pionier: baut gesprengte Brücken wieder auf, ebnet großen Einheiten den Weg, schweißt VIGILs | Tank am Rücken | 4 |
 | `hound` | HOUND | light | 190 | 8,5 | 1,2 | Vierbeiner, springt über Mauern | Kern im Nacken | 4 |
 | `cantor` | CANTOR | medium | 210 | 3,0 | 2,1 | Orgelpfeifen-Raketen auf Distanz, gern auf Türme | Pfeifenrack | 5 |
 | `deacon` | DEACON | medium | 250 | 4,0 | 2,2 | Jetpack, setzt hinter Mauern auf | Halo-Triebwerk | 5 |
@@ -116,11 +117,16 @@ Schwachstellen ignorieren die Klasse): `light` 1,0 · `medium` 0,6 ·
 | `plowshare` | PLOWSHARE | siege | 3500 | 5,0 | 3,2 | Ramme: nimmt Anlauf und reißt eine breite Bresche | Heckkühler | 9 |
 | `abbot` | ABBOT | siege | 11000 | 3,0 | 4,2 | Belagerungspanzer, Kanone und Koax-MG. Miniboss in Welle 6, kommt in 10 und 12 wieder | Heckkern | 6 |
 | `organist` | ORGANIST | siege | 4500 | 1,8 | 6,5 | Sechsbeinige Artillerie, angekündigte Salven auf Mauern und Posten | Pfeifenkern | 11 |
-| `cathedral` | CATHEDRAL | siege | 14000 | 1,45 | 24 | Boss: vier Geschütze, Stampfer, wirft Mites aus, läuft durch Mauern | Kniekerne, danach Herzkern | 12 |
+| `basilica` | BASILICA | siege | 20000 | 1,2 | 14,2 | Fahrende Festung mit Turmgeschützen und Haubitze, lässt alle 15 s Truppen über die Zugbrücke raus | Fabrikkern | 10 |
+| `vigil` | VIGIL | medium | 700 | 0 | 2,75 | Feldgeschütz: steht kurz nach dem Fall einer Linie auf deren Posten, sperrt das Zurückholen | Laterne oben | – |
+| `cathedral` | CATHEDRAL | siege | 14000 | 1,0 | 24 | Boss: vier Geschütze, Stampfer, wirft Mites aus, läuft durch Mauern | Kniekerne, danach Herzkern | 12 |
 
 HP sind Grundwerte (VETERAN, ein Mensch). Bei der CATHEDRAL sind die 14.000 HP
 nur der Herzkern; dazu haben die vier Kniekerne je 3.000 und die vier
-Geschütztürme je 1.400 HP.
+Geschütztürme je 1.400 HP (Knie: 2.400). Sie marschiert mit 2,5 m/s, kämpft mit
+1,0 m/s und dreht langsam, damit man an die Knie kommt. ABBOT, BASILICA und
+CATHEDRAL kommen immer hinten in der Mitte (Forge) rein und laufen die ganze
+Karte; alle anderen erscheinen 130 bis 190 m vor der Front.
 
 ### Aufgestiegene Gegner
 
@@ -134,12 +140,20 @@ doppelte XP.
 
 ## Wellen
 
-Ein Direktor kauft jede Welle aus einem Budget:
-`(40 + 30 × (Welle − 1) + 2 × (Welle − 1)²) × Teamgröße × Schwierigkeit`
-(Teamgröße siehe unten). Neue Einheiten werden in ihrer Einführungswelle
-garantiert gezeigt. Gleichzeitig leben
-`min(120, 40 + 5 × Welle + 16 × Teamgröße)` Gegner; der Rest wartet in der
-Schlange. Welle 6 hat den Miniboss ABBOT, Welle 12 die CATHEDRAL.
+Ein Direktor kauft jede Welle aus einem Budget: Punkte je Welle
+(`INVASION_RULES.director.points`, 76 in Welle 1 bis 404 in Welle 12, steil bis
+Welle 4 und ab Welle 6 flach) × Teamgröße × Schwierigkeit (Teamgröße siehe
+unten). Neue Einheiten werden in ihrer Einführungswelle garantiert gezeigt.
+Gleichzeitig leben höchstens `46 + 3 × Welle + 16 × Teamgröße` Gegner (bis zum
+globalen Deckel); der Rest wartet in der Schlange. Welle 6 hat den Miniboss
+ABBOT, Welle 10 die BASILICA, Welle 12 die CATHEDRAL.
+
+## Zurückholen
+
+Eine verlorene Linie holt man auch mitten in der Welle zurück: nach der Sperre
+(35 s nach dem Verlust, 75 s nach einem Rückgewinn) etwa 28 s am Posten stehen
+(mehr Soldaten bis 1,6-fach schneller), solange dort kein Gegner und kein VIGIL
+ist. Das gibt 500 Supply und die Front rückt wieder vor.
 
 ## Schwierigkeit
 
@@ -170,7 +184,7 @@ Teamkasse **Supply**: Start 1500, dazu Abschüsse und Wellenprämien. Abschüsse
 zahlen ab Welle 4 immer weniger (in Welle 12 noch 30 %), eine verlorene Linie
 bringt einmalig 1500 für die neue Front. Verkaufen gibt 50 % zurück. Bauen geht
 in der Bauzone der vordersten gehaltenen Linie, auch während einer Welle (dann
-mit Bauzeit). Es gibt 13 Bauwerke:
+mit Bauzeit). Es gibt 14 Bauwerke:
 
 | Bauwerk | Supply | HP | Wirkung |
 | --- | ---: | ---: | --- |
@@ -183,6 +197,7 @@ mit Bauzeit). Es gibt 13 Bauwerke:
 | MINES | 200 | – | Fünf Minen |
 | MG TURRET | 550 | 700 | Automatisch, gegen leichte Einheiten |
 | AT TURRET | 950 | 900 | Automatisch, bevorzugt schwere Einheiten |
+| RAILGUN | 1800 | – | Automatisch gegen Großgerät, 140 m, 6,5 s Takt, 1900 Schaden durch bis zu 3 Einheiten, zwei je Linie |
 | AMMO CRATE | 200 | 300 | Munition und Heilung |
 | TESLA COIL | 550 | 750 | Blitz, der durch bis zu 8 leichte und mittlere Einheiten springt, 30 m |
 | FLAME TURRET | 400 | 1200 | Flammenkegel gegen Schwärme auf 17 m, Ziele brennen nach |
@@ -210,5 +225,9 @@ Sechs Abrufe, bezahlt aus der Teamkasse.
 ## Fahrzeuge und Verbündete
 
 An jeder gehaltenen Linie stehen Conquest-Fahrzeuge auf Pads (Panzer, Jeep,
-AT-Jeep, Helikopter), mit Respawn. Verbündete KI-Soldaten füllen das Team auf,
+AT-Jeep, Gunship), mit Respawn. Das GUNSHIP ist einsitzig fliegbar: 30-mm-Kanone,
+24 Raketen und 4 Hellfires auf dem Fadenkreuz, ein zweiter Sitz hat eine
+Bauchkanone. Panzer haben statt AP eine Railgun (2200 Schaden durch bis zu 6
+Einheiten, 6 s Ladezeit). CANTOR, SERAPH und ACOLYTE schießen auf Flugzeuge
+(1,5 s Aufschalten, Flares helfen). Verbündete KI-Soldaten füllen das Team auf,
 verteidigen die vorderste Linie und schießen auf die Choir.

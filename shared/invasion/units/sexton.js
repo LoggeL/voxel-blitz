@@ -26,6 +26,7 @@ const def = Object.freeze({
   armor: 'heavy',
   hp: 1400,
   speed: 2.6,
+  turnRate: 3.0,
   radius: 0.9,
   height: 2.8,
   nav: 'heavy',

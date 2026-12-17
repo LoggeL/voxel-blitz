@@ -1,5 +1,5 @@
 // The defenders' motor pool: Conquest hulls on pads at every defence line.
-// It grows with the waves (jeeps from the start, a tank, a helicopter, anti-air
+// It grows with the waves (jeeps from the start, a tank, a gunship, anti-air
 // with the first heavy flyers, a rocket truck late). A pad belongs to its line:
 // it goes quiet when the line is lost and serves again once it is reclaimed.
 // The heavy hulls stand at the front line only and move with it. Contact
@@ -24,10 +24,13 @@ export const MOTOR_POOL = Object.freeze({
   jeep: Object.freeze({ wave: 1, front: false }),
   jeep_at: Object.freeze({ wave: 1, front: false }),
   tank: Object.freeze({ wave: 3, front: true }),
-  helicopter: Object.freeze({ wave: 5, front: true }),
+  gunship: Object.freeze({ wave: 5, front: true }),
   aa: Object.freeze({ wave: heavyFlyerWave(), front: true, extra: true }),
   artillery: Object.freeze({ wave: 9, front: true, extra: true }),
 });
+
+/** Hulls the pool puts on a map pad instead of the pad's own type: a helipad serves the single-seat gunship. */
+const PAD_HULLS = Object.freeze({ helicopter: 'gunship' });
 
 /** A crewless hull whose pad stopped serving leaves after this long at the pad, or out in the field. */
 export const RETIRE_SECONDS = Object.freeze({ atPad: 15, stray: 60 });
@@ -142,8 +145,11 @@ export function createVehicles(policy) {
       if (hasInvasionLayout(meta)) for (const line of layout.lines) {
         const pads = line.vehiclePads ?? [];
         for (const [i, pad] of [...pads, ...extraPads(policy.engine?.world, line, pads)].entries()) {
-          const held = !padServes(pad.type, { n: line.n, state: 'held' }, layout.lines[0].n, 1);
-          rows.push({ id: pad.id ?? `line${line.n}-${pad.type}-${i}`, type: pad.type, team: DEFENDER_TEAM,
+          const type = PAD_HULLS[pad.type] ?? pad.type;
+          const held = !padServes(type, { n: line.n, state: 'held' }, layout.lines[0].n, 1);
+          rows.push({ id: pad.id ?? `line${line.n}-${pad.type}-${i}`, type, team: DEFENDER_TEAM,
+            // The pool's tanks carry the railgun in their AP slot (server/sim/vehicles-invasion.js).
+            ...(type === 'tank' ? { rail: true } : {}),
             ...(line.flag ? { flag: line.flag, invasion: true, held } : {}), x: pad.x, y: pad.y, z: pad.z, yaw: pad.yaw ?? 0 });
         }
       }

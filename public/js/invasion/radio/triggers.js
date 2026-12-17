@@ -9,7 +9,7 @@ import { unitDef } from '../../../../shared/invasion/units/index.js';
 import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
 
-const BOSSES = new Set([INVASION_RULES.director.boss, INVASION_RULES.director.miniboss]);
+const BOSSES = new Set([INVASION_RULES.director.boss, INVASION_RULES.director.miniboss, 'basilica']);
 /** Health marks that are called out, highest first. */
 const HEALTH_MARKS = {
   abbot: [[0.5, 'boss.abbot.half'], [0.2, 'boss.abbot.low']],

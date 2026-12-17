@@ -179,7 +179,7 @@ export class StructureSystem {
       solid: (x, y, z) => this.engine.solidAt(x, y, z),
       zones, occupied: (x, y, z) => this.cells.has(cellKey(x, y, z)),
       bodies: this._bodies(), reserved,
-      ...(free ? {} : { supply: this.policy.economy.supply }),
+      ...(free ? {} : { supply: this.policy.economy.supply, count: k => this.countOn(k, line.n) }),
     });
     if (!check.ok) return { ok: false, reason: check.reason, structure: null };
     // Hulls too: turret and crate build hooks write their voxels at once, past sync().
@@ -210,6 +210,13 @@ export class StructureSystem {
     else this.observe(s);
     this.revision++;
     return { ok: true, reason: null, structure: s };
+  }
+
+  /** Standing structures of `kind` on line `n`. */
+  countOn(kind, n) {
+    let count = 0;
+    for (const s of this.items.values()) if (s.kind === kind && s.line === n) count++;
+    return count;
   }
 
   _setStage(s, stage) {

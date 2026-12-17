@@ -27,7 +27,7 @@ const corner = (tag, sx, sz) => {
   const turret = (states, y0, y1, z0, z1, extra = {}) =>
     box(`turret${tag}`, ...at(4.3, 6.8, y0, y1, z0, z1), { ...extra, states, dropOnBreak: true });
   return [
-    box(`knee${tag}`, ...at(4.4, 8.2, 4.6, 8), { weak: 2, hp: 3000, stagger: 1600, slow: 0.9, dropOnBreak: true }),
+    box(`knee${tag}`, ...at(4.4, 8.2, 4.6, 8), { weak: 2, hp: 2400, stagger: 1600, slow: 0.9, dropOnBreak: true }),
     turret(UPRIGHT, 13.2, 20.3, 4.2, 6.8, { hp: 1400, bullets: 3 }),
     turret(LURCH, ...(front ? [13.4, 20.3, 3.1, 6.8] : [11.1, 20.3, 4.3, 7.8])),
     turret(KNEELING, ...(front ? [13.1, 17.5, 2.6, 6] : [10.8, 15.4, 4.6, 8.2])),
@@ -39,9 +39,10 @@ export default Object.freeze({
   id: 'cathedral',
   name: 'CATHEDRAL',
   armor: 'siege',
-  // Only the open heart drains this; knees and turrets have their own health.
+  // Only the open heart drains this; knees and turrets have their own health (and soak blasts that miss them).
   hp: 14000,
-  speed: 1.45,
+  speed: 1.0,
+  turnRate: 0.35,
   radius: 6.0,
   height: 24,
   nav: 'giant',
@@ -64,6 +65,7 @@ export default Object.freeze({
     // The orange heart where the model holds it while kneeling (nave down 4.6 m and tipped back). Zones do not
     // animate: standing, the heart is behind its doors higher up, and this box is closed. It comes after the
     // knees: allied bots aim at the first weak zones that are not destroyed, and must break the knees first.
-    box('heart', [-1.5, 8.1, -7.3], [1.5, 11.6, -5.4], { weak: 3, states: KNEELING, requires: KNEES, closed: 0 }),
+    // `closed` 1: what a shut heart does with a hit is the behavior's decision (nothing, or blast into a part).
+    box('heart', [-1.5, 8.1, -7.3], [1.5, 11.6, -5.4], { weak: 3, states: KNEELING, requires: KNEES, closed: 1 }),
   ]),
 });

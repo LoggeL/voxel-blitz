@@ -14,6 +14,7 @@ import { evVehicleShoot } from '../protocol/events.js';
 import { isTitanType } from '../../shared/titan-contract.js';
 import { stepTitanMounts, fireTitanMount, titanMountRows, selectTitanWeapon } from './titanfall/titan-mounts.js';
 import { mountMagazine, mountSeconds, upgradedHitscan } from './vehicle-upgrades.js';
+import { TANK_RAIL, convergeAim, fireTankRail, railHull } from './vehicles-invasion.js';
 
 const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const clamp = (value, lo, hi) => Math.max(lo, Math.min(hi, value));
@@ -219,7 +220,9 @@ export class VehicleMounts {
         const mount = def.mounts[mountId], state = this.state(vehicle, mountId);
         if (!state || mount.slavedTo) continue;
         if (mount.fixed) { state.yaw = finite(vehicle.yaw); state.pitch = finite(vehicle.pitch); continue; }
-        const desired = input && Number.isFinite(input.yaw) ? { yaw: input.yaw, pitch: finite(input.pitch) } : { yaw: state.yaw, pitch: state.pitch };
+        const desired = input && Number.isFinite(input.yaw)
+          ? mount.converge ? convergeAim(this.system, vehicle, operator, input, mount) : { yaw: input.yaw, pitch: finite(input.pitch) }
+          : { yaw: state.yaw, pitch: state.pitch };
         // An unmanned stowing mount (the rocket truck's pod) lies down along the hull, outside its firing limits.
         const stowed = mount.stow && !operator;
         const target = stowed ? { yaw: finite(vehicle.yaw), pitch: finite(vehicle.pitch) } : clampAim(vehicle, mountId, desired.yaw, desired.pitch);
@@ -265,6 +268,7 @@ export class VehicleMounts {
     // While the trigger stays held, carry at most one tick of credit so fast
     // guns keep their real cadence instead of rounding each shot up to a tick.
     state.cooldown = Math.max(state.held ? -dt : 0, state.cooldown - dt);
+    if (state.railT > 0) state.railT = Math.max(0, state.railT - dt);
     if (state.overheated) {
       state.overheatT = Math.max(0, state.overheatT - dt);
       if (state.overheatT === 0) { state.overheated = false; state.heat = 0; }
@@ -289,6 +293,7 @@ export class VehicleMounts {
   fire(vehicle, seat, operator, mountId, weaponKey) {
     if (isTitanType(vehicle.type)) return fireTitanMount(this, vehicle, seat, operator, mountId, weaponKey);
     const state = this.state(vehicle, mountId), weapon = VEHICLE_WEAPONS[weaponKey];
+    if (weaponKey === 'tankAP' && state && railHull(vehicle)) return fireTankRail(this, vehicle, seat, operator, mountId, state);
     if (!state || !weapon || state.weapon !== weaponKey || state.cooldown > 1e-9 || state.overheated || state.reloadT > 0
       || Number.isFinite(weapon.magazine) && state.ammo <= 0) return false;
     const mount = vehicleDef(vehicle).mounts[mountId];
@@ -351,7 +356,7 @@ export class VehicleMounts {
     operator.spawnProtected = false;
     const tracer = weapon.kind === 'hitscan' ? (state.shots - 1) % 3 === 0 : false;
     engine.tickEvents?.push(evVehicleShoot(operator.id, pose.origin, dir, weapon.presentation, {
-      vehicleId: vehicle.id, mount: mountId, vehicleWeapon: weapon.key, tracer, side,
+      vehicleId: vehicle.id, mount: mountId, vehicleWeapon: weapon.fx ?? weapon.key, tracer, side,
       ...(weapon.kind === 'hitscan' && result ? { end: result.end, hit: result.hit } : {}),
     }));
     return true;
@@ -367,6 +372,7 @@ export class VehicleMounts {
       if (state.reloadT > 0) reload = state.reloadT / mountSeconds(vehicle, state, 'reload');
       else if (state.rearm.length && state.ammo <= 0) reload = state.rearm[0] / mountSeconds(vehicle, state, 'rearm');
       else if (weapon.cooldown >= 1 && state.cooldown > 0) reload = state.cooldown / mountSeconds(vehicle, state, 'cooldown');
+      if (state.weapon === 'tankAP' && railHull(vehicle)) reload = (state.railT || 0) / TANK_RAIL.reloadSeconds;
       return [round(state.yaw, 1000), round(state.pitch, 1000), state.ammo,
         state.overheated ? 100 : Math.round(clamp(state.heat, 0, 1) * 100), Math.round(clamp(reload, 0, 1) * 100)];
     });

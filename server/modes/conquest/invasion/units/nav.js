@@ -13,7 +13,7 @@ export const NAV_CLASSES = Object.freeze({
   // Units that get over walls (api.tryClimb / leapOver / hopOver): a wall costs them at most `over`.
   // With `overKinds` only those kinds are that cheap (climbed, or small and soft enough to chew);
   // anything else (steel walls, gates) costs its full chewing time.
-  climber: Object.freeze({ clear: 1, stepUp: 1, drop: 8, wallDps: 15, speed: 6, wade: false, over: 110, overKinds: Object.freeze(['sandbags', 'wall', 'mgturret', 'atturret', 'ammo', 'tesla', 'flame', 'mortar']) }),
+  climber: Object.freeze({ clear: 1, stepUp: 1, drop: 8, wallDps: 15, speed: 6, wade: false, over: 110, overKinds: Object.freeze(['sandbags', 'wall', 'mgturret', 'atturret', 'ammo', 'tesla', 'flame', 'mortar', 'railgun']) }),
   leaper: Object.freeze({ clear: 2, stepUp: 1, drop: 10, wallDps: 40, speed: 8, wade: false, over: 90 }),
   jetpack: Object.freeze({ clear: 2, stepUp: 1, drop: 14, wallDps: 30, speed: 4, wade: false, over: 90 }),
 });

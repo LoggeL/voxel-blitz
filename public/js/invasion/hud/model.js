@@ -24,11 +24,13 @@ export function linesModel(state) {
     const capture = clamp01(line.capture);
     const isFront = line.n === front;
     if (line.state === 'lost') {
-      // `reclaim` is null once this build phase's one retake is used: the next lost line is closed.
-      const open = state.phase === 'build' && state.reclaim !== null && line.n === front - 1;
+      // `reclaim` is null while the line behind the front cannot be retaken at all: after this build phase's one retake.
+      const open = line.n === front - 1 && state.reclaim !== null
+        && (state.phase === 'build' || (state.phase === 'assault' && state.reclaim?.assault === true));
       const retaken = open ? 1 - capture : 0;
       if (retaken > 0.005) return { n: line.n, name: line.name, state: 'retaking', front: false, fill: retaken, label: `RETAKING ${percent(retaken)}`, short: percent(retaken) };
-      return { n: line.n, name: line.name, state: 'lost', front: false, fill: 0, label: open ? 'RETAKE' : 'LOST', short: open ? 'RETAKE' : 'LOST' };
+      const word = !open ? 'LOST' : state.reclaim?.lockedUntil ? 'LOCKED' : 'RETAKE';
+      return { n: line.n, name: line.name, state: 'lost', front: false, fill: 0, label: word, short: word === 'RETAKE' ? word : 'LOST' };
     }
     if (line.state === 'contested') {
       const text = capture > 0.005 ? percent(capture) : '';
@@ -65,7 +67,7 @@ export function readyModel(state, players, selfId) {
   return { mine: ready.has(String(selfId)), count: Math.min(ready.size, needed), needed, humans };
 }
 
-const BOSS_TITLES = { CATHEDRAL: 'SIEGE TITAN', ABBOT: 'SIEGE TANK' };
+const BOSS_TITLES = { CATHEDRAL: 'SIEGE TITAN', ABBOT: 'SIEGE TANK', BASILICA: 'MOBILE FORTRESS' };
 
 /** state.boss as bar + pips: weak points are the parts whose zone is marked weak, the rest are guns. */
 export function bossModel(state) {
@@ -109,6 +111,34 @@ export function postAlert(state, mapMeta) {
   return { n: line.n, name: line.name, capture: clamp01(line.capture), x: post.x, z: post.z, radius: post.radius ?? 12 };
 }
 
+/** Beyond this, a post that cannot be worked on right now stays off the screen. */
+const RETAKE_NEAR = 80;
+
+/**
+ * The lost post behind the front while it can be pushed for, or null: what to do there and how far it is.
+ * `nowMs` is server time, `eye` the soldier.
+ */
+export function retakeModel(state, mapMeta, nowMs, eye) {
+  const reclaim = state?.reclaim;
+  if (!reclaim || (state.phase !== 'build' && state.phase !== 'assault')) return null;
+  const post = postOf(mapMeta, reclaim.n);
+  if (!post) return null;
+  const radius = post.radius ?? 12;
+  const distance = eye ? Math.hypot(post.x - eye.x, post.z - eye.z) : Infinity;
+  const inside = distance <= radius;
+  const progress = clamp01(reclaim.progress);
+  const wait = reclaim.lockedUntil && Number.isFinite(nowMs) ? Math.max(0, reclaim.lockedUntil - nowMs) : 0;
+  const tone = wait > 0 ? 'locked' : reclaim.blocked ? 'blocked' : 'open';
+  if (tone !== 'open' && !(progress > 0.005) && distance > RETAKE_NEAR) return null;
+  let detail;
+  if (tone === 'locked') detail = `OPENS IN ${clock(wait)}`;
+  else if (tone === 'blocked') detail = inside ? 'CLEAR THE CHOIR OFF THE POST' : 'THE CHOIR HOLDS THE POST';
+  else if (reclaim.holding) detail = `HOLD THE POST · ${percent(progress)}`;
+  else detail = inside ? 'HOLD THE POST' : `STAND ON THE POST${Number.isFinite(distance) ? ` · ${Math.round(distance)} M` : ''}`;
+  return { n: reclaim.n, title: `${state.phase === 'assault' ? 'COUNTER-ATTACK' : 'RETAKE'} · LINE ${reclaim.n}`,
+    detail, tone, inside, progress, x: post.x, z: post.z, radius };
+}
+
 /**
  * The end of a wave: how many units are left (the server's count) and where they are (unit rows),
  * nearest to `eye` first. Null outside of it.
@@ -119,7 +149,8 @@ export function stragglersModel(state, rows, eye) {
   const targets = [];
   for (const row of rows || []) {
     const u = decodeUnit(row);
-    if (u.state === UNIT_STATE.DYING) continue;
+    // Field guns are not part of the wave: nobody has to find them for it to end.
+    if (u.state === UNIT_STATE.DYING || UNIT_DEFS[u.code]?.static) continue;
     targets.push({ n: u.n, x: u.x, z: u.z, distance: eye ? Math.hypot(u.x - eye.x, u.z - eye.z) : 0 });
   }
   targets.sort((a, b) => a.distance - b.distance);
@@ -152,6 +183,9 @@ export function bannersFor(entry, state, mapMeta) {
     const [, line, side, x, , z] = entry;
     return [{ key: `breach:${line}:${side}`, tone: 'enemy', stripes: true, title: `BREACH · LINE ${line} ${String(side || 'CENTER').toUpperCase()}`,
       detail: '', ms: 4500, priority: 4, target: Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null }];
+  }
+  if (kind === 'supply' && entry[2] === 'retake') {
+    return [{ key: 'retake:pay', tone: 'own', title: 'GROUND TAKEN BACK', detail: `+${count(entry[1])} SUPPLY`, ms: 3600, priority: 4 }];
   }
   if (kind === 'line') {
     const [, n, what] = entry;

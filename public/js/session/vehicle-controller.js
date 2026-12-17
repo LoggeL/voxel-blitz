@@ -28,9 +28,9 @@ function seatLookMaxPitch(type, seat, floor, { turretOnly = false } = {}) {
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
-const AIRCRAFT = new Set(['helicopter', 'transport', 'plane']);
+const AIRCRAFT = new Set(['helicopter', 'gunship', 'transport', 'plane']);
 const aircraft = type => AIRCRAFT.has(type);
-const ROTORCRAFT = new Set(['helicopter', 'transport']);
+const ROTORCRAFT = new Set(['helicopter', 'gunship', 'transport']);
 // Look deltas arrive in radians per frame. Treat pointer motion as a virtual
 // flight stick with a deadzone + expo response curve for crisp fine aiming and
 // full authority at the rim, without accumulating unbounded aim.
@@ -795,7 +795,10 @@ export class VehicleController {
       input.steer = steer;
       input.brake = brake;
     }
-    return { vehicleThrottle: mouseFlight && rotor ? 0 : drive,
+    // The gunship pilot's crosshair ray (camera eye and aim): the server lays his guns on the point under it.
+    const eye = type === 'gunship' && aimFlight && !this.freeLook && this.view?.seated ? this.camera?.matrixWorld?.elements : null;
+    const titanSight = eye && [eye[12], eye[13], eye[14]].every(Number.isFinite) ? [eye[12], eye[13], eye[14], this.yaw, this.pitch] : null;
+    return { ...(titanSight ? { titanSight } : {}), vehicleThrottle: mouseFlight && rotor ? 0 : drive,
       // A mouse-aim rotor banks through its roll axis (steer would be ignored).
       vehicleSteer: aimFlight && rotor ? 0 : steerRoll,
       vehicleBrake: brake,

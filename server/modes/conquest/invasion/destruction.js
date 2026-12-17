@@ -105,6 +105,7 @@ export const RUBBLE_RULES = Object.freeze({
     organist: Object.freeze({ rx: 4.2, rz: 4.6, h: 3.5, pose: 2300, delay: 650, ms: 1600, mix: [4, 4, 3], spikes: 4, reach: 3.5, debris: 32, kind: 'pipes' }),
     ark: Object.freeze({ rx: 5, rz: 7.2, h: 4.2, pose: 2400, delay: 650, ms: 1900, mix: [6, 4, 1], spikes: 5, reach: 4, debris: 44, kind: 'ribs' }),
     seraph: Object.freeze({ rx: 3.6, rz: 3.6, h: 2.5, pose: 1500, delay: 650, ms: 1300, mix: [6, 3, 2], spikes: 3, reach: 3, debris: 24, kind: 'wings' }),
+    basilica: Object.freeze({ rx: 7.5, rz: 11.5, h: 6.5, pose: 5600, delay: 1450, ms: 2500, mix: [5, 5, 2], spikes: 16, reach: 5.5, debris: 150, kind: 'hulk' }),
     cathedral: Object.freeze({ rx: 14, rz: 18, h: 11, pose: 6000, delay: 1450, ms: 2900, mix: [6, 4, 2], spikes: 30, reach: 6.5, debris: 260, kind: 'ruins' }),
   }),
 });
@@ -333,6 +334,18 @@ function createRubble(policy, { block, owned, fx }) {
       case 'wings':
         for (const side of [-1, 1]) {
           for (let w = -1; w <= 1; w++) beam(side * 1.2, stand(side * 1.2, w), w, side, 0.55, 0.15, 4.8 - Math.abs(w), w ? 0 : 1);
+        }
+        break;
+      case 'hulk':
+        // Two burnt-out track frames, the organ pipes of the apse and the halo, half buried.
+        for (const side of [-1, 1]) {
+          for (let h = 0; h < 2; h++) beam(side * 5, stand(side * 5, -8, 0) + h, -8, 0, 0.04, 1, 15.5 - h * 3, 1);
+        }
+        [4, 6.5, 5.5, 3].forEach((len, n) => beam(n * 1.6 - 2.4, stand(n * 1.6 - 2.4, 9), 9, (n - 1.5) * 0.14, 1, 0.3, len, 2));
+        for (let a = 0.2, last = null; a <= 2.5; a += 0.2) {
+          const lx = Math.cos(a) * 4.2, y = surface(0, 5.5) - 1 + Math.sin(a) * 4.2;
+          if (last) beam(last[0], last[1], 5.5, lx - last[0], y - last[1], 0.35, Math.hypot(lx - last[0], y - last[1]), 2);
+          last = [lx, y];
         }
         break;
       case 'ruins': {

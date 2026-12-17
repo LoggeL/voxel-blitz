@@ -7,7 +7,7 @@
  * Frames: metres, hull-local +X right, +Y up, forward is -Z. World yaw follows
  * vehicleDirection (yaw 0 faces -Z, positive yaw turns toward -X / left).
  */
-import { VEHICLE_TOPOLOGY, COUNTERMEASURES, VEHICLE_TYPE_IDS, DEPLOYABLE_TYPE_IDS, vehicleMountOrder, seatWeaponList, vehicleWeaponMeta, vehicleHullType } from './conquest-contract.js';
+import { VEHICLE_TOPOLOGY, COUNTERMEASURES, VEHICLE_TYPE_IDS, DEPLOYABLE_TYPE_IDS, INVASION_TYPE_IDS, vehicleMountOrder, seatWeaponList, vehicleWeaponMeta, vehicleHullType } from './conquest-contract.js';
 import { TITAN_TYPE_IDS, TITAN_TOPOLOGY, isTitanType } from './titan-contract.js';
 import { TITAN_DEFS_INPUT } from './vehicle-handling/titan.js';
 import { TITAN_WEAPONS } from './vehicle-handling/titan-weapons.js';
@@ -53,7 +53,7 @@ export const VEHICLE_LIFECYCLE = freeze({
 });
 
 /** Hull mass in tonnes: momentum transfer when a hull shoves a wreck. */
-export const VEHICLE_MASS = freeze({ jeep: 2.5, tank: 45, helicopter: 6, transport: 8, plane: 9, jeep_at: 2.7, mortar: 0.12, aa: 30, boat: 3.5, fpv: 0.002, artillery: 14,
+export const VEHICLE_MASS = freeze({ jeep: 2.5, tank: 45, gunship: 6.5, helicopter: 6, transport: 8, plane: 9, jeep_at: 2.7, mortar: 0.12, aa: 30, boat: 3.5, fpv: 0.002, artillery: 14,
   ...Object.fromEntries(TITAN_TYPE_IDS.map(type => [type, TITAN_DEFS_INPUT[type].mass])) });
 
 /**
@@ -194,6 +194,16 @@ export const VEHICLE_WEAPONS = freeze({
   jetBomb: weapon('jetBomb', { cooldown: 0.5, magazine: 2, rearmSeconds: 10, damage: 500, splash: 420, splashRadius: 13, splashCls: 'he',
     terrainRadius: 6, terrainPower: 300, maxDestroyedBlocks: 300, lifetimeMs: 15000, knockback: 30, eject: 3,
     burn: { radius: 6.5, durationMs: 8000, damagePerSecond: 30, cellSize: 1.5, rise: 1.5, drop: 8 } }),
+  // Invasion gunship (mountAnchors.gunship), built against heavy units: a 30 mm that overheats after
+  // about 6 s, a 24-round salvo and four Hellfires. `fx`: events name the Conquest weapon it looks and sounds like.
+  gunshipCannon: weapon('gunshipCannon', { fx: 'chinCannon', cooldown: 1 / 8, damage: 55, splash: 45, splashRadius: 2.8, splashCls: 'autocannon',
+    heatPerShot: 0.065, coolPerSecond: 0.35, overheatSeconds: 2.2, terrainRadius: 1, terrainPower: 70, maxDestroyedBlocks: 6,
+    lifetimeMs: 2500, knockback: 6 }),
+  gunshipRocket: weapon('gunshipRocket', { fx: 'helicopterRocket', cooldown: 0.14, magazine: 24, reloadSeconds: 5.5, damage: 90, splash: 110, splashRadius: 5,
+    splashCls: 'he', terrainRadius: 2.5, terrainPower: 150, maxDestroyedBlocks: 50, lifetimeMs: 5000, knockback: 20 }),
+  gunshipMissile: weapon('gunshipMissile', { fx: 'guidedMissile', cooldown: 1.1, magazine: 4, rearmSeconds: 6, damage: 750, splash: 250, splashRadius: 4,
+    splashCls: 'at', terrainRadius: 1.5, terrainPower: 120, maxDestroyedBlocks: 20, lifetimeMs: 8000, knockback: 12,
+    beam: { lead: 8, delay: 0.15, turnRate: 2.2 } }),
   // Sight-guided AT missiles (SACLOS). `beam` steers the missile onto the
   // gunner's sight ray (the mount anchor's `sight` mount, else the launcher
   // itself): after `delay` s of free flight it aims `lead` m beyond its own
@@ -280,7 +290,7 @@ export const STINGER_RULES = freeze({
   key: 'stinger', label: 'AX-9 STINGER', kind: 'missile', cls: 'aa', presentation: 'aaMissile',
   speed: 120, gravity: 0, lifetimeMs: 6000, launchForward: 0.9,
   turnRate: 2.6, navConstant: 4, proximity: 3,
-  hullDamage: { helicopter: 360, transport: 330, plane: 170 },
+  hullDamage: { gunship: 360, helicopter: 360, transport: 330, plane: 170 },
   // Infantry splash only (hulls take hullDamage on the fused target).
   damage: 0, splash: 35, splashRadius: 3, splashCls: 'aa', knockback: 8,
   terrainRadius: 0, terrainPower: 0, maxDestroyedBlocks: 0,
@@ -337,6 +347,8 @@ const seatCameras = {
     commander: { mode: 'mount', distance: 5, height: 1.4, optic: 1.5, views: ['cockpit', 'mount'], eye: [-0.3, 0.6, 0.55], eyeFrame: 'mount' } },
   helicopter: { driver: { mode: 'chase', distance: 13, height: 3.6, views: FLY_VIEWS },
     gunner: { mode: 'gimbal', distance: 0, height: 0, optic: 4, views: ['gimbal', 'cockpit'], sight: [0, 0.22, 0.25] } },
+  gunship: { driver: { mode: 'chase', distance: 13, height: 3.6, views: FLY_VIEWS },
+    gunner: { mode: 'gimbal', distance: 0, height: 0, optic: 4, views: ['gimbal', 'cockpit'], sight: [0, -0.1, 0.45] } },
   transport: { driver: { mode: 'chase', distance: 15, height: 4.2, views: FLY_VIEWS },
     'door-left': { mode: 'mount', distance: 2.5, height: 0.9, optic: 1.5, views: ['cockpit', 'mount'], eye: [-0.22, 0.38, 0.45], eyeFrame: 'mount' },
     'door-right': { mode: 'mount', distance: 2.5, height: 0.9, optic: 1.5, views: ['cockpit', 'mount'], eye: [0.22, 0.38, 0.45], eyeFrame: 'mount' } },
@@ -388,6 +400,15 @@ const mountAnchors = {
     // Wingtip launch rails (missile noses): launched along the nose, then
     // steered onto the chin gimbal's sight ray (`sight`).
     atgm: { fixed: true, sides: [[-1.7, 1.3, -1.0], [1.7, 1.3, -1.0]], pivot: [0, 1.3, -1.0], muzzle: 0, yawRate: 0, pitchRate: 0, sight: 'chin' },
+  },
+  // Invasion gunship. `converge`: the mount lays itself on the point under the pilot's crosshair
+  // (server/sim/vehicles-invasion.js) instead of parallel to his aim.
+  gunship: {
+    chin: { pivot: [0, 0.55, -2.4], muzzle: 1.45, yawLimit: [0, 1.9], pitchLimit: [-1.2, 0.6], yawRate: 4, pitchRate: 3, gimbal: true, converge: true },
+    pods: { sides: [[-1.235, 1.13, -0.742], [1.235, 1.13, -0.742]], pivot: [0, 1.13, -0.742], muzzle: 0.4, yawLimit: [0, 0.4], pitchLimit: [-0.95, 0.4],
+      yawRate: 3.5, pitchRate: 2.8, gimbal: true, converge: true },
+    atgm: { fixed: true, sides: [[-1.7, 1.3, -1.0], [1.7, 1.3, -1.0]], pivot: [0, 1.3, -1.0], muzzle: 0, yawRate: 0, pitchRate: 0, sight: 'chin' },
+    belly: { pivot: [0, 0.32, 0.55], muzzle: 0.95, yawLimit: null, pitchLimit: [-1.35, 0.12], yawRate: 3, pitchRate: 2.4, gimbal: true },
   },
   transport: {
     'door-left': { pivot: [-1.25, 1.55, 0.1], muzzle: 1, yawLimit: [Math.PI / 2, 1.4], pitchLimit: [-1, 0.5], yawRate: 3, pitchRate: 2.4, gimbal: true },
@@ -441,6 +462,7 @@ const handlingRules = {
   aa: { ...AA_RULES, hp: 600, respawnSeconds: 30, enterDistance: 4.5 },
   helicopter: { ...HELICOPTER_RULES, hp: 650, respawnSeconds: 35, enterDistance: 5.5 },
   transport: { ...TRANSPORT_RULES, hp: 600, respawnSeconds: 35, enterDistance: 6 },
+  gunship: { ...HELICOPTER_RULES, hp: 1400, respawnSeconds: 35, enterDistance: 5.5 },
   plane: { ...PLANE_RULES, hp: 450, respawnSeconds: 40, enterDistance: 7.5 },
   artillery: { ...ARTILLERY_TRUCK_RULES, hp: 520, respawnSeconds: 45, enterDistance: 5 },
   // Deployed, never respawned at a pad (server/sim/mortars.js removes the wreck).
@@ -540,7 +562,7 @@ function buildDef(type) {
 }
 
 /** Conquest roster first (VEHICLE_TYPE_IDS stays conquest-only), then the titans, then the deployables. */
-const DEF_TYPE_IDS = [...VEHICLE_TYPE_IDS, ...TITAN_TYPE_IDS, ...DEPLOYABLE_TYPE_IDS];
+const DEF_TYPE_IDS = [...VEHICLE_TYPE_IDS, ...TITAN_TYPE_IDS, ...DEPLOYABLE_TYPE_IDS, ...INVASION_TYPE_IDS];
 export const VEHICLE_DEFS = freeze(Object.fromEntries(DEF_TYPE_IDS.map(type => [type, buildDef(type)])));
 export const VEHICLE_HANDLING = freeze(Object.fromEntries(DEF_TYPE_IDS.map(type => [type, VEHICLE_DEFS[type].handling])));
 export const VEHICLE_RULES = freeze(Object.fromEntries(DEF_TYPE_IDS.map(type => [type, VEHICLE_DEFS[type].rules])));

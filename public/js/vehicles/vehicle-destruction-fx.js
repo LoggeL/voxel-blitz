@@ -32,7 +32,7 @@ export const VEHICLE_DESTRUCTION_STYLE = Object.freeze({
   tossTags: Object.freeze(['turret', 'gun', 'barrel', 'rws', 'rotor', 'pintle', 'radar', 'radar-track', 'pod', 'turntable', 'ring', 'outboard', 'tail-rotor']),
   tossSpeed: Object.freeze([11, 15]),
   cookoffDelay: Object.freeze([0.7, 2.4]),
-  cookoffCount: Object.freeze({ jeep: 1, jeep_at: 2, tank: 2, aa: 2, artillery: 2, helicopter: 2, transport: 2, plane: 1, boat: 1 }),
+  cookoffCount: Object.freeze({ jeep: 1, jeep_at: 2, tank: 2, aa: 2, artillery: 2, helicopter: 2, gunship: 2, transport: 2, plane: 1, boat: 1 }),
   smokingFragments: 3,
   ringParticles: 26,
   cookoff: Object.freeze({

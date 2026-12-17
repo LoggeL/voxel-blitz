@@ -21,7 +21,7 @@ export const INVASION_RULES = Object.freeze({
   startSupplyPerHuman: 400,
   maxSupply: 99999,
   waveBonus: Object.freeze({
-    base: 250, perWave: 70,
+    base: 250, perWave: 100,
     /** Extra for a wave in which no line fell. */
     held: 250,
   }),
@@ -32,7 +32,7 @@ export const INVASION_RULES = Object.freeze({
    */
   income: Object.freeze({
     killFullWave: 3,
-    killFloor: 0.3,
+    killFloor: 0.4,
     /** Paid once per lost line, so the team can put something up behind the new front. */
     fallbackGrant: 1500,
   }),
@@ -76,10 +76,12 @@ export const INVASION_RULES = Object.freeze({
     refreshMs: 500,
   }),
   director: Object.freeze({
-    /** Points of wave w: (base + perWave*(w-1) + perWaveSq*(w-1)^2) * teamScale. */
-    base: 40,
-    perWave: 30,
-    perWaveSq: 2,
+    /**
+     * Points of waves 1..12 for one player, times teamScale. Steep over the first four waves,
+     * flat from the sixth on, where the heavies carry the pressure. Wave 10 is low on purpose:
+     * the BASILICA comes on top of it.
+     */
+    points: Object.freeze([76, 128, 184, 240, 284, 290, 300, 310, 320, 270, 360, 404]),
     humanBase: 0.7,
     perHuman: 0.3,
     perAlly: 0.1,
@@ -90,13 +92,14 @@ export const INVASION_RULES = Object.freeze({
     heavyCost: 14,
     heavyShare: 0.6,
     /** Units alive at once: min(maxAlive, base + perWave*wave + perScale*teamScale). */
-    alive: Object.freeze({ base: 40, perWave: 5, perScale: 16 }),
+    alive: Object.freeze({ base: 46, perWave: 3, perScale: 16 }),
     /** Warning before the first push of a wave, and the lull before each later one. */
     firstSpawnMs: 4000,
     lullMs: 9000,
     /** The next push is called once this share of the last one is left, or after pushMaxMs. */
     pushClearShare: 0.25,
-    pushMaxMs: 75000,
+    // Long enough for a push to walk in from its entries, 130 to 190 m out.
+    pushMaxMs: 95000,
     /** A push walks in as groups of `groupSize + groupPerScale*teamScale` units. */
     groupEveryMs: 2200,
     groupSize: 6,
@@ -141,14 +144,14 @@ export const INVASION_DIFFICULTIES = Object.freeze({
  * `supply` and `xp` are the factors on what killing one is worth.
  */
 export const INVASION_ELITES = Object.freeze({
-  waves: Object.freeze([Object.freeze([7, 0.1]), Object.freeze([9, 0.2]), Object.freeze([11, 0.3])]),
+  waves: Object.freeze([[7, 0.06], [8, 0.09], [9, 0.12], [10, 0.15], [11, 0.18], [12, 0.21]].map(row => Object.freeze(row))),
   supply: 2,
   xp: 2,
 });
 
 /** Chance that a unit of `def` entering in `wave` arrives ascended; `difficulty` is an INVASION_DIFFICULTIES entry. */
 export function eliteChance(wave, def, difficulty = null, rules = INVASION_RULES) {
-  if (!def || def.boss || def.id === rules.director.boss || def.id === rules.director.miniboss) return 0;
+  if (!def || def.boss || def.noElite || def.id === rules.director.boss || def.id === rules.director.miniboss) return 0;
   let share = 0;
   for (const [from, value] of INVASION_ELITES.waves) if (wave >= from) share = value;
   return Math.min(1, share * (difficulty?.elite ?? 1));
@@ -165,19 +168,21 @@ const wave = (name, character, pushes) => Object.freeze({ name, character, pushe
  * The twelve waves. A push takes `share` of the wave's budget, enters from
  * `sides` and buys from `mix`: for light and medium types the number is a
  * weight, for heavy ones (cost >= director.heavyCost) it is how many a solo
- * push may bring. `must` units come regardless of budget. Types that are not
+ * push may bring, rounded after team size and difficulty scaled it (1.4 is one
+ * solo and three for four players). `must` units come regardless of budget. Types that are not
  * unlocked yet are skipped; a type whose unlockWave is this wave is shown first
  * in the first push that lists it.
  */
 export const WAVE_PLANS = Object.freeze([
   wave('FIRST CONTACT', 'probe', [
-    push(0.45, 'center', { acolyte: 3, mite: 2 }),
-    push(0.55, 'north+south', { acolyte: 2, mite: 5 }),
+    push(0.28, 'center', { acolyte: 4, mite: 2 }),
+    push(0.34, 'north', { acolyte: 3, mite: 3 }),
+    push(0.38, 'south', { acolyte: 3, mite: 4 }),
   ]),
   wave('THE SWARM', 'swarm', [
-    push(0.3, 'center', { mite: 8, acolyte: 2 }),
-    push(0.35, 'north', { mite: 6, scythe: 3, moth: 1 }),
-    push(0.35, 'south+center', { mite: 9, scythe: 2, moth: 2 }),
+    push(0.3, 'center', { mite: 8, acolyte: 3 }),
+    push(0.35, 'north', { mite: 6, scythe: 3, moth: 1, acolyte: 2 }),
+    push(0.35, 'south+center', { mite: 8, scythe: 3, moth: 2, acolyte: 2 }),
   ]),
   wave('BELL TOLL', 'breach', [
     push(0.3, 'south', { acolyte: 4, mite: 3, scythe: 1 }),
@@ -185,24 +190,24 @@ export const WAVE_PLANS = Object.freeze([
     push(0.35, 'north+south', { bellringer: 2, mite: 5, moth: 1, scythe: 2 }),
   ]),
   wave('SHIELD PUSH', 'shield', [
-    push(0.35, 'center', { warden: 3, acolyte: 4 }),
+    push(0.35, 'center', { warden: 3, acolyte: 4, mason: 0.35 }),
     push(0.3, 'north+south', { hound: 3, scythe: 2, mite: 2 }),
-    push(0.35, 'center', { warden: 3, acolyte: 3, bellringer: 1, moth: 1 }),
+    push(0.35, 'center', { warden: 3, acolyte: 3, bellringer: 1, moth: 1, mason: 0.35 }),
   ]),
   wave('AIR ASSAULT', 'air', [
     push(0.22, 'north', { moth: 5, scythe: 2, acolyte: 2 }),
     push(0.28, 'center', { deacon: 4, moth: 2 }),
-    push(0.25, 'south', { cantor: 2, warden: 2, acolyte: 3 }),
+    push(0.25, 'south', { cantor: 2, warden: 2, acolyte: 3, mason: 0.35 }),
     push(0.25, 'north+south', { deacon: 3, moth: 4, hound: 2 }),
   ]),
   wave('THE ABBOT', 'miniboss', [
     push(0.25, 'north', { sexton: 1, acolyte: 4, scythe: 2 }),
     push(0.25, 'south', { stilt: 1, hound: 3, mite: 3 }),
     push(0.25, 'north+south', { ark: 1, deacon: 2, moth: 3 }),
-    push(0.25, 'center', { warden: 3, cantor: 2, acolyte: 3, bellringer: 1 }, { abbot: 1 }),
+    push(0.25, 'center', { warden: 3, cantor: 2, acolyte: 3, bellringer: 1, mason: 0.35 }, { abbot: 1 }),
   ]),
   wave('CENSER RAIN', 'siege', [
-    push(0.2, 'center', { warden: 3, acolyte: 4, scythe: 2 }),
+    push(0.2, 'center', { warden: 3, acolyte: 4, scythe: 2, mason: 0.35 }),
     push(0.3, 'north', { censer: 1, warden: 2, scythe: 2, mite: 2 }),
     push(0.25, 'south', { sexton: 1, bellringer: 3, hound: 2 }),
     push(0.25, 'north+south', { stilt: 1, cantor: 2, deacon: 2 }),
@@ -216,28 +221,28 @@ export const WAVE_PLANS = Object.freeze([
   wave('THE RAM', 'breach', [
     push(0.2, 'south', { hound: 4, scythe: 4, moth: 2 }),
     push(0.3, 'center', { plowshare: 1, scythe: 4, mite: 6, hound: 2 }),
-    push(0.25, 'north', { sexton: 2, censer: 1, bellringer: 3, warden: 2 }),
-    push(0.25, 'north+south', { plowshare: 1, stilt: 1, deacon: 3, acolyte: 3 }),
+    push(0.25, 'north', { sexton: 1, censer: 1, bellringer: 3, warden: 2, mason: 0.35 }),
+    push(0.25, 'north+south', { stilt: 1, deacon: 3, acolyte: 3 }),
   ]),
-  wave('IRON PROCESSION', 'armor', [
-    push(0.18, 'center', { warden: 4, acolyte: 5, cantor: 2 }),
-    push(0.25, 'north', { stilt: 2, sexton: 1, hound: 3 }),
-    push(0.25, 'south', { censer: 2, seraph: 1, moth: 4, deacon: 2 }),
-    push(0.32, 'center', { plowshare: 1, ark: 1, warden: 3, bellringer: 2 }, { abbot: 1 }),
+  wave('THE BASILICA', 'boss', [
+    push(0.2, 'center', { warden: 4, acolyte: 5, cantor: 2, mason: 0.35 }),
+    push(0.26, 'north', { stilt: 1, sexton: 1, hound: 3 }),
+    push(0.26, 'south', { censer: 1, seraph: 1, moth: 4, deacon: 2 }),
+    push(0.28, 'center', { ark: 1, warden: 3, bellringer: 2 }, { basilica: 1 }),
   ]),
   wave('THE ORGAN', 'artillery', [
-    push(0.15, 'north+south', { mite: 8, scythe: 4, hound: 3 }),
+    push(0.14, 'north+south', { mite: 8, scythe: 4, hound: 3 }),
     push(0.25, 'north', { organist: 1, warden: 3, cantor: 2 }),
-    push(0.2, 'south', { censer: 2, sexton: 2, bellringer: 3 }),
-    push(0.2, 'center', { seraph: 2, ark: 1, deacon: 3, moth: 3 }),
-    push(0.2, 'north+south', { organist: 1, stilt: 2, plowshare: 1, acolyte: 4 }),
+    push(0.2, 'south', { censer: 1.4, sexton: 1.4, bellringer: 3, mason: 0.35 }),
+    push(0.25, 'center', { seraph: 1.4, ark: 1, deacon: 3, moth: 3 }),
+    push(0.16, 'north+south', { stilt: 1.4, acolyte: 4, hound: 2 }),
   ]),
   wave('CATHEDRAL', 'finale', [
     push(0.18, 'north+center+south', { acolyte: 4, mite: 6, scythe: 3, warden: 3, hound: 2 }),
-    push(0.2, 'north+south', { stilt: 2, sexton: 2, censer: 1, deacon: 3, moth: 3 }),
-    push(0.24, 'center', { ark: 1, warden: 3, cantor: 3, bellringer: 3 }, { cathedral: 1 }),
-    push(0.2, 'north+south', { seraph: 2, plowshare: 2, hound: 4, scythe: 3 }, { abbot: 1 }),
-    push(0.18, 'north+center+south', { organist: 1, censer: 2, mite: 10, acolyte: 4, moth: 3 }),
+    push(0.2, 'north+south', { stilt: 1.4, sexton: 1.4, deacon: 3, moth: 3 }),
+    push(0.22, 'center', { ark: 1, warden: 3, cantor: 3, bellringer: 3 }, { cathedral: 1 }),
+    push(0.21, 'north+south', { seraph: 1.4, plowshare: 1.4, hound: 4, scythe: 3 }, { abbot: 1 }),
+    push(0.19, 'north+center+south', { organist: 1, mite: 10, acolyte: 4, moth: 3 }),
   ]),
 ]);
 
@@ -259,8 +264,8 @@ export function teamScale(humans, allies = 0, rules = INVASION_RULES) {
 
 /** Points of wave `wave` for `humans` human players and `allies` allied bots; `factor` is the difficulty's `budget`. */
 export function waveBudget(wave, humans, allies = 0, rules = INVASION_RULES, factor = 1) {
-  const d = rules.director, k = Math.max(0, wave - 1);
-  return Math.round((d.base + d.perWave * k + d.perWaveSq * k * k) * teamScale(humans, allies, rules) * factor);
+  const points = rules.director.points;
+  return Math.round(points[Math.max(1, Math.min(points.length, wave)) - 1] * teamScale(humans, allies, rules) * factor);
 }
 
 /** Threat pips 1..6 of a wave. */

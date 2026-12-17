@@ -174,7 +174,7 @@ for (const def of UNIT_DEFS) {
 // --- the wave director sends some in ascended; killing one pays double
 {
   const of = (wave, id = 'stilt', d = 'veteran') => eliteChance(wave, UNIT_DEFS.find(x => x.id === id), INVASION_DIFFICULTIES[d]);
-  eq([1, 6, 7, 8, 9, 10, 11, 12].map(w => of(w)), [0, 0, 0.1, 0.1, 0.2, 0.2, 0.3, 0.3], 'share per wave');
+  eq([1, 6, 7, 8, 9, 10, 11, 12].map(w => of(w)), [0, 0, 0.06, 0.09, 0.12, 0.15, 0.18, 0.21], 'share per wave');
   ok(of(12, 'stilt', 'recruit') < of(12) && of(12, 'stilt', 'nightmare') > of(12), 'fewer on recruit, more on nightmare');
   eq([of(12, 'cathedral', 'nightmare'), of(12, 'abbot', 'nightmare')], [0, 0], 'bosses and the miniboss never');
   const line = mapMeta.invasion.lines[0], rand = units.rand;
@@ -187,9 +187,9 @@ for (const def of UNIT_DEFS) {
     clear();
     return u;
   };
-  ok(send(7, 0.05).elite, 'wave 7: a low roll ascends');
+  ok(send(7, 0.04).elite, 'wave 7: a low roll ascends');
   ok(!send(7, 0.15).elite, 'wave 7: a higher roll does not');
-  ok(send(11, 0.25).elite, 'wave 11: 30%');
+  ok(send(11, 0.16).elite, 'wave 11: 18%');
   ok(!send(6, 0.001).elite, 'wave 6: never');
   ok(!send(12, 0.001, 'abbot').elite, 'the miniboss never');
   policy.waves.wave = 0;

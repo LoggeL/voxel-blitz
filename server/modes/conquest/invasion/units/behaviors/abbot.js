@@ -41,7 +41,7 @@ export const ABBOT = Object.freeze({
   /** Below this health share the reloads shorten and the coax bursts grow. */
   enrage: Object.freeze({ at: 0.5, reload: 0.78, rounds: 6 }),
   /** Structures worth a shell, and how many metres closer each kind counts. */
-  worth: Object.freeze({ atturret: 18, mgturret: 12, gate: 5, steelwall: 3, wall: 3, traps: 2, sandbags: 0, ammo: 0 }),
+  worth: Object.freeze({ railgun: 18, atturret: 18, mgturret: 12, gate: 5, steelwall: 3, wall: 3, traps: 2, sandbags: 0, ammo: 0 }),
 });
 
 // Gun geometry of the model (models/abbot.js), metres: the turret turns around RING_Z, the gun tips around a

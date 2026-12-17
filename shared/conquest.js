@@ -27,7 +27,7 @@ const EPSILON = 1e-9;
 const DEFAULT_FLAG_RADIUS = 20;
 
 /** Hull types whose crew only counts for capture once the hull is grounded. */
-export const AIRCRAFT_TYPES = Object.freeze(['helicopter', 'transport', 'plane']);
+export const AIRCRAFT_TYPES = Object.freeze(['helicopter', 'gunship', 'transport', 'plane']);
 const AIRCRAFT_SET = new Set(AIRCRAFT_TYPES);
 export const isConquestAircraft = type => AIRCRAFT_SET.has(type);
 

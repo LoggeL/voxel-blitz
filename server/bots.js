@@ -1211,7 +1211,8 @@ class BotManager {
   }
 
   think(br, p, now, dtS) {
-    const profile = botDifficulty(br.difficulty);
+    // Invasion: allied soldiers handle their guns by their own table, not the PvP handicap.
+    const profile = this.invasionAllies()?.profileFor?.(br.difficulty) ?? botDifficulty(br.difficulty);
     // Combined arms (conquest, titanfall): hull-aware threats, AT weapons, kits.
     // Commander, flag and capture logic stays conquest-only (attachCommander).
     const cq = isCombinedArms(this.game.mode.mode);
@@ -1393,6 +1394,12 @@ class BotManager {
         br.engagedMs = 0;
         br.inBurst = false;
         if (cq && !tf) br.aim.rollBurst(br.rng);
+        // Invasion: a soldier already fighting the Choir takes the next machine without looking twice.
+        if (enemy.unitBody && now < (br.alertUntil ?? 0)) {
+          br.noticeElapsed = br.sighting.reactionMs * br.reactionScale;
+          br.noticeEvidence = br.noticeThreshold;
+          br.noticeProgress = 1;
+        }
       }
       const previousElapsed = br.noticeElapsed;
       br.noticeElapsed += dtS * 1000;
@@ -1403,6 +1410,7 @@ class BotManager {
         br.noticeEvidence += observedSeconds * br.sighting.detectionRate;
         br.noticeProgress = Math.min(1, br.noticeEvidence / Math.max(1e-9, br.noticeThreshold));
       }
+      if (br.noticeProgress >= 1 && enemy.unitBody) br.alertUntil = now + 4000;
       if (br.noticeProgress >= 1 && !hullTarget) {
         br.lastSeen = { id: enemy.id, lives: enemy.lives, until: now + profile.searchMs,
           position: { x: enemy.x, y: enemy.y, z: enemy.z } };
@@ -1543,7 +1551,7 @@ class BotManager {
     // Conquest: an infantry contact beyond close-in range does not stop a bot
     // on its way (it keeps running the route and calls the contact out); held
     // points, zones and hulls are always fought.
-    const farContact = cq && !!enemy && !hullTarget && enemyFlat > CLOSE_IN_MAX && !!objective && !objectiveArrived
+    const farContact = cq && !!enemy && !hullTarget && !enemy.unitBody && enemyFlat > CLOSE_IN_MAX && !!objective && !objectiveArrived
       && !inZone && !(objectiveFlatDist < 30 && HOLD_STANCES.has(goalStance(goal)));
     if (farContact && br.noticeProgress >= 1) this.callSpot(br, p, enemy, now, profile);
     const combatAim = br.state === 'fight' && !!enemy && !interactionReady && !farContact;
@@ -1963,7 +1971,8 @@ class BotManager {
       else if (combatAllowed && canShoot && (p.mag[p.weapon] > 0 || loadedCore)) {
         if (now >= br.pauseUntil || lineUp) {
           if (!br.inBurst) {
-            const shots = pers.burst[0] + Math.floor(br.rng() * (pers.burst[1] - pers.burst[0] + 1));
+            let shots = pers.burst[0] + Math.floor(br.rng() * (pers.burst[1] - pers.burst[0] + 1));
+            if (enemy.unitBody) shots *= profile.burstScale ?? 1;
             // The FIRESTORM sweeps a stream (0.6-1.2 s), not a 3-5 packet tap at 20 packets/s.
             br.burstEnd = now + (p.weapon === FLAME_SLOT ? 600 + Math.round(br.rng() * 600) : shots * Math.round(60000 / def.rpm));
             br.inBurst = true;

@@ -11,6 +11,8 @@ const STALL_MS = 45000;
 const STALL_MAX_MS = 180000;
 /** Units that found no ground to enter on for this long, with nobody left on the field, are dropped. */
 const UNPLACEABLE_MS = 60000;
+/** A unit this far from the objective that still closes in on it is on the march: STALL_MAX_MS waits for it. */
+const MARCH_BEYOND = 60;
 
 const defOf = id => UNIT_DEFS.find(d => d.id === id) ?? null;
 const MIRROR = { north: 'south', south: 'north' };
@@ -27,10 +29,11 @@ export function planWave(wave, humans, rand, { allies = 0, budget: factor = 1 } 
   const plan = WAVE_PLANS[Math.max(1, Math.min(WAVE_PLANS.length, wave)) - 1];
   const budget = waveBudget(wave, humans, allies, INVASION_RULES, factor);
   const mirror = rand() < 0.5;
-  const unlocked = def => !!def && !def.boss && def.unlockWave <= wave;
+  // Emplacements are not the director's to buy.
+  const unlocked = def => !!def && !def.boss && !def.static && def.unlockWave <= wave;
   const counts = new Map(), pushes = [], fresh = [];
   const count = id => { counts.set(id, (counts.get(id) ?? 0) + 1); return id; };
-  const debuts = UNIT_DEFS.filter(def => !def.boss && def.unlockWave === wave
+  const debuts = UNIT_DEFS.filter(def => !def.boss && !def.static && def.unlockWave === wave
     && !(def.id === rules.miniboss && wave === rules.minibossWave)).map(def => def.id);
   const home = id => {
     const at = plan.pushes.findIndex(p => p.mix[id] > 0 || p.must?.[id] > 0);
@@ -50,7 +53,7 @@ export function planWave(wave, humans, rand, { allies = 0, budget: factor = 1 } 
       const def = defOf(id);
       if (!def || !(def.boss || id === rules.miniboss || unlocked(def))) continue;
       for (let i = 0; i < base; i++) lead.push(count(id));
-      if (def.unlockWave === wave && !fresh.includes(id)) fresh.push(id);
+      if ((def.boss || def.unlockWave === wave) && !fresh.includes(id)) fresh.push(id);
     }
     // Heavies first: the mix says how many a solo push brings, the humans scale it. Allied bots
     // carry little anti-armour, so they grow the budget (the screen) but not the heavy count.
@@ -175,6 +178,9 @@ export class Director {
     this.plan = this._plan(this.wave);
     this.queue = this.plan.pushes.flatMap(push => push.units);
     this.total = this.queue.length;
+    // Ahead of time, so the way from the back is mapped when the big one steps out.
+    const back = this.policy.layout?.bossEntry;
+    if (back && this.queue.some(type => this._fromTheBack(defOf(type)))) this._coverNav(back);
     this.introduced.clear();
     this.lineLost = false;
     this.lastAlive = -1;
@@ -344,8 +350,12 @@ export class Director {
       }
       if (u.body.lastDamagedAt > this.hitAt) this.hitAt = u.body.lastDamagedAt;
       if (u.def.boss) { this.activeAt = this.hitAt = now; return; }
+      const away = Math.hypot(u.x - post.x, u.z - post.z);
+      // Entries are a long walk out, and the Forge longer still: closing in counts as part of the fight.
+      if (seen.goal !== post.line || seen.best === undefined) { seen.goal = post.line; seen.best = away; }
+      else if (away < seen.best - 4) { seen.best = away; if (away > MARCH_BEYOND) this.activeAt = this.hitAt = now; }
       // On the post it is capturing or contested; one nobody can hit there still ends with STALL_MAX_MS.
-      if (Math.hypot(u.x - post.x, u.z - post.z) < post.radius) this.activeAt = now;
+      if (away < post.radius) this.activeAt = now;
     }
     if (this.hitAt > this.activeAt) this.activeAt = this.hitAt;
     if (now - this.activeAt < STALL_MS && now - this.hitAt < STALL_MAX_MS) return;
@@ -371,7 +381,7 @@ export class Director {
     const kept = [], failed = new Set();
     for (; taken < this.pushLeft && taken < this.queue.length && released < size; taken++) {
       const type = this.queue[taken];
-      const big = type === rules.boss || type === rules.miniboss;
+      const big = type === rules.miniboss || !!defOf(type)?.boss;
       if (failed.has(type) || (!big && units.mobileCount >= cap)) { kept.push(type); continue; }
       const u = this.spawnOne(type, line, rect, { side, safe });
       if (!u) { kept.push(type); failed.add(type); continue; }
@@ -398,6 +408,21 @@ export class Director {
     }
   }
 
+  /** Bosses and the miniboss start at the map's boss entry, not at the front's entries. */
+  _fromTheBack(def) {
+    return !!def && (def.boss || def.id === INVASION_RULES.director.miniboss) && def.nav !== 'air';
+  }
+
+  /** The flow fields only span the front and its entries: widen them to `rect`. The old fields serve until the wider ones are done. */
+  _coverNav(rect) {
+    const nav = this.policy.units.nav, region = nav?.region;
+    if (!region || !nav.goal) return;
+    const x1 = Math.min(rect.x + (rect.w ?? 0) + 16, this.policy.engine?.world?.dimensions?.sx ?? Infinity);
+    if (region.x1 >= x1) return;
+    nav.region = { ...region, x1 };
+    nav.markDirty();
+  }
+
   _clearOfSoldiers(x, z, r) {
     for (const p of this.policy.engine.entities.values()) {
       if (p.state === 'alive' && (p.x - x) ** 2 + (p.z - z) ** 2 < r * r) return false;
@@ -406,8 +431,9 @@ export class Director {
   }
 
   /**
-   * Place one unit of `type` at an entry of `line`; bosses ignore the caps.
-   * opts: { side } picks the air entry, { safe } keeps ground units away from soldiers.
+   * Place one unit of `type` at an entry of `line`; bosses and the miniboss ignore the caps and
+   * come from the back of the map. opts: { side } picks the air entry, { safe } keeps ground units
+   * away from soldiers.
    */
   spawnOne(type, line, rect = null, { side = null, safe = false } = {}) {
     const units = this.policy.units, api = units.api, rules = INVASION_RULES.director;
@@ -422,7 +448,9 @@ export class Director {
       const at = entries[index];
       x = at.x + (units.rand() * 2 - 1) * 12; z = at.z + (units.rand() * 2 - 1) * 12; y = at.y;
     } else {
-      const area = rect ?? line.spawns?.[0] ?? { x: post.x + 110, z: post.z - 10, w: 20, d: 20 };
+      const back = this._fromTheBack(def) ? this.policy.layout?.bossEntry : null;
+      if (back) this._coverNav(back);
+      const area = back ?? rect ?? line.spawns?.[0] ?? { x: post.x + 110, z: post.z - 10, w: 20, d: 20 };
       let found = false;
       for (let tries = 0; tries < 10 && !found; tries++) {
         x = area.x + units.rand() * (area.w ?? 20); z = area.z + units.rand() * (area.d ?? 20);
@@ -442,6 +470,11 @@ export class Director {
   snapshot(now) {
     const plan = this.plan, assault = this.phase === 'assault';
     const push = assault && plan ? plan.pushes[this.pushIndex] : null;
+    const boss = () => {
+      const ids = plan.pushes.flatMap(p => p.units);
+      return ids.find(id => defOf(id)?.boss)
+        ?? (plan.wave === INVASION_RULES.director.minibossWave ? INVASION_RULES.director.miniboss : null);
+    };
     return {
       waveName: plan?.name ?? null,
       character: plan?.character ?? null,
@@ -452,8 +485,7 @@ export class Director {
         at: this.pushAt > now ? Math.round(this.pushAt) : null } : null,
       next: this.phase === 'build' && plan ? { wave: plan.wave, name: plan.name, character: plan.character,
         pushes: plan.pushes.length, sides: plan.pushes[0]?.sides ?? [], fresh: plan.fresh,
-        boss: plan.wave === INVASION_RULES.director.bossWave ? INVASION_RULES.director.boss
-          : plan.wave === INVASION_RULES.director.minibossWave ? INVASION_RULES.director.miniboss : null } : null,
+        boss: boss() } : null,
     };
   }
 }

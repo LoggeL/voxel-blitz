@@ -17,6 +17,7 @@ export const ICONS = {
   tesla: svg('<path d="M14 26h20v5H14zM21 11h6v15h-6z"/><path d="M17 14h14v2.4H17zM17 18.5h14v2.4H17z"/><ellipse cx="24" cy="7" rx="12" ry="5.5"/><path d="M11 9L3 17h5l-4 11 11-15h-5l5-4zM37 9l8 8h-5l4 11-11-15h5l-5-4z"/>'),
   flame: svg('<path d="M3 12h17v11H3zM20 14.5h11v5.6H20zM6 25h11v6H6z"/><path d="M31 17c4-6 8-4 9-11 3 4 3 6 5 4 3 8 2 17-6 19-6 1-9-4-8-12z"/>'),
   mortar: svg('<path d="M13 20L31 1l7 6-18 19z"/><path stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none" d="M27 13l10 17M27 13l-1 17"/>' + bag(2, 23.6) + bag(16, 23.6)),
+  railgun: svg('<path d="M3 8h13v13H3zM6 23h24v7H6zM16 9h29v3.6H16zM16 16.400h29V20H16zM22 7h4v15h-4zM30 7h4v15h-4zM38 7h4v15h-4z"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M46 2l-4 4h4l-4 5"/>'),
   airstrike: svg('<g transform="rotate(38 24 16)"><path d="M11 2h4v14l-2 5-2-5zM22 6h4v16l-2 6-2-6zM33 2h4v14l-2 5-2-5z"/><path d="M8 0h10v3H8zM19 4h10v3H19zM30 0h10v3H30z"/></g>'),
   lance: svg('<path d="M21.5 1h5v19h-5zM15 3h2.6v12H15zM30.400 3H33v12h-2.6z"/><g fill="none" stroke="currentColor" stroke-width="2.4"><ellipse cx="24" cy="24" rx="19" ry="6.4"/><ellipse cx="24" cy="24" rx="9" ry="3"/></g>'),
   resupply: svg('<path d="M24 1C12.500 1 6 7.500 5 15h38C42 7.500 35.500 1 24 1z"/><path stroke="currentColor" stroke-width="1.5" d="M7 15l12 9M41 15l-12 9M20 15l2 8M28 15l-2 8" fill="none"/><path fill-rule="evenodd" d="M16 22h16v10H16zM23 24v2h-2v2h2v2h2v-2h2v-2h-2v-2z"/>'),

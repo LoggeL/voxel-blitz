@@ -104,13 +104,14 @@ const line = {
   n: 4, name: 'STAUSTUFE', title: 'Staustufe', flag: 'B',
   post: { x: 310.5, z: 160.5, radius: 12 },
   buildZone: { x0: 252, z0: 40, x1: 334, z1: 284 },
+  // Enemy entries lie about one line further east than the post's own sector: the Choir marches in.
   spawns: [
-    { side: 'north', x: 370, z: 55, w: 10, d: 12 },
-    { side: 'center', x: 377, z: 146, w: 14, d: 28 },
-    { side: 'south', x: 377, z: 243, w: 14, d: 23 },
+    { side: 'north', x: 470, z: 52, w: 14, d: 24 },
+    { side: 'center', x: 438, z: 152, w: 12, d: 18 },
+    { side: 'south', x: 470, z: 244, w: 14, d: 24 },
   ],
   deploy: [[268, 140], [264, 150], [262, 160], [264, 170], [268, 180], [272, 190]].map(([x, z]) => [x + 0.5, z + 0.5, YAW_EAST]),
-  airEntry: [[412, 64, 42], [420, 160, 46], [412, 256, 42]],
+  airEntry: [[494, 64, 42], [504, 160, 46], [494, 256, 42]],
   vehiclePads: [
     { type: 'tank', x: 272.5, z: 176.5, yaw: YAW_EAST },
     { type: 'jeep', x: 262.5, z: 206.5, yaw: YAW_EAST },

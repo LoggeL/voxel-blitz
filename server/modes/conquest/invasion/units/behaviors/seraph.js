@@ -7,8 +7,11 @@
 // box takes its half of the salvo with it. Two lost rotors (or a killing blow) drop it in a spiral,
 // with a ring where the wreck will hit, on whoever stands there, Choir included. With both boxes
 // gone it has one move left: a telegraphed dive into the defenders.
+// While it circles it also answers an aircraft in the air: it turns on it, locks it (the pilot hears
+// it) and sends a homing rocket from each box it still has, on the Choir's shared budget (_antiair.js).
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
 import { PODS, muzzleOf } from '../../../../../../shared/invasion/units/seraph.js';
+import { ANTI_AIR, claim, findAircraft, holdLock, launch, release, warn } from './_antiair.js';
 
 export const TUNE = Object.freeze({
   sight: 150,
@@ -22,6 +25,8 @@ export const TUNE = Object.freeze({
   sag: Object.freeze({ speed: 2.5, floor: 7 }),
   crash: Object.freeze({ damage: 120, radius: 6, structureDamage: 900, units: 260 }),
   dive: Object.freeze({ windupMs: 1900, speed: 26, damage: 130, radius: 6, structureDamage: 1400, units: 200 }),
+  air: Object.freeze({ range: 110, lockMs: 1600, gapMs: 520, everyMs: 7000,
+    speed: 30, damage: 110, radius: 3.5, homing: 1.8 }),
 });
 
 export const ROTORS = Object.freeze(['fanFL', 'fanFR', 'fanRL', 'fanRR']);
@@ -140,6 +145,57 @@ function goDown(u, api) {
   return true;
 }
 
+function startAntiAir(u, api) {
+  const d = u.data, now = api.now, o = TUNE.air;
+  if (now < (d.airAt ?? 0) || now < (d.airScanAt ?? 0)) return false;
+  d.airScanAt = now + ANTI_AIR.scanMs;
+  const boxes = BOXES.length - api.partsLost(u, BOX_IDS);
+  if (boxes <= 0) return false;
+  const hull = findAircraft(u, api, o.range);
+  if (!hull) return false;
+  const count = claim(api, u, hull, boxes, o.lockMs + boxes * o.gapMs + 800);
+  if (!count) return false;
+  d.air = { hull, count, fired: 0, fireAt: now + o.lockMs };
+  d.mode = 'intercept';
+  u.target = hull.id;
+  warn(hull, 1);
+  api.setState(u, UNIT_STATE.WINDUP, o.lockMs);
+  return true;
+}
+
+function dropAntiAir(u, api) {
+  if (!u.data.air) return;
+  release(api, u, u.data.air.hull);
+  u.data.air = null;
+}
+
+function intercept(u, api, dt) {
+  const d = u.data, a = d.air, v = a.hull, now = api.now, o = TUNE.air;
+  api.hover(u, dt, { altitude: TUNE.orbit.altitude, face: false });
+  if (!holdLock(u, api, dt, a, o.range, a.fireAt - now < o.lockMs / 2 ? 2 : 1)) {
+    dropAntiAir(u, api);
+    d.airAt = now + 2500;
+    circle(u, api, Math.max(1500, d.next - now));
+    return;
+  }
+  api.face(u, v.x, v.z, 4, dt);
+  api.aim(u, v.x, v.y + 1.4, v.z);
+  if (now < a.fireAt) return;
+  if (u.state === UNIT_STATE.WINDUP) api.setState(u, UNIT_STATE.ATTACK);
+  const left = BOXES.filter(box => !api.partLost(u, box.id));
+  if (a.fired < a.count && left.length) {
+    const box = left[a.fired % left.length];
+    launch(u, api, v, { from: api.localToWorld(u, muzzleOf(box.id, u.aimPitch)), speed: o.speed, damage: o.damage, radius: o.radius, homing: o.homing });
+    api.custom(u, 'launch', box.id);
+    a.fired++;
+    a.fireAt = now + o.gapMs;
+    return;
+  }
+  dropAntiAir(u, api);
+  d.airAt = now + o.everyMs;
+  circle(u, api, Math.max(1500, d.next - now));
+}
+
 function startDive(u, api) {
   const t = targetPoint(u, api), D = TUNE.dive, y = api.topY(t.x, t.z);
   const flightMs = Math.hypot(t.x - u.x, y - u.y, t.z - u.z) / D.speed * 1000;
@@ -160,12 +216,15 @@ export default {
     const d = u.data, now = api.now;
     if (api.staggered(u, dt)) {
       // A hit that staggers it breaks off whatever it was doing; it sags while it recovers.
-      if (d.mode !== 'orbit') { d.mode = 'orbit'; d.run = null; d.next = now + 3000; }
+      if (d.mode !== 'orbit') { dropAntiAir(u, api); d.mode = 'orbit'; d.run = null; d.next = now + 3000; }
       const y = Math.max(Math.min(u.y, api.topY(u.x, u.z) + TUNE.sag.floor), u.y - TUNE.sag.speed * dt);
       u.vx = u.vz = 0; u.vy = (y - u.y) / dt; u.y = y;
       return;
     }
     switch (d.mode) {
+      case 'intercept':
+        intercept(u, api, dt);
+        return;
       case 'approach': {
         const run = d.run;
         const left = api.hover(u, dt, { x: run.px, z: run.sz, altitude: TUNE.run.altitude });
@@ -216,6 +275,7 @@ export default {
         if (u.state !== UNIT_STATE.MOVE) api.setState(u, UNIT_STATE.MOVE);
         const goal = api.objective(), O = TUNE.orbit;
         api.orbit(u, dt, { x: goal.x + O.ahead, z: goal.z, radius: O.radius, altitude: O.altitude });
+        if (startAntiAir(u, api)) return;
         if (now < d.next) return;
         if (api.partsLost(u, BOX_IDS) >= BOX_IDS.length) startDive(u, api);
         else planRun(u, api);
@@ -240,7 +300,7 @@ export default {
     api.stagger(u, TUNE.box.staggerMs);
   },
 
-  onLethal(u, _hit, api) { return goDown(u, api); },
+  onLethal(u, _hit, api) { dropAntiAir(u, api); return goDown(u, api); },
 
-  onDeath() {},
+  onDeath(u, api) { dropAntiAir(u, api); },
 };

@@ -32,6 +32,16 @@ Stand 17.12.2026. Zusammengeführt aus den Reviews und nach Priorität sortiert.
    Das Startbudget kauft 25 Sandsäcke, die ohne jeden Kampf die vollen 250 XP bringen, und in jeder neuen Lobby geht das wieder. Bau-XP erst zahlen, wenn eine Welle geschafft ist und die Struktur noch steht.
    `server/career-invasion.js:95`
 
+## Offen nach der Feedback-Welle (17.12.)
+
+- Balance von Wellenkurve, BASILICA, VIGILs, Zurückholen und Bots ist gerechnet
+  und getestet, aber nicht durchgespielt.
+- GUNSHIP: mit Controller und Touch feuert es entlang der Nase statt aufs
+  Fadenkreuz; Bauchkanone im Spiel und Bots als Piloten ungeprüft.
+- Keine eigenen Sounds für Railgun-Geschütz, BASILICA, VIGIL und MASON.
+- Die Blitze der TESLA COIL könnten nahe der Mündung schwarz rendern (bei der
+  Railgun trat das mit demselben Effekt auf).
+
 ## Spürbar besser
 
 8. **Trefferzonen zählen falsch**

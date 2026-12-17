@@ -5,7 +5,7 @@
 import { battlefieldMetadata, deepFreeze, round2 } from '../battlefield-layout.js';
 import { flagCacheSpot } from '../../flag-cache.js';
 import {
-  LONGWATCH_BASES, LONGWATCH_DIMENSIONS, LONGWATCH_FORGE, LONGWATCH_LINES, LONGWATCH_PLAN, LONGWATCH_ROADS, LONGWATCH_SECTORS,
+  LONGWATCH_BASES, LONGWATCH_BOSS_ENTRY, LONGWATCH_DIMENSIONS, LONGWATCH_FORGE, LONGWATCH_LINES, LONGWATCH_PLAN, LONGWATCH_ROADS, LONGWATCH_SECTORS,
 } from './plan.js';
 import { longwatchTopY, longwatchTerrain } from './terrain.js';
 
@@ -27,6 +27,7 @@ function buildInvasion() {
       lanes: l.lanes.map(lane => ({ id: lane.id, points: lane.points.map(p => [p[0], p[1]]) })),
     })),
     forge: { ...LONGWATCH_FORGE },
+    bossEntry: { ...LONGWATCH_BOSS_ENTRY },
   };
 }
 

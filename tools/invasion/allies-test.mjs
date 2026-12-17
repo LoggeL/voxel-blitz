@@ -6,7 +6,8 @@ import { GameEngine } from '../../server/game.js';
 import { TICK_MS } from '../../server/protocol/admission.js';
 import { attachBots } from '../../server/bots.js';
 import { pickBotThreat } from '../../server/bot-vehicle-combat.js';
-import { ALLY_RULES, YAW_EAST, threatScore } from '../../server/modes/conquest/invasion/allies.js';
+import { ALLY_RULES, YAW_EAST, allyProfile, threatScore } from '../../server/modes/conquest/invasion/allies.js';
+import { BOT_DIFFICULTIES, botDifficulty } from '../../shared/bot-difficulty.js';
 import { INVASION_DEFAULT_BOTS } from '../../public/js/ui/menu-constants.js';
 import { WEAPON_IDS } from '../../shared/combatmath.js';
 
@@ -268,6 +269,88 @@ const pick = (opts = {}) => {
   wait(500);
   allies.replan();
   eq(allies.task(), 'retake', 'and leads it east when going');
+}
+
+// --- at a player's side: pushing out, and back east while the wave runs -------------------
+{
+  const h = game.entities.get('h1'), line = policy.lines.frontLine();
+  policy.waves.phase = 'assault';
+  line.state = 'held'; line.capture = 0;
+  wait(500);
+  allies.replan();
+  eq(allies.task(), 'retake', 'mid-wave the squad goes along with a player who walks onto a lost post');
+  const settle = (x, z) => { stand(h, x, z); for (const b of bots()) stand(b, 185.5, 60.5); wait(500); allies.replan(); };
+  settle(185.5, 60.5);
+  eq(allies.task(), 'hold', 'a player on the front post keeps it a defence');
+  ok(bots().every(b => allies.escorting(b.id) === null), 'and needs no escort');
+  settle(222.5, 28.5);
+  const beside = bots().filter(b => allies.escorting(b.id) === 'h1');
+  eq(beside.length, 3, 'half the squad follows a player who pushes out');
+  const goal = policy.botGoal(beside[0]);
+  ok(goal.escort && goal.kind === 'defend' && Math.hypot(goal.point.x - h.x, goal.point.z - h.z) < 8, 'they make for the player\'s side');
+  ok(goal.fallback === true, 'walking up with the gun up');
+  settle(140.5, 95.5);
+  eq(bots().filter(b => allies.escorting(b.id) === 'h1').length, 3, 'they stay with it wherever it goes');
+  line.state = 'contested'; line.capture = 0.8;
+  settle(140.5, 95.5);
+  eq(allies.task(), 'ring', 'a post about to fall comes first');
+  ok(bots().every(b => allies.escorting(b.id) === null), 'and takes the escort too');
+  line.state = 'held'; line.capture = 0;
+  h.state = 'dead';
+  wait(500);
+  allies.replan();
+  ok(bots().every(b => allies.escorting(b.id) === null), 'nobody escorts a body');
+}
+
+// --- a fallen player is fetched ----------------------------------------------------------
+{
+  allies.replan();
+  const roles = policy.roles, saved = { kitOf: roles.kitOf, downedBodies: roles.downedBodies };
+  const medic = bots()[0];
+  roles.kitOf = e => (e === medic ? 'medic' : 'assault');
+  stand(medic, 200.5, 60.5);
+  wait(500);
+  allies.replan();
+  const home = policy.botGoal(medic).point;
+  stand(medic, home.x, home.z);
+  let body = { id: bots()[1].id, x: home.x + 40, y: GROUND, z: home.z, until: game.now + 8000 };
+  roles.downedBodies = () => [body];
+  ok(policy.botGoal(medic).kind !== 'revive', 'the medic does not cross the field for a bot');
+  body = { ...body, id: 'h1' };
+  eq(policy.botGoal(medic).support?.targetId, 'h1', 'but does for a player');
+  Object.assign(roles, saved);
+}
+
+// --- rockets come back, and go to armour -------------------------------------------------
+{
+  const b = bots()[0], slot = WEAPON_IDS.indexOf('rocket');
+  stand(b, 200.5, 60.5);
+  b.owned = [...(b.owned ?? []).filter(id => id !== 'rocket'), 'rocket'];
+  b.reserve[slot] = 4;
+  b.lives += 1;
+  wait(300);
+  allies.replan();
+  b.reserve[slot] = 1;
+  wait(ALLY_RULES.rocketEveryMs + 300);
+  allies.replan();
+  eq(b.reserve[slot], 2, 'a carrier gets a rocket back');
+  b.reserve[slot] = 4;
+  wait(ALLY_RULES.rocketEveryMs + 300);
+  allies.replan();
+  eq(b.reserve[slot], 4, 'never more than it deployed with');
+  clear();
+  const eye = { x: 300, z: 20 };
+  const armour = spawn('sexton', 345.5, 20.5, { yaw: -YAW_EAST }), dog = spawn('hound', 318.5, 20.5);
+  ok(threatScore(armour, 45, eye, { explosive: true }) > threatScore(dog, 18, eye, { explosive: true }), 'with a rocket loaded, armour comes before the nearer pack');
+  ok(threatScore(armour, 45, eye) < threatScore(dog, 18, eye), 'with a rifle it does not');
+  clear();
+}
+
+// --- the squad's gun handling ------------------------------------------------------------
+for (const id of Object.keys(BOT_DIFFICULTIES)) {
+  const ally = allyProfile(id), pvp = botDifficulty(id);
+  ok(ally.aimError < pvp.aimError && ally.reactionMs < pvp.reactionMs && ally.burstPauseMs < pvp.burstPauseMs && ally.burstScale > 1, `${id}: allies are not handicapped like PvP bots`);
+  eq([ally.sightRange, ally.flareChance], [pvp.sightRange, pvp.flareChance], `${id}: everything else is the lobby's difficulty`);
 }
 
 // --- other modes are untouched -----------------------------------------------------------

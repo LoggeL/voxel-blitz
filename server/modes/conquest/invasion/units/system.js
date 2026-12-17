@@ -82,12 +82,13 @@ export class UnitSystem {
   spawn(type, x, y, z, opts = {}) {
     const def = unitDef(type);
     if (!def || ![x, y, z].every(Number.isFinite)) return null;
-    if (!opts.force && (this.units.size >= INVASION_RULES.maxAlive || this.countOf(def.id) >= def.maxAlive)) return null;
+    // Emplacements are capped by their own type only: they must not take a wave's places.
+    if (!opts.force && ((!def.static && this.mobileCount >= INVASION_RULES.maxAlive) || this.countOf(def.id) >= def.maxAlive)) return null;
     const n = this.next++;
     const yaw = Number.isFinite(opts.yaw) ? opts.yaw : Math.PI / 2;
     // Body and part health follow the lobby's difficulty; miniboss and boss also the humans present now.
     const elite = eliteFor(this, def, opts), director = INVASION_RULES.director;
-    const team = def.id === director.miniboss || def.id === director.boss
+    const team = def.boss || def.id === director.miniboss || def.id === director.boss
       ? 1 + director.bossHpPerHuman * Math.max(0, (this.policy.humanCount?.() ?? 1) - 1) : 1;
     const hpScale = (this.policy.difficultyRules?.hp ?? 1) * (elite?.hp ?? 1) * team, maxHp = Math.round(def.hp * hpScale);
     const u = {

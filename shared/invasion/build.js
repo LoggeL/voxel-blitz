@@ -6,10 +6,10 @@ const entry = (name, cost, hp, size, block, blocksNav, buildMs, extra = {}) =>
   Object.freeze({ name, cost, hp, size: Object.freeze(size), block, blocksNav, buildMs, ...extra });
 
 /**
- * kind -> { name, cost, hp, size: [width, height, depth], block, blocksNav, buildMs, breach?, run? }.
+ * kind -> { name, cost, hp, size: [width, height, depth], block, blocksNav, buildMs, breach?, run?, cap? }.
  * `width` runs across the facing, `depth` along it. `block` is the main voxel (null: no voxels).
  * `buildMs` is the construction time during a wave, `breach` announces a collapse as a breach,
- * kinds with the same `run` snap onto each other into one line.
+ * kinds with the same `run` snap onto each other into one line, `cap` limits how many one line may have.
  */
 export const BUILD_CATALOG = Object.freeze({
   sandbags: entry('SANDBAGS', 60, 600, [4, 1, 1], BARRICADE, true, 2500, { run: 'wall' }),
@@ -26,6 +26,7 @@ export const BUILD_CATALOG = Object.freeze({
   tesla: entry('TESLA COIL', 550, 750, [2, 2, 2], METAL, true, 6000),
   flame: entry('FLAME TURRET', 400, 1200, [2, 3, 2], CONCRETE, true, 5500),
   mortar: entry('MORTAR PIT', 900, 800, [3, 2, 3], BARRICADE, true, 7000),
+  railgun: entry('RAILGUN', 1800, 1000, [3, 2, 3], METAL, true, 9000, { cap: 2 }),
 });
 
 /** Wire order of kinds: structure snapshot rows carry this index. Append only. */
@@ -152,11 +153,12 @@ const inZone = (zone, x, z) => !!zone && x >= zone.x0 && x <= zone.x1 && z >= zo
  *   zones: [{x0, z0, x1, z1}] build zones of the held lines,
  *   occupied(x, y, z) -> truthy when a structure owns the cell,
  *   supply: team supply (omit to skip the cost check),
+ *   count(kind) -> structures of `kind` on the front line, for kinds with a cap (omit to skip),
  *   bodies: [{x, y, z}] soldiers that must not be walled in (optional),
  *   reserved: [{x, y, z}] deploy points that must stay free to respawn on (optional).
  * Returns { ok, reason, cells, parts }: cells [[x, y, z]] the structure will own, parts the matching
  * [{ block, a, level, b, door }] (level < 0 is foundation).
- * Reasons: kind, facing, cell, zone, support, blocked, structure, body, deploy, supply.
+ * Reasons: kind, facing, cell, zone, support, blocked, structure, body, deploy, cap, supply.
  */
 export function checkPlacement(kind, cell, facing, ctx) {
   const def = Object.hasOwn(BUILD_CATALOG, kind) ? BUILD_CATALOG[kind] : null;
@@ -223,6 +225,7 @@ export function checkPlacement(kind, cell, facing, ctx) {
     if (ctx.bodies?.some?.(covers)) return fail('body');
     if (ctx.reserved?.some?.(covers)) return fail('deploy');
   }
+  if (def.cap && ctx.count && ctx.count(kind) >= def.cap) return fail('cap');
   if (ctx.supply !== undefined && ctx.supply < def.cost) return fail('supply');
   return { ok: true, reason: null, cells, parts };
 }

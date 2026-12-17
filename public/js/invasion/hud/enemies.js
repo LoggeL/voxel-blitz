@@ -18,4 +18,6 @@ export const CONTACT_INFO = Object.freeze({
   abbot: { role: 'SIEGE TANK', tip: 'Cannon and coax. Use anti-tank weapons, weak point: rear core.' },
   organist: { role: 'ARTILLERY', tip: 'Telegraphed barrages on walls and posts. Weak point: pipe core.' },
   cathedral: { role: 'SIEGE TITAN', tip: 'Walks through walls. Break the knee cores, then the heart.' },
+  vigil: { role: 'FIELD TURRET', tip: 'Holds ground it has taken. Break its sight line, weak point: the lantern on top.' },
+  mason: { role: 'COMBAT ENGINEER', tip: 'Rebuilds bridges and welds turrets together. Weak point: gas cell on its back.' },
 });

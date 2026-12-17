@@ -134,7 +134,7 @@ function withTitanfall(context) {
   return titanfall ? { ...context, titanfall } : context;
 }
 const vehicleCanDrive = context => context.vehicleCanDrive ?? (!context.vehicleRole || ['driver', 'pilot'].includes(context.vehicleRole));
-const AIRCRAFT_TYPES = new Set(['helicopter', 'transport', 'plane']);
+const AIRCRAFT_TYPES = new Set(['helicopter', 'gunship', 'transport', 'plane']);
 // The launcher has one view and no countermeasure. Its MODE and SNAP buttons reuse those two slots.
 const isLauncher = context => context?.conquest === true && context.vehicleSeated === true
   && context.vehicleType === 'artillery' && context.vehicleSeatId === 'launcher';
@@ -168,7 +168,7 @@ function visibleTouchMask(context) {
     // The seat's weapon list decides (vehicleCanFire); legacy contexts fall back to the hull type.
     const canFire = context.vehicleRole === 'passenger'
       ? context.vehiclePersonalWeapons === true && context.vehicleCanFire === true
-      : context.vehicleCanFire ?? (['tank', 'helicopter', 'plane', 'aa'].includes(context.vehicleType) ? context.canFire : false);
+      : context.vehicleCanFire ?? (['tank', 'helicopter', 'gunship', 'plane', 'aa'].includes(context.vehicleType) ? context.canFire : false);
     if (canFire === true) mask |= ACTION_BITS.fire;
     if (Number(context.vehicleSeatCount) > 1) mask |= ACTION_BITS.vehicleSeat;
     if (drives && context.vehicleCountermeasure) mask |= ACTION_BITS.countermeasure;

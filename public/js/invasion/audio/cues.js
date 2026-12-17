@@ -23,7 +23,7 @@ const CHARGED = new Set(['beam', 'arc', 'lance', 'pulse']);
 const SLAMS = new Set(['stomp', 'slam', 'core', 'ram', 'quake']);
 const FLIGHT_SLOTS = 4;
 const FLIGHT_MAX_S = 9;
-const METAL = new Set(['steelwall', 'gate', 'traps', 'wire', 'mgturret', 'atturret', 'tesla', 'flame']);
+const METAL = new Set(['steelwall', 'gate', 'traps', 'wire', 'mgturret', 'atturret', 'tesla', 'flame', 'railgun']);
 
 /** Unit-specific `custom` events are recognised by name; unknown names stay silent. */
 const CUSTOM = [

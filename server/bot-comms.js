@@ -24,7 +24,7 @@ import { vehicleSeats, vehicleSeatOccupantId } from '../shared/vehicle-seats.js'
 import { PHYSICS } from '../shared/player-movement.js';
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const isAircraftType = type => type === 'helicopter' || type === 'plane' || type === 'transport';
+const isAircraftType = type => type === 'helicopter' || type === 'gunship' || type === 'plane' || type === 'transport';
 /** A bot within this of a free pickup hull may take it (jeep / transport on its pad). */
 const PICKUP_HULL_REACH = Object.freeze({ jeep: 45, transport: 90 });
 /** The pickup point follows the requester once it has moved this far (a new route). */

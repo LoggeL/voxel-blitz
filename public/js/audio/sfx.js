@@ -101,8 +101,8 @@ const VEHICLE_LEVEL = 0.16;
 const MAX_VEHICLE_LOOPS = 6;
 const vehicleUnit = value => Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
 /** Rotorcraft share the blade-pass voice; the transport is a heavier tuning of it. */
-const ROTOR_KINDS = new Set(['helicopter', 'transport']);
-const AIRCRAFT_KINDS = new Set(['helicopter', 'transport', 'plane']);
+const ROTOR_KINDS = new Set(['helicopter', 'gunship', 'transport']);
+const AIRCRAFT_KINDS = new Set(['helicopter', 'gunship', 'transport', 'plane']);
 
 /** Broadband rotor wash and jet exhaust share the normal positional output. */
 function createAircraftVehicleVoice(ctx, output, key, kind, at) {
@@ -739,6 +739,7 @@ const SAMPLED_VEHICLE_LAYERS = Object.freeze({
   tank: Object.freeze([['idle', 'cq.tank.idle'], ['rev', 'cq.tank.rev'], ['tracks', 'cq.tank.tracks'], ['pivot', 'cq.tank.pivot']]),
   jeep: Object.freeze([['idle', 'cq.jeep.idle'], ['drive', 'cq.jeep.drive'], ['tyres', 'cq.jeep.tyres'], ['rattle', 'cq.jeep.rattle']]),
   helicopter: Object.freeze([['ext', 'cq.heli.ext'], ['distant', 'cq.heli.distant'], ['cabin', 'cq.heli.cockpit']]),
+  gunship: Object.freeze([['ext', 'cq.heli.ext'], ['distant', 'cq.heli.distant'], ['cabin', 'cq.heli.cockpit']]),
   transport: Object.freeze([['ext', 'cq.transport.ext'], ['distant', 'cq.heli.distant'], ['cabin', 'cq.transport.cabin']]),
   plane: Object.freeze([['ext', 'cq.jet.ext'], ['low', 'cq.jet.low'], ['burner', 'cq.jet.burner']]),
   // The boat's outboards are procedural. The wade loop supplies the water rush.
@@ -746,9 +747,9 @@ const SAMPLED_VEHICLE_LAYERS = Object.freeze({
 /** Hatch takes per hull kind: [enter, exit]. */
 const HATCH_GROUPS = Object.freeze({
   tank: ['cq.hatch.tankEnter', 'cq.hatch.tankExit'], jeep: ['cq.hatch.jeepEnter', 'cq.hatch.jeepExit'],
-  transport: ['cq.hatch.cabin', 'cq.hatch.cabin'], helicopter: ['cq.hatch.canopy', 'cq.hatch.canopy'], plane: ['cq.hatch.canopy', 'cq.hatch.canopy'],
+  transport: ['cq.hatch.cabin', 'cq.hatch.cabin'], helicopter: ['cq.hatch.canopy', 'cq.hatch.canopy'], gunship: ['cq.hatch.canopy', 'cq.hatch.canopy'], plane: ['cq.hatch.canopy', 'cq.hatch.canopy'],
 });
-const DESTRUCTION_GROUPS = Object.freeze({ tank: 'cq.destroy.tank', jeep: 'cq.destroy.jeep', helicopter: 'cq.destroy.heli',
+const DESTRUCTION_GROUPS = Object.freeze({ tank: 'cq.destroy.tank', jeep: 'cq.destroy.jeep', helicopter: 'cq.destroy.heli', gunship: 'cq.destroy.heli',
   transport: 'cq.destroy.heli', plane: 'cq.destroy.jet', boat: 'cq.destroy.jeep' });
 const BULLET_SURFACES = Object.freeze({ grass: 'dirt', gravel: 'dirt', sand: 'dirt', wood: 'wood', metal: 'metal',
   water: 'water', stone: 'stone', glass: 'glass', cloth: 'cloth' });
@@ -930,7 +931,7 @@ function sampledVehicleReady(kind) {
   return !!layers && cqHas(layers[0][1]) && (ROTOR_KINDS.has(kind) || cqHas(layers[1][1]));
 }
 
-const CABIN_CUTOFF = Object.freeze({ tank: 1550, jeep: 4900, helicopter: 3500, transport: 5100, plane: 1370 });
+const CABIN_CUTOFF = Object.freeze({ tank: 1550, jeep: 4900, gunship: 3500, helicopter: 3500, transport: 5100, plane: 1370 });
 const TRACK_GRIT = [['grit', 'cq.jeep.tyres']];
 
 /** Sampled engine voice: looped layers (random start points) into a tone filter and the level gain. */

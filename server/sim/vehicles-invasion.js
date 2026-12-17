@@ -9,8 +9,11 @@
  * through them.
  */
 import { combatDamage } from '../../shared/combat-balance.js';
-import { VEHICLE_LIFECYCLE, vehicleDef, vehicleDirection, vehicleMaxHp } from '../../shared/vehicle-defs.js';
-import { evHit, hitFrom } from '../protocol/events.js';
+import { rayPlayerHitboxes } from '../../shared/player-hitboxes.js';
+import { raycastVoxels } from '../../shared/raycast.js';
+import { VEHICLE_LIFECYCLE, VEHICLE_WEAPONS, mountPose, vehicleDef, vehicleDirection, vehicleLocalPoint, vehicleMaxHp } from '../../shared/vehicle-defs.js';
+import { evHit, evVehicleShoot, hitFrom } from '../protocol/events.js';
+import { nearestVictim } from './combat.js';
 
 export const UNIT_CONTACT_RULES = Object.freeze({
   /** One blow per hull and unit in this time. */
@@ -105,6 +108,121 @@ export function stepUnitContacts(system) {
       else crush(system, v, u, driver, v.speed, ready);
     }
   }
+}
+
+// ---- gunship crosshair ------------------------------------------------------
+
+/**
+ * The pilot's crosshair ray is traced `range` m. The client's sight ray
+ * (`input.titanSight` [x, y, z, yaw, pitch]: camera eye and aim) is used within
+ * `maxOffset` of the hull and `maxAngle` of the input aim; a point closer than
+ * `minConverge` is taken at `fallback` so the guns do not slew into the floor.
+ */
+export const GUNSHIP_SIGHT = Object.freeze({ range: 400, maxOffset: 30, maxAngle: 0.8, minConverge: 7, fallback: 120 });
+
+/** World point under the pilot's crosshair: the first unit or voxel along his sight. */
+export function crosshairPoint(system, v, operator, input) {
+  const rules = GUNSHIP_SIGHT, aim = vehicleDirection(input.yaw, Number.isFinite(input.pitch) ? input.pitch : 0);
+  const centre = vehicleLocalPoint(v, 0, 1.5, -1);
+  let origin = centre, dir = aim, skip = 0;
+  const sight = input.titanSight;
+  if (Array.isArray(sight) && sight.length === 5 && sight.every(Number.isFinite)) {
+    const eye = sight.slice(0, 3), look = vehicleDirection(sight[3], sight[4]);
+    const off = [centre[0] - eye[0], centre[1] - eye[1], centre[2] - eye[2]];
+    if (Math.hypot(...off) <= rules.maxOffset && look[0] * aim[0] + look[1] * aim[1] + look[2] * aim[2] >= Math.cos(rules.maxAngle)) {
+      // From a chase camera the ray starts level with the hull: what lies behind the gunship is not a target.
+      origin = eye; dir = look; skip = Math.max(0, off[0] * look[0] + off[1] * look[1] + off[2] * look[2]);
+    }
+  }
+  const start = [origin[0] + dir[0] * skip, origin[1] + dir[1] * skip, origin[2] + dir[2] * skip];
+  const ctx = system.combatContext();
+  const hit = ctx?.solidAt ? raycastVoxels(ctx.solidAt, ...start, ...dir, rules.range) : null;
+  let t = hit ? hit.t : rules.range;
+  const victim = operator && ctx?.canDamage ? nearestVictim(operator, start, { x: dir[0], y: dir[1], z: dir[2] }, t, ctx) : null;
+  if (victim) t = victim.t;
+  else if (t < rules.minConverge) t = rules.fallback;
+  return [start[0] + dir[0] * t, start[1] + dir[1] * t, start[2] + dir[2] * t];
+}
+
+const crosshairs = new WeakMap();
+/** Aim { yaw, pitch } that lays a `converge` mount on its operator's crosshair point (one trace per input and pose). */
+export function convergeAim(system, v, operator, input, mount) {
+  let memo = crosshairs.get(v);
+  if (!memo || memo.input !== input || memo.x !== v.x || memo.y !== v.y || memo.z !== v.z || memo.hullYaw !== v.yaw) {
+    memo = { input, x: v.x, y: v.y, z: v.z, hullYaw: v.yaw, point: crosshairPoint(system, v, operator, input) };
+    crosshairs.set(v, memo);
+  }
+  const base = vehicleLocalPoint(v, ...mount.pivot), p = memo.point;
+  const dx = p[0] - base[0], dy = p[1] - base[1], dz = p[2] - base[2];
+  return { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) };
+}
+
+// ---- railguns ---------------------------------------------------------------
+
+/**
+ * An Invasion tank's AP slot is a railgun: an instant beam that goes through
+ * `pierce` units in a line, each one taking `falloff` of the last. It charges
+ * for `reloadSeconds` on its own timer; the breech is free for HE after `breechSeconds`.
+ */
+export const TANK_RAIL = Object.freeze({ weapon: 'tankRail', reloadSeconds: 6, breechSeconds: 1,
+  damage: 2200, cls: 'at', range: 260, pierce: 6, falloff: 0.8, radius: 0.35 });
+
+/** Whether a hull's AP slot fires the railgun (spawn rows of the Invasion motor pool). */
+export const railHull = v => v.type === 'tank' && v.spawn?.rail === true;
+
+/**
+ * One rail shot from `origin` along the unit vector `dir`: it stops at terrain
+ * and goes through up to `spec.pierce` hostile units. Returns { end, struck }
+ * and puts `['rail_beam', ox, oy, oz, ex, ey, ez, source]` on the fx stream
+ * (source: 0 for a hull, else the emplacement's structure id).
+ * A gun without an operator passes `credit` (who gets the kills, may be null),
+ * its own `solid` test, the drawn muzzle `from` and `onSurvive(body)`.
+ */
+export function railStrike(engine, ctx, owner, origin, dir, spec, source, { credit = owner, solid = ctx.solidAt, from = origin, onSurvive = null } = {}) {
+  const wall = solid ? raycastVoxels(solid, ...origin, ...dir, spec.range) : null;
+  const reach = wall ? wall.t : spec.range;
+  const d = { x: dir[0], y: dir[1], z: dir[2] };
+  const at = t => [origin[0] + dir[0] * t, origin[1] + dir[1] * t, origin[2] + dir[2] * t];
+  const line = [];
+  for (const body of (ctx.targets || ctx.entities).values()) {
+    if (!body.unitBody || body.state !== 'alive' || !ctx.canDamage(owner, body)) continue;
+    const hit = rayPlayerHitboxes(origin, d, body, reach, { radius: spec.radius, preferCore: true });
+    if (hit) line.push({ body, t: hit.t, zone: hit.zone });
+  }
+  line.sort((a, b) => a.t - b.t);
+  let damage = spec.damage, struck = 0;
+  for (const { body, t, zone } of line.slice(0, spec.pierce)) {
+    const point = at(t), amount = Math.round(damage);
+    body.markHit(zone, point, spec.cls);
+    const lethal = body.takeDamage(amount, false, credit, spec.weapon);
+    if (credit) ctx.pushEvent(Object.assign(evHit(credit.id, body.id, amount, false, point, body.lastDamage), { from: hitFrom(origin[0], origin[2]) }));
+    if (lethal) ctx.killPlayer(body, credit, spec.weapon, false);
+    else onSurvive?.(body);
+    damage *= spec.falloff;
+    struck++;
+  }
+  const end = at(struck === spec.pierce ? line[struck - 1].t : reach);
+  const fx = engine.mode?.policy?.fx;
+  fx?.push(['rail_beam', ...from.map(n => Math.round(n * 10) / 10), ...end.map(n => Math.round(n * 10) / 10), source]);
+  return { end, struck };
+}
+
+/** VehicleMounts.fire for the AP slot of a rail hull. */
+export function fireTankRail(mounts, v, seat, operator, mountId, state) {
+  if (state.weapon !== 'tankAP' || state.cooldown > 1e-9 || state.railT > 0) return false;
+  const pose = mountPose(v, seat.id, mountId);
+  if (!pose || mounts.obstructed(pose)) return false;
+  const engine = mounts.engine;
+  railStrike(engine, mounts.system.combatContext(), operator, pose.origin, pose.dir, TANK_RAIL, 0);
+  state.railT = TANK_RAIL.reloadSeconds;
+  state.cooldown = TANK_RAIL.breechSeconds;
+  state.shots++;
+  operator.firing = true;
+  operator.spawnProtectedUntil = 0;
+  operator.spawnProtected = false;
+  engine.tickEvents?.push(evVehicleShoot(operator.id, pose.origin, pose.dir, VEHICLE_WEAPONS.tankAP.presentation,
+    { vehicleId: v.id, mount: mountId, vehicleWeapon: 'tankAP' }));
+  return true;
 }
 
 // ---- motor pool pads --------------------------------------------------------
