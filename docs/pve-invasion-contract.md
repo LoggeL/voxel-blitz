@@ -349,6 +349,22 @@ Mac, unit snapshot traffic under 80 KB/s per client uncompressed, client adds at
 most 120 draw calls and under 3 ms CPU per frame for units. Stagger think and
 line-of-sight work across ticks; use a spatial grid for unit queries.
 
+## As built (modular wave, 17 Dec 2026)
+
+Conquest contract 14. On top of the feedback wave:
+
+- Unit types 21 CANDLE (suicide drone) and 22 ZEALOT (spray infantry), appended to the registry.
+- Parts: more zones carry `hp` (PLOWSHARE tracks/blade/eye, STILT gun, CENSER legs, ABBOT sponsons,
+  ORGANIST cheek cannons, HOUND legs `legsF`/`legsR`, MASON arm, VIGIL head), so the snapshot `parts`
+  mask has more bits for those types. Zone ids are in the defs; the client reads them from there.
+- Hit events: `uf` also knows `'part'` and `'block'`; `sf: 1` marks damage done by a defence structure
+  (hit, kill, die). The client shows no confirmation for it.
+- `match.conquest.invasion.boss.parts[].hp` (0..1) and `boss.cores?: [{ id, status, left }]`
+  (`armored|closed|exposed`), only present with closed weak zones.
+- `match.conquest.invasion.closed = [{ side, through }]` and the fx row `['closure', line, side, waves, through]`
+  for entries a destroyed fabricator keeps shut.
+- Enemy smoke: `lob` fx with style `smoke`; the cloud is the existing smoke field.
+
 ## As built (feedback wave, 17 Dec 2026)
 
 Conquest contract 13. Additions on top of the foundation below:

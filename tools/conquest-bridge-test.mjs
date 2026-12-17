@@ -52,8 +52,8 @@ const strip = ev => Object.fromEntries(Object.entries(ev).filter(([k]) => !['at'
 
 // ---------------------------------------------------------------- rules and contract
 {
-  assert.equal(CONQUEST_CONTRACT_VERSION, 13, 'the bridge is contract v6');
-  assert.equal(CONQUEST_CONTRACT.version, 13);
+  assert.equal(CONQUEST_CONTRACT_VERSION, 14, 'the bridge is contract v6');
+  assert.equal(CONQUEST_CONTRACT.version, 14);
   assert.equal(CONQUEST_BRIDGE_KEY, 'br');
   assert.equal(CONQUEST_EVENT_KINDS.indexOf('bridge'), CONQUEST_EVENT_KINDS.indexOf('weather_strike') + 1, 'the bridge event kind is appended after the weather');
   assert.equal(SCORE_POINTS.bridge_destroyed, 200);
