@@ -646,6 +646,8 @@ export class InvasionPolicy extends ConquestPolicy {
         hostiles: { alive: this.units.mobileCount, queued: waves.queue.length }, threat: waves.threat,
         // waveName, character, total, fresh, push (assault) and next (build phase forecast).
         ...waves.snapshot(this.now),
+        // The front line's entries that a destroyed fabricator keeps shut: [{ side, through }], through = the last wave.
+        closed: this.outposts.closedSnapshot(this.lines.front),
         fallback: this.lines.fallbackSnapshot(), reclaim: this.lines.reclaimSnapshot(waves.phase),
         supply: this.economy.supply, ready: [...waves.ready], readyNeeded: this.humanCount(),
         boss: this.units.bossSnapshot(), calls: this.support.snapshot(),

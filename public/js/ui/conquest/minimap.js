@@ -52,7 +52,7 @@ export class Minimap {
   }
 
   /** items: mapItems(); center: self position; yaw: view yaw. */
-  draw({ items = [], center = null, yaw = 0, size = { x: 768, z: 768 }, meta = null, rangeM = MINIMAP_RANGE_M, nowMs = 0, bridge = null, mapEvents = null } = {}) {
+  draw({ items = [], center = null, yaw = 0, size = { x: 768, z: 768 }, meta = null, rangeM = MINIMAP_RANGE_M, nowMs = 0, bridge = null, mapEvents = null, attack = null } = {}) {
     const ctx = this.context;
     if (!ctx || !center) return;
     const { css, px } = this._resize();
@@ -132,6 +132,10 @@ export class Minimap {
       const x = -Math.sin(bearing) * rim, y = -Math.cos(bearing) * rim;
       const transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
       if (this._transforms[dir] !== transform) { this._transforms[dir] = transform; this.compass[dir].style.transform = transform; }
+      // Invasion: `attack` rows (N, E, S) mark where the Choir comes in and what stays shut.
+      const mark = attack?.find(row => row.letter === dir)?.state;
+      const state = mark === 'push' || mark === 'closed' ? mark : '';
+      if ((this.compass[dir].dataset.attack ?? '') !== state) this.compass[dir].dataset.attack = state;
     }
   }
 

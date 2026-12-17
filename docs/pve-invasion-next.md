@@ -57,7 +57,7 @@ Stand 17.12.2026. Zusammengeführt aus den Reviews und nach Priorität sortiert.
     `server/modes/conquest/invasion/units/behaviors/stilt.js:115`, `public/js/invasion/audio/cues.js:29`
 
 11. **Zeigen, woher der Angriff kommt und wie es um die Linie steht**
-    Der Server schickt die Angriffsseiten schon, aber der Client zeigt sie nicht an. Nach einem Rückzug hängt die Eroberungsanzeige 120 Sekunden ohne Erklärung bei 50 %; hier gehören ein Countdown und eine Warnung vor Ablauf hin.
+    Die Angriffsseiten zeigt der Client jetzt (Linienleiste, Minikarten-Kompass, Push-Hinweis; `public/js/invasion/hud/front.js`). Offen: Nach einem Rückzug hängt die Eroberungsanzeige 120 Sekunden ohne Erklärung bei 50 %; hier gehören ein Countdown und eine Warnung vor Ablauf hin.
     `server/modes/conquest/invasion/director.js:195`, `public/js/invasion/hud/model.js:103`
 
 12. **ABBOT-Kampf (Welle 6) reparieren**

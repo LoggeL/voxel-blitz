@@ -242,11 +242,32 @@ Der Host wählt sie in der Lobby. Faktoren gegenüber VETERAN (Standard):
 
 Startkasse und Verkaufserlöse bleiben gleich.
 
+## Eingänge und Fabrikatoren
+
+Jede Linie hat drei Eingänge (Nord, Mitte = Ost, Süd), alle mindestens 150 m
+Fußweg vom Kommandoposten entfernt (`tools/invasion/front-rules-test.mjs`
+misst das auf der echten Karte). Hinter jedem Eingang, vom Posten aus gesehen,
+steht eine Fabrik (Fabrikator) mit mindestens 150 m Luftlinie zum Posten und
+bis zu drei VIGIL-Wachgeschützen (ab Welle 3 eines, ab 5 zwei, ab 8 drei; höchstens
+9 zugleich; sie zählen nicht zur Welle und bleiben stehen, wenn die Fabrik fällt).
+
+- Fällt eine Fabrik, bleibt ihr Eingang für den Rest der Welle und die zwei
+  folgenden Wellen zu: kein Push von dort, und der Anteil der Welle, den dieser
+  Push gehabt hätte, entfällt (höchstens 25 % der Welle, Bosse bleiben). Danach
+  wird sie auf neuem Grund wieder aufgebaut. Der letzte offene Eingang einer
+  Linie schließt nie.
+- Das HUD zeigt unter der Linienleiste N/O/S: der laufende (in der Bauphase der
+  erste) Push leuchtet, ein gesperrter Eingang ist durchgestrichen; derselbe
+  Zustand liegt als Markierung auf den Kompassbuchstaben der Minikarte.
+- Tiefe Fabriken: Linie 3 und 4 (Fluss, Brückenau) liegen 225 bis 273 m Fußweg
+  vom Posten entfernt, die anderen 180 bis 217 m.
+
 ## Mehrspieler-Skalierung
 
-- **Teamgröße** = `0,7 + 0,3 × Menschen + 0,1 × Verbündete` (höchstens 12
-  Verbündete zählen). Sie geht in Wellenbudget und Zahl der gleichzeitig
-  lebenden Gegner ein.
+- **Teamgröße** = `0,7 + 0,3 × Menschen + 0,05 × Verbündete` (höchstens 12
+  Verbündete zählen; ein Bot ist ein Sechstel Mensch). Sie geht in Wellenbudget
+  und Zahl der gleichzeitig lebenden Gegner ein. Schwere Einheiten, Boss-HP und
+  Bereitschaft zählen nur Menschen.
 - **ABBOT und CATHEDRAL**: +50 % HP (samt Teilen) je Mensch über den ersten
   hinaus, gezählt beim Erscheinen. Zu viert also das 2,5-Fache.
 - **Startkasse**: +400 Supply je Mensch über den ersten hinaus.

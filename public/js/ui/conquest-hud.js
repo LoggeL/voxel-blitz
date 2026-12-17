@@ -49,6 +49,7 @@ import { WeatherChip } from './conquest/weather-chip.js';
 import { bridgeBanner, bridgeChipBadge, bridgeMapModel, bridgeStateBanner } from './conquest/bridge-hud.js';
 import { declutterEventMarkers, mapEventBanner, mapEventHud, mapEventMapItems, mapEventMarkerModels, mapEventPoint, syncMapEventPhases, whereText } from './conquest/map-events.js';
 import { MAP_EVENT_DEFS, MAP_EVENT_KIND } from '../../../shared/conquest-map-events.js';
+import { frontModel } from '../invasion/hud/front.js';
 
 const clockNow = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 /** Per-frame DOM writes compare first: an equal data-* or hidden write still invalidates style. */
@@ -661,7 +662,8 @@ export class ConquestHud {
     if (touch !== this._touch) { this._touch = touch; this.minimap.invalidateSize(); } // --cq-minimap follows touch mode
     if (living) {
       setHidden(this.minimap.root, false);
-      this.minimap.draw({ items, center: { x: self.x, z: self.z }, yaw, size: cq.size, meta: cq.meta, nowMs: now, bridge, mapEvents: cq.mapEvents });
+      this.minimap.draw({ items, center: { x: self.x, z: self.z }, yaw, size: cq.size, meta: cq.meta, nowMs: now, bridge, mapEvents: cq.mapEvents,
+        attack: cq.invasion ? frontModel(cq.invasion)?.rows ?? null : null });
     }
 
     // Invasion has no tickets: the defense-lines HUD owns the top of the screen.

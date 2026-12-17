@@ -326,6 +326,9 @@ body:has(.vb-conquest-hud:not([hidden]) .cq-ring:not([hidden])) #reload-hint { t
 .cq-compass { position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; display: grid; place-items: center;
   font-size: 10px; font-weight: 800; color: #d9e2e8; background: #0b1319; border-radius: 50%; box-shadow: 0 0 0 1px #8aa2b466; }
 .cq-compass-N { color: #ffd166; }
+/* Invasion: the sides the Choir comes from light up; one a fabricator keeps shut is struck through (invasion/hud/model.js frontModel). */
+.cq-compass[data-attack="push"] { color: #1a0b04; background: #ff7a2e; box-shadow: 0 0 0 1px #ff7a2e, 0 0 8px #ff7a2ecc; }
+.cq-compass[data-attack="closed"] { color: #7d868f; text-decoration: line-through; text-decoration-thickness: 2px; box-shadow: 0 0 0 1px #5ad2ff99; }
 .cq-map-hint { position: absolute; left: max(22px, env(safe-area-inset-left)); bottom: calc(var(--cq-floor, 104px) + var(--cq-minimap) + 14px); width: var(--cq-minimap);
   text-align: center; font-size: 10px; font-weight: 700; letter-spacing: 1px; color: #c4d0d8b0; text-shadow: 0 1px 2px #000; }
 /* Squad list beside the minimap (reference Alt 2): kit or hull glyph, name, DOWN / DEAD. */

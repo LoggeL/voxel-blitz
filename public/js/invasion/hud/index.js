@@ -7,6 +7,7 @@
 import { UNIT_DEFS } from '../../../../shared/invasion/units/index.js';
 import { isTypingTarget } from '../../keybindings.js';
 import { CONTACT_INFO } from './enemies.js';
+import { SIDES, frontModel } from './front.js';
 import {
   bannersFor, bearing, bossModel, linesModel, postAlert, readyModel, retakeModel, retakenBanner, stragglersModel, waveModel,
 } from './model.js';
@@ -52,6 +53,13 @@ function buildDom() {
   el('i', 'inv-sep', info);
   const label = el('span', 'inv-count-label', info);
   const value = el('strong', 'inv-count', info);
+  // Where the Choir comes from (N, E, S lit for the running push, struck through while a fabricator keeps one shut).
+  const front = el('div', 'inv-front', lines);
+  front.hidden = true;
+  const frontSides = SIDES.map(side => el('i', 'inv-side', front, side.letter));
+  const frontTitle = el('b', 'inv-front-title', front);
+  const frontText = el('span', 'inv-front-text', front);
+  const frontClosed = el('span', 'inv-front-closed', front);
 
   const ready = el('div', 'inv-ready', top);
   ready.hidden = true;
@@ -128,7 +136,7 @@ function buildDom() {
   const contactTip = el('p', 'inv-contact-tip', contact);
   const contactTime = el('i', 'inv-contact-time', contact);
 
-  return { root, top, lines, diamonds, wave, extra, label, value, info,
+  return { root, top, lines, diamonds, wave, extra, label, value, info, front, frontSides, frontTitle, frontText, frontClosed,
     ready, readyButton, readyLabel, readyCount, readyWho,
     boss, bossName, bossFill, bossHp, bossParts, bossCores,
     banner, bannerTitle, bannerDetail, bannerText, bannerArrow, bannerDistance,
@@ -263,6 +271,21 @@ export function create(ctx) {
     setText(dom.value, wave.value);
   }
 
+  function drawFront(state) {
+    const model = frontModel(state);
+    show(dom.front, !!model);
+    if (!model) return;
+    setData(dom.front, 'phase', state.phase);
+    model.rows.forEach((row, i) => {
+      setData(dom.frontSides[i], 'state', row.state);
+      const title = row.state === 'closed' ? `${row.word} CLOSED THROUGH WAVE ${row.through}` : row.state === 'push' ? `PUSH FROM ${row.word}` : row.word;
+      if (dom.frontSides[i].title !== title) dom.frontSides[i].title = title;
+    });
+    setText(dom.frontTitle, model.title);
+    setText(dom.frontText, model.text);
+    setText(dom.frontClosed, model.closed);
+  }
+
   function drawReady(state) {
     const model = readyModel(state, ctx.players, ctx.selfId);
     show(dom.ready, !!model);
@@ -384,6 +407,7 @@ export function create(ctx) {
       if (off) return;
       const state = frame.state, now = frame.now;
       drawLines(state, frame.serverTime ?? ctx.snapshot?.serverNow ?? null);
+      drawFront(state);
       drawReady(state);
       drawBoss(state);
       drawBanner(frame, now);
