@@ -42,6 +42,28 @@ Stand 17.12.2026. Zusammengeführt aus den Reviews und nach Priorität sortiert.
 - Die Blitze der TESLA COIL könnten nahe der Mündung schwarz rendern (bei der
   Railgun trat das mit demselben Effekt auf).
 
+## Offen nach der Modular-Welle (17.12. abends)
+
+Aus dem zweiten Playtest (31 min, Transkript in mitschrift). Leitsatz: Gegner modular, keine Stat-Bombs.
+Gebaut: Teile mit Folgen bei allen Einheiten (siehe "Teile und ihre Folgen" in `pve-invasion.md`),
+Schadensstufen und Schrott, Trefferarten (Teil/Panzerung/geblockt), Boss-Teileleiste und Kraftfeld,
+Eingänge >= 150 m, Fabricator-Sperre über 2 Wellen mit Wachgeschützen, Angriffsrichtung im HUD,
+CANDLE, ZEALOT, Gegner-Rauch, mehr Luft, Respawn an der Front, Nachschub, Krater-Bergung.
+
+- Balance ungespielt: Wirkung der Teile (Ketten, Schaufel, Beine), CANDLE-Schwärme (bis ca. 19 Lufteinheiten
+  in W11), Spray und Rauch, Fabricator-Wachen (70 Supply je VIGIL, kleines Farm-Risiko).
+- Gunship: fliegt vorwärts, beschleunigt aber träge (ca. 9 m in 3 s) und stirbt bei 50-60 m Höhe an Türmen
+  und Klippen. "Kommt nicht vorwärts" ließ sich nicht reproduzieren; im Playtest beobachten.
+- Armory-Loadout im Stil von Helldivers (Ausrüstung aus einer Armory, Soldaten zusammenstellen) statt des
+  Conquest-Klassensystems: nicht angefangen.
+- "Riesiger Core, der schießt" (Transkript 05:20): unklar, was gemeint war; nachfragen.
+- Idee Endwelle: FACTORY-STRIDER (laufende Fabrik, die Einheiten ausspuckt) neben der BASILICA.
+- Thema: Spieler lesen die Gegner teils als Untote statt heilige Maschinen; mehr Orgel, Glocken, Gold.
+- Keine eigenen Sounds: Teile-Abwurf, Rauchwurf, CANDLE-Schrei/Zischen, ORGANIST-Wangenkanonen, "geblockt"
+  (benutzt heute `scrape()`), Fabricator-Sperre, Bergung eines Panzers.
+- Fabricator-Markierungen auf der Minikarte, Linienleiste auf Touch (eine Zeile höher) ansehen.
+- Ketten brechen bei Schwärmen (MITE/ACOLYTE) noch nicht; Schwellwert 200 wird in 8 s nicht erreicht.
+
 ## Spürbar besser
 
 8. **Trefferzonen zählen falsch**
