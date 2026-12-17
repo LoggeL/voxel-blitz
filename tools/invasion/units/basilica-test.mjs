@@ -84,12 +84,14 @@ const idle = u => { u.data.gateAt = Infinity; u.data.salvoAt = Infinity; for (co
 {
   const f = fixture(), u = f.u;
   idle(u);
-  eq(f.units.bossSnapshot(), { name: 'BASILICA', hp: 20000, maxHp: 20000, parts: GUNS.map(id => ({ id, alive: true })) }, 'boss bar: the factory, and a pip per gun');
+  eq(f.units.bossSnapshot(), { name: 'BASILICA', hp: 20000, maxHp: 20000, parts: GUNS.map(id => ({ id, alive: true, hp: 1 })),
+    cores: [{ id: 'core', status: 'closed', left: 0 }] }, 'boss bar: the factory, a chip per gun and the shut furnace');
   eq(shot(u, 'hull', 5000), 0, 'bullets on the plating do nothing');
   eq(shot(u, 'core', 5000), 0, 'nor on the furnace while the gate is shut');
   eq(hit(u, 'hull', 1000), 350, 'a blast on the plating counts at 35 %');
   eq(hit(u, 'gunL', 1000), 0, 'a gun hit leaves the boss bar alone');
   eq(Math.round(u.partHp.gunL), 700, 'and lands on the gun, which is a x1.5 weak part');
+  eq(f.units.bossSnapshot().parts[0].hp, 0.32, 'whose health shows on the boss bar');
   hit(u, 'gunL', 1000);
   eq(f.units.bossSnapshot().parts.map(p => p.alive), [false, true, true], 'two rockets take it off');
   const caller = f.soldier('caller', 20.5, 10.5), before = u.hp;

@@ -74,6 +74,7 @@ const hit = (u, zone, amount, attacker = null, { cls = 'explosive', weapon = 'ro
   return before - u.hp;
 };
 const shot = (u, zone, amount) => hit(u, zone, amount, null, { cls: 'small', weapon: 'rifle' });
+const fxOf = u => u.body.lastDamage.unitFx ?? null;
 
 // --- the signature: knees -> kneel -> heart, three windows, staged death -----------------------------
 {
@@ -84,15 +85,20 @@ const shot = (u, zone, amount) => hit(u, zone, amount, null, { cls: 'small', wea
   const calm = () => { u.data.stompAt = Infinity; u.data.miteAt = Infinity; };
   calm();
   eq(shot(u, 'heart', 5000), 0, 'the closed heart takes nothing');
+  eq(fxOf(u), 'block', 'and the hit reads BLOCKED');
   eq(shot(u, 'hull', 5000), 0, 'the hull takes nothing from bullets');
   eq(KNEES.map(id => u.partHp[id]), [2400, 2400, 2400, 2400], 'nor do its knees');
 
   eq(hit(u, 'turretFL', 600), 0, 'a turret hit leaves the boss bar alone');
+  eq(fxOf(u), 'part', 'a hit that wears a part down reads as a part hit');
   ok(u.partHp.turretFL < 1400 && u.partHp.turretFL > 0, 'and wears the turret down');
-  hit(u, 'turretFL', 5000);
   let boss = f.units.bossSnapshot();
+  eq(boss.parts.find(p => p.id === 'turretFL').hp, Math.round(u.partHp.turretFL / 1400 * 100) / 100, 'the boss bar carries the part health');
+  eq(boss.cores, [{ id: 'heart', status: 'armored', left: 4 }], 'the heart is armored by the four knees');
+  hit(u, 'turretFL', 5000);
+  boss = f.units.bossSnapshot();
   eq([boss.name, boss.hp, boss.maxHp, boss.parts.length], ['CATHEDRAL', 14000, 14000, 8], 'boss bar data');
-  eq(boss.parts.filter(p => !p.alive).map(p => p.id), ['turretFL'], 'the lost turret shows in bossSnapshot');
+  eq(boss.parts.filter(p => !p.alive).map(p => [p.id, p.hp]), [['turretFL', 0]], 'the lost turret shows in bossSnapshot');
 
   for (const knee of KNEES.slice(0, 3)) { hit(u, knee, 20000); eq(u.state, S.STAGGER, `${knee} staggers it`); }
   f.run(3000, calm);
@@ -102,11 +108,14 @@ const shot = (u, zone, amount) => hit(u, zone, amount, null, { cls: 'small', wea
   hit(u, KNEES[3], 20000);
   boss = f.units.bossSnapshot();
   eq(boss.parts.filter(p => KNEES.includes(p.id) && p.alive).length, 0, 'all knee pips are out');
+  ok(boss.cores[0].status === 'closed' && boss.cores[0].left === 0, 'the heart is shut until it kneels, no longer armored');
   eq(boss.hp, 14000, 'knees took nothing off the bar');
   ok(f.runUntil(() => u.state === S.SPECIAL, 4000, calm) < 4000, 'it kneels after the last knee');
   eq(shot(u, 'heart', 500), 0, 'the doors need a moment to open');
   f.run(1100, calm);
+  eq(f.units.bossSnapshot().cores[0].status, 'exposed', 'kneeling opens the heart');
   ok(hit(u, 'heart', 500) === 1500, 'the open heart is a x3 weak point');
+  eq(fxOf(u), 'weak', 'and reads as a weak point hit');
   eq(shot(u, 'hull', 5000), 0, 'bullets on the plating still do nothing');
   ok(Math.abs(hit(u, 'hull', 500) - 300) < 1, 'a blast on the plating reaches the open heart at 60 %');
   hit(u, 'heart', 1e6);

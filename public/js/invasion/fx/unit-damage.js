@@ -1,6 +1,11 @@
 /**
- * Battle damage on the Iron Choir: medium and larger units trail smoke below 50% hp and spit sparks and
- * small flames below 25%, heavier the less is left. Driven only by the presented hp of the UnitView.
+ * Battle damage on the Iron Choir, in three stages of the presented hp fraction (DAMAGE_FX.stages):
+ *   1  below 66%  thin smoke wisps
+ *   2  below 33%  thick dark smoke and now and then a spray of sparks
+ *   3  below 12%  open fire, embers and sparks on top of the smoke
+ * Every unit size gets them in proportion; the swarm and the far field are cut down (emitStage) so a
+ * crowded wave stays cheap. A part that was shot off keeps smoking and sparking at its break point
+ * for as long as the unit lives, whatever its hp. Driven only by the presented hp and parts of the UnitView.
  *
  * Everything is emitted into the shared ParticleField (two pooled draws for the whole game), so a damaged
  * unit adds no mesh and no draw call. Only the damaged units nearest to the camera emit. Leak points lie on
@@ -8,9 +13,11 @@
  */
 
 export const DAMAGE_FX = Object.freeze({
-  smokeBelow: 0.5, fireBelow: 0.25,
+  stages: Object.freeze([0.66, 0.33, 0.12]),
   maxUnits: 10,                   // emitting units at once, nearest first
   range: 70, rangePerMetre: 6,    // metres from the camera; tall units smoke from further away
+  near: 60, nearPerMetre: 2,      // beyond this a unit only shows its last stage, and no stumps
+  swarmRange: 30,                 // the swarm shows its last stage only, and only this close
   rescan: 0.25,                   // seconds between nearest-unit scans
   frameBudget: 48,                // particles per frame over all units
 });
@@ -32,9 +39,42 @@ function mulberry(seed) {
   };
 }
 
-/** Light units die too fast to read as beaten up. */
-export function showsDamage(def) {
-  return !!def && def.armor !== 'light';
+const SWARM = new Set(['mite', 'hound']);
+/** The units that come in crowds: a MITE or HOUND wave would be all smoke and no game. */
+export const isSwarm = def => SWARM.has(def.id) || def.maxAlive >= 40;
+const nearRange = def => DAMAGE_FX.near + def.height * DAMAGE_FX.nearPerMetre;
+
+/** How many of the stages the hp fraction is below: 0 (clean) to 3. */
+export function damageStage(hp) {
+  let stage = 0;
+  for (const below of DAMAGE_FX.stages) if (hp < below) stage++;
+  return stage;
+}
+
+/** The stage a unit shows `dist` metres from the camera: the swarm, light units and the far field keep only the last ones. */
+export function emitStage(def, hp, dist) {
+  const stage = damageStage(hp), last = DAMAGE_FX.stages.length;
+  if (!stage) return 0;
+  if (isSwarm(def)) return stage === last && dist <= DAMAGE_FX.swarmRange ? last : 0;
+  // A light unit dies before a wisp of smoke matters.
+  if (def.armor === 'light' && stage < 2) return 0;
+  return stage < last && dist > nearRange(def) ? 0 : stage;
+}
+
+/** Whether the break points of lost parts smoke: not for the swarm and not in the far field. */
+export const showsStumps = (def, dist) => !isSwarm(def) && dist <= nearRange(def);
+
+/** Break points in model space: the middle of every zone with hp, with its part bit and a size in metres. */
+export function stumpPoints(def) {
+  const out = [];
+  let bit = 0;
+  for (const zone of def.zones || []) {
+    if (!zone.hp) continue;
+    const volume = (zone.max[0] - zone.min[0]) * (zone.max[1] - zone.min[1]) * (zone.max[2] - zone.min[2]);
+    out.push({ x: (zone.min[0] + zone.max[0]) / 2, y: (zone.min[1] + zone.max[1]) / 2, z: (zone.min[2] + zone.max[2]) / 2,
+      bit: bit++, size: Math.cbrt(Math.max(1e-3, volume)) });
+  }
+  return out;
 }
 
 /**
@@ -97,22 +137,29 @@ export function create(ctx) {
     nearest.length = 0;
     const eye = camera.position;
     for (const unit of units.units.values()) {
-      if (!unit.present || !unit.type || !(unit.hp < DAMAGE_FX.smokeBelow) || !showsDamage(unit.def)) continue;
-      const h = unit.def.height;
-      const dist = Math.max(0, Math.hypot(unit.x - eye.x, unit.y + h / 2 - eye.y, unit.z - eye.z) - unit.def.radius);
+      if (!unit.present || !unit.type) continue;
+      const def = unit.def, h = def.height;
+      const dist = Math.max(0, Math.hypot(unit.x - eye.x, unit.y + h / 2 - eye.y, unit.z - eye.z) - def.radius);
       const range = DAMAGE_FX.range + h * DAMAGE_FX.rangePerMetre;
       if (dist > range) continue;
+      const stage = emitStage(def, unit.hp, dist);
+      // A part shot off keeps its break point smoking, whatever the hp.
+      const stumps = unit.parts !== 0 && showsStumps(def, dist);
+      if (!stage && !stumps) continue;
       const score = unit.visible ? dist : dist * 1.6 + 8;
       let at = nearest.length;
       while (at > 0 && nearest[at - 1].score > score) at--;
       if (at >= DAMAGE_FX.maxUnits) continue;
       let state = states.get(unit);
       if (!state) {
-        state = { unit, points: leakPoints(unit.def, unit.seed), score: 0, lod: 1, x: unit.x, y: unit.y, z: unit.z,
-          vx: 0, vy: 0, vz: 0, smoke: Math.random(), fire: Math.random(), sparkIn: Math.random() * 0.4 };
+        state = { unit, points: leakPoints(def, unit.seed), stumpPoints: stumpPoints(def), score: 0, lod: 1, stage: 0, stumps: false,
+          x: unit.x, y: unit.y, z: unit.z, vx: 0, vy: 0, vz: 0,
+          smoke: Math.random(), fire: Math.random(), sparkIn: Math.random() * 0.4, stumpSmoke: Math.random(), stumpSparkIn: Math.random() };
         states.set(unit, state);
       }
       state.score = score;
+      state.stage = stage;
+      state.stumps = stumps;
       state.lod = 1 - 0.55 * clamp01((dist - 30) / (range - 30));
       nearest.splice(at, 0, state);
       if (nearest.length > DAMAGE_FX.maxUnits) nearest.pop();
@@ -133,36 +180,28 @@ export function create(ctx) {
     velocity[0] = state.vx * k; velocity[1] = state.vy * k * 0.5; velocity[2] = state.vz * k;
   }
 
-  function emitUnit(state, dt, particles, tier, budget) {
-    const unit = state.unit, hp = unit.hp;
-    if (dt > 0) {
-      const dx = unit.x - state.x, dy = unit.y - state.y, dz = unit.z - state.z;
-      // A jump this large is a teleport or a unit that was out of the set for a while.
-      if (dx * dx + dy * dy + dz * dz < 16) {
-        const blend = 1 - Math.exp(-dt * 10);
-        state.vx += (dx / dt - state.vx) * blend; state.vy += (dy / dt - state.vy) * blend; state.vz += (dz / dt - state.vz) * blend;
-      } else state.vx = state.vy = state.vz = 0;
-    }
-    state.x = unit.x; state.y = unit.y; state.z = unit.z;
-    if (!(hp < DAMAGE_FX.smokeBelow)) return 0;
-
-    const points = state.points, c = Math.cos(unit.yaw), s = Math.sin(unit.yaw);
-    const size = Math.min(3.4, Math.max(0.9, Math.sqrt(unit.def.height / 2.1)));
-    const rate = state.lod * tier;
-    const hurt = (DAMAGE_FX.smokeBelow - hp) / DAMAGE_FX.smokeBelow;
+  /** Smoke, fire and sparks of the hp stages. */
+  function emitStages(state, dt, particles, rate, budget, size) {
+    const unit = state.unit, hp = unit.hp, stage = state.stage, points = state.points;
+    const c = Math.cos(unit.yaw), s = Math.sin(unit.yaw);
+    const stages = DAMAGE_FX.stages;
+    const hurt = clamp01((stages[0] - hp) / stages[0]);
     const moving = Math.min(1, Math.hypot(state.vx, state.vz) / 6);
     let used = 0;
 
-    state.smoke += (3 + 6 * hurt) * (1 + moving) * Math.sqrt(points.smoke.length) * rate * dt;
+    // Wisps in stage 1, the full plume after.
+    const thin = stage === 1 ? 0.5 : 1;
+    state.smoke += (3 + 6 * hurt) * thin * (1 + moving) * Math.sqrt(points.smoke.length) * rate * dt;
     let count = Math.min(5, Math.floor(state.smoke));
     state.smoke = Math.min(1, state.smoke - count);
     if (count) {
+      const dark = stage === 1 ? hurt * 0.5 : hurt;
       for (let i = 0; i < 3; i++) {
-        color0[i] = mix(SMOKE_LIGHT[i], SMOKE_DARK[i], hurt);
-        color1[i] = mix(SMOKE_LIGHT_END[i], SMOKE_DARK_END[i], hurt);
+        color0[i] = mix(SMOKE_LIGHT[i], SMOKE_DARK[i], dark);
+        color1[i] = mix(SMOKE_LIGHT_END[i], SMOKE_DARK_END[i], dark);
       }
-      smokeParams.scale = 0.42 * size * (0.8 + 0.5 * hurt);
-      smokeParams.alpha = 0.7 + 0.45 * hurt;
+      smokeParams.scale = 0.42 * size * (0.8 + 0.5 * hurt) * (stage === 1 ? 0.8 : 1);
+      smokeParams.alpha = (0.7 + 0.45 * hurt) * (stage === 1 ? 0.75 : 1);
       inherit(state, 0.15);
       for (; count > 0 && used < budget; count--) {
         const spot = pick(points.smoke, unit.parts);
@@ -174,9 +213,25 @@ export function create(ctx) {
         used += particles.emit('smoke', pos, smokeParams);
       }
     }
+    if (stage < 2) return used;
 
-    if (!(hp < DAMAGE_FX.fireBelow)) return used;
-    const crit = (DAMAGE_FX.fireBelow - hp) / DAMAGE_FX.fireBelow;
+    state.sparkIn -= dt;
+    if (state.sparkIn <= 0 && used < budget) {
+      const crit = stage > 2 ? clamp01((stages[2] - hp) / stages[2]) : 0;
+      // A sparking short every second or two in stage 2, a steady spitting in stage 3.
+      state.sparkIn = stage > 2 ? (0.25 + Math.random() * 0.75) * (1 - 0.55 * crit) : 1.2 + Math.random() * 1.8;
+      const spot = pick(points.fire, unit.parts);
+      if (spot) {
+        place(unit, spot, c, s);
+        inherit(state, 0.6);
+        sparkParams.count = Math.max(2, Math.round((stage > 2 ? 4 + 5 * crit : 3) * Math.min(2, size) * rate));
+        sparkParams.scale = 0.9 * Math.sqrt(size);
+        used += particles.emit('spark', pos, sparkParams);
+      }
+    }
+    if (stage < 3) return used;
+
+    const crit = clamp01((stages[2] - hp) / stages[2]);
     state.fire += (6 + 9 * crit) * Math.sqrt(points.fire.length) * rate * dt;
     count = Math.min(5, Math.floor(state.fire));
     state.fire = Math.min(1, state.fire - count);
@@ -194,19 +249,63 @@ export function create(ctx) {
         used += particles.emit('ember', pos, emberParams);
       }
     }
+    return used;
+  }
 
-    state.sparkIn -= dt;
-    if (state.sparkIn <= 0 && used < budget) {
-      state.sparkIn = (0.25 + Math.random() * 0.75) * (1 - 0.55 * crit);
-      const spot = pick(points.fire, unit.parts);
-      if (spot) {
-        place(unit, spot, c, s);
-        inherit(state, 0.6);
-        sparkParams.count = Math.max(2, Math.round((4 + 5 * crit) * Math.min(2, size) * rate));
-        sparkParams.scale = 0.9 * Math.sqrt(size);
-        used += particles.emit('spark', pos, sparkParams);
-      }
+  /** The break point of every shot-off part: dark smoke all the time, a spray of sparks now and then. */
+  function emitStumps(state, dt, particles, rate, budget) {
+    const unit = state.unit, c = Math.cos(unit.yaw), s = Math.sin(unit.yaw);
+    const lost = [];
+    for (const stump of state.stumpPoints) if ((unit.parts >> stump.bit) & 1) lost.push(stump);
+    if (!lost.length) return 0;
+    let used = 0;
+    const at = stump => {
+      pos[0] = unit.x + stump.x * c + stump.z * s;
+      pos[1] = unit.y + stump.y;
+      pos[2] = unit.z - stump.x * s + stump.z * c;
+    };
+    state.stumpSmoke += 2.4 * Math.sqrt(lost.length) * rate * dt;
+    let count = Math.min(4, Math.floor(state.stumpSmoke));
+    state.stumpSmoke = Math.min(1, state.stumpSmoke - count);
+    for (let i = 0; i < 3; i++) { color0[i] = mix(SMOKE_LIGHT[i], SMOKE_DARK[i], 0.8); color1[i] = mix(SMOKE_LIGHT_END[i], SMOKE_DARK_END[i], 0.8); }
+    smokeParams.alpha = 0.85;
+    inherit(state, 0.15);
+    for (; count > 0 && used < budget; count--) {
+      const stump = lost[Math.floor(Math.random() * lost.length)];
+      at(stump);
+      smokeParams.scale = 0.3 * Math.min(3, Math.max(0.6, stump.size));
+      used += particles.emit('smoke', pos, smokeParams);
     }
+    state.stumpSparkIn -= dt;
+    if (state.stumpSparkIn <= 0 && used < budget) {
+      state.stumpSparkIn = (0.6 + Math.random() * 1.4) / Math.sqrt(lost.length);
+      const stump = lost[Math.floor(Math.random() * lost.length)];
+      at(stump);
+      dir[0] = 0; dir[1] = 1; dir[2] = 0;
+      inherit(state, 0.6);
+      sparkParams.count = Math.max(2, Math.round(4 * rate));
+      sparkParams.scale = 0.9 * Math.sqrt(Math.min(3, Math.max(0.6, stump.size)));
+      used += particles.emit('spark', pos, sparkParams);
+    }
+    return used;
+  }
+
+  function emitUnit(state, dt, particles, tier, budget) {
+    const unit = state.unit;
+    if (dt > 0) {
+      const dx = unit.x - state.x, dy = unit.y - state.y, dz = unit.z - state.z;
+      // A jump this large is a teleport or a unit that was out of the set for a while.
+      if (dx * dx + dy * dy + dz * dz < 16) {
+        const blend = 1 - Math.exp(-dt * 10);
+        state.vx += (dx / dt - state.vx) * blend; state.vy += (dy / dt - state.vy) * blend; state.vz += (dz / dt - state.vz) * blend;
+      } else state.vx = state.vy = state.vz = 0;
+    }
+    state.x = unit.x; state.y = unit.y; state.z = unit.z;
+    const rate = state.lod * tier;
+    const size = Math.min(3.4, Math.max(0.9, Math.sqrt(unit.def.height / 2.1)));
+    let used = 0;
+    if (state.stage) used += emitStages(state, dt, particles, rate, budget, size);
+    if (state.stumps && used < budget) used += emitStumps(state, dt, particles, rate, budget - used);
     return used;
   }
 

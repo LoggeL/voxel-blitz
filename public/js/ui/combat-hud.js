@@ -37,8 +37,12 @@ const EMPTY = Object.freeze({});
 const VEHICLE_TYPE_LABELS = Object.freeze({ jeep: 'JEEP', tank: 'TANK', gunship: 'GUNSHIP', helicopter: 'ATTACK HELI', transport: 'TRANSPORT', plane: 'JET', jeep_at: 'AT JEEP',
   aa: 'MOBILE AA', mortar: 'MORTAR', boat: 'PATROL BOAT', fpv: 'FPV DRONE', artillery: 'ROCKET TRUCK' });
 const TITANFALL_MINION_ID = /^tfg\d+$/;
-/** Armour hit confirmations: yellow when the hit did damage, a white spark when the armour shrugged it off. */
-const ARMOR_MARKS = Object.freeze({ armor: 'vb-armor-hit', spark: 'vb-armor-spark' });
+/**
+ * Armour hit confirmations: yellow when the hit did damage, a white spark when the armour shrugged it off.
+ * `part` and `block` are the Invasion unit marks for a breakable part and a shot that was blocked outright
+ * (shared/invasion/hit-fx.js); only invasion-weakpoints.css draws them.
+ */
+const ARMOR_MARKS = Object.freeze({ armor: 'vb-armor-hit', spark: 'vb-armor-spark', part: 'vb-armor-part', block: 'vb-armor-block' });
 
 function nowDefault() {
   return typeof performance !== 'undefined' && typeof performance.now === 'function'

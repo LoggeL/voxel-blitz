@@ -1,5 +1,7 @@
-/* Invasion hit feel (public/js/invasion/fx/weakpoints.js): the shared hitmarker's two armour marks and
-   two damage-number tones. combat/feedback.js picks them from the hit event's `uf`. */
+/* Invasion hit feel (public/js/invasion/fx/weakpoints.js): the shared hitmarker's four armour marks and
+   four damage-number tones. combat/feedback.js picks them from the hit event's `uf`
+   (shared/invasion/hit-fx.js): weak point = thick orange X, part = gold plus, plating = grey tick,
+   blocked = two steel bars with a red glow. */
 
 /* Weak point: thick orange cross. */
 body[data-invasion] #hitmarker.vb-armor-hit:not(.vb-kill)::before,
@@ -18,6 +20,44 @@ body[data-invasion] #hitmarker.vb-armor-spark:not(.vb-kill)::after {
   opacity: 0.65;
   width: 7px;
   height: 2px;
+}
+
+/* A breakable part took damage: a gold plus, the shape tells it from the weak point's X. */
+body[data-invasion] #hitmarker.vb-armor-part:not(.vb-kill)::before,
+body[data-invasion] #hitmarker.vb-armor-part:not(.vb-kill)::after {
+  background: #ffd24a;
+  box-shadow: 0 0 8px #ffb000, 0 0 2px #fff4c8;
+  width: 17px;
+  height: 3px;
+}
+body[data-invasion] #hitmarker.vb-armor-part:not(.vb-kill)::before { transform: translate(-50%, -50%) rotate(0deg); }
+body[data-invasion] #hitmarker.vb-armor-part:not(.vb-kill)::after { transform: translate(-50%, -50%) rotate(90deg); }
+
+/* Blocked: nothing got through. Two flat steel bars, like a shield, with a red edge. */
+body[data-invasion] #hitmarker.vb-armor-block:not(.vb-kill)::before,
+body[data-invasion] #hitmarker.vb-armor-block:not(.vb-kill)::after {
+  background: #c3ccd8;
+  box-shadow: 0 0 6px #ff3a2a99;
+  width: 16px;
+  height: 2px;
+  opacity: 0.9;
+}
+body[data-invasion] #hitmarker.vb-armor-block:not(.vb-kill)::before { transform: translate(-50%, calc(-50% - 4px)) rotate(0deg); }
+body[data-invasion] #hitmarker.vb-armor-block:not(.vb-kill)::after { transform: translate(-50%, calc(-50% + 4px)) rotate(0deg); }
+
+body[data-invasion] .dmgnum.vb-part {
+  color: #ffd24a;
+  font-size: 24px;
+  text-shadow: 0 0 8px rgba(255, 176, 0, 0.7), 1px 1px 0 rgba(0, 0, 0, 0.9);
+}
+
+/* The word replaces the number: small, cold and spaced out. */
+body[data-invasion] .dmgnum.vb-block {
+  color: #c3ccd8;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-shadow: 0 0 6px rgba(255, 58, 42, 0.6), 1px 1px 0 rgba(0, 0, 0, 0.9);
 }
 
 body[data-invasion] .dmgnum.vb-weak {

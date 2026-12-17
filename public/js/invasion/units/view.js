@@ -5,7 +5,9 @@
  * per unit and sampled at the presented server time, so units move as smoothly as remote players.
  * Units outside the camera frustum are neither posed nor uploaded. A dead unit leaves `units` at once,
  * plays its model's DYING pose for DEATH_S seconds (falling if it died in the air) and then breaks from
- * that pose into a wreck whose parts fall, scorch and dissolve. When a zone with `hp` is destroyed, the model parts
+ * that pose into a wreck whose parts fall, scorch and dissolve. A heavy or siege unit keeps its biggest few parts:
+ * they stay on the field, dark and unmoving, until the match ends or newer scrap pushes them out (SCRAP_CAP).
+ * When a zone with `hp` is destroyed, the model parts
  * listed in the model's `breaks[zoneId]` (default: the part named like the zone) and their children break
  * off as debris and stay hidden; `view.onBreak(unit, zoneId, [x, y, z])` fires for the sparks.
  *
@@ -40,6 +42,15 @@ const WRECK_KEEP = 3, BREAK_KEEP = 2;
 const WRECK_SHED_AT = 1.4, WRECK_SHED_FAST = 0.35, WRECK_SHED_S = 0.6;
 const LOD_FROM = 40, LOD_RATIO = 0.0042, LOD_KEEP = 4;
 const TOMBSTONE_MS = 15000;
+/**
+ * Scrap: the largest parts of a heavy or siege wreck (not the giant ones, not the specks) are frozen where they
+ * lie when the wreck ends. They are pushed with the live units every frame, no simulation, up to SCRAP_CAP
+ * pieces for the whole field, oldest out first. A shot-off part of such a unit leaves one piece.
+ */
+const SCRAP_ARMOR = new Set(['heavy', 'siege']);
+const SCRAP_CAP = 40, SCRAP_PER_WRECK = 3, SCRAP_PER_BOSS = 4, SCRAP_PER_BREAK = 1;
+const SCRAP_MIN_RADIUS = 0.35, SCRAP_MAX_RADIUS = 4.5;
+const SCRAP_FAR = 160, SCRAP_GLOW = 0.04, SCRAP_SCORCH = 1;
 const GRAVITY = 16;
 /** Added to the scorch channel of an ascended unit's instances (see createUnitMaterial). */
 export const ELITE_FLAG = 2;
@@ -59,6 +70,17 @@ const FALL_CAP_S = 4;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const smooth = x => { const t = x < 0 ? 0 : x > 1 ? 1 : x; return t * t * (3 - 2 * t); };
 const seedOf = n => { const s = Math.sin(n * 12.9898 + 4.1414) * 43758.5453; return s - Math.floor(s); };
+
+/** Where a wreck part is now: its pose matrix spun around its own centre and moved by its drift. */
+function wreckMatrix(p, out) {
+  const c = p.centre;
+  out.makeRotationAxis(_axis.copy(p.axis), p.angle);
+  const e = out.elements;
+  e[12] = c.x + p.ox - (e[0] * c.x + e[4] * c.y + e[8] * c.z);
+  e[13] = c.y + p.oy - (e[1] * c.x + e[5] * c.y + e[9] * c.z);
+  e[14] = c.z + p.oz - (e[2] * c.x + e[6] * c.y + e[10] * c.z);
+  return out.multiply(p.matrix);
+}
 
 const _m = new THREE.Matrix4();
 const _local = new THREE.Matrix4();
@@ -298,13 +320,14 @@ export class UnitView {
     this.units = new Map();
     this.dying = new Map();
     this.wrecks = [];
+    this.scrap = [];
     this.tombstones = new Map();
     this.poser = new Poser();
     this.input = createPoseInput();
     this.latest = -Infinity;
     this.now = 0;
     this.clock = 0;
-    this.stats = { units: 0, visible: 0, dying: 0, wrecks: 0, draws: 0 };
+    this.stats = { units: 0, visible: 0, dying: 0, wrecks: 0, scrap: 0, draws: 0 };
     this._scratch = {};
     this._targets = [];
     this._disposed = false;
@@ -503,6 +526,7 @@ export class UnitView {
     }
     if (this.dying.size) this._updateDying(step, rt, t, cull ? camera : null);
     this._updateWrecks(step, cull);
+    if (this.scrap.length) this._updateScrap(cull ? camera : null);
     let draws = 0;
     for (const type of this.types.values()) if (type) draws += type.end();
     if (this.tombstones.size) {
@@ -511,7 +535,7 @@ export class UnitView {
     }
     const stats = this.stats;
     stats.units = this.units.size; stats.visible = visible; stats.dying = this.dying.size;
-    stats.wrecks = this.wrecks.length; stats.draws = draws;
+    stats.wrecks = this.wrecks.length; stats.scrap = this.scrap.length; stats.draws = draws;
     return stats;
   }
 
@@ -609,7 +633,7 @@ export class UnitView {
       out.multiplyScalar(1 / len);
       const floor = ground + Math.min(part.radius * 0.35, Math.max(0.05, centre.y - ground));
       parts.push({
-        i, matrix: type.world[i].clone(), centre,
+        i, matrix: type.world[i].clone(), centre, rest: floor - ground,
         ox: 0, oy: 0, oz: 0, angle: 0,
         vx: falls ? (out.x * (0.6 + Math.random() * 1.8) + (Math.random() - 0.5)) * (0.4 + big) * calm : 0,
         vy: falls ? (0.6 + Math.random() * 2.6) * big * calm : 0,
@@ -626,8 +650,13 @@ export class UnitView {
       const bySize = parts.slice().sort((a, b) => type.parts[b.i].radius - type.parts[a.i].radius);
       const keep = only || height < 2.8 ? BREAK_KEEP : WRECK_KEEP;
       for (let k = keep; k < bySize.length; k++) bySize[k].shed = k < keep + 4 ? WRECK_SHED_AT : WRECK_SHED_FAST;
+      if (SCRAP_ARMOR.has(unit.def.armor)) {
+        const size = unit.scale || 1;
+        const pieces = bySize.filter(p => { const r = type.parts[p.i].radius * size; return r >= SCRAP_MIN_RADIUS && r <= SCRAP_MAX_RADIUS; });
+        for (const p of pieces.slice(0, only ? SCRAP_PER_BREAK : unit.def.boss ? SCRAP_PER_BOSS : SCRAP_PER_WRECK)) { p.scrap = true; p.shed = 0; }
+      }
     }
-    this.wrecks.push({ type, parts, mode, elite: unit.scale > 1,
+    this.wrecks.push({ type, parts, mode, elite: unit.scale > 1, scale: unit.scale || 1, ground,
       x: unit.x, y: unit.y + height / 2, z: unit.z, radius: height + unit.def.radius * 2 + 4, age: 0, scorch: played ? 0.55 : 0, flash: played ? 0.4 : 1,
       life: !falls ? FADE_S : only ? 6 : 10 + Math.min(8, height * 0.5) });
   }
@@ -636,7 +665,7 @@ export class UnitView {
     for (let w = this.wrecks.length - 1; w >= 0; w--) {
       const wreck = this.wrecks[w];
       wreck.age += dt;
-      if (wreck.age >= wreck.life) { this.wrecks.splice(w, 1); continue; }
+      if (wreck.age >= wreck.life) { this._settle(wreck); this.wrecks.splice(w, 1); continue; }
       let seen = true;
       if (cull) {
         _sphere.center.set(wreck.x, wreck.y, wreck.z);
@@ -663,15 +692,45 @@ export class UnitView {
         }
         const shed = p.shed ? (wreck.age - p.shed) / WRECK_SHED_S : 0;
         if (!seen || shed >= 1) continue;
-        const c = p.centre;
-        _local.makeRotationAxis(_axis.copy(p.axis), p.angle);
-        const e = _local.elements;
-        e[12] = c.x + p.ox - (e[0] * c.x + e[4] * c.y + e[8] * c.z);
-        e[13] = c.y + p.oy - (e[1] * c.x + e[5] * c.y + e[9] * c.z);
-        e[14] = c.z + p.oz - (e[2] * c.x + e[6] * c.y + e[10] * c.z);
-        _local.multiply(p.matrix);
-        wreck.type.push(p.i, _local, flash, glow * p.lit, shed > dissolve ? shed : dissolve, scorch + (wreck.elite ? ELITE_FLAG : 0));
+        wreckMatrix(p, _local);
+        // Scrap stays whole to the end, where it is handed to _settle.
+        wreck.type.push(p.i, _local, flash, glow * p.lit, p.scrap ? 0 : shed > dissolve ? shed : dissolve, scorch + (wreck.elite ? ELITE_FLAG : 0));
       }
+    }
+  }
+
+  /** A wreck is over: its scrap pieces stay where they lie, on top of whatever has been piled up there since. */
+  _settle(wreck) {
+    if (wreck.mode !== 'wreck') return;
+    for (const p of wreck.parts) {
+      if (!p.scrap) continue;
+      const part = wreck.type.parts[p.i], c = p.centre;
+      let oy = p.oy;
+      if (this.groundAt) {
+        // The rubble heap of the death rises in the seconds after it (server destruction.js): rest on it, not in it.
+        const from = c.y + p.oy + 6, top = this.groundAt(c.x + p.ox, from, c.z + p.oz);
+        // groundAt answers `from` itself when the column holds no block.
+        if (top < from && top > wreck.ground - 3) oy += Math.min(top + p.rest - (c.y + p.oy), 14);
+      }
+      p.oy = oy;
+      const matrix = wreckMatrix(p, new THREE.Matrix4());
+      const radius = part.radius * wreck.scale + 0.2;
+      this.scrap.push({ type: wreck.type, i: p.i, matrix, x: c.x + p.ox, y: c.y + oy, z: c.z + p.oz, radius,
+        lit: p.lit, scorch: SCRAP_SCORCH + (wreck.elite ? ELITE_FLAG : 0) });
+    }
+    if (this.scrap.length > SCRAP_CAP) this.scrap.splice(0, this.scrap.length - SCRAP_CAP);
+  }
+
+  _updateScrap(camera) {
+    const eye = camera?.position;
+    for (const piece of this.scrap) {
+      if (eye) {
+        if ((piece.x - eye.x) ** 2 + (piece.y - eye.y) ** 2 + (piece.z - eye.z) ** 2 > SCRAP_FAR * SCRAP_FAR) continue;
+        _sphere.center.set(piece.x, piece.y, piece.z);
+        _sphere.radius = piece.radius;
+        if (!_frustum.intersectsSphere(_sphere)) continue;
+      }
+      piece.type.push(piece.i, piece.matrix, 0, SCRAP_GLOW * piece.lit, 0, piece.scorch);
     }
   }
 
@@ -747,6 +806,7 @@ export class UnitView {
     this.units.clear();
     this.dying.clear();
     this.wrecks.length = 0;
+    this.scrap.length = 0;
     this.tombstones.clear();
     this.latest = -Infinity;
     for (const type of this.types.values()) { type?.begin(); type?.end(); }
@@ -758,6 +818,7 @@ export class UnitView {
     this.units.clear();
     this.dying.clear();
     this.wrecks.length = 0;
+    this.scrap.length = 0;
     for (const type of this.types.values()) type?.dispose();
     this.types.clear();
     this.material.dispose();
