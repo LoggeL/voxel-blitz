@@ -37,7 +37,9 @@ function damageMetadata(damage) {
   if (!damage || !Number.isFinite(damage.healthDamage) || !Number.isFinite(damage.overkill)) return {};
   return { healthDamage: round(Math.max(0, damage.healthDamage), D2),
     overkill: damage.lethal ? round(Math.max(0, damage.overkill), D2) : 0,
-    lethal: !!damage.lethal };
+    lethal: !!damage.lethal,
+    // Invasion: the hit came from a defence structure (credited to its builder, but no shot of the builder's).
+    ...(damage.structure ? { sf: 1 } : {}) };
 }
 
 /** Damage feedback. v = impact point; damage describes the accepted post-armor hit. */

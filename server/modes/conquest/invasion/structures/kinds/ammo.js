@@ -1,12 +1,15 @@
 // AMMO CRATE: defenders on foot standing next to it get magazines, grenades and
 // gadget rounds, and heal once they have been out of fire for a moment.
 // Client: ['crate_use', id] when somebody is served.
+import { supplyDefender } from '../../supply.js';
 import { voxelKind } from './_voxel.js';
 
 export const AMMO_SPEC = Object.freeze({
   reach: 2.6, pulseMs: 500,
   healPerSecond: 16, healAfterHitMs: 2500,
   magEveryMs: 2000, grenadeEveryMs: 6000, gadgetEveryMs: 10000, bandageEveryMs: 8000,
+  // Arriving at the crate fills the whole belt at once (the trickle alone took a magazine per two seconds); again after this long.
+  fillEveryMs: 20000, fill: Object.freeze({ mags: 8, sidearm: 8, grenades: 4, gadgetRound: true }),
 });
 
 function inReach(s, p) {
@@ -18,19 +21,25 @@ function inReach(s, p) {
 function serve(s, p, ctx, now) {
   const roles = ctx.policy.roles, id = String(p.id), R = AMMO_SPEC;
   let c = s.data.served.get(id);
-  if (!c) s.data.served.set(id, c = { magAt: now, grenadeAt: now, gadgetAt: now, bandageAt: now + R.bandageEveryMs });
+  if (!c) s.data.served.set(id, c = { fillAt: now, magAt: now, grenadeAt: now, gadgetAt: now, bandageAt: now + R.bandageEveryMs });
   let any = false;
   const max = p.maxHp ?? 100;
   if (p.hp < max && now - (roles?.damagedAt?.(p) ?? -Infinity) >= R.healAfterHitMs && now - (p.lastDamagedAt ?? -Infinity) >= R.healAfterHitMs) {
     p.hp = Math.min(max, p.hp + R.healPerSecond * R.pulseMs / 1000);
     any = true;
   }
-  const opts = { mags: 0, grenades: 0, gadgetRound: false, bandages: 0 };
-  if (now >= c.magAt) { opts.mags = 1; c.magAt = now + R.magEveryMs; }
-  if (now >= c.grenadeAt) { opts.grenades = 1; c.grenadeAt = now + R.grenadeEveryMs; }
-  if (now >= c.gadgetAt) { opts.gadgetRound = true; c.gadgetAt = now + R.gadgetEveryMs; }
+  const fill = now >= c.fillAt;
+  const opts = fill ? { ...R.fill, bandages: 0 } : { mags: 0, grenades: 0, gadgetRound: false, bandages: 0 };
+  if (fill) {
+    c.fillAt = now + R.fillEveryMs;
+    c.magAt = now + R.magEveryMs; c.grenadeAt = now + R.grenadeEveryMs; c.gadgetAt = now + R.gadgetEveryMs;
+  } else {
+    if (now >= c.magAt) { opts.mags = 1; c.magAt = now + R.magEveryMs; }
+    if (now >= c.grenadeAt) { opts.grenades = 1; c.grenadeAt = now + R.grenadeEveryMs; }
+    if (now >= c.gadgetAt) { opts.gadgetRound = true; c.gadgetAt = now + R.gadgetEveryMs; }
+  }
   if (now >= c.bandageAt) { opts.bandages = 1; c.bandageAt = now + R.bandageEveryMs; }
-  if ((opts.mags || opts.grenades || opts.gadgetRound || opts.bandages) && roles?.supply?.(p, opts)?.any) any = true;
+  if ((opts.mags || opts.grenades || opts.gadgetRound || opts.bandages) && supplyDefender(ctx.policy, p, opts).any) any = true;
   return any;
 }
 

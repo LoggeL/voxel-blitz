@@ -148,7 +148,7 @@ export class DeployScreen {
 
   setOpen(open, killerInfo = null) {
     const next = !!open;
-    if (next && !this.open) { this.readied = false; this.refused = null; this._resend = false; this.lockNote = null; this.focusKit = null; this.focusUpgrade = null; this.padHull = null; this.announceKits.clear(); }
+    if (next && !this.open) { this._reopened = true; this.readied = false; this.refused = null; this._resend = false; this.lockNote = null; this.focusKit = null; this.focusUpgrade = null; this.padHull = null; this.announceKits.clear(); }
     const opening = next && !this.open;
     this.open = next;
     this.root.hidden = !next;
@@ -340,6 +340,8 @@ export class DeployScreen {
   update({ cq, self, players, vehicles, nowMs, mapItems = [], meta = null }) {
     if (!this.open || !cq || !self) return null;
     this._modelArgs = { cq, self, players, vehicles, nowMs };
+    // Invasion: every life starts on the front line (the default), not on the rear line picked in an earlier one.
+    if (this._reopened) { this._reopened = false; if (cq.invasion) this.selection.spawn = 'hq'; }
     const model = this._buildModel();
     if (!model) return null;
     if (model.spawn !== this.selection.spawn) {

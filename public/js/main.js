@@ -266,7 +266,7 @@ class Game {
           }
           if (event.kind === 'projectileUpdate') this.vehicleFx?.correctMissile(event);
           else this.vehicleFx?.handleEvent(event, this.myId);
-          if (event.kind === 'kill' && event.killer === this.myId && event.victim !== this.myId) this.bumpStattrak(event);
+          if (event.kind === 'kill' && event.killer === this.myId && event.victim !== this.myId && !event.sf) this.bumpStattrak(event);
           // Own RIPTIDE stock (embedded discs, fabrication queue) feeds the fabricate gauge.
           if (event.kind === 'glaiveStock' && event.id === this.myId) this.weapon?.adoptGlaiveStock(event);
           // Only the authoritative catch of an own RIPTIDE disc plays the horn clamp.

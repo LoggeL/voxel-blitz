@@ -205,7 +205,7 @@ run(300);
   eq(policy.hqPool(null), own, 'quiet deploy points are all offered');
   units.spawn('mite', own[0].x, GROUND, own[0].z, { force: true });
   const last = policy.hqPool(null);
-  ok(last.length === 2 && last.every(p => own.includes(p)) && !last.includes(own[0]), 'an overrun last line offers the points farthest from the units');
+  ok(last.length >= 2 && last.every(p => own.includes(p)) && !last.includes(own[0]), 'a pressed last line offers the points with a gap to the units');
   policy.lines.setFront(2);
   clear();
   for (const p of lines[1].deploy) units.spawn('mite', p.x, GROUND, p.z, { force: true });

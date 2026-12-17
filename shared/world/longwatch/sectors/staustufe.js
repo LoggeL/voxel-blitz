@@ -113,7 +113,7 @@ const line = {
   deploy: [[268, 140], [264, 150], [262, 160], [264, 170], [268, 180], [272, 190]].map(([x, z]) => [x + 0.5, z + 0.5, YAW_EAST]),
   airEntry: [[494, 64, 42], [504, 160, 46], [494, 256, 42]],
   vehiclePads: [
-    { type: 'tank', x: 272.5, z: 176.5, yaw: YAW_EAST },
+    { type: 'tank', x: 248.5, z: 160.5, yaw: YAW_EAST },
     { type: 'jeep', x: 262.5, z: 206.5, yaw: YAW_EAST },
     { type: 'jeep_at', x: 270.5, z: 220.5, yaw: YAW_EAST },
     { type: 'helicopter', x: 252.5, z: 118.5, yaw: YAW_EAST },

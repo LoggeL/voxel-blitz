@@ -33,7 +33,7 @@ import { MortarSystem } from './mortars.js';
 import { FpvSystem } from './fpv-drones.js';
 import { upgradeCode, upgradeScale } from '../../shared/vehicle-upgrades.js';
 import { advanceBoat, boatPlacement, boatSwimExit, sinkBoatWreck, updateBoatAttitude } from './boat.js';
-import { stepUnitContacts } from './vehicles-invasion.js';
+import { haulOutOfPit, stepUnitContacts } from './vehicles-invasion.js';
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(n) ? n : 0));
 const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
@@ -1831,6 +1831,7 @@ export class VehicleSystem {
     // A disabled hull that cannot move under throttle reports immobilized.
     if (v.disabled && Math.abs(controls.throttle) > 0.1 && Math.hypot(v.x - previous.x, v.z - previous.z) < 0.02 * dt) v.stuckFor += dt;
     else v.stuckFor = 0;
+    if (this.engine.mode?.policy?.choir) haulOutOfPit(this, v, controls, previous, dt);
   }
   /** Damage a ground hull and every hull blocking its pose (x, z) by each
    * one's share of the closing speed (HULL_CRASH_RULES). True when a hull,

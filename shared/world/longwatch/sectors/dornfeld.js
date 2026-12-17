@@ -26,7 +26,7 @@ const line = {
   // [x, z, height over the ground]
   airEntry: [[975, 64, 38], [985, 160, 42], [975, 256, 38]],
   vehiclePads: [
-    { type: 'tank', x: 764.5, z: 131.5, yaw: YAW_EAST },
+    { type: 'tank', x: 742.5, z: 139.5, yaw: YAW_EAST },
     { type: 'jeep', x: 756.5, z: 195.5, yaw: YAW_EAST },
     { type: 'jeep_at', x: 768.5, z: 206.5, yaw: YAW_EAST },
     { type: 'helicopter', x: 741.5, z: 127.5, yaw: YAW_EAST },

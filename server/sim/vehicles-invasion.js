@@ -110,6 +110,39 @@ export function stepUnitContacts(system) {
   }
 }
 
+// ---- tank recovery ----------------------------------------------------------
+
+/**
+ * A tracked hull wedged in a blast crater (radius 5 and up: the rim is a wall to its tracks) is hauled out onto
+ * the first standing ground ahead once the driver has held the throttle for `seconds` without progress.
+ * Only inside a pit (the rim stands `rim` above the hull on `sides` of 8 points `ring` m out), so a wall is no shortcut.
+ */
+export const PIT_RULES = Object.freeze({ seconds: 1.5, throttle: 0.5, progress: 0.1, ring: 9, rim: 1.5, sides: 5, reach: Object.freeze([3, 16]) });
+
+export function haulOutOfPit(system, v, controls, previous, dt) {
+  const R = PIT_RULES;
+  if (vehicleDef(v).handling !== 'tracked' || Math.abs(controls.throttle) < R.throttle || Math.hypot(v.x - previous.x, v.z - previous.z) >= R.progress * dt) { v.pitFor = 0; return false; }
+  if ((v.pitFor = (v.pitFor || 0) + dt) < R.seconds) return false;
+  v.pitFor = 0;
+  let high = 0;
+  for (let i = 0; i < 8; i++) {
+    const top = system.ground(v.x + Math.cos(i * Math.PI / 4) * R.ring, v.z + Math.sin(i * Math.PI / 4) * R.ring, v.y, 8, 1);
+    if (top != null && top >= v.y + R.rim) high++;
+  }
+  if (high < R.sides) return false;
+  const [near, far] = R.reach, dir = vehicleDirection(v.yaw), sign = Math.sign(controls.throttle);
+  for (let d = near; d <= far; d++) {
+    const x = v.x + dir[0] * d * sign, z = v.z + dir[2] * d * sign, top = system.ground(x, z, v.y, 8, 1);
+    if (top == null) continue;
+    const floor = system.placement({ ...v, y: top }, x, z);
+    if (floor == null || !system.clearHull(v, x, floor, z)) continue;
+    Object.assign(v, { x, y: floor, z, speed: 0, leftTrackSpeed: 0, rightTrackSpeed: 0 });
+    system.fallSpeeds.delete(v.id);
+    return true;
+  }
+  return false;
+}
+
 // ---- gunship crosshair ------------------------------------------------------
 
 /**

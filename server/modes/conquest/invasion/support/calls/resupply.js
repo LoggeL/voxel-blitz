@@ -6,16 +6,17 @@
 // match.conquest.invasion.calls.resupply.active: [[serial, x, y, z, landAt, expiresAt, uses]].
 import { DEFENDER_TEAM } from '../../../../../../shared/invasion/rules.js';
 import { callerOf, groundUnder, round2 } from '../blast.js';
+import { supplyDefender } from '../../supply.js';
 
 export const RESUPPLY = Object.freeze({
   descentMs: 4500, lifeMs: 60000, uses: 10, reach: 3.6, pulseMs: 300, perSoldierMs: 8000,
-  grant: Object.freeze({ mags: 8, grenades: 4, gadgetRound: true, bandages: 2 }),
+  grant: Object.freeze({ mags: 8, sidearm: 8, grenades: 4, gadgetRound: true, bandages: 2 }),
 });
 
 function serve(call, ctx, p, now) {
   const { policy } = ctx, d = call.data, id = String(p.id);
   if (now - (d.served.get(id) ?? -Infinity) < RESUPPLY.perSoldierMs) return false;
-  const given = policy.roles?.supply?.(p, RESUPPLY.grant);
+  const given = supplyDefender(policy, p, RESUPPLY.grant);
   const max = Number.isFinite(p.maxHp) && p.maxHp > 0 ? p.maxHp : 100;
   const heal = Math.max(0, max - p.hp);
   if (heal > 0) {
