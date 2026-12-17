@@ -4,6 +4,8 @@ export const CONTACT_INFO = Object.freeze({
   acolyte: { role: 'LINE INFANTRY', tip: 'Volley rifle. Weak point: chest core.' },
   scythe: { role: 'SPRINTER', tip: 'Blades that hack through walls. Weak point: chest core.' },
   moth: { role: 'DRONE', tip: 'Circles overhead and stings with arcs. Look up.' },
+  candle: { role: 'SUICIDE DRONE', tip: 'Fast, explodes on contact. Shoot it early; a shot-off pod sends it wide.' },
+  zealot: { role: 'SPRAY INFANTRY', tip: 'Sprints and sprays. Shoot the ammo pack on its back to trip it.' },
   bellringer: { role: 'WALL BREAKER', tip: 'Carries a charge to your wall. Shoot the bell to set it off early.' },
   warden: { role: 'SHIELD BEARER', tip: 'Tower shield stops bullets. Flank it, weak point: back core.' },
   hound: { role: 'LEAPER', tip: 'Jumps over walls. Weak point: neck core.' },

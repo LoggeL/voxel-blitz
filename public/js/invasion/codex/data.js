@@ -123,6 +123,18 @@ const COPY = {
     blurb: "Rebuilds bridges, levels the road for the big machines and raises field turrets.",
     tip: "Kill it first and the heavies stay stuck.",
   },
+  candle: {
+    role: 'Suicide drone',
+    blurb: 'A small, fast flyer that arcs in on the nearest soldier, hull or wall and goes off on contact.',
+    tip: 'Shoot it early and shoot it in swarms; a pod shot off sends it wide, both bring it down.',
+    zones: { wingL: 'Fan pod', wingR: 'Fan pod' },
+  },
+  zealot: {
+    role: 'Spray infantry',
+    blurb: 'Sprints at the line spraying a belt-fed rifle: loud, wild and cheap, and it bites up close.',
+    tip: 'Shoot the ammunition pack on its back to trip it, or the rifle to leave it with its teeth.',
+    zones: { gun: 'Rifle', pack: 'Ammo pack' },
+  },
   cathedral: {
     role: 'Titan',
     blurb: 'The last hymn: four guns, shell salvos, fresh infantry, and no wall stops it.',

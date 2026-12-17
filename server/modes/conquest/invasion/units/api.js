@@ -85,6 +85,10 @@
 //   if (tank) api.missile(u, { target: tank, homing: 2.5, damage: 90, style: 'rocket' });
 //   api.damageVehicle(u, tank, 180, { cls: 'at' });   for (const v of api.vehiclesNear(u.x, u.z, 10)) ...
 //
+// SMOKE: a canister that arcs to a point and blooms into a sight-blocking cloud (the shared smoke system,
+// so soldiers, bots, turrets and other units are blinded by it alike). Callers keep their own budget.
+//   api.smoke(u, { to: [x, y, z], flightMs: 1100, radius: 5, durationMs: 9000 });
+//
 // TELEGRAPHS and ordnance: rings fill up over `ms`; lobs and missiles are drawn in flight on the client.
 //   api.strike(u, { x, y, z, radius: 6, ms: 2200, damage: 90, structureDamage: 900, style: 'mortar' }); // ring, then boom
 //   api.lob(u, { from: api.localToWorld(u, [0, 4, 0]), to: [t.x, t.y, t.z], flightMs: 2400, radius: 5 });
@@ -101,6 +105,7 @@ import { nearestCombatPoint } from '../../../../../shared/player-hitboxes.js';
 import { UNIT_STATE } from '../../../../../shared/invasion/wire.js';
 import { evHit, hitFrom } from '../../../../protocol/events.js';
 import { destroyBlockDirect } from '../../../../sim/combat.js';
+import { applyNearMisses, collectNearMisses } from '../../../../sim/suppression.js';
 import { markLaunched } from '../../../../sim/player.js';
 import { occupantHitPose, occupantShielded } from '../../../../sim/vehicle-damage.js';
 import { findFloor, fluid, NAV_CLASSES } from './nav.js';
@@ -640,7 +645,7 @@ export function createApi(system) {
     },
 
     /** One bullet or bolt from the unit: soldiers, then hulls, then walls. Returns { end, victim }. */
-    hitscan(u, { from = null, to, damage = 10, spread = 0, style = 'bolt', range = 120 }) {
+    hitscan(u, { from = null, to, damage = 10, spread = 0, style = 'bolt', range = 120, suppress = false }) {
       const o = from ?? [u.x, u.y + u.def.height * 0.75, u.z];
       let dx = to[0] - o[0], dy = to[1] - o[1], dz = to[2] - o[2];
       let d = Math.hypot(dx, dy, dz) || 1;
@@ -675,6 +680,11 @@ export function createApi(system) {
         const s = wall ? structures().atCell(wall.x, wall.y, wall.z) : null;
         if (s) structures().damage(s.id, damage, u);
       }
+      // Opt in: a spray that misses still rattles the soldiers it passes (shared with player fire).
+      if (suppress) {
+        const ctx = engine.contexts.combat;
+        applyNearMisses(collectNearMisses(u.body, o, end, ctx), victim ? new Set([victim]) : null, ctx);
+      }
       u.body.shotSeq++;
       api.fx('shot', u.n, round2(o[0]), round2(o[1]), round2(o[2]), round2(end[0]), round2(end[1]), round2(end[2]), style);
       return { end, victim: victim ? String(victim.id) : null };
@@ -688,6 +698,14 @@ export function createApi(system) {
       u.body.shotSeq++;
       api.fx('lob', u.n, round2(o[0]), round2(o[1]), round2(o[2]), round2(to[0]), round2(to[1]), round2(to[2]), Math.round(flightMs), style);
       if (telegraph) api.fx('telegraph', round2(to[0]), round2(to[1]), round2(to[2]), radius, Math.round(flightMs), style);
+    },
+
+    /** A smoke canister from the unit to `to`: after `flightMs` it blooms into a cloud that blocks sight. */
+    smoke(u, { from = null, to, flightMs = 1100, radius = 5, durationMs = 9000 }) {
+      const o = from ?? [u.x, u.y + u.def.height, u.z];
+      system.ordnance.push({ kind: 'smoke', at: engine.now + flightMs, x: to[0], y: to[1], z: to[2], radius, durationMs });
+      u.body.shotSeq++;
+      api.fx('lob', u.n, round2(o[0]), round2(o[1]), round2(o[2]), round2(to[0]), round2(to[1]), round2(to[2]), Math.round(flightMs), 'smoke');
     },
 
     /** A flying charge. `target` is [x,y,z] or a findEnemy result; `homing` is its turn rate in rad/s. */
@@ -1196,6 +1214,11 @@ export function createApi(system) {
       let boom = false;
       if (o.kind === 'blast') {
         if (now >= o.at) api.explode(o.x, o.y, o.z, o.opts); else list[keep++] = o;
+        continue;
+      }
+      if (o.kind === 'smoke') {
+        if (now < o.at) list[keep++] = o;
+        else engine.projectiles.smoke.deployField({ id: `veil-${++system.blastSerial}`, x: o.x, y: o.y, z: o.z, radius: o.radius, durationMs: o.durationMs }, now);
         continue;
       }
       if (o.kind === 'lob') boom = now >= o.at;

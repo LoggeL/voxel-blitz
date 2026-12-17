@@ -20,8 +20,10 @@ import cathedral from './cathedral.js';
 import basilica from './basilica.js';
 import vigil from './vigil.js';
 import mason from './mason.js';
+import candle from './candle.js';
+import zealot from './zealot.js';
 
-export const UNIT_DEFS = Object.freeze([mite, acolyte, scythe, moth, bellringer, warden, hound, cantor, deacon, sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason]);
+export const UNIT_DEFS = Object.freeze([mite, acolyte, scythe, moth, bellringer, warden, hound, cantor, deacon, sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason, candle, zealot]);
 export const UNIT_IDS = Object.freeze(UNIT_DEFS.map((def) => def.id));
 const CODES = new Map(UNIT_IDS.map((id, code) => [id, code]));
 

@@ -217,6 +217,14 @@ export const LINES = Object.freeze({
     "Mason unit. It rebuilds what you break. Put it down first.",
     "Engineer on the field. If it reaches that gap, the heavies come across.",
   ]),
+  'sight.candle': light([
+    'CANDLES. Suicide drones, fast and low. Shoot them early or get behind something solid.',
+    'Burners incoming! They blow on contact. Do not stand in the open.',
+  ]),
+  'sight.zealot': light([
+    'ZEALOTS. Wild spray, lots of noise. Shoot the ammo pack on their backs to trip them.',
+    'Runners with belt guns. They cannot aim but they can sure make you duck.',
+  ]),
   'sight.abbot': line('boss', 85, 25000, [
     'ABBOT. Siege tank. Rifles are useless: rockets, AT turrets, or the core on its rear.',
     'That is an ABBOT. Keep it off the wall and get somebody around to the rear core.',
