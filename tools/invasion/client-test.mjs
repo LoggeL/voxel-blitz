@@ -26,7 +26,7 @@ console.error = (...args) => { errors.push(args.map(String).join(' ')); };
 const onlyAt = process.argv.indexOf('--only');
 const ONLY = onlyAt >= 0 ? process.argv[onlyAt + 1] : null;
 if (ONLY && !UNIT_IDS.includes(ONLY)) throw new Error(`unknown unit ${ONLY}`);
-assert.equal(UNIT_IDS.length, 18);
+assert.equal(UNIT_IDS.length, 21);
 assert.deepEqual(Object.keys(UNIT_MODELS).sort(), [...UNIT_IDS].sort(), 'one model per unit def');
 const { material } = createUnitMaterial();
 const poser = new Poser();

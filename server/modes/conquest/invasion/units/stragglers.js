@@ -22,7 +22,7 @@ export const STRAGGLERS = Object.freeze({
 const S = STRAGGLERS;
 const TIMED = new Set([UNIT_STATE.WINDUP, UNIT_STATE.ATTACK, UNIT_STATE.SPECIAL, UNIT_STATE.SPECIAL2]);
 /** Bosses keep their own script; an ARK leaves by itself after its drop. */
-const exempt = u => u.def.boss || u.type === 'ark';
+const exempt = u => u.def.boss || u.def.static || u.type === 'ark';
 
 export class Stragglers {
   constructor(policy) {
@@ -31,12 +31,12 @@ export class Stragglers {
   }
 
   get active() {
-    const waves = this.policy.waves, alive = this.policy.units.aliveCount;
+    const waves = this.policy.waves, alive = this.policy.units.mobileCount;
     return waves?.phase === 'assault' && waves.queue.length === 0 && alive > 0 && alive <= S.count;
   }
 
   /** `match.conquest.invasion.stragglers`: how many are left at the end of a wave, else 0. */
-  get left() { return this.active ? this.policy.units.aliveCount : 0; }
+  get left() { return this.active ? this.policy.units.mobileCount : 0; }
 
   nearestHuman(u) {
     const policy = this.policy;

@@ -39,6 +39,12 @@ export class UnitSystem {
 
   get now() { return this.engine.now; }
   get aliveCount() { return this.units.size; }
+  /** Units that belong to a wave: emplacements (`def.static`) neither hold a wave open nor fill its caps. */
+  get mobileCount() {
+    let n = 0;
+    for (const u of this.units.values()) if (!u.def.static) n++;
+    return n;
+  }
 
   reset() {
     for (const u of this.units.values()) u.alive = false;

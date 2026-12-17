@@ -30,6 +30,9 @@ export const PROFILES = Object.freeze({
   abbot: P(4.2, 'treads', 0, 'treads', 52, 210),
   organist: P(4.5, 'walk', 1.25, 'servo', 82, 210, { pipes: true }),
   cathedral: P(10, 'boss', 3.3, 'servo', 41, 430, { pipes: true, bell: true }),
+  basilica: P(8, 'treads', 0, 'treads', 38, 380),
+  vigil: P(1.6, 'walk', 1, 'servo', 240, 60),
+  mason: P(1.4, 'walk', 0.9, 'servo', 280, 55),
 });
 
 const derived = new Map();

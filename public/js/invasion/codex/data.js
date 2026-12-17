@@ -107,6 +107,21 @@ const COPY = {
     tip: 'Break the pipes to silence it; an airstrike works best while it stands to fire.',
     zones: { pipes: 'Pipe core' },
   },
+  basilica: {
+    role: "Mobile fortress",
+    blurb: "A tracked fortress with heavy guns that builds new machines while it rolls.",
+    tip: "Strip its guns, then burn down the factory core.",
+  },
+  vigil: {
+    role: "Field turret",
+    blurb: "A gun the Choir bolts into ground it has taken.",
+    tip: "It cannot move: break it from cover or with explosives.",
+  },
+  mason: {
+    role: "Combat engineer",
+    blurb: "Rebuilds bridges, levels the road for the big machines and raises field turrets.",
+    tip: "Kill it first and the heavies stay stuck.",
+  },
   cathedral: {
     role: 'Titan',
     blurb: 'The last hymn: four guns, shell salvos, fresh infantry, and no wall stops it.',

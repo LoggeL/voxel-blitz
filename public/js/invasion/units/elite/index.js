@@ -17,5 +17,8 @@ import plowshare from './plowshare.js';
 import abbot from './abbot.js';
 import organist from './organist.js';
 import cathedral from './cathedral.js';
+import basilica from './basilica.js';
+import vigil from './vigil.js';
+import mason from './mason.js';
 
-export const ELITE_FX = Object.freeze({ mite, acolyte, scythe, moth, bellringer, warden, hound, cantor, deacon, sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral });
+export const ELITE_FX = Object.freeze({ mite, acolyte, scythe, moth, bellringer, warden, hound, cantor, deacon, sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason });

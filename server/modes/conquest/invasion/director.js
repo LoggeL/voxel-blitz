@@ -290,7 +290,7 @@ export class Director {
       this._stepPushes(now);
       return null;
     }
-    if (units.aliveCount > 0) { this._unstall(now); return null; }
+    if (units.mobileCount > 0) { this._unstall(now); return null; }
     this.lastWaveHeld = !this.lineLost;
     if (this.wave >= INVASION_RULES.waves) return 'cleared';
     this._build(now, INVASION_RULES.buildMs + (this.lineLost ? INVASION_RULES.build.lossMs : 0));
@@ -312,11 +312,11 @@ export class Director {
     const overdue = now - this.pushAt >= rules.pushMaxMs;
     if (this.pushLeft > 0) {
       if (now >= this.nextGroupAt) this._releaseGroup(now);
-      if (overdue && this.pushLeft > 0 && this.pushIndex < last && this.policy.units.aliveCount < this.aliveCap) this._startPush(this.pushIndex + 1, now);
+      if (overdue && this.pushLeft > 0 && this.pushIndex < last && this.policy.units.mobileCount < this.aliveCap) this._startPush(this.pushIndex + 1, now);
       return;
     }
     if (this.pushIndex >= last) { this.pushLeft = this.queue.length; return; }
-    const alive = this.policy.units.aliveCount;
+    const alive = this.policy.units.mobileCount;
     if (overdue || alive <= Math.max(3, Math.ceil(this.pushSize * rules.pushClearShare))) this._startPush(this.pushIndex + 1, now);
   }
 
@@ -327,7 +327,7 @@ export class Director {
 
   _unstall(now) {
     const units = this.policy.units;
-    if (units.aliveCount !== this.lastAlive) { this.lastAlive = units.aliveCount; this.activeAt = this.hitAt = now; return; }
+    if (units.mobileCount !== this.lastAlive) { this.lastAlive = units.mobileCount; this.activeAt = this.hitAt = now; return; }
     if (now < this.stallAt) return;
     this.stallAt = now + 500;
     const post = this.policy.lines.objective();
@@ -336,6 +336,7 @@ export class Director {
     if (walls < this.stallWalls) this.activeAt = now;
     this.stallWalls = walls;
     for (const u of units.units.values()) {
+      if (u.def.static) continue;
       const seen = u.data._stall ??= { x: u.x, z: u.z, shots: u.body.shotSeq };
       if ((u.x - seen.x) ** 2 + (u.z - seen.z) ** 2 > 16 || u.body.shotSeq !== seen.shots) {
         seen.x = u.x; seen.z = u.z; seen.shots = u.body.shotSeq;
@@ -348,7 +349,7 @@ export class Director {
     }
     if (this.hitAt > this.activeAt) this.activeAt = this.hitAt;
     if (now - this.activeAt < STALL_MS && now - this.hitAt < STALL_MAX_MS) return;
-    for (const u of units.list()) units.kill(u, { silent: true });
+    for (const u of units.list()) if (!u.def.static) units.kill(u, { silent: true });
   }
 
   _releaseGroup(now) {
@@ -371,7 +372,7 @@ export class Director {
     for (; taken < this.pushLeft && taken < this.queue.length && released < size; taken++) {
       const type = this.queue[taken];
       const big = type === rules.boss || type === rules.miniboss;
-      if (failed.has(type) || (!big && units.aliveCount >= cap)) { kept.push(type); continue; }
+      if (failed.has(type) || (!big && units.mobileCount >= cap)) { kept.push(type); continue; }
       const u = this.spawnOne(type, line, rect, { side, safe });
       if (!u) { kept.push(type); failed.add(type); continue; }
       released++;
@@ -388,8 +389,8 @@ export class Director {
       // A group that could not place anyone (caps, soldiers on the entry) tries again soon.
       this.nextGroupAt = now + 1500;
       const waiting = [...failed].every(type => units.countOf(type) >= (defOf(type)?.maxAlive ?? Infinity));
-      if (units.aliveCount < cap && !waiting) this.blockedSince ??= now;
-      if (units.aliveCount === 0 && this.blockedSince !== null && now - this.blockedSince > UNPLACEABLE_MS) {
+      if (units.mobileCount < cap && !waiting) this.blockedSince ??= now;
+      if (units.mobileCount === 0 && this.blockedSince !== null && now - this.blockedSince > UNPLACEABLE_MS) {
         this.queue.splice(0, this.pushLeft);
         this.pushLeft = 0;
         this.blockedSince = null;

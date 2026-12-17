@@ -205,6 +205,18 @@ export const LINES = Object.freeze({
     'ORGANIST. Walking artillery. When the ring appears, move. The pipes on top are the weak point.',
     'That is their artillery. Get out there and put rockets into its pipes.',
   ]),
+  'sight.basilica': line('boss', 90, 30000, [
+    "That is no walker. That is a factory on tracks. Kill it before it builds an army.",
+    "Basilica inbound. It builds as it rolls, so do not let it get comfortable.",
+  ]),
+  'sight.vigil': medium([
+    "They are digging in. Field turret ahead, take it down.",
+    "Vigil turret is up. It will not move, so make it pay for that.",
+  ]),
+  'sight.mason': medium([
+    "Mason unit. It rebuilds what you break. Put it down first.",
+    "Engineer on the field. If it reaches that gap, the heavies come across.",
+  ]),
   'sight.abbot': line('boss', 85, 25000, [
     'ABBOT. Siege tank. Rifles are useless: rockets, AT turrets, or the core on its rear.',
     'That is an ABBOT. Keep it off the wall and get somebody around to the rear core.',

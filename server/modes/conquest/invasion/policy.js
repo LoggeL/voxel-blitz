@@ -615,7 +615,7 @@ export class InvasionPolicy extends ConquestPolicy {
         wave: waves.wave, waves: INVASION_RULES.waves, phase: waves.phase, difficulty: this.difficulty,
         phaseEndsAt: Number.isFinite(waves.phaseEndsAt) ? Math.round(waves.phaseEndsAt) : null,
         front: this.lines.front, lines: this.lines.snapshot(),
-        hostiles: { alive: this.units.aliveCount, queued: waves.queue.length }, threat: waves.threat,
+        hostiles: { alive: this.units.mobileCount, queued: waves.queue.length }, threat: waves.threat,
         // waveName, character, total, fresh, push (assault) and next (build phase forecast).
         ...waves.snapshot(this.now),
         fallback: this.lines.fallbackSnapshot(), reclaim: this.lines.reclaimSnapshot(waves.phase),
