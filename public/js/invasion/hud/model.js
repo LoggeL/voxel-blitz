@@ -4,6 +4,7 @@
  */
 import { UNIT_DEFS } from '../../../../shared/invasion/units/index.js';
 import { UNIT_STATE, decodeUnit } from '../../../../shared/invasion/wire.js';
+import { openSides, sideWord } from './front.js';
 
 const clamp01 = value => Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
@@ -83,6 +84,13 @@ export function bossModel(state) {
   const hp = Math.max(0, boss.hp);
   return { name: boss.name, title: BOSS_TITLES[boss.name] ?? 'WAR ENGINE', fraction: clamp01(hp / boss.maxHp),
     hp: `${count(hp)} / ${count(boss.maxHp)}`, weak, guns };
+}
+
+/** The middle of the entry `side` of the front line, from the map statics, or null. */
+function entryOf(mapMeta, state, side) {
+  const line = mapMeta?.invasion?.lines?.find(l => l.n === state?.front);
+  const rect = line?.spawns?.find(r => r.side === side);
+  return rect ? { x: rect.x + (rect.w ?? 20) / 2, z: rect.z + (rect.d ?? 20) / 2 } : null;
 }
 
 /** Command post of line `n` from the map statics, or null. */
@@ -179,9 +187,26 @@ export function bannersFor(entry, state, mapMeta) {
     const [, key, title, detail, tone, ms, x, z, stripes, priority] = entry;
     return [{ key, tone, title, detail, ms, priority, stripes: !!stripes, target: Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null }];
   }
+  // A push is called: where it will come in from (an arrow to the entry when there is just one).
+  if (kind === 'push') {
+    const [, index, of, planned] = entry;
+    const sides = openSides(planned, (state?.closed ?? []).map(c => c.side));
+    if (!sides.length) return [];
+    return [{ key: `push:${state?.wave ?? 0}:${index}`, tone: 'enemy', title: `PUSH FROM ${sides.map(sideWord).join(' + ')}`,
+      detail: of > 1 ? `PUSH ${index} OF ${of}` : '', ms: 3400, priority: 3, target: sides.length === 1 ? entryOf(mapMeta, state, sides[0]) : null }];
+  }
+  // A fabricator went down: its entry stays shut for the next waves (the last open one never does).
+  if (kind === 'closure') {
+    const [, line, side, waves, through] = entry;
+    const key = `closure:${line}:${side}:${through}`;
+    if (waves > 0) {
+      return [{ key, tone: 'own', title: 'FABRICATOR DOWN', detail: `${sideWord(side)} ENTRY CLOSED FOR ${waves} WAVES`, ms: 5200, priority: 5 }];
+    }
+    return [{ key, tone: 'warn', title: 'FABRICATOR DOWN', detail: 'THE LAST ENTRY STAYS OPEN', ms: 4200, priority: 5 }];
+  }
   if (kind === 'breach') {
     const [, line, side, x, , z] = entry;
-    return [{ key: `breach:${line}:${side}`, tone: 'enemy', stripes: true, title: `BREACH · LINE ${line} ${String(side || 'CENTER').toUpperCase()}`,
+    return [{ key: `breach:${line}:${side}`, tone: 'enemy', stripes: true, title: `BREACH · LINE ${line} ${sideWord(side)}`,
       detail: '', ms: 4500, priority: 4, target: Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null }];
   }
   if (kind === 'supply' && entry[2] === 'retake') {

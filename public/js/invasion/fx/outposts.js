@@ -235,7 +235,7 @@ void main() {
   gl_FragColor = vec4( color, core * fade * band * opacity );
 }`;
 
-const SIDE_LABEL = { north: 'NORTH', center: 'CENTER', south: 'SOUTH' };
+const SIDE_LABEL = { north: 'NORTH', center: 'EAST', south: 'SOUTH' };
 
 /** Screen-space objective markers: diamond, health bar, distance; clamped to the edge off screen. */
 function createMarkers(doc) {

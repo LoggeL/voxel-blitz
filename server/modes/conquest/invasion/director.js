@@ -4,6 +4,7 @@
 import { UNIT_DEFS } from '../../../../shared/invasion/units/index.js';
 import { INVASION_RULES, WAVE_PLANS, eliteChance, teamScale, threatLevel, waveBudget } from '../../../../shared/invasion/rules.js';
 import { mulberry32 } from '../../../../shared/noise.js';
+import { OUTPOST_RULES } from './outposts.js';
 
 /** A wave's last stragglers are removed once all of them stood this long: no move, no shot, no hit, no wall damage, nobody on the post. */
 const STALL_MS = 45000;
@@ -115,6 +116,8 @@ export class Director {
     /** How many entries at the head of the queue belong to the running push. */
     this.pushLeft = 0;
     this.pushSize = 0;
+    /** Share of the running push that shut sides have taken away (see _trim). */
+    this.pushCut = 0;
     this.pushAt = 0;
     this.nextGroupAt = 0;
     this.blockedSince = null;
@@ -196,11 +199,63 @@ export class Director {
     this.pushIndex = index;
     // Units the last push could not place yet come in with this one.
     this.pushLeft += push.units.length;
+    this.pushCut = 0;
+    this._trim(push, this.pushLeft - push.units.length, this.pushLeft);
     this.pushSize = this.pushLeft;
     this.pushAt = Math.max(this.holdUntil, now + (index === 0 ? rules.firstSpawnMs : rules.lullMs));
     this.nextGroupAt = this.pushAt;
     this.blockedSince = null;
     this.policy.fx.push(['push', index + 1, this.plan.pushes.length, push.sides, Math.round(this.pushAt - now)]);
+  }
+
+  /** Closed sides of the front line (a fabricator went down, outposts.js). */
+  _closedSides() {
+    const n = this.policy.lines?.frontLine()?.n;
+    return n === undefined ? [] : this.policy.outposts?.closedSides(n) ?? [];
+  }
+
+  /**
+   * The share of `push` that shut sides take away: the forge that fed them is gone. The wave as a whole
+   * gives up at most OUTPOST_RULES.maxCut of what the director bought (bosses are not part of it), so
+   * every push's share is scaled to fit.
+   */
+  _cutShare(push) {
+    const closed = this._closedSides(), rules = INVASION_RULES.director;
+    if (!closed.length || !this.plan) return 0;
+    const cost = p => p.units.reduce((n, id) => n + (id === rules.miniboss || defOf(id)?.boss ? 0 : defOf(id)?.cost ?? 0), 0);
+    const part = p => p.sides.filter(side => closed.includes(side)).length / p.sides.length;
+    let total = 0, cut = 0;
+    for (const p of this.plan.pushes) { const c = cost(p); total += c; cut += c * part(p); }
+    return part(push) * (cut > total * OUTPOST_RULES.maxCut ? total * OUTPOST_RULES.maxCut / cut : 1);
+  }
+
+  /** Take the closed sides' share out of queue[from, to), the units of `push` that have not entered yet. */
+  _trim(push, from, to) {
+    const share = this._cutShare(push);
+    if (!(share > this.pushCut) || !(this.pushCut < 1)) return;
+    const more = (share - this.pushCut) / (1 - this.pushCut), rules = INVASION_RULES.director;
+    // Bosses stay, and so does the first of every type still to be introduced.
+    const keep = new Set((this.plan?.fresh ?? []).filter(id => !this.introduced.has(id)));
+    const gone = [];
+    let credit = 0;
+    for (let i = from; i < to; i++) {
+      const id = this.queue[i], def = defOf(id);
+      if (!def || def.boss || id === rules.miniboss || keep.delete(id)) continue;
+      credit += more * def.cost;
+      if (credit >= def.cost / 2) { credit -= def.cost; gone.push(i); }
+    }
+    for (let k = gone.length - 1; k >= 0; k--) this.queue.splice(gone[k], 1);
+    this.pushLeft -= gone.length;
+    this.total -= gone.length;
+    this.pushCut = share;
+  }
+
+  /** A fabricator shut a side of `line` while its push is walking in: the rest of that push shrinks too. */
+  onSideClosed(line) {
+    if (this.phase !== 'assault' || !this.plan || !(this.pushLeft > 0) || line !== this.policy.lines.front) return;
+    const push = this.plan.pushes[this.pushIndex];
+    // Leftovers of earlier pushes sit at the head of the queue; this push's own units behind them.
+    this._trim(push, this.pushLeft - Math.min(this.pushLeft, push.units.length), this.pushLeft);
   }
 
   /** Debug: call the next push now, or let the running one enter at once. */

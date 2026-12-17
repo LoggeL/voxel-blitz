@@ -1,15 +1,19 @@
-// Choir fabricators on the approach to the front line: voxel forges beside the
-// enemy entries that the players push out to and blow up. Explosives and support
-// calls wear them down; they shed voxels and scorch as their hp drops and end as
-// a crater with wreckage. A destroyed one closes its side for the rest of the wave
-// (a line never loses all sides), pays supply and is rebuilt on a fresh site in a
-// later build phase, so the old wrecks stay and the ground gets rougher.
+// Choir fabricators behind the enemy entries of the front line: voxel forges that
+// the players push through the entry to and blow up. They stand past the entry
+// (seen from the post) and at least `postClear` m out, guarded by VIGIL field guns
+// that stay when the forge falls. Explosives and support calls wear them down; they
+// shed voxels and scorch as their hp drops and end as a crater with wreckage. A
+// destroyed one pays supply and shuts its side for `closeWaves` more waves (the
+// director sends no push, and a share of the wave's budget, there; a line never
+// loses all sides), then is rebuilt on a fresh site, so the old wrecks stay and the
+// ground gets rougher.
 // InvasionPolicy calls reset() per match and tick(dt) in seconds while the match is live.
 //
 // Replication is `inv_fx` (drawn by public/js/invasion/fx/outposts.js):
 //   ['outpost', id, line, sideName, hp01, x, y, z]   on change and every 2 s while it stands
 //   ['outpost_down', id, x, y, z]                    once, when it blows up
-// x, y, z is the centre of its footprint at feet level.
+//   ['closure', line, sideName, waves, through]      with it: `waves` > 0 when the side is shut, through that wave
+// x, y, z is the centre of its footprint at feet level. `closed` of the invasion snapshot lists the shut sides.
 import {
   AIR, BEDROCK, CORRUGATED_STEEL, FLUID_BLOCKS, MC_GLOWSTONE, MC_GOLD, MC_LEAVES, LEAVES, PINE_LEAVES,
   MOLTEN, PALE, RUST, SCORCHED_EARTH, SOOT_BRICK, STRUCTURE_GROUND, isSolidBlock,
@@ -34,8 +38,28 @@ export const OUTPOST_RULES = Object.freeze({
   editsPerTick: 220,
   emitMs: 2000,
   changeMs: 200,
-  /** None stands nearer the front post than `postClear`; the preferred spot is `postReach` out, toward its entry. */
-  postClear: 88, postReach: 108,
+  /**
+   * None stands nearer the front post than `postClear` (air; the way there is longer). The preferred spot is
+   * `behind` m past the middle of its entry, seen from the post, never nearer to it than `behindMin` and
+   * (where the ground allows) no deeper than `behindMax`.
+   */
+  postClear: 150, behind: 28, behindMin: 14, behindMax: 60,
+  /** Nor nearer than this to any command post. */
+  postRing: 40,
+  /**
+   * A destroyed fabricator shuts its side for this many waves after the running one, then is rebuilt. A wave
+   * gives up at most `maxCut` of its budget to shut sides (the director takes the push's share of the side).
+   */
+  closeWaves: 2, maxCut: 0.25,
+  /** VIGIL field guns put up with a fabricator: [from this wave on, guns]. They stay when it falls; `cap` is for all of them. */
+  guards: Object.freeze({
+    waves: Object.freeze([[3, 1], [5, 2], [8, 3]].map(row => Object.freeze(row))),
+    cap: 9,
+    /** Metres from its centre, and bearings off due west in the order they are tried. */
+    ring: Object.freeze([10, 12.5]),
+    bearings: Object.freeze([0.5, -0.5, 1.3, -1.3, 0, 2.1, -2.1, 1.0, -1.0, 1.7, -1.7]),
+    spacing: 9, retryMs: 2000, tries: 12,
+  }),
   /** After the front moves, its fabricators appear this much later. */
   frontDelayMs: 6000,
   /** A failed placement (no site, soldiers in the way) is tried again after this. */
@@ -122,9 +146,9 @@ export function createOutposts(policy) {
   let all = [];
   /** `${line}:${side}` -> the newest fabricator of that side. */
   let newest = new Map();
-  /** line -> Map(side -> wave the side is closed for). */
+  /** line -> Map(side -> the last wave the side is shut for). */
   let closures = new Map();
-  let edits = [], jobs = [], plan = null, ensures = [];
+  let edits = [], jobs = [], plan = null, ensures = [], guardJobs = [];
   let serial = 0, rand = mulberry32(0x0fab), phaseKey = '', frontSeen = null;
   let counted = new WeakSet();
   const stats = { built: 0, destroyed: 0, edits: 0 };
@@ -136,6 +160,7 @@ export function createOutposts(policy) {
   const solidAt = (x, y, z) => solid(block(x, y, z));
   /** The wave a closure counts for: the running one, or the one being prepared. */
   const waveNow = () => policy.waves.wave + (policy.waves.phase === 'build' ? 1 : 0);
+  const sideOpen = (line, side) => (closures.get(line)?.get(side) ?? 0) < waveNow();
 
   function write(x, y, z, id) {
     if (block(x, y, z) === id || owned(x, y, z)) return false;
@@ -172,7 +197,7 @@ export function createOutposts(policy) {
   function startFlood(line) {
     const size = dims(), post = line.def.post;
     let x0 = post.x - 20, x1 = post.x + 40;
-    for (const s of line.def.spawns ?? []) { x0 = Math.min(x0, s.x - 80); x1 = Math.max(x1, s.x + (s.w ?? 20) + 34); }
+    for (const s of line.def.spawns ?? []) { x0 = Math.min(x0, s.x - 80); x1 = Math.max(x1, s.x + (s.w ?? 20) + RULES.behind + 70); }
     x0 = Math.max(0, Math.floor(x0)); x1 = Math.min(size.sx - 1, Math.ceil(x1));
     const w = x1 - x0 + 1, reach = new Int16Array(w * size.sz).fill(-1);
     const px = Math.floor(post.x), pz = Math.floor(post.z);
@@ -213,13 +238,18 @@ export function createOutposts(policy) {
   function allowed(line, cx, cz, loose) {
     const layout = policy.layout, size = dims(), h = RULES.half;
     if (cx < h + 4 || cz < h + 4 || cx > size.sx - h - 5 || cz > size.sz - h - 5) return false;
+    // Inside the combat area, or the players could not get to it.
+    const area = policy.mapMeta?.conquest?.combatArea;
+    if (area && (cx - h < area.minX + 2 || cx + h + 1 > area.maxX - 2 || cz - h < area.minZ + 2 || cz + h + 1 > area.maxZ - 2)) return false;
     const post = line.def.post;
-    // East of the post and well out on the Choir's side: never at the flag.
+    // East of the post and far out on the Choir's side: never near the flag.
     if (cx < post.x + 20 || Math.hypot(cx + 0.5 - post.x, cz + 0.5 - post.z) < RULES.postClear) return false;
     const back = layout.bossEntry;
     if (back && cx > back.x - h - 8 && cx < back.x + back.w + h + 8 && cz > back.z - h - 8 && cz < back.z + back.d + h + 8) return false;
     if (laneDistance(layout, cx + 0.5, cz + 0.5) < (loose ? 7 : h + 6.5)) return false;
     for (const other of layout.lines) {
+      // Never on a command post: the ring must stay free to retake it.
+      if (Math.hypot(cx - other.post.x, cz - other.post.z) < RULES.postRing) return false;
       const b = other.buildZone;
       if (b && other.n === line.n && cx > b.x0 - h - 2 && cx < b.x1 + h + 2 && cz > b.z0 - h - 2 && cz < b.z1 + h + 2) return false;
       for (const s of other.spawns ?? []) {
@@ -256,27 +286,26 @@ export function createOutposts(policy) {
 
   function findSite(line, rect, f) {
     const w = rect.w ?? 20, d = rect.d ?? 20, post = line.def.post;
-    // Preferred: on the way from the post to the entry, far enough out to be a push and short of a deep entry.
-    const ex = rect.x + w / 2 - post.x, ez = rect.z + d / 2 - post.z, far = Math.hypot(ex, ez) || 1;
-    const out = Math.min(far - 22, RULES.postReach) / far;
-    const px = Math.round(post.x + ex * out), pz = Math.round(post.z + ez * out);
-    const spots = [], seen = new Set();
-    const add = (cx, cz) => {
-      if (seen.has(cx + cz * 4096)) return;
-      seen.add(cx + cz * 4096);
-      spots.push([cx, cz, Math.hypot(cx - px, (cz - pz) * 1.25)]);
-    };
-    for (let dx = -48; dx <= 48; dx += 3) for (let dz = -48; dz <= 48; dz += 3) add(px + dx, pz + dz);
-    // As far as behind the entry, for ground that takes nothing nearer.
-    const ix = Math.round(rect.x - 14), iz = Math.round(rect.z + d / 2);
-    for (let dx = -66; dx <= w + 40; dx += 3) for (let dz = -48; dz <= 48; dz += 3) add(ix + dx, iz + dz);
-    spots.sort((a, b) => a[2] - b[2]);
-    for (const loose of [false, true]) {
-      for (const [cx, cz] of spots) {
-        const ref = approachLevel(f, cx, cz);
-        if (ref < 0 || !allowed(line, cx, cz, loose)) continue;
-        const y0 = footingAt(cx, cz, ref, loose);
-        if (y0 >= 0) return { cx, y0, cz };
+    // Preferred: past the entry, seen from the post, so a push appears between the defenders and the forge.
+    const ex = rect.x + w / 2 - post.x, ez = rect.z + d / 2 - post.z, far = Math.hypot(ex, ez) || 1, ux = ex / far, uz = ez / far;
+    const px = Math.round(post.x + ux * (far + RULES.behind)), pz = Math.round(post.z + uz * (far + RULES.behind));
+    // Around that spot first, no deeper than `behindMax` past the entry; then (a river, a town in the way) further out.
+    for (const span of [48, 100]) {
+      const spots = [];
+      for (let dx = -span; dx <= span; dx += 3) {
+        for (let dz = -span; dz <= span; dz += 3) spots.push([px + dx, pz + dz, Math.hypot(dx, dz * 1.25)]);
+      }
+      spots.sort((a, b) => a[2] - b[2]);
+      // Strict ground, then looser ground, then (ground that takes nothing behind the entry) beside it.
+      for (const [loose, depth] of [[false, RULES.behindMin], [true, RULES.behindMin], [true, 0]]) {
+        for (const [cx, cz] of spots) {
+          const t = (cx + 0.5 - post.x) * ux + (cz + 0.5 - post.z) * uz;
+          if (t < far + depth || (span === 48 && t > far + RULES.behindMax)) continue;
+          const ref = approachLevel(f, cx, cz);
+          if (ref < 0 || !allowed(line, cx, cz, loose)) continue;
+          const y0 = footingAt(cx, cz, ref, loose);
+          if (y0 >= 0) return { cx, y0, cz };
+        }
       }
     }
     return null;
@@ -308,6 +337,10 @@ export function createOutposts(policy) {
     };
     all.push(rec);
     newest.set(`${line.n}:${side}`, rec);
+    // A standing forge means an open side, whatever an earlier one of the line left behind.
+    closures.get(line.n)?.delete(side);
+    const guns = guardCount(waveNow());
+    if (guns > 0) guardJobs.push({ rec, left: guns, at: engine.now, tries: RULES.guards.tries });
     stats.built++;
     return rec;
   }
@@ -322,7 +355,7 @@ export function createOutposts(policy) {
       if (!line || line.state === 'lost') return;
       const sides = (line.def.spawns ?? []).filter(rect => {
         const rec = newest.get(`${line.n}:${rect.side}`);
-        return !rec || (!rec.alive && job.rebuild && rec.downWave < waveNow());
+        return !rec || (!rec.alive && job.rebuild && rec.through < waveNow());
       });
       if (!sides.length) return;
       plan = { line, sides, rebuild: job.rebuild, flood: startFlood(line), ready: false, failed: false };
@@ -346,6 +379,53 @@ export function createOutposts(policy) {
     const pending = ensures.find(e => e.rebuild === rebuild);
     if (pending) pending.at = Math.min(pending.at, at);
     else ensures.push({ at, rebuild });
+  }
+
+  // --- guards ----------------------------------------------------------------
+
+  const guardCount = wave => {
+    let n = 0;
+    for (const [from, count] of RULES.guards.waves) if (wave >= from) n = count;
+    return n;
+  };
+  /** The VIGIL field guns that belong to a fabricator. Static units: they never count toward a wave. */
+  const guardGuns = () => [...policy.units.units.values()].filter(u => u.type === 'vigil' && u.data.guard);
+
+  /** Make room for `n` more guard guns: those of wrecked forges and fallen lines go first, the oldest first. */
+  function makeRoom(n) {
+    const standing = new Set(all.filter(r => r.alive).map(r => r.id));
+    const list = guardGuns().sort((a, b) => (standing.has(a.data.guard) - standing.has(b.data.guard)) || a.n - b.n);
+    for (let over = list.length + n - RULES.guards.cap, i = 0; over > 0 && i < list.length; over--, i++) policy.units.kill(list[i], { silent: true });
+  }
+
+  /** One field gun on the western half of `rec`, looking at the front post, or false when no spot is free right now. */
+  function placeGuard(rec) {
+    const em = policy.emplacements, G = RULES.guards, mine = guardGuns();
+    const post = policy.lines.get(rec.line)?.def.post;
+    if (!em || !post) return false;
+    for (const bearing of G.bearings) {
+      for (const r of G.ring) {
+        const x = Math.floor(rec.x - Math.cos(bearing) * r) + 0.5, z = Math.floor(rec.z + Math.sin(bearing) * r) + 0.5;
+        if (mine.some(u => (u.x - x) ** 2 + (u.z - z) ** 2 < G.spacing ** 2)) continue;
+        const y = em.floorAt(x, z, rec.y);
+        if (y === null || Math.abs(y - rec.y) > 3 || !em.clear(x, y, z)) continue;
+        makeRoom(1);
+        // `force`: the field guns of lost posts have their own cap (emplacements.js), these theirs.
+        return !!policy.units.spawn('vigil', x, y, z, { yaw: Math.atan2(x - post.x, z - post.z), elite: false, force: true, data: { guard: rec.id } });
+      }
+    }
+    return false;
+  }
+
+  function stepGuards(now) {
+    for (const job of guardJobs) {
+      if (now < job.at) continue;
+      if (placeGuard(job.rec)) { job.left--; job.at = now + 900; } else {
+        job.at = now + RULES.guards.retryMs;
+        if (--job.tries <= 0) job.left = 0;
+      }
+    }
+    guardJobs = guardJobs.filter(job => job.left > 0 && job.rec.alive);
   }
 
   // --- damage ----------------------------------------------------------------
@@ -376,16 +456,21 @@ export function createOutposts(policy) {
 
   function destroy(rec) {
     rec.alive = false;
-    const wave = waveNow();
-    rec.downWave = wave;
-    let closed = closures.get(rec.line);
-    if (!closed) closures.set(rec.line, closed = new Map());
     const spawns = policy.lines.get(rec.line)?.def.spawns ?? [];
-    // A line never loses its last entry.
-    if (spawns.some(s => s.side !== rec.side && closed.get(s.side) !== wave)) closed.set(rec.side, wave);
+    // A line never loses its last entry: that forge is only rebuilt in the next build phase.
+    const closes = spawns.some(s => s.side !== rec.side && sideOpen(rec.line, s.side));
+    // The side is shut for the rest of the running wave and `closeWaves` after it; rebuilt once that is over.
+    rec.through = closes ? policy.waves.wave + RULES.closeWaves : waveNow();
+    if (closes) {
+      let closed = closures.get(rec.line);
+      if (!closed) closures.set(rec.line, closed = new Map());
+      closed.set(rec.side, rec.through);
+    }
     stats.destroyed++;
     policy.fx.push(['outpost', rec.id, rec.line, rec.side, 0, rec.x, rec.y, rec.z]);
     policy.fx.push(['outpost_down', rec.id, rec.x, rec.y, rec.z]);
+    policy.fx.push(['closure', rec.line, rec.side, closes ? RULES.closeWaves : 0, rec.through]);
+    if (closes) policy.waves.onSideClosed?.(rec.line);
     policy.fx.push(['supply', policy.economy.income(RULES.reward), 'outpost']);
     // Edits still queued for the standing fabricator are void now.
     const [x0, y0, z0, x1, y1, z1] = rec.box;
@@ -497,7 +582,7 @@ export function createOutposts(policy) {
     reset() {
       // The voxels themselves go with the engine's world restore.
       all = []; newest = new Map(); closures = new Map();
-      edits = []; jobs = []; plan = null; ensures = [];
+      edits = []; jobs = []; plan = null; ensures = []; guardJobs = [];
       serial = 0; rand = mulberry32(0x0fab); phaseKey = ''; frontSeen = null;
       counted = new WeakSet();
       for (const key of Object.keys(stats)) stats[key] = 0;
@@ -523,6 +608,7 @@ export function createOutposts(policy) {
         }
       }
       stepPlacement(now);
+      if (guardJobs.length) stepGuards(now);
       if (all.length) scanCalls();
       if (jobs.length) {
         const due = jobs.filter(job => job.at <= now);
@@ -540,8 +626,14 @@ export function createOutposts(policy) {
       }
     },
     /** May the director spawn units on this side ('north'|'center'|'south') of this line? */
-    sideOpen(line, side) {
-      return closures.get(line)?.get(side) !== waveNow();
+    sideOpen,
+    /** The sides of `line` that are shut now, 'north' | 'center' | 'south'. */
+    closedSides(line) {
+      return [...(closures.get(line)?.keys() ?? [])].filter(side => !sideOpen(line, side));
+    },
+    /** `closed` of the invasion snapshot: the front line's shut sides and the last wave each is shut for. */
+    closedSnapshot(line) {
+      return [...(closures.get(line) ?? [])].filter(([side]) => !sideOpen(line, side)).map(([side, through]) => ({ side, through }));
     },
     /** The match's fabricators, standing and wrecked: `[{ id, line, side, x, y, z, hp, maxHp, alive }]`. */
     list() {

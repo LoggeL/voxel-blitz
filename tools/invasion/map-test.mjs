@@ -81,7 +81,7 @@ ok(inv.forge.x0 >= 880 && inv.forge.x1 <= 1023 && inv.forge.z0 < inv.forge.z1, '
 {
   // Bosses and the miniboss enter at the back of the Forge, whichever line is the front.
   const b = inv.bossEntry;
-  ok(b.x >= 920 && b.x + b.w <= 965 && b.z >= 140 && b.z + b.d <= 180, 'boss entry at the back centre of the Forge');
+  ok(b.x >= 950 && b.x + b.w <= 985 && b.z >= 140 && b.z + b.d <= 180, 'boss entry at the back centre of the Forge, 150 m from the first post');
   for (const cls of ['heavy', 'giant']) {
     const f = new FlowField({ solid: (x, y, z) => B.isSolidBlock(get(x, y, z)), blockAt: get, structures: () => null },
       cls, { x0: 740, z0: 0, x1: b.x + b.w + 16, z1: 320 }, inv.lines[0].post);

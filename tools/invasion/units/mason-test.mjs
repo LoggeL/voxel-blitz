@@ -154,8 +154,10 @@ policy.units.api.masonry.findJob = () => null;
 ok(policy.lines.setFront(2), 'the front is line 2');
 const builder = spawn('mason', 714.5, 120.5);
 builder.data.gunAt = 0;
-const built = runUntil(() => units.countOf('vigil') > 0, 60, park);
-const gun = units.list().find(u => u.type === 'vigil');
+// The guards of fabricators (data.guard) are VIGILs too; the mason's is the other kind.
+const fieldGuns = () => units.list().filter(u => u.type === 'vigil' && !u.data.guard);
+const built = runUntil(() => fieldGuns().length > 0, 60, park);
+const gun = fieldGuns()[0];
 ok(gun, `a VIGIL went up (${built.toFixed(1)} s)`);
 ok(built >= 5, 'after the welding time, not at once');
 ok(gun.state === S.SPECIAL && Math.abs(gun.yaw - Math.PI / 2) < 0.01, 'it unfolds facing west');

@@ -26,7 +26,7 @@ const line = {
   // Enemy entries lie about one line further east than the post's own sector: the Choir marches in.
   spawns: [
     { side: 'north', x: 564, z: 36, w: 10, d: 14 },
-    { side: 'center', x: 608, z: 146, w: 14, d: 24 },
+    { side: 'center', x: 630, z: 146, w: 14, d: 24 },
     { side: 'south', x: 553, z: 277, w: 10, d: 14 },
   ],
   deploy: [[428, 140], [424, 150], [422, 160], [424, 170], [428, 180], [432, 190]].map(([x, z]) => [x + 0.5, z + 0.5, YAW_EAST]),

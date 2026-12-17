@@ -1,6 +1,6 @@
-// Invasion fabricators on a synthetic map: they go up beside the enemy entries,
+// Invasion fabricators on a synthetic map: they go up behind the enemy entries,
 // only explosives and support calls wear them down, a destroyed one leaves a
-// crater, pays supply and closes its side for the wave, and comes back later.
+// crater, pays supply and shuts its side for two more waves, and comes back later.
 //   node tools/invasion/outposts-test.mjs
 import assert from 'node:assert/strict';
 import { GameEngine } from '../../server/game.js';
@@ -24,7 +24,7 @@ const lines = [{
   n: 1, name: 'LINE 1', flag: 'E', post: { ...spot(40, 100), radius: 12 },
   buildZone: { x0: 40, z0: 40, x1: 100, z1: 160 },
   spawns: Object.entries(sideZ).map(([side, z]) => ({ side, x: 210, z, w: 16, d: 16 })),
-  lanes: [{ id: 'mid', points: [[220, 100], [40, 100]] }],
+  lanes: [{ id: 'mid', points: [[256, 100], [40, 100]] }],
   deploy: [{ ...spot(12, 100), yaw: 0 }], airEntry: [{ x: 240, y: 30, z: 100 }], vehiclePads: [],
 }];
 const mapMeta = {
@@ -63,9 +63,10 @@ run(4000);
 ok(policy.phase === 'live', 'the match is live');
 eq(standing().map(r => r.side).sort(), ['center', 'north', 'south'], 'one fabricator per enemy entry');
 for (const r of standing()) {
-  ok(r.line === 1 && r.x > 40 + 30 && r.x < 214 && r.y === GROUND, `${r.side}: east of the post, west of the entry, on the ground`);
-  ok(Math.abs(r.z - (sideZ[r.side] + 8)) < 45, `${r.side}: toward its own entry`);
-  ok(Math.hypot(r.x - lines[0].post.x, r.z - lines[0].post.z) >= 85, `${r.side}: well out from the flag`);
+  const own = lines[0].spawns.find(s => s.side === r.side);
+  ok(r.line === 1 && r.y === GROUND && r.x - 4 > own.x + own.w, `${r.side}: on the ground, behind its entry`);
+  ok(Math.abs(r.z - (own.z + own.d / 2)) < 45, `${r.side}: toward its own entry`);
+  ok(Math.hypot(r.x - lines[0].post.x, r.z - lines[0].post.z) >= OUTPOST_RULES.postClear, `${r.side}: far out from the flag`);
   ok(lines[0].spawns.every(s => r.x + 4 < s.x || r.x - 4 > s.x + s.w || r.z + 4 < s.z || r.z - 4 > s.z + s.d), `${r.side}: outside the spawn rectangles`);
   ok(Math.abs(r.z - 100.5) > 9, `${r.side}: off the lane`);
   eq(world.getBlock(Math.floor(r.x), r.y + 2, Math.floor(r.z)), MOLTEN, `${r.side}: its furnace is built`);
@@ -114,6 +115,8 @@ ok(!op.list().find(r => r.id === center.id).alive, 'the orbital lance destroys i
 ok(fx('outpost_down').some(row => row[1] === center.id && row.length === 5), 'its end is announced');
 ok(policy.economy.supply >= supply + OUTPOST_RULES.reward, 'the team earns supply');
 ok(!op.sideOpen(1, 'center') && op.sideOpen(1, 'north') && op.sideOpen(1, 'south'), 'only its side is closed');
+eq(op.closedSnapshot(1), [{ side: 'center', through: 1 + OUTPOST_RULES.closeWaves }], 'for the rest of the wave and two more');
+ok(fx('closure').some(row => row[1] === 1 && row[2] === 'center' && row[3] === OUTPOST_RULES.closeWaves && row[4] === 3), 'the closure is announced');
 run(4500);
 {
   const cx = Math.floor(center.x), cz = Math.floor(center.z);
@@ -150,23 +153,35 @@ run(400);
 eq(standing().length, 0, 'all three are down');
 eq(['north', 'center', 'south'].filter(s => op.sideOpen(1, s)), ['south'], 'the last entry of a line stays open');
 
-// --- rebuild in a later build phase -----------------------------------------------
+// --- rebuild once the closure is over ---------------------------------------------
 run(3000);
 eq(standing().length, 0, 'nothing is rebuilt during the wave');
 const wrecks = op.list();
 phase('build', 1);
 run(4000);
-eq(standing().map(r => r.side).sort(), ['center', 'north', 'south'], 'the next build phase puts them up again');
+eq(standing().map(r => r.side), ['south'], 'the next build phase puts up the one that kept its entry open');
+phase('assault', 2);
+phase('build', 2);
+run(4000);
+eq(standing().map(r => r.side), ['south'], 'the shut sides stay empty through the second wave after');
+phase('assault', 3);
+phase('build', 3);
+run(4000);
+eq(standing().map(r => r.side).sort(), ['center', 'north', 'south'], 'and are rebuilt in the build phase after that');
 ok(standing().every(r => !wrecks.some(w => w.id === r.id || Math.hypot(w.x - r.x, w.z - r.z) < 10)), 'on fresh ground beside the wrecks');
-ok(['north', 'center', 'south'].every(s => op.sideOpen(1, s)), 'and every side is open for the next wave');
+ok(['north', 'center', 'south'].every(s => op.sideOpen(1, s)), 'every side is open again');
+eq(op.closedSnapshot(1), [], 'nothing is listed as closed');
 
-// --- destroyed while building: closed for the coming wave -------------------------
+// --- destroyed while building: shut for the coming wave and one more -------------
 op.damage(at('south').id, 1e6);
 ok(!op.sideOpen(1, 'south'), 'closed before the wave starts');
-phase('assault', 2);
+eq(op.closedSnapshot(1), [{ side: 'south', through: 3 + OUTPOST_RULES.closeWaves }], 'for the coming wave and the one after it');
+phase('assault', 4);
 ok(!op.sideOpen(1, 'south'), 'and through it');
-phase('build', 2);
-ok(op.sideOpen(1, 'south'), 'open again after it');
+phase('build', 4);
+ok(!op.sideOpen(1, 'south'), 'and the next');
+phase('build', 5);
+ok(op.sideOpen(1, 'south'), 'open again after that');
 
 op.reset();
 eq(op.list(), [], 'reset clears the match');

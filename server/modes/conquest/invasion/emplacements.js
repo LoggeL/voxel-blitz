@@ -5,7 +5,7 @@ import { FLUID_BLOCKS } from '../../../../shared/worlddata.js';
 import { VIGIL } from './units/behaviors/vigil.js';
 
 export const EMPLACEMENTS = Object.freeze({
-  /** Field guns standing at once, all sources together. */
+  /** Field guns standing at once, all sources together; the guards of fabricators (outposts.js) have their own cap. */
   cap: 10,
   /** Around a fallen post. They stand inside its radius, so retaking it means cracking them. */
   perPost: 3,
@@ -61,9 +61,17 @@ export function createEmplacements(policy) {
     return true;
   }
 
+  /** Field guns that are not a fabricator's. */
+  function fieldGuns() {
+    let n = 0;
+    for (const u of units().units.values()) if (u.type === 'vigil' && !u.data.guard) n++;
+    return n;
+  }
+
   function place(x, y, z) {
-    if (units().countOf('vigil') >= E.cap) return null;
-    return units().spawn('vigil', x, y, z, { yaw: WEST, elite: false });
+    if (fieldGuns() >= E.cap) return null;
+    // `force`: the type's own cap would count the fabricators' guards too.
+    return units().spawn('vigil', x, y, z, { yaw: WEST, elite: false, force: true });
   }
 
   function near(x, z, r) {
@@ -90,7 +98,7 @@ export function createEmplacements(policy) {
    * the defenders' deploy points, with an open field of fire. `{ x, y, z }` or null.
    */
   function forwardSite(u) {
-    if (units().countOf('vigil') >= E.cap) return null;
+    if (fieldGuns() >= E.cap) return null;
     const lines = policy.lines, goal = lines.objective();
     if (Math.hypot(u.x - goal.x, u.z - goal.z) < E.postClear + 3) return null;
     const gd = Math.hypot(goal.x - u.x, goal.z - u.z), fx = (goal.x - u.x) / gd, fz = (goal.z - u.z) / gd;
@@ -114,7 +122,7 @@ export function createEmplacements(policy) {
 
   return {
     reset() { jobs = []; },
-    get count() { return units().countOf('vigil'); },
+    get count() { return fieldGuns(); },
     get range() { return VIGIL.range; },
     place, clear, floorAt, forwardSite,
 

@@ -82,6 +82,24 @@ body:has(.invb:not([hidden]) :is(.invb-verdict, .invb-card):not([hidden])) .vb-c
 .inv-lines-info[data-phase="defeat"] .inv-count { color: var(--inv-red); font-size: 15px; }
 @keyframes inv-blink { 50% { opacity: 0.55; } }
 
+/* ------------------------------------------- where the Choir comes from */
+.inv-front {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 3px 8px;
+  margin-top: 6px; padding-top: 7px; border-top: 1px solid #ffffff17;
+  font-size: 12px; font-weight: 700; letter-spacing: 1.8px; white-space: nowrap;
+}
+.inv-side {
+  display: grid; place-items: center; box-sizing: border-box; width: 18px; height: 18px; font-style: normal; font-size: 11px; letter-spacing: 0;
+  color: var(--inv-grey); border: 1px solid #ffffff2b; border-radius: 3px;
+}
+.inv-side[data-state="push"] { color: #1a0b04; background: var(--inv-orange); border-color: var(--inv-orange); box-shadow: 0 0 9px #ff7a2eaa; }
+.inv-side[data-state="closed"] { border-style: dashed; opacity: 0.8; text-decoration: line-through; text-decoration-thickness: 2px; }
+.inv-front-title { margin-left: 4px; color: var(--inv-orange); }
+.inv-front[data-phase="build"] .inv-front-title { color: var(--inv-cyan); }
+.inv-front-text { color: #dbe6ee; }
+.inv-front-closed { flex-basis: 100%; text-align: center; font-size: 11px; letter-spacing: 1.4px; color: var(--inv-cyan); }
+.inv-front-text:empty, .inv-front-closed:empty { display: none; }
+
 /* ---------------------------------------------------------- ready row */
 .inv-ready {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; max-width: 456px;
@@ -232,6 +250,9 @@ body:has(#scoreboard.is-touch-open) .inv-hud { visibility: hidden; }
 .vb-touch-mode .inv-sep { height: 10px; margin: 0 2px; }
 .vb-touch-mode .inv-count { font-size: 12px; min-width: 20px; letter-spacing: 0.4px; }
 .vb-touch-mode .inv-lines-info[data-phase="assault"] .inv-count-label { display: none; }
+.vb-touch-mode .inv-front { gap: 2px 5px; margin-top: 2px; padding-top: 2px; font-size: 9px; letter-spacing: 0.6px; }
+.vb-touch-mode .inv-side { width: 12px; height: 12px; font-size: 8px; border-radius: 2px; }
+.vb-touch-mode .inv-front-closed { font-size: 8px; letter-spacing: 0.4px; }
 /* Portrait: READY and the post alert take the free slot under the minimap, banners the band above the crosshair. */
 .vb-touch-mode .inv-ready, .vb-touch-mode .inv-post { position: absolute; left: max(12px, env(safe-area-inset-left)); top: 272px; }
 .vb-touch-mode .inv-ready { padding: 3px 6px 3px 4px; gap: 4px 7px; max-width: 176px; }

@@ -84,7 +84,8 @@ export const INVASION_RULES = Object.freeze({
     points: Object.freeze([76, 128, 184, 240, 284, 290, 300, 310, 320, 270, 360, 404]),
     humanBase: 0.7,
     perHuman: 0.3,
-    perAlly: 0.1,
+    // An allied bot is worth a sixth of a human: they soak fire and add a little, but do not call for more of the Choir.
+    perAlly: 0.05,
     maxAllies: 12,
     /** Units one wave may consist of, whatever the budget. */
     maxUnits: 380,

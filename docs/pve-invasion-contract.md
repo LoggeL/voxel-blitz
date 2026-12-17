@@ -199,6 +199,9 @@ blocking structure as passable at a cost proportional to `hp / def.wallDps`.
   front,                                   // line number 1..5 currently defended
   lines: [{ n, name, flag, state: 'held'|'contested'|'lost', capture }], // capture 0..1
   hostiles: { alive, queued }, threat,     // threat 1..6
+  push: { n, of, sides, at } | null,       // assault: the running push; sides are 'north' | 'center' | 'south'
+  next: { wave, name, character, pushes, sides, fresh, boss } | null, // build phase: forecast, sides of the first push
+  closed: [{ side, through }],             // entries of the front line a destroyed fabricator keeps shut, through = last wave
   supply, ready: [playerId], readyNeeded,
   boss: null | { name, hp, maxHp, parts: [{ id, alive }] },
   structures: [...], calls: { [id]: { cost, readyAt } } }
@@ -235,6 +238,8 @@ Core kinds:
 ['custom', unitNumber, code, name, ...args]
 ['wall',  structureId, stage, x, y, z]
 ['breach', line, side, x, y, z]
+['push',  index, of, sides, msUntil]         // push `index` (1-based) of the wave is called; msUntil = its first group
+['closure', line, side, waves, through]      // a fabricator fell: `side` is shut for `waves` more waves (0: last entry, stays open)
 ['call',  callId, x, y, z, yaw256, ms]
 ['wave',  n, phase]
 ['line',  n, state]
@@ -462,5 +467,6 @@ list it in the report.
 | war-engine | `server/.../invasion/wardamage.js` (+ `wardamage/**`), `tools/invasion/wardamage-test.mjs` |
 | war-fx | `public/js/invasion/fx/wardamage.js` |
 | war `<sector>` | `shared/invasion/wardamage/<sector>.js` |
-| outposts | `server/.../invasion/outposts.js`, `tools/invasion/outposts-test.mjs` |
+| outposts | `server/.../invasion/outposts.js`, `tools/invasion/outposts-test.mjs`, `tools/invasion/front-rules-test.mjs` |
+| front-hud | `public/js/invasion/hud/front.js` (push sides, closed entries; also feeds the Conquest minimap compass) |
 | outposts-fx | `public/js/invasion/fx/outposts.js` |
