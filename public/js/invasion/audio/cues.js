@@ -208,6 +208,14 @@ export class Cues {
       rolloff: 0.8, priority: 3, travel: true });
   }
 
+  /** A shot the unit blocked outright (hit tag `block`, shared/invasion/hit-fx.js): it grinds off the plate. */
+  onHit(event) {
+    if (event?.kind !== 'hit' || event.uf !== 'block') return;
+    const pos = [Number(event.vx), Number(event.vy), Number(event.vz)];
+    if (!finitePos(pos) || this.mixer.distanceTo(pos) > 70 || !this._gate('block', 0.28)) return;
+    this.mixer.play(S.scrape(), { cat: 'impact', pos, gain: 0.3, ref: 4, max: 70, priority: 0.8 });
+  }
+
   _shot([, n, x, y, z, tx, ty, tz, style]) {
     const from = [x, y, z];
     const key = this._launch(n, from, style);

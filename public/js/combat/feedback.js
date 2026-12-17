@@ -12,6 +12,7 @@ import { FLUID_BLOCKS } from '../../../shared/world/blocks.js';
 import { closestBulletFlyby, BULLET_FLYBY_COOLDOWN_MS, BULLET_FLYBY_RADIUS } from './bullet-flyby.js';
 import { bearingDeg } from '../ui/damage-direction.js';
 import { isUnitId } from '../../../shared/invasion/wire.js';
+import { HIT_MARK, hitMarkBright, isDefenceWeapon, UNIT_FX } from '../../../shared/invasion/hit-fx.js';
 import { unitDisplayName } from '../invasion/unit-names.js';
 
 export { bearingDeg };
@@ -282,8 +283,10 @@ export class CombatFeedback {
         if (ev.attacker === myId && !localVictim) {
           const visible = this.isImpactVisible(ev);
           if (visible) {
-            this.hud.hitmark(ev.uf === 'weak' ? 'armor' : ev.uf === 'armor' ? 'spark' : ev.hs ? 'head' : 'body');
-            this.sfx.hitmark(ev.hs || ev.uf === 'weak');
+            // A defence's shot is credited to its builder, but it is not the builder's own.
+            const own = !(unitVictim && isDefenceWeapon(ev.w));
+            if (own) this.hud.hitmark(HIT_MARK[ev.uf] ?? (ev.hs ? 'head' : 'body'));
+            if (own && ev.uf !== UNIT_FX.BLOCK) this.sfx.hitmark(ev.hs || hitMarkBright(ev.uf));
             if (meleeKind) this.hud.gameplay?.meleeHitmark?.(meleeKind);
           }
           this.spawnDamageNumber(ev, visible);
@@ -306,7 +309,7 @@ export class CombatFeedback {
           this.localDeath(ev.killer, { headshot: ev.hs, event: ev });
         } else {
           if (!isUnitId(ev.victim)) this.roster.death(ev.victim, undefined, ev);
-          if (ev.killer === myId) {
+          if (ev.killer === myId && !(isUnitId(ev.victim) && isDefenceWeapon(ev.w))) {
             // Kill confirmation outranks the body/head mark of the lethal hit.
             this.hud.hitmark(ev.hs ? 'killHead' : 'kill');
             if (!this.sfx.playCosmetic?.(this.getSelfRow()?.cosmetics?.sound, 'kill')) this.sfx.killConfirm?.(!!ev.hs);
@@ -436,7 +439,8 @@ export class CombatFeedback {
     // Weak-point and plating hits (`ev.uf`) are drawn by invasion/fx/weakpoints.js.
     if (!ev.uf) this.effects.impacts?.spawnParticles(pos[0], pos[1], pos[2], ev.hs ? 9 : 5, ev.hs ? 0xff7a1c : 0xffc061,
       { speed: 6, gravity: 18, size: 0.9, life: 0.32, sparks: true });
-    this.sfx.impact('metal', Math.min(1, (Number(ev.dmg) || 0) / 60 + 0.35), { pos, armor: true });
+    // A blocked shot is voiced by invasion/audio.js; the plate under it only rings faintly.
+    this.sfx.impact('metal', ev.uf === UNIT_FX.BLOCK ? 0.14 : Math.min(1, (Number(ev.dmg) || 0) / 60 + 0.35), { pos, armor: true });
   }
 
   blockSound(type) {

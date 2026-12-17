@@ -73,10 +73,7 @@ function buildDom() {
   const bossFill = el('i', '', bossBar);
   const bossHp = el('span', 'inv-boss-hp', bossRow);
   const bossParts = el('div', 'inv-boss-parts', bossBody);
-  const weakLabel = el('span', 'inv-boss-label', bossParts, 'WEAK POINTS');
-  const weakPips = el('span', 'inv-pips', bossParts);
-  const gunLabel = el('span', 'inv-boss-label', bossParts, 'GUNS');
-  const gunPips = el('span', 'inv-pips is-guns', bossParts);
+  const bossCores = el('div', 'inv-boss-cores', bossBody);
 
   const banner = el('div', 'inv-banner', top);
   banner.hidden = true;
@@ -133,7 +130,7 @@ function buildDom() {
 
   return { root, top, lines, diamonds, wave, extra, label, value, info,
     ready, readyButton, readyLabel, readyCount, readyWho,
-    boss, bossName, bossFill, bossHp, weakLabel, weakPips, gunLabel, gunPips,
+    boss, bossName, bossFill, bossHp, bossParts, bossCores,
     banner, bannerTitle, bannerDetail, bannerText, bannerArrow, bannerDistance,
     alert, alertArrow, alertTitle, alertDetail, alertFill,
     left, leftLabel, leftMarks,
@@ -141,10 +138,28 @@ function buildDom() {
     contact, contactName, contactRole, contactTip, contactTime };
 }
 
-function pips(node, rows) {
+/** One chip per boss part: its name over a health bar (`--hp`), dimmed once it is gone. */
+function chips(node, rows) {
   while (node.children.length > rows.length) node.lastElementChild.remove();
-  while (node.children.length < rows.length) el('i', '', node);
-  rows.forEach((row, i) => setData(node.children[i], 'alive', String(row.alive)));
+  while (node.children.length < rows.length) { const chip = el('span', 'inv-part', node); el('b', '', chip); el('i', '', chip); }
+  rows.forEach((row, i) => {
+    const chip = node.children[i];
+    setData(chip, 'alive', String(row.alive));
+    setData(chip, 'kind', row.kind);
+    setText(chip.firstElementChild, row.label);
+    const hp = row.hp.toFixed(2);
+    if (chip.dataset.hp !== hp) { chip.dataset.hp = hp; chip.style.setProperty('--hp', hp); }
+  });
+}
+
+/** One line per weak point that is not always open: its name and ARMORED / CLOSED / EXPOSED. */
+function coreLines(node, rows) {
+  while (node.children.length > rows.length) node.lastElementChild.remove();
+  while (node.children.length < rows.length) el('span', 'inv-core', node);
+  rows.forEach((row, i) => {
+    setData(node.children[i], 'status', row.status);
+    setText(node.children[i], row.text);
+  });
 }
 
 export function create(ctx) {
@@ -272,10 +287,8 @@ export function create(ctx) {
     setText(dom.bossName, `${model.name} · ${model.title}`);
     dom.bossFill.style.width = `${(model.fraction * 100).toFixed(1)}%`;
     setText(dom.bossHp, model.hp);
-    show(dom.weakLabel, model.weak.length > 0);
-    show(dom.gunLabel, model.guns.length > 0);
-    pips(dom.weakPips, model.weak);
-    pips(dom.gunPips, model.guns);
+    chips(dom.bossParts, model.parts);
+    coreLines(dom.bossCores, model.cores);
   }
 
   function drawBanner(frame, now) {

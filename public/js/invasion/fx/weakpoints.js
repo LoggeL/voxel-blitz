@@ -1,14 +1,18 @@
 /**
- * How shooting an Iron Choir unit feels. The server tags a unit `hit` event with `uf`:
+ * How shooting an Iron Choir unit feels. The server tags a unit `hit` event with `uf` (shared/invasion/hit-fx.js):
  *   'weak'   an open weak point took it: bright orange core burst, hot sparks, embers
+ *   'part'   a breakable part took damage: a smaller gold burst and sparks
  *   'armor'  plating ate most of the shot: grey sparks and streaks glancing off the plate
+ *   'block'  a closed weak point or shield stopped it: a cold ring flash and a few steel sparks, no streaks
  * A part that comes off (UnitView.onBreak) gets a large flash, a shock ring and a spark fountain
  * on top of the router's chips and smoke. Hitmarker and damage number stay with combat/feedback.js,
  * which picks their tone from the same `uf`; this module only adds the Invasion colours for them.
  */
 import { isUnitId } from '../../../../shared/invasion/wire.js';
+import { UNIT_FX } from '../../../../shared/invasion/hit-fx.js';
 
 const POOL = 64;
+const FX_KINDS = new Set(Object.values(UNIT_FX));
 const MERGE_S = 0.05;      // pellets and fast fire on one spot share one burst
 const MERGE_M = 0.7;
 
@@ -16,10 +20,10 @@ const VERTEX = `
 attribute vec4 aAt;
 attribute vec4 aLook;
 varying vec2 vUv;
-varying vec3 vLook;
+varying vec4 vLook;
 void main() {
   vUv = position.xy;
-  vLook = aLook.xyz;
+  vLook = aLook;
   vec4 mv = modelViewMatrix * vec4( aAt.xyz, 1.0 );
   // Pulled toward the eye at constant apparent size, so the plate under the hit does not cut the flash.
   float dist = max( length( mv.xyz ), 1e-4 );
@@ -31,7 +35,7 @@ void main() {
 }`;
 const FRAGMENT = `
 varying vec2 vUv;
-varying vec3 vLook;
+varying vec4 vLook;
 void main() {
   float k = vLook.x, d = length( vUv );
   if ( d > 1.0 ) discard;
@@ -42,6 +46,8 @@ void main() {
     float t = ( d - mix( 0.2, 0.9, 1.0 - fade ) ) / ( 0.05 + 0.09 * k );
     a = exp( -t * t ) * fade * 0.85;
     color = mix( vec3( 1.5, 1.05, 0.55 ), vec3( 1.3, 0.38, 0.04 ), k );
+    // w: a cold ring, the shield flicker of a blocked shot.
+    color = mix( color, mix( vec3( 0.8, 0.95, 1.25 ), vec3( 0.3, 0.4, 0.75 ), k ), vLook.w );
   } else {
     float q = d / mix( 0.45, 1.0, sqrt( k ) );
     float core = exp( -q * q * 9.0 );
@@ -80,9 +86,9 @@ class Bursts {
     parent?.add(this.mesh);
   }
 
-  add(x, y, z, size, life, ring = false) {
+  add(x, y, z, size, life, ring = false, cold = false) {
     if (this.items.length >= POOL) this.items.shift();
-    this.items.push({ x, y, z, size, life, ring: ring ? 1 : 0, age: 0, seed: Math.random() });
+    this.items.push({ x, y, z, size, life, ring: ring ? 1 : 0, cold: cold ? 1 : 0, age: 0, seed: Math.random() });
   }
 
   update(dt) {
@@ -95,7 +101,7 @@ class Bursts {
       if (k >= 1) continue;
       const a = this.at.array, l = this.look.array, o = n * 4;
       a[o] = item.x; a[o + 1] = item.y; a[o + 2] = item.z; a[o + 3] = item.size;
-      l[o] = k; l[o + 1] = item.seed; l[o + 2] = item.ring; l[o + 3] = 0;
+      l[o] = k; l[o + 1] = item.seed; l[o + 2] = item.ring; l[o + 3] = item.cold;
       item.age += dt;
       items[n++] = item;
     }
@@ -152,6 +158,20 @@ export function create(ctx) {
     fx.sparks(x, y, z, Math.round(11 * power), { color: 0xff6a12, speed: 9, size: 1.2, life: 0.42 });
     fx.sparks(x, y, z, 4, { color: 0xffe2a8, speed: 5, size: 0.85, life: 0.2 });
     fx.emit('ember', [x, y, z], { count: Math.round(3 * power), scale: 0.45 });
+  }
+
+  function part(x, y, z, damage) {
+    const fx = ctx.fx, far = reach(x, y, z);
+    const power = clamp(0.7 + Math.sqrt(Math.max(0, damage)) / 18, 0.75, 1.5);
+    bursts.add(x, y, z, 0.42 * power * far, 0.22);
+    if (!fx) return;
+    fx.sparks(x, y, z, Math.round(7 * power), { color: 0xffd24a, speed: 8, size: 1, life: 0.34 });
+  }
+
+  function block(x, y, z) {
+    const fx = ctx.fx, far = reach(x, y, z);
+    bursts.add(x, y, z, 0.5 * far, 0.2, true, true);
+    fx?.sparks(x, y, z, 4, { color: 0xc3ccd8, speed: 5, size: 0.7, life: 0.2 });
   }
 
   function armor(x, y, z, event) {
@@ -217,9 +237,12 @@ export function create(ctx) {
       if (event.kind !== 'hit' || !event.uf || !isUnitId(event.victim)) return;
       const x = Number(event.vx), y = Number(event.vy), z = Number(event.vz);
       if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
-      if (event.uf !== 'weak' && event.uf !== 'armor') return;
+      if (!FX_KINDS.has(event.uf)) return;
       if (!fresh(`${event.uf}:${event.victim}`, x, y, z)) return;
-      if (event.uf === 'weak') weak(x, y, z, Number(event.dmg) || 0);
+      const damage = Number(event.dmg) || 0;
+      if (event.uf === UNIT_FX.WEAK) weak(x, y, z, damage);
+      else if (event.uf === UNIT_FX.PART) part(x, y, z, damage);
+      else if (event.uf === UNIT_FX.BLOCK) block(x, y, z);
       else armor(x, y, z, event);
     },
     dispose() {

@@ -3,6 +3,7 @@
 import { unitCode, unitDef } from '../../../../../shared/invasion/units/index.js';
 import { ARMOR_FACTOR, UNIT_STATE, encodeUnit, unitIdFor } from '../../../../../shared/invasion/wire.js';
 import { CHOIR_TEAM, INVASION_RULES } from '../../../../../shared/invasion/rules.js';
+import { unitHitFx } from '../../../../../shared/invasion/hit-fx.js';
 import { nearestCombatPoint, scaledUnitDef } from '../../../../../shared/player-hitboxes.js';
 import { callElite, eliteApi, eliteFor } from './elite/_core.js';
 import { mulberry32 } from '../../../../../shared/noise.js';
@@ -17,6 +18,8 @@ import { Stragglers } from './stragglers.js';
 const FAR_THINK_RANGE = 90;
 const CROWDED_THINK_RANGE = 48;
 const SOLDIER_REFRESH_TICKS = 15;
+/** A closed weak zone or a shield zone that keeps less of a bullet than this reads as BLOCKED on the hitmarker. */
+const BLOCKED_BELOW = 0.3;
 const round2 = n => Math.round(n * 100) / 100;
 const yaw256 = yaw => Math.round((((yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * 256) & 255;
 
@@ -217,15 +220,15 @@ export class UnitSystem {
       // A destroyed part is plain plating: no multiplier, no part health.
       if ((u.parts >> part) & 1) { zone = null; part = -1; }
     }
-    let value = hit.amount;
+    let value = hit.amount, blocked = false;
     // A weak zone outside its `states`, or before its `requires` parts are gone, is closed plating.
     if (zone?.weak && ((zone.states && !zone.states.includes(u.state))
         || (zone.requires && !zone.requires.every(id => this.api.partLost(u, id))))) {
-      if (Number.isFinite(zone.closed)) value *= zone.closed;
+      if (Number.isFinite(zone.closed)) { value *= zone.closed; blocked = zone.closed < BLOCKED_BELOW; }
       zone = null; part = -1;
     }
     if (zone?.weak) value *= zone.weak;
-    else if (zone && Number.isFinite(zone.bullets) && !explosive && cls !== 'fire') value *= zone.bullets;
+    else if (zone && Number.isFinite(zone.bullets) && !explosive && cls !== 'fire') { value *= zone.bullets; blocked = zone.bullets < BLOCKED_BELOW; }
     // Roadkill ('collision') is stopped by armour; falling masonry arrives as 'he'.
     const piercing = explosive || cls === 'autocannon' || cls === 'aa' || !!zone?.weak;
     if (!piercing) value *= ARMOR_FACTOR[def.armor] ?? 1;
@@ -239,8 +242,8 @@ export class UnitSystem {
       if (Number.isFinite(elite)) value = Math.max(0, elite);
       info.amount = value;
     }
-    // Rides the hit event as `uf` (client: invasion/fx/weakpoints.js): an open weak point, or plating that ate most of the shot.
-    const unitFx = zone?.weak && value > 0 ? 'weak' : !explosive && cls !== 'fire' && value < hit.amount * 0.35 ? 'armor' : null;
+    // Rides the hit event as `uf` (shared/invasion/hit-fx.js; client: invasion/fx/weakpoints.js).
+    const unitFx = unitHitFx({ weak: !!zone?.weak, part: part >= 0, bullet: !explosive && cls !== 'fire', blocked, value, amount: hit.amount });
     if (part >= 0 && value > 0) {
       u.partHp[zone.id] = Math.max(0, u.partHp[zone.id] - value);
       if (u.partHp[zone.id] <= 0) {
@@ -324,7 +327,33 @@ export class UnitSystem {
       if (!boss || u.maxHp > boss.maxHp) boss = u;
     }
     if (!boss) return null;
-    return { name: boss.def.name, hp: Math.ceil(boss.hp), maxHp: boss.maxHp,
-      parts: boss.hpZones.map((zone, i) => ({ id: zone.id, alive: !((boss.parts >> i) & 1) })) };
+    const snap = { name: boss.def.name, hp: Math.ceil(boss.hp), maxHp: boss.maxHp,
+      parts: boss.hpZones.map((zone, i) => ({ id: zone.id, alive: !((boss.parts >> i) & 1), hp: round2(this.api.partHealth(boss, zone.id)) })) };
+    const cores = this._cores(boss);
+    if (cores.length) snap.cores = cores;
+    return snap;
+  }
+
+  /**
+   * The weak points of `u` that are not always open, for the boss panel: status 'armored' while `requires`
+   * parts (`left` of them) are still on, 'closed' outside its `states`, else 'exposed'.
+   */
+  _cores(u) {
+    const byId = new Map();
+    for (const zone of u.def.zones) {
+      if (!zone.weak) continue;
+      const group = byId.get(zone.id) ?? { zone, gated: true, open: false };
+      // A zone id can repeat with a box per state: open when any of them is.
+      group.gated &&= !!(zone.requires || zone.states);
+      group.open ||= !zone.states || zone.states.includes(u.state);
+      byId.set(zone.id, group);
+    }
+    const out = [];
+    for (const [id, { zone, gated, open }] of byId) {
+      if (!gated) continue;
+      const left = zone.requires ? zone.requires.filter(part => !this.api.partLost(u, part)).length : 0;
+      out.push({ id, status: left ? 'armored' : open ? 'exposed' : 'closed', left });
+    }
+    return out;
   }
 }

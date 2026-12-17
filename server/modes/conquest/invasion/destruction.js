@@ -99,6 +99,7 @@ export const RUBBLE_RULES = Object.freeze({
    */
   units: Object.freeze({
     sexton: Object.freeze({ rx: 2.5, rz: 2.8, h: 2.2, pose: 1750, delay: 650, ms: 1100, mix: [5, 4, 1], spikes: 3, reach: 3, debris: 12 }),
+    censer: Object.freeze({ rx: 1.8, rz: 2.1, h: 1.6, pose: 1600, delay: 650, ms: 900, mix: [4, 5, 1], spikes: 2, reach: 2.5, debris: 8 }),
     stilt: Object.freeze({ rx: 3, rz: 5, h: 3.2, pose: 1750, delay: 650, ms: 1500, mix: [5, 4, 2], spikes: 6, reach: 4.5, debris: 24, kind: 'legs' }),
     plowshare: Object.freeze({ rx: 3.3, rz: 4.1, h: 2.7, pose: 1700, delay: 650, ms: 1300, mix: [3, 6, 1], spikes: 4, reach: 3.5, debris: 20, kind: 'blade' }),
     abbot: Object.freeze({ rx: 3.7, rz: 4.3, h: 3.2, pose: 1600, delay: 650, ms: 1500, mix: [5, 4, 2], spikes: 7, reach: 4, debris: 28 }),

@@ -69,20 +69,37 @@ export function readyModel(state, players, selfId) {
 
 const BOSS_TITLES = { CATHEDRAL: 'SIEGE TITAN', ABBOT: 'SIEGE TANK', BASILICA: 'MOBILE FORTRESS' };
 
-/** state.boss as bar + pips: weak points are the parts whose zone is marked weak, the rest are guns. */
+/** 'kneeFL' -> 'KNEE FL', 'howitzer' -> 'HOWITZER': the part names of the boss panel come from the zone ids. */
+export const partLabel = id => String(id).replace(/([a-z])([A-Z])/g, '$1 $2').toUpperCase();
+
+const CORE_TEXT = Object.freeze({ armored: 'ARMORED', closed: 'CLOSED', exposed: 'EXPOSED' });
+
+/**
+ * state.boss as bar, part chips and core lines. A part is a weak point when its zone is marked weak and a gun
+ * otherwise; `hp` is its health 0..1 (the server's, or whole/gone for a server that sends only `alive`). A core
+ * is a weak point that is not always open: ARMORED while parts it `requires` stand, CLOSED outside its window.
+ */
 export function bossModel(state) {
   const boss = state?.boss;
   if (!boss || !(boss.maxHp > 0)) return null;
   const def = UNIT_DEFS.find(d => d.name === boss.name) ?? null;
   const zones = new Map((def?.zones || []).map(zone => [zone.id, zone]));
-  const weak = [], guns = [];
+  const parts = [];
   for (const part of boss.parts || []) {
-    const zone = zones.get(part.id);
-    (zone && !zone.weak ? guns : weak).push({ id: part.id, alive: part.alive !== false });
+    const zone = zones.get(part.id), alive = part.alive !== false;
+    const hp = alive ? clamp01(Number.isFinite(part.hp) ? part.hp : 1) : 0;
+    parts.push({ id: part.id, label: partLabel(part.id), kind: zone && !zone.weak ? 'gun' : 'weak', alive, hp });
+  }
+  const cores = [];
+  for (const core of boss.cores || []) {
+    const word = CORE_TEXT[core.status];
+    if (!word) continue;
+    const left = core.status === 'armored' && core.left > 0 ? ` · ${core.left} PART${core.left > 1 ? 'S' : ''} LEFT` : '';
+    cores.push({ id: core.id, label: partLabel(core.id), status: core.status, text: `${partLabel(core.id)} ${word}${left}` });
   }
   const hp = Math.max(0, boss.hp);
   return { name: boss.name, title: BOSS_TITLES[boss.name] ?? 'WAR ENGINE', fraction: clamp01(hp / boss.maxHp),
-    hp: `${count(hp)} / ${count(boss.maxHp)}`, weak, guns };
+    hp: `${count(hp)} / ${count(boss.maxHp)}`, parts, cores };
 }
 
 /** Command post of line `n` from the map statics, or null. */

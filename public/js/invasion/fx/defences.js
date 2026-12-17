@@ -374,9 +374,11 @@ function railgunParts() {
  * Lightning: jagged camera-facing ribbons in one dynamic mesh, a soft wide layer under a thin
  * white one. A bolt re-jitters every few frames until its life is over.
  */
-function createBolts(ctx, parent) {
+export function createBolts(ctx, parent) {
   const CAPACITY = 2400;
-  const layers = [{ color: [0.22, 0.6, 1], width: 0.34 }, { color: [0.85, 0.97, 1], width: 0.075 }].map(spec => {
+  // `rgb`, not `color`: the vertex colour attribute below is stored under that name and would shadow the tint
+  // (its [0] is undefined, every vertex colour NaN, and the NaN smears through the bloom chain as black).
+  const layers = [{ rgb: [0.22, 0.6, 1], width: 0.34 }, { rgb: [0.85, 0.97, 1], width: 0.075 }].map(spec => {
     const geometry = new THREE.BufferGeometry();
     const position = new THREE.BufferAttribute(new Float32Array(CAPACITY * 18), 3).setUsage(THREE.DynamicDrawUsage);
     const color = new THREE.BufferAttribute(new Float32Array(CAPACITY * 18), 3).setUsage(THREE.DynamicDrawUsage);
@@ -445,7 +447,7 @@ function createBolts(ctx, parent) {
         if (cam) for (const b of bolts) {
           if (b.age < 0) continue;
           const fade = (1 - b.age / b.life) ** 1.4 * (0.75 + 0.25 * Math.random());
-          const r = layer.color[0] * fade, g = layer.color[1] * fade, bl = layer.color[2] * fade;
+          const r = layer.rgb[0] * fade, g = layer.rgb[1] * fade, bl = layer.rgb[2] * fade;
           for (const line of b.lines) {
             const pts = line.points;
             for (let i = 1; i < pts.length && q < CAPACITY; i++, q++) {

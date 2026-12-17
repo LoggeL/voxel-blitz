@@ -112,7 +112,12 @@ Damage pipeline in one place: zone multiplier (`weak`, or `bullets` for shields)
 and, unless the source is explosive / anti-armor or the zone is weak,
 `ARMOR_FACTOR[def.armor]`; then `behavior.onDamage`. Zones with `hp` track part
 health and set their bit in `parts` when destroyed. The `hit` event carries the
-post-armor damage.
+post-armor damage and, on a unit victim, `uf` (`shared/invasion/hit-fx.js`, the
+hitmarker and number tone): `weak` an open weak point took it, `part` a part
+with hp took damage, `armor` plating ate most of the shot, `block` a closed weak
+point or shield made it do next to nothing. No `uf` is an ordinary hit. Hits by
+defences (turrets, mines, ...) carry no hitmarker on the client
+(`isDefenceWeapon`); their kills still reach the killfeed and the score.
 
 ### Behavior interface
 
@@ -200,7 +205,9 @@ blocking structure as passable at a cost proportional to `hp / def.wallDps`.
   lines: [{ n, name, flag, state: 'held'|'contested'|'lost', capture }], // capture 0..1
   hostiles: { alive, queued }, threat,     // threat 1..6
   supply, ready: [playerId], readyNeeded,
-  boss: null | { name, hp, maxHp, parts: [{ id, alive }] },
+  boss: null | { name, hp, maxHp,
+                 parts: [{ id, alive, hp }],                  // hp: part health 0..1
+                 cores?: [{ id, status, left }] },            // status 'armored' (left = parts still on) | 'closed' | 'exposed'
   structures: [...], calls: { [id]: { cost, readyAt } } }
 ```
 

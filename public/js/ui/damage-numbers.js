@@ -27,19 +27,23 @@ export class DamageNumberPool {
 
   spawn(amount, sx, sy, visible = true, headshot = false, stackKey = null) {
     if (!this._isBuilt() || visible === false || this._isDisposed()) return;
-    // 'weak' and 'armor' are the tones of an Invasion unit hit; plating is never a crit.
-    const armor = headshot === 'armor', weak = headshot === 'weak';
-    const crit = !!headshot && !armor;
+    // 'weak', 'part', 'armor' and 'block' are the tones of an Invasion unit hit (shared/invasion/hit-fx.js);
+    // only a weak point is a crit. A blocked shot shows a word, not its damage, and never merges with a number.
+    const armor = headshot === 'armor', weak = headshot === 'weak', part = headshot === 'part', block = headshot === 'block';
+    const crit = !!headshot && !armor && !part && !block;
     const now = this._now();
     if (stackKey != null) {
       // Rapid hits on one target read as a single growing number, not confetti.
       for (let i = this.active.length - 1; i >= 0; i--) {
         const rec = this.active[i];
-        if (rec.stackKey !== stackKey || now - rec.t0 > DMG_STACK_MS) continue;
-        rec.total += Math.max(0, Number(amount) || 0);
-        rec.node.textContent = String(Math.round(rec.total));
+        if (rec.stackKey !== stackKey || now - rec.t0 > DMG_STACK_MS || rec.block !== block) continue;
+        if (!block) {
+          rec.total += Math.max(0, Number(amount) || 0);
+          rec.node.textContent = String(Math.round(rec.total));
+        }
         if (crit && !rec.node.classList.contains('vb-crit')) rec.node.classList.add('vb-crit');
         if (weak) rec.node.classList.add('vb-weak');
+        if (part) rec.node.classList.add('vb-part');
         if (!armor) rec.node.classList.remove('vb-armor');
         rec.node.classList.remove('vb-stack');
         void rec.node.offsetWidth;
@@ -60,16 +64,19 @@ export class DamageNumberPool {
 
     const rec = this.take();
     if (!rec) return;
-    rec.node.textContent = String(Math.round(amount));
+    rec.node.textContent = block ? 'BLOCKED' : String(Math.round(amount));
     rec.node.classList.toggle('vb-crit', crit);
     rec.node.classList.toggle('vb-weak', weak);
+    rec.node.classList.toggle('vb-part', part);
     rec.node.classList.toggle('vb-armor', armor);
+    rec.node.classList.toggle('vb-block', block);
     rec.node.style.opacity = '1';
     rec.sx = sx;
     rec.sy = sy;
     rec.jx = jx;
     rec.t0 = now;
     rec.total = Math.max(0, Number(amount) || 0);
+    rec.block = block;
     rec.stackKey = stackKey;
     rec.node.classList.remove('vb-stack');
     this.place(rec, 0);
@@ -155,6 +162,7 @@ export class DamageNumberPool {
     rec.jx = 0;
     rec.t0 = 0;
     rec.total = 0;
+    rec.block = false;
     rec.stackKey = null;
     if (this._records.length < DMG_MAX_POOL) this._records.push(rec);
   }

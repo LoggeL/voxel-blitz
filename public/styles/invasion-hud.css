@@ -125,14 +125,23 @@ body:has(.invb:not([hidden]) :is(.invb-verdict, .invb-card):not([hidden])) .vb-c
 .inv-boss-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--inv-orange); box-shadow: 0 0 10px #ff7a2e; transition: width 250ms linear; }
 .inv-boss-bar::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(5% - 1px), #0b0f15aa calc(5% - 1px) 5%); }
 .inv-boss-hp { flex: none; min-width: 100px; text-align: right; font-size: 13px; font-weight: 700; letter-spacing: 0.8px; font-variant-numeric: tabular-nums; }
-.inv-boss-parts { display: flex; align-items: center; gap: 7px; min-height: 14px; }
-.inv-boss-label { font-size: 10px; font-weight: 700; letter-spacing: 2.6px; color: var(--inv-sub); }
-.inv-boss-label:not(:first-child) { margin-left: 10px; }
-.inv-pips { display: flex; gap: 5px; }
-.inv-pips:empty { display: none; }
-.inv-pips i { width: 12px; height: 12px; box-sizing: border-box; border: 1.5px solid #c9d2da88; border-radius: 2px; }
-.inv-pips i[data-alive="true"] { border-color: var(--inv-orange); background: var(--inv-orange); box-shadow: 0 0 7px #ff7a2eaa; }
-.inv-pips.is-guns i { border-radius: 50%; }
+.inv-boss-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 4px; }
+.inv-boss-parts:empty, .inv-boss-cores:empty { display: none; }
+/* A part chip: name over a health bar. Weak points burn orange, guns are steel; a lost part is dashed and dim. */
+.inv-part { position: relative; box-sizing: border-box; min-width: 0; padding: 1px 4px 5px; overflow: hidden;
+  background: #0b0f1599; border: 1px solid #ff7a2e66; border-radius: 2px; }
+.inv-part[data-kind="gun"] { border-color: #c9d2da55; }
+.inv-part b { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 9px; font-weight: 700; letter-spacing: 0.8px; line-height: 12px; white-space: nowrap; color: var(--inv-text); }
+.inv-part i { position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--hp, 1) * 100%); background: var(--inv-orange); box-shadow: 0 0 6px #ff7a2eaa; transition: width 250ms linear; }
+.inv-part[data-kind="gun"] i { background: #c9d2da; box-shadow: 0 0 6px #c9d2da66; }
+.inv-part[data-alive="false"] { border-style: dashed; opacity: 0.5; }
+.inv-part[data-alive="false"] b { color: var(--inv-sub); text-decoration: line-through; }
+.inv-part[data-alive="false"] i { width: 0; }
+.inv-boss-cores { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.inv-core { font-size: 10px; font-weight: 700; letter-spacing: 2.2px; line-height: 12px; }
+.inv-core[data-status="armored"] { color: var(--inv-red); }
+.inv-core[data-status="closed"] { color: var(--inv-amber); }
+.inv-core[data-status="exposed"] { color: #fff; text-shadow: 0 0 8px var(--inv-orange), 0 0 2px var(--inv-orange); }
 
 /* ------------------------------------------------------------ banners */
 .inv-banner {
@@ -247,11 +256,11 @@ body:has(#scoreboard.is-touch-open) .inv-hud { visibility: hidden; }
 .vb-touch-mode .inv-boss-name { font-size: 12px; letter-spacing: 2px; }
 .vb-touch-mode .inv-boss-bar { height: 9px; }
 .vb-touch-mode .inv-boss-hp { min-width: 0; font-size: 10px; letter-spacing: 0.2px; }
-.vb-touch-mode .inv-boss-parts { gap: 4px; }
-.vb-touch-mode .inv-boss-label { font-size: 8px; letter-spacing: 1px; }
-.vb-touch-mode .inv-boss-label:not(:first-child) { margin-left: 4px; }
-.vb-touch-mode .inv-pips { gap: 3px; }
-.vb-touch-mode .inv-pips i { width: 9px; height: 9px; }
+.vb-touch-mode .inv-boss-parts { grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 3px; }
+.vb-touch-mode .inv-part { padding: 0 3px 4px; }
+.vb-touch-mode .inv-part b { font-size: 8px; letter-spacing: 0.3px; line-height: 10px; }
+.vb-touch-mode .inv-part i { height: 2px; }
+.vb-touch-mode .inv-core { font-size: 8px; letter-spacing: 1px; line-height: 10px; }
 .vb-touch-mode .inv-banner { min-width: 0; gap: 8px; padding: 5px 10px; }
 .vb-touch-mode .inv-banner-title { font-size: 15px; letter-spacing: 1.8px; }
 .vb-touch-mode .inv-banner-detail { font-size: 10px; letter-spacing: 1.2px; gap: 6px; }

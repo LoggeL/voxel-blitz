@@ -40,6 +40,9 @@ export function create(ctx) {
       cues.onFx(entry);
       war.onFx(entry);
     },
+    onGameEvent(event) {
+      cues.onHit(event);
+    },
     onState(state) {
       cues.onState(state);
       war.onState(state);
