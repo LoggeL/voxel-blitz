@@ -254,12 +254,28 @@ Mulde (vorhandene Krater). Der MASON, der Krater auf Bahnen einebnet
 ## Wellen
 
 Ein Direktor kauft jede Welle aus einem Budget: Punkte je Welle
-(`INVASION_RULES.director.points`, 76 in Welle 1 bis 404 in Welle 12, steil bis
-Welle 4 und ab Welle 6 flach) × Teamgröße × Schwierigkeit (Teamgröße siehe
+(`INVASION_RULES.director.points`, 76 in Welle 1 bis 510 in Welle 12, steil bis
+Welle 6, danach flach; Welle 10 ist kleiner, weil die BASILICA dazukommt) × Teamgröße × Schwierigkeit (Teamgröße siehe
 unten). Neue Einheiten werden in ihrer Einführungswelle garantiert gezeigt.
 Gleichzeitig leben höchstens `46 + 3 × Welle + 16 × Teamgröße` Gegner (bis zum
 globalen Deckel); der Rest wartet in der Schlange. Welle 6 hat den Miniboss
 ABBOT, Welle 10 die BASILICA, Welle 12 die CATHEDRAL.
+
+Der Direktor liest mit, wie es dem Team geht (`director` + `pacing.js`): Verluste
+und der Eroberungsbalken geben Druck, der mit der Zeit nachlässt. Einem ruhigen
+Team schickt er den nächsten Push, sobald noch 72 % des letzten stehen, und legt
+Reserven dazu (höchstens 45 % der Welle, Funk: „Reserves on the way“). Wer gerade
+überrannt wird, bekommt eine längere Pause und keine Reserven.
+
+Ab Welle 3 kommt ein Teil der späteren Pushes in **Droppods** 45 bis 75 m vor dem
+Posten herunter (1 Kapsel, ab Welle 7 zwei, ab 11 drei). Der Ring am Boden warnt,
+die Kapsel lässt sich im Fall abschießen: jeder Anteil Schaden ist ein Anteil tote
+Ladung. Die leere Hülle bleibt als Deckung liegen.
+
+Leichte Einheiten bilden **Trupps** (`units/squads/`): WARDENs vorn, Schützen dahinter,
+Läufer um die Flanke, dann stürmen alle auf Signal. Ab fünf Einheiten führt einer,
+erkennbar am leuchtenden Ring über dem Kopf und auf dem Radar. Fällt er, ist der
+Trupp fünf Sekunden ohne Befehle.
 
 ## Zurückholen
 
@@ -274,7 +290,7 @@ Der Host wählt sie in der Lobby. Faktoren gegenüber VETERAN (Standard):
 
 | Stufe | Wellenbudget | Gegner-HP | Gegnerschaden | Supply-Einnahmen | Anteil ASCENDED |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| RECRUIT | 0,55 | 0,6 | 0,4 | 1,4 | 0,6 |
+| RECRUIT | 0,65 | 0,6 | 0,4 | 1,4 | 0,6 |
 | VETERAN | 1 | 1 | 1 | 1 | 1 |
 | NIGHTMARE | 1,35 | 1,3 | 1,4 | 0,85 | 1,4 |
 
@@ -292,8 +308,14 @@ bis zu drei VIGIL-Wachgeschützen (ab Welle 3 eines, ab 5 zwei, ab 8 drei; höch
 - Fällt eine Fabrik, bleibt ihr Eingang für den Rest der Welle und die zwei
   folgenden Wellen zu: kein Push von dort, und der Anteil der Welle, den dieser
   Push gehabt hätte, entfällt (höchstens 25 % der Welle, Bosse bleiben). Danach
-  wird sie auf neuem Grund wieder aufgebaut. Der letzte offene Eingang einer
-  Linie schließt nie.
+  wird sie auf neuem Grund wieder aufgebaut. Sind alle Eingänge zu, kommt die
+  Choir hinten aus der Mitte.
+- **Abwehr**: ein Schutzschild, gespeist von 2 Pylonen (ab Welle 4 drei), und
+  Raketenabwehr (BULWARK, ab Welle 2 einer, ab 7 zwei). Einzelne Raketen werden
+  abgeschossen; mehrere zugleich, die Pylone von Hand oder ein Vorstoß unter die
+  Kuppel kommen durch.
+- **Wrack**: die Ruine brennt bis zum Matchende weiter, mit Rauchsäule, schwachem
+  Marker und grauem Quadrat am Rand der Minikarte. Stehende Fabriken sind dort orange.
 - Das HUD zeigt unter der Linienleiste N/O/S: der laufende (in der Bauphase der
   erste) Push leuchtet, ein gesperrter Eingang ist durchgestrichen; derselbe
   Zustand liegt als Markierung auf den Kompassbuchstaben der Minikarte.
@@ -365,3 +387,9 @@ Bauchkanone. Panzer haben statt AP eine Railgun (2200 Schaden durch bis zu 6
 Einheiten, 6 s Ladezeit). CANTOR, SERAPH und ACOLYTE schießen auf Flugzeuge
 (1,5 s Aufschalten, Flares helfen). Verbündete KI-Soldaten füllen das Team auf,
 verteidigen die vorderste Linie und schießen auf die Choir.
+
+Die Verbündeten hören auf den Funk: **Y** auf einen Gegner bündelt ihr Feuer für 12 s,
+**Y** auf den Boden schickt die nähere Hälfte für 45 s dorthin, und das Comm-Rad kennt
+HOLD THERE, FOLLOW ME und NEGATIVE (hebt auf). Auf NEED MEDIC, AMMO und REPAIR kommt
+einer, und der Marker sagt, wer. Pioniere reparieren kostenlos, aber langsam (im Angriff
+halb so schnell). Sie bauen nichts Neues und besetzen keine Türme. Zahlen: `allies/rules.js`.

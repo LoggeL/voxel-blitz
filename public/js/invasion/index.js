@@ -243,7 +243,7 @@ export function createInvasionClient(app) {
     },
     /** The Choir on the minimap and the maps (hud/radar.js). The array is reused. */
     contacts() {
-      return disposed ? null : radarContacts(units.units.values(), contacts);
+      return disposed ? null : radarContacts(units.units.values(), contacts, modules.find(m => m.name === 'outposts')?.instance.sites?.());
     },
     /** Diagnostics: `window.__vb.stats.invasion` (tools/invasion/capture-game.mjs). */
     debugState() {

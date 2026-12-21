@@ -250,6 +250,13 @@ export function create(ctx) {
     wrecks: wrecks.wrecks,
     domes: defence.domes,
     get markers() { return markers; },
+    /** Fabricators and wrecks of the front line for the minimap (hud/radar.js): [{ x, z, wreck }]. */
+    sites() {
+      const front = ctx.state?.front, list = [];
+      for (const w of wrecks.wrecks.values()) if (w.line === front && w.ready) list.push({ x: w.x, z: w.z, wreck: true });
+      for (const v of views.values()) if (v.line === front && !v.fade) list.push({ x: v.x, z: v.z, wreck: false });
+      return list;
+    },
     update(dt) {
       clock += dt;
       for (const view of views.values()) updateView(view, dt);

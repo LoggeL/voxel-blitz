@@ -85,11 +85,11 @@ export class Minimap {
     for (const f of [0.5, 1]) { ctx.beginPath(); ctx.arc(R, R, (R - 2) * f, 0, Math.PI * 2); ctx.stroke(); }
     const scale = px / css;
     const pulse = (Math.sin(nowMs / 160) + 1) * 0.75;
-    // Enemies under every friendly marker; a boss out of range stays on the rim, so its direction is known.
+    // Enemies under every friendly marker; a boss or fabricator out of range stays on the rim, so its direction is known.
     paintContacts(ctx, contacts, contact => {
       const p = minimapPlacement(contact, center, yaw, s), dist = Math.hypot(p.x, p.y), max = R - 6 * scale;
       if (dist <= max) return { x: R + p.x, y: R + p.y };
-      return contact.rank === 'boss' ? { x: R + p.x / dist * max, y: R + p.y / dist * max } : null;
+      return contact.pinned ? { x: R + p.x / dist * max, y: R + p.y / dist * max } : null;
     }, { scale, nowMs });
     for (const item of sortItems(items)) {
       const p = minimapPlacement(item, center, yaw, s);

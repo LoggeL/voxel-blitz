@@ -289,6 +289,8 @@ body:has(#scoreboard.is-touch-open) .inv-hud { visibility: hidden; }
 .vb-touch-mode .inv-part { padding: 0 3px 4px; }
 .vb-touch-mode .inv-part b { font-size: 8px; letter-spacing: 0.3px; line-height: 10px; }
 .vb-touch-mode .inv-part i { height: 2px; }
+/* No room for both lines: what it is doing says whether the core is open. */
+.vb-touch-mode .inv-boss-body:has(.inv-boss-phase:not([hidden])) .inv-boss-cores { display: none; }
 .vb-touch-mode .inv-boss-phase b { min-width: 0; font-size: 8px; letter-spacing: 1px; line-height: 10px; }
 .vb-touch-mode .inv-core { font-size: 8px; letter-spacing: 1px; line-height: 10px; }
 .vb-touch-mode .inv-banner { min-width: 0; gap: 8px; padding: 5px 10px; }

@@ -32,6 +32,18 @@ Stand 17.12.2026. Zusammengeführt aus den Reviews und nach Priorität sortiert.
    Das Startbudget kauft 25 Sandsäcke, die ohne jeden Kampf die vollen 250 XP bringen, und in jeder neuen Lobby geht das wieder. Bau-XP erst zahlen, wenn eine Welle geschafft ist und die Struktur noch steht.
    `server/career-invasion.js:95`
 
+## Offen nach dem Umbau (21.12.)
+
+Erledigt sind damit die Punkte 5, 8, 12, 13, 15 (Reparatur im Angriff), 16, 24 und der Marker-Teil von 23.
+
+- Balance ist mit Bots gerechnet (`tools/invasion/balance-sim.mjs`), nicht mit Menschen gespielt. Welle 8 gehört noch
+  weitgehend den MG-Türmen.
+- Keine eigenen Sounds: Einsturz, Droppod-Türen, Pylon, Raketenabwehr, Truppsignal, TEMPLAR-Schild.
+- Verbündete bauen nichts Neues und bemannen keine Türme.
+- Die große Karte ist quadratisch und bei 1024 × 320 m zu zwei Dritteln leer.
+- Der Staub einstürzender Türme ist recht weiß, der Rauch des lüftenden TEMPLAR sehr dicht.
+- Serverkosten auf der Produktions-CPU sind nicht gemessen.
+
 ## Offen nach der Feedback-Welle (17.12.)
 
 - Balance von Wellenkurve, BASILICA, VIGILs, Zurückholen und Bots ist gerechnet

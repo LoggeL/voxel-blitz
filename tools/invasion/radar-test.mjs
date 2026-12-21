@@ -37,4 +37,7 @@ assert.ok(Math.abs(dot[0] - 100) < 1 && dot[1] < 80, 'north of the player is up'
 assert.equal(paint([unit('acolyte', 100, 600)]), empty, 'out of range');
 assert.equal(paint([unit('cathedral', 100, 600)]), empty + 1, 'the boss is ringed on the rim');
 assert.ok(arcs.at(-1)[1] > 185 && arcs.at(-1)[1] < 200, `south, on the rim (${arcs.at(-1)[1]})`);
+// Fabricators and wrecks keep their bearing, too, and a band's leader wears a ring.
+const sites = radarContacts([unit('acolyte', 0, 0, { flags: 1 })], [], [{ x: 9, z: 9, wreck: false }, { x: 8, z: 8, wreck: true }]);
+assert.deepEqual(sites.map(c => [c.rank, c.pinned, c.leader]), [['wreck', true, false], ['forge', true, false], ['light', false, true]]);
 console.log('invasion radar: ok');

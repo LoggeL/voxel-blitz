@@ -3,13 +3,15 @@
  * import: what the client was sent about each unit, at the place it is drawn.
  *   light, medium  a small dot       flyers  a hollow triangle
  *   heavy          a diamond         bosses  a ringed diamond, pinned to the minimap's rim when out of range
+ * Fabricators of the front line are squares on the rim's bearing too: orange while they stand, an empty grey frame
+ * once they are wrecks.
  * An ascended unit wears a pale rim, the leader of a band a halo.
  */
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
 import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
 
-const RED = '#ff4b4b', DARK = '#1a0606', ASCENDED = '#fff1c4', HALO = '#ffb13d';
-export const RADAR_RANKS = Object.freeze(['light', 'medium', 'heavy', 'boss']);
+const RED = '#ff4b4b', DARK = '#1a0606', ASCENDED = '#fff1c4', HALO = '#ffb13d', FORGE = '#ff8a2a', WRECK = '#b9b2a8';
+export const RADAR_RANKS = Object.freeze(['wreck', 'forge', 'light', 'medium', 'heavy', 'boss']);
 
 /** 'light' | 'medium' | 'heavy' | 'boss' of a unit definition; the miniboss counts as a boss. */
 export function radarRank(def) {
@@ -17,14 +19,22 @@ export function radarRank(def) {
   return def.cost >= INVASION_RULES.director.heavyCost ? 'heavy' : def.armor === 'medium' ? 'medium' : 'light';
 }
 
-/** Contacts of the presented units, weakest first so that heavies lie on top. `out` is reused. */
-export function radarContacts(units, out = []) {
+/** Contacts of the presented units and of `sites` ({ x, z, wreck }), weakest first so that heavies lie on top. `out` is reused. */
+export function radarContacts(units, out = [], sites = null) {
   let n = 0;
+  for (const site of sites ?? []) {
+    const c = out[n++] ??= {};
+    c.x = site.x; c.z = site.z;
+    c.rank = site.wreck ? 'wreck' : 'forge';
+    c.pinned = true;
+    c.air = c.elite = c.leader = false;
+  }
   for (const unit of units) {
     if (!unit.present || unit.state === UNIT_STATE.DYING) continue;
     const c = out[n++] ??= {};
     c.x = unit.x; c.z = unit.z;
     c.rank = radarRank(unit.def);
+    c.pinned = c.rank === 'boss';
     c.air = unit.def.nav === 'air';
     c.elite = unit.scale > 1;
     c.leader = (unit.flags & 1) === 1;
@@ -33,10 +43,11 @@ export function radarContacts(units, out = []) {
   return out.sort((a, b) => RADAR_RANKS.indexOf(a.rank) - RADAR_RANKS.indexOf(b.rank));
 }
 
-const SIZE = Object.freeze({ light: 2.1, medium: 2.7, heavy: 4.4, boss: 5.6 });
+const SIZE = Object.freeze({ wreck: 3, forge: 3.6, light: 2.1, medium: 2.7, heavy: 4.4, boss: 5.6 });
 
 function trace(ctx, c, x, y, r) {
   if (c.air) { ctx.moveTo(x, y - r * 1.25); ctx.lineTo(x + r * 1.15, y + r * 0.85); ctx.lineTo(x - r * 1.15, y + r * 0.85); ctx.closePath(); }
+  else if (c.rank === 'forge' || c.rank === 'wreck') { ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y - r); ctx.lineTo(x + r, y + r); ctx.lineTo(x - r, y + r); ctx.closePath(); }
   else if (c.rank === 'light' || c.rank === 'medium') { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, Math.PI * 2); }
   else { ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); }
 }
@@ -68,8 +79,9 @@ export function paintContacts(ctx, contacts, place, { scale = 1, nowMs = 0 } = {
     ctx.strokeStyle = elite ? ASCENDED : DARK;
     ctx.lineWidth = (elite ? 2.2 : 1.8) * scale;
     ctx.stroke();
-    ctx.fillStyle = air ? DARK : RED;
+    ctx.fillStyle = air || rank === 'wreck' ? DARK : rank === 'forge' ? FORGE : RED;
     ctx.fill();
+    if (rank === 'wreck') { ctx.strokeStyle = WRECK; ctx.lineWidth = 1.2 * scale; ctx.stroke(); }
     if (air) { ctx.strokeStyle = elite ? ASCENDED : RED; ctx.lineWidth = 1.3 * scale; ctx.stroke(); }
     if (rank !== 'boss') continue;
     ctx.beginPath();

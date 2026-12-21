@@ -224,6 +224,7 @@ inv:ready
 inv:build:<kind>:<x>:<y>:<z>:<facing>
 inv:repair:<structureId>
 inv:sell:<structureId>
+inv:rebuild                       // everything that fell on the held lines, as far as the supply goes
 inv:call:<callId>:<x>:<y>:<z>:<yaw256>
 inv:debug:<command>[:<arg>]      // only with env INVASION_DEBUG=1
 ```
@@ -242,7 +243,7 @@ Core kinds:
 ['shot',  unitNumber, fx, fy, fz, tx, ty, tz, style]
 ['boom',  x, y, z, radius, style]
 ['telegraph', x, y, z, radius, ms, style]
-['death', unitNumber, code, x, y, z, yaw256]
+['death', unitNumber, code, x, y, z, yaw256, dir256, cause, over, zone]   // the hit that did it; see units/impact.js
 ['custom', unitNumber, code, name, ...args]
 ['wall',  structureId, stage, x, y, z]
 ['breach', line, side, x, y, z]
@@ -251,6 +252,11 @@ Core kinds:
 ['call',  callId, x, y, z, yaw256, ms]
 ['wave',  n, phase]
 ['line',  n, state]
+['reserves', units]                          // the director adds to the next push of a team that holds too easily
+['outpost', id, line, side, hp01, x, y, z]   // and outpost_down, outpost_wreck, op_shield, op_dome, op_pd: outposts.js, fabricator/
+['pod_shell', id, x, y, z, yaw256]           // and pod_gone: droppods.js; the fall is a telegraph of style 'pod'
+['ally', botId, line, listenerId | '', ...args]   // a radio line of an allied soldier: allies/voice.js
+['weld', x, y, z, botId]
 ```
 
 ## Client: unit models
@@ -349,6 +355,19 @@ agree: what you see is what you can hit.
 Mac, unit snapshot traffic under 80 KB/s per client uncompressed, client adds at
 most 120 draw calls and under 3 ms CPU per frame for units. Stagger think and
 line-of-sight work across ticks; use a spatial grid for unit queries.
+
+## As built (overhaul, 21 Dec 2026)
+
+Conquest contract 15. Everything on the wire is additive.
+
+- Unit types 23 TEMPLAR, 24 AEGIS (shield pylon), 25 BULWARK (point defence), 26 POD (drop pod in flight). The last three
+  are `static`: they do not count toward a wave.
+- A hit on any box of a part goes to that part's health, whatever the pose: `units/system.js` looks it up by zone id.
+- `units/api.js` is split by subject into `units/api/*.js`; `allies.js` into `allies/*.js`.
+- `invasion.orders = [[playerId, 'hold'|'all'|'follow', x, y, z, bots]]` and `invasion.marks = [[unit, playerId]]`.
+- Client: `fx/leaders.js` (halo over a band's leader), `hud/model.js` words for `boss.phase`, `hud/radar.js` (units,
+  fabricators and wrecks on the minimap and the maps), `units/motion.js` (secondary motion), `units/deaths.js` + `rigid.js`.
+- `node tools/invasion/balance-sim.mjs` runs waves with bot stand-ins and compares; its numbers are relative.
 
 ## As built (modular wave, 17 Dec 2026)
 
