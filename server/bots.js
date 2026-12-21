@@ -1383,6 +1383,8 @@ class BotManager {
     const hullTarget = enemy?.kind === 'hull';
     if (cq && !tf && !enemy && !mineLay(this.game, br, p, goal, inp, now) && !this.layMine(br, p, goal, inp, now)
         && !this.recon.use(br, p, goal, inp, now)) this.crates.use(br, p, goal, now);
+    // Invasion: a frag into a crowd at the wall, smoke over a fallen player.
+    if (cq && !tf && combatAllowed) this.invasionAllies()?.grenade(p, inp, now);
 
     if (enemy) {
       if (br.noticeId !== enemy.id) {
@@ -1554,7 +1556,8 @@ class BotManager {
     const farContact = cq && !!enemy && !hullTarget && !enemy.unitBody && enemyFlat > CLOSE_IN_MAX && !!objective && !objectiveArrived
       && !inZone && !(objectiveFlatDist < 30 && HOLD_STANCES.has(goalStance(goal)));
     if (farContact && br.noticeProgress >= 1) this.callSpot(br, p, enemy, now, profile);
-    const combatAim = br.state === 'fight' && !!enemy && !interactionReady && !farContact;
+    // Invasion: `run` goals (to a fallen player, a retreat leg) put the gun down and sprint.
+    const combatAim = br.state === 'fight' && !!enemy && !interactionReady && !farContact && !goal.run;
     // Conquest fights on the move: the trigger never waits for the legs.
     // Conquest motion while the gun is up:
     //  travel   walk the route on (falling back, or the contact is out of reach)
@@ -1718,7 +1721,7 @@ class BotManager {
       // An escort point (a Medic on a mate's heels) is always close: only the flag itself counts there,
       // or the walk would never sprint and fall behind the mate it trails.
       const nearObjective = cq && !!flag && (inZone || (!goal.escort && objectiveFlatDist < 30) || flagDist < flag.radius + 15);
-      const lookYaw = cq ? this.idleLookYaw(br, p, goal, now, nearObjective) : null;
+      const lookYaw = cq && !goal.run ? this.idleLookYaw(br, p, goal, now, nearObjective) : null;
       if (lookYaw !== null && Math.hypot(ndx, ndz) > 0.35) {
         // Hurt on the move: face the shooter, keep walking the route.
         const d = Math.hypot(ndx, ndz);
@@ -2007,7 +2010,8 @@ class BotManager {
       // The cadence flag survives reloads and interrupted sight lines. Using
       // it for movement can strand a squad just outside a capture zone.
       // Titanfall keeps its existing cadence and never stops against a titan.
-      const brace = tf ? br.inBurst && !hullTarget : activeBurst;
+      // Invasion: on the way to a body, a call or a new position the legs do not wait for the trigger.
+      const brace = tf ? br.inBurst && !hullTarget : activeBurst && !(enemy.unitBody && (goal.support || goal.fallback));
       if (cq && brace && aimDistance > STOP_AND_POP_RANGE && cqMotion && cqMotion !== 'zone' && cqMotion !== 'hold' && cqMotion !== 'kite') {
         moving = false; br.moveWish = null;
         inp.keys.f = inp.keys.b = inp.keys.l = inp.keys.r = false;
