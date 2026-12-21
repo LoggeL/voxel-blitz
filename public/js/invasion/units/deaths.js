@@ -23,6 +23,9 @@ import { stepMotion } from './motion.js';
 
 /** Added to the scorch channel of an ascended unit's instances (see createUnitMaterial). */
 export const ELITE_FLAG = 2;
+/** Tongues of flame a second on a dying boss. */
+const BLAZE_PER_S = 40;
+const _skin = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 };
 /** Seconds the DYING pose plays before the unit breaks apart, by unit id (a model's `deathTime` wins). */
 const DEATH_S = {
   mite: 1.05, acolyte: 1.35, scythe: 1.35, moth: 1, hound: 1.25, warden: 1.35, cantor: 1.5, deacon: 1.4,
@@ -203,7 +206,22 @@ export class Deaths {
         type.push(i, type.world[i], flash, view.poser.all * view.poser.g[i], 0, scorch);
       }
       if (unit.marks) view.damage.draw(unit, type, dt, unit.dist, 1.1);
+      if (unit.def.boss && die.next > 0) this._blaze(unit, type, die, dt);
       view.runFrame(unit, type, u, dt);
+    }
+  }
+
+  /** A dying boss burns: every stage lights one more of its big parts, which then flames until it breaks apart. */
+  _blaze(unit, type, die, dt) {
+    die.blaze = (die.blaze ?? 0) + dt * BLAZE_PER_S;
+    const big = type.bySize.filter(i => !type.hidden[i] && !unit.broken?.has(i));
+    for (; die.blaze >= 1 && big.length; die.blaze--) {
+      const i = big[Math.floor(Math.random() * Math.min(big.length, die.next + 1))], box = type.parts[i].geometry.boundingBox;
+      // On the skin: a flame inside the hull is not seen.
+      type.surfaceNear(i, box.min.x + (box.max.x - box.min.x) * Math.random(), box.min.y + (box.max.y - box.min.y) * (0.4 + 0.6 * Math.random()),
+        box.min.z + (box.max.z - box.min.z) * Math.random(), _skin);
+      const at = _v.set(_skin.x + _skin.nx * 0.5, _skin.y + _skin.ny * 0.5, _skin.z + _skin.nz * 0.5).applyMatrix4(type.world[i]);
+      this.view.fx?.blaze?.(at.x, at.y, at.z, Math.min(3.2, Math.sqrt(unit.def.height)) * (0.6 + 0.4 * die.next / die.stages.length));
     }
   }
 

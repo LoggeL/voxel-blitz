@@ -4,6 +4,7 @@
  *   plate(unit, hole, step)      a plate came off a living unit
  *   death(unit, fate)            the killing blow; fate.how as in units/deaths.js
  *   stage(unit, x, y, z, k)      a secondary blast on a big unit going down, k -> 1
+ *   blaze(x, y, z, size)         a tongue of flame on a dying boss
  *   end(unit, fate)              a death pose is over and the unit breaks apart
  *   bounce(body, speed)          a heavy piece hits the ground
  *   trail(body, size), flame(body, k)   smoke behind a flying part, fire on a burning one
@@ -115,13 +116,26 @@ export function createDeathFx(ctx, fx, shards) {
     },
 
     stage(unit, x, y, z, k) {
-      const big = clamp(Math.sqrt(unit.def.height / 2), 1, 3.4), d = distance(x, y, z);
+      const boss = unit.def.boss, big = clamp(Math.sqrt(unit.def.height / 2), 1, 3.4), d = distance(x, y, z);
       if (d > FAR * 2.5) return;
-      blast(x, y, z, (0.9 + 0.7 * k) * big + 0.4, 'core');
+      // A boss is a burning building: bigger blasts that always flash, and fire that stands on it in between.
+      blast(x, y, z, ((0.9 + 0.7 * k) * big + 0.4) * (boss ? 1.55 : 1), 'core', boss);
+      if (boss) {
+        fx.emit('fire', at(x, y, z), { count: Math.round(14 + 10 * k), scale: 1.1 * big, jitter: unit.def.radius * 0.45, speed: 0.8 });
+        fx.emit('smoke', at(x, y + 1, z), { count: Math.round(6 + 5 * k), scale: 1.5 * big, jitter: unit.def.radius * 0.4, ...SMOKE });
+        fx.emit('ember', at(x, y, z), { count: 22, scale: 1.2, jitter: unit.def.radius * 0.5 });
+      }
       fx.sparks(x, y, z, Math.round(12 * big), { color: HOT, speed: 9 + big, size: 1.4, life: 0.7 });
       shards?.burst(x, y, z, { count: Math.round(3 + 2 * big), size: 0.3 * big, force: 0.9 + 0.2 * big, soot: 0.4 });
       fx.emit('smoke', at(x, y, z), { count: Math.round(3 * big), scale: 0.6 * big, ...SMOKE });
       fx.shakeAt(x, y, z, 2 * big);
+    },
+
+    blaze(x, y, z, size) {
+      if (distance(x, y, z) > FAR * 2) return;
+      fx.emit('fire', at(x, y, z), { count: 2, scale: size * 1.5, speed: 1.3, life: 1.5, jitter: size * 0.35 });
+      if (Math.random() < 0.45) fx.emit('smoke', at(x, y + size, z), { count: 1, scale: size * 1.3, color0: CHAR, color1: ASH, alpha: 0.8 });
+      if (Math.random() < 0.3) fx.emit('ember', at(x, y, z), { count: 2, scale: 1.2, jitter: size });
     },
 
     end(unit, fate) {
