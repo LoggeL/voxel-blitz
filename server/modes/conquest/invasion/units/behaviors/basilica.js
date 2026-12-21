@@ -5,12 +5,17 @@
 //   salvo    the howitzer on the stern lobs a string of shells over the walls, every impact with its own ring.
 //   factory  every 15 s the west gate opens (SPECIAL) and machines walk out of it while it keeps rolling, at most
 //            `maxOwn` of its own alive; then the gate grinds shut (SPECIAL2). Behind the open gate is the furnace:
-//            the weak core. One window takes at most `capShare` of its health, then the gate slams.
+//            the weak core. One window takes at most `capShare` of its health, then the gate slams. If the nearest
+//            defender stands off to its side or behind it, it halts and swings the gate round to him; every gun
+//            that has been shot off holds the gate open longer.
 // Explosives and fire on the plating count at a share, capped per shooter and weapon; bullets there do nothing.
 // The guns have their own health. It marches fast while it has the field to itself (api.pace).
 //
 // custom events: aim(gun, x,y,z, ms), fire(gun), salvo(x,y,z, ms), lob, roll, slam, part(zoneId), collapse.
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
+import { show } from './_common.js';
+import { finalBlast, nearestFoe, offFront, openWindow, smashThrough, soakPart, splashCall, takeWindow, turnTo, windowOpen, windowPhase, zoneCentre } from './_phases.js';
+import { flat, round2 } from '../util.js';
 
 export const BASILICA = Object.freeze({
   march: Object.freeze({ speed: 2.5, near: 140, far: 185 }),
@@ -26,8 +31,10 @@ export const BASILICA = Object.freeze({
     flightMs: 2900, radius: 5.5, damage: 72, structureDamage: 820, terrain: 1.8, jitter: 2.2,
   }),
   gate: Object.freeze({
-    firstMs: 7000, everyMs: 15000, openMs: 6600, doorMs: 1300, closeMs: 1400, slamMs: 800, capShare: 0.25, reach: 230,
+    firstMs: 7000, everyMs: 15000, openMs: 6600, perGunMs: 1300, doorMs: 1300, closeMs: 1400, slamMs: 800, capShare: 0.25, reach: 230,
     rolls: Object.freeze([2000, 3500, 5000]), maxOwn: 16, out: 12.6,
+    /** rad/s of the swing, whom it swings to, and how far off its front (radians) he may stand before it does. */
+    turn: 0.5, turnRange: 70, turnFrom: 1.0, turnSlack: 0.35,
     /** What walks out, one row per roll, in turn. */
     loads: Object.freeze([
       Object.freeze(['acolyte', 'acolyte', 'acolyte']),
@@ -42,6 +49,7 @@ export const BASILICA = Object.freeze({
    */
   splash: Object.freeze({ blast: 0.35, fire: 2, cap: 0.12, windowMs: 6000 }),
   crush: Object.freeze({ structureDps: 4500, reach: 4 }),
+  smash: Object.freeze({ reach: 11, side: 4.5, probe: [4, 7, 10, 13], low: [6, 4.5], high: [12, 3.5], over: [11, 13], boom: 5 }),
   runOver: Object.freeze({ everyMs: 450, halfWidth: 6.9, halfLength: 11, damage: 30, knockback: 15, vehicleDamage: 160 }),
   die: Object.freeze({ ms: 5600, boomMs: 330, gunsAt: Object.freeze([900, 2100, 3400]) }),
 });
@@ -49,9 +57,6 @@ export const BASILICA = Object.freeze({
 const C = BASILICA;
 const GUNS = [['gunL', -1], ['gunR', 1]];
 const PARTS = ['gunL', 'gunR', 'howitzer'];
-const round2 = n => Math.round(n * 100) / 100;
-const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const setState = (u, api, state, ms = 0) => { if (u.state !== state) api.setState(u, state, ms); };
 
 /** Where a barrel of length `reach` that turns around `pivot` (world) ends when it points at (x, y, z). */
 function muzzleToward(pivot, x, y, z, reach, minPitch, maxPitch) {
@@ -174,7 +179,7 @@ function howitzer(u, api) {
 
 // --- factory --------------------------------------------------------------------------------------------
 
-const coreOpen = (u, api) => u.data.gate?.phase === 'open' && u.state === S.SPECIAL && api.now >= u.data.gate.from + C.gate.doorMs;
+const coreOpen = (u, api) => u.data.gate?.phase === 'open' && u.state === S.SPECIAL && windowOpen(u.data.gate.core, api.now);
 
 function rollOut(u, api, roll) {
   const d = u.data, G = C.gate;
@@ -199,26 +204,28 @@ function factory(u, api) {
   if (!g) {
     if (now < d.gateAt) return;
     if (!working(u, api)) { d.gateAt = now + 2000; return; }
-    d.gate = { phase: 'open', from: now, until: now + G.openMs, next: 0, damage: 0, cap: u.maxHp * G.capShare, slam: false };
-    api.setState(u, S.SPECIAL, G.openMs);
+    const ms = G.openMs + G.perGunMs * api.partsLost(u, PARTS);
+    d.gate = { phase: 'open', from: now, until: now + ms, next: 0, front: null, watchAt: 0, turning: false,
+      core: openWindow(now, { ms, opensIn: G.doorMs, cap: u.maxHp * G.capShare }) };
+    api.setState(u, S.SPECIAL, ms);
     return;
   }
   if (g.phase === 'open') {
-    if (g.slam || now >= g.until) {
-      const ms = g.slam ? G.slamMs : G.closeMs;
+    if (g.core.shut || now >= g.until) {
+      const ms = g.core.shut ? G.slamMs : G.closeMs;
       g.phase = 'closing';
       g.until = now + ms;
       api.setState(u, S.SPECIAL2, ms);
-      if (g.slam) api.custom(u, 'slam');
+      if (g.core.shut) api.custom(u, 'slam');
       return;
     }
     // Something staggered it out of the pose: the gate comes back open for the rest of the window.
-    setState(u, api, S.SPECIAL, g.until - now);
+    show(u, api, S.SPECIAL, g.until - now);
     while (g.next < G.rolls.length && now >= g.from + G.rolls[g.next]) rollOut(u, api, g.next++);
     return;
   }
-  if (now < g.until) { setState(u, api, S.SPECIAL2, g.until - now); return; }
-  d.gateAt = g.from + G.everyMs;
+  if (now < g.until) { show(u, api, S.SPECIAL2, g.until - now); return; }
+  d.gateAt = Math.max(now + 2000, g.from + G.everyMs);
   d.windows++;
   d.gate = null;
   api.setState(u, S.IDLE);
@@ -226,20 +233,21 @@ function factory(u, api) {
 
 // --- walking --------------------------------------------------------------------------------------------
 
-/** Buildings in the way come down as the west front reaches them. */
-function smash(u, api) {
-  const d = u.data, now = api.now;
-  if (now < (d.smashAt ?? 0)) return;
-  d.smashAt = now + 450;
-  const fx = -Math.sin(u.yaw), fz = -Math.cos(u.yaw), k = 11;
-  for (const off of [0, -4.5, 4.5]) {
-    const x = u.x + fx * k - fz * off, z = u.z + fz * k + fx * off;
-    if (![4, 7, 10, 13].some(h => api.solid(x, u.y + h, z))) continue;
-    api.breakTerrain(x, u.y + 6, z, 4.5);
-    if (api.solid(x, u.y + 11, z) || api.solid(x, u.y + 13, z)) api.breakTerrain(x, u.y + 12, z, 3.5);
-    api.fx('boom', round2(x), round2(u.y + 5), round2(z), 4, 'stomp');
-    return;
+/** Once the nearest defender stands off its front, it halts for the rest of the window and keeps the gate on him. */
+function swing(u, api, dt) {
+  const g = u.data.gate, G = C.gate, now = api.now;
+  if (g?.phase !== 'open') return false;
+  if (now >= g.watchAt) {
+    g.watchAt = now + 400;
+    g.front = nearestFoe(u, api, G.turnRange);
   }
+  if (!g.front) return false;
+  const off = offFront(u, g.front.x, g.front.z);
+  if (off > G.turnFrom) g.turning = true;
+  if (!g.turning) return false;
+  turnTo(u, g.front.x, g.front.z, G.turn, dt, G.turnSlack);
+  api.moveToward(u, dt, u.x, u.z);
+  return true;
 }
 
 function runOver(u, api) {
@@ -257,28 +265,16 @@ function runOver(u, api) {
 
 // --- damage ---------------------------------------------------------------------------------------------
 
-/** What the open core takes of `amount`: never more than the rest of this window, and the last of it slams the gate. */
-function coreTake(u, amount) {
-  const g = u.data.gate, dealt = Math.min(amount, Math.max(0, g.cap - g.damage));
-  g.damage += dealt;
-  if (dealt > 0 && g.damage >= g.cap - 1e-6) g.slam = true;
-  return dealt;
-}
-
 /** A blast or fire on the plating, at its share and under the shooter's ceiling. */
 function splash(u, hit, api) {
   const P = C.splash, share = hit.explosive ? P.blast : hit.cls === 'fire' ? P.fire : 0;
   if (!share || !(hit.amount > 0)) return 0;
-  const d = u.data, now = api.now, key = `${hit.attacker?.id ?? ''}|${hit.weapon}`;
-  const calls = d.splash ??= new Map();
-  for (const [k, c] of calls) if (now - c.at > P.windowMs) calls.delete(k);
-  let call = calls.get(key);
-  if (!call) calls.set(key, call = { at: now, used: 0 });
+  const call = splashCall(u, hit, api.now, u.maxHp * P.cap, P.windowMs);
   // A blast nearest to the furnace of an open gate arrives with the weak factor on.
-  const raw = hit.zone === 'core' && u.state === S.SPECIAL ? hit.amount / 3 : hit.amount;
-  let amount = Math.min(raw * share, u.maxHp * P.cap - call.used);
+  const raw = hit.zone === 'core' && hit.state === S.SPECIAL ? hit.amount / 3 : hit.amount;
+  let amount = Math.min(raw * share, call.left);
   if (!(amount > 0)) return 0;
-  if (coreOpen(u, api)) amount = coreTake(u, amount);
+  if (coreOpen(u, api)) amount = takeWindow(u.data.gate.core, amount);
   call.used += amount;
   return amount;
 }
@@ -299,12 +295,7 @@ function dying(u, api, dt) {
     }
     return;
   }
-  // The last blast finishes it through the damage pipeline, so the killer gets the kill.
-  d.finalize = true;
-  const credit = d._credit ?? null;
-  api.explode(u.x, u.y + 6, u.z, { radius: 16, damage: 0, units: 220, style: 'core',
-    credit: credit?.attacker ?? null, weapon: credit?.weapon ?? 'choir_core' });
-  if (u.alive) api.kill(u);
+  finalBlast(u, api, { height: 6, radius: 16, units: 220 });
 }
 
 function init(u, api) {
@@ -339,22 +330,27 @@ export default {
     if (enemy) api.aim(u, enemy.x, enemy.y + 1.1, enemy.z);
 
     api.crush(u, dt, C.crush);
-    smash(u, api);
+    if (swing(u, api, dt)) return;
+    smashThrough(u, api, C.smash);
     const move = api.advance(u, dt, { speed: api.pace(u, dt, C.march) });
-    if (!d.gate) setState(u, api, move.status === 'arrived' ? S.IDLE : S.MOVE);
+    if (!d.gate) show(u, api, move.status === 'arrived' ? S.IDLE : S.MOVE);
   },
 
   onDamage(u, hit, api) {
     const d = u.data;
     if (d.mode === 'dying') return d.finalize ? u.hp + 1 : 0;
-    if (hit.zone && u.hpZones.some(zone => zone.id === hit.zone) && !api.partLost(u, hit.zone)) {
-      // The guns soak the hit on their own health; the boss bar belongs to the factory.
-      const amount = Math.min(hit.amount, u.partHp[hit.zone]);
-      u.hp += amount;
-      return amount;
-    }
-    if (hit.zone === 'core' && coreOpen(u, api)) return coreTake(u, hit.amount);
+    // The guns soak the hit on their own health; the boss bar belongs to the factory.
+    const part = soakPart(u, hit, api);
+    if (part !== null) return part;
+    if (hit.zone === 'core' && coreOpen(u, api)) return takeWindow(d.gate.core, hit.amount);
     return splash(u, hit, api);
+  },
+
+  /** Boss bar: how long the furnace stays open and how much of the window is left. */
+  phase(u, api) {
+    const g = u.data.gate, now = api.now;
+    if (!g || g.phase !== 'open') return null;
+    return windowPhase(windowOpen(g.core, now) ? 'furnace' : 'gate', g.core, now);
   },
 
   onLethal(u, _hit, api) {
@@ -372,8 +368,7 @@ export default {
 
   onPartDestroyed(u, zoneId, api) {
     api.custom(u, 'part', zoneId);
-    const zone = u.def.zones.find(z => z.id === zoneId);
-    const [x, y, z] = api.localToWorld(u, zone.min.map((v, i) => (v + zone.max[i]) / 2));
+    const [x, y, z] = zoneCentre(u, api, zoneId);
     api.fx('boom', round2(x), round2(y), round2(z), 4, 'core');
   },
 

@@ -6,6 +6,7 @@
 // Answers: get out of its sight during the lock (cover, a roof, smoke), step off the ring once it
 // stops following, or burn a tenth of its health before it fires: that blinds it and staggers it.
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
+import { round2 } from '../util.js';
 
 export const JUDGEMENT = Object.freeze({
   firstMs: 4500,        // after it appears
@@ -29,7 +30,6 @@ export const JUDGEMENT = Object.freeze({
 const EYE = [0, 0.79, -1.84];
 const CHEST = 1.1;
 const PODS = ['podL', 'podR'];
-const round2 = n => Math.round(n * 100) / 100;
 
 function release(u, api, waitMs) {
   const j = u.data.eliteJudgement;

@@ -11,6 +11,7 @@
 // its cuts. With both gone it is disarmed: it never cuts, leaps or chases again, it just runs on for
 // the post, climbs sandbags and shoulders walls (slowly).
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
+import { hold, present } from './_common.js';
 
 export const SCYTHE = Object.freeze({
   sight: 36,
@@ -35,9 +36,7 @@ const BLADES = ['bladeR', 'bladeL'];
 const bladesLost = (u, api) => api.partsLost(u, BLADES);
 const disarmed = (u, api) => bladesLost(u, api) >= BLADES.length;
 const power = (u, api) => SCYTHE.power[bladesLost(u, api)];
-const stand = (u, api, dt) => { api.moveToward(u, dt, u.x, u.z); };
 const posOf = t => (t.kind === 'structure' ? t : t.ref);
-const present = t => (t.kind === 'vehicle' ? t.ref.hp > 0 : t.ref.state === 'alive');
 
 function startSlash(u, api, target) {
   const s = SCYTHE.slash, now = api.now;
@@ -100,7 +99,7 @@ function landed(u, api) {
 const ACTS = {
   slash(u, api, dt, a) {
     const s = SCYTHE.slash, now = api.now;
-    stand(u, api, dt);
+    hold(u, api, dt);
     if (now < a.lockAt) api.face(u, posOf(a.target).x, posOf(a.target).z, s.turn, dt);
     if (now < a.at) return;
     u.data.act = { kind: 'cut', target: a.target, hitAt: now + s.cutMs, until: now + s.swingMs, done: false };
@@ -109,7 +108,7 @@ const ACTS = {
 
   cut(u, api, dt, a) {
     const s = SCYTHE.slash, now = api.now;
-    stand(u, api, dt);
+    hold(u, api, dt);
     if (!a.done && now >= a.hitAt) {
       a.done = true;
       const p = posOf(a.target), dx = p.x - u.x, dz = p.z - u.z, d = Math.hypot(dx, dz) || 1;
@@ -123,7 +122,7 @@ const ACTS = {
 
   crouch(u, api, dt, a) {
     const L = SCYTHE.leap, d = u.data, now = api.now;
-    stand(u, api, dt);
+    hold(u, api, dt);
     if (!a.spot) {
       if (!present(a.target)) { d.act = null; api.setState(u, S.IDLE); return; }
       const p = posOf(a.target);
@@ -154,7 +153,7 @@ const ACTS = {
 
   slam(u, api, dt, a) {
     const L = SCYTHE.leap, now = api.now;
-    stand(u, api, dt);
+    hold(u, api, dt);
     if (!a.done && now >= a.hitAt) {
       a.done = true;
       const [x, y, z] = a.spot;
@@ -177,7 +176,7 @@ const ACTS = {
 
   hack(u, api, dt, a) {
     const now = api.now, s = a.structure;
-    stand(u, api, dt);
+    hold(u, api, dt);
     api.face(u, s.x + 0.5, s.z + 0.5, 8, dt);
     if (!a.done && now >= a.hitAt) {
       a.done = true;
@@ -277,12 +276,12 @@ export default {
       if (hit.explosive || hit.cls === 'fire') return hit.amount;
       // Outside the raised poses, and once a blade is off, its volume is a pauldron with air above it.
       const lost = api.partLost(u, hit.zone);
-      if (lost || (u.state !== S.WINDUP && u.state !== S.JUMP)) {
+      if (lost || (hit.state !== S.WINDUP && hit.state !== S.JUMP)) {
         if (hit.point && hit.point.y - u.y > 1.78) return 0;
         if (!lost) u.partHp[hit.zone] += hit.amount; // body damage only: cancels the part's share
       }
     }
-    if (u.state === S.STAGGER && hit.zone === 'core') return hit.amount * SCYTHE.punish;
+    if (hit.state === S.STAGGER && hit.zone === 'core') return hit.amount * SCYTHE.punish;
     if (u.state === S.MOVE && !hit.explosive && api.now >= (u.data.hitJinkAt ?? 0)) {
       u.data.hitJinkAt = api.now + SCYTHE.jink.hitMs;
       u.data.jinkAt = 0;

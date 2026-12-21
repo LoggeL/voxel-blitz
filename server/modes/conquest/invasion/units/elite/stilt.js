@@ -5,6 +5,7 @@
 // core while it cranks (no shell, long stagger), take a knee (it cannot brace on one leg).
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
 import { TUNING as BASE, gunPoint } from '../behaviors/stilt.js';
+import { present } from '../behaviors/_common.js';
 
 export const FLUSH = Object.freeze({
   hideMs: 750, watchMs: 5000, lookMs: 150,
@@ -15,7 +16,6 @@ export const FLUSH = Object.freeze({
 
 const KNEES = ['kneeL', 'kneeR'];
 const MUZZLE = [1.3, 5.02, -3.6];
-const living = t => (t.kind === 'soldier' ? t.ref.state === 'alive' : t.ref.hp > 0);
 const eye = t => (t.kind === 'vehicle' ? 1.4 : 1.1);
 
 function plant(u, api, f, w) {
@@ -64,13 +64,13 @@ export default {
     if (d.crippled || api.partsLost(u, KNEES) > 0 || api.partLost(u, 'gun')) { f.watch = null; return; }
     // It remembers whoever it last settled its gun on.
     const t = d.phase === 'windup' || d.phase === 'burst' ? d.lock : null;
-    if (t && living(t)) {
+    if (t && present(t)) {
       if (f.watch?.t.ref !== t.ref) f.watch = { t, x: t.ref.x, y: t.ref.y, z: t.ref.z, vx: 0, vz: 0, seenAt: now, until: 0 };
       f.watch.until = now + FLUSH.watchMs;
     }
     const w = f.watch;
     if (!w) return;
-    if (!living(w.t) || now > w.until) { f.watch = null; return; }
+    if (!present(w.t) || now > w.until) { f.watch = null; return; }
     if (now < f.lookAt) return;
     f.lookAt = now + FLUSH.lookMs;
     const r = w.t.ref;

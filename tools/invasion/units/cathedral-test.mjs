@@ -114,6 +114,8 @@ const fxOf = u => u.body.lastDamage.unitFx ?? null;
   eq(shot(u, 'heart', 500), 0, 'the doors need a moment to open');
   f.run(1100, calm);
   eq(f.units.bossSnapshot().cores[0].status, 'exposed', 'kneeling opens the heart');
+  const { phase } = f.units.bossSnapshot();
+  ok(phase.id === 'heart' && phase.of === C.kneel.ms && phase.ms < C.kneel.ms - 900 && phase.share === 1, 'the boss bar carries the window');
   ok(hit(u, 'heart', 500) === 1500, 'the open heart is a x3 weak point');
   eq(fxOf(u), 'weak', 'and reads as a weak point hit');
   eq(shot(u, 'hull', 5000), 0, 'bullets on the plating still do nothing');
@@ -124,6 +126,8 @@ const fxOf = u => u.body.lastDamage.unitFx ?? null;
   ok(u.state === S.IDLE, 'the doors slam at once and stay shut while it gets up');
   ok(f.runUntil(() => u.state !== S.SPECIAL, 2500, calm) < 2500, 'then the doors slam and it rises');
   eq(shot(u, 'heart', 1e6), 0, 'and the heart is closed again');
+  f.run(C.kneel.standUpMs, calm);
+  eq(f.units.bossSnapshot().phase?.id, 'march', 'and the boss bar counts down to the next one');
   f.run(3000, calm);
   ok(u.state !== S.SPECIAL, 'it stays up for a while');
 
@@ -171,6 +175,31 @@ const fxOf = u => u.body.lastDamage.unitFx ?? null;
   ok(Math.abs(taken - 3000) < 1, `one airstrike moves a knee and a quarter at most (${Math.round(taken)})`);
   ok(u.parts && KNEES.filter(id => u.partHp[id] <= 0).length === 1, 'it breaks one knee and no more');
   eq(u.hp, 14000, 'and none of it came off the bar');
+  eq(f.units.errors, 0, `no behavior threw: ${f.units.lastError?.stack ?? ''}`);
+}
+
+// --- kneeling, the heart follows the defenders ----------------------------------------------------------
+{
+  const f = fixture();
+  f.run(100);
+  const u = f.units.spawn('cathedral', 390.5, GROUND, 60.5, { force: true });
+  const man = f.soldier('m', 370.5, 60.5);
+  man.takeDamage = () => false;
+  let angle = 0;
+  const pin = () => {
+    u.data.stompAt = u.data.miteAt = Infinity;
+    for (const id of GUNS) if (u.partHp[id] > 0) f.units.api.hurtPart(u, id, 1e6);
+    Object.assign(man, { x: u.x - Math.sin(angle) * 22, y: GROUND, z: u.z - Math.cos(angle) * 22, vx: 0, vy: 0, vz: 0, state: 'alive' });
+  };
+  angle = u.yaw;
+  for (const knee of KNEES) hit(u, knee, 1e5);
+  ok(f.runUntil(() => u.state === S.SPECIAL, 6000, pin) < 6000, 'it kneels');
+  const off = () => Math.abs(Math.atan2(Math.sin(angle - u.yaw), Math.cos(angle - u.yaw)));
+  f.run(6000, pin);
+  angle += Math.PI;
+  ok(off() > 2.5, 'late in the window he is behind it');
+  f.run(5200, pin);
+  ok(u.state === S.SPECIAL && off() < 0.5, `and it has come round to him (${off().toFixed(2)} rad off)`);
   eq(f.units.errors, 0, `no behavior threw: ${f.units.lastError?.stack ?? ''}`);
 }
 

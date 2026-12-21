@@ -13,6 +13,7 @@ import { behaviorFor } from './behaviors/index.js';
 import { damageClassOf, UnitBody } from './body.js';
 import { SpatialGrid } from './grid.js';
 import { NavSystem } from './nav.js';
+import { SquadSystem } from './squads/index.js';
 import { Stragglers } from './stragglers.js';
 
 /** Units this far from every soldier think at half rate; in a crowded wave that starts closer. */
@@ -23,6 +24,9 @@ const SOLDIER_REFRESH_TICKS = 15;
 const BLOCKED_BELOW = 0.3;
 const round2 = n => Math.round(n * 100) / 100;
 const yaw256 = yaw => Math.round((((yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * 256) & 255;
+/** The def's zone of that name; where one part has several boxes, the one of that pose. */
+const zoneIn = (def, id, state) => def.zones.find(z => z.id === id && (!z.states || z.states.includes(state)))
+  ?? def.zones.find(z => z.id === id) ?? null;
 
 export class UnitSystem {
   constructor(policy, { seed = 0x1c401 } = {}) {
@@ -38,6 +42,7 @@ export class UnitSystem {
     });
     this.api = createApi(this);
     this.stragglers = new Stragglers(policy);
+    this.squads = new SquadSystem(this);
     this.reset();
   }
 
@@ -64,6 +69,7 @@ export class UnitSystem {
     this.errors = 0;
     this.lastError = null;
     this.nav.reset();
+    this.squads.reset();
   }
 
   rand() { return this.rng(); }
@@ -101,7 +107,7 @@ export class UnitSystem {
       hp: Number.isFinite(opts.hp) ? opts.hp : maxHp, maxHp, hpScale, partHp: {}, parts: 0,
       state: UNIT_STATE.IDLE, stateSince: this.now, stateUntil: 0, alive: true, target: null,
       data: { ...(opts.data ?? {}) }, lastHit: null, hpZones: def.zones.filter(zone => zone.hp),
-      behavior: behaviorFor(def.id), body: null, motion: null,
+      behavior: behaviorFor(def.id), body: null, motion: null, squad: null, flags: 0,
       elite, scale: elite?.scale ?? 1, api: this.api,
     };
     if (elite) {
@@ -118,6 +124,7 @@ export class UnitSystem {
     this.grid.insert(u);
     this._call(u, 'spawn', u, u.api);
     if (elite) callElite(this, u, 'spawn', u, u.api);
+    this.squads.onSpawn(u);
     return u;
   }
 
@@ -143,6 +150,7 @@ export class UnitSystem {
       this.soldiers = [...this.engine.entities.values()].filter(p => p.state === 'alive').map(p => ({ x: p.x, z: p.z }));
     }
     this.nav.step(now, this.engine.blockRevision ?? 0);
+    this.squads.step();
     for (const u of this.units.values()) {
       if (!u.alive) continue;
       u.data._dt = (u.data._dt ?? 0) + dt;
@@ -155,7 +163,7 @@ export class UnitSystem {
       } else if ((this.tick + u.n) % 2 === 0 || u.data._far !== true) {
         const step = Math.min(0.1, u.data._dt);
         u.data._dt = 0;
-        if (!this.stragglers.drive(u, step)) this._call(u, 'update', u, u.api, step);
+        if (!this.stragglers.drive(u, step) && !this.squads.drive(u, step)) this._call(u, 'update', u, u.api, step);
         if (u.elite && u.alive) callElite(this, u, 'step', u, u.api, step);
       }
       if ((this.tick + u.n) % 30 === 0) u.data._far = this._far(u);
@@ -208,22 +216,23 @@ export class UnitSystem {
       body.lastDamage = { healthBefore: before, healthDamage: 0, lethal: false, overkill: 0, unitDamage: 0 };
       return false;
     }
-    const def = u.def;
+    // The pose the shot met (UnitBody.markHit); without one, the pose of now.
+    const def = hit.def ?? u.def, state = hit.state ?? u.state;
     const cls = hit.cls ?? damageClassOf(hit.weapon);
     const explosive = cls === 'explosive' || cls === 'he' || cls === 'at';
     let zoneId = hit.zone;
     if (!zoneId && explosive && hit.point) zoneId = nearestCombatPoint(hit.point, body)?.zone ?? null;
-    let zone = zoneId ? def.zones.find(z => z.id === zoneId) ?? null : null;
+    let zone = zoneId ? zoneIn(def, zoneId, state) : null;
     let part = -1;
-    if (zone?.hp) {
-      // By id: a stance swap replaces the zone objects.
+    if (zone) {
+      // By id: a stance swap replaces the zone objects, and only one of a part's boxes carries its health.
       part = u.hpZones.findIndex(z => z.id === zone.id);
       // A destroyed part is plain plating: no multiplier, no part health.
-      if ((u.parts >> part) & 1) { zone = null; part = -1; }
+      if (part >= 0 && (u.parts >> part) & 1) { zone = null; part = -1; }
     }
     let value = hit.amount, blocked = false;
     // A weak zone outside its `states`, or before its `requires` parts are gone, is closed plating.
-    if (zone?.weak && ((zone.states && !zone.states.includes(u.state))
+    if (zone?.weak && ((zone.states && !zone.states.includes(state))
         || (zone.requires && !zone.requires.every(id => this.api.partLost(u, id))))) {
       if (Number.isFinite(zone.closed)) { value *= zone.closed; blocked = zone.closed < BLOCKED_BELOW; }
       zone = null; part = -1;
@@ -233,7 +242,7 @@ export class UnitSystem {
     // Roadkill ('collision') is stopped by armour; falling masonry arrives as 'he'.
     const piercing = explosive || cls === 'autocannon' || cls === 'aa' || !!zone?.weak;
     if (!piercing) value *= ARMOR_FACTOR[def.armor] ?? 1;
-    const info = { amount: value, zone: zone?.id ?? zoneId ?? null, weapon: hit.weapon, explosive, cls, attacker: hit.attacker ?? null,
+    const info = { amount: value, state, zone: zone?.id ?? zoneId ?? null, weapon: hit.weapon, explosive, cls, attacker: hit.attacker ?? null,
       point: hit.point ? { x: hit.point[0], y: hit.point[1], z: hit.point[2] } : null };
     const adjusted = this._call(u, 'onDamage', u, info, u.api);
     if (Number.isFinite(adjusted)) value = Math.max(0, adjusted);
@@ -243,6 +252,7 @@ export class UnitSystem {
       if (Number.isFinite(elite)) value = Math.max(0, elite);
       info.amount = value;
     }
+    this.squads.onHurt(u, info, value);
     // Rides the hit event as `uf` (shared/invasion/hit-fx.js; client: invasion/fx/weakpoints.js).
     const unitFx = unitHitFx({ weak: !!zone?.weak, part: part >= 0, bullet: !explosive && cls !== 'fire', blocked, value, amount: hit.amount });
     if (part >= 0 && value > 0) {
@@ -289,6 +299,7 @@ export class UnitSystem {
     this.units.delete(u.id);
     u.body.burn = null;
     u.body.burning = 0;
+    this.squads.onDeath(u, { silent });
     if (!silent) {
       this.dying.push({ u, until: u.stateUntil });
       this.api.fx('death', u.n, u.code, round2(u.x), round2(u.y), round2(u.z), yaw256(u.yaw), ...deathImpact(u));
@@ -316,7 +327,7 @@ export class UnitSystem {
   /** `snapshot.units.rows`: living units and the ones still playing their death. */
   snapshotRows() {
     const rows = [];
-    for (const u of this.units.values()) rows.push(encodeUnit(u));
+    for (const u of this.units.values()) { u.flags = this.squads.flags(u); rows.push(encodeUnit(u)); }
     for (const d of this.dying) if (d.until > this.now) rows.push(encodeUnit(d.u));
     return rows;
   }
@@ -333,6 +344,9 @@ export class UnitSystem {
       parts: boss.hpZones.map((zone, i) => ({ id: zone.id, alive: !((boss.parts >> i) & 1), hp: round2(this.api.partHealth(boss, zone.id)) })) };
     const cores = this._cores(boss);
     if (cores.length) snap.cores = cores;
+    // What it is doing that has a clock (behaviors/_phases.js): { id, ms, of, share? }.
+    const phase = this._call(boss, 'phase', boss, this.api);
+    if (phase) snap.phase = phase;
     return snap;
   }
 

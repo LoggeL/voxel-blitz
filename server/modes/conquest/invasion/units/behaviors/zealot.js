@@ -9,6 +9,8 @@
 // few rounds, then a long pause. Answers: kill them as they come, strafe (the spray follows the target
 // only loosely), cover, or shoot the pack.
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
+import { present, show, structureTarget } from './_common.js';
+import { flat } from '../util.js';
 
 export const ZEALOT = Object.freeze({
   sight: 50,
@@ -29,15 +31,7 @@ export const ZEALOT = Object.freeze({
 
 const Z = ZEALOT;
 const between = (api, [a, b]) => a + (b - a) * api.rand();
-const flat = (u, p) => Math.hypot(p.x - u.x, p.z - u.z);
-const structureTarget = s => ({ kind: 'structure', id: String(s.id), x: s.x + 0.5, z: s.z + 0.5, ref: s });
-const valid = t => (t.kind === 'soldier' ? t.ref.state === 'alive'
-  : t.kind === 'vehicle' ? t.ref.hp > 0 : t.ref.stage < 3 && t.ref.hp > 0);
 const aimPoint = t => [t.ref.x, t.ref.y + (t.kind === 'vehicle' ? 1.4 : 1.1), t.ref.z];
-
-function show(u, api, state) {
-  if (u.state !== state) api.setState(u, state);
-}
 
 function stand(u, api, dt) {
   api.moveToward(u, dt, u.x, u.z);
@@ -73,13 +67,13 @@ function startBite(u, api, target) {
 
 function biteStep(u, api, dt) {
   const d = u.data, t = d.target, now = api.now, b = Z.bite;
-  if (t.kind !== 'structure' && valid(t)) api.face(u, t.ref.x, t.ref.z, 10, dt);
+  if (t.kind !== 'structure' && present(t)) api.face(u, t.ref.x, t.ref.z, 10, dt);
   api.moveToward(u, dt, u.x, u.z);
   if (now < d.biteAt) return;
   if (!d.swung) {
     d.swung = true;
     api.setState(u, S.ATTACK, b.recoverMs);
-    if (valid(t)) {
+    if (present(t)) {
       const k = api.partLost(u, 'gun') ? Z.disarmed.damage : 1;
       if (t.kind === 'structure') api.damageStructure(t.ref, u.def.wallDps * b.cooldownMs / 1000 * k, u);
       else api.melee(u, t, { damage: b.damage * k, range: b.range + 0.4, knockback: b.knockback });

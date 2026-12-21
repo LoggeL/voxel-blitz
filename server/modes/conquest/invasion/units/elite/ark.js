@@ -6,6 +6,7 @@
 // The counters: step out of the ring, get something solid between nozzle and ring, or take the
 // furnace (or stagger the ARK) before the ring is full.
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
+import { round2 } from '../util.js';
 
 export const BACKDRAFT = Object.freeze({
   /** Share of a furnace's full health it has to lose to make it vent. */
@@ -22,7 +23,6 @@ export const BACKDRAFT = Object.freeze({
 });
 
 const ENGINES = Object.freeze(['engineL', 'engineR']);
-const round2 = n => Math.round(n * 100) / 100;
 
 /** Where the jet from `from` ends: `to`, or just short of the first solid block in between. */
 function impact(api, from, to) {

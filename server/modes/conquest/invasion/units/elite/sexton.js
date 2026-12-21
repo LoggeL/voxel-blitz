@@ -7,6 +7,7 @@
 // The answers: step out of the ring, or stay and put enough into the open core to choke the vent, which
 // staggers it. Anything else that staggers it (an arm off, a heavy explosion) puts the vent out as well.
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
+import { round2 } from '../util.js';
 
 export const BACKDRAFT = Object.freeze({
   /** Metres beyond its hull in which a soldier behind it counts, and how far off straight back (cosine: 60 degrees). */
@@ -28,7 +29,6 @@ export const BACKDRAFT = Object.freeze({
 
 /** Model space, unscaled: api.localToWorld scales it. */
 const CORE = [0, 1.9, 0.7];
-const round2 = n => Math.round(n * 100) / 100;
 
 function flare(u, api, size) {
   const [x, y, z] = api.localToWorld(u, CORE);

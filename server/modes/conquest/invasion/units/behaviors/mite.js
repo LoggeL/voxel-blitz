@@ -7,6 +7,7 @@
 // - Steel walls, gates and turrets it chews instead (ATTACK).
 // - A soldier it cannot get closer to (up on a ledge) it leaves alone for a while and marches on.
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
+import { hold } from './_common.js';
 
 export const MITE = Object.freeze({
   sight: 32,
@@ -26,7 +27,6 @@ export const MITE = Object.freeze({
 });
 
 const S = UNIT_STATE;
-const stand = (u, api, dt) => api.moveToward(u, dt, u.x, u.z);
 const gone = t => (t.kind === 'soldier' ? t.ref.state !== 'alive' || !!t.ref.vehicleId : !(t.ref.hp > 0));
 
 /** How many other mites are crouching for, or flying at, soldier `id`. */
@@ -74,7 +74,7 @@ function worthChasing(u, api, enemy, dist, circling) {
 /** The crouch before a leap or a bite, and what follows it. */
 function windup(u, api, dt) {
   const d = u.data, act = d.act, t = act.target, now = api.now;
-  stand(u, api, dt);
+  hold(u, api, dt);
   if (gone(t)) {
     d.act = d.claim = null;
     api.setState(u, S.IDLE);
@@ -115,7 +115,7 @@ function hunt(u, api, dt, enemy) {
   if (dist <= u.def.radius + MITE.bite.range + (soldier ? 0.35 : 2) && Math.abs(dy) <= 1.4) {
     d.chase = null;
     api.face(u, t.x, t.z, 12, dt);
-    stand(u, api, dt);
+    hold(u, api, dt);
     if (now >= (d.biteAt ?? 0)) {
       d.act = { kind: 'bite', target: enemy };
       api.setState(u, S.WINDUP, MITE.bite.windupMs);
@@ -127,7 +127,7 @@ function hunt(u, api, dt, enemy) {
       d.act = { kind: 'leap', target: enemy, to: null };
       d.claim = enemy.id;
       d.chase = null;
-      stand(u, api, dt);
+      hold(u, api, dt);
       api.setState(u, S.WINDUP, L.windupMs);
       return true;
     }
@@ -167,7 +167,7 @@ function gnaw(u, api, dt, enemy) {
   if (dist <= u.def.radius + MITE.bite.range + 0.5) {
     d.chase = null;
     api.face(u, x, z, 12, dt);
-    stand(u, api, dt);
+    hold(u, api, dt);
     if (now >= (d.chewAt ?? 0)) {
       d.chewAt = now + MITE.chewMs;
       api.damageStructure(s, u.def.wallDps * MITE.chewMs / 1000, u);
@@ -223,7 +223,7 @@ export default {
     if (u.state === S.WINDUP && d.act) { windup(u, api, dt); return; }
     // update() does not run during a leap, so nothing is in flight here.
     d.act = d.claim = null;
-    if (now < (d.busyUntil ?? 0)) { stand(u, api, dt); return; }
+    if (now < (d.busyUntil ?? 0)) { hold(u, api, dt); return; }
     if (now >= (d.packAt ?? 0)) {
       const P = MITE.pack;
       d.packAt = now + P.everyMs + (u.n % 5) * 40;

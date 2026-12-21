@@ -6,6 +6,7 @@
 //           strafe then and the volley goes past you, break its sight before and it aborts
 //   kneel   sometimes, at range, it drops to a knee instead (SPECIAL): slower, tighter, four bolts
 //   volley  bolts at the locked point, each only partly following the target (ATTACK)
+//   pin     while its band's runners flank: long loose bursts at the last place somebody was seen (raise, volley)
 //   shift   a sidestep and a pause; after a few volleys, or waiting too long for a turn, it bounds closer
 // Answers: a chest-core hit while it raises or kneels knocks it out of the volley (STAGGER), and a
 // shot-off rifle leaves a frame that has to run in and club. Only a few fire at one soldier at a time.
@@ -14,11 +15,15 @@
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
 import { airborne } from './_antiair.js';
 import { throwVeil } from './_veil.js';
+import { present, show, structureTarget } from './_common.js';
+import { flat } from '../util.js';
 
 export const TUNE = Object.freeze({
   sight: 55,
   halt: Object.freeze([25, 40]),
   minHalt: 10,
+  /** Its band storms: it halts at this share of its distance. */
+  pushHalt: 0.6,
   bound: Object.freeze([6, 10]),
   patienceMs: 3500,
   shootersPerTarget: 4,
@@ -29,25 +34,27 @@ export const TUNE = Object.freeze({
   kneel: Object.freeze({ chance: 0.3, minRange: 18, windupMs: 1250, lockMs: 260, shots: 4, gapMs: 150, damage: 10, spread: 0.012, tailMs: 600 }),
   /** Against a wall: `damage` per bolt is structure damage, together about def.wallDps. */
   wall: Object.freeze({ windupMs: 600, lockMs: 150, shots: 3, gapMs: 150, damage: 13, spread: 0.01, tailMs: 250, pauseMs: 400 }),
+  /**
+   * On its band's order (squads/), while the runners go around: a long loose burst at whoever shows himself or at the
+   * place somebody was last seen. Little damage, but every round that passes a soldier rattles him.
+   */
+  pin: Object.freeze({ windupMs: 550, lockMs: 200, shots: 8, gapMs: 125, damage: 5, spread: 0.045, tailMs: 350, shooters: 3, minRange: 14, maxRange: 42 }),
   interrupt: Object.freeze({ minDamage: 10, staggerMs: 800, cooldownMs: 3500 }),
   club: Object.freeze({ range: 1.3, windupMs: 600, recoverMs: 400, damage: 22, cooldownMs: 1500, knockback: 7,
     disarmedPace: 1.35, chase: 30 }),
 });
 
 const between = (api, [a, b]) => a + (b - a) * api.rand();
-const flat = (u, p) => Math.hypot(p.x - u.x, p.z - u.z);
-const structureTarget = s => ({ kind: 'structure', id: String(s.id), ref: s });
-const valid = t => (t.kind === 'soldier' ? t.ref.state === 'alive'
-  : t.kind === 'vehicle' ? t.ref.hp > 0 : t.ref.stage < 3 && t.ref.hp > 0);
 const pointOn = (d, t) => (t.kind === 'structure' ? d.wallPoint.slice()
   : [t.ref.x, t.ref.y + (t.kind === 'vehicle' ? 1.4 : 1.1), t.ref.z]);
 
 // Firing turns: api -> target id -> Map(unit id -> { u, until }).
 const rosters = new WeakMap();
 
-function claim(api, u, target, ms) {
-  // An aircraft in the air draws no more rifles than a soldier does.
-  if (target.kind !== 'soldier' && !airborne(target)) return true;
+function claim(api, u, target, ms, most = TUNE.shootersPerTarget) {
+  // An aircraft in the air draws no more rifles than a soldier does, nor does a turret; the wall in the way takes them all.
+  const gun = target.kind === 'structure' && !!(target.ref.data?.turret || target.ref.data?.gun);
+  if (target.kind !== 'soldier' && !gun && !airborne(target)) return true;
   // An ascended unit has an api of its own over the shared one; the turns are shared.
   const shared = api.base ?? api;
   let targets = rosters.get(shared);
@@ -55,7 +62,7 @@ function claim(api, u, target, ms) {
   let seats = targets.get(target.id);
   if (!seats) targets.set(target.id, seats = new Map());
   for (const [id, seat] of seats) if (seat.until <= api.now || !seat.u.alive) seats.delete(id);
-  if (!seats.has(u.id) && seats.size >= TUNE.shootersPerTarget) return false;
+  if (!seats.has(u.id) && seats.size >= most) return false;
   seats.set(u.id, { u, until: api.now + ms });
   u.data.seats = seats;
   return true;
@@ -73,10 +80,6 @@ function drop(u) {
   u.data.target = null;
 }
 
-function show(u, api, state) {
-  if (u.state !== state) api.setState(u, state);
-}
-
 function stand(u, api, dt) {
   api.moveToward(u, dt, u.x, u.z);
   show(u, api, S.IDLE);
@@ -91,10 +94,11 @@ function bound(u, api) {
 
 function startAim(u, api, target, dist) {
   const d = u.data, wall = target.kind === 'structure';
-  const kneel = !wall && dist >= TUNE.kneel.minRange && api.rand() < TUNE.kneel.chance;
-  const v = wall ? TUNE.wall : kneel ? TUNE.kneel : TUNE.stand;
+  const pin = !wall && !!u.squad?.suppress && dist >= TUNE.pin.minRange;
+  const kneel = !wall && !pin && dist >= TUNE.kneel.minRange && api.rand() < TUNE.kneel.chance;
+  const v = wall ? TUNE.wall : pin ? TUNE.pin : kneel ? TUNE.kneel : TUNE.stand;
   const burstMs = (v.shots - 1) * v.gapMs + v.tailMs;
-  if (!claim(api, u, target, v.windupMs + burstMs + 300)) return false;
+  if (!claim(api, u, target, v.windupMs + burstMs + 300, pin ? TUNE.pin.shooters : undefined)) return false;
   Object.assign(d, { phase: kneel ? 'kneel' : 'raise', target, volley: v, locked: null, shot: 0,
     fireAt: api.now + v.windupMs, doneAt: api.now + v.windupMs + burstMs, waitSince: 0 });
   api.setState(u, kneel ? S.SPECIAL : S.WINDUP, kneel ? v.windupMs + burstMs : v.windupMs);
@@ -103,13 +107,13 @@ function startAim(u, api, target, dist) {
 
 function aimStep(u, api, dt) {
   const d = u.data, t = d.target, now = api.now;
-  if (!valid(t)) return abort(u, api);
+  if (!present(t)) return abort(u, api);
   if (!d.locked) {
     const p = pointOn(d, t);
     api.face(u, p[0], p[2], 7, dt);
     api.aim(u, p[0], p[1], p[2]);
     if (now >= d.fireAt - d.volley.lockMs) {
-      if (t.kind !== 'structure' && !api.canSee(u, p[0], p[1], p[2])) return abort(u, api);
+      if (t.kind !== 'structure' && !t.place && !api.canSee(u, p[0], p[1], p[2])) return abort(u, api);
       d.locked = p;
     }
   }
@@ -139,14 +143,14 @@ function volleyStep(u, api, dt) {
   if (d.shot < v.shots && now >= d.shotAt) {
     const wall = t.kind === 'structure';
     let to = d.locked;
-    if (!wall && valid(t)) {
+    if (!wall && present(t)) {
       const live = pointOn(d, t), k = Math.min(1, TUNE.follow * d.shot);
       to = to.map((c, i) => c + (live[i] - c) * k);
     }
     api.aim(u, to[0], to[1], to[2]);
     // Loopholes and missing stones must not stall a siege: the wall takes its damage directly.
-    api.hitscan(u, { from: muzzle(u, api, wall), to, damage: wall ? 0 : v.damage, spread: v.spread, style: 'bolt', range: TUNE.sight + 20 });
-    if (wall && valid(t)) api.damageStructure(t.ref, v.damage, u);
+    api.hitscan(u, { from: muzzle(u, api, wall), to, damage: wall ? 0 : v.damage, spread: v.spread, style: 'bolt', range: TUNE.sight + 20, suppress: v === TUNE.pin });
+    if (wall && present(t)) api.damageStructure(t.ref, v.damage, u);
     d.shot++;
     d.shotAt = now + v.gapMs;
   }
@@ -179,12 +183,12 @@ function startClub(u, api, target) {
 
 function clubStep(u, api, dt) {
   const d = u.data, t = d.target, now = api.now;
-  if (t.kind !== 'structure' && valid(t)) api.face(u, t.ref.x, t.ref.z, 8, dt);
+  if (t.kind !== 'structure' && present(t)) api.face(u, t.ref.x, t.ref.z, 8, dt);
   api.moveToward(u, dt, u.x, u.z);
   if (now < d.fireAt) return;
   if (!d.swung) {
     d.swung = true;
-    if (valid(t)) {
+    if (present(t)) {
       if (t.kind === 'structure') api.damageStructure(t.ref, u.def.wallDps * TUNE.club.cooldownMs / 1000, u);
       else api.melee(u, t, { damage: TUNE.club.damage, range: TUNE.club.range + 0.4, knockback: TUNE.club.knockback });
     }
@@ -206,11 +210,21 @@ function wallPoint(u, s) {
   return best;
 }
 
+/** Nobody in sight, but the band pins somebody down: the place he was last seen, as a target. */
+function placeOf(u) {
+  const at = u.squad?.suppress ? u.squad.band.contact : null;
+  return at && { kind: 'soldier', id: `place:${u.squad.band.id}`, x: at.x, y: at.y, z: at.z, place: true, ref: { x: at.x, y: at.y, z: at.z, state: 'alive' } };
+}
+
 function march(u, api, dt) {
   const d = u.data, now = api.now, armed = !api.partLost(u, 'gun');
   const enemy = api.findEnemy(u, { range: TUNE.sight, los: true });
   u.target = enemy?.id ?? null;
   if (throwVeil(u, api, enemy)) return stand(u, api, dt);
+  if (!enemy && armed && now >= d.readyAt && u.squad?.suppress) {
+    const place = placeOf(u), dist = place ? flat(u, place) : 0;
+    if (dist > TUNE.pin.minRange && dist <= TUNE.pin.maxRange && startAim(u, api, place, dist)) return;
+  }
   if (enemy) {
     const who = enemy.ref, dist = flat(u, who);
     const reach = u.def.radius + TUNE.club.range + (enemy.kind === 'vehicle' ? 2 : 0);
@@ -220,7 +234,7 @@ function march(u, api, dt) {
       else stand(u, api, dt);
       return;
     }
-    if (armed && dist <= d.halt) {
+    if (armed && dist <= d.halt * (u.squad?.push ? TUNE.pushHalt : 1)) {
       if (enemy.kind === 'structure') d.wallPoint = wallPoint(u, enemy.ref);
       const p = pointOn(d, enemy);
       api.aim(u, p[0], p[1], p[2]);
@@ -295,10 +309,8 @@ export default {
 
   onDamage(u, hit, api) {
     const d = u.data, kneeling = u.state === S.SPECIAL;
-    // Head and rifle boxes are where a standing frame has them: over a kneeling one they are air.
-    if (kneeling && !hit.explosive && (hit.zone === 'head' || hit.zone === 'gun')) return 0;
     // A carried rifle hangs low across the body: what hits the raised-rifle box is a chest hit.
-    if (hit.zone === 'gun' && !hit.explosive && !api.partLost(u, 'gun') && u.state !== S.WINDUP && u.state !== S.ATTACK) {
+    if (hit.zone === 'gun' && !hit.explosive && !api.partLost(u, 'gun') && hit.state !== S.WINDUP && hit.state !== S.ATTACK) {
       u.partHp.gun += hit.amount;
     }
     const open = u.state === S.WINDUP ? hit.zone === 'core' && (d.phase === 'raise' || d.phase === 'club')

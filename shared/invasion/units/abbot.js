@@ -2,12 +2,15 @@
  * ABBOT stats and hit volumes. Local space: metres, origin at ground contact, +Y up, forward = -Z.
  *
  * Zones turn with the hull only, so the drum and the narrower mitre on it (two boxes, it tapers) are near square
- * around the turret ring and the barrel is no zone. The core on the stern is always open. The tracks are the
+ * around the turret ring and the barrel is no zone. The furnace on the stern is a weak core only while its shutters
+ * are open: while it lays and fires the cannon, staggered, and while it vents (SPECIAL2). The tracks are the
  * destructible parts (boss bar segments): in practice only explosives break them, each one staggers and slows it,
  * and its box goes with it, leaving the chassis rail and the fender armour that stay on the hull.
  * The sponsons (twin pipe guns either side of the glacis) are parts too: shot off, that side goes quiet.
  * `hull` stays the largest box: allied bots aim at the largest one.
  */
+import { UNIT_STATE as S } from '../wire.js';
+
 const zone = (id, min, max, extra = {}) => Object.freeze({ id, min: Object.freeze(min), max: Object.freeze(max), ...extra });
 const TRACK = { hp: 900, stagger: 1500, slow: 0.6, dropOnBreak: true };
 // `bullets: 3` against siege plating's 0.1: rifle fire does 30 % to a sponson, so it is not an explosives-only part.
@@ -17,7 +20,7 @@ export default Object.freeze({
   id: 'abbot',
   name: 'ABBOT',
   armor: 'siege',
-  hp: 11000,
+  hp: 9500,
   speed: 3.0,
   turnRate: 1.0,
   radius: 2.0,
@@ -31,7 +34,7 @@ export default Object.freeze({
   boss: false,
   wallDps: 300,
   zones: Object.freeze([
-    zone('core', [-0.65, 0.95, 3.1], [0.65, 2.05, 3.6], { weak: 3 }),
+    zone('core', [-0.65, 0.95, 3.1], [0.65, 2.05, 3.6], { weak: 3, states: Object.freeze([S.WINDUP, S.ATTACK, S.STAGGER, S.SPECIAL2]), closed: 1 }),
     zone('trackL', [-1.95, 0, -3.25], [-1.15, 1.6, 3.25], TRACK),
     zone('trackR', [1.15, 0, -3.25], [1.95, 1.6, 3.25], TRACK),
     zone('hull', [-1.15, 0.35, -3.2], [1.15, 2.45, 3.15]),

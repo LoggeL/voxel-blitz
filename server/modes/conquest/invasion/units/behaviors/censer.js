@@ -10,6 +10,8 @@
 // Inside 30 m it gives ground for a while; inside stomp range it rears up (SPECIAL2) and stamps (ringed).
 // A wall in its way gets the same stamp.
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
+import { hold, present } from './_common.js';
+import { flat, round2 } from '../util.js';
 
 export const CENSER = Object.freeze({
   minRange: 18, maxRange: 115,
@@ -40,16 +42,12 @@ const LEGS = ['legFL', 'legFR', 'legRL', 'legRR'];
 const SIDES = [['legFL', 'legRL'], ['legFR', 'legRR']];
 /** Two legs gone on one side, or three in all: it cannot walk any more. */
 const grounded = (u, api) => api.partsLost(u, LEGS) >= 3 || SIDES.some(side => api.partsLost(u, side) === 2);
-const round2 = n => Math.round(n * 100) / 100;
-const flat = (u, t) => Math.hypot(t.x - u.x, t.z - u.z);
 const inRange = (u, t) => { const r = flat(u, t); return r >= C.minRange && r <= C.maxRange; };
-const standing = t => (t.kind === 'vehicle' ? t.ref.hp > 0 : t.ref.state === 'alive');
 
 function show(u, api, state) {
   if (u.stateUntil > api.now) return;
   if (u.state !== state) api.setState(u, state);
 }
-const hold = (u, api, dt) => api.moveToward(u, dt, u.x, u.z);
 
 function structureAim(api, s) {
   let x = 0, z = 0;
@@ -158,7 +156,7 @@ function nearest(u, api) {
   }
   const t = d.close;
   if (!t) return null;
-  if (!standing(t)) { d.close = null; return null; }
+  if (!present(t)) { d.close = null; return null; }
   t.x = t.ref.x; t.y = t.ref.y; t.z = t.ref.z;
   return t;
 }

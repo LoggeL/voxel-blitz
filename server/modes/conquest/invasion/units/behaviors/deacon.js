@@ -8,6 +8,8 @@
 //   - destroy the halo: it walks, slower, and has to break walls like any infantry
 //   - stand at the landing ring: it needs LAND_MS before it can shoot
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
+import { aimY } from './_common.js';
+import { clamp, round2 } from '../util.js';
 
 export const TUNE = Object.freeze({
   sight: 55,
@@ -35,9 +37,6 @@ export const TUNE = Object.freeze({
 });
 
 const WALL_SWING_MS = 500;
-const aimY = target => (target.kind === 'vehicle' ? 1.4 : 1.1);
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const round2 = n => Math.round(n * 100) / 100;
 
 /** World position of the drawn muzzle. With the barrel poked into cover, the bolt leaves the body and hits the cover. */
 function muzzleOf(u, api) {

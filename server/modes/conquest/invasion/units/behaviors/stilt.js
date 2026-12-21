@@ -7,6 +7,8 @@
 // knees or the gun, stay behind the fallen turret.
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
 import DEF from '../../../../../../shared/invasion/units/stilt.js';
+import { clamp, wrap } from '../util.js';
+import { nearestCell } from './_common.js';
 
 export const TUNING = Object.freeze({
   sight: 60, hold: 16, breakDamage: 260, breakStunMs: 1400,
@@ -30,7 +32,6 @@ for (const [name, stance] of Object.entries(DEF.stances)) STANCES[name] = Object
 // Where the pose draws the gun: the pelvis / head / gun chain of models/stilt.js for the firing and
 // the fallen body. MUZZLE and BREECH are points of the barrel in model space at rest.
 const MUZZLE = [1.3, 5.02, -3.6], BREECH = [1.3, 5.02, -1.2], HEAD_YAW = 0.6;
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function turned(point, pivot, rx, ry, rz) {
   let x = point[0] - pivot[0], y = point[1] - pivot[1], z = point[2] - pivot[2];
   let c = Math.cos(rz), s = Math.sin(rz);
@@ -58,7 +59,6 @@ export function gunPoint(u, point, lostL = false, lostR = false) {
   return [at[0] + px, at[1] + py, at[2] + pz];
 }
 
-const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const yawTo = (u, x, z) => Math.atan2(u.x - x, u.z - z);
 const flat = (u, x, z) => Math.hypot(x - u.x, z - u.z);
 const chest = t => [t.ref.x, t.ref.y + (t.kind === 'vehicle' ? 1.4 : 1.1), t.ref.z];
@@ -75,7 +75,6 @@ function syncStance(u) {
   u.def = u.body.unitDef = def;
   // The fallen stance has no hp zones left; the old list keeps the destroyed knees readable.
   if (!u.data.crippled) u.hpZones = def.zones.filter(zone => zone.hp);
-  for (const sample of u.body.hist) sample.unitDef = def;
 }
 
 function setState(u, api, state, ms = 0) {
@@ -208,16 +207,6 @@ function kickStep(u, api, dt) {
   setState(u, api, UNIT_STATE.IDLE);
 }
 
-/** The cell of a structure closest to the unit: where the foot goes. */
-function nearestCell(u, s) {
-  let best = [s.x + 0.5, s.z + 0.5], sq = Infinity;
-  for (const [x, , z] of s.cells) {
-    const d = (x + 0.5 - u.x) ** 2 + (z + 0.5 - u.z) ** 2;
-    if (d < sq) { sq = d; best = [x + 0.5, z + 0.5]; }
-  }
-  return best;
-}
-
 /** The flow field can aim it at a two-block step it cannot take: after 2.5 s without ground gained it walks off to a side. */
 function detour(u, api, dt) {
   const d = u.data, now = api.now;
@@ -272,7 +261,10 @@ function march(u, api, dt) {
   if (move.status === 'arrived') d.mark = null;
   d.blocked = move.status === 'blocked' && !!move.structure;
   if (d.blocked) {
-    if (now >= (d.kickAt ?? 0)) return beginKick(u, api, ...nearestCell(u, move.structure), move.structure);
+    if (now >= (d.kickAt ?? 0)) {
+      const foot = nearestCell(move.structure, u.x, u.z);
+      return beginKick(u, api, foot.x, foot.z, move.structure);
+    }
     return setState(u, api, UNIT_STATE.IDLE);
   }
   setState(u, api, move.status === 'arrived' ? UNIT_STATE.IDLE : UNIT_STATE.MOVE);

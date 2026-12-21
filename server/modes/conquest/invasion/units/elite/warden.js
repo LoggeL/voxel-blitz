@@ -5,6 +5,7 @@
 // Answers: hold your fire on the door (the store bleeds off), step out of the rings, get behind it (it is
 // rooted, core to you), or break the door during the tell (that cancels it). No door, no trick.
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
+import { wrap } from '../util.js';
 
 export const RECKONING = Object.freeze({
   /** Share of the door's full health it has to soak to be armed. */
@@ -31,8 +32,6 @@ export const RECKONING = Object.freeze({
   tellPitch: -1.45,
 });
 const R = RECKONING;
-
-const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 function armAt(u) {
   return (u.hpZones.find(zone => zone.id === 'shield')?.hp ?? 240) * (u.hpScale ?? 1) * R.fill;

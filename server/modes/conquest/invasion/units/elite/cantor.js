@@ -7,6 +7,7 @@
 // or hit the rack: it is loaded again and cooks off. An encore, sung or broken off, overheats him for a long reload.
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
 import { CANTOR as C } from '../behaviors/cantor.js';
+import { present } from '../behaviors/_common.js';
 
 const { WINDUP, SPECIAL2 } = UNIT_STATE;
 
@@ -16,11 +17,9 @@ export const DA_CAPO = Object.freeze({
   overheatMs: 6200,    // the reload after an encore (an ordinary one takes CANTOR.reloadMs)
 });
 
-const alive = t => (t.kind === 'soldier' ? t.ref.state === 'alive' : t.ref.hp > 0);
-
 function mayRepeat(u, api, s) {
   const t = s.target;
-  if (s.encore || t.kind === 'structure' || u.motion || api.partLost(u, 'rack') || !alive(t)) return false;
+  if (s.encore || t.kind === 'structure' || u.motion || api.partLost(u, 'rack') || !present(t)) return false;
   t.x = t.ref.x; t.y = t.ref.y; t.z = t.ref.z;
   const dist = Math.hypot(t.x - u.x, t.z - u.z);
   if (dist < C.minRange[t.kind] || dist > C.far) return false;
@@ -52,7 +51,7 @@ export default {
     if (s) {
       if (!s.encore || s.locked || u.state !== WINDUP) return;
       // `seen` is the behavior's own line-of-sight check of the braced salvo.
-      if (s.seen !== false && alive(s.target)) { m.blindSince = 0; return; }
+      if (s.seen !== false && present(s.target)) { m.blindSince = 0; return; }
       m.blindSince ||= api.now;
       if (api.now - m.blindSince < DA_CAPO.blindMs) return;
       m.last = null;

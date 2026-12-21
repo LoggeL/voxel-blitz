@@ -8,6 +8,8 @@
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
 import { ANTI_AIR, airborne, claim, findAircraft, holdLock, launch, release, warn } from './_antiair.js';
 import { throwVeil } from './_veil.js';
+import { present } from './_common.js';
+import { flat } from '../util.js';
 
 // States as the model reads them: WINDUP / ATTACK / SPECIAL2 are always rockets, SPECIAL is always the carbine.
 const { IDLE, MOVE, WINDUP, ATTACK, SPECIAL, SPECIAL2 } = UNIT_STATE;
@@ -46,8 +48,6 @@ export const CANTOR = Object.freeze({
 });
 
 const C = CANTOR;
-const flat = (u, t) => Math.hypot(t.x - u.x, t.z - u.z);
-const alive = t => (t.kind === 'soldier' ? t.ref.state === 'alive' : t.kind === 'vehicle' ? t.ref.hp > 0 : t.ref.hp > 0 && t.ref.stage < 3);
 /** Height above a target's `y` that he looks at to decide whether he sees it. */
 const sightY = t => (t.kind === 'structure' ? t.top + 0.35 : t.y + (t.kind === 'vehicle' ? 1.4 : 1.1));
 
@@ -63,7 +63,7 @@ function structureTarget(s) {
 /** Picks the rocket target (turrets and walls first) and the nearest soldier he can see. */
 function scan(u, api) {
   const d = u.data, now = api.now;
-  if (now < (d.scanAt ?? 0) && (!d.tgt || alive(d.tgt)) && (!d.threat || alive(d.threat))) {
+  if (now < (d.scanAt ?? 0) && (!d.tgt || present(d.tgt)) && (!d.threat || present(d.threat))) {
     for (const t of [d.tgt, d.threat]) if (t && t.kind !== 'structure') { t.x = t.ref.x; t.y = t.ref.y; t.z = t.ref.z; }
     return;
   }
@@ -155,13 +155,13 @@ function runSalvo(u, api, dt) {
   api.moveToward(u, dt, u.x, u.z);
   if (!s.locked) {
     const t = s.target;
-    if (alive(t) && t.kind !== 'structure') { t.x = t.ref.x; t.y = t.ref.y; t.z = t.ref.z; }
+    if (present(t) && t.kind !== 'structure') { t.x = t.ref.x; t.y = t.ref.y; t.z = t.ref.z; }
     // He follows what he can still see; a target that ducks away is shelled where it was last seen.
-    if (alive(t) && now >= (s.seeAt ?? 0)) {
+    if (present(t) && now >= (s.seeAt ?? 0)) {
       s.seeAt = now + 150;
       s.seen = t.kind === 'structure' || api.canSee(u, t.x, sightY(t), t.z);
     }
-    if (alive(t) && s.seen) s.aim = aimPoint(t);
+    if (present(t) && s.seen) s.aim = aimPoint(t);
     if (now >= s.fireAt - C.lockMs) lockSalvo(u, api, s);
   }
   api.face(u, s.aim[0], s.aim[2], s.locked ? 8 : 4.5, dt);
@@ -170,7 +170,7 @@ function runSalvo(u, api, dt) {
   if (u.state === WINDUP) api.setState(u, ATTACK, C.attackMs);
   const t = now - u.stateSince;
   while (s.fired < C.fireAtMs.length && t >= C.fireAtMs[s.fired]) {
-    const i = s.fired++, tracked = s.target.kind === 'vehicle' && alive(s.target) && !airborne(s.target);
+    const i = s.fired++, tracked = s.target.kind === 'vehicle' && present(s.target) && !airborne(s.target);
     api.missile(u, { from: api.localToWorld(u, C.pipes[i]), target: tracked ? s.target : s.points[i],
       speed: C.rocket.speed, damage: C.rocket.damage, radius: C.rocket.radius, structureDamage: C.rocket.structureDamage,
       homing: tracked ? C.vehicleHoming : 0, style: 'rocket' });
@@ -240,7 +240,7 @@ function sidearm(u, api, dt, t) {
   const d = u.data, o = C.sidearm, now = api.now;
   if (d.side) {
     const b = d.side, e = b.target;
-    if (!alive(e)) { d.side = null; api.setState(u, IDLE); return false; }
+    if (!present(e)) { d.side = null; api.setState(u, IDLE); return false; }
     api.moveToward(u, dt, u.x, u.z);
     api.face(u, e.ref.x, e.ref.z, 9, dt);
     api.aim(u, e.ref.x, e.ref.y + 1.1, e.ref.z);

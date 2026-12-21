@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { GameEngine } from '../../../server/game.js';
 import { TICK_MS } from '../../../server/protocol/admission.js';
 import { rayPlayerHitboxes } from '../../../shared/player-hitboxes.js';
+import { ABBOT } from '../../../server/modes/conquest/invasion/units/behaviors/abbot.js';
 import { UNIT_STATE as S } from '../../../shared/invasion/wire.js';
 
 let checks = 0;
@@ -74,7 +75,7 @@ function fixture() {
 const clear = f => {
   for (const u of f.units.list()) f.units.kill(u, { silent: true });
   for (const s of f.policy.structures.list()) f.policy.structures.remove(s.id);
-  for (const p of f.game.entities.values()) { p.state = 'dead'; p.respawnAt = Infinity; }
+  for (const p of f.game.entities.values()) { p.state = 'dead'; p.respawnAt = Infinity; delete p.takeDamage; }
   f.units.ordnance.length = 0;
   f.run(TICK_MS * 4);
   f.events.length = 0;
@@ -100,7 +101,8 @@ const f = fixture();
   ok(Math.abs(before - u.hp - 10) < 0.6, 'siege plate shrugs off bullets');
   before = u.hp;
   u.body.markHit('core', null, 'small').takeDamage(100, false, null, 'test');
-  ok(Math.abs(before - u.hp - 300) < 1, 'the core takes triple');
+  ok(Math.abs(before - u.hp - 10) < 0.6, 'the shuttered furnace is plate as well');
+  ok(f.units.bossSnapshot().cores[0].status === 'closed' && !f.units.bossSnapshot().phase, 'and the boss bar says so');
   const bar = f.units.bossSnapshot();
   ok(bar?.name === 'ABBOT' && bar.parts.map(p => p.id).join() === 'trackL,trackR,sponsonL,sponsonR', 'it has a boss bar with both tracks and both sponsons');
   u.body.markHit('trackL', null, 'explosive').takeDamage(950, false, null, 'rocket');
@@ -178,6 +180,76 @@ for (const dodge of [false, true]) {
   ok(!f.fx('shot').some(row => row[1] === u.n) && p.hp === 100, 'no shell comes');
   ok(f.fx('custom').some(row => row[3] === 'misfire'), 'the model hears the misfire');
   ok(f.fx('tend').some(row => row[1] === u.n), 'and the ring is taken back');
+  clear(f);
+}
+
+// --- a track lost during the windup costs the shell ----------------------------------------------------
+{
+  const u = spawn(f);
+  f.soldier('h1', 325.5, 60.5);
+  u.data.cannonAt = f.game.now; u.data.coaxAt = Infinity;
+  f.runUntil(() => u.state === S.WINDUP, 2000);
+  u.body.markHit('trackR', null, 'explosive').takeDamage(950, false, null, 'rocket');
+  const t = f.runUntil(() => u.state === S.WINDUP, 9000);
+  ok(t >= ABBOT.cannon.reloadMs - 100, `it has to load again (${Math.round(t)} ms)`);
+  clear(f);
+}
+
+// --- the furnace: a shell window with a ceiling, the vent, the backblast ---------------------------------
+{
+  const u = spawn(f);
+  const front = f.soldier('h1', 325.5, 60.5), back = f.soldier('h2', 340.5, 90.5);
+  for (const p of [front, back]) p.takeDamage = amount => { p.taken = (p.taken ?? 0) + amount; return false; };
+  const core = amount => { const before = u.hp; u.body.markHit('core', null, 'small').takeDamage(amount, false, back, 'test'); return before - u.hp; };
+  const quiet = () => { u.data.coaxAt = Infinity; front.state = back.state = 'alive'; front.x = 325.5; front.z = 60.5; };
+  quiet();
+  u.data.cannonAt = f.game.now;
+  f.runUntil(() => u.state === S.WINDUP, 2000);
+  ok(f.units.bossSnapshot().phase?.id === 'aim' && f.units.bossSnapshot().cores[0].status === 'exposed', 'laying the gun opens the furnace');
+  u.data.interruptAt = Infinity;
+  ok(Math.abs(core(100) - 300) < 1, 'which takes triple');
+  ok(Math.abs(core(1e5) - (u.maxHp * ABBOT.core.shot - 300)) < 1 && core(1000) === 0, 'up to a ceiling per shot');
+  const at = () => { const [x, , z] = f.api.localToWorld(u, [0, 0, ABBOT.backblast.back]); return [x, z]; };
+  const stand = () => { quiet(); [back.x, back.z] = at(); back.y = GROUND; back.vx = back.vy = back.vz = 0; };
+  ok(f.runUntil(() => { quiet(); return u.state === S.SPECIAL2; }, 16000) < 16000, 'after its shells it has to vent');
+  ok(u.data.shots === ABBOT.vent.shots, `after ${ABBOT.vent.shots} of them`);
+  ok(f.fx('telegraph').some(row => row[6] === 'flame' && Math.hypot(row[1] - at()[0], row[3] - at()[1]) < 0.5), 'a ring burns behind the stern');
+  stand();
+  back.taken = 0;
+  ok(f.units.bossSnapshot().phase?.id === 'backblast', 'the boss bar warns of it');
+  f.runUntil(() => { stand(); return back.taken > 0; }, 2000);
+  ok(back.taken > 30, `standing in it burns (${back.taken})`);
+  f.run(TICK_MS * 2);
+  const bar = f.units.bossSnapshot().phase;
+  ok(bar?.id === 'vent' && bar.share === 1 && bar.ms > 4000, 'then the furnace lies open');
+  const x0 = u.x, hp = u.hp, shells = u.data.shots;
+  back.taken = 0;
+  f.run(2000);
+  ok(Math.abs(u.x - x0) < 0.1 && back.taken === 0 && u.data.shots === shells, 'it stands there, and nothing more comes out of the stern');
+  core(1e5);
+  ok(Math.abs(hp - u.hp - u.maxHp * ABBOT.core.vent) < 1, 'one vent takes a third at most');
+  f.run(TICK_MS * 3);
+  ok(u.state !== S.SPECIAL2 && f.fx('custom').some(row => row[3] === 'shut'), 'then the shutters drop');
+  clear(f);
+}
+
+// --- nobody makes himself at home behind it ---------------------------------------------------------------
+for (const [kind, reach] of [['stays', true], ['passes', false]]) {
+  const u = spawn(f), p = f.soldier('h2', 366.5, 60.5);
+  p.taken = 0;
+  p.takeDamage = amount => { p.taken += amount; return false; };
+  let t = 0, first = 0;
+  f.runUntil(() => {
+    t += TICK_MS;
+    u.data.cannonAt = u.data.coaxAt = Infinity;
+    const near = reach || t % 4000 < 1500;
+    const [x, , z] = f.api.localToWorld(u, [0, 0, near ? 5.5 : 24]);
+    Object.assign(p, { x, y: GROUND, z, vx: 0, vy: 0, vz: 0, state: 'alive' });
+    if (p.taken && !first) first = t;
+    return first;
+  }, 11000);
+  if (reach) ok(first > 3500 && first < 9000, `whoever ${kind} behind it is burnt out (${Math.round(first)} ms)`);
+  else ok(!first, `whoever ${kind} is not`);
   clear(f);
 }
 

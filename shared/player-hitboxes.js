@@ -283,9 +283,10 @@ function localUnit(def) {
     const center = zone.min.map((v, i) => (v + zone.max[i]) / 2), half = zone.min.map((v, i) => (zone.max[i] - v) / 2);
     for (const x of [zone.min[0], zone.max[0]]) for (const z of [zone.min[2], zone.max[2]]) radius = Math.max(radius, Math.hypot(x, z));
     minY = Math.min(minY, zone.min[1]); maxY = Math.max(maxY, zone.max[1]);
-    // On a weak zone `states` only closes it (UnitSystem.damage); on any other zone it removes the box.
+    // Outside its `states` a box is gone. A weak zone with a `closed` factor stays as plating, but no longer wins rays.
+    const states = Array.isArray(zone.states) ? zone.states : null, plated = !!zone.weak && Number.isFinite(zone.closed);
     return { zone: zone.id, weak: !!zone.weak, center, half,
-      states: !zone.weak && Array.isArray(zone.states) ? zone.states : null, drop: !!zone.dropOnBreak };
+      states: plated ? null : states, open: plated ? states : null, drop: !!zone.dropOnBreak };
   });
   const cy = (minY + maxY) / 2;
   entry = { boxes, gated: boxes.some(box => box.states || box.drop),
@@ -321,7 +322,8 @@ function unitHitboxes(p, def) {
     // Never empty: contact queries rely on at least one box.
     if (present.length) local = present;
   }
-  return local.map(box => ({ zone: box.zone, weak: box.weak,
+  const shut = box => box.open && p.unitState !== undefined && !box.open.includes(p.unitState);
+  return local.map(box => ({ zone: box.zone, weak: box.weak && !shut(box),
     center: [p.x + box.center[0] * c + box.center[2] * s, p.y + box.center[1], p.z - box.center[0] * s + box.center[2] * c],
     half: box.half, basis }));
 }

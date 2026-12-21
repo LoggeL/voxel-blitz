@@ -6,6 +6,7 @@
 import DEF from '../../../../../../shared/invasion/units/organist.js';
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
 import { ORGANIST } from '../behaviors/organist.js';
+import { round2 } from '../util.js';
 
 export const COUNTER = Object.freeze({
   leadMs: 1400, flightMs: 1800, cooldownMs: 6500,
@@ -18,7 +19,6 @@ const LISTENS = new Set(['plant', 'open', 'fire']);
 /** Credited to a soldier, but not fired from where he stands: his defences and his support calls. */
 const NOT_HIS_GUN = new Set(['mgturret', 'atturret', 'flameturret', 'tesla', 'mines', 'mortarpit', 'railgun',
   'airstrike', 'lance', 'emp', 'sentry', 'napalm']);
-const round2 = n => Math.round(n * 100) / 100;
 const mouth = (u, api) => api.localToWorld(u, DEF.volley.muzzles[1]);
 const silenced = (u, api) => !u.alive || u.state === S.STAGGER || u.data.phase === 'recover' || api.partLost(u, 'pipes');
 

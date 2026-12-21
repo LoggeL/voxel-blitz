@@ -10,6 +10,8 @@
 // slower; both gone (or the hull) and it crashes onto a marked spot, on its own squad if
 // that is what lies below. Whatever is still in the bay never arrives.
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
+import { show } from './_common.js';
+import { clamp, wrap } from '../util.js';
 
 export const ARK = Object.freeze({
   squad: Object.freeze(['scythe', 'acolyte', 'acolyte', 'scythe', 'acolyte', 'acolyte', 'scythe', 'acolyte']),
@@ -37,18 +39,12 @@ export const ARK = Object.freeze({
 });
 
 const ENGINES = ['engineL', 'engineR'];
-const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 // Candidate drop points around the post, east is +x: west of it and on its flanks.
 const OFFSETS = [[-18, 0], [-14, -13], [-14, 13], [-24, -8], [-24, 8], [-5, -19], [-5, 19], [-9, 0], [6, -15], [6, 15]];
 
 function setPhase(u, api, phase) {
   u.data.phase = phase;
   u.data.phaseAt = api.now;
-}
-
-function keep(u, api, state) {
-  if (u.state !== state) api.setState(u, state);
 }
 
 /** A landing zone behind the defences: open ground near the post, sheltered by walls, away from soldiers. */
@@ -162,7 +158,7 @@ export default {
     }
 
     if (d.phase === 'approach') {
-      keep(u, api, UNIT_STATE.MOVE);
+      show(u, api, UNIT_STATE.MOVE);
       u.aimYaw = u.yaw;
       const left = api.hover(u, dt, { x: d.drop.x, z: d.drop.z });
       if (left > ARK.windupRange && now - d.phaseAt < ARK.approachMaxMs) return;
@@ -210,7 +206,7 @@ export default {
       return;
     }
 
-    keep(u, api, UNIT_STATE.MOVE);
+    show(u, api, UNIT_STATE.MOVE);
     u.aimYaw = u.yaw;
     u.aimPitch = 0;
     const age = now - d.phaseAt;

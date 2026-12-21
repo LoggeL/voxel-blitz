@@ -41,7 +41,7 @@ export default Object.freeze({
     box('body', [-0.37, 0.95, -0.28], [0.37, 1.58, 0.28], { states: STANDING }),
     box('legs', [-0.26, 0, -0.22], [0.26, 0.95, 0.24]),
     box('gunKneel', [0.13, 0.94, -1.1], [0.28, 1.14, -0.4], { states: KNEELING }),
-    box('headKneel', [-0.17, 1.12, -0.34], [0.24, 1.5, 0.1], { states: KNEELING }),
+    box('head', [-0.17, 1.12, -0.34], [0.24, 1.5, 0.1], { states: KNEELING }),
     box('bodyKneel', [-0.37, 0.5, -0.28], [0.37, 1.14, 0.28], { states: KNEELING }),
     box('kneeFront', [-0.27, 0, -0.62], [-0.02, 0.64, -0.15], { states: KNEELING }),
     box('shinRear', [0.03, 0, 0.05], [0.28, 0.24, 0.6], { states: KNEELING }),

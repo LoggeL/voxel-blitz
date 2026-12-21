@@ -118,7 +118,7 @@ Schwachstellen ignorieren die Klasse): `light` 1,0 · `medium` 0,6 ·
 | `censer` | CENSER | heavy | 620 | 2,4 | 2,6 | Mörser über die Mauer | Rauchfass-Kern (Rohr und Beine als Teile) | 7 |
 | `seraph` | SERAPH | heavy | 1600 | 12 | 2,5 | Kampfflieger mit Raketenkästen | Rotoren (zwei weg = Absturz) | 8 |
 | `plowshare` | PLOWSHARE | siege | 3500 | 5,0 | 3,2 | Ramme: nimmt Anlauf und reißt eine breite Bresche | Heckkühler (Ketten, Schaufel, Auge als Teile) | 9 |
-| `abbot` | ABBOT | siege | 11000 | 3,0 | 4,2 | Belagerungspanzer, Kanone und Koax-MG. Miniboss in Welle 6, kommt in 10 und 12 wieder | Heckkern (Ketten, Sponsons als Teile) | 6 |
+| `abbot` | ABBOT | siege | 9500 | 3,0 | 4,2 | Belagerungspanzer, Kanone und Koax-MG. Miniboss in Welle 6, kommt in 10 und 12 wieder | Heckkern, offen nur beim Schuss und beim Entlüften nach je zwei Schüssen (Ketten, Sponsons als Teile) | 6 |
 | `organist` | ORGANIST | siege | 4500 | 1,8 | 6,5 | Sechsbeinige Artillerie, angekündigte Salven auf Mauern und Posten | Pfeifenkern (Wangenkanonen als Teile) | 11 |
 | `basilica` | BASILICA | siege | 20000 | 1,2 | 14,2 | Fahrende Festung mit Turmgeschützen und Haubitze, lässt alle 15 s Truppen über die Zugbrücke raus | Fabrikkern | 10 |
 | `vigil` | VIGIL | medium | 700 | 0 | 2,75 | Feldgeschütz: steht kurz nach dem Fall einer Linie auf deren Posten, sperrt das Zurückholen | Laterne oben | – |

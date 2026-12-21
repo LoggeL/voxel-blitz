@@ -21,10 +21,10 @@
 //   push         true                            api.pushOut every update
 // A staggered unit does nothing until the stagger ends.
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
+import { aimY } from './_common.js';
+import { flat } from '../util.js';
 
 const WALL_SWING_MS = 500;
-const aimY = target => (target.kind === 'vehicle' ? 1.4 : 1.1);
-const flat = (u, t) => Math.hypot(t.x - u.x, t.z - u.z);
 
 function muzzleOf(u, api, muzzle) {
   return muzzle ? api.localToWorld(u, muzzle) : [u.x, u.y + u.def.height * 0.75, u.z];

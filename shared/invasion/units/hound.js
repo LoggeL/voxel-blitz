@@ -35,9 +35,9 @@ export default Object.freeze({
     zone('core', [-0.16, 0.99, -0.64], [0.16, 1.27, -0.27], { weak: 2.5, states: UPRIGHT }),
     zone('core_low', [-0.17, 0.62, -0.58], [0.17, 1.02, -0.14], { weak: 3, states: Object.freeze([S.WINDUP]) }),
     zone('head', [-0.15, 0.8, -1.19], [0.15, 1.13, -0.66], LEVEL_HEAD),
-    zone('head_low', [-0.17, 0.36, -1.09], [0.17, 0.78, -0.58], when(S.WINDUP)),
-    zone('head_bite', [-0.17, 0.53, -1.38], [0.17, 1.08, -0.74], when(S.ATTACK)),
-    zone('head_climb', [-0.17, 1.17, -1.13], [0.17, 1.45, -0.58], when(S.CLIMB)),
+    zone('head', [-0.17, 0.36, -1.09], [0.17, 0.78, -0.58], when(S.WINDUP)),
+    zone('head', [-0.17, 0.53, -1.38], [0.17, 1.08, -0.74], when(S.ATTACK)),
+    zone('head', [-0.17, 1.17, -1.13], [0.17, 1.45, -0.58], when(S.CLIMB)),
     // Wide enough for the shoulder and haunch plates.
     zone('body', [-0.35, 0.48, -0.66], [0.35, 1.07, 0.7]),
     zone('tail', [-0.07, 0.84, 0.7], [0.07, 1.21, 1.36]),
