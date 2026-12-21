@@ -2,9 +2,9 @@
  * Invasion destruction presentation: what a wrecked battlefield looks like on top of the voxels
  * the server already changed (server/modes/conquest/invasion/destruction.js).
  *
- *   ['death', n, code, ...]           large units: secondary blasts, thrown plating, fire, a wreck that smokes
- *                                     (flyers when they hit the ground); a boss: chain blasts, shockwave,
- *                                     screen shake and a smoke column
+ *   ['death', n, code, ...]           large units: the last blast, thrown plating, fire, a wreck that smokes and
+ *                                     cooks off (flyers when they hit the ground); a boss: the big one, shockwave,
+ *                                     screen shake and a smoke column. The blasts on the way down are death-fx.js's.
  *   ['boom', x, y, z, radius, style]  heavy blasts keep smoking for a while
  *   ['crater', x, y, z, radius]       dirt thrown out of the hole, then a smoulder
  *   ['crush', x, y, z, kind]          leaves, splinters or grit under a big unit's feet
@@ -20,10 +20,9 @@ import * as THREE from '../../vendor/three.module.js';
 import { unitDef } from '../../../../shared/invasion/units/index.js';
 
 export const DESTRUCTION_FX_CAPS = Object.freeze({
-  parts: 260, wrecks: 14, emitters: 30, tasks: 160, shockwaves: 4, range: 320,
+  wrecks: 14, emitters: 30, tasks: 160, shockwaves: 4, range: 320,
 });
 const CAPS = DESTRUCTION_FX_CAPS;
-const GRAVITY = 24;
 const WRECK_LIFE = 75, BOSS_WRECK_LIFE = 300, WRECK_SINK = 6;
 /** Bone ceramic, gunmetal, burnt brass, soot: the Choir's plating after a fire. */
 const PART_COLORS = [0xd9cfbb, 0xb9ae99, 0x3c3f45, 0x2b2d31, 0x8a6a32, 0x1d1c1b];
@@ -94,91 +93,6 @@ function wreckGeometry(seed) {
   glow.setAttribute('position', new THREE.Float32BufferAttribute(glowPosition, 3));
   glow.computeBoundingSphere();
   return { body, glow };
-}
-
-/** Thrown plating: one instanced draw, simple ballistics with one ground bounce or two. */
-class Parts {
-  constructor(parent, groundAt) {
-    this.groundAt = groundAt;
-    this.items = [];
-    this.geometry = new THREE.DodecahedronGeometry(0.5, 0);
-    this.material = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0.25, flatShading: true });
-    this.mesh = new THREE.InstancedMesh(this.geometry, this.material, CAPS.parts);
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAPS.parts * 3), 3);
-    this.mesh.count = 0;
-    this.mesh.frustumCulled = false;
-    this.mesh.name = 'invasion-destruction-parts';
-    parent.add(this.mesh);
-    this.matrix = new THREE.Matrix4();
-    this.quaternion = new THREE.Quaternion();
-    this.euler = new THREE.Euler();
-    this.position = new THREE.Vector3();
-    this.scale = new THREE.Vector3();
-    this.color = new THREE.Color();
-  }
-
-  burst(x, y, z, count, size, force = 1) {
-    for (let i = 0; i < count; i++) {
-      if (this.items.length >= CAPS.parts) this.items.shift();
-      const a = Math.random() * Math.PI * 2, out = (2.5 + Math.random() * 7.5) * force;
-      const s = size * (0.18 + Math.random() * Math.random() * 0.75);
-      this.items.push({
-        x: x + spread(size * 0.5), y: y + spread(size * 0.4), z: z + spread(size * 0.5),
-        vx: Math.cos(a) * out, vy: (4 + Math.random() * 9) * force, vz: Math.sin(a) * out,
-        rx: Math.random() * 6, ry: Math.random() * 6, rz: Math.random() * 6,
-        ax: spread(9), ay: spread(9), az: spread(9),
-        sx: s * (0.8 + Math.random()), sy: s * (0.22 + Math.random() * 0.4), sz: s * (0.6 + Math.random() * 0.8),
-        color: PART_COLORS[Math.floor(Math.random() * PART_COLORS.length)],
-        age: 0, life: 12 + Math.random() * 16, floor: -Infinity, probe: 0, rest: false,
-      });
-    }
-  }
-
-  update(dt) {
-    const items = this.items;
-    if (!items.length) { this.mesh.count = 0; return; }
-    let keep = 0;
-    for (const it of items) {
-      it.age += dt;
-      if (it.age >= it.life) continue;
-      if (!it.rest) {
-        it.vy -= GRAVITY * dt;
-        it.x += it.vx * dt; it.y += it.vy * dt; it.z += it.vz * dt;
-        it.rx += it.ax * dt; it.ry += it.ay * dt; it.rz += it.az * dt;
-        it.probe -= dt;
-        if (it.probe <= 0 && it.vy < 0) { it.probe = 0.12; it.floor = this.groundAt(it.x, it.y + 0.5, it.z); }
-        const low = it.floor + it.sy * 0.4;
-        if (it.vy < 0 && it.y < low) {
-          it.y = low;
-          if (it.vy > -4.5) { it.rest = true; it.rx *= 0.1; it.rz *= 0.1; }
-          else { it.vy *= -0.28; it.vx *= 0.5; it.vz *= 0.5; it.ax *= 0.5; it.ay *= 0.5; it.az *= 0.5; }
-        }
-      }
-      items[keep++] = it;
-    }
-    items.length = keep;
-    const mesh = this.mesh, colors = mesh.instanceColor.array;
-    for (let i = 0; i < keep; i++) {
-      const it = items[i], fade = Math.min(1, (it.life - it.age) / 1.5);
-      this.quaternion.setFromEuler(this.euler.set(it.rx, it.ry, it.rz));
-      this.matrix.compose(this.position.set(it.x, it.y, it.z), this.quaternion, this.scale.set(it.sx * fade, it.sy * fade, it.sz * fade));
-      mesh.setMatrixAt(i, this.matrix);
-      this.color.set(it.color);
-      colors[i * 3] = this.color.r; colors[i * 3 + 1] = this.color.g; colors[i * 3 + 2] = this.color.b;
-    }
-    mesh.count = keep;
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.instanceColor.needsUpdate = true;
-  }
-
-  dispose() {
-    this.mesh.parent?.remove(this.mesh);
-    this.mesh.dispose();
-    this.geometry.dispose();
-    this.material.dispose();
-    this.items.length = 0;
-  }
 }
 
 const WAVE_VERTEX = `
@@ -253,7 +167,6 @@ export function create(ctx) {
   const root = new THREE.Group();
   root.name = 'invasion-destruction';
   ctx.root.add(root);
-  const parts = new Parts(root, (x, y, z) => ctx.groundAt(x, y, z));
   const waves = new Shockwaves(root);
   const variants = [wreckGeometry(11), wreckGeometry(29), wreckGeometry(47)];
   const bodyMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.2, flatShading: true, side: THREE.DoubleSide });
@@ -322,7 +235,8 @@ export function create(ctx) {
     const handle = field.addEmitter({ kind, pos, rate, params, until: seconds });
     if (handle) emitters.push({ handle, field });
   };
-  const blast = (x, y, z, radius, style) => ctx.fx?.explosion(x, y, z, radius, style);
+  const blast = (x, y, z, radius, style, force = false) => ctx.fx?.blast(x, y, z, radius, style, force);
+  const plates = (x, y, z, count, size, force) => ctx.fx?.plates(x, y, z, { count, size, force, soot: 0.45 });
   const dust = (x, y, z, count, scale, color) => ctx.fx?.emit('dust', [x, y, z], {
     count, scale, speed: 1.6, life: 1.6, jitter: scale, ...(color ? { color0: color, color1: color } : {}),
   });
@@ -352,58 +266,51 @@ export function create(ctx) {
     dust(x, ground + 0.4, z, Math.round(8 + size * 6), 1 + size * 0.7);
   }
 
+  /** The last blast of a big unit: units/deaths.js throws its parts apart in the same moment. */
   function unitDied(def, x, y, z, yaw) {
     const ground = ctx.groundAt(x, y, z);
-    const far = distanceTo(x, z) > CAPS.range;
     if (def.boss) return bossDied(def, x, ground, z, yaw);
     const size = clamp(def.radius * 0.6 + def.height * 0.18, 0.8, 3.2);
-    const air = def.nav === 'air';
-    const mid = y + def.height * 0.5;
-    if (!far) {
-      parts.burst(x, mid, z, Math.round(6 + size * 9), 0.55 + size * 0.45, 0.8 + size * 0.12);
-      const pops = 1 + Math.round(size * 1.5);
+    if (distanceTo(x, z) <= CAPS.range) {
+      blast(x, ground + def.height * 0.28, z, 2.5 + size * 1.9, size > 1.6 ? 'shell' : 'core', true);
+      plates(x, ground + def.height * 0.3, z, Math.round(7 + size * 8), 0.3 + size * 0.24, 0.9 + size * 0.14);
+      ctx.fx?.sparks(x, ground + def.height * 0.3, z, Math.round(18 + size * 14), { speed: 10 + size * 2, size: 1.4, life: 0.8 });
+      // The hulk cooks off, less and less.
+      const pops = Math.round(size * 1.3);
       for (let i = 0; i < pops; i++) {
-        after(0.14 + Math.random() * 0.9, () => blast(x + spread(def.radius), mid + spread(def.height * 0.3), z + spread(def.radius), 1.6 + size * 1.2, 'core'));
+        after(0.45 + i * 0.5 + Math.random() * 0.4, () => {
+          const px = x + spread(def.radius * 0.7), pz = z + spread(def.radius * 0.7), py = ground + 0.6 + Math.random() * size * 0.5;
+          blast(px, py, pz, (1.1 + size * 0.7) * (1 - i / pops * 0.5), 'core');
+          plates(px, py, pz, 2, 0.24 + size * 0.08, 0.9);
+        });
       }
     }
-    if (air && y - ground > 2) {
-      // It comes down burning.
-      after(Math.sqrt(2 * (y - ground) / GRAVITY), () => {
-        blast(x, ground + 1, z, 3.5 + size * 1.6, 'rocket');
-        parts.burst(x, ground + 1, z, Math.round(8 + size * 8), 0.6 + size * 0.4);
-        burn(x, ground, z, yaw, def, size, false);
-      });
-    } else {
-      blast(x, ground + 0.8, z, 2.5 + size * 1.9, size > 1.6 ? 'shell' : 'core');
-      burn(x, ground, z, yaw, def, size, false);
-    }
+    burn(x, ground, z, yaw, def, size, false);
   }
 
+  /** The hull has burned and lost its towers while it went down (its model's frame and deaths.js); now it goes up. */
   function bossDied(def, x, ground, z, yaw) {
     const r = def.radius, h = def.height;
-    ctx.fx?.shake(0.55 * clamp(1.4 - distanceTo(x, z) / 180, 0.15, 1));
-    for (let i = 0; i < 13; i++) {
-      after(0.15 + i * 0.32 + Math.random() * 0.12, () => {
-        const k = i / 12, px = x + spread(r), pz = z + spread(r), py = ground + 2 + Math.random() * h * (1 - k * 0.55);
-        blast(px, py, pz, 4 + Math.random() * 4 + k * 3, i % 3 ? 'core' : 'shell');
-        parts.burst(px, py, pz, 9, 1.6 + k, 1.25);
+    blast(x, ground + h * 0.35, z, 16, 'shell', true);
+    for (let i = 0; i < 3; i++) after(0.12 + i * 0.16, () => blast(x + spread(r * 1.2), ground + 2 + Math.random() * h * 0.3, z + spread(r * 1.2), 8, 'rocket', true));
+    waves.spawn(x, ground, z, 85, 2);
+    after(0.35, () => waves.spawn(x, ground, z, 55, 1.6));
+    plates(x, ground + h * 0.3, z, 90, 1.5, 2.1);
+    burn(x, ground, z, yaw, def, 3.2, true);
+    for (let i = 0; i < 14; i++) {
+      const a = i / 14 * Math.PI * 2;
+      dust(x + Math.cos(a) * (r + 5), ground + 0.5, z + Math.sin(a) * (r + 5), 7, 4.5);
+    }
+    ctx.fx?.shake(clamp(1.5 - distanceTo(x, z) / 200, 0.2, 1));
+    for (let i = 0; i < 7; i++) {
+      after(0.9 + i * 0.55 + Math.random() * 0.3, () => {
+        const px = x + spread(r), pz = z + spread(r), py = ground + 1.5 + Math.random() * h * 0.2;
+        blast(px, py, pz, 5.5 - i * 0.4, i % 3 ? 'core' : 'shell');
+        plates(px, py, pz, 6, 0.9, 1.3);
         ctx.fx?.sparks(px, py, pz, 26, { speed: 16, size: 1.6, life: 0.8 });
-        ctx.fx?.shakeAt(px, py, pz, 14);
+        ctx.fx?.shakeAt(px, py, pz, 12);
       });
     }
-    after(4.4, () => {
-      blast(x, ground + h * 0.35, z, 16, 'shell');
-      for (let i = 0; i < 4; i++) blast(x + spread(r * 1.4), ground + 2 + Math.random() * 6, z + spread(r * 1.4), 9, 'rocket');
-      waves.spawn(x, ground, z, 85, 2);
-      after(0.35, () => waves.spawn(x, ground, z, 55, 1.6));
-      parts.burst(x, ground + h * 0.3, z, 90, 2.6, 1.7);
-      burn(x, ground, z, yaw, def, 3.2, true);
-      for (let i = 0; i < 14; i++) {
-        const a = i / 14 * Math.PI * 2;
-        dust(x + Math.cos(a) * (r + 5), ground + 0.5, z + Math.sin(a) * (r + 5), 7, 4.5);
-      }
-      ctx.fx?.shake(clamp(1.5 - distanceTo(x, z) / 200, 0.2, 1));
-    });
   }
 
   function crater(x, y, z, radius) {
@@ -525,7 +432,6 @@ export function create(ctx) {
         tasks.length = keep;
         for (const task of due) task.fn();
       }
-      parts.update(dt);
       waves.update(dt);
       for (let i = emitters.length - 1; i >= 0; i--) if (!emitters[i].handle.active) emitters.splice(i, 1);
       if (wrecks.length) {
@@ -555,20 +461,18 @@ export function create(ctx) {
         emitters.length = tasks.length = heaps.length = collapsing.length = 0;
         wrecks.length = 0;
         drawWrecks();
-        parts.items.length = 0;
       }
       lastPhase = state.phase ?? null;
     },
     /** Live counts, for captures and tests. */
     stats() {
-      return { parts: parts.items.length, wrecks: wrecks.length, emitters: emitters.length, tasks: tasks.length, heaps: heaps.length };
+      return { wrecks: wrecks.length, emitters: emitters.length, tasks: tasks.length, heaps: heaps.length };
     },
     dispose() {
       for (const { handle, field } of emitters) field.removeEmitter(handle);
       emitters.length = tasks.length = heaps.length = collapsing.length = 0;
       wrecks.length = 0;
       for (const { body, glow } of wreckMeshes) { body.dispose(); glow.dispose(); }
-      parts.dispose();
       waves.dispose();
       for (const variant of variants) { variant.body.dispose(); variant.glow.dispose(); }
       bodyMaterial.dispose();

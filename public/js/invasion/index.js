@@ -101,6 +101,20 @@ function groundAt(x, y, z) {
   return y;
 }
 
+const _normal = { x: 0, y: 1, z: 0 };
+/** groundAt as a plane on the drawn surface (smooth ground lies on a slope over the block tops): { y, sx, sz }. */
+function surfaceAt(x, y, z, out) {
+  out.y = groundAt(x, y, z);
+  out.sx = out.sz = 0;
+  const field = getBlock.groundField?.() ?? null;
+  if (!field || field.topY(Math.floor(x), Math.floor(z)) + 1 !== out.y) return out;
+  field.normalAt(x, z, _normal);
+  out.y = field.surfaceY(x, z);
+  out.sx = -_normal.x / _normal.y;
+  out.sz = -_normal.z / _normal.y;
+  return out;
+}
+
 function createContext(app, root, units, listeners) {
   return {
     app, THREE, root, units, fx: null, getBlock, groundAt, sfx,
@@ -142,7 +156,7 @@ export function createInvasionClient(app) {
   const root = new THREE.Group();
   root.name = 'invasion';
   (app.liveEffectsGroup ?? app.worldview?.scene)?.add(root);
-  const units = new UnitView({ parent: root, groundAt });
+  const units = new UnitView({ parent: root, groundAt, surfaceAt });
   app.worldview?.dynamicShadows?.addCasterRoot(units.group);
   const listeners = new Set();
   const ctx = createContext(app, root, units, listeners);
@@ -196,7 +210,7 @@ export function createInvasionClient(app) {
         }
         return;
       }
-      if (event.kind === 'hit' && isUnitId(event.victim)) units.hit(event.victim);
+      if (event.kind === 'hit' && isUnitId(event.victim)) units.hit(event.victim, event);
       for (const entry of modules) guard(entry, 'onGameEvent', event);
     },
     update(dt) {
