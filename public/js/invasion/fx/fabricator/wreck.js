@@ -16,7 +16,7 @@ import { CORNERS, createMaterial, crownGeometry, haloGeometry, pylonGeometry } f
 export const FALLEN = Object.freeze({ angle: 1.5, sink: -0.6, lean: 0.13 });
 const CAP = 12, STALE_S = 16, DETAIL = 620;
 /** The plume: puffs, metres high, metres wide; flames in the hearth and along the tall wall. */
-const PLUME = Object.freeze({ puffs: 26, height: 150, width: 27, flames: 9 });
+const PLUME = Object.freeze({ puffs: 46, height: 150, width: 32, flames: 10 });
 const NEVER = 1e7;
 const SPRITE = [-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0];
 const CARD = [-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0];
@@ -74,12 +74,13 @@ export function createWrecks({ ctx, group, eye }) {
     for (const w of wrecks.values()) {
       const [cx, cz] = CORNERS[w.corner], seed = Math.abs(Math.sin(w.x * 12.9 + w.z * 78.2));
       for (let k = 0; k < PLUME.puffs; k++) {
-        smoke.set(n++, [w.x, w.y + 3, w.z, seed, PLUME.height, PLUME.width, (k * 0.618034) % 1, 1, w.born, NEVER, 1, 1]);
+        smoke.set(n++, [w.x, w.y + 3, w.z, seed, PLUME.height, PLUME.width, (k * 0.618034) % 1, 1, w.born, NEVER, 1, 0.75]);
       }
       for (let k = 0; k < PLUME.flames; k++) {
         const a = k * 2.4 + seed * 6, r = k < 5 ? 1.8 : 0, up = k < 5 ? 0.8 : 2.2 + (k - 5) * 1.3, h = k < 5 ? 4.6 + 2.6 * ((k * 0.37 + seed) % 1) : 2.6;
         const x = k < 5 ? Math.cos(a) * r : cx * 2.9 * (1 - 0.35 * (k % 2)), z = k < 5 ? Math.sin(a) * r : cz * 2.9 * (1 - 0.35 * ((k + 1) % 2));
-        flames.set(f++, k === 0 ? [w.x, w.y + 2, w.z, 11, 8, seed, 1, w.born, NEVER, 1]
+        // Two glows, on the ruin and up in its smoke: at night they are what one sees from the line.
+        flames.set(f++, k === 0 || k === 9 ? [w.x - (k ? 3 : 0), w.y + (k ? 15 : 2), w.z, k ? 17 : 12, 8, seed, 1, w.born, NEVER, 1]
           : [w.x + x, w.y + up, w.z + z, h * 0.8, h, (seed + k * 0.29) % 1, 0, w.born, NEVER, 1]);
       }
     }

@@ -115,6 +115,8 @@ void main() {
   if ( grow <= 0.002 ) { ${CULL} }
   vec3 toCam = cameraPosition - iPos;
   float dist = max( length( toCam ), 0.001 );
+  // Right in front of the eye it thins out: a fire one stands in must not white out the screen.
+  grow *= iSize.w < 0.5 ? 0.12 + 0.88 * smoothstep( 2.0, 11.0, dist ) : smoothstep( 3.0, 22.0, dist );
   vInfo = vec4( iSize.z, iSize.w, grow, dist );
   if ( iSize.w < 0.5 ) {
     // Upright card turned toward the camera; far away it keeps a few pixels.

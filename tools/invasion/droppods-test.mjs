@@ -104,13 +104,12 @@ ok(pods.call({ x: 90, z: 130, units: load }), 'another one');
 run(1000);
 let target = units.list().find(u => u.type === 'pod');
 events.length = 0;
-target.body.markHit('hull', null, 'small');
-target.body.takeDamage(target.maxHp * 0.55, false, soldier, 'rifle');
+while (target.hp > target.maxHp * 0.5) { target.body.markHit('hull', null, 'small'); target.body.takeDamage(25, false, soldier, 'rifle'); }
 run(100);
 eq([pods.pending, fx('death').length], [2, 2], 'half its health is half the load');
 {
   target.body.markHit('hull', null, 'small');
-  if (target.body.takeDamage(target.maxHp, false, soldier, 'rifle')) game.killPlayer(target.body, soldier, 'rifle', false);
+  if (target.body.takeDamage(target.maxHp * 4, false, soldier, 'rifle')) game.killPlayer(target.body, soldier, 'rifle', false);
   const supply = policy.economy.supply;
   run(100);
   eq(pods.pending, 0, 'shot down, it takes the rest with it');

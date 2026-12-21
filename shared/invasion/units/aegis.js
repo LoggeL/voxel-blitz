@@ -1,7 +1,7 @@
 /**
  * AEGIS PYLON stats and hit volumes. Local space: metres, origin at ground contact, +Y up, forward = -Z.
  * A generator mast that feeds the shield dome of a fabricator (server/.../fabricator/defence.js). It has no
- * weapon. The open coil in the middle of the mast is the weak point: a rifle breaks it in about 20 hits.
+ * weapon. The open coil in the middle of the mast is the weak point: a rifle breaks it with half a magazine.
  */
 const zone = (id, min, max, extra = {}) => Object.freeze({ id, min: Object.freeze(min), max: Object.freeze(max), ...extra });
 

@@ -14,10 +14,10 @@ import { FLUID_BLOCKS } from '../../../../shared/world/blocks.js';
 import { WAR_FX_SHADERS, quads } from './wardamage.js';
 
 /** Places per graphics tier. */
-export const BATTLE_FIRES = Object.freeze({ low: 26, medium: 48, high: 72, ultra: 84 });
+export const BATTLE_FIRES = Object.freeze({ low: 40, medium: 78, high: 126, ultra: 140 });
 export const LANE_CLEAR = 15;
 /** Instances per place. */
-const FLAMES = 8, PUFFS = 11, EMBERS = 12;
+const FLAMES = 13, PUFFS = 11, EMBERS = 12;
 const NEVER = 1e7, CHECK_S = 1.5;
 const WIND = [-0.96, 0, 0.28];
 const SPRITE = [-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0];
@@ -57,20 +57,31 @@ export function firePlaces(invasion, cap) {
       if (Math.hypot(line.post.x - x, line.post.z - z) < 34) return false;
       for (const p of [...(line.deploy ?? []), ...(line.vehiclePads ?? [])]) if (Math.hypot(p.x - x, p.z - z) < 14) return false;
     }
-    return !places.some(p => Math.hypot(p.x - x, p.z - z) < 17);
+    return !places.some(p => Math.hypot(p.x - x, p.z - z) < 14);
   };
   const per = Math.max(3, Math.floor(cap / (lines.length + 1)));
-  const fill = (count, line, x0, x1) => {
-    for (let n = 0, tries = 0; n < count && tries < count * 40; tries++) {
-      const kind = rand() < 0.55 ? 'field' : 'blaze', x = x0 + rand() * (x1 - x0), z = 18 + rand() * 284;
+  const fill = (count, line, x0, x1, along) => {
+    for (let n = 0, tries = 0; n < count && tries < count * 60; tries++) {
+      const kind = rand() < 0.55 ? 'field' : 'blaze';
+      let x = x0 + rand() * (x1 - x0), z = 18 + rand() * 284;
+      // Two in three line the lanes, just outside the ground that has to stay clear.
+      if (along.length && rand() < 0.66) {
+        const [a, b] = along[Math.floor(rand() * along.length)], k = rand(), side = rand() < 0.5 ? -1 : 1, off = LANE_CLEAR + 5 + rand() * 22;
+        const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1;
+        x = a[0] + dx * k - dz / len * off * side; z = a[1] + dz * k + dx / len * off * side;
+        if (x < x0 || x > x1) continue;
+      }
       if (!free(x, z, kind)) continue;
       // The first of every line burns from the start.
-      places.push({ x, z, line, kind, at: line ? 0.12 + 0.8 * (n / count) : 0.08 + 0.5 * (n / count), seed: rand() });
+      places.push({ x, z, line, kind, at: line ? 0.1 + 0.72 * (n / count) : 0.08 + 0.5 * (n / count), seed: rand() });
       n++;
     }
   };
-  for (const line of lines) fill(per, line.n, line.post.x + 8, line.post.x + 165);
-  if (lines.length) fill(per, 0, 884, 1004);
+  for (const line of lines) {
+    const x0 = line.post.x + 8, x1 = line.post.x + 165;
+    fill(per, line.n, x0, x1, lanes.filter(([a, b]) => Math.max(a[0], b[0]) > x0 && Math.min(a[0], b[0]) < x1));
+  }
+  if (lines.length) fill(per, 0, 884, 1004, []);
   return places.slice(0, cap);
 }
 
@@ -109,20 +120,33 @@ export function create(ctx) {
     return y > 1 && y < 94 && !FLUID_BLOCKS.has(ctx.getBlock(Math.floor(x), y - 1, Math.floor(z))) ? y : null;
   }
 
+  /** As floor(), and null too on a roof, a wall or a ledge: what burns lies on open ground. */
+  function openFloor({ x, z, kind }) {
+    const y = floor(x, z);
+    if (y === null) return null;
+    const step = kind === 'field' ? 2.5 : 4.5;
+    for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 4, r = k % 2 ? 6 : 11, at = floor(x + Math.cos(a) * r, z + Math.sin(a) * r);
+      if (at !== null && y - at > step) return null;
+    }
+    return y;
+  }
+
   function write(place, i) {
     const rand = mulberry(place.seed * 1e9), field = place.kind === 'field', { x, z, ignite, out } = place, big = 0.75 + 0.6 * rand();
     const along = rand() * Math.PI, ax = Math.cos(along), az = Math.sin(along), spots = [];
-    const count = field ? FLAMES : FLAMES - 1;
+    const count = FLAMES - 1;
     for (let k = 0; k < count; k++) {
       // A field burns in a ragged line, a wreck in one heap.
-      const s = field ? (k - (count - 1) / 2) * 2.3 : (rand() - 0.5) * 4.2 * big, t = (rand() - 0.5) * (field ? 2.4 : 4.2 * big);
+      const s = field ? (k - (count - 1) / 2) * 1.8 : (rand() - 0.5) * 4.2 * big, t = (rand() - 0.5) * (field ? 2.4 : 4.2 * big);
       const px = x + ax * s - az * t, pz = z + az * s + ax * t, py = floor(px, pz);
       const y = py !== null && Math.abs(py - place.y) < 5 ? py : place.y;
-      const h = field ? 0.9 + rand() * 1.1 : (1.8 + 3 * rand()) * big;
+      const h = field ? 1.3 + rand() * 1.7 : (2.2 + 4.2 * rand() * rand() + 1.2 * rand()) * big;
       spots.push([px, y, pz]);
       flames.set(i * FLAMES + k, [px, y, pz, h * (field ? 1.35 : 0.8), h, rand(), 0, ignite + k * 0.5, out, 1]);
     }
-    if (!field) flames.set(i * FLAMES + count, [x, place.y, z, 6 * big, 5 * big, rand(), 1, ignite, out, 0.7]);
+    // The glow on the ground and the smoke round it.
+    flames.set(i * FLAMES + count, [x, place.y, z, (field ? 9 : 10) * big, 5 * big, rand(), 1, ignite, out, field ? 0.6 : 0.9]);
     const height = field ? 22 + 12 * rand() : 52 + 34 * rand(), width = field ? 6.5 : 10 + 4 * big, puffs = field ? 6 : PUFFS, seed = rand();
     for (let k = 0; k < PUFFS; k++) {
       smoke.set(i * PUFFS + k, [x, place.y + (field ? 0.6 : 1.6), z, seed, height, width, (k * 0.618034) % 1, k < puffs ? (field ? 0.42 : 0.72) : 0, ignite, out, field ? 0.42 : 0.88, field ? 0.35 : 0.8]);
@@ -140,7 +164,7 @@ export function create(ctx) {
       if (burning === place.burning) return;
       place.burning = burning;
       if (burning) {
-        place.y = floor(place.x, place.z);
+        place.y = openFloor(place);
         if (place.y === null) { place.at = Infinity; place.burning = false; return; }
         // Late joiners find it burning; what catches fire during the match takes a moment.
         place.ignite = clock < 6 ? -20 : clock + place.seed * 12;

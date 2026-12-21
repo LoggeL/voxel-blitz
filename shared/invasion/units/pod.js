@@ -9,8 +9,8 @@ const zone = (id, min, max, extra = {}) => Object.freeze({ id, min: Object.freez
 export default Object.freeze({
   id: 'pod',
   name: 'DROP POD',
-  armor: 'light',
-  hp: 700,
+  armor: 'medium',
+  hp: 900,
   speed: 0,
   radius: 2.0,
   height: 5.4,
