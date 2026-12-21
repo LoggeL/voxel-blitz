@@ -40,24 +40,32 @@ export function createOrders(squad) {
     return null;
   }
 
-  /** The machine under the crosshair: in a narrow cone (wider for big ones) and in sight. */
-  function unitInSight(eye, view) {
+  /** Is any of it to be seen from here: its middle, or its top over a wall or a crop. */
+  function seen(eye, u, dx, dz) {
+    for (const part of [0.55, 0.95]) {
+      const dy = u.y + u.def.height * part - eye.y, l = Math.hypot(dx, dy, dz);
+      if (!raycastVoxels(solid, eye.x, eye.y, eye.z, dx / l, dy / l, dz / l, Math.max(0.1, l - u.def.radius))) return true;
+    }
+    return false;
+  }
+
+  /** The machine under the crosshair: in a cone of `cone` radians (wider for big ones) and in sight. */
+  function unitInSight(eye, view, cone) {
     near.length = 0;
     let best = null, bestScore = Infinity;
     for (const u of policy.units.grid.query(eye.x, eye.z, rules.pingRange, near)) {
       if (!u.alive) continue;
-      const h = u.def.height, y = Math.max(u.y, Math.min(u.y + h, eye.y));
+      const h = u.def.height;
       const dx = u.x - eye.x, dz = u.z - eye.z, flatD = Math.hypot(dx, dz) || 0.01;
       // Compare against the nearest point of its height, so a tall one counts from foot to top.
       const lookY = eye.y + view.y / Math.max(0.05, Math.hypot(view.x, view.z)) * flatD;
       const dy = Math.max(u.y, Math.min(u.y + h, lookY)) - eye.y, d = Math.hypot(dx, dy, dz);
       const angle = Math.acos(Math.max(-1, Math.min(1, (dx * view.x + dy * view.y + dz * view.z) / d)));
-      const reach = rules.pingCone + Math.atan2(u.def.radius, d);
+      const reach = cone + Math.atan2(u.def.radius, d);
       if (angle > reach) continue;
       const score = angle / reach + d / rules.pingRange * 0.4;
       if (score >= bestScore) continue;
-      const cy = (y + u.y + h * 0.6) / 2 - eye.y, l = Math.hypot(dx, cy, dz);
-      if (raycastVoxels(solid, eye.x, eye.y, eye.z, dx / l, cy / l, dz / l, Math.max(0.1, l - u.def.radius))) continue;
+      if (!seen(eye, u, dx, dz)) continue;
       best = u; bestScore = score;
     }
     return best;
@@ -110,7 +118,8 @@ export function createOrders(squad) {
       }
       if (player.state !== 'alive' || now - (pingAt.get(id) ?? -Infinity) < rules.pingEveryMs) return false;
       const eye = eyeOf(player), view = viewDirection(player.yaw, player.pitch);
-      const u = unitInSight(eye, view);
+      // A near miss still means the machine: it must not send half the crew out in front of the wall.
+      const u = unitInSight(eye, view, rules.pingCone) ?? unitInSight(eye, view, rules.pingCone * 2.5);
       if (u) {
         pingAt.set(id, now);
         // One focus per player: the squad cannot concentrate on everything.

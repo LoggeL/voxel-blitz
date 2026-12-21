@@ -15,7 +15,7 @@ const HEALTH_MARKS = {
   abbot: [[0.5, 'boss.abbot.half'], [0.2, 'boss.abbot.low']],
   cathedral: [[0.75, 'boss.cathedral.75'], [0.5, 'boss.cathedral.50'], [0.25, 'boss.cathedral.25'], [0.1, 'boss.cathedral.10']],
 };
-const SIDES = { north: 'north', center: 'center', south: 'south' };
+const SIDES = { north: 'north', center: 'east', south: 'south' };
 const WORDS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
 /** A unit this close counts as seen even outside the view cone (it is on top of the player). */
 const NEAR = 45;
