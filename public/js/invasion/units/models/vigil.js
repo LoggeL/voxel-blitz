@@ -86,7 +86,7 @@ function build(kit) {
     merge(flank), mirror(merge(flank)),
     // the embrasure: a brass lancet frame around the dark, the eye above the guns
     geo.arch(0.66, 0.74, 0.16, { mat: 'brass', frame: 0.045, point: 0.8, bevel: 0.012, at: [0, 1.53, -0.5] }),
-    geo.arch(0.58, 0.68, 0.1, { mat: 'dark', point: 0.8, bevel: 0, at: [0, 1.56, -0.5] }),
+    geo.arch(0.58, 0.68, 0.1, { mat: 'dark', point: 0.8, bevel: 0, at: [0, 1.56, -0.526] }),
     geo.torus(0.082, 0.016, { axis: 'z', at: [0, 2.055, -0.565], seg: 14, tubeSeg: 4 }),
     deepen(geo.sphere(0.07, { mat: 'amber', at: [0, 2.055, -0.555], scale: [1, 1, 0.5], seg: [10, 6] }), 0.8),
     geo.cross(0.2, { at: [0, 2.31, -0.5], d: 0.03, bevel: 0 }),

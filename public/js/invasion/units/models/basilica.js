@@ -38,7 +38,9 @@ function pose(p, u, t) {
   }
   const open = D.open, swing = A.smooth(open);
   const bounce = st === S.SPECIAL && T > 1.2 && T < 2.4 ? Math.abs(Math.sin((T - 1.2) * 8)) * Math.exp(-(T - 1.2) * 4) * 0.12 : 0;
-  p.rot('ramp', -(DROP * swing - bounce), 0, 0);
+  // Going down with the hull, the bridge is pushed up by the ground.
+  const sink = st === S.DYING ? A.clamp01((T - 2.4) / 2.6) ** 2 : 0, drop = DROP * swing - bounce - 0.62 * sink * swing;
+  p.rot('ramp', -drop, 0, 0);
 
   const die = st === S.DYING ? T : 0;
   let dx = 0, dy = 0, dz = 0, rx = 0, ry = 0, rz = 0, all = 1;
@@ -55,8 +57,7 @@ function pose(p, u, t) {
   if (die > 0) {
     const shake = (1 - A.smooth((die - 4.4) / 1.2)) * A.smooth(die / 0.2);
     dx += Math.sin(t * 27) * 0.1 * shake; dz += Math.sin(t * 21 + 1) * 0.1 * shake;
-    const sink = A.clamp01((die - 2.4) / 2.6), f = sink * sink;
-    dy -= 1.5 * f; rx -= 0.075 * f; rz += 0.11 * f;
+    dy -= 1.5 * sink; rx -= 0.075 * sink; rz += 0.11 * sink;
     ry += Math.sin(t * 11) * 0.012 * shake;
     all = 1 + 0.5 * shake * Math.sin(t * 19);
     if (die > 4.6) all = A.lerp(all, 0.15, A.smooth((die - 4.6) / 1));
@@ -72,7 +73,7 @@ function pose(p, u, t) {
   p.glow('hull', 1 + 0.14 * Math.sin(t * 1.3 + sd) + 0.35 * swing);
 
   // the chains pay out with the bridge
-  const drop = DROP * swing - bounce, cy = SILL_Y + CHAIN_HOLD * Math.cos(drop) - CHAIN[1], cz = SILL_Z - CHAIN_HOLD * Math.sin(drop) - CHAIN[2];
+  const cy = SILL_Y + CHAIN_HOLD * Math.cos(drop) - CHAIN[1], cz = SILL_Z - CHAIN_HOLD * Math.sin(drop) - CHAIN[2];
   if (open < 0.02) p.hide('chains');
   else { p.rot('chains', Math.atan2(-cz, -cy), 0, 0); p.scale('chains', 2 * Math.hypot(cy, cz) / CHAIN_M); }
 
