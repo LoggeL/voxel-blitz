@@ -14,7 +14,7 @@ const WORD = /^[a-z][a-z0-9_]{0,31}$/;
 const ID = /^[\w-]{1,48}$/;
 const INT = /^-?\d{1,5}$/;
 
-export const INVASION_DEBUG_COMMANDS = Object.freeze(['wave', 'skip', 'spawn', 'supply', 'line', 'killall', 'tp', 'god', 'spawnat', 'elite', 'build', 'push', 'lose']);
+export const INVASION_DEBUG_COMMANDS = Object.freeze(['rocket', 'wreck', 'wave', 'skip', 'spawn', 'supply', 'line', 'killall', 'tp', 'god', 'spawnat', 'elite', 'build', 'push', 'lose']);
 
 const int = text => (INT.test(text) ? Number(text) : null);
 

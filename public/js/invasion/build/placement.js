@@ -8,6 +8,8 @@ import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
 export const BUILD_REACH = 31;
 /** Server limit for repair and sell, measured to the structure's bounds. */
 export const WORK_REACH = 20;
+/** In an assault the soldier has to stay this close while a repair runs (UPKEEP.reach). */
+export const MEND_REACH = 12;
 export const MAX_ROW = 6;
 
 /** Unit steps [dx, dz] of each facing 0..3, as in shared/invasion/build.js. */
@@ -56,9 +58,10 @@ export function snapAnchor(kind, anchor, facing, rows) {
 /**
  * The segments of one click: `count` structures side by side around `anchor`, each judged by the
  * shared predicate with the earlier ones counted as built and paid for.
- * env: { block, solid, zones, occupied, bodies, count }.
+ * `first` is the place of the first segment relative to the anchor (default: centred on it).
+ * env: { block, solid, zones, occupied, bodies, entries, count }.
  */
-export function planRow({ kind, anchor, facing, count, supply, env, player }) {
+export function planRow({ kind, anchor, facing, count, supply, env, player, first = -Math.floor((count - 1) / 2) }) {
   const def = BUILD_CATALOG[kind];
   const w = def.size[0], [ax, az] = ACROSS[facing];
   const taken = new Set();
@@ -66,7 +69,6 @@ export function planRow({ kind, anchor, facing, count, supply, env, player }) {
   delete ctx.supply;
   // A capped kind counts the earlier segments of this click as built.
   if (env.count) ctx.count = k => env.count(k) + ok;
-  const first = -Math.floor((count - 1) / 2);
   const segs = [];
   let budget = supply, ok = 0, reason = null;
   for (let i = 0; i < count; i++) {
@@ -91,6 +93,34 @@ export function planRow({ kind, anchor, facing, count, supply, env, player }) {
     segs.push(seg);
   }
   return { kind, facing, segs, ok, cost: ok * def.cost, reason: ok ? null : reason };
+}
+
+/**
+ * A row being dragged out. The facing and the line it runs along are fixed by the first click; the view only says
+ * how far. `ends` are the outermost segments standing so far, `k` counts segments along the line.
+ */
+export function startDrag(plan, anchor) {
+  const [ax, az] = ACROSS[plan.facing], w = BUILD_CATALOG[plan.kind].size[0];
+  const ends = plan.segs.filter(seg => seg.ok).map(seg => ({ k: Math.round(((seg.cell.x - anchor.x) * ax + (seg.cell.z - anchor.z) * az) / w), cell: seg.cell }));
+  return ends.length ? { kind: plan.kind, facing: plan.facing, origin: { ...anchor }, low: ends[0], high: ends.at(-1) } : null;
+}
+
+/** The segments missing between the row and where the view points now, as a planRow result (no segments: nothing to add). */
+export function planDrag(drag, aim, { supply, env, player }) {
+  const [ax, az] = ACROSS[drag.facing], w = BUILD_CATALOG[drag.kind].size[0];
+  const k = Math.round(((aim.x - drag.origin.x) * ax + (aim.z - drag.origin.z) * az) / w);
+  const up = k > drag.high.k, count = Math.min(MAX_ROW, up ? k - drag.high.k : drag.low.k - k);
+  if (count <= 0) return { kind: drag.kind, facing: drag.facing, segs: [], ok: 0, cost: 0, reason: null };
+  const plan = planRow({ kind: drag.kind, facing: drag.facing, anchor: up ? drag.high.cell : drag.low.cell, first: up ? 1 : -count, count, supply, env, player });
+  return plan;
+}
+
+/** Take the segments of `plan` that went up into the row. */
+export function extendDrag(drag, plan) {
+  const next = startDrag(plan, drag.origin);
+  if (!next) return;
+  if (next.low.k < drag.low.k) drag.low = next.low;
+  if (next.high.k > drag.high.k) drag.high = next.high;
 }
 
 /**
@@ -161,6 +191,7 @@ const REASONS = {
   body: 'SOMEONE IS STANDING THERE', deploy: 'DEPLOY POINT, KEEP IT CLEAR', supply: 'NOT ENOUGH SUPPLY', reach: 'TOO FAR AWAY', full: 'ALREADY AT FULL HEALTH',
   dead: 'YOU ARE DOWN', phase: 'NOT NOW', cooldown: 'STILL ON COOLDOWN', call: 'CALL UNAVAILABLE',
   gone: 'THAT STRUCTURE IS GONE', action: 'NOT AVAILABLE', limit: 'LIMIT REACHED', cap: 'LIMIT REACHED', aim: 'AIM AT THE GROUND', building: 'STILL UNDER CONSTRUCTION',
+  entry: 'TOO CLOSE TO WHERE THEY COME IN', assault: 'ONLY BETWEEN WAVES', whole: 'NOTHING TO REBUILD',
 };
 
 /** Player-facing text of a refusal reason (server `refused` fx or the local verdict). */

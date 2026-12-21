@@ -25,7 +25,7 @@ const setHidden = (node, hidden) => { if (node.hidden !== hidden) node.hidden = 
 const setData = (node, key, value) => { if (node.dataset[key] !== value) node.dataset[key] = value; };
 
 /**
- * handlers: { kind(id), call(id), toggle(), rotate(), row(step), repair(), sell(down), close() }.
+ * handlers: { kind(id), call(id), toggle(), rotate(), row(step), repair(), sell(down), rebuild(), close() }.
  */
 export function createUi(handlers, touch) {
   const root = make('div', 'invb');
@@ -96,6 +96,13 @@ export function createUi(handlers, touch) {
   head.innerHTML = iconFor('supply');
   make('span', '', head, 'SUPPLY');
   const supply = make('b', '', head);
+
+  const rebuild = make('button', 'invb-rebuild', bar);
+  rebuild.type = 'button';
+  rebuild.tabIndex = -1;
+  rebuild.hidden = true;
+  const rebuildKey = make('kbd', '', rebuild), rebuildText = make('span', '', rebuild), rebuildCost = make('b', '', rebuild);
+  press(rebuild, () => handlers.rebuild());
 
   const idleRow = make('div', 'invb-slots invb-calls', bar);
   const buildSlot = slot(idleRow, 'build', 'BUILD', 'build');
@@ -169,7 +176,8 @@ export function createUi(handlers, touch) {
     },
     /**
      * vm: { mode, supply, kind, row, calls: {[id]: {cost, waitMs, cooldownMs}}, target, keys,
-     *       verdict: {text, ok} | null, card: {name, stage, hp, maxHp, cost, refund, sell, reach} | null }
+     *       verdict: {text, ok} | null, card: {name, stage, hp, maxHp, cost, refund, sell, reach, mending, slow} | null,
+     *       order: {cost, count, key} | null (repair and rebuild the whole line) }
      */
     render(vm, now) {
       setHidden(root, false);
@@ -178,6 +186,15 @@ export function createUi(handlers, touch) {
       document.body.classList.toggle('invb-targeting', targeting);
       setData(root, 'mode', vm.mode);
       setText(supply, num(vm.supply));
+      const o = vm.order;
+      setHidden(rebuild, !o || targeting);
+      if (o) {
+        setText(rebuildKey, o.key);
+        setText(rebuildText, o.count === 1 ? 'REBUILD 1 PIECE' : `REBUILD ALL ${o.count}`);
+        setText(rebuildCost, `−${num(o.cost)}`);
+        setData(rebuild, 'state', vm.supply >= o.cost ? 'ready' : 'partial');
+        setData(rebuild, 'live', touch || building ? '1' : '0');
+      }
       setHidden(idleRow, building);
       setHidden(buildRow, !building);
       if (building) {
@@ -227,8 +244,8 @@ export function createUi(handlers, touch) {
         setText(cardHp, `${num(c.hp)} / ${num(c.maxHp)}`);
         cardFill.style.width = `${Math.max(0, Math.min(100, c.hp / c.maxHp * 100)).toFixed(1)}%`;
         setText(repairKey, vm.keys.repair);
-        setText(repairText, c.building ? 'UNDER CONSTRUCTION' : !c.reach ? 'TOO FAR AWAY' : c.cost > 0 ? `REPAIR  ${num(c.cost)}` : 'FULL HEALTH');
-        setData(repair, 'state', c.building || !c.reach || c.cost <= 0 ? 'off' : vm.supply < c.cost ? 'poor' : 'ready');
+        setText(repairText, c.building ? 'UNDER CONSTRUCTION' : c.mending === 1 ? 'REPAIRING, STAY CLOSE' : c.mending === 2 ? 'UNDER FIRE, REPAIR HALTED' : !c.reach ? (c.slow ? 'GET CLOSER TO REPAIR' : 'TOO FAR AWAY') : c.cost > 0 ? `${c.slow ? 'REPAIR SLOWLY' : 'REPAIR'}  ${num(c.cost)}` : 'FULL HEALTH');
+        setData(repair, 'state', c.mending ? (c.mending === 1 ? 'busy' : 'halted') : c.building || !c.reach || c.cost <= 0 ? 'off' : vm.supply < c.cost ? 'poor' : 'ready');
         setText(sellKey, vm.keys.sell);
         setText(sellText, `${touch ? 'HOLD ' : ''}SELL  +${num(c.refund)}`);
         setData(sell, 'state', c.reach ? 'ready' : 'off');

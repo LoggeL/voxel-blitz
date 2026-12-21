@@ -16,6 +16,8 @@ export const RAM_RULES = Object.freeze({
   /** Thickest wall that gives way, metres. */
   thick: 4,
   slow: 0.55, slowMs: 700,
+  /** A siege hull takes the wall above its hole down with it: metres up, cells, chunks, pause per unit. */
+  slot: Object.freeze({ up: 12, cells: 130, chunks: 3, gapMs: 450 }),
 });
 
 export function createTrample(site) {
@@ -147,6 +149,7 @@ export function createTrample(site) {
     const reach = r + rules.ahead, half = Math.max(1, r * 0.85), box = Math.ceil(reach + half);
     if (!thin(u, dx, dz, giant)) return 0;
     let taken = 0, loose = 0, sx = 0, sy = 0, sz = 0;
+    const siege = u.def.armor === 'siege' && engine.now >= (u.data._slotAt ?? 0), above = [];
     site.as(u.id, () => {
       for (let z = Math.floor(u.z - box); z <= Math.floor(u.z + box) && taken < rules.cells; z++) {
         for (let x = Math.floor(u.x - box); x <= Math.floor(u.x + box) && taken < rules.cells; x++) {
@@ -162,6 +165,7 @@ export function createTrample(site) {
             if (rubble) loose++;
             sx += x + 0.5; sy += y + 0.5; sz += z + 0.5;
           }
+          if (siege && solid(block(x, y1 + 1, z))) above.push(x, z);
         }
       }
     });
@@ -170,8 +174,26 @@ export function createTrample(site) {
     if (!u.motion) policy.units.api.speedMul(u, 'masonry', rules.slow, rules.slowMs);
     u.data._stuck = 0;
     fx(['ram', round1(sx / taken), round1(sy / taken), round1(sz / taken), Math.round(dx * 100), Math.round(dz * 100), taken]);
+    if (above.length && taken - loose >= 3) slot(u, above, y1 + 1);
     if (taken > loose) site.buildings.queue(u.x + dx * r, u.y, u.z + dz * r, r + 1, u.id);
     return taken;
+  }
+
+  /** The strip of wall and roof over a siege hull's hole comes down behind it. */
+  function slot(u, columns, y0) {
+    const rules = RAM_RULES.slot, sim = engine.structure, keys = [];
+    if (!sim?.active || typeof sim.bringDown !== 'function') return;
+    for (let i = 0; i < columns.length; i += 2) {
+      for (let y = y0; y < y0 + rules.up && keys.length < rules.cells; y++) {
+        const x = columns[i], z = columns[i + 1];
+        // Windows and the attic interrupt a wall; the open sky ends it.
+        if (isBuilding(block(x, y, z)) && isBuilding(templateBlock(x, y, z)) && !owned(x, y, z)) keys.push(pack(x, y, z));
+      }
+    }
+    if (keys.length < 6) return;
+    u.data._slotAt = engine.now + rules.gapMs;
+    sim.bringDown(keys, { cause: u.id, origin: [Math.floor(u.x), y0, Math.floor(u.z)], chunkCap: rules.chunks });
+    site.stats.slots = (site.stats.slots ?? 0) + 1;
   }
 
   function drive(now) {

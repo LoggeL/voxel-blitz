@@ -8,6 +8,7 @@ import { TICK_MS } from '../../server/protocol/admission.js';
 import { createMapState, getMapMeta } from '../../shared/world/templates.js';
 import { BUILD_CATALOG, checkPlacement } from '../../shared/invasion/build.js';
 import { formatInvasionAction, parseInvasionAction } from '../../shared/invasion/actions.js';
+import { MEND_REACH, extendDrag, planDrag, planRow, startDrag } from '../../public/js/invasion/build/placement.js';
 import { UPKEEP } from '../../server/modes/conquest/invasion/structures/upkeep.js';
 
 let checks = 0;
@@ -107,6 +108,24 @@ eq(last.rows.length, 0, 'plans go with their line');
   const free = { solid: (x, y) => y < 10, block: (x, y) => (y < 10 ? 3 : 0), zones: [{ x0: 0, z0: 0, x1: 500, z1: 500 }], entries: [{ x: 200, z: 100, w: 12, d: 20 }] };
   const why = (kind, x) => checkPlacement(kind, { x, y: 10, z: 110 }, 0, free).reason;
   eq([why('sandbags', 180), why('wall', 170), why('mgturret', 170), why('railgun', 150)], ['entry', null, 'entry', null], 'nothing is built at the entries, guns keep further off');
+}
+// --- dragging a row on the client ---------------------------------------------------------------------
+{
+  eq(MEND_REACH, UPKEEP.reach, 'the card knows how close one has to stay');
+  const env = { block: (x, y) => (y < 10 ? 3 : 0), solid: (x, y) => y < 10, zones: [{ x0: 0, z0: 0, x1: 500, z1: 500 }], occupied: () => false, entries: [] };
+  const anchor = { x: 100, y: 10, z: 100 }, rest = { supply: 9999, env, player: { x: 95, y: 10, z: 100 } };
+  const first = planRow({ kind: 'wall', anchor, facing: 0, count: 1, ...rest });
+  const drag = startDrag(first, anchor);
+  eq(planDrag(drag, { x: 103, y: 10, z: 101 }, rest).segs.length, 0, 'nothing to add under the first one');
+  const out = [];
+  // The view swings wide off the row and turns past the diagonal; the row does not care.
+  for (const aim of [{ x: 104, z: 106 }, { x: 112, z: 113 }, { x: 118, z: 109 }, { x: 97, z: 91 }]) {
+    const plan = planDrag(drag, { y: 10, ...aim }, rest);
+    out.push(...plan.segs.map(s => s.cell));
+    extendDrag(drag, plan);
+  }
+  eq(out.map(c => c.x), [100, 100, 100, 100, 100], 'a dragged row stays on its line');
+  eq(out.map(c => c.z).sort((a, b) => a - b), [92, 96, 104, 108, 112], 'without holes or doubles');
 }
 console.log(`invasion upkeep: ${checks} checks passed`);
 process.exit(0);

@@ -65,7 +65,7 @@ export class Upkeep {
     const now = this.engine.now, { economy } = this.policy;
     for (const [id, job] of this.mending) {
       const s = this.system.get(id), p = this.engine.entities.get(job.by);
-      if (!s || s.building || p?.state !== 'alive' || !this._near(p, s)) { this._end(id); continue; }
+      if (!s || s.building || p?.state !== 'alive' || !this.near(p, s)) { this._end(id); continue; }
       if (now - (s.hurtAt ?? -Infinity) < UPKEEP.pauseMs) {
         if (job.pausedAt === null) { job.pausedAt = now; this.system.revision++; }
         else if (now - job.pausedAt > UPKEEP.giveUpMs) this._end(id);
@@ -89,7 +89,7 @@ export class Upkeep {
     }
   }
 
-  _near(p, s) {
+  near(p, s) {
     const b = s.bounds;
     return Math.hypot(Math.max(b.x0 - p.x, 0, p.x - b.x1), Math.max(b.z0 - p.z, 0, p.z - b.z1)) <= UPKEEP.reach;
   }

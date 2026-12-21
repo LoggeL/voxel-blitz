@@ -3,6 +3,7 @@
 // the flow field uses that, rubble slows light units and explosives clear it, mazes are broken open.
 //   node tools/invasion/masonry-test.mjs
 import assert from 'node:assert/strict';
+import { createMapState, getMapMeta } from '../../shared/world/templates.js';
 import { GameEngine } from '../../server/game.js';
 import { TICK_MS } from '../../server/protocol/admission.js';
 import { FlowField } from '../../server/modes/conquest/invasion/units/nav.js';
@@ -180,6 +181,31 @@ const wallAt = (f, x, z, by = null) => { const r = f.S.place('wall', { x, y: GRO
   const walked = z => { let x = 140.5, at = z, n = 0, crossed = false; for (; n < 400 && x > 100; n++) { const p = g.next(x, GROUND, at); if (!p || p.arrived) break; if (x > 120.5 && p.x <= 121 && f.S.blockingAt(120.5, p.z)) crossed = true; x = p.x; at = p.z; } return crossed; };
   ok(walked(20.5), 'infantry far from the gap goes through the steel');
   ok(!walked(152.5), 'infantry next to the gap uses it');
+}
+
+// --- the real map: the Dornfeld silo is felled toward the cut, a PLOWSHARE opens the farmhouse --------------
+{
+  const world = createMapState('longwatch');
+  const game = new GameEngine({ mode: 'conquest', conquestVariant: 'invasion', mapMeta: getMapMeta('longwatch'), world, broadcast: () => {} });
+  const policy = game.mode.policy, ground = (x, z) => policy.units.api.groundY(x + 0.5, z + 0.5);
+  for (const system of [policy.allies, policy.outposts, policy.wardamage]) system.tick = () => {};
+  policy.waves.step = () => null;
+  policy.lines.step = () => {};
+  const run = ms => { for (let t = 0; t < ms; t += TICK_MS) game.step(TICK_MS); };
+  game.addClient('h', 'h');
+  const me = game.entities.get('h');
+  Object.assign(me, { x: 700, y: ground(700, 160), z: 160, state: 'alive', hp: 100 });
+  run(200);
+  game.projectiles.launchRocket(me, game.contexts.projectiles, { x: -1, y: 0, z: 0 }, { origin: [796.5, ground(796, 240) + 1.6, 240.5] });
+  run(500);
+  const crowd = [798, 804, 810].map(x => policy.units.spawn('acolyte', x, ground(x, 240), 240.5, { force: true }));
+  run(2500);
+  ok(crowd.every(u => !u.alive), 'one rocket at its foot lays the 31 m silo onto the squad in front of it');
+  const count = () => { let n = 0; for (let x = 745; x <= 761; x++) for (let z = 255; z <= 276; z++) for (let y = 38; y <= 56; y++) if (world.getBlock(x, y, z)) n++; return n; };
+  const before = count(), ram = policy.units.spawn('plowshare', 752.5, ground(752, 284), 284.5, { force: true });
+  run(12000);
+  ok(ram.alive && ram.z < 255, `a PLOWSHARE drives through the farmhouse (z ${ram.z.toFixed(0)})`);
+  ok(count() < before - 100, `and takes the wall above its hole along (${before} -> ${count()} blocks)`);
 }
 
 console.log(`invasion masonry: ${checks} checks passed`);

@@ -6,8 +6,8 @@ import { pack } from '../../../../sim/structure-field.js';
 import { clamp, isBuilding, isGround, round1, solid } from './materials.js';
 
 export const BUILDING_RULES = Object.freeze({
-  queue: 16, everyMs: 160, delayMs: 700, maxCells: 7000, maxSide: 48, standing: 0.58, minBase: 8, gutted: 0.45,
-  tower: Object.freeze({ height: 12, width: 12, minBase: 3, standing: 0.62, minRise: 2 }), chunkCap: 12, gapMs: 900,
+  queue: 16, everyMs: 90, delayMs: 180, againMs: 750, maxCells: 7000, maxSide: 48, standing: 0.58, minBase: 8, gutted: 0.45,
+  tower: Object.freeze({ height: 12, width: 12, slim: 1.5, minBase: 3, standing: 0.62, lean: 0.3, minRise: 2 }), chunkCap: 12, gapMs: 900,
   /** A mortar shell on a roof: reach, thickest shell it breaks, cells, chunks and the pause between two roofs. */
   roof: Object.freeze({ radius: 3.4, thick: 4, air: 2, cells: 110, chunks: 4, gapMs: 600 }),
 });
@@ -19,8 +19,13 @@ export function createBuildings(site) {
 
   /** Look at the buildings around (x, y, z) in a moment. `by` gets the credit when one comes down. */
   function queue(x, y, z, radius, by = null) {
-    if (checks.length >= rules.queue || checks.some(c => Math.abs(c.x - x) < 3 && Math.abs(c.z - z) < 3)) return;
-    checks.push({ x, y, z, radius, by, at: engine.now + rules.delayMs });
+    const known = checks.find(c => Math.abs(c.x - x) < 3 && Math.abs(c.z - z) < 3);
+    if (known) {
+      if (!known.first) Object.assign(known, { by, at: Math.min(known.at, engine.now + rules.delayMs), first: true });
+      return;
+    }
+    if (checks.length >= rules.queue) return;
+    checks.push({ x, y, z, radius, by, at: engine.now + rules.delayMs, first: true });
   }
 
   /** The template's connected building cells through (x, y, z), or null when it is too large to be a house. */
@@ -55,6 +60,8 @@ export function createBuildings(site) {
   function assess(cells, job) {
     let base = 0, intact = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     let id = Infinity;
+    // Width of the foot: mill sails and masts far up do not count.
+    let bx0 = Infinity, bx1 = -Infinity, bz0 = Infinity, bz1 = -Infinity;
     const gone = { n: 0, x: 0, z: 0 }, left = { n: 0, x: 0, z: 0 };
     for (const [x, y, z] of cells) {
       x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
@@ -62,6 +69,7 @@ export function createBuildings(site) {
       // Footing: cells on the ground that carry something. A floor slab holds nothing up.
       if (!isGround(templateBlock(x, y - 1, z)) || !isBuilding(templateBlock(x, y + 1, z)) || !isBuilding(templateBlock(x, y + 2, z))) continue;
       base++;
+      bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); bz0 = Math.min(bz0, z); bz1 = Math.max(bz1, z);
       // A foot is cut when any of its lowest three blocks is.
       const stands = solid(block(x, y, z)) && solid(block(x, y - 1, z)) && solid(block(x, y + 1, z)) && solid(block(x, y + 2, z));
       const side = stands ? left : gone;
@@ -69,7 +77,8 @@ export function createBuildings(site) {
       if (stands) intact++;
     }
     if (fallen.has(id)) return false;
-    const tower = y1 - y0 + 1 >= rules.tower.height && x1 - x0 < rules.tower.width && z1 - z0 < rules.tower.width;
+    const height = y1 - y0 + 1, width = Math.max(bx1 - bx0, bz1 - bz0) + 1;
+    const tower = height >= rules.tower.height && width <= rules.tower.width && height >= width * rules.tower.slim;
     // Bridges and long ramparts are not houses: the lanes over them must survive shelling.
     if (!tower && (x1 - x0 >= rules.maxSide || z1 - z0 >= rules.maxSide)) return false;
     if (base < (tower ? rules.tower.minBase : rules.minBase)) return false;
@@ -77,15 +86,17 @@ export function createBuildings(site) {
     for (const [x, y, z] of cells) if (isBuilding(block(x, y, z)) && !owned(x, y, z)) keys.push(pack(x, y, z));
     if (keys.length < 12) return false;
     // It falls when its footing is gone, or when so little of it is left that the shell gives way.
-    if (intact / base >= (tower ? rules.tower.standing : rules.standing) && keys.length >= cells.length * rules.gutted) return false;
+    // A tower also goes when one side of it is cut away: what is left stands too far off its middle.
+    const cx = tower ? (bx0 + bx1 + 1) / 2 : (x0 + x1 + 1) / 2, cz = tower ? (bz0 + bz1 + 1) / 2 : (z0 + z1 + 1) / 2;
+    const lean = tower && left.n ? Math.hypot(left.x / left.n - cx, left.z / left.n - cz) / (width / 2) : 0;
+    if (intact / base >= (tower ? rules.tower.standing : rules.standing) && lean < rules.tower.lean && keys.length >= cells.length * rules.gutted) return false;
     fallen.add(id);
-    const cx = (x0 + x1 + 1) / 2, cz = (z0 + z1 + 1) / 2;
     let fall = null;
     if (tower) {
       const dir = fallDirection(cx, cz, gone, left, job);
-      fall = { hinge: [cx + dir[0] * (x1 - x0 + 1) / 2, y0, cz + dir[1] * (z1 - z0 + 1) / 2], dir, minRise: rules.tower.minRise };
-      site.falling.towerFall({ x: cx, y: y0, z: cz, dir, height: y1 - y0 + 1, width: Math.max(x1 - x0, z1 - z0) + 1, by: job.by });
-      fx(['topple', round1(cx), y0, round1(cz), dir[0], dir[1], y1 - y0 + 1, Math.max(x1 - x0, z1 - z0) + 1]);
+      fall = { hinge: [cx + dir[0] * width / 2, y0, cz + dir[1] * width / 2], dir, minRise: rules.tower.minRise };
+      site.falling.towerFall({ x: cx, y: y0, z: cz, dir, height, width, by: job.by });
+      fx(['topple', round1(cx), y0, round1(cz), dir[0], dir[1], height, width]);
     }
     const sim = engine.structure;
     if (sim?.active && typeof sim.bringDown === 'function') {
@@ -108,11 +119,12 @@ export function createBuildings(site) {
         for (let x = Math.max(0, cx - reach); x <= cx + reach; x++) {
           if (visited.has(pack(x, y, z)) || !isBuilding(templateBlock(x, y, z))) continue;
           const cells = componentAt(x, y, z, visited);
-          if (cells && assess(cells, job)) return;
-          if (++seen >= 8) return;
+          if (cells && assess(cells, job)) return true;
+          if (++seen >= 8) return false;
         }
       }
     }
+    return false;
   }
 
   /** The roof shell of column (x, z) around height y: [lowest, highest] block with a room under it, or null. */
@@ -153,10 +165,14 @@ export function createBuildings(site) {
     queue, dropRoof,
     reset() { checks = []; fallen = new Set(); checkAt = 0; collapseAt = 0; roofAt = 0; },
     tick(now) {
-      if (!checks.length || now < checkAt || now < collapseAt || checks[0].at > now || site.budget <= 0) return;
+      if (!checks.length || now < checkAt || now < collapseAt || site.budget <= 0) return;
+      const due = checks.findIndex(c => c.at <= now);
+      if (due < 0) return;
       checkAt = now + rules.everyMs;
-      const job = checks.shift();
-      site.as(job.by, () => check(job));
+      const [job] = checks.splice(due, 1);
+      const down = site.as(job.by, () => check(job));
+      // Craters and shells chew on for a moment after the bang: look a second time.
+      if (!down && job.first) checks.push({ ...job, first: false, at: now + rules.againMs });
     },
   };
 }

@@ -548,6 +548,7 @@ export class InvasionPolicy extends ConquestPolicy {
         if (!(cost > 0)) return { ok: false, reason: 'full' };
         if (this.waves.phase === 'assault') {
           if (!(this.economy.supply > 0)) return { ok: false, reason: 'supply' };
+          if (!this.structures.upkeep.near(player, s)) return { ok: false, reason: 'reach' };
           this.structures.upkeep.begin(s, player);
           return { ok: true, reason: null };
         }
@@ -607,6 +608,19 @@ export class InvasionPolicy extends ConquestPolicy {
         if (![x, z, facing].every(Number.isInteger)) return { ok: false, reason: 'arg' };
         const placed = this.structures.place(kind, { x, y: this.units.api.groundY(x + 0.5, z + 0.5), z }, facing, player, { free: true, instant: true });
         return { ok: placed.ok, reason: placed.reason };
+      }
+      // rocket:<x>_<z>_<height>_<yaw deg>: the soldier's rocket, started there (yaw 0 flies along +x, 90 along +z).
+      case 'rocket': {
+        const [x, z, up, deg] = String(action.arg ?? '').split('_').map(Number);
+        if (![x, z, up, deg].every(Number.isFinite)) return { ok: false, reason: 'arg' };
+        const a = deg * Math.PI / 180;
+        this.engine.projectiles.launchRocket(player, this.engine.contexts.projectiles, { x: Math.cos(a), y: 0, z: Math.sin(a) }, { origin: [x + 0.5, this.units.api.groundY(x + 0.5, z + 0.5) + up, z + 0.5] });
+        return { ok: true, reason: null };
+      }
+      // wreck:<percent>: every structure loses that share of its health.
+      case 'wreck': {
+        for (const s of this.structures.list()) this.structures.damage(s.id, s.maxHp * n / 100, null, { x: s.x + 2, z: s.z });
+        return { ok: true, reason: null };
       }
       // spawnat:<unit>_<x>_<z>
       case 'spawnat': {
