@@ -1,28 +1,36 @@
 // Flow-field navigation for Iron Choir ground units. One Dijkstra field per nav
 // class on a 2 m grid, grown outward from the front command post. Blocking
 // structures are passable at the cost of breaking them. Rebuilds are
-// time-sliced: the old field serves until the new one is finished. Open-air pits
+// time-sliced: the old field serves until the new one is finished, and a class is
+// only rebuilt when blocks changed at the height its bodies walk at. Open-air pits
 // (shell craters) cost extra per block of depth: units walk around them, not
-// into them, where a way around exists.
+// into them, where a way around exists. Breaking through costs at most `breach`,
+// so a long maze is broken open instead of walked. Heavy hulls may also cross thin
+// map masonry (houses, stone walls) for `ram`: destruction/trample.js opens it.
 import { FLUID_BLOCKS } from '../../../../../shared/worlddata.js';
+import { isRammable } from '../destruction/materials.js';
 import { BUILD_CATALOG } from '../../../../../shared/invasion/build.js';
 
+// `breach`: most (tenths of a 2 m cell) that breaking through one structure may cost; 300 is a detour of 60 m.
+// `rubble`: extra cost of a cell of loose rubble.
 export const NAV_CLASSES = Object.freeze({
-  small: Object.freeze({ clear: 1, stepUp: 1, drop: 8, wallDps: 15, speed: 6, wade: false }),
-  infantry: Object.freeze({ clear: 2, stepUp: 1, drop: 6, wallDps: 30, speed: 4, wade: false }),
-  heavy: Object.freeze({ clear: 3, stepUp: 1, drop: 5, wallDps: 300, speed: 3, wade: false }),
-  giant: Object.freeze({ clear: 4, stepUp: 3, drop: 12, wallDps: 900, speed: 1.6, wade: true }),
+  small: Object.freeze({ clear: 1, stepUp: 1, drop: 8, wallDps: 15, speed: 6, wade: false, breach: 320, rubble: 8 }),
+  infantry: Object.freeze({ clear: 2, stepUp: 1, drop: 6, wallDps: 30, speed: 4, wade: false, breach: 300, rubble: 7 }),
+  heavy: Object.freeze({ clear: 3, stepUp: 1, drop: 5, wallDps: 300, speed: 3, wade: false, breach: 130, ram: 70 }),
+  giant: Object.freeze({ clear: 4, stepUp: 3, drop: 12, wallDps: 900, speed: 1.6, wade: true, breach: 60, ram: 40 }),
   // Units that get over walls (api.tryClimb / leapOver / hopOver): a wall costs them at most `over`.
   // With `overKinds` only those kinds are that cheap (climbed, or small and soft enough to chew);
   // anything else (steel walls, gates) costs its full chewing time.
-  climber: Object.freeze({ clear: 1, stepUp: 1, drop: 8, wallDps: 15, speed: 6, wade: false, over: 110, overKinds: Object.freeze(['sandbags', 'wall', 'mgturret', 'atturret', 'ammo', 'tesla', 'flame', 'mortar', 'railgun']) }),
-  leaper: Object.freeze({ clear: 2, stepUp: 1, drop: 10, wallDps: 40, speed: 8, wade: false, over: 90 }),
-  jetpack: Object.freeze({ clear: 2, stepUp: 1, drop: 14, wallDps: 30, speed: 4, wade: false, over: 90 }),
+  climber: Object.freeze({ clear: 1, stepUp: 1, drop: 8, wallDps: 15, speed: 6, wade: false, breach: 320, rubble: 4, over: 110, overKinds: Object.freeze(['sandbags', 'wall', 'mgturret', 'atturret', 'ammo', 'tesla', 'flame', 'mortar', 'railgun']) }),
+  leaper: Object.freeze({ clear: 2, stepUp: 1, drop: 10, wallDps: 40, speed: 8, wade: false, breach: 320, rubble: 4, over: 90 }),
+  jetpack: Object.freeze({ clear: 2, stepUp: 1, drop: 14, wallDps: 30, speed: 4, wade: false, breach: 300, rubble: 7, over: 90 }),
 });
 
 export const NAV_CELL = 2;
 /** Tenths of a cell a pit cell costs per level of depth (a bowl 4 blocks deep: each cell crossed costs 3.6 flat ones). */
 export const PIT_COST = 12;
+/** Extra cost of scrambling onto a heap of loose rubble higher than a step, and how high that goes. */
+const SCRAMBLE_COST = 60, SCRAMBLE_UP = 3;
 const SIDES = Object.freeze([[1, 0], [-1, 0], [0, 1], [0, -1]]);
 const UNREACHED = 1e9;
 // dx, dz, cost in tenths of a cell.
@@ -82,10 +90,11 @@ class Heap {
 
 /** One class's cost field toward `goal` {x, y, z, radius} over `region` {x0, z0, x1, z1}. */
 export class FlowField {
-  constructor({ solid, blockAt, structures }, cls, region, goal) {
+  constructor({ solid, blockAt, structures, loose = null }, cls, region, goal) {
     this.solid = solid;
     this.blockAt = blockAt;
     this.structures = structures;
+    this.loose = loose;
     this.cls = NAV_CLASSES[cls] ?? NAV_CLASSES.infantry;
     this.x0 = Math.floor(region.x0 / NAV_CELL) * NAV_CELL;
     this.z0 = Math.floor(region.z0 / NAV_CELL) * NAV_CELL;
@@ -96,6 +105,8 @@ export class FlowField {
     this.height = new Int16Array(n).fill(-1);
     this.closed = new Uint8Array(n);
     this.pits = new Uint8Array(n);
+    /** Cells whose way on leads through masonry: two in a row would be a tunnel. */
+    this.rammed = new Uint8Array(n);
     this.heap = new Heap();
     this.goal = goal;
     this.done = false;
@@ -131,9 +142,28 @@ export class FlowField {
     const s = structures.blockingAt(x, z);
     if (!s) return -1;
     if (BUILD_CATALOG[s.kind] && !BUILD_CATALOG[s.kind].blocksNav) return -1;
-    const cost = 10 * (s.hp / this.cls.wallDps) * this.cls.speed / NAV_CELL;
+    const cost = Math.min(this.cls.breach, 10 * (s.hp / this.cls.wallDps) * this.cls.speed / NAV_CELL);
     const { over, overKinds } = this.cls;
     return over && (!overKinds || overKinds.includes(s.kind)) ? Math.min(cost, over) : cost;
+  }
+
+  /** Could a ramming hull with its feet on `y` open column (x, z)? 0: solid for good, 1: open anyway, 2: thin masonry. */
+  _ramColumn(x, y, z) {
+    if (!this.solid(x, y - 1, z)) return 0;
+    let wall = 1;
+    for (let i = 0; i < this.cls.clear; i++) {
+      if (!this.solid(x, y + i, z)) continue;
+      if (!isRammable(this.blockAt(x, y + i, z))) return 0;
+      wall = 2;
+    }
+    return wall;
+  }
+
+  /** Masonry over (mx, mz) or (nx, nz) that a ramming hull drives through on level ground. */
+  _rams(mx, mz, nx, nz, y) {
+    if (!this.cls.ram || !this.blockAt) return false;
+    const a = this._ramColumn(mx, y, mz);
+    return a > 0 && Math.max(a, this._ramColumn(nx, y, nz)) === 2 && this._ramColumn(nx, y, nz) > 0;
   }
 
   /**
@@ -180,7 +210,7 @@ export class FlowField {
         const nid = nj * this.w + ni;
         if (this.closed[nid] || this.cost[nid] <= base + move) continue;
         const nx = cx + dx * NAV_CELL, nz = cz + dz * NAV_CELL, mx = cx + dx, mz = cz + dz;
-        let extra = 0, nh;
+        let extra = 0, nh, rammed = 0;
         const wall = structures ? Math.max(this._breakCost(structures, nx, nz), this._breakCost(structures, mx, mz)) : -1;
         if (wall >= 0) {
           nh = h;
@@ -188,20 +218,31 @@ export class FlowField {
         } else {
           // The unit walks neighbour -> here: it may drop `drop` and climb `stepUp` per metre.
           nh = findFloor(solid, nx, nz, h, cls.drop, cls.stepUp * 2, cls.clear);
-          if (nh < 0) continue;
-          const mh = findFloor(solid, mx, mz, nh, cls.stepUp, cls.drop, cls.clear);
-          if (mh < 0 || h - mh > cls.stepUp) continue;
-          if (this.blockAt && (fluid(this.blockAt(nx, nh, nz)) || fluid(this.blockAt(mx, mh, mz)))) {
+          const mh = nh < 0 ? -1 : findFloor(solid, mx, mz, nh, cls.stepUp, cls.drop, cls.clear);
+          if (mh < 0) {
+            // Another cell behind a rammed one would make it a tunnel.
+            if (this.rammed[id] || !this._rams(mx, mz, nx, nz, h)) continue;
+            nh = h;
+            rammed = 1;
+            extra += cls.ram;
+          } else if (h - mh > cls.stepUp) {
+            // A heap of rubble plugs the way: bodies scramble over it.
+            if (h - mh > SCRAMBLE_UP || !this.loose?.(cx, h - 1, cz)) continue;
+            extra += SCRAMBLE_COST;
+          }
+          if (!rammed && this.blockAt && (fluid(this.blockAt(nx, nh, nz)) || fluid(this.blockAt(mx, mh, mz)))) {
             if (!cls.wade) continue;
             extra += 40;
           }
           extra += Math.abs(nh - h) * 3;
+          if (cls.rubble && this.loose?.(nx, nh - 1, nz)) extra += cls.rubble;
           if (base + move + extra < this.cost[nid]) extra += this._pit(nid, nx, nz, nh) * PIT_COST;
         }
         const cost = base + move + extra;
         if (cost < this.cost[nid]) {
           this.cost[nid] = cost;
           this.height[nid] = nh;
+          this.rammed[nid] = rammed;
           heap.push(nid, cost);
         }
       }
@@ -215,7 +256,7 @@ export class FlowField {
     if (structures && (this._breakCost(structures, nx, nz) >= 0 || this._breakCost(structures, mx, mz) >= 0)) return true;
     const { stepUp, drop, clear } = this.cls;
     const mh = findFloor(this.solid, mx, mz, feet, stepUp, drop, clear);
-    return mh >= 0 && findFloor(this.solid, nx, nz, mh, stepUp, drop, clear) >= 0;
+    return (mh >= 0 && findFloor(this.solid, nx, nz, mh, stepUp, drop, clear) >= 0) || this._rams(mx, mz, nx, nz, feet);
   }
 
   /** Do two ledges meet at the corner a diagonal step from column (x, z) would cross? Structures do not count: they get broken. */
@@ -286,7 +327,7 @@ export class FlowField {
 
 /**
  * The fields of a match: one per nav class, rebuilt when the goal, the
- * structures or (every few seconds) the terrain change. `step` works on one
+ * structures or (every few seconds) the terrain it walks on change. `step` works on one
  * field per call: `budget` cell expansions while that class has no field at
  * all, `refreshBudget` while an older field still serves (a refresh must not
  * show up in the tick time). Stale classes are taken oldest first, so walls
@@ -309,6 +350,7 @@ export class NavSystem {
     this.serial = 0;
     this.terrainAt = 0;
     this.terrainRevision = null;
+    this.rebuilds = 0;
   }
 
   /** Point every field at a new goal; fields for the old goal are dropped. */
@@ -323,16 +365,44 @@ export class NavSystem {
 
   field(cls) {
     let entry = this.fields.get(cls);
-    if (!entry) this.fields.set(cls, entry = { ready: null, building: null, key: null, serial: 0 });
+    if (!entry) this.fields.set(cls, entry = { ready: null, building: null, key: null, serial: 0, stale: false });
     return entry.ready;
   }
 
   _key() { return `${this.epoch}|${this.deps.structures()?.version ?? 0}`; }
 
+  /**
+   * Mark the classes whose walking level changed since block revision `since`: a roof that comes down or a tower
+   * top that breaks off changes no path. Without a change journal, or when it no longer reaches back, all of them are.
+   */
+  _noteTerrain(since) {
+    const journal = this.deps.journal?.(), size = this.deps.size?.();
+    let open = 0;
+    for (const entry of this.fields.values()) if (!entry.stale) open++;
+    if (!journal?.length || !size || journal[0] > since + 1) {
+      for (const entry of this.fields.values()) entry.stale = true;
+      return;
+    }
+    const { sx, sz } = size, layer = sx * sz;
+    for (let k = journal.length - 2; k >= 0 && open > 0 && journal[k] > since; k -= 2) {
+      const i = journal[k + 1], y = Math.floor(i / layer), rest = i - y * layer, z = Math.floor(rest / sx), x = rest - z * sx;
+      for (const entry of this.fields.values()) {
+        if (entry.stale) continue;
+        const field = entry.ready ?? entry.building, id = field ? field.index(x, z) : -1;
+        if (id < 0) continue;
+        const h = field.height[id], { clear, stepUp } = field.cls;
+        // A cell nothing reached may just have been opened.
+        if (h >= 0 && (y < h - 1 - stepUp || y > h + clear + stepUp)) continue;
+        entry.stale = true;
+        open--;
+      }
+    }
+  }
+
   step(now, revision = 0) {
     if (!this.goal) return;
     if (revision !== this.terrainRevision && now >= this.terrainAt) {
-      if (this.terrainRevision !== null) this.epoch++;
+      if (this.terrainRevision !== null) this._noteTerrain(this.terrainRevision);
       this.terrainRevision = revision;
       this.terrainAt = now + this.terrainMs;
     }
@@ -340,7 +410,7 @@ export class NavSystem {
     // A class without any field comes first, then the field under construction, then the stalest.
     let entry = null, cls = null, best = Infinity;
     for (const [name, e] of this.fields) {
-      if (!NAV_CLASSES[name] || (!e.building && e.key === key)) continue;
+      if (!NAV_CLASSES[name] || (!e.building && e.key === key && !e.stale)) continue;
       const rank = !e.ready ? (e.building ? -2e9 : -1e9) : e.building ? -1 : e.serial;
       if (rank < best) { best = rank; entry = e; cls = name; }
     }
@@ -348,6 +418,8 @@ export class NavSystem {
     if (!entry.building) {
       entry.building = new FlowField(this.deps, cls, this.region, this.goal);
       entry.key = key;
+      entry.stale = false;
+      this.rebuilds++;
       entry.serial = ++this.serial;
     }
     if (entry.building.step(entry.ready ? this.refreshBudget : this.budget)) {
@@ -359,7 +431,7 @@ export class NavSystem {
   /** True when every requested field exists and none is being rebuilt. */
   settled() {
     const key = this._key();
-    for (const entry of this.fields.values()) if (entry.building || entry.key !== key) return false;
+    for (const entry of this.fields.values()) if (entry.building || entry.stale || entry.key !== key) return false;
     return true;
   }
 }

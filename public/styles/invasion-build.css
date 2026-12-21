@@ -113,6 +113,8 @@
   background: var(--invb-panel); border: 1px solid var(--invb-line);
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
 }
+/* Beside the crosshair on a desktop: below it the bar would cover the sell button. */
+.invb[data-touch="0"] .invb-card { left: calc(50% + 200px); top: calc(50% - 64px); }
 .invb-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .invb-card-head b { font-size: 12px; letter-spacing: 0.16em; }
 .invb-card-head i { font-style: normal; font-size: 9px; font-weight: 700; letter-spacing: 0.16em; color: var(--invb-green); }
@@ -143,6 +145,25 @@
 .invb-repair[data-state="off"], .invb-sell[data-state="off"] { color: rgba(207, 226, 240, 0.42); }
 .invb-sell[data-state="ready"] { color: var(--invb-amber); border-color: rgba(255, 165, 58, 0.45); }
 
+.invb-repair[data-state="busy"] { color: var(--invb-cyan); border-color: rgba(76, 196, 255, 0.5); }
+.invb-repair[data-state="halted"] { color: var(--invb-amber); border-color: rgba(255, 165, 58, 0.5); }
+
+/* One order for everything that is broken; what it covers stands as amber ghosts in the world. */
+.invb-rebuild {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 28px; margin: 0 0 6px; padding: 4px 8px;
+  box-sizing: border-box; border-radius: 6px; border: 1px solid rgba(255, 165, 58, 0.6); background: rgba(58, 36, 12, 0.66);
+  color: #ffd9a6; font: 700 11px/1.1 var(--font-ui, system-ui, sans-serif); letter-spacing: 0.14em;
+  pointer-events: auto; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent;
+}
+.invb-rebuild kbd {
+  padding: 2px 5px; border-radius: 3px; border: 1px solid rgba(255, 217, 166, 0.5); background: rgba(5, 9, 13, 0.7);
+  font: 700 9.5px/1.2 var(--font-ui, system-ui, sans-serif); color: #ffe7c4;
+}
+.invb-rebuild kbd:empty { display: none; }
+.invb-rebuild b { color: var(--invb-green); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.invb-rebuild[data-state="partial"] b { color: var(--invb-red); }
+.invb-rebuild[data-live="0"] { background: rgba(58, 36, 12, 0.4); }
+
 .invb-toast {
   position: absolute; left: 50%; top: calc(50% - 104px); transform: translateX(-50%);
   max-width: calc(100vw - 24px); box-sizing: border-box; padding: 8px 16px; border-radius: 6px;
@@ -164,6 +185,7 @@
     --w: min(clamp(280px, calc(50vw - 155px), 340px), calc(50vw - 36px));
     left: auto; right: max(22px, env(safe-area-inset-right)); bottom: 176px;
   }
+  .invb[data-touch="0"] .invb-card { left: 50%; top: calc(50% + 78px); }
   .invb[data-touch="0"] .invb-calls { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .invb[data-touch="0"] .invb-divider { display: none; }
 }
@@ -195,6 +217,8 @@
 .invb[data-touch="1"] .invb-head::before, .invb[data-touch="1"] .invb-head::after, .invb[data-touch="1"] .invb-head span { display: none; }
 .invb[data-touch="1"] .invb-head svg { width: 18px; height: 12px; }
 .invb[data-touch="1"] .invb-head b { font-size: 12px; letter-spacing: 0; }
+.invb[data-touch="1"] .invb-rebuild { min-height: 40px; margin-bottom: 4px; }
+.invb[data-touch="1"]:not([data-mode="build"]) .invb-rebuild { flex-direction: column; gap: 3px; padding: 5px 2px; font-size: 9px; letter-spacing: 0.06em; }
 .invb[data-touch="1"] .invb-calls { grid-template-columns: 1fr 1fr; gap: 4px; }
 .invb[data-touch="1"] .invb-divider, .invb[data-touch="1"] .invb-key, .invb[data-touch="1"] .invb-cost svg,
 .invb[data-touch="1"] .invb-slot[data-id="build"] .invb-cost { display: none; }
@@ -212,6 +236,10 @@
 }
 .invb[data-touch="1"][data-mode="build"] .invb-head { flex-direction: row; gap: 6px; padding-bottom: 5px; }
 .invb[data-touch="1"][data-mode="build"] .invb-head span { display: inline; font-size: 9px; }
+/* The order shares the supply line: the strip must not grow into the buttons under it. */
+.invb[data-touch="1"][data-mode="build"] .invb-rebuild { position: absolute; top: 4px; right: 6px; width: auto; min-height: 32px; margin: 0; padding: 0 10px; font-size: 10px; letter-spacing: 0.06em; }
+.invb[data-touch="1"][data-mode="build"] .invb-rebuild:not([hidden]) ~ .invb-kinds { margin-top: 9px; }
+.invb[data-touch="1"][data-mode="build"] .invb-head:has(~ .invb-rebuild:not([hidden])) { justify-content: flex-start; padding-top: 5px; }
 .invb[data-touch="1"][data-mode="build"] .invb-kinds {
   display: flex; gap: 4px; overflow-x: auto; pointer-events: auto; touch-action: pan-x;
   scrollbar-width: none; overscroll-behavior-x: contain;

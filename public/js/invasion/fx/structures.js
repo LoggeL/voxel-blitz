@@ -4,10 +4,12 @@
  * (cracks, rebar), construction scaffolds and the chunks and dust of damage and collapse.
  *
  * Data: ctx.state.structures rows [id, kind, line, x, y, z, facing, hp, maxHp, stage, buildUntil, open]
- * and fx entries 'wall' [structureId, stage, x, y, z] and 'breach' [line, side, x, y, z]. Turrets,
+ * and fx entries 'wall' [structureId, stage, x, y, z], 'wear' [structureId, step, x, y, z, column] and
+ * 'breach' [line, side, x, y, z]. Flying stones and falling walls are ./masonry.js. Turrets,
  * mines and crates are drawn by ./defences.js. All decor is instanced: a handful of draw calls.
  */
 import { BUILD_CATALOG, BUILD_FACINGS, BUILD_SLITS, buildShape } from '../../../../shared/invasion/build.js';
+import { CHUNKS, createMasonry } from './masonry.js';
 import { METAL as METAL_BLOCK, RUST as RUST_BLOCK } from '../../../../shared/world/blocks.js';
 
 const OWN = new Set(['sandbags', 'wall', 'steelwall', 'gate', 'wire', 'traps']);
@@ -17,7 +19,7 @@ const CHUNK_COLORS = {
 };
 const YELLOW = 0xe3a21f, BLACK = 0x1b1b1c, STEEL = 0x3b4148, STEEL_LIGHT = 0x7b848c, CAP = 0xc3bcab,
   CONCRETE = 0x8f8b83, CRACK = 0x171513, REBAR = 0x7a4a2b, AMBER = 0xffa628;
-const BOXES = 12288, BAGS = 4096, COILS = 1024, LAMPS = 512, PLANES = 128, CHUNKS = 512;
+const BOXES = 12288, BAGS = 4096, COILS = 1024, LAMPS = 512, PLANES = 128;
 const DOOR_SECONDS = 0.55;
 const CHECK_SECONDS = 0.3;
 
@@ -76,7 +78,7 @@ export function create(ctx) {
 
   const records = new Map();   // id -> record of a live structure
   const fallen = new Map();    // id -> record kept a moment after it left the rows (collapse fx)
-  const chunks = [];
+  const masonry = createMasonry(ctx, (x, y, z, sx, sy, sz, tint, yaw, pitch) => put(chunkMesh, x, y, z, sx, sy, sz, tint, yaw, pitch));
   let dirty = false, checkIn = 0, rowsSeen = null, sparkIn = 0;
 
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), scale = new THREE.Vector3();
@@ -139,11 +141,17 @@ export function create(ctx) {
     }
   }
 
+  /** 0 whole .. 5 about to go, as the server wears the voxels (structures/index.js wearFor). */
+  function wornOf(r) {
+    const k = r.hp / r.maxHp;
+    return k > 0.88 ? 0 : k > 0.66 ? 1 : k > 0.5 ? 2 : k > 0.33 ? 3 : k > 0.16 ? 4 : 5;
+  }
+
   function damageDressing(r) {
     const [w, h] = r.def.size;
     for (let a = 0; a < w; a++) for (let level = 0; level < h; level++) {
       if (r.kind === 'gate' && a > 0 && a < w - 1 && (level > 2 || r.open)) continue;
-      if (present(r, a, level)) cracks(r, a, level, r.stage === 1 ? 0.45 : 0.85);
+      if (present(r, a, level)) cracks(r, a, level, 0.12 + wornOf(r) * 0.16);
       else if (r.stage === 2 && level > 0 && level < h - 1 && !(BUILD_SLITS[r.kind]?.[0] === a && BUILD_SLITS[r.kind]?.[1] === level)) rebar(r, a, level);
     }
   }
@@ -293,7 +301,7 @@ export function create(ctx) {
     for (const r of records.values()) {
       if (r.buildUntil > 0 && r.kind === 'wire') continue;
       draw[r.kind](r);
-      if (r.stage > 0 && (r.kind === 'wall' || r.kind === 'steelwall' || r.kind === 'gate')) damageDressing(r);
+      if (wornOf(r) > 0 && (r.kind === 'wall' || r.kind === 'steelwall' || r.kind === 'gate')) damageDressing(r);
     }
     for (const mesh of [boxes, bags, coils, lamps]) {
       mesh.instanceMatrix.needsUpdate = true;
@@ -314,16 +322,10 @@ export function create(ctx) {
     const tones = CHUNK_COLORS[r.kind] ?? CHUNK_COLORS.wall, cells = r.shape.filter(pick);
     if (!cells.length) return;
     for (let i = 0; i < count; i++) {
-      if (chunks.length >= CHUNKS) chunks.shift();
-      const c = cells[Math.floor(Math.random() * cells.length)], size = 0.14 + Math.random() * Math.random() * 0.55;
-      const side = Math.random() < 0.7 ? -1 : 1, out = (1 + Math.random() * force) * side;
-      chunks.push({
-        x: c.x + Math.random(), y: c.y + Math.random(), z: c.z + Math.random(),
-        vx: r.lx * out + (Math.random() - 0.5) * force, vy: Math.random() * force * 0.9, vz: r.lz * out + (Math.random() - 0.5) * force,
-        rx: Math.random() * 6, ry: Math.random() * 6, spin: (Math.random() - 0.5) * 12,
-        sx: size * (0.7 + Math.random() * 0.8), sy: size * (0.6 + Math.random() * 0.6), sz: size,
-        tint: tones[Math.floor(Math.random() * tones.length)], life: 4.5 + Math.random() * 3,
-      });
+      const c = cells[Math.floor(Math.random() * cells.length)], out = (1 + Math.random() * force) * (Math.random() < 0.7 ? -1 : 1);
+      masonry.chunk(c.x + Math.random(), c.y + Math.random(), c.z + Math.random(),
+        r.lx * out + (Math.random() - 0.5) * force, Math.random() * force * 0.9, r.lz * out + (Math.random() - 0.5) * force,
+        0.14 + Math.random() * Math.random() * 0.55, tones[Math.floor(Math.random() * tones.length)]);
     }
   }
 
@@ -345,45 +347,38 @@ export function create(ctx) {
     if (r.kind === 'wire') { fx?.sparks(x, y + 0.5, z, 10); return; }
     const h = r.def.size[1];
     if (stage === 3) {
-      burst(r, 18 + r.shape.length * 3, 5.5, () => true);
+      // A wall that went over has thrown its stones already ('wallfall' comes first).
+      burst(r, r.fell ? 12 : 18 + r.shape.length * 3, 5.5, () => true);
       const [w] = r.def.size;
       for (let a = 0; a < w; a++) {
         const p = [r.ox + r.ax * a, r.y + 0.6, r.oz + r.az * a];
-        fx?.emit('dust', p, { count: 9, scale: 1.9, color0: [0.6, 0.57, 0.52], color1: [0.7, 0.68, 0.64] });
+        fx?.emit('dust', p, { count: r.fell ? 2 : 9, scale: 1.9, color0: [0.25, 0.22, 0.18], color1: [0.33, 0.29, 0.25], alpha: 0.6 });
         fx?.emit('debris', p, { count: 8 });
       }
-      fx?.emit('smoke', [cx, cy, cz], { count: 7, scale: 1.3, color0: [0.45, 0.43, 0.4], color1: [0.6, 0.58, 0.55] });
+      fx?.emit('smoke', [cx, cy, cz], { count: 7, scale: 1.3, color0: [0.27, 0.24, 0.21], color1: [0.36, 0.33, 0.3] });
       fx?.shakeAt?.(cx, cy, cz, 5);
       fallen.delete(id);
       records.delete(id);
     } else {
       burst(r, stage === 1 ? 9 : 22, stage === 1 ? 2.5 : 4, c => c.level >= (stage === 1 ? h - 1 : Math.min(1, h - 1)));
-      fx?.emit('dust', [cx, cy, cz], { count: stage === 1 ? 7 : 14, scale: stage === 1 ? 1 : 1.5, color0: [0.6, 0.57, 0.52] });
+      fx?.emit('dust', [cx, cy, cz], { count: stage === 1 ? 7 : 14, scale: stage === 1 ? 1 : 1.5, color0: [0.25, 0.22, 0.18], color1: [0.33, 0.29, 0.25], alpha: 0.6 });
       fx?.shakeAt?.(cx, cy, cz, stage === 1 ? 1.5 : 3);
     }
   }
 
+  function onWear(id, column) {
+    const r = records.get(id);
+    if (!r) return;
+    const k = 1 - r.hp / r.maxHp, h = Math.min(1.5, r.def.size[1] - 1), a = Math.min(r.def.size[0] - 1, column);
+    const tones = CHUNK_COLORS[r.kind] ?? CHUNK_COLORS.wall;
+    // Out of both faces: the side that is hit and the side somebody stands behind.
+    for (const face of [1, -1]) masonry.chips(r.ox + r.ax * a + r.lx * 0.6 * face, r.y + h, r.oz + r.az * a + r.lz * 0.6 * face, r.lx * face, r.lz * face, tones, k);
+    ctx.fx?.shakeAt?.(r.ox + r.ax * a, r.y + h, r.oz + r.az * a, 1 + k * 2);
+  }
+
   function updateChunks(dt) {
     chunkMesh.count = 0;
-    let keep = 0;
-    for (const c of chunks) {
-      c.life -= dt;
-      if (c.life <= 0) continue;
-      c.vy -= 19 * dt;
-      let nx = c.x + c.vx * dt, ny = c.y + c.vy * dt, nz = c.z + c.vz * dt;
-      if (c.vy < 0 && ctx.getBlock(Math.floor(nx), Math.floor(ny - c.sy / 2), Math.floor(nz))) {
-        ny = Math.floor(ny - c.sy / 2) + 1 + c.sy / 2;
-        if (ny > c.y + 0.6) { nx = c.x; nz = c.z; ny = c.y; c.vx *= -0.3; c.vz *= -0.3; }
-        c.vy = c.vy < -5 ? -c.vy * 0.22 : 0;
-        c.vx *= 0.6; c.vz *= 0.6; c.spin *= 0.5;
-      }
-      c.x = nx; c.y = ny; c.z = nz;
-      c.rx += c.spin * dt; c.ry += c.spin * 0.6 * dt;
-      const s = Math.min(1, c.life);
-      put(chunkMesh, c.x, c.y, c.z, c.sx * s, c.sy * s, c.sz * s, c.tint, c.ry, c.rx);
-      chunks[keep++] = c;
-    }
-    chunks.length = keep;
+    masonry.update(dt, true);
     chunkMesh.instanceMatrix.needsUpdate = true;
     if (chunkMesh.instanceColor) chunkMesh.instanceColor.needsUpdate = true;
   }
@@ -404,9 +399,11 @@ export function create(ctx) {
           r.door = row[11] ? 1 : 0;
           dirty = true;
         }
+        const worn = wornOf(r);
         const open = !!row[11], until = row[10] || 0;
         if (r.stage !== row[9] || r.open !== open || !r.buildUntil !== !until) dirty = true;
-        r.hp = row[7]; r.maxHp = row[8]; r.stage = row[9]; r.buildUntil = until; r.open = open;
+        r.hp = row[7]; r.maxHp = row[8]; r.stage = row[9]; r.buildUntil = until; r.open = open; r.mend = row[12] || 0;
+        if (wornOf(r) !== worn) dirty = true;
       }
       for (const [id, r] of records) {
         if (live.has(id)) continue;
@@ -417,11 +414,14 @@ export function create(ctx) {
       }
     },
     onEvent(entry) {
+      masonry.onEvent(entry);
+      if (entry[0] === 'wallfall') { const r = records.get(entry[1]) ?? fallen.get(entry[1]); if (r) r.fell = true; return; }
+      if (entry[0] === 'wear') { onWear(entry[1], entry[6]); return; }
       if (entry[0] === 'wall') onStage(entry[1], entry[2], entry[3], entry[4], entry[5]);
       else if (entry[0] === 'breach') {
         const [, , , x, y, z] = entry, fx = ctx.fx;
         if (!fx) return;
-        fx.emit('dust', [x + 0.5, y + 1.5, z + 0.5], { count: 26, scale: 2.8, color0: [0.62, 0.58, 0.52] });
+        fx.emit('dust', [x + 0.5, y + 1.5, z + 0.5], { count: 26, scale: 2.8, color0: [0.25, 0.22, 0.18], color1: [0.33, 0.29, 0.25], alpha: 0.6 });
         fx.emit('smokeColumn', [x + 0.5, y + 0.8, z + 0.5], { count: 8, scale: 0.8, color0: [0.4, 0.38, 0.35] });
         fx.emit('ember', [x + 0.5, y + 1, z + 0.5], { count: 18, scale: 1.2 });
         fx.shakeAt?.(x, y, z, 7);
@@ -453,6 +453,11 @@ export function create(ctx) {
       let building = false;
       if (Number.isFinite(now)) for (const r of records.values()) {
         if (r.buildUntil > now) { scaffold(r, now); building = true; }
+        // Somebody is mending it: sparks run over the damage.
+        else if (r.mend === 1 && sparkIn <= 0 && ctx.fx) {
+          const a = Math.random() * r.def.size[0] - 0.5, b = Math.random() < 0.5 ? 0.6 : -0.6;
+          ctx.fx.sparks(r.ox + r.ax * a + r.lx * b, r.y + Math.random() * r.def.size[1], r.oz + r.az * a + r.lz * b, 6, { speed: 3, size: 0.7, life: 0.35 });
+        }
       }
       if (sparkIn <= 0) sparkIn = 0.14;
       if (building || boxes.count !== baseBoxes) {
@@ -461,7 +466,8 @@ export function create(ctx) {
         planes.instanceMatrix.needsUpdate = true;
         if (planes.instanceColor) planes.instanceColor.needsUpdate = true;
       }
-      if (chunks.length || chunkMesh.count) updateChunks(dt);
+      if (masonry.busy || chunkMesh.count) updateChunks(dt);
+      else masonry.update(dt, false);
     },
     dispose() {
       for (const mesh of owned) { group.remove(mesh); mesh.dispose?.(); }
@@ -470,7 +476,7 @@ export function create(ctx) {
       group.parent?.remove(group);
       records.clear();
       fallen.clear();
-      chunks.length = 0;
+      masonry.dispose();
     },
   };
 }

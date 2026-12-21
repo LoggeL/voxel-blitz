@@ -6,9 +6,12 @@
  *   B / N        build mode on or off          1..9, 0   structure (wheel cycles)
  *   (B is the `buy` binding, which Invasion takes over; a pad uses D-pad up, then LB / Y for the
  *   structure and D-pad down for the support calls)
- *   LMB          place (hold to lay a line)    R         rotate
+ *   LMB          place (hold and look along    R         rotate
+ *                the row to extend it)
  *   Q / E        segments per click            T         repair the structure in view
  *   hold X       sell the structure in view    RMB       leave
+ *   V            repair and rebuild the whole line (between waves)
+ *   Pad: RT place, X rotate, D-pad left repair, hold R3 sell, RB rebuild the line.
  *   5..9, 0      support call: aim, LMB to call it in (airstrike and napalm take a second click for their heading)
  *
  * Keys follow the player's bindings (slot1..slot10, reload, leanLeft / leanRight, interact, prone,
@@ -22,8 +25,8 @@ import { isSolidBlock } from '../../../../shared/world/blocks.js';
 import { bindingLabel, isTypingTarget, matchesBinding, readKeybindings, subscribeKeybindings } from '../../keybindings.js';
 import { fwdFromAngles } from '../../util/look.js';
 import {
-  MAX_ROW, WORK_REACH, anchorFromAim, cellKey, cellMap, facingFromYaw, planRow, reasonText,
-  refundOf, repairCostOf, snapAnchor, structureAlong, yaw256,
+  MAX_ROW, MEND_REACH, WORK_REACH, anchorFromAim, cellKey, cellMap, extendDrag, facingFromYaw, planDrag, planRow, reasonText,
+  refundOf, repairCostOf, snapAnchor, startDrag, structureAlong, yaw256,
 } from './placement.js';
 import { createGhost } from './ghost.js';
 import { createUi } from './ui.js';
@@ -34,11 +37,11 @@ const CALL_SLOTS = ['slot5', 'slot6', 'slot7', 'slot8', 'slot9', 'slot10'];
 const STRIP_CALLS = new Set(['airstrike', 'napalm']);
 const AIM_REACH = 30, CALL_REACH = 160, LOOK_REACH = 26;
 const SELL_HOLD_MS = 650;
-/** Hold LMB: the next segment goes down when the ghost has moved on, at most this often. */
+/** Hold LMB: the row grows toward the view, at most this often. */
 const PAINT_MS = 240;
 /** Cells of a sent placement count as taken until the server's rows arrive (or it refuses). */
 const PENDING_MS = 1500;
-const WIRE_REFUSALS = new Set(['build', 'repair', 'sell', 'call']);
+const WIRE_REFUSALS = new Set(['build', 'repair', 'sell', 'call', 'rebuild']);
 
 export function create(ctx) {
   if (typeof document === 'undefined' || typeof window === 'undefined') return {};
@@ -64,6 +67,9 @@ export function create(ctx) {
   const pending = new Map();         // cell key -> expiry
   let focus = null;                  // snapshot row under the crosshair
   let sellHold = null;               // { id, since }
+  let rebuildPlan = null;            // { cost, patches, rows } of the server
+  let drag = null;                   // the row being laid while LMB is held (placement.js startDrag)
+  let padHeld = false, padSell = false;
   let lmbHeld = false, placedAt = -Infinity, wheelAt = -Infinity;
   let serverNow = 0, serverAt = 0;
   let usable = false;
@@ -84,6 +90,8 @@ export function create(ctx) {
     return line?.buildZone ?? null;
   };
 
+  const frontEntries = () => ctx.mapMeta?.invasion?.lines?.find(l => l.n === ctx.state?.front)?.spawns ?? [];
+
   function canUse() {
     const state = ctx.state, app = ctx.app;
     if (!state || state.phase === 'victory' || state.phase === 'defeat' || ctx.match?.phase === 'post') return false;
@@ -101,6 +109,7 @@ export function create(ctx) {
     focus = null;
     sellHold = null;
     lmbHeld = false;
+    drag = null;
     ghost.hide();
     // Input routes LMB / RT / touch FIRE to a place request and holds fire and grenades while this is on.
     input.setBuildMode(next !== 'idle');
@@ -125,11 +134,12 @@ export function create(ctx) {
   function selectKind(id) {
     if (!BUILD_CATALOG[id]) return;
     kind = id;
+    drag = null;
     if (mode !== 'build' && usable) setMode('build');
   }
 
   function rotate() {
-    if (mode === 'build') rotation = (rotation + 1) % 4;
+    if (mode === 'build') { rotation = (rotation + 1) % 4; drag = null; }
     else if (mode === 'target') { target.turn += Math.PI / 12; }
   }
 
@@ -140,6 +150,7 @@ export function create(ctx) {
   function repair() {
     if (!focus || mode !== 'build') return;
     if (focus[10] > 0) { ui.toast(reasonText('building'), now()); return; }
+    if (focus[12] > 0) return;
     if (repairCostOf(focus) <= 0) { ui.toast(reasonText('full'), now()); return; }
     send({ type: 'repair', id: focus[0] });
   }
@@ -150,8 +161,15 @@ export function create(ctx) {
     sellHold = { id: focus[0], since: now() };
   }
 
+  /** What one order would mend and put back, or null when there is nothing to do or the wave is on. */
+  const rebuildable = () => (ctx.state?.phase === 'build' && rebuildPlan && (rebuildPlan.patches > 0 || rebuildPlan.rows.length) ? rebuildPlan : null);
+
+  function rebuild() {
+    if (rebuildable()) send({ type: 'rebuild' });
+  }
+
   const ui = createUi({
-    kind: selectKind, call: startCall, toggle: toggleBuild, rotate, row: changeRow, repair, sell,
+    rebuild, kind: selectKind, call: startCall, toggle: toggleBuild, rotate, row: changeRow, repair, sell,
     close: () => setMode('idle'),
   }, touch);
 
@@ -195,6 +213,9 @@ export function create(ctx) {
       } else if (is(event, 'prone')) {
         take(event);
         if (!event.repeat) sell(true);
+      } else if (is(event, 'quickMelee') && rebuildable()) {
+        take(event);
+        if (!event.repeat) rebuild();
       }
       return;
     }
@@ -227,7 +248,7 @@ export function create(ctx) {
   }
 
   function onMouseUp(event) {
-    if (event.button === 0) lmbHeld = false;
+    if (event.button === 0) { lmbHeld = false; drag = null; }
   }
 
   function onWheel(event) {
@@ -242,19 +263,29 @@ export function create(ctx) {
     if (mode === 'target') { target.turn += step * Math.PI / 12; return; }
     const index = BUILD_KINDS.indexOf(kind);
     kind = BUILD_KINDS[(index + step + BUILD_KINDS.length) % BUILD_KINDS.length];
+    drag = null;
   }
 
   function onBlur() {
     lmbHeld = false;
+    drag = null;
     sellHold = null;
   }
 
   function padMode() {
-    const pad = input.padButtons?.pressed;
+    const pad = input.padButtons?.pressed, held = input.padButtons?.held;
+    padHeld = mode === 'build' && !!held?.fire;
+    if (padSell && !held?.zoom) { padSell = false; sell(false); }
     if (!pad || mode === 'idle') return;
+    if (mode === 'build') {
+      if (pad.interact && focus) repair();
+      if (pad.zoom) { padSell = true; sell(true); }
+      if (pad.grenade) rebuild();
+    }
     if (mode === 'build' && (pad.weapon || pad.lastWeapon)) {
       const index = BUILD_KINDS.indexOf(kind);
       kind = BUILD_KINDS[(index + (pad.weapon ? 1 : -1) + BUILD_KINDS.length) % BUILD_KINDS.length];
+      drag = null;
     }
     if (!pad.grenadePouch) return;
     // D-pad down walks the calls that can be made now, then returns to building.
@@ -323,15 +354,17 @@ export function create(ctx) {
 
   function updatePlan(origin, dir) {
     const hit = ctx.worldview?.pickSolidRay?.(origin, dir, AIM_REACH) ?? null;
-    const facing = (facingFromYaw(ctx.player.shotYaw) + rotation) % 4;
     let anchor = anchorFromAim(hit, origin, dir, (x, y, z) => solid(x, y, z) && !cells.owned.has(cellKey(x, y, z)));
-    if (row === 1) anchor = snapAnchor(kind, anchor, facing, rows);
     const zone = frontZone();
-    plan = planRow({
-      kind, anchor, facing, count: row, supply: supply(), player: ctx.player.pos,
-      env: { block: ctx.getBlock, solid, zones: zone ? [zone] : [], occupied, bodies: bodies(), reserved: deployPoints(), count: countOf },
-    });
-    plan.snapped = anchor.snapped === true;
+    const env = { block: ctx.getBlock, solid, zones: zone ? [zone] : [], occupied, bodies: bodies(), reserved: deployPoints(), entries: frontEntries(), count: countOf };
+    if (drag) {
+      plan = planDrag(drag, anchor, { supply: supply(), env, player: ctx.player.pos });
+      return;
+    }
+    const facing = (facingFromYaw(ctx.player.shotYaw) + rotation) % 4;
+    if (row === 1) anchor = snapAnchor(kind, anchor, facing, rows);
+    plan = planRow({ kind, anchor, facing, count: row, supply: supply(), player: ctx.player.pos, env });
+    plan.anchor = anchor;
   }
 
   function place(t) {
@@ -343,6 +376,8 @@ export function create(ctx) {
       for (const [x, y, z] of seg.cells) pending.set(cellKey(x, y, z), t + PENDING_MS);
     }
     placedAt = t;
+    if (drag) extendDrag(drag, plan);
+    else if (lmbHeld || padHeld) drag = startDrag(plan, plan.anchor);
     return true;
   }
 
@@ -385,7 +420,7 @@ export function create(ctx) {
     const me = ctx.player.pos, fp = buildFootprint(rowData[1], { x: rowData[3], y: rowData[4], z: rowData[5] }, rowData[6]);
     let best = Infinity;
     for (const [x, , z] of fp) best = Math.min(best, Math.hypot(Math.max(x - me.x, 0, me.x - x - 1), Math.max(z - me.z, 0, me.z - z - 1)));
-    return best <= WORK_REACH;
+    return best <= (ctx.state?.phase === 'assault' ? MEND_REACH : WORK_REACH);
   }
 
   function viewModel() {
@@ -400,17 +435,20 @@ export function create(ctx) {
     for (const id of CALL_IDS) calls[id] = callRow(id);
     const caps = {};
     for (const id of BUILD_KINDS) if (BUILD_CATALOG[id].cap) caps[id] = countOf(id);
+    const whole = rebuildable();
+    const order = whole ? { cost: whole.cost, count: whole.patches + whole.rows.length, key: touch ? '' : mode === 'build' ? bindingLabel('quickMelee', bindings) : keys.build } : null;
     let verdict = null, card = null, hints = null;
     if (mode === 'build') {
       if (focus) {
         card = { name: BUILD_CATALOG[focus[1]]?.name ?? String(focus[1]).toUpperCase(), stage: focus[9], hp: focus[7], maxHp: focus[8],
-          building: focus[10] > 0,
+          building: focus[10] > 0, mending: focus[12] || 0, slow: ctx.state?.phase === 'assault',
           cost: repairCostOf(focus), refund: refundOf(focus), reach: workReach(focus),
           sell: sellHold ? Math.min(1, (now() - sellHold.since) / SELL_HOLD_MS) : 0 };
       }
       if (plan) {
         const name = BUILD_CATALOG[plan.kind].name, count = plan.segs.length;
-        if (!plan.ok && !focus) verdict = { ok: false, text: reasonText(plan.reason) };
+        if (drag && !count) verdict = { ok: true, text: `${name}   LOOK ALONG THE ROW TO EXTEND IT` };
+        else if (!plan.ok && !focus) verdict = { ok: false, text: reasonText(plan.reason) };
         else if (plan.ok) {
           const partial = plan.ok < count ? `  ${plan.ok} OF ${count}` : count > 1 ? `  ×${count}` : '';
           verdict = { ok: true, text: `${name}${partial}   −${plan.cost}` };
@@ -428,7 +466,7 @@ export function create(ctx) {
         ? [['LMB', target.center ? 'CONFIRM' : 'SET TARGET'], [`${bindingLabel('reload', bindings)} / WHEEL`, 'TURN'], ['RMB', target.center ? 'BACK' : 'CANCEL']]
         : [['LMB', 'CALL IN'], ['RMB', 'CANCEL']];
     }
-    return { mode, supply: supply(), kind, row, calls, caps, target: target?.id ?? null, keys, verdict, card, hints };
+    return { mode, supply: supply(), kind, row, calls, caps, target: target?.id ?? null, keys, verdict, card, hints, order };
   }
 
   return {
@@ -443,8 +481,10 @@ export function create(ctx) {
       if (!usable) {
         if (mode !== 'idle') setMode('idle');
         ui.hide();
+        ghost.showPlans(null);
         return;
       }
+      if (drag && !lmbHeld && !padHeld) drag = null;
       if (mode !== 'idle' && !input.isBuildMode?.()) input.setBuildMode(true);
       const toggle = input.consumeBuildToggle?.();
       if (toggle === 'exit' && mode !== 'idle') setMode('idle');
@@ -468,9 +508,8 @@ export function create(ctx) {
             }
           }
           updatePlan(origin, dir);
-          if (request) place(t);
-          // Holding LMB continues a line: only into spots that join a segment already standing.
-          else if (lmbHeld && !touch && plan.ok && plan.snapped && t - placedAt >= PAINT_MS) place(t);
+          if (request && !drag) place(t);
+          else if (drag && plan.ok && t - placedAt >= PAINT_MS) place(t);
           // While a structure is in view and the ghost has no valid spot, the outline says more than a red box.
           ghost.showPlan(focus && !plan.ok ? null : plan);
           ghost.showFocus(focus ? buildFootprint(focus[1], { x: focus[3], y: focus[4], z: focus[5] }, focus[6]) : null, !!sellHold);
@@ -482,6 +521,7 @@ export function create(ctx) {
           if (mode === 'target') ghost.showCall(aim, t);
         }
       }
+      ghost.showPlans(rebuildable()?.rows ?? null, mode === 'build');
       ui.render(viewModel(), t);
     },
     onEvent(entry) {
@@ -494,7 +534,8 @@ export function create(ctx) {
     onState(state) {
       const stamp = Number(ctx.snapshot?.serverNow);
       if (Number.isFinite(stamp) && stamp !== serverNow) { serverNow = stamp; serverAt = now(); }
-      // Structure rows ride only some snapshots; the last ones stand.
+      // Structure rows and the rebuild plan ride only some snapshots; the last ones stand.
+      if (state?.rebuild) rebuildPlan = state.rebuild;
       if (state?.structures && state.structures !== rowsSource) {
         rowsSource = rows = state.structures;
         cells = cellMap(rows);

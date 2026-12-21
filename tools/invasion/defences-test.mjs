@@ -255,11 +255,14 @@ policy.waves.phaseEndsAt = 1e12;
 
   const s = place('railgun', 292, 60);
   structures.repair(s.id, 1);
+  // Still where it entered (the spawn rectangle, x 390..406, z 52..66): no gun of a long reach fires at it there.
+  const arriving = dummy('stilt', 398.5, 53.5, { hp: 100000, yaw: -Math.PI / 2 });
   const near = dummy('acolyte', 305.5, 75.5);
-  const front = dummy('stilt', 405.5, 60.5, { hp: 100000, yaw: -Math.PI / 2 }), behind = dummy('stilt', 413.5, 60.5, { hp: 100000, yaw: -Math.PI / 2 });
+  const front = dummy('stilt', 408.8, 60.5, { hp: 100000, yaw: -Math.PI / 2 }), behind = dummy('stilt', 413.5, 60.5, { hp: 100000, yaw: -Math.PI / 2 });
   const charged = runUntil(() => s.data.turret.chargeUntil > 0, 8000);
   ok(charged < 8000, 'it starts charging');
-  eq(s.data.turret.target, front.id, 'on the heavy unit 113 m out, not the acolyte next to it');
+  eq(s.data.turret.target, front.id, 'on the heavy unit 117 m out, not the acolyte next to it');
+  ok(structures.arriving(arriving) && arriving.hp === 100000, 'nor on one that is still arriving');
   eq(front.hp, 100000, 'nothing is hit while it charges');
   run(TICK_MS * 3);
   ok(fx('rail_charge').some(row => row[1] === s.id && row[2] === RAIL_SPEC.chargeMs), 'the charge-up goes to the client');

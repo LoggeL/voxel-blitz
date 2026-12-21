@@ -25,6 +25,7 @@ function collapse(s, ctx) {
     while (low > y - MAX_DROP && world.getBlock(x, low - 1, z) === AIR) low--;
     if (world.getBlock(x, low - 1, z) === AIR || ctx.system.atCell(x, low, z) || ctx.system.bodyIn(x, low, z)) continue;
     ctx.setBlock(x, low, z, id);
+    ctx.rubble?.(x, low, z);
   }
 }
 

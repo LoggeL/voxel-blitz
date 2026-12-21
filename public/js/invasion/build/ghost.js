@@ -1,7 +1,7 @@
 // World-space presentation of the build mode: segment ghosts, the build-zone fence, the outline of
 // the looked-at structure and the ground markers of support targeting.
 import { ALONG, MAX_ROW, cellBounds } from './placement.js';
-import { BUILD_CATALOG } from '../../../../shared/invasion/build.js';
+import { BUILD_CATALOG, buildFootprint } from '../../../../shared/invasion/build.js';
 
 const OK = 0x3fe8b0, BAD = 0xff4f43, ZONE = 0x4cc4ff, WORK = 0x4cc4ff, SELL = 0xffa53a;
 /** Ground footprint of each support call, as support/calls/<id>.js lays it out. */
@@ -58,6 +58,39 @@ export function createGhost(THREE, root, groundAt) {
   focus.renderOrder = 6;
   focus.visible = false;
   group.add(focus);
+
+  // Plans of what fell: one line mesh and one translucent fill, rewritten only when the plans change.
+  const PLANS = 80;
+  const planLineMat = lineMat(SELL, 0.8), planFillMat = fillMat(SELL, 0.1);
+  const planFill = new THREE.InstancedMesh(box, planFillMat, PLANS);
+  const planPoints = new Float32Array(PLANS * edges.attributes.position.count * 3);
+  const planGeo = own(new THREE.BufferGeometry());
+  planGeo.setAttribute('position', new THREE.BufferAttribute(planPoints, 3));
+  const planLines = new THREE.LineSegments(planGeo, planLineMat);
+  planFill.renderOrder = planLines.renderOrder = 3;
+  planFill.frustumCulled = planLines.frustumCulled = false;
+  planFill.visible = planLines.visible = false;
+  group.add(planFill, planLines);
+  const planMatrix = new THREE.Matrix4();
+  let planRows = null;
+  function layPlans(rows) {
+    const corner = edges.attributes.position;
+    let n = 0, at = 0;
+    for (const [kind, x, y, z, facing] of rows) {
+      const cells = n < PLANS ? buildFootprint(kind, { x, y, z }, facing) : [];
+      if (!cells.length) continue;
+      const b = cellBounds(cells), h = BUILD_CATALOG[kind].block === null ? 0.3 : b.y1 - b.y0;
+      const w = b.x1 - b.x0 - 0.06, d = b.z1 - b.z0 - 0.06, cx = (b.x0 + b.x1) / 2, cy = b.y0 + h / 2, cz = (b.z0 + b.z1) / 2;
+      planFill.setMatrixAt(n++, planMatrix.makeScale(w, h, d).setPosition(cx, cy, cz));
+      for (let i = 0; i < corner.count; i++) {
+        planPoints[at++] = cx + corner.getX(i) * w; planPoints[at++] = cy + corner.getY(i) * h; planPoints[at++] = cz + corner.getZ(i) * d;
+      }
+    }
+    planFill.count = n;
+    planFill.instanceMatrix.needsUpdate = true;
+    planGeo.setDrawRange(0, at / 3);
+    planGeo.attributes.position.needsUpdate = true;
+  }
 
   // Build zone border: a low translucent fence that follows the ground.
   const fenceMat = fillMat(ZONE, 0.14);
@@ -153,6 +186,14 @@ export function createGhost(THREE, root, groundAt) {
       arrow.rotation.y = -plan.facing * Math.PI / 2;
       arrow.material.color.setHex(plan.ok ? OK : BAD);
     },
+    /** rows [[kind, x, y, z, facing]] of fallen structures that one order puts back, or null. */
+    showPlans(rows, strong = false) {
+      planFill.visible = planLines.visible = !!rows?.length;
+      if (!rows?.length) return;
+      if (rows !== planRows) { planRows = rows; layPlans(rows); }
+      planLineMat.opacity = strong ? 0.95 : 0.45;
+      planFillMat.opacity = strong ? 0.16 : 0.07;
+    },
     /** zone: {x0, z0, x1, z1} or null. */
     showZone(zone, baseY) {
       if (!zone) { if (fence) fence.visible = false; return; }
@@ -205,6 +246,7 @@ export function createGhost(THREE, root, groundAt) {
     },
     dispose() {
       dropFence();
+      planFill.dispose();
       group.parent?.remove(group);
       for (const thing of owned) thing.dispose();
     },
