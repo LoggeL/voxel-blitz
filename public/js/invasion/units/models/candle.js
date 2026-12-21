@@ -3,18 +3,13 @@
 // each side (a shot-off pod flies away with its rotor) and the tail flame, which stretches in the dive.
 import { kit as K } from '../kit.js';
 
+const { deepen } = K;
+
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
 const POD = [0.31, 0.32, 0];
 const AXIS_Y = 0.3;
-
-/** Bake an emissive geometry at a lower albedo, so its glow stays orange under tone mapping. */
-function deepen(g, k) {
-  const m = K.merge([g]), c = m.getAttribute('color');
-  for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * k, c.getY(i) * k * 0.72, c.getZ(i) * k * 0.5);
-  return m;
-}
 
 function bodyGeometry(geo) {
   const list = [

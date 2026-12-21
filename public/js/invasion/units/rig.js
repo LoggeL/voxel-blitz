@@ -135,6 +135,17 @@ export function walkFoot(phase, stride, duty, lift) {
   return footOut;
 }
 
+/**
+ * The same for a runner, `k` 0 walking .. 1 flat out: it pushes off its toes and tucks the heel up behind. `y` already
+ * carries the ankle up as the foot (`toe` metres from ankle to toe) tips.
+ */
+export function runFoot(phase, stride, duty, lift, k, toe) {
+  const f = walkFoot(phase, stride, duty, lift), s = f.swing, push = s ? 0 : clamp((f.load - 0.55) / 0.45, 0, 1);
+  f.pitch = -(0.55 * push * push + 0.95 * Math.sin(s * PI) * (1 - s)) * k;
+  f.y += toe * Math.sin(-f.pitch);
+  return f;
+}
+
 // ---- arms ---------------------------------------------------------------------------------------------------
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();

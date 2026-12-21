@@ -93,6 +93,7 @@
  *
  * kit.merge(list)   flatten nested arrays of kit geometries (or plain THREE geometries with
  *                   userData.mat) into one indexed geometry
+ * kit.deepen(g, k)  darken the albedo of an emissive geometry, so that a large one glows orange instead of white
  * kit.mirror(g)     X-mirrored copy with fixed winding (build the left arm from the right one)
  */
 import * as THREE from '../../vendor/three.module.js';
@@ -388,6 +389,13 @@ export function mirror(geometry) {
   return flipWinding(clone);
 }
 
+/** Emissive geometry (or a list of it) at a lower albedo (k), so its glow stays orange under tone mapping. */
+export function deepen(source, k) {
+  const geometry = merge([source]), color = geometry.getAttribute('color');
+  for (let i = 0; i < color.count; i++) color.setXYZ(i, color.getX(i) * k, color.getY(i) * k * 0.72, color.getZ(i) * k * 0.5);
+  return geometry;
+}
+
 // ---- animation helpers ----------------------------------------------------------------------------
 
 const clamp01 = x => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -507,4 +515,4 @@ float unitHash( vec3 p ) {
 }
 
 /** The object handed to model.build(). */
-export const kit = Object.freeze({ THREE, MAT, geo, merge, mirror, anim });
+export const kit = Object.freeze({ THREE, MAT, geo, merge, mirror, deepen, anim });

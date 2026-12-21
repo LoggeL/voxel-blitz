@@ -122,11 +122,12 @@ function main() {
   if (type.poseFailed) throw new Error(`pose() of ${id} threw; see console`);
   type.begin();
   let triangles = 0;
+  const gone = new Set([...lost].flatMap(id => type.breakParts(id)));
   const bounds = new THREE.Box3();
   for (let i = 0; i < type.parts.length; i++) {
     const part = type.parts[i];
     triangles += part.geometry.index.count / 3;
-    if (type.hidden[i]) continue;
+    if (type.hidden[i] || gone.has(i)) continue;
     bounds.union(part.geometry.boundingBox.clone().applyMatrix4(type.world[i]));
     type.push(i, type.world[i], 0, poser.all * poser.g[i], 0, q.get('elite') ? 2 : 0);
   }

@@ -97,6 +97,7 @@ export function drawStrip({ q, scene, renderer, type, poser, def, uniforms, key,
   const distance = size * 0.62 / Math.tan(12 * RAD) / Math.min(1, cw / ch);
   const overlay = document.getElementById('overlay');
   renderer.setScissorTest(true);
+  const gone = new Set([...lost].flatMap(id => type.breakParts(id)));
   const steps = Math.max(1, Math.round(total / STEP));
   let shot = 0;
   for (let i = 0; i <= steps && shot < count; i++) {
@@ -106,7 +107,7 @@ export function drawStrip({ q, scene, renderer, type, poser, def, uniforms, key,
     uniforms.unitTime.value = player.time;
     type.begin();
     for (let n = 0; n < type.parts.length; n++) {
-      if (type.hidden[n]) continue;
+      if (type.hidden[n] || gone.has(n)) continue;
       type.push(n, type.world[n], u.hitTime < 0.16 ? 0.7 * (1 - u.hitTime / 0.16) : 0, poser.all * poser.g[n], 0, q.get('elite') ? 2 : 0);
     }
     type.end();

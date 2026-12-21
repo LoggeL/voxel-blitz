@@ -1,7 +1,7 @@
 // SCYTHE: Iron Choir blade runner. Lean ceramic sprinter with a gothic chest core, a brass halo and two
 // long hooked blades instead of hands. Fully procedural; rig and animation live in this file.
 import { kit as K } from '../kit.js';
-import { bendLeg, clamp, mix, sagittalLeg, smooth as sm, walkFoot } from '../rig.js';
+import { bendLeg, clamp, mix, sagittalLeg, smooth as sm, runFoot } from '../rig.js';
 
 const PI = Math.PI;
 const out3 = x => 1 - (1 - (x < 0 ? 0 : x > 1 ? 1 : x)) ** 3;
@@ -412,12 +412,10 @@ function idlePose(c, u, t) {
 
 /** One running leg: long low stance, heel kicked up behind, knee driven through. Hips at c[HY], c[HZ], pitched by c[HRX]. */
 function runLeg(c, at, phase, k, go, side) {
-  const f = walkFoot(phase, STRIDE, mix(0.5, 0.34, k), 0.1 + 0.24 * k), s = f.swing;
-  // The body runs ahead of its feet: the stride sits a little behind the hips.
-  const y = f.y * go, z = f.z * go + 0.07 * k, air = Math.sin(s * PI);
-  const push = s ? 0 : clamp((f.load - 0.55) / 0.45, 0, 1), pitch = -(0.55 * push * push + 0.95 * air * (1 - s)) * k * go;
+  const f = runFoot(phase, STRIDE, mix(0.5, 0.34, k), 0.1 + 0.24 * k, k, 0.17), pitch = f.pitch * go;
   const cs = Math.cos(c[HRX]), sn = Math.sin(c[HRX]);
-  let ty = ANKLE[1] + y + (pitch < 0 ? 0.17 * Math.sin(-pitch) : 0) - HIPS[1] - c[HY], tz = ANKLE[2] + z - HIPS[2] - c[HZ];
+  // The body runs ahead of its feet: the stride sits a little behind the hips.
+  const ty = ANKLE[1] + f.y * go - HIPS[1] - c[HY], tz = ANKLE[2] + f.z * go + 0.07 * k - HIPS[2] - c[HZ];
   const ry = ty * cs + tz * sn, rz = tz * cs - ty * sn;
   const a = bendLeg(LEG, ry - (HIP[1] - HIPS[1]), rz - (HIP[2] - HIPS[2]));
   leg(c, at, a.upper, side * 0.04, a.lower, pitch - a.sum - c[HRX]);
