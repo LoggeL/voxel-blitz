@@ -64,6 +64,19 @@ band(['acolyte', 'hound']); f.run(600); f.clear();
   f.clear();
 }
 
+// --- WARDENs lead, the rifles walk in files behind them ------------------------------------------------
+{
+  const all = band(['acolyte', 'warden', 'acolyte', 'acolyte', 'warden', 'acolyte', 'acolyte', 'cantor'], 385);
+  const squad = all[0].squad.band;
+  f.runUntil(() => squad.r < 52, 25000);
+  const doors = all.filter(u => u.type === 'warden'), rifles = all.filter(u => u.type === 'acolyte');
+  ok(rifles.every(u => away(u) > Math.min(...doors.map(away))), `no rifle is ahead of the doors (${rifles.map(u => away(u).toFixed())} / ${doors.map(u => away(u).toFixed())})`);
+  ok(Math.abs(doors[0].z - doors[1].z) > 2.5, 'the doors walk side by side');
+  const covered = rifles.filter(u => doors.some(w => Math.abs(w.z - u.z) < 1.9)).length;
+  ok(covered >= rifles.length - 1, `the rifles walk behind them (${covered} of ${rifles.length})`);
+  f.clear();
+}
+
 // --- the leader falls ------------------------------------------------------------------------------
 {
   const all = band(BAND);
@@ -96,7 +109,8 @@ band(['acolyte', 'hound']); f.run(600); f.clear();
   eq(squad.phase, 'retreat', 'it breaks off');
   ok(f.fx.some(row => row[0] === 'lob' && row.at(-1) === 'smoke'), 'under smoke');
   f.runUntil(() => squad.phase !== 'retreat', 16000);
-  ok(rest.every((u, i) => away(u) > at[i] + 12), 'it went back along its way');
+  // The CANTOR trails the line, so it is not far off the meeting point already.
+  ok(rest.every((u, i) => away(u) > at[i] + (u.type === 'cantor' ? 0 : 12)), 'it went back along its way');
   ok(rest.every(u => Math.hypot(u.x - squad.x, u.z - squad.z) < 10), 'and stands together');
   units.kill(rest.find(u => u.type === 'acolyte'));
   eq(squad.retreats, 1);

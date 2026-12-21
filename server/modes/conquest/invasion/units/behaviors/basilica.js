@@ -233,7 +233,7 @@ function factory(u, api) {
 
 // --- walking --------------------------------------------------------------------------------------------
 
-/** With the gate open it stands and turns while the nearest defender is not in front of it. Returns true while it does. */
+/** Once the nearest defender stands off its front, it halts for the rest of the window and keeps the gate on him. */
 function swing(u, api, dt) {
   const g = u.data.gate, G = C.gate, now = api.now;
   if (g?.phase !== 'open') return false;
@@ -246,7 +246,6 @@ function swing(u, api, dt) {
   if (off > G.turnFrom) g.turning = true;
   if (!g.turning) return false;
   turnTo(u, g.front.x, g.front.z, G.turn, dt, G.turnSlack);
-  if (off <= G.turnSlack + 0.02) g.turning = false;
   api.moveToward(u, dt, u.x, u.z);
   return true;
 }

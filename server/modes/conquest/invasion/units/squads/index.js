@@ -284,15 +284,19 @@ export class SquadSystem {
   /** Pace and lane of everybody who has no way of his own. */
   _formation(band, now, post, r) {
     const M = SQUAD.march, L = SQUAD.lanes, loose = band.phase === 'loose', far = r > M.far;
-    let line = Infinity, abreast = 0;
+    let line = Infinity, abreast = 0, screens = 0, door = 0;
     for (const u of band.units) {
       const role = u.squad.role;
+      if (role === 'screen') { screens++; door += Math.hypot(u.x - post.x, u.z - post.z); }
       if (role === 'base' || role === 'screen') line = Math.min(line, u.def.speed);
       if (role !== 'flank') abreast++;
     }
     const d = r || 1, ax = -(post.z - band.z) / d, az = (post.x - band.x) / d;
     const gap = now < band.spreadUntil ? L.spread : L.gap, half = Math.min(L.half, (abreast - 1) / 2 * gap);
-    let slot = 0;
+    // Behind the doors: as long as nothing bursts among them, the rifles share the lanes of the WARDENs.
+    const screened = screens > 0 && abreast > screens && now >= band.spreadUntil, S = SQUAD.screen;
+    door /= screens || 1;
+    let slot = 0, screen = 0, follower = 0;
     for (const u of band.units) {
       const sq = u.squad;
       sq.push = band.phase === 'assault';
@@ -308,9 +312,15 @@ export class SquadSystem {
         pace = runner && line < Infinity ? Math.min(1, line * M.match / u.def.speed) : far && sq.role !== 'swarm' ? M.hurry : 1;
         if (sq.role !== 'swarm') pace = clamp(pace * (1 - clamp(ahead * M.gain, -0.35, 0.5)), runner ? 0.3 : M.least, M.most);
       }
+      // Nobody the doors should cover walks past them.
+      if (screened && sq.role === 'base' && mine > SQUAD.flank.line && mine < door + S.behind) pace = Math.min(pace, S.pace);
       sq.pace = pace;
       if (runner || mine < L.until || abreast < 3) { sq.px = sq.pz = 0; continue; }
-      const want = clamp((slot++ - (abreast - 1) / 2) * gap, -half, half);
+      let want;
+      if (screened) {
+        const n = sq.role === 'screen' ? screen++ : follower++, lane = ((n % screens) - (screens - 1) / 2) * S.lane;
+        want = sq.role === 'screen' ? lane : lane + ((n / screens | 0) % 3 - 1) * S.file;
+      } else want = clamp((slot++ - (abreast - 1) / 2) * gap, -half, half);
       const push = clamp((want - ((u.x - band.x) * ax + (u.z - band.z) * az)) / 4, -1, 1) * L.push;
       sq.px = ax * push; sq.pz = az * push;
     }

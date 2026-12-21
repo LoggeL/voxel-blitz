@@ -27,6 +27,8 @@ export const SQUAD = Object.freeze({
   march: Object.freeze({ far: 75, hurry: 1.25, match: 1.15, gain: 0.035, least: 0.55, most: 1.35 }),
   /** Side by side instead of in file: metres between two units, and after losses to one blast for `spreadMs`. */
   lanes: Object.freeze({ gap: 1.8, spread: 3.6, half: 11, push: 0.7, until: 14, spreadMs: 9000, blasts: 2, blastMs: 3000 }),
+  /** WARDENs walk `lane` metres apart, the rifles in files `file` metres apart and at least `behind` metres after them. */
+  screen: Object.freeze({ lane: 4.5, file: 1.2, behind: 2, pace: 0.6 }),
   /** The band picks a tactic once its line is this near the post, sees somebody, or is shot at. */
   contact: 82,
   flank: Object.freeze({
