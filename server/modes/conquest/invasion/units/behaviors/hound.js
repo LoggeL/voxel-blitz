@@ -7,6 +7,7 @@
 //   - close up it only bites, after a shorter crouch
 //   - shoot a leg pair off (legsF, legsR): it limps, slower, and cannot pounce or leap a wall any more
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
+import { clamp, flat } from '../util.js';
 
 export const HOUND = Object.freeze({
   sight: 45,
@@ -30,8 +31,6 @@ const LEGS = ['legsF', 'legsR'];
 /** Lame: a pounce and a wall leap both push off with all four legs. */
 const lame = (u, api) => api.partsLost(u, LEGS) > 0;
 const WALL_SWING_MS = 500;
-const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const flightMs = dist => Math.round(clamp(450 + dist * 55, 800, 1250));
 
 /** The nearest soldier on foot within smelling distance, walls or not. */

@@ -5,6 +5,8 @@
 // and a pause between two throws, so a front line smokes itself in, but never out of sight of everything.
 //
 //   if (throwVeil(u, api, enemy)) return stand(u, api, dt);   // true: thrown this tick
+import { flat } from '../util.js';
+
 export const VEIL = Object.freeze({
   cooldownMs: 14000,
   /** The first throw is not available right at the spawn. */
@@ -33,8 +35,6 @@ function bookOf(api) {
   if (!book) books.set(shared, book = { clouds: [], gapUntil: 0 });
   return book;
 }
-
-const flat = (u, p) => Math.hypot(p.x - u.x, p.z - u.z);
 
 /** The body that last hurt `u` while it is still recent and alive. */
 function attackerOf(u, now) {

@@ -9,6 +9,7 @@
 // it revs longer and charges off the line (the rings show the real lane).
 import { BUILD_FACINGS } from '../../../../../../shared/invasion/build.js';
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
+import { yawToward } from '../util.js';
 
 export const PLOW = Object.freeze({
   scan: 38,                 // m: walls this close are looked at for a charge
@@ -39,7 +40,6 @@ export const PLOW = Object.freeze({
 });
 
 const TRACKS = ['trackL', 'trackR'];
-const yawToward = (dx, dz) => Math.atan2(-dx, -dz);
 /** Both tracks gone: it cannot move at all. */
 const immobile = (u, api) => api.partsLost(u, TRACKS) >= TRACKS.length;
 /** What is left of the ram's wall damage: the blade does the breaking. */

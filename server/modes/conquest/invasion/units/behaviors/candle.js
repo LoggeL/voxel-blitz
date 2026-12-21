@@ -10,6 +10,8 @@
 // Answers: shoot it (small and quick, but 45 hp; a hit makes it jink), break its sight line with cover, flak and
 // air defence. A drone that is shot down pays out supply; one that blows up on its target does not.
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
+import { present } from './_common.js';
+import { clamp } from '../util.js';
 
 export const CANDLE = Object.freeze({
   /** Looks for soldiers and hulls this far (m), for walls this far, counting a wall this much farther away. */
@@ -32,9 +34,6 @@ export const CANDLE = Object.freeze({
 
 const TAU = Math.PI * 2;
 const C = CANDLE;
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-const valid = t => (t.kind === 'soldier' ? t.ref.state === 'alive'
-  : t.kind === 'vehicle' ? t.ref.hp > 0 : t.ref.stage < 3 && t.ref.hp > 0);
 const pointOn = t => (t.kind === 'structure' ? [t.x, t.ref.y + 1.5, t.z]
   : [t.ref.x, t.ref.y + (t.kind === 'vehicle' ? 1.2 : 1), t.ref.z]);
 
@@ -87,7 +86,7 @@ export default {
   update(u, api, dt) {
     const d = u.data, now = api.now, t = now / 1000;
     if (d.phase === undefined) init(u, api);
-    if (!d.tgt || !valid(d.tgt) || (d.phase === 'cruise' && now >= d.retargetAt)) {
+    if (!d.tgt || !present(d.tgt) || (d.phase === 'cruise' && now >= d.retargetAt)) {
       d.tgt = pick(u, api);
       d.retargetAt = now + 1500;
     }

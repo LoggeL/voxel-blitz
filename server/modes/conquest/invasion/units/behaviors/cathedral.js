@@ -12,6 +12,8 @@
 // custom events: aim(turret, x,y,z) ahead of every burst, stomp(x,y,z), shockwave(x,y,z,radius,ms), kneel, slam,
 // rise, mites, part(zoneId), collapse.
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
+import { hold, present, show } from './_common.js';
+import { flat, round2, wrap } from '../util.js';
 
 export const CATHEDRAL = Object.freeze({
   kneel: Object.freeze({ ms: 16000, openMs: 900, capShare: 0.4, slamMs: 700, riseMs: 9000, standUpMs: 1800 }),
@@ -38,11 +40,6 @@ export const CATHEDRAL = Object.freeze({
 const C = CATHEDRAL;
 const KNEES = ['kneeFL', 'kneeFR', 'kneeRL', 'kneeRR'];
 const TURRETS = [['turretFL', -1, -1], ['turretFR', 1, -1], ['turretRL', -1, 1], ['turretRR', 1, 1]];
-const round2 = n => Math.round(n * 100) / 100;
-const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const hold = (u, api, dt) => api.moveToward(u, dt, u.x, u.z);
-const setState = (u, api, state, ms = 0) => { if (u.state !== state) api.setState(u, state, ms); };
 
 /** How far the nave has sunk: every lost knee lets it sag, kneeling drops it onto its legs. */
 function sag(u, api) {
@@ -93,8 +90,6 @@ function pickTarget(u, api, pivot, sx, sz, enemies) {
   return wall;
 }
 
-const stillThere = t => (t.kind === 'soldier' ? t.ref.state === 'alive' : t.kind === 'vehicle' ? t.ref.hp > 0 : t.ref.stage < 3);
-
 function turrets(u, api) {
   const d = u.data, now = api.now, T = C.turrets;
   const guns = d.guns ??= TURRETS.map((_, i) => ({ nextAt: now + 1400 + i * 650, left: 0, shotAt: 0, target: null }));
@@ -117,7 +112,7 @@ function turrets(u, api) {
     }
     if (now < g.shotAt) continue;
     const t = g.target;
-    if (!t || !stillThere(t)) { g.left = 0; continue; }
+    if (!t || !present(t)) { g.left = 0; continue; }
     g.left--;
     g.shotAt = now + T.gapMs;
     const wall = t.kind === 'structure', to = aimPoint(t);
@@ -262,7 +257,7 @@ function kneelUpdate(u, api, dt) {
   if (d.mode !== 'kneel') return;
   if (now < d.kneelUntil) {
     // Something staggered it out of the pose: back down for the rest of the window. A slam stays shut.
-    if (!d.slammed) setState(u, api, UNIT_STATE.SPECIAL, d.kneelUntil - now);
+    if (!d.slammed) show(u, api, UNIT_STATE.SPECIAL, d.kneelUntil - now);
     return;
   }
   d.mode = 'walk';
@@ -394,7 +389,7 @@ export default {
     api.crush(u, dt, C.crush);
     smash(u, api);
     const move = api.advance(u, dt, { speed: api.pace(u, dt, C.march) });
-    setState(u, api, move.status === 'arrived' ? UNIT_STATE.IDLE : UNIT_STATE.MOVE);
+    show(u, api, move.status === 'arrived' ? UNIT_STATE.IDLE : UNIT_STATE.MOVE);
   },
 
   onDamage(u, hit, api) {

@@ -11,6 +11,8 @@
 //
 // custom events: aim(gun, x,y,z, ms), fire(gun), salvo(x,y,z, ms), lob, roll, slam, part(zoneId), collapse.
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
+import { show } from './_common.js';
+import { flat, round2 } from '../util.js';
 
 export const BASILICA = Object.freeze({
   march: Object.freeze({ speed: 2.5, near: 140, far: 185 }),
@@ -49,9 +51,6 @@ export const BASILICA = Object.freeze({
 const C = BASILICA;
 const GUNS = [['gunL', -1], ['gunR', 1]];
 const PARTS = ['gunL', 'gunR', 'howitzer'];
-const round2 = n => Math.round(n * 100) / 100;
-const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const setState = (u, api, state, ms = 0) => { if (u.state !== state) api.setState(u, state, ms); };
 
 /** Where a barrel of length `reach` that turns around `pivot` (world) ends when it points at (x, y, z). */
 function muzzleToward(pivot, x, y, z, reach, minPitch, maxPitch) {
@@ -213,11 +212,11 @@ function factory(u, api) {
       return;
     }
     // Something staggered it out of the pose: the gate comes back open for the rest of the window.
-    setState(u, api, S.SPECIAL, g.until - now);
+    show(u, api, S.SPECIAL, g.until - now);
     while (g.next < G.rolls.length && now >= g.from + G.rolls[g.next]) rollOut(u, api, g.next++);
     return;
   }
-  if (now < g.until) { setState(u, api, S.SPECIAL2, g.until - now); return; }
+  if (now < g.until) { show(u, api, S.SPECIAL2, g.until - now); return; }
   d.gateAt = g.from + G.everyMs;
   d.windows++;
   d.gate = null;
@@ -341,7 +340,7 @@ export default {
     api.crush(u, dt, C.crush);
     smash(u, api);
     const move = api.advance(u, dt, { speed: api.pace(u, dt, C.march) });
-    if (!d.gate) setState(u, api, move.status === 'arrived' ? S.IDLE : S.MOVE);
+    if (!d.gate) show(u, api, move.status === 'arrived' ? S.IDLE : S.MOVE);
   },
 
   onDamage(u, hit, api) {

@@ -8,6 +8,8 @@
 import def from '../../../../../../shared/invasion/units/warden.js';
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
 import { throwVeil } from './_veil.js';
+import { aimY } from './_common.js';
+import { clamp, flat, wrap } from '../util.js';
 
 export const TUNING = Object.freeze({
   sight: 38,
@@ -66,11 +68,7 @@ const CHARGING = leaned(-0.48, 0.1), WINDED = leaned(-0.34, 0.11);
 const VARIANTS = new Set([FIRING, BROKEN, BROKEN_FIRING, CHARGING, WINDED]);
 const GUARD_DROP_MS = 300, GUARD_BACK_MS = 800;
 
-const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
-const flat = (u, t) => Math.hypot(t.x - u.x, t.z - u.z);
 const offAngle = (u, x, z) => Math.abs(wrap(Math.atan2(u.x - x, u.z - z) - u.yaw));
-const aimY = target => (target.kind === 'vehicle' ? 1.4 : 1.1);
 
 const broken = (u, api) => !!u.data.broken || api.partLost(u, 'shield');
 

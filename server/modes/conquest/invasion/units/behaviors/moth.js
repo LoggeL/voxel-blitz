@@ -10,6 +10,8 @@
 // limps (slow, low, no more dives), both and it spins down and crashes. A drone killed while charged
 // bursts and hurts the flock around it.
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
+import { aimY } from './_common.js';
+import { between, clamp, round2 } from '../util.js';
 
 export const MOTH = Object.freeze({
   sight: 45,
@@ -43,10 +45,6 @@ export const MOTH = Object.freeze({
 });
 
 const TAU = Math.PI * 2;
-const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-const between = ([a, b], k) => a + (b - a) * k;
-const aimY = target => (target.kind === 'vehicle' ? 1.4 : 1.1);
-const round2 = n => Math.round(n * 100) / 100;
 const attacking = phase => phase === 'dive' || phase === 'zap';
 const WINGS = ['wingL', 'wingR'];
 

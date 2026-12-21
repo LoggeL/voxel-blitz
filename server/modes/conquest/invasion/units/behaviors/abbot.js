@@ -14,6 +14,8 @@
 // Client events (api.custom): charge ms x y z | fire | coax | misfire | enrage | part zoneId
 // The shell's ring is keyed with u.n: a shot that never leaves takes it back with fx 'tend'.
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
+import { show } from './_common.js';
+import { clamp, flat, round2, wrap } from '../util.js';
 
 export const ABBOT = Object.freeze({
   /** rad/s of the hull, the turret while tracking, and the turret while laying a shot. */
@@ -57,12 +59,6 @@ const COAX = Object.freeze({ length: 1.4, side: 0.74, up: 0.22 });
 // Muzzles of the sponson pipes in unit space (models/abbot.js buildSponson).
 const SPONSONS = Object.freeze([{ id: 'sponsonL', muzzle: [-1.45, 1.98, -3.0] }, { id: 'sponsonR', muzzle: [1.45, 1.98, -3.0] }]);
 const PITCH_MIN = -0.2, PITCH_MAX = 0.6;
-
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-const round2 = n => Math.round(n * 100) / 100;
-const flat = (u, t) => Math.hypot(t.x - u.x, t.z - u.z);
-const enter = (u, api, state) => { if (u.state !== state) api.setState(u, state); };
 
 /** A point on the gun: `length` metres out from the trunnion, `side` to the right of the bore, `up` above it. */
 function gunPoint(u, api, length, side = 0, up = 0) {
@@ -336,7 +332,7 @@ export default {
     }
     if (enemy) lay(u, api, { x: enemy.x, y: enemy.y + 1.1, z: enemy.z }, dt, ABBOT.turretTurn);
     else rest(u, api, dt);
-    enter(u, api, move.status === 'moving' ? S.MOVE : S.IDLE);
+    show(u, api, move.status === 'moving' ? S.MOVE : S.IDLE);
   },
 
   onDamage(u, hit, api) {

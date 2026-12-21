@@ -15,6 +15,8 @@
 // nearest defender in front of it, in every phase but a stagger, pipes or no pipes. A cannon shot off is silent.
 import DEF from '../../../../../../shared/invasion/units/organist.js';
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
+import { hold } from './_common.js';
+import { flat, round2, wrap } from '../util.js';
 
 export const ORGANIST = Object.freeze({
   /** Distance to the front post at which it plants; shells reach from minRange to maxRange. */
@@ -43,11 +45,7 @@ export const ORGANIST = Object.freeze({
 
 const C = ORGANIST;
 const WEIGHTS = { railgun: 3, mgturret: 3, atturret: 3, wall: 2, steelwall: 2, gate: 2, ammo: 1.5 };
-const round2 = n => Math.round(n * 100) / 100;
-const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-const flat = (u, t) => Math.hypot(t.x - u.x, t.z - u.z);
 const inRange = (u, t) => { const r = flat(u, t); return r >= C.minRange && r <= C.maxRange; };
-const hold = (u, api, dt) => api.moveToward(u, dt, u.x, u.z);
 const soldierCredit = attacker => (attacker && !attacker.unitBody ? attacker : null);
 
 function show(u, api, state) {

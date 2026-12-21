@@ -5,6 +5,7 @@
 // the wall more.
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
 import def from '../../../../../../shared/invasion/units/bellringer.js';
+import { nearestCell } from './_common.js';
 
 export const BELLRINGER = Object.freeze({
   fuseMs: def.fuse.ms,
@@ -31,16 +32,6 @@ export const BELLRINGER = Object.freeze({
 const B = BELLRINGER;
 /** Weapon key of both blasts: classed as explosive by units/body.js. */
 const KEY = 'choir_shell';
-
-/** Centre of the cell of `s` closest to (x, z), with its horizontal distance. */
-function nearestCell(s, x, z) {
-  let bx = s.x + 0.5, bz = s.z + 0.5, best = Infinity;
-  for (const [cx, , cz] of s.cells) {
-    const sq = (cx + 0.5 - x) ** 2 + (cz + 0.5 - z) ** 2;
-    if (sq < best) { best = sq; bx = cx + 0.5; bz = cz + 0.5; }
-  }
-  return { x: bx, z: bz, dist: Math.sqrt(best) };
-}
 
 const standing = (api, s) => s.stage < 3 && api.structuresNear(s.x + 0.5, s.z + 0.5, 1).includes(s);
 

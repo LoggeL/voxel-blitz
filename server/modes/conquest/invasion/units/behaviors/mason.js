@@ -8,6 +8,7 @@
 // Shoot the torch arm off (armR) and it is only a walker: no work, no gun, no torch, and its wall bashing is weak.
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
 import { MASONRY } from '../../masonry.js';
+import { round2 } from '../util.js';
 
 export const MASON = Object.freeze({
   sight: 26,
@@ -24,7 +25,6 @@ const M = MASON;
 /** Share of its wall damage a MASON without its arm still does. */
 const ARMLESS_WALL = 0.4;
 const WALL_SWING_MS = 500;
-const round2 = n => Math.round(n * 100) / 100;
 const gunKey = u => `mason:${u.n}`;
 
 function enter(u, api, state) {

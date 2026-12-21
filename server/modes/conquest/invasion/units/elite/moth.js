@@ -5,6 +5,7 @@
 //   Counters: leave the ring and stay out; kill the feeding moth or shoot off a fan wing and the ground
 //             goes dead; short it out during the dive or the zap and it never charges the ground.
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
+import { round2 } from '../util.js';
 
 export const FIELD = Object.freeze({
   armMs: 900,
@@ -18,7 +19,6 @@ export const FIELD = Object.freeze({
 });
 
 const TAU = Math.PI * 2;
-const round2 = n => Math.round(n * 100) / 100;
 const fresh = () => ({ phase: null, field: null });
 
 function arc(u, api, from, to) {

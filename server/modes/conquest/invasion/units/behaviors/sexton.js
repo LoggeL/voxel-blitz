@@ -7,6 +7,8 @@
 // it whirls round), shoot an arm off (stagger, drilling halved) or jolt it with a heavy explosion.
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
 import { hitShape } from '../../../../../../shared/invasion/units/sexton.js';
+import { hold, nearestCell, show } from './_common.js';
+import { round2, yawToward } from '../util.js';
 
 export const SEXTON = Object.freeze({
   sight: 36,
@@ -35,17 +37,6 @@ export const SEXTON = Object.freeze({
 
 const ARMS = ['armR', 'armL'];
 const WALL_RUN = 'wall';
-const yawToward = (dx, dz) => Math.atan2(-dx, -dz);
-const round2 = n => Math.round(n * 100) / 100;
-
-function nearestCell(s, x, z) {
-  let best = null, bestSq = Infinity;
-  for (const [cx, , cz] of s.cells) {
-    const sq = (cx + 0.5 - x) ** 2 + (cz + 0.5 - z) ** 2;
-    if (sq < bestSq) { bestSq = sq; best = { x: cx + 0.5, z: cz + 0.5 }; }
-  }
-  return best && { ...best, d: Math.sqrt(bestSq) };
-}
 
 const atHeight = (u, s) => Math.min(s.y, s.cells[0][1]) < u.y + u.def.height && s.y + 4 > u.y;
 const standing = (u, api, s) => !!s && s.stage < 3 && api.structuresNear(u.x, u.z, 24).includes(s);
@@ -54,12 +45,6 @@ const facingCos = (u, t, yaw = u.yaw) => {
   return d < 1e-4 ? 1 : (-Math.sin(yaw) * dx - Math.cos(yaw) * dz) / d;
 };
 
-function enter(u, api, state) {
-  if (u.state !== state) api.setState(u, state);
-}
-function hold(u, api, dt) {
-  api.moveToward(u, dt, u.x, u.z);
-}
 /** Rays are tested against the boxes of the pose that is drawn, minus arms that have come off. */
 function syncShape(u, api) {
   const shape = hitShape(u.state === S.ATTACK ? 'drill' : u.state === S.WINDUP ? 'windup' : 'rest', ARMS.filter(id => api.partLost(u, id)));
@@ -79,10 +64,10 @@ function findWall(u, api) {
   for (const s of api.structuresNear(u.x, u.z, SEXTON.seek.range)) {
     if (s.stage >= 3 || s.def?.run !== WALL_RUN || !atHeight(u, s)) continue;
     const c = nearestCell(s, u.x, u.z);
-    if (!c || c.d >= bestD) continue;
+    if (!c || c.dist >= bestD) continue;
     const along = ((c.x - u.x) * gx + (c.z - u.z) * gz) / gd, side = Math.abs((c.x - u.x) * gz - (c.z - u.z) * gx) / gd;
     if (along <= 0 || along > gd || side > along + 1.5) continue;
-    best = s; bestD = c.d;
+    best = s; bestD = c.dist;
   }
   return best;
 }
@@ -149,7 +134,7 @@ function drillUpdate(u, api, dt) {
     }
   } else d.backSince = 0;
   const c = nearestCell(wall, u.x, u.z);
-  if (c.d > u.def.radius + D.reach + 1.5) { stopDrilling(u, api); return; }
+  if (c.dist > u.def.radius + D.reach + 1.5) { stopDrilling(u, api); return; }
   api.face(u, c.x, c.z, 6, dt);
   // The torso and drills stay on the wall, whoever else is in sight.
   api.aim(u, c.x, u.y + u.def.height * 0.75, c.z);
@@ -161,7 +146,7 @@ function drillUpdate(u, api, dt) {
     api.setState(u, S.ATTACK);
     return;
   }
-  enter(u, api, S.ATTACK);
+  show(u, api, S.ATTACK);
   if (now - d.drillAt < D.tickMs) return;
   const span = Math.min(0.6, (now - d.drillAt) / 1000);
   d.drillAt = now;
@@ -190,12 +175,12 @@ function walkUpdate(u, api, dt) {
       if (now >= (d.swatAt ?? 0)) { startSwat(u, api, near); return; }
       // Between swats it keeps working on the wall in front of it.
       const c = d.wall && nearestCell(d.wall, u.x, u.z);
-      if (c && c.d <= u.def.radius + SEXTON.drill.reach) { startDrilling(u, api, d.wall, c); return; }
+      if (c && c.dist <= u.def.radius + SEXTON.drill.reach) { startDrilling(u, api, d.wall, c); return; }
     }
     // Somebody is on it: turn to face them, slowly enough that they can keep circling.
     api.face(u, near.x, near.z, SEXTON.turnRate, dt);
     hold(u, api, dt);
-    enter(u, api, S.IDLE);
+    show(u, api, S.IDLE);
     return;
   }
   if (now >= (d.seekAt ?? 0) && now >= (d.noSeekUntil ?? 0)) {
@@ -204,16 +189,16 @@ function walkUpdate(u, api, dt) {
     if (found && found !== d.wall) { d.wall = found; d.bestD = Infinity; d.progressAt = now; }
   }
   // With no wall to open, the defence that shot it is drilled like one.
-  if (!d.wall && shooter?.stage < 3 && atHeight(u, shooter) && now >= (d.noSeekUntil ?? 0) && nearestCell(shooter, u.x, u.z).d <= K.range) {
+  if (!d.wall && shooter?.stage < 3 && atHeight(u, shooter) && now >= (d.noSeekUntil ?? 0) && nearestCell(shooter, u.x, u.z).dist <= K.range) {
     d.wall = shooter; d.bestD = Infinity; d.progressAt = now;
   }
   if (d.wall) {
     const c = nearestCell(d.wall, u.x, u.z);
-    if (c.d <= u.def.radius + SEXTON.drill.reach) { startDrilling(u, api, d.wall, c); return; }
-    if (c.d < (d.bestD ?? Infinity) - 0.3) { d.bestD = c.d; d.progressAt = now; }
+    if (c.dist <= u.def.radius + SEXTON.drill.reach) { startDrilling(u, api, d.wall, c); return; }
+    if (c.dist < (d.bestD ?? Infinity) - 0.3) { d.bestD = c.dist; d.progressAt = now; }
     if (now - (d.progressAt ?? now) < K.giveUpMs) {
       api.moveToward(u, dt, c.x, c.z);
-      enter(u, api, S.MOVE);
+      show(u, api, S.MOVE);
       return;
     }
     // Terrain is in the way: follow the flow field for a while.
@@ -223,7 +208,7 @@ function walkUpdate(u, api, dt) {
   if (enemy && dist <= SEXTON.chase && Math.abs(enemy.y - u.y) < 3 && now >= (d.noChaseUntil ?? 0)) {
     if (enemy.id !== d.chaseId || dist < d.chaseD - 0.3) { d.chaseId = enemy.id; d.chaseD = dist; d.chaseAt = now; }
     if (now - d.chaseAt < K.giveUpMs && api.moveToward(u, dt, enemy.x, enemy.z)) {
-      enter(u, api, S.MOVE);
+      show(u, api, S.MOVE);
       return;
     }
     // Something it cannot walk through is between them: the flow field leads round it, or onto what to drill.
@@ -235,7 +220,7 @@ function walkUpdate(u, api, dt) {
     startDrilling(u, api, move.structure, nearestCell(move.structure, u.x, u.z));
     return;
   }
-  enter(u, api, move.status === 'arrived' ? S.IDLE : S.MOVE);
+  show(u, api, move.status === 'arrived' ? S.IDLE : S.MOVE);
 }
 
 export default {

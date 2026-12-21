@@ -14,6 +14,8 @@
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
 import { airborne } from './_antiair.js';
 import { throwVeil } from './_veil.js';
+import { present, show, structureTarget } from './_common.js';
+import { flat } from '../util.js';
 
 export const TUNE = Object.freeze({
   sight: 55,
@@ -35,10 +37,6 @@ export const TUNE = Object.freeze({
 });
 
 const between = (api, [a, b]) => a + (b - a) * api.rand();
-const flat = (u, p) => Math.hypot(p.x - u.x, p.z - u.z);
-const structureTarget = s => ({ kind: 'structure', id: String(s.id), ref: s });
-const valid = t => (t.kind === 'soldier' ? t.ref.state === 'alive'
-  : t.kind === 'vehicle' ? t.ref.hp > 0 : t.ref.stage < 3 && t.ref.hp > 0);
 const pointOn = (d, t) => (t.kind === 'structure' ? d.wallPoint.slice()
   : [t.ref.x, t.ref.y + (t.kind === 'vehicle' ? 1.4 : 1.1), t.ref.z]);
 
@@ -73,10 +71,6 @@ function drop(u) {
   u.data.target = null;
 }
 
-function show(u, api, state) {
-  if (u.state !== state) api.setState(u, state);
-}
-
 function stand(u, api, dt) {
   api.moveToward(u, dt, u.x, u.z);
   show(u, api, S.IDLE);
@@ -103,7 +97,7 @@ function startAim(u, api, target, dist) {
 
 function aimStep(u, api, dt) {
   const d = u.data, t = d.target, now = api.now;
-  if (!valid(t)) return abort(u, api);
+  if (!present(t)) return abort(u, api);
   if (!d.locked) {
     const p = pointOn(d, t);
     api.face(u, p[0], p[2], 7, dt);
@@ -139,14 +133,14 @@ function volleyStep(u, api, dt) {
   if (d.shot < v.shots && now >= d.shotAt) {
     const wall = t.kind === 'structure';
     let to = d.locked;
-    if (!wall && valid(t)) {
+    if (!wall && present(t)) {
       const live = pointOn(d, t), k = Math.min(1, TUNE.follow * d.shot);
       to = to.map((c, i) => c + (live[i] - c) * k);
     }
     api.aim(u, to[0], to[1], to[2]);
     // Loopholes and missing stones must not stall a siege: the wall takes its damage directly.
     api.hitscan(u, { from: muzzle(u, api, wall), to, damage: wall ? 0 : v.damage, spread: v.spread, style: 'bolt', range: TUNE.sight + 20 });
-    if (wall && valid(t)) api.damageStructure(t.ref, v.damage, u);
+    if (wall && present(t)) api.damageStructure(t.ref, v.damage, u);
     d.shot++;
     d.shotAt = now + v.gapMs;
   }
@@ -179,12 +173,12 @@ function startClub(u, api, target) {
 
 function clubStep(u, api, dt) {
   const d = u.data, t = d.target, now = api.now;
-  if (t.kind !== 'structure' && valid(t)) api.face(u, t.ref.x, t.ref.z, 8, dt);
+  if (t.kind !== 'structure' && present(t)) api.face(u, t.ref.x, t.ref.z, 8, dt);
   api.moveToward(u, dt, u.x, u.z);
   if (now < d.fireAt) return;
   if (!d.swung) {
     d.swung = true;
-    if (valid(t)) {
+    if (present(t)) {
       if (t.kind === 'structure') api.damageStructure(t.ref, u.def.wallDps * TUNE.club.cooldownMs / 1000, u);
       else api.melee(u, t, { damage: TUNE.club.damage, range: TUNE.club.range + 0.4, knockback: TUNE.club.knockback });
     }
