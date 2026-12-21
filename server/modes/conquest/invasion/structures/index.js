@@ -1,10 +1,11 @@
 // Defender structures of an Invasion match: placement, health in stages,
 // cell ownership for hits and navigation, construction and collapse. What a kind
 // looks like and does lives in structures/kinds/<kind>.js; sync() writes it into the world.
-import { BUILD_CATALOG, checkPlacement } from '../../../../../shared/invasion/build.js';
+import { BUILD_CATALOG, BUILD_FACINGS, checkPlacement } from '../../../../../shared/invasion/build.js';
 import { INVASION_RULES } from '../../../../../shared/invasion/rules.js';
 import { AIR } from '../../../../../shared/world/blocks.js';
 import { kindFor } from './kinds/index.js';
+import { Upkeep } from './upkeep.js';
 
 /** Health share at or below which a structure enters stage 1 (cracked) and 2 (ruined). */
 export const STAGE_AT = Object.freeze([0.66, 0.33]);
@@ -12,6 +13,15 @@ export function stageFor(hp, maxHp) {
   if (!(hp > 0)) return 3;
   const share = hp / maxHp;
   return share > STAGE_AT[0] ? 0 : share > STAGE_AT[1] ? 1 : 2;
+}
+
+/** Health shares at which the masonry shows more wear, finer than the stages: 0 (whole) to 6. */
+const WEAR_AT = Object.freeze([0.88, 0.66, 0.5, 0.33, 0.16]);
+export function wearFor(hp, maxHp) {
+  const share = hp / maxHp;
+  let wear = 0;
+  while (wear < WEAR_AT.length && share <= WEAR_AT[wear]) wear++;
+  return wear;
 }
 
 /** A structure placed during an assault starts here and finishes over its def's buildMs. */
@@ -38,12 +48,16 @@ export class StructureSystem {
     this.revision = 0;
     this.sent = -1;
     this.sentAt = -Infinity;
+    /** Repairs that take time and the plans of what fell. */
+    this.upkeep = new Upkeep(this);
     /** What kind modules get as their last argument. */
     this.ctx = {
       engine: this.engine, policy, system: this,
       get units() { return policy.units; },
       get api() { return policy.units.api; },
       setBlock: (x, y, z, id) => this.setBlock(x, y, z, id),
+      /** This block is loose rubble from now on. */
+      rubble: (x, y, z) => policy.destruction?.debris.note(x, y, z),
       fx: (kind, ...args) => policy.fx.push([kind, ...args]),
     };
   }
@@ -52,6 +66,7 @@ export class StructureSystem {
     this.items.clear();
     this.cells.clear();
     this.columns.clear();
+    this.upkeep.reset();
     this.version++;
     this.revision++;
   }
@@ -178,7 +193,7 @@ export class StructureSystem {
       block: (x, y, z) => this.engine.world.getBlock(x, y, z),
       solid: (x, y, z) => this.engine.solidAt(x, y, z),
       zones, occupied: (x, y, z) => this.cells.has(cellKey(x, y, z)),
-      bodies: this._bodies(), reserved,
+      bodies: this._bodies(), reserved, entries: free ? [] : line.def.spawns,
       ...(free ? {} : { supply: this.policy.economy.supply, count: k => this.countOn(k, line.n) }),
     });
     if (!check.ok) return { ok: false, reason: check.reason, structure: null };
@@ -197,9 +212,11 @@ export class StructureSystem {
       building: building ? { from: now, until: now + (def.buildMs ?? 4000), foundation } : null,
       placed: building ? foundation : Infinity,
       solid: new Uint8Array(check.cells.length), gone: new Set(), lost: 0, pending: false, retryAt: 0,
+      wear: 0, hurtAt: -Infinity,
       auditAt: now + AUDIT_MS + (this.next % 8) * 40, module: kindFor(kind),
     };
     this.items.set(s.id, s);
+    this.upkeep.onPlaced(s.cells);
     for (const [x, y, z] of s.cells) this.cells.set(cellKey(x, y, z), s.id);
     if (def.blocksNav) {
       for (const [x, , z] of s.cells) this.columns.set(columnKey(x, z), s);
@@ -210,6 +227,12 @@ export class StructureSystem {
     else this.observe(s);
     this.revision++;
     return { ok: true, reason: null, structure: s };
+  }
+
+  /** Is unit `u` still on the ground it entered the front line at? Guns with a long reach leave it alone there. */
+  arriving(u) {
+    const rects = this.policy.lines.frontLine()?.def.spawns;
+    return !!rects?.some(r => u.x >= r.x - 2 && u.x <= r.x + r.w + 2 && u.z >= r.z - 2 && u.z <= r.z + r.d + 2);
   }
 
   /** Standing structures of `kind` on line `n`. */
@@ -229,16 +252,39 @@ export class StructureSystem {
     this.revision++;
   }
 
-  /** Take `amount` health off a structure. `source`: a unit, a player or null. Returns the damage dealt. */
-  damage(id, amount, source = null) {
+  /** The masonry breaks where it is hit first: the column across `s` nearest to `at` {x, z}. */
+  _holeAt(s, at) {
+    if (!at || !Number.isFinite(at.x) || s.data.hole !== undefined || s.def.size[0] < 3) return;
+    const [ax, az] = BUILD_FACINGS[s.facing].across, w = s.def.size[0];
+    const a = Math.floor((at.x - s.x) * ax + (at.z - s.z) * az + (ax + az < 0 ? 1 : 0)) + Math.floor(w / 2);
+    s.data.hole = Math.max(0, Math.min(w - 2, a));
+  }
+
+  /** Between two stages the masonry goes on crumbling. */
+  _setWear(s) {
+    const wear = wearFor(s.hp, s.maxHp);
+    if (wear === s.wear) return;
+    this.scan(s);
+    s.wear = wear;
+    if (s.module.look && s.stage < 3) {
+      this.sync(s);
+      this.observe(s);
+      if (s.def.breach) this.policy.fx.push(['wear', s.id, wear, s.x, s.y, s.z, s.data.hole ?? 1]);
+    }
+  }
+
+  /** Take `amount` health off a structure. `source`: a unit, a player or null; `at` {x, z}: where it was hit. Returns the damage dealt. */
+  damage(id, amount, source = null, at = source) {
     const s = this.get(id);
     if (!s || !(amount > 0)) return 0;
     amount *= this.policy.enemyDamageScale?.(source) ?? 1;
     const before = s.hp;
     s.hp = Math.max(0, s.hp - amount);
+    s.hurtAt = this.engine.now;
+    this._holeAt(s, at);
     // Health alone rides the 1 Hz keyframe; stage changes and collapses bump the revision themselves.
     if (s.hp <= 0) this._collapse(s, source);
-    else if (!s.building) this._setStage(s, stageFor(s.hp, s.maxHp));
+    else if (!s.building) { this._setStage(s, stageFor(s.hp, s.maxHp)); this._setWear(s); }
     return before - s.hp;
   }
 
@@ -252,7 +298,7 @@ export class StructureSystem {
         best = Math.min(best, dx * dx + dy * dy + dz * dz);
       }
       const d = Math.sqrt(best);
-      if (d <= reach) this.damage(s.id, amount * (1 - 0.6 * d / reach), source);
+      if (d <= reach) this.damage(s.id, amount * (1 - 0.6 * d / reach), source, { x, z });
     }
   }
 
@@ -263,14 +309,15 @@ export class StructureSystem {
     const before = s.hp;
     s.hp = Math.min(s.maxHp, s.hp + amount);
     const mended = s.hp >= s.maxHp && s.gone.size > 0;
-    if (s.hp >= s.maxHp) { s.gone.clear(); s.lost = 0; }
+    if (s.hp >= s.maxHp) { s.gone.clear(); s.lost = 0; delete s.data.hole; }
     if (s.hp !== before || mended) {
       this.revision++;
       s.module.repair?.(s, this.ctx);
       const stage = s.building ? s.stage : stageFor(s.hp, s.maxHp);
       if (stage !== s.stage) this._setStage(s, stage);
-      else if (mended) { this.sync(s); this.policy.fx.push(['wall', s.id, stage, s.x, s.y, s.z]); }
+      else if (mended) { s.wear = wearFor(s.hp, s.maxHp); this.sync(s); this.policy.fx.push(['wall', s.id, stage, s.x, s.y, s.z]); }
     }
+    if (!s.building && this.items.has(s.id)) this._setWear(s);
     return s.hp - before;
   }
 
@@ -348,6 +395,9 @@ export class StructureSystem {
     s.hp = 0;
     s.stage = 3;
     this._unindex(s);
+    this.upkeep.remember(s);
+    // It falls onto whoever stands there before the rubble is laid out.
+    this.policy.destruction?.wallFall(s, source);
     s.module.stage?.(s, 3, this.ctx);
     this.policy.fx.push(['wall', s.id, 3, s.x, s.y, s.z]);
     if (s.def.breach) this.policy.fx.push(['breach', s.line, this._side(s), s.x, s.y, s.z]);
@@ -363,6 +413,7 @@ export class StructureSystem {
 
   tick(dt) {
     const now = this.engine.now;
+    this.upkeep.tick(dt);
     for (const s of this.items.values()) {
       if (s.building) {
         const b = s.building;
@@ -393,11 +444,12 @@ export class StructureSystem {
     }
   }
 
-  /** Compact rows: [id, kind, line, x, y, z, facing, hp, maxHp, stage, buildUntil (server ms, 0: finished), open]. */
+  /** Compact rows: [id, kind, line, x, y, z, facing, hp, maxHp, stage, buildUntil (server ms, 0: finished), open,
+   *  mend (0 no, 1 being repaired, 2 repair stopped by fire)]. */
   snapshot() {
     const rows = [];
     for (const s of this.items.values()) {
-      rows.push([s.id, s.kind, s.line, s.x, s.y, s.z, s.facing, Math.ceil(s.hp), s.maxHp, s.stage, s.building ? Math.round(s.building.until) : 0, s.data.open ? 1 : 0]);
+      rows.push([s.id, s.kind, s.line, s.x, s.y, s.z, s.facing, Math.ceil(s.hp), s.maxHp, s.stage, s.building ? Math.round(s.building.until) : 0, s.data.open ? 1 : 0, this.upkeep.stateOf(s)]);
     }
     return rows;
   }

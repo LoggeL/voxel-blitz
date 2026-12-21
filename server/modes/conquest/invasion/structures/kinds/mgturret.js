@@ -81,6 +81,7 @@ export function turretKind(id, spec, hooks = {}) {
   function acquire(s, ctx) {
     const t = s.data.turret, found = [];
     for (const u of ctx.units.grid.query(t.x, t.z, spec.range)) {
+      if (ctx.system.arriving(u)) continue;
       const d = Math.hypot(u.x - t.x, u.y - t.y, u.z - t.z);
       let score = d * (u.def.boss ? spec.bossWeight : spec.weight[u.def.armor] ?? 1);
       if (u.id === t.target) score *= 0.8;

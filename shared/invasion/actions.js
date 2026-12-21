@@ -5,6 +5,7 @@
 //   inv:build:<kind>:<x>:<y>:<z>:<facing>
 //   inv:repair:<structureId>
 //   inv:sell:<structureId>
+//   inv:rebuild                 repair and rebuild the front line (build phase)
 //   inv:call:<callId>:<x>:<y>:<z>:<yaw256>
 //   inv:debug:<command>[:<arg>]
 
@@ -23,6 +24,7 @@ export function parseInvasionAction(raw) {
   const [, type, ...rest] = raw.split(':');
   switch (type) {
     case 'ready':
+    case 'rebuild':
       return rest.length === 0 ? { type } : null;
     case 'build': {
       if (rest.length !== 5 || !WORD.test(rest[0])) return null;
@@ -55,6 +57,7 @@ export function formatInvasionAction(action) {
   const n = value => Math.floor(value);
   switch (action?.type) {
     case 'ready': return 'inv:ready';
+    case 'rebuild': return 'inv:rebuild';
     case 'build': return `inv:build:${action.kind}:${n(action.x)}:${n(action.y)}:${n(action.z)}:${n(action.facing)}`;
     case 'repair': return `inv:repair:${action.id}`;
     case 'sell': return `inv:sell:${action.id}`;

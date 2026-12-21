@@ -222,6 +222,7 @@ export class InvasionPolicy extends ConquestPolicy {
   /** A front post fell (Lines has announced the line itself already). */
   onLineLost(line, next) {
     this.setpieces.onLineLost(line, next);
+    this.structures.upkeep.onLineLost();
     if (!next) return;
     this.emplacements.onLineLost(line);
     this.fx.push(['line', next.n, next.state]);
@@ -540,14 +541,21 @@ export class InvasionPolicy extends ConquestPolicy {
         if (!this._inReach(player, s)) return { ok: false, reason: 'reach' };
         // Construction brings the health up by itself; there is nothing to pay for yet.
         if (s.building) return { ok: false, reason: 'building' };
+        // Under attack it takes time and somebody who stays with it (structures/upkeep.js).
         const cost = this.structures.repairCost(s);
         // Pricing settles pending voxel loss, which can bring the structure down.
         if (!this.structures.get(s.id)) return { ok: false, reason: 'structure' };
         if (!(cost > 0)) return { ok: false, reason: 'full' };
+        if (this.waves.phase === 'assault') {
+          if (!(this.economy.supply > 0)) return { ok: false, reason: 'supply' };
+          this.structures.upkeep.begin(s, player);
+          return { ok: true, reason: null };
+        }
         if (!this.economy.spend(cost)) return { ok: false, reason: 'supply' };
         this.structures.repair(s.id, s.maxHp, player);
         return { ok: true, reason: null };
       }
+      case 'rebuild': return this.structures.upkeep.rebuild();
       case 'sell': {
         const s = this.structures.get(action.id);
         if (!s) return { ok: false, reason: 'structure' };
@@ -646,7 +654,7 @@ export class InvasionPolicy extends ConquestPolicy {
   // --- snapshots -----------------------------------------------------------
 
   _conquestExtras() {
-    const waves = this.waves, rows = this.structures.wireRows(this.now);
+    const waves = this.waves, rows = this.structures.wireRows(this.now), plans = this.structures.upkeep.wire(this.now, !!rows);
     return {
       invasion: {
         wave: waves.wave, waves: INVASION_RULES.waves, phase: waves.phase, difficulty: this.difficulty,
@@ -661,6 +669,8 @@ export class InvasionPolicy extends ConquestPolicy {
         supply: this.economy.supply, ready: [...waves.ready], readyNeeded: this.humanCount(),
         boss: this.units.bossSnapshot(), calls: this.support.snapshot(),
         ...(rows ? { structures: rows } : {}),
+        // What "rebuild all" would cost and put back: { cost, patches, rows: [[kind, x, y, z, facing]] }.
+        ...(plans ? { rebuild: plans } : {}),
       },
     };
   }

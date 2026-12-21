@@ -38,7 +38,7 @@ function acquire(s, t, ctx) {
   const S = MORTAR_SPEC;
   let best = null, bestValue = S.minValue - 1e-6;
   for (const u of ctx.units.grid.query(t.x, t.z, S.range)) {
-    if (!u.alive || u.def.nav === 'air') continue;
+    if (!u.alive || u.def.nav === 'air' || ctx.system.arriving(u)) continue;
     const d = Math.hypot(u.x - t.x, u.z - t.z);
     if (d < S.minRange || d > S.range) continue;
     let value = 0;

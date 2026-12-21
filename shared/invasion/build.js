@@ -144,6 +144,15 @@ export function snapBuildCell(kind, cell, facing, rows, range = 2.6) {
 const MAX_FILL = 3;
 const MAX_EMBED = 2;
 
+/** Metres around the places the Choir enters at that stay free: nothing at all stands there, nor may a gun cover them point blank. */
+export const ENTRY_CLEAR = Object.freeze({ any: 26, gun: 44 });
+const GUNS = new Set(['mgturret', 'atturret', 'tesla', 'flame', 'mortar', 'railgun']);
+/** Is (x, z) too close to one of the entry rectangles `entries` [{x, z, w, d}] for `kind`? */
+export function nearEntry(kind, x, z, entries) {
+  const r = GUNS.has(kind) ? ENTRY_CLEAR.gun : ENTRY_CLEAR.any;
+  return !!entries?.some(e => Math.hypot(Math.max(e.x - x, 0, x - e.x - e.w), Math.max(e.z - z, 0, z - e.z - e.d)) < r);
+}
+
 const inZone = (zone, x, z) => !!zone && x >= zone.x0 && x <= zone.x1 && z >= zone.z0 && z <= zone.z1;
 
 /**
@@ -155,10 +164,11 @@ const inZone = (zone, x, z) => !!zone && x >= zone.x0 && x <= zone.x1 && z >= zo
  *   supply: team supply (omit to skip the cost check),
  *   count(kind) -> structures of `kind` on the front line, for kinds with a cap (omit to skip),
  *   bodies: [{x, y, z}] soldiers that must not be walled in (optional),
+ *   entries: [{x, z, w, d}] places the Choir enters at (optional),
  *   reserved: [{x, y, z}] deploy points that must stay free to respawn on (optional).
  * Returns { ok, reason, cells, parts }: cells [[x, y, z]] the structure will own, parts the matching
  * [{ block, a, level, b, door }] (level < 0 is foundation).
- * Reasons: kind, facing, cell, zone, support, blocked, structure, body, deploy, cap, supply.
+ * Reasons: kind, facing, cell, zone, entry, support, blocked, structure, body, deploy, cap, supply.
  */
 export function checkPlacement(kind, cell, facing, ctx) {
   const def = Object.hasOwn(BUILD_CATALOG, kind) ? BUILD_CATALOG[kind] : null;
@@ -170,6 +180,7 @@ export function checkPlacement(kind, cell, facing, ctx) {
   const fail = reason => ({ ok: false, reason, cells, parts });
   const zones = ctx.zones ?? [];
   for (const [x, , z] of cells) if (!zones.some(zone => inZone(zone, x, z))) return fail('zone');
+  if (nearEntry(kind, cell.x + 0.5, cell.z + 0.5, ctx.entries)) return fail('entry');
   // Hedgehogs stand apart: on a slope one of them may vanish into the bank entirely.
   const embed = def.block === null ? 0 : kind === 'traps' ? MAX_EMBED : Math.min(MAX_EMBED, def.size[1] - 1);
   const keep = [], dropped = new Set();

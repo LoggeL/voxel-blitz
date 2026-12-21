@@ -41,23 +41,27 @@ export function wallLook(s, i, stage) {
 
 function stoneLook(s, i, stage) {
   const p = s.parts[i], id = p.block;
-  if (stage <= 0 || p.level < 0) return id;
+  if (p.level < 0 || (stage <= 0 && !(s.wear > 0))) return id;
   if (stage >= 3) return AIR;
   const [x, y, z] = s.cells[i], n = noise(x, y, z), [w, h] = s.def.size, top = h > 1 && p.level === h - 1;
-  const hole = 1 + Math.floor(noise(s.x, s.y + 7, s.z) * Math.max(1, w - 3));
+  // The hole opens where the wall was hit first (StructureSystem._holeAt).
+  const hole = s.data?.hole ?? 1 + Math.floor(noise(s.x, s.y + 7, s.z) * Math.max(1, w - 3));
+  const wear = Math.max(s.wear ?? 0, stage === 1 ? 2 : stage === 2 ? 4 : 0), near = p.a === hole || p.a === hole + 1;
+  if (stage <= 0) return n > (near ? 0.45 : 0.88) ? (CRACKED[id] ?? id) : id;
   if (h === 1) {
     if (p.a === (hole + 1) % w || (stage === 2 && p.a === hole)) return AIR;
     return id;
   }
   if (stage === 1) {
-    if (top && p.b === 0 && !p.door && (p.a === (hole + 2) % w || n < 0.15)) return AIR;
-    return n > 0.6 ? (CRACKED[id] ?? id) : id;
+    if (top && p.b === 0 && !p.door && (p.a === (hole + 2) % w || n < 0.15 || (wear >= 3 && near))) return AIR;
+    if (wear >= 3 && p.b < 0 && p.level > 0) return AIR;
+    return n > (wear >= 3 ? 0.3 : 0.6) || near ? (CRACKED[id] ?? id) : id;
   }
   if (p.b === 0 && p.level >= 1 && (p.a === hole || p.a === hole + 1) && (p.level < h - 1 || n < 0.75)) return AIR;
   if (top && n < 0.45) return AIR;
   if (p.b < 0 && p.level > 0) return AIR;
-  if (p.level > 0 && n < 0.1) return AIR;
-  return n > 0.25 ? (CRACKED[id] ?? id) : id;
+  if (p.level > 0 && n < (wear >= 5 ? 0.3 : 0.1)) return AIR;
+  return wear >= 5 || n > 0.25 ? (CRACKED[id] ?? id) : id;
 }
 
 const BLOCKED_MS = 1200;
@@ -85,6 +89,7 @@ export function rubbleHeap(s, ctx, { keep = 0.7, spill = 0.45 } = {}) {
     if (p.level < 0) continue;
     const stays = p.level === 0 && world.getBlock(x, y, z) !== AIR && noise(x, y, z) < keep;
     ctx.setBlock(x, y, z, stays ? id : AIR);
+    if (stays) ctx.rubble?.(x, y, z);
   }
   if (!spill) return;
   for (let i = 0; i < s.cells.length; i++) {
@@ -95,6 +100,7 @@ export function rubbleHeap(s, ctx, { keep = 0.7, spill = 0.45 } = {}) {
       if (noise(sx, y + 3, sz) >= spill || world.getBlock(sx, y, sz) !== AIR || sys.atCell(sx, y, sz)) continue;
       if (world.getBlock(sx, y - 1, sz) === AIR || sys.bodyIn(sx, y, sz)) continue;
       ctx.setBlock(sx, y, sz, id);
+      ctx.rubble?.(sx, y, sz);
     }
   }
 }

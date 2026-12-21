@@ -1402,6 +1402,12 @@ export class StructureSystem {
     if (victim.spawnProtected || (Number.isFinite(victim.spawnProtectedUntil) && victim.spawnProtectedUntil > engine.now)) return;
     const { killer, refused } = this.credit(chunk, victim);
     if (refused) return;
+    // A mode may weigh falling masonry by its own rules (Invasion, destruction/falling.js).
+    const weighed = engine.mode?.policy?.fallingMasonry?.(chunk, victim, damage, killer);
+    if (weighed !== undefined) {
+      if (!(weighed > 0)) return;
+      damage = weighed;
+    }
     if (victim.unitBody) victim.markHit(null, point, 'he');
     const lethal = victim.takeDamage(damage, false, killer, COLLAPSE_WEAPON);
     // Falling rubble: the demolisher's position is not where it came from.
