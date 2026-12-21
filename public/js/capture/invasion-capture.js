@@ -231,9 +231,10 @@ function main() {
   requestAnimationFrame(() => { window.__captureReady = true; });
 }
 
-try {
-  main();
-} catch (error) {
+const fail = error => {
   console.error(error);
   window.__captureError = String(error?.stack || error);
-}
+};
+const query = new URLSearchParams(location.search);
+if (query.get('death')) import('./invasion-death-capture.js').then(module => module.deathStrip(query)).catch(fail);
+else try { main(); } catch (error) { fail(error); }
