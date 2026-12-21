@@ -15,7 +15,8 @@ import { staticHandler } from '../../server/static.js';
 import { launchCdpSession } from '../lib/cdp-session.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-export const CAPTURE_LOCK_PATH = path.join(ROOT, '.artifacts', 'invasion-capture.lock');
+/** INVASION_CAPTURE_LOCK: one lock file shared by several worktrees. */
+export const CAPTURE_LOCK_PATH = process.env.INVASION_CAPTURE_LOCK || path.join(ROOT, '.artifacts', 'invasion-capture.lock');
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 

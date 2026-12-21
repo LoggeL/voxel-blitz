@@ -8,6 +8,7 @@ import { nearestCombatPoint, scaledUnitDef } from '../../../../../shared/player-
 import { callElite, eliteApi, eliteFor } from './elite/_core.js';
 import { mulberry32 } from '../../../../../shared/noise.js';
 import { createApi } from './api.js';
+import { deathImpact } from './impact.js';
 import { behaviorFor } from './behaviors/index.js';
 import { damageClassOf, UnitBody } from './body.js';
 import { SpatialGrid } from './grid.js';
@@ -266,6 +267,7 @@ export class UnitSystem {
         return false;
       }
     }
+    info.over = Math.max(0, value - before) / Math.max(1, u.maxHp);
     u.hp = Math.max(0, u.hp - value);
     u.lastHit = info;
     body.lastDamagedAt = this.now;
@@ -289,7 +291,7 @@ export class UnitSystem {
     u.body.burning = 0;
     if (!silent) {
       this.dying.push({ u, until: u.stateUntil });
-      this.api.fx('death', u.n, u.code, round2(u.x), round2(u.y), round2(u.z), yaw256(u.yaw));
+      this.api.fx('death', u.n, u.code, round2(u.x), round2(u.y), round2(u.z), yaw256(u.yaw), ...deathImpact(u));
       this._call(u, 'onDeath', u, u.api, u.lastHit);
       if (u.elite) callElite(this, u, 'death', u, u.api, u.lastHit);
     }

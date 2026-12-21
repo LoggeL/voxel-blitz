@@ -27,6 +27,7 @@ import { decodeUnit, unitIdFor, unitNumber, isUnitId, UNIT_STATE } from '../../.
 import { unitDef } from '../../../../shared/invasion/units/index.js';
 import { scaledUnitDef } from '../../../../shared/player-hitboxes.js';
 import { rememberUnitName } from '../unit-names.js';
+import { applyMotion, stepMotion } from './motion.js';
 import { ELITE_FX } from './elite/index.js';
 
 const SAMPLES = 12;
@@ -235,6 +236,7 @@ export class UnitType {
     if (!this.poseFailed) {
       try {
         this.model.pose(poser, u, t);
+        if (u.mot) applyMotion(this, poser, u);
       } catch (error) {
         this.poseFailed = true;
         console.error(`[invasion] pose of ${this.def.id} failed`, error);
@@ -298,7 +300,7 @@ export class UnitType {
 function createPoseInput() {
   return {
     state: 0, stateTime: 0, speed: 0, vy: 0, walk: 0, aimYaw: 0, aimPitch: 0, hp: 1, parts: 0, seed: 0,
-    yaw: 0, x: 0, y: 0, z: 0, shotTime: Infinity, hitTime: Infinity, age: 0, dist: 0,
+    yaw: 0, x: 0, y: 0, z: 0, mot: null, shotTime: Infinity, hitTime: Infinity, age: 0, dist: 0,
     def: null, n: 0, id: '', data: null, _bits: null,
     lost(zoneId) { const bit = this._bits?.get(zoneId); return bit !== undefined && (this.parts >> bit & 1) === 1; },
   };
@@ -451,7 +453,7 @@ export class UnitView {
     u.seed = unit.seed; u.yaw = unit.yaw; u.x = unit.x; u.y = unit.y; u.z = unit.z;
     u.shotTime = this.clock - unit.shotAt; u.hitTime = this.clock - unit.hitAt;
     u.age = unit.born === null ? 0 : this.clock - unit.born; u.dist = dist;
-    u.def = size > 1 ? unit.type?.def ?? unit.def : unit.def; u.n = unit.n; u.id = unit.id; u.data = unit.data; u._bits = unit.type?.zoneBits ?? null;
+    u.def = size > 1 ? unit.type?.def ?? unit.def : unit.def; u.n = unit.n; u.id = unit.id; u.data = unit.data; u._bits = unit.type?.zoneBits ?? null; u.mot = unit.mot ?? null;
     return u;
   }
 
@@ -498,6 +500,7 @@ export class UnitView {
       const hold = unit.hold ?? null;
       const u = this._input(unit, hold ? Math.min(rt, hold.at) : rt, dist);
       if (hold && hold.speed != null) u.speed = hold.speed / (unit.scale || 1);
+      if (!hold) stepMotion(unit, u, step);
       let scale = 1, dissolve = 0, boost = 1;
       if (u.age < SPAWN_S) {
         const a = smooth(u.age / SPAWN_S);
@@ -595,6 +598,7 @@ export class UnitView {
         dist = _sphere.center.distanceTo(camera.position);
       } else unit.visible = true;
       const u = this._input(unit, rt, dist);
+      stepMotion(unit, u, dt);
       type.evaluate(this.poser, u, t, unit.x, unit.y, unit.z, unit.yaw, unit.scale || 1);
       const flash = u.hitTime < 0.16 ? (1 - u.hitTime / 0.16) * 0.75 : 0;
       const scorch = 0.28 + 0.27 * smooth(die.t / die.life) + (unit.scale > 1 ? ELITE_FLAG : 0);
