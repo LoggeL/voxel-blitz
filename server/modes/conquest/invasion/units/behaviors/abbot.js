@@ -6,15 +6,20 @@
 //           of the target and walks onto it.
 // Beside them the two sponson guns, fixed to the hull, give short bursts at whoever is close in front of it (inside
 // the cannon's minimum range); a sponson shot off, that gun is silent.
+// The furnace on the stern is shuttered except while the cannon is laid and fired. Every `vent.shots` shells it has
+// to vent (SPECIAL2): it stands still, a ring burns behind the stern, a backblast sweeps it, and then the furnace
+// lies open for seconds. The same backblast answers whoever makes himself at home behind it. Below half health it
+// fires its shells in one go, back to back, and vents right after them.
 // The answers: step out of the ring, sprint or take cover when the tracers walk in, get inside the
-// barrel's minimum range (past the sponsons, or after shooting them off), get behind it for the core (turret
-// and hull need seconds to come round), blow a track off, or break a shell by hitting the core hard during the
-// WINDUP (STAGGER).
+// barrel's minimum range (past the sponsons, or after shooting them off), be behind it when it vents, but not
+// before the backblast, blow a track off, or break a shell by hitting the core hard during the WINDUP (STAGGER).
 //
 // Client events (api.custom): charge ms x y z | fire | coax | misfire | enrage | part zoneId
+//   | vent warnMs ms (the ring burns, then the furnace is open) | backblast x y z | shut (the furnace took its share)
 // The shell's ring is keyed with u.n: a shot that never leaves takes it back with fx 'tend'.
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
 import { show } from './_common.js';
+import { countdown, limitTurn, openWindow, takeWindow, windowOpen, windowPhase } from './_phases.js';
 import { clamp, flat, round2, wrap } from '../util.js';
 
 export const ABBOT = Object.freeze({
@@ -33,10 +38,10 @@ export const ABBOT = Object.freeze({
     hullRadius: 4, hullDamage: 240,
   }),
   coax: Object.freeze({
-    range: 50, spinUpMs: 500, rounds: 14, gapMs: 95, pauseMs: 1900, firstMs: 1500, maxMs: 4500,
+    range: 50, spinUpMs: 500, rounds: 18, gapMs: 95, pauseMs: 1900, firstMs: 1500, maxMs: 4500,
     damage: 7, spread: 0.022,
     /** The stream starts `lead` metres short of the target and closes on it at `walk` m/s. */
-    lead: 4.5, walk: 5.5,
+    lead: 3, walk: 5,
     /** It holds fire until the turret is this close to the line (radians). */
     onTarget: 0.3,
     driveSpeed: 0.6,
@@ -46,8 +51,14 @@ export const ABBOT = Object.freeze({
     damage: 6, spread: 0.03 }),
   /** Damage taken during one WINDUP that breaks the shot. */
   interrupt: Object.freeze({ core: 450, explosive: 900, staggerMs: 2800, lockoutMs: 9000, reloadMs: 5200 }),
-  /** Below this health share the reloads shorten and the coax bursts grow. */
-  enrage: Object.freeze({ at: 0.5, reload: 0.78, rounds: 6 }),
+  /** Below this health share the coax bursts grow and pauses shorten, and the shells come `gapMs` apart. */
+  enrage: Object.freeze({ at: 0.5, reload: 0.78, rounds: 6, gapMs: 700 }),
+  /** What the open furnace takes at most, as shares of its health: while it vents, and around one shot. */
+  core: Object.freeze({ vent: 0.35, shot: 0.15 }),
+  vent: Object.freeze({ shots: 2, warnMs: 1200, openMs: 5200, reloadMs: 3200 }),
+  /** The ring behind the stern (`back` metres behind its centre), and what it takes to be sent one outside of a vent. */
+  backblast: Object.freeze({ back: 6.6, radius: 4, damage: 65, vehicleDamage: 120, knockback: 15,
+    reach: 9.5, cos: 0.7, patienceMs: 2600, cooldownMs: 7000, warnMs: 1100 }),
   /** Structures worth a shell, and how many metres closer each kind counts. */
   worth: Object.freeze({ railgun: 18, atturret: 18, mgturret: 12, gate: 5, steelwall: 3, wall: 3, traps: 2, sandbags: 0, ammo: 0 }),
 });
@@ -59,6 +70,8 @@ const COAX = Object.freeze({ length: 1.4, side: 0.74, up: 0.22 });
 // Muzzles of the sponson pipes in unit space (models/abbot.js buildSponson).
 const SPONSONS = Object.freeze([{ id: 'sponsonL', muzzle: [-1.45, 1.98, -3.0] }, { id: 'sponsonR', muzzle: [1.45, 1.98, -3.0] }]);
 const PITCH_MIN = -0.2, PITCH_MAX = 0.6;
+/** States in which the shutters of the furnace are open (the zone's `states`). */
+const OPEN = new Set([S.WINDUP, S.ATTACK, S.STAGGER, S.SPECIAL2]);
 
 /** A point on the gun: `length` metres out from the trunnion, `side` to the right of the bore, `up` above it. */
 function gunPoint(u, api, length, side = 0, up = 0) {
@@ -266,9 +279,79 @@ function sponsons(u, api) {
 function drive(u, api, dt, speedK) {
   const before = u.yaw;
   const move = api.advance(u, dt, { speed: u.def.speed * speedK });
-  const max = ABBOT.hullTurn * dt;
-  u.yaw = wrap(before + clamp(wrap(u.yaw - before), -max, max));
+  limitTurn(u, before, ABBOT.hullTurn, dt);
   return move;
+}
+
+// --- the furnace ------------------------------------------------------------------------------------------
+
+/** The spot behind the stern where a backblast lands. */
+const behind = (u, api) => {
+  const [x, , z] = api.localToWorld(u, [0, 0, ABBOT.backblast.back]);
+  return { x, y: u.y, z };
+};
+
+function warn(u, api, ms) {
+  const d = u.data, B = ABBOT.backblast, at = behind(u, api);
+  d.blast = { ...at, at: api.now + ms };
+  d.patience = 0;
+  api.telegraph(at.x, at.y + 0.05, at.z, B.radius, ms, 'flame');
+}
+
+/** The ring goes off: fire out of the stern grates. */
+function backblast(u, api) {
+  const d = u.data, B = ABBOT.backblast, b = d.blast;
+  if (!b || api.now < b.at) return;
+  d.blast = null;
+  d.guardAt = api.now + B.cooldownMs;
+  api.fx('boom', round2(b.x), round2(b.y + 0.8), round2(b.z), B.radius, 'core');
+  api.custom(u, 'backblast', round2(b.x), round2(b.y), round2(b.z));
+  for (const t of api.enemiesNear(b.x, b.y, b.z, B.radius + 1.5)) {
+    if (Math.hypot(t.x - b.x, t.z - b.z) > B.radius) continue;
+    if (t.kind === 'vehicle') api.damageVehicle(u, t, B.vehicleDamage, { cls: 'he' });
+    else api.melee(u, t, { damage: B.damage, range: B.back + B.radius, knockback: B.knockback });
+  }
+}
+
+/** Whoever stays behind the stern for a while gets the ring under his feet. */
+function guardStern(u, api, dt) {
+  const d = u.data, B = ABBOT.backblast;
+  if (d.blast || d.act || api.now < d.guardAt) return;
+  const bx = Math.sin(u.yaw), bz = Math.cos(u.yaw);
+  let lingering = false;
+  for (const t of api.enemiesNear(u.x, u.y, u.z, B.reach)) {
+    if (t.kind === 'soldier' && ((t.x - u.x) * bx + (t.z - u.z) * bz) / (flat(u, t) || 1) > B.cos) { lingering = true; break; }
+  }
+  d.patience = lingering ? d.patience + dt * 1000 : Math.max(0, d.patience - dt * 1000);
+  if (d.patience >= B.patienceMs) warn(u, api, B.warnMs);
+}
+
+function startVent(u, api) {
+  const d = u.data, V = ABBOT.vent, ms = V.warnMs + V.openMs;
+  d.act = 'vent';
+  d.coax = d.shot = null;
+  d.unvented = 0;
+  d.core = openWindow(api.now, { ms, opensIn: V.warnMs, cap: u.maxHp * ABBOT.core.vent });
+  // Outlasts the window for the same reason as a WINDUP does.
+  api.setState(u, S.SPECIAL2, ms + 500);
+  warn(u, api, V.warnMs);
+  api.custom(u, 'vent', V.warnMs, ms);
+}
+
+function endVent(u, api) {
+  const d = u.data;
+  d.act = null;
+  d.core = null;
+  d.cannonAt = Math.max(d.cannonAt, api.now + ABBOT.vent.reloadMs);
+  api.setState(u, S.IDLE);
+}
+
+/** One window from the laying of a gun to the end of the recoil or the stagger it ends in. */
+function shotWindow(u, api) {
+  const d = u.data;
+  if (d.act === 'vent') return d.core;
+  if (!d.core || api.now >= d.core.until) d.core = openWindow(api.now, { ms: 4000, cap: u.maxHp * ABBOT.core.shot });
+  return d.core;
 }
 
 function reloadMs(u) {
@@ -287,19 +370,38 @@ export default {
     d.sponson = SPONSONS.map((gun, i) => ({ left: 0, at: 0, readyAt: now + ABBOT.sponson.firstMs + i * ABBOT.sponson.offsetMs }));
     d.sponsonScan = 0;
     d.sponsonTarget = null;
+    d.core = null;
+    d.blast = null;
+    d.unvented = 0;
+    d.patience = 0;
+    d.guardAt = now + 3000;
     u.aimYaw = u.yaw;
   },
 
   update(u, api, dt) {
     const d = u.data, now = api.now, C = ABBOT.cannon;
+    backblast(u, api);
     if (api.staggered(u, dt)) {
-      if (d.act === 'aim') api.fx('tend', u.n);
+      if (d.act === 'aim') {
+        // The shell is lost, not put off: it has to be loaded again.
+        api.fx('tend', u.n);
+        d.cannonAt = Math.max(d.cannonAt, now + reloadMs(u));
+      }
+      if (d.act === 'vent') d.core = null;
       d.act = null; d.shot = null; d.coax = null;
       for (const g of d.sponson) g.left = 0;
       return;
     }
     api.pushOut(u);
     sponsons(u, api);
+    if (d.act === 'vent') {
+      api.moveToward(u, dt, u.x, u.z);
+      rest(u, api, dt);
+      if (d.core.shut) { api.custom(u, 'shut'); endVent(u, api); return; }
+      if (now >= d.core.until) endVent(u, api);
+      return;
+    }
+    guardStern(u, api, dt);
     if (d.act === 'aim') {
       lay(u, api, d.shot, dt, ABBOT.layTurn);
       api.moveToward(u, dt, u.x, u.z);
@@ -311,15 +413,19 @@ export default {
       if (now < u.stateUntil) return;
       d.act = null;
       d.shot = null;
-      d.cannonAt = now + reloadMs(u);
+      d.core = null;
+      if (++d.unvented >= ABBOT.vent.shots) { startVent(u, api); return; }
+      d.cannonAt = now + (d.enraged ? ABBOT.enrage.gapMs : ABBOT.cannon.reloadMs);
       api.setState(u, S.IDLE);
     }
     const enemy = api.findEnemy(u, { range: ABBOT.sight, los: true, prefer: 'soldier' });
     u.target = enemy?.id ?? null;
-    const move = drive(u, api, dt, d.coax ? ABBOT.coax.driveSpeed : 1);
+    // It brakes for a backblast: the ring stays where the stern is.
+    const move = d.blast ? { status: 'braced' } : drive(u, api, dt, d.coax ? ABBOT.coax.driveSpeed : 1);
+    if (d.blast) api.moveToward(u, dt, u.x, u.z);
     // advance may have started a scramble: the motion's end resets the state, which would cut a windup short.
     if (u.motion) return;
-    if (move.status !== 'arrived') api.crush(u, dt, ABBOT.crush);
+    if (move.status !== 'arrived' && !d.blast) api.crush(u, dt, ABBOT.crush);
     if (d.coax) { coaxStep(u, api, dt); return; }
     if (now >= d.cannonAt) {
       const shot = pickShot(u, api, move, enemy);
@@ -337,6 +443,12 @@ export default {
 
   onDamage(u, hit, api) {
     const d = u.data, I = ABBOT.interrupt, now = api.now;
+    if (hit.zone === 'core' && OPEN.has(hit.state)) {
+      const w = shotWindow(u, api);
+      // A blast that finds the furnace full still lands on the plating.
+      if (!windowOpen(w, now)) hit.amount = hit.explosive ? hit.amount / 3 : 0;
+      else hit.amount = takeWindow(w, hit.amount);
+    }
     if (!d.enraged && u.hp - hit.amount <= u.maxHp * ABBOT.enrage.at && hit.amount < u.hp) {
       d.enraged = true;
       api.custom(u, 'enrage');
@@ -357,6 +469,14 @@ export default {
       }
     }
     return hit.amount;
+  },
+
+  /** Boss bar: the open furnace with what it still takes, or the shell that can be broken. */
+  phase(u, api) {
+    const d = u.data, now = api.now;
+    if (d.act === 'vent') return windowPhase(windowOpen(d.core, now) ? 'vent' : 'backblast', d.core, now);
+    if (d.act === 'aim') return countdown('aim', d.fireAt - ABBOT.cannon.windupMs, d.fireAt, now);
+    return null;
   },
 
   onPartDestroyed(u, zoneId, api) {

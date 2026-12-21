@@ -64,11 +64,11 @@
 // STATE-GATED WEAK ZONES: weak only in `states`, and only after all `requires` parts are destroyed.
 //   { id: 'core', min, max, weak: 3, states: [UNIT_STATE.ATTACK, UNIT_STATE.STAGGER], closed: 0.2 }
 //   { id: 'heart', min, max, weak: 4, requires: ['kneeL', 'kneeR'], closed: 0.1 }
-//   // outside the window the zone is plain plating (armor applies), times `closed` (default 1).
+//   // outside the window a zone with `closed` is plain plating (armor applies) times that factor; without
+//   // `closed` its box is gone, so that it never shadows a head or a plate behind it.
 //
 // ZONES THAT COME AND GO (no empty air that stops bullets; shared/player-hitboxes.js, lag-compensated):
-// `states` on a zone that is NOT weak means the box only exists in those UNIT_STATEs (on a weak zone it
-// keeps the meaning above: closed, but still there). `dropOnBreak: true` removes the box once the `hp` part
+// `states` means the box only exists in those UNIT_STATEs (but see `closed` above). `dropOnBreak: true` removes the box once the `hp` part
 // with its id is destroyed; without it a destroyed part stays as plain plating. Keep one ungated zone.
 //   { id: 'torso',     min: [-0.4, 0.9, -0.3], max: [0.4, 1.8, 0.3], states: [UNIT_STATE.IDLE, UNIT_STATE.MOVE] },
 //   { id: 'torsoLow',  min: [-0.4, 0.5, -0.5], max: [0.4, 1.2, 0.2], states: [UNIT_STATE.WINDUP] },   // kneeling

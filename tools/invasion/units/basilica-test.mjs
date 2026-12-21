@@ -108,6 +108,8 @@ const idle = u => { u.data.gateAt = Infinity; u.data.salvoAt = Infinity; for (co
   eq(hit(u, 'core', 500, null, { cls: 'small', weapon: 'rifle' }), 0, 'the doors need a moment');
   f.run(C.gate.doorMs + 200, calm);
   eq(shot(u, 'core', 500), 1500, 'the open furnace is a x3 weak point');
+  const { phase } = f.units.bossSnapshot();
+  ok(phase.id === 'furnace' && phase.of === C.gate.openMs && phase.share === 0.7, `the boss bar carries the window (${JSON.stringify(phase)})`);
   const before = u.x;
   f.run(C.gate.rolls.at(-1) - C.gate.doorMs + 400, calm);
   ok(u.data.brood.length >= 5, `machines walk out of it (${u.data.brood.length})`);
@@ -123,6 +125,24 @@ const idle = u => { u.data.gateAt = Infinity; u.data.salvoAt = Infinity; for (co
   const had = u.data.brood.length;
   f.run(C.gate.openMs, calm);
   eq(u.data.brood.length, had, 'at the cap nothing more comes out');
+  eq(f.units.errors, 0, `no behavior threw: ${f.units.lastError?.stack ?? ''}`);
+}
+
+// --- the gate comes round to whoever goes around it, and stays open longer without its guns -----------------
+{
+  const f = fixture(300.5), u = f.u;
+  const man = f.soldier('m', 330.5, 60.5);
+  man.takeDamage = () => false;
+  const pin = () => { idle(u); u.data.brood.length = 0; Object.assign(man, { x: u.x + 2, y: GROUND, z: u.z + 32, vx: 0, vy: 0, vz: 0, state: 'alive' }); };
+  const off = () => { const a = Math.atan2(u.x - man.x, u.z - man.z) - u.yaw; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); };
+  hit(u, 'gunL', 1e5); hit(u, 'gunR', 1e5);
+  u.data.gateAt = f.game.now;
+  const open = () => { const at = u.data.gateAt; pin(); if (at !== Infinity) u.data.gateAt = at; };
+  ok(f.runUntil(() => u.state === S.SPECIAL, 3000, open) < 3000 && off() > 1.2, 'the gate opens with the only defender off its side');
+  eq(f.units.bossSnapshot().phase.of, C.gate.openMs + 2 * C.gate.perGunMs, 'two lost guns hold it open longer');
+  const x = u.x;
+  f.run(4000, pin);
+  ok(off() < 0.6 && Math.abs(u.x - x) < 0.5, `it halts and swings the furnace to him (${off().toFixed(2)} rad off)`);
   eq(f.units.errors, 0, `no behavior threw: ${f.units.lastError?.stack ?? ''}`);
 }
 

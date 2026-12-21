@@ -344,6 +344,9 @@ export class UnitSystem {
       parts: boss.hpZones.map((zone, i) => ({ id: zone.id, alive: !((boss.parts >> i) & 1), hp: round2(this.api.partHealth(boss, zone.id)) })) };
     const cores = this._cores(boss);
     if (cores.length) snap.cores = cores;
+    // What it is doing that has a clock (behaviors/_phases.js): { id, ms, of, share? }.
+    const phase = this._call(boss, 'phase', boss, this.api);
+    if (phase) snap.phase = phase;
     return snap;
   }
 
