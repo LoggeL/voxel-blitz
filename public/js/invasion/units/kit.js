@@ -88,7 +88,7 @@
  *                             o.point 0 (round) .. 1 (sharp, default 0.6), o.frame t (hollow frame of
  *                             thickness t), o.bevel
  *   geo.plate(w, h, t, o)     armour plate bent around Y, bulging toward -Z. o.bend radians (0.7)
- *   geo.cross(size, o)        Latin cross emblem in the XY plane. o.d thickness
+ *   geo.cross(size, o)        Latin cross emblem in the XY plane. o.d thickness, o.bevel (0: 24 triangles instead of 216)
  *   geo.slit(w, h, o)         thin amber sensor slit (mat defaults to 'amber'). o.d depth
  *
  * kit.merge(list)   flatten nested arrays of kit geometries (or plain THREE geometries with
@@ -330,8 +330,8 @@ export const geo = Object.freeze({
     return finish(geometry, o);
   },
   cross(size, o = {}) {
-    const t = size * 0.2, d = o.d ?? size * 0.12;
-    const parts = [roundedBox(t, size, d, t * 0.25, 1), roundedBox(size * 0.64, t, d, t * 0.25, 1)];
+    const t = size * 0.2, d = o.d ?? size * 0.12, r = o.bevel ?? t * 0.25;
+    const parts = [roundedBox(t, size, d, r, 1), roundedBox(size * 0.64, t, d, r, 1)];
     parts[1].translate(0, size * 0.16, 0);
     const merged = merge(parts.map(g => finish(g, { mat: o.mat ?? 'brass' })));
     return place(merged, o);
