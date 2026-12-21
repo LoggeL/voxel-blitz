@@ -331,7 +331,7 @@ export const WAR_FX_SHADERS = Object.freeze({
 // ----------------------------------------------------------------------------------------------------- pools
 
 /** One instanced quad draw with its attribute arrays; `set` writes one instance. */
-function quads(name, capacity, layout, [vertexShader, fragmentShader], uniforms, renderOrder, corners) {
+export function quads(name, capacity, layout, [vertexShader, fragmentShader], uniforms, renderOrder, corners) {
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(corners, 3));
   geometry.setIndex([0, 1, 2, 0, 2, 3]);

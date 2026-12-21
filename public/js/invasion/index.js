@@ -81,6 +81,8 @@ import * as pickups from './fx/pickups.js';
 import * as titanWeight from './fx/titan-weight.js';
 import * as wardamage from './fx/wardamage.js';
 import * as outposts from './fx/outposts.js';
+import * as droppods from './fx/droppods.js';
+import * as battlefires from './fx/battlefires.js';
 import * as radio from './radio/index.js';
 import * as tutorial from './tutorial/index.js';
 import * as report from './report/index.js';
@@ -92,7 +94,7 @@ import * as forcefield from './fx/forcefield.js';
 const MODULES = [
   ['router', router], ['finale', finale], ['weakpoints', weakpoints], ['unit-damage', unitDamage], ['forcefield', forcefield], ['structures', structures], ['defences', defences], ['destruction', destruction],
   ['build', build], ['support', support], ['hud', hud], ['audio', audio],
-  ['wardamage', wardamage], ['outposts', outposts], ['sky', sky], ['boss-intro', bossIntro], ['ambience', ambience], ['pickups', pickups], ['titan-weight', titanWeight], ['radio', radio], ['tutorial', tutorial], ['report', report],
+  ['wardamage', wardamage], ['outposts', outposts], ['droppods', droppods], ['battlefires', battlefires], ['sky', sky], ['boss-intro', bossIntro], ['ambience', ambience], ['pickups', pickups], ['titan-weight', titanWeight], ['radio', radio], ['tutorial', tutorial], ['report', report],
 ];
 
 function groundAt(x, y, z) {

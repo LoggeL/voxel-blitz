@@ -209,7 +209,7 @@ park();
 const supply = policy.economy.supply;
 run(4500);
 ok(!op.list().find(r => r.id === center.id).alive, 'the orbital lance destroys it');
-ok(fx('outpost_down').some(row => row[1] === center.id && row.length === 5), 'its end is announced');
+ok(fx('outpost_down').some(row => row[1] === center.id && row.length === 6), 'its end is announced');
 ok(policy.economy.supply >= supply + OUTPOST_RULES.reward, 'the team earns supply');
 {
   const w = op.list().find(r => r.id === center.id);

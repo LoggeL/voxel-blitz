@@ -37,7 +37,7 @@ export function moodFor(state) {
 
 const PRESETS = {
   deep: { skyTop: '#1d1c3b', skyHorizon: '#a44a38', skyMid: '#553550', fog: '#503b44', skyHaze: 0.3,
-    horizonGlow: '#ff5420', horizonGlowStrength: 0.26, sunGlow: 0.24, sunDisc: 0.5,
+    horizonGlow: '#ff5420', horizonGlowStrength: 0.42, sunGlow: 0.24, sunDisc: 0.5,
     cloudLayer: { cover: 0.48, lit: '#b4584a', shade: '#2e2238' },
     skyLight: '#8079aa', groundLight: '#4f3836', sun: '#ff8a58', ambient: 0.7, sunlight: 1.25,
     envIntensity: 0.3, fogScale: 0.72, airFogScale: 1.05,
@@ -45,7 +45,7 @@ const PRESETS = {
     light: { minSky: 0.45, shadow: 0.66 },
     water: { reflection: 0.66, shallow: '#343b4a', deep: '#10161f', tile: 0.22, specular: 0.75 } },
   night: { skyTop: '#050916', skyHorizon: '#1d2842', skyMid: '#0d1429', fog: '#1b2334', skyHaze: 0.3,
-    horizonGlow: '#ff4a14', horizonGlowStrength: 0.1, sunGlow: 0, sunDisc: 0,
+    horizonGlow: '#ff4a14', horizonGlowStrength: 0.26, sunGlow: 0, sunDisc: 0,
     cloudLayer: { cover: 0.3, lit: '#36425f', shade: '#0b0e1b' },
     skyLight: '#8b9fd0', groundLight: '#35343e', sun: '#b4c7ff', ambient: 0.72, sunlight: 0.95,
     envIntensity: 0.22, fogScale: 0.78, airFogScale: 1,
@@ -53,7 +53,7 @@ const PRESETS = {
     light: { minSky: 0.5, shadow: 0.52 },
     water: { reflection: 0.6, shallow: '#1b2838', deep: '#070d17', tile: 0.22, specular: 0.55 } },
   storm: { skyTop: '#04060b', skyHorizon: '#1a1e29', fog: '#1a1f29', skyHaze: 0.55,
-    overcast: 1, deckColor: '#1d222e', horizonGlow: '#ff4210', horizonGlowStrength: 0.12, sunDisc: 0,
+    overcast: 1, deckColor: '#1d222e', horizonGlow: '#ff4210', horizonGlowStrength: 0.24, sunDisc: 0,
     skyLight: '#8d9cb8', groundLight: '#2d3034', sun: '#9fb1d4', ambient: 0.78, sunlight: 0.48,
     envIntensity: 0.22, fogScale: 0.98, airFogScale: 1.2,
     grade: { exposure: 1.1, highlightTint: [-0.006, 0.002, 0.018], shadowTint: [-0.006, 0.002, 0.024], saturation: 0.78, contrast: 1.09 },

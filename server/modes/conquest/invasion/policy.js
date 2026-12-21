@@ -645,6 +645,14 @@ export class InvasionPolicy extends ConquestPolicy {
         const [x, z] = String(action.arg ?? '').split('_').map(Number);
         return { ok: this.droppods.call({ x, z, units: ['acolyte', 'acolyte', 'scythe', 'acolyte', 'acolyte', 'scythe', 'acolyte', 'acolyte'] }), reason: 'spawn' };
       }
+      // blow:<side> brings that fabricator of the front line down, blow:<side>_pylons only its shield.
+      case 'blow': {
+        const [side, part] = String(action.arg ?? '').split('_'), rec = this.outposts.list().find(r => r.alive && r.line === this.lines.front && r.side === side);
+        if (!rec) return { ok: false, reason: 'unknown' };
+        if (part) for (const u of this.outposts.defence(rec.id)?.pylons ?? []) this.units.kill(u);
+        else this.outposts.damage(rec.id, 1e6);
+        return { ok: true };
+      }
       case 'killall':
         for (const u of this.units.list()) this.units.kill(u);
         return { ok: true, reason: null };

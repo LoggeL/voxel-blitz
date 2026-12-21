@@ -166,6 +166,8 @@ d.reset();
 
 // --- the cathedral ----------------------------------------------------------
 peakWrites = 0;
+// The shape of a heap is seeded by the unit's number: this one keeps the heap the checks below were set for.
+units.next = 9;
 kill('cathedral', 160, 130);
 run(8000);
 settle();

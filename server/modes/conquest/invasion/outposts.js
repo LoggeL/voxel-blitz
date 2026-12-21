@@ -13,7 +13,7 @@
 //
 // Replication is `inv_fx` (drawn by public/js/invasion/fx/outposts.js):
 //   ['outpost', id, line, sideName, hp01, x, y, z]   on change and every 2 s while it stands
-//   ['outpost_down', id, x, y, z]                    once, when it blows up
+//   ['outpost_down', id, x, y, z, corner]            once, when it blows up
 //   ['closure', line, sideName, waves, through]      with it: the side is shut for `waves` more waves, through that one
 //   op_shield, op_dome (fabricator/defence.js), op_pd (units/behaviors/bulwark.js), outpost_wreck, war (fabricator/wreck.js)
 // x, y, z is the centre of its footprint at feet level. `closed` of the invasion snapshot lists the shut sides.
@@ -315,7 +315,7 @@ export function createOutposts(policy) {
     defence.remove(rec);
     stats.destroyed++;
     policy.fx.push(['outpost', rec.id, rec.line, rec.side, 0, rec.x, rec.y, rec.z]);
-    policy.fx.push(['outpost_down', rec.id, rec.x, rec.y, rec.z]);
+    policy.fx.push(['outpost_down', rec.id, rec.x, rec.y, rec.z, rec.corner]);
     policy.fx.push(['closure', rec.line, rec.side, RULES.closeWaves, rec.through]);
     policy.waves.onSideClosed?.(rec.line);
     policy.fx.push(['supply', policy.economy.income(RULES.reward), 'outpost']);

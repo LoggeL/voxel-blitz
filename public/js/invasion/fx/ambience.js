@@ -1,7 +1,7 @@
 /**
  * Far-field battle life for Invasion: flak and tracer arcs on the horizon, Choir dropships crossing the far sky
- * toward the front, artillery behind the Forge (+X) and embers and ash drifting near the front, heavier with every
- * wave. Presentation only; nothing here touches gameplay. See the MODULES note in ../index.js.
+ * toward the front, drop pods raining down far behind it, artillery behind the Forge (+X), stray shells and burning
+ * scrap coming down beside the lanes, and embers and ash drifting near the front, heavier with every wave. Presentation only; nothing here touches gameplay. See the MODULES note in ../index.js.
  *
  * Four draw calls, all pooled:
  *   bursts   instanced billboards: flak, gun flashes, exploding dropships, smoke puffs (premultiplied: light + smoke)
@@ -16,10 +16,10 @@ import * as THREE from '../../vendor/three.module.js';
 import { displaySettings } from '../../ui/display-settings.js';
 
 export const AMBIENCE_POOLS = Object.freeze({
-  low: Object.freeze({ bursts: 128, tracers: 176, ships: 7, motes: 300 }),
-  medium: Object.freeze({ bursts: 208, tracers: 320, ships: 10, motes: 700 }),
-  high: Object.freeze({ bursts: 272, tracers: 416, ships: 12, motes: 1100 }),
-  ultra: Object.freeze({ bursts: 320, tracers: 480, ships: 12, motes: 1500 }),
+  low: Object.freeze({ bursts: 160, tracers: 200, ships: 7, motes: 360 }),
+  medium: Object.freeze({ bursts: 288, tracers: 400, ships: 11, motes: 900 }),
+  high: Object.freeze({ bursts: 400, tracers: 560, ships: 14, motes: 1500 }),
+  ultra: Object.freeze({ bursts: 480, tracers: 640, ships: 14, motes: 2000 }),
 });
 
 const FLAK = 0, FLASH = 1, KILL = 2, PUFF = 3;
@@ -528,7 +528,7 @@ export function create(ctx) {
   // ------------------------------------------------------------------------------------------ battle director
   let clock = 0;
   let intensity = 0.15, boost = 0, density = 0;
-  let nextFlak = 1.2, nextFire = 0.6, nextSalvo = 2.2, nextShips = 1.5;
+  let nextFlak = 1.2, nextFire = 0.6, nextSalvo = 2.2, nextShips = 1.5, nextPods = 6, nextStray = 3;
   let phase = null;
   let disposed = false;
 
@@ -677,6 +677,63 @@ export function create(ctx) {
     if (intensity > 0.2 && rand() < 0.7) ctx.app?.conquestSoundscape?.artillery?.([x, y, z]);
   }
 
+  /** Decorative drop pods: a stick of burning streaks into the far country, each ending in a flash and a smoke. */
+  function podRain() {
+    const side = rand();
+    let x, z;
+    if (side < 0.5) [x, z] = [between(east + 120, east + 700), between(-320, depth + 320)];
+    else {
+      const s = side < 0.75 ? -1 : 1, edge = s < 0 ? 0 : depth;
+      [x, z] = [front.x + between(60, 700), edge + s * between(260, 640)];
+    }
+    const count = 3 + Math.floor(rand() * (2 + 4 * intensity));
+    for (let i = 0; i < count; i++) {
+      const px = x + between(-110, 110), pz = z + between(-110, 110), born = clock + i * between(0.25, 0.6);
+      const fall = between(3.4, 4.4), top = between(430, 560), vx = between(-34, -18), vz = between(-8, 8), low = 45;
+      tracer(SHELL, px - vx * fall, top, pz - vz * fall, born, vx, (low - top) / fall, vz, fall * 1.02, 0, 0.42, 1.9);
+      // The trail hangs in the sky after it.
+      for (let k = 0; k < 4; k++) {
+        const t = fall * (0.3 + k * 0.17);
+        burst(PUFF, px - vx * (fall - t), top + (low - top) * t / fall, pz - vz * (fall - t), born + t, between(4, 6), between(7, 11));
+      }
+      burst(FLASH, px, low + 4, pz, born + fall, 0.9, between(70, 110));
+      burst(KILL, px, low, pz, born + fall, between(5, 7), between(26, 38), 0, 9, 0);
+    }
+  }
+
+  /** A stray shell, or a burning piece of something shot down, comes to ground beside the fight. */
+  function stray(camera) {
+    const eye = camera?.position;
+    if (!eye) return;
+    for (let tries = 0; tries < 6; tries++) {
+      const a = between(-1.3, 1.3), r = between(90, 230), x = eye.x + Math.cos(a) * r, z = eye.z + Math.sin(a) * r;
+      if (z < 6 || z > depth - 6 || x > east + 200 || laneDistance(x, z) < 26) continue;
+      const y = ctx.groundAt ? ctx.groundAt(x, 94, z) : front.y;
+      if (!(y > 1 && y < 90)) continue;
+      const scrap = rand() < 0.45, fall = scrap ? between(3, 4.2) : 1.1, vx = scrap ? between(-16, -6) : between(-120, -70), vz = between(-12, 12);
+      const drop = scrap ? between(26, 34) : between(130, 170), t = clock + 0.05, gravity = scrap ? 9 : 0;
+      tracer(SHELL, x - vx * fall, y + drop * fall + 0.5 * gravity * fall * fall, z - vz * fall, t, vx, -drop, vz, fall, gravity, scrap ? 0.5 : 0.2, scrap ? 0.5 : 0.35);
+      if (scrap) for (let k = 0; k < 5; k++) {
+        const s = fall * (0.35 + k * 0.13), left = fall - s;
+        burst(PUFF, x - vx * left, y + drop * left + 0.5 * gravity * (fall * fall - s * s), z - vz * left, t + s, between(2.4, 3.6), between(2.2, 3.6));
+      }
+      burst(FLASH, x, y + 1.5, z, t + fall, 0.7, scrap ? 14 : 24);
+      burst(KILL, x, y + 1.5, z, t + fall, between(4, 6), scrap ? 6 : 10, 0, scrap ? 3 : 7, 0);
+      burst(PUFF, x, y + 2, z, t + fall + 0.15, between(4, 6), scrap ? 5 : 9);
+      return;
+    }
+  }
+
+  const laneSegments = (ctx.mapMeta?.invasion?.lines ?? []).flatMap(line => (line.lanes ?? []).flatMap(lane => (lane.points ?? []).slice(1).map((b, i) => [lane.points[i], b])));
+  function laneDistance(x, z) {
+    let best = Infinity;
+    for (const [a, b] of laneSegments) {
+      const dx = b[0] - a[0], dz = b[1] - a[1], k = clamp01(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1));
+      best = Math.min(best, Math.hypot(x - a[0] - dx * k, z - a[1] - dz * k));
+    }
+    return best;
+  }
+
   function updateShips() {
     const elapsed = clock;
     for (let i = 0; i < ships.length; i++) {
@@ -759,15 +816,15 @@ export function create(ctx) {
       const busy = intensity * (reduced ? 0.6 : 1);
       if (clock >= nextFlak) {
         flakCluster();
-        nextFlak = clock + lerp(3.8, 0.75, busy) * between(0.6, 1.4);
+        nextFlak = clock + lerp(3.4, 0.7, busy) * between(0.6, 1.4);
       }
       if (clock >= nextFire) {
         fireStream();
-        nextFire = clock + lerp(4.2, 0.85, busy) * between(0.6, 1.4);
+        nextFire = clock + lerp(3.4, 0.62, busy) * between(0.6, 1.4);
       }
       if (clock >= nextSalvo) {
         salvo();
-        nextSalvo = clock + lerp(10, 2.1, busy) * between(0.6, 1.5);
+        nextSalvo = clock + lerp(8, 1.6, busy) * between(0.6, 1.5);
       }
       if (clock >= nextShips) {
         if (state?.phase !== 'victory') {
@@ -776,6 +833,14 @@ export function create(ctx) {
           else launchShips();
         }
         nextShips = clock + lerp(28, 8, busy) * between(0.7, 1.3);
+      }
+      if (clock >= nextPods) {
+        if (state?.phase !== 'victory') podRain();
+        nextPods = clock + lerp(34, 9, busy) * between(0.7, 1.4);
+      }
+      if (clock >= nextStray) {
+        if (state?.phase !== 'victory') stray(camera);
+        nextStray = clock + lerp(16, 2.6, busy) * between(0.6, 1.5);
       }
       updateShips();
 

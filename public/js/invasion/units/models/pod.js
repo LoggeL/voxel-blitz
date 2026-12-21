@@ -152,14 +152,18 @@ export default {
   frame(u, dt, ctx) {
     const fx = ctx?.fx, S = K.anim.STATE;
     if (!fx || (u.state !== S.JUMP && u.state !== S.DYING)) return;
-    const d = u.data;
-    d.trailAt = (d.trailAt ?? 0) - dt;
-    if (d.trailAt > 0) return;
-    d.trailAt = 0.035;
-    const at = d.trail ??= [0, 0, 0];
-    at[0] = u.x; at[1] = u.y + 4.6; at[2] = u.z;
-    fx.emit('fire', at, { count: 2, scale: 2.6, spread: 1.4 });
-    fx.emit('smoke', at, { count: 1, scale: 1.5 });
-    if (u.dist < 160) fx.emit('ember', at, { count: 2, scale: 2 });
+    // Laid by distance, so the trail has no gaps however fast it falls.
+    const d = u.data, last = d.trail ??= [u.x, u.y + 4, u.z], at = d.puff ??= [0, 0, 0];
+    const dx = u.x - last[0], dy = u.y + 4 - last[1], dz = u.z - last[2], length = Math.hypot(dx, dy, dz);
+    if (length < 1.2) return;
+    const n = Math.min(8, Math.floor(length / 1.2));
+    for (let i = 1; i <= n; i++) {
+      const k = i / n;
+      at[0] = last[0] + dx * k; at[1] = last[1] + dy * k; at[2] = last[2] + dz * k;
+      fx.emit('fire', at, { count: 2, scale: 2.2, spread: 2 });
+      if (i % 2) fx.emit('smokeColumn', at, { count: 1, scale: 0.62, speed: 0.4 });
+    }
+    if (u.dist < 160) fx.emit('ember', at, { count: 4, scale: 2 });
+    last[0] = u.x; last[1] = u.y + 4; last[2] = u.z;
   },
 };
