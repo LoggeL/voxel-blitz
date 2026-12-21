@@ -3,12 +3,12 @@
  * import: what the client was sent about each unit, at the place it is drawn.
  *   light, medium  a small dot       flyers  a hollow triangle
  *   heavy          a diamond         bosses  a ringed diamond, pinned to the minimap's rim when out of range
- * An ascended unit wears a pale rim.
+ * An ascended unit wears a pale rim, the leader of a band a halo.
  */
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
 import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
 
-const RED = '#ff4b4b', DARK = '#1a0606', ASCENDED = '#fff1c4';
+const RED = '#ff4b4b', DARK = '#1a0606', ASCENDED = '#fff1c4', HALO = '#ffb13d';
 export const RADAR_RANKS = Object.freeze(['light', 'medium', 'heavy', 'boss']);
 
 /** 'light' | 'medium' | 'heavy' | 'boss' of a unit definition; the miniboss counts as a boss. */
@@ -27,6 +27,7 @@ export function radarContacts(units, out = []) {
     c.rank = radarRank(unit.def);
     c.air = unit.def.nav === 'air';
     c.elite = unit.scale > 1;
+    c.leader = (unit.flags & 1) === 1;
   }
   out.length = n;
   return out.sort((a, b) => RADAR_RANKS.indexOf(a.rank) - RADAR_RANKS.indexOf(b.rank));
@@ -47,7 +48,7 @@ function trace(ctx, c, x, y, r) {
 export function paintContacts(ctx, contacts, place, { scale = 1, nowMs = 0 } = {}) {
   if (!contacts?.length) return 0;
   const looks = new Map();
-  let drawn = 0;
+  let drawn = 0, halos = null;
   for (const c of contacts) {
     const at = place(c);
     if (!at) continue;
@@ -56,6 +57,7 @@ export function paintContacts(ctx, contacts, place, { scale = 1, nowMs = 0 } = {
     let look = looks.get(key);
     if (!look) looks.set(key, look = { rank: c.rank, air: c.air, elite: c.elite, list: [] });
     look.list.push([c, at]);
+    if (c.leader) (halos ??= []).push([at, (SIZE[c.rank] + 2.2) * scale]);
   }
   ctx.save();
   ctx.lineJoin = 'round';
@@ -74,6 +76,11 @@ export function paintContacts(ctx, contacts, place, { scale = 1, nowMs = 0 } = {
     const ring = r + (2.5 + 1.5 * Math.sin(nowMs / 220)) * scale;
     for (const [, at] of list) { ctx.moveTo(at.x + ring, at.y); ctx.arc(at.x, at.y, ring, 0, Math.PI * 2); }
     ctx.strokeStyle = RED; ctx.lineWidth = 1.4 * scale; ctx.stroke();
+  }
+  if (halos) {
+    ctx.beginPath();
+    for (const [at, r] of halos) { ctx.moveTo(at.x + r, at.y); ctx.arc(at.x, at.y, r, 0, Math.PI * 2); }
+    ctx.strokeStyle = HALO; ctx.lineWidth = 1.2 * scale; ctx.stroke();
   }
   ctx.restore();
   return drawn;

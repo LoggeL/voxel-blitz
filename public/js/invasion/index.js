@@ -90,10 +90,11 @@ import * as report from './report/index.js';
 import * as unitDamage from './fx/unit-damage.js';
 import * as weakpoints from './fx/weakpoints.js';
 import * as forcefield from './fx/forcefield.js';
+import * as leaders from './fx/leaders.js';
 
 // The router is first: it installs ctx.fx for the others.
 const MODULES = [
-  ['router', router], ['finale', finale], ['weakpoints', weakpoints], ['unit-damage', unitDamage], ['forcefield', forcefield], ['structures', structures], ['defences', defences], ['destruction', destruction],
+  ['router', router], ['finale', finale], ['weakpoints', weakpoints], ['unit-damage', unitDamage], ['forcefield', forcefield], ['leaders', leaders], ['structures', structures], ['defences', defences], ['destruction', destruction],
   ['build', build], ['support', support], ['hud', hud], ['audio', audio],
   ['wardamage', wardamage], ['outposts', outposts], ['droppods', droppods], ['battlefires', battlefires], ['sky', sky], ['boss-intro', bossIntro], ['ambience', ambience], ['pickups', pickups], ['titan-weight', titanWeight], ['radio', radio], ['tutorial', tutorial], ['report', report],
 ];

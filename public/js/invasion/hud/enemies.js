@@ -18,7 +18,7 @@ export const CONTACT_INFO = Object.freeze({
   censer: { role: 'MORTAR', tip: 'Lobs shells over your wall. Weak point: censer core.' },
   seraph: { role: 'GUNSHIP', tip: 'Rocket pods. Shoot two rotors off and it crashes.' },
   plowshare: { role: 'SIEGE RAM', tip: 'Charges a wide breach. Tank traps stop it, weak point: rear radiator.' },
-  abbot: { role: 'SIEGE TANK', tip: 'Cannon and coax. Use anti-tank weapons, weak point: rear core.' },
+  abbot: { role: 'SIEGE TANK', tip: 'Anti-tank weapons. The rear furnace opens when it vents, after every second shell. Wait out the backblast.' },
   organist: { role: 'ARTILLERY', tip: 'Telegraphed barrages on walls and posts. Weak point: pipe core.' },
   cathedral: { role: 'SIEGE TITAN', tip: 'Walks through walls. Break the knee cores, then the heart.' },
   vigil: { role: 'FIELD TURRET', tip: 'Holds ground it has taken. Break its sight line, weak point: the lantern on top.' },

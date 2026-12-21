@@ -26,6 +26,27 @@ export const LINES = Object.freeze({
     'You are late, soldier. We hold {name}. Get on the line.',
   ]),
 
+  'sight.leader': medium([
+    'See the halo? That one gives the orders. Drop it and the rest lose their heads.',
+    'The one with the halo leads that band. Kill it first.',
+  ]),
+  'band.flank': line('warn', 56, 6000, [
+    'Runners are leaving the main body. They are coming around the side.',
+    'The band is splitting up. Watch your flanks.',
+  ]),
+  'band.retreat': line('info', 40, 6000, [
+    'They are breaking off under smoke. They will be back.',
+    'That band is pulling out. Use the time.',
+  ]),
+  'band.disorder': line('info', 46, 5000, [
+    'Their leader is down. Push them while they have no orders.',
+    'Leader down. They are lost for a few seconds, hit them now.',
+  ]),
+  reserves: line('danger', 68, 9000, [
+    'They are sending their reserves. You are holding too well for them.',
+    'Reserves on the way. The Choir wants this line.',
+  ]),
+
   'wave.1': wave([
     'Wave one. MITES and ACOLYTES from the east. Let them come to your guns.',
     'Here they come. Crawlers in front, riflemen behind. Stay on the wall.',

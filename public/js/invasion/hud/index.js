@@ -82,6 +82,10 @@ function buildDom() {
   const bossHp = el('span', 'inv-boss-hp', bossRow);
   const bossParts = el('div', 'inv-boss-parts', bossBody);
   const bossCores = el('div', 'inv-boss-cores', bossBody);
+  const bossPhase = el('div', 'inv-boss-phase', bossBody);
+  bossPhase.hidden = true;
+  const bossPhaseText = el('b', '', bossPhase);
+  const bossPhaseFill = el('i', '', el('span', '', bossPhase));
 
   const banner = el('div', 'inv-banner', top);
   banner.hidden = true;
@@ -138,7 +142,7 @@ function buildDom() {
 
   return { root, top, lines, diamonds, wave, extra, label, value, info, front, frontSides, frontTitle, frontText, frontClosed,
     ready, readyButton, readyLabel, readyCount, readyWho,
-    boss, bossName, bossFill, bossHp, bossParts, bossCores,
+    boss, bossName, bossFill, bossHp, bossParts, bossCores, bossPhase, bossPhaseText, bossPhaseFill,
     banner, bannerTitle, bannerDetail, bannerText, bannerArrow, bannerDistance,
     alert, alertArrow, alertTitle, alertDetail, alertFill,
     left, leftLabel, leftMarks,
@@ -312,6 +316,11 @@ export function create(ctx) {
     setText(dom.bossHp, model.hp);
     chips(dom.bossParts, model.parts);
     coreLines(dom.bossCores, model.cores);
+    show(dom.bossPhase, !!model.phase);
+    if (!model.phase) return;
+    setData(dom.bossPhase, 'open', String(model.phase.open));
+    setText(dom.bossPhaseText, model.phase.text);
+    dom.bossPhaseFill.style.width = `${(model.phase.left * 100).toFixed(1)}%`;
   }
 
   function drawBanner(frame, now) {

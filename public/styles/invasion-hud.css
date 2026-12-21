@@ -161,6 +161,14 @@ body:has(.invb:not([hidden]) :is(.invb-verdict, .invb-card):not([hidden])) .vb-c
 .inv-core[data-status="closed"] { color: var(--inv-amber); }
 .inv-core[data-status="exposed"] { color: #fff; text-shadow: 0 0 8px var(--inv-orange), 0 0 2px var(--inv-orange); }
 
+/* What the boss is doing, over the time it takes: amber while it is dangerous, white hot while it is open. */
+.inv-boss-phase { display: flex; align-items: center; gap: 10px; color: var(--inv-amber); }
+.inv-boss-phase[hidden] { display: none; }
+.inv-boss-phase b { flex: none; min-width: 168px; font-size: 10px; font-weight: 700; letter-spacing: 1.8px; line-height: 12px; }
+.inv-boss-phase span { flex: 1; height: 4px; background: #2a1408; border-radius: 2px; overflow: hidden; }
+.inv-boss-phase i { display: block; height: 100%; background: currentColor; transition: width 120ms linear; }
+.inv-boss-phase[data-open="true"] { color: #fff; text-shadow: 0 0 8px var(--inv-orange); }
+
 /* ------------------------------------------------------------ banners */
 .inv-banner {
   --tone: var(--inv-orange);
@@ -281,6 +289,7 @@ body:has(#scoreboard.is-touch-open) .inv-hud { visibility: hidden; }
 .vb-touch-mode .inv-part { padding: 0 3px 4px; }
 .vb-touch-mode .inv-part b { font-size: 8px; letter-spacing: 0.3px; line-height: 10px; }
 .vb-touch-mode .inv-part i { height: 2px; }
+.vb-touch-mode .inv-boss-phase b { min-width: 0; font-size: 8px; letter-spacing: 1px; line-height: 10px; }
 .vb-touch-mode .inv-core { font-size: 8px; letter-spacing: 1px; line-height: 10px; }
 .vb-touch-mode .inv-banner { min-width: 0; gap: 8px; padding: 5px 10px; }
 .vb-touch-mode .inv-banner-title { font-size: 15px; letter-spacing: 1.8px; }

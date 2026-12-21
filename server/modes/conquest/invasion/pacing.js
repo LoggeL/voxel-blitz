@@ -13,9 +13,9 @@ export const PACING_RULES = Object.freeze({
   /** Seconds after which half of the stress from losses is gone. */
   halfLifeS: 35,
   /** The next push is called at this share of the last one: [calm, stressed]. */
-  clearShare: Object.freeze([0.55, 0.15]),
+  clearShare: Object.freeze([0.72, 0.15]),
   /** The lull before it, ms: [calm, stressed]. */
-  lullMs: Object.freeze([4500, 14000]),
+  lullMs: Object.freeze([3000, 14000]),
   /** Reserves come only below this stress, for the first time in this wave, and in these portions of the wave's budget. */
   calmBelow: 0.3,
   reserveFrom: 2,

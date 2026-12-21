@@ -233,7 +233,7 @@ export const MG_SPEC = Object.freeze({
   weapon: 'mgturret', cls: 'small', range: 46, minRange: 0.9, pivotY: 3.55, muzzle: 1.25,
   // Depresses far enough to reach a mite or an acolyte chewing on its own plinth.
   pitch: Object.freeze([-1.4, 0.95]), turn: 4.6, aligned: 0.16,
-  damage: 15, spread: 0.018, burst: 6, burstGapMs: 95, intervalMs: 800, speed: 0,
+  damage: 13, spread: 0.018, burst: 6, burstGapMs: 95, intervalMs: 850, speed: 0,
   weakFirst: false, splash: null, bossWeight: 8,
   weight: Object.freeze({ light: 1, medium: 1.6, heavy: 6, siege: 10 }),
 });

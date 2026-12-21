@@ -19,8 +19,12 @@ const SIDES = { north: 'north', center: 'east', south: 'south' };
 const WORDS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
 /** A unit this close counts as seen even outside the view cone (it is on top of the player). */
 const NEAR = 45;
+/** The halo of a band's leader can be made out from here. */
+const LEADER_NEAR = 70;
 
 const count = n => ({ left: WORDS[n] ?? String(n), Left: (WORDS[n] ?? String(n)).replace(/^./, c => c.toUpperCase()) });
+/** What a warband does that the radio calls out (server: units/squads/index.js). */
+const BAND_CALLS = new Set(['flank', 'retreat', 'disorder']);
 const over = phase => phase === 'victory' || phase === 'defeat';
 /** How far away a unit of this size is recognisable. */
 export const sightRange = def => Math.min(260, 85 + (def.height ?? 2) * 25);
@@ -225,6 +229,9 @@ export class RadioTriggers {
         this.say(`boss.${id}.down`, { key: `boss.down:${id}`, cooldown: 15000 });
         break;
       }
+      // [band, what, leader, x, y, z, units]: only what the squad can act on.
+      case 'band': if (BAND_CALLS.has(entry[1])) this.say(`band.${entry[1]}`, { key: `band.${entry[1]}`, cooldown: 45000 }); break;
+      case 'reserves': this.say('reserves', { key: 'reserves', cooldown: 60000 }); break;
       case 'ally': this._ally(entry); break;
       default: break;
     }
@@ -250,8 +257,11 @@ export class RadioTriggers {
     if (!eye || !Number.isFinite(eye.x) || !Number.isFinite(eye.z)) return;
     for (const unit of units) {
       const def = unit?.def, id = def?.id;
-      if (!id || this.sighted.has(id) || !unit.present || unit.state === UNIT_STATE.DYING) continue;
+      if (!id || !unit.present || unit.state === UNIT_STATE.DYING) continue;
       const distance = Math.hypot(unit.x - eye.x, unit.z - eye.z);
+      if ((unit.flags & 1) && unit.visible && distance < LEADER_NEAR && !this.sighted.has('leader')
+        && this.say('sight.leader', { key: 'sight:leader', onDrop: () => this.sighted.delete('leader') })) this.sighted.add('leader');
+      if (this.sighted.has(id)) continue;
       if (!(distance < NEAR || (unit.visible && distance < sightRange(def)))) continue;
       // A line that never made it on air (queue full, too old) may be called at a later sighting.
       if (this.say(`sight.${id}`, { key: `sight:${id}`, onDrop: () => this.sighted.delete(id) })) this.sighted.add(id);

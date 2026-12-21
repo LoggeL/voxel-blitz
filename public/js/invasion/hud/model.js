@@ -75,6 +75,13 @@ export const partLabel = id => String(id).replace(/([a-z])([A-Z])/g, '$1 $2').to
 
 const CORE_TEXT = Object.freeze({ armored: 'ARMORED', closed: 'CLOSED', exposed: 'EXPOSED' });
 
+/** What a boss is doing right now, by the `id` of state.boss.phase: the words, and whether it is the time to hit it. */
+const PHASE_TEXT = Object.freeze({
+  aim: ['LAYING THE CANNON', false], backblast: ['BACKBLAST · STAY CLEAR', false], vent: ['FURNACE OPEN', true],
+  kneel: ['KNEELING', false], heart: ['HEART OPEN', true], slam: ['SLAM · STAY CLEAR', false], march: ['ON THE MARCH', false],
+  gate: ['GATE OPENING', false], furnace: ['FURNACE OPEN', true],
+});
+
 /**
  * state.boss as bar, part chips and core lines. A part is a weak point when its zone is marked weak and a gun
  * otherwise; `hp` is its health 0..1 (the server's, or whole/gone for a server that sends only `alive`). A core
@@ -99,8 +106,15 @@ export function bossModel(state) {
     cores.push({ id: core.id, label: partLabel(core.id), status: core.status, text: `${partLabel(core.id)} ${word}${left}` });
   }
   const hp = Math.max(0, boss.hp);
-  return { name: boss.name, title: BOSS_TITLES[boss.name] ?? 'WAR ENGINE', fraction: clamp01(hp / boss.maxHp),
+  return { name: boss.name, title: BOSS_TITLES[boss.name] ?? 'WAR ENGINE', phase: phaseOf(boss.phase), fraction: clamp01(hp / boss.maxHp),
     hp: `${count(hp)} / ${count(boss.maxHp)}`, parts, cores };
+}
+
+/** { text, open, left: share of its time still to run }, or null. */
+function phaseOf(phase) {
+  const words = PHASE_TEXT[phase?.id];
+  if (!words || !(phase.of > 0)) return null;
+  return { text: words[0], open: words[1], left: clamp01(phase.ms / phase.of) };
 }
 
 /** The middle of the entry `side` of the front line, from the map statics, or null. */

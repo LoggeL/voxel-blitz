@@ -248,6 +248,15 @@ function buildCore(kit) {
   ];
 }
 
+/** Half of the furnace door: a ribbed plate that slides behind the cheek while the core is open. */
+function buildShutter(kit, s) {
+  const { geo } = kit;
+  const out = [geo.box(0.62, 1.16, 0.09, { mat: 'steel', bevel: 0.03, at: [s * 0.315, 1.48, 3.62] }),
+    geo.box(0.07, 1.16, 0.12, { mat: 'brass', bevel: 0, at: [s * 0.045, 1.48, 3.63] })];
+  for (const y of [1.12, 1.48, 1.84]) out.push(geo.box(0.46, 0.06, 0.12, { mat: 'dark', bevel: 0, at: [s * 0.33, y, 3.63] }));
+  return out;
+}
+
 function buildBanners(kit) {
   const { geo } = kit, out = [];
   for (const s of [-1, 1]) {
@@ -459,7 +468,7 @@ export default {
       { name: 'trackR', parent: 0, pivot: [TRACK_X, AXLE_Y, 0], geometry: buildTrack(kit, 1), shadow: true },
       end('idlerR', 4, 1, false),
       end('sprocketR', 4, 1, true),
-      { name: 'hull', parent: 0, pivot: [0, 1.2, 0], geometry: [buildHull(kit), buildCore(kit)], shadow: true },
+      { name: 'hull', parent: 0, pivot: [0, 1.2, 0], geometry: buildHull(kit), shadow: true },
       { name: 'banners', parent: 7, pivot: [0, 2.2, -0.55], geometry: buildBanners(kit), shadow: false },
       { name: 'turret', parent: 7, pivot: [0, 2.42, -0.05], geometry: [buildTurret(kit), buildLappets(kit)], shadow: true },
       { name: 'gun', parent: 9, pivot: [0, y, -1.2], geometry: buildMantlet(kit), shadow: true },
@@ -470,6 +479,9 @@ export default {
       { name: 'coaxFlash', parent: 10, pivot: [COAX_X, COAX_Y, COAX_MUZZLE_Z], geometry: buildFlash(kit, COAX_X, COAX_Y, COAX_MUZZLE_Z, 0.46, 5), shadow: false },
       { name: 'sponsonL', parent: 7, pivot: [-1.45, 2.0, -2.0], geometry: buildSponson(kit, -1), shadow: false },
       { name: 'sponsonR', parent: 7, pivot: [1.45, 2.0, -2.0], geometry: buildSponson(kit, 1), shadow: false },
+      { name: 'core', parent: 7, pivot: [0, 1.48, 3.32], geometry: buildCore(kit), shadow: false },
+      { name: 'shutterL', parent: 7, pivot: [-0.3, 1.48, 3.5], geometry: buildShutter(kit, -1), shadow: false },
+      { name: 'shutterR', parent: 7, pivot: [0.3, 1.48, 3.5], geometry: buildShutter(kit, 1), shadow: false },
     ] };
   },
 
@@ -623,7 +635,13 @@ export default {
     p.move('chassis', 0, 0, chassisZ);
     p.move('hull', 0, bob, hullZ);
     p.rot('hull', pitch, 0, roll);
-    p.glow('hull', Math.max(hullK, coreK) + charge * 0.6);
+    p.glow('hull', hullK + charge * 0.6);
+    // The furnace door follows the zone's `states` (shared/invasion/units/abbot.js).
+    const open = st === S.WINDUP || st === S.ATTACK || st === S.STAGGER || st === S.SPECIAL2 || dying ? 1 : 0;
+    d.door = (d.door ?? open) + (open - (d.door ?? open)) * (1 - Math.exp(-dt * 11));
+    p.glow('core', 0.15 + (coreK + charge * 0.6 - 0.15) * d.door);
+    p.move('shutterL', -0.6 * d.door, 0, -0.14 * d.door);
+    p.move('shutterR', 0.6 * d.door, 0, -0.14 * d.door);
     p.move('turret', turretX, turretY, stroke * 0.07);
     p.rot('turret', turretRX, yaw, turretRZ);
     p.glow('turret', turretK);

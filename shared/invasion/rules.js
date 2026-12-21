@@ -83,7 +83,7 @@ export const INVASION_RULES = Object.freeze({
      * flat from the sixth on, where the heavies carry the pressure. Wave 10 is low on purpose:
      * the BASILICA comes on top of it.
      */
-    points: Object.freeze([76, 128, 184, 240, 284, 290, 300, 310, 320, 270, 360, 404]),
+    points: Object.freeze([76, 132, 200, 280, 340, 390, 415, 440, 440, 360, 460, 510]),
     humanBase: 0.7,
     perHuman: 0.3,
     // An allied bot is worth a sixth of a human: they soak fire and add a little, but do not call for more of the Choir.
@@ -132,7 +132,7 @@ export const INVASION_RULES = Object.freeze({
  * the game as tuned above.
  */
 export const INVASION_DIFFICULTIES = Object.freeze({
-  recruit: Object.freeze({ name: 'RECRUIT', budget: 0.55, hp: 0.6, damage: 0.4, income: 1.4, elite: 0.6 }),
+  recruit: Object.freeze({ name: 'RECRUIT', budget: 0.65, hp: 0.6, damage: 0.4, income: 1.4, elite: 0.6 }),
   veteran: Object.freeze({ name: 'VETERAN', budget: 1, hp: 1, damage: 1, income: 1, elite: 1 }),
   nightmare: Object.freeze({ name: 'NIGHTMARE', budget: 1.35, hp: 1.3, damage: 1.4, income: 0.85, elite: 1.4 }),
 });
@@ -214,9 +214,9 @@ export const WAVE_PLANS = Object.freeze([
   ]),
   wave('SERAPH STORM', 'air', [
     push(0.2, 'north+center+south', { moth: 4, candle: 0.2, mite: 4, zealot: 2, scythe: 2 }, { moth: 1 }),
-    push(0.3, 'north', { seraph: 1, deacon: 3, hound: 2 }, { moth: 1 }),
+    push(0.3, 'north', { seraph: 1.5, deacon: 3, hound: 2 }, { moth: 1 }),
     push(0.25, 'south', { ark: 1, deacon: 3, moth: 3, acolyte: 2 }, { moth: 1 }),
-    push(0.25, 'center', { seraph: 1, templar: 1.2, cantor: 2, acolyte: 3, warden: 1 }, { moth: 1 }),
+    push(0.25, 'center', { seraph: 1, templar: 1.5, cantor: 3, acolyte: 3, warden: 1 }, { moth: 1 }),
   ]),
   wave('THE RAM', 'breach', [
     push(0.2, 'south', { hound: 4, scythe: 3, zealot: 2, moth: 2, candle: 0.2 }, { moth: 2 }),

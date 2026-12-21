@@ -143,6 +143,7 @@ export class UnitView {
       }
       unit.seen = true;
       unit.goneAt = null;
+      unit.flags = d.flags;
       const samples = unit.samples;
       const s = samples.length >= SAMPLES ? samples.shift() : {};
       s.t = t; s.x = d.x; s.y = d.y; s.z = d.z; s.yaw = d.yaw; s.state = d.state; s.hp = d.hp; s.parts = d.parts;
