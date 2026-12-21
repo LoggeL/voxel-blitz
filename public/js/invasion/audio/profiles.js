@@ -35,6 +35,7 @@ export const PROFILES = Object.freeze({
   mason: P(1.4, 'walk', 0.9, 'servo', 280, 55),
   candle: P(0.3, 'fly', 0, 'buzz', 420, 55),
   zealot: P(1, 'walk', 0.85, 'servo', 470, 45),
+  templar: P(1.8, 'walk', 0.85, 'servo', 205, 80),
 });
 
 const derived = new Map();

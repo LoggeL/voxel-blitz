@@ -125,6 +125,7 @@ Schwachstellen ignorieren die Klasse): `light` 1,0 · `medium` 0,6 ·
 | `cathedral` | CATHEDRAL | siege | 14000 | 1,0 | 24 | Boss: vier Geschütze, Stampfer, wirft Mites aus, läuft durch Mauern | Kniekerne, danach Herzkern | 12 |
 | `candle` | CANDLE | light | 45 | 12,0 | 0,6 | Selbstmorddrohne im Schwarm (3-6): Bogenflug, Sturz, Sprengung bei Kontakt; ein Flügel weg taumelt und verfehlt, beide weg stürzt mit 0,6 s Zischen | Flügel (je 20 HP) | 4 |
 | `zealot` | ZEALOT | light | 90 | 4,6 | 1,9 | Läuft im Rudel an und sprüht mit schlechter Zielgenauigkeit (unterdrückt, kratzt Fahrzeuge), beißt im Nahkampf | Gewehr (weg: beißt nur noch), Munitionskiste (Treffer: stolpert) | 2 |
+| `templar` | TEMPLAR | medium | 1300 | 2,3 | 2,9 | Belagerungsritter: Torschild, langer Feuerstoß aus der Drehkanone hält eine ganze Stellung nieder | Helm, Munitionstrommel am Rücken, Brustofen beim Entlüften | 5 |
 
 HP sind Grundwerte (VETERAN, ein Mensch). Bei der CATHEDRAL sind die 14.000 HP
 nur der Herzkern; dazu haben die vier Kniekerne je 3.000 und die vier
@@ -152,6 +153,28 @@ eine Folge auf dem Server, und das Modell wirft das Teil sichtbar ab:
   alles vor dem Rumpf in Reichweite; weg = diese Seite schweigt. Ketten wie bisher.
 - **ORGANIST**: Wangenkanonen (je 600 HP, Kugeln 30 %) werfen alle paar Sekunden
   eine Granate auf Ziele im Nahbereich vor dem Rumpf; weg = diese Seite schweigt.
+
+### TEMPLAR
+
+Schwere Elite zwischen WARDEN und STILT, für wenige Stück pro Vorstoß gedacht.
+Takt: Anlauf 1,1 s (Läufe drehen hoch, Ring dort, wo der Stoß beginnt), 3,2 s
+Dauerfeuer, 2,6 s Entlüften. Der Stoß beginnt 5,5 m vor dem Ziel und wandert mit
+3,4 m/s heran, langsamer als ein laufender Soldat; ein Treffer kostet höchstens
+6 HP. Wer in Deckung geht, dessen letzter Platz bleibt unter Feuer; leichte
+Einheiten im Umkreis von 14 m laufen solange 25 % schneller. Bevorzugt werden
+stehende Spieler, dann Geschütze.
+
+Der Körper zeigt dahin, wo der Schild steht: Er dreht sich spät (0,45 s) und langsam
+zu dem, der gerade am meisten Schaden macht, und nimmt die Kanone mit (sie
+schwenkt nur 57 Grad zu jeder Seite). Ein Schütze an der Flanke zieht den Stoß aus
+der Bahn, zwei öffnen ihn. Der Schild hält 95 % der Kugeln und die Hälfte einer
+Explosion vom Körper ab. Beim Entlüften und bei jeder Betäubung ist der Brustofen
+offen: doppelter Schaden ohne Panzerung.
+
+ASCENDED (EXHAUST): 1 s nach Beginn des Entlüftens bläst er die Hitze in einem
+Ring von 4,8 m ab. Erst danach heranlaufen, oder vorher die Trommel zerstören.
+Dateien: `behaviors/templar.js`, `elite/templar.js`, Modell `models/templar.js` mit
+`models/_templar-body.js`, Test `tools/invasion/units/templar-test.mjs`.
 
 ### Rauch und Luft
 
@@ -196,6 +219,7 @@ der Einheit; die Codex-Seite liest sie aus den Definitionen.
 | SEXTON | Bohrarm links / rechts (je 240) | Bohrt nur noch mit 50 % (ein Arm) oder 20 % (kein Arm), Schlag kürzer und schwächer |
 | SERAPH | Rotoren (je 420, Schwachstelle), Raketenkästen (je 240) | Ein Rotor: langsamer und betäubt, zwei: Absturz. Fehlende Kästen: weniger Raketen, ohne beide stürzt er sich im Sturzflug auf das Ziel |
 | ARK | Triebwerke (je 900, Schwachstelle) | Ein Triebwerk: tiefer, 65 % Tempo, langsamere Absetzer. Beide: Absturz |
+| TEMPLAR | Schild (600), Drehkanone (300), Trommel (300, Schwachstelle), Beine (je 300) | Schild weg: stützt sich ab, 62 % Tempo, längerer Anlauf, halbe Streuung. Kanone weg: stürmt hinter dem Schild in markierter Bahn. Trommel weg: Feuerstoß endet, sie kocht nach 0,9 s zwischen den eigenen Leuten über, danach nur kurze Stöße. Ein Bein weg: kniet als träges Geschütz. Zweites Bein, oder kniend ohne Kanone: sprengt nach 2,4 s seinen Ofen (Ring) |
 | MITE | keine | – |
 | PLOWSHARE | Ketten, Schild, Auge | geplant (anderes Paket) |
 | STILT | Kanone | geplant (anderes Paket) |

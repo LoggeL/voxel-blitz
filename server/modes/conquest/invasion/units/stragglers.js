@@ -10,7 +10,7 @@ export const STRAGGLERS = Object.freeze({
   pace: 1.3, minSpeed: 4.5, airSpeed: 10,
   /** The behavior takes over within `engage` metres (outside its weapon's dead zone) and keeps the unit up to `leash` further out. */
   engage: 14, engageAir: 26,
-  engageByType: Object.freeze({ cantor: 20, censer: 26, organist: 32, abbot: 18 }),
+  engageByType: Object.freeze({ cantor: 20, censer: 26, organist: 32, abbot: 18, templar: 24 }),
   leash: 16,
   /** No headway for stuckMs: try the other way of walking; after three times the behavior has it for yieldMs. */
   stuckMs: 2500, yieldMs: 5000,

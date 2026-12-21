@@ -11,6 +11,7 @@ export const CONTACT_INFO = Object.freeze({
   hound: { role: 'LEAPER', tip: 'Jumps over walls. Weak point: neck core.' },
   cantor: { role: 'ROCKET SUPPORT', tip: 'Fires at your turrets from range. Weak point: pipe rack.' },
   deacon: { role: 'JET INFANTRY', tip: 'Lands behind your walls. Weak point: halo thruster.' },
+  templar: { role: 'SIEGE KNIGHT', tip: 'Pins you with a rotary cannon. Flank the shield; the chest furnace opens when it vents.' },
   sexton: { role: 'HEAVY DRILLER', tip: 'Eats through walls. Heavy armor, weak point: back core.' },
   stilt: { role: 'HEAVY WALKER', tip: 'Autocannon, kicks walls in. Weak points: belly core, knees.' },
   ark: { role: 'DROPSHIP', tip: 'Lands squads behind the wall. Weak points: engines.' },

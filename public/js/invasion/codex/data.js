@@ -135,6 +135,12 @@ const COPY = {
     tip: 'Shoot the ammunition pack on its back to trip it, or the rifle to leave it with its teeth.',
     zones: { gun: 'Rifle', pack: 'Ammo pack' },
   },
+  templar: {
+    role: 'Siege knight',
+    blurb: 'Walks behind a cathedral door and pins a whole position with a rotary cannon. The burst starts short and walks in.',
+    tip: 'The shield turns to whoever hurts it most: hit it from two sides, or rush the open furnace while it vents.',
+    zones: { shield: 'Shield', gun: 'Rotary cannon', drum: 'Ammo drum', legL: 'Leg', legR: 'Leg', head: 'Helm', core: 'Furnace' },
+  },
   cathedral: {
     role: 'Titan',
     blurb: 'The last hymn: four guns, shell salvos, fresh infantry, and no wall stops it.',
