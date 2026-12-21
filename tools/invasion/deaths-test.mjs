@@ -14,6 +14,15 @@ import { Shards, SHARD_CAP } from '../../public/js/invasion/fx/shards.js';
 import { createDeathFx } from '../../public/js/invasion/fx/death-fx.js';
 import { deathImpact } from '../../server/modes/conquest/invasion/units/impact.js';
 
+// The parts fly at random; the same throws every run.
+let seed = 7;
+Math.random = () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
 let checks = 0;
 const eq = (actual, expected, message) => { assert.deepEqual(actual, expected, message); checks++; };
 const ok = (value, message) => { assert.ok(value, message); checks++; };
