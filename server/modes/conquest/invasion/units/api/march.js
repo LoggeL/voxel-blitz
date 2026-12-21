@@ -84,21 +84,42 @@ export function installMarch(kit) {
     return 1 - 0.55 * clamp((Math.abs(wrap(want - u.yaw)) - 0.6) / 1.2, 0, 1);
   }
 
+  const side = { x: 0, z: 0 };
+  /** The waypoint of a unit that keeps a lane of its band: off to the side where the field is open there, else null. */
+  function lane(u, field, tx, tz, squad) {
+    const dx = tx - u.x, dz = tz - u.z, d = Math.hypot(dx, dz);
+    if (d < 0.3) return null;
+    // The share of the push that lies across the way.
+    const k = (squad.px * -dz + squad.pz * dx) / d, x = u.x + dx / d * 2 - dz / d * 2 * k, z = u.z + dz / d * 2 + dx / d * 2 * k;
+    const id = Math.abs(k) < 0.1 ? -1 : field.index(x, z);
+    if (id < 0 || !(field.cost[id] < 1e8) || Math.abs(field.height[id] - u.y) > 1.2 || structures().blockingAt(x, z)) return null;
+    side.x = x; side.z = z;
+    return side;
+  }
+
   Object.assign(api, {
     advance(u, dt, { speed = u.def.speed, stopRange = null } = {}) {
       if (u.motion) return { status: 'moving', structure: null };
       speed *= speedFactor(u);
       const goal = api.objective();
       const stop = stopRange ?? goal.radius * 0.5;
-      if (Math.hypot(u.x - goal.x, u.z - goal.z) <= stop && Math.abs(u.y - goal.y) < 8) {
+      const squad = u.squad;
+      if (squad?.hold || (Math.hypot(u.x - goal.x, u.z - goal.z) <= stop && Math.abs(u.y - goal.y) < 8)) {
         const x0 = u.x, z0 = u.z;
         step(u, dt, 0, 0, speed);
         u.vx = (u.x - x0) / dt; u.vz = (u.z - z0) / dt;
         return { status: 'arrived', structure: null };
       }
       let tx = goal.x, tz = goal.z;
-      const next = system.nav.field(u.def.nav)?.next(u.x, u.y, u.z);
-      if (next && !next.arrived) { tx = next.x; tz = next.z; }
+      const field = system.nav.field(u.def.nav), next = field?.next(u.x, u.y, u.z);
+      if (next && !next.arrived) {
+        tx = next.x; tz = next.z;
+        if (squad && (squad.px || squad.pz)) {
+          const beside = lane(u, field, tx, tz, squad);
+          if (beside) { tx = beside.x; tz = beside.z; }
+        }
+      }
+      if (squad) speed *= squad.pace;
       const dx = tx - u.x, dz = tz - u.z, d = Math.hypot(dx, dz) || 1;
       // A blocking structure between here and the waypoint stops the unit: it has to break it.
       const r = Math.min(u.def.radius, 2);

@@ -31,6 +31,7 @@ export function blastOwner(s, ctx) {
 
 /** Make `u` fight `s` if it has found nobody else (the unit api's own target cache, structure kind). */
 export function provoke(u, s, now) {
+  if (u.data) u.data._turret = { s, until: now + PROVOKE_MS * 2 };
   const cache = u.data?._enemy;
   if (!u.alive || !cache || cache.target) return;
   // Behaviors that aim at a wall read its point from here; without one they threw on every tick.

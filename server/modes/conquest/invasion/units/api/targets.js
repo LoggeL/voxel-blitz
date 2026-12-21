@@ -5,6 +5,10 @@ import { occupantShielded } from '../../../../../sim/vehicle-damage.js';
 /** findEnemy answers are reused this long per unit and query (LOS is the expensive part). */
 const TARGET_CACHE_MS = 250;
 const LOS_CANDIDATES = 4;
+/** Who shot a unit within `ms` counts as this much nearer than he is; so does whoever hurts its band most. */
+const GRUDGE = Object.freeze({ ms: 4000, own: 0.6, band: 0.75 });
+/** Units that turn on the turret that shoots them, a soldier in sight or not. The rest leave it to them. */
+const ANSWERS_GUNS = new Set(['acolyte', 'mite', 'zealot', 'sexton']);
 
 export function installTargets(kit) {
   const { system, policy, engine, api, structures } = kit;
@@ -19,22 +23,49 @@ export function installTargets(kit) {
     return { kind: 'structure', id: String(s.id), x: s.x + 0.5, y: s.y, z: s.z + 0.5, ref: s };
   }
 
-  function* hostiles() {
+  let foes = [], foesAt = -1, foesTick = -1, foesOf = 0;
+  /** Every defender that may be fought right now. Gathered once a step: 120 units ask for them. */
+  function hostiles() {
+    const count = engine.entities.size;
+    if (foesAt === engine.now && foesTick === system.tick && foesOf === count) {
+      // Who died since then goes out; the list handed out before stays as it was.
+      if (foes.some(t => !alive(t))) foes = foes.filter(alive);
+      for (const t of foes) { t.x = t.ref.x; t.y = t.ref.y; t.z = t.ref.z; }
+      return foes;
+    }
+    foesAt = engine.now; foesTick = system.tick; foesOf = count;
+    foes = [];
     for (const p of engine.entities.values()) {
       if (p.state !== 'alive' || occupantShielded(p) || policy.teamFor(p) !== 'alpha') continue;
       if (p.spawnProtectedUntil > engine.now || policy.roles?.isDown?.(p) === true) continue;
-      yield soldierTarget(p);
+      foes.push(soldierTarget(p));
     }
     for (const v of engine.vehicles?.vehicles?.values?.() ?? []) {
       if (!(v.hp > 0) || v.team !== 'alpha') continue;
       if (!v.occupantId && !Object.values(v.seatOccupants ?? {}).some(id => id != null)) continue;
-      yield vehicleTarget(v);
+      foes.push(vehicleTarget(v));
     }
+    return foes;
   }
 
   const aimHeight = target => (target.kind === 'vehicle' ? 1.4 : target.kind === 'structure' ? 1.5 : 1.1);
   const alive = target => (target.kind === 'soldier' ? target.ref.state === 'alive'
     : target.kind === 'vehicle' ? target.ref.hp > 0 : target.ref.stage < 3 && structures().get(target.id) === target.ref);
+
+  /** How much nearer a defender seems for what he did: to this unit a moment ago, or to its band lately. */
+  function grudge(u, t, now) {
+    let k = 1;
+    const by = u.lastHit?.attacker, band = u.squad?.band;
+    if (by && String(by.id) === t.id && now - u.body.lastDamagedAt < GRUDGE.ms) k = GRUDGE.own;
+    if (band && band.focus === t.id && now - band.focusAt < GRUDGE.ms) k *= GRUDGE.band;
+    return k;
+  }
+
+  /** Is a defender within `r` metres of `u`, on about its level? */
+  system.foeWithin = (u, r) => {
+    for (const t of hostiles()) if ((t.x - u.x) ** 2 + (t.z - u.z) ** 2 <= r * r && Math.abs(t.y - u.y) < 5) return true;
+    return false;
+  };
 
   Object.assign(kit, { soldierTarget, structureTarget, hostiles, aimHeight, alive, LOS_CANDIDATES });
 
@@ -54,7 +85,12 @@ export function installTargets(kit) {
       const found = [];
       for (const t of hostiles()) {
         const d = Math.hypot(t.x - u.x, t.y - u.y, t.z - u.z);
-        if (d <= range) found.push({ t, score: d * (prefer && t.kind !== prefer ? 2.5 : 1) });
+        if (d <= range) found.push({ t, score: d * (prefer && t.kind !== prefer ? 2.5 : 1) * grudge(u, t, now) });
+      }
+      const gun = u.data._turret;
+      if (gun && now < gun.until && ANSWERS_GUNS.has(u.type) && gun.s.stage < 3 && structures().get(gun.s.id) === gun.s) {
+        const d = Math.hypot(gun.s.x - u.x, gun.s.z - u.z);
+        if (d <= range) found.push({ t: structureTarget(gun.s), score: d * 0.8 });
       }
       if (prefer === 'structure') for (const s of structures().near(u.x, u.z, range)) {
         if (s.stage < 3) found.push({ t: structureTarget(s), score: Math.hypot(s.x - u.x, s.z - u.z) });

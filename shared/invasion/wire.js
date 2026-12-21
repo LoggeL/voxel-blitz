@@ -19,7 +19,10 @@ const TURN = 256 / (Math.PI * 2);
 const qAngle = (a) => ((Math.round((a || 0) * TURN) % 256) + 256) % 256;
 const uAngle = (q) => { const a = q / TURN; return a > Math.PI ? a - Math.PI * 2 : a; };
 
-/** u: { id, code, x, y, z, yaw, state, hp, maxHp, parts, aimYaw, aimPitch, scale? }. An ascended unit's row has a 12th value, its scale in percent. */
+/**
+ * u: { id, code, x, y, z, yaw, state, hp, maxHp, parts, aimYaw, aimPitch, scale?, flags? }. An ascended unit's row has a 12th value,
+ * its scale in percent; a unit with flags has a 13th (bits: 1 leads its band, 2 its band lost its leader, 4 it breaks off).
+ */
 export function encodeUnit(u) {
   const row = [
     unitNumber(u.id), u.code,
@@ -28,16 +31,18 @@ export function encodeUnit(u) {
     Math.max(0, Math.min(255, Math.ceil((u.hp / u.maxHp) * 255))),
     u.parts | 0, qAngle(u.aimYaw), qAngle(u.aimPitch),
   ];
-  if (u.scale > 1) row.push(Math.round(u.scale * 100));
+  if (u.scale > 1 || u.flags) row.push(Math.round((u.scale ?? 1) * 100));
+  if (u.flags) row.push(u.flags);
   return row;
 }
 
-/** Returns { n, id, code, x, y, z, yaw, state, hp (0..1), parts, aimYaw, aimPitch, scale (1 unless ascended) }. */
+/** Returns { n, id, code, x, y, z, yaw, state, hp (0..1), parts, aimYaw, aimPitch, scale (1 unless ascended), flags }. */
 export function decodeUnit(row, out = {}) {
   out.n = row[0]; out.id = unitIdFor(row[0]); out.code = row[1];
   out.x = row[2] / POS; out.y = row[3] / POS; out.z = row[4] / POS;
   out.yaw = uAngle(row[5]); out.state = row[6]; out.hp = row[7] / 255;
   out.parts = row[8]; out.aimYaw = uAngle(row[9]); out.aimPitch = uAngle(row[10]);
   out.scale = row[11] > 100 ? row[11] / 100 : 1;
+  out.flags = row[12] | 0;
   return out;
 }
