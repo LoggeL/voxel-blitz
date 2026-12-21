@@ -73,6 +73,7 @@ import * as defences from './fx/defences.js';
 import * as build from './build/index.js';
 import * as support from './support/index.js';
 import * as hud from './hud/index.js';
+import { radarContacts } from './hud/radar.js';
 import * as audio from './audio.js';
 import * as sky from './fx/sky.js';
 import * as bossIntro from './fx/boss-intro.js';
@@ -189,6 +190,7 @@ export function createInvasionClient(app) {
   let disposed = false;
   // Structure rows ride only some snapshots; diagnostics keep the latest.
   let structureRows = [];
+  const contacts = [];
 
   return {
     ctx,
@@ -235,6 +237,10 @@ export function createInvasionClient(app) {
     },
     aimTargets() {
       return disposed ? null : units.aimTargets();
+    },
+    /** The Choir on the minimap and the maps (hud/radar.js). The array is reused. */
+    contacts() {
+      return disposed ? null : radarContacts(units.units.values(), contacts);
     },
     /** Diagnostics: `window.__vb.stats.invasion` (tools/invasion/capture-game.mjs). */
     debugState() {

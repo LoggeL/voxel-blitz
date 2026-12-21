@@ -1,0 +1,80 @@
+/**
+ * The Iron Choir on the minimap and the full map (ui/conquest/). Pure, and light enough for the Conquest HUD to
+ * import: what the client was sent about each unit, at the place it is drawn.
+ *   light, medium  a small dot       flyers  a hollow triangle
+ *   heavy          a diamond         bosses  a ringed diamond, pinned to the minimap's rim when out of range
+ * An ascended unit wears a pale rim.
+ */
+import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
+import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
+
+const RED = '#ff4b4b', DARK = '#1a0606', ASCENDED = '#fff1c4';
+export const RADAR_RANKS = Object.freeze(['light', 'medium', 'heavy', 'boss']);
+
+/** 'light' | 'medium' | 'heavy' | 'boss' of a unit definition; the miniboss counts as a boss. */
+export function radarRank(def) {
+  if (def.boss || def.id === INVASION_RULES.director.miniboss) return 'boss';
+  return def.cost >= INVASION_RULES.director.heavyCost ? 'heavy' : def.armor === 'medium' ? 'medium' : 'light';
+}
+
+/** Contacts of the presented units, weakest first so that heavies lie on top. `out` is reused. */
+export function radarContacts(units, out = []) {
+  let n = 0;
+  for (const unit of units) {
+    if (!unit.present || unit.state === UNIT_STATE.DYING) continue;
+    const c = out[n++] ??= {};
+    c.x = unit.x; c.z = unit.z;
+    c.rank = radarRank(unit.def);
+    c.air = unit.def.nav === 'air';
+    c.elite = unit.scale > 1;
+  }
+  out.length = n;
+  return out.sort((a, b) => RADAR_RANKS.indexOf(a.rank) - RADAR_RANKS.indexOf(b.rank));
+}
+
+const SIZE = Object.freeze({ light: 2.1, medium: 2.7, heavy: 4.4, boss: 5.6 });
+
+function trace(ctx, c, x, y, r) {
+  if (c.air) { ctx.moveTo(x, y - r * 1.25); ctx.lineTo(x + r * 1.15, y + r * 0.85); ctx.lineTo(x - r * 1.15, y + r * 0.85); ctx.closePath(); }
+  else if (c.rank === 'light' || c.rank === 'medium') { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, Math.PI * 2); }
+  else { ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); }
+}
+
+/**
+ * `place(contact)` returns the canvas point, or null for a contact off the map. Everything of one look goes into
+ * one path, so a full field costs a handful of draw calls.
+ */
+export function paintContacts(ctx, contacts, place, { scale = 1, nowMs = 0 } = {}) {
+  if (!contacts?.length) return 0;
+  const looks = new Map();
+  let drawn = 0;
+  for (const c of contacts) {
+    const at = place(c);
+    if (!at) continue;
+    drawn++;
+    const key = `${c.rank}${c.air ? 'a' : ''}${c.elite ? 'e' : ''}`;
+    let look = looks.get(key);
+    if (!look) looks.set(key, look = { rank: c.rank, air: c.air, elite: c.elite, list: [] });
+    look.list.push([c, at]);
+  }
+  ctx.save();
+  ctx.lineJoin = 'round';
+  for (const { rank, air, elite, list } of looks.values()) {
+    const r = SIZE[rank] * scale * (air ? 1.25 : 1);
+    ctx.beginPath();
+    for (const [c, at] of list) trace(ctx, c, at.x, at.y, r);
+    ctx.strokeStyle = elite ? ASCENDED : DARK;
+    ctx.lineWidth = (elite ? 2.2 : 1.8) * scale;
+    ctx.stroke();
+    ctx.fillStyle = air ? DARK : RED;
+    ctx.fill();
+    if (air) { ctx.strokeStyle = elite ? ASCENDED : RED; ctx.lineWidth = 1.3 * scale; ctx.stroke(); }
+    if (rank !== 'boss') continue;
+    ctx.beginPath();
+    const ring = r + (2.5 + 1.5 * Math.sin(nowMs / 220)) * scale;
+    for (const [, at] of list) { ctx.moveTo(at.x + ring, at.y); ctx.arc(at.x, at.y, ring, 0, Math.PI * 2); }
+    ctx.strokeStyle = RED; ctx.lineWidth = 1.4 * scale; ctx.stroke();
+  }
+  ctx.restore();
+  return drawn;
+}

@@ -337,7 +337,7 @@ export class DeployScreen {
     return this.onDeploy({ spawn: choice.spawn, kit: choice.kit, variant: choice.variant, ...gadget, ...upgrades }) !== false;
   }
 
-  update({ cq, self, players, vehicles, nowMs, mapItems = [], meta = null }) {
+  update({ cq, self, players, vehicles, nowMs, mapItems = [], meta = null, contacts = null }) {
     if (!this.open || !cq || !self) return null;
     this._modelArgs = { cq, self, players, vehicles, nowMs };
     // Invasion: every life starts on the front line (the default), not on the rear line picked in an earlier one.
@@ -356,7 +356,7 @@ export class DeployScreen {
       else { this._resend = false; this.readied = false; }
     }
     this._render(model);
-    this.map.draw({ items: mapItems, size: cq.size, meta, spawns: model.options, selected: model.selectedKey, nowMs, labels: true, bridge: bridgeMapModel(cq) });
+    this.map.draw({ items: mapItems, size: cq.size, meta, spawns: model.options, selected: model.selectedKey, nowMs, labels: true, bridge: bridgeMapModel(cq), contacts });
     return model;
   }
 

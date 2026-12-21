@@ -23,7 +23,7 @@ import { CaptureRing } from './conquest/capture-ring.js';
 import { DeployScreen } from './conquest/deploy-screen.js';
 import { InteractPrompt } from './conquest/interact.js';
 import { WorldMarkers } from './conquest/markers.js';
-import { Minimap } from './conquest/minimap.js';
+import { INVASION_RANGE_M, MINIMAP_RANGE_M, Minimap } from './conquest/minimap.js';
 import { setOverviewMap } from './conquest/map-painter.js';
 import { cameraAngles, cameraPosition, createProjector } from './conquest/projection.js';
 import { Reticles } from './conquest/reticles.js';
@@ -113,6 +113,7 @@ export class ConquestHud {
     combatHud = null, eventTarget = typeof window !== 'undefined' ? window : null, inputEnabled = () => true,
     shellRaycast = null, careerProfile = () => null, replayHold = () => false, mapId = null,
     onComm = () => {}, onOrder = () => {}, onCapture = () => {}, onRadio = () => {}, onMortar = () => {}, onClusterCue = null,
+    contacts = () => null,
   } = {}) {
     // The battlefield's overview image, picked before the minimap, big map and
     // deploy map load it (update() keeps it in step with mapMeta.id after).
@@ -136,6 +137,8 @@ export class ConquestHud {
     // Keys for spot and the full map only act while gameplay input is live (not in menus).
     this.inputEnabled = typeof inputEnabled === 'function' ? inputEnabled : () => true;
     this.onSpot = onSpot;
+    // Invasion: the enemies on the minimap and the maps (invasion/hud/radar.js), null in Conquest.
+    this.contacts = typeof contacts === 'function' ? contacts : () => null;
     // Touch MORTAR: place the Support's mortar (the `mortar` intent, like slot key 3).
     this.onMortar = typeof onMortar === 'function' ? onMortar : () => {};
     this.combatHud = combatHud;
@@ -656,6 +659,7 @@ export class ConquestHud {
     const items = [...withOrderRing(mapItems({ cq, self, players, vehicles, selfTeam }), order), ...requestMapItems(requests),
       ...mapEventMapItems(cq, selfTeam, { nowMs: now })];
     const bridge = bridgeMapModel(cq);
+    const contacts = cq.invasion ? this.contacts() : null;
     // The minimap paints before this frame's HUD DOM writes: its flag letters are canvas
     // text, and text on a canvas in the document first flushes every pending style change.
     const living = !this.dead && alive;
@@ -663,7 +667,8 @@ export class ConquestHud {
     if (living) {
       setHidden(this.minimap.root, false);
       this.minimap.draw({ items, center: { x: self.x, z: self.z }, yaw, size: cq.size, meta: cq.meta, nowMs: now, bridge, mapEvents: cq.mapEvents,
-        attack: cq.invasion ? frontModel(cq.invasion)?.rows ?? null : null });
+        attack: cq.invasion ? frontModel(cq.invasion)?.rows ?? null : null, contacts,
+        rangeM: cq.invasion ? INVASION_RANGE_M : MINIMAP_RANGE_M });
     }
 
     // Invasion has no tickets: the defense-lines HUD owns the top of the screen.
@@ -710,7 +715,7 @@ export class ConquestHud {
       this.squadList.update(null);
       this.orderChip.update(null);
       if (this.rose.open) this.rose.close();
-      this.deploy.update({ cq, self, players, vehicles, nowMs: now, mapItems: items, meta: cq.meta });
+      this.deploy.update({ cq, self, players, vehicles, nowMs: now, mapItems: items, meta: cq.meta, contacts });
       // A fresh life restocks the bandages: that is no ADRENALINE refill.
       this._medkitLeft = null;
       return;
@@ -822,7 +827,7 @@ export class ConquestHud {
     if (this.healTick.hidden) this._healSum = 0;
     const prompt = (!seated && chutePromptModel(args.chute)) || interactModel({ self, players, vehicles, nearbyVehicle, seated, mapEvents: cq.mapEvents });
     this.interact.update(prompt, { heldMs: this._heldMs(vehicleController ?? this.vehicleController, interactHeld, clockNow(), interactDown), nowMs: now, touch });
-    this.bigMap.draw({ items, size: cq.size, meta: cq.meta, nowMs: now, bridge, mapEvents: cq.mapEvents });
+    this.bigMap.draw({ items, size: cq.size, meta: cq.meta, nowMs: now, bridge, mapEvents: cq.mapEvents, contacts });
     // A short onboarding hint, not a permanent keybind line: it fades after
     // MAP_HINT_MS in the match or once the player has used M or Y.
     const hintLive = !this._hintUsed && clockNow() - this._shownAt < MAP_HINT_MS;

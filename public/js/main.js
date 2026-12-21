@@ -608,6 +608,7 @@ class Game {
       onDeploy: (choice) => this.net?.sendConquest({ deploy: choice }),
       onDeployOpen: () => this.input.exit(),
       onSpot: () => this.net?.sendConquest({ spot: 1 }),
+      contacts: () => this.invasion?.contacts() ?? null,
       onMortar: () => this.requestDeployable(),
       onSupport: (intent) => this.net?.sendConquest({ support: intent }),
       // Comm rose picks and full-map squad orders (docs/conquest.md "Squad orders and the comm rose").

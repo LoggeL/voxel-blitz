@@ -10,6 +10,7 @@ import { drawIcon } from './icons.js';
 import { imageReady, overviewImage, paintFlag, paintFrontLine, paintSensorRing, paintUnit, paintVectorBase, sortItems, toneColor } from './map-painter.js';
 import { paintBridge, paintBridgeFlag } from './bridge-hud.js';
 import { paintMapEvents } from './map-events.js';
+import { paintContacts } from '../../invasion/hud/radar.js';
 
 /** Flag name size on the north-up maps, in CSS px (scaled down from the max on small maps). */
 const LABEL_MIN_PX = 8;
@@ -84,7 +85,7 @@ export class NorthUpMap {
 
   /** Map square → canvas: the full world, with a little margin. */
   draw({ items = [], size = { x: 768, z: 768 }, meta = null, spawns = null, selected = null, nowMs = 0, labels = true, bridge = null, mapEvents = null,
-    overlay = null } = {}) {
+    overlay = null, contacts = null } = {}) {
     const ctx = this.context;
     if (!ctx) return;
     const { css, px } = this._resize();
@@ -157,6 +158,7 @@ export class NorthUpMap {
     const movable = [...badges.filter(b => !spawnHulls.has(String(b.item.id))), ...spawnBadges];
     declutter(movable, fixed, { px, maxShift: (spawnEntries.length ? 44 : 30) * scale });
     this.flagHits = [];
+    paintContacts(ctx, contacts, place, { scale: 1.15 * scale, nowMs });
     for (const item of sorted) {
       if (item.kind === 'front') { paintFrontLine(ctx, item, toCanvas(item.a.x, item.a.z), toCanvas(item.b.x, item.b.z), scale); continue; }
       const c = place(item);

@@ -4,8 +4,11 @@ import { minimapPlacement } from '../conquest-hud-state.js';
 import { imageReady, overviewImage, paintFlag, paintFrontLine, paintSensorRing, paintUnit, paintVectorBase, sortItems, toneColor } from './map-painter.js';
 import { paintBridge, paintBridgeFlag } from './bridge-hud.js';
 import { paintMapEvents } from './map-events.js';
+import { paintContacts } from '../../invasion/hud/radar.js';
 
 export const MINIMAP_RANGE_M = 170;
+/** Invasion fights at closer quarters and shows every enemy: nearer in, so that a squad is more than one blot. */
+export const INVASION_RANGE_M = 120;
 
 export class Minimap {
   constructor(parent, { onOpen = null } = {}) {
@@ -51,8 +54,8 @@ export class Minimap {
     return { css, px, dpr };
   }
 
-  /** items: mapItems(); center: self position; yaw: view yaw. */
-  draw({ items = [], center = null, yaw = 0, size = { x: 768, z: 768 }, meta = null, rangeM = MINIMAP_RANGE_M, nowMs = 0, bridge = null, mapEvents = null, attack = null } = {}) {
+  /** items: mapItems(); center: self position; yaw: view yaw; contacts: Invasion's enemies (invasion/hud/radar.js). */
+  draw({ items = [], center = null, yaw = 0, size = { x: 768, z: 768 }, meta = null, rangeM = MINIMAP_RANGE_M, nowMs = 0, bridge = null, mapEvents = null, attack = null, contacts = null } = {}) {
     const ctx = this.context;
     if (!ctx || !center) return;
     const { css, px } = this._resize();
@@ -82,6 +85,12 @@ export class Minimap {
     for (const f of [0.5, 1]) { ctx.beginPath(); ctx.arc(R, R, (R - 2) * f, 0, Math.PI * 2); ctx.stroke(); }
     const scale = px / css;
     const pulse = (Math.sin(nowMs / 160) + 1) * 0.75;
+    // Enemies under every friendly marker; a boss out of range stays on the rim, so its direction is known.
+    paintContacts(ctx, contacts, contact => {
+      const p = minimapPlacement(contact, center, yaw, s), dist = Math.hypot(p.x, p.y), max = R - 6 * scale;
+      if (dist <= max) return { x: R + p.x, y: R + p.y };
+      return contact.rank === 'boss' ? { x: R + p.x / dist * max, y: R + p.y / dist * max } : null;
+    }, { scale, nowMs });
     for (const item of sortItems(items)) {
       const p = minimapPlacement(item, center, yaw, s);
       const pos = { x: R + p.x, y: R + p.y };
