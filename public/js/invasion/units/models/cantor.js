@@ -1,6 +1,7 @@
 // CANTOR: Iron Choir rocket trooper. A heavy ceramic infantryman with five brass organ-pipe launchers
 // hunched on his shoulders; the pipe housings carry the burning weak-point windows.
 import { kit as K } from '../kit.js';
+import { bendLeg, clamp, sagittalLeg, smooth as sm, walkFoot } from '../rig.js';
 
 const PI = Math.PI;
 // Pipe layout on the rack: x of the foot, length, outward splay. Index 2 lives in the rack part.
@@ -13,10 +14,8 @@ const PIPE_PART = ['pipe0', 'pipe1', 'rack', 'pipe3', 'pipe4'];
 // Leg rest points (right side, sagittal plane): hip, knee, ankle.
 const HIP = { x: 0.15, y: 1.08, z: 0 };
 const KNEE = { x: 0.185, y: 0.6, z: -0.06 };
-const ANKLE = { y: 0.12, z: 0.02 };
-const L1 = Math.hypot(KNEE.y - HIP.y, KNEE.z - HIP.z), L2 = Math.hypot(ANKLE.y - KNEE.y, ANKLE.z - KNEE.z);
-const TH_REST = Math.atan2(-(KNEE.z - HIP.z), -(KNEE.y - HIP.y));
-const SH_REST = Math.atan2(-(ANKLE.z - KNEE.z), -(ANKLE.y - KNEE.y));
+const ANKLE = { x: 0.19, y: 0.12, z: 0.02 };
+const xyz = p => [p.x, p.y, p.z];
 
 // Firing and lighting times (seconds into WINDUP / ATTACK).
 const LIGHT_AT = [0.3, 0.55, 0.8, 1.05, 1.3];
@@ -227,45 +226,30 @@ function build(kit) {
 
 // ---- animation ----------------------------------------------------------------------------------------
 
-const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
-const sm = x => { const t = x < 0 ? 0 : x > 1 ? 1 : x; return t * t * (3 - 2 * t); };
+const STRIDE = 1.42, LEG = sagittalLeg(xyz(HIP), xyz(KNEE), xyz(ANKLE));
 const foot = [{ y: 0, z: 0, splay: 0 }, { y: 0, z: 0, splay: 0 }];
 const pipeGlow = [1, 1, 1, 1, 1], pipeLift = [0, 0, 0, 0, 0];
 
-/** Two-bone IK in the sagittal plane: puts the ankle at (f.y, f.z) with the knee bending forward. */
+/** Puts the ankle at (f.y, f.z) with the knee bending forward. */
 function leg(p, thigh, shin, side, hipY, hipZ, f) {
-  const dy = f.y - hipY, dz = f.z - hipZ;
-  const d = clamp(Math.hypot(dy, dz), Math.abs(L1 - L2) + 0.03, L1 + L2 - 0.002);
-  const aim = Math.atan2(-dz, -dy);
-  const t1 = aim + Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
-  const ky = hipY - Math.cos(t1) * L1, kz = hipZ - Math.sin(t1) * L1;
-  const t2 = Math.atan2(-(hipZ + -Math.sin(aim) * d - kz), -(hipY + -Math.cos(aim) * d - ky));
-  const a = t1 - TH_REST;
-  p.rot(thigh, a, 0, f.splay * side);
-  p.rot(shin, t2 - SH_REST - a, 0, -f.splay * side * 0.6);
+  const a = bendLeg(LEG, f.y - hipY, f.z - hipZ);
+  p.rot(thigh, a.upper, 0, f.splay * side);
+  p.rot(shin, a.lower, 0, -f.splay * side * 0.6);
 }
 
-function stepFoot(out, phase, k, stride) {
-  const f = phase - Math.floor(phase), duty = 0.58, half = duty * stride / 2;
-  let z, y = 0;
-  if (f < duty) z = -half + 2 * half * (f / duty);
-  else {
-    const s = (f - duty) / (1 - duty);
-    z = half - 2 * half * sm(s);
-    y = Math.sin(s * PI) * 0.19;
-  }
-  out.y = ANKLE.y + y * k;
-  out.z = ANKLE.z + z * k;
+function stepFoot(out, phase, k, go) {
+  const f = walkFoot(phase, STRIDE, 0.58, 0.08 + 0.12 * k);
+  out.y = ANKLE.y + f.y * go;
+  out.z = ANKLE.z + f.z * go;
   out.splay = 0.055;
 }
 
 function pose(p, u, t) {
   const A = K.anim, S = A.STATE, st = u.stateTime, seed = u.seed * 6.283;
   const state = u.state, lost = u.lost('rack');
-  const stride = 1.42;
-  const g = A.gait(u, stride);
-  const k = state === S.DYING || state === S.JUMP || state === S.CLIMB ? 0 : g.k;
-  const phase = u.walk / stride + u.seed, w2 = phase * PI * 2;
+  const g = A.gait(u, STRIDE), off = state === S.DYING || state === S.JUMP || state === S.CLIMB;
+  const k = off ? 0 : g.k, go = off ? 0 : g.go;
+  const phase = u.walk / STRIDE + u.seed, w2 = phase * PI * 2;
   const flinch = A.flinch(u);
   const breath = Math.sin(t * 1.7 + seed);
   const aimY = clamp(u.aimYaw, -1.2, 1.2), aimP = clamp(u.aimPitch, -0.7, 0.9);
@@ -278,8 +262,8 @@ function pose(p, u, t) {
   let flamePipe = -1, flameK = 0, scatter = 0, glowAll = 1;
   for (let i = 0; i < 5; i++) { pipeGlow[i] = 0.95 + 0.3 * Math.sin(t * 2.2 - i * 0.9 + seed); pipeLift[i] = 0; }
 
-  stepFoot(foot[0], phase, k, stride);
-  stepFoot(foot[1], phase + 0.5, k, stride);
+  stepFoot(foot[0], phase, k, go);
+  stepFoot(foot[1], phase + 0.5, k, go);
 
   if (k > 0.001) {
     drop += (0.062 + 0.032 * Math.cos(w2 * 2)) * k;
@@ -315,7 +299,7 @@ function pose(p, u, t) {
     aRx += (0.12 + aimP * 0.25) * side + kick * 0.1; aLx = aRx;
     lean += kick * 0.06;
     drop += 0.06 * side;
-    foot[1].z -= 0.16 * side * (1 - k); foot[0].z += 0.14 * side * (1 - k);
+    foot[1].z -= 0.16 * side * (1 - go); foot[0].z += 0.14 * side * (1 - go);
     p.glow('armR', 1 + side * (1.3 * (state === S.SPECIAL ? sm(st / 0.42) : 1) + 2 * kick));
   }
 
@@ -439,7 +423,7 @@ function pose(p, u, t) {
       drop += 0.22 * e1 + 0.5 * e2 - 0.06 * land;
       hipZ = 0.05 * e1 + 0.24 * e2;
       lean += 0.22 * e1 + 1.18 * e2 - 0.1 * land;
-      roll += 0.16 * e2 * (u.seed < 0.5 ? -1 : 1);
+      roll += 0.16 * e2 * A.fallSide(u);
       twist *= 1 - e1;
       for (let s = 0; s < 2; s++) {
         foot[s].z = ANKLE.z - (s ? 0.42 : 0.24) * e2 + 0.08 * e1;
@@ -541,4 +525,12 @@ function custom(name, args, ctx) {
   ctx.fx.emit('fire', at, { count: 6, scale: 0.6 });
 }
 
-export default { id: 'cantor', build, pose, frame, custom };
+export default {
+  id: 'cantor',
+  motion: {
+    legs: [{ upper: 'thighR', lower: 'shinR', ankle: xyz(ANKLE) }, { upper: 'thighL', lower: 'shinL', ankle: [-ANKLE.x, ANKLE.y, ANKLE.z] }],
+    // The rack drags it over backwards.
+    fall: Math.PI,
+  },
+  build, pose, frame, custom,
+};

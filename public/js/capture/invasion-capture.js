@@ -6,6 +6,7 @@ import { UNIT_STATE } from '../../../shared/invasion/wire.js';
 import { UNIT_MODELS } from '../invasion/units/models/index.js';
 import { createUnitMaterial } from '../invasion/units/kit.js';
 import { UnitType, Poser } from '../invasion/units/view.js';
+import { drawStrip } from './invasion-strip.js';
 
 const DEFAULT_T = { IDLE: 0.5, MOVE: 0.35, WINDUP: 0.6, ATTACK: 0.12, SPECIAL: 0.5, STAGGER: 0.2, JUMP: 0.3, CLIMB: 0.3, DYING: 0.6, SPECIAL2: 0.5 };
 const VIEWS = [
@@ -96,6 +97,10 @@ function main() {
   uniforms.unitTime.value = time;
   const type = new UnitType(def, model, material, group);
   const poser = new Poser();
+  if (q.has('strip')) {
+    drawStrip({ q, scene, renderer, group, type, poser, def, uniforms, key, width, height, lost, aim, stateName });
+    return;
+  }
   let parts = 0, bit = 0;
   for (const zone of def.zones) if (zone.hp) { if (lost.has(zone.id)) parts |= 1 << bit; bit++; }
   const moving = state === UNIT_STATE.MOVE;

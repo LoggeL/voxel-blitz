@@ -1,11 +1,9 @@
 // SCYTHE: Iron Choir blade runner. Lean ceramic sprinter with a gothic chest core, a brass halo and two
 // long hooked blades instead of hands. Fully procedural; rig and animation live in this file.
 import { kit as K } from '../kit.js';
+import { bendLeg, clamp, mix, sagittalLeg, smooth as sm, walkFoot } from '../rig.js';
 
 const PI = Math.PI;
-const mix = (a, b, t) => a + (b - a) * t;
-const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
-const sm = x => { const t = x < 0 ? 0 : x > 1 ? 1 : x; return t * t * (3 - 2 * t); };
 const out3 = x => 1 - (1 - (x < 0 ? 0 : x > 1 ? 1 : x)) ** 3;
 
 // ---- joints at rest (right side; the left is mirrored) --------------------------------------------
@@ -376,12 +374,12 @@ function build(kit) {
 }
 
 // ---- animation ------------------------------------------------------------------------------------
-// Every state writes one flat channel vector; a change of state blends from the last vector.
+// Every state writes one flat channel vector; motion.js cross-fades the pose when the state changes.
 const HY = 0, HZ = 1, HRX = 2, HRY = 3, HRZ = 4, TX = 5, TY = 6, TZ = 7, NX = 8, NY = 9, NZ = 10;
 const AR = 11, FR = 14, AL = 17, FL = 20; // three channels each: rx, ry, rz
 const LR = 23, LL = 27; // four each: thigh rx, thigh rz, knee rx, foot rx
 const SA = 31, GROUND = 32, GT = 33, GB = 34, N_CH = 35;
-const BLEND_S = [0.22, 0.18, 0.1, 0.07, 0.18, 0.08, 0.12, 0.18, 0.1, 0.2];
+const LEG = sagittalLeg(HIP, KNEE, ANKLE), STRIDE = 2.7;
 
 function set3(c, at, x, y, z) { c[at] = x; c[at + 1] = y; c[at + 2] = z; }
 function leg(c, at, thigh, spread, knee, foot) { c[at] = thigh; c[at + 1] = spread; c[at + 2] = knee; c[at + 3] = foot; }
@@ -412,13 +410,26 @@ function idlePose(c, u, t) {
   c[SA] = -0.07 + b * 0.025;
 }
 
-function sprintPose(c, u, t, k) {
-  const ph = (u.walk / 2.7 + u.seed) * PI * 2, s = Math.sin(ph), co = Math.cos(ph);
+/** One running leg: long low stance, heel kicked up behind, knee driven through. Hips at c[HY], c[HZ], pitched by c[HRX]. */
+function runLeg(c, at, phase, k, go, side) {
+  const f = walkFoot(phase, STRIDE, mix(0.5, 0.34, k), 0.1 + 0.24 * k), s = f.swing;
+  // The body runs ahead of its feet: the stride sits a little behind the hips.
+  const y = f.y * go, z = f.z * go + 0.07 * k, air = Math.sin(s * PI);
+  const push = s ? 0 : clamp((f.load - 0.55) / 0.45, 0, 1), pitch = -(0.55 * push * push + 0.95 * air * (1 - s)) * k * go;
+  const cs = Math.cos(c[HRX]), sn = Math.sin(c[HRX]);
+  let ty = ANKLE[1] + y + (pitch < 0 ? 0.17 * Math.sin(-pitch) : 0) - HIPS[1] - c[HY], tz = ANKLE[2] + z - HIPS[2] - c[HZ];
+  const ry = ty * cs + tz * sn, rz = tz * cs - ty * sn;
+  const a = bendLeg(LEG, ry - (HIP[1] - HIPS[1]), rz - (HIP[2] - HIPS[2]));
+  leg(c, at, a.upper, side * 0.04, a.lower, pitch - a.sum - c[HRX]);
+}
+
+function sprintPose(c, u, t, k, go) {
+  const cyc = u.walk / STRIDE + u.seed, ph = cyc * PI * 2, s = Math.sin(ph), co = Math.cos(ph);
   // Below a run (circling a target) the blades stay forward in a low guard; at full speed they reverse.
   const yaw = clamp(u.aimYaw, -1.2, 1.2), flip = sm((k - 0.6) / 0.3), guard = sm(k / 0.3) * (1 - flip);
-  c[GROUND] = 1 - 0.88 * k;
+  c[GROUND] = 0;
   // The lean stays near 33 degrees, so the chest core stays inside its weak zone.
-  c[HY] = 0.075 * s * s * k - 0.02 * k; c[HZ] = -0.05 * k; c[HRX] = -0.07 * k; c[HRY] = s * 0.12 * k; c[HRZ] = co * 0.035 * k;
+  c[HY] = -0.035 - 0.055 * k + 0.06 * Math.cos(ph * 2 + 0.4) * k; c[HZ] = -0.05 * k; c[HRX] = -0.07 * k; c[HRY] = s * 0.12 * k; c[HRZ] = co * 0.035 * k;
   c[TX] = -0.13 - 0.38 * k; c[TY] = -s * 0.2 * k + yaw * 0.2; c[TZ] = -co * 0.05 * k;
   c[NX] = 0.06 + 0.42 * k + u.aimPitch * 0.3; c[NY] = s * 0.12 * k + yaw * 0.3; c[NZ] = co * 0.03 * k;
   // blades trail low behind, pumping against the legs
@@ -426,26 +437,25 @@ function sprintPose(c, u, t, k) {
   set3(c, FR, mix(0.3, -0.38 - co * 0.12, flip) + 0.5 * guard, PI * flip, 0);
   set3(c, AL, mix(0, -0.5 - s * 0.3, k) + 0.75 * guard, 0.08 * k, mix(-0.22, -0.4 + co * 0.06, k));
   set3(c, FL, mix(0.24, -0.38 + co * 0.12, flip) + 0.5 * guard, -PI * flip, 0);
-  const amp = 0.95 * k, swR = Math.max(0, co), swL = Math.max(0, -co);
-  const tr = 0.32 * k + s * amp, tl = 0.32 * k - s * amp;
-  const kr = -(0.34 + swR * 1.65 * k + Math.max(0, -s) * 0.15 * k), kl = -(0.34 + swL * 1.65 * k + Math.max(0, s) * 0.15 * k);
-  leg(c, LR, tr, 0.04, kr, -(tr + kr - 0.12 * k) * (1 - swR * 0.8) - swR * 0.35 * k);
-  leg(c, LL, tl, -0.04, kl, -(tl + kl - 0.12 * k) * (1 - swL * 0.8) - swL * 0.35 * k);
+  runLeg(c, LR, cyc, k, go, 1);
+  runLeg(c, LL, cyc + 0.5, k, go, -1);
   c[SA] = -0.08 - 0.9 * k + Math.sin(t * 11 + u.seed * 6) * 0.22 * k;
 }
 
 function windupPose(c, u, t) {
   // Dip, then haul both blades up and back over the shoulders and hold them there, trembling.
-  const st = u.stateTime, dip = out3(st / 0.11), up = out3((st - 0.06) / 0.27);
+  // From the lock on it winds up tighter still: the last thing to see before the cut.
+  const st = u.stateTime, dip = out3(st / 0.11), up = out3((st - 0.06) / 0.27), coil = sm((st - 0.34) / 0.18);
   const shake = Math.sin(t * 47 + u.seed * 9) * 0.014 * up;
   c[HRY] = -0.08 * up;
-  c[TX] = mix(-0.13, -0.42, dip) + 0.4 * up + shake; c[TY] = clamp(u.aimYaw, -1, 1) * 0.4; c[TZ] = 0;
+  c[HZ] = 0.09 * coil;
+  c[TX] = mix(-0.13, -0.42, dip) + 0.4 * up + 0.16 * coil + shake; c[TY] = clamp(u.aimYaw, -1, 1) * 0.4 + 0.22 * coil; c[TZ] = 0;
   c[NX] = mix(0.04, 0.28, dip) - 0.32 * up + u.aimPitch * 0.4; c[NY] = clamp(u.aimYaw, -1, 1) * 0.3;
-  set3(c, AR, mix(mix(0.1, -0.5, dip), 1.26, up), -1.13 * up, mix(0.3, 1.44, up) + shake);
+  set3(c, AR, mix(mix(0.1, -0.5, dip), 1.26, up) - 0.2 * coil, -1.13 * up, mix(0.3, 1.44, up) + 0.16 * coil + shake);
   set3(c, FR, mix(0.3, 1.54, up), 0.47 * up, -0.07 * up);
-  set3(c, AL, mix(mix(0, -0.5, dip), 1.26, up), 1.13 * up, -mix(0.3, 1.44, up) - shake);
+  set3(c, AL, mix(mix(0, -0.5, dip), 1.26, up) - 0.2 * coil, 1.13 * up, -mix(0.3, 1.44, up) - 0.16 * coil - shake);
   set3(c, FL, mix(0.24, 1.54, up), -0.47 * up, 0.07 * up);
-  leg(c, LR, 0.6 * dip, 0.1 * dip, -0.78 * dip, 0.18 * dip);
+  leg(c, LR, 0.6 * dip + 0.12 * coil, 0.1 * dip, -0.78 * dip - 0.3 * coil, 0.18 * (dip + coil));
   leg(c, LL, -0.26 * dip, -0.13 * dip, -0.55 * dip, 0.81 * dip);
   c[SA] = -0.32 * up;
   c[GT] = 1 + 0.9 * up; c[GB] = 1 + 1.5 * up + Math.sin(t * 30) * 0.2 * up;
@@ -454,18 +464,20 @@ function windupPose(c, u, t) {
 function attackPose(c, u, t) {
   // One crossing slash every 0.7 s: cut, follow through, haul the blades back up.
   const cyc = u.stateTime % 0.7;
-  const cutR = out3(cyc / 0.2), cutL = out3((cyc - 0.025) / 0.21), back = sm((cyc - 0.43) / 0.27);
+  // The server cuts 140 ms in: the blades cross in front of it then, and the body is thrown after them.
+  const cutR = sm((cyc - 0.03) / 0.17), cutL = sm((cyc - 0.055) / 0.18), back = sm((cyc - 0.45) / 0.25);
   const r = cutR * (1 - back), l = cutL * (1 - back), m = (r + l) / 2;
-  c[HZ] = -0.05 * m; c[HRY] = 0.1 * m;
-  c[TX] = mix(-0.02, -0.22, m); c[TY] = clamp(u.aimYaw, -1, 1) * 0.4 + 0.2 * (l - r); c[TZ] = 0;
+  const throwIn = sm((cyc - 0.02) / 0.15) * (1 - sm((cyc - 0.3) / 0.35)), coil = (1 - sm(cyc / 0.12)) * (u.stateTime < 0.7 ? 1 : 0);
+  c[HZ] = 0.09 * coil - 0.05 * m - 0.2 * throwIn; c[HRY] = 0.1 * m - 0.22 * throwIn;
+  c[TX] = mix(-0.02, -0.22, m) + 0.16 * coil - 0.3 * throwIn; c[TY] = clamp(u.aimYaw, -1, 1) * 0.4 + 0.22 * coil + 0.2 * (l - r) - 0.3 * throwIn; c[TZ] = 0.1 * throwIn;
   c[NX] = mix(-0.04, 0.2, m) + u.aimPitch * 0.3; c[NY] = clamp(u.aimYaw, -1, 1) * 0.25;
   const arcR = Math.sin(r * PI), arcL = Math.sin(l * PI);
   set3(c, AR, mix(1.26, 0.82, r) + arcR * 0.35, mix(-1.13, 0.98, r), mix(1.44, -0.02, r));
   set3(c, FR, mix(1.54, 0.3, r), mix(0.47, 0.45, r), mix(-0.07, 0, r));
   set3(c, AL, mix(1.26, 1.18, l) + arcL * 0.35, mix(1.13, -0.92, l), -mix(1.44, -0.02, l));
   set3(c, FL, mix(1.54, 0.42, l), mix(-0.47, -0.45, l), mix(0.07, 0, l));
-  leg(c, LR, mix(0.48, 0.58, m), 0.1, mix(-0.66, -0.6, m), mix(0.18, 0.02, m));
-  leg(c, LL, mix(-0.24, -0.4, m), -0.12, mix(-0.48, -0.22, m), mix(0.72, 0.62, m));
+  leg(c, LR, mix(0.48, 0.58, m) + 0.22 * throwIn, 0.1, mix(-0.66, -0.6, m) - 0.18 * throwIn, mix(0.18, 0.02, m) - 0.04 * throwIn);
+  leg(c, LL, mix(-0.24, -0.4, m) - 0.2 * throwIn, -0.12, mix(-0.48, -0.22, m), mix(0.72, 0.62, m) + 0.2 * throwIn);
   c[SA] = -0.3 - 0.65 * m;
   c[GT] = 1.5; c[GB] = 1.4 + 1.6 * Math.sin(clamp(cyc / 0.3, 0, 1) * PI);
 }
@@ -579,7 +591,7 @@ function dyingPose(c, u, t) {
   const jolt = Math.sin(clamp(st / 0.22, 0, 1) * PI);
   const knees = sm((st - 0.1) / 0.42), fall = clamp((st - 0.48) / 0.55, 0, 1) ** 2;
   const bounce = st > 1.03 ? Math.sin((st - 1.03) * 16) * Math.exp(-(st - 1.03) * 7) * 0.08 : 0;
-  const side = u.seed < 0.5 ? -1 : 1;
+  const side = K.anim.fallSide(u);
   c[GROUND] = 0;
   c[HY] = -0.37 * knees - 0.05 * fall; c[HZ] = 0.04 * knees - 0.16 * fall;
   c[HRX] = -0.55 * fall + bounce * 0.4; c[HRY] = side * 0.3 * fall; c[HRZ] = side * 0.16 * fall;
@@ -605,15 +617,16 @@ function solve(u, t) {
   const c = work, S = K.anim.STATE;
   c.fill(0);
   c[GROUND] = 1; c[GT] = 1; c[GB] = 1;
-  const d = u.data, changed = d.last && d.state !== u.state;
-  if (changed) {
+  const d = u.data;
+  if (d.state !== undefined && d.state !== u.state) {
     // An attack out of a jump is the leap's slam; a stagger out of either is being dug in.
     const prev = d.state;
     d.dug = u.state === S.STAGGER && (prev === S.JUMP || (prev === S.ATTACK && d.slam));
     d.slam = u.state === S.ATTACK && prev === S.JUMP;
   }
+  d.state = u.state;
   switch (u.state) {
-    case S.MOVE: sprintPose(c, u, t, clamp(u.speed / 4.8, 0, 1)); break;
+    case S.MOVE: sprintPose(c, u, t, clamp(u.speed / 4.8, 0, 1), K.anim.gait(u, STRIDE).go); break;
     case S.WINDUP: windupPose(c, u, t); break;
     case S.ATTACK: (d.slam ? slamPose : attackPose)(c, u, t); break;
     case S.SPECIAL: guardPose(c, u, t); break;
@@ -624,14 +637,6 @@ function solve(u, t) {
     case S.DYING: dyingPose(c, u, t); break;
     default: idlePose(c, u, t); break;
   }
-  if (!d.last) { d.last = new Float32Array(N_CH); d.from = null; d.state = u.state; }
-  else if (changed) { d.from = Float32Array.from(d.last); d.state = u.state; }
-  if (d.from) {
-    const w = sm(u.stateTime / (BLEND_S[u.state] ?? 0.15));
-    if (w >= 1) d.from = null;
-    else for (let i = 0; i < N_CH; i++) c[i] = d.from[i] + (c[i] - d.from[i]) * w;
-  }
-  d.last.set(c);
   return c;
 }
 
@@ -642,6 +647,7 @@ const TIP_L = [-TIP_R[0], TIP_R[1], TIP_R[2]];
 
 export default {
   id: 'scythe',
+  motion: { legs: [{ upper: 'thighR', lower: 'shinR', foot: 'footR' }, { upper: 'thighL', lower: 'shinL', foot: 'footL' }], lean: 0.8 },
   build,
   pose(p, u, t) {
     const c = solve(u, t), A = K.anim;

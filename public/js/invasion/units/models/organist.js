@@ -2,12 +2,11 @@
 // stacked cannons at the front and a fan of brass organ pipes on its back in two hinged leaves. The weak core, a
 // burning orb in a brass cage, sits inside the fan and only shows once the leaves swing open.
 import { kit as K } from '../kit.js';
+import { clamp, frac, radialLeg, rotAxis, spreadLeg, walkFoot } from '../rig.js';
 
 const THREE = K.THREE;
 const PI = Math.PI;
-const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 const { smooth, bump, clamp01 } = K.anim;
-const frac = x => x - Math.floor(x);
 const backOut = x => { const t = clamp01(x) - 1; return 1 + t * t * (2.6 * t + 1.6); };
 
 const BODY_PIVOT = [0, 2.6, 0];
@@ -58,9 +57,7 @@ const LEGS = [
   const kr = 0.92, ky = 0.97;
   const knee = [hip[0] + dx * kr, hip[1] + ky, hip[2] + dz * kr];
   return {
-    ...spec, n, knee, dx, dz, nx: -dz, nz: dx, az: Math.atan2(-dz, dx),
-    l1: Math.hypot(kr, ky), l2: Math.hypot(reach - kr, foot[1] - knee[1]),
-    t1: Math.atan2(ky, kr), t2: Math.atan2(foot[1] - knee[1], reach - kr),
+    ...spec, ...radialLeg(hip, knee, foot), n,
     upper: `femur${spec.tag}`, lower: `tibia${spec.tag}`,
   };
 });
@@ -287,24 +284,11 @@ const _q = new THREE.Quaternion(), _qa = new THREE.Quaternion(), _qi = new THREE
 const _e = new THREE.Euler(), _n = new THREE.Vector3(), _v = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0), FWD = new THREE.Vector3(0, 0, 1);
 
-/** Two-bone IK: put the foot of `L` on the body-space point (tx, ty, tz), knee up. */
+/** Put the foot of `L` on the body-space point (tx, ty, tz), knee up. */
 function solveLeg(p, L, tx, ty, tz) {
-  const vx = tx - L.hip[0], vy = ty - L.hip[1], vz = tz - L.hip[2];
-  const r = Math.hypot(vx, vz);
-  let yaw = 0;
-  if (r > 1e-4) { yaw = Math.atan2(-vz, vx) - L.az; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)); }
-  const raw = Math.hypot(r, vy) || 1e-3;
-  const D = clamp(raw, Math.abs(L.l1 - L.l2) + 0.05, L.l1 + L.l2 - 0.02);
-  const rr = r * D / raw, hh = vy * D / raw;
-  const a = Math.atan2(hh, rr) + Math.acos(clamp((L.l1 * L.l1 + D * D - L.l2 * L.l2) / (2 * L.l1 * D), -1, 1));
-  const b = Math.atan2(hh - L.l1 * Math.sin(a), rr - L.l1 * Math.cos(a));
-  const th1 = a - L.t1, th2 = b - L.t2 - th1;
-  _n.set(L.nx, 0, L.nz);
-  _q.setFromAxisAngle(UP, yaw).multiply(_qa.setFromAxisAngle(_n, th1));
-  _e.setFromQuaternion(_q, 'YXZ');
-  p.rot(L.upper, _e.x, _e.y, _e.z);
-  _e.setFromQuaternion(_qa.setFromAxisAngle(_n, th2), 'YXZ');
-  p.rot(L.lower, _e.x, _e.y, _e.z);
+  const a = spreadLeg(L, tx - L.hip[0], ty - L.hip[1], tz - L.hip[2]);
+  rotAxis(p, L.upper, L.nx, L.nz, a.upper, a.yaw);
+  rotAxis(p, L.lower, L.nx, L.nz, a.lower);
 }
 
 function poseLeaf(p, name, side, open, raise, tilt, roll, kick) {
@@ -317,8 +301,8 @@ function pose(p, u, t) {
   const st = u.state, T = u.stateTime, ts = t + u.seed * 17.3;
   const broken = u.lost('pipes');
   const g = A.gait(u, STRIDE);
-  let k = st === S.DYING ? 0 : g.k;
-  if (st === S.WINDUP || st === S.ATTACK || st === S.SPECIAL || st === S.SPECIAL2) k *= 1 - smooth(T / 0.4);
+  let k = st === S.DYING ? 0 : g.k, go = st === S.DYING ? 0 : g.go;
+  if (st === S.WINDUP || st === S.ATTACK || st === S.SPECIAL || st === S.SPECIAL2) { const stop = 1 - smooth(T / 0.4); k *= stop; go *= stop; }
   const still = 1 - k;
 
   let bx = 0, by = 0, bz = 0, mx = 0, my = 0, mz = 0;
@@ -444,7 +428,7 @@ function pose(p, u, t) {
       fall = smooth((T - 0.38) / 1.15);
       const fall2 = fall * fall;
       const settle = T > 1.5 ? Math.exp(-(T - 1.5) * 3.6) * Math.sin((T - 1.5) * 9.5) * 0.1 : 0;
-      const lean = u.seed < 0.5 ? 1 : -1;
+      const lean = -A.fallSide(u);
       my += 0.22 * shake - 1.42 * fall2 + settle;
       bx += 0.15 * shake - 0.17 * fall;
       bz += lean * 0.2 * smooth((T - 0.75) / 1.1) + Math.sin(T * 24) * 0.035 * shake;
@@ -526,19 +510,15 @@ function pose(p, u, t) {
     if (Math.abs(ahead) > 0.002) d.organDir = ahead < 0 ? -1 : 1;
   }
   d.organX = u.x; d.organZ = u.z;
-  const swingLen = STRIDE * DUTY * 0.5 * k * (d.organDir ?? 1);
+  const way = go * (d.organDir ?? 1);
   for (let i = 0; i < 6; i++) {
     const L = LEGS[i];
     let tx = L.foot[0] + L.dx * spread, ty = 0, tz = L.foot[2] + L.dz * spread;
     if (k > 0) {
-      const q = frac(g.ph / (PI * 2) + L.tri * 0.5);
-      if (q < DUTY) tz += (q / DUTY * 2 - 1) * swingLen;
-      else {
-        const s = (q - DUTY) / (1 - DUTY), arc = Math.sin(s * PI);
-        tz += (1 - 2 * smooth(s)) * swingLen;
-        ty += arc * LIFT * k;
-        tx += L.dx * arc * 0.18 * k; tz += L.dz * arc * 0.1 * k;
-      }
+      const f = walkFoot(g.ph / (PI * 2) + L.tri * 0.5, STRIDE, DUTY, LIFT * (0.4 + 0.6 * k)), arc = Math.sin(f.swing * PI) * go;
+      tz += f.z * way + L.dz * arc * 0.1;
+      ty += f.y * go;
+      tx += L.dx * arc * 0.18;
     }
     if (st === S.IDLE && still > 0.9) {
       const c = frac(ts / 7.3 + i * 0.381);
@@ -601,6 +581,7 @@ function frame(u, dt, ctx) {
 
 export default {
   id: 'organist',
+  motion: { legs: LEGS.map(L => ({ upper: L.upper, lower: L.lower, ankle: L.foot, group: L.tri })), fall: null },
   breaks: { pipes: ['pipesR', 'pipesL', 'flash'] },
   build(kit) {
     const { geo, mirror } = kit;

@@ -402,13 +402,17 @@ export const anim = Object.freeze({
   /** 0 at 0, 1 at 0.5, 0 at 1: one bump over x in 0..1. */
   bump: x => Math.sin(clamp01(x) * Math.PI),
   /**
-   * Gait phase from the walked distance. Returns a shared object { k, ph, s, c }:
+   * Gait phase from the walked distance. Returns a shared object { k, go, ph, s, c }:
    * k = 0 standing .. 1 at the def's full speed, ph = phase in radians, s/c = sin/cos(ph).
+   * go = 0 standing .. 1 as soon as it walks at all. Scale the travel of the feet with `go` (a planted foot must pass
+   * back exactly as fast as the unit walks, also when slowed) and only lift, bob and lean with k.
    * `stride` is the distance of one full cycle (two steps) in metres.
    */
   gait(u, stride = 1.6) {
     const top = Math.max(0.5, u.def?.speed ?? 3);
     gaitOut.k = clamp01(u.speed / (top * 0.8));
+    const go = clamp01(u.speed / (top * 0.14));
+    gaitOut.go = go * go * (3 - 2 * go);
     gaitOut.ph = (u.walk / stride + u.seed) * Math.PI * 2;
     gaitOut.s = Math.sin(gaitOut.ph);
     gaitOut.c = Math.cos(gaitOut.ph);
@@ -416,8 +420,17 @@ export const anim = Object.freeze({
   },
   /** Recoil impulse 1 -> 0 after the unit's last shot fx. */
   recoil: (u, decay = 14) => (u.shotTime < 1 ? Math.exp(-u.shotTime * decay) : 0),
-  /** Hit flinch 1 -> 0 after the last hit. */
-  flinch: (u, decay = 12) => (u.hitTime < 1 ? Math.exp(-u.hitTime * decay) : 0),
+  /** Hit flinch 1 -> 0 after the last hit. Small where motion.js already pushes the body the way the shot went. */
+  flinch: (u, decay = 12) => (u.hitTime < 1 ? Math.exp(-u.hitTime * decay) * (u.mot ? 0.4 : 1) : 0),
+  /**
+   * Which side a dying unit tips over to: -1 left, 1 right. Away from the blow that killed it if it came from the side,
+   * otherwise by seed.
+   */
+  fallSide(u) {
+    const m = u.mot;
+    if (m && m.death && Math.abs(m.dirX) > 0.35) return m.dirX < 0 ? -1 : 1;
+    return u.seed < 0.5 ? -1 : 1;
+  },
   /** 0..1 progress of a state that was entered `u.stateTime` seconds ago and lasts `seconds`. */
   phase: (u, seconds) => clamp01(u.stateTime / seconds),
   /** 0..1 collapse while DYING. */

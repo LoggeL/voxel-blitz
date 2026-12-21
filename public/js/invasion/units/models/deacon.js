@@ -1,6 +1,7 @@
 // DEACON: jump trooper of the Iron Choir. Bone-white plate over gunmetal, a brass nimbus behind the head that
 // is also the jet (nozzles on the ring and two booster pods under it), an arc carbine held in both hands.
 import { kit as K } from '../kit.js';
+import { bendLeg, sagittalLeg, walkFoot } from '../rig.js';
 
 const PI = Math.PI;
 const HALO = { y: 1.872, z: 0.255, r: 0.283 };
@@ -268,7 +269,8 @@ function build(kit) {
 const LEAN = 0, THR = 1, SHR = 2, THL = 3, SHL = 4, ARMR = 5, ARML = 6, CHX = 7, TWIST = 8, HDX = 9, HDY = 10,
   TAB = 11, TAIL = 12, DROP = 13, SPREAD = 14, JET = 15, HJET = 16, GLOW = 17, ROLL = 18, CHZ = 19, N = 20;
 const want = new Float32Array(N);
-const L1 = 0.5, L2 = 0.6, HIP_Y = 1.1;
+const L1 = 0.5, L2 = 0.6, HIP_Y = 1.1, STRIDE = 2.1;
+const LEG = sagittalLeg([0, L1 + L2, 0], [0, L2, 0], [0, 0, 0]);
 
 /** Hip offset that puts the lower foot (or a knee, when kneeling) on the ground. */
 function grounded(v) {
@@ -310,12 +312,13 @@ function pose(p, u, t) {
 
   switch (u.state) {
     case S.MOVE: {
-      const g = A.gait(u, 2.35), k = g.k;
+      const g = A.gait(u, STRIDE), k = g.k, sink = 0.03 + (0.06 - 0.03 * Math.cos(g.ph * 2)) * k;
       v[LEAN] = -0.15 * k;
-      v[THR] = g.s * 0.6 * k + 0.1 * k;
-      v[THL] = -g.s * 0.6 * k + 0.1 * k;
-      v[SHR] = -0.1 - (0.12 + Math.max(0, g.c) ** 2 * 1.15) * k;
-      v[SHL] = -0.1 - (0.12 + Math.max(0, -g.c) ** 2 * 1.15) * k;
+      for (let side = 0; side < 2; side++) {
+        const f = walkFoot(g.ph / (2 * PI) + side * 0.5, STRIDE, 0.46, 0.08 + 0.17 * k);
+        const a = bendLeg(LEG, sink - HIP_Y + f.y * g.go, f.z * g.go + 0.04 * k);
+        v[side ? THL : THR] = a.upper; v[side ? SHL : SHR] = a.lower;
+      }
       v[TWIST] += g.s * 0.11 * k;
       v[CHX] = -0.04 * k + Math.cos(g.ph * 2) * 0.025 * k;
       v[ROLL] = g.s * 0.045 * k;
@@ -498,9 +501,11 @@ function pose(p, u, t) {
   if (!cur) { cur = d.v = new Float32Array(N); }
   if (!(dt >= 0 && dt < 0.4)) cur.set(v);
   else {
+    // A walking leg follows its foot exactly.
+    const walking = u.state === S.MOVE;
     const fast = u.state === S.DYING || u.state === S.STAGGER ? 26 : 13;
     const a = 1 - Math.exp(-dt * fast), aj = 1 - Math.exp(-dt * 34);
-    for (let i = 0; i < N; i++) cur[i] += (v[i] - cur[i]) * (i === JET || i === HJET || i === GLOW ? aj : a);
+    for (let i = 0; i < N; i++) cur[i] += (v[i] - cur[i]) * (i === JET || i === HJET || i === GLOW ? aj : walking && i >= THR && i <= SHL ? 1 : a);
   }
   d.t = t;
 
@@ -576,6 +581,7 @@ function nozzle(ctx, side) {
 
 export default {
   id: 'deacon',
+  motion: { legs: [{ upper: 'thighR', lower: 'shinR', ankle: [0.16, 0, 0] }, { upper: 'thighL', lower: 'shinL', ankle: [-0.16, 0, 0] }] },
   // A shot-off halo is not thrown away: it hangs from its mount (see pose) and stays plating.
   breaks: { halo: [] },
   build,

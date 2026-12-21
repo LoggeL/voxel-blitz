@@ -1,6 +1,7 @@
 // CENSER: four-legged mortar carrier of the Iron Choir. A heavy elevated mortar on a yaw ring, and behind it
 // a huge brass thurible swinging from a gooseneck crane; the burning coal inside the censer is the weak point.
 import { kit as K } from '../kit.js';
+import { clamp, radialLeg, rotAxis, spreadLeg, walkFoot } from '../rig.js';
 
 const PI = Math.PI;
 const BODY_PIVOT = [0, 1.1, 0];
@@ -26,17 +27,12 @@ const LEGS = [
   const kr = 0.46, ky = 0.3;
   const knee = [hip[0] + dx * kr, hip[1] + ky, hip[2] + dz * kr];
   return {
-    ...spec, hip, knee, foot, dx, dz,
-    nx: -dz, nz: dx,
-    a0: Math.atan2(dx, dz),
-    l1: Math.hypot(kr, ky), l2: Math.hypot(reach - kr, foot[1] - hip[1] - ky),
-    t1: Math.atan2(ky, kr), t2: Math.atan2(foot[1] - hip[1] - ky, reach - kr),
+    ...spec, ...radialLeg(hip, knee, foot),
     thigh: `thigh${spec.tag}`, shin: `shin${spec.tag}`, zone: `leg${spec.tag}`,
   };
 });
 
 const mixP = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 
 /** Flat brass cross (24 triangles; the kit cross is bevelled and costs 216). */
 function cross(geo, size, at, rot, d) {
@@ -258,16 +254,6 @@ function buildLid(geo) {
 
 const st = { bx: 0, by: 0, bz: 0, mx: 0, my: 0, mz: 0 };
 
-/** p.rot with the YXZ angles of Ry(yaw) * R(axis (nx, 0, nz), angle). */
-function rotAxis(p, part, nx, nz, angle, yaw) {
-  const c = Math.cos(angle), s = Math.sin(angle), C = 1 - c, cy = Math.cos(yaw), sy = Math.sin(yaw);
-  const m11 = c + nx * nx * C, m13 = nx * nz * C, m21 = nz * s, m23 = -nx * s, m31 = nz * nx * C, m33 = c + nz * nz * C;
-  const r11 = cy * m11 + sy * m31, r13 = cy * m13 + sy * m33, r31 = -sy * m11 + cy * m31, r33 = -sy * m13 + cy * m33;
-  const x = Math.asin(-clamp(m23, -1, 1));
-  if (Math.abs(m23) < 0.99999) p.rot(part, x, Math.atan2(r13, r33), Math.atan2(m21, c));
-  else p.rot(part, x, Math.atan2(-r31, r11), 0);
-}
-
 /** Two-bone IK: hip follows the posed body, the hoof goes to (tx, ty, tz). */
 function solveLeg(p, L, tx, ty, tz) {
   const vx0 = L.hip[0] - BODY_PIVOT[0], vy0 = L.hip[1] - BODY_PIVOT[1], vz0 = L.hip[2] - BODY_PIVOT[2];
@@ -280,18 +266,9 @@ function solveLeg(p, L, tx, ty, tz) {
   const hy = BODY_PIVOT[1] + st.my + vy2;
   const hz = BODY_PIVOT[2] + st.mz - vx1 * s + vz2 * c;
   p.move(L.thigh, hx - L.hip[0], hy - L.hip[1], hz - L.hip[2]);
-  let dx = tx - hx, dz = tz - hz;
-  const r = Math.max(0.05, Math.hypot(dx, dz)), y = ty - hy;
-  const d = clamp(Math.hypot(r, y), Math.abs(L.l1 - L.l2) + 0.03, L.l1 + L.l2 - 0.015);
-  const beta = Math.atan2(y, r);
-  const t1 = beta + Math.acos(clamp((L.l1 * L.l1 + d * d - L.l2 * L.l2) / (2 * L.l1 * d), -1, 1));
-  const ex = Math.cos(beta) * d, ey = Math.sin(beta) * d;
-  const t2 = Math.atan2(ey - Math.sin(t1) * L.l1, ex - Math.cos(t1) * L.l1);
-  let yaw = Math.atan2(dx, dz) - L.a0;
-  if (yaw > PI) yaw -= PI * 2; else if (yaw < -PI) yaw += PI * 2;
-  const d1 = t1 - L.t1;
-  rotAxis(p, L.thigh, L.nx, L.nz, d1, yaw);
-  rotAxis(p, L.shin, L.nx, L.nz, t2 - L.t2 - d1, 0);
+  const a = spreadLeg(L, tx - hx, ty - hy, tz - hz);
+  rotAxis(p, L.thigh, L.nx, L.nz, a.upper, a.yaw);
+  rotAxis(p, L.shin, L.nx, L.nz, a.lower);
 }
 
 const DUTY = 0.72, STRIDE = 1.45;
@@ -301,6 +278,8 @@ const shellAt = (u, T) => (u.lost('core') ? 0 : Math.min(2, Math.floor(T / SHOT_
 
 export default {
   id: 'censer',
+  // Four-beat: diagonal legs step together when it turns on the spot.
+  motion: { legs: LEGS.map(L => ({ upper: L.thigh, lower: L.shin, ankle: L.foot, group: L.sx * L.sz > 0 ? 0 : 1 })), torso: null, fall: null },
   build(kit) {
     const { geo } = kit;
     const parts = [
@@ -498,15 +477,8 @@ export default {
     for (let i = 0; i < 4; i++) {
       const L = LEGS[i];
       let tx = L.foot[0] + L.dx * spread, ty = 0, tz = L.foot[2] + L.dz * spread;
-      let phase = g.ph / (PI * 2) + L.off;
-      phase -= Math.floor(phase);
-      const amp = STRIDE * DUTY * 0.5 * k;
-      if (phase < DUTY) tz += (phase / DUTY * 2 - 1) * amp;
-      else {
-        const q = (phase - DUTY) / (1 - DUTY);
-        tz += Math.cos(q * PI) * amp;
-        ty += Math.sin(q * PI) ** 0.8 * 0.34 * k;
-      }
+      const f = walkFoot(g.ph / (PI * 2) + L.off, STRIDE, DUTY, 0.12 + 0.24 * k);
+      tz += f.z * g.go; ty += f.y * g.go;
       if (tuck) { tx -= L.dx * 0.18; tz -= L.dz * 0.18; ty += tuck; }
       if (rear && L.sz < 0) { tx -= L.dx * 0.16 * rear; tz += 0.2 * rear; ty += 0.95 * rear; }
       if (climb) {

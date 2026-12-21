@@ -1,6 +1,7 @@
 // SEXTON: hunched 2.8 m breaker. Ceramic-domed shoulders, gothic hood sunk between them, two fluted
 // drill arms, burning core caged on its back. Legs are solved with two-bone IK so the feet plant.
 import { kit as K } from '../kit.js';
+import { bendLeg, clamp, frac, mix, sagittalLeg, walkFoot } from '../rig.js';
 
 const THREE = K.THREE;
 
@@ -189,32 +190,17 @@ function spinPart(p, name, axis, angle) {
   p.rot(name, _e.x, _e.y, _e.z);
 }
 
-// Two-bone solve in the sagittal plane; angle 0 = hanging, + = forward (the sense of +rx).
-const ang = (dy, dz) => Math.atan2(-dz, -dy);
-const L1 = Math.hypot(KNEE[1] - HIP[1], KNEE[2] - HIP[2]);
-const L2 = Math.hypot(ANKLE[1] - KNEE[1], ANKLE[2] - KNEE[2]);
-const REST1 = ang(KNEE[1] - HIP[1], KNEE[2] - HIP[2]);
-const REST2 = ang(ANKLE[1] - KNEE[1], ANKLE[2] - KNEE[2]);
+const LEG = sagittalLeg(HIP, KNEE, ANKLE);
 function leg(p, side, drop, z, lift, pitch) {
   // Heel up on a dropped toe, ankle up on a raised one: neither end of the foot sinks into the ground.
   lift = Math.max(lift, pitch < 0 ? 0.62 * Math.sin(-pitch) : 0.3 * Math.sin(pitch));
-  const ty = ANKLE[1] + lift - drop - HIP[1], tz = ANKLE[2] + z - HIP[2];
-  const d = Math.min(L1 + L2 - 0.004, Math.max(Math.abs(L1 - L2) + 0.06, Math.hypot(ty, tz)));
-  const aT = ang(ty, tz);
-  const b = Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d))));
-  const a1 = aT + b;
-  const ky = -Math.cos(a1) * L1, kz = -Math.sin(a1) * L1;
-  const a2 = ang(-Math.cos(aT) * d - ky, -Math.sin(aT) * d - kz);
-  const hip = a1 - REST1, knee = a2 - REST2 - hip;
-  p.rot(side === 'R' ? 'thighR' : 'thighL', hip, 0, 0);
-  p.rot(side === 'R' ? 'shinR' : 'shinL', knee, 0, 0);
-  p.rot(side === 'R' ? 'footR' : 'footL', pitch - hip - knee, 0, 0);
+  const a = bendLeg(LEG, ANKLE[1] + lift - drop - HIP[1], ANKLE[2] + z - HIP[2]);
+  p.rot(side === 'R' ? 'thighR' : 'thighL', a.upper, 0, 0);
+  p.rot(side === 'R' ? 'shinR' : 'shinL', a.lower, 0, 0);
+  p.rot(side === 'R' ? 'footR' : 'footL', pitch - a.sum, 0, 0);
 }
 
-const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
-const mix = (a, b, t) => a + (b - a) * t;
-const frac = x => x - Math.floor(x);
-const STRIDE = 2.05, DUTY = 0.56, TRAVEL = 0.5;
+const STRIDE = 2.05, DUTY = 0.56;
 
 // Scratch pose, refilled per unit.
 const P = {};
@@ -239,6 +225,7 @@ function swat(time) {
 
 export default {
   id: 'sexton',
+  motion: { legs: [{ upper: 'thighR', lower: 'shinR', foot: 'footR' }, { upper: 'thighL', lower: 'shinL', foot: 'footL' }], free: ['drillR', 'drillL'] },
 
   build(kit) {
     const { geo, merge, mirror } = kit;
@@ -339,7 +326,7 @@ export default {
 
   pose(p, u, t) {
     const A = K.anim, S = A.STATE, d = u.data, st = u.stateTime;
-    const g = A.gait(u, STRIDE), k = g.k;
+    const g = A.gait(u, STRIDE), k = g.k, go = g.go;
     const tt = t + u.seed * 17;
     const goneR = u.lost('armR'), goneL = u.lost('armL');
     const bitR = goneR || u.lost('drillR'), bitL = goneL || u.lost('drillL');
@@ -349,7 +336,7 @@ export default {
       else if (bitL && !d.bitL) d.side = -1;
       d.bitR = bitR; d.bitL = bitL;
     }
-    const side = d.side || (u.seed > 0.5 ? 1 : -1);
+    const side = u.state === S.DYING ? A.fallSide(u) : d.side || (u.seed > 0.5 ? 1 : -1);
     reset();
 
     // Base: heavy breathing, weight shift, the head hunting for something to break.
@@ -372,19 +359,11 @@ export default {
     if (k > 0.001 && u.state !== S.DYING) {
       const c = frac(u.walk / STRIDE + u.seed);
       for (let n = 0; n < 2; n++) {
-        const x = frac(c + n * 0.5);
-        let z, lift = 0, pitch = 0;
-        if (x < DUTY) {
-          z = mix(-TRAVEL, TRAVEL, x / DUTY);
-          pitch = -0.28 * Math.pow(x / DUTY, 4);
-        } else {
-          const s = (x - DUTY) / (1 - DUTY);
-          z = mix(TRAVEL, -TRAVEL, s * s * (3 - 2 * s));
-          lift = Math.pow(Math.sin(s * Math.PI), 0.8) * 0.3;
-          pitch = mix(-0.28, 0, s) + Math.sin(s * Math.PI) * -0.25 + Math.sin(s * s * Math.PI) * 0.4;
-        }
-        if (n === 0) { P.zR = z * k; P.liftR = lift * k; P.pitchR = pitch * k; }
-        else { P.zL = z * k; P.liftL = lift * k; P.pitchL = pitch * k; }
+        // Hauled up high, then stamped down.
+        const f = walkFoot(c + n * 0.5, STRIDE, DUTY, 0.2 + 0.16 * k), s = f.swing;
+        const pitch = !s ? -0.28 * Math.pow(f.load, 4) : mix(-0.28, 0, s) + Math.sin(s * Math.PI) * -0.25 + Math.sin(s * s * Math.PI) * 0.4;
+        if (n === 0) { P.zR = f.z * go; P.liftR = f.y * go; P.pitchR = pitch * go; }
+        else { P.zL = f.z * go; P.liftL = f.y * go; P.pitchL = pitch * go; }
       }
       const half = frac(c * 2), impact = Math.exp(-half * 7) * (1 - Math.exp(-half * 40));
       const w = Math.sin((c - 0.03) * Math.PI * 2);
@@ -408,13 +387,15 @@ export default {
     const aim = clamp(u.aimYaw, -0.9, 0.9), pitchAim = clamp(u.aimPitch, -0.7, 0.8);
     switch (u.state) {
       case S.WINDUP: {
-        const c = A.smooth(st / 0.6), tremble = Math.sin(st * 47) * 0.02 * c;
-        P.drop += 0.13 * c;
-        P.tx = mix(P.tx, 0.17, c) + tremble * 0.5;
+        // It sinks first, then hauls both drills back and up and arches over them.
+        const c = A.smooth((st - 0.08) / 0.5), sink = A.bump(st / 0.3), tremble = Math.sin(st * 47) * 0.02 * c;
+        P.drop += 0.15 * c + 0.12 * sink;
+        P.tx = mix(P.tx, 0.24, c) - 0.16 * sink + tremble * 0.5;
+        P.fwd += 0.13 * c;
         P.ty = mix(P.ty, aim * 0.5, c);
-        P.aRx = mix(P.aRx, -0.38, c) + tremble; P.aLx = mix(P.aLx, -0.38, c) - tremble;
+        P.aRx = mix(P.aRx, -0.62, c) + tremble; P.aLx = mix(P.aLx, -0.62, c) - tremble;
         P.aRz += 0.22 * c; P.aLz -= 0.22 * c;
-        P.fR = mix(P.fR, 1.15, c); P.fL = mix(P.fL, 1.15, c);
+        P.fR = mix(P.fR, 1.3, c); P.fL = mix(P.fL, 1.3, c);
         P.zR = mix(P.zR, 0.28, c); P.zL = mix(P.zL, -0.24, c);
         P.hx = mix(P.hx, -0.12, c); P.hy = mix(P.hy, aim * 0.4, c);
         P.spin = 1.2 + 30 * c * c;
@@ -426,19 +407,21 @@ export default {
         const beat = tt * 8.5, pr = Math.sin(beat), pl = -pr;
         const sh = Math.sin(t * 53), sh2 = Math.sin(t * 61 + 1.3);
         P.drop += 0.15;
-        P.tx = mix(0.17, -0.27, c) + sh * 0.014;
+        // The first thrust goes in with the whole body behind it.
+        const ram = Math.exp(-st * 4) * A.smooth(st / 0.12);
+        P.tx = mix(0.24, -0.27, c) - 0.16 * ram + sh * 0.014;
         P.ty = aim * 0.55 + pr * 0.1;
         P.tz = sh2 * 0.02;
         P.tdx = sh2 * 0.014; P.tdy += sh * 0.014;
         P.hx = 0.16 + sh2 * 0.03; P.hy = aim * 0.4; P.hz = sh * 0.025;
-        P.aRx = mix(-0.38, 0.72 + pitchAim * 0.6 + pr * 0.1, c);
-        P.aLx = mix(-0.38, 0.72 + pitchAim * 0.6 + pl * 0.1, c);
+        P.aRx = mix(-0.62, 0.72 + pitchAim * 0.6 + pr * 0.1, c);
+        P.aLx = mix(-0.62, 0.72 + pitchAim * 0.6 + pl * 0.1, c);
         P.aRy = 0.16 * c + sh * 0.012; P.aLy = -0.16 * c + sh2 * 0.012;
         P.aRz = mix(0.22, 0.04, c); P.aLz = -P.aRz;
-        P.fR = mix(1.15, 0.12 + pr * 0.12, c); P.fL = mix(1.15, 0.12 + pl * 0.12, c);
+        P.fR = mix(1.3, 0.12 + pr * 0.12, c); P.fL = mix(1.3, 0.12 + pl * 0.12, c);
         P.pumpR = Math.max(0, pr) * -0.24 * c; P.pumpL = Math.max(0, pl) * -0.24 * c;
         P.zR = 0.36; P.zL = -0.32; P.liftR = P.liftL = 0; P.pitchR = P.pitchL = 0;
-        P.fwd = -0.07 * c + pr * 0.02;
+        P.fwd = 0.13 * (1 - c) - 0.09 * c - 0.14 * ram + pr * 0.02;
         P.spin = 34;
         P.glow = 1.7 + sh * 0.3; P.head = 1.8;
         break;
@@ -449,9 +432,12 @@ export default {
         if (s === 1 && goneR && !goneL) s = -1; else if (s === -1 && goneL && !goneR) s = 1;
         const cyc = st % 1.7, v = swat(st), out = A.smooth(cyc / 0.3) * (1 - A.smooth((cyc - 1.15) / 0.5));
         const sweep = mix(-0.55, 1.95, (v + 1) / 2) * out;
-        P.drop += 0.19 * out;
-        P.tx = mix(P.tx, -0.2, out);
-        P.ty = v * 0.82 * s;
+        // Cocked far back, the blow drags the whole upper body and half a step after it.
+        const whip = A.bump((cyc - 0.4) / 0.5);
+        P.drop += 0.19 * out + 0.07 * whip;
+        P.tx = mix(P.tx, -0.2, out) - 0.12 * whip;
+        P.ty = v * 0.95 * s;
+        P.fwd = -0.16 * whip; P.sway -= 0.1 * v * s * out;
         P.tz = -v * 0.12 * s;
         P.hy = -v * 0.3 * s; P.hx = 0.08;
         if (s > 0) {
@@ -462,6 +448,9 @@ export default {
           P.aLz = -1.14 * out; P.aLy = -sweep; P.aLx = -0.12 * out; P.fL = 0.26 * out;
           P.aRx = 0.35 * out + v * -0.35; P.aRz = 0.3 * out;
         }
+        // Out of the windup the drills are still up; they come down as the arm swings out.
+        const held = st < 0.35 ? 1 - A.smooth(st / 0.35) : 0;
+        P.tx += 0.24 * held; P.aRx -= 0.62 * held; P.aLx -= 0.62 * held; P.fR += 1.1 * held; P.fL += 1.1 * held;
         P.zR = 0.3 * out * s; P.zL = -0.3 * out * s; P.liftR = P.liftL = 0; P.pitchR = P.pitchL = 0;
         P.spin = 15;
         P.glow = 1.5; P.head = 1.6;

@@ -2,6 +2,7 @@
 // brass cage at the base of its neck. 16 parts: a two-piece spine, neck, skull and jaw, a two-piece tail,
 // raising hackle blades and four two-bone legs that are solved against the ground every frame.
 import { kit as K } from '../kit.js';
+import { bendLeg, clamp, frac, sagittalLeg, walkFoot } from '../rig.js';
 
 const PI = Math.PI, TAU = PI * 2;
 const STRIDE = 2.5;
@@ -128,10 +129,7 @@ const SHOULDER = [0.22, 0.8, -0.38], ELBOW = [0.28, 0.44, -0.27], FPAW = [0.29, 
 const HIP = [0.2, 0.82, 0.45], KNEE = [0.28, 0.5, 0.27], HOCK = [0.29, 0.25, 0.57], RPAW = [0.29, 0.03, 0.43];
 
 function makeLeg(up, lo, rear, side, R, E, F, s, off) {
-  const ang = (y, z) => Math.atan2(-z, -y);
-  return { up, lo, rear, side, ry: R[1], rz: R[2], fy: F[1], fz: F[2], s, off,
-    l1: Math.hypot(E[1] - R[1], E[2] - R[2]), l2: Math.hypot(F[1] - E[1], F[2] - E[2]),
-    a1: ang(E[1] - R[1], E[2] - R[2]), a2: ang(F[1] - E[1], F[2] - E[2]) };
+  return { up, lo, rear, side, ry: R[1], rz: R[2], fy: F[1], fz: F[2], off, rig: sagittalLeg(R, E, F, s) };
 }
 const LEGS = [
   makeLeg('legFR', 'shinFR', false, 1, SHOULDER, ELBOW, FPAW, -1, 0.45),
@@ -376,32 +374,21 @@ function buildRearLower(T, geo) {
 
 // ---- animation -------------------------------------------------------------------------------------
 
-const ik = new Float32Array(2);
 const free = new Float32Array(8), foot = new Float32Array(8), wIk = new Float32Array(4);
 
-/** Two-bone solve in the sagittal plane: (ty, tz) is the paw target in the parent's rest frame. */
-function solve(L, ty, tz) {
-  const dy = ty - L.ry, dz = tz - L.rz, d = Math.hypot(dy, dz) || 1e-4;
-  const dc = Math.min(L.l1 + L.l2 - 0.004, Math.max(Math.abs(L.l1 - L.l2) + 0.03, d));
-  const cos = (L.l1 * L.l1 + dc * dc - L.l2 * L.l2) / (2 * L.l1 * dc);
-  const a1 = Math.atan2(-dz, -dy) + L.s * Math.acos(Math.max(-1, Math.min(1, cos)));
-  const ey = L.ry - Math.cos(a1) * L.l1, ez = L.rz - Math.sin(a1) * L.l1;
-  const a2 = Math.atan2(-(L.rz + dz / d * dc - ez), -(L.ry + dy / d * dc - ey));
-  ik[0] = a1 - L.a1;
-  ik[1] = a2 - L.a2 - ik[0];
-  if (ik[1] > PI) ik[1] -= TAU; else if (ik[1] < -PI) ik[1] += TAU;
-}
-
-const frac = x => x - Math.floor(x);
+const TROT = [0.5, 0, 0, 0.5];
 const wave = (cyc, at) => Math.cos(TAU * (cyc - at));
 function setFree(fu, fl, ru, rl, da = 0, db = 0) {
   free[0] = fu + da; free[1] = fl; free[2] = fu - da; free[3] = fl;
   free[4] = ru + db; free[5] = rl; free[6] = ru - db; free[7] = rl;
 }
-const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
 export default {
   id: 'hound',
+  motion: {
+    legs: LEGS.map((L, i) => ({ upper: L.up, lower: L.lo, ankle: [L.rig.ankle[0] * L.side, L.fy, L.fz], group: i === 0 || i === 3 ? 0 : 1, bend: L.rig.bend })),
+    lean: 0.7, pivot: 0.5, fall: null,
+  },
   // A shot-off leg pair comes off with its shins.
   breaks: { legsF: ['legFR', 'legFL'], legsR: ['legRR', 'legRL'] },
   build(kit) {
@@ -447,12 +434,14 @@ export default {
         // gathers low over its paws, hackles up, hindquarters wiggling like a cat before the spring
         // Quick drop: only the lowered core box is open in this state.
         const c = A.smooth(T / 0.25), shake = c * A.smooth((T - 0.25) / 0.4);
-        by = -0.25 * c; bz = 0.13 * c; bp = -0.17 * c;
+        // Just before the spring the wiggling stops dead and it draws back like a bow.
+        const draw = A.smooth((T - 0.42) / 0.14), wig = c * (1 - 0.9 * draw);
+        by = -0.25 * c - 0.02 * draw; bz = 0.13 * c + 0.07 * draw; bp = -0.17 * c - 0.04 * draw;
         bx = Math.sin(T * 47 + seed) * 0.006 * shake;
-        hp = -0.04 * c; hyaw = Math.sin(T * 10.5) * 0.1 * c; hroll = Math.sin(T * 10.5 + 1) * 0.06 * c;
+        hp = -0.04 * c; hyaw = Math.sin(T * 13) * 0.17 * wig; hroll = Math.sin(T * 13 + 1) * 0.1 * wig;
         nx = -0.06 * c; hx = 0.3 * c; jaw = -0.07 - (0.3 + Math.sin(T * 31) * 0.05) * c;
         // tail low and straight like a stalking cat's, only the tip lashing
-        t1 = -0.04 * c; t2 = 0.06 * c; t1y = Math.sin(T * 13) * 0.12 * c; t2y = Math.sin(T * 13 - 1.2) * 0.5 * c;
+        t1 = -0.04 * c; t2 = 0.06 * c; t1y = Math.sin(T * 13) * 0.12 * wig; t2y = Math.sin(T * 13 - 1.2) * 0.5 * wig;
         hack = c;
         glow = 1 + c * (1.5 + 0.6 * Math.sin(T * (12 + 14 * c)));
         foot[1] -= 0.09 * c; foot[3] -= 0.09 * c; foot[5] -= 0.1 * c; foot[7] -= 0.1 * c;
@@ -545,7 +534,7 @@ export default {
       }
       case S.DYING: {
         // front legs fold first, then it keels over onto its flank, kicks twice and goes dark
-        const dir = u.seed < 0.5 ? -1 : 1;
+        const dir = A.fallSide(u);
         const a = A.smooth(T / 0.3), x = A.clamp01((T - 0.18) / 0.5);
         const fallen = x < 0.78 ? (x / 0.78) ** 2 : 1 - Math.sin((x - 0.78) / 0.22 * PI) * 0.07;
         const kick = Math.sin(T * 17) * Math.exp(-T * 2.3) * fallen;
@@ -569,15 +558,12 @@ export default {
         const still = 1 - k;
         const breath = Math.sin(t * 1.9 + seed), scan = Math.sin(t * 0.53 + seed) + 0.6 * Math.sin(t * 1.21 + seed * 2);
         // rotary gallop: hind pair drives, spine extends, fore pair catches, spine gathers
-        const duty = 0.3, reach = 0.36 * k, lift = 0.25 * k;
+        // Slow or lame it trots on longer-standing diagonal pairs.
+        const trot = 1 - A.smooth((g.k - 0.3) / 0.35), duty = 0.3 + 0.16 * trot, lift = 0.1 + 0.16 * k;
         for (let i = 0; i < 4; i++) {
-          const L = LEGS[i], f = frac(cyc - L.off);
-          if (f < duty) foot[i * 2 + 1] = L.fz + reach * (2 * f / duty - 1);
-          else {
-            const s = (f - duty) / (1 - duty);
-            foot[i * 2 + 1] = L.fz + reach * (1 - 2 * A.smooth(s));
-            foot[i * 2] = L.fy + Math.sin(s * PI) * lift * (L.rear ? 0.85 : 1);
-          }
+          const L = LEGS[i], f = walkFoot(cyc - (L.off + (TROT[i] - L.off) * trot), STRIDE, duty, lift);
+          foot[i * 2 + 1] = L.fz + f.z * g.go;
+          foot[i * 2] = L.fy + f.y * g.go * (L.rear ? 0.85 : 1);
         }
         by = k * (-0.055 + 0.055 * wave(cyc, 0.9)) + breath * 0.012 * still;
         bp = 0.12 * k * wave(cyc, 0.38) + breath * 0.008 * still;
@@ -636,8 +622,8 @@ export default {
           const ry = ly - HIPS[1], rz = lz - HIPS[2];
           ly = ry * ch - rz * sh + HIPS[1]; lz = ry * sh + rz * ch + HIPS[2];
         }
-        solve(L, ly, lz);
-        a += (ik[0] - a) * w; b += (ik[1] - b) * w;
+        const s = bendLeg(L.rig, ly - L.ry, lz - L.rz);
+        a += (s.upper - a) * w; b += (s.lower - b) * w;
       }
       p.rot(L.up, a, 0, L.side * splay - br * 0.6 * w + (droop ? (L.side * droop > 0 ? -0.5 : 0.08) * droop : 0));
       p.rot(L.lo, b, 0, 0);

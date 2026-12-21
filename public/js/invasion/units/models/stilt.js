@@ -2,14 +2,11 @@
 // autocannon on its right cheek rides a gunmetal pelvis on two bird legs; the core hangs under the belly,
 // and each knee carries an armoured furnace lens that is blown off with the knee.
 import { kit as K } from '../kit.js';
+import { bendLeg, clamp, frac, mix, sagittalLeg, smooth as sm, walkFoot } from '../rig.js';
 
 const PV = [0, 4.0, 0];
 const HIP = [0.86, 3.92, -0.14], KNEE = [0.88, 2.12, 0.33], ANK = [0.88, 0.58, -0.2];
-const L1 = Math.hypot(KNEE[1] - HIP[1], KNEE[2] - HIP[2]);
-const L2 = Math.hypot(ANK[1] - KNEE[1], ANK[2] - KNEE[2]);
-// Rest angles of thigh and shin, measured from straight down toward -Z (the same sense as p.rot's rx).
-const F1 = Math.atan2(-(KNEE[2] - HIP[2]), -(KNEE[1] - HIP[1]));
-const F2 = Math.atan2(-(ANK[2] - KNEE[2]), -(ANK[1] - KNEE[1]));
+const LEG = sagittalLeg(HIP, KNEE, ANK, -1);
 const GX = 1.3, GY = 5.02;
 // How far the head turns on the body. Hit zones only turn with the body, and the server's muzzle
 // position (behaviors/stilt.js, gunPoint) mirrors the firing and fallen poses below: change both.
@@ -41,10 +38,10 @@ function legGeometry(kit) {
     geo.cyl(0.25, 0.14, { mat: 'ceramic', axis: 'x', at: [1.13, 3.92, -0.14], bevel: 0.05, seg: 10 }),
     geo.cyl(0.09, 0.06, { mat: 'amber', axis: 'x', at: [1.215, 3.92, -0.14], seg: 8 }),
     geo.tube(HIP, KNEE, 0.13, { mat: 'steel', seg: 7 }),
-    geo.lathe(THIGH_SHELL, { seg: 12, scale: [0.8, 1, 1.06], rot: [F1, 0, 0], at: [0.89, 3.06, 0.07] }),
-    geo.lathe([[0.32, -0.06], [0.385, -0.02], [0.385, 0.06], [0.33, 0.1]], { mat: 'brass', seg: 12, scale: [0.8, 1, 1.06], rot: [F1, 0, 0], at: [0.89, 3.2, 0.035] }),
-    geo.plate(0.5, 0.84, 0.07, { bend: 1.1, mat: 'shade', rot: [0, -H, -F1], at: [1.195, 3.0, 0.09] }),
-    cross(kit, 0.34, { rot: [0, -H, -F1], at: [1.245, 3.04, 0.08], d: 0.035 }),
+    geo.lathe(THIGH_SHELL, { seg: 12, scale: [0.8, 1, 1.06], rot: [LEG.r1, 0, 0], at: [0.89, 3.06, 0.07] }),
+    geo.lathe([[0.32, -0.06], [0.385, -0.02], [0.385, 0.06], [0.33, 0.1]], { mat: 'brass', seg: 12, scale: [0.8, 1, 1.06], rot: [LEG.r1, 0, 0], at: [0.89, 3.2, 0.035] }),
+    geo.plate(0.5, 0.84, 0.07, { bend: 1.1, mat: 'shade', rot: [0, -H, -LEG.r1], at: [1.195, 3.0, 0.09] }),
+    cross(kit, 0.34, { rot: [0, -H, -LEG.r1], at: [1.245, 3.04, 0.08], d: 0.035 }),
     geo.tube([0.88, 3.55, 0.26], [0.88, 2.75, 0.46], 0.075, { mat: 'dark', seg: 7 }),
     geo.tube([0.88, 2.8, 0.45], [0.88, 2.28, 0.5], 0.04, { mat: 'brass', seg: 6 }),
     geo.cyl(0.26, 0.54, { mat: 'brass', axis: 'x', at: KNEE, bevel: 0.06, seg: 12 }),
@@ -53,10 +50,10 @@ function legGeometry(kit) {
   const shin = [
     geo.cyl(0.19, 0.62, { mat: 'dark', axis: 'x', at: KNEE, seg: 8 }),
     geo.limb(KNEE, ANK, 0.115, { mat: 'steel', seg: 6, r2: 0.095 }),
-    geo.lathe(SHIN_SHELL, { seg: 12, scale: [0.74, 1, 1.02], rot: [F2, 0, 0], at: [0.88, 1.3, 0.055] }),
-    geo.lathe([[0.19, -0.05], [0.245, -0.01], [0.245, 0.06], [0.2, 0.1]], { mat: 'brass', seg: 12, scale: [0.74, 1, 1.02], rot: [F2, 0, 0], at: [0.88, 0.82, -0.115] }),
-    geo.plate(0.42, 1.0, 0.06, { bend: 1.35, mat: 'ceramic', rot: [F2, 0, 0], at: [0.88, 1.38, -0.235] }),
-    slit(kit, 0.065, 0.46, { rot: [F2, 0, 0], at: [0.88, 1.43, -0.255], d: 0.09 }),
+    geo.lathe(SHIN_SHELL, { seg: 12, scale: [0.74, 1, 1.02], rot: [LEG.r2, 0, 0], at: [0.88, 1.3, 0.055] }),
+    geo.lathe([[0.19, -0.05], [0.245, -0.01], [0.245, 0.06], [0.2, 0.1]], { mat: 'brass', seg: 12, scale: [0.74, 1, 1.02], rot: [LEG.r2, 0, 0], at: [0.88, 0.82, -0.115] }),
+    geo.plate(0.42, 1.0, 0.06, { bend: 1.35, mat: 'ceramic', rot: [LEG.r2, 0, 0], at: [0.88, 1.38, -0.235] }),
+    slit(kit, 0.065, 0.46, { rot: [LEG.r2, 0, 0], at: [0.88, 1.43, -0.255], d: 0.09 }),
     geo.tube([0.88, 1.93, 0.52], [0.88, 1.35, 0.32], 0.075, { mat: 'dark', seg: 7 }),
     geo.tube([0.88, 1.4, 0.34], [0.88, 0.7, 0.05], 0.04, { mat: 'brass', seg: 6 }),
   ];
@@ -241,14 +238,10 @@ function build(kit) {
 
 // ---- animation ------------------------------------------------------------------------------------
 
-const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
-const mix = (a, b, t) => a + (b - a) * t;
-const frac = x => x - Math.floor(x);
-const sm = x => { const t = x < 0 ? 0 : x > 1 ? 1 : x; return t * t * (3 - 2 * t); };
 const bump = x => Math.sin((x < 0 ? 0 : x > 1 ? 1 : x) * PI);
 const w0 = (coil, back) => coil * (1 - back);
 
-const STRIDE = 4.0, DUTY = 0.58, STEP = STRIDE * DUTY;
+const STRIDE = 4.0, DUTY = 0.58;
 const body = { px: 0, py: 0, pz: 0, pp: 0, pr: 0 };
 const fR = { y: 0, z: 0, p: 0, roll: 0 }, fL = { y: 0, z: 0, p: 0, roll: 0 };
 const ik = { a1: 0, a2: 0 };
@@ -256,35 +249,21 @@ const ik = { a1: 0, a2: 0 };
 const FOLD = { a1: -1.69, a2: 0.05, p: 0, roll: 0.3 };
 const SPRAWL = { a1: 1.54, a2: 1.2, p: 1.3, roll: 0.42 };
 
-/** One foot of the walk cycle at cycle position c: planted while c < DUTY, then swung forward. */
-function stepFoot(c, k, lift, f) {
-  if (c < DUTY) {
-    const q = c / DUTY, off = sm((q - 0.76) / 0.24);
-    f.z += (q - 0.5) * STEP * k;
-    f.y += 0.2 * off * k;
-    f.p += -0.42 * off * k;
-  } else {
-    const q = (c - DUTY) / (1 - DUTY), e = sm(q);
-    f.z += (0.5 - e) * STEP * k;
-    f.y += (lift * Math.sin(q * PI) + 0.2 * (1 - e)) * k;
-    f.p += (-0.42 * (1 - e) + 0.3 * Math.sin(q * PI) * q) * k;
-  }
+/** One foot of the walk cycle: the heel peels off at the end of the stance, the toe comes up before it lands. */
+function stepFoot(c, k, go, lift, f) {
+  const w = walkFoot(c, STRIDE, DUTY, lift * (0.45 + 0.55 * k)), q = w.swing, off = q ? 1 - sm(q) : sm((w.load - 0.76) / 0.24);
+  f.z += w.z * go;
+  f.y += (w.y + 0.2 * off) * go;
+  f.p += (-0.42 * off + (q ? 0.3 * Math.sin(q * PI) * q : 0)) * go;
 }
 
-/** Two-bone IK in the leg's sagittal plane, knee bending backward. */
+/** Knee bending backward; the angles are the ones the bones have in the model. */
 function solve(side, b, f) {
   const ox = side * HIP[0], oy = HIP[1] - PV[1], oz = HIP[2] - PV[2];
-  const y1 = ox * Math.sin(b.pr) + oy * Math.cos(b.pr);
-  const sp = Math.sin(b.pp), cp = Math.cos(b.pp);
-  const hy = PV[1] + b.py + y1 * cp - oz * sp, hz = b.pz + y1 * sp + oz * cp;
-  const dy = ANK[1] + f.y - hy, dz = ANK[2] + f.z - hz;
-  const pt = Math.atan2(-dz, -dy);
-  const d = clamp(Math.hypot(dy, dz), 0.75, L1 + L2 - 0.015);
-  const p1 = pt - Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
-  const ky = hy - L1 * Math.cos(p1), kz = hz - L1 * Math.sin(p1);
-  const p2 = Math.atan2(-(hz - d * Math.sin(pt) - kz), -(hy - d * Math.cos(pt) - ky));
-  ik.a1 = p1 - F1;
-  ik.a2 = p2 - F2;
+  const y1 = ox * Math.sin(b.pr) + oy * Math.cos(b.pr), sp = Math.sin(b.pp), cp = Math.cos(b.pp);
+  const a = bendLeg(LEG, ANK[1] + f.y - (PV[1] + b.py + y1 * cp - oz * sp), ANK[2] + f.z - (b.pz + y1 * sp + oz * cp));
+  ik.a1 = a.upper;
+  ik.a2 = a.sum;
 }
 
 function leg(p, thigh, side, b, f, w, fallen) {
@@ -319,7 +298,7 @@ function pose(p, u, t) {
   // Without knees it lies down in every state; SPECIAL2 is the drop.
   const down = (lostR && lostL) || st === S.SPECIAL2;
   const still = st === S.DYING || down;
-  const k = still ? 0 : A.clamp01(u.speed / (u.def.speed * 0.8));
+  const g = A.gait(u, STRIDE), k = still ? 0 : g.k, go = still ? 0 : g.go;
   const c = frac(u.walk / STRIDE + u.seed), cL = frac(c + 0.5);
 
   // Breathing and the slow shift of weight from leg to leg.
@@ -327,8 +306,8 @@ function pose(p, u, t) {
   if (!still) b.px += 0.06 * Math.sin(t * 0.53 + seed) * (1 - k);
 
   if (k > 0.001) {
-    stepFoot(c, k, lostR ? 0.22 : 0.78, fR);
-    stepFoot(cL, k, lostL ? 0.22 : 0.78, fL);
+    stepFoot(c, k, go, lostR ? 0.22 : 0.78, fR);
+    stepFoot(cL, k, go, lostL ? 0.22 : 0.78, fL);
     const mid = 2 * PI * (c - DUTY / 2);
     b.py += k * (-0.28 + 0.09 * Math.cos(2 * mid));
     b.py -= k * 0.07 * bump(frac(c * 2) / 0.28);          // footfall
@@ -558,4 +537,8 @@ function custom(name, args, ctx) {
   ctx.fx.shakeAt?.(at[0], at[1], at[2], name === 'kick' ? 16 : 26);
 }
 
-export default { id: 'stilt', build, pose, frame, custom };
+export default {
+  id: 'stilt',
+  motion: { legs: [{ upper: 'thighR', lower: 'shinR', foot: 'footR', bend: -1 }, { upper: 'thighL', lower: 'shinL', foot: 'footL', bend: -1 }], pivot: 2 },
+  build, pose, frame, custom,
+};

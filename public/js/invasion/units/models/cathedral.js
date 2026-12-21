@@ -4,6 +4,7 @@
 // ATTACK lands the foot STOMP_HIT seconds into the state (the leg nearest the `stomp` event, before that FL when
 // aimYaw > 0, else FR); DYING plays for ~6 s. Each turret swings onto the point of its own `aim` event.
 import { kit as K, UNIT_STATE as S } from '../kit.js';
+import { walkFoot } from '../rig.js';
 
 const { THREE } = K;
 const PI = Math.PI;
@@ -498,7 +499,7 @@ function pose(p, u, t) {
   F.fill(0);
 
   // idle breathing and weight shift
-  const g = A.gait(u, STRIDE), k = st === S.DYING ? 0 : g.k;
+  const g = A.gait(u, STRIDE), k = st === S.DYING ? 0 : g.k, go = st === S.DYING ? 0 : g.go;
   dy += Math.sin(t * 0.72 + sd) * 0.16 * (1 - k);
   dx += Math.sin(t * 0.27 + sd) * 0.18 * (1 - k);
   rz += Math.sin(t * 0.31 + sd) * 0.009;
@@ -507,17 +508,8 @@ function pose(p, u, t) {
   if (k > 0.001) {
     const cyc = u.walk / STRIDE + u.seed;
     for (let i = 0; i < 4; i++) {
-      let ph = cyc + OFFS[i];
-      ph -= Math.floor(ph);
-      let z, y = 0, tilt = 0;
-      if (ph < DUTY) z = -STRIDE * DUTY / 2 + STRIDE * ph;
-      else {
-        const s = (ph - DUTY) / (1 - DUTY);
-        z = STRIDE * DUTY * (0.5 - A.smooth(s));
-        y = Math.sin(s * PI) * 1.9;
-        tilt = Math.sin(s * PI * 2) * 0.28;
-      }
-      F[i * 5 + 1] += y * k; F[i * 5 + 2] += z * k; F[i * 5 + 3] += tilt * k;
+      const f = walkFoot(cyc + OFFS[i], STRIDE, DUTY, 1.1 + 0.8 * k);
+      F[i * 5 + 1] += f.y * go; F[i * 5 + 2] += f.z * go; F[i * 5 + 3] += Math.sin(f.swing * PI * 2) * 0.28 * go;
     }
     const w = cyc * PI * 2;
     dy += (-0.58 - 0.2 * (0.5 + 0.5 * Math.cos(w * 4))) * k;
@@ -884,6 +876,7 @@ function custom(name, args, ctx) {
 
 export default {
   id: 'cathedral',
+  motion: { legs: LEGS.map(L => ({ upper: L.thigh, lower: L.shin, foot: L.foot, group: L.sx * L.sz > 0 ? 0 : 1 })), pivot: 11, fall: null },
   build,
   pose,
   frame,

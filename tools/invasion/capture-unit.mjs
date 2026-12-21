@@ -4,6 +4,15 @@
 //   node tools/invasion/capture-unit.mjs <id> --out <file.png> [--state move|attack|windup|idle|special]
 //     [--zones] [--t <seconds>] [--aim <yawDeg>,<pitchDeg>] [--lost <zoneId,zoneId>] [--size <W>x<H>]
 //
+// Film strip, to judge motion: the unit runs through a state sequence at 60 Hz with its motion layer (weight, planted
+// feet, hits) on a grid that stands still, and N evenly spaced frames are drawn side by side.
+//   node tools/invasion/capture-unit.mjs <id> --out <file.png> --strip <N>
+//     [--seq idle:0.4,move:1.2,move@1.5:0.6,windup:0.5,attack:0.7]   state[@metres per second]:seconds (default --state)
+//     [--from <seconds>] [--span <seconds>]   part of the sequence that is drawn (default: all of it)
+//     [--view side|front|back|quarter|rear] [--turn <deg/s>] [--strafe <deg off its facing>] [--seed <0..1>]
+//     [--hit <seconds>@<deg>,...]             hits, by the heading they push toward (0 = the way the unit faces)
+//     [--impact <deg>,<bullet|blast|fire|crush>,<over>]   what killed it, for a sequence that ends in dying
+//
 // Also accepts --state special2|stagger|jump|climb|dying. Headless GPU Chromium, muted, one capture at a
 // time machine-wide: every tools/invasion/capture-*.mjs goes through acquireCaptureLock / withCapturePage.
 import fs from 'node:fs';
@@ -137,6 +146,8 @@ export async function waitForCapture(page, timeoutMs = 25_000) {
   if (error) throw new Error(`capture page failed: ${error}`);
 }
 
+const STRIP_ARGS = new Set(['--strip', '--seq', '--from', '--span', '--view', '--turn', '--strafe', '--seed', '--hit', '--impact']);
+
 function parseArgs(argv) {
   const options = { id: null, out: null, query: new URLSearchParams(), width: 1600, height: 1100 };
   for (let i = 0; i < argv.length; i++) {
@@ -150,6 +161,7 @@ function parseArgs(argv) {
     else if (arg === '--t') options.query.set('t', value());
     else if (arg === '--aim') options.query.set('aim', value());
     else if (arg === '--lost') options.query.set('lost', value());
+    else if (STRIP_ARGS.has(arg)) options.query.set(arg.slice(2), value());
     else if (arg === '--zones') options.query.set('zones', '1');
     else if (arg === '--elite') options.query.set('elite', '1');
     else if (arg === '--size') [options.width, options.height] = value().split('x').map(Number);

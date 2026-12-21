@@ -3,8 +3,10 @@
 // amber; `core` orange is reserved for weak points. Legs are solved with 2-bone IK against planted
 // feet, so the body can crouch, lunge, climb and roll over while the claws stay on the ground.
 import { kit as K } from '../kit.js';
+import { axisTo, clamp, eulerTo, mul, radialLeg, rotAxis, spreadLeg, toEuler, walkFoot } from '../rig.js';
 
 const PI = Math.PI;
+const STRIDE = 0.86;
 const PIVOT = [0, 0.28, 0];                 // body pivot
 const HINGE = [0, 0.44, -0.075];            // elytra hinge
 const SOCKET = [0.112, 0.15, -0.328];      // right mandible socket
@@ -26,12 +28,7 @@ function makeLegs() {
       const Kn = [H[0] + dx * s.knee[0], s.knee[1], H[2] + dz * s.knee[0]];
       const F = [H[0] + dx * s.foot[0], s.foot[1], H[2] + dz * s.foot[0]];
       legs.push({
-        name: `${side > 0 ? 'R' : 'L'}${row}`, side, row, k: s.k, psi, nx: Math.sin(psi), nz: Math.cos(psi),
-        H, K: Kn, F,
-        L1: Math.hypot(s.knee[0], s.knee[1] - s.hip[1]),
-        L2: Math.hypot(s.foot[0] - s.knee[0], s.foot[1] - s.knee[1]),
-        a1: Math.atan2(s.knee[1] - s.hip[1], s.knee[0]),
-        a2: Math.atan2(s.foot[1] - s.knee[1], s.foot[0] - s.knee[0]),
+        ...radialLeg(H, Kn, F), name: `${side > 0 ? 'R' : 'L'}${row}`, side, row, k: s.k, psi, H, K: Kn, F,
         femur: `femur${side > 0 ? 'R' : 'L'}${row}`, tibia: `tibia${side > 0 ? 'R' : 'L'}${row}`,
         // tripod A: front right, middle left, hind right
         off: (row + (side > 0 ? 0 : 1)) % 2 ? 0.5 : 0,
@@ -228,66 +225,26 @@ function buildTibia(geo, L) {
 const RB = new Float64Array(9), RG = new Float64Array(9), RL = new Float64Array(9), RO = new Float64Array(9), RT = new Float64Array(9);
 const TG = [0, 0, 0], HIP = [0, 0, 0], FT = [0, 0, 0], PT = [0, 0, 0], E = [0, 0, 0];
 
-function eulerMat(o, rx, ry, rz) {
-  const a = Math.cos(rx), b = Math.sin(rx), c = Math.cos(ry), d = Math.sin(ry), e = Math.cos(rz), f = Math.sin(rz);
-  o[0] = c * e + d * f * b; o[1] = d * e * b - c * f; o[2] = a * d;
-  o[3] = a * f; o[4] = a * e; o[5] = -b;
-  o[6] = c * f * b - d * e; o[7] = d * f + c * e * b; o[8] = a * c;
-}
-function axisMat(o, nx, nz, ang) {
-  const c = Math.cos(ang), s = Math.sin(ang), q = 1 - c;
-  o[0] = c + q * nx * nx; o[1] = -s * nz; o[2] = q * nx * nz;
-  o[3] = s * nz; o[4] = c; o[5] = -s * nx;
-  o[6] = q * nx * nz; o[7] = s * nx; o[8] = c + q * nz * nz;
-}
-function mul(o, a, b) {
-  for (let r = 0; r < 3; r++) {
-    const x = a[r * 3], y = a[r * 3 + 1], z = a[r * 3 + 2];
-    o[r * 3] = x * b[0] + y * b[3] + z * b[6];
-    o[r * 3 + 1] = x * b[1] + y * b[4] + z * b[7];
-    o[r * 3 + 2] = x * b[2] + y * b[5] + z * b[8];
-  }
-}
-function toEuler(m) {
-  const s = m[5] < -1 ? -1 : m[5] > 1 ? 1 : m[5];
-  E[0] = Math.asin(-s);
-  if (Math.abs(s) < 0.99999) { E[1] = Math.atan2(m[2], m[8]); E[2] = Math.atan2(m[3], m[4]); }
-  else { E[1] = Math.atan2(-m[6], m[0]); E[2] = 0; }
-  return E;
-}
 function apply(o, m, x, y, z) {
   o[0] = m[0] * x + m[1] * y + m[2] * z;
   o[1] = m[3] * x + m[4] * y + m[5] * z;
   o[2] = m[6] * x + m[7] * y + m[8] * z;
   return o;
 }
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const wrapPi = a => (a > PI ? a - 2 * PI : a < -PI ? a + 2 * PI : a);
-
 /** Solve one leg toward FT (ground-frame foot target) with the hip on the posed body, then write both parts. */
 function solveLeg(p, L, b) {
   apply(HIP, RB, L.H[0] - PIVOT[0], L.H[1] - PIVOT[1], L.H[2] - PIVOT[2]);
   HIP[0] += PIVOT[0] + b.x; HIP[1] += PIVOT[1] + b.y; HIP[2] += PIVOT[2] + b.z;
-  const vx = FT[0] - HIP[0], vy = FT[1] - HIP[1], vz = FT[2] - HIP[2];
-  const h = Math.hypot(vx, vz);
-  const psi = h > 1e-4 ? Math.atan2(-vz, vx) : L.psi;
-  const D = clamp(Math.hypot(h, vy), Math.abs(L.L1 - L.L2) + 0.02, L.L1 + L.L2 - 0.004);
-  const alpha = Math.atan2(vy, h);
-  const fa = alpha + Math.acos(clamp((L.L1 * L.L1 + D * D - L.L2 * L.L2) / (2 * L.L1 * D), -1, 1));
-  const ta = Math.atan2(D * Math.sin(alpha) - L.L1 * Math.sin(fa), D * Math.cos(alpha) - L.L1 * Math.cos(fa));
-  const phi = wrapPi(fa - L.a1);
-  const theta = wrapPi(ta - L.a2 - phi);
-  axisMat(RL, L.nx, L.nz, phi);
-  eulerMat(RO, 0, wrapPi(psi - L.psi), 0);
-  mul(RT, RO, RL);
-  mul(RO, RG, RT);
-  let e = toEuler(RO);
-  p.rot(L.femur, e[0], e[1], e[2]);
+  const a = spreadLeg(L, FT[0] - HIP[0], FT[1] - HIP[1], FT[2] - HIP[2]);
+  axisTo(RL, L.nx, L.nz, a.upper);
+  eulerTo(RO, 0, 0, a.yaw, 0);
+  mul(RT, RO, 0, RL, 0);
+  mul(RO, RG, 0, RT, 0);
+  toEuler(RO, E, 0);
+  p.rot(L.femur, E[0], E[1], E[2]);
   apply(PT, RG, HIP[0], HIP[1], HIP[2]);
   p.move(L.femur, PT[0] + TG[0] - L.H[0], PT[1] + TG[1] - L.H[1], PT[2] + TG[2] - L.H[2]);
-  axisMat(RL, L.nx, L.nz, theta);
-  e = toEuler(RL);
-  p.rot(L.tibia, e[0], e[1], e[2]);
+  rotAxis(p, L.tibia, L.nx, L.nz, a.lower);
 }
 
 const B = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
@@ -295,6 +252,8 @@ const feet = LEGS.map(() => [0, 0, 0]);
 
 export default {
   id: 'mite',
+  // Its legs stand on their own ground frame already (climbing, rolling over).
+  motion: { sway: ['body'], fall: null },
   build(kit) {
     const { geo } = kit;
     const parts = [
@@ -311,7 +270,7 @@ export default {
   },
 
   pose(p, u, t) {
-    const A = K.anim, S = A.STATE, g = A.gait(u, 0.86);
+    const A = K.anim, S = A.STATE, g = A.gait(u, STRIDE);
     const st = u.state, T = u.stateTime, seed = u.seed;
     const ts = t + seed * 17;
     const breath = Math.sin(ts * 2.3);
@@ -325,22 +284,15 @@ export default {
     TG[0] = TG[1] = TG[2] = 0;
 
     // planted stance, blended into a running tripod gait with a short stance phase
-    const stride = 0.86, duty = 0.4;
-    const run = (st === S.MOVE || st === S.IDLE) ? k : 0;
+    const walks = st === S.MOVE || st === S.IDLE, run = walks ? k : 0, go = walks ? g.go : 0;
     for (let i = 0; i < 6; i++) {
       const L = LEGS[i], f = feet[i];
       f[0] = L.F[0]; f[1] = L.F[1]; f[2] = L.F[2];
       if (run > 0.001) {
-        let lp = (g.ph / (2 * PI) + L.off + L.row * 0.035) % 1;
-        if (lp < 0) lp += 1;
-        const half = stride * duty * 0.5;
-        if (lp < duty) f[2] += (-half + 2 * half * (lp / duty)) * run;
-        else {
-          const q = (lp - duty) / (1 - duty);
-          f[2] += (half - 2 * half * A.smooth(q)) * run;
-          f[1] += Math.sin(q * PI) * 0.125 * run;
-          f[0] += L.side * Math.sin(q * PI) * 0.03 * run;
-        }
+        const w = walkFoot(g.ph / (2 * PI) + L.off + L.row * 0.035, STRIDE, 0.4, 0.05 + 0.085 * run);
+        f[2] += w.z * go;
+        f[1] += w.y * go;
+        f[0] += L.side * Math.sin(w.swing * PI) * 0.03 * go;
       }
     }
 
@@ -483,16 +435,16 @@ export default {
 
     if (climb !== 0) {
       // ground frame stands up with the belly on the wall: in front on the way up, behind on the way down
-      eulerMat(RG, 1.53 * climb, 0, 0);
+      eulerTo(RG, 0, 1.53 * climb, 0, 0);
       TG[1] = climb > 0 ? 0.12 * climb : -0.33 * climb; TG[2] = -0.4 * climb;
     } else if (st === S.DYING) {
       // buckle, hop, roll onto the back, legs curl in and twitch
-      const side = seed < 0.5 ? 1 : -1;
+      const side = -A.fallSide(u);
       const buckle = A.smooth(die / 0.14);
       const roll = A.smooth((die - 0.08) / 0.4);
       const settle = die > 0.48 ? Math.exp(-(die - 0.48) * 6) * Math.sin((die - 0.48) * 17) * 0.22 : 0;
       const ang = side * (PI * 0.96 * roll + settle);
-      eulerMat(RG, -0.1 * roll, side * 0.5 * roll, ang);
+      eulerTo(RG, 0, -0.1 * roll, side * 0.5 * roll, ang);
       const lift = 0.34 * A.bump((die - 0.08) / 0.44);
       const py = 0.28 - 0.1 * buckle * (1 - roll) + (0.35 - 0.28) * roll + lift;
       apply(PT, RG, PIVOT[0], PIVOT[1], PIVOT[2]);
@@ -513,11 +465,11 @@ export default {
       glow = (1 + 1.6 * A.bump(die / 0.25)) * (1 - 0.93 * out) * (1 - 0.35 * out * (0.5 + 0.5 * Math.sin(die * 47)));
     }
 
-    eulerMat(RB, B.rx, B.ry, B.rz);
+    eulerTo(RB, 0, B.rx, B.ry, B.rz);
     // body part: ground frame applied on top of the local body pose
-    mul(RO, RG, RB);
-    let e = toEuler(RO);
-    p.rot('body', e[0], e[1], e[2]);
+    mul(RO, RG, 0, RB, 0);
+    toEuler(RO, E, 0);
+    p.rot('body', E[0], E[1], E[2]);
     apply(PT, RG, PIVOT[0] + B.x, PIVOT[1] + B.y, PIVOT[2] + B.z);
     p.move('body', PT[0] + TG[0] - PIVOT[0], PT[1] + TG[1] - PIVOT[1], PT[2] + TG[2] - PIVOT[2]);
 
