@@ -5,6 +5,7 @@
  *   update(now) -> the line on air { serial, id, key, text, tone, duration, startedAt, until } | null
  *   drop(predicate) removes waiting lines that went stale; reset() forgets everything (new match).
  *
+ * `ally` lines (the soldiers around the player) never spend that budget; `call` is the callsign on the card.
  * Lines below `urgent` are rate limited (a calm gap and a budget per window). A much more important line
  * cuts into the one on air once that has been readable for a moment; an `exclusive` line cuts in at once.
  */
@@ -48,7 +49,7 @@ export class RadioQueue {
 
   clear() { this.reset(); }
 
-  push(id, now, { vars = {}, key = id, cooldown = 0, priority, ttl, onDrop = null, exclusive = false } = {}) {
+  push(id, now, { vars = {}, key = id, cooldown = 0, priority, ttl, onDrop = null, exclusive = false, call = null } = {}) {
     const def = this.lines[id];
     if (!def || !usableVariants(def, vars).length) return false;
     const last = this.accepted.get(key);
@@ -58,9 +59,11 @@ export class RadioQueue {
     if (queued) {
       queued.vars = vars;
       queued.id = id;
+      queued.call = call;
+      queued.tone = def.tone;
       return true;
     }
-    const entry = { id, key, vars, onDrop, exclusive, tone: def.tone, priority: priority ?? def.priority,
+    const entry = { id, key, vars, onDrop, exclusive, call, ally: def.ally === true, tone: def.tone, priority: priority ?? def.priority,
       expires: now + (ttl ?? def.ttl), order: ++this.order };
     if (exclusive) {
       this._dropAll();
@@ -128,7 +131,7 @@ export class RadioQueue {
     if (!best) return null;
     const urgent = best.priority >= t.urgent;
     if (now - this.lastEnd < (urgent ? t.gapMs : t.calmGapMs)) return null;
-    if (!urgent) {
+    if (!urgent && !best.ally) {
       while (this.calmStarts.length && now - this.calmStarts[0] >= t.windowMs) this.calmStarts.shift();
       if (this.calmStarts.length >= t.windowMax) return null;
       this.calmStarts.push(now);
@@ -137,7 +140,7 @@ export class RadioQueue {
     const text = this._variant(best.id, best.vars);
     const duration = Math.min(t.maxMs, Math.max(t.minMs, t.baseMs + text.length * t.charMs));
     this.current = { serial: ++this.serial, id: best.id, key: best.key, text, tone: best.tone,
-      priority: best.priority, exclusive: best.exclusive, duration, startedAt: now, until: now + duration };
+      call: best.call, priority: best.priority, exclusive: best.exclusive, duration, startedAt: now, until: now + duration };
     return this.current;
   }
 }

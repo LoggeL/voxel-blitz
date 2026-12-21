@@ -4,19 +4,29 @@
  *   queue.js     priority queue and rate limiting
  *   triggers.js  match state, inv_fx and first sightings -> lines
  *   card.js      the card on the left above the minimap
+ *   pings.js     markers of the orders the players gave the allied squad
  * The hook contract is documented at the top of ../index.js. `options` exists for tools/invasion/radio-test.mjs.
  */
 import { RadioQueue } from './queue.js';
 import { RadioTriggers } from './triggers.js';
 import { RadioCard } from './card.js';
+import { SquadPings } from './pings.js';
+import { decodeConquestPlayer } from '../../../../shared/conquest-contract.js';
 
 /** How often the units on screen are checked for a type that has not been called out yet. */
 const SCAN_MS = 250;
 
 export function create(ctx, { document: doc = globalThis.document, now = () => performance.now(), rand = Math.random } = {}) {
   const queue = new RadioQueue({ rand });
-  const triggers = new RadioTriggers(queue, { now });
+  /** `NAME · KIT` of an allied soldier. */
+  const callsign = id => {
+    const row = (ctx.players ?? []).find?.(p => String(p?.id) === String(id));
+    const kit = row ? decodeConquestPlayer(row)?.kit : null;
+    return row?.name ? `${String(row.name)}${kit ? ` · ${kit}` : ''}`.toUpperCase() : 'ALLY';
+  };
+  const triggers = new RadioTriggers(queue, { now, ally: { selfId: () => ctx.selfId, callsign } });
   const card = new RadioCard(doc);
+  const pings = new SquadPings(doc);
   let scanAt = 0;
   return {
     queue,
@@ -29,8 +39,11 @@ export function create(ctx, { document: doc = globalThis.document, now = () => p
         if (units?.size) triggers.onUnits(units.values(), { camera: frame?.camera, self: frame?.self });
       }
       card.render(queue.update(t), t);
+      pings.update(ctx, frame);
     },
     onEvent(entry) {
+      // An engineer's hands on a wall.
+      if (entry[0] === 'weld') ctx.fx?.sparks?.(entry[1], entry[2], entry[3], 7, { color: 0xffc46a, speed: 3.5, size: 0.7, life: 0.35 });
       triggers.onFx(entry);
     },
     onState(state) {
@@ -38,6 +51,7 @@ export function create(ctx, { document: doc = globalThis.document, now = () => p
     },
     dispose() {
       card.dispose();
+      pings.dispose();
       queue.reset();
     },
   };

@@ -1,9 +1,12 @@
 /**
  * The radio script of LONGWATCH ACTUAL: every line id with its variants, card tone and queue defaults.
  * `priority` decides what plays first (see queue.js), `ttl` is how long a line may wait before it is stale.
- * Placeholders: {wave} {waves} {s} {n} {name} {side} {next} {nextName} {left} {Left}.
+ * Placeholders: {wave} {waves} {s} {n} {name} {side} {next} {nextName} {left} {Left} {unit}.
  */
 const line = (tone, priority, ttl, lines) => Object.freeze({ tone, priority, ttl, lines: Object.freeze(lines) });
+/** Allied soldiers: `ally` lines keep out of the commander's way and budget (queue.js). */
+const ally = (tone, priority, lines) => Object.freeze({ tone, priority, ttl: 5000, ally: true, lines: Object.freeze(lines) });
+const answer = (tone, lines) => ally(tone, 72, lines);
 const wave = lines => line('warn', 74, 10000, lines);
 const intel = lines => line('info', 44, 25000, lines);
 // First sighting of a unit type: what it is and how to kill it.
@@ -338,6 +341,30 @@ export const LINES = Object.freeze({
     'I do not believe it. You killed the CATHEDRAL.',
     'Titan down. All callsigns, titan down!',
   ]),
+
+  // The allied soldiers themselves (server/modes/conquest/invasion/allies/voice.js): short, and only while nothing else is waiting.
+  'ally.heavy': ally('warn', 48, [
+    '{unit} from the {side}. Rockets on it.',
+    '{unit}, {side} side. Go for the weak spots.',
+    'Armor. {unit} on the {side}.',
+  ]),
+  'ally.breach': ally('warn', 50, ['I am on the {side} breach. Nothing gets through.', 'Covering the hole on the {side} side.']),
+  'ally.dry': ally('info', 40, ['I am dry. Going for ammo.', 'Out of magazines. Back in a moment.']),
+  'ally.frag': ally('info', 42, ['Frag out.', 'Grenade, on the group.']),
+  'ally.reload': ally('info', 41, ['Changing belts. Cover my side.', 'Reloading the machine gun.']),
+  'ally.patched': ally('good', 40, ['Patched up. That holds again.', 'Wall is back to full.']),
+  // Answers to one player.
+  'ally.coming': answer('good', ['Stay down. I am coming to you.', 'I see you. Hold on.']),
+  'ally.revived': answer('good', ['Got you up. Stay behind me.', 'You are good. Back on your feet.']),
+  'ally.order.hold': answer('info', ['Moving to your mark.', 'Two of us, on your mark.']),
+  'ally.order.all': answer('info', ['Everyone to that position. Moving.', 'Copy. We hold there.']),
+  'ally.order.post': answer('info', ['Copy. All of us to the post.', 'On our way to the command post.']),
+  'ally.order.follow': answer('info', ['Right behind you.', 'On you. Lead the way.']),
+  'ally.order.stop': answer('info', ['Copy. Back to our positions.', 'Understood. Back on the line.']),
+  'ally.order.focus': answer('warn', ['On your {unit}. All guns.', 'Marked. {unit} is next.']),
+  'ally.none.medic': answer('warn', ['No medic near you. Find cover.', 'We have no medic close. Patch yourself up.']),
+  'ally.none.ammo': answer('warn', ['Nobody here carries ammo. Try a crate.', 'No support close. Look for an ammo crate.']),
+  'ally.none.repair': answer('warn', ['No engineer near you.', 'Our engineer is down. No repairs right now.']),
 
   'victory': line('good', 100, 30000, [
     'It is over. LONGWATCH holds. All callsigns, outstanding work.',

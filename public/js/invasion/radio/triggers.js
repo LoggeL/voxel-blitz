@@ -26,9 +26,11 @@ const over = phase => phase === 'victory' || phase === 'defeat';
 export const sightRange = def => Math.min(260, 85 + (def.height ?? 2) * 25);
 
 export class RadioTriggers {
-  constructor(queue, { now = () => performance.now() } = {}) {
+  /** `ally`: { selfId(), callsign(botId) } of the match, for the lines of the allied soldiers. */
+  constructor(queue, { now = () => performance.now(), ally = null } = {}) {
     this.queue = queue;
     this.now = now;
+    this.ally = ally;
     this.reset();
   }
 
@@ -223,8 +225,21 @@ export class RadioTriggers {
         this.say(`boss.${id}.down`, { key: `boss.down:${id}`, cooldown: 15000 });
         break;
       }
+      case 'ally': this._ally(entry); break;
       default: break;
     }
+  }
+
+  /** ['ally', bot id, line, listener id | '', ...args]: answers reach only the player they are for. */
+  _ally([, bot, line, to, a, b]) {
+    if (to && String(to) !== String(this.ally?.selfId?.() ?? '')) return;
+    const vars = {};
+    if (line === 'heavy') { vars.unit = unitDef(a)?.name; vars.side = SIDES[b]; }
+    else if (line === 'order.focus') vars.unit = unitDef(a)?.name;
+    else if (line === 'breach') vars.side = SIDES[a];
+    const answer = !!to;
+    // One subject at a time: a newer answer replaces the one still waiting.
+    this.say(`ally.${line}`, { key: answer ? 'ally:answer' : `ally:${line}`, vars, call: this.ally?.callsign?.(bot) ?? 'ALLY' });
   }
 
   onUnits(units, { camera = null, self = null } = {}) {
