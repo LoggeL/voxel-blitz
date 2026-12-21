@@ -8,6 +8,7 @@ import { UNIT_DEFS, UNIT_IDS, unitCode, unitDef } from '../../shared/invasion/un
 import { kit, createUnitMaterial } from '../../public/js/invasion/units/kit.js';
 import { UNIT_MODELS } from '../../public/js/invasion/units/models/index.js';
 import { UnitView, UnitType, Poser } from '../../public/js/invasion/units/view.js';
+import { stepMotion } from '../../public/js/invasion/units/motion.js';
 import { create as createRouter } from '../../public/js/invasion/fx/router.js';
 import { createInvasionClient } from '../../public/js/invasion/index.js';
 import { unitDisplayName } from '../../public/js/invasion/unit-names.js';
@@ -70,21 +71,38 @@ for (const id of ONLY ? [ONLY] : UNIT_IDS) {
     if (model_ < zone * 0.6 || model_ > zone * 1.3 + 2.5) problems.push(`${id}: ${axis} extent ${model_.toFixed(2)} vs zones ${zone.toFixed(2)}`);
   }
 
-  // Every state, with and without destroyed parts, poses to finite matrices.
-  const bits = [...type.zoneBits.values()].reduce((mask, bit) => mask | 1 << bit, 0);
-  for (const state of Object.values(UNIT_STATE)) {
-    for (const mask of bits ? [0, bits] : [0]) {
+  // Every state with every combination of destroyed parts poses to finite matrices: alone, and with the motion layer on
+  // top while the unit moves, turns, is shot from the side and is blown up.
+  const all = [...type.zoneBits.values()].reduce((mask, bit) => mask | 1 << bit, 0);
+  const masks = [0];
+  for (let mask = all; mask; mask = (mask - 1) & all) masks.push(mask);
+  const states = Object.values(UNIT_STATE), sound = () => {
+    for (let i = 0; i < type.parts.length; i++) for (const v of type.world[i].elements) if (!Number.isFinite(v)) return false;
+    return true;
+  };
+  poses: for (const mask of masks) {
+    const lost = zoneId => { const bit = type.zoneBits.get(zoneId); return bit !== undefined && (mask >> bit & 1) === 1; };
+    const still = {
+      speed: def.speed, vy: 0.5, aimYaw: 0.6, aimPitch: -0.3, hp: 0.5, parts: mask, seed: 0.37, yaw: 1.2, x: 3, y: 4, z: 5, age: 3, dist: 20,
+      def, n: 7, id: 'choir:7', lost,
+    };
+    const unit = { type, seed: 0.37, scale: 1.3, mot: null, hitDir: 0.4, impact: { dir: 2, cause: 'blast', over: 3 } };
+    const live = { ...still, age: 0, data: {} };
+    let clock = 5;
+    for (const state of states) {
       for (const stateTime of [0, 0.3, 2.5]) {
-        const u = {
-          state, stateTime, speed: def.speed, vy: 0.5, walk: stateTime * def.speed, aimYaw: 0.6, aimPitch: -0.3, hp: 0.5, parts: mask,
-          seed: 0.37, yaw: 1.2, x: 3, y: 4, z: 5, shotTime: stateTime, hitTime: stateTime, age: 3, dist: 20, def, n: 7, id: 'choir:7', data: {},
-          lost(zoneId) { const bit = type.zoneBits.get(zoneId); return bit !== undefined && (mask >> bit & 1) === 1; },
-        };
+        const u = { ...still, state, stateTime, walk: stateTime * def.speed, shotTime: stateTime, hitTime: stateTime, data: {} };
         type.evaluate(poser, u, 12.5 + stateTime, u.x, u.y, u.z, u.yaw);
-        if (type.poseFailed) { problems.push(`${id}: pose threw in state ${state}`); break; }
-        for (const matrix of type.world.slice(0, type.parts.length)) {
-          if (!matrix.elements.every(Number.isFinite)) { problems.push(`${id}: non-finite pose in state ${state}`); break; }
-        }
+        if (type.poseFailed || !sound()) { problems.push(`${id}: bad pose in state ${state}, parts ${mask}`); break poses; }
+      }
+      for (let i = 0; i < 5; i++) {
+        const dt = i ? 0.05 : 0.016;
+        clock += dt;
+        Object.assign(live, { state, stateTime: i * 0.05, shotTime: i * 0.05, hitTime: i * 0.05, age: live.age + dt, yaw: live.yaw + 1.5 * dt,
+          x: live.x - 0.7 * def.speed * dt, z: live.z + 0.7 * def.speed * dt, walk: live.walk + def.speed * dt || 0, vy: i === 2 ? -9 : 0 });
+        stepMotion(unit, live, dt);
+        type.evaluate(poser, live, clock, live.x, live.y, live.z, live.yaw, unit.scale);
+        if (type.poseFailed || !sound()) { problems.push(`${id}: bad motion in state ${state}, parts ${mask}`); break poses; }
       }
     }
   }
