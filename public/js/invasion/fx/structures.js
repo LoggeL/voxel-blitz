@@ -352,16 +352,16 @@ export function create(ctx) {
       const [w] = r.def.size;
       for (let a = 0; a < w; a++) {
         const p = [r.ox + r.ax * a, r.y + 0.6, r.oz + r.az * a];
-        fx?.emit('dust', p, { count: 9, scale: 1.9, color0: [0.42, 0.38, 0.33], color1: [0.52, 0.48, 0.43], alpha: 0.75 });
+        fx?.emit('dust', p, { count: r.fell ? 2 : 9, scale: 1.9, color0: [0.25, 0.22, 0.18], color1: [0.33, 0.29, 0.25], alpha: 0.6 });
         fx?.emit('debris', p, { count: 8 });
       }
-      fx?.emit('smoke', [cx, cy, cz], { count: 7, scale: 1.3, color0: [0.45, 0.43, 0.4], color1: [0.6, 0.58, 0.55] });
+      fx?.emit('smoke', [cx, cy, cz], { count: 7, scale: 1.3, color0: [0.27, 0.24, 0.21], color1: [0.36, 0.33, 0.3] });
       fx?.shakeAt?.(cx, cy, cz, 5);
       fallen.delete(id);
       records.delete(id);
     } else {
       burst(r, stage === 1 ? 9 : 22, stage === 1 ? 2.5 : 4, c => c.level >= (stage === 1 ? h - 1 : Math.min(1, h - 1)));
-      fx?.emit('dust', [cx, cy, cz], { count: stage === 1 ? 7 : 14, scale: stage === 1 ? 1 : 1.5, color0: [0.42, 0.38, 0.33], color1: [0.52, 0.48, 0.43], alpha: 0.75 });
+      fx?.emit('dust', [cx, cy, cz], { count: stage === 1 ? 7 : 14, scale: stage === 1 ? 1 : 1.5, color0: [0.25, 0.22, 0.18], color1: [0.33, 0.29, 0.25], alpha: 0.6 });
       fx?.shakeAt?.(cx, cy, cz, stage === 1 ? 1.5 : 3);
     }
   }
@@ -421,7 +421,7 @@ export function create(ctx) {
       else if (entry[0] === 'breach') {
         const [, , , x, y, z] = entry, fx = ctx.fx;
         if (!fx) return;
-        fx.emit('dust', [x + 0.5, y + 1.5, z + 0.5], { count: 26, scale: 2.8, color0: [0.42, 0.38, 0.33], color1: [0.52, 0.48, 0.43], alpha: 0.8 });
+        fx.emit('dust', [x + 0.5, y + 1.5, z + 0.5], { count: 26, scale: 2.8, color0: [0.25, 0.22, 0.18], color1: [0.33, 0.29, 0.25], alpha: 0.6 });
         fx.emit('smokeColumn', [x + 0.5, y + 0.8, z + 0.5], { count: 8, scale: 0.8, color0: [0.4, 0.38, 0.35] });
         fx.emit('ember', [x + 0.5, y + 1, z + 0.5], { count: 18, scale: 1.2 });
         fx.shakeAt?.(x, y, z, 7);

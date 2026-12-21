@@ -6,7 +6,7 @@
  *   ['topple', x, y, z, dirX, dirZ, height, width]                  a tower starts to fall along (dirX, dirZ)
  */
 export const CHUNKS = 640;
-const STONE = [0x9a968e, 0x7d7a73, 0xb8b2a5, 0x6f665c], STONE_DUST = [0.4, 0.36, 0.31], PALE = [0.5, 0.46, 0.41];
+const STONE = [0x9a968e, 0x7d7a73, 0xb8b2a5, 0x6f665c], STONE_DUST = [0.25, 0.22, 0.18], PALE = [0.33, 0.29, 0.25];
 const RANGE = 220;
 /** How long a tower takes from the first crack to lying there (FALLING_RULES.tower.landMs). */
 const FALL_SECONDS = 1.35;
@@ -21,7 +21,7 @@ export function createMasonry(ctx, put) {
     const c = ctx.camera?.position;
     return !!c && Math.hypot(x - c.x, z - c.z) > RANGE;
   };
-  const dust = (x, y, z, count, scale, options) => ctx.fx?.emit('dust', [x, y, z], { count, scale, alpha: 0.75, color0: STONE_DUST, color1: PALE, ...options });
+  const dust = (x, y, z, count, scale, options) => ctx.fx?.emit('dust', [x, y, z], { count, scale, alpha: 0.6, color0: STONE_DUST, color1: PALE, ...options });
 
   function chunk(x, y, z, vx, vy, vz, size, tint, life = rand(4.5, 7.5)) {
     if (chunks.length >= CHUNKS) chunks.shift();
