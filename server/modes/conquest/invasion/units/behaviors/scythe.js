@@ -276,12 +276,12 @@ export default {
       if (hit.explosive || hit.cls === 'fire') return hit.amount;
       // Outside the raised poses, and once a blade is off, its volume is a pauldron with air above it.
       const lost = api.partLost(u, hit.zone);
-      if (lost || (u.state !== S.WINDUP && u.state !== S.JUMP)) {
+      if (lost || (hit.state !== S.WINDUP && hit.state !== S.JUMP)) {
         if (hit.point && hit.point.y - u.y > 1.78) return 0;
         if (!lost) u.partHp[hit.zone] += hit.amount; // body damage only: cancels the part's share
       }
     }
-    if (u.state === S.STAGGER && hit.zone === 'core') return hit.amount * SCYTHE.punish;
+    if (hit.state === S.STAGGER && hit.zone === 'core') return hit.amount * SCYTHE.punish;
     if (u.state === S.MOVE && !hit.explosive && api.now >= (u.data.hitJinkAt ?? 0)) {
       u.data.hitJinkAt = api.now + SCYTHE.jink.hitMs;
       u.data.jinkAt = 0;

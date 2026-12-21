@@ -79,9 +79,7 @@ function syncShape(u, api) {
   if (broken(u, api)) shape = u.motion?.kind === 'charge' ? CHARGING : u.data.act === 'winded' ? WINDED : firing ? BROKEN_FIRING : BROKEN;
   else if (firing) shape = FIRING;
   else if (!VARIANTS.has(u.body.unitDef)) return;
-  if (u.body.unitDef === shape) return;
   u.body.unitDef = shape;
-  for (const sample of u.body.hist) sample.unitDef = shape;
 }
 
 function stand(u, api, dt) {

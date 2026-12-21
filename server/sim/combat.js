@@ -489,11 +489,11 @@ export function nearestVictim(shooter, o, d, limit, ctx, minT = 0, radius = 0, h
     if (hit && !hit.coreHit && hit.t > limit - 1e-3) continue;
     if (hit && hit.t < bestT) {
       bestT = hit.t;
-      best = { victim: v, ...hit };
+      best = { victim: v, pose: pos, ...hit };
     }
   }
   if (!best) return null;
-  return { victim: best.victim, t: bestT, radialDistance: best.radialDistance, coreHit: best.coreHit, zone: best.zone };
+  return { victim: best.victim, t: bestT, radialDistance: best.radialDistance, coreHit: best.coreHit, zone: best.zone, pose: best.pose };
 }
 
 export function blockKey(x, y, z) {
@@ -783,7 +783,7 @@ function walkRoundLeg(p, def, round, legLength, ctx) {
       const radialScale = shotProfile.hitRadius > 0 ? railDamageMult(shotProfile, tgt.radialDistance) : 1;
       const dmg = combatDamage(Math.round(radialScale * damageAtDistance(def, dist) * (hs ? def.headMult : 1)
         * round.damageScale * occupantDamageScale(tgt.victim) * 10) / 10);
-      if (tgt.victim.unitBody) tgt.victim.markHit(tgt.zone, point, infantryDamageClass(def));
+      if (tgt.victim.unitBody) tgt.victim.markHit(tgt.zone, point, infantryDamageClass(def), tgt.pose);
       const lethal = tgt.victim.takeDamage(dmg, hs, p, def.id);
       ctx.pushEvent(evHit(p.id, tgt.victim.id, dmg, hs, point, tgt.victim.lastDamage));
       if (lethal) ctx.killPlayer(tgt.victim, p, def.id, hs, {
@@ -991,7 +991,7 @@ export function fireMountedRay(owner, origin, dir, weapon, ctx, { vehicleId = ow
     end = at(target.t);
     const headshot = !!target.coreHit && target.zone === 'head';
     const damage = combatDamage(Math.round((weapon.infantryDamage ?? weapon.damage) * (headshot ? weapon.headMult ?? 1 : 1) * occupantDamageScale(target.victim) * 10) / 10);
-    if (target.victim.unitBody) target.victim.markHit(target.zone, end, weapon.cls);
+    if (target.victim.unitBody) target.victim.markHit(target.zone, end, weapon.cls, target.pose);
     const lethal = target.victim.takeDamage(damage, headshot, owner, weapon.key);
     ctx.pushEvent(Object.assign(evHit(owner.id, target.victim.id, damage, headshot, end, target.victim.lastDamage),
       { from: hitFrom(source[0], source[2]) }));

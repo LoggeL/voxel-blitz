@@ -75,7 +75,6 @@ function syncStance(u) {
   u.def = u.body.unitDef = def;
   // The fallen stance has no hp zones left; the old list keeps the destroyed knees readable.
   if (!u.data.crippled) u.hpZones = def.zones.filter(zone => zone.hp);
-  for (const sample of u.body.hist) sample.unitDef = def;
 }
 
 function setState(u, api, state, ms = 0) {

@@ -48,9 +48,7 @@ const facingCos = (u, t, yaw = u.yaw) => {
 /** Rays are tested against the boxes of the pose that is drawn, minus arms that have come off. */
 function syncShape(u, api) {
   const shape = hitShape(u.state === S.ATTACK ? 'drill' : u.state === S.WINDUP ? 'windup' : 'rest', ARMS.filter(id => api.partLost(u, id)));
-  if (u.body.unitDef === shape) return;
   u.body.unitDef = shape;
-  for (const sample of u.body.hist) sample.unitDef = shape;
 }
 function reachOf(u, api) {
   return u.def.radius + SEXTON.swat.range * (api.partsLost(u, ARMS) >= 2 ? 0.6 : 1);

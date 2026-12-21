@@ -24,6 +24,9 @@ const SOLDIER_REFRESH_TICKS = 15;
 const BLOCKED_BELOW = 0.3;
 const round2 = n => Math.round(n * 100) / 100;
 const yaw256 = yaw => Math.round((((yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * 256) & 255;
+/** The def's zone of that name; where one part has several boxes, the one of that pose. */
+const zoneIn = (def, id, state) => def.zones.find(z => z.id === id && (!z.states || z.states.includes(state)))
+  ?? def.zones.find(z => z.id === id) ?? null;
 
 export class UnitSystem {
   constructor(policy, { seed = 0x1c401 } = {}) {
@@ -213,12 +216,13 @@ export class UnitSystem {
       body.lastDamage = { healthBefore: before, healthDamage: 0, lethal: false, overkill: 0, unitDamage: 0 };
       return false;
     }
-    const def = u.def;
+    // The pose the shot met (UnitBody.markHit); without one, the pose of now.
+    const def = hit.def ?? u.def, state = hit.state ?? u.state;
     const cls = hit.cls ?? damageClassOf(hit.weapon);
     const explosive = cls === 'explosive' || cls === 'he' || cls === 'at';
     let zoneId = hit.zone;
     if (!zoneId && explosive && hit.point) zoneId = nearestCombatPoint(hit.point, body)?.zone ?? null;
-    let zone = zoneId ? def.zones.find(z => z.id === zoneId) ?? null : null;
+    let zone = zoneId ? zoneIn(def, zoneId, state) : null;
     let part = -1;
     if (zone?.hp) {
       // By id: a stance swap replaces the zone objects.
@@ -228,7 +232,7 @@ export class UnitSystem {
     }
     let value = hit.amount, blocked = false;
     // A weak zone outside its `states`, or before its `requires` parts are gone, is closed plating.
-    if (zone?.weak && ((zone.states && !zone.states.includes(u.state))
+    if (zone?.weak && ((zone.states && !zone.states.includes(state))
         || (zone.requires && !zone.requires.every(id => this.api.partLost(u, id))))) {
       if (Number.isFinite(zone.closed)) { value *= zone.closed; blocked = zone.closed < BLOCKED_BELOW; }
       zone = null; part = -1;
@@ -238,7 +242,7 @@ export class UnitSystem {
     // Roadkill ('collision') is stopped by armour; falling masonry arrives as 'he'.
     const piercing = explosive || cls === 'autocannon' || cls === 'aa' || !!zone?.weak;
     if (!piercing) value *= ARMOR_FACTOR[def.armor] ?? 1;
-    const info = { amount: value, zone: zone?.id ?? zoneId ?? null, weapon: hit.weapon, explosive, cls, attacker: hit.attacker ?? null,
+    const info = { amount: value, state, zone: zone?.id ?? zoneId ?? null, weapon: hit.weapon, explosive, cls, attacker: hit.attacker ?? null,
       point: hit.point ? { x: hit.point[0], y: hit.point[1], z: hit.point[2] } : null };
     const adjusted = this._call(u, 'onDamage', u, info, u.api);
     if (Number.isFinite(adjusted)) value = Math.max(0, adjusted);

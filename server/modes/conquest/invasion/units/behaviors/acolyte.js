@@ -309,10 +309,8 @@ export default {
 
   onDamage(u, hit, api) {
     const d = u.data, kneeling = u.state === S.SPECIAL;
-    // Head and rifle boxes are where a standing frame has them: over a kneeling one they are air.
-    if (kneeling && !hit.explosive && (hit.zone === 'head' || hit.zone === 'gun')) return 0;
     // A carried rifle hangs low across the body: what hits the raised-rifle box is a chest hit.
-    if (hit.zone === 'gun' && !hit.explosive && !api.partLost(u, 'gun') && u.state !== S.WINDUP && u.state !== S.ATTACK) {
+    if (hit.zone === 'gun' && !hit.explosive && !api.partLost(u, 'gun') && hit.state !== S.WINDUP && hit.state !== S.ATTACK) {
       u.partHp.gun += hit.amount;
     }
     const open = u.state === S.WINDUP ? hit.zone === 'core' && (d.phase === 'raise' || d.phase === 'club')

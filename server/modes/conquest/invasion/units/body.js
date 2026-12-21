@@ -82,9 +82,12 @@ export class UnitBody {
   get unitParts() { return this.unit.parts; }
   get unitHpZones() { return this.unit.hpZones; }
 
-  /** Name the zone, impact point and damage class of the hit the next takeDamage() applies. */
-  markHit(zone = null, point = null, cls = null) {
-    this.pendingHit = { zone, point, cls };
+  /**
+   * Name the zone, impact point and damage class of the hit the next takeDamage() applies. `pose` is the
+   * lag-compensated sample the ray met: the hit counts for what the shooter saw, not for what stands there now.
+   */
+  markHit(zone = null, point = null, cls = null, pose = null) {
+    this.pendingHit = { zone, point, cls, state: pose?.unitState, def: pose?.unitDef };
     return this;
   }
 
@@ -93,7 +96,8 @@ export class UnitBody {
     const mark = this.pendingHit;
     this.pendingHit = null;
     const lethal = this.system.damage(this.unit, { amount, attacker, weapon,
-      zone: mark?.zone ?? null, point: mark?.point ?? null, cls: mark?.cls ?? null });
+      zone: mark?.zone ?? null, point: mark?.point ?? null, cls: mark?.cls ?? null,
+      state: mark?.state, def: mark?.def });
     if (this.lastDamage && STRUCTURE_WEAPONS.has(weapon)) this.lastDamage.structure = true;
     return lethal;
   }
@@ -102,14 +106,11 @@ export class UnitBody {
   record(now) {
     const hist = this.hist;
     const u = this.unit;
-    if (hist.length >= HISTORY_SAMPLES) {
-      const sample = hist.shift();
-      sample.t = now; sample.x = u.x; sample.y = u.y; sample.z = u.z; sample.yaw = u.yaw;
-      sample.unitState = u.state; sample.unitParts = u.parts;
-      hist.push(sample);
-      return;
-    }
-    hist.push({ t: now, x: u.x, y: u.y, z: u.z, yaw: u.yaw, unitDef: this.unitDef, unitScale: this.unitScale,
-      unitState: u.state, unitParts: u.parts, unitHpZones: u.hpZones, vehicleId: null });
+    const sample = hist.length >= HISTORY_SAMPLES ? hist.shift() : { vehicleId: null };
+    sample.t = now;
+    sample.x = u.x; sample.y = u.y; sample.z = u.z; sample.yaw = u.yaw;
+    sample.unitDef = this.unitDef; sample.unitScale = this.unitScale;
+    sample.unitState = u.state; sample.unitParts = u.parts; sample.unitHpZones = u.hpZones;
+    hist.push(sample);
   }
 }
