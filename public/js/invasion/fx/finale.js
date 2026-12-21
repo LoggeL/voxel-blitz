@@ -147,7 +147,7 @@ export function create(ctx) {
   /** The view's wreck throws its parts apart with glowing cores; a powered-down one drops where it stands, dark. */
   function darken(wreck) {
     const type = wreck.type;
-    for (const p of wreck.parts) { p.vx *= 0.12; p.vz *= 0.12; p.vy = 0; p.spin *= 0.3; }
+    for (const p of wreck.parts) { p.vx *= 0.12; p.vz *= 0.12; p.vy = 0; p.wx *= 0.3; p.wy *= 0.3; p.wz *= 0.3; }
     wreck.type = {
       push: (i, matrix, _flash, _glow, dissolve, scorch) => type.push(i, matrix, 0, DARK_GLOW, dissolve, Math.max(scorch, DARK_SCORCH)),
     };

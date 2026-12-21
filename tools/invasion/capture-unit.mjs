@@ -152,6 +152,8 @@ function parseArgs(argv) {
     else if (arg === '--lost') options.query.set('lost', value());
     else if (arg === '--zones') options.query.set('zones', '1');
     else if (arg === '--elite') options.query.set('elite', '1');
+    // Film strip of a death instead: --death "cause=bullet&over=0.3&zone=head&dir=180" (public/js/capture/invasion-death-capture.js).
+    else if (arg === '--death') { options.query.set('death', '1'); for (const [key, set] of new URLSearchParams(value())) options.query.set(key, set); }
     else if (arg === '--size') [options.width, options.height] = value().split('x').map(Number);
     else if (!arg.startsWith('--') && !options.id) options.id = arg;
     else throw new Error(`unknown argument ${arg}`);

@@ -6,7 +6,7 @@
  *   ['boom', x, y, z, radius, style]             ExplosionFX blast + camera shake
  *   ['telegraph', x, y, z, radius, ms, style]    ground ring that fills up over `ms`; an optional 8th
  *   value is a key, and ['tend', key] takes the ring away early (the windup was cancelled)
- *   ['death', n, code, x, y, z, yaw256]          wreck in the UnitView, shards, sparks, smoke
+ *   ['death', n, code, x, y, z, yaw256, dir256, cause, over, zone]   how it goes down: units/deaths.js, its effects: death-fx.js
  *   ['custom', n, code, name, ...args]           -> UNIT_MODELS[id].custom(name, args, modelContext)
  *   ['lob', n, fx, fy, fz, tx, ty, tz, ms, style]           glowing shell on a parabola with a smoke trail
  *   ['missile', n, id, fx, fy, fz, tx, ty, tz, speed, style] rocket in flight; steered by
@@ -17,7 +17,9 @@
  *   tracer(from, to, style, { flash = true })    from/to are [x, y, z]
  *   explosion(x, y, z, radius, style)
  *   sparks(x, y, z, count, { color, speed, size, life })
- *   shards(x, y, z, count, size)                 tumbling ceramic chips
+ *   shards(x, y, z, count, size)                 tumbling ceramic chips, gone after a second
+ *   plates(x, y, z, options)                     torn plating that stays on the field (fx/shards.js)
+ *   blast(x, y, z, radius, style, force)         an explosion within the ration of a mass death (death-fx.js)
  *   emit(kind, pos, params)                      ParticleField preset (smoke, fire, dust, ember, ...)
  *   telegraph(x, y, z, radius, ms, style, key)
  *   shake(amount) / shakeAt(x, y, z, radius)
@@ -33,6 +35,8 @@ import { unitIdFor } from '../../../../shared/invasion/wire.js';
 import { unitDef } from '../../../../shared/invasion/units/index.js';
 import { UNIT_MODELS } from '../units/models/index.js';
 import { rememberUnitName } from '../unit-names.js';
+import { Shards } from './shards.js';
+import { createDeathFx } from './death-fx.js';
 
 const DEFAULT_STYLES = {
   default: { color: '#ffc070', width: 1.6, len: 16, blast: 'frag' },
@@ -297,6 +301,19 @@ export function create(ctx) {
   const telegraphs = new Telegraphs(ctx.root);
   const fx = createFx(ctx, telegraphs);
   ctx.fx = fx;
+  const shards = new Shards(ctx.root, (x, y, z) => (ctx.groundAt ? ctx.groundAt(x, y, z) : y));
+  const deathFx = createDeathFx(ctx, fx, shards);
+  fx.plates = (x, y, z, options) => shards.burst(x, y, z, options);
+  fx.blast = deathFx.blast;
+  if (ctx.units) ctx.units.fx = deathFx;
+  /** What lies around jumps when something goes off next to it. */
+  const kick = (x, y, z, radius) => {
+    if (!(radius >= 1.5)) return;
+    const speed = Math.min(9, 2.5 + radius * 0.8);
+    ctx.units?.kick(x, y, z, radius * 1.1, speed);
+    shards.kick(x, y, z, radius * 1.2, speed);
+  };
+  let lastPhase = null;
   const contexts = new Map();
   const failed = new Set();
 
@@ -343,23 +360,18 @@ export function create(ctx) {
     },
     boom([, x, y, z, radius, style]) {
       fx.explosion(x, y, z, radius, style);
+      kick(x, y, z, radius);
     },
+    crater([, x, y, z, radius]) { kick(x, y, z, radius * 1.4); },
     telegraph([, x, y, z, radius, ms, style, key]) {
       fx.telegraph(x, y, z, radius, ms, style, key);
     },
     tend([, key]) {
       telegraphs.cancel(key);
     },
-    death([, n, code, x, y, z, yaw256]) {
-      const dead = ctx.units.death(n, code, x, y, z, (yaw256 || 0) * Math.PI / 128);
-      if (!dead) return;
-      const def = dead.def, h = def.height, mid = dead.y + h * 0.55;
-      const big = Math.min(4, Math.max(1, h / 2));
-      fx.sparks(dead.x, mid, dead.z, Math.round(10 * big), { speed: 6 + big, size: 0.9 + big * 0.2, life: 0.45 });
-      fx.shards(dead.x, mid, dead.z, Math.round(8 * big), 0.07 + big * 0.03);
-      fx.emit('smoke', [dead.x, mid, dead.z], { count: Math.round(5 * big), scale: 0.7 * big });
-      fx.emit('ember', [dead.x, mid, dead.z], { count: Math.round(6 * big), scale: 0.6 * big });
-      if (h >= 2.6) fx.explosion(dead.x, mid, dead.z, Math.min(9, h * 0.55), 'core');
+    death([, n, code, x, y, z, yaw256, dir256, cause, over, zone]) {
+      ctx.units.death(n, code, x, y, z, (yaw256 || 0) * Math.PI / 128,
+        { dir: dir256 >= 0 ? dir256 * Math.PI / 128 : null, cause: cause || 'bullet', over: Number(over) || 0, zone: zone || null });
     },
     custom([, n, code, name, ...args]) {
       const def = unitDef(code);
@@ -381,15 +393,26 @@ export function create(ctx) {
     update(dt) {
       telegraphs.update(dt);
       projectiles.update(dt, fx);
+      deathFx.update(dt);
+      shards.update(dt);
     },
+    onState(state) {
+      if (!state) return;
+      // A rematch starts on a clean field.
+      if ((lastPhase === 'victory' || lastPhase === 'defeat') && state.phase === 'build' && state.wave === 0) shards.clear();
+      lastPhase = state.phase ?? null;
+    },
+    /** Live counts, for captures and tests. */
+    stats() { return { shards: shards.count, flying: shards.moving.length }; },
     onEvent(entry) {
       handlers[entry[0]]?.(entry);
     },
     dispose() {
       telegraphs.dispose();
       projectiles.dispose();
+      shards.dispose();
       contexts.clear();
-      if (ctx.units) { ctx.units.frameHook = null; ctx.units.onBreak = null; }
+      if (ctx.units) { ctx.units.frameHook = null; ctx.units.onBreak = null; ctx.units.fx = null; }
     },
   };
 }

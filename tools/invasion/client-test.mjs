@@ -270,10 +270,19 @@ router.onEvent(['custom', 5, unitCode('censer'), 'smoke', 2, 3]);
 UNIT_MODELS.censer.custom = original;
 assert.deepEqual(custom, [['smoke', [2, 3], 5, 'censer', 'function']]);
 calls.length = 0;
-router.onEvent(['death', 5, unitCode('censer'), 0, 10, 0, 64]);
+router.onEvent(['death', 5, unitCode('censer'), 0, 10, 0, 64, 0, 'bullet', 0.1, '']);
 assert.equal(units.get(5), null);
 assert.ok(units.dying.has(5));
-assert.ok(calls.some(c => c[0] === 'particles') && calls.some(c => c[0] === 'emit') && calls.some(c => c[0] === 'blast'));
+assert.ok(calls.some(c => c[0] === 'particles') && calls.some(c => c[0] === 'emit'));
+assert.ok(!calls.some(c => c[0] === 'blast'), 'a heavy unit does not blow up at the instant of the kill');
+const blastsAt = [];
+for (let i = 0; i < 40; i++) {
+  const before = calls.filter(c => c[0] === 'blast').length;
+  units.update(0.05, { serverTime: 1000 + i * 50 });
+  router.update(0.05);
+  if (calls.filter(c => c[0] === 'blast').length > before) blastsAt.push(i);
+}
+assert.ok(blastsAt.length >= 3 && !units.dying.size, `it goes in stages: blasts along the hull, then the final one (${blastsAt})`);
 router.dispose();
 units.dispose();
 

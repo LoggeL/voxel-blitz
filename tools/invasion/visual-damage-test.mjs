@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // Damage you can see and hits you can read, Node only: the damage stage budget, hit classification and its
-// hitmarkers, boss panel model, force field zones, the scrap that stays behind a heavy wreck and the Tesla bolt
-// vertex colours. What it cannot tell is how any of it looks; that is for the browser.
+// hitmarkers, boss panel model, force field zones and the Tesla bolt vertex colours (deaths and scrap: deaths-test.mjs). What it cannot tell is how any of it looks; that is for the browser.
 //   node tools/invasion/visual-damage-test.mjs
 import assert from 'node:assert/strict';
 import * as THREE from '../../public/js/vendor/three.module.js';
@@ -176,44 +175,6 @@ eq(['rifle', 'rocket', '', undefined].map(isDefenceWeapon), [false, false, false
     ok(colors.every(Number.isFinite) && colors.some(c => c > 0.1), 'with finite, lit vertex colours (a NaN here is what turned the lightning black)');
   }
   bolts.dispose();
-}
-
-// --- scrap: the biggest parts of a heavy wreck stay -----------------------------------------------------------
-{
-  const row = (n, id, x, z) => encodeUnit({ id: `choir:${n}`, code: unitCode(id), x, y: 10, z, yaw: 0, state: UNIT_STATE.MOVE, hp: 1, maxHp: 1, parts: 0, aimYaw: 0, aimPitch: 0 });
-  const camera = new THREE.PerspectiveCamera(75, 16 / 9, 0.1, 400);
-  camera.position.set(0, 14, 60);
-  camera.lookAt(0, 10, 0);
-  camera.updateMatrixWorld();
-  const view = new UnitView({ groundAt: () => 10 });
-  const kill = (ids, from) => {
-    view.ingest({ t: 1000, rows: ids.map((id, i) => row(from + i, id, (i % 8) * 4 - 14, Math.floor(i / 8) * 6)) });
-    view.update(0.016, { serverTime: 1000, camera });
-    ids.forEach((id, i) => view.death(from + i, unitCode(id), (i % 8) * 4 - 14, 10, Math.floor(i / 8) * 6, 0));
-  };
-  const run = seconds => { let stats; for (let i = 0; i < seconds * 10; i++) stats = view.update(0.1, { serverTime: 1000, camera }); return stats; };
-
-  kill(['sexton'], 1);
-  let stats = run(40);
-  eq([stats.wrecks, stats.dying], [0, 0], 'the wreck is over');
-  ok(stats.scrap >= 1 && stats.scrap <= 3, `and leaves a few pieces (${stats.scrap})`);
-  const first = view.scrap.map(p => p.matrix.elements.slice());
-  run(5);
-  eq(view.scrap.map(p => p.matrix.elements.slice()), first, 'which lie still: no simulation');
-  ok(view.scrap.every(p => p.matrix.elements.every(Number.isFinite) && Number.isFinite(p.radius)), 'with finite transforms');
-
-  kill(['mite', 'hound', 'acolyte', 'moth'], 100);
-  const before = view.scrap.length;
-  run(40);
-  eq(view.scrap.length, before, 'light units leave none');
-
-  kill(Array(14).fill('sexton'), 200);
-  stats = run(40);
-  eq(stats.scrap, 40, 'the field holds at most 40 pieces');
-  ok(view.scrap.every(p => p.matrix.elements.every(Number.isFinite)), 'newest in, oldest out');
-  view.clear();
-  eq(view.scrap.length, 0, 'a restart clears the field');
-  view.dispose();
 }
 
 console.log(`invasion visual damage: ${checks} checks passed`);
