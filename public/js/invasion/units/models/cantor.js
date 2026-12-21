@@ -58,19 +58,20 @@ function legs(kit) {
   const shin = merge([
     geo.cyl(0.082, 0.21, { mat: 'brass', axis: 'x', at: [KNEE.x, 0.6, -0.055], seg: 12 }),
     geo.dome(0.098, { mat: 'ceramic', at: [KNEE.x, 0.61, -0.118], rot: [-PI / 2, 0, 0], scale: [0.95, 0.75, 1.25], seg: 9 }),
-    geo.limb([KNEE.x, 0.58, -0.05], [KNEE.x, 0.15, 0.02], 0.06, { mat: 'dark', seg: 8 }),
+    geo.limb([KNEE.x, 0.58, -0.05], [KNEE.x, 0.11, 0.02], 0.06, { mat: 'dark', seg: 8 }),
     // flared bell greave
     geo.lathe([[0.001, 0], [0.13, 0.004], [0.14, 0.07], [0.122, 0.19], [0.103, 0.3], [0.092, 0.37], [0.001, 0.38]],
       { mat: 'ceramic', seg: 12, scale: [1, 1, 1.14], at: [KNEE.x + 0.004, 0.15, 0.005], rot: [-0.14, 0, 0] }),
     geo.torus(0.14, 0.015, { at: [KNEE.x + 0.004, 0.19, 0.0], scale: [1, 1, 1.14], rot: [-0.14, 0, 0], seg: 12, tubeSeg: 3 }),
     geo.box(0.028, 0.14, 0.03, { mat: 'amber', at: [KNEE.x + 0.004, 0.37, -0.13], rot: [-0.3, 0, 0], bevel: 0 }),
     geo.cyl(0.04, 0.3, { mat: 'steel', at: [KNEE.x, 0.38, 0.115], rot: [-0.16, 0, 0], seg: 8 }),
-    // boot
+  ]);
+  const foot = merge([
     geo.box(0.2, 0.135, 0.33, { mat: 'ceramic', at: [KNEE.x + 0.01, 0.09, -0.045], bevel: 0.058 }),
     geo.box(0.19, 0.095, 0.11, { mat: 'brass', at: [KNEE.x + 0.01, 0.064, -0.198], bevel: 0.04 }),
     geo.box(0.215, 0.045, 0.385, { mat: 'dark', at: [KNEE.x + 0.01, 0.0225, -0.06], bevel: 0 }),
   ]);
-  return { thigh, shin };
+  return { thigh, shin, foot };
 }
 
 function shoulder(kit) {
@@ -161,7 +162,7 @@ function build(kit) {
     geo.box(0.115, 0.125, 0.115, { mat: 'dark', at: [-0.13, 1.405, -0.445], rot: [0, 1.27, 0], bevel: 0.035 }),
   ];
 
-  const { thigh, shin } = legs(kit);
+  const { thigh, shin, foot } = legs(kit);
 
   const tabard = [
     geo.plate(0.275, 0.59, 0.02, { mat: 'brass', bend: 0.35, at: [0, 0.855, -0.238] }),
@@ -221,25 +222,29 @@ function build(kit) {
     P('pipe4', 9, [PIPE_X[4], PIPE_Y, PIPE_Z], pipeGeometry(kit, 4), true),
     P('flame', 9, [0, top, PIPE_Z], flame, false),
     P('stump', 0, [0, 1.8, 0.3], stump, false),
+    P('footR', 5, xyz(ANKLE), foot.clone(), false),
+    P('footL', 7, [-ANKLE.x, ANKLE.y, ANKLE.z], mirror(foot), false),
   ] };
 }
 
 // ---- animation ----------------------------------------------------------------------------------------
 
 const STRIDE = 1.42, LEG = sagittalLeg(xyz(HIP), xyz(KNEE), xyz(ANKLE));
-const foot = [{ y: 0, z: 0, splay: 0 }, { y: 0, z: 0, splay: 0 }];
+const foot = [{ y: 0, z: 0, splay: 0, pitch: 0 }, { y: 0, z: 0, splay: 0, pitch: 0 }];
 const pipeGlow = [1, 1, 1, 1, 1], pipeLift = [0, 0, 0, 0, 0];
 
-/** Puts the ankle at (f.y, f.z) with the knee bending forward. */
-function leg(p, thigh, shin, side, hipY, hipZ, f) {
+/** Puts the ankle at (f.y, f.z) with the knee bending forward; the sole stays level as far as the ankle bends. */
+function leg(p, thigh, shin, sole, side, hipY, hipZ, f) {
   const a = bendLeg(LEG, f.y - hipY, f.z - hipZ);
   p.rot(thigh, a.upper, 0, f.splay * side);
   p.rot(shin, a.lower, 0, -f.splay * side * 0.6);
+  p.rot(sole, clamp(-a.sum, -0.7, 0.7) + f.pitch, 0, -f.splay * side * 0.4);
 }
 
 function stepFoot(out, phase, k, go) {
   const f = walkFoot(phase, STRIDE, 0.58, 0.08 + 0.12 * k);
-  out.y = ANKLE.y + f.y * go;
+  out.y = ANKLE.y + (f.y + 0.07 * f.heel) * go;
+  out.pitch = f.pitch * go;
   out.z = ANKLE.z + f.z * go;
   out.splay = 0.055;
 }
@@ -454,8 +459,8 @@ function pose(p, u, t) {
   p.move('body', sway, -drop, hipZ);
   p.move('thighR', sway, -drop, hipZ);
   p.move('thighL', sway, -drop, hipZ);
-  leg(p, 'thighR', 'shinR', 1, hipY, hipZ, foot[0]);
-  leg(p, 'thighL', 'shinL', -1, hipY, hipZ, foot[1]);
+  leg(p, 'thighR', 'shinR', 'footR', 1, hipY, hipZ, foot[0]);
+  leg(p, 'thighL', 'shinL', 'footL', -1, hipY, hipZ, foot[1]);
   p.rot('head', headX, headY, headZ);
   p.rot('armR', aRx, 0, aRz);
   p.rot('armL', aLx, 0, aLz);
@@ -528,7 +533,7 @@ function custom(name, args, ctx) {
 export default {
   id: 'cantor',
   motion: {
-    legs: [{ upper: 'thighR', lower: 'shinR', ankle: xyz(ANKLE) }, { upper: 'thighL', lower: 'shinL', ankle: [-ANKLE.x, ANKLE.y, ANKLE.z] }],
+    legs: [{ upper: 'thighR', lower: 'shinR', foot: 'footR' }, { upper: 'thighL', lower: 'shinL', foot: 'footL' }],
     // The rack drags it over backwards.
     fall: Math.PI,
   },

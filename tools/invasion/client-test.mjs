@@ -37,7 +37,7 @@ for (const id of ONLY ? [ONLY] : UNIT_IDS) {
   const group = new THREE.Group();
   const type = new UnitType(def, model, material, group);
   // The modular heavies carry each breakable part (tracks, sponsons, cannons) as a part of its own.
-  const budget = { cathedral: 40, basilica: 24, plowshare: 24, abbot: 18, organist: 18 }[id] ?? 16;
+  const budget = { cathedral: 40, basilica: 24, plowshare: 24, abbot: 18, organist: 18, cantor: 18, deacon: 18 }[id] ?? 16;
   if (type.parts.length > budget) problems.push(`${id}: ${type.parts.length} parts (budget ${budget})`);
   let triangles = 0, weakVertices = [];
   for (const part of type.parts) {

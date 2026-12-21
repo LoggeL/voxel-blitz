@@ -438,6 +438,7 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
 export default {
   id: 'ark',
+  motion: { free: ['flameR', 'flameL'], fall: null },
   // A dead engine stays on its pylon (its zone is still plating); only the nozzle is blown off.
   breaks: { engineR: ['nozzleR'], engineL: ['nozzleL'] },
   build(kit) {
@@ -537,7 +538,7 @@ export default {
         break;
       case S.DYING: {
         // Tumbling crash: the roll winds up, the nose drops, everything loose flails.
-        const dir = lostR && !lostL ? -1 : lostL && !lostR ? 1 : u.seed < 0.5 ? -1 : 1;
+        const dir = lostR && !lostL ? -1 : lostL && !lostR ? 1 : A.fallSide(u);
         const s = Math.min(tt, 2.4), late = Math.max(0, tt - 2.4);
         const e = A.smooth(tt / 1.3);
         roll += dir * (0.55 * s + 0.42 * s * s + 2.55 * late);

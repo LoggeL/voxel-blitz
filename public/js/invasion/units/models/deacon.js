@@ -1,9 +1,11 @@
 // DEACON: jump trooper of the Iron Choir. Bone-white plate over gunmetal, a brass nimbus behind the head that
 // is also the jet (nozzles on the ring and two booster pods under it), an arc carbine held in both hands.
 import { kit as K } from '../kit.js';
-import { bendLeg, sagittalLeg, walkFoot } from '../rig.js';
+import { bendLeg, clamp, sagittalLeg, walkFoot } from '../rig.js';
 
 const PI = Math.PI;
+/** Height of the ankle. */
+const FOOT_Y = 0.12;
 const HALO = { y: 1.872, z: 0.255, r: 0.283 };
 const HALO_NOZZLES = [196, 232, 308, 344].map(d => {
   const c = Math.cos(d * PI / 180), s = Math.sin(d * PI / 180), dir = [c * 0.75, s * 0.75 - 0.55, 0.5], l = Math.hypot(...dir);
@@ -220,6 +222,8 @@ function build(kit) {
     geo.box(0.02, 0.28, 0.024, { mat: 'brass', at: [0.152, 0.35, -0.108], bevel: 0 }),
     glowBar(0.028, 0.15, { at: [0.152, 0.37, 0.119], d: 0.024 }),
     geo.torus(0.07, 0.016, { mat: 'brass', at: [0.152, 0.138, 0.012], seg: 10, tubeSeg: 3 }),
+  ]);
+  const footR = merge([
     geo.box(0.138, 0.095, 0.245, { mat: 'ceramic', at: [0.152, 0.062, -0.035], bevel: 0.04 }),
     geo.cone(0.064, 0.14, { mat: 'brass', axis: 'z', rot: [PI, 0, 0], scale: [1, 0.72, 1], at: [0.152, 0.05, -0.205], seg: 8 }),
     geo.box(0.125, 0.04, 0.27, { mat: 'dark', at: [0.152, 0.02, -0.04], bevel: 0 }),
@@ -242,7 +246,7 @@ function build(kit) {
   }
 
   const P = { hips: 0, chest: 1, head: 2, halo: 3, haloFire: 4, podFire: 5, upperR: 6, foreR: 7, upperL: 8, foreL: 9,
-    thighR: 10, shinR: 11, thighL: 12, shinL: 13, tabard: 14, tails: 15 };
+    thighR: 10, shinR: 11, thighL: 12, shinL: 13, tabard: 14, tails: 15, footR: 16, footL: 17 };
   return { parts: [
     { name: 'hips', parent: -1, pivot: [0, 1.1, 0], geometry: merge(hips), shadow: true },
     { name: 'chest', parent: P.hips, pivot: [0, 1.2, 0], geometry: merge(chest), shadow: true },
@@ -260,6 +264,8 @@ function build(kit) {
     { name: 'shinL', parent: P.thighL, pivot: [-0.152, 0.6, -0.01], geometry: mirror(shinR), shadow: true },
     { name: 'tabard', parent: P.hips, pivot: [0, 1.16, -0.19], geometry: merge(tabard), shadow: false },
     { name: 'tails', parent: P.hips, pivot: [0, 1.135, 0.2], geometry: merge(tails), shadow: false },
+    { name: 'footR', parent: P.shinR, pivot: [0.152, FOOT_Y, 0], geometry: footR.clone(), shadow: false },
+    { name: 'footL', parent: P.shinL, pivot: [-0.152, FOOT_Y, 0], geometry: mirror(footR), shadow: false },
   ] };
 }
 
@@ -269,12 +275,13 @@ function build(kit) {
 const LEAN = 0, THR = 1, SHR = 2, THL = 3, SHL = 4, ARMR = 5, ARML = 6, CHX = 7, TWIST = 8, HDX = 9, HDY = 10,
   TAB = 11, TAIL = 12, DROP = 13, SPREAD = 14, JET = 15, HJET = 16, GLOW = 17, ROLL = 18, CHZ = 19, N = 20;
 const want = new Float32Array(N);
+const sole = [0, 0];
 const L1 = 0.5, L2 = 0.6, HIP_Y = 1.1, STRIDE = 2.1;
-const LEG = sagittalLeg([0, L1 + L2, 0], [0, L2, 0], [0, 0, 0]);
+const LEG = sagittalLeg([0, L1 + L2, 0], [0, L2, 0], [0, FOOT_Y, 0]);
 
 /** Hip offset that puts the lower foot (or a knee, when kneeling) on the ground. */
 function grounded(v) {
-  const ext = (a, b) => Math.max(L1 * Math.cos(a) + L2 * Math.cos(a + b), L1 * Math.cos(a) + 0.085);
+  const ext = (a, b) => Math.max(L1 * Math.cos(a) + (L2 - FOOT_Y) * Math.cos(a + b) + FOOT_Y, L1 * Math.cos(a) + 0.085);
   return Math.max(ext(v[THR], v[SHR]), ext(v[THL], v[SHL])) - HIP_Y;
 }
 
@@ -289,6 +296,7 @@ function pose(p, u, t) {
   const d = u.data;
   if (d.state !== u.state) { d.from = d.state; d.state = u.state; }
   const airborne = d.from === S.JUMP || d.from === S.SPECIAL2;
+  sole[0] = sole[1] = 0;
   /** Out of control in the air: tipped over backwards, limbs flailing. */
   const tumble = () => {
     const e = sm(st / 0.35), f1 = Math.sin(t * 9 + ph), f2 = Math.sin(t * 7.3 + ph * 2);
@@ -316,7 +324,8 @@ function pose(p, u, t) {
       v[LEAN] = -0.15 * k;
       for (let side = 0; side < 2; side++) {
         const f = walkFoot(g.ph / (2 * PI) + side * 0.5, STRIDE, 0.46, 0.08 + 0.17 * k);
-        const a = bendLeg(LEG, sink - HIP_Y + f.y * g.go, f.z * g.go + 0.04 * k);
+        const a = bendLeg(LEG, sink - HIP_Y + FOOT_Y + (f.y + 0.06 * f.heel) * g.go, f.z * g.go + 0.04 * k);
+        sole[side] = f.pitch * g.go;
         v[side ? THL : THR] = a.upper; v[side ? SHL : SHR] = a.lower;
       }
       v[TWIST] += g.s * 0.11 * k;
@@ -537,6 +546,10 @@ function pose(p, u, t) {
   p.rot('thighL', cur[THL] - lean, 0, -cur[SPREAD]);
   p.rot('shinR', cur[SHR], 0, -cur[SPREAD] * 0.5);
   p.rot('shinL', cur[SHL], 0, cur[SPREAD] * 0.5);
+  // Soles stay level on the ground and hang in the air.
+  const level = ground ? 1 : 0.35;
+  p.rot('footR', clamp(-cur[THR] - cur[SHR], -0.7, 0.7) * level + sole[0], 0, -cur[SPREAD] * 0.5);
+  p.rot('footL', clamp(-cur[THL] - cur[SHL], -0.7, 0.7) * level + sole[1], 0, cur[SPREAD] * 0.5);
   p.rot('tabard', cur[TAB] + flinch * 0.1, 0, -cur[ROLL] * 0.8);
   p.rot('tails', cur[TAIL] - flinch * 0.12, 0, -cur[ROLL]);
 
@@ -581,7 +594,7 @@ function nozzle(ctx, side) {
 
 export default {
   id: 'deacon',
-  motion: { legs: [{ upper: 'thighR', lower: 'shinR', ankle: [0.16, 0, 0] }, { upper: 'thighL', lower: 'shinL', ankle: [-0.16, 0, 0] }] },
+  motion: { legs: [{ upper: 'thighR', lower: 'shinR', foot: 'footR' }, { upper: 'thighL', lower: 'shinL', foot: 'footL' }] },
   // A shot-off halo is not thrown away: it hangs from its mount (see pose) and stays plating.
   breaks: { halo: [] },
   build,

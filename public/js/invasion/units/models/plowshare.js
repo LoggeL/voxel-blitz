@@ -341,6 +341,8 @@ function buildFlames(kit) {
 
 export default {
   id: 'plowshare',
+  // The casemate rides on its springs, the tracks stay flat.
+  motion: { sway: ['hull'], lean: 1.6, fall: null, free: ['L', 'R'].flatMap(s => ['treadTop', 'treadBot', 'axle0', 'axle1', 'axle2', 'axle3'].map(name => name + s)) },
   build(kit) {
     const flap = kit.merge(buildFlap(kit));
     const hull = 2 * TRACK_PARTS;
@@ -448,7 +450,7 @@ export default {
         break;
       case S.DYING: {
         // Convulse, blow the doors, drop onto one side; the mouldboard tears off its pins and slams face down.
-        const side = u.seed < 0.5 ? -1 : 1, shake = Math.exp(-T * 3);
+        const side = A.fallSide(u), shake = Math.exp(-T * 3);
         const fall = A.clamp01((T - 0.25) / 0.7), e = fall * fall + A.bump((T - 0.95) / 0.45) * -0.07;
         px += Math.sin(T * 50) * 0.04 * shake;
         rz += Math.sin(T * 41) * 0.05 * shake + side * 0.13 * e;

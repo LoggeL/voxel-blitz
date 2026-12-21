@@ -504,19 +504,12 @@ function pose(p, u, t) {
   // Legs. Foot targets live in unit space, then go through the inverse body transform, so planted feet stay put.
   _qi.setFromEuler(_e.set(bx, by, bz, 'YXZ')).invert();
   const [ox, oy, oz] = BODY_PIVOT;
-  // It backs out of a close entry facing the post: the feet then push the other way.
-  if (d.organX !== undefined) {
-    const ahead = -(u.x - d.organX) * Math.sin(u.yaw) - (u.z - d.organZ) * Math.cos(u.yaw);
-    if (Math.abs(ahead) > 0.002) d.organDir = ahead < 0 ? -1 : 1;
-  }
-  d.organX = u.x; d.organZ = u.z;
-  const way = go * (d.organDir ?? 1);
   for (let i = 0; i < 6; i++) {
     const L = LEGS[i];
     let tx = L.foot[0] + L.dx * spread, ty = 0, tz = L.foot[2] + L.dz * spread;
     if (k > 0) {
       const f = walkFoot(g.ph / (PI * 2) + L.tri * 0.5, STRIDE, DUTY, LIFT * (0.4 + 0.6 * k)), arc = Math.sin(f.swing * PI) * go;
-      tz += f.z * way + L.dz * arc * 0.1;
+      tz += f.z * go + L.dz * arc * 0.1;
       ty += f.y * go;
       tx += L.dx * arc * 0.18;
     }

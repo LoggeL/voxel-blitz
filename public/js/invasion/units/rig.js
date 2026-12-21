@@ -118,15 +118,16 @@ export function rotAxis(p, part, nx, nz, angle, yaw = 0) {
  * Returns the shared { z offset (forward is -), y lift, swing 0..1 (0 while planted), load 0..1 (how far a planted
  * foot is through its stance, 1 in the air) }.
  */
-export const footOut = { z: 0, y: 0, swing: 0, load: 0 };
+export const footOut = { z: 0, y: 0, swing: 0, load: 0, heel: 0, pitch: 0 };
 export function walkFoot(phase, stride, duty, lift) {
   const f = frac(phase), half = stride * duty * 0.5;
   if (f < duty) {
     footOut.load = f / duty; footOut.swing = 0; footOut.y = 0;
+    footOut.heel = smooth((footOut.load - 0.76) / 0.24); footOut.pitch = -0.42 * footOut.heel;
     footOut.z = half * (2 * footOut.load - 1);
   } else {
     const s = (f - duty) / (1 - duty);
-    footOut.load = 1; footOut.swing = s;
+    footOut.load = 1; footOut.swing = s; footOut.heel = 1 - smooth(s); footOut.pitch = -0.42 * footOut.heel + 0.3 * Math.sin(s * PI) * s;
     // Quick off the ground, long through the air, a hard set-down.
     footOut.z = half * (1 - 2 * smooth(s));
     footOut.y = lift * Math.sin(PI * s ** 0.85);

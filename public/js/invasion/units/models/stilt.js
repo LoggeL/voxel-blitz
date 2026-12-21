@@ -251,10 +251,10 @@ const SPRAWL = { a1: 1.54, a2: 1.2, p: 1.3, roll: 0.42 };
 
 /** One foot of the walk cycle: the heel peels off at the end of the stance, the toe comes up before it lands. */
 function stepFoot(c, k, go, lift, f) {
-  const w = walkFoot(c, STRIDE, DUTY, lift * (0.45 + 0.55 * k)), q = w.swing, off = q ? 1 - sm(q) : sm((w.load - 0.76) / 0.24);
+  const w = walkFoot(c, STRIDE, DUTY, lift * (0.45 + 0.55 * k));
   f.z += w.z * go;
-  f.y += (w.y + 0.2 * off) * go;
-  f.p += (-0.42 * off + (q ? 0.3 * Math.sin(q * PI) * q : 0)) * go;
+  f.y += (w.y + 0.2 * w.heel) * go;
+  f.p += w.pitch * go;
 }
 
 /** Knee bending backward; the angles are the ones the bones have in the model. */

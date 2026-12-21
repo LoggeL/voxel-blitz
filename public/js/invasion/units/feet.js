@@ -122,8 +122,11 @@ export function stepFeet(m, u, legs, dt) {
       const ex = st[o + 1] - wx, ez = st[o + 2] - wz, off = Math.hypot(ex, ez) / (len * scale), twist = Math.abs(wrapAngle(st[o + 3] - u.yaw));
       if (!down) { mode = AIR; st[o + 4] = ex; st[o + 5] = ez; }
       else if (moving) {
-        // The gait lifts it soon anyway; only a foot dragged far behind is let go.
-        if (off > 0.42) { mode = AIR; st[o + 4] = ex * 0.8; st[o + 5] = ez * 0.8; }
+        // The gait lifts it soon anyway; only a foot dragged far behind, in a tight turn, takes a step of its own.
+        if (off > 0.4 && (busy < 0 || busy === L.group || off > 0.6)) {
+          mode = STEP; busy = L.group;
+          st[o + 6] = 0; st[o + 7] = st[o + 1]; st[o + 8] = st[o + 2];
+        }
       } else {
         st[o + 9] = off > 0.05 || twist > 0.12 ? st[o + 9] + dt : 0;
         const far = off > 0.17 || twist > 0.42 || st[o + 9] > 0.5 + 0.3 * (n & 1);

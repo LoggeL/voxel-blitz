@@ -341,6 +341,8 @@ function arcGeometry(geo, seed) {
 
 export default {
   id: 'moth',
+  // It banks by itself; only braking and hits come from the motion layer.
+  motion: { lean: 0.4, free: ['rotorR', 'rotorL', 'charge', 'arcA', 'arcB'], fall: null },
   build(kit) {
     const { geo, mirror } = kit;
     const wing = forewing(geo), rotor = rotorBlades(geo), hind = hindwing(geo), foot = leg(geo), ant = antenna(geo);
@@ -461,7 +463,7 @@ export default {
     }
     // Hit zones only turn with the yaw: a steeper nose angle would carry head and tail out of them.
     pitch = clamp(pitch + flinch * 0.3, -0.7, 0.7);
-    roll += flinch * 0.22 * (u.seed < 0.5 ? 1 : -1);
+    roll += flinch * 0.22 * -A.fallSide(u);
     dz += flinch * 0.06;
     dy -= beatC * amp * 0.03;
 
