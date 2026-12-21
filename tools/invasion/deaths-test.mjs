@@ -117,12 +117,13 @@ const mean = (parts, key) => parts.reduce((sum, b) => sum + b[key], 0) / parts.l
 {
   const view = stage(['sexton']), unit = view.get(1), def = unit.def, plates = [];
   view.fx = { plate: (u, hole, step) => plates.push(step), death() {}, stage() {}, end() {}, bounce() {}, trail() {}, flame() {} };
-  const hit = share => view.hit('choir:1', { kind: 'hit', victim: 'choir:1', dmg: def.hp * share, vx: unit.x, vy: unit.y + def.height * 0.6, vz: unit.z + def.radius });
+  const hit = (share, at = 0.6) => view.hit('choir:1', { kind: 'hit', victim: 'choir:1', dmg: def.hp * share, vx: unit.x, vy: unit.y + def.height * at, vz: unit.z + def.radius });
   const to = hp => { clock += 50; view.ingest({ t: clock, rows: [row(1, 'sexton', 0, 0, { hp })] }); clock += 200; run(view, 0.3); };
   hit(0.05); to(0.95);
   const light = unit.marks?.length ?? 0;
   ok(light >= 1 && !plates.length, 'a hit leaves a hole, no plate yet');
-  for (const hp of [0.6, 0.4, 0.15]) { hit(0.2); to(hp); }
+  // Shots on one spot widen its hole, so these land up and down the body.
+  for (const [hp, at] of [[0.6, 0.85], [0.4, 0.3], [0.15, 0.1]]) { hit(0.2, at); to(hp); }
   eq(plates.length >= BATTLE.thresholds.length, true, `plates fly at every threshold (${plates})`);
   ok(unit.marks.length > light && unit.marks.length <= BATTLE.marks.heavy && view.stats.marks >= 1, `the holes add up, bounded, and are drawn at 45 m (${view.stats.marks} of ${unit.marks.length})`);
   view.dispose();
