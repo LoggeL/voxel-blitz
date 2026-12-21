@@ -14,11 +14,11 @@ export const RAIL_SPEC = Object.freeze({
 });
 
 export default turretKind('railgun', RAIL_SPEC, {
-  fire(s, ctx, t, { solid, owner, credit }) {
-    const cp = Math.cos(t.pitch), m = RAIL_SPEC.muzzle;
+  fire(s, ctx, t, { spec, solid, owner, credit }) {
+    const cp = Math.cos(t.pitch), m = spec.muzzle;
     const dir = [-Math.sin(t.yaw) * cp, Math.sin(t.pitch), -Math.cos(t.yaw) * cp];
     const origin = [t.x, t.y, t.z];
-    railStrike(ctx.engine, ctx.engine.contexts.combat, owner, origin, dir, RAIL_SPEC.beam, s.id, {
+    railStrike(ctx.engine, ctx.engine.contexts.combat, owner, origin, dir, spec.beam, s.id, {
       credit, solid, from: origin.map((n, i) => n + dir[i] * m),
       onSurvive: body => { const u = ctx.units.get(body.id); if (u) provoke(u, s, ctx.engine.now); },
     });

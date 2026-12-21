@@ -467,6 +467,9 @@ export function create(ctx) {
   const tracer = (kind, x, y, z, birth, vx, vy, vz, life, gravity, tail, width) =>
     tracerPool.add(x, y, z, birth, vx, vy, vz, life, gravity, tail, kind, width);
 
+  // Near effects of other modules (fx/incoming.js) go through the same pools and the same clock.
+  ctx.far = { burst, tracer, get clock() { return time.value; }, FLAK, FLASH, KILL, PUFF, CHOIR, SHELL };
+
   const shipGeometry = dropshipGeometry();
   const shipFade = new THREE.InstancedBufferAttribute(new Float32Array(pool.ships), 1);
   shipFade.setUsage(THREE.DynamicDrawUsage);
@@ -864,6 +867,7 @@ export function create(ctx) {
     dispose() {
       if (disposed) return;
       disposed = true;
+      ctx.far = null;
       group.parent?.remove(group);
       burstGeometry.dispose(); burstMaterial.dispose();
       tracerGeometry.dispose(); tracerMaterial.dispose();

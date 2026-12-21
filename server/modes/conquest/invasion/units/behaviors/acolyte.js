@@ -15,6 +15,7 @@
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
 import { airborne } from './_antiair.js';
 import { throwVeil } from './_veil.js';
+import { WRECK_NOTICE } from '../../wreckers.js';
 import { present, show, structureTarget } from './_common.js';
 import { flat } from '../util.js';
 
@@ -225,7 +226,8 @@ function march(u, api, dt) {
     const place = placeOf(u), dist = place ? flat(u, place) : 0;
     if (dist > TUNE.pin.minRange && dist <= TUNE.pin.maxRange && startAim(u, api, place, dist)) return;
   }
-  if (enemy) {
+  // Sent to tear down a light work, it leaves the soldiers further off to its band.
+  if (enemy && !(api.wreckTarget(u) && flat(u, enemy.ref) > WRECK_NOTICE)) {
     const who = enemy.ref, dist = flat(u, who);
     const reach = u.def.radius + TUNE.club.range + (enemy.kind === 'vehicle' ? 2 : 0);
     if (dist <= reach && Math.abs(who.y - u.y) < 2.5) {

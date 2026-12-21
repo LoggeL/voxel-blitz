@@ -5,6 +5,7 @@
 //   inv:build:<kind>:<x>:<y>:<z>:<facing>
 //   inv:repair:<structureId>
 //   inv:sell:<structureId>
+//   inv:mod:<structureId>:<1|2>  mount a field module on a gun (tower-mods.js)
 //   inv:rebuild                 repair and rebuild the front line (build phase)
 //   inv:call:<callId>:<x>:<y>:<z>:<yaw256>
 //   inv:debug:<command>[:<arg>]
@@ -14,7 +15,7 @@ const WORD = /^[a-z][a-z0-9_]{0,31}$/;
 const ID = /^[\w-]{1,48}$/;
 const INT = /^-?\d{1,5}$/;
 
-export const INVASION_DEBUG_COMMANDS = Object.freeze(['rocket', 'wreck', 'wave', 'skip', 'spawn', 'supply', 'line', 'killall', 'tp', 'god', 'spawnat', 'elite', 'build', 'push', 'lose', 'pod', 'blow']);
+export const INVASION_DEBUG_COMMANDS = Object.freeze(['rocket', 'wreck', 'wave', 'skip', 'spawn', 'supply', 'line', 'killall', 'tp', 'god', 'spawnat', 'elite', 'build', 'push', 'lose', 'pod', 'blow', 'stray', 'barrage']);
 
 const int = text => (INT.test(text) ? Number(text) : null);
 
@@ -36,6 +37,8 @@ export function parseInvasionAction(raw) {
     case 'repair':
     case 'sell':
       return rest.length === 1 && ID.test(rest[0]) ? { type, id: rest[0] } : null;
+    case 'mod':
+      return rest.length === 2 && ID.test(rest[0]) && (rest[1] === '1' || rest[1] === '2') ? { type, id: rest[0], slot: Number(rest[1]) } : null;
     case 'call': {
       if (rest.length !== 5 || !WORD.test(rest[0])) return null;
       const [x, y, z, yaw] = rest.slice(1).map(int);
@@ -61,6 +64,7 @@ export function formatInvasionAction(action) {
     case 'build': return `inv:build:${action.kind}:${n(action.x)}:${n(action.y)}:${n(action.z)}:${n(action.facing)}`;
     case 'repair': return `inv:repair:${action.id}`;
     case 'sell': return `inv:sell:${action.id}`;
+    case 'mod': return `inv:mod:${action.id}:${action.slot}`;
     case 'call': return `inv:call:${action.id}:${n(action.x)}:${n(action.y)}:${n(action.z)}:${n(action.yaw ?? 0) & 255}`;
     case 'debug': return `inv:debug:${action.command}${action.arg != null && action.arg !== '' ? `:${action.arg}` : ''}`;
     default: return null;

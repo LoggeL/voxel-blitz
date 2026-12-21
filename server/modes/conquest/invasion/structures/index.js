@@ -2,10 +2,12 @@
 // cell ownership for hits and navigation, construction and collapse. What a kind
 // looks like and does lives in structures/kinds/<kind>.js; sync() writes it into the world.
 import { BUILD_CATALOG, BUILD_FACINGS, checkPlacement } from '../../../../../shared/invasion/build.js';
+import { structureWorth, towerMod } from '../../../../../shared/invasion/tower-mods.js';
 import { INVASION_RULES } from '../../../../../shared/invasion/rules.js';
 import { AIR } from '../../../../../shared/world/blocks.js';
 import { kindFor } from './kinds/index.js';
 import { Upkeep } from './upkeep.js';
+import { WRECK_FACTOR } from '../wreckers.js';
 
 /** Health share at or below which a structure enters stage 1 (cracked) and 2 (ruined). */
 export const STAGE_AT = Object.freeze([0.66, 0.33]);
@@ -181,9 +183,9 @@ export class StructureSystem {
   /**
    * Put a structure of `kind` with its anchor cell at `cell` {x, y, z}.
    * opts: { free } skips the price and the build zone (map presets, tests);
-   * { instant } skips the build time of an assault.
+   * { instant } skips the build time of an assault; { standard } marks free standard issue, which sells for nothing.
    */
-  place(kind, cell, facing, by = null, { free = false, instant = false } = {}) {
+  place(kind, cell, facing, by = null, { free = false, instant = false, standard = false } = {}) {
     const def = Object.hasOwn(BUILD_CATALOG, kind) ? BUILD_CATALOG[kind] : null, line = this.policy.lines.frontLine();
     if (!def || !line) return { ok: false, reason: 'kind', structure: null };
     // The deploy points of every line stay free to respawn on.
@@ -212,7 +214,7 @@ export class StructureSystem {
       building: building ? { from: now, until: now + (def.buildMs ?? 4000), foundation } : null,
       placed: building ? foundation : Infinity,
       solid: new Uint8Array(check.cells.length), gone: new Set(), lost: 0, pending: false, retryAt: 0,
-      wear: 0, hurtAt: -Infinity,
+      wear: 0, hurtAt: -Infinity, standard,
       auditAt: now + AUDIT_MS + (this.next % 8) * 40, module: kindFor(kind),
     };
     this.items.set(s.id, s);
@@ -235,10 +237,10 @@ export class StructureSystem {
     return !!rects?.some(r => u.x >= r.x - 2 && u.x <= r.x + r.w + 2 && u.z >= r.z - 2 && u.z <= r.z + r.d + 2);
   }
 
-  /** Standing structures of `kind` on line `n`. */
+  /** Standing structures of `kind` on line `n` that count toward its cap: standard issue does not. */
   countOn(kind, n) {
     let count = 0;
-    for (const s of this.items.values()) if (s.kind === kind && s.line === n) count++;
+    for (const s of this.items.values()) if (s.kind === kind && s.line === n && !s.standard) count++;
     return count;
   }
 
@@ -278,6 +280,7 @@ export class StructureSystem {
     const s = this.get(id);
     if (!s || !(amount > 0)) return 0;
     amount *= this.policy.enemyDamageScale?.(source) ?? 1;
+    if (source?.data?.wreck?.id === s.id) amount *= WRECK_FACTOR;
     const before = s.hp;
     s.hp = Math.max(0, s.hp - amount);
     s.hurtAt = this.engine.now;
@@ -360,7 +363,21 @@ export class StructureSystem {
 
   refundFor(s) {
     if (!this._settle(s)) return 0;
-    return Math.floor(s.def.cost * INVASION_RULES.sellRefund * (s.hp / s.maxHp));
+    // Standard issue (fieldworks.js) was never paid for.
+    return s.standard ? 0 : Math.floor(structureWorth(s.kind, s.data.mod) * INVASION_RULES.sellRefund * (s.hp / s.maxHp));
+  }
+
+  /** Mount field module `slot` (1 or 2, shared/invasion/tower-mods.js) on a finished gun. It replaces the other one. */
+  mount(s, slot) {
+    const mod = towerMod(s.kind, slot);
+    if (!mod) return { ok: false, reason: 'module' };
+    if (s.building) return { ok: false, reason: 'building' };
+    if (s.data.mod === slot) return { ok: false, reason: 'fitted' };
+    if (!this.policy.economy.spend(mod.cost)) return { ok: false, reason: 'supply' };
+    s.data.mod = slot;
+    this.policy.fx.push(['tower_mod', s.id, slot]);
+    this.revision++;
+    return { ok: true, reason: null };
   }
 
   _unindex(s) {
@@ -445,11 +462,11 @@ export class StructureSystem {
   }
 
   /** Compact rows: [id, kind, line, x, y, z, facing, hp, maxHp, stage, buildUntil (server ms, 0: finished), open,
-   *  mend (0 no, 1 being repaired, 2 repair stopped by fire)]. */
+   *  mend (0 no, 1 being repaired, 2 repair stopped by fire), field module (0 none, 1, 2), standard issue (0, 1)]. */
   snapshot() {
     const rows = [];
     for (const s of this.items.values()) {
-      rows.push([s.id, s.kind, s.line, s.x, s.y, s.z, s.facing, Math.ceil(s.hp), s.maxHp, s.stage, s.building ? Math.round(s.building.until) : 0, s.data.open ? 1 : 0, this.upkeep.stateOf(s)]);
+      rows.push([s.id, s.kind, s.line, s.x, s.y, s.z, s.facing, Math.ceil(s.hp), s.maxHp, s.stage, s.building ? Math.round(s.building.until) : 0, s.data.open ? 1 : 0, this.upkeep.stateOf(s), s.data.mod ?? 0, s.standard ? 1 : 0]);
     }
     return rows;
   }

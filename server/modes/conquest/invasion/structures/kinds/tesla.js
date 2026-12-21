@@ -3,6 +3,7 @@
 // Client: ['tesla_arc', id, [x, y, z, ...] coil then every struck unit, [unitNumber, ...]].
 import { RUINED_SLOWDOWN, aimPoint, clearLine, hurtUnit, poweredKind, round1 } from './_powered.js';
 import { losCandidates } from './_voxel.js';
+import { towerSpecs } from '../../../../../../shared/invasion/tower-mods.js';
 import { AIR } from '../../../../../../shared/world/blocks.js';
 
 export const TESLA_SPEC = Object.freeze({
@@ -16,9 +17,10 @@ export const TESLA_SPEC = Object.freeze({
 });
 
 const LOS_CANDIDATES = 6;
+const SPECS = towerSpecs('tesla', TESLA_SPEC), specOf = s => SPECS[s.data.mod ?? 0];
 
 function firstTarget(s, t, ctx) {
-  const S = TESLA_SPEC, found = [];
+  const S = specOf(s), found = [];
   for (const u of ctx.units.grid.query(t.x, t.z, S.range)) {
     // A flyer already crashing takes no damage: it would swallow the discharge.
     if (!u.alive || u.motion?.invulnerable) continue;
@@ -41,7 +43,7 @@ function firstTarget(s, t, ctx) {
 }
 
 function chainFrom(s, ctx, first) {
-  const S = TESLA_SPEC, chain = [first], seen = new Set([first.id]);
+  const S = specOf(s), chain = [first], seen = new Set([first.id]);
   if (!S.conducts[first.def.armor] || first.def.boss) return chain;
   let at = aimPoint(first);
   while (chain.length < S.maxTargets) {
@@ -65,7 +67,7 @@ const coil = poweredKind('tesla', {
   originY: TESLA_SPEC.originY,
   init: () => ({ readyAt: 0 }),
   tick(s, t, dt, ctx) {
-    const S = TESLA_SPEC, now = ctx.engine.now;
+    const S = specOf(s), now = ctx.engine.now;
     if (now < t.readyAt) return;
     t.readyAt = now + S.scanMs;
     const first = firstTarget(s, t, ctx);
@@ -75,7 +77,7 @@ const coil = poweredKind('tesla', {
     for (const p of at) points.push(round1(p[0]), round1(p[1]), round1(p[2]));
     ctx.fx('tesla_arc', s.id, points, chain.map(u => u.n));
     chain.forEach((u, i) => {
-      if (!hurtUnit(s, ctx, u, S.damage * S.falloff ** i, at[i], S.cls, S.weapon) && u.alive && u.def.armor === 'light') {
+      if (!hurtUnit(s, ctx, u, S.damage * S.falloff ** i, at[i], S.cls, S.weapon) && u.alive && (u.def.armor === 'light' || (S.stunsMedium && u.def.armor === 'medium' && !u.def.boss))) {
         ctx.api.speedMul(u, 'tesla', S.slow, S.slowMs);
       }
     });

@@ -76,7 +76,7 @@ export function createDestruction(policy) {
     if (blast.radius >= CRATER_RULES.rubble.minBlast) craters.sweep(x, y, z, blast.radius);
     const size = craterFor(blast.radius);
     if (!size) return;
-    if (blast.key === 'choir_mortar') buildings.dropRoof(x, y, z, by);
+    if (blast.key === 'choir_mortar' || blast.key === 'choir_howitzer') buildings.dropRoof(x, y, z, by);
     craters.queue(x, y, z, size.radius, size.depth, { by, key: String(blast.key ?? '') });
     buildings.queue(x, y, z, blast.radius * 0.6, by);
   }

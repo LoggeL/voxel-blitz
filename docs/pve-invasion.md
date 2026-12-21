@@ -359,11 +359,51 @@ mit Bauzeit). Es gibt 14 Bauwerke:
 | FLAME TURRET | 400 | 1200 | Flammenkegel gegen Schwärme auf 17 m, Ziele brennen nach |
 | MORTAR PIT | 900 | 800 | Salven aus drei Granaten auf Gruppen in 16 bis 115 m, braucht freien Himmel |
 
+**Feldmodule**: Jeder Geschützturm nimmt eines von zwei Modulen, gekauft am stehenden Turm im Baumodus (G und H, auf dem
+Gamepad Steuerkreuz rechts, am Handy antippen). Das andere ersetzt es. Das Modul zählt beim Verkauf mit und kommt beim
+Wiederaufbau zurück.
+
+| Turm | Modul 1 | Modul 2 |
+| --- | --- | --- |
+| MG TURRET | TWIN FEED (300): zweiter Lauf, doppelt lange Feuerstöße | FLAK FUSE (300): Geschosse platzen in der Luft, Flieger zuerst |
+| AT TURRET | SABOT (450): schneller, härter, 96 m, keine Sprengwirkung | HE SHELLS (400): große Sprengwirkung gegen Infanterie |
+| TESLA COIL | LONG COIL (300): 41 m, springt weiter | OVERLOAD (350): härter, lähmt auch mittlere Einheiten |
+| FLAME TURRET | HIGH PRESSURE (250): schmaler Strahl, 25 m | NAPALM GEL (250): brennt lange nach |
+| MORTAR PIT | CLUSTER (400): sieben kleine Granaten | HEAVY SHELL (450): eine schwere Granate |
+| RAILGUN | FAST CAPACITORS (800): fast doppelter Takt | OVERCHARGE (900): langsamer, durchschlägt eine ganze Kolonne |
+
+Ein Turm wird sichtbar montiert: Drohnen schweißen die Verkleidung von unten nach oben, der Geschützkopf kommt an Seilen
+und rastet ein. In der Bauphase schießt der Turm sofort, während einer Welle dauert die Montage so lang wie die Bauzeit.
+
+**Standardbefestigung**: Jede Linie bringt links und rechts der drei Wege einen leichten Gürtel aus Sandsäcken, Draht und
+Panzersperren mit. Er kostet nichts, bringt beim Abräumen nichts, zählt nicht zur Obergrenze und hält weniger aus als
+Selbstgebautes. Zu Beginn jeder Bauphase ersetzen die Pioniere, was fehlt. Im Angriff schert ein Teil der Kolonne als
+**Abrisstrupp** aus und reißt den Gürtel ein, eigene Sandsäcke, Drähte und Sperren in der Nähe auch.
+
 **Mauern brechen in Stufen**: über 66 % heil, unter 66 % Risse und
 abplatzende Kanten, unter 33 % fallen Steine heraus und es entstehen Löcher,
 bei 0 % stürzt das Segment in Trümmern ein und hinterlässt einen begehbaren
 Schutthaufen. Ein Einbruch löst Sirene, Banner `BREACH · LINE n <NORTH|CENTER|SOUTH>`
 und einen Richtungspfeil aus. Reparatur mit dem Bauwerkzeug, kostet Supply.
+
+## Störfeuer und Artillerie
+
+**Störfeuer** macht keinen Schaden, aber Panik: Alle paar Sekunden pfeifen Leuchtspurgeschosse an den Ohren vorbei oder Flak
+platzt über dem Graben, mit jeder Welle öfter. Die Panik kommt vom Server und ist wie bei jedem Beinahetreffer gedeckelt.
+Hinter Deckung passiert nichts. Zahlen: `STRAY` in `server/modes/conquest/invasion/strayfire.js`.
+
+**Batterien** hinter der Forge schießen ab Welle 2 in jedem Angriff (erst alle 40, am Ende alle 16 Sekunden), ab Welle 5 manchmal
+auch in der Bauphase. Jede Granate zeigt mindestens 2,4 Sekunden vorher ihren Ring, Dächer halten sie auf.
+
+| Muster | Was passiert | Antwort |
+| --- | --- | --- |
+| Feuerwalze | Reihen wandern einen Weg entlang zum Posten | Seitlich vom Weg weg |
+| Jagd | Ein Schuss daneben, einer näher, dann alle auf den, der stehen blieb | Nach dem ersten Einschlag die Stellung wechseln |
+| Geschütze | Fünf schwere Granaten auf einen Turm oder eine Mauer | Weg vom Turm, danach reparieren |
+| Kessel | Ein Ring mit einer Lücke, dann die Mitte | Durch die Lücke raus |
+
+Jede Batterie gehört zu einer Seite. Wer deren Fabrikator zerstört, bringt sie zum Schweigen, solange die Seite zu ist.
+Zahlen: `BARRAGE` in `server/modes/conquest/invasion/barrage.js`.
 
 ## Support-Abrufe
 

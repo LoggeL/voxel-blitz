@@ -140,6 +140,20 @@
 .invb-card-act kbd:empty { display: none; }
 .invb-card-act span { position: relative; }
 .invb-card-act em { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255, 165, 58, 0.38); pointer-events: none; }
+.invb-mods { display: grid; gap: 5px; margin-top: 8px; padding-top: 7px; border-top: 1px solid rgba(170, 200, 225, 0.18); }
+.invb-mods[hidden] { display: none; }
+.invb-mods > i { font-style: normal; font-size: 9px; font-weight: 700; letter-spacing: 0.16em; color: rgba(207, 226, 240, 0.62); }
+.invb-mod { min-height: 38px; }
+.invb-mod span { flex: 1 1 auto; min-width: 0; display: grid; gap: 3px; white-space: normal; }
+.invb-mod b { font-size: 10.5px; letter-spacing: 0.12em; }
+.invb-mod small { font-size: 10px; font-weight: 500; line-height: 1.2; letter-spacing: 0.01em; color: rgba(214, 230, 242, 0.78); }
+.invb-mod em { position: static; width: auto; background: none; font-style: normal; font-size: 10.5px; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+.invb-mod[data-state="ready"] { border-color: rgba(104, 200, 255, 0.5); }
+.invb-mod[data-state="ready"] em { color: #8fdcff; }
+.invb-mod[data-state="fitted"] { border-color: rgba(73, 227, 154, 0.55); background: rgba(20, 62, 46, 0.7); cursor: default; }
+.invb-mod[data-state="fitted"] em { color: var(--invb-green); font-size: 9px; letter-spacing: 0.14em; }
+.invb-mod[data-state="poor"] em { color: var(--invb-red); }
+.invb-mod[data-state="off"] { opacity: 0.55; }
 .invb-repair[data-state="ready"] { color: var(--invb-green); border-color: rgba(73, 227, 154, 0.45); }
 .invb-repair[data-state="poor"] { color: var(--invb-red); border-color: rgba(255, 93, 79, 0.45); }
 .invb-repair[data-state="off"], .invb-sell[data-state="off"] { color: rgba(207, 226, 240, 0.42); }
@@ -267,6 +281,12 @@
   .invb[data-touch="1"][data-mode="build"] .invb-kinds .invb-slot { min-height: 54px; }
   .invb[data-touch="1"] .invb-touch { top: calc(env(safe-area-inset-top, 0px) + 176px); }
   .invb[data-touch="1"] .invb-verdict { top: calc(50% + 24px); }
+  /* Between the stick and the thumb buttons, two across: the modules have to be on the screen. */
+  .invb[data-touch="1"] .invb-card { left: calc(50% - 38px); top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); width: 388px; }
+  .invb[data-touch="1"] .invb-card-hp { display: none; }
+  .invb[data-touch="1"] :is(.invb-card-actions, .invb-mods) { grid-template-columns: 1fr 1fr; }
+  .invb[data-touch="1"] .invb-mods { margin-top: 5px; padding-top: 5px; }
+  .invb[data-touch="1"] .invb-mods > i { display: none; }
 }
 
 /* The structure strip takes the place of the minimap, the rank chip and the map / spot / comms buttons. */

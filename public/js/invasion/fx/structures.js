@@ -79,6 +79,8 @@ export function create(ctx) {
   const records = new Map();   // id -> record of a live structure
   const fallen = new Map();    // id -> record kept a moment after it left the rows (collapse fx)
   const masonry = createMasonry(ctx, (x, y, z, sx, sy, sz, tint, yaw, pitch) => put(chunkMesh, x, y, z, sx, sy, sz, tint, yaw, pitch));
+  /** False until the first snapshot is in: what stood there already did not just go down. */
+  let settled = false;
   let dirty = false, checkIn = 0, rowsSeen = null, sparkIn = 0;
 
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), scale = new THREE.Vector3();
@@ -100,6 +102,16 @@ export function create(ctx) {
   function present(r, a, level, b = 0) {
     const s = a + 0;
     return !!ctx.getBlock(Math.floor(r.ox + r.ax * s + r.lx * b), r.y + level, Math.floor(r.oz + r.az * s + r.lz * b));
+  }
+
+  /** A new piece goes down: dust along its foot, a few sparks where it is steel. */
+  function landed(r) {
+    const eye = ctx.camera?.position;
+    if (!eye || Math.hypot(r.x - eye.x, r.z - eye.z) > 90) return;
+    const w = r.def.size[0], x = r.x + 0.5, z = r.z + 0.5;
+    for (let a = 0; a < w; a += 1.5) ctx.fx?.emit('dust', [r.ox + r.ax * a, r.y + 0.25, r.oz + r.az * a], { count: 3, scale: 0.8 });
+    if (r.kind === 'wire' || r.kind === 'traps' || r.kind === 'steelwall' || r.kind === 'gate') ctx.fx?.sparks(x, r.y + 0.6, z, 8, { speed: 4, size: 0.8, life: 0.35 });
+    ctx.sound?.('foundation', [x, r.y + 0.5, z], { gain: 0.55, ref: 6, max: 70, priority: 0.7 });
   }
 
   function put(mesh, x, y, z, sx, sy, sz, tint, yaw, pitch = 0, roll = 0) {
@@ -395,6 +407,7 @@ export function create(ctx) {
         let r = records.get(row[0]);
         if (!r) {
           records.set(row[0], r = makeRecord(row));
+          if (settled) landed(r);
           r.stage = row[9];
           r.door = row[11] ? 1 : 0;
           dirty = true;
@@ -412,6 +425,7 @@ export function create(ctx) {
         fallen.set(id, r);
         dirty = true;
       }
+      settled = true;
     },
     onEvent(entry) {
       masonry.onEvent(entry);

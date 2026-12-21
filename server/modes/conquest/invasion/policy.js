@@ -15,6 +15,8 @@ import { createMasonry } from './masonry.js';
 import { createOutposts } from './outposts.js';
 import { createWarDamage } from './wardamage.js';
 import { createPickups } from './pickups.js';
+import { createBarrage } from './barrage.js';
+import { createFieldworks } from './fieldworks.js';
 import { createFinale } from './finale.js';
 import { createReport } from './report.js';
 import { createSetPieces } from './setpieces/index.js';
@@ -22,6 +24,7 @@ import { Director } from './director.js';
 import { Economy } from './economy.js';
 import { resolveLayout } from './layout.js';
 import { Lines, RETAKE } from './lines.js';
+import { createStrayFire } from './strayfire.js';
 import { StructureSystem } from './structures/index.js';
 import { createSupport } from './support/index.js';
 import { UnitSystem } from './units/system.js';
@@ -100,6 +103,9 @@ export class InvasionPolicy extends ConquestPolicy {
     this.wardamage = createWarDamage(this);
     this.outposts = createOutposts(this);
     this.droppods = createDropPods(this);
+    this.fieldworks = createFieldworks(this);
+    this.strayfire = createStrayFire(this);
+    this.barrage = createBarrage(this);
     this.pickups = createPickups(this);
     this.finale = createFinale(this);
     this.report = createReport(this);
@@ -144,6 +150,9 @@ export class InvasionPolicy extends ConquestPolicy {
     this.wardamage.reset();
     this.outposts.reset();
     this.droppods.reset();
+    this.fieldworks.reset();
+    this.strayfire.reset();
+    this.barrage.reset();
     this.pickups.reset();
     this.setpieces.reset();
     this.emplacements.reset();
@@ -417,6 +426,9 @@ export class InvasionPolicy extends ConquestPolicy {
     this.wardamage.tick(seconds);
     this.outposts.tick(seconds);
     this.droppods.tick(seconds);
+    this.fieldworks.tick();
+    this.strayfire.tick();
+    this.barrage.tick();
     this.pickups.tick(seconds);
     this.setpieces.tick(seconds);
     this.emplacements.tick();
@@ -570,6 +582,12 @@ export class InvasionPolicy extends ConquestPolicy {
         return { ok: true, reason: null };
       }
       case 'rebuild': return this.structures.upkeep.rebuild();
+      case 'mod': {
+        const s = this.structures.get(action.id);
+        if (!s) return { ok: false, reason: 'structure' };
+        if (!this._inReach(player, s)) return { ok: false, reason: 'reach' };
+        return this.structures.mount(s, action.slot);
+      }
       case 'sell': {
         const s = this.structures.get(action.id);
         if (!s) return { ok: false, reason: 'structure' };
@@ -577,6 +595,7 @@ export class InvasionPolicy extends ConquestPolicy {
         const refund = this.structures.refundFor(s);
         if (!this.structures.remove(s.id)) return { ok: false, reason: 'structure' };
         this.economy.add(refund);
+        if (s.standard) this.fieldworks.onSold(s);
         return { ok: true, reason: null };
       }
       case 'call': return this.support.onAction(player, action);
@@ -635,6 +654,10 @@ export class InvasionPolicy extends ConquestPolicy {
         for (const s of this.structures.list()) this.structures.damage(s.id, s.maxHp * n / 100, null, { x: s.x + 2, z: s.z });
         return { ok: true, reason: null };
       }
+      // stray[:snap|burst|rake|flak]: stray fire at the sender now.
+      case 'stray': return { ok: this.strayfire.at(player.id, action.arg || null), reason: 'arg' };
+      // barrage[:creep|hunt|guns|box]: one fire mission of the Choir's batteries now.
+      case 'barrage': return { ok: !!this.barrage.fire(action.arg || null), reason: 'arg' };
       // spawnat:<unit>_<x>_<z>
       case 'spawnat': {
         const [type, sx, sz] = String(action.arg ?? '').split('_');

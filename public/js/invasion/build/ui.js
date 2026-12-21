@@ -25,7 +25,7 @@ const setHidden = (node, hidden) => { if (node.hidden !== hidden) node.hidden = 
 const setData = (node, key, value) => { if (node.dataset[key] !== value) node.dataset[key] = value; };
 
 /**
- * handlers: { kind(id), call(id), toggle(), rotate(), row(step), repair(), sell(down), rebuild(), close() }.
+ * handlers: { kind(id), call(id), toggle(), rotate(), row(step), repair(), sell(down), fit(slot), rebuild(), close() }.
  */
 export function createUi(handlers, touch) {
   const root = make('div', 'invb');
@@ -85,6 +85,19 @@ export function createUi(handlers, touch) {
   const sellFill = make('em', '', sell);
   const sellKey = make('kbd', '', sell);
   const sellText = make('span', '', sell);
+  // The two field modules of a gun (shared/invasion/tower-mods.js).
+  const modBox = make('div', 'invb-mods', card);
+  modBox.hidden = true;
+  make('i', '', modBox, 'FIELD MODULE');
+  const mods = [1, 2].map(slot => {
+    const node = make('button', 'invb-card-act invb-mod', modBox);
+    node.type = 'button';
+    node.tabIndex = -1;
+    const key = make('kbd', '', node), words = make('span', '', node);
+    const name = make('b', '', words), text = make('small', '', words), cost = make('em', '', node);
+    press(node, () => handlers.fit(slot));
+    return { node, key, name, text, cost };
+  });
   press(repair, () => handlers.repair());
   press(sell, () => handlers.sell(true));
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) sell.addEventListener(type, () => handlers.sell(false));
@@ -176,7 +189,8 @@ export function createUi(handlers, touch) {
     },
     /**
      * vm: { mode, supply, kind, row, calls: {[id]: {cost, waitMs, cooldownMs}}, target, keys,
-     *       verdict: {text, ok} | null, card: {name, stage, hp, maxHp, cost, refund, sell, reach, mending, slow} | null,
+     *       verdict: {text, ok} | null, card: {name, stage, hp, maxHp, cost, refund, sell, reach, mending, slow, standard,
+     *              mods: [{name, text, cost, state}] | null} | null,
      *       order: {cost, count, key} | null (repair and rebuild the whole line) }
      */
     render(vm, now) {
@@ -247,9 +261,18 @@ export function createUi(handlers, touch) {
         setText(repairText, c.building ? 'UNDER CONSTRUCTION' : c.mending === 1 ? 'REPAIRING, STAY CLOSE' : c.mending === 2 ? 'UNDER FIRE, REPAIR HALTED' : !c.reach ? (c.slow ? 'GET CLOSER TO REPAIR' : 'TOO FAR AWAY') : c.cost > 0 ? `${c.slow ? 'REPAIR SLOWLY' : 'REPAIR'}  ${num(c.cost)}` : 'FULL HEALTH');
         setData(repair, 'state', c.mending ? (c.mending === 1 ? 'busy' : 'halted') : c.building || !c.reach || c.cost <= 0 ? 'off' : vm.supply < c.cost ? 'poor' : 'ready');
         setText(sellKey, vm.keys.sell);
-        setText(sellText, `${touch ? 'HOLD ' : ''}SELL  +${num(c.refund)}`);
+        setText(sellText, c.standard ? `${touch ? 'HOLD ' : ''}CLEAR AWAY` : `${touch ? 'HOLD ' : ''}SELL  +${num(c.refund)}`);
         setData(sell, 'state', c.reach ? 'ready' : 'off');
         sellFill.style.width = `${(c.sell * 100).toFixed(1)}%`;
+        setHidden(modBox, !c.mods);
+        c.mods?.forEach((m, i) => {
+          const b = mods[i];
+          setText(b.key, m.state === 'fitted' ? '' : vm.keys.mods[i]);
+          setText(b.name, m.name);
+          setText(b.text, m.text);
+          setText(b.cost, m.state === 'fitted' ? 'FITTED' : `−${num(m.cost)}`);
+          setData(b.node, 'state', m.state);
+        });
       }
 
       setHidden(pad, !touch || vm.mode === 'idle');

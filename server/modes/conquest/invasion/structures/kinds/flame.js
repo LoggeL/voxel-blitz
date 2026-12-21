@@ -3,6 +3,7 @@
 // Client: ['flame_jet', id, yaw, pitch, firing 0|1], ['flame_burn', ms, unitNumber, ...].
 import { FACING_YAW, RUINED_SLOWDOWN, aimPoint, clearLine, hurtUnit, poweredKind, round2, wrap } from './_powered.js';
 import { losCandidates } from './_voxel.js';
+import { towerSpecs } from '../../../../../../shared/invasion/tower-mods.js';
 
 export const FLAME_SPEC = Object.freeze({
   weapon: 'flameturret', cls: 'fire', range: 17, originY: 4.25, muzzle: 1.3,
@@ -13,11 +14,12 @@ export const FLAME_SPEC = Object.freeze({
 });
 
 const LOS_CANDIDATES = 6;
+const SPECS = towerSpecs('flame', FLAME_SPEC), specOf = s => SPECS[s.data.mod ?? 0];
 
 const visible = (s, t, ctx, u) => clearLine(s, ctx, [t.x, t.y, t.z], aimPoint(u)) || clearLine(s, ctx, [t.x, t.y, t.z], aimPoint(u, 0.95));
 
 function acquire(s, t, ctx) {
-  const S = FLAME_SPEC, found = [];
+  const S = specOf(s), found = [];
   for (const u of ctx.units.grid.query(t.x, t.z, S.range)) {
     if (!u.alive) continue;
     const p = aimPoint(u), flat = Math.hypot(p[0] - t.x, p[2] - t.z), d = Math.hypot(flat, p[1] - t.y);
@@ -38,7 +40,7 @@ function acquire(s, t, ctx) {
 }
 
 function spray(s, t, ctx, now) {
-  const S = FLAME_SPEC, cp = Math.cos(t.pitch), ignited = [];
+  const S = specOf(s), cp = Math.cos(t.pitch), ignited = [];
   const dx = -Math.sin(t.yaw) * cp, dy = Math.sin(t.pitch), dz = -Math.cos(t.yaw) * cp;
   for (const u of ctx.units.grid.query(t.x, t.z, S.range)) {
     if (!u.alive) continue;
@@ -57,7 +59,7 @@ function spray(s, t, ctx, now) {
 }
 
 function smoulder(s, t, ctx, now) {
-  const S = FLAME_SPEC;
+  const S = specOf(s);
   if (!t.burns.size || now < t.burnAt) return;
   t.burnAt = now + S.burnTickMs;
   for (const [id, burn] of t.burns) {
@@ -94,7 +96,7 @@ const kind = poweredKind('flame', {
   init: s => ({ yaw: FACING_YAW[s.facing] ?? 0, pitch: 0, target: null, scanAt: 0, hitAt: 0, burnAt: 0,
     fuel: FLAME_SPEC.fuelMs, dryUntil: 0, firing: false, sendAt: 0, burns: new Map() }),
   tick(s, t, dt, ctx) {
-    const S = FLAME_SPEC, now = ctx.engine.now;
+    const S = specOf(s), now = ctx.engine.now;
     smoulder(s, t, ctx, now);
     let u = t.target ? ctx.units.get(t.target) : null;
     if (now >= t.scanAt || (t.target && !u?.alive)) {

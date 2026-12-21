@@ -39,7 +39,8 @@ policy.waves.step = () => null;
 policy.waves.wave = 3;
 policy.waves.phase = 'assault';
 policy.lines.step = () => {};
-policy.wardamage.tick = () => {}; // A lost line also gets war damage; only this piece's edits are counted.
+// A lost line also gets war damage, the next one its field works, and the Choir's batteries fire; only this piece's edits are counted.
+for (const system of [policy.wardamage, policy.fieldworks, policy.barrage]) system.tick = () => {};
 ok(policy.lines.front === 1, 'the front is Dornfeld');
 stand(700.5, 160.5);
 run(0.5);

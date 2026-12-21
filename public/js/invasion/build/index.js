@@ -10,8 +10,9 @@
  *                the row to extend it)
  *   Q / E        segments per click            T         repair the structure in view
  *   hold X       sell the structure in view    RMB       leave
+ *   G / H        fit field module 1 / 2 on the gun in view
  *   V            repair and rebuild the whole line (between waves)
- *   Pad: RT place, X rotate, D-pad left repair, hold R3 sell, RB rebuild the line.
+ *   Pad: RT place, X rotate, D-pad left repair, D-pad right next field module, hold R3 sell, RB rebuild the line.
  *   5..9, 0      support call: aim, LMB to call it in (airstrike and napalm take a second click for their heading)
  *
  * Keys follow the player's bindings (slot1..slot10, reload, leanLeft / leanRight, interact, prone,
@@ -20,13 +21,14 @@
  */
 import { BUILD_CATALOG, BUILD_KINDS, buildFootprint } from '../../../../shared/invasion/build.js';
 import { SUPPORT_CALLS } from '../../../../shared/invasion/rules.js';
+import { TOWER_MODS } from '../../../../shared/invasion/tower-mods.js';
 import { formatInvasionAction } from '../../../../shared/invasion/actions.js';
 import { isSolidBlock } from '../../../../shared/world/blocks.js';
 import { bindingLabel, isTypingTarget, matchesBinding, readKeybindings, subscribeKeybindings } from '../../keybindings.js';
 import { fwdFromAngles } from '../../util/look.js';
 import {
   MAX_ROW, MEND_REACH, WORK_REACH, anchorFromAim, cellKey, cellMap, extendDrag, facingFromYaw, planDrag, planRow, reasonText,
-  refundOf, repairCostOf, snapAnchor, startDrag, structureAlong, yaw256,
+  modulesOf, refundOf, repairCostOf, snapAnchor, startDrag, structureAlong, yaw256,
 } from './placement.js';
 import { createGhost } from './ghost.js';
 import { createUi } from './ui.js';
@@ -41,7 +43,7 @@ const SELL_HOLD_MS = 650;
 const PAINT_MS = 240;
 /** Cells of a sent placement count as taken until the server's rows arrive (or it refuses). */
 const PENDING_MS = 1500;
-const WIRE_REFUSALS = new Set(['build', 'repair', 'sell', 'call', 'rebuild']);
+const WIRE_REFUSALS = new Set(['build', 'repair', 'sell', 'mod', 'call', 'rebuild']);
 
 export function create(ctx) {
   if (typeof document === 'undefined' || typeof window === 'undefined') return {};
@@ -161,6 +163,15 @@ export function create(ctx) {
     sellHold = { id: focus[0], since: now() };
   }
 
+  /** Fit field module `slot` on the gun in view. */
+  function fit(slot) {
+    if (!focus || mode !== 'build') return;
+    const mod = modulesOf(focus, supply(), workReach(focus))?.[slot - 1];
+    if (!mod || mod.state === 'fitted') return;
+    if (mod.state === 'ready') send({ type: 'mod', id: focus[0], slot });
+    else ui.toast(reasonText(mod.state === 'poor' ? 'supply' : focus[10] > 0 ? 'building' : 'reach'), now());
+  }
+
   /** What one order would mend and put back, or null when there is nothing to do or the wave is on. */
   const rebuildable = () => (ctx.state?.phase === 'build' && rebuildPlan && (rebuildPlan.patches > 0 || rebuildPlan.rows.length) ? rebuildPlan : null);
 
@@ -169,7 +180,7 @@ export function create(ctx) {
   }
 
   const ui = createUi({
-    rebuild, kind: selectKind, call: startCall, toggle: toggleBuild, rotate, row: changeRow, repair, sell,
+    rebuild, kind: selectKind, call: startCall, toggle: toggleBuild, rotate, row: changeRow, repair, sell, fit,
     close: () => setMode('idle'),
   }, touch);
 
@@ -213,6 +224,9 @@ export function create(ctx) {
       } else if (is(event, 'prone')) {
         take(event);
         if (!event.repeat) sell(true);
+      } else if ((is(event, 'grenade') || is(event, 'grenadeType')) && focus && TOWER_MODS[focus[1]]) {
+        take(event);
+        if (!event.repeat) fit(is(event, 'grenade') ? 1 : 2);
       } else if (is(event, 'quickMelee') && rebuildable()) {
         take(event);
         if (!event.repeat) rebuild();
@@ -279,6 +293,7 @@ export function create(ctx) {
     if (!pad || mode === 'idle') return;
     if (mode === 'build') {
       if (pad.interact && focus) repair();
+      if (pad.buy && focus) fit(focus[13] === 1 ? 2 : 1);
       if (pad.zoom) { padSell = true; sell(true); }
       if (pad.grenade) rebuild();
     }
@@ -345,7 +360,7 @@ export function create(ctx) {
 
   const deployPoints = () => (ctx.mapMeta?.invasion?.lines ?? []).flatMap(line => line.deploy ?? []);
   // Structures of `kind` on the front line, from the server's rows.
-  const countOf = kind => rows.reduce((n, r) => n + (r[1] === kind && r[2] === ctx.state?.front && r[9] < 3 ? 1 : 0), 0);
+  const countOf = kind => rows.reduce((n, r) => n + (r[1] === kind && r[2] === ctx.state?.front && r[9] < 3 && !r[14] ? 1 : 0), 0);
 
   const occupied = (x, y, z) => {
     const key = cellKey(x, y, z);
@@ -430,6 +445,7 @@ export function create(ctx) {
       calls: CALL_SLOTS.map(action => bindingLabel(action, bindings)),
       repair: touch ? '' : bindingLabel('interact', bindings),
       sell: touch ? '' : `HOLD ${bindingLabel('prone', bindings)}`,
+      mods: ['grenade', 'grenadeType'].map(action => (touch ? '' : bindingLabel(action, bindings))),
     };
     const calls = {};
     for (const id of CALL_IDS) calls[id] = callRow(id);
@@ -440,9 +456,10 @@ export function create(ctx) {
     let verdict = null, card = null, hints = null;
     if (mode === 'build') {
       if (focus) {
-        card = { name: BUILD_CATALOG[focus[1]]?.name ?? String(focus[1]).toUpperCase(), stage: focus[9], hp: focus[7], maxHp: focus[8],
+        const reach = workReach(focus);
+        card = { mods: modulesOf(focus, supply(), reach), standard: !!focus[14], name: BUILD_CATALOG[focus[1]]?.name ?? String(focus[1]).toUpperCase(), stage: focus[9], hp: focus[7], maxHp: focus[8],
           building: focus[10] > 0, mending: focus[12] || 0, slow: ctx.state?.phase === 'assault',
-          cost: repairCostOf(focus), refund: refundOf(focus), reach: workReach(focus),
+          cost: repairCostOf(focus), refund: refundOf(focus), reach,
           sell: sellHold ? Math.min(1, (now() - sellHold.since) / SELL_HOLD_MS) : 0 };
       }
       if (plan) {
@@ -527,8 +544,8 @@ export function create(ctx) {
     onEvent(entry) {
       if (entry[0] !== 'refused' || String(entry[1]) !== String(ctx.selfId) || !WIRE_REFUSALS.has(entry[2])) return;
       if (entry[2] === 'build') pending.clear();
-      // For repair and sell, `structure` means the id no longer exists.
-      const gone = entry[3] === 'structure' && (entry[2] === 'repair' || entry[2] === 'sell');
+      // For repair, sell and modules, `structure` means the id no longer exists.
+      const gone = entry[3] === 'structure' && (entry[2] === 'repair' || entry[2] === 'sell' || entry[2] === 'mod');
       ui.toast(reasonText(gone ? 'gone' : entry[3]), now());
     },
     onState(state) {

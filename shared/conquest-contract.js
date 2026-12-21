@@ -1,7 +1,7 @@
 /** Frozen cross-package contract for Conquest v2. Edit only through the integrator (WP9). */
 // Titanfall additive helpers (docs/titanfall.md §2.3): conquest types resolve first, titan types second.
 import { TITAN_TOPOLOGY, TITAN_WEAPON_META } from './titan-contract.js';
-export const CONQUEST_CONTRACT_VERSION = 15; // 15: Invasion overhaul: TEMPLAR, AEGIS, BULWARK, drop pods, fabricator defences and wrecks, warband flags, boss phases, ally orders
+export const CONQUEST_CONTRACT_VERSION = 16; // 16: Invasion siege: tower modules (inv:mod), standard-issue belt, stray fire, flak and howitzer batteries
 export const CONQUEST_TEAMS = Object.freeze(['alpha', 'bravo']);
 export const TEAM_DISPLAY = Object.freeze({ alpha: 'WEST', bravo: 'EAST' });
 

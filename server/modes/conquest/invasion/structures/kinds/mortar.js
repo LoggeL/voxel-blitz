@@ -4,6 +4,7 @@
 import { raycastVoxels } from '../../../../../../shared/raycast.js';
 import { RUINED_SLOWDOWN, poweredKind, round2 } from './_powered.js';
 import { blastOwner } from './mgturret.js';
+import { towerSpecs } from '../../../../../../shared/invasion/tower-mods.js';
 
 export const MORTAR_SPEC = Object.freeze({
   weapon: 'mortarpit', style: 'mortarpit', range: 115, minRange: 16, originY: 3.3,
@@ -15,6 +16,7 @@ export const MORTAR_SPEC = Object.freeze({
   safety: 8.5,
 });
 
+const SPECS = towerSpecs('mortar', MORTAR_SPEC), specOf = s => SPECS[s.data.mod ?? 0];
 const flightFor = d => Math.round(Math.max(1700, Math.min(3000, 1450 + d * 13)));
 
 function predict(u, t) {
@@ -35,7 +37,7 @@ function openSky(s, t, ctx) {
 }
 
 function acquire(s, t, ctx) {
-  const S = MORTAR_SPEC;
+  const S = specOf(s);
   let best = null, bestValue = S.minValue - 1e-6;
   for (const u of ctx.units.grid.query(t.x, t.z, S.range)) {
     if (!u.alive || u.def.nav === 'air' || ctx.system.arriving(u)) continue;
@@ -54,7 +56,7 @@ function acquire(s, t, ctx) {
 }
 
 function fire(s, t, ctx) {
-  const S = MORTAR_SPEC, api = ctx.api, salvo = t.salvo;
+  const S = specOf(s), api = ctx.api, salvo = t.salvo;
   const u = ctx.units.get(salvo.target);
   if (u?.alive) salvo.at = predict(u, t);
   const a = api.rand() * Math.PI * 2, r = salvo.left === S.shells ? 0 : S.scatter * (0.5 + 0.5 * api.rand());
@@ -72,7 +74,7 @@ export default poweredKind('mortar', {
   originY: MORTAR_SPEC.originY,
   init: () => ({ readyAt: 0, salvo: null }),
   tick(s, t, dt, ctx) {
-    const S = MORTAR_SPEC, now = ctx.engine.now;
+    const S = specOf(s), now = ctx.engine.now;
     if (t.salvo) {
       if (now < t.salvo.nextAt) return;
       fire(s, t, ctx);

@@ -32,6 +32,13 @@ Stand 17.12.2026. Zusammengeführt aus den Reviews und nach Priorität sortiert.
    Das Startbudget kauft 25 Sandsäcke, die ohne jeden Kampf die vollen 250 XP bringen, und in jeder neuen Lobby geht das wieder. Bau-XP erst zahlen, wenn eine Welle geschafft ist und die Struktur noch steht.
    `server/career-invasion.js:95`
 
+## Offen nach der Belagerungs-Welle (22.12.)
+
+- Module, Abrisstrupps, Störfeuer und Batterien sind nur mit Tests und stummen Aufnahmen geprüft, nicht gespielt. Zu stellen sind
+  zuerst `STRAY.everyS`, `STRAY.panic`, `BARRAGE.everyS` und `BARRAGE.shell.damage`.
+- Alle neuen Klänge sind synthetisch (`audio/synth.js`) und noch ungehört.
+- Verbündete Soldaten rüsten keine Türme um.
+
 ## Offen nach dem Umbau (21.12.)
 
 Erledigt sind damit die Punkte 5, 8, 12, 13, 15 (Reparatur im Angriff), 16, 24 und der Marker-Teil von 23.

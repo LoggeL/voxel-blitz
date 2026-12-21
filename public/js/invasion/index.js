@@ -21,6 +21,7 @@
  *   fx/router.js       core inv_fx kinds, unit deaths, custom unit events; owns ctx.fx
  *   fx/structures.js   walls, turrets, mines: meshes, damage stages, `wall` / `breach` fx
  *   fx/defences.js     turrets, mines, ammo crates
+ *   fx/incoming.js     stray rounds, flak over the trench, howitzer shells
  *   fx/destruction.js  large-scale destruction presentation
  *   build/index.js     build mode: ghost, placement, repair, sell
  *   support/index.js   support calls: targeting and `call` fx
@@ -49,6 +50,8 @@
  *   ctx.particles      ParticleField, may be null
  *   ctx.cameraShake    CameraShake, may be null
  *   ctx.sfx            the shared audio engine (public/js/audio/sfx.js)
+ *   ctx.far            burst / tracer pools of fx/ambience.js on its own `clock` (kinds FLAK FLASH KILL PUFF, CHOIR SHELL)
+ *   ctx.sound(name, pos, options)   one recipe of audio/synth.js at a point (audio.js; null without audio)
  *   ctx.hud            the game HUD (app.hud)
  *   ctx.player         LocalPlayer (physics, view, shotYaw / shotPitch, alive)
  *   ctx.input          Input: setBuildMode / consumePlaceRequest / consumeBuildRotate /
@@ -78,6 +81,7 @@ import * as audio from './audio.js';
 import * as sky from './fx/sky.js';
 import * as bossIntro from './fx/boss-intro.js';
 import * as ambience from './fx/ambience.js';
+import * as incoming from './fx/incoming.js';
 import * as pickups from './fx/pickups.js';
 import * as titanWeight from './fx/titan-weight.js';
 import * as wardamage from './fx/wardamage.js';
@@ -96,7 +100,7 @@ import * as leaders from './fx/leaders.js';
 const MODULES = [
   ['router', router], ['finale', finale], ['weakpoints', weakpoints], ['unit-damage', unitDamage], ['forcefield', forcefield], ['leaders', leaders], ['structures', structures], ['defences', defences], ['destruction', destruction],
   ['build', build], ['support', support], ['hud', hud], ['audio', audio],
-  ['wardamage', wardamage], ['outposts', outposts], ['droppods', droppods], ['battlefires', battlefires], ['sky', sky], ['boss-intro', bossIntro], ['ambience', ambience], ['pickups', pickups], ['titan-weight', titanWeight], ['radio', radio], ['tutorial', tutorial], ['report', report],
+  ['wardamage', wardamage], ['outposts', outposts], ['droppods', droppods], ['battlefires', battlefires], ['sky', sky], ['boss-intro', bossIntro], ['ambience', ambience], ['incoming', incoming], ['pickups', pickups], ['titan-weight', titanWeight], ['radio', radio], ['tutorial', tutorial], ['report', report],
 ];
 
 function groundAt(x, y, z) {

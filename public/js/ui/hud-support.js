@@ -118,6 +118,7 @@ export const WEAPON_NAMES = Object.freeze({
   choir_melee: 'CHOIR BLADE',
   choir_mortar: 'CHOIR MORTAR',
   choir_shell: 'CHOIR SHELL',
+  choir_howitzer: 'CHOIR HOWITZER',
   choir_rocket: 'CHOIR ROCKET',
 });
 

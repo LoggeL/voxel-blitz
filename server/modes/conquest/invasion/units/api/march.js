@@ -97,9 +97,37 @@ export function installMarch(kit) {
     return side;
   }
 
+  /**
+   * A wrecker (fieldworks.js) walks up to the piece it was sent at; beside it the piece counts as what blocks the way.
+   * Null without an order, or once the piece is gone or cannot be reached.
+   */
+  function wreckStep(u, dt, speed) {
+    const order = u.data.wreck, s = order && structures().get(order.id);
+    if (!s || engine.now >= order.until) { if (order) u.data.wreck = null; return null; }
+    const b = s.bounds, x = clamp(u.x, b.x0 + 0.3, b.x1 - 0.3), z = clamp(u.z, b.z0 + 0.3, b.z1 - 0.3), d = Math.hypot(x - u.x, z - u.z);
+    if (d <= Math.min(u.def.radius, 2) + 1) {
+      if (d > 0.05) api.face(u, x, z, 8, dt);
+      settle(u, dt);
+      u.vx = u.vz = 0;
+      return { status: 'blocked', structure: s };
+    }
+    const x0 = u.x, z0 = u.z;
+    const moved = api.moveToward(u, dt, x, z, { speed });
+    order.stuck = moved && (u.x - x0) ** 2 + (u.z - z0) ** 2 > (speed * dt * 0.2) ** 2 ? 0 : (order.stuck ?? 0) + dt;
+    if (order.stuck > 1.5) { u.data.wreck = null; u.data.wreckAt = engine.now + 9000; }
+    return { status: 'moving', structure: null };
+  }
+
   Object.assign(api, {
+    /** The light work this unit was sent to tear down, or null. */
+    wreckTarget: u => (u.data.wreck && engine.now < u.data.wreck.until ? structures().get(u.data.wreck.id) : null),
+
     advance(u, dt, { speed = u.def.speed, stopRange = null } = {}) {
       if (u.motion) return { status: 'moving', structure: null };
+      if (u.data.wreck) {
+        const wrecking = wreckStep(u, dt, speed);
+        if (wrecking) return wrecking;
+      }
       speed *= speedFactor(u);
       const goal = api.objective();
       const stop = stopRange ?? goal.radius * 0.5;

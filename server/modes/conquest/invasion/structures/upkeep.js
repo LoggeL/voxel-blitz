@@ -10,6 +10,7 @@
 // the plans up again, walls first, as far as the supply reaches.
 import { AIR } from '../../../../../shared/world/blocks.js';
 import { BUILD_CATALOG, buildFootprint } from '../../../../../shared/invasion/build.js';
+import { structureWorth } from '../../../../../shared/invasion/tower-mods.js';
 import { INVASION_RULES } from '../../../../../shared/invasion/rules.js';
 
 export const UPKEEP = Object.freeze({
@@ -34,7 +35,7 @@ export class Upkeep {
   }
 
   reset() {
-    this.plans = new Map();   // key -> { kind, x, y, z, facing, line, by, cells }
+    this.plans = new Map();   // key -> { kind, x, y, z, facing, line, by, mod, cells }
     this.mending = new Map(); // structure id -> { by, owed, pausedAt }
     this.queue = [];
     this.nextAt = 0;
@@ -100,7 +101,7 @@ export class Upkeep {
   remember(s) {
     // Spent mines and map presets are not worth a plan.
     if (s.by === null || s.kind === 'mines' || this.plans.size >= UPKEEP.plans) return;
-    this.plans.set(planKey(s.kind, s.x, s.y, s.z, s.facing), { kind: s.kind, x: s.x, y: s.y, z: s.z, facing: s.facing, line: s.line, by: s.by,
+    this.plans.set(planKey(s.kind, s.x, s.y, s.z, s.facing), { kind: s.kind, x: s.x, y: s.y, z: s.z, facing: s.facing, line: s.line, by: s.by, mod: s.data.mod ?? 0,
       cells: buildFootprint(s.kind, s, s.facing) });
     this.revision++;
   }
@@ -124,14 +125,15 @@ export class Upkeep {
     const patches = [], plans = [];
     let cost = 0;
     for (const s of this.system.items.values()) {
-      if (s.line !== line || s.building || (s.hp >= s.maxHp && !s.gone.size)) continue;
+      // The engineers mend standard issue themselves (fieldworks.js).
+      if (s.line !== line || s.building || s.standard || (s.hp >= s.maxHp && !s.gone.size)) continue;
       patches.push(s);
       cost += patchCost(s);
     }
     for (const plan of this.plans.values()) {
       if (plan.line !== line) continue;
       plans.push(plan);
-      cost += BUILD_CATALOG[plan.kind].cost;
+      cost += structureWorth(plan.kind, plan.mod);
     }
     return { cost, patches, plans };
   }
@@ -164,7 +166,9 @@ export class Upkeep {
     // The rubble it left is cleared away first.
     const debris = policy.destruction?.debris;
     for (const [x, y, z] of plan.cells) if (debris?.loose(x, y, z) && !system.atCell(x, y, z)) system.setBlock(x, y, z, AIR);
-    system.place(plan.kind, plan, plan.facing, plan.by);
+    const placed = system.place(plan.kind, plan, plan.facing, plan.by);
+    // Its module goes back on if there is supply left for it.
+    if (placed.ok && plan.mod) system.mount(placed.structure, plan.mod);
   }
 
   tick(dt) {

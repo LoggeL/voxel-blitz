@@ -11,6 +11,7 @@
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
 import { present, show, structureTarget } from './_common.js';
 import { flat } from '../util.js';
+import { WRECK_NOTICE } from '../../wreckers.js';
 
 export const ZEALOT = Object.freeze({
   sight: 50,
@@ -100,7 +101,7 @@ function run(u, api, dt) {
       else stand(u, api, dt);
       return;
     }
-    if (dist <= Z.chase && Math.abs(who.y - u.y) < 4) {
+    if (dist <= Z.chase && Math.abs(who.y - u.y) < 4 && !(dist > WRECK_NOTICE && api.wreckTarget(u))) {
       // A wall in the way is bitten down; sliding along it would never get there.
       const wall = api.structureAhead(u, 0.9);
       if (wall) {

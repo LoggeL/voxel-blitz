@@ -15,8 +15,8 @@ const events = [], edits = [];
 const game = new GameEngine({ mode: 'conquest', conquestVariant: 'invasion', mapMeta, world,
   broadcast: snap => { events.push(...snap.events); } });
 const policy = game.mode.policy, units = policy.units;
-// Nothing but the set piece acts: no waves, no capture, no unit fire, no war damage.
-for (const system of [policy.wardamage, policy.allies, policy.outposts, policy.pickups]) system.tick = () => {};
+// Nothing but the set piece acts: no waves, no capture, no unit fire, no war damage, no field works, no shells.
+for (const system of [policy.wardamage, policy.fieldworks, policy.barrage, policy.allies, policy.outposts, policy.pickups]) system.tick = () => {};
 policy.waves.step = () => null;
 policy.lines.step = () => {};
 units.step = () => {};

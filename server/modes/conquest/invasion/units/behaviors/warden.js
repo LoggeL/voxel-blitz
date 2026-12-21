@@ -10,6 +10,7 @@ import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
 import { throwVeil } from './_veil.js';
 import { aimY } from './_common.js';
 import { clamp, flat, wrap } from '../util.js';
+import { WRECK_NOTICE } from '../../wreckers.js';
 
 export const TUNING = Object.freeze({
   sight: 38,
@@ -294,7 +295,7 @@ function update(u, api, dt) {
 
   const yaw0 = u.yaw;
   let walking = true, heading = yaw0;
-  if (enemy && dist <= TUNING.chase && Math.abs(enemy.y - u.y) < 4) {
+  if (enemy && dist <= TUNING.chase && Math.abs(enemy.y - u.y) < 4 && !(dist > WRECK_NOTICE && api.wreckTarget(u))) {
     heading = Math.atan2(u.x - enemy.x, u.z - enemy.z);
     if (dist > TUNING.stopAt) {
       // Someone seen over a parapet: whatever stops the door on the way gets bashed.

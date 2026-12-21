@@ -98,6 +98,32 @@ export const boomLayer = (radius, style) => k => {
   }
 };
 
+// ---------------------------------------------------------------- stray fire
+/** A supersonic round beside the ear: `near` 0..1. A hard click, then the air closing behind it. */
+export const snapBy = near => k => {
+  const n = clamp(near, 0, 1);
+  k.noise({ type: 'highpass', f: k.rnd(2600, 3800), peak: 0.5 + 0.4 * n, attack: 0.001, decay: 0.018 });
+  k.tone({ type: 'square', f: k.rnd(1500, 2100), f1: 240, glide: 0.03, peak: 0.16 + 0.2 * n, attack: 0.001, decay: 0.035 });
+  k.noise({ at: 0.012, type: 'bandpass', f: k.rnd(3400, 4600), f1: 850, glide: 0.16, q: 2.2, peak: 0.1 + 0.2 * n, attack: 0.004, decay: 0.17 });
+};
+/** The gun that fired it, far behind the smoke. */
+export const farGun = () => k => {
+  k.tone({ f: k.rnd(118, 142), f1: 48, peak: 0.42, attack: 0.002, decay: 0.13 });
+  k.noise({ type: 'lowpass', f: 900, f1: 260, q: 0.7, peak: 0.34, attack: 0.002, decay: 0.16 });
+};
+/** Flak right overhead: a dry bark, the pressure, splinters. */
+export const flakBurst = () => k => {
+  k.noise({ type: 'highpass', f: 1700, peak: 0.55, attack: 0.001, decay: 0.05 });
+  k.tone({ f: k.rnd(120, 150), f1: 36, peak: 0.6, attack: 0.002, decay: 0.42 });
+  k.noise({ type: 'lowpass', f: 1500, f1: 150, q: 0.7, peak: 0.5, attack: 0.003, decay: 0.7 });
+  for (let i = 0; i < 4; i++) k.noise({ at: k.rnd(0.06, 0.42), type: 'bandpass', f: k.rnd(3000, 5600), f1: 1500, q: 6, peak: k.rnd(0.04, 0.1), attack: 0.005, decay: k.rnd(0.08, 0.2) });
+};
+/** One heavy gun of a battery behind the horizon. */
+export const battery = () => k => {
+  k.tone({ f: k.rnd(58, 70), f1: 25, peak: 0.75, attack: 0.012, decay: 1.5 });
+  k.noise({ type: 'lowpass', f: 300, f1: 60, q: 0.6, peak: 0.5, attack: 0.02, decay: 1.9 });
+};
+
 // ---------------------------------------------------------------- telegraphs
 /** An incoming shell: a whistle that falls in pitch and grows until it lands after `seconds`. */
 export const whistle = (seconds, radius) => k => {
@@ -306,6 +332,60 @@ export const wallMend = metal => k => {
     k.noise({ at, type: 'bandpass', f: metal ? 2900 : 1700, q: 3, peak: 0.25, decay: 0.05 });
     k.tone({ at, type: 'triangle', f: metal ? 1240 : 520, f1: metal ? 1100 : 300, peak: 0.13, decay: metal ? 0.35 : 0.11 });
   }
+};
+
+// ---------------------------------------------------------------- towers going up (fx/assembly.js)
+/** Something heavy is set on the ground. */
+export const foundation = () => k => {
+  k.tone({ f: 104, f1: 38, peak: 0.5, attack: 0.004, decay: 0.32 });
+  k.noise({ type: 'lowpass', f: 900, f1: 160, q: 0.7, peak: 0.42, decay: 0.3 });
+  k.noise({ at: 0.05, type: 'bandpass', f: 2100, q: 1.2, peak: 0.1, attack: 0.03, decay: 0.28 });
+};
+
+/** A welding arc: a mains hum that spits. */
+export const weld = () => k => {
+  const dur = k.rnd(0.28, 0.6), out = k.filter('bandpass', 2600, 0.8);
+  k.tone({ dest: out, type: 'sawtooth', f: 100, peak: 0.3, attack: 0.01, hold: dur, decay: 0.06 });
+  k.noise({ type: 'highpass', f: 3800, q: 0.6, peak: 0.1, attack: 0.01, hold: dur, decay: 0.08 });
+  for (let at = 0; at < dur; at += k.rnd(0.03, 0.09)) k.noise({ at, type: 'bandpass', f: k.rnd(2600, 6800), q: 2.4, peak: k.rnd(0.12, 0.4), decay: k.rnd(0.012, 0.04) });
+};
+
+/** The gun head drops onto its ring: thud, plate ring, bolts running home. */
+export const craneLand = half => k => {
+  const w = clamp(half / 1.4, 0.7, 1.4);
+  k.tone({ f: 92 / w, f1: 27, peak: 0.72, attack: 0.003, decay: 0.75 * w });
+  k.noise({ type: 'lowpass', f: 1500, f1: 160, q: 0.6, peak: 0.55, decay: 0.45 });
+  for (const [f, peak, decay] of [[412, 0.2, 1.1], [663, 0.13, 0.8], [1107, 0.1, 0.55], [1723, 0.06, 0.35]]) {
+    k.tone({ type: 'triangle', f: f / w * k.rnd(0.98, 1.02), peak, attack: 0.002, decay: decay * w });
+  }
+  for (let i = 0; i < 4; i++) k.noise({ at: 0.24 + i * 0.075, type: 'bandpass', f: 3100, q: 5, peak: 0.24, decay: 0.03 });
+};
+
+/** A servo running a barrel out. */
+export const servoRun = seconds => k => {
+  const dur = clamp(seconds, 0.2, 3), out = k.filter('lowpass', 2400, 2);
+  k.tone({ dest: out, type: 'sawtooth', f: 210, f1: 480, glide: dur, peak: 0.13, attack: 0.05, hold: dur * 0.7, decay: 0.12 });
+  k.tone({ dest: out, type: 'square', f: 424, f1: 965, glide: dur, peak: 0.05, attack: 0.05, hold: dur * 0.7, decay: 0.12 });
+  k.noise({ at: dur, type: 'bandpass', f: 1500, q: 2.5, peak: 0.32, decay: 0.06 });
+};
+
+/** The gun comes alive: two rising blips over a short sweep of its servos. */
+export const gunBoot = () => k => {
+  k.tone({ type: 'triangle', f: 740, peak: 0.17, attack: 0.004, hold: 0.05, decay: 0.07 });
+  k.tone({ at: 0.13, type: 'triangle', f: 1110, peak: 0.17, attack: 0.004, hold: 0.07, decay: 0.16 });
+  const out = k.filter('lowpass', 1800, 2);
+  k.tone({ at: 0.2, dest: out, type: 'sawtooth', f: 190, f1: 330, glide: 0.35, peak: 0.1, attack: 0.05, hold: 0.25, decay: 0.12 });
+  k.tone({ at: 0.66, dest: out, type: 'sawtooth', f: 330, f1: 180, glide: 0.35, peak: 0.1, attack: 0.05, hold: 0.25, decay: 0.12 });
+};
+
+export const arcZap = () => SHOTS.arc(1.4);
+
+/** A field module locks onto the gun. */
+export const clampOn = () => k => {
+  k.noise({ type: 'bandpass', f: 2300, q: 2.2, peak: 0.42, decay: 0.05 });
+  k.tone({ f: 190, f1: 70, peak: 0.4, attack: 0.002, decay: 0.2 });
+  k.tone({ at: 0.01, type: 'triangle', f: 880, peak: 0.12, decay: 0.45 });
+  for (let i = 0; i < 3; i++) k.noise({ at: 0.16 + i * 0.06, type: 'bandpass', f: 3600, q: 6, peak: 0.2, decay: 0.025 });
 };
 
 /** A giant's foot through a hedge (0), a fence or tree (1), masonry (2). */

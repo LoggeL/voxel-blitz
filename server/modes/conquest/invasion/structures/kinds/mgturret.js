@@ -4,6 +4,7 @@
 // ['turret_aim', id, unitNumber] and ['turret_shot', id, fx, fy, fz, tx, ty, tz, hitUnit, flightMs].
 import { nearestCombatPoint, rayPlayerHitboxes } from '../../../../../../shared/player-hitboxes.js';
 import { raycastVoxels } from '../../../../../../shared/raycast.js';
+import { towerSpecs } from '../../../../../../shared/invasion/tower-mods.js';
 import { losCandidates, voxelKind } from './_voxel.js';
 
 const SCAN_MS = 220;
@@ -62,8 +63,11 @@ function aimPoints(u, weakFirst) {
   return out;
 }
 
-/** `hooks.fire(s, ctx, t, { solid, owner, credit })` replaces the round (the railgun's beam). */
-export function turretKind(id, spec, hooks = {}) {
+/** `hooks.fire(s, ctx, t, { spec, solid, owner, credit })` replaces the round (the railgun's beam). */
+export function turretKind(id, base, hooks = {}) {
+  // The numbers of the bare gun and of its two field modules (shared/invasion/tower-mods.js).
+  const specs = towerSpecs(id, base), specOf = s => specs[s.data.mod ?? 0];
+
   const solid = (s, ctx) => {
     const at = ctx.engine.solidAt, own = ctx.system;
     // The gun sits on its own plinth; its cells never block its sight.
@@ -71,7 +75,7 @@ export function turretKind(id, spec, hooks = {}) {
   };
 
   function sees(s, ctx, p) {
-    const t = s.data.turret, ox = t.x, oy = t.y, oz = t.z;
+    const spec = specOf(s), t = s.data.turret, ox = t.x, oy = t.y, oz = t.z;
     const dx = p[0] - ox, dy = p[1] - oy, dz = p[2] - oz, d = Math.hypot(dx, dy, dz);
     const pitch = Math.atan2(dy, Math.hypot(dx, dz));
     if (d < spec.minRange || pitch < spec.pitch[0] || pitch > spec.pitch[1]) return false;
@@ -80,11 +84,12 @@ export function turretKind(id, spec, hooks = {}) {
   }
 
   function acquire(s, ctx) {
-    const t = s.data.turret, found = [];
+    const spec = specOf(s), t = s.data.turret, found = [];
     for (const u of ctx.units.grid.query(t.x, t.z, spec.range)) {
       if (ctx.system.arriving(u)) continue;
       const d = Math.hypot(u.x - t.x, u.y - t.y, u.z - t.z);
       let score = d * (u.def.boss ? spec.bossWeight : spec.weight[u.def.armor] ?? 1);
+      if (spec.airWeight && u.def.nav === 'air') score *= spec.airWeight;
       if (u.id === t.target) score *= 0.8;
       found.push({ u, score });
     }
@@ -99,7 +104,7 @@ export function turretKind(id, spec, hooks = {}) {
 
   /** First unit or voxel along the barrel line toward `dir`: { end, unit, zone }. */
   function trace(s, ctx, o, dir) {
-    const reach = spec.range + 12;
+    const reach = specOf(s).range + 12;
     const wall = raycastVoxels(solid(s, ctx), o[0], o[1], o[2], dir.x, dir.y, dir.z, reach);
     let t = wall ? wall.t : reach, unit = null, zone = null;
     for (const u of ctx.units.grid.query(o[0], o[2], t)) {
@@ -114,13 +119,14 @@ export function turretKind(id, spec, hooks = {}) {
 
   function hurt(s, ctx, u, zone, point, amount) {
     if (!u.alive) return;
-    const killer = builderOf(s, ctx), body = u.body;
+    const spec = specOf(s), killer = builderOf(s, ctx), body = u.body;
     body.markHit(zone, point, spec.cls);
     if (body.takeDamage(amount, false, killer, spec.weapon)) ctx.engine.killPlayer(body, killer, spec.weapon, false);
     else provoke(u, s, ctx.engine.now);
   }
 
   function land(s, ctx, shot) {
+    const spec = specOf(s);
     if (shot.unit?.alive) {
       const contact = nearestCombatPoint(shot.end, shot.unit.body);
       hurt(s, ctx, shot.unit, shot.zone ?? contact?.zone ?? null, shot.end, spec.damage);
@@ -130,7 +136,8 @@ export function turretKind(id, spec, hooks = {}) {
   }
 
   function fire(s, ctx, t) {
-    if (hooks.fire) { hooks.fire(s, ctx, t, { solid: solid(s, ctx), owner: blastOwner(s, ctx), credit: builderOf(s, ctx) }); return; }
+    const spec = specOf(s);
+    if (hooks.fire) { hooks.fire(s, ctx, t, { spec, solid: solid(s, ctx), owner: blastOwner(s, ctx), credit: builderOf(s, ctx) }); return; }
     const cp = Math.cos(t.pitch), api = ctx.api;
     let dx = -Math.sin(t.yaw) * cp, dy = Math.sin(t.pitch), dz = -Math.cos(t.yaw) * cp;
     if (spec.spread > 0) {
@@ -148,7 +155,7 @@ export function turretKind(id, spec, hooks = {}) {
   }
 
   function tick(s, dt, ctx) {
-    const t = s.data.turret, now = ctx.engine.now;
+    const spec = specOf(s), t = s.data.turret, now = ctx.engine.now;
     if (t.rounds.length) {
       const due = t.rounds.filter(r => r.at <= now);
       if (due.length) {
@@ -213,7 +220,7 @@ export function turretKind(id, spec, hooks = {}) {
     build(s, ctx) {
       for (const [x, y, z] of s.cells) ctx.setBlock(x, y, z, s.def.block);
       const b = s.bounds, yaw = FACING_YAW[s.facing] ?? 0;
-      s.data.turret = { x: (b.x0 + b.x1) / 2, y: s.y + spec.pivotY, z: (b.z0 + b.z1) / 2, yaw, pitch: 0,
+      s.data.turret = { x: (b.x0 + b.x1) / 2, y: s.y + base.pivotY, z: (b.z0 + b.z1) / 2, yaw, pitch: 0,
         target: null, offset: [0, 0, 0], scanAt: ctx.engine.now + (Number(String(s.id).replace(/\D/g, "")) * 53) % SCAN_MS, aimSentAt: 0, fireAt: 0, burstLeft: 0, chargeUntil: 0, rounds: [] };
     },
     stage(s, stage, ctx) {

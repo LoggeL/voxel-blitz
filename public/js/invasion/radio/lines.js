@@ -42,6 +42,24 @@ export const LINES = Object.freeze({
     'Their leader is down. Push them while they have no orders.',
     'Leader down. They are lost for a few seconds, hit them now.',
   ]),
+  'barrage.creep': line('danger', 70, 2500, [
+    'Shells out, {side} battery. They are walking them down the lane. Step out of it.',
+    'Rolling barrage on the lane. Get off the road, not down it.',
+    'Guns from the {side}. Rows of shells coming down the lane at you.',
+  ]),
+  'barrage.hunt': line('danger', 70, 2500, [
+    'They are ranging on somebody. If it lands close, move. The next one is for you.',
+    'Ranging shots. Their observer sees one of you. Change position, now.',
+    'The {side} battery is looking for anyone who stands still. Do not be the one.',
+  ]),
+  'barrage.guns': line('danger', 70, 2500, [
+    'They are shelling our guns. Stand clear and repair it afterwards.',
+    'Counter battery from the {side}. Get away from the turrets.',
+  ]),
+  'barrage.box': line('danger', 70, 2500, [
+    'Box barrage. There is a gap in the ring, find it and get out.',
+    'They are closing a ring around you. Out through the gap, the middle is next.',
+  ]),
   reserves: line('danger', 68, 9000, [
     'They are sending their reserves. You are holding too well for them.',
     'Reserves on the way. The Choir wants this line.',

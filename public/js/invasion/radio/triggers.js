@@ -25,6 +25,7 @@ const LEADER_NEAR = 70;
 const count = n => ({ left: WORDS[n] ?? String(n), Left: (WORDS[n] ?? String(n)).replace(/^./, c => c.toUpperCase()) });
 /** What a warband does that the radio calls out (server: units/squads/index.js). */
 const BAND_CALLS = new Set(['flank', 'retreat', 'disorder']);
+const BARRAGES = new Set(['creep', 'hunt', 'guns', 'box']);
 const over = phase => phase === 'victory' || phase === 'defeat';
 /** How far away a unit of this size is recognisable. */
 export const sightRange = def => Math.min(260, 85 + (def.height ?? 2) * 25);
@@ -231,6 +232,8 @@ export class RadioTriggers {
       }
       // [band, what, leader, x, y, z, units]: only what the squad can act on.
       case 'band': if (BAND_CALLS.has(entry[1])) this.say(`band.${entry[1]}`, { key: `band.${entry[1]}`, cooldown: 45000 }); break;
+      // [barrage, pattern, side, x, z, shells]: what the shells are about to do, and the way out.
+      case 'barrage': this.say(BARRAGES.has(entry[1]) ? `barrage.${entry[1]}` : 'barrage.creep', { key: 'barrage', cooldown: 16000, vars: { side: SIDES[entry[2]] ?? 'east' } }); break;
       case 'reserves': this.say('reserves', { key: 'reserves', cooldown: 60000 }); break;
       case 'ally': this._ally(entry); break;
       default: break;

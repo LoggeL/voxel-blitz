@@ -3,6 +3,7 @@
 // (shared/invasion/build.js checkPlacement).
 import { BUILD_CATALOG, buildFootprint, checkPlacement, snapBuildCell } from '../../../../shared/invasion/build.js';
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
+import { TOWER_MODS, structureWorth } from '../../../../shared/invasion/tower-mods.js';
 
 /** Server limit on the distance from the soldier to a placement anchor, with a metre to spare. */
 export const BUILD_REACH = 31;
@@ -176,8 +177,14 @@ export function repairCostOf(row) {
 
 /** Supply selling `row` returns, as StructureSystem.refundFor computes it. */
 export function refundOf(row) {
-  const def = BUILD_CATALOG[row[1]];
-  return def ? Math.floor(def.cost * INVASION_RULES.sellRefund * (row[7] / row[8])) : 0;
+  // Standard issue (row[14]) sells for nothing; a field module (row[13]) counts with the gun.
+  return row[14] ? 0 : Math.floor(structureWorth(row[1], row[13] || 0) * INVASION_RULES.sellRefund * (row[7] / row[8]));
+}
+
+/** The two field modules of the gun in `row` with what can be done about each, or null for anything else. */
+export function modulesOf(row, supply, reach) {
+  return TOWER_MODS[row[1]]?.map((m, i) => ({ slot: i + 1, name: m.name, text: m.text, cost: m.cost,
+    state: row[13] === i + 1 ? 'fitted' : row[10] > 0 || !reach ? 'off' : supply < m.cost ? 'poor' : 'ready' })) ?? null;
 }
 
 /** Wire yaw (0..255) of the direction (dx, dz); yaw 0 looks along -Z. */
@@ -191,7 +198,7 @@ const REASONS = {
   body: 'SOMEONE IS STANDING THERE', deploy: 'DEPLOY POINT, KEEP IT CLEAR', supply: 'NOT ENOUGH SUPPLY', reach: 'TOO FAR AWAY', full: 'ALREADY AT FULL HEALTH',
   dead: 'YOU ARE DOWN', phase: 'NOT NOW', cooldown: 'STILL ON COOLDOWN', call: 'CALL UNAVAILABLE',
   gone: 'THAT STRUCTURE IS GONE', action: 'NOT AVAILABLE', limit: 'LIMIT REACHED', cap: 'LIMIT REACHED', aim: 'AIM AT THE GROUND', building: 'STILL UNDER CONSTRUCTION',
-  entry: 'TOO CLOSE TO WHERE THEY COME IN', assault: 'ONLY BETWEEN WAVES', whole: 'NOTHING TO REBUILD',
+  entry: 'TOO CLOSE TO WHERE THEY COME IN', assault: 'ONLY BETWEEN WAVES', whole: 'NOTHING TO REBUILD', fitted: 'ALREADY FITTED', module: 'NO MODULE FOR THAT',
 };
 
 /** Player-facing text of a refusal reason (server `refused` fx or the local verdict). */

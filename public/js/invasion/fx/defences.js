@@ -14,12 +14,18 @@
  *   ['mortar_fire', id, fx, fy, fz, tx, ty, tz, ms, radius]     one shell, landing after `ms`
  *   ['rail_charge', id, ms]                                     a railgun charges for `ms` (0: cancelled)
  *   ['rail_beam', fx, fy, fz, tx, ty, tz, source]               one rail shot; source: structure id, 0 for a tank
- * The voxels of a turret or crate are its solid core; the meshes here enclose them.
+ *   ['tower_mod', id, slot]                                     a field module was fitted (the row's slot follows)
+ * The voxels of a turret or crate are its solid core; the meshes here enclose them. How a tower goes up and a
+ * module goes on is fx/assembly.js, what the modules look like fx/defence-mods.js.
  */
 import * as THREE from '../../vendor/three.module.js';
 import { patchCharacterMaterial } from '../../engine/character-light.js';
-import { geo, merge } from '../units/kit.js';
-import { buildFootprint } from '../../../../shared/invasion/build.js';
+import { merge } from '../units/kit.js';
+import { P, box, capsule, cyl, torus, tube } from './defence-kit.js';
+import { disposeModGeometry, modGeometry } from './defence-mods.js';
+import { createAssembly } from './assembly.js';
+import { TOWER_MODS, towerMod } from '../../../../shared/invasion/tower-mods.js';
+import { BUILD_CATALOG, buildFootprint } from '../../../../shared/invasion/build.js';
 import { unitIdFor } from '../../../../shared/invasion/wire.js';
 
 const FACING_YAW = [-Math.PI / 2, Math.PI, Math.PI / 2, 0];
@@ -38,50 +44,14 @@ const TESLA = { top: 6.5, blast: 3.8 };
 const TESLA_GLOW = [[0xbff4ff, 0x3aa8ff], [0xfff0c0, 0xffa321], [0xffb8a6, 0xff2f12]];
 /** Range and half angle of the flame cone; matches FLAME_SPEC on the server. */
 const FLAME_REACH = 17, FLAME_HALF = 0.38;
+/** [length, width] of the three nested cones of the jet, as shares of its reach. */
+const JET_CONES = [[0.55, 0.09], [0.82, 0.19], [1, 0.3]];
 /** Elevation of the mortar tube. */
 const MORTAR_PITCH = 1.16;
 /** Mine offsets from the field centre; matches MINE_SPEC.layout on the server. */
 const MINE_LAYOUT = [[0, 0], [-0.95, -0.95], [0.95, -0.95], [-0.95, 0.95], [0.95, 0.95]];
 const MINE_HP = 40;
 const EFFECT_RANGE = 110;
-
-// [albedo, roughness, metalness, glow]
-const P = {
-  olive: [0x596040, 0.72, 0.12, 0],
-  oliveDark: [0x3b412b, 0.76, 0.14, 0],
-  steel: [0x50565d, 0.4, 0.62, 0],
-  gun: [0x22262a, 0.48, 0.68, 0],
-  concrete: [0x8b8980, 0.92, 0, 0],
-  concreteDark: [0x67665f, 0.94, 0, 0],
-  bag: [0x9a8a62, 0.97, 0, 0],
-  bagDark: [0x7f7250, 0.97, 0, 0],
-  yellow: [0xd39b17, 0.6, 0.1, 0],
-  brass: [0xa9873f, 0.36, 0.72, 0],
-  lens: [0x49d8ff, 0.2, 0, 1.6],
-  cross: [0x6dff9a, 0.4, 0, 1.3],
-  copper: [0xc0713a, 0.32, 0.82, 0],
-  ceramic: [0xe9e4d6, 0.3, 0.05, 0],
-  volt: [0x7fe9ff, 0.2, 0, 2.6],
-  tank: [0xa8271b, 0.42, 0.4, 0],
-  pilot: [0xff8a2a, 0.3, 0, 2.6],
-};
-
-function paint(g, spec) {
-  const [hex, rough, metal, glow] = spec;
-  const c = new THREE.Color(hex), n = g.getAttribute('position').count;
-  const color = g.getAttribute('color'), surf = g.getAttribute('surf');
-  for (let i = 0; i < n; i++) {
-    const k = 0.95 + ((i * 7919) % 101) / 1010;
-    color.setXYZ(i, c.r * k, c.g * k, c.b * k);
-    surf.setXYZW(i, rough, metal, glow, 0);
-  }
-  return g;
-}
-const box = (spec, w, h, d, o = {}) => paint(geo.box(w, h, d, o), spec);
-const cyl = (spec, r, h, o = {}) => paint(geo.cyl(r, h, o), spec);
-const tube = (spec, a, b, r, o = {}) => paint(geo.tube(a, b, r, o), spec);
-const capsule = (spec, r, len, o = {}) => paint(geo.capsule(r, len, o), spec);
-const torus = (spec, R, r, o = {}) => paint(geo.torus(R, r, o), spec);
 
 function mgParts() {
   const base = [
@@ -519,7 +489,8 @@ void main() {
 }
 
 function createMaterial() {
-  const uniforms = { defDamage: { value: 0 }, defFlash: { value: 0 } };
+  // defCut: world height up to which the cladding is on (assembly.js), glow of the seam.
+  const uniforms = { defDamage: { value: 0 }, defFlash: { value: 0 }, defCut: { value: new THREE.Vector2(1e6, 0) } };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.2 });
   material.name = 'invasion-defence';
   patchCharacterMaterial(material);
@@ -531,21 +502,31 @@ function createMaterial() {
       .replace('#include <common>', `#include <common>
 attribute vec4 surf;
 varying vec4 vDefSurf;
-varying vec3 vDefLocal;`)
+varying vec3 vDefLocal;
+varying float vDefY;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-  vDefSurf = surf; vDefLocal = position;`);
+  vDefSurf = surf; vDefLocal = position; vDefY = ( modelMatrix * vec4( position, 1.0 ) ).y;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform float defDamage;
 uniform float defFlash;
+uniform vec2 defCut;
 varying vec4 vDefSurf;
 varying vec3 vDefLocal;
+varying float vDefY;
 float defHash( vec3 p ) {
   p = fract( p * 0.3183099 + vec3( 0.71, 0.113, 0.419 ) );
   p *= 17.0;
   return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) );
 }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+  // Under construction: plates go on one by one behind a glowing seam.
+  float defSeam = 0.0;
+  if ( defCut.y > 0.0 ) {
+    float rise = defCut.x - vDefY - ( defHash( floor( vDefLocal * vec3( 2.3, 1.7, 2.3 ) ) ) - 0.5 ) * 0.55;
+    if ( rise < 0.0 ) discard;
+    defSeam = 1.0 - smoothstep( 0.0, 0.3, rise );
+  }
   {
     float soot = defHash( floor( vDefLocal * 3.2 ) ) * 0.6 + defHash( floor( vDefLocal * 9.0 ) ) * 0.4;
     float burnt = smoothstep( 1.0 - defDamage * 1.15, 1.08 - defDamage * 0.95, soot );
@@ -554,9 +535,10 @@ float defHash( vec3 p ) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vDefSurf.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vDefSurf.y;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  totalEmissiveRadiance += diffuseColor.rgb * vDefSurf.z + vec3( 1.0, 0.5, 0.2 ) * defFlash * 0.5;`);
+  totalEmissiveRadiance += diffuseColor.rgb * vDefSurf.z + vec3( 1.0, 0.5, 0.2 ) * defFlash * 0.5
+    + mix( vec3( 1.0, 0.24, 0.03 ), vec3( 1.0, 0.8, 0.45 ), defSeam ) * defSeam * defSeam * 2.4;`);
   };
-  material.customProgramCacheKey = () => 'invasion-defence-v1';
+  material.customProgramCacheKey = () => 'invasion-defence-v2';
   return { material, uniforms };
 }
 
@@ -581,6 +563,7 @@ export function create(ctx) {
   const burning = new Map();
   let rows = null, time = 0, primed = false;
   const bolts = createBolts(ctx, group);
+  const assembly = createAssembly(ctx, group, bolts);
   const jetGeometry = new THREE.ConeGeometry(1, 1, 24, 10, true).translate(0, -0.5, 0).rotateX(Math.PI / 2);
   const orbGeometry = new THREE.SphereGeometry(1, 20, 12);
   const lobGeometry = new THREE.SphereGeometry(1, 10, 6);
@@ -629,12 +612,13 @@ export function create(ctx) {
     const facingYaw = FACING_YAW[facing] ?? 0;
     const view = { id, kind, root, material, uniforms, hp: 1, maxHp: 1, stage: 0, gone: 0, age: primed ? 0 : 10,
       seed: (x * 13 + z * 7) % 17, smokeAt: 0, sparkAt: 0, flash: 0, facingYaw,
-      yaw: facingYaw, pitch: 0, target: 0, recoil: 0, lastShot: -10, leds: [], mines: null, ring: null, used: -10 };
+      yaw: facingYaw, pitch: 0, target: 0, recoil: 0, lastShot: -10, leds: [], mines: null, ring: null, used: -10, slot: 0, extras: [], boot: 0 };
     if (TURRETS[kind]) {
       const spec = TURRETS[kind];
-      const base = mesh(parts.base, root);
+      const base = view.base = mesh(parts.base, root);
       base.rotation.y = facingYaw;
       view.head = new THREE.Group();
+      view.head.rotation.y = facingYaw;
       mesh(parts.yaw, view.head);
       view.gun = new THREE.Group();
       view.gun.position.y = spec.pivotY;
@@ -653,7 +637,8 @@ export function create(ctx) {
         view.jet.position.z = -1.45;
         view.jetMaterial = createJetMaterial();
         // Three nested cones: a hot core inside two wider sheets.
-        for (const [length, width] of [[0.55, 0.09], [0.82, 0.19], [1, 0.3]]) {
+        view.reach = FLAME_REACH;
+        for (const [length, width] of JET_CONES) {
           const cone = new THREE.Mesh(jetGeometry, view.jetMaterial);
           cone.scale.set(FLAME_REACH * length * width, FLAME_REACH * length * width, FLAME_REACH * length);
           cone.frustumCulled = false;
@@ -678,7 +663,7 @@ export function create(ctx) {
         for (const m of [view.orb, view.halo]) { m.position.z = -RAIL_MUZZLE - 0.1; m.userData.noShadow = true; m.visible = false; view.gun.add(m); }
       }
     } else if (kind === 'tesla') {
-      const base = mesh(parts.base, root);
+      const base = view.base = mesh(parts.base, root);
       base.rotation.y = facingYaw;
       view.zapAt = -10; view.crackleAt = 0;
       view.orb = new THREE.Mesh(orbGeometry, new THREE.MeshBasicMaterial({ color: 0xbff4ff, toneMapped: false }));
@@ -709,7 +694,32 @@ export function create(ctx) {
     return view;
   }
 
+  /** Hang field module `slot` on the tower; `show`: the drones bring it. */
+  function setModule(view, slot, show) {
+    if (view.slot === slot) return;
+    view.slot = slot;
+    for (const m of view.extras) m.removeFromParent();
+    const frames = { base: view.base, yaw: view.head, pitch: view.gun, barrel: view.barrel }, parts = modGeometry(view.kind, slot);
+    view.extras = Object.entries(parts ?? {}).map(([frame, geometry]) => {
+      const m = new THREE.Mesh(geometry, view.material);
+      m.castShadow = m.receiveShadow = true;
+      frames[frame].add(m);
+      return m;
+    });
+    const spec = towerMod(view.kind, slot)?.spec;
+    if (view.kind === 'flame') {
+      view.reach = spec?.range ?? FLAME_REACH;
+      const wide = (spec?.halfAngle ?? FLAME_HALF) / FLAME_HALF;
+      view.jet.children.forEach((cone, i) => {
+        const [length, width] = JET_CONES[i];
+        cone.scale.set(view.reach * length * width * wide, view.reach * length * width * wide, view.reach * length);
+      });
+    }
+    if (show && slot) assembly.fit(view, view.extras);
+  }
+
   function removeView(view) {
+    assembly.drop(view);
     views.delete(view.id);
     group.remove(view.root);
     view.material.dispose();
@@ -722,6 +732,8 @@ export function create(ctx) {
   }
 
   function destroyView(view) {
+    if (assembly.busy(view)) assembly.finish(view);
+    assembly.drop(view);
     const p = view.root.position, spec = view.kind === 'tesla' ? TESLA : TURRETS[view.kind];
     if (view.jet) view.jet.visible = false;
     if (view.kind === 'tesla' && near(p.x, p.y, p.z)) {
@@ -761,7 +773,16 @@ export function create(ctx) {
       if (!BUILDERS[kind] || stage >= 3) continue;
       seen.add(id);
       let view = views.get(id);
-      if (!view) view = createView(id, kind, x, y, z, facing);
+      const until = row[10] || 0, slot = row[13] || 0;
+      if (!view) {
+        view = createView(id, kind, x, y, z, facing);
+        // Whoever joins later finds finished towers standing; one still under construction goes on going up.
+        if (primed || until) {
+          assembly.begin(view, { until, buildMs: BUILD_CATALOG[kind].buildMs });
+          if (view.ring || view.mines) touchDown(view);
+        }
+        if (TOWER_MODS[kind]) setModule(view, slot, primed);
+      } else if (TOWER_MODS[kind]) setModule(view, slot, true);
       if (hp < view.hp && view.maxHp === maxHp) view.flash = 1;
       view.hp = hp; view.maxHp = maxHp; view.stage = stage; view.gone = 0;
       if (view.mines && view.age > 1) {
@@ -781,8 +802,18 @@ export function create(ctx) {
     primed = true;
   }
 
+  /** A crate or a mine field is set down: dust and a thud, nothing to weld. */
+  function touchDown(view) {
+    const p = view.root.position;
+    if (!near(p.x, p.y, p.z)) return;
+    ctx.fx?.emit('dust', [p.x, p.y + 0.2, p.z], { count: 12, scale: 1.1 });
+    ctx.sound?.('foundation', [p.x, p.y + 0.4, p.z], { gain: 0.35, max: 45 });
+  }
+
   function shot([, id, fx0, fy0, fz0, tx, ty, tz, hitN, flight]) {
     const view = views.get(id), fx = ctx.fx;
+    // It fires already: no more building.
+    if (view) assembly.finish(view);
     const from = [fx0, fy0, fz0], to = [tx, ty, tz];
     const heavy = view ? view.kind === 'atturret' : flight > 0;
     if (view?.head) {
@@ -793,7 +824,8 @@ export function create(ctx) {
       view.lastShot = time;
     }
     if (!fx || !near(fx0, fy0, fz0)) return;
-    fx.tracer(from, to, heavy ? 'atturret' : 'mgturret');
+    const sabot = heavy && view?.slot === 1;
+    fx.tracer(from, to, sabot ? 'sabot' : heavy ? 'atturret' : 'mgturret');
     if (flight > 0) {
       const mesh = new THREE.Mesh(shellGeometry, shellMaterial);
       mesh.scale.set(0.16, 0.16, 1.1);
@@ -816,6 +848,7 @@ export function create(ctx) {
   function railCharge([, id, ms]) {
     const view = views.get(id);
     if (view?.kind !== 'railgun') return;
+    assembly.finish(view);
     view.chargeAt = time; view.chargeFor = ms / 1000;
   }
 
@@ -898,7 +931,7 @@ export function create(ctx) {
 
   function teslaArc([, id, points, numbers]) {
     const view = views.get(id), fx = ctx.fx;
-    if (view?.kind === 'tesla') view.zapAt = time;
+    if (view?.kind === 'tesla') { view.zapAt = time; assembly.finish(view); }
     if (!Array.isArray(points) || !near(points[0], points[1], points[2])) return;
     for (let i = 3, hop = 0; i + 2 < points.length; i += 3, hop++) {
       const from = [points[i - 3], points[i - 2], points[i - 1]], to = [points[i], points[i + 1], points[i + 2]];
@@ -914,6 +947,7 @@ export function create(ctx) {
   function flameJet([, id, yaw, pitch, firing]) {
     const view = views.get(id);
     if (view?.kind !== 'flame') return;
+    if (firing) assembly.finish(view);
     view.yaw = yaw; view.pitch = pitch;
     view.firing = !!firing; view.firingAt = time;
   }
@@ -926,6 +960,7 @@ export function create(ctx) {
   function mortarFire([, id, fx0, fy0, fz0, tx, ty, tz, ms, radius]) {
     const view = views.get(id), fx = ctx.fx;
     if (view?.kind === 'mortar') {
+      assembly.finish(view);
       view.aimYaw = Math.atan2(-(tx - fx0), -(tz - fz0));
       view.yaw = view.aimYaw;
       view.recoil = 1;
@@ -989,9 +1024,9 @@ export function create(ctx) {
       const dir = [-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp];
       const at = r => [p.x + dir[0] * r, p.y + spec.pivotY + dir[1] * r, p.z + dir[2] * r];
       ctx.fx?.emit('fire', at(2.2), { count: 4, dir, spread: FLAME_HALF * 0.7, speed: 5, scale: 1.1 });
-      ctx.fx?.emit('fire', at(5 + Math.random() * (FLAME_REACH - 7)), { count: 3, scale: 1.7, jitter: 1.2 });
+      ctx.fx?.emit('fire', at(5 + Math.random() * (view.reach - 7)), { count: 3, scale: 1.7, jitter: 1.2 });
       ctx.fx?.emit('ember', at(6), { count: 3, dir, spread: FLAME_HALF, speed: 4, scale: 1 });
-      if (Math.random() < 0.35) ctx.fx?.emit('smoke', at(FLAME_REACH * 0.8), { count: 2, scale: 1.6 });
+      if (Math.random() < 0.35) ctx.fx?.emit('smoke', at(view.reach * 0.8), { count: 2, scale: 1.6 });
     }
     view.leds[0].material.color.setHex(view.stage === 2 ? (Math.sin(time * 9) > 0 ? 0xff2a1a : 0x330604) : firing ? 0xff7a1a : 0x49d8ff);
   }
@@ -1075,6 +1110,11 @@ export function create(ctx) {
     } else {
       goalYaw = view.facingYaw + Math.sin(time * 0.35 + view.seed) * 0.75;
       goalPitch = view.stage === 2 ? -0.12 : 0.03;
+      if (view.boot > 0) {
+        // Just finished: one quick sweep of its servos to either side.
+        view.yaw = view.facingYaw + Math.sin((1.6 - view.boot) * 7.2) * 0.55 * Math.min(1, view.boot);
+        view.pitch = Math.sin((1.6 - view.boot) * 9) * 0.16 * Math.min(1, view.boot);
+      }
     }
     // Straight after a round the head holds the line it fired along.
     if (time - view.lastShot > 0.25) {
@@ -1117,6 +1157,8 @@ export function create(ctx) {
     ctx.fx.registerStyle('mgturret', { color: '#fff08a', width: 1.5, len: 15 });
     ctx.fx.registerStyle('atturret', { color: '#ffc46a', width: 3.4, len: 26 });
     ctx.fx.registerStyle('mortarpit', { color: '#55d8ff', blast: 'shell' });
+    ctx.fx.registerStyle('flakshell', { color: '#ffb84a', blast: 'bolt' });
+    ctx.fx.registerStyle('sabot', { color: '#fff3d0', width: 2.2, len: 70 });
   }
 
   return {
@@ -1151,8 +1193,12 @@ export function create(ctx) {
       for (const view of views.values()) {
         if (view.gone && time >= view.gone) { removeView(view); continue; }
         view.age += dt;
-        const rise = Math.min(1, view.age / 0.7);
-        view.root.scale.y = 0.15 + 0.85 * (1 - (1 - rise) ** 3);
+        if (view.boot > 0) view.boot = Math.max(0, view.boot - dt);
+        if (!view.head && view.kind !== 'tesla') {
+          const rise = Math.min(1, view.age / 0.45);
+          view.root.scale.y = 0.15 + 0.85 * (1 - (1 - rise) ** 3);
+        }
+        if (assembly.busy(view)) { updateDamage(view, dt); continue; }
         if (view.kind === 'tesla') updateTesla(view, dt);
         else if (view.kind === 'flame') updateFlame(view, dt);
         else if (view.kind === 'mortar') updateMortar(view, dt);
@@ -1177,6 +1223,7 @@ export function create(ctx) {
         }
         updateDamage(view, dt);
       }
+      assembly.update(dt, time);
       updatePoweredFx(dt);
       updateBeams(dt);
       for (let i = shells.length - 1; i >= 0; i--) {
@@ -1208,6 +1255,8 @@ export function create(ctx) {
       shells.length = 0;
       lobs.length = 0;
       burning.clear();
+      assembly.dispose();
+      disposeModGeometry();
       bolts.dispose();
       jetGeometry.dispose(); orbGeometry.dispose(); lobGeometry.dispose(); lobMaterial.dispose();
       for (const parts of geometries.values()) for (const g of Object.values(parts)) g.dispose();

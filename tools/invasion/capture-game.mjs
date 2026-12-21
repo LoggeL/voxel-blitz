@@ -11,7 +11,8 @@
  *     --out <dir>              screenshots go here (default .artifacts/invasion-capture)
  *     --script <file.json>     steps: a JSON array, or { "bots": n, "viewport": "...", "steps": [...] }
  *     --step '<json>'          one more step (repeatable; runs after the script's steps)
- *     --viewport <v>           desktop (1440x900, default), mobile (390x844, touch) or <W>x<H>
+ *     --viewport <v>           desktop (1440x900, default), mobile (390x844, touch),
+ *                              landscape (844x390, touch) or <W>x<H>
  *     --bots <n>               allied bots (default 3)
  *     --via menu|lobby         open the lobby with the INVASION button (default) or with CREATE LOBBY
  *                              and the GAME MODE menu
@@ -64,7 +65,7 @@ import { startServer, stopServer, waitForHttp } from '../lib/server-process.mjs'
 import { acquireCaptureLock } from './capture-unit.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
-const VIEWPORTS = { desktop: [1440, 900], mobile: [390, 844] };
+const VIEWPORTS = { desktop: [1440, 900], mobile: [390, 844], landscape: [844, 390] };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const t0 = Date.now();
 const log = text => console.log(`[${((Date.now() - t0) / 1000).toFixed(1).padStart(6)}s] ${text}`);
@@ -107,7 +108,7 @@ function parseArgs(argv) {
   const size = VIEWPORTS[options.viewport] ?? options.viewport.split('x').map(Number);
   if (size.length !== 2 || !size.every(n => n > 0)) throw new Error(`bad --viewport ${options.viewport}`);
   [options.width, options.height] = size;
-  options.mobile = options.viewport === 'mobile';
+  options.mobile = options.viewport === 'mobile' || options.viewport === 'landscape';
   if (!['menu', 'lobby'].includes(options.via)) throw new Error('--via is menu or lobby');
   if (!['png', 'jpg'].includes(options.format)) throw new Error('--format is png or jpg');
   return options;

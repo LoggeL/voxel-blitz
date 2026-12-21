@@ -224,6 +224,7 @@ inv:ready
 inv:build:<kind>:<x>:<y>:<z>:<facing>
 inv:repair:<structureId>
 inv:sell:<structureId>
+inv:mod:<structureId>:<1|2>          // field module of a gun tower (shared/invasion/tower-mods.js)
 inv:rebuild                       // everything that fell on the held lines, as far as the supply goes
 inv:call:<callId>:<x>:<y>:<z>:<yaw256>
 inv:debug:<command>[:<arg>]      // only with env INVASION_DEBUG=1
@@ -231,7 +232,7 @@ inv:debug:<command>[:<arg>]      // only with env INVASION_DEBUG=1
 
 Debug commands: `wave:<n>` jump to wave n, `skip` end the current phase,
 `spawn:<type>` spawn one unit at the front, `supply:<n>`, `line:<n>` move the
-front, `killall`.
+front, `killall`, `stray[:snap|burst|rake|flak]`, `barrage[:creep|hunt|guns|box]`.
 
 ## Events
 
@@ -257,6 +258,10 @@ Core kinds:
 ['pod_shell', id, x, y, z, yaw256]           // and pod_gone: droppods.js; the fall is a telegraph of style 'pod'
 ['ally', botId, line, listenerId | '', ...args]   // a radio line of an allied soldier: allies/voice.js
 ['weld', x, y, z, botId]
+['tower_mod', structureId, slot]             // a field module went on
+['stray', ox, oy, oz, ex, ey, ez, hit]       // one stray round, 300 m/s; hit 1: it struck something at e (strayfire.js)
+['flak', x, y, z]                            // one burst over the trench; no damage
+['barrage', pattern, side, x, z, shells]     // a battery fires; its rings and blasts are telegraph / boom of style 'howitzer'
 ```
 
 ## Client: unit models
@@ -355,6 +360,21 @@ agree: what you see is what you can hit.
 Mac, unit snapshot traffic under 80 KB/s per client uncompressed, client adds at
 most 120 draw calls and under 3 ms CPU per frame for units. Stagger think and
 line-of-sight work across ticks; use a spatial grid for unit queries.
+
+## As built (siege, 22 Dec 2026)
+
+Conquest contract 16. Everything on the wire is additive.
+
+- Structure rows are `[id, kind, line, x, y, z, facing, hp, maxHp, stage, buildUntil, open, mend, mod, standard]`:
+  `mod` 0 bare, 1 or 2 the field module; `standard` 1 for the belt the engineers lay.
+- `shared/invasion/tower-mods.js` holds the modules. A tower kind reads its numbers through `towerSpecs(kind, base)[mod]`.
+- `fieldworks.js` lays the belt, puts it back at the start of a build phase and sends the wrecking parties:
+  `u.data.wreck = { id, until }`. `api.advance` walks a wrecker to the piece and reports it as `blocked`, so a behavior
+  that breaks walls needs nothing else. Types: `wreckers.js`.
+- `strayfire.js` and `barrage.js` own their clocks and random numbers; both are silent in the finale. Tests that count
+  voxels or damage switch them off (`policy.barrage.tick = () => {}`).
+- Client: `fx/assembly.js` (how a tower is put together), `fx/defence-kit.js`, `fx/defence-mods.js`, `fx/incoming.js`.
+  `ctx.sound` plays one recipe of `audio/synth.js`, `ctx.far` is the shared pool of far tracers and bursts.
 
 ## As built (overhaul, 21 Dec 2026)
 
