@@ -207,6 +207,38 @@ band(['acolyte', 'hound']); f.run(600); f.clear();
   f.clear();
 }
 
+// --- aimed fire makes light units step aside; an EMP or a lost line takes the orders away -------------------
+{
+  guard.at = { x: 60, y: GROUND, z: 20 };
+  const u = f.spawn('acolyte', 350, 60, { hp: 1e6 }), rand = units.rand;
+  const far = f.soldier('h2', 300, 60);
+  f.run(400);
+  units.rand = () => 0.2;
+  const drift = () => { u.state = S.MOVE; const z = u.z; u.body.markHit('torso', [u.x, 1, u.z], 'bullet').takeDamage(3, false, far, 'ar'); f.run(SQUAD.dodge.ms); return Math.abs(u.z - z); };
+  const first = drift(), second = drift();
+  ok(first > 1.2, `it steps out of the line of fire (${first.toFixed(1)} m)`);
+  ok(second < first / 2, 'not at every bullet');
+  units.rand = rand;
+  far.at = { x: 60, y: GROUND, z: 24 };
+  f.clear();
+
+  guard.at = { x: post.x, y: GROUND, z: post.z };
+  const all = band(BAND), squad = all[0].squad.band;
+  f.runUntil(() => all.some(u => u.squad.path), 20000);
+  const runner = all.find(u => u.squad.path);
+  // What support/calls/emp.js does to it.
+  runner.data._emp = {};
+  runner.behavior = { update() {} };
+  const x = runner.x, z = runner.z;
+  f.run(1500);
+  ok(Math.hypot(runner.x - x, runner.z - z) < 0.1, 'a runner under an EMP stands still');
+  policy.lines.setFront(2);
+  f.run(100);
+  ok(all.every(u => !u.squad.path && !u.squad.hold) && squad.phase !== 'stage', 'a lost line ends every order');
+  policy.lines.setFront(1);
+  f.clear();
+}
+
 // --- nobody is left standing about --------------------------------------------------------------------------
 {
   guard.at = { x: 60, y: GROUND, z: 20 }; f.soldier('h2', 60, 24);
