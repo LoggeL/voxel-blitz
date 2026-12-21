@@ -92,8 +92,13 @@ export function commRoseModel({ cq, self, vehicles = [], seated = null, view = n
   const sighted = leader && eye ? flagInSight(eye, eye.yaw, eye.pitch, cq.flags) : null;
   const down = decodeConquestPlayer(self)?.down === true;
   const living = alive(self);
+  // Invasion: any player commands the allied squad (server/modes/conquest/invasion/allies/orders.js).
+  const following = !!cq.invasion?.orders?.some(o => String(o[0]) === String(self.id) && o[1] === 'follow');
   const segments = COMM_ROSE.map(kind => {
     const segment = { kind, label: COMM_LABELS[kind], icon: COMM_ICONS[kind], enabled: living, note: '' };
+    if (cq.invasion && kind === 'ride') return { ...segment, label: following ? 'BACK TO THE LINE' : 'FOLLOW ME', icon: following ? 'defend' : 'squad', note: 'ALLIES' };
+    if (cq.invasion && kind === 'order') return { ...segment, label: 'HOLD THERE', icon: 'defend', note: 'ALL ALLIES', enabled: living && !seated };
+    if (cq.invasion && kind === 'repair') return { ...segment, note: 'WALL OR HULL' };
     switch (kind) {
       // The heal aura skips seated mates (server/modes/conquest/roles.js): on foot only, like AMMO and RIDE.
       case 'medic': segment.enabled = (living || down) && !seated; if (seated) segment.note = 'ON FOOT'; break;

@@ -9,13 +9,15 @@ import { RadioQueue, TIMING } from '../../public/js/invasion/radio/queue.js';
 import { RadioTriggers, sightRange } from '../../public/js/invasion/radio/triggers.js';
 import { RadioCard, computeSlot } from '../../public/js/invasion/radio/card.js';
 import { create } from '../../public/js/invasion/radio/index.js';
+import { SquadPings } from '../../public/js/invasion/radio/pings.js';
+import { commRoseModel } from '../../public/js/ui/conquest/comms-state.js';
 
 const started = performance.now();
 let seed = 7;
 const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
 
 // ---- the script -------------------------------------------------------------------------------------
-const SAMPLE = { wave: 7, waves: 12, s: 10, n: 2, name: 'LONGWATCH KEEP', side: 'north', next: 3, nextName: 'LONGWATCH KEEP', left: 'three', Left: 'Three' };
+const SAMPLE = { wave: 7, waves: 12, s: 10, n: 2, name: 'LONGWATCH KEEP', side: 'north', next: 3, nextName: 'LONGWATCH KEEP', left: 'three', Left: 'Three', unit: 'BELLRINGER' };
 for (const [id, def] of Object.entries(LINES)) {
   assert.ok(def.lines.length >= 2, `${id} has variants`);
   assert.ok(['info', 'warn', 'danger', 'good', 'boss'].includes(def.tone), `${id} tone`);
@@ -30,6 +32,10 @@ for (const id of UNIT_IDS) assert.ok(LINES[`sight.${id}`], `first sighting line 
 for (let w = 1; w <= 12; w++) assert.ok(LINES[`wave.${w}`], `wave ${w} briefing`);
 for (let w = 2; w <= 12; w++) assert.ok(LINES[`intel.${w}`], `intel for wave ${w}`);
 for (const id of ['match.start', 'match.join', 'breach', 'post.attack', 'line.lost', 'line.retaken', 'victory', 'defeat']) assert.ok(LINES[id], id);
+
+// Every line the server can send has a script.
+for (const id of ['heavy', 'breach', 'dry', 'frag', 'reload', 'patched', 'coming', 'revived', 'order.hold', 'order.all', 'order.post', 'order.follow',
+  'order.stop', 'order.focus', 'none.medic', 'none.ammo', 'none.repair']) assert.ok(LINES[`ally.${id}`]?.ally, `ally.${id}`);
 
 // ---- queue ------------------------------------------------------------------------------------------
 {
@@ -107,6 +113,31 @@ for (const id of ['match.start', 'match.join', 'breach', 'post.attack', 'line.lo
   assert.equal(seen.size, LINES['match.join'].lines.length, 'every variant gets used');
 }
 
+{ // allied soldiers: off the commander's budget, with their own callsign, stale after a moment
+  const q = new RadioQueue({ rand });
+  q.push('ally.frag', 0, { call: 'MORALES · ASSAULT' });
+  q.push('ally.order.hold', 0, { call: 'KATO · MEDIC' });
+  assert.equal(q.update(0).id, 'ally.order.hold', 'an answer to an order before chatter');
+  assert.equal(q.current.call, 'KATO · MEDIC');
+  assert.equal(q.calmStarts.length, 0, 'the budget is untouched');
+  q.reset();
+  q.push('ally.dry', 0);
+  assert.equal(q.update(6000), null, 'stale chatter is dropped');
+}
+
+{ // markers of orders and focus, and the rose that gives them
+  const units = new Map([[7, { x: 10, y: 2, z: 5, def: { height: 3 } }]]);
+  const inv = { orders: [['me', 'hold', 1, 2, 3, 2], ['me', 'follow', 1, 2, 3, 4]], marks: [[7, 'me'], [8, 'me']] };
+  assert.deepEqual(SquadPings.model(inv, { units, selfId: 'me' }), [
+    { kind: 'order', x: 1, y: 3.2, z: 3, label: '2 ALLIES' }, { kind: 'mark', x: 10, y: 5.7, z: 5, label: 'FOCUS' }]);
+  assert.deepEqual(SquadPings.model({}), []);
+  const cq = { invasion: inv, flags: [], squads: [], comms: [] }, self = { id: 'me', alive: true, hp: 100, state: 'alive', team: 'alpha', x: 0, y: 2, z: 0 };
+  const label = kind => commRoseModel({ cq, self }).segments.find(s => s.kind === kind);
+  assert.deepEqual([label('ride').label, label('order').label, label('order').enabled, label('repair').enabled], ['BACK TO THE LINE', 'HOLD THERE', true, true]);
+  delete inv.orders;
+  assert.equal(label('ride').label, 'FOLLOW ME');
+}
+
 // ---- triggers ---------------------------------------------------------------------------------------
 const NAMES = ['DORNFELD', 'KALKBRUCH', 'BRUECKENAU', 'STAUSTUFE', 'LONGWATCH KEEP'];
 const state = (over = {}, lines = {}) => ({
@@ -131,6 +162,13 @@ function said(fn) {
 }
 
 assert.deepEqual(said(() => t.onState(state(), 0)), ['match.start']);
+{
+  t.ally = { selfId: () => 'me', callsign: () => 'KATO · MEDIC' };
+  assert.deepEqual(said(() => t.onFx(['ally', 'b1', 'coming', 'other'])), [], 'an answer reaches only the player it is for');
+  assert.deepEqual(said(() => t.onFx(['ally', 'b1', 'coming', 'me'])), ['ally.coming']);
+  assert.deepEqual(said(() => t.onFx(['ally', 'b1', 'heavy', '', 'plowshare', 'north'])), ['ally.heavy']);
+  assert.deepEqual(said(() => t.onFx(['ally', 'b1', 'nonsense', ''])), [], 'unknown lines are ignored');
+}
 assert.deepEqual(said(() => t.onState(state(), 20000)), [], 'nothing without a change');
 assert.deepEqual(said(() => t.onState(state(), 51000)), ['wave.soon'], 'countdown before the first wave');
 assert.deepEqual(said(() => t.onState(state(), 54000)), [], 'once per wave');

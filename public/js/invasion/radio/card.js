@@ -87,7 +87,8 @@ export class RadioCard {
     const bars = make('span', 'inv-radio-bars', head);
     bars.setAttribute('aria-hidden', 'true');
     for (let i = 0; i < 4; i++) make('i', '', bars);
-    make('span', 'inv-radio-call', head).textContent = CALLSIGN;
+    this.call = make('span', 'inv-radio-call', head);
+    this.call.textContent = CALLSIGN;
     this.text = make('p', 'inv-radio-text', this.root);
     this.track = make('span', 'inv-radio-time', this.root);
     this.track.setAttribute('aria-hidden', 'true');
@@ -105,6 +106,7 @@ export class RadioCard {
       this.serial = serial;
       if (message) {
         this.text.textContent = message.text;
+        this.call.textContent = message.call ?? CALLSIGN;
         root.dataset.tone = message.tone;
         root.style.setProperty('--inv-radio-ms', `${message.duration}ms`);
         // A new element restarts the countdown animation.

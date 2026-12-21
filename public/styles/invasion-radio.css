@@ -59,8 +59,31 @@
 body:has(#scoreboard.is-open) .inv-radio,
 body:has(.vb-conquest-hud:not([hidden]) :is(.cq-deploy, .cq-bigmap, .cq-rose):not([hidden])) .inv-radio,
 body:has(.vb-conquest-hud[data-fpv="true"]) .inv-radio { visibility: hidden; }
+/* Phones: the support panel and READY would cover wedges of the open comm rose. */
+.vb-touch-mode body:has(.vb-conquest-hud:not([hidden]) .cq-rose:not([hidden])) :is(.invb, .inv-ready, .inv-pings) { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   .inv-radio { transform: none; transition: opacity 120ms ease; }
   .inv-radio-bars i { animation: none; }
 }
+
+/* Orders to the allied squad (radio/pings.js): a chevron over the place they hold, brackets over the marked machine. */
+.inv-pings { position: fixed; inset: 0; z-index: calc(var(--z-menu, 100) - 20); pointer-events: none; overflow: hidden; }
+.inv-ping {
+  position: absolute; left: 0; top: 0; width: 0; height: 0; color: #7ef29a;
+  font: 800 10px/12px var(--font-ui, system-ui, sans-serif); letter-spacing: 1px; text-shadow: 0 1px 2px #000, 0 0 4px #000a;
+}
+.inv-ping[hidden] { display: none; }
+.inv-ping i {
+  position: absolute; left: -7px; top: -14px; width: 14px; height: 14px; box-sizing: border-box; transform: rotate(45deg);
+  border: solid currentColor; border-width: 0 3px 3px 0; filter: drop-shadow(0 1px 1px #000);
+}
+.inv-ping span { position: absolute; left: 0; top: -38px; padding: 2px 6px; transform: translateX(-50%); white-space: nowrap; background: #0b1016d9; border-radius: 3px; }
+.inv-ping span:empty { display: none; }
+.inv-ping[data-kind="mark"] { color: #ff8a3d; }
+.inv-ping[data-kind="mark"] i { left: -9px; top: -20px; width: 18px; height: 18px; border-width: 3px 0 0 3px; box-shadow: 5px 5px 0 -2px currentColor; transform: rotate(225deg); }
+.inv-ping[data-kind="mark"] span { top: -44px; }
+.vb-touch-mode .inv-ping { font-size: 9px; }
+body:has(#scoreboard.is-open) .inv-pings,
+body:has(.vb-conquest-hud:not([hidden]) :is(.cq-deploy, .cq-bigmap):not([hidden])) .inv-pings,
+body:has(.vb-conquest-hud[data-fpv="true"]) .inv-pings { visibility: hidden; }

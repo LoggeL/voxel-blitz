@@ -45,7 +45,10 @@ export class CommSystem {
     if (p.state !== 'alive' && !(down && kind === 'medic')) return false;
     if (now - (this.lastAt.get(id) ?? -Infinity) < this.rules.cooldownMs) return false;
     let ok = false;
-    if (kind === 'spot') ok = this.policy.roles?.intent?.(p, { type: 'spot' }) === true;
+    // Invasion: ORDER and FOLLOW ME (the RIDE segment) command the allied squad (invasion/allies/orders.js).
+    const ordered = this.policy.allies?.onComm(p, kind) ?? null;
+    if (ordered !== null) ok = ordered;
+    else if (kind === 'spot') ok = this.policy.roles?.intent?.(p, { type: 'spot' }) === true;
     else if (kind === 'order') ok = this.orderInSight(p);
     else if (COMM_RADIO.includes(kind)) { this.radio(p, kind); ok = true; }
     else ok = this.request(p, kind, now);
@@ -70,8 +73,9 @@ export class CommSystem {
     let vehicleId = null;
     if (kind === 'repair') {
       const hull = this.repairTarget(p, team);
-      if (!hull) return false;
-      vehicleId = String(hull.id);
+      // Invasion: with no hull around, the damaged wall or turret next to the player.
+      vehicleId = hull ? String(hull.id) : this.policy.allies?.repairTarget(p) ?? null;
+      if (!vehicleId) return false;
     }
     // The heal and resupply auras skip seated mates, and a seated player has its ride: on foot only.
     if ((kind === 'ride' || kind === 'ammo' || kind === 'medic') && p.vehicleId) return false;
@@ -119,6 +123,8 @@ export class CommSystem {
     if (request.vehicleId) {
       const v = this.vehicles?.get(request.vehicleId);
       if (v) return { x: v.x, y: v.y, z: v.z };
+      const s = this.policy.allies?.structureOf(request.vehicleId);
+      if (s && !s.done) return { x: s.x, y: s.y, z: s.z };
     }
     const p = this.policy._entity(request.by);
     if (!p) return null;
@@ -153,6 +159,8 @@ export class CommSystem {
       case 'ammo': return (this.policy.roles?.refilledAt?.(p) ?? -Infinity) > request.at;
       case 'repair': {
         const v = this.vehicles?.get(request.vehicleId);
+        const s = v ? null : this.policy.allies?.structureOf(request.vehicleId);
+        if (s) return s.done;
         return !v || !(v.hp > 0) || v.hp >= (vehicleMaxHp(v.type) || v.maxHp || 0);
       }
       case 'ride': return !!p.vehicleId;
@@ -162,6 +170,7 @@ export class CommSystem {
 
   /** Policy event tap: a heal or revive of a medic requester serves the request. */
   onEvent(kind, fields) {
+    this.policy.allies?.onEvent(kind, fields);
     if (kind !== 'heal' && kind !== 'revive') return;
     const request = this.requests.get(String(fields?.id));
     if (request?.kind === 'medic') request.served = true;
@@ -170,7 +179,9 @@ export class CommSystem {
   /** A human leader's order: the first living bot of the squad radios AFFIRMATIVE a moment later. */
   orderIssued(fields) {
     const leader = this.policy._entity(fields.by);
-    if (!leader || leader.bot || fields.flag == null) return;
+    if (!leader || leader.bot) return;
+    if (this.policy.allies) { this.policy.allies.onFlagOrder(leader, fields.flag); return; }
+    if (fields.flag == null) return;
     const mate = this.policy.squads.membersOf(fields.team, fields.squad)
       .map(id => this.policy._entity(id)).find(e => e?.bot && e.state === 'alive');
     if (mate) this.acks.push({ id: String(mate.id), squad: fields.squad, at: this.policy.now + this.rules.ackDelayMs });
@@ -191,6 +202,7 @@ export class CommSystem {
 
   rename(priorId, nextId) {
     const prior = String(priorId), next = String(nextId);
+    this.policy.allies?.onRename(prior, next);
     const request = this.requests.get(prior);
     if (request) { this.requests.delete(prior); request.by = next; this.requests.set(next, request); }
     for (const r of this.requests.values()) if (r.responder === prior) r.responder = null;

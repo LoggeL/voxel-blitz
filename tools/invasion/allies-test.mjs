@@ -278,6 +278,9 @@ const pick = (opts = {}) => {
   line.state = 'held'; line.capture = 0;
   wait(500);
   allies.replan();
+  eq(allies.task(), 'hold', 'right after the fall a player on the lost post is one who has not left yet');
+  wait(ALLY_RULES.boundMaxMs);
+  allies.replan();
   eq(allies.task(), 'retake', 'mid-wave the squad goes along with a player who walks onto a lost post');
   const settle = (x, z) => { stand(h, x, z); for (const b of bots()) stand(b, 185.5, 60.5); wait(500); allies.replan(); };
   settle(185.5, 60.5);

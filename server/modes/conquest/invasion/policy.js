@@ -449,6 +449,7 @@ export class InvasionPolicy extends ConquestPolicy {
     if (!this.fx.length) return;
     let list = this.fx;
     this.fx = [];
+    this.allies.onFx(list);
     if (list.length > MAX_SHOTS_PER_TICK) {
       let shots = 0;
       list = list.filter(row => row[0] !== 'shot' || ++shots <= MAX_SHOTS_PER_TICK);
@@ -505,6 +506,13 @@ export class InvasionPolicy extends ConquestPolicy {
   }
 
   // --- bots ----------------------------------------------------------------
+
+  /** The spot key marks a machine or a place for the allied squad (allies/orders.js). */
+  conquestIntent(player, intent) {
+    if (intent?.type !== 'spot' || this.phase !== 'live') return super.conquestIntent(player, intent);
+    const entity = this._entity(player);
+    return !!entity && !!this._state(entity) && this.allies.onSpot(entity);
+  }
 
   setBotDirector() { return true; }
   /** Target candidates of bots and bot gunners: soldiers and the units near them. */
@@ -700,6 +708,8 @@ export class InvasionPolicy extends ConquestPolicy {
         fallback: this.lines.fallbackSnapshot(), reclaim: this.lines.reclaimSnapshot(waves.phase),
         supply: this.economy.supply, ready: [...waves.ready], readyNeeded: this.humanCount(),
         boss: this.units.bossSnapshot(), calls: this.support.snapshot(),
+        // orders: [[player id, 'hold' | 'all' | 'follow', x, y, z, bots]], marks: [[unit n, player id]], only while there are any.
+        ...this.allies.snapshot(),
         ...(rows ? { structures: rows } : {}),
         // What "rebuild all" would cost and put back: { cost, patches, rows: [[kind, x, y, z, facing]] }.
         ...(plans ? { rebuild: plans } : {}),
