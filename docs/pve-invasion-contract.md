@@ -211,6 +211,7 @@ blocking structure as passable at a cost proportional to `hp / def.wallDps`.
   boss: null | { name, hp, maxHp,
                  parts: [{ id, alive, hp }],                  // hp: part health 0..1
                  cores?: [{ id, status, left }] },            // status 'armored' (left = parts still on) | 'closed' | 'exposed'
+                 phase?: { id, ms, of, share? },              // what it does on a clock: ms left of ms, share of the window's damage left
   structures: [...], calls: { [id]: { cost, readyAt } } }
 ```
 
@@ -363,6 +364,11 @@ Conquest contract 14. On top of the feedback wave:
   (`armored|closed|exposed`), only present with closed weak zones.
 - `match.conquest.invasion.closed = [{ side, through }]` and the fx row `['closure', line, side, waves, through]`
   for entries a destroyed fabricator keeps shut.
+- Warbands (`units/squads/`): a unit row has a 13th value `flags` only while it is set (1 leads a band, 2 its band has
+  lost its leader and has no orders, 4 breaking off); the 12th is then 100 on a unit that is not ascended. Fx row
+  `['band', event, leader, x, y, z, units]` with `lead|flank|assault|breach|hunt|retreat|regroup|disorder`.
+- `boss.phase.id`: ABBOT `aim|backblast|vent`, CATHEDRAL `kneel|heart|slam|march` (`march` counts down to the next
+  kneel), BASILICA `gate|furnace`. ABBOT custom events `vent warnMs ms`, `backblast x y z`, `shut`.
 - Enemy smoke: `lob` fx with style `smoke`; the cloud is the existing smoke field.
 
 ## As built (feedback wave, 17 Dec 2026)
