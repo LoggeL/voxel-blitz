@@ -217,6 +217,18 @@ export const LINES = Object.freeze({
     "They are digging in. Field turret ahead, take it down.",
     "Vigil turret is up. It will not move, so make it pay for that.",
   ]),
+  'sight.aegis': medium([
+    'See those masts? They feed the shield. Shoot the coils and the dome goes down.',
+    'Shield pylons around that fabricator. No pylons, no dome.',
+  ]),
+  'sight.bulwark': medium([
+    'BULWARK. It swats rockets out of the air. Empty it with a volley, or put a burst into the lens.',
+    'Point defence up there. Single rockets are wasted on it, so fire together.',
+  ]),
+  'sight.pod': medium([
+    'Drop pods! Get out of the rings and shoot them before the doors open.',
+    'They are dropping right on us. Hit the pods while they are still falling.',
+  ]),
   'sight.mason': medium([
     "Mason unit. It rebuilds what you break. Put it down first.",
     "Engineer on the field. If it reaches that gap, the heavies come across.",

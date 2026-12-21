@@ -159,9 +159,8 @@ ok(1 - whole(5).total / base[5].total <= 0.3 && whole(5).total <= Math.round(bas
 Object.assign(waves, { phase: 'build', wave: 4 });
 op.damage(at('south').id, 1e6);
 run(100);
-eq(op.closedSnapshot(5).map(c => c.side).sort(), ['center', 'north'], 'the last side stays open');
-ok(op.sideOpen(5, 'south'), 'the line never loses all entries');
-ok(fx('closure').some(row => row[1] === 5 && row[2] === 'south' && row[3] === 0), 'and says so');
+eq(op.closedSnapshot(5).map(c => c.side).sort(), ['center', 'north', 'south'], 'every side of a line can be shut');
+ok(fx('closure').some(row => row[1] === 5 && row[2] === 'south' && row[3] === OUTPOST_RULES.closeWaves), 'and it is announced like the others');
 // Open again once the second wave after is over.
 Object.assign(waves, { phase: 'build', wave: 6 });
 ok(!op.sideOpen(5, 'center'), 'the build phase before wave 7 is still shut');

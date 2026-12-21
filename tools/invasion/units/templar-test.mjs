@@ -103,7 +103,7 @@ const ray = (u, from, dir) => {
   return rayPlayerHitboxes(o, { x: t[0] - o[0], y: t[1] - o[1], z: t[2] - o[2] }, u.body, 30, { preferCore: true })?.zone ?? null;
 };
 
-eq([UNIT_DEFS.at(-1).id, unitCode('templar')], ['templar', 23], 'appended last');
+eq([UNIT_DEFS[23].id, unitCode('templar')], ['templar', 23], 'its wire code stays');
 
 // --- spin-up, burst, suppression, vent --------------------------------------------------------------------
 {

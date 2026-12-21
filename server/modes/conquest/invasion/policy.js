@@ -9,6 +9,7 @@ import { isUnitId } from '../../../../shared/invasion/wire.js';
 import { ConquestPolicy } from '../../conquest.js';
 import { createAllies } from './allies.js';
 import { createDestruction } from './destruction.js';
+import { createDropPods } from './droppods.js';
 import { createEmplacements } from './emplacements.js';
 import { createMasonry } from './masonry.js';
 import { createOutposts } from './outposts.js';
@@ -98,6 +99,7 @@ export class InvasionPolicy extends ConquestPolicy {
     this.destruction = createDestruction(this);
     this.wardamage = createWarDamage(this);
     this.outposts = createOutposts(this);
+    this.droppods = createDropPods(this);
     this.pickups = createPickups(this);
     this.finale = createFinale(this);
     this.report = createReport(this);
@@ -141,6 +143,7 @@ export class InvasionPolicy extends ConquestPolicy {
     this.destruction.reset();
     this.wardamage.reset();
     this.outposts.reset();
+    this.droppods.reset();
     this.pickups.reset();
     this.setpieces.reset();
     this.emplacements.reset();
@@ -310,7 +313,7 @@ export class InvasionPolicy extends ConquestPolicy {
   _threatDistance(x, z, radius = INVASION_RULES.deploy.hotRadius) {
     let best = Infinity;
     const reach = this.emplacements.range + 2 - radius;
-    for (const u of this.units.units.values()) best = Math.min(best, Math.hypot(u.x - x, u.z - z) - (u.def.static ? reach : 0));
+    for (const u of this.units.units.values()) best = Math.min(best, Math.hypot(u.x - x, u.z - z) - (u.type === 'vigil' ? reach : 0));
     return best;
   }
 
@@ -413,6 +416,7 @@ export class InvasionPolicy extends ConquestPolicy {
     this.destruction.tick(seconds);
     this.wardamage.tick(seconds);
     this.outposts.tick(seconds);
+    this.droppods.tick(seconds);
     this.pickups.tick(seconds);
     this.setpieces.tick(seconds);
     this.emplacements.tick();
@@ -659,6 +663,19 @@ export class InvasionPolicy extends ConquestPolicy {
       case 'push': return { ok: this.waves.forcePush(now), reason: 'phase' };
       // lose: the front command post falls now.
       case 'lose': return { ok: this.lines.forceLoss(), reason: 'phase' };
+      // pod:<x>_<z>: a drop pod with six acolytes and two scythes on (or beside) that spot.
+      case 'pod': {
+        const [x, z] = String(action.arg ?? '').split('_').map(Number);
+        return { ok: this.droppods.call({ x, z, units: ['acolyte', 'acolyte', 'scythe', 'acolyte', 'acolyte', 'scythe', 'acolyte', 'acolyte'] }), reason: 'spawn' };
+      }
+      // blow:<side> brings that fabricator of the front line down, blow:<side>_pylons only its shield.
+      case 'blow': {
+        const [side, part] = String(action.arg ?? '').split('_'), rec = this.outposts.list().find(r => r.alive && r.line === this.lines.front && r.side === side);
+        if (!rec) return { ok: false, reason: 'unknown' };
+        if (part) for (const u of this.outposts.defence(rec.id)?.pylons ?? []) this.units.kill(u);
+        else this.outposts.damage(rec.id, 1e6);
+        return { ok: true };
+      }
       case 'killall':
         for (const u of this.units.list()) this.units.kill(u);
         return { ok: true, reason: null };

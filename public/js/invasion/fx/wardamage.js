@@ -115,6 +115,8 @@ void main() {
   if ( grow <= 0.002 ) { ${CULL} }
   vec3 toCam = cameraPosition - iPos;
   float dist = max( length( toCam ), 0.001 );
+  // Right in front of the eye it thins out: a fire one stands in must not white out the screen.
+  grow *= iSize.w < 0.5 ? 0.12 + 0.88 * smoothstep( 2.0, 11.0, dist ) : smoothstep( 3.0, 22.0, dist );
   vInfo = vec4( iSize.z, iSize.w, grow, dist );
   if ( iSize.w < 0.5 ) {
     // Upright card turned toward the camera; far away it keeps a few pixels.
@@ -331,7 +333,7 @@ export const WAR_FX_SHADERS = Object.freeze({
 // ----------------------------------------------------------------------------------------------------- pools
 
 /** One instanced quad draw with its attribute arrays; `set` writes one instance. */
-function quads(name, capacity, layout, [vertexShader, fragmentShader], uniforms, renderOrder, corners) {
+export function quads(name, capacity, layout, [vertexShader, fragmentShader], uniforms, renderOrder, corners) {
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(corners, 3));
   geometry.setIndex([0, 1, 2, 0, 2, 3]);

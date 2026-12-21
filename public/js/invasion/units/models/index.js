@@ -23,11 +23,14 @@ import mason from './mason.js';
 import candle from './candle.js';
 import zealot from './zealot.js';
 import templar from './templar.js';
+import aegis from './aegis.js';
+import bulwark from './bulwark.js';
+import pod from './pod.js';
 import { withFootfall } from '../footfall.js';
 
 export const UNIT_MODELS = Object.freeze({
   mite, acolyte, scythe, moth, bellringer, warden, hound, cantor, deacon,
-  sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason, candle, zealot, templar,
+  sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason, candle, zealot, templar, aegis, bulwark, pod,
 });
 
 for (const model of Object.values(UNIT_MODELS)) withFootfall(model);

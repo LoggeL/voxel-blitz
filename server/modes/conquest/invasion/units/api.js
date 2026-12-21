@@ -806,6 +806,7 @@ export function createApi(system) {
       u.stateUntil = ms > 0 ? engine.now + ms : 0;
     },
 
+    policy,
     fx(kind, ...args) { policy.fx.push([kind, ...args]); },
     custom(u, name, ...args) { policy.fx.push(['custom', u.n, u.code, name, ...args]); },
 

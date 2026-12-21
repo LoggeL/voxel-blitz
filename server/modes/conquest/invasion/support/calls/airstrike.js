@@ -37,8 +37,10 @@ export default {
   tick(call, _dt, ctx) {
     const d = call.data, now = ctx.engine.now;
     while (d.dropped < d.bombs.length && now >= call.at + d.bombs[d.dropped].t) {
-      const b = d.bombs[d.dropped++];
-      blast(ctx, callerOf(call, ctx), b.x, ctx.api.groundY(b.x, b.z) + 1.2, b.z, { radius: AIRSTRIKE.radius,
+      const b = d.bombs[d.dropped++], y = ctx.api.groundY(b.x, b.z) + 1.2;
+      // A fabricator's BULWARK shoots a few out of the air, its dome takes the ones that fall on it.
+      if (ctx.policy.outposts?.stopsBomb(b.x, y, b.z)) continue;
+      blast(ctx, callerOf(call, ctx), b.x, y, b.z, { radius: AIRSTRIKE.radius,
         damage: AIRSTRIKE.damage, key: 'airstrike', style: 'airstrike', terrain: AIRSTRIKE.crater, blocks: AIRSTRIKE.blocks });
     }
     return d.dropped < d.bombs.length;

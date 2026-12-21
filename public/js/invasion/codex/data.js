@@ -118,6 +118,24 @@ const COPY = {
     blurb: "A gun the Choir bolts into ground it has taken.",
     tip: "It cannot move: break it from cover or with explosives.",
   },
+  aegis: {
+    role: 'Shield generator',
+    blurb: 'A mast beside a fabricator. All of them together feed the dome that stops shots from outside.',
+    tip: 'Shoot the open coil with anything. When the last one falls, so does the dome.',
+    zones: { core: 'Coil' },
+  },
+  bulwark: {
+    role: 'Point defence',
+    blurb: 'Shoots rockets, missiles, grenades and shells out of the air around a fabricator. Never fires at soldiers.',
+    tip: 'Four rounds, then a long reload: fire a volley, blind it with smoke, or jam it with a burst into the lens.',
+    zones: { core: 'Tracking lens' },
+  },
+  pod: {
+    role: 'Drop pod',
+    blurb: 'Comes down from orbit onto the ground marked by a ring and lets a squad out.',
+    tip: 'Leave the ring. Shoot it before the doors open: part of its load dies with every hit.',
+    zones: { core: 'Braking engine' },
+  },
   mason: {
     role: "Combat engineer",
     blurb: "Rebuilds bridges, levels the road for the big machines and raises field turrets.",
