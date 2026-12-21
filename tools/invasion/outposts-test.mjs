@@ -143,7 +143,8 @@ run(4500);
   waves.spawnOne = real;
   Object.assign(waves, { queue: [], pushLeft: 0 });
   eq(used.length, 12, 'groups still enter');
-  ok(!used.includes('center') && used.every(s => line.spawns.some(r => r.side === s)), 'nobody enters from the closed side');
+  ok(!used.includes('center'), 'nobody enters from the closed side');
+  ok(used.includes('back') && used.includes('north'), 'its units come from the back centre, the open side stays in use');
 }
 
 // --- never all sides --------------------------------------------------------------

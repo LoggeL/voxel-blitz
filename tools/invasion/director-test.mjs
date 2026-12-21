@@ -153,7 +153,7 @@ run(300);
   clear();
   ok(runUntil(() => waves.pushIndex === 1, 2000) < 2000, 'a beaten push calls the next');
   const before = entered.length;
-  run(R.director.lullMs - 1500);
+  run(waves.pushAt - game.now - 1500);
   eq(entered.length, before, 'after a lull');
   ok(runUntil(() => entered.length > before, 5000) < 5000, 'push 2 enters');
   run(TICK_MS * 3);

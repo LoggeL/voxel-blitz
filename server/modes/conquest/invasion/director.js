@@ -5,6 +5,7 @@ import { UNIT_DEFS } from '../../../../shared/invasion/units/index.js';
 import { INVASION_RULES, WAVE_PLANS, eliteChance, teamScale, threatLevel, waveBudget } from '../../../../shared/invasion/rules.js';
 import { mulberry32 } from '../../../../shared/noise.js';
 import { OUTPOST_RULES } from './outposts.js';
+import { Pacing } from './pacing.js';
 
 /** A wave's last stragglers are removed once all of them stood this long: no move, no shot, no hit, no wall damage, nobody on the post. */
 const STALL_MS = 45000;
@@ -14,6 +15,22 @@ const STALL_MAX_MS = 180000;
 const UNPLACEABLE_MS = 60000;
 /** A unit this far from the objective that still closes in on it is on the march: STALL_MAX_MS waits for it. */
 const MARCH_BEYOND = 60;
+
+/** Drop pods of a push: light ground units of its own strength that land close to the line instead of walking in. */
+export const POD_RULES = Object.freeze({
+  /** [from wave, pods per push]; the first push of a wave always walks. */
+  waves: Object.freeze([[3, 1], [7, 2], [11, 3]].map(row => Object.freeze(row))),
+  load: 5,
+  cost: 6,
+  /** ms after the push starts to enter, and between its pods. */
+  afterMs: 7000, gapMs: 3500,
+  /** Metres in front of the post, and how far off its middle by side. */
+  ahead: Object.freeze([45, 75]), aside: 55, jitter: 16,
+  /** No pod is called this close to a soldier. */
+  clearance: 14,
+});
+/** Units of a shut side come in from the back centre: at most this far east of the front post. */
+const BACK_REACH = 215;
 
 const defOf = id => UNIT_DEFS.find(d => d.id === id) ?? null;
 const MIRROR = { north: 'south', south: 'north' };
@@ -104,6 +121,7 @@ export function composeWave(wave, humans, rand, opts) {
 export class Director {
   constructor(policy) {
     this.policy = policy;
+    this.pacing = new Pacing();
     this.reset();
   }
 
@@ -142,6 +160,8 @@ export class Director {
     this.hitAt = 0;
     this.stallAt = 0;
     this.stallWalls = 0;
+    this.pods = [];
+    this.pacing.reset();
   }
 
   start(now) {
@@ -166,6 +186,7 @@ export class Director {
     this.phaseStartedAt = now;
     this.phaseEndsAt = now + ms;
     this.queue = [];
+    this.pods = [];
     this.pushLeft = 0;
     this.total = 0;
     this.holdUsed = 0;
@@ -184,6 +205,9 @@ export class Director {
     this.plan = this._plan(this.wave);
     this.queue = this.plan.pushes.flatMap(push => push.units);
     this.total = this.queue.length;
+    this.pods = [];
+    this.pacing.startWave(this.wave, waveBudget(this.wave, this.policy.humanCount(), this.policy.allyCount?.() ?? 0,
+      INVASION_RULES, this.policy.difficultyRules?.budget ?? 1));
     // Ahead of time, so the way from the back is mapped when the big one steps out.
     const back = this.policy.layout?.bossEntry;
     if (back && this.queue.some(type => this._fromTheBack(defOf(type)))) this._coverNav(back);
@@ -204,11 +228,94 @@ export class Director {
     this.pushLeft += push.units.length;
     this.pushCut = 0;
     this._trim(push, this.pushLeft - push.units.length, this.pushLeft);
+    const stress = this.stress(now);
+    if (index > 0) this._reinforce(push, this.pacing.draw(stress));
     this.pushSize = this.pushLeft;
-    this.pushAt = Math.max(this.holdUntil, now + (index === 0 ? rules.firstSpawnMs : rules.lullMs));
+    const lull = index === 0 ? rules.firstSpawnMs : this.pacing.lullMs(stress);
+    this.pushAt = Math.max(this.holdUntil, now + lull);
+    if (index > 0) this._planPods(push);
     this.nextGroupAt = this.pushAt;
     this.blockedSince = null;
     this.policy.fx.push(['push', index + 1, this.plan.pushes.length, push.sides, Math.round(this.pushAt - now)]);
+  }
+
+  /** 0 calm .. 1 breaking: how hard the wave presses on the team (pacing.js). */
+  stress(now) {
+    const front = this.policy.lines?.frontLine();
+    return this.pacing.stress(now, front && front.state !== 'lost' ? front.capture : 0);
+  }
+
+  onSoldierLost(now) { this.pacing.soldierLost(now, this.policy.humanCount() + (this.policy.allyCount?.() ?? 0)); }
+
+  /** Units of the wave that have not set foot on the ground: queued, waiting for a pod or inside one. */
+  get waiting() { return this.queue.length + this.pods.reduce((n, pod) => n + pod.units.length, 0) + this.podUnits; }
+
+  /** Units still on their way down in drop pods. */
+  get podUnits() { return this.policy.droppods?.pending ?? 0; }
+
+  /** Reserves worth `points` for a push the team has earned by holding too easily: more of what the push is made of. */
+  _reinforce(push, points) {
+    const spec = WAVE_PLANS[this.wave - 1]?.pushes[this.pushIndex];
+    if (!(points > 0) || !spec) return;
+    const units = this.policy.units, rand = () => units.rand();
+    const mix = Object.entries(spec.mix).map(([id, weight]) => ({ def: defOf(id), weight }))
+      .filter(o => o.def && !o.def.boss && !o.def.static && o.def.unlockWave <= this.wave && o.def.id !== INVASION_RULES.director.miniboss);
+    const extra = [];
+    let left = points;
+    // One heavy at most, when the portion pays for it: the surprise the lull was for.
+    const heavies = mix.filter(o => o.def.cost >= INVASION_RULES.director.heavyCost && o.def.cost <= left);
+    if (heavies.length) { const { def } = heavies[Math.floor(rand() * heavies.length)]; extra.push(def.id); left -= def.cost; }
+    const light = mix.filter(o => o.def.cost < INVASION_RULES.director.heavyCost);
+    while (light.length && extra.length < 40) {
+      const options = light.filter(o => o.def.cost <= left);
+      if (!options.length) break;
+      let pick = rand() * options.reduce((n, o) => n + o.weight, 0), chosen = options[options.length - 1];
+      for (const o of options) { pick -= o.weight; if (pick <= 0) { chosen = o; break; } }
+      extra.push(chosen.def.id);
+      left -= chosen.def.cost;
+    }
+    if (!extra.length) return;
+    this.queue.splice(this.pushLeft, 0, ...extra);
+    this.pushLeft += extra.length;
+    this.total += extra.length;
+    this.policy.fx.push(['reserves', extra.length]);
+  }
+
+  /** Take the loads of this push's drop pods out of its queue; _stepPods calls them down. */
+  _planPods(push) {
+    if (!this.policy.droppods) return;
+    let count = 0;
+    for (const [from, n] of POD_RULES.waves) if (this.wave >= from) count = n;
+    for (let i = 0; i < count; i++) {
+      const load = [];
+      for (let k = this.pushLeft - 1; k >= 0 && load.length < POD_RULES.load; k--) {
+        const def = defOf(this.queue[k]);
+        // Newcomers are shown walking in.
+        if (!def || def.cost > POD_RULES.cost || def.nav === 'air' || (this.plan.fresh.includes(def.id) && !this.introduced.has(def.id))) continue;
+        load.push(def.id);
+        this.queue.splice(k, 1);
+        this.pushLeft--;
+      }
+      if (load.length < 3) { this.queue.splice(this.pushLeft, 0, ...load); this.pushLeft += load.length; return; }
+      this.pods.push({ at: this.pushAt + POD_RULES.afterMs + i * POD_RULES.gapMs, side: push.sides[i % push.sides.length], units: load, tries: 0 });
+    }
+  }
+
+  _stepPods(now) {
+    const pod = this.pods[0];
+    if (!pod || now < Math.max(pod.at, this.holdUntil)) return;
+    const units = this.policy.units, line = this.policy.lines.frontLine()?.def;
+    if (!line || units.mobileCount + this.podUnits + pod.units.length > this.aliveCap) { pod.at = now + 1500; return; }
+    const r = POD_RULES, [near, far] = r.ahead;
+    const x = line.post.x + near + units.rand() * (far - near);
+    const z = line.post.z + (pod.side === 'north' ? -r.aside : pod.side === 'south' ? r.aside : 0) + (units.rand() * 2 - 1) * r.jitter;
+    if (this._clearOfSoldiers(x, z, r.clearance) && this.policy.droppods.call({ x, z, units: pod.units })) { this.pods.shift(); return; }
+    pod.at = now + 700;
+    if (++pod.tries < 8) return;
+    // Nowhere to land: they walk after all.
+    this.pods.shift();
+    this.queue.unshift(...pod.units);
+    this.pushLeft += pod.units.length;
   }
 
   /** Closed sides of the front line (a fabricator went down, outposts.js). */
@@ -276,6 +383,7 @@ export class Director {
   /** A command post fell: the Choir regroups first, and a build phase leaves time to dig in. */
   onLineLost(now) {
     this.lineLost = true;
+    this.pacing.lineLost(now);
     this.activeAt = this.hitAt = now;
     this.holdUntil = now + INVASION_RULES.capture.fallbackMs;
     if (this.phase === 'assault') {
@@ -305,6 +413,7 @@ export class Director {
     if (this.phase === 'build') { this._assault(now); return true; }
     if (this.phase === 'assault') {
       this.queue = [];
+      this.pods = [];
       this.pushLeft = 0;
       for (const u of this.policy.units.list()) this.policy.units.kill(u, { silent: true });
       return true;
@@ -327,6 +436,7 @@ export class Director {
     this.phase = phase;
     this.phaseEndsAt = null;
     this.queue = [];
+    this.pods = [];
     this.pushLeft = 0;
   }
 
@@ -350,10 +460,12 @@ export class Director {
     }
     if (this.phase !== 'assault') return null;
     const units = this.policy.units;
+    if (this.pods.length) this._stepPods(now);
     if (this.queue.length) {
       this._stepPushes(now);
       return null;
     }
+    if (this.pods.length || this.podUnits > 0) { this.activeAt = this.hitAt = now; return null; }
     if (units.mobileCount > 0) { this._unstall(now); return null; }
     this.lastWaveHeld = !this.lineLost;
     if (this.wave >= INVASION_RULES.waves) return 'cleared';
@@ -380,8 +492,8 @@ export class Director {
       return;
     }
     if (this.pushIndex >= last) { this.pushLeft = this.queue.length; return; }
-    const alive = this.policy.units.mobileCount;
-    if (overdue || alive <= Math.max(3, Math.ceil(this.pushSize * rules.pushClearShare))) this._startPush(this.pushIndex + 1, now);
+    const alive = this.policy.units.mobileCount + this.podUnits;
+    if (overdue || alive <= Math.max(3, Math.ceil(this.pushSize * this.pacing.clearShare(this.stress(now))))) this._startPush(this.pushIndex + 1, now);
   }
 
   get aliveCap() {
@@ -425,14 +537,12 @@ export class Director {
     const line = this.policy.lines.frontLine()?.def;
     if (!line) return;
     this.nextGroupAt = now + rules.groupEveryMs;
-    // A side whose fabricator was blown up sends nobody for the rest of the wave (outposts.js).
+    // A side whose fabricator was blown up (outposts.js) feeds nobody: its units walk in from the back centre.
     const open = s => this.policy.outposts?.sideOpen(line.n, s) !== false;
-    const planned = this.plan?.pushes[this.pushIndex]?.sides ?? [];
-    const rects = (line.spawns ?? []).filter(r => open(r.side));
-    let sides = planned.filter(open);
-    if (planned.length && !sides.length) sides = rects.map(r => r.side);
-    const side = sides.length ? sides[this.turn++ % sides.length] : null;
-    const rect = rects.find(r => r.side === side) ?? (rects.length ? rects[Math.floor(units.rand() * rects.length)] : null);
+    const planned = this.plan?.pushes[this.pushIndex]?.sides ?? [], rects = line.spawns ?? [];
+    let side = planned.length ? planned[this.turn++ % planned.length] : null;
+    let rect = rects.find(r => r.side === side) ?? (rects.length ? rects[Math.floor(units.rand() * rects.length)] : null);
+    if (rect && !open(rect.side)) { rect = this.backEntry(line); side = 'center'; }
     const size = Math.round(rules.groupSize + rules.groupPerScale * this.scale), cap = this.aliveCap;
     const safe = this.blockedSince === null || now - this.blockedSince < rules.spawnPatienceMs;
     let released = 0, taken = 0;
@@ -464,6 +574,16 @@ export class Director {
         this.blockedSince = null;
       }
     }
+  }
+
+  /** Where units of a shut side enter `line`: open ground in the middle, further back than its own entries. */
+  backEntry(line) {
+    const back = this.policy.layout?.bossEntry, centre = line.spawns?.find(r => r.side === 'center') ?? line.spawns?.[0] ?? null;
+    if (!back) return centre && { ...centre, side: 'back' };
+    const x = Math.min(back.x, line.post.x + BACK_REACH);
+    const rect = x >= back.x ? { ...back, side: 'back' } : { side: 'back', x: Math.max(x, centre?.x ?? x), z: centre?.z ?? line.post.z - 10, w: 16, d: 20 };
+    this._coverNav(rect);
+    return rect;
   }
 
   /** Bosses and the miniboss start at the map's boss entry, not at the front's entries. */

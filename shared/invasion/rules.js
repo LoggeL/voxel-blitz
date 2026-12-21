@@ -96,11 +96,8 @@ export const INVASION_RULES = Object.freeze({
     heavyShare: 0.6,
     /** Units alive at once: min(maxAlive, base + perWave*wave + perScale*teamScale). */
     alive: Object.freeze({ base: 46, perWave: 3, perScale: 16 }),
-    /** Warning before the first push of a wave, and the lull before each later one. */
+    /** Warning before the first push of a wave. Lulls and overlap of the later ones: server/modes/conquest/invasion/pacing.js. */
     firstSpawnMs: 4000,
-    lullMs: 9000,
-    /** The next push is called once this share of the last one is left, or after pushMaxMs. */
-    pushClearShare: 0.25,
     // Long enough for a push to walk in from its entries, 130 to 190 m out.
     pushMaxMs: 95000,
     /** A push walks in as groups of `groupSize + groupPerScale*teamScale` units. */

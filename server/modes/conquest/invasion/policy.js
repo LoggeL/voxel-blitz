@@ -455,6 +455,7 @@ export class InvasionPolicy extends ConquestPolicy {
     // A deploy screen left to time out re-deploys at the front, not at the rear line chosen in an earlier life.
     const last = victim?.bot || victim?.unitBody ? null : this.deploy.state(String(victim?.id)).lastValid;
     if (last) last.spawn = 'hq';
+    if (!victim?.unitBody && victim?.id !== undefined && this.phase === 'live') this.waves.onSoldierLost(this.now);
     // Score, ribbons and revive bookkeeping know soldiers only.
     return super.onPlayerDeath(victim, killer?.unitBody ? null : killer, context);
   }
@@ -652,7 +653,7 @@ export class InvasionPolicy extends ConquestPolicy {
         wave: waves.wave, waves: INVASION_RULES.waves, phase: waves.phase, difficulty: this.difficulty,
         phaseEndsAt: Number.isFinite(waves.phaseEndsAt) ? Math.round(waves.phaseEndsAt) : null,
         front: this.lines.front, lines: this.lines.snapshot(),
-        hostiles: { alive: this.units.mobileCount, queued: waves.queue.length }, threat: waves.threat,
+        hostiles: { alive: this.units.mobileCount, queued: waves.waiting }, threat: waves.threat,
         // waveName, character, total, fresh, push (assault) and next (build phase forecast).
         ...waves.snapshot(this.now),
         // The front line's entries that a destroyed fabricator keeps shut: [{ side, through }], through = the last wave.

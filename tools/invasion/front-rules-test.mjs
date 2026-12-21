@@ -128,6 +128,8 @@ policy.lines.setFront(5);
 run(28000);
 eq(standing().map(r => r.side).sort(), ['center', 'north', 'south'], 'line 5 stands again');
 
+// The cut is measured without the pacing's reserves (pacing-test.mjs).
+waves.pacing.draw = () => 0;
 const base = { 5: whole(5), 6: whole(6), 8: whole(8) };
 ok(base[6].bosses >= 1, 'wave 6 brings its miniboss');
 // Mid-push: the center push is out when its forge goes.
