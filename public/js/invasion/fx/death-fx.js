@@ -14,7 +14,9 @@
 const RATION = 3, REFILL = 4.5;       // fireballs in a burst, and per second after it
 const SPARK = 0xffc061, HOT = 0xff7a1a, ICHOR = 0xff8a1e, OIL = 0x14100c;
 const FAR = 140;
-const GRIT = [0.42, 0.39, 0.34], CHAR = [0.07, 0.065, 0.06];
+/** Darker than the presets: under the map's light those read as white steam. */
+const GRIT = [0.3, 0.275, 0.235], CHAR = [0.07, 0.065, 0.06], ASH = [0.17, 0.16, 0.15];
+const DUST = { color0: GRIT, color1: GRIT, alpha: 0.6 }, SMOKE = { color0: CHAR, color1: ASH, alpha: 0.75 };
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const spread = r => (Math.random() * 2 - 1) * r;
@@ -39,7 +41,7 @@ export function createDeathFx(ctx, fx, shards) {
       return true;
     }
     fx.sparks(x, y, z, Math.round(5 + radius * 3), { color: HOT, speed: 6 + radius, size: 1.1, life: 0.5 });
-    fx.emit('smoke', at(x, y, z), { count: Math.round(2 + radius), scale: 0.4 + radius * 0.16 });
+    fx.emit('smoke', at(x, y, z), { count: Math.round(2 + radius), scale: 0.4 + radius * 0.16, ...SMOKE });
     fx.shakeAt(x, y, z, radius * 0.6);
     return false;
   }
@@ -70,7 +72,7 @@ export function createDeathFx(ctx, fx, shards) {
       shards?.burst(x, y, z, { count: Math.round(1 + big * 1.6), size: 0.34 * big, force: 0.75, dx: nx / l, dz: nz / l, vx: unit.vx || 0, vz: unit.vz || 0, up: 0.7, soot: 0.15 * step });
       fx.sparks(x, y, z, Math.round(9 * big), { color: SPARK, speed: 7, size: 1.05, life: 0.4 });
       fx.sparks(x, y, z, Math.round(4 * big), { color: HOT, speed: 4, size: 1.3, life: 0.6 });
-      fx.emit('smoke', at(x, y, z), { count: Math.round(1 + big), scale: 0.4 * big });
+      fx.emit('smoke', at(x, y, z), { count: Math.round(1 + big), scale: 0.4 * big, ...SMOKE });
     },
 
     death(unit, fate) {
@@ -84,7 +86,7 @@ export function createDeathFx(ctx, fx, shards) {
         fx.sparks(unit.x, mid, unit.z, Math.round(14 * big), { color: HOT, speed: 8 + big * 2, size: 1.25, life: 0.6 });
         if (near) {
           shards?.burst(unit.x, mid, unit.z, { count: Math.round(5 + 4 * big * k), size: 0.26 * Math.sqrt(big) + 0.1, force: 0.9 + 0.35 * k, dx: fate.dx * 0.7, dz: fate.dz * 0.7, vx: (unit.vx || 0) * 0.6, vz: (unit.vz || 0) * 0.6, soot: 0.4 });
-          fx.emit('smoke', at(unit.x, mid, unit.z), { count: Math.round(3 + 2 * big), scale: 0.6 * big });
+          fx.emit('smoke', at(unit.x, mid, unit.z), { count: Math.round(3 + 2 * big), scale: 0.6 * big, ...SMOKE });
           fx.emit('ember', at(unit.x, mid, unit.z), { count: Math.round(6 * big), scale: 0.7 });
           soot(unit.x, unit.y, unit.z, 1.1 + def.radius * 1.6, 0.75);
         }
@@ -94,7 +96,7 @@ export function createDeathFx(ctx, fx, shards) {
         drops(unit.x, unit.y + 0.2, unit.z, 16 * big, OIL, { speed: 5, gravity: 18, size: 0.07, life: 1.2, debris: true, spread: 0.3, radial: 7 });
         fx.sparks(unit.x, unit.y + 0.3, unit.z, Math.round(16 * big), { color: ICHOR, speed: 7, size: 1, life: 0.4 });
         shards?.burst(unit.x, unit.y + 0.3, unit.z, { count: Math.round(5 + 3 * big), size: 0.24, force: 0.8, up: 0.5, soot: 0.3 });
-        fx.emit('dust', at(unit.x, unit.y + 0.2, unit.z), { count: 6, scale: 0.7 });
+        fx.emit('dust', at(unit.x, unit.y + 0.2, unit.z), { count: 6, scale: 0.7, ...DUST });
         soot(unit.x, unit.y, unit.z, 1 + def.radius, 0.6);
         return;
       }
@@ -108,7 +110,7 @@ export function createDeathFx(ctx, fx, shards) {
       fx.sparks(x, y, z, Math.round(8 * Math.sqrt(big)), { color: SPARK, speed: 7, size: 1, life: 0.35 });
       if (!near) return;
       if (fate.how === 'ragdoll') soot(unit.x + fate.dx * h * 0.45, unit.y, unit.z + fate.dz * h * 0.45, 0.7 + def.radius * 1.2, 0.55);
-      fx.emit('smoke', at(x, y, z), { count: 2, scale: 0.45 * Math.sqrt(big) });
+      fx.emit('smoke', at(x, y, z), { count: 2, scale: 0.45 * Math.sqrt(big), ...SMOKE });
       shards?.burst(x, y, z, { count: fate.limb >= 0 ? 4 : 2, size: 0.2 * Math.sqrt(big), force: 0.6, dx: fate.dx, dz: fate.dz, vx: (unit.vx || 0) * 0.6, vz: (unit.vz || 0) * 0.6 });
     },
 
@@ -118,7 +120,7 @@ export function createDeathFx(ctx, fx, shards) {
       blast(x, y, z, (0.9 + 0.7 * k) * big + 0.4, 'core');
       fx.sparks(x, y, z, Math.round(12 * big), { color: HOT, speed: 9 + big, size: 1.4, life: 0.7 });
       shards?.burst(x, y, z, { count: Math.round(3 + 2 * big), size: 0.3 * big, force: 0.9 + 0.2 * big, soot: 0.4 });
-      fx.emit('smoke', at(x, y, z), { count: Math.round(3 * big), scale: 0.6 * big });
+      fx.emit('smoke', at(x, y, z), { count: Math.round(3 * big), scale: 0.6 * big, ...SMOKE });
       fx.shakeAt(x, y, z, 2 * big);
     },
 
@@ -130,15 +132,15 @@ export function createDeathFx(ctx, fx, shards) {
         blast(unit.x, y, unit.z, 1.1 + def.height * 0.7, 'core');
         fx.sparks(unit.x, y, unit.z, Math.round(16 * big), { color: HOT, speed: 9, size: 1.2, life: 0.5 });
         shards?.burst(unit.x, y, unit.z, { count: 7, size: 0.24, force: 0.9, vx: unit.vx * 0.5, vz: unit.vz * 0.5, soot: 0.4 });
-        fx.emit('dust', at(unit.x, y, unit.z), { count: 6, scale: 0.8 });
+        fx.emit('dust', at(unit.x, y, unit.z), { count: 6, scale: 0.8, ...DUST });
         soot(unit.x, unit.y, unit.z, 1.3, 0.7);
-      } else if (fate.how === 'settle') fx.emit('dust', at(unit.x, unit.y + 0.15, unit.z), { count: 3, scale: 0.5 * big });
+      } else if (fate.how === 'settle') fx.emit('dust', at(unit.x, unit.y + 0.15, unit.z), { count: 3, scale: 0.5 * big, ...DUST });
     },
 
     bounce(body, speed) {
       const y = body.y - Math.min(body.radius * 0.6, 1.5), k = clamp(body.radius, 0.4, 3);
       if (distance(body.x, y, body.z) > FAR * 0.7) return;
-      fx.emit('dust', at(body.x, y, body.z), { count: Math.round(1 + 2 * k), scale: 0.35 + 0.35 * k, color0: GRIT, color1: GRIT });
+      fx.emit('dust', at(body.x, y, body.z), { count: Math.round(1 + 2 * k), scale: 0.35 + 0.35 * k, ...DUST });
       if (speed > 4) fx.sparks(body.x, y + 0.1, body.z, Math.round(3 + 3 * k), { color: SPARK, speed: 4 + k, size: 0.9, life: 0.3 });
       if (k > 1.2 && speed > 4) fx.shakeAt(body.x, y, body.z, k * 1.2);
     },

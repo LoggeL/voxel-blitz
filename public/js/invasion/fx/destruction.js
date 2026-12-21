@@ -31,7 +31,8 @@ const CRUSH = [
   { color: 0x7a5a34, count: 14, size: 0.12, speed: 6, dust: 4 },
   { color: 0x8d8a83, count: 16, size: 0.14, speed: 5, dust: 9 },
 ];
-const DUST_STONE = [0.6, 0.56, 0.49];
+/** Ground dust stays dark and thin: it stacks from several emitters and must not hide the wreck in it. */
+const DUST_STONE = [0.4, 0.365, 0.315], DUST_ALPHA = 0.5;
 
 const isLarge = def => !!def && (def.boss === true || def.radius >= 0.75 || def.height >= 2.6);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -238,7 +239,7 @@ export function create(ctx) {
   const blast = (x, y, z, radius, style, force = false) => ctx.fx?.blast(x, y, z, radius, style, force);
   const plates = (x, y, z, count, size, force) => ctx.fx?.plates(x, y, z, { count, size, force, soot: 0.45 });
   const dust = (x, y, z, count, scale, color) => ctx.fx?.emit('dust', [x, y, z], {
-    count, scale, speed: 1.6, life: 1.6, jitter: scale, ...(color ? { color0: color, color1: color } : {}),
+    count, scale, speed: 1.6, life: 1.6, jitter: scale, alpha: DUST_ALPHA, ...(color ? { color0: color, color1: color } : {}),
   });
 
   function addWreck(x, y, z, yaw, width, height, life, fire) {
@@ -339,7 +340,7 @@ export function create(ctx) {
         const a = i / 7 * Math.PI * 2;
         dust(x + Math.cos(a) * size * 0.8, y + 0.8, z + Math.sin(a) * size * 0.8, Math.round(3 + size), 1.4 + size * 0.5, DUST_STONE);
       }
-      source('dust', [x, y + 1.5, z], 5 + size, 6, { scale: 1 + size * 0.45, jitter: size * 0.9, color0: DUST_STONE, color1: DUST_STONE });
+      source('dust', [x, y + 1.5, z], 5 + size, 6, { alpha: DUST_ALPHA, scale: 1 + size * 0.45, jitter: size * 0.9, color0: DUST_STONE, color1: DUST_STONE });
       ctx.fx?.shakeAt(x, y + 1, z, size * 3);
     });
   }
@@ -350,8 +351,8 @@ export function create(ctx) {
     heaps.push({ x, y, z, radius, height, seconds, at: time });
     if (distanceTo(x, z) > CAPS.range) return;
     ctx.fx?.shakeAt(x, y + 2, z, radius * 2.2);
-    source('dust', [x, y + 1 + height * 0.3, z], 6 + radius, seconds + 1.5,
-      { scale: 1 + radius * 0.28, jitter: radius * 0.8, color0: DUST_STONE, color1: DUST_STONE });
+    source('dust', [x, y + 1 + height * 0.3, z], big ? 6 + radius : 4, seconds + (big ? 1.5 : 0.3),
+      { alpha: DUST_ALPHA, scale: 1 + radius * 0.28, jitter: radius * 0.8, color0: DUST_STONE, color1: DUST_STONE });
     const steps = Math.min(16, Math.ceil(seconds / 0.18));
     for (let i = 0; i < steps; i++) {
       after(i * seconds / steps, () => {
@@ -366,7 +367,7 @@ export function create(ctx) {
       const puffs = big ? 14 : 7;
       for (let i = 0; i < puffs; i++) {
         const a = i / puffs * Math.PI * 2;
-        dust(x + Math.cos(a) * (radius + 1), y + 0.5, z + Math.sin(a) * (radius + 1), big ? 7 : 4, 1.5 + radius * 0.25, DUST_STONE);
+        dust(x + Math.cos(a) * (radius + 1), y + 0.5, z + Math.sin(a) * (radius + 1), big ? 7 : 2, 1.5 + radius * 0.25, DUST_STONE);
       }
       source('smokeColumn', [x, y + height + 0.5, z], big ? 4 : 1.2 + radius * 0.2, big ? 150 : 35 + radius * 6,
         { scale: big ? 2.4 : 0.6 + radius * 0.18, jitter: radius * 0.3, near: true });

@@ -31,10 +31,12 @@ export const SHED = Object.freeze({
   cathedral: ['bannerL', 'pipesR', 'bannerR', 'pipesL'], basilica: ['bannerR', 'bannerL'],
 });
 
+const BURN_EDGE = 'unitBurn * 2.5';
 const SOOT_EVEN = 'unitScorch * ( vSurf.w > 0.5 ? 0.9 : 0.72 )';
 /**
  * Soot on the unit material (kit.js) in patches that grow together instead of an even grey: at a third of the
- * scorch channel single plates are black, at 1 the unit is charcoal. Applied once, before the first compile.
+ * scorch channel single plates are black, at 1 the unit is charcoal. What dissolves while it is sooted crumbles
+ * with a faint ember edge, not with the white-hot one. Applied once, before the first compile.
  */
 export function patchSoot(material) {
   const base = material.onBeforeCompile, key = material.customProgramCacheKey?.() ?? 'invasion-unit';
@@ -42,6 +44,7 @@ export function patchSoot(material) {
     base?.call(this, shader, renderer);
     if (!shader.fragmentShader.includes(SOOT_EVEN) || !shader.fragmentShader.includes('#include <packing>')) return;
     shader.fragmentShader = shader.fragmentShader.replace(SOOT_EVEN, '( vSurf.w > 0.5 ? unitScorch * 0.9 : unitSoot( vUnitLocal, unitScorch ) )')
+      .replace(BURN_EDGE, 'unitBurn * mix( 2.5, 0.12, min( 1.0, unitScorch * 1.6 ) )')
       .replace('#include <packing>', `#include <packing>
 float sootNoise( vec3 p ) {
   vec3 i = floor( p ), f = fract( p );

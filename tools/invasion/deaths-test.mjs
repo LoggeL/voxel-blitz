@@ -136,6 +136,7 @@ for (const [id, names] of Object.entries(SHED)) {
   const view = new UnitView({ groundAt }), shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
   view.material.onBeforeCompile(shader);
   ok(shader.fragmentShader.includes('unitSoot( vUnitLocal, unitScorch )'), 'soot comes in patches');
+  ok(shader.fragmentShader.includes('unitBurn * mix('), 'and a cold wreck crumbles without a white-hot edge');
   view.dispose();
 }
 
