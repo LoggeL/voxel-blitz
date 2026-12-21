@@ -2,10 +2,13 @@
  * Iron Choir model kit: geometry helpers, the one shared unit material and animation helpers.
  *
  * MODEL FILES (public/js/invasion/units/models/<id>.js) export
- *   { id, build(kit), pose(p, u, t), custom?(name, args, ctx), frame?(u, dt, ctx), breaks? }
+ *   { id, build(kit), pose(p, u, t), custom?(name, args, ctx), frame?(u, dt, ctx), breaks?, motion?, deathTime? }
  *   breaks: optional { [zoneId]: [partName, ...] }. When that `hp` zone of the def is destroyed, the view
  *   throws those parts (and their children) off as debris and stops drawing them. Without an entry the
  *   part named like the zone breaks off, if there is one.
+ *   motion: optional tuning of the layer on top of the pose (weight, hits, planted feet, cross-fades): motion.js. Name
+ *   the legs there and the feet stay on the ground; rig.js has the solvers for legs and arms.
+ *   deathTime: seconds the DYING pose plays before the unit breaks apart (default: view.js).
  *
  * Model space: metres, origin at ground contact under the unit's centre, +Y up, forward -Z,
  * the unit's right hand is +X (left -X). Everything a part draws is authored in model space at rest.
@@ -18,7 +21,7 @@
  *     geometry one BufferGeometry or an array of them (merged automatically)
  *     shadow   optional: force this part to cast (true) or not cast (false) the sun shadow.
  *              Default: the large parts of units taller than 1.5 m cast.
- *   Budget: <= 16 parts (cathedral <= 40). One part = one draw call per unit type, so merge
+ *   Budget: <= 16 parts, a few heavies more (client-test.mjs; cathedral <= 40). One part = one draw call per unit type, so merge
  *   everything that moves together. Keep a model under ~12k triangles (cathedral ~40k).
  *
  * ---- pose(p, u, t) -----------------------------------------------------------------------------
@@ -47,6 +50,7 @@
  *     age        seconds since the unit appeared on this client
  *     dist       metres to the camera
  *     def        the shared unit def; n unit number; id 'choir:<n>'
+ *     mot        the unit's motion record (motion.js), or undefined where a unit is only posed (tests, bounds)
  *     data       a plain object kept per unit (free for the model, e.g. spin accumulators)
  *   pose must not allocate much and must not touch anything but p and u.data.
  *

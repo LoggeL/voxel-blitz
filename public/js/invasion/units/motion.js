@@ -31,8 +31,8 @@ import { Spring, clamp, eulerTo, smooth, toEuler, wrapAngle } from './rig.js';
 import { LEG_F, compileLegs, readFeet, solveFeet, steerFeet, stepFeet } from './feet.js';
 
 const PI = Math.PI;
-/** Beyond this distance (times the size of the unit) feet and body weight are too small to see. */
-const NEAR_M = 48;
+/** Beyond these distances (times the size of the unit) body weight and standing feet are too small to see. */
+const NEAR_M = 48, FEET_M = 30;
 /**
  * By armor class: `lean` rad per m/s2 and its limit, `hit` lean of one hit, `twist` of the torso, `push` metres,
  * `shake` metres of shudder, `w` stiffness of the body springs, `fade` factor on the cross-fade, `turn` most radians
@@ -213,7 +213,7 @@ export function stepMotion(unit, u, dt) {
   m.heading = v > 0.5 ? Math.atan2(-vlx, -vlz) : 0;
   m.steer += wrapAngle(m.heading - m.steer) * (1 - Math.exp(-dt * 8));
   m.steer = wrapAngle(m.steer);
-  const hold = plan.legs && m.near && !airborne && !dying && Math.abs(u.vy) < 5;
+  const hold = plan.legs && u.dist < FEET_M * plan.size * m.scale && !airborne && !dying && Math.abs(u.vy) < 5;
   m.grip = clamp(m.grip + (hold ? dt : -dt) * 9, 0, 1);
   if (m.fresh && hold) m.grip = 1;
 }
