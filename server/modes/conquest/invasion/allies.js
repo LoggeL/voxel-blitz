@@ -96,13 +96,13 @@ export const YAW_EAST = -Math.PI / 2;
 /** How dangerous a unit type is before distance and armour. */
 const THREAT = Object.freeze({
   mite: 1.6, acolyte: 1.8, scythe: 3, moth: 2.2, bellringer: 6, warden: 1.8, hound: 3.2, cantor: 3, deacon: 2.8,
-  sexton: 3.4, stilt: 3.2, ark: 2.4, censer: 3, seraph: 2.8, plowshare: 3.6, abbot: 3.4, organist: 3.4, cathedral: 3,
+  sexton: 3.4, stilt: 3.2, ark: 2.4, censer: 3, seraph: 2.8, plowshare: 3.6, abbot: 3.4, organist: 3.4, cathedral: 3, templar: 3.3,
 });
 
 /** m beyond the unit's radius a soldier on foot wants between itself and the unit. */
 const KEEP_AWAY = Object.freeze({
   mite: 6, scythe: 9, hound: 10, bellringer: 13, warden: 8, sexton: 11, plowshare: 15, stilt: 9, abbot: 9,
-  cathedral: 22, deacon: 6,
+  cathedral: 22, deacon: 6, templar: 9,
 });
 
 /** Units nobody holds a position against: they explode or crush it. */

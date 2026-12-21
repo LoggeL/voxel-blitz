@@ -197,6 +197,10 @@ export const LINES = Object.freeze({
     'SERAPH gunship. Shoot the rotors. Take two and it falls out of the sky.',
     'Gunship! Go for the fans. Two rotors gone and it crashes.',
   ]),
+  'sight.templar': heavy([
+    'TEMPLAR. Big shield, bigger gun. Stay down until it vents, then hit the furnace in its chest.',
+    'Siege knight on the field. Two of you, two sides. That shield can only face one.',
+  ]),
   'sight.plowshare': heavy([
     'PLOWSHARE. A ram. Bullets bounce off the blade. Traps stop it, the radiator is on its tail.',
     'Ram! Step aside when it charges, then shoot the radiator at the back.',

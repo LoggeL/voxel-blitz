@@ -26,7 +26,7 @@ console.error = (...args) => { errors.push(args.map(String).join(' ')); };
 const onlyAt = process.argv.indexOf('--only');
 const ONLY = onlyAt >= 0 ? process.argv[onlyAt + 1] : null;
 if (ONLY && !UNIT_IDS.includes(ONLY)) throw new Error(`unknown unit ${ONLY}`);
-assert.equal(UNIT_IDS.length, 23);
+assert.equal(UNIT_IDS.length, 24);
 assert.deepEqual(Object.keys(UNIT_MODELS).sort(), [...UNIT_IDS].sort(), 'one model per unit def');
 const { material } = createUnitMaterial();
 const poser = new Poser();
@@ -37,7 +37,7 @@ for (const id of ONLY ? [ONLY] : UNIT_IDS) {
   const group = new THREE.Group();
   const type = new UnitType(def, model, material, group);
   // The modular heavies carry each breakable part (tracks, sponsons, cannons) as a part of its own.
-  const budget = { cathedral: 40, basilica: 24, plowshare: 24, abbot: 18, organist: 18 }[id] ?? 16;
+  const budget = { cathedral: 40, basilica: 24, plowshare: 24, abbot: 18, organist: 18, templar: 18 }[id] ?? 16;
   if (type.parts.length > budget) problems.push(`${id}: ${type.parts.length} parts (budget ${budget})`);
   let triangles = 0, weakVertices = [];
   for (const part of type.parts) {
