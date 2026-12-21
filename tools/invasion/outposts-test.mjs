@@ -1,13 +1,18 @@
-// Invasion fabricators on a synthetic map: they go up behind the enemy entries,
-// only explosives and support calls wear them down, a destroyed one leaves a
-// crater, pays supply and shuts its side for two more waves, and comes back later.
+// Invasion fabricators on a synthetic map: they go up behind the enemy entries, a shield
+// dome (fed by pylons) and point defence protect them, only explosives and support calls
+// wear them down, a destroyed one leaves a burning ruin, pays supply and shuts its side
+// for two more waves, and comes back later.
 //   node tools/invasion/outposts-test.mjs
 import assert from 'node:assert/strict';
 import { GameEngine } from '../../server/game.js';
 import { TICK_MS } from '../../server/protocol/admission.js';
 import { OUTPOST_RULES, fabricatorCells } from '../../server/modes/conquest/invasion/outposts.js';
 import { createStateApi } from '../../shared/world/state.js';
-import { AIR, GRASS, MC_GLOWSTONE, MOLTEN, SCORCHED_EARTH } from '../../shared/world/blocks.js';
+import { DEFENCE } from '../../server/modes/conquest/invasion/fabricator/defence.js';
+import { BULWARK } from '../../server/modes/conquest/invasion/units/behaviors/bulwark.js';
+import { DOME, SHIELD_STATE, insideDome } from '../../shared/invasion/fabricator.js';
+import { UNIT_STATE } from '../../shared/invasion/wire.js';
+import { AIR, GRASS, MOLTEN, SCORCHED_EARTH, SOOT_BRICK } from '../../shared/world/blocks.js';
 
 let checks = 0;
 const ok = (value, message) => { assert.ok(value, message); checks++; };
@@ -59,7 +64,7 @@ const voxels = r => fabricatorCells().filter(([dx, dy, dz, id]) => dy > 0 && wor
 const blast = (r, key, radius, extra = {}) => game.mode.onBlast([r.x - 4.6, r.y + 2, r.z], { key, radius, ownerId: 'h1', ...extra });
 
 // --- placement ----------------------------------------------------------------
-run(4000);
+run(7000);
 ok(policy.phase === 'live', 'the match is live');
 eq(standing().map(r => r.side).sort(), ['center', 'north', 'south'], 'one fabricator per enemy entry');
 for (const r of standing()) {
@@ -77,8 +82,100 @@ let seen = fx('outpost').length;
 run(4300);
 ok(fx('outpost').length - seen >= 6, 'and repeated every 2 s');
 
+// --- the defence goes up ----------------------------------------------------------
+{
+  const c = at('center'), def = op.defence(c.id);
+  eq([def.pylons.length, def.guns.length], [2, 0], 'wave 1: two pylons and no point defence');
+  eq(def.state, SHIELD_STATE.UP, 'the dome is up');
+  ok(def.pylons.every(u => !insideDome(c, u.x, u.y + 2, u.z)), 'the pylons stand outside it');
+  ok(def.pylons.every(u => u.x < c.x), 'on the side the defenders come from');
+  eq(units.mobileCount, 0, 'none of it counts for a wave');
+  ok(fx('op_shield').some(row => row[1] === c.id && row.length === 7 && row[2] === 1 && row[3] === 2 && row[4] === 2 && row[5] === SHIELD_STATE.UP), 'its state is announced');
+  // Bullets end on it: a round from outside, seen by its shooter as blocked. From inside it hits.
+  events.length = 0;
+  const shield = op.shieldRay(soldier, [c.x - 40, c.y + 2, c.z], { x: 1, y: 0, z: 0 }, 300);
+  ok(shield && Math.abs(shield.t - (40 - Math.sqrt(DOME.radius ** 2 - 1))) < 0.01, 'a round from outside meets the dome');
+  op.shootShield(shield.gadget, 20, soldier);
+  eq(op.shieldRay(soldier, [c.x - 8, c.y + 2, c.z], { x: 1, y: 0, z: 0 }, 300), null, 'one from inside does not');
+  eq(op.shieldRay(def.pylons[0].body, [c.x - 40, c.y + 2, c.z], { x: 1, y: 0, z: 0 }, 300), null, 'and the Choir shoots through it');
+  run(50);
+  ok(events.some(e => e.kind === 'hit' && e.attacker === 'h1' && e.uf === 'block' && e.dmg === 0 && e.victim === def.pylons[0].id), 'the shooter reads BLOCKED');
+  // A real rocket goes off on it, and the hull behind it is whole.
+  Object.assign(soldier, { x: c.x - 24, y: GROUND, z: c.z + 0.5, vx: 0, vy: 0, vz: 0 });
+  game.projectiles.launchRocket(soldier, game.contexts.projectiles, { x: 1, y: 0.02, z: 0 });
+  events.length = 0;
+  run(1500);
+  const boom = events.find(e => e.kind === 'projectileExplode');
+  ok(boom && Math.abs(Math.hypot(boom.x - c.x, boom.y - c.y - DOME.rise, boom.z - c.z) - DOME.radius) < 0.4, 'a rocket goes off on the dome');
+  eq(at('center').hp, OUTPOST_RULES.hp, 'the hull is untouched');
+  ok(op.defence(c.id).charge < def.capacity - 500, 'the dome paid for it');
+  ok(op.rocketWasted([c.x - 40, c.y + 2, c.z], [c.x, c.y + 3, c.z]) && !op.rocketWasted([c.x - 40, c.y + 2, c.z], [c.x - 20, c.y, c.z]), 'bots can ask');
+  // Two more and it is down for a while: now the hull takes it. It comes back weaker.
+  const hit = () => game.mode.onBlast([c.x - DOME.radius - 0.2, c.y + 2, c.z], { key: 'rocket', radius: 5, ownerId: 'h1' });
+  hit(); hit();
+  eq(op.defence(c.id).state, SHIELD_STATE.BROKEN, 'a volley overloads it');
+  blast(c, 'rocket', 5);
+  ok(at('center').hp < OUTPOST_RULES.hp, 'and the hull is open');
+  park();
+  run(DEFENCE.brokenMs + 200);
+  ok(op.defence(c.id).state === SHIELD_STATE.UP && op.defence(c.id).charge < 0.6 * def.capacity, 'after a while it is back with part of its charge');
+  // The lance burns it away for longer, and spends itself on it.
+  const hull = at('center').hp;
+  policy.fx.push(['boom', c.x, GROUND, c.z, 12, 'lance']);
+  run(100);
+  ok(op.defence(c.id).state === SHIELD_STATE.BROKEN && op.defence(c.id).downUntil > game.now + DEFENCE.brokenMs && at('center').hp === hull, 'a lance opens the dome, not the hull');
+  // Its pylons are the plan: one gone, less dome; all gone, none.
+  units.kill(op.defence(c.id).pylons[0]);
+  run(200);
+  eq(op.defence(c.id).capacity, DEFENCE.chargePerPylon, 'a broken pylon halves what it can take');
+  units.kill(op.defence(c.id).pylons[0]);
+  run(200);
+  eq(op.defence(c.id).state, SHIELD_STATE.OFF, 'without pylons there is no dome');
+  eq(op.shieldRay(soldier, [c.x - 40, c.y + 2, c.z], { x: 1, y: 0, z: 0 }, 300), null, 'nothing stops a shot any more');
+  op.damage(at('center').id, 0);
+}
+// Point defence, with nothing else in the way: a gun beside the north forge.
+{
+  const c = at('north');
+  for (const u of op.defence(c.id).pylons) units.kill(u);
+  const gun = units.spawn('bulwark', c.x - 9, GROUND, c.z + 9, { force: true, yaw: Math.PI / 2 });
+  run(BULWARK.deployMs + 200);
+  const fire = (n, gap = 0) => {
+    Object.assign(soldier, { x: c.x - 48, y: GROUND, z: c.z, vx: 0, vy: 0, vz: 0, yaw: -Math.PI / 2 });
+    for (let i = 0; i < n; i++) { game.projectiles.launchRocket(soldier, game.contexts.projectiles, { x: 1, y: 0.03 + i * 0.012, z: 0 }); if (gap) run(gap); }
+    events.length = 0;
+    run(2200);
+    const ends = events.filter(e => e.kind === 'projectileExplode');
+    return { shot: ends.filter(e => e.shotDown).length, through: ends.filter(e => !e.shotDown).length };
+  };
+  eq(fire(1), { shot: 1, through: 0 }, 'one rocket is shot out of the air');
+  ok(fx('op_pd').some(row => row[1] === gun.n && row.length === 6), 'and the shot is announced');
+  run(BULWARK.reloadMs);
+  const volley = fire(4);
+  ok(volley.through >= 2, `a volley of four gets through (${JSON.stringify(volley)})`);
+  // The magazine: once it is empty the next one is free.
+  gun.data.rounds = 1; gun.data.nextAt = 0;
+  fire(1);
+  eq(gun.state, UNIT_STATE.SPECIAL2, 'the empty gun reloads');
+  gun.stateUntil = game.now + 4000;
+  eq(fire(1).through, 1, 'and stops nothing meanwhile');
+  run(4000);
+  // A burst into it, and it has lost its track.
+  gun.body.markHit('core', [gun.x, gun.y + 3.4, gun.z], 'small');
+  gun.body.takeDamage(60, false, soldier, 'rifle');
+  eq(gun.state, UNIT_STATE.STAGGER, 'a burst into the lens jams it');
+  eq(fire(1).through, 1, 'a jammed gun stops nothing');
+  units.kill(gun);
+  park();
+  // Repaired for the checks below.
+  op.reset();
+  run(6000);
+}
+
 // --- what hurts them ------------------------------------------------------------
 let north = at('north');
+for (const r of standing()) for (const u of op.defence(r.id).pylons) units.kill(u);
+run(200);
 blast(north, 'rifle', 0, { bullet: true });
 blast(north, 'rocket', 5, { ownerId: 'choir:7' });
 blast(north, 'molotov', 5);
@@ -114,21 +211,35 @@ run(4500);
 ok(!op.list().find(r => r.id === center.id).alive, 'the orbital lance destroys it');
 ok(fx('outpost_down').some(row => row[1] === center.id && row.length === 5), 'its end is announced');
 ok(policy.economy.supply >= supply + OUTPOST_RULES.reward, 'the team earns supply');
+{
+  const w = op.list().find(r => r.id === center.id);
+  ok(fx('outpost_wreck').length === 0 || fx('outpost_wreck').every(row => row[1] !== center.id), 'its wreck waits for the main blast');
+  ok(!op.defence(w.id), 'its defence goes with it');
+}
 ok(!op.sideOpen(1, 'center') && op.sideOpen(1, 'north') && op.sideOpen(1, 'south'), 'only its side is closed');
 eq(op.closedSnapshot(1), [{ side: 'center', through: 1 + OUTPOST_RULES.closeWaves }], 'for the rest of the wave and two more');
 ok(fx('closure').some(row => row[1] === 1 && row[2] === 'center' && row[3] === OUTPOST_RULES.closeWaves && row[4] === 3), 'the closure is announced');
 run(4500);
 {
   const cx = Math.floor(center.x), cz = Math.floor(center.z);
-  let glow = 0, top = SY - 1, scorched = 0;
-  for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) {
-    for (let y = GROUND; y < GROUND + 12; y++) if (world.getBlock(cx + dx, y, cz + dz) === MC_GLOWSTONE) glow++;
-    for (let y = GROUND - 4; y < GROUND; y++) if (world.getBlock(cx + dx, y, cz + dz) === SCORCHED_EARTH) scorched++;
+  let tall = 0, melt = 0, soot = 0, scorched = 0, high = 0;
+  for (let dx = -6; dx <= 6; dx++) for (let dz = -6; dz <= 6; dz++) for (let y = GROUND - 3; y < GROUND + 12; y++) {
+    const id = world.getBlock(cx + dx, y, cz + dz);
+    if (id === SCORCHED_EARTH) scorched++;
+    if (id === MOLTEN) melt++;
+    if (y < GROUND || id === AIR) continue;
+    if (id === SOOT_BRICK) soot++;
+    tall = Math.max(tall, y - GROUND);
+    if (y >= GROUND + 4) high++;
   }
-  while (top > 0 && world.getBlock(cx, top, cz) === AIR) top--;
-  ok(glow === 0, 'nothing of the kiln is left standing');
-  ok(top < GROUND + 2, `it ends low (top ${top})`);
-  ok(scorched > 30, `in a scorched crater (${scorched})`);
+  ok(tall >= 5 && tall <= 8 && high > 3 && high < 40, `a ruin with one corner still high (${tall} m, ${high} voxels above 4 m)`);
+  ok(soot > 40 && melt > 8, `burnt, with melt glowing in it (${soot}, ${melt})`);
+  ok(scorched > 30, `in scorched ground (${scorched})`);
+  ok(fx('outpost_wreck').some(row => row[1] === center.id && row.length === 8), 'the wreck is announced');
+  ok(fx('war').some(row => row[1] === `outpost:${center.id}` && row[3] === 3), 'and burns');
+  events.length = 0;
+  run(5200);
+  ok(fx('outpost_wreck').some(row => row[1] === center.id), 'again and again, for whoever joins late');
 }
 
 // --- the director keeps off the closed side --------------------------------------
@@ -146,12 +257,12 @@ run(4500);
   ok(!used.includes('center') && used.every(s => line.spawns.some(r => r.side === s)), 'nobody enters from the closed side');
 }
 
-// --- never all sides --------------------------------------------------------------
+// --- all sides can go --------------------------------------------------------------
 op.damage(at('north').id, 1e6);
 op.damage(at('south').id, 1e6);
 run(400);
 eq(standing().length, 0, 'all three are down');
-eq(['north', 'center', 'south'].filter(s => op.sideOpen(1, s)), ['south'], 'the last entry of a line stays open');
+eq(op.closedSides(1).sort(), ['center', 'north', 'south'], 'and every side of the line is shut');
 
 // --- rebuild once the closure is over ---------------------------------------------
 run(3000);
@@ -159,11 +270,10 @@ eq(standing().length, 0, 'nothing is rebuilt during the wave');
 const wrecks = op.list();
 phase('build', 1);
 run(4000);
-eq(standing().map(r => r.side), ['south'], 'the next build phase puts up the one that kept its entry open');
 phase('assault', 2);
 phase('build', 2);
 run(4000);
-eq(standing().map(r => r.side), ['south'], 'the shut sides stay empty through the second wave after');
+eq(standing().length, 0, 'the shut sides stay empty through the second wave after');
 phase('assault', 3);
 phase('build', 3);
 run(4000);
@@ -171,6 +281,21 @@ eq(standing().map(r => r.side).sort(), ['center', 'north', 'south'], 'and are re
 ok(standing().every(r => !wrecks.some(w => w.id === r.id || Math.hypot(w.x - r.x, w.z - r.z) < 10)), 'on fresh ground beside the wrecks');
 ok(['north', 'center', 'south'].every(s => op.sideOpen(1, s)), 'every side is open again');
 eq(op.closedSnapshot(1), [], 'nothing is listed as closed');
+// Wave 4 brings the third pylon and a gun; a broken one is back only after a whole wave without it.
+{
+  run(8000);
+  const c = at('center'), def = () => op.defence(c.id);
+  eq([def().pylons.length, def().guns.length], [3, 1], 'three pylons and a BULWARK from wave 4');
+  units.kill(def().pylons[1]);
+  phase('assault', 4); run(3000);
+  phase('build', 4); run(6000);
+  eq(def().pylons.length, 2, 'still missing in the next build phase');
+  phase('assault', 5); run(1000);
+  phase('build', 5); run(6000);
+  eq(def().pylons.length, 3, 'replaced in the one after it');
+  Object.assign(waves, { phase: 'build', wave: 3 });
+  run(100);
+}
 
 // --- destroyed while building: shut for the coming wave and one more -------------
 op.damage(at('south').id, 1e6);

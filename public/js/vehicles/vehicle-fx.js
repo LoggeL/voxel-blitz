@@ -841,6 +841,8 @@ export class VehicleFx {
     const pos = [ev.x, ev.y, ev.z];
     if (!pos.every(Number.isFinite)) return ended;
     this._count('explode');
+    // Shot out of the air (Invasion's BULWARK): a pop, not the warhead.
+    if (ev.shotDown) { this._flashLight(pos, 0.5); return true; }
     if (ev.burst && ev.vehicleWeapon === 'artyCluster') {
       this.cluster.split(pos, this.camera?.position);
       this._flashLight(pos, 1.1);

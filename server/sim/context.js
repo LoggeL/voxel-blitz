@@ -68,9 +68,15 @@ export function createSimulationContexts(engine) {
     nearestGadget: (shooter, origin, d, limit, minT, radius) => {
       const policy = engine.mode?.policy;
       const recon = policy?.reconGadgets?.nearest(shooter, origin, d, limit, minT, radius) ?? null;
-      return policy?.supplyCrates?.nearest(shooter, origin, d, recon?.t ?? limit, minT, radius) ?? recon;
+      const gadget = policy?.supplyCrates?.nearest(shooter, origin, d, recon?.t ?? limit, minT, radius) ?? recon;
+      // An Invasion shield dome in front of all that stops the round.
+      return policy?.outposts?.shieldRay(shooter, origin, d, gadget?.t ?? limit) ?? gadget;
     },
-    shootGadget: (hit, shooter, damage) => (hit.gadget?.kind === 'ammocrate' || hit.gadget?.kind === 'medcrate'
+    /** The same for a mounted gun, which meets no other gadget. */
+    shieldRay: (shooter, origin, d, limit) => engine.mode?.policy?.outposts?.shieldRay(shooter, origin, d, limit) ?? null,
+    shootGadget: (hit, shooter, damage) => (hit.gadget?.kind === 'dome'
+      ? engine.mode?.policy?.outposts?.shootShield(hit.gadget, damage, shooter)
+      : hit.gadget?.kind === 'ammocrate' || hit.gadget?.kind === 'medcrate'
       ? engine.mode?.policy?.supplyCrates?.damage(hit.gadget, damage, shooter)
       : engine.mode?.policy?.reconGadgets?.damage(hit.gadget, damage, shooter)),
     // A melee swing that meets no body may strike an enemy supply crate.
@@ -147,6 +153,8 @@ export function createSimulationContexts(engine) {
     damageBlock: (x, y, z, type, damage, cause = null, impact = null) => damageBlock(x, y, z, type, damage, combat, cause, impact),
     // Every blast reaches the mode (Conquest wears the Iron Bridge supports down).
     onBlast: (origin, blast) => engine.mode?.onBlast?.(origin, blast),
+    // Invasion: true when a fabricator's shield dome set this projectile off on its way.
+    guardProjectile: (projectile, seconds) => engine.mode?.policy?.outposts?.guard(projectile, seconds) ?? false,
   };
   const movement = {
     get vehicles() { return engine.vehicles?.vehicles?.values() ?? []; },

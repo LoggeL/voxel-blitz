@@ -22,8 +22,12 @@ import vigil from './vigil.js';
 import mason from './mason.js';
 import candle from './candle.js';
 import zealot from './zealot.js';
+import aegis from './aegis.js';
+import bulwark from './bulwark.js';
+import pod from './pod.js';
 
 export const UNIT_MODELS = Object.freeze({
   mite, acolyte, scythe, moth, bellringer, warden, hound, cantor, deacon,
   sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason, candle, zealot,
+  aegis, bulwark, pod,
 });

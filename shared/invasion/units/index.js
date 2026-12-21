@@ -22,8 +22,11 @@ import vigil from './vigil.js';
 import mason from './mason.js';
 import candle from './candle.js';
 import zealot from './zealot.js';
+import aegis from './aegis.js';
+import bulwark from './bulwark.js';
+import pod from './pod.js';
 
-export const UNIT_DEFS = Object.freeze([mite, acolyte, scythe, moth, bellringer, warden, hound, cantor, deacon, sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason, candle, zealot]);
+export const UNIT_DEFS = Object.freeze([mite, acolyte, scythe, moth, bellringer, warden, hound, cantor, deacon, sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason, candle, zealot, aegis, bulwark, pod]);
 export const UNIT_IDS = Object.freeze(UNIT_DEFS.map((def) => def.id));
 const CODES = new Map(UNIT_IDS.map((id, code) => [id, code]));
 

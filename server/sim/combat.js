@@ -987,7 +987,12 @@ export function fireMountedRay(owner, origin, dir, weapon, ctx, { vehicleId = ow
   const at = t => [origin[0] + d.x * t, origin[1] + d.y * t, origin[2] + d.z * t];
   const nearMisses = new Map(), hitVictims = new Set();
   let end, result;
-  if (target) {
+  const shield = ctx.shieldRay?.(owner, origin, d, target?.t ?? hull?.distance ?? wallT) ?? null;
+  if (shield) {
+    end = at(shield.t);
+    ctx.shootGadget(shield, owner, combatDamage(weapon.damage));
+    result = { end };
+  } else if (target) {
     end = at(target.t);
     const headshot = !!target.coreHit && target.zone === 'head';
     const damage = combatDamage(Math.round((weapon.infantryDamage ?? weapon.damage) * (headshot ? weapon.headMult ?? 1 : 1) * occupantDamageScale(target.victim) * 10) / 10);

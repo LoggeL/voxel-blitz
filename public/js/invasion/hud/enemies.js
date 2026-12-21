@@ -21,5 +21,8 @@ export const CONTACT_INFO = Object.freeze({
   organist: { role: 'ARTILLERY', tip: 'Telegraphed barrages on walls and posts. Weak point: pipe core.' },
   cathedral: { role: 'SIEGE TITAN', tip: 'Walks through walls. Break the knee cores, then the heart.' },
   vigil: { role: 'FIELD TURRET', tip: 'Holds ground it has taken. Break its sight line, weak point: the lantern on top.' },
+  aegis: { role: 'SHIELD PYLON', tip: 'Feeds the dome of a fabricator. Shoot the open coil; no pylons, no dome.' },
+  bulwark: { role: 'POINT DEFENCE', tip: 'Shoots rockets down, four at a time. Fire a volley, use smoke, or hit the lens.' },
+  pod: { role: 'DROP POD', tip: 'Leave the ring and shoot it down: hits kill part of its squad.' },
   mason: { role: 'COMBAT ENGINEER', tip: 'Rebuilds bridges and welds turrets together. Weak point: gas cell on its back.' },
 });

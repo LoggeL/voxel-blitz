@@ -297,6 +297,8 @@ export class ProjectileSystem {
         this._stepAtMine(projectile, ctx);
         continue;
       }
+      // An Invasion shield dome in the way of this tick's flight: the projectile went off on it.
+      if (ctx.guardProjectile?.(projectile, stepSeconds * substeps)) continue;
       if (projectile.type === 'glaive' && !this._glaiveOwnerLive(projectile, ctx)) {
         // A dead or departed owner loses the disc outright; respawn refills the gun.
         this._endGlaive(projectile, ctx, 'owner');
@@ -1680,6 +1682,18 @@ export class ProjectileSystem {
     if (weaponKey) projectile.weaponKey = weaponKey;
     this.active.set(id, projectile);
     return this.explode(projectile, ctx);
+  }
+
+  /** Shot out of the air (Invasion's BULWARK): gone with a small pop (`burst`), no blast and no damage. */
+  intercept(projectile, ctx) {
+    if (!this.active.delete(projectile.id)) return false;
+    const event = evProjectileExplode(projectile.ownerId, projectile.id, projectile.eventType || projectile.type,
+      [projectile.x, projectile.y, projectile.z], 1);
+    event.burst = 1;
+    event.shotDown = 1;
+    if (projectile.vehicleWeapon) event.vehicleWeapon = projectile.vehicleWeapon;
+    ctx.pushEvent(event);
+    return true;
   }
 
   explode(projectile, ctx, terrainHit = null) {
