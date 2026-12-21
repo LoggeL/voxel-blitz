@@ -25,10 +25,10 @@ export const BATTLE = Object.freeze({
 /** Parts that are neither a hit zone nor needed to read the unit: they fall off in this order. */
 export const SHED = Object.freeze({
   acolyte: ['cloth', 'foreL', 'tabard'], scythe: ['sash'], hound: ['hackle', 'tail1'], warden: ['cape', 'tabard'],
-  cantor: ['tabard'], deacon: ['tails', 'tabard'], bellringer: ['foreL'], zealot: ['armL'], mason: ['clamp'], vigil: ['vents'],
+  cantor: ['tabard'], deacon: ['tails', 'tabard'], bellringer: ['foreL'], zealot: ['foreL'], templar: ['tabard'], mason: ['clamp'], vigil: ['doorR', 'vents'],
   stilt: ['banner', 'mast'], ark: ['bannerR', 'doorL', 'bannerL', 'doorR'], seraph: ['bannerL', 'bannerR'],
   plowshare: ['flapL', 'banner', 'flapR'], abbot: ['banners', 'coax'],
-  cathedral: ['bannerL', 'pipesR', 'bannerR', 'pipesL'], basilica: ['bannerR', 'bannerL'],
+  cathedral: ['bannerL', 'pipesR', 'bannerR', 'pipesL'], basilica: ['bannerR', 'bannerL', 'chains'],
 });
 
 const BURN_EDGE = 'unitBurn * 2.5';

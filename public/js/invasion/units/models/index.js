@@ -23,8 +23,11 @@ import mason from './mason.js';
 import candle from './candle.js';
 import zealot from './zealot.js';
 import templar from './templar.js';
+import { withFootfall } from '../footfall.js';
 
 export const UNIT_MODELS = Object.freeze({
   mite, acolyte, scythe, moth, bellringer, warden, hound, cantor, deacon,
   sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason, candle, zealot, templar,
 });
+
+for (const model of Object.values(UNIT_MODELS)) withFootfall(model);

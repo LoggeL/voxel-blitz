@@ -6,6 +6,7 @@ import { UNIT_STATE } from '../../../shared/invasion/wire.js';
 import { UNIT_MODELS } from '../invasion/units/models/index.js';
 import { createUnitMaterial } from '../invasion/units/kit.js';
 import { UnitType, Poser } from '../invasion/units/view.js';
+import { drawStrip } from './invasion-strip.js';
 
 const DEFAULT_T = { IDLE: 0.5, MOVE: 0.35, WINDUP: 0.6, ATTACK: 0.12, SPECIAL: 0.5, STAGGER: 0.2, JUMP: 0.3, CLIMB: 0.3, DYING: 0.6, SPECIAL2: 0.5 };
 const VIEWS = [
@@ -96,6 +97,10 @@ function main() {
   uniforms.unitTime.value = time;
   const type = new UnitType(def, model, material, group);
   const poser = new Poser();
+  if (q.has('strip')) {
+    drawStrip({ q, scene, renderer, group, type, poser, def, uniforms, key, width, height, lost, aim, stateName });
+    return;
+  }
   let parts = 0, bit = 0;
   for (const zone of def.zones) if (zone.hp) { if (lost.has(zone.id)) parts |= 1 << bit; bit++; }
   const moving = state === UNIT_STATE.MOVE;
@@ -117,11 +122,12 @@ function main() {
   if (type.poseFailed) throw new Error(`pose() of ${id} threw; see console`);
   type.begin();
   let triangles = 0;
+  const gone = new Set([...lost].flatMap(id => type.breakParts(id)));
   const bounds = new THREE.Box3();
   for (let i = 0; i < type.parts.length; i++) {
     const part = type.parts[i];
     triangles += part.geometry.index.count / 3;
-    if (type.hidden[i]) continue;
+    if (type.hidden[i] || gone.has(i)) continue;
     bounds.union(part.geometry.boundingBox.clone().applyMatrix4(type.world[i]));
     type.push(i, type.world[i], 0, poser.all * poser.g[i], 0, q.get('elite') ? 2 : 0);
   }

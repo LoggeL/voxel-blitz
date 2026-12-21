@@ -327,6 +327,7 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 export default {
   id: 'seraph',
+  motion: { lean: 0.7, free: ['bladesFL', 'bladesFR', 'bladesRL', 'bladesRR', 'halo', 'fire'], fall: null },
   build(kit) {
     const parts = [{ name: 'hull', parent: -1, pivot: [0, CY, 0], geometry: [fuselage(kit), chapel(kit), arms(kit), dressing(kit)], shadow: true }];
     for (const f of FANS) {

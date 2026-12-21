@@ -4,6 +4,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import { createUnitMaterial, UNIT_STATE } from '../units/kit.js';
 import { UnitType, Poser } from '../units/view.js';
+import { stepMotion } from '../units/motion.js';
 import { UNIT_MODELS } from '../units/models/index.js';
 import { zoneKind } from './data.js';
 
@@ -70,6 +71,15 @@ function pedestal() {
   return group;
 }
 
+/** One playback of a unit: the big view and its roster tile run their own clocks and motion. */
+function playState(type, def) {
+  return { type, def, seed: 0.3, scale: 1, mot: null, walk: 0, mode: '', since: 0, u: {
+    state: UNIT_STATE.IDLE, stateTime: 0, speed: 0, vy: 0, walk: 0, aimYaw: 0, aimPitch: 0, hp: 1, parts: 0, seed: 0.3,
+    yaw: 0, x: 0, y: 0, z: 0, shotTime: Infinity, hitTime: Infinity, age: 10, dist: 10,
+    def, n: 1, id: 'choir:1', data: {}, lost: () => false,
+  } };
+}
+
 export class Stage {
   constructor() {
     this.canvas = document.createElement('canvas');
@@ -118,18 +128,15 @@ export class Stage {
     const group = new THREE.Group();
     group.visible = false;
     this.scene.add(group);
-    const entry = { def, group, type: null, failed: false, frame: null, u: null, walk: 0, mode: '', since: 0 };
+    const entry = { def, group, type: null, failed: false, frame: null, main: null, tile: null };
     this.units.set(def.id, entry);
     try {
       const model = UNIT_MODELS[def.id];
       if (!model) throw new Error('no model registered');
       entry.type = new UnitType(def, model, this.material, group);
       for (const part of entry.type.parts) part.mesh.castShadow = true;
-      entry.u = {
-        state: UNIT_STATE.IDLE, stateTime: 0, speed: 0, vy: 0, walk: 0, aimYaw: 0, aimPitch: 0, hp: 1, parts: 0, seed: 0.3,
-        yaw: 0, x: 0, y: 0, z: 0, shotTime: Infinity, hitTime: Infinity, age: 10, dist: 10,
-        def, n: 1, id: 'choir:1', data: {}, lost: () => false,
-      };
+      entry.main = playState(entry.type, def);
+      entry.tile = playState(entry.type, def);
       entry.frame = this._measure(entry);
     } catch (error) {
       console.error(`[codex] model ${def.id} failed`, error);
@@ -141,7 +148,7 @@ export class Stage {
   /** Radius around the turntable axis and height range of the idle pose. */
   _measure(entry) {
     const { type, def } = entry;
-    type.evaluate(this.poser, entry.u, 0, 0, 0, 0, 0, 1);
+    type.evaluate(this.poser, entry.main.u, 0, 0, 0, 0, 0, 1);
     let r2 = 0, minY = Infinity, maxY = -Infinity;
     const v = this._v;
     for (let i = 0; i < type.parts.length; i++) {
@@ -161,14 +168,14 @@ export class Stage {
     return { radius, minY, maxY, lift, flying };
   }
 
-  _pose(entry, t, dt, yaw, mode) {
-    const { u, def } = entry;
-    if (entry.mode !== mode) { entry.mode = mode; entry.since = t; }
-    const since = t - entry.since;
+  _pose(entry, play, t, dt, yaw, mode) {
+    const { u, def } = play;
+    if (play.mode !== mode) { play.mode = mode; play.since = t; }
+    const since = t - play.since;
     u.aimYaw = 0; u.aimPitch = 0; u.shotTime = Infinity;
     if (mode === 'march') {
-      entry.walk += def.speed * dt;
-      u.state = UNIT_STATE.MOVE; u.stateTime = since; u.speed = def.speed; u.walk = entry.walk;
+      play.walk += def.speed * dt;
+      u.state = UNIT_STATE.MOVE; u.stateTime = since; u.speed = def.speed; u.walk = play.walk;
     } else if (mode === 'attack') {
       const phase = since % 2.1;
       u.speed = 0;
@@ -179,8 +186,10 @@ export class Stage {
     }
     const f = entry.frame;
     const lift = f.lift + (f.flying ? Math.sin(t * 1.6) * f.radius * 0.045 : 0);
-    u.yaw = yaw; u.y = lift;
+    // It walks on straight ahead for its own motion; only the drawing stays on the turntable.
+    u.yaw = 0; u.y = lift; u.z = -u.walk; u.age += dt;
     const type = entry.type, poser = this.poser;
+    stepMotion(play, u, Math.min(dt, 0.1));
     type.begin();
     type.evaluate(poser, u, t, 0, lift, 0, yaw, 1);
     for (let i = 0; i < type.parts.length; i++) {
@@ -232,7 +241,7 @@ export class Stage {
     this._ensureSize(w, h);
     for (const other of this.units.values()) other.group.visible = other === entry;
     this.uniforms.unitTime.value = opts.t;
-    const lift = this._pose(entry, opts.t, opts.dt, opts.yaw, opts.mode);
+    const lift = this._pose(entry, opts.main ? entry.main : entry.tile, opts.t, opts.dt, opts.yaw, opts.mode);
     const f = entry.frame, main = !!opts.main;
 
     let radius = f.radius, minY = f.minY + f.lift, maxY = f.maxY + f.lift;

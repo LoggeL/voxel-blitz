@@ -1,6 +1,7 @@
 // CANTOR: Iron Choir rocket trooper. A heavy ceramic infantryman with five brass organ-pipe launchers
 // hunched on his shoulders; the pipe housings carry the burning weak-point windows.
 import { kit as K } from '../kit.js';
+import { bendLeg, clamp, sagittalLeg, smooth as sm, walkFoot } from '../rig.js';
 
 const PI = Math.PI;
 // Pipe layout on the rack: x of the foot, length, outward splay. Index 2 lives in the rack part.
@@ -13,10 +14,8 @@ const PIPE_PART = ['pipe0', 'pipe1', 'rack', 'pipe3', 'pipe4'];
 // Leg rest points (right side, sagittal plane): hip, knee, ankle.
 const HIP = { x: 0.15, y: 1.08, z: 0 };
 const KNEE = { x: 0.185, y: 0.6, z: -0.06 };
-const ANKLE = { y: 0.12, z: 0.02 };
-const L1 = Math.hypot(KNEE.y - HIP.y, KNEE.z - HIP.z), L2 = Math.hypot(ANKLE.y - KNEE.y, ANKLE.z - KNEE.z);
-const TH_REST = Math.atan2(-(KNEE.z - HIP.z), -(KNEE.y - HIP.y));
-const SH_REST = Math.atan2(-(ANKLE.z - KNEE.z), -(ANKLE.y - KNEE.y));
+const ANKLE = { x: 0.19, y: 0.12, z: 0.02 };
+const xyz = p => [p.x, p.y, p.z];
 
 // Firing and lighting times (seconds into WINDUP / ATTACK).
 const LIGHT_AT = [0.3, 0.55, 0.8, 1.05, 1.3];
@@ -59,19 +58,20 @@ function legs(kit) {
   const shin = merge([
     geo.cyl(0.082, 0.21, { mat: 'brass', axis: 'x', at: [KNEE.x, 0.6, -0.055], seg: 12 }),
     geo.dome(0.098, { mat: 'ceramic', at: [KNEE.x, 0.61, -0.118], rot: [-PI / 2, 0, 0], scale: [0.95, 0.75, 1.25], seg: 9 }),
-    geo.limb([KNEE.x, 0.58, -0.05], [KNEE.x, 0.15, 0.02], 0.06, { mat: 'dark', seg: 8 }),
+    geo.limb([KNEE.x, 0.58, -0.05], [KNEE.x, 0.11, 0.02], 0.06, { mat: 'dark', seg: 8 }),
     // flared bell greave
     geo.lathe([[0.001, 0], [0.13, 0.004], [0.14, 0.07], [0.122, 0.19], [0.103, 0.3], [0.092, 0.37], [0.001, 0.38]],
       { mat: 'ceramic', seg: 12, scale: [1, 1, 1.14], at: [KNEE.x + 0.004, 0.15, 0.005], rot: [-0.14, 0, 0] }),
     geo.torus(0.14, 0.015, { at: [KNEE.x + 0.004, 0.19, 0.0], scale: [1, 1, 1.14], rot: [-0.14, 0, 0], seg: 12, tubeSeg: 3 }),
     geo.box(0.028, 0.14, 0.03, { mat: 'amber', at: [KNEE.x + 0.004, 0.37, -0.13], rot: [-0.3, 0, 0], bevel: 0 }),
     geo.cyl(0.04, 0.3, { mat: 'steel', at: [KNEE.x, 0.38, 0.115], rot: [-0.16, 0, 0], seg: 8 }),
-    // boot
+  ]);
+  const foot = merge([
     geo.box(0.2, 0.135, 0.33, { mat: 'ceramic', at: [KNEE.x + 0.01, 0.09, -0.045], bevel: 0.058 }),
     geo.box(0.19, 0.095, 0.11, { mat: 'brass', at: [KNEE.x + 0.01, 0.064, -0.198], bevel: 0.04 }),
     geo.box(0.215, 0.045, 0.385, { mat: 'dark', at: [KNEE.x + 0.01, 0.0225, -0.06], bevel: 0 }),
   ]);
-  return { thigh, shin };
+  return { thigh, shin, foot };
 }
 
 function shoulder(kit) {
@@ -162,7 +162,7 @@ function build(kit) {
     geo.box(0.115, 0.125, 0.115, { mat: 'dark', at: [-0.13, 1.405, -0.445], rot: [0, 1.27, 0], bevel: 0.035 }),
   ];
 
-  const { thigh, shin } = legs(kit);
+  const { thigh, shin, foot } = legs(kit);
 
   const tabard = [
     geo.plate(0.275, 0.59, 0.02, { mat: 'brass', bend: 0.35, at: [0, 0.855, -0.238] }),
@@ -222,50 +222,39 @@ function build(kit) {
     P('pipe4', 9, [PIPE_X[4], PIPE_Y, PIPE_Z], pipeGeometry(kit, 4), true),
     P('flame', 9, [0, top, PIPE_Z], flame, false),
     P('stump', 0, [0, 1.8, 0.3], stump, false),
+    P('footR', 5, xyz(ANKLE), foot.clone(), false),
+    P('footL', 7, [-ANKLE.x, ANKLE.y, ANKLE.z], mirror(foot), false),
   ] };
 }
 
 // ---- animation ----------------------------------------------------------------------------------------
 
-const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
-const sm = x => { const t = x < 0 ? 0 : x > 1 ? 1 : x; return t * t * (3 - 2 * t); };
-const foot = [{ y: 0, z: 0, splay: 0 }, { y: 0, z: 0, splay: 0 }];
+const STRIDE = 1.42, LEG = sagittalLeg(xyz(HIP), xyz(KNEE), xyz(ANKLE));
+const foot = [{ y: 0, z: 0, splay: 0, pitch: 0 }, { y: 0, z: 0, splay: 0, pitch: 0 }];
 const pipeGlow = [1, 1, 1, 1, 1], pipeLift = [0, 0, 0, 0, 0];
 
-/** Two-bone IK in the sagittal plane: puts the ankle at (f.y, f.z) with the knee bending forward. */
-function leg(p, thigh, shin, side, hipY, hipZ, f) {
-  const dy = f.y - hipY, dz = f.z - hipZ;
-  const d = clamp(Math.hypot(dy, dz), Math.abs(L1 - L2) + 0.03, L1 + L2 - 0.002);
-  const aim = Math.atan2(-dz, -dy);
-  const t1 = aim + Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
-  const ky = hipY - Math.cos(t1) * L1, kz = hipZ - Math.sin(t1) * L1;
-  const t2 = Math.atan2(-(hipZ + -Math.sin(aim) * d - kz), -(hipY + -Math.cos(aim) * d - ky));
-  const a = t1 - TH_REST;
-  p.rot(thigh, a, 0, f.splay * side);
-  p.rot(shin, t2 - SH_REST - a, 0, -f.splay * side * 0.6);
+/** Puts the ankle at (f.y, f.z) with the knee bending forward; the sole stays level as far as the ankle bends. */
+function leg(p, thigh, shin, sole, side, hipY, hipZ, f) {
+  const a = bendLeg(LEG, f.y - hipY, f.z - hipZ);
+  p.rot(thigh, a.upper, 0, f.splay * side);
+  p.rot(shin, a.lower, 0, -f.splay * side * 0.6);
+  p.rot(sole, clamp(-a.sum, -0.7, 0.7) + f.pitch, 0, -f.splay * side * 0.4);
 }
 
-function stepFoot(out, phase, k, stride) {
-  const f = phase - Math.floor(phase), duty = 0.58, half = duty * stride / 2;
-  let z, y = 0;
-  if (f < duty) z = -half + 2 * half * (f / duty);
-  else {
-    const s = (f - duty) / (1 - duty);
-    z = half - 2 * half * sm(s);
-    y = Math.sin(s * PI) * 0.19;
-  }
-  out.y = ANKLE.y + y * k;
-  out.z = ANKLE.z + z * k;
+function stepFoot(out, phase, k, go) {
+  const f = walkFoot(phase, STRIDE, 0.58, 0.08 + 0.12 * k);
+  out.y = ANKLE.y + (f.y + 0.07 * f.heel) * go;
+  out.pitch = f.pitch * go;
+  out.z = ANKLE.z + f.z * go;
   out.splay = 0.055;
 }
 
 function pose(p, u, t) {
   const A = K.anim, S = A.STATE, st = u.stateTime, seed = u.seed * 6.283;
   const state = u.state, lost = u.lost('rack');
-  const stride = 1.42;
-  const g = A.gait(u, stride);
-  const k = state === S.DYING || state === S.JUMP || state === S.CLIMB ? 0 : g.k;
-  const phase = u.walk / stride + u.seed, w2 = phase * PI * 2;
+  const g = A.gait(u, STRIDE), off = state === S.DYING || state === S.JUMP || state === S.CLIMB;
+  const k = off ? 0 : g.k, go = off ? 0 : g.go;
+  const phase = u.walk / STRIDE + u.seed, w2 = phase * PI * 2;
   const flinch = A.flinch(u);
   const breath = Math.sin(t * 1.7 + seed);
   const aimY = clamp(u.aimYaw, -1.2, 1.2), aimP = clamp(u.aimPitch, -0.7, 0.9);
@@ -278,8 +267,8 @@ function pose(p, u, t) {
   let flamePipe = -1, flameK = 0, scatter = 0, glowAll = 1;
   for (let i = 0; i < 5; i++) { pipeGlow[i] = 0.95 + 0.3 * Math.sin(t * 2.2 - i * 0.9 + seed); pipeLift[i] = 0; }
 
-  stepFoot(foot[0], phase, k, stride);
-  stepFoot(foot[1], phase + 0.5, k, stride);
+  stepFoot(foot[0], phase, k, go);
+  stepFoot(foot[1], phase + 0.5, k, go);
 
   if (k > 0.001) {
     drop += (0.062 + 0.032 * Math.cos(w2 * 2)) * k;
@@ -315,7 +304,7 @@ function pose(p, u, t) {
     aRx += (0.12 + aimP * 0.25) * side + kick * 0.1; aLx = aRx;
     lean += kick * 0.06;
     drop += 0.06 * side;
-    foot[1].z -= 0.16 * side * (1 - k); foot[0].z += 0.14 * side * (1 - k);
+    foot[1].z -= 0.16 * side * (1 - go); foot[0].z += 0.14 * side * (1 - go);
     p.glow('armR', 1 + side * (1.3 * (state === S.SPECIAL ? sm(st / 0.42) : 1) + 2 * kick));
   }
 
@@ -439,7 +428,7 @@ function pose(p, u, t) {
       drop += 0.22 * e1 + 0.5 * e2 - 0.06 * land;
       hipZ = 0.05 * e1 + 0.24 * e2;
       lean += 0.22 * e1 + 1.18 * e2 - 0.1 * land;
-      roll += 0.16 * e2 * (u.seed < 0.5 ? -1 : 1);
+      roll += 0.16 * e2 * A.fallSide(u);
       twist *= 1 - e1;
       for (let s = 0; s < 2; s++) {
         foot[s].z = ANKLE.z - (s ? 0.42 : 0.24) * e2 + 0.08 * e1;
@@ -470,8 +459,8 @@ function pose(p, u, t) {
   p.move('body', sway, -drop, hipZ);
   p.move('thighR', sway, -drop, hipZ);
   p.move('thighL', sway, -drop, hipZ);
-  leg(p, 'thighR', 'shinR', 1, hipY, hipZ, foot[0]);
-  leg(p, 'thighL', 'shinL', -1, hipY, hipZ, foot[1]);
+  leg(p, 'thighR', 'shinR', 'footR', 1, hipY, hipZ, foot[0]);
+  leg(p, 'thighL', 'shinL', 'footL', -1, hipY, hipZ, foot[1]);
   p.rot('head', headX, headY, headZ);
   p.rot('armR', aRx, 0, aRz);
   p.rot('armL', aLx, 0, aLz);
@@ -541,4 +530,12 @@ function custom(name, args, ctx) {
   ctx.fx.emit('fire', at, { count: 6, scale: 0.6 });
 }
 
-export default { id: 'cantor', build, pose, frame, custom };
+export default {
+  id: 'cantor',
+  motion: {
+    legs: [{ upper: 'thighR', lower: 'shinR', foot: 'footR' }, { upper: 'thighL', lower: 'shinL', foot: 'footL' }],
+    // The rack drags it over backwards.
+    fall: Math.PI,
+  },
+  build, pose, frame, custom,
+};

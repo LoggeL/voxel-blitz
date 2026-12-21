@@ -359,7 +359,12 @@ export class UnitView {
     const unit = this.get(key);
     if (!unit) return unit;
     unit.hitAt = this.clock;
-    if (event && unit.type) this.damage.hit(unit, event, this.clock);
+    if (event && unit.type) {
+      this.damage.hit(unit, event, this.clock);
+      // The push goes from where it struck through the body (motion.js).
+      const dx = unit.x - event.vx, dz = unit.z - event.vz;
+      if (dx * dx + dz * dz > 0.0025) unit.hitDir = Math.atan2(-dx, -dz);
+    }
     return unit;
   }
 
@@ -389,6 +394,7 @@ export class UnitView {
     }
     if (!unit.present && Number.isFinite(x)) { unit.x = x; unit.y = y; unit.z = z; unit.yaw = yaw; }
     rememberUnitName(unit.id, unit.def.name);
+    unit.impact = impact;
     this.deaths.start(unit, impact);
     return { n, def: unit.def, x: unit.x, y: unit.y, z: unit.z };
   }

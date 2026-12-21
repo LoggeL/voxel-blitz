@@ -2,10 +2,13 @@
  * Iron Choir model kit: geometry helpers, the one shared unit material and animation helpers.
  *
  * MODEL FILES (public/js/invasion/units/models/<id>.js) export
- *   { id, build(kit), pose(p, u, t), custom?(name, args, ctx), frame?(u, dt, ctx), breaks? }
+ *   { id, build(kit), pose(p, u, t), custom?(name, args, ctx), frame?(u, dt, ctx), breaks?, motion?, deathTime? }
  *   breaks: optional { [zoneId]: [partName, ...] }. When that `hp` zone of the def is destroyed, the view
  *   throws those parts (and their children) off as debris and stops drawing them. Without an entry the
  *   part named like the zone breaks off, if there is one.
+ *   motion: optional tuning of the layer on top of the pose (weight, hits, planted feet, cross-fades): motion.js. Name
+ *   the legs there and the feet stay on the ground; rig.js has the solvers for legs and arms.
+ *   deathTime: seconds the DYING pose plays before the unit breaks apart (default: view.js).
  *
  * Model space: metres, origin at ground contact under the unit's centre, +Y up, forward -Z,
  * the unit's right hand is +X (left -X). Everything a part draws is authored in model space at rest.
@@ -18,7 +21,7 @@
  *     geometry one BufferGeometry or an array of them (merged automatically)
  *     shadow   optional: force this part to cast (true) or not cast (false) the sun shadow.
  *              Default: the large parts of units taller than 1.5 m cast.
- *   Budget: <= 16 parts (cathedral <= 40). One part = one draw call per unit type, so merge
+ *   Budget: <= 16 parts, a few heavies more (client-test.mjs; cathedral <= 40). One part = one draw call per unit type, so merge
  *   everything that moves together. Keep a model under ~12k triangles (cathedral ~40k).
  *
  * ---- pose(p, u, t) -----------------------------------------------------------------------------
@@ -47,6 +50,7 @@
  *     age        seconds since the unit appeared on this client
  *     dist       metres to the camera
  *     def        the shared unit def; n unit number; id 'choir:<n>'
+ *     mot        the unit's motion record (motion.js), or undefined where a unit is only posed (tests, bounds)
  *     data       a plain object kept per unit (free for the model, e.g. spin accumulators)
  *   pose must not allocate much and must not touch anything but p and u.data.
  *
@@ -88,11 +92,12 @@
  *                             o.point 0 (round) .. 1 (sharp, default 0.6), o.frame t (hollow frame of
  *                             thickness t), o.bevel
  *   geo.plate(w, h, t, o)     armour plate bent around Y, bulging toward -Z. o.bend radians (0.7)
- *   geo.cross(size, o)        Latin cross emblem in the XY plane. o.d thickness
+ *   geo.cross(size, o)        Latin cross emblem in the XY plane. o.d thickness, o.bevel (0: 24 triangles instead of 216)
  *   geo.slit(w, h, o)         thin amber sensor slit (mat defaults to 'amber'). o.d depth
  *
  * kit.merge(list)   flatten nested arrays of kit geometries (or plain THREE geometries with
  *                   userData.mat) into one indexed geometry
+ * kit.deepen(g, k)  darken the albedo of an emissive geometry, so that a large one glows orange instead of white
  * kit.mirror(g)     X-mirrored copy with fixed winding (build the left arm from the right one)
  */
 import * as THREE from '../../vendor/three.module.js';
@@ -329,8 +334,8 @@ export const geo = Object.freeze({
     return finish(geometry, o);
   },
   cross(size, o = {}) {
-    const t = size * 0.2, d = o.d ?? size * 0.12;
-    const parts = [roundedBox(t, size, d, t * 0.25, 1), roundedBox(size * 0.64, t, d, t * 0.25, 1)];
+    const t = size * 0.2, d = o.d ?? size * 0.12, r = o.bevel ?? t * 0.25;
+    const parts = [roundedBox(t, size, d, r, 1), roundedBox(size * 0.64, t, d, r, 1)];
     parts[1].translate(0, size * 0.16, 0);
     const merged = merge(parts.map(g => finish(g, { mat: o.mat ?? 'brass' })));
     return place(merged, o);
@@ -388,6 +393,13 @@ export function mirror(geometry) {
   return flipWinding(clone);
 }
 
+/** Emissive geometry (or a list of it) at a lower albedo (k), so its glow stays orange under tone mapping. */
+export function deepen(source, k) {
+  const geometry = merge([source]), color = geometry.getAttribute('color');
+  for (let i = 0; i < color.count; i++) color.setXYZ(i, color.getX(i) * k, color.getY(i) * k * 0.72, color.getZ(i) * k * 0.5);
+  return geometry;
+}
+
 // ---- animation helpers ----------------------------------------------------------------------------
 
 const clamp01 = x => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -402,13 +414,17 @@ export const anim = Object.freeze({
   /** 0 at 0, 1 at 0.5, 0 at 1: one bump over x in 0..1. */
   bump: x => Math.sin(clamp01(x) * Math.PI),
   /**
-   * Gait phase from the walked distance. Returns a shared object { k, ph, s, c }:
+   * Gait phase from the walked distance. Returns a shared object { k, go, ph, s, c }:
    * k = 0 standing .. 1 at the def's full speed, ph = phase in radians, s/c = sin/cos(ph).
+   * go = 0 standing .. 1 as soon as it walks at all. Scale the travel of the feet with `go` (a planted foot must pass
+   * back exactly as fast as the unit walks, also when slowed) and only lift, bob and lean with k.
    * `stride` is the distance of one full cycle (two steps) in metres.
    */
   gait(u, stride = 1.6) {
     const top = Math.max(0.5, u.def?.speed ?? 3);
     gaitOut.k = clamp01(u.speed / (top * 0.8));
+    const go = clamp01(u.speed / (top * 0.14));
+    gaitOut.go = go * go * (3 - 2 * go);
     gaitOut.ph = (u.walk / stride + u.seed) * Math.PI * 2;
     gaitOut.s = Math.sin(gaitOut.ph);
     gaitOut.c = Math.cos(gaitOut.ph);
@@ -416,8 +432,17 @@ export const anim = Object.freeze({
   },
   /** Recoil impulse 1 -> 0 after the unit's last shot fx. */
   recoil: (u, decay = 14) => (u.shotTime < 1 ? Math.exp(-u.shotTime * decay) : 0),
-  /** Hit flinch 1 -> 0 after the last hit. */
-  flinch: (u, decay = 12) => (u.hitTime < 1 ? Math.exp(-u.hitTime * decay) : 0),
+  /** Hit flinch 1 -> 0 after the last hit. Small where motion.js already pushes the body the way the shot went. */
+  flinch: (u, decay = 12) => (u.hitTime < 1 ? Math.exp(-u.hitTime * decay) * (u.mot ? 0.4 : 1) : 0),
+  /**
+   * Which side a dying unit tips over to: -1 left, 1 right. Away from the blow that killed it if it came from the side,
+   * otherwise by seed.
+   */
+  fallSide(u) {
+    const m = u.mot;
+    if (m && m.death && Math.abs(m.dirX) > 0.35) return m.dirX < 0 ? -1 : 1;
+    return u.seed < 0.5 ? -1 : 1;
+  },
   /** 0..1 progress of a state that was entered `u.stateTime` seconds ago and lasts `seconds`. */
   phase: (u, seconds) => clamp01(u.stateTime / seconds),
   /** 0..1 collapse while DYING. */
@@ -494,4 +519,4 @@ float unitHash( vec3 p ) {
 }
 
 /** The object handed to model.build(). */
-export const kit = Object.freeze({ THREE, MAT, geo, merge, mirror, anim });
+export const kit = Object.freeze({ THREE, MAT, geo, merge, mirror, deepen, anim });

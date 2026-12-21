@@ -2,6 +2,8 @@
 // ducted fan forewings with brass-veined ceramic skirts, leaf hindwings, thruster legs, segmented tail.
 import { kit as K } from '../kit.js';
 
+const { deepen } = K;
+
 const { THREE } = K;
 const TAU = Math.PI * 2;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -220,13 +222,6 @@ function shield(k, depth, z, mat) {
   return g;
 }
 
-/** Bake an emissive geometry at a lower albedo, so its glow stays orange under tone mapping. */
-function deepen(g, k) {
-  const m = K.merge([g]), c = m.getAttribute('color');
-  for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * k, c.getY(i) * k * 0.72, c.getZ(i) * k * 0.5);
-  return m;
-}
-
 function headGeometry(geo) {
   const fwd = -Math.PI / 2;
   const list = [
@@ -341,6 +336,8 @@ function arcGeometry(geo, seed) {
 
 export default {
   id: 'moth',
+  // It banks by itself; only braking and hits come from the motion layer.
+  motion: { lean: 0.4, free: ['rotorR', 'rotorL', 'charge', 'arcA', 'arcB'], fall: null },
   build(kit) {
     const { geo, mirror } = kit;
     const wing = forewing(geo), rotor = rotorBlades(geo), hind = hindwing(geo), foot = leg(geo), ant = antenna(geo);
@@ -461,7 +458,7 @@ export default {
     }
     // Hit zones only turn with the yaw: a steeper nose angle would carry head and tail out of them.
     pitch = clamp(pitch + flinch * 0.3, -0.7, 0.7);
-    roll += flinch * 0.22 * (u.seed < 0.5 ? 1 : -1);
+    roll += flinch * 0.22 * -A.fallSide(u);
     dz += flinch * 0.06;
     dy -= beatC * amp * 0.03;
 

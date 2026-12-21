@@ -443,6 +443,8 @@ const fract = x => x - Math.floor(x);
 
 export default {
   id: 'abbot',
+  // The hull rides on its springs over the running gear.
+  motion: { sway: ['hull'], torso: null, fall: null, free: ['idlerL', 'idlerR', 'sprocketL', 'sprocketR', 'flash', 'coaxFlash'] },
   // The tracks (their idler and sprocket are children and go with them) and the sponsons are the destructible zones.
   breaks: { trackL: ['trackL'], trackR: ['trackR'], sponsonL: ['sponsonL'], sponsonR: ['sponsonR'], hull: [], deck: [] },
 
@@ -495,11 +497,6 @@ export default {
     else charge *= Math.exp(-dt * 5);
     d.charge = charge;
 
-    // Smoothed acceleration pitches the hull on its suspension.
-    if (d.v === undefined) d.v = u.speed;
-    d.v += (u.speed - d.v) * Math.min(1, dt * 4);
-    const surge = clamp((u.speed - d.v) * 0.035, -0.06, 0.06);
-
     // Idlers and sprockets turn with the distance driven; one link round is one loop.
     const walk = u.walk;
     const spin = -fract(walk / LINK) * STEP;
@@ -511,7 +508,7 @@ export default {
     const idle = 1 - k;
     let bob = Math.sin(t * 19 + seed) * 0.006 + Math.sin(t * 1.3 + seed) * 0.012 * idle
       + (Math.sin(walk * 2.6) * 0.03 + Math.sin(walk * 6.1 + 1.3) * 0.014) * k;
-    let pitch = Math.sin(walk * 1.7 + seed) * 0.016 * k + surge + rock * 0.075;
+    let pitch = Math.sin(walk * 1.7 + seed) * 0.016 * k + rock * 0.075;
     let roll = Math.sin(walk * 2.1 + 0.7) * 0.014 * k;
     let hullZ = stroke * 0.14;
     let chassisZ = stroke * 0.2;

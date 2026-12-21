@@ -5,6 +5,7 @@
 // volley, SPECIAL2 a strike with the stock. Once the `gun` zone is shot off, the frame runs with pumping
 // fists and clubs with both arms (WINDUP overhead, ATTACK slam).
 import { kit as K } from '../kit.js';
+import { bendLeg, makeArm, reach, sagittalLeg, walkFoot } from '../rig.js';
 
 const { THREE } = K;
 const A = K.anim, S = A.STATE;
@@ -12,7 +13,6 @@ const PI = Math.PI;
 
 // ---- landmarks, model space at rest -----------------------------------------------------------------
 const HIP_X = 0.115, HIP_Y = 0.98, KNEE_X = 0.127, KNEE_Y = 0.545, ANKLE_X = 0.133, ANKLE_Y = 0.105;
-const L1 = HIP_Y - KNEE_Y, L2 = KNEE_Y - ANKLE_Y;
 const SH = [0.25, 1.47, 0], EL = [0.285, 1.175, 0.015], HA = [0.3, 0.865, -0.022];
 const GUN = [0.13, 1.38, 0], GRIP_R = [0.14, 1.245, -0.175], GRIP_L = [0.115, 1.285, -0.455];
 const STRIDE = 1.5;
@@ -204,75 +204,12 @@ function build(kit) {
 }
 
 // ---- inverse kinematics (module scratch, no per-frame allocation) -----------------------------------
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
-const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3();
-const _m = new THREE.Matrix4(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+const _b = new THREE.Vector3(), _c = new THREE.Vector3();
 const _e = new THREE.Euler();
 const _gr = new THREE.Vector3(), _gl = new THREE.Vector3();
 
-function makeArm(side) {
-  const s = new THREE.Vector3(side * SH[0], SH[1], SH[2]);
-  const e = new THREE.Vector3(side * EL[0], EL[1], EL[2]);
-  const h = new THREE.Vector3(side * HA[0], HA[1], HA[2]);
-  const u0 = e.clone().sub(s), f0 = h.sub(e);
-  const l1 = u0.length(), l2 = f0.length();
-  u0.normalize(); f0.normalize();
-  const n0 = new THREE.Vector3(0, 0, 1);
-  n0.addScaledVector(u0, -n0.dot(u0)).normalize();
-  const rest = new THREE.Matrix4().makeBasis(u0, n0, u0.clone().cross(n0)).transpose();
-  return { s, f0, l1, l2, rest, upper: side > 0 ? 'upperR' : 'upperL', fore: side > 0 ? 'foreR' : 'foreL' };
-}
-const ARM_R = makeArm(1), ARM_L = makeArm(-1);
-
-/** Two-bone reach: put the fist of `arm` on target (torso space), elbow toward the pole. */
-function reach(p, arm, target, px, py, pz) {
-  _a.copy(target).sub(arm.s);
-  let d = _a.length();
-  if (d < 1e-4) { _a.set(0, -1, 0); d = 1e-4; } else _a.multiplyScalar(1 / d);
-  d = Math.min(Math.max(d, 0.14), arm.l1 + arm.l2 - 0.003);
-  const ca = Math.max(-1, Math.min(1, (arm.l1 * arm.l1 + d * d - arm.l2 * arm.l2) / (2 * arm.l1 * d)));
-  const sa = Math.sqrt(1 - ca * ca);
-  _b.set(px, py, pz).addScaledVector(_a, -(px * _a.x + py * _a.y + pz * _a.z));
-  if (_b.lengthSq() < 1e-8) _b.set(0, 0, 1).addScaledVector(_a, -_a.z);
-  if (_b.lengthSq() < 1e-8) _b.set(1, 0, 0);
-  _b.normalize();
-  _x.copy(_a).multiplyScalar(ca).addScaledVector(_b, sa);
-  _y.copy(_b).multiplyScalar(ca).addScaledVector(_a, -sa);
-  _z.crossVectors(_x, _y);
-  _m.makeBasis(_x, _y, _z).multiply(arm.rest);
-  _q1.setFromRotationMatrix(_m);
-  _e.setFromQuaternion(_q1, 'YXZ');
-  p.rot(arm.upper, _e.x, _e.y, _e.z);
-  _c.copy(_a).multiplyScalar(d).addScaledVector(_x, -arm.l1).normalize();
-  _c.applyQuaternion(_q2.copy(_q1).invert());
-  _q2.setFromUnitVectors(arm.f0, _c);
-  _e.setFromQuaternion(_q2, 'YXZ');
-  p.rot(arm.fore, _e.x, _e.y, _e.z);
-}
-
-const legOut = { t: 0, s: 0 };
-/** Sagittal two-bone solve: ankle at (dy, dz) from the hip -> thigh and shin pitch, knee forward. */
-function solveLeg(dy, dz) {
-  const d = Math.min(Math.max(Math.hypot(dy, dz), 0.25), L1 + L2 - 0.001);
-  const phi = Math.atan2(-dz, -dy);
-  const a = Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d))));
-  const b = Math.acos(Math.max(-1, Math.min(1, (L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2))));
-  legOut.t = phi + a;
-  legOut.s = b - PI;
-  return legOut;
-}
-
-const footOut = { z: 0, lift: 0 };
-function footCycle(phase, amp, k) {
-  const f = phase - Math.floor(phase);
-  if (f < 0.5) { footOut.z = amp * (f * 4 - 1); footOut.lift = 0; }
-  else {
-    const s = (f - 0.5) * 2;
-    footOut.z = amp * (1 - 2 * A.smooth(s));
-    footOut.lift = Math.sin(s * PI) * (0.1 + 0.09 * k) * Math.min(1, k * 3);
-  }
-  return footOut;
-}
+const ARM_R = makeArm(SH, EL, HA, 1, 'upperR', 'foreR'), ARM_L = makeArm(SH, EL, HA, -1, 'upperL', 'foreL');
+const LEG = sagittalLeg([HIP_X, HIP_Y, 0], [KNEE_X, KNEE_Y, 0], [ANKLE_X, ANKLE_Y, 0]);
 
 const lerp = A.lerp;
 const clampTo = (x, m) => (x < -m ? -m : x > m ? m : x);
@@ -281,7 +218,7 @@ function pose(p, u, t) {
   const st = u.state, T = u.stateTime, d = u.data;
   const seed = u.seed * 6.283;
   const g = A.gait(u, STRIDE);
-  const k = g.k, ph = g.ph;
+  const k = g.k, go = g.go, ph = g.ph;
   const dying = st === S.DYING;
   const kneeling = st === S.SPECIAL;
 
@@ -329,7 +266,7 @@ function pose(p, u, t) {
   const fall = dying ? A.clamp01((T - 0.5) / 0.5) : 0;
   const e2 = fall * fall;
   const bounce = dying ? A.bump((T - 1) / 0.28) * 0.07 : 0;
-  const side = u.seed < 0.5 ? -1 : 1;
+  const side = A.fallSide(u);
 
   const ay = clampTo(u.aimYaw, 1.3), ap = Math.max(-0.9, Math.min(1.1, u.aimPitch));
   const idle = (1 - k) * (1 - aim) * (dying ? 0 : 1);
@@ -446,19 +383,18 @@ function pose(p, u, t) {
   reach(p, ARM_L, _gl, poleLx, poleLy, poleLz);
 
   // ---- legs
-  const amp = STRIDE * 0.25 * Math.min(1, k * 2.2);
   const cyc = ph / (2 * PI);
   const stance = aim * (1 - k);
   const hipY = HIP_Y + pelDy;
   let thighWR = 0, thighWL = 0;
   for (let i = 0; i < 2; i++) {
     const right = i === 0, sx = right ? 1 : -1;
-    const f = footCycle(cyc + (right ? 0 : 0.5), amp, k);
-    let fz = f.z + (right ? lerp(0.045, 0.17, stance) : lerp(-0.055, -0.19, stance));
+    const f = walkFoot(cyc + (right ? 0 : 0.5), STRIDE, 0.5, 0.08 + 0.1 * k);
+    let fz = f.z * go + (right ? lerp(0.045, 0.17, stance) : lerp(-0.055, -0.19, stance));
     if (right) fz += stag * 0.3;
-    const lift = f.lift;
-    const ik = solveLeg(ANKLE_Y + lift - hipY, fz - pelDz);
-    let th = ik.t, sh = ik.s;
+    const lift = f.y * go;
+    const ik = bendLeg(LEG, ANKLE_Y + lift - hipY, fz - pelDz);
+    let th = ik.upper, sh = ik.lower;
     let ft = -(th + sh) - (lift > 0 ? lift * 1.6 : 0);
     if (jump > 0.001) {
       th = lerp(th, right ? 0.95 : 0.5, jump); sh = lerp(sh, right ? -1.45 : -1.1, jump); ft = lerp(ft, 0.1, jump);
@@ -517,6 +453,7 @@ function pose(p, u, t) {
 
 export default {
   id: 'acolyte',
+  motion: { legs: [{ upper: 'thighR', lower: 'shinR', foot: 'footR' }, { upper: 'thighL', lower: 'shinL', foot: 'footL' }] },
   build,
   pose,
   custom(name, args, ctx) {

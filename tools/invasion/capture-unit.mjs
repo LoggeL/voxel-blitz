@@ -3,6 +3,16 @@
 //
 //   node tools/invasion/capture-unit.mjs <id> --out <file.png> [--state move|attack|windup|idle|special]
 //     [--zones] [--t <seconds>] [--aim <yawDeg>,<pitchDeg>] [--lost <zoneId,zoneId>] [--size <W>x<H>]
+// More shots after a lone + share one browser and one turn at the lock.
+//
+// Film strip, to judge motion: the unit runs through a state sequence at 60 Hz with its motion layer (weight, planted
+// feet, hits) on a grid that stands still, and N evenly spaced frames are drawn side by side.
+//   node tools/invasion/capture-unit.mjs <id> --out <file.png> --strip <N>
+//     [--seq idle:0.4,move:1.2,move@1.5:0.6,windup:0.5,attack:0.7]   state[@metres per second]:seconds (default --state)
+//     [--from <seconds>] [--span <seconds>]   part of the sequence that is drawn (default: all of it)
+//     [--view side|front|back|quarter|rear] [--turn <deg/s>] [--strafe <deg off its facing>] [--seed <0..1>]
+//     [--hit <seconds>@<deg>,...]             hits, by the heading they push toward (0 = the way the unit faces)
+//     [--impact <deg>,<bullet|blast|fire|crush>,<over>]   what killed it, for a sequence that ends in dying
 //
 // Also accepts --state special2|stagger|jump|climb|dying. Headless GPU Chromium, muted, one capture at a
 // time machine-wide: every tools/invasion/capture-*.mjs goes through acquireCaptureLock / withCapturePage.
@@ -137,6 +147,8 @@ export async function waitForCapture(page, timeoutMs = 25_000) {
   if (error) throw new Error(`capture page failed: ${error}`);
 }
 
+const STRIP_ARGS = new Set(['--strip', '--seq', '--from', '--span', '--view', '--turn', '--strafe', '--seed', '--hit', '--impact']);
+
 function parseArgs(argv) {
   const options = { id: null, out: null, query: new URLSearchParams(), width: 1600, height: 1100 };
   for (let i = 0; i < argv.length; i++) {
@@ -150,6 +162,7 @@ function parseArgs(argv) {
     else if (arg === '--t') options.query.set('t', value());
     else if (arg === '--aim') options.query.set('aim', value());
     else if (arg === '--lost') options.query.set('lost', value());
+    else if (STRIP_ARGS.has(arg)) options.query.set(arg.slice(2), value());
     else if (arg === '--zones') options.query.set('zones', '1');
     else if (arg === '--elite') options.query.set('elite', '1');
     // Film strip of a death instead: --death "cause=bullet&over=0.3&zone=head&dir=180" (public/js/capture/invasion-death-capture.js).
@@ -158,25 +171,38 @@ function parseArgs(argv) {
     else if (!arg.startsWith('--') && !options.id) options.id = arg;
     else throw new Error(`unknown argument ${arg}`);
   }
-  if (!options.id || !options.out) throw new Error('usage: node tools/invasion/capture-unit.mjs <id> --out <file.png> [--state move|attack|windup|idle|special] [--zones] [--t <seconds>]');
+  if (!options.id || !options.out) throw new Error('usage: node tools/invasion/capture-unit.mjs <id> --out <file.png> [+ <id> --out <file.png> ...] [--state move|attack|windup|idle|special] [--zones] [--t <seconds>]');
   options.query.set('id', options.id);
   options.query.set('width', String(options.width));
   options.query.set('height', String(options.height));
   return options;
 }
 
+/** Several shots separated by a lone `+` share one page and one turn at the lock. */
+function splitShots(argv) {
+  const shots = [[]];
+  for (const arg of argv) if (arg === '+') shots.push([]); else shots.at(-1).push(arg);
+  return shots.map(parseArgs);
+}
+
 async function main() {
-  const options = parseArgs(process.argv.slice(2));
-  const out = path.resolve(options.out);
-  fs.mkdirSync(path.dirname(out), { recursive: true });
-  let started = 0;
-  await withCapturePage(`invasion-capture.html?${options.query}`, options, async page => {
-    started = Date.now();
-    await waitForCapture(page);
-    const shot = await page.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: options.width, height: options.height, scale: 1 } });
-    fs.writeFileSync(out, Buffer.from(shot.data, 'base64'));
+  const shots = splitShots(process.argv.slice(2)), first = shots[0];
+  const url = shot => `invasion-capture.html?${shot.query}`;
+  await withCapturePage(url(first), first, async (page, base) => {
+    for (const shot of shots) {
+      const started = Date.now(), { width, height } = shot, out = path.resolve(shot.out);
+      if (shot !== first) {
+        await page.evaluate('window.__captureReady = window.__captureError = null');
+        await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+        await page.send('Page.navigate', { url: `${base}/${url(shot)}` });
+      }
+      await waitForCapture(page);
+      const image = await page.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width, height, scale: 1 } });
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      fs.writeFileSync(out, Buffer.from(image.data, 'base64'));
+      console.log(`${out} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+    }
   });
-  console.log(`${out} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

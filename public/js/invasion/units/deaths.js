@@ -16,6 +16,7 @@
  * What the player sees besides the parts is the sink's business (view.fx, fx/death-fx.js).
  */
 import * as THREE from '../../vendor/three.module.js';
+import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
 import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
 import { RigidField, RIGID } from './rigid.js';
 import { BATTLE } from './battle-damage.js';
@@ -58,7 +59,7 @@ const COOL_S = 1.3;
 
 const smooth = x => { const t = x < 0 ? 0 : x > 1 ? 1 : x; return t * t * (3 - 2 * t); };
 const spread = r => (Math.random() * 2 - 1) * r;
-export const isSmall = def => def.armor === 'light' || def.armor === 'medium';
+export const isSmall = def => (def.armor === 'light' || def.armor === 'medium') && def.cost < INVASION_RULES.director.heavyCost;
 
 const _m = new THREE.Matrix4(), _squash = new THREE.Matrix4(), _v = new THREE.Vector3();
 

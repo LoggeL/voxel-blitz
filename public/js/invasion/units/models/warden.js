@@ -1,6 +1,7 @@
 // WARDEN: shield bearer of the Iron Choir. A heavy ceramic knight behind a bent gothic door shield,
 // a bell-mouthed scatter gun in the right hand and the burning core caged in a reactor on its back.
 import { kit as K } from '../kit.js';
+import { bendLeg, sagittalLeg, walkFoot } from '../rig.js';
 
 const PI = Math.PI;
 const A = K.anim, S = A.STATE;
@@ -310,8 +311,23 @@ function legGeo(kit) {
 
 // ---- pose helpers --------------------------------------------------------------------------------
 
-const LEG = 0.86;
+const LEG = 0.86, STRIDE = 1.5;
 const bend = drop => Math.acos(clampv(1 - drop / LEG, -1, 1));
+const LEG_R = sagittalLeg([0.155, 0.965, 0], [0.175, 0.53, -0.01], [0.179, 0.135, 0.01]);
+
+/** The stance angles of one leg plus a step { z, y } of the walk: the foot goes where the step puts it. */
+function stepLeg(p, thigh, shin, foot, th, kn, dz, dy, flat, spread) {
+  let up = th, low = kn, sum = th + kn;
+  if (dz || dy) {
+    const a = LEG_R.r1 + th, b = a + LEG_R.r2 - LEG_R.r1 + kn;
+    const s = bendLeg(LEG_R, -LEG_R.l1 * Math.cos(a) - LEG_R.l2 * Math.cos(b) + dy, -LEG_R.l1 * Math.sin(a) - LEG_R.l2 * Math.sin(b) + dz);
+    up = s.upper; low = s.lower; sum = s.sum;
+  }
+  p.rot(thigh, up, 0, spread);
+  p.rot(shin, low, 0, 0);
+  // The toe hangs while the foot is in the air.
+  p.rot(foot, -sum * flat - 0.2 * (1 - flat) - dy * 2.2, 0, -spread);
+}
 /** Offset that rotates the shield by `ang` around x while its foot (y 0.12, z -0.52) stays put. */
 function footFall(ang) {
   const vy = 0.12 - 1.15, vz = -0.52 + 0.52, c = Math.cos(ang), s = Math.sin(ang);
@@ -320,6 +336,7 @@ function footFall(ang) {
 
 export default {
   id: 'warden',
+  motion: { legs: [{ upper: 'thighR', lower: 'shinR', foot: 'footR' }, { upper: 'thighL', lower: 'shinL', foot: 'footL' }], torso: null },
   build(kit) {
     const { merge, mirror } = kit;
     const shield = shieldParts(kit);
@@ -353,7 +370,7 @@ export default {
     const broken = u.lost('shield');
     if (state === S.SPECIAL || (broken && state === S.ATTACK)) d.charged = true;
     if (state === S.SPECIAL) d.ranAt = t;
-    const g = A.gait(u, 1.5);
+    const g = A.gait(u, STRIDE), go = g.go;
     const k = g.k, s = g.s, c = g.c, idle = 1 - k;
     const breath = Math.sin(t * 1.6 + seed);
     const aimYaw = clampv(u.aimYaw, -1.1, 1.1), aimPitch = clampv(u.aimPitch, -0.7, 0.8);
@@ -365,9 +382,13 @@ export default {
     let lean = -0.05 - 0.13 * k + breath * 0.012 * idle;
     let roll = c * 0.05 * k;
     let hx = c * 0.04 * k, hy = step2 * 0.022 * k + breath * 0.006 * idle, hz = 0;
-    let drop = 0.022 + 0.038 * k, spread = 0.035;
-    let thR = s * 0.43 * k, thL = -s * 0.43 * k;
-    let knR = -(Math.max(0, c) ** 1.4) * 0.85 * k, knL = -(Math.max(0, -c) ** 1.4) * 0.85 * k;
+    let drop = 0.022 + 0.07 * k, spread = 0.035;
+    let thR = 0, thL = 0, knR = 0, knL = 0;
+    // Short heavy steps, each foot stamped down flat.
+    let walk = go, f = walkFoot(g.ph / (2 * PI), STRIDE, 0.5, 0.08 + 0.09 * k);
+    const stepRz = f.z, stepRy = f.y;
+    f = walkFoot(g.ph / (2 * PI) + 0.5, STRIDE, 0.5, 0.08 + 0.09 * k);
+    const stepLz = f.z, stepLy = f.y;
     let flat = 1, extraBend = 1;
     let aRx = -0.06 - s * 0.14 * k + breath * 0.015, aRy = 0, aRz = 0.25, fRx = -0.94, armRz = 0;
     let aLx, aLy = 0, aLz, fLx, aLdx = 0, aLdy = 0;
@@ -390,7 +411,7 @@ export default {
         aRx += 0.3 * tired; aLx += 0.3 * tired; aLz -= 0.12 * tired;
       }
     }
-    let tabX = 0.04 + Math.max(0, thR, thL) * 0.75 - lean;
+    let tabX = 0.04 + Math.max(0, -stepRz, -stepLz) * go * 0.9 - lean;
     let capeX = -0.05 - 0.1 * k - 0.04 * Math.sin(t * 2.1 + seed) - 0.07 * Math.abs(s) * k;
     let glowBody = 1, glowGun = 1, glowHead = 1, glowShield = 1, glowAll = 1;
 
@@ -419,9 +440,11 @@ export default {
         twist = A.lerp(twist, aimYaw * 0.35 + 0.1, w);
         aRy = (aimYaw - twist) * 0.9 * w;
         aRz = A.lerp(aRz, 0.02, w);
-        drop += 0.055 * w + 0.05 * antic;
-        lean -= 0.06 * w;
-        thL += 0.22 * w; thR -= 0.24 * w;
+        // Braced behind the door, then the aim point is locked: it digs in and holds its breath.
+        const lock = A.smooth((st - 0.42) / 0.12);
+        drop += 0.055 * w + 0.07 * antic + 0.045 * lock;
+        lean -= 0.06 * w + 0.07 * lock;
+        thL += 0.26 * w; thR -= 0.3 * w;
         headX -= 0.06 * w; headZ -= 0.12 * w; headY -= twist * 0.4 * w;
         if (!broken) {
           sx -= 0.2 * w; sy -= 0.25 * w + 0.04 * antic; shZ += 0.14 * w; shX -= 0.06 * w; shY += 0.06 * w;
@@ -433,17 +456,17 @@ export default {
       }
       case S.ATTACK: {
         const w = 1 - A.smooth((st - 0.5) / 0.42);
-        const kick = Math.exp(-st * 5.5) * A.smooth(st / 0.035);
-        aRx = A.lerp(aRx, 1.85 + aimPitch * 0.7, w) + 0.19 * kick;
+        const kick = Math.exp(-st * 4.6) * A.smooth(st / 0.035);
+        aRx = A.lerp(aRx, 1.85 + aimPitch * 0.7, w) + 0.42 * kick;
         fRx = A.lerp(fRx, -1.8 + aimPitch * 0.3, w) + 0.29 * kick;
-        twist = A.lerp(twist, aimYaw * 0.35 + 0.1, w) - 0.16 * kick;
+        twist = A.lerp(twist, aimYaw * 0.35 + 0.1, w) - 0.34 * kick;
         aRy = (aimYaw - twist) * 0.9 * w;
         aRz = A.lerp(aRz, 0.02, w);
-        armRz = 0.085 * kick;
-        drop += 0.055 * w + 0.04 * kick;
-        lean += -0.07 * w + 0.2 * kick;
-        hz += 0.07 * kick;
-        thL += 0.22 * w; thR -= 0.24 * w;
+        armRz = 0.13 * kick;
+        drop += 0.1 * w + 0.05 * kick;
+        lean += -0.13 * w + 0.36 * kick;
+        hz += 0.13 * kick;
+        thL += 0.26 * w - 0.1 * kick; thR -= 0.3 * w + 0.12 * kick;
         headX += -0.06 * w + 0.16 * kick; headZ -= 0.12 * w;
         if (!broken) {
           sx -= 0.2 * w; sy -= 0.25 * w; shZ += 0.14 * w + 0.07 * kick; shX += -0.06 * w + 0.13 * kick; sz += 0.08 * kick;
@@ -471,6 +494,7 @@ export default {
       }
       case S.SPECIAL: {
         const i = A.smooth(st / 0.28);
+        walk = 0;
         const ph = u.speed > 0.6 ? g.ph : t * 8.6 + seed;
         const ss = Math.sin(ph), cc = Math.cos(ph);
         lean = A.lerp(lean, -0.5 + 0.04 * Math.cos(ph * 2), i);
@@ -493,21 +517,22 @@ export default {
         break;
       }
       case S.SPECIAL2: {
-        const pull = A.bump(st / 0.36), hit = A.bump((st - 0.26) / 0.5);
-        lean += 0.16 * pull - 0.24 * hit;
-        twist += 0.2 * pull - 0.25 * hit;
-        drop += 0.1 * pull + 0.05 * hit;
-        hz += 0.07 * pull - 0.16 * hit;
-        thL += 0.45 * hit; thR -= 0.3 * hit;
+        // The server's blow lands at 0.48 s: the door is hauled back for it, then the whole frame goes in behind.
+        const hit = A.smooth((st - 0.38) / 0.11) * (1 - A.smooth((st - 0.6) / 0.33)), pull = A.smooth(st / 0.3) * (1 - A.smooth((st - 0.38) / 0.08));
+        lean += 0.2 * pull - 0.34 * hit;
+        twist += 0.34 * pull - 0.4 * hit;
+        drop += 0.13 * pull + 0.09 * hit;
+        hz += 0.13 * pull - 0.24 * hit;
+        thL += 0.6 * hit + 0.1 * pull; thR -= 0.45 * hit + 0.2 * pull;
         if (broken) { aLx += -0.6 * pull + 1.5 * hit; fLx += 0.7 * hit; }
-        else { sz += 0.13 * pull - 0.34 * hit; sy += 0.07 * hit; shX += 0.1 * pull - 0.14 * hit; aLx += -0.25 * pull + 0.6 * hit; fLx += -0.5 * hit; }
+        else { sz += 0.2 * pull - 0.46 * hit; sy += 0.09 * hit; shX += 0.16 * pull - 0.24 * hit; shY += 0.22 * pull - 0.12 * hit; aLx += -0.25 * pull + 0.75 * hit; fLx += -0.6 * hit; }
         capeX -= 0.35 * hit;
         glowShield = 1 + 1.6 * hit;
         break;
       }
       case S.JUMP: {
         const i = A.smooth(st / 0.22);
-        lean = -0.24 * i; drop = 0;
+        lean = -0.24 * i; drop = 0; walk = 0;
         thR = 0.9 * i; thL = 0.55 * i; knR = -1.35 * i; knL = -1.05 * i;
         flat = 0.4;
         sy += 0.1 * i; shX = -0.14 * i; aLdy = 0.07 * i;
@@ -518,7 +543,7 @@ export default {
       }
       case S.CLIMB: {
         const cy = Math.sin(t * 5.6 + seed);
-        lean = -0.1; drop = 0.03; twist = cy * 0.12;
+        walk = 0; lean = -0.1; drop = 0.03; twist = cy * 0.12;
         aRx = 2.55 + cy * 0.4; aRz = 0.2; fRx = -0.45 - cy * 0.25;
         aLx = 2.55 - cy * 0.4; aLz = -0.2; fLx = 0.35 + cy * 0.25; aLdx = 0; aLdy = 0;
         thR = 0.72 + cy * 0.42; thL = 0.72 - cy * 0.42; knR = -1.25 - cy * 0.25; knL = -1.25 + cy * 0.25;
@@ -531,7 +556,7 @@ export default {
         const buckle = A.smooth(st / 0.4);
         const f0 = A.clamp01((st - 0.33) / 0.62), fall = f0 * f0 * (1.6 - 0.6 * f0);
         const settle = A.bump((st - 0.95) / 0.3) * 0.07;
-        extraBend = 0;
+        extraBend = 0; walk = 0;
         drop = A.lerp(drop, 0.43, buckle) + 0.24 * fall;
         hz = -0.06 * buckle - 0.12 * fall; hy = settle * 0.5; hx = 0;
         lean = A.lerp(lean, -0.28, buckle) * (1 - fall) - 1.34 * fall + settle;
@@ -568,14 +593,10 @@ export default {
 
     const b = bend(drop) * extraBend;
     const tR = thR + b, tL = thL + b, kR = knR - 2 * b, kL = knL - 2 * b;
-    p.rot('thighR', tR, 0, spread);
     p.move('thighR', hx, by, hz);
-    p.rot('shinR', kR, 0, 0);
-    p.rot('footR', -(tR + kR) * flat - 0.2 * (1 - flat), 0, -spread);
-    p.rot('thighL', tL, 0, -spread);
     p.move('thighL', hx, by, hz);
-    p.rot('shinL', kL, 0, 0);
-    p.rot('footL', -(tL + kL) * flat - 0.2 * (1 - flat), 0, spread);
+    stepLeg(p, 'thighR', 'shinR', 'footR', tR, kR, stepRz * walk, stepRy * walk, flat, spread);
+    stepLeg(p, 'thighL', 'shinL', 'footL', tL, kL, stepLz * walk, stepLy * walk, flat, -spread);
     p.rot('tabard', tabX, 0, 0);
     p.rot('cape', capeX, 0, roll * 0.6);
 

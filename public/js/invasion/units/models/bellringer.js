@@ -3,6 +3,7 @@
 // MOVE loaded run, WINDUP planted toll that speeds up over the fuse of the def and ends in a hot
 // shudder, ATTACK the bell bursts, DYING the runner buckles and the bell rolls off over its head.
 import { kit as K, UNIT_STATE as S } from '../kit.js';
+import { bendLeg, clamp, sagittalLeg, walkFoot } from '../rig.js';
 import DEF from '../../../../../shared/invasion/units/bellringer.js';
 
 const TILT = 0.3;                       // bell axis leans back
@@ -14,27 +15,16 @@ const CT = Math.cos(TILT), ST = Math.sin(TILT);
 const bellPoint = (x, y, z) => [MOUTH[0] + x, MOUTH[1] + y * CT - z * ST, MOUTH[2] + y * ST + z * CT];
 
 const HIP_X = 0.19, HIP_Y = 0.9, HIP_Z = 0.03, ANKLE_Y = 0.13;
-const L1 = Math.hypot(0.38, 0.1), L2 = Math.hypot(0.39, 0.1);
-const PHI1 = Math.atan2(0.1, 0.38), PHI2 = Math.atan2(-0.1, 0.39);
+const KNEE = [0.22, 0.52, -0.07];
 
-const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
 /** Two-bone leg in the sagittal plane: put the ankle at (ty, tz) with the hips moved by (dy, dz). */
+const LEG = sagittalLeg([HIP_X, HIP_Y, HIP_Z], KNEE, [0.242, ANKLE_Y, 0.03]);
 function leg(p, side, dy, dz, ty, tz, spread, pitch) {
-  let y = ty - (HIP_Y + dy), z = tz - (HIP_Z + dz);
-  let d = Math.hypot(y, z);
-  const dc = clamp(d, 0.2, L1 + L2 - 0.004);
-  if (d < 1e-6) { y = -dc; z = 0; d = dc; }
-  const aim = Math.atan2(-z, -y);
-  const a = Math.acos(clamp((L1 * L1 + dc * dc - L2 * L2) / (2 * L1 * dc), -1, 1));
-  const p1 = aim + a;
-  const ky = -Math.cos(p1) * L1, kz = -Math.sin(p1) * L1;
-  const sy = -Math.cos(aim) * dc - ky, sz = -Math.sin(aim) * dc - kz;
-  const p2 = Math.atan2(-sz, -sy);
-  const thigh = p1 - PHI1;
-  p.rot(side > 0 ? 'thighR' : 'thighL', thigh, 0, side * spread);
-  p.rot(side > 0 ? 'shinR' : 'shinL', p2 - PHI2 - thigh, 0, -side * spread * 0.6);
-  p.rot(side > 0 ? 'footR' : 'footL', PHI2 - p2 + pitch, 0, -side * spread * 0.4);
+  const a = bendLeg(LEG, ty - (HIP_Y + dy), tz - (HIP_Z + dz));
+  p.rot(side > 0 ? 'thighR' : 'thighL', a.upper, 0, side * spread);
+  p.rot(side > 0 ? 'shinR' : 'shinL', a.lower, 0, -side * spread * 0.6);
+  p.rot(side > 0 ? 'footR' : 'footL', pitch - a.sum, 0, -side * spread * 0.4);
 }
 
 const FUSE = DEF.fuse.ms / 1000, FINAL = DEF.fuse.finalMs / 1000;
@@ -234,7 +224,7 @@ function build(kit) {
       [centre[0] + d[0] * (0.4 + len), centre[1] + d[1] * (0.4 + len), centre[2] + d[2] * (0.4 + len)], 0.15, { mat: 'flame', r2: 0.006, seg: 5 }));
   }
 
-  const R = [0.33, 1.31, -0.06], E = [0.49, 1.11, -0.105], KN = [0.22, 0.52, -0.07];
+  const R = [0.33, 1.31, -0.06], E = [0.49, 1.11, -0.105], KN = KNEE;
   const mx = v => [-v[0], v[1], v[2]];
   return {
     parts: [
@@ -261,7 +251,7 @@ function build(kit) {
 function pose(p, u, t) {
   const A = K.anim;
   const g = A.gait(u, 1.55);
-  const k = g.k, st = u.stateTime, seed = u.seed;
+  const k = g.k, go = g.go, st = u.stateTime, seed = u.seed;
   const state = u.state;
   const breath = Math.sin(t * 1.6 + seed * 6.28);
   const flinch = A.flinch(u);
@@ -286,19 +276,11 @@ function pose(p, u, t) {
   // Ankle targets (model space, y / z) from the walked distance: stance slides back, swing lifts over.
   const cyc = g.ph / (Math.PI * 2);
   let fRy = ANKLE_Y, fRz = 0.11, fLy = ANKLE_Y, fLz = -0.07, fRp = 0, fLp = 0;
-  if (k > 0.001) {
+  if (go > 0) {
     for (let side = 0; side < 2; side++) {
-      let c = (cyc + side * 0.5) % 1;
-      if (c < 0) c += 1;
-      let y = ANKLE_Y, z, pitch = 0;
-      if (c < 0.48) z = -0.36 + 0.72 * (c / 0.48);
-      else {
-        const q = (c - 0.48) / 0.52;
-        z = 0.36 - 0.72 * A.smooth(q);
-        y += Math.sin(q * Math.PI) * 0.25 * k;
-        pitch = (-0.55 * Math.sin(q * Math.PI) + 0.3 * q * Math.sin(q * Math.PI)) * k;
-      }
-      if (side) { fLy = y; fLp = pitch; fLz = (-0.07) * (1 - k) + (0.03 + z) * k; } else { fRy = y; fRp = pitch; fRz = 0.11 * (1 - k) + (0.03 + z) * k; }
+      const f = walkFoot(cyc + side * 0.5, 1.55, 0.48, 0.1 + 0.15 * k), q = f.swing, y = ANKLE_Y + f.y * go;
+      const pitch = (0.3 * q - 0.55) * Math.sin(q * Math.PI) * go;
+      if (side) { fLy = y; fLp = pitch; fLz = -0.07 * (1 - go) + (0.03 + f.z) * go; } else { fRy = y; fRp = pitch; fRz = 0.11 * (1 - go) + (0.03 + f.z) * go; }
     }
   }
   let detonated = false;
@@ -311,11 +293,13 @@ function pose(p, u, t) {
       const set = A.smooth(st / 0.26);
       const c = A.clamp01(st / FUSE), hot = A.smooth((st - (FUSE - FINAL)) / 0.16);
       const ph = tollPhase(st), ring = Math.sin(ph), amp = (0.09 + 0.14 * c * c) * set;
+      // The weight of every stroke goes through the body: a kick in the knees and the hips, harder toward the end.
+      const stroke = ring * ring * ring * ring * (0.35 + 0.65 * c) * set;
       const shake = 0.25 * c + hot;
-      hy -= 0.075 * set; hz += 0.02 * set; hx += Math.sin(st * 47) * 0.014 * shake;
+      hy -= 0.09 * set + 0.06 * stroke; hz += 0.02 * set; hx += Math.sin(st * 47) * 0.014 * shake + ring * 0.035 * c;
       spread = 0.02 + 0.13 * set;
       fRz = 0.03 + 0.14 * set; fLz = 0.03 - 0.2 * set; fRy = fLy = ANKLE_Y;
-      lean = -0.17 - 0.07 * set + ring * 0.04 * c; roll = -ring * 0.04 * c; twist = yaw * 0.4;
+      lean = -0.17 - 0.07 * set - 0.05 * stroke + 0.16 * hot; roll = -ring * 0.085 * (0.3 + 0.7 * c) * set; twist = yaw * 0.4;
       // at the end it throws its head back and sings
       headX = 0.14 + 0.16 * set * (1 - hot) + 0.5 * hot + (u.aimPitch || 0) * 0.3 + Math.sin(st * 39) * 0.035 * shake;
       p.scale('bell', 1 + 0.03 * c * ring * ring + hot * (0.035 + 0.025 * Math.sin(st * 31)));
@@ -478,6 +462,7 @@ function custom(name, args, ctx) {
 
 export default {
   id: 'bellringer',
+  motion: { legs: [{ upper: 'thighR', lower: 'shinR', foot: 'footR' }, { upper: 'thighL', lower: 'shinL', foot: 'footL' }], hit: 0.7 },
   build,
   pose,
   frame,
