@@ -71,6 +71,7 @@ class Mix:
         self.x = np.zeros(round(SR * (seconds + (.65 if loop else 0))))
         self.used = set()
         self.room = (.12, .48)
+        self.field = None
         self.tail = min(.12, seconds * .21)
 
     def rand(self, lo, hi):
@@ -178,8 +179,34 @@ class Mix:
         self.put(y, level, at, swell, release)
         self.puff(at, level*.19, min(.22, dur), max(75, f*2), max(1100, f*8), .012, 3)
 
+    def outdoor(self, wet=.24, length=1.1, delay=.073):
+        # The runtime adds distance and air absorption. The returns live in the file.
+        self.room = (0, 0)
+        self.field = (wet, length, delay)
+
+    def reflections(self, direct):
+        """A trench lip, two banks and a diffuse return from the far slope."""
+        wet, length, delay = self.field
+        t = time(length)
+        ir = np.zeros_like(t)
+        for dt, gain, width in ((.23, .6, .003), (.98, 1, .014), (1.81, -.72, .028),
+                                (2.46, .47, .041), (3.45, .34, .077)):
+            a = round(delay * dt * self.rand(.9, 1.1) * SR)
+            b = min(a + round(width*SR), len(t))
+            if a >= b:
+                continue
+            taps = self.rng.normal(size=b-a) * np.exp(-np.linspace(0, 3, b-a))
+            ir[a:b] += gain * taps / np.linalg.norm(taps)
+        field = self.rng.normal(size=len(t)) * np.minimum(1, t/(delay*2)) * np.exp(-5*t/length)
+        ir += 1.9 * field / np.linalg.norm(field)
+        echo = signal.fftconvolve(bp(direct, 68, 4000), ir)[:len(direct)]
+        # Keep the wet/dry energy ratio independent of the pitch of a resonant source.
+        return wet * echo * (np.linalg.norm(direct) / max(np.linalg.norm(echo), 1e-8))
+
     def finish(self):
         x = hp(self.x, 28, 2)
+        if self.field:
+            x += self.reflections(x)
         wet, length = self.room
         if wet:
             # A few discrete returns from the trench lip, then a darker diffuse field.

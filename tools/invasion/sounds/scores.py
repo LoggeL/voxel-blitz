@@ -1,6 +1,9 @@
 """One score per cue. The decorator gives the group, take count, length and mix target (LUFS)."""
 import numpy as np
 from studio import SR, TAU, envelope, phase, time, unit, hp, lp
+from foundry import (BELL, BREECH, BURN, DIRT, DRONE, ENGINE, GEAR, GRIT, LATCH, ROCK, STEAM,
+                     STEEL, THRUST, TRACK, VENT, bore, brass_note, church_bell, pawl, pulse,
+                     ratchet, seat, shell_ring, skid, wheels)
 
 BANK = {}
 STONE = 'explosions/debris-stone-'
@@ -46,77 +49,232 @@ def gong(m, at, level, f, dur):
     m.cut(406197, .32*level, at, .28, .36, .86, (80, 1350))
 
 
-def discharge(m, at, level, dur):
-    m.cut(415962, level, at, m.pick([2.94, 7.35, 9.41, 10.69, 11.55]), dur, m.rand(.51, .87),
-          (220, 8100), release=dur*.4)
-    for _ in range(round(39*dur)):
-        start = at+m.rand(.002, dur*.91)
-        m.puff(start, level*m.rand(.27, .73), m.rand(.006, .027), m.rand(430, 2100), 9600, .0002)
-
-
 # Guns. The first pressure wave, bolt returning and resonating case have separate clocks.
 def report(m, at, level, dur, speed, take, high=13000):
     key, start = [(159710, .066), (233044, .014), (710084, .826), (723532, .617)][take % 4]
     m.cut(key, level, at, start, dur, speed, (55, high), release=.38*dur)
 
 
-@cue('shot-bolt', 4, .36, -18)
+@cue('shot-bolt', 4, .71, -18)
 def bolt(m):
-    report(m, 0, .88, .21, m.rand(.84, 1.08), m.i)
-    m.kick(.001, .58, 103, .17)
-    m.modes(.004, .38, m.rand(536, 659), .29, 'bell', -.18)
-    mechanism(m, m.rand(.045, .081), .27, 1.25)
-    m.puff(.012, .32, .195, 1150, 6700)
+    m.outdoor([.34, .27, .38, .32][m.i], .83, [.061, .043, .092, .074][m.i])
+    key, p, r = [(854641, .06, .87), (433858, .001, 1.07),
+                 (855654, 0, .79), (159710, .074, 1.11)][m.i]
+    m.cut(key, 1, 0, p, .64, r, release=.23)
+    m.cut([162402, 163458, 450837, 187542][m.i], .71, .002, 0, .39,
+          [.84, .98, .78, 1.02][m.i], (57, 2790), release=.16)
+    if m.i == 0:
+        pawl(m, .067, .53, 1, .77)
+    elif m.i == 1:
+        m.cut(318964, .33, .122, 16.86, .5, .76)
+    elif m.i == 2:
+        m.cut(680841, .18, .046, .5, .37, .88, (410, 6400))
+        pawl(m, .15, .41, 3, 1.23)
+    else:
+        m.cut(144444, .43, .014, 1.184, .17, .81)
+        m.cut('vehicles/feed-tray-clack', .38, .052, .32, .28, 1.25)
+    bore(m, .001, .43, [178, 165, 139, 192][m.i], .39)
+    shell_ring(m, 0, .31, [469, 529, 418, 374][m.i], .31)
 
 
-@cue('shot-shell', 3, 1.16, -16)
+@cue('shot-shell', 3, 1.92, -16)
 def shell(m):
-    m.room = (.24, 1.12)
-    report(m, 0, 1, .52, .66, m.i)
-    m.cut(151076, .77, .014, 0, .76, .68, (40, 2600))
-    m.kick(.002, .86, 55, .81)
-    m.modes(.018, .34, m.rand(180, 214), .91, 'plate', -.12)
-    m.pipe(.025, .48, 94, .72, 'reed', -.25, .038, .56)
-    mechanism(m, .22, .24, .45)
+    m.outdoor(.42, 1.89, [.123, .171, .092][m.i])
+    m.cut('vehicles/tank-cannon-near-'+str(m.i+1), 1, 0, 0, 1.89, [.84, 1.12, .98][m.i],
+          (37, 9170), release=.75)
+    m.cut([668071, 473846, 710084][m.i], .87, .001, [0, 0, .82][m.i], .94, .74)
+    bore(m, .001, .64, [83, 106, 92][m.i], .91)
+    if m.i == 0:
+        m.cut(BREECH+'2', .43, .204, .021, 1.24, .73)
+        m.cut(210102, .26, .568, 4.076, .87, .47)
+    elif m.i == 1:
+        m.cut(854478, .55, .096, 0, 1.7, .73, (69, 3100), release=.81)
+        m.cut(164572, .43, .052, 0, .97, .35, release=.45)
+    else:
+        m.cut(127845, .63, .009, .01, 1.8, .83, (40, 3500), release=.95)
+        m.cut(386798, .4, .31, 0, .89, .54, release=.5)
+        church_bell(m, .018, .41, 270, 1.36, True)
 
 
-@cue('shot-rocket', 2, .95, -19)
-@cue('missile-launch', 3, 1.32, -17)
+@cue('shot-rocket', 2, 1.72, -19)
+@cue('missile-launch', 3, 2.06, -17)
 def rocket(m):
-    launch = m.name == 'missile-launch'
-    m.cut(450837, .84, 0, .042, .36, m.rand(.61, .97))
-    m.kick(.003, .63, 67, .42)
-    m.cut(244926, .93, .009, .09, .89, (m.rand(.53, .78), 1.48), release=.52)
-    m.pipe(.012, .28, [154, 189, 141][m.i], .62, 'reed', .12, .036, .44)
-    m.puff(0, .9, .71, 78, 880, .014, 3.3)
-    m.puff(.038, .56, .8, 820, 5400, .063, 3.8)
-    m.cut(348767, .27, .034, 2.71, .7, m.rand(.69, 1.22), release=.46)
-    if launch:
-        report(m, 0, .8, .26, .77, m.i)
-        m.cut(FIRE, .98, .063, .2, 1.15, (.61, m.rand(.97, 1.65)), (70, 7100), .12, .74)
-        m.cut(125401, .15, .066, 3, 1.1, (.22, .41), (125, 4300), .17, .7)
+    guided = m.name == 'missile-launch'
+    m.outdoor(.36, 1.72, .119 if guided else .09)
+    seat(m, 0, .77, ([2, 1, 4] if guided else [5, 0])[m.i])
+    pawl(m, .001, .75, ([0, 2, 4] if guided else [5, 6])[m.i], .8)
+    if guided:
+        # Rail release, booster, then sustained exhaust.
+        t = [.046, .103, .017][m.i]
+        m.cut('vehicles/aa-missile-launch-'+str(1+m.i%2), 1, t, 0, 1.89,
+              [.98, .72, 1.16][m.i], (49, 10100), release=.83)
+        m.cut(THRUST, .9, t+.023, .04, 1.77, (1.13, .59), (50, 5750), .086, 1.07, False)
+        if m.i == 0:
+            m.cut(680841, .22, .046, .48, .42, .78)
+        elif m.i == 1:
+            m.cut(725401, .69, .008, 6.27, .64, .62)
+            m.cut(450837, .84, .11, .049, .46, .71)
+        else:
+            m.cut(260555, .81, .235, .09, 1.12, .84, release=.57)
+            m.cut(812592, .55, .207, .03, .57, .81)
+    else:
+        t = [.009, .04][m.i]
+        m.cut('vehicles/rocket-pod-'+str(1+2*m.i), .76, t, 0, 1.63, [.81, .94][m.i], release=.55)
+        m.cut(FIRE, .72, t+.03, .84, 1.31, .75, (47, 5800), .074, .74, False)
+        m.cut('vehicles/aa-missile-launch-'+str(1+m.i), .93, t+.06, .23, 1.6,
+              [1.32, .99][m.i], (71, 4900), .115, .65, False)
+        m.cut(BURN+'1', .49, .113, 2.3, 1.3, .92, (240, 6800), .052, .89, False)
+        if m.i == 0:
+            m.cut(187542, .64, .002, 0, .77, .77)
+        else:
+            m.cut(450837, .68, .196, .05, .69, .73)
+            m.cut(244926, .7, .187, .116, 1.21, .78, release=.52)
+        church_bell(m, .024, .47, [227, 324][m.i], 1.35)
+    bore(m, t, .47 if guided else .64, [91, 117, 127][m.i], 1.17)
 
 
-@cue('shot-arc', 3, .42, -20)
-def arc(m):
-    m.cut(122103, .54, 0, 0, .09, 1.24)
-    discharge(m, 0, .81, .21)
-    for t in (0, .052, .118):
-        m.kick(t, .44, m.rand(140, 202), .12)
-        m.modes(t, .43, m.rand(433, 525), .18, 'plate', -.58)
-    m.puff(.07, .19, .32, 900, 5900)
+def arc(m, at, level, dur, speed, contact):
+    """A transformer driving a real high-voltage discharge. Keep the line hum stationary."""
+    t = time(dur)
+    p = TAU*60*t
+    body = np.tanh(1.37*np.sin(2*p) + .43*np.sin(4*p+.46) + .25*np.sin(p))
+    m.put(body*(.89+.3*m.noise(dur, 9, 47)), level*.42, at, .009, min(.12, dur*.38))
+    m.cut(415962, level, at, [7.346, 9.69, 10.858, 2.92][contact], dur, speed,
+          (198, 7470), .001, dur*.32)
+    m.cut(145506, (.35 if m.name in ('weld', 'arc-zap') else .65)*level, at+.003, 5+contact*4.11, dur, speed*.7,
+          (85, 2760), .022, dur*.31, False)
 
 
-@cue('shot-flame', 2, .85, -19)
+@cue('arc-zap', 2, .79, -22)
+def zap(m):
+    m.outdoor(.2, .69, .045)
+    pawl(m, 0, .63, [1, 0][m.i], .79)
+    seat(m, .004, .72, 5)
+    if m.i:
+        arc(m, .012, .89, .44, .54, 2)
+        m.cut(512471, .77, .39, 0, .25, .94)
+        m.cut(318964, .36, .445, 13.08, .27, .73)
+    else:
+        arc(m, .012, 1, .196, .78, 1)
+        m.cut(853286, .73, .034, .504, .59, .54, (770, 9700))
+        arc(m, .278, .86, .31, .75, 0)
+        m.cut(396240, .54, .221, .74, .41, .81)
+    shell_ring(m, 0, .44, [191, 242][m.i], .68)
+
+
+@cue('weld', 3, .92, -24)
+def weld(m):
+    m.outdoor(.16, .63, .042)
+    m.cut([489924, 164572, 182263][m.i], .59, 0, [.44, .02, 7.27][m.i], .35, .59)
+    m.cut(125401, .37, 0, 7.1, .82, .33, (81, 770), .007, .17, False)
+    pattern = [[(.016, .26), (.29, .41)], [(.043, .62)], [(0, .14), (.212, .195), (.5, .25)]]
+    for j, (at, dur) in enumerate(pattern[m.i]):
+        arc(m, at, .7, dur, .53+m.i*.09, (m.i+j)%4)
+        m.cut(396240, 1.28, at, [.381, 1.54, .713][(m.i+j)%3], dur, .72,
+              (210, 10800), release=.044)
+    m.cut(569609, .43, .21, 2.46+.41*m.i, .67, .69, (336, 7150), .16, .27)
+    shell_ring(m, 0, .29, [177, 229, 298][m.i], .86)
+
+
+@cue('impact-hot', 3, .55, -24)
+def hot(m):
+    m.outdoor(.23, .62, .047)
+    m.cut(STEEL+str(1+m.i), .84, 0, 0, .39, [.76, 1.14, .61][m.i])
+    seat(m, .003, .71, [5, 2, 1][m.i], 1.38)
+    arc(m, .002, .84, [.12, .26, .197][m.i], [.85, .58, .69][m.i], m.i)
+    if m.i == 0:
+        m.cut(853286, .69, .054, .5, .36, .8)
+    elif m.i == 1:
+        m.cut(569609, .57, .025, 3.2, .45, .68, release=.21)
+    else:
+        m.cut(512471, .61, .127, .011, .22, 1.15)
+        fragments(m, .021, .37, .246, 4, 'ceramic')
+    shell_ring(m, .002, .31, [440, 235, 324][m.i], .47)
+
+
+@cue('shot-arc', 3, .84, -20)
+def moth(m):
+    m.outdoor(.32, .91, .062)
+    m.cut([450837, 855654, 162402][m.i], .84, 0, 0, .42, [.94, .87, .83][m.i])
+    m.cut(512471, .69, .004, 0, .31, [.83, .91, .7][m.i])
+    arc(m, .004, .99, [.23, .38, .185][m.i], [.91, .63, .74][m.i], m.i)
+    if m.i == 0:
+        m.cut(136542, .5, .028, .077, .37, 1.15)
+    elif m.i == 1:
+        pawl(m, .17, .46, 3, .86)
+    else:
+        arc(m, .213, .78, .21, .94, 3)
+        m.cut(396240, .57, .22, .39, .31, .79)
+    pulse(m, 'vehicles/parachute-descent', .035, .65, 1+.43*m.i, .54, .81,
+          [31, 24, 37][m.i], .94, (190, 4500), release=.26)
+    bore(m, .007, .67, [203, 169, 256][m.i], .67)
+    church_bell(m, .022, .36, [583, 491, 518][m.i], .8)
+    m.cut(TRACK, .33, .029, .4+.66*m.i, .53, 1.3, (440, 7400))
+
+
+@cue('shot-beam', 3, .99, -19)
+def beam(m):
+    m.outdoor(.38, 1.06, .081)
+    m.cut([163458, 450837, 162402][m.i], .77, 0, 0, .46, [.58, .72, .76][m.i])
+    m.cut(785400, .58, .004, 0, .74, .67, (61, 1100), .014, .26)
+    m.cut(STEAM, .43, .022, 1.45, .77, .75, (340, 5750), .036, .43)
+    for i, (at, d) in enumerate([[(0, .51)], [(0, .23), (.232, .36)], [(0, .68)]][m.i]):
+        arc(m, at, .54, d, [.65, .71, .59][m.i], m.i+i)
+        bore(m, at, .76, [105, 127, 93][m.i], d+.19)
+    if m.i == 2:
+        church_bell(m, .026, .33, 368, .92)
+    else:
+        pawl(m, [.341, .06][m.i], .47, [3, 5][m.i], .52)
+    shell_ring(m, .01, .37, [306, 379, 273][m.i], .84)
+
+
+@cue('shot-core', 2, 1.49, -18)
+def core(m):
+    m.outdoor(.49, 1.62, .135)
+    m.cut([162260, 127845][m.i], .81, 0, 0, 1.4, [.87, .72][m.i], release=.57)
+    m.cut([854641, 855608][m.i], .91, 0, 0, .78, .87)
+    arc(m, .012, .66, [.43, .27][m.i], .72, m.i)
+    if m.i:
+        m.cut(516914, .81, .121, .33, 1.34, .94, release=.71)
+        arc(m, .23, .46, .38, .91, 3)
+    else:
+        m.cut(799184, .49, .043, 0, 1.41, .48, release=.86)
+    bore(m, .009, .76, [82, 98][m.i], 1.11)
+    church_bell(m, .023, .51, [246, 302][m.i], 1.44, True)
+
+
+@cue('shot-flame', 2, 1.42, -19)
 def flame(m):
-    m.cut(348767, .55, 0, .024, .62, .77, release=.26)
-    m.cut(244926, .83, 0, .094, .82, m.rand(.66, 1.13), attack=.012, release=.33)
-    m.cut(363093, .25, .024, m.pick([10.11, 15.92]), .7, .82, release=.15)
-    t = time(.79)
-    m.put(m.noise(.79, 45, 490)*(1+.37*np.sin(TAU*m.rand(11, 16)*t)), .61, 0, .035, .37)
+    m.outdoor(.28, 1.29)
+    seat(m, 0, .73, [1, 2][m.i], 1.17)
+    m.cut(348767, .64, .001, .031, 1.32, .81, (192, 7970), release=.66)
+    taps = [[(.023, 1.16)], [(.018, .38), (.311, .93)]][m.i]
+    for j, (at, dur) in enumerate(taps):
+        m.cut([260555, 244926][m.i], 1.08, at, .11+j*1.04, dur, .77,
+              (41, 5360), .012, dur*.5)
+        m.cut('explosions/cookoff-'+str(2+m.i), .69, at, 0, dur, .58,
+              (48, 770), .015, dur*.64)
+    m.cut(BURN+str(m.i+1), .78, .063, 1.64, 1.29, .73, (71, 4900), .099, .53, False)
+    m.cut(363093, .59, .081, [10.26, 17.02][m.i], 1.24, .76, (280, 11000), .098, .29, False)
+    bore(m, 0, .34, [86, 93][m.i], 1.12)
 
 
-@cue('shot-mortar', 2, .61, -18)
+@cue('shot-mortar', 2, 1.29, -18)
+def tube(m):
+    m.outdoor(.43, 1.44, [.104, .146][m.i])
+    m.cut([163458, 162402][m.i], 1, 0, 0, .67, [.72, .56][m.i])
+    m.cut(187542, .73, .004, [0, 1.999][m.i], [.87, .473][m.i], [.71, .85][m.i], release=.27)
+    m.cut('vehicles/smoke-launcher-'+str(m.i+1), .67, .003, 0, 1.26,
+          .88, (50, 2450), release=.51)
+    bore(m, 0, .83, [103, 87][m.i], .71)
+    if m.i:
+        m.cut(318964, .28, .171, 16.86, .72, .69, (330, 4900))
+        pawl(m, .118, .46, 1, .63)
+    else:
+        m.cut(STEAM, .43, .008, 1.42, .78, .89, (314, 4710), .045, .48)
+        m.cut(164572, .34, .028, .028, .62, .39)
+
+
 @cue('lob-launch', 3, 1.05, -18)
 def mortar(m):
     m.kick(0, .94, m.rand(74, 84), .42, 2.4)
@@ -126,24 +284,12 @@ def mortar(m):
     m.pipe(.014, .25, m.rand(197, 250), .34, 'flue', -.08, .018, .29)
     report(m, 0, .57, .41, .56, m.i, 3800)
     m.cut(406197, .38, .021, .296, .52, .97, (40, 1000), release=.2)
-    if m.name == 'lob-launch':
-        m.cut(348767, .32, .02, .055, .71, .66, release=.5)
-        m.puff(.085, .34, .81, 650, 3100, .13, 2.2)
-        t = time(.81)
-        w = phase(m.rand(355, 437) * (1 + t*.89 + .09*m.noise(.81, 2, 15)))
-        m.put((.16+m.noise(.81, 1, 142))*np.sin(w), .31, .06, .126, .55)
-        m.cut(244926, .36, .038, .12, .84, (.51, 1.58), release=.56)
-
-
-@cue('shot-beam', 3, .39, -19)
-def beam(m):
-    m.puff(0, .68, .082, 680, 8900, .0005)
-    discharge(m, 0, .46, .22)
-    for f in (127, 131.5, 194):
-        m.pipe(0, .54, f*m.rand(.91, 1.06), .32, 'reed', -.12, .016, .19)
-    m.modes(.01, .31, m.rand(344, 394), .36, 'bell')
-    m.cut(125401, .28, .004, 7, .28, (.52, .24), (330, 4700), .004, .11)
-    m.kick(.003, .52, 86, .32)
+    m.cut(348767, .32, .02, .055, .71, .66, release=.5)
+    m.puff(.085, .34, .81, 650, 3100, .13, 2.2)
+    t = time(.81)
+    w = phase(m.rand(355, 437) * (1 + t*.89 + .09*m.noise(.81, 2, 15)))
+    m.put((.16+m.noise(.81, 1, 142))*np.sin(w), .31, .06, .126, .55)
+    m.cut(244926, .36, .038, .12, .84, (.51, 1.58), release=.56)
 
 
 @cue('shot-bell', 2, 1.47, -20)
@@ -153,87 +299,138 @@ def bell(m):
     report(m, .002, .61, .28, .64, m.i)
 
 
-@cue('shot-core', 2, .66, -18)
-def core(m):
-    m.kick(0, .77, 66, .64, 3.2)
-    m.cut(151076, .78, 0, 0, .4, m.rand(.84, 1.16))
-    m.modes(.007, .38, 255, .6, 'bell', -.5)
-    discharge(m, .021, .47, .3)
-    m.puff(.012, .6, .48, 380, 1750)
-
-
-@cue('impact-cold', 4, .22, -24)
-@cue('impact-hot', 3, .34, -24)
+@cue('impact-cold', 4, .44, -24)
 def impact(m):
-    m.cut(f'explosions/bullet-stone-{1+m.i%3}', .84, speed=m.rand(.89, 1.33), dur=.18)
-    m.cut(144444, .53, .002, [.714, 1.19, 1.51, 2.433][m.i], .12, 1.21)
-    m.modes(0, .4, m.rand(1290, 1890), .125, 'pot')
-    if m.name == 'impact-hot':
-        discharge(m, .009, .4, .13)
-        m.cut(348767, .39, .018, 2.74, .29, .92, (2400, 10100), release=.22)
+    m.outdoor(.23, .53, .046)
+    m.cut(ROCK+str(1+m.i%3), .89, 0, 0, .23, [.77, 1.18, .92, .63][m.i])
+    m.cut(144444, .71, .002, [.714, 1.19, 1.51, 2.433][m.i], .147, 1.11)
+    seat(m, .003, .71, [5, 2, 1, 4][m.i], 1.43)
+    shell_ring(m, 0, .52, [695, 821, 934, 543][m.i], .28)
+    if m.i == 0:
+        m.cut(GLASS+'2', .41, .018, 0, .32, .97, release=.15)
+    elif m.i == 1:
+        m.cut(148840, .42, .016, .45, .343, 1.02)
+    elif m.i == 2:
+        m.cut(182263, .42, .042, 10.557, .29, .75)
+        m.cut(489924, .34, .133, .44, .21, 1.11)
+    else:
+        m.cut(STONE+'2', .47, .02, 0, .387, 1.29, release=.19)
 
 
-# Blasts supplement an explosion already voiced by the game. Keep space for its crack.
-@cue('boom', 3, 1.91, -18)
-@cue('boom-lance', 1, 3.34, -16)
+# The main game owns the front of the explosion. These layers supply weight and character.
+@cue('boom', 3, 2.26, -18)
+def boom(m):
+    m.outdoor([.41, .32, .47][m.i], 2.37, [.15, .12, .176][m.i])
+    key, p, r = [(177556, 7.52, .94), (854478, 0, .66), (516914, .302, .91)][m.i]
+    m.cut(key, 1, 0, p, 2.19, r, (35, 1830), release=.78)
+    m.cut([127845, 151076, 162260][m.i], .62, .002, 0, 1.15, .71, (37, 780), release=.61)
+    m.kick(0, .54, [47, 55, 42][m.i], .76, .86)
+    if m.i == 0:
+        m.cut('explosions/distant-boom-1', .58, .195, .17, 1.98, 1.3, (49, 420), .13, 1.11)
+    elif m.i == 1:
+        m.cut(567945, .62, .09, 2.2, 1.94, .94, (39, 945), .069, .89, False)
+        m.cut(STONE+'2', .27, .189, 0, 1.27, .48, (167, 1740))
+    else:
+        m.cut(840628, .63, .314, .643, 1.91, .87, (42, 812), release=.88)
+
+
+@cue('boom-lance', 1, 4.53, -16)
+def lance(m):
+    m.outdoor(.5, 3.11, .219)
+    # A rupturing air column and its ground return, followed by a much longer pressure wave.
+    m.cut(840628, .86, 0, .64, 4.48, .79, (39, 8700), release=1.6)
+    m.cut(855608, .92, .002, .005, 1.51, .76)
+    m.cut(162260, .89, .017, .014, 2.41, .88, release=1.04)
+    m.cut(177556, 1.25, .085, 7.51, 4.35, .76, release=1.83)
+    m.cut('vehicles/jet-flyby-2', .56, .016, 2.78, 1.61, 1.07, (144, 6900), .024, .97, False)
+    m.cut(475780, .82, .101, 2.19, 4.36, .86, (31, 430), .12, 2.67, False)
+    m.kick(.086, .79, 45, 1.45, .94)
+    m.cut(STONE+'1', .51, .387, 0, 1.88, .37)
+    fragments(m, .28, .26, 2.32, 13, 'metal', .54)
+    bore(m, .041, .46, 71, 2.04)
+
+
+@cue('boom-arc', 2, 1.31, -19)
+def electrical_blast(m):
+    m.outdoor(.44, 1.24, .117)
+    m.cut('explosions/rocket-airburst-'+str(m.i+1), 1, 0, 0, 1.29, .75, release=.54)
+    m.cut([163458, 127845][m.i], .82, .003, 0, .79, .64, (45, 1560))
+    arc(m, 0, .94, [.51, .36][m.i], [.82, .64][m.i], m.i)
+    if m.i:
+        arc(m, .265, .56, .5, .76, 2)
+        m.cut(GLASS+'2', .37, .19, 0, .79, .68)
+    else:
+        m.cut(853286, .57, .025, .48, .9, .8)
+    shell_ring(m, 0, .43, [138, 192][m.i], 1.16)
+
+
 @cue('boom-bell', 2, 2.42, -18)
-@cue('boom-arc', 2, .79, -19)
 def blast(m):
     m.kick(0, .83, m.rand(44, 58), min(1.48, m.dur))
-    if m.name == 'boom-arc':
-        discharge(m, 0, .86, .34)
-        m.modes(.022, .69, 234, .64, 'plate', -.7)
-        m.cut(396240, .54, .077, .38, .55, .61)
-        return
     m.cut(475780, .82, .011, 1.97+m.rand(0, .44), m.dur-.05, m.rand(.75, 1.1),
           (35, 550), .025, m.dur*.65, False)
     m.cut(840628, .66, .004, .62, m.dur*.92, m.rand(.61, 1), (45, 1800), release=m.dur*.6)
-    if m.name == 'boom-lance':
-        m.room = (.29, 1.73)
-        discharge(m, 0, .88, .55)
-        m.cut(JET, .98, 0, 0, 1.62, (2.6, .24), (58, 9200), .008, 1.03)
-        m.pipe(.01, .79, 218, 1.83, 'reed', -.82, .024, 1.21)
-        m.kick(.71, .52, 39, 2)
-    elif m.name == 'boom-bell':
-        gong(m, 0, .91, m.rand(241, 266), 2.39)
-        fragments(m, .1, .21, 1.12, 9, 'ceramic', .83)
+    gong(m, 0, .91, m.rand(241, 266), 2.39)
+    fragments(m, .1, .21, 1.12, 9, 'ceramic', .83)
 
 
-@cue('snap-by', 4, .26, -19)
+@cue('snap-by', 4, .45, -19)
 def snap(m):
-    # N-wave, delayed ground reflection and a short turbulent wake.
-    m.room = (.115, .23)
-    n = round(SR*m.rand(.00071, .00127))
-    n_wave = lp(hp(np.r_[np.linspace(1, -1, n), np.zeros(420)], 190), 14500)
-    m.put(n_wave, .95, 0, .000045, .002)
-    m.put(-n_wave, .42, m.rand(.005, .012), .000045, .002)
-    report(m, 0, .84, .061, 1.43, m.i)
-    m.puff(.001, .92, .043, 1620, 13500, .0004)
-    m.puff(.006, .68, .099, 310, 1840)
-    t = time(.186)
-    p = phase(m.rand(1750, 2400)/(1+18*t))
-    m.put(np.sin(p)*m.noise(.186, 45, 445)*np.exp(-13*t), 1.03, .008, .003)
-    m.puff(.013, .45, .174, 1800, 6600, .006, 5.5)
+    # Positive / negative shock and ground bounce. The game positions the passing round.
+    m.outdoor(.22, .58, [.047, .035, .066, .029][m.i])
+    n = round(SR*[.00064, .00104, .00086, .00123][m.i])
+    wave = lp(hp(np.r_[np.linspace(1, -1, n), np.zeros(420)], 92), 15300)
+    m.put(wave, 1, 0, .000045, .002)
+    m.put(-wave, .57, [.008, .015, .005, .021][m.i], .000045, .002)
+    m.cut([854641, 855654, 484036, 854186][m.i], .87, 0, 0, .105, 1.37, (213, 14700))
+    m.cut(423301, .72, .002, [.077, .425, 1.13, 1.527][m.i], .19, 1.11, (110, 5100))
+    m.cut(148840, [.51, .34, .58, .39][m.i], [.017, .029, .008, .045][m.i],
+          [0, .422, .853, 1.406][m.i], .31, (1.43, .81), (350, 8100), release=.166)
+    # A turbulent, narrow wake as the projectile recedes from the listener.
+    t = time(.249)
+    speed = np.sqrt(1+(t/[.048, .032, .063, .041][m.i])**2)
+    p = phase([1710, 1230, 2180, 1560][m.i]*(.31+.69/speed))
+    wake = (m.noise(.249, 15, 235)+.13)*np.sin(p) + .36*m.noise(.249, 242, 1650)
+    m.put(unit(wake/speed**1.15), .76, .009, .011, .082)
+    if m.i == 1:
+        m.cut(DIRT+'3', .38, .042, 0, .28, .9)
+    if m.i == 3:
+        m.cut(30932, .33, .104, .521, .27, 1.46)
 
 
-@cue('far-gun', 3, .78, -19)
+@cue('far-gun', 3, 1.55, -19)
 def far(m):
-    m.room = (.35, .91)
-    report(m, 0, .83, .69, .75, [3, 0, 1][m.i], 1640)
-    m.kick(.001, .57, m.rand(61, 79), .42)
-    m.cut(567945, .32, .021, 1.85, .72, 1.15, (68, 680), release=.51)
+    m.outdoor(.55, 1.92, [.104, .168, .091][m.i])
+    key, p, r = [(723532, .61, .63), (855608, 0, .77), (710084, .82, .71)][m.i]
+    m.cut(key, .87, 0, p, 1.52, r, (92, 4720), release=.47)
+    m.cut(['vehicles/tank-cannon-distant', 854478, 127845][m.i], .83, .005, 0, 1.51,
+          [1.32, .94, 1.19][m.i], (50, 1170), release=.62)
+    if m.i == 1:
+        m.cut(723532, .36, .21, 4.8, .83, .86, (150, 2600))
+    elif m.i == 2:
+        m.cut(567945, .53, .077, 2.21, 1.34, .93, (80, 890), .027, .65)
 
 
-@cue('flak-burst', 4, 1.03, -16)
+@cue('flak-burst', 4, 1.65, -16)
 def flak(m):
-    m.room = (.22, .83)
-    report(m, 0, .99, .28, .92, m.i)
-    m.cut(f'explosions/rocket-airburst-{1+m.i%2}', .92, .007, 0, .87, m.rand(.77, 1.14),
-          (55, 7500), release=.41)
-    m.kick(.003, .73, m.rand(49, 64), .57)
-    m.puff(.02, .74, .77, 83, 770)
-    fragments(m, .05, .24, .66, 8, 'metal', 1.25)
-    m.cut(30932, .17, m.rand(.07, .18), [.01, .535, .99, 1.62][m.i], .41, 1.17)
+    m.outdoor([.46, .38, .51, .34][m.i], 1.72, [.14, .115, .181, .088][m.i])
+    m.cut(f'explosions/rocket-airburst-{1+m.i%2}', 1, 0, 0, 1.61,
+          [.89, .72, 1.24, 1.14][m.i], (45, 8960), release=.53)
+    m.cut([854478, 668071, 405504, 151076][m.i], .81, .003, 0, 1.39, .87, release=.58)
+    m.cut([127845, 162260, 516914, 177556][m.i], .65, .006, [0, .014, .31, 7.49][m.i],
+          1.59, .87, (38, 880), release=.79)
+    if m.i == 0:
+        m.cut(30932, .43, .129, .01, .62, 1.31)
+        fragments(m, .05, .24, .71, 7, 'metal')
+    elif m.i == 1:
+        m.cut(148840, .42, .05, .419, .39, .93)
+        m.cut(404999, .44, .14, 11.84, 1.33, .69, release=.49)
+    elif m.i == 2:
+        m.cut('explosions/autocannon-impact-3', .68, .156, 0, .82, .61)
+        m.cut(STONE+'2', .33, .39, 0, 1.14, .63)
+    else:
+        m.cut('explosions/ricochet-1', .41, .081, 0, .8, 1.06)
+        m.cut(318964, .31, .315, 21.01, 1.08, .68)
 
 
 @cue('battery', 3, 2.35, -16)
@@ -268,21 +465,43 @@ def whistle(m):
 @cue('charge', 2, 1.94, -21)
 @cue('outpost-charge', 1, 1.7, -18)
 def charge(m):
-    m.tail = .025
-    t = time(m.dur)
-    u = t/m.dur
-    p = phase((58+319*u**2)*(1+.03*m.noise(m.dur, 4, 18)))
-    rasp = sum(np.sin(p*i)/i for i in [1, 1.031, 2.01, 3, 3.064, 5, 6, 9])
-    m.put(np.tanh(rasp)*(.054+.75*u**2), .66, attack=.002)
-    m.cut(125401, .56, 0, m.rand(2, 6), m.dur, (.135, .63), (160, 3900), 1.5)
-    m.cut(415962, .69, .03, 9.41, m.dur, (.41, 1.16), (87, 7000), 1.36)
-    m.modes(0, .28, 329, .66, 'bell')
-    m.put(m.noise(m.dur, 160, 4500)*u**2.5, .82)
-    if m.name == 'outpost-charge':
-        for i, at in enumerate([.19, .46, .74, .96, 1.17, 1.36, 1.52]):
-            m.kick(at, .68, 66, .35)
-            report(m, at, .83, .24, .61, i, 4400)
-        m.cut(475780, .8, 0, 2.16, m.dur, .85, (30, 190), 1.01)
+    # Pressure builds by opening more stops. Leave the actual impact to the game.
+    post = m.name == 'outpost-charge'
+    k = 2 if post else m.i
+    m.outdoor(.26, .85)
+    m.tail = .026
+    seat(m, 0, .49, [5, 2, 1][k])
+    m.cut(DRONE, .93, 0, 8+3*k, m.dur, .64, (54, 1710), m.dur*.76, .027, False)
+    m.cut(STEAM, .72, 0, 1.15, m.dur, .83, (245, 4900), m.dur*.88, .028, False)
+    m.cut(ENGINE, .73, .02, .38, m.dur, .75, (40, 371), 1.3, .032, False)
+    stops = [[73, 110, 147, 220], [82, 124, 164, 247], [55, 82, 111, 171]][k]
+    for j, f in enumerate(stops):
+        t = [0, .33, .61, .808][j]*m.dur
+        m.pipe(t, .5+j*.093, f, m.dur-t, 'flue', 0, (m.dur-t)*.65, .017)
+        pawl(m, t, .36 if j else .28, [2, 1, 3, 0][j], .72 if k else .85)
+    if post:
+        for i, at in enumerate([.19, .46, .74, 1.07, 1.28, 1.47, 1.58]):
+            m.cut([450837, 163458, 405504][i%3], .71+i*.096, at, 0, .29, .71, (69, 5100))
+        m.cut(260555, 1.33, 1.38, .13, .32, .63, (39, 3600), .18, .018)
+        seat(m, 1.56, 1, 0)
+    elif m.i:
+        wheels(m, .09, .36, .68, .47)
+        arc(m, 1.22, .67, .72, .49, 3)
+    else:
+        church_bell(m, .86, .59, 291, 1.08, True)
+        ratchet(m, 1.12, .46, [.055, .19, .162, .129, .105, .086], .69)
+    m.x *= np.linspace(.59, 1.21, len(m.x))
+
+
+@cue('bell-ticks', 1, 1.62, -22)
+def ticks(m):
+    m.outdoor(.29, 1.14, .097)
+    m.tail = .032
+    m.cut(CREAK, .32, .014, .03, 1.6, .68, (78, 960), .41, .055)
+    for i, at in enumerate([0, .381, .688, .935, 1.128, 1.271, 1.39, 1.482, 1.551]):
+        church_bell(m, at, .72, 282 if i%2 else 277, .77)
+        pawl(m, at, .41+i*.032, [2, 1, 0][i%3], .67)
+        seat(m, at, .59, [5, 2][i%2], .84)
 
 
 @cue('rumble-up', 2, 1.48, -19)
@@ -295,21 +514,20 @@ def rumble(m):
     fragments(m, .26, .21, 1.15, 11, speed=.7)
 
 
-@cue('bell-ticks', 1, 1.62, -22)
-def ticks(m):
-    m.room = (.23, .51)
-    m.tail = .029
-    for i, at in enumerate([0, .367, .668, .91, 1.102, 1.251, 1.366, 1.456, 1.53]):
-        gong(m, at, .55+.065*i, 485 if i%2 else 439, .51)
-        mechanism(m, at, .24, 1.2)
-
-
-# Footfalls and body sounds
-@cue('step-mite', 3, .15, -28)
+@cue('step-mite', 3, .32, -28)
 def mite(m):
-    m.cut(144444, .67, 0, [.71, 1.204, 2.435][m.i], .064, 1.6)
-    m.modes(.002, .3, m.rand(1430, 1760), .061, 'pot')
-    m.cut(205126, .53, m.rand(.035, .066), .447, .087, 1.21)
+    m.outdoor(.15, .41, .033)
+    m.cut(DIRT+str(1+m.i), .94, 0, 0, .23, [.95, 1.18, 1.32][m.i], (89, 7200))
+    m.cut(386798, .8, .001, 0, .21, 1.31, (72, 1520))
+    contacts = [[0, .059], [.021, .07, .111], [.005, .092]][m.i]
+    for j, at in enumerate(contacts):
+        m.cut([489924, 144444, 108793][j], .53-.09*j, at, [.451, 1.195, .21][j],
+              .114, [.85, 1.21, 1.06][m.i])
+    if m.i == 0:
+        skid(m, .029, .58, .22, 1.35)
+    elif m.i == 2:
+        m.cut(ROCK+'1', .49, .043, 0, .19, 1.13)
+    shell_ring(m, 0, .22, [715, 551, 814][m.i], .205)
 
 
 def boot(m, at, level, r):
@@ -320,14 +538,40 @@ def boot(m, at, level, r):
     m.modes(at+.013, level*.24, 480*r, .27/r, 'plate')
 
 
-@cue('step-walk', 4, .31, -25)
-@cue('step-gallop', 3, .37, -25)
-def step(m):
-    if m.name == 'step-gallop':
-        boot(m, 0, .72, 1.36)
-        boot(m, m.rand(.073, .119), .96, 1.13)
+def foot(m, at, level, leg):
+    # Strike and chassis move together. The foot can skid or leave a second toe print.
+    m.cut(DIRT+str(leg+1), level*1.07, at, 0, .39, [.76, .64, .83, .91][leg], (60, 8900))
+    seat(m, at+.003, level*[.67, .89, .72, .46][leg], [2, 5, 5, 1][leg], [1.32, .94, 1.53, 1.21][leg])
+    m.cut(386798, .92*level, at+.006, 0, .286, [.83, .64, .91, .73][leg], (39, 670))
+    m.cut(ROCK+str(1+leg%3), .56*level, at+.008, 0, .19, .78)
+    m.cut(STONE+str(1+leg%2), .64*level, at+.004, 0, .28, .79, (130, 4300), release=.15)
+    if leg == 0:
+        pawl(m, at+.068, .43*level, 7, .89)
+        skid(m, at+.063, .72*level, .27)
+    elif leg == 1:
+        m.cut(TRACK, .45*level, at+.031, 2.45, .34, .78, (225, 6200), .024, .17, False)
+        m.cut(144444, .47*level, at+.112, 2.429, .21, .71)
+    elif leg == 2:
+        m.cut(STEAM, .26*level, at+.019, 1.36, .34, 1.31, (162, 3900), .028, .21)
+        pawl(m, at+.113, .58*level, 0, .84)
+        m.cut(489924, .49*level, at+.061, .446, .2, .63)
     else:
-        boot(m, 0, 1, m.rand(.88, 1.09))
+        skid(m, at+.021, .57*level, .38, 1.08)
+        m.cut(680841, .32*level, at+.023, 1.303, .244, .92)
+        m.cut(ROCK+'2', .43*level, at+.151, 0, .211, .77)
+    shell_ring(m, at, .21*level, [211, 267, 234, 162][leg], .446)
+
+
+@cue('step-walk', 4, .55, -25)
+@cue('step-gallop', 3, .65, -25)
+def step(m):
+    m.outdoor(.24, .69, .049)
+    if m.name == 'step-gallop':
+        foot(m, 0, [.8, 1, .53][m.i], [1, 0, 3][m.i])
+        foot(m, [.116, .079, .145][m.i], [1, .61, 1][m.i], [2, 3, 0][m.i])
+        m.cut(LATCH, .35, .033, .25, .313, 1.23, (118, 1500), release=.15)
+    else:
+        foot(m, 0, 1, m.i)
 
 
 @cue('step-heavy', 3, .78, -21)
@@ -368,19 +612,13 @@ def wreck(m, at, level, speed):
     fragments(m, at+.067, level*.32, .48/speed, 5, 'ceramic', speed)
 
 
-@cue('death', 3, .86, -21)
 @cue('death-heavy', 2, 1.93, -18)
 def death(m):
-    if m.name == 'death':
-        wreck(m, 0, 1, m.rand(.83, 1.2))
-        m.kick(.014, .66, 94, .36)
-        m.cut(386798, .53, .07, 0, .48, .82)
-    else:
-        wreck(m, 0, 1, .63)
-        m.kick(.018, .88, 61, 1.35)
-        m.cut(406197, .74, .236, .3, 1.3, .74)
-        m.cut(SCRAP, .57, .328, 0, 1.02, .64)
-        m.pipe(.097, .54, 138, 1.49, 'reed', -.55, .094, 1.14)
+    wreck(m, 0, 1, .63)
+    m.kick(.018, .88, 61, 1.35)
+    m.cut(406197, .74, .236, .3, 1.3, .74)
+    m.cut(SCRAP, .57, .328, 0, 1.02, .64)
+    m.pipe(.097, .54, 138, 1.49, 'reed', -.55, .094, 1.14)
 
 
 @cue('death-boss', 1, 7.24, -16)
@@ -401,78 +639,114 @@ def boss_death(m):
     m.cut(567945, .75, 4.03, 1.77, 3.18, .64, (43, 2100), release=2.1)
 
 
-@cue('windup', 2, .61, -24)
+@cue('windup', 2, .92, -24)
 def windup(m):
-    mechanism(m, 0, .48, .71)
-    m.cut(125401, .46, 0, 2.3, .53, (.15, m.rand(.29, .41)), (90, 3900), .19, .1)
-    m.cut(725401, .77, .12, 5.49, .45, .74)
-    m.cut(370344, .62, .258, 5.04, .31, .54)
-    m.cut(611356, .31, .011, 10.77, .54, .45, attack=.14, release=.21)
-    m.puff(.01, .38, .52, 210, 1920, .18, 1.7)
-    m.modes(.419, .33, 472, .18)
+    m.outdoor(.18, .64, .037)
+    if m.i == 0:
+        seat(m, 0, .68, 5)
+        wheels(m, .029, .78, .58, .63)
+        ratchet(m, 0, .84, [.085, .12, .122, .16], .83)
+        pawl(m, .61, .71, 2, .7)
+    else:
+        pawl(m, 0, .8, 6, .76)
+        m.cut(LATCH, .93, .035, .21, .66, .75)
+        ratchet(m, .12, .81, [.045, .078, .198], .61)
+        seat(m, .5, .76, 2, 1.18)
+    shell_ring(m, 0, .32, [211, 165][m.i], .86)
 
 
-@cue('blade', 2, .63, -21)
+@cue('blade', 2, 1.07, -21)
 def blade(m):
-    mechanism(m, 0, .32, .83)
-    m.puff(.014, 1.05, .24, 220, 3610, .079, 2.1)
-    m.cut(164572, .86, .096, .022, .51, m.rand(1.48, 1.83), (880, 10500), release=.32)
-    m.cut(562198, .48, .1, .014, .32, 1.46)
-    m.modes(.096, .44, m.rand(808, 990), .53, 'plate', -.12)
+    m.outdoor(.28, 1.04)
+    hit = [.206, .314][m.i]
+    pawl(m, 0, .32, [0, 3][m.i], .74)
+    m.cut('atmosphere/wind-gust-swell', 1.3, .01, 2.8, hit+.067, 1.72,
+          (53, 5300), hit*.8, .075, False)
+    m.cut([244926, 260555][m.i], 1.37, 0, .103, hit+.19, [1.32, 1.05][m.i],
+          (51, 7800), hit*.67, .18, False)
+    m.cut(680841, .49, .006, [.81, 1.05][m.i], hit, .66, (216, 6900))
+    seat(m, hit, .97, [3, 0][m.i], .89)
+    m.cut([812592, 164572][m.i], .87, hit, 0, .78, [.63, .49][m.i])
+    shell_ring(m, hit, .48, [294, 379][m.i], .78)
+    if m.i:
+        m.cut(182263, .45, .405, 4.44, .54, .74)
 
 
-@cue('bite', 3, .23, -23)
+@cue('bite', 3, .48, -23)
 def bite(m):
-    mechanism(m, 0, .86, .99)
-    m.cut(144444, .76, .03, [.711, 1.187, 1.493][m.i], .13, .87)
-    m.cut(WOOD+'1', .56, .025, 0, .15, 1.33)
-    m.modes(.04, .43, m.rand(630, 790), .17, 'pot')
+    m.outdoor(.21, .56, .046)
+    close = [.047, .092, .021][m.i]
+    pawl(m, 0, .66, [2, 0, 3][m.i], .8)
+    seat(m, close, .92, [2, 5, 1][m.i], 1.09)
+    m.cut([489924, 144444, 812592][m.i], .85, close, [.44, 1.19, 0][m.i],
+          .28, [.74, .82, .91][m.i])
+    m.cut(WOOD+str(1+m.i%2), .64, close+.01, 0, .25, 1.17, (126, 7100), release=.13)
+    if m.i == 2:
+        pawl(m, .141, .59, 1, .77)
+    shell_ring(m, close, .34, [315, 241, 400][m.i], .35)
 
 
-@cue('drill', 1, 1.32, -20)
+@cue('drill', 1, 2.26, -20)
 def drill(m):
-    mechanism(m, 0, .47, .69)
-    m.cut(611356, .8, 0, 10.77, 1.26, (.43, .84), (100, 4350), .061, .31)
-    m.cut(125401, .52, 0, 4.21, 1.24, (.24, .39), attack=.15, release=.29)
-    t = time(1.14)
-    tooth = np.sin(phase(27+5*t + 1.7*np.sin(t*21)))**6
-    m.put(unit(m.noise(1.14, 147, 6300)*tooth), .58, .086, .11, .24)
-    fragments(m, .19, .39, .95, 12, 'stone')
-    m.modes(.21, .44, 211, .94, 'plate', .32)
+    m.outdoor(.22, 1.08)
+    seat(m, 0, 1.05, 1)
+    # The auger catches twice. The prime mover labours on between bites.
+    m.cut(ENGINE, .73, .015, 1.2, 2.12, .81, (34, 610), .077, .37, False)
+    for i, (at, dur, speed) in enumerate([(.054, .56, .56), (.66, .41, .43), (1.14, .77, .35)]):
+        wheels(m, at, .73, dur, speed)
+        pulse(m, 611356, at, .68, 7+i, dur, speed, [23, 18, 14][i], .57, (87, 3200))
+        m.cut(STONE+str(1+i%2), .55, at+.01, 0, dur, .83)
+        bore(m, at, .29, [90, 83, 73][i], dur)
+    seat(m, 1.78, .62, 2, .92)
+    pawl(m, 1.84, .42, 0, .63)
+    skid(m, 1.73, .42, .49)
 
 
-@cue('ram', 1, 2.09, -19)
+@cue('ram', 1, 2.34, -19)
 def ram(m):
-    m.cut(667277, .61, 0, 5.2, 2.04, (.58, 1.29), (41, 980), .46, .44)
-    m.cut(CREAK, .56, 0, 0, 1.75, .77, release=.35)
-    m.pipe(.03, .68, 66, 1.96, 'reed', .72, .6, .61)
-    m.pipe(.073, .56, 99, 1.86, 'reed', .61, .86, .53)
-    for at in np.sqrt(np.linspace(.001, 1, 17))*1.78:
-        mechanism(m, at, at*.24, m.rand(.36, .51))
-        m.kick(at, .28, 56, .23)
-    m.cut(406197, .4, 0, .3, .61, .96)
+    m.outdoor(.26, 1.43)
+    seat(m, 0, .92, 0, .75)
+    m.cut(ENGINE, 1.09, 0, .87, 2.25, .79, (37, 1820), .033, .35, False)
+    m.cut(TRACK, .57, .025, 1.4, 2.1, .71, (79, 3800), .073, .37, False)
+    skid(m, .14, .74, 1.82, .87)
+    for at, d, r in [(.031, .53, .42), (.58, .56, .59), (1.24, .81, .7)]:
+        wheels(m, at, .57, d, r)
+        seat(m, at, .46, 5, r*1.35)
+    m.cut('vehicles/jeep-skid-gravel', .69, 1.27, .16, 1, .71, release=.23)
+    m.cut(STONE+'2', .73, 1.72, 0, .61, .7, release=.26)
 
 
-@cue('jet', 2, 1.15, -20)
+@cue('jet', 2, 1.48, -20)
 def jet(m):
-    m.cut(348767, .64, 0, .03, .45, .79)
-    m.kick(0, .53, 79, .53)
-    m.cut('vehicles/jet-afterburner-lightoff', .87, .01, .23, 1.11, m.rand(1, 1.41), release=.49)
-    m.cut(JET, .75, .02, 0, 1.05, (.54, 1.74), (140, 4700), .31, .48)
-    m.pipe(.018, .26, 220, .96, 'flue', .32, .19, .51)
+    m.outdoor(.31, 1.4)
+    pawl(m, 0, .84, [4, 6][m.i], .76)
+    m.cut('vehicles/jet-afterburner-lightoff', .93, .016, 0, 1.41, [.92, .64][m.i],
+          (43, 2450), .004, .63)
+    m.cut(BURN+str(m.i+1), .78, .057, [1.5, 2.01][m.i], .98, .83, (185, 7200), .08, .45, False)
+    if m.i:
+        m.cut(450837, .77, .27, .051, .64, .62)
+        m.cut(260555, 1, .31, .092, 1.06, .94, release=.56)
+    else:
+        m.cut(244926, 1, 0, .11, 1.19, .69, release=.47)
+        m.cut(348767, .54, .25, 2.41, .86, .73, (340, 8000), .13, .33)
+    bore(m, .024, .43, [97, 72][m.i], 1.06)
 
 
-@cue('scrape', 3, .58, -22)
+@cue('scrape', 3, .87, -22)
 def scrape(m):
-    m.cut(680841, .33, 0, [.57, .86, 1.11][m.i], .38, m.rand(.74, .98),
-          (260, 4400), .009, .22)
-    m.cut(725401, .8, .017, 5.42, .41, .72)
-    m.cut(SCRAP, .57, 0, .025, .48, .91, (320, 4600), .017, .24)
-    m.cut(CREAK, .47, 0, .04, .48, 1.39, (110, 5600), .062, .19)
-    t = time(.54)
-    m.put(m.noise(.54, 241, 5310)*(1+.53*np.sin(TAU*(15-8*t)*t)), .81, 0, .046, .24)
-    m.puff(0, .46, .51, 780, 6100, .038, 2.2)
-    fragments(m, .02, .31, .22, 4, 'ceramic', .83)
+    m.outdoor(.2, .75, .051)
+    pawl(m, 0, .49, [5, 2, 3][m.i], .8)
+    # A claw stops on a rib, a pair drag together, the last skips on the way out.
+    for j, at in enumerate([[.01, .13, .21], [.018, .312], [0, .088, .275, .45]][m.i]):
+        start = [.35, .72, .11][m.i]+.13*j
+        m.cut(CREAK, .36, at, start*.42, [.23, .36, .17][m.i], [.83, .67, .91][m.i],
+              (95, 4900), .016, .084, False)
+        m.cut(GEAR, .84, at, .37+.48*j, [.27, .33, .244][m.i], [.84, .66, 1.26][m.i],
+              (190, 6450), .008, .075, False)
+        m.cut(680841, .44, at+.01, [.61, .85, 1.3, .49][j], .24, .77, (470, 8400))
+    m.cut([164572, 812592, 489924][m.i], .64, [.318, .021, .44][m.i],
+          [.024, 0, .443][m.i], .51, [.57, .54, .78][m.i])
+    shell_ring(m, 0, .38, [359, 267, 427][m.i], .81)
 
 
 @cue('groan', 2, 1.47, -21)
@@ -501,23 +775,55 @@ def toll(m):
     gong(m, 0, 1, 294, 2.86)
 
 
-@cue('hatch', 2, .86, -21)
+@cue('hatch', 2, 1.45, -21)
 def hatch(m):
-    mechanism(m, 0, .71, .7)
-    m.cut(406197, .92, .105, .281, .67, m.rand(.95, 1.21))
-    m.cut(348767, .63, .13, 2.67, .61, .63, (410, 7100), .03, .38)
-    m.cut(725401, .53, .306, 4.1, .38, .69)
-    m.modes(.11, .38, 325, .57)
+    m.outdoor(.22, 1, .054)
+    if m.i:
+        pawl(m, 0, .89, 2, .64)
+        m.cut(VENT, .62, .017, .057, .75, .45, (74, 1650), .02, .19)
+        m.cut(STEAM, .42, .098, 1.36, .86, .65, (261, 6800), .06, .4)
+        m.cut(BREECH+'2', 1, .567, 0, .86, .88)
+    else:
+        m.cut(LATCH, .93, 0, 0, 1.43, 1.06, release=.34)
+        seat(m, .018, .68, 5)
+        m.cut(STEAM, .56, .032, .8, 1.19, .89, (114, 8400), .04, .6)
+        seat(m, .813, .85, 0)
+    shell_ring(m, 0, .27, [134, 190][m.i], 1.36)
 
 
-@cue('part-break', 3, 1.24, -19)
-def break_part(m):
-    m.cut(122103, .79, 0, 0, .28, .62)
-    m.cut(562198, .84, .017, .008, .62, m.rand(.76, 1.12))
-    m.kick(.003, .63, 71, .53)
-    m.cut(SCRAP, .56, m.rand(.21, .32), 0, .81, .78)
-    m.modes(.029, .4, 401, .83, 'plate', -.29)
-    fragments(m, .112, .31, .92, 9, 'ceramic')
+@cue('death', 3, 1.34, -21)
+@cue('part-break', 3, 1.56, -19)
+def pieces(m):
+    part = m.name == 'part-break'
+    m.outdoor(.31, 1.34, .082)
+    # A severed part shears away. A dying frame sheds its shell before falling.
+    if part:
+        m.cut([812592, 562198, 492177][m.i], .86, 0, [0, .01, 6.42][m.i], .82,
+              [.54, .69, .57][m.i], (72, 7160), release=.34)
+        m.cut([854641, 163458, 450837][m.i], .72, .001, 0, .38, .79)
+        m.cut(CREAK, .58, .018, [.026, .43, .25][m.i], .68, .69, (79, 4300), .016, .24)
+        m.cut([164572, SCRAP, LATCH][m.i], .64, [.204, .38, .11][m.i],
+              [.023, 0, .81][m.i], 1.06, [.46, .81, .72][m.i], release=.36)
+        if m.i == 1:
+            m.cut(STEAM, .46, .027, 1.8, .87, .87, (113, 6000), .041, .45)
+    else:
+        m.cut(WOOD+str(1+m.i%2), .64, 0, 0, .51, .88, (61, 5500))
+        m.cut([144444, 489924, 164572][m.i], .77, 0, [1.207, .449, .026][m.i], .39, .87)
+        m.cut(STONE+str(1+m.i%2), .68, .01, 0, .73, [.8, .61, .94][m.i])
+        seat(m, [.195, .259, .114][m.i], .77, [5, 1, 4][m.i])
+        if m.i == 2:
+            m.cut(396240, .54, .216, .69, .57, .81)
+    seat(m, .008, .93, [2, 0, 5][m.i], .94 if part else 1.14)
+    m.cut(GLASS+str(1+m.i%2), .47 if part else .84, [.084, .024, .161][m.i],
+          0, 1.12, [.68, .78, .54][m.i], (140, 8900), release=.22)
+    shell_ring(m, .004, .41, ([189, 241, 161] if part else [417, 324, 473])[m.i], .61)
+    if m.i == 0:
+        m.cut(318964, .36, .4, 18.99, .88, .61, release=.27)
+    elif m.i == 1:
+        m.cut(205126, .37, .369, .439, .94, .59, release=.29)
+    else:
+        fragments(m, .37, .31, .64, 6, 'ceramic', .83)
+        m.cut(386798, .41, .534, 0, .69, .62)
 
 
 # Construction. Keep the tool rhythm distinct from guns and incoming rounds.
@@ -528,18 +834,6 @@ def foundation(m):
     m.kick(0, .86, 71, .59)
     fragments(m, .048, .32, .31, 7, speed=.83)
     m.cut(164572, .43, .062, .013, .36, .44)
-
-
-@cue('weld', 3, .56, -24)
-def weld(m):
-    m.room = (.13, .22)
-    dur = [.48, .38, .52][m.i]
-    m.cut(396240, .91, 0, [.39, 1.65, 2.003][m.i], dur, .83)
-    m.cut(415962, .44, .012, [7.31, 2.91, 9.4][m.i], dur, .67, (218, 6500))
-    t = time(dur)
-    m.put(np.tanh(2.4*np.sin(TAU*100*t)) * m.noise(dur, 40, 660), .47, 0, .009, .034)
-    for at in m.rng.uniform(.016, dur, 22):
-        m.puff(at, m.rand(.22, .71), m.rand(.006, .041), 1280, 10700, .0003)
 
 
 @cue('crane-land', 2, 1.25, -18)
@@ -555,35 +849,32 @@ def crane(m):
     m.cut(725401, .43, .65, 3.75, .47, .77)
 
 
-@cue('servo-run', 1, .57, -22)
+@cue('servo-run', 1, .72, -22)
 def servo(m):
-    mechanism(m, 0, .39, .87)
-    m.cut(125401, .6, .009, 3.15, .41, (.18, .35), (77, 3300), .078, .07)
-    m.cut(611356, .36, .011, 11.18, .41, (.87, .36), (93, 3100), .064, .091)
-    m.cut(725401, .61, .075, 5.42, .39, 1.25)
-    m.cut(122103, .91, .418, 0, .149, .63)
-    m.kick(.421, .46, 97, .15)
+    # The stop stays in the last tenth, even when the game skips the beginning.
+    m.outdoor(.15, .41, .033)
+    m.tail = .026
+    pawl(m, 0, .81, 6, .96)
+    wheels(m, .014, .87, .574, .71)
+    m.cut(VENT, .41, .04, .25, .48, .57, (123, 1980), .037, .073)
+    m.cut('vehicles/tank-turret-stop', .7, .206, 0, .5, 1.08)
+    seat(m, .567, 1.06, 2)
+    pawl(m, .601, .72, 1)
+    shell_ring(m, .084, .27, 128, .62)
 
 
-@cue('gun-boot', 1, 1.32, -21)
+@cue('gun-boot', 1, 1.63, -21)
 def boot_gun(m):
-    for i, t in enumerate((0, .137)):
-        mechanism(m, t, .63, .82+i*.28)
-        m.modes(t, .41, 370+i*185, .3)
-    m.cut(125401, .5, .156, 3.2, .46, (.12, .39), attack=.133, release=.14)
-    m.cut(125401, .54, .581, 4.1, .51, (.39, .11), attack=.141, release=.11)
-    m.cut(611356, .39, .24, 10.83, .77, .39, (86, 3900), .21, .22)
-    m.cut(755495, .79, .84, 4.73, .42, .83)
-    m.kick(1.035, .5, 106, .27)
-    m.modes(1.049, .32, 494, .26)
-
-
-@cue('arc-zap', 2, .39, -22)
-def zap(m):
-    m.cut(136542, .69, 0, 0, .37, m.rand(1.12, 1.51), (120, 6900))
-    discharge(m, 0, .83, .27)
-    m.cut(396240, .57, .029, .4, .31, 1.23)
-    m.kick(.002, .41, 128, .18)
+    m.outdoor(.23, .95)
+    seat(m, 0, .86, 1)
+    pawl(m, .011, .84, 0, .81)
+    m.cut(STEAM, .48, .04, 1.35, 1.04, .82, (79, 4900), .058, .5)
+    wheels(m, .076, .77, .43, .48)
+    ratchet(m, .146, .58, [.083, .102, .098, .075], .82)
+    wheels(m, .53, .64, .52, .69)
+    bore(m, .19, .44, 99, 1.14)
+    m.cut(BREECH+'1', 1, .866, .32, .76, .93, release=.23)
+    seat(m, .995, .63, 0, .77)
 
 
 @cue('clamp-on', 2, .59, -21)
@@ -598,64 +889,139 @@ def clamp(m):
 
 
 # Walls, props, war damage
-@cue('wall-crack-steel', 2, .93, -20)
-@cue('wall-break-steel', 2, 1.46, -19)
-@cue('wall-crack-stone', 2, .78, -21)
-@cue('wall-break-stone', 2, 1.35, -19)
-def crack(m):
-    steel = m.name.endswith('steel')
+def slab(m, at, level, r, face):
+    m.cut(STONE+str(face), level, at, 0, .66/r, r, (58, 7900))
+    m.cut(386798, level*.79, at+.006, 0, .44/r, r, (36, 490), release=.22)
+    m.cut(DIRT+str(face+1), level*.63, at+.012, 0, .33/r, .94*r, (77, 2600))
+
+
+@cue('wall-crack-stone', 2, 1.07, -21)
+@cue('wall-break-stone', 2, 1.84, -19)
+def masonry(m):
     broken = m.name.startswith('wall-break')
-    if steel:
-        m.cut(492177, .99, 0, [3.64, 6.43][m.i], .62, .68)
-        m.cut(680841, .19, .04, .52, .51, .49, (145, 2600), release=.34)
-        m.cut(562198, .69, .009, .021, .54, .58, (250, 6600), release=.31)
-        m.modes(.006, .47, m.rand(243, 370), .91, 'plate', -.24)
-        m.cut(CREAK, .38, .044, .24, .69, .87, release=.22)
+    m.outdoor(.31, 1.41 if broken else 1.02, [.064, .096][m.i])
+    m.cut(WOOD+str(1+m.i), .84, 0, 0, .47, [.93, 1.28][m.i], (190, 9300), release=.19)
+    m.cut(ROCK+str(1+m.i), .76, .001, 0, .29, .74)
+    slab(m, .002, .99, .61 if broken else .84, 2-m.i)
+    if m.i:
+        m.cut(489924, .56, .084, .44, .42, .65)
+        skid(m, .11, .56, .74, .91)
     else:
-        m.cut(STONE+str(m.i+1), 1.12, 0, 0, .64, .85)
-        m.cut(WOOD+'1', .49, .007, 0, .36, .77, (280, 5800))
-        m.puff(.038, .56, .59, 120, 1820)
-    m.kick(.002, .62, 67 if broken else 88, .59)
-    fragments(m, .023, .43, .63, 5, 'metal' if steel else 'stone')
+        fragments(m, .089, .39, .738, 6, 'stone', .79)
     if broken:
-        m.cut(SCRAP if steel else STONE+str(2-m.i), .84, .26, 0, .99, .56)
-        m.kick(.32, .42, 63, .78)
-        fragments(m, .32, .33, .87, 9, 'metal' if steel else 'dirt', .84)
+        for i, t in enumerate([[.287, .516], [.194, .359, .735]][m.i]):
+            slab(m, t, 1/(1+.38*i), .52+.08*i, 1+i%2)
+            m.cut(406197, .57/(1+i), t, .302, .86, .66, (44, 315), release=.43)
+        m.cut('vehicles/jeep-skid-gravel', .46, .623, .174, 1.14, .74, (148, 4720), .11, .47)
 
 
-@cue('wall-mend-steel', 2, .81, -23)
-@cue('wall-mend-stone', 2, .69, -23)
-def mend(m):
-    for i, at in enumerate([0, .181, .396]):
-        if m.name.endswith('steel'):
-            m.cut(492177, .86, at, [3.642, 6.44, 8.03][i], .33, m.rand(.97, 1.22))
-            m.cut(164572, .55, at, .02, .29, .89, (320, 6700), release=.15)
-            m.modes(at, .49, 502+64*i, .4)
+@cue('wall-crack-steel', 2, 1.24, -20)
+@cue('wall-break-steel', 2, 1.91, -19)
+@cue('wall-collapse-steel', 2, 3.03, -18)
+def plate(m):
+    drop = m.name == 'wall-collapse-steel'
+    broken = m.name != 'wall-crack-steel'
+    m.outdoor(.38 if drop else .28, 1.91 if drop else 1.18, [.093, .064][m.i])
+    if drop:
+        m.cut([799184, 614062][m.i], .93, 0, 0, 1.33, [.44, .53][m.i], (45, 4310), release=.53)
+        seat(m, .014, 1.06, [4, 1][m.i], .64)
+        m.cut(CREAK, .89, 0, .16, 1.47, .44, (60, 1700), .039, .61)
+        m.cut(492177, .52, .128, 10.161, 1.19, .73, release=.51)
+    elif broken:
+        m.cut([182263, 562198][m.i], .89, 0, [7.28, .009][m.i], .63, .78)
+        m.cut(547979, .84, .006, [15.46, 1.761][m.i], 1.18, [.69, .48][m.i],
+              (78, 5700), release=.49)
+        seat(m, .004, .96, [2, 0][m.i], .76)
+        m.cut(CREAK, .54, .071, [.35, .065][m.i], 1.12, .59, (98, 2100), .096, .44)
+    else:
+        m.cut([562198, 812592][m.i], .94, 0, .009, .8, [.63, .49][m.i], (76, 8600))
+        seat(m, .004, .92, [0, 2][m.i], .76)
+        m.cut(547979, .77, .006, [1.761, 13.431][m.i], 1.18, [.52, .64][m.i],
+              (78, 3400), release=.49)
+        m.cut(CREAK, .44, .041, [.43, .06][m.i], .98, [.54, .69][m.i], (98, 2500), .096, .44)
+        if m.i:
+            pawl(m, .109, .51, 2, .53)
+            m.cut(210102, .23, .257, 9.91, .79, .59)
         else:
-            m.cut(f'explosions/bullet-stone-{1+i}', .91, at, 0, .21, m.rand(.76, 1.14))
-            m.cut(386798, .59, at, 0, .17, 1.12+i*.11)
-        m.kick(at, .49, 96+i*9, .18)
+            m.cut(182263, .64, .236, 10.557, .58, .54)
+    shell_ring(m, 0, .41, [114, 152][m.i], 1.16)
+    if not broken:
+        return
+    hit = [.371, .59][m.i] if drop else [.291, .179][m.i]
+    m.cut([614062, 492177][m.i], .93, hit, [0, 6.42][m.i], 1.34,
+          [.64, .56][m.i], (40, 4400), release=.49)
+    m.cut(SCRAP, .76, hit+.057, 0, 1.36, [.59, .48][m.i], (136, 7400), release=.38)
+    seat(m, hit+.005, .87, [1, 4][m.i], .63)
+    if m.i:
+        slab(m, hit+.282, .62, .68, 2)
+    else:
+        m.cut(680841, .49, hit+.277, .473, 1.25, .48, release=.54)
+    if drop:
+        # The lower edge catches, tips, then lands. Loose bolts carry on bouncing.
+        last = [1.083, 1.362][m.i]
+        m.cut(GEAR, .51, hit+.045, .05, last-hit, .61, (87, 2200), .068, .18)
+        seat(m, last, 1.31, [0, 2][m.i], .57)
+        m.cut(177556, .83, last, 7.486, 1.62, .9, (37, 510), release=.87)
+        m.cut([492177, 799184][m.i], .83, last, [3.635, 0][m.i], 1.61, .49,
+              (62, 3470), release=.67)
+        slab(m, last+.036, .74, .56, m.i+1)
+        fragments(m, last+.14, .38, 1.07, 8, 'metal', .67)
+
+
+@cue('wall-mend-steel', 2, 1.25, -23)
+@cue('wall-mend-stone', 2, 1.11, -23)
+def mend(m):
+    m.outdoor(.2, .88, .056)
+    if m.name.endswith('steel'):
+        seat(m, 0, 1, [1, 0][m.i], .82)
+        m.cut([492177, 547979][m.i], .66, .006, [4.52, 3.76][m.i], .95, .7, (97, 4120))
+        if m.i:
+            ratchet(m, .044, .67, [.09, .106, .09, .056], .86)
+            m.cut(BREECH+'2', .99, .421, 0, .79, 1.11)
+        else:
+            wheels(m, .039, .58, .38, .77)
+            for t in [.368, .607]:
+                m.cut(182263, .81, t, 4.443, .42, .61)
+                seat(m, t, .69, 5, 1.16)
+        shell_ring(m, 0, .38, [149, 178][m.i], 1.18)
+    else:
+        m.cut(STONE+str(2-m.i), .84, 0, 0, .37, [.9, .71][m.i], (117, 7310), release=.19)
+        m.cut(386798, 1, .003, 0, .56, .64, (42, 970))
+        m.cut(406197, .54, .002, .299, .61, .84, (51, 660))
+        skid(m, .107, .61, [.32, .518][m.i], 1.21)
+        for t in [[.267, .441], [.492]][m.i]:
+            m.cut(ROCK+str(2+m.i), .83, t, 0, .23, .79)
+            m.cut(386798, .65, t, 0, .31, .87, (62, 870))
+        m.cut(STONE+str(1+m.i), .42, .469, .13, .59, 1.12, (680, 7700), release=.17)
+
+
+@cue('crush-stone', 2, 1.22, -20)
+def crush_stone(m):
+    m.outdoor(.25, 1.04)
+    m.cut(489924, .8, .001, .459, .33, .77)
+    slab(m, 0, 1, [.71, .58][m.i], m.i+1)
+    if m.i:
+        seat(m, .123, .66, 2, .84)
+        m.cut('vehicles/jeep-skid-gravel', .68, .148, .169, .99, .97, release=.41)
+    else:
+        m.cut(DIRT+'2', .78, .049, 0, .48, .71)
+        fragments(m, .144, .47, .848, 9, 'stone', .86)
 
 
 @cue('crush-hedge', 2, .58, -24)
 @cue('crush-wood', 2, .71, -22)
-@cue('crush-stone', 2, .95, -20)
 def crush(m):
     if m.name == 'crush-hedge':
         m.cut(WOOD+'1', .86, 0, .02, .32, 1.47, (780, 11400))
         fragments(m, .011, .43, .37, 7, 'wood', 1.63)
         for _ in range(21):
             m.puff(m.rand(0, .38), .26, .15, m.rand(900, 2600), 12000, .023, 2.1)
-    elif m.name == 'crush-wood':
+    else:
         m.cut(WOOD+str(m.i+1), .94, 0, 0, .66, .92)
         m.cut(WOOD+'1', .65, .072, 0, .45, 1.07, (470, 8600))
         m.cut(WOOD+'2', .43, .211, .09, .43, .96, (450, 7100))
         fragments(m, .032, .29, .36, 5, 'wood', 1.18)
         m.kick(.031, .41, 86, .51)
-    else:
-        m.cut(STONE+str(m.i+1), .96, 0, 0, .91, .78)
-        m.kick(.002, .79, 63, .73)
-        fragments(m, .056, .45, .68, 8, speed=.75)
 
 
 def fall(m, at, level, dur, steel=False):
@@ -681,7 +1047,6 @@ def fall(m, at, level, dur, steel=False):
 
 
 @cue('wall-collapse-stone', 2, 2.42, -18)
-@cue('wall-collapse-steel', 2, 2.61, -18)
 @cue('building-collapse', 2, 3.61, -17)
 @cue('war-cut', 2, 1.89, -20)
 @cue('war-collapse', 2, 3.48, -18)
@@ -708,7 +1073,7 @@ def collapse(m):
         gong(m, 1.36, .86, 131, 3.48)
         m.cut(680841, .32, 1.35, .52, 2.95, .29, (200, 3200), release=1.3)
     else:
-        fall(m, 0, 1, m.dur, m.name.endswith('steel'))
+        fall(m, 0, 1, m.dur)
         if m.name == 'building-collapse':
             m.cut(WOOD+'2', .58, .24, 0, 1.47, .51)
             m.cut(GLASS+'1', .43, .43, 0, 1.14, .63)
@@ -721,7 +1086,7 @@ def collapse(m):
             m.cut('explosions/bullet-wood-2', .71, .014, 0, .82, .5)
 
 
-# Alerts. The Choir calls in D minor. The defenders answer in G major.
+# Alarms, wave calls and defender signals.
 def voices(m, at, level, chord, dur, delay=.04, bend=0):
     for i, f in enumerate(chord):
         for cents in [-9, 8]:
@@ -734,32 +1099,59 @@ def brass(m, at, level, f, dur, bend=.015):
         m.pipe(at+dt, level*gain, f*ratio, dur, 'reed', bend, min(.11, dur*.16), dur*.36)
 
 
-@cue('siren', 1, 3.86, -21)
+@cue('siren', 1, 4.39, -21)
 def siren(m):
-    m.room = (.37, 1.21)
-    # A two-row rotor at varying speed with a slower row sounding a fourth below.
-    t = time(3.77)
-    hz = envelope(t, (0, 163), (.46, 439), (1.26, 311), (2.19, 458), (3.01, 295), (3.77, 114))
+    m.outdoor(.52, 2.26, .184)
+    seat(m, 0, .66, 5)
+    # A two-row siren. The motor coasts between the two sustained peaks.
+    dur = 3.74
+    t = time(dur)
+    hz = envelope(t, (0, 174), (.33, 368), (.77, 408), (1.34, 312), (1.53, 299),
+                  (1.95, 393), (2.34, 412), (2.87, 332), (3.74, 207))
     hz = lp(np.r_[np.full(4800, hz[0]), hz], 11, 2)[4800:]
-    for r, amp in [(1, 1), (.747, .69), (1.011, .56)]:
-        p = phase(r*hz*(1+.004*m.noise(3.77, 1, 8)))
-        x = np.tanh(1.44*(np.sin(p) + .43*np.sin(2*p) + .26*np.sin(3*p)))
-        m.put(lp(x, 1890)*(.8+.1*m.noise(3.77, 2, 9)), amp, 0, .23, .79)
-    m.cut(667277, .43, 0, 4, 3.51, 1.37, release=.68)
-    m.cut(122103, .53, 0, 0, .26, .63)
+    for r, amp in [(1, .84), (.75, .86), (.5, .47)]:
+        p = phase(r*hz)
+        port = np.tanh(2.4*(np.cos(p)-.38))
+        y = hp(port, 97)*(.84+.15*np.sin(p/7)+.21*m.noise(dur, 7, 28))
+        m.put(lp(y, 1730), amp, 0, .199, .92)
+    m.cut(667277, .54, 0, 3.6, dur, .79, (86, 4400), .021, .84, False)
+    m.cut(DRONE, .48, 0, 8, dur, .89, (78, 960), .27, .61, False)
+    for t in (0, 1.53):
+        m.cut(STEAM, .49, t, 1.26, 1.5, 1.08, (250, 4470), .19, .74)
+        bore(m, t, .45, 99, 1.62)
 
 
-@cue('klaxon', 1, 1.12, -21)
-@cue('klaxon-low', 1, 1.21, -21)
+@cue('klaxon', 1, 1.92, -21)
+@cue('klaxon-low', 1, 2.08, -21)
 def klaxon(m):
-    m.room = (.26, 1.01)
-    f = 134 if m.name.endswith('low') else 186
-    for at in (0, .359):
-        m.cut(122103, .34, at, 0, .14, .67)
-        m.kick(at, .34, 91, .21)
-        brass(m, at, .76, f, .259, -.043)
-        m.pipe(at, .55, 1.49*f, .25, 'reed', -.071, .032, .057)
-        m.puff(at, .49, .274, 430, 2400)
+    m.outdoor(.55, 1.86, .144)
+    low = m.name.endswith('low')
+    f = 126 if low else 184
+    for i, at in enumerate([0, .47 if low else .382]):
+        d = (.45 if low else .35) + .13*i
+        seat(m, at, .65, 5, .84)
+        m.cut(STEAM, .58, at, 1.53+.47*i, d, .72, (95, 4700), .022, .11)
+        m.cut(CREAK, .44, at, .04, d, .79, (75, 1100), .023, .16)
+        m.pipe(at+.002, .67, f, d, 'reed', -.017, .024, .106)
+        for ratio, gain in [(1, 1), (1.48, .74), (.5, .77)]:
+            brass_note(m, at, gain, f*ratio, d+.037, 1.2)
+        bore(m, at, .45, f*.5, d+.21)
+    church_bell(m, .003, .42, f*2, m.dur*.87, True)
+
+
+def valley(m, pitch, strength):
+    """A single mallet in the foreground. All three signals share a distant valley return."""
+    m.outdoor(.61, 3.7, .246)
+    m.tail = .55
+    church_bell(m, 0, strength, pitch, m.dur*.96)
+    m.cut('atmosphere/wind-valley-gusty', .19, 0, 21, m.dur, .9, (103, 2730), .1, .81, False)
+    m.cut(406197, .29, .003, .29, 1.37, .49, (60, 480), release=.57)
+
+
+def section(m, at, f, dur, level=1):
+    for cents, offset, gain in [(-6, 0, 1), (5, .032, .69), (1, .079, .49)]:
+        brass_note(m, at+offset, level*gain, f*2**(cents/1200), dur-offset, m.rand(.45, .74))
+    m.cut(STEAM, .18*level, at, 1.26, min(dur, 1.13), .61, (391, 3720), .081, .45, False)
 
 
 @cue('horn', 1, 2.93, -20)
@@ -781,14 +1173,13 @@ def horn(m):
         m.pipe(.07, .58, 130.81, 1.31, 'reed', -.018, .072, .67)
 
 
-@cue('all-clear', 1, 1.71, -23)
+@cue('all-clear', 1, 3.24, -23)
 def clear(m):
-    m.room = (.32, 1.19)
-    for i, f in enumerate([392, 493.88, 587.33, 783.99]):
-        at = i*.134
-        m.modes(at, .59, f, 1.16, 'bell')
-        m.pipe(at, .42, f/2, .88, 'flue', 0, .04, .64)
-        m.cut(164572, .28, at, .024, .37, f/840, release=.21)
+    valley(m, 440, 1.09)
+    church_bell(m, .594, .69, 587.33, 2.54, True)
+    section(m, .041, 110, 1.72, .6)
+    section(m, .42, 146.83, 1.62, .68)
+    m.pipe(.28, .53, 73.42, 2.14, 'flue', 0, .41, 1.02)
 
 
 @cue('line-lost', 1, 3.51, -20)
@@ -801,15 +1192,14 @@ def lost(m):
     voices(m, .65, .28, [130.81, 164.81, 196], 2.12, bend=-.083)
 
 
-@cue('line-retaken', 1, 2.46, -20)
+@cue('line-retaken', 1, 3.87, -20)
 def retaken(m):
-    m.room = (.32, 1.55)
-    for at, f in [(0, 196), (.213, 246.94), (.405, 293.66), (.77, 392)]:
-        brass(m, at, .69, f, .41 if at < .7 else 1.19)
-        m.kick(at, .53, 85, .32)
-        m.cut(492177, .41, at, 6.43, .23, .75)
-    m.pipe(.68, .68, 196, 1.42, 'flue', 0, .07, .69)
-    m.modes(.79, .64, 587.33, 1.58, 'bell')
+    valley(m, 293.66, .91)
+    section(m, .01, 146.83, .91, .88)
+    section(m, .57, 196, 1.97)
+    section(m, .28, 98, 2.33, .71)
+    church_bell(m, .698, .61, 392, 3.02, True)
+    m.pipe(.62, .6, 146.83, 2.27, 'flue', 0, .43, 1.23)
 
 
 @cue('boss-arrives', 1, 5.66, -18)
@@ -828,153 +1218,193 @@ def arrival(m):
     gong(m, 2.17, 1.38, 293.66, 3.38)
 
 
-@cue('ending-win', 1, 5.16, -19)
+@cue('ending-win', 1, 7.1, -19)
 def win(m):
-    m.room = (.49, 2.36)
-    for i, (at, f) in enumerate([(0, 196), (.204, 293.66), (.404, 392), (.86, 493.88), (1.51, 587.33)]):
-        m.kick(at, .58, 76-i*6, .61)
-        m.modes(at, .62, f*1.5, 1.92, 'bell')
-        brass(m, at, .45, f/2, .59 if i < 3 else 2.38)
-    voices(m, .26, .36, [98, 146.83, 196, 246.94, 293.66, 392], 3.8, .14)
-    for f in (98, 146.83, 196, 392, 493.88):
-        m.pipe(1.47, .48, f, 3.21, 'flue', 0, .12, 1.59)
-    gong(m, 1.504, .52, 196, 3.42)
+    # Hold the common D. Let C fall away and the ninth resolve down to the octave.
+    valley(m, 196, 1.16)
+    section(m, .041, 98, 4.43, .73)
+    section(m, .086, 130.81, 1.61, .57)
+    section(m, .21, 146.83, 4.89, .78)
+    section(m, .83, 220, 1.72, .76)
+    section(m, 2.17, 196, 2.91, .86)
+    church_bell(m, 1.37, .89, 293.66, 5.42)
+    church_bell(m, 3.23, .62, 587.33, 3.76, True)
+    m.pipe(1.34, .57, 49, 4.07, 'flue', 0, .69, 2.31)
+    m.pipe(1.74, .44, 293.66, 3.44, 'flue', 0, .91, 1.81)
 
 
-@cue('ending-loss', 1, 5.71, -20)
+@cue('ending-loss', 1, 6.72, -20)
 def loss(m):
-    m.room = (.46, 2.78)
-    gong(m, 0, .94, 87.31, 4.28)
-    m.cut(CREAK, .42, .05, .01, 3.2, (.61, .35), (62, 1650), .33, 1.2)
-    m.cut(475780, .53, .13, 2.42, 4.88, .68, (32, 395), .52, 2.6)
-    voices(m, 0, .42, [110, 130.81, 164.81, 196, 220], 4.43, .21, -.19)
-    for i, f in enumerate([110, 146.83, 174.61]):
-        m.pipe(.14*i, .63, f, 4.49, 'reed', -.24, .26, 2.07)
-    gong(m, 2.3, .46, 73.42, 3.34)
+    valley(m, 220, 1.13)
+    for at, f, d in [(0, 164.81, 1.46), (1.15, 146.83, 1.24), (2.03, 110, 2.56)]:
+        section(m, at, f, d, .76)
+    section(m, .17, 87.31, 2.39, .71)
+    section(m, 1.82, 73.42, 2.78, .91)
+    church_bell(m, 2.077, 1.2, 146.83, 4.42, True)
+    m.cut(CREAK, .37, 1.32, .03, 2.7, .39, (59, 1400), .51, 1.46)
+    m.cut(475780, .39, .02, 2.47, 5.45, .83, (36, 200), .54, 2.99, False)
+    m.pipe(.12, .59, 55, 4.95, 'flue', 0, .78, 1.35)
 
 
-# Support
-@cue('jet-approach', 1, 3.03, -19)
+# The server times both drops. A passing jet and a canopy opening are separate from touchdown.
+@cue('jet-approach', 1, 3.37, -19)
 def approach(m):
-    m.tail = .105
-    m.cut('vehicles/jet-flyby-2', 1, 0, .91, 3.03, 1.12, (69, 8800), .86, .17, False)
-    m.cut(JET, .46, 0, .25, 3, (1.33, .76), (150, 7700), .84, .34, False)
-    m.cut(FIRE, .92, .42, .1, 2.61, .99, (39, 1700), 2.04, .16)
-    m.puff(0, .16, 1, 140, 1800)
+    m.outdoor(.26, 1.86, .112)
+    m.tail = .045
+    m.cut('vehicles/jet-flyby-2', 1, 0, .099, 3.37, .98, (49, 8100), .021, .04, False)
+    m.cut('vehicles/jet-flyby-3', .81, 0, 4.96, 3.37, .83, (58, 5100), .38, .045, False)
+    m.cut(ENGINE, .51, .045, 1.02, 3.32, .91, (44, 310), 2.4, .024, False)
+    m.cut('vehicles/jet-afterburner-lightoff', .92, 1.92, .23, 1.46, 1.14,
+          (53, 4200), .92, .04, False)
+    m.cut(JET, .41, 0, .57, 3.37, .84, (680, 3600), 2.7, .07, False)
+    m.x *= np.linspace(.21, 1.31, len(m.x))
 
 
-@cue('chute', 1, 2.53, -23)
+@cue('chute', 1, 2.84, -23)
 def chute(m):
-    m.cut('vehicles/parachute-open-1', 1, 0, 0, 1.18, 1.05)
-    m.cut('vehicles/parachute-descent', .52, 0, 1.5, 2.51, .91, attack=.18, release=.55)
-    m.puff(0, .28, .38, 340, 2620)
-    for _ in range(14):
-        m.cut('vehicles/parachute-open-2', m.rand(.13, .32), m.rand(.31, 2.26),
-              .21, .22, m.rand(.39, .83), (130, 2100), .024, .081, False)
+    m.outdoor(.17, .99)
+    m.cut('vehicles/parachute-open-1', 1, 0, .206, 1.65, .71, (62, 5600), release=.51)
+    m.cut('atmosphere/birds-scatter', .62, .096, .083, 2.41, .5, (126, 3300), .044, .88, False)
+    m.cut('vehicles/parachute-descent', .83, 0, 1.28, 2.83, .67, (66, 4200), .12, .39, False)
+    m.cut('vehicles/parachute-open-2', .71, .236, .48, .98, .62, (74, 3300), release=.42)
+    m.cut(LATCH, .33, .124, .229, .48, .82, (136, 1770), release=.16)
+    m.cut(TRACK, .16, .64, .19, 1.67, .78, (353, 4500), .042, .36)
+    for i, t in enumerate([.098, .924, 1.472, 2.147]):
+        m.cut('vehicles/parachute-open-2', .69-.087*i, t, .31+.076*i, .53, .42+i*.067,
+              (72, 1770), .028, .128, False)
 
 
-# All loops have extra material for the circular crossfade. Leave the start and end open.
-@cue('loop-servo', 1, 2.83, -23, True)
+# The extra 650 ms of recorded motion carries through the circular overlap.
+@cue('loop-servo', 1, 4.25, -23, True)
 def servo_loop(m):
-    t = np.arange(len(m.x))/SR
-    dur = len(t)/SR
-    m.room = (0, 0)
-    m.cut(125401, .71, 0, 2.23, dur, .247, (51, 1840), align=False)
-    m.cut(611356, .36, 0, 10.77, dur, .36, (71, 2600), align=False)
-    m.x *= .75+.15*np.sin(TAU*2.35*t)+.18*m.noise(dur, 1, 7)
-    for at in (0, .36, .93, 1.28, 1.92, 2.29, 2.71, 3.31):
-        m.cut(725401, .17, at, m.pick([.28, 3.81, 5.51]), .31, .62)
-        m.puff(at, .23, .38, 180, 4700, .076, 2)
+    dur = len(m.x)/SR
+    m.outdoor(.16, .67, .043)
+    m.cut(DRONE, .61, 0, 3.49, dur, .67, (63, 1380), align=False)
+    m.cut(ENGINE, .46, 0, .43, dur, .73, (58, 390), align=False)
+    m.cut(TRACK, .48, 0, .11, dur, .75, (129, 4770), align=False)
+    # Pairs of valves work against each other, with a longer return stroke.
+    for i, at in enumerate([.02, .494, 1.13, 1.46, 2.154, 2.69, 3.4, 3.9, 4.33]):
+        wheels(m, at, .69, [.362, .477, .296][i%3], [.63, .51, .57][i%3], .16*i)
+        m.cut(VENT, .3, at, .152, .32, .48, (204, 2800), .071, .109, False)
+        pawl(m, at+.27, .33, [2, 0, 7, 3][i%4], .62)
+        if i%2 == 0:
+            seat(m, at+.32, .45, 5, .82)
+    shell_ring(m, 0, .23, 133, dur)
 
 
-@cue('loop-buzz', 1, 2.71, -23, True)
+@cue('loop-buzz', 1, 3.64, -23, True)
 def wings(m):
-    t = np.arange(len(m.x))/SR
-    dur = len(t)/SR
-    p = phase(104+6*np.sin(17*t) + 10*m.noise(dur, 1, 12))
-    flap = .5+.5*np.cos(p/4)
-    m.x += (np.sin(2*p)+.48*np.sin(3.018*p)+.28*np.sin(p*4.97))*.33*(.35+flap)
-    m.x += m.noise(dur, 500, 5300)*(.23+.47*flap**3)
-    m.cut(667277, .42, 0, 4.91, dur, 1.54, (88, 3500), align=False)
-    m.x *= 1+.17*np.sin(10.2*t)+.32*m.noise(dur, 1, 9)
+    dur = len(m.x)/SR
+    m.outdoor(.21, .74)
+    # Ragged wing beats share a lower pulse, then drift apart.
+    pulse(m, 'vehicles/parachute-descent', 0, 1.1, .08, dur, 1.1, 31, .93, (106, 3490))
+    pulse(m, STEAM, 0, .76, .46, dur, .97, 32.7, .91, (484, 6180))
+    pulse(m, GEAR, 0, .56, .016, dur, .694, 15.3, .83, (91, 1470))
+    m.cut(667277, .41, 0, 4.33, dur, 1.23, (96, 2350), align=False)
+    m.cut(125401, .17, 0, 4.1, dur, .36, (148, 900), align=False)
+    for t in (0, 1.64, 3.06):
+        m.cut('atmosphere/birds-scatter', .47, t, .041, 1.24, 1.08, (118, 4890), .16, .37, False)
+    bore(m, 0, .32, 211, dur)
 
 
-@cue('loop-turbine', 1, 3.63, -21, True)
+@cue('loop-turbine', 1, 4.97, -21, True)
 def turbine(m):
     dur = len(m.x)/SR
-    m.cut(JET, .84, 0, 0, dur, .81, (56, 4400), align=False)
-    m.cut(FIRE, .48, 0, 0, dur, .58, (41, 990), align=False)
-    m.cut(667277, .63, 0, 4.9, dur, .75, (47, 1270), align=False)
-    m.pipe(0, .37, 92, dur, 'flue', 0, .17, .15)
+    m.outdoor(.25, 1.23)
+    pulse(m, ENGINE, 0, .97, .076, dur, .88, 16, .59, (38, 720))
+    pulse(m, FIRE, 0, .68, 0, dur, .54, 7.81, .47, (76, 1580))
+    m.cut(JET, .25, 0, .23, dur, .74, (370, 3160), align=False)
+    m.cut(125401, .39, 0, 14.1, dur, .32, (84, 1460), align=False)
+    bore(m, 0, .83, 82, dur)
+    m.pipe(.83, .59, 123, 3.88, 'flue', 0, 1.48, 1.64)
 
 
-@cue('loop-rotor', 1, 3.63, -21, True)
+@cue('loop-rotor', 1, 4.55, -21, True)
 def rotor(m):
-    t = np.arange(len(m.x))/SR
-    dur = len(t)/SR
-    m.cut('vehicles/heli-rotor-ext', .92, 0, .32, dur, .96, align=False)
-    m.cut(JET, .31, 0, 0, dur, .81, align=False)
-    vane = (.5+.5*np.cos(TAU*12.12*t))**3
-    m.x += m.noise(dur, 60, 810)*vane
-    m.x += .15*np.sin(TAU*97*t + .42*np.sin(22*t))*vane
+    dur = len(m.x)/SR
+    m.outdoor(.21, .96)
+    m.cut('vehicles/heli-rotor-ext', .97, 0, .24, dur, 1.02, (44, 3100), align=False)
+    pulse(m, 'vehicles/heli-cockpit', 0, .87, .1, dur, .96, 12.7, .73, (52, 1270))
+    pulse(m, 'atmosphere/wind-valley-bed', 0, .73, 7.2, dur, 1.61, 12.7, .94, (79, 4180))
+    m.cut(TRACK, .26, 0, .1, dur, .72, (236, 2950), align=False)
+    bore(m, 0, .49, 99, dur)
 
 
-@cue('loop-treads', 1, 3.45, -21, True)
+@cue('loop-treads', 1, 4.43, -21, True)
 def tracks(m):
     dur = len(m.x)/SR
-    m.cut(667277, .83, 0, 4.26, dur, .92, (39, 670), align=False)
-    m.cut(475780, .69, 0, 2.03, dur, 1.34, (33, 490), align=False)
-    for i, t in enumerate(np.arange(.002, dur, .117)):
-        at = t+m.rand(0, .014)
-        m.kick(at, .38, 62, .18)
-        mechanism(m, at, .38 if i%2 else .22, m.rand(.36, .59))
-        m.cut(492177, .26, at+.031, m.pick([3.64, 6.43, 8.03]), .25, m.rand(.54, .85))
-        if i % 4 == 2:
-            m.modes(at, .18, 296, .23)
+    m.outdoor(.23, .74, .051)
+    pulse(m, ENGINE, 0, .99, .61, dur, .89, 11.6, .45, (39, 890))
+    m.cut(TRACK, .67, 0, .08, dur, .75, (124, 4070), align=False)
+    m.cut(GRIT, .73, 0, .015, dur, .76, (128, 6010), align=False)
+    m.cut(GEAR, .47, 0, .04, dur, .57, (79, 1480), align=False)
+    for i, t in enumerate(np.arange(.03, dur-.08, .137)):
+        at = t+m.rand(0, .03)
+        seat(m, at, m.rand(.27, .5), 5, m.rand(.73, 1.17))
+        pawl(m, at+.018, m.rand(.13, .32), [7, 3, 0, 1, 2][i%5], m.rand(.52, 1.03))
+        if i%7 == 0:
+            m.cut(680841, .17, at, .49, .43, .46, (139, 2800))
+            m.cut(DIRT+str(1+i%3), .42, at+.064, 0, .31, .77)
 
 
-@cue('loop-flight', 1, 2.56, -21, True)
+@cue('loop-flight', 1, 3.64, -21, True)
 def flight(m):
     dur = len(m.x)/SR
-    m.cut(FIRE, .79, 0, 0, dur, .96, (120, 6900), align=False)
-    m.cut(348767, .64, 0, 2.57, dur, .76, (870, 7900), align=False)
-    m.cut(125401, .29, 0, 3.47, dur, .44, (250, 3200), align=False)
-    m.x *= 1+.22*m.noise(dur, 4, 31)
+    m.outdoor(.17, .69)
+    m.cut(THRUST, .89, 0, .03, dur, .62, (42, 640), align=False)
+    pulse(m, FIRE, 0, 1.02, 0, dur, .71, 29, .56, (84, 4380))
+    pulse(m, ENGINE, 0, .62, .09, dur, .98, 42, .62, (57, 1100))
+    m.cut(BURN+'2', .27, 0, .34, dur, .94, (145, 6530), align=False)
+    m.cut('vehicles/aa-missile-launch-1', .47, 0, .53, dur, .77, (136, 3700), align=False)
+    bore(m, 0, .54, 161, dur)
 
 
-@cue('loop-choir', 1, 7.6, -19, True)
+@cue('loop-choir', 1, 9.42, -19, True)
 def choir(m):
     dur = len(m.x)/SR
-    m.room = (.42, 2.21)
-    # Enter the drones at different times in their breath, avoid a tutti on each wrap.
+    m.outdoor(.49, 2.43, .169)
+    # Voices come through a common wind chest. Individual units own their footfalls.
     for i, f in enumerate([73.42, 110, 146.83, 174.61, 220, 293.66]):
-        m.pipe(0, .36, f, dur, 'flue', 0, .21, .23)
-        for j in range(3):
-            offset = m.rand(0, 1.14) if j else 0
+        m.pipe(0, .24, f, dur, 'flue', 0, .16, .17)
+        for j in range(2):
+            offset = m.rand(0, 1.12) if j else 0
             before = m.x.copy()
             m.pipe(offset, .59/(1+i*.11), f*m.rand(.988, 1.012), dur-offset,
-                   'choir', m.rand(-.013, .013), .23 if not j else 1.67, .23 if not j else 1.61)
-            breath = np.sin(TAU*m.rand(.13, .33)*time(dur) + m.rand(0, TAU))
-            m.x = before + (m.x-before)*(.81+.28*breath)
-    m.cut('atmosphere/wind-ridge-whistle', .24, 0, 8, dur, .61, (100, 3100), align=False)
+                   'choir', m.rand(-.013, .013), .21 if not j else 1.67, .21 if not j else 1.61)
+            breath_cycle = np.sin(TAU*m.rand(.13, .33)*time(dur) + m.rand(0, TAU))
+            m.x = before + (m.x-before)*(.74+.46*breath_cycle)
+    m.cut(DRONE, .44, 0, 9.16, dur, .93, (87, 1900), align=False)
+    m.cut('atmosphere/wind-ridge-whistle', .39, 0, 8, dur, .61, (100, 3100), align=False)
+    for i, at in enumerate([.12, 2.88, 4.84, 7.59]):
+        m.cut(STEAM, .43, at, 1.13, 2.14, .61, (86, 2720), .61, .97, False)
+        m.cut(CREAK, .29, at+.22, .02, 1.6, .51, (86, 1390), .38, .91, False)
+        m.pipe(at, .69, [146.83, 220, 110, 174.61][i], 2.36, 'flue', 0, .61, 1.04)
+        m.cut(TRACK, .21, at+.18, .77*i, 1.32, .56, (184, 2740), .39, .74, False)
 
 
-@cue('loop-pedal', 1, 3.07, -20, True)
+@cue('loop-pedal', 1, 6.14, -20, True)
 def pedal(m):
     dur = len(m.x)/SR
-    m.pipe(0, 1, 36.71, dur, 'flue', 0, .09, .16)
-    m.pipe(0, .5, 37.09, dur, 'reed', 0, .13, .16)
-    m.cut(475780, .52, 0, 2.01, dur, .76, (30, 180), align=False)
+    m.outdoor(.58, 2.71, .21)
+    m.pipe(0, .91, 36.71, dur, 'flue', 0, .13, .16)
+    m.pipe(0, .61, 73.47, dur, 'flue', 0, .14, .17)
+    m.pipe(.45, .36, 110, 5.01, 'flue', 0, 1.26, 1.84)
+    m.cut(DRONE, .44, 0, 11.11, dur, .59, (37, 886), align=False)
+    m.cut(BELL, .41, 0, .91, dur, .269,
+          (86, 1760), .14, .14, False)
+    brass_note(m, .46, .39, 73.42, 5.78)
+    m.cut(STEAM, .25, 1.03, 1.4, 3.82, .47, (162, 2400), .91, 1.93, False)
 
 
-@cue('loop-fire', 1, 5.19, -22, True)
+@cue('loop-fire', 1, 8.53, -22, True)
 def fire(m):
     dur = len(m.x)/SR
-    m.room = (.05, .24)
-    m.cut(363093, 1.15, 0, 13.77, dur, .93, (80, 12000), align=False)
-    m.cut(363093, .68, 0, 22.67, dur, .69, (100, 8500), align=False)
-    m.cut(348767, .14, 0, 1.43, dur, .71, (550, 6900), align=False)
-    m.x += (.62+.23*m.noise(dur, 1, 11))*m.noise(dur, 52, 420)
-    for at in m.rng.uniform(0, dur, 118):
-        m.puff(at, m.rand(.08, .53), m.rand(.009, .032), 490, 11200, .00024)
-
+    m.outdoor(.18, .86)
+    m.cut('atmosphere/wreck-fire-crackle', .63, 0, 12.52, dur, .82, (84, 7540), align=False)
+    m.cut(BURN+'2', .76, 0, .13, dur, .65, (48, 5160), align=False)
+    m.cut(363093, .41, 0, 14.4, dur, .97, (110, 11200), align=False)
+    for i, at in enumerate([.11, 1.69, 3.94, 6.97]):
+        m.cut([244926, 260555][i%2], [.83, .96, 1.14, .87][i], at, .31, 2.1, .66,
+              (43, 870), .66, 1.08, False)
+        m.cut(WOOD+str(1+i%2), .12, at+.61, .015, .77, .51, (107, 4300), .023, .34)
+    m.cut(CREAK, .16, 3.17, .04, 2.74, .38, (70, 650), .76, 1.18, False)

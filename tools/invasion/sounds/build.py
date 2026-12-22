@@ -76,7 +76,9 @@ def build(root, groups):
     (root / 'CREDITS.txt').write_text('\n'.join(credits)+'\n')
     size = sum(p.stat().st_size for p in root.iterdir())
     print(f'{len(rows)} takes, {len(SOURCES)} inputs, {size} bytes')
-    if size >= 3_000_000:
+    samples = sum(round(r['seconds'] * SR) for r in rows.values())
+    print(f'{samples*4/2**20:.2f} MiB at {SR} Hz')
+    if size > 4_000_000 or samples * 4 > 65 * 2**20:
         raise ValueError('Bank over budget')
 
 

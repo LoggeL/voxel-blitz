@@ -4,66 +4,132 @@ Original synthesis and adaptations of these CC0 recordings. Sources are cut, lay
 filtered, retimed, mixed and encoded as Opus. Numeric keys are Freesound IDs.
 Other keys refer to the Conquest banks. See sources.json for the inputs to each take.
 
+".22 ricochet.mp3" by cedarstudios (https://freesound.org/people/cedarstudios/sounds/148827/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/ricochet-1.
 ".30 Shell Bouncing" by Danwardvs (https://freesound.org/people/Danwardvs/sounds/205126/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 205126.
+"12 Gauge Shotgun Chamber Round Slowly.mp3" by shelbyshark (https://freesound.org/people/shelbyshark/sounds/513351/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 513351.
+"120mm Mortar Shell Shot 2" by qubodup (https://freesound.org/people/qubodup/sounds/854478/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 854478.
+"121003 Pigeon flock fly away, wing flaps, Toronto.wav" by TRP (https://freesound.org/people/TRP/sounds/616623/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via atmosphere/birds-scatter.
 "200817 Thunder, pretty close crack 4pm.flac" by TRP (https://freesound.org/people/TRP/sounds/567945/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 567945.
 "20220801 - Two Apache helicopters passing - Waalre NL  - Field-recording" by peter1955 (https://freesound.org/people/peter1955/sounds/645371/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/heli-rotor-ext.
+"20260420_23h30 Church bell half hour mark" by Sadiquecat (https://freesound.org/people/Sadiquecat/sounds/852491/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via atmosphere/church-bell-toll.
+"50 cal shot.wav" by ajhartman42295 (https://freesound.org/people/ajhartman42295/sounds/668071/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 668071.
 "A ruger 10/22LR rifle being shot further away w/ forest reverb" by serøutōnin--deprivəd (https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/723532/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 723532.
 "Afterburner" by TiesWijnen (https://freesound.org/people/TiesWijnen/sounds/413312/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/jet-afterburner-lightoff.
+"An automatic rifle being shot once // punchy sounding" by serøutōnin--deprivəd (https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/855654/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 855654.
+"Autocannon Three Shot Burst" by qubodup (https://freesound.org/people/qubodup/sounds/854186/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 854186.
+"Basic Fire Whoosh 2" by LookIMadeAThing (https://freesound.org/people/LookIMadeAThing/sounds/260555/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 260555.
 "Big dynamite explosion in an open mine (Chile)" by felix.blume (https://freesound.org/people/felix.blume/sounds/475780/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 475780.
 "Big robot footstep 003" by AudioPapkin (https://freesound.org/people/AudioPapkin/sounds/813054/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 813054.
+"Bouncing Shell Casings (Various Sizes)" by GryffDavid (https://freesound.org/people/GryffDavid/sounds/318964/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 318964.
 "Brass bullet shell casing drop onto concrete, multiple takes" by GrayJoy (https://freesound.org/people/GrayJoy/sounds/210102/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 210102.
 "Bricks/Stones/Rocks/Gravel Falling" by iwanPlays (https://freesound.org/people/iwanPlays/sounds/567249/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/debris-stone-2.
+"Browning M2 chamber" by areniporgen (https://freesound.org/people/areniporgen/sounds/737219/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/feed-tray-clack, vehicles/breech-heavy-2.
+"Clang" by qubodup (https://freesound.org/people/qubodup/sounds/812592/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 812592.
 "Closeup Thunder Strike 01" by loganzsound (https://freesound.org/people/loganzsound/sounds/840628/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 840628.
-"Concrete Breaks Several Denoised" by loganzsound (https://freesound.org/people/loganzsound/sounds/843339/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/debris-stone-1, explosions/debris-stone-2.
+"Combust.wav" by GrimGrum (https://freesound.org/people/GrimGrum/sounds/412558/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/cookoff-3.
+"Concrete Breaks Several Denoised" by loganzsound (https://freesound.org/people/loganzsound/sounds/843339/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/debris-stone-2, explosions/debris-stone-1.
 "Creaking Metal.wav" by Soapuel (https://freesound.org/people/Soapuel/sounds/489442/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via atmosphere/industrial-creak-clank.
+"Distant Tank Shots.flac" by qubodup (https://freesound.org/people/qubodup/sounds/184275/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/tank-cannon-distant.
 "ELECTRIC_ZAP_001.wav" by JoelAudio (https://freesound.org/people/JoelAudio/sounds/136542/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 136542.
+"EXPLODE_FIRECRACKER.wav" by keng-wai-chane-chick-te (https://freesound.org/people/keng-wai-chane-chick-te/sounds/462363/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/autocannon-impact-3.
 "Electric Motor Whir.aif" by jasonLON (https://freesound.org/people/jasonLON/sounds/125401/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 125401.
+"Electric zap.wav" by michael_grinnell (https://freesound.org/people/michael_grinnell/sounds/512471/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 512471.
 "Eurofighter afterburner woomph" by surrey_film (https://freesound.org/people/surrey_film/sounds/162242/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/jet-afterburner-loop.
+"Explosion 1 (Burning Car rec by Ñado)" by qubodup (https://freesound.org/people/qubodup/sounds/843247/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/autocannon-impact-3.
+"Explosion 3 (Burning Car rec by Ñado)" by qubodup (https://freesound.org/people/qubodup/sounds/843249/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/cookoff-3.
+"Explosion 4 (Burning Car rec by Ñado)" by qubodup (https://freesound.org/people/qubodup/sounds/843250/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/cookoff-2.
 "Explosion, Medium Blast" by Kinoton (https://freesound.org/people/Kinoton/sounds/516914/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 516914.
 "F15 Eagle flyover.wav" by klangfabrik (https://freesound.org/people/klangfabrik/sounds/324370/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/jet-flyby-2.
 "Fan Start and Stop" by alegemaate (https://freesound.org/people/alegemaate/sounds/667277/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 667277.
-"Fire Crackle and Flames 001" by TheWoodlandNomad (https://freesound.org/people/TheWoodlandNomad/sounds/363093/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 363093.
-"Foley bullet hit metal 02.wav" by martian (https://freesound.org/people/martian/sounds/182263/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 182263.
+"Fire Auto - car on fire" by florianreichelt (https://freesound.org/people/florianreichelt/sounds/563765/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/vehicle-burning-1, vehicles/vehicle-burning-2.
+"Fire Crackle and Flames 001" by TheWoodlandNomad (https://freesound.org/people/TheWoodlandNomad/sounds/363093/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 363093, atmosphere/wreck-fire-crackle.
+"Foley bullet hit metal 02.wav" by martian (https://freesound.org/people/martian/sounds/182263/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 182263, explosions/bullet-metal-1, explosions/bullet-metal-2, explosions/bullet-metal-3.
 "Foley_Rocks_Stones_Impacts_Mono.wav" by Nox_Sound (https://freesound.org/people/Nox_Sound/sounds/567701/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/bullet-stone-1, explosions/bullet-stone-2, explosions/bullet-stone-3.
 "Futuristic Drill Machine" by IENBA (https://freesound.org/people/IENBA/sounds/611356/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 611356.
 "Glass Break" by unfa (https://freesound.org/people/unfa/sounds/221528/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/debris-glass-1.
+"Grenade Launcher" by LeMudCrab (https://freesound.org/people/LeMudCrab/sounds/163458/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 163458.
 "Heavy Metal Impact" by magnuswaker (https://freesound.org/people/magnuswaker/sounds/614062/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 614062.
+"Heavy steal door closing and locking.WAV" by Sandermotions (https://freesound.org/people/Sandermotions/sounds/275441/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/hatch-tank-close, vehicles/hatch-canopy-close, vehicles/breech-heavy-1.
+"Helicopter interior recording" by Sanderboah (https://freesound.org/people/Sanderboah/sounds/702748/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/heli-cockpit.
 "Inserting a rocket into an RPG-7 rocket launcher; full sequence" by serøutōnin--deprivəd (https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/725401/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 725401.
 "Jet Turbine Noise.flac" by qubodup (https://freesound.org/people/qubodup/sounds/205581/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/jet-engine-ext.
+"Jet fighter flyby over Bardenas Reales Spain" by JoanCalsina (https://freesound.org/people/JoanCalsina/sounds/851222/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/jet-flyby-3.
 "Knock_wood" by Weak_Hero (https://freesound.org/people/Weak_Hero/sounds/584941/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/bullet-wood-2.
+"M-327 Mortar Shots.flac" by qubodup (https://freesound.org/people/qubodup/sounds/187542/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 187542.
+"M203 Grenade Launcher 1.flac" by qubodup (https://freesound.org/people/qubodup/sounds/162402/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 162402.
+"M240 Machine Gun Single Shot" by qubodup (https://freesound.org/people/qubodup/sounds/854641/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 854641.
 "M406 HE shell explosion on gravel" by vabadus (https://freesound.org/people/vabadus/sounds/151076/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 151076.
 "Metal Sheet Hit" by dmitryleeo (https://freesound.org/people/dmitryleeo/sounds/492177/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 492177.
 "Metal pipe drop" by gamer500 (https://freesound.org/people/gamer500/sounds/680841/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 680841.
 "Metal pipe on concrete.wav" by deleted_user_2104797 (https://freesound.org/people/deleted_user_2104797/sounds/164572/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 164572.
+"MetalImpactAgainstRock07" by falcospizaetus (https://freesound.org/people/falcospizaetus/sounds/489924/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 489924.
+"Mk 19 Auto Grenade Launcher.flac" by qubodup (https://freesound.org/people/qubodup/sounds/182792/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/smoke-launcher-1, vehicles/smoke-launcher-2.
+"Mortar Shell Loading Slide 3" by qubodup (https://freesound.org/people/qubodup/sounds/854481/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/breech-heavy-1.
 "Mossberg 500A - 1 shot and pump" by AnthonyChan0 (https://freesound.org/people/AnthonyChan0/sounds/159710/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 159710.
 "Parachute Opening 2 Options" by 2create (https://freesound.org/people/2create/sounds/620310/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/parachute-open-1, vehicles/parachute-open-2.
 "Pump Action Shotgun Cycle" by Zott820 (https://freesound.org/people/Zott820/sounds/370344/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 370344.
+"Railgun - Extremely LOUD Cannon" by qubodup (https://freesound.org/people/qubodup/sounds/162260/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 162260.
+"Railgun_ChargeLoop" by BaggoNotes (https://freesound.org/people/BaggoNotes/sounds/785400/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 785400.
 "Remington 870 12 gauge shotgun pump racking cha chock" by TotallyPhilip (https://freesound.org/people/TotallyPhilip/sounds/755495/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 755495.
+"Rifle Gun Shot 01.wav" by LilMati (https://freesound.org/people/LilMati/sounds/433858/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 433858.
+"Rifle Gun Shot 02.wav" by LilMati (https://freesound.org/people/LilMati/sounds/484036/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 484036.
 "Rifle gunshot, one shot" by felix.blume (https://freesound.org/people/felix.blume/sounds/710084/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 710084.
+"Rocket Launch.flac" by qubodup (https://freesound.org/people/qubodup/sounds/182794/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/aa-missile-launch-1, vehicles/aa-missile-launch-2.
+"Rocket Thrust 02" by LilMati (https://freesound.org/people/LilMati/sounds/515122/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/aa-missile-flight.
+"Rotating tank turret planetary electric motor" by lorefold (https://freesound.org/people/lorefold/sounds/607310/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/tank-turret-traverse, vehicles/tank-turret-stop.
 "SFX_wood_cracking.wav" by EricsSoundschmiede (https://freesound.org/people/EricsSoundschmiede/sounds/669457/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/bullet-wood-1, explosions/bullet-wood-2.
 "Scrap metal dropping / crashing" by SamsterBirdies (https://freesound.org/people/SamsterBirdies/sounds/587443/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/debris-metal-2.
 "Sharp Explosion 4 (of 5)" by Rudmer_Rotteveel (https://freesound.org/people/Rudmer_Rotteveel/sounds/336011/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/rocket-airburst-2.
+"Shotgun Shot 01.wav" by LilMati (https://freesound.org/people/LilMati/sounds/405504/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 405504.
+"Shotgun Shot 03.wav" by LilMati (https://freesound.org/people/LilMati/sounds/473846/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 473846.
 "Single Rock hit Dirt.wav" by worthahep88 (https://freesound.org/people/worthahep88/sounds/319222/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/bullet-dirt-1, explosions/bullet-dirt-2.
-"Single Rock hit dirt 2.wav" by worthahep88 (https://freesound.org/people/worthahep88/sounds/319229/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/bullet-dirt-3.
+"Single Rock hit dirt 2.wav" by worthahep88 (https://freesound.org/people/worthahep88/sounds/319229/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/bullet-dirt-3, explosions/autocannon-impact-3, explosions/bullet-dirt-4.
 "SingleKnock_Wood" by NoisyRedFox (https://freesound.org/people/NoisyRedFox/sounds/742356/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/debris-wood-1, explosions/bullet-wood-1, explosions/bullet-wood-3.
 "Smash.ogg" by egomassive (https://freesound.org/people/egomassive/sounds/536777/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/debris-wood-2.
+"Sniper Shot in Field 3 (M2010 Enhanced Sniper Rifle ESR)" by qubodup (https://freesound.org/people/qubodup/sounds/855608/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 855608.
 "Solo Skydive Interior Plane and Freefall" by DangerLaef (https://freesound.org/people/DangerLaef/sounds/811077/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/parachute-descent.
-"Stones Falling" by iwanPlays (https://freesound.org/people/iwanPlays/sounds/567251/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/bullet-dirt-1, explosions/bullet-dirt-2, explosions/bullet-dirt-3, explosions/debris-stone-1.
+"Start-up Sound - U.S. Army M1A1 Tank - Gas Turbine Engine.mp3" by adr1911 (https://freesound.org/people/adr1911/sounds/542582/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/tank-engine-rev.
+"Stones Falling" by iwanPlays (https://freesound.org/people/iwanPlays/sounds/567251/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/debris-stone-1, explosions/bullet-dirt-3, explosions/bullet-dirt-1, explosions/bullet-dirt-2, explosions/bullet-dirt-4.
+"Tank Reload" by KieranKeegan (https://freesound.org/people/KieranKeegan/sounds/418882/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/tank-turret-stop.
+"Tank fire Mixed.wav" by GaryQ (https://freesound.org/people/GaryQ/sounds/127845/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 127845.
+"Tanks Shooting.flac" by qubodup (https://freesound.org/people/qubodup/sounds/189344/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/tank-cannon-near-1, vehicles/tank-cannon-near-2, vehicles/tank-cannon-near-3.
+"Tesla Tower Zap - Electric Zap Short - Game SFX" by el_boss (https://freesound.org/people/el_boss/sounds/853286/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 853286.
+"Tesla ascending-m.wav" by Rmutt (https://freesound.org/people/Rmutt/sounds/145506/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 145506.
 "Three Outdoor Clean Explosions (Fireworks on New Year's Eve 2021)" by unfa (https://freesound.org/people/unfa/sounds/613673/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/rocket-airburst-1, explosions/rocket-airburst-2.
+"Tires on Gravel Road 2" by OBXJohn (https://freesound.org/people/OBXJohn/sounds/251662/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/jeep-tyres-gravel.
 "Two metallic clangs" by tomwilkinson (https://freesound.org/people/tomwilkinson/sounds/568787/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via atmosphere/industrial-creak-clank.
 "UTS-15 Shotgun with pump action 4takes.wav" by klangfabrik (https://freesound.org/people/klangfabrik/sounds/233044/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 233044.
+"VisceralBulletImpacts.wav" by u1769092 (https://freesound.org/people/u1769092/sounds/423301/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 423301.
 "Welding_Electric Sparks.wav" by weaveofkev (https://freesound.org/people/weaveofkev/sounds/396240/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 396240.
 "Wind blowing in an antenna on the High Atlas mountain (Morocco)." by felix.blume (https://freesound.org/people/felix.blume/sounds/160469/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via atmosphere/wind-ridge-whistle.
+"Wind-Gusts-late-autumn.wav" by BudJillett (https://freesound.org/people/BudJillett/sounds/109485/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via atmosphere/wind-gust-swell, atmosphere/wind-valley-gusty.
+"auto car or van stop brake skid gravel short.flac" by kyles (https://freesound.org/people/kyles/sounds/637161/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/jeep-skid-gravel.
+"auto truck jeep onboard driving rough terrain dirt rock various speeds slow to stop and pull up MS.wav" by kyles (https://freesound.org/people/kyles/sounds/451044/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/jeep-suspension-rattle.
 "bullet impacts" by pushkin (https://freesound.org/people/pushkin/sounds/144444/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 144444.
 "bullet ricochet.wav" by aust_paul (https://freesound.org/people/aust_paul/sounds/30932/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 30932.
-"door metal big heavy close kinda slam thud echo offmic.wav" by kyles (https://freesound.org/people/kyles/sounds/406197/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 406197.
+"distant explosions" by Kostrava (https://freesound.org/people/Kostrava/sounds/320788/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/distant-boom-1.
+"door metal big heavy close kinda slam thud echo offmic.wav" by kyles (https://freesound.org/people/kyles/sounds/406197/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/breech-heavy-2, 406197.
 "dshk_01.wav" by greatmganga (https://freesound.org/people/greatmganga/sounds/122103/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 122103.
-"fire-whoosh.wav" by hnhnh (https://freesound.org/people/hnhnh/sounds/244926/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 244926.
+"fire ambience, flames, crackles, pops, burning" by ahriik (https://freesound.org/people/ahriik/sounds/508110/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via atmosphere/wreck-fire-crackle.
+"fire-whoosh.wav" by hnhnh (https://freesound.org/people/hnhnh/sounds/244926/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 244926, explosions/cookoff-2.
+"fireworks firecrackers close nice fizzle and pops various right side onmic.flac" by kyles (https://freesound.org/people/kyles/sounds/404999/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/cookoff-2, explosions/cookoff-3, 404999.
 "flare fire real dull crack slap.wav" by kyles (https://freesound.org/people/kyles/sounds/450837/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 450837.
 "glass break 3.wav" by mccormick_iain (https://freesound.org/people/mccormick_iain/sounds/371092/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/debris-glass-2.
+"gongcrash 1 short" by Logicogonist (https://freesound.org/people/Logicogonist/sounds/799184/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 799184.
 "high-voltage-discharge-2.wav" by follytowers (https://freesound.org/people/follytowers/sounds/415962/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 415962.
+"hydraulics.wav" by nuckan (https://freesound.org/people/nuckan/sounds/212941/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/hatch-canopy-close.
+"industrial steam pipes hiss hum.flac" by kyles (https://freesound.org/people/kyles/sounds/453462/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via atmosphere/industrial-drone.
+"massive explosion" by Hugofski (https://freesound.org/people/Hugofski/sounds/177556/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 177556.
+"metal heavy dungeon prison door unlatch open close thud rattle and hatch open close slide squeak various ext perspective on offmic +bg hostel kitchen sounds2.wav" by kyles (https://freesound.org/people/kyles/sounds/407323/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/hatch-tank-close, vehicles/hatch-tank-open, vehicles/breech-heavy-1.
 "metal_collision.wav" by RichieMcMullen (https://freesound.org/people/RichieMcMullen/sounds/386798/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 386798.
+"mountain wind heavy strong gusts Swiss Alps.flac" by kyles (https://freesound.org/people/kyles/sounds/454092/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via atmosphere/wind-valley-bed.
+"noisy industrial factory ambience2 with releases.flac" by kyles (https://freesound.org/people/kyles/sounds/455816/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via atmosphere/industrial-steam-release, atmosphere/industrial-drone.
+"ricochet.mp3" by cedarstudios (https://freesound.org/people/cedarstudios/sounds/148840/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 148840.
 "road flare ignite burns.wav" by frankelmedico (https://freesound.org/people/frankelmedico/sounds/348767/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 348767.
+"rpg launcher  three shots.wav" by klangfabrik (https://freesound.org/people/klangfabrik/sounds/249298/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/rocket-pod-1, vehicles/rocket-pod-3.
 "sheet metal sound four: Bang.wav" by trijohnstone (https://freesound.org/people/trijohnstone/sounds/547979/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 547979.
+"shell load.ogg" by CeebFrack (https://freesound.org/people/CeebFrack/sounds/108793/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 108793.
+"sizzle" by jbdelgado (https://freesound.org/people/jbdelgado/sounds/569609/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 569609.
 "snd_metal_smash.wav" by gristi (https://freesound.org/people/gristi/sounds/562198/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 562198.
+"tank_engine.wav" by monosfera (https://freesound.org/people/monosfera/sounds/572294/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/tank-engine-rev.
 "wood breaking.aiff" by SoundCollectah (https://freesound.org/people/SoundCollectah/sounds/109359/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via explosions/debris-wood-1, explosions/bullet-wood-3.

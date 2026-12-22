@@ -2,6 +2,7 @@
 // engine bus, voice caps, distance, styles, telegraph timing, walls, alerts, loops, choir, dispose.
 //   node tools/invasion/audio-test.mjs
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { create } from '../../public/js/invasion/audio.js';
 import { INVASION_AUDIO_URLS } from '../../public/js/invasion/audio/bank.js';
@@ -479,16 +480,27 @@ test('the module runs a frame loop through the client hooks and disposes clean',
   assert.equal(engine.ctx.nodes.length, nodes);
 });
 
-test('Invasion manifest and provenance cover the shipped mono Opus bank under 3 MB', () => {
+test('Invasion manifest and provenance cover the shipped mono Opus bank within 4 MB and 65 MiB decoded', () => {
   const dir = new URL('../../public/assets/audio/invasion/', import.meta.url);
   const files = readdirSync(dir);
   const oggs = files.filter(f => f.endsWith('.ogg')).sort();
   assert.deepEqual([...INVASION_AUDIO_URLS].sort(), oggs.map(f => `/assets/audio/invasion/${f}`));
-  assert.deepEqual(Object.keys(JSON.parse(readFileSync(new URL('sources.json', dir))).files).sort(), oggs);
-  assert.ok(files.reduce((n, file) => n + statSync(new URL(file, dir)).size, 0) < 3_000_000);
+  const index = JSON.parse(readFileSync(new URL('sources.json', dir)));
+  assert.deepEqual(Object.keys(index.files).sort(), oggs);
+  const frames = oggs.reduce((n, file) => n + Math.round(index.files[file].seconds * 48000), 0);
+  assert.ok(frames * Float32Array.BYTES_PER_ELEMENT <= 65 * 1024 ** 2);
+  assert.ok(files.reduce((n, file) => n + statSync(new URL(file, dir)).size, 0) <= 4_000_000);
   for (const file of oggs) {
     const data = readFileSync(new URL(file, dir)), header = data.indexOf('OpusHead');
     assert.ok(header > 0 && data[header + 9] === 1 && data.readUInt32LE(header + 12) === 48000, file);
+    const take = index.files[file];
+    assert.equal(createHash('sha256').update(data).digest('hex'), take.sha256, file);
+    assert.ok(take.peak4x <= -1 && take.onsetMs < 5, file);
+    if (file.startsWith('loop-')) assert.ok(take.seam <= take.step99, file);
+    for (const key of take.sources) {
+      const credits = index.sources[key]?.credits;
+      assert.ok(credits?.length && credits.every(c => c.license === 'CC0 1.0'), file + ' ' + key);
+    }
   }
 });
 
