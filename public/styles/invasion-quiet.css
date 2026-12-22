@@ -7,6 +7,11 @@ body[data-invasion] .vb-career-badge,
 body[data-inv-phase="assault"] .vb-conquest-hud :is(.cq-map-hint, .cq-squad) { visibility: hidden; }
 /* Nothing stands under the minimap here: it goes down into its corner. The driver of a tank has the health bar there. */
 html:not(.vb-touch-mode) .vb-conquest-hud[data-invasion="true"]:not([data-vehicle-view="driver"]) { --cq-floor: 24px !important; }
+/* In a narrower window the hotbar starts right beside the minimap: the squad list stands above the map, clear of the bar,
+   Bertha's gauge and the line of text. */
+@media (max-width: 1640px) {
+  html:not(.vb-touch-mode) .vb-conquest-hud[data-invasion="true"] .cq-squad { left: max(22px, env(safe-area-inset-left)); bottom: calc(var(--cq-floor, 104px) + var(--cq-minimap) + 36px); }
+}
 
 /* ------------------------------------------------- weapon, grenades, health */
 html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) {
