@@ -59,7 +59,8 @@ export function createPanner(ctx, pos, hrtf = false) {
  * to the voice's start. Every source is started and stopped up front; `end` is the last stop.
  */
 export class Kit {
-  constructor(ctx, noiseBuffer, out, t0, random) {
+  constructor(ctx, noiseBuffer, out, t0, random, bank = null) {
+    this.bank = bank;
     this.ctx = ctx; this.noiseBuffer = noiseBuffer; this.out = out; this.t0 = t0; this.random = random;
     this.nodes = []; this.sources = []; this.end = t0;
     this.top = (ctx.sampleRate || 48000) * 0.45;
@@ -67,6 +68,13 @@ export class Kit {
 
   rnd(a, b) { return a + (b - a) * this.random(); }
   hz(f) { return clamp(f, 10, this.top); }
+
+  /** One decision per voice. A fallback can call other recipes and stays fully procedural. */
+  sample(name, options) {
+    const bank = this.bank;
+    this.bank = null;
+    return bank?.play(this, name, options) ?? false;
+  }
 
   gain(value = 1, dest = this.out) {
     const node = this.ctx.createGain();
@@ -160,7 +168,8 @@ export class Kit {
 }
 
 export class Mixer {
-  constructor({ getEngine, camera = () => null, random = Math.random } = {}) {
+  constructor({ getEngine, camera = () => null, random = Math.random, bank = null } = {}) {
+    this.bank = bank;
     this.getEngine = getEngine;
     this.camera = camera;
     this.random = random;
@@ -190,6 +199,7 @@ export class Mixer {
     this.bus = ctx.createGain();
     this.bus.gain.value = 1;
     this.bus.connect(engine.bus);
+    this.bank?.load(ctx);
     this.generation++;
   }
 
@@ -254,7 +264,7 @@ export class Mixer {
     }
     tail.connect(this.bus);
     const delay = (opts.delay ?? 0) + (opts.travel && pos ? Math.min(MAX_TRAVEL_S, d / SPEED_OF_SOUND) : 0);
-    const kit = new Kit(ctx, this.noise, out, now + 0.005 + delay, this.random);
+    const kit = new Kit(ctx, this.noise, out, now + 0.005 + delay, this.random, this.bank);
     try {
       recipe(kit);
     } catch (error) {
@@ -336,6 +346,7 @@ export class Mixer {
 
   dispose() {
     this._clear();
+    this.bank?.clear();
     this.disposed = true;
     this.engine = this.ctx = this.master = this.noise = null;
   }
