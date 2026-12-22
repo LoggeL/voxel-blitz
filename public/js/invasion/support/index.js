@@ -127,7 +127,10 @@ export function create(ctx) {
       if (!state) { for (const system of systems) system.clear(); return; }
       const calls = state.calls;
       if (!calls) return;
-      const now = clock(), serverNow = ctx.serverTime?.() ?? ctx.snapshot?.serverNow ?? null;
+      // The presented server time is an estimate that runs ahead of a server which cannot keep its tick rate; never go
+      // past the snapshot in hand, or a train passes before it hits.
+      const newest = ctx.snapshot?.serverNow ?? null, presented = ctx.serverTime?.() ?? newest;
+      const now = clock(), serverNow = Number.isFinite(newest) ? Math.min(presented, newest) : presented;
       crates.sync(calls.resupply?.active ?? null, now, serverNow);
       sentries.sync(calls.sentry?.active ?? null, now, serverNow);
       napalm.sync(calls.napalm?.active ?? null, now, serverNow);

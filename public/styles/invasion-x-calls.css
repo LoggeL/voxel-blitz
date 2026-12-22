@@ -9,9 +9,9 @@
 .invx-calls-notice.is-on { opacity: 1; transform: translate(-50%, 0) rotate(-1.4deg); }
 .invx-calls-notice b { font-size: 21px; line-height: 1.1; }
 .invx-calls-notice span { font-size: 13px; font-weight: 700; }
-/* Phones: between the hotbar and the contact card in portrait, under the top panel in landscape. */
+/* Phones: between the hotbar and the contact card in portrait, below the crosshair in landscape. */
 @media (max-width: 600px), (max-height: 480px) {
-  .invx-calls-notice { padding: 4px 11px 5px; top: 24%; gap: 1px; white-space: nowrap; }
+  .invx-calls-notice { padding: 4px 11px 5px; top: 62%; gap: 1px; white-space: nowrap; }
   .invx-calls-notice b { font-size: 14px; }
   .invx-calls-notice span { font-size: 10px; letter-spacing: 0.03em; }
 }

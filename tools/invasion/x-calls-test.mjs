@@ -69,11 +69,11 @@ const { create: createExtra } = await import('../../public/js/invasion/extras/ca
 const { EXTRA_SOUNDS } = await import('../../public/js/invasion/audio/extras/index.js');
 const stage = new THREE.Group(), effects = new Set(), client = { THREE, root: stage, camera: new THREE.PerspectiveCamera(), selfId: 'nobody', players: [],
   fx: new Proxy({}, { get: (_, name) => (...args) => { effects.add(name); for (const a of args.flat()) if (typeof a === 'number') assert.ok(Number.isFinite(a), `ctx.fx.${String(name)} got ${a}`); } }),
-  units: { get: n => { const u = units.units.get(n); return u && Object.assign(u, { visible: true }); } }, groundAt: () => GROUND, serverTime: () => game.now, sound: name => heard.add(name) };
+  units: { get: n => { const u = units.units.get(n); return u && Object.assign(u, { visible: true }); } }, groundAt: () => GROUND, serverTime: () => game.now + clockError, get snapshot() { return { serverNow: game.now }; }, sound: name => heard.add(name) };
 client.camera.position.set(300, 6, 40);
 globalThis.document = undefined;
 const views = [createSupport(client), createExtra(client)];
-let shown = 0, clientMs = 0, frames = 0, peak = 0;
+let clockError = 0, shown = 0, clientMs = 0, frames = 0, peak = 0;
 const show = () => {
   globalThis.document = { createElement: () => canvas };
   const from = wall();
@@ -212,13 +212,20 @@ overkill.api = { ...(overkill.api ?? {}), trick: (id, trick) => tricks.push([id,
   clear();
   // One that walks into its side does not stop it.
   const late = dummy('basilica', 285.5, 80.5);
+  let worstLag = 0;
   place('freight', 300, 60, 192);
+  // The client's estimate of the server clock may run ahead (a server that cannot keep its tick rate): the train must not.
+  clockError = 1500;
   for (let i = 0; i < 1200 && !(late.hp < late.maxHp); i++) {
     run(TICK_MS);
     const row = rowsOf('freight')?.[0];
     if (row && (game.now - row[5]) / 1000 * FREIGHT.speed > 75) late.z = 60.5;
+    const drawn = stage.children[0].children.find(o => o.name === 'invasion-freight')?.children[2], head = row ? (game.now - row[5]) / 1000 * FREIGHT.speed : 0;
+    if (head > 30 && head < 90) worstLag = Math.max(worstLag, Math.abs(drawn.position.x - (row[1] + head - 4.7)));
   }
   ok(late.hp < late.maxHp && fx('sup_derail').length === 1, 'a giant that walks into the side of the train takes the blow and the train goes on');
+  ok(worstLag > 0 && worstLag < 6, `the train is drawn where it hits (off by ${worstLag.toFixed(1)} m)`);
+  clockError = 0;
   run(6000);
   clear();
 }
