@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../public/js/vendor/three.module.js';
 import { renderDistanceProfile, AdaptiveChunkRange } from '../public/js/engine/render-distance.js';
+import { load } from '../public/js/engine/load-level.js';
 import { installFarFog, configureSceneFarFog } from '../public/js/engine/fog-chunk.js';
 import { ChunkStore } from '../public/js/engine/chunks.js';
 import { FarTerrain } from '../public/js/engine/far-terrain.js';
@@ -42,6 +43,10 @@ for (let i = 0; i < 1200; i++) fast.update(1/60);
 assert.equal(fast.radius, profile.detail.maxRadius);
 fast.update(30);
 assert.equal(fast.radius, profile.detail.maxRadius, 'resume stall does not lower the range');
+load.level = 2;
+for (let i = 0; i < 1200; i++) fast.update(1/60);
+assert.equal(fast.radius, Math.max(profile.detail.minRadius, profile.detail.maxRadius - 2), 'a struggling machine keeps a smaller ring');
+load.level = 0;
 
 // Scene-scoped defines also bind materials added after map construction.
 installFarFog();
