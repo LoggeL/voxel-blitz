@@ -1,13 +1,25 @@
 {
  "format": "Ogg Opus, mono, 48000 Hz",
  "sources": {
-  "159710": {
-   "sha256": "e178b6f5afd26a2f619ac162ec110b9170241a13446d25e3ce6703fc01f058cd",
+  "854641": {
+   "sha256": "4ec014c75dce234feb66778d20a5765d8af94a3f001926dbe74d127504f07280",
    "credits": [
     {
-     "title": "Mossberg 500A - 1 shot and pump",
-     "author": "AnthonyChan0",
-     "url": "https://freesound.org/people/AnthonyChan0/sounds/159710/",
+     "title": "M240 Machine Gun Single Shot",
+     "author": "qubodup",
+     "url": "https://freesound.org/people/qubodup/sounds/854641/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "162402": {
+   "sha256": "5f83267454011f548d9ac32ddffa76125394f01a3fb9de426ce5454b8f0eab4d",
+   "credits": [
+    {
+     "title": "M203 Grenade Launcher 1.flac",
+     "author": "qubodup",
+     "url": "https://freesound.org/people/qubodup/sounds/162402/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
@@ -25,73 +37,49 @@
     }
    ]
   },
-  "233044": {
-   "sha256": "47bff40f4322e12a8c5bc996395b2fc0102f6f19581e93ec030531cd0ae26559",
+  "433858": {
+   "sha256": "cb33242d30c528b7fcb05f36f0e90ddef276e8d0e90f8219319b512ad8fe3011",
    "credits": [
     {
-     "title": "UTS-15 Shotgun with pump action 4takes.wav",
-     "author": "klangfabrik",
-     "url": "https://freesound.org/people/klangfabrik/sounds/233044/",
+     "title": "Rifle Gun Shot 01.wav",
+     "author": "LilMati",
+     "url": "https://freesound.org/people/LilMati/sounds/433858/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
    ]
   },
-  "370344": {
-   "sha256": "83c5fd08a3f3e1e36878bb608582366f39b78216c26e7d7c9370c32f4aa84fc5",
+  "163458": {
+   "sha256": "dc8bcc642109ad022f51e01e8cd12f1c23f19d47346d272849adea777e8918be",
    "credits": [
     {
-     "title": "Pump Action Shotgun Cycle",
-     "author": "Zott820",
-     "url": "https://freesound.org/people/Zott820/sounds/370344/",
+     "title": "Grenade Launcher",
+     "author": "LeMudCrab",
+     "url": "https://freesound.org/people/LeMudCrab/sounds/163458/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
    ]
   },
-  "710084": {
-   "sha256": "4dc147340d76493a9e394f95d1dfb2d6feaed74c8ef7f9e02ec76fcca574293b",
+  "318964": {
+   "sha256": "138039765bf1fb45e8f24e3f6f6cbf898e710b0eca2f047372114e12d77380c5",
    "credits": [
     {
-     "title": "Rifle gunshot, one shot",
-     "author": "felix.blume",
-     "url": "https://freesound.org/people/felix.blume/sounds/710084/",
+     "title": "Bouncing Shell Casings (Various Sizes)",
+     "author": "GryffDavid",
+     "url": "https://freesound.org/people/GryffDavid/sounds/318964/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
    ]
   },
-  "755495": {
-   "sha256": "b3a354b27e6d778253aa9cb91f36549600b61d8558f7fc1475732a4e15789ca9",
+  "855654": {
+   "sha256": "492d1c155aec9a92a80b7e645fc5f788a63c30e43f5324eb1d74928418bbb148",
    "credits": [
     {
-     "title": "Remington 870 12 gauge shotgun pump racking cha chock",
-     "author": "TotallyPhilip",
-     "url": "https://freesound.org/people/TotallyPhilip/sounds/755495/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "723532": {
-   "sha256": "fdead7398ac1409577b73b80890f0a41a53100278a1970ccd9a1137a885d60cb",
-   "credits": [
-    {
-     "title": "A ruger 10/22LR rifle being shot further away w/ forest reverb",
+     "title": "An automatic rifle being shot once // punchy sounding",
      "author": "serøutōnin--deprivəd",
-     "url": "https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/723532/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "151076": {
-   "sha256": "7f51630f8a4743a5fb231b4bd88a240c2af56ff74a642fe35e82c6e3b20ee51d",
-   "credits": [
-    {
-     "title": "M406 HE shell explosion on gravel",
-     "author": "vabadus",
-     "url": "https://freesound.org/people/vabadus/sounds/151076/",
+     "url": "https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/855654/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
@@ -109,121 +97,49 @@
     }
    ]
   },
-  "244926": {
-   "sha256": "e567f17dc104916a618144a25a3ddc7158da5360cf41d5439c1db69b43fe5f3b",
+  "680841": {
+   "sha256": "bc392c24339293c54b7919d9ed9f69505a85aa44d67ab474d7dc477c714ae3a5",
    "credits": [
     {
-     "title": "fire-whoosh.wav",
-     "author": "hnhnh",
-     "url": "https://freesound.org/people/hnhnh/sounds/244926/",
+     "title": "Metal pipe drop",
+     "author": "gamer500",
+     "url": "https://freesound.org/people/gamer500/sounds/680841/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
    ]
   },
-  "348767": {
-   "sha256": "ce2397937bbeffb1df9fc36449ffb4f5cc589c19f912914620d1e90ccb68fdb2",
+  "755495": {
+   "sha256": "b3a354b27e6d778253aa9cb91f36549600b61d8558f7fc1475732a4e15789ca9",
    "credits": [
     {
-     "title": "road flare ignite burns.wav",
-     "author": "frankelmedico",
-     "url": "https://freesound.org/people/frankelmedico/sounds/348767/",
+     "title": "Remington 870 12 gauge shotgun pump racking cha chock",
+     "author": "TotallyPhilip",
+     "url": "https://freesound.org/people/TotallyPhilip/sounds/755495/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
    ]
   },
-  "vehicles/jet-afterburner-loop": {
-   "sha256": "43389be504d035ea288b056aa9a45d7e36c758be70d5045c917a9f14e41cf02e",
+  "159710": {
+   "sha256": "e178b6f5afd26a2f619ac162ec110b9170241a13446d25e3ce6703fc01f058cd",
    "credits": [
     {
-     "title": "Eurofighter afterburner woomph",
-     "author": "surrey_film",
-     "url": "https://freesound.org/people/surrey_film/sounds/162242/",
+     "title": "Mossberg 500A - 1 shot and pump",
+     "author": "AnthonyChan0",
+     "url": "https://freesound.org/people/AnthonyChan0/sounds/159710/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
    ]
   },
-  "125401": {
-   "sha256": "43ccdfe18c1111ab2744db96fc21fe5e7a227938dc10d09e3854e20586e8921e",
+  "187542": {
+   "sha256": "a9ad76630d83406d5da9adc8cfa31b594cd57fe1c02fbd1be11e09c3a9d43660",
    "credits": [
     {
-     "title": "Electric Motor Whir.aif",
-     "author": "jasonLON",
-     "url": "https://freesound.org/people/jasonLON/sounds/125401/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "415962": {
-   "sha256": "070f283b7c29f64ec7644b564c6cfd9dde85fad822f7ab730a317e0884750d64",
-   "credits": [
-    {
-     "title": "high-voltage-discharge-2.wav",
-     "author": "follytowers",
-     "url": "https://freesound.org/people/follytowers/sounds/415962/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "363093": {
-   "sha256": "c4ed578302d433be5176b580a32373c3ef7c42ef37ae0f2ba4e956a32bf5c3b5",
-   "credits": [
-    {
-     "title": "Fire Crackle and Flames 001",
-     "author": "TheWoodlandNomad",
-     "url": "https://freesound.org/people/TheWoodlandNomad/sounds/363093/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "547979": {
-   "sha256": "67995f5ffd5279014ad7beebb4fb244b786ee4bdd82f64f50c9ac474e5104564",
-   "credits": [
-    {
-     "title": "sheet metal sound four: Bang.wav",
-     "author": "trijohnstone",
-     "url": "https://freesound.org/people/trijohnstone/sounds/547979/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "406197": {
-   "sha256": "6e47d7beb4b93ff3d8517ae30b21d2915f9d7f52d7f0bc917b66aa4996f625fc",
-   "credits": [
-    {
-     "title": "door metal big heavy close kinda slam thud echo offmic.wav",
-     "author": "kyles",
-     "url": "https://freesound.org/people/kyles/sounds/406197/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "164572": {
-   "sha256": "9e8fae7c887bb6027a67f852a8e058a56f3c8b90418626f81023576665464721",
-   "credits": [
-    {
-     "title": "Metal pipe on concrete.wav",
-     "author": "deleted_user_2104797",
-     "url": "https://freesound.org/people/deleted_user_2104797/sounds/164572/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "explosions/bullet-stone-1": {
-   "sha256": "759f652509a661133b9a0e03ebfdd09d61c1188347fb0734d63248ddc2b37895",
-   "credits": [
-    {
-     "title": "Foley_Rocks_Stones_Impacts_Mono.wav",
-     "author": "Nox_Sound",
-     "url": "https://freesound.org/people/Nox_Sound/sounds/567701/",
+     "title": "M-327 Mortar Shots.flac",
+     "author": "qubodup",
+     "url": "https://freesound.org/people/qubodup/sounds/187542/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
@@ -241,188 +157,56 @@
     }
    ]
   },
-  "explosions/bullet-stone-2": {
-   "sha256": "495f85bb2f4d3e487ff3956801c6ae8ce005147b010cbe86bc2941bea289ac7a",
+  "vehicles/feed-tray-clack": {
+   "sha256": "413f2592ea661a77111e448fd3dbf0427f8b8a5ea4e09ad4baf3568410d8064a",
    "credits": [
     {
-     "title": "Foley_Rocks_Stones_Impacts_Mono.wav",
-     "author": "Nox_Sound",
-     "url": "https://freesound.org/people/Nox_Sound/sounds/567701/",
+     "title": "Browning M2 chamber",
+     "author": "areniporgen",
+     "url": "https://freesound.org/people/areniporgen/sounds/737219/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
    ]
   },
-  "explosions/bullet-stone-3": {
-   "sha256": "82eafa0c70e0cc20a9598b8d40d0ba5cc8e2251744e2a04de4d496a0c31e05b6",
+  "vehicles/tank-cannon-near-1": {
+   "sha256": "538a4b9f3df3dfe386189f38a48e7243cdea666781292b06938565d5ae2c6ce5",
    "credits": [
     {
-     "title": "Foley_Rocks_Stones_Impacts_Mono.wav",
-     "author": "Nox_Sound",
-     "url": "https://freesound.org/people/Nox_Sound/sounds/567701/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "396240": {
-   "sha256": "64a0a06d8a6bb148f968f7bee61a2d736d286909f35375264e31796734e8a171",
-   "credits": [
-    {
-     "title": "Welding_Electric Sparks.wav",
-     "author": "weaveofkev",
-     "url": "https://freesound.org/people/weaveofkev/sounds/396240/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "475780": {
-   "sha256": "ecf70db04d90bfcb35e07a17efaa7f7a38339772914a5685073172d6876cb2cf",
-   "credits": [
-    {
-     "title": "Big dynamite explosion in an open mine (Chile)",
-     "author": "felix.blume",
-     "url": "https://freesound.org/people/felix.blume/sounds/475780/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "840628": {
-   "sha256": "4bed0569715ac2e982ef3724c0bfb55ba1aa45a8c1d28179f98aa0c990f30893",
-   "credits": [
-    {
-     "title": "Closeup Thunder Strike 01",
-     "author": "loganzsound",
-     "url": "https://freesound.org/people/loganzsound/sounds/840628/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "explosions/debris-glass-2": {
-   "sha256": "3edb814e1d9d5ecdb2c2656943de5aa7527240a65556b2192f2e29ed316b6b45",
-   "credits": [
-    {
-     "title": "glass break 3.wav",
-     "author": "mccormick_iain",
-     "url": "https://freesound.org/people/mccormick_iain/sounds/371092/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "vehicles/jet-engine-ext": {
-   "sha256": "aa3b82d80267ef43437e9ac20028f4abbef1c21588b91de8fdd09f5f0f06aa79",
-   "credits": [
-    {
-     "title": "Jet Turbine Noise.flac",
+     "title": "Tanks Shooting.flac",
      "author": "qubodup",
-     "url": "https://freesound.org/people/qubodup/sounds/205581/",
+     "url": "https://freesound.org/people/qubodup/sounds/189344/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
    ]
   },
-  "567945": {
-   "sha256": "8a387473c520f235ac1e60057155590b4dc3d65f2ed263641bdb4e7c101ce581",
+  "668071": {
+   "sha256": "caab8a61d2ab2ea4276e387ef988e7b42595329bbc532486d2a2595a2ded9ea2",
    "credits": [
     {
-     "title": "200817 Thunder, pretty close crack 4pm.flac",
-     "author": "TRP",
-     "url": "https://freesound.org/people/TRP/sounds/567945/",
+     "title": "50 cal shot.wav",
+     "author": "ajhartman42295",
+     "url": "https://freesound.org/people/ajhartman42295/sounds/668071/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
    ]
   },
-  "explosions/rocket-airburst-1": {
-   "sha256": "b5d51125d71ce8327d7e34e1db6a67c715d7bf83288ec657f8adf7d4c5806bc1",
+  "vehicles/breech-heavy-2": {
+   "sha256": "028492075bb28d89ca062cd5d5b9c348b38b756e623643c9e41412864b41aa7d",
    "credits": [
     {
-     "title": "Three Outdoor Clean Explosions (Fireworks on New Year's Eve 2021)",
-     "author": "unfa",
-     "url": "https://freesound.org/people/unfa/sounds/613673/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "182263": {
-   "sha256": "e6688754feb1b04e244acf5c4734a63426448bf67b759904c15bc36a879b9eb9",
-   "credits": [
-    {
-     "title": "Foley bullet hit metal 02.wav",
-     "author": "martian",
-     "url": "https://freesound.org/people/martian/sounds/182263/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "205126": {
-   "sha256": "2c9e0c65a61bd66f340f46aeb4e73ce235b95b11cfac5f7126291188ec30719c",
-   "credits": [
-    {
-     "title": ".30 Shell Bouncing",
-     "author": "Danwardvs",
-     "url": "https://freesound.org/people/Danwardvs/sounds/205126/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "492177": {
-   "sha256": "566ea7332303afe86f8fc43af1c36e9928102439f2a63bf458680a46701ad06b",
-   "credits": [
-    {
-     "title": "Metal Sheet Hit",
-     "author": "dmitryleeo",
-     "url": "https://freesound.org/people/dmitryleeo/sounds/492177/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "30932": {
-   "sha256": "e4b0bbea8ad4f3c3c404e7410e1f12ddf373116c64707547592f51fec791d715",
-   "credits": [
-    {
-     "title": "bullet ricochet.wav",
-     "author": "aust_paul",
-     "url": "https://freesound.org/people/aust_paul/sounds/30932/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "explosions/rocket-airburst-2": {
-   "sha256": "430466bc7348917a9bbb23edbfe4e70d699819a9dd925b6a87c8467943b87e0a",
-   "credits": [
-    {
-     "title": "Three Outdoor Clean Explosions (Fireworks on New Year's Eve 2021)",
-     "author": "unfa",
-     "url": "https://freesound.org/people/unfa/sounds/613673/",
+     "title": "door metal big heavy close kinda slam thud echo offmic.wav",
+     "author": "kyles",
+     "url": "https://freesound.org/people/kyles/sounds/406197/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     },
     {
-     "title": "Sharp Explosion 4 (of 5)",
-     "author": "Rudmer_Rotteveel",
-     "url": "https://freesound.org/people/Rudmer_Rotteveel/sounds/336011/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "680841": {
-   "sha256": "bc392c24339293c54b7919d9ed9f69505a85aa44d67ab474d7dc477c714ae3a5",
-   "credits": [
-    {
-     "title": "Metal pipe drop",
-     "author": "gamer500",
-     "url": "https://freesound.org/people/gamer500/sounds/680841/",
+     "title": "Browning M2 chamber",
+     "author": "areniporgen",
+     "url": "https://freesound.org/people/areniporgen/sounds/737219/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
@@ -440,75 +224,85 @@
     }
    ]
   },
-  "516914": {
-   "sha256": "d026410efda83bd0a505cc2fdc803504b6f6b34bf28d9f7071da39b04ddfa011",
+  "vehicles/tank-cannon-near-2": {
+   "sha256": "ff85b082de0988e8ec5a411a06e6ff2427d6a20edbc0d2a25c6f1c31c9ddea9a",
    "credits": [
     {
-     "title": "Explosion, Medium Blast",
-     "author": "Kinoton",
-     "url": "https://freesound.org/people/Kinoton/sounds/516914/",
+     "title": "Tanks Shooting.flac",
+     "author": "qubodup",
+     "url": "https://freesound.org/people/qubodup/sounds/189344/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
    ]
   },
-  "atmosphere/wind-ridge-whistle": {
-   "sha256": "b33eccae0ce052efe588dfd4ccb396034706306e2da7c4079a1e59d23159347d",
+  "473846": {
+   "sha256": "4863252aead7128a5913e69a33a26378e12e84ba39a63b60354c21437b43534c",
    "credits": [
     {
-     "title": "Wind blowing in an antenna on the High Atlas mountain (Morocco).",
+     "title": "Shotgun Shot 03.wav",
+     "author": "LilMati",
+     "url": "https://freesound.org/people/LilMati/sounds/473846/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "854478": {
+   "sha256": "5effc5ebf32ef7b79be7142de5ded01b4da9a2e251f0ff176a6f041446f7cd06",
+   "credits": [
+    {
+     "title": "120mm Mortar Shell Shot 2",
+     "author": "qubodup",
+     "url": "https://freesound.org/people/qubodup/sounds/854478/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "164572": {
+   "sha256": "9e8fae7c887bb6027a67f852a8e058a56f3c8b90418626f81023576665464721",
+   "credits": [
+    {
+     "title": "Metal pipe on concrete.wav",
+     "author": "deleted_user_2104797",
+     "url": "https://freesound.org/people/deleted_user_2104797/sounds/164572/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/tank-cannon-near-3": {
+   "sha256": "4a5f56cc0339bf067ce13e32180b4be006326b73070c6688ae13a64a064ae643",
+   "credits": [
+    {
+     "title": "Tanks Shooting.flac",
+     "author": "qubodup",
+     "url": "https://freesound.org/people/qubodup/sounds/189344/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "710084": {
+   "sha256": "4dc147340d76493a9e394f95d1dfb2d6feaed74c8ef7f9e02ec76fcca574293b",
+   "credits": [
+    {
+     "title": "Rifle gunshot, one shot",
      "author": "felix.blume",
-     "url": "https://freesound.org/people/felix.blume/sounds/160469/",
+     "url": "https://freesound.org/people/felix.blume/sounds/710084/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
    ]
   },
-  "atmosphere/industrial-creak-clank": {
-   "sha256": "0c1f2d3f723700c8a6853dfabe6292626d959167945ce93a483f667a507a525d",
+  "127845": {
+   "sha256": "51862dfc882fea9aee139ac59c2f3d57c3d2e09d984f6ce8fd8f47de3c89e96f",
    "credits": [
     {
-     "title": "Creaking Metal.wav",
-     "author": "Soapuel",
-     "url": "https://freesound.org/people/Soapuel/sounds/489442/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    },
-    {
-     "title": "Two metallic clangs",
-     "author": "tomwilkinson",
-     "url": "https://freesound.org/people/tomwilkinson/sounds/568787/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "725401": {
-   "sha256": "7ffbb4680b102ad344759fa5b289b04c46526760806a2feae37799989a2c70bd",
-   "credits": [
-    {
-     "title": "Inserting a rocket into an RPG-7 rocket launcher; full sequence",
-     "author": "serøutōnin--deprivəd",
-     "url": "https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/725401/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
-  "explosions/bullet-dirt-1": {
-   "sha256": "698666d1381eb862d174d3120a01cdf3cee8e340c07f005cc346e0bbe08b8396",
-   "credits": [
-    {
-     "title": "Single Rock hit Dirt.wav",
-     "author": "worthahep88",
-     "url": "https://freesound.org/people/worthahep88/sounds/319222/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    },
-    {
-     "title": "Stones Falling",
-     "author": "iwanPlays",
-     "url": "https://freesound.org/people/iwanPlays/sounds/567251/",
+     "title": "Tank fire Mixed.wav",
+     "author": "GaryQ",
+     "url": "https://freesound.org/people/GaryQ/sounds/127845/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
@@ -526,51 +320,763 @@
     }
    ]
   },
-  "explosions/bullet-dirt-2": {
-   "sha256": "8d08504e8ee4cd6e33b7ccc7a968b22f3ebc473ebffa8c5a394299399b8d4d33",
+  "atmosphere/church-bell-toll": {
+   "sha256": "7735fd3283508b7f98f88a62ac0c4979d3e2074ebce799b8196f590f89d7fa5a",
    "credits": [
     {
-     "title": "Single Rock hit Dirt.wav",
-     "author": "worthahep88",
-     "url": "https://freesound.org/people/worthahep88/sounds/319222/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    },
-    {
-     "title": "Stones Falling",
-     "author": "iwanPlays",
-     "url": "https://freesound.org/people/iwanPlays/sounds/567251/",
+     "title": "20260420_23h30 Church bell half hour mark",
+     "author": "Sadiquecat",
+     "url": "https://freesound.org/people/Sadiquecat/sounds/852491/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
    ]
   },
-  "explosions/bullet-dirt-3": {
-   "sha256": "43c749aee3322332b5606fd967d0143d08b0e9ce01623932274a7af2f517eb97",
+  "vehicles/hatch-tank-close": {
+   "sha256": "37bb51672ab2e7e661e1611162afde8660bab1042522fdb9a8ae989b097aba8a",
    "credits": [
     {
-     "title": "Single Rock hit dirt 2.wav",
-     "author": "worthahep88",
-     "url": "https://freesound.org/people/worthahep88/sounds/319229/",
+     "title": "metal heavy dungeon prison door unlatch open close thud rattle and hatch open close slide squeak various ext perspective on offmic +bg hostel kitchen sounds2.wav",
+     "author": "kyles",
+     "url": "https://freesound.org/people/kyles/sounds/407323/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     },
     {
-     "title": "Stones Falling",
-     "author": "iwanPlays",
-     "url": "https://freesound.org/people/iwanPlays/sounds/567251/",
+     "title": "Heavy steal door closing and locking.WAV",
+     "author": "Sandermotions",
+     "url": "https://freesound.org/people/Sandermotions/sounds/275441/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
    ]
   },
-  "813054": {
-   "sha256": "c20267cdf802d508254f34dbde6935af1f29065fdaba8739e7da16f098baebec",
+  "108793": {
+   "sha256": "3c0a26c7ec8d73955210582ccf01e1e17287f667ccd58734bcfcbfce528c2086",
    "credits": [
     {
-     "title": "Big robot footstep 003",
-     "author": "AudioPapkin",
-     "url": "https://freesound.org/people/AudioPapkin/sounds/813054/",
+     "title": "shell load.ogg",
+     "author": "CeebFrack",
+     "url": "https://freesound.org/people/CeebFrack/sounds/108793/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/aa-missile-launch-1": {
+   "sha256": "f44e516387dca2559a6d46d1083a218b5128d6751771300c06cedbb88cac7c61",
+   "credits": [
+    {
+     "title": "Rocket Launch.flac",
+     "author": "qubodup",
+     "url": "https://freesound.org/people/qubodup/sounds/182794/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/aa-missile-flight": {
+   "sha256": "f839646fb94e3f61aeb9ff63d430d759943db51432ede76b02e18418c45552d5",
+   "credits": [
+    {
+     "title": "Rocket Thrust 02",
+     "author": "LilMati",
+     "url": "https://freesound.org/people/LilMati/sounds/515122/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "513351": {
+   "sha256": "d5051edfc1a102288b658c194502342ecd30c01c5f8d8a937c0d7dd96d7dc774",
+   "credits": [
+    {
+     "title": "12 Gauge Shotgun Chamber Round Slowly.mp3",
+     "author": "shelbyshark",
+     "url": "https://freesound.org/people/shelbyshark/sounds/513351/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/aa-missile-launch-2": {
+   "sha256": "d01f31b888f1ada114a6ae8614fcfde2dad4cdc09d9025053cfef92c3356f440",
+   "credits": [
+    {
+     "title": "Rocket Launch.flac",
+     "author": "qubodup",
+     "url": "https://freesound.org/people/qubodup/sounds/182794/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "725401": {
+   "sha256": "7ffbb4680b102ad344759fa5b289b04c46526760806a2feae37799989a2c70bd",
+   "credits": [
+    {
+     "title": "Inserting a rocket into an RPG-7 rocket launcher; full sequence",
+     "author": "serøutōnin--deprivəd",
+     "url": "https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/725401/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/hatch-tank-open": {
+   "sha256": "5c0f4f48edfb1a138abf91f1b6b4f8e2a9b37ba8545e7e0e9f15faa6db558e7b",
+   "credits": [
+    {
+     "title": "metal heavy dungeon prison door unlatch open close thud rattle and hatch open close slide squeak various ext perspective on offmic +bg hostel kitchen sounds2.wav",
+     "author": "kyles",
+     "url": "https://freesound.org/people/kyles/sounds/407323/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "260555": {
+   "sha256": "1606590a751692584abd85022eebb61912b1cf9c750edcd7f1959e5f2b8201ef",
+   "credits": [
+    {
+     "title": "Basic Fire Whoosh 2",
+     "author": "LookIMadeAThing",
+     "url": "https://freesound.org/people/LookIMadeAThing/sounds/260555/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "812592": {
+   "sha256": "35b15988c4d649d90b70cb6da0373ddc7e83d19dadde110fa12942515747f475",
+   "credits": [
+    {
+     "title": "Clang",
+     "author": "qubodup",
+     "url": "https://freesound.org/people/qubodup/sounds/812592/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/rocket-pod-1": {
+   "sha256": "e11caefcb32ee6eb12f71d917e8458891ee14f32e678efa4b334453a4432a696",
+   "credits": [
+    {
+     "title": "rpg launcher  three shots.wav",
+     "author": "klangfabrik",
+     "url": "https://freesound.org/people/klangfabrik/sounds/249298/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/jet-afterburner-loop": {
+   "sha256": "43389be504d035ea288b056aa9a45d7e36c758be70d5045c917a9f14e41cf02e",
+   "credits": [
+    {
+     "title": "Eurofighter afterburner woomph",
+     "author": "surrey_film",
+     "url": "https://freesound.org/people/surrey_film/sounds/162242/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/vehicle-burning-1": {
+   "sha256": "e843db3f01cd84442c965dc1f4a093b3313754aab5c6267ecfb0aa5d1df1c618",
+   "credits": [
+    {
+     "title": "Fire Auto - car on fire",
+     "author": "florianreichelt",
+     "url": "https://freesound.org/people/florianreichelt/sounds/563765/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "406197": {
+   "sha256": "6e47d7beb4b93ff3d8517ae30b21d2915f9d7f52d7f0bc917b66aa4996f625fc",
+   "credits": [
+    {
+     "title": "door metal big heavy close kinda slam thud echo offmic.wav",
+     "author": "kyles",
+     "url": "https://freesound.org/people/kyles/sounds/406197/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/rocket-pod-3": {
+   "sha256": "5022ac17a699feea8829dfca73d298029da3e6b946f4f03b660aa754c10af1a9",
+   "credits": [
+    {
+     "title": "rpg launcher  three shots.wav",
+     "author": "klangfabrik",
+     "url": "https://freesound.org/people/klangfabrik/sounds/249298/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "244926": {
+   "sha256": "e567f17dc104916a618144a25a3ddc7158da5360cf41d5439c1db69b43fe5f3b",
+   "credits": [
+    {
+     "title": "fire-whoosh.wav",
+     "author": "hnhnh",
+     "url": "https://freesound.org/people/hnhnh/sounds/244926/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "415962": {
+   "sha256": "070f283b7c29f64ec7644b564c6cfd9dde85fad822f7ab730a317e0884750d64",
+   "credits": [
+    {
+     "title": "high-voltage-discharge-2.wav",
+     "author": "follytowers",
+     "url": "https://freesound.org/people/follytowers/sounds/415962/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "145506": {
+   "sha256": "07d84aa741ce6359d58efd2e5e0db5a3bfb06ddaafb1a9641b64ea0ec2adc228",
+   "credits": [
+    {
+     "title": "Tesla ascending-m.wav",
+     "author": "Rmutt",
+     "url": "https://freesound.org/people/Rmutt/sounds/145506/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "853286": {
+   "sha256": "aaf0b14cc9405a171da45a31e1b0df9bf0033876cf119c89a8043fd1b22f0ab2",
+   "credits": [
+    {
+     "title": "Tesla Tower Zap - Electric Zap Short - Game SFX",
+     "author": "el_boss",
+     "url": "https://freesound.org/people/el_boss/sounds/853286/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "396240": {
+   "sha256": "64a0a06d8a6bb148f968f7bee61a2d736d286909f35375264e31796734e8a171",
+   "credits": [
+    {
+     "title": "Welding_Electric Sparks.wav",
+     "author": "weaveofkev",
+     "url": "https://freesound.org/people/weaveofkev/sounds/396240/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "512471": {
+   "sha256": "cca8d4161c5cf2daca229b571c7d0566953b59f8b84746f7155fc99fdb685fce",
+   "credits": [
+    {
+     "title": "Electric zap.wav",
+     "author": "michael_grinnell",
+     "url": "https://freesound.org/people/michael_grinnell/sounds/512471/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "489924": {
+   "sha256": "1a4ce1cb5db5b90a7bb6e544ddf667935d432caedfb113fb76be7a5b20bc1b99",
+   "credits": [
+    {
+     "title": "MetalImpactAgainstRock07",
+     "author": "falcospizaetus",
+     "url": "https://freesound.org/people/falcospizaetus/sounds/489924/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "125401": {
+   "sha256": "43ccdfe18c1111ab2744db96fc21fe5e7a227938dc10d09e3854e20586e8921e",
+   "credits": [
+    {
+     "title": "Electric Motor Whir.aif",
+     "author": "jasonLON",
+     "url": "https://freesound.org/people/jasonLON/sounds/125401/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "569609": {
+   "sha256": "c229d1a5225fb0df3a4520d6b860e62a27b65fc932af6941740ebdbc0ad30855",
+   "credits": [
+    {
+     "title": "sizzle",
+     "author": "jbdelgado",
+     "url": "https://freesound.org/people/jbdelgado/sounds/569609/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "182263": {
+   "sha256": "e6688754feb1b04e244acf5c4734a63426448bf67b759904c15bc36a879b9eb9",
+   "credits": [
+    {
+     "title": "Foley bullet hit metal 02.wav",
+     "author": "martian",
+     "url": "https://freesound.org/people/martian/sounds/182263/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "explosions/bullet-metal-1": {
+   "sha256": "06b1e8924b09d338e33c0670926431b58d6eab5222029396a1c69ce20ce1c3f1",
+   "credits": [
+    {
+     "title": "Foley bullet hit metal 02.wav",
+     "author": "martian",
+     "url": "https://freesound.org/people/martian/sounds/182263/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "explosions/bullet-metal-2": {
+   "sha256": "276d52be23b857eb742486e37480aca9fb16be2fdfe61419fe526809466ecf7f",
+   "credits": [
+    {
+     "title": "Foley bullet hit metal 02.wav",
+     "author": "martian",
+     "url": "https://freesound.org/people/martian/sounds/182263/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "explosions/bullet-metal-3": {
+   "sha256": "6b783382584c21bc0bf1fe527f6112c9fd682bede5dfb45a8206b680f0cd9207",
+   "credits": [
+    {
+     "title": "Foley bullet hit metal 02.wav",
+     "author": "martian",
+     "url": "https://freesound.org/people/martian/sounds/182263/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "explosions/debris-glass-2": {
+   "sha256": "3edb814e1d9d5ecdb2c2656943de5aa7527240a65556b2192f2e29ed316b6b45",
+   "credits": [
+    {
+     "title": "glass break 3.wav",
+     "author": "mccormick_iain",
+     "url": "https://freesound.org/people/mccormick_iain/sounds/371092/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "136542": {
+   "sha256": "40658edfd9e12569d122660dfa7c58e831cd0f0271156680040360863fa3d9ca",
+   "credits": [
+    {
+     "title": "ELECTRIC_ZAP_001.wav",
+     "author": "JoelAudio",
+     "url": "https://freesound.org/people/JoelAudio/sounds/136542/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/parachute-descent": {
+   "sha256": "b16f0b4a51be825f130e031f652ab758a3e9fb47494c61859e1eef2807f4a938",
+   "credits": [
+    {
+     "title": "Solo Skydive Interior Plane and Freefall",
+     "author": "DangerLaef",
+     "url": "https://freesound.org/people/DangerLaef/sounds/811077/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/jeep-suspension-rattle": {
+   "sha256": "27a1bb28c0c322a27efffaa74d8c5b00f297ef7efbd2735ed1b270f5beb89fb8",
+   "credits": [
+    {
+     "title": "auto truck jeep onboard driving rough terrain dirt rock various speeds slow to stop and pull up MS.wav",
+     "author": "kyles",
+     "url": "https://freesound.org/people/kyles/sounds/451044/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "785400": {
+   "sha256": "611c2d1a28201603561f43d7a93e182f2fb1b3339459733125a2c709976f4ad5",
+   "credits": [
+    {
+     "title": "Railgun_ChargeLoop",
+     "author": "BaggoNotes",
+     "url": "https://freesound.org/people/BaggoNotes/sounds/785400/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "atmosphere/industrial-steam-release": {
+   "sha256": "fad88501b4025e0ba734ad4005cf044c2871112e47d5e2794ed9483550e9dfdc",
+   "credits": [
+    {
+     "title": "noisy industrial factory ambience2 with releases.flac",
+     "author": "kyles",
+     "url": "https://freesound.org/people/kyles/sounds/455816/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "162260": {
+   "sha256": "0b433555fc84707f96863de314f975ea5558acc846c47610fe95a7adae660848",
+   "credits": [
+    {
+     "title": "Railgun - Extremely LOUD Cannon",
+     "author": "qubodup",
+     "url": "https://freesound.org/people/qubodup/sounds/162260/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "799184": {
+   "sha256": "ccbaf126a18d07fe6450eb5004ab9da47e33c6fe295fcf1bf10b72385e1ed0c0",
+   "credits": [
+    {
+     "title": "gongcrash 1 short",
+     "author": "Logicogonist",
+     "url": "https://freesound.org/people/Logicogonist/sounds/799184/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "855608": {
+   "sha256": "88505bab0adb28b3a3009b15a59af2c58d4bf22e19f85ec5383d371f692ec08b",
+   "credits": [
+    {
+     "title": "Sniper Shot in Field 3 (M2010 Enhanced Sniper Rifle ESR)",
+     "author": "qubodup",
+     "url": "https://freesound.org/people/qubodup/sounds/855608/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "516914": {
+   "sha256": "d026410efda83bd0a505cc2fdc803504b6f6b34bf28d9f7071da39b04ddfa011",
+   "credits": [
+    {
+     "title": "Explosion, Medium Blast",
+     "author": "Kinoton",
+     "url": "https://freesound.org/people/Kinoton/sounds/516914/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "348767": {
+   "sha256": "ce2397937bbeffb1df9fc36449ffb4f5cc589c19f912914620d1e90ccb68fdb2",
+   "credits": [
+    {
+     "title": "road flare ignite burns.wav",
+     "author": "frankelmedico",
+     "url": "https://freesound.org/people/frankelmedico/sounds/348767/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "explosions/cookoff-2": {
+   "sha256": "288231352f03b5b1f342c14c8da2edc4e1dba92c81f5230a1a922c13d79fb78b",
+   "credits": [
+    {
+     "title": "fireworks firecrackers close nice fizzle and pops various right side onmic.flac",
+     "author": "kyles",
+     "url": "https://freesound.org/people/kyles/sounds/404999/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+     "title": "Explosion 4 (Burning Car rec by Ñado)",
+     "author": "qubodup",
+     "url": "https://freesound.org/people/qubodup/sounds/843250/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+     "title": "fire-whoosh.wav",
+     "author": "hnhnh",
+     "url": "https://freesound.org/people/hnhnh/sounds/244926/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "363093": {
+   "sha256": "c4ed578302d433be5176b580a32373c3ef7c42ef37ae0f2ba4e956a32bf5c3b5",
+   "credits": [
+    {
+     "title": "Fire Crackle and Flames 001",
+     "author": "TheWoodlandNomad",
+     "url": "https://freesound.org/people/TheWoodlandNomad/sounds/363093/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "explosions/cookoff-3": {
+   "sha256": "6a588fdb287c97e89cdb0166366d06ceba18b4c632521a077fd9c7edfd00cb39",
+   "credits": [
+    {
+     "title": "fireworks firecrackers close nice fizzle and pops various right side onmic.flac",
+     "author": "kyles",
+     "url": "https://freesound.org/people/kyles/sounds/404999/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+     "title": "Explosion 3 (Burning Car rec by Ñado)",
+     "author": "qubodup",
+     "url": "https://freesound.org/people/qubodup/sounds/843249/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+     "title": "Combust.wav",
+     "author": "GrimGrum",
+     "url": "https://freesound.org/people/GrimGrum/sounds/412558/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/vehicle-burning-2": {
+   "sha256": "416b7ec72b6e7fad2e98663eb4c559f24660ef78c642da452a8e58a361834341",
+   "credits": [
+    {
+     "title": "Fire Auto - car on fire",
+     "author": "florianreichelt",
+     "url": "https://freesound.org/people/florianreichelt/sounds/563765/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/smoke-launcher-1": {
+   "sha256": "b80cb0a9c7044cdc7c0c71adb5d00686f5b4781673b8c15b5da897a76b15bea6",
+   "credits": [
+    {
+     "title": "Mk 19 Auto Grenade Launcher.flac",
+     "author": "qubodup",
+     "url": "https://freesound.org/people/qubodup/sounds/182792/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/smoke-launcher-2": {
+   "sha256": "08692510945db08bf5fd4dcb2a020963ec5879af4db3b62cb7f089a4bd7d01b5",
+   "credits": [
+    {
+     "title": "Mk 19 Auto Grenade Launcher.flac",
+     "author": "qubodup",
+     "url": "https://freesound.org/people/qubodup/sounds/182792/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "547979": {
+   "sha256": "67995f5ffd5279014ad7beebb4fb244b786ee4bdd82f64f50c9ac474e5104564",
+   "credits": [
+    {
+     "title": "sheet metal sound four: Bang.wav",
+     "author": "trijohnstone",
+     "url": "https://freesound.org/people/trijohnstone/sounds/547979/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "233044": {
+   "sha256": "47bff40f4322e12a8c5bc996395b2fc0102f6f19581e93ec030531cd0ae26559",
+   "credits": [
+    {
+     "title": "UTS-15 Shotgun with pump action 4takes.wav",
+     "author": "klangfabrik",
+     "url": "https://freesound.org/people/klangfabrik/sounds/233044/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "explosions/bullet-stone-1": {
+   "sha256": "759f652509a661133b9a0e03ebfdd09d61c1188347fb0734d63248ddc2b37895",
+   "credits": [
+    {
+     "title": "Foley_Rocks_Stones_Impacts_Mono.wav",
+     "author": "Nox_Sound",
+     "url": "https://freesound.org/people/Nox_Sound/sounds/567701/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "explosions/bullet-stone-2": {
+   "sha256": "495f85bb2f4d3e487ff3956801c6ae8ce005147b010cbe86bc2941bea289ac7a",
+   "credits": [
+    {
+     "title": "Foley_Rocks_Stones_Impacts_Mono.wav",
+     "author": "Nox_Sound",
+     "url": "https://freesound.org/people/Nox_Sound/sounds/567701/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "148840": {
+   "sha256": "43b25d5c852fa34d4a3a9b89eb787c114b13050c739129d1646431ff3d3fa8bd",
+   "credits": [
+    {
+     "title": "ricochet.mp3",
+     "author": "cedarstudios",
+     "url": "https://freesound.org/people/cedarstudios/sounds/148840/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "explosions/bullet-stone-3": {
+   "sha256": "82eafa0c70e0cc20a9598b8d40d0ba5cc8e2251744e2a04de4d496a0c31e05b6",
+   "credits": [
+    {
+     "title": "Foley_Rocks_Stones_Impacts_Mono.wav",
+     "author": "Nox_Sound",
+     "url": "https://freesound.org/people/Nox_Sound/sounds/567701/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "explosions/debris-stone-2": {
+   "sha256": "54e8ab30517c9d52b7373d4b47a3133b6c1034785e57e1abcebc19d999fecb21",
+   "credits": [
+    {
+     "title": "Concrete Breaks Several Denoised",
+     "author": "loganzsound",
+     "url": "https://freesound.org/people/loganzsound/sounds/843339/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+     "title": "Bricks/Stones/Rocks/Gravel Falling",
+     "author": "iwanPlays",
+     "url": "https://freesound.org/people/iwanPlays/sounds/567249/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "177556": {
+   "sha256": "2dc819131226d0a398fc8c148108da9433714a0dd8993e85d083f5e278c652c9",
+   "credits": [
+    {
+     "title": "massive explosion",
+     "author": "Hugofski",
+     "url": "https://freesound.org/people/Hugofski/sounds/177556/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "explosions/distant-boom-1": {
+   "sha256": "ade49833f4da7bb2444b0f3ed76933ae3f5b61fd311b04132147583c30a97fe7",
+   "credits": [
+    {
+     "title": "distant explosions",
+     "author": "Kostrava",
+     "url": "https://freesound.org/people/Kostrava/sounds/320788/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "151076": {
+   "sha256": "7f51630f8a4743a5fb231b4bd88a240c2af56ff74a642fe35e82c6e3b20ee51d",
+   "credits": [
+    {
+     "title": "M406 HE shell explosion on gravel",
+     "author": "vabadus",
+     "url": "https://freesound.org/people/vabadus/sounds/151076/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "567945": {
+   "sha256": "8a387473c520f235ac1e60057155590b4dc3d65f2ed263641bdb4e7c101ce581",
+   "credits": [
+    {
+     "title": "200817 Thunder, pretty close crack 4pm.flac",
+     "author": "TRP",
+     "url": "https://freesound.org/people/TRP/sounds/567945/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "840628": {
+   "sha256": "4bed0569715ac2e982ef3724c0bfb55ba1aa45a8c1d28179f98aa0c990f30893",
+   "credits": [
+    {
+     "title": "Closeup Thunder Strike 01",
+     "author": "loganzsound",
+     "url": "https://freesound.org/people/loganzsound/sounds/840628/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/jet-flyby-2": {
+   "sha256": "6a4034c043002aca9759c0aebb6b62c76493c32373460a063fef41a4abe88011",
+   "credits": [
+    {
+     "title": "F15 Eagle flyover.wav",
+     "author": "klangfabrik",
+     "url": "https://freesound.org/people/klangfabrik/sounds/324370/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "475780": {
+   "sha256": "ecf70db04d90bfcb35e07a17efaa7f7a38339772914a5685073172d6876cb2cf",
+   "credits": [
+    {
+     "title": "Big dynamite explosion in an open mine (Chile)",
+     "author": "felix.blume",
+     "url": "https://freesound.org/people/felix.blume/sounds/475780/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
@@ -595,20 +1101,383 @@
     }
    ]
   },
-  "explosions/debris-stone-2": {
-   "sha256": "54e8ab30517c9d52b7373d4b47a3133b6c1034785e57e1abcebc19d999fecb21",
+  "492177": {
+   "sha256": "566ea7332303afe86f8fc43af1c36e9928102439f2a63bf458680a46701ad06b",
    "credits": [
     {
-     "title": "Concrete Breaks Several Denoised",
-     "author": "loganzsound",
-     "url": "https://freesound.org/people/loganzsound/sounds/843339/",
+     "title": "Metal Sheet Hit",
+     "author": "dmitryleeo",
+     "url": "https://freesound.org/people/dmitryleeo/sounds/492177/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "205126": {
+   "sha256": "2c9e0c65a61bd66f340f46aeb4e73ce235b95b11cfac5f7126291188ec30719c",
+   "credits": [
+    {
+     "title": ".30 Shell Bouncing",
+     "author": "Danwardvs",
+     "url": "https://freesound.org/people/Danwardvs/sounds/205126/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "explosions/rocket-airburst-1": {
+   "sha256": "b5d51125d71ce8327d7e34e1db6a67c715d7bf83288ec657f8adf7d4c5806bc1",
+   "credits": [
+    {
+     "title": "Three Outdoor Clean Explosions (Fireworks on New Year's Eve 2021)",
+     "author": "unfa",
+     "url": "https://freesound.org/people/unfa/sounds/613673/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "explosions/rocket-airburst-2": {
+   "sha256": "430466bc7348917a9bbb23edbfe4e70d699819a9dd925b6a87c8467943b87e0a",
+   "credits": [
+    {
+     "title": "Three Outdoor Clean Explosions (Fireworks on New Year's Eve 2021)",
+     "author": "unfa",
+     "url": "https://freesound.org/people/unfa/sounds/613673/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     },
     {
-     "title": "Bricks/Stones/Rocks/Gravel Falling",
+     "title": "Sharp Explosion 4 (of 5)",
+     "author": "Rudmer_Rotteveel",
+     "url": "https://freesound.org/people/Rudmer_Rotteveel/sounds/336011/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "423301": {
+   "sha256": "f070b338ee1898f36dd34405de99504b4d9bfbbb44d8c59d4d202953d8a02588",
+   "credits": [
+    {
+     "title": "VisceralBulletImpacts.wav",
+     "author": "u1769092",
+     "url": "https://freesound.org/people/u1769092/sounds/423301/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "explosions/bullet-dirt-3": {
+   "sha256": "43c749aee3322332b5606fd967d0143d08b0e9ce01623932274a7af2f517eb97",
+   "credits": [
+    {
+     "title": "Single Rock hit dirt 2.wav",
+     "author": "worthahep88",
+     "url": "https://freesound.org/people/worthahep88/sounds/319229/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+     "title": "Stones Falling",
      "author": "iwanPlays",
-     "url": "https://freesound.org/people/iwanPlays/sounds/567249/",
+     "url": "https://freesound.org/people/iwanPlays/sounds/567251/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "484036": {
+   "sha256": "143cf4eceeab7ca6c98f2b0005d402f9bc0edc7564fa307b9ddfca03def44b5b",
+   "credits": [
+    {
+     "title": "Rifle Gun Shot 02.wav",
+     "author": "LilMati",
+     "url": "https://freesound.org/people/LilMati/sounds/484036/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "854186": {
+   "sha256": "e104f6ca3c3c496313f2f628dbf5407b2e964b87e54b03c82821ccb171987c57",
+   "credits": [
+    {
+     "title": "Autocannon Three Shot Burst",
+     "author": "qubodup",
+     "url": "https://freesound.org/people/qubodup/sounds/854186/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "30932": {
+   "sha256": "e4b0bbea8ad4f3c3c404e7410e1f12ddf373116c64707547592f51fec791d715",
+   "credits": [
+    {
+     "title": "bullet ricochet.wav",
+     "author": "aust_paul",
+     "url": "https://freesound.org/people/aust_paul/sounds/30932/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "723532": {
+   "sha256": "fdead7398ac1409577b73b80890f0a41a53100278a1970ccd9a1137a885d60cb",
+   "credits": [
+    {
+     "title": "A ruger 10/22LR rifle being shot further away w/ forest reverb",
+     "author": "serøutōnin--deprivəd",
+     "url": "https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/723532/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/tank-cannon-distant": {
+   "sha256": "5806bbba7376515726099c922577ac5c4ec034b494fb292775d47848249ca814",
+   "credits": [
+    {
+     "title": "Distant Tank Shots.flac",
+     "author": "qubodup",
+     "url": "https://freesound.org/people/qubodup/sounds/184275/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "404999": {
+   "sha256": "66c701fc0b7649ceb83f7e4e78ae090c20d729580a435b924e2ddc0a1f6061f5",
+   "credits": [
+    {
+     "title": "fireworks firecrackers close nice fizzle and pops various right side onmic.flac",
+     "author": "kyles",
+     "url": "https://freesound.org/people/kyles/sounds/404999/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "405504": {
+   "sha256": "395f81b23f9e2dbff13180d70836e4855bf35f153d65d625e4063634f35e8141",
+   "credits": [
+    {
+     "title": "Shotgun Shot 01.wav",
+     "author": "LilMati",
+     "url": "https://freesound.org/people/LilMati/sounds/405504/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "explosions/autocannon-impact-3": {
+   "sha256": "e9890f4846779bf9fd87a4d94e62c7712186d53be4ef0e7e12d2f1151c197a1f",
+   "credits": [
+    {
+     "title": "Explosion 1 (Burning Car rec by Ñado)",
+     "author": "qubodup",
+     "url": "https://freesound.org/people/qubodup/sounds/843247/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+     "title": "Single Rock hit dirt 2.wav",
+     "author": "worthahep88",
+     "url": "https://freesound.org/people/worthahep88/sounds/319229/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+     "title": "EXPLODE_FIRECRACKER.wav",
+     "author": "keng-wai-chane-chick-te",
+     "url": "https://freesound.org/people/keng-wai-chane-chick-te/sounds/462363/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "explosions/ricochet-1": {
+   "sha256": "86ea18e8773bd1d612c4fccf0658172c21bd62bd7cbf434707225233206f9f8b",
+   "credits": [
+    {
+     "title": ".22 ricochet.mp3",
+     "author": "cedarstudios",
+     "url": "https://freesound.org/people/cedarstudios/sounds/148827/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "atmosphere/wind-ridge-whistle": {
+   "sha256": "b33eccae0ce052efe588dfd4ccb396034706306e2da7c4079a1e59d23159347d",
+   "credits": [
+    {
+     "title": "Wind blowing in an antenna on the High Atlas mountain (Morocco).",
+     "author": "felix.blume",
+     "url": "https://freesound.org/people/felix.blume/sounds/160469/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "atmosphere/industrial-drone": {
+   "sha256": "bc9bb8e27302c115f6279de844ea3fea83590392eec1dff5921daa56657cad3d",
+   "credits": [
+    {
+     "title": "noisy industrial factory ambience2 with releases.flac",
+     "author": "kyles",
+     "url": "https://freesound.org/people/kyles/sounds/455816/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+     "title": "industrial steam pipes hiss hum.flac",
+     "author": "kyles",
+     "url": "https://freesound.org/people/kyles/sounds/453462/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/tank-engine-rev": {
+   "sha256": "34ecedce434db7003a8b577d64ca554fb24055b4f526e7a71d5647561f9bda6c",
+   "credits": [
+    {
+     "title": "tank_engine.wav",
+     "author": "monosfera",
+     "url": "https://freesound.org/people/monosfera/sounds/572294/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+     "title": "Start-up Sound - U.S. Army M1A1 Tank - Gas Turbine Engine.mp3",
+     "author": "adr1911",
+     "url": "https://freesound.org/people/adr1911/sounds/542582/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "370344": {
+   "sha256": "83c5fd08a3f3e1e36878bb608582366f39b78216c26e7d7c9370c32f4aa84fc5",
+   "credits": [
+    {
+     "title": "Pump Action Shotgun Cycle",
+     "author": "Zott820",
+     "url": "https://freesound.org/people/Zott820/sounds/370344/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/tank-turret-traverse": {
+   "sha256": "27f688c020a6d81fa79cf6eb5923bda700ee019aff70440230035e8829105aed",
+   "credits": [
+    {
+     "title": "Rotating tank turret planetary electric motor",
+     "author": "lorefold",
+     "url": "https://freesound.org/people/lorefold/sounds/607310/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "atmosphere/industrial-creak-clank": {
+   "sha256": "0c1f2d3f723700c8a6853dfabe6292626d959167945ce93a483f667a507a525d",
+   "credits": [
+    {
+     "title": "Creaking Metal.wav",
+     "author": "Soapuel",
+     "url": "https://freesound.org/people/Soapuel/sounds/489442/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+     "title": "Two metallic clangs",
+     "author": "tomwilkinson",
+     "url": "https://freesound.org/people/tomwilkinson/sounds/568787/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "explosions/bullet-dirt-1": {
+   "sha256": "698666d1381eb862d174d3120a01cdf3cee8e340c07f005cc346e0bbe08b8396",
+   "credits": [
+    {
+     "title": "Single Rock hit Dirt.wav",
+     "author": "worthahep88",
+     "url": "https://freesound.org/people/worthahep88/sounds/319222/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+     "title": "Stones Falling",
+     "author": "iwanPlays",
+     "url": "https://freesound.org/people/iwanPlays/sounds/567251/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/jeep-tyres-gravel": {
+   "sha256": "87bb93e74f17c2d494e11bcb8c6d1217c80a84e113c9b7d10b8d11a263efe108",
+   "credits": [
+    {
+     "title": "Tires on Gravel Road 2",
+     "author": "OBXJohn",
+     "url": "https://freesound.org/people/OBXJohn/sounds/251662/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "explosions/bullet-dirt-2": {
+   "sha256": "8d08504e8ee4cd6e33b7ccc7a968b22f3ebc473ebffa8c5a394299399b8d4d33",
+   "credits": [
+    {
+     "title": "Single Rock hit Dirt.wav",
+     "author": "worthahep88",
+     "url": "https://freesound.org/people/worthahep88/sounds/319222/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+     "title": "Stones Falling",
+     "author": "iwanPlays",
+     "url": "https://freesound.org/people/iwanPlays/sounds/567251/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "explosions/bullet-dirt-4": {
+   "sha256": "3fd56f1c6bf167d2197706900650ac59146ef0c304e2f0627013ec2152a96b22",
+   "credits": [
+    {
+     "title": "Single Rock hit dirt 2.wav",
+     "author": "worthahep88",
+     "url": "https://freesound.org/people/worthahep88/sounds/319229/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+     "title": "Stones Falling",
+     "author": "iwanPlays",
+     "url": "https://freesound.org/people/iwanPlays/sounds/567251/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "813054": {
+   "sha256": "c20267cdf802d508254f34dbde6935af1f29065fdaba8739e7da16f098baebec",
+   "credits": [
+    {
+     "title": "Big robot footstep 003",
+     "author": "AudioPapkin",
+     "url": "https://freesound.org/people/AudioPapkin/sounds/813054/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
@@ -650,13 +1519,25 @@
     }
    ]
   },
-  "611356": {
-   "sha256": "c3c7e5253d2aca65309792db83f25a09f7868ce82c8fc82ab6db3f378d233806",
+  "atmosphere/wind-gust-swell": {
+   "sha256": "6b247e937efbb5689f268f86ef1acc6131e587a79a629432c31dbe7fdf8ab9c4",
    "credits": [
     {
-     "title": "Futuristic Drill Machine",
-     "author": "IENBA",
-     "url": "https://freesound.org/people/IENBA/sounds/611356/",
+     "title": "Wind-Gusts-late-autumn.wav",
+     "author": "BudJillett",
+     "url": "https://freesound.org/people/BudJillett/sounds/109485/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "614062": {
+   "sha256": "7a4a1d68b867eb90f7e4c918116200c0e1564c217edfef9725d750f834d3e61b",
+   "credits": [
+    {
+     "title": "Heavy Metal Impact",
+     "author": "magnuswaker",
+     "url": "https://freesound.org/people/magnuswaker/sounds/614062/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
@@ -681,13 +1562,37 @@
     }
    ]
   },
-  "667277": {
-   "sha256": "e9dfb19e128379fe6d9039f110678af53efd86db2ddd059992a38780630ccea5",
+  "explosions/debris-wood-2": {
+   "sha256": "316033fd29c5264cff176eb8f8438e73e05ce10900595baef04ae933e8570968",
    "credits": [
     {
-     "title": "Fan Start and Stop",
-     "author": "alegemaate",
-     "url": "https://freesound.org/people/alegemaate/sounds/667277/",
+     "title": "Smash.ogg",
+     "author": "egomassive",
+     "url": "https://freesound.org/people/egomassive/sounds/536777/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "611356": {
+   "sha256": "c3c7e5253d2aca65309792db83f25a09f7868ce82c8fc82ab6db3f378d233806",
+   "credits": [
+    {
+     "title": "Futuristic Drill Machine",
+     "author": "IENBA",
+     "url": "https://freesound.org/people/IENBA/sounds/611356/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/jeep-skid-gravel": {
+   "sha256": "4d019dae8a68ed7a21d8b4efe7a103ae00e002349b984724bd0957b2dca67b40",
+   "credits": [
+    {
+     "title": "auto car or van stop brake skid gravel short.flac",
+     "author": "kyles",
+     "url": "https://freesound.org/people/kyles/sounds/637161/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
@@ -705,37 +1610,65 @@
     }
    ]
   },
-  "614062": {
-   "sha256": "7a4a1d68b867eb90f7e4c918116200c0e1564c217edfef9725d750f834d3e61b",
+  "vehicles/hatch-canopy-close": {
+   "sha256": "75450207c463630aef6c6a32fc72f76826adb9ed54f5582898ec55e490dff07a",
    "credits": [
     {
-     "title": "Heavy Metal Impact",
-     "author": "magnuswaker",
-     "url": "https://freesound.org/people/magnuswaker/sounds/614062/",
+     "title": "hydraulics.wav",
+     "author": "nuckan",
+     "url": "https://freesound.org/people/nuckan/sounds/212941/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+     "title": "Heavy steal door closing and locking.WAV",
+     "author": "Sandermotions",
+     "url": "https://freesound.org/people/Sandermotions/sounds/275441/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
    ]
   },
-  "136542": {
-   "sha256": "40658edfd9e12569d122660dfa7c58e831cd0f0271156680040360863fa3d9ca",
+  "vehicles/tank-turret-stop": {
+   "sha256": "3d050b02bec4cfba12c9774c663ae5a973f6cf04682d2a06e567713a4d1253be",
    "credits": [
     {
-     "title": "ELECTRIC_ZAP_001.wav",
-     "author": "JoelAudio",
-     "url": "https://freesound.org/people/JoelAudio/sounds/136542/",
+     "title": "Rotating tank turret planetary electric motor",
+     "author": "lorefold",
+     "url": "https://freesound.org/people/lorefold/sounds/607310/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+     "title": "Tank Reload",
+     "author": "KieranKeegan",
+     "url": "https://freesound.org/people/KieranKeegan/sounds/418882/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
    ]
   },
-  "explosions/debris-wood-2": {
-   "sha256": "316033fd29c5264cff176eb8f8438e73e05ce10900595baef04ae933e8570968",
+  "vehicles/breech-heavy-1": {
+   "sha256": "463e0dfbfa0adf53f239479880552b2561156631084516ce708425d1bda11e3c",
    "credits": [
     {
-     "title": "Smash.ogg",
-     "author": "egomassive",
-     "url": "https://freesound.org/people/egomassive/sounds/536777/",
+     "title": "Mortar Shell Loading Slide 3",
+     "author": "qubodup",
+     "url": "https://freesound.org/people/qubodup/sounds/854481/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+     "title": "metal heavy dungeon prison door unlatch open close thud rattle and hatch open close slide squeak various ext perspective on offmic +bg hostel kitchen sounds2.wav",
+     "author": "kyles",
+     "url": "https://freesound.org/people/kyles/sounds/407323/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+     "title": "Heavy steal door closing and locking.WAV",
+     "author": "Sandermotions",
+     "url": "https://freesound.org/people/Sandermotions/sounds/275441/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
@@ -798,13 +1731,49 @@
     }
    ]
   },
-  "vehicles/jet-flyby-2": {
-   "sha256": "6a4034c043002aca9759c0aebb6b62c76493c32373460a063fef41a4abe88011",
+  "667277": {
+   "sha256": "e9dfb19e128379fe6d9039f110678af53efd86db2ddd059992a38780630ccea5",
    "credits": [
     {
-     "title": "F15 Eagle flyover.wav",
-     "author": "klangfabrik",
-     "url": "https://freesound.org/people/klangfabrik/sounds/324370/",
+     "title": "Fan Start and Stop",
+     "author": "alegemaate",
+     "url": "https://freesound.org/people/alegemaate/sounds/667277/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "atmosphere/wind-valley-gusty": {
+   "sha256": "5862d04384c50e4eb6547f5fed4ac2aec2d616c862c9cf898dbe5607e6655c6e",
+   "credits": [
+    {
+     "title": "Wind-Gusts-late-autumn.wav",
+     "author": "BudJillett",
+     "url": "https://freesound.org/people/BudJillett/sounds/109485/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/jet-flyby-3": {
+   "sha256": "4725b1078053a03f2777c4a9fd280e4af9356cd0384a6c0e6434c21e323ac70f",
+   "credits": [
+    {
+     "title": "Jet fighter flyby over Bardenas Reales Spain",
+     "author": "JoanCalsina",
+     "url": "https://freesound.org/people/JoanCalsina/sounds/851222/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "vehicles/jet-engine-ext": {
+   "sha256": "aa3b82d80267ef43437e9ac20028f4abbef1c21588b91de8fdd09f5f0f06aa79",
+   "credits": [
+    {
+     "title": "Jet Turbine Noise.flac",
+     "author": "qubodup",
+     "url": "https://freesound.org/people/qubodup/sounds/205581/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
@@ -822,13 +1791,13 @@
     }
    ]
   },
-  "vehicles/parachute-descent": {
-   "sha256": "b16f0b4a51be825f130e031f652ab758a3e9fb47494c61859e1eef2807f4a938",
+  "atmosphere/birds-scatter": {
+   "sha256": "7b8784d27f3ebcf55c778219de494b14a9fe8a18e4f8c8162be141214c6dfb5a",
    "credits": [
     {
-     "title": "Solo Skydive Interior Plane and Freefall",
-     "author": "DangerLaef",
-     "url": "https://freesound.org/people/DangerLaef/sounds/811077/",
+     "title": "121003 Pigeon flock fly away, wing flaps, Toronto.wav",
+     "author": "TRP",
+     "url": "https://freesound.org/people/TRP/sounds/616623/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
@@ -857,214 +1826,524 @@
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
    ]
+  },
+  "vehicles/heli-cockpit": {
+   "sha256": "1db53048cdc099cd117aff077c96cd0f865b41aea00080003f6f0b75b03122ef",
+   "credits": [
+    {
+     "title": "Helicopter interior recording",
+     "author": "Sanderboah",
+     "url": "https://freesound.org/people/Sanderboah/sounds/702748/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "atmosphere/wind-valley-bed": {
+   "sha256": "2f700cbef66d3123e8bc785745943bbe1713f38b143161637ef3c84b2ad075c7",
+   "credits": [
+    {
+     "title": "mountain wind heavy strong gusts Swiss Alps.flac",
+     "author": "kyles",
+     "url": "https://freesound.org/people/kyles/sounds/454092/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "atmosphere/wreck-fire-crackle": {
+   "sha256": "fffad6127c062dc8679f98c4587d0d6773d7f61de5d28f70b046d27776626c5c",
+   "credits": [
+    {
+     "title": "Fire Crackle and Flames 001",
+     "author": "TheWoodlandNomad",
+     "url": "https://freesound.org/people/TheWoodlandNomad/sounds/363093/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+     "title": "fire ambience, flames, crackles, pops, burning",
+     "author": "ahriik",
+     "url": "https://freesound.org/people/ahriik/sounds/508110/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
   }
  },
  "files": {
   "shot-bolt-1.ogg": {
-   "seconds": 0.36,
-   "LUFS": -19.39,
-   "peak4x": -2.17,
+   "seconds": 0.71,
+   "LUFS": -18.66,
+   "peak4x": -1.59,
    "onsetMs": 0.125,
    "sources": [
     "122103",
-    "159710"
+    "162402",
+    "854641"
    ],
-   "sha256": "a3ae9f419540e3cad229b3257ff8e31980ef5720942eaa5a980e18d3a7adb990"
+   "sha256": "8f01daa6dc82e3c5087c28a0a739596a7334397805f93af22650b86d6092734e"
   },
   "shot-bolt-2.ogg": {
-   "seconds": 0.36,
-   "LUFS": -18.25,
-   "peak4x": -2.36,
-   "onsetMs": 0.229,
+   "seconds": 0.71,
+   "LUFS": -18.35,
+   "peak4x": -2.08,
+   "onsetMs": 0.104,
    "sources": [
-    "233044",
-    "370344"
+    "163458",
+    "318964",
+    "433858"
    ],
-   "sha256": "86e05d03acc5720ce2de2fe6a05c6baad1b84f6d157c115a7d1a3a94b02596af"
+   "sha256": "264a687131befa5d7c5ea3c45b0c5c91057e06028771b23b56501236f17ffefd"
   },
   "shot-bolt-3.ogg": {
-   "seconds": 0.36,
-   "LUFS": -18.81,
-   "peak4x": -2.05,
+   "seconds": 0.71,
+   "LUFS": -18.14,
+   "peak4x": -2.04,
    "onsetMs": 0.0,
    "sources": [
-    "710084",
-    "755495"
+    "450837",
+    "680841",
+    "755495",
+    "855654"
    ],
-   "sha256": "29ccec6490761bddbbf23c3e3bc5c9c65e64d0d9452d10be2df9c13a53a76b28"
+   "sha256": "1097aa211cb96f01e820eff82e64e34c9bf5f0986c5072c12220b30caa153f60"
   },
   "shot-bolt-4.ogg": {
-   "seconds": 0.36,
-   "LUFS": -17.97,
-   "peak4x": -2.57,
+   "seconds": 0.71,
+   "LUFS": -18.39,
+   "peak4x": -1.9,
    "onsetMs": 0.0,
    "sources": [
-    "122103",
-    "723532"
+    "144444",
+    "159710",
+    "187542",
+    "vehicles/feed-tray-clack"
    ],
-   "sha256": "962472449240bc8d9d64293dcbee34e066ebbfa86f18d277a93bc68df20a563f"
+   "sha256": "d59a6e0f9ef944ceec4c6fc1ffe3eac68784414456c8dde930e7bffa9e70bce0"
   },
   "shot-shell-1.ogg": {
-   "seconds": 1.16,
-   "LUFS": -16.96,
-   "peak4x": -2.22,
-   "onsetMs": 0.25,
-   "sources": [
-    "151076",
-    "159710",
-    "755495"
-   ],
-   "sha256": "2386fb6a0810b860ae2fc113c9d0f1cc7796a9cbc6c2d28c7f7e5d0f2a7ee33f"
-  },
-  "shot-shell-2.ogg": {
-   "seconds": 1.16,
-   "LUFS": -16.93,
-   "peak4x": -2.18,
-   "onsetMs": 0.125,
-   "sources": [
-    "122103",
-    "151076",
-    "233044"
-   ],
-   "sha256": "de7108829bf035f2a3e66b1ffc0b1a04e9c2525ef7b161323467e09cd8f6515c"
-  },
-  "shot-shell-3.ogg": {
-   "seconds": 1.16,
-   "LUFS": -16.48,
-   "peak4x": -1.99,
-   "onsetMs": 0.271,
-   "sources": [
-    "151076",
-    "370344",
-    "710084"
-   ],
-   "sha256": "21525f8b94c6d1067e3d1451cb0bbabec038da7870a8a9ebb4050c8d49372f34"
-  },
-  "missile-launch-1.ogg": {
-   "seconds": 1.32,
-   "LUFS": -17.01,
-   "peak4x": -2.52,
-   "onsetMs": 0.125,
-   "sources": [
-    "125401",
-    "159710",
-    "244926",
-    "348767",
-    "450837",
-    "vehicles/jet-afterburner-loop"
-   ],
-   "sha256": "43934787bb03f83f85f4db86fb75496e7adeec7b3143884a65aaf856720789ef"
-  },
-  "missile-launch-2.ogg": {
-   "seconds": 1.32,
-   "LUFS": -16.99,
-   "peak4x": -2.73,
-   "onsetMs": 0.042,
-   "sources": [
-    "125401",
-    "233044",
-    "244926",
-    "348767",
-    "450837",
-    "vehicles/jet-afterburner-loop"
-   ],
-   "sha256": "1f38a3c7e4f4ae4c72edeb451afb8863778f512afaa4a1fed87a3e4564caf72a"
-  },
-  "missile-launch-3.ogg": {
-   "seconds": 1.32,
-   "LUFS": -17.0,
-   "peak4x": -2.57,
-   "onsetMs": 0.167,
-   "sources": [
-    "125401",
-    "244926",
-    "348767",
-    "450837",
-    "710084",
-    "vehicles/jet-afterburner-loop"
-   ],
-   "sha256": "dbab004811af45fc6186e68194313a39c5983c91aba6e9ffbd0bb9b050861a77"
-  },
-  "shot-rocket-1.ogg": {
-   "seconds": 0.95,
-   "LUFS": -19.02,
-   "peak4x": -2.18,
-   "onsetMs": 0.25,
-   "sources": [
-    "244926",
-    "348767",
-    "450837"
-   ],
-   "sha256": "0030cee350d03f2f5ad0fc4a348382c67f700e0bb033ec2252f6f0de22cbf8d1"
-  },
-  "shot-rocket-2.ogg": {
-   "seconds": 0.95,
-   "LUFS": -19.02,
-   "peak4x": -2.1,
-   "onsetMs": 0.146,
-   "sources": [
-    "244926",
-    "348767",
-    "450837"
-   ],
-   "sha256": "30f09a14a88e3a166b5f7239ccf8dd02a46d933980a4c5070d094746492ec8a0"
-  },
-  "shot-arc-1.ogg": {
-   "seconds": 0.42,
-   "LUFS": -20.02,
-   "peak4x": -6.05,
+   "seconds": 1.92,
+   "LUFS": -16.27,
+   "peak4x": -1.94,
    "onsetMs": 0.062,
    "sources": [
-    "122103",
-    "415962"
+    "210102",
+    "668071",
+    "vehicles/breech-heavy-2",
+    "vehicles/tank-cannon-near-1"
    ],
-   "sha256": "d614c8299cbe3eff83ac4f77a33454b7b431597fa0e2589149799034020ee148"
+   "sha256": "a4ed3d8db2bd9d8db090456613a30fa86823f995969bd5bcded9c986cd161014"
   },
-  "shot-arc-2.ogg": {
-   "seconds": 0.42,
-   "LUFS": -20.02,
-   "peak4x": -6.55,
+  "shot-shell-2.ogg": {
+   "seconds": 1.92,
+   "LUFS": -18.08,
+   "peak4x": -1.74,
+   "onsetMs": 0.021,
+   "sources": [
+    "164572",
+    "473846",
+    "854478",
+    "vehicles/tank-cannon-near-2"
+   ],
+   "sha256": "88683dd1c050c7c04b1fa163524e1e8896946f369bc4cdf92c8f833b808b7d48"
+  },
+  "shot-shell-3.ogg": {
+   "seconds": 1.92,
+   "LUFS": -16.05,
+   "peak4x": -1.89,
    "onsetMs": 0.083,
    "sources": [
-    "122103",
-    "415962"
+    "127845",
+    "386798",
+    "710084",
+    "atmosphere/church-bell-toll",
+    "vehicles/tank-cannon-near-3"
    ],
-   "sha256": "09125622846996813c01e2ae05909ebb1ddff5849497b7f476795fae9f44845a"
+   "sha256": "a35f2b41a1945dd9a4e96e49e52823dae229854b128454f13b7736957ef6e1e4"
   },
-  "shot-arc-3.ogg": {
-   "seconds": 0.42,
-   "LUFS": -19.96,
-   "peak4x": -5.27,
-   "onsetMs": 0.0,
+  "missile-launch-1.ogg": {
+   "seconds": 2.06,
+   "LUFS": -17.02,
+   "peak4x": -2.23,
+   "onsetMs": 0.354,
    "sources": [
-    "122103",
-    "415962"
+    "108793",
+    "680841",
+    "vehicles/aa-missile-flight",
+    "vehicles/aa-missile-launch-1",
+    "vehicles/hatch-tank-close"
    ],
-   "sha256": "d50b817c08cced669c4ee0a5ae5f7ff80630d6de5800e737212a4355b4a29f01"
+   "sha256": "6aa7a7c566440f694ff365ddc9fefaf96182cbfe31c862377e9d1fd2df123897"
   },
-  "shot-flame-1.ogg": {
-   "seconds": 0.85,
-   "LUFS": -19.01,
-   "peak4x": -5.49,
+  "missile-launch-2.ogg": {
+   "seconds": 2.06,
+   "LUFS": -17.7,
+   "peak4x": -1.84,
+   "onsetMs": 0.188,
+   "sources": [
+    "450837",
+    "513351",
+    "725401",
+    "vehicles/aa-missile-flight",
+    "vehicles/aa-missile-launch-2",
+    "vehicles/breech-heavy-2"
+   ],
+   "sha256": "68cf70adaeba37274f39acc5d2ad0d6364489958d59808ba54ef5468135c1bd5"
+  },
+  "missile-launch-3.ogg": {
+   "seconds": 2.06,
+   "LUFS": -17.03,
+   "peak4x": -1.92,
    "onsetMs": 0.208,
    "sources": [
-    "244926",
-    "348767",
-    "363093"
+    "260555",
+    "812592",
+    "vehicles/aa-missile-flight",
+    "vehicles/aa-missile-launch-1",
+    "vehicles/feed-tray-clack",
+    "vehicles/hatch-tank-open"
    ],
-   "sha256": "a39b032e48ca57d5d1d4826dcf7050ad373022a0d3d6916968e20760f0223fc0"
+   "sha256": "171d3080023079c013a776220775a5f26cd3f5ddc8a8f0fd21784af214fc2d49"
+  },
+  "shot-rocket-1.ogg": {
+   "seconds": 1.72,
+   "LUFS": -19.01,
+   "peak4x": -5.42,
+   "onsetMs": 0.229,
+   "sources": [
+    "187542",
+    "386798",
+    "812592",
+    "atmosphere/church-bell-toll",
+    "vehicles/aa-missile-launch-1",
+    "vehicles/jet-afterburner-loop",
+    "vehicles/rocket-pod-1",
+    "vehicles/vehicle-burning-1"
+   ],
+   "sha256": "f9cbbe63cd02499190da300b37bb68b132f1ae4120629cbe355d4717e59afadc"
+  },
+  "shot-rocket-2.ogg": {
+   "seconds": 1.72,
+   "LUFS": -18.99,
+   "peak4x": -5.83,
+   "onsetMs": 0.521,
+   "sources": [
+    "244926",
+    "406197",
+    "450837",
+    "513351",
+    "atmosphere/church-bell-toll",
+    "vehicles/aa-missile-launch-2",
+    "vehicles/jet-afterburner-loop",
+    "vehicles/rocket-pod-3",
+    "vehicles/vehicle-burning-1"
+   ],
+   "sha256": "fd4c1470665c0e32a43cab7aad5af7cfd7f1eb02a9ed89f5c8886b88333de4c3"
+  },
+  "arc-zap-1.ogg": {
+   "seconds": 0.79,
+   "LUFS": -21.98,
+   "peak4x": -8.96,
+   "onsetMs": 0.104,
+   "sources": [
+    "122103",
+    "145506",
+    "386798",
+    "396240",
+    "415962",
+    "853286"
+   ],
+   "sha256": "6f9a57081050416c209856b08d110afd15ebb358ce24560211d841170fc6c726"
+  },
+  "arc-zap-2.ogg": {
+   "seconds": 0.79,
+   "LUFS": -22.0,
+   "peak4x": -11.5,
+   "onsetMs": 0.125,
+   "sources": [
+    "108793",
+    "145506",
+    "318964",
+    "386798",
+    "415962",
+    "512471"
+   ],
+   "sha256": "a37ffdbcc90930cf059b9cf0939293b0626460959e59fe6162bef3ce645ea68f"
+  },
+  "weld-1.ogg": {
+   "seconds": 0.92,
+   "LUFS": -24.01,
+   "peak4x": -10.53,
+   "onsetMs": 0.312,
+   "sources": [
+    "125401",
+    "145506",
+    "396240",
+    "415962",
+    "489924",
+    "569609"
+   ],
+   "sha256": "38124884170764996869194fa3757eaf777a853931bf4a3f56fb1cd3f35d554c"
+  },
+  "weld-2.ogg": {
+   "seconds": 0.92,
+   "LUFS": -24.01,
+   "peak4x": -11.59,
+   "onsetMs": 0.562,
+   "sources": [
+    "125401",
+    "145506",
+    "164572",
+    "396240",
+    "415962",
+    "569609"
+   ],
+   "sha256": "dc640cb5cc5a7fc7ab3f22bd5acad777f7d98653077e02de011b689b5b7747e9"
+  },
+  "weld-3.ogg": {
+   "seconds": 0.92,
+   "LUFS": -24.0,
+   "peak4x": -10.44,
+   "onsetMs": 0.0,
+   "sources": [
+    "125401",
+    "145506",
+    "182263",
+    "396240",
+    "415962",
+    "569609"
+   ],
+   "sha256": "b88216d11119b6651b2408f337e96a53d594ad8c4cc46120718bcc7a9ac51c27"
+  },
+  "impact-hot-1.ogg": {
+   "seconds": 0.55,
+   "LUFS": -23.98,
+   "peak4x": -8.08,
+   "onsetMs": 0.167,
+   "sources": [
+    "145506",
+    "386798",
+    "415962",
+    "853286",
+    "explosions/bullet-metal-1"
+   ],
+   "sha256": "9ea19ddb680c49d848fa5dc3cb2317b920ff784c6a0d129d2bee8efee6916fd1"
+  },
+  "impact-hot-2.ogg": {
+   "seconds": 0.55,
+   "LUFS": -24.0,
+   "peak4x": -10.69,
+   "onsetMs": 0.146,
+   "sources": [
+    "145506",
+    "415962",
+    "569609",
+    "explosions/bullet-metal-2",
+    "vehicles/hatch-tank-close"
+   ],
+   "sha256": "aa7edc2ef27d83bb0a8c9f01edc33ae17be521dc92cef0aacb60b2af85649e9f"
+  },
+  "impact-hot-3.ogg": {
+   "seconds": 0.55,
+   "LUFS": -23.97,
+   "peak4x": -11.17,
+   "onsetMs": 0.333,
+   "sources": [
+    "144444",
+    "145506",
+    "164572",
+    "415962",
+    "512471",
+    "explosions/bullet-metal-3",
+    "explosions/debris-glass-2",
+    "vehicles/breech-heavy-2"
+   ],
+   "sha256": "708a32749c1a7775b27b6dcd83cc1f6e220cc5d9c1b62f8ee39067296412dbcf"
+  },
+  "shot-arc-1.ogg": {
+   "seconds": 0.84,
+   "LUFS": -20.0,
+   "peak4x": -5.45,
+   "onsetMs": 0.021,
+   "sources": [
+    "136542",
+    "145506",
+    "415962",
+    "450837",
+    "512471",
+    "atmosphere/church-bell-toll",
+    "vehicles/jeep-suspension-rattle",
+    "vehicles/parachute-descent"
+   ],
+   "sha256": "56357bc38b268706085595dcdd721a0781d195bcca608ad87c8c3abc2c273935"
+  },
+  "shot-arc-2.ogg": {
+   "seconds": 0.84,
+   "LUFS": -20.0,
+   "peak4x": -6.07,
+   "onsetMs": 0.25,
+   "sources": [
+    "145506",
+    "415962",
+    "512471",
+    "755495",
+    "855654",
+    "atmosphere/church-bell-toll",
+    "vehicles/jeep-suspension-rattle",
+    "vehicles/parachute-descent"
+   ],
+   "sha256": "83193d78e6bd53c1cc8ce8ab312b5c24867db4bf7f4de537eac8d8a276cde8fb"
+  },
+  "shot-arc-3.ogg": {
+   "seconds": 0.84,
+   "LUFS": -20.02,
+   "peak4x": -6.5,
+   "onsetMs": 0.229,
+   "sources": [
+    "145506",
+    "162402",
+    "396240",
+    "415962",
+    "512471",
+    "atmosphere/church-bell-toll",
+    "vehicles/jeep-suspension-rattle",
+    "vehicles/parachute-descent"
+   ],
+   "sha256": "018b66dd9f1e26b1255296067f7660f0bbd201937186b1fd12d548a2026d953d"
+  },
+  "shot-beam-1.ogg": {
+   "seconds": 0.99,
+   "LUFS": -19.01,
+   "peak4x": -6.58,
+   "onsetMs": 0.146,
+   "sources": [
+    "145506",
+    "163458",
+    "415962",
+    "755495",
+    "785400",
+    "atmosphere/industrial-steam-release"
+   ],
+   "sha256": "9b76826b0efc85b924145057a6b773e6c0aeff852110992b0714ca88e1cb7a42"
+  },
+  "shot-beam-2.ogg": {
+   "seconds": 0.99,
+   "LUFS": -19.01,
+   "peak4x": -6.97,
+   "onsetMs": 0.312,
+   "sources": [
+    "145506",
+    "415962",
+    "450837",
+    "785400",
+    "812592",
+    "atmosphere/industrial-steam-release"
+   ],
+   "sha256": "39ceeefe38c4b21dce9f5fc086ba2abca337235ae32c31c32e53e32cbae7b2d6"
+  },
+  "shot-beam-3.ogg": {
+   "seconds": 0.99,
+   "LUFS": -19.0,
+   "peak4x": -6.94,
+   "onsetMs": 0.146,
+   "sources": [
+    "145506",
+    "162402",
+    "415962",
+    "785400",
+    "atmosphere/church-bell-toll",
+    "atmosphere/industrial-steam-release"
+   ],
+   "sha256": "807e1b26e42e6afc87bb0139c404ddda94180651439c1df332edeca752fa0319"
+  },
+  "shot-core-1.ogg": {
+   "seconds": 1.49,
+   "LUFS": -18.0,
+   "peak4x": -4.53,
+   "onsetMs": 0.292,
+   "sources": [
+    "145506",
+    "162260",
+    "415962",
+    "799184",
+    "854641",
+    "atmosphere/church-bell-toll"
+   ],
+   "sha256": "c9378945035f0af4127924cd5ed7c3e36c19c63f38b45732ea9cb0e749d41f08"
+  },
+  "shot-core-2.ogg": {
+   "seconds": 1.49,
+   "LUFS": -18.01,
+   "peak4x": -2.81,
+   "onsetMs": 0.188,
+   "sources": [
+    "127845",
+    "145506",
+    "415962",
+    "516914",
+    "855608",
+    "atmosphere/church-bell-toll"
+   ],
+   "sha256": "9de1248141f43bf986dcbdfe6e136ba649ef3e5b68c9550fe51bc2ff4dbb47e6"
+  },
+  "shot-flame-1.ogg": {
+   "seconds": 1.42,
+   "LUFS": -19.02,
+   "peak4x": -2.92,
+   "onsetMs": 0.333,
+   "sources": [
+    "260555",
+    "348767",
+    "363093",
+    "explosions/cookoff-2",
+    "vehicles/breech-heavy-2",
+    "vehicles/vehicle-burning-1"
+   ],
+   "sha256": "19307f3665dd0ea65f328e11f2d4af8b7c599a11842431dd4e975997cceea110"
   },
   "shot-flame-2.ogg": {
-   "seconds": 0.85,
-   "LUFS": -18.97,
-   "peak4x": -3.98,
-   "onsetMs": 0.271,
+   "seconds": 1.42,
+   "LUFS": -19.02,
+   "peak4x": -3.43,
+   "onsetMs": 0.312,
    "sources": [
     "244926",
     "348767",
-    "363093"
+    "363093",
+    "explosions/cookoff-3",
+    "vehicles/hatch-tank-close",
+    "vehicles/vehicle-burning-2"
    ],
-   "sha256": "215d16b183d89877f2fb807f2a4966d385d5433db1f7239e2ebf11ac43610d6e"
+   "sha256": "f9ead3d3bdb0dd013b69edc5a3e3677ca9d1d1a8d652e9b06ed4e033ec81df91"
+  },
+  "shot-mortar-1.ogg": {
+   "seconds": 1.29,
+   "LUFS": -17.99,
+   "peak4x": -2.9,
+   "onsetMs": 0.0,
+   "sources": [
+    "163458",
+    "164572",
+    "187542",
+    "atmosphere/industrial-steam-release",
+    "vehicles/smoke-launcher-1"
+   ],
+   "sha256": "2b895c4b785861b1c6cebcfbee5f0bdeb90fb9d6a53c8e67dc015c36a1b84135"
+  },
+  "shot-mortar-2.ogg": {
+   "seconds": 1.29,
+   "LUFS": -17.99,
+   "peak4x": -2.26,
+   "onsetMs": 0.312,
+   "sources": [
+    "122103",
+    "162402",
+    "187542",
+    "318964",
+    "vehicles/smoke-launcher-2"
+   ],
+   "sha256": "4713526803221a32973ded1220bf6c38c07939885d3994939d3aa0ceec0d4450"
   },
   "lob-launch-1.ogg": {
    "seconds": 1.05,
@@ -1111,65 +2390,6 @@
    ],
    "sha256": "c0b70f54acd0a83bc4d2f9ef21fe0cb87bb7266f5d1c2fa9696b98057eab20f3"
   },
-  "shot-mortar-1.ogg": {
-   "seconds": 0.61,
-   "LUFS": -18.73,
-   "peak4x": -1.96,
-   "onsetMs": 0.146,
-   "sources": [
-    "159710",
-    "406197",
-    "450837",
-    "547979"
-   ],
-   "sha256": "51f4105ebe73f41424fa53f5f9901e7c47cfc48db2d6cbebafcb709325649379"
-  },
-  "shot-mortar-2.ogg": {
-   "seconds": 0.61,
-   "LUFS": -18.57,
-   "peak4x": -2.22,
-   "onsetMs": 0.188,
-   "sources": [
-    "233044",
-    "406197",
-    "450837",
-    "547979"
-   ],
-   "sha256": "20f19eddf5f337380b51f4a4a42f042a320557963c2b6f135cbcb4d165e16a61"
-  },
-  "shot-beam-1.ogg": {
-   "seconds": 0.39,
-   "LUFS": -19.02,
-   "peak4x": -4.87,
-   "onsetMs": 0.083,
-   "sources": [
-    "125401",
-    "415962"
-   ],
-   "sha256": "f5192246a40d5e144ff9df1b25ab4586f6b542344179ae82a13747f8e502123c"
-  },
-  "shot-beam-2.ogg": {
-   "seconds": 0.39,
-   "LUFS": -18.99,
-   "peak4x": -5.91,
-   "onsetMs": 0.0,
-   "sources": [
-    "125401",
-    "415962"
-   ],
-   "sha256": "877db73bb1f82a7c00d8b7a23ccc686ebf8a0c6106c827afb13165613d1452d6"
-  },
-  "shot-beam-3.ogg": {
-   "seconds": 0.39,
-   "LUFS": -18.99,
-   "peak4x": -5.12,
-   "onsetMs": 0.021,
-   "sources": [
-    "125401",
-    "415962"
-   ],
-   "sha256": "bd180ba234cbbc1f1a4341aea7b7060a686a3b943c0ac6ffdeb87db3aa776475"
-  },
   "shot-bell-1.ogg": {
    "seconds": 1.47,
    "LUFS": -21.26,
@@ -1194,132 +2414,145 @@
    ],
    "sha256": "130e4e4c6c3183e4c478f1a2bd8546ab5faea59e73856e1fa839e1855bc586bd"
   },
-  "shot-core-1.ogg": {
-   "seconds": 0.66,
-   "LUFS": -18.1,
-   "peak4x": -1.85,
-   "onsetMs": 0.0,
-   "sources": [
-    "151076",
-    "415962"
-   ],
-   "sha256": "7628a912fe7f5a25de24f480a0366fa809953a804d3db38944587924a8985738"
-  },
-  "shot-core-2.ogg": {
-   "seconds": 0.66,
-   "LUFS": -18.06,
-   "peak4x": -1.78,
-   "onsetMs": 0.146,
-   "sources": [
-    "151076",
-    "415962"
-   ],
-   "sha256": "a4256d7d480dab826f0f97a45d3c0eac7bc47951e9bdc2b5c3d66e702bfb7625"
-  },
-  "impact-hot-1.ogg": {
-   "seconds": 0.34,
-   "LUFS": -23.96,
-   "peak4x": -11.68,
-   "onsetMs": 0.188,
-   "sources": [
-    "144444",
-    "348767",
-    "415962",
-    "explosions/bullet-stone-1"
-   ],
-   "sha256": "74facd291ee4be908f71a535db5fcd06f8c156a18c76055883eed0693a683eff"
-  },
-  "impact-hot-2.ogg": {
-   "seconds": 0.34,
-   "LUFS": -23.99,
-   "peak4x": -9.5,
-   "onsetMs": 0.167,
-   "sources": [
-    "144444",
-    "348767",
-    "415962",
-    "explosions/bullet-stone-2"
-   ],
-   "sha256": "2a42c6b2fb51b64978760c52ec102b2f931e41e20c8591a4d8c92f5dc78d10ee"
-  },
-  "impact-hot-3.ogg": {
-   "seconds": 0.34,
-   "LUFS": -23.96,
-   "peak4x": -10.17,
-   "onsetMs": 0.146,
-   "sources": [
-    "144444",
-    "348767",
-    "415962",
-    "explosions/bullet-stone-3"
-   ],
-   "sha256": "c27ff50ccc97c2c967bd3fe8cd1bc783e586f4b5041daa4d22b35374481dd0f3"
-  },
   "impact-cold-1.ogg": {
-   "seconds": 0.22,
-   "LUFS": -24.01,
-   "peak4x": -8.39,
-   "onsetMs": 0.0,
+   "seconds": 0.44,
+   "LUFS": -23.97,
+   "peak4x": -8.1,
+   "onsetMs": 0.021,
    "sources": [
     "144444",
-    "explosions/bullet-stone-1"
+    "386798",
+    "explosions/bullet-stone-1",
+    "explosions/debris-glass-2"
    ],
-   "sha256": "e8f70a6a92772fa2637bee7cd764ecb2e1ab27bd7368259d0eee7ca5adcb8454"
+   "sha256": "84ab36c78b025ed21f4997eaeb6d44016c725be2b17c1c4e9fd60fd1d7b11fb5"
   },
   "impact-cold-2.ogg": {
-   "seconds": 0.22,
-   "LUFS": -24.0,
-   "peak4x": -6.28,
-   "onsetMs": 0.292,
+   "seconds": 0.44,
+   "LUFS": -24.02,
+   "peak4x": -8.58,
+   "onsetMs": 0.0,
    "sources": [
     "144444",
-    "explosions/bullet-stone-2"
+    "148840",
+    "explosions/bullet-stone-2",
+    "vehicles/hatch-tank-close"
    ],
-   "sha256": "32be358cc8b30ba768e738fea7067d319deb56d9d29946e16263b7fb20c2d5b7"
+   "sha256": "6f71404656ef2e814ec3b254daae6dffa2f535c79bbfe22fe4597eddaf483f6d"
   },
   "impact-cold-3.ogg": {
-   "seconds": 0.22,
-   "LUFS": -23.98,
-   "peak4x": -7.37,
-   "onsetMs": 0.062,
+   "seconds": 0.44,
+   "LUFS": -23.99,
+   "peak4x": -9.95,
+   "onsetMs": 0.542,
    "sources": [
     "144444",
-    "explosions/bullet-stone-3"
+    "182263",
+    "489924",
+    "explosions/bullet-stone-3",
+    "vehicles/breech-heavy-2"
    ],
-   "sha256": "f45f3f829df25f81984be9314c64ba51710addfa3fcd40bb4d5abcdb0b26659f"
+   "sha256": "ef0ca57a4e898086d4ae8345da05c345ae6c385aa094ad30b418e950097f5122"
   },
   "impact-cold-4.ogg": {
-   "seconds": 0.22,
-   "LUFS": -23.96,
-   "peak4x": -7.09,
-   "onsetMs": 0.188,
+   "seconds": 0.44,
+   "LUFS": -23.95,
+   "peak4x": -9.8,
+   "onsetMs": 0.396,
    "sources": [
     "144444",
-    "explosions/bullet-stone-1"
+    "explosions/bullet-stone-1",
+    "explosions/debris-stone-2",
+    "vehicles/hatch-tank-open"
    ],
-   "sha256": "26d286333360d09c350592048d0e7e5f821cd166477c8668f592c0765310b6e6"
+   "sha256": "7fbe065a067ec3b0c7c675c14673ab24205ced2db5fbff2b8b58e8c6ece9f944"
+  },
+  "boom-1.ogg": {
+   "seconds": 2.26,
+   "LUFS": -19.08,
+   "peak4x": -2.19,
+   "onsetMs": 0.896,
+   "sources": [
+    "127845",
+    "177556",
+    "explosions/distant-boom-1"
+   ],
+   "sha256": "26f76759f3a25de61a27e9a135ac19d3ca0226f553904b7e61e34888caf37d24"
+  },
+  "boom-2.ogg": {
+   "seconds": 2.26,
+   "LUFS": -17.99,
+   "peak4x": -2.33,
+   "onsetMs": 0.271,
+   "sources": [
+    "151076",
+    "567945",
+    "854478",
+    "explosions/debris-stone-2"
+   ],
+   "sha256": "1700ed085d91aea7f91ee1ba33acd4ed3cc6f1a440ce3962815f4de74bd29ff7"
+  },
+  "boom-3.ogg": {
+   "seconds": 2.26,
+   "LUFS": -18.01,
+   "peak4x": -2.84,
+   "onsetMs": 0.167,
+   "sources": [
+    "162260",
+    "516914",
+    "840628"
+   ],
+   "sha256": "9b387a4bb954fdec2de3fc1d8b7a20381fdd721f71645a5de918d83035d3080d"
+  },
+  "boom-lance-1.ogg": {
+   "seconds": 4.53,
+   "LUFS": -16.98,
+   "peak4x": -1.88,
+   "onsetMs": 0.354,
+   "sources": [
+    "162260",
+    "164572",
+    "177556",
+    "182263",
+    "205126",
+    "210102",
+    "475780",
+    "492177",
+    "680841",
+    "840628",
+    "855608",
+    "explosions/debris-stone-1",
+    "vehicles/jet-flyby-2"
+   ],
+   "sha256": "97c0cc1c44d1c69d133264ee1b5353021699f61f9f0af03b853a1c7e853a4f13"
   },
   "boom-arc-1.ogg": {
-   "seconds": 0.79,
-   "LUFS": -18.96,
-   "peak4x": -3.59,
-   "onsetMs": 0.062,
+   "seconds": 1.31,
+   "LUFS": -18.98,
+   "peak4x": -5.46,
+   "onsetMs": 0.125,
    "sources": [
-    "396240",
-    "415962"
+    "145506",
+    "163458",
+    "415962",
+    "853286",
+    "explosions/rocket-airburst-1"
    ],
-   "sha256": "bc6fd0790ee4199c3c6b9a47eb7c64c8d12cc617e412bfa91ba87117cc47634b"
+   "sha256": "350dd7ec3b7f356a10b1683c3f80bf2d3432df29b1fda6c5efb9c32ea131f315"
   },
   "boom-arc-2.ogg": {
-   "seconds": 0.79,
-   "LUFS": -18.98,
-   "peak4x": -4.27,
-   "onsetMs": 0.083,
+   "seconds": 1.31,
+   "LUFS": -18.97,
+   "peak4x": -4.98,
+   "onsetMs": 0.146,
    "sources": [
-    "396240",
-    "415962"
+    "127845",
+    "145506",
+    "415962",
+    "explosions/debris-glass-2",
+    "explosions/rocket-airburst-2"
    ],
-   "sha256": "43da4849500eb59ba783906789b8bca182a919739dec05ebf03f2b703a90323c"
+   "sha256": "3339cfaf6a01d8282736985ece4ff709b9388d867f969293876b6b2da667fe60"
   },
   "boom-bell-1.ogg": {
    "seconds": 2.42,
@@ -1351,193 +2584,150 @@
    ],
    "sha256": "fa6793ed2242b1396a64543171a324b5cee79a1b547b5f0cfa89db45afe75c82"
   },
-  "boom-lance-1.ogg": {
-   "seconds": 3.34,
-   "LUFS": -15.99,
-   "peak4x": -3.34,
-   "onsetMs": 0.062,
-   "sources": [
-    "415962",
-    "475780",
-    "840628",
-    "vehicles/jet-engine-ext"
-   ],
-   "sha256": "50667ef17ed77b5e2221a865ad7af74b2232fa00d5b8b62d6185c61787af8049"
-  },
-  "boom-1.ogg": {
-   "seconds": 1.91,
-   "LUFS": -18.21,
-   "peak4x": -2.02,
-   "onsetMs": 0.25,
-   "sources": [
-    "475780",
-    "840628"
-   ],
-   "sha256": "b427aafab6161452c9e62298fe36cdae951f9fdfcb481fbd8ee9ca171d5b0feb"
-  },
-  "boom-2.ogg": {
-   "seconds": 1.91,
-   "LUFS": -18.31,
-   "peak4x": -2.1,
-   "onsetMs": 0.25,
-   "sources": [
-    "475780",
-    "840628"
-   ],
-   "sha256": "311c7949dae5cc32444c02dde05548a0e032ab5b4e7af9eebe261b5d3497276d"
-  },
-  "boom-3.ogg": {
-   "seconds": 1.91,
-   "LUFS": -18.34,
-   "peak4x": -2.12,
-   "onsetMs": 0.271,
-   "sources": [
-    "475780",
-    "840628"
-   ],
-   "sha256": "da6b25594a88ccf39a07e13726e9210321ae35ba80caedbccd2031c8e0ad9137"
-  },
   "snap-by-1.ogg": {
-   "seconds": 0.26,
-   "LUFS": -18.98,
-   "peak4x": -2.71,
+   "seconds": 0.45,
+   "LUFS": -19.02,
+   "peak4x": -3.48,
    "onsetMs": 0.021,
    "sources": [
-    "159710"
+    "148840",
+    "423301",
+    "854641"
    ],
-   "sha256": "3f35a22b03bded9d808ae0efcc1852a39587575a560ff97f1cd724b7fbf31d0e"
+   "sha256": "6440d8a37e69e7934679eef770579f493dab117c3b97e1af28a550b0d28ed69d"
   },
   "snap-by-2.ogg": {
-   "seconds": 0.26,
-   "LUFS": -19.0,
-   "peak4x": -3.91,
-   "onsetMs": 0.0,
+   "seconds": 0.45,
+   "LUFS": -18.97,
+   "peak4x": -4.93,
+   "onsetMs": 0.021,
    "sources": [
-    "233044"
+    "148840",
+    "423301",
+    "855654",
+    "explosions/bullet-dirt-3"
    ],
-   "sha256": "0fcf07975d04e4c7235ab28c2b3024a29eea3fd680af1c3a78fd181cf7941ea4"
+   "sha256": "17e302546ba086672ec0624d0dcf3696a04971ff9042c534f419caa60c25c73e"
   },
   "snap-by-3.ogg": {
-   "seconds": 0.26,
-   "LUFS": -19.78,
-   "peak4x": -2.03,
-   "onsetMs": 0.0,
+   "seconds": 0.45,
+   "LUFS": -19.0,
+   "peak4x": -5.35,
+   "onsetMs": 0.021,
    "sources": [
-    "710084"
+    "148840",
+    "423301",
+    "484036"
    ],
-   "sha256": "70b7ba338832da646dbe7f9df26f0ccdfcc70bf7d30b31d695ff7f7c30451c28"
+   "sha256": "44ccac200e91c413ee52c8e9a958df0ab3cf7fcfbefac2746db768a707d762c5"
   },
   "snap-by-4.ogg": {
-   "seconds": 0.26,
-   "LUFS": -19.03,
-   "peak4x": -3.2,
+   "seconds": 0.45,
+   "LUFS": -19.01,
+   "peak4x": -3.16,
    "onsetMs": 0.0,
    "sources": [
-    "723532"
+    "148840",
+    "30932",
+    "423301",
+    "854186"
    ],
-   "sha256": "dc8494f1dd460d8a31e7b8cb8d773041e919866dceeb5ed2af4fc9b5faa36ddc"
+   "sha256": "e6bd4b32843f17cb1955470843829698aab62ee723c4d42c6369b0a1c1e00c7a"
   },
   "far-gun-1.ogg": {
-   "seconds": 0.78,
-   "LUFS": -18.99,
-   "peak4x": -4.68,
-   "onsetMs": 0.354,
+   "seconds": 1.55,
+   "LUFS": -19.06,
+   "peak4x": -2.1,
+   "onsetMs": 0.271,
    "sources": [
-    "567945",
-    "723532"
+    "723532",
+    "vehicles/tank-cannon-distant"
    ],
-   "sha256": "58270c1e1b5d54c25fcd63da4f12f9581e08aae37fb38647627cd7da546b8f0d"
+   "sha256": "8a7865a6a698939a822ea2a9d96239a0684d984f27d3410a6a72e206f0d1a2a4"
   },
   "far-gun-2.ogg": {
-   "seconds": 0.78,
-   "LUFS": -19.25,
-   "peak4x": -2.22,
-   "onsetMs": 0.354,
-   "sources": [
-    "159710",
-    "567945"
-   ],
-   "sha256": "5e1f0d26bf52e4c27d53cab423d176bdf86ee8c98c7f3e980209809ff4cc6fdd"
-  },
-  "far-gun-3.ogg": {
-   "seconds": 0.78,
-   "LUFS": -18.99,
-   "peak4x": -6.67,
-   "onsetMs": 0.146,
-   "sources": [
-    "233044",
-    "567945"
-   ],
-   "sha256": "8dff3585844b79969efbdcea1b68898e7913aaa36ab7641cec17ba6d36f0ea02"
-  },
-  "flak-burst-1.ogg": {
-   "seconds": 1.03,
-   "LUFS": -18.6,
-   "peak4x": -1.94,
-   "onsetMs": 0.0,
-   "sources": [
-    "159710",
-    "164572",
-    "182263",
-    "205126",
-    "30932",
-    "492177",
-    "explosions/rocket-airburst-1"
-   ],
-   "sha256": "de5aaaa3a824fb24b14a62dcf45d7ce4f570c8b5a930a2aeed0c40c266db48e4"
-  },
-  "flak-burst-2.ogg": {
-   "seconds": 1.03,
-   "LUFS": -19.91,
-   "peak4x": -1.95,
-   "onsetMs": 0.125,
-   "sources": [
-    "182263",
-    "205126",
-    "210102",
-    "233044",
-    "30932",
-    "492177",
-    "680841",
-    "explosions/rocket-airburst-2"
-   ],
-   "sha256": "26c707b5fed2170455fc5634ed2fca0f1d48e362fed9bf97c4a6d2ddca5f17a3"
-  },
-  "flak-burst-3.ogg": {
-   "seconds": 1.03,
-   "LUFS": -18.2,
-   "peak4x": -1.89,
+   "seconds": 1.55,
+   "LUFS": -18.98,
+   "peak4x": -3.38,
    "onsetMs": 0.229,
    "sources": [
-    "164572",
+    "723532",
+    "854478",
+    "855608"
+   ],
+   "sha256": "feff151b970a0a1e990d818a69c65f8c60d126348d4c5e40e09b96d54e69f50c"
+  },
+  "far-gun-3.ogg": {
+   "seconds": 1.55,
+   "LUFS": -19.06,
+   "peak4x": -1.93,
+   "onsetMs": 0.188,
+   "sources": [
+    "127845",
+    "567945",
+    "710084"
+   ],
+   "sha256": "91128fb8ac284df189edb29be8576ee201f5ab02cec7f09b99a9217219400c4d"
+  },
+  "flak-burst-1.ogg": {
+   "seconds": 1.65,
+   "LUFS": -16.07,
+   "peak4x": -2.05,
+   "onsetMs": 0.5,
+   "sources": [
+    "127845",
     "182263",
     "205126",
     "210102",
     "30932",
     "492177",
     "680841",
-    "710084",
+    "854478",
     "explosions/rocket-airburst-1"
    ],
-   "sha256": "5cdd48ecfa1d9501cebb81308db8483c8ccd334383aca71a2696c0a798a07024"
+   "sha256": "f41747740887ce1c67698991e85bc1d7f6e5a67b95fae176e433fe4dd3e78645"
   },
-  "flak-burst-4.ogg": {
-   "seconds": 1.03,
-   "LUFS": -18.54,
-   "peak4x": -1.85,
-   "onsetMs": 0.208,
+  "flak-burst-2.ogg": {
+   "seconds": 1.65,
+   "LUFS": -16.32,
+   "peak4x": -1.83,
+   "onsetMs": 0.0,
    "sources": [
-    "164572",
-    "182263",
-    "205126",
-    "210102",
-    "30932",
-    "492177",
-    "680841",
-    "723532",
+    "148840",
+    "162260",
+    "404999",
+    "668071",
     "explosions/rocket-airburst-2"
    ],
-   "sha256": "98c55fceae295f8f9f860d4057faa57724c9cfd31adb0e7b3074e048fee27173"
+   "sha256": "e3106f5dcbd60e902cffcbb492983f1b701b2d9cd17ab789a93d71a79025c0de"
+  },
+  "flak-burst-3.ogg": {
+   "seconds": 1.65,
+   "LUFS": -16.35,
+   "peak4x": -1.81,
+   "onsetMs": 0.0,
+   "sources": [
+    "405504",
+    "516914",
+    "explosions/autocannon-impact-3",
+    "explosions/debris-stone-2",
+    "explosions/rocket-airburst-1"
+   ],
+   "sha256": "bd9d9545c2b811015bad776410dfd4863ba5f60a7377cea15053d8d9f63b4ba5"
+  },
+  "flak-burst-4.ogg": {
+   "seconds": 1.65,
+   "LUFS": -17.35,
+   "peak4x": -1.88,
+   "onsetMs": 0.167,
+   "sources": [
+    "151076",
+    "177556",
+    "318964",
+    "explosions/ricochet-1",
+    "explosions/rocket-airburst-2"
+   ],
+   "sha256": "e23045a7c6e85d6174d27275edb916d27e1e1b9dc9dadde5b7eda118d35a8a24"
   },
   "battery-1.ogg": {
    "seconds": 2.35,
@@ -1610,41 +2800,80 @@
   },
   "outpost-charge-1.ogg": {
    "seconds": 1.7,
-   "LUFS": -18.0,
-   "peak4x": -3.96,
-   "onsetMs": 0.292,
+   "LUFS": -18.07,
+   "peak4x": -1.84,
+   "onsetMs": 0.5,
    "sources": [
-    "125401",
-    "159710",
-    "233044",
-    "415962",
-    "475780",
-    "710084",
-    "723532"
+    "108793",
+    "122103",
+    "163458",
+    "260555",
+    "405504",
+    "406197",
+    "450837",
+    "513351",
+    "755495",
+    "atmosphere/industrial-drone",
+    "atmosphere/industrial-steam-release",
+    "vehicles/breech-heavy-2",
+    "vehicles/tank-engine-rev"
    ],
-   "sha256": "1720228797609350b48018ad425e26ff5ada6c795785470b59ee3b6f30fbe34f"
+   "sha256": "5cddaccf4b79ecb7f5ba327321506c067e253c69668952a3f5b734e5e1b75d53"
   },
   "charge-1.ogg": {
    "seconds": 1.94,
-   "LUFS": -21.01,
-   "peak4x": -8.64,
-   "onsetMs": 0.167,
+   "LUFS": -21.0,
+   "peak4x": -6.02,
+   "onsetMs": 0.75,
    "sources": [
-    "125401",
-    "415962"
+    "108793",
+    "122103",
+    "370344",
+    "386798",
+    "513351",
+    "755495",
+    "atmosphere/church-bell-toll",
+    "atmosphere/industrial-drone",
+    "atmosphere/industrial-steam-release",
+    "vehicles/tank-engine-rev"
    ],
-   "sha256": "603d2b9648e3ecc82d2aa0ef609ed26a305bbf0ff138dd0b680456184c79ea6c"
+   "sha256": "59fcb31207988d6f1ee259d1cfbbbb75ae6ae3fc52b9fbc29d3e335203cc0b88"
   },
   "charge-2.ogg": {
    "seconds": 1.94,
-   "LUFS": -21.0,
-   "peak4x": -7.66,
-   "onsetMs": 0.25,
+   "LUFS": -20.98,
+   "peak4x": -7.48,
+   "onsetMs": 0.896,
    "sources": [
-    "125401",
-    "415962"
+    "108793",
+    "122103",
+    "145506",
+    "415962",
+    "513351",
+    "755495",
+    "atmosphere/industrial-drone",
+    "atmosphere/industrial-steam-release",
+    "vehicles/hatch-tank-close",
+    "vehicles/tank-engine-rev",
+    "vehicles/tank-turret-traverse"
    ],
-   "sha256": "c0b62115379fee0192b6e6bfe3b73b302e06a7fbac2deda87dceded66a7780d0"
+   "sha256": "d9ba8dd86b732a381958b93b0191e14744027cfcb8ffe5ccce4ccc85caf4ba7a"
+  },
+  "bell-ticks-1.ogg": {
+   "seconds": 1.62,
+   "LUFS": -21.99,
+   "peak4x": -9.71,
+   "onsetMs": 0.167,
+   "sources": [
+    "108793",
+    "122103",
+    "386798",
+    "513351",
+    "atmosphere/church-bell-toll",
+    "atmosphere/industrial-creak-clank",
+    "vehicles/hatch-tank-close"
+   ],
+   "sha256": "c1ea6ee28830396da871a0cf7c9973be14442d3657ad728e36fefdc0d5ed0e3a"
   },
   "rumble-up-1.ogg": {
    "seconds": 1.48,
@@ -1674,139 +2903,177 @@
    ],
    "sha256": "34e65e214a02d0845502d65dca6f32428c08c351b69c67b71f325baddafde4f5"
   },
-  "bell-ticks-1.ogg": {
-   "seconds": 1.62,
-   "LUFS": -22.0,
-   "peak4x": -7.13,
-   "onsetMs": 0.125,
-   "sources": [
-    "122103",
-    "164572",
-    "370344",
-    "406197",
-    "725401",
-    "755495"
-   ],
-   "sha256": "499f8fb0628b9f7a9de462cfa75b92fe5f246f73b4d99406f7bfc4a0ca4706b4"
-  },
   "step-mite-1.ogg": {
-   "seconds": 0.15,
-   "LUFS": -27.96,
-   "peak4x": -15.28,
-   "onsetMs": 0.021,
-   "sources": [
-    "144444",
-    "205126"
-   ],
-   "sha256": "bd68230e94bc2393006e9a4f46a9a474fa748e4f0286fcb4174434839f8fec9d"
-  },
-  "step-mite-2.ogg": {
-   "seconds": 0.15,
-   "LUFS": -28.01,
-   "peak4x": -11.73,
-   "onsetMs": 0.146,
-   "sources": [
-    "144444",
-    "205126"
-   ],
-   "sha256": "97193002b150d8c0dfc9f5c2f83a5f282d24690fdc9a1a04a069fd15fe8bed3b"
-  },
-  "step-mite-3.ogg": {
-   "seconds": 0.15,
-   "LUFS": -28.01,
-   "peak4x": -14.7,
-   "onsetMs": 0.188,
-   "sources": [
-    "144444",
-    "205126"
-   ],
-   "sha256": "fca93b9bf3f70668941b487bd47ebcda0bf1f91b651feaaf61ab9b654bc67baf"
-  },
-  "step-gallop-1.ogg": {
-   "seconds": 0.37,
-   "LUFS": -24.98,
-   "peak4x": -9.16,
-   "onsetMs": 0.125,
-   "sources": [
-    "386798",
-    "755495",
-    "explosions/bullet-dirt-1"
-   ],
-   "sha256": "b06ced4650b3a128499d4639041005a9ffbaf3c3c3e88f4486bd433d427d703d"
-  },
-  "step-gallop-2.ogg": {
-   "seconds": 0.37,
-   "LUFS": -24.98,
-   "peak4x": -8.63,
+   "seconds": 0.32,
+   "LUFS": -28.02,
+   "peak4x": -12.11,
    "onsetMs": 0.083,
    "sources": [
-    "370344",
+    "144444",
     "386798",
-    "755495",
-    "explosions/bullet-dirt-2"
+    "489924",
+    "explosions/bullet-dirt-1",
+    "vehicles/jeep-tyres-gravel"
    ],
-   "sha256": "9ff57443fdcf56d9b17ec3e26eb2be58bfb9b73f8f79d1342d6f7cb235580cae"
+   "sha256": "80a8b2048f1d672dad0c49fd8ecb70e6e5b574414362f27b62139314b7066d3a"
   },
-  "step-gallop-3.ogg": {
-   "seconds": 0.37,
-   "LUFS": -25.01,
-   "peak4x": -8.09,
-   "onsetMs": 0.146,
-   "sources": [
-    "386798",
-    "725401",
-    "755495",
-    "explosions/bullet-dirt-3"
-   ],
-   "sha256": "dafd22587c7146770096c8298a425ae74798543f5c2604bcfa2f431395fc70e5"
-  },
-  "step-walk-1.ogg": {
-   "seconds": 0.31,
-   "LUFS": -24.98,
-   "peak4x": -8.57,
-   "onsetMs": 0.125,
-   "sources": [
-    "122103",
-    "386798",
-    "explosions/bullet-dirt-1"
-   ],
-   "sha256": "6b88bc4a8c43dc934e98dde91e67903ffdc4554f20839ad50251d19db2d7561f"
-  },
-  "step-walk-2.ogg": {
-   "seconds": 0.31,
-   "LUFS": -24.96,
-   "peak4x": -7.91,
+  "step-mite-2.ogg": {
+   "seconds": 0.32,
+   "LUFS": -27.97,
+   "peak4x": -11.21,
    "onsetMs": 0.0,
    "sources": [
+    "108793",
+    "144444",
     "386798",
-    "755495",
+    "489924",
     "explosions/bullet-dirt-2"
    ],
-   "sha256": "80732014944c327fa05cc1964b35ac1467c40f707f60de851a74461fca848b41"
+   "sha256": "d35e63638c9c4ceeddfceccc9b4b879cb7f0190123a6d56c9ab45a6064433bce"
+  },
+  "step-mite-3.ogg": {
+   "seconds": 0.32,
+   "LUFS": -27.99,
+   "peak4x": -10.59,
+   "onsetMs": 0.333,
+   "sources": [
+    "144444",
+    "386798",
+    "489924",
+    "explosions/bullet-dirt-3",
+    "explosions/bullet-stone-1"
+   ],
+   "sha256": "f025676e0bdd1c188b4d6ca740823d4ce0bcd35089a19323a79d0ddb3e875a4f"
+  },
+  "step-gallop-1.ogg": {
+   "seconds": 0.65,
+   "LUFS": -25.01,
+   "peak4x": -8.92,
+   "onsetMs": 0.125,
+   "sources": [
+    "108793",
+    "144444",
+    "386798",
+    "489924",
+    "atmosphere/industrial-steam-release",
+    "explosions/bullet-dirt-2",
+    "explosions/bullet-dirt-3",
+    "explosions/bullet-stone-2",
+    "explosions/bullet-stone-3",
+    "explosions/debris-stone-1",
+    "explosions/debris-stone-2",
+    "vehicles/hatch-tank-open",
+    "vehicles/jeep-suspension-rattle"
+   ],
+   "sha256": "2b2bfe292fdc96b99e254ef2aa2200f3ad64aee4fafba68346deb3fd65f92bd2"
+  },
+  "step-gallop-2.ogg": {
+   "seconds": 0.65,
+   "LUFS": -24.98,
+   "peak4x": -9.25,
+   "onsetMs": 0.271,
+   "sources": [
+    "370344",
+    "386798",
+    "680841",
+    "explosions/bullet-dirt-1",
+    "explosions/bullet-dirt-4",
+    "explosions/bullet-stone-1",
+    "explosions/bullet-stone-2",
+    "explosions/debris-stone-1",
+    "explosions/debris-stone-2",
+    "vehicles/breech-heavy-2",
+    "vehicles/hatch-tank-close",
+    "vehicles/hatch-tank-open",
+    "vehicles/jeep-tyres-gravel"
+   ],
+   "sha256": "bac6ff8c20d86ed93d90d9b3adf02ddc521861a9b55ec62a16734b0375ec762a"
+  },
+  "step-gallop-3.ogg": {
+   "seconds": 0.65,
+   "LUFS": -24.97,
+   "peak4x": -9.78,
+   "onsetMs": 0.271,
+   "sources": [
+    "370344",
+    "386798",
+    "680841",
+    "explosions/bullet-dirt-1",
+    "explosions/bullet-dirt-4",
+    "explosions/bullet-stone-1",
+    "explosions/bullet-stone-2",
+    "explosions/debris-stone-1",
+    "explosions/debris-stone-2",
+    "vehicles/breech-heavy-2",
+    "vehicles/hatch-tank-close",
+    "vehicles/hatch-tank-open",
+    "vehicles/jeep-tyres-gravel"
+   ],
+   "sha256": "46ec9933c2b7bbf12beb819babcbf2656ef32b87643bfecd795016f6ba8e1b40"
+  },
+  "step-walk-1.ogg": {
+   "seconds": 0.55,
+   "LUFS": -24.99,
+   "peak4x": -8.48,
+   "onsetMs": 0.375,
+   "sources": [
+    "370344",
+    "386798",
+    "explosions/bullet-dirt-1",
+    "explosions/bullet-stone-1",
+    "explosions/debris-stone-1",
+    "vehicles/hatch-tank-close",
+    "vehicles/jeep-tyres-gravel"
+   ],
+   "sha256": "788bf4a64c7618c48b8a8adc6273689293064415c09064ca753b96a3923080c5"
+  },
+  "step-walk-2.ogg": {
+   "seconds": 0.55,
+   "LUFS": -24.97,
+   "peak4x": -7.21,
+   "onsetMs": 0.042,
+   "sources": [
+    "144444",
+    "386798",
+    "explosions/bullet-dirt-2",
+    "explosions/bullet-stone-2",
+    "explosions/debris-stone-2",
+    "vehicles/jeep-suspension-rattle"
+   ],
+   "sha256": "9a9fd08f5b64da1edd537467175104c57481d76078eed75a446f40331456f963"
   },
   "step-walk-3.ogg": {
-   "seconds": 0.31,
+   "seconds": 0.55,
    "LUFS": -24.98,
-   "peak4x": -8.27,
-   "onsetMs": 0.188,
+   "peak4x": -5.45,
+   "onsetMs": 0.083,
    "sources": [
+    "108793",
     "386798",
-    "725401",
-    "explosions/bullet-dirt-3"
+    "489924",
+    "atmosphere/industrial-steam-release",
+    "explosions/bullet-dirt-3",
+    "explosions/bullet-stone-3",
+    "explosions/debris-stone-1"
    ],
-   "sha256": "7840b08258da128cee39a6fbb7b74fab132bb83b896ca7e4cd2a611e81e3a5ac"
+   "sha256": "7763538f38b9ac0ba209b99d56ed7adeb3054fe4257ed3fd604085967b47a4a7"
   },
   "step-walk-4.ogg": {
-   "seconds": 0.31,
+   "seconds": 0.55,
    "LUFS": -25.0,
-   "peak4x": -9.19,
-   "onsetMs": 0.167,
+   "peak4x": -9.4,
+   "onsetMs": 0.271,
    "sources": [
-    "122103",
     "386798",
-    "explosions/bullet-dirt-1"
+    "680841",
+    "explosions/bullet-dirt-4",
+    "explosions/bullet-stone-1",
+    "explosions/bullet-stone-2",
+    "explosions/debris-stone-2",
+    "vehicles/breech-heavy-2",
+    "vehicles/jeep-tyres-gravel"
    ],
-   "sha256": "8bbaf977ea22b6cca6f1046ec69a80bccca8a63bb07362dc57d32f417bb86500"
+   "sha256": "d4244452f17a96ec0052acfc29750bb5de73c61d9fa7e3e3938703c0679185f4"
   },
   "step-heavy-1.ogg": {
    "seconds": 0.78,
@@ -1989,52 +3256,6 @@
    ],
    "sha256": "1aaa13a36a5b279ee918568f16a91cc15a3958ac06cb9acd2a7b1d8f18006629"
   },
-  "death-1.ogg": {
-   "seconds": 0.86,
-   "LUFS": -20.97,
-   "peak4x": -3.32,
-   "onsetMs": 0.0,
-   "sources": [
-    "125401",
-    "144444",
-    "164572",
-    "386798",
-    "562198",
-    "explosions/debris-glass-1"
-   ],
-   "sha256": "de3bc2d8a30424a3219cdf9190d62aa37080b05df834c55421358aa0d606984b"
-  },
-  "death-2.ogg": {
-   "seconds": 0.86,
-   "LUFS": -20.95,
-   "peak4x": -3.99,
-   "onsetMs": 0.0,
-   "sources": [
-    "125401",
-    "144444",
-    "164572",
-    "386798",
-    "562198",
-    "explosions/debris-glass-2"
-   ],
-   "sha256": "9dade1b838991745e03e4fe5de0db7ea202e51c2a58fc0ed5ad0cc40c1e4ede2"
-  },
-  "death-3.ogg": {
-   "seconds": 0.86,
-   "LUFS": -21.01,
-   "peak4x": -3.07,
-   "onsetMs": 0.021,
-   "sources": [
-    "125401",
-    "144444",
-    "164572",
-    "386798",
-    "562198",
-    "explosions/debris-glass-1",
-    "explosions/debris-glass-2"
-   ],
-   "sha256": "b16b14fc452bdc7d6ef45447dd11c8dce0e3ec478fee1aa9209ca7f61f4d15cb"
-  },
   "death-boss-1.ogg": {
    "seconds": 7.24,
    "LUFS": -16.08,
@@ -2062,193 +3283,208 @@
    "sha256": "c43e96df8814524a6dc737b60960fe079feb1a4d19435040c0e772d23f9ea63f"
   },
   "windup-1.ogg": {
-   "seconds": 0.61,
-   "LUFS": -24.03,
-   "peak4x": -11.38,
-   "onsetMs": 0.271,
+   "seconds": 0.92,
+   "LUFS": -24.0,
+   "peak4x": -11.23,
+   "onsetMs": 0.167,
    "sources": [
-    "122103",
-    "125401",
     "370344",
-    "611356",
-    "725401"
+    "386798",
+    "513351",
+    "vehicles/tank-engine-rev",
+    "vehicles/tank-turret-traverse"
    ],
-   "sha256": "131a19fbae3b15bc83e183dfa3c3b3a5ed850aae3ee5d0923c2a34a90ef24f0b"
+   "sha256": "0497051829eab0c6d5fe7fa7dcd7207262888eb389336592ee425244e506c6af"
   },
   "windup-2.ogg": {
-   "seconds": 0.61,
-   "LUFS": -23.99,
-   "peak4x": -12.25,
+   "seconds": 0.92,
+   "LUFS": -24.02,
+   "peak4x": -11.89,
    "onsetMs": 0.167,
    "sources": [
-    "125401",
     "370344",
-    "611356",
-    "725401"
+    "386798",
+    "513351",
+    "vehicles/hatch-tank-close",
+    "vehicles/hatch-tank-open"
    ],
-   "sha256": "3fdda49b019d96fed29620261a46eb8bbabb6e2a781bafb81def221e51920df8"
+   "sha256": "0f7b30eb4b5b48412586a77216f0a5a83950a8c15caf211f3410391e3ee4a144"
   },
   "blade-1.ogg": {
-   "seconds": 0.63,
-   "LUFS": -21.05,
-   "peak4x": -7.28,
-   "onsetMs": 0.167,
+   "seconds": 1.07,
+   "LUFS": -21.01,
+   "peak4x": -6.46,
+   "onsetMs": 0.438,
    "sources": [
-    "164572",
-    "562198",
-    "725401"
+    "108793",
+    "244926",
+    "614062",
+    "680841",
+    "812592",
+    "atmosphere/wind-gust-swell"
    ],
-   "sha256": "370ce762b281d227557a3c7af5f4690f1fc4df00cdc737753cb985cfa37eb817"
+   "sha256": "beb68fe49f6a16e910e6e4dc9f431d913f3d1dc6f324d9eca0552a9300688899"
   },
   "blade-2.ogg": {
-   "seconds": 0.63,
-   "LUFS": -21.04,
-   "peak4x": -8.08,
-   "onsetMs": 0.125,
-   "sources": [
-    "164572",
-    "370344",
-    "562198"
-   ],
-   "sha256": "4f728732c4fa8ef3eb38be90e138dc4b98a3745f902d318c1f4b1e8baaf1a728"
-  },
-  "bite-1.ogg": {
-   "seconds": 0.23,
-   "LUFS": -23.01,
-   "peak4x": -8.43,
-   "onsetMs": 0.125,
-   "sources": [
-    "144444",
-    "755495",
-    "explosions/debris-wood-1"
-   ],
-   "sha256": "a37449773229bb5f7b7ee8f175663d6e5482d813cb908b2c071086ab415e4da3"
-  },
-  "bite-2.ogg": {
-   "seconds": 0.23,
-   "LUFS": -23.02,
-   "peak4x": -10.85,
-   "onsetMs": 0.104,
-   "sources": [
-    "144444",
-    "370344",
-    "explosions/debris-wood-1"
-   ],
-   "sha256": "d29e16127ce55864c23fa3c17d2aceaa78661f40032433fda62c93994fab0b66"
-  },
-  "bite-3.ogg": {
-   "seconds": 0.23,
-   "LUFS": -22.97,
-   "peak4x": -11.11,
-   "onsetMs": 0.125,
-   "sources": [
-    "144444",
-    "725401",
-    "explosions/debris-wood-1"
-   ],
-   "sha256": "dc4cfa20ca22c80ae781234b3d2f312f10716d4d419a26f588601ce821e83e7e"
-  },
-  "drill-1.ogg": {
-   "seconds": 1.32,
-   "LUFS": -19.99,
-   "peak4x": -10.13,
-   "onsetMs": 0.146,
-   "sources": [
-    "125401",
-    "611356",
-    "755495",
-    "explosions/bullet-stone-1",
-    "explosions/bullet-stone-2",
-    "explosions/bullet-stone-3"
-   ],
-   "sha256": "aeacaf13ca64b49df83a12a3063a63e3ce636b119d2ab36a18e6c55a0ad74e84"
-  },
-  "ram-1.ogg": {
-   "seconds": 2.09,
-   "LUFS": -18.99,
-   "peak4x": -5.29,
-   "onsetMs": 0.417,
-   "sources": [
-    "122103",
-    "370344",
-    "406197",
-    "667277",
-    "725401",
-    "755495",
-    "atmosphere/industrial-creak-clank"
-   ],
-   "sha256": "7ab7aaf4431505e4b33bba2809b8f9ac9e0b9dbd0137497950bf15e83f9f02fe"
-  },
-  "jet-1.ogg": {
-   "seconds": 1.15,
-   "LUFS": -20.02,
-   "peak4x": -8.79,
-   "onsetMs": 0.312,
-   "sources": [
-    "348767",
-    "vehicles/jet-afterburner-lightoff",
-    "vehicles/jet-engine-ext"
-   ],
-   "sha256": "45c087e7a0b272dfe97eaf03457b891197c02049db5637c5d1162134dc4ce551"
-  },
-  "jet-2.ogg": {
-   "seconds": 1.15,
-   "LUFS": -20.0,
-   "peak4x": -8.45,
-   "onsetMs": 0.229,
-   "sources": [
-    "348767",
-    "vehicles/jet-afterburner-lightoff",
-    "vehicles/jet-engine-ext"
-   ],
-   "sha256": "0950b0528abc482217d70a951d25b2b89f675a07ac5e61e3fe33dd8c914ddc20"
-  },
-  "scrape-1.ogg": {
-   "seconds": 0.58,
-   "LUFS": -21.99,
-   "peak4x": -11.46,
+   "seconds": 1.07,
+   "LUFS": -20.98,
+   "peak4x": -7.66,
    "onsetMs": 0.604,
    "sources": [
-    "144444",
+    "164572",
+    "182263",
+    "260555",
+    "406197",
     "680841",
-    "725401",
-    "atmosphere/industrial-creak-clank",
-    "explosions/debris-glass-2",
-    "explosions/debris-metal-2"
+    "755495",
+    "atmosphere/wind-gust-swell"
    ],
-   "sha256": "545fd0b478b8a6b0c70f9763958d08ffaff01edc7cf046eacbc901c43f0d3279"
+   "sha256": "502d6d22a295e3b3a67c34b14b5612daaa288a9e65d205b378e53d11b5a8f6e4"
+  },
+  "bite-1.ogg": {
+   "seconds": 0.48,
+   "LUFS": -22.97,
+   "peak4x": -7.96,
+   "onsetMs": 0.25,
+   "sources": [
+    "489924",
+    "513351",
+    "explosions/debris-wood-1",
+    "vehicles/hatch-tank-close"
+   ],
+   "sha256": "603c8819f37fb7231307be964b78e295fd471dc15739190f2b2aeb9488446728"
+  },
+  "bite-2.ogg": {
+   "seconds": 0.48,
+   "LUFS": -23.01,
+   "peak4x": -8.38,
+   "onsetMs": 0.229,
+   "sources": [
+    "108793",
+    "144444",
+    "386798",
+    "explosions/debris-wood-2"
+   ],
+   "sha256": "c7bfe3b47e29d9decdf511e5c638e1fc067800bfcabe6074dd91f68faba3ac6d"
+  },
+  "bite-3.ogg": {
+   "seconds": 0.48,
+   "LUFS": -22.98,
+   "peak4x": -11.69,
+   "onsetMs": 0.229,
+   "sources": [
+    "122103",
+    "755495",
+    "812592",
+    "explosions/debris-wood-1",
+    "vehicles/breech-heavy-2"
+   ],
+   "sha256": "e76928c6b02db3268076643ae5c1b79aa5025524931f255c161403cacc6a83f7"
+  },
+  "drill-1.ogg": {
+   "seconds": 2.26,
+   "LUFS": -19.99,
+   "peak4x": -6.2,
+   "onsetMs": 0.167,
+   "sources": [
+    "108793",
+    "611356",
+    "explosions/debris-stone-1",
+    "explosions/debris-stone-2",
+    "vehicles/breech-heavy-2",
+    "vehicles/hatch-tank-close",
+    "vehicles/jeep-tyres-gravel",
+    "vehicles/tank-engine-rev",
+    "vehicles/tank-turret-traverse"
+   ],
+   "sha256": "57bc459f76bae3f920440e40cfdfe9a8ec74d992a6b01597d5909cafd60d7dd7"
+  },
+  "ram-1.ogg": {
+   "seconds": 2.34,
+   "LUFS": -19.0,
+   "peak4x": -6.48,
+   "onsetMs": 0.667,
+   "sources": [
+    "386798",
+    "406197",
+    "explosions/debris-stone-2",
+    "vehicles/jeep-skid-gravel",
+    "vehicles/jeep-suspension-rattle",
+    "vehicles/jeep-tyres-gravel",
+    "vehicles/tank-engine-rev",
+    "vehicles/tank-turret-traverse"
+   ],
+   "sha256": "f95c8c138e4190a262a529788f662482833c05f8a1ba8f34448051d27cada631"
+  },
+  "jet-1.ogg": {
+   "seconds": 1.48,
+   "LUFS": -20.02,
+   "peak4x": -6.45,
+   "onsetMs": 0.104,
+   "sources": [
+    "244926",
+    "348767",
+    "vehicles/feed-tray-clack",
+    "vehicles/jet-afterburner-lightoff",
+    "vehicles/vehicle-burning-1"
+   ],
+   "sha256": "4b0912a1aa33c85ef8a9aeee481aaf6c526a092e78e3566401360e7fe11c3b6e"
+  },
+  "jet-2.ogg": {
+   "seconds": 1.48,
+   "LUFS": -20.0,
+   "peak4x": -5.83,
+   "onsetMs": 0.25,
+   "sources": [
+    "260555",
+    "450837",
+    "513351",
+    "vehicles/jet-afterburner-lightoff",
+    "vehicles/vehicle-burning-2"
+   ],
+   "sha256": "8828a6946f957c42c4cc12cbfc893a04396ed95db45347edf6bfbb147c127ed1"
+  },
+  "scrape-1.ogg": {
+   "seconds": 0.87,
+   "LUFS": -22.0,
+   "peak4x": -11.24,
+   "onsetMs": 0.333,
+   "sources": [
+    "164572",
+    "680841",
+    "812592",
+    "atmosphere/industrial-creak-clank",
+    "vehicles/tank-turret-traverse"
+   ],
+   "sha256": "af6d4a54a854957b963ed3ef5c065c1c6be93b2511ec5429969a0c263fcf7ae8"
   },
   "scrape-2.ogg": {
-   "seconds": 0.58,
-   "LUFS": -22.0,
-   "peak4x": -11.75,
-   "onsetMs": 1.271,
+   "seconds": 0.87,
+   "LUFS": -21.99,
+   "peak4x": -11.01,
+   "onsetMs": 0.25,
    "sources": [
-    "144444",
-    "164572",
+    "513351",
     "680841",
-    "725401",
+    "812592",
     "atmosphere/industrial-creak-clank",
-    "explosions/debris-glass-2",
-    "explosions/debris-metal-2"
+    "vehicles/tank-turret-traverse"
    ],
-   "sha256": "9a14ca8b92409c17f6cd38fb1eeda35caab79809a150f7bea46bd6cc9fe6336b"
+   "sha256": "83fc903bdd5abb352447e765b6c4e92e6c2b55c160bc2dca6e0806e7a30998de"
   },
   "scrape-3.ogg": {
-   "seconds": 0.58,
-   "LUFS": -21.99,
-   "peak4x": -11.95,
-   "onsetMs": 1.604,
+   "seconds": 0.87,
+   "LUFS": -21.98,
+   "peak4x": -12.14,
+   "onsetMs": 0.229,
    "sources": [
-    "144444",
-    "164572",
+    "489924",
     "680841",
-    "725401",
+    "755495",
     "atmosphere/industrial-creak-clank",
-    "explosions/debris-glass-2",
-    "explosions/debris-metal-2"
+    "vehicles/tank-turret-traverse"
    ],
-   "sha256": "e0075f0b6df6e62f935b3bdf7197b0f80fba0081f03990d6d0c2484b21346e2a"
+   "sha256": "e308f3f684ea8c99b632650acf34ddbf7f82580e3b8774e34c107ebb243af15c"
   },
   "groan-1.ogg": {
    "seconds": 1.47,
@@ -2295,74 +3531,130 @@
    "sha256": "5bdd5faffef92fb16a9b1537f5021373d85a20bc72d6ad931d2e25cbca104fbf"
   },
   "hatch-1.ogg": {
-   "seconds": 0.86,
-   "LUFS": -20.98,
-   "peak4x": -8.97,
-   "onsetMs": 0.188,
+   "seconds": 1.45,
+   "LUFS": -21.02,
+   "peak4x": -5.67,
+   "onsetMs": 0.542,
    "sources": [
-    "122103",
-    "348767",
+    "386798",
     "406197",
-    "725401"
+    "atmosphere/industrial-steam-release",
+    "vehicles/hatch-tank-open"
    ],
-   "sha256": "58a1b802a3f9fffe32a5c72563a56931b2ebc91a1f91fefbf77ecff4b92fa179"
+   "sha256": "6cb065d4371f70d8e42c54be05a56f7bd4c21cade8d06213c1d2df7d4283942f"
   },
   "hatch-2.ogg": {
-   "seconds": 0.86,
-   "LUFS": -21.0,
-   "peak4x": -8.91,
-   "onsetMs": 0.188,
+   "seconds": 1.45,
+   "LUFS": -20.99,
+   "peak4x": -8.44,
+   "onsetMs": 0.25,
    "sources": [
-    "122103",
-    "348767",
-    "406197",
-    "725401"
+    "513351",
+    "atmosphere/industrial-steam-release",
+    "vehicles/breech-heavy-2",
+    "vehicles/hatch-canopy-close"
    ],
-   "sha256": "3bc506215aac69263b10d693934dbb60a4235e4fadda74086b076a8dc64256a9"
+   "sha256": "56d8dd371f907f6001ed17271914a1810643903609ae4c6c9c76a622d84b48ef"
   },
   "part-break-1.ogg": {
-   "seconds": 1.24,
+   "seconds": 1.56,
    "LUFS": -18.99,
-   "peak4x": -2.26,
-   "onsetMs": 0.125,
+   "peak4x": -2.71,
+   "onsetMs": 0.167,
    "sources": [
-    "122103",
-    "144444",
     "164572",
-    "562198",
-    "explosions/debris-glass-2",
-    "explosions/debris-metal-2"
+    "318964",
+    "812592",
+    "854641",
+    "atmosphere/industrial-creak-clank",
+    "explosions/debris-glass-1",
+    "vehicles/hatch-tank-close"
    ],
-   "sha256": "61c1edd754b685ee33c6c72ee38eadd234580342d4fc39b07becc37184e5222a"
+   "sha256": "3a85673a4304cb4b1af9228647128bc5e976a3f766a37fe86fef731c91da61ec"
   },
   "part-break-2.ogg": {
-   "seconds": 1.24,
-   "LUFS": -19.04,
-   "peak4x": -1.74,
-   "onsetMs": 0.208,
+   "seconds": 1.56,
+   "LUFS": -18.98,
+   "peak4x": -4.55,
+   "onsetMs": 0.146,
    "sources": [
-    "122103",
-    "144444",
-    "164572",
+    "163458",
+    "205126",
+    "406197",
     "562198",
+    "atmosphere/industrial-creak-clank",
+    "atmosphere/industrial-steam-release",
     "explosions/debris-glass-2",
     "explosions/debris-metal-2"
    ],
-   "sha256": "5f3a72ed8c3d483e73e4771e7242028bdafde298137dece5d687be170f360a99"
+   "sha256": "1c3af268cfc80b8e655a68646f3780f53b85acb4f011fe4d42e8ad444fd45170"
   },
   "part-break-3.ogg": {
-   "seconds": 1.24,
-   "LUFS": -19.07,
-   "peak4x": -1.48,
+   "seconds": 1.56,
+   "LUFS": -18.99,
+   "peak4x": -5.03,
+   "onsetMs": 0.625,
+   "sources": [
+    "144444",
+    "164572",
+    "386798",
+    "450837",
+    "492177",
+    "atmosphere/industrial-creak-clank",
+    "explosions/debris-glass-1",
+    "explosions/debris-glass-2",
+    "vehicles/hatch-tank-open"
+   ],
+   "sha256": "9bf5a05f7b6637217de1281203322e4e54f55911f506984f285f0cbe2d195c01"
+  },
+  "death-1.ogg": {
+   "seconds": 1.34,
+   "LUFS": -21.01,
+   "peak4x": -5.2,
+   "onsetMs": 0.188,
+   "sources": [
+    "144444",
+    "318964",
+    "386798",
+    "explosions/debris-glass-1",
+    "explosions/debris-stone-1",
+    "explosions/debris-wood-1",
+    "vehicles/hatch-tank-close"
+   ],
+   "sha256": "341cb8a88cfa8d0186e6aaa9f3bb10150d3beb3cb029c293ccc15e96789a719f"
+  },
+  "death-2.ogg": {
+   "seconds": 1.34,
+   "LUFS": -20.98,
+   "peak4x": -6.11,
    "onsetMs": 0.104,
    "sources": [
-    "122103",
-    "144444",
-    "562198",
+    "205126",
+    "406197",
+    "489924",
     "explosions/debris-glass-2",
-    "explosions/debris-metal-2"
+    "explosions/debris-stone-2",
+    "explosions/debris-wood-2",
+    "vehicles/breech-heavy-2"
    ],
-   "sha256": "d62f51768259f6b9617137db3347dc5a42553976359fa4f3f90ec64864808bdb"
+   "sha256": "5a4c544241441517589bfb2d0d794f3d4e0082a3470c36844a26c27fa5988307"
+  },
+  "death-3.ogg": {
+   "seconds": 1.34,
+   "LUFS": -20.97,
+   "peak4x": -2.25,
+   "onsetMs": 0.083,
+   "sources": [
+    "144444",
+    "164572",
+    "386798",
+    "396240",
+    "explosions/debris-glass-1",
+    "explosions/debris-stone-1",
+    "explosions/debris-wood-1",
+    "vehicles/hatch-tank-open"
+   ],
+   "sha256": "5f1f7341ac304429272a862d48823d3345bc2ee0b43d1acf2abf49373529d50b"
   },
   "foundation-1.ogg": {
    "seconds": 0.62,
@@ -2394,39 +3686,6 @@
    ],
    "sha256": "17628ae9fba6e165027ec6463fc9470fb0cae0c3b706f1774d3a0e5aa5d60390"
   },
-  "weld-1.ogg": {
-   "seconds": 0.56,
-   "LUFS": -23.99,
-   "peak4x": -13.91,
-   "onsetMs": 0.062,
-   "sources": [
-    "396240",
-    "415962"
-   ],
-   "sha256": "3967919115e3d51be9709c78ab8fa5932b8761bb9a2d331d4f3f28001fdb7717"
-  },
-  "weld-2.ogg": {
-   "seconds": 0.56,
-   "LUFS": -24.01,
-   "peak4x": -9.42,
-   "onsetMs": 0.146,
-   "sources": [
-    "396240",
-    "415962"
-   ],
-   "sha256": "aa6551504b825f8cb16b021a30b17af68a1bfd25670987104acd01e70d54df50"
-  },
-  "weld-3.ogg": {
-   "seconds": 0.56,
-   "LUFS": -23.98,
-   "peak4x": -12.04,
-   "onsetMs": 0.0,
-   "sources": [
-    "396240",
-    "415962"
-   ],
-   "sha256": "0e61757a3b5ab0b65871483cdaf75ca8051e9d9ed7b153199614356795685b6c"
-  },
   "crane-land-1.ogg": {
    "seconds": 1.25,
    "LUFS": -18.02,
@@ -2455,54 +3714,38 @@
    "sha256": "837c4c06cc238c23d0b325ad382a18877631aff9bf2a0545c85b5e070880fe79"
   },
   "servo-run-1.ogg": {
-   "seconds": 0.57,
-   "LUFS": -22.0,
-   "peak4x": -10.1,
-   "onsetMs": 0.167,
+   "seconds": 0.72,
+   "LUFS": -21.99,
+   "peak4x": -9.89,
+   "onsetMs": 0.208,
    "sources": [
     "122103",
-    "125401",
-    "611356",
-    "725401"
+    "513351",
+    "vehicles/hatch-canopy-close",
+    "vehicles/hatch-tank-close",
+    "vehicles/tank-engine-rev",
+    "vehicles/tank-turret-stop",
+    "vehicles/tank-turret-traverse"
    ],
-   "sha256": "fc089b6483f8814686da29fadee1491e6749deb0c7244bee8865bb5edf347e32"
+   "sha256": "c4e330f5aaad06c311facb88cfc1e0cb3b7adb3604c07fd8209f4e614705f267"
   },
   "gun-boot-1.ogg": {
-   "seconds": 1.32,
+   "seconds": 1.63,
    "LUFS": -20.99,
-   "peak4x": -9.33,
-   "onsetMs": 0.0,
+   "peak4x": -7.87,
+   "onsetMs": 0.188,
    "sources": [
-    "125401",
+    "108793",
     "370344",
-    "611356",
-    "755495"
+    "386798",
+    "406197",
+    "atmosphere/industrial-steam-release",
+    "vehicles/breech-heavy-1",
+    "vehicles/breech-heavy-2",
+    "vehicles/tank-engine-rev",
+    "vehicles/tank-turret-traverse"
    ],
-   "sha256": "729435558c30eeba3626944302acee35da78d9190811dea88747877d88d30c4c"
-  },
-  "arc-zap-1.ogg": {
-   "seconds": 0.39,
-   "LUFS": -22.02,
-   "peak4x": -11.73,
-   "onsetMs": 0.0,
-   "sources": [
-    "136542",
-    "396240",
-    "415962"
-   ],
-   "sha256": "39d2e888d82baf5cc9655277f6e33e3f71017160b6767b1cb4e92b43fa377183"
-  },
-  "arc-zap-2.ogg": {
-   "seconds": 0.39,
-   "LUFS": -22.01,
-   "peak4x": -11.37,
-   "onsetMs": 0.0,
-   "sources": [
-    "136542",
-    "396240",
-    "415962"
-   ],
-   "sha256": "ab5ebc7d3296a7e728422fb08f08286ddfb2b1cc36aa9733ec74808e78046c71"
+   "sha256": "7a1523012ca1f7e312e677de1d35f9eeb1284991a5771a416a11707f9c57dc86"
   },
   "clamp-on-1.ogg": {
    "seconds": 0.59,
@@ -2533,209 +3776,281 @@
    "sha256": "d9101eb140cdfc0188124ea862df319cf811bf8fb8bdd7982da3f285d880469a"
   },
   "wall-break-stone-1.ogg": {
-   "seconds": 1.35,
+   "seconds": 1.84,
    "LUFS": -19.0,
-   "peak4x": -2.29,
-   "onsetMs": 0.208,
-   "sources": [
-    "explosions/bullet-dirt-1",
-    "explosions/bullet-dirt-2",
-    "explosions/bullet-dirt-3",
-    "explosions/bullet-stone-1",
-    "explosions/bullet-stone-2",
-    "explosions/bullet-stone-3",
-    "explosions/debris-stone-1",
-    "explosions/debris-stone-2",
-    "explosions/debris-wood-1"
-   ],
-   "sha256": "caf3bc3b2ff011d7874214ed7bd742a0d98b2e3bc1ddc478d241a5aeb2f41332"
-  },
-  "wall-break-stone-2.ogg": {
-   "seconds": 1.35,
-   "LUFS": -19.11,
-   "peak4x": -1.98,
-   "onsetMs": 0.0,
-   "sources": [
-    "explosions/bullet-dirt-1",
-    "explosions/bullet-dirt-2",
-    "explosions/bullet-dirt-3",
-    "explosions/bullet-stone-2",
-    "explosions/bullet-stone-3",
-    "explosions/debris-stone-1",
-    "explosions/debris-stone-2",
-    "explosions/debris-wood-1"
-   ],
-   "sha256": "5b7876966838d823ea61a8828af4742b444d5021d25fac7f41391f34caa83990"
-  },
-  "wall-crack-stone-1.ogg": {
-   "seconds": 0.78,
-   "LUFS": -21.1,
-   "peak4x": -1.86,
-   "onsetMs": 0.292,
-   "sources": [
-    "explosions/bullet-stone-1",
-    "explosions/bullet-stone-2",
-    "explosions/bullet-stone-3",
-    "explosions/debris-stone-1",
-    "explosions/debris-wood-1"
-   ],
-   "sha256": "193a1076825727555d7d8a446051d1a924cf9f16f461f7695d5252f54e1d2694"
-  },
-  "wall-crack-stone-2.ogg": {
-   "seconds": 0.78,
-   "LUFS": -21.0,
-   "peak4x": -4.89,
-   "onsetMs": 0.125,
-   "sources": [
-    "explosions/bullet-stone-1",
-    "explosions/bullet-stone-2",
-    "explosions/bullet-stone-3",
-    "explosions/debris-stone-2",
-    "explosions/debris-wood-1"
-   ],
-   "sha256": "01fd8026a6cb7c3b31c4086f126288fbab1acf8127fc97f38ecbcdf368acdf69"
-  },
-  "wall-break-steel-1.ogg": {
-   "seconds": 1.46,
-   "LUFS": -19.0,
-   "peak4x": -4.33,
-   "onsetMs": 0.25,
-   "sources": [
-    "164572",
-    "182263",
-    "205126",
-    "210102",
-    "492177",
-    "562198",
-    "680841",
-    "atmosphere/industrial-creak-clank",
-    "explosions/debris-metal-2"
-   ],
-   "sha256": "5389b4b2b113c4e0c547b47f3613e20f5e02127e74e8277651df07672114192b"
-  },
-  "wall-break-steel-2.ogg": {
-   "seconds": 1.46,
-   "LUFS": -19.01,
-   "peak4x": -4.0,
-   "onsetMs": 0.25,
-   "sources": [
-    "164572",
-    "182263",
-    "205126",
-    "210102",
-    "492177",
-    "562198",
-    "680841",
-    "atmosphere/industrial-creak-clank",
-    "explosions/debris-metal-2"
-   ],
-   "sha256": "199585554a4d155d5481cd1427cca72aa49605ef5ed4cd79a160678549924f82"
-  },
-  "wall-crack-steel-1.ogg": {
-   "seconds": 0.93,
-   "LUFS": -19.99,
-   "peak4x": -4.51,
-   "onsetMs": 0.604,
-   "sources": [
-    "182263",
-    "205126",
-    "210102",
-    "492177",
-    "562198",
-    "680841",
-    "atmosphere/industrial-creak-clank"
-   ],
-   "sha256": "f9b2e9c0597a6e9693d357516b6ba30507808324463a690a5efb0f720feea303"
-  },
-  "wall-crack-steel-2.ogg": {
-   "seconds": 0.93,
-   "LUFS": -19.97,
-   "peak4x": -4.37,
-   "onsetMs": 0.229,
-   "sources": [
-    "182263",
-    "205126",
-    "210102",
-    "492177",
-    "562198",
-    "680841",
-    "atmosphere/industrial-creak-clank"
-   ],
-   "sha256": "606e6f673c22c25ca96f269274a2f7c970c697eb758c570ab35f49832476c722"
-  },
-  "wall-mend-stone-1.ogg": {
-   "seconds": 0.69,
-   "LUFS": -23.02,
-   "peak4x": -4.49,
-   "onsetMs": 0.062,
-   "sources": [
-    "386798",
-    "explosions/bullet-stone-1",
-    "explosions/bullet-stone-2",
-    "explosions/bullet-stone-3"
-   ],
-   "sha256": "c8d91d0bdd456b6502fde841247d5326e929b637bf6ff42be11ba0554bfda44c"
-  },
-  "wall-mend-stone-2.ogg": {
-   "seconds": 0.69,
-   "LUFS": -22.97,
-   "peak4x": -3.43,
-   "onsetMs": 0.125,
-   "sources": [
-    "386798",
-    "explosions/bullet-stone-1",
-    "explosions/bullet-stone-2",
-    "explosions/bullet-stone-3"
-   ],
-   "sha256": "a13d87788f45dbe1953cfbb52cf2f5787d3a1c6df60dd4380c1fd7f2dbe0e2a3"
-  },
-  "wall-mend-steel-1.ogg": {
-   "seconds": 0.81,
-   "LUFS": -22.96,
-   "peak4x": -8.52,
-   "onsetMs": 0.104,
-   "sources": [
-    "164572",
-    "492177"
-   ],
-   "sha256": "e1dec87e7ab0b2c9410bc939e1de56fbc185406a2192f05162d829e432b721f8"
-  },
-  "wall-mend-steel-2.ogg": {
-   "seconds": 0.81,
-   "LUFS": -23.0,
-   "peak4x": -7.72,
+   "peak4x": -2.34,
    "onsetMs": 0.021,
    "sources": [
-    "164572",
-    "492177"
+    "386798",
+    "406197",
+    "explosions/bullet-dirt-2",
+    "explosions/bullet-dirt-3",
+    "explosions/bullet-stone-1",
+    "explosions/bullet-stone-2",
+    "explosions/bullet-stone-3",
+    "explosions/debris-stone-1",
+    "explosions/debris-stone-2",
+    "explosions/debris-wood-1",
+    "vehicles/jeep-skid-gravel"
    ],
-   "sha256": "ba1c0ae44cb0447de1524a7bfa8ad6594fb60926f44cead20cf0c936361bfbc8"
+   "sha256": "ccd276d08e816b5aa4d0d04380c48583f75a1fa58d3a43be08b4ae8cda3d8c3f"
   },
-  "crush-stone-1.ogg": {
-   "seconds": 0.95,
-   "LUFS": -20.63,
-   "peak4x": -2.15,
+  "wall-break-stone-2.ogg": {
+   "seconds": 1.84,
+   "LUFS": -19.0,
+   "peak4x": -2.75,
    "onsetMs": 0.0,
    "sources": [
+    "386798",
+    "406197",
+    "489924",
+    "explosions/bullet-dirt-2",
+    "explosions/bullet-dirt-3",
+    "explosions/bullet-stone-2",
+    "explosions/debris-stone-1",
+    "explosions/debris-stone-2",
+    "explosions/debris-wood-2",
+    "vehicles/jeep-skid-gravel",
+    "vehicles/jeep-tyres-gravel"
+   ],
+   "sha256": "a65630215ebb1735006d41810b122f0f8d674682d17af9892420f2d4fdc85dc7"
+  },
+  "wall-crack-stone-1.ogg": {
+   "seconds": 1.07,
+   "LUFS": -21.44,
+   "peak4x": -2.16,
+   "onsetMs": 0.188,
+   "sources": [
+    "386798",
+    "explosions/bullet-dirt-3",
+    "explosions/bullet-stone-1",
+    "explosions/bullet-stone-3",
+    "explosions/debris-stone-2",
+    "explosions/debris-wood-1"
+   ],
+   "sha256": "f9d9c5f0be09205875a7fb29bda08d936d01ff1d0294f8a73cf711d51206db9d"
+  },
+  "wall-crack-stone-2.ogg": {
+   "seconds": 1.07,
+   "LUFS": -21.01,
+   "peak4x": -2.52,
+   "onsetMs": 0.0,
+   "sources": [
+    "386798",
+    "489924",
+    "explosions/bullet-dirt-2",
+    "explosions/bullet-stone-2",
+    "explosions/debris-stone-1",
+    "explosions/debris-wood-2",
+    "vehicles/jeep-tyres-gravel"
+   ],
+   "sha256": "44722e10bd0d83c35e059c2478846cb7c53979deb461cc0a6d921f8f7d6aa9c5"
+  },
+  "wall-collapse-steel-1.ogg": {
+   "seconds": 3.03,
+   "LUFS": -17.99,
+   "peak4x": -4.33,
+   "onsetMs": 0.292,
+   "sources": [
+    "164572",
+    "177556",
+    "182263",
+    "210102",
+    "386798",
+    "406197",
+    "492177",
+    "614062",
+    "680841",
+    "799184",
+    "atmosphere/industrial-creak-clank",
+    "explosions/bullet-dirt-2",
+    "explosions/debris-metal-2",
+    "explosions/debris-stone-1",
+    "vehicles/breech-heavy-2",
+    "vehicles/hatch-tank-open",
+    "vehicles/tank-turret-traverse"
+   ],
+   "sha256": "8bcda8bddf1ce700b9e657aae94053088b00af98c9b1be445ae2b41e04a87810"
+  },
+  "wall-collapse-steel-2.ogg": {
+   "seconds": 3.03,
+   "LUFS": -18.0,
+   "peak4x": -3.73,
+   "onsetMs": 0.0,
+   "sources": [
+    "164572",
+    "177556",
+    "205126",
+    "386798",
+    "492177",
+    "614062",
+    "680841",
+    "799184",
+    "atmosphere/industrial-creak-clank",
+    "explosions/bullet-dirt-3",
+    "explosions/debris-metal-2",
+    "explosions/debris-stone-2",
+    "vehicles/breech-heavy-2",
+    "vehicles/hatch-tank-close",
+    "vehicles/hatch-tank-open",
+    "vehicles/tank-turret-traverse"
+   ],
+   "sha256": "fa1979a5ad1815620cd56bf7982f9b54afa8d48004452b0063e821d2bd5af767"
+  },
+  "wall-break-steel-1.ogg": {
+   "seconds": 1.91,
+   "LUFS": -18.99,
+   "peak4x": -6.81,
+   "onsetMs": 0.188,
+   "sources": [
+    "182263",
+    "547979",
+    "614062",
+    "680841",
+    "atmosphere/industrial-creak-clank",
+    "explosions/debris-metal-2",
+    "vehicles/breech-heavy-2",
+    "vehicles/hatch-tank-close"
+   ],
+   "sha256": "9d51fc04f78616d278d82762fb11b703d651078d810c67049c41a854de18c7d3"
+  },
+  "wall-break-steel-2.ogg": {
+   "seconds": 1.91,
+   "LUFS": -18.99,
+   "peak4x": -4.03,
+   "onsetMs": 0.188,
+   "sources": [
+    "386798",
+    "406197",
+    "492177",
+    "547979",
+    "562198",
+    "atmosphere/industrial-creak-clank",
+    "explosions/bullet-dirt-3",
+    "explosions/debris-metal-2",
+    "explosions/debris-stone-2",
+    "vehicles/hatch-tank-open"
+   ],
+   "sha256": "917dbf956e3fc5131a1dce7e749835f6d96e970caa0ec341692a8a5eef503922"
+  },
+  "wall-crack-steel-1.ogg": {
+   "seconds": 1.24,
+   "LUFS": -20.0,
+   "peak4x": -6.0,
+   "onsetMs": 0.125,
+   "sources": [
+    "182263",
+    "406197",
+    "547979",
+    "562198",
+    "atmosphere/industrial-creak-clank"
+   ],
+   "sha256": "aa496f4cba4215878fa9652679b65427beac064cf8a6bf493e7dcb563d92639f"
+  },
+  "wall-crack-steel-2.ogg": {
+   "seconds": 1.24,
+   "LUFS": -20.0,
+   "peak4x": -5.39,
+   "onsetMs": 0.0,
+   "sources": [
+    "210102",
+    "513351",
+    "547979",
+    "812592",
+    "atmosphere/industrial-creak-clank",
+    "vehicles/hatch-tank-close"
+   ],
+   "sha256": "310424cc350bbdd022464abd4c573adb6a80b51b4a8270ab0338455cd3863a51"
+  },
+  "wall-mend-stone-1.ogg": {
+   "seconds": 1.11,
+   "LUFS": -23.02,
+   "peak4x": -5.79,
+   "onsetMs": 0.292,
+   "sources": [
+    "386798",
+    "406197",
+    "explosions/bullet-stone-2",
+    "explosions/debris-stone-1",
+    "explosions/debris-stone-2",
+    "vehicles/jeep-tyres-gravel"
+   ],
+   "sha256": "b9893f66459304a882e1c3d295edaaa45bc47ee64bdf4af03bba96d268ae711a"
+  },
+  "wall-mend-stone-2.ogg": {
+   "seconds": 1.11,
+   "LUFS": -22.99,
+   "peak4x": -7.72,
+   "onsetMs": 0.396,
+   "sources": [
+    "386798",
+    "406197",
+    "explosions/bullet-stone-3",
+    "explosions/debris-stone-1",
+    "explosions/debris-stone-2",
+    "vehicles/jeep-tyres-gravel"
+   ],
+   "sha256": "2baef17a6504fb5677dc0bd6ca913d9d180f96bc1b3fad5d13d3f2a5f7098f02"
+  },
+  "wall-mend-steel-1.ogg": {
+   "seconds": 1.25,
+   "LUFS": -22.99,
+   "peak4x": -9.51,
+   "onsetMs": 0.146,
+   "sources": [
+    "182263",
+    "386798",
+    "492177",
+    "vehicles/breech-heavy-2",
+    "vehicles/tank-engine-rev",
+    "vehicles/tank-turret-traverse"
+   ],
+   "sha256": "18caec4b6fdcdecb8c0c4a2224b4191514eedd1e7c1e4d9f283cafbf6458bb4f"
+  },
+  "wall-mend-steel-2.ogg": {
+   "seconds": 1.25,
+   "LUFS": -22.98,
+   "peak4x": -10.36,
+   "onsetMs": 0.604,
+   "sources": [
+    "370344",
+    "386798",
+    "406197",
+    "547979",
+    "vehicles/breech-heavy-2"
+   ],
+   "sha256": "769698005c4195bfe61e4eee1961e2017ffc0550f1cda65b54fe9b3f890187fc"
+  },
+  "crush-stone-1.ogg": {
+   "seconds": 1.22,
+   "LUFS": -21.6,
+   "peak4x": -1.86,
+   "onsetMs": 0.042,
+   "sources": [
+    "386798",
+    "489924",
+    "explosions/bullet-dirt-2",
     "explosions/bullet-stone-1",
     "explosions/bullet-stone-2",
     "explosions/bullet-stone-3",
     "explosions/debris-stone-1"
    ],
-   "sha256": "2d122d6b54cf3c96379bca00469e8cd03b15888166db18915a8e24f4b94810e3"
+   "sha256": "14032d45c5b0d35182c30cbd3b02099c72647e82690671daf32b3c662a7f23c9"
   },
   "crush-stone-2.ogg": {
-   "seconds": 0.95,
-   "LUFS": -20.06,
-   "peak4x": -2.11,
-   "onsetMs": 0.042,
+   "seconds": 1.22,
+   "LUFS": -19.99,
+   "peak4x": -3.91,
+   "onsetMs": 0.062,
    "sources": [
-    "explosions/bullet-stone-1",
-    "explosions/bullet-stone-2",
-    "explosions/bullet-stone-3",
-    "explosions/debris-stone-2"
+    "386798",
+    "489924",
+    "explosions/bullet-dirt-3",
+    "explosions/debris-stone-2",
+    "vehicles/hatch-tank-close",
+    "vehicles/jeep-skid-gravel"
    ],
-   "sha256": "07943b6a8622114f3abd0a055438054d0c54e5f7e367ea49cf8c319861605f46"
+   "sha256": "6f375d990c9e196ba0b3f785d0094e17379dbaeb37b438b81d5041f0ec4b739f"
   },
   "crush-wood-1.ogg": {
    "seconds": 0.71,
@@ -2977,48 +4292,6 @@
    ],
    "sha256": "c2675cc075cb43d095fe38d182ad7dbd1a6bb9cf2867c936efd15241fd0c2b47"
   },
-  "wall-collapse-steel-1.ogg": {
-   "seconds": 2.61,
-   "LUFS": -18.0,
-   "peak4x": -3.67,
-   "onsetMs": 0.208,
-   "sources": [
-    "164572",
-    "182263",
-    "205126",
-    "210102",
-    "406197",
-    "475780",
-    "492177",
-    "567945",
-    "614062",
-    "680841",
-    "atmosphere/industrial-creak-clank",
-    "explosions/debris-metal-2"
-   ],
-   "sha256": "83508ed4482c504fc0cbdd052a32c60a611d19e16c4ba230b6d8f09dec6862a4"
-  },
-  "wall-collapse-steel-2.ogg": {
-   "seconds": 2.61,
-   "LUFS": -17.99,
-   "peak4x": -3.29,
-   "onsetMs": 0.25,
-   "sources": [
-    "164572",
-    "182263",
-    "205126",
-    "210102",
-    "406197",
-    "475780",
-    "492177",
-    "567945",
-    "614062",
-    "680841",
-    "atmosphere/industrial-creak-clank",
-    "explosions/debris-metal-2"
-   ],
-   "sha256": "da879ce4a90c51c2d213dc313a591811f75897071d43dc7d370e138737cfffb5"
-  },
   "wall-collapse-stone-1.ogg": {
    "seconds": 2.42,
    "LUFS": -18.06,
@@ -3060,35 +4333,43 @@
    "sha256": "09a19fd252690bb378624cb646e573f235498f99bc938e718de013e19145f7f7"
   },
   "siren-1.ogg": {
-   "seconds": 3.86,
-   "LUFS": -21.01,
-   "peak4x": -9.7,
+   "seconds": 4.39,
+   "LUFS": -21.02,
+   "peak4x": -9.74,
    "onsetMs": 0.208,
    "sources": [
-    "122103",
-    "667277"
+    "386798",
+    "667277",
+    "atmosphere/industrial-drone",
+    "atmosphere/industrial-steam-release"
    ],
-   "sha256": "7608a6dfd1cbfc67662e6b850647ebd9ab40592882b6acb5c132c71d373c9302"
+   "sha256": "1e4f4b1373b1d9c06f6f1dc4451c9594138e49060caf9f5c4915270b2b043c05"
   },
   "klaxon-low-1.ogg": {
-   "seconds": 1.21,
-   "LUFS": -21.05,
-   "peak4x": -7.6,
-   "onsetMs": 0.062,
+   "seconds": 2.08,
+   "LUFS": -21.0,
+   "peak4x": -8.66,
+   "onsetMs": 0.188,
    "sources": [
-    "122103"
+    "386798",
+    "atmosphere/church-bell-toll",
+    "atmosphere/industrial-creak-clank",
+    "atmosphere/industrial-steam-release"
    ],
-   "sha256": "2d82db12a55f9464df0022c5bfc05a0a345fae7adde793afd393734eeb1e2001"
+   "sha256": "bd229fcdb8011193de2690a3b0b9a9a842d1102d99fff6a8a0473a20f29c492f"
   },
   "klaxon-1.ogg": {
-   "seconds": 1.12,
-   "LUFS": -20.97,
-   "peak4x": -7.9,
-   "onsetMs": 0.208,
+   "seconds": 1.92,
+   "LUFS": -20.99,
+   "peak4x": -7.59,
+   "onsetMs": 0.188,
    "sources": [
-    "122103"
+    "386798",
+    "atmosphere/church-bell-toll",
+    "atmosphere/industrial-creak-clank",
+    "atmosphere/industrial-steam-release"
    ],
-   "sha256": "4d6ff67a3ad9a41e6d66d645eb5cba0ba0a765df0f4507319e5acf953e21e4ab"
+   "sha256": "b21140b04cac950806bdfb2d34ee8134f4d44bd24bc6f298b253e8c4a64aa23c"
   },
   "horn-heavy-1.ogg": {
    "seconds": 4.65,
@@ -3113,14 +4394,17 @@
    "sha256": "3faed61bd26580e85ecb72ecc574fe7119e5c0eee9992e275b6f7b5a5fc3e046"
   },
   "all-clear-1.ogg": {
-   "seconds": 1.71,
+   "seconds": 3.24,
    "LUFS": -23.0,
-   "peak4x": -11.68,
-   "onsetMs": 0.083,
+   "peak4x": -10.02,
+   "onsetMs": 0.333,
    "sources": [
-    "164572"
+    "406197",
+    "atmosphere/church-bell-toll",
+    "atmosphere/industrial-steam-release",
+    "atmosphere/wind-valley-gusty"
    ],
-   "sha256": "809b0dd83ea99dc99ee42d2315ed3522e70c75cac5fec31855cc06b2bd37ae8c"
+   "sha256": "af2ff2d568430646a6f3b53935e36ca13813d75fa025b12c014574207efdc797"
   },
   "line-lost-1.ogg": {
    "seconds": 3.51,
@@ -3134,14 +4418,17 @@
    "sha256": "4060903d12a43b34ae1da093d3b317ac230839af13a2d760a4de44cfc0ea3ceb"
   },
   "line-retaken-1.ogg": {
-   "seconds": 2.46,
+   "seconds": 3.87,
    "LUFS": -19.99,
-   "peak4x": -8.08,
-   "onsetMs": 0.375,
+   "peak4x": -7.55,
+   "onsetMs": 0.396,
    "sources": [
-    "492177"
+    "406197",
+    "atmosphere/church-bell-toll",
+    "atmosphere/industrial-steam-release",
+    "atmosphere/wind-valley-gusty"
    ],
-   "sha256": "cf688fe1c0908240eb1b9ffe561f1d339c995d07ac681755ab29e76de948b5d5"
+   "sha256": "947f1928659f71ad18a6c2dbaba742600ce11af4b9ce1bba1c520110d1fdce3b"
   },
   "boss-arrives-1.ogg": {
    "seconds": 5.66,
@@ -3158,174 +4445,219 @@
    "sha256": "578cf30cd5db8fb919eb429451fbda513d2b340f3930c6d0fb1b8edcdae16f75"
   },
   "ending-win-1.ogg": {
-   "seconds": 5.16,
+   "seconds": 7.1,
    "LUFS": -18.99,
-   "peak4x": -6.72,
-   "onsetMs": 0.188,
+   "peak4x": -6.14,
+   "onsetMs": 0.5,
    "sources": [
-    "164572",
-    "406197"
+    "406197",
+    "atmosphere/church-bell-toll",
+    "atmosphere/industrial-steam-release",
+    "atmosphere/wind-valley-gusty"
    ],
-   "sha256": "3977ecbd326e4054c7b60f4ec2fc0f792475f693828dc3ffdb38910b132b9e0a"
+   "sha256": "f7d8d7adb93b749c7caad5e5894e858ebe2ff27c53bb28e8eb8f453fb192baa4"
   },
   "ending-loss-1.ogg": {
-   "seconds": 5.71,
-   "LUFS": -19.99,
-   "peak4x": -8.0,
-   "onsetMs": 0.229,
+   "seconds": 6.72,
+   "LUFS": -20.0,
+   "peak4x": -6.66,
+   "onsetMs": 0.479,
    "sources": [
-    "164572",
     "406197",
     "475780",
-    "atmosphere/industrial-creak-clank"
+    "atmosphere/church-bell-toll",
+    "atmosphere/industrial-creak-clank",
+    "atmosphere/industrial-steam-release",
+    "atmosphere/wind-valley-gusty"
    ],
-   "sha256": "7edcf0e009ead37197455cbebbd14bdddf4c036cdeb36888f19c5b6dc586018d"
+   "sha256": "88d1350cc7ec3e79e743e108f40a41297158463d12884c4825d4fc4021a83721"
   },
   "jet-approach-1.ogg": {
-   "seconds": 3.03,
-   "LUFS": -19.0,
-   "peak4x": -8.85,
-   "onsetMs": 0.646,
+   "seconds": 3.37,
+   "LUFS": -19.01,
+   "peak4x": -4.95,
+   "onsetMs": 1.146,
    "sources": [
-    "vehicles/jet-afterburner-loop",
+    "vehicles/jet-afterburner-lightoff",
     "vehicles/jet-engine-ext",
-    "vehicles/jet-flyby-2"
+    "vehicles/jet-flyby-2",
+    "vehicles/jet-flyby-3",
+    "vehicles/tank-engine-rev"
    ],
-   "sha256": "bc14e7b3d1c0d99984ea0c27402c4230a468299fa77161d07e44ccc85721b625"
+   "sha256": "26456929e2fa021cce93ebe037c0d720b1b3d19af5af9c2fe28f850ba2c11a91"
   },
   "chute-1.ogg": {
-   "seconds": 2.53,
-   "LUFS": -22.99,
-   "peak4x": -4.97,
-   "onsetMs": 0.104,
+   "seconds": 2.84,
+   "LUFS": -23.0,
+   "peak4x": -7.88,
+   "onsetMs": 0.125,
    "sources": [
+    "atmosphere/birds-scatter",
+    "vehicles/hatch-tank-open",
+    "vehicles/jeep-suspension-rattle",
     "vehicles/parachute-descent",
     "vehicles/parachute-open-1",
     "vehicles/parachute-open-2"
    ],
-   "sha256": "7f786c24fc9da27c0cae41088fce78b7239f47593bcacb1b9a248a18ee538bd0"
+   "sha256": "f0479631799d1ef468564703377bc48e1a818fac8b755d4f86cf92b654950849"
   },
   "loop-servo-1.ogg": {
-   "seconds": 2.76577,
+   "seconds": 4.347,
    "LUFS": -23.0,
-   "peak4x": -11.1,
+   "peak4x": -10.06,
+   "onsetMs": 0.042,
+   "sources": [
+    "108793",
+    "370344",
+    "386798",
+    "513351",
+    "755495",
+    "atmosphere/industrial-drone",
+    "vehicles/hatch-canopy-close",
+    "vehicles/jeep-suspension-rattle",
+    "vehicles/tank-engine-rev",
+    "vehicles/tank-turret-traverse"
+   ],
+   "sha256": "a779cfc74010d3f5c64449dbebcfbf7af28aec147b1d500bf90ee7962f30dbf7",
+   "seam": 0.000724,
+   "step99": 0.025041
+  },
+  "loop-buzz-1.ogg": {
+   "seconds": 3.54508,
+   "LUFS": -23.0,
+   "peak4x": -10.93,
+   "onsetMs": 0.104,
+   "sources": [
+    "125401",
+    "667277",
+    "atmosphere/birds-scatter",
+    "atmosphere/industrial-steam-release",
+    "vehicles/parachute-descent",
+    "vehicles/tank-turret-traverse"
+   ],
+   "sha256": "b7e06885e1c1917630937c48d4cf27c45ebd6793daa6274e2a9cc9366857d8d0",
+   "seam": 0.002563,
+   "step99": 0.040814
+  },
+  "loop-turbine-1.ogg": {
+   "seconds": 4.98535,
+   "LUFS": -20.99,
+   "peak4x": -8.54,
    "onsetMs": 0.042,
    "sources": [
     "125401",
-    "611356",
-    "725401"
-   ],
-   "sha256": "b9d1fd06f8a7ad776a46a7ff8fcb52472da4cce91918553cf07a57ee86d7d623",
-   "seam": 0.000951,
-   "step99": 0.028828
-  },
-  "loop-buzz-1.ogg": {
-   "seconds": 2.73312,
-   "LUFS": -23.0,
-   "peak4x": -10.6,
-   "onsetMs": 0.062,
-   "sources": [
-    "667277"
-   ],
-   "sha256": "3b721bc50078dc9d778dfada7b40d31e0d758b6b47cf43c61e6262d1ffa851af",
-   "seam": 0.002142,
-   "step99": 0.04721
-  },
-  "loop-turbine-1.ogg": {
-   "seconds": 3.65187,
-   "LUFS": -21.01,
-   "peak4x": -10.86,
-   "onsetMs": 0.0,
-   "sources": [
-    "667277",
     "vehicles/jet-afterburner-loop",
-    "vehicles/jet-engine-ext"
+    "vehicles/jet-engine-ext",
+    "vehicles/tank-engine-rev"
    ],
-   "sha256": "0054f7ad04df48f054732ec08108fd5cab131c7ad71115056c3cc05a118c8912",
-   "seam": 0.002611,
-   "step99": 0.042475
+   "sha256": "cdb738b5334c96230c0c7c40aa030e9cc346948a84b5a17e19284be1ce3b7961",
+   "seam": 0.000588,
+   "step99": 0.020497
   },
   "loop-rotor-1.ogg": {
-   "seconds": 3.64838,
+   "seconds": 4.6661,
    "LUFS": -21.0,
-   "peak4x": -8.1,
+   "peak4x": -7.87,
    "onsetMs": 0.062,
    "sources": [
+    "atmosphere/wind-valley-bed",
+    "vehicles/heli-cockpit",
     "vehicles/heli-rotor-ext",
-    "vehicles/jet-engine-ext"
+    "vehicles/jeep-suspension-rattle"
    ],
-   "sha256": "e23a8a8b8fde18e7f473b535d57d202a144509cde659b18b8cd5ab885697abf4",
-   "seam": 0.004085,
-   "step99": 0.035197
+   "sha256": "82aff1ac1114c498f17a42d6784f87174451ccf24d14c9f2ea7c6b0273471ace",
+   "seam": 0.001851,
+   "step99": 0.02184
   },
   "loop-treads-1.ogg": {
-   "seconds": 3.45042,
+   "seconds": 4.48798,
    "LUFS": -21.0,
-   "peak4x": -8.07,
-   "onsetMs": 0.0,
+   "peak4x": -8.71,
+   "onsetMs": 0.021,
    "sources": [
+    "108793",
     "122103",
     "370344",
-    "475780",
-    "492177",
-    "667277",
-    "725401",
-    "755495"
+    "386798",
+    "513351",
+    "680841",
+    "755495",
+    "explosions/bullet-dirt-1",
+    "explosions/bullet-dirt-2",
+    "explosions/bullet-dirt-3",
+    "vehicles/jeep-suspension-rattle",
+    "vehicles/jeep-tyres-gravel",
+    "vehicles/tank-engine-rev",
+    "vehicles/tank-turret-traverse"
    ],
-   "sha256": "46514e7eacbabc6057a328bf5c5e5e7234190e6b402129a61c2ff3ba5417a452",
-   "seam": 0.007624,
-   "step99": 0.053804
+   "sha256": "3192e81185b05d678eef4b748c01b900b1264b2e633311ca26efc76bf7b2976d",
+   "seam": 0.000161,
+   "step99": 0.039581
   },
   "loop-flight-1.ogg": {
-   "seconds": 2.49233,
+   "seconds": 3.62658,
    "LUFS": -21.0,
-   "peak4x": -10.21,
-   "onsetMs": 0.0,
+   "peak4x": -7.15,
+   "onsetMs": 0.042,
    "sources": [
-    "125401",
-    "348767",
-    "vehicles/jet-afterburner-loop"
+    "vehicles/aa-missile-flight",
+    "vehicles/aa-missile-launch-1",
+    "vehicles/jet-afterburner-loop",
+    "vehicles/tank-engine-rev",
+    "vehicles/vehicle-burning-2"
    ],
-   "sha256": "e52c22b00e0897d26029ff57bb0dccbd8ab6fad2e3498bd8f681e966db1bfa58",
-   "seam": 0.008557,
-   "step99": 0.06232
+   "sha256": "9c10d69e0ae448fd4cfca75e9f04ea6de8c7e80cf0aa7e096bd34e2e7d51fde9",
+   "seam": 7.2e-05,
+   "step99": 0.017982
   },
   "loop-choir-1.ogg": {
-   "seconds": 7.74371,
+   "seconds": 9.18075,
    "LUFS": -18.99,
-   "peak4x": -7.44,
-   "onsetMs": 0.125,
+   "peak4x": -7.19,
+   "onsetMs": 0.021,
    "sources": [
-    "atmosphere/wind-ridge-whistle"
+    "atmosphere/industrial-creak-clank",
+    "atmosphere/industrial-drone",
+    "atmosphere/industrial-steam-release",
+    "atmosphere/wind-ridge-whistle",
+    "vehicles/jeep-suspension-rattle"
    ],
-   "sha256": "22f687f6929cf21c8dc43b0ac4d03610e14acb957cb95bdc18d44f953c7d8f83",
-   "seam": 9.4e-05,
-   "step99": 0.024481
+   "sha256": "ae180a11389b972cc411c29eaa923cb0804c7ad25cbe9ea663a26f8d19fd8abc",
+   "seam": 0.000767,
+   "step99": 0.027032
   },
   "loop-pedal-1.ogg": {
-   "seconds": 2.99604,
-   "LUFS": -20.0,
-   "peak4x": -5.22,
-   "onsetMs": 0.062,
+   "seconds": 6.18058,
+   "LUFS": -20.01,
+   "peak4x": -7.54,
+   "onsetMs": 0.125,
    "sources": [
-    "475780"
+    "atmosphere/church-bell-toll",
+    "atmosphere/industrial-drone",
+    "atmosphere/industrial-steam-release"
    ],
-   "sha256": "5e0e877f3010863994ef74a20236f6898167f913c3879df03373519dee145d2d",
-   "seam": 0.002548,
-   "step99": 0.013885
+   "sha256": "3b4453d0357e52598577af7a9cf57971c03fb29e1518a493c2493e48fdc4d3a8",
+   "seam": 0.002667,
+   "step99": 0.013371
   },
   "loop-fire-1.ogg": {
-   "seconds": 5.07219,
-   "LUFS": -22.0,
-   "peak4x": -4.39,
-   "onsetMs": 0.062,
+   "seconds": 8.41165,
+   "LUFS": -22.01,
+   "peak4x": -2.06,
+   "onsetMs": 0.188,
    "sources": [
-    "348767",
-    "363093"
+    "244926",
+    "260555",
+    "363093",
+    "atmosphere/industrial-creak-clank",
+    "atmosphere/wreck-fire-crackle",
+    "explosions/debris-wood-1",
+    "explosions/debris-wood-2",
+    "vehicles/vehicle-burning-2"
    ],
-   "sha256": "d0e257f82fb05aa2b40a0b7f5335d6216c15fff9b04b1c4d4cfcaae0bd1c53f1",
-   "seam": 0.00141,
-   "step99": 0.0588
+   "sha256": "0c6ceb9af3423b273c93e0b9432841082a98b0d4b54dfe30e1da28503cde964e",
+   "seam": 0.016392,
+   "step99": 0.039971
   }
  }
 }
