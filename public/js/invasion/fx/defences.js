@@ -571,6 +571,10 @@ const BUILDERS = { mgturret: mgParts, atturret: atParts, ammo: crateParts, mines
 export function create(ctx) {
   const group = new THREE.Group();
   group.name = 'invasion-defences';
+  // Towers and blown-off heads. The scene's walk stops here: update() has their matrices ready for the batch.
+  const moved = new THREE.Group();
+  moved.updateMatrixWorld = () => {};
+  group.add(moved);
   ctx.root?.add(group);
   ctx.app?.worldview?.dynamicShadows?.addCasterRoot(group);
   const geometries = new Map();
@@ -703,7 +707,7 @@ export function create(ctx) {
         return { node, alive: true };
       });
     }
-    group.add(root);
+    moved.add(root);
     views.set(id, view);
     return view;
   }
@@ -761,13 +765,13 @@ export function create(ctx) {
       // The head is blown off its mount and tumbles before it disappears.
       const head = view.head;
       head.position.copy(p);
-      group.add(head);
+      moved.add(head);
       if (view.kind === 'railgun') for (const m of [view.orb, view.halo, ...view.rings]) { m.visible = false; m.material.dispose(); }
       // The base goes with the tower, what hangs on the head flies with it.
       for (const node of [...view.leds, view.base, ...view.extras.filter(n => n.parent === view.base)]) batch.release(node);
       wrecks.push({ head, nodes: [...view.nodes, ...view.extras].filter(n => n.parent), age: 0, vx: Math.sin(view.seed) * 2.5, vy: 6.5, vz: Math.cos(view.seed) * 2.5, floor: p.y - 2.4 });
       views.delete(view.id);
-      group.remove(view.root);
+      view.root.removeFromParent();
       view.jetMaterial?.dispose();
       return;
     }
@@ -1271,11 +1275,9 @@ export function create(ctx) {
         if (h.position.y > w.floor) { h.rotation.x += 2.6 * dt; h.rotation.z += 1.8 * dt; }
         else { w.vx *= 1 - Math.min(1, dt * 6); w.vz *= 1 - Math.min(1, dt * 6); }
         if (w.age > 2.2) h.scale.setScalar(Math.max(0.01, 1 - (w.age - 2.2) / 0.6));
-        if (w.age > 2.8) { group.remove(h); for (const node of w.nodes) batch.release(node); wrecks.splice(i, 1); }
+        if (w.age > 2.8) { h.removeFromParent(); for (const node of w.nodes) batch.release(node); wrecks.splice(i, 1); }
       }
-      // Their nodes hang in the scene like everything else, but the batch needs this frame's matrices now.
-      for (const view of views.values()) view.root.updateMatrixWorld();
-      for (const w of wrecks) w.head.updateMatrixWorld();
+      for (const root of moved.children) root.updateMatrixWorld();
       batch.sync();
     },
     dispose() {
