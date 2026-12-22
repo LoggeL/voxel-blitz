@@ -2,6 +2,7 @@
 // searchlights. All of it lies on the ground as it is drawn (a drape of one quad a block, bent like the smoothed ground
 // where there is some), so it climbs over parapets and into craters. One draw call each for the shadow and the pools.
 import * as THREE from '../../../vendor/three.module.js';
+import { uploadRange } from '../../../weapons/instancing.js';
 import { AIRSHIP } from '../../../../../shared/invasion/extras/airship.js';
 
 const HIDDEN = -500;
@@ -41,29 +42,29 @@ export class Drape {
     const ox = Math.floor(x - size / 2), oz = Math.floor(z - size / 2);
     if (ox !== w.ox || oz !== w.oz || !w.on) { w.ox = ox; w.oz = oz; w.todo = n; w.on = true; }
     w.y = y;
-    let changed = false;
+    this.low = Infinity; this.high = -1;
     // Heights of a few blocks again and again: the ground is being shot at.
     const old = Math.min(24, n);
-    for (let k = 0; k < old; k++) changed = this._read(slot, (this.cursor + k) % n, true) || changed;
+    for (let k = 0; k < old; k++) this._read(slot, (this.cursor + k) % n, true);
     this.cursor = (this.cursor + old) % n;
     for (; w.todo > 0 && budget > 0; w.todo--) {
       const o = (slot * n + w.todo - 1) * 4, i = (w.todo - 1) % size, j = Math.floor((w.todo - 1) / size);
       if (a[o] === ox + mod(i - ox, size) && a[o + 2] === oz + mod(j - oz, size)) continue;
       budget--;
-      changed = this._read(slot, w.todo - 1, false) || changed;
+      this._read(slot, w.todo - 1, false);
     }
-    if (changed) this.cell.needsUpdate = this.bend.needsUpdate = true;
+    for (const attribute of [this.cell, this.bend]) uploadRange(attribute, this.high + 1, this.low);
   }
 
   _read(slot, k, again) {
     const { size } = this, w = this.windows[slot], a = this.cell.array, o = (slot * size * size + k) * 4;
     const cx = w.ox + mod(k % size - w.ox, size), cz = w.oz + mod(Math.floor(k / size) - w.oz, size);
-    if (again && a[o] !== cx) return false;
+    if (again && a[o] !== cx) return;
     const c = this.corners, b = this.bend.array, y = this.from(cx + 0.5, w.y, cz + 0.5, c);
-    if (a[o] === cx && a[o + 2] === cz && a[o + 1] === y && Math.abs(b[o] - c[0]) + Math.abs(b[o + 3] - c[3]) < 0.02) return false;
+    if (a[o] === cx && a[o + 2] === cz && a[o + 1] === y && Math.abs(b[o] - c[0]) + Math.abs(b[o + 3] - c[3]) < 0.02) return;
     b[o] = c[0]; b[o + 1] = c[1]; b[o + 2] = c[2]; b[o + 3] = c[3];
     a[o] = cx; a[o + 1] = y; a[o + 2] = cz; a[o + 3] = slot;
-    return true;
+    this.low = Math.min(this.low, o / 4); this.high = Math.max(this.high, o / 4);
   }
 
   /** Nothing of a slot is left to see. */
@@ -73,7 +74,7 @@ export class Drape {
     w.on = false; w.ox = NaN;
     const n = this.size * this.size * 4;
     this.cell.array.fill(HIDDEN, slot * n, (slot + 1) * n);
-    this.cell.needsUpdate = true;
+    uploadRange(this.cell, (slot + 1) * n / 4, slot * n / 4);
   }
 
   dispose() { this.mesh.removeFromParent(); this.geometry.dispose(); }
