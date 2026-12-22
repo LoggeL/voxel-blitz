@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import * as THREE from '../../public/js/vendor/three.module.js';
 import { createInvasionClient } from '../../public/js/invasion/index.js';
 import { uploadRange, uploadRing } from '../../public/js/weapons/instancing.js';
+import { createDefenceBatch } from '../../public/js/invasion/fx/defence-batch.js';
 
 const attribute = (count, size = 4) => new THREE.InstancedBufferAttribute(new Float32Array(count * size), size);
 const ranges = a => a.updateRanges.map(r => [r.start / a.itemSize, r.count / a.itemSize]);
@@ -22,6 +23,42 @@ const ranges = a => a.updateRanges.map(r => [r.start / a.itemSize, r.count / a.i
   assert.deepEqual(ranges(ring), [[7, 3], [0, 2]], 'a wrapped ring has two');
   uploadRing(ring, 2, 10);
   assert.deepEqual(ranges(ring), [[0, 10]], 'a full turn is everything');
+}
+
+// ---- the towers' batch: grows past its first size, reuses freed places, hides when empty --------------
+{
+  const group = new THREE.Group(), uniforms = { defStates: { value: null } }, box = new THREE.BoxGeometry(1, 1, 1);
+  const batch = createDefenceBatch(group, { material: new THREE.MeshBasicMaterial(), uniforms });
+  const state = damage => ({ defDamage: { value: damage }, defFlash: { value: 0 }, defCut: { value: new THREE.Vector2(9, 1) } });
+  const first = batch.counts().capacity, nodes = [];
+  for (let i = 0; i < first + 10; i++) {
+    const node = batch.part(box, group, state(i));
+    node.position.x = i;
+    nodes.push(node);
+    if (i === 5) { group.updateMatrixWorld(); batch.sync(); }
+  }
+  group.updateMatrixWorld();
+  batch.sync();
+  const mesh = group.getObjectByName('invasion-defence-parts'), at = new THREE.Matrix4();
+  const check = (node, x, damage) => {
+    assert.equal(mesh.getMatrixAt(node.part.id, at).elements[12], x, 'its own transform');
+    assert.deepEqual([...uniforms.defStates.value.image.data.slice(node.part.id * 4, node.part.id * 4 + 4)], [damage, 0, 9, 1], 'its own state');
+  };
+  assert.equal(batch.counts().capacity, first * 2);
+  assert.equal(batch.counts().parts, first + 10);
+  for (const i of [0, 5, first - 1, first, first + 9]) check(nodes[i], i, i);
+  const freed = nodes[3].part.id;
+  batch.release(nodes[3]);
+  const next = batch.part(box, group, state(77));
+  next.position.x = 500;
+  group.updateMatrixWorld();
+  batch.sync();
+  assert.equal(next.part.id, freed);
+  check(next, 500, 77);
+  group.children.forEach(child => { if (child.part) child.visible = false; });
+  batch.sync();
+  assert.ok(!mesh.visible && batch.counts().parts === 0);
+  batch.dispose();
 }
 
 // ---- the whole client -------------------------------------------------------------------------------
