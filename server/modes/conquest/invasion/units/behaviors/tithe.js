@@ -58,7 +58,7 @@ function lookForLoot(u, api) {
   const post = api.objective();
   if (u.data.grabs > 0 || policy.economy.supply < 10) return null;
   const a = (u.n * 2.399) % (Math.PI * 2);
-  return { kind: 'post', id: 'post', x: post.x + Math.cos(a) * 3, z: post.z + Math.sin(a) * 3 };
+  return { kind: 'post', id: `post:${Math.round(post.x)}`, x: post.x + Math.cos(a) * 3, z: post.z + Math.sin(a) * 3 };
 }
 
 const stillThere = (loot, api) => (loot.kind === 'core' ? api.policy.pickups.list().some(c => c.id === loot.id)

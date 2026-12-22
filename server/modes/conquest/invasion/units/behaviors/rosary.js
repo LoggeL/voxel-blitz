@@ -340,6 +340,13 @@ function mend(chain, api) {
   tear(chain, front, rear, api);
 }
 
+/** Beads that were cleared off the field without a death: the rest closes up, nothing breaks. */
+function close(chain) {
+  if (chain.over || chain.beads.every(b => b.alive)) return;
+  chain.beads = chain.beads.filter(b => b.alive);
+  if (chain.beads[0]?.def === LINK) dress(chain.beads[0], HEAD);
+}
+
 function drive(chain, api, dt) {
   const lead = chain.beads[0], now = api.now;
   if (lead.state === S.STAGGER && chain.mode !== 'dazed' && now < lead.stateUntil) {
@@ -377,8 +384,7 @@ export default {
 
   update(u, api, dt) {
     if (!u.data.chain?.beads) return;
-    // Beads that were taken off the field without a death.
-    mend(u.data.chain, api);
+    close(u.data.chain);
     const chain = u.data.chain;
     u.data.mark = (chain.beads[0] === u ? MARK_A : 0) | (chain.mode === 'loose' ? MARK_B : 0);
     if (chain.beads[0] === u && !chain.over) drive(chain, api, dt);

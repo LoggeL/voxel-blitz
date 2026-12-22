@@ -107,6 +107,9 @@ Object.assign(h.at, { x: lead.x - 12, z: lead.z });
 runUntil(() => h.taken > 0, 9000);
 ok(h.taken > 0 && seen('x_bestiary_bowl').length > 0, `it bowls a soldier over (${Math.round(h.taken)} damage)`);
 Object.assign(h.at, { x: 40, z: 20 });
+units.kill(lead, { silent: true });
+run(300);
+ok(beads().length === ROSARY.beads - 1 && beads().filter(b => b.def !== LINK).length === 1 && !seen('x_bestiary_snap').length, 'a bead that is cleared away breaks nothing');
 clear();
 
 const gun = put('mgturret', 330, 60);
