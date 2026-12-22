@@ -250,8 +250,9 @@ body:has(.vb-conquest-hud:not([hidden]) .cq-ring:not([hidden])) #reload-hint { t
 .cq-flag-marker {
   --tone: var(--cq-neutral); --lean: var(--cq-neutral);
   position: absolute; left: 0; top: 0; width: 40px; height: 40px; margin: -20px 0 0 -20px; will-change: transform;
-  filter: drop-shadow(0 1px 2px #000c);
 }
+/* The shadow is part of what is drawn: on the marker itself, which moves every frame, it would be filtered anew each time. */
+.cq-flag-marker > :not(.cq-flag-marker-distance, .cq-flag-marker-lock) { filter: drop-shadow(0 1px 2px #000c); }
 .cq-flag-marker[data-owner="own"] { --tone: var(--cq-own); }
 .cq-flag-marker[data-owner="enemy"] { --tone: var(--cq-enemy); }
 .cq-flag-marker[data-lean="own"] { --lean: var(--cq-own); }
@@ -259,7 +260,12 @@ body:has(.vb-conquest-hud:not([hidden]) .cq-ring:not([hidden])) #reload-hint { t
 .cq-flag-marker-svg { position: absolute; inset: 0; overflow: visible; }
 .cq-flag-marker-diamond { fill: #0b1319d9; stroke: var(--tone); stroke-width: 2; }
 .cq-flag-marker-arc { fill: none; stroke: var(--lean); stroke-width: 3; stroke-linecap: round; }
-.cq-flag-marker[data-contested="true"] .cq-flag-marker-diamond { stroke: var(--cq-contested); animation: cq-marker-pulse 0.7s ease-in-out infinite; }
+.cq-flag-marker[data-contested="true"] .cq-flag-marker-diamond { stroke: var(--cq-contested); }
+.cq-flag-marker[data-contested="true"]::after {
+  content: ''; position: absolute; left: 7px; top: 7px; box-sizing: border-box; width: 26px; height: 26px; border: 4px solid var(--cq-contested); border-radius: 4px;
+  rotate: 45deg; opacity: 0; animation: cq-marker-pulse 0.7s ease-in-out infinite;
+}
+.cq-flag-marker[data-contested="true"][data-quiet="true"]::after { scale: 0.7; }
 .cq-flag-marker-letter { position: absolute; inset: 0; display: grid; place-items: center; font-size: 16px; font-weight: 800; color: var(--tone); }
 .cq-flag-marker-distance { position: absolute; top: 40px; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 700; color: #e8eef2; white-space: nowrap; text-shadow: 0 1px 2px #000; }
 .cq-flag-marker-arrow { display: none; position: absolute; inset: -12px; }
@@ -270,7 +276,7 @@ body:has(.vb-conquest-hud:not([hidden]) .cq-ring:not([hidden])) #reload-hint { t
 .cq-flag-marker[data-quiet="true"] { opacity: 0.78; }
 .cq-flag-marker[data-quiet="true"] > :is(.cq-flag-marker-svg, .cq-flag-marker-letter, .cq-flag-marker-arrow) { scale: 0.7; }
 .cq-flag-marker[data-quiet="true"] .cq-flag-marker-distance { top: 33px; font-size: 10px; font-weight: 600; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000; }
-@keyframes cq-marker-pulse { 50% { stroke-width: 4; } }
+@keyframes cq-marker-pulse { 50% { opacity: 1; } }
 .cq-unit-marker { position: absolute; left: 0; top: 0; will-change: transform; display: grid; justify-items: center; }
 .cq-unit-glyph { display: block; }
 .cq-unit-marker[data-align="start"] { justify-items: start; }
@@ -285,7 +291,8 @@ body:has(.vb-conquest-hud:not([hidden]) .cq-ring:not([hidden])) #reload-hint { t
 .cq-unit-marker[data-kind="crate"] .cq-unit-glyph { width: 15px; height: 15px; margin: -8px 0 0; padding: 2px; border-radius: 3px; background: #0b1218cc; color: #ffd166; box-shadow: 0 0 0 1px #ffd16666; }
 .cq-unit-marker[data-kind="crate"][data-comm="medcrate"] .cq-unit-glyph { color: #ff6b6b; box-shadow: 0 0 0 1px #ff6b6b66; }
 .cq-unit-marker[data-kind="crate"] .cq-unit-label { font-size: 9px; opacity: 0.8; }
-.cq-unit-marker[data-kind="down"] .cq-unit-glyph { color: #ff6b6b; filter: drop-shadow(0 0 3px #000); animation: cq-down 1s ease-in-out infinite; }
+.cq-unit-marker:is([data-kind="down"], [data-kind="wounded"]) .cq-unit-icon { overflow: visible; filter: drop-shadow(0 0 3px #000); }
+.cq-unit-marker[data-kind="down"] .cq-unit-glyph { color: #ff6b6b; animation: cq-down 1s ease-in-out infinite; }
 .cq-unit-icon { width: 100%; height: 100%; display: block; }
 .cq-unit-label { margin-top: 2px; font-size: 10px; font-weight: 700; color: #f2f6f8; white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
 .cq-unit-marker[data-kind="squad"] .cq-unit-label { color: var(--cq-squad); }
@@ -1316,7 +1323,7 @@ body:has(#match-result-screen[data-mode="conquest"]:not(.hidden)) :is(.vb-conque
 .cq-spot-flash[data-tone="heal"] { color: #7ef29a; }
 .cq-interact[data-type="needs-medic"] { border-color: #ff6b6b88; }
 .cq-interact[data-type="needs-medic"] .cq-interact-label { color: #ffb1a8; }
-.cq-unit-marker[data-kind="wounded"] .cq-unit-glyph { width: 16px; height: 16px; margin: -8px 0 0; color: #7ef29a; filter: drop-shadow(0 0 3px #000); }
+.cq-unit-marker[data-kind="wounded"] .cq-unit-glyph { width: 16px; height: 16px; margin: -8px 0 0; color: #7ef29a; }
 .vb-touch-mode .cq-heal-tick { right: 4px; bottom: 4px; padding: 0 4px; font-size: 10px; }
 .vb-conquest-hud > .cq-heal-tick { left: calc(max(16px, env(safe-area-inset-left)) + 240px); top: auto; bottom: 24px; }
 @media (prefers-reduced-motion: reduce) { .cq-heal-tick { animation: none; } }

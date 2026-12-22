@@ -29,14 +29,14 @@ body:has(.invb:not([hidden]) :is(.invb-verdict, .invb-card):not([hidden])) .vb-c
 
 /* ------------------------------------------- strip: lines, wave, hostiles */
 .inv-lines { display: flex; align-items: center; gap: 22px; white-space: nowrap; }
-.inv-lines-track { display: flex; align-items: center; gap: 20px; filter: drop-shadow(0 1px 2px #000c); }
+.inv-lines-track { display: flex; align-items: center; gap: 20px; }
 .inv-line { --c: #e6ecf0; --fill: 0; position: relative; display: grid; place-items: center; width: 14px; height: 22px; }
 .inv-line[data-state="lost"] { --c: var(--inv-grey); }
 .inv-line[data-front="true"] { --c: var(--inv-cyan); width: 22px; }
 .inv-line[data-state="contested"] { --c: var(--inv-orange); width: 22px; }
 .inv-line[data-state="retaking"] { --c: var(--inv-cyan); }
-.inv-line:not(:last-child)::after { content: ''; position: absolute; left: calc(100% + 3px); top: 10px; width: 14px; height: 2px; background: #e6ecf0a6; }
-.inv-diamond { position: relative; box-sizing: border-box; width: 11px; height: 11px; transform: rotate(45deg); border: 2px solid var(--c); background: #0b152099; }
+.inv-line:not(:last-child)::after { content: ''; position: absolute; left: calc(100% + 3px); top: 10px; width: 14px; height: 2px; background: #e6ecf0a6; box-shadow: 0 1px 2px #000c; }
+.inv-diamond { position: relative; box-sizing: border-box; width: 11px; height: 11px; transform: rotate(45deg); border: 2px solid var(--c); background: #0b152099; box-shadow: 1px 1px 2px #000c; }
 .inv-diamond b { display: none; }
 .inv-line[data-state="lost"] .inv-diamond { background: var(--inv-grey); }
 .inv-diamond-clip { position: absolute; inset: 0; overflow: hidden; transform: rotate(-45deg) scale(1.415); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
@@ -44,9 +44,10 @@ body:has(.invb:not([hidden]) :is(.invb-verdict, .invb-card):not([hidden])) .vb-c
 /* The line that is fought for has its number, and fills up while it is being taken. */
 .inv-line:is([data-front="true"], [data-state="contested"]) .inv-diamond { width: 17px; height: 17px; background: var(--c); }
 .inv-line:is([data-front="true"], [data-state="contested"]) .inv-diamond b { position: absolute; inset: 0; display: grid; place-items: center; transform: rotate(-45deg); font-size: 13px; font-weight: 700; color: #06141d; text-shadow: none; }
-.inv-line[data-state="contested"] .inv-diamond { background: #4a1c08; animation: inv-pulse 1.1s ease-in-out infinite; }
+.inv-line[data-state="contested"] .inv-diamond { background: #4a1c08; }
+.inv-line[data-state="contested"] .inv-diamond::after { content: ''; position: absolute; inset: -2px; box-shadow: 0 0 0 4px #ff7a2e40, 0 0 16px #ff7a2e; opacity: 0; animation: inv-pulse 1.1s ease-in-out infinite; }
 .inv-line[data-state="contested"] .inv-diamond b { color: #fff; }
-@keyframes inv-pulse { 50% { box-shadow: 0 0 0 4px #ff7a2e40, 0 0 16px #ff7a2e; } }
+@keyframes inv-pulse { 50% { opacity: 1; } }
 
 .inv-lines-info { display: flex; align-items: baseline; gap: 14px; font-weight: 700; font-size: 25px; line-height: 1; letter-spacing: 1.4px; font-variant-numeric: tabular-nums; }
 .inv-extra { font-size: 15px; letter-spacing: 2px; color: var(--inv-cyan); }
@@ -107,7 +108,8 @@ body:has(.invb:not([hidden]) :is(.invb-verdict, .invb-card):not([hidden])) .vb-c
 .inv-post-detail:empty { display: none; }
 .inv-post-bar { width: 74px; height: 4px; background: #0b0f1599; }
 .inv-post-bar i { display: block; height: 100%; background: var(--tone); transition: width 250ms linear; }
-.inv-arrow { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; color: var(--tone, var(--inv-orange)); filter: drop-shadow(0 1px 1px #000); }
+.inv-arrow { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none; color: var(--tone, var(--inv-orange)); }
+.inv-arrow path { filter: drop-shadow(0 0 1.5px #000); }
 .inv-arrow svg { display: block; width: 100%; height: 100%; transition: transform 90ms linear; }
 
 /* Menus and the full scoreboard cover the match: the layer steps back. */
@@ -115,5 +117,5 @@ body:has(#scoreboard.is-open) .inv-hud,
 body:has(#scoreboard.is-touch-open) .inv-hud { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
-  .inv-hud *, .inv-hud { animation: none !important; }
+  .inv-hud, .inv-hud *, .inv-hud *::after { animation: none !important; }
 }

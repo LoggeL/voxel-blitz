@@ -19,11 +19,9 @@
   left: max(22px, env(safe-area-inset-left));
   width: 238px;
   padding: 7px 9px 6px;
-  background: rgba(9, 16, 27, 0.74);
+  background: rgba(9, 16, 27, 0.8);
   border: 1px solid rgba(150, 196, 215, 0.34);
   border-radius: 5px;
-  -webkit-backdrop-filter: blur(5px);
-  backdrop-filter: blur(5px);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
 }
 .vbi-tut-head { display: flex; align-items: center; gap: 4px; }
@@ -202,7 +200,7 @@ body:has(#scoreboard.is-open) .vbi-tut-toast,
   .vb-touch-mode body.invb-building .vbi-tut { top: calc(max(10px, env(safe-area-inset-top)) + 342px); left: auto; right: max(10px, env(safe-area-inset-right)); width: min(190px, 48vw); }
 }
 /* Desktop: the step that is due and how it is done, no box (docs/design/invasion/quiet-hud/quiet-a.jpg). */
-html:not(.vb-touch-mode) .vbi-tut { top: max(22px, env(safe-area-inset-top)); width: 270px; padding: 0; background: none; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none; text-shadow: 0 1px 2px #000, 0 0 3px #000c, 0 0 10px #0009; }
+html:not(.vb-touch-mode) .vbi-tut { top: max(22px, env(safe-area-inset-top)); width: 270px; padding: 0; background: none; border: 0; text-shadow: 0 1px 2px #000, 0 0 3px #000c, 0 0 10px #0009; }
 html:not(.vb-touch-mode) .vbi-tut :is(.vbi-tut-title, .vbi-tut-close, .vbi-tut-bar, .vbi-tut-mark),
 html:not(.vb-touch-mode) .vbi-tut-step:not([data-state="current"]) { display: none; }
 html:not(.vb-touch-mode) .vbi-tut-count { color: #c4d0d8; }

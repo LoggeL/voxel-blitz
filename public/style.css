@@ -828,11 +828,9 @@ h1.vb-title::after {
   min-width: min(680px, calc(100vw - 32px));
   max-width: 860px;
   padding: 6px 12px;
-  background: var(--glass-soft);
+  background: rgba(11, 14, 18, 0.82);
   border: 1px solid var(--line-dim);
   border-radius: var(--radius);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
   pointer-events: none;
   z-index: var(--z-feed);
@@ -1231,13 +1229,11 @@ h1.vb-title::after {
   padding: 12px 18px 14px;
   text-align: center;
   color: var(--txt);
-  background: rgba(5, 8, 12, 0.82);
+  background: rgba(5, 8, 12, 0.88);
   border: 1px solid var(--line);
   border-top: 2px solid var(--amber);
   border-radius: var(--radius);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.58);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   z-index: var(--z-feed);
 }
 
@@ -1318,13 +1314,11 @@ h1.vb-title::after {
   max-width: min(340px, calc(100vw - 44px));
   padding: 12px 16px 14px;
   color: var(--txt);
-  background: rgba(5, 8, 12, 0.82);
+  background: rgba(5, 8, 12, 0.88);
   border: 1px solid var(--line);
   border-top: 2px solid var(--amber);
   border-radius: var(--radius);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.58);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   z-index: var(--z-feed);
 }
 
@@ -2487,9 +2481,8 @@ html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-footer { flex: none; marg
   position: absolute;
   background: #fffdd8;
   opacity: var(--ch-arm-opacity);
-  filter: drop-shadow(0 0 var(--ch-glow) rgba(255, 246, 190, 0.2));
-  box-shadow: 0 0 4px rgba(0, 0, 0, 0.7);
-  transition: transform var(--gap-ease) cubic-bezier(0.2, 0.7, 0.2, 1), opacity 45ms linear, filter 65ms linear;
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.7), 0 0 var(--ch-glow) rgba(255, 246, 190, 0.2);
+  transition: transform var(--gap-ease) cubic-bezier(0.2, 0.7, 0.2, 1), opacity 45ms linear;
   will-change: transform;
 }
 
@@ -3417,11 +3410,9 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
   letter-spacing: 0.14em;
   white-space: nowrap;
   color: var(--txt);
-  background: var(--glass-soft);
+  background: rgba(11, 14, 18, 0.82);
   border: 1px solid var(--line-dim);
   border-radius: var(--radius);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
   animation: kfIn 240ms ease-out forwards;
 }
 
@@ -3504,10 +3495,8 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
   min-width: 480px;
   max-width: min(640px, calc(100vw - 48px));
   padding: 18px 20px 20px;
-  background: rgba(11, 14, 18, 0.88);
+  background: rgba(11, 14, 18, 0.93);
   border: 1px solid var(--line);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.75);
   clip-path: polygon(
     var(--cut) 0,
@@ -3520,13 +3509,12 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
   z-index: var(--z-feed);
 }
 
-/* The result card lays the board out inside its own column, so it drops the held overlay's layer and glass:
-   otherwise it paints over, and blurs, the card's pinned vote footer. `isolation` keeps the sticky table heads inside. */
+/* The result card lays the board out inside its own column, so it drops the held overlay's layer:
+   otherwise it paints over the card's pinned vote footer. `isolation` keeps the sticky table heads inside. */
 #match-result-scoreboard {
   z-index: auto;
   isolation: isolate;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  background: rgba(11, 14, 18, 0.88);
 }
 
 :is(#scoreboard, #match-result-scoreboard)::before {
@@ -4307,7 +4295,7 @@ body[data-invasion] .dmgnum.vb-stack.vb-again { animation-name: vb-dmg-stack-add
   -webkit-backdrop-filter: grayscale(0.88) saturate(0.42) contrast(1.22);
   backdrop-filter: grayscale(0.88) saturate(0.42) contrast(1.22);
   transition: opacity 110ms linear, visibility 0s linear 110ms;
-  will-change: transform, opacity, backdrop-filter;
+  will-change: transform, opacity;
 }
 
 .vb-death-fx::before {
@@ -4334,18 +4322,18 @@ body[data-invasion] .dmgnum.vb-stack.vb-again { animation-name: vb-dmg-stack-add
 @keyframes vbDeathImpact {
   0% {
     transform: translate3d(-7px, 4px, 0) scale(1.025);
-    -webkit-backdrop-filter: grayscale(1) saturate(0.22) contrast(1.38) blur(4px);
-    backdrop-filter: grayscale(1) saturate(0.22) contrast(1.38) blur(4px);
+    -webkit-backdrop-filter: grayscale(1) saturate(0.22) contrast(1.38);
+    backdrop-filter: grayscale(1) saturate(0.22) contrast(1.38);
   }
   28% {
     transform: translate3d(5px, -3px, 0) scale(1.018);
-    -webkit-backdrop-filter: grayscale(0.96) saturate(0.3) contrast(1.3) blur(2.2px);
-    backdrop-filter: grayscale(0.96) saturate(0.3) contrast(1.3) blur(2.2px);
+    -webkit-backdrop-filter: grayscale(0.96) saturate(0.3) contrast(1.3);
+    backdrop-filter: grayscale(0.96) saturate(0.3) contrast(1.3);
   }
   58% {
     transform: translate3d(-2px, 1px, 0) scale(1.008);
-    -webkit-backdrop-filter: grayscale(0.9) saturate(0.38) contrast(1.25) blur(0.7px);
-    backdrop-filter: grayscale(0.9) saturate(0.38) contrast(1.25) blur(0.7px);
+    -webkit-backdrop-filter: grayscale(0.9) saturate(0.38) contrast(1.25);
+    backdrop-filter: grayscale(0.9) saturate(0.38) contrast(1.25);
   }
   100% {
     transform: translate3d(0, 0, 0) scale(1);
