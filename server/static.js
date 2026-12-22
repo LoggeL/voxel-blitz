@@ -46,6 +46,7 @@ const AUDIO_CREDITS = new Set([
   'assets/audio/LICENSES.md',
   'assets/audio/conquest/CREDITS.txt',
   'assets/audio/titan/CREDITS.txt',
+  'assets/audio/invasion/CREDITS.txt',
 ].map(file => path.join(PUBLIC_ROOT, file)));
 
 const MIME = {

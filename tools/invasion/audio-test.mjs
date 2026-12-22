@@ -2,7 +2,9 @@
 // engine bus, voice caps, distance, styles, telegraph timing, walls, alerts, loops, choir, dispose.
 //   node tools/invasion/audio-test.mjs
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { create } from '../../public/js/invasion/audio.js';
+import { INVASION_AUDIO_URLS } from '../../public/js/invasion/audio/bank.js';
 import { Mixer, CAPS, MAX_VOICES, distanceGain } from '../../public/js/invasion/audio/mixer.js';
 import { UnitSounds, LOOP_SLOTS, stepOptions } from '../../public/js/invasion/audio/units.js';
 import { ChoirDrone, choirLevel } from '../../public/js/invasion/audio/choir.js';
@@ -476,5 +478,68 @@ test('the module runs a frame loop through the client hooks and disposes clean',
   mod.update(0.2);
   assert.equal(engine.ctx.nodes.length, nodes);
 });
+
+test('Invasion manifest and provenance cover the shipped mono Opus bank under 3 MB', () => {
+  const dir = new URL('../../public/assets/audio/invasion/', import.meta.url);
+  const files = readdirSync(dir);
+  const oggs = files.filter(f => f.endsWith('.ogg')).sort();
+  assert.deepEqual([...INVASION_AUDIO_URLS].sort(), oggs.map(f => `/assets/audio/invasion/${f}`));
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(new URL('sources.json', dir))).files).sort(), oggs);
+  assert.ok(files.reduce((n, file) => n + statSync(new URL(file, dir)).size, 0) < 3_000_000);
+  for (const file of oggs) {
+    const data = readFileSync(new URL(file, dir)), header = data.indexOf('OpusHead');
+    assert.ok(header > 0 && data[header + 9] === 1 && data.readUInt32LE(header + 12) === 48000, file);
+  }
+});
+
+// Exercise the actual ctx.sound path with late, missing and corrupt files. No network or playback.
+{
+  engine = makeEngine('suspended');
+  units.clear();
+  const previous = globalThis.fetch, requested = [];
+  globalThis.fetch = async url => {
+    requested.push(url);
+    return { ok: !url.includes('/siren-'), arrayBuffer: async () => url };
+  };
+  engine.ctx.decodeAudioData = async url => {
+    if (url.includes('/weld-')) throw new Error('bad Opus');
+    return { url, duration: 2 };
+  };
+  const mod = create(ctx);
+  try {
+    mod.update(0.1);
+    assert.equal(requested.length, 0);
+    engine.ctx.state = 'running';
+    const sound = (name, ...args) => ctx.sound(name, null, { args, cat: 'weapon' });
+    const synth = v => v.sources.some(s => s.kind === 'osc' || s.buffer === engine.noiseBuffer);
+    assert.ok(synth(sound('snapBy', 1)));
+    unit(1, 'cathedral', 5, 0);
+    mod.onEvent(['war', 't:fire', 1, 2, 4, 0, 0]);
+    mod.onEvent(['missile', 2, 5, 8, 3, 0, 5, 1, 0, 26, 'rocket']);
+    mod.update(0.25);
+    const pending = engine.ctx.sources.filter(s => s.stopAt === null);
+    assert.ok(pending.length && pending.every(s => !s.buffer?.url));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(requested.sort(), [...INVASION_AUDIO_URLS].sort());
+    test('decoded takes rotate and respect durations, failed slots still synthesize', () => {
+      const a = sound('snapBy', 1), b = sound('snapBy', 1);
+      assert.ok(!synth(a) && reaches(a.sources[0], engine.bus));
+      assert.notEqual(a.sources[0].buffer.url, b.sources[0].buffer.url);
+      const v = sound('whistle', 0.8, 6);
+      assert.ok(!synth(v) && Math.abs(v.end - v.start - 0.8) < 1e-6);
+      assert.match(sound('shotFor', 'bolt', 1).sources[0].buffer.url, /shot-bolt-/);
+      assert.ok(synth(sound('siren')) && synth(sound('weld')));
+      mod.update(0.25);
+      assert.ok(pending.every(s => s.stopAt !== null), 'procedural loops retire after decode');
+      for (const kind of ['servo', 'fire', 'choir', 'pedal', 'flight']) {
+        assert.ok(engine.ctx.sources.some(s => s.loop && s.buffer?.url?.includes(`/loop-${kind}-`) && reaches(s, engine.bus)), kind);
+      }
+    });
+  } finally {
+    globalThis.fetch = previous;
+    mod.dispose();
+  }
+  assert.ok(engine.ctx.sources.every(s => s.stopAt !== null));
+}
 
 console.log(`invasion audio: ${n} checks ok`);

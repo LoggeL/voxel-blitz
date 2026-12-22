@@ -10,6 +10,7 @@
  */
 import { airCutoff, clamp, createPanner, distanceGain, finitePos, placePanner } from './mixer.js';
 import * as S from './synth.js';
+import { startLoop } from './bank.js';
 
 export const FIRE_SLOTS = 3;
 /** Seconds from outpost_down to the main blast (MAIN_BLAST_S in fx/outposts.js). */
@@ -199,7 +200,7 @@ export class WarSounds {
     const now = ctx.currentTime;
     for (let i = this.slots.length - 1; i >= 0; i--) {
       const slot = this.slots[i];
-      if (best.some(c => c.key === slot.key)) continue;
+      if (best.some(c => c.key === slot.key) && (slot.sample || !this.mixer.bank?.loop('fire'))) continue;
       this.slots.splice(i, 1);
       this._release(slot, now);
     }
@@ -210,9 +211,10 @@ export class WarSounds {
         if (!slot) continue;
         this.slots.push(slot);
       }
-      slot.amp.gain.setTargetAtTime(c.gain, now, 0.25);
+      slot.amp.gain.setTargetAtTime(c.gain * (slot.sample ? 0.65 : 1), now, 0.25);
       slot.air.frequency.setTargetAtTime(airCutoff(c.d), now, 0.2);
-      slot.low.frequency.setTargetAtTime(230 + 70 * c.piece.fire, now, 0.5);
+      if (slot.sample) slot.sample.playbackRate.setTargetAtTime(slot.rate + 0.055 * c.piece.fire, now, 0.5);
+      else slot.low.frequency.setTargetAtTime(230 + 70 * c.piece.fire, now, 0.5);
       if (slot.panner) placePanner(slot.panner, firePos(c.piece), ctx, true);
     }
   }
@@ -221,7 +223,6 @@ export class WarSounds {
   _build(ctx, c) {
     const bus = this.mixer.bus;
     if (!bus) return null;
-    this.crackle ??= crackleBuffer(ctx, this.random);
     const amp = ctx.createGain();
     amp.gain.value = 0;
     const air = ctx.createBiquadFilter();
@@ -230,6 +231,14 @@ export class WarSounds {
     amp.connect(air);
     if (panner) air.connect(panner).connect(bus); else air.connect(bus);
 
+    const buffer = this.mixer.bank?.loop('fire');
+    if (buffer) {
+      const rate = 0.81 + this.random() * 0.17;
+      const sample = startLoop(ctx, buffer, amp, rate + 0.055 * c.piece.fire, this.random());
+      return { key: c.key, amp, air, panner, rate, sample, sources: [sample],
+        nodes: [amp, air, sample, ...(panner ? [panner] : [])] };
+    }
+    this.crackle ??= crackleBuffer(ctx, this.random);
     const roar = ctx.createBufferSource();
     roar.buffer = this.mixer.noise; roar.loop = true;
     const low = ctx.createBiquadFilter();

@@ -375,6 +375,84 @@ Credits for every source, including CC0 (also served at `/assets/audio/titan/CRE
 - "Pump Action Shotgun Cycle" by Zott820 (https://freesound.org/people/Zott820/sounds/370344/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/. Cut, filtered, pitched, level-normalized and/or layered and encoded as Opus. Used in: leadwall/pump-2.ogg.
 <!-- titan-sfx:licenses:end -->
 
+## Invasion sound bank
+
+The 180 mono Opus files in `invasion/` combine original synthesis with recordings
+dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+The builders in `tools/invasion/sounds/` cut, filter, pitch, layer and mix the recordings.
+They also synthesize the voices, horns, bells, pressure waves and rooms.
+
+Numbers identify Freesound previews in the local Titan source collection. Paths identify
+processed game recordings under `conquest/` with the `.ogg` suffix omitted. The corresponding
+Conquest `sources.json` files document the original cuts. [Invasion provenance](invasion/sources.json)
+maps each take to the inputs and their hashes. [Plain text credits](invasion/CREDITS.txt) ship with the bank.
+
+| CC0 recording | Author | Input keys |
+| --- | --- | --- |
+| [Parachute Opening 2 Options](https://freesound.org/people/2create/sounds/620310/) | 2create | `vehicles/parachute-open-1`, `vehicles/parachute-open-2` |
+| [Fan Start and Stop](https://freesound.org/people/alegemaate/sounds/667277/) | alegemaate | `667277` |
+| [Mossberg 500A - 1 shot and pump](https://freesound.org/people/AnthonyChan0/sounds/159710/) | AnthonyChan0 | `159710` |
+| [Big robot footstep 003](https://freesound.org/people/AudioPapkin/sounds/813054/) | AudioPapkin | `813054` |
+| [bullet ricochet.wav](https://freesound.org/people/aust_paul/sounds/30932/) | aust_paul | `30932` |
+| [Solo Skydive Interior Plane and Freefall](https://freesound.org/people/DangerLaef/sounds/811077/) | DangerLaef | `vehicles/parachute-descent` |
+| [.30 Shell Bouncing](https://freesound.org/people/Danwardvs/sounds/205126/) | Danwardvs | `205126` |
+| [Metal pipe on concrete.wav](https://freesound.org/people/deleted_user_2104797/sounds/164572/) | deleted_user_2104797 | `164572` |
+| [Metal Sheet Hit](https://freesound.org/people/dmitryleeo/sounds/492177/) | dmitryleeo | `492177` |
+| [Smash.ogg](https://freesound.org/people/egomassive/sounds/536777/) | egomassive | `explosions/debris-wood-2` |
+| [SFX_wood_cracking.wav](https://freesound.org/people/EricsSoundschmiede/sounds/669457/) | EricsSoundschmiede | `explosions/bullet-wood-1`, `explosions/bullet-wood-2` |
+| [Rifle gunshot, one shot](https://freesound.org/people/felix.blume/sounds/710084/) | felix.blume | `710084` |
+| [Big dynamite explosion in an open mine (Chile)](https://freesound.org/people/felix.blume/sounds/475780/) | felix.blume | `475780` |
+| [Wind blowing in an antenna on the High Atlas mountain (Morocco).](https://freesound.org/people/felix.blume/sounds/160469/) | felix.blume | `atmosphere/wind-ridge-whistle` |
+| [high-voltage-discharge-2.wav](https://freesound.org/people/follytowers/sounds/415962/) | follytowers | `415962` |
+| [road flare ignite burns.wav](https://freesound.org/people/frankelmedico/sounds/348767/) | frankelmedico | `348767` |
+| [Metal pipe drop](https://freesound.org/people/gamer500/sounds/680841/) | gamer500 | `680841` |
+| [Brass bullet shell casing drop onto concrete, multiple takes](https://freesound.org/people/GrayJoy/sounds/210102/) | GrayJoy | `210102` |
+| [dshk_01.wav](https://freesound.org/people/greatmganga/sounds/122103/) | greatmganga | `122103` |
+| [snd_metal_smash.wav](https://freesound.org/people/gristi/sounds/562198/) | gristi | `562198` |
+| [fire-whoosh.wav](https://freesound.org/people/hnhnh/sounds/244926/) | hnhnh | `244926` |
+| [Futuristic Drill Machine](https://freesound.org/people/IENBA/sounds/611356/) | IENBA | `611356` |
+| [Stones Falling](https://freesound.org/people/iwanPlays/sounds/567251/) | iwanPlays | `explosions/bullet-dirt-1`, `explosions/bullet-dirt-2`, `explosions/bullet-dirt-3`, `explosions/debris-stone-1` |
+| [Bricks/Stones/Rocks/Gravel Falling](https://freesound.org/people/iwanPlays/sounds/567249/) | iwanPlays | `explosions/debris-stone-2` |
+| [Electric Motor Whir.aif](https://freesound.org/people/jasonLON/sounds/125401/) | jasonLON | `125401` |
+| [ELECTRIC_ZAP_001.wav](https://freesound.org/people/JoelAudio/sounds/136542/) | JoelAudio | `136542` |
+| [Explosion, Medium Blast](https://freesound.org/people/Kinoton/sounds/516914/) | Kinoton | `516914` |
+| [UTS-15 Shotgun with pump action 4takes.wav](https://freesound.org/people/klangfabrik/sounds/233044/) | klangfabrik | `233044` |
+| [F15 Eagle flyover.wav](https://freesound.org/people/klangfabrik/sounds/324370/) | klangfabrik | `vehicles/jet-flyby-2` |
+| [flare fire real dull crack slap.wav](https://freesound.org/people/kyles/sounds/450837/) | kyles | `450837` |
+| [door metal big heavy close kinda slam thud echo offmic.wav](https://freesound.org/people/kyles/sounds/406197/) | kyles | `406197` |
+| [Closeup Thunder Strike 01](https://freesound.org/people/loganzsound/sounds/840628/) | loganzsound | `840628` |
+| [Concrete Breaks Several Denoised](https://freesound.org/people/loganzsound/sounds/843339/) | loganzsound | `explosions/debris-stone-1`, `explosions/debris-stone-2` |
+| [Heavy Metal Impact](https://freesound.org/people/magnuswaker/sounds/614062/) | magnuswaker | `614062` |
+| [Foley bullet hit metal 02.wav](https://freesound.org/people/martian/sounds/182263/) | martian | `182263` |
+| [glass break 3.wav](https://freesound.org/people/mccormick_iain/sounds/371092/) | mccormick_iain | `explosions/debris-glass-2` |
+| [SingleKnock_Wood](https://freesound.org/people/NoisyRedFox/sounds/742356/) | NoisyRedFox | `explosions/bullet-wood-1`, `explosions/bullet-wood-3`, `explosions/debris-wood-1` |
+| [Foley_Rocks_Stones_Impacts_Mono.wav](https://freesound.org/people/Nox_Sound/sounds/567701/) | Nox_Sound | `explosions/bullet-stone-1`, `explosions/bullet-stone-2`, `explosions/bullet-stone-3` |
+| [20220801 - Two Apache helicopters passing - Waalre NL  - Field-recording](https://freesound.org/people/peter1955/sounds/645371/) | peter1955 | `vehicles/heli-rotor-ext` |
+| [bullet impacts](https://freesound.org/people/pushkin/sounds/144444/) | pushkin | `144444` |
+| [Jet Turbine Noise.flac](https://freesound.org/people/qubodup/sounds/205581/) | qubodup | `vehicles/jet-engine-ext` |
+| [metal_collision.wav](https://freesound.org/people/RichieMcMullen/sounds/386798/) | RichieMcMullen | `386798` |
+| [Sharp Explosion 4 (of 5)](https://freesound.org/people/Rudmer_Rotteveel/sounds/336011/) | Rudmer_Rotteveel | `explosions/rocket-airburst-2` |
+| [Scrap metal dropping / crashing](https://freesound.org/people/SamsterBirdies/sounds/587443/) | SamsterBirdies | `explosions/debris-metal-2` |
+| [A ruger 10/22LR rifle being shot further away w/ forest reverb](https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/723532/) | serøutōnin--deprivəd | `723532` |
+| [Inserting a rocket into an RPG-7 rocket launcher; full sequence](https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/725401/) | serøutōnin--deprivəd | `725401` |
+| [Creaking Metal.wav](https://freesound.org/people/Soapuel/sounds/489442/) | Soapuel | `atmosphere/industrial-creak-clank` |
+| [wood breaking.aiff](https://freesound.org/people/SoundCollectah/sounds/109359/) | SoundCollectah | `explosions/bullet-wood-3`, `explosions/debris-wood-1` |
+| [Eurofighter afterburner woomph](https://freesound.org/people/surrey_film/sounds/162242/) | surrey_film | `vehicles/jet-afterburner-loop` |
+| [Fire Crackle and Flames 001](https://freesound.org/people/TheWoodlandNomad/sounds/363093/) | TheWoodlandNomad | `363093` |
+| [Afterburner](https://freesound.org/people/TiesWijnen/sounds/413312/) | TiesWijnen | `vehicles/jet-afterburner-lightoff` |
+| [Two metallic clangs](https://freesound.org/people/tomwilkinson/sounds/568787/) | tomwilkinson | `atmosphere/industrial-creak-clank` |
+| [Remington 870 12 gauge shotgun pump racking cha chock](https://freesound.org/people/TotallyPhilip/sounds/755495/) | TotallyPhilip | `755495` |
+| [sheet metal sound four: Bang.wav](https://freesound.org/people/trijohnstone/sounds/547979/) | trijohnstone | `547979` |
+| [200817 Thunder, pretty close crack 4pm.flac](https://freesound.org/people/TRP/sounds/567945/) | TRP | `567945` |
+| [Three Outdoor Clean Explosions (Fireworks on New Year's Eve 2021)](https://freesound.org/people/unfa/sounds/613673/) | unfa | `explosions/rocket-airburst-1`, `explosions/rocket-airburst-2` |
+| [Glass Break](https://freesound.org/people/unfa/sounds/221528/) | unfa | `explosions/debris-glass-1` |
+| [M406 HE shell explosion on gravel](https://freesound.org/people/vabadus/sounds/151076/) | vabadus | `151076` |
+| [Knock_wood](https://freesound.org/people/Weak_Hero/sounds/584941/) | Weak_Hero | `explosions/bullet-wood-2` |
+| [Welding_Electric Sparks.wav](https://freesound.org/people/weaveofkev/sounds/396240/) | weaveofkev | `396240` |
+| [Single Rock hit Dirt.wav](https://freesound.org/people/worthahep88/sounds/319222/) | worthahep88 | `explosions/bullet-dirt-1`, `explosions/bullet-dirt-2` |
+| [Single Rock hit dirt 2.wav](https://freesound.org/people/worthahep88/sounds/319229/) | worthahep88 | `explosions/bullet-dirt-3` |
+| [Pump Action Shotgun Cycle](https://freesound.org/people/Zott820/sounds/370344/) | Zott820 | `370344` |
+
 ## CC BY credits
 
 These recordings are used under Creative Commons Attribution licenses. Changes were made:

@@ -5,6 +5,7 @@
  */
 import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
 import { clamp } from './mixer.js';
+import { startLoop } from './bank.js';
 import { profileFor } from './profiles.js';
 
 const CHORD = [[73.42, 0.22], [110, 0.18], [146.83, 0.15], [174.61, 0.12], [220, 0.08]];
@@ -60,6 +61,7 @@ export class ChoirDrone {
     if (this.generation !== this.mixer.generation) {
       if (this.nodes) this._free(this.nodes);
       this.nodes = null;
+      for (const set of this.dead) this._free(set);
       this.dead.length = 0;
       this.generation = this.mixer.generation;
     }
@@ -70,31 +72,39 @@ export class ChoirDrone {
       this.dead.splice(i, 1);
     }
     const { intensity, boss, pos } = choirLevel(units, this.mixer.listener());
+    const choir = this.mixer.bank?.loop('choir'), pedal = this.mixer.bank?.loop('pedal');
+    if (this.nodes && (this.nodes.choir !== choir || this.nodes.pedal !== pedal)) {
+      this._retire(now);
+    }
     if (!this.nodes) {
       if (intensity < 0.02) return;
-      this.nodes = this._build(ctx);
+      this.nodes = this._build(ctx, choir, pedal);
       this.quiet = 0;
       if (!this.nodes) return;
     }
     const n = this.nodes;
     n.amp.gain.setTargetAtTime(CHOIR_LEVEL * Math.pow(intensity, 0.8), now, 0.9);
     n.low.frequency.setTargetAtTime(380 + 2100 * intensity, now, 0.9);
-    n.ah.gain.setTargetAtTime(0.25 + 0.75 * intensity, now, 0.9);
-    n.oo.gain.setTargetAtTime(1 - 0.6 * intensity, now, 0.9);
+    n.ah?.gain.setTargetAtTime(0.25 + 0.75 * intensity, now, 0.9);
+    n.oo?.gain.setTargetAtTime(1 - 0.6 * intensity, now, 0.9);
     for (const depth of n.detunes) depth.gain.setTargetAtTime(6 + 28 * intensity, now, 0.9);
-    n.sub.gain.setTargetAtTime(0.16 * boss, now, 1.2);
+    n.sub.gain.setTargetAtTime((pedal ? 0.4 : 0.16) * boss, now, 1.2);
     if (n.pan && pos) n.pan.pan.setTargetAtTime(clamp(this.mixer.panOf(pos) * 0.75, -1, 1), now, 0.5);
     this.quiet = intensity < 0.01 ? this.quiet + step : 0;
-    if (this.quiet > QUIET_S) {
-      for (const source of n.sources) { try { source.stop(now + 1.2); } catch { /* closed */ } }
-      n.until = now + 1.4;
-      this.dead.push(n);
-      this.nodes = null;
-      this.quiet = 0;
-    }
+    if (this.quiet > QUIET_S) this._retire(now);
   }
 
-  _build(ctx) {
+  _retire(now) {
+    const n = this.nodes;
+    for (const g of [n.amp, n.sub]) g.gain.setTargetAtTime(0, now, 0.21);
+    for (const source of n.sources) { try { source.stop(now + 1.2); } catch { /* closed */ } }
+    n.until = now + 1.4;
+    this.dead.push(n);
+    this.nodes = null;
+    this.quiet = 0;
+  }
+
+  _build(ctx, choir, pedal) {
     const bus = this.mixer.bus;
     if (!bus) return null;
     const nodes = [], sources = [], detunes = [];
@@ -107,6 +117,7 @@ export class ChoirDrone {
     const osc = (type, f) => {
       const o = ctx.createOscillator();
       o.type = type; o.frequency.value = f; nodes.push(o); sources.push(o);
+      o.start(ctx.currentTime);
       return o;
     };
     let pan = null, dest = bus;
@@ -116,6 +127,17 @@ export class ChoirDrone {
     }
     const amp = gain(0, dest);
     const low = filter('lowpass', 500, 0.7, amp);
+    const sub = gain(0, dest);
+    if (pedal) {
+      const source = startLoop(ctx, pedal, sub);
+      nodes.push(source); sources.push(source);
+    } else osc('sine', 36.71).connect(sub);
+    const set = { amp, low, sub, pan, detunes, nodes, sources, choir, pedal, until: 0 };
+    if (choir) {
+      const source = startLoop(ctx, choir, low);
+      nodes.push(source); sources.push(source);
+      return set;
+    }
     const oo = gain(1, low), ah = gain(0.25, low), dry = gain(0.12, low);
     const ooBand = filter('bandpass', 430, 4, oo), ahBand = filter('bandpass', 860, 5, ah);
     const mix = ctx.createGain();
@@ -133,10 +155,7 @@ export class ChoirDrone {
       nodes.push(depth);
       detunes.push(depth);
     });
-    const sub = gain(0, dest);
-    osc('sine', 36.71).connect(sub);
-    for (const source of sources) source.start(ctx.currentTime);
-    return { amp, low, oo, ah, sub, pan, detunes, nodes, sources, until: 0 };
+    return { ...set, oo, ah };
   }
 
   _free(set) {

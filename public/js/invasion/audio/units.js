@@ -5,6 +5,7 @@
  */
 import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
 import { clamp, distanceGain, airCutoff, createPanner, placePanner } from './mixer.js';
+import { startLoop } from './bank.js';
 import { profileFor } from './profiles.js';
 import * as S from './synth.js';
 
@@ -12,6 +13,13 @@ export const LOOP_SLOTS = 6;
 const ASSIGN_S = 0.15;
 const STEPS_PER_FRAME = 3;
 const RELEASE_S = 0.7;
+const LOOP_GAIN = { servo: 0.34, buzz: 0.42, turbine: 0.6, rotor: 0.62, treads: 0.59 };
+const BASE_HZ = { servo: 420, buzz: 235, turbine: 92, rotor: 128, treads: 72 };
+
+function loopRate({ unit, prof, pace }) {
+  const detune = 2 ** (((unit.seed ?? 0.5) - 0.5) / 10);
+  return detune * (prof.f / BASE_HZ[prof.loop]) ** 0.36 * (0.85 + 0.35 * pace);
+}
 
 /** Per loop kind: oscillator level and shape, second oscillator ratio, noise bed, tremolo. */
 const LOOPS = Object.freeze({
@@ -80,7 +88,8 @@ export class UnitSounds {
     if (!units) return;
     const ctx = this.mixer.ready();
     if (ctx && this.generation !== this.mixer.generation) {
-      // A new context: the old slots' nodes died with the old one.
+      // The master bus can also change without closing the context.
+      for (const slot of [...this.slots, ...this.releasing]) this._free(slot);
       this.slots.length = 0; this.releasing.length = 0;
       this.generation = this.mixer.generation;
     }
@@ -174,7 +183,7 @@ export class UnitSounds {
     const wanted = new Map(best.map(c => [c.unit.n, c]));
     for (let i = this.slots.length - 1; i >= 0; i--) {
       const slot = this.slots[i], c = wanted.get(slot.n);
-      if (c && c.unit.code === slot.code) continue;
+      if (c && c.unit.code === slot.code && (slot.sample || !this.mixer.bank?.loop(c.prof.loop))) continue;
       this.slots.splice(i, 1);
       this._release(slot, now);
     }
@@ -199,6 +208,12 @@ export class UnitSounds {
     const panner = createPanner(ctx, at(c.unit, 0.6));
     amp.connect(air);
     if (panner) air.connect(panner).connect(bus); else air.connect(bus);
+    const buffer = this.mixer.bank?.loop(c.prof.loop);
+    if (buffer) {
+      const sample = startLoop(ctx, buffer, amp, loopRate(c), c.unit.seed ?? 0);
+      return { n: c.unit.n, code: c.unit.code, ctx, amp, air, panner, sample, sources: [sample],
+        nodes: [amp, air, sample, ...(panner ? [panner] : [])] };
+    }
     const trem = ctx.createGain();
     trem.gain.value = 1 - kind.depth / 2;
     trem.connect(amp);
@@ -237,11 +252,14 @@ export class UnitSounds {
 
   _tune(slot, c, ctx) {
     const now = ctx.currentTime;
-    slot.amp.gain.setTargetAtTime(c.gain, now, 0.12);
+    slot.amp.gain.setTargetAtTime(c.gain * (slot.sample ? LOOP_GAIN[c.prof.loop] : 1), now, 0.12);
     slot.air.frequency.setTargetAtTime(airCutoff(c.d), now, 0.15);
-    const f = c.prof.f * (0.85 + 0.35 * c.pace);
-    slot.osc1.frequency.setTargetAtTime(f, now, 0.2);
-    slot.osc2.frequency.setTargetAtTime(f * slot.kind.ratio, now, 0.2);
+    if (slot.sample) slot.sample.playbackRate.setTargetAtTime(loopRate(c), now, 0.2);
+    else {
+      const f = c.prof.f * (0.85 + 0.35 * c.pace);
+      slot.osc1.frequency.setTargetAtTime(f, now, 0.2);
+      slot.osc2.frequency.setTargetAtTime(f * slot.kind.ratio, now, 0.2);
+    }
     if (slot.panner) placePanner(slot.panner, at(c.unit, 0.6), ctx, true);
   }
 

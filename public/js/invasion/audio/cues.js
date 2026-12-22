@@ -6,6 +6,7 @@
 import { unitDef } from '../../../../shared/invasion/units/index.js';
 import { airCutoff, clamp, createPanner, distanceGain, finitePos, placePanner } from './mixer.js';
 import { profileFor } from './profiles.js';
+import { startLoop } from './bank.js';
 import * as S from './synth.js';
 
 /** Level and carrying distance of each weapon style. */
@@ -134,6 +135,11 @@ export class Cues {
     const panner = createPanner(ctx, from);
     amp.connect(air);
     if (panner) air.connect(panner).connect(this.mixer.bus); else air.connect(this.mixer.bus);
+    const d = Math.hypot(tx - x, ty - y, tz - z) || 1, v = Number(speed) || 30;
+    const flight = { ctx, amp, air, panner, pos: from, vel: [(tx - x) / d * v, (ty - y) / d * v, (tz - z) / d * v],
+      generation: this.mixer.generation, born: now, sources: [], nodes: [amp, air, ...(panner ? [panner] : [])] };
+    this.flights.set(id, flight);
+    if (this._motorSample(flight)) return;
     const noise = ctx.createBufferSource();
     noise.buffer = this.mixer.noise; noise.loop = true;
     const band = ctx.createBiquadFilter();
@@ -147,9 +153,25 @@ export class Cues {
     toneGain.gain.value = S.FLIGHT.tone;
     osc.connect(toneGain); toneGain.connect(amp);
     noise.start(now); osc.start(now);
-    const d = Math.hypot(tx - x, ty - y, tz - z) || 1, v = Number(speed) || 30;
-    this.flights.set(id, { ctx, amp, air, panner, pos: from, vel: [(tx - x) / d * v, (ty - y) / d * v, (tz - z) / d * v],
-      born: now, seen: now, sources: [noise, osc], nodes: [amp, air, noise, band, noiseGain, osc, toneGain, ...(panner ? [panner] : [])] });
+    flight.gains = [noiseGain, toneGain];
+    flight.sources.push(noise, osc);
+    flight.nodes.push(noise, band, noiseGain, osc, toneGain);
+  }
+
+  _motorSample(flight) {
+    const buffer = this.mixer.bank?.loop('flight');
+    if (!buffer) return false;
+    const { ctx, amp } = flight, now = ctx.currentTime;
+    for (const g of flight.gains ?? []) g.gain.setTargetAtTime(0, now, 0.035);
+    for (const source of flight.sources) source.stop(now + 0.2);
+    const level = ctx.createGain();
+    level.gain.value = 0;
+    level.gain.setTargetAtTime(0.61, now, 0.035);
+    level.connect(amp);
+    flight.sample = startLoop(ctx, buffer, level, 0.95 + this.mixer.random() * 0.1, this.mixer.random());
+    flight.sources.push(flight.sample);
+    flight.nodes.push(flight.sample, level);
+    return true;
   }
 
   _steer([, id, x, y, z]) {
@@ -158,12 +180,22 @@ export class Cues {
     flight.pos = [x, y, z];
   }
 
-  _land(id) {
+  _land(id, immediate = false) {
     const flight = this.flights.get(id);
     if (!flight) return;
     this.flights.delete(id);
-    for (const source of flight.sources) { try { source.stop(); } catch { /* closed */ } }
-    for (const node of flight.nodes) { try { node.disconnect(); } catch { /* gone */ } }
+    const free = () => {
+      for (const node of flight.nodes) { try { node.disconnect(); } catch { /* gone */ } }
+    };
+    if (flight.sample && !immediate && flight.ctx.state === 'running') {
+      const now = flight.ctx.currentTime;
+      flight.amp.gain.setTargetAtTime(0, now, 0.006);
+      flight.sample.onended = free;
+      flight.sample.stop(now + 0.04);
+    } else {
+      for (const source of flight.sources) { try { source.stop(); } catch { /* closed */ } }
+      free();
+    }
   }
 
   /** Per frame: rockets in flight follow their path until `mend` (or give up after FLIGHT_MAX_S). */
@@ -171,7 +203,8 @@ export class Cues {
     if (!this.flights.size) return;
     const ctx = this.mixer.ready();
     for (const [id, flight] of this.flights) {
-      if (!ctx || ctx !== flight.ctx || ctx.currentTime - flight.born > FLIGHT_MAX_S) { this._land(id); continue; }
+      if (!ctx || this.mixer.generation !== flight.generation || ctx.currentTime - flight.born > FLIGHT_MAX_S) { this._land(id); continue; }
+      if (!flight.sample) this._motorSample(flight);
       for (let i = 0; i < 3; i++) flight.pos[i] += flight.vel[i] * dt;
       const d = this.mixer.distanceTo(flight.pos);
       flight.amp.gain.setTargetAtTime(distanceGain(d, 10, 220), ctx.currentTime, 0.06);
@@ -301,7 +334,7 @@ export class Cues {
     const metal = METAL.has(this.kinds.get(id));
     if (stage >= 3) {
       const voice = this.mixer.play(S.wallCollapse(metal), { cat: 'structure', pos, gain: 1, ref: 16, max: 280, rolloff: 0.9, priority: 2.5, travel: true });
-      // The recorded rubble of the game's structure bank under the synthetic fall.
+      // The game's structure bank adds nearby rubble under the fall.
       if (voice) this.ctx.sfx?.structureCrumble?.(pos, { n: 12, material: metal ? 'metal' : 'stone' });
     } else if (before === undefined ? stage > 0 : stage > before) {
       this.mixer.play(S.wallCrack(stage, metal), { cat: 'structure', pos, gain: 0.85, ref: 9, max: 130, priority: 1.2 + stage * 0.3, travel: true });
@@ -396,7 +429,7 @@ export class Cues {
   }
 
   dispose() {
-    for (const id of [...this.flights.keys()]) this._land(id);
+    for (const id of [...this.flights.keys()]) this._land(id, true);
     this.gates.clear();
     this.walls.clear();
     this.kinds.clear();
