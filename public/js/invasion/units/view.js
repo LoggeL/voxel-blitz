@@ -76,6 +76,8 @@ export class UnitView {
     this.onBuild = onBuild;
     this.frameHook = frameHook;
     this.onBreak = null;
+    /** (unit) => void: takes over a dead unit whose definition says `ownWreck`. */
+    this.ownWreck = null;
     this.types = new Map();
     this.units = new Map();
     this.damage = new BattleDamage(material, this.group);

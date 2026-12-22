@@ -119,7 +119,7 @@ export class UnitType {
     this.branches = new Map();
     this.poseFailed = false;
     this.breakCache = new Map();
-    this.cullRadius = Math.max(def.height * 0.75, def.radius * 1.8) + 1.2;
+    this.cullRadius = Math.max(def.height * 0.75, def.radius * 1.8, def.span ?? 0) + 1.2;
   }
 
   /** Part indices that come off when `zoneId` is destroyed: the named parts and everything parented to them. */

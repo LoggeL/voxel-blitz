@@ -380,7 +380,8 @@ export class Cues {
       this.phase = phase;
     }
     const boss = state.boss ?? null;
-    if (boss && !this.boss && ready && this.primed && this._gate('boss', 30)) {
+    // The airship brings its own music (audio/extras/airship.js).
+    if (boss && !this.boss && boss.name !== 'EVENSONG' && ready && this.primed && this._gate('boss', 30)) {
       this.mixer.play(S.bossArrives(), { cat: 'alert', gain: 0.75, priority: 4.5 });
     }
     if (boss && Array.isArray(boss.parts)) {
