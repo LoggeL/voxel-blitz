@@ -37,7 +37,11 @@ Stand 17.12.2026. Zusammengeführt aus den Reviews und nach Priorität sortiert.
 - Entschieden: Artilleriebeschuss ist fair, Panik ist in Ordnung. `BARRAGE.*` und `STRAY.*` bleiben, wie sie sind.
 - Noch niemand hat eine ganze Partie mit allen Extras gespielt. Zuerst ansehen: wie voll die Wellen 8 bis 11 werden (Litanei, REFECTORY
   oder EVENSONG, Bertha), was die neuen Rufe kosten, wie oft Relikte fallen. Offene Punkte je Extra stehen auf seiner Seite.
-- Die Klänge haben zwei Hörmodelle beurteilt, kein Mensch.
+- Die Anzeige ist nach dem Urteil „gottlos überladen“ ausgemistet (`docs/design/invasion/quiet-hud/README.md`): eine
+  Textzeile, keine Kästen, im Angriff nur das Nötige. Offen ist, ob jemand im Spiel etwas vermisst, zuerst Truppliste und Preise der Rufe.
+- Die Klänge haben zwei Hörmodelle beurteilt, kein Mensch. In der letzten Runde gewinnen 12 von 20 geänderten Klängen; bei
+  acht (`overkillTrick`, `contraptionsPick`, `contraptionsClear`, `crush-stone`, `chute`, `loop-flight`, `relicsSwing`,
+  `outpost-charge`) widerspricht sich das Modell von Runde zu Runde, dort entscheidet das Ohr.
 - Controller: Leitstand der Bertha, Abstimmung (R3) und zweite Hotbar-Seite sind geschrieben, aber mit keinem Gerät geprobt.
 - Rekorde (`profile.invasion.best`) sind mit dem Dateispeicher geprüft, nicht mit PostgreSQL (`tools/postgres-test.mjs` braucht Docker).
 
