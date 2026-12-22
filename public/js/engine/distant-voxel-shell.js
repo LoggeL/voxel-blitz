@@ -145,6 +145,22 @@ export function rawVoxelReader(voxels, dimensions) {
 }
 
 /**
+ * A mesh over one run of a merged geometry's index, culled on its own: the
+ * distant world is merged for few draws, but not to be drawn behind the camera.
+ */
+export function runMesh(geometry, material, start, count, sphere, name) {
+  const run = new THREE.BufferGeometry();
+  for (const key of Object.keys(geometry.attributes)) run.setAttribute(key, geometry.attributes[key]);
+  run.setIndex(geometry.index);
+  run.setDrawRange(start, count);
+  run.boundingSphere = sphere;
+  const mesh = new THREE.Mesh(run, material);
+  mesh.name = name;
+  mesh.matrixAutoUpdate = false;
+  return mesh;
+}
+
+/**
  * A single distant draw of the authoritative above-ground world. Each 2x1x2m
  * cell contains the first occupied source voxel in its horizontal footprint;
  * empty vertical layers stay empty, including the space below gantries. Greedy
@@ -457,21 +473,14 @@ export class DistantVoxelShell {
       let to = from;
       while (to < layout.length && layout[to].part === layout[from].part) to++;
       const { cx, cz } = layout[from].record, last = layout[to - 1].record;
-      let part = this.parts[n];
-      if (!part) {
-        const mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
-        mesh.name = `${this.mesh.name}-${n}`;
-        mesh.matrixAutoUpdate = false;
-        this.parts.push(part = { mesh, records: layout.slice(from, to).map(row => row.record) });
-      }
-      part.mesh.geometry.dispose();
-      const run = part.mesh.geometry = new THREE.BufferGeometry();
-      for (const name of ['position', 'normal', 'color']) run.setAttribute(name, geometry.attributes[name]);
-      run.setIndex(geometry.index);
-      run.setDrawRange(layout[from].record.indexOffset, last.indexOffset + last.indexCapacity - layout[from].record.indexOffset);
-      const x = cx * CHUNK_SIZE, z = cz * CHUNK_SIZE;
-      run.boundingBox = new THREE.Box3(new THREE.Vector3(x, 0, z), new THREE.Vector3(Math.min(sx, x + size), sy, Math.min(sz, z + size)));
-      run.boundingSphere = run.boundingBox.getBoundingSphere(new THREE.Sphere());
+      const x = cx * CHUNK_SIZE, z = cz * CHUNK_SIZE, start = layout[from].record.indexOffset;
+      const box = new THREE.Box3(new THREE.Vector3(x, 0, z), new THREE.Vector3(Math.min(sx, x + size), sy, Math.min(sz, z + size)));
+      const mesh = runMesh(geometry, this.material, start, last.indexOffset + last.indexCapacity - start,
+        box.getBoundingSphere(new THREE.Sphere()), `${this.mesh.name}-${n}`);
+      if (this.parts[n]) {
+        this.parts[n].mesh.geometry.dispose();
+        this.parts[n].mesh.geometry = mesh.geometry;
+      } else this.parts.push({ mesh, records: layout.slice(from, to).map(row => row.record) });
       from = to;
     }
     this.showParts();

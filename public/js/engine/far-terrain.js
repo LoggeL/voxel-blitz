@@ -1,10 +1,12 @@
 import * as THREE from '../vendor/three.module.js';
-import { DistantVoxelShell, materialColor, rawVoxelReader, patchFarMacroMaterial, farMacroMap } from './distant-voxel-shell.js';
+import { DistantVoxelShell, runMesh, materialColor, rawVoxelReader, patchFarMacroMaterial, farMacroMap } from './distant-voxel-shell.js';
 import { patchVoxelLitMaterial } from './voxel-light.js';
 import { AIR } from '../../../shared/world/blocks.js';
 import * as BLOCKS from '../../../shared/world/blocks.js';
 
 const STRIDE = 9, INDICES = 36;
+/** Edge in metres of the squares the ground is drawn in, each culled on its own. */
+const PART_METRES = 256;
 /** Steepness (height change per metre) at which a slope is fully rock-shaded. */
 const STEEP = 1.2;
 /** Neighbourhood (in shell cells) whose lowest ground bounds the distant shell. */
@@ -30,7 +32,7 @@ const isGroundId = (id) => (id >= 0 && id < 256 ? GROUND_ID[id] === 1 : GROUND.h
 const isPavingId = (id) => (id >= 0 && id < 256 ? PAVING_ID[id] === 1 : PAVING.has(id));
 
 /**
- * One merged distant terrain draw. Every tile samples the authoritative voxel
+ * The merged distant terrain, drawn in squares of PART_METRES. Every tile samples the authoritative voxel
  * surface (the top of the natural ground column, so roofs, bridges, towers and
  * trees never lift the ground into ramps or tents), colours it with the
  * surface block's atlas painter
@@ -68,6 +70,7 @@ export class FarTerrain {
     this.normals = new Int8Array(this.positions.length);
     this.indices = new Uint32Array(this.tiles * INDICES);
     this.empty = new Uint8Array(this.tiles);
+    this.slots = this.layTiles();
     this.hidden = new Set(); this.hiddenTiles = new Set(); this.samples = new Map(); this.dirty = new Set();
     this.signature = ''; this.followed = -1;
     this.reads = 0;
@@ -92,6 +95,13 @@ export class FarTerrain {
     if (lightUniforms) patchVoxelLitMaterial(this.material, lightUniforms, 'voxel-lit');
     this.mesh = new THREE.Mesh(this.geometry, this.material); this.mesh.name = 'frontier-far-terrain';
     this.mesh.matrixAutoUpdate = false; scene.add(this.mesh);
+    if (this.parts.length > 1) {
+      this.mesh.visible = false;
+      for (const part of this.parts) {
+        part.mesh = runMesh(this.geometry, this.material, part.start * INDICES, part.tiles.length * INDICES, part.sphere, `${this.mesh.name}-${part.n}`);
+        scene.add(part.mesh);
+      }
+    }
     // The shell keeps actual overhead gaps and silhouettes instead of turning
     // roofs into ramps; bulk terrain below the local ground stays out of it.
     try {
@@ -101,6 +111,27 @@ export class FarTerrain {
         floor: this.shellFloor(silhouetteStep), lightUniforms, remap, voxels, macroMap,
       }) : null;
     } finally { this.getBlock = getBlock; }
+  }
+
+  /** Where each tile's indices go: square by square, so that every part is one run of the index. */
+  layTiles() {
+    const slots = new Int32Array(this.tiles), per = Math.max(1, Math.round(PART_METRES / this.step));
+    const { sx, sy, sz } = this.dimensions, size = per * this.step;
+    this.parts = [];
+    let slot = 0;
+    for (let pz = 0; pz * per < this.depth; pz++) for (let px = 0; px * per < this.width; px++) {
+      const box = new THREE.Box3(new THREE.Vector3(px * size, 0, pz * size),
+        new THREE.Vector3(Math.min(sx, (px + 1) * size), sy, Math.min(sz, (pz + 1) * size)));
+      const part = { n: this.parts.length, start: slot, tiles: [], sphere: box.getBoundingSphere(new THREE.Sphere()), mesh: null };
+      for (let z = pz * per; z < Math.min(this.depth, (pz + 1) * per); z++) {
+        for (let x = px * per; x < Math.min(this.width, (px + 1) * per); x++) {
+          slots[x + z * this.width] = slot++;
+          part.tiles.push(x + z * this.width);
+        }
+      }
+      this.parts.push(part);
+    }
+    return slots;
   }
 
   /** Probe start for a column: the authored hint, else just below the nominal ground. */
@@ -263,7 +294,7 @@ export class FarTerrain {
 
   /** Write a tile's live index span (zeros while hidden or empty). */
   writeIndices(tile, visible = true) {
-    const offset = tile * INDICES;
+    const offset = this.slots[tile] * INDICES;
     if (!visible || this.empty[tile]) { this.indices.fill(0, offset, offset + INDICES); return; }
     const vertex = tile * STRIDE;
     let k = offset;
@@ -296,6 +327,8 @@ export class FarTerrain {
     for (const tile of previous) if (!this.hiddenTiles.has(tile)) this.writeIndices(tile, true);
     for (const tile of this.hiddenTiles) if (!previous.has(tile)) this.writeIndices(tile, false);
     this.geometry.index.needsUpdate = true;
+    // A square wholly under detailed chunks is not drawn.
+    for (const { mesh, tiles } of this.parts) if (mesh) mesh.visible = !tiles.every(tile => this.hiddenTiles.has(tile));
   }
 
   applyDeltas(deltas) {
@@ -347,10 +380,13 @@ export class FarTerrain {
   get stats() {
     const silhouette = this.silhouette?.stats || null;
     return { tiles: this.tiles, hidden: this.hiddenTiles.size, visible: this.tiles - this.hiddenTiles.size,
-      vertices: this.tiles * STRIDE + (silhouette?.vertices || 0), draws: 1 + (silhouette?.draws || 0),
+      vertices: this.tiles * STRIDE + (silhouette?.vertices || 0), draws: this.parts.length + (silhouette?.draws || 0),
       bytes: this.positions.byteLength + this.colors.byteLength + this.normals.byteLength + this.indices.byteLength
         + this.empty.byteLength,
       silhouetteBytes: silhouette?.bytes || 0, reads: this.reads, silhouette };
   }
-  dispose() { this.silhouette?.dispose(); this.scene.remove(this.mesh); this.geometry.dispose(); this.material.dispose(); this.samples.clear(); this.dirty.clear(); this.hidden.clear(); this.hiddenTiles.clear(); }
+  dispose() {
+    for (const { mesh } of this.parts) if (mesh) { this.scene.remove(mesh); mesh.geometry.dispose(); }
+    this.silhouette?.dispose(); this.scene.remove(this.mesh); this.geometry.dispose(); this.material.dispose(); this.samples.clear(); this.dirty.clear(); this.hidden.clear(); this.hiddenTiles.clear();
+  }
 }

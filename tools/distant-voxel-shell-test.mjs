@@ -249,7 +249,7 @@ console.log('Distant voxel shell fixture passed: open bridge, odd pole, terrain,
   });
   const full = far.silhouette;
   const buildMs = performance.now() - started;
-  assert.ok(far.stats.draws <= 40, `Redrock: far ground plus the shell's parts (${far.stats.draws})`);
+  assert.ok(far.stats.draws <= 45, `Redrock: far ground plus the shell's parts (${far.stats.draws})`);
   assert(full.stats.quads < 170000, `greedy Redrock shell geometry is bounded (${full.stats.quads} quads)`);
   assert(full.stats.bytes < 32 * 1024 * 1024, `Redrock shell CPU buffers ${(full.stats.bytes / 1048576).toFixed(1)} MiB stay below 32 MiB`);
   const normals = full.geometry.attributes.normal.array, positions = full.geometry.attributes.position.array;
