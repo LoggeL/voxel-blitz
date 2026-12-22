@@ -46,7 +46,7 @@ export function create(ctx) {
     const up = el('span', 'inv-x-encore-up', node), down = el('span', 'inv-x-encore-down', node), who = el('span', 'inv-x-encore-who', node);
     return { node, key, label, up, down, who, option: null };
   };
-  let cards = [], model = null, shownId = null, opened = false, focus = -1, padSince = null, padDone = false, ticked = 0, pickedAt = -Infinity;
+  let cards = [], model = null, shownId = null, opened = false, folded = false, focus = -1, padSince = null, padDone = false, ticked = 0, pickedAt = -Infinity;
 
   /** The panel hangs in the column of the top panel, under the READY row. */
   function attach() {
@@ -74,7 +74,7 @@ export function create(ctx) {
 
   // A touch on the panel must not also aim or fire.
   root.addEventListener('pointerdown', event => event.stopPropagation());
-  head.addEventListener('click', () => { if (model?.mine) opened = !opened; });
+  head.addEventListener('click', () => { if (folded || opened) opened = !opened; });
   ctx.onKey(event => {
     if (!live() || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     if (isTypingTarget(event.target) || ctx.hud?.settingsOpen) return;
@@ -119,10 +119,11 @@ export function create(ctx) {
       void root.offsetWidth;
       root.classList.add('is-in');
     }
-    const folded = !!model.mine && !opened;
+    // It folds after one's own vote, and on a phone while building: ROTATE and CLOSE stand where the cards do.
+    folded = !opened && (!!model.mine || (ctx.input?.isBuildMode?.() === true && doc.documentElement.classList.contains('vb-touch-mode')));
     setData(root, 'folded', String(folded));
     setData(root, 'urgent', String(model.urgent));
-    setText(title, folded ? `YOUR VOTE: ${model.mine.name}` : model.title);
+    setText(title, folded && model.mine ? `YOUR VOTE: ${model.mine.name}` : model.title);
     setText(sub, folded ? '' : model.sub);
     setText(tally, model.of > 1 || model.given ? `${model.given} OF ${model.of}` : '');
     setText(clock, model.seconds === null ? '' : `0:${String(Math.min(59, model.seconds)).padStart(2, '0')}`);

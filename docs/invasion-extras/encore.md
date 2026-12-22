@@ -57,7 +57,7 @@ der Stelle, auf die man zielt. Reparatur und Verkauf richten sich nach dem bezah
 
 Tastatur: Pfeil links, unten, rechts für die Karten, Pfeil hoch für BY THE BOOK. Handy: antippen. Controller: R3 geht
 die Karten durch, gehalten stimmt ab (nicht im Baumodus). Nach der eigenen Stimme klappt das Feld zu einem Streifen
-zusammen; ein Klick darauf öffnet es wieder. Es lässt sich nur lebend und außerhalb des Einsatzbildschirms bedienen.
+zusammen, auf dem Handy auch im Baumodus; ein Klick darauf öffnet es wieder. Es lässt sich nur lebend und außerhalb des Einsatzbildschirms bedienen.
 
 Aktion: `inv:x:encore:vote:<encore|home|none|doktrin>`
 
@@ -86,6 +86,8 @@ Alle synthetisch in `public/js/invasion/audio/extras/encore.js`, noch von nieman
 
 ## Offen
 
+- Der Controllerweg (R3) ist nur geschrieben, nicht mit einem Gerät probiert.
+- `tools/postgres-test.mjs` braucht Docker und lief hier nicht; geprüft ist nur, was der Store schreiben würde.
 - Balance der Doktrinen und der Wellen ab 13 ist gerechnet, nicht gespielt.
 - Vor der Abstimmung gebaute Türme werden unter einer Doktrin mit deren Preis angezeigt (Reparatur, Verkauf);
   der Server rechnet mit dem bezahlten.
