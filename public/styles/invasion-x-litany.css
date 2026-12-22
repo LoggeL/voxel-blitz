@@ -1,0 +1,40 @@
+/* The litany chip under the defense lines (docs/design/invasion/carnival-a-reference.jpg). Loaded by public/js/invasion/extras/litany/chip.js. */
+.inv-litany {
+  box-sizing: border-box; max-width: min(456px, calc(100vw - 16px)); padding: 4px 14px 5px; margin-top: -2px;
+  background: var(--inv-panel); border: 1px solid var(--inv-line); border-radius: 999px;
+  box-shadow: 0 4px 14px #0007; animation: inv-litany-in 420ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+.inv-litany:has(.inv-litany-rule:not([hidden])) { border-radius: 12px; padding: 5px 16px 7px; }
+.inv-litany-row { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; line-height: 18px; font-weight: 700; letter-spacing: 3px; white-space: nowrap; }
+.inv-litany-icon { width: 16px; height: 16px; color: var(--inv-amber); flex: none; }
+.inv-litany-icon svg { display: block; width: 100%; height: 100%; fill: currentColor; }
+.inv-litany-label { color: var(--inv-sub); }
+.inv-litany-label::after { content: '\00b7'; margin-left: 8px; }
+.inv-litany-name { color: var(--inv-text); font-weight: 700; }
+.inv-litany-extra i { font-style: normal; }
+.inv-litany-extra { color: var(--inv-amber); font-variant-numeric: tabular-nums; letter-spacing: 1.5px; }
+.inv-litany-rule { margin-top: 2px; text-align: center; font-size: 12px; line-height: 14px; font-weight: 600; letter-spacing: 1.2px; color: #ffd48a; }
+.inv-litany[data-tone="next"] .inv-litany-icon { animation: inv-litany-ring 1.8s ease-in-out infinite; transform-origin: 50% 10%; }
+.inv-litany[data-tone="on"] { border-color: #ffb02066; }
+.inv-litany[data-tone="done"] .inv-litany-name { color: #9fe3a8; }
+.inv-litany[data-hot="true"] { border-color: var(--inv-orange); box-shadow: 0 0 0 3px #ff7a2e2e, 0 4px 14px #0007; }
+.inv-litany[data-hot="true"] .inv-litany-extra { color: var(--inv-orange); }
+@keyframes inv-litany-in { from { opacity: 0; transform: translateY(-8px) scale(0.96); } }
+@keyframes inv-litany-ring { 0%, 55%, 100% { transform: rotate(0); } 10% { transform: rotate(16deg); } 22% { transform: rotate(-13deg); } 34% { transform: rotate(8deg); } 45% { transform: rotate(-4deg); } }
+
+/* Phones: health and ammo (portrait) and the calls (landscape) lie right under the panel, so the name moves into the gap over the
+   minimap and the rule, while it is shown, to the free spot beside READY. */
+.vb-touch-mode .inv-litany, .vb-touch-mode .inv-litany:has(.inv-litany-rule:not([hidden])) {
+  position: absolute; left: max(12px, env(safe-area-inset-left)); top: 115px; margin: 0; max-width: 110px; padding: 2px 7px 3px; border-radius: 7px;
+}
+.vb-touch-mode .inv-litany-row { flex-wrap: wrap; justify-content: flex-start; gap: 0 4px; font-size: 11px; line-height: 12px; letter-spacing: 0.3px; }
+.vb-touch-mode .inv-litany-icon { width: 11px; height: 11px; }
+.vb-touch-mode .inv-litany-label, .vb-touch-mode .inv-litany-extra i { display: none; }
+.vb-touch-mode .inv-litany-extra { letter-spacing: 0.3px; }
+.vb-touch-mode .inv-litany-rule {
+  position: absolute; left: 124px; top: 156px; width: 132px; box-sizing: border-box; margin: 0; padding: 3px 7px 4px; text-align: left;
+  font-size: 10px; line-height: 11px; letter-spacing: 0.4px; background: var(--inv-panel); border: 1px solid #ffb02066; border-radius: 7px;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .vb-touch-mode .inv-litany-rule { left: 160px; top: 43px; width: 184px; }
+}

@@ -260,19 +260,23 @@ const localUnits = new WeakMap();
 // An ascended unit's body and history samples carry `unitScale`; whatever pose def is swapped in is scaled here.
 const unitKind = p => (p.unitDef && Array.isArray(p.unitDef.zones) ? scaledUnitDef(p.unitDef, p.unitScale) : null);
 const scaledDefs = new WeakMap();
-/** `def` with name, size, zones and stances of an ascended unit of that scale (cached). `def` itself at scale 1 or when already scaled. */
-export function scaledUnitDef(def, scale) {
-  if (!(scale > 1) || def.eliteScale) return def;
+/**
+ * `def` with name, size, zones and stances of a unit of that scale (cached): an ascended one, or with `ascended` false
+ * one that is only larger or smaller (Invasion's litanies). `def` itself at scale 1 or when already scaled.
+ */
+export function scaledUnitDef(def, scale, ascended = true) {
+  if (!(scale > 0) || scale === 1 || def.eliteScale) return def;
   let byScale = scaledDefs.get(def);
   if (!byScale) scaledDefs.set(def, byScale = new Map());
-  let out = byScale.get(scale);
+  const key = ascended ? scale : -scale;
+  let out = byScale.get(key);
   if (out) return out;
   const size = v => v * scale;
   const zones = list => Object.freeze(list.map(z => Object.freeze({ ...z, min: Object.freeze(z.min.map(size)), max: Object.freeze(z.max.map(size)) })));
-  out = { ...def, name: `ASCENDED ${def.name}`, eliteScale: scale, height: def.height * scale, radius: def.radius * scale, zones: zones(def.zones) };
+  out = { ...def, name: ascended ? `ASCENDED ${def.name}` : def.name, eliteScale: scale, height: def.height * scale, radius: def.radius * scale, zones: zones(def.zones) };
   if (def.stances) out.stances = Object.freeze(Object.fromEntries(Object.entries(def.stances).map(([id, stance]) =>
     [id, Object.freeze({ ...stance, height: stance.height * scale, zones: zones(stance.zones) })])));
-  byScale.set(scale, Object.freeze(out));
+  byScale.set(key, Object.freeze(out));
   return out;
 }
 function localUnit(def) {

@@ -1,11 +1,11 @@
 // Iron Choir units of one Invasion match: spawning, stepping, the damage
 // pipeline, deaths, ordnance and the snapshot rows.
 import { unitCode, unitDef } from '../../../../../shared/invasion/units/index.js';
-import { ARMOR_FACTOR, UNIT_STATE, encodeUnit, unitIdFor } from '../../../../../shared/invasion/wire.js';
+import { ARMOR_FACTOR, UNIT_FLAG, UNIT_STATE, encodeUnit, unitIdFor } from '../../../../../shared/invasion/wire.js';
 import { CHOIR_TEAM, INVASION_RULES } from '../../../../../shared/invasion/rules.js';
 import { unitHitFx } from '../../../../../shared/invasion/hit-fx.js';
 import { nearestCombatPoint, scaledUnitDef } from '../../../../../shared/player-hitboxes.js';
-import { callElite, eliteApi, eliteFor } from './elite/_core.js';
+import { callElite, eliteApi, eliteFor, mouldScale } from './elite/_core.js';
 import { mulberry32 } from '../../../../../shared/noise.js';
 import { createApi } from './api.js';
 import { deathImpact } from './impact.js';
@@ -70,6 +70,9 @@ export class UnitSystem {
     this.tick = 0;
     this.soldiers = [];
     this.rng = mulberry32(this.seed);
+    /** Set by extras: a factor on what pulls units down, and who a unit takes notice of: (unit, target, distance) => boolean. */
+    this.gravityScale = 1;
+    this.notices = null;
     this.errors = 0;
     this.lastError = null;
     this.nav.reset();
@@ -104,7 +107,10 @@ export class UnitSystem {
     const elite = eliteFor(this, def, opts), director = INVASION_RULES.director;
     const team = def.boss || def.id === director.miniboss || def.id === director.boss
       ? 1 + director.bossHpPerHuman * Math.max(0, (this.policy.humanCount?.() ?? 1) - 1) : 1;
-    const hpScale = (this.policy.difficultyRules?.hp ?? 1) * (elite?.hp ?? 1) * team, maxHp = Math.round(def.hp * hpScale);
+    // An extra may want this one larger or smaller (extras/index.js onMould); an ascended unit is that on top.
+    const mould = this.policy.extras?.first('onMould', def, opts) ?? null;
+    const scale = mouldScale((elite?.scale ?? 1) * (mould?.scale ?? 1));
+    const hpScale = (this.policy.difficultyRules?.hp ?? 1) * (elite?.hp ?? 1) * (mould?.hp ?? 1) * team, maxHp = Math.max(1, Math.round(def.hp * hpScale));
     const u = {
       id: unitIdFor(n), n, code: unitCode(def.id), type: def.id, def, team: CHOIR_TEAM,
       x, y, z, vx: 0, vy: 0, vz: 0, yaw, aimYaw: yaw, aimPitch: 0,
@@ -112,13 +118,19 @@ export class UnitSystem {
       state: UNIT_STATE.IDLE, stateSince: this.now, stateUntil: 0, alive: true, target: null,
       data: { ...(opts.data ?? {}) }, lastHit: null, hpZones: def.zones.filter(zone => zone.hp),
       behavior: behaviorFor(def.id), body: null, motion: null, squad: null, flags: 0,
-      elite, scale: elite?.scale ?? 1, api: this.api,
+      elite, scale, power: (elite?.damage ?? 1) * (mould?.damage ?? 1), api: this.api,
+      /** Bits an extra adds to the row's flags, on top of the band's (shared/invasion/wire.js UNIT_FLAG). */
+      marks: !elite && scale !== 1 ? UNIT_FLAG.sized : 0,
+      /** What it pays when it dies, in units of its kind: a third as many giants are worth three each. */
+      worth: mould?.worth ?? 1,
+      /** Set by an extra: its closed weak zones count as open. */
+      exposed: false,
     };
-    if (elite) {
+    if (elite || scale !== 1 || u.power !== 1) {
       // Behaviors swap `u.def` for stance defs: whatever they assign stays scaled.
-      let current = scaledUnitDef(def, elite.scale);
+      let current = scaledUnitDef(def, scale, !!elite);
       Object.defineProperty(u, 'def', { enumerable: true, configurable: true,
-        get: () => current, set: value => { current = scaledUnitDef(value, elite.scale); } });
+        get: () => current, set: value => { current = scaledUnitDef(value, scale, !!elite); } });
       u.hpZones = u.def.zones.filter(zone => zone.hp);
       u.api = eliteApi(this.api, u);
     }
@@ -201,7 +213,7 @@ export class UnitSystem {
           if (this.errors <= 5) console.error(`[invasion] ${u.type}.onLand:`, error);
         }
       }
-    } else if (u.motion === m) this._call(u, 'whileMotion', u, u.api, dt);
+    } else if (u.motion === m && !m.quiet) this._call(u, 'whileMotion', u, u.api, dt);
   }
 
   _far(u) {
@@ -240,7 +252,7 @@ export class UnitSystem {
     // A weak zone outside its `states`, or before its `requires` parts are gone, is closed plating.
     // A toll holds it open (support/knock.js); armour that has to go first stays in its way.
     const bared = u.data._baredUntil > this.now;
-    if (zone?.weak && ((zone.states && !bared && !zone.states.includes(state))
+    if (zone?.weak && !u.exposed && ((zone.states && !bared && !zone.states.includes(state))
         || (zone.requires && !zone.requires.every(id => this.api.partLost(u, id))))) {
       if (Number.isFinite(zone.closed)) { value *= zone.closed; blocked = zone.closed < BLOCKED_BELOW; }
       zone = null; part = -1;
@@ -338,7 +350,7 @@ export class UnitSystem {
   /** `snapshot.units.rows`: living units and the ones still playing their death. */
   snapshotRows() {
     const rows = [];
-    for (const u of this.units.values()) { u.flags = this.squads.flags(u) | (u.data.mark ?? 0); rows.push(encodeUnit(u)); }
+    for (const u of this.units.values()) { u.flags = this.squads.flags(u) | u.marks | (u.data.mark ?? 0); rows.push(encodeUnit(u)); }
     for (const d of this.dying) if (d.until > this.now) rows.push(encodeUnit(d.u));
     return rows;
   }

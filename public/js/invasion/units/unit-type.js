@@ -228,9 +228,10 @@ export class UnitType {
     _q.setFromAxisAngle(Y, yaw);
     // A dying heavy sags the way the last shot pushed it.
     if (u.tilt) {
+      const { h = 0, lift = 0 } = u.tilt;
       _q.premultiply(_tilt.setFromAxisAngle(_v.set(u.tilt.x, 0, u.tilt.z), u.tilt.a));
-      // Thrown through the air it turns about a point `h` above its feet.
-      if (u.tilt.h) { _lift.set(0, u.tilt.h, 0).applyQuaternion(_tilt); x -= _lift.x; y += u.tilt.h - _lift.y; z -= _lift.z; }
+      // An extra's body turns about a point `h` metres above its feet and lies `lift` metres higher.
+      if (h || lift) { _lift.set(0, h, 0).applyQuaternion(_tilt); x -= _lift.x; y += h - _lift.y + lift; z -= _lift.z; }
     }
     _root.compose(_v.set(x, y, z), _q, _s.setScalar(scale));
     for (let i = 0; i < this.parts.length; i++) {

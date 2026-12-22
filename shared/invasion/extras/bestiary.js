@@ -1,8 +1,10 @@
+import { UNIT_FLAG } from '../wire.js';
+
 /**
  * TITHE, ROSARY and MIMIC: what server and client have to agree on.
  *
  * The three carry one or two marks in the `flags` of their unit row (shared/invasion/wire.js), above the bits of the
- * warbands. What a mark means depends on the unit:
+ * warbands and the litany. What a mark means depends on the unit:
  *   tithe    A: it has loot in its belly
  *   rosary   A: this bead leads its chain    B: the chain is torn and rolls out of control
  *   mimic    A: it poses as a piece of ours  B: as sandbags (else as an ammo crate)
@@ -12,7 +14,7 @@
  *   r [[n, n, ...], ...]        the beads of each chain, front to back
  *   c [[id, x, y, z, value]]    lying coins
  */
-export const MARK_A = 8, MARK_B = 16;
+export const MARK_A = UNIT_FLAG.markA, MARK_B = UNIT_FLAG.markB;
 
 /** Is this unit pretending to be a crate or a stretch of sandbags? The HUD must not give it away. */
 export const isPosed = (type, flags) => type === 'mimic' && (flags & MARK_A) !== 0;

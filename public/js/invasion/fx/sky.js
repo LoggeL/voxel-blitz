@@ -89,8 +89,8 @@ const FLARE = { max: 6, lights: 2, rise: 2.3, sink: 1.7, fade: 2.4, intensity: 5
 const LAMP = { max: 6, height: 8.4, reach: 230, spread: Math.tan(3.4 * Math.PI / 180) };
 const EASE_SECONDS = 5.5;
 
-/** Camera-facing additive glows (flares, lamp lenses): one instanced draw. */
-class Glows {
+/** Camera-facing additive glows (flares, lamp lenses, eyes in the dark): one instanced draw. */
+export class Glows {
   constructor(parent, capacity) {
     this.capacity = capacity;
     this.count = 0;
@@ -282,10 +282,17 @@ class Flares {
       age: 0, burn: 19 + Math.random() * 9, seed: Math.random() * 100, smokeAt: 0, k: 0 });
   }
 
+  /** One the server set off: it lights up at (x, y, z) and has sunk to the ground after `ms`. Not subject to the sky's own count. */
+  drop(x, y, z, ms) {
+    const seconds = Math.max(2, ms / 1000);
+    this.items.push({ sx: x, sy: y, sz: z, tx: x, ty: y, tz: z, x, y, z, sent: true, sink: Math.max(1, (y - this.ctx.groundAt(x, y, z) - 3) / seconds),
+      age: FLARE.rise, burn: seconds - 1, seed: (x * 7 + z * 3) % 100, smokeAt: 0, k: 0 });
+  }
+
   update(dt, amount, post, camera) {
     this.clock += dt;
     const want = post ? Math.min(this.capacity, Math.round(amount * this.capacity)) : 0;
-    if (this.items.length < want && this.clock >= this.nextAt) {
+    if (this.items.length < want && this.clock >= this.nextAt && !this.items.some(f => f.sent)) {
       this.launch(post);
       this.nextAt = this.clock + 1.6 + Math.random() * 3.2;
     }
@@ -294,7 +301,7 @@ class Flares {
       const f = this.items[i];
       f.age += dt;
       // A flare left over when the night ends burns out early.
-      if (!want && f.age > FLARE.rise) f.burn = Math.min(f.burn, f.age - FLARE.rise + 1.5);
+      if (!want && !f.sent && f.age > FLARE.rise) f.burn = Math.min(f.burn, f.age - FLARE.rise + 1.5);
       const t = f.age - FLARE.rise;
       if (t > f.burn + FLARE.fade) { this.items.splice(i, 1); continue; }
       if (t < 0) {
@@ -308,7 +315,7 @@ class Flares {
       }
       f.x = f.tx + Math.sin(t * 0.55 + f.seed) * 2.2 - t * 0.35;
       f.z = f.tz + Math.cos(t * 0.43 + f.seed) * 2.2 + t * 0.2;
-      f.y = f.ty - t * FLARE.sink;
+      f.y = f.ty - t * (f.sink ?? FLARE.sink);
       const flicker = 0.86 + 0.09 * Math.sin(t * 17 + f.seed) + 0.05 * Math.sin(t * 41 + f.seed * 3);
       f.k = smooth(0, 0.5, t) * (1 - smooth(f.burn, f.burn + FLARE.fade, t)) * flicker;
       level += f.k;
@@ -610,6 +617,14 @@ export function create(ctx) {
 
   const looks = [weatherLook(palette), weatherLook(PRESETS.deep), weatherLook(PRESETS.night), weatherLook(PRESETS.dawn), weatherLook(PRESETS.defeat)];
   const stormBase = weatherLook(PRESETS.storm);
+  /**
+   * What an extra lays over the sky (ctx.veil), eased in and out here: `look` (weatherLook) at strength `to`; at full strength
+   * `hush` 1 puts out the searchlights and the sky's own flares, `shade` 1 takes the soldiers' and machines' extra light away,
+   * `tint` colours the horizon. `wet` 0..1 soaks the ground. flare(x, y, z, ms) sets one off.
+   */
+  const veil = ctx.veil = { look: null, last: null, to: 0, hush: 0, shade: 0, tint: [1, 1, 1], wet: 0, amount: 0, seconds: 1.4,
+    flare: (x, y, z, ms) => flares.drop(x, y, z, ms) };
+  const under = weatherLook(palette);
   const clear = weatherLook(palette), storm = weatherLook(PRESETS.storm);
   const GOLDEN = WEATHER_IDS.indexOf('golden'), STORM = WEATHER_IDS.indexOf('storm');
 
@@ -649,6 +664,7 @@ export function create(ctx) {
     view = saved = null;
   }
 
+  const hazes = new Map();
   function sceneryMaterials() {
     if (scenery) return scenery;
     const groups = [worldview.backdrop?.group, worldview.apron?.group].filter(Boolean);
@@ -664,15 +680,22 @@ export function create(ctx) {
   }
 
   function tintScenery() {
-    const key = `${mood.weights.map(w => w.toFixed(2))}|${mood.storm.toFixed(2)}`;
+    const key = `${mood.weights.map(w => w.toFixed(2))}|${mood.storm.toFixed(2)}|${veil.amount.toFixed(2)}`;
     if (key === sceneryLook) return;
     const materials = sceneryMaterials();
     if (!materials) return;
     sceneryLook = key;
     const rgb = [0, 0, 0];
     for (let i = 0; i < 5; i++) for (let c = 0; c < 3; c++) rgb[c] += SCENERY_TINT[i][c] * mood.weights[i];
-    for (let c = 0; c < 3; c++) rgb[c] = lerp(rgb[c], STORM_TINT[c], mood.storm);
-    for (const [material, base] of materials) material.color.setRGB(base.r * rgb[0], base.g * rgb[1], base.b * rgb[2]);
+    for (let c = 0; c < 3; c++) rgb[c] = lerp(rgb[c], STORM_TINT[c], mood.storm) * lerp(1, veil.tint[c], veil.amount);
+    for (const [material, base] of materials) {
+      material.color.setRGB(base.r * rgb[0], base.g * rgb[1], base.b * rgb[2]);
+      const dust = material.userData.backdropHaze?.value;
+      if (!dust) continue;
+      if (!hazes.has(material)) hazes.set(material, dust.clone());
+      const own = hazes.get(material), t = veil.tint, k = veil.amount;
+      dust.set(own.x * lerp(1, t[0], k), own.y * lerp(1, t[1], k), own.z * lerp(1, t[2], k), own.w);
+    }
   }
 
   function frontPost(state) {
@@ -706,19 +729,30 @@ export function create(ctx) {
       for (let i = 0; i < 5; i++) mood.weights[i] += (target.weights[i] - mood.weights[i]) * k;
       mood.night += (target.night - mood.night) * k;
       mood.storm += (target.storm - mood.storm) * k;
+      veil.amount += ((veil.look ? veil.to : 0) - veil.amount) * (1 - Math.exp(-Math.min(dt, 0.25) / veil.seconds));
+      if (veil.amount < 0.003 && !(veil.look && veil.to)) veil.amount = 0;
+      // On the way out the last look still counts.
+      if (veil.look) veil.last = veil.look;
+      const lit = 1 - veil.amount * veil.hush;
 
       const camera = frame.camera;
       glows.begin();
       const over = state.phase === 'victory' || state.phase === 'defeat';
-      flares.update(dt, over ? 0 : smooth(0.35, 0.95, mood.night), frontPost(state), camera);
-      lamps.update(dt, over ? 0 : smooth(0.12, 0.6, mood.night), state, mood.storm);
+      flares.update(dt, over ? 0 : smooth(0.35, 0.95, mood.night) * lit, frontPost(state), camera);
+      lamps.update(dt, over ? 0 : smooth(0.12, 0.6, mood.night) * lit, state, mood.storm);
       glows.end();
       stars.update(dt, smooth(0.25, 0.9, mood.weights[2]) * (1 - mood.storm), ctx.renderer?.getPixelRatio?.() ?? 1);
       tintScenery();
 
       if (hook()) {
-        blendLooks(looks, mood.weights, clear);
-        blendLooks([stormBase], [1], storm);
+        if (veil.last && veil.amount > 0) {
+          const share = [1 - veil.amount, veil.amount];
+          blendLooks([blendLooks(looks, mood.weights, under), veil.last], share, clear);
+          blendLooks([stormBase, veil.last], share, storm);
+        } else {
+          blendLooks(looks, mood.weights, clear);
+          blendLooks([stormBase], [1], storm);
+        }
         // Burning flares lift the fill light of the whole field a little.
         const f = flares.level;
         if (f > 0) {
@@ -731,15 +765,18 @@ export function create(ctx) {
         for (let i = 0; i < view.target.length; i++) view.target[i] = 0;
         view.target[GOLDEN] = 1 - mood.storm;
         view.target[STORM] = mood.storm;
-        view.targetWet = mood.storm * 0.85;
+        view.targetWet = Math.max(mood.storm * 0.85, veil.wet);
+        // Weather soaks in slowly; what an extra pours out is wet at once and dries like rain.
+        if (veil.wet > 0 && veil.to > 0) view.wet = Math.max(view.wet, veil.wet * Math.min(1, veil.amount / veil.to));
         if (mood.storm > 0.05 && view.wind) { view.wind.x = -0.93; view.wind.z = 0.37; view.wind.strength = 0.75; }
         lightning(dt, camera);
       }
 
       // Bodies keep a brighter floor and a cold rim in the dark.
       const dark = Math.max(mood.weights[2], mood.weights[4] * 0.7, mood.storm, mood.weights[1] * 0.45);
-      rim.x = lerp(CHARACTER_LIGHT.skyLift, 0.78, dark);
-      rim.z = lerp(CHARACTER_LIGHT.rim, 0.4, dark);
+      const shaded = veil.amount * veil.shade;
+      rim.x = lerp(lerp(CHARACTER_LIGHT.skyLift, 0.78, dark), 0.12, shaded);
+      rim.z = lerp(lerp(CHARACTER_LIGHT.rim, 0.4, dark), 0.05, shaded);
     },
     onEvent(entry) {
       if (entry[0] !== 'wave') return;
@@ -749,10 +786,12 @@ export function create(ctx) {
       }
     },
     dispose() {
+      ctx.veil = null;
       unhook();
       rim.x = CHARACTER_LIGHT.skyLift;
       rim.z = CHARACTER_LIGHT.rim;
       if (scenery) for (const [material, base] of scenery) material.color.copy(base);
+      for (const [material, own] of hazes) material.userData.backdropHaze.value.copy(own);
       flares.dispose();
       lamps.dispose();
       stars.dispose();

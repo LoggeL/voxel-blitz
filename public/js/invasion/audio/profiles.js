@@ -51,7 +51,16 @@ const derived = new Map();
 export function profileFor(defOrId) {
   const def = typeof defOrId === 'object' ? defOrId : unitDef(defOrId);
   if (!def) return null;
-  if (PROFILES[def.id]) return PROFILES[def.id];
+  const own = PROFILES[def.id];
+  // A unit grown or shrunk by a litany sounds its size: the small ones squeak, the large ones rumble.
+  const grown = def.eliteScale ?? 1;
+  if (own && (grown >= 1.6 || grown < 0.95)) {
+    const key = `${def.id}*${grown}`;
+    let sized = derived.get(key);
+    if (!sized) derived.set(key, sized = Object.freeze({ ...own, size: Math.max(0.3, own.size * grown * grown), f: own.f / grown, stride: own.stride * grown, range: own.range * Math.max(0.8, grown) }));
+    return sized;
+  }
+  if (own) return own;
   let p = derived.get(def.id);
   if (!p) {
     const size = Math.max(0.35, (def.height || 2) / 2);

@@ -1062,6 +1062,8 @@ export function backdropAirMaterial(cfg, key = 'backdrop-air-v6', { surface = tr
   const tint = { value: new THREE.Vector4(hazeColor.r, hazeColor.g, hazeColor.b, cfg.hazeColor ? cfg.hazeTint ?? 0.6 : 0) };
   // Runtime blends (Conquest weather) move the air fog share (w) and strength (x).
   material.userData.backdropAir = uniform;
+  // The dust in front of it (rgb), for a view that takes the light away (invasion/fx/sky.js).
+  material.userData.backdropHaze = tint;
   const noise = createSkyNoiseTexture();
   material.addEventListener('dispose', () => noise.dispose());
   material.onBeforeCompile = (shader) => {

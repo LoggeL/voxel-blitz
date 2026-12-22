@@ -10,6 +10,7 @@ import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
 import { DOCTRINE_IDS, askedForEncore, inEncore } from '../../../../shared/invasion/extras/encore.js';
 import { isPosed } from '../../../../shared/invasion/extras/bestiary.js';
+import { LITANIES } from '../../../../shared/invasion/extras/litany.js';
 
 const BOSSES = new Set([INVASION_RULES.director.boss, INVASION_RULES.director.miniboss, 'basilica', 'refectory']);
 /** Health marks that are called out, highest first. */
@@ -257,6 +258,10 @@ export class RadioTriggers {
         else if (entry[3] === 'serve' && entry[4] === 0) this.say('boss.refectory.serve', { key: 'refectory.serve', cooldown: 90000 });
         break;
       case 'x_strider_blow': this.say('boss.refectory.blow', { key: 'refectory.blow', cooldown: 10000 }); break;
+      // [x_litany_next, index, wave]: the rule of the wave to come (extras/litany).
+      case 'x_litany_next': { const def = LITANIES[entry[1]]; if (def) this.say(`litany.${def.id}`, { key: `litany:${entry[2]}`, cooldown: 20000 }); break; }
+      case 'x_litany_halt': this.say('litany.halt', { key: 'litany.halt', cooldown: 45000 }); break;
+      case 'x_litany_done': this.say('litany.done', { key: 'litany.done', cooldown: 60000 }); break;
       case 'reserves': this.say('reserves', { key: 'reserves', cooldown: 60000 }); break;
       // Relics (extras/relics): out of a wreck always (not one that somebody put down at their feet), the rest now and then.
       case 'x_relics_drop': if (Math.hypot(entry[3] - entry[6], entry[5] - entry[8]) > 1.2) this.say('relic.drop', { key: 'relic.drop', cooldown: 20000 }); break;

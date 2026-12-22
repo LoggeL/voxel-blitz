@@ -23,8 +23,11 @@ export function eliteFor(system, def, opts) {
   const own = HOOKS[def.id] ?? {}, over = typeof want === 'object' ? want : {};
   const pick = key => over[key] ?? own[key] ?? ELITE_RULES[key];
   // The wire carries the scale in percent (at most 2.55x): both sides use the rounded value.
-  return { scale: Math.min(2.55, Math.max(1.01, Math.round(pick('scale') * 100) / 100)), hp: pick('hp'), damage: pick('damage') };
+  return { scale: Math.max(1.01, mouldScale(pick('scale'))), hp: pick('hp'), damage: pick('damage') };
 }
+
+/** A unit's scale as the wire carries it. */
+export const mouldScale = scale => Math.min(2.55, Math.max(0.3, Math.round(scale * 100) / 100));
 
 export function callElite(system, u, hook, ...args) {
   const fn = HOOKS[u.type]?.[hook];
@@ -37,9 +40,9 @@ export function callElite(system, u, hook, ...args) {
   }
 }
 
-/** The behavior api as one ascended unit sees it: its damage is multiplied, its model-space points are scaled. */
+/** The behavior api as one ascended or resized unit sees it: its damage is multiplied, its model-space points are scaled. */
 export function eliteApi(api, u) {
-  const k = u.elite.damage, s = u.scale;
+  const k = u.power, s = u.scale;
   const hot = v => (Number.isFinite(v) ? v * k : v);
   const own = who => who === u || who === u.body;
   const e = Object.create(api);

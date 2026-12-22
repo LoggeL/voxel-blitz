@@ -28,7 +28,7 @@ export class UnitBody {
     this.unitBody = true;
     this.unitDef = unit.def;
     // Ascended units: hitboxes scale any pose def a behavior swaps in (shared/player-hitboxes.js).
-    if (unit.scale > 1) this.unitScale = unit.scale;
+    if (unit.scale !== 1) this.unitScale = unit.scale;
     this.team = unit.team;
     this.name = unit.def.name;
     this.vehicleId = null;

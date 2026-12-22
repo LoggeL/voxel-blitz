@@ -176,6 +176,8 @@ export class InvasionPolicy extends ConquestPolicy {
     /** Name of a soldier who left while dead -> the respawn time they still owe (gateDeploy). */
     this._respawnOwed = new Map();
     this.lines.reset(this.layout);
+    /** { gravity, grip }: factors on how soldiers move (server/sim/context.js), or null. Set by extras, the same on the client. */
+    this.bodyRules = null;
     this.extras?.call('reset');
   }
 
@@ -534,7 +536,7 @@ export class InvasionPolicy extends ConquestPolicy {
     const soldier = killer && !killer.unitBody && this._state(killer) ? killer : null;
     if (soldier) {
       soldier.kills++;
-      this.award(soldier.id, 'kill', Math.min(3, Math.max(0.25, body.unitDef.cost / 8)) * (body.unit.elite ? INVASION_ELITES.xp : 1));
+      this.award(soldier.id, 'kill', Math.min(3, Math.max(0.25, body.unitDef.cost / 8)) * (body.unit.elite ? INVASION_ELITES.xp : 1) * (body.unit.worth ?? 1));
     }
     this.economy.onKill(body.unit, this.waves.wave, this.waves.scale);
     this.pickups.onUnitKilled(body.unit, soldier);

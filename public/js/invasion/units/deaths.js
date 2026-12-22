@@ -17,7 +17,7 @@
  */
 import * as THREE from '../../vendor/three.module.js';
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
-import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
+import { UNIT_STATE, isAscended } from '../../../../shared/invasion/wire.js';
 import { RigidField, RIGID } from './rigid.js';
 import { BATTLE } from './battle-damage.js';
 import { stepMotion } from './motion.js';
@@ -83,6 +83,8 @@ export class Deaths {
     this.scrap = [];
     this.bounces = 0;
     this.piece = null;       // how the parts of the next `only` wreck fly
+    /** Set by an extra: unit => { life, step(unit, t, dt) } flies the dying unit about for `life` s before it breaks, or null. */
+    this.path = null;
     this.rigid.onBounce = (body, speed) => {
       if (body.radius < 0.32 || this.bounces >= 3 || !this.view.fx) return;
       this.bounces++;
@@ -100,14 +102,15 @@ export class Deaths {
     fate.ground = ground;
     const known = unit.present && !type.poseFailed;
     const crashed = unit.state === UNIT_STATE.DYING && view.now - unit.stateSince > CRASHED_MS;
-    let how = known && !crashed ? deathStyle(def, impact, { air: unit.y - ground, weak: !!def.zones.find(z => z.id === fate.zone)?.weak }) : 'burst';
+    const path = known && !crashed ? this.path?.(unit) ?? null : null;
+    let how = path ? 'pose' : known && !crashed ? deathStyle(def, impact, { air: unit.y - ground, weak: !!def.zones.find(z => z.id === fate.zone)?.weak }) : 'burst';
     if (how === 'ragdoll' && (!this._room() || !(unit.dist < DEATHS.ragdollRange) || !unit.visible)) how = 'pose';
     fate.how = how;
     unit.hold = null;
     unit.hp = 0;
     if (how !== 'crush') fate.limb = type.limbOf(fate.zone);
     view.fx?.death(unit, fate);
-    if (how === 'pose' && this._pose(unit)) return;
+    if (how === 'pose' && this._pose(unit, path)) return;
     if (how === 'pose') fate.how = 'burst';
     view._wreck(unit, 'wreck');
   }
@@ -119,19 +122,19 @@ export class Deaths {
   }
 
   /** Start the death animation of a presented unit. False if it has to break apart at once. */
-  _pose(unit) {
+  _pose(unit, path = null) {
     const { view } = this, type = unit.type, fate = unit.fate;
     if (this.dying.size >= DYING_CAP) return false;
     const t = unit.state === UNIT_STATE.DYING ? Math.max(0, (view.now - unit.stateSince) / 1000) : 0;
-    const life = type.model.deathTime ?? DEATH_S[unit.def.id] ?? DEATH_DEFAULT_S;
+    const life = path?.life ?? type.model.deathTime ?? DEATH_S[unit.def.id] ?? DEATH_DEFAULT_S;
     if (!(life > t)) return false;
     const air = unit.def.nav === 'air';
-    const falls = unit.y - fate.ground > (air ? 0.3 : 0.9);
+    const falls = !path && unit.y - fate.ground > (air ? 0.3 : 0.9);
     const shove = fate.cause && !unit.def.boss ? 0.9 : 0;
     const keep = falls ? 0.8 : 0.55;
-    unit.die = { t, life, ground: fate.ground, falls, air, landed: null, vy: falls ? Math.min(0, unit.vy) : 0, look: 0,
+    unit.die = { t, life, path, ground: fate.ground, falls, air, landed: null, vy: falls ? Math.min(0, unit.vy) : 0, look: 0,
       vx: (unit.vx || 0) * keep + fate.dx * shove, vz: (unit.vz || 0) * keep + fate.dz * shove, stages: this._stages(unit, life), next: 0 };
-    if (shove && (fate.dx || fate.dz)) unit.tilt = { x: fate.dz, z: -fate.dx, a: 0 };
+    if (!path && shove && (fate.dx || fate.dz)) unit.tilt = { x: fate.dz, z: -fate.dx, a: 0 };
     unit.state = UNIT_STATE.DYING;
     unit.speed = 0;
     unit.vy = unit.die.vy;
@@ -163,14 +166,15 @@ export class Deaths {
       const die = unit.die, type = unit.type, fate = unit.fate;
       die.t += dt;
       let end = die.life;
-      if (die.vx || die.vz) {
+      if (die.path) die.path.step(unit, die.t, dt);
+      else if (die.vx || die.vz) {
         unit.x += die.vx * dt; unit.z += die.vz * dt;
         if (!die.falls || die.landed !== null) { const k = Math.exp(-dt * 4.5); die.vx *= k; die.vz *= k; }
         else if (view.groundAt && (die.look -= dt) <= 0) { die.look = 0.12; die.ground = Math.min(unit.y, view.groundAt(unit.x, unit.y, unit.z)); }
       }
       if (die.falls) {
         if (die.landed === null) {
-          die.vy -= RIGID.gravity * dt;
+          die.vy -= RIGID.gravity * this.rigid.pull * dt;
           unit.y = Math.max(die.ground, unit.y + die.vy * dt);
           unit.vy = die.vy;
           if (unit.y <= die.ground) { die.landed = die.t; unit.vy = 0; }
@@ -182,7 +186,7 @@ export class Deaths {
       if (die.t >= end) {
         this.dying.delete(unit.n);
         fate.ground = die.ground;
-        fate.how = !isSmall(unit.def) ? 'final' : die.air ? 'burst' : 'settle';
+        fate.how = !isSmall(unit.def) ? 'final' : die.air || die.path ? 'burst' : 'settle';
         if (die.air) { fate.over = Math.max(fate.over, 0.35); unit.vx = die.vx; unit.vz = die.vz; }
         else unit.vx = unit.vz = 0;
         unit.vy = 0;
@@ -190,7 +194,7 @@ export class Deaths {
         view._wreck(unit, 'wreck');
         continue;
       }
-      if (unit.tilt) unit.tilt.a = 0.13 * smooth(die.t / 0.4);
+      if (unit.tilt && !die.path) unit.tilt.a = 0.13 * smooth(die.t / 0.4);
       const stage = die.stages && die.next < die.stages.length && die.t >= die.stages[die.next];
       const seen = view.inSight(unit, camera, unit.def.height * 0.4);
       if (!seen && !stage) continue;
@@ -201,7 +205,7 @@ export class Deaths {
       if (!seen) continue;
       const charred = fate.cause === 'fire' ? 1 : 0.55, k = smooth(die.t / die.life);
       const flash = u.hitTime < 0.16 ? (1 - u.hitTime / 0.16) * 0.75 : 0;
-      const scorch = 0.28 + (charred - 0.28) * k + (unit.scale > 1 ? ELITE_FLAG : 0);
+      const scorch = 0.28 + (charred - 0.28) * k + (isAscended(unit) ? ELITE_FLAG : 0);
       for (let i = 0; i < type.parts.length; i++) {
         if (type.hidden[i] || unit.broken?.has(i)) continue;
         type.push(i, type.world[i], flash, view.poser.all * view.poser.g[i], 0, scorch);
@@ -277,7 +281,7 @@ export class Deaths {
   }
 
   _fade(unit, type, list) {
-    this._add({ type, mode: 'fade', elite: unit.scale > 1, x: unit.x, y: unit.y + unit.def.height / 2, z: unit.z, radius: unit.def.height + unit.def.radius * 2,
+    this._add({ type, mode: 'fade', elite: isAscended(unit), x: unit.x, y: unit.y + unit.def.height / 2, z: unit.z, radius: unit.def.height + unit.def.radius * 2,
       parts: list.map(i => ({ i, matrix: type.world[i].clone() })), age: 0, life: FADE_S });
   }
 
@@ -286,7 +290,7 @@ export class Deaths {
     const { rigid, view } = this, def = unit.def, size = unit.scale || 1, small = isSmall(def);
     const fate = unit.fate ?? { how: 'piece', cause: 'bullet', over: 0, dx: 0, dz: 0, limb: -1, ground: view.groundAt ? view.groundAt(unit.x, unit.y, unit.z) : unit.y };
     const how = piece ? 'piece' : fate.how;
-    const elite = size > 1;
+    const elite = isAscended(unit);
     // A crowded field: only the parts that carry the picture.
     const crowded = rigid.awake.length > RIGID.active * 0.75;
     const byIndex = new Map(), parts = [];

@@ -40,7 +40,8 @@ const showcaseCount = def => (def.cost <= 3 ? 6 : def.cost <= 8 ? 3 : 1);
 
 /**
  * The plan of one wave: `{ wave, name, character, fresh, pushes: [{ sides, units }] }`.
- * `units` is in arrival order. The same `rand` seed gives the same sides.
+ * `units` is in arrival order. The same `rand` seed gives the same sides. Extras may change it (onPlan) and
+ * set `reserves`, a factor on the reinforcements of later pushes, and `pods: false` (everybody walks in).
  * opts: { allies, budget: the difficulty's factor on the points and on the heavy counts, spec: a plan to use
  * instead of WAVE_PLANS (the encore's waves) }.
  */
@@ -265,7 +266,7 @@ export class Director {
     this.pushCut = 0;
     this._trim(push, this.pushLeft - push.units.length, this.pushLeft);
     const stress = this.stress(now);
-    if (index > 0) this._reinforce(push, this.pacing.draw(stress));
+    if (index > 0) this._reinforce(push, this.pacing.draw(stress) * (this.plan.reserves ?? 1));
     this.pushSize = this.pushLeft;
     const lull = index === 0 ? rules.firstSpawnMs : this.pacing.lullMs(stress);
     this.pushAt = Math.max(this.holdUntil, now + lull);
@@ -319,7 +320,7 @@ export class Director {
 
   /** Take the loads of this push's drop pods out of its queue; _stepPods calls them down. */
   _planPods(push) {
-    if (!this.policy.droppods) return;
+    if (!this.policy.droppods || this.plan.pods === false) return;
     let count = 0;
     for (const [from, n] of POD_RULES.waves) if (this.wave >= from) count = n;
     for (let i = 0; i < count; i++) {

@@ -57,7 +57,7 @@ export function installGround(kit) {
       return;
     }
     if (ground === null || u.y > ground + 0.02) {
-      u.vy = Math.max(-MAX_FALL, u.vy - GRAVITY * dt);
+      u.vy = Math.max(-MAX_FALL, u.vy - GRAVITY * system.gravityScale * dt);
       u.y += u.vy * dt;
       if (ground !== null && u.y <= ground) { u.y = ground; u.vy = 0; }
     } else {
