@@ -20,7 +20,7 @@ import * as THREE from '../../vendor/three.module.js';
 import { byLoad } from '../../engine/load-level.js';
 import { createUnitMaterial } from './kit.js';
 import { patchSoot } from './battle-damage.js';
-import { simplify } from './lod.js';
+import { piecesOf, simplify } from './lod.js';
 
 const TEXELS = 4, STRIDE = TEXELS * 4;                       // per part
 const WIDTH = 2048, PER_ROW = WIDTH / TEXELS;
@@ -29,7 +29,9 @@ const MOVING = MOVING_ROWS * PER_ROW, ROWS = MOVING_ROWS + Math.ceil(BLOCKS * BL
 const INSTANCES = MOVING / 8 + BLOCKS;
 
 /** Cell sizes of the coarser copies in metres, and the share of a cell the outline may be off. */
-const CELLS = [0.05, 0.12, 0.28], OFF = 0.4;
+const CELLS = [0.05, 0.11, 0.24], OFF = 0.4;
+/** Triangles of a type that only gets the coarsest copy. */
+const GIANT = 20000;
 /** Height of the picture the error is reckoned for: a bit more than 1080p. */
 const LINES = 1200;
 
@@ -179,14 +181,16 @@ export class UnitField {
       return { position: g.getAttribute('position').array, normal: g.getAttribute('normal').array, color: g.getAttribute('color').array,
         surf: g.getAttribute('surf').array, index: g.index.array };
     });
-    const levels = [sources];
-    for (const cell of CELLS) levels.push(levels.at(-1).map(source => simplify(source, cell)));
+    // A giant is all big plates: the finer copies would hardly be lighter, and take long to make.
+    const giant = sources.reduce((n, source) => n + source.index.length, 0) > GIANT * 3;
+    const pieces = sources.map(piecesOf), levels = [sources, ...CELLS.map((cell, k) => (giant && k < CELLS.length - 1 ? null : sources.map((source, i) => simplify(source, pieces[i], cell))))];
     let vertices = 0, indices = 0;
-    for (const level of levels) for (const mesh of level) { vertices += mesh.position.length / 3; indices += mesh.index.length; }
+    for (const level of levels) for (const mesh of level ?? []) { vertices += mesh.position.length / 3; indices += mesh.index.length; }
     const position = new Float32Array(vertices * 3), normal = new Int16Array(vertices * 4), color = new Uint16Array(vertices * 4), surf = new Uint8Array(vertices * 4);
     const index = vertices > 65535 ? new Uint32Array(indices) : new Uint16Array(indices), lods = [];
     let v = 0, o = 0;
     for (const level of levels) {
+      if (!level) { lods.push(lods.at(-1)); continue; }
       const from = [o, o, o, o, o];     // where each rank begins, and the end
       level.forEach((mesh, k) => {
         const n = mesh.position.length / 3, part = order[k].i * 4, r = rank(order[k]);
