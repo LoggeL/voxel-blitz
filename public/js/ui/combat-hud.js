@@ -343,8 +343,7 @@ export class CombatHudController {
     // A kill mark is never downgraded by a trailing body-hit confirmation.
     if (this.hmTimer && this._hitmarkKind?.startsWith('kill') && !kill) return;
     if (this.hmTimer) this._clearTimer(this.hmTimer);
-    hm.classList.remove('vb-show', 'show', 'pop', 'on');
-    void hm.offsetWidth;
+    hm.classList.remove('show', 'pop', 'on');
     hm.classList.add('vb-show');
     hm.classList.toggle('vb-hs', hs);
     hm.classList.toggle('hs', hs);

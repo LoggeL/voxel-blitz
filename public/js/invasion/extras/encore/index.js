@@ -140,7 +140,7 @@ export function create(ctx) {
       setData(card.node, 'mine', String(row.mine));
       setData(card.node, 'focus', String(i === focus));
       setData(card.node, 'plain', String(row === model.none));
-      card.node.setAttribute('aria-pressed', String(row.mine));
+      if (card.mine !== row.mine) { card.mine = row.mine; card.node.setAttribute('aria-pressed', String(row.mine)); }
     });
     // The last seconds are counted for whoever has not spoken yet.
     if (model.urgent && !model.mine && model.seconds > 0 && ticked !== model.seconds) {

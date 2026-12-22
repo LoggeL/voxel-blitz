@@ -41,7 +41,7 @@ export class CaptureRing {
 
   update(model) {
     if (!model) { if (!this.root.hidden) this.root.hidden = true; this._key = ''; return; }
-    this.root.hidden = false;
+    if (this.root.hidden) this.root.hidden = false;
     if (this.supply.hidden === !!model.supply) this.supply.hidden = !model.supply;
     const key = `${model.flagId}|${model.label}|${model.own}|${model.enemy}|${model.tone}|${model.lean}|${model.detail ?? ''}`;
     if (key !== this._key) {
@@ -60,6 +60,7 @@ export class CaptureRing {
       this.root.dataset.owner = model.owner;
       this.root.setAttribute('aria-label', detail !== null ? `${model.label} ${detail}` : `${model.label} ${model.flagId} · ${model.own} versus ${model.enemy}`);
     }
-    this.arc.setAttribute('stroke-dashoffset', (CIRCUMFERENCE * (1 - model.fill)).toFixed(2));
+    const offset = (CIRCUMFERENCE * (1 - model.fill)).toFixed(2);
+    if (offset !== this._offset) { this._offset = offset; this.arc.setAttribute('stroke-dashoffset', offset); }
   }
 }

@@ -11,6 +11,7 @@ import { kit } from '../../units/kit.js';
 import { buildBay, buildPot, buildWreck } from '../../units/models/refectory-build.js';
 import { createRide } from './deck.js';
 import { createMarkers } from './markers.js';
+import { viewport } from '../../../ui/viewport.js';
 
 const POTS = 34, BAYS = 12, SETTLE_S = 1.1;
 
@@ -190,7 +191,7 @@ export function create(ctx) {
         }
       }
       mark3d();
-      markers.update(entries, frame.camera, globalThis.innerWidth, globalThis.innerHeight);
+      markers.update(entries, frame.camera, viewport.innerWidth, viewport.innerHeight);
     },
 
     /** Diagnostics for captures. */

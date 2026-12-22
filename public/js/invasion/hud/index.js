@@ -5,6 +5,7 @@
  * (invasion-quiet.css) when the fight is on. Layout: docs/design/invasion/quiet-hud/quiet-a.jpg.
  * Values come from match.conquest.invasion; the pure parts live in ./model.js.
  */
+import { byLoad } from '../../engine/load-level.js';
 import { isTypingTarget } from '../../keybindings.js';
 import { Voice } from '../voice.js';
 import { ARROW, aimArrow } from './aim.js';
@@ -114,6 +115,8 @@ export function create(ctx) {
   let readyWhoKey = '';
   let readySentAt = -Infinity;
   let unitRows = [];
+  // Words and bars are drawn a few times a second, a new phase at once.
+  let point = null, drawnPhase = null, drawnAt = 0;
 
   const ready = () => {
     const state = ctx.state;
@@ -201,7 +204,8 @@ export function create(ctx) {
     const core = model.phase ? null : model.cores.find(c => c.status === 'exposed') ?? model.cores[0];
     setText(dom.bossWord, model.phase?.text ?? core?.text ?? '');
     setData(dom.bossWord, 'open', String(model.phase ? model.phase.open : core?.status === 'exposed'));
-    dom.bossWord.style.setProperty('--left', model.phase ? model.phase.left.toFixed(2) : '0');
+    const left = model.phase ? model.phase.left.toFixed(2) : '0';
+    if (dom.bossWord.left !== left) { dom.bossWord.left = left; dom.bossWord.style.setProperty('--left', left); }
   }
 
   /** One thing at a time: the post that is being taken, the post to win back, the last units of the wave. */
@@ -219,33 +223,41 @@ export function create(ctx) {
     return last && { tone: 'danger', title: last.label, detail: '', targets: last.targets, progress: null };
   }
 
-  function drawPoint(frame, state) {
-    const model = pointOf(frame, state);
+  function drawPoint(model) {
     show(dom.point, !!model);
     if (!model) return;
     setData(dom.point, 'tone', model.tone);
     setText(dom.pointTitle, model.title);
     setText(dom.pointDetail, model.detail);
-    dom.pointMarks.forEach((node, i) => {
-      const target = model.targets[i];
-      show(node.mark, !!target);
-      if (target) setText(node.distance, `${aimArrow(node.arrow, frame.camera, frame.self, target)} m`);
-    });
     show(dom.pointBar, model.progress !== null);
-    if (model.progress !== null) dom.pointFill.style.width = `${(model.progress * 100).toFixed(0)}%`;
+    const width = model.progress === null ? '0%' : `${(model.progress * 100).toFixed(0)}%`;
+    if (dom.pointFill.style.width !== width) dom.pointFill.style.width = width;
+  }
+
+  /** The arrows of that one thing turn with the view, so they follow every frame. */
+  function aimPoint(frame) {
+    if (!point) return;
+    dom.pointMarks.forEach((node, i) => {
+      const target = point.targets[i];
+      show(node.mark, !!target);
+      if (target && frame.self && frame.camera) setText(node.distance, `${aimArrow(node.arrow, frame.camera, frame.self, target)} m`);
+    });
   }
 
   return {
     update(dt, frame) {
       const off = hidden();
       show(dom.root, !off);
-      if (off) return;
-      const state = frame.state;
+      if (off) { drawnPhase = null; return; }
+      const state = frame.state, now = performance.now();
+      if (state.phase === drawnPhase && now - drawnAt < byLoad(100, 120, 160, 200)) { aimPoint(frame); return; }
+      drawnPhase = state.phase; drawnAt = now;
       drawLines(state, frame.serverTime ?? ctx.snapshot?.serverNow ?? null);
       drawFront(state);
       drawReady(state);
       drawBoss(state);
-      drawPoint(frame, state);
+      drawPoint(point = pointOf(frame, state));
+      aimPoint(frame);
     },
     onEvent(entry) {
       for (const item of bannersFor(entry, ctx.state, ctx.mapMeta)) voice.say(item, performance.now());

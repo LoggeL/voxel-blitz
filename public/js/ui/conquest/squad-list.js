@@ -20,8 +20,8 @@ export class SquadList {
   }
 
   update(model) {
-    if (!model || !model.rows?.length) { this.root.hidden = true; return; }
-    this.root.hidden = false;
+    if (!model || !model.rows?.length) { if (!this.root.hidden) this.root.hidden = true; return; }
+    if (this.root.hidden) this.root.hidden = false;
     const head = `${model.name} SQUAD`;
     if (this.head.textContent !== head) this.head.textContent = head;
     let i = 0;
@@ -35,7 +35,7 @@ export class SquadList {
         this.rows.push(n);
       }
       i++;
-      n.hidden = false;
+      if (n.hidden) n.hidden = false;
       // A downed mate shows the revive cross, a seated one the hull, everyone else the kit.
       const glyph = row.state === 'down' ? 'revive' : row.vehicleType || row.kit || 'squad';
       if (n.glyph !== glyph) {
@@ -51,6 +51,6 @@ export class SquadList {
       const state = STATE_TEXT[row.state] ?? '';
       if (n.state.textContent !== state) n.state.textContent = state;
     }
-    for (; i < this.rows.length; i++) this.rows[i].hidden = true;
+    for (; i < this.rows.length; i++) if (!this.rows[i].hidden) this.rows[i].hidden = true;
   }
 }

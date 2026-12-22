@@ -1,4 +1,5 @@
 import { displaySettings } from './display-settings.js';
+import { afterLayout } from './viewport.js';
 const BAR_COUNT = 32;
 const UPDATE_MS = 250;
 
@@ -98,10 +99,8 @@ export class NetworkHud {
     if (!this.root || atMs - this.lastPaintAt < UPDATE_MS) return;
     this.lastPaintAt = atMs;
     this.applyVisibility(false);
-    if (this.root.style.display === 'none') {
-      this.publishClearance();
-      return;
-    }
+    afterLayout(() => this.publishClearance());
+    if (this.root.style.display === 'none') return;
 
     const pingMs = Math.max(0, Number(stats?.pingMs) || 0);
     const jitterMs = Math.max(0, Number(stats?.jitterMs) || 0);
@@ -118,7 +117,6 @@ export class NetworkHud {
     const badFps = showFps && fps > 0 && fps < Math.min(28, expectedFps * 0.5);
     toggleClass(this.root, 'vb-net-warn', ((showPing || showNetwork) && pingMs >= 85) || lowFps);
     toggleClass(this.root, 'vb-net-bad', ((showPing || showNetwork) && pingMs >= 150) || badFps);
-    this.publishClearance();
 
     const samples = Array.isArray(stats?.pingHistory) ? stats.pingHistory : [];
     const visible = samples.slice(-BAR_COUNT);

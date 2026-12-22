@@ -4,6 +4,8 @@
  *   marks  [[unit n, player id]]                                     the machine every gun prefers
  * DOM nodes from a small pool; nothing is touched while there are no orders.
  */
+import { viewport } from '../../ui/viewport.js';
+
 const POOL = 6;
 /** An order marker right at the player's feet says nothing. */
 const NEAR = 5;
@@ -32,7 +34,7 @@ export class SquadPings {
   update(ctx, frame) {
     const state = ctx.state;
     if (!this.doc || (!this.shown && !state?.orders && !state?.marks)) return;
-    const camera = frame?.camera ?? ctx.camera, win = this.doc.defaultView;
+    const camera = frame?.camera ?? ctx.camera;
     const rows = camera && ctx.root?.visible !== false ? SquadPings.model(state, { units: ctx.units, selfId: ctx.selfId }) : [];
     if (rows.length && !this.root) {
       this.root = this.doc.createElement('div');
@@ -53,7 +55,7 @@ export class SquadPings {
       if (node.kind !== row.kind) node.el.dataset.kind = node.kind = row.kind;
       if (node.text !== text) node.label.textContent = node.text = text;
       if (node.el.hidden) node.el.hidden = false;
-      node.el.style.transform = `translate(${((p.x + 1) / 2 * win.innerWidth).toFixed(1)}px, ${((1 - p.y) / 2 * win.innerHeight).toFixed(1)}px)`;
+      node.el.style.transform = `translate(${((p.x + 1) / 2 * viewport.innerWidth).toFixed(1)}px, ${((1 - p.y) / 2 * viewport.innerHeight).toFixed(1)}px)`;
     }
     for (let i = used; i < this.nodes.length; i++) if (!this.nodes[i].el.hidden) this.nodes[i].el.hidden = true;
     this.shown = used;

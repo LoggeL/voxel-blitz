@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
 import { el } from './hud-support.js';
+import { viewport } from './viewport.js';
 
 // HUD cards that edge markers must never cover or hide behind.
 const HUD_ZONES = '#healthbar, #hud-buy-prompt, #ammo, #match-header, #ttt-controls, .vb-ttt-prompts, .vb-ttt-radar-panel, .vb-career-badge, #grenade-count, #net-meter, #touch-controls button, .vb-touch-stick-base';
@@ -41,7 +42,7 @@ export class TttRadar {
     ctx.fillStyle='#edf4f6';ctx.beginPath();ctx.moveTo(80,72);ctx.lineTo(75,86);ctx.lineTo(85,86);ctx.closePath();ctx.fill();
     game.camera.updateMatrixWorld();
     const { x, y, z } = game.player.pos, yaw = game.player.view.yaw;
-    const width = window.innerWidth, height = window.innerHeight;
+    const width = viewport.innerWidth, height = viewport.innerHeight;
     this.panel.style.top = width <= 700 && height > 500 ? `${Math.max(260,game.tttControls.root.getBoundingClientRect().bottom+12)}px` : '';
     const occupied = [];
     // Layout reads only while there is a marker to place.

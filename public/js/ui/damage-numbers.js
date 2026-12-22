@@ -45,9 +45,9 @@ export class DamageNumberPool {
         if (weak) rec.node.classList.add('vb-weak');
         if (part) rec.node.classList.add('vb-part');
         if (!armor) rec.node.classList.remove('vb-armor');
-        rec.node.classList.remove('vb-stack');
-        void rec.node.offsetWidth;
-        rec.node.classList.add('vb-stack');
+        // The same pop under a second name: a new animation name restarts it without a forced layout.
+        if (rec.node.classList.contains('vb-stack')) rec.node.classList.toggle('vb-again');
+        else rec.node.classList.add('vb-stack');
         rec.sx = sx;
         rec.sy = sy;
         rec.t0 = now;
@@ -78,7 +78,7 @@ export class DamageNumberPool {
     rec.total = Math.max(0, Number(amount) || 0);
     rec.block = block;
     rec.stackKey = stackKey;
-    rec.node.classList.remove('vb-stack');
+    rec.node.classList.remove('vb-stack', 'vb-again');
     this.place(rec, 0);
     this.active.push(rec);
     if (!this.raf) this.step();

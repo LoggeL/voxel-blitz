@@ -35,6 +35,7 @@ import {
 } from './placement.js';
 import { createGhost } from './ghost.js';
 import { createUi } from './ui.js';
+import { byLoad } from '../../engine/load-level.js';
 
 const CALL_IDS = Object.keys(SUPPORT_CALLS), PAGES = callPages(CALL_IDS);
 const pageOf = id => Math.floor(CALL_IDS.indexOf(id) / CALLS_PER_PAGE);
@@ -67,6 +68,7 @@ export function create(ctx) {
   let kind = 'wall', rotation = 0, row = 1;
   let target = null;                 // { id, center: {x, y, z} | null, turn }
   let page = 0;                      // of the support calls
+  let drawnAt = 0, drawnLook = '';
   let plan = null, aim = null;
   let rows = [], rowsSource = null, cells = cellMap([]);
   const pending = new Map();         // cell key -> expiry
@@ -575,7 +577,12 @@ export function create(ctx) {
         }
       }
       ghost.showPlans(rebuildable()?.rows ?? null, mode === 'build');
-      ui.render(viewModel(), t);
+      // While nobody builds the bar only counts supply and cooldowns.
+      const look = `${mode}${page}`;
+      if (look !== drawnLook || ui.root.hidden || t < drawnAt || t - drawnAt >= (mode === 'idle' ? byLoad(100, 150, 200, 250) : byLoad(0, 0, 30, 45))) {
+        drawnLook = look; drawnAt = t;
+        ui.render(viewModel(), t);
+      }
     },
     onEvent(entry) {
       if (entry[0] !== 'refused' || String(entry[1]) !== String(ctx.selfId) || !WIRE_REFUSALS.has(entry[2])) return;

@@ -41,7 +41,8 @@ export class ScoreTicker {
     if (this.lines.length !== before) this.render(nowMs);
     for (const node of this.list.children || []) {
       const age = nowMs - Number(node.dataset.at || 0);
-      node.style.opacity = age > TICKER_HOLD_MS - 500 ? Math.max(0, (TICKER_HOLD_MS - age) / 500).toFixed(2) : '1';
+      const opacity = age > TICKER_HOLD_MS - 500 ? Math.max(0, (TICKER_HOLD_MS - age) / 500).toFixed(2) : '1';
+      if (node.fade !== opacity) { node.fade = opacity; node.style.opacity = opacity; }
     }
   }
 

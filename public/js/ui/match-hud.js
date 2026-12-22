@@ -14,6 +14,7 @@ import { PlayerStatusStrip } from './player-status-strip.js';
 
 const EMPTY_READ_MODEL = Object.freeze({ dead: false });
 const noop = () => {};
+const QUIET_MS = 100;
 
 function clearBag(bag) {
   for (const key of Object.keys(bag)) delete bag[key];
@@ -217,6 +218,10 @@ export class MatchHud {
     if (!m.header) return;
 
     const curMode = match?.mode || 'fun';
+    // Conquest and Invasion draw their own top HUD: what this one still feeds (result, ranks, board) is fine at 10 Hz.
+    const at = Number(serverNow), look = `${curMode}|${match?.phase}|${selfRow?.id}|${selfRow?.state}`;
+    if (curMode === 'conquest' && look === this._quietLook && at > this._quietAt && at - this._quietAt < QUIET_MS) return;
+    this._quietLook = look; this._quietAt = at;
     setData(m.header, 'mode', curMode);
     setData(m.header.parentNode, 'mode', curMode);
     setData(m.header.parentNode, 'tttUnarmed', String(curMode === 'ttt' && !selfRow?.owned?.length));

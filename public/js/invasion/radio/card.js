@@ -3,6 +3,7 @@
  * line. No box. On the desktop it stands centred over the hotbar like a subtitle; upright phones have it above the move
  * stick, clear of the thumb buttons, and a phone held sideways at the free lower edge between the thumbs.
  */
+import { afterLayout } from '../../ui/viewport.js';
 import { ARROW, aimArrow } from '../hud/aim.js';
 
 const STYLESHEET = '/styles/invasion-radio.css';
@@ -136,7 +137,7 @@ export class RadioCard {
     }
     if (!root.hidden && now >= this.placeAt) {
       this.placeAt = now + PLACE_MS;
-      this.place();
+      afterLayout(() => this.root && !this.root.hidden && this.place());
     }
   }
 

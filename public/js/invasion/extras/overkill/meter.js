@@ -3,6 +3,7 @@
  * comes from match.conquest.invasion.x.overkill and its events; this file only draws. Layout: docs/design/invasion/quiet-hud/quiet-a.jpg.
  */
 import { RANKS, TRICKS, TOP_RANK, trickLabel } from '../../../../../shared/invasion/extras/overkill.js';
+import { afterLayout, viewport } from '../../../ui/viewport.js';
 
 const LINE_MS = 2200;
 const TOUCH_LINE_MS = 1700;
@@ -67,13 +68,18 @@ export function createMeter() {
     placeAt = now + 400;
     if (!touch()) { if (placed) { placed = false; root.style.top = ''; delete root.dataset.tight; } return; }
     placed = true;
+    afterLayout(fit);
+  }
+
+  function fit() {
+    if (root.hidden || !root.isConnected) return;
     const rects = [];
     for (const node of document.querySelectorAll(BLOCKERS)) {
       const r = node.getBoundingClientRect();
       if (r.width > 0 && r.height > 0) rects.push(r);
     }
-    const right = root.getBoundingClientRect().right || innerWidth - SMALL.right;
-    const slot = freeSlot({ left: right - SMALL.width, right, vh: innerHeight, rects });
+    const right = root.getBoundingClientRect().right || viewport.innerWidth - SMALL.right;
+    const slot = freeSlot({ left: right - SMALL.width, right, vh: viewport.innerHeight, rects });
     root.style.top = slot ? `${slot.top}px` : '';
     setData(root, 'tight', String(!slot || slot.tight));
   }

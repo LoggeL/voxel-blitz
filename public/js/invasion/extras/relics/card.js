@@ -5,6 +5,7 @@
  */
 import { RELIC_RULES } from '../../../../../shared/invasion/extras/relics.js';
 import { bindingLabel, hintDevice } from '../../../keybindings.js';
+import { afterLayout } from '../../../ui/viewport.js';
 
 const STYLESHEET = '/styles/invasion-x-relics.css';
 /** What the buttons do is shown this long, the second time with the same relic shorter; then the card is just a bar. */
@@ -115,7 +116,7 @@ export class RelicCard {
     }
     const known = now >= this.teachUntil;
     if (this.keys.hidden !== known) { this.keys.hidden = known; root.classList.toggle('is-known', known); this.placeAt = 0; }
-    if (now >= this.placeAt) { this.placeAt = now + PLACE_MS; this._place(); }
+    if (now >= this.placeAt) { this.placeAt = now + PLACE_MS; afterLayout(() => this.root && this._place()); }
   }
 
   /** A line that stands for a moment: "41 M". */
