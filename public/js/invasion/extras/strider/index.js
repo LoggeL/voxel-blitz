@@ -8,17 +8,18 @@ import { unitDef } from '../../../../../shared/invasion/units/index.js';
 import { BODY, BOILER, HATCH, LADDER, REFECTORY_ID, STRIDER_DECK, VALVE } from '../../../../../shared/invasion/extras/strider.js';
 import { deckToWorld } from '../../../../../shared/moving-deck.js';
 import { kit } from '../../units/kit.js';
-import { buildPot, buildWreck } from '../../units/models/refectory-build.js';
+import { buildBay, buildPot, buildWreck } from '../../units/models/refectory-build.js';
 import { createRide } from './deck.js';
 import { createMarkers } from './markers.js';
 
-const POTS = 34, POT_S = 9, SETTLE_S = 1.1;
+const POTS = 34, BAYS = 12, SETTLE_S = 1.1;
 
 export function create(ctx) {
   const { THREE } = ctx, ride = createRide(ctx), random = ctx.random ?? Math.random;
   const markers = createMarkers(), entries = [], point = { x: 0, y: 0, z: 0 };
   let state = null, unit = null, player = null, projectiles = null, told = false, wasDown = false, valveT = 0, lastPose = null, burst = null;
-  let wreck = null, pots = null;
+  const flying = [];
+  let wreck = null;
 
   const announce = (key, title, detail, priority, ms = 3000) => ctx.announce?.({ key: `strider:${key}`, tone: 'danger', title, detail, ms, priority });
 
@@ -55,39 +56,58 @@ export function create(ctx) {
     wreck = { row: [...row], mesh, t: burst && burst.t < 3 ? 0 : SETTLE_S, smoke: 0 };
   }
 
-  /** The kitchen flies about. */
-  function scatter(x, y, z, ground) {
-    drop(pots);
-    const mesh = piece(buildPot(kit), POTS, 0, 0.15);
-    pots = { mesh, t: 0, ground, list: Array.from({ length: POTS }, () => {
+  /** The kitchen flies about, and the walls it was in. */
+  function scatter(x, y, z, yaw, ground) {
+    flying.splice(0).forEach(drop);
+    const throwAbout = (geometry, count, spawn, scorch, life) => flying.push({ mesh: piece(geometry, count, 0, scorch), t: 0, life, ground, list: Array.from({ length: count }, (_, i) => ({ floor: null, still: false, ...spawn(i) })) });
+    throwAbout(buildPot(kit), POTS, () => {
       const a = random() * Math.PI * 2, r = 4 + random() * 11, s = 0.7 + random() * 1.5;
       return { x: x + Math.cos(a) * 2, y: y + random() * 3, z: z + Math.sin(a) * 4, vx: Math.cos(a) * r, vy: 9 + random() * 15, vz: Math.sin(a) * r,
         // round pots, flat plates, tall cans
-        s: [s, s * [1, 0.18, 1.7][Math.floor(random() * 3)], s], ax: random() * 6, az: random() * 6, wx: (random() - 0.5) * 14, wz: (random() - 0.5) * 14, floor: null };
-    }) };
+        s: [s, s * [1, 0.18, 1.7][Math.floor(random() * 3)], s], ax: random() * 6, ay: 0, az: random() * 6, wx: (random() - 0.5) * 14, wz: (random() - 0.5) * 14, lift: 0.2 };
+    }, 0.15, 9);
+    // Six bays a side, outwards from where they stood.
+    const c = Math.cos(yaw), n = Math.sin(yaw);
+    throwAbout(buildBay(kit), BAYS, i => {
+      const side = i & 1 ? 1 : -1, lx = side * 4.6, lz = ((i >> 1) - (BAYS / 2 - 1) / 2) * 2.7, out = 5 + random() * 7, s = 0.75 + random() * 0.45;
+      return { x: x + lx * c + lz * n, y: y + random() * 1.5, z: z - lx * n + lz * c, vx: side * out * c + (random() - 0.5) * 4, vy: 5 + random() * 8, vz: -side * out * n + (random() - 0.5) * 4,
+        s: [s, s, s], ax: 0, ay: yaw + Math.PI / 2, az: 0, wx: side * (2 + random() * 4), wz: (random() - 0.5) * 4, lift: 0.3, flat: true };
+    }, 0.4, 13);
   }
 
-  const matrix = new THREE.Matrix4(), quat = new THREE.Quaternion(), euler = new THREE.Euler(), at = new THREE.Vector3(), size = new THREE.Vector3();
-  function stepPots(dt) {
-    pots.t += dt;
-    if (pots.t > POT_S) { drop(pots); pots = null; return; }
-    const shrink = Math.min(1, (POT_S - pots.t) / 0.8);
-    pots.list.forEach((p, i) => {
-      p.vy -= 20 * dt;
-      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.ax += p.wx * dt; p.az += p.wz * dt;
-      if (p.vy < 0) {
-        p.floor ??= ctx.groundAt(p.x, Math.max(p.y, pots.ground), p.z) + 0.2;
-        if (p.y < p.floor) {
-          p.y = p.floor;
-          p.vy = p.vy < -3 ? -p.vy * 0.36 : 0;
-          p.vx *= 0.55; p.vz *= 0.55; p.wx *= 0.5; p.wz *= 0.5;
-          p.floor = p.vy ? null : p.floor;
-        }
+  const matrix = new THREE.Matrix4(), quat = new THREE.Quaternion(), euler = new THREE.Euler(0, 0, 0, 'YXZ'), at = new THREE.Vector3(), size = new THREE.Vector3();
+  function stepFlying(dt) {
+    for (let f = flying.length - 1; f >= 0; f--) {
+      const set = flying[f];
+      set.t += dt;
+      if (set.t > set.life) { drop(set); flying.splice(f, 1); continue; }
+      const shrink = Math.min(1, (set.life - set.t) / 0.8);
+      let moved = shrink < 1;
+      for (let i = 0; i < set.list.length; i++) {
+        const p = set.list[i];
+        if (p.still && shrink === 1) continue;
+        moved = true;
+        if (!p.still) fall(p, dt, set.ground);
+        matrix.compose(at.set(p.x, p.y, p.z), quat.setFromEuler(euler.set(p.ax, p.ay, p.az)), size.set(p.s[0], p.s[1], p.s[2]).multiplyScalar(shrink));
+        set.mesh.setMatrixAt(i, matrix);
       }
-      matrix.compose(at.set(p.x, p.y, p.z), quat.setFromEuler(euler.set(p.ax, 0, p.az)), size.set(...p.s).multiplyScalar(shrink));
-      pots.mesh.setMatrixAt(i, matrix);
-    });
-    pots.mesh.instanceMatrix.needsUpdate = true;
+      if (moved) set.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+  function fall(p, dt, ground) {
+    p.vy -= 20 * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.ax += p.wx * dt; p.az += p.wz * dt;
+    // Once it has touched the ground a wall tips over onto its face.
+    if (p.tips) { const k = Math.min(1, dt * 8); p.ax += (Math.PI / 2 - p.ax) * k; p.az -= p.az * k; }
+    if (p.vy >= 0) return;
+    p.floor ??= ctx.groundAt(p.x, Math.max(p.y, ground), p.z) + p.lift;
+    if (p.y >= p.floor) return;
+    p.y = p.floor;
+    p.vx *= 0.55; p.vz *= 0.55; p.wx *= 0.5; p.wz *= 0.5;
+    if (p.flat && !p.tips) { p.tips = true; p.wx = p.wz = 0; p.ax %= Math.PI * 2; p.az %= Math.PI * 2; }
+    if (p.vy < -3) { p.vy *= -0.36; p.floor = null; return; }
+    p.vy = 0;
+    p.still = !p.tips || Math.abs(p.ax - Math.PI / 2) < 0.02;
   }
 
   const onDeck = (x, y, z) => deckToWorld(STRIDER_DECK, { x: unit.x, y: unit.y, z: unit.z, yaw: unit.yaw, roll: unit.lean?.roll ?? 0, pitch: unit.lean?.pitch ?? 0 }, x, y, z, point);
@@ -131,7 +151,7 @@ export function create(ctx) {
       if (kind === 'death' && unitDef(item[2])?.id === REFECTORY_ID && lastPose) {
         const p = lastPose, ground = p.y + p.drop;
         burst = { t: 0 };
-        scatter(p.x, ground + 7, p.z, ground);
+        scatter(p.x, ground + 7, p.z, p.yaw, ground);
         for (let i = 0; i < 4; i++) ctx.fx?.explosion?.(p.x - Math.sin(p.yaw) * (i * 4.4 - 6.6), ground + 5 + (i & 1) * 3, p.z - Math.cos(p.yaw) * (i * 4.4 - 6.6), 7 + (i & 1) * 3, 'core');
         ctx.fx?.emit?.('smoke', [p.x, ground + 6, p.z], { count: 34, scale: 6 });
         ctx.fx?.emit?.('ember', [p.x, ground + 7, p.z], { count: 60, scale: 3, speed: 12 });
@@ -162,7 +182,7 @@ export function create(ctx) {
           ctx.fx?.emit?.('smoke', [p.x, p.y, p.z], { count: 3, scale: 0.8 });
         }
       } else wasDown = false;
-      if (pots) stepPots(Math.min(0.05, dt));
+      if (flying.length) stepFlying(Math.min(0.05, dt));
       if (wreck) {
         if (wreck.t < SETTLE_S) {
           wreck.t = Math.min(SETTLE_S, wreck.t + dt);
@@ -187,8 +207,8 @@ export function create(ctx) {
     dispose() {
       hook(false);
       ride.dispose();
-      drop(wreck); drop(pots);
-      wreck = pots = null;
+      drop(wreck); flying.splice(0).forEach(drop);
+      wreck = null;
       markers.dispose();
     },
   };

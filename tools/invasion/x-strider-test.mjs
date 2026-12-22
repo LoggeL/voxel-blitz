@@ -1,13 +1,15 @@
 // Extra 'strider': the REFECTORY and the soldiers on its roof.
 //   node tools/invasion/x-strider-test.mjs
 import assert from 'node:assert/strict';
+import { createRide } from '../../public/js/invasion/extras/strider/deck.js';
+import { UnitView } from '../../public/js/invasion/units/view.js';
 import { PlayerPhysics } from '../../public/js/player-physics.js';
 import { BODY, BOILER, COURSES, DECK, HATCH, LADDER, LEGS, SERVE, STRIDER_DECK, STRIDER_WAVES, VALVE, trayAt } from '../../shared/invasion/extras/strider.js';
 import { planWave } from '../../server/modes/conquest/invasion/director.js';
-import { deckToWorld, stepNearDeck, worldToDeck } from '../../shared/moving-deck.js';
+import { deckToWorld, worldToDeck } from '../../shared/moving-deck.js';
 import { mulberry32 } from '../../shared/noise.js';
 import { unitDef } from '../../shared/invasion/units/index.js';
-import { decodeUnit, encodeUnit, UNIT_STATE as S } from '../../shared/invasion/wire.js';
+import { encodeUnit, UNIT_STATE as S } from '../../shared/invasion/wire.js';
 import { createField, GROUND } from './units/_field.mjs';
 
 let checks = 0;
@@ -22,7 +24,7 @@ for (const p of [[4, 12, -8], [-5, 5, 3], [0, 18, 0]]) {
   ok(Math.hypot(l.x - p[0], l.y - p[1], l.z - p[2]) < 1e-9, 'there and back again');
 }
 
-const F = createField(), { game, policy, units, api } = F, extra = policy.extras.module('strider'), wire = {};
+const F = createField(), { game, policy, units, api } = F, extra = policy.extras.module('strider');
 F.assault();
 /** A client at (x, y, z) that moves by its own keys. */
 function player(id, x, y, z) {
@@ -56,26 +58,43 @@ watch(4000);
 ok(Math.hypot(rider.x - from.x, rider.z - from.z) > 3, 'it walks on with him');
 ok(slipMax < 1e-6, `he does not slip by himself (${slipMax})`);
 
-// The client sees the deck late and at its own frame rate; in the deck's space both say the same.
-{
-  const c = new PlayerPhysics(null), rows = [];
-  c._solidAt = Object.assign(() => false, { shapeAt: () => null, hasShapes: () => false, groundField: () => null });
-  const local = { x: 0, y: 0, z: 0 }, body = { pos: c.pos, vel: c.vel, ride: null, get grounded() { return c.grounded; }, set grounded(v) { c.grounded = v; } };
-  Object.assign(c.pos, { x: rider.x, y: rider.y + 0.3, z: rider.z });
-  const poseNow = () => { decodeUnit(encodeUnit(u), wire); return { x: wire.x, y: wire.y, z: wire.z, yaw: wire.yaw, roll: wire.roll, pitch: wire.pitch }; };
-  let last = poseNow(), jitter = 0;
-  for (let i = 0; i < 240; i++) {
-    F.run(1000 / 60);
-    if (i % 2) continue; // half the server's rate
-    const pose = poseNow();
-    stepNearDeck({ n: u.n, space: STRIDER_DECK, pose, last, ladders: 0 }, body, { up: false, worldSolid: c._solidAt, world: () => c.step(1 / 30, { x: 0, z: 0 }, 4, false),
-      local: (space, meta) => { const keep = [c._solidAt, c.mapMeta]; c._solidAt = space.solidAt; c.mapMeta = meta; const r = c.step(1 / 30, { x: 0, z: 0 }, 4, false); [c._solidAt, c.mapMeta] = keep; return r; } }, 1 / 30);
-    last = pose;
-    if (i > 60) { rows.push([body.ride.x, body.ride.y, body.ride.z]); jitter = Math.max(jitter, Math.hypot(...rows[0].map((v, k) => v - rows.at(-1)[k]))); }
+// The client sees the deck late and at its own frame rate: what it draws stands still all the same, and what the
+// authority says about the rider lands on the same spot of the roof (public/js/invasion/extras/strider/deck.js).
+const view = new UnitView({}), late = [], drawn = { clock: 0, jitter: 0, error: 0, frames: 0, last: null, set: false };
+const ride = createRide({ units: view, serverTime: () => drawn.clock }), c = new PlayerPhysics(null);
+c._solidAt = c._voxelAt = Object.assign((_x, y) => y < GROUND, { shapeAt: () => null, hasShapes: () => false, groundField: () => null });
+c._fluidAt = () => false;
+Object.assign(c.pos, { x: rider.x, y: rider.y + 0.1, z: rider.z });
+const step = game.step.bind(game);
+let ticks = 0;
+game.step = (...args) => {
+  const out = step(...args);
+  if (!u.alive) return out;
+  if (++ticks % 3 === 0) late.push({ due: game.now + 70, units: { t: game.now, rows: [encodeUnit(u)] },
+    me: { x: rider.x, y: rider.y, z: rider.z, ride: rider.deckRide && [rider.deckRide.n, ...['x', 'y', 'z'].map(k => Math.round(rider.deckRide[k] * 100))] } });
+  while (late.length && late[0].due <= game.now) {
+    const { units: rows, me } = late.shift();
+    view.ingest(rows);
+    if (!me.ride) continue;
+    const a = ride.authority(me);
+    // One correction, as LocalPlayer.reconcile makes it; after that there is nothing to correct.
+    if (ride.riding && !drawn.set) { drawn.set = true; Object.assign(c.pos, { x: a.x, y: a.y, z: a.z }); }
+    else if (drawn.frames > 60) { drawn.error = Math.max(drawn.error, Math.hypot(a.x - c.pos.x, a.y - c.pos.y, a.z - c.pos.z)); }
   }
-  ok(body.ride && jitter < 2e-3, `prediction on the drawn deck stands still too (${jitter})`);
-  void local;
-}
+  drawn.clock = game.now - 130;
+  ride.set(view.get(u.n), 0);
+  ride.step(c, 1 / 60, { x: 0, z: 0 }, 0, false, 0, 0);
+  // The view draws a few ms later than the step; the pin holds them together.
+  view.update(1 / 60, { serverTime: drawn.clock + ticks % 4 });
+  const v = view.get(u.n);
+  if (ride.riding && v?.present && ++drawn.frames > 60) {
+    const on = worldToDeck(STRIDER_DECK, { x: v.x, y: v.y, z: v.z, yaw: v.yaw, ...v.lean }, c.pos.x, c.pos.y, c.pos.z, {});
+    if (drawn.last) drawn.jitter = Math.max(drawn.jitter, Math.hypot(on.x - drawn.last.x, on.y - drawn.last.y, on.z - drawn.last.z));
+    drawn.last = on;
+  }
+  return out;
+};
+F.run(4000);
 
 api.hurtPart(u, 'legL1', Infinity);
 eq([u.data.mode, u.state], ['kneel', S.SPECIAL2], 'a broken leg brings it down');
@@ -85,6 +104,9 @@ near(u.lean.drop, BODY.drop, 1e-6, 'all the way');
 ok(high - rider.y > 3.8 && slipMax < 0.02 && rider.deckRide, `and him with it (${slipMax})`);
 near(extra.snapshot().l, 3, 0, 'the ladders are down');
 near(rider.y, onDeck(u, rider.deckRide.x, rider.deckRide.z).y, 0.01, 'his feet are on the tilted roof');
+game.step = step;
+ok(drawn.frames > 300 && drawn.jitter < 1e-6, `on the client the drawn rider stands still on the drawn roof (${drawn.jitter} m a frame, ${drawn.frames} frames)`);
+ok(drawn.error < 0.03, `and the authority agrees with it (${drawn.error} m)`);
 
 // --- boarding by the ladder, from the ground --------------------------------------------------------------
 const foot = onDeck(u, 5.4, LADDER.z, 0), climber = player('climber', foot.x, GROUND, foot.z);

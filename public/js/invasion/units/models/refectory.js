@@ -251,6 +251,10 @@ export default {
   // The deck is where the server says: no sway, no hit reaction, no cross-fade.
   motion: { sway: [], torso: null, lean: 0, hit: 0, fall: null, free: PARTS },
   deathTime: 5,
+  // A hall that lights up whole at every hit would blind whoever stands on it.
+  flash: 0.12,
+  // Burst from the inside: nothing of the hall is left in one piece (extras/strider throws the walls about).
+  shatters: ['hall'],
   build,
   pose,
   frame,

@@ -297,7 +297,7 @@ export class UnitView {
       this.damage.resolve(unit, type);
       this._plates(unit, type, fresh);
       // The struck part lights up, the rest of the body only a little.
-      const flash = u.hitTime < FLASH_S ? (1 - u.hitTime / FLASH_S) * 0.8 : 0, struck = unit.hitPart;
+      const flash = u.hitTime < FLASH_S ? (1 - u.hitTime / FLASH_S) * (type.model.flash ?? 0.8) : 0, struck = unit.hitPart;
       const scorch = (1 - unit.hp) * 0.34 + (unit.scale > 1 ? ELITE_FLAG : 0), glow = boost * this.poser.all, burn = unit.burn;
       const lod = dist > LOD_FROM ? dist * LOD_RATIO / (unit.scale || 1) : 0;
       for (let i = 0; i < type.parts.length; i++) {

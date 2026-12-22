@@ -286,19 +286,8 @@ export function createRubble(policy, { block, owned, fx }) {
         }
         break;
       case 'kitchen':
-        // Four of its legs, bent at the knee, two chimneys and an oven arch that still stands.
-        for (const [side, z, reach, knee] of [[-1, -6.4, 4.5, 6], [1, 0.8, 4, 7.5], [-1, 7, 3.6, 5], [1, 7.5, 4.8, 6.5]]) {
-          const y = stand(side * 4, z);
-          for (const off of [0, 1]) beam(side * 4, y, z + off, side * reach, knee, 0.4, Math.hypot(reach, knee), 1);
-          beam(side * (4 + reach), y + knee, z, side * 0.5, -1, 0.2, knee - 1, 0);
-        }
-        for (const [x, z, len] of [[-2, 5.5, 7], [2.2, 4.5, 4.5]]) for (const off of [0, 1]) beam(x + off, stand(x, z), z, x * 0.07, 1, 0.12, len, 2);
-        for (let a = 0, last = null; a <= Math.PI + 0.01; a += 0.16) {
-          const lx = Math.cos(a) * 3, y = surface(0, -6.5) + 1 + Math.sin(a) * 3.4;
-          if (last) for (const off of [0, 1]) beam(last[0], last[1], -6.5 + off, lx - last[0], y - last[1], 0, Math.hypot(lx - last[0], y - last[1]), 0);
-          last = [lx, y];
-        }
-        for (const side of [-1, 1]) beam(side * 3, stand(side * 3, -6.5), -6.5, 0, 1, 0, 3, 0);
+        // The feet of its front: the rest that sticks out (legs, chimney, oven arch) is a mesh, client side.
+        for (const side of [-1, 1]) for (const off of [0, 1]) beam(0.4 + side * 3.7, stand(side * 3.7, -6.6), -6.9 + off * 0.8, 0, 1, 0.18, 2.4, 0);
         break;
       case 'ruins': {
         // Spire fragments: tapering, leaning, brass at the tip.

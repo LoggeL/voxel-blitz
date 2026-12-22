@@ -299,7 +299,10 @@ function make(kit) {
     const flip = g => (side < 0 ? kit.mirror(g) : g), at = add(`thigh${id.slice(3)}`, 0, [side * HIP.x, HIP.y, hipZ], flip(thigh(hipZ)), true);
     add(id, at, [side * REST.knee[0], REST.knee[1], hipZ], flip(shin(hipZ)), true);
   }
-  return { parts, facade, chimney, thigh, shin };
+  // A bay of the wall after the burst: the window arch, half its sill, a stump of cornice.
+  const bay = () => [arch(2.6, 3.4, 0.42, { frame: 0.55, at: [0, -1.7, 0] }), slab(1.5, 0.4, 0.7, { at: [-0.7, -1.7, 0] }), slab(1.9, 0.5, 0.62, { at: [0.5, 1.7, 0], rot: [0, 0, 0.12] }),
+    slab(1.2, 0.12, 0.74, { mat: 'brass', at: [0.3, 2.0, 0] })];
+  return { parts, facade, chimney, thigh, shin, bay };
 }
 
 export const build = kit => ({ parts: make(kit).parts });
@@ -327,6 +330,9 @@ export function buildWreck(kit) {
   }
   return kit.merge(out);
 }
+
+/** A piece of the walls that burst. */
+export const buildBay = kit => kit.merge(make(kit).bay());
 
 /** A pot, a bowl, a lid: the kitchen that comes down again (one geometry, scaled per piece). */
 export function buildPot(kit) {
