@@ -285,8 +285,9 @@ export default {
 
 `pivot` is in model space at rest; a part's geometry is authored in model space
 and rotates around its pivot; `parent` is an earlier part index or -1. The view
-renders one `InstancedMesh` per part per unit type, so keep a model at 16 parts
-or fewer (cathedral: 40) and merge everything that moves together. The exact
+draws all parts of a type in one call (`units/field.js`), but every part is a
+matrix worked out and sent per unit and frame: keep a model at 16 parts or fewer
+(cathedral: 40; 64 is the limit) and merge everything that moves together. The exact
 `kit` API is documented at the top of `public/js/invasion/units/kit.js`.
 
 Look: bone-white ceramic plates over dark gunmetal, burnt brass joints, amber

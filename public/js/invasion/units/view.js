@@ -45,7 +45,9 @@ const SAMPLES = 12;
 const EXTRAPOLATE_MS = 150;
 const SPAWN_S = 0.7;
 /** Seconds between two poses of a unit by distance, for one of a man's size (a tall one looks nearer): moved every frame all the same. */
-const POSE_EVERY = [[28, 0], [50, 1 / 45], [85, 1 / 30], [Infinity, 1 / 20]];
+const POSE_EVERY = [[40, 0], [70, 1 / 45], [110, 1 / 30], [Infinity, 1 / 20]];
+/** What projectionMatrix[5] is at a field of view of 75 degrees. */
+const WIDE = 1 / Math.tan(75 * Math.PI / 360);
 const TOMBSTONE_MS = 15000;
 const FLASH_S = 0.16;
 
@@ -104,6 +106,7 @@ export class UnitView {
     this.now = 0;
     this.clock = 0;
     this.frame = 0;
+    this.zoom = 1;
     this.stats = { units: 0, visible: 0, dying: 0, wrecks: 0, scrap: 0, bodies: 0, marks: 0, draws: 0 };
     this._scratch = {};
     this._targets = [];
@@ -283,6 +286,8 @@ export class UnitView {
     this.uniforms.unitTime.value = this.field.uniforms.unitTime.value = t;
     this.frame = (this.frame + 1) % 1e9;
     this.field.begin(camera);
+    // Below 1 through a scope, which brings the units nearer than they stand.
+    this.zoom = camera ? Math.min(1, WIDE / camera.projectionMatrix.elements[5]) : 1;
     if (camera) _frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     this.damage.begin();
     let visible = 0;
@@ -357,10 +362,10 @@ export class UnitView {
 
   /** Seconds between two poses of a unit at its distance. */
   _poseEvery(unit) {
-    const near = unit.dist * 2 / Math.max(1.6, unit.def.height);
+    const near = unit.dist * this.zoom * 2 / Math.max(1.6, unit.def.height) * byLoad(1, 1.4, 1.9, 2.6);
     let i = 0;
     while (near > POSE_EVERY[i][0]) i++;
-    return POSE_EVERY[i][1] * byLoad(1, 1.5, 2.2, 3);
+    return POSE_EVERY[i][1];
   }
 
   /** What happens to a unit shows at once, however far it is. */
