@@ -302,6 +302,22 @@ export class RadioTriggers {
       case 'sup_bonk': this.say('call.freight.bonk', { key: 'call.freight.bonk', cooldown: 40000 }); break;
       case 'sup_derail': this.say('call.freight.derail', { key: 'call.freight.derail', cooldown: 25000 }); break;
       case 'sup_decoytank': this.say('call.decoys.tank', { key: 'call.decoys.tank', cooldown: 40000 }); break;
+      // The organ airship (shared/invasion/extras/airship.js).
+      case 'x_airship_come':
+        this.say(this.sighted.has('evensong') ? 'airship.again' : 'sight.evensong', { key: 'sight:evensong', cooldown: 20000 });
+        this.sighted.add('evensong');
+        break;
+      case 'x_airship_rack': if (entry[1]) this.say('airship.bells', { key: 'airship.bells', cooldown: 45000 }); break;
+      case 'x_airship_mark': if (String(entry[1]) === String(this.ally?.selfId?.() ?? '')) this.say('airship.mark', { key: 'airship.mark', cooldown: 40000 }); break;
+      case 'x_airship_ropes': case 'x_airship_leak': case 'x_airship_inside': case 'x_airship_cook': case 'x_airship_crash': case 'x_airship_out': {
+        const id = `airship.${entry[0].slice(10)}`;
+        this.say(id, { key: id, cooldown: 60000 });
+        break;
+      }
+      case 'x_airship_down':
+        this.queue.drop(e => e.id.startsWith('airship.') || e.id === 'sight.evensong');
+        this.say('airship.down', { key: 'airship.down', cooldown: 20000 });
+        break;
       default: break;
     }
   }

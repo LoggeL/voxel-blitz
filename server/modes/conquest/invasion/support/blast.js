@@ -67,7 +67,7 @@ export function blast(ctx, owner, x, y, z, { radius, damage, key, style, falloff
   let kills = 0;
   for (const u of ctx.units.list()) {
     if (!u.alive) continue;
-    const slack = radius + u.def.radius + 6;
+    const slack = radius + (u.def.span ?? u.def.radius) + 6;
     if ((u.x - x) ** 2 + (u.z - z) ** 2 > slack * slack) continue;
     const contact = nearestCombatPoint([x, y, z], u.body);
     const p = contact?.point ?? [u.x, u.y + u.def.height / 2, u.z];

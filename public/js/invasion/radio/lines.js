@@ -391,6 +391,52 @@ export const LINES = Object.freeze({
     'SERAPH gunship. Shoot the rotors. Take two and it falls out of the sky.',
     'Gunship! Go for the fans. Two rotors gone and it crashes.',
   ]),
+  'sight.evensong': heavy([
+    'That is an airship. It has an organ. Shoot holes in it, then put fire on the holes.',
+    'EVENSONG, coming out of the cloud. Bullets make it leak, rockets make it burn. Three cells and it falls.',
+    'You hear that? It is seventy metres long and it takes requests. Request that it leaves.',
+  ]),
+  'airship.again': line('danger', 66, 12000, [
+    'EVENSONG is back. They fixed it. They should not have.',
+    'The airship again, same tune. Same treatment, please.',
+  ]),
+  'airship.leak': line('info', 50, 5000, [
+    'It is leaking. Now anything that burns, right there.',
+    'You put a hole in it, listen to it whistle. Grenades, rockets, fire. Go.',
+  ]),
+  'airship.bells': line('danger', 68, 2500, [
+    'The rack is open. Bells. Out of the rings, or shoot the rack before it is empty.',
+    'It is dropping bells on us. Actual bells. Move.',
+    'Rack open. One good hit in there and they all go off at home.',
+  ]),
+  'airship.ropes': line('warn', 60, 5000, [
+    'Ropes down behind the wall. Take them while they hang.',
+    'Singers on cables, behind you. Shoot the gondola and they arrive early.',
+  ]),
+  'airship.mark': line('warn', 62, 2500, [
+    'You are in the light. The guns see what the light sees. Roof, wall, or run.',
+    'That lamp just gave you to their artillery. Do not be there.',
+  ]),
+  'airship.inside': line('info', 48, 6000, [
+    'Somebody is standing inside a bell. They say they are fine. They are shouting it.',
+    'Direct hit with a bell, not a scratch. Nobody talk to them for a while, they will not hear you.',
+  ]),
+  'airship.cook': line('good', 70, 5000, [
+    'The rack went up with every bell in it. That was the short version of the concert.',
+    'All of them at once. I will be hearing that on my day off. If I get one.',
+  ]),
+  'airship.down': line('danger', 84, 5000, [
+    'It is coming down. Look where the ground is marked and be somewhere else.',
+    'EVENSONG is burning. Seventy metres of it, and it has not decided where. Clear the strip.',
+  ]),
+  'airship.crash': line('good', 64, 8000, [
+    'It is down. The ribs will hold a bullet, use them. Mind the fire.',
+    'EVENSONG is on the ground. Free cover, slightly on fire.',
+  ]),
+  'airship.out': line('info', 46, 6000, [
+    'It is leaving. It is playing something cheerful about it.',
+    'EVENSONG has gone home. Nobody clap.',
+  ]),
   'sight.templar': heavy([
     'TEMPLAR. Big shield, bigger gun. Stay down until it vents, then hit the furnace in its chest.',
     'Siege knight on the field. Two of you, two sides. That shield can only face one.',

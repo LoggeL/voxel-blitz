@@ -95,6 +95,8 @@ export class Deaths {
   /** A `death` effect on a unit. `impact` { dir, cause, over, zone } or null. */
   start(unit, impact) {
     const { view } = this, type = unit.type, def = unit.def;
+    // Its own module stages the end (extras/airship/).
+    if (def.ownWreck) { view.ownWreck?.(unit); return; }
     const fate = unit.fate = { how: 'pose', cause: impact?.cause ?? null, over: impact?.over ?? 0, zone: impact?.zone ?? null, dx: 0, dz: 0, limb: -1 };
     if (Number.isFinite(impact?.dir)) { fate.dx = -Math.sin(impact.dir); fate.dz = -Math.cos(impact.dir); }
     if (!type) return;

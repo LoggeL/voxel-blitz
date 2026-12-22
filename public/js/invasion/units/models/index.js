@@ -30,11 +30,12 @@ import pod from './pod.js';
 import tithe from './tithe.js';
 import rosary from './rosary.js';
 import mimic from './mimic.js';
+import evensong from './evensong.js';
 import { withFootfall } from '../footfall.js';
 
 export const UNIT_MODELS = Object.freeze({
   mite, acolyte, scythe, moth, bellringer, warden, hound, cantor, deacon,
-  sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason, candle, zealot, templar, aegis, bulwark, pod, tithe, rosary, mimic, refectory,
+  sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason, candle, zealot, templar, aegis, bulwark, pod, tithe, rosary, mimic, refectory, evensong,
 });
 
 for (const model of Object.values(UNIT_MODELS)) withFootfall(model);

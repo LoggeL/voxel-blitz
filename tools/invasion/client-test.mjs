@@ -27,7 +27,7 @@ console.error = (...args) => { errors.push(args.map(String).join(' ')); };
 const onlyAt = process.argv.indexOf('--only');
 const ONLY = onlyAt >= 0 ? process.argv[onlyAt + 1] : null;
 if (ONLY && !UNIT_IDS.includes(ONLY)) throw new Error(`unknown unit ${ONLY}`);
-assert.equal(UNIT_IDS.length, 31);
+assert.equal(UNIT_IDS.length, 32);
 assert.deepEqual(Object.keys(UNIT_MODELS).sort(), [...UNIT_IDS].sort(), 'one model per unit def');
 const { material } = createUnitMaterial();
 const poser = new Poser();
@@ -38,7 +38,7 @@ for (const id of ONLY ? [ONLY] : UNIT_IDS) {
   const group = new THREE.Group();
   const type = new UnitType(def, model, material, group);
   // The modular heavies carry each breakable part (tracks, sponsons, cannons) as a part of its own.
-  const budget = { cathedral: 40, basilica: 24, refectory: 24, plowshare: 24, abbot: 21, organist: 18, cantor: 18, deacon: 18, templar: 18 }[id] ?? 16;
+  const budget = { cathedral: 40, basilica: 24, refectory: 24, evensong: 24, plowshare: 24, abbot: 21, organist: 18, cantor: 18, deacon: 18, templar: 18 }[id] ?? 16;
   if (type.parts.length > budget) problems.push(`${id}: ${type.parts.length} parts (budget ${budget})`);
   let triangles = 0, weakVertices = [];
   for (const part of type.parts) {
@@ -50,7 +50,7 @@ for (const id of ONLY ? [ONLY] : UNIT_IDS) {
       if (surf.getW(i) > 1.5 && surf.getW(i) < 2.5) weakVertices.push([position.getX(i), position.getY(i), position.getZ(i)]);
     }
   }
-  if (triangles > (['cathedral', 'basilica', 'refectory'].includes(id) ? 40000 : 12000)) problems.push(`${id}: ${triangles} triangles`);
+  if (triangles > (['cathedral', 'basilica', 'refectory', 'evensong'].includes(id) ? 40000 : 12000)) problems.push(`${id}: ${triangles} triangles`);
 
   // Bounds against the zones: same height, every zone holds model volume, weak zones hold core material.
   const bounds = type.bounds, top = Math.max(...def.zones.map(z => z.max[1]));
@@ -75,7 +75,9 @@ for (const id of ONLY ? [ONLY] : UNIT_IDS) {
   // top while the unit moves, turns, is shot from the side and is blown up.
   const all = [...type.zoneBits.values()].reduce((mask, bit) => mask | 1 << bit, 0);
   const masks = [0];
-  for (let mask = all; mask; mask = (mask - 1) & all) masks.push(mask);
+  // Thirteen modules would be 8192 combinations: every module alone, and a stride through the rest.
+  const stride = type.zoneBits.size > 10 ? 97 : 1;
+  for (let mask = all, k = 0; mask; mask = (mask - 1) & all) if (k++ % stride === 0 || (mask & (mask - 1)) === 0) masks.push(mask);
   const states = Object.values(UNIT_STATE), sound = () => {
     for (let i = 0; i < type.parts.length; i++) for (const v of type.world[i].elements) if (!Number.isFinite(v)) return false;
     return true;

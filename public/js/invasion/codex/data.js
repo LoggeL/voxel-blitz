@@ -183,6 +183,13 @@ const COPY = {
     tip: 'The shield turns to whoever hurts it most: hit it from two sides, or rush the open furnace while it vents.',
     zones: { shield: 'Shield', gun: 'Rotary cannon', drum: 'Ammo drum', legL: 'Leg', legR: 'Leg', head: 'Helm', core: 'Furnace' },
   },
+  evensong: {
+    role: 'Organ airship',
+    blurb: 'Crosses the front twice a match, playing. Its lights lay the guns on you, its bells fall on the trench, singers come down on ropes.',
+    tip: 'Rifles only make it leak. Fire on a leak lights the cell, three burnt cells bring it down. Hit the bell rack while it is open.',
+    zones: { enginePF: 'Engine', enginePA: 'Engine', engineSF: 'Engine', engineSA: 'Engine', lampBow: 'Searchlight', lampAft: 'Searchlight',
+      rack: 'Bell rack', gondola: 'Gondola', cell1: 'Gas cell', cell2: 'Gas cell', cell3: 'Gas cell', cell4: 'Gas cell', cell5: 'Gas cell' },
+  },
   cathedral: {
     role: 'Titan',
     blurb: 'The last hymn: four guns, shell salvos, fresh infantry, and no wall stops it.',

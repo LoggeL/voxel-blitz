@@ -82,7 +82,7 @@ export function createDestruction(policy) {
   }
 
   function onUnitDead(u, info) {
-    if (info?.silent || policy.phase !== 'live' || !isLargeUnit(u.def)) return;
+    if (info?.silent || policy.phase !== 'live' || u.def.ownWreck || !isLargeUnit(u.def)) return;
     let ground = null;
     // `lean.drop`: a body that knelt has its origin that far under the ground it stands on.
     for (let y = Math.floor(u.y + (u.lean?.drop ?? 0) + 1), x = Math.floor(u.x), z = Math.floor(u.z); y > 0; y--) {

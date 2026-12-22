@@ -81,8 +81,10 @@ export default {
     const hit = [];
     for (const u of ctx.units.list()) {
       if (!u.alive || u.motion?.kind === 'crash') continue;
-      if (Math.hypot(u.x - call.x, u.z - call.z) > EMP.radius + u.def.radius) continue;
+      if (Math.hypot(u.x - call.x, u.z - call.z) > EMP.radius + (u.def.span ?? u.def.radius)) continue;
       if (u.y < y - EMP.below || u.y > y + EMP.above) continue;
+      // Something that hangs from seventy metres of gas has its own way of taking it.
+      if (u.behavior?.onEmp?.(u) === true) continue;
       freeze(u, now);
       hit.push(u);
     }

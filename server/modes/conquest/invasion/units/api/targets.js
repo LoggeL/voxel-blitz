@@ -60,6 +60,8 @@ export function installTargets(kit) {
     const by = u.lastHit?.attacker, band = u.squad?.band;
     if (by && String(by.id) === t.id && now - u.body.lastDamagedAt < GRUDGE.ms) k = GRUDGE.own;
     if (band && band.focus === t.id && now - band.focusAt < GRUDGE.ms) k *= GRUDGE.band;
+    // Somebody in the searchlight of the airship (extras/airship/lamps.js).
+    if (system.marked?.size) k *= system.marked.get(t.id) ?? 1;
     return k;
   }
 

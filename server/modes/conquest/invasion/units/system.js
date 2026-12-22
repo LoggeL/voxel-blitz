@@ -359,18 +359,26 @@ export class UnitSystem {
   bossSnapshot() {
     let boss = null;
     for (const u of this.units.values()) {
-      if (!u.def.boss && u.type !== INVASION_RULES.director.miniboss) continue;
+      if (!u.def.boss && !u.def.bar && u.type !== INVASION_RULES.director.miniboss) continue;
       if (!boss || u.maxHp > boss.maxHp) boss = u;
     }
     if (!boss) return null;
     const snap = { name: boss.def.name, hp: Math.ceil(boss.hp), maxHp: boss.maxHp,
-      parts: boss.hpZones.map((zone, i) => ({ id: zone.id, alive: !((boss.parts >> i) & 1), hp: round2(this.api.partHealth(boss, zone.id)) })) };
+      parts: boss.def.bar ? this._barParts(boss) : boss.hpZones.map((zone, i) => ({ id: zone.id, alive: !((boss.parts >> i) & 1), hp: round2(this.api.partHealth(boss, zone.id)) })) };
     const cores = this._cores(boss);
     if (cores.length) snap.cores = cores;
     // What it is doing that has a clock (behaviors/_phases.js): { id, ms, of, share? }.
     const phase = this._call(boss, 'phase', boss, this.api);
     if (phase) snap.phase = phase;
     return snap;
+  }
+
+  /** The chips of a unit with more parts than the panel has room for: one a group (`bar` of its definition). */
+  _barParts(u) {
+    return u.def.bar.map(([id, zones]) => {
+      const hp = zones.reduce((sum, zone) => sum + (this.api.partLost(u, zone) ? 0 : this.api.partHealth(u, zone)), 0) / zones.length;
+      return { id, alive: zones.some(zone => !this.api.partLost(u, zone)), hp: round2(hp) };
+    });
   }
 
   /**
