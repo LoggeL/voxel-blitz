@@ -11,6 +11,7 @@
  * unit adds no mesh and no draw call. Only the damaged units nearest to the camera emit. Leak points lie on
  * the surface of the unit's solid hit zones, seeded per unit, and go quiet with a zone that was shot off.
  */
+import { isPosed } from '../../../../shared/invasion/extras/bestiary.js';
 
 export const DAMAGE_FX = Object.freeze({
   stages: Object.freeze([0.66, 0.33, 0.12]),
@@ -137,7 +138,7 @@ export function create(ctx) {
     nearest.length = 0;
     const eye = camera.position;
     for (const unit of units.units.values()) {
-      if (!unit.present || !unit.type) continue;
+      if (!unit.present || !unit.type || isPosed(unit.def.id, unit.flags)) continue;
       const def = unit.def, h = def.height;
       const dist = Math.max(0, Math.hypot(unit.x - eye.x, unit.y + h / 2 - eye.y, unit.z - eye.z) - def.radius);
       const range = DAMAGE_FX.range + h * DAMAGE_FX.rangePerMetre;

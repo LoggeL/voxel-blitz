@@ -34,6 +34,7 @@ import { scaledUnitDef } from '../../../../shared/player-hitboxes.js';
 import { rememberUnitName } from '../unit-names.js';
 import { stepMotion } from './motion.js';
 import { ELITE_FX } from './elite/index.js';
+import { isPosed } from '../../../../shared/invasion/extras/bestiary.js';
 
 export { UnitType, Poser, ELITE_FLAG };
 
@@ -418,7 +419,7 @@ export class UnitView {
     const out = this._targets;
     let n = 0;
     for (const unit of this.units.values()) {
-      if (!unit.present || unit.state === UNIT_STATE.DYING) continue;
+      if (!unit.present || unit.state === UNIT_STATE.DYING || isPosed(unit.def.id, unit.flags)) continue;
       const entry = out[n] ??= {};
       entry.id = unit.id; entry.x = unit.x; entry.y = unit.y; entry.z = unit.z;
       entry.height = unit.def.height; entry.radius = unit.def.radius;

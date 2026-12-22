@@ -8,6 +8,7 @@
 import { unitDef } from '../../../../shared/invasion/units/index.js';
 import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
+import { isPosed } from '../../../../shared/invasion/extras/bestiary.js';
 
 const BOSSES = new Set([INVASION_RULES.director.boss, INVASION_RULES.director.miniboss, 'basilica']);
 /** Health marks that are called out, highest first. */
@@ -236,6 +237,14 @@ export class RadioTriggers {
       case 'barrage': this.say(BARRAGES.has(entry[1]) ? `barrage.${entry[1]}` : 'barrage.creep', { key: 'barrage', cooldown: 16000, vars: { side: SIDES[entry[2]] ?? 'east' } }); break;
       case 'reserves': this.say('reserves', { key: 'reserves', cooldown: 60000 }); break;
       case 'ally': this._ally(entry); break;
+      // The bestiary (server/modes/conquest/invasion/extras/bestiary): what a team should do about it, once in a while.
+      case 'x_bestiary_planted': this.say(entry[2] ? 'bestiary.mimic.first' : 'bestiary.mimic', { key: 'bestiary.mimic', cooldown: 60000 }); break;
+      case 'x_bestiary_caught': if (entry[2]) this.say('bestiary.mimic.caught', { key: 'bestiary.caught', cooldown: 60000 }); break;
+      case 'x_bestiary_rob': this.say(entry[6] ? 'bestiary.tithe.post' : 'bestiary.tithe.rob', { key: 'bestiary.rob', cooldown: 45000, vars: { n: entry[2] | 0 } }); break;
+      case 'x_bestiary_away': if (entry[2] > 0) this.say('bestiary.tithe.away', { key: 'bestiary.away', cooldown: 30000, vars: { n: entry[2] | 0 } }); break;
+      case 'x_bestiary_burst': this.queue.drop(e => e.key === 'bestiary.rob'); this.say('bestiary.tithe.burst', { key: 'bestiary.burst', cooldown: 45000, vars: { n: entry[4] | 0 } }); break;
+      case 'x_bestiary_snap': this.say('bestiary.rosary.snap', { key: 'bestiary.snap', cooldown: 45000 }); break;
+      case 'x_bestiary_coil': this.say('bestiary.rosary.coil', { key: 'bestiary.coil', cooldown: 60000 }); break;
       default: break;
     }
   }
@@ -260,7 +269,7 @@ export class RadioTriggers {
     if (!eye || !Number.isFinite(eye.x) || !Number.isFinite(eye.z)) return;
     for (const unit of units) {
       const def = unit?.def, id = def?.id;
-      if (!id || !unit.present || unit.state === UNIT_STATE.DYING) continue;
+      if (!id || !unit.present || unit.state === UNIT_STATE.DYING || isPosed(id, unit.flags)) continue;
       const distance = Math.hypot(unit.x - eye.x, unit.z - eye.z);
       if ((unit.flags & 1) && unit.visible && distance < LEADER_NEAR && !this.sighted.has('leader')
         && this.say('sight.leader', { key: 'sight:leader', onDrop: () => this.sighted.delete('leader') })) this.sighted.add('leader');

@@ -216,7 +216,9 @@ export default {
 
   onDamage(u, hit, api) {
     const d = u.data, now = api.now;
-    if (d.loot > 0) purse(api)?.knock(u, hit.amount, hit.attacker);
+    // The hit that kills it leaves the belly full: it bursts (onDeath).
+    if (hit.amount >= u.hp) return;
+    if (d.loot > 0) purse(api)?.knock(u, hit.amount);
     if (d.phase === 'rob' || u.motion || u.state === S.STAGGER || now < (d.dodgeAt ?? 0) || api.partLost(u, 'pipe')) return;
     const from = hit.attacker;
     if (!from || !Number.isFinite(from.x)) return;
