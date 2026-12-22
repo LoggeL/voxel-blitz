@@ -235,6 +235,11 @@ export class RadioTriggers {
       // [barrage, pattern, side, x, z, shells]: what the shells are about to do, and the way out.
       case 'barrage': this.say(BARRAGES.has(entry[1]) ? `barrage.${entry[1]}` : 'barrage.creep', { key: 'barrage', cooldown: 16000, vars: { side: SIDES[entry[2]] ?? 'east' } }); break;
       case 'reserves': this.say('reserves', { key: 'reserves', cooldown: 60000 }); break;
+      // Relics (extras/relics): out of a wreck always (not one that somebody put down at their feet), the rest now and then.
+      case 'x_relics_drop': if (Math.hypot(entry[3] - entry[6], entry[5] - entry[8]) > 1.2) this.say('relic.drop', { key: 'relic.drop', cooldown: 20000 }); break;
+      case 'x_relics_take': this.say('relic.taken', { key: 'relic.taken', cooldown: 90000 }); break;
+      case 'x_relics_far': if (entry[2] >= 32) this.say('relic.far', { key: 'relic.far', cooldown: 70000 }); break;
+      case 'x_relics_chord': this.say('relic.chord', { key: 'relic.chord', cooldown: 90000 }); break;
       case 'ally': this._ally(entry); break;
       default: break;
     }

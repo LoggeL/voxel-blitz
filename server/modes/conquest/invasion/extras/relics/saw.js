@@ -28,20 +28,26 @@ export function createSaw(kit, toss) {
     say(s, 3);
   }
 
-  /** Off something at a normal, toward the next machine if there is one on that side. */
+  /** On to the nearest machine it has not just met, on the side of the normal if there is one. */
+  function seek(s, nx = 0, ny = 0, nz = 0) {
+    let best = null, near = Infinity;
+    for (const u of kit.around(s.x, s.z, R.seek)) {
+      if (!u.alive || kit.now - (s.met.get(u.n) ?? -1e9) < 900) continue;
+      const x = u.x - s.x, y = u.y + Math.min(2.4, u.def.height * 0.6) - s.y, z = u.z - s.z, d = Math.hypot(x, y, z) || 1;
+      if ((nx || ny || nz) && (x * nx + y * ny + z * nz) / d < 0.05) continue;
+      if (d >= near || !kit.sees(s.x, s.y, s.z, u, 0.6)) continue;
+      near = d;
+      best = [x / d, y / d, z / d];
+    }
+    if (best) [s.dx, s.dy, s.dz] = best;
+  }
+
+  /** Off something at a normal. */
   function bounce(s, nx, ny, nz, what) {
     const dot = s.dx * nx + s.dy * ny + s.dz * nz;
     if (dot < 0) { s.dx -= 2 * dot * nx; s.dy -= 2 * dot * ny; s.dz -= 2 * dot * nz; }
     if (--s.bounces < 0) { turnBack(s); return; }
-    let best = null, score = Infinity;
-    for (const u of kit.around(s.x, s.z, R.seek)) {
-      if (!u.alive || kit.now - (s.met.get(u.n) ?? -1e9) < 900) continue;
-      const x = u.x - s.x, y = u.y + Math.min(2.4, u.def.height * 0.6) - s.y, z = u.z - s.z, d = Math.hypot(x, y, z) || 1;
-      if ((x * nx + y * ny + z * nz) / d < 0.05 || d + (u.def.armor === 'light' ? 0 : -3) >= score || !kit.sees(s.x, s.y, s.z, u, 0.6)) continue;
-      score = d + (u.def.armor === 'light' ? 0 : -3);
-      best = [x / d, y / d, z / d];
-    }
-    if (best) [s.dx, s.dy, s.dz] = best;
+    seek(s, nx, ny, nz);
     say(s, what);
   }
 
@@ -50,12 +56,13 @@ export function createSaw(kit, toss) {
     s.met.set(u.n, kit.now);
     const p = s.c.player, k = 1 + R.levelDamage * s.level, from = [s.x, s.y, s.z];
     if (kit.small(u)) {
-      // Straight through; what is not in two pieces is thrown aside.
+      // Straight through and on to the next; what is not in two pieces is thrown aside.
       if (!kit.hurt(u, R.damage * k, p, R.key, { cls: 'autocannon', from, point: from }) && u.alive) {
         toss.toss(u, s.dx * 9 - s.dz * 5, 7, s.dz * 9 + s.dx * 5, { owner: p, key: R.key, load: 35, far: false });
       }
+      if (!s.back && --s.bounces >= 0) seek(s);
       say(s, 2);
-      return false;
+      return true;
     }
     kit.cut(u, R.heavy * k, R.part * k, p, R.key, from, 'autocannon');
     const nx = s.x - u.x, nz = s.z - u.z, n = Math.hypot(nx, nz) || 1;

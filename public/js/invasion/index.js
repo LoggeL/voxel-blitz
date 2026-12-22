@@ -251,6 +251,8 @@ export function createInvasionClient(app) {
     contacts() {
       return disposed ? null : radarContacts(units.units.values(), contacts, modules.find(m => m.name === 'outposts')?.instance.sites?.());
     },
+    /** A module holds something in the player's hands (`handsFull` of its instance): the gun is away. */
+    get handsFull() { return !disposed && modules.some(entry => entry.instance.handsFull === true); },
     /** Diagnostics: `window.__vb.stats.invasion` (tools/invasion/capture-game.mjs). */
     debugState() {
       if (disposed) return null;

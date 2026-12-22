@@ -227,7 +227,11 @@ export class UnitType {
     }
     _q.setFromAxisAngle(Y, yaw);
     // A dying heavy sags the way the last shot pushed it.
-    if (u.tilt) _q.premultiply(_tilt.setFromAxisAngle(_v.set(u.tilt.x, 0, u.tilt.z), u.tilt.a));
+    if (u.tilt) {
+      _q.premultiply(_tilt.setFromAxisAngle(_v.set(u.tilt.x, 0, u.tilt.z), u.tilt.a));
+      // `h`: it turns around a point that high up instead of its feet (thrown machines, extras/relics).
+      if (u.tilt.h) { _v.set(0, u.tilt.h, 0).applyQuaternion(_tilt); x -= _v.x; y += u.tilt.h - _v.y; z -= _v.z; }
+    }
     _root.compose(_v.set(x, y, z), _q, _s.setScalar(scale));
     for (let i = 0; i < this.parts.length; i++) {
       const part = this.parts[i], p = part.pivot, r = i * 3, k = poser.s[i];

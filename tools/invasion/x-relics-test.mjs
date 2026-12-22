@@ -170,5 +170,109 @@ relics.reset();
 eq(relics.snapshot(), null, 'nothing survives a reset');
 eq(policy.extras.lastError, null, 'and no hook threw');
 eq(units.lastError, null, 'nor a unit');
+// ---- client: the whole module without a DOM, every relic through the own hands, and everybody's events.
+{
+  const THREE = await import('../../public/js/vendor/three.module.js');
+  const { create } = await import('../../public/js/invasion/extras/relics/index.js');
+  const { placeCard } = await import('../../public/js/invasion/extras/relics/card.js');
+  const { INVASION_KILL_NAMES } = await import('../../public/js/ui/combat-hud.js');
+  const { EXTRA_SOUNDS } = await import('../../public/js/invasion/audio/extras/index.js');
+  const { Input } = await import('../../public/js/engine/input.js');
+  for (const [key, name] of Object.entries(RELIC_KILL_NAMES)) eq(INVASION_KILL_NAMES[key], name, `kill feed knows ${name}`);
+
+  // The input seam: with the hands taken the gun reads nothing, the relic everything, and a weapon key puts it down.
+  const seam = Object.create(Input.prototype);
+  Object.assign(seam, { _selection: { active: false }, _mouseFire: true, _hands: {}, _switchQueue: 0, _pendingSlot: null });
+  ok(seam.wantFireHeld && !seam.hands.fire, 'the gun fires');
+  seam.setHandsTaken(true);
+  ok(!seam.wantFireHeld && seam.hands.fire, 'the relic fires');
+  seam._switchQueue = 1;
+  ok(seam.consumeWeaponSwitch() === 0 && seam.consumeHandsDrop() && !seam.consumeHandsDrop(), 'changing the weapon puts it down, once');
+
+  const camera = new THREE.PerspectiveCamera(75, 1.6, 0.05, 500), rig = new THREE.Group(), root = new THREE.Group(), acts = [], played = new Set(), missing = [];
+  camera.add(rig);
+  camera.position.set(0, 1.6, 0);
+  camera.updateMatrixWorld(true);
+  const unit = { n: 7, x: 0, y: 0, z: -2.4, def: { height: 1.8, radius: 0.5, armor: 'light' }, present: true, die: null, tilt: null };
+  const hands = { fire: false, ads: false };
+  const fx = new Proxy({}, { get: () => () => {} });
+  const input = { handsTaken: false, hands, setHandsTaken(on) { this.handsTaken = on; }, consumeHandsTap: () => false, consumeHandsDrop: () => false };
+  const ctx = { THREE, root, camera, input, fx, app: { rig: { root: rig }, session: { gameplayInputEnabled: true } }, selfId: 'me', self: { state: 'alive' },
+    player: { alive: true, view: { yaw: 0, pitch: 0 }, speedXZ: 2, keys: {}, physics: { grounded: true, pos: { x: 0, y: 0, z: 0 } } }, players: [{ id: 'you', x: 4, y: 0, z: -4 }],
+    units: { units: new Map([[7, unit]]), get: n => (n === 7 ? unit : null), kick() {} }, groundAt: () => 0, act: a => { acts.push(a); return true; },
+    sound: (name, pos, { args = [] } = {}) => {
+      played.add(name);
+      if (!EXTRA_SOUNDS[name]) { missing.push(name); return; }
+      // Every recipe runs against a kit that checks its numbers.
+      const param = { value: 1 }, check = o => { for (const [key, v] of Object.entries(o)) if (typeof v === 'number' && !Number.isFinite(v)) throw new Error(`${name}.${key}`); return { frequency: param, detune: param, filter: { frequency: param } }; };
+      EXTRA_SOUNDS[name](...args)({ rnd: (a, b) => (a + b) / 2, tone: check, noise: check, lfo: (p, o) => check(o), filter: () => ({}) });
+    } };
+  const module = create(ctx);
+  let serverTime = 1000;
+  const frames = (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) { serverTime += dt * 1000; module.update(dt, { serverTime, camera }); } };
+  const say = (kind, ...args) => module.onEvent([`x_relics_${kind}`, ...args]);
+  const state = relics => module.onState({ x: { relics } });
+  const draws = () => { let n = 0; root.traverseVisible(o => { if (o.isMesh) n++; }); return n; };
+  frames(3);
+  eq(draws(), 0, 'nothing drawn while there is no relic');
+  say('drop', 1, 0, 2, 3, -6, 4, 0, -8);
+  state({ l: [[1, 0, 4, 0, -8, 9000], [2, 1, 6, 0, -8, 9000]] });
+  frames(60);
+  ok(draws() > 0 && draws() <= 14, `two on the field: ${draws()} draws`);
+  say('gone', 1);
+  for (const id of RELIC_IDS) {
+    const code = RELICS[id].code;
+    hands.fire = hands.ads = false;
+    acts.length = 0;
+    say('take', 1, code, 'me');
+    state({ c: [['me', code, 100, 0], ['you', code, 80, 0]] });
+    ok(module.handsFull && (frames(40), input.handsTaken), `${id}: both hands`);
+    hands.fire = true;
+    frames(id === 'organ' ? 80 : 14);
+    hands.fire = false;
+    frames(2);
+    ok(acts.includes('inv:x:relics:use:a'), `${id}: fire is sent`);
+    if (id === 'organ') ok(acts.includes('inv:x:relics:use:r'), 'and letting go of it');
+    for (const who of ['me', 'you']) {
+      say('use', who, code, 'a', 1);
+      if (id === 'clapper') { say('toss', 7, 3, 9, -12); say('toll', who, 0, 0, -2); frames(20); ok(unit.tilt?.a > 0 && unit.tilt.h > 0, 'it tumbles about its middle'); say('land', 7, 0, 0, -9, 20, 1); say('far', who, 41); }
+      if (id === 'organ') { say('volley', who, 5, 0, 1.8, 0, 0, 0, 6, 7, 7, 0, 0, 0, 0); frames(20); say('pop', 5, 0, 1, -8, 0); say('chord', 0, 1, -8); }
+      if (id === 'saw') { say('saw', who, 0, 1.5, -1, 0, 0, -1, 2); frames(20); say('ping', who, 0, 1.5, -12, 0, 0, 1, 1); say('ping', who, 0, 1.5, -10, 0, 0, 1, 3); frames(10); say('catch', who, who === 'me' ? 1 : 0, 1); }
+      if (id === 'censer') { say('lob', who, 0, 1.6, -1, 0, 4, -20); frames(20); say('well', who, 0, 3, -9, 2700); say('toss', 7, 0, 0, 0); frames(30); say('crush', who, 0, 3, -9, 5, 1); }
+      frames(80);
+    }
+    // The other button, on something big (the saw also on nothing), and a blow that meets it.
+    unit.x = id === 'saw' ? 50 : 0; unit.z = -2.4; unit.def.armor = 'heavy';
+    hands.ads = true;
+    frames(80);
+    unit.x = 0;
+    frames(30);
+    hands.ads = false;
+    hands.fire = true;
+    frames(110);
+    hands.fire = false;
+    unit.def.armor = 'light';
+    if (id !== 'censer') ok(acts.includes('inv:x:relics:use:b'), `${id}: aim is sent`);
+    frames(10);
+    say('spent', 'me', code, 0, 0, 0);
+    state(null);
+    frames(60);
+    ok(!module.handsFull && !input.handsTaken, `${id}: the gun is back`);
+  }
+  frames(500);
+  eq(draws(), 0, 'and nothing is left in the air');
+  eq(unit.tilt, null, 'the machine stands again');
+  eq(missing, [], 'every sound has a recipe');
+  eq(Object.keys(EXTRA_SOUNDS).filter(name => name.startsWith('relics') && !played.has(name)), [], 'and every recipe is played');
+  module.dispose();
+  eq(root.children.length, 0, 'nothing left in the scene');
+
+  // The card finds room beside the weapon card, and never on a button.
+  const hit = (s, w, h, b) => s.left < b.right && s.left + w > b.left && s.top < b.bottom && s.top + h > b.top;
+  eq(placeCard({ vw: 1440, vh: 900, width: 216, height: 110, anchor: { left: 1200, right: 1424, top: 780, bottom: 884 } }), { left: 974, top: 774 }, 'left of the weapon card');
+  const thumb = { left: 200, right: 380, top: 600, bottom: 830 }, spot = placeCard({ vw: 390, vh: 844, width: 148, height: 80, anchor: { left: 250, right: 380, top: 540, bottom: 590 }, blockers: [thumb] });
+  ok(!hit(spot, 148, 80, thumb) && spot.left >= 6 && spot.left + 148 <= 384, 'on a phone too');
+}
+
 console.log(`invasion relics: ${checks} checks passed`);
 process.exit(0);

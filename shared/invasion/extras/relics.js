@@ -47,19 +47,19 @@ export const RELICS = Object.freeze({
   clapper: relic({
     id: 'clapper', key: 'relicClapper', name: 'THE CLAPPER', from: 'BELL', a: 'SWING', b: 'TOLL', guard: true,
     sweep: Object.freeze({ cost: 2, hitMs: 130, everyMs: 600, reach: 4.1, halfArc: 1.35, damage: 95, heavy: 170, part: 130,
-      speed: 17, lift: 7, farCone: 0.26, farSpeed: 27, farLift: 10.5, staggerMs: 750, staggerEveryMs: 2600 }),
+      speed: 17, lift: 8.5, farCone: 0.26, farSpeed: 27, farLift: 12.5, staggerMs: 750, staggerEveryMs: 2600 }),
     toll: Object.freeze({ cost: 8, hitMs: 420, everyMs: 1500, ahead: 1.7, radius: 11, speed: 27, damage: 70, heavy: 130, part: 90,
       lift: 11.5, push: 5, staggerMs: 3000, staggerEveryMs: 7000 }),
   }),
   organ: relic({
     id: 'organ', key: 'relicOrgan', name: 'THE PIPE ORGAN', from: 'ORGAN', a: 'HOLD A CHORD', b: 'ALL ON ONE',
     notes: 6, noteMs: 170, cost: 1.5, everyMs: 520, range: 95, cone: 0.5, focusCone: 0.2,
-    rocket: Object.freeze({ speed: 13, top: 48, thrust: 62, turn: 3.4, turnGain: 7, lifeMs: 3600, radius: 3.4, damage: 105, part: 60 }),
-    chord: Object.freeze({ radius: 7.5, damage: 210, toss: 9, staggerMs: 1600 }),
+    rocket: Object.freeze({ speed: 13, top: 48, thrust: 62, turn: 3.4, turnGain: 7, lifeMs: 3600, radius: 3.4, damage: 125, part: 60 }),
+    chord: Object.freeze({ radius: 7.5, damage: 240, toss: 9, staggerMs: 1600 }),
   }),
   saw: relic({
     id: 'saw', key: 'relicSaw', name: 'THE HALO SAW', from: 'HALO', a: 'THROW · CATCH', b: 'CUT', guard: true,
-    cost: 3, throwMs: 90, speed: 31, levelSpeed: 0.14, levelDamage: 0.16, levels: 5, outMs: 1500, bounces: 5, seek: 15,
+    cost: 3, throwMs: 90, speed: 31, levelSpeed: 0.14, levelDamage: 0.16, levels: 5, outMs: 1700, bounces: 7, seek: 15,
     damage: 150, heavy: 120, part: 240, againMs: 420, width: 0.75,
     /** FIRE this long before it is back in the hands is a clean catch. */
     catchMs: 420, catchAt: 1.5, fumbleMs: 520,

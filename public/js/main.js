@@ -1127,6 +1127,8 @@ class Game {
     if (this.fpvTransition?.frame.weaponHidden === true && this.fpvPilot?.active !== true) return false;
     // The hands are busy with a hold (plant, defuse, revive, repair): the gun is stowed.
     if (this.interactAnim?.frame.weaponHidden === true) return false;
+    // Both hands are on a relic (invasion/extras/relics): it has its own fire.
+    if (this.invasion?.handsFull) return false;
     if (this.vehicleController?.active || !this.session.gameplayInputEnabled || !this.player.alive ||
         this.selfRow?.state !== 'alive' || this._wheelCapturedThisFrame || this.weaponWheel.open || this.grenadePouch?.open ||
         (this.player.physics.vault && !options.ignoreVault) || this.player.physics.chute > 0) return false;
@@ -1324,7 +1326,7 @@ class Game {
     // Any seat with mounts (seatWeaponList) or a personal-weapon passenger seat can fire.
     ctx.canFire = ctx.vehicleSeated
       ? this.session.gameplayInputEnabled && this.vehicleController.canFire
-      : this.isAuthoritativeFireAllowed() || !!this.build?.active;
+      : this.isAuthoritativeFireAllowed() || !!this.build?.active || (alive && !!this.invasion?.handsFull);
     // The reload chip is also ROTATE in build mode and, for the reserve-less RIPTIDE, RETURN
     // while a thrown disc can still be turned (out leg); both show without a magazine to reload.
     ctx.buildMode = alive && !!this.build?.active;
@@ -1786,7 +1788,7 @@ class Game {
         swimming: !!this.player.physics.swimming,
         vaulting: !!this.player.physics.vault,
         // Under a Conquest canopy or on the ejection seat the gun is stowed (no fire).
-        stowed: this.player.physics.chute > 0,
+        stowed: this.player.physics.chute > 0 || !!this.invasion?.handsFull,
         vaultProgress: this.player.physics.vault ? this.player.physics.vault.elapsed / VAULT_SECONDS : 0,
         verticalVelocity: this.player.physics.vel.y,
         isSprinting: !this.player.wantAds && this.player.keys.sprint && this.player.speedXZ > 4.6,
