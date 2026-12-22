@@ -20,6 +20,9 @@ import { FAR_FADE_START, FAR_FADE_END } from './fog-chunk.js';
 
 export const AMBIENCE_MIN_PARTICLES = 250;
 
+/** Share of a field's particles drawn at the current load level. */
+export const ambienceShare = () => byLoad(1, 1, 0.6, 0.35);
+
 /**
  * Kind presets. box: wrap volume around the camera (m); size: sprite world
  * size (m); vel/vel2: drift of the primary and secondary population (m/s);
@@ -310,7 +313,8 @@ export function buildMapAmbience(palette = {}, {
       if (clock > 20000) clock -= 20000;
       time.value = clock;
       // Any prefix of the field is as evenly spread as the whole. Mist veils targets, so its amount never moves.
-      if (!(preset.fixed > 0)) geometry.setDrawRange(0, Math.ceil(count * byLoad(1, 1, 0.6, 0.35)));
+      // Rain has its own hand on the range (conquest-weather-view.js).
+      if (!(preset.fixed > 0) && kind !== 'rain') geometry.setDrawRange(0, Math.ceil(count * ambienceShare()));
     },
     dispose() {
       points.removeFromParent();

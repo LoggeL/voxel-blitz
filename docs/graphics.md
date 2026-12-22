@@ -8,9 +8,23 @@ decided at map load and never mid-match (see "Program-key rules").
 
 `public/js/engine/graphics-quality.js` resolves the DISPLAY → GRAPHICS QUALITY
 setting (`vb-graphics-quality`, default AUTO) into a profile before every map.
-AUTO is LOW on touch or ≤4 GB devices, HIGH on ≥8 GB, otherwise MEDIUM. The
+An explicit choice always wins. AUTO (`engine/gpu-class.js`) estimates what a
+full fight costs on this machine: the GPU's name (`WEBGL_debug_renderer_info`)
+gives a rough speed, the window and pixel ratio the number of pixels, and the
+best tier under 14 ms of GPU time is taken. Four CPU cores or fewer cap it at
+MEDIUM, two at LOW, touch and ≤4 GB at LOW; a GPU nobody knows gets MEDIUM.
+Every match of a minute or more then corrects the guess, per GPU, in
+`vb-graphics-history`: mostly over budget, AUTO starts one tier lower next
+time; matches that ran without cutting back anything bring it up again.
+A browser that draws without a GPU (SwiftShader, Microsoft Basic Render) gets
+MINIMUM and a warning in the menu, the settings and the frame meter. The
 GPU's real capabilities clamp the tier (no MSAA without multisampled targets,
 no HDR without renderable half floats, never MSAA on touch).
+
+MINIMUM reports `tier: 'low'` and differs in `name`: everything that keys its
+detail by tier treats it as LOW. On top it draws at 72 % resolution without
+FXAA, leaves the strata and far-step terms out of the terrain shader
+(`plainTerrain`), uses no anisotropic filtering and starts at load level 2.
 
 | Knob | LOW | MEDIUM | HIGH | ULTRA |
 |---|---|---|---|---|
@@ -31,6 +45,7 @@ no HDR without renderable half floats, never MSAA on touch).
 | Ambient particles | 250 | 600 | 1200 | 1500 |
 | Sun shadow map (terrain, scenery, bodies) | – | – | 2048 | 4096 |
 | SSAO | – | – | on | on |
+| Lowest load level | 1 | 0 | 0 | 0 |
 
 Always on: voxel light volume, per-map atmosphere and grade, contact blobs,
 muzzle/tracer/explosion effects, backdrops, shader warm-up.
@@ -40,7 +55,9 @@ muzzle/tracer/explosion effects, backdrops, shader warm-up.
 `engine/adaptive-resolution.js` lowers the tier's pixel ratio while frames miss
 their budget (60 FPS, or the selected lower cap): 100 %, 85 %, 72 % or 60 % per
 axis. It judges one second of frames at a time and drops the longest tenth, so
-single hitches do not count. The browser gives no GPU time, so a step down is a
+single hitches do not count. Where the browser tells the GPU's time
+(`gpu-timer.js`, Chrome and Edge) a step down needs a busy GPU and a step up
+room for the extra pixels; elsewhere a step down is a
 probe that stays only if frames get at least 8 % shorter or hit the budget; a
 second step is tried before giving up, because display sync can hide the first.
 A useless probe is undone and the next one waits 30 s, doubling up to 8 min.
@@ -50,6 +67,31 @@ one step up again, waiting longer each time that fails.
 A step resizes the canvas and the post chain before the frame draws; no shader
 recompiles. Players can switch it off in the display settings (applies at
 once), and the frame diagnostics there show the reduced percentage.
+
+## Load level
+
+`engine/load-governor.js` sets `load.level` 0..3 (`load-level.js`) from the
+frame and script time against the budget. Up after 2 s of slow frames (two
+levels at once at twice the budget), down after 10 s on budget with room to
+spare; every step down that has to be taken back doubles that wait, up to
+160 s. While the GPU is the limit and the resolution can still drop, the level
+stays at 1. PERFORMANCE MODE in the display settings overrides it: OFF holds
+level 0, MAX level 3. `game.loadGovernor.snapshot` reports
+`{ level, mode, frameMs, scriptMs, gpuMs, limit: 'cpu'|'gpu'|'none' }`.
+
+The level moves mid-match, so it only steers counts, distances and rates, never
+a program key, and never anything that hurts, warns or can be shot. In the
+renderer:
+
+| Level | Sun shadow map redraw | Avatar shadows | SSAO | Ambient particles |
+|---|---|---|---|---|
+| 0 | every frame; 30 ms while the viewer stands | 24 m | on | 100 % |
+| 1 | 30 ms | 24 m | on | 100 % |
+| 2 | 60 ms | 18 m | faded out | 60 % |
+| 3 | 110 ms | 12 m | off | 35 % |
+
+Between redraws the shadow map keeps its matrix too, so a still object's shadow
+is exact and only a moving one's lags.
 
 ## Frame structure
 
@@ -384,7 +426,9 @@ mid-match. Captures: `render-map-scenes.mjs --weather storm [--flash]`.
 
 ## Program-key rules
 
-- The point-light count is fixed (2 muzzle + 4 projectile lights).
+- The point-light count is fixed (2 muzzle + 4 projectile lights). Most are off
+  most of the time: `light-loop.js` patches three's loop to skip a light that is
+  black or out of reach, which adds exactly nothing.
 - Shadows, environment map, fog, MSAA, HDR, bloom, SSAO, normal maps and every
   `onBeforeCompile` cache key are chosen at map load.
 - `shader-warmup.js` compiles the scene, characters and every post pass with
@@ -393,7 +437,8 @@ mid-match. Captures: `render-map-scenes.mjs --weather storm [--flash]`.
 
 ## Checks
 
-- `npm run graphics:test`: tier rules, post pass structure, lighting math.
+- `npm run graphics:test`: tier rules, AUTO and the load governor, post pass
+  structure, lighting math.
 - `node tools/atlastest.mjs`: client contracts including the mesher.
 - `node tools/organic-shapes-test.mjs` (part of `graphics:test`): organic
   ground stays closed, within 0.125 block and in step with edits; built blocks

@@ -25,7 +25,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { WEATHER_IDS } from '../../../shared/conquest-weather.js';
 import { mapAtmosphere } from './map-atmosphere.js';
-import { buildMapAmbience } from './map-ambience.js';
+import { ambienceShare, buildMapAmbience } from './map-ambience.js';
 import { TERRAIN_WET } from './chunks.js';
 import { resolveGrade } from './combat-post-process.js';
 import { applyWaterPalette } from './fluid-material.js';
@@ -282,7 +282,7 @@ export class ConquestWeatherView {
     this.rain = clamp01((rain - 0.15) / 0.85);
     const field = this.rainField;
     if (field) {
-      const count = Math.round(field.count * Math.min(1, this.rain * WEATHER_VIEW.rainDraw));
+      const count = Math.round(field.count * Math.min(1, this.rain * WEATHER_VIEW.rainDraw) * ambienceShare());
       field.points.geometry.setDrawRange(0, count);
       field.uniforms.uAlpha.value = this.rainAlpha * Math.min(1, 0.4 + this.rain);
       const slant = WEATHER_VIEW.rainSlant * this.wind.strength;
