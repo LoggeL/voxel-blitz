@@ -176,7 +176,7 @@ const under = id => { const f = fixture(); f.run(100); ok(f.debug('doctrine', id
   const u = f.units.spawn('mite', 294.5, GROUND, 60.5, { force: true });
   u.behavior = { update() {} };
   const line = f.policy.lines.get(1);
-  for (let i = 0; i < 4000 && f.policy.lines.front === 1; i++) { line.capture = Math.max(line.capture ?? 0, 0.98); f.game.step(TICK_MS); }
+  for (let i = 0; i < 4000 && f.policy.lines.front === 1; i++) { u.hp = 1e6; line.capture = Math.max(line.capture ?? 0, 0.98); f.game.step(TICK_MS); } // whatever the tower thinks of it
   eq(f.policy.lines.front, 2, 'the line falls');
   ok(f.fx('x_encore_scorch').length === 1 && f.policy.economy.supply > supply - BUILD_CATALOG.mgturret.cost, 'the charges are counted down and paid');
   f.run(9000);
