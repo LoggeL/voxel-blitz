@@ -224,6 +224,9 @@ maps them to authors and input files. The source index gives the exact subset pe
 
 ## Extras
 
+Touch devices load the base bank only and play the synthetic recipes below (`InvasionBank({ whole })`): decoded, the
+extras' takes are another 35 MiB.
+
 Of the 149 [recipes](../../public/js/invasion/audio/extras/index.js), 117 use recordings
 and 32 stay procedural. Shared materials appear in several rows. Each duration in the
 Seconds column gives the native length per take of that group, in group order. The tables for individual

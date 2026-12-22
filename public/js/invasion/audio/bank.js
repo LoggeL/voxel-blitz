@@ -71,7 +71,9 @@ export function startLoop(ctx, buffer, dest, rate = 1, offset = 0) {
 }
 
 export class InvasionBank {
-  constructor() {
+  /** `whole` false leaves the extras to their synthetic recipes: decoded, their takes are another 35 MiB. */
+  constructor({ whole = true } = {}) {
+    this.whole = whole;
     this.ctx = null;
     this.samples = new LocalSampleBank({ getContext: () => this.ctx });
     this.last = new Map();
@@ -99,7 +101,7 @@ export class InvasionBank {
       queue.sort(([a], [b]) => a.split('.')[1] - b.split('.')[1]);
       return Promise.all(Array.from({ length: 4 }, () => worker(queue)));
     };
-    return loadBatch(base).then(() => loadBatch(later));
+    return loadBatch(base).then(() => (this.whole ? loadBatch(later) : undefined));
   }
 
   clear() {

@@ -15,6 +15,7 @@
  */
 import { Mixer } from './audio/mixer.js';
 import { InvasionBank } from './audio/bank.js';
+import { isTouchDevice } from '../engine/graphics-quality.js';
 import { UnitSounds } from './audio/units.js';
 import { ChoirDrone } from './audio/choir.js';
 import { Cues } from './audio/cues.js';
@@ -27,7 +28,8 @@ const recipes = { ...synth, shotFor: (style, size = 1) => synth.shotFor(style)(s
 
 export function create(ctx) {
   const mixer = new Mixer({
-    bank: new InvasionBank(),
+    // Phones keep the memory: the extras are synthesized there.
+    bank: new InvasionBank({ whole: !isTouchDevice() }),
     getEngine: () => ctx.sfx?.objectiveAudio?.()?.engine ?? null,
     camera: () => ctx.camera,
   });

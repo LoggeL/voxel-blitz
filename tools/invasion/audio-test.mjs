@@ -573,6 +573,13 @@ test('Invasion manifest and provenance cover the shipped mono Opus bank within 6
       approx(full.sources[12].startAt - full.t0, 3 * 1.9);
     }
   });
+  const slim = new InvasionBank({ whole: false }), before = requested.length;
+  await slim.load(ac, fetchTake);
+  test('a phone loads the base bank only', () => {
+    assert.equal(requested.length - before, files.indexOf('bertha-shot-1.ogg'));
+    assert.equal(slim.take('bertha-shot', () => 0) ?? null, null);
+  });
+  slim.clear();
   bank.clear();
   ac.decodeAudioData = async file => {
     if (file === 'airship-solo-1.ogg' || file === 'overkill-rank-4.ogg') throw new Error('bad take');
