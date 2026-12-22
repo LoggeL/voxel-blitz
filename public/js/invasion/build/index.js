@@ -105,7 +105,8 @@ export function create(ctx) {
     const state = ctx.state, app = ctx.app;
     if (!state || state.phase === 'victory' || state.phase === 'defeat' || ctx.match?.phase === 'post') return false;
     if (ctx.self?.state !== 'alive' || !ctx.player?.alive) return false;
-    if (app.vehicleController?.active || app.killcam?.active || app.conquestHud?.bigMap?.open) return false;
+    // An extra looks through another eye (ctx.cameraOverride): the keys are its own.
+    if (ctx.cameraOverride || app.vehicleController?.active || app.killcam?.active || app.conquestHud?.bigMap?.open) return false;
     return app.session?.gameplayInputEnabled !== false;
   }
 

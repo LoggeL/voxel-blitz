@@ -57,6 +57,7 @@
  *   ctx.player         LocalPlayer (physics, view, shotYaw / shotPitch, alive)
  *   ctx.input          Input: setBuildMode / consumePlaceRequest / consumeBuildRotate /
  *                      consumeBuildToggle / setUiCapture / getKeys / uiCaptured
+ *   ctx.cameraOverride (camera, dt) => true while a module holds the view (set it, and null again; see overrideCamera)
  *   ctx.onKey(fn)      window keydown listener that is removed on dispose; returns an unsubscribe
  *
  * FRAME (reused object passed to update)
@@ -135,7 +136,7 @@ function createContext(app, root, units, listeners) {
     get net() { return app.net ?? null; },
     get match() { return app.matchState; },
     get state() { return app.matchState?.conquest?.invasion ?? null; },
-    snapshot: null,
+    snapshot: null, cameraOverride: null,
     get self() { return app.selfRow; },
     get selfId() { return app.myId; },
     get players() { return app.playersCache; },
@@ -243,6 +244,10 @@ export function createInvasionClient(app) {
       frame.self = app.selfRow;
       units.update(dt, viewFrame);
       for (const entry of modules) guard(entry, 'update', dt, frame);
+    },
+    /** After the infantry camera was posed: a module that set `ctx.cameraOverride(camera, dt)` may move it; true if it did. */
+    overrideCamera(camera, dt) {
+      return !disposed && ctx.cameraOverride?.(camera, dt) === true;
     },
     aimTargets() {
       return disposed ? null : units.aimTargets();

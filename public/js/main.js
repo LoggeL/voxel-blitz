@@ -1558,6 +1558,7 @@ class Game {
       reducedMotion: displaySettings().reducedMotion }) ?? null;
     const droneCamera = piloting && (!fpvView || fpvView.camera === 'drone');
     const frozenCamera = !seated && fpvView?.camera === 'frozen' && this._fpvFrozen?.ok === true;
+    let invasionCamera = false;
     const handsetUp = !!fpvView && fpvView.camera === 'body' && fpvView.handset > 0;
     // The own hold from the authoritative row; a released Interact key drops the hands at once.
     const interactView = this.interactAnim?.update(now, { interaction: this.rt.rowInteraction(this.selfRow),
@@ -1760,6 +1761,8 @@ class Game {
       const blastShake = this.effects.currentShakeXY;
       this.camera.rotation.x += blastShake.y * (displaySettings().reducedMotion ? 0.15 : 1);
       this.camera.rotation.y += blastShake.x * (displaySettings().reducedMotion ? 0.15 : 1);
+      // An Invasion extra may look through another eye (GRAND BERTHA's fire control).
+      invasionCamera = this.invasion?.overrideCamera(this.camera, frameDt) === true;
       this.cameraShake?.apply(this.camera, dt);
     }
     // Markers and reticles follow the camera every frame; snapshots only ingest.
@@ -1865,7 +1868,7 @@ class Game {
     this.syncDeviceInfo(now);
     if (this.rig?.root) {
       this.rig.root.visible = this.rt.shouldShowViewmodel({
-        spectating: spectating || dying || seated || droneCamera || frozenCamera,
+        spectating: spectating || dying || seated || droneCamera || frozenCamera || invasionCamera,
         scopeActive: this.weapon?.scopeActive,
       });
     }

@@ -111,6 +111,7 @@ uniform float tuftTime;
 uniform float tuftAmplitude;
 uniform float tuftFadeStart;
 uniform float tuftFadeEnd;
+uniform vec4 tuftBlast;
 `;
 
 // Normals point straight up so blades shade exactly like the grass top they
@@ -132,6 +133,12 @@ const TUFT_BEGIN_VERTEX = /* glsl */ `
   float gust = 0.65 + 0.35 * sin( tuftTime * 0.43 + position.x * 0.05 );
   transformed.xz += tuftTip * tuftAmplitude * tuftScale * gust
     * vec2( sin( tuftPhase ) + 0.6, 0.55 * cos( tuftPhase * 0.83 ) );
+  // A pressure wave (centre x, z, front radius, strength): blades lie flat behind the front and rise again.
+  vec2 blastOut = position.xz - tuftBlast.xy;
+  float blastGap = tuftBlast.z - length( blastOut );
+  float blastPush = tuftBlast.w * tuftTip * tuftScale * smoothstep( 0.0, 1.5, blastGap ) * exp( - max( blastGap, 0.0 ) * 0.075 );
+  transformed.xz += normalize( blastOut + vec2( 0.0001 ) ) * blastPush * 0.2;
+  transformed.y -= tuftSway * blastPush * 0.75;
   // Shrink blade height smoothly to 0 and tuck collapsed blades 6 mm below the
   // surface ahead of the 48 m stream edge so chunks stream with zero pop-in.
   transformed.y -= tuftSway * ( 1.0 - tuftScale ) + 0.006 * ( 1.0 - tuftScale );
@@ -147,6 +154,7 @@ export function createTuftMaterial(lightUniforms = createVoxelLightUniforms(), {
     tuftAmplitude: { value: SWAY_AMPLITUDE },
     tuftFadeStart: { value: fadeStart },
     tuftFadeEnd: { value: fadeEnd },
+    tuftBlast: { value: new THREE.Vector4( 0, 0, 0, 0 ) },
   };
   material.userData.tuftUniforms = uniforms;
   material.onBeforeCompile = (shader) => {
