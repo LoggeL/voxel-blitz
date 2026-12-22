@@ -66,7 +66,7 @@ eine Datei je Relikt). Client `public/js/invasion/extras/relics/` (`forge` Model
 ## Klänge
 
 Alle 25 [Rezepte](../../public/js/invasion/audio/extras/relics.js) wurden mit Spielwerten gerendert und abgehört.
-20 nutzen die [Klangbank](../audio/invasion-sounds.md#relics). Fehlt eine Aufnahme, spielt das vollständige Syntheserezept.
+18 nutzen die [Klangbank](../audio/invasion-sounds.md#relics). Fehlt eine Aufnahme, spielt das vollständige Syntheserezept.
 Bei `Synthese` erzeugt das Spiel den Klang immer selbst.
 Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
 
@@ -78,16 +78,16 @@ Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
 | `relicsGone` | erlischt am Boden | 0,85 s | Seufzer nach unten | Synthese |
 | `relicsSpent` | Ladung leer, zerfällt | 0,97 s | Werk läuft aus, letzter Anschlag | `contraptions-grind`, `calls-slap` |
 | `relicsFar` | weiter Flug | ca. 1,1 bis 1,7 s | drei trockene Glockentöne aufwärts | Synthese |
-| `relicsSwing` | Klöppel, Schwung | 0,38 s | schwere Luft, etwas Kette | `contraptions-swoosh` |
+| `relicsSwing` | Klöppel, Schwung | 0,32 s | kurzer, kräftiger Luftzug vor dem Treffer | Synthese |
 | `relicsHeave` | Klöppel, Ausholen | 0,49 s | Anheben, dann Sturz | Synthese |
 | `relicsStrike` | Schwung trifft Kleine | 0,76 s | Knochen und Bronze, sehr hart | `relics-strike` |
 | `relicsStrikeBig` | Schwung trifft Großes | 1,77 s | großer Glockenschlag, Arm bleibt stehen | `relics-strike-big` |
 | `relicsToll` | Bodenschlag | 3,48 s | riesige tiefe Glocke, Erde, Druckwelle | `airship-dong`, `calls-ring` |
 | `relicsClatter` | Maschine landet | ca. 0,4 bis 0,81 s | Scheppern, je nach Wucht | `calls-slap`, `calls-crack` |
 | `relicsNote` | Orgel, Ton 1 bis 6 beim Halten | 0,34 bis 0,68 s, letzter Ton 1,14 s | gedackte Pfeife, sechster Ton mit Akkord | `relics-note`, `airship-manual` |
-| `relicsVolley` | Raketen gehen los | 0,62 s | Schlag und auffächerndes Pfeifen | `contraptions-swoosh`, `relics-note` |
+| `relicsVolley` | Raketen gehen los | 0,53 bis 0,64 s | kurzer Abschuss, die Pfeifen setzen dicht nacheinander ein | Synthese |
 | `relicsPop` | Rakete schlägt ein, auf ihrem Ton | 0,41 bis 1,03 s | Knall mit Glocke | `relics-pop` |
-| `relicsChord` | Akkord | 2,26 s | volles Werk, tiefer Druck | `relics-chord` |
+| `relicsChord` | Zusatzschlag der sechsten Rakete | 2,26 s | tiefer Schlag, Tasten klappen zu, Glocken klingen nach | `relics-chord` |
 | `relicsThrow` | Säge geht | 0,59 s | singendes Blech, je Stufe höher | `contraptions-swoosh`, `bestiary-snap` |
 | `relicsPing` | Abpraller Wand / Panzer / Schnitt | 0,6 s | scharfer Metallanriss, drei Tonhöhen nach Trefferart | `relics-ping` |
 | `relicsCatch` | sauber gefangen | 0,74 s | Leder klatscht, Ton je Stufe höher | Synthese |
@@ -95,8 +95,8 @@ Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
 | `relicsGrind` | Schneiden im Metall (wiederholt) | 0,4 s | Trennscheibe | `contraptions-grind` |
 | `relicsSpin` | Säge dreht frei (wiederholt) | 0,56 s | leises Sirren | Synthese |
 | `relicsLob` | Topf geht | 0,39 s | Kette läuft aus | `contraptions-swoosh` |
-| `relicsWell` | Topf steht und zieht | Zugzeit, meist 2,7 s | steigendes Dröhnen bis zum Loslassen | `relics-well` |
-| `relicsCrush` | Topf schließt | 2,07 s | Zuschlagen, Druck, Scherben | `relics-crush` |
+| `relicsWell` | Topf steht und zieht | Zugzeit, meist 2,7 s | tiefer, pulsierender Sog steigt bis zum Zuschlagen | `relics-well` |
+| `relicsCrush` | Topf schließt | 1,19 s | hohler Schlag, Steinchen prasseln nach | `relics-crush` |
 
 ## Offen
 

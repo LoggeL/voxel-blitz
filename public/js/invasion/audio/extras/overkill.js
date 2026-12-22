@@ -18,7 +18,6 @@ function stamp(k, peak, at = 0) {
 
 /** A trick is named: stamp and two pipes a fourth apart, higher for worthier tricks (0..5). */
 export const overkillTrick = (worth = 1) => k => {
-  if (k.sample?.('overkill-trick', { rate: semis(1, STEP[worth] ?? 0) })) return;
   const f = semis(523.25, STEP[worth] ?? 0);
   stamp(k, 0.42);
   pipe(k, f, 0.16, { at: 0.03, hold: 0.03, decay: 0.09 });

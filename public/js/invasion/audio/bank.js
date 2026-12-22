@@ -8,23 +8,22 @@ const extras = {
   'bertha-clods': 1, 'bertha-ready': 1, 'bertha-lay': 1, 'bertha-move': 1,
   'calls-train': 1, 'calls-bell-fall': 1, 'calls-toll': 1, 'calls-ring': 1, 'calls-crack': 1,
   'calls-bell-burst': 1, 'calls-horn': 1, 'calls-rails': 1, 'calls-slap': 2, 'calls-bonk': 1,
-  'calls-derail': 1, 'calls-squeal': 2, 'calls-pump': 1, 'calls-hive': 1, 'calls-buzz': 2,
-  'calls-hive-pops': 1,
+  'calls-derail': 1, 'calls-squeal': 2, 'calls-pump': 1, 'calls-hive': 1, 'calls-hive-pops': 1,
   'airship-fall': 1, 'airship-pedal': 1, 'airship-manual': 1, 'airship-solo': 1, 'airship-dying': 1,
   'airship-dong': 1, 'airship-inside': 1, 'airship-ignite': 1, 'airship-groan': 1, 'airship-crash': 1,
   'strider-step': 3, 'strider-bell': 1, 'strider-doors': 1, 'strider-slam': 1, 'strider-kneel': 1,
   'strider-rise': 1, 'strider-pour': 1, 'strider-clink': 1, 'strider-valve': 1, 'strider-boil': 1,
   'strider-crockery': 1,
   'contraptions-spring': 1, 'contraptions-jam': 1, 'contraptions-creak': 1, 'contraptions-drum': 1,
-  'contraptions-choke': 1, 'contraptions-clear': 1, 'contraptions-grind': 2, 'contraptions-winch': 1,
+  'contraptions-choke': 1, 'contraptions-grind': 2, 'contraptions-winch': 1,
   'contraptions-swoosh': 1, 'contraptions-ball-hit': 2, 'contraptions-treb': 1, 'contraptions-land': 1,
   'contraptions-splash': 1, 'contraptions-topple': 1,
   'relics-strike': 2, 'relics-strike-big': 1, 'relics-note': 1, 'relics-chord': 1, 'relics-pop': 1,
   'relics-ping': 1, 'relics-well': 1, 'relics-crush': 1,
-  'litany-step': 2, 'litany-deflate': 1, 'litany-pop': 2, 'litany-break': 1,
+  'litany-step': 2, 'litany-deflate': 1, 'litany-pop': 2,
   'bestiary-squeal': 1, 'bestiary-take': 1, 'bestiary-burst': 1, 'bestiary-knock': 2, 'bestiary-unfold': 1,
   'bestiary-chomp': 2, 'bestiary-snap': 1,
-  'overkill-rank': 5, 'overkill-pipe': 1, 'overkill-trick': 1, 'overkill-stops': 1, 'overkill-tutti': 1,
+  'overkill-rank': 5, 'overkill-pipe': 1, 'overkill-stops': 1, 'overkill-tutti': 1,
   'encore-cards': 1, 'encore-go': 1, 'encore-home': 1, 'encore-glass': 1, 'encore-clap': 3,
 };
 const counts = {
@@ -71,7 +70,7 @@ export function startLoop(ctx, buffer, dest, rate = 1, offset = 0) {
 }
 
 export class InvasionBank {
-  /** `whole` false leaves the extras to their synthetic recipes: decoded, their takes are another 35 MiB. */
+  /** `whole` false leaves the extras to their synthetic recipes: decoded, their takes are another 37 MiB. */
   constructor({ whole = true } = {}) {
     this.whole = whole;
     this.ctx = null;

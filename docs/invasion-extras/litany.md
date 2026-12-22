@@ -51,7 +51,7 @@ Einheit gerade taumelt, kniet, marschiert oder rutscht.
 ## Töne
 
 Alle 16 [Rezepte](../../public/js/invasion/audio/extras/litany.js) wurden mit Spielwerten gerendert und abgehört.
-9 nutzen die [Klangbank](../audio/invasion-sounds.md#litany). Fehlt eine Aufnahme, spielt das vollständige Syntheserezept.
+8 nutzen die [Klangbank](../audio/invasion-sounds.md#litany). Fehlt eine Aufnahme, spielt das vollständige Syntheserezept.
 Bei `Synthese` erzeugt das Spiel den Klang immer selbst.
 Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
 
@@ -63,14 +63,14 @@ Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
 | `litanySwing` | die Glocke schwingt an | Schwingzeit, meist 3 s | ächzende Kette, schweres Joch, wachsende Unruhe | `contraptions-creak` |
 | `litanyToll` | der Schlag | 5,2 s | haushohe Bronze, im Bauch, mit langsamer Schwebung | `calls-toll`, `calls-ring` |
 | `litanyFlare` | Leuchtkugel des Chors | 3,93 s | dumpfer Abschuss, Pfiff, langes Zischen | Synthese |
-| `litanyDeflate` | toter Helium-Kämpfer fliegt | Flugzeit, 0,8 bis 1,6 s | nasser, steigender Pupston, völlig ernst gemeint | `litany-deflate` |
+| `litanyDeflate` | toter Helium-Kämpfer fliegt | Flugzeit, 0,8 bis 1,6 s | hohes, flatterndes Quietschen bis zur Landung | `litany-deflate` |
 | `litanyPop` | er platzt | 0,25 s | trockener Knall, klein | `litany-pop` |
 | `litanySqueak` | Schlachtruf der Kleinen | ca. 0,15 s | Quietschen, eifrig | Synthese |
 | `litanyGiant` | ein Riese räuspert sich | 2 s | sehr tief, langsam | `airship-groan` |
 | `litanyFuse` | Kerzen in der Nähe (< 9 m) | 0,68 s | trockenes Knistern, Warnung | Synthese |
 | `litanyStep` | Taktschlag der Kolonne, 1,62 je s | 0,36 s | viele Füße, jede zweite mit Trommel | `litany-step` |
 | `litanyHalt` | Banner gefallen | 1,26 s | der Orgel geht die Luft aus, Füße stolpern | Synthese |
-| `litanyBreak` | sie brechen aus | 1,39 s | Horn, dann viele Schritte auf Kies | `litany-break` |
+| `litanyBreak` | sie brechen aus | 1,36 s | zweistimmiges Horn bricht ab, leise Schritte darunter | Synthese |
 | `litanySlip` | jemand rutscht aus | 0,67 s | Rüstung schlägt auf und klappert nach | `calls-slap` |
 | `litanyFloat` | jemand schwebt vorbei | 1,8 s | gläsernes Gleiten, entrückt | Synthese |
 

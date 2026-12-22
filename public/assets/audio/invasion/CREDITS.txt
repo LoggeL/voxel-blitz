@@ -65,7 +65,6 @@ Other keys refer to the Conquest banks. See sources.json for the inputs to each 
 "Metal pipe drop" by gamer500 (https://freesound.org/people/gamer500/sounds/680841/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 680841.
 "Metal pipe on concrete.wav" by deleted_user_2104797 (https://freesound.org/people/deleted_user_2104797/sounds/164572/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 164572.
 "MetalImpactAgainstRock07" by falcospizaetus (https://freesound.org/people/falcospizaetus/sounds/489924/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 489924.
-"Minigun Burst Audio" by rob762x51 (https://freesound.org/people/rob762x51/sounds/165042/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/door-minigun-loop.
 "Mk 19 Auto Grenade Launcher.flac" by qubodup (https://freesound.org/people/qubodup/sounds/182792/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/smoke-launcher-1, vehicles/smoke-launcher-2.
 "Mortar Shell Loading Slide 3" by qubodup (https://freesound.org/people/qubodup/sounds/854481/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via vehicles/breech-heavy-1.
 "Mossberg 500A - 1 shot and pump" by AnthonyChan0 (https://freesound.org/people/AnthonyChan0/sounds/159710/), CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/ Used via 159710.

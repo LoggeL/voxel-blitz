@@ -74,13 +74,13 @@ Sammeln von Nachschub die Obergrenze je Welle.
 ## Klänge
 
 Alle 8 [Rezepte](../../public/js/invasion/audio/extras/overkill.js) wurden mit Spielwerten gerendert und abgehört.
-6 nutzen die [Klangbank](../audio/invasion-sounds.md#overkill). Fehlt eine Aufnahme, spielt das vollständige Syntheserezept.
+5 nutzen die [Klangbank](../audio/invasion-sounds.md#overkill). Fehlt eine Aufnahme, spielt das vollständige Syntheserezept.
 Bei `Synthese` erzeugt das Spiel den Klang immer selbst.
 Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
 
 | Name | Rolle | Länge | Stimmung | Aufnahmegruppe oder Synthese |
 | --- | --- | --- | --- | --- |
-| `overkillTrick` | Trick wird benannt, höher bei wertvolleren | 0,2 bis 0,39 s | Stempel, zwei Pfeifen, trocken | `overkill-trick` |
+| `overkillTrick` | Trick wird benannt, höher bei wertvolleren | 0,37 s | trockener Stempel, zwei helle Pfeifen im Quartabstand | Synthese |
 | `overkillRank` | Rang steigt, je Rang eine Pfeife mehr | 0,68 s | Stempel und Orgelakkord, stolz | `overkill-rank` |
 | `overkillDrop` | Rang fällt | 0,27 s | einer Pfeife geht die Luft aus | Synthese |
 | `overkillStops` | ALL STOPS OUT beginnt | 1,21 s | Register werden gezogen, volle Orgel | `overkill-stops` |

@@ -42,7 +42,7 @@ Test: `node tools/invasion/x-contraptions-test.mjs`
 ## Sounds
 
 Alle 17 [Rezepte](../../public/js/invasion/audio/extras/contraptions.js) wurden mit Spielwerten gerendert und abgehört.
-16 nutzen die [Klangbank](../audio/invasion-sounds.md#contraptions). Fehlt eine Aufnahme, spielt das vollständige Syntheserezept.
+14 nutzen die [Klangbank](../audio/invasion-sounds.md#contraptions). Fehlt eine Aufnahme, spielt das vollständige Syntheserezept.
 Bei `Synthese` erzeugt das Spiel den Klang immer selbst.
 Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
 
@@ -54,13 +54,13 @@ Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
 | `contraptionsDrum` | Trommel läuft, überlappt sich | 1,36 s | Diesel, Ketten, leise | `contraptions-drum` |
 | `contraptionsGrind` | Trommel frisst | 0,5 bis 0,77 s | grob, metallisch | `contraptions-grind` |
 | `contraptionsChoke` | Trommel verstopft | 1,62 s | Schlag, absterbender Motor, Dampf | `contraptions-choke` |
-| `contraptionsClear` | Motor springt wieder an | 1,23 s | stotternd, zuversichtlich | `contraptions-clear` |
+| `contraptionsClear` | Motor springt wieder an | 1,33 s | immer schnellere Zündungen, kurzer Luftstoß | Synthese |
 | `contraptionsWinch` | Winde unter Last | Zugzeit, meist 1,5 s | Brummen und Sperrklinke | `contraptions-winch` |
 | `contraptionsSwoosh` | Kugel geht durch den tiefsten Punkt | 0,81 s | tonnenschwere Luft | `contraptions-swoosh` |
 | `contraptionsBallHit` | Kugel trifft klein oder groß | 0,84 bis 1,68 s | Glocke aus Schrott | `contraptions-ball-hit` |
 | `contraptionsCreak` | Trebuchet nimmt Last auf | 1,01 s | Knarren | `contraptions-creak` |
 | `contraptionsTreb` | Wurf und Anschlag des Arms | 1,71 s | Schnappen, Luft, Wumms | `contraptions-treb` |
-| `contraptionsPick` | Schrott wird herangezogen | 1,62 s | Schleifen über Boden | `contraptions-grind`, `calls-crack` |
+| `contraptionsPick` | Schrott wird herangezogen | 1,63 s | leichtes Rasseln, dann ein heller Anschlag | Synthese |
 | `contraptionsLand` | Ladung, Kran oder Kugel schlägt ein | 1,1 bis 1,73 s | schwer, danach Kleinteile | `contraptions-land`, `contraptions-ball-hit` |
 | `contraptionsThud` | geworfene Maschine landet | 0,57 s | dumpf mit Geklapper | `calls-slap` |
 | `contraptionsSplash` | und landet im Wasser | 0,96 s | Platschen, Kurzschluss | `contraptions-splash` |

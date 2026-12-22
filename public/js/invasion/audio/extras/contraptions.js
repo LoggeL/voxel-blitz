@@ -59,7 +59,6 @@ export const contraptionsChoke = () => k => {
 };
 /** The engine catches again. */
 export const contraptionsClear = () => k => {
-  if (k.sample?.('contraptions-clear')) return;
   const out = k.filter('lowpass', 1100, 1);
   for (let i = 0; i < 12; i++) k.tone({ at: i * (0.13 - i * 0.006), dest: out, type: 'sawtooth', f: 48 + i * 3.6, f1: 40 + i * 2, peak: 0.2 + 0.02 * i, attack: 0.008, decay: 0.09 });
   k.noise({ at: 0.1, type: 'bandpass', f: 700, f1: 1500, glide: 1, q: 1.4, peak: 0.2, attack: 0.3, hold: 0.4, decay: 0.5 });
@@ -107,12 +106,8 @@ export const contraptionsTreb = () => k => {
 };
 /** Scrap dragged over the ground on a wire. */
 export const contraptionsPick = () => k => {
-  if (k.sample?.([
-    { name: 'contraptions-grind', rate: 0.73, gain: 0.64 },
-    { name: 'calls-crack', rate: 1.21, gain: 0.52, delay: 0.66, cutoff: 3100 },
-  ])) return;
-  for (let at = 0; at < 1.05; at += k.rnd(0.05, 0.12)) k.noise({ at, type: 'bandpass', f: k.rnd(900, 2600), q: 4, peak: k.rnd(0.1, 0.26), decay: k.rnd(0.03, 0.08) });
-  clang(k, 1.3, 430, 0.2, 0.3);
+  for (let at = 0; at < 1.05; at += k.rnd(0.05, 0.12)) k.noise({ at, type: 'bandpass', f: k.rnd(900, 2600), q: 4, peak: k.rnd(0.19, 0.49), decay: k.rnd(0.03, 0.08) });
+  clang(k, 1.3, 430, 0.38, 0.3);
 };
 /** It lands: 0 masonry, 1 a bundle of scrap, 2 something that once walked. */
 export const contraptionsLand = (load = 0) => k => {
