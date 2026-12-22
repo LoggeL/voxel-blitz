@@ -73,7 +73,8 @@ export const WRECKARM = Object.freeze({
   damage: 44, partDamage: 78, bossShare: 0.6, throwSpeed: 1.25, hitAgainMs: 1100, soldierPush: 0.85,
   /** What is left of its swing after a hit; heavies throw it back. */
   keep: Object.freeze({ light: 0.94, medium: 0.86, heavy: -0.25, siege: -0.35, wall: -0.35 }),
-  wallDamage: 130, topple: Object.freeze({ damage: 260, half: 1.8 }),
+  wallDamage: 130, /** Shot down it falls the way it faces, mast and jib, and is on the ground after `ms`. */
+  topple: Object.freeze({ damage: 260, half: 1.8, length: 23, ms: 1700 }),
 });
 
 export const TREBUCHET = Object.freeze({

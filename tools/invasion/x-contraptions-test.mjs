@@ -183,6 +183,14 @@ eq(BUILD_KINDS.slice(14, 18), ['springplate', 'thresher', 'wreckarm', 'trebuchet
   until(() => w.data.row[0] === MODE.ready, 4000);
   for (let i = 0; i < 5; i++) dummy('acolyte', tip[0], tip[2] - 4 + i * 0.7);
   ok(until(() => fx('hit').some(row => row[6] === 2) || !wall.def, 12000) || wall.hp < wall.maxHp, 'masonry in its way stops the ball and pays for it');
+  for (const u of units.list()) units.kill(u, { silent: true });
+  run(100);
+  const under = dummy('sexton', w.data.gun.x + 18, w.data.gun.z), beside = dummy('sexton', w.data.gun.x + 18, w.data.gun.z + 9);
+  structures.damage(w.id, 1e9);
+  run(600);
+  eq(under.hp, under.maxHp, 'shot down it takes its time to fall');
+  run(WRECKARM.topple.ms);
+  ok(under.hp < under.maxHp && beside.hp === beside.maxHp, 'and comes down on what is in front of it');
   clear();
 }
 

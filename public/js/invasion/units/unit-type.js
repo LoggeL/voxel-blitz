@@ -15,7 +15,7 @@ const _q = new THREE.Quaternion();
 const _e = new THREE.Euler();
 const _v = new THREE.Vector3();
 const _s = new THREE.Vector3();
-const _tilt = new THREE.Quaternion();
+const _tilt = new THREE.Quaternion(), _lift = new THREE.Vector3();
 const Y = new THREE.Vector3(0, 1, 0);
 
 /** Pose writer handed to model.pose(); reused for every unit. */
@@ -227,7 +227,11 @@ export class UnitType {
     }
     _q.setFromAxisAngle(Y, yaw);
     // A dying heavy sags the way the last shot pushed it.
-    if (u.tilt) _q.premultiply(_tilt.setFromAxisAngle(_v.set(u.tilt.x, 0, u.tilt.z), u.tilt.a));
+    if (u.tilt) {
+      _q.premultiply(_tilt.setFromAxisAngle(_v.set(u.tilt.x, 0, u.tilt.z), u.tilt.a));
+      // Thrown through the air it turns about a point `h` above its feet.
+      if (u.tilt.h) { _lift.set(0, u.tilt.h, 0).applyQuaternion(_tilt); x -= _lift.x; y += u.tilt.h - _lift.y; z -= _lift.z; }
+    }
     _root.compose(_v.set(x, y, z), _q, _s.setScalar(scale));
     for (let i = 0; i < this.parts.length; i++) {
       const part = this.parts[i], p = part.pivot, r = i * 3, k = poser.s[i];

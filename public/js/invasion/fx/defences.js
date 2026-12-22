@@ -488,7 +488,7 @@ void main() {
   });
 }
 
-function createMaterial() {
+export function createMaterial() {
   // defCut: world height up to which the cladding is on (assembly.js), glow of the seam.
   const uniforms = { defDamage: { value: 0 }, defFlash: { value: 0 }, defCut: { value: new THREE.Vector2(1e6, 0) } };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.2 });

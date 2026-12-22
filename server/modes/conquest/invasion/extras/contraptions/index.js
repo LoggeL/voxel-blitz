@@ -10,13 +10,17 @@ const KEYFRAME_MS = 1000;
 const KINDS = new Set(CONTRAPTION_KINDS);
 
 export function create(policy) {
-  let flying = [], dirty = true, sentAt = -Infinity, sentTo = '';
+  let flying = [], jobs = [], dirty = true, sentAt = -Infinity, sentTo = '';
   const ctx = () => policy.structures.ctx;
   return {
-    reset() { flying = []; dirty = true; sentAt = -Infinity; },
+    reset() { flying = []; jobs = []; dirty = true; sentAt = -Infinity; },
     tick() {
-      if (!flying.length) return;
       const now = policy.now, next = [];
+      if (jobs.length) {
+        const due = jobs.filter(job => now >= job.at);
+        if (due.length) { jobs = jobs.filter(job => now < job.at); for (const job of due) job.fn(); }
+      }
+      if (!flying.length) return;
       for (const p of flying) {
         const on = now < p.at ? p : land(p.s, ctx(), p);
         if (on) next.push(on);
@@ -38,6 +42,8 @@ export function create(policy) {
       changed() { dirty = true; },
       /** A load has left the sling: { s, x, y, z, load, dir, share, left, at, hits, far } (kinds/trebuchet.js). */
       airborne(load) { flying.push(load); },
+      /** fn() in `ms`, whatever becomes of the structure until then. */
+      later(ms, fn) { jobs.push({ at: policy.now + ms, fn }); },
       get flying() { return flying.length; },
     },
   };

@@ -2,11 +2,14 @@
 // the looked-at structure and the ground markers of support targeting.
 import { ALONG, MAX_ROW, cellBounds } from './placement.js';
 import { BUILD_CATALOG, buildFootprint } from '../../../../shared/invasion/build.js';
+import { WRECKARM } from '../../../../shared/invasion/extras/contraptions.js';
 
 const OK = 0x3fe8b0, BAD = 0xff4f43, ZONE = 0x4cc4ff, WORK = 0x4cc4ff, SELL = 0xffa53a;
 /** Ground footprint of each support call, as support/calls/<id>.js lays it out. */
 const STRIPS = { airstrike: { marks: 7, spacing: 6, radius: 7 }, napalm: { marks: 7, spacing: 7.25, radius: 4.5 } };
 const RINGS = { lance: 12, resupply: 8, sentry: 4, emp: 18 };
+/** What a contraption reaches: metres ahead of its middle, half extents along and across its facing. */
+const REACH = { springplate: { ahead: 20, along: 2.2, across: 2.2 }, wreckarm: { ahead: WRECKARM.reach, along: 1.7, across: 11 } };
 const CALL_COLORS = { airstrike: 0xff8a2a, lance: 0xff5a3c, resupply: 0x3fe8b0, sentry: 0x4cc4ff, napalm: 0xff5f0a, emp: 0x8f9bff };
 
 export function createGhost(THREE, root, groundAt) {
@@ -157,6 +160,11 @@ export function createGhost(THREE, root, groundAt) {
   beam.renderOrder = 8;
   target.add(beam);
 
+  const reach = new THREE.Mesh(ringGeo, arrow.material);
+  reach.renderOrder = 5;
+  reach.visible = false;
+  group.add(reach);
+
   return {
     group,
     /** plan: placement.planRow result, or null to hide. */
@@ -173,6 +181,8 @@ export function createGhost(THREE, root, groundAt) {
         slot.fill.material = set.fill; slot.line.material = set.line; slot.through.material = set.ghost;
       }
       arrow.visible = !!plan?.segs.length;
+      const far = arrow.visible ? REACH[plan.kind] : null;
+      reach.visible = !!far;
       if (!arrow.visible) return;
       let x = 0, z = 0, y = Infinity, x1 = -Infinity, x0 = Infinity, z1 = -Infinity, z0 = Infinity;
       for (const seg of plan.segs) {
@@ -185,6 +195,11 @@ export function createGhost(THREE, root, groundAt) {
       arrow.position.set(x, groundAt(x, y + 3, z) + 0.06, z);
       arrow.rotation.y = -plan.facing * Math.PI / 2;
       arrow.material.color.setHex(plan.ok ? OK : BAD);
+      if (!far) return;
+      const rx = (x0 + x1) / 2 + dx * far.ahead, rz = (z0 + z1) / 2 + dz * far.ahead;
+      reach.position.set(rx, groundAt(rx, y + 6, rz) + 0.12, rz);
+      reach.rotation.y = arrow.rotation.y;
+      reach.scale.set(far.along, 1, far.across);
     },
     /** rows [[kind, x, y, z, facing]] of fallen structures that one order puts back, or null. */
     showPlans(rows, strong = false) {
@@ -241,7 +256,7 @@ export function createGhost(THREE, root, groundAt) {
     },
     hide() {
       for (const slot of segments) slot.holder.visible = false;
-      arrow.visible = focus.visible = target.visible = false;
+      arrow.visible = reach.visible = focus.visible = target.visible = false;
       if (fence) fence.visible = false;
     },
     dispose() {

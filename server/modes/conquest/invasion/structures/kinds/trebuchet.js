@@ -1,8 +1,8 @@
 // JUNK TREBUCHET: hauls wrecks and loose rubble from around it onto a pile and throws them, one piece at a time, at the
 // thickest crowd it can reach. No scrap, no throw. The piece flies for seconds and lands where it lands; what is left of
 // something big bounces on. A light machine that gets to the arm is the next load.
-// Client: x_contraptions_pick [id, x, y, z, load], _throw [id, load, tx, ty, tz, ms], _land [x, y, z, load, dx, dz],
-// _sender [id, unit]; state row [ready | aiming | hauling, ms, aim x, aim z, load in the sling, ...pile].
+// Client: x_contraptions_pick [id, x, y, z, load], _throw [id, load, tx, ty, tz, ms], _land [x, y, z, load, dx, dz, bounces
+// left], _sender [id, unit], _empty [id]; state row [ready | aiming | hauling, ms, aim x, aim z, load in the sling, ...pile].
 import { AIR } from '../../../../../../shared/world/blocks.js';
 import { raycastVoxels } from '../../../../../../shared/raycast.js';
 import { MODE, TREBUCHET as J, offsetOf, throwMs } from '../../../../../../shared/invasion/extras/contraptions.js';
@@ -60,7 +60,7 @@ function land(s, ctx, p) {
   const api = ctx.api, spec = J.loads[p.load];
   // The ground it finds, not the roof far above it.
   const top = api.topY(p.x, p.z), y = Math.abs(top - p.y) < 10 ? top : p.y;
-  fx(ctx, 'land', p.x, y, p.z, p.load, p.dir[0], p.dir[1]);
+  fx(ctx, 'land', p.x, y, p.z, p.load, p.dir[0], p.dir[1], p.left);
   p.hits += crash(s, ctx, [p.x, y, p.z], p.dir, spec.damage * p.share, spec.radius * (p.share < 1 ? 0.8 : 1));
   if (p.left <= 0) { if (p.hits >= 4 || (p.far && p.hits >= 2)) trick(s, ctx); return null; }
   return { ...p, x: p.x + p.dir[0] * J.bounce.step, z: p.z + p.dir[1] * J.bounce.step, y, share: p.share * J.bounce.share + 0.1, left: p.left - 1, at: p.at + J.bounce.ms };
@@ -105,6 +105,7 @@ function haul(s, t, ctx, now) {
   t.sling = -1;
   t.until = now + J.haulMs * (s.stage === 2 ? RUINED_SLOWDOWN : 1);
   post(s, t, ctx, MODE.hauling);
+  if (!t.pile.length) fx(ctx, 'empty', s.id);
 }
 
 /** The nearest light machine at the foot of a wound arm. */
@@ -128,7 +129,7 @@ export default poweredKind('trebuchet', {
   originY: J.axle,
   init(s, ctx) {
     const [x, z] = offsetOf(s.facing, s.x + 0.5, s.z + 0.5, 60, 0);
-    const t = { aim: [x, s.y, z], pile: [...J.first], sling: -1, scrap: 0, until: 0, scanAt: 0, rakeAt: 0, cursor: 0, sent: null };
+    const t = { aim: [x, s.y, z], pile: [...J.first], sling: -1, scrap: 0, until: 0, scanAt: 0, rakeAt: 0, cursor: 0 };
     post(s, t, ctx, MODE.ready);
     return t;
   },

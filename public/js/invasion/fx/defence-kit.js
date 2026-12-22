@@ -25,7 +25,7 @@ export const P = {
   hot: [0xff5a24, 0.25, 0, 2.4],
 };
 
-function paint(g, spec) {
+export function paint(g, spec) {
   const [hex, rough, metal, glow] = spec;
   const c = new THREE.Color(hex), n = g.getAttribute('position').count;
   const color = g.getAttribute('color'), surf = g.getAttribute('surf');

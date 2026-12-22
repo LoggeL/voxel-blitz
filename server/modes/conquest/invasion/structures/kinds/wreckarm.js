@@ -2,7 +2,7 @@
 // arc, or a crowd does. From then on the ball is a pendulum: it hits what is where it is, loses swing with every body,
 // bounces off heavies and masonry, and is winched back up once it has swung out. Client and server run the same fixed
 // steps (swingStep) from the last state row, so nothing is sent while it swings freely.
-// Client: x_contraptions_hit [id, x, y, z, m/s, 0 light | 1 heavy | 2 masonry];
+// Client: x_contraptions_hit [id, x, y, z, m/s, 0 light | 1 heavy | 2 masonry], _topple [id];
 // state row [ready, ms, angle, 0, chain] | [swinging, ms, angle, rad/s, chain] | [winching, ms, from, to, chain].
 import { MODE, WRECKARM as A, ballAt, jibTip, localOf, offsetOf, quarterSwing, swingAmplitude, swingStep } from '../../../../../../shared/invasion/extras/contraptions.js';
 import { markLaunched } from '../../../../../sim/player.js';
@@ -132,11 +132,18 @@ export default { ...arm,
   stage(s, stage, ctx) {
     arm.stage.call(this, s, stage, ctx);
     if (stage < 3 || s.building) return;
-    const t = s.data.gun, [mx, mz] = offsetOf(s.facing, t.x, t.z, A.reach / 2 + 1, 0);
-    for (const u of ctx.units.grid.query(mx, mz, A.reach / 2 + 1)) {
-      if (!u.alive || u.def.nav === 'air') continue;
-      const at = localOf(s.facing, u.x - t.x, u.z - t.z);
-      if (at.along > 0 && at.along < A.reach + 2 && Math.abs(at.across) < A.topple.half + u.def.radius) hurtUnit(s, ctx, u, A.topple.damage, [t.x, u.y + 1, t.z], 'he', A.weapon);
-    }
+    const t = s.data.gun, { length, half, damage, ms } = A.topple, [mx, mz] = offsetOf(s.facing, t.x, t.z, length / 2, 0);
+    fx(ctx, 'topple', s.id);
+    ctx.policy.extras?.get('contraptions')?.later(ms, () => {
+      let hits = 0;
+      for (const u of ctx.units.grid.query(mx, mz, length / 2 + 1)) {
+        if (!u.alive || u.def.nav === 'air' || Math.abs(u.y - t.ground) > 5) continue;
+        const at = localOf(s.facing, u.x - t.x, u.z - t.z);
+        if (at.along < 1 || at.along > length || Math.abs(at.across) > half + u.def.radius) continue;
+        hits++;
+        hurtUnit(s, ctx, u, damage, [t.x, u.y + 1, t.z], 'he', A.weapon);
+      }
+      if (hits >= 3) trick(s, ctx);
+    });
   },
 };

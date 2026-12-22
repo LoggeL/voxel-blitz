@@ -2,7 +2,7 @@
 // flow field leads through it. Small machines are eaten, medium ones are held and chewed, anything big chokes the
 // drum: it smokes, stands still and lets everybody through until it has run backwards to clear itself. Too many small
 // ones at once choke it as well. A soldier in the gap trips a bar and the drum stands still.
-// Client: x_contraptions_eat [id, n]; state row [ready | barred | choked | clearing, ms].
+// Client: x_contraptions_eat [id, n], _choke [id]; state row [ready | barred | choked | clearing, ms].
 import { MODE, THRESHER as T, localOf, offsetOf } from '../../../../../../shared/invasion/extras/contraptions.js';
 import { hurtUnit, poweredKind } from './_powered.js';
 import { fx, partNear, resting, setRow, soldiers, throwUnit, trick } from './_contraption.js';
@@ -13,6 +13,7 @@ function choke(s, t, ctx, by) {
   t.load = 1;
   t.until = ctx.engine.now + T.chokedMs;
   setRow(s, ctx, MODE.choked);
+  fx(ctx, 'choke', s.id);
   if (by) ctx.system.damage(s.id, T.chokeDamage, by);
 }
 
