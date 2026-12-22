@@ -69,26 +69,29 @@ und bis zu 5 für Licht, Schatten, Glocken und Seile; ist es weg, keine.
 
 ## Klänge
 
-Alle synthetisch in `public/js/invasion/audio/extras/airship.js`, bisher von niemandem gehört.
+Alle 15 [Rezepte](../../public/js/invasion/audio/extras/airship.js) wurden mit Spielwerten gerendert und abgehört.
+13 nutzen die [Klangbank](../audio/invasion-sounds.md#airship). Fehlt eine Aufnahme, spielt das vollständige Syntheserezept.
+Bei `Synthese` erzeugt das Spiel den Klang immer selbst.
+Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
 
-| Name | Rolle | Länge | Stimmung |
-| --- | --- | --- | --- |
-| `airshipVerse(n, leck)` | Orgelstrophe, läuft durch, solange es fliegt; drei Strophen, mit jedem Leck tiefer und schiefer | 7,6 s | feierlich, d-Moll, langsam |
-| `airshipPostlude` | Abflug ohne Gegenwehr | 7 s | heiter, frech, ein falscher Ton vor dem Schlussakkord |
-| `airshipDying(s)` | Sterbeakkord über den ganzen Fall | 10 s | alle Tasten zugleich, Luft geht aus |
-| `airshipFall(s)` | Pfeifen der fallenden Glocke | 2,5 s | fallend, warnend |
-| `airshipDong(n)` | Aufschlag einer Glocke, acht Tonhöhen | 5 s | Erde, Eisen, tiefer Glockenton |
-| `airshipInside` | dieselbe Glocke von innen (nur für den darin) | 6 s | dumpf, überwältigend, danach Ohrenpfeifen |
-| `airshipPeal(n)` | Glocken gehen im Schacht hoch | 4 s | Explosion und wirres Geläut |
-| `airshipShutters(auf)` | Klappen des Schachts | 1,7 s | Kette, Ratsche, Anschlag |
-| `airshipMark` | man ist markiert (im Kopf) | 1,2 s | zwei helle Schläge, tiefer Ton dahinter |
-| `airshipWinch` | Seilwinden | 3 s | mechanisch |
-| `airshipSnap` | Seile reißen | 0,8 s | peitschend |
-| `airshipLeak` | Zelle bekommt ein Loch | 2,7 s | Zischen mit Pfeifton |
-| `airshipIgnite` | Zelle fängt Feuer | 2,2 s | Einatmen, dann Stichflamme |
-| `airshipGroan` | Gerippe biegt sich, bricht, fällt zusammen | 2,8 s | Metall, klagend |
-| `airshipCrash(s)` | Aufschlag, danach die letzten Pfeifen einzeln | 6 s | schwer, am Ende eine Pfeife, die nicht aufhört |
+| Name | Rolle | Länge | Stimmung | Aufnahmegruppe oder Synthese |
+| --- | --- | --- | --- | --- |
+| `airshipVerse(n, leck)` | drei Orgelstrophen im Wechsel, mit jedem Leck tiefer und dunkler | 7,6 s + 0,1 s Ausklang | feierlich, d-Moll, langsam | `airship-pedal`, `airship-manual`, `airship-solo` |
+| `airshipPostlude` | Abflug ohne Gegenwehr | 6,9 s | heiter, frech, ein falscher Ton vor dem Schlussakkord | `airship-pedal`, `airship-manual`, `airship-solo` |
+| `airshipDying(s)` | Sterbeakkord über den ganzen Fall | Fallzeit, meist 10 s | alle Tasten zugleich, Luft geht aus | `airship-dying` |
+| `airshipFall(s)` | Pfeifen der fallenden Glocke | Fallzeit, meist 2,5 s | fallend, warnend | `airship-fall` |
+| `airshipDong(n)` | Aufschlag einer Glocke, acht Tonhöhen | 3,1 bis 4,65 s | Erde, Eisen, tiefer Glockenton | `airship-dong` |
+| `airshipInside` | dieselbe Glocke von innen (nur für den darin) | 5,24 s | dumpf, überwältigend, danach Ohrenpfeifen | `airship-inside` |
+| `airshipPeal(n)` | Glocken gehen im Schacht hoch | 2,64 bis 3,24 s | Aufprall und gestaffeltes Geläut | `airship-dong` |
+| `airshipShutters(auf)` | Klappen des Schachts | 1,39 oder 1,63 s | Kette, Ratsche, Anschlag | `contraptions-winch` |
+| `airshipMark` | man ist markiert (im Kopf) | 1,26 s | zwei helle Schläge, tiefer Ton dahinter | Synthese |
+| `airshipWinch` | Seilwinden | 3 s | mechanisch | `contraptions-winch` |
+| `airshipSnap` | Seile reißen | 0,9 s | peitschend | `bestiary-snap` |
+| `airshipLeak` | Zelle bekommt ein Loch | 2,76 s | Zischen mit Pfeifton | Synthese |
+| `airshipIgnite` | Zelle fängt Feuer | 2,24 s | Einatmen, dann Stichflamme | `airship-ignite` |
+| `airshipGroan` | Gerippe biegt sich, bricht, fällt zusammen | 2,89 s | Metall, klagend | `airship-groan` |
+| `airshipCrash(s)` | Aufschlag, danach die letzten Pfeifen einzeln | Bruchzeit + 4,09 s | schwer, am Ende eine Pfeife, die nicht aufhört | `airship-crash` |
 
 ## Offen
 
-- Klänge ungehört, Balance ungespielt (Leben der Zellen, Tempo der Lampen, Häufigkeit).
+- Balance ungespielt (Leben der Zellen, Tempo der Lampen, Häufigkeit).

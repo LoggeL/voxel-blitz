@@ -377,7 +377,7 @@ Credits for every source, including CC0 (also served at `/assets/audio/titan/CRE
 
 ## Invasion sound bank
 
-The 180 mono Opus files in `invasion/` combine original synthesis with recordings
+The 287 mono Opus files in `invasion/` combine original synthesis with recordings
 dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 The builders in `tools/invasion/sounds/` cut, filter, pitch, layer and mix the recordings.
 They use the recorded church bell alongside modelled bells, brass, voices, pressure waves
@@ -395,6 +395,7 @@ maps each take to the inputs and their hashes. [Plain text credits](invasion/CRE
 | [fire ambience, flames, crackles, pops, burning](https://freesound.org/people/ahriik/sounds/508110/) | ahriik | `atmosphere/wreck-fire-crackle` |
 | [50 cal shot.wav](https://freesound.org/people/ajhartman42295/sounds/668071/) | ajhartman42295 | `668071` |
 | [Fan Start and Stop](https://freesound.org/people/alegemaate/sounds/667277/) | alegemaate | `667277` |
+| [4WD Engine & Rev.wav](https://freesound.org/people/Alex_hears_things/sounds/379914/) | Alex_hears_things | `vehicles/jeep-engine-drive` |
 | [Mossberg 500A - 1 shot and pump](https://freesound.org/people/AnthonyChan0/sounds/159710/) | AnthonyChan0 | `159710` |
 | [Browning M2 chamber](https://freesound.org/people/areniporgen/sounds/737219/) | areniporgen | `vehicles/breech-heavy-2`, `vehicles/feed-tray-clack` |
 | [Big robot footstep 003](https://freesound.org/people/AudioPapkin/sounds/813054/) | AudioPapkin | `813054` |
@@ -465,7 +466,9 @@ maps each take to the inputs and their hashes. [Plain text credits](invasion/CRE
 | [Foley bullet hit metal 02.wav](https://freesound.org/people/martian/sounds/182263/) | martian | `182263`, `explosions/bullet-metal-1`, `explosions/bullet-metal-2`, `explosions/bullet-metal-3` |
 | [glass break 3.wav](https://freesound.org/people/mccormick_iain/sounds/371092/) | mccormick_iain | `explosions/debris-glass-2` |
 | [Electric zap.wav](https://freesound.org/people/michael_grinnell/sounds/512471/) | michael_grinnell | `512471` |
+| [djeep_idle.wav](https://freesound.org/people/Mihacappy/sounds/840649/) | Mihacappy | `vehicles/jeep-engine-idle` |
 | [tank_engine.wav](https://freesound.org/people/monosfera/sounds/572294/) | monosfera | `vehicles/tank-engine-rev` |
+| [Flowing Water - River Wid](https://freesound.org/people/naturenotesuk/sounds/520077/) | naturenotesuk | `atmosphere/river-ford-rapids` |
 | [SingleKnock_Wood](https://freesound.org/people/NoisyRedFox/sounds/742356/) | NoisyRedFox | `explosions/bullet-wood-1`, `explosions/bullet-wood-3`, `explosions/debris-wood-1` |
 | [Foley_Rocks_Stones_Impacts_Mono.wav](https://freesound.org/people/Nox_Sound/sounds/567701/) | Nox_Sound | `explosions/bullet-stone-1`, `explosions/bullet-stone-2`, `explosions/bullet-stone-3` |
 | [hydraulics.wav](https://freesound.org/people/nuckan/sounds/212941/) | nuckan | `vehicles/hatch-canopy-close` |
@@ -491,6 +494,7 @@ maps each take to the inputs and their hashes. [Plain text credits](invasion/CRE
 | [Tanks Shooting.flac](https://freesound.org/people/qubodup/sounds/189344/) | qubodup | `vehicles/tank-cannon-near-1`, `vehicles/tank-cannon-near-2`, `vehicles/tank-cannon-near-3` |
 | [metal_collision.wav](https://freesound.org/people/RichieMcMullen/sounds/386798/) | RichieMcMullen | `386798` |
 | [Tesla ascending-m.wav](https://freesound.org/people/Rmutt/sounds/145506/) | Rmutt | `145506` |
+| [Minigun Burst Audio](https://freesound.org/people/rob762x51/sounds/165042/) | rob762x51 | `vehicles/door-minigun-loop` |
 | [Sharp Explosion 4 (of 5)](https://freesound.org/people/Rudmer_Rotteveel/sounds/336011/) | Rudmer_Rotteveel | `explosions/rocket-airburst-2` |
 | [20260420_23h30 Church bell half hour mark](https://freesound.org/people/Sadiquecat/sounds/852491/) | Sadiquecat | `atmosphere/church-bell-toll` |
 | [Scrap metal dropping / crashing](https://freesound.org/people/SamsterBirdies/sounds/587443/) | SamsterBirdies | `explosions/debris-metal-2` |
@@ -499,6 +503,7 @@ maps each take to the inputs and their hashes. [Plain text credits](invasion/CRE
 | [A ruger 10/22LR rifle being shot further away w/ forest reverb](https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/723532/) | serøutōnin--deprivəd | `723532` |
 | [An automatic rifle being shot once // punchy sounding](https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/855654/) | serøutōnin--deprivəd | `855654` |
 | [Inserting a rocket into an RPG-7 rocket launcher; full sequence](https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/725401/) | serøutōnin--deprivəd | `725401` |
+| [Water being splashed // A pebble being thrown into a stagnant rain water stream, almost cartoonish sounding // 3 takes](https://freesound.org/people/ser%C3%B8ut%C5%8Dnin--depriv%C9%99d/sounds/854496/) | serøutōnin--deprivəd | `explosions/bullet-water-1`, `explosions/bullet-water-3` |
 | [12 Gauge Shotgun Chamber Round Slowly.mp3](https://freesound.org/people/shelbyshark/sounds/513351/) | shelbyshark | `513351` |
 | [Creaking Metal.wav](https://freesound.org/people/Soapuel/sounds/489442/) | Soapuel | `atmosphere/industrial-creak-clank` |
 | [wood breaking.aiff](https://freesound.org/people/SoundCollectah/sounds/109359/) | SoundCollectah | `explosions/bullet-wood-3`, `explosions/debris-wood-1` |

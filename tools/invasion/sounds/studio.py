@@ -144,7 +144,7 @@ class Mix:
         self.put(unit(y), level, at, .0011, dur * .17)
         self.puff(at, level * .41, .049, f*1.6, min(16000, f*15))
 
-    def pipe(self, at, level, f, dur, voice='flue', bend=0, swell=.16, release=.35):
+    def pipe(self, at, level, f, dur, voice='flue', bend=0, swell=.16, release=.35, keyed=False):
         """Wind pressure, chiff and inharmonic reeds. Vowel resonances move with the breath."""
         t = time(dur)
         air = self.noise(dur, .8, 18)
@@ -152,8 +152,13 @@ class Mix:
         breath = 1 + .17*air + .046*vibrato
         vocal = voice == 'choir'
         brass = voice == 'reed'
-        pitch = 1 + bend * (t/dur)**1.4 - (.065 if brass else .023)*np.exp(-t/.09)
-        pitch += (.006 if vocal else .002)*vibrato + .009*air
+        if keyed:
+            # Short keyboard attacks get to pitch before the main vowel. A long wind-up
+            # would leave the fastest notes flat for much of their audible length.
+            pitch = 1 - .009*np.exp(-t/.016) + .0013*vibrato + .002*air
+        else:
+            pitch = 1 + bend * (t/dur)**1.4 - (.065 if brass else .023)*np.exp(-t/.09)
+            pitch += (.006 if vocal else .002)*vibrato + .009*air
         p = phase(f * pitch)
         x = np.zeros_like(p)
         # Reeds open into a brighter register under pressure.

@@ -52,33 +52,37 @@ kostet den Schwarm eine Drohne; gegen Panzerung ohne freie Teile tun sie fast ni
 Ohne Angaben: bell 24 m, freight 26 m quer zum Blick, decoys 14 m, hornets 10 m.
 Test: `node tools/invasion/x-calls-test.mjs` (Server und Client-Darstellung zusammen).
 
-## Klänge (`public/js/invasion/audio/extras/calls.js`, synthetisch, von niemandem gehört)
+## Klänge
 
-| Name | Rolle | Länge | Stimmung |
-| --- | --- | --- | --- |
-| `callsBellFall` | Glocke fällt | bis 4 s | tiefer werdendes Pfeifen, die Glocke summt schon im Wind |
-| `callsToll` | Aufschlag und großer Schlag | 8 s | riesig, langsam schwebend, 87 Hz |
-| `callsRing` | Glocke antwortet | 4 s | kleiner, mit jedem Riss schnarrender |
-| `callsBellBurst` | Glocke zerspringt | 1,8 s | falscher letzter Ton, Scherben |
-| `callsRails` | Schienen rollen aus | 1,8 s | Klirren, immer schneller |
-| `callsHorn` | Hupe | 2,3 s | fünfstimmiger Dampfakkord, kurz, lang |
-| `callsTrain` | Vorbeifahrt | 5 s | Masse, Schienenstöße im Vierertakt |
-| `callsSlap` | Maschine getroffen, gelandet | 0,3 bis 0,7 s | Blech gegen mehr Blech |
-| `callsDerail` | Entgleisung | 2 s | Kreischen, sechs Schläge |
-| `callsBonk` | Soldat und Zug | 0,9 s | Rumms, Helm, aufsteigender Ton |
-| `callsPump` | Regiment steht auf | 1,1 s | Zischen und Plopp, neunmal |
-| `callsPoke` | Treffer auf Gummi | 0,15 s | Quietschen |
-| `callsSqueal` | Gummisoldat fliegt | 2,7 s | peinlich, Panzer eine Oktave tiefer |
-| `callsFuse` | Panzer bläht sich | 1,1 s | Gummi unter viel zu viel Druck, Piepen |
-| `callsSag` | Dienstschluss | 3 s | ein langer Seufzer |
-| `callsHive` | Kiste springt auf | 1 s | Klappen, Anlaufen der Motoren |
-| `callsBuzz` | Schwarm, überlappt sich | 1,15 s | klein und wütend |
-| `callsSting` | Stich | 0,05 s | trockenes Ticken |
-| `callsHivePops` | Rest geht hoch | 0,8 s | Knallfrösche |
+Alle 19 [Rezepte](../../public/js/invasion/audio/extras/calls.js) wurden mit Spielwerten gerendert und abgehört.
+15 nutzen die [Klangbank](../audio/invasion-sounds.md#calls). Fehlt eine Aufnahme, spielt das vollständige Syntheserezept.
+Bei `Synthese` erzeugt das Spiel den Klang immer selbst.
+Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
+
+| Name | Rolle | Länge | Stimmung | Aufnahmegruppe oder Synthese |
+| --- | --- | --- | --- | --- |
+| `callsBellFall` | Glocke fällt | Fallzeit, meist 4 s | tiefer werdendes Pfeifen, die Glocke summt schon im Wind | `calls-bell-fall` |
+| `callsToll` | Aufschlag und großer Schlag | 5,2 s | riesig, langsam schwebend, 87 Hz | `calls-toll` |
+| `callsRing` | Glocke antwortet | 3,42 s | kleiner, mit jedem Riss schnarrender | `calls-ring`, `calls-crack` |
+| `callsBellBurst` | Glocke zerspringt | 1,95 s | falscher letzter Ton, Scherben | `calls-bell-burst` |
+| `callsRails` | Schienen rollen aus | 1,91 s | Klirren, immer schneller | `calls-rails` |
+| `callsHorn` | Hupe | 2,32 s | fünfstimmiger Dampfakkord, kurz, lang | `calls-horn` |
+| `callsTrain` | Vorbeifahrt | Fahrzeit, z. B. 5,07 s | Masse, Schienenstöße im Vierertakt | `calls-train` |
+| `callsSlap` | Maschine getroffen, gelandet | 0,45 bis 0,73 s | Blech gegen mehr Blech | `calls-slap` |
+| `callsDerail` | Entgleisung | 2,39 s | Kreischen, sechs Schläge | `calls-derail` |
+| `callsBonk` | Soldat und Zug | 0,97 s | Körpertreffer, Helm, ein letzter Hüpfer | `calls-bonk` |
+| `callsPump` | Regiment steht auf | 1,18 s | elf Luftstöße schlagen die Hüllen auf | `calls-pump` |
+| `callsPoke` | Treffer auf Gummi | 0,16 s | Quietschen | Synthese |
+| `callsSqueal` | Gummisoldat oder Panzer verliert Luft | 2,35 s | peinlich, Panzer eine Oktave tiefer | `calls-squeal` |
+| `callsFuse` | Panzer bläht sich | 1,13 s | Gummi unter viel zu viel Druck, Piepen | Synthese |
+| `callsSag` | Dienstschluss | 3,08 s | ein langer Seufzer | Synthese |
+| `callsHive` | Kiste springt auf | 1,21 s | Klappen, Anlaufen der Motoren | `calls-hive` |
+| `callsBuzz` | Schwarm, überlappt sich | 1,12 s | klein und wütend | `calls-buzz` |
+| `callsSting` | Stich | 0,08 s | trockenes Ticken | Synthese |
+| `callsHivePops` | Rest geht hoch | 0,79 s | Knallfrösche | `calls-hive-pops` |
 
 ## Offen
 
 - Preise und Schaden sind gerechnet, nicht gespielt.
-- Die Klänge hat niemand gehört.
 - Bots rufen bisher keine Unterstützung, auch keine der alten; das bleibt so.
 - Tricks für `overkill`: `express` (sechs Abschüsse mit einem Zug) und `bellhop` (fünf unter einer Glocke).

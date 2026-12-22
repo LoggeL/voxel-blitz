@@ -62,21 +62,23 @@ Test: `node tools/invasion/x-strider-test.mjs`.
 
 ## Klänge
 
-Alle synthetisch (`public/js/invasion/audio/extras/strider.js`). Niemand hat sie bisher gehört.
+Alle 11 [Rezepte](../../public/js/invasion/audio/extras/strider.js) wurden mit Spielwerten gerendert und abgehört.
+Alle nutzen die [Klangbank](../audio/invasion-sounds.md#strider). Fehlt eine Aufnahme, spielt das vollständige Syntheserezept.
+Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
 
-| Name | Rolle | Länge | Stimmung |
-| --- | --- | --- | --- |
-| `strider_step` | Fuß setzt auf | 0,6 s | Bodenschlag, dann klingt ein Kochtopf nach |
-| `strider_bell` | es wird serviert | 2 s | Essensglocke, drei höfliche Schläge, viel zu groß |
-| `strider_doors` | Ofentüren gehen auf | 2 s | Scharniere, das Feuer atmet aus |
-| `strider_slam` | Türen zu; die Front fällt ins Wrack | 1,4 s | Gusseisen auf Gusseisen |
-| `strider_kneel` | ein Bein bricht | 3 s | Balken bricht, Sturz, Geschirr hinterher |
-| `strider_rise` | steht wieder auf | 3 s | Kolben, ein beleidigter Kessel |
-| `strider_pour` | Bauchofen, Warnung und Asche | 2,7 s | Luftholen, dann Kohlen |
-| `strider_clink` | Granate fällt in die Luke | 1,2 s | Klirren, Rollen, Pause |
-| `strider_valve` | das Ventil dreht sich | 0,4 s | Quietschen und ein Dampfstoß |
-| `strider_boil` | die letzten fünf Sekunden | 5 s | drei Schornsteine pfeifen sich zum Akkord hoch, Nieten fliegen |
-| `strider_crockery` | die Küche kommt wieder herunter | 4 s | Töpfe, lange |
+| Name | Rolle | Länge | Stimmung | Aufnahmegruppe oder Synthese |
+| --- | --- | --- | --- | --- |
+| `strider_step` | Fuß setzt auf | 0,92 s | Bodenschlag, dann klingt ein Kochtopf nach | `strider-step` |
+| `strider_bell` | es wird serviert | 2,01 s | Essensglocke, drei höfliche Schläge, viel zu groß | `strider-bell` |
+| `strider_doors` | Ofentüren gehen auf | 2,09 s | Scharniere, das Feuer atmet aus | `strider-doors` |
+| `strider_slam` | Türen zu; die Front fällt ins Wrack | 1,18 s | Gusseisen auf Gusseisen | `strider-slam` |
+| `strider_kneel` | ein Bein bricht | 2,88 s | Balken bricht, Sturz, Geschirr hinterher | `strider-kneel` |
+| `strider_rise` | steht wieder auf | 2,76 s | Kolben, ein beleidigter Kessel | `strider-rise` |
+| `strider_pour` | Bauchofen, Warnung und Asche | Warnzeit + 1,09 s | Luftholen, dann Kohlen | `strider-pour` |
+| `strider_clink` | Granate fällt in die Luke | 1,08 s | Klirren, Rollen, Pause | `strider-clink` |
+| `strider_valve` | das Ventil dreht sich | 0,47 s | Quietschen und ein Dampfstoß | `strider-valve` |
+| `strider_boil` | die letzten fünf Sekunden | Warnzeit, meist 5 s | drei Schornsteine pfeifen sich zum Akkord hoch, Nieten fliegen | `strider-boil` |
+| `strider_crockery` | Kessel und Küche brechen auseinander | 4,22 s | Kessel platzt, ab 0,9 s fallen Töpfe und Scherben | `strider-crockery` |
 
 ## Offen
 

@@ -69,28 +69,31 @@ Test: `node tools/invasion/x-bestiary-test.mjs`. Nahaufnahme: `capture-unit.mjs 
 (`--flags` setzt die Kennzeichen).
 
 ## Klänge
-Alle synthetisch, `public/js/invasion/audio/extras/bestiary.js`. Noch von niemandem gehört.
 
-| Name | Rolle | Länge | Stimmung |
-| --- | --- | --- | --- |
-| `bestiarySqueal` | TITHE weicht aus | 0,5 s | überblasene kleine Orgelpfeife, empört |
-| `bestiaryMute` | Pfeife abgeschossen | 0,95 s | letzter Ton rutscht weg |
-| `bestiaryRattle` | Beute im Bauch, alle 0,34 s | 0,3 s | Blechdose mit Münzen |
-| `bestiaryCoin` | Münze landet | 0,3 s | heller Doppelklang |
-| `bestiaryTake` | eigene Münze eingesammelt | 0,2 s | kurze Belohnung |
-| `bestiaryRob` | Beute eingeschaufelt | 0,9 s | zwei Schaufeln, Deckel zu, frecher Pfiff |
-| `bestiaryAway` | entkommen, weit hörbar | 1,1 s | selbstzufriedene Kadenz |
-| `bestiaryBurst` | geplatzt | 1,1 s | Knall, dann Münzregen |
-| `bestiaryBowl` | Kugel trifft jemanden | 0,3 s | dumpfer Schlag, Kegel |
-| `bestiaryKnock` | Kugel gegen Mauer | 0,6 s | Eisen auf Stein |
-| `bestiaryCoil` | Kette zieht sich um einen Turm | 1,5 s | Seil unter Last, Mauerwerk knackt |
-| `bestiarySnap` | Kette reißt | 1,1 s | Peitsche und tiefer Saitenton |
-| `bestiaryBreath` | getarntes MIMIC, alle 3,1 s, nur nah | 2,1 s | Schlafatem in Holz |
-| `bestiaryUnfold` | MIMIC entfaltet sich | 0,9 s | Riegel, Scharnier, Knurren |
-| `bestiaryChomp` | Biss | 0,25 s | Kiefer und Splitter |
-| `bestiaryYelp` | beim Tarnen erwischt | 0,75 s | erschrockenes Jaulen |
+Alle 16 [Rezepte](../../public/js/invasion/audio/extras/bestiary.js) wurden mit Spielwerten gerendert und abgehört.
+11 nutzen die [Klangbank](../audio/invasion-sounds.md#bestiary). Fehlt eine Aufnahme, spielt das vollständige Syntheserezept.
+Bei `Synthese` erzeugt das Spiel den Klang immer selbst.
+Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
+
+| Name | Rolle | Länge | Stimmung | Aufnahmegruppe oder Synthese |
+| --- | --- | --- | --- | --- |
+| `bestiarySqueal` | TITHE weicht aus | 0,48 bis 0,63 s | überblasene kleine Orgelpfeife, empört | `bestiary-squeal` |
+| `bestiaryMute` | Pfeife abgeschossen | 0,95 s | letzter Ton rutscht weg | Synthese |
+| `bestiaryRattle` | Beute im Bauch, alle 0,34 s | 0,4 s | Blechdose mit Münzen | `bestiary-take` |
+| `bestiaryCoin` | Münze landet | 0,34 s | heller Doppelklang | Synthese |
+| `bestiaryTake` | eigene Münze eingesammelt | 0,29 s | kurze Belohnung | `bestiary-take` |
+| `bestiaryRob` | Beute eingeschaufelt | 0,82 s | zwei Griffe ins Geld, Deckel zu | `bestiary-take`, `bestiary-chomp` |
+| `bestiaryAway` | entkommen, weit hörbar | 1,15 s | selbstzufriedene Kadenz | Synthese |
+| `bestiaryBurst` | geplatzt | 1,04 s | Knall, dann Münzregen | `bestiary-burst` |
+| `bestiaryBowl` | Kugel trifft jemanden | 0,34 s | dumpfer Schlag, Kegel | `bestiary-knock` |
+| `bestiaryKnock` | Kugel gegen Mauer | 0,48 s | harter Gehäuseschlag mit Holzanteil | `bestiary-knock` |
+| `bestiaryCoil` | Kette zieht sich um einen Turm | 1,51 s | Seil unter Last, Mauerwerk knackt | `contraptions-creak` |
+| `bestiarySnap` | Kette reißt | 0,9 s | Peitsche und tiefer Saitenton | `bestiary-snap` |
+| `bestiaryBreath` | getarntes MIMIC, alle 3,1 s, nur nah | 2,13 s | Schlafatem in Holz | Synthese |
+| `bestiaryUnfold` | MIMIC entfaltet sich | 1 s | Riegel, Scharnier, Knurren | `bestiary-unfold` |
+| `bestiaryChomp` | Biss | 0,28 s | Kiefer und Splitter | `bestiary-chomp` |
+| `bestiaryYelp` | beim Tarnen erwischt | 0,67 s | erschrockenes Jaulen | Synthese |
 
 ## Offen
 - Nicht mit Menschen gespielt: Trefferquote auf ein fliehendes TITHE und die Häufigkeit gepflanzter MIMICs brauchen ein Gefühl.
 - Allein auf der Karte ist ein TITHE am Kommandoposten kaum einzuholen, wenn man vorn an der Mauer steht. Die Bots schießen mit.
-- Klänge ungehört.

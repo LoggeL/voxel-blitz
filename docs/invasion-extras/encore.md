@@ -69,20 +69,23 @@ Aktion: `inv:x:encore:vote:<encore|home|none|doktrin>`
 
 ## Klänge
 
-Alle synthetisch in `public/js/invasion/audio/extras/encore.js`, noch von niemandem gehört.
+Alle 10 [Rezepte](../../public/js/invasion/audio/extras/encore.js) wurden mit Spielwerten gerendert und abgehört.
+7 nutzen die [Klangbank](../audio/invasion-sounds.md#encore). Fehlt eine Aufnahme, spielt das vollständige Syntheserezept.
+Bei `Synthese` erzeugt das Spiel den Klang immer selbst.
+Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
 
-| Name | Rolle | Länge | Stimmung |
-|---|---|---|---|
-| encoreCards | Karten werden ausgeteilt, Tischglocke | 2,1 s | Büro |
-| encoreStamp | eigene Stimme | 0,2 s | Stempel, trocken |
-| encoreTick | letzte fünf Sekunden | 0,05 s | Metronom aus Holz |
-| encoreDoctrine | Doktrin gilt | 1,3 s | Schreibmaschine, Schublade |
-| encoreAsk | Welle 12 gehalten, Frage | 6 s | stolze Orgelkadenz, die einen Akkord zu früh aufhört |
-| encoreGo | es geht weiter | 5,5 s | Blasebalg, tiefe Pfeifen, Moll |
-| encoreHome | nach Hause | 4,5 s | alter Lastwagen hupt und springt an |
-| encoreApplause | letzte Linie gefallen | 5 s | der Eiserne Chor klatscht höflich |
-| encoreGlass | Turm unter GLASS CANNONS zerspringt | 1,5 s | Gewächshaus |
-| encoreFuse | Ladungen unter SCORCHED EARTH | 4 s | Piepen, das schneller wird |
+| Name | Rolle | Länge | Stimmung | Aufnahmegruppe oder Synthese |
+| --- | --- | --- | --- | --- |
+| `encoreCards` | Karten werden ausgeteilt, Tischglocke | 1,69 s | Büro | `encore-cards` |
+| `encoreStamp` | eigene Stimme | 0,21 s | Stempel, trocken | `calls-slap` |
+| `encoreTick` | letzte fünf Sekunden | 0,08 s | Metronom aus Holz | Synthese |
+| `encoreDoctrine` | Doktrin gilt | 1,37 s | Schreibmaschine, Schublade | Synthese |
+| `encoreAsk` | Welle 12 gehalten, Frage | 5,9 s | stolze Orgelkadenz, die einen Akkord zu früh aufhört | `airship-solo` |
+| `encoreGo` | es geht weiter | 5,42 s | Blasebalg, tiefe Pfeifen, Moll | `encore-go` |
+| `encoreHome` | nach Hause | 4,36 s | alter Lastwagen hupt und springt an | `encore-home` |
+| `encoreApplause` | letzte Linie gefallen | 5,08 s | der Eiserne Chor klatscht höflich | `encore-clap` |
+| `encoreGlass` | Turm unter GLASS CANNONS zerspringt | 1,41 s | Gewächshaus | `encore-glass` |
+| `encoreFuse` | Ladungen unter SCORCHED EARTH | 4,05 s | Piepen, das schneller wird | Synthese |
 
 ## Offen
 

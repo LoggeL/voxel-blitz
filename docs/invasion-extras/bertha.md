@@ -48,24 +48,27 @@ aus dem Leitstand), und eigene Mauern im Ring sind weg. Die SHOVEL-Grube hält a
 
 ## Klänge
 
-Alle synthetisch in `public/js/invasion/audio/extras/bertha.js`, noch von niemandem gehört.
+Alle 12 [Rezepte](../../public/js/invasion/audio/extras/bertha.js) wurden mit Spielwerten gerendert und abgehört.
+9 nutzen die [Klangbank](../audio/invasion-sounds.md#bertha). Fehlt eine Aufnahme, spielt das vollständige Syntheserezept.
+Bei `Synthese` erzeugt das Spiel den Klang immer selbst.
+Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
 
-| Name | Rolle | Länge | Stimmung |
-| --- | --- | --- | --- |
-| berthaReady | geladen, vom Kamm her | 3 s | Dampfhorn in zwei Tönen, Verschluss fällt zu |
-| berthaOptics | Blick durch den Leitstand auf, zu, Granate gewechselt | 0,5 s | Relais und Glas |
-| berthaLay | die Crew richtet | 3 s | Motoren unter Last, Zahnkranz |
-| berthaCount | Zähler 3, 2, 1 | 0,3 s | Feuerglocke im Funk |
-| berthaShot | Abschuss, verzögert | 5 s | dünner Riss, dann rollt es durch das Tal |
-| berthaPass | Granate über dem Kopf | 4 s | Güterzug am Himmel |
-| berthaImpact | HIGH EXPLOSIVE | 6 s | weißer Schlag, Boden sackt weg, Echo |
-| berthaBuried | SHOVEL | 5 s | dumpf, dann rutscht Erde |
-| berthaBell | CHOIRMASTER'S OWN | 7 s | riesige, leicht verstimmte Glocke |
-| berthaRing | zu nah am Einschlag | 2–6 s | Ohrensausen |
-| berthaClods | Erde kommt herunter | 3 s | Brocken ringsum |
-| berthaMove | Stellungswechsel | 3 s, wiederholt | Schienenstöße, Dampf |
+| Name | Rolle | Länge | Stimmung | Aufnahmegruppe oder Synthese |
+| --- | --- | --- | --- | --- |
+| `berthaReady` | geladen, vom Kamm her | 3,04 s | Dampfhorn in zwei Tönen, Verschluss fällt zu | `bertha-ready` |
+| `berthaOptics` | Blick durch den Leitstand auf, zu, Granate gewechselt | 0,81 s | Relais und Glas | Synthese |
+| `berthaLay` | die Crew richtet | Richtzeit + 0,34 s | Motoren unter Last, Zahnkranz | `bertha-lay` |
+| `berthaCount` | Zähler 3, 2, 1 | 0,37 bis 0,61 s | Feuerglocke im Funk | Synthese |
+| `berthaShot` | Abschuss, verzögert | 4,93 s | dünner Riss, dann rollt es durch das Tal | `bertha-shot` |
+| `berthaPass` | Granate über dem Kopf, Durchgang zum berechneten Zeitpunkt | Flugrest, z. B. 4,4 s | Güterzug am Himmel | `bertha-pass` |
+| `berthaImpact` | HIGH EXPLOSIVE | 5,72 s | weißer Schlag, Boden sackt weg, Echo | `bertha-impact` |
+| `berthaBuried` | SHOVEL | 4,43 s | dumpf, dann rutscht Erde | `bertha-buried` |
+| `berthaBell` | CHOIRMASTER'S OWN | 6,5 s | riesige, leicht verstimmte Glocke | `bertha-bell` |
+| `berthaRing` | zu nah am Einschlag | 2 bis 6 s | Ohrensausen | Synthese |
+| `berthaClods` | Erde kommt herunter | Fallzeit, meist 2,6 s | Brocken ringsum | `bertha-clods` |
+| `berthaMove` | Stellungswechsel | 3 s je Fahrtstück | Schienenstöße, Dampf | `bertha-move` |
 
 ## Offen
 
 - Balance ungespielt: Ladegeschwindigkeit und Zahl der Schüsse sind gerechnet, nicht erlebt.
-- Klänge ungehört. Der Leitstand am Controller ist nur gelesen, nicht mit einem Gerät geprobt.
+- Der Leitstand am Controller ist nur gelesen, nicht mit einem Gerät geprobt.
