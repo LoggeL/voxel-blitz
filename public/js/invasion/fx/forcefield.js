@@ -73,7 +73,7 @@ export function create(ctx) {
   const geometry = new THREE.SphereGeometry(1, 28, 16);
   const fields = new Map();   // `${unit}:${zone}` -> { mesh, strength, flare, closed, touched }
   let time = 0;
-  let unitFor = null;
+  let unitFor = null, spare = null;
   // One closure for every zone of the unit being looked at.
   const lost = id => {
     const bit = unitFor.type.zoneBits.get(id);
@@ -165,8 +165,11 @@ export function create(ctx) {
         field.mesh.visible = true;
       }
     },
+    // Kept until dispose: with the last shield its program would go, and the next one compile it again.
+    warm(target) { spare = make(); target.add(spare.mesh); },
     dispose() {
       for (const [key, field] of fields) drop(key, field);
+      spare?.mesh.material.dispose();
       geometry.dispose();
       group.parent?.remove(group);
     },

@@ -402,6 +402,8 @@ export function create(ctx) {
       if ((lastPhase === 'victory' || lastPhase === 'defeat') && state.phase === 'build' && state.wave === 0) shards.clear();
       lastPhase = state.phase ?? null;
     },
+    // The first ring and the first shell of both pools.
+    warm() { telegraphs._take(); projectiles._take(); },
     /** Live counts, for captures and tests. */
     stats() { return { shards: shards.count, flying: shards.moving.length }; },
     onEvent(entry) {
