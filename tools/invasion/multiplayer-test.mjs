@@ -221,6 +221,8 @@ async function main() {
   }
   await Promise.all([A.tp(790, 99), B.tp(790, 108)]);
   const build = (client, at) => client.act(`inv:build:wall:${at.x}:${at.y}:${at.z}:0`);
+  // Without the free standard issue of the front line (15th value of a row).
+  const built = c => (c.structures ?? []).filter(row => !row[14]);
   const at = i => (A.structures ?? []).find(row => row[1] === 'wall' && row[5] === anchors[i].z);
   const both = (what, test) => Promise.all([A.until(what, () => test(A)), B.until(what, () => test(B))]);
   const setSupply = async value => {
@@ -232,7 +234,7 @@ async function main() {
   let mark = A.fx.length;
   build(A, anchors[0]);
   build(B, anchors[1]);
-  await both('two walls', c => c.structures?.length === 2 && c.inv.supply === 1000 - 2 * price);
+  await both('two walls', c => built(c).length === 2 && c.inv.supply === 1000 - 2 * price);
   ok(at(0) && at(1) && !A.refused(mark, 'build').length, 'two players build in the same moment and both walls stand');
   ok(A.inv.supply === B.inv.supply, 'both clients see the same supply');
 
@@ -241,16 +243,16 @@ async function main() {
   build(B, anchors[2]);
   await A.until('one refusal on the shared cell', () => A.refused(mark, 'build').length && at(2));
   await sleep(450);
-  ok(A.refused(mark, 'build').length === 1 && A.structures.length === 3, 'two players on the same cells: one wall, one refusal');
+  ok(A.refused(mark, 'build').length === 1 && built(A).length === 3, 'two players on the same cells: one wall, one refusal');
   ok(A.inv.supply === 1000 - 3 * price, 'the refused build cost nothing');
 
   await setSupply(price);
   mark = A.fx.length;
   build(A, anchors[3]);
   build(B, anchors[4]);
-  await A.until('a supply refusal', () => A.refused(mark, 'build').length && A.structures.length === 4 && A.inv.supply === 0);
+  await A.until('a supply refusal', () => A.refused(mark, 'build').length && built(A).length === 4 && A.inv.supply === 0);
   await sleep(450);
-  ok(A.refused(mark, 'build').length === 1 && A.refused(mark, 'build')[0][3] === 'supply' && A.structures.length === 4,
+  ok(A.refused(mark, 'build').length === 1 && A.refused(mark, 'build')[0][3] === 'supply' && built(A).length === 4,
     'supply for one wall pays for one wall when both ask at once');
 
   const sold = at(1)[0];
@@ -379,10 +381,11 @@ async function main() {
   const defeats = [D, B2].map(c => c.events.filter(e => e.kind === 'match_end'));
   ok(defeats.every(list => list.length === 1 && list[0].winner === 'bravo' && list[0].invasion?.result === 'defeat'), 'losing all five lines ends the match once, as a defeat, for everyone');
   mark = D.fx.length;
-  const left = { supply: D.inv.supply, structures: D.structures.length };
+  const left = { supply: D.inv.supply, ids: new Set(D.structures.map(row => row[0])) };
   D.act(`inv:build:wall:${anchors[2].x}:${anchors[2].y}:${anchors[2].z}:0`);
   await sleep(900);
-  ok(D.inv.supply === left.supply && D.structures.length === left.structures, 'nothing can be built on the result screen');
+  const added = built(D).filter(row => !left.ids.has(row[0]));
+  ok(D.inv.supply === left.supply && !added.length, `${D.inv.supply} of ${left.supply} supply, added ${JSON.stringify(added)}: nothing can be built on the result screen`);
   bug(D.refused(mark, 'build')[0]?.[3] === 'phase', 'and the refusal reaches the player (inv_fx is not flushed during post)',
     'server/modes.js ModeController.tick / invasion/policy.js tick');
   const E = new Client('Echo', { t: 'join', lobby: code, mapCache });

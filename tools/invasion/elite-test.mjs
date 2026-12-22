@@ -76,7 +76,7 @@ for (const def of UNIT_DEFS) {
   near(big[0].half[0], plain[0].half[0] * 1.3, `${def.id} zone size`);
   near(big[0].center[1], plain[0].center[1] * 1.3, `${def.id} zone place`);
   const row = encodeUnit(u);
-  eq(row.length, 12);
+  eq(row.length, u.lean ? 19 : 12); // a deck soldiers can stand on carries its exact pose too
   eq(decodeUnit(row).scale, 1.3, `${def.id} wire scale`);
   for (const zone of u.hpZones) near(u.partHp[zone.id], zone.hp * hpRule * 1.8, `${def.id} part ${zone.id}`);
   clear();

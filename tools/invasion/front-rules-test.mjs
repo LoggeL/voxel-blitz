@@ -110,6 +110,7 @@ eq(policy.emplacements.count, 0, 'and not toward the field guns of lost posts');
 // --- a shut side takes its push's share of the wave with it --------------------------------
 const assault = W => {
   Object.assign(waves, { phase: 'build', wave: W - 1, queue: [], pushLeft: 0, pushCut: 0, introduced: new Set() });
+  policy.extras.get('litany').force(null); // a litany changes the numbers of its wave
   waves._assault(game.now);
 };
 const whole = W => {
