@@ -434,7 +434,7 @@ async function main() {
   await B2.until('the last wave', () => B2.inv.wave === INVASION_RULES.waves && B2.inv.phase === 'assault');
   B2.act('inv:debug:skip');
   await B2.until('the vote on an encore', () => B2.inv.x?.encore?.vote?.kind === 'encore');
-  B2.act('inv:x:encore:vote:0');
+  B2.act('inv:x:encore:vote:home');
   await B2.until('victory', () => B2.match.phase === 'post' && B2.inv.phase === 'victory');
   const win = B2.events.filter(e => e.kind === 'match_end').at(-1);
   ok(win?.winner === 'alpha' && win.invasion?.result === 'victory', 'clearing wave 12 ends the match as a victory');

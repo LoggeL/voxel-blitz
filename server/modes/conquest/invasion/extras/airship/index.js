@@ -14,7 +14,9 @@ export function create(policy) {
 
   function plan() {
     rand = mulberry32(((policy.waves?.seed ?? policy.matchSeed ?? 1) ^ 0x3e7e5) >>> 0);
-    waves = A.waves.map(row => row[Math.floor(rand() * row.length)]);
+    // Not in the wave of the walking kitchen (extras/strider): one giant at a time.
+    const kitchen = policy.extras?.get('strider')?.waveOf?.();
+    waves = A.waves.map(row => { const free = row.filter(n => n !== kitchen); return free[Math.floor(rand() * free.length)]; });
   }
 
   function launch() {

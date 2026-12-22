@@ -20,11 +20,12 @@ const eq = (a, b, label) => { assert.deepEqual(a, b, label); checks++; };
 {
   const seen = new Set();
   for (let seed = 1; seed <= 60; seed++) {
-    const ship = create({ waves: { seed }, units: {} });
+    const kitchen = AIRSHIP.waves[1][seed % 3], ship = create({ waves: { seed }, units: {}, extras: { get: id => (id === 'strider' ? { waveOf: () => kitchen } : null) } });
     ship.reset();
     ship.onWave(1, 'build');
     const [a, b] = ship.waves;
     ok(AIRSHIP.waves[0].includes(a) && AIRSHIP.waves[1].includes(b), `seed ${seed}: once early, once late`);
+    ok(b !== kitchen, `seed ${seed}: not in the wave of the walking kitchen`);
     seen.add(a); seen.add(b);
   }
   eq(seen.size, AIRSHIP.waves.flat().length, 'every one of its waves comes up');
