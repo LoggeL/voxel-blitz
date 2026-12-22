@@ -81,7 +81,8 @@ function build(kit) {
 }
 
 function pose(p, u, t) {
-  const flags = u.flags ?? 0, d = u.data, dt = A.clamp01(t - (d.t ?? t));
+  // Without a row (the codex) it is the one that leads.
+  const flags = u.flags ?? MARK_A, d = u.data, dt = A.clamp01(t - (d.t ?? t));
   d.t = t;
   const open = u.state === S.SPECIAL ? 0.75 + 0.25 * Math.sin(t * 9 + u.seed * 6) : u.state === S.STAGGER ? 1 : u.state === S.WINDUP ? 0.3 : 0;
   d.open = (d.open ?? 0) + (open - (d.open ?? 0)) * Math.min(1, dt * 7);

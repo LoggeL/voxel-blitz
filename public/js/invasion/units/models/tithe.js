@@ -118,7 +118,7 @@ function build(kit) {
 }
 
 function pose(p, u, t) {
-  const g = A.gait(u, STRIDE), loaded = ((u.flags ?? 0) & MARK_A) !== 0, lame = u.lost('legs');
+  const g = A.gait(u, STRIDE), loaded = ((u.flags ?? MARK_A) & MARK_A) !== 0, lame = u.lost('legs');
   const run = loaded && u.state === S.MOVE ? g.k : 0, flinch = A.flinch(u);
   if (!loaded) p.hide('heap');
   p.glow('heap', 0.8 + 0.35 * Math.sin(t * 7 + u.seed * 9));

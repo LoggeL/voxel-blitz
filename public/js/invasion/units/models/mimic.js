@@ -50,13 +50,13 @@ function build(kit) {
   ];
 
   // ---- the sandbags: two rows below, the rest above the mouth
-  const tones = [0xa08c5e, 0x8d7a4f, 0xb9a374];
-  const bag = (x, h, z, i, roll = 0) => sand(geo.sphere(0.5, { scale: [0.62, 0.35, 0.5], at: [x, h + 0.165 + UP, z], rot: [0, 0, roll], seg: [10, 6] }), tones[(i * 7) % 3], 0.92 + (i % 4) * 0.05);
+  const tones = [0xa08c5e, 0x8d7a4f, 0xb9a374], CORE = [0.12, 0.34, 0.56];
+  const bag = (x, h, z, i, roll = 0) => sand(geo.sphere(0.5, { scale: [0.62, 0.35, 0.5], at: [x, h + 0.165 + UP, z], rot: [0, 0, roll], seg: [10, 6] }), tones[(i * 7) % 3], 0.7 + (i % 4) * 0.04);
   const row = (h, off, z, n = 4) => Array.from({ length: n }, (_, i) => bag(-0.75 + i * 0.5 + off, h, z, i + Math.round(h * 9) + (z > 0 ? 2 : 0), 0.04 * ((i % 3) - 1)));
-  const bagsLow = [row(0, 0, -0.42), row(0, 0, 0.42), row(0.33, 0.12, -0.42), row(0.33, -0.1, 0.42),
-    sand(geo.box(1.86, 0.66, 0.74, { at: [0, 0.33 + UP, 0], bevel: 0.1 }), 0x6f6040, 0.8)];
-  const bagsTop = [row(0.68, 0, -0.4), row(0.68, 0.06, 0.4), row(0.86, 0.1, 0, 4),
-    sand(geo.box(1.8, 0.3, 0.74, { at: [0, 0.85 + UP, 0], bevel: 0.1 }), 0x6f6040, 0.8)];
+  const bagsLow = [row(0, 0, -0.49), row(0, 0, 0.49), row(0.33, 0.12, -0.49), row(0.33, -0.1, 0.49),
+    CORE.map(h => sand(geo.box(1.98, 0.2, 0.98, { at: [0, h + UP, 0], bevel: 0.03 }), 0x5a3d22, 0.62)), sand(geo.box(1.9, 0.66, 0.92, { at: [0, 0.33 + UP, 0], bevel: 0.03 }), 0x2c1d10, 0.7)];
+  const bagsTop = [row(0.67, 0, -0.49), row(0.67, 0.06, 0.49), row(0.93, 0.1, 0, 4),
+    sand(geo.box(1.98, 0.2, 0.98, { at: [0, 0.89 + UP, 0], bevel: 0.03 }), 0x5a3d22, 0.62), sand(geo.box(1.9, 0.18, 0.92, { at: [0, 0.8 + UP, 0], bevel: 0.03 }), 0x2c1d10, 0.7)];
 
   // ---- what is inside
   const Z = 0.45, mouth = SEAM + UP;
