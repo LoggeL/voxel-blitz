@@ -18,8 +18,9 @@ import { isBattlefieldMap, BATTLEFIELD_INFO, BATTLEFIELD_MAP_IDS } from '../shar
 import { warmStructureTemplates } from './sim/structure.js';
 import { afterRoomTick } from './game.js';
 import { prepareBattlefield, prepareBattlefieldAsync, warmConquestRoom, warmGroundGrids } from './boot-warmup.js';
-import { coalesceTick, resetHeldTicks, tickSent, tickSettled } from './protocol/tick-backlog.js';
+import { coalesceTick, linkMeasured, resetHeldTicks, tickSent, tickSettled, ticksRead } from './protocol/tick-backlog.js';
 import { serializeTick, tickTextFor } from './protocol/snapshot.js';
+import { SNAPSHOT_RATES } from '../shared/networking.js';
 import { TICK_MS, parseAdmissionFrame, parseBuyFrame, parseConquestIntent, parseTitanfallIntent, sanitizeName } from './protocol/admission.js';
 
 const MAX_CONNECTIONS = 256;
@@ -116,10 +117,44 @@ async function main() {
     }
   }
 
-  // One tick snapshot reaches every member of a room; serialize it once. Each
-  // recipient's text differs only in its own row, which keeps the owner-only
-  // fields stripped from everyone else's (snapshot.js OWNER_ONLY_FIELDS).
+  // One tick snapshot reaches every member of a room; serialize it once per
+  // snapshot its recipients were sent before (null: in full). Each recipient's
+  // text differs only in its own row, which keeps the owner-only fields
+  // stripped from everyone else's (snapshot.js OWNER_ONLY_FIELDS).
   const payloadCache = new WeakMap();
+
+  function tickText(c, tick) {
+    const before = c.tickDiffs ? c.lastTick ?? null : null;
+    let variants = payloadCache.get(tick);
+    if (!variants) payloadCache.set(tick, variants = new Map());
+    let serialized = variants.get(before);
+    if (!serialized) variants.set(before, serialized = serializeTick(tick, before));
+    const text = tickTextFor(serialized, c.id);
+    if (c.tickDiffs) c.lastTick = tick;
+    return text;
+  }
+
+  function sendTick(c, tick) {
+    // A client that is behind skips this one; its deltas ride along with the
+    // next snapshot sent.
+    const out = c.ws.readyState === WebSocket.OPEN ? coalesceTick(c, tick) : tick;
+    if (out === null) {
+      // Held edits have not reached ws.bufferedAmount yet. If even the
+      // deltas exceed a sendable frame, reconnect for a fresh map rather
+      // than growing the queue or silently discarding part of the world.
+      if (c.heldTick.bytes <= MAX_QUEUED_BYTES) return true;
+      const heldBytes = c.heldTick.bytes;
+      resetHeldTicks(c);
+      terminateClient(c, `send queue full (${heldBytes} B held)`);
+      return false;
+    }
+    let text;
+    try { text = tickText(c, out); } catch { return false; }
+    tickSent(c);
+    if (sendFrame(c, text, tickSettled)) return true;
+    tickSettled(c);
+    return false;
+  }
 
   // `source` is the authoritative tick behind a per-recipient view (TTT hides
   // kill events from players); rewards are always observed on the full tick.
@@ -141,39 +176,10 @@ async function main() {
       c.careerErrorLogged = true;
     }
     if (obj.t === 'welcome' || obj.t === 'lobbyConfig') resetHeldTicks(c);
-    if (obj.t === 'tick') {
-      // Backpressure: a client whose earlier snapshots are still in flight
-      // skips this one; its deltas ride along with the next snapshot sent.
-      const out = c.ws.readyState === WebSocket.OPEN ? coalesceTick(c, obj) : obj;
-      if (out === null) {
-        // Held edits have not reached ws.bufferedAmount yet. If even the
-        // deltas exceed a sendable frame, reconnect for a fresh map rather
-        // than growing the queue or silently discarding part of the world.
-        if (c.heldTick.bytes <= MAX_QUEUED_BYTES) return true;
-        const heldBytes = c.heldTick.bytes;
-        resetHeldTicks(c);
-        terminateClient(c, `send queue full (${heldBytes} B held)`);
-        return false;
-      }
-      if (out !== obj) {
-        let merged;
-        try { merged = tickTextFor(serializeTick(out), c.id); } catch { return false; }
-        tickSent(c);
-        if (sendFrame(c, merged, tickSettled)) return true;
-        tickSettled(c);
-        return false;
-      }
-    }
-    let payload = payloadCache.get(obj);
-    if (payload === undefined) {
-      try { payload = obj.t === 'tick' ? serializeTick(obj) : JSON.stringify(obj); } catch { return false; }
-      if (obj.t === 'tick') payloadCache.set(obj, payload);
-    }
-    if (obj.t !== 'tick') return sendFrame(c, payload);
-    tickSent(c);
-    if (sendFrame(c, tickTextFor(payload, c.id), tickSettled)) return true;
-    tickSettled(c);
-    return false;
+    if (obj.t === 'tick') return sendTick(c, obj);
+    // Titanfall's self frame belongs to the tick before it: skipped along with it.
+    if (obj.t === 'tfs' && c.heldTick) return true;
+    try { return sendFrame(c, JSON.stringify(obj)); } catch { return false; }
   }
 
   const manager = new LobbyManager({
@@ -322,6 +328,7 @@ async function main() {
       if (meta.pingSentAt != null && payload.toString() === meta.pingPayload) {
         const player = meta.room?.engine?.entities.get(meta.id);
         meta.ping = Math.max(0, Math.round(performance.now() - meta.pingSentAt));
+        linkMeasured(meta, meta.ping);
         meta.pingMeasuredAt = performance.now();
         meta.pingSequence = (meta.pingSequence || 0) + 1;
         if (player) player.ping = meta.ping;
@@ -438,6 +445,14 @@ async function main() {
       try { msg = JSON.parse(data.toString('utf8')); } catch { return; }
       if (!msg || typeof msg.t !== 'string') return;
 
+      if (msg.ack !== undefined) ticksRead(meta, msg.ack);
+      // How this client takes its snapshots: as diffs, at a rate, read so far (`ack`).
+      if (msg.t === 'net') {
+        if (msg.diff === true) meta.tickDiffs = true;
+        if (SNAPSHOT_RATES.includes(msg.hz)) meta.snapshotHz = msg.hz;
+        return;
+      }
+
       // A host switching the lobby to a map that is not prepared yet waits for it,
       // and this client's later messages (a START) keep their place behind it.
       if (msg.t !== 'ping') {
@@ -458,7 +473,8 @@ async function main() {
       try {
         if (msg.t === 'ping') {
           if (Number.isSafeInteger(msg.nonce)) {
-            const pong = { t: 'pong', nonce: msg.nonce };
+            // `link`: the round trip the browser's network stack answers by itself.
+            const pong = { t: 'pong', nonce: msg.nonce, ...(meta.ping != null ? { link: meta.ping } : {}) };
             const at = performance.now();
             if (msg.diagnostics === true && (meta.lastDiagnosticsAt == null || at - meta.lastDiagnosticsAt >= 1000)) {
               pong.diagnostics = diagnostics.read(meta, at);

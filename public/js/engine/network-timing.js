@@ -1,9 +1,11 @@
-import { NETWORK_PRESENTATION } from '../../../shared/networking.js';
+import { NETWORK_PRESENTATION, SNAPSHOT_RATES } from '../../../shared/networking.js';
 
 const DEFAULT_TICK_RATE = 60;
 const ARRIVAL_HISTORY = 48;
 const PING_HISTORY = 60;
 const MAX_CLOCK_ADJUST_PER_TICK_MS = 2;
+/** The 60 Hz step the per-packet smoothing below was tuned for. */
+const STEP_MS = 1000 / DEFAULT_TICK_RATE;
 /** A room that runs slower than real time: this far behind the page clock for this many packets in a row. */
 const SLOW_ROOM_LAG_MS = 90;
 const SLOW_ROOM_PACKETS = 12;
@@ -19,6 +21,42 @@ function percentile95(values, scratch) {
 }
 
 /**
+ * The snapshot rate that suits this computer, from the time between its frames. A page
+ * that draws 20 frames a second gains nothing from 60 snapshots, only the work.
+ * A slower rate comes after two slow seconds, a faster one after four good ones.
+ */
+export class SnapshotRate {
+  constructor() { this.reset(); }
+
+  reset() {
+    this.hz = SNAPSHOT_RATES[0];
+    this.frameMs = 0;
+    this._frameAt = null;
+    this._since = null;
+  }
+
+  /** One drawn frame; true when the rate to ask for has changed. */
+  frame(atMs) {
+    const gap = this._frameAt === null ? Infinity : atMs - this._frameAt;
+    if (!(gap > 0)) return false;
+    this._frameAt = atMs;
+    // A gap that long is a hidden tab or a load, not a slow computer.
+    if (gap > 1000) { this._since = null; return false; }
+    this.frameMs = this.frameMs === 0 ? gap : this.frameMs + (gap - this.frameMs) * Math.min(1, gap / 500);
+    const [fast, half, third] = SNAPSHOT_RATES, ms = this.frameMs;
+    const next = this.hz === fast ? (ms > 25 ? half : fast)
+      : this.hz === half ? (ms > 55 ? third : ms < 20 ? fast : half)
+        : (ms < 40 ? half : third);
+    if (next === this.hz) { this._since = null; return false; }
+    this._since ??= atMs;
+    if (atMs - this._since < (next < this.hz ? 2000 : 4000)) return false;
+    this._since = null;
+    this.hz = next;
+    return true;
+  }
+}
+
+/**
  * Owns transport timing only: measured RTT, arrival jitter and the adaptive
  * snapshot-buffer target. It has no WebSocket or rendering dependencies, so
  * deterministic contracts can feed it synthetic packet schedules.
@@ -31,6 +69,12 @@ export class NetworkTiming {
       jitterMs: { enumerable: true, get: () => Math.round(this.jitterMs) },
       bufferMs: { enumerable: true, get: () => Math.round(this.interpolationDelayMs) },
       pingHistory: { enumerable: true, get: () => this.pingHistory },
+      // The two halves of pingMs: the line (answered by the browser's network stack, null until
+      // the server has measured it), and how long messages wait for this page's main thread.
+      linkMs: { enumerable: true, get: () => this.linkMs === null ? null : Math.round(this.linkMs) },
+      queueMs: { enumerable: true, get: () => this.queueMs === null ? null : Math.round(this.queueMs) },
+      // Snapshots read per second.
+      snapshotHz: { enumerable: true, get: () => this.intervalMs > 0 ? Math.round(1000 / this.intervalMs) : null },
     });
     this.reset(tickRate);
   }
@@ -40,10 +84,14 @@ export class NetworkTiming {
       ? tickRate
       : DEFAULT_TICK_RATE;
     this.rttMs = 0;
+    this.linkMs = null;
+    this.queueMs = null;
+    this.intervalMs = 0;
     this.jitterMs = 0;
     this.interpolationDelayMs = NETWORK_PRESENTATION.defaultBufferMs;
     this.pingHistory = Object.freeze([]);
     this._lastArrival = null;
+    this._stepMs = null;
     this._arrivalJitter = [];
     this._jitterScratch = [];
     this._pendingPings = new Map();
@@ -57,15 +105,18 @@ export class NetworkTiming {
     return this._readModel;
   }
 
-  recordArrival(atMs) {
+  /** `stepMs`: room time since the snapshot before (the client may take every second or third tick, or a merged one). */
+  recordArrival(atMs, stepMs = 0) {
     if (!Number.isFinite(atMs)) return this.interpolationDelayMs;
     const previous = this._lastArrival;
     this._lastArrival = atMs;
     if (previous === null) return this.interpolationDelayMs;
 
-    const expected = 1000 / this.tickRate;
+    const expected = stepMs > 0 && stepMs < 500 ? stepMs : 1000 / this.tickRate;
     const spacing = atMs - previous;
     if (!Number.isFinite(spacing) || spacing < 0 || spacing > 2000) return this.interpolationDelayMs;
+    this.intervalMs = this.intervalMs === 0 ? spacing : this.intervalMs + (spacing - this.intervalMs) * 0.04;
+    this._stepMs = this._stepMs === null ? expected : this._stepMs + (expected - this._stepMs) * 0.25;
     this._arrivalJitter.push(Math.abs(spacing - expected));
     if (this._arrivalJitter.length > ARRIVAL_HISTORY) this._arrivalJitter.shift();
 
@@ -74,7 +125,7 @@ export class NetworkTiming {
       ? robustJitter
       : this.jitterMs * 0.82 + robustJitter * 0.18;
     const target = clamp(
-      expected * 1.35 + robustJitter * 2.4,
+      this._stepMs * 1.35 + robustJitter * 2.4,
       NETWORK_PRESENTATION.minBufferMs,
       NETWORK_PRESENTATION.maxBufferMs,
     );
@@ -93,6 +144,7 @@ export class NetworkTiming {
    * An overloaded room falls behind by more than 2 ms per packet, for good: the
    * page clock would run seconds ahead of the newest snapshot. A lag that lasts
    * lifts the limit; a single late packet does not.
+   * Rates are per 60 Hz step: a packet that covers three steps corrects three times.
    */
   mapServerTime(serverAtMs, arrivalAtMs) {
     if (!Number.isFinite(serverAtMs) || !Number.isFinite(arrivalAtMs)) return arrivalAtMs;
@@ -104,11 +156,12 @@ export class NetworkTiming {
       this._lagging = 0;
     } else {
       const error = sampledOffset - this._serverClockOffsetMs;
+      const steps = clamp((serverAtMs - this._lastServerTimeMs) / STEP_MS, 1, 6);
       this._lagging = error > SLOW_ROOM_LAG_MS ? this._lagging + 1 : 0;
       const correction = clamp(
-        error * 0.08,
-        -MAX_CLOCK_ADJUST_PER_TICK_MS,
-        this._lagging >= SLOW_ROOM_PACKETS ? Infinity : MAX_CLOCK_ADJUST_PER_TICK_MS,
+        error * 0.08 * steps,
+        -MAX_CLOCK_ADJUST_PER_TICK_MS * steps,
+        this._lagging >= SLOW_ROOM_PACKETS ? Infinity : MAX_CLOCK_ADJUST_PER_TICK_MS * steps,
       );
       this._serverClockOffsetMs += correction;
     }
@@ -135,15 +188,22 @@ export class NetworkTiming {
     return true;
   }
 
-  resolvePong(nonce, atMs) {
+  /** `linkMs`: the server's own measurement of the line, when the pong carries one. */
+  resolvePong(nonce, atMs, linkMs = null) {
     const sentAt = this._pendingPings.get(nonce);
     if (!Number.isFinite(sentAt) || !Number.isFinite(atMs)) return null;
     this._pendingPings.delete(nonce);
     const sample = clamp(atMs - sentAt, 0, 5000);
     if (!Number.isFinite(sample)) return null;
     this.rttMs = this.rttMs === 0 ? sample : this.rttMs * 0.74 + sample * 0.26;
+    const link = Number.isFinite(linkMs) && linkMs >= 0 ? Math.min(linkMs, sample) : null;
+    if (link !== null) {
+      this.linkMs = this.linkMs === null ? link : this.linkMs * 0.5 + link * 0.5;
+      this.queueMs = this.queueMs === null ? sample - link : this.queueMs * 0.5 + (sample - link) * 0.5;
+    }
+    // The history the HUD draws is the line's.
     const history = this.pingHistory.slice(-(PING_HISTORY - 1));
-    history.push(Math.round(sample));
+    history.push(Math.round(link ?? sample));
     this.pingHistory = Object.freeze(history);
     return sample;
   }

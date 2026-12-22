@@ -219,13 +219,15 @@ async function main() {
         await sleep(1500);
         if (shooting) await fire(true);
         await ev(`window.__perf.start('run')`); await sleep(SECONDS * 1000); scene.throttled = await ev('window.__perf.stop()');
+        // A backlog of messages shows here long before it shows anywhere else (docs/performance.md).
+        scene.throttled.net = await ev(`(() => { const n = window.__vb.stats.network; return n ? { ...n, pingHistory: n.pingHistory.slice(-12) } : { pingMs: window.__vb.stats.ping }; })()`);
         if (shooting) await fire(false);
         await page.send('Emulation.setCPUThrottlingRate', { rate: 1 });
       }
       const s = await ev(`(() => { const s = window.__vb.stats; return { wave: s.invasion?.state?.wave, phase: s.invasion?.state?.phase, geometries: s.geometries, textures: s.textures, heapMB: Math.round(performance.memory.usedJSHeapSize / 1e6), sceneObjects: s.sceneObjects, view: s.invasion?.view }; })()`);
       Object.assign(scene, { info: s });
       const f = scene.free, t = scene.throttled, c = scene.calls.perFrame;
-      log(`${name}: ${f.units} units | fps ${f.fps} cpu ${f.cpu.mean}/${f.cpu.p95} ms | gpu ${scene.gpuPass?.gpu?.mean ?? '-'} ms | ${c.draws} draws ${Math.round(c.triangles / 1000)}k tris ${c.uploadKB} KB up | ${f.wireKBs} KB/s wire | x${THROTTLE}: fps ${t?.fps ?? '-'} cpu ${t?.cpu.mean ?? '-'}/${t?.cpu.p95 ?? '-'} p95 gap ${t?.gap.p95 ?? '-'}`);
+      log(`${name}: ${f.units} units | fps ${f.fps} cpu ${f.cpu.mean}/${f.cpu.p95} ms | gpu ${scene.gpuPass?.gpu?.mean ?? '-'} ms | ${c.draws} draws ${Math.round(c.triangles / 1000)}k tris ${c.uploadKB} KB up | ${f.wireKBs} KB/s wire | x${THROTTLE}: fps ${t?.fps ?? '-'} cpu ${t?.cpu.mean ?? '-'}/${t?.cpu.p95 ?? '-'} p95 gap ${t?.gap.p95 ?? '-'} ping ${t?.net?.pingMs ?? '-'} msg/s ${t?.messagesPerS ?? '-'}`);
     };
 
     await base0();

@@ -16,7 +16,8 @@ import {
 } from '../../../shared/grenade-rules.js';
 import { CONQUEST_CONTRACT_VERSION } from '../../../shared/conquest-contract.js';
 import { TITANFALL_CONTRACT_VERSION } from '../../../shared/titan-contract.js';
-import { NetworkTiming } from './network-timing.js';
+import { applyTickDiff } from '../../../shared/networking.js';
+import { NetworkTiming, SnapshotRate } from './network-timing.js';
 import {
   findSnapshotWindow,
   sampleRemoteTransform,
@@ -50,6 +51,22 @@ const immutableWireCopy = (value) => {
   }
   return value;
 };
+
+/**
+ * Freeze a parsed message in place, all the way down: nobody else holds it, so a tick needs no
+ * copy. What is frozen already (the unchanged parts of a tick diff) was frozen here before.
+ */
+function freezeWire(value) {
+  if (value === null || typeof value !== 'object' || Object.isFrozen(value)) return value;
+  for (const key in value) {
+    const child = value[key];
+    if (child !== null && typeof child === 'object') freezeWire(child);
+  }
+  return Object.freeze(value);
+}
+
+/** Without input frames to carry it, the count of ticks read goes out by itself this often at most. */
+const ACK_GAP_MS = 40;
 
 /** Timestamp seam: performance.now() when present, Date.now() otherwise. */
 const now = () =>
@@ -250,6 +267,11 @@ export class NetClient {
     this.spawn = null;
     this.dirty = false;          // true once the connection died post-welcome
     this._timing = new NetworkTiming({ tickRate: this.tickRate });
+    this._rate = new SnapshotRate();
+    /** The tick read last (a diff builds on it), how many were read on this socket, and when the server was told. */
+    this._tickBase = null;
+    this._ticksRead = 0;
+    this._ackAt = -Infinity;
     this._playerIndexes = new WeakMap();
     this._snapshotWindow = [null, null];
     this._pingNonce = 0;
@@ -285,6 +307,7 @@ export class NetClient {
 
   /** Backward-compatible measured round-trip time in milliseconds. */
   get ping() { return this._timing.rttMs; }
+  /** `{ pingMs, linkMs, queueMs, jitterMs, bufferMs, snapshotHz, pingHistory }` (network-timing.js). */
   get networkStats() { return this._timing.readModel; }
 
   setDiagnosticsEnabled(enabled) { this._diagnosticsEnabled = enabled === true; }
@@ -383,6 +406,10 @@ export class NetClient {
     this._drainState.seq = -1;
     this._drainState.snapSeq = -1;
     this._timing.reset(this.tickRate);
+    this._rate.reset();
+    this._tickBase = null;
+    this._ticksRead = 0;
+    this._ackAt = -Infinity;
     this._playerIndexes = new WeakMap();
     this._pingNonce = 0;
     this._seq = 0;
@@ -637,7 +664,10 @@ export class NetClient {
       medkitId: input.medkitId || 0,
       cancelMedkit: !!input.cancelMedkit,
       viewAge: Math.round(this._timing.interpolationDelayMs + this._timing.rttMs),
+      // Ticks read so far: the server sends no more than this page keeps up with.
+      ack: this._ticksRead,
     };
+    this._ackAt = now();
     for (const field of ['vehicleThrottle', 'vehicleSteer', 'vehicleLift', 'vehicleRudder']) {
       if (Number.isFinite(input[field])) msg[field] = Math.max(-1, Math.min(1, input[field]));
     }
@@ -832,6 +862,7 @@ export class NetClient {
    */
   interpolate(renderNowMs, delayMs = this._timing.interpolationDelayMs) {
     const snaps = this.latestSnapshots;
+    if (this._rate.frame(renderNowMs)) this._sendJson({ t: 'net', hz: this._rate.hz });
     // All snapshots now live on the local performance clock (see _onTick).
     const target = renderNowMs - delayMs;
     const players = new Map();
@@ -938,6 +969,7 @@ export class NetClient {
         this._timing.reset(this.tickRate);
         this.spawn = w.spawn;
         this._applyBlockDamage(w.blockDamage, true);
+        this._sendJson({ t: 'net', diff: true, ack: this._ticksRead });
         this._startPing(this.ws, this._sessionGeneration);
         this._emit('welcome', w);
         break;
@@ -984,7 +1016,7 @@ export class NetClient {
         break;
       case 'pong': {
         const atMs = now();
-        const rttMs = this._timing.resolvePong(msg.nonce, atMs);
+        const rttMs = this._timing.resolvePong(msg.nonce, atMs, msg.link);
         if (rttMs !== null || this._diagnosticsEnabled) this._emit('latency', {
           nonce: msg.nonce, atMs, rttMs,
           server: msg.diagnostics ? immutableWireCopy(msg.diagnostics) : null,
@@ -1023,19 +1055,27 @@ export class NetClient {
 
   _onTick(msg) {
     const recvLocal = now();
+    this._ticksRead++;
+    if (recvLocal - this._ackAt >= ACK_GAP_MS && this._sendJson({ t: 'net', ack: this._ticksRead })) this._ackAt = recvLocal;
+    if (msg.d) {
+      if (!this._tickBase) return;
+      msg = applyTickDiff(this._tickBase, msg);
+    }
+    const step = msg.now - this._tickBase?.now;
+    this._tickBase = msg;
     // Single-timeline rule: bracket search, blending and event draining live
     // on the local performance clock. The room's fixed-step `msg.now` is
     // mapped into that clock without inheriting packet-arrival compression.
-    this._timing.recordArrival(recvLocal);
+    this._timing.recordArrival(recvLocal, step);
 
     const rows = Array.isArray(msg.players) ? msg.players : [];
     const serverNow = Number(msg.now);
     const mappedNow = this._timing.mapServerTime(serverNow, recvLocal);
-    const snapshot = immutableWireCopy({
+    const snapshot = freezeWire({
       ...msg,
       serverNow: Number.isFinite(serverNow) ? serverNow : null,
       now: mappedNow,
-      players: rows.filter((row) => row && typeof row === 'object'),
+      players: rows.every((row) => row && typeof row === 'object') ? rows : rows.filter((row) => row && typeof row === 'object'),
       match: msg.match && typeof msg.match === 'object' ? msg.match : null,
       recvLocalMs: recvLocal,
       snapSeq: this._snapSeq++,

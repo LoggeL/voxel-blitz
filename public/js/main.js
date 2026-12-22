@@ -38,6 +38,7 @@ import { footstepSurfaceAt } from './audio/footsteps.js';
 import { Session } from './session/session.js';
 import { aimAssistStrength } from './player/aim-assist.js';
 import { smokeBlocksSight, copySmokeFields } from '../../shared/smoke-rules.js';
+import { mergeTicks } from '../../shared/networking.js';
 import { fwdFromAngles } from './util/look.js';
 import { nowMs } from './util/math.js';
 import { GRENADE_TYPES, GRENADE_TYPE_IDS, grenadeEffectRadius, grenadeThrowFuseMs } from '../../shared/grenade-rules.js';
@@ -124,6 +125,8 @@ class Game {
     this.serverNow = null;
     this._lastConsumedSnapSeq = null;
     this._pendingAuthoritativeSnapshots = [];
+    /** Live snapshots since the last frame: it takes them as one (receiveTick). */
+    this._receivedTicks = [];
     this._bootBlockDeltas = null;
     this._postFrame = { time: 0, panic: 0, pain: 0, scopeActive: false };
     this._padScoreboard = false;
@@ -278,7 +281,7 @@ class Game {
           this.feedback?.handleEvent(event);
         },
         onRunEvent: (event) => this.runHud?.handleEvent(event),
-        onTick: (snapshot, phase) => this.handleTick(snapshot, phase),
+        onTick: (snapshot, phase) => this.receiveTick(snapshot, phase),
         onGameplayInputDisabled: () => {
           this.player?.setGameplayInputEnabled(false);
           this.weapon?.clearIntents();
@@ -886,6 +889,24 @@ class Game {
     if (!victim || victim.bot) return;
     if (this.selfRow?.team && victim.team === this.selfRow.team) return;
     this.rig?.noteKill?.(event.w, event.hs === true);
+  }
+
+  /**
+   * A live match takes the snapshots that arrive between two frames as one: the newest state
+   * with every event and block edit. On a slow computer that is several per frame. A tab
+   * without frames gets them in batches.
+   */
+  receiveTick(snapshot, phase) {
+    if (!this.running || phase !== 'live') { this.handleTick(snapshot, phase); return; }
+    this._receivedTicks.push(snapshot);
+    if (document.hidden || this._receivedTicks.length >= 30) this.consumeReceivedTicks();
+  }
+
+  consumeReceivedTicks() {
+    const ticks = this._receivedTicks;
+    if (!ticks?.length) return;
+    this._receivedTicks = [];
+    try { this.handleTick(mergeTicks(ticks)); } catch (error) { console.error(error); }
   }
 
   handleTick(snapshot, phase = this.session.phase) {
@@ -1520,6 +1541,8 @@ class Game {
     if (!this.running || generation !== this._loopGeneration) return;
     this._rafId = requestAnimationFrame(at => { this._rafId = 0; this.loop(generation, at); });
     const cpuStart = performance.now();
+    this.consumeReceivedTicks();
+    if (!this.running) return;
     const renderFrame = this.frameRate.begin(frameAt, document.hidden);
     if (renderFrame) this.adaptResolution(frameAt);
     const frameDt = Math.min(0.25, this.clock.getDelta());
@@ -2047,6 +2070,7 @@ class Game {
     sfx.stopPainMoans();
     sfx.setWorld(null);
     this._pendingAuthoritativeSnapshots = [];
+    this._receivedTicks = [];
     this._bootBlockDeltas = null;
     this._lastConsumedSnapSeq = null;
     this.titanfall?.dispose(); this.titanfall = null;
@@ -2269,6 +2293,7 @@ window.__vb = {
         ? Math.round(performance.now() - (snapshots[snapshots.length - 1].recvLocalMs || 0))
         : null,
       ping: Math.round(game.net?.ping || 0),
+      network: game.net ? { ...game.net.networkStats } : null,
       avatars: game.roster?.size || 0,
       chunks: game.worldview?.chunkStore.stats || null,
       structure: game.structureFx?.stats ?? null,
