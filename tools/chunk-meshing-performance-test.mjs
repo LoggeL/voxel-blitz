@@ -284,3 +284,44 @@ for (const kind of ['intact-floor', 'chipped-floor', 'mixed-materials']) {
     store.dispose();
   }
 }
+
+// --- Far chunks draw in merged squares; an edit or the viewer coming near brings their own meshes back at once ---
+{
+  const dims = { sx: 1024, sy: 32, sz: 1024 };
+  const cells = new Map([['520,1,520', STONE]]);
+  const block = (x, y, z) => (x < 0 || z < 0 || x >= dims.sx || z >= dims.sz ? AIR : y <= 0 ? STONE : cells.get(`${x},${y},${z}`) ?? (y === 1 && !(x % 7) && !(z % 5) ? LEAVES : AIR));
+  const store = new ChunkStore(new THREE.Scene(), atlas, block, undefined, dims, {
+    mapId: 'frontier', streamRange: { minRadius: 8, initialRadius: 8, maxRadius: 8 },
+  });
+  const origNow = globalThis.performance.now.bind(globalThis.performance);
+  let clock = 0;
+  globalThis.performance.now = () => clock;
+  try {
+    store.setViewPosition({ x: 520, z: 520 }, { ensureNear: false });
+    while (store.loadQueue.length) { store.update(); clock += 16; }
+    const own = () => [...store.chunks.values()].flatMap((rec) => rec.meshes);
+    const drawn = () => [...own().filter((mesh) => mesh.visible), ...store.regions.group.children];
+    const triangles = (meshes) => meshes.reduce((sum, mesh) => sum + mesh.geometry.index.count / 3, 0);
+    const all = triangles(own());
+    for (let i = 0; i < 40; i++) { clock += 100; store.update(); }
+    const joined = store.regions.stats.joined;
+    assert.ok(joined >= 12 && drawn().length < own().length / 3, `most far chunks join (${drawn().length} draws for ${own().length} meshes)`);
+    assert.equal(triangles(drawn()), all, 'the squares draw every triangle once');
+    // An edit 6 chunks out: its square is chunks again in the frame that shows it.
+    cells.set('616,1,520', STONE);
+    store.applyBlockDelta(616, 1, 520);
+    store.update();
+    assert.equal(store.regions.stats.joined, joined - 1);
+    assert.ok(store.chunks.get('38,32').meshes.every((mesh) => mesh.visible));
+    assert.equal(triangles(drawn()), triangles(own()), 'nothing is missing or drawn twice after the edit');
+    for (let i = 0; i < 10; i++) { clock += 100; store.update(); }
+    assert.equal(store.regions.stats.joined, joined, 'and joins again once it is quiet');
+    store.setViewPosition({ x: 616, z: 520 }, { ensureNear: false });
+    store.update();
+    assert.ok(store.chunks.get('38,32').meshes.every((mesh) => mesh.visible), 'the viewer standing in a square sees its chunks');
+    assert.equal(triangles(drawn()), triangles(own()), 'chunks that left took their square with them');
+  } finally {
+    globalThis.performance.now = origNow;
+    store.dispose();
+  }
+}

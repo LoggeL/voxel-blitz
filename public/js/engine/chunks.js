@@ -20,6 +20,7 @@ import { createFluidMaterial } from './fluid-material.js';
 import { AdaptiveChunkRange } from './render-distance.js';
 import { byLoad } from './load-level.js';
 import { BreakEdges, BREAK_EDGES } from './break-edges.js';
+import { ChunkRegions } from './chunk-regions.js';
 import { DAMAGE_GRID, damageStage, damageCells } from './block-damage-geometry.js';
 import { CUT, boundaryRects, erodedShape, pitchFace, shapePitch, shapeRects } from './shape-mesh.js';
 import { dressChunk, dressTable, DRESS_MAPS, DRESS_RADIUS } from './dress-mesh.js';
@@ -819,6 +820,8 @@ export class ChunkStore {
       // corners from the cells around them.
       this.editReach = Math.max(this.editReach, this.organicTable ? 2 : 1);
     }
+    // Far chunks of a streaming world draw in merged squares.
+    this.regions = this.streaming ? new ChunkRegions(this) : null;
     // Streaming battlefields with heavy meshing features grant near-view edits an
     // extra rebuild slot so a 4-chunk corner shot settles in a single frame.
     this.nearEditRebuilds = nearEditRebuilds ?? (
@@ -1457,7 +1460,7 @@ export class ChunkStore {
     const nearMax = live
       ? (maxRebuilds === MAX_REBUILDS_PER_FRAME ? Math.max(maxRebuilds, this.nearEditRebuilds) : maxRebuilds)
       : Infinity;
-    const started = editBudget || loadBudget ? performance.now() : 0;
+    const started = live ? performance.now() : 0;
     const elapsed = () => performance.now() - started;
     const budget = rebuildBudgetMs(), nearBudget = nearEditBudgetMs();
     const spent = () => elapsed() >= budget;
@@ -1532,6 +1535,7 @@ export class ChunkStore {
         break;
       }
     }
+    if (live) this.regions?.update(started, n > 0);
     return n;
   }
 
@@ -1597,12 +1601,14 @@ export class ChunkStore {
     this.shapeScratch = null;
     this.stageScratch = null;
     this.scene.remove(this.group);
+    this.regions?.dispose();
     for (const m of Object.values(this.materials)) m.dispose();
     this.cutoutDepth?.dispose();
     this.ground?.dispose();
   }
 
   disposeRecord(rec) {
+    this.regions?.changed(rec.cx, rec.cz, performance.now());
     for (const mesh of rec.meshes) {
       this.group.remove(mesh);
       mesh.geometry.dispose();
@@ -1737,6 +1743,7 @@ export class ChunkStore {
       rec = { cx, cz, meshes: [], serial: 0, hasRock: false, buildMs: 0, editedAt: -Infinity, leafLow: 0, leafHigh: -1 };
       this.chunks.set(key, rec);
       this.membership++;
+      this.regions?.changed(cx, cz, buildStarted);
     } else {
       this.disposeRecord(rec);          // dispose-safe: old geometry freed first
     }
