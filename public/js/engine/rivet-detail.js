@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
+import { byLoad } from './load-level.js';
 
 // Both index sets reference the same position, normal, material UV and color buffers.
 const distantGeometry = new WeakMap(), nearGeometry = new WeakMap();
@@ -56,7 +57,7 @@ export function bindRivetDetail(avatar) {
     avatar.torso.getWorldPosition(torsoPosition);
     const matrix = avatar.torso.matrixWorld.elements;
     const scaleSquared = matrix[0] ** 2 + matrix[1] ** 2 + matrix[2] ** 2;
-    const threshold = (distant ? 18 : 22) * view.focalScale;
+    const threshold = (distant ? 18 : 22) * view.focalScale * byLoad(1, 0.75, 0.55, 0.4);
     const next = torsoPosition.distanceToSquared(view.eye) > threshold * threshold * scaleSquared;
     if (next === distant) return;
     distant = next;

@@ -28,11 +28,34 @@ globalThis.document = { createElement: () => ({ getContext: () => new Proxy({}, 
   assert.ok(camera.matrixWorldInverse.equals(camera.matrixWorld.clone().invert()), 'the camera keeps its inverse');
   assert.equal(own.matrixWorld.elements[13], 2); assert.equal(flushed, 1, 'an object with its own update keeps it');
   assert.equal(mesh.matrixWorld.elements[14], 0, 'a hidden subtree is not walked');
+  shown.still = true; shown.position.y = 5;
+  scene.updateMatrixWorld();
+  assert.equal(shown.matrixWorld.elements[13], 2, 'what its owner calls still is passed by');
+  shown.still = false; shown.position.y = 2; flushed = 0;
   hidden.visible = true;
   const late = new THREE.MeshLambertMaterial();
   shown.add(new THREE.Mesh(new THREE.BoxGeometry(), late));
   scene.updateMatrixWorld();
   assert.equal(mesh.matrixWorld.elements[14], 7, 'and is right in the frame that shows it');
+  const pool = new THREE.InstancedMesh(new THREE.BoxGeometry(), late, 4);
+  pool.count = 0; shown.add(pool);
+  scene.updateMatrixWorld();
+  assert.ok(pool.layers.test(camera.layers), 'an empty pool is drawn once, for its program');
+  scene.updateMatrixWorld();
+  assert.ok(!pool.layers.test(camera.layers), 'then left out of the frame');
+  pool.count = 1;
+  scene.updateMatrixWorld();
+  assert.ok(pool.layers.test(camera.layers), 'until it holds something');
+  const cut = new THREE.MeshDepthMaterial(), boxes = [0, 1, 2, 3].map(() => new THREE.Mesh(pool.geometry, late));
+  for (const box of boxes) { box.castShadow = true; shown.add(box); }
+  boxes[0].customDepthMaterial = cut; boxes[1].add(boxes[3]);
+  let seen = null;
+  const renderer = { shadowMap: { render(lights, root) { seen = root; } } }, stop = walk.castFor(renderer);
+  scene.updateMatrixWorld();
+  renderer.shadowMap.render([], scene, camera);
+  assert.deepEqual(seen.children.filter(object => object !== own), [boxes[1], boxes[2], boxes[0]], 'casters by depth material, outermost only');
+  stop(); renderer.shadowMap.render([], scene, camera);
+  assert.equal(seen, scene);
   if (walk.bindMaterial) assert.ok(late.defines?.VB_FAR_FADE_START, 'a late material is bound before the frame draws it');
   release();
 }

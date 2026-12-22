@@ -473,8 +473,9 @@ export class VehicleView {
       if (item.pendingDestruction) { this._billboard(item, camera); continue; }
       if (this._parked(item, row, cameraPosition)) {
         item.idle += step;
-        if (item.idle > VEHICLE_VIEW.parkedSettle && (this._frame + item.root.id) % VEHICLE_VIEW.parkedEvery) continue;
-      } else item.idle = 0;
+        item.root.still = item.idle > VEHICLE_VIEW.parkedSettle && (this._frame + item.root.id) % VEHICLE_VIEW.parkedEvery !== 0;
+        if (item.root.still) continue;
+      } else { item.idle = 0; item.root.still = false; }
       // The FPV drone flies like an aircraft: the row's pitch and roll tilt it.
       const root = item.root, aircraft = isAircraftType(item.kind) || item.kind === 'fpv';
       // A predicted pose (own titan) is already smooth: it is presented as is.
