@@ -11,11 +11,13 @@ import { describeMachine, describeRows, formatReport, judge } from '../diagnosti
 import { fetchBuildLabel } from './menu-chrome.js';
 import { el } from './menu-constants.js';
 
+/** The settings dialog reads these two selects only when it is built. */
+const syncSelect = (id, value) => { const select = document.getElementById(id); if (select) select.value = value; };
 const APPLY = Object.freeze({
   tier: (value) => setGraphicsQuality(value),
-  dynamicResolution: (value) => setDynamicResolution(value),
+  dynamicResolution: (value) => { setDynamicResolution(value); syncSelect('settings-dynamic-resolution', value ? '1' : '0'); },
   fps: (value) => setFpsMode(value),
-  performance: (value) => void loadGovernorModule().then(module => module?.setPerformanceMode(value)),
+  performance: (value) => { void loadGovernorModule().then(module => module?.setPerformanceMode(value)); syncSelect('settings-performance-mode', value); },
 });
 const PRIVACY = 'Nothing is sent. The report stays in this tab until you copy it.';
 
@@ -241,5 +243,5 @@ class SystemCheckPanel {
 
 const panel = new SystemCheckPanel();
 export const openSystemCheck = (options) => panel.open(options);
-/** What the in-match entry adds to its name. */
-export const systemCheckNote = () => (panel.recording?.running ? 'RECORDING' : panel.report?.match?.recorded ? 'RESULT READY' : '');
+/** Name of the in-match entry. */
+export const systemCheckLabel = () => (panel.recording?.running ? 'CHECK IS RECORDING' : panel.report?.match?.recorded ? 'CHECK RESULT READY' : 'SYSTEM CHECK');

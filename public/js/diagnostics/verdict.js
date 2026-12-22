@@ -125,19 +125,20 @@ function matchCulprit(report, ratings) {
 const action = (id, value, label) => ({ id, value, label });
 const TIER_NAMES = { auto: 'AUTO', minimum: 'MINIMUM', low: 'LOW', medium: 'MEDIUM', high: 'HIGH', ultra: 'ULTRA' };
 
-/** The level worth switching to, or null: the best one that is fine, else one that is only tight, else LOW. */
-function lowerTier(report) {
+/** The level worth switching to, or null: LOW after a match under 30 FPS, else the best one that is fine or only tight. */
+function lowerTier(report, ratings) {
   const { tier } = report.machine;
   const order = [...(report.machine.hasMinimum ? ['minimum'] : []), 'low', 'medium', 'high', 'ultra'];
   const strain = (name) => worst(rate(report.graphics?.waveMs?.[name], LIMITS.graphics), rate(report.processor?.waveMs?.[name], LIMITS.processor), 0);
   const below = order.slice(0, Math.max(0, order.indexOf(tier))).reverse();
+  if (ratings.match === 2 && below.includes('low')) return 'low';
   return below.find(name => strain(name) === 0) || (strain(tier) === 2 && below.find(name => strain(name) === 1)) || below.at(-1) || null;
 }
 
-function computerSteps(report, limit) {
+function computerSteps(report, limit, ratings) {
   const { machine } = report;
   const steps = [];
-  const tier = lowerTier(report);
+  const tier = lowerTier(report, ratings);
   if (tier) steps.push({ text: `Set graphics to ${TIER_NAMES[tier]}. It applies when the next match loads.`, action: action('tier', tier, `SET ${TIER_NAMES[tier]}`) });
   // AUTO already went all the way when the worst seconds ran at the leanest level.
   const lean = report.match?.worst?.loadLevel ?? 0;
@@ -224,11 +225,11 @@ export function judge(report) {
   let result;
   if (limit === 'graphics') {
     const text = matchText ? `${matchText}, and the game's script was not the reason.` : expect(graphics.waveMs[machine.tier], LIMITS.graphics);
-    result = done(limit, strained ? 'BIG WAVES PUSH YOUR GRAPHICS CARD' : 'YOUR GRAPHICS CARD IS THE LIMIT', text + pingText, computerSteps(report, limit));
+    result = done(limit, strained ? 'BIG WAVES PUSH YOUR GRAPHICS CARD' : 'YOUR GRAPHICS CARD IS THE LIMIT', text + pingText, computerSteps(report, limit, ratings));
   } else if (limit === 'processor') {
     const text = matchText ? `${matchText}${finite(low.scriptMs) ? `: the game's own work took ${ms(low.scriptMs)} ms per picture, and 60 FPS leave room for ${LIMITS.processor.good}` : ''}.`
       : expect(processor.waveMs[machine.tier], LIMITS.processor);
-    result = done(limit, strained ? 'BIG WAVES PUSH YOUR PROCESSOR' : 'YOUR PROCESSOR IS THE LIMIT', text + pingText, computerSteps(report, limit));
+    result = done(limit, strained ? 'BIG WAVES PUSH YOUR PROCESSOR' : 'YOUR PROCESSOR IS THE LIMIT', text + pingText, computerSteps(report, limit, ratings));
   } else if (limit === 'connection') {
     const median = Math.max(link?.medianMs ?? 0, match?.linkMs ?? 0);
     const missing = (link?.late || 0) + (link?.lost || 0);
@@ -258,7 +259,8 @@ export function describeRows(report, ratings = rateReport(report)) {
   const { machine = {}, graphics, processor, link, server, match } = report;
   const rows = [];
   const add = (key, label, text) => rows.push({ key, label, rating: ratings[key], word: ratings[key] === null ? '' : WORDS[ratings[key]], text });
-  if (graphics) add('graphics', 'Graphics', `${TIERS.map(t => `${TIER_NAMES[t]} ${fpsText(graphics.waveMs[t], LIMITS.graphics)}`).join(' · ')} FPS in a big wave`);
+  if (machine.software) add('graphics', 'Graphics', 'no graphics card in use');
+  else if (graphics) add('graphics', 'Graphics', `${TIERS.map(t => `${TIER_NAMES[t]} ${fpsText(graphics.waveMs[t], LIMITS.graphics)}`).join(' · ')} FPS in a big wave`);
   if (processor) add('processor', 'Processor', `${fpsText(processor.waveMs[machine.tier] ?? processor.waveMs.medium, LIMITS.processor)} FPS in a big wave on ${TIER_NAMES[machine.tier] || 'MEDIUM'}`);
   if (link) {
     const missing = (link.late || 0) + (link.lost || 0);

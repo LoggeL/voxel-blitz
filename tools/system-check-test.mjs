@@ -82,10 +82,14 @@ assert.equal(check(sample({ match: match(30, { capFps: 30 }) })).limit, 'none', 
 const governed = check(sample({ machine: { performanceMode: 'auto', hasMinimum: true, tier: 'low' }, match: match(20, { scriptMs: 9, worst: { fps: 12, scriptMs: 14, loadLevel: 1, limit: 'processor' } }) }));
 assert.equal(governed.limit, 'processor');
 assert.deepEqual(governed.actions.slice(0, 2), ['tier=minimum', 'performance=max']);
+// A recording without a check before it: no estimates, the match alone decides.
+const recorded = check(sample({ graphics: null, processor: null, link: null, match: match(10, { scriptMs: 76, recorded: true }) }));
+assert.deepEqual([recorded.limit, recorded.actions[0]], ['processor', 'tier=low']);
 assert.equal(check({ machine: {} }).limit, 'unknown');
 
 assert.equal(cleanGpuName('ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)'), 'NVIDIA GeForce RTX 3060');
 assert.equal(cleanGpuName('ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Pro, Unspecified Version)'), 'Apple M5 Pro');
+assert.equal(cleanGpuName('ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)'), 'SwiftShader');
 assert.ok(isIntegratedGpu('ANGLE (Intel, Intel(R) UHD Graphics 620 (0x5917) Direct3D11 vs_5_0 ps_5_0, D3D11)') && isIntegratedGpu('AMD Radeon(TM) Graphics'));
 assert.ok(!isIntegratedGpu('NVIDIA GeForce RTX 3060') && !isIntegratedGpu('AMD Radeon RX 6600'));
 for (const name of ['ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)', 'Microsoft Basic Render Driver', 'llvmpipe (LLVM 15.0.7, 256 bits)']) assert.ok(isSoftwareRenderer(name), name);

@@ -11,10 +11,11 @@ export function isSoftwareRenderer(name) {
 /** "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)" -> "NVIDIA GeForce RTX 3060". */
 export function cleanGpuName(raw) {
   let name = String(raw || '').trim();
+  if (/swiftshader/i.test(name)) return 'SwiftShader';
   const angle = /^ANGLE \((.*)\)$/.exec(name);
   if (angle) name = angle[1].split(/,\s*/).slice(1, 2)[0] || angle[1];
   return name.replace(/^ANGLE Metal Renderer:\s*/i, '').replace(/\s*\(0x[0-9a-f]+\)/gi, '').replace(/\s*Direct3D.*$/i, '')
-    .replace(/\s*\((?:Subzero|LLVM)[^)]*\)?.*$/i, '').replace(/,? or similar$/i, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    .replace(/\s*\(LLVM[^)]*\)?.*$/i, '').replace(/,? or similar$/i, '').replace(/\s+/g, ' ').trim().slice(0, 60);
 }
 
 /** Graphics inside the processor, which a second card can replace. */

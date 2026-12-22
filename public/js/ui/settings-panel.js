@@ -5,7 +5,6 @@ import { bindingLabel, subscribeKeybindings } from '../keybindings.js';
 import { ConnectionSettings } from './connection-settings.js';
 import { FrameRateSettings } from './frame-rate-settings.js';
 import { GraphicsSettings } from './graphics-settings.js';
-import { dynamicResolution } from '../engine/adaptive-resolution.js';
 import { el, loadPref, loadPrefNum, savePref } from './hud-support.js';
 import { modeLabelFor } from './menu-constants.js';
 import { mapOptionLabel } from './lobby-settings.js';
@@ -278,7 +277,7 @@ export class SettingsController {
 
     const current = el('div', 'vb-pause-nav-current', nav);
     current.textContent = 'SETTINGS';
-    const checkBtn = el('button', 'vb-btn vb-check-open-btn', nav, 'settings-system-check');
+    const checkBtn = el('button', 'vb-btn vb-leave-match-btn vb-check-open-btn', nav, 'settings-system-check');
     checkBtn.type = 'button';
     checkBtn.setAttribute('aria-haspopup', 'dialog');
     checkBtn.textContent = 'SYSTEM CHECK';
@@ -420,6 +419,7 @@ export class SettingsController {
     debugHint.textContent = 'HITBOXES: cyan body, orange headshot zone. Uses server dimensions at interpolated player positions, not the server rewind. Walls still occlude these views.';
 
     groups.debug.push(debugHint);
+    this.connection.onSystemCheck = opener => void this._openSystemCheck(opener);
     groups.connection = [this.connection.mount(controls)];
     const tabButtons = [];
     const activate = (key) => {
@@ -629,8 +629,7 @@ export class SettingsController {
     }
     this._syncDeviceRows();
     this._syncRespawn();
-    const checkNote = this._systemCheck?.systemCheckNote();
-    if (dom.checkBtn) dom.checkBtn.textContent = checkNote ? `SYSTEM CHECK · ${checkNote}` : 'SYSTEM CHECK';
+    if (dom.checkBtn) dom.checkBtn.textContent = this._systemCheck?.systemCheckLabel() ?? 'SYSTEM CHECK';
 
     const summary = this.host.getMatchSummary?.() || {};
     const mode = modeLabelFor(summary.mode, summary.map) || 'LIVE MATCH';
@@ -654,12 +653,7 @@ export class SettingsController {
         getContext: () => this.connection.getContext(),
         resume: () => this.resume(),
       },
-      onApply: () => {
-        this.graphics.update();
-        this.frameRate.update(null);
-        const dynamic = document.getElementById('settings-dynamic-resolution');
-        if (dynamic) dynamic.value = dynamicResolution() ? '1' : '0';
-      },
+      onApply: () => { this.graphics.update(); this.frameRate.update(null); },
     });
   }
 
