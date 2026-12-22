@@ -195,7 +195,7 @@ let workerDiff = 0;
 for (let i = 0; i < reference.length; i++) if (async.data[i] !== reference[i]) workerDiff++;
 assert.equal(workerDiff, 0, 'the worker bake equals the main-thread bake byte for byte');
 assert.equal(async.texture.image.data, async.data, 'the texture uploads the transferred bytes');
-// Patches keep working on the arrays the worker handed back.
+// The worker keeps the light levels and patches them after edits.
 const pillbox = BUNKERS_SITE.buildings[0];
 const pillboxFloor = floorY(pillbox);
 const roofCells = [];
@@ -207,7 +207,7 @@ for (let z = pillbox.minZ; z <= pillbox.maxZ; z++) for (let x = pillbox.minX; x 
 }
 const shaded = interior(async, pillbox).centre.sun;
 async.applyDeltas(roofCells);
-async.flush();
+await async.flush();
 const opened = interior(async, pillbox).centre.sun;
 assert.ok(opened > shaded + 0.5, `a destroyed pillbox lets the sun in after a worker bake (${shaded.toFixed(2)} -> ${opened.toFixed(2)})`);
 for (const d of roofCells) world.setBlock(d.x, d.y, d.z, d.previous);
