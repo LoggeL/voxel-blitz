@@ -524,6 +524,18 @@ export async function runNetClientContracts(ok, installGlobals) {
     ok(delivered.length === 1 && delivered[0].kind === 'powerup' && delivered[0].amount === 50,
       'collection feedback survives a startup backlog and is delivered exactly once before ring eviction');
 
+    // A room at 80 % of real time used to leave the page clock seconds ahead of its newest snapshot.
+    const slow = new NetworkTiming({ tickRate: 30 });
+    let slowArrival = 1000, slowLag = 0, offsetBefore = 0;
+    for (let sequence = 1; sequence <= 1800; sequence++) {
+      slowArrival += 1000 / 30 / (sequence > 600 ? 0.8 : 1);
+      if (sequence === 300) offsetBefore = slow._serverClockOffsetMs;
+      const mapped = slow.mapServerTime(sequence * 1000 / 30, slowArrival + (sequence === 300 ? 400 : 0));
+      if (sequence === 310) ok(slow._serverClockOffsetMs - offsetBefore <= 2.01, 'one late packet does not move the page clock');
+      slowLag = Math.max(slowLag, slowArrival - mapped);
+    }
+    ok(slowLag < 200, `the page clock follows a room that runs slower than real time (lag ${Math.round(slowLag)} ms)`);
+
     const noisy = new NetworkTiming({ tickRate: 20 });
     let at = 0;
     for (const spacing of [50, 95, 12, 88, 24, 105, 18, 82, 30, 110, 16, 90]) {

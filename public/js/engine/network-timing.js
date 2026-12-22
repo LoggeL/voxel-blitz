@@ -4,6 +4,9 @@ const DEFAULT_TICK_RATE = 60;
 const ARRIVAL_HISTORY = 48;
 const PING_HISTORY = 60;
 const MAX_CLOCK_ADJUST_PER_TICK_MS = 2;
+/** A room that runs slower than real time: this far behind the page clock for this many packets in a row. */
+const SLOW_ROOM_LAG_MS = 90;
+const SLOW_ROOM_PACKETS = 12;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -47,6 +50,7 @@ export class NetworkTiming {
     this._serverClockOffsetMs = null;
     this._lastServerTimeMs = null;
     this._lastMappedTimeMs = null;
+    this._lagging = 0;
   }
 
   get readModel() {
@@ -86,6 +90,9 @@ export class NetworkTiming {
    * A startup backlog can make that slow correction run seconds ahead of the
    * page clock. Rebase excessive lead so events become visible before their
    * owning snapshots leave the ring, while ordinary jitter keeps its smoothing.
+   * An overloaded room falls behind by more than 2 ms per packet, for good: the
+   * page clock would run seconds ahead of the newest snapshot. A lag that lasts
+   * lifts the limit; a single late packet does not.
    */
   mapServerTime(serverAtMs, arrivalAtMs) {
     if (!Number.isFinite(serverAtMs) || !Number.isFinite(arrivalAtMs)) return arrivalAtMs;
@@ -94,11 +101,14 @@ export class NetworkTiming {
         (this._lastServerTimeMs !== null && serverAtMs < this._lastServerTimeMs)) {
       this._serverClockOffsetMs = sampledOffset;
       this._lastMappedTimeMs = null;
+      this._lagging = 0;
     } else {
+      const error = sampledOffset - this._serverClockOffsetMs;
+      this._lagging = error > SLOW_ROOM_LAG_MS ? this._lagging + 1 : 0;
       const correction = clamp(
-        (sampledOffset - this._serverClockOffsetMs) * 0.08,
+        error * 0.08,
         -MAX_CLOCK_ADJUST_PER_TICK_MS,
-        MAX_CLOCK_ADJUST_PER_TICK_MS,
+        this._lagging >= SLOW_ROOM_PACKETS ? Infinity : MAX_CLOCK_ADJUST_PER_TICK_MS,
       );
       this._serverClockOffsetMs += correction;
     }
