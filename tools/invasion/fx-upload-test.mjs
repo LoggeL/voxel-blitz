@@ -34,7 +34,11 @@ const client = createInvasionClient(app), { root } = client.ctx;
 const lights = () => { let n = 0; scene.traverse(o => { n += o.isLight === true; }); return n; };
 const before = lights();
 let pauses = 0;
+// The sign of the freight train is painted on a canvas.
+const pen = new Proxy({}, { get: () => () => {}, set: () => true });
+globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => pen }) };
 await client.prepare(async () => { pauses++; });
+delete globalThis.document;
 const samples = root.children.at(-1);
 assert.ok(samples.visible === false && samples.children.length > 20, 'one hidden sample per kind and material');
 const programs = new Set();
@@ -54,6 +58,5 @@ root.traverse(o => {
 assert.deepEqual(idle, [], 'empty pools are hidden');
 client.dispose();
 console.error = error;
-// The sign of the freight train is painted on a canvas.
-assert.deepEqual(errors.filter(text => !text.includes('document is not defined')), []);
+assert.deepEqual(errors, []);
 console.log(`invasion fx uploads: ok (${programs.size} kinds of material prepared, ${pauses} pauses)`);

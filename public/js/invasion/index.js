@@ -273,7 +273,7 @@ export function createInvasionClient(app) {
       if (samples && warmed) { root.remove(samples); samples = null; }
       if (prebuild.length) {
         // All types share one material: with the first of them the whole root covers every program of the mode.
-        if (units.typeFor(prebuild.shift()) && !warmed) {
+        if (units.typeFor(prebuild.shift()) && !warmed && app.renderer?.compileAsync) {
           if (!samples) addSamples();
           warmed = ctx.warm(root);
         }
