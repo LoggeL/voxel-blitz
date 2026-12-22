@@ -8,6 +8,7 @@ import { GameEngine } from '../../server/game.js';
 import { TICK_MS } from '../../server/protocol/admission.js';
 import { CareerService } from '../../server/career.js';
 import { applyCareerProgress, emptyProfile, normalizeCareerProgress, validateProfile } from '../../server/persistence/career-profile.js';
+import { PostgresStore } from '../../server/persistence/postgres.js';
 import { planWave } from '../../server/modes/conquest/invasion/director.js';
 import { BUILD_CATALOG, buildPrice, isGun } from '../../shared/invasion/build.js';
 import { INVASION_RULES, waveBudget } from '../../shared/invasion/rules.js';
@@ -290,6 +291,12 @@ function twelve(players = ['p1']) {
   eq(validateProfile(old).invasion, { waves: 2 }, 'a profile from before the records loads');
   eq(recordRows(profile.invasion.best).map(r => [r.text, r.wave]), [['VETERAN \u00b7 TWO', 14], ['RECRUIT \u00b7 SOLO', 7]]);
   eq(RECORD_KEYS.length, 15);
+  // Postgres: the column takes it as it is, and a receipt read back with its keys in another order is still the same receipt.
+  const queries = [];
+  await PostgresStore.prototype.writeProfile({ query: async (text, values) => { queries.push(values); } }, 'a'.repeat(64), profile);
+  eq(JSON.parse(queries[0][10]), profile.invasion);
+  const receipt = best => JSON.stringify(normalizeCareerProgress({ xp: 1, invasion: { waves: 1, best } }));
+  eq(receipt({ 'recruit-1': 7, 'veteran-2': 14 }), receipt({ 'veteran-2': 14, 'recruit-1': 7 }));
 }
 
 // --- the words -------------------------------------------------------------------------------------------------

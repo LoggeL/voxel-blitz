@@ -94,9 +94,13 @@
   .vb-touch-mode .inv-hud:has(.inv-x-encore:not([hidden], [data-folded="true"])) .inv-contact { visibility: hidden; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
-  .vb-touch-mode .inv-x-encore { width: min(500px, calc(100vw - 330px)); }
-  .vb-touch-mode .inv-x-encore[data-kind="encore"] { width: min(430px, calc(100vw - 330px)); }
+  /* Under the row of build and call buttons, between COMMS and MELEE. */
+  .vb-touch-mode .inv-x-encore, .vb-touch-mode .inv-x-encore[data-kind="encore"] { position: absolute; top: 142px; left: 0; right: 0; margin: 0 auto; width: min(440px, calc(100vw - 404px)); }
+  .vb-touch-mode .inv-x-encore[data-folded="true"] { width: max-content; max-width: min(440px, calc(100vw - 404px)); }
+  .vb-touch-mode .inv-x-encore-card { padding: 4px 6px 5px; }
+  .vb-touch-mode .inv-x-encore-up, .vb-touch-mode .inv-x-encore-down { font-size: 9.5px; letter-spacing: 0.1px; }
   .vb-touch-mode .inv-top:has(.inv-x-encore:not([hidden])) .inv-banner { display: none; }
+  .vb-touch-mode .inv-hud:has(.inv-x-encore:not([hidden])) .inv-contact { visibility: hidden; }
 }
 
 /* --------------------------------------------------------- final screen */
