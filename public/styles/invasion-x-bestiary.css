@@ -14,8 +14,12 @@
 .invx-thief b, .invx-thief span { position: absolute; left: 0; transform: translateX(-50%); }
 .invx-thief b { top: 16px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .invx-thief span { top: 32px; font-size: 11px; color: #e9eef2; font-variant-numeric: tabular-nums; }
-.invx-thief[data-edge="left"] b, .invx-thief[data-edge="left"] span { transform: none; left: -13px; }
-.invx-thief[data-edge="right"] b, .invx-thief[data-edge="right"] span { transform: translateX(-100%); left: 13px; }
+/* Out of view: an arrow beside the coin, away from the middle. */
+.invx-thief[data-edge="left"]::before, .invx-thief[data-edge="right"]::before {
+  content: ""; position: absolute; top: -8px; border: 8px solid transparent; filter: drop-shadow(0 0 4px #000);
+}
+.invx-thief[data-edge="left"]::before { left: -36px; border-right: 11px solid #ffc24a; }
+.invx-thief[data-edge="right"]::before { left: 18px; border-left: 11px solid #ffc24a; }
 @keyframes invx-thief { from { transform: rotate(-13deg) translateY(1px); } to { transform: rotate(13deg) translateY(-2px); } }
 @media (prefers-reduced-motion: reduce) { .invx-thief i { animation: none; } }
 @media (orientation: landscape) and (max-height: 500px), (max-width: 500px) {

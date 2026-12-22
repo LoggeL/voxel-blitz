@@ -42,6 +42,8 @@ export function threatScore(u, d, observer, { explosive = false, structures = nu
   if (def.boss && u.state === UNIT_STATE.SPECIAL) weight = 30;
   // A bellringer matters most before it reaches what it wants to blow up.
   if (u.type === 'bellringer' && structures && (structures.anyNear ? structures.anyNear(u.x, u.z, 32) : structures.near(u.x, u.z, 32).length)) weight += 4;
+  // It has the team's supply on board and is on its way out.
+  if (u.type === 'tithe' && u.data?.loot > 0) weight = 6;
   const near = Math.max(0, d - def.radius);
   let score = weight / (1 + near / 28);
   if (near < (KEEP_AWAY[u.type] ?? 5) + 4) score *= 2.5;

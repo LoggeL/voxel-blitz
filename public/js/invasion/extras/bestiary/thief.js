@@ -9,21 +9,22 @@ const MAX = 4, HEIGHT = 26;
 export const thiefText = (loot, metres) => ({ title: `${Math.max(0, Math.round(loot))} SUPPLY`, detail: `TITHE · ${Math.max(0, Math.round(metres))} M` });
 
 /**
- * Where a marker stands, in CSS px, and whether it had to be pulled to the edge. `v` is in view space (camera looks
- * along -Z); `inset` { x, top, bottom } is kept free of it.
+ * Free lanes of the HUD in CSS px. A thief in view is marked where it is, inside `x`, `top`, `bottom` from the edges. One
+ * out of view is marked `lane` px from the side, between the heights `from` and `to`: clear of the panels and thumb buttons.
  */
-export function placeMarker(v, projection, width, height, inset) {
+export function markerLayout(width, height) {
+  if (width < height && width < 600) return { x: 30, top: 92, bottom: 150, lane: width * 0.16, from: height * 0.47, to: height * 0.51 };
+  if (height < 500) return { x: 30, top: 80, bottom: 90, lane: width * 0.255, from: height * 0.52, to: height * 0.62 };
+  return { x: 60, top: 150, bottom: 190, lane: width * 0.24, from: height * 0.4, to: height * 0.62 };
+}
+
+/** Where a marker stands, and whether its thief is out of view. `v` is in view space (the camera looks along -Z). */
+export function placeMarker(v, projection, width, height, at = markerLayout(width, height)) {
   const e = projection.elements, behind = v.z > -0.1, w = behind ? 1 : -v.z;
-  let sx = e[0] * v.x / w, sy = e[5] * v.y / w;
-  const mx = 1 - inset.x / width * 2, top = 1 - inset.top / height * 2, low = -1 + inset.bottom / height * 2;
-  const off = behind || Math.abs(sx) > mx || sy > top || sy < low;
-  if (off) {
-    // Behind the camera the direction is all there is; it goes to the lower half, like something at one's back.
-    if (behind) { sx = v.x >= 0 ? mx : -mx; sy = low * 0.55; }
-    sx = Math.max(-mx, Math.min(mx, sx));
-    sy = Math.max(low, Math.min(top, sy));
-  }
-  return { x: Math.round((sx + 1) / 2 * width), y: Math.round((1 - sy) / 2 * height), off, side: Math.sign(sx) || 1 };
+  const x = (e[0] * v.x / w + 1) / 2 * width, y = (1 - e[5] * v.y / w) / 2 * height;
+  if (!behind && x >= at.x && x <= width - at.x && y >= at.top && y <= height - at.bottom) return { x: Math.round(x), y: Math.round(y), off: false, side: 1 };
+  const side = v.x < 0 ? -1 : 1;
+  return { x: Math.round(side < 0 ? at.lane : width - at.lane), y: Math.round(behind ? at.to : Math.max(at.from, Math.min(at.to, y))), off: true, side };
 }
 
 export function createThieves(ctx) {
@@ -87,7 +88,7 @@ export function createThieves(ctx) {
         const it = marker(id), width = window.innerWidth, height = window.innerHeight;
         it.seen = true;
         view.set(unit.x, unit.y + 3.1, unit.z).applyMatrix4(camera.matrixWorldInverse);
-        const small = Math.min(width, height) < 500, at = placeMarker(view, camera.projectionMatrix, width, height, { x: small ? 62 : 84, top: small ? 92 : 150, bottom: small ? 150 : 190 });
+        const at = placeMarker(view, camera.projectionMatrix, width, height);
         it.node.style.transform = `translate3d(${at.x}px,${at.y}px,0)`;
         it.node.dataset.edge = at.off ? (at.side < 0 ? 'left' : 'right') : '';
         const text = thiefText(loot, far);

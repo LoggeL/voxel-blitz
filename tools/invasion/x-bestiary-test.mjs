@@ -221,10 +221,12 @@ eq(policy.extras.lastError, null, 'still nothing threw');
   step(60);
   ok(client.coins.size === 0 && labels.includes('+35 SUPPLY RECOVERED'), 'the taker reads the sum');
   ok(told.length === 3 && heard.includes('bestiaryBreath') && heard.includes('bestiaryRattle'), 'banners and small noises');
-  const inset = { x: 62, top: 92, bottom: 150 };
-  for (const v of [[0, 0, -30], [90, 4, -30], [0, 0, 30], [-3, 60, -10]]) {
-    const at = placeMarker(new THREE.Vector3(...v), camera.projectionMatrix, 390, 844, inset);
-    ok(at.x >= 61 && at.x <= 329 && at.y >= 91 && at.y <= 695, `the marker stays on a phone's screen (${v})`);
+  for (const [w, h] of [[390, 844], [844, 390], [1440, 900]]) {
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    for (const v of [[0, 0, -30], [90, 4, -30], [0, 0, 30], [-3, 60, -10], [-40, 0, 12]]) {
+      const at = placeMarker(new THREE.Vector3(...v), camera.projectionMatrix, w, h);
+      ok(at.x >= 30 && at.x <= w - 30 && at.y >= 80 && at.y <= h - 90 && (at.off || v[0] === 0), `the marker stays readable at ${w}x${h} (${v})`);
+    }
   }
   client.dispose();
   eq(root.children.length, 0, 'and cleans up');
