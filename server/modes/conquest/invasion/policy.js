@@ -199,6 +199,7 @@ export class InvasionPolicy extends ConquestPolicy {
     const r2 = INVASION_RULES.deploy.flagRadius ** 2, points = def.deploy ?? [];
     let n = 0;
     for (const u of this.units.units.values()) {
+      if (u.def.overhead) continue;
       for (const p of points) if ((u.x - p.x) ** 2 + (u.z - p.z) ** 2 < r2) { n++; break; }
     }
     return n;
@@ -317,7 +318,7 @@ export class InvasionPolicy extends ConquestPolicy {
   /** Distance to the nearest unit, or Infinity. */
   _unitDistance(x, z) {
     let best = Infinity;
-    for (const u of this.units.units.values()) best = Math.min(best, (u.x - x) ** 2 + (u.z - z) ** 2);
+    for (const u of this.units.units.values()) if (!u.def.overhead) best = Math.min(best, (u.x - x) ** 2 + (u.z - z) ** 2);
     return Math.sqrt(best);
   }
 
@@ -325,7 +326,7 @@ export class InvasionPolicy extends ConquestPolicy {
   _threatDistance(x, z, radius = INVASION_RULES.deploy.hotRadius) {
     let best = Infinity;
     const reach = this.emplacements.range + 2 - radius;
-    for (const u of this.units.units.values()) best = Math.min(best, Math.hypot(u.x - x, u.z - z) - (u.type === 'vigil' ? reach : 0));
+    for (const u of this.units.units.values()) if (!u.def.overhead) best = Math.min(best, Math.hypot(u.x - x, u.z - z) - (u.type === 'vigil' ? reach : 0));
     return best;
   }
 

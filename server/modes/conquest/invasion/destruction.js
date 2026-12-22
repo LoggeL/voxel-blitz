@@ -82,7 +82,7 @@ export function createDestruction(policy) {
   }
 
   function onUnitDead(u, info) {
-    if (info?.silent || policy.phase !== 'live' || !isLargeUnit(u.def)) return;
+    if (info?.silent || policy.phase !== 'live' || u.def.ownWreck || !isLargeUnit(u.def)) return;
     let ground = null;
     for (let y = Math.floor(u.y + 1), x = Math.floor(u.x), z = Math.floor(u.z); y > 0; y--) {
       if (solid(block(x, y - 1, z))) { ground = y; break; }

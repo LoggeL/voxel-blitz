@@ -340,7 +340,7 @@ export class UnitSystem {
   bossSnapshot() {
     let boss = null;
     for (const u of this.units.values()) {
-      if (!u.def.boss && u.type !== INVASION_RULES.director.miniboss) continue;
+      if (!u.def.boss && !u.def.bar && u.type !== INVASION_RULES.director.miniboss) continue;
       if (!boss || u.maxHp > boss.maxHp) boss = u;
     }
     if (!boss) return null;
