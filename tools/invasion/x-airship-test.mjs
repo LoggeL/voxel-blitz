@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { AIRSHIP, CELLS, PHASE, wreckFeet } from '../../shared/invasion/extras/airship.js';
 import { UNIT_DEFS, unitDef } from '../../shared/invasion/units/index.js';
 import { WAVE_PLANS } from '../../shared/invasion/rules.js';
-import { UNIT_STATE } from '../../shared/invasion/wire.js';
+import { UNIT_STATE, encodeUnit } from '../../shared/invasion/wire.js';
 import { CORRUGATED_STEEL } from '../../shared/world/blocks.js';
 import { create } from '../../server/modes/conquest/invasion/extras/airship/index.js';
 import { GameEngine } from '../../server/game.js';
@@ -224,6 +224,58 @@ policy.extras.get = id => (id === 'overkill' ? { trick: (who, name) => tricks.pu
   policy.fx.push(['sup_beam', 1, ship.u.x, 30, ship.u.z, 12]);
   hit(ship.u, null, 3000, 'explosive', 'lance');
   ok(ship.cells[2].litAt > 0, 'the lance goes through a cell');
+}
+
+// --- the client, fed with the rows and the state of a whole flight -------------------------------------------------------
+{
+  const THREE = await import('../../public/js/vendor/three.module.js');
+  const { UnitView } = await import('../../public/js/invasion/units/view.js');
+  const { create: createClient } = await import('../../public/js/invasion/extras/airship/index.js');
+  const { EXTRA_SOUNDS } = await import('../../public/js/invasion/audio/extras/index.js');
+  const root = new THREE.Group(), view = new UnitView({ parent: root }), camera = new THREE.PerspectiveCamera(75, 1.6, 0.1, 900), sounds = new Set(), banners = [], emitted = new Set();
+  const none = () => {}, fxStub = { registerStyle: none, emit: (kind, at) => { emitted.add(kind); assert.ok(at.every(Number.isFinite), `${kind} at ${at}`); }, shards: none, shake: none, shakeAt: none, explosion: none };
+  let state = null;
+  const ctx = { root, units: view, fx: fxStub, camera, selfId: 'h1', self: p, players: [{ id: 'h1', name: 'h1', x: p.x, z: p.z }], mapMeta: getMapMeta('longwatch'),
+    getBlock: (x, y, z) => world.getBlock(x, y, z), announce: item => banners.push(item.title), get state() { return state; },
+    groundAt: (x, y, z) => { for (let h = Math.floor(y + 1); h >= 0; h--) if (world.getBlock(Math.floor(x), h, Math.floor(z))) return h + 1; return y; },
+    sound: (name, at) => { sounds.add(name); assert.ok(EXTRA_SOUNDS[name], `sound ${name}`); assert.ok(!at || at.every(Number.isFinite), `${name} at ${at}`); } };
+  const client = createClient(ctx), drawn = () => { let n = 0; client.group.traverseVisible(o => { if (o.isMesh && (o.count ?? 1) > 0) n++; }); return n; };
+  let sent = 0, clock = 0;
+  const frame = seconds => { for (let i = 0; i < seconds * 20; i++) {
+    step(3); clock += 50;
+    // Rows go out after the units have moved, as snapshots and events do.
+    view.ingest({ t: clock, rows: [...units.units.values()].map(encodeUnit) });
+    const air = policy.extras.snapshot?.()?.airship ?? mod.snapshot();
+    state = { front: policy.lines.front, x: air ? { airship: air } : {} };
+    client.onState(state);
+    for (const row of rows.slice(sent)) { if (row[0] === 'death') view.death(...row.slice(1, 7)); client.onEvent(row); }
+    sent = rows.length;
+    camera.position.set(p.x, p.y + 1.7, p.z); camera.updateMatrixWorld();
+    view.update(0.05, { serverTime: clock, camera }); client.update(0.05);
+  } };
+  debug('clear'); if (mod.ship) units.kill(mod.ship.u, { silent: true });
+  rows.length = 0; frame(1);
+  eq(drawn(), 0, 'nothing is drawn without it');
+  const ship = go(); sent = 0;
+  stand(ship.post.x + 7, ship.post.z);
+  p.takeDamage = () => false;
+  frame(4);
+  ok(drawn() > 0 && drawn() <= 5, `${drawn()} draw calls beside the hull`);
+  debug('ropes'); debug('open'); debug('lampAft'); frame(7);
+  ok(client.props.cables.length > 0 || sounds.has('airshipWinch'), 'cables');
+  ok(client.props.falling.length > 0, 'bells fall');
+  debug('fire_4'); debug('enginePF'); frame(8);
+  debug('gondola'); debug('down_4'); frame(2);
+  ok(client.strip && client.ground.shadow.mesh.visible, 'the ground it will hit is marked');
+  frame(9.5);
+  ok(client.hulk.on || client.props.wreck, 'the hull falls in on itself');
+  frame(5);
+  ok(!client.hulk.on && client.props.wreck?.rows.length > 20, 'the ribs stay');
+  frame(1); mod.onWaveCleared(); frame(AIRSHIP.wreck.keepS + 4);
+  ok(!client.props.wreck && drawn() === 0, `nothing is left: ${drawn()}`);
+  for (const name of ['airshipVerse', 'airshipFall', 'airshipDong', 'airshipDying', 'airshipCrash', 'airshipIgnite']) ok(sounds.has(name), name);
+  ok(banners.includes('EVENSONG') && banners.some(text => /COMING DOWN/.test(text)) && emitted.has('fire'), 'banners and fire');
+  client.dispose(); view.dispose();
 }
 
 policy.reset?.();

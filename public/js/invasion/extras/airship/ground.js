@@ -1,6 +1,6 @@
 // What the EVENSONG puts on the ground: its shadow, the strip it is going to come down on, and the pools of its two
-// searchlights. All of it lies on the tops of the blocks themselves (a drape of one quad a block), so it climbs over
-// parapets and into craters. One draw call each for the shadow and the pools.
+// searchlights. All of it lies on the ground as it is drawn (a drape of one quad a block, bent like the smoothed ground
+// where there is some), so it climbs over parapets and into craters. One draw call each for the shadow and the pools.
 import * as THREE from '../../../vendor/three.module.js';
 import { AIRSHIP } from '../../../../../shared/invasion/extras/airship.js';
 
@@ -9,7 +9,8 @@ const mod = (a, n) => ((a % n) + n) % n;
 
 /**
  * Windows of size x size blocks that follow a point. A block keeps its instance while the window moves (the lattice
- * wraps round), so a step costs one row of new heights.
+ * wraps round), so a step costs one row of new heights. `from(x, y, z, corners)` gives the top of a block and how much
+ * higher than that its four corners are drawn.
  */
 export class Drape {
   constructor(parent, { size, slots = 1, material, order, from }) {
@@ -21,6 +22,9 @@ export class Drape {
     this.geometry.setAttribute('position', base.getAttribute('position'));
     this.cell = new THREE.InstancedBufferAttribute(new Float32Array(size * size * slots * 4).fill(HIDDEN), 4).setUsage(THREE.DynamicDrawUsage);
     this.geometry.setAttribute('cell', this.cell);
+    this.bend = new THREE.InstancedBufferAttribute(new Float32Array(size * size * slots * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    this.geometry.setAttribute('bend', this.bend);
+    this.corners = [0, 0, 0, 0];
     this.geometry.instanceCount = size * size * slots;
     this.mesh = new THREE.Mesh(this.geometry, material);
     this.mesh.frustumCulled = false;
@@ -48,15 +52,16 @@ export class Drape {
       budget--;
       changed = this._read(slot, w.todo - 1, false) || changed;
     }
-    if (changed) this.cell.needsUpdate = true;
+    if (changed) this.cell.needsUpdate = this.bend.needsUpdate = true;
   }
 
   _read(slot, k, again) {
     const { size } = this, w = this.windows[slot], a = this.cell.array, o = (slot * size * size + k) * 4;
     const cx = w.ox + mod(k % size - w.ox, size), cz = w.oz + mod(Math.floor(k / size) - w.oz, size);
     if (again && a[o] !== cx) return false;
-    const y = this.from(cx + 0.5, w.y, cz + 0.5);
-    if (a[o] === cx && a[o + 2] === cz && a[o + 1] === y) return false;
+    const c = this.corners, b = this.bend.array, y = this.from(cx + 0.5, w.y, cz + 0.5, c);
+    if (a[o] === cx && a[o + 2] === cz && a[o + 1] === y && Math.abs(b[o] - c[0]) + Math.abs(b[o + 3] - c[3]) < 0.02) return false;
+    b[o] = c[0]; b[o + 1] = c[1]; b[o + 2] = c[2]; b[o + 3] = c[3];
     a[o] = cx; a[o + 1] = y; a[o + 2] = cz; a[o + 3] = slot;
     return true;
   }
@@ -76,12 +81,13 @@ export class Drape {
 
 const VERTEX = `
 attribute vec4 cell;
+attribute vec4 bend;
 varying vec3 vAt;
 varying float vSlot;
 void main() {
-  vAt = vec3( cell.x + position.x, cell.y, cell.z + position.z );
+  vAt = vec3( cell.x + position.x, cell.y + mix( mix( bend.x, bend.y, position.x ), mix( bend.z, bend.w, position.x ), position.z ), cell.z + position.z );
   vSlot = cell.w;
-  gl_Position = cell.y < -400.0 ? vec4( 2.0, 2.0, 2.0, 1.0 ) : projectionMatrix * viewMatrix * vec4( vAt + vec3( 0.0, 0.05, 0.0 ), 1.0 );
+  gl_Position = cell.y < -400.0 ? vec4( 2.0, 2.0, 2.0, 1.0 ) : projectionMatrix * viewMatrix * vec4( vAt + vec3( 0.0, 0.06, 0.0 ), 1.0 );
 }`;
 
 const SHADOW = `
@@ -137,10 +143,10 @@ void main() {
   vec2 p = vAt.xz - pool.xy;
   float r = length( p ) / max( pool.z, 0.1 );
   if ( r > 1.25 ) discard;
-  float a = 0.42 * ( 1.0 - smoothstep( 0.55, 1.0, r ) ) + 0.6 * ( 1.0 - smoothstep( 0.0, 0.07, abs( r - 0.95 ) ) );
+  float a = 0.13 * ( 1.0 - smoothstep( 0.5, 1.0, r ) ) + 0.36 * ( 1.0 - smoothstep( 0.0, 0.07, abs( r - 0.95 ) ) );
   // The rim closes round whoever stands in it: a full circle, and the guns know.
   float turn = fract( atan( p.y, p.x ) / 6.2831853 + 0.5 );
-  a += 1.5 * step( turn, tone.w ) * ( 1.0 - smoothstep( 0.03, 0.1, abs( r - 1.1 ) ) );
+  a += 1.1 * step( turn, tone.w ) * ( 1.0 - smoothstep( 0.03, 0.1, abs( r - 1.1 ) ) );
   gl_FragColor = vec4( tone.rgb * a * pool.w * exp( -distance( cameraPosition, vAt ) * 0.0022 ), 1.0 );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -148,14 +154,21 @@ void main() {
 
 const SIZE = 92, SPOT = Math.ceil(AIRSHIP.lamp.radius * 1.25 * 2) + 2;
 
-export function createGround(parent, { groundAt, sun }) {
+export function createGround(parent, { getBlock, groundAt, sun }) {
+  /** Top of a column, and the bend of the smoothed ground over it. */
+  function heights(x, y, z, corners) {
+    const top = groundAt(x, y, z), field = getBlock?.groundField?.() ?? null, bx = Math.floor(x), bz = Math.floor(z);
+    const smooth = field && field.topY(bx, bz) + 1 === top;
+    for (let i = 0; i < 4; i++) corners[i] = smooth ? field.surfaceY(bx + (i & 1), bz + (i >> 1)) - top : 0;
+    return top;
+  }
   const look = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 };
   const shadowMat = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: SHADOW, ...look,
     uniforms: { uShip: { value: new THREE.Vector4() }, uStrip: { value: new THREE.Vector4(0, 0, 0, -1) }, uSoft: { value: 2 }, uTime: { value: 0 } } });
   const poolMat = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: POOL, ...look, blending: THREE.AdditiveBlending,
     uniforms: { uPool: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uTone: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uTime: { value: 0 } } });
-  const shadow = new Drape(parent, { size: SIZE, material: shadowMat, order: 2, from: groundAt });
-  const pools = new Drape(parent, { size: SPOT, slots: 2, material: poolMat, order: 4, from: groundAt });
+  const shadow = new Drape(parent, { size: SIZE, material: shadowMat, order: 2, from: heights });
+  const pools = new Drape(parent, { size: SPOT, slots: 2, material: poolMat, order: 4, from: heights });
   // A low sun would throw it out of sight of everybody under the ship: it falls steeper than that.
   const steep = Math.min(0.55, Math.hypot(sun.x, sun.z) / Math.max(0.2, sun.y)), flat = Math.hypot(sun.x, sun.z) || 1;
   const ox = -sun.x / flat * steep, oz = -sun.z / flat * steep;
@@ -180,8 +193,8 @@ export function createGround(parent, { groundAt, sun }) {
       if (strip) u.uStrip.value.set(strip.x, strip.z, strip.yaw, strip.k); else u.uStrip.value.w = -1;
       shadow.mesh.visible = true;
       // One window for both: over the strip while there is one.
-      if (strip) shadow.follow(0, strip.x, strip.z, level + 14, 1600);
-      else shadow.follow(0, u.uShip.value.x, u.uShip.value.y, level + 14, 1600);
+      if (strip) shadow.follow(0, strip.x, strip.z, level + 14, 900);
+      else shadow.follow(0, u.uShip.value.x, u.uShip.value.y, level + 14, 900);
     },
     /** lamps: [{ x, z, bright, tone: [r, g, b], held }] or null, in the order of PARTS.lamps. */
     light(lamps, level) {

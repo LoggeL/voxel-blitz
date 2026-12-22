@@ -148,9 +148,10 @@ export function create(ctx) {
       if (!(mask >> i & 1)) continue;
       const at = onSkin(unit, i, 0.4), v = [(unit.vx || 0) * 0.5, 2 + (unit.vy || 0) * 0.5, (unit.vz || 0) * 0.5];
       // Black smoke behind it, or nothing of the fire would show against a bright sky.
-      ctx.fx.emit('smoke', [at[0], at[1] + 2, at[2]], { count: 1, scale: 4.6, life: 1.1, speed: 2.2, velocity: v, ...SOOT, alpha: 1.2 });
-      ctx.fx.emit('fire', at, { count: 4, scale: 8.5, jitter: 2, life: 1.8, speed: 1.6, velocity: v });
-      ctx.fx.emit('fire', onSkin(unit, i, 0.2), { count: 2, scale: 5, jitter: 1, life: 1.5, velocity: v });
+      ctx.fx.emit('smoke', [at[0], at[1] + 2, at[2]], { count: 1, scale: 4.2, life: 1.1, speed: 2.2, velocity: v, ...SOOT, alpha: 1.2 });
+      // Many small tongues: a large one of these is only a glowing ball.
+      ctx.fx.emit('fire', at, { count: 7, scale: 4, jitter: 3.4, life: 1.5, speed: 2.6, alpha: 0.7, velocity: v });
+      ctx.fx.emit('fire', onSkin(unit, i, 0.2), { count: 5, scale: 2.8, jitter: 2.2, life: 1.3, speed: 2, alpha: 0.7, velocity: v });
       if (Math.random() < 0.7) ctx.fx.emit('ember', at, { count: 3, scale: 2.4, jitter: 3, velocity: v });
     }
   }
@@ -225,7 +226,7 @@ export function create(ctx) {
       const u = ship(state());
       if (!u || !(cell >= 0 && cell < CELLS)) return;
       loud('airshipIgnite', cellPoint(u, cell), [], { cat: 'boom' });
-      for (let i = 0; i < 7; i++) ctx.fx?.emit?.('fire', onSkin(u, cell, 1), { count: 8, scale: 7, jitter: 2.5, life: 1.6 });
+      for (let i = 0; i < 7; i++) ctx.fx?.emit?.('fire', onSkin(u, cell, 1), { count: 14, scale: 4.6, jitter: 3.4, life: 1.5, speed: 3 });
       ctx.fx?.emit?.('ember', cellPoint(u, cell), { count: 50, scale: 3, jitter: 7 });
     },
     x_airship_gone([, cell]) {
@@ -234,7 +235,7 @@ export function create(ctx) {
       const at = cellPoint(u, cell);
       loud('airshipGroan', at, [], { gain: 0.8 });
       ctx.fx?.shards?.(...at, 50, 0.45);
-      for (let i = 0; i < 4; i++) ctx.fx?.emit?.('fire', onSkin(u, cell, 0), { count: 6, scale: 6, jitter: 3, life: 1.8 });
+      for (let i = 0; i < 4; i++) ctx.fx?.emit?.('fire', onSkin(u, cell, 0), { count: 12, scale: 4.4, jitter: 3.4, life: 1.6, speed: 3 });
     },
     x_airship_down([, joint, x, z, yaw, ms, by]) {
       if (![x, z, yaw, ms].every(Number.isFinite)) return;
@@ -306,7 +307,7 @@ export function create(ctx) {
         return;
       }
       gave = true;
-      ground ??= createGround(group, { groundAt, sun });
+      ground ??= createGround(group, { getBlock: ctx.getBlock, groundAt, sun });
       const unit = ship(s), post = ctx.mapMeta?.invasion?.lines?.find(l => l.n === ctx.state?.front)?.post, level = post?.y ?? (unit ? unit.y - 26 : 30);
       if (strip) {
         strip.t += dt;
