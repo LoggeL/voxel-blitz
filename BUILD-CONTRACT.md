@@ -228,12 +228,18 @@ After admission:
   `wantFire` held on a `charge`-mode weapon (VOLTLANCE) charges the
   capacitor and the shot leaves on release or when the hold reaches `holdMaxMs`.
   `viewAge` is the client's current presentation buffer plus measured RTT and
-  is clamped by authority to `25–450 ms` before hit rewind.
+  is clamped by authority to `25–450 ms` before hit rewind. An optional `ack`
+  is the number of ticks this page has read on the socket.
+- `{t:'net',diff?:true,hz?:60|30|20,ack?:count}` tells the server how this client
+  takes its snapshots: as diffs to the tick before (`d:1`, rebuilt by
+  `applyTickDiff` in `shared/networking.js`), at a lower rate, and how many it has
+  read. A client that never sends it gets every tick in full.
   Weapon slots clamp to `0–9`; keyboard digits are `1–9` with `0` for the
   tenth slot.
-- `{t:'ping',nonce:safe-integer,diagnostics?:true}` receives `{t:'pong',nonce}`
+- `{t:'ping',nonce:safe-integer,diagnostics?:true}` receives `{t:'pong',nonce,link?}`
   from the same socket so the client can measure application-level round-trip
-  time. An opted-in reply also carries `diagnostics` with server RTT freshness,
+  time. `link` is the server's last WebSocket ping in ms, which the browser answers
+  without waiting for the page. An opted-in reply also carries `diagnostics` with server RTT freshness,
   tick/process timing and queued bytes; ordinary replies omit this telemetry.
 - `{t:'buy',weapon:'rifle'|'smg'|'shotgun'|'sniper'|'lmg'|'revolver'|'longarc'|'rocket'|'lance'|'knife'|'minigun'|'flamethrower'|'glaive'|'bubble'}` requests
   an S&D prep-phase purchase.

@@ -307,7 +307,7 @@ export class NetClient {
 
   /** Backward-compatible measured round-trip time in milliseconds. */
   get ping() { return this._timing.rttMs; }
-  /** `{ pingMs, linkMs, queueMs, jitterMs, bufferMs, snapshotHz, pingHistory }` (network-timing.js). */
+  /** `{ pingMs, linkMs, queueMs, jitterMs, bufferMs, snapshotHz, requestedHz, pingHistory }` (network-timing.js). */
   get networkStats() { return this._timing.readModel; }
 
   setDiagnosticsEnabled(enabled) { this._diagnosticsEnabled = enabled === true; }
@@ -862,7 +862,7 @@ export class NetClient {
    */
   interpolate(renderNowMs, delayMs = this._timing.interpolationDelayMs) {
     const snaps = this.latestSnapshots;
-    if (this._rate.frame(renderNowMs)) this._sendJson({ t: 'net', hz: this._rate.hz });
+    if (this._rate.frame(renderNowMs)) this._sendJson({ t: 'net', hz: this._timing.requestedHz = this._rate.hz });
     // All snapshots now live on the local performance clock (see _onTick).
     const target = renderNowMs - delayMs;
     const players = new Map();

@@ -1094,6 +1094,23 @@ zlib. Clients that decline the extension receive identical plain frames.
 `node tools/network-transport-test.mjs` (part of `connection:test`) protects
 both properties against a real server.
 
+The game's own client opts into diffs: it gets only what differs from the tick it
+was sent before, which is about a sixth of the JSON to parse and less than half
+the bytes on the wire (Invasion horde with 12 soldiers: 17.3 KB to 2.7 KB per tick,
+1.5 KB to 0.6 KB compressed). The rebuilt snapshot equals the full one; parts that
+did not change are the same objects as before.
+
+A browser takes messages off the socket long before the page reads them, so a
+computer that cannot keep up does not show on the server's socket. The client
+therefore reports how many ticks it has read. When the oldest unread one is older
+than the line's round trip plus 100 ms, the server skips ticks and merges their
+events and edits into the next (`server/protocol/tick-backlog.js`). A page below
+40 frames per second also asks for 30 snapshots a second, below 18 for 20, and
+takes all snapshots of one frame as one. `PING` shows the line alone; time spent
+waiting for the page shows as `THIS DEVICE IS n MS BEHIND`, and as `linkMs` and
+`queueMs` in `net.networkStats`. `node tools/slow-client-test.mjs` runs the real
+pacing and client on a simulated clock.
+
 ## Client boot and asset loading
 
 `public/index.html` shows the startup screen as plain HTML, then `js/boot.js`
@@ -1234,8 +1251,9 @@ percentiles of all individual ticks. Both RTTs include processing delays. Each
 server sample also carries the window's event-loop utilization (0–1, the busy
 share of the one JS thread), its garbage-collection pauses (`gc: {count,
 totalMs, maxMs}`), the room's `longTicks` count, the socket's `skippedTicks`
-(snapshots dropped under backpressure) and `mergedSends` (snapshots sent carrying
-the dropped ones' deltas). They appear in the per-probe samples of a copied
+(snapshots the client was not sent) and `mergedSends` (snapshots sent carrying
+the skipped ones' deltas), the `snapshotHz` it asked for and `unreadMs`, the age of
+the oldest snapshot its page has not read. They appear in the per-probe samples of a copied
 report. The server log names every room tick of at least `max(25 ms, 2 × tick
 interval)` (33.3 ms at 60 Hz) with its slow phases, at most one line per room per
 second; see *Server load* in [docs/conquest.md](conquest.md).

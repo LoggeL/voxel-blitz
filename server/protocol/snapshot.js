@@ -268,19 +268,37 @@ function sameWire(a, b) {
   return true;
 }
 
+// A row is compared twice, as the newer and then as the older one: list it once.
+const listed = new WeakMap();
+function listOf(object) {
+  let list = listed.get(object);
+  if (!list) listed.set(object, list = { keys: Object.keys(object), values: Object.values(object) });
+  return list;
+}
+
 /** What turns `before` into `after`, without the braces ('' = nothing). Format: shared/networking.js applyTickDiff. */
 function objectDiff(before, after, nested = null, skip = null) {
-  let text = '';
-  const add = (key, json) => { text += `${text ? ',' : ''}${JSON.stringify(key)}:${json}`; };
-  for (const key in after) {
-    const value = after[key];
-    if (value === undefined || skip?.has(key) || sameWire(before[key], value)) continue;
-    add(key, nested?.[key] && isPlainRecord(value) && isPlainRecord(before[key])
-      ? `{${objectDiff(before[key], value, nested[key])}}` : JSON.stringify(value));
+  const a = listOf(before), b = listOf(after);
+  let text = '', gone = null, aligned = a.keys.length === b.keys.length;
+  for (let i = 0; i < b.keys.length; i++) {
+    const key = b.keys[i], value = b.values[i];
+    const old = a.keys[i] === key ? a.values[i] : (aligned = false, before[key]);
+    if (old === value || skip?.has(key)) continue;
+    if (value === undefined) { (gone ??= []).push(key); continue; }
+    let json;
+    if (nested?.[key] && isPlainRecord(value) && isPlainRecord(old)) {
+      const inner = objectDiff(old, value, nested[key]);
+      if (!inner) continue;
+      json = `{${inner}}`;
+    } else if (sameWire(old, value)) continue;
+    else json = JSON.stringify(value);
+    text += `${text ? ',"' : '"'}${key}":${json}`;
   }
-  const gone = Object.keys(before).filter(key => before[key] !== undefined && after[key] === undefined && !skip?.has(key));
-  if (gone.length) add('-', JSON.stringify(gone));
-  return text;
+  if (!aligned) for (let i = 0; i < a.keys.length; i++) {
+    const key = a.keys[i];
+    if (a.values[i] !== undefined && !(key in after) && !skip?.has(key)) (gone ??= []).push(key);
+  }
+  return gone ? `${text}${text ? ',' : ''}"-":${JSON.stringify(gone)}` : text;
 }
 
 function rowDiff(before, row, skip) {

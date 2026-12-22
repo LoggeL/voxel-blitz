@@ -73,7 +73,8 @@ export class NetworkTiming {
       // the server has measured it), and how long messages wait for this page's main thread.
       linkMs: { enumerable: true, get: () => this.linkMs === null ? null : Math.round(this.linkMs) },
       queueMs: { enumerable: true, get: () => this.queueMs === null ? null : Math.round(this.queueMs) },
-      // Snapshots read per second.
+      // Snapshots read per second, and the rate asked for (SnapshotRate).
+      requestedHz: { enumerable: true, get: () => this.requestedHz },
       snapshotHz: { enumerable: true, get: () => this.intervalMs > 0 ? Math.round(1000 / this.intervalMs) : null },
     });
     this.reset(tickRate);
@@ -87,6 +88,7 @@ export class NetworkTiming {
     this.linkMs = null;
     this.queueMs = null;
     this.intervalMs = 0;
+    this.requestedHz = SNAPSHOT_RATES[0];
     this.jitterMs = 0;
     this.interpolationDelayMs = NETWORK_PRESENTATION.defaultBufferMs;
     this.pingHistory = Object.freeze([]);
