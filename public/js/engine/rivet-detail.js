@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 
 // Both index sets reference the same position, normal, material UV and color buffers.
-const distantGeometry = new WeakMap();
+const distantGeometry = new WeakMap(), nearGeometry = new WeakMap();
 const torsoPosition = new THREE.Vector3();
 
 /** Resolve the secondary glTF accessors once for the page-owned Rivet template. */
@@ -25,11 +25,17 @@ export async function loadRivetDetail(gltf) {
     far.userData.pageOwned = true;
     far.userData.distantOperator = true;
     distantGeometry.set(near, far);
+    nearGeometry.set(far, near);
   }));
 }
 
 export function farRivetGeometry(near) {
   return distantGeometry.get(near);
+}
+
+/** A part's full geometry, whichever level it shows right now. */
+export function nearRivetGeometry(geometry) {
+  return nearGeometry.get(geometry) ?? geometry;
 }
 
 /** Rebind after a vehicle bakes its seated pose. Cosmetic overlays retain their own visibility. */
@@ -56,5 +62,7 @@ export function bindRivetDetail(avatar) {
     distant = next;
     for (const entry of meshes) entry.mesh.geometry = distant ? entry.far : entry.near;
     avatar.crewBatch?.setDistant(distant);
+    avatar.distantDetail = distant;
+    avatar.bodyBatch?.setDistant(distant);
   };
 }

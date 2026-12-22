@@ -14,6 +14,7 @@ import { rowInteraction } from '../session/interact-anim.js';
 import { nowMs, smooth01 } from '../util/math.js';
 import { boundedMapSet } from '../util/bounded-map.js';
 import { hashInt } from '../util/hash.js';
+import { BodyBatch } from './body-batch.js';
 import { withGoreDamage } from '../weapons/gore-profile.js';
 import { isSolidBlock } from '../../../shared/world/blocks.js';
 import {
@@ -41,7 +42,9 @@ const CORPSE_FADE_SECONDS = 1.2;
 
 export class AvatarRoster {
   constructor({ scene, mapId = null, getBlock = null, gore = null, getMyId = () => null, now = nowMs,
-    footstep = null, landing = null, waterMovement = null, vehicle = null, presentation = null }) {
+    footstep = null, landing = null, waterMovement = null, vehicle = null, presentation = null, batchBodies = false }) {
+    // One draw per material and body (body-batch.js). Off for modes that repaint or hide single body parts.
+    this._batchBodies = batchBodies;
     // Mode presentation hook (titanfall pilots: docs/titanfall.md §4.2): avatarState(row, avatar, dt).
     this._presentation = presentation;
     this._mapId = mapId;
@@ -69,6 +72,7 @@ export class AvatarRoster {
     this._burnFX = null;
     this._vehicleFx = null;
     this._warmupRig = null;
+    this._warmupBody = null;
     this._pendingHits = new Map();
     this._remoteImpacts = new Map();
     this._pendingDeaths = new Map();
@@ -128,6 +132,17 @@ export class AvatarRoster {
     if (!this._warmupRig) prebuildBastionArmor();
     this._warmupRig ??= bastionWarmupRig();
     return this._warmupRig.group;
+  }
+
+  /** A hidden batched body in the scene, so the shader warm-up links the programs the first soldier draws with. */
+  addWarmupBody() {
+    if (this._disposed || !this._batchBodies || this._warmupBody) return;
+    const avatar = makeAvatar('warmup', '');
+    avatar.bodyBatch = BodyBatch.for(avatar);
+    if (!avatar.bodyBatch) { disposeAvatar(avatar); return; }
+    avatar.group.visible = false;
+    this._scene.add(avatar.group);
+    this._warmupBody = avatar;
   }
 
   get size() {
@@ -343,6 +358,10 @@ export class AvatarRoster {
       setAvatarTeam(avatar, remote.team);
       applyAvatarCosmetics(avatar, remote.cosmetics);
       updateBastionAvatar(avatar,remote);
+      if (this._batchBodies && !remote.npcRole) {
+        if (avatar.bodyBatch === undefined) avatar.bodyBatch = BodyBatch.for(avatar);
+        else avatar.bodyBatch?.attach();
+      }
       avatar.disguised = remote.disguised === true;
       if (this._settleDeadRow(avatar, remote, now, persistentCorpses)) continue;
 
@@ -611,6 +630,8 @@ export class AvatarRoster {
     this._vehicleFx = null;
     this._warmupRig?.dispose();
     this._warmupRig = null;
+    if (this._warmupBody) disposeAvatar(this._warmupBody);
+    this._warmupBody = null;
     this._footstep = null;
     this._landing = null;
     this._waterMovement = null;

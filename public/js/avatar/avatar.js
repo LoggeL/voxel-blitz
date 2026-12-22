@@ -22,6 +22,7 @@ export const TEAM_AVATAR_COLORS = Object.freeze({
 });
 
 export function disposeAvatar(av) {
+  av.bodyBatch?.dispose();
   av._skinLayer?.clear();
   av._roleLayer?.clear();
   av._roleLayer = null;
@@ -154,7 +155,7 @@ export function updateAvatarWeaponPose(av, {
   }
   if (dt > 0) av.reloadPhase = (av.reloadPhase || 0) + dt / 0.9;
   const reload = av.weaponModel.reloadT * (0.65 + 0.25 * Math.sin(Math.PI * 2 * (av.reloadPhase || 0)));
-  av.group.updateMatrixWorld(true);
+  // The solver brings the matrices it reads up to date itself; the rest waits for the scene's own pass.
   poseOperatorArm(av, 1, av.weaponModel.handPose.grip);
   poseOperatorArm(av, -1, av.weaponModel.handPose.support, reload);
 }
@@ -236,6 +237,7 @@ export function updateAvatarStancePose(av, {
 }
 
 export function resetAvatarPose(av) {
+  av.bodyBatch?.stand();
   for (const limb of av.limbStates || []) {
     limb.object.position.copy(limb.basePosition);
     limb.object.rotation.copy(limb.baseRotation);
@@ -314,6 +316,9 @@ export function beginAvatarDeath(av, now, impact = null) {
   if (av.hpSpr) av.hpSpr.visible = false;
   // Bake the death location/yaw into the pieces so later snapshots cannot drag them.
   av.weaponModel?.stopDeathEffects?.();
+  // The loose parts take their bounds from the parts themselves.
+  const batched = av.bodyBatch?.attached;
+  if (batched) av.bodyBatch.release();
   av.group.updateMatrixWorld(true);
   for (const limb of av.limbStates) {
     limb.object.matrixWorld.decompose(limb.object.position, limb.object.quaternion, limb.object.scale);
@@ -348,11 +353,13 @@ export function beginAvatarDeath(av, now, impact = null) {
     );
   }
   setAvatarFlash(av, 0);
+  if (batched) { av.bodyBatch.attach(); av.bodyBatch.follow(); }
   return true;
 }
 
 export function updateAvatarDeath(av, dt, t, solidAt = null) {
   for (const limb of av.limbStates) stepDeathPart(limb, Math.max(0, Math.min(dt, 0.1)), solidAt);
+  av.bodyBatch?.follow();
 }
 
 /**

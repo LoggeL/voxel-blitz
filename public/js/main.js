@@ -742,6 +742,7 @@ class Game {
       mapId: this.mapMeta?.id ?? welcome.map,
       getBlock,
       scene: this.liveAvatarsGroup,
+      batchBodies: welcome.gameMode !== 'titanfall',
       gore: (event, options) => this.effects?.gore(event, options),
       getMyId: () => this.myId,
       landing: (remote, intensity, body) => sfx.landing(intensity, {
@@ -755,6 +756,7 @@ class Game {
       // Positional engine drone per alive vehicle row; stopped when the row dies or leaves.
       vehicle: (id, pos, kind) => (pos ? sfx.vehicleLoop?.(id, pos, kind) : sfx.stopVehicleLoop?.(id)),
     });
+    this.roster.addWarmupBody();
     // Bastion build mode: the ghost lives in the world scene, the purchase rides the buy path.
     this.build = rt.BuildController ? new rt.BuildController({
       input: this.input,
@@ -780,6 +782,7 @@ class Game {
       onActivate: () => this.structureFx?.clear(), structureTier: graphics.tier,
       // Conquest hulls and Titanfall titans replay in their own view; titanfall pilots pose through the mode client.
       createVehicleView: (options) => new rt.VehicleView(options),
+      batchBodies: welcome.gameMode !== 'titanfall',
       presentation: (options) => this.titanfall?.createReplayPresentation?.({ ...options, THREE: rt.THREE }) ?? null });
     this.deathFade = new rt.DeathFade();
     this._deathAt = null;
