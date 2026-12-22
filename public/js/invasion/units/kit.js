@@ -49,6 +49,7 @@
  *     hitTime    seconds since the unit was last hit
  *     age        seconds since the unit appeared on this client
  *     dist       metres to the camera
+ *     flags      the marks of its row (shared/invasion/wire.js encodeUnit)
  *     def        the shared unit def; n unit number; id 'choir:<n>'
  *     mot        the unit's motion record (motion.js), or undefined where a unit is only posed (tests, bounds)
  *     data       a plain object kept per unit (free for the model, e.g. spin accumulators)

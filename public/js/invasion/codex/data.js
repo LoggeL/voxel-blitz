@@ -136,6 +136,24 @@ const COPY = {
     tip: 'Leave the ring. Shoot it before the doors open: part of its load dies with every hit.',
     zones: { core: 'Braking engine' },
   },
+  tithe: {
+    role: 'Collection box',
+    blurb: 'Waddles in beside a push, fills its belly from ammo crates, lying cores or the command post, and runs home with it.',
+    tip: 'Drop everything and chase it. Every hit knocks coins out, a kill gives it all back with interest. The whistle makes it dodge, the legs make it slow.',
+    zones: { drawer: 'Coin drawer', pipe: 'Whistle', lid: 'Lid', legs: 'Legs' },
+  },
+  rosary: {
+    role: 'Chain of beads',
+    blurb: 'Rolls down the lanes as one, bowls over whoever stands there and curls up around towers to crush them.',
+    tip: 'Shoot a coupling or a single bead. Both halves roll on out of control, also through the Choir. Two beads or fewer blow up by themselves.',
+    zones: { core: 'Burning seam', link: 'Coupling' },
+  },
+  mimic: {
+    role: 'False crate',
+    blurb: 'Folds itself into an ammo crate or a stretch of sandbags near the line and bites whoever comes to use it.',
+    tip: 'Ours stand straight and do not breathe. A shot from a distance opens it up and leaves it stunned.',
+    zones: { throat: 'Throat', lid: 'Upper jaw', legsL: 'Left legs', legsR: 'Right legs' },
+  },
   mason: {
     role: "Combat engineer",
     blurb: "Rebuilds bridges, levels the road for the big machines and raises field turrets.",

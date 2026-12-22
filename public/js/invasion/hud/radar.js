@@ -9,6 +9,7 @@
  */
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
 import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
+import { isPosed } from '../../../../shared/invasion/extras/bestiary.js';
 
 const RED = '#ff4b4b', DARK = '#1a0606', ASCENDED = '#fff1c4', HALO = '#ffb13d', FORGE = '#ff8a2a', WRECK = '#b9b2a8';
 export const RADAR_RANKS = Object.freeze(['wreck', 'forge', 'light', 'medium', 'heavy', 'boss']);
@@ -30,7 +31,8 @@ export function radarContacts(units, out = [], sites = null) {
     c.air = c.elite = c.leader = false;
   }
   for (const unit of units) {
-    if (!unit.present || unit.state === UNIT_STATE.DYING) continue;
+    // A MIMIC that poses as a crate is not on the map either.
+    if (!unit.present || unit.state === UNIT_STATE.DYING || isPosed(unit.def.id, unit.flags)) continue;
     const c = out[n++] ??= {};
     c.x = unit.x; c.z = unit.z;
     c.rank = radarRank(unit.def);

@@ -285,6 +285,56 @@ export const LINES = Object.freeze({
     "Mason unit. It rebuilds what you break. Put it down first.",
     "Engineer on the field. If it reaches that gap, the heavies come across.",
   ]),
+  'sight.tithe': light([
+    'TITHE unit. That box on legs is here for our supply. Do not let it get home.',
+    'A collection box, walking. Shoot it, or we will be paying for this war twice.',
+  ]),
+  'sight.rosary': medium([
+    'ROSARY. Beads on a cable, the size of cars. Shoot one coupling and it loses its temper with everyone.',
+    'Something round is coming down the lane, and it brought friends. Stand aside, then cut the chain.',
+  ]),
+  'sight.mimic': medium([
+    'That crate has teeth. MIMIC. Keep your distance and shoot the mouth.',
+    'MIMIC in the open. It was a crate a second ago. I will stop trusting furniture.',
+  ]),
+  'bestiary.mimic.first': line('warn', 64, 40000, [
+    'Quartermaster counts one crate too many. If it breathes, it is not ours. Shoot it first.',
+    'New orders. Before you reach for ammo, look for a light in the lid. Ours have none.',
+  ]),
+  'bestiary.mimic': line('info', 46, 30000, [
+    'The inventory is off by one again. Look before you lean on anything.',
+    'Someone delivered a crate nobody ordered. You know what that means.',
+    'Count your sandbags. I mean it.',
+  ]),
+  'bestiary.mimic.caught': line('good', 48, 9000, [
+    'Good eyes. It will not be a crate again.',
+    'Caught it napping. Finish it while it is lying there.',
+  ]),
+  'bestiary.tithe.rob': line('warn', 68, 9000, [
+    'It took {n} supply out of our crate. Drop what you are doing and get that box!',
+    '{n} supply, walking east on short legs. Somebody stop it!',
+    'We are being robbed by furniture. {n} supply. After it!',
+  ]),
+  'bestiary.tithe.post': line('danger', 70, 9000, [
+    'It walked into the command post and took {n} supply. In front of me. Get it!',
+    'It just emptied my desk. {n} supply. I want that box back here in pieces.',
+  ]),
+  'bestiary.tithe.away': line('info', 58, 12000, [
+    'It got home. {n} supply, gone. I will not be writing a receipt.',
+    'That was {n} supply. They will buy something nasty with it.',
+  ]),
+  'bestiary.tithe.burst': line('good', 60, 9000, [
+    'It burst. {n} supply on the ground. Pick it up, all of it.',
+    'Refund issued. {n} supply lying about, go and collect.',
+  ]),
+  'bestiary.rosary.snap': line('warn', 62, 7000, [
+    'The chain is broken. Now nobody is steering it. Get out of the way.',
+    'Loose beads! They will not care whose side you are on.',
+  ]),
+  'bestiary.rosary.coil': line('danger', 62, 8000, [
+    'It has wrapped itself around one of our towers. Shoot the seams while they are open.',
+    'The ROSARY is crushing a tower. The beads are open. Now is the time.',
+  ]),
   'sight.candle': light([
     'CANDLES. Suicide drones, fast and low. Shoot them early or get behind something solid.',
     'Burners incoming! They blow on contact. Do not stand in the open.',

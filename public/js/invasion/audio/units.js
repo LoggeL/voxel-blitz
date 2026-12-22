@@ -4,6 +4,7 @@
  * follows the most audible machines. Reads the presented records of UnitView (`units.units`).
  */
 import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
+import { isQuiet } from '../../../../shared/invasion/extras/bestiary.js';
 import { clamp, distanceGain, airCutoff, createPanner, placePanner } from './mixer.js';
 import { startLoop } from './bank.js';
 import { profileFor } from './profiles.js';
@@ -161,7 +162,7 @@ export class UnitSounds {
     const best = [];
     if (ear) {
       for (const unit of units.values()) {
-        if (!unit.present || unit.state === UNIT_STATE.DYING) continue;
+        if (!unit.present || unit.state === UNIT_STATE.DYING || isQuiet(unit.def.id, unit.flags)) continue;
         const prof = profileFor(unit.def);
         if (!prof || !LOOPS[prof.loop]) continue;
         const dx = unit.x - ear[0], dy = unit.y - ear[1], dz = unit.z - ear[2];

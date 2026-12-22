@@ -5,6 +5,7 @@
 import { UNIT_DEFS } from '../../../../shared/invasion/units/index.js';
 import { UNIT_STATE, decodeUnit } from '../../../../shared/invasion/wire.js';
 import { askedForEncore, encoreOf, inEncore, waveTag } from '../../../../shared/invasion/extras/encore.js';
+import { isPosed } from '../../../../shared/invasion/extras/bestiary.js';
 import { openSides, sideWord } from './front.js';
 
 const clamp01 = value => Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
@@ -195,7 +196,7 @@ export function stragglersModel(state, rows, eye) {
   for (const row of rows || []) {
     const u = decodeUnit(row);
     // Field guns are not part of the wave: nobody has to find them for it to end.
-    if (u.state === UNIT_STATE.DYING || UNIT_DEFS[u.code]?.static) continue;
+    if (u.state === UNIT_STATE.DYING || UNIT_DEFS[u.code]?.static || isPosed(UNIT_DEFS[u.code]?.id, u.flags)) continue;
     targets.push({ n: u.n, x: u.x, z: u.z, distance: eye ? Math.hypot(u.x - eye.x, u.z - eye.z) : 0 });
   }
   targets.sort((a, b) => a.distance - b.distance);

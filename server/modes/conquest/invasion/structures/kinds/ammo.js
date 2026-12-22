@@ -60,7 +60,8 @@ export default voxelKind('ammo', {
   },
   tick(s, dt, ctx) {
     const now = ctx.engine.now;
-    if (s.building || now < s.data.pulseAt) return;
+    // `robbedUntil`: a TITHE has emptied it (units/behaviors/tithe.js).
+    if (s.building || now < s.data.pulseAt || now < (s.data.robbedUntil ?? 0)) return;
     s.data.pulseAt = now + AMMO_SPEC.pulseMs;
     let any = false;
     for (const p of ctx.engine.entities.values()) {

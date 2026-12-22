@@ -5,6 +5,7 @@
  * Values come from match.conquest.invasion; the pure parts live in ./model.js.
  */
 import { UNIT_DEFS } from '../../../../shared/invasion/units/index.js';
+import { isPosed } from '../../../../shared/invasion/extras/bestiary.js';
 import { isTypingTarget } from '../../keybindings.js';
 import { CONTACT_INFO } from './enemies.js';
 import { SIDES, frontModel } from './front.js';
@@ -454,7 +455,7 @@ export function create(ctx) {
       unitRows = rows;
       for (const row of rows) {
         const def = UNIT_DEFS[row[1]];
-        if (!def || seen.has(def.id)) continue;
+        if (!def || seen.has(def.id) || isPosed(def.id, row[12])) continue;
         seen.add(def.id);
         contacts.push(def);
       }

@@ -175,6 +175,15 @@ export function createPickups(policy, rules = CORE_RULES) {
       return out.sort((a, b) => a.d - b.d).map(row => row.core);
     },
 
+    /** Take a lying core away without giving it to anybody (extras/bestiary). Returns it, or null. */
+    steal(id) {
+      const core = cores.get(id);
+      if (!core) return null;
+      cores.delete(id);
+      policy.fx.push(['core_gone', id]);
+      return core;
+    },
+
     reset() {
       // The policy empties its fx queue after reset(): the clearing keyframe goes out on the next tick.
       if (cores.size) clearPending = true;

@@ -23,7 +23,9 @@ const S = STRAGGLERS;
 const TIMED = new Set([UNIT_STATE.WINDUP, UNIT_STATE.ATTACK, UNIT_STATE.SPECIAL, UNIT_STATE.SPECIAL2]);
 /** Bosses keep their own script; an ARK leaves by itself after its drop. */
 // Bosses and the miniboss march on the post from the back of the map; they do not leave it to hunt a soldier.
-const exempt = u => u.def.boss || u.def.static || u.type === 'ark' || u.type === 'abbot';
+const exempt = u => u.def.boss || u.def.static || u.type === 'ark' || u.type === 'abbot'
+  // A thief runs home, a chain steers itself.
+  || u.type === 'tithe' || u.type === 'rosary';
 
 export class Stragglers {
   constructor(policy) {

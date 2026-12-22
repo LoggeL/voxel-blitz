@@ -26,4 +26,7 @@ export const CONTACT_INFO = Object.freeze({
   bulwark: { role: 'POINT DEFENCE', tip: 'Shoots rockets down, four at a time. Fire a volley, use smoke, or hit the lens.' },
   pod: { role: 'DROP POD', tip: 'Leave the ring and shoot it down: hits kill part of its squad.' },
   mason: { role: 'COMBAT ENGINEER', tip: 'Rebuilds bridges and welds turrets together. Weak point: gas cell on its back.' },
+  tithe: { role: 'THIEF', tip: 'Steals supply and runs home. Hits knock coins loose, a kill returns it all. Shoot the drawer.' },
+  rosary: { role: 'BEAD CHAIN', tip: 'Bowls soldiers over, squeezes towers. Shoot one link and both halves run wild.' },
+  mimic: { role: 'FALSE CRATE', tip: 'Poses as a crate or sandbags. It breathes and shows an amber crack. Shoot before you reach.' },
 });

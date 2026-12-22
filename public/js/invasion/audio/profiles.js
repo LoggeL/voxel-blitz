@@ -38,6 +38,9 @@ export const PROFILES = Object.freeze({
   mason: P(1.4, 'walk', 0.9, 'servo', 280, 55),
   candle: P(0.3, 'fly', 0, 'buzz', 420, 55),
   zealot: P(1, 'walk', 0.85, 'servo', 470, 45),
+  tithe: P(0.9, 'walk', 0.62, 'servo', 560, 60),
+  rosary: P(1.7, 'treads', 0, 'treads', 104, 85, { melee: 'ram' }),
+  mimic: P(1.1, 'crawl', 0.75, 'servo', 350, 38, { melee: 'bite' }),
   templar: P(1.8, 'walk', 0.85, 'servo', 205, 80),
 });
 
