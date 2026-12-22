@@ -59,7 +59,7 @@ function createPoseInput() {
   return {
     state: 0, stateTime: 0, speed: 0, vy: 0, walk: 0, aimYaw: 0, aimPitch: 0, hp: 1, parts: 0, seed: 0,
     yaw: 0, x: 0, y: 0, z: 0, mot: null, shotTime: Infinity, hitTime: Infinity, age: 0, dist: 0,
-    def: null, n: 0, id: '', data: null, tilt: null, _bits: null,
+    def: null, n: 0, id: '', flags: 0, data: null, tilt: null, _bits: null,
     lost(zoneId) { const bit = this._bits?.get(zoneId); return bit !== undefined && (this.parts >> bit & 1) === 1; },
   };
 }
@@ -222,7 +222,7 @@ export class UnitView {
     u.seed = unit.seed; u.yaw = unit.yaw; u.x = unit.x; u.y = unit.y; u.z = unit.z;
     u.shotTime = this.clock - unit.shotAt; u.hitTime = this.clock - unit.hitAt;
     u.age = unit.born === null ? 0 : this.clock - unit.born; u.dist = dist;
-    u.def = size > 1 ? unit.type?.def ?? unit.def : unit.def; u.n = unit.n; u.id = unit.id; u.data = unit.data; u._bits = unit.type?.zoneBits ?? null; u.mot = unit.mot ?? null; u.tilt = unit.tilt ?? null;
+    u.def = size > 1 ? unit.type?.def ?? unit.def : unit.def; u.n = unit.n; u.id = unit.id; u.data = unit.data; u._bits = unit.type?.zoneBits ?? null; u.mot = unit.mot ?? null; u.flags = unit.flags | 0; u.tilt = unit.tilt ?? null;
     return u;
   }
 

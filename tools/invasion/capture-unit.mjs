@@ -2,7 +2,7 @@
 // Contact sheet of one Iron Choir unit model (front, three-quarter, side, back, 1.8 m human reference).
 //
 //   node tools/invasion/capture-unit.mjs <id> --out <file.png> [--state move|attack|windup|idle|special]
-//     [--zones] [--t <seconds>] [--aim <yawDeg>,<pitchDeg>] [--lost <zoneId,zoneId>] [--size <W>x<H>]
+//     [--zones] [--t <seconds>] [--aim <yawDeg>,<pitchDeg>] [--lost <zoneId,zoneId>] [--flags <bits of the unit row>] [--size <W>x<H>]
 // More shots after a lone + share one browser and one turn at the lock.
 //
 // Film strip, to judge motion: the unit runs through a state sequence at 60 Hz with its motion layer (weight, planted
@@ -161,6 +161,7 @@ function parseArgs(argv) {
     else if (arg === '--state') options.query.set('state', value());
     else if (arg === '--t') options.query.set('t', value());
     else if (arg === '--aim') options.query.set('aim', value());
+    else if (arg === '--flags') options.query.set('flags', value());
     else if (arg === '--lost') options.query.set('lost', value());
     else if (STRIP_ARGS.has(arg)) options.query.set(arg.slice(2), value());
     else if (arg === '--zones') options.query.set('zones', '1');

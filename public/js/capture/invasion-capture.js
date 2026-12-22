@@ -107,7 +107,7 @@ function main() {
   const data = {};
   const u = {
     state, stateTime: 0, speed: moving ? def.speed : 0, vy: 0, walk: 0, aimYaw: aim[0], aimPitch: aim[1], hp: 1, parts,
-    seed: 0.3, yaw: 0, x: 0, y: 0, z: 0, shotTime: Infinity, hitTime: Infinity, age: 10, dist: 10, def, n: 1, id: 'choir:1', data,
+    seed: 0.3, yaw: 0, x: 0, y: 0, z: 0, shotTime: Infinity, hitTime: Infinity, age: 10, dist: 10, def, n: 1, id: 'choir:1', data, flags: Number(q.get('flags')) || 0,
     lost: zoneId => lost.has(zoneId),
   };
   const lift = def.flyHeight > 0 ? Math.max(0.6, def.height * 0.2) : 0;

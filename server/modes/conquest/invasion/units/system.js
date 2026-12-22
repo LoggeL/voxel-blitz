@@ -146,7 +146,8 @@ export class UnitSystem {
     const now = this.now;
     this.tick++;
     this.grid.clear();
-    for (const u of this.units.values()) this.grid.insert(u);
+    // `hidden`: a unit that poses as scenery (behaviors/mimic.js). Guns, bots and other units take it for that.
+    for (const u of this.units.values()) if (!u.hidden) this.grid.insert(u);
     if (this.tick % SOLDIER_REFRESH_TICKS === 1) {
       this.soldiers = [...this.engine.entities.values()].filter(p => p.state === 'alive').map(p => ({ x: p.x, z: p.z }));
     }
@@ -331,7 +332,7 @@ export class UnitSystem {
   /** `snapshot.units.rows`: living units and the ones still playing their death. */
   snapshotRows() {
     const rows = [];
-    for (const u of this.units.values()) { u.flags = this.squads.flags(u); rows.push(encodeUnit(u)); }
+    for (const u of this.units.values()) { u.flags = this.squads.flags(u) | (u.data.mark ?? 0); rows.push(encodeUnit(u)); }
     for (const d of this.dying) if (d.until > this.now) rows.push(encodeUnit(d.u));
     return rows;
   }
