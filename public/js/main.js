@@ -1324,9 +1324,12 @@ class Game {
     ctx.chute = alive && !ctx.vehicleSeated ? this.player.physics.chutePrompt?.() ?? null : null;
     // Build mode keeps the fire chip: it places the blueprint instead of shooting.
     // Any seat with mounts (seatWeaponList) or a personal-weapon passenger seat can fire.
+    // A relic in both hands (Invasion): no reload, medkit or melee; `aimTaps` while AIM is a blow, not a stance.
+    ctx.handsFull = alive && !!this.invasion?.handsFull;
+    ctx.aimTaps = ctx.handsFull && this.invasion.aimTaps;
     ctx.canFire = ctx.vehicleSeated
       ? this.session.gameplayInputEnabled && this.vehicleController.canFire
-      : this.isAuthoritativeFireAllowed() || !!this.build?.active || (alive && !!this.invasion?.handsFull);
+      : this.isAuthoritativeFireAllowed() || !!this.build?.active || ctx.handsFull;
     // The reload chip is also ROTATE in build mode and, for the reserve-less RIPTIDE, RETURN
     // while a thrown disc can still be turned (out leg); both show without a magazine to reload.
     ctx.buildMode = alive && !!this.build?.active;

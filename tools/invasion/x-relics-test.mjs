@@ -271,8 +271,9 @@ eq(units.lastError, null, 'nor a unit');
   // The card finds room beside the weapon card, and never on a button.
   const hit = (s, w, h, b) => s.left < b.right && s.left + w > b.left && s.top < b.bottom && s.top + h > b.top;
   eq(placeCard({ vw: 1440, vh: 900, width: 216, height: 110, anchor: { left: 1200, right: 1424, top: 780, bottom: 884 } }), { left: 974, top: 774 }, 'left of the weapon card');
-  const thumb = { left: 200, right: 380, top: 600, bottom: 830 }, spot = placeCard({ vw: 390, vh: 844, width: 148, height: 80, anchor: { left: 250, right: 380, top: 540, bottom: 590 }, blockers: [thumb] });
-  ok(!hit(spot, 148, 80, thumb) && spot.left >= 6 && spot.left + 148 <= 384, 'on a phone too');
+  const jump = { left: 330, right: 378, top: 700, bottom: 748 }, crouch = { left: 194, right: 242, top: 776, bottom: 824 }, radio = { left: 12, right: 276, top: 626, bottom: 692 };
+  const spot = placeCard({ vw: 390, vh: 844, width: 132, height: 78, anchor: { left: 246, right: 378, top: 66, bottom: 116 }, thumbs: [jump, crouch], blockers: [jump, crouch, radio] });
+  ok(!hit(spot, 132, 78, jump) && !hit(spot, 132, 78, radio) && spot.left >= 6 && spot.left + 132 <= 384 && spot.top > 422, 'on a phone over the thumb, under the crosshair');
 }
 
 console.log(`invasion relics: ${checks} checks passed`);

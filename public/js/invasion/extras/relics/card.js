@@ -18,20 +18,26 @@ const ICONS = Object.freeze({
 /** What fires, what aims, what changes the gun, by device; the last one puts the relic down. */
 const KEYS = Object.freeze({ touch: ['FIRE', 'AIM', '\u21c4'], pad: ['RT', 'LT', 'Y'], keyboard: ['LMB', 'RMB', null] });
 
+/** Everything that is tapped or read and may stand where the card wants to be. */
+const BLOCKERS = '.vb-touch-controls.is-active button, .vb-touch-controls.is-active .vb-touch-stick, [data-inv-hotbar], #healthbar, #grenade-count, .vb-conquest-hud .cq-minimap, .inv-top, .inv-ready, .inv-radio:not([hidden]), .vbi-tut, .inv-contact:not([hidden])';
+
 const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
-/** Where the card goes: beside the weapon card, else above it, else above whatever is in the way. Viewport px. */
-export function placeCard({ vw, vh, width, height, anchor, blockers = [] }) {
+/**
+ * Where the card goes, viewport px. Desktop: left of the weapon card, else above it. Phones have that card in the top
+ * corner among everything else, so there it stands over the thumb buttons (`thumbs`: [upper, lower]) or beside them.
+ */
+export function placeCard({ vw, vh, width, height, anchor, thumbs = null, blockers = [] }) {
   const at = (left, top) => ({ left: Math.round(Math.max(6, Math.min(vw - width - 6, left))), top: Math.round(Math.max(6, Math.min(vh - height - 6, top))) });
-  const spots = anchor
-    ? [[anchor.left - GAP - width, anchor.bottom - height], [anchor.right - width, anchor.top - GAP - height], [anchor.left - GAP - width, anchor.top - GAP - height]]
+  const spots = thumbs ? [[thumbs[0].right - width, thumbs[0].top - GAP - height], [thumbs[1].left - GAP - width, thumbs[1].bottom - height]]
+    : anchor ? [[anchor.left - GAP - width, anchor.bottom - height], [anchor.left - GAP - width, anchor.top - GAP - height], [anchor.right - width, anchor.top - GAP - height]]
     : [[vw - width - 12, vh - height - 12]];
-  const free = spot => { const rect = { left: spot.left, top: spot.top, right: spot.left + width, bottom: spot.top + height }; return blockers.filter(b => overlaps(rect, b)); };
-  for (const [left, top] of spots) { const spot = at(left, top); if (!free(spot).length) return spot; }
+  const inWay = spot => blockers.filter(b => overlaps({ left: spot.left, top: spot.top, right: spot.left + width, bottom: spot.top + height }, b));
+  for (const [left, top] of spots) { const spot = at(left, top); if (!inWay(spot).length) return spot; }
   // Climb over what is in the way, one thing at a time.
   let spot = at(...spots[0]);
   for (let i = 0; i < 12; i++) {
-    const hit = free(spot);
+    const hit = inWay(spot);
     if (!hit.length) return spot;
     spot = at(spot.left, Math.min(...hit.map(b => b.top)) - GAP - height);
   }
@@ -132,12 +138,14 @@ export class RelicCard {
     const rectOf = node => { const r = node?.getBoundingClientRect?.(); return r && r.width > 0 && r.height > 0 ? r : null; };
     const own = rectOf(root), blockers = [];
     if (!own) return;
-    for (const node of this.doc.querySelectorAll('.vb-touch-controls.is-active button, .vb-touch-controls.is-active .vb-touch-stick, [data-inv-hotbar], #healthbar, #grenade-count, .vb-conquest-hud .cq-minimap')) {
+    for (const node of this.doc.querySelectorAll(BLOCKERS)) {
       if (win.getComputedStyle(node).visibility === 'hidden') continue;
       const r = rectOf(node);
       if (r) blockers.push(r);
     }
-    const spot = placeCard({ vw: win.innerWidth, vh: win.innerHeight, width: own.width, height: own.height, anchor: rectOf(this.doc.getElementById('ammo')), blockers });
+    const jump = this.device === 'touch' ? rectOf(this.doc.getElementById('touch-jump')) : null, crouch = jump && (rectOf(this.doc.getElementById('touch-crouch')) ?? jump);
+    const thumbs = jump ? [jump, crouch] : null;
+    const spot = placeCard({ vw: win.innerWidth, vh: win.innerHeight, width: own.width, height: own.height, anchor: rectOf(this.doc.getElementById('ammo')), thumbs, blockers });
     root.style.left = `${spot.left}px`;
     root.style.top = `${spot.top}px`;
   }

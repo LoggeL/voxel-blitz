@@ -113,8 +113,8 @@ export function createField(ctx, forge) {
         // The light goes unsteady when its time runs out.
         const failing = left < RELIC_RULES.warnMs ? 0.45 + 0.55 * (Math.sin(clock * 17 + row.seed) * Math.sin(clock * 5.3) > -0.15) : 1;
         const lit = failing * row.fly * (0.86 + 0.14 * Math.sin(clock * 1.9 + row.seed));
-        // Near, the thing itself is what one wants to see.
-        const away = camera ? Math.hypot(camera.position.x - row.x, camera.position.z - row.z) : 99, near = 0.3 + 0.7 * Math.min(1, Math.max(0, (away - 4) / 22));
+        // Near, the thing itself is what one wants to see, and nobody stands in fog.
+        const away = camera ? Math.hypot(camera.position.x - row.x, camera.position.z - row.z) : 99, near = away < 5 ? 0.3 * Math.max(0, (away - 1.6) / 3.4) : 0.3 + 0.7 * Math.min(1, (away - 5) / 20);
         row.lights[0].material.uniforms.uOpacity.value = 0.42 * lit * near; row.lights[1].material.uniforms.uOpacity.value = 0.6 * lit * near;
         const pulse = (clock * 0.55 + row.seed) % 1;
         row.lights[2].scale.setScalar(0.7 + pulse * 1.5);

@@ -40,9 +40,10 @@
 .inv-relic-keys span:last-child kbd { background: #6d7d8c; }
 
 /* The gun is on the back: its card steps back while a relic is carried. */
-body[data-inv-relic] :is(#ammo, #grenade-count) { opacity: 0.42 !important; }
+/* Not on phones: there it is also the button that puts the relic down. */
+html:not(.vb-touch-mode) body[data-inv-relic] #ammo, body[data-inv-relic] #grenade-count { opacity: 0.42 !important; }
 
-.vb-touch-mode .inv-relic { width: 148px; padding: 5px 8px 6px; gap: 4px; }
+.vb-touch-mode .inv-relic { width: 132px; padding: 5px 8px 6px; gap: 4px; }
 .vb-touch-mode .inv-relic-icon { width: 20px; height: 20px; }
 .vb-touch-mode .inv-relic-top { gap: 6px; }
 .vb-touch-mode .inv-relic-head strong { font-size: 11.5px; line-height: 13px; letter-spacing: 0.6px; }

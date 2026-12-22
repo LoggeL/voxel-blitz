@@ -18,20 +18,24 @@ import { RelicCard } from './card.js';
 import { RelicHands } from './hands.js';
 
 const ACT = 'inv:x:relics:';
+/** One press of AIM, one blow; with the others it is held (organ: all on one, saw: cut). */
+const AIM_TAPS = new Set(['clapper', 'censer']);
+/** A blow asked for this long before the hands are free still comes. */
+const WISH_S = 0.45;
 
 export function create(ctx) {
   const forge = new Forge();
   const field = createField(ctx, forge), carriers = createCarriers(ctx, forge), flight = createFlight(ctx, forge), card = new RelicCard();
   let hands = null, clock = 0, own = null, drain = 0;
   /** The own moves: when the next one is possible, what is held, what is still to land. Clock seconds. */
-  const my = { ready: 0, fire: false, ads: false, side: 1, blow: null, since: 0, note: 0, thrown: -9, out: false, back: false, reached: false, focus: false, grind: false, spark: 0 };
+  const my = { ready: 0, fire: false, ads: false, side: 1, blow: null, since: 0, note: 0, thrown: -9, out: false, back: false, reached: false, focus: false, grind: false, spark: 0, wish: -9 };
   const sound = (name, pos, options) => ctx.sound?.(name, pos, options);
   const mine = id => String(id) === String(ctx.selfId);
   const act = what => ctx.act(ACT + what);
 
   const offKey = ctx.onKey?.(event => { if (own && !event.repeat && matchesBinding(event, 'dropWeapon') && ctx.input?.handsTaken) act('drop'); });
 
-  function idle() { Object.assign(my, { fire: true, ads: false, blow: null, since: 0, note: 0, out: false, back: false, reached: false, focus: false, grind: false, thrown: -9 }); }
+  function idle() { Object.assign(my, { fire: true, ads: true, wish: -9, blow: null, since: 0, note: 0, out: false, back: false, reached: false, focus: false, grind: false, thrown: -9 }); }
 
   // ------------------------------------------------------------------ the own moves
   /** What a sweep will meet, seen from here: the strongest machine in the arc, for the jolt in the hands. */
@@ -72,12 +76,15 @@ export function create(ctx) {
   }
 
   const MOVES = {
-    clapper(now, fire, ads) {
+    clapper(now, fire, held, pressed, aimed) {
       const R = RELICS.clapper;
+      if (aimed) my.wish = now;
+      const ads = now - my.wish < WISH_S;
       if (now < my.ready || !(fire || ads) || own.charge <= 0) return;
       const what = ads ? 'toll' : 'sweep', rule = R[what];
       if (!act(ads ? 'use:b' : 'use:a')) return;
       my.ready = now + rule.everyMs / 1000;
+      if (ads) my.wish = -9;
       hands.play(ads ? 'toll' : my.side > 0 ? 'sweepR' : 'sweepL');
       my.blow = { what, side: my.side, at: now + rule.hitMs / 1000 };
       if (!ads) my.side = -my.side;
@@ -192,8 +199,11 @@ export function create(ctx) {
       const free = ctx.app.session?.gameplayInputEnabled !== false, fire = free && raw.fire, ads = free && raw.ads;
       const pressed = free && ((fire && !my.fire) || (tap && !fire));
       if (input?.consumeHandsDrop?.()) act('drop');
-      MOVES[own.relic.id](clock, fire, ads, pressed, ads && !my.ads);
+      const aimed = ads && !my.ads;
+      MOVES[own.relic.id](clock, fire, ads, pressed, aimed);
       my.fire = fire; my.ads = ads;
+      // A latched aim would swallow the next press.
+      if (aimed && AIM_TAPS.has(own.relic.id)) input.wantAdsHeld = false;
       if (my.blow && clock >= my.blow.at) land(reduced);
       if (my.grind) grindSparks(dt, reduced);
       // Between two states the charge runs on, so the bar does not jump.
@@ -282,6 +292,8 @@ export function create(ctx) {
   return {
     /** Read by the invasion client: the gun is away while this is true. */
     get handsFull() { return !!own; },
+    /** AIM is a blow of its own here, not something to hold. */
+    get aimTaps() { return !!own && AIM_TAPS.has(own.relic.id); },
     onState(state) {
       const x = state?.x?.relics;
       field.onState(x?.l);

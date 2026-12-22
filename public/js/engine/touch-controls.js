@@ -184,8 +184,8 @@ function visibleTouchMask(context) {
   if (context.canFire !== false) {
     mask |= ACTION_BITS.fire | ACTION_BITS.ads;
   }
-  if (context.canReload) mask |= ACTION_BITS.reload;
-  if (context.canMedkit) mask |= ACTION_BITS.medkit;
+  if (context.canReload && !(context.handsFull && !context.buildMode)) mask |= ACTION_BITS.reload;
+  if (context.canMedkit && !context.handsFull) mask |= ACTION_BITS.medkit;
   if (context.canInteract) mask |= ACTION_BITS.interact;
   if ((context.weaponCount ?? 2) > 1) mask |= ACTION_BITS.weapon;
   if (context.canBuy) mask |= ACTION_BITS.buy;
@@ -206,7 +206,7 @@ const CONTEXT_LABELS = Object.freeze([
 /** Crouch whenever the player is up on foot; quick melee whenever they may also attack. */
 function footMask(context) {
   if (!context || context.deployOpen === true || context.alive === false || context.vehicleSeated || isOverlayOpen(context)) return 0;
-  return FOOT_BITS.crouch | (context.canFire !== false ? FOOT_BITS.melee : 0);
+  return FOOT_BITS.crouch | (context.canFire !== false && !context.handsFull ? FOOT_BITS.melee : 0);
 }
 
 /** The radials and the tapped-open scoreboard cover the thumb buttons for a moment. */
@@ -336,6 +336,8 @@ export class TouchControls {
     }
     // Dying (or boarding) while a radial is up still lets the kept crouch go.
     if (!keepCrouch && this._hidden.has('crouch') && this._latched.has('crouch')) this._releaseAction('crouch');
+    // AIM as a blow (a relic in the hands): every tap is one, nothing latches.
+    if (next?.aimTaps && !this._context?.aimTaps) this._releaseAction('ads');
     this._context = next;
     const canMove = !next?.scoreboardOpen && (!next?.vehicleSeated || vehicleCanDrive(next));
     if (!canMove && this._movePointer !== null) {
@@ -778,7 +780,7 @@ export class TouchControls {
       if (toggle && event.type === 'pointerup') {
         const wasLatched = this._latched.has(action);
         this._latched.delete(action);
-        const stillHeld = resolveToggleRelease(heldMs, wasLatched);
+        const stillHeld = !(action === 'ads' && this._context?.aimTaps) && resolveToggleRelease(heldMs, wasLatched);
         if (stillHeld) this._latched.add(action);
         this._setPressed(button, action, stillHeld);
         if (!stillHeld) this.onHold(action, false, eventTime(event));

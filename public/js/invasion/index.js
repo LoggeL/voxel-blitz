@@ -258,6 +258,8 @@ export function createInvasionClient(app) {
     },
     /** A module holds something in the player's hands (`handsFull` of its instance): the gun is away. */
     get handsFull() { return !disposed && modules.some(entry => entry.instance.handsFull === true); },
+    /** What it holds takes AIM as one blow per press (`aimTaps` of the instance). */
+    get aimTaps() { return !disposed && modules.some(entry => entry.instance.aimTaps === true); },
     /** Diagnostics: `window.__vb.stats.invasion` (tools/invasion/capture-game.mjs). */
     debugState() {
       if (disposed) return null;
