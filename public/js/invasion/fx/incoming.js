@@ -126,11 +126,13 @@ export function create(ctx) {
     onEvent(entry) { handlers[entry[0]]?.(entry); },
     update(dt) {
       clock += Math.min(0.1, Math.max(0, dt || 0));
-      if (!later.length) return;
-      const due = later.filter(row => row.at <= clock);
-      if (!due.length) return;
-      later = later.filter(row => row.at > clock);
-      for (const row of due) row.run();
+      for (let i = 0; i < later.length;) {
+        const row = later[i];
+        if (row.at > clock) { i++; continue; }
+        later[i] = later[later.length - 1];
+        later.pop();
+        row.run();
+      }
     },
     /** Live counts, for captures and tests. */
     stats: () => ({ waiting: later.length, seen }),

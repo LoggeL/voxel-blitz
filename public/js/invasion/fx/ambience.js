@@ -833,18 +833,18 @@ export function create(ctx) {
 
       boost *= Math.exp(-step / 14);
       intensity += (clamp01(battleIntensity(state) + boost) - intensity) * (1 - Math.exp(-step / 3));
-      const busy = intensity * (reduced ? 0.6 : 1);
+      const busy = intensity * (reduced ? 0.6 : 1), rest = byLoad(1, 1, 1.6, 2.6);
       if (clock >= nextFlak) {
         flakCluster();
-        nextFlak = clock + lerp(3.4, 0.7, busy) * between(0.6, 1.4);
+        nextFlak = clock + lerp(3.4, 0.7, busy) * rest * between(0.6, 1.4);
       }
       if (clock >= nextFire) {
         fireStream();
-        nextFire = clock + lerp(3.4, 0.62, busy) * between(0.6, 1.4);
+        nextFire = clock + lerp(3.4, 0.62, busy) * rest * between(0.6, 1.4);
       }
       if (clock >= nextSalvo) {
         salvo();
-        nextSalvo = clock + lerp(8, 1.6, busy) * between(0.6, 1.5);
+        nextSalvo = clock + lerp(8, 1.6, busy) * rest * between(0.6, 1.5);
       }
       if (clock >= nextShips) {
         if (state?.phase !== 'victory') {
@@ -852,21 +852,25 @@ export function create(ctx) {
           if (clock < 2.5) { launchShips('forge', 0.35); launchShips(rand() < 0.5 ? 'north' : 'south', 0.3); }
           else launchShips();
         }
-        nextShips = clock + lerp(28, 8, busy) * between(0.7, 1.3);
+        nextShips = clock + lerp(28, 8, busy) * rest * between(0.7, 1.3);
       }
       if (clock >= nextPods) {
         if (state?.phase !== 'victory') podRain();
-        nextPods = clock + lerp(34, 9, busy) * between(0.7, 1.4);
+        nextPods = clock + lerp(34, 9, busy) * rest * between(0.7, 1.4);
       }
       if (clock >= nextStray) {
         if (state?.phase !== 'victory') stray(camera);
-        nextStray = clock + lerp(16, 2.6, busy) * between(0.6, 1.5);
+        nextStray = clock + lerp(16, 2.6, busy) * rest * between(0.6, 1.5);
       }
       updateShips();
 
       const cameraX = camera?.position?.x ?? front.x;
       density += (moteDensity(state, cameraX, front.x) - density) * (1 - Math.exp(-step / 2));
-      moteMaterial.uniforms.uDensity.value = density;
+      const drawn = density * byLoad(1, 1, 0.5, 0.25);
+      moteMaterial.uniforms.uDensity.value = drawn;
+      // The seeds rise with the index: past the density nothing passes the gate.
+      moteGeometry.setDrawRange(0, Math.min(pool.motes, Math.ceil(drawn * 1.04 * pool.motes) + 1));
+      motes.visible = drawn > 0.005;
       moteMaterial.uniforms.uFloor.value = Math.min((camera?.position?.y ?? 40) - 6, front.y ?? 31);
 
       burstPool.flush(clock);

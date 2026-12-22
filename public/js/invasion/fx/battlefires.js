@@ -6,9 +6,10 @@
  * is about stays open to see.
  *
  * Three draw calls with the programs of fx/wardamage.js: all of it is animated in the vertex shader, and the
- * instance data is only written when a place catches fire or goes out.
+ * instance data, burning places only, is written when a place catches fire or goes out.
  */
 import * as THREE from '../../vendor/three.module.js';
+import { byLoad, load } from '../../engine/load-level.js';
 import { displaySettings } from '../../ui/display-settings.js';
 import { FLUID_BLOCKS } from '../../../../shared/world/blocks.js';
 import { WAR_FX_SHADERS, quads } from './wardamage.js';
@@ -16,7 +17,7 @@ import { WAR_FX_SHADERS, quads } from './wardamage.js';
 /** Places per graphics tier. */
 export const BATTLE_FIRES = Object.freeze({ low: 40, medium: 78, high: 126, ultra: 140 });
 export const LANE_CLEAR = 15;
-/** Instances per place. */
+/** Instances per place: the last flame is the glow on the ground. */
 const FLAMES = 13, PUFFS = 11, EMBERS = 12;
 const NEVER = 1e7, CHECK_S = 1.5;
 const WIND = [-0.96, 0, 0.28];
@@ -132,10 +133,11 @@ export function create(ctx) {
     return y;
   }
 
-  function write(place, i) {
-    const rand = mulberry(place.seed * 1e9), field = place.kind === 'field', { x, z, ignite, out } = place, big = 0.75 + 0.6 * rand();
+  /** The instances of a place; its spots are looked up when it first burns and kept. */
+  function lay(place) {
+    const rand = mulberry(place.seed * 1e9), field = place.kind === 'field', { x, z } = place, big = 0.75 + 0.6 * rand();
     const along = rand() * Math.PI, ax = Math.cos(along), az = Math.sin(along), spots = [];
-    const count = FLAMES - 1;
+    const count = FLAMES - 1, rows = place.rows = { flames: [], puffs: [], embers: [], smoke: field ? 6 : PUFFS };
     for (let k = 0; k < count; k++) {
       // A field burns in a ragged line, a wreck in one heap.
       const s = field ? (k - (count - 1) / 2) * 1.8 : (rand() - 0.5) * 4.2 * big, t = (rand() - 0.5) * (field ? 2.4 : 4.2 * big);
@@ -143,41 +145,74 @@ export function create(ctx) {
       const y = py !== null && Math.abs(py - place.y) < 5 ? py : place.y;
       const h = field ? 1.3 + rand() * 1.7 : (2.2 + 4.2 * rand() * rand() + 1.2 * rand()) * big;
       spots.push([px, y, pz]);
-      flames.set(i * FLAMES + k, [px, y, pz, h * (field ? 1.35 : 0.8), h, rand(), 0, ignite + k * 0.5, out, 1]);
+      rows.flames.push([px, y, pz, h * (field ? 1.35 : 0.8), h, rand(), 0, k * 0.5, 0, 1]);
     }
-    // The glow on the ground and the smoke round it.
-    flames.set(i * FLAMES + count, [x, place.y, z, (field ? 9 : 10) * big, 5 * big, rand(), 1, ignite, out, field ? 0.6 : 0.9]);
-    const height = field ? 22 + 12 * rand() : 52 + 34 * rand(), width = field ? 6.5 : 10 + 4 * big, puffs = field ? 6 : PUFFS, seed = rand();
-    for (let k = 0; k < PUFFS; k++) {
-      smoke.set(i * PUFFS + k, [x, place.y + (field ? 0.6 : 1.6), z, seed, height, width, (k * 0.618034) % 1, k < puffs ? (field ? 0.42 : 0.72) : 0, ignite, out, field ? 0.42 : 0.88, field ? 0.35 : 0.8]);
+    rows.flames.push([x, place.y, z, (field ? 9 : 10) * big, 5 * big, rand(), 1, 0, 0, field ? 0.6 : 0.9]);
+    const height = field ? 22 + 12 * rand() : 52 + 34 * rand(), width = field ? 6.5 : 10 + 4 * big, seed = rand();
+    for (let k = 0; k < rows.smoke; k++) {
+      rows.puffs.push([x, place.y + (field ? 0.6 : 1.6), z, seed, height, width, (k * 0.618034) % 1, field ? 0.42 : 0.72, 0, 0, field ? 0.42 : 0.88, field ? 0.35 : 0.8]);
     }
     for (let k = 0; k < EMBERS; k++) {
       const [ex, ey, ez] = spots[k % count];
-      embers.set(i * EMBERS + k, [ex, ey, ez, rand(), field ? 2.2 : 1.4, field ? 5 : 11 * big, rand(), ignite, out]);
+      rows.embers.push([ex, ey, ez, rand(), field ? 2.2 : 1.4, field ? 5 : 11 * big, rand(), 0, 0]);
     }
   }
 
+  /** One instance into a layer. `row[at]` is how long after the place it starts, `row[at + 1]` when it stops. */
+  function put(layer, index, row, at, ignite, out) {
+    const delay = row[at];
+    row[at] = delay + ignite;
+    row[at + 1] = out;
+    layer.set(index, row);
+    row[at] = delay;
+  }
+
+  let drawnLevel = 0;
+  /** Everything that burns or is still going out, packed. */
+  function pack() {
+    drawnLevel = load.level;
+    const tongues = byLoad(FLAMES - 1, FLAMES - 1, 9, 6), sparks = byLoad(EMBERS, EMBERS, 6, 0), thin = byLoad(1, 1, 0.65, 0.45);
+    let nf = 0, np = 0, ne = 0;
+    for (const place of places) {
+      // The last puffs outlive the fire by up to 12 s.
+      if (!place.rows || clock > place.out + 12) continue;
+      const { rows, ignite, out } = place, puffs = Math.ceil(rows.smoke * thin);
+      for (let k = 0; k < tongues; k++) put(flames, nf++, rows.flames[k], 7, ignite, out);
+      put(flames, nf++, rows.flames[FLAMES - 1], 7, ignite, out);
+      for (let k = 0; k < puffs; k++) {
+        const row = rows.puffs[k], opacity = row[7];
+        // Fewer puffs, each denser: the column stays a column.
+        row[7] = Math.min(1, opacity * Math.sqrt(rows.smoke / puffs));
+        put(smoke, np++, row, 8, ignite, out);
+        row[7] = opacity;
+      }
+      for (let k = 0; k < sparks; k++) put(embers, ne++, rows.embers[k], 7, ignite, out);
+    }
+    smoke.commit(np);
+    flames.commit(nf);
+    embers.commit(ne);
+  }
+
   function check(state) {
-    let changed = false;
-    places.forEach((place, i) => {
+    let changed = drawnLevel !== load.level;
+    for (const place of places) {
       const burning = dangerAt(place.line, state) > place.at;
-      if (burning === place.burning) return;
+      if (burning === place.burning) continue;
       place.burning = burning;
-      if (burning) {
-        place.y = openFloor(place);
-        if (place.y === null) { place.at = Infinity; place.burning = false; return; }
+      if (!burning) place.out = clock + 3 + place.seed * 8;
+      else {
+        if (!place.rows) {
+          place.y = openFloor(place);
+          if (place.y === null) { place.at = Infinity; place.burning = false; continue; }
+          lay(place);
+        }
         // Late joiners find it burning; what catches fire during the match takes a moment.
         place.ignite = clock < 6 ? -20 : clock + place.seed * 12;
         place.out = NEVER;
-      } else if (place.out === undefined) return;
-      else place.out = clock + 3 + place.seed * 8;
-      write(place, i);
+      }
       changed = true;
-    });
-    if (!changed) return;
-    smoke.commit(places.length * PUFFS);
-    flames.commit(places.length * FLAMES);
-    embers.commit(places.length * EMBERS);
+    }
+    if (changed) pack();
   }
 
   return {
@@ -194,7 +229,7 @@ export function create(ctx) {
       if (!state || !ctx.mapMeta?.invasion) return;
       if (!places) {
         places = firePlaces(ctx.mapMeta.invasion, cap);
-        places.forEach((place, i) => { place.burning = false; place.ignite = place.out = 0; place.y = 0; write(place, i); place.out = undefined; });
+        for (const place of places) { place.burning = false; place.ignite = place.out = place.y = 0; place.rows = null; }
       }
       check(state);
     },

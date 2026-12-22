@@ -7,6 +7,7 @@
 // ProjectileFX feeds into its fixed projectile point-light pool.
 // Every pool is fixed at construction; update() allocates nothing.
 import * as THREE from '../vendor/three.module.js';
+import { byLoad } from '../engine/load-level.js';
 import { uploadInstances, uploadRange } from './instancing.js';
 import { ScorchDecals } from './scorch-decals.js';
 import { usesShapes } from '../../../shared/world/voxel-shapes.js';
@@ -703,19 +704,20 @@ export class ExplosionFX {
     // Many blasts in one moment (chaos salvos) thin out their sprites instead of
     // overwriting each other's fireballs a frame after they appear.
     const scale = spriteScale(size, style);
-    const thin = 1 / (1 + Math.max(0, this._recent - 2) * 0.4);
+    const thin = byLoad(1, 1, 0.65, 0.45) / (1 + Math.max(0, this._recent - 2) * 0.4);
+    const d = eye ? Math.sqrt((x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2) : Infinity;
     if (style.fire || style.smoke) this._recent += 1;
     if (style.fire) this._spawnFire(blast, style.fire, scale, thin);
     if (style.smoke) {
       // Viewer inside the inner blast: thinner, shorter-lived smoke (0.45x opacity,
       // 0.6x life at point blank, full from ~0.75 radius out).
-      const d = eye ? Math.sqrt((x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2) : Infinity;
       const close = Math.max(0, Math.min(1, (d - size * 0.25) / (size * 0.5)));
       this._spawnSmoke(blast, style.smoke, scale, thin, 0.4 + 0.6 * this._skyOpenness(x, y, z),
         0.45 + 0.55 * close, 0.6 + 0.4 * close);
     }
-    // Only ground blasts big enough to light the room kick up dust.
-    if (style.ring && style.light) {
+    // Only ground blasts big enough to light the room kick up dust, and only where a
+    // knee-high band of it is more than a few pixels tall.
+    if (style.ring && style.light && (!eye || d < byLoad(220, 160, 90, 60))) {
       const floor = this._groundUnder(blast);
       if (floor !== null) {
         this._spawnDust(blast, floor, thin, eye);

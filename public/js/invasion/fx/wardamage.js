@@ -18,7 +18,8 @@
  */
 import * as THREE from '../../vendor/three.module.js';
 import { displaySettings } from '../../ui/display-settings.js';
-import { uploadInstances, uploadRange } from '../../weapons/instancing.js';
+import { byLoad, load } from '../../engine/load-level.js';
+import { uploadInstances, uploadRange, uploadRing } from '../../weapons/instancing.js';
 
 export const WAR_FX_CAPS = Object.freeze({
   low: Object.freeze({ pieces: 96, flames: 448, puffs: 640, embers: 480, dust: 192, debris: 120, lights: 0 }),
@@ -176,6 +177,7 @@ void main() {
 }`;
 
 const SMOKE_VERT = /* glsl */ `
+uniform float uNear;
 attribute vec4 iBase;  // x, y, z, seed
 attribute vec4 iShape; // column height, puff width, phase, opacity
 attribute vec4 iLife;  // ignite, extinguish, soot, fire 0..1
@@ -203,9 +205,11 @@ void main() {
   float c = cos( spin ), k = sin( spin );
   mv.xy += mat2( c, k, -k, c ) * position.xy * size;
   // Puffs that would fill the screen thin out, so standing in the smoke stays playable.
-  float near = smoothstep( size * 0.3, size * 1.25, dist );
+  float near = smoothstep( size * 0.3 * uNear, size * 1.25 * uNear, dist );
   float alpha = iShape.w * smoothstep( 0.0, 0.07, a ) * pow( 1.0 - a, 1.15 ) * near
               * smoothstep( iLife.x, iLife.x + 1.0, born ) * ( 1.0 - smoothstep( iLife.y - 2.0, iLife.y, born ) );
+  // Nothing to see: a puff round the eye would still shade the whole screen for it.
+  if ( alpha < 0.005 ) { ${CULL} }
   vUv = position.xy * 2.0;
   vInfo = vec4( a, iLife.z, fract( turn ), dist );
   vLook = vec2( alpha, iLife.w );
@@ -280,6 +284,7 @@ void main() {
 }`;
 
 const DUST_VERT = /* glsl */ `
+uniform float uNear;
 attribute vec4 iStart; // x, y, z, birth
 attribute vec4 iVel;   // vx, vy, vz, life
 attribute vec4 iLook;  // size at birth, size grown, tone (0 stone, 1 soot), seed
@@ -300,9 +305,11 @@ void main() {
   float spin = iLook.w * 6.2832 + t * 0.2 * ( iLook.w - 0.5 );
   float c = cos( spin ), s = sin( spin );
   mv.xy += mat2( c, s, -s, c ) * position.xy * size;
-  float near = smoothstep( size * 0.2, size * 0.9, dist );
+  float near = smoothstep( size * 0.2 * uNear, size * 0.9 * uNear, dist );
   vUv = position.xy * 2.0;
-  vInfo = vec4( smoothstep( 0.0, 0.12, t ) * pow( 1.0 - k, 1.35 ) * near, iLook.z, iLook.w, dist );
+  float alpha = smoothstep( 0.0, 0.12, t ) * pow( 1.0 - k, 1.35 ) * near;
+  if ( alpha < 0.005 ) { ${CULL} }
+  vInfo = vec4( alpha, iLook.z, iLook.w, dist );
   gl_Position = projectionMatrix * mv;
 }`;
 
@@ -333,6 +340,9 @@ export const WAR_FX_SHADERS = Object.freeze({
 
 // ----------------------------------------------------------------------------------------------------- pools
 
+/** Under load a puff thins out from further away: what covers the screen costs the most. */
+const nearness = { value: 1 };
+
 /** One instanced quad draw with its attribute arrays; `set` writes one instance. */
 export function quads(name, capacity, layout, [vertexShader, fragmentShader], uniforms, renderOrder, corners) {
   const geometry = new THREE.InstancedBufferGeometry();
@@ -344,11 +354,10 @@ export function quads(name, capacity, layout, [vertexShader, fragmentShader], un
     geometry.setAttribute(key, attribute);
     return attribute;
   });
-  // A count of zero compiles the program with the first frame and issues no draw call.
   geometry.instanceCount = 0;
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
   const material = new THREE.ShaderMaterial({
-    uniforms, vertexShader, fragmentShader,
+    uniforms: { ...uniforms, uNear: nearness }, vertexShader, fragmentShader,
     transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
     blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -361,6 +370,7 @@ export function quads(name, capacity, layout, [vertexShader, fragmentShader], un
   mesh.matrixAutoUpdate = false;
   mesh.renderOrder = renderOrder;
   mesh.userData.noShadow = true;
+  mesh.visible = false; // until it has instances
   return {
     mesh, geometry, material, capacity, attributes,
     set(index, values) {
@@ -371,6 +381,7 @@ export function quads(name, capacity, layout, [vertexShader, fragmentShader], un
     },
     commit(count) {
       geometry.instanceCount = count;
+      mesh.visible = count > 0;
       for (const attribute of attributes) uploadRange(attribute, count);
     },
     dispose() {
@@ -519,7 +530,7 @@ export function create(ctx, options = {}) {
 
   const pieces = new Map();
   const bursts = [];
-  let clock = 0, dirty = false, dustNext = 0, dustLive = 0, sortAt = 0;
+  let clock = 0, dirty = false, dustNext = 0, dustLive = 0, dustNew = 0, dustUsed = 0, sortAt = 0;
   let settleUntil = null, lastWave = 0, phase = null;
   let disposed = false;
 
@@ -573,8 +584,13 @@ export function create(ctx, options = {}) {
     piece.base = spots[0].y;
   }
 
+  /** What the pools were last filled for: over a cap the nearest fires win, so the order has to follow the eye closely. */
+  let tight = false, drawnLevel = 0;
   function rebuild() {
     dirty = false;
+    drawnLevel = load.level;
+    // Under load a column has fewer, denser puffs and a fire fewer tongues; every damaged piece still burns and smokes.
+    const thin = byLoad(1, 1, 0.65, 0.45), dense = 1 / Math.sqrt(thin), tongueShare = byLoad(1, 1, 0.75, 0.5), emberShare = byLoad(1, 1, 0.5, 0);
     const list = [...pieces.values()];
     for (const piece of list) piece.dist = distanceTo(piece.x, piece.y, piece.z);
     // Nearest first for the caps; smoke is written far to near so it blends in a sane order.
@@ -584,7 +600,7 @@ export function create(ctx, options = {}) {
     for (const piece of list) {
       if (!piece.spots) probe(piece);
       const heat = piece.heat, out = Math.min(piece.out, NEVER), temper = piece.temper;
-      const tongues = level('flames', heat) * piece.size * temper.flames;
+      const tongues = level('flames', heat) * piece.size * temper.flames * tongueShare;
       const count = Math.min(piece.spots.length, Math.ceil(tongues - 1e-3));
       const height = level('flameH', heat) * (0.75 + 0.25 * piece.size) * temper.height;
       for (let i = 0; i < count && nf < flames.capacity; i++) {
@@ -596,7 +612,7 @@ export function create(ctx, options = {}) {
         flames.set(nf++, [piece.x + 0.5, piece.base, piece.z + 0.5, (2 + heat * 2.3 * (0.4 + 0.6 * temper.glow)) * piece.size, height, piece.spots[0].seed, 1, piece.ignite, out, Math.min(1, heat) * temper.glow]);
       }
       const rand = mulberry(piece.hash ^ 0x9e3779b9);
-      const sparks = level('embers', heat) * temper.embers;
+      const sparks = level('embers', heat) * temper.embers * emberShare;
       for (let i = 0; i < Math.ceil(sparks - 1e-3) && ne < embers.capacity; i++) {
         const spot = piece.spots[i % Math.max(1, count)];
         embers.set(ne++, [spot.x, spot.y, spot.z, rand(), 1.1 * piece.size, 4 + heat * 3.2, rand(), piece.ignite, out]);
@@ -605,20 +621,21 @@ export function create(ctx, options = {}) {
     }
     let budget = smoke.capacity;
     for (const piece of smokeList) {
-      piece.puffs = Math.min(budget, Math.ceil(level('puffs', piece.heat) - 1e-3));
+      piece.puffs = Math.min(budget, Math.ceil(level('puffs', piece.heat) * thin - 1e-3));
       budget -= piece.puffs;
     }
     for (let p = smokeList.length - 1; p >= 0; p--) {
       const piece = smokeList[p], heat = piece.heat;
-      const want = level('puffs', heat), height = level('column', heat), width = level('width', heat) * (0.7 + 0.3 * piece.size);
+      const want = level('puffs', heat) * thin, height = level('column', heat), width = level('width', heat) * (0.7 + 0.3 * piece.size);
       const soot = level('soot', heat), seed = mulberry(piece.hash ^ 0x51ed27)();
       for (let i = 0; i < piece.puffs; i++) {
-        const opacity = clamp(want - i, 0, 1) * (heat < 1 ? lerp(0.5, 1, heat) : 1);
+        const opacity = Math.min(1, clamp(want - i, 0, 1) * (heat < 1 ? lerp(0.5, 1, heat) : 1) * dense);
         // Golden-ratio phases stay put while the column gains or loses puffs.
         smoke.set(np++, [piece.x + 0.5, piece.base + 0.5, piece.z + 0.5, seed, height, width, (i * 0.618034) % 1, opacity,
           piece.smokeFrom, Math.min(piece.out, NEVER), soot, clamp(heat / 2, 0, 1)]);
       }
     }
+    tight = budget <= 0 || nf >= flames.capacity || ne >= embers.capacity;
     flames.commit(nf);
     embers.commit(ne);
     smoke.commit(np);
@@ -627,9 +644,9 @@ export function create(ctx, options = {}) {
   function puff(x, y, z, vx, vy, vz, life, size0, size1, tone, delay = 0) {
     dust.set(dustNext, [x, y, z, clock + delay, vx, vy, vz, life, size0, size1, tone, Math.random()]);
     dustNext = (dustNext + 1) % dust.capacity;
-    dust.pending = true;
+    dustNew++;
     dustLive = Math.max(dustLive, clock + delay + life);
-    dust.used = Math.min(dust.capacity, (dust.used || 0) + 1);
+    dustUsed = Math.min(dust.capacity, dustUsed + 1);
   }
 
   /** How hard a stage hits: 0 damage, 1 heavy damage, 2 a collapse. */
@@ -658,8 +675,8 @@ export function create(ctx, options = {}) {
     const rx = clamp((x1 - x0) / 2, 1, 16), rz = clamp((z1 - z0) / 2, 1, 16);
     const ground = surface(cx, piece.y, cz, piece.y);
     const top = Math.max(ground + 2, Math.min(y1, ground + 26));
-    const dist = distanceTo(cx, ground, cz);
-    for (let i = 0; i < look.dust; i++) {
+    const dist = distanceTo(cx, ground, cz), share = byLoad(1, 1, 0.65, 0.4);
+    for (let i = 0; i < look.dust * share; i++) {
       const a = rand() * Math.PI * 2, d = 0.35 + rand() * 0.65, out = look.speed * (0.5 + rand());
       puff(cx + Math.cos(a) * d * rx, lerp(ground + 0.5, top, rand() * rand()), cz + Math.sin(a) * d * rz,
         Math.cos(a) * out, 0.6 + rand() * look.speed * 0.55, Math.sin(a) * out,
@@ -670,14 +687,16 @@ export function create(ctx, options = {}) {
       const reach = topple ? Math.min(18, (y1 - y0) * 0.55) : 0;
       const lx = cx + (topple?.[0] ?? 0) * reach, lz = cz + (topple?.[1] ?? 0) * reach;
       const ly = surface(lx, piece.y + 4, lz, ground);
-      for (let i = 0; i < 26; i++) {
-        const a = i / 26 * Math.PI * 2, out = 8 + rand() * 7;
+      const ring = Math.ceil(26 * share);
+      for (let i = 0; i < ring; i++) {
+        const a = i / ring * Math.PI * 2, out = 8 + rand() * 7;
         puff(lx + Math.cos(a) * rx * 0.5, ly + 0.6, lz + Math.sin(a) * rz * 0.5, Math.cos(a) * out, 0.8 + rand() * 2.5, Math.sin(a) * out,
           5 + rand() * 4, 3, 9 + rand() * 6, rand() * 0.3, 1.05 + rand() * 0.45);
       }
     }
     if (dist < 240) {
-      for (let i = 0; i < look.debris; i++) {
+      const chunks = look.debris * byLoad(1, 0.8, 0.5, 0.25);
+      for (let i = 0; i < chunks; i++) {
         const a = rand() * Math.PI * 2, out = (1.5 + rand() * look.speed) * (topple ? 0.8 : 1);
         debris.add(cx + Math.cos(a) * rx * rand(), lerp(ground + 1, top, rand()), cz + Math.sin(a) * rz * rand(),
           Math.cos(a) * out + (topple?.[0] ?? 0) * 5 * rand(), 3 + rand() * (5 + weight * 4), Math.sin(a) * out + (topple?.[1] ?? 0) * 5 * rand(),
@@ -753,42 +772,50 @@ export function create(ctx, options = {}) {
     phase = state.phase ?? null;
   }
 
+  /** The fires that deserve a lamp, best first; looked up a few times a second. */
+  const ranked = [];
+  let rankAt = 0;
+  function rank() {
+    ranked.length = 0;
+    if (!eye()) return;
+    for (const piece of pieces.values()) {
+      if (piece.heat < 0.3 || piece.out < Infinity) continue;
+      const d = distanceTo(piece.x, piece.y, piece.z);
+      if (d >= LIGHT_RANGE) continue;
+      piece.score = piece.heat * (0.3 + piece.temper.glow) / (1 + (d / 45) ** 2) * (slotOf(piece) ? 1.25 : 1);
+      let i = ranked.length;
+      while (i > 0 && ranked[i - 1].score < piece.score) i--;
+      if (i >= lights.length) continue;
+      ranked.splice(i, 0, piece);
+      if (ranked.length > lights.length) ranked.length = lights.length;
+    }
+  }
+  function slotOf(piece) {
+    for (let i = 0; i < lights.length; i++) if (lights[i].piece === piece) return lights[i];
+    return null;
+  }
+
   function updateLights(dt, reduced) {
     if (!lights.length) return;
-    const at = eye();
-    let ranked = null;
-    if (at) {
-      ranked = [];
-      for (const piece of pieces.values()) {
-        if (piece.heat < 0.3 || piece.out < Infinity) continue;
-        const d = distanceTo(piece.x, piece.y, piece.z);
-        if (d < LIGHT_RANGE) ranked.push({ piece, score: piece.heat * (0.3 + piece.temper.glow) / (1 + (d / 45) ** 2) * (lights.some(l => l.piece === piece) ? 1.25 : 1) });
-      }
-      ranked.sort((a, b) => b.score - a.score);
-      ranked.length = Math.min(ranked.length, lights.length);
+    if (clock >= rankAt) { rankAt = clock + 0.2; rank(); }
+    for (let i = 0; i < lights.length; i++) {
+      const slot = lights[i];
+      if (!slot.piece || ranked.includes(slot.piece)) continue;
+      // Fade out before the lamp moves to another fire.
+      slot.level = Math.max(0, slot.level - dt * 3);
+      if (slot.level <= 0) slot.piece = null;
     }
-    const wanted = new Set(ranked?.map(r => r.piece));
-    const held = new Set();
-    for (const slot of lights) {
-      if (slot.piece && !wanted.has(slot.piece)) {
-        // Fade out before the lamp moves to another fire.
-        slot.level = Math.max(0, slot.level - dt * 3);
-        if (slot.level <= 0) slot.piece = null;
-      }
-      if (slot.piece) held.add(slot.piece);
-    }
-    for (const { piece } of ranked ?? []) {
-      if (held.has(piece)) continue;
-      const slot = lights.find(l => !l.piece);
+    for (let i = 0; i < ranked.length; i++) {
+      if (slotOf(ranked[i])) continue;
+      const slot = slotOf(null);
       if (!slot) break;
-      slot.piece = piece; slot.level = 0;
-      held.add(piece);
+      slot.piece = ranked[i]; slot.level = 0;
     }
     const t = time.value, amp = reduced ? 0.25 : 1;
     for (let i = 0; i < lights.length; i++) {
       const slot = lights[i], lamp = slot.lamp, piece = slot.piece;
       if (!piece) { lamp.intensity = 0; continue; }
-      if (wanted.has(piece)) slot.level = Math.min(1, slot.level + dt * 2);
+      if (ranked.includes(piece)) slot.level = Math.min(1, slot.level + dt * 2);
       const seed = (piece.hash % 1000) / 100;
       const wobble = 1 + amp * (0.2 * Math.sin(t * 6.1 + seed) + 0.13 * Math.sin(t * 13.7 + seed * 2.3) + 0.07 * Math.sin(t * 29.3 + seed * 4.1));
       lamp.position.set(piece.x + 0.5, piece.base + 2.2 + piece.heat * 0.7, piece.z + 0.5);
@@ -805,6 +832,7 @@ export function create(ctx, options = {}) {
       const step = clamp(Number(dt) || 0, 0, 0.1);
       clock += step;
       time.value = clock;
+      nearness.value = byLoad(1, 1, 1.6, 2.4);
       observe(frame?.state ?? ctx.state);
       const reduced = displaySettings().reducedMotion === true;
       flicker.value = reduced ? 0.25 : 1;
@@ -842,17 +870,19 @@ export function create(ctx, options = {}) {
           dirty = true;
         }
       }
-      // Under the caps the order does not matter; over them the nearest fires win.
-      if (pieces.size && clock >= sortAt) { sortAt = clock + 1.5; dirty = true; }
+      if (pieces.size && clock >= sortAt) { sortAt = clock + (tight ? 1.5 : 5); dirty = true; }
+      if (load.level !== drawnLevel) dirty = true;
       if (dirty) rebuild();
 
-      if (dust.pending) {
-        dust.pending = false;
-        dust.commit(dust.used);
-      } else if (dust.geometry.instanceCount && clock > dustLive) {
-        dust.geometry.instanceCount = 0;
-        dust.used = 0;
-        dustNext = 0;
+      if (dustNew) {
+        dust.geometry.instanceCount = dustUsed;
+        dust.mesh.visible = true;
+        const fresh = Math.min(dustNew, dust.capacity), start = (dustNext - fresh + dust.capacity) % dust.capacity;
+        for (const attribute of dust.attributes) uploadRing(attribute, start, fresh);
+        dustNew = 0;
+      } else if (dustUsed && clock > dustLive) {
+        dust.geometry.instanceCount = dustUsed = dustNext = 0;
+        dust.mesh.visible = false;
       }
       debris.update(step);
       updateLights(step, reduced);
