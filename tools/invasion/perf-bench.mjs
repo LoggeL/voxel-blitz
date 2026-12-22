@@ -219,7 +219,7 @@ async function main() {
         await sleep(1500);
         if (shooting) await fire(true);
         await ev(`window.__perf.start('run')`); await sleep(SECONDS * 1000); scene.throttled = await ev('window.__perf.stop()');
-        // A backlog of messages shows here long before it shows anywhere else (docs/performance.md).
+        // A backlog of messages shows here long before it shows anywhere else.
         scene.throttled.net = await ev(`(() => { const n = window.__vb.stats.network; return n ? { ...n, pingHistory: n.pingHistory.slice(-12) } : { pingMs: window.__vb.stats.ping }; })()`);
         if (shooting) await fire(false);
         await page.send('Emulation.setCPUThrottlingRate', { rate: 1 });
