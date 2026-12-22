@@ -5,7 +5,7 @@ import { raycastVoxels } from '../../../shared/raycast.js';
 import { ballisticLaunch, ballisticPoint, ballisticProfile, traceBallistic } from '../../../shared/bullet-ballistics.js';
 import { FLUID_BLOCKS, isSolidBlock } from '../../../shared/world/blocks.js';
 import { solidFrom } from '../../../shared/world/voxel-shapes.js';
-import { freeOldestIndex, hideInstance } from './instancing.js';
+import { freeOldestIndex, hideInstance, uploadRange } from './instancing.js';
 import { FLASH_FRAMES, FLASH_GAIN, flashAtlasTexture } from '../guns/kit.js';
 
 const TAU = Math.PI * 2;
@@ -447,7 +447,7 @@ export class TracerFX {
     };
     tracer.round = round;
     this.tracerMesh.setColorAt(index, tracer.color);
-    if (this.tracerMesh.instanceColor) this.tracerMesh.instanceColor.needsUpdate = true;
+    uploadRange(this.tracerMesh.instanceColor, index + 1, index);
     this.rounds.push(round);
     this._placeRound(round);
   }
@@ -551,7 +551,7 @@ export class TracerFX {
       tracer.active = false;
       tracer.t = 0;
       hideInstance(this.tracerMesh, round.index);
-      this.tracerMesh.instanceMatrix.needsUpdate = true;
+      uploadRange(this.tracerMesh.instanceMatrix, round.index + 1, round.index);
     }
     if (impact && round.hit && this.onWallImpact) this.onWallImpact(round.hit, round.local, round.contactPoint);
   }
@@ -576,7 +576,7 @@ export class TracerFX {
     this._matrix.elements[3] = ROUND_PHASE;
     this._matrix.elements[7] = 0;
     this.tracerMesh.setMatrixAt(round.index, this._matrix);
-    this.tracerMesh.instanceMatrix.needsUpdate = true;
+    uploadRange(this.tracerMesh.instanceMatrix, round.index + 1, round.index);
   }
 
   updateRounds(dt) {
@@ -655,10 +655,8 @@ export class TracerFX {
     tracer.qy = this._rotation.y;
     tracer.qz = this._rotation.z;
     tracer.qw = this._rotation.w;
-    this.tracerMesh.instanceMatrix.needsUpdate = true;
-    if (this.tracerMesh.instanceColor) {
-      this.tracerMesh.instanceColor.needsUpdate = true;
-    }
+    uploadRange(this.tracerMesh.instanceMatrix, index + 1, index);
+    uploadRange(this.tracerMesh.instanceColor, index + 1, index);
   }
 
   spawnFlash(origin, rawDirection, muzzleOffset = 0.35) {
@@ -694,11 +692,10 @@ export class TracerFX {
   }
 
   updateTracers(dt) {
-    let dirty = false;
     for (let i = 0; i < this.tracers.length; i++) {
       const tracer = this.tracers[i];
       if (!tracer.active || tracer.round) continue;
-      dirty = true;
+      uploadRange(this.tracerMesh.instanceMatrix, i + 1, i);
       tracer.t += dt;
       if (tracer.t >= tracer.life) {
         tracer.active = false;
@@ -715,7 +712,6 @@ export class TracerFX {
       this._matrix.elements[7] = tracer.pinned ? 1 : 0;
       this.tracerMesh.setMatrixAt(i, this._matrix);
     }
-    if (dirty) this.tracerMesh.instanceMatrix.needsUpdate = true;
   }
 
   updateFlashes(dt) {

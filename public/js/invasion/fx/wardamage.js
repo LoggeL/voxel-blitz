@@ -18,6 +18,7 @@
  */
 import * as THREE from '../../vendor/three.module.js';
 import { displaySettings } from '../../ui/display-settings.js';
+import { uploadInstances, uploadRange } from '../../weapons/instancing.js';
 
 export const WAR_FX_CAPS = Object.freeze({
   low: Object.freeze({ pieces: 96, flames: 448, puffs: 640, embers: 480, dust: 192, debris: 120, lights: 0 }),
@@ -370,11 +371,7 @@ export function quads(name, capacity, layout, [vertexShader, fragmentShader], un
     },
     commit(count) {
       geometry.instanceCount = count;
-      for (const attribute of attributes) {
-        attribute.clearUpdateRanges();
-        if (count) attribute.addUpdateRange(0, count * attribute.itemSize);
-        attribute.needsUpdate = count > 0;
-      }
+      for (const attribute of attributes) uploadRange(attribute, count);
     },
     dispose() {
       mesh.parent?.remove(mesh);
@@ -426,7 +423,7 @@ class Debris {
 
   update(dt) {
     const items = this.items, mesh = this.mesh;
-    if (!items.length) { mesh.count = 0; return; }
+    if (!items.length) { mesh.count = 0; mesh.visible = false; return; }
     let keep = 0;
     for (const it of items) {
       it.age += dt;
@@ -457,8 +454,8 @@ class Debris {
       colors[i * 3] = this.color.r; colors[i * 3 + 1] = this.color.g; colors[i * 3 + 2] = this.color.b;
     }
     mesh.count = keep;
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.instanceColor.needsUpdate = true;
+    mesh.visible = keep > 0;
+    uploadInstances(mesh);
   }
 
   dispose() {

@@ -14,6 +14,8 @@
  */
 import * as THREE from '../../vendor/three.module.js';
 import { displaySettings } from '../../ui/display-settings.js';
+import { byLoad } from '../../engine/load-level.js';
+import { uploadRing } from '../../weapons/instancing.js';
 
 export const AMBIENCE_POOLS = Object.freeze({
   low: Object.freeze({ bursts: 160, tracers: 200, ships: 7, motes: 360 }),
@@ -403,25 +405,26 @@ function quadGeometry(corners, capacity, attributes) {
   return geometry;
 }
 
-/** Ring buffer over the three instance attributes of a pooled quad mesh. */
-function ringPool(geometry, names) {
+/** Ring buffer over the instance attributes of a pooled quad mesh. `take(until)` is the next slot, in use until that time. */
+function ringPool(mesh, names) {
+  const { geometry } = mesh;
   const attributes = names.map(name => geometry.getAttribute(name));
   const capacity = geometry.instanceCount;
-  let next = 0, dirty = false;
+  let next = 0, fresh = 0, busyUntil = 0;
   return {
-    add(...values) {
-      let k = 0;
-      for (const attribute of attributes) {
-        const { array, itemSize } = attribute;
-        for (let j = 0, o = next * itemSize; j < itemSize; j++) array[o + j] = values[k++];
-      }
+    take(until) {
+      const slot = next;
       next = (next + 1) % capacity;
-      dirty = true;
+      fresh++;
+      if (until > busyUntil) busyUntil = until;
+      return slot;
     },
-    flush() {
-      if (!dirty) return;
-      dirty = false;
-      for (const attribute of attributes) attribute.needsUpdate = true;
+    flush(clock) {
+      mesh.visible = clock <= busyUntil;
+      if (!fresh) return;
+      const start = (next - Math.min(fresh, capacity) + capacity) % capacity;
+      for (const attribute of attributes) uploadRing(attribute, start, fresh);
+      fresh = 0;
     },
   };
 }
@@ -451,9 +454,14 @@ export function create(ctx) {
   burstMaterial.name = 'invasion-ambience-bursts';
   const bursts = new THREE.Mesh(burstGeometry, burstMaterial);
   bursts.renderOrder = 2;
-  const burstPool = ringPool(burstGeometry, ['iPos', 'iData', 'iVel']);
-  const burst = (kind, x, y, z, birth, life, size, vx = 0, vy = 0, vz = 0) =>
-    burstPool.add(x, y, z, birth, life, size, kind, vx, vy, vz, rand());
+  const burstPool = ringPool(bursts, ['iPos', 'iData', 'iVel']);
+  const { iPos: burstPos, iData: burstData, iVel: burstVel } = burstGeometry.attributes;
+  const burst = (kind, x, y, z, birth, life, size, vx = 0, vy = 0, vz = 0) => {
+    const slot = burstPool.take(birth + life);
+    burstPos.setXYZ(slot, x, y, z);
+    burstData.setXYZW(slot, birth, life, size, kind);
+    burstVel.setXYZW(slot, vx, vy, vz, rand());
+  };
 
   const tracerGeometry = quadGeometry([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], pool.tracers, [['iStart', 4], ['iVel', 4], ['iInfo', 4]]);
   const tracerMaterial = premultiplied({
@@ -463,9 +471,14 @@ export function create(ctx) {
   tracerMaterial.name = 'invasion-ambience-tracers';
   const tracers = new THREE.Mesh(tracerGeometry, tracerMaterial);
   tracers.renderOrder = 3;
-  const tracerPool = ringPool(tracerGeometry, ['iStart', 'iVel', 'iInfo']);
-  const tracer = (kind, x, y, z, birth, vx, vy, vz, life, gravity, tail, width) =>
-    tracerPool.add(x, y, z, birth, vx, vy, vz, life, gravity, tail, kind, width);
+  const tracerPool = ringPool(tracers, ['iStart', 'iVel', 'iInfo']);
+  const { iStart: tracerStart, iVel: tracerVel, iInfo: tracerInfo } = tracerGeometry.attributes;
+  const tracer = (kind, x, y, z, birth, vx, vy, vz, life, gravity, tail, width) => {
+    const slot = tracerPool.take(birth + life + 1);
+    tracerStart.setXYZW(slot, x, y, z, birth);
+    tracerVel.setXYZW(slot, vx, vy, vz, life);
+    tracerInfo.setXYZW(slot, gravity, tail, kind, width);
+  };
 
   // Near effects of other modules (fx/incoming.js) go through the same pools and the same clock.
   ctx.far = { burst, tracer, get clock() { return time.value; }, FLAK, FLASH, KILL, PUFF, CHOIR, SHELL };
@@ -739,6 +752,10 @@ export function create(ctx) {
 
   function updateShips() {
     const elapsed = clock;
+    let flying = false;
+    for (const ship of ships) flying ||= ship.active;
+    shipMesh.visible = flying;
+    if (!flying) return;
     for (let i = 0; i < ships.length; i++) {
       const ship = ships[i];
       if (!ship.active) { shipFade.array[i] = 0; continue; }
@@ -852,8 +869,8 @@ export function create(ctx) {
       moteMaterial.uniforms.uDensity.value = density;
       moteMaterial.uniforms.uFloor.value = Math.min((camera?.position?.y ?? 40) - 6, front.y ?? 31);
 
-      burstPool.flush();
-      tracerPool.flush();
+      burstPool.flush(clock);
+      tracerPool.flush(clock);
     },
     onEvent(entry) {
       if (disposed) return;

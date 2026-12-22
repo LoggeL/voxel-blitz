@@ -10,6 +10,7 @@
  */
 import { BUILD_CATALOG, BUILD_FACINGS, BUILD_SLITS, buildShape } from '../../../../shared/invasion/build.js';
 import { CHUNKS, createMasonry } from './masonry.js';
+import { uploadInstances } from '../../weapons/instancing.js';
 import { METAL as METAL_BLOCK, RUST as RUST_BLOCK } from '../../../../shared/world/blocks.js';
 
 const OWN = new Set(['sandbags', 'wall', 'steelwall', 'gate', 'wire', 'traps']);
@@ -51,6 +52,9 @@ export function create(ctx) {
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.setColorAt(0, new THREE.Color());
     mesh.count = 0;
+    mesh.visible = false;
+    mesh.userData.from = Infinity;
+    mesh.userData.to = 0;
     mesh.frustumCulled = false;
     mesh.castShadow = shadow;
     mesh.receiveShadow = shadow;
@@ -84,7 +88,8 @@ export function create(ctx) {
   let dirty = false, checkIn = 0, rowsSeen = null, sparkIn = 0;
 
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), scale = new THREE.Vector3();
-  const rotation = new THREE.Quaternion(), euler = new THREE.Euler(), color = new THREE.Color();
+  const rotation = new THREE.Quaternion(), euler = new THREE.Euler();
+  const tints = new Map();     // hex -> [r, g, b] in working space
 
   function makeRecord(row) {
     const [id, kind, , x, y, z, facing] = row;
@@ -114,13 +119,30 @@ export function create(ctx) {
     ctx.sound?.('foundation', [x, r.y + 0.5, z], { gain: 0.55, ref: 6, max: 70, priority: 0.7 });
   }
 
+  /** One instance; only what differs from the buffer is written and marked for upload (`send`). */
   function put(mesh, x, y, z, sx, sy, sz, tint, yaw, pitch = 0, roll = 0) {
-    if (mesh.count >= mesh.instanceMatrix.count) return;
+    const index = mesh.count, span = mesh.userData;
+    if (index >= mesh.instanceMatrix.count) return;
+    mesh.count++;
+    let rgb = tints.get(tint);
+    if (!rgb) tints.set(tint, rgb = new THREE.Color(tint).toArray().map(Math.fround));
     rotation.setFromEuler(euler.set(pitch, yaw, roll, 'YXZ'));
     matrix.compose(position.set(x, y, z), rotation, scale.set(sx, sy, sz));
-    mesh.setMatrixAt(mesh.count, matrix);
-    mesh.setColorAt(mesh.count, color.set(tint));
-    mesh.count++;
+    const m = mesh.instanceMatrix.array, c = mesh.instanceColor.array, e = matrix.elements;
+    let changed = false;
+    for (let i = 0, o = index * 16; i < 16; i++, o++) if (m[o] !== Math.fround(e[i])) { m[o] = e[i]; changed = true; }
+    for (let i = 0, o = index * 3; i < 3; i++, o++) if (c[o] !== rgb[i]) { c[o] = rgb[i]; changed = true; }
+    if (!changed) return;
+    span.from = Math.min(span.from, index);
+    span.to = index + 1;
+  }
+
+  function send(mesh) {
+    const span = mesh.userData;
+    mesh.visible = mesh.count > 0;
+    uploadInstances(mesh, span.to, span.from);
+    span.from = Infinity;
+    span.to = 0;
   }
 
   /** A box in structure space: a across (0..width), h up from the anchor row, b along the facing (0..1 = the wall row). */
@@ -315,10 +337,7 @@ export function create(ctx) {
       draw[r.kind](r);
       if (wornOf(r) > 0 && (r.kind === 'wall' || r.kind === 'steelwall' || r.kind === 'gate')) damageDressing(r);
     }
-    for (const mesh of [boxes, bags, coils, lamps]) {
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    }
+    for (const mesh of [bags, coils, lamps]) send(mesh);
     baseBoxes = boxes.count;
     dirty = false;
   }
@@ -391,8 +410,7 @@ export function create(ctx) {
   function updateChunks(dt) {
     chunkMesh.count = 0;
     masonry.update(dt, true);
-    chunkMesh.instanceMatrix.needsUpdate = true;
-    if (chunkMesh.instanceColor) chunkMesh.instanceColor.needsUpdate = true;
+    send(chunkMesh);
   }
 
   return {
@@ -464,9 +482,8 @@ export function create(ctx) {
       boxes.count = baseBoxes;
       planes.count = 0;
       sparkIn -= dt;
-      let building = false;
       if (Number.isFinite(now)) for (const r of records.values()) {
-        if (r.buildUntil > now) { scaffold(r, now); building = true; }
+        if (r.buildUntil > now) scaffold(r, now);
         // Somebody is mending it: sparks run over the damage.
         else if (r.mend === 1 && sparkIn <= 0 && ctx.fx) {
           const a = Math.random() * r.def.size[0] - 0.5, b = Math.random() < 0.5 ? 0.6 : -0.6;
@@ -474,12 +491,8 @@ export function create(ctx) {
         }
       }
       if (sparkIn <= 0) sparkIn = 0.14;
-      if (building || boxes.count !== baseBoxes) {
-        boxes.instanceMatrix.needsUpdate = true;
-        if (boxes.instanceColor) boxes.instanceColor.needsUpdate = true;
-        planes.instanceMatrix.needsUpdate = true;
-        if (planes.instanceColor) planes.instanceColor.needsUpdate = true;
-      }
+      send(boxes);
+      send(planes);
       if (masonry.busy || chunkMesh.count) updateChunks(dt);
       else masonry.update(dt, false);
     },

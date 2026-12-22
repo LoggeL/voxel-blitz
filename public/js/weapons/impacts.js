@@ -14,7 +14,7 @@ import { FLUID_BLOCKS, GLASS, LEAVES, MC_GHOST_SOLID, MC_GLASS, MC_LEAVES, PINE_
 import { getMapDimensions } from '../../../shared/world/dimensions.js';
 import { pointSolid, solidFrom } from '../../../shared/world/voxel-shapes.js';
 import { solidPoint } from '../../../shared/world/ground-field.js';
-import { freeOldestIndex, hideInstance, makeImpactCrossGeometry } from './instancing.js';
+import { freeOldestIndex, hideInstance, makeImpactCrossGeometry, uploadInstances, uploadRange } from './instancing.js';
 
 const TAU = Math.PI * 2;
 const IMPACT_POOL_SIZE = 40;
@@ -393,8 +393,7 @@ export class ImpactFX {
     for (const mesh of this.impactMeshes) {
       mesh.count = Math.max(mesh.count, idx + 1);
       mesh.visible = true;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      uploadInstances(mesh, idx + 1, idx);
     }
 
     this.spawnParticles(
@@ -714,10 +713,9 @@ export class ImpactFX {
       impactDrawCount = i + 1;
     }
     if (impactsDirty) for (const mesh of this.impactMeshes) {
+      uploadInstances(mesh);
       mesh.count = impactDrawCount;
       mesh.visible = impactDrawCount > 0;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
 
     let particlesDirty = false;
@@ -776,17 +774,14 @@ export class ImpactFX {
     }
     if (particlesDirty) {
       for (let i = partCount; i < this._partCount; i++) hideInstance(this.partMesh, i);
+      // The emptied tail goes along: a later spawn may draw those slots before they are written.
+      uploadInstances(this.partMesh, this._partCount);
       this._partCount = partCount;
       this.partMesh.count = this._partCount;
       this.partMesh.visible = this._partCount > 0;
-      this.partMesh.instanceMatrix.needsUpdate = true;
-      if (this.partMesh.instanceColor) this.partMesh.instanceColor.needsUpdate = true;
       this.sparkMesh.count = sparkCount;
       this.sparkMesh.visible = sparkCount > 0;
-      if (sparkCount) {
-        this.sparkMesh.instanceMatrix.needsUpdate = true;
-        this.sparkMesh.instanceColor.needsUpdate = true;
-      }
+      uploadInstances(this.sparkMesh);
     }
     this._updateStars(dt);
   }
@@ -841,7 +836,7 @@ export class ImpactFX {
     const j = i * 4;
     if (look[j] === blocky && look[j + 1] === p.self && look[j + 2] === surface && look[j + 3] === p.grain) return;
     this.partShade.setXYZW(i, blocky, p.self, surface, p.grain);
-    this.partShade.needsUpdate = true;
+    uploadRange(this.partShade, i + 1, i);
   }
 
   /** A glowing record draws in the spark batch; its chip slot collapses in place. */
@@ -910,12 +905,11 @@ export class ImpactFX {
       this.starMesh.setColorAt(i, this._col.setRGB(star.colR, star.colG, star.colB));
     }
     if (dirty) {
+      uploadInstances(this.starMesh, this._starCount);
       this._starCount = starCount;
       this._starFree = Math.min(this._starFree, starCount);
       this.starMesh.count = this._starCount;
       this.starMesh.visible = this._starCount > 0;
-      this.starMesh.instanceMatrix.needsUpdate = true;
-      if (this.starMesh.instanceColor) this.starMesh.instanceColor.needsUpdate = true;
     }
   }
 

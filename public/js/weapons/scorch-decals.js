@@ -4,6 +4,7 @@
 // A mark follows the crater its own blast digs for a moment, then hides as
 // soon as the block that carries it is destroyed or built over.
 import * as THREE from '../vendor/three.module.js';
+import { uploadInstances, uploadRange } from './instancing.js';
 import { flatTop } from '../engine/shape-mesh.js';
 import { GROUND_COLUMNS, GROUND_HEIGHT_GLSL } from '../engine/ground-surface.js';
 import { isBattlefieldMap } from '../../../shared/world/battlefields.js';
@@ -493,10 +494,9 @@ export class ScorchDecals {
       count++;
     }
     this.mesh.count = count;
-    if (count) {
-      this.mesh.instanceMatrix.needsUpdate = true;
-      this.params.needsUpdate = true;
-    }
+    this.mesh.visible = count > 0;
+    uploadInstances(this.mesh);
+    uploadRange(this.params, count);
   }
 
   get activeCount() {

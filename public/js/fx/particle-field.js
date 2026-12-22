@@ -6,6 +6,8 @@
 // Particles fade near the camera (2.5 m) and where their quads meet the
 // emitter's ground plane, so smoke never clips into the lens or the terrain.
 import * as THREE from '../vendor/three.module.js';
+import { byLoad } from '../engine/load-level.js';
+import { uploadRing } from '../weapons/instancing.js';
 import { FX_KINDS, FX_PRESETS, PARTICLE_CAPACITY } from './presets.js';
 
 export { FX_KINDS };
@@ -14,6 +16,8 @@ export { FX_KINDS };
 const ALPHA_SHARE = 0.625;
 const NO_GROUND = -1e5;
 const MAX_EMIT = 256;
+/** Large, translucent and only for the look: the first to thin out when the machine struggles. */
+const THINNED = new Set(['smoke', 'smokeColumn', 'dust', 'grit', 'exhaust', 'ember', 'debris']);
 const TAU = Math.PI * 2;
 
 const VERTEX = /* glsl */ `
@@ -180,8 +184,8 @@ class ParticlePool {
     this.cursor = 0;
     this.used = 0;
     this.deaths = new Float32Array(this.capacity);
-    this.dirtyMin = Infinity;
-    this.dirtyMax = -1;
+    this.fresh = 0;
+    this.busyUntil = -Infinity;
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, -0.5, 0.5, 0, 0.5, 0.5, 0], 3));
     geometry.setIndex([0, 1, 2, 2, 1, 3]);
@@ -227,23 +231,23 @@ class ParticlePool {
     this.cursor = (this.cursor + 1) % this.capacity;
     if (this.used < this.capacity) this.used++;
     this.deaths[slot] = death;
-    if (slot < this.dirtyMin) this.dirtyMin = slot;
-    if (slot > this.dirtyMax) this.dirtyMax = slot;
+    if (death > this.busyUntil) this.busyUntil = death;
+    this.fresh++;
     return slot;
   }
 
-  /** Upload the dirty slot range once per frame. */
-  flush() {
-    if (this.dirtyMax < 0) return;
-    const start = this.dirtyMin, count = this.dirtyMax - this.dirtyMin + 1;
-    for (const [name, stride] of Object.entries(STRIDES)) {
-      const attribute = this.attributes[name];
-      attribute.clearUpdateRanges();
-      attribute.addUpdateRange(start * stride, count * stride);
-      attribute.needsUpdate = true;
+  /** Upload the slots written since the last call; with nothing left alive the ring starts over. */
+  flush(time) {
+    if (time > this.busyUntil) {
+      this.mesh.visible = false;
+      this.mesh.count = this.used = this.cursor = this.fresh = 0;
+      return;
     }
-    this.dirtyMin = Infinity;
-    this.dirtyMax = -1;
+    this.mesh.visible = true;
+    if (!this.fresh) return;
+    const start = (this.cursor - Math.min(this.fresh, this.capacity) + this.capacity) % this.capacity;
+    for (const name in this.attributes) uploadRing(this.attributes[name], start, this.fresh);
+    this.fresh = 0;
     this.mesh.count = this.used;
   }
 
@@ -319,7 +323,9 @@ export class ParticleField {
     const preset = FX_PRESETS[kind];
     const origin = vec3Of(pos);
     if (!preset || !origin || !origin.every(Number.isFinite)) return 0;
-    const count = Math.max(0, Math.min(MAX_EMIT, Math.round(unit(params.count, 1))));
+    let count = Math.max(0, Math.min(MAX_EMIT, Math.round(unit(params.count, 1))));
+    const share = byLoad(1, 1, 0.6, 0.35);
+    if (share < 1 && THINNED.has(kind)) count = Math.floor(count * share + this._rand());
     if (!count) return 0;
     const pool = this.pools[preset.blend === 'add' ? 'add' : 'alpha'];
     const a = pool.attributes;
@@ -416,24 +422,23 @@ export class ParticleField {
       if (count <= 0) continue;
       handle.carry -= count;
       const pos = typeof handle.pos === 'function' ? handle.pos() : handle.pos;
-      if (pos) this.emit(handle.kind, pos, { ...handle.params, count });
+      if (!pos) continue;
+      handle.params.count = count;
+      this.emit(handle.kind, pos, handle.params);
     }
     this.uniforms.uTime.value = this.time;
     if (camera) camera.getWorldPosition?.(this.uniforms.uCamPos.value);
-    this.pools.alpha.flush();
-    this.pools.add.flush();
+    this.pools.alpha.flush(this.time);
+    this.pools.add.flush(this.time);
   }
 
   /** Clear every live particle and emitter (match teardown, respawn of the scene). */
   clear() {
     this.emitters.clear();
     for (const pool of Object.values(this.pools)) {
-      pool.attributes.aPos0.array.fill(0);
-      for (let i = 0; i < pool.capacity; i++) pool.attributes.aPos0.array[i * 4 + 3] = 1e9;
       pool.deaths.fill(0);
-      pool.cursor = 0; pool.used = 0;
-      pool.dirtyMin = 0; pool.dirtyMax = pool.capacity - 1;
-      pool.flush();
+      pool.busyUntil = -Infinity;
+      pool.flush(this.time);
     }
   }
 

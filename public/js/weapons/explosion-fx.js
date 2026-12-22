@@ -7,6 +7,7 @@
 // ProjectileFX feeds into its fixed projectile point-light pool.
 // Every pool is fixed at construction; update() allocates nothing.
 import * as THREE from '../vendor/three.module.js';
+import { uploadInstances, uploadRange } from './instancing.js';
 import { ScorchDecals } from './scorch-decals.js';
 import { usesShapes } from '../../../shared/world/voxel-shapes.js';
 
@@ -993,7 +994,8 @@ export class ExplosionFX {
     this._commit(this.wires, wires);
     this._commit(this.rings, rings);
     this.frontGeometry.instanceCount = fronts;
-    if (fronts) for (let i = 0; i < this._frontAttributes.length; i++) this._frontAttributes[i].needsUpdate = true;
+    this.fronts.visible = fronts > 0;
+    if (fronts) for (let i = 0; i < this._frontAttributes.length; i++) uploadRange(this._frontAttributes[i], fronts);
   }
 
   _writeFront(index, blast, near) {
@@ -1015,9 +1017,8 @@ export class ExplosionFX {
 
   _commit(mesh, count) {
     mesh.count = count;
-    if (!count) return;
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.instanceColor.needsUpdate = true;
+    mesh.visible = count > 0;
+    uploadInstances(mesh);
   }
 
   _updateSprites(step) {
@@ -1026,10 +1027,11 @@ export class ExplosionFX {
     count = this._writeSprites(this.smoke, step, count);
     count = this._writeSprites(this.fire, step, count);
     this.spriteGeometry.instanceCount = count;
-    if (count) {
-      this.centers.needsUpdate = this.shapes.needsUpdate = true;
-      this.tints.needsUpdate = this.params.needsUpdate = true;
-    }
+    this.sprites.visible = count > 0;
+    uploadRange(this.centers, count);
+    uploadRange(this.shapes, count);
+    uploadRange(this.tints, count);
+    uploadRange(this.params, count);
   }
 
   _writeSprites(pool, step, count) {
