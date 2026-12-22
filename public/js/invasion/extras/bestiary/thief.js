@@ -13,7 +13,7 @@ export const thiefText = (loot, metres) => ({ title: `${Math.max(0, Math.round(l
  * out of view is marked `lane` px from the side, between the heights `from` and `to`: clear of the panels and thumb buttons.
  */
 export function markerLayout(width, height) {
-  if (width < height && width < 600) return { x: 30, top: 92, bottom: 150, lane: width * 0.16, from: height * 0.47, to: height * 0.51 };
+  if (width < height && width < 600) return { x: 30, top: 92, bottom: 150, lane: width * 0.16, from: height * 0.5, to: height * 0.52 };
   if (height < 500) return { x: 30, top: 80, bottom: 90, lane: width * 0.255, from: height * 0.52, to: height * 0.62 };
   return { x: 60, top: 150, bottom: 190, lane: width * 0.24, from: height * 0.4, to: height * 0.62 };
 }
