@@ -208,7 +208,12 @@ export function createWarOps({ policy, engine, rules, stats }) {
       }
     }
     for (const cells of loose) {
-      const keys = cells.filter(key => { const [x, y, z] = unpack(key); const b = block(x, y, z); return solid(b) && !protectedCell(x, y, z, b); });
+      const keys = [];
+      for (let i = 0; i < cells.length; i++) {
+        if ((i & 127) === 0) yield* scanned(128);
+        const [x, y, z] = unpack(cells[i]), b = block(x, y, z);
+        if (solid(b) && !protectedCell(x, y, z, b)) keys.push(cells[i]);
+      }
       if (!keys.length) continue;
       const s = sim();
       if (s) {

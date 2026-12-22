@@ -11,9 +11,9 @@ import { createWarOps } from './wardamage/ops.js';
 
 export const WAR_DAMAGE_RULES = Object.freeze({
   /** Hard cap on voxel writes per tick. Collapses run under the collapse system's own budget. */
-  editsPerTick: 120,
-  /** Cells an op may look at per tick; with the edits this keeps a tick of war damage near 1 ms. */
-  scanPerTick: 1400,
+  editsPerTick: 80,
+  /** Cells an op may look at per tick; with the edits this keeps a tick of war damage near half a millisecond. */
+  scanPerTick: 900,
   resendS: 5,
   /** A lost line does not go up at once: its pieces follow each other, the first after `lostFirstS`, the last `lostSpreadS` later. */
   lostFirstS: 2, lostSpreadS: 32,

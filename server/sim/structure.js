@@ -106,7 +106,7 @@ function binGroups(cells, limit) {
 const settledCells = new KeySet(12), weighedCells = new KeySet(12), planeColumns = new KeySet(12);
 
 /** Load checks: cells looked at per tick before the remaining cuts wait, and the ticks new cuts gather in after a check. */
-const LOAD_VISITS_PER_TICK = 2500, LOAD_REST_TICKS = 4;
+const LOAD_VISITS_PER_TICK = 2000, LOAD_SEARCH_VISITS = 16, LOAD_REST_TICKS = 4;
 
 /** The cuts (rows of four, see onChange) of the layers above y, and those of layer y outside the `done` columns. */
 function waitingCuts(cuts, y, done) {
@@ -760,7 +760,7 @@ export class StructureSystem {
         }
         // Weigh only where the cut took a real share of the layer's cross-section.
         const plane = this.crossSection(y, first, cuts, planed);
-        visits += plane.cut + plane.solid;
+        visits += LOAD_SEARCH_VISITS + plane.cut + plane.solid;
         if (plane.cut < rules.minCutShare * (plane.cut + plane.solid)) continue;
         for (const column of plane.cuts) {
           const x = column & 1023, z = column >> 10;
