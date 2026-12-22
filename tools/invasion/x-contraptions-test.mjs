@@ -163,6 +163,10 @@ eq(BUILD_KINDS.slice(14, 18), ['springplate', 'thresher', 'wreckarm', 'trebuchet
   dummy('acolyte', tip[0], tip[2]);
   run(800);
   eq(s.data.row[0], MODE.ready, 'and does not bother for one small one');
+  const wide = dummy('sexton', tip[0], tip[2] + 7);
+  run(800);
+  eq(s.data.row[0], MODE.ready, 'nor for a heavy one the ball would pass over');
+  units.kill(wide, { silent: true });
   const heavy = dummy('sexton', tip[0], tip[2]), parts = heavy.parts;
   ok(until(() => s.data.row[0] === MODE.swinging, 600), 'a heavy one in its arc: it lets go');
   // The client runs the same steps from the row: it must be where the server says.
@@ -258,6 +262,53 @@ eq(BUILD_KINDS.slice(14, 18), ['springplate', 'thresher', 'wreckarm', 'trebuchet
   eq(units.errors, 0, `no behavior threw (${units.lastError?.stack ?? ''})`);
   eq(policy.extras.lastError, null, 'nor the extra');
   void ctx;
+}
+// --- the client module, without a browser ------------------------------------------------
+{
+  const THREE = await import('../../public/js/vendor/three.module.js');
+  const { create } = await import('../../public/js/invasion/extras/contraptions/index.js');
+  const { EXTRA_SOUNDS } = await import('../../public/js/invasion/audio/extras/index.js');
+  const root = new THREE.Group(), heard = new Set(), unit = { x: 0, y: 6, z: 0, vx: 8, vz: 0, def: { height: 2 }, tilt: null };
+  let clock = 10000;
+  const nothing = () => {};
+  const ctx = { root, camera: new THREE.PerspectiveCamera(), serverTime: () => clock, groundAt: () => 0, units: { get: n => (n === 5 ? unit : null) },
+    sound: name => heard.add(name), fx: { explosion: nothing, sparks: nothing, shards: nothing, plates: nothing, emit: nothing, shakeAt: nothing } };
+  const client = create(ctx), kinds = BUILD_KINDS.slice(14, 18);
+  const rowsAt = (hp, stage) => kinds.map((kind, i) => [`s${i}`, kind, 1, i * 14, 0, 0, i, hp, 1000, stage, 0]);
+  const frames = seconds => { for (let t = 0; t < seconds; t += 1 / 60) { clock += 1000 / 60; client.update(1 / 60); } };
+  const draws = () => { let n = 0; root.traverseVisible(o => { if (o.isMesh && !(o.isInstancedMesh && !o.count)) n++; }); return n; };
+  client.onState({ structures: [] });
+  eq(draws(), 0, 'nothing is drawn without a contraption');
+  client.onState({ structures: rowsAt(1000, 0), x: { contraptions: [['s0', 0, clock], ['s1', 0, clock], ['s2', 0, clock, 1.12, 0, 12], ['s3', 0, clock, 100, 42, -1, 0, 1, 2]] } });
+  ok(client.stats().jobs === 3, 'builder drones put up the three big ones');
+  frames(6);
+  eq(client.stats().jobs, 0, 'and finish');
+  ok(draws() <= 18, `${draws()} draw calls for one of each, idle`);
+  console.log(`contraptions: ${draws()} draw calls idle, one of each`);
+  client.onEvent(['x_contraptions_snap', 's0', 0]); client.onEvent(['x_contraptions_fly', 5, 1200]);
+  frames(0.3);
+  ok(unit.tilt?.h > 0 && unit.tilt.z < 0, 'a thrown machine tumbles the way it flies');
+  frames(1.2);
+  eq(unit.tilt, null, 'and lands on its feet');
+  for (const [what, ...args] of [['fall', 1, 0, 1, 0, 0.4], ['fall', 1, 0, 1, 2, 0.4], ['jam', 's0'], ['choke', 's1'], ['eat', 's1', 2], ['hit', 's2', 1, 2, 3, 11, 1], ['hit', 's2', 1, 2, 3, 9, 2], ['pick', 's3', 40, 0, 12, 1],
+    ['throw', 's3', 2, 100, 0, 42, 2600], ['land', 100, 0, 42, 2, 1, 0, 1], ['empty', 's3'], ['sender', 's3', 5]]) client.onEvent([`x_contraptions_${what}`, ...args]);
+  client.onState({ x: { contraptions: [['s0', 1, clock], ['s1', 2, clock], ['s2', 1, clock, 1.12, 0, 12], ['s3', 2, clock, 100, 42, -1]] } });
+  frames(4);
+  client.onState({ x: { contraptions: [['s1', 3, clock], ['s2', 2, clock, 0.2, -1.12, 12, 5200]] } });
+  frames(3);
+  // It goes over: whatever the angle, the jib's tip never digs into the ground, and it ends up lying flat.
+  let lowest = Infinity, tip = null;
+  const crane = root.getObjectByName('invasion-wreckarm-s2'), foot = crane.position.clone(), jib = crane.children[0].children[1];
+  for (const id of ['s0', 's1', 's2', 's3']) client.onEvent(['wall', id, 3]);
+  client.onState({ structures: [] });
+  for (let i = 0; i < 180; i++) { frames(1 / 60); root.updateMatrixWorld(true); tip = jib.localToWorld(new THREE.Vector3(0, 0, -WRECKARM.reach)); lowest = Math.min(lowest, tip.y); }
+  ok(lowest > -1.2 && tip.y < 1.5, `the crane's jib ends on the ground (lowest ${lowest.toFixed(2)}, at rest ${tip.y.toFixed(2)})`);
+  ok(Math.abs(Math.hypot(tip.x - foot.x, tip.z - foot.z) - WRECKARM.topple.length) < 4, `about as far out as the server says it hits (${Math.hypot(tip.x - foot.x, tip.z - foot.z).toFixed(1)} m)`);
+  frames(14);
+  eq([client.stats().views, client.stats().loose, draws()], [0, 0, 0], 'nothing of them is left behind');
+  for (const name of heard) if (name.startsWith('contraptions')) ok(typeof EXTRA_SOUNDS[name] === 'function', `${name} has a recipe`);
+  client.dispose();
+  eq(root.children.length, 0, 'and dispose takes the rest');
 }
 console.log(`x-contraptions-test: ${checks} checks passed`);
 process.exit(0);

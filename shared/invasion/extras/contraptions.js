@@ -65,7 +65,7 @@ export const THRESHER = Object.freeze({
 export const WRECKARM = Object.freeze({
   weapon: 'wreckarm',
   /** The jib's tip: metres ahead of the plinth and over its foot. The chain hangs from it. */
-  reach: 11, height: 14.2, chain: Object.freeze([8, 15]), clearance: 0.75,
+  reach: 11, height: 14.2, chain: Object.freeze([8, 15]), clearance: 0.5,
   radius: 1.3, gravity: 13, damping: 0.06,
   /** The winch holds the ball at this angle, to one side and then the other. */
   hold: 1.12, stepMs: 1000 / 120, stopAngle: 0.34, mostMs: 24000, winchMs: 5200, firstWinchMs: 1800,

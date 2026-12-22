@@ -21,7 +21,7 @@ import { BUILD_CATALOG, buildFootprint } from '../../../../../shared/invasion/bu
 import { MODE, SPRINGPLATE, THRESHER, TREBUCHET, WRECKARM, offsetOf, swingStep, winchAngle } from '../../../../../shared/invasion/extras/contraptions.js';
 
 const FACING_YAW = [-Math.PI / 2, Math.PI, Math.PI / 2, 0];
-const RANGE = 120, LOADS = 48;
+const RANGE = 120, LOADS = 48, LAMPS = 16;
 const PLATE_UP = 1.08, PLATE_JAM = 0.07;
 const DRUM_SPEED = 13, DRUM_BACK = -8;
 /** Arm of the trebuchet about its axle: hauled down, a little further before the throw, over the top, and how long the swing takes. */
@@ -44,11 +44,15 @@ export function create(ctx) {
   const loose = [];                // drums and arms that have come off
   const cargo = [];                // loads under way: { load, from, to, at, for, high, spin, line }
   const assembly = createAssembly(ctx, group, null);
-  const lampGeometry = new THREE.SphereGeometry(1, 10, 6);
+  // All lamps are one draw: view.leds only says where, how big, which colour.
+  const lamps = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), LAMPS);
+  lamps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  lamps.count = 0; lamps.frustumCulled = false; lamps.userData.noShadow = true;
+  group.add(lamps);
   const lineGeometry = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
   const lineMaterial = new THREE.MeshStandardMaterial({ color: 0x2a2c2e, roughness: 0.6, metalness: 0.6 });
   let structureRows = null, loads = null, loadMaterial = null, time = 0, primed = false;
-  const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _m = new THREE.Matrix4(), _w = new THREE.Matrix4();
+  const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _s = new THREE.Vector3(), _m = new THREE.Matrix4(), _w = new THREE.Matrix4(), _c = new THREE.Color();
 
   const serverNow = () => ctx.serverTime?.() ?? NaN;
   const near = (x, y, z, range = RANGE) => {
@@ -106,9 +110,7 @@ export function create(ctx) {
       seed: (x * 13 + z * 7) % 17, leds: [], boot: 0, age: primed ? 0 : 10, row: null, next: null, top: 1, finale: () => finale(view) };
     mesh(parts.base, material, body);
     const lamp = (parent, lx, ly, lz, size) => {
-      const m = new THREE.Mesh(lampGeometry, new THREE.MeshBasicMaterial({ color: LAMP.green }));
-      m.position.set(lx, ly, lz); m.scale.setScalar(size); m.userData.noShadow = true;
-      parent.add(m); view.leds.push(m);
+      view.leds.push({ parent, at: [lx, ly, lz], size, color: LAMP.green, visible: true });
     };
     if (kind === 'springplate') {
       view.plate = new THREE.Group();
@@ -154,7 +156,6 @@ export function create(ctx) {
     group.remove(view.root);
     view.material.dispose();
     view.ball?.geometry.dispose();
-    for (const l of view.leds) l.material.dispose();
   }
 
   /** It is done: every machine shows what it does. */
@@ -251,7 +252,6 @@ export function create(ctx) {
     if (down < SINK) return false;
     group.remove(view.root);
     view.material.dispose(); view.ball?.geometry.dispose();
-    for (const l of view.leds) l.material.dispose();
     return true;
   }
 
@@ -310,7 +310,7 @@ export function create(ctx) {
     view.drum.position.y = THRESHER.axle + shudder;
     view.body.position.y = Math.abs(shudder) * 0.4;
     const flash = Math.sin(time * 9 + view.seed) > 0;
-    view.leds[0].material.color.setHex(mode === MODE.ready ? LAMP.green : mode === MODE.choked ? (flash ? LAMP.red : LAMP.off) : flash ? LAMP.amber : LAMP.off);
+    view.leds[0].color = (mode === MODE.ready ? LAMP.green : mode === MODE.choked ? (flash ? LAMP.red : LAMP.off) : flash ? LAMP.amber : LAMP.off);
     if (!near(p.x, p.y, p.z)) return;
     if (time >= view.rumbleAt && Math.abs(view.spin) > 3) {
       view.rumbleAt = time + 1.15;
@@ -359,7 +359,7 @@ export function create(ctx) {
     const held = mode !== MODE.swinging, side = Math.sign(held && mode === MODE.winching ? to : view.theta) || 1;
     view.holds.visible = held;
     if (held) lay(view.holds, side * HOLD_LINE[0], HOLD_LINE[1], 0, Math.sin(view.theta) * length - side * 0.4, WRECKARM.height - Math.cos(view.theta) * length + 0.6, -WRECKARM.reach + 1.1, 0.035);
-    view.leds[0].material.color.setHex(mode === MODE.swinging ? (Math.sin(time * 14) > 0 ? LAMP.red : LAMP.off) : mode === MODE.ready ? LAMP.green : LAMP.amber);
+    view.leds[0].color = (mode === MODE.swinging ? (Math.sin(time * 14) > 0 ? LAMP.red : LAMP.off) : mode === MODE.ready ? LAMP.green : LAMP.amber);
   }
 
   function updateTrebuchet(view, dt, now) {
@@ -385,7 +385,7 @@ export function create(ctx) {
     } else view.angle += ((mode === MODE.aiming ? ARM.wound : ARM.rest) - view.angle) * Math.min(1, dt * 3);
     view.arm.rotation.x = view.angle;
     view.frame.rotation.x = rock;
-    view.leds[0].material.color.setHex(mode === MODE.aiming ? (Math.sin(time * 16) > 0 ? LAMP.red : LAMP.off) : pile.length ? LAMP.green : LAMP.amber);
+    view.leds[0].color = (mode === MODE.aiming ? (Math.sin(time * 16) > 0 ? LAMP.red : LAMP.off) : pile.length ? LAMP.green : LAMP.amber);
   }
 
   const UPDATE = { springplate: updatePlate, thresher: updateThresher, wreckarm: updateArm, trebuchet: updateTrebuchet };
@@ -464,6 +464,20 @@ export function create(ctx) {
       draw(c.load, _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(c.spin * t, c.spin * 0.6 * t, 0.4)), _s.setScalar(LOAD_SIZE[c.load] * (c.home ? 0.7 : 1.15))));
     }
     for (const m of loads) m.instanceMatrix.needsUpdate = true;
+  }
+
+  function updateLamps() {
+    const before = lamps.count;
+    lamps.count = 0;
+    for (const view of views.values()) for (const l of view.leds) {
+      if (!l.visible || lamps.count >= LAMPS) continue;
+      _p.set(...l.at).applyMatrix4(l.parent.matrixWorld);
+      lamps.setColorAt(lamps.count, _c.setHex(l.color));
+      lamps.setMatrixAt(lamps.count++, _m.makeScale(l.size, l.size, l.size).setPosition(_p));
+    }
+    if (!lamps.count && !before) return;
+    lamps.instanceMatrix.needsUpdate = true;
+    if (lamps.instanceColor) lamps.instanceColor.needsUpdate = true;
   }
 
   // --- events -------------------------------------------------------------------------
@@ -617,12 +631,13 @@ export function create(ctx) {
       updateLoads(dt);
       updateLoose(dt);
       updateTumbling();
+      updateLamps();
     },
     /** For captures and tests. */
     stats: () => ({ views: views.size, cargo: cargo.length, loose: loose.length, tumbling: tumbling.size, ...assembly.stats() }),
     dispose() {
       for (const view of [...views.values()]) dropView(view);
-      for (const it of loose) if (it.fall) { it.view.material.dispose(); it.view.ball?.geometry.dispose(); for (const l of it.view.leds) l.material.dispose(); } else it.material.dispose();
+      for (const it of loose) if (it.fall) { it.view.material.dispose(); it.view.ball?.geometry.dispose(); } else it.material.dispose();
       loose.length = cargo.length = 0;
       tumbling.clear();
       assembly.dispose();
@@ -630,7 +645,7 @@ export function create(ctx) {
       loadMaterial?.dispose();
       for (const parts of geometries.values()) for (const g of Object.values(parts)) g.dispose();
       geometries.clear();
-      lampGeometry.dispose(); lineGeometry.dispose(); lineMaterial.dispose();
+      lamps.geometry.dispose(); lamps.material.dispose(); lamps.dispose(); lineGeometry.dispose(); lineMaterial.dispose();
       ctx.app?.worldview?.dynamicShadows?.removeCasterRoot(group);
       group.parent?.remove(group);
     },

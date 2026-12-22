@@ -33,7 +33,8 @@ function worth(s, t, ctx) {
   for (const u of ctx.units.grid.query(t.tip[0], t.tip[2], A.laneHalf + 6)) {
     if (!u.alive || u.def.nav === 'air' || u.def.static || u.y > t.ground + 4 || u.y < t.ground - 4 || ctx.system.arriving(u)) continue;
     const at = localOf(s.facing, u.x + (u.vx || 0) * lead - t.tip[0], u.z + (u.vz || 0) * lead - t.tip[2]);
-    if (Math.abs(at.across) > A.laneHalf) continue;
+    // The ball rises to both sides: what is too low for it out there is not worth a swing.
+    if (Math.abs(at.across) > A.laneHalf || t.length - Math.sqrt(t.length ** 2 - at.across ** 2) + A.clearance > u.def.height * 0.75) continue;
     if (large(u)) { if (Math.abs(at.along) < 1.4 + u.def.radius * 0.7) return true; }
     else if (Math.abs(at.along) < A.crowdDepth && ++crowd >= A.crowd) return true;
   }
