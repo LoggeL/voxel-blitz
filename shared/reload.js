@@ -3,10 +3,12 @@ import { reloadPlan } from './combatmath.js';
 const chamberOf = (def) => Math.max(0, Math.trunc(Number(def.chamber) || 0));
 
 /** Reload simulation in seconds. The caller owns the clock and ammo storage.
- * `panic01` fumbles every stage (authority passes its own, prediction its own). */
-export function beginReload(def, ammo, infinite = false, panic01 = 0) {
+ * `panic01` fumbles every stage (authority passes its own, prediction its own).
+ * `rate` is how many times as fast the hands are (player.reloadRate, WeaponState.reloadRate). */
+export function beginReload(def, ammo, infinite = false, panic01 = 0, rate = 1) {
   if (def.mode === 'melee' || ammo.mag >= def.magSize || (!infinite && ammo.reserve <= 0)) return null;
   const plan = reloadPlan(def, ammo.mag, infinite ? Infinity : ammo.reserve, panic01);
+  if (rate > 0 && rate !== 1) for (const key of ['seconds', 'startSeconds', 'perRoundSeconds', 'endSeconds']) plan[key] /= rate;
   // A magazine swap drops the magazine at once; a chambered round stays put.
   if (!plan.staged) ammo.mag = plan.chambered ? chamberOf(def) : 0;
   return { ...plan, elapsed: 0, inserted: 0, done: false };

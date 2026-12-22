@@ -59,6 +59,13 @@ export function create() {
       node('strong', '', best, model.best.name);
       for (const text of [model.best.kills, model.best.titans, model.best.built]) if (text) node('span', 'vb-inv-report-best-stat', best, text);
     }
+    for (const row of model.style) {
+      const line = node('div', 'vb-inv-report-best vb-inv-report-style', section);
+      line.dataset.style = row.id;
+      node('span', 'vb-inv-report-label', line, row.label);
+      node('strong', '', line, row.value);
+      node('span', 'vb-inv-report-best-stat', line, row.name);
+    }
     return section;
   }
 

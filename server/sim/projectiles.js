@@ -1852,7 +1852,7 @@ export class ProjectileSystem {
       if (damageEnabled && damage > 0) {
         hitVictims.add(victim);
         damage = combatDamage(damage);
-        if (contact) victim.markHit(contact.zone, origin, 'explosive');
+        if (contact) victim.markHit(contact.zone, origin, 'explosive', null, weaponKey);
         lethal = victim.takeDamage(damage, false, owner, projectile.type);
         const hit = evHit(owner?.id || '', victim.id, damage, false, target, victim.lastDamage);
         // A blast comes from where it went off, not from whoever threw it.

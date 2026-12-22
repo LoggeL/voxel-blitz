@@ -172,7 +172,7 @@ export function resolveWeaponIntent(p, dt, ctx) {
       if (ctx.canUseWeapon(p, p.weapon)) ctx.returnDiscs?.(p);
     } else if (ctx.canUseWeapon(p, p.weapon) && !p.reloading) {
       const ammo = { mag: p.mag[p.weapon], reserve: p.reserve[p.weapon] };
-      const reload = beginReload(def, ammo, p.infiniteMagazines, p.panic);
+      const reload = beginReload(def, ammo, p.infiniteMagazines, p.panic, p.reloadRate);
       if (reload) {
         cancelCharge(p);
         p.reloadState = reload;

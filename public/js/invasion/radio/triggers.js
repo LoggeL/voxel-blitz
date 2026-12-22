@@ -236,6 +236,9 @@ export class RadioTriggers {
       case 'barrage': this.say(BARRAGES.has(entry[1]) ? `barrage.${entry[1]}` : 'barrage.creep', { key: 'barrage', cooldown: 16000, vars: { side: SIDES[entry[2]] ?? 'east' } }); break;
       case 'reserves': this.say('reserves', { key: 'reserves', cooldown: 60000 }); break;
       case 'ally': this._ally(entry); break;
+      // The style meter (extras/overkill/): somebody has all stops out, or the whole line has.
+      case 'x_overkill_stops': this.say('overkill.stops', { key: 'overkill', cooldown: 150000 }); break;
+      case 'x_overkill_tutti': this.say('overkill.tutti', { key: 'overkill.tutti', cooldown: 60000 }); break;
       default: break;
     }
   }

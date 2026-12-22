@@ -243,7 +243,7 @@ export class UnitSystem {
     // Roadkill ('collision') is stopped by armour; falling masonry arrives as 'he'.
     const piercing = explosive || cls === 'autocannon' || cls === 'aa' || !!zone?.weak;
     if (!piercing) value *= ARMOR_FACTOR[def.armor] ?? 1;
-    const info = { amount: value, state, zone: zone?.id ?? zoneId ?? null, weapon: hit.weapon, explosive, cls, attacker: hit.attacker ?? null,
+    const info = { amount: value, state, zone: zone?.id ?? zoneId ?? null, weapon: hit.weapon, key: hit.key ?? hit.weapon, explosive, cls, attacker: hit.attacker ?? null,
       point: hit.point ? { x: hit.point[0], y: hit.point[1], z: hit.point[2] } : null };
     const adjusted = this._call(u, 'onDamage', u, info, u.api);
     if (Number.isFinite(adjusted)) value = Math.max(0, adjusted);

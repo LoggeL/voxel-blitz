@@ -2,7 +2,8 @@
 // built and lost, and the best player. It listens behind the policy's own hooks and adds
 // `match.conquest.invasion.report` to the snapshot on the result screen only:
 //   { survived, waves, kills: { <unit id>: n }, titans, built, lost,
-//     best: null | { name, bot, kills, titans, built } }
+//     best: null | { name, bot, kills, titans, built },
+//     overkill?: the best trick and rank of the style meter (extras/overkill/), when anybody had one }
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
 import { isTitan } from '../../../../shared/invasion/report.js';
 
@@ -36,7 +37,11 @@ export function createReport(policy) {
     return p ? { name: p.name, bot: p.bot, kills: p.kills, titans: p.titans, built: p.built } : null;
   };
 
-  const snapshot = () => (frozen ??= { survived, waves: INVASION_RULES.waves, kills: { ...kills }, titans, built, lost, best: best() });
+  const snapshot = () => {
+    if (frozen) return frozen;
+    const overkill = policy.extras?.get?.('overkill')?.report?.();
+    return frozen = { survived, waves: INVASION_RULES.waves, kills: { ...kills }, titans, built, lost, best: best(), ...(overkill ? { overkill } : {}) };
+  };
 
   // Every unit that dies loudly counts, crashes included; silent removals (wave skips, resets) do not.
   const baseDead = policy.onUnitDead?.bind(policy);

@@ -45,13 +45,15 @@ export function installDamage(kit) {
 
   function blastUnits(x, y, z, radius, amount, owner, credit, key) {
     const source = owner?.unit ?? owner;
+    // `key` is what the kill feed shows, and may be the weapon that set this off; the hit remembers it was a machine's blast.
+    const cause = source?.def && !key.startsWith('choir_') ? 'choir_core' : key;
     for (const o of system.grid.query(x, z, radius)) {
       if (!o.alive || o === source) continue;
       const contact = nearestCombatPoint([x, y, z], o.body);
       const at = contact?.point ?? [o.x, o.y + o.def.height / 2, o.z];
       const d = Math.hypot(at[0] - x, at[1] - y, at[2] - z);
       if (d >= radius) continue;
-      o.body.markHit(contact?.zone ?? null, [x, y, z], 'explosive');
+      o.body.markHit(contact?.zone ?? null, [x, y, z], 'explosive', null, cause);
       if (o.body.takeDamage(amount * (1 - 0.6 * d / radius), false, credit, key)) engine.killPlayer(o.body, credit, key, false);
     }
   }

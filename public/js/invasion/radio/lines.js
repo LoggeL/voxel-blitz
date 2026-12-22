@@ -26,6 +26,16 @@ export const LINES = Object.freeze({
     'You are late, soldier. We hold {name}. Get on the line.',
   ]),
 
+  'overkill.stops': line('info', 38, 5000, [
+    'Whoever that is on the line: I did not order any of it. Carry on.',
+    'I am writing down what I just saw. Nobody will sign it.',
+    'That is not in the manual. I checked. Keep doing it.',
+  ]),
+  'overkill.tutti': line('info', 50, 5000, [
+    'All of you at once. The Choir has stopped singing to listen.',
+    'I have no name for what the line is doing. Do it until it stops working.',
+    'Headquarters asks if that noise is ours. I said yes.',
+  ]),
   'sight.leader': medium([
     'See the halo? That one gives the orders. Drop it and the rest lose their heads.',
     'The one with the halo leads that band. Kill it first.',

@@ -85,9 +85,10 @@ export class UnitBody {
   /**
    * Name the zone, impact point and damage class of the hit the next takeDamage() applies. `pose` is the
    * lag-compensated sample the ray met: the hit counts for what the shooter saw, not for what stands there now.
+   * `key` is the weapon behind a blast, whose damage arrives under its blast type (a tank shell as 'rocket').
    */
-  markHit(zone = null, point = null, cls = null, pose = null) {
-    this.pendingHit = { zone, point, cls, state: pose?.unitState, def: pose?.unitDef };
+  markHit(zone = null, point = null, cls = null, pose = null, key = null) {
+    this.pendingHit = { zone, point, cls, key, state: pose?.unitState, def: pose?.unitDef };
     return this;
   }
 
@@ -96,7 +97,7 @@ export class UnitBody {
     const mark = this.pendingHit;
     this.pendingHit = null;
     const lethal = this.system.damage(this.unit, { amount, attacker, weapon,
-      zone: mark?.zone ?? null, point: mark?.point ?? null, cls: mark?.cls ?? null,
+      zone: mark?.zone ?? null, point: mark?.point ?? null, cls: mark?.cls ?? null, key: mark?.key ?? null,
       state: mark?.state, def: mark?.def });
     if (this.lastDamage && STRUCTURE_WEAPONS.has(weapon)) this.lastDamage.structure = true;
     return lethal;

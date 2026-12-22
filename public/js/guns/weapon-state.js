@@ -107,6 +107,8 @@ export class WeaponState {
 
     this._emptyReloadTimer = null;
     this._disposed = false;
+    /** How many times as fast the hands reload: the authority's player.reloadRate, set by whoever grants it. */
+    this.reloadRate = 1;
     this.menuReset();
   }
 
@@ -569,7 +571,7 @@ export class WeaponState {
     this._audio.minigunMotor?.(0, 0, false);
     this._cancelEmptyReload();
     const predictedAmmo = { ...ammo };
-    const plan = beginReload(def, predictedAmmo, this._mode === 'gungame', this._panic);
+    const plan = beginReload(def, predictedAmmo, this._mode === 'gungame', this._panic, this.reloadRate);
     if (!plan) return false;
     this._reloadId = (this._reloadId || 0) + 1;
     const dur = plan.seconds * 1000;

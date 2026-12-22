@@ -1,6 +1,7 @@
 // What the after-action report shows, from `match.conquest.invasion.report` (server/modes/conquest/invasion/report.js).
 import { isTitan } from '../../../../shared/invasion/report.js';
 import { UNIT_DEFS } from '../../../../shared/invasion/units/index.js';
+import { RANKS, TRICK_INDEX, trickLabel } from '../../../../shared/invasion/extras/overkill.js';
 
 const count = value => Math.max(0, Math.floor(Number(value)) || 0);
 const fmt = value => value.toLocaleString('en-US');
@@ -24,6 +25,10 @@ export function reportModel(report) {
     titans: count(report.best.titans) ? plural(count(report.best.titans), 'TITAN', 'TITANS') : '',
     built: plural(count(report.best.built), 'STRUCTURE', 'STRUCTURES'),
   } : null;
+  // The style meter: the best trick of the match and the highest rank anybody reached.
+  const { trick, rank } = report.overkill ?? {}, style = [];
+  if (trick?.name && TRICK_INDEX[trick.id] !== undefined) style.push({ id: 'trick', label: 'BEST TRICK', value: trickLabel(TRICK_INDEX[trick.id], count(trick.n)), name: String(trick.name) });
+  if (rank?.name && RANKS[rank.rank]) style.push({ id: 'rank', label: 'BEST RANK', value: `${RANKS[rank.rank].letter} ${RANKS[rank.rank].word}`, name: String(rank.name) });
   return {
     waves, survived, wavesText: `${survived} / ${waves}`,
     stats: [
@@ -32,6 +37,6 @@ export function reportModel(report) {
       { id: 'lost', label: 'STRUCTURES LOST', value: fmt(count(report.lost)) },
       { id: 'hostiles', label: 'HOSTILES DESTROYED', value: fmt(hostiles) },
     ],
-    units, best,
+    units, best, style,
   };
 }
