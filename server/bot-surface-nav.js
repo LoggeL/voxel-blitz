@@ -45,6 +45,7 @@ const PARTIAL_SEARCH_NODES = 4096;   // A* budget toward a goal known to be unre
 const DETOUR_PROBE_NODES = 2048;     // flood proving a link a terrain change cut still has a way round
 const CHANGE_LOG = 256;              // applyChanges entries kept for route invalidation
 const SLIVER_NODES = 4;              // fine grids: smaller regions are no snap target (see nodeAt)
+const PARTIAL_RETRY_MS = 2000;       // an unreachable goal is tried again this long after the last search when terrain changed elsewhere
 const UNREACHED_TARGET_SLACK = 8;    // m an unreachable (partial) route's target may move before a replan
 
 const NODE_NONE = -1;
@@ -693,7 +694,7 @@ export class SurfaceNav {
    * line counts. A gap in the log (a full rebuild) means unknown: replan.
    */
   routeIntact(route) {
-    if (!route.cells || !route.reached) return false;
+    if (!route.cells) return false;
     let revision = this.revision;
     for (let i = this.changes.length - 1; revision > route.revision; i--, revision--) {
       const change = this.changes[i];
@@ -722,7 +723,12 @@ export class SurfaceNav {
     let route = brain.surfaceRoute;
     // Terrain changes elsewhere on the map keep a route; only one whose cells
     // changed replans (shelling would otherwise replan every bot at once).
-    if (route && route.revision !== this.revision && this.routeIntact(route)) route.revision = this.revision;
+    // The change may have opened the way to a goal no route reached, but that
+    // search exhausts its whole budget: try again now and then, not per crater.
+    if (route && route.revision !== this.revision && this.routeIntact(route)) {
+      route.revision = this.revision;
+      if (!route.reached) route.until = Math.min(route.until, route.retryAt);
+    }
     // A partial route toward an unreachable target only replans when the
     // target moved well away (a strafing enemy on a roof).
     const slack = route?.reached === false ? UNREACHED_TARGET_SLACK : 3;
@@ -750,8 +756,8 @@ export class SurfaceNav {
       const planned = this.route(from, to);
       this.budgetUsed += Math.max(1, this.lastExpanded);
       route = brain.surfaceRoute = { target: { x: to.x, y: to.y, z: to.z }, points: planned.points,
-        until: now + ROUTE_TTL_MS + ((brain.index ?? 0) % 8) * 125, last: { x: from.x, z: from.z },
-        revision: this.revision, reached: planned.reached, cells: planned.reached ? this.routeCells(from, planned.points) : null };
+        until: now + ROUTE_TTL_MS + ((brain.index ?? 0) % 8) * 125, retryAt: now + PARTIAL_RETRY_MS + ((brain.index ?? 0) % 8) * 125,
+        last: { x: from.x, z: from.z }, revision: this.revision, reached: planned.reached, cells: this.routeCells(from, planned.points) };
     }
     route.last = { x: from.x, z: from.z };
     return this.followRoute(from, route);

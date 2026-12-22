@@ -582,7 +582,8 @@ class BotManager {
     const nav = surfaceNavigation(this.game.world);
     if (!nav) return;
     if (due) {
-      this.terrainPollAt = now + TERRAIN_POLL_MS;
+      // Half a period off after the first poll: the allies plan at 4 Hz as well (invasion/allies).
+      this.terrainPollAt = now + (this.terrainPollAt === undefined ? TERRAIN_POLL_MS / 2 : TERRAIN_POLL_MS);
       if (nav.watch?.game !== this.game) nav.watch = new TerrainWatch(this.game);
       const columns = nav.watch.poll();
       if (columns === null) {
