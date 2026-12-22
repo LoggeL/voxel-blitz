@@ -674,6 +674,7 @@ export class WorldView {
     this.rebuildDeltas([...this.replayTouched.values()]);
     // A replay frame must show the recorded state before it is rendered.
     this.chunkStore.update(Infinity);
+    this.chunkStore.ground?.upload(this.renderer);
     this.farTerrain?.flush();
     this.grassTufts.flush();
     this.foliage?.flush();
@@ -686,6 +687,7 @@ export class WorldView {
     this.rememberReplayDeltas(deltas);
     this.rebuildDeltas(deltas);
     this.chunkStore.update(Infinity);
+    this.chunkStore.ground?.upload(this.renderer);
     this.farTerrain?.flush();
     this.grassTufts.flush();
     this.foliage?.flush();
@@ -780,6 +782,7 @@ export class WorldView {
     }
     if (camera) this.setViewPosition(camera.position);
     this.chunkStore.update();
+    this.chunkStore.ground?.upload(this.renderer);
     this.farTerrain?.syncChunks(this.chunkStore);
     this.farTerrain?.update();
     this.grassTufts.syncChunks(this.chunkStore);

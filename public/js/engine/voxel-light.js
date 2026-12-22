@@ -76,6 +76,27 @@ function takeLightWorker() {
   spareWorker = null;
   return worker;
 }
+/** True once `texture` is on the GPU as it stands here, so changed texels can follow on their own. */
+export function textureLive(renderer, texture) {
+  if (!renderer?.properties?.has?.(texture) || typeof renderer.state?.bindTexture !== 'function') return false;
+  const { __version, __webglTexture } = renderer.properties.get(texture);
+  return !!__webglTexture && __version === texture.version;
+}
+
+/**
+ * Bind a live texture for texSubImage calls with tightly packed bytes. Straight
+ * to GL: three's own partial uploads (copyTextureToTexture, update ranges) first
+ * ask the GPU process for its unpack state and wait for the answer, up to 60 ms.
+ */
+export function bindForUpload(renderer, texture, target) {
+  const gl = renderer.getContext();
+  renderer.state.bindTexture(gl[target], renderer.properties.get(texture).__webglTexture);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  return gl;
+}
+
 export class VoxelLightVolume {
   /**
    * @param getBlock live voxel getter (x,y,z)->id
@@ -501,23 +522,11 @@ export class VoxelLightVolume {
   }
 
   /** True once the texture is on the GPU as it stands here: from then on only changed boxes go up. */
-  textureLive() {
-    const { renderer, texture } = this;
-    if (!renderer?.properties?.has?.(texture) || typeof renderer.state?.bindTexture !== 'function') return false;
-    const { __version, __webglTexture } = renderer.properties.get(texture);
-    return !!__webglTexture && __version === texture.version;
-  }
+  textureLive() { return textureLive(this.renderer, this.texture); }
 
-  /**
-   * Upload one changed box. Straight to GL: copyTextureToTexture asks the GPU
-   * process for its unpack state first and waits for the answer (up to 60 ms).
-   */
+  /** Upload one changed box. */
   upload({ x0, x1, y0, y1, z0, z1 }, bytes) {
-    const { renderer, texture } = this, gl = renderer.getContext();
-    renderer.state.bindTexture(gl.TEXTURE_3D, renderer.properties.get(texture).__webglTexture);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    const gl = bindForUpload(this.renderer, this.texture, 'TEXTURE_3D');
     gl.texSubImage3D(gl.TEXTURE_3D, 0, x0, y0, z0, x1 - x0 + 1, y1 - y0 + 1, z1 - z0 + 1, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
     this.partialUploads++;
   }
