@@ -237,7 +237,7 @@ policy.extras.get = id => (id === 'overkill' ? { trick: (who, name) => tricks.pu
   const none = () => {}, fxStub = { registerStyle: none, emit: (kind, at) => { emitted.add(kind); assert.ok(at.every(Number.isFinite), `${kind} at ${at}`); }, shards: none, shake: none, shakeAt: none, explosion: none };
   let state = null;
   const ctx = { root, units: view, fx: fxStub, camera, selfId: 'h1', self: p, players: [{ id: 'h1', name: 'h1', x: p.x, z: p.z }], mapMeta: getMapMeta('longwatch'),
-    getBlock: (x, y, z) => world.getBlock(x, y, z), announce: item => banners.push(item.title), get state() { return state; },
+    getBlock: Object.assign((x, y, z) => world.getBlock(x, y, z), { groundField: () => world.groundField() }), announce: item => banners.push(item.title), get state() { return state; },
     groundAt: (x, y, z) => { for (let h = Math.floor(y + 1); h >= 0; h--) if (world.getBlock(Math.floor(x), h, Math.floor(z))) return h + 1; return y; },
     sound: (name, at) => { sounds.add(name); assert.ok(EXTRA_SOUNDS[name], `sound ${name}`); assert.ok(!at || at.every(Number.isFinite), `${name} at ${at}`); } };
   const client = createClient(ctx), drawn = () => { let n = 0; client.group.traverseVisible(o => { if (o.isMesh && (o.count ?? 1) > 0) n++; }); return n; };
@@ -262,6 +262,10 @@ policy.extras.get = id => (id === 'overkill' ? { trick: (who, name) => tricks.pu
   p.takeDamage = () => false;
   frame(4);
   ok(drawn() > 0 && drawn() <= 5, `${drawn()} draw calls beside the hull`);
+  {
+    const { cell, bend } = client.ground.shadow, bends = [...bend.array].filter((_, i) => cell.array[i - i % 4 + 1] > -400);
+    ok(bends.length > 20000 && bends.some(b => b > 0.05) && bends.every(b => Math.abs(b) <= 1.01), 'its shadow lies on the ground as it is drawn, also beside posts and walls');
+  }
   debug('ropes'); debug('open'); debug('lampAft'); frame(7);
   ok(client.props.cables.length > 0 || sounds.has('airshipWinch'), 'cables');
   ok(client.props.falling.length > 0, 'bells fall');

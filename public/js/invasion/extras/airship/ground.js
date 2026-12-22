@@ -159,7 +159,7 @@ export function createGround(parent, { getBlock, groundAt, sun }) {
   function heights(x, y, z, corners) {
     const top = groundAt(x, y, z), field = getBlock?.groundField?.() ?? null, bx = Math.floor(x), bz = Math.floor(z);
     const smooth = field && field.topY(bx, bz) + 1 === top;
-    for (let i = 0; i < 4; i++) corners[i] = smooth ? field.surfaceY(bx + (i & 1), bz + (i >> 1)) - top : 0;
+    for (let i = 0; i < 4; i++) corners[i] = smooth ? field.cornerY(bx + (i & 1), bz + (i >> 1)) - top : 0;
     return top;
   }
   const look = { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 };

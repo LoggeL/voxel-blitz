@@ -64,7 +64,7 @@ bis `cell5`.
 
 ## Kosten
 
-Server 0,003 bis 0,015 ms je Tick, solange es da ist. Keine Punktlichter. Ist es da, 24 Zeichenaufrufe für das Schiff
+Server 0,003 bis 0,025 ms je Tick, solange es da ist. Keine Punktlichter. Ist es da, 24 Zeichenaufrufe für das Schiff
 und bis zu 5 für Licht, Schatten, Glocken und Seile; ist es weg, keine.
 
 ## Klänge
