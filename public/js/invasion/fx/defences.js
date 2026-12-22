@@ -22,6 +22,7 @@ import * as THREE from '../../vendor/three.module.js';
 import { patchCharacterMaterial } from '../../engine/character-light.js';
 import { merge } from '../units/kit.js';
 import { P, box, capsule, cyl, torus, tube } from './defence-kit.js';
+import { STATE_WIDTH, createDefenceBatch } from './defence-batch.js';
 import { disposeModGeometry, modGeometry } from './defence-mods.js';
 import { createAssembly } from './assembly.js';
 import { TOWER_MODS, towerMod } from '../../../../shared/invasion/tower-mods.js';
@@ -488,9 +489,10 @@ void main() {
   });
 }
 
+/** Drawn as a batch (defence-batch.js), `defStates` holds the other three for every part. */
 export function createMaterial() {
   // defCut: world height up to which the cladding is on (assembly.js), glow of the seam.
-  const uniforms = { defDamage: { value: 0 }, defFlash: { value: 0 }, defCut: { value: new THREE.Vector2(1e6, 0) } };
+  const uniforms = { defDamage: { value: 0 }, defFlash: { value: 0 }, defCut: { value: new THREE.Vector2(1e6, 0) }, defStates: { value: null } };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.2 });
   material.name = 'invasion-defence';
   patchCharacterMaterial(material);
@@ -503,17 +505,37 @@ export function createMaterial() {
 attribute vec4 surf;
 varying vec4 vDefSurf;
 varying vec3 vDefLocal;
-varying float vDefY;`)
+varying float vDefY;
+flat varying vec4 vDefState;
+#ifdef USE_BATCHING
+  uniform highp sampler2D defStates;
+#else
+  uniform float defDamage;
+  uniform float defFlash;
+  uniform vec2 defCut;
+#endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-  vDefSurf = surf; vDefLocal = position; vDefY = ( modelMatrix * vec4( position, 1.0 ) ).y;`);
+  vDefSurf = surf; vDefLocal = position;
+  #ifdef USE_BATCHING
+    int defId = int( getIndirectIndex( gl_DrawID ) );
+    vDefState = texelFetch( defStates, ivec2( defId % ${STATE_WIDTH}, defId / ${STATE_WIDTH} ), 0 );
+    vDefY = ( modelMatrix * batchingMatrix * vec4( position, 1.0 ) ).y;
+  #else
+    vDefState = vec4( defDamage, defFlash, defCut );
+    vDefY = ( modelMatrix * vec4( position, 1.0 ) ).y;
+  #endif`)
+      // The character light knows instances, not batches.
+      .replace('voxelWorld = modelMatrix * voxelWorld;', `#ifdef USE_BATCHING
+    voxelWorld = batchingMatrix * voxelWorld;
+    voxelNormal = mat3( batchingMatrix ) * voxelNormal;
+  #endif
+  voxelWorld = modelMatrix * voxelWorld;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform float defDamage;
-uniform float defFlash;
-uniform vec2 defCut;
 varying vec4 vDefSurf;
 varying vec3 vDefLocal;
 varying float vDefY;
+flat varying vec4 vDefState;
 float defHash( vec3 p ) {
   p = fract( p * 0.3183099 + vec3( 0.71, 0.113, 0.419 ) );
   p *= 17.0;
@@ -521,7 +543,8 @@ float defHash( vec3 p ) {
 }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
   // Under construction: plates go on one by one behind a glowing seam.
-  float defSeam = 0.0;
+  float defDamage = vDefState.x, defFlash = vDefState.y, defSeam = 0.0;
+  vec2 defCut = vDefState.zw;
   if ( defCut.y > 0.0 ) {
     float rise = defCut.x - vDefY - ( defHash( floor( vDefLocal * vec3( 2.3, 1.7, 2.3 ) ) ) - 0.5 ) * 0.55;
     if ( rise < 0.0 ) discard;
@@ -538,7 +561,7 @@ float defHash( vec3 p ) {
   totalEmissiveRadiance += diffuseColor.rgb * vDefSurf.z + vec3( 1.0, 0.5, 0.2 ) * defFlash * 0.5
     + mix( vec3( 1.0, 0.24, 0.03 ), vec3( 1.0, 0.8, 0.45 ), defSeam ) * defSeam * defSeam * 2.4;`);
   };
-  material.customProgramCacheKey = () => 'invasion-defence-v2';
+  material.customProgramCacheKey = () => 'invasion-defence-v3';
   return { material, uniforms };
 }
 
@@ -568,11 +591,10 @@ export function create(ctx) {
   const orbGeometry = new THREE.SphereGeometry(1, 20, 12);
   const lobGeometry = new THREE.SphereGeometry(1, 10, 6);
   const lobMaterial = new THREE.MeshBasicMaterial({ color: 0xffb45a, transparent: true, opacity: 0.95, ...GLOW, depthWrite: false, toneMapped: false });
-  const ledGeometry = new THREE.SphereGeometry(1, 10, 6);
   const shellGeometry = new THREE.SphereGeometry(1, 10, 6);
   const shellMaterial = new THREE.MeshBasicMaterial({ color: 0xffc46a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
   const ringGeometry = new THREE.RingGeometry(0.82, 1, 48).rotateX(-Math.PI / 2);
-  const beams = [];
+  const beams = [], spentBeams = [];
   // One metre of beam along +Z, scaled to its length.
   const beamGeometry = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5);
   const chargeRingGeometry = new THREE.TorusGeometry(0.6, 0.045, 6, 28);
@@ -584,14 +606,8 @@ export function create(ctx) {
     return !c || (c.x - x) ** 2 + (c.y - y) ** 2 + (c.z - z) ** 2 < EFFECT_RANGE ** 2;
   };
 
-  function led(parent, x, y, z, size) {
-    const mesh = new THREE.Mesh(ledGeometry, new THREE.MeshBasicMaterial({ color: 0x49d8ff }));
-    mesh.position.set(x, y, z);
-    mesh.scale.setScalar(size);
-    mesh.userData.noShadow = true;
-    parent.add(mesh);
-    return mesh;
-  }
+  const shared = createMaterial(), batch = createDefenceBatch(group, shared);
+  const led = batch.lamp;
 
   function createView(id, kind, x, y, z, facing) {
     const cells = buildFootprint(kind, { x, y, z }, facing);
@@ -600,17 +616,15 @@ export function create(ctx) {
     const root = new THREE.Group();
     root.name = `invasion-${kind}-${id}`;
     root.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
-    const { material, uniforms } = createMaterial();
-    const parts = partsOf(kind);
+    const parts = partsOf(kind), nodes = [];
+    const uniforms = { defDamage: { value: 0 }, defFlash: { value: 0 }, defCut: { value: new THREE.Vector2(1e6, 0) } };
     const mesh = (geometry, parent) => {
-      const m = new THREE.Mesh(geometry, material);
-      m.castShadow = kind !== 'mines';
-      m.receiveShadow = true;
-      parent.add(m);
-      return m;
+      const node = batch.part(geometry, parent, uniforms);
+      nodes.push(node);
+      return node;
     };
     const facingYaw = FACING_YAW[facing] ?? 0;
-    const view = { id, kind, root, material, uniforms, hp: 1, maxHp: 1, stage: 0, gone: 0, age: primed ? 0 : 10,
+    const view = { id, kind, root, uniforms, nodes, hp: 1, maxHp: 1, stage: 0, gone: 0, age: primed ? 0 : 10,
       seed: (x * 13 + z * 7) % 17, smokeAt: 0, sparkAt: 0, flash: 0, facingYaw,
       yaw: facingYaw, pitch: 0, target: 0, recoil: 0, lastShot: -10, leds: [], mines: null, ring: null, used: -10, slot: 0, extras: [], boot: 0 };
     if (TURRETS[kind]) {
@@ -698,14 +712,9 @@ export function create(ctx) {
   function setModule(view, slot, show) {
     if (view.slot === slot) return;
     view.slot = slot;
-    for (const m of view.extras) m.removeFromParent();
+    for (const node of view.extras) batch.release(node);
     const frames = { base: view.base, yaw: view.head, pitch: view.gun, barrel: view.barrel }, parts = modGeometry(view.kind, slot);
-    view.extras = Object.entries(parts ?? {}).map(([frame, geometry]) => {
-      const m = new THREE.Mesh(geometry, view.material);
-      m.castShadow = m.receiveShadow = true;
-      frames[frame].add(m);
-      return m;
-    });
+    view.extras = Object.entries(parts ?? {}).map(([frame, geometry]) => batch.part(geometry, frames[frame], view.uniforms));
     const spec = towerMod(view.kind, slot)?.spec;
     if (view.kind === 'flame') {
       view.reach = spec?.range ?? FLAME_REACH;
@@ -721,9 +730,8 @@ export function create(ctx) {
   function removeView(view) {
     assembly.drop(view);
     views.delete(view.id);
-    group.remove(view.root);
-    view.material.dispose();
-    for (const l of view.leds) l.material.dispose();
+    view.root.removeFromParent();
+    for (const node of [...view.nodes, ...view.extras, ...view.leds]) batch.release(node);
     view.ring?.material.dispose();
     view.jetMaterial?.dispose();
     view.orb?.material.dispose();
@@ -754,12 +762,12 @@ export function create(ctx) {
       const head = view.head;
       head.position.copy(p);
       group.add(head);
-      for (const l of view.leds) l.visible = false;
       if (view.kind === 'railgun') for (const m of [view.orb, view.halo, ...view.rings]) { m.visible = false; m.material.dispose(); }
-      wrecks.push({ head, material: view.material, age: 0, vx: Math.sin(view.seed) * 2.5, vy: 6.5, vz: Math.cos(view.seed) * 2.5, floor: p.y - 2.4 });
+      // The base goes with the tower, what hangs on the head flies with it.
+      for (const node of [...view.leds, view.base, ...view.extras.filter(n => n.parent === view.base)]) batch.release(node);
+      wrecks.push({ head, nodes: [...view.nodes, ...view.extras].filter(n => n.parent), age: 0, vx: Math.sin(view.seed) * 2.5, vy: 6.5, vz: Math.cos(view.seed) * 2.5, floor: p.y - 2.4 });
       views.delete(view.id);
       group.remove(view.root);
-      for (const l of view.leds) l.material.dispose();
       view.jetMaterial?.dispose();
       return;
     }
@@ -863,17 +871,9 @@ export function create(ctx) {
       view.lastShot = time;
       view.chargeFor = 0;
     }
-    const root = new THREE.Group();
+    const { root, layers } = spentBeams.pop() ?? createBeam();
     root.position.set(x0, y0, z0);
     root.lookAt(x1, y1, z1);
-    const layers = beamLayers.map(spec => {
-      const mesh = new THREE.Mesh(beamGeometry, new THREE.MeshBasicMaterial({ color: spec.color, transparent: true, opacity: spec.opacity, ...GLOW, depthWrite: false, toneMapped: false, fog: false }));
-      mesh.frustumCulled = false;
-      mesh.renderOrder = 6;
-      mesh.userData.noShadow = true;
-      root.add(mesh);
-      return { mesh, ...spec };
-    });
     group.add(root);
     if (beams.length > 12) dropBeam(0);
     beams.push({ root, layers, length, age: 0 });
@@ -887,10 +887,23 @@ export function create(ctx) {
     fx.shakeAt(x1, y1, z1, 4);
   }
 
+  function createBeam() {
+    const root = new THREE.Group();
+    const layers = beamLayers.map(spec => {
+      const mesh = new THREE.Mesh(beamGeometry, new THREE.MeshBasicMaterial({ color: spec.color, transparent: true, opacity: spec.opacity, ...GLOW, depthWrite: false, toneMapped: false, fog: false }));
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 6;
+      mesh.userData.noShadow = true;
+      root.add(mesh);
+      return { mesh, ...spec };
+    });
+    return { root, layers };
+  }
+
   function dropBeam(i) {
     const [beam] = beams.splice(i, 1);
     group.remove(beam.root);
-    for (const layer of beam.layers) layer.mesh.material.dispose();
+    spentBeams.push(beam);
   }
 
   function updateBeams(dt) {
@@ -1169,11 +1182,14 @@ export function create(ctx) {
       for (const kind of Object.keys(BUILDERS)) {
         const view = createView(`sample-${kind}`, kind, 0, 0, 0, 0);
         if (TOWER_MODS[kind]) for (const slot of [1, 2]) setModule(view, slot, false);
+        // Its shapes are in the batch now; what stays are the glows, jets and rings.
+        for (const node of [...view.nodes.splice(0), ...view.extras.splice(0), ...view.leds.splice(0)]) batch.release(node);
         views.delete(view.id);
         samples.push(view);
         target.add(view.root);
       }
-      target.add(new THREE.Mesh(shellGeometry, shellMaterial), new THREE.Mesh(lobGeometry, lobMaterial));
+      spentBeams.push(createBeam());
+      target.add(new THREE.Mesh(shellGeometry, shellMaterial), new THREE.Mesh(lobGeometry, lobMaterial), spentBeams[0].root);
     },
     onState(state) {
       const list = state?.structures;
@@ -1254,16 +1270,21 @@ export function create(ctx) {
         h.position.y = Math.max(w.floor, h.position.y + w.vy * dt);
         if (h.position.y > w.floor) { h.rotation.x += 2.6 * dt; h.rotation.z += 1.8 * dt; }
         else { w.vx *= 1 - Math.min(1, dt * 6); w.vz *= 1 - Math.min(1, dt * 6); }
-        w.material.userData.fade = w.age;
         if (w.age > 2.2) h.scale.setScalar(Math.max(0.01, 1 - (w.age - 2.2) / 0.6));
-        if (w.age > 2.8) { group.remove(h); w.material.dispose(); wrecks.splice(i, 1); }
+        if (w.age > 2.8) { group.remove(h); for (const node of w.nodes) batch.release(node); wrecks.splice(i, 1); }
       }
+      // Their nodes hang in the scene like everything else, but the batch needs this frame's matrices now.
+      for (const view of views.values()) view.root.updateMatrixWorld();
+      for (const w of wrecks) w.head.updateMatrixWorld();
+      batch.sync();
     },
     dispose() {
       for (const view of [...views.values(), ...samples]) removeView(view);
-      for (const w of wrecks) w.material.dispose();
       wrecks.length = 0;
+      batch.dispose();
+      shared.material.dispose();
       while (beams.length) dropBeam(0);
+      for (const beam of spentBeams) for (const layer of beam.layers) layer.mesh.material.dispose();
       beamGeometry.dispose(); chargeRingGeometry.dispose();
       shells.length = 0;
       lobs.length = 0;
@@ -1274,7 +1295,7 @@ export function create(ctx) {
       jetGeometry.dispose(); orbGeometry.dispose(); lobGeometry.dispose(); lobMaterial.dispose();
       for (const parts of geometries.values()) for (const g of Object.values(parts)) g.dispose();
       geometries.clear();
-      ledGeometry.dispose(); shellGeometry.dispose(); ringGeometry.dispose(); shellMaterial.dispose();
+      shellGeometry.dispose(); ringGeometry.dispose(); shellMaterial.dispose();
       ctx.app?.worldview?.dynamicShadows?.removeCasterRoot(group);
       group.parent?.remove(group);
     },

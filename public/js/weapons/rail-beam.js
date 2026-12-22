@@ -3,6 +3,7 @@ import { WEAPONS, HITSCAN_REACH, chargeShotProfile, chargeDamageMult, damageAtDi
 import { BLOCK_HP, isSolidBlock } from '../../../shared/world/blocks.js';
 import { BULLET_RULES, bulletPower, bulletMaterialImpact, voxelExitDistance } from '../../../shared/bullet-material.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
+import { restWhileHidden } from './instancing.js';
 import { LARGE_DIMENSIONS } from '../../../shared/world/dimensions.js';
 import { withShapes } from '../../../shared/world/voxel-shapes.js';
 
@@ -33,7 +34,7 @@ export class RailBeamFX {
     this.geometry.translate(0, 0, -0.5);
     this.ringGeometry = new THREE.TorusGeometry(1, 0.045, 4, 24);
     this.pool = Array.from({ length: POOL_SIZE }, () => {
-      const group = new THREE.Group();
+      const group = restWhileHidden(new THREE.Group());
       // Linear HDR gains: the white core and violet sheath exceed 1.0 so HDR tiers
       // bloom them; the wide hit-radius corona stays a faint 1.0 veil.
       const layers = [[0xf7ffff, 3.2], [0xaa89ff, 1.6], [0x633bff, 1]].map(([color, gain]) => {

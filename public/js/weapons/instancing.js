@@ -47,6 +47,13 @@ export function uploadInstances(mesh, end = mesh.count, start = 0) {
   uploadRange(mesh.instanceColor, end, start);
 }
 
+/** For pooled groups that hide most of the time: their matrices are only worked out while they show. */
+export function restWhileHidden(object) {
+  const update = object.updateMatrixWorld;
+  object.updateMatrixWorld = function (force) { if (this.visible) update.call(this, force); };
+  return object;
+}
+
 /** Select the most-expired slot, matching the effects pools' overwrite policy. */
 export function freeOldestIndex(slots) {
   let oldest = 0;

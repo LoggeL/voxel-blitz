@@ -293,6 +293,18 @@ export class DynamicShadows {
     for (const material of synthetic) addProxy(material);
     const collect = (object) => {
       if (!object.isMesh || object.isSkinnedMesh || object.isSprite) return;
+      if (object.isBatchedMesh) {
+        // One more variant of the shared program (the Invasion's towers).
+        if (keys.has('batched')) return;
+        keys.add('batched');
+        const batch = new THREE.BatchedMesh(1, 24, 36, synthetic[0]);
+        batch.addInstance(batch.addGeometry(geometry));
+        batch.position.set((keys.size % 8) - 4, 0, 50);
+        batch.castShadow = true;
+        scene.add(batch);
+        instances.push(batch);
+        return;
+      }
       const instanced = !!object.isInstancedMesh;
       if (Array.isArray(object.material)) { for (const m of object.material) addProxy(m, instanced); return; }
       if (castsShadow(object)) addProxy(object.material, instanced);

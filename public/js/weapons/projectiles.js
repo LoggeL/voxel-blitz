@@ -22,6 +22,7 @@ import { raycastVoxels } from '../../../shared/raycast.js';
 import { createBlenderParts } from '../engine/blender-assets.js';
 import { BLAST_STYLE, ExplosionFX, lightWeight } from './explosion-fx.js';
 import { makeSoapFilm } from '../guns/soap-film.js';
+import { restWhileHidden } from './instancing.js';
 
 // Mode projectile views (docs/titanfall.md §6.1): the lazily loaded titanfall client installs
 // its `{ has(type), get(type) }` registry (titanfall/projectile-views.js), consulted before the
@@ -310,7 +311,7 @@ export class ProjectileFX {
         color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, toneMapped: false,
         blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
       });
-      const lines = new THREE.Group();
+      const lines = restWhileHidden(new THREE.Group());
       for (let i = 0; i < POP_LINE_COUNT; i++) {
         const stroke = new THREE.Mesh(this.popStrokeGeometry, material);
         stroke.renderOrder = 8;
