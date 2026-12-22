@@ -855,7 +855,7 @@ class Game {
     if (!net.isOpen()) return this.session.handleDisconnect();
 
     complete({
-      activateLive: () => { this.running = true; joinMark('running'); this.clock.start(); this.frameRate.reset(); this.resolution.reset(); matchRecorder.begin(); renderAssetStatus(); },
+      activateLive: () => { this.running = true; joinMark('running'); this.clock.start(); this.frameRate.reset(); this.resolution.reset(); renderAssetStatus(); },
       flushQueuedSnapshots: () => {
         if (welcome.gameMode === 'conquest') {
           this.effects.impacts.breaks.enableFragments(graphics.tier);
@@ -865,6 +865,7 @@ class Game {
       },
       consumeLatestAuthoritativeState: () => this.consumeLatestAuthoritativeState(),
       startLoop: () => {
+        matchRecorder.begin();
         // Apply visual-debug overrides after authoritative boot reconciliation
         // and input reset so every weapon/ADS URL produces the requested view.
         if (debugMode) {
@@ -2007,11 +2008,9 @@ class Game {
     } else if (renderFrame) this.post.render(this.worldview.scene, this.camera, this._postFrame);
     const cpuEnd = performance.now();
     const frameStats = this.frameRate.end(cpuEnd - cpuStart, renderFrame ? cpuEnd - renderStart : 0);
-    if (renderFrame) {
-      this._lastCpuSeconds = (cpuEnd - cpuStart) / 1000;
-      matchRecorder.frame(frameAt, cpuEnd - cpuStart, this.net?.networkStats, this.frameRate.targetFps, this.loadGovernor?.snapshot);
-    }
+    if (renderFrame) this._lastCpuSeconds = (cpuEnd - cpuStart) / 1000;
     if (frameStats.ready) frameStats.renderScale = this._renderScale;
+    if (renderFrame) matchRecorder.frame(frameAt, cpuEnd - cpuStart, this.net?.networkStats, this.frameRate.targetFps, this.loadGovernor?.snapshot);
     this.hud.setTelemetry(frameDt, this.net?.networkStats, now, frameStats);
   }
 
