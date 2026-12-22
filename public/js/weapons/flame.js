@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
 import { createFireAtlas, FIRE_SPRITE_GLSL } from './fire-sprite.js';
+import { uploadRange } from './instancing.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
 import { isSolidBlock } from '../../../shared/world/blocks.js';
 import { solidFrom } from '../../../shared/world/voxel-shapes.js';
@@ -234,7 +235,8 @@ export class FlameFX {
       count++;
     }
     this.geometry.instanceCount = count;
-    if (count) this.centers.needsUpdate = this.shapes.needsUpdate = this.colors.needsUpdate = true;
+    this.mesh.visible = count > 0;
+    for (const attribute of [this.centers, this.shapes, this.colors]) uploadRange(attribute, count);
   }
 
   dispose() {

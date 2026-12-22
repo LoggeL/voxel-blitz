@@ -15,7 +15,7 @@ export function createMarks(ctx) {
   beam.frustumCulled = false; beam.renderOrder = 5; beam.userData.noShadow = true;
   group.add(outer, core, beam);
   const halo = new THREE.InstancedMesh(new THREE.TorusGeometry(0.62, 0.05, 6, 26).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 2.1, 4) }), HALOS);
-  halo.count = 0; halo.frustumCulled = false; halo.userData.noShadow = true;
+  halo.count = 0; halo.visible = halo.frustumCulled = false; halo.userData.noShadow = true;
   ctx.root.add(group, halo);
 
   let laid = '', laidAt = -1, clock = 0, shown = 0, last = null, turned = null;
@@ -64,6 +64,7 @@ export function createMarks(ctx) {
         }
       }
       halo.count = n;
+      halo.visible = n > 0;
       if (n) halo.instanceMatrix.needsUpdate = true;
     },
     dispose() {

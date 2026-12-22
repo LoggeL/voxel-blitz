@@ -462,6 +462,7 @@ export class ProjectileFX {
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
       mesh.count = 0;
+      mesh.visible = false;
       this.scene.add(mesh);
       return mesh;
     });
@@ -486,6 +487,7 @@ export class ProjectileFX {
     }
     for (const mesh of this._rocketBatches) {
       mesh.count = count;
+      mesh.visible = count > 0;
       if (count) mesh.instanceMatrix.needsUpdate = true;
     }
   }

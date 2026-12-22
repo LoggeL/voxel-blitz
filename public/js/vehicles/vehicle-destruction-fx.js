@@ -86,7 +86,7 @@ export class VehicleDestructionFX {
 
   _mesh(geometry, material, capacity, name) {
     const mesh = new THREE.InstancedMesh(geometry, material, capacity);
-    mesh.name = name; mesh.count = 0; mesh.frustumCulled = false;
+    mesh.name = name; mesh.count = 0; mesh.visible = false; mesh.frustumCulled = false;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.setColorAt(0, this._color.setRGB(0, 0, 0));
     mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
@@ -386,6 +386,7 @@ export class VehicleDestructionFX {
       mesh.setColorAt(count++, this._color.setRGB(particle.r * glow, particle.g * glow, particle.b * glow));
     }
     mesh.count = count;
+    mesh.visible = count > 0;
     if (count) { mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; }
   }
 

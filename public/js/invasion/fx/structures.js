@@ -10,6 +10,7 @@
  */
 import { BUILD_CATALOG, BUILD_FACINGS, BUILD_SLITS, buildShape } from '../../../../shared/invasion/build.js';
 import { CHUNKS, createMasonry } from './masonry.js';
+import { byLoad } from '../../engine/load-level.js';
 import { uploadInstances } from '../../weapons/instancing.js';
 import { METAL as METAL_BLOCK, RUST as RUST_BLOCK } from '../../../../shared/world/blocks.js';
 
@@ -23,6 +24,9 @@ const YELLOW = 0xe3a21f, BLACK = 0x1b1b1c, STEEL = 0x3b4148, STEEL_LIGHT = 0x7b8
 const BOXES = 12288, BAGS = 4096, COILS = 1024, LAMPS = 512, PLANES = 128;
 const DOOR_SECONDS = 0.55;
 const CHECK_SECONDS = 0.3;
+/** Metres: full bags and coils up to CLOSE; past dressRange() the voxels alone are drawn, and the wire, which has none. */
+const CLOSE = 26;
+const dressRange = () => byLoad(180, 150, 110, 80);
 
 function noise(x, y, z) {
   let h = (x * 73856093) ^ (y * 19349663) ^ (z * 83492791);
@@ -30,14 +34,14 @@ function noise(x, y, z) {
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
 }
 
-function helixGeometry(THREE) {
+function helixGeometry(THREE, segments = 84, radius = 0.022) {
   class Helix extends THREE.Curve {
     getPoint(t, out = new THREE.Vector3()) {
       const a = t * Math.PI * 2 * 3.5, r = 0.43 * (1 + 0.06 * Math.sin(t * 37));
       return out.set(Math.cos(a) * r, Math.sin(a) * r, t - 0.5);
     }
   }
-  return new THREE.TubeGeometry(new Helix(), 84, 0.022, 3, false);
+  return new THREE.TubeGeometry(new Helix(), segments, radius, 3, false);
 }
 
 export function create(ctx) {
@@ -66,7 +70,8 @@ export function create(ctx) {
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
   const bagGeometry = new THREE.SphereGeometry(0.5, 10, 6);
   const coilGeometry = helixGeometry(THREE);
-  const geometries = [unitBox, bagGeometry, coilGeometry];
+  const farBagGeometry = new THREE.SphereGeometry(0.5, 6, 4), farCoilGeometry = helixGeometry(THREE, 28, 0.026);
+  const geometries = [unitBox, bagGeometry, coilGeometry, farBagGeometry, farCoilGeometry];
   const solidMaterial = new THREE.MeshStandardMaterial({ roughness: 0.72, metalness: 0.18 });
   const bagMaterial = new THREE.MeshStandardMaterial({ roughness: 0.97, metalness: 0 });
   const wireMaterial = new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.75 });
@@ -76,6 +81,8 @@ export function create(ctx) {
   const boxes = batch(unitBox, solidMaterial, BOXES, { shadow: true });
   const bags = batch(bagGeometry, bagMaterial, BAGS, { shadow: true });
   const coils = batch(coilGeometry, wireMaterial, COILS);
+  const farBags = batch(farBagGeometry, bagMaterial, BAGS, { shadow: true });
+  const farCoils = batch(farCoilGeometry, wireMaterial, COILS);
   const lamps = batch(unitBox, lampMaterial, LAMPS);
   const planes = batch(unitBox, planeMaterial, PLANES);
   const chunkMesh = batch(unitBox, solidMaterial, CHUNKS);
@@ -99,7 +106,7 @@ export function create(ctx) {
       id, kind, x, y, z, facing, def, ax, az, lx, lz,
       ox: x + ax * start + 0.5, oz: z + az * start + 0.5, yaw: Math.atan2(-lz, lx),
       shape: buildShape(kind, { x, y, z }, facing),
-      stage: 0, hp: 1, maxHp: 1, buildUntil: 0, open: false, door: 0, signature: -1,
+      stage: 0, hp: 1, maxHp: 1, buildUntil: 0, open: false, door: 0, signature: -1, band: 0,
     };
   }
 
@@ -269,11 +276,11 @@ export function create(ctx) {
       }
     },
     sandbags(r) {
-      const tones = CHUNK_COLORS.sandbags, sag = r.stage === 2 ? 0.75 : 1;
+      const tones = CHUNK_COLORS.sandbags, sag = r.stage === 2 ? 0.75 : 1, mesh = r.band ? farBags : bags;
       for (let a = 0; a < 4; a++) {
         if (!present(r, a, 0)) continue;
         const bag = (u, h, b, roll) => box(r, a + u - 0.3, a + u + 0.3, h, h + 0.33 * sag, b - 0.24, b + 0.24,
-          tones[Math.floor(noise(r.x + a * 7, Math.floor(h * 9), r.z + Math.floor(u * 5)) * 3)], 0, roll, bags);
+          tones[Math.floor(noise(r.x + a * 7, Math.floor(h * 9), r.z + Math.floor(u * 5)) * 3)], 0, roll, mesh);
         for (const [row, h] of [[0, 0], [1, 0.31], [0, 0.62]]) {
           for (const u of row ? [0.02, 0.52] : [0.27, 0.77]) { bag(u, h * sag, 1.02, 0); bag(u, h * sag, -0.02, 0); }
         }
@@ -288,7 +295,7 @@ export function create(ctx) {
         if (r.stage === 2 && a === (b < 1 ? 1 : 2)) continue;
         const x = r.ox + r.ax * a + r.lx * (b - 0.5), z = r.oz + r.az * a + r.lz * (b - 0.5);
         const g = ctx.groundAt ? ctx.groundAt(x, r.y, z) : r.y;
-        put(coils, x, g + 0.45 * squash, z, 1, squash, 1.02, tints[a & 1], r.yaw);
+        put(r.band ? farCoils : coils, x, g + 0.45 * squash, z, 1, squash, 1.02, tints[a & 1], r.yaw);
       }
       for (const a of [0.06, 2, 3.94]) {
         const x = r.ox + r.ax * (a - 0.5) + r.lx * 0.5, z = r.oz + r.az * (a - 0.5) + r.lz * 0.5;
@@ -330,14 +337,25 @@ export function create(ctx) {
     }
   }
 
+  /** 0 close, 1 further off, 2 too far for dressing; the edges are a little sticky. */
+  function bandOf(r) {
+    const eye = ctx.camera?.position;
+    if (!eye) return 0;
+    const d = Math.hypot(r.x - eye.x, r.z - eye.z), edge = dressRange();
+    if (d > (r.band === 2 ? edge : edge + 12)) return 2;
+    return d > (r.band ? CLOSE : CLOSE + 6) ? 1 : 0;
+  }
+
   function rebuild() {
-    boxes.count = bags.count = coils.count = lamps.count = 0;
+    boxes.count = bags.count = coils.count = lamps.count = farBags.count = farCoils.count = 0;
     for (const r of records.values()) {
+      r.band = bandOf(r);
       if (r.buildUntil > 0 && r.kind === 'wire') continue;
+      if (r.band === 2 && r.kind !== 'wire') continue;
       draw[r.kind](r);
       if (wornOf(r) > 0 && (r.kind === 'wall' || r.kind === 'steelwall' || r.kind === 'gate')) damageDressing(r);
     }
-    for (const mesh of [bags, coils, lamps]) send(mesh);
+    for (const mesh of [bags, coils, lamps, farBags, farCoils]) send(mesh);
     baseBoxes = boxes.count;
     dirty = false;
   }
@@ -475,7 +493,7 @@ export function create(ctx) {
         checkIn = CHECK_SECONDS;
         for (const r of records.values()) {
           const sig = signature(r);
-          if (sig !== r.signature) { r.signature = sig; dirty = true; }
+          if (sig !== r.signature || bandOf(r) !== r.band) { r.signature = sig; dirty = true; }
         }
       }
       if (dirty) rebuild();

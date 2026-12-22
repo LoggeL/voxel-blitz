@@ -243,6 +243,7 @@ export class DecalLayer {
     this.mesh.renderOrder = 1;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.count = 0;
+    this.mesh.visible = false;
     this.slots = new Array(capacity).fill(null);
     scene?.add(this.mesh);
     this._matrix = new THREE.Matrix4();
@@ -269,6 +270,7 @@ export class DecalLayer {
     this.tint.array[slot * 4 + 2] = tint[2]; this.tint.array[slot * 4 + 3] = alpha;
     this.slots[slot] = meta;
     this.mesh.count = Math.max(this.mesh.count, slot + 1);
+    this.mesh.visible = true;
     this.touch(slot);
     return slot;
   }
@@ -396,6 +398,7 @@ export class LightSprites {
     this.mesh.renderOrder = 8;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.count = 0;
+    this.mesh.visible = false;
     this._matrix = new THREE.Matrix4();
     this.count = 0;
     scene?.add(this.mesh);
@@ -414,6 +417,7 @@ export class LightSprites {
 
   end() {
     this.mesh.count = this.count;
+    this.mesh.visible = this.count > 0;
     // Keep ordinary frames uploading just their lamps when no fireworks are visible.
     if (this.count) for (const attr of [this.mesh.instanceMatrix, this.glow]) {
       attr.clearUpdateRanges();

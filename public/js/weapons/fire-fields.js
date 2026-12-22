@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
+import { uploadRange } from './instancing.js';
 import { createFireAtlas, FIRE_SPRITE_GLSL } from './fire-sprite.js';
 import { MOLOTOV_FIRE } from '../../../shared/molotov-rules.js';
 
@@ -94,8 +95,9 @@ export class FireFieldFX {
       }
     }
     this.geometry.instanceCount = count;
-    this.centers.needsUpdate = true;
-    this.shapes.needsUpdate = true;
+    this.mesh.visible = count > 0;
+    uploadRange(this.centers, count);
+    uploadRange(this.shapes, count);
   }
 
   dispose() {

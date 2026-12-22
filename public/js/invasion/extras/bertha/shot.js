@@ -83,7 +83,7 @@ export function createShot(ctx, gun) {
   const shell = new THREE.Mesh(shellGeometry(), solid);
   shell.visible = false; shell.frustumCulled = false;
   const clodMesh = new THREE.InstancedMesh(paint(new THREE.IcosahedronGeometry(1, 0), '#4b3b2a'), solid, CLODS);
-  clodMesh.count = 0; clodMesh.frustumCulled = false;
+  clodMesh.count = 0; clodMesh.visible = clodMesh.frustumCulled = false;
   const scorch = patch(scorchMaterial(), 44);
   scorch.visible = false;
   root.add(shell, clodMesh, scorch);
@@ -417,8 +417,9 @@ export function createShot(ctx, gun) {
           clodMesh.setMatrixAt(n++, m4.compose(place.set(c.x, c.y, c.z), quat.setFromEuler(euler.set(c.a, c.b, 0)), scale.set(s * c.sx, s * c.sy, s)));
         }
         clodMesh.count = n;
+        clodMesh.visible = n > 0;
         clodMesh.instanceMatrix.needsUpdate = true;
-      } else if (clodMesh.count) clodMesh.count = 0;
+      } else if (clodMesh.count) { clodMesh.count = 0; clodMesh.visible = false; }
       if (burnt) {
         const t = clock - burnt.at, u = scorch.material.uniforms;
         // The bowl arrives with the block deltas over a second: lay the soot into it again.

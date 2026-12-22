@@ -16,6 +16,7 @@ export class PouchView {
   constructor(scene, capacity = AMMO_POUCH_RULES.maxActive) {
     this.group = new THREE.Group();
     this.group.name = 'ammo-pouches';
+    this.group.visible = false;
     this.capacity = capacity;
     this.rows = [];
     this.time = 0;
@@ -46,6 +47,7 @@ export class PouchView {
       _m.compose(_p.set(row.x, row.y, row.z), _q, _s);
       for (const mesh of this.meshes) mesh.setMatrixAt(i, _m);
     });
+    this.group.visible = this.rows.length > 0;
     for (const mesh of this.meshes) { mesh.count = this.rows.length; mesh.instanceMatrix.needsUpdate = true; }
   }
 
