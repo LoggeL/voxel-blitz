@@ -29,4 +29,7 @@ export const CONTACT_INFO = Object.freeze({
   tithe: { role: 'THIEF', tip: 'Steals supply and runs home. Hits knock coins loose, a kill returns it all. Shoot the drawer.' },
   rosary: { role: 'BEAD CHAIN', tip: 'Bowls soldiers over, squeezes towers. Shoot one link and both halves run wild.' },
   mimic: { role: 'FALSE CRATE', tip: 'Poses as a crate or sandbags. It breathes and shows an amber crack. Shoot before you reach.' },
+  basilica: { role: 'MOBILE FORTRESS', tip: 'Strip its guns, then shoot into the furnace core whenever the gate drops.' },
+  refectory: { role: 'WALKING KITCHEN', tip: 'Shoot into the open ovens, or break a leg, board the roof and blow the boiler.' },
+  evensong: { role: 'ORGAN AIRSHIP', tip: 'Bullets make the cells leak, fire lights them. Three burnt cells bring it down.' },
 });

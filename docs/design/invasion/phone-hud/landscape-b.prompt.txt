@@ -1,0 +1,14 @@
+UI design mockup of a mobile first-person shooter HUD, crisp vector interface over a dusk voxel battlefield (orange-purple sky, trenches, a giant walking machine in the distance, a two-handed organ-pipe weapon held at the bottom centre). Dark translucent navy panels (#0d1624 at 85 percent), thin borders, small rounded corners, condensed bold uppercase sans-serif. Colours: friendly cyan #4fb8f0, supply green #46e08c, hostile orange #ff8a3c, warning gold #ffc24a. All of these elements are visible AT THE SAME TIME and none of them overlaps another; the centre of the screen around the crosshair is completely free:
+- a slim defence strip: five diamonds 1 2 3 4 5 joined by a line, "1/12 · HOSTILES 94"
+- one boss bar, only one line high: small icon, "REFECTORY", orange health bar, "14,800"
+- the player's health bar "HP 100" and the ammo block "30 / 6", always readable
+- a round minimap, three small square buttons MAP, SPOT, COMMS
+- a support strip with seven square icon buttons and prices, and a green supply number
+- a tiny gold chip "THE HOUR 18"
+- a tiny cannon gauge "READY"
+- a small style badge with a big orange letter "S"
+- exactly one message card at a time in a fixed message slot: a thin radio card "LONGWATCH ACTUAL: DINNER BELL. THE OVENS ARE OPEN."
+- a small weapon card "PIPE ORGAN" with a charge bar
+- touch controls: a stick circle bottom left; FIRE, AIM, CROUCH, JUMP circles bottom right
+Keep every text exactly as written, few words, very legible. Flat screenshot, no phone frame, no hands, no watermark.
+Layout, landscape 2.16:1: everything that informs sits in one thin band along the top edge, everything that can be pressed sits at the left and right thumbs. The support strip is a single row of icons at the bottom centre between the thumbs. The message slot is a single line directly under the top band. The minimap is small, top left.

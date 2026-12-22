@@ -14,7 +14,7 @@ const touch = () => document.documentElement.classList.contains('vb-touch-mode')
 
 /** Touch layout: card height with its pipes above, the trick under it, and what it keeps clear of. */
 const SMALL = { width: 66, right: 12, above: 16, height: 42, line: 48 };
-const BLOCKERS = '.vb-touch-controls.is-active button, .vb-touch-controls.is-active .vb-touch-weapon, .invb-bar, .vbi-tut, .vb-career-badge, .inv-contact, .inv-top > *';
+const BLOCKERS = '.vb-touch-controls.is-active button, .vb-touch-controls.is-active .vb-touch-weapon, .invb-bar, .vbi-tut, .vb-career-badge, .inv-contact, .inv-relic, .inv-top > *';
 
 /**
  * The first free place in the right column of a phone, from the top: { top, tight }, or null when it is full.

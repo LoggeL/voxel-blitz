@@ -1,7 +1,8 @@
 /**
  * The subtitle card of the radio. On the desktop it stands on the left above the minimap (and above
  * Conquest's order chip and squad lines that stack on it); in the touch layout the minimap is at the
- * top, so the card stands above the move stick and narrows to stay clear of the thumb buttons.
+ * top, so the card stands above the move stick and narrows to stay clear of the thumb buttons. A phone
+ * held sideways has its lower edge free between the thumbs: the card lies there.
  */
 const STYLESHEET = '/styles/invasion-radio.css';
 const CALLSIGN = 'LONGWATCH ACTUAL';
@@ -9,13 +10,19 @@ const PLACE_MS = 300;
 const FADE_MS = 240;
 
 const STACK = '.vb-conquest-hud :is(.cq-minimap, .cq-order, .cq-radio, .cq-map-hint)';
-const BLOCKERS = '.vb-touch-controls.is-active button, [data-inv-hotbar], .invb-card, .invb-touch-btn';
+const BLOCKERS = '.vb-touch-controls.is-active button, [data-inv-hotbar], .invb-card, .invb-touch-btn, .inv-relic:not([hidden])';
 
 /**
  * Where the card goes, in CSS px: { left, bottom, width }. Rects are viewport rects { left, top, right, bottom }.
  */
 export function computeSlot({ vw, vh, touch = false, height = 90, minimap = null, stack = [], stick = null, blockers = [] }) {
   let left, bottom, width;
+  if (touch && vw > vh && stick) {
+    const low = [stick, ...blockers].filter(r => r.bottom > vh - 10 - height && r.top < vh - 10);
+    const from = Math.max(...low.filter(r => r.left < vw / 2).map(r => r.right)) + 8;
+    const to = Math.min(vw - 12, ...low.filter(r => r.left >= vw / 2).map(r => r.left)) - 8;
+    if (to - from >= 180) return { left: Math.round(from), bottom: 10, width: Math.round(Math.min(340, to - from)) };
+  }
   if (minimap && minimap.top > vh / 2 && minimap.left < vw / 2) {
     left = Math.round(minimap.left);
     let top = minimap.top;

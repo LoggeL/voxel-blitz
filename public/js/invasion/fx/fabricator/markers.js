@@ -19,17 +19,20 @@ export function createMarkers(doc) {
     parent.appendChild(node);
     return node;
   };
+  const phone = () => !!doc.documentElement?.classList?.contains('vb-touch-mode');
   const text = (node, value) => { if (node.textContent !== value) node.textContent = value; };
 
   function item(key) {
     let it = items.get(key);
     if (it) return it;
     const node = make('div', 'position:absolute;left:0;top:0;width:0;height:0;will-change:transform;', root);
+    node.className = 'inv-outpost-marker';
     const icon = make('i', 'position:absolute;left:-10px;top:-10px;width:16px;height:16px;transform:rotate(45deg);'
       + 'border:2px solid #ffb020;border-radius:3px;background:rgba(10,16,25,.78);box-shadow:0 0 12px #ff7a2ecc;', node);
     make('b', 'position:absolute;left:4px;top:4px;width:8px;height:8px;border-radius:2px;background:#ff7a2e;', icon);
     const box = make('div', 'position:absolute;left:-80px;top:15px;width:160px;text-align:center;color:#eef3f6;'
       + 'font:700 11px/1.25 "Rajdhani","Barlow Condensed",system-ui,sans-serif;letter-spacing:1.6px;text-shadow:0 1px 2px #000,0 0 5px #000c;', node);
+    box.className = 'inv-outpost-text';
     const label = make('span', 'display:block;', box);
     const bar = make('span', 'display:block;position:relative;height:5px;margin:3px 38px 2px;background:#2a1408cc;'
       + 'border:1px solid #ff7a2e88;border-radius:2px;overflow:hidden;', box);
@@ -47,6 +50,7 @@ export function createMarkers(doc) {
     /** entries: [{ key, x, y, z, hp, side, dim, down, fade, shield, wreck }]; shield = the text of its shield line */
     update(entries, camera, width, height) {
       for (const it of items.values()) it.seen = false;
+      const small = phone();
       for (const e of entries) {
         const it = item(e.key);
         it.seen = true;
@@ -70,6 +74,7 @@ export function createMarkers(doc) {
         }
         const px = Math.round((sx + 1) / 2 * width), py = Math.round((1 - sy) / 2 * height);
         it.node.style.transform = `translate3d(${px}px,${py}px,0)`;
+        if (it.node.dataset.off !== String(off)) it.node.dataset.off = String(off);
         it.node.style.opacity = String(((e.dim ? 0.55 : 1) * (e.fade ?? 1)).toFixed(2));
         if (e.down) {
           text(it.label, 'FABRICATOR DESTROYED');
@@ -85,7 +90,7 @@ export function createMarkers(doc) {
           it.icon.style.boxShadow = 'none';
           it.icon.firstChild.style.background = '#4a403a';
         } else {
-          text(it.label, SIDE_LABEL[e.side] ? `FABRICATOR · ${SIDE_LABEL[e.side]}` : 'FABRICATOR');
+          text(it.label, !SIDE_LABEL[e.side] ? 'FABRICATOR' : small ? SIDE_LABEL[e.side] : `FABRICATOR · ${SIDE_LABEL[e.side]}`);
           text(it.dist, `${Math.round(metres)} m`);
           text(it.shield, e.shield ?? '');
           it.bar.style.display = 'block';

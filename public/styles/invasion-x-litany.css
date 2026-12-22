@@ -19,6 +19,9 @@
 .inv-litany[data-tone="done"] .inv-litany-name { color: #9fe3a8; }
 .inv-litany[data-hot="true"] { border-color: var(--inv-orange); box-shadow: 0 0 0 3px #ff7a2e2e, 0 4px 14px #0007; }
 .inv-litany[data-hot="true"] .inv-litany-extra { color: var(--inv-orange); }
+/* Under a boss panel the name alone: the rule stood there before it came. */
+.inv-top:has(.inv-boss:not([hidden])) .inv-litany-rule { display: none; }
+.inv-top:has(.inv-boss:not([hidden])) .inv-litany { border-radius: 999px; padding: 4px 14px 5px; }
 @keyframes inv-litany-in { from { opacity: 0; transform: translateY(-8px) scale(0.96); } }
 @keyframes inv-litany-ring { 0%, 55%, 100% { transform: rotate(0); } 10% { transform: rotate(16deg); } 22% { transform: rotate(-13deg); } 34% { transform: rotate(8deg); } 45% { transform: rotate(-4deg); } }
 

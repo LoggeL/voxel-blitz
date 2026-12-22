@@ -143,7 +143,7 @@ body:has(.invb:not([hidden]) :is(.invb-verdict, .invb-card):not([hidden])) .vb-c
 .inv-boss-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--inv-orange); box-shadow: 0 0 10px #ff7a2e; transition: width 250ms linear; }
 .inv-boss-bar::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(5% - 1px), #0b0f15aa calc(5% - 1px) 5%); }
 .inv-boss-hp { flex: none; min-width: 100px; text-align: right; font-size: 13px; font-weight: 700; letter-spacing: 0.8px; font-variant-numeric: tabular-nums; }
-.inv-boss-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 4px; }
+.inv-boss-parts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; } /* one row: the middle of the screen belongs to the fight */
 .inv-boss-parts:empty, .inv-boss-cores:empty { display: none; }
 /* A part chip: name over a health bar. Weak points burn orange, guns are steel; a lost part is dashed and dim. */
 .inv-part { position: relative; box-sizing: border-box; min-width: 0; padding: 1px 4px 5px; overflow: hidden;

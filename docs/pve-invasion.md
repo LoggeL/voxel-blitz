@@ -1,6 +1,6 @@
 # Invasion: Co-op-PvE gegen die Iron Choir
 
-Status: spielbar (Stand 17. Dezember 2026). Invasion ist der neue PvE-Modus
+Status: spielbar (Stand 22. Dezember 2026). Invasion ist der neue PvE-Modus
 und löst Bastion als Hauptmodus ab. Bastion bleibt im Code und spielbar.
 Maßgeblich für alle Zahlen sind `shared/invasion/rules.js`,
 `shared/invasion/build.js` und die Einheitenwerte in `shared/invasion/units/`.
@@ -32,6 +32,8 @@ Tasten (Standardbelegung):
 | Esc oder Rechtsklick | Baumodus oder Zielen abbrechen |
 | 5 / 6 / 7 | Außerhalb des Baumodus: AIRSTRIKE / ORBITAL LANCE / RESUPPLY |
 | 8 / 9 / 0 | Außerhalb des Baumodus: SENTRY POD / NAPALM RUN / EMP STRIKE |
+| - (Bindestrich) | Hotbar umblättern: BELL DROP / FREIGHT 404 / DECOY REGIMENT / HORNETS |
+| I | GRAND BERTHA richten, sobald sie geladen ist |
 | P | Bereit (beendet den Aufbau früher) |
 | O | Tutorial ein-/ausblenden |
 
@@ -296,6 +298,27 @@ Der Host wählt sie in der Lobby. Faktoren gegenüber VETERAN (Standard):
 | NIGHTMARE | 1,35 | 1,3 | 1,4 | 0,85 | 1,4 |
 
 Startkasse und Verkaufserlöse bleiben gleich.
+
+## Die zehn Extras
+
+Seit dem 22. Dezember 2026. Jedes ist ein eigenes Modul mit eigener Seite, eigenen Zahlen und eigenem Test
+(`tools/invasion/x-<id>-test.mjs`).
+
+| Extra | Was passiert |
+| --- | --- |
+| [`overkill`](invasion-extras/overkill.md) | Stilometer von D bis SS. Abwechslung und Wagemut heben den Rang, Wiederholung senkt ihn. |
+| [`litany`](invasion-extras/litany.md) | Ab Welle 3 stehen zwei von drei Wellen unter einer Regel für beide Seiten: wenig Schwerkraft, Helium, Riesen, Öl und mehr. |
+| [`bertha`](invasion-extras/bertha.md) | Eisenbahngeschütz hinter der Front. Das Team lädt es gemeinsam, höchstens ein Schuss je Welle. |
+| [`calls`](invasion-extras/calls.md) | Vier neue Rufe: Glocke vom Himmel, Güterzug, aufblasbares Regiment, Hornissen. |
+| [`contraptions`](invasion-extras/contraptions.md) | Vier Bauten: Sprungplatte, Drescher, Abrisskran, Schrottkatapult. |
+| [`relics`](invasion-extras/relics.md) | Waffen aus toten Maschinen, eine halbe Minute lang in beiden Händen. |
+| [`bestiary`](invasion-extras/bestiary.md) | TITHE stiehlt Nachschub, ROSARY rollt als Kette durch die Gassen, MIMIC spielt Munitionskiste. |
+| [`strider`](invasion-extras/strider.md) | REFECTORY, eine Suppenküche auf sechs Beinen. Man kann auf ihr Dach steigen und den Kessel sprengen. |
+| [`airship`](invasion-extras/airship.md) | EVENSONG, ein Orgelluftschiff mit Suchscheinwerfern, Glockenbomben und Sängern am Seil. |
+| [`encore`](invasion-extras/encore.md) | Doktrinwahl am Anfang, nach Welle 12 die Abstimmung über endlose Wellen, dazu Rekorde. |
+
+REFECTORY und EVENSONG kommen nie in derselben Welle. Die Entscheidung zu Artillerie und Panik steht: Artilleriebeschuss ist
+fair, Panik ist in Ordnung, beide Zahlenreihen bleiben.
 
 ## Eingänge und Fabrikatoren
 

@@ -28,6 +28,7 @@ const onlyAt = process.argv.indexOf('--only');
 const ONLY = onlyAt >= 0 ? process.argv[onlyAt + 1] : null;
 if (ONLY && !UNIT_IDS.includes(ONLY)) throw new Error(`unknown unit ${ONLY}`);
 assert.equal(UNIT_IDS.length, 32);
+for (const id of UNIT_IDS) assert.ok((await import('../../public/js/invasion/hud/enemies.js')).CONTACT_INFO[id]?.tip, `${id}: the NEW CONTACT card has a tip`);
 assert.deepEqual(Object.keys(UNIT_MODELS).sort(), [...UNIT_IDS].sort(), 'one model per unit def');
 const { material } = createUnitMaterial();
 const poser = new Poser();

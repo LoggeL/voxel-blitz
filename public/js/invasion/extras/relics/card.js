@@ -19,7 +19,7 @@ const ICONS = Object.freeze({
 const KEYS = Object.freeze({ touch: ['FIRE', 'AIM', '\u21c4'], pad: ['RT', 'LT', 'Y'], keyboard: ['LMB', 'RMB', null] });
 
 /** Everything that is tapped or read and may stand where the card wants to be. */
-const BLOCKERS = '.vb-touch-controls.is-active button, .vb-touch-controls.is-active .vb-touch-stick, [data-inv-hotbar], #healthbar, #grenade-count, .vb-conquest-hud .cq-minimap, .inv-top, .inv-ready, .inv-radio:not([hidden]), .vbi-tut, .inv-contact:not([hidden])';
+const BLOCKERS = '.vb-touch-controls.is-active button, .vb-touch-controls.is-active .vb-touch-stick-base, [data-inv-hotbar], #healthbar, #grenade-count, .vb-conquest-hud .cq-minimap, .inv-top, .inv-ready, .vbi-tut, .inv-contact:not([hidden])';
 
 const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
@@ -29,7 +29,8 @@ const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bot
  */
 export function placeCard({ vw, vh, width, height, anchor, thumbs = null, blockers = [] }) {
   const at = (left, top) => ({ left: Math.round(Math.max(6, Math.min(vw - width - 6, left))), top: Math.round(Math.max(6, Math.min(vh - height - 6, top))) });
-  const spots = thumbs ? [[thumbs[0].right - width, thumbs[0].top - GAP - height], [thumbs[1].left - GAP - width, thumbs[1].bottom - height]]
+  // Held sideways the place beside them comes first: over the upper one stand the ammo card and the style badge.
+  const spots = thumbs ? [[thumbs[0].right - width, thumbs[0].top - GAP - height], [thumbs[1].left - GAP - width, thumbs[1].bottom - height]].sort((a, b) => (vw > vh ? a[0] - b[0] : 0))
     : anchor ? [[anchor.left - GAP - width, anchor.bottom - height], [anchor.left - GAP - width, anchor.top - GAP - height], [anchor.right - width, anchor.top - GAP - height]]
     : [[vw - width - 12, vh - height - 12]];
   const inWay = spot => blockers.filter(b => overlaps({ left: spot.left, top: spot.top, right: spot.left + width, bottom: spot.top + height }, b));

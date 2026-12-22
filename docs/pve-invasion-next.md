@@ -32,6 +32,15 @@ Stand 17.12.2026. Zusammengeführt aus den Reviews und nach Priorität sortiert.
    Das Startbudget kauft 25 Sandsäcke, die ohne jeden Kampf die vollen 250 XP bringen, und in jeder neuen Lobby geht das wieder. Bau-XP erst zahlen, wenn eine Welle geschafft ist und die Struktur noch steht.
    `server/career-invasion.js:95`
 
+## Offen nach den zehn Extras (22.12.)
+
+- Entschieden: Artilleriebeschuss ist fair, Panik ist in Ordnung. `BARRAGE.*` und `STRAY.*` bleiben, wie sie sind.
+- Noch niemand hat eine ganze Partie mit allen Extras gespielt. Zuerst ansehen: wie voll die Wellen 8 bis 11 werden (Litanei, REFECTORY
+  oder EVENSONG, Bertha), was die neuen Rufe kosten, wie oft Relikte fallen. Offene Punkte je Extra stehen auf seiner Seite.
+- Die Klänge haben zwei Hörmodelle beurteilt, kein Mensch.
+- Controller: Leitstand der Bertha, Abstimmung (R3) und zweite Hotbar-Seite sind geschrieben, aber mit keinem Gerät geprobt.
+- Rekorde (`profile.invasion.best`) sind mit dem Dateispeicher geprüft, nicht mit PostgreSQL (`tools/postgres-test.mjs` braucht Docker).
+
 ## Offen nach der Belagerungs-Welle (22.12.)
 
 - Module, Abrisstrupps, Störfeuer und Batterien sind nur mit Tests und stummen Aufnahmen geprüft, nicht gespielt. Zu stellen sind

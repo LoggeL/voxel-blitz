@@ -361,6 +361,25 @@ Mac, unit snapshot traffic under 80 KB/s per client uncompressed, client adds at
 most 120 draw calls and under 3 ms CPU per frame for units. Stagger think and
 line-of-sight work across ticks; use a spatial grid for unit queries.
 
+## As built (carnival, 22 Dec 2026)
+
+Conquest contract 17. Everything on the wire is additive. How to write another extra: [invasion-extras/README.md](invasion-extras/README.md).
+
+- An extra is one module per side: `server/modes/conquest/invasion/extras/<id>/` and `public/js/invasion/extras/<id>/`. Its state is
+  `invasion.x.<id>`, its actions are `inv:x:<id>:<verb>[:<arg>...]`, its effects `x_<id>_<what>`, its debug commands `inv:debug:x:<id>_<arg>`.
+- `policy.extras.get('<id>')` is what an extra offers the others: `litany` `{ current, next, list, force, draw }`, `strider`
+  `{ deck, covers, holds, unit, waveOf }`. Tests that count a wave call `policy.extras.get('litany').force(null)` first.
+- Unit types 27 TITHE, 28 ROSARY, 29 MIMIC, 30 REFECTORY, 31 EVENSONG.
+- `UNIT_FLAG` (`shared/invasion/wire.js`) names every bit of a unit row's state: 1 leader, 2 disorder, 4 retreat, 8 sized, 16 act,
+  32 and 64 `markA` and `markB`, which mean something else for each type. Take the next free bit there, never in an extra.
+- A def with `lean` sends 7 more values (exact pose, pitch, roll): its roof is a deck soldiers stand on. `shared/moving-deck.js` holds the
+  geometry, `server/sim/deck-ride.js` carries the soldier, `row.ride` tells the owner's prediction and exists only on a deck.
+- A litany never resizes ROSARY and MIMIC, and those two and TITHE stay out of the procession.
+- Audio: recorded groups in `public/assets/audio/invasion`, a synthesised recipe of the same name while the bank loads or a file is missing.
+- Phones: `public/styles/invasion-phone.css` gives every panel one place. A new panel gets its place there.
+- `public/js/engine/network-timing.js`: the page clock follows a room whose server runs slow. It used to close 2 ms per packet and drift ahead
+  by seconds; after 12 packets over 90 ms late it follows at once.
+
 ## As built (siege, 22 Dec 2026)
 
 Conquest contract 16. Everything on the wire is additive.

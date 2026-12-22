@@ -77,6 +77,8 @@ function buildDom() {
   bossIcon.innerHTML = BOSS_ICON;
   const bossBody = el('div', 'inv-boss-body', boss);
   const bossName = el('div', 'inv-boss-name', bossBody);
+  const bossTitle = el('span', '', bossName);
+  const bossKind = el('span', 'inv-boss-kind', bossName);
   const bossRow = el('div', 'inv-boss-row', bossBody);
   const bossBar = el('span', 'inv-boss-bar', bossRow);
   const bossFill = el('i', '', bossBar);
@@ -143,7 +145,7 @@ function buildDom() {
 
   return { root, top, lines, diamonds, wave, extra, label, value, info, front, frontSides, frontTitle, frontText, frontClosed,
     ready, readyButton, readyLabel, readyCount, readyWho,
-    boss, bossName, bossFill, bossHp, bossParts, bossCores, bossPhase, bossPhaseText, bossPhaseFill,
+    boss, bossTitle, bossKind, bossFill, bossHp, bossParts, bossCores, bossPhase, bossPhaseText, bossPhaseFill,
     banner, bannerTitle, bannerDetail, bannerText, bannerArrow, bannerDistance,
     alert, alertArrow, alertTitle, alertDetail, alertFill,
     left, leftLabel, leftMarks,
@@ -181,6 +183,10 @@ export function create(ctx) {
   link.rel = 'stylesheet';
   link.href = '/styles/invasion-hud.css';
   document.head.appendChild(link);
+  const phone = document.createElement('link');
+  phone.rel = 'stylesheet';
+  phone.href = '/styles/invasion-phone.css';
+  document.head.appendChild(phone);
 
   const dom = buildDom();
   // On the body, like the Conquest HUD: above the touch look zone, so READY takes taps.
@@ -312,7 +318,8 @@ export function create(ctx) {
     const model = bossModel(state);
     show(dom.boss, !!model);
     if (!model) return;
-    setText(dom.bossName, `${model.name} · ${model.title}`);
+    setText(dom.bossTitle, model.name);
+    setText(dom.bossKind, ` · ${model.title}`);
     dom.bossFill.style.width = `${(model.fraction * 100).toFixed(1)}%`;
     setText(dom.bossHp, model.hp);
     chips(dom.bossParts, model.parts);
@@ -463,6 +470,7 @@ export function create(ctx) {
     dispose() {
       dom.root.remove();
       link.remove();
+      phone.remove();
       delete document.body.dataset.invasion;
     },
   };
