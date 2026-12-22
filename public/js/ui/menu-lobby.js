@@ -132,10 +132,12 @@ export class MenuLobbyController {
     const invasionHint = el('div', 'vb-action-hint', invasionBox);
     invasionHint.textContent = 'CO-OP PVE · BUILD WALLS AND HOLD THE LINE AGAINST THE IRON CHOIR';
     // The furthest wave of this career, as soon as the profile is here (ui/career-store.js announceCareer).
-    window.addEventListener('vb-career-change', event => {
+    window.removeEventListener('vb-career-change', this._onCareerChange);
+    this._onCareerChange = event => {
       const [best] = recordRows(event.detail?.invasion?.best);
       if (best) invasionHint.textContent = `CO-OP PVE AGAINST THE IRON CHOIR · YOUR BEST: WAVE ${best.wave}, ${best.text}`;
-    });
+    };
+    window.addEventListener('vb-career-change', this._onCareerChange);
 
     const createBox = el('div', 'vb-create-box', actionsBox);
     const createLobbyButton = el(
@@ -664,6 +666,8 @@ export class MenuLobbyController {
 
   dispose() {
     this.browser?.dispose();
+    if (this._onCareerChange) window.removeEventListener('vb-career-change', this._onCareerChange);
+    this._onCareerChange = null;
     this.browser = null;
     const doc = typeof document !== 'undefined' ? document : null;
     if (this._onLobbyKeyDown) {
