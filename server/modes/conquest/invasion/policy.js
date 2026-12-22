@@ -311,7 +311,10 @@ export class InvasionPolicy extends ConquestPolicy {
 
   // Every shot and flame sweep asks these of all living units, which have no player state.
   teamFor(player) { return player?.unitBody ? CHOIR_TEAM : super.teamFor(player); }
-  canDamage(attacker, target) { return attacker?.unitBody && target?.unitBody ? false : super.canDamage(attacker, target); }
+  canDamage(attacker, target) {
+    if (target?.decoy) return attacker?.unitBody === true;
+    return attacker?.unitBody && target?.unitBody ? false : super.canDamage(attacker, target);
+  }
 
   _balancedTeam() { return DEFENDER_TEAM; }
   setLobbyTeam(player, _team) { return super.setLobbyTeam(player, DEFENDER_TEAM); }

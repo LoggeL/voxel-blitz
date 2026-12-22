@@ -24,9 +24,26 @@ export function createSupport(policy) {
     get units() { return policy.units; },
     get api() { return policy.units.api; },
     fx: (kind, ...args) => policy.fx.push([kind, ...args]),
+    running: id => running.filter(call => call.id === id),
+  };
+  /** Announce a paid (or free) call whose target is settled. */
+  function launch(by, id, x, y, z, turn) {
+    const rule = SUPPORT_CALLS[id], module = callFor(id);
+    const call = { serial: ++serial, id, x, y, z, yaw: turn / 256 * Math.PI * 2, by, at: engine.now + rule.delayMs, data: {} };
+    pending.push(call);
+    policy.fx.push(['call', id, Math.floor(x), y, Math.floor(z), turn, rule.delayMs]);
+    module.announce?.(call, ctx, turn);
+    return call;
+  }
+  // What stands on the field may care about every blast around it (the bell rings, rubber pops).
+  const baseBlast = policy.onBlast?.bind(policy);
+  policy.onBlast = (origin, blast) => {
+    baseBlast?.(origin, blast);
+    if (blast && Array.isArray(origin)) for (const call of running) callFor(call.id)?.onBlast?.(call, origin, blast, ctx);
   };
   return {
     reset() {
+      for (const call of running) callFor(call.id)?.end?.(call, ctx);
       readyAt.clear();
       pending = [];
       running = [];
@@ -48,11 +65,15 @@ export function createSupport(policy) {
       if (!policy.economy.spend(costOf(rule))) return { ok: false, reason: 'supply' };
       readyAt.set(action.id, now + rule.cooldownMs * (policy.terms?.callPace ?? 1));
       const y = landingY(policy.units.api, x, action.y, z);
-      const call = { serial: ++serial, id: action.id, x, y, z,
-        yaw: action.yaw / 256 * Math.PI * 2, by: player, at: now + rule.delayMs, data: {} };
-      pending.push(call);
-      policy.fx.push(['call', action.id, action.x, y, action.z, action.yaw, rule.delayMs]);
-      module.announce?.(call, ctx, action.yaw);
+      launch(player, action.id, x, y, z, action.yaw);
+      return { ok: true, reason: null };
+    },
+
+    /** One call for free (debug): `turn` is its heading in 1/256 turns. */
+    place(player, id, x, z, turn) {
+      if (!Object.hasOwn(SUPPORT_CALLS, id)) return { ok: false, reason: 'call' };
+      const cx = Math.floor(x) + 0.5, cz = Math.floor(z) + 0.5;
+      launch(player, id, cx, policy.units.api.groundY(cx, cz), cz, turn & 255);
       return { ok: true, reason: null };
     },
 

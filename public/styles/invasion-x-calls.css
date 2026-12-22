@@ -1,0 +1,19 @@
+/* Extra 'calls': the railway's notice to a soldier who stood on the track. */
+.invx-calls-notice {
+  position: absolute; left: 50%; top: 27%; z-index: 30; pointer-events: none;
+  display: grid; gap: 3px; padding: 9px 20px 10px; max-width: min(86vw, 520px); text-align: center;
+  color: #1a1712; background: #e4b52c; border: 2px solid #1a1712; border-radius: 4px; outline: 2px solid #e4b52c;
+  font-family: "Arial Narrow", Arial, sans-serif; text-transform: uppercase; letter-spacing: 0.06em;
+  transform: translate(-50%, -14px) rotate(-1.4deg); opacity: 0; transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.invx-calls-notice.is-on { opacity: 1; transform: translate(-50%, 0) rotate(-1.4deg); }
+.invx-calls-notice b { font-size: 21px; line-height: 1.1; }
+.invx-calls-notice span { font-size: 13px; font-weight: 700; }
+/* Phones: between the hotbar and the contact card in portrait, below the crosshair in landscape. */
+@media (max-width: 600px), (max-height: 480px) {
+  .invx-calls-notice { padding: 4px 11px 5px; top: 62%; gap: 1px; white-space: nowrap; }
+  .invx-calls-notice b { font-size: 14px; }
+  .invx-calls-notice span { font-size: 10px; letter-spacing: 0.03em; }
+}
+@media (max-width: 600px) and (orientation: portrait) { .invx-calls-notice { top: 48.5%; } }
+@media (prefers-reduced-motion: reduce) { .invx-calls-notice { transition: none; } }

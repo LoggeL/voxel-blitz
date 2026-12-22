@@ -22,6 +22,8 @@ const CROWDED_THINK_RANGE = 48;
 const SOLDIER_REFRESH_TICKS = 15;
 /** A closed weak zone or a shield zone that keeps less of a bullet than this reads as BLOCKED on the hitmarker. */
 const BLOCKED_BELOW = 0.3;
+/** What a weak point takes more while a toll has it ringing. */
+const BARED_BONUS = 1.3;
 const round2 = n => Math.round(n * 100) / 100;
 const yaw256 = yaw => Math.round((((yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * 256) & 255;
 /** The def's zone of that name; where one part has several boxes, the one of that pose. */
@@ -61,6 +63,8 @@ export class UnitSystem {
     this.grid.clear();
     this.dying = [];
     this.ordnance = [];
+    /** What the units take for soldiers and is none (support/calls/decoys.js). */
+    this.bait = [];
     this.blastSerial = 0;
     this.next = this.next ?? 1;
     this.tick = 0;
@@ -234,12 +238,14 @@ export class UnitSystem {
     }
     let value = hit.amount, blocked = false;
     // A weak zone outside its `states`, or before its `requires` parts are gone, is closed plating.
-    if (zone?.weak && ((zone.states && !zone.states.includes(state))
+    // A toll holds it open (support/knock.js); armour that has to go first stays in its way.
+    const bared = u.data._baredUntil > this.now;
+    if (zone?.weak && ((zone.states && !bared && !zone.states.includes(state))
         || (zone.requires && !zone.requires.every(id => this.api.partLost(u, id))))) {
       if (Number.isFinite(zone.closed)) { value *= zone.closed; blocked = zone.closed < BLOCKED_BELOW; }
       zone = null; part = -1;
     }
-    if (zone?.weak) value *= zone.weak;
+    if (zone?.weak) value *= bared ? zone.weak * BARED_BONUS : zone.weak;
     else if (zone && Number.isFinite(zone.bullets) && !explosive && cls !== 'fire') { value *= zone.bullets; blocked = zone.bullets < BLOCKED_BELOW; }
     // Roadkill ('collision') is stopped by armour; falling masonry arrives as 'he'.
     const piercing = explosive || cls === 'autocannon' || cls === 'aa' || !!zone?.weak;
@@ -366,7 +372,7 @@ export class UnitSystem {
       const group = byId.get(zone.id) ?? { zone, gated: true, open: false };
       // A zone id can repeat with a box per state: open when any of them is.
       group.gated &&= !!(zone.requires || zone.states);
-      group.open ||= !zone.states || zone.states.includes(u.state);
+      group.open ||= !zone.states || zone.states.includes(u.state) || u.data._baredUntil > this.now;
       byId.set(zone.id, group);
     }
     const out = [];

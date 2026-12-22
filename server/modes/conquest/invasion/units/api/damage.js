@@ -34,6 +34,8 @@ export function installDamage(kit) {
 
   /** A hit on a soldier body: damage, hit event with its direction, and the kill. */
   function hurtSoldier(u, p, damage, key, point) {
+    // An inflatable: true, so that nobody goes on to throw what has just flown off by itself.
+    if (p.decoy) { p.puncture(u, damage >= 40 ? 3 : 1); return true; }
     const amount = combatDamage(damage);
     const lethal = p.takeDamage(amount, false, u.body, key);
     const event = evHit(u.id, p.id, amount, false, point, p.lastDamage);
@@ -59,7 +61,7 @@ export function installDamage(kit) {
   }
 
   function throwSoldier(p, dx, dz, speed, up) {
-    if (p.vehicleId || p.state !== 'alive') return;
+    if (p.decoy || p.vehicleId || p.state !== 'alive') return;
     markLaunched(p);
     const d = Math.hypot(dx, dz) || 1;
     p.vx += dx / d * speed; p.vz += dz / d * speed; p.vy += up;
@@ -94,6 +96,10 @@ export function installDamage(kit) {
         if (along < -2.5 || along > t + 2.5 || cx * cx + cy * cy + cz * cz - along * along > 6.25) continue;
         const hit = rayPlayerHitboxes(o, { x: dx, y: dy, z: dz }, occupantHitPose(p), t, { preferCore: true });
         if (hit && hit.t < t && (!hull || hit.t <= hull.distance || p.vehicleId === hull.id)) { t = hit.t; victim = p; }
+      }
+      for (const b of system.bait) {
+        const k = b.state === 'alive' ? b.ray(o, dx, dy, dz, Math.min(t, hull ? hull.distance : t)) : -1;
+        if (k >= 0) { t = k; victim = b; }
       }
       const at = k => [o[0] + dx * k, o[1] + dy * k, o[2] + dz * k];
       let end;

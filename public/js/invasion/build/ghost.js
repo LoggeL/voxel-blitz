@@ -1,16 +1,19 @@
 // World-space presentation of the build mode: segment ghosts, the build-zone fence, the outline of
 // the looked-at structure and the ground markers of support targeting.
 import { ALONG, MAX_ROW, cellBounds } from './placement.js';
+import { BELL, DECOYS, FREIGHT } from '../../../../shared/invasion/extras/calls.js';
 import { BUILD_CATALOG, buildFootprint } from '../../../../shared/invasion/build.js';
 import { WRECKARM } from '../../../../shared/invasion/extras/contraptions.js';
 
 const OK = 0x3fe8b0, BAD = 0xff4f43, ZONE = 0x4cc4ff, WORK = 0x4cc4ff, SELL = 0xffa53a;
 /** Ground footprint of each support call, as support/calls/<id>.js lays it out. */
-const STRIPS = { airstrike: { marks: 7, spacing: 6, radius: 7 }, napalm: { marks: 7, spacing: 7.25, radius: 4.5 } };
-const RINGS = { lance: 12, resupply: 8, sentry: 4, emp: 18 };
+const STRIPS = { airstrike: { marks: 7, spacing: 6, radius: 7 }, napalm: { marks: 7, spacing: 7.25, radius: 4.5 },
+  freight: { marks: 7, spacing: FREIGHT.half / 3 - 0.6, radius: FREIGHT.gauge.half + 0.4 } };
+const RINGS = { lance: 12, resupply: 8, sentry: 4, emp: 18, bell: BELL.radius, decoys: DECOYS.tank.radius, hornets: 3 };
 /** What a contraption reaches: metres ahead of its middle, half extents along and across its facing. */
 const REACH = { springplate: { ahead: 20, along: 2.2, across: 2.2 }, wreckarm: { ahead: WRECKARM.reach, along: 1.7, across: 11 } };
-const CALL_COLORS = { airstrike: 0xff8a2a, lance: 0xff5a3c, resupply: 0x3fe8b0, sentry: 0x4cc4ff, napalm: 0xff5f0a, emp: 0x8f9bff };
+const CALL_COLORS = { airstrike: 0xff8a2a, lance: 0xff5a3c, resupply: 0x3fe8b0, sentry: 0x4cc4ff, napalm: 0xff5f0a, emp: 0x8f9bff,
+  bell: 0xffc05a, freight: 0xffb021, decoys: 0x9ccf6a, hornets: 0xffe14a };
 
 export function createGhost(THREE, root, groundAt) {
   const group = new THREE.Group();

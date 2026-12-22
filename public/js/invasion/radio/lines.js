@@ -108,6 +108,50 @@ export const LINES = Object.freeze({
     'Reserves on the way. The Choir wants this line.',
   ]),
 
+  // Support calls out of the second drawer (extra `calls`).
+  'call.bell': line('info', 60, 3500, [
+    'One Choir bell, forty tons, returned to sender. Do not stand under it.',
+    'We captured it in the spring. Nobody here wanted to polish it. Bell away.',
+    'Bell is falling. After it rings, shoot whatever is holding its head.',
+  ]),
+  'call.bell.burst': line('info', 34, 5000, [
+    'The bell is gone. It had a good few minutes.',
+    'That was the last note. Scrap crew gets it in the morning.',
+  ]),
+  'call.freight': line('warn', 64, 3000, [
+    'Freight 404 is cleared for your position. Get off the rails. It does not brake.',
+    'Laying track. If you can read the number on the front, you are standing wrong.',
+    'Track is down. Freight 404 stops for nobody. It has been tried.',
+  ]),
+  'call.freight.late': line('info', 66, 3000, [
+    'Freight 404 is running late. We apologise to everyone except the Choir.',
+    'Slight delay on the 404. Leaves on the line. Stay off the line.',
+    'Delayed. Of course it is delayed. Hold them on the rails if you can.',
+  ]),
+  'call.freight.bonk': line('info', 62, 4000, [
+    'Somebody was on the track. Somebody was told.',
+    'I am not writing that down as enemy action.',
+    'The driver reports a bump. The driver will not be stopping.',
+  ]),
+  'call.freight.derail': line('warn', 68, 4000, [
+    'Freight 404 has derailed. It got there, in a way.',
+    'It hit something that did not move. Now neither of them moves.',
+  ]),
+  'call.decoys': line('info', 58, 3500, [
+    'Decoy regiment is standing. Best posture on this whole front.',
+    'Fresh troops for you. Keep them away from anything sharp.',
+    'Ten soldiers and a tank, all of them full of air. The Choir cannot tell. Do not tell them.',
+  ]),
+  'call.decoys.tank': line('info', 50, 4000, [
+    'That tank was not entirely full of air.',
+    'And there goes the armour. It served with distinction, for a balloon.',
+  ]),
+  'call.hornets': line('info', 58, 3500, [
+    'Hornets are out. They go for eyes and joints. Not yours. Probably.',
+    'Crate is open. Thirty of them, and not one had a good morning.',
+    'Hornets away. Whatever they sit on cannot see you. Use it.',
+  ]),
+
   'wave.1': wave([
     'Wave one. MITES and ACOLYTES from the east. Let them come to your guns.',
     'Here they come. Crawlers in front, riflemen behind. Stay on the wall.',

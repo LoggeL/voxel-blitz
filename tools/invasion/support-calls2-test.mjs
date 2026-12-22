@@ -80,7 +80,7 @@ policy.economy.set(20000);
 
 // --- catalog and wire ------------------------------------------------------------------------
 {
-  eq(Object.keys(SUPPORT_CALLS), ['airstrike', 'lance', 'resupply', 'sentry', 'napalm', 'emp'], 'six calls, hotbar order');
+  eq(Object.keys(SUPPORT_CALLS).slice(0, 6), ['airstrike', 'lance', 'resupply', 'sentry', 'napalm', 'emp'], 'first page of the hotbar, in order');
   for (const id of ['napalm', 'emp']) {
     const action = { type: 'call', id, x: 300, y: 2, z: 60, yaw: 192 };
     eq(parseInvasionAction(formatInvasionAction(action)), action, `${id} travels over the wire`);
