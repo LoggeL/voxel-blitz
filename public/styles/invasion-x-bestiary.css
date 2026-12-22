@@ -1,0 +1,24 @@
+/* Extra "bestiary" (public/js/invasion/extras/bestiary/thief.js): the marker of a TITHE that carries supply. */
+.invx-bestiary { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: calc(var(--z-menu, 100) - 10); }
+.invx-thief {
+  position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform;
+  font: 700 12px/1.2 "Rajdhani", "Barlow Condensed", system-ui, sans-serif; letter-spacing: 1.4px; text-align: center; white-space: nowrap;
+  color: #ffd68a; text-shadow: 0 1px 2px #000, 0 0 6px #000c;
+}
+/* A coin with a slot. */
+.invx-thief i {
+  position: absolute; left: -13px; top: -13px; width: 22px; height: 22px; border: 2px solid #ffc24a; border-radius: 50%;
+  background: radial-gradient(circle, #ffb02e 0 42%, #3a2106 46%); box-shadow: 0 0 14px #ff9a1ecc; animation: invx-thief 0.55s ease-in-out infinite alternate;
+}
+.invx-thief i::after { content: ""; position: absolute; left: 9px; top: 5px; width: 4px; height: 12px; border-radius: 2px; background: #2a1606; }
+.invx-thief b, .invx-thief span { position: absolute; left: 0; transform: translateX(-50%); }
+.invx-thief b { top: 16px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.invx-thief span { top: 32px; font-size: 11px; color: #e9eef2; font-variant-numeric: tabular-nums; }
+.invx-thief[data-edge="left"] b, .invx-thief[data-edge="left"] span { transform: none; left: -13px; }
+.invx-thief[data-edge="right"] b, .invx-thief[data-edge="right"] span { transform: translateX(-100%); left: 13px; }
+@keyframes invx-thief { from { transform: rotate(-13deg) translateY(1px); } to { transform: rotate(13deg) translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .invx-thief i { animation: none; } }
+@media (orientation: landscape) and (max-height: 500px), (max-width: 500px) {
+  .invx-thief b { font-size: 12px; }
+  .invx-thief span { font-size: 10px; top: 30px; }
+}

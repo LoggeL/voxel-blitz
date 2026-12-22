@@ -16,6 +16,8 @@ export const MARK_A = 8, MARK_B = 16;
 
 /** Is this unit pretending to be a crate or a stretch of sandbags? The HUD must not give it away. */
 export const isPosed = (type, flags) => type === 'mimic' && (flags & MARK_A) !== 0;
+/** No engine noise of its own: a posed MIMIC, and a bead that is towed (its chain is heard once, at the front). */
+export const isQuiet = (type, flags) => isPosed(type, flags) || (type === 'rosary' && (flags & MARK_A) === 0);
 
 /** Metres of cable from one bead's centre to the next, and the radius of a bead. */
 export const ROSARY_SPACING = 1.62, BEAD_RADIUS = 0.68;

@@ -1,6 +1,10 @@
 // The extra `bestiary`: what TITHE, ROSARY and MIMIC do on level ground, the coins, the planted pieces, the snapshot and
 // the client module.   node tools/invasion/x-bestiary-test.mjs
 import assert from 'node:assert/strict';
+import * as THREE from '../../public/js/vendor/three.module.js';
+import { create as createClient } from '../../public/js/invasion/extras/bestiary/index.js';
+import { placeMarker } from '../../public/js/invasion/extras/bestiary/thief.js';
+import * as sounds from '../../public/js/invasion/audio/extras/bestiary.js';
 import { createField, GROUND } from './units/_field.mjs';
 import { ROSARY } from '../../server/modes/conquest/invasion/units/behaviors/rosary.js';
 import { COIN_RULES, MARK_A, MARK_B, isPosed } from '../../shared/invasion/extras/bestiary.js';
@@ -195,6 +199,42 @@ extra.tick = tick; extra.snapshot = snapshot;
 const perTick = ms / (10000 / (1000 / 60));
 ok(perTick < 0.15, `the extra costs ${perTick.toFixed(4)} ms a tick with ${units.list().length} units, behaviours included`);
 eq(policy.extras.lastError, null, 'still nothing threw');
+
+// ---- the client ------------------------------------------------------------------------------------------------------
+{
+  const heard = [], told = [], labels = [], units_ = new Map(), root = new THREE.Group(), camera = new THREE.PerspectiveCamera(75, 390 / 844, 0.1, 500);
+  const unit = (n, id, x, flags) => units_.set(n, { n, def: unitDef(id), present: true, hp: 1, x, y: 2, z: -20, yaw: Math.PI / 2, speed: 3, flags, state: S.MOVE, visible: true });
+  unit(1, 'tithe', 0, MARK_A); unit(2, 'rosary', 0, MARK_A); unit(3, 'rosary', 1.6, 0); unit(4, 'mimic', 3, MARK_A); units_.get(4).z = -6;
+  const ctx = { THREE, root, camera, selfId: 'h1', players: [{ id: 'h2', x: 0, y: 2, z: 0 }], units: { units: units_, get: n => units_.get(n) }, fx: new Proxy({}, { get: () => () => {} }),
+    sound: name => { assert.equal(typeof sounds[name], 'function', `${name} has a recipe`); heard.push(name); }, announce: item => told.push(item.title), hud: { powerup: e => labels.push(e.label) }, state: null };
+  const client = createClient(ctx), frame = { camera }, step = n => { while (n-- > 0) client.update(1 / 60, frame); };
+  step(5);
+  eq(root.children.length, 0, 'nothing is drawn while there is nothing');
+  const x = { t: [[1, 120]], r: [[2, 3]], c: [[7, 1, 2, -3, 10]] };
+  ctx.state = { phase: 'assault', x: { bestiary: x } };
+  client.onState(ctx.state);
+  for (const row of [['x_bestiary_rob', 1, 120, 0, 2, 0, 0], ['x_bestiary_coin', 8, 0, 3, 0, 2, 2, 1, 25], ['x_bestiary_bowl', 0, 2, 0], ['x_bestiary_knock', 0, 2, 0],
+    ['x_bestiary_coil', 0, 2, 0], ['x_bestiary_snap', 0, 2, 0, 3, 3], ['x_bestiary_unfold', 4, 0, 2, 0], ['x_bestiary_caught', 4, 'h1', 0, 2, 0], ['x_bestiary_burst', 0, 2, 0, 150], ['x_bestiary_away', 1, 60, 0, 2, 0]]) client.onEvent(row);
+  step(50);
+  eq([client.coins.size, client.cables.draws, client.thieves.draws], [2, 1, 1], 'coins, cable and light are there');
+  client.onEvent(['x_bestiary_take', 8, 'h1', 25]); client.onEvent(['x_bestiary_take', 7, 'h1', 10]);
+  step(60);
+  ok(client.coins.size === 0 && labels.includes('+35 SUPPLY RECOVERED'), 'the taker reads the sum');
+  ok(told.length === 3 && heard.includes('bestiaryBreath') && heard.includes('bestiaryRattle'), 'banners and small noises');
+  const inset = { x: 62, top: 92, bottom: 150 };
+  for (const v of [[0, 0, -30], [90, 4, -30], [0, 0, 30], [-3, 60, -10]]) {
+    const at = placeMarker(new THREE.Vector3(...v), camera.projectionMatrix, 390, 844, inset);
+    ok(at.x >= 61 && at.x <= 329 && at.y >= 91 && at.y <= 695, `the marker stays on a phone's screen (${v})`);
+  }
+  client.dispose();
+  eq(root.children.length, 0, 'and cleans up');
+  // Every recipe only asks the kit for sane values.
+  const node = { frequency: {} };
+  const sane = o => { for (const [key, v] of Object.entries(o)) if (!['type', 'dest'].includes(key)) assert.ok(Number.isFinite(v) && v >= 0, `${key} ${v}`); assert.ok((o.peak ?? 0.3) <= 0.7); return node; };
+  const kit = { rnd: (a, b) => (a + b) / 2, tone: sane, noise: sane, filter: () => node, lfo: (param, o) => { assert.ok(param === node.frequency); sane(o); } };
+  for (const recipe of Object.values(sounds)) recipe()(kit);
+  ok(Object.keys(sounds).every(name => name.startsWith('bestiary')), `${Object.keys(sounds).length} sounds`);
+}
 
 console.log(`bestiary: ${checks} checks passed (${perTick.toFixed(4)} ms per tick)`);
 process.exit(0);
