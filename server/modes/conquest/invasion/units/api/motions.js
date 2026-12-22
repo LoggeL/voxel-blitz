@@ -7,20 +7,20 @@ export function installMotions(kit) {
   const { system, policy, engine, api, solidAt, structures, clearanceOf, footing, settle, topAt, landingNear, step, headingFor, speedFactor, hurtSoldier, throwSoldier, weaponKey, scanHeadroom } = kit;
 
   /** Arc motion from the unit's feet to `to`, high enough to clear what lies between; false when it is too high. */
-  function arcMotion(u, to, { kind, maxHeight, durationMs, speed, shape, clearance, onLand }) {
+  function arcMotion(u, to, { kind, maxHeight, durationMs, speed, shape, clearance, onLand, thrown = false }) {
     if (u.motion || !u.alive) return false;
     const land = landingNear(u, to[0], to[1], to[2]);
     if (!land) return false;
     const x0 = u.x, y0 = u.y, z0 = u.z, [x1, y1, z1] = land;
     const dist = Math.hypot(x1 - x0, z1 - z0);
-    const curve = t => Math.pow(Math.sin(Math.PI * t), shape);
+    const curve = thrown ? t => 4 * t * (1 - t) : t => Math.pow(Math.sin(Math.PI * t), shape), ease = thrown ? t => t : smooth;
     let h = clearance, peak = Math.max(y0, y1);
     const samples = Math.max(2, Math.ceil(dist / 0.5));
     for (let i = 1; i < samples; i++) {
       const t = i / samples, base = y0 + (y1 - y0) * t;
       const top = topAt(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, Math.max(y0, y1) + maxHeight + scanHeadroom);
       peak = Math.max(peak, top);
-      if (top > base) h = Math.max(h, (top + 0.3 - base) / Math.max(0.25, curve(smooth(t))));
+      if (top > base) h = Math.max(h, (top + 0.3 - base) / Math.max(0.25, curve(ease(t))));
     }
     if (peak - y0 > maxHeight + 0.05) return false;
     const dur = durationMs ? durationMs / 1000 : Math.min(2.6, Math.max(0.7, dist / speed + 0.35));
@@ -29,7 +29,7 @@ export function installMotions(kit) {
     u.motion = { kind, t: 0, onLand, step(unit, dt) {
       this.t = Math.min(1, this.t + dt / dur);
       turn(unit, dt);
-      const k = smooth(this.t);
+      const k = ease(this.t);
       const nx = x0 + (x1 - x0) * k, nz = z0 + (z1 - z0) * k, ny = y0 + (y1 - y0) * k + h * curve(k);
       unit.vx = (nx - unit.x) / dt; unit.vy = (ny - unit.y) / dt; unit.vz = (nz - unit.z) / dt;
       unit.x = nx; unit.y = ny; unit.z = nz;
@@ -99,9 +99,9 @@ export function installMotions(kit) {
       return true;
     },
 
-    /** Ballistic jump onto (or next to) `to`. False when no landing spot exists or the way is higher than maxHeight. */
-    leap(u, to, { maxHeight = 5, durationMs = 0, speed = 11, onLand = null } = {}) {
-      return arcMotion(u, to, { kind: 'leap', maxHeight, durationMs, speed, shape: 0.75, clearance: 1.2, onLand });
+    /** Ballistic jump onto (or next to) `to`, at least `rise` metres high; `thrown`: a true parabola. False when no landing spot exists or the way is higher than maxHeight. */
+    leap(u, to, { maxHeight = 5, durationMs = 0, speed = 11, rise = 1.2, thrown = false, onLand = null } = {}) {
+      return arcMotion(u, to, { kind: 'leap', maxHeight, durationMs, speed, shape: 0.75, clearance: rise, onLand, thrown });
     },
     /** Jetpack hop: rises fast, crosses flat, drops. */
     hop(u, to, { maxHeight = 9, durationMs = 0, speed = 7, onLand = null } = {}) {

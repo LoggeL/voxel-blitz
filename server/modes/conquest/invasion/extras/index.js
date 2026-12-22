@@ -7,6 +7,10 @@
  *   tick(seconds)                         every live tick, after the other systems
  *   onWave(n, phase)                      phase 'build' (n = the wave to come) or 'assault' (n has begun)
  *   onWaveCleared(n, held)                before the wave bonus is paid
+ *   onPlan(plan)                          director.js planWave() has written the plan of plan.wave: change it in place. Asked
+ *                                         for the forecast of the build phase and again when the assault begins.
+ *   onMould(def, opts)                    a unit is about to be built: { scale, hp, damage, worth } as factors, or nothing.
+ *                                         The first extra that answers has it; hit zones and picture follow the scale.
  *   onVictory(n)                          the last wave is down; return true to keep the match going
  *   onUnitSpawn(u, opts)                  a unit has entered (behavior.spawn has run)
  *   onUnitDamage(u, info, value)          return a number to replace the damage; info as in behavior.onDamage
@@ -55,6 +59,11 @@ export function createExtras(policy) {
     call(hook, ...args) { for (const entry of entries) run(entry, hook, args); },
     /** True as soon as one module answers true; the others are not asked. */
     any(hook, ...args) { return entries.some(entry => run(entry, hook, args) === true); },
+    /** The first answer that is not null or undefined; the others are not asked. */
+    first(hook, ...args) {
+      for (const entry of entries) { const value = run(entry, hook, args); if (value !== undefined && value !== null) return value; }
+      return null;
+    },
     /** Every module may change the value in turn. */
     fold(hook, value, ...args) {
       for (const entry of entries) {

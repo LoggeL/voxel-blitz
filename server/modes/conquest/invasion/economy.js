@@ -57,7 +57,7 @@ export class Economy {
   set(amount) { this.supply = Math.max(0, Math.min(INVASION_RULES.maxSupply, Math.round(amount) || 0)); }
 
   onKill(unit, wave = 0, scale = 1) {
-    return this.income((unit.def.supply ?? 0) * (unit.elite ? INVASION_ELITES.supply : 1) * killFactor(wave, scale));
+    return this.income((unit.def.supply ?? 0) * (unit.elite ? INVASION_ELITES.supply : 1) * (unit.worth ?? 1) * killFactor(wave, scale));
   }
   /** opts: { scale: teamScale of the match, held: no line fell during the wave }. */
   onWaveCleared(wave, opts) { return this.income(waveBonus(wave, opts)); }

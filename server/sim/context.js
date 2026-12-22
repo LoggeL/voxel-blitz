@@ -169,6 +169,8 @@ export function createSimulationContexts(engine) {
     get chuteDrift() { return engine.mode?.weatherEffects?.()?.drift ?? null; },
     // Titanfall pilot movement hooks (shared/pilot-movement.js).
     get pilotRules() { return isTitanfall(engine.mode?.mode); },
+    // Invasion: { gravity, grip } factors of a wave's litany, or null (client: player-physics.js bodyRules).
+    get bodyRules() { return engine.mode?.policy?.bodyRules ?? null; },
     onLand: (entity, speed) => engine.mode?.fallDamage?.(entity, speed),
     onFall: (entity, reason) => {
       if (reason === 'invalid') engine.forceRespawn(entity);

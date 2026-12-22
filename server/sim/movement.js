@@ -274,7 +274,7 @@ export function stepMovement(p, dt, ctx) {
   if (Number.isFinite(p.concussedUntil) && p.concussedUntil > ctx.now) speed *= CONCUSSED_SPEED_MULT;
   if (pilot) speed = pilotSpeedFor(pilot, { sprint: !!p.sprint, crouch: !!p.crouch, ads: !!p.ads,
     stim: (p.pilotTac?.stimUntil ?? 0) > ctx.now }, speed);
-  const accel = 1 - Math.exp(-(p.grounded ? ACCEL_GROUND : ACCEL_AIR) * dt);
+  const accel = 1 - Math.exp(-(p.grounded ? ACCEL_GROUND * (ctx.bodyRules?.grip ?? 1) : ACCEL_AIR) * dt);
   if (!p.chute && !(pilot && pilotAccel(pilot, p, { x: wx, z: wz, speed, accel, ladder: pilotLadder, swim: swimming }, ctx, dt))) {
     p.vx += (wx * speed - p.vx) * accel;
     p.vz += (wz * speed - p.vz) * accel;
@@ -311,7 +311,7 @@ export function stepMovement(p, dt, ctx) {
       p.coyote = 0;
       p.exhaustion = clamp01(p.exhaustion + CONDITION_RULES.exhaustionJumpGain);
     }
-    p.vy = Math.max(TERMINAL_VY, p.vy - GRAVITY * dt);
+    p.vy = Math.max(TERMINAL_VY, p.vy - GRAVITY * (ctx.bodyRules?.gravity ?? 1) * dt);
   }
 
   // X and Z always collide. Upward travel crosses the solid tower deck.

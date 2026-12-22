@@ -68,6 +68,8 @@ export class PlayerPhysics {
     this.swimming = false;
     // Conquest parachute / ejection seat (shared/parachute.js), predicted like the authority.
     this.airRules = false;
+    // Invasion: { gravity, grip } factors of the wave's litany or null, like the authority (server/sim/context.js bodyRules).
+    this.bodyRules = null;
     // Conquest weather wind under an open canopy ({x, z} m/s from match.conquest.wx), like the authority.
     this.chuteDrift = null;
     this.chute = CHUTE.none;
@@ -405,7 +407,7 @@ export class PlayerPhysics {
     else if (onLadder && (this._crouching || climbAxis < 0)) ladderVy = LADDER_DOWN_SPEED;
     const ladderDirected = ladderVy !== 0;
 
-    const accel = this.grounded ? GROUND_ACCEL : AIR_ACCEL;
+    const accel = this.grounded ? GROUND_ACCEL * (this.bodyRules?.grip ?? 1) : AIR_ACCEL;
     const blend = 1 - Math.exp(-accel * dt);
     if (!this.chute && !(pilotBody && pilotAccel(this.pilot, pilotBody, { x: wish.x, z: wish.z, speed: speedTarget, accel: blend,
       ladder: pilotLadder, swim: swimming }, this._pilotCtx, dt))) {
@@ -447,7 +449,7 @@ export class PlayerPhysics {
         jumpAccepted = true;
       }
       this.vel.y = Math.max(TERMINAL_VY, this.vel.y - GRAVITY * dt);
-    } else this.vel.y = Math.max(TERMINAL_VY, this.vel.y - GRAVITY * dt);
+    } else this.vel.y = Math.max(TERMINAL_VY, this.vel.y - GRAVITY * (this.bodyRules?.gravity ?? 1) * dt);
 
     // As server/sim/movement.js: a held jump key switches ledge steps off, also while prone.
     const canStepTerrain = this.grounded && !jumpHeld && !this.vault && !ladderDirected && this.vel.y <= 0.01;

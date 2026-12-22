@@ -85,7 +85,7 @@ export function installTargets(kit) {
       const found = [];
       for (const t of hostiles()) {
         const d = Math.hypot(t.x - u.x, t.y - u.y, t.z - u.z);
-        if (d <= range) found.push({ t, score: d * (prefer && t.kind !== prefer ? 2.5 : 1) * grudge(u, t, now) });
+        if (d <= range && (!system.notices || system.notices(u, t, d))) found.push({ t, score: d * (prefer && t.kind !== prefer ? 2.5 : 1) * grudge(u, t, now) });
       }
       const gun = u.data._turret;
       if (gun && now < gun.until && ANSWERS_GUNS.has(u.type) && gun.s.stage < 3 && structures().get(gun.s.id) === gun.s) {
