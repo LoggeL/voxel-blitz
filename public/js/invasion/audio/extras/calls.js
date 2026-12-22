@@ -150,7 +150,7 @@ export const callsFuse = seconds => k => {
   const o = k.tone({ type: 'sawtooth', dest: k.filter('bandpass', 900, 3), f: 120, f1: 640, glide: dur, peak: 0.4, attack: dur * 0.85, decay: dur * 0.15 });
   k.lfo(o.frequency, { dur, rate: 19, depth: 40 });
   k.noise({ type: 'bandpass', f: 700, f1: 3800, glide: dur, q: 1.4, peak: 0.2, attack: dur * 0.85, decay: dur * 0.15 });
-  for (let at = 0, gap = 0.2; at < dur - 0.05; at += gap, gap *= 0.84) k.tone({ at, type: 'square', f: 1480, peak: 0.09, attack: 0.002, decay: 0.035 });
+  for (let at = 0, gap = 0.2; at < dur - 0.05; at += gap, gap = Math.max(0.04, gap * 0.84)) k.tone({ at, type: 'square', f: 1480, peak: 0.09, attack: 0.002, decay: 0.035 });
 };
 /** Off duty: one long sigh. */
 export const callsSag = () => k => {

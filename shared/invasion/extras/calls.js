@@ -50,7 +50,7 @@ export const FREIGHT = Object.freeze({
   light: 1.0, block: 2.4, blockDamage: 3600,
   derail: Object.freeze({ radius: 11, damage: 1300, staggerMs: 1800 }),
   structureShare: 0.55,
-  soldier: Object.freeze({ damage: 8, side: 15, up: 9 }), hull: 260,
+  soldier: Object.freeze({ damage: 8, side: 30, up: 13 }), hull: 260,
 });
 export const freightLength = FREIGHT.cars * (FREIGHT.carLength + FREIGHT.gap) + FREIGHT.carLength;
 /** How long the train needs from the first to the last metre of its line. */

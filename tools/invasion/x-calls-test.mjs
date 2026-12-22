@@ -196,6 +196,7 @@ overkill.api = { ...(overkill.api ?? {}), trick: (id, trick) => tricks.push([id,
   ok(beside.alive && beside.hp === beside.maxHp && flyer.alive, 'what stands beside or flies over is not touched');
   eq([friend.state, friend.hp >= 1], ['alive', true], 'a soldier on the track lives, whatever he had left');
   ok(fx('sup_bonk').some(row => row[2] === 'f1'), 'and is told');
+  ok(Math.abs(friend.z - 60.5) > 4, `he lands well clear of it (${Math.abs(friend.z - 60.5).toFixed(1)} m)`);
   eq(world.getBlock(280, GROUND + 1, 60), 0, 'the plank wall is open');
   const s = policy.structures.list().find(v => v.x === 340);
   ok(s && s.hp < s.maxHp && s.hp > 0, 'the own wall on the line is damaged, not gone');
@@ -208,6 +209,17 @@ overkill.api = { ...(overkill.api ?? {}), trick: (id, trick) => tricks.push([id,
   run(delay('freight') + FREIGHT.late.maxMs + 5000);
   ok(fx('sup_derail').length === 1 && giant.hp < giant.maxHp - 2500, 'a giant derails it and feels it');
   ok(behind.alive && !rowsOf('freight'), 'what stood behind the giant did not meet it');
+  clear();
+  // One that walks into its side does not stop it.
+  const late = dummy('basilica', 285.5, 80.5);
+  place('freight', 300, 60, 192);
+  for (let i = 0; i < 1200 && !(late.hp < late.maxHp); i++) {
+    run(TICK_MS);
+    const row = rowsOf('freight')?.[0];
+    if (row && (game.now - row[5]) / 1000 * FREIGHT.speed > 75) late.z = 60.5;
+  }
+  ok(late.hp < late.maxHp && fx('sup_derail').length === 1, 'a giant that walks into the side of the train takes the blow and the train goes on');
+  run(6000);
   clear();
 }
 
@@ -268,6 +280,15 @@ overkill.api = { ...(overkill.api ?? {}), trick: (id, trick) => tricks.push([id,
   // --- the client that watched all of it ---
   for (const name of ['invasion-bell', 'invasion-freight', 'invasion-decoys', 'invasion-hornets']) ok(drawn.has(name), `${name} was drawn`);
   for (const name of heard) ok(name in EXTRA_SOUNDS || name === 'whistle', `${name} is a recipe`);
+  const { Kit } = await import('../../public/js/invasion/audio/mixer.js');
+  const fin = v => assert.ok(Number.isFinite(v)), param = () => ({ setValueAtTime: fin, linearRampToValueAtTime: fin, exponentialRampToValueAtTime: v => assert.ok(v > 0) });
+  const node = () => ({ connect: x => x, start: fin, stop: fin, gain: param(), frequency: param(), Q: param(), detune: param(), playbackRate: param() });
+  const audio = { sampleRate: 48000, createGain: node, createBiquadFilter: node, createOscillator: node, createBufferSource: node };
+  for (const [name, recipe] of Object.entries(EXTRA_SOUNDS)) if (name.startsWith('calls')) {
+    const kit = new Kit(audio, {}, node(), 0, () => 0.5);
+    recipe(name === 'callsRing' ? 7 : 2)(kit);
+    ok(kit.end > 0.05 && kit.end < 9, `${name} lasts ${kit.end.toFixed(2)} s`);
+  }
   ok(heard.size > 16, `sounds asked for: ${[...heard].join(' ')}`);
   views[0].onState(null);
   let left = 0;
