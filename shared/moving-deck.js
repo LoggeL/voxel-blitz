@@ -9,7 +9,6 @@
 // pose { x, y, z, yaw, roll, pitch }: world = (x, y, z) + Ry(yaw) * (P + Rx(pitch) * Rz(roll) * (local - P)),
 // P = (0, space.pivotY, 0). The tilt is small (a few degrees); a rider stands on the tilted floor, upright.
 import { boxCollides, solidBelow } from './player-movement.js';
-import { ladderContact } from './world/state.js';
 
 const RES = 4;
 const key = (x, y, z) => (x + 64) | (y + 64) << 7 | (z + 64) << 14;
@@ -37,7 +36,7 @@ function rasterize(boxes) {
 
 /**
  * boxes: what is solid. region { min, max }: where a body in the air belongs to the deck. ladders: climb volumes
- * { minX, ... maxZ, on }, live while bit `on` of the deck's `ladders` is set.
+ * { minX, ... maxZ, on, along }, live while bit `on` of the deck's `ladders` is set.
  */
 export function createDeckSpace({ pivotY = 0, boxes, region, ladders = [] }) {
   const solidAt = rasterize(boxes);
@@ -77,8 +76,10 @@ export function deckHolds(deck, x, y, z) {
 
 const _l = { x: 0, y: 0, z: 0 }, _w = { x: 0, y: 0, z: 0 }, _v = { x: 0, y: 0, z: 0 };
 
+/** Metres per second toward the middle of a ladder. */
+const HUG = 3.5;
 const inRegion = ({ min, max }, p) => p.x > min[0] && p.x < max[0] && p.y > min[1] && p.y < max[1] && p.z > min[2] && p.z < max[2];
-const onLadder = (deck, p) => ladderContact(deck.space.meta(deck.ladders | 0), p.x, p.y, p.z);
+const onLadder = (deck, p) => deck.space.meta(deck.ladders | 0).ladders.find(l => p.x >= l.minX && p.x <= l.maxX && p.y >= l.minY && p.y <= l.maxY && p.z >= l.minZ && p.z <= l.maxZ);
 
 /** Speed of the deck where a rider at `l` (deck space) stands, into _v. */
 function deckSpeed(deck, l, dt) {
@@ -122,6 +123,12 @@ export function stepNearDeck(deck, body, io, dt) {
   pos.x = x0; pos.y = y0; pos.z = z0;
   vel.x = vx * c - vz * s; vel.z = vx * s + vz * c;
   const result = io.local(space, space.meta(deck.ladders | 0), pose.yaw);
+  const rung = io.up && onLadder(deck, pos);
+  if (rung?.along && pos.y < rung.maxY - 0.6) {
+    // Whoever climbs is drawn to the middle of the ladder: it hangs from something that walks, nobody hits it squarely.
+    const off = (rung.along === 'z' ? rung.minZ + rung.maxZ : rung.minX + rung.maxX) / 2 - pos[rung.along];
+    pos[rung.along] += Math.max(-HUG * dt, Math.min(HUG * dt, off));
+  }
   ride.x = pos.x; ride.y = pos.y; ride.z = pos.z;
   const lx = vel.x, lz = vel.z;
   vel.x = lx * c + lz * s; vel.z = -lx * s + lz * c;

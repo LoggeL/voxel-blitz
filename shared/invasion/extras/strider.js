@@ -25,8 +25,8 @@ export const LEGS = Object.freeze([['legL1', -1, -6.4, -7.7], ['legL2', -1, 0.6,
 export const HIP = Object.freeze({ x: 4.2, y: 7.5, upper: 6.8, lower: 10.5, footX: 9, spread: 3.6, ankle: 0.9 });
 
 export const DECK = Object.freeze({ y: 12, halfX: 5, halfZ: 9 });
-/** Cable ladders on both sides: they hang down while it kneels. */
-export const LADDER = Object.freeze({ z: -2.9, x: 5, bottom: BODY.drop - 0.9 });
+/** Cable ladders on both sides: they hang down while it kneels, long enough for the holes it stamps into the ground. */
+export const LADDER = Object.freeze({ z: -2.9, x: 5, bottom: BODY.drop - 2.6, halfZ: 1.35 });
 /** The lid over the ovens. Open while the oven doors are, while it kneels, and for good once it is shot off. */
 export const HATCH = Object.freeze({ x: 0, y: 12.75, z: -5.75, r: 1.35 });
 /** The boiler's relief valve: stand beside it. */
@@ -46,7 +46,7 @@ export const STRIDER_DECK = createDeckSpace({
   boxes: [
     [-4, 7, -9, 4, 12, 9], [-5, 11.5, -9, 5, 12, 9],
     // the rungs of the cable ladders: what a climber leans on (it only counts for whoever is on one)
-    ...[-5, 4.75].map(x => [x, 3.75, -4, x + 0.25, 11.5, -2]),
+    ...[-5, 4.75].map(x => [x, 2, -4.25, x + 0.25, 11.5, -1.5]),
     ...side(-1), ...side(1), [-5, 12, 8.5, 5, 12.75, 9],
     // the gable over the oven doors, the hatch, the boiler with its wheel, the chimneys, two soup barrels
     [-3, 12, -9.25, 3, 14.5, -8.25], [-5, 12, -9, -3, 12.75, -8.5], [3, 12, -9, 5, 12.75, -8.5],
@@ -57,7 +57,7 @@ export const STRIDER_DECK = createDeckSpace({
   ],
   region: { min: [-5.9, 6.6, -9.9], max: [5.9, 21, 9.9] },
   ladders: [-1, 1].map(s => Object.freeze({ minX: s < 0 ? -6.2 : 4.7, maxX: s < 0 ? -4.7 : 6.2,
-    minY: LADDER.bottom, maxY: DECK.y + 0.5, minZ: LADDER.z - 0.95, maxZ: LADDER.z + 0.95 })),
+    minY: LADDER.bottom, maxY: DECK.y + 0.5, minZ: LADDER.z - LADDER.halfZ, maxZ: LADDER.z + LADDER.halfZ, along: 'z' })),
 });
 
 /** Wave it may walk in; which one is the match's own (strider/index.js). Never with the BASILICA (10) or the CATHEDRAL (12). */

@@ -123,7 +123,7 @@ export function create(ctx) {
       mark('valve', state.v > 0 ? 'VENTING' : 'BOILER VALVE', state.v > 0 ? `${state.v}%` : 'STAND HERE', VALVE.x, VALVE.y + 1.9, VALVE.z, { hp: state.v > 0 ? state.v / 100 : null });
       if (state.h) mark('hatch', 'HATCH OPEN', 'GRENADE', HATCH.x, HATCH.y + 0.7, HATCH.z);
     } else if (state.l && !going && Math.hypot(unit.x - me.pos.x, unit.z - me.pos.z) < 55) {
-      const side = [-1, 1].map(s => ({ s, p: { ...onDeck(s * (LADDER.x + 0.4), LADDER.bottom + 2.4, LADDER.z) } })).filter(({ s }) => state.l >> (s < 0 ? 0 : 1) & 1)
+      const side = [-1, 1].map(s => ({ s, p: { ...onDeck(s * (LADDER.x + 0.4), BODY.drop + 1.5, LADDER.z) } })).filter(({ s }) => state.l >> (s < 0 ? 0 : 1) & 1)
         .sort((a, b) => Math.hypot(a.p.x - me.pos.x, a.p.z - me.pos.z) - Math.hypot(b.p.x - me.pos.x, b.p.z - me.pos.z))[0];
       if (side) entries.push({ key: 'ladder', label: 'LADDER', note: 'CLIMB', ...side.p });
     }

@@ -109,10 +109,13 @@ ok(drawn.frames > 300 && drawn.jitter < 1e-6, `on the client the drawn rider sta
 ok(drawn.error < 0.03, `and the authority agrees with it (${drawn.error} m)`);
 
 // --- boarding by the ladder, from the ground --------------------------------------------------------------
-const foot = onDeck(u, 5.4, LADDER.z, 0), climber = player('climber', foot.x, GROUND, foot.z);
-climber.press({ f: true }, u.yaw + Math.PI / 2); // toward the hall: the deck's -X
+// It has stamped a hole at the foot of the ladder, and he runs in at a slant.
+const foot = onDeck(u, 8, LADDER.z - 0.5, 0), aim = onDeck(u, 4, LADDER.z + 0.9, 0), hole = onDeck(u, 6, LADDER.z, 0);
+for (let x = -4; x <= 4; x++) for (let z = -4; z <= 4; z++) F.world.setBlock(Math.floor(hole.x) + x, GROUND - 1, Math.floor(hole.z) + z, 0);
+const climber = player('climber', foot.x, GROUND - 1, foot.z);
+climber.press({ f: true }, Math.atan2(foot.x - aim.x, foot.z - aim.z));
 const t = F.runUntil(() => climber.deckRide && climber.deckRide.y >= DECK.y && Math.abs(climber.deckRide.x) < 3.5, 9000);
-ok(t < 9000, 'the cable ladder leads from the ground onto the roof');
+ok(t < 5000, `the cable ladder leads from the ground onto the roof (${t} ms)`);
 climber.press({});
 eq(policy.movingDeck().ladders, 3, 'while it kneels');
 
