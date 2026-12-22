@@ -1,5 +1,6 @@
 // Invasion build catalog, voxel shapes and placement predicate. The server
 // decides with it and the client draws its ghost with it, so both see the same answer.
+import { priceFactor } from './extras/encore.js';
 import { AIR, BARRICADE, BUS_YELLOW, CONCRETE, METAL, PALE, RUST, SOOT_BRICK } from '../world/blocks.js';
 
 const entry = (name, cost, hp, size, block, blocksNav, buildMs, extra = {}) =>
@@ -28,6 +29,9 @@ export const BUILD_CATALOG = Object.freeze({
   mortar: entry('MORTAR PIT', 900, 800, [3, 2, 3], BARRICADE, true, 7000),
   railgun: entry('RAILGUN', 1800, 1000, [3, 2, 3], METAL, true, 9000, { cap: 2 }),
 });
+
+/** Price of `kind` at depth `z` under the terms of the team's doctrine (null: the catalog's price). `laneZ`: the front post's z. */
+export const buildPrice = (kind, terms = null, z = null, laneZ = null) => Math.ceil((BUILD_CATALOG[kind]?.cost ?? 0) * priceFactor(kind, terms, z, laneZ));
 
 /** Wire order of kinds: structure snapshot rows carry this index. Append only. */
 export const BUILD_KINDS = Object.freeze(Object.keys(BUILD_CATALOG));
@@ -147,6 +151,8 @@ const MAX_EMBED = 2;
 /** Metres around the places the Choir enters at that stay free: nothing at all stands there, nor may a gun cover them point blank. */
 export const ENTRY_CLEAR = Object.freeze({ any: 26, gun: 44 });
 const GUNS = new Set(['mgturret', 'atturret', 'tesla', 'flame', 'mortar', 'railgun']);
+/** Is `kind` a gun tower? */
+export const isGun = kind => GUNS.has(kind);
 /** Is (x, z) too close to one of the entry rectangles `entries` [{x, z, w, d}] for `kind`? */
 export function nearEntry(kind, x, z, entries) {
   const r = GUNS.has(kind) ? ENTRY_CLEAR.gun : ENTRY_CLEAR.any;
@@ -161,7 +167,8 @@ const inZone = (zone, x, z) => !!zone && x >= zone.x0 && x <= zone.x1 && z >= zo
  *   block(x, y, z) -> block id, solid(x, y, z) -> boolean,
  *   zones: [{x0, z0, x1, z1}] build zones of the held lines,
  *   occupied(x, y, z) -> truthy when a structure owns the cell,
- *   supply: team supply (omit to skip the cost check),
+ *   supply: team supply (omit to skip the cost check), price: what it costs here (omit for the catalog's price),
+ *   towers: { left } gun towers that may still go up on this line (omit without such a limit),
  *   count(kind) -> structures of `kind` on the front line, for kinds with a cap (omit to skip),
  *   bodies: [{x, y, z}] soldiers that must not be walled in (optional),
  *   entries: [{x, z, w, d}] places the Choir enters at (optional),
@@ -237,6 +244,7 @@ export function checkPlacement(kind, cell, facing, ctx) {
     if (ctx.reserved?.some?.(covers)) return fail('deploy');
   }
   if (def.cap && ctx.count && ctx.count(kind) >= def.cap) return fail('cap');
-  if (ctx.supply !== undefined && ctx.supply < def.cost) return fail('supply');
+  if (ctx.towers && GUNS.has(kind) && !(ctx.towers.left > 0)) return fail('cap');
+  if (ctx.supply !== undefined && ctx.supply < (ctx.price ?? def.cost)) return fail('supply');
   return { ok: true, reason: null, cells, parts };
 }

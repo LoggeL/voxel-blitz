@@ -21,7 +21,7 @@ const SPECS = towerSpecs('tesla', TESLA_SPEC), specOf = s => SPECS[s.data.mod ??
 
 function firstTarget(s, t, ctx) {
   const S = specOf(s), found = [];
-  for (const u of ctx.units.grid.query(t.x, t.z, S.range)) {
+  for (const u of ctx.units.grid.query(t.x, t.z, S.range * (ctx.sight ?? 1))) {
     // A flyer already crashing takes no damage: it would swallow the discharge.
     if (!u.alive || u.motion?.invulnerable) continue;
     const p = aimPoint(u), d = Math.hypot(p[0] - t.x, p[1] - t.y, p[2] - t.z);

@@ -1,7 +1,7 @@
 // Pure placement logic of the Invasion build mode: where the ghost stands, how a row of segments
 // is laid out, and what a structure row is worth. The verdict itself is the server's predicate
 // (shared/invasion/build.js checkPlacement).
-import { BUILD_CATALOG, buildFootprint, checkPlacement, snapBuildCell } from '../../../../shared/invasion/build.js';
+import { BUILD_CATALOG, buildFootprint, checkPlacement, isGun, snapBuildCell } from '../../../../shared/invasion/build.js';
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
 import { TOWER_MODS, structureWorth } from '../../../../shared/invasion/tower-mods.js';
 
@@ -60,7 +60,8 @@ export function snapAnchor(kind, anchor, facing, rows) {
  * The segments of one click: `count` structures side by side around `anchor`, each judged by the
  * shared predicate with the earlier ones counted as built and paid for.
  * `first` is the place of the first segment relative to the anchor (default: centred on it).
- * env: { block, solid, zones, occupied, bodies, entries, count }.
+ * env: { block, solid, zones, occupied, bodies, entries, count, price(kind, z), towers: { left } }; the last two only
+ * under a doctrine (shared/invasion/extras/encore.js).
  */
 export function planRow({ kind, anchor, facing, count, supply, env, player, first = -Math.floor((count - 1) / 2) }) {
   const def = BUILD_CATALOG[kind];
@@ -70,8 +71,9 @@ export function planRow({ kind, anchor, facing, count, supply, env, player, firs
   delete ctx.supply;
   // A capped kind counts the earlier segments of this click as built.
   if (env.count) ctx.count = k => env.count(k) + ok;
+  if (env.towers) ctx.towers = { get left() { return env.towers.left - (isGun(kind) ? ok : 0); } };
   const segs = [];
-  let budget = supply, ok = 0, reason = null;
+  let budget = supply, ok = 0, reason = null, sum = 0;
   for (let i = 0; i < count; i++) {
     const k = first + i, x = anchor.x + ax * w * k, z = anchor.z + az * w * k;
     const base = k === 0 ? anchor.y : groundCell(env.solid, x, anchor.y, z, 2, 6);
@@ -84,16 +86,18 @@ export function planRow({ kind, anchor, facing, count, supply, env, player, firs
       if (res.ok || (res.reason !== 'support' && res.reason !== 'blocked')) break;
     }
     if (seg.ok && player && Math.hypot(player.x - x, player.z - z) > BUILD_REACH) { seg.ok = false; seg.reason = 'reach'; }
-    if (seg.ok && budget < def.cost) { seg.ok = false; seg.reason = 'supply'; }
+    const cost = env.price?.(kind, seg.cell.z) ?? def.cost;
+    if (seg.ok && budget < cost) { seg.ok = false; seg.reason = 'supply'; }
     if (seg.ok) {
-      budget -= def.cost;
+      budget -= cost;
+      sum += cost;
       ok++;
       for (const [cx, cy, cz] of seg.cells) taken.add(cellKey(cx, cy, cz));
     } else reason ??= seg.reason;
     if (!seg.cells.length) seg.cells = buildFootprint(kind, seg.cell, facing);
     segs.push(seg);
   }
-  return { kind, facing, segs, ok, cost: ok * def.cost, reason: ok ? null : reason };
+  return { kind, facing, segs, ok, cost: sum, reason: ok ? null : reason };
 }
 
 /**
@@ -169,16 +173,16 @@ export function cellBounds(cells) {
   return b;
 }
 
-/** Supply a full repair of `row` costs, as StructureSystem.repairCost computes it. */
-export function repairCostOf(row) {
+/** Supply a full repair of `row` costs, as StructureSystem.repairCost computes it. `rate`: share of the catalog's price it cost. */
+export function repairCostOf(row, rate = 1) {
   const def = BUILD_CATALOG[row[1]];
-  return def ? Math.ceil(def.cost * INVASION_RULES.repairCostScale * Math.max(0, 1 - row[7] / row[8])) : 0;
+  return def ? Math.ceil(def.cost * rate * INVASION_RULES.repairCostScale * Math.max(0, 1 - row[7] / row[8])) : 0;
 }
 
 /** Supply selling `row` returns, as StructureSystem.refundFor computes it. */
-export function refundOf(row) {
+export function refundOf(row, rate = 1) {
   // Standard issue (row[14]) sells for nothing; a field module (row[13]) counts with the gun.
-  return row[14] ? 0 : Math.floor(structureWorth(row[1], row[13] || 0) * INVASION_RULES.sellRefund * (row[7] / row[8]));
+  return row[14] ? 0 : Math.floor((structureWorth(row[1], row[13] || 0) + (BUILD_CATALOG[row[1]]?.cost ?? 0) * (rate - 1)) * INVASION_RULES.sellRefund * (row[7] / row[8]));
 }
 
 /** The two field modules of the gun in `row` with what can be done about each, or null for anything else. */

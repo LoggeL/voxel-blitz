@@ -1,12 +1,14 @@
 import { EQUIPPABLE_SLOTS, LOADOUT_SLOTS, defaultCosmeticLoadout, reconcileCareerUnlocks, resolveCatalogId, treeNode } from '../../shared/career.js';
 import { RETIRED_MASTERY_BADGES } from '../../shared/career-mastery.js';
 import { WEAPON_IDS } from '../../shared/combatmath.js';
+import { RECORD_KEYS } from '../../shared/invasion/extras/encore.js';
 import { normalizeWeaponLoadout } from '../../shared/weapon-attachments.js';
 
 export const CAREER_ID = /^(?:[a-f0-9]{64}|account:[a-f0-9]{32})$/;
 export const CAREER_COUNTERS = ['xp', 'kills', 'matches', 'pvpKills', 'wins'];
 /** The Invasion record (server/career-invasion.js), apart from `matches`, `wins` and `kills`: an operation is no
- * match against players and a unit is no kill. Lifetime sums, except `bestWave`, the highest wave survived. */
+ * match against players and a unit is no kill. Lifetime sums, except `bestWave`, the highest wave survived, and
+ * `best`: { 'veteran-2': 15 }, the same per difficulty and team size (optional; a version that does not know it drops it). */
 export const INVASION_COUNTERS = ['matches', 'wins', 'waves', 'bestWave', 'units', 'structures'];
 export const emptyProfile = () => ({ xp: 0, kills: 0, matches: 0, pvpKills: 0, wins: 0, mastery: {},
   owned: ['amber', 'rookie'], equipped: { theme: 'amber', title: 'rookie', ...defaultCosmeticLoadout() } });
@@ -41,8 +43,16 @@ function validateInvasion(value) {
   if (value === undefined || value === null) return null;
   if (!record(value) || INVASION_COUNTERS.some(key => value[key] !== undefined && !counter(value[key])))
     throw new Error('Invalid career Invasion record');
-  const kept = INVASION_COUNTERS.filter(key => value[key] > 0);
-  return kept.length ? Object.fromEntries(kept.map(key => [key, value[key]])) : null;
+  const kept = Object.fromEntries(INVASION_COUNTERS.filter(key => value[key] > 0).map(key => [key, value[key]]));
+  const best = recordWaves(value.best);
+  if (best) kept.best = best;
+  return Object.keys(kept).length ? kept : null;
+}
+/** The known records of `best` in canonical order (receipts are compared as text), or null. What another version wrote is left out. */
+function recordWaves(best) {
+  if (!record(best)) return null;
+  const rows = RECORD_KEYS.filter(key => counter(best[key]) && best[key] > 0);
+  return rows.length ? Object.fromEntries(rows.map(key => [key, best[key]])) : null;
 }
 /** Detached per-weapon kill counts for the admission welcome payload. Empty
  * rows are dropped so matches without mastery history send no extra bytes. */
@@ -151,6 +161,8 @@ export function applyCareerProgress(profile, changes, granted = []) {
       if (!counter(value)) throw new Error('Career reward exceeds supported progress');
       if (value) merged[key] = value;
     }
+    const best = recordWaves(Object.fromEntries(RECORD_KEYS.map(key => [key, Math.max(previous.best?.[key] || 0, changes.invasion.best?.[key] || 0)])));
+    if (best) merged.best = best;
     next.invasion = merged;
   }
   Object.assign(profile, next);

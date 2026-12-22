@@ -9,8 +9,8 @@
 // does building something else there and losing the line. `rebuild` first repairs what still stands, then puts
 // the plans up again, walls first, as far as the supply reaches.
 import { AIR } from '../../../../../shared/world/blocks.js';
-import { BUILD_CATALOG, buildFootprint } from '../../../../../shared/invasion/build.js';
-import { structureWorth } from '../../../../../shared/invasion/tower-mods.js';
+import { buildFootprint, buildPrice } from '../../../../../shared/invasion/build.js';
+import { towerMod } from '../../../../../shared/invasion/tower-mods.js';
 import { INVASION_RULES } from '../../../../../shared/invasion/rules.js';
 
 export const UPKEEP = Object.freeze({
@@ -24,7 +24,7 @@ const rank = kind => { const i = ORDER.indexOf(kind); return i < 0 ? ORDER.lengt
 const planKey = (kind, x, y, z, facing) => `${kind}|${x}|${y}|${z}|${facing}`;
 
 /** Supply a repair of `s` to full costs as its health stands (StructureSystem.repairCost settles lost voxels first). */
-const patchCost = s => Math.max(s.gone.size ? 1 : 0, Math.ceil(s.def.cost * INVASION_RULES.repairCostScale * (1 - s.hp / s.maxHp)));
+const patchCost = s => Math.max(s.gone.size ? 1 : 0, Math.ceil(s.def.cost * s.rate * INVASION_RULES.repairCostScale * (1 - s.hp / s.maxHp)));
 
 export class Upkeep {
   constructor(system) {
@@ -74,7 +74,7 @@ export class Upkeep {
       }
       if (job.pausedAt !== null) { job.pausedAt = null; this.system.revision++; }
       const step = Math.min(s.maxHp - s.hp, s.maxHp * dt * 1000 / UPKEEP.mendMs);
-      job.owed += s.def.cost * INVASION_RULES.repairCostScale * step / s.maxHp;
+      job.owed += s.def.cost * s.rate * INVASION_RULES.repairCostScale * step / s.maxHp;
       if (job.owed >= 1) {
         const due = Math.floor(job.owed);
         if (!economy.spend(due)) {
@@ -94,6 +94,9 @@ export class Upkeep {
     const b = s.bounds;
     return Math.hypot(Math.max(b.x0 - p.x, 0, p.x - b.x1), Math.max(b.z0 - p.z, 0, p.z - b.z1)) <= UPKEEP.reach;
   }
+
+  /** What `plan` costs today, without its module. */
+  _price(plan) { return buildPrice(plan.kind, this.policy.terms, plan.z, this.policy.lines.get(plan.line)?.def.post?.z ?? null); }
 
   // --- plans ---------------------------------------------------------------------
 
@@ -133,7 +136,7 @@ export class Upkeep {
     for (const plan of this.plans.values()) {
       if (plan.line !== line) continue;
       plans.push(plan);
-      cost += structureWorth(plan.kind, plan.mod);
+      cost += this._price(plan) + (towerMod(plan.kind, plan.mod)?.cost ?? 0);
     }
     return { cost, patches, plans };
   }
@@ -145,7 +148,7 @@ export class Upkeep {
     const { patches, plans } = this.estimate();
     if (!patches.length && !plans.length) return { ok: false, reason: 'whole' };
     plans.sort((a, b) => rank(a.kind) - rank(b.kind) || a.z - b.z || a.x - b.x);
-    const cheapest = Math.min(...patches.map(patchCost), ...plans.map(p => BUILD_CATALOG[p.kind].cost));
+    const cheapest = Math.min(...patches.map(patchCost), ...plans.map(p => this._price(p)));
     if (cheapest > this.policy.economy.supply) return { ok: false, reason: 'supply' };
     this.queue = [...patches.map(s => ({ patch: s.id })), ...plans.map(plan => ({ plan }))];
     this.nextAt = 0;
@@ -161,7 +164,7 @@ export class Upkeep {
       if (system.get(s.id) && cost > 0 && policy.economy.spend(cost)) system.repair(s.id, s.maxHp);
       return;
     }
-    const { plan } = job, cost = BUILD_CATALOG[plan.kind].cost;
+    const { plan } = job, cost = this._price(plan);
     if (!this.plans.has(planKey(plan.kind, plan.x, plan.y, plan.z, plan.facing)) || policy.economy.supply < cost) return;
     // The rubble it left is cleared away first.
     const debris = policy.destruction?.debris;

@@ -431,6 +431,72 @@ export const LINES = Object.freeze({
   'ally.none.ammo': answer('warn', ['Nobody here carries ammo. Try a crate.', 'No support close. Look for an ammo crate.']),
   'ally.none.repair': answer('warn', ['No engineer near you.', 'Our engineer is down. No repairs right now.']),
 
+  // --- the extra `encore`: the endless mode and the doctrines ---
+  'encore.ask': line('good', 90, 14000, [
+    'That was twelve. It is won, and it is in the book. The house is asking for more. So: home, or ENCORE?',
+    'Twelve of twelve. Nobody can take that back. The trucks are running. Or you stay for the ENCORE.',
+  ]),
+  'encore.go': line('warn', 88, 12000, [
+    'You want to stay. Of course you do. I will tell the trucks. Wave thirteen has no paperwork.',
+    'ENCORE it is. I had already taken my boots off. All callsigns, back on the wall.',
+    'Staying. Understood. From here on nobody has written down what comes.',
+  ]),
+  'encore.wave': wave([
+    'Wave {wave}. They have started to repeat themselves. They have also got better at it.',
+    'Wave {wave}. I have run out of forms. Just hold.',
+    'Here comes wave {wave}. We were supposed to be home by now.',
+    'Wave {wave}, contact east. Same machines, worse mood.',
+    'Wave {wave}. Somebody out there really likes this piece.',
+  ]),
+  'encore.held': line('good', 100, 30000, [
+    'That is the last line. You were done at twelve and you made it to {wave}. Come home.',
+    'Wave {wave}. Nobody asked for that much. Well held, all of you. Trucks are here.',
+    'It ends at wave {wave}. The win stands. The coffee is cold. Come and get it.',
+  ]),
+  'doctrine.ask': line('info', 60, 9000, [
+    'Command has sent three ideas. Pick one, or pick none and we do it the normal way.',
+    'New doctrine from upstairs. Three cards. Read the second half before you vote.',
+  ]),
+  'doctrine.scrap': line('info', 58, 10000, [
+    'SCRAP ECONOMY. No more bonus for being alive. If you want paying, walk out and fetch it.',
+    'We are in the scrap trade now. The heavy ones leave a core. Bring a bag.',
+  ]),
+  'doctrine.glass': line('info', 58, 10000, [
+    'GLASS CANNONS. The towers fire like mad and break like plates. Do not stand next to one.',
+    'Keep the towers apart. When one goes, it takes the neighbours.',
+  ]),
+  'doctrine.laststand': line('warn', 58, 10000, [
+    'LAST STAND. I have crossed out the keep. Every tower comes with extras. That is the deal.',
+    'There is no line five. There is a line four and there is paperwork.',
+  ]),
+  'doctrine.openhouse': line('info', 58, 10000, [
+    'OPEN HOUSE. The gates stay open and they all come down the middle. Decorate accordingly.',
+    'One lane, half price. They know the door is open. So do we.',
+  ]),
+  'doctrine.night': line('info', 58, 10000, [
+    'NIGHT SHIFT. They cannot see much. Neither can the towers. Whisper.',
+    'Lights out. The machines are half blind, so let them come close.',
+  ]),
+  'doctrine.airmail': line('info', 58, 10000, [
+    'AIR MAIL. Support costs half and flies twice as often. Towers cost extra. Mind the return address.',
+    'The pilots are on overtime. Use them. Nobody can afford a turret.',
+  ]),
+  'doctrine.bricks': line('info', 58, 10000, [
+    'BRICKLAYERS. Walls are cheap and up in a moment. Six guns a line, and not one more.',
+    'Somebody found a lot of concrete. Nobody found any guns.',
+  ]),
+  'doctrine.breaks': line('info', 58, 10000, [
+    'SHORT BREAKS. Better pay, sixteen seconds of peace. Eat standing.',
+    'The money is good. The breaks are not. Build while you shoot.',
+  ]),
+  'doctrine.scorched': line('warn', 58, 10000, [
+    'SCORCHED EARTH. Every post we leave goes up behind us. We are not coming back for it.',
+    'There are charges under every post. When it falls, run. Then look.',
+  ]),
+  'doctrine.scorch': line('danger', 82, 5000, [
+    'The post is mined. Four seconds. Get clear.',
+    'Charges are live. West, now, and do not look round.',
+  ]),
   'victory': line('good', 100, 30000, [
     'It is over. LONGWATCH holds. All callsigns, outstanding work.',
     'That was the last of them. {waves} waves, and the line is still ours.',

@@ -8,6 +8,7 @@
  *   onWave(n, phase)                      phase 'build' (n = the wave to come) or 'assault' (n has begun)
  *   onWaveCleared(n, held)                before the wave bonus is paid
  *   onVictory(n)                          the last wave is down; return true to keep the match going
+ *   onOverrun(n)                          the last line fell in wave n; return true when the module ends the match itself
  *   onUnitSpawn(u, opts)                  a unit has entered (behavior.spawn has run)
  *   onUnitDamage(u, info, value)          return a number to replace the damage; info as in behavior.onDamage
  *   onPartDestroyed(u, zoneId, info)

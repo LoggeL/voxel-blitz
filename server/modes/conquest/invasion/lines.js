@@ -147,7 +147,7 @@ export class Lines {
     this.reclaiming = false;
     this.retakeBlocked = false;
     const assault = phase === 'assault';
-    if (!assault && phase !== 'build') return;
+    if ((!assault && phase !== 'build') || this.policy.terms?.noRetake) return;
     // Only the nearest lost line can be retaken: once per build phase, and during a wave
     // once the post has settled and the last retake is some time ago.
     const lost = this.get(this.front - 1);
@@ -248,7 +248,7 @@ export class Lines {
    * `assault` and `lockedUntil` (server ms) while the retake is not open yet.
    */
   reclaimSnapshot(phase) {
-    if (phase === 'build' ? this.reclaimUsed : phase !== 'assault') return null;
+    if ((phase === 'build' ? this.reclaimUsed : phase !== 'assault') || this.policy.terms?.noRetake) return null;
     const lost = this.get(this.front - 1);
     if (!lost || lost.state !== LOST) return null;
     const out = { n: lost.n, name: lost.name, progress: Math.round((1 - lost.capture) * 100) / 100, holding: this.reclaiming };

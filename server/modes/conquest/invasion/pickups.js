@@ -208,7 +208,7 @@ export function createPickups(policy, rules = CORE_RULES) {
         if (!p) continue;
         cores.delete(core.id);
         const got = give(p, tier);
-        const supply = policy.economy.income(tier.supply);
+        const supply = policy.economy.income(tier.supply * (policy.terms?.corePay ?? 1));
         policy.fx.push(['core_take', core.id, String(p.id), core.tier, got.mags, got.grenades, got.rockets, supply]);
       }
       if (!cores.size) return announceEmpty(now);

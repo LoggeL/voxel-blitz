@@ -1,7 +1,7 @@
 // Defender structures of an Invasion match: placement, health in stages,
 // cell ownership for hits and navigation, construction and collapse. What a kind
 // looks like and does lives in structures/kinds/<kind>.js; sync() writes it into the world.
-import { BUILD_CATALOG, BUILD_FACINGS, checkPlacement } from '../../../../../shared/invasion/build.js';
+import { BUILD_CATALOG, BUILD_FACINGS, buildPrice, checkPlacement, isGun } from '../../../../../shared/invasion/build.js';
 import { structureWorth, towerMod } from '../../../../../shared/invasion/tower-mods.js';
 import { INVASION_RULES } from '../../../../../shared/invasion/rules.js';
 import { AIR } from '../../../../../shared/world/blocks.js';
@@ -57,6 +57,8 @@ export class StructureSystem {
       engine: this.engine, policy, system: this,
       get units() { return policy.units; },
       get api() { return policy.units.api; },
+      /** Factor on the reach of every gun tower (the doctrine NIGHT SHIFT). */
+      get sight() { return policy.terms?.sight ?? 1; },
       setBlock: (x, y, z, id) => this.setBlock(x, y, z, id),
       /** This block is loose rubble from now on. */
       rubble: (x, y, z) => policy.destruction?.debris.note(x, y, z),
@@ -191,17 +193,19 @@ export class StructureSystem {
     // The deploy points of every line stay free to respawn on.
     const reserved = free ? [] : this.policy.lines.lines.flatMap(l => l.def.deploy ?? []);
     const zones = free ? [{ x0: -Infinity, z0: -Infinity, x1: Infinity, z1: Infinity }] : [line.def.buildZone].filter(Boolean);
+    const terms = this.policy.terms, price = buildPrice(kind, terms, cell.z, line.def.post?.z ?? null);
     const check = checkPlacement(kind, cell, facing, {
       block: (x, y, z) => this.engine.world.getBlock(x, y, z),
       solid: (x, y, z) => this.engine.solidAt(x, y, z),
       zones, occupied: (x, y, z) => this.cells.has(cellKey(x, y, z)),
       bodies: this._bodies(), reserved, entries: free ? [] : line.def.spawns,
-      ...(free ? {} : { supply: this.policy.economy.supply, count: k => this.countOn(k, line.n) }),
+      ...(free ? {} : { supply: this.policy.economy.supply, price, count: k => this.countOn(k, line.n),
+        ...(terms?.towers ? { towers: { left: terms.towers - this.gunsOn(line.n) } } : {}) }),
     });
     if (!check.ok) return { ok: false, reason: check.reason, structure: null };
     // Hulls too: turret and crate build hooks write their voxels at once, past sync().
     if (!free && def.block !== null && check.cells.some(([x, y, z]) => this.bodyIn(x, y, z))) return { ok: false, reason: 'body', structure: null };
-    if (!free && !this.policy.economy.spend(def.cost)) return { ok: false, reason: 'supply', structure: null };
+    if (!free && !this.policy.economy.spend(price)) return { ok: false, reason: 'supply', structure: null };
     const now = this.engine.now, building = !instant && this.policy.waves.phase === 'assault';
     const xs = check.cells.map(c => c[0]), zs = check.cells.map(c => c[2]);
     const foundation = check.parts.filter(p => p.level < 0).length;
@@ -211,9 +215,11 @@ export class StructureSystem {
       cells: check.cells, parts: check.parts, def, data: {}, by: by ? String(by.id ?? by) : null,
       bounds: { x0: Math.min(...xs), x1: Math.max(...xs) + 1, z0: Math.min(...zs), z1: Math.max(...zs) + 1 },
       // While building, only the first `placed` cells (bottom up) stand; stages start counting once it is finished.
-      building: building ? { from: now, until: now + (def.buildMs ?? 4000), foundation } : null,
+      building: building ? { from: now, until: now + (def.buildMs ?? 4000) * (terms?.price?.[kind] < 1 ? terms.buildPace ?? 1 : 1), foundation } : null,
       placed: building ? foundation : Infinity,
       solid: new Uint8Array(check.cells.length), gone: new Set(), lost: 0, pending: false, retryAt: 0,
+      // Share of the catalog's price that was paid: repairs and refunds go by it.
+      rate: free ? 1 : price / def.cost,
       wear: 0, hurtAt: -Infinity, standard,
       auditAt: now + AUDIT_MS + (this.next % 8) * 40, module: kindFor(kind),
     };
@@ -242,6 +248,23 @@ export class StructureSystem {
     let count = 0;
     for (const s of this.items.values()) if (s.kind === kind && s.line === n && !s.standard) count++;
     return count;
+  }
+
+  /** Gun towers on line `n`, without standard issue. */
+  gunsOn(n) {
+    let count = 0;
+    for (const s of this.items.values()) if (s.line === n && !s.standard && isGun(s.kind)) count++;
+    return count;
+  }
+
+  /** The door of `s` is no obstacle any more: the Choir walks through it instead of breaking it down. */
+  openPassage(s) {
+    let changed = false;
+    s.parts.forEach((p, i) => {
+      const key = columnKey(s.cells[i][0], s.cells[i][2]);
+      if (p.door && this.columns.get(key) === s) { this.columns.delete(key); changed = true; }
+    });
+    if (changed) this.version++;
   }
 
   _setStage(s, stage) {
@@ -358,13 +381,13 @@ export class StructureSystem {
   /** Price of restoring `s` to full health. */
   repairCost(s) {
     if (!this._settle(s)) return 0;
-    return Math.max(s.gone.size ? 1 : 0, Math.ceil(s.def.cost * INVASION_RULES.repairCostScale * (1 - s.hp / s.maxHp)));
+    return Math.max(s.gone.size ? 1 : 0, Math.ceil(s.def.cost * s.rate * INVASION_RULES.repairCostScale * (1 - s.hp / s.maxHp)));
   }
 
   refundFor(s) {
     if (!this._settle(s)) return 0;
     // Standard issue (fieldworks.js) was never paid for.
-    return s.standard ? 0 : Math.floor(structureWorth(s.kind, s.data.mod) * INVASION_RULES.sellRefund * (s.hp / s.maxHp));
+    return s.standard ? 0 : Math.floor((structureWorth(s.kind, s.data.mod) + s.def.cost * (s.rate - 1)) * INVASION_RULES.sellRefund * (s.hp / s.maxHp));
   }
 
   /** Mount field module `slot` (1 or 2, shared/invasion/tower-mods.js) on a finished gun. It replaces the other one. */

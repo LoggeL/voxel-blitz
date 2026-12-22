@@ -31,6 +31,8 @@ export function create() {
     const pips = node('span', 'vb-inv-report-pips', waves);
     pips.setAttribute('aria-hidden', 'true');
     for (let i = 0; i < model.waves; i++) node('i', i < model.survived ? 'is-done' : '', pips);
+    // The encore (extras/encore) goes on behind the twelve.
+    if (model.extra) node('em', 'vb-inv-report-encore', pips, `+${model.extra} ENCORE`);
     node('strong', 'vb-inv-report-waves-value', waves, model.wavesText);
 
     const stats = node('dl', 'vb-inv-report-stats', section);

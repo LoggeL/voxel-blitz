@@ -4,6 +4,7 @@ import { Scoreboard } from './scoreboard.js';
 import { MODE_TITLES } from './mode-presentation.js';
 import { TEAM_DISPLAY } from '../../../shared/conquest-contract.js';
 import { decodeBreakthrough } from '../../../shared/breakthrough.js';
+import { heldOut, waveTag } from '../../../shared/invasion/extras/encore.js';
 import { conquestMvps, relativeTeam, ticketGraphModel } from './conquest/scoring.js';
 import { ConquestDebrief } from './conquest/debrief.js';
 
@@ -195,9 +196,11 @@ export class MatchResultOverlay {
       const inv = match?.conquest?.invasion;
       if (inv) {
         this.dom.modeLabel.textContent = 'INVASION';
-        if (winner != null) this.dom.detail.textContent = victory ? 'THE LINE HELD' : 'THE IRON CHOIR BROKE THROUGH';
+        const encore = victory ? heldOut(inv) : null;
+        if (encore) this.dom.title.textContent = encore.title;
+        if (winner != null) this.dom.detail.textContent = encore ? encore.detail : victory ? 'THE LINE HELD' : 'THE IRON CHOIR BROKE THROUGH';
         this.dom.score.classList.remove('is-team-score');
-        this.dom.score.textContent = `WAVE ${Math.max(1, inv.wave | 0)} / ${inv.waves | 0}`;
+        this.dom.score.textContent = waveTag(inv, Math.max(1, inv.wave | 0));
       }
     }
     if (mode === 'bastion') {

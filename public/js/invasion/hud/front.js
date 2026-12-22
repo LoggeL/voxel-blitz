@@ -31,7 +31,7 @@ export function frontModel(state) {
   if (!using.size && !closed.size) return null;
   const rows = SIDES.map(s => ({ ...s, state: closed.has(s.side) ? 'closed' : using.has(s.side) ? 'push' : 'quiet', through: closed.get(s.side) ?? 0 }));
   const list = rows.filter(r => r.state === 'push').map(r => r.word).join(' + ');
-  const waves = state.waves | 0;
+  const waves = state.x?.encore?.on ? 0 : state.waves | 0;
   return {
     rows,
     title: assault ? (info?.of > 1 ? `PUSH ${info.n}/${info.of}` : 'PUSH') : 'FIRST PUSH',

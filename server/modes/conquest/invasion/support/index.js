@@ -17,6 +17,7 @@ function landingY(api, x, aimed, z) {
 export function createSupport(policy) {
   const engine = policy.engine;
   const readyAt = new Map();
+  const costOf = rule => Math.round(rule.cost * (policy.terms?.callPrice ?? 1));
   let pending = [], running = [], serial = 0;
   const ctx = {
     engine, policy,
@@ -44,8 +45,8 @@ export function createSupport(policy) {
       if (Math.hypot(player.x - x, player.z - z) > CALL_RANGE) return { ok: false, reason: 'range' };
       const now = engine.now;
       if (now < (readyAt.get(action.id) ?? 0)) return { ok: false, reason: 'cooldown' };
-      if (!policy.economy.spend(rule.cost)) return { ok: false, reason: 'supply' };
-      readyAt.set(action.id, now + rule.cooldownMs);
+      if (!policy.economy.spend(costOf(rule))) return { ok: false, reason: 'supply' };
+      readyAt.set(action.id, now + rule.cooldownMs * (policy.terms?.callPace ?? 1));
       const y = landingY(policy.units.api, x, action.y, z);
       const call = { serial: ++serial, id: action.id, x, y, z,
         yaw: action.yaw / 256 * Math.PI * 2, by: player, at: now + rule.delayMs, data: {} };
@@ -72,7 +73,7 @@ export function createSupport(policy) {
 
     snapshot() {
       const out = {};
-      for (const [id, rule] of Object.entries(SUPPORT_CALLS)) out[id] = { cost: rule.cost, readyAt: Math.round(readyAt.get(id) ?? 0) };
+      for (const [id, rule] of Object.entries(SUPPORT_CALLS)) out[id] = { cost: costOf(rule), readyAt: Math.round(readyAt.get(id) ?? 0) };
       for (const call of running) {
         const row = callFor(call.id)?.row?.(call);
         if (row && out[call.id]) (out[call.id].active ??= []).push(row);

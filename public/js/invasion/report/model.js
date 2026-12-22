@@ -10,7 +10,7 @@ const plural = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
 /** Display rows of a report, or null without one. Unit types come in registry order, destroyed ones only. */
 export function reportModel(report) {
   if (!report || typeof report !== 'object') return null;
-  const waves = count(report.waves), survived = Math.min(waves, count(report.survived));
+  const waves = count(report.waves), survived = count(report.survived), extra = Math.max(0, survived - waves);
   const units = [];
   let hostiles = 0;
   for (const def of UNIT_DEFS) {
@@ -30,7 +30,7 @@ export function reportModel(report) {
   if (trick?.name && TRICK_INDEX[trick.id] !== undefined) style.push({ id: 'trick', label: 'BEST TRICK', value: trickLabel(TRICK_INDEX[trick.id], count(trick.n)), name: String(trick.name) });
   if (rank?.name && RANKS[rank.rank]) style.push({ id: 'rank', label: 'BEST RANK', value: `${RANKS[rank.rank].letter} ${RANKS[rank.rank].word}`, name: String(rank.name) });
   return {
-    waves, survived, wavesText: `${survived} / ${waves}`,
+    waves, survived, extra, wavesText: extra ? `${survived}` : `${survived} / ${waves}`,
     stats: [
       { id: 'titans', label: 'TITANS DESTROYED', value: fmt(count(report.titans)) },
       { id: 'built', label: 'STRUCTURES BUILT', value: fmt(count(report.built)) },

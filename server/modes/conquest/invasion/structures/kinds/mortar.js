@@ -42,7 +42,7 @@ function acquire(s, t, ctx) {
   for (const u of ctx.units.grid.query(t.x, t.z, S.range)) {
     if (!u.alive || u.def.nav === 'air' || ctx.system.arriving(u)) continue;
     const d = Math.hypot(u.x - t.x, u.z - t.z);
-    if (d < S.minRange || d > S.range) continue;
+    if (d < S.minRange || d > S.range * (ctx.sight ?? 1)) continue;
     let value = 0;
     for (const o of ctx.units.grid.query(u.x, u.z, S.radius * 0.8)) {
       if (o.alive && o.def.nav !== 'air') value += o.def.boss ? S.bossValue : S.value[o.def.armor] ?? 1;

@@ -94,7 +94,7 @@ function fixture(wave) {
 
   const downAt = new Map();
   let mothLowest = moth.y;
-  for (let i = 0; i < 400 && policy.phase === 'live'; i++) {
+  for (let i = 0; i < 400 && policy.phase === 'live' && !policy.waves.held; i++) {
     f.step();
     if (moth.alive) mothLowest = moth.y;
     for (const u of [near, mid, far, moth]) if (!u.alive && !downAt.has(u)) downAt.set(u, game.now - t0);
@@ -105,7 +105,7 @@ function fixture(wave) {
   ok(downAt.get(near) >= FINALE.leadMs, 'they stutter before the first one drops');
   ok(downAt.get(far) > 3500 && downAt.get(far) < 4200, `the farthest falls after about 4 s (${Math.round(downAt.get(far))} ms)`);
   ok(mothLowest < GROUND + 4, `a flyer comes down with it (${mothLowest.toFixed(1)})`);
-  eq(policy.waves.phase, 'victory', 'victory follows');
+  ok(policy.waves.held && policy.extras.get('encore').won, 'victory follows: it is booked, and the team is asked GO HOME or ENCORE (x-encore-test.mjs)');
   ok(game.now - t0 >= downAt.get(far) + FINALE.tailMs - 3 * TICK_MS, 'and only after a beat of quiet');
   f.step();
   eq(f.fx('powerdown').map(r => r[1]).sort(), [near, mid, far, moth].map(u => u.n).sort(), 'each collapse is a powerdown');

@@ -8,6 +8,7 @@
 import { unitDef } from '../../../../shared/invasion/units/index.js';
 import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
+import { DOCTRINE_IDS, askedForEncore, inEncore } from '../../../../shared/invasion/extras/encore.js';
 
 const BOSSES = new Set([INVASION_RULES.director.boss, INVASION_RULES.director.miniboss, 'basilica']);
 /** Health marks that are called out, highest first. */
@@ -55,7 +56,7 @@ export class RadioTriggers {
   onState(state, serverNow = null) {
     if (!state || typeof state !== 'object' || typeof state.phase !== 'string') return;
     let prev = this.prev;
-    const next = { phase: state.phase, wave: state.wave | 0, waves: state.waves | 0 || INVASION_RULES.waves,
+    const next = { phase: state.phase, wave: state.wave | 0, waves: state.waves | 0 || INVASION_RULES.waves, encore: inEncore(state),
       front: state.front | 0, lines: (state.lines ?? []).map(l => ({ n: l.n, name: l.name, state: l.state, capture: +l.capture || 0 })) };
     // A rematch in the same room starts over.
     if (prev && next.phase === 'build' && next.wave === 0 && (over(prev.phase) || prev.wave > 0)) {
@@ -77,7 +78,7 @@ export class RadioTriggers {
     }
 
     if (over(next.phase)) {
-      if (!over(prev.phase)) this.say(next.phase, { key: 'outcome', exclusive: true, vars: { wave: next.wave, waves: next.waves } });
+      if (!over(prev.phase)) this.say(next.encore ? 'encore.held' : next.phase, { key: 'outcome', exclusive: true, vars: { wave: next.wave, waves: next.waves } });
       return;
     }
 
@@ -85,10 +86,11 @@ export class RadioTriggers {
     if (next.phase === 'build' && prev.phase === 'assault') {
       const coming = next.wave + 1;
       this.queue.drop(entry => entry.id.startsWith('wave.') || entry.id === 'breach' || entry.id.startsWith('post.'));
-      this.say('wave.clear', { key: `clear:${next.wave}`, vars: { wave: next.wave } });
+      // After the last wave the radio has a better question (encore.ask).
+      if (!askedForEncore(state)) this.say('wave.clear', { key: `clear:${next.wave}`, vars: { wave: next.wave } });
       if (coming <= next.waves) this._intel(coming);
     }
-    if (next.phase === 'build' && Number.isFinite(serverNow) && Number.isFinite(state.phaseEndsAt)) {
+    if (next.phase === 'build' && Number.isFinite(serverNow) && Number.isFinite(state.phaseEndsAt) && !askedForEncore(state)) {
       const seconds = (state.phaseEndsAt - serverNow) / 1000;
       if (seconds <= 10.5 && seconds >= 3 && this.soonFor !== next.wave + 1) {
         this.soonFor = next.wave + 1;
@@ -123,7 +125,7 @@ export class RadioTriggers {
   _waveStart(wave) {
     this.queue.drop(entry => entry.id.startsWith('intel.') || entry.id === 'wave.soon' || entry.id === 'wave.clear');
     const id = `wave.${wave}`;
-    this.say(this.queue.lines[id] ? id : 'wave.generic', { key: `wave:${wave}`, cooldown: 30000, vars: { wave } });
+    this.say(this.queue.lines[id] ? id : wave > 12 ? 'encore.wave' : 'wave.generic', { key: `wave:${wave}`, cooldown: 30000, vars: { wave } });
   }
 
   _intel(wave) {
@@ -228,6 +230,8 @@ export class RadioTriggers {
         if (!BOSSES.has(id)) break;
         this.queue.drop(e => e.key.startsWith(`boss.hp:${id}`) || e.key === `sight:${id}` || (id === 'cathedral' && e.id.startsWith('boss.cathedral.')));
         this.say(`boss.${id}.down`, { key: `boss.down:${id}`, cooldown: 15000 });
+        // In the encore she has sisters, and each one is announced.
+        if (prev.encore) { this.bosses.delete(id); this.sighted.delete(id); }
         break;
       }
       // [band, what, leader, x, y, z, units]: only what the squad can act on.
@@ -239,6 +243,11 @@ export class RadioTriggers {
       // The style meter (extras/overkill/): somebody has all stops out, or the whole line has.
       case 'x_overkill_stops': this.say('overkill.stops', { key: 'overkill', cooldown: 150000 }); break;
       case 'x_overkill_tutti': this.say('overkill.tutti', { key: 'overkill.tutti', cooldown: 60000 }); break;
+      // The extra `encore`: [vote, kind, ms], [doctrine, index, votes, of], [go, wave, votes, of].
+      case 'x_encore_vote': this.say(entry[1] ? 'encore.ask' : 'doctrine.ask', { key: 'encore:ask' }); break;
+      case 'x_encore_doctrine': if (DOCTRINE_IDS[entry[1]]) this.say(`doctrine.${DOCTRINE_IDS[entry[1]]}`, { key: 'encore:doctrine' }); break;
+      case 'x_encore_go': this.say('encore.go', { key: 'encore:go' }); break;
+      case 'x_encore_scorch': this.say('doctrine.scorch', { key: 'encore:scorch' }); break;
       default: break;
     }
   }
