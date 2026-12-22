@@ -164,8 +164,9 @@ function turnBack(u) {
 export default {
   spawn(u, api) {
     const d = u.data;
-    d.home = { x: u.x, z: u.z };
-    d.trail = [{ x: u.x, z: u.z }];
+    d.home ??= { x: u.x, z: u.z };
+    d.trail = [{ ...d.home }];
+    if (dist2(u, d.home) > T.crumb) d.trail.push({ x: u.x, z: u.z });
     d.loot ??= 0;
     d.grabs = 0;
     d.tried = new Set();

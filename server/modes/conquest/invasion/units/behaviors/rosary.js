@@ -22,7 +22,7 @@ export const ROSARY = Object.freeze({
   ram: Object.freeze({ everyMs: 1500, knockMs: 95, damage: 62, light: 3.2, back: 2.6 }),
   bowl: Object.freeze({ damage: 20, perSpeed: 2.2, knockback: 9, againMs: 1100, reach: 0.55 }),
   strike: Object.freeze({ sight: 19, min: 5, windupMs: 750, speed: 9.5, runMs: 1900, everyMs: 6500 }),
-  coil: Object.freeze({ sight: 15, gap: 1.15, speed: 5.2, squeezeSpeed: 1.3, dps: 48, everyMs: 250, mostMs: 14000, againMs: 20000 }),
+  coil: Object.freeze({ sight: 15, gap: 1.15, speed: 5.2, squeezeSpeed: 1.3, dps: 24, everyMs: 250, mostMs: 14000, againMs: 20000 }),
   loose: Object.freeze({ speed: 8.6, minMs: 3600, spreadMs: 1800, drag: 0.55, units: 170, structure: 230, againMs: 700 }),
   dazed: Object.freeze({ ms: 3000, least: 3 }),
   burst: Object.freeze({ radius: 3.2, damage: 34, units: 130, structureDamage: 160, gapMs: 130 }),

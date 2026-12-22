@@ -80,12 +80,13 @@ export function create(policy) {
       plant = null;
     },
 
-    /** inv:debug:x:bestiary_plant | _coins | _tithe (loaded, 20 m in front of the player) */
+    /** inv:debug:x:bestiary_plant | _coins | _tithe (loaded, on its way past the player) | _crate | _bags (a posed MIMIC); 6 to 14 m in front of the player */
     debug([what], player) {
       if (what === 'plant') { plant = { left: 1, placed: 0, at: policy.now }; return { ok: true }; }
-      const x = player.x - Math.sin(player.yaw) * 14, z = player.z - Math.cos(player.yaw) * 14;
+      const far = what === 'crate' || what === 'bags' ? 6 : 14, x = player.x - Math.sin(player.yaw) * far, z = player.z - Math.cos(player.yaw) * far;
+      if (far === 6) return { ok: !!policy.units.spawn('mimic', x, player.y, z, { force: true, yaw: player.yaw + Math.PI + 0.25, elite: false, data: { posed: true, bags: what === 'bags' } }) };
       if (what === 'coins') { for (let i = 0; i < 8; i++) coins.drop(x, player.y, z, 10); return { ok: true }; }
-      if (what === 'tithe') return { ok: !!policy.units.spawn('tithe', x, player.y, z, { force: true, data: { loot: 160 } }) };
+      if (what === 'tithe') return { ok: !!policy.units.spawn('tithe', x, player.y, z, { force: true, data: { loot: 160, home: { x: x - Math.sin(player.yaw + 1.2) * 60, z: z - Math.cos(player.yaw + 1.2) * 60 } } }) };
       return { ok: false, reason: 'arg' };
     },
 

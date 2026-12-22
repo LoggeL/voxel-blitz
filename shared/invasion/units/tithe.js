@@ -11,7 +11,7 @@ export default Object.freeze({
   id: 'tithe',
   name: 'TITHE',
   armor: 'light',
-  hp: 420,
+  hp: 620,
   speed: 5.4,
   radius: 0.65,
   height: 1.9,
