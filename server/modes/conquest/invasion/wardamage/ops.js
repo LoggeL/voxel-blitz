@@ -32,6 +32,22 @@ function hash01(x, z, seed) {
 /** Patchy 0..1 field: the same for neighbouring cells, so bites and burns come in clumps. */
 const patch = (x, y, z, seed, size) => hash01(Math.floor(x / size) + Math.floor(y / size) * 7919, Math.floor(z / size), seed);
 
+const SCORE_STEPS = 4096;
+/**
+ * Indices of `found` by falling `score`, equal within 1/4096 of its range. A big stage finds ten thousand cells:
+ * a comparator sort of those took milliseconds of one tick.
+ */
+function highestFirst(found) {
+  let lo = Infinity, hi = -Infinity;
+  for (const { score } of found) { if (score < lo) lo = score; if (score > hi) hi = score; }
+  const scale = hi > lo ? (SCORE_STEPS - 1) / (hi - lo) : 0, starts = new Int32Array(SCORE_STEPS + 1), order = new Int32Array(found.length);
+  const step = i => Math.floor((hi - found[i].score) * scale);
+  for (let i = 0; i < found.length; i++) starts[step(i) + 1]++;
+  for (let k = 1; k <= SCORE_STEPS; k++) starts[k] += starts[k - 1];
+  for (let i = 0; i < found.length; i++) order[starts[step(i)]++] = i;
+  return order;
+}
+
 /** Burnt counterpart of `id`, of the same or a stronger material class, or null when fire changes nothing. */
 function burnt(id, kind) {
   if (kind === 1) return id === SCORCHED_EARTH ? null : SCORCHED_EARTH;
@@ -231,10 +247,10 @@ export function createWarOps({ policy, engine, rules, stats }) {
     if (!share) return;
     const found = yield* collect(clampBox(rawBox), (x, y, z, id) => (standKind(x, y, z, id) === 2 && exposed(x, y, z)
       ? { x, y, z, score: y + patch(x, 0, z, seed, 3) * 4 + hash01(x + y * 131, z, seed ^ 0x51) * 1.5 } : null));
-    found.sort((a, b) => b.score - a.score);
+    const order = highestFirst(found);
     const removed = [];
     for (let i = 0, n = Math.round(found.length * share); i < n; i++) {
-      const { x, y, z } = found[i];
+      const { x, y, z } = found[order[i]];
       yield* room();
       const id = block(x, y, z);
       if (!solid(id) || protectedCell(x, y, z, id)) continue;
@@ -250,10 +266,10 @@ export function createWarOps({ policy, engine, rules, stats }) {
       if (engine.world.shapeAt?.(x, y, z) || !exposed(x, y, z) || burnt(id, standKind(x, y, z, id)) === null) return null;
       return { x, y, z, score: patch(x, y, z, seed, 4) + hash01(x + y * 131, z, seed ^ 0x77) * 0.6 };
     });
-    found.sort((a, b) => b.score - a.score);
+    const order = highestFirst(found);
     const removed = [];
     for (let i = 0, n = Math.round(found.length * share); i < n; i++) {
-      const { x, y, z } = found[i];
+      const { x, y, z } = found[order[i]];
       yield* room();
       const id = block(x, y, z);
       if (!solid(id) || protectedCell(x, y, z, id)) continue;

@@ -34,8 +34,11 @@ export class Stragglers {
   }
 
   get active() {
-    const waves = this.policy.waves, alive = this.policy.units.mobileCount;
-    return waves?.phase === 'assault' && waves.queue.length === 0 && alive > 0 && alive <= S.count;
+    const waves = this.policy.waves;
+    // Asked for every unit of a tick: count them only once nothing is left to enter.
+    if (waves?.phase !== 'assault' || waves.queue.length) return false;
+    const alive = this.policy.units.mobileCount;
+    return alive > 0 && alive <= S.count;
   }
 
   /** `match.conquest.invasion.stragglers`: how many are left at the end of a wave, else 0. */
