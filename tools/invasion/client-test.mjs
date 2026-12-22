@@ -27,7 +27,7 @@ console.error = (...args) => { errors.push(args.map(String).join(' ')); };
 const onlyAt = process.argv.indexOf('--only');
 const ONLY = onlyAt >= 0 ? process.argv[onlyAt + 1] : null;
 if (ONLY && !UNIT_IDS.includes(ONLY)) throw new Error(`unknown unit ${ONLY}`);
-assert.equal(UNIT_IDS.length, 30);
+assert.equal(UNIT_IDS.length, 31);
 assert.deepEqual(Object.keys(UNIT_MODELS).sort(), [...UNIT_IDS].sort(), 'one model per unit def');
 const { material } = createUnitMaterial();
 const poser = new Poser();
@@ -38,7 +38,7 @@ for (const id of ONLY ? [ONLY] : UNIT_IDS) {
   const group = new THREE.Group();
   const type = new UnitType(def, model, material, group);
   // The modular heavies carry each breakable part (tracks, sponsons, cannons) as a part of its own.
-  const budget = { cathedral: 40, basilica: 24, plowshare: 24, abbot: 21, organist: 18, cantor: 18, deacon: 18, templar: 18 }[id] ?? 16;
+  const budget = { cathedral: 40, basilica: 24, refectory: 24, plowshare: 24, abbot: 21, organist: 18, cantor: 18, deacon: 18, templar: 18 }[id] ?? 16;
   if (type.parts.length > budget) problems.push(`${id}: ${type.parts.length} parts (budget ${budget})`);
   let triangles = 0, weakVertices = [];
   for (const part of type.parts) {
@@ -50,7 +50,7 @@ for (const id of ONLY ? [ONLY] : UNIT_IDS) {
       if (surf.getW(i) > 1.5 && surf.getW(i) < 2.5) weakVertices.push([position.getX(i), position.getY(i), position.getZ(i)]);
     }
   }
-  if (triangles > (id === 'cathedral' || id === 'basilica' ? 40000 : 12000)) problems.push(`${id}: ${triangles} triangles`);
+  if (triangles > (['cathedral', 'basilica', 'refectory'].includes(id) ? 40000 : 12000)) problems.push(`${id}: ${triangles} triangles`);
 
   // Bounds against the zones: same height, every zone holds model volume, weak zones hold core material.
   const bounds = type.bounds, top = Math.max(...def.zones.map(z => z.max[1]));

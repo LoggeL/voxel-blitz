@@ -82,7 +82,9 @@ export function installDamage(kit) {
       }
       const reach = Math.min(range, d + 40);
       const wall = raycastVoxels(engine.solidAt, o[0], o[1], o[2], dx, dy, dz, reach);
-      const wallT = wall ? wall.t : reach;
+      let wallT = wall ? wall.t : reach;
+      const hall = kit.hall(o[0], o[1], o[2], o[0] + dx * wallT, o[1] + dy * wallT, o[2] + dz * wallT);
+      if (hall !== null) wallT *= hall;
       const hull = engine.vehicles?.rayHit?.(o, [dx, dy, dz], wallT, null) ?? null;
       const limit = hull ? Math.max(hull.distance, Math.min(hull.exit ?? hull.distance, wallT)) : wallT;
       let victim = null, t = limit;
@@ -103,7 +105,7 @@ export function installDamage(kit) {
         engine.vehicles.damage(hull.id, damage, u.body, { cls: boltClass(hull.vehicle, 'mg'), point: end });
       } else {
         end = at(wallT);
-        const s = wall ? structures().atCell(wall.x, wall.y, wall.z) : null;
+        const s = wall && hall === null ? structures().atCell(wall.x, wall.y, wall.z) : null;
         if (s) structures().damage(s.id, damage, u);
       }
       // Opt in: a spray that misses still rattles the soldiers it passes (shared with player fire).

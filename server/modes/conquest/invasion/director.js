@@ -186,9 +186,11 @@ export class Director {
 
   _plan(wave) {
     // Seeded per wave: the forecast of the build phase names the sides the assault will use.
-    return planWave(wave, this.policy.humanCount(), mulberry32(this.seed + wave * 7919), {
+    const plan = planWave(wave, this.policy.humanCount(), mulberry32(this.seed + wave * 7919), {
       allies: this.policy.allyCount?.() ?? 0, budget: this.policy.difficultyRules?.budget ?? 1, spec: this._spec(wave),
     });
+    this.policy.extras?.call('onPlan', plan);
+    return plan;
   }
 
   /** The field is quiet and nothing is planned until somebody calls resume() or finish(): the vote after the last wave. */

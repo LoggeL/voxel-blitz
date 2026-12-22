@@ -53,6 +53,7 @@ const _m = new THREE.Matrix4();
 const _v = new THREE.Vector3();
 const _frustum = new THREE.Frustum();
 const _sphere = new THREE.Sphere();
+const _span = { A: null, B: null, k: 1 };
 const _hole = { x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0 };
 
 /** The read-only record handed to pose() and frame(); one instance, refilled per unit. */
@@ -60,7 +61,7 @@ function createPoseInput() {
   return {
     state: 0, stateTime: 0, speed: 0, vy: 0, walk: 0, aimYaw: 0, aimPitch: 0, hp: 1, parts: 0, seed: 0,
     yaw: 0, x: 0, y: 0, z: 0, mot: null, shotTime: Infinity, hitTime: Infinity, age: 0, dist: 0,
-    def: null, n: 0, id: '', flags: 0, data: null, tilt: null, _bits: null,
+    def: null, n: 0, id: '', flags: 0, data: null, tilt: null, lean: null, _bits: null,
     lost(zoneId) { const bit = this._bits?.get(zoneId); return bit !== undefined && (this.parts >> bit & 1) === 1; },
   };
 }
@@ -149,12 +150,14 @@ export class UnitView {
       const s = samples.length >= SAMPLES ? samples.shift() : {};
       s.t = t; s.x = d.x; s.y = d.y; s.z = d.z; s.yaw = d.yaw; s.state = d.state; s.hp = d.hp; s.parts = d.parts;
       s.aimYaw = d.aimYaw; s.aimPitch = d.aimPitch;
+      if (d.lean) { s.roll = d.roll; s.pitch = d.pitch; s.drop = d.drop; }
       samples.push(s);
     }
     for (const unit of this.units.values()) if (!unit.seen && unit.goneAt === null) unit.goneAt = t;
   }
 
-  _sample(unit, rt, dt) {
+  /** The two rows around `rt` and how far it is from the first to the second, into _span. */
+  _between(unit, rt) {
     const samples = unit.samples, last = samples.length - 1;
     let b = last;
     while (b > 0 && samples[b - 1].t > rt) b--;
@@ -165,6 +168,26 @@ export class UnitView {
       // Past the newest row: extend the last segment a little, then hold.
       k = unit.goneAt === null && b === last && B.t > A.t ? 1 + Math.min(rt - B.t, EXTRAPOLATE_MS) / (B.t - A.t) : 1;
     }
+    _span.A = A; _span.B = B; _span.k = k;
+    return _span;
+  }
+
+  _lean(out, A, B, k) {
+    out.roll = A.roll + (B.roll - A.roll) * k; out.pitch = A.pitch + (B.pitch - A.pitch) * k; out.drop = A.drop + (B.drop - A.drop) * k;
+    return out;
+  }
+
+  /** Where the body of a unit with `lean` is drawn at `rt`: { x, y, z, yaw, roll, pitch, drop }; null without rows. */
+  poseAt(unit, rt, out) {
+    if (!(unit.samples.at(-1)?.drop >= 0)) return null;
+    const { A, B, k } = this._between(unit, rt), kc = Math.min(1, k);
+    out.x = A.x + (B.x - A.x) * k; out.y = A.y + (B.y - A.y) * k; out.z = A.z + (B.z - A.z) * k;
+    out.yaw = A.yaw + wrap(B.yaw - A.yaw) * kc;
+    return this._lean(out, A, B, kc);
+  }
+
+  _sample(unit, rt, dt) {
+    const { A, B, k } = this._between(unit, rt);
     const x = A.x + (B.x - A.x) * k, y = A.y + (B.y - A.y) * k, z = A.z + (B.z - A.z) * k;
     const kc = Math.min(1, k);
     if (unit.present && dt > 0) {
@@ -182,6 +205,7 @@ export class UnitView {
     unit.yaw = A.yaw + wrap(B.yaw - A.yaw) * kc;
     unit.aimYaw = wrap(A.aimYaw + wrap(B.aimYaw - A.aimYaw) * kc - unit.yaw);
     unit.aimPitch = A.aimPitch + wrap(B.aimPitch - A.aimPitch) * kc;
+    if (B.drop !== undefined) this._lean(unit.lean ??= {}, A, B, kc);
     const src = rt >= B.t ? B : A;
     if (src.state !== unit.state) { unit.state = src.state; unit.stateSince = src.t; }
     // Before the new mask is stored: the debris is posed with the part still attached.
@@ -223,7 +247,7 @@ export class UnitView {
     u.seed = unit.seed; u.yaw = unit.yaw; u.x = unit.x; u.y = unit.y; u.z = unit.z;
     u.shotTime = this.clock - unit.shotAt; u.hitTime = this.clock - unit.hitAt;
     u.age = unit.born === null ? 0 : this.clock - unit.born; u.dist = dist;
-    u.def = size > 1 ? unit.type?.def ?? unit.def : unit.def; u.n = unit.n; u.id = unit.id; u.data = unit.data; u._bits = unit.type?.zoneBits ?? null; u.mot = unit.mot ?? null; u.flags = unit.flags | 0; u.tilt = unit.tilt ?? null;
+    u.def = size > 1 ? unit.type?.def ?? unit.def : unit.def; u.n = unit.n; u.id = unit.id; u.data = unit.data; u._bits = unit.type?.zoneBits ?? null; u.lean = unit.lean ?? null; u.mot = unit.mot ?? null; u.flags = unit.flags | 0; u.tilt = unit.tilt ?? null;
     return u;
   }
 
@@ -250,7 +274,9 @@ export class UnitView {
         continue;
       }
       if (rt < samples[0].t - 250) { unit.visible = false; continue; }
-      this._sample(unit, rt, step);
+      // `pin`: this frame's rider already moved with the body at that time (extras/strider/deck.js).
+      this._sample(unit, unit.pin ?? rt, step);
+      unit.pin = null;
       if (unit.born === null) unit.born = this.clock;
       const type = unit.type;
       if (!type) continue;
@@ -272,7 +298,7 @@ export class UnitView {
       this.damage.resolve(unit, type);
       this._plates(unit, type, fresh);
       // The struck part lights up, the rest of the body only a little.
-      const flash = u.hitTime < FLASH_S ? (1 - u.hitTime / FLASH_S) * 0.8 : 0, struck = unit.hitPart;
+      const flash = u.hitTime < FLASH_S ? (1 - u.hitTime / FLASH_S) * (type.model.flash ?? 0.8) : 0, struck = unit.hitPart;
       const scorch = (1 - unit.hp) * 0.34 + (unit.scale > 1 ? ELITE_FLAG : 0), glow = boost * this.poser.all, burn = unit.burn;
       const lod = dist > LOD_FROM ? dist * LOD_RATIO / (unit.scale || 1) : 0;
       for (let i = 0; i < type.parts.length; i++) {

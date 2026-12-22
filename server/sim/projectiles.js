@@ -167,7 +167,7 @@ function bounceImpact(ctx, cast, contact, type) {
  * The smooth ground rides along as .groundField (stepGrenade bounces off it).
  */
 function grenadeSolid(ctx, ignoreId = null) {
-  const solidAt = (x, y, z) => voxelPoint(ctx, x, y, z) || !!ctx.vehicles?.hullContains?.(x, y, z, ignoreId);
+  const solidAt = (x, y, z) => voxelPoint(ctx, x, y, z) || !!ctx.vehicles?.hullContains?.(x, y, z, ignoreId) || ctx.deckHolds?.(x, y, z) === true;
   solidAt.groundField = () => (ctx.solidAt ?? ctx.getBlock)?.groundField?.() ?? null;
   return solidAt;
 }

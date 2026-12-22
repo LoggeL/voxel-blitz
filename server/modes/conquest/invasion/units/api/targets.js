@@ -67,7 +67,10 @@ export function installTargets(kit) {
     return false;
   };
 
-  Object.assign(kit, { soldierTarget, structureTarget, hostiles, aimHeight, alive, LOS_CANDIDATES });
+  /** The hall of a walking REFECTORY in the way (extras/strider): where the segment enters it, 0..1, or null. */
+  const hall = (...segment) => policy.extras?.get('strider')?.covers(...segment) ?? null;
+
+  Object.assign(kit, { hall, soldierTarget, structureTarget, hostiles, aimHeight, alive, LOS_CANDIDATES });
 
   Object.assign(api, {
     objective() { return policy.lines.objective(); },
@@ -117,6 +120,7 @@ export function installTargets(kit) {
       const dx = x - ex, dy = y - ey, dz = z - ez, d = Math.hypot(dx, dy, dz);
       if (d < 0.5) return true;
       if (engine.projectiles?.smoke?.blocksSight?.([ex, ey, ez], [x, y, z], engine.now)) return false;
+      if (kit.hall(ex, ey, ez, x, y, z) !== null) return false;
       return !raycastVoxels(engine.solidAt, ex, ey, ez, dx / d, dy / d, dz / d, d - 0.3);
     },
 

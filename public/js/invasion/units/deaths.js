@@ -292,7 +292,7 @@ export class Deaths {
     const byIndex = new Map(), parts = [];
     for (const i of list) {
       const part = type.parts[i];
-      if (part.ghost || (crowded && list.length > 5 && type.bySize.indexOf(i) > 4)) continue;
+      if (part.ghost || (!piece && type.model.shatters?.includes(part.name)) || (crowded && list.length > 5 && type.bySize.indexOf(i) > 4)) continue;
       const b = rigid.add(part.geometry.boundingBox, type.world[i], fate.ground ?? unit.y);
       b.type = type; b.i = i; b.size = part.radius * size;
       b.lit = how === 'burst' || piece ? 1 : Math.min(1, view.poser.all * view.poser.g[i]);

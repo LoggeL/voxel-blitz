@@ -11,7 +11,7 @@ import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
 import { DOCTRINE_IDS, askedForEncore, inEncore } from '../../../../shared/invasion/extras/encore.js';
 import { isPosed } from '../../../../shared/invasion/extras/bestiary.js';
 
-const BOSSES = new Set([INVASION_RULES.director.boss, INVASION_RULES.director.miniboss, 'basilica']);
+const BOSSES = new Set([INVASION_RULES.director.boss, INVASION_RULES.director.miniboss, 'basilica', 'refectory']);
 /** Health marks that are called out, highest first. */
 const HEALTH_MARKS = {
   abbot: [[0.5, 'boss.abbot.half'], [0.2, 'boss.abbot.low']],
@@ -251,6 +251,11 @@ export class RadioTriggers {
         this.say(n >= 10 ? 'bertha.toll.many' : n > 0 ? 'bertha.toll.some' : 'bertha.toll.none', { key: 'bertha.toll', cooldown: 5000, vars: n ? { n } : {} });
         break;
       }
+      // The walking kitchen (extras/strider): down on its knees, the first tray, the boiler set off from its roof.
+      case 'custom': if (entry[3] === 'kneel' && unitDef(entry[2])?.id === 'refectory') this.say('boss.refectory.kneel', { key: 'refectory.kneel', cooldown: 25000 });
+        else if (entry[3] === 'serve' && entry[4] === 0) this.say('boss.refectory.serve', { key: 'refectory.serve', cooldown: 90000 });
+        break;
+      case 'x_strider_blow': this.say('boss.refectory.blow', { key: 'refectory.blow', cooldown: 10000 }); break;
       case 'reserves': this.say('reserves', { key: 'reserves', cooldown: 60000 }); break;
       case 'ally': this._ally(entry); break;
       // The style meter (extras/overkill/): somebody has all stops out, or the whole line has.

@@ -153,6 +153,8 @@ export function createSimulationContexts(engine) {
     damageBlock: (x, y, z, type, damage, cause = null, impact = null) => damageBlock(x, y, z, type, damage, combat, cause, impact),
     // Every blast reaches the mode (Conquest wears the Iron Bridge supports down).
     onBlast: (origin, blast) => engine.mode?.onBlast?.(origin, blast),
+    // Invasion: what is thrown lands on the roof of a walking REFECTORY (extras/strider).
+    deckHolds: (x, y, z) => engine.mode?.policy?.extras?.get?.('strider')?.holds(x, y, z) ?? false,
     // Invasion: true when a fabricator's shield dome set this projectile off on its way.
     guardProjectile: (projectile, seconds) => engine.mode?.policy?.outposts?.guard(projectile, seconds) ?? false,
   };

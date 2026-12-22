@@ -31,6 +31,7 @@ export const PROFILES = Object.freeze({
   organist: P(4.5, 'walk', 1.25, 'servo', 82, 210, { pipes: true }),
   cathedral: P(10, 'boss', 3.3, 'servo', 41, 430, { pipes: true, bell: true }),
   basilica: P(8, 'treads', 0, 'treads', 38, 380),
+  refectory: P(8, 'treads', 0, 'turbine', 46, 380),
   vigil: P(1.6, 'walk', 1, 'servo', 240, 60),
   aegis: P(2.2, 'walk', 1, 'servo', 96, 45),
   bulwark: P(1.8, 'walk', 1, 'servo', 210, 55),

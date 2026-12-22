@@ -74,7 +74,7 @@ export function createTrample(site) {
   function trample(u, shared) {
     const rules = TRAMPLE_RULES, size = u.def.radius;
     const reach = size + 0.8;
-    const y0 = Math.floor(u.y + 0.01), y1 = y0 + Math.min(Math.ceil(u.def.height), size >= 4 ? 9 : 5) - 1;
+    const y0 = Math.floor(u.y + (u.lean?.drop ?? 0) + 0.01), y1 = y0 + Math.min(Math.ceil(u.def.height), size >= 4 ? 9 : 5) - 1;
     let left = rules.editsPerUnit * (size >= 4 ? 3 : 1), kind = -1, at = null, masonry = false;
     for (let z = Math.floor(u.z - reach); z <= Math.floor(u.z + reach) && left > 0; z++) {
       for (let x = Math.floor(u.x - reach); x <= Math.floor(u.x + reach) && left > 0; x++) {

@@ -31,6 +31,7 @@ export const GAITS = {
   abbot: { tracked: true },
   plowshare: { tracked: true },
   basilica: { tracked: true },
+  refectory: { stride: 3.6, own: true, feet: [[0, 0, 0], [0.5, 0, 0]] },
 };
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);

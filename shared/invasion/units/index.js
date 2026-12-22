@@ -29,8 +29,9 @@ import pod from './pod.js';
 import tithe from './tithe.js';
 import rosary from './rosary.js';
 import mimic from './mimic.js';
+import refectory from './refectory.js';
 
-export const UNIT_DEFS = Object.freeze([mite, acolyte, scythe, moth, bellringer, warden, hound, cantor, deacon, sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason, candle, zealot, templar, aegis, bulwark, pod, tithe, rosary, mimic]);
+export const UNIT_DEFS = Object.freeze([mite, acolyte, scythe, moth, bellringer, warden, hound, cantor, deacon, sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason, candle, zealot, templar, aegis, bulwark, pod, tithe, rosary, mimic, refectory]);
 export const UNIT_IDS = Object.freeze(UNIT_DEFS.map((def) => def.id));
 const CODES = new Map(UNIT_IDS.map((id, code) => [id, code]));
 

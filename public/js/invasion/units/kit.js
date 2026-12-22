@@ -8,6 +8,8 @@
  *   part named like the zone breaks off, if there is one.
  *   motion: optional tuning of the layer on top of the pose (weight, hits, planted feet, cross-fades): motion.js. Name
  *   the legs there and the feet stay on the ground; rig.js has the solvers for legs and arms.
+ *   flash: optional strength of the hit flash (default 0.8).
+ *   shatters: optional names of parts that leave no wreck of their own.
  *   deathTime: seconds the DYING pose plays before the unit breaks apart (default: view.js).
  *
  * Model space: metres, origin at ground contact under the unit's centre, +Y up, forward -Z,

@@ -1,4 +1,4 @@
-// Boss entrances. The first time an ABBOT, a BASILICA or the CATHEDRAL appears in a match, the light dips for a
+// Boss entrances. The first time an ABBOT, a BASILICA, a REFECTORY or the CATHEDRAL appears in a match, the light dips for a
 // moment, embers rise where it came in, the ground thumps and the HUD banner names it (ctx.announce).
 // Presentation only: no camera moves beyond the shared shake bus, no input capture, nothing sent.
 //
@@ -11,6 +11,7 @@ import { bossModel } from '../hud/model.js';
 export const ENTRANCES = Object.freeze({
   abbot: Object.freeze({ seconds: 3.6, dim: 0.42, embers: 70, thumps: [0, 0.7, 1.4], shake: 0.5, reach: 150 }),
   basilica: Object.freeze({ seconds: 4.6, dim: 0.52, embers: 120, thumps: [0, 0.8, 1.6, 2.4], shake: 0.6, reach: 230 }),
+  refectory: Object.freeze({ seconds: 4.8, dim: 0.48, embers: 110, thumps: [0, 0.9, 1.8, 2.7], shake: 0.6, reach: 230 }),
   cathedral: Object.freeze({ seconds: 5.2, dim: 0.58, embers: 150, thumps: [0, 0.9, 1.8, 2.7], shake: 0.68, reach: 260 }),
 });
 
