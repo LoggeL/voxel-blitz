@@ -5,7 +5,7 @@
 import * as THREE from '../../../vendor/three.module.js';
 import { RELICS, launchPipe, sawSpeed, steerPipe } from '../../../../../shared/invasion/extras/relics.js';
 import { geo } from '../../units/kit.js';
-import { buildRelic, hangChain } from './forge.js';
+import { buildRelic, hangChain, lightMaterial } from './forge.js';
 
 const ROCKETS = 60, WAVES = 4;
 const FORWARD = new THREE.Vector3(0, 0, -1);
@@ -21,7 +21,6 @@ export function createFlight(ctx, forge) {
   ctx.fx?.registerStyle?.('relic', { color: '#ffb347', width: 3.4, len: 4, blast: 'rocket' });
   ctx.fx?.registerStyle?.('relicChord', { color: '#ffcf70', width: 3, len: 10, blast: 'shell' });
   const materials = {
-    wave: new THREE.MeshBasicMaterial({ color: 0xffb04a, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }),
     flame: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff8a2a).multiplyScalar(1.8), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
   };
   const sound = (name, at, options) => ctx.sound?.(name, at, options);
@@ -63,16 +62,9 @@ export function createFlight(ctx, forge) {
   }
 
   // ---------------------------------------------------------------- the toll
-  const wall = (() => {
-    const geometry = new THREE.CylinderGeometry(1, 0.94, 1, 72, 5, true);
-    geometry.translate(0, 0.5, 0);
-    const position = geometry.getAttribute('position'), color = new Float32Array(position.count * 3);
-    for (let i = 0; i < position.count; i++) color.fill((1 - position.getY(i)) ** 2.4, i * 3, i * 3 + 3);
-    geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
-    return geometry;
-  })();
+  const wall = new THREE.CylinderGeometry(1, 0.94, 1, 72, 1, true).translate(0, 0.5, 0);
   const waves = Array.from({ length: WAVES }, () => {
-    const rings = [0, 1].map(() => { const mesh = new THREE.Mesh(wall, materials.wave.clone()); mesh.userData.noShadow = true; mesh.renderOrder = 4; mesh.visible = false; root.add(mesh); return mesh; });
+    const rings = [0, 1].map(() => { const mesh = new THREE.Mesh(wall, lightMaterial(0xffb04a, 2.2)); mesh.userData.noShadow = true; mesh.renderOrder = 4; mesh.visible = false; root.add(mesh); return mesh; });
     return { rings, t: 9, x: 0, y: 0, z: 0, dust: 0 };
   });
   function toll(x, y, z) {
@@ -96,7 +88,8 @@ export function createFlight(ctx, forge) {
         ring.visible = fade > 0;
         ring.position.set(w.x, w.y - 0.15, w.z);
         ring.scale.set(rr, (i ? 0.9 : 2.1) * (1 - 0.55 * k) + 0.25, rr);
-        ring.material.opacity = fade * (i ? 0.5 : 0.95);
+        // It is born under the clapper and only shows once it is past the one who struck.
+        ring.material.uniforms.uOpacity.value = fade * (i ? 0.5 : 1) * Math.min(1, Math.max(0, (rr - 1.4) / 2));
       });
       // Earth jumps where the front passes.
       w.dust -= dt;
@@ -145,8 +138,8 @@ export function createFlight(ctx, forge) {
         _d.set(r.dx, r.dy, r.dz);
         _q.setFromUnitVectors(FORWARD, _d);
         bodies.setMatrixAt(n, _m.compose(_v.set(r.x, r.y, r.z), _q, _s.set(1, 1, 1)));
-        const f = 0.12 + Math.random() * 0.05;
-        flames.setMatrixAt(n++, _m.compose(_v.set(r.x - r.dx * 0.42, r.y - r.dy * 0.42, r.z - r.dz * 0.42), _q, _s.set(f, f, f * 3.4)));
+        const f = 0.06 + Math.random() * 0.025;
+        flames.setMatrixAt(n++, _m.compose(_v.set(r.x - r.dx * 0.5, r.y - r.dy * 0.5, r.z - r.dz * 0.5), _q, _s.set(f, f, f * 5)));
         r.trail -= dt;
         if (r.trail <= 0) {
           r.trail = 0.035;

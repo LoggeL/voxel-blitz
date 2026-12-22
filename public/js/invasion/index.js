@@ -11,6 +11,7 @@
  * MODULES
  * Each system lives in its own file and exports `create(ctx)`, which returns an object with any of
  *   update(dt, frame)        per rendered frame, after the units were posed
+ *   avatars(dt)              per rendered frame, after the roster posed the soldiers
  *   onEvent(entry)           one inv_fx entry: [kind, ...args] (kinds: see docs/pve-invasion-contract.md)
  *   onGameEvent(event)       every other gameplay event (hit, kill, die, ...), as main.js receives it
  *   onState(state, match)    after every snapshot; state = match.conquest.invasion, or null
@@ -243,6 +244,10 @@ export function createInvasionClient(app) {
       frame.self = app.selfRow;
       units.update(dt, viewFrame);
       for (const entry of modules) guard(entry, 'update', dt, frame);
+    },
+    /** The roster has posed every soldier for this frame: whoever holds something else takes it up now (hook `avatars`). */
+    afterAvatars(dt) {
+      if (!disposed) for (const entry of modules) guard(entry, 'avatars', dt);
     },
     aimTargets() {
       return disposed ? null : units.aimTargets();

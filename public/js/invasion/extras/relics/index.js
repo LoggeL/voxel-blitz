@@ -300,13 +300,13 @@ export function create(ctx) {
       if (entry[0] === 'refused' && mine(entry[1])) { my.refused = entry[3]; return; }
       if (typeof entry[0] === 'string' && entry[0].startsWith('x_relics_')) EVENTS[entry[0].slice(9)]?.(entry);
     },
+    avatars(dt) { carriers.update(dt); },
     update(dt, { serverTime, camera }) {
       clock += dt;
-      if (!own && !hands?.relic && !field.rows.size && !flight.busy()) { if (ctx.input?.handsTaken) ctx.input.setHandsTaken(false); card.render(null); carriers.update(dt); return; }
+      if (!own && !hands?.relic && !field.rows.size && !carriers.size && !flight.busy()) { if (ctx.input?.handsTaken) ctx.input.setHandsTaken(false); card.render(null); return; }
       forge.update(clock);
       field.update(dt, { serverTime, camera });
       flight.update(dt);
-      carriers.update(dt);
       ownHands(dt);
       card.render(own?.relic ?? null, own ? { charge: Math.max(0, own.charge - Math.min(1, drain)), level: own.level, state: stateLine(clock) } : undefined, clock * 1000);
     },

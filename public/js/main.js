@@ -1849,6 +1849,7 @@ class Game {
         || view?.players;
       this._presentedPlayers = presentedPlayers || null;
       if (presentedPlayers) this.roster.sync(presentedPlayers, dt, now, this.matchState?.mode === 'ttt');
+      this.invasion?.afterAvatars(dt);
       // Conquest canopies and ejection seats ride the presented bodies (own body: predicted state).
       this.vehicleFx?.parachutes.sync(this.playersCache, { selfId: this.myId, selfTeam: this.selfRow?.team ?? null, dt,
         positionOf: id => this.roster.positionOf(id),

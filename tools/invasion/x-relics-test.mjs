@@ -209,7 +209,7 @@ eq(units.lastError, null, 'nor a unit');
     } };
   const module = create(ctx);
   let serverTime = 1000;
-  const frames = (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) { serverTime += dt * 1000; module.update(dt, { serverTime, camera }); } };
+  const frames = (n, dt = 1 / 60) => { for (let i = 0; i < n; i++) { serverTime += dt * 1000; module.update(dt, { serverTime, camera }); module.avatars(dt); } };
   const say = (kind, ...args) => module.onEvent([`x_relics_${kind}`, ...args]);
   const state = relics => module.onState({ x: { relics } });
   const draws = () => { let n = 0; root.traverseVisible(o => { if (o.isMesh) n++; }); return n; };

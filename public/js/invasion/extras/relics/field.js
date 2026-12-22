@@ -1,29 +1,18 @@
 /**
- * Relics lying in the field: half sunk where the wreck threw them, under a shaft of light that can be seen from the
+ * Relics lying in the field: stuck in the ground where the wreck threw them, under a shaft of light that can be seen from the
  * line. Driven by the state rows [id, code, x, y, z, expiresAt]; `x_relics_drop` only adds the flight out of the wreck.
  */
 import * as THREE from '../../../vendor/three.module.js';
 import { RELIC_RULES, relicOf } from '../../../../../shared/invasion/extras/relics.js';
-import { buildRelic, hangChain } from './forge.js';
+import { buildRelic, hangChain, lightMaterial } from './forge.js';
 
 const SHAFT_H = 46, FLY_S = 0.75, NAME_AT = 26;
 /** How each kind lies: metres up, Euler, size. */
 const REST = Object.freeze({
-  clapper: [0.98, [0.32, 0, 2.86], 1.35], organ: [0.42, [0.62, 0.5, 0.28], 1.35], saw: [0.34, [0.12, 0.3, 0.2], 1.3], censer: [0.42, [0.2, 0, 0.34], 1.6],
+  clapper: [0.42, [0.2, 0, -0.26], 1.5], organ: [0.5, [0.62, 0.5, 0.28], 1.6], saw: [0.42, [0.14, 0.3, 0.2], 1.5], censer: [0.46, [0.2, 0, 0.3], 2.1],
 });
 
-/** Open tube that fades out toward the top and the sides stay soft: vertex colours, additive. */
-function shaftGeometry(r0, r1, height, power) {
-  const geometry = new THREE.CylinderGeometry(r1, r0, height, 20, 14, true);
-  geometry.translate(0, height / 2, 0);
-  const position = geometry.getAttribute('position'), color = new Float32Array(position.count * 3);
-  for (let i = 0; i < position.count; i++) {
-    const k = Math.max(0, 1 - position.getY(i) / height) ** power;
-    color[i * 3] = k; color[i * 3 + 1] = k; color[i * 3 + 2] = k;
-  }
-  geometry.setAttribute('color', new THREE.BufferAttribute(color, 3));
-  return geometry;
-}
+const shaftGeometry = (r0, r1, height) => new THREE.CylinderGeometry(r1, r0, height, 24, 1, true).translate(0, height / 2, 0);
 
 function nameSprite(text) {
   const canvas = globalThis.document?.createElement?.('canvas'), context = canvas?.getContext?.('2d');
@@ -49,28 +38,28 @@ export function createField(ctx, forge) {
 
   function build(id, code) {
     assets ??= {
-      shaft: shaftGeometry(0.55, 1.15, SHAFT_H, 1.5), inner: shaftGeometry(0.16, 0.34, SHAFT_H * 0.8, 1.2),
+      shaft: shaftGeometry(0.75, 1.5, SHAFT_H), inner: shaftGeometry(0.2, 0.42, SHAFT_H * 0.8),
       ring: new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2),
     };
     const relic = buildRelic(relicOf(code).id, forge), holder = new THREE.Group(), [up, turn, size] = REST[relic.id];
-    const light = (geometry, color, opacity) => {
-      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, opacity, vertexColors: geometry !== assets.ring, transparent: true, depthWrite: false,
-        side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false, fog: false }));
+    const light = (geometry, material) => {
+      const mesh = new THREE.Mesh(geometry, material);
       mesh.userData.noShadow = true;
       mesh.renderOrder = 4;
       holder.add(mesh);
       return mesh;
     };
-    const lights = [light(assets.shaft, 0xffa23a, 0.2), light(assets.inner, 0xffd590, 0.36), light(assets.ring, 0xffa23a, 0.5)];
+    const lights = [light(assets.shaft, lightMaterial(0xff9a2e, 1.7)), light(assets.inner, lightMaterial(0xffd08a, 1.3)),
+      light(assets.ring, new THREE.MeshBasicMaterial({ color: 0xffa23a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }))];
     lights[2].position.y = 0.05;
     relic.root.rotation.set(turn[0], turn[1] + id, turn[2], 'YXZ');
     relic.root.position.y = up;
     relic.root.scale.setScalar(size);
-    if (relic.id === 'clapper') { relic.root.updateMatrix(); let y = relic.tailAt; for (let i = 0; i < relic.tail.count; i++, y -= 0.042) relic.tail.userData.link(i, 0.004 * i * i, y, 0, 0.1 * i, -1, 0); relic.tail.userData.commit(); }
+    if (relic.id === 'clapper') relic.tail.visible = false;
     if (relic.id === 'censer') { hangChain(relic.chain, 0, 0.24, 0, 0.34, 0.05, 0.12, 0.1); relic.ring.position.set(0.36, 0.04, 0.13); relic.ring.rotation.set(1.3, 0, 0.4); }
     holder.add(relic.root);
     const name = nameSprite(relicOf(code).name);
-    if (name) { name.position.y = 1.95; name.visible = false; holder.add(name); }
+    if (name) { name.position.y = 2.3; name.visible = false; holder.add(name); }
     group.add(holder);
     const row = { id, code, relic, holder, lights, name, up, fly: 1, from: null, ends: 0, seed: id * 2.4 % 6 };
     rows.set(id, row);
@@ -124,13 +113,14 @@ export function createField(ctx, forge) {
         // The light goes unsteady when its time runs out.
         const failing = left < RELIC_RULES.warnMs ? 0.45 + 0.55 * (Math.sin(clock * 17 + row.seed) * Math.sin(clock * 5.3) > -0.15) : 1;
         const lit = failing * row.fly * (0.86 + 0.14 * Math.sin(clock * 1.9 + row.seed));
-        row.lights[0].material.opacity = 0.2 * lit; row.lights[1].material.opacity = 0.36 * lit; row.lights[2].material.opacity = 0.5 * lit;
+        // Near, the thing itself is what one wants to see.
+        const away = camera ? Math.hypot(camera.position.x - row.x, camera.position.z - row.z) : 99, near = 0.3 + 0.7 * Math.min(1, Math.max(0, (away - 4) / 22));
+        row.lights[0].material.uniforms.uOpacity.value = 0.42 * lit * near; row.lights[1].material.uniforms.uOpacity.value = 0.6 * lit * near;
         const pulse = (clock * 0.55 + row.seed) % 1;
         row.lights[2].scale.setScalar(0.7 + pulse * 1.5);
-        row.lights[2].material.opacity *= 1 - pulse;
-        row.lights[1].rotation.y = clock * 0.4;
+        row.lights[2].material.opacity = 0.5 * lit * (1 - pulse);
         row.relic.set(1.1 + 0.5 * Math.sin(clock * 2.6 + row.seed));
-        if (row.name && camera) row.name.visible = row.fly >= 1 && (camera.position.x - row.x) ** 2 + (camera.position.z - row.z) ** 2 < NAME_AT ** 2;
+        if (row.name && camera) row.name.visible = row.fly >= 1 && away < NAME_AT;
       }
     },
     dispose() {

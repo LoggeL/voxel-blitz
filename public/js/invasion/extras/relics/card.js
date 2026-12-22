@@ -6,6 +6,8 @@ import { RELIC_RULES } from '../../../../../shared/invasion/extras/relics.js';
 import { bindingLabel, hintDevice } from '../../../keybindings.js';
 
 const STYLESHEET = '/styles/invasion-x-relics.css';
+/** What the buttons do is shown this long, the second time with the same relic shorter; then the card is just a bar. */
+const TEACH_MS = [12000, 5000];
 const PLACE_MS = 250, GAP = 10, PIPS = 20;
 const ICONS = Object.freeze({
   clapper: '<path d="M8 25 21 12"/><circle cx="24" cy="9" r="5.4"/><path d="M6 27.5a2.4 2.4 0 1 0-2.6 1.7"/>',
@@ -63,6 +65,8 @@ export class RelicCard {
     this.noteUntil = 0;
     this.placeAt = 0;
     this.last = '';
+    this.taught = new Set();
+    this.teachUntil = 0;
   }
 
   /** `relic` its shared row or null. */
@@ -80,6 +84,8 @@ export class RelicCard {
         this.name.textContent = relic.name;
         this.noteUntil = 0;
         this.placeAt = 0;
+        this.teachUntil = now + TEACH_MS[this.taught.has(id) ? 1 : 0];
+        this.taught.add(id);
         root.classList.remove('is-in');
         void root.offsetWidth;
         root.classList.add('is-in');
@@ -98,6 +104,7 @@ export class RelicCard {
       root.classList.toggle('is-far', now < this.noteUntil);
       this.note.textContent = note;
     }
+    if (this.keys.hidden !== now >= this.teachUntil) { this.keys.hidden = now >= this.teachUntil; this.placeAt = 0; }
     if (now >= this.placeAt) { this.placeAt = now + PLACE_MS; this._place(); }
   }
 

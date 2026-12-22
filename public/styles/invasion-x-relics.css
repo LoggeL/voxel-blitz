@@ -30,6 +30,7 @@
 .inv-relic.is-low .inv-relic-bar i { background: #ff5b3d; animation: inv-relic-low 520ms ease-in-out infinite alternate; }
 @keyframes inv-relic-low { to { opacity: 0.45; } }
 .inv-relic-keys { display: grid; gap: 3px; font-size: 10.5px; line-height: 14px; font-weight: 700; letter-spacing: 0.8px; color: #b9c6d2; }
+.inv-relic-keys[hidden] { display: none; }
 .inv-relic-keys span { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
 .inv-relic-keys kbd {
   flex: none; min-width: 30px; box-sizing: border-box; padding: 0 5px; text-align: center; border-radius: 3px;

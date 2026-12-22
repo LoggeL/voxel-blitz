@@ -29,8 +29,8 @@ export function createCarriers(ctx, forge) {
     _e.set(P.turn[0], P.turn[1], P.turn[2], 'YXZ');
     if (row.relic.id === 'clapper') {
       if (row.move === 'a' && row.t < 0.5) {
-        const k = smooth(row.t / 0.3) * (1 - smooth((row.t - 0.34) / 0.16));
-        _e.set(-1.35, (1.5 - 3.2 * smooth(row.t / 0.26)) * k * row.side, -0.2);
+        const k = smooth(row.t / 0.08) * (1 - smooth((row.t - 0.32) / 0.18));
+        _e.set(P.turn[0] + (-1.4 - P.turn[0]) * k, (1.3 - 2.9 * smooth((row.t - 0.05) / 0.22)) * k * row.side, P.turn[2] * (1 - k));
       } else if (row.move === 'b' && row.t < 0.95) {
         const up = smooth(row.t / 0.28), down = smooth((row.t - 0.3) / 0.12), back = 1 - smooth((row.t - 0.7) / 0.25);
         _e.set((0.75 * up - 2.7 * down) * back - 0.42 * (1 - back), 0, -0.1);
@@ -69,6 +69,7 @@ export function createCarriers(ctx, forge) {
   }
 
   return {
+    get size() { return shown.size; },
     /** `list`: rows [player id, code, charge, level] of everybody else. */
     onState(list) {
       for (const row of shown.values()) row.seen = false;

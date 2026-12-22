@@ -16,6 +16,18 @@ import { createUnitMaterial, geo, merge } from '../../units/kit.js';
 
 const TAU = Math.PI * 2;
 
+/** Light in dusty air: brightest where one looks through the middle of the tube, gone at its sides and toward the top. */
+const VERTEX = `varying vec3 vNormalV; varying vec3 vView; varying float vUp;
+void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vNormalV = normalize(normalMatrix * normal); vView = -mv.xyz; vUp = uv.y; gl_Position = projectionMatrix * mv; }`;
+const FRAGMENT = `uniform vec3 uColor; uniform float uOpacity; uniform float uPower; varying vec3 vNormalV; varying vec3 vView; varying float vUp;
+void main() {
+  float through = abs(dot(normalize(vNormalV), normalize(vView)));
+  gl_FragColor = vec4(uColor, uOpacity * pow(through, 2.4) * pow(max(0.0, 1.0 - vUp), uPower) * smoothstep(0.0, 0.012, vUp));
+}`;
+/** Additive, for open tubes (uv.y up): the shafts over lying relics and the wave of the toll. */
+export const lightMaterial = (color, power) => new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  blending: THREE.AdditiveBlending, uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: 0 }, uPower: { value: power } } });
+
 export class Forge {
   constructor() {
     const { material, uniforms } = createUnitMaterial();
@@ -111,22 +123,22 @@ function clapper(forge) {
     const list = [
       geo.tube([0, -0.36, 0], [0, 0.64, 0], 0.0205, { r2: 0.029, mat: 'steel', seg: 12 }),
       // The ball: cast, with a flight below it, as clappers have.
-      geo.lathe([[0.029, 0.54], [0.05, 0.575], [0.062, 0.61], [0.11, 0.668], [0.151, 0.74], [0.16, 0.8], [0.148, 0.866], [0.108, 0.928], [0.062, 0.962],
-        [0.052, 0.985], [0.062, 1.01], [0.05, 1.045], [0.0, 1.06]], { mat: 'steel', seg: 26 }),
-      geo.torus(0.165, 0.016, { at: [0, 0.8, 0], mat: 'brass', seg: 30, tubeSeg: 8 }),
-      geo.torus(0.058, 0.012, { at: [0, 0.6, 0], mat: 'brass', seg: 20 }), geo.torus(0.057, 0.01, { at: [0, 0.985, 0], mat: 'brass', seg: 20 }),
+      geo.lathe([[0.029, 0.54], [0.05, 0.575], [0.062, 0.606], [0.112, 0.652], [0.156, 0.71], [0.174, 0.77], [0.176, 0.82], [0.16, 0.882], [0.12, 0.94], [0.066, 0.978],
+        [0.054, 1.0], [0.064, 1.026], [0.052, 1.06], [0.0, 1.076]], { mat: 'steel', seg: 26 }),
+      geo.torus(0.194, 0.0185, { at: [0, 0.8, 0], mat: 'brass', seg: 32, tubeSeg: 8 }),
+      geo.torus(0.058, 0.012, { at: [0, 0.6, 0], mat: 'brass', seg: 20 }), geo.torus(0.06, 0.01, { at: [0, 1.0, 0], mat: 'brass', seg: 20 }),
       geo.lathe([[0.02, 0.2], [0.034, 0.215], [0.034, 0.245], [0.024, 0.262]], { mat: 'brass', seg: 16 }),
       geo.lathe([[0.02, -0.3], [0.031, -0.292], [0.033, -0.262], [0.021, -0.25]], { mat: 'brass', seg: 16 }),
       // The eye it hung from, torn open on one side.
       geo.torus(0.043, 0.0135, { at: [0, -0.408, 0], axis: 'z', mat: 'steel', seg: 18, tubeSeg: 7, arc: 5.1, rot: [0, 0, 0.6] }),
-      ...shell(6, 0.171, 0.8, 0.86, 0.58, { gap: 0.3 }), ...shell(6, 0.171, 0.8, 1.72, 0.5, { gap: 0.3 }),
+      ...shell(6, 0.2, 0.8, 0.84, 0.6, { gap: 0.3 }), ...shell(6, 0.2, 0.8, 1.7, 0.6, { gap: 0.3 }),
     ];
     // Cloth around the haft where the hands go, a turn of it over the next.
     for (let i = 0; i < 13; i++) list.push(geo.torus(0.0245 + (i % 2) * 0.0012, 0.0078, { at: [0, -0.215 + i * 0.0232, 0], mat: 'cloth', seg: 14, tubeSeg: 5, rot: [0.16, i, 0], tint: 0.85 + (i * 7 % 5) * 0.08 }));
     for (let i = 0; i < 4; i++) list.push(geo.box(0.012, 0.3, 0.012, { at: [Math.cos(i * TAU / 4) * 0.035, 0.42, Math.sin(i * TAU / 4) * 0.035], mat: 'brass', rot: [0, -i * TAU / 4, 0] }));
     return list;
   }));
-  const lamps = forge.lamps([[geo.sphere(0.1625, { mat: 'core', seg: [24, 8], theta: [0.82, 1.46], at: [0, 0.8, 0] })]]);
+  const lamps = forge.lamps([[geo.sphere(0.191, { mat: 'core', seg: [30, 12], theta: [0.8, 1.54], at: [0, 0.8, 0] })]]);
   const tail = forge.chain(5, 1.25);
   root.add(lamps, tail);
   return { root, lamps, tail, tailAt: -0.455, set: lamps.userData.set };
