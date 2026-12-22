@@ -223,13 +223,12 @@ export function create(ctx) {
   // ------------------------------------------------------------------ events
   const EVENTS = {
     drop([, id, , fx, fy, fz]) { field.drop(id, [fx, fy, fz]); sound('relicsTorn', [fx, fy, fz], { gain: 0.9, ref: 14, max: 200 }); },
-    take([, id, code, who]) {
+    take([, id, , who]) {
       const row = field.rows.get(id), at = row ? [row.x, row.y + 1, row.z] : null;
       if (at) ctx.fx?.sparks?.(at[0], at[1], at[2], 20, { color: 0xffb45a, speed: 6 });
-      if (mine(who)) {
-        sound('relicsTake', null, { gain: 0.85, priority: 1 });
-        ctx.hud?.powerup?.({ type: 'ammo', label: `${relicOf(code)?.name ?? 'RELIC'} · ${relicOf(code)?.a ?? ''}` });
-      } else sound('relicsTake', at, { gain: 0.6, ref: 8, max: 90 });
+      // The card coming up says what it is.
+      if (mine(who)) sound('relicsTake', null, { gain: 0.85, priority: 1 });
+      else sound('relicsTake', at, { gain: 0.6, ref: 8, max: 90 });
     },
     gone([, id]) { const row = field.rows.get(id); if (row) sound('relicsGone', [row.x, row.y, row.z], { gain: 0.5, ref: 9, max: 80 }); },
     spent([, who, , x, y, z]) {

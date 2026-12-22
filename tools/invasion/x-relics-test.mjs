@@ -276,5 +276,5 @@ eq(units.lastError, null, 'nor a unit');
   ok(!hit(spot, 132, 78, jump) && !hit(spot, 132, 78, radio) && spot.left >= 6 && spot.left + 132 <= 384 && spot.top > 422, 'on a phone over the thumb, under the crosshair');
 }
 
-console.log(`invasion relics: ${checks} checks passed`);
+console.log(`invasion relics: ${checks} checks passed (idle tick ${(spent / ticks).toFixed(4)} ms)`);
 process.exit(0);

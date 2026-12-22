@@ -118,6 +118,7 @@ export function createField(ctx, forge) {
         row.lights[0].material.uniforms.uOpacity.value = 0.42 * lit * near; row.lights[1].material.uniforms.uOpacity.value = 0.6 * lit * near;
         const pulse = (clock * 0.55 + row.seed) % 1;
         row.lights[2].scale.setScalar(0.7 + pulse * 1.5);
+        row.lights[2].visible = away < 60;
         row.lights[2].material.opacity = 0.5 * lit * (1 - pulse);
         row.relic.set(1.1 + 0.5 * Math.sin(clock * 2.6 + row.seed));
         if (row.name && camera) row.name.visible = row.fly >= 1 && away < NAME_AT;

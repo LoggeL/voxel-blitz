@@ -31,6 +31,7 @@ aus vierzehn Maschinen, das sich dreht, sieht man über das ganze Feld.
   nach 1,7 s kehrt sie um. Klein 150, groß 120 + 240 aufs Teil. Fangfenster 420 ms; ohne Fang 0,5 s Pause und Stufe weg.
 - **Topf**: fliegt höchstens 1,3 s und bleibt von selbst stehen, sobald er über dem dicksten Haufen (ab 3) hinaus ist, steht 2,7 s, 10,5 m, hält 14 Kleine, 230 beim Schließen (früher losgelassen weniger).
 - **Nahkampfrelikte** (Klöppel, Säge): der Träger nimmt 30 % weniger Schaden vom Chor. Kein Schutz bei Orgel und Topf.
+- **Server**: 0,01 bis 0,03 ms je Tick im Einsatz gegen 120 Einheiten, sonst nichts. **Client**: bis elf Zeichenaufrufe für zwei liegende, keiner ohne.
 - **Flüge**: über `unit.motion`, mit Prüfung gegen Wände und Boden; Landung immer auf gültigem Boden (`findFloor`), Schaden
   nach Fallgeschwindigkeit. Ab 25 m `overkill.trick(player, 'homerun')`, wenn es das Extra gibt.
 
@@ -44,8 +45,11 @@ Abschüsse zählen als normale Abschüsse, keine Meisterschaft, keine zusätzlic
 ## Bedienung
 
 FEUER und ZIELEN wie immer (Maus, Pad, Touch). Ablegen: `L` (Taste „Waffe ablegen“) oder jede Art, die Waffe zu wechseln;
-nur das Mausrad nicht, das dreht man beim Schwingen zu leicht. Im Baumodus schlägt nichts. Karte links neben der
-Waffenkarte: Name, Ladung, Tasten, darüber kurz „FLEW 41 M“ oder was die Hände gerade tun; auf dem Telefon dort, wo Platz ist.
+nur das Mausrad nicht, das dreht man beim Schwingen zu leicht. Im Baumodus schlägt nichts. Klöppel und Topf nehmen ZIELEN
+als einen Schlag je Druck, Orgel und Säge als Halten (Touch: antippen rastet ein). Karte links neben der Waffenkarte, wo die
+Leiste der Unterstützung steht darüber; auf dem Telefon über den Daumentasten. Sie zeigt Name, Ladung und die Tasten, nach
+12 s nur noch Name und Balken, dazu kurz „FLEW 41 M“ oder was die Hände gerade tun. MELEE, LOAD und MEDKIT verschwinden auf
+dem Telefon, solange ein Relikt getragen wird.
 
 ## Debug
 
