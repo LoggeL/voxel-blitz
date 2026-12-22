@@ -5,7 +5,7 @@ export const WIRE_SPEED = Object.freeze({ small: 0.35, climber: 0.35, infantry: 
 /** Wire health lost per second and unit, per nav class. */
 const WEAR = { small: 3, climber: 3, infantry: 6, leaper: 6, jetpack: 6, heavy: 70, giant: 600 };
 /** Scripted motions that set the position themselves: no steps to shorten. */
-const AIRBORNE = new Set(['climb', 'leap', 'hop', 'crash']);
+const AIRBORNE = new Set(['climb', 'leap', 'hop', 'fling', 'crash']);
 // Where a unit stood on its last tick in any wire: overlapping segments slow it once, not once each.
 const steps = new WeakMap();
 

@@ -27,6 +27,11 @@ export const BUILD_CATALOG = Object.freeze({
   flame: entry('FLAME TURRET', 400, 1200, [2, 3, 2], CONCRETE, true, 5500),
   mortar: entry('MORTAR PIT', 900, 800, [3, 2, 3], BARRICADE, true, 7000),
   railgun: entry('RAILGUN', 1800, 1000, [3, 2, 3], METAL, true, 9000, { cap: 2 }),
+  // Contraptions (extras/contraptions.js). The thresher's voxels are its two posts: the gap between them is the way in.
+  springplate: entry('SPRING PLATE', 250, 450, [3, 1, 3], null, false, 3500, { cap: 4 }),
+  thresher: entry('THRESHER', 700, 1500, [6, 3, 2], METAL, true, 7000, { run: 'wall', cap: 2 }),
+  wreckarm: entry('WRECKING ARM', 1200, 1100, [3, 2, 3], CONCRETE, true, 9000, { cap: 1 }),
+  trebuchet: entry('JUNK TREBUCHET', 850, 850, [3, 2, 3], METAL, true, 8000, { cap: 1 }),
 });
 
 /** Wire order of kinds: structure snapshot rows carry this index. Append only. */
@@ -84,6 +89,11 @@ const SHAPES = {
     }
     return out;
   },
+  thresher() {
+    const out = [];
+    for (const a of [0, 5]) for (let y = 0; y < 3; y++) for (let b = 0; b < 2; b++) out.push([a, y, b, y === 2 ? BUS_YELLOW : METAL]);
+    return out;
+  },
   traps() {
     const out = [];
     for (const [a, b] of [[0, 0], [2, 1], [4, 0]]) out.push([a, 0, b, METAL], [a, 1, b, METAL]);
@@ -108,6 +118,14 @@ export function buildShape(kind, cell, facing) {
     x: cell.x + dir.across[0] * (start + a) + dir.along[0] * b, y: cell.y + level,
     z: cell.z + dir.across[1] * (start + a) + dir.along[1] * b, block, a, level, b, door: !!door,
   })).sort((p, q) => p.level - q.level || p.a - q.a);
+}
+
+/** The way through a kind that stands around an opening: columns [x, z] of it at `cell`, or null. */
+export function gapColumns(kind, cell, facing) {
+  if (kind !== 'thresher') return null;
+  const [w, , d] = BUILD_CATALOG[kind].size, { across, along } = BUILD_FACINGS[facing], start = -Math.floor(w / 2), out = [];
+  for (let a = 1; a < w - 1; a++) for (let b = 0; b < d; b++) out.push([cell.x + across[0] * (start + a) + along[0] * b, cell.z + across[1] * (start + a) + along[1] * b]);
+  return out;
 }
 
 /** Voxel cells [x, y, z] of a structure anchored at `cell`, before it is fitted to the ground. */
@@ -146,7 +164,7 @@ const MAX_EMBED = 2;
 
 /** Metres around the places the Choir enters at that stay free: nothing at all stands there, nor may a gun cover them point blank. */
 export const ENTRY_CLEAR = Object.freeze({ any: 26, gun: 44 });
-const GUNS = new Set(['mgturret', 'atturret', 'tesla', 'flame', 'mortar', 'railgun']);
+const GUNS = new Set(['mgturret', 'atturret', 'tesla', 'flame', 'mortar', 'railgun', 'trebuchet']);
 /** Is (x, z) too close to one of the entry rectangles `entries` [{x, z, w, d}] for `kind`? */
 export function nearEntry(kind, x, z, entries) {
   const r = GUNS.has(kind) ? ENTRY_CLEAR.gun : ENTRY_CLEAR.any;
@@ -206,6 +224,13 @@ export function checkPlacement(kind, cell, facing, ctx) {
     keep.push(c);
   }
   if (keep.length * 2 < shape.length) return fail('blocked');
+  for (const [x, z] of gapColumns(kind, cell, facing) ?? []) {
+    for (let y = cell.y; y < cell.y + def.size[1]; y++) {
+      if (ctx.occupied?.(x, y, z)) return fail('structure');
+      if (ctx.solid(x, y, z)) return fail('blocked');
+    }
+    if (!ctx.solid(x, cell.y - 1, z) && !ctx.solid(x, cell.y - 2, z)) return fail('support');
+  }
   const fill = [];
   for (const c of keep) {
     if (c.level !== 0) continue;
@@ -213,6 +238,8 @@ export function checkPlacement(kind, cell, facing, ctx) {
     if (ctx.occupied?.(c.x, c.y - 1, c.z)) return fail('support');
     if (ctx.solid(c.x, c.y - 1, c.z)) continue;
     if (kind === 'wire' && (ctx.solid(c.x, c.y, c.z) || ctx.solid(c.x, c.y - 2, c.z))) continue;
+    // The frame of a spring plate stands on legs: it bridges a dip of one block.
+    if (kind === 'springplate' && ctx.solid(c.x, c.y - 2, c.z)) continue;
     let depth = 0;
     if (def.block !== null) for (let k = 1; k <= MAX_FILL && !depth; k++) if (ctx.solid(c.x, c.y - 1 - k, c.z)) depth = k;
     if (!depth) {

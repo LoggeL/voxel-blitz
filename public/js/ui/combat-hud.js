@@ -67,6 +67,7 @@ const INVASION_KILL_NAMES = Object.freeze({
   airstrike: 'AIRSTRIKE', orbital: 'ORBITAL LANCE', napalm: 'NAPALM RUN', emp: 'EMP STRIKE', sentry: 'SENTRY POD',
   mines: 'MINES', mgturret: 'MG TURRET', atturret: 'AT TURRET', tesla: 'TESLA TOWER', flameturret: 'FLAME TURRET',
   mortarpit: 'MORTAR PIT', railgun: 'RAILGUN', tankRail: 'TANK RAILGUN',
+  springplate: 'SPRING PLATE', thresher: 'THRESHER', wreckarm: 'WRECKING ARM', trebuchet: 'JUNK TREBUCHET',
   gunshipCannon: 'GUNSHIP 30MM', gunshipRocket: 'GUNSHIP ROCKETS', gunshipMissile: 'HELLFIRE',
 });
 

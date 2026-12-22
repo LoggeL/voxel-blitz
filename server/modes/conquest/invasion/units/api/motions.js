@@ -1,7 +1,11 @@
-// Scripted motions that replace a unit's update: climb, leap, hop, charge, crash.
+// Scripted motions that replace a unit's update: climb, leap, hop, charge, fling, crash.
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
-import { findFloor } from '../nav.js';
+import { findFloor, fluid } from '../nav.js';
 import { round2, smooth, wrap, yawToward } from '../util.js';
+
+const FLING_GRAVITY = 20;
+/** Where a thrown body may come down when the straight line is no good: [turn, share of the distance]. */
+const FLING_TRIES = [[0, 1], [0, 0.8], [0.3, 0.9], [-0.3, 0.9], [0, 0.6], [0.5, 0.65], [-0.5, 0.65], [0, 0.4]];
 
 export function installMotions(kit) {
   const { system, policy, engine, api, solidAt, structures, clearanceOf, footing, settle, topAt, landingNear, step, headingFor, speedFactor, hurtSoldier, throwSoldier, weaponKey, scanHeadroom } = kit;
@@ -56,7 +60,89 @@ export function installMotions(kit) {
     return null;
   }
 
+  /** Metres from a wall or a floor edge a thrown body comes down in front of. */
+  const SLAM_GAP = 0.6;
+  /** Can `u` go on from the floor (x, y, z), or is it dead there anyway (water)? A field that is still missing answers no question. */
+  function canLand(u, x, y, z) {
+    if (y < 1 || structures().blockingAt(x, z)) return false;
+    if (isWet(x, y, z)) return true;
+    const field = system.nav.field(u.def.nav);
+    if (!field) return true;
+    // Off the field, or in a cell nothing reached, there is no way back.
+    const i = field.index(x, z);
+    return i >= 0 && field.cost[i] < 1e8 && Math.abs(field.height[i] - y) <= 2;
+  }
+  const isWet = (x, y, z) => fluid(engine.world.getBlock(Math.floor(x), Math.floor(y), Math.floor(z)));
+
+  /**
+   * The arc of a body thrown from its feet along (dx, dz): it flies `dist` metres and `apex` high unless masonry stops
+   * it (`slam`: it drops at the foot of the wall). Null when it would come down where it can neither walk nor die.
+   */
+  function flight(u, dx, dz, dist, apex) {
+    const x0 = u.x, y0 = u.y, z0 = u.z, r = Math.min(u.def.radius, 0.9), clear = clearanceOf(u);
+    const up = Math.sqrt(2 * apex / FLING_GRAVITY), vy = up * FLING_GRAVITY, speed = dist / (2 * up);
+    let run = 0, slam = false, t = 0, y = y0;
+    // Follow the parabola until it meets something: a wall, a roof or the ground.
+    for (const h = 0.05; t < 6; t += h) {
+      const ny = y0 + vy * (t + h) - FLING_GRAVITY * (t + h) ** 2 / 2, next = speed * (t + h);
+      const px = x0 + dx * (next + r), pz = z0 + dz * (next + r), falling = ny < y;
+      let hit = false;
+      for (let k = 0; k < clear && !hit; k++) hit = solidAt(Math.floor(px), Math.floor(Math.max(ny, 0) + 0.3 + k), Math.floor(pz));
+      if (hit) {
+        // Going down onto a floor is a landing, anything else a wall.
+        slam = !(falling && !solidAt(Math.floor(px), Math.floor(ny + 1.4), Math.floor(pz)));
+        if (slam) run = Math.max(0, run - SLAM_GAP);
+        break;
+      }
+      run = next; y = ny;
+      if (falling && solidAt(Math.floor(x0 + dx * run), Math.floor(y - 0.3), Math.floor(z0 + dz * run))) break;
+      if (y < 1) break;
+    }
+    const x = x0 + dx * run, z = z0 + dz * run;
+    const floor = findFloor(solidAt, Math.floor(x), Math.floor(z), Math.floor(Math.max(1, y) + 0.5), 1, 24, clear);
+    return floor >= 0 && canLand(u, x, floor, z) ? { x, y: floor, z, slam, wet: isWet(x, floor, z) } : null;
+  }
+
   Object.assign(api, {
+    /**
+     * Throw a machine: from where it stands along (dx, dz), `dist` metres far and `apex` high. It lands on ground it can
+     * walk back from, in water, or at the foot of the wall it hits; when there is none in reach it goes straight up and
+     * comes down where it stood. onLand(u, { drop, slam, wet, flown }) deals out what the fall costs. Returns the flight
+     * { ms, x, y, z, slam, wet } or null: emplacements, flyers, bosses and bodies that crash or power down are not thrown.
+     */
+    fling(u, { dx, dz, dist, apex, onLand = null }) {
+      if (!u.alive || u.def.static || u.def.boss || u.def.nav === 'air' || u.motion?.invulnerable || u.motion?.kind === 'crash') return null;
+      const n = Math.hypot(dx, dz) || 1;
+      let to = null, high = apex;
+      for (const [turn, share] of FLING_TRIES) {
+        const c = Math.cos(turn), s = Math.sin(turn);
+        to = flight(u, (dx * c - dz * s) / n, (dx * s + dz * c) / n, dist * share, apex);
+        if (to) break;
+      }
+      const x0 = u.x, y0 = u.y, z0 = u.z;
+      if (!to) {
+        // Under a roof it only gets as high as the roof.
+        const top = Math.floor(y0 + u.def.height), cx = Math.floor(x0), cz = Math.floor(z0);
+        for (high = 0.4; high < apex && !solidAt(cx, Math.floor(top + high), cz);) high += 0.5;
+        to = { x: x0, y: y0, z: z0, slam: false, wet: false };
+      }
+      const peak = Math.max(y0, to.y) + Math.max(0.4, high - Math.max(0, to.y - y0));
+      const rise = Math.sqrt(2 * (peak - y0) / FLING_GRAVITY), fall = Math.sqrt(2 * (peak - to.y) / FLING_GRAVITY), dur = rise + fall;
+      const flown = Math.hypot(to.x - x0, to.z - z0), spin = (u.n & 1 ? 1 : -1) * 7;
+      u.motion = null;
+      api.setState(u, UNIT_STATE.JUMP, dur * 1000);
+      u.motion = { kind: 'fling', t: 0, onLand: (unit, own) => onLand?.(unit, { drop: peak - to.y, slam: to.slam, wet: to.wet, flown }, own), step(unit, dt) {
+        this.t = Math.min(dur, this.t + dt);
+        const k = this.t / dur, at = this.t - rise;
+        const nx = x0 + (to.x - x0) * k, nz = z0 + (to.z - z0) * k, ny = this.t >= dur ? to.y : peak - FLING_GRAVITY * at * at / 2;
+        unit.yaw = wrap(unit.yaw + spin * dt);
+        unit.vx = (nx - unit.x) / dt; unit.vy = (ny - unit.y) / dt; unit.vz = (nz - unit.z) / dt;
+        unit.x = nx; unit.y = ny; unit.z = nz;
+        return this.t >= dur;
+      } };
+      return { ms: Math.round(dur * 1000), ...to };
+    },
+
     /** Climb over the obstacle in front (or toward {x, z}) if it is at most maxHeight tall and maxDepth deep. */
     tryClimb(u, { maxHeight = 2.2, maxDepth = 6, speed = 2.2, toward = null } = {}) {
       if (u.motion || !u.alive) return false;

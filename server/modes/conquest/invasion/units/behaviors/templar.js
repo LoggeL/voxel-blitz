@@ -34,7 +34,7 @@ export const TEMPLAR = Object.freeze({
   /** Light units this close move this much faster while it fires. */
   cover: Object.freeze({ radius: 14, speed: 1.25, everyMs: 500 }),
   /** Structures it shoots at, times the distance. Walls are only pushed over. */
-  weight: Object.freeze({ mgturret: 0.7, atturret: 0.7, tesla: 0.75, flame: 0.75, mortar: 0.9, railgun: 0.8 }),
+  weight: Object.freeze({ mgturret: 0.7, atturret: 0.7, tesla: 0.75, flame: 0.75, mortar: 0.9, railgun: 0.8, wreckarm: 0.8, trebuchet: 0.9 }),
   still: 0.75, botWeight: 1.15, vehicleWeight: 1.4,
 });
 

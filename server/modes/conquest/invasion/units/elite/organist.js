@@ -17,7 +17,7 @@ export const COUNTER = Object.freeze({
 const C = COUNTER;
 const LISTENS = new Set(['plant', 'open', 'fire']);
 /** Credited to a soldier, but not fired from where he stands: his defences and his support calls. */
-const NOT_HIS_GUN = new Set(['mgturret', 'atturret', 'flameturret', 'tesla', 'mines', 'mortarpit', 'railgun',
+const NOT_HIS_GUN = new Set(['mgturret', 'atturret', 'flameturret', 'tesla', 'mines', 'mortarpit', 'railgun', 'springplate', 'thresher', 'wreckarm', 'trebuchet',
   'airstrike', 'lance', 'emp', 'sentry', 'napalm']);
 const mouth = (u, api) => api.localToWorld(u, DEF.volley.muzzles[1]);
 const silenced = (u, api) => !u.alive || u.state === S.STAGGER || u.data.phase === 'recover' || api.partLost(u, 'pipes');
