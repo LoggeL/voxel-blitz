@@ -49,9 +49,10 @@ assert.equal(hopelessGpu.limit, 'graphics');
 assert.ok(!hopelessGpu.actions.some(id => id.startsWith('tier')), 'no level below LOW');
 assert.equal(hopelessGpu.actions[0], 'dynamicResolution=true');
 
-const weakCpu = check(sample({ processor: cpu(5) }));
+const weakCpu = check(sample({ processor: cpu(2) }));
 assert.equal(weakCpu.limit, 'processor');
-assert.ok(weakCpu.actions.includes('tier=low') && weakCpu.actions.includes('fps=30'));
+assert.ok(weakCpu.actions[0].startsWith('tier=') && weakCpu.actions.includes('fps=30'));
+assert.ok(!check(sample({ processor: cpu(6) })).actions.includes('fps=30'), 'no cap that frames never reach');
 
 for (const link of [line(240), line(60, { p95Ms: 420 }), line(40, { late: 4, lost: 3 }), line(40, { downMbit: 0.8 }), line(null, { p95Ms: null, lost: 44, pageMs: null, downMbit: null })]) {
   assert.equal(check(sample({ link })).limit, 'connection', JSON.stringify(link));

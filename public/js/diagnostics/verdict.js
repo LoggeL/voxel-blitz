@@ -155,8 +155,9 @@ function computerSteps(report, limit) {
   if (limit === 'processor') steps.push({ text: 'Close other tabs, downloads and programs, and try a private window without extensions.' });
   if (limit === 'graphics' && machine.pixels > 2.3e6) steps.push({ text: 'Play in a smaller window or at a lower screen resolution. Fewer pixels help the most here.' });
   const cap = machine.fpsCap || 0;
-  const slow = worst(rate(report.graphics?.waveMs?.low, LIMITS.graphics), rate(report.processor?.waveMs?.low, LIMITS.processor), 0);
-  if (slow === 2 && cap !== 30) steps.push({ text: 'Cap the game at 30 FPS. A steady 30 plays better than a jumping 15 to 45.', action: action('fps', '30', 'CAP AT 30') });
+  // What LOW would reach. A cap steadies 20 to 45 FPS; below that no frame ever waits for it.
+  const lowFps = Math.min(waveFps(report.graphics?.waveMs?.low ?? 0, LIMITS.graphics), waveFps(report.processor?.waveMs?.low ?? 0, LIMITS.processor));
+  if (lowFps >= 20 && lowFps < 45 && cap !== 30) steps.push({ text: 'Cap the game at 30 FPS. A steady 30 plays better than a jumping 20 to 45.', action: action('fps', '30', 'CAP AT 30') });
   else if (!cap && machine.refreshHz > 65) steps.push({ text: 'Cap the game at 60 FPS, so the computer keeps a reserve for big waves.', action: action('fps', '60', 'CAP AT 60') });
   if (limit === 'processor' && machine.os === 'Windows') steps.push({ text: 'Set the Windows power mode to Best performance (Settings, System, Power).' });
   if (limit === 'graphics') steps.push({ text: 'Update the graphics driver and close other games, videos and streams.' });
