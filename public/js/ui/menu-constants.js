@@ -85,6 +85,11 @@ export function el(tag, cls, parent, id) {
   return node;
 }
 
+/** Writes only a change: the same value again would still wake whoever observes the node. */
+export function setHidden(node, on) {
+  if (node.hidden !== on) node.hidden = on;
+}
+
 export function clamp01(value) {
   return Math.min(1, Math.max(0, Number(value) || 0));
 }

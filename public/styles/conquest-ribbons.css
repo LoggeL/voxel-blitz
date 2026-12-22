@@ -12,15 +12,15 @@
   border-left: 3px solid var(--cq-contested); border-radius: 4px; box-shadow: 0 4px 18px #0008, inset 0 1px 0 #ffffff0d;
 }
 /* +76 px clears the banner also while its entrance scales it up (1.15 → 1). */
-.vb-conquest-hud:has(.cq-banner:not([hidden])) .cq-ribbon { top: calc(var(--cq-ribbon-top) + 76px); }
-.vb-conquest-hud:has(.cq-ribbon:not([hidden])) .cq-view { top: calc(max(14px, env(safe-area-inset-top)) + 156px); }
-.vb-conquest-hud:has(.cq-ribbon:not([hidden])):has(.cq-banner:not([hidden])) .cq-view { top: calc(max(14px, env(safe-area-inset-top)) + 232px); }
+.has-banner.has-banner .vb-conquest-hud .cq-ribbon { top: calc(var(--cq-ribbon-top) + 76px); }
+.has-ribbon.has-ribbon .vb-conquest-hud .cq-view { top: calc(max(14px, env(safe-area-inset-top)) + 156px); }
+.has-ribbon.has-ribbon.has-banner.has-banner .vb-conquest-hud .cq-view { top: calc(max(14px, env(safe-area-inset-top)) + 232px); }
 /* Desktop weather tab under the ticket bar (conquest.css): the toast lane and the view strip start 28 px lower. */
 html:not(.vb-touch-mode) .vb-conquest-hud[data-weather="true"] .cq-ribbon { --cq-ribbon-top: max(124px, calc(env(safe-area-inset-top) + 118px)); }
-html:not(.vb-touch-mode) .vb-conquest-hud[data-weather="true"]:has(.cq-ribbon:not([hidden])) .cq-view { top: calc(max(14px, env(safe-area-inset-top)) + 184px); }
-html:not(.vb-touch-mode) .vb-conquest-hud[data-weather="true"]:has(.cq-ribbon:not([hidden])):has(.cq-banner:not([hidden])) .cq-view { top: calc(max(14px, env(safe-area-inset-top)) + 260px); }
-.vb-conquest-hud:has(.cq-deploy:not([hidden])) .cq-ribbon { visibility: hidden; }
-body:has(#scoreboard.is-open[data-mode="conquest"]) .vb-conquest-hud .cq-ribbon { visibility: hidden; }
+html:not(.vb-touch-mode) .has-ribbon.has-ribbon .vb-conquest-hud[data-weather="true"] .cq-view { top: calc(max(14px, env(safe-area-inset-top)) + 184px); }
+html:not(.vb-touch-mode) .has-ribbon.has-ribbon.has-banner.has-banner .vb-conquest-hud[data-weather="true"] .cq-view { top: calc(max(14px, env(safe-area-inset-top)) + 260px); }
+.has-deploy.has-deploy .vb-conquest-hud .cq-ribbon { visibility: hidden; }
+body.has-conquest-board.has-conquest-board:not(#_) .vb-conquest-hud .cq-ribbon { visibility: hidden; }
 .cq-ribbon.is-in { animation: cq-ribbon-in 380ms cubic-bezier(.2, .9, .3, 1.15); }
 @keyframes cq-ribbon-in { from { opacity: 0; transform: translateX(-50%) translateY(-6px) scale(1.04); } to { opacity: 1; transform: translateX(-50%); } }
 .cq-ribbon-slot { display: grid; place-items: center; }
@@ -39,11 +39,11 @@ body:has(#scoreboard.is-open[data-mode="conquest"]) .vb-conquest-hud .cq-ribbon 
 
 /* Touch: smaller, in the banner lane under the card row (portrait) or beside the top bar (landscape). */
 .vb-touch-mode .cq-ribbon { --cq-ribbon-top: calc(max(10px, env(safe-area-inset-top)) + 272px); width: min(300px, calc(100vw - 120px)); gap: 0 10px; padding: 6px 10px 7px 9px; }
-.vb-touch-mode .vb-conquest-hud:has(.cq-banner:not([hidden])) .cq-ribbon { top: calc(var(--cq-ribbon-top) + 58px); }
+.vb-touch-mode .has-banner.has-banner .vb-conquest-hud .cq-ribbon { top: calc(var(--cq-ribbon-top) + 58px); }
 /* Portrait: clear the COMMS button (218 + 44 px), narrow enough to pass between the edge flag markers. With a squad
    order the chip and radio fill that lane, so the toast follows the banner to 340 px and sits tight under it (above the ring). */
-.vb-touch-mode .vb-conquest-hud:has(.cq-order:not([hidden])) .cq-ribbon { --cq-ribbon-top: calc(max(10px, env(safe-area-inset-top)) + 340px); }
-.vb-touch-mode .vb-conquest-hud:has(.cq-order:not([hidden])):has(.cq-banner:not([hidden])) .cq-ribbon { top: calc(var(--cq-ribbon-top) + 50px); }
+.vb-touch-mode .has-order.has-order .vb-conquest-hud .cq-ribbon { --cq-ribbon-top: calc(max(10px, env(safe-area-inset-top)) + 340px); }
+.vb-touch-mode .has-order.has-order.has-banner.has-banner .vb-conquest-hud .cq-ribbon { top: calc(var(--cq-ribbon-top) + 50px); }
 .vb-touch-mode .cq-ribbon .cq-ribbon-bar { width: 48px; height: 16px; }
 .vb-touch-mode .cq-ribbon-eyebrow { font-size: 8px; letter-spacing: 1.6px; }
 .vb-touch-mode .cq-ribbon-title { font-size: 15px; letter-spacing: 0.8px; }
@@ -53,10 +53,10 @@ body:has(#scoreboard.is-open[data-mode="conquest"]) .vb-conquest-hud .cq-ribbon 
 @media (orientation: landscape) and (max-height: 500px) {
   .vb-touch-mode .cq-ribbon { --cq-ribbon-top: calc(max(10px, env(safe-area-inset-top)) + 52px); }
   /* The squad order chip takes the lane under the ticket bar: step down with the banner. */
-  .vb-touch-mode .vb-conquest-hud:has(.cq-order:not([hidden])) .cq-ribbon { --cq-ribbon-top: calc(max(10px, env(safe-area-inset-top)) + 86px); }
-  .vb-touch-mode .vb-conquest-hud:has(.cq-banner:not([hidden])) .cq-ribbon { top: calc(var(--cq-ribbon-top) + 58px); }
+  .vb-touch-mode .has-order.has-order .vb-conquest-hud .cq-ribbon { --cq-ribbon-top: calc(max(10px, env(safe-area-inset-top)) + 86px); }
+  .vb-touch-mode .has-banner.has-banner .vb-conquest-hud .cq-ribbon { top: calc(var(--cq-ribbon-top) + 58px); }
   /* Under the banner the toast reaches the radio feed's row (left of centre): it steps right of it. */
-  .vb-touch-mode .vb-conquest-hud:has(.cq-order:not([hidden])):has(.cq-banner:not([hidden])) .cq-ribbon { top: calc(var(--cq-ribbon-top) + 58px); left: calc(50% + 60px); width: 280px; }
+  .vb-touch-mode .has-order.has-order.has-banner.has-banner .vb-conquest-hud .cq-ribbon { top: calc(var(--cq-ribbon-top) + 58px); left: calc(50% + 60px); width: 280px; }
 }
 @media (prefers-reduced-motion: reduce) { .cq-ribbon.is-in { animation: none; } .cq-ribbon-glint { display: none; } }
 

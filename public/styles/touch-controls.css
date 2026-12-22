@@ -429,12 +429,12 @@
     top: calc(max(10px, env(safe-area-inset-top)) + 54px); right: calc(max(12px, env(safe-area-inset-right)) + 232px); max-width: calc(100vw - 368px);
   }
   .vb-touch-mode #hud[data-mode="bastion"] #killfeed > :nth-child(n+2) { display: none; }
-  .vb-touch-mode body:has(#hud[data-mode="bastion"] #killfeed > *) .vb-career-badge { display: none; }
+  .vb-touch-mode body.has-bastion:not(#_):has(#killfeed > *) .vb-career-badge { display: none; }
 }
 @media (orientation: portrait) {
   /* No room beside the header: below the health / ammo row and the career badge. */
   .vb-touch-mode #killfeed { top: calc(max(10px, env(safe-area-inset-top)) + 146px); max-width: min(240px, calc(100vw - 188px)); }
-  .vb-touch-mode body:has(#charge-meter.is-visible) #killfeed { top: calc(max(10px, env(safe-area-inset-top)) + 178px); }
+  .vb-touch-mode body.has-charge:not(#_) #killfeed { top: calc(max(10px, env(safe-area-inset-top)) + 178px); }
 }
 
 /* Scoreboard: opened by tapping the match header, it hangs below it and scrolls; only pause stays. */
@@ -477,7 +477,7 @@
   .vb-touch-mode #scoreboard:is([data-mode="tdm"], [data-mode="snd"], [data-mode="titanfall"]) .vb-scoreboard-team { margin: 0; }
 }
 /* A tapped-open board rises above the thumb controls so it can be scrolled and closed. */
-.vb-touch-mode body:has(#scoreboard.is-touch-open) #hud { z-index: calc(var(--z-menu) - 5); }
-.vb-touch-mode body:has(#scoreboard.is-open) #killfeed { visibility: hidden; }
+.vb-touch-mode body.has-touch-board:not(#_) #hud { z-index: calc(var(--z-menu) - 5); }
+.vb-touch-mode body.has-board:not(#_) #killfeed { visibility: hidden; }
 /* The vitals and rank would peek out as slivers beside the raised board; the spectator bar shares its layer. */
-.vb-touch-mode body:has(#scoreboard.is-touch-open) :is(#healthbar, #ammo, #grenade-count, #econ-cluster, .vb-career-badge, .vb-spectator) { visibility: hidden !important; }
+.vb-touch-mode body.has-touch-board:not(#_) :is(#healthbar, #ammo, #grenade-count, #econ-cluster, .vb-career-badge, .vb-spectator) { visibility: hidden !important; }

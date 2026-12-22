@@ -4,7 +4,7 @@
  * underlined ("V  CHASE · ACTION · COCKPIT · FLYBY"). Design reference:
  * docs/design/conquest/views/view-toast-b-reference.jpg.
  */
-import { el } from '../hud-support.js';
+import { el, setHidden } from '../hud-support.js';
 
 export const VIEW_STRIP_MS = 1600;
 
@@ -43,9 +43,9 @@ export class ViewStrip {
   }
 
   update(model) {
-    if (!model) { this.root.hidden = true; this._sig = ''; return; }
+    setHidden(this.root, !model);
+    if (!model) { this._sig = ''; return; }
     const sig = `${model.key}|${model.views.map(view => `${view.id}:${view.label}:${view.active ? 1 : 0}`).join(',')}`;
-    this.root.hidden = false;
     if (sig === this._sig) return;
     this._sig = sig;
     this.keyCap.textContent = model.key;

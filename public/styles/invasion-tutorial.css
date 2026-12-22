@@ -141,8 +141,8 @@
 }
 
 /* Other full-screen surfaces own the screen. */
-body:has(#scoreboard.is-open) .vbi-tut,
-body:has(#scoreboard.is-open) .vbi-tut-toast,
+body.has-board:not(#_) .vbi-tut,
+body.has-board:not(#_) .vbi-tut-toast,
 .vb-touch-deploying .vbi-tut,
 .vb-touch-deploying .vbi-tut-toast,
 .vb-touch-spectating .vbi-tut { visibility: hidden; }

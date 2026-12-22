@@ -241,7 +241,7 @@ for(const shape of shapes){
 assert.doesNotMatch(styleCss,/:root\[data-reticle='[a-z]+'\] \.ch-arm/,'root reticle rules stay scoped to #crosshair so previews keep their own shape');
 const cosmeticsCss=readFileSync(new URL('../public/styles/cosmetics.css',import.meta.url),'utf8');
 assert.match(cosmeticsCss,/:root \{ --career-accent: #ffb347; \}/);
-assert.match(cosmeticsCss,/body:has\(#hud:not\(\.hidden\)\) \.vb-career-badge \{ display: block; \}/);
+assert.match(cosmeticsCss,/body\.has-hud:not\(#_\) \.vb-career-badge \{ display: block; \}/);
 assert.match(cosmeticsCss,/#crosshair \.ch-arm, #crosshair::after/);
 assert.match(cosmeticsCss,/\.vb-sb-nameplate \{/);
 // Boot wiring: one ARMORY dialog, snapshot-driven reticle in a match.

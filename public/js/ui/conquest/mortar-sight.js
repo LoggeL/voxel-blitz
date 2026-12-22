@@ -22,7 +22,7 @@ import { clusterFallSeconds, clusterImpactSeconds } from './artillery-tracks.js'
 import { paintRocketTracks } from './artillery-map.js';
 import { ClusterReload, clusterBeatModel } from './cluster-reload.js';
 import { bindingLabel, hintDevice } from '../../keybindings.js';
-import { el } from '../hud-support.js';
+import { el, setHidden } from '../hud-support.js';
 import { imageReady, overviewImage, paintFlag, paintUnit, paintVectorBase, toneColor } from './map-painter.js';
 import { drawIcon, svgIcon } from './icons.js';
 
@@ -169,14 +169,14 @@ export class MortarSight {
   update(model, { items = [], meta = null, size = { x: 768, z: 768 }, viewYaw = null, nowMs = 0, clockMs = nowMs,
     overlay = false, watching = false } = {}) {
     this.model = model;
-    this.root.hidden = !model;
-    this.ring.hidden = !model?.screen;
+    setHidden(this.root, !model);
+    setHidden(this.ring, !model?.screen);
     if (model?.vehicleId !== this._hintFor) { this._hintFor = model?.vehicleId ?? null; this._hintAt = clockMs; }
     const launcher = model?.icon === 'artillery';
     const hint = model && clockMs - this._hintAt < MORTAR_HINT_MS
       ? launcher ? launcherHint() : this._hintText : '';
     if (this.hints.textContent !== hint) this.hints.textContent = hint;
-    this.hints.hidden = !hint;
+    setHidden(this.hints, !hint);
     const { flights, impacts, pieces, landed = 0 } = model?.tracks ?? {};
     const beat = clusterBeatModel(model?.podBeat, nowMs);
     const carrier = flights?.find(f => f.weapon === 'artyCluster');
@@ -189,7 +189,7 @@ export class MortarSight {
       this.root.setAttribute('aria-label', model.title);
     }
     this.root.dataset.launcher = String(launcher);
-    this.flights.hidden = !flights?.length && !impacts?.length && !pieces;
+    setHidden(this.flights, !flights?.length && !impacts?.length && !pieces);
     if (!this.flights.hidden) {
       this.flightCount.textContent = pieces ? `SPLIT ×${pieces.length + landed}`
         : flights.length ? (carrier && flights.length === 1 ? 'CLUSTER' : `${flights.length} IN FLIGHT`)

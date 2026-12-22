@@ -18,7 +18,7 @@ html:not(.vb-touch-mode) .vb-conquest-hud[data-invasion="true"] .cq-ribbon { --c
 /* World labels of the fabricators stay under every HUD panel. */
 .inv-outpost-markers { z-index: calc(var(--z-hud, 40) - 1) !important; }
 /* The placement verdict and the repair card take the capture ring's place under the crosshair. */
-body:has(.invb:not([hidden]) :is(.invb-verdict, .invb-card):not([hidden])) .vb-conquest-hud[data-invasion="true"] .cq-ring { visibility: hidden; }
+body.has-build.has-build.has-build-card.has-build-card .vb-conquest-hud[data-invasion="true"] .cq-ring { visibility: hidden; }
 
 .inv-top {
   position: absolute; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%);
@@ -113,8 +113,8 @@ body:has(.invb:not([hidden]) :is(.invb-verdict, .invb-card):not([hidden])) .vb-c
 .inv-arrow svg { display: block; width: 100%; height: 100%; transition: transform 90ms linear; }
 
 /* Menus and the full scoreboard cover the match: the layer steps back. */
-body:has(#scoreboard.is-open) .inv-hud,
-body:has(#scoreboard.is-touch-open) .inv-hud { visibility: hidden; }
+body.has-board:not(#_) .inv-hud,
+body.has-touch-board:not(#_) .inv-hud { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   .inv-hud, .inv-hud *, .inv-hud *::after { animation: none !important; }

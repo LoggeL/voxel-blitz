@@ -25,6 +25,8 @@
   font-variant-numeric: tabular-nums;
   text-transform: uppercase;
 }
+/* Whoever switches weapons in a fight on a struggling machine gets a darker wheel instead of a blurred world. */
+html:is([data-load="2"], [data-load="3"]) #weapon-wheel { -webkit-backdrop-filter: none; backdrop-filter: none; background-color: #05080c99; }
 #weapon-wheel * { pointer-events: none; box-sizing: border-box; }
 .vb-wheel-ring,
 .vb-wheel-tray { position: absolute; }

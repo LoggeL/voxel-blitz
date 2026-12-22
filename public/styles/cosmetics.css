@@ -3,11 +3,11 @@
 #crosshair .ch-arm, #crosshair::after, .vb-reticle-crosshair .ch-arm, .vb-reticle-crosshair::after { background: var(--career-accent); }
 /* Class selectors on purpose: titanfall.css repositions the badge per Titanfall role. */
 .vb-career-badge { display: none; position: fixed; right: 16px; top: max(82px, calc(var(--vb-net-meter-clear, 0px) + 10px)); padding: 5px 9px; border-left: 2px solid var(--career-accent); background: #101820bf; color: var(--career-accent); font: 700 11px/1.4 monospace; letter-spacing: 1px; white-space: nowrap; pointer-events: none; z-index: 5; }
-body:has(#hud:not(.hidden)) .vb-career-badge { display: block; }
+body.has-hud:not(#_) .vb-career-badge { display: block; }
 /* Touch uses a left diagnostics column. Keep the rank below right-side ammo
    and its optional charge meter. */
 .vb-touch-mode { --vb-career-badge-top: calc(max(10px, env(safe-area-inset-top)) + 114px); }
-.vb-touch-mode:has(#charge-meter.is-visible) { --vb-career-badge-top: calc(max(10px, env(safe-area-inset-top)) + 146px); }
+.vb-touch-mode .has-charge:not(#_) { --vb-career-badge-top: calc(max(10px, env(safe-area-inset-top)) + 146px); }
 .vb-touch-mode .vb-career-badge { top: var(--vb-career-badge-top); right: max(12px, env(safe-area-inset-right)); }
 @media (orientation: landscape) and (max-height: 480px) and (min-width: 480px) {
   /* The thumb buttons reach this high: use the free band beside the cards. */
@@ -16,7 +16,7 @@ body:has(#hud:not(.hidden)) .vb-career-badge { display: block; }
 @media (orientation: landscape) and (max-height: 480px) and (min-width: 480px) and (max-width: 640px) {
   /* Longer callsigns do not fit between the health card and thumb controls.
      Career details remain available in the menu. */
-  .vb-touch-mode body:has(#hud:not(.hidden)) .vb-career-badge { display: none; }
+  .vb-touch-mode body.has-hud:not(#_) .vb-career-badge { display: none; }
 }
 
 /* ---------- scoreboard nameplate ---------- */

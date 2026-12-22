@@ -35,6 +35,8 @@ import {
 } from '../../../shared/grenade-rules.js';
 import { CLAYMORE_RULES } from '../../../shared/claymore-rules.js';
 import { GrenadePouchController } from './grenade-pouch.js';
+import { trackHudFlags } from './hud-flags.js';
+import { load } from '../engine/load-level.js';
 import { FLAME_RULES } from '../../../shared/flame-rules.js';
 import { QUARRY_RULES, canQuarryBlock, quarryMaterial, quarryProfile } from '../../../shared/quarry-rules.js';
 
@@ -155,6 +157,7 @@ export class GameplayHud {
   }
 
   buildHUD() {
+    trackHudFlags();
     this.onBeforeBuild();
     this.built = true;
     if (this.compassRAF) {
@@ -428,6 +431,8 @@ export class GameplayHud {
     if (!d.hpf) return;
     const alive = s.alive !== false && this.readModel.dead !== true;
     const painted = this._painted;
+    // The stylesheets drop their full screen passes at the upper levels.
+    if (painted.load !== load.level) document.documentElement.dataset.load = painted.load = load.level;
     const key = resolveKey(s.wid);
     const quarry = key === 'quarry';
     const captured = quarry && canQuarryBlock(s.quarryBlock);

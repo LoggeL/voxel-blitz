@@ -53,7 +53,7 @@
 @media (orientation:portrait) and (max-width:600px) and (max-height:780px){.vb-touch-mode .vb-ttt-radar-panel{width:96px;padding:5px}.vb-touch-mode .vb-ttt-radar-panel canvas{width:64px!important;height:64px!important}.vb-touch-mode .vb-ttt-radar-panel p{font-size:9px;line-height:1.35}}
 /* There the prompts under the crosshair sit a little lower, clear of the radar; while HEAL shows
    they take the column beside the thumb buttons (mirrored for the left hand). */
-@media (orientation:portrait) and (max-width:600px) and (max-height:780px){.vb-touch-mode .vb-ttt-prompts{top:calc(50% + 62px)}.vb-touch-mode .vb-ttt-prompt{justify-content:center;text-align:center}.vb-touch-mode body:has(.vb-touch-medkit:not(.is-hidden)) .vb-ttt-prompts{left:12px;transform:none;width:calc(100vw - 164px);max-width:none}.vb-touch-mode body:has(.vb-touch-controls.is-left-handed):has(.vb-touch-medkit:not(.is-hidden)) .vb-ttt-prompts{left:auto;right:12px}}
+@media (orientation:portrait) and (max-width:600px) and (max-height:780px){.vb-touch-mode .vb-ttt-prompts{top:calc(50% + 62px)}.vb-touch-mode .vb-ttt-prompt{justify-content:center;text-align:center}.vb-touch-mode body.has-touch-medkit.has-touch-medkit .vb-ttt-prompts{left:12px;transform:none;width:calc(100vw - 164px);max-width:none}.vb-touch-mode body.has-lefty.has-lefty.has-touch-medkit.has-touch-medkit .vb-ttt-prompts{left:auto;right:12px}}
 /* Upright phones: the network readout leaves the stack (it pushed the radar into the prompts) and
    sits at the right edge under the two feed rows. */
 @media (orientation:portrait) and (max-width:600px){.vb-touch-mode #hud[data-mode="ttt"] #net-meter{position:absolute;margin:0;top:calc(var(--vb-vitals-clear,150px) + 176px);left:auto;right:max(12px,env(safe-area-inset-right))}}
@@ -61,7 +61,7 @@
    the pause button, as the team modes do. */
 @media (orientation:portrait) and (max-width:600px){.vb-touch-mode #match-header[data-mode="ttt"]:has([data-compact^="VORBEREITUNG"],[data-compact^="WARTE"]){left:auto;right:max(12px,env(safe-area-inset-right));transform:none;max-width:calc(100vw - 72px)}}
 /* Left hand, landscape: the thumb buttons own the left edge, so the card moves under the weapon card. */
-@media (orientation:landscape) and (max-height:500px){.vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .vb-ttt-controls{left:auto;right:max(12px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 112px);max-width:212px}}
+@media (orientation:landscape) and (max-height:500px){.vb-touch-mode body.has-lefty.has-lefty .vb-ttt-controls{left:auto;right:max(12px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 112px);max-width:212px}}
 /* Short landscape: the network readout takes the free room beside the health card, not the role card's. */
 @media (orientation:landscape) and (max-height:500px) and (min-width:600px){.vb-touch-mode #hud[data-mode="ttt"] #net-meter{position:absolute;margin:0;top:calc(max(10px,env(safe-area-inset-top)) + 54px);left:calc(max(12px,env(safe-area-inset-left)) + 164px)}}
 /* Spectating: a neutral chip (standing, karma, damage factor); the death cut stays black. */
@@ -70,5 +70,5 @@
 .vb-touch-mode .vb-ttt-controls[data-role="spectator"] .vb-ttt-objective{flex-basis:auto}
 body.is-dying .vb-ttt-controls{visibility:hidden}
 /* The held scoreboard owns the screen. */
-body:has(#scoreboard.is-open) :is(.vb-ttt-controls,.vb-ttt-controls .vb-ttt-prompt,#ttt-radar){visibility:hidden}
+body.has-board:not(#_) :is(.vb-ttt-controls,.vb-ttt-controls .vb-ttt-prompt,#ttt-radar){visibility:hidden}
 .vb-touch-mode .vb-ttt-prompt kbd{display:none}.vb-touch-mode .vb-ttt-prompt{padding-left:11px;min-height:40px}

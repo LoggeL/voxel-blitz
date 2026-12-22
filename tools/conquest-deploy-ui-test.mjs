@@ -281,7 +281,7 @@ let groups = 0;
     hud.banners.push = push;
     hud.deploy.setUnlocks(state.kitUnlockState(null)); hud.deploy.newKits.clear();
     const css = readFileSync(new URL('../public/styles/conquest.css', import.meta.url), 'utf8');
-    assert.match(css, /:has\(\.cq-deploy:not\(\[hidden\]\)\) \.cq-banner \{ visibility: hidden; \}/, 'banners stay hidden under an open deploy screen');
+    assert.match(css, /\.has-deploy \.vb-conquest-hud \.cq-banner \{ visibility: hidden; \}/, 'banners stay hidden under an open deploy screen');
     assert.doesNotMatch(css, /\.cq-banner \{ z-index: 7/, 'no banner is lifted above the deploy screen');
   }
   assert.equal(hud.deploy.killerName.textContent, 'ROURKE'); assert.ok(hud.deploy.killerDetail.textContent.includes('HEADSHOT'));

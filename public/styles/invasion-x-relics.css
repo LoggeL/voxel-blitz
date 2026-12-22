@@ -52,6 +52,6 @@ html:not(.vb-touch-mode) body[data-inv-relic] :is(#ammo, #grenade-count) { visib
 .vb-touch-mode .inv-relic-keys { font-size: 9px; line-height: 12px; gap: 2px; letter-spacing: 0.3px; }
 .vb-touch-mode .inv-relic-keys kbd { font-size: 8px; line-height: 12px; padding: 0 4px; }
 
-body:has(#scoreboard.is-open) .inv-relic,
-body:has(.vb-conquest-hud:not([hidden]) :is(.cq-deploy, .cq-bigmap):not([hidden])) .inv-relic { visibility: hidden; }
+body.has-board:not(#_) .inv-relic,
+body.has-conquest.has-conquest.has-map.has-map .inv-relic { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .inv-relic, .inv-relic * { animation: none !important; } }

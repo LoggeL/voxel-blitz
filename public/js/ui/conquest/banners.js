@@ -2,7 +2,7 @@
  * Objective banners (captured, lost, under attack, ticket low, match end),
  * the restricted / out-of-bounds countdown and the incoming-lock warning.
  */
-import { el } from '../hud-support.js';
+import { el, setHidden } from '../hud-support.js';
 import { bannerCountdown } from './bridge-hud.js';
 import { svgIcon } from './icons.js';
 
@@ -87,7 +87,7 @@ export class Banners {
   _countdown(nowMs) {
     const banner = this.state.current;
     const cd = bannerCountdown(banner, nowMs);
-    this.bar.hidden = !cd;
+    setHidden(this.bar, !cd);
     // `where()` (map events): live distance and bearing to the event from the viewer, after the detail.
     const where = typeof banner?.where === 'function' ? banner.where() : '';
     if (!cd && !where) return;
@@ -108,7 +108,7 @@ export class Banners {
     const banner = this.state.current;
     if (banner === this._shown) return;
     this._shown = banner;
-    this.root.hidden = !banner;
+    setHidden(this.root, !banner);
     if (!banner) return;
     this.root.dataset.tone = banner.tone;
     this.root.dataset.outcome = banner.outcome || '';
@@ -140,8 +140,8 @@ export class RestrictedOverlay {
   }
 
   update(model) {
-    if (!model) { this.root.hidden = true; this._key = ''; return; }
-    this.root.hidden = false;
+    setHidden(this.root, !model);
+    if (!model) { this._key = ''; return; }
     this.root.dataset.kind = model.kind || '';
     const key = `${model.title}|${model.seconds}`;
     if (key === this._key) return;
@@ -166,12 +166,12 @@ export class LockWarning {
   }
 
   update(lock) {
-    if (!lock) { this.root.hidden = true; this.bearing.hidden = true; return; }
-    this.root.hidden = false;
+    setHidden(this.root, !lock);
+    if (!lock) { setHidden(this.bearing, true); return; }
     this.root.dataset.state = String(lock.state);
     const text = `${lock.label}${lock.distance ? ` · ${Math.round(lock.distance)} M` : ''}`;
     if (this.label.textContent !== text) this.label.textContent = text;
-    this.bearing.hidden = !Number.isFinite(lock.bearing);
+    setHidden(this.bearing, !Number.isFinite(lock.bearing));
     if (Number.isFinite(lock.bearing)) {
       this.bearing.dataset.state = String(lock.state);
       this.bearing.style.transform = `translate(-50%, -50%) rotate(${(lock.bearing * 180 / Math.PI).toFixed(1)}deg)`;
@@ -211,8 +211,8 @@ export class MissileWarning {
 
   /** `key` is the countermeasure key label (empty on touch, where the FLARES button pulses). */
   update(model, { key = '' } = {}) {
-    if (!model) { this.root.hidden = true; this.bearing.hidden = true; return; }
-    this.root.hidden = false;
+    setHidden(this.root, !model);
+    if (!model) { setHidden(this.bearing, true); return; }
     this.root.dataset.phase = model.phase;
     this.bearing.dataset.phase = model.phase;
     const head = `${model.homing ? '2 MISSILES' : 'GUIDED MISSILE'} · ${model.distance} M`;
@@ -225,8 +225,8 @@ export class MissileWarning {
     if (this.prompt.textContent !== prompt) this.prompt.textContent = prompt;
     const cap = mine && (model.phase === 'now' || model.phase === 'hold') ? key : '';
     if (this.key.textContent !== cap) this.key.textContent = cap;
-    this.key.hidden = !cap;
-    this.bearing.hidden = !Number.isFinite(model.bearing);
+    setHidden(this.key, !cap);
+    setHidden(this.bearing, !Number.isFinite(model.bearing));
     if (Number.isFinite(model.bearing)) this.bearing.style.transform = `translate(-50%, -50%) rotate(${(model.bearing * 180 / Math.PI).toFixed(1)}deg)`;
   }
 }

@@ -17,6 +17,7 @@ import { kitDeployable } from '../../../shared/conquest-kits.js';
 import { upgradeSpot } from '../../../shared/vehicle-upgrades.js';
 import { CONQUEST_TOUCH_EVENT } from '../engine/touch-controls.js';
 import { el } from './hud-support.js';
+import { trackHudFlags } from './hud-flags.js';
 import { afterLayout, viewport as windowSize } from './viewport.js';
 import { BigMap } from './conquest/big-map.js';
 import { Banners, LockWarning, MissileWarning, RestrictedOverlay } from './conquest/banners.js';
@@ -144,6 +145,7 @@ export class ConquestHud {
     // Touch MORTAR: place the Support's mortar (the `mortar` intent, like slot key 3).
     this.onMortar = typeof onMortar === 'function' ? onMortar : () => {};
     this.combatHud = combatHud;
+    trackHudFlags();
     this.root = el('section', 'vb-conquest-hud', parent);
     this.root.hidden = true;
     this.root.setAttribute('aria-label', 'Conquest tactical information');

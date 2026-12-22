@@ -5,7 +5,7 @@
    this sheet restyles them only while the Conquest HUD is up, so other modes
    keep their cards. It loads after those sheets. */
 
-body:has(> .vb-conquest-hud:not([hidden])) {
+body.has-conquest.has-conquest {
   --cqc-panel: rgba(9, 15, 20, 0.86); --cqc-line: rgba(140, 166, 186, 0.28); --cqc-own: #4cc3ff;
   --cqc-heal: #7ef29a; --cqc-amber: #ffd166; --cqc-danger: #ff4b4b; --cqc-text: #eef3f6; --cqc-sub: #9fb0bd;
   /* Desktop stack: right edge, bottom edge, gap, column widths. The health row height
@@ -17,109 +17,109 @@ body:has(> .vb-conquest-hud:not([hidden])) {
 
 /* ---------------------------------------------------------------- desktop */
 /* Health row: cross, bar, "74 HP", medkit chip; pain / panic / armour rows span below it. */
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #hud #healthbar {
+html:not(.vb-touch-mode) body.has-conquest.has-conquest #hud #healthbar {
   left: auto; right: var(--cqc-right); bottom: var(--cqc-bottom); width: var(--cqc-width); min-height: 38px;
   display: grid; grid-template-columns: 14px minmax(0, 1fr) auto auto; align-items: center; column-gap: 10px; row-gap: 6px;
   padding: 8px 10px 8px 12px; background: var(--cqc-panel); border: 1px solid var(--cqc-line); border-radius: 6px;
   clip-path: none; box-shadow: 0 6px 18px #0008, inset 0 1px 0 #ffffff0d;
 }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #healthbar::before {
+html:not(.vb-touch-mode) body.has-conquest.has-conquest #healthbar::before {
   content: ''; grid-column: 1; grid-row: 1; width: 14px; height: 14px; margin: 0;
   background: linear-gradient(var(--cqc-heal), var(--cqc-heal)) center / 14px 4px no-repeat,
     linear-gradient(var(--cqc-heal), var(--cqc-heal)) center / 4px 14px no-repeat;
 }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #healthbar .hp-track { grid-column: 2; grid-row: 1; height: 8px; border-radius: 3px; background: #ffffff14; box-shadow: inset 0 0 0 1px #ffffff0a; }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #healthbar::after {
+html:not(.vb-touch-mode) body.has-conquest.has-conquest #healthbar .hp-track { grid-column: 2; grid-row: 1; height: 8px; border-radius: 3px; background: #ffffff14; box-shadow: inset 0 0 0 1px #ffffff0a; }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest #healthbar::after {
   content: attr(data-hp) ' HP'; position: static; grid-column: 3; grid-row: 1;
   font: 800 16px/1 var(--font-ui); letter-spacing: 0.5px; font-variant-numeric: tabular-nums; color: var(--cqc-text); white-space: nowrap;
 }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #healthbar > :not(.hp-track, .vb-medkit-inventory, .cq-heal-tick) { grid-column: 1 / -1; }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest #healthbar > :not(.hp-track, .vb-medkit-inventory, .cq-heal-tick) { grid-column: 1 / -1; }
 /* :not([hidden]): the line hides while dead (MedkitHud), which display: flex would override. */
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-inventory:not([hidden]) {
+html:not(.vb-touch-mode) body.has-conquest.has-conquest .vb-medkit-inventory:not([hidden]) {
   grid-column: 4; grid-row: 1; display: flex; align-items: center; gap: 5px; margin: 0;
   font-size: 0; line-height: 1; white-space: nowrap; color: #c9f5d6;
 }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-inventory::before {
+html:not(.vb-touch-mode) body.has-conquest.has-conquest .vb-medkit-inventory::before {
   content: attr(data-key); display: inline-grid; place-items: center; min-width: 18px; height: 17px; padding: 0 4px;
   border: 1px solid var(--cqc-line); border-radius: 3px; background: #ffffff10; font: 800 10px/1 var(--font-ui); color: var(--cqc-text);
 }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-inventory[data-key=""]::before { display: none; }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-inventory::after { content: attr(data-compact); font: 700 10px/1 var(--font-ui); letter-spacing: 1px; }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-inventory.is-spent { color: var(--cqc-sub); }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest .vb-medkit-inventory[data-key=""]::before { display: none; }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest .vb-medkit-inventory::after { content: attr(data-compact); font: 700 10px/1 var(--font-ui); letter-spacing: 1px; }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest .vb-medkit-inventory.is-spent { color: var(--cqc-sub); }
 /* The '+5 HP' heal tick floats left of the row, in the open. */
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #healthbar .cq-heal-tick { right: calc(100% + 8px); bottom: 8px; }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest #healthbar .cq-heal-tick { right: calc(100% + 8px); bottom: 8px; }
 
 /* Weapon card: name and trigger tag on top, rifle art left, magazine / spares right. */
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #ammo {
+html:not(.vb-touch-mode) body.has-conquest.has-conquest #ammo {
   right: calc(var(--cqc-right) + var(--cqc-grenade-w) + var(--cqc-gap)); bottom: var(--cqc-stack);
   width: calc(var(--cqc-width) - var(--cqc-grenade-w) - var(--cqc-gap)); min-width: 0; height: var(--cqc-card-h);
   align-items: flex-end; justify-content: flex-end; gap: 6px; padding: 30px 14px 10px 108px;
   background: var(--cqc-panel); border: 1px solid var(--cqc-line); border-radius: 6px; clip-path: none;
   box-shadow: 0 6px 18px #0008, inset 0 1px 0 #ffffff0d;
 }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #weapon-icon { left: 10px; bottom: 10px; width: 90px; height: 48px; filter: brightness(1.05) drop-shadow(0 2px 3px #000c); }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #ammo #weaponname {
+html:not(.vb-touch-mode) body.has-conquest.has-conquest #weapon-icon { left: 10px; bottom: 10px; width: 90px; height: 48px; filter: brightness(1.05) drop-shadow(0 2px 3px #000c); }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest #ammo #weaponname {
   left: 12px; right: 70px; top: 10px; bottom: auto; overflow: hidden; text-overflow: ellipsis;
   font: 800 13px/1 var(--font-ui); letter-spacing: 1.6px; color: var(--cqc-text); text-shadow: none;
 }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #ammo::after {
+html:not(.vb-touch-mode) body.has-conquest.has-conquest #ammo::after {
   content: attr(data-fire-mode); position: absolute; right: 10px; top: 7px; padding: 2px 6px 1px; text-transform: uppercase;
   border: 1px solid var(--cqc-amber); border-radius: 3px; font: 800 10px/1.2 var(--font-ui); letter-spacing: 1px; color: var(--cqc-amber);
 }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #ammo[data-fire-mode=""]::after { display: none; }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #ammocount { font-size: 46px; line-height: 0.85; font-weight: 800; text-shadow: none; }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-ammo-sep, html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #ammoreserve { font-size: 18px; font-weight: 700; color: var(--cqc-sub); }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest #ammo[data-fire-mode=""]::after { display: none; }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest #ammocount { font-size: 46px; line-height: 0.85; font-weight: 800; text-shadow: none; }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest .vb-ammo-sep, html:not(.vb-touch-mode) body.has-conquest.has-conquest #ammoreserve { font-size: 18px; font-weight: 700; color: var(--cqc-sub); }
 
 /* Grenade tile right of the weapon card: key, icon, count; name; pouch dots and key. */
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #grenade-count {
+html:not(.vb-touch-mode) body.has-conquest.has-conquest #grenade-count {
   right: var(--cqc-right); bottom: var(--cqc-stack); width: var(--cqc-grenade-w); min-width: 0; height: var(--cqc-card-h);
   grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: 30px auto auto; align-content: center;
   column-gap: 6px; row-gap: 6px; padding: 8px 10px 9px; background: var(--cqc-panel); border-radius: 6px;
   box-shadow: 0 6px 18px #0008, inset 0 1px 0 #ffffff0d;
 }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-grenade-key { grid-column: 1; grid-row: 1; }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-grenade-card-icon { grid-column: 2; grid-row: 1; justify-self: start; width: 28px; height: 28px; }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-grenade-ammo { grid-column: 3; grid-row: 1; font: 800 20px/1 var(--font-ui); }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-grenade-name { grid-column: 1 / -1; grid-row: 2; font-size: 10px; letter-spacing: 1px; }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-grenade-dots { grid-column: 1 / 3; grid-row: 3; gap: 4px; }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-grenade-pouch { grid-column: 3; grid-row: 3; }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-grenade-flash { left: 8px; right: 8px; top: 44px; }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest .vb-grenade-key { grid-column: 1; grid-row: 1; }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest .vb-grenade-card-icon { grid-column: 2; grid-row: 1; justify-self: start; width: 28px; height: 28px; }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest .vb-grenade-ammo { grid-column: 3; grid-row: 1; font: 800 20px/1 var(--font-ui); }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest .vb-grenade-name { grid-column: 1 / -1; grid-row: 2; font-size: 10px; letter-spacing: 1px; }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest .vb-grenade-dots { grid-column: 1 / 3; grid-row: 3; gap: 4px; }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest .vb-grenade-pouch { grid-column: 3; grid-row: 3; }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest .vb-grenade-flash { left: 8px; right: 8px; top: 44px; }
 
 /* Seated: the vehicle panel takes the weapon and grenade cards' place, on the health row. */
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-conquest-hud .cq-vehicle { bottom: var(--cqc-stack); width: var(--cqc-width); }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest .vb-conquest-hud .cq-vehicle { bottom: var(--cqc-stack); width: var(--cqc-width); }
 /* Support mortar fire control: on the vehicle card (its height measured into --cq-vehicle-h by ConquestHud). */
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-conquest-hud .cq-mortar {
+html:not(.vb-touch-mode) body.has-conquest.has-conquest .vb-conquest-hud .cq-mortar {
   bottom: calc(var(--cqc-stack) + var(--cq-vehicle-h, 156px) + var(--cqc-gap));
 }
 
 /* Tank driver periscope: its console fills the bottom centre, so the health row returns
    to the bottom left and the minimap stands on it again (ConquestHud --cq-floor). */
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud[data-vehicle-view="driver"]:not([hidden])) #hud #healthbar {
+html:not(.vb-touch-mode) body.has-driver.has-driver.has-driver #hud #healthbar {
   left: max(22px, env(safe-area-inset-left)); right: auto; width: 240px;
 }
 
 /* ------------------------------------------------------------------ touch */
 /* Phones keep the touch layout (top row under the ticket bar); the cards take
    the Conquest panel, rounded corners and an own-blue left accent. */
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #hud :is(#healthbar, #ammo), .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #grenade-count {
+.vb-touch-mode body.has-conquest.has-conquest #hud :is(#healthbar, #ammo), .vb-touch-mode body.has-conquest.has-conquest #grenade-count {
   background: rgba(9, 15, 20, 0.8);
   box-shadow: inset 2px 0 0 var(--cqc-own), inset 0 0 0 1px var(--cqc-line), 0 4px 12px #0006;
 }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #healthbar::before {
+.vb-touch-mode body.has-conquest.has-conquest #healthbar::before {
   padding-left: 13px; color: var(--cqc-text); font-weight: 800;
   background: linear-gradient(var(--cqc-heal), var(--cqc-heal)) 0 50% / 9px 3px no-repeat,
     linear-gradient(var(--cqc-heal), var(--cqc-heal)) 3px 50% / 3px 9px no-repeat;
 }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #healthbar::after { font: 800 13px/1 var(--font-ui); font-variant-numeric: tabular-nums; }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #healthbar .hp-track { border-radius: 2px; background: #ffffff14; }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #ammo #weaponname { color: var(--cqc-sub); }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #ammocount { font-weight: 800; }
+.vb-touch-mode body.has-conquest.has-conquest #healthbar::after { font: 800 13px/1 var(--font-ui); font-variant-numeric: tabular-nums; }
+.vb-touch-mode body.has-conquest.has-conquest #healthbar .hp-track { border-radius: 2px; background: #ffffff14; }
+.vb-touch-mode body.has-conquest.has-conquest #ammo #weaponname { color: var(--cqc-sub); }
+.vb-touch-mode body.has-conquest.has-conquest #ammocount { font-weight: 800; }
 
 /* Health fill in both layouts: heal green, red below 30 HP (.critical). */
-body:has(> .vb-conquest-hud:not([hidden])) #hpfill { background: linear-gradient(90deg, #3fbf6b, var(--cqc-heal)); background-size: 100% 100%; border-radius: inherit; transition: width 200ms; }
-body:has(> .vb-conquest-hud:not([hidden])) #healthbar.critical #hpfill { background: linear-gradient(90deg, #b8242a, var(--cqc-danger)); }
-body:has(> .vb-conquest-hud:not([hidden])) #healthbar.critical::after { color: var(--cqc-danger); }
-body:has(> .vb-conquest-hud:not([hidden])) #healthbar.critical::before { --cqc-heal: var(--cqc-danger); }
+body.has-conquest.has-conquest #hpfill { background: linear-gradient(90deg, #3fbf6b, var(--cqc-heal)); background-size: 100% 100%; border-radius: inherit; transition: width 200ms; }
+body.has-conquest.has-conquest #healthbar.critical #hpfill { background: linear-gradient(90deg, #b8242a, var(--cqc-danger)); }
+body.has-conquest.has-conquest #healthbar.critical::after { color: var(--cqc-danger); }
+body.has-conquest.has-conquest #healthbar.critical::before { --cqc-heal: var(--cqc-danger); }
 
 /* VIEW (touch, seated): camera glyph over the active view's name (data-view from touch-controls). */
 /* :not(.is-hidden): display: grid must not outrank touch-controls' hide (spectating, result screen). */
@@ -133,7 +133,7 @@ body:has(> .vb-conquest-hud:not([hidden])) #healthbar.critical::before { --cqc-h
 }
 /* Phone portrait: VIEW (seated) or MORTAR (on foot) stands under MAP, SPOT and COMMS (270 + 44 px), where the out-of-bounds countdown starts; the countdown steps below it. */
 @media (orientation: portrait) {
-  .vb-touch-mode body:has(:is(.vb-touch-vehicleView, .vb-touch-mortar):not(.is-hidden)) .cq-restricted { top: max(calc(50% - 168px), calc(max(10px, env(safe-area-inset-top)) + 322px)); }
+  .vb-touch-mode body.has-touch-seat.has-touch-seat .cq-restricted { top: max(calc(50% - 168px), calc(max(10px, env(safe-area-inset-top)) + 322px)); }
 }
 
 /* ------------------------------------------------------- card companions */
@@ -143,146 +143,146 @@ body:has(> .vb-conquest-hud:not([hidden])) #healthbar.critical::before { --cqc-h
    capture ring and score ticker), pain / panic sit side by side in the health
    card and RIPTIDE's disc pips stay off the weapon art. Display only: every
    value is the shared HUD state's. */
-body:has(> .vb-conquest-hud:not([hidden])) { --cqc-meter-h: 34px; }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) { --cqc-meter-h: 32px; }
+body.has-conquest.has-conquest { --cqc-meter-h: 34px; }
+.vb-touch-mode body.has-conquest.has-conquest { --cqc-meter-h: 32px; }
 
 /* Gauge: label over a 6 px bar; display stays with #charge-meter.is-visible. */
-body:has(> .vb-conquest-hud:not([hidden])) #charge-meter {
+body.has-conquest.has-conquest #charge-meter {
   --cqc-tone: var(--cqc-own); box-sizing: border-box; height: var(--cqc-meter-h); flex-direction: column-reverse; align-items: stretch; justify-content: center;
   gap: 6px; padding: 0 10px; background: var(--cqc-panel); border-radius: 6px; box-shadow: inset 0 0 0 1px var(--cqc-line), 0 6px 18px #0008;
 }
-body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-full { --cqc-tone: #dffbff; }
-body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-thermal { --cqc-tone: var(--cqc-amber); }
-body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-fuel { --cqc-tone: #ff9f54; }
-body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-quarry { --cqc-tone: var(--w-quarry); }
-body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-critical { --cqc-tone: var(--cqc-danger); }
-body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-overheated { --cqc-tone: var(--cqc-danger); }
-body:has(> .vb-conquest-hud:not([hidden])) #charge-meter .vb-charge-label {
+body.has-conquest.has-conquest #charge-meter.is-full { --cqc-tone: #dffbff; }
+body.has-conquest.has-conquest #charge-meter.is-thermal { --cqc-tone: var(--cqc-amber); }
+body.has-conquest.has-conquest #charge-meter.is-fuel { --cqc-tone: #ff9f54; }
+body.has-conquest.has-conquest #charge-meter.is-quarry { --cqc-tone: var(--w-quarry); }
+body.has-conquest.has-conquest #charge-meter.is-critical { --cqc-tone: var(--cqc-danger); }
+body.has-conquest.has-conquest #charge-meter.is-overheated { --cqc-tone: var(--cqc-danger); }
+body.has-conquest.has-conquest #charge-meter .vb-charge-label {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 800 11px/1.1 var(--font-ui); letter-spacing: 1px; color: var(--cqc-tone); text-shadow: none;
 }
-body:has(> .vb-conquest-hud:not([hidden])) #charge-meter .vb-charge-track { height: 6px; flex: none; border: 0; border-radius: 3px; background: #ffffff17; box-shadow: none; }
+body.has-conquest.has-conquest #charge-meter .vb-charge-track { height: 6px; flex: none; border: 0; border-radius: 3px; background: #ffffff17; box-shadow: none; }
 /* Minigun zones: sweet spot from 65 % (the tick), danger from 90 %. */
-body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-thermal .vb-charge-track { background: linear-gradient(90deg, #ffffff17 65%, #ffd16645 65% 90%, #ff4b4b66 90%); }
-body:has(> .vb-conquest-hud:not([hidden])) #charge-meter.is-thermal .vb-charge-track::after { background: var(--cqc-text); }
-body:has(> .vb-conquest-hud:not([hidden])) #charge-meter .vb-charge-track i:first-child { box-shadow: none; }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #charge-meter {
+body.has-conquest.has-conquest #charge-meter.is-thermal .vb-charge-track { background: linear-gradient(90deg, #ffffff17 65%, #ffd16645 65% 90%, #ff4b4b66 90%); }
+body.has-conquest.has-conquest #charge-meter.is-thermal .vb-charge-track::after { background: var(--cqc-text); }
+body.has-conquest.has-conquest #charge-meter .vb-charge-track i:first-child { box-shadow: none; }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest #charge-meter {
   right: calc(var(--cqc-right) + var(--cqc-grenade-w) + var(--cqc-gap)); bottom: calc(var(--cqc-stack) + var(--cqc-card-h) + var(--cqc-gap));
   width: calc(var(--cqc-width) - var(--cqc-grenade-w) - var(--cqc-gap));
 }
 /* Phones: under the weapon card at its width, in the card face with the own-blue edge. */
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #charge-meter {
+.vb-touch-mode body.has-conquest.has-conquest #charge-meter {
   width: 132px; padding: 0 6px 0 8px; gap: 5px; border-radius: 8px; background: rgba(9, 15, 20, 0.8);
   box-shadow: inset 2px 0 0 var(--cqc-own), inset 0 0 0 1px var(--cqc-line), 0 4px 12px #0006;
 }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #charge-meter .vb-charge-label { font-size: 9px; letter-spacing: 0; }
+.vb-touch-mode body.has-conquest.has-conquest #charge-meter .vb-charge-label { font-size: 9px; letter-spacing: 0; }
 
 /* Bandage progress: [cross] BANDAGING [bar] 1.1s over the cancel hint. */
-body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress {
+body.has-conquest.has-conquest .vb-medkit-progress {
   left: auto; transform: none; box-sizing: border-box; background: var(--cqc-panel); border: 1px solid #7ef29a66; border-radius: 6px;
   color: var(--cqc-text); font: 800 13px/1 var(--font-ui); box-shadow: 0 6px 18px #0008;
 }
-body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress:not([hidden]) {
+body.has-conquest.has-conquest .vb-medkit-progress:not([hidden]) {
   display: grid; grid-template-columns: 14px auto minmax(0, 1fr) auto; align-items: center; column-gap: 10px; row-gap: 6px; padding: 9px 12px 8px;
 }
-body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress::before {
+body.has-conquest.has-conquest .vb-medkit-progress::before {
   content: ''; grid-column: 1; grid-row: 1; width: 14px; height: 14px;
   background: linear-gradient(var(--cqc-heal), var(--cqc-heal)) center / 14px 4px no-repeat, linear-gradient(var(--cqc-heal), var(--cqc-heal)) center / 4px 14px no-repeat;
 }
-body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress strong { grid-column: 2; grid-row: 1; letter-spacing: 1.4px; }
-body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress .vb-medkit-track { grid-column: 3; grid-row: 1; height: 6px; margin: 0; background: #ffffff17; }
-body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress .vb-medkit-track i { background: linear-gradient(90deg, #3fbf6b, var(--cqc-heal)); }
-body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress > span { grid-column: 4; grid-row: 1; float: none; font-variant-numeric: tabular-nums; }
-body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress small {
+body.has-conquest.has-conquest .vb-medkit-progress strong { grid-column: 2; grid-row: 1; letter-spacing: 1.4px; }
+body.has-conquest.has-conquest .vb-medkit-progress .vb-medkit-track { grid-column: 3; grid-row: 1; height: 6px; margin: 0; background: #ffffff17; }
+body.has-conquest.has-conquest .vb-medkit-progress .vb-medkit-track i { background: linear-gradient(90deg, #3fbf6b, var(--cqc-heal)); }
+body.has-conquest.has-conquest .vb-medkit-progress > span { grid-column: 4; grid-row: 1; float: none; font-variant-numeric: tabular-nums; }
+body.has-conquest.has-conquest .vb-medkit-progress small {
   grid-column: 2 / -1; grid-row: 2; margin: 0; text-align: left; line-height: 1.1; letter-spacing: 1px; color: var(--cqc-sub);
 }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress {
+html:not(.vb-touch-mode) body.has-conquest.has-conquest .vb-medkit-progress {
   top: auto; right: var(--cqc-right); bottom: calc(var(--cqc-stack) + var(--cqc-card-h) + var(--cqc-gap)); width: var(--cqc-width);
 }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])):has(#charge-meter.is-visible) .vb-medkit-progress {
+html:not(.vb-touch-mode) body.has-conquest.has-conquest.has-charge:not(#_) .vb-medkit-progress {
   bottom: calc(var(--cqc-stack) + var(--cqc-card-h) + var(--cqc-meter-h) + 2 * var(--cqc-gap));
 }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress {
+.vb-touch-mode body.has-conquest.has-conquest .vb-medkit-progress {
   top: calc(max(10px, env(safe-area-inset-top)) + 110px); right: max(12px, env(safe-area-inset-right)); width: 132px; border-radius: 8px; font-size: 11px;
 }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])):has(#charge-meter.is-visible) .vb-medkit-progress {
+.vb-touch-mode body.has-conquest.has-conquest.has-charge:not(#_) .vb-medkit-progress {
   top: calc(max(10px, env(safe-area-inset-top)) + 114px + var(--cqc-meter-h));
 }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress:not([hidden]) {
+.vb-touch-mode body.has-conquest.has-conquest .vb-medkit-progress:not([hidden]) {
   grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; padding: 6px 6px 6px 8px;
 }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress::before { display: none; }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress strong { grid-column: 1; }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress > span { grid-column: 2; }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress .vb-medkit-track { grid-column: 1 / -1; grid-row: 2; height: 5px; }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress small { grid-column: 1 / -1; grid-row: 3; letter-spacing: 0; text-align: center; white-space: nowrap; }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress small::after { font-size: 8px; }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress small { font-size: 10px; }
+.vb-touch-mode body.has-conquest.has-conquest .vb-medkit-progress::before { display: none; }
+.vb-touch-mode body.has-conquest.has-conquest .vb-medkit-progress strong { grid-column: 1; }
+.vb-touch-mode body.has-conquest.has-conquest .vb-medkit-progress > span { grid-column: 2; }
+.vb-touch-mode body.has-conquest.has-conquest .vb-medkit-progress .vb-medkit-track { grid-column: 1 / -1; grid-row: 2; height: 5px; }
+.vb-touch-mode body.has-conquest.has-conquest .vb-medkit-progress small { grid-column: 1 / -1; grid-row: 3; letter-spacing: 0; text-align: center; white-space: nowrap; }
+.vb-touch-mode body.has-conquest.has-conquest .vb-medkit-progress small::after { font-size: 8px; }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest .vb-medkit-progress small { font-size: 10px; }
 /* Landscape phones: one strip under the weapon card. The progress takes the gauge's place while it runs
    (any fire, aim or reload input cancels the bandage anyway); stacked, the two reached the grenade button
    (171 px down on 667 x 375). */
 @media (orientation: landscape) and (max-height: 500px) {
-  .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress,
-  .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])):has(#charge-meter.is-visible) .vb-medkit-progress {
+  .vb-touch-mode body.has-conquest.has-conquest .vb-medkit-progress,
+  .vb-touch-mode body.has-conquest.has-conquest.has-charge:not(#_) .vb-medkit-progress {
     top: calc(max(10px, env(safe-area-inset-top)) + 110px);
   }
-  .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])):has(#medkit-progress:not([hidden])) #charge-meter { visibility: hidden; }
+  .vb-touch-mode body.has-conquest.has-conquest.has-medkit:not(#_) #charge-meter { visibility: hidden; }
 }
 /* Below 373 px the thumb buttons stand higher still: both strips tighten to 28 px and the cancel hint goes. */
 @media (orientation: landscape) and (max-height: 372px) {
-  .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) { --cqc-meter-h: 28px; }
-  .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress:not([hidden]) { padding-block: 3px; row-gap: 3px; }
-  .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) .vb-medkit-progress small { display: none; }
+  .vb-touch-mode body.has-conquest.has-conquest { --cqc-meter-h: 28px; }
+  .vb-touch-mode body.has-conquest.has-conquest .vb-medkit-progress:not([hidden]) { padding-block: 3px; row-gap: 3px; }
+  .vb-touch-mode body.has-conquest.has-conquest .vb-medkit-progress small { display: none; }
 }
 /* The cosmetic rank badge stands under the weapon card on portrait phones and tablets (cosmetics.css): it
    steps out while the progress takes that place. */
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])):has(#medkit-progress:not([hidden])) .vb-career-badge { visibility: hidden; }
+.vb-touch-mode body.has-conquest.has-conquest.has-medkit:not(#_) .vb-career-badge { visibility: hidden; }
 /* Portrait phones: the kill feed steps below the strips under the weapon card. */
 @media (orientation: portrait) {
-  .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])):has(#medkit-progress:not([hidden])) #hud #killfeed { top: calc(max(10px, env(safe-area-inset-top)) + 162px); }
-  .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])):has(#charge-meter.is-visible):has(#medkit-progress:not([hidden])) #hud #killfeed {
+  .vb-touch-mode body.has-conquest.has-conquest.has-medkit:not(#_) #hud #killfeed { top: calc(max(10px, env(safe-area-inset-top)) + 162px); }
+  .vb-touch-mode body.has-conquest.has-conquest.has-charge:not(#_).has-medkit:not(#_) #hud #killfeed {
     top: calc(max(10px, env(safe-area-inset-top)) + 200px);
   }
 }
 
 /* RIPTIDE: the pips and the return key take the magazine's corner, never the art. */
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #ammo.is-discs { flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 5px; }
-body:has(> .vb-conquest-hud:not([hidden])) #ammo .vb-disc-pips { gap: 8px; min-height: 0; }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #ammo .vb-disc-pip { width: 28px; height: 28px; }
-body:has(> .vb-conquest-hud:not([hidden])) #ammo .vb-disc-return {
+html:not(.vb-touch-mode) body.has-conquest.has-conquest #ammo.is-discs { flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 5px; }
+body.has-conquest.has-conquest #ammo .vb-disc-pips { gap: 8px; min-height: 0; }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest #ammo .vb-disc-pip { width: 28px; height: 28px; }
+body.has-conquest.has-conquest #ammo .vb-disc-return {
   align-self: flex-end; padding: 2px 6px; border-radius: 3px; font: 800 9px/1.2 var(--font-ui); letter-spacing: 1px;
 }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #ammo.is-discs { flex-direction: row; align-items: flex-end; justify-content: flex-start; gap: 5px; }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #ammo .vb-disc-pips { gap: 5px; }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #ammo .vb-disc-pip { width: 18px; height: 18px; }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #ammo .vb-disc-pip::before { border-width: 2px; }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #ammo .vb-disc-pip:not(.is-embedded)::after { inset: 6px; }
+.vb-touch-mode body.has-conquest.has-conquest #ammo.is-discs { flex-direction: row; align-items: flex-end; justify-content: flex-start; gap: 5px; }
+.vb-touch-mode body.has-conquest.has-conquest #ammo .vb-disc-pips { gap: 5px; }
+.vb-touch-mode body.has-conquest.has-conquest #ammo .vb-disc-pip { width: 18px; height: 18px; }
+.vb-touch-mode body.has-conquest.has-conquest #ammo .vb-disc-pip::before { border-width: 2px; }
+.vb-touch-mode body.has-conquest.has-conquest #ammo .vb-disc-pip:not(.is-embedded)::after { inset: 6px; }
 /* Touch has no disc recall (R only: the LOAD button needs spare magazines, the RIPTIDE has none), so no hint. */
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #ammo .vb-disc-return { display: none; }
+.vb-touch-mode body.has-conquest.has-conquest #ammo .vb-disc-return { display: none; }
 
 /* Phones: the medkit line fills the card's bottom row, so the server's "+2.5 HP"
    tick takes the free middle of the title row instead of covering BANDAGE ×N. */
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #healthbar .cq-heal-tick { top: 4px; right: 28px; bottom: auto; padding: 0 2px; font-size: 9px; letter-spacing: 0; }
+.vb-touch-mode body.has-conquest.has-conquest #healthbar .cq-heal-tick { top: 4px; right: 28px; bottom: auto; padding: 0 2px; font-size: 9px; letter-spacing: 0; }
 
 /* Pain / panic (opt-in): one thin line in the health card instead of two rows. */
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-condition-meter:not([hidden]) {
+html:not(.vb-touch-mode) body.has-conquest.has-conquest #healthbar .vb-condition-meter:not([hidden]) {
   grid-row: 2; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; margin: 0; font: 800 9px/1 var(--font-ui);
 }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-condition-pain { grid-column: 1 / 3; }
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-condition-panic { grid-column: 3 / -1; }
-body:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-condition-meter > span { grid-column: 1; grid-row: 1; }
-body:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-condition-meter > b { grid-column: 3; grid-row: 1; }
-body:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-condition-track { grid-column: 2; grid-row: 1; border-radius: 2px; background: #ffffff17; }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest #healthbar .vb-condition-pain { grid-column: 1 / 3; }
+html:not(.vb-touch-mode) body.has-conquest.has-conquest #healthbar .vb-condition-panic { grid-column: 3 / -1; }
+body.has-conquest.has-conquest #healthbar .vb-condition-meter > span { grid-column: 1; grid-row: 1; }
+body.has-conquest.has-conquest #healthbar .vb-condition-meter > b { grid-column: 3; grid-row: 1; }
+body.has-conquest.has-conquest #healthbar .vb-condition-track { grid-column: 2; grid-row: 1; border-radius: 2px; background: #ffffff17; }
 /* Phones: both share one row of the 100 px card (bar only), so the card stays above the minimap. */
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #hud #healthbar:has(.vb-condition-meter:not([hidden])) {
+.vb-touch-mode body.has-conquest.has-conquest #hud #healthbar:has(.vb-condition-meter:not([hidden])) {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 6px; padding-top: 6px; padding-bottom: 3px;
 }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #hud #healthbar:has(.vb-condition-meter:not([hidden]))::before,
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #hud #healthbar:has(.vb-condition-meter:not([hidden])) > :where(:not(.cq-heal-tick)) { grid-column: 1 / -1; }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #hud #healthbar .vb-condition-meter:not([hidden]) {
+.vb-touch-mode body.has-conquest.has-conquest #hud #healthbar:has(.vb-condition-meter:not([hidden]))::before,
+.vb-touch-mode body.has-conquest.has-conquest #hud #healthbar:has(.vb-condition-meter:not([hidden])) > :where(:not(.cq-heal-tick)) { grid-column: 1 / -1; }
+.vb-touch-mode body.has-conquest.has-conquest #hud #healthbar .vb-condition-meter:not([hidden]) {
   grid-column: auto; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 3px; margin: 2px 0 0; font: 800 8px/1 var(--font-ui); letter-spacing: 0;
 }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-condition-meter > b { display: none; }
-.vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-condition-track { height: 3px; }
+.vb-touch-mode body.has-conquest.has-conquest #healthbar .vb-condition-meter > b { display: none; }
+.vb-touch-mode body.has-conquest.has-conquest #healthbar .vb-condition-track { height: 3px; }
 
 /* ------------------------------------------------------------------- jeep */
 /* The jeep cockpit's speedometer sits where the EXIT prompt stood: on touch it

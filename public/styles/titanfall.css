@@ -703,7 +703,7 @@ body[data-titanfall-wrist] .tf-hud .tf-tactical { display: none !important; }
 .vb-touch-mode .tf-top .tf-clock span::after { content: ' \25BE'; color: var(--tf-amber); }
 @media (orientation: portrait) {
   /* Below the AT chip, the CORE tile and the career badge. */
-  .vb-touch-mode body[data-titanfall]:has(#hud) #killfeed { top: calc(max(10px, env(safe-area-inset-top)) + 196px); }
+  .vb-touch-mode body[data-titanfall]:not(#_) #killfeed { top: calc(max(10px, env(safe-area-inset-top)) + 196px); }
 }
 .vb-touch-mode .tf-doom {
   top: auto;
@@ -817,7 +817,7 @@ body[data-titanfall-wrist] .tf-hud .tf-tactical { display: none !important; }
 /* Short phones (320-375 px high), right-handed: the grenade and pouch buttons sat on the AT card, so it moves
    under the score bar. */
 @media (orientation: landscape) and (max-height: 376px) {
-  .vb-touch-mode body:has(.vb-touch-controls:not(.is-left-handed)) .tf-at { top: calc(max(10px, env(safe-area-inset-top)) + 44px); right: calc(50% - 52px); }
+  .vb-touch-mode body.has-righty.has-righty .tf-at { top: calc(max(10px, env(safe-area-inset-top)) + 44px); right: calc(50% - 52px); }
 }
 
 /* Narrow keyboard / mouse windows (phone-sized, no touch): the touch layout's placements, so the stock

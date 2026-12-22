@@ -98,9 +98,9 @@ body[data-flight-aim="true"] #crosshair { display: none !important; }
    and the ribbon toast (conquest-ribbons.css) step below the tab, and the tab hides under the scoreboard. */
 html:not(.vb-touch-mode) .vb-conquest-hud[data-weather="true"] .cq-banner { top: max(124px, calc(env(safe-area-inset-top) + 118px)); }
 /* The 1.6 s view strip takes the slot under the ticket bar (the periscope heading tape sits right below it): the tab yields meanwhile. */
-.vb-conquest-hud:has(.cq-view:not([hidden])) .cq-weather { visibility: hidden; }
-html:not(.vb-touch-mode) .vb-conquest-hud[data-weather="true"]:has(.cq-banner:not([hidden])) .cq-view { top: calc(max(14px, env(safe-area-inset-top)) + 178px); }
-body:has(#scoreboard.is-open[data-mode="conquest"]) .vb-conquest-hud .cq-weather { visibility: hidden; }
+.has-view.has-view .vb-conquest-hud .cq-weather { visibility: hidden; }
+html:not(.vb-touch-mode) .has-banner.has-banner .vb-conquest-hud[data-weather="true"] .cq-view { top: calc(max(14px, env(safe-area-inset-top)) + 178px); }
+body.has-conquest-board.has-conquest-board:not(#_) .vb-conquest-hud .cq-weather { visibility: hidden; }
 /* Iron Bridge state on the bridge flag's chip (bridge-hud.js): amber while damaged / collapsing, red once down. */
 .cq-chip-badge { position: relative; flex: none; width: 0; height: 28px; margin-left: -12px; --badge: #ffb020; }
 .cq-chip-badge[hidden] { display: none; }
@@ -174,7 +174,7 @@ body:has(#scoreboard.is-open[data-mode="conquest"]) .vb-conquest-hud .cq-weather
 .cq-view-item[data-active="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 1px; background: var(--cq-own); box-shadow: 0 0 6px #4cc3ff88; }
 @keyframes cq-view-in { from { opacity: 0; transform: translateX(-50%) translateY(-4px); } }
 /* A banner owns the slot under the ticket bar: the strip steps below it. */
-.vb-conquest-hud:has(.cq-banner:not([hidden])) .cq-view { top: calc(max(14px, env(safe-area-inset-top)) + 150px); }
+.has-banner.has-banner .vb-conquest-hud .cq-view { top: calc(max(14px, env(safe-area-inset-top)) + 150px); }
 .vb-touch-mode .cq-view { top: calc(max(10px, env(safe-area-inset-top)) + 58px); padding: 3px 8px 3px 4px; gap: 6px; }
 .vb-touch-mode .cq-view-item { font-size: 9px; letter-spacing: 0.8px; }
 .vb-touch-mode .cq-view-key { display: none; }
@@ -232,7 +232,7 @@ body:has(#scoreboard.is-open[data-mode="conquest"]) .vb-conquest-hud .cq-weather
 @keyframes cq-supply-pulse { 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .cq-ring-supply::before { animation: none; } }
 /* The infantry RELOADING hint normally sits where the ring is: lift it above the crosshair while the ring shows. */
-body:has(.vb-conquest-hud:not([hidden]) .cq-ring:not([hidden])) #reload-hint { top: -58px; }
+body.has-conquest.has-conquest.has-ring.has-ring #reload-hint { top: -58px; }
 
 /* ---------------------------------------------------------- score ticker */
 .cq-ticker { position: absolute; left: 50%; top: calc(50% + 160px); transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; }
@@ -428,7 +428,7 @@ body:has(.vb-conquest-hud:not([hidden]) .cq-ring:not([hidden])) #reload-hint { t
 .cq-vehicle-telemetry { font-size: 11px; font-weight: 700; letter-spacing: 0.8px; color: var(--cq-sub); font-variant-numeric: tabular-nums; }
 /* The tank's regular driving views use the existing telemetry row. Driver
    view has its own instruments and hides the entire card as before. */
-html:not(.vb-touch-mode) body:has(> .vb-conquest-hud[data-seated="tank"]:not([hidden])) {
+html:not(.vb-touch-mode) body.has-tank.has-tank.has-tank {
   --cqc-width: clamp(304px, calc(50vw - 172px), 408px);
 }
 .cq-vehicle[data-type="tank"] { gap: 5px; }
@@ -520,16 +520,16 @@ html:not(.vb-touch-mode) body:has(> .vb-conquest-hud[data-seated="tank"]:not([hi
 .cq-lock-bearing.cq-missile-bearing i { width: 24px; height: 26px; margin-left: -12px; border: 0; background: var(--cq-danger);
   clip-path: polygon(50% 0, 100% 100%, 50% 70%, 0 100%); filter: none; }
 .cq-lock-bearing.cq-missile-bearing[data-phase="blinded"] i { background: #7ef29a; }
-body:has(.vb-conquest-hud:not([hidden]) .cq-missile[data-phase="now"]:not([hidden])) .vb-touch-countermeasure { animation: cq-blink 0.2s steps(2) infinite; background: #1f7a3cd0; border-color: #7ef29a; color: #fff; }
+body.has-conquest.has-conquest.has-missile-now.has-missile-now.has-missile-now .vb-touch-countermeasure { animation: cq-blink 0.2s steps(2) infinite; background: #1f7a3cd0; border-color: #7ef29a; color: #fff; }
 /* The flare timing keeps its slot: the view strip waits and an OUT OF BOUNDS countdown moves under the aim. */
-.vb-conquest-hud:has(.cq-missile:not([hidden])) .cq-view { visibility: hidden; }
-html:not(.vb-touch-mode) .vb-conquest-hud:has(.cq-missile:not([hidden])) .cq-restricted { top: calc(50% + 56px); }
-.vb-conquest-hud:has(.cq-missile:not([hidden])):has(.cq-restricted:not([hidden])) .cq-interact { visibility: hidden; }
+.has-missile.has-missile .vb-conquest-hud .cq-view { visibility: hidden; }
+html:not(.vb-touch-mode) .has-missile.has-missile .vb-conquest-hud .cq-restricted { top: calc(50% + 56px); }
+.has-missile.has-missile.has-restricted.has-restricted .vb-conquest-hud .cq-interact { visibility: hidden; }
 /* Phone landscape has one lane under the top bar and one under the aim. */
 @media (orientation: landscape) and (max-height: 500px) {
-  .vb-touch-mode .vb-conquest-hud:has(.cq-missile:not([hidden])) .cq-banner { visibility: hidden; }
-  .vb-touch-mode .vb-conquest-hud:has(.cq-missile:not([hidden])) .cq-restricted { top: calc(50% + 24px); padding-block: 4px 6px; }
-  .vb-touch-mode .vb-conquest-hud:has(.cq-missile:not([hidden])) .cq-restricted-seconds { font-size: 28px; }
+  .vb-touch-mode .has-missile.has-missile .vb-conquest-hud .cq-banner { visibility: hidden; }
+  .vb-touch-mode .has-missile.has-missile .vb-conquest-hud .cq-restricted { top: calc(50% + 24px); padding-block: 4px 6px; }
+  .vb-touch-mode .has-missile.has-missile .vb-conquest-hud .cq-restricted-seconds { font-size: 28px; }
 }
 .cq-restricted { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; padding: 12px 34px 14px;
   width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; text-align: center;
@@ -922,10 +922,10 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
 .vb-touch-mode .cq-banner-title { font-size: 15px; letter-spacing: 1px; }
 .vb-touch-mode .cq-banner-detail { font-size: 10px; }
 @media (orientation: portrait) {
-  .vb-touch-mode body:has(:is(.vb-touch-vehicleView, .vb-touch-mortar):not(.is-hidden)) .cq-banner { top: calc(max(10px, env(safe-area-inset-top)) + 322px); }
+  .vb-touch-mode body.has-touch-seat.has-touch-seat .cq-banner { top: calc(max(10px, env(safe-area-inset-top)) + 322px); }
 }
 /* Breakthrough fall-back on phones: the restricted card already says SECTOR LOST, so the banner gives way to it. */
-.vb-touch-mode .vb-conquest-hud:has(.cq-restricted:not([hidden])) .cq-banner { display: none; }
+.vb-touch-mode .has-restricted.has-restricted .vb-conquest-hud .cq-banner { display: none; }
 .vb-touch-mode .cq-minimap { top: calc(max(10px, env(safe-area-inset-top)) + 114px); bottom: auto; left: max(12px, env(safe-area-inset-left)); }
 /* Phone portrait has no free corner beside the minimap (MAP / SPOT sit there): the squad list shows in landscape only. */
 .vb-touch-mode .cq-squad { display: none; }
@@ -975,7 +975,7 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
 /* A jet's bomb pipper falls below the aim in a dive: the exit prompt steps up, under the vehicle card and clear of VIEW. */
 .vb-touch-mode .vb-conquest-hud[data-bomb-sight="true"] .cq-interact { top: auto; bottom: calc(50% + 132px); left: calc(50% + 30px); }
 /* Phones have room under the ring for the ticker or the interact prompt, not both: the ticker steps above the crosshair. */
-.vb-touch-mode .vb-conquest-hud:has(.cq-interact:not([hidden])) .cq-ticker { top: auto; bottom: calc(50% + 70px); }
+.vb-touch-mode .has-interact.has-interact .vb-conquest-hud .cq-ticker { top: auto; bottom: calc(50% + 70px); }
 .vb-touch-mode .cq-lock { top: calc(50% - 96px); font-size: 12px; }
 .vb-touch-mode .cq-lock-bearing { width: 130px; height: 130px; }
 .vb-touch-mode .cq-lock-bearing.cq-missile-bearing i { width: 18px; height: 20px; margin-left: -9px; }
@@ -1010,9 +1010,9 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
 .vb-touch-mode .cq-kit-pick, .vb-touch-mode .cq-kit-variant, .vb-touch-mode .cq-kit-gadget { min-height: 44px; }
 .vb-touch-mode .cq-kit-info { white-space: normal; min-height: 30px; line-height: 15px; }
 /* The deploy screen announces unlocks in its own section headers: HUD banners stay under its backdrop, hidden. */
-.vb-conquest-hud:has(.cq-deploy:not([hidden])) .cq-banner { visibility: hidden; }
+.has-deploy.has-deploy .vb-conquest-hud .cq-banner { visibility: hidden; }
 /* The ticket bar would show through the deploy backdrop behind the title on phones. */
-.vb-touch-mode .vb-conquest-hud:has(.cq-deploy:not([hidden])) .cq-top { visibility: hidden; }
+.vb-touch-mode .has-deploy.has-deploy .vb-conquest-hud .cq-top { visibility: hidden; }
 /* The touch pause button stays above the deploy screen (top-left): the title starts right of it. */
 .vb-touch-mode .cq-deploy-titles { padding-left: 52px; min-height: 44px; align-content: center; }
 .vb-touch-mode .cq-bigmap-map { width: min(calc(100vh - 140px), calc(100vw - 48px)); }
@@ -1109,10 +1109,10 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
   .vb-touch-mode .cq-vehicle[data-type="tank"] .cq-weapon { line-height: 11px; }
   .vb-touch-mode .cq-ring { top: calc(50% + 22px); }
   .vb-touch-mode .cq-ticker { top: calc(50% + 30px); bottom: auto; left: calc(50% - 122px); }
-  .vb-touch-mode .vb-conquest-hud:has(.cq-interact:not([hidden])) .cq-ticker { top: calc(50% + 30px); bottom: auto; }
+  .vb-touch-mode .has-interact.has-interact .vb-conquest-hud .cq-ticker { top: calc(50% + 30px); bottom: auto; }
   .vb-touch-mode .cq-interact { top: auto; bottom: 64px; }
   /* Inside a flag zone (an event point at a flag: the dam's DEFUSE at C) the ring's label reaches 290 px: the prompt drops below it. */
-  .vb-touch-mode .vb-conquest-hud:has(.cq-ring:not([hidden])) .cq-interact { bottom: 40px; }
+  .vb-touch-mode .has-ring.has-ring .vb-conquest-hud .cq-interact { bottom: 40px; }
   /* Bomb sight up: the prompt moves to the free corner left of the top bar. */
   .vb-touch-mode .vb-conquest-hud[data-bomb-sight="true"] .cq-interact { top: max(10px, env(safe-area-inset-top)); bottom: auto;
     left: calc(50% - 146px); transform: translateX(-100%); }
@@ -1177,7 +1177,7 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
   .vb-touch-mode .cq-vehicle[data-type="tank"][data-role="driver"] .cq-vehicle-hp { grid-area: 1 / 1; margin-right: 58px; }
   .vb-touch-mode .cq-vehicle[data-type="tank"] .cq-weapon:not(.is-selected) { display: none; }
   /* The mirrored minimap has its own dock. Keep the left one just above the large stick. */
-  .vb-touch-mode body:not(:has(.vb-touch-controls.is-left-handed)) .vb-conquest-hud[data-seated="tank"] .cq-minimap {
+  .vb-touch-mode body:not(.has-lefty.has-lefty) .vb-conquest-hud[data-seated="tank"] .cq-minimap {
     --cq-minimap: min(104px, 100dvh - 242px);
     top: calc(max(10px, env(safe-area-inset-top)) + 104px);
     left: calc(max(12px, env(safe-area-inset-left)) + (104px - var(--cq-minimap)) / 2);
@@ -1270,9 +1270,9 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
   }
 }
 @media (orientation: portrait) {
-  .vb-touch-mode body[data-vehicle-seated="true"]:has(#hud) #killfeed { top: calc(max(10px, env(safe-area-inset-top)) + 216px); left: auto; right: max(12px, env(safe-area-inset-right)); align-items: flex-end; }
+  .vb-touch-mode body[data-vehicle-seated="true"]:not(#_) #killfeed { top: calc(max(10px, env(safe-area-inset-top)) + 216px); left: auto; right: max(12px, env(safe-area-inset-right)); align-items: flex-end; }
 }
-body:has(#scoreboard.is-open[data-mode="conquest"]) :is(.vb-conquest-hud :is(.cq-world, .cq-reticles, .cq-ring, .cq-ticker, .cq-minimap, .cq-squad, .cq-order, .cq-radio, .cq-rose, .cq-vehicle, .cq-view, .cq-interact, .cq-map-hint, .cq-banner, .cq-lock, .cq-lock-bearing, .cq-missile, .cq-restricted, .cq-spot-flash, .cq-hit-callout), .vb-touch-controls > :not(.vb-touch-pause, .vb-touch-look-zone)) { visibility: hidden; }
+body.has-conquest-board.has-conquest-board:not(#_) :is(.vb-conquest-hud :is(.cq-world, .cq-reticles, .cq-ring, .cq-ticker, .cq-minimap, .cq-squad, .cq-order, .cq-radio, .cq-rose, .cq-vehicle, .cq-view, .cq-interact, .cq-map-hint, .cq-banner, .cq-lock, .cq-lock-bearing, .cq-missile, .cq-restricted, .cq-spot-flash, .cq-hit-callout), .vb-touch-controls > :not(.vb-touch-pause, .vb-touch-look-zone)) { visibility: hidden; }
 /* The live board's second column is the callsign (after SQ): its header sits over the names. */
 #scoreboard.vb-mode-scoreboard[data-mode="conquest"] th:nth-child(2) { text-align: left; }
 /* Phone portrait board: drop the ping column and tighten cells. A long callsign wraps
@@ -1290,7 +1290,7 @@ body:has(#scoreboard.is-open[data-mode="conquest"]) :is(.vb-conquest-hud :is(.cq
   #scoreboard.vb-mode-scoreboard[data-mode="conquest"] :is(th, td) { padding-left: 2px; padding-right: 2px; letter-spacing: 0; }
 }
 /* The result screen replaces the live HUD: the world layer, banners and touch buttons (drawn above #hud) step aside. */
-body:has(#match-result-screen[data-mode="conquest"]:not(.hidden)) :is(.vb-conquest-hud, .vb-touch-controls > :not(.vb-touch-pause)) { visibility: hidden; }
+body.has-conquest-result.has-conquest-result:not(#_) :is(.vb-conquest-hud, .vb-touch-controls > :not(.vb-touch-pause)) { visibility: hidden; }
 .vb-touch-mode .vb-match-result[data-mode="conquest"] .vb-match-result-eyebrow { padding-left: 50px; }
 .vb-match-result[data-mode="conquest"] .vb-result-alpha-score[data-rel="own"], .vb-match-result[data-mode="conquest"] .vb-result-bravo-score[data-rel="own"] { color: #4cc3ff; }
 .vb-match-result[data-mode="conquest"] .vb-result-alpha-score[data-rel="enemy"], .vb-match-result[data-mode="conquest"] .vb-result-bravo-score[data-rel="enemy"] { color: #ff8a3d; }
@@ -1361,7 +1361,7 @@ body:has(#match-result-screen[data-mode="conquest"]:not(.hidden)) :is(.vb-conque
 .cq-rose-title { font-size: 22px; font-weight: 800; letter-spacing: 3px; }
 .cq-rose-sub { font-size: 9px; font-weight: 700; letter-spacing: 2px; color: var(--cq-sub); }
 /* The rose owns the screen centre: the crosshair readouts step aside. */
-.vb-conquest-hud:has(.cq-rose:not([hidden])) :is(.cq-spot-flash, .cq-hit-callout, .cq-ring) { visibility: hidden; }
+.has-rose.has-rose .vb-conquest-hud :is(.cq-spot-flash, .cq-hit-callout, .cq-ring) { visibility: hidden; }
 
 /* Squad order chip above the minimap: SQUAD ORDER / ATTACK C – IRON BRIDGE 240 M. */
 .cq-order {
@@ -1378,14 +1378,14 @@ body:has(#match-result-screen[data-mode="conquest"]:not(.hidden)) :is(.vb-conque
 .cq-order-title { font-size: 16px; font-weight: 800; letter-spacing: 1.6px; color: var(--cq-text); }
 .cq-order-name { overflow: hidden; text-overflow: ellipsis; font-size: 13px; font-weight: 700; letter-spacing: 1px; color: #dfe7ec; }
 .cq-order-distance { font-style: normal; font-size: 13px; font-weight: 700; color: var(--cq-sub); font-variant-numeric: tabular-nums; }
-.vb-conquest-hud:has(.cq-order:not([hidden])) .cq-map-hint { display: none; }
+.has-order.has-order .vb-conquest-hud .cq-map-hint { display: none; }
 
 /* Squad radio: short lines above the order chip (callouts, requests the own kit answers, responders). */
 .cq-radio {
   position: absolute; left: max(22px, env(safe-area-inset-left)); bottom: calc(var(--cq-floor, 104px) + var(--cq-minimap) + 68px);
   display: grid; gap: 3px; max-width: 340px; margin: 0; padding: 0; list-style: none;
 }
-.vb-conquest-hud:not(:has(.cq-order:not([hidden]))) .cq-radio { bottom: calc(var(--cq-floor, 104px) + var(--cq-minimap) + 16px); }
+:where(body):not(.has-order.has-order) .vb-conquest-hud .cq-radio { bottom: calc(var(--cq-floor, 104px) + var(--cq-minimap) + 16px); }
 .cq-radio-line {
   padding-left: 8px; border-left: 2px solid currentColor; font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: var(--cq-squad);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px #000, 0 0 4px #000; animation: cq-radio-in 160ms ease-out;
@@ -1459,17 +1459,17 @@ body:has(#match-result-screen[data-mode="conquest"]:not(.hidden)) :is(.vb-conque
 .vb-touch-mode .cq-order-name { display: none; }
 .vb-touch-mode .cq-order-distance { font-size: 10px; }
 .vb-touch-mode .cq-radio { top: calc(max(10px, env(safe-area-inset-top)) + 276px); bottom: auto; left: max(12px, env(safe-area-inset-left)); width: var(--cq-minimap); max-width: none; }
-.vb-touch-mode .vb-conquest-hud:not(:has(.cq-order:not([hidden]))) .cq-radio { top: calc(max(10px, env(safe-area-inset-top)) + 226px); bottom: auto; }
+.vb-touch-mode :where(body):not(.has-order.has-order) .vb-conquest-hud .cq-radio { top: calc(max(10px, env(safe-area-inset-top)) + 226px); bottom: auto; }
 .vb-touch-mode .cq-radio-line { font-size: 9px; letter-spacing: 0.4px; white-space: normal; line-height: 11px; }
 .vb-touch-mode .cq-radio-line:not(:nth-last-child(-n + 2)) { display: none; }
-.vb-touch-mode .vb-conquest-hud:has(.cq-order:not([hidden])) .cq-banner { top: calc(max(10px, env(safe-area-inset-top)) + 340px); }
+.vb-touch-mode .has-order.has-order .vb-conquest-hud .cq-banner { top: calc(max(10px, env(safe-area-inset-top)) + 340px); }
 @media (orientation: landscape) and (max-height: 500px) {
   /* Landscape: the order reads under the ticket bar (banners step down), the radio beside MAP / SPOT. */
   .vb-touch-mode .cq-order { top: calc(max(8px, env(safe-area-inset-top)) + 50px); left: 50%; transform: translateX(-50%); width: auto; }
   .vb-touch-mode .cq-order-line { flex-wrap: nowrap; }
   .vb-touch-mode .cq-order-name { display: inline; font-size: 10px; }
-  .vb-touch-mode .vb-conquest-hud:has(.cq-order:not([hidden])) .cq-banner { top: calc(max(10px, env(safe-area-inset-top)) + 86px); }
-  .vb-touch-mode .cq-radio, .vb-touch-mode .vb-conquest-hud:not(:has(.cq-order:not([hidden]))) .cq-radio {
+  .vb-touch-mode .has-order.has-order .vb-conquest-hud .cq-banner { top: calc(max(10px, env(safe-area-inset-top)) + 86px); }
+  .vb-touch-mode .cq-radio, .vb-touch-mode :where(body):not(.has-order.has-order) .vb-conquest-hud .cq-radio {
     top: calc(max(10px, env(safe-area-inset-top)) + 150px); left: calc(max(12px, env(safe-area-inset-left)) + 166px); width: 150px;
   }
   .vb-touch-mode .cq-rose-dial { width: min(280px, 72vmin); }
@@ -1539,7 +1539,7 @@ body:has(#match-result-screen[data-mode="conquest"]:not(.hidden)) :is(.vb-conque
 .vb-touch-mode .cq-cluster-label { gap: 5px; }
 .vb-touch-mode .cq-cluster-label::before { width: 13px; height: 9px; }
 @media (orientation: landscape) {
-  .vb-conquest-hud:has(.cq-mortar[data-watching="true"]) .cq-cluster-reload {
+  .has-mortar-watch.has-mortar-watch .vb-conquest-hud .cq-cluster-reload {
     top: calc(50% - clamp(66px, 13vh, 105px));
   }
 }
@@ -1607,7 +1607,7 @@ body:has(#match-result-screen[data-mode="conquest"]:not(.hidden)) :is(.vb-conque
 }
 /* Portrait banner (270 px, under COMMS): the panel steps below it, and the EXIT prompt below the panel. */
 @media (orientation: portrait) {
-  .vb-touch-mode:has(.vb-conquest-hud[data-seated="artillery"] .cq-mortar:not([hidden])) {
+  .vb-touch-mode .has-artillery.has-artillery.has-mortar.has-mortar {
     --vb-career-badge-top: calc(max(10px, env(safe-area-inset-top)) + 176px);
   }
   /* Momentarily collapse the sight to its readout while watching the split.
@@ -1621,8 +1621,8 @@ body:has(#match-result-screen[data-mode="conquest"]:not(.hidden)) :is(.vb-conque
   .vb-touch-mode .cq-mortar[data-watching="true"] .cq-mortar-map { aspect-ratio: auto; border: 0; }
   .vb-touch-mode .cq-mortar[data-watching="true"] .cq-rocket-flights { position: static; justify-content: center; gap: 7px; }
   .vb-touch-mode .cq-mortar[data-watching="true"] .cq-rocket-flights > * { background: none; border: none; }
-  .vb-touch-mode .vb-conquest-hud:has(.cq-banner:not([hidden])) .cq-mortar { top: calc(max(10px, env(safe-area-inset-top)) + 318px); }
-  .vb-touch-mode .vb-conquest-hud:has(.cq-banner:not([hidden])):has(.cq-mortar:not([hidden])) .cq-interact { top: calc(50% + 152px); }
+  .vb-touch-mode .has-banner.has-banner .vb-conquest-hud .cq-mortar { top: calc(max(10px, env(safe-area-inset-top)) + 318px); }
+  .vb-touch-mode .has-banner.has-banner.has-mortar.has-mortar .vb-conquest-hud .cq-interact { top: calc(50% + 152px); }
 }
 .vb-touch-mode .cq-mortar-title { font-size: 8px; letter-spacing: 0.8px; white-space: nowrap; }
 .vb-touch-mode .cq-mortar-status { font-size: 8px; letter-spacing: 0.8px; }
@@ -1660,16 +1660,16 @@ body:has(#match-result-screen[data-mode="conquest"]:not(.hidden)) :is(.vb-conque
    MAP level with the minimap's top. --cq-stick repeats the stick sizes of touch-controls.css: the minimap sits
    outside the controls. */
 @media (orientation: landscape) and (max-height: 620px) {
-  body:has(.vb-touch-controls.is-left-handed) { --cq-stick: 96px; }
-  body:has(.vb-touch-controls.is-left-handed.is-size-small) { --cq-stick: 88px; }
-  body:has(.vb-touch-controls.is-left-handed.is-size-large) { --cq-stick: 108px; }
-  body:has(.vb-touch-controls.is-left-handed) {
+  body.has-lefty.has-lefty { --cq-stick: 96px; }
+  body.has-lefty-small.has-lefty-small.has-lefty-small { --cq-stick: 88px; }
+  body.has-lefty-large.has-lefty-large.has-lefty-large { --cq-stick: 108px; }
+  body.has-lefty.has-lefty {
     /* 104 px, less where it would reach the vehicle card (large stick) or the ammo card (320 px high). */
     --cq-lefty-size: min(104px, 206px - var(--cq-stick), 100dvh - 144px - var(--cq-stick));
     --cq-lefty-base: calc(max(20px, env(safe-area-inset-bottom)) + var(--cq-stick) + 4px);
   }
-  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .vb-conquest-hud { --cq-minimap: var(--cq-lefty-size); }
-  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .cq-minimap { left: auto; right: max(12px, env(safe-area-inset-right)); top: auto; bottom: var(--cq-lefty-base); }
+  .vb-touch-mode body.has-lefty.has-lefty .vb-conquest-hud { --cq-minimap: var(--cq-lefty-size); }
+  .vb-touch-mode body.has-lefty.has-lefty .cq-minimap { left: auto; right: max(12px, env(safe-area-inset-right)); top: auto; bottom: var(--cq-lefty-base); }
   .vb-touch-controls.is-left-handed :is(.vb-touch-bigMap, .vb-touch-spot, .vb-touch-comms, .vb-touch-vehicleView, .vb-touch-mortar) {
     left: auto; right: calc(max(12px, env(safe-area-inset-right)) + 112px); top: auto;
     bottom: calc(var(--cq-lefty-base) + var(--cq-lefty-size) - 44px - var(--cq-lefty-row, 0) * 48px);
@@ -1678,18 +1678,18 @@ body:has(#match-result-screen[data-mode="conquest"]:not(.hidden)) :is(.vb-conque
   .vb-touch-controls.is-left-handed .vb-touch-comms { --cq-lefty-row: 2; }
   .vb-touch-controls.is-left-handed :is(.vb-touch-vehicleView, .vb-touch-mortar) { --cq-lefty-row: 3; }
   /* The rest of that column mirrors with it: radio, point ticker, and the mortar panel down to just above FIRE. */
-  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .vb-conquest-hud .cq-radio { left: auto; right: calc(max(12px, env(safe-area-inset-right)) + 176px); }
-  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .cq-ticker { left: calc(50% + 122px); }
-  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .cq-mortar { top: auto; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 76px); right: auto; left: max(12px, env(safe-area-inset-left)); }
+  .vb-touch-mode body.has-lefty.has-lefty .vb-conquest-hud .cq-radio { left: auto; right: calc(max(12px, env(safe-area-inset-right)) + 176px); }
+  .vb-touch-mode body.has-lefty.has-lefty .cq-ticker { left: calc(50% + 122px); }
+  .vb-touch-mode body.has-lefty.has-lefty .cq-mortar { top: auto; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 76px); right: auto; left: max(12px, env(safe-area-inset-left)); }
 }
 @media (orientation: landscape) and (max-height: 332px) {
   /* A smaller fire-control map, so the panel fits between the squad list and FIRE. */
-  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .cq-mortar { grid-template-columns: 72px 1fr; }
+  .vb-touch-mode body.has-lefty.has-lefty .cq-mortar { grid-template-columns: 72px 1fr; }
 }
 /* Short landscape: BANDAGE above CROUCH / MELEE covered the squad list (left-handed) or the grenade card (LARGE),
    so it takes a fourth column at the grenade row. */
 @media (orientation: landscape) and (max-height: 480px) {
-  .vb-touch-mode body:has(.vb-conquest-hud:not([hidden])) .vb-touch-controls:is(.is-left-handed, .is-size-large) .vb-touch-medkit {
+  .vb-touch-mode body.has-conquest.has-conquest .vb-touch-controls:is(.is-left-handed, .is-size-large) .vb-touch-medkit {
     --touch-column: calc(var(--touch-fire) + var(--touch-button) * 2 + 36px);
     --touch-row: calc(var(--touch-fire) + var(--touch-button) + 24px);
   }
@@ -1697,10 +1697,10 @@ body:has(#match-result-screen[data-mode="conquest"]:not(.hidden)) :is(.vb-conque
 /* The held grenade's controls climb into the squad list (320 px high: the power stops; LARGE up to 400 px:
    PIN BACK and the top stop), which steps aside until the throw. */
 @media (orientation: landscape) and (max-height: 332px) {
-  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed.is-grenade-held) .cq-squad { visibility: hidden; }
+  .vb-touch-mode body.has-lefty.has-lefty.has-touch-grenade .cq-squad { visibility: hidden; }
 }
 @media (orientation: landscape) and (max-height: 400px) {
-  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed.is-size-large.is-grenade-held) .cq-squad { visibility: hidden; }
+  .vb-touch-mode body.has-lefty-large.has-lefty-large.has-lefty-large.has-touch-grenade .cq-squad { visibility: hidden; }
 }
 /* The narrowest upright phones: the ticket bar keeps right of pause, the vehicle card right of MAP / SPOT.
    The narrower card keeps one line per row (as on phones held sideways), or it grows down into the exit prompt;
@@ -1715,7 +1715,7 @@ body:has(#match-result-screen[data-mode="conquest"]:not(.hidden)) :is(.vb-conque
   .vb-touch-mode .vb-conquest-hud[data-flight-tapes="true"] .cq-vehicle-telemetry { display: none; }
   /* Keep the centre of EXIT at least a button half-width from the large right or left thumb controls. */
   .vb-touch-mode .vb-conquest-hud[data-seated="tank"] .cq-interact { left: min(50%, 100% - 188px); }
-  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .vb-conquest-hud[data-seated="tank"] .cq-interact { left: max(50%, 188px); }
+  .vb-touch-mode body.has-lefty.has-lefty .vb-conquest-hud[data-seated="tank"] .cq-interact { left: max(50%, 188px); }
 }
 @media (orientation: portrait) and (max-width: 350px) {
   .vb-touch-mode .cq-vehicle[data-type="tank"] .cq-vehicle-main { grid-template-columns: minmax(0, 1fr); }
@@ -1723,7 +1723,7 @@ body:has(#match-result-screen[data-mode="conquest"]:not(.hidden)) :is(.vb-conque
 }
 @media (orientation: portrait) and (max-width: 380px) and (max-height: 740px) {
   /* Centre VIEW under the minimap so the camera button clears the middle of a short screen. */
-  .vb-touch-mode body:has(.vb-conquest-hud[data-seated="tank"]:not([hidden])) .vb-touch-vehicleView {
+  .vb-touch-mode body.has-tank.has-tank.has-tank .vb-touch-vehicleView {
     top: calc(max(10px, env(safe-area-inset-top)) + 226px);
     left: calc(max(12px, env(safe-area-inset-left)) + 30px);
   }
@@ -1735,7 +1735,7 @@ body:has(#match-result-screen[data-mode="conquest"]:not(.hidden)) :is(.vb-conque
   .vb-touch-mode .cq-team-name { font-size: 8px; }
   /* Keep the health panel and the full-width touch targets. Only the
      read-only item count stacks in the remaining gap on narrow screens. */
-  .vb-touch-mode body:has(> .vb-conquest-hud:not([hidden])) #hud #grenade-count {
+  .vb-touch-mode body.has-conquest.has-conquest #hud #grenade-count {
     width: 48px; padding: 2px; flex-direction: column; justify-content: center; gap: 0;
   }
 }
@@ -1746,7 +1746,7 @@ body:has(#match-result-screen[data-mode="conquest"]:not(.hidden)) :is(.vb-conque
     top: auto; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 114px);
     left: max(8px, env(safe-area-inset-left)); width: 108px; transform: none; gap: 1px;
   }
-  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .vb-conquest-hud:is([data-seated=""], [data-seated="tank"]) .cq-ticker:not([hidden]) {
+  .vb-touch-mode body.has-lefty.has-lefty .vb-conquest-hud:is([data-seated=""], [data-seated="tank"]) .cq-ticker:not([hidden]) {
     left: auto; right: max(8px, env(safe-area-inset-right));
   }
   .vb-touch-mode .vb-conquest-hud[data-seated="tank"] .cq-ticker:not([hidden]) { width: clamp(82px, 100% - 238px, 108px); }
@@ -1757,12 +1757,12 @@ body:has(#match-result-screen[data-mode="conquest"]:not(.hidden)) :is(.vb-conque
 @media (orientation: landscape) and (max-height: 500px) {
   /* Use the side opposite the driving indicator, including mirrored controls. */
   .vb-touch-mode .vb-conquest-hud[data-seated="tank"] .cq-ticker { left: calc(50% + 96px); width: 104px; }
-  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .vb-conquest-hud[data-seated="tank"] .cq-ticker { left: calc(50% - 96px); }
+  .vb-touch-mode body.has-lefty.has-lefty .vb-conquest-hud[data-seated="tank"] .cq-ticker { left: calc(50% - 96px); }
 }
 @media (orientation: portrait) and (max-height: 820px) {
   .vb-touch-mode .cq-interact[data-type="enter"] { top: min(50% + 34px, 100% - 262px); }
-  .vb-touch-mode .vb-conquest-hud:has(.cq-interact[data-type="enter"]:not([hidden])) .cq-ring { left: 18%; }
-  .vb-touch-mode .vb-conquest-hud:has(.cq-ring:not([hidden])) .cq-interact[data-type="enter"] { left: 65%; }
+  .vb-touch-mode .has-enter.has-enter.has-enter .vb-conquest-hud .cq-ring { left: 18%; }
+  .vb-touch-mode .has-ring.has-ring .vb-conquest-hud .cq-interact[data-type="enter"] { left: 65%; }
 }
 
 /* ------------------------------------------------------------ map events */
@@ -1888,7 +1888,7 @@ body[data-fpv="true"] :is(#ammo, #grenade-count, #weaponname, #pickaxe-meter, #c
 .cq-fpv[data-phase="boot"] :is(.cq-fpv-strip, .cq-fpv-reticle, .cq-fpv-horizon, .cq-fpv-hint) { opacity: var(--fpv-shown, 1); }
 .cq-fpv[data-phase="lost"] :is(.cq-fpv-strip, .cq-fpv-reticle, .cq-fpv-horizon, .cq-fpv-hint) { display: none; }
 /* No picture, no world markers: the flags and spotted units drop off the lost frame too. */
-.vb-conquest-hud:has(.cq-fpv[data-phase="lost"]) :is(.cq-world, .cq-reticles) { visibility: hidden; }
+.has-fpv-lost.has-fpv-lost .vb-conquest-hud :is(.cq-world, .cq-reticles) { visibility: hidden; }
 .cq-fpv-lost {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
   display: grid; gap: 6px; padding: 14px 30px 14px 26px; min-width: 250px;

@@ -21,7 +21,7 @@
 @media (prefers-reduced-motion: reduce) { .cq-radar-chip[data-state="swept"] .cq-radar-head { animation: none; } }
 /* The career badge and the network meter sit at the top right: the chip drops under them. */
 html:not(.vb-touch-mode) .cq-radar-chip { top: max(112px, calc(var(--vb-net-meter-clear, 0px) + 44px)); }
-html:not(.vb-touch-mode) body:has(.cq-radar-chip:not([hidden])) #killfeed { margin-top: 64px; }
+html:not(.vb-touch-mode) body.has-radar.has-radar #killfeed { margin-top: 64px; }
 /* Phones: under the vehicle card on the right, narrower. */
 .vb-touch-mode .cq-radar-chip {
   top: calc(max(10px, env(safe-area-inset-top)) + 150px); right: max(12px, env(safe-area-inset-right));
@@ -33,11 +33,11 @@ html:not(.vb-touch-mode) body:has(.cq-radar-chip:not([hidden])) #killfeed { marg
 /* Left-handed, phone landscape: the minimap column took that slot (conquest.css), so the chip is one low
    strip at the bottom, under the exit prompt even where that steps down for the capture ring. */
 @media (orientation: landscape) and (max-height: 500px) {
-  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .cq-radar-chip {
+  .vb-touch-mode body.has-lefty.has-lefty .cq-radar-chip {
     top: auto; right: auto; bottom: max(5px, calc(env(safe-area-inset-bottom) - 8px)); left: 50%; transform: translateX(-50%);
     width: max-content; padding: 3px 7px 3px 5px; gap: 6px;
   }
-  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .cq-radar-glyph { width: 20px; height: 20px; }
-  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .cq-radar-text { grid-template-columns: auto auto; gap: 3px 8px; }
-  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) .cq-radar-track { grid-column: 1 / -1; height: 3px; }
+  .vb-touch-mode body.has-lefty.has-lefty .cq-radar-glyph { width: 20px; height: 20px; }
+  .vb-touch-mode body.has-lefty.has-lefty .cq-radar-text { grid-template-columns: auto auto; gap: 3px 8px; }
+  .vb-touch-mode body.has-lefty.has-lefty .cq-radar-track { grid-column: 1 / -1; height: 3px; }
 }

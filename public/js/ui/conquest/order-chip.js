@@ -5,7 +5,7 @@
  * own squad, requests the own kit can answer, answers to own requests).
  * Models come from squadOrderModel() and radioLine() in comms-state.js.
  */
-import { el } from '../hud-support.js';
+import { el, setHidden } from '../hud-support.js';
 import { svgIcon } from './icons.js';
 
 /** Radio lines stay this long; at most RADIO_LINES show at once. */
@@ -28,8 +28,8 @@ export class OrderChip {
   }
 
   update(model) {
-    if (!model) { this.root.hidden = true; return; }
-    this.root.hidden = false;
+    setHidden(this.root, !model);
+    if (!model) return;
     if (this.root.dataset.stance !== model.stance) this.root.dataset.stance = model.stance;
     const head = model.leader ? 'YOUR ORDER' : 'SQUAD ORDER';
     if (this.head.textContent !== head) this.head.textContent = head;
