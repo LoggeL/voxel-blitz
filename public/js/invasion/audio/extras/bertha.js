@@ -3,6 +3,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /** She is loaded: a steam horn from the ridge, two notes, the breech falls shut under it. */
 export const berthaReady = () => k => {
+  if (k.sample?.('bertha-ready')) return;
   k.noise({ type: 'bandpass', f: 1300, f1: 420, q: 1.4, peak: 0.34, decay: 0.12 });
   k.tone({ type: 'triangle', f: 148, f1: 61, peak: 0.5, decay: 0.4 });
   const out = k.filter('lowpass', 1150, 0.9);
@@ -23,6 +24,7 @@ export const berthaOptics = open => k => {
 
 /** The gun is laid: motors under load, teeth of the big ring, for `seconds`. */
 export const berthaLay = seconds => k => {
+  if (k.sample?.('bertha-lay', { seconds, marker: 3 })) return;
   const dur = clamp(seconds, 0.6, 5), out = k.filter('lowpass', 620, 1.6);
   const motor = k.tone({ dest: out, type: 'sawtooth', f: 41, f1: 58, glide: dur * 0.5, peak: 0.22, attack: 0.25, hold: dur - 0.4, decay: 0.45 });
   k.lfo(motor.frequency, { dur: dur + 0.4, rate: 6.3, depth: 3 });
@@ -41,6 +43,7 @@ export const berthaCount = left => k => {
 
 /** Her thunder, heard from the trench: the crack arrives thin, the body rolls along the valley after it. */
 export const berthaShot = () => k => {
+  if (k.sample?.('bertha-shot')) return;
   k.noise({ type: 'bandpass', f: 1700, f1: 300, glide: 0.4, q: 0.7, peak: 0.5, attack: 0.004, decay: 0.34 });
   k.tone({ f: 74, f1: 19, glide: 2.2, peak: 0.95, attack: 0.012, hold: 0.5, decay: 3.2 });
   k.tone({ type: 'triangle', f: 47, f1: 24, glide: 2.6, peak: 0.5, attack: 0.03, hold: 0.8, decay: 2.8 });
@@ -56,6 +59,9 @@ export const berthaShot = () => k => {
 /** The shell going over: a goods train in the sky that comes, passes at `at` seconds and drops away. */
 export const berthaPass = (at, seconds) => k => {
   const over = clamp(at, 0.3, 5), dur = clamp(seconds, over + 0.4, 7), away = dur - over;
+  // A listener at the target can be closest just as the impact cuts off the pass.
+  const crossing = Math.min(over, seconds - Math.min(0.04, seconds * 0.1));
+  if (k.sample?.('bertha-pass', { marker: 2.15, seconds: crossing, tail: seconds - crossing })) return;
   const roar = k.noise({ type: 'bandpass', f: 210, f1: 620, glide: over, q: 0.8, peak: 0.7, attack: over, decay: away });
   k.lfo(roar.filter.frequency, { dur, rate: 11, depth: 55 });
   k.noise({ at: Math.max(0, over - 0.5), type: 'bandpass', f: 2300, f1: 700, glide: 1.1, q: 1.3, peak: 0.24, attack: 0.5, decay: Math.min(1.4, away) });
@@ -74,6 +80,7 @@ const stones = (k, from, to, count, loud) => {
 
 /** HIGH EXPLOSIVE: a white crack, the ground dropping an octave, a fire that breathes, the echo of a whole valley. */
 export const berthaImpact = () => k => {
+  if (k.sample?.('bertha-impact')) return;
   k.noise({ type: 'highpass', f: 1900, peak: 0.6, attack: 0.001, decay: 0.24 });
   k.noise({ type: 'bandpass', f: 2600, f1: 240, glide: 0.5, q: 0.6, peak: 0.7, attack: 0.002, decay: 0.55 });
   k.tone({ f: 118, f1: 15, glide: 1.7, peak: 1.1, attack: 0.004, hold: 0.35, decay: 3.6 });
@@ -91,6 +98,7 @@ export const berthaImpact = () => k => {
 
 /** SHOVEL: she goes in without a word, then the ground lifts from below and slides back. */
 export const berthaBuried = () => k => {
+  if (k.sample?.('bertha-buried')) return;
   k.noise({ type: 'bandpass', f: 900, f1: 160, q: 1.1, peak: 0.6, attack: 0.002, decay: 0.16 });
   k.tone({ f: 150, f1: 52, peak: 0.55, decay: 0.24 });
   k.tone({ at: 0.24, f: 62, f1: 14, glide: 1.9, peak: 1.15, attack: 0.04, hold: 0.5, decay: 3 });
@@ -102,6 +110,7 @@ export const berthaBuried = () => k => {
 
 /** CHOIRMASTER'S OWN: a bell the size of a house, struck once, slightly out of tune with itself. */
 export const berthaBell = () => k => {
+  if (k.sample?.('bertha-bell')) return;
   k.noise({ type: 'bandpass', f: 2900, f1: 700, q: 0.9, peak: 0.5, attack: 0.002, decay: 0.2 });
   k.tone({ f: 96, f1: 24, peak: 0.8, attack: 0.004, decay: 1.4 });
   const f = 65.4;
@@ -125,6 +134,7 @@ export const berthaRing = strength => k => {
 
 /** Clods and stones coming down again around the listener. */
 export const berthaClods = seconds => k => {
+  if (k.sample?.('bertha-clods', { seconds })) return;
   const dur = clamp(seconds, 0.6, 5);
   stones(k, 0, dur, 16, 1.2);
   k.noise({ type: 'highpass', f: 2600, peak: 0.07, attack: 0.3, hold: dur * 0.4, decay: dur * 0.6 });
@@ -132,6 +142,7 @@ export const berthaClods = seconds => k => {
 
 /** She moves: rail joints under sixty wheels, the engine leaning in. */
 export const berthaMove = () => k => {
+  if (k.sample?.('bertha-move')) return;
   for (let at = 0; at < 2.7; at += 0.62) for (const lag of [0, 0.09, 0.23, 0.32]) {
     k.tone({ at: at + lag, type: 'triangle', f: k.rnd(150, 175), f1: 70, peak: 0.24, decay: 0.09 });
     k.noise({ at: at + lag, type: 'bandpass', f: 1250, q: 2.4, peak: 0.12, decay: 0.04 });

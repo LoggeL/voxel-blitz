@@ -50,30 +50,33 @@ Einheit gerade taumelt, kniet, marschiert oder rutscht.
 
 ## Töne
 
-Alles synthetisch (`ctx.sound`), noch von niemandem gehört.
+Alle 16 [Rezepte](../../public/js/invasion/audio/extras/litany.js) wurden mit Spielwerten gerendert und abgehört.
+9 nutzen die [Klangbank](../audio/invasion-sounds.md#litany). Fehlt eine Aufnahme, spielt das vollständige Syntheserezept.
+Bei `Synthese` erzeugt das Spiel den Klang immer selbst.
+Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
 
-| Name | Rolle | Länge | Stimmung |
-| --- | --- | --- | --- |
-| `litanyCall` | Ansage der nächsten Litanei, mit dem Chip | 3,5 s | eine Glocke, zwei Orgelstimmen fragen, die dritte antwortet nicht |
-| `litanyOn` | die Welle beginnt | 2,8 s | voller, schwellender Akkord auf Trommel, feierlich drohend |
-| `litanyDone` | ausgesungen, Zulage | 2,2 s | Akkord sackt ab, Balg atmet aus, zwei kleine Glöckchen |
-| `litanySwing` | die Glocke schwingt an | 3 s | ächzende Kette, schweres Joch, wachsende Unruhe |
-| `litanyToll` | der Schlag | 8 s | haushohe Bronze, im Bauch, mit langsamer Schwebung |
-| `litanyFlare` | Leuchtkugel des Chors | 3,5 s | dumpfer Abschuss, Pfiff, langes Zischen |
-| `litanyDeflate` | toter Helium-Kämpfer fliegt | 0,8-1,6 s | nasser, steigender Pupston, völlig ernst gemeint |
-| `litanyPop` | er platzt | 0,2 s | trockener Knall, klein |
-| `litanySqueak` | Schlachtruf der Kleinen | 0,1-0,4 s | Quietschen, eifrig |
-| `litanyGiant` | ein Riese räuspert sich | 2 s | sehr tief, langsam |
-| `litanyFuse` | Kerzen in der Nähe (< 9 m) | 0,6 s | trockenes Knistern, Warnung |
-| `litanyStep` | Taktschlag der Kolonne, 1,62 je s | 0,4 s | viele Füße, jede zweite mit Trommel |
-| `litanyHalt` | Banner gefallen | 1,3 s | der Orgel geht die Luft aus, Füße stolpern |
-| `litanyBreak` | sie brechen aus | 1,3 s | Horn steigt, alles rennt |
-| `litanySlip` | jemand rutscht aus | 0,6 s | Quietscher, dann Geschepper |
-| `litanyFloat` | jemand schwebt vorbei | 1,8 s | gläsernes Gleiten, entrückt |
+| Name | Rolle | Länge | Stimmung | Aufnahmegruppe oder Synthese |
+| --- | --- | --- | --- | --- |
+| `litanyCall` | Ansage der nächsten Litanei, mit dem Chip | 3,65 s | eine Glocke, zwei Orgelstimmen fragen, die dritte antwortet nicht | `calls-ring`, `airship-manual` |
+| `litanyOn` | die Welle beginnt | 3,09 s | voller, schwellender Akkord auf Trommel, feierlich drohend | Synthese |
+| `litanyDone` | ausgesungen, Zulage | 2,46 s | Akkord sackt ab, Balg atmet aus, zwei kleine Glöckchen | Synthese |
+| `litanySwing` | die Glocke schwingt an | Schwingzeit, meist 3 s | ächzende Kette, schweres Joch, wachsende Unruhe | `contraptions-creak` |
+| `litanyToll` | der Schlag | 5,2 s | haushohe Bronze, im Bauch, mit langsamer Schwebung | `calls-toll`, `calls-ring` |
+| `litanyFlare` | Leuchtkugel des Chors | 3,93 s | dumpfer Abschuss, Pfiff, langes Zischen | Synthese |
+| `litanyDeflate` | toter Helium-Kämpfer fliegt | Flugzeit, 0,8 bis 1,6 s | nasser, steigender Pupston, völlig ernst gemeint | `litany-deflate` |
+| `litanyPop` | er platzt | 0,25 s | trockener Knall, klein | `litany-pop` |
+| `litanySqueak` | Schlachtruf der Kleinen | ca. 0,15 s | Quietschen, eifrig | Synthese |
+| `litanyGiant` | ein Riese räuspert sich | 2 s | sehr tief, langsam | `airship-groan` |
+| `litanyFuse` | Kerzen in der Nähe (< 9 m) | 0,68 s | trockenes Knistern, Warnung | Synthese |
+| `litanyStep` | Taktschlag der Kolonne, 1,62 je s | 0,36 s | viele Füße, jede zweite mit Trommel | `litany-step` |
+| `litanyHalt` | Banner gefallen | 1,26 s | der Orgel geht die Luft aus, Füße stolpern | Synthese |
+| `litanyBreak` | sie brechen aus | 1,39 s | Horn, dann viele Schritte auf Kies | `litany-break` |
+| `litanySlip` | jemand rutscht aus | 0,67 s | Rüstung schlägt auf und klappert nach | `calls-slap` |
+| `litanyFloat` | jemand schwebt vorbei | 1,8 s | gläsernes Gleiten, entrückt | Synthese |
 
 ## Offen
 
-- Ungehört und unausgewogen: niemand hat bisher eine ganze Partie damit gespielt.
+- Die Balance über eine ganze Partie ist noch offen.
 - Der Schockring der Glocke wurde nach der letzten Korrektur (Shader-Kante, Helligkeit) in keiner Aufnahme mehr gesehen; Glocke, Chip und Knien zeigen den
   Schlag auch ohne ihn.
 - Auf dem Handy steht der Name links über der Minikarte statt unter der Linienanzeige, die Regel daneben (Hochformat: neben READY).

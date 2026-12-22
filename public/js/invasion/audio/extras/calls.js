@@ -24,6 +24,7 @@ function great(k, f, peak, decay, at = 0, crack = 0) {
 // ---------------------------------------------------------------- BELL DROP
 /** Forty tons on the way down: the whistle falls, and the bell already hums in the wind. */
 export const callsBellFall = seconds => k => {
+  if (k.sample?.('calls-bell-fall', { seconds })) return;
   const dur = clamp(seconds, 0.6, 6), attack = dur * 0.9, decay = dur * 0.1;
   const o = k.tone({ f: 1150, f1: 235, glide: dur, peak: 0.3, attack, decay });
   k.lfo(o.frequency, { dur, rate: 5, depth: 16 });
@@ -34,6 +35,7 @@ export const callsBellFall = seconds => k => {
 };
 /** The impact and the one enormous toll. */
 export const callsToll = () => k => {
+  if (k.sample?.('calls-toll')) return;
   k.tone({ f: 74, f1: 21, peak: 0.85, attack: 0.003, decay: 1.3 });
   k.noise({ type: 'lowpass', f: 1700, f1: 90, q: 0.6, peak: 0.75, attack: 0.002, decay: 1.1 });
   k.noise({ type: 'highpass', f: 2400, peak: 0.4, attack: 0.001, decay: 0.05 });
@@ -41,9 +43,16 @@ export const callsToll = () => k => {
   k.noise({ at: 0.5, type: 'bandpass', f: 900, f1: 420, q: 0.9, peak: 0.1, attack: 0.2, decay: 1.8 });
 };
 /** The cracked bell answers a knock. `rings` 1..7: the more cracks, the harsher. */
-export const callsRing = (rings = 1) => k => great(k, 131 * k.rnd(0.985, 1.015), 0.8, 3.6, 0, clamp(rings / 7, 0.1, 1));
+export const callsRing = (rings = 1) => k => {
+  if (k.sample?.([
+    { name: 'calls-ring', gain: 0.94 },
+    { name: 'calls-crack', gain: 0.84 * clamp(rings / 7, 0.1, 1), delay: 0.013 },
+  ])) return;
+  great(k, 131 * k.rnd(0.985, 1.015), 0.8, 3.6, 0, clamp(rings / 7, 0.1, 1));
+};
 /** It gives up: a last wrong note, and everything falls apart. */
 export const callsBellBurst = () => k => {
+  if (k.sample?.('calls-bell-burst')) return;
   great(k, 98, 0.8, 1.2, 0, 1);
   k.noise({ type: 'lowpass', f: 2600, f1: 160, q: 0.7, peak: 0.6, decay: 0.8 });
   for (let i = 0; i < 9; i++) {
@@ -56,6 +65,7 @@ export const callsBellBurst = () => k => {
 // ---------------------------------------------------------------- FREIGHT 404
 /** Rails unroll: a run of clanks, faster and faster. */
 export const callsRails = () => k => {
+  if (k.sample?.('calls-rails')) return;
   let at = 0;
   for (let i = 0; i < 17; i++) {
     const f = k.rnd(620, 980) * (1 + i * 0.02);
@@ -68,6 +78,7 @@ export const callsRails = () => k => {
 };
 /** The horn: a five-note chord of steam that has made up its mind. Two long, the second longer. */
 export const callsHorn = () => k => {
+  if (k.sample?.('calls-horn')) return;
   const out = k.filter('lowpass', 1900, 0.9);
   for (const [at, hold] of [[0, 0.38], [0.78, 0.95]]) {
     for (const f of [185, 220, 277.2, 329.6, 415.3]) {
@@ -79,6 +90,7 @@ export const callsHorn = () => k => {
 };
 /** The train itself, `seconds` long: weight, pistons, wheels over the joints. */
 export const callsTrain = seconds => k => {
+  if (k.sample?.('calls-train', { seconds })) return;
   const dur = clamp(seconds, 1.5, 9), attack = Math.min(0.5, dur * 0.2), decay = dur * 0.35, hold = dur - attack - decay;
   k.tone({ f: 41, f1: 36, glide: dur, peak: 0.55, attack, hold, decay });
   const low = k.noise({ type: 'lowpass', f: 240, q: 0.8, peak: 0.6, attack, hold, decay });
@@ -92,12 +104,14 @@ export const callsTrain = seconds => k => {
 };
 /** Something heavy was hit by something heavier. */
 export const callsSlap = heavy => k => {
+  if (k.sample?.('calls-slap', { rate: heavy ? 0.78 : 1.16 })) return;
   k.tone({ f: heavy ? 96 : 170, f1: 38, peak: 0.6, attack: 0.002, decay: heavy ? 0.6 : 0.3 });
   k.noise({ type: 'bandpass', f: heavy ? 900 : 1700, f1: 320, q: 0.9, peak: 0.6, attack: 0.001, decay: heavy ? 0.4 : 0.2 });
   for (const f of heavy ? [311, 467, 742] : [622, 934]) k.tone({ type: 'triangle', f: f * k.rnd(0.94, 1.06), peak: 0.12, attack: 0.001, decay: k.rnd(0.2, 0.7) });
 };
 /** Brakes it does not have, then all six pieces. */
 export const callsDerail = () => k => {
+  if (k.sample?.('calls-derail')) return;
   const s = k.tone({ type: 'sawtooth', dest: k.filter('bandpass', 2500, 5), f: 2350, f1: 1500, glide: 1.4, peak: 0.34, attack: 0.03, hold: 0.7, decay: 0.8 });
   k.lfo(s.frequency, { dur: 1.5, rate: 23, depth: 140 });
   for (let i = 0; i < 6; i++) {
@@ -109,6 +123,7 @@ export const callsDerail = () => k => {
 };
 /** A soldier and a train. A thump, a helmet, dignity leaving. */
 export const callsBonk = () => k => {
+  if (k.sample?.('calls-bonk')) return;
   k.tone({ f: 210, f1: 62, peak: 0.7, attack: 0.002, decay: 0.2 });
   k.tone({ at: 0.01, type: 'triangle', f: 988, peak: 0.34, attack: 0.001, decay: 0.55 });
   k.tone({ at: 0.01, type: 'sine', f: 2637, peak: 0.14, attack: 0.001, decay: 0.35 });
@@ -119,6 +134,7 @@ export const callsBonk = () => k => {
 // ---------------------------------------------------------------- DECOY REGIMENT
 /** Eleven inflatables stand to attention at once. */
 export const callsPump = () => k => {
+  if (k.sample?.('calls-pump')) return;
   for (let i = 0; i < 9; i++) {
     const at = 0.03 + i * k.rnd(0.045, 0.085), f = k.rnd(150, 240);
     k.noise({ at, type: 'bandpass', f: 1300, f1: 3400, q: 1.2, peak: 0.2, attack: 0.05, decay: 0.12 });
@@ -134,6 +150,7 @@ export const callsPoke = () => k => {
 };
 /** Punctured: off it goes, squealing, all the way down. `big` for the tank, an octave of shame lower. */
 export const callsSqueal = (big = false) => k => {
+  if (k.sample?.('calls-squeal', { take: big ? 2 : 1 })) return;
   const p = (big ? 0.5 : 1) * k.rnd(0.88, 1.14), dur = 2.3;
   k.noise({ type: 'highpass', f: 1500, peak: 0.45, attack: 0.001, decay: 0.03 });
   const reed = k.filter('bandpass', 1500 * p, 1.4);
@@ -162,6 +179,7 @@ export const callsSag = () => k => {
 // ---------------------------------------------------------------- HORNETS
 /** Lids off. */
 export const callsHive = () => k => {
+  if (k.sample?.('calls-hive')) return;
   for (const at of [0, 0.07]) { k.tone({ at, type: 'square', f: 310, f1: 120, peak: 0.18, decay: 0.1 }); k.noise({ at, type: 'bandpass', f: 1900, q: 1.8, peak: 0.36, decay: 0.07 }); }
   k.noise({ at: 0.1, type: 'highpass', f: 1700, peak: 0.2, attack: 0.04, decay: 0.6 });
   const o = k.tone({ at: 0.12, type: 'sawtooth', dest: k.filter('bandpass', 1100, 1.6), f: 90, f1: 310, glide: 0.7, peak: 0.42, attack: 0.3, decay: 0.7 });
@@ -169,6 +187,7 @@ export const callsHive = () => k => {
 };
 /** One second of a pack of small, angry motors; overlapped by the next. */
 export const callsBuzz = () => k => {
+  if (k.sample?.('calls-buzz')) return;
   const out = k.filter('bandpass', 950, 0.8);
   for (let i = 0; i < 3; i++) {
     const f = k.rnd(205, 290), o = k.tone({ dest: out, type: 'sawtooth', f, f1: f * k.rnd(0.86, 1.2), glide: 1.1, peak: 0.24, attack: 0.25, hold: 0.45, decay: 0.45 });
@@ -181,6 +200,7 @@ export const callsSting = () => k => {
 };
 /** What is left of them goes off, one after the other. */
 export const callsHivePops = () => k => {
+  if (k.sample?.('calls-hive-pops')) return;
   for (let i = 0; i < 8; i++) {
     const at = i * k.rnd(0.03, 0.09);
     k.noise({ at, type: 'bandpass', f: k.rnd(900, 2200), f1: 400, q: 0.9, peak: 0.36, attack: 0.001, decay: 0.1 });

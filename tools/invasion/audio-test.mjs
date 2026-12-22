@@ -5,12 +5,13 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { create } from '../../public/js/invasion/audio.js';
-import { INVASION_AUDIO_URLS } from '../../public/js/invasion/audio/bank.js';
-import { Mixer, CAPS, MAX_VOICES, distanceGain } from '../../public/js/invasion/audio/mixer.js';
+import { InvasionBank, INVASION_AUDIO_URLS } from '../../public/js/invasion/audio/bank.js';
+import { Kit, Mixer, CAPS, MAX_VOICES, distanceGain } from '../../public/js/invasion/audio/mixer.js';
 import { UnitSounds, LOOP_SLOTS, stepOptions } from '../../public/js/invasion/audio/units.js';
 import { ChoirDrone, choirLevel } from '../../public/js/invasion/audio/choir.js';
 import { Cues } from '../../public/js/invasion/audio/cues.js';
 import { WarSounds, FIRE_SLOTS, OUTPOST_BLAST_S } from '../../public/js/invasion/audio/war.js';
+import { EXTRA_SOUNDS } from '../../public/js/invasion/audio/extras/index.js';
 import { SHOTS } from '../../public/js/invasion/audio/synth.js';
 import { PROFILES, profileFor } from '../../public/js/invasion/audio/profiles.js';
 import { UNIT_DEFS, UNIT_IDS, unitCode, unitDef } from '../../shared/invasion/units/index.js';
@@ -20,7 +21,7 @@ import { UNIT_STATE } from '../../shared/invasion/wire.js';
 const finite = (v, what) => assert.ok(Number.isFinite(v), `${what} must be finite, got ${v}`);
 class Param {
   constructor(owner, value = 0) { this.owner = owner; this.value = value; this.last = value; }
-  _at(v, t) { finite(v, 'param value'); finite(t, 'param time'); assert.ok(t >= 0); this.last = v; return this; }
+  _at(v, t) { finite(v, 'param value'); finite(t, 'param time'); assert.ok(t >= 0); this.last = v; this.time = t; return this; }
   setValueAtTime(v, t) { return this._at(v, t); }
   linearRampToValueAtTime(v, t) { return this._at(v, t); }
   exponentialRampToValueAtTime(v, t) { assert.ok(v > 0, `exponential ramp to ${v}`); return this._at(v, t); }
@@ -38,7 +39,7 @@ class Node {
 }
 class Source extends Node {
   constructor(ctx, kind) { super(ctx, kind); this.startAt = null; this.stopAt = null; ctx.sources.push(this); }
-  start(t = 0, offset = 0) { assert.equal(this.startAt, null, 'started twice'); finite(t, 'start'); finite(offset, 'offset'); assert.ok(t >= 0 && offset >= 0); this.startAt = t; }
+  start(t = 0, offset = 0) { assert.equal(this.startAt, null, 'started twice'); finite(t, 'start'); finite(offset, 'offset'); assert.ok(t >= 0 && offset >= 0); this.startAt = t; this.offset = offset; }
   stop(t = this.ctx.currentTime) { if (this.startAt === null) throw new Error('InvalidStateError'); finite(t, 'stop'); this.stopAt = t; }
 }
 class Ctx {
@@ -480,7 +481,7 @@ test('the module runs a frame loop through the client hooks and disposes clean',
   assert.equal(engine.ctx.nodes.length, nodes);
 });
 
-test('Invasion manifest and provenance cover the shipped mono Opus bank within 4 MB and 65 MiB decoded', () => {
+test('Invasion manifest and provenance cover the shipped mono Opus bank within 6.5 MB and 100 MiB decoded', () => {
   const dir = new URL('../../public/assets/audio/invasion/', import.meta.url);
   const files = readdirSync(dir);
   const oggs = files.filter(f => f.endsWith('.ogg')).sort();
@@ -488,8 +489,8 @@ test('Invasion manifest and provenance cover the shipped mono Opus bank within 4
   const index = JSON.parse(readFileSync(new URL('sources.json', dir)));
   assert.deepEqual(Object.keys(index.files).sort(), oggs);
   const frames = oggs.reduce((n, file) => n + Math.round(index.files[file].seconds * 48000), 0);
-  assert.ok(frames * Float32Array.BYTES_PER_ELEMENT <= 65 * 1024 ** 2);
-  assert.ok(files.reduce((n, file) => n + statSync(new URL(file, dir)).size, 0) <= 4_000_000);
+  assert.ok(frames * Float32Array.BYTES_PER_ELEMENT <= 100 * 1024 ** 2);
+  assert.ok(files.reduce((n, file) => n + statSync(new URL(file, dir)).size, 0) <= 6_500_000);
   for (const file of oggs) {
     const data = readFileSync(new URL(file, dir)), header = data.indexOf('OpusHead');
     assert.ok(header > 0 && data[header + 9] === 1 && data.readUInt32LE(header + 12) === 48000, file);
@@ -503,6 +504,89 @@ test('Invasion manifest and provenance cover the shipped mono Opus bank within 4
     }
   }
 });
+
+// A full, silent extra bank. The loader still gives all the original takes priority.
+{
+  const { ctx: ac, noiseBuffer, bus } = makeEngine('running'), bank = new InvasionBank();
+  const index = JSON.parse(readFileSync(new URL('../../public/assets/audio/invasion/sources.json', import.meta.url)));
+  const files = Object.keys(index.files), requested = [];
+  const play = (name, ...args) => {
+    const k = new Kit(ac, noiseBuffer, bus, 1, () => 0.37, bank);
+    EXTRA_SOUNDS[name](...args)(k);
+    assert.ok(k.sources.length && k.sources.every(s => reaches(s, bus)), name);
+    return k;
+  };
+  const approx = (x, y) => assert.ok(Math.abs(x - y) < 1e-6, `${x} != ${y}`);
+  const fetchTake = async url => {
+    const file = url.split('/').pop();
+    requested.push(file);
+    return { ok: true, arrayBuffer: async () => file };
+  };
+  ac.decodeAudioData = async file => ({ file, duration: index.files[file].seconds });
+  const loading = bank.load(ac, fetchTake);
+  assert.ok(play('berthaShot').sources.every(s => !s.buffer?.file));
+  await loading;
+  test('extras wait for base takes, and every new file has verified recorded layers', () => {
+    const split = files.indexOf('bertha-shot-1.ogg');
+    assert.ok(split >= 180);
+    assert.deepEqual(requested.slice(0, split).sort(), files.slice(0, split).sort());
+    assert.deepEqual(requested.slice(split).sort(), files.slice(split).sort());
+    for (const f of files.slice(split)) assert.ok(index.files[f].sources.length, f);
+  });
+  test('warnings land on the game clock, with an independent tail where needed', () => {
+    for (const [name, s] of [['callsBellFall', 0.23], ['callsTrain', 9.6], ['airshipDying', 10],
+      ['berthaClods', 0.4], ['airshipFall', 0.21],
+      ['strider_boil', 3.2], ['contraptionsWinch', 0.25], ['relicsWell', 1.65], ['litanyDeflate', 0.87]]) {
+      const k = play(name, s), [src] = k.sources;
+      assert.ok(src.buffer?.file, name);
+      approx(k.end - k.t0, s);
+      approx(src.offset + s * src.playbackRate.value, src.buffer.duration);
+    }
+    for (const [name, args, marker, end] of [['berthaPass', [0.35, 1.2], 2.15, 1.2],
+      ['berthaPass', [3.1, 4.4], 2.15, 4.4], ['berthaLay', [1.5], 3, 1.84],
+      ['airshipCrash', [0.7], 1.9, 4.79], ['strider_pour', [0.95], 1.5, 2.04]]) {
+      const k = play(name, ...args), [src] = k.sources;
+      approx(src.playbackRate.time - k.t0, args[0]);
+      approx(src.offset + args[0] * src.playbackRate.value, marker);
+      approx(k.end - k.t0, end);
+    }
+  });
+  test('fixed takes and keyed parts stay in tune and keep the original bar times', () => {
+    for (let rank = 1; rank <= 5; rank++) {
+      const [s] = play('overkillRank', rank).sources;
+      assert.equal(s.buffer.file, `overkill-rank-${rank}.ogg`);
+      assert.equal(s.playbackRate.value, 1);
+    }
+    for (const [i, step] of [0, 0, 3, 0, 5, 3].entries()) {
+      approx(play('overkillPipe', i).sources[0].playbackRate.value, 2 ** (step / 12));
+      const ratio = [1, 1.25, 1.5, 1.6818, 2, 2.5][i], notes = play('relicsNote', ratio, i).sources;
+      approx(notes[0].playbackRate.value, ratio);
+      assert.equal(notes.length, i === 5 ? 3 : 1);
+    }
+    for (let v = 0; v < 3; v++) {
+      const full = play('airshipVerse', v, 0), flat = play('airshipVerse', v, 1);
+      assert.equal(full.sources.length, 25);
+      full.sources.forEach((s, i) => {
+        approx(flat.sources[i].playbackRate.value, 0.91 * s.playbackRate.value);
+        approx(flat.sources[i].startAt, s.startAt);
+      });
+      approx(full.sources[12].startAt - full.t0, 3 * 1.9);
+    }
+  });
+  bank.clear();
+  ac.decodeAudioData = async file => {
+    if (file === 'airship-solo-1.ogg' || file === 'overkill-rank-4.ogg') throw new Error('bad take');
+    return { file, duration: index.files[file].seconds };
+  };
+  await bank.load(ac, fetchTake);
+  test('missing stops and specific ranks fall back in full', () => {
+    for (const k of [play('airshipVerse', 1, 0.2), play('overkillRank', 4)]) {
+      assert.ok(k.sources.some(s => s.kind === 'osc') && k.sources.every(s => !s.buffer?.file));
+    }
+    assert.equal(play('overkillRank', 3).sources[0].buffer.file, 'overkill-rank-3.ogg');
+  });
+  bank.clear();
+}
 
 // Exercise the actual ctx.sound path with late, missing and corrupt files. No network or playback.
 {

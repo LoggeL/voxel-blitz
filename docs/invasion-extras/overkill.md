@@ -73,18 +73,21 @@ Sammeln von Nachschub die Obergrenze je Welle.
 
 ## Klänge
 
-Alle künstlich erzeugt, in `public/js/invasion/audio/extras/overkill.js`. Gehört hat sie noch niemand.
+Alle 8 [Rezepte](../../public/js/invasion/audio/extras/overkill.js) wurden mit Spielwerten gerendert und abgehört.
+6 nutzen die [Klangbank](../audio/invasion-sounds.md#overkill). Fehlt eine Aufnahme, spielt das vollständige Syntheserezept.
+Bei `Synthese` erzeugt das Spiel den Klang immer selbst.
+Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
 
-| Name | Rolle | Länge | Stimmung |
-|---|---|---|---|
-| `overkillTrick` | Trick wird benannt, höher bei wertvolleren | 0,35 s | Stempel, zwei Pfeifen, trocken |
-| `overkillRank` | Rang steigt, je Rang eine Pfeife mehr | 0,35 bis 0,6 s | Stempel und Orgelakkord, stolz |
-| `overkillDrop` | Rang fällt | 0,25 s | einer Pfeife geht die Luft aus |
-| `overkillStops` | ALL STOPS OUT beginnt | 1,2 s | Register werden gezogen, volle Orgel |
-| `overkillStopsEnd` | ALL STOPS OUT oder TUTTI endet | 0,55 s | Akkord sackt ab |
-| `overkillPipe` | je Schuss, höchstens alle 85 ms | 0,13 s | tiefe Pfeife, kurze Basslinie |
-| `overkillTutti` | TUTTI beginnt | 1,5 s | Pauke, Dur-Akkord, Glocke |
-| `overkillWave` | Trick der Welle | 0,75 s | Trommelwirbel, saubere Quinte |
+| Name | Rolle | Länge | Stimmung | Aufnahmegruppe oder Synthese |
+| --- | --- | --- | --- | --- |
+| `overkillTrick` | Trick wird benannt, höher bei wertvolleren | 0,2 bis 0,39 s | Stempel, zwei Pfeifen, trocken | `overkill-trick` |
+| `overkillRank` | Rang steigt, je Rang eine Pfeife mehr | 0,68 s | Stempel und Orgelakkord, stolz | `overkill-rank` |
+| `overkillDrop` | Rang fällt | 0,27 s | einer Pfeife geht die Luft aus | Synthese |
+| `overkillStops` | ALL STOPS OUT beginnt | 1,21 s | Register werden gezogen, volle Orgel | `overkill-stops` |
+| `overkillStopsEnd` | ALL STOPS OUT oder TUTTI endet | 0,59 s | Akkord sackt ab | Synthese |
+| `overkillPipe` | je Schuss, höchstens alle 85 ms | 0,13 bis 0,17 s | tiefe Pfeife, kurze Basslinie | `overkill-pipe` |
+| `overkillTutti` | TUTTI beginnt | 1,58 s | Pauke, Dur-Akkord, Glocke | `overkill-tutti` |
+| `overkillWave` | Trick der Welle | 0,63 s | fünf Schläge und eine offene Quinte | `encore-clap`, `relics-note` |
 
 ## Offen
 

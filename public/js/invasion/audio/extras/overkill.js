@@ -18,6 +18,7 @@ function stamp(k, peak, at = 0) {
 
 /** A trick is named: stamp and two pipes a fourth apart, higher for worthier tricks (0..5). */
 export const overkillTrick = (worth = 1) => k => {
+  if (k.sample?.('overkill-trick', { rate: semis(1, STEP[worth] ?? 0) })) return;
   const f = semis(523.25, STEP[worth] ?? 0);
   stamp(k, 0.42);
   pipe(k, f, 0.16, { at: 0.03, hold: 0.03, decay: 0.09 });
@@ -25,6 +26,7 @@ export const overkillTrick = (worth = 1) => k => {
 };
 /** Rank up, 1..5: the stamp again and a chord that grows by a pipe per rank. */
 export const overkillRank = (rank = 1) => k => {
+  if (k.sample?.('overkill-rank', { take: rank })) return;
   const f = semis(196, STEP[rank] ?? 0);
   stamp(k, 0.6);
   [0, 7, 12, 16, 19].slice(0, Math.max(1, rank)).forEach((n, i) => pipe(k, semis(f, n), 0.2 - i * 0.022, { at: 0.02 + i * 0.022, hold: 0.09 + rank * 0.02, decay: 0.2 + rank * 0.03 }));
@@ -37,6 +39,7 @@ export const overkillDrop = () => k => {
 };
 /** ALL STOPS OUT: the knobs are pulled one after the other, then the full organ comes in. */
 export const overkillStops = () => k => {
+  if (k.sample?.('overkill-stops')) return;
   for (let i = 0; i < 4; i++) k.noise({ at: i * 0.055, type: 'bandpass', f: 1300 + i * 260, q: 3, peak: 0.26, attack: 0.001, decay: 0.025 });
   const out = k.filter('lowpass', 3600, 0.7);
   [130.81, 196, 261.63, 311.13].forEach((f, i) => pipe(k, f, 0.2 - i * 0.02, { at: 0.24 + i * 0.012, hold: 0.42, decay: 0.5, dest: out }));
@@ -50,12 +53,14 @@ export const overkillStopsEnd = () => k => {
 /** The muzzle of a soldier with all stops out: one low pipe per shot, `step` walks a short bass line. */
 export const overkillPipe = (step = 0) => k => {
   const f = semis(130.81, [0, 0, 3, 0, 5, 3][step % 6]);
+  if (k.sample?.('overkill-pipe', { rate: f / 130.81 })) return;
   k.noise({ type: 'bandpass', f: f * 6, q: 1.1, peak: 0.1, attack: 0.002, decay: 0.03 });
   k.tone({ type: 'sawtooth', f, peak: 0.1, attack: 0.004, hold: 0.03, decay: 0.09 });
   k.tone({ type: 'square', f: f * 2, peak: 0.07, attack: 0.004, hold: 0.02, decay: 0.07 });
 };
 /** TUTTI: the whole line. Bass drum, full major chord, a bell on top. */
 export const overkillTutti = () => k => {
+  if (k.sample?.('overkill-tutti')) return;
   stamp(k, 0.75);
   stamp(k, 0.5, 0.2);
   const out = k.filter('lowpass', 4200, 0.7);
@@ -64,6 +69,11 @@ export const overkillTutti = () => k => {
 };
 /** The trick of the wave is posted: a small drum roll and one clean pipe. */
 export const overkillWave = () => k => {
+  if (k.sample?.([
+    ...Array.from({ length: 5 }, (_, i) => ({ name: 'encore-clap', delay: i * 0.05, gain: 0.34 + i * 0.12 })),
+    { name: 'relics-note', rate: 2, delay: 0.29, gain: 0.87 },
+    { name: 'relics-note', rate: 587.33 / 196, delay: 0.31, gain: 0.68 },
+  ])) return;
   for (let i = 0; i < 5; i++) k.noise({ at: i * 0.05, type: 'bandpass', f: 340, q: 1.2, peak: 0.12 + i * 0.03, attack: 0.001, decay: 0.05 });
   pipe(k, 392, 0.17, { at: 0.29, hold: 0.12, decay: 0.3 });
   pipe(k, 587.33, 0.13, { at: 0.31, hold: 0.12, decay: 0.3 });

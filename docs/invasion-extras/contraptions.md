@@ -41,32 +41,34 @@ Test: `node tools/invasion/x-contraptions-test.mjs`
 
 ## Sounds
 
-Alle synthetisch in `public/js/invasion/audio/extras/contraptions.js`, noch von niemandem angehört.
+Alle 17 [Rezepte](../../public/js/invasion/audio/extras/contraptions.js) wurden mit Spielwerten gerendert und abgehört.
+16 nutzen die [Klangbank](../audio/invasion-sounds.md#contraptions). Fehlt eine Aufnahme, spielt das vollständige Syntheserezept.
+Bei `Synthese` erzeugt das Spiel den Klang immer selbst.
+Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
 
-| Name | Rolle | Länge | Stimmung |
-| --- | --- | --- | --- |
-| contraptionsSpring | Platte schnappt | 0,7 s | Schlag, dann singende Feder |
-| contraptionsJam | Schwerer klemmt die Platte | 0,7 s | gequältes Blech |
-| contraptionsRatchet | Platte spannt sich, je Zahn | 0,05 s | trockenes Klicken |
-| contraptionsDrum | Trommel läuft, überlappt sich | 1,2 s | Diesel, Ketten, leise |
-| contraptionsGrind | Trommel frisst | 0,4 bis 0,7 s | grob, metallisch |
-| contraptionsChoke | Trommel verstopft | 1,8 s | Schlag, absterbender Motor, Dampf |
-| contraptionsClear | Motor springt wieder an | 1,3 s | stotternd, zuversichtlich |
-| contraptionsWinch | Winde unter Last | 1,5 s | Brummen und Sperrklinke |
-| contraptionsSwoosh | Kugel geht durch den tiefsten Punkt | 0,8 s | tonnenschwere Luft |
-| contraptionsBallHit | Kugel trifft klein oder groß | 0,6 bis 1,9 s | Glocke aus Schrott |
-| contraptionsCreak | Trebuchet nimmt Last auf | 1 s | Knarren |
-| contraptionsTreb | Wurf und Anschlag des Arms | 1,7 s | Schnappen, Luft, Wumms |
-| contraptionsPick | Schrott wird herangezogen | 1,5 s | Schleifen über Boden |
-| contraptionsLand | Ladung, Kran oder Kugel schlägt ein | 0,8 bis 1,7 s | schwer, danach Kleinteile |
-| contraptionsThud | geworfene Maschine landet | 0,4 s | dumpf mit Geklapper |
-| contraptionsSplash | und landet im Wasser | 0,7 s | Platschen, Kurzschluss |
-| contraptionsTopple | Kran kippt | 2 s | Bolzen, langes Stöhnen |
+| Name | Rolle | Länge | Stimmung | Aufnahmegruppe oder Synthese |
+| --- | --- | --- | --- | --- |
+| `contraptionsSpring` | Platte schnappt | 0,81 s | Schlag, dann singende Feder | `contraptions-spring` |
+| `contraptionsJam` | Schwerer klemmt die Platte | 0,7 s | gequältes Blech | `contraptions-jam` |
+| `contraptionsRatchet` | Platte spannt sich, je Zahn | 0,08 s | trockenes Klicken | Synthese |
+| `contraptionsDrum` | Trommel läuft, überlappt sich | 1,36 s | Diesel, Ketten, leise | `contraptions-drum` |
+| `contraptionsGrind` | Trommel frisst | 0,5 bis 0,77 s | grob, metallisch | `contraptions-grind` |
+| `contraptionsChoke` | Trommel verstopft | 1,62 s | Schlag, absterbender Motor, Dampf | `contraptions-choke` |
+| `contraptionsClear` | Motor springt wieder an | 1,23 s | stotternd, zuversichtlich | `contraptions-clear` |
+| `contraptionsWinch` | Winde unter Last | Zugzeit, meist 1,5 s | Brummen und Sperrklinke | `contraptions-winch` |
+| `contraptionsSwoosh` | Kugel geht durch den tiefsten Punkt | 0,81 s | tonnenschwere Luft | `contraptions-swoosh` |
+| `contraptionsBallHit` | Kugel trifft klein oder groß | 0,84 bis 1,68 s | Glocke aus Schrott | `contraptions-ball-hit` |
+| `contraptionsCreak` | Trebuchet nimmt Last auf | 1,01 s | Knarren | `contraptions-creak` |
+| `contraptionsTreb` | Wurf und Anschlag des Arms | 1,71 s | Schnappen, Luft, Wumms | `contraptions-treb` |
+| `contraptionsPick` | Schrott wird herangezogen | 1,62 s | Schleifen über Boden | `contraptions-grind`, `calls-crack` |
+| `contraptionsLand` | Ladung, Kran oder Kugel schlägt ein | 1,1 bis 1,73 s | schwer, danach Kleinteile | `contraptions-land`, `contraptions-ball-hit` |
+| `contraptionsThud` | geworfene Maschine landet | 0,57 s | dumpf mit Geklapper | `calls-slap` |
+| `contraptionsSplash` | und landet im Wasser | 0,96 s | Platschen, Kurzschluss | `contraptions-splash` |
+| `contraptionsTopple` | Kran kippt | 1,78 s | Bolzen, langes Stöhnen | `contraptions-topple` |
 
 ## Offen
 
 - Kran, gemessen auf flachem Testfeld mit echtem Verhalten, je acht frische Läufe: Ein einzelner STILT oder SEXTON löst jedes Mal einen Schwung aus, wird im Schnitt gut zweimal getroffen und überlebt. Bei 14 ACOLYTES schwingt er in 4 von 8 Läufen, bei 8 WARDENS in 5 von 8, und fällt dann rund fünf je Schwung.
 - Balance ist ungespielt, besonders Preis und Wirkung des Krans und die Zahl der Platten je Linie.
-- Die Sounds sind ungehört.
 - Der Einschlag einer Trebuchet-Ladung und das Zurückwerfen einer Maschine sind nur im Test geprüft, nicht auf einem Bild.
 - Der Kran prüft beim Bauen nicht, ob Häuser in der Bahn stehen; die Kugel prallt dann nur ab. Beim Platzieren zeigt ein Ring die Bahn.
