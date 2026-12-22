@@ -23,14 +23,14 @@ export const BELL = Object.freeze({
   lifeMs: 75000,
   burst: Object.freeze({ radius: 8, damage: 700 }),
   /** The mesh the hidden cover has to stay inside: lip radius, height and lean. */
-  shape: Object.freeze({ lip: 3.1, height: 5.6, lean: 0.1 }),
+  shape: Object.freeze({ lip: 3.4, height: 5.4, lean: 0.1 }),
 });
 
 /** Cells of the cover inside the bell, relative to its centre column: [dx, dy, dz]. */
 export const BELL_CELLS = Object.freeze((() => {
   const out = [];
   for (let y = 0; y < 4; y++) for (let x = -1; x <= 1; x++) for (let z = -1; z <= 1; z++) {
-    if (y >= 2 && x && z) continue;
+    if ((y >= 2 && x && z) || (y >= 3 && (x || z))) continue;
     out.push(Object.freeze([x, y, z]));
   }
   return out;

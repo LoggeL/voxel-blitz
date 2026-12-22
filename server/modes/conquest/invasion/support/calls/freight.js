@@ -131,7 +131,14 @@ function plough(call, ctx, tail, head) {
     const y = railAt(d.heights, k);
     if (u.y > y + FREIGHT.gauge.height || u.y + u.def.height < y - 1) continue;
     d.hit.add(u.n);
-    if (r >= FREIGHT.block && u.def.nav !== 'air' && !u.def.static) { derail(call, ctx, u, Math.max(6, Math.min(head, k - r))); return; }
+    if (r >= FREIGHT.block && u.def.nav !== 'air' && !u.def.static) {
+      // Only what stands before the engine stops the train; a giant that walks into its side is merely hit by it.
+      if (head - (k - r) < FREIGHT.carLength) { derail(call, ctx, u, Math.max(6, Math.min(head, k - r))); return; }
+      ctx.fx('sup_slap', call.serial, u.n, round2(u.x), round2(u.y + 2), round2(u.z), 1);
+      if (hurtUnit(ctx, u, FREIGHT.heavyDamage, callerOf(call, ctx), KEY, { point: [u.x, u.y + 2, u.z], from: [d.x0, y, d.z0] })) d.kills++;
+      else ctx.api.stagger(u, FREIGHT.derail.staggerMs);
+      continue;
+    }
     ram(call, ctx, u, side);
   }
   for (const p of engine.entities.values()) {

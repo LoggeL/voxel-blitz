@@ -7,10 +7,11 @@ import * as THREE from '../../vendor/three.module.js';
 import { BELL } from '../../../../shared/invasion/extras/calls.js';
 import { beamGeometry, beamMaterial, clamp01, drape, mesh, paint, patch, ringMaterial, smooth } from './kit.js';
 import { geo, hash, merge, tone } from './forge.js';
+import { waveMaterial } from './toll.js';
 
-const FALL = 1.15, HEIGHT = 300, SUNK = 0.35, AMBER = 0xffb04a;
+const FALL = 1.7, HEIGHT = 190, SUNK = 0.35, AMBER = 0xffb04a;
 /** The bell's outer line, [radius, height]; the hidden cover (BELL_CELLS) stays inside it. */
-const LINE = [[3.02, 0], [3.1, 0.12], [3.04, 0.3], [2.85, 0.6], [2.6, 1.2], [2.42, 2], [2.32, 2.8], [2.22, 3.6], [2.06, 4.3], [1.7, 4.9], [1.15, 5.3], [0.55, 5.5], [0, 5.55]];
+const LINE = [[3.34, 0], [3.44, 0.12], [3.38, 0.28], [3.08, 0.55], [2.76, 0.95], [2.52, 1.5], [2.36, 2.1], [2.16, 2.8], [1.96, 3.4], [1.76, 4], [1.6, 4.45], [1.32, 4.9], [0.85, 5.25], [0.4, 5.42], [0, 5.46]];
 function radiusAt(y) {
   for (let i = 1; i < LINE.length; i++) if (LINE[i][1] >= y) {
     const [r0, y0] = LINE[i - 1], [r1, y1] = LINE[i];
@@ -20,20 +21,23 @@ function radiusAt(y) {
 }
 
 function bellGeometry() {
-  const inner = [[0, 4.9], [1.3, 4.6], [1.85, 3.8], [2.05, 2.4], [2.35, 1.2], [2.75, 0.3]];
-  const parts = [geo.lathe([...inner, ...LINE], { seg: 40, mat: 'ceramic', tint: 1 })];
+  const inner = [[0, 4.8], [1.1, 4.5], [1.5, 3.8], [1.95, 2.4], [2.4, 1.2], [3, 0.3]];
+  const parts = [tone(geo.lathe([...inner, ...LINE], { seg: 44 }), 0x7a5a30, 0.4, 0.62)];
   const band = (y, r, mat, k = 0) => parts.push(geo.torus(radiusAt(y) + k, r, { mat, at: [0, y, 0], seg: 44, tubeSeg: 6 }));
-  band(0.22, 0.14, 'brass'); band(0.72, 0.07, 'brass'); band(1.32, 0.05, 'steel'); band(4.12, 0.08, 'brass'); band(4.42, 0.05, 'steel');
-  // Six blind windows, a cross between each pair, and lamps that are still on.
+  band(0.22, 0.14, 'brass'); band(0.72, 0.07, 'brass'); band(1.5, 0.06, 'brass'); band(2.48, 0.06, 'brass'); band(4.0, 0.09, 'brass'); band(4.3, 0.05, 'steel');
+  // Six heavy ribs, each with a lamp that is still on; between them a row of bosses and a band of the Choir's notation.
   for (let i = 0; i < 6; i++) {
     const a = i / 6 * Math.PI * 2, put = (g, r, y, turn = 0, tip = 0.05) => {
       g.rotateX(tip); g.rotateY(turn); g.translate(Math.sin(turn) * r, y, Math.cos(turn) * r);
       parts.push(g);
     };
-    put(geo.arch(1.35, 2.2, 0.16, { mat: 'brass', frame: 0.13, point: 0.7, bevel: 0.03 }), 2.37, 1.62, a);
-    put(geo.arch(1.05, 1.9, 0.08, { mat: 'shade', point: 0.7, bevel: 0.02 }), 2.37, 1.74, a);
-    put(geo.slit(0.16, 1.05, { d: 0.12, mat: 'amber' }), 2.41, 2.55, a);
-    put(geo.cross(0.72, { d: 0.1, mat: 'steel' }), 2.42, 2.65, a + Math.PI / 6);
+    for (const [y, h, tip] of [[1.0, 0.75, -0.36], [1.75, 0.95, -0.17], [2.65, 0.95, -0.21], [3.45, 0.85, -0.29]]) put(geo.box(0.42, h, 0.24, { mat: 'steel', bevel: 0.07 }), radiusAt(y) + 0.02, y, a, tip);
+    put(geo.slit(0.13, 0.95, { d: 0.12, mat: 'amber' }), radiusAt(2.2) + 0.16, 2.2, a, -0.19);
+    for (let j = 1; j < 4; j++) put(geo.sphere(0.13, { mat: 'ceramic', scale: [1, 1, 0.55] }), radiusAt(3.1) + 0.02, 3.1, a + j / 4 * Math.PI / 3, 0);
+    for (let j = 1; j < 9; j++) {
+      const h = 0.14 + hash(i, j) * 0.42;
+      put(geo.box(0.075, h, 0.08, { mat: 'ceramic', bevel: 0.02 }), radiusAt(1.95) + 0.02, 1.66 + h / 2 + (hash(j, i) < 0.3 ? 0.2 : 0), a + (0.18 + j * 0.077), -0.17);
+    }
   }
   // The crown it hung from, torn off its mount.
   parts.push(geo.cyl(0.75, 0.35, { r2: 0.55, mat: 'steel', at: [0, 5.6, 0], bevel: 0.08, seg: 20 }));
@@ -68,7 +72,7 @@ function crackGeometry(count) {
 function moundGeometry() {
   const parts = [];
   for (let i = 0; i < 30; i++) {
-    const a = i / 30 * Math.PI * 2 + hash(i, 1) * 0.2, r = 3.35 + hash(i, 2) * 1.05, s = 0.5 + hash(i, 3) * 0.65;
+    const a = i / 30 * Math.PI * 2 + hash(i, 1) * 0.2, r = 3.6 + hash(i, 2) * 1.05, s = 0.5 + hash(i, 3) * 0.65;
     const g = geo.sphere(s, { seg: [8, 6], at: [Math.sin(a) * r, -0.12, Math.cos(a) * r], scale: [1.35, 0.55 + hash(i, 4) * 0.35, 1], rot: [0, a + hash(i, 5), 0] });
     parts.push(tone(g, i % 4 === 0 ? 0x6d6455 : i % 3 ? 0x54432f : 0x463826, 0.96, 0));
   }
@@ -78,7 +82,7 @@ function moundGeometry() {
 const SHADOW_FRAGMENT = 'uniform float power; varying vec2 vP; void main() { float d = length( vP ); gl_FragColor = vec4( 0.0, 0.0, 0.0, ( 1.0 - smoothstep( 0.35, 1.0, d ) ) * power ); }';
 const shadowMaterial = () => new THREE.ShaderMaterial({ uniforms: { power: { value: 0 } },
   vertexShader: 'attribute vec2 local; varying vec2 vP; void main() { vP = local; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
-  fragmentShader: SHADOW_FRAGMENT, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  fragmentShader: SHADOW_FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
 export function createBells(ctx, root, materials) {
   const items = new Map(), done = new Set(), beamGeo = beamGeometry(20);
@@ -94,10 +98,11 @@ export function createBells(ctx, root, materials) {
     body.add(mesh(s.bell, materials.finish), cracks);
     lean.add(body);
     lean.rotation.order = 'YXZ';
-    const ring = patch(ringMaterial(AMBER, 1), 20), far = patch(ringMaterial(AMBER), 32), shadow = patch(shadowMaterial(), 14);
+    const ring = patch(ringMaterial(AMBER, 1), 20), far = patch(waveMaterial(0.93, 0), 32), shadow = patch(shadowMaterial(), 14);
     drape(ctx, ring, x, y, z, BELL.radius);
     drape(ctx, far, x, y, z, BELL.toll.radius, BELL.toll.radius, 0, 4);
     drape(ctx, shadow, x, y, z, 9);
+    shadow.renderOrder = 2;
     mound.visible = false;
     group.add(lean, mound, trail);
     group.position.set(x, y, z);
@@ -182,10 +187,10 @@ export function createBells(ctx, root, materials) {
           item.trail.position.y = h + 4;
           item.trail.scale.set(3.4, 60 + 60 * k, 3.4);
           item.trail.material.uniforms.time.value = now;
-          item.ring.material.uniforms.time.value = item.far.material.uniforms.time.value = now;
+          item.ring.material.uniforms.time.value = now;
           item.ring.material.uniforms.progress.value = p;
           item.ring.material.uniforms.opacity.value = smooth((now - item.t0) * 4);
-          item.far.material.uniforms.opacity.value = 0.38 * smooth((now - item.t0) * 3);
+          item.far.material.uniforms.power.value = 0.42 * smooth((now - item.t0) * 3);
           item.shadow.material.uniforms.power.value = 0.25 + 0.55 * p * p;
           item.shadow.scale.setScalar(1.25 - 0.45 * p);
           if (k > 0) ctx.fx?.emit?.('fire', [item.x, item.y + h + 1, item.z], { count: 4, scale: 4 });

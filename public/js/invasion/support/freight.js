@@ -14,7 +14,7 @@ const PIECE = 2, UNROLL = 1.7, ROLL_UP = 0.4, PILE = 0.26, PITCH = FREIGHT.carLe
 const CARS = ['box', 'tank', 'shells', 'tank', 'box'];
 
 const CONE_VERTEX = 'varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { vUv = uv; vN = normalize( normalMatrix * normal ); vec4 mv = modelViewMatrix * vec4( position, 1.0 ); vV = - mv.xyz; gl_Position = projectionMatrix * mv; }';
-const CONE_FRAGMENT = 'uniform float power; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { float f = pow( abs( dot( normalize( vN ), normalize( vV ) ) ), 1.6 ); gl_FragColor = vec4( 1.0, 0.86, 0.6, f * pow( 1.0 - vUv.y, 1.6 ) * power ); }';
+const CONE_FRAGMENT = 'uniform float power; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main() { float f = pow( abs( dot( normalize( vN ), normalize( vV ) ) ), 1.6 ); gl_FragColor = vec4( 1.0, 0.86, 0.6, f * pow( max( 0.0, 1.0 - vUv.y ), 1.6 ) * power ); }';
 
 export function createFreights(ctx, root, materials) {
   const runs = new Map(), done = new Set();

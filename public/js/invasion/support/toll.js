@@ -11,24 +11,27 @@ const WAVE_FRAGMENT = `
 uniform float front;
 uniform float power;
 varying vec2 vP;
+varying vec3 vAt;
 void main() {
   float d = length( vP );
-  if ( d > 1.0 ) discard;
+  // Not up the walls and tree trunks between two points of the patch.
+  vec3 n = cross( dFdx( vAt ), dFdy( vAt ) );
+  if ( d > 1.0 || abs( n.y ) < 0.72 * length( n ) ) discard;
   float a = 0.0;
   for ( int i = 0; i < 3; i++ ) {
     float at = front - float( i ) * 0.13;
     a += step( 0.0, at ) * smoothstep( at - 0.09, at, d ) * ( 1.0 - smoothstep( at, at + 0.012, d ) ) * ( 1.0 - float( i ) * 0.28 );
   }
-  gl_FragColor = vec4( 1.0, 0.72, 0.32, a * power * ( 1.0 - smoothstep( 0.8, 1.0, d ) ) );
+  gl_FragColor = vec4( 1.0, 0.72, 0.32, a * power * ( 1.0 - smoothstep( 0.9, 1.0, d ) ) );
 }`;
-const FLAT_VERTEX = 'attribute vec2 local; varying vec2 vP; void main() { vP = local; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }';
+const FLAT_VERTEX = 'attribute vec2 local; varying vec2 vP; varying vec3 vAt; void main() { vP = local; vAt = position; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }';
 
 const WALL_VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }';
 const WALL_FRAGMENT = `
 uniform float power;
 varying vec2 vUv;
 void main() {
-  float a = pow( 1.0 - vUv.y, 2.4 ) * ( 0.75 + 0.25 * sin( vUv.x * 220.0 ) );
+  float a = pow( max( 0.0, 1.0 - vUv.y ), 2.4 ) * ( 0.75 + 0.25 * sin( vUv.x * 220.0 ) );
   gl_FragColor = vec4( 1.0, 0.7, 0.3, a * power * 0.55 );
 }`;
 
@@ -62,12 +65,15 @@ void main() {
   gl_FragColor = vec4( mix( vec3( 1.0, 0.5, 0.08 ), vec3( 1.0, 0.92, 0.7 ), core * beat ), a );
 }`;
 
+const additive = (vertexShader, fragmentShader, uniforms, extra = {}) => new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, ...extra });
+/** Three rings on a draped patch; `front` 0..1 is the radius of the outer one. */
+export const waveMaterial = (front = 0, power = 1) => additive(FLAT_VERTEX, WAVE_FRAGMENT, { front: { value: front }, power: { value: power } },
+  { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+
 export function createTolls(ctx, root) {
   const wallGeo = new THREE.CylinderGeometry(1, 1, 1, 64, 1, true).translate(0, 0.5, 0);
   const waves = [], bared = new Map(), flying = new Map();
-  const additive = (vertexShader, fragmentShader, uniforms, extra = {}) => new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, ...extra });
-  const waveMaterial = () => additive(FLAT_VERTEX, WAVE_FRAGMENT, { front: { value: 0 }, power: { value: 1 } }, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   const wallMaterial = () => additive(WALL_VERTEX, WALL_FRAGMENT, { power: { value: 1 } });
 
   // Marks: built with the first toll.

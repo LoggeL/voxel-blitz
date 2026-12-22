@@ -8,7 +8,7 @@ import { HORNETS } from '../../../../shared/invasion/extras/calls.js';
 import { beamGeometry, beamMaterial, clamp01, drape, mesh, patch, ringMaterial, smooth } from './kit.js';
 import { elastic, geo, hash, instanced, merge, tone } from './forge.js';
 
-const FALL = 1.0, HEIGHT = 170, PER = HORNETS.drones / HORNETS.packs, TRAIL = 9, STEP = 0.028;
+const FALL = 1.35, HEIGHT = 170, PER = HORNETS.drones / HORNETS.packs, TRAIL = 9, STEP = 0.028;
 const YELLOW = 0xe9b91c, BLACK = 0x16181a, OLIVE = 0x56613a, STEEL = 0x3b4146;
 
 /** One drone, 0.5 m across the rotors, nose to -Z: a striped barrel with a sting. */

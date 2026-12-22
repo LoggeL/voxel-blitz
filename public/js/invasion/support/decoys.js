@@ -9,33 +9,37 @@ import { DECOY_LAYOUT, DECOY_TANK, decoySpot } from '../../../../shared/invasion
 import { beamGeometry, beamMaterial, clamp01, drape, mesh, patch, ringMaterial, smooth } from './kit.js';
 import { elastic, geo, hash, instanced, merge, tone } from './forge.js';
 
-const FALL = 1.1, HEIGHT = 150, FLIGHT = 2.6, LITTER = 7, SAG = 3;
-const RUBBER = 0x6b7a3c, LIGHT = 0x8b9a55, SKIN = 0xd99a72, DARK = 0x262b1c, WHITE = 0xe8e2cc, RED = 0xb4352a;
+const FALL = 1.5, HEIGHT = 150, FLIGHT = 2.6, LITTER = 7, SAG = 3;
+const RUBBER = 0x47602f, LIGHT = 0x6d8746, HELMET = 0x32461f, PACK = 0x5d5a35, SKIN = 0xd99a72, DARK = 0x262b1c, WHITE = 0xe8e2cc, RED = 0xb4352a;
 const rubber = (g, hex = RUBBER) => tone(g, hex, 0.24, 0.02);
 
-/** An inflatable soldier, 1.9 m, facing -Z, standing on its own water ring. He looks straight ahead. */
+/** An inflatable soldier, 1.95 m, facing -Z, standing on his own water ring. He looks straight ahead. */
 function soldierGeometry() {
   const parts = [
-    rubber(geo.torus(0.33, 0.115, { at: [0, 0.11, 0], seg: 22, tubeSeg: 10 }), DARK),
-    rubber(geo.sphere(0.3, { at: [0, 0.98, 0], scale: [1.02, 0.72, 0.8], seg: [18, 12] })),
-    rubber(geo.capsule(0.29, 0.26, { at: [0, 1.22, 0], seg: 18 })),
-    rubber(geo.torus(0.3, 0.045, { at: [0, 1.0, 0], seg: 22, tubeSeg: 8 }), DARK),
-    tone(geo.sphere(0.205, { at: [0, 1.66, 0], seg: [18, 14] }), SKIN, 0.22, 0.02),
-    rubber(geo.dome(0.255, { at: [0, 1.69, 0] })), rubber(geo.torus(0.25, 0.035, { at: [0, 1.7, 0], seg: 22, tubeSeg: 8 }), LIGHT),
+    rubber(geo.torus(0.3, 0.1, { at: [0, 0.1, 0], seg: 22, tubeSeg: 10 }), DARK),
+    // Hips, belt, a chest that has been told to stick out, shoulders.
+    rubber(geo.sphere(0.23, { at: [0, 0.93, 0], scale: [1.08, 0.72, 0.85], seg: [18, 12] })),
+    rubber(geo.torus(0.225, 0.045, { at: [0, 1.0, 0], scale: [1.05, 1, 0.88], seg: 22, tubeSeg: 8 }), DARK),
+    rubber(geo.sphere(0.27, { at: [0, 1.25, -0.03], scale: [1.08, 1.05, 0.86], seg: [20, 14] })),
+    rubber(geo.capsule(0.12, 0.42, { axis: 'x', at: [0, 1.42, 0], seg: 14 })),
+    // Pack, bedroll, and the valve, for later.
+    rubber(geo.box(0.36, 0.42, 0.2, { at: [0, 1.24, 0.29], bevel: 0.09, seg: 3 }), PACK), rubber(geo.capsule(0.085, 0.34, { axis: 'x', at: [0, 1.5, 0.29], seg: 12 }), LIGHT),
+    rubber(geo.cyl(0.035, 0.1, { axis: 'z', at: [0.1, 1.17, 0.42], seg: 10 }), WHITE), rubber(geo.torus(0.04, 0.018, { axis: 'z', at: [0.1, 1.17, 0.47], seg: 12 }), RED),
+    // Neck, head and ears under a wide helmet.
+    tone(geo.cyl(0.075, 0.14, { at: [0, 1.56, 0], seg: 12 }), SKIN, 0.22, 0.02), tone(geo.sphere(0.165, { at: [0, 1.7, 0], scale: [0.95, 1.08, 1], seg: [18, 14] }), SKIN, 0.22, 0.02),
+    rubber(geo.dome(0.2, { at: [0, 1.755, 0.01], scale: [1, 0.92, 1.1] }), HELMET), rubber(geo.torus(0.215, 0.028, { at: [0, 1.76, 0], scale: [1, 1, 1.12], seg: 24, tubeSeg: 8 }), HELMET),
     // A printed face: two dots and a line.
-    tone(geo.sphere(0.028, { at: [-0.075, 1.65, -0.19], seg: [8, 6] }), 0x14120f, 0.4, 0), tone(geo.sphere(0.028, { at: [0.075, 1.65, -0.19], seg: [8, 6] }), 0x14120f, 0.4, 0),
-    tone(geo.box(0.12, 0.018, 0.02, { at: [0, 1.56, -0.183], bevel: 0.006 }), 0x14120f, 0.4, 0),
+    tone(geo.sphere(0.024, { at: [-0.06, 1.71, -0.155], seg: [8, 6] }), 0x14120f, 0.4, 0), tone(geo.sphere(0.024, { at: [0.06, 1.71, -0.155], seg: [8, 6] }), 0x14120f, 0.4, 0),
+    tone(geo.box(0.1, 0.016, 0.02, { at: [0, 1.62, -0.152], bevel: 0.006 }), 0x14120f, 0.4, 0),
     // The rifle is part of the balloon. So is the medal.
-    rubber(geo.limb([-0.3, 1.02, -0.32], [0.36, 1.34, -0.3], 0.062, { seg: 12 }), DARK), rubber(geo.capsule(0.05, 0.14, { at: [-0.12, 1.0, -0.33], seg: 10 }), DARK),
-    tone(geo.sphere(0.045, { at: [-0.15, 1.36, -0.27], seg: [10, 8] }), 0xd9a21d, 0.25, 0.1),
-    // The valve in the back, for later.
-    rubber(geo.cyl(0.04, 0.12, { axis: 'z', at: [0, 1.15, 0.32], seg: 10 }), WHITE), rubber(geo.torus(0.045, 0.02, { axis: 'z', at: [0, 1.15, 0.37], seg: 12 }), RED),
+    rubber(geo.limb([-0.34, 1.02, -0.32], [0.4, 1.42, -0.3], 0.05, { seg: 12 }), DARK), rubber(geo.capsule(0.045, 0.14, { at: [-0.14, 1.03, -0.33], seg: 10 }), DARK),
+    tone(geo.sphere(0.04, { at: [-0.13, 1.36, -0.25], seg: [10, 8] }), 0xd9a21d, 0.25, 0.1),
   ];
   for (const s of [-1, 1]) {
-    parts.push(rubber(geo.limb([s * 0.14, 0.2, 0], [s * 0.15, 0.86, 0], 0.135, { seg: 14 })), rubber(geo.sphere(0.15, { at: [s * 0.15, 0.18, -0.05], scale: [1, 0.75, 1.35], seg: [14, 10] }), DARK),
-      rubber(geo.limb([s * 0.34, 1.38, 0], [s * 0.42, 1.12, -0.12], 0.105, { seg: 12 })), rubber(geo.limb([s * 0.42, 1.12, -0.12], [s * 0.2, s < 0 ? 1.06 : 1.26, -0.31], 0.088, { seg: 12 })),
-      tone(geo.sphere(0.095, { at: [s * 0.2, s < 0 ? 1.06 : 1.26, -0.31], seg: [12, 9] }), SKIN, 0.22, 0.02),
-      rubber(geo.torus(0.137, 0.018, { at: [s * 0.146, 0.55, 0], seg: 18, tubeSeg: 6 }), LIGHT));
+    parts.push(rubber(geo.limb([s * 0.13, 0.2, 0], [s * 0.12, 0.88, 0], 0.11, { seg: 14 })), rubber(geo.sphere(0.125, { at: [s * 0.14, 0.17, -0.05], scale: [1, 0.75, 1.45], seg: [14, 10] }), DARK),
+      rubber(geo.limb([s * 0.32, 1.41, 0], [s * 0.42, 1.12, -0.08], 0.088, { seg: 12 })), rubber(geo.limb([s * 0.42, 1.12, -0.08], [s * 0.22, s < 0 ? 1.09 : 1.31, -0.31], 0.072, { seg: 12 })),
+      tone(geo.sphere(0.08, { at: [s * 0.22, s < 0 ? 1.09 : 1.31, -0.31], seg: [12, 9] }), SKIN, 0.22, 0.02), tone(geo.sphere(0.035, { at: [s * 0.16, 1.68, 0], seg: [8, 6] }), SKIN, 0.22, 0.02),
+      rubber(geo.torus(0.112, 0.016, { at: [s * 0.126, 0.55, 0], seg: 18, tubeSeg: 6 }), LIGHT));
   }
   return merge(parts);
 }
@@ -43,11 +47,11 @@ function soldierGeometry() {
 /** An inflatable tank, 4.6 m. The barrel could use some air. */
 function tankGeometry() {
   const parts = [
-    rubber(geo.box(2.1, 0.95, 4.2, { at: [0, 0.98, 0], bevel: 0.42, seg: 4 })), rubber(geo.box(1.75, 0.5, 2.9, { at: [0, 1.5, 0.15], bevel: 0.24, seg: 4 }), LIGHT),
-    rubber(geo.sphere(0.95, { at: [0, 1.98, 0.2], scale: [1, 0.62, 1.15], seg: [24, 14] })), rubber(geo.torus(0.93, 0.07, { at: [0, 1.78, 0.2], scale: [1, 1, 1.14], seg: 28, tubeSeg: 8 }), LIGHT),
-    rubber(geo.cyl(0.3, 0.26, { at: [0.3, 2.56, 0.45], seg: 18, bevel: 0.1 }), LIGHT),
-    rubber(geo.limb([0, 2.0, -0.7], [0, 2.02, -1.7], 0.18, { seg: 14 })), rubber(geo.limb([0, 2.02, -1.7], [0.05, 1.86, -2.45], 0.165, { seg: 14 })), rubber(geo.limb([0.05, 1.86, -2.45], [0.1, 1.5, -2.95], 0.15, { seg: 14 })),
-    rubber(geo.torus(0.15, 0.05, { at: [0.11, 1.44, -3.02], rot: [0.9, 0, 0], seg: 16, tubeSeg: 8 }), DARK),
+    rubber(geo.box(2.1, 0.86, 4.3, { at: [0, 0.9, 0], bevel: 0.36, seg: 4 })), rubber(geo.box(2.35, 0.26, 3.5, { at: [0, 1.28, 0.1], bevel: 0.12, seg: 4 }), LIGHT),
+    rubber(geo.box(1.55, 0.62, 1.9, { at: [0, 1.72, 0.25], bevel: 0.29, seg: 4 })), rubber(geo.torus(0.78, 0.07, { at: [0, 1.45, 0.25], scale: [1, 1, 1.16], seg: 28, tubeSeg: 8 }), DARK),
+    rubber(geo.cyl(0.27, 0.22, { at: [0.32, 2.08, 0.4], seg: 18, bevel: 0.09 }), LIGHT), rubber(geo.limb([-0.55, 1.95, 0.95], [-0.72, 3.15, 1.25], 0.03, { seg: 8 }), DARK), rubber(geo.sphere(0.07, { at: [-0.73, 3.2, 1.26], seg: [10, 8] }), RED),
+    rubber(geo.limb([0, 1.72, -0.6], [0, 1.78, -1.8], 0.17, { seg: 14 })), rubber(geo.limb([0, 1.78, -1.8], [0.05, 1.66, -2.65], 0.155, { seg: 14 })), rubber(geo.limb([0.05, 1.66, -2.65], [0.1, 1.3, -3.2], 0.14, { seg: 14 })),
+    rubber(geo.torus(0.14, 0.05, { at: [0.11, 1.24, -3.27], rot: [0.9, 0, 0], seg: 16, tubeSeg: 8 }), DARK),
     rubber(geo.cyl(0.06, 0.16, { axis: 'z', at: [0.6, 1.1, 2.12], seg: 10 }), WHITE), rubber(geo.torus(0.07, 0.03, { axis: 'z', at: [0.6, 1.1, 2.2], seg: 14 }), RED),
     // A plaster over an old hole.
     tone(geo.box(0.42, 0.13, 0.03, { at: [-0.45, 1.05, -2.1], rot: [0, 0, 0.7], bevel: 0.01 }), WHITE, 0.8, 0), tone(geo.box(0.42, 0.13, 0.03, { at: [-0.45, 1.05, -2.11], rot: [0, 0, -0.7], bevel: 0.01 }), WHITE, 0.8, 0),
@@ -98,7 +102,7 @@ export function createDecoys(ctx, root, materials) {
     set.popped = now;
     set.items = DECOY_LAYOUT.map((_, i) => {
       const [x, z] = decoySpot(set.x, set.z, yaw, i);
-      return { i, x, y: ctx.groundAt ? ctx.groundAt(x, set.y + 2.5, z) : set.y, z, yaw: yaw + (hash(set.serial, i) - 0.5) * 0.5, wait: i === DECOY_TANK ? 0.25 : 0.05 + hash(set.serial, i, 3) * 0.55,
+      return { i, x, y: ctx.groundAt ? ctx.groundAt(x, set.y + 2.5, z) : set.y, z, yaw: yaw + (i === DECOY_TANK ? 0.55 : (hash(set.serial, i) - 0.5) * 0.6), wait: i === DECOY_TANK ? 0.25 : 0.05 + hash(set.serial, i, 3) * 0.55,
         rx: 0, rz: 0, vx: 0, vz: 0, air: 1, flight: null, seed: hash(i, set.serial) * 9 };
     });
     for (const it of set.items) { it.vx = (hash(it.i, 7) - 0.5) * 6; it.vz = (hash(it.i, 8) - 0.5) * 6; }
