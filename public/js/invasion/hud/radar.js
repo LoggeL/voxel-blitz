@@ -8,7 +8,7 @@
  * An ascended unit wears a pale rim, the leader of a band a halo.
  */
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
-import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
+import { UNIT_STATE, isAscended } from '../../../../shared/invasion/wire.js';
 
 const RED = '#ff4b4b', DARK = '#1a0606', ASCENDED = '#fff1c4', HALO = '#ffb13d', FORGE = '#ff8a2a', WRECK = '#b9b2a8';
 export const RADAR_RANKS = Object.freeze(['wreck', 'forge', 'light', 'medium', 'heavy', 'boss']);
@@ -36,7 +36,7 @@ export function radarContacts(units, out = [], sites = null) {
     c.rank = radarRank(unit.def);
     c.pinned = c.rank === 'boss';
     c.air = unit.def.nav === 'air';
-    c.elite = unit.scale > 1;
+    c.elite = isAscended(unit);
     c.leader = (unit.flags & 1) === 1;
   }
   out.length = n;

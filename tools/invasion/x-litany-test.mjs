@@ -7,6 +7,7 @@ import { TICK_MS } from '../../server/protocol/admission.js';
 import { LitanyDraw } from '../../server/modes/conquest/invasion/extras/litany/draw.js';
 import { LITANIES, LITANY_RULES, litanyDef } from '../../shared/invasion/extras/litany.js';
 import { WAVE_PLANS } from '../../shared/invasion/rules.js';
+import { unitDef } from '../../shared/invasion/units/index.js';
 import { UNIT_FLAG, UNIT_STATE, decodeUnit, encodeUnit, isAscended } from '../../shared/invasion/wire.js';
 import { createMapState, getMapMeta } from '../../shared/worlddata.js';
 import { PlayerPhysics } from '../../public/js/player-physics.js';
@@ -201,6 +202,65 @@ eq([paid[1], paid[2] > 100 && paid[2] < 400], [LITANIES.findIndex(d => d.id === 
 ok(supply() >= had + paid[2], 'and booked');
 eq([policy.bodyRules, units.gravityScale, units.notices, api.current()], [null, 1, null, null], 'nothing is left of it');
 eq(api.next(), api.draw(5), 'the next one comes from the book again');
+
+// The screen: every litany with what it says, draws, plays and leaves behind.
+{
+  const { create } = await import('../../public/js/invasion/extras/litany/index.js');
+  const SOUNDS = await import('../../public/js/invasion/audio/extras/litany.js');
+  const { RadioTriggers } = await import('../../public/js/invasion/radio/triggers.js');
+  const { LINES } = await import('../../public/js/invasion/radio/lines.js');
+  const THREE = await import('../../public/js/vendor/three.module.js');
+  const { createUnitMaterial } = await import('../../public/js/invasion/units/kit.js');
+  const root = new THREE.Group(), heard = [], flares = [], drawn = new Map();
+  for (let n = 1; n <= 6; n++) drawn.set(n, { n, present: true, die: null, hp: 1, visible: true, dist: 7 + n, flags: 0, scale: 1, seed: n / 7, speed: 3, x: n, y: 10, z: 0, yaw: 0, aimYaw: 0, def: unitDef('acolyte') });
+  const ctx = {
+    THREE, root, camera: new THREE.PerspectiveCamera(), state: null, player: { physics: { bodyRules: null } },
+    units: { units: drawn, get: n => drawn.get(n) ?? null, material: createUnitMaterial().material, deaths: { path: null, rigid: { pull: 1 } } },
+    veil: { look: null, to: 0, get amount() { return this.look ? 1 : 0; }, wet: 0, flare: (...a) => flares.push(a) },
+    groundAt: () => 10, surfaceAt: (x, y, z, out) => Object.assign(out, { y: 10, sx: 0, sz: 0 }),
+    sound: (name, pos, { args = [] } = {}) => { ok(typeof SOUNDS[name] === 'function', `${name} is in the sound table`); SOUNDS[name](...args); heard.push(name); },
+    fx: { emit() {}, sparks() {}, shake() {} },
+  };
+  ctx.camera.position.set(0, 11.6, 0);
+  const module = create(ctx), frame = { camera: ctx.camera, serverTime: 100000 }, run = seconds => { for (let t = 0; t < seconds; t += 0.05) module.update(0.05, frame); };
+  const lit = () => root.children.filter(m => m.visible).map(m => m.name.replace('litany-', '')).sort();
+  const shows = { gravity: ['pebbles'], helium: [], giants: [], martyrdom: ['candles', 'invasion-sky-glows'], vigil: ['invasion-sky-glows'],
+    hour: ['bell', 'chain', 'clapper', 'invasion-sky-glows'], procession: ['cloths', 'invasion-sky-glows', 'poles'], oil: ['oil'] };
+  for (const def of LITANIES) {
+    const extra = def.id === 'hour' ? { t: 101000, p: [40, 40, 0] } : def.id === 'procession' ? { b: [2] } : {};
+    for (const u of drawn.values()) { u.flags = u.n % 2 ? 16 : 0; u.scale = def.id === 'helium' ? 0.55 : def.id === 'giants' ? 2.3 : 1; }
+    module.onState({ phase: 'assault', x: { litany: { id: def.id, wave: 4, on: 1, ...extra } } });
+    run(1.2);
+    eq(lit(), shows[def.id], `${def.id} draws what it needs`);
+    eq(ctx.player.physics.bodyRules, def.body, `${def.id}: the soldier moves by its rules`);
+    if (['gravity', 'hour', 'oil'].includes(def.id)) ok(drawn.get(1).tilt && !drawn.get(2).tilt, `${def.id} turns the ones it has`);
+    if (def.id === 'procession') ok(drawn.get(1).step > 0 && drawn.get(1).step === drawn.get(3).step, 'they walk in step');
+    if (def.id === 'gravity') eq(ctx.units.deaths.rigid.pull, 0.3, 'wrecks fall slowly');
+    if (def.id === 'helium') {
+      const u = { ...drawn.get(1) }, death = ctx.units.deaths.path(u);
+      for (let t = 0.05; t < death.life + 0.06; t += 0.05) death.step(u, t, 0.05);
+      ok(Math.hypot(u.x - 1, u.z) + u.y - 10 > 1 && u.scale < 0.4, 'a dead one whizzes off and shrinks');
+    }
+    module.onState({ phase: 'build', x: {} });
+    run(6);
+    eq([lit(), ctx.player.physics.bodyRules, ctx.units.deaths.path, ctx.units.deaths.rigid.pull, ctx.veil.look], [[], null, null, 1, null], `${def.id} leaves nothing on the screen`);
+    ok([...drawn.values()].every(u => !u.tilt && u.step == null), 'and everybody upright');
+  }
+  module.onEvent(['x_litany_flare', 1, 50, 2, 11000, 24]);
+  eq(flares, [[1, 50, 2, 11000]], 'a flare goes up where the server says');
+  for (const e of [['x_litany_on', 0, 4], ['x_litany_swing', 3000], ['x_litany_toll', 9], ['x_litany_halt', 1, 2, 3], ['x_litany_break', 1, 2, 3, 20], ['x_litany_done', 0, 210]]) module.onEvent(e);
+  module.onState({ phase: 'build', x: { litany: { id: 'oil', wave: 5, on: 0 } } });
+  run(1); ok(!heard.includes('litanyCall'), 'the bonus first');
+  run(6); ok(heard.includes('litanyCall'), 'then the call of the next one');
+  for (const name of ['litanyDeflate', 'litanyPop', 'litanySqueak', 'litanyStep', 'litanySlip', 'litanyFuse', 'litanyToll', 'litanyHalt', 'litanyBreak', 'litanyDone']) ok(heard.includes(name), `${name} was played`);
+  module.dispose();
+  eq(root.children.length, 0, 'nothing stays in the scene');
+  const said = [], radio = new RadioTriggers({ push: () => {}, drop: () => {} });
+  radio.say = id => said.push(id); radio.prev = { phase: 'build' };
+  LITANIES.forEach((d, i) => radio.onFx(['x_litany_next', i, 4]));
+  eq(said, LITANIES.map(d => `litany.${d.id}`), 'the radio announces each one');
+  ok([...said, 'litany.halt', 'litany.done'].every(id => LINES[id]), 'with a line for it');
+}
 
 // Cost with a full field. Reported, and only wildly wrong numbers fail.
 for (const id of api.list) {

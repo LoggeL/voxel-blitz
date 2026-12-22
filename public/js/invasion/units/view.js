@@ -28,7 +28,7 @@ import { UNIT_MODELS } from './models/index.js';
 import { UnitType, Poser } from './unit-type.js';
 import { Deaths, ELITE_FLAG } from './deaths.js';
 import { BattleDamage, BATTLE, patchSoot } from './battle-damage.js';
-import { decodeUnit, unitIdFor, unitNumber, isUnitId, UNIT_STATE } from '../../../../shared/invasion/wire.js';
+import { isAscended, decodeUnit, unitIdFor, unitNumber, isUnitId, UNIT_STATE } from '../../../../shared/invasion/wire.js';
 import { unitDef } from '../../../../shared/invasion/units/index.js';
 import { scaledUnitDef } from '../../../../shared/player-hitboxes.js';
 import { rememberUnitName } from '../unit-names.js';
@@ -132,7 +132,7 @@ export class UnitView {
       if (!unit) {
         const base = unitDef(d.code);
         if (!base) continue;
-        const def = scaledUnitDef(base, d.scale);
+        const def = scaledUnitDef(base, d.scale, isAscended(d));
         rememberUnitName(d.id, def.name);
         unit = { n: d.n, id: d.id, code: d.code, def, scale: d.scale, type: this.typeFor(base), samples: [], seen: true, goneAt: null,
           born: null, state: d.state, stateSince: t, speed: 0, vx: 0, vy: 0, vz: 0, walk: 0, seed: seedOf(d.n), broken: null,
@@ -219,10 +219,13 @@ export class UnitView {
     const size = unit.scale || 1;
     u.speed = unit.speed / size; u.vy = unit.vy / size; u.walk = unit.walk / size;
     u.aimYaw = unit.aimYaw; u.aimPitch = unit.aimPitch; u.hp = unit.hp; u.parts = unit.parts;
-    u.seed = unit.seed; u.yaw = unit.yaw; u.x = unit.x; u.y = unit.y; u.z = unit.z;
+    u.seed = unit.seed; u.yaw = unit.yaw;
+    // In step: everybody walks the same way from the same foot (extras/litany PROCESSION).
+    if (unit.step != null) { u.walk = unit.step / size; u.seed = 0; }
+    u.x = unit.x; u.y = unit.y; u.z = unit.z;
     u.shotTime = this.clock - unit.shotAt; u.hitTime = this.clock - unit.hitAt;
     u.age = unit.born === null ? 0 : this.clock - unit.born; u.dist = dist;
-    u.def = size > 1 ? unit.type?.def ?? unit.def : unit.def; u.n = unit.n; u.id = unit.id; u.data = unit.data; u._bits = unit.type?.zoneBits ?? null; u.mot = unit.mot ?? null; u.tilt = unit.tilt ?? null;
+    u.def = size !== 1 ? unit.type?.def ?? unit.def : unit.def; u.n = unit.n; u.id = unit.id; u.data = unit.data; u._bits = unit.type?.zoneBits ?? null; u.mot = unit.mot ?? null; u.tilt = unit.tilt ?? null;
     return u;
   }
 
@@ -272,7 +275,7 @@ export class UnitView {
       this._plates(unit, type, fresh);
       // The struck part lights up, the rest of the body only a little.
       const flash = u.hitTime < FLASH_S ? (1 - u.hitTime / FLASH_S) * 0.8 : 0, struck = unit.hitPart;
-      const scorch = (1 - unit.hp) * 0.34 + (unit.scale > 1 ? ELITE_FLAG : 0), glow = boost * this.poser.all, burn = unit.burn;
+      const scorch = (1 - unit.hp) * 0.34 + (isAscended(unit) ? ELITE_FLAG : 0), glow = boost * this.poser.all, burn = unit.burn;
       const lod = dist > LOD_FROM ? dist * LOD_RATIO / (unit.scale || 1) : 0;
       for (let i = 0; i < type.parts.length; i++) {
         if (type.hidden[i] || unit.broken?.has(i) || type.parts[i].lodRadius < lod) continue;
@@ -321,7 +324,7 @@ export class UnitView {
         console.error(`[invasion] frame of ${unit.def.id} failed`, error);
       }
     }
-    if (unit.scale > 1 && !unit.die && !type.eliteFailed) {
+    if (isAscended(unit) && !unit.die && !type.eliteFailed) {
       try { ELITE_FX[unit.def.id]?.frame?.(u, dt, this.frameHook(unit)); } catch (error) {
         type.eliteFailed = true;
         console.error(`[invasion] elite frame of ${unit.def.id} failed`, error);

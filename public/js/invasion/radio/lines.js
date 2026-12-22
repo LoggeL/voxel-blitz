@@ -60,6 +60,48 @@ export const LINES = Object.freeze({
     'Box barrage. There is a gap in the ring, find it and get out.',
     'They are closing a ring around you. Out through the gap, the middle is next.',
   ]),
+  // Litanies (extras/litany): what the next wave is sung to, and what to do about it.
+  'litany.gravity': line('warn', 71, 14000, [
+    'They have done something to gravity. Do not ask me. Jump high, shoot them on the way down.',
+    'Command says things will fall more slowly for a while. Command has no further comment.',
+  ]),
+  'litany.helium': line('warn', 71, 14000, [
+    'The next wave is small. No, I mean small. There are a lot of them, and they pop.',
+    'Expect helium. Twice as many, half as tall. Try to keep a straight face.',
+  ]),
+  'litany.giants': line('warn', 71, 14000, [
+    'Good news, there are fewer of them. Bad news, look up. Aim for the core.',
+    'The next wave is a third of the usual number. We checked the height twice.',
+  ]),
+  'litany.martyrdom': line('warn', 71, 14000, [
+    'They have lit candles. Every one of them blows when it drops. Keep your distance, let them share.',
+    'If it wears a candle, it explodes. Shoot the one in the middle.',
+  ]),
+  'litany.vigil': line('warn', 71, 14000, [
+    'They are putting out the lights. They shoot at muzzle flashes, so fire and move. Keep out of the flares.',
+    'It is going to be dark. If you see two eyes, that is not one of ours.',
+  ]),
+  'litany.hour': line('warn', 71, 14000, [
+    'There is a bell in the clouds. When it tolls, they kneel. Be rude about it.',
+    'They stop to pray every thirty seconds. Use it. They get up in a worse mood.',
+  ]),
+  'litany.procession': line('warn', 71, 14000, [
+    'The next wave is a parade. One lane, one column, one banner. Drop the banner and it stops.',
+    'They are marching in step. The engineers would like you to know about the howitzers.',
+  ]),
+  'litany.oil': line('warn', 71, 14000, [
+    'They have oiled the field. Nobody has any grip, them included. Do not run. Do not smoke.',
+    'Mind your step out there. That is lamp oil, and yes, it burns.',
+  ]),
+  'litany.halt': line('info', 60, 4000, [
+    'Banner down. They are waiting for somebody to pick it up. Do not wait with them.',
+    'The parade has stopped. Three seconds. Everything you have.',
+  ]),
+  'litany.done': line('info', 45, 9000, [
+    'That was the last verse. Nobody hum it, please.',
+    'Singing has stopped. There is extra supply for whoever had to listen.',
+    'Litany is over. If your ears ring, that is normal. If the bell does, call me.',
+  ]),
   reserves: line('danger', 68, 9000, [
     'They are sending their reserves. You are holding too well for them.',
     'Reserves on the way. The Choir wants this line.',

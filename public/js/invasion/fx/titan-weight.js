@@ -37,12 +37,14 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 /** Per-def tuning, or null for units without ground weight. */
 export function weightOf(def) {
-  if ((def.armor !== 'heavy' && def.armor !== 'siege') || def.nav === 'air') return null;
+  // A light unit twice its size (extras/litany GIANTS' MASS) has weight too.
+  const grown = def.eliteScale ?? 1, giant = grown >= 1.6;
+  if ((def.armor !== 'heavy' && def.armor !== 'siege' && !giant) || def.nav === 'air') return null;
   const size = Math.sqrt(def.height * def.radius), r = def.radius;
   // A heavy unit added later without a row above walks as a plain biped.
   const gait = GAITS[def.id] ?? { stride: def.height * 0.7, feet: [[0, r * 0.5, -r * 0.4], [0.5, -r * 0.5, -r * 0.4]] };
   return {
-    stride: gait.stride ?? 1, feet: gait.feet ?? [], tracked: !!gait.tracked, own: !!gait.own, down: gait.down ?? null,
+    stride: (gait.stride ?? 1) * (GAITS[def.id] ? grown : 1), feet: gait.feet ?? [], tracked: !!gait.tracked, own: !!gait.own, down: gait.down ?? null,
     peak: clamp(0.24 + 0.09 * size, 0.25, MAX_TRAUMA),
     range: 8 + 8 * size,
     dustRange: 60 + 20 * size,

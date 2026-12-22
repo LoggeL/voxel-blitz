@@ -71,6 +71,8 @@ export class Body {
 export class RigidField {
   constructor(planeAt) {
     this.planeAt = planeAt;
+    /** Share of the usual gravity (an extra's LOW GRAVITY). */
+    this.pull = 1;
     this.awake = [];
     this.joints = [];
     this.asleep = [];
@@ -272,7 +274,7 @@ export class RigidField {
   }
 
   _substep(h) {
-    const g = RIGID.gravity * h;
+    const g = RIGID.gravity * this.pull * h;
     for (const b of this.awake) b.vy -= g;
     if (this.joints.length) this._solveJoints(h);
     for (const b of this.awake) {

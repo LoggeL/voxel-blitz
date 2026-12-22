@@ -8,6 +8,7 @@
 import { unitDef } from '../../../../shared/invasion/units/index.js';
 import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
+import { LITANIES } from '../../../../shared/invasion/extras/litany.js';
 
 const BOSSES = new Set([INVASION_RULES.director.boss, INVASION_RULES.director.miniboss, 'basilica']);
 /** Health marks that are called out, highest first. */
@@ -234,6 +235,10 @@ export class RadioTriggers {
       case 'band': if (BAND_CALLS.has(entry[1])) this.say(`band.${entry[1]}`, { key: `band.${entry[1]}`, cooldown: 45000 }); break;
       // [barrage, pattern, side, x, z, shells]: what the shells are about to do, and the way out.
       case 'barrage': this.say(BARRAGES.has(entry[1]) ? `barrage.${entry[1]}` : 'barrage.creep', { key: 'barrage', cooldown: 16000, vars: { side: SIDES[entry[2]] ?? 'east' } }); break;
+      // [x_litany_next, index, wave]: the rule of the wave to come (extras/litany).
+      case 'x_litany_next': { const def = LITANIES[entry[1]]; if (def) this.say(`litany.${def.id}`, { key: `litany:${entry[2]}`, cooldown: 20000 }); break; }
+      case 'x_litany_halt': this.say('litany.halt', { key: 'litany.halt', cooldown: 45000 }); break;
+      case 'x_litany_done': this.say('litany.done', { key: 'litany.done', cooldown: 60000 }); break;
       case 'reserves': this.say('reserves', { key: 'reserves', cooldown: 60000 }); break;
       case 'ally': this._ally(entry); break;
       default: break;

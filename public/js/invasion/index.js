@@ -45,6 +45,8 @@
  *   ctx.serverTime()   presented server time in ms (what units are drawn at), or null
  *   ctx.getBlock(x, y, z)   client voxel store
  *   ctx.groundAt(x, y, z)   top of the first block at or below y + 1 in that column (y if none)
+ *   ctx.surfaceAt(x, y, z, out)   the same on the drawn, smooth ground: out = { y, sx, sz } (height and slopes)
+ *   ctx.veil           what an extra lays over sky, light and wetness (fx/sky.js; null without a weather view)
  *   ctx.units          UnitView: get(n|id), partPoint(n, part, local), aimTargets(), stats
  *   ctx.fx             tracer / explosion / sparks / shards / emit / telegraph / shake (see fx/router.js)
  *   ctx.effects        weapons Effects (tracers, impacts, projectiles.explosions)
@@ -127,7 +129,7 @@ function surfaceAt(x, y, z, out) {
 
 function createContext(app, root, units, listeners) {
   return {
-    app, THREE, root, units, fx: null, getBlock, groundAt, sfx,
+    app, THREE, root, units, fx: null, veil: null, getBlock, groundAt, surfaceAt, sfx,
     get scene() { return app.worldview?.scene ?? null; },
     get camera() { return app.camera; },
     get renderer() { return app.renderer; },
