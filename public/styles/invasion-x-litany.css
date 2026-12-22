@@ -11,6 +11,7 @@
 .inv-litany-label { color: var(--inv-sub); }
 .inv-litany-label::after { content: '\00b7'; margin-left: 8px; }
 .inv-litany-name { color: var(--inv-text); font-weight: 700; }
+.inv-litany-extra i { font-style: normal; }
 .inv-litany-extra { color: var(--inv-amber); font-variant-numeric: tabular-nums; letter-spacing: 1.5px; }
 .inv-litany-rule { margin-top: 2px; text-align: center; font-size: 12px; line-height: 14px; font-weight: 600; letter-spacing: 1.2px; color: #ffd48a; }
 .inv-litany[data-tone="next"] .inv-litany-icon { animation: inv-litany-ring 1.8s ease-in-out infinite; transform-origin: 50% 10%; }
@@ -21,9 +22,19 @@
 @keyframes inv-litany-in { from { opacity: 0; transform: translateY(-8px) scale(0.96); } }
 @keyframes inv-litany-ring { 0%, 55%, 100% { transform: rotate(0); } 10% { transform: rotate(16deg); } 22% { transform: rotate(-13deg); } 34% { transform: rotate(8deg); } 45% { transform: rotate(-4deg); } }
 
-.vb-touch-mode .inv-litany { padding: 2px 9px 3px; margin-top: -2px; }
-.vb-touch-mode .inv-litany:has(.inv-litany-rule:not([hidden])) { padding: 3px 10px 4px; max-width: min(286px, calc(100vw - 124px)); }
-.vb-touch-mode .inv-litany-row { font-size: 11px; line-height: 13px; letter-spacing: 1.6px; gap: 5px; }
-.vb-touch-mode .inv-litany-icon { width: 12px; height: 12px; }
-.vb-touch-mode .inv-litany-label::after { margin-left: 5px; }
-.vb-touch-mode .inv-litany-rule { margin-top: 1px; font-size: 9px; line-height: 11px; letter-spacing: 0.5px; }
+/* Phones: health and ammo (portrait) and the calls (landscape) lie right under the panel, so the name moves into the gap over the
+   minimap and the rule, while it is shown, to the free spot beside READY. */
+.vb-touch-mode .inv-litany, .vb-touch-mode .inv-litany:has(.inv-litany-rule:not([hidden])) {
+  position: absolute; left: max(12px, env(safe-area-inset-left)); top: 115px; margin: 0; max-width: 110px; padding: 2px 7px 3px; border-radius: 7px;
+}
+.vb-touch-mode .inv-litany-row { flex-wrap: wrap; justify-content: flex-start; gap: 0 4px; font-size: 11px; line-height: 12px; letter-spacing: 0.3px; }
+.vb-touch-mode .inv-litany-icon { width: 11px; height: 11px; }
+.vb-touch-mode .inv-litany-label, .vb-touch-mode .inv-litany-extra i { display: none; }
+.vb-touch-mode .inv-litany-extra { letter-spacing: 0.3px; }
+.vb-touch-mode .inv-litany-rule {
+  position: absolute; left: 124px; top: 156px; width: 132px; box-sizing: border-box; margin: 0; padding: 3px 7px 4px; text-align: left;
+  font-size: 10px; line-height: 11px; letter-spacing: 0.4px; background: var(--inv-panel); border: 1px solid #ffb02066; border-radius: 7px;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .vb-touch-mode .inv-litany-rule { left: 160px; top: 43px; width: 184px; }
+}

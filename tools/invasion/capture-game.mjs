@@ -39,6 +39,7 @@
  *   {"face": "unit"}                          aim at the nearest unit ({"face": {"unit": "acolyte"}} for a type)
  *   {"fire": 3, "track": true}                hold the trigger; track keeps aiming at the nearest unit
  *   {"fire": 3, "shot": "hit", "after": 0.6, "count": 3}   ... and take `count` screenshots while firing
+ *   {"viewport": "landscape"}                   turn or resize the screen in the middle of a run (touch stays as it was)
  *   {"key": "KeyT", "hold": 0.1}              hold one key (KeyboardEvent.code) for `hold` seconds
  *   {"keys": ["KeyW","ShiftLeft"], "hold": 2} hold several keys
  *   {"click": "#some-button"}                 click the first element matching a CSS selector
@@ -235,6 +236,12 @@ function createRunner(page, options) {
     if (step.wait !== undefined) return sleepDraining(step.wait * 1000);
     if (step.shot !== undefined && step.fire === undefined) return shot(String(step.shot));
     if (step.debug !== undefined) return act(`inv:debug:${step.debug}`);
+    if (step.viewport !== undefined) {
+      const [width, height] = VIEWPORTS[step.viewport] ?? String(step.viewport).split('x').map(Number);
+      Object.assign(options, { width, height });
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: options.mobile });
+      return sleep(900);
+    }
     if (step.act !== undefined) return act(String(step.act));
     if (step.god !== undefined) return act(`inv:debug:god${step.god ? '' : ':0'}`);
     if (step.tp !== undefined) {

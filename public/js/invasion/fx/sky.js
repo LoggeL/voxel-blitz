@@ -661,6 +661,7 @@ export function create(ctx) {
     view = saved = null;
   }
 
+  const hazes = new Map();
   function sceneryMaterials() {
     if (scenery) return scenery;
     const groups = [worldview.backdrop?.group, worldview.apron?.group].filter(Boolean);
@@ -684,7 +685,14 @@ export function create(ctx) {
     const rgb = [0, 0, 0];
     for (let i = 0; i < 5; i++) for (let c = 0; c < 3; c++) rgb[c] += SCENERY_TINT[i][c] * mood.weights[i];
     for (let c = 0; c < 3; c++) rgb[c] = lerp(rgb[c], STORM_TINT[c], mood.storm) * lerp(1, veil.tint[c], veil.amount);
-    for (const [material, base] of materials) material.color.setRGB(base.r * rgb[0], base.g * rgb[1], base.b * rgb[2]);
+    for (const [material, base] of materials) {
+      material.color.setRGB(base.r * rgb[0], base.g * rgb[1], base.b * rgb[2]);
+      const dust = material.userData.backdropHaze?.value;
+      if (!dust) continue;
+      if (!hazes.has(material)) hazes.set(material, dust.clone());
+      const own = hazes.get(material), t = veil.tint, k = veil.amount;
+      dust.set(own.x * lerp(1, t[0], k), own.y * lerp(1, t[1], k), own.z * lerp(1, t[2], k), own.w);
+    }
   }
 
   function frontPost(state) {
@@ -755,6 +763,8 @@ export function create(ctx) {
         view.target[GOLDEN] = 1 - mood.storm;
         view.target[STORM] = mood.storm;
         view.targetWet = Math.max(mood.storm * 0.85, veil.wet);
+        // Weather soaks in slowly; what an extra pours out is wet at once and dries like rain.
+        if (veil.wet > 0 && veil.to > 0) view.wet = Math.max(view.wet, veil.wet * Math.min(1, veil.amount / veil.to));
         if (mood.storm > 0.05 && view.wind) { view.wind.x = -0.93; view.wind.z = 0.37; view.wind.strength = 0.75; }
         lightning(dt, camera);
       }
@@ -778,6 +788,7 @@ export function create(ctx) {
       rim.x = CHARACTER_LIGHT.skyLift;
       rim.z = CHARACTER_LIGHT.rim;
       if (scenery) for (const [material, base] of scenery) material.color.copy(base);
+      for (const [material, own] of hazes) material.userData.backdropHaze.value.copy(own);
       flares.dispose();
       lamps.dispose();
       stars.dispose();

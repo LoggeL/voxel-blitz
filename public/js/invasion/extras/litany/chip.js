@@ -25,6 +25,8 @@ export class LitanyChip {
     this.label = make('span', 'inv-litany-label', row);
     this.name = make('b', 'inv-litany-name', row);
     this.extra = make('span', 'inv-litany-extra', row);
+    this.word = make('i', '', this.extra);
+    this.value = make('span', '', this.extra);
     this.rule = make('div', 'inv-litany-rule', root);
   }
 
@@ -37,11 +39,11 @@ export class LitanyChip {
     return true;
   }
 
-  /** `view` = { tone: 'next' | 'on' | 'done', label, name, rule, extra } or null. */
+  /** `view` = { tone: 'next' | 'on' | 'done', label, name, rule, word, extra } or null; `word` goes before `extra` where there is room. */
   render(view) {
     const root = this.root;
     if (!root) return;
-    const key = view ? `${view.tone}|${view.label}|${view.name}|${view.rule}|${view.extra}|${view.hot ? 1 : 0}` : '';
+    const key = view ? `${view.tone}|${view.label}|${view.name}|${view.rule}|${view.word}|${view.extra}|${view.hot ? 1 : 0}` : '';
     if (key === this.key) return;
     if (view && !this._place()) return;
     this.key = key;
@@ -51,7 +53,8 @@ export class LitanyChip {
     root.dataset.hot = view.hot ? 'true' : 'false';
     this.label.textContent = view.label;
     this.name.textContent = view.name;
-    this.extra.textContent = view.extra ?? '';
+    this.word.textContent = view.extra && view.word ? `${view.word} ` : '';
+    this.value.textContent = view.extra ?? '';
     this.extra.hidden = !view.extra;
     this.rule.textContent = view.rule ?? '';
     this.rule.hidden = !view.rule;

@@ -217,14 +217,14 @@ eq(api.next(), api.draw(5), 'the next one comes from the book again');
     THREE, root, camera: new THREE.PerspectiveCamera(), state: null, player: { physics: { bodyRules: null } },
     units: { units: drawn, get: n => drawn.get(n) ?? null, material: createUnitMaterial().material, deaths: { path: null, rigid: { pull: 1 } } },
     veil: { look: null, to: 0, get amount() { return this.look ? 1 : 0; }, wet: 0, flare: (...a) => flares.push(a) },
-    groundAt: () => 10, surfaceAt: (x, y, z, out) => Object.assign(out, { y: 10, sx: 0, sz: 0 }),
+    groundAt: () => 10,
     sound: (name, pos, { args = [] } = {}) => { ok(typeof SOUNDS[name] === 'function', `${name} is in the sound table`); SOUNDS[name](...args); heard.push(name); },
     fx: { emit() {}, sparks() {}, shake() {} },
   };
   ctx.camera.position.set(0, 11.6, 0);
   const module = create(ctx), frame = { camera: ctx.camera, serverTime: 100000 }, run = seconds => { for (let t = 0; t < seconds; t += 0.05) module.update(0.05, frame); };
   const lit = () => root.children.filter(m => m.visible).map(m => m.name.replace('litany-', '')).sort();
-  const shows = { gravity: ['pebbles'], helium: [], giants: [], martyrdom: ['candles', 'invasion-sky-glows'], vigil: ['invasion-sky-glows'],
+  const shows = { gravity: ['pebbles'], helium: ['balloons'], giants: [], martyrdom: ['candles', 'invasion-sky-glows'], vigil: ['invasion-sky-glows'],
     hour: ['bell', 'chain', 'clapper', 'invasion-sky-glows'], procession: ['cloths', 'invasion-sky-glows', 'poles'], oil: ['oil'] };
   for (const def of LITANIES) {
     const extra = def.id === 'hour' ? { t: 101000, p: [40, 40, 0] } : def.id === 'procession' ? { b: [2] } : {};

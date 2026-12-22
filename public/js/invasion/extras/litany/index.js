@@ -15,12 +15,12 @@ import { weatherLook } from '../../../engine/conquest-weather-view.js';
 import { LOOKS } from './looks.js';
 import { LitanyChip } from './chip.js';
 import { POSES, acts, balloon, straighten } from './bodies.js';
-import { BELL, LINK, POLE, Pieces, Slicks, Stroke, bellGeometry, candleGeometry, clapperGeometry, clothGeometry, linkGeometry, pebbleGeometry, poleGeometry, waveCloth } from './pieces.js';
+import { BELL, LINK, POLE, Pieces, Slicks, Stroke, balloonGeometry, bellGeometry, candleGeometry, clapperGeometry, clothGeometry, linkGeometry, pebbleGeometry, poleGeometry, waveCloth } from './pieces.js';
 
 const TAU = Math.PI * 2;
 /** Seconds the rule stays under the name once the wave runs, and a sung-out litany stays on the chip. */
 const RULE_S = 9, DONE_S = 5.5;
-const CANDLES = 72, GLOWS = 260, PEBBLES = 120, LINKS = 26, BANNERS = 4;
+const CANDLES = 72, BALLOONS = 130, GLOWS = 260, PEBBLES = 120, LINKS = 26, BANNERS = 4;
 const PEBBLE_REACH = 24;
 const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = k => { const t = clamp01(k); return t * t * (3 - 2 * t); };
@@ -37,6 +37,7 @@ export function create(ctx) {
   // Built when first needed: a match may never sing half of them.
   const make = {
     candle: () => new Pieces(ctx.root, candleGeometry(), material, CANDLES, 'candles'),
+    balloon: () => new Pieces(ctx.root, balloonGeometry(), material, BALLOONS, 'balloons'),
     pebble: () => new Pieces(ctx.root, pebbleGeometry(), material, PEBBLES, 'pebbles'),
     bell: () => new Pieces(ctx.root, bellGeometry(), material, 1, 'bell'),
     clapper: () => new Pieces(ctx.root, clapperGeometry(), material, 1, 'clapper'),
@@ -84,10 +85,19 @@ export function create(ctx) {
   }, start() { const rigid = ctx.units?.deaths?.rigid; if (rigid) rigid.pull = litanyDef('gravity').body.gravity; },
   stop() { const rigid = ctx.units?.deaths?.rigid; if (rigid) rigid.pull = 1; } };
 
-  // HELIUM CHOIR: they squeak, and they go out like balloons.
+  // HELIUM CHOIR: a gas bag on a string over every one of them; they squeak, and they go out like balloons.
   const helium = { at: 0, start() { if (ctx.units?.deaths) ctx.units.deaths.path = unit => balloon(unit, ctx); },
     stop() { if (ctx.units?.deaths) ctx.units.deaths.path = null; },
     update(dt, frame, on) {
+      const mesh = piece('balloon');
+      mesh?.begin();
+      if (mesh && on) for (const u of living) {
+        if (!(u.scale < 0.95) || !u.visible || u.dist > 150) continue;
+        // It trails behind whoever runs with it.
+        const sway = time * 2.3 + u.seed * 40, size = 0.75 + u.def.radius * 0.8;
+        mesh.put(u.x, u.y + u.def.height * 0.96, u.z, u.yaw, size, 1, Math.min(0.75, u.speed * 0.11) + 0.09 * Math.sin(sway), 0.13 * Math.sin(sway * 0.7 + 1));
+      }
+      mesh?.end();
       if (!on || (this.at -= dt) > 0) return on;
       this.at = 0.35 + Math.random() * 0.7;
       let pick = null, n = 0;
@@ -114,11 +124,11 @@ export function create(ctx) {
     let near = null;
     if (on) for (const u of living) {
       if (!u.visible || u.dist > 170) continue;
-      const def = u.def, size = 0.9 + def.radius * 0.95, y = u.y + def.height + 0.02, flicker = 0.8 + 0.14 * Math.sin(time * 13 + u.seed * 50) + 0.06 * Math.sin(time * 31 + u.seed * 90);
+      const def = u.def, size = 1.15 + def.radius * 1.1, y = u.y + def.height + 0.02, flicker = 0.8 + 0.14 * Math.sin(time * 13 + u.seed * 50) + 0.06 * Math.sin(time * 31 + u.seed * 90);
       // Far away the candles are nothing; the fire has to carry.
       if (u.dist < 70) mesh.put(u.x, y, u.z, u.yaw + u.seed, size, flicker);
-      const hot = 0.62 * flicker * (1 + 0.35 * Math.sin(time * 5 + u.seed * 9));
-      lights?.add(u.x, y + 0.36 * size, u.z, 0.55 + 0.75 * def.radius, FLAME, hot);
+      const hot = 0.95 * flicker * (1 + 0.35 * Math.sin(time * 5 + u.seed * 9));
+      lights?.add(u.x, y + 0.36 * size, u.z, 0.95 + def.radius + u.dist * 0.008, FLAME, hot);
       if (u.dist < (near?.dist ?? 9)) near = u;
     }
     mesh.end();
@@ -228,7 +238,7 @@ export function create(ctx) {
 
   // HOLY OIL: pools with the colours of oil, everything else shines (ctx.veil.wet).
   const oil = { down: new Set(), update(dt, frame, on) {
-    slicks ??= ctx.root && ctx.surfaceAt ? new Slicks(ctx.root, ctx) : null;
+    slicks ??= ctx.root ? new Slicks(ctx.root, ctx) : null;
     slicks?.update(dt, on, eyeOf(frame), ctx.scene?.getObjectByName?.('hemi'));
     for (const u of living) {
       const lies = on && acts(u);
@@ -261,17 +271,19 @@ export function create(ctx) {
 
   /** What the chip says now. */
   function view(frame) {
-    if (done) return { key: 'done', tone: 'done', label: 'SUNG OUT', name: litanyDef(done.id).name, extra: done.supply > 0 ? `+${done.supply} SUPPLY` : '', rule: '' };
+    if (done) return { key: 'done', tone: 'done', label: 'SUNG OUT', name: litanyDef(done.id).name, word: 'SUPPLY', extra: done.supply > 0 ? `+${done.supply}` : '', rule: '' };
     const now = state?.x?.litany, def = now && litanyDef(now.id);
     if (!def || state.phase === 'victory' || state.phase === 'defeat') return null;
     if (!now.on) return { key: `next:${def.id}:${now.wave}`, tone: 'next', label: `WAVE ${now.wave}`, name: def.name, extra: '', rule: def.rule };
-    let extra = '', hot = false;
+    let extra = '', word = '', hot = false;
     if (def.id === 'hour' && Number.isFinite(now.t) && Number.isFinite(frame.serverTime)) {
       const left = (now.t - frame.serverTime) / 1000;
-      hot = left < def.swingMs / 1000 || left > def.everyMs / 1000 - def.kneelMs / 1000;
-      extra = left > def.everyMs / 1000 - def.kneelMs / 1000 ? 'NOW' : `BELL ${Math.max(0, Math.ceil(left))}`;
+      hot = left < def.swingMs / 1000 || left > (def.everyMs - def.kneelMs) / 1000;
+      const kneeling = left > (def.everyMs - def.kneelMs) / 1000;
+      word = kneeling ? '' : 'BELL';
+      extra = kneeling ? 'NOW' : String(Math.max(1, Math.ceil(left)));
     }
-    return { key: `on:${def.id}`, tone: 'on', label: 'LITANY', name: def.name, extra, hot, rule: onFor < RULE_S ? def.rule : '' };
+    return { key: `on:${def.id}`, tone: 'on', label: 'LITANY', name: def.name, word, extra, hot, rule: onFor < RULE_S ? def.rule : '' };
   }
 
   return {

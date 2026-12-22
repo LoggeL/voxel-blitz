@@ -4,6 +4,7 @@
  * the ring of the bell's stroke have shaders of their own.
  */
 import * as THREE from '../../../vendor/three.module.js';
+import { GROUND_COLUMNS, GROUND_HEIGHT_GLSL } from '../../../engine/ground-surface.js';
 import { geo, merge } from '../../units/kit.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Euler();
@@ -102,6 +103,19 @@ export function candleGeometry() {
   return merge(parts);
 }
 
+/** The gas bag a small machine is filled from, on its string: the origin is where the string is tied, the bag a metre up. */
+export function balloonGeometry() {
+  const bag = [[0, 0.78], [0.05, 0.8], [0.09, 0.86], [0.24, 1.02], [0.36, 1.24], [0.4, 1.46], [0.35, 1.68], [0.21, 1.84], [0, 1.9]];
+  return merge([
+    geo.lathe(bag, { mat: 'ceramic', seg: 16 }),
+    geo.torus(0.405, 0.022, { at: [0, 1.46, 0], seg: 20, tubeSeg: 5, mat: 'cloth' }),
+    geo.torus(0.3, 0.022, { at: [0, 1.13, 0], seg: 18, tubeSeg: 5, mat: 'cloth' }),
+    geo.torus(0.3, 0.022, { at: [0, 1.75, 0], seg: 18, tubeSeg: 5, mat: 'cloth' }),
+    geo.cyl(0.055, 0.12, { at: [0, 0.75, 0], mat: 'brass', seg: 10 }),
+    geo.tube([0, 0, 0], [0, 0.72, 0], 0.012, { mat: 'dark', seg: 5 }),
+  ]);
+}
+
 /** Pole, crossbar and lantern of the banner; the cloth hangs from y = POLE.bar. */
 export const POLE = Object.freeze({ height: 6.6, bar: 6.05, width: 2.1, length: 3.5, lamp: 6.95 });
 export function poleGeometry() {
@@ -130,7 +144,7 @@ export function clothGeometry() {
     surf.set(bell ? [0.6, 0, 1.3, 1] : hem ? [0.5, 0.4, 0, 0] : [0.92, 0, 0, 0], i * 4);
     if (r === ROWS || c === COLS) continue;
     const a = i, b = i + 1, d = i + wide, e = d + 1;
-    if (side) index.push(a, b, d, b, e, d); else index.push(a, d, b, b, d, e);
+    if (side) index.push(a, d, b, b, d, e); else index.push(a, b, d, b, e, d);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(position, 3).setUsage(THREE.DynamicDrawUsage));
@@ -183,8 +197,9 @@ export class Stroke {
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform float k; varying vec2 vUv;
 void main() {
-  float a = pow(1.0 - vUv.y, 2.4) * (0.8 + 0.2 * sin(vUv.x * 502.0)) * k;
-  gl_FragColor = vec4(vec3(1.0, 0.56, 0.16) * a, 1.0);
+  // The interpolated edge may lie a hair past 1, and pow of a negative number is not a number.
+  float a = pow(clamp(1.0 - vUv.y, 0.0, 1.0), 2.2) * k;
+  gl_FragColor = vec4(vec3(1.0, 0.5, 0.12) * a, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
@@ -208,7 +223,7 @@ void main() {
     if (k >= 1) { this.mesh.visible = false; return; }
     const r = 4 + 116 * (1 - (1 - k) ** 1.7);
     this.mesh.scale.set(r, 9 + 4 * k, r);
-    this.material.uniforms.k.value = 1.5 * (1 - k) ** 1.3;
+    this.material.uniforms.k.value = 0.95 * (1 - k) ** 1.2;
   }
 
   dispose() { this.mesh.removeFromParent(); this.geometry.dispose(); this.material.dispose(); }
@@ -216,22 +231,27 @@ void main() {
 
 // ---- oil ------------------------------------------------------------------------------------------
 
-const SLICKS = 96, CELL = 7, REACH = 5;
+const SLICKS = 190, CELL = 4.6, REACH = 7;
 
 /** Pools of oil on the ground round the viewer, always the same ones in the same places, with the colours oil has. */
 export class Slicks {
   constructor(parent, ctx) {
     this.ctx = ctx;
-    this.geometry = new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2);
+    this.geometry = new THREE.RingGeometry(0.001, 1, 30, 5).rotateX(-Math.PI / 2);
     this.seed = new THREE.InstancedBufferAttribute(new Float32Array(SLICKS), 1).setUsage(THREE.DynamicDrawUsage);
     this.geometry.setAttribute('iSeed', this.seed);
     this.material = new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 }, light: { value: new THREE.Color(1, 1, 1) }, k: { value: 0 } },
-      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+      uniforms: { time: { value: 0 }, light: { value: new THREE.Color(1, 1, 1) }, k: { value: 0 }, groundColumns: GROUND_COLUMNS },
+      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
       vertexShader: `attribute float iSeed; varying vec2 vAt; varying vec3 vWorld; varying float vSeed;
+uniform highp sampler2D groundColumns;
+${GROUND_HEIGHT_GLSL}
 void main() {
   vAt = position.xz; vSeed = iSeed;
   vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
+  // Draped on the drawn, smooth ground, like a scorch mark (weapons/scorch-decals.js).
+  float ground = groundHeightAt(w.xz, w.y);
+  if (abs(ground - w.y) < 1.6) w.y = ground + 0.04;
   vWorld = w.xyz;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`,
@@ -247,8 +267,8 @@ void main() {
   float film = sin(p.x * 1.7 + vSeed) * 0.35 + sin(p.y * 2.1 - p.x) * 0.3 + r / rim * 1.25 + graze * 0.9;
   vec3 colours = 0.5 + 0.5 * cos(6.2832 * (film + vec3(0.0, 0.33, 0.62)));
   float edge = smoothstep(0.35, 0.95, r / rim);
-  vec3 c = vec3(0.012, 0.010, 0.007) + (colours * (0.12 + 0.3 * edge) + vec3(0.55, 0.42, 0.2) * graze * 0.55) * light;
-  gl_FragColor = vec4(c, body * (0.9 - 0.25 * edge) * k * (1.0 - smoothstep(28.0, 38.0, d)));
+  vec3 c = vec3(0.012, 0.010, 0.007) + (colours * (0.05 + 0.55 * edge) + vec3(0.62, 0.42, 0.18) * graze * 0.75) * light;
+  gl_FragColor = vec4(c, body * (0.94 - 0.2 * edge) * k * (1.0 - smoothstep(22.0, 31.0, d)));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
@@ -263,18 +283,16 @@ void main() {
     parent?.add(this.mesh);
     this.k = 0;
     this.cx = this.cz = NaN;
-    this.plane = { y: 0, sx: 0, sz: 0 };
   }
 
   _lay(cx, cz, y) {
     let n = 0;
     for (let i = -REACH; i <= REACH; i++) for (let j = -REACH; j <= REACH; j++) {
       const gx = cx + i, gz = cz + j, h = Math.abs(Math.sin(gx * 127.1 + gz * 311.7) * 43758.5453) % 1, h2 = h * 97.3 % 1, h3 = h * 641.7 % 1;
-      if (h < 0.28 || n >= SLICKS) continue;
-      const x = (gx + h2) * CELL, z = (gz + h3) * CELL, g = this.ctx.surfaceAt(x, y + 7, z, this.plane), r = 1.1 + 2.1 * h * h2 + 0.5 * h3;
-      // Not down a wall or a steep slope.
-      if (!g || Math.abs(g.y - y) > 9 || Math.abs(g.sx) + Math.abs(g.sz) > 0.8) continue;
-      _m.set(r, 0, 0, x, r * g.sx, 1, r * g.sz, g.y + 0.045, 0, 0, r, z, 0, 0, 0, 1);
+      if (h < 0.2 || n >= SLICKS) continue;
+      const x = (gx + h2) * CELL, z = (gz + h3) * CELL, g = this.ctx.groundAt(x, y + 7, z), r = 1.0 + 1.9 * h * h2 + 0.6 * h3;
+      if (!(Math.abs(g - y) < 9)) continue;
+      _m.makeScale(r, 1, r).setPosition(x, g + 0.045, z);
       this.mesh.setMatrixAt(n, _m);
       this.seed.array[n++] = h * 50;
     }
@@ -291,7 +309,7 @@ void main() {
     if (cx !== this.cx || cz !== this.cz) { this.cx = cx; this.cz = cz; this._lay(cx, cz, eye.y - 1.6); }
     const u = this.material.uniforms;
     u.k.value = this.k; u.time.value = (u.time.value + dt) % 3600;
-    if (light) u.light.value.copy(light.color).multiplyScalar(Math.min(1.2, light.intensity * 0.6));
+    if (light) u.light.value.copy(light.color).multiplyScalar(Math.min(4, light.intensity * 2.2));
   }
 
   dispose() { this.mesh.removeFromParent(); this.mesh.dispose(); this.geometry.dispose(); this.material.dispose(); }

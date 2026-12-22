@@ -31,6 +31,16 @@ export const POSES = {
     if (Math.abs(t.a - home) < 0.02) unit.tilt = null;
   },
 
+  /** So light that every step throws it from one foot to the other. */
+  helium(unit, on, dt) {
+    if (!(unit.scale < 0.95) || unit.def.nav === 'air') return;
+    const t = tiltOf(unit), go = Math.min(1, unit.speed / 2), k = Math.sin(unit.walk * 4.4 / Math.max(0.5, unit.scale * 1.6) + unit.seed * TAU);
+    // Rolls about the line it walks along.
+    t.x = -Math.sin(unit.yaw); t.z = -Math.cos(unit.yaw);
+    t.a = ease(t.a, 0.3 * k * go, dt, 0.03);
+    t.lift = 0.13 * go * Math.abs(k);
+  },
+
   /** Down on its knees and bowed towards wherever it was going. */
   hour(unit, on, dt) {
     if (!on && !unit.tilt?.sung) return;
