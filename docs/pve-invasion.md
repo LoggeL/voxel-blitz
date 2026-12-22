@@ -21,7 +21,8 @@ Tasten (Standardbelegung):
 | --- | --- |
 | B oder N | Baumodus an/aus |
 | 1 bis 9, 0 | Im Baumodus: Bauwerk 1 bis 10 (Sandsäcke bis Munitionskiste) |
-| Umschalt + 1 / 2 / 3 | Im Baumodus: TESLA COIL / FLAME TURRET / MORTAR PIT |
+| Umschalt + 1 / 2 / 3 / 4 | Im Baumodus: TESLA COIL / FLAME TURRET / MORTAR PIT / RAILGUN |
+| Umschalt + 5 / 6 / 7 / 8 | Im Baumodus: SPRING PLATE / THRESHER / WRECKING ARM / JUNK TREBUCHET |
 | Mausrad | Im Baumodus: Bauwerke durchschalten |
 | Linksklick | Bauen bzw. Support-Ziel bestätigen |
 | R | Bauwerk oder Bombenstreifen drehen |
@@ -340,7 +341,7 @@ Teamkasse **Supply**: Start 1500, dazu Abschüsse und Wellenprämien. Abschüsse
 zahlen ab Welle 4 immer weniger (in Welle 12 noch 30 %), eine verlorene Linie
 bringt einmalig 1500 für die neue Front. Verkaufen gibt 50 % zurück. Bauen geht
 in der Bauzone der vordersten gehaltenen Linie, auch während einer Welle (dann
-mit Bauzeit). Es gibt 14 Bauwerke:
+mit Bauzeit). Es gibt 18 Bauwerke:
 
 | Bauwerk | Supply | HP | Wirkung |
 | --- | ---: | ---: | --- |
@@ -358,6 +359,12 @@ mit Bauzeit). Es gibt 14 Bauwerke:
 | TESLA COIL | 550 | 750 | Blitz, der durch bis zu 8 leichte und mittlere Einheiten springt, 30 m |
 | FLAME TURRET | 400 | 1200 | Flammenkegel gegen Schwärme auf 17 m, Ziele brennen nach |
 | MORTAR PIT | 900 | 800 | Salven aus drei Granaten auf Gruppen in 16 bis 115 m, braucht freien Himmel |
+| SPRING PLATE | 250 | 450 | Schleudert kleine und mittlere Einheiten in Blickrichtung, Schwere klemmen sie, vier je Linie |
+| THRESHER | 700 | 1500 | Mähtrommel in einer Lücke der Mauer, frisst Kleines, verstopft an Großem, zwei je Linie |
+| WRECKING ARM | 1200 | 1100 | Kran mit Kugel an der Kette, schwingt von selbst durch die Gasse, einer je Linie |
+| JUNK TREBUCHET | 850 | 850 | Wirft Wracks und Trümmer aus der Nähe auf Gruppen in 26 bis 125 m, eins je Linie |
+
+Die letzten vier beschreibt `docs/invasion-extras/contraptions.md`.
 
 **Feldmodule**: Jeder Geschützturm nimmt eines von zwei Modulen, gekauft am stehenden Turm im Baumodus (G und H, auf dem
 Gamepad Steuerkreuz rechts, am Handy antippen). Das andere ersetzt es. Das Modul zählt beim Verkauf mit und kommt beim

@@ -176,7 +176,7 @@ policy.waves.phaseEndsAt = 1e12;
 
 // --- all three fall to unit explosions, wire order stays appended
 {
-  eq(BUILD_KINDS.slice(10), ['tesla', 'flame', 'mortar', 'railgun'], 'new kinds are appended');
+  eq(BUILD_KINDS.slice(10, 14), ['tesla', 'flame', 'mortar', 'railgun'], 'new kinds are appended');
   for (const kind of ['tesla', 'flame', 'mortar', 'railgun']) {
     const t = place(kind, 310, 60);
     units.api.explode(t.bounds.x0 + 1, GROUND + 1, t.bounds.z0 + 0.5, { radius: 4, damage: 1, structureDamage: 9000, owner: dummy('acolyte', 395.5, 110.5) });

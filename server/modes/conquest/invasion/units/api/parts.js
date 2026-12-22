@@ -53,7 +53,7 @@ export function installParts(kit) {
 
     /** STAGGER for `ms` (a longer running stagger is kept). Cancels a charge or climb. */
     stagger(u, ms) {
-      if (!u.alive || u.motion?.kind === 'crash' || u.motion?.kind === 'leap' || u.motion?.kind === 'hop') return;
+      if (!u.alive || u.motion?.kind === 'crash' || u.motion?.kind === 'leap' || u.motion?.kind === 'hop' || u.motion?.kind === 'fling') return;
       u.motion = null;
       const until = u.state === UNIT_STATE.STAGGER ? Math.max(u.stateUntil, engine.now + ms) : engine.now + ms;
       api.setState(u, UNIT_STATE.STAGGER, until - engine.now);

@@ -257,6 +257,16 @@ export class RadioTriggers {
       case 'x_bestiary_burst': this.queue.drop(e => e.key === 'bestiary.rob'); this.say('bestiary.tithe.burst', { key: 'bestiary.burst', cooldown: 45000, vars: { n: entry[4] | 0 } }); break;
       case 'x_bestiary_snap': this.say('bestiary.rosary.snap', { key: 'bestiary.snap', cooldown: 45000 }); break;
       case 'x_bestiary_coil': this.say('bestiary.rosary.coil', { key: 'bestiary.coil', cooldown: 60000 }); break;
+      // Contraptions: the first of each kind in a while is worth a word.
+      case 'x_contraptions_fly': this.say('contraptions.fling', { key: 'contraptions.fling', cooldown: 90000 }); break;
+      case 'x_contraptions_fall': if (entry[4] === 2) this.say('contraptions.splash', { key: 'contraptions.splash', cooldown: 90000 }); break;
+      case 'x_contraptions_jam': this.say('contraptions.jam', { key: 'contraptions.jam', cooldown: 60000 }); break;
+      case 'x_contraptions_choke': this.say('contraptions.choke', { key: 'contraptions.choke', cooldown: 45000 }); break;
+      case 'x_contraptions_hit': this.say('contraptions.swing', { key: 'contraptions.swing', cooldown: 90000 }); break;
+      case 'x_contraptions_topple': this.say('contraptions.topple', { key: 'contraptions.topple', cooldown: 20000 }); break;
+      case 'x_contraptions_throw': this.say('contraptions.throw', { key: 'contraptions.throw', cooldown: 90000 }); break;
+      case 'x_contraptions_empty': this.say('contraptions.empty', { key: 'contraptions.empty', cooldown: 60000 }); break;
+      case 'x_contraptions_sender': this.say('contraptions.sender', { key: 'contraptions.sender', cooldown: 60000 }); break;
       default: break;
     }
   }

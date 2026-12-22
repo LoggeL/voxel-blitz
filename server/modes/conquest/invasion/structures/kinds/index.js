@@ -15,8 +15,13 @@ import tesla from './tesla.js';
 import traps from './traps.js';
 import wall from './wall.js';
 import wire from './wire.js';
+import springplate from './springplate.js';
+import thresher from './thresher.js';
+import trebuchet from './trebuchet.js';
+import wreckarm from './wreckarm.js';
 
-const KINDS = { sandbags, wall, steelwall, gate, wire, traps, mines, mgturret, atturret, ammo, tesla, flame, mortar, railgun };
+const KINDS = { sandbags, wall, steelwall, gate, wire, traps, mines, mgturret, atturret, ammo, tesla, flame, mortar, railgun,
+  springplate, thresher, wreckarm, trebuchet };
 
 export function kindFor(kind) {
   return KINDS[kind] ?? wire;

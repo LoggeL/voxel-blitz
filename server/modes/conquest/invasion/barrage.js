@@ -113,7 +113,7 @@ export function createBarrage(policy) {
       const G = B.guns, line = front(), post = line.def.post;
       const list = policy.structures.list().filter(s => !s.building && !s.standard && s.def.block !== null && Math.abs(s.x - post.x) < 90);
       if (!list.length) return null;
-      const guns = list.filter(s => /turret|tesla|flame|mortar|railgun/.test(s.kind)), from = guns.length && rand() < 0.75 ? guns : list;
+      const guns = list.filter(s => /turret|tesla|flame|mortar|railgun|wreckarm|trebuchet/.test(s.kind)), from = guns.length && rand() < 0.75 ? guns : list;
       const s = from[Math.floor(rand() * from.length)];
       for (let i = 0; i < G.shells; i++) {
         const [x, z] = i ? around(s.x + 0.5, s.z + 0.5, G.spread) : [s.x + 0.5, s.z + 0.5];

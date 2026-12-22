@@ -19,7 +19,7 @@ export const UPKEEP = Object.freeze({
   wireMs: 1000,
 });
 /** What goes up first when the supply does not cover everything. */
-const ORDER = Object.freeze(['gate', 'steelwall', 'wall', 'mgturret', 'atturret', 'flame', 'tesla', 'railgun', 'mortar', 'sandbags', 'traps', 'wire', 'ammo', 'mines']);
+const ORDER = Object.freeze(['gate', 'steelwall', 'wall', 'mgturret', 'atturret', 'flame', 'tesla', 'railgun', 'mortar', 'thresher', 'wreckarm', 'trebuchet', 'springplate', 'sandbags', 'traps', 'wire', 'ammo', 'mines']);
 const rank = kind => { const i = ORDER.indexOf(kind); return i < 0 ? ORDER.length : i; };
 const planKey = (kind, x, y, z, facing) => `${kind}|${x}|${y}|${z}|${facing}`;
 

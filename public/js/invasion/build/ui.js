@@ -7,7 +7,7 @@ import { iconFor } from './icons.js';
 
 const SHORT_NAMES = {
   sandbags: 'BAGS', steelwall: 'STEEL', wire: 'WIRE', traps: 'TRAPS', mgturret: 'MG', atturret: 'AT GUN', ammo: 'AMMO',
-  tesla: 'TESLA', flame: 'FLAME', mortar: 'MORTAR', railgun: 'RAILGUN',
+  tesla: 'TESLA', flame: 'FLAME', mortar: 'MORTAR', railgun: 'RAILGUN', springplate: 'SPRING', thresher: 'THRESH', wreckarm: 'ARM', trebuchet: 'JUNK',
   airstrike: 'STRIKE', lance: 'LANCE', resupply: 'DROP', sentry: 'SENTRY', napalm: 'NAPALM', emp: 'EMP',
 };
 const STAGES = ['INTACT', 'CRACKED', 'RUINED', 'COLLAPSED'];

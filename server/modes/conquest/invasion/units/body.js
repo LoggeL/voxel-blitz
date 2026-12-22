@@ -18,7 +18,7 @@ export function damageClassOf(weapon) {
  * Weapon keys of the player-built defences (structures/kinds). Their damage is credited to the builder, but it is
  * the structure's: hit and kill events carry `sf` (public/js/combat/feedback.js gives no hit or kill confirmation for them).
  */
-export const STRUCTURE_WEAPONS = Object.freeze(new Set(['mgturret', 'atturret', 'flameturret', 'mortarpit', 'railgun', 'tesla', 'mines']));
+export const STRUCTURE_WEAPONS = Object.freeze(new Set(['mgturret', 'atturret', 'flameturret', 'mortarpit', 'railgun', 'tesla', 'mines', 'springplate', 'thresher', 'wreckarm', 'trebuchet']));
 
 export class UnitBody {
   constructor(system, unit) {

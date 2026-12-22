@@ -35,5 +35,5 @@ export const hitMarkBright = uf => uf === UNIT_FX.WEAK || uf === UNIT_FX.PART;
  * Weapon keys of the defences a player builds (and the sentry pod). Their hits and kills are credited to the
  * builder for the score, but they are not the builder's shots: no hitmarker, no kill confirmation.
  */
-const DEFENCE_WEAPONS = new Set(['mgturret', 'atturret', 'tesla', 'flameturret', 'mortarpit', 'railgun', 'mines', 'sentry']);
+const DEFENCE_WEAPONS = new Set(['mgturret', 'atturret', 'tesla', 'flameturret', 'mortarpit', 'railgun', 'mines', 'sentry', 'springplate', 'thresher', 'wreckarm', 'trebuchet']);
 export const isDefenceWeapon = weapon => DEFENCE_WEAPONS.has(weapon);

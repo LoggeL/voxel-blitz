@@ -27,6 +27,10 @@ const SHOW = {
   flame: { seconds: 2.9, out: 0.9, half: 1.25, top: 3.35, crown: 4.7 },
   mortar: { seconds: 2.9, out: 1.5, half: 1.7, top: 2.3, crown: 2.6 },
   railgun: { seconds: 4.1, out: 2.3, half: 1.9, top: 2.4, crown: 4.2 },
+  // The contraptions (extras/contraptions/): cladding alone, like the coil; the view plays its own last beat.
+  thresher: { seconds: 2.9, out: 0, half: 1.9, top: 4.9, crown: 3.6 },
+  wreckarm: { seconds: 4.2, out: 0, half: 1.5, top: 16.8, crown: 14.6 },
+  trebuchet: { seconds: 3.4, out: 0, half: 1.8, top: 8.4, crown: 6.2 },
 };
 /** Shares of the whole: cladding, head flown in and dropped, barrel out. The coil is cladding alone. */
 const CLAD = [0.05, 0.58], HEAD = [0.5, 0.84], BARREL = [0.86, 0.97];
@@ -197,6 +201,7 @@ export function createAssembly(ctx, group, bolts) {
     const clad = span(k, coil ? CLAD_COIL : CLAD);
     view.uniforms.defCut.value.set(clad >= 1 ? HIGH : p.y - 0.1 + (spec.top + 0.4) * clad, clad >= 1 ? 0 : 1);
     if (coil) {
+      if (!view.orb) return;
       const lit = clamp01((k - 0.92) / 0.08);
       view.orb.visible = view.halo.visible = lit > 0;
       view.orb.scale.setScalar(0.3 * lit); view.halo.scale.setScalar(0.9 * lit);
@@ -276,7 +281,7 @@ export function createAssembly(ctx, group, bolts) {
       view.head.position.set(0, 0, 0);
       view.head.rotation.set(0, view.facingYaw, 0);
       view.barrel.position.z = 0;
-    } else view.orb.visible = view.halo.visible = true;
+    } else if (view.orb) view.orb.visible = view.halo.visible = true;
     for (const l of view.leds) l.visible = true;
     view.boot = 1.6;
     dismiss(job.rig);
@@ -287,6 +292,7 @@ export function createAssembly(ctx, group, bolts) {
 
   /** The last beat: every gun shows what it is. */
   function finale(view, p) {
+    if (view.finale) { view.finale(); return; }
     const fx = ctx.fx, top = p.y + SHOW[view.kind].crown;
     ctx.sound?.('gunBoot', [p.x, top, p.z], { gain: 0.45, max: 65 });
     if (view.kind === 'tesla') {

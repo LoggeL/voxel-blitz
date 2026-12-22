@@ -23,7 +23,7 @@ export const CANTOR = Object.freeze({
   backSpeed: 2.4,
   retargetMs: 450,
   minRange: Object.freeze({ soldier: 16, vehicle: 14, structure: 10 }),
-  weight: Object.freeze({ railgun: 0.3, tesla: 0.3, mortar: 0.3, flame: 0.35, atturret: 0.3, mgturret: 0.35, gate: 0.65, wall: 0.7, steelwall: 0.75, ammo: 0.8, sandbags: 1, vehicle: 0.85, soldier: 1 }),
+  weight: Object.freeze({ railgun: 0.3, tesla: 0.3, mortar: 0.3, flame: 0.35, atturret: 0.3, mgturret: 0.35, trebuchet: 0.35, wreckarm: 0.45, thresher: 0.6, gate: 0.65, wall: 0.7, steelwall: 0.75, ammo: 0.8, sandbags: 1, vehicle: 0.85, soldier: 1 }),
   windupMs: 1700,
   lockMs: 550,           // the aim freezes and the ring appears this long before the first rocket
   attackMs: 1200,

@@ -60,7 +60,7 @@ export const ABBOT = Object.freeze({
   backblast: Object.freeze({ back: 6.6, radius: 4, damage: 65, vehicleDamage: 120, knockback: 15,
     reach: 9.5, cos: 0.7, patienceMs: 2600, cooldownMs: 7000, warnMs: 1100 }),
   /** Structures worth a shell, and how many metres closer each kind counts. */
-  worth: Object.freeze({ railgun: 18, atturret: 18, mgturret: 12, gate: 5, steelwall: 3, wall: 3, traps: 2, sandbags: 0, ammo: 0 }),
+  worth: Object.freeze({ railgun: 18, atturret: 18, mgturret: 12, wreckarm: 14, trebuchet: 12, thresher: 6, gate: 5, steelwall: 3, wall: 3, traps: 2, sandbags: 0, ammo: 0 }),
 });
 
 // Gun geometry of the model (models/abbot.js), metres: the turret turns around RING_Z, the gun tips around a

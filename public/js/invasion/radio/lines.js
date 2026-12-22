@@ -457,6 +457,24 @@ export const LINES = Object.freeze({
     'Titan down. All callsigns, titan down!',
   ]),
 
+  // Contraptions (server/modes/conquest/invasion/structures/kinds/): built by engineers, reported by whoever has to watch.
+  'contraptions.fling': line('info', 40, 5000, [
+    'I just saw one of them go over the wire. Backwards.',
+    'Spring plate works. The engineers would like it noted that they said so.',
+    'Contact is airborne. It does not have wings.',
+  ]),
+  'contraptions.splash': line('good', 44, 6000, ['Something large went into the river. It is still in the river.', 'That one cannot swim. None of them can.']),
+  'contraptions.jam': line('warn', 52, 7000, ['There is a heavy standing on the spring plate. The plate has given up.', 'Spring plate is jammed. It was never rated for that.']),
+  'contraptions.choke': line('warn', 58, 7000, [
+    'The thresher is choked. That gap is open until it clears itself.',
+    'Drum has stopped. Something in there was too big to chew. Watch the gap.',
+  ]),
+  'contraptions.swing': line('info', 46, 5000, ['Ball is loose. Do not stand in front of the crane.', 'Wrecking arm is swinging. It does not check who is there.']),
+  'contraptions.topple': line('danger', 62, 7000, ['The crane is coming down. Get out from under it.', 'The crane has had enough. Clear the ground in front of it.']),
+  'contraptions.throw': line('info', 40, 5000, ['Junk going out. That used to be one of theirs.', 'Trebuchet away. Mind the smaller pieces.']),
+  'contraptions.empty': line('warn', 48, 12000, ['The trebuchet is out of junk. Break something close to it.', 'Nothing left to throw. It needs wrecks lying near it.']),
+  'contraptions.sender': line('good', 50, 7000, ['One of them climbed onto the trebuchet. It has been returned to sender.', 'That was not scrap when it left. It will be when it lands.']),
+
   // The allied soldiers themselves (server/modes/conquest/invasion/allies/voice.js): short, and only while nothing else is waiting.
   'ally.heavy': ally('warn', 48, [
     '{unit} from the {side}. Rockets on it.',
