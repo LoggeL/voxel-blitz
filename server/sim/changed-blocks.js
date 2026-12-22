@@ -43,3 +43,25 @@ export class ChangedBlocks {
 
   [Symbol.iterator]() { return this.valuesFrom(0); }
 }
+
+const PATCH_BITS = 3;  // 8 x 8 columns
+
+/** The block revision of the last change in every patch of columns: who watches a small area sleeps through the rest. */
+export class ChangeStamps {
+  constructor(sx, sz) {
+    this.w = (sx - 1 >> PATCH_BITS) + 1;
+    this.d = (sz - 1 >> PATCH_BITS) + 1;
+    this.stamps = new Float64Array(this.w * this.d);
+  }
+
+  note(x, z, revision) { this.stamps[(z >> PATCH_BITS) * this.w + (x >> PATCH_BITS)] = revision; }
+
+  /** The newest revision of the patches within `reach` metres of (x, z), 0 when nothing changed there. */
+  near(x, z, reach) {
+    const i0 = Math.max(0, Math.floor(x - reach) >> PATCH_BITS), i1 = Math.min(this.w - 1, Math.floor(x + reach) >> PATCH_BITS);
+    const j0 = Math.max(0, Math.floor(z - reach) >> PATCH_BITS), j1 = Math.min(this.d - 1, Math.floor(z + reach) >> PATCH_BITS);
+    let newest = 0;
+    for (let j = j0; j <= j1; j++) for (let i = i0, at = j * this.w + i0; i <= i1; i++, at++) if (this.stamps[at] > newest) newest = this.stamps[at];
+    return newest;
+  }
+}

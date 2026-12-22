@@ -1177,7 +1177,7 @@ export class VehicleSystem {
     const resting = v.grounded && !v.occupantId && !vehicleSeats(v).some(seat => knownSeatOccupantId(v, seat.id) != null) && !(v.rotorSpeed > 1e-4) && !(v.enginePower > 1e-4)
       && !(v.throttle > 1e-4) && Math.abs(v.vx) < 1e-6 && Math.abs(v.vy) < 1e-6 && Math.abs(v.vz) < 1e-6 && !(Math.abs(v.speed) > 1e-6);
     if (!resting) { v.sleepRevision = null; return false; }
-    const revision = this.engine.blockRevision ?? 0;
+    const revision = this.groundRevision(v);
     if (v.sleepRevision === revision) return true;
     v.sleepRevision = revision;
     return false;
@@ -2089,6 +2089,11 @@ export class VehicleSystem {
     w.vx = w.vz = 0;
     return false;
   }
+  /** The block revision of the ground a hull at (x, z) can touch: a crater elsewhere does not wake it. */
+  groundRevision(v) {
+    const rules = VEHICLE_RULES[v.type], reach = rules.radius + rules.height + 4;
+    return this.engine.revisionNear ? this.engine.revisionNear(v.x, v.z, reach) : this.engine.blockRevision ?? 0;
+  }
   /** Solid hulls a resting hull's collision pass can touch, with their poses. */
   restNeighbors(v, list = null) {
     const own = VEHICLE_RULES[v.type], reach = own.radius + own.height + 2;
@@ -2108,7 +2113,7 @@ export class VehicleSystem {
   }
   beginRest(v, kind, previous, dt) {
     const fields = kind === 'ground' ? GROUND_REST_INPUTS : WRECK_REST_INPUTS;
-    return { kind, dt, world: this.engine.world, revision: this.engine.blockRevision ?? 0, hp: v.hp, touches: this.infantryTouches,
+    return { kind, dt, world: this.engine.world, revision: this.groundRevision(v), hp: v.hp, touches: this.infantryTouches,
       pre: previous ? [previous.x, previous.y, previous.z, previous.yaw] : null, inputs: readFields(v, fields), neighbors: this.restNeighbors(v), outputs: null };
   }
   endRest(v, memo) {
@@ -2126,7 +2131,7 @@ export class VehicleSystem {
   }
   replayRest(v, kind, previous, dt) {
     const memo = this.restMemos.get(v);
-    if (!memo || memo.kind !== kind || memo.dt !== dt || memo.world !== this.engine.world || memo.revision !== (this.engine.blockRevision ?? 0)) return false;
+    if (!memo || memo.kind !== kind || memo.dt !== dt || memo.world !== this.engine.world || memo.revision !== this.groundRevision(v)) return false;
     if (previous && !(Object.is(memo.pre[0], previous.x) && Object.is(memo.pre[1], previous.y) && Object.is(memo.pre[2], previous.z) && Object.is(memo.pre[3], previous.yaw))) return false;
     if (!fieldsMatch(v, kind === 'ground' ? GROUND_REST_INPUTS : WRECK_REST_INPUTS, memo.inputs) || !this.restNeighbors(v, memo.neighbors)) return false;
     for (let i = 0; i < memo.outputs.length; i += 2) {
@@ -2189,7 +2194,7 @@ export class VehicleSystem {
   updateAttitude(v, dt) {
     if (isAircraft(v.type)) return;
     if (isBoatType(v.type)) return updateBoatAttitude(this, v, dt);
-    const revision = this.engine.blockRevision ?? 0, seen = this.attitudeKeys.get(v);
+    const revision = this.groundRevision(v), seen = this.attitudeKeys.get(v);
     // An identical pose and revision rebuild the identical key string.
     if (!(seen && seen.key === v.attitudeKey && Object.is(seen.x, v.x) && Object.is(seen.y, v.y) && Object.is(seen.z, v.z)
         && Object.is(seen.yaw, v.yaw) && seen.revision === revision)) {
@@ -2240,7 +2245,7 @@ export class VehicleSystem {
     if(!isAircraft(v.type)) {
       // A ground wreck keeps the hull's gravity: one killed mid-air or over its
       // own crater falls until it rests, then sleeps until terrain changes.
-      const revision = this.engine.blockRevision ?? 0;
+      const revision = this.groundRevision(v);
       if (v.wreckRestRevision === revision) return;
       // A shoved wreck (pushWrecks) slides on with ground friction first.
       const y = v.y, pitch = v.pitch, roll = v.roll, sliding = (v.vx || v.vz) ? this.slideWreck(v, dt) : false;

@@ -38,10 +38,12 @@ export class UnitSystem {
     this.units = new Map();
     this.grid = new SpatialGrid(8);
     this.nav = new NavSystem({
-      solid: (x, y, z) => this.engine.solidAt(x, y, z),
+      solid: Object.assign((x, y, z) => this.engine.solidAt(x, y, z), { columns: () => this.engine.solidAt.columns?.() ?? null }),
       blockAt: (x, y, z) => this.engine.world.getBlock(x, y, z),
       structures: () => policy.structures ?? null,
     });
+    // Read the map's columns now, with the room, and not in the first wave.
+    this.engine.solidAt?.columns?.();
     this.api = createApi(this);
     this.stragglers = new Stragglers(policy);
     this.squads = new SquadSystem(this);

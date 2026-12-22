@@ -31,13 +31,13 @@ export const NAV_CELL = 2;
 export const PIT_COST = 12;
 /** Extra cost of scrambling onto a heap of loose rubble higher than a step, and how high that goes. */
 const SCRAMBLE_COST = 60, SCRAMBLE_UP = 3;
-const SIDES = Object.freeze([[1, 0], [-1, 0], [0, 1], [0, -1]]);
 const UNREACHED = 1e9;
 // dx, dz, cost in tenths of a cell.
 const NEIGHBOURS = Object.freeze([[1, 0, 10], [-1, 0, 10], [0, 1, 10], [0, -1, 10], [1, 1, 14], [1, -1, 14], [-1, 1, 14], [-1, -1, 14]]);
 // The same, flat: the field expansion runs hundreds of times a tick.
 const NX = Int8Array.from(NEIGHBOURS, n => n[0]), NZ = Int8Array.from(NEIGHBOURS, n => n[1]), NC = Int8Array.from(NEIGHBOURS, n => n[2]);
-export const fluid = id => (FLUID_BLOCKS?.has ? FLUID_BLOCKS.has(id) : Array.isArray(FLUID_BLOCKS) && FLUID_BLOCKS.includes(id));
+const FLUID = Uint8Array.from({ length: 256 }, (_, id) => (FLUID_BLOCKS.has(id) ? 1 : 0));
+export const fluid = id => FLUID[id] === 1;
 
 function standable(solid, x, y, z, clear) {
   if (y < 1 || !solid(x, y - 1, z)) return false;
@@ -45,8 +45,30 @@ function standable(solid, x, y, z, clear) {
   return true;
 }
 
+/** 32 levels of an integer column from y0 up as bits: `columns` is the world's SolidColumns, or null for a plain `solid`. */
+function levels(columns, solid, x, z, y0) {
+  if (columns) return columns.window(x, z, y0);
+  let bits = 0;
+  for (let i = 0; i < 32; i++) if (solid(x, y0 + i, z)) bits |= 1 << i;
+  return bits;
+}
+
+/** findFloor over `levels` from `ref - down - 1` up; up + down + clear stays below 32. */
+function floorIn(bits, ref, up, down, clear) {
+  let floors = (bits << 1) & ~bits;
+  for (let i = 1; i < clear; i++) floors &= ~(bits >>> i);
+  // Nothing stands on or below bedrock's own level.
+  const low = down + 1 - ref;
+  if (low >= 0) floors &= low > 30 ? 0 : -2 << low;
+  const above = (floors >>> (down + 1)) & ((2 << up) - 1), below = floors & ((2 << down) - 1);
+  const rise = above ? 31 - Math.clz32(above & -above) : 64, fall = below ? down - 30 + Math.clz32(below) : 64;
+  return rise <= fall ? (above ? ref + rise : -1) : ref - fall;
+}
+
 /** Standable floor level of column (x, z) closest to `ref`, within [ref - down, ref + up]; -1 for none. */
 export function findFloor(solid, x, z, ref, up, down, clear) {
+  const columns = up >= 0 && up + down + clear < 32 ? solid.columns?.() : null;
+  if (columns) return floorIn(columns.window(x, z, ref - down - 1), ref, up, down, clear);
   for (let k = 0, max = Math.max(up, down); k <= max; k++) {
     if (k <= up && standable(solid, x, ref + k, z, clear)) return ref + k;
     if (k > 0 && k <= down && standable(solid, x, ref - k, z, clear)) return ref - k;
@@ -55,12 +77,15 @@ export function findFloor(solid, x, z, ref, up, down, clear) {
 }
 
 class Heap {
-  constructor() { this.ids = []; this.keys = []; }
-  get size() { return this.ids.length; }
+  constructor() { this.ids = new Int32Array(1024); this.keys = new Float64Array(1024); this.size = 0; }
   push(id, key) {
+    if (this.size === this.ids.length) {
+      const ids = new Int32Array(this.size * 2), keys = new Float64Array(this.size * 2);
+      ids.set(this.ids); keys.set(this.keys);
+      this.ids = ids; this.keys = keys;
+    }
     const ids = this.ids, keys = this.keys;
-    let i = ids.length;
-    ids.push(id); keys.push(key);
+    let i = this.size++;
     while (i > 0) {
       const p = (i - 1) >> 1;
       if (keys[p] <= key) break;
@@ -69,21 +94,17 @@ class Heap {
     ids[i] = id; keys[i] = key;
   }
   pop() {
-    const ids = this.ids, keys = this.keys, top = ids[0], topKey = keys[0];
-    const id = ids.pop(), key = keys.pop();
-    const n = ids.length;
-    if (n) {
-      let i = 0;
-      for (;;) {
-        let c = i * 2 + 1;
-        if (c >= n) break;
-        if (c + 1 < n && keys[c + 1] < keys[c]) c++;
-        if (keys[c] >= key) break;
-        ids[i] = ids[c]; keys[i] = keys[c]; i = c;
-      }
-      ids[i] = id; keys[i] = key;
+    const ids = this.ids, keys = this.keys, top = ids[0], n = --this.size;
+    const id = ids[n], key = keys[n];
+    let i = 0;
+    for (;;) {
+      let c = i * 2 + 1;
+      if (c >= n) break;
+      if (c + 1 < n && keys[c + 1] < keys[c]) c++;
+      if (keys[c] >= key) break;
+      ids[i] = ids[c]; keys[i] = keys[c]; i = c;
     }
-    this.topKey = topKey;
+    ids[i] = id; keys[i] = key;
     return top;
   }
 }
@@ -92,6 +113,8 @@ class Heap {
 export class FlowField {
   constructor({ solid, blockAt, structures, loose = null }, cls, region, goal) {
     this.solid = solid;
+    /** Solid levels per column as bits (SolidColumns, shared/world/state.js); null where the world has none. */
+    this.columns = solid.columns?.() ?? null;
     this.blockAt = blockAt;
     this.structures = structures;
     this.loose = loose;
@@ -173,18 +196,19 @@ export class FlowField {
    */
   _pit(id, x, z, h) {
     if (this.pits[id]) return this.pits[id] - 1;
+    const { columns, solid } = this;
     let depth = 0;
-    const { solid } = this;
-    if (!solid(x, h + 5, z) && !solid(x, h + 8, z)) {
-      for (const rise of [1, 2, 3]) {
-        let open = 0;
-        for (const [dx, dz] of SIDES) {
-          let wall = false;
-          for (let r = 2; r <= 8 && !wall; r += 2) wall = solid(x + dx * r, h + rise, z + dz * r);
-          if (!wall && ++open > 1) return (this.pits[id] = depth + 1) - 1;
-        }
-        depth++;
+    if (!(levels(columns, solid, x, z, h) & 0b100100000)) {
+      // Levels with a wall on every side looked at so far, and on all but one.
+      let all = 7, most = 7;
+      for (let side = 0; side < 4 && most; side++) {
+        const dx = side < 2 ? 2 - side * 4 : 0, dz = side < 2 ? 0 : 10 - side * 4;
+        let wall = 0;
+        for (let r = 1; r <= 4 && (wall & most) !== most; r++) wall |= levels(columns, solid, x + dx * r, z + dz * r, h + 1);
+        most &= all | wall;
+        all &= wall;
       }
+      depth = most & 1 ? most & 2 ? most & 4 ? 3 : 2 : 1 : 0;
     }
     return (this.pits[id] = depth + 1) - 1;
   }
@@ -192,7 +216,7 @@ export class FlowField {
   /** Expand up to `budget` cells. Returns true once the field is complete. */
   step(budget) {
     if (this.done) return true;
-    const { solid, cls, heap } = this;
+    const { solid, columns, cls, heap } = this, { clear, drop, stepUp } = cls, up = stepUp * 2;
     const structures = this.structures() ?? null;
     for (let n = 0; n < budget; n++) {
       if (!heap.size) { this.done = true; return true; }
@@ -217,15 +241,15 @@ export class FlowField {
           extra = wall;
         } else {
           // The unit walks neighbour -> here: it may drop `drop` and climb `stepUp` per metre.
-          nh = findFloor(solid, nx, nz, h, cls.drop, cls.stepUp * 2, cls.clear);
-          const mh = nh < 0 ? -1 : findFloor(solid, mx, mz, nh, cls.stepUp, cls.drop, cls.clear);
+          nh = floorIn(levels(columns, solid, nx, nz, h - up - 1), h, drop, up, clear);
+          const mh = nh < 0 ? -1 : floorIn(levels(columns, solid, mx, mz, nh - drop - 1), nh, stepUp, drop, clear);
           if (mh < 0) {
             // Another cell behind a rammed one would make it a tunnel.
             if (this.rammed[id] || !this._rams(mx, mz, nx, nz, h)) continue;
             nh = h;
             rammed = 1;
             extra += cls.ram;
-          } else if (h - mh > cls.stepUp) {
+          } else if (h - mh > stepUp) {
             // A heap of rubble plugs the way: bodies scramble over it.
             if (h - mh > SCRAMBLE_UP || !this.loose?.(cx, h - 1, cz)) continue;
             extra += SCRAMBLE_COST;

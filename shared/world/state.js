@@ -43,6 +43,56 @@ function pristineBytes(pristine, dimensions, shapes = null) {
 }
 const RING = [...MAP_SPAWN_ANCHORS.foundry.fun.slice(0, 8), [64, 48]];
 
+/**
+ * Which levels of a column are solid, one bit each: a floor search reads 32 levels at once instead of voxel by
+ * voxel. Reads all of `blocks` once; the world's writers keep it current through `set`.
+ */
+class SolidColumns {
+  constructor(blocks, { sx, sy, sz }, getBlock) {
+    this.sx = sx; this.sy = sy; this.sz = sz;
+    this.getBlock = getBlock;
+    // The last word of a column stays 0: air above the map.
+    this.stride = (sy + 31 >> 5) + 1;
+    const { stride } = this, words = this.words = new Uint32Array(sx * sz * stride), solid = Uint8Array.from({ length: 256 }, (_, id) => (isSolidBlock(id) ? 1 : 0));
+    for (let y = 0, i = 0; y < sy; y++) {
+      const bit = 1 << (y & 31);
+      for (let at = y >> 5; at < words.length; at += stride, i++) if (solid[blocks[i]]) words[at] |= bit;
+    }
+  }
+
+  set(x, y, z, solid) {
+    const at = (z * this.sx + x) * this.stride + (y >> 5), bit = 1 << (y & 31);
+    if (solid) this.words[at] |= bit; else this.words[at] &= ~bit;
+  }
+
+  /** Levels y0 .. y0 + 31 of an integer column as bits, y0 in bit 0. */
+  window(x, z, y0) {
+    if (y0 < 0 || x < 0 || z < 0 || x >= this.sx || z >= this.sz) {
+      let bits = 0;
+      for (let i = 0; i < 32; i++) if (isSolidBlock(this.getBlock(x, y0 + i, z))) bits |= 1 << i;
+      return bits;
+    }
+    if (y0 >= this.sy) return 0;
+    const at = (z * this.sx + x) * this.stride + (y0 >> 5), shift = y0 & 31;
+    return shift ? (this.words[at] >>> shift) | (this.words[at + 1] << (32 - shift)) : this.words[at] | 0;
+  }
+
+  /** The highest solid level at or below y in an integer column, -1 (bedrock) at the least. */
+  topBelow(x, z, y) {
+    if (y < 0) return -1;
+    if (x < 0 || z < 0 || x >= this.sx || z >= this.sz) {
+      while (y >= 0 && !isSolidBlock(this.getBlock(x, y, z))) y--;
+      return y;
+    }
+    if (y >= this.sy) y = this.sy - 1;
+    const at = (z * this.sx + x) * this.stride;
+    let w = y >> 5, bits = this.words[at + w] << (31 - (y & 31));
+    if (bits) return y - Math.clz32(bits);
+    while (--w >= 0) if ((bits = this.words[at + w])) return w * 32 + 31 - Math.clz32(bits);
+    return -1;
+  }
+}
+
 export function createStateApi(
   blocks,
   heights,
@@ -108,6 +158,9 @@ export function createStateApi(
   // or null. Derived on first use, once per template; the view reads the live
   // voxels. Getters carry it as .groundField().
   let ground;
+  // Built on first use (an Invasion room's unit navigation), then kept current by the two writers of `blocks`.
+  let solids = null;
+  const solidColumns = () => (solids ??= new SolidColumns(blocks, dimensions, world.getBlock));
   const groundView = (field) => (field ? new GroundField(field, world.getBlock, shapeAt) : null);
   const groundField = () => (ground !== undefined ? ground
     : (ground = groundView(pristine ? templateGroundField(mapId, pristine, dimensions, pristineShapes) : null)));
@@ -183,6 +236,7 @@ export function createStateApi(
       if (before === value && !reshaped) return true;
       const wasAir = before === AIR;
       blocks[index] = value;
+      solids?.set(x, y, z, isSolidBlock(blocks[index]));
       trackDivergence(index);
       mutations++;
       if (before !== value && world.onBlockChange) world.onBlockChange(x, y, z, before, value);
@@ -215,6 +269,7 @@ export function createStateApi(
       shapes.set(index, shape);
       columns?.set(index, shape);
       blocks[index] = material;
+      solids?.set(x, y, z, isSolidBlock(blocks[index]));
       trackDivergence(index);
       mutations++;
       if (before !== material && world.onBlockChange) world.onBlockChange(x, y, z, before, material);
@@ -326,6 +381,7 @@ export function createStateApi(
   world.getBlock.hasShapes = () => shapes.size > 0;
   world.getBlock.shapesIn = shapesIn;
   world.getBlock.groundField = groundField;
+  world.getBlock.solidColumns = solidColumns;
   return world;
 }
 

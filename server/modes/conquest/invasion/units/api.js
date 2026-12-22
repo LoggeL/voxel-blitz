@@ -120,7 +120,7 @@ export function createApi(system) {
   };
   const kit = {
     system, policy, engine, api,
-    solidAt: (x, y, z) => engine.solidAt(x, y, z),
+    solidAt: Object.assign((x, y, z) => engine.solidAt(x, y, z), { columns: () => engine.solidAt.columns?.() ?? null }),
     structures: () => policy.structures,
   };
   for (const install of [installGround, installTargets, installParts, installMarch, installDamage, installOrdnance, installMotions, installFlight]) install(kit);

@@ -44,7 +44,7 @@ import { parseVehicleAction } from './protocol/admission.js';
 import { ProjectileSystem } from './sim/projectiles.js';
 import { createSimulationContexts } from './sim/context.js';
 import { StructureSystem } from './sim/structure.js';
-import { ChangedBlocks } from './sim/changed-blocks.js';
+import { ChangedBlocks, ChangeStamps } from './sim/changed-blocks.js';
 import { CHAOS_CASH_RULES, TRAINING_AMMO_RULES } from '../shared/powerups.js';
 import { findChaosCashSites } from '../shared/chaos-cash-sites.js';
 import { PowerupSystem } from './sim/powerups.js';
@@ -125,6 +125,8 @@ export class GameEngine {
     // Resolve the current world's reader once per ray, not once per cell.
     // Custom worlds and filtered predicates still use their own solidity test.
     this.solidAt.rayPredicate = () => this.world.getBlock?.solidVoxel;
+    // Whole columns of solid levels as bits (SolidColumns, shared/world/state.js), or null for ad-hoc worlds.
+    this.solidAt.columns = () => this.world.getBlock?.solidColumns?.() ?? null;
     // Shaped cells travel with the getter (shared/world/voxel-shapes.js). Set on this
     // closure itself: bots capture `solidAt` once. Ad-hoc worlds may lack shapes.
     this.solidAt.shapeAt = (x, y, z) => this.world.shapeAt?.(x, y, z) ?? null;
@@ -164,6 +166,10 @@ export class GameEngine {
     // Bounded [revision, voxel index] log of recent deltas: lets terrain watchers
     // locate a voxel that changed twice (rubble landing in a crater) without a rebuild.
     this.blockJournal = [];
+    /** Which patches of columns changed last, and when (see revisionNear); one grid per map size. */
+    this.changeStamps = null;
+    /** The last revision in the stamps, and the last one that bypassed them (a world restore). */
+    this.stampedRevision = this.unlocatedRevision = 0;
     const genericSpawns = Array.isArray(this.mapMeta?.spawns?.fun)
       ? this.mapMeta.spawns.fun
       : [];
@@ -866,6 +872,12 @@ export class GameEngine {
     }
   }
 
+  /** blockRevision of the last change within `reach` metres of (x, z), rounded up to whole patches, or of the last one nobody located. */
+  revisionNear(x, z, reach) {
+    if (this.blockRevision !== this.stampedRevision) this.stampedRevision = this.unlocatedRevision = this.blockRevision;
+    return Math.max(this.unlocatedRevision, this.changeStamps?.near(x, z, reach) ?? 0);
+  }
+
   /** The wire delta `{ i, v, s? }` and the watchers' journal for one changed cell. */
   recordBlockChange(x, y, z, value) {
     const { sx: SX, sy: SY, sz: SZ } = worldDimensions(this.world);
@@ -876,7 +888,10 @@ export class GameEngine {
     // `s` is the shape after the change; without it the cell is a full block or air.
     const shape = this.world.shapeAt?.(x, y, z);
     this.tickBlocks.push(shapeHasMaterial(shape, value) ? { i, v: value, s: shape.code } : { i, v: value });
-    this.blockRevision++;
+    if (this.blockRevision !== this.stampedRevision) this.unlocatedRevision = this.blockRevision;
+    this.stampedRevision = ++this.blockRevision;
+    if (this.changeStamps?.key !== SX * 4096 + SZ) this.changeStamps = Object.assign(new ChangeStamps(SX, SZ), { key: SX * 4096 + SZ });
+    this.changeStamps.note(x, z, this.blockRevision);
     this.blockJournal.push(this.blockRevision, i);
     if (this.blockJournal.length > 16384) this.blockJournal.splice(0, 8192);
   }
