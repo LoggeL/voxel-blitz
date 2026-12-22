@@ -139,14 +139,18 @@ export function create(ctx) {
       for (let i = 0; i < CELLS; i++) for (let j = 0; j < CELLS; j++) if ((from || 4) >> j & 1 && Math.abs(i - j) <= reach) mask |= 1 << i;
       d.burning = mask;
     }
+    // The skin chars before it is gone.
+    const burn = unit.burn ??= new Float32Array(unit.type.parts.length);
+    for (let i = 0; i < CELLS; i++) if (mask >> i & 1) { const part = unit.type.index.get(`cell${i + 1}`); burn[part] = Math.min(1.5, burn[part] + dt * 0.26); }
     if (flames > 0 || !mask) return;
     flames = 0.05;
     for (let i = 0; i < CELLS; i++) {
       if (!(mask >> i & 1)) continue;
       const at = onSkin(unit, i, 0.4), v = [(unit.vx || 0) * 0.5, 2 + (unit.vy || 0) * 0.5, (unit.vz || 0) * 0.5];
-      ctx.fx.emit('fire', at, { count: 3, scale: 5.4, jitter: 1.8, life: 1.7, speed: 1.6, velocity: v });
-      if (Math.random() < 0.5) ctx.fx.emit('fire', onSkin(unit, i, 0.2), { count: 2, scale: 3.4, jitter: 1, life: 1.4, velocity: v });
-      if (Math.random() < 0.4) ctx.fx.emit('smokeColumn', [at[0], at[1] + 3, at[2]], { count: 1, scale: 1.5, life: 0.6, velocity: v });
+      // Black smoke behind it, or nothing of the fire would show against a bright sky.
+      ctx.fx.emit('smoke', [at[0], at[1] + 2, at[2]], { count: 1, scale: 4.6, life: 1.1, speed: 2.2, velocity: v, ...SOOT, alpha: 1.2 });
+      ctx.fx.emit('fire', at, { count: 4, scale: 8.5, jitter: 2, life: 1.8, speed: 1.6, velocity: v });
+      ctx.fx.emit('fire', onSkin(unit, i, 0.2), { count: 2, scale: 5, jitter: 1, life: 1.5, velocity: v });
       if (Math.random() < 0.7) ctx.fx.emit('ember', at, { count: 3, scale: 2.4, jitter: 3, velocity: v });
     }
   }

@@ -49,7 +49,7 @@ export const PARTS = freeze({
   /** Port is -X, starboard +X. */
   engines: list({ id: 'enginePF', x: -10.6, y: 9.2, z: -13 }, { id: 'enginePA', x: -10.4, y: 9.2, z: 13.5 },
     { id: 'engineSF', x: 10.6, y: 9.2, z: -13 }, { id: 'engineSA', x: 10.4, y: 9.2, z: 13.5 }),
-  lamps: list({ id: 'lampBow', x: 0, y: 5.2, z: -27 }, { id: 'lampStern', x: 0, y: 4.6, z: 25.5 }),
+  lamps: list({ id: 'lampBow', x: 0, y: 5.2, z: -27 }, { id: 'lampAft', x: 0, y: 4.6, z: 25.5 }),
   rack: freeze({ id: 'rack', x: 0, y: 4.2, z: 14 }),
   gondola: freeze({ id: 'gondola', x: 0, y: 3.6, z: -16 }),
   /** Where the bells hang, front to back; they are dropped in this order. */

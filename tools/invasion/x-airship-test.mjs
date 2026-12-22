@@ -104,7 +104,7 @@ policy.extras.get = id => (id === 'overkill' ? { trick: (who, name) => tricks.pu
   ok(!shine(4), 'a roof keeps the light off');
   for (const cell of roof) world.setBlock(...cell);
   ok(shine(4) && units.marked.get('h1') === AIRSHIP.mark.nearer, 'without one he is marked, and the Choir looks his way');
-  debug('lampBow'); debug('lampStern'); rows.length = 0; units.marked.clear();
+  debug('lampBow'); debug('lampAft'); rows.length = 0; units.marked.clear();
   mod.ship.lamps.tick(0, true);
   step(60);
   eq(mod.snapshot().l.filter((_, i) => i % 3 === 2), [-1, -1], 'shot out');

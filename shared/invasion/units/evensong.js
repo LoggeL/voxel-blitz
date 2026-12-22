@@ -46,7 +46,7 @@ export default Object.freeze({
   ownWreck: true,
   wallDps: 0,
   zones: Object.freeze([
-    ...PARTS.engines.map(e => around(e, 1.25, 1.35, 2.3, { hp: 520, weak: 1.5 })),
+    ...PARTS.engines.map(e => around(e, 1.25, 1.35, 2.3, { hp: 760, weak: 1.5 })),
     ...PARTS.lamps.map(l => around(l, 1.05, 1.05, 1.05, { hp: 130 })),
     around(PARTS.gondola, 2.3, 1.5, 5.4, { hp: 1000 }),
     // The bells are only bare while it drops them (UNIT_STATE.ATTACK).
