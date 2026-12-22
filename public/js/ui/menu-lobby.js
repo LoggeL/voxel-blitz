@@ -23,6 +23,7 @@ import { LobbySettings } from './lobby-settings.js';
 import { isBattlefieldMap } from '../../../shared/world/battlefields.js';
 import { normalizeModeId, mapForMode } from '../../../shared/modes.js';
 import { MAX_BOTS, modeAllowsBots } from '../../../shared/lobby-limits.js';
+import { recordRows } from '../../../shared/invasion/extras/encore.js';
 import { LobbyRoster } from './lobby-roster.js';
 import { CrossfadeImage } from './crossfade-image.js';
 import {
@@ -128,7 +129,13 @@ export class MenuLobbyController {
     const invasionButton = el('button', 'vb-btn vb-invasion-btn', invasionBox, 'invasion-btn');
     invasionButton.type = 'button';
     invasionButton.textContent = 'INVASION';
-    el('div', 'vb-action-hint', invasionBox).textContent = 'CO-OP PVE · BUILD WALLS AND HOLD THE LINE AGAINST THE IRON CHOIR';
+    const invasionHint = el('div', 'vb-action-hint', invasionBox);
+    invasionHint.textContent = 'CO-OP PVE · BUILD WALLS AND HOLD THE LINE AGAINST THE IRON CHOIR';
+    // The furthest wave of this career, as soon as the profile is here (ui/career-store.js announceCareer).
+    window.addEventListener('vb-career-change', event => {
+      const [best] = recordRows(event.detail?.invasion?.best);
+      if (best) invasionHint.textContent = `CO-OP PVE AGAINST THE IRON CHOIR · YOUR BEST: WAVE ${best.wave}, ${best.text}`;
+    });
 
     const createBox = el('div', 'vb-create-box', actionsBox);
     const createLobbyButton = el(

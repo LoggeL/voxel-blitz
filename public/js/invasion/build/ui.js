@@ -188,7 +188,7 @@ export function createUi(handlers, touch) {
       document.body.classList.remove('invb-building', 'invb-targeting');
     },
     /**
-     * vm: { mode, supply, kind, row, calls: {[id]: {cost, waitMs, cooldownMs}}, target, keys,
+     * vm: { mode, supply, kind, row, costs: {[kind]: price} | null (under a doctrine), calls: {[id]: {cost, waitMs, cooldownMs}}, target, keys,
      *       verdict: {text, ok} | null, card: {name, stage, hp, maxHp, cost, refund, sell, reach, mending, slow, standard,
      *              mods: [{name, text, cost, state}] | null} | null,
      *       order: {cost, count, key} | null (repair and rebuild the whole line) }
@@ -213,12 +213,13 @@ export function createUi(handlers, touch) {
       setHidden(buildRow, !building);
       if (building) {
         kinds.forEach((s, i) => {
-          const def = BUILD_CATALOG[s.id];
+          const def = BUILD_CATALOG[s.id], cost = vm.costs?.[s.id] ?? def.cost;
           setText(s.key, vm.keys.slots[i] ?? '');
-          setText(s.cost, num(def.cost));
+          setText(s.cost, num(cost));
+          setData(s.node, 'deal', cost < def.cost ? 'cheap' : cost > def.cost ? 'dear' : '');
           if (def.cap) setText(s.label, `${SHORT_NAMES[s.id] ?? def.name} ${vm.caps?.[s.id] ?? 0}/${def.cap}`);
           setData(s.node, 'selected', s.id === vm.kind ? '1' : '0');
-          setData(s.node, 'poor', vm.supply < def.cost || (def.cap && vm.caps?.[s.id] >= def.cap) ? '1' : '0');
+          setData(s.node, 'poor', vm.supply < cost || (def.cap && vm.caps?.[s.id] >= def.cap) ? '1' : '0');
           if (touch && s.id === vm.kind && s.node.dataset.seen !== '1') s.node.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
           setData(s.node, 'seen', s.id === vm.kind ? '1' : '0');
         });

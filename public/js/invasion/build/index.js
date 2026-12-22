@@ -19,7 +19,8 @@
  * buy, build). Slots 5..10 are unused on foot in Conquest; while the mode is open this module takes
  * its keys in the capture phase, so weapons, lean and prone do not see them.
  */
-import { BUILD_CATALOG, BUILD_KINDS, buildFootprint } from '../../../../shared/invasion/build.js';
+import { BUILD_CATALOG, BUILD_KINDS, buildFootprint, buildPrice, isGun } from '../../../../shared/invasion/build.js';
+import { doctrineTerms, encoreOf } from '../../../../shared/invasion/extras/encore.js';
 import { SUPPORT_CALLS } from '../../../../shared/invasion/rules.js';
 import { TOWER_MODS } from '../../../../shared/invasion/tower-mods.js';
 import { formatInvasionAction } from '../../../../shared/invasion/actions.js';
@@ -80,12 +81,18 @@ export function create(ctx) {
   const send = action => ctx.act(formatInvasionAction(action));
   const supply = () => ctx.state?.supply ?? 0;
   const now = () => performance.now();
+  /** What the team's doctrine does to prices and limits (extras/encore), or null. */
+  const terms = () => doctrineTerms(encoreOf(ctx.state)?.doctrine);
+  const laneOf = n => ctx.mapMeta?.invasion?.lines?.find(l => l.n === n)?.post?.z ?? null;
+  const priceOf = (id, z = null) => buildPrice(id, terms(), z, laneOf(ctx.state?.front));
+  /** Share of the catalog's price that went into a standing structure. */
+  const rateOf = r => (r[14] ? 1 : buildPrice(r[1], terms(), r[5], laneOf(r[2])) / (BUILD_CATALOG[r[1]]?.cost || 1));
   const callRow = id => {
-    const wire = ctx.state?.calls?.[id], rule = SUPPORT_CALLS[id];
+    const wire = ctx.state?.calls?.[id], rule = SUPPORT_CALLS[id], cooldownMs = rule.cooldownMs * (terms()?.callPace ?? 1);
     const clock = serverNow ? serverNow + (now() - serverAt) : 0;
     const readyAt = wire?.readyAt ?? 0;
-    return { cost: wire?.cost ?? rule.cost, cooldownMs: rule.cooldownMs,
-      waitMs: clock && readyAt > clock ? Math.min(rule.cooldownMs, readyAt - clock) : 0 };
+    return { cost: wire?.cost ?? rule.cost, cooldownMs,
+      waitMs: clock && readyAt > clock ? Math.min(cooldownMs, readyAt - clock) : 0 };
   };
   const frontZone = () => {
     const state = ctx.state, line = ctx.mapMeta?.invasion?.lines?.find(l => l.n === state?.front);
@@ -153,7 +160,7 @@ export function create(ctx) {
     if (!focus || mode !== 'build') return;
     if (focus[10] > 0) { ui.toast(reasonText('building'), now()); return; }
     if (focus[12] > 0) return;
-    if (repairCostOf(focus) <= 0) { ui.toast(reasonText('full'), now()); return; }
+    if (repairCostOf(focus, rateOf(focus)) <= 0) { ui.toast(reasonText('full'), now()); return; }
     send({ type: 'repair', id: focus[0] });
   }
 
@@ -372,6 +379,10 @@ export function create(ctx) {
     let anchor = anchorFromAim(hit, origin, dir, (x, y, z) => solid(x, y, z) && !cells.owned.has(cellKey(x, y, z)));
     const zone = frontZone();
     const env = { block: ctx.getBlock, solid, zones: zone ? [zone] : [], occupied, bodies: bodies(), reserved: deployPoints(), entries: frontEntries(), count: countOf };
+    if (terms()) {
+      env.price = priceOf;
+      if (terms().towers) env.towers = { left: terms().towers - rows.reduce((n, r) => n + (r[2] === ctx.state?.front && r[9] < 3 && !r[14] && isGun(r[1]) ? 1 : 0), 0) };
+    }
     if (drag) {
       plan = planDrag(drag, anchor, { supply: supply(), env, player: ctx.player.pos });
       return;
@@ -451,6 +462,8 @@ export function create(ctx) {
     for (const id of CALL_IDS) calls[id] = callRow(id);
     const caps = {};
     for (const id of BUILD_KINDS) if (BUILD_CATALOG[id].cap) caps[id] = countOf(id);
+    // The bar quotes the price of the spot in view: the lane of OPEN HOUSE is cheaper than the rest.
+    const costs = terms() ? Object.fromEntries(BUILD_KINDS.map(id => [id, priceOf(id, plan?.segs[0]?.cell.z ?? null)])) : null;
     const whole = rebuildable();
     const order = whole ? { cost: whole.cost, count: whole.patches + whole.rows.length, key: touch ? '' : mode === 'build' ? bindingLabel('quickMelee', bindings) : keys.build } : null;
     let verdict = null, card = null, hints = null;
@@ -459,7 +472,7 @@ export function create(ctx) {
         const reach = workReach(focus);
         card = { mods: modulesOf(focus, supply(), reach), standard: !!focus[14], name: BUILD_CATALOG[focus[1]]?.name ?? String(focus[1]).toUpperCase(), stage: focus[9], hp: focus[7], maxHp: focus[8],
           building: focus[10] > 0, mending: focus[12] || 0, slow: ctx.state?.phase === 'assault',
-          cost: repairCostOf(focus), refund: refundOf(focus), reach,
+          cost: repairCostOf(focus, rateOf(focus)), refund: refundOf(focus, rateOf(focus)), reach,
           sell: sellHold ? Math.min(1, (now() - sellHold.since) / SELL_HOLD_MS) : 0 };
       }
       if (plan) {
@@ -483,7 +496,7 @@ export function create(ctx) {
         ? [['LMB', target.center ? 'CONFIRM' : 'SET TARGET'], [`${bindingLabel('reload', bindings)} / WHEEL`, 'TURN'], ['RMB', target.center ? 'BACK' : 'CANCEL']]
         : [['LMB', 'CALL IN'], ['RMB', 'CANCEL']];
     }
-    return { mode, supply: supply(), kind, row, calls, caps, target: target?.id ?? null, keys, verdict, card, hints, order };
+    return { mode, supply: supply(), kind, row, calls, caps, costs, target: target?.id ?? null, keys, verdict, card, hints, order };
   }
 
   return {

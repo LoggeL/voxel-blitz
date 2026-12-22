@@ -86,7 +86,8 @@ export class RadioTriggers {
     if (next.phase === 'build' && prev.phase === 'assault') {
       const coming = next.wave + 1;
       this.queue.drop(entry => entry.id.startsWith('wave.') || entry.id === 'breach' || entry.id.startsWith('post.'));
-      this.say('wave.clear', { key: `clear:${next.wave}`, vars: { wave: next.wave } });
+      // After the last wave the radio has a better question (encore.ask).
+      if (!askedForEncore(state)) this.say('wave.clear', { key: `clear:${next.wave}`, vars: { wave: next.wave } });
       if (coming <= next.waves) this._intel(coming);
     }
     if (next.phase === 'build' && Number.isFinite(serverNow) && Number.isFinite(state.phaseEndsAt) && !askedForEncore(state)) {

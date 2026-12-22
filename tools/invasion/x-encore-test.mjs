@@ -17,6 +17,10 @@ import { mulberry32 } from '../../shared/noise.js';
 import { DOCTRINES, DOCTRINE_IDS, ENCORE, NO_DOCTRINE, RECORD_KEYS, doctrineTerms, drawDoctrines, encoreWave, recordRows } from '../../shared/invasion/extras/encore.js';
 import { bannersFor, linesModel, readyModel, waveModel } from '../../public/js/invasion/hud/model.js';
 import { reportModel } from '../../public/js/invasion/report/model.js';
+import { recordModel, voteModel } from '../../public/js/invasion/extras/encore/model.js';
+import { RadioTriggers } from '../../public/js/invasion/radio/triggers.js';
+import { RadioQueue } from '../../public/js/invasion/radio/queue.js';
+import * as sounds from '../../public/js/invasion/audio/extras/encore.js';
 
 let checks = 0;
 const ok = (value, message) => { assert.ok(value, message); checks++; };
@@ -300,6 +304,38 @@ function twelve(players = ['p1']) {
   eq(bannersFor(['wave', 15, 'assault'], { ...base, ...on, wave: 15, waveName: 'TWO ABBOTS' })[0].title, 'WAVE 15 \u00b7 ENCORE');
   eq(reportModel({ waves: 12, survived: 14, units: {}, best: null }).wavesText, '14');
   eq(reportModel({ waves: 12, survived: 9, units: {}, best: null }).wavesText, '9 / 12');
+
+  const players = [{ id: 'p1', name: 'Ada' }, { id: 'p2', name: 'Bo' }, { id: 'bot1', name: 'Bot', bot: true }];
+  const view = (vote, over = {}) => voteModel({ ...base, phase: 'build', wave: 0, ...over, x: { encore: { vote } } }, { selfId: 'p1', players, nowMs: 10000 });
+  const cards = view({ kind: 'doctrine', options: ['scrap', 'glass', 'night', 'none'], endsAt: 14200, votes: [['p2', 1]] });
+  eq([cards.cards.length, cards.none.option, cards.seconds, cards.urgent, cards.of, cards.mine], [3, 'none', 5, true, 2, null], 'three cards and the plain game, bots do not vote');
+  eq(cards.cards.map(card => [card.code, card.votes, card.who.join()]), [['ArrowLeft', 0, ''], ['ArrowDown', 1, 'BO'], ['ArrowRight', 0, '']]);
+  const two = view({ kind: 'encore', options: ['encore', 'home'], endsAt: 30000, votes: [['p1', 0]], next: 'RUSH HOUR' }, { wave: 12 });
+  eq([two.cards.map(card => card.option), two.mine.option, two.cards[1].up], [['home', 'encore'], 'encore', 'WAVE 13: RUSH HOUR']);
+  const done = { difficulty: 'veteran', report: { survived: 14 }, x: { encore: { team: 2 } } };
+  eq([recordModel(done, { 'veteran-2': 12 }).fresh, recordModel(done, { 'veteran-2': 14 }).fresh, recordModel(done, {}).detail], [true, false, 'VETERAN \u00b7 TWO \u00b7 WAVE 14']);
+
+  // The radio asks, does not count the seconds of the vote as a wave, and does not mourn a finished encore.
+  const said = [], queue = new RadioQueue({ rand: () => 0 }), radio = new RadioTriggers(queue), say = radio.say.bind(radio);
+  radio.say = (id, options) => { said.push(id); return say(id, options); };
+  const st = (over, x) => ({ ...base, lines: [{ n: 5, name: 'KEEP', state: 'held' }], ...over, x: { encore: x } });
+  radio.onState(st({ phase: 'assault', wave: 12 }, {}), 0);
+  radio.onFx(['x_encore_vote', 1, 20000]);
+  radio.onState(st({ phase: 'build', wave: 12, phaseEndsAt: 9000 }, { won: true, vote: { kind: 'encore' } }), 1000);
+  ok(said.includes('encore.ask') && !said.includes('wave.soon'), `the radio at the vote: ${said}`);
+  radio.onState(st({ phase: 'assault', wave: 13 }, { won: true, on: true }), 60000);
+  radio.onState(st({ phase: 'victory', wave: 13 }, { won: true, on: true }), 90000);
+  ok(said.includes('encore.wave') && said.includes('encore.held') && !said.includes('victory'), `and after it: ${said}`);
+
+  // Every recipe builds with numbers a browser accepts.
+  const good = o => { for (const [key, value] of Object.entries(o)) if (typeof value === 'number') assert.ok(Number.isFinite(value) && (key === 'detune' || value >= 0), `${key} ${value}`); };
+  for (const [name, recipe] of Object.entries(sounds)) {
+    let voices = 0;
+    const param = {}, note = o => { good(o); assert.ok(o.f > 0 && o.peak > 0); voices++; return { frequency: param, filter: { frequency: param } }; };
+    const kit = { t0: 0, random: () => 0.5, rnd: (a, b) => (a + b) / 2, tone: note, noise: note, lfo: (_, o) => good(o), filter: () => ({ frequency: param }) };
+    recipe(4)(kit);
+    ok(name.startsWith('encore') && voices > 0 && voices < 90, `${name}: ${voices} voices`);
+  }
 }
 console.log(`invasion x-encore: ${checks} checks passed`);
 process.exit(0);
