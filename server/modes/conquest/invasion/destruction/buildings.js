@@ -2,6 +2,7 @@
 // Anything tall and slim falls over instead, always toward the side whose feet are gone: the same rule as the
 // engine's own load check, so a tower is felled like a tree, by cutting it on the side it should fall to.
 import { AIR } from '../../../../../shared/world/blocks.js';
+import { KeySet } from '../../../../sim/key-set.js';
 import { pack } from '../../../../sim/structure-field.js';
 import { clamp, isBuilding, isGround, round1, solid } from './materials.js';
 
@@ -15,6 +16,8 @@ export const BUILDING_RULES = Object.freeze({
 export function createBuildings(site) {
   const { engine, block, templateBlock, owned, edit, fx } = site;
   const rules = BUILDING_RULES;
+  /** Packed cell -> its house in the template, null where the masonry is too large to be one. */
+  const houses = new Map(), walked = new KeySet(12);
   let checks = [], fallen = new Set(), checkAt = 0, collapseAt = 0, roofAt = 0;
 
   /** Look at the buildings around (x, y, z) in a moment. `by` gets the credit when one comes down. */
@@ -28,24 +31,36 @@ export function createBuildings(site) {
     checks.push({ x, y, z, radius, by, at: engine.now + rules.delayMs, first: true });
   }
 
-  /** The template's connected building cells through (x, y, z), or null when it is too large to be a house. */
-  function componentAt(x, y, z, visited) {
-    const cells = [[x, y, z]];
-    visited.add(pack(x, y, z));
-    let big = false;
-    for (let i = 0; i < cells.length; i++) {
-      const [px, py, pz] = cells[i];
+  /**
+   * The template's connected building through (x, y, z), or null when it is too large to be a house. The template
+   * never changes, so every house is walked once: `cells` are packed keys, `feet` those that stand on the ground
+   * and carry something (a floor slab holds nothing up), `box` is [x0, y0, z0, x1, y1, z1].
+   */
+  function houseAt(key) {
+    const known = houses.get(key);
+    if (known !== undefined) return known;
+    const cells = walked.clear(), feet = [], box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    cells.add(key);
+    let big = false, id = key;
+    for (let i = 0; i < cells.size && !big; i++) {
+      const at = cells.list[i], x = at & 1023, y = at >> 20, z = (at >> 10) & 1023;
+      if (at < id) id = at;
+      box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.min(box[2], z);
+      box[3] = Math.max(box[3], x); box[4] = Math.max(box[4], y); box[5] = Math.max(box[5], z);
+      if (isGround(templateBlock(x, y - 1, z)) && isBuilding(templateBlock(x, y + 1, z)) && isBuilding(templateBlock(x, y + 2, z))) feet.push(at);
       for (let k = 0; k < 6; k++) {
-        const nx = px + (k === 0) - (k === 1), ny = py + (k === 2) - (k === 3), nz = pz + (k === 4) - (k === 5);
-        if (nx < 0 || ny < 1 || nz < 0 || nx > 1023 || nz > 1023) continue;
-        const key = pack(nx, ny, nz);
-        if (visited.has(key) || !isBuilding(templateBlock(nx, ny, nz))) continue;
-        visited.add(key);
-        if (cells.length >= rules.maxCells) { big = true; continue; }
-        cells.push([nx, ny, nz]);
+        const nx = x + (k === 0) - (k === 1), ny = y + (k === 2) - (k === 3), nz = z + (k === 4) - (k === 5);
+        if (nx < 0 || ny < 1 || nz < 0 || nx > 1023 || nz > 1023 || !isBuilding(templateBlock(nx, ny, nz))) continue;
+        const next = pack(nx, ny, nz);
+        // Joined to one that was too large already.
+        if (houses.get(next) === null) { big = true; break; }
+        cells.add(next);
+        if (cells.size > rules.maxCells) { big = true; break; }
       }
     }
-    return big ? null : cells;
+    const house = big ? null : { id, cells: cells.list.slice(0, cells.size), feet, box };
+    for (let i = 0; i < cells.size; i++) houses.set(cells.list[i], house);
+    return house;
   }
 
   /** Which way a tower goes over: from what still stands under it toward what is gone, else toward the hit. */
@@ -57,33 +72,31 @@ export function createBuildings(site) {
     return Math.abs(dx) >= Math.abs(dz) ? [dx < 0 ? -1 : 1, 0] : [0, dz < 0 ? -1 : 1];
   }
 
-  function assess(cells, job) {
-    let base = 0, intact = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    let id = Infinity;
+  function assess({ id, cells, feet, box: [x0, y0, z0, x1, y1, z1] }, job) {
+    if (fallen.has(id)) return false;
+    const base = feet.length;
     // Width of the foot: mill sails and masts far up do not count.
     let bx0 = Infinity, bx1 = -Infinity, bz0 = Infinity, bz1 = -Infinity;
     const gone = { n: 0, x: 0, z: 0 }, left = { n: 0, x: 0, z: 0 };
-    for (const [x, y, z] of cells) {
-      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
-      id = Math.min(id, pack(x, y, z));
-      // Footing: cells on the ground that carry something. A floor slab holds nothing up.
-      if (!isGround(templateBlock(x, y - 1, z)) || !isBuilding(templateBlock(x, y + 1, z)) || !isBuilding(templateBlock(x, y + 2, z))) continue;
-      base++;
+    for (const key of feet) {
+      const x = key & 1023, y = key >> 20, z = (key >> 10) & 1023;
       bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); bz0 = Math.min(bz0, z); bz1 = Math.max(bz1, z);
       // A foot is cut when any of its lowest three blocks is.
       const stands = solid(block(x, y, z)) && solid(block(x, y - 1, z)) && solid(block(x, y + 1, z)) && solid(block(x, y + 2, z));
       const side = stands ? left : gone;
       side.n++; side.x += x + 0.5; side.z += z + 0.5;
-      if (stands) intact++;
     }
-    if (fallen.has(id)) return false;
+    const intact = left.n;
     const height = y1 - y0 + 1, width = Math.max(bx1 - bx0, bz1 - bz0) + 1;
     const tower = height >= rules.tower.height && width <= rules.tower.width && height >= width * rules.tower.slim;
     // Bridges and long ramparts are not houses: the lanes over them must survive shelling.
     if (!tower && (x1 - x0 >= rules.maxSide || z1 - z0 >= rules.maxSide)) return false;
     if (base < (tower ? rules.tower.minBase : rules.minBase)) return false;
     const keys = [];
-    for (const [x, y, z] of cells) if (isBuilding(block(x, y, z)) && !owned(x, y, z)) keys.push(pack(x, y, z));
+    for (const key of cells) {
+      const x = key & 1023, y = key >> 20, z = (key >> 10) & 1023;
+      if (isBuilding(block(x, y, z)) && !owned(x, y, z)) keys.push(key);
+    }
     if (keys.length < 12) return false;
     // It falls when its footing is gone, or when so little of it is left that the shell gives way.
     // A tower also goes when one side of it is cut away: what is left stands too far off its middle.
@@ -111,15 +124,19 @@ export function createBuildings(site) {
   }
 
   function check(job) {
+    // Without a template the live world stands in for it, and that one changes.
+    if (!engine.world.templateBlocks) houses.clear();
     const visited = new Set(), reach = Math.ceil(job.radius + 2);
     const cx = Math.floor(job.x), cy = Math.floor(job.y), cz = Math.floor(job.z);
     let seen = 0;
     for (let y = Math.max(1, cy - 3); y <= cy + 6; y++) {
       for (let z = Math.max(0, cz - reach); z <= cz + reach; z++) {
         for (let x = Math.max(0, cx - reach); x <= cx + reach; x++) {
-          if (visited.has(pack(x, y, z)) || !isBuilding(templateBlock(x, y, z))) continue;
-          const cells = componentAt(x, y, z, visited);
-          if (cells && assess(cells, job)) return true;
+          if (!isBuilding(templateBlock(x, y, z))) continue;
+          const house = houseAt(pack(x, y, z));
+          if (visited.has(house)) continue;
+          visited.add(house);
+          if (house && assess(house, job)) return true;
           if (++seen >= 8) return false;
         }
       }
@@ -163,7 +180,7 @@ export function createBuildings(site) {
 
   return {
     queue, dropRoof,
-    reset() { checks = []; fallen = new Set(); checkAt = 0; collapseAt = 0; roofAt = 0; },
+    reset() { houses.clear(); checks = []; fallen = new Set(); checkAt = 0; collapseAt = 0; roofAt = 0; },
     tick(now) {
       if (!checks.length || now < checkAt || now < collapseAt || site.budget <= 0) return;
       const due = checks.findIndex(c => c.at <= now);

@@ -37,7 +37,7 @@ export const OUTPOST_RULES = Object.freeze({
   /** hp fractions at which plates burn black and breaches start to glow. */
   scorchAt: Object.freeze([0.75, 0.5, 0.25]),
   /** Voxel writes per tick. */
-  editsPerTick: 220,
+  editsPerTick: 120,
   emitMs: 2000,
   changeMs: 200,
   /**
@@ -67,7 +67,7 @@ export const OUTPOST_RULES = Object.freeze({
   /** A failed placement (no site, soldiers in the way) is tried again after this. */
   retryMs: 15000,
   /** Columns the reachability search visits per tick. */
-  floodPerTick: 5000,
+  floodPerTick: 2000, spotsPerTick: 24,
   /** From its end to the main blast that leaves the wreck. */
   wreckDelayMs: 1700,
   /** Damage of a player explosion going off against the hull, by blast key. Unknown keys scale with their radius. */
@@ -214,10 +214,13 @@ export function createOutposts(policy) {
     }
     if (policy.lines.frontLine() !== plan.line) { plan = null; return; }
     if (!plan.ready) { plan.ready = sites.stepFlood(plan.flood); return; }
-    // One side per tick: a site search reads a few thousand columns.
-    const rect = plan.sides.shift();
+    const rect = plan.sides[0];
     if (rect) {
-      const site = sites.findSite(plan.line, rect, plan.flood);
+      plan.search ??= sites.findSite(plan.line, rect, plan.flood);
+      const { done, value: site } = plan.search.next();
+      if (!done) return;
+      plan.search = null;
+      plan.sides.shift();
       if (site) raise(plan.line, rect.side, site);
       else plan.failed = true;
       return;
