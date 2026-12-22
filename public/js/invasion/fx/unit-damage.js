@@ -12,6 +12,7 @@
  * the surface of the unit's solid hit zones, seeded per unit, and go quiet with a zone that was shot off.
  */
 import { isPosed } from '../../../../shared/invasion/extras/bestiary.js';
+import { byLoad } from '../../engine/load-level.js';
 
 export const DAMAGE_FX = Object.freeze({
   stages: Object.freeze([0.66, 0.33, 0.12]),
@@ -136,6 +137,7 @@ export function create(ctx) {
 
   function scan(units, camera) {
     nearest.length = 0;
+    const most = byLoad(DAMAGE_FX.maxUnits, 8, 6, 4);
     const eye = camera.position;
     for (const unit of units.units.values()) {
       if (!unit.present || !unit.type || isPosed(unit.def.id, unit.flags)) continue;
@@ -150,7 +152,7 @@ export function create(ctx) {
       const score = unit.visible ? dist : dist * 1.6 + 8;
       let at = nearest.length;
       while (at > 0 && nearest[at - 1].score > score) at--;
-      if (at >= DAMAGE_FX.maxUnits) continue;
+      if (at >= most) continue;
       let state = states.get(unit);
       if (!state) {
         state = { unit, points: leakPoints(def, unit.seed), stumpPoints: stumpPoints(def), score: 0, lod: 1, stage: 0, stumps: false,
@@ -163,7 +165,7 @@ export function create(ctx) {
       state.stumps = stumps;
       state.lod = 1 - 0.55 * clamp01((dist - 30) / (range - 30));
       nearest.splice(at, 0, state);
-      if (nearest.length > DAMAGE_FX.maxUnits) nearest.pop();
+      if (nearest.length > most) nearest.pop();
     }
   }
 
@@ -323,7 +325,7 @@ export function create(ctx) {
       }
       // The low tier has half the particle pool.
       const tier = Math.min(1, Math.max(0.5, (particles.capacity || 4096) / 4096));
-      let budget = DAMAGE_FX.frameBudget;
+      let budget = byLoad(DAMAGE_FX.frameBudget, 36, 24, 16);
       for (let i = 0; i < nearest.length && budget > 0; i++) {
         const state = nearest[i];
         if (units.units.get(state.unit.n) !== state.unit) { nearest.splice(i--, 1); continue; }

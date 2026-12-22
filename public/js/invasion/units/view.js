@@ -1,10 +1,11 @@
 /**
  * UnitView: renders every Iron Choir unit from `snapshot.units`.
  *
- * One InstancedMesh per part per unit type (unit-type.js, created on first sight of the type). Unit rows are
- * buffered per unit and sampled at the presented server time, so units move as smoothly as remote players.
- * Units outside the camera frustum are neither posed nor uploaded. A dead unit leaves `units` at once and
- * belongs to deaths.js from then on; what shots do to a living one is battle-damage.js.
+ * field.js draws them, one draw per type and level of detail; a type (unit-type.js) is built on first sight. Unit
+ * rows are buffered per unit and sampled at the presented server time, so units move as smoothly as remote players.
+ * Units outside the camera frustum are neither posed nor uploaded, and a far one is posed a few times less often than
+ * it is moved. A dead unit leaves `units` at once and belongs to deaths.js from then on; what shots do to a living
+ * one is battle-damage.js.
  * When a zone with `hp` is destroyed, the model parts listed in the model's `breaks[zoneId]` (default: the part
  * named like the zone) and their children break off as debris and stay hidden; `view.onBreak(unit, zoneId, [x, y, z])`
  * fires for the sparks.
@@ -26,6 +27,8 @@ import * as THREE from '../../vendor/three.module.js';
 import { createUnitMaterial } from './kit.js';
 import { UNIT_MODELS } from './models/index.js';
 import { UnitType, Poser } from './unit-type.js';
+import { UnitField } from './field.js';
+import { byLoad } from '../../engine/load-level.js';
 import { Deaths, ELITE_FLAG } from './deaths.js';
 import { BattleDamage, BATTLE, patchSoot } from './battle-damage.js';
 import { isAscended, decodeUnit, unitIdFor, unitNumber, isUnitId, UNIT_STATE } from '../../../../shared/invasion/wire.js';
@@ -41,7 +44,8 @@ export { UnitType, Poser, ELITE_FLAG };
 const SAMPLES = 12;
 const EXTRAPOLATE_MS = 150;
 const SPAWN_S = 0.7;
-const LOD_FROM = 40, LOD_RATIO = 0.0042;
+/** Seconds between two poses of a unit by distance, for one of a man's size (a tall one looks nearer): moved every frame all the same. */
+const POSE_EVERY = [[28, 0], [50, 1 / 45], [85, 1 / 30], [Infinity, 1 / 20]];
 const TOMBSTONE_MS = 15000;
 const FLASH_S = 0.16;
 
@@ -82,6 +86,7 @@ export class UnitView {
     this.ownWreck = null;
     this.types = new Map();
     this.units = new Map();
+    this.field = new UnitField(this.group);
     this.damage = new BattleDamage(material, this.group);
     this.deaths = new Deaths(this, surfaceAt ?? ((x, y, z, out) => {
       out.y = groundAt ? groundAt(x, y, z) : y;
@@ -98,6 +103,7 @@ export class UnitView {
     this.latest = -Infinity;
     this.now = 0;
     this.clock = 0;
+    this.frame = 0;
     this.stats = { units: 0, visible: 0, dying: 0, wrecks: 0, scrap: 0, bodies: 0, marks: 0, draws: 0 };
     this._scratch = {};
     this._targets = [];
@@ -112,7 +118,7 @@ export class UnitView {
     const model = UNIT_MODELS[def.id];
     if (model) {
       try {
-        type = new UnitType(def, model, this.material, this.group);
+        type = new UnitType(def, model, this.material, this.group, this.field);
         this.onBuild?.(type);
       } catch (error) {
         console.error(`[invasion] model ${def.id} failed to build`, error);
@@ -120,6 +126,15 @@ export class UnitView {
     }
     this.types.set(def.id, type);
     return type;
+  }
+
+  /** Link the programs before the first unit walks into the picture. `target`: what the scene is drawn into, part of the program key. */
+  warm(renderer, scene, camera, target = null) {
+    const previous = renderer.getRenderTarget();
+    renderer.setRenderTarget(target);
+    void renderer.compileAsync(this.group, camera, scene).catch(() => {});
+    renderer.setRenderTarget(previous);
+    this.field.warm(renderer);
   }
 
   ingest(units) {
@@ -140,7 +155,7 @@ export class UnitView {
         rememberUnitName(d.id, def.name);
         unit = { n: d.n, id: d.id, code: d.code, def, scale: d.scale, type: this.typeFor(base), samples: [], seen: true, goneAt: null,
           born: null, state: d.state, stateSince: t, speed: 0, vx: 0, vy: 0, vz: 0, walk: 0, seed: seedOf(d.n), broken: null,
-          marks: null, burn: null, hits: null, hitPart: -1, plates: 0, dist: 0,
+          marks: null, burn: null, hits: null, hitPart: -1, plates: 0, dist: 0, kept: null, poseAt: 0, unposed: 0, posedState: -1, posedParts: 0,
           shotAt: -Infinity, hitAt: -Infinity, data: {}, x: d.x, y: d.y, z: d.z, yaw: d.yaw,
           hp: d.hp, parts: d.parts, aimYaw: wrap(d.aimYaw - d.yaw), aimPitch: d.aimPitch, visible: false, present: false };
         this.units.set(d.n, unit);
@@ -265,8 +280,9 @@ export class UnitView {
     if (!Number.isFinite(rt)) rt = 0;
     this.now = rt;
     const t = (rt / 1000) % 3600;
-    this.uniforms.unitTime.value = t;
-    for (const type of this.types.values()) type?.begin();
+    this.uniforms.unitTime.value = this.field.uniforms.unitTime.value = t;
+    this.frame = (this.frame + 1) % 1e9;
+    this.field.begin(camera);
     if (camera) _frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     this.damage.begin();
     let visible = 0;
@@ -293,30 +309,41 @@ export class UnitView {
       const hold = unit.hold ?? null;
       const u = this._input(unit, hold ? Math.min(rt, hold.at) : rt, dist);
       if (hold && hold.speed != null) u.speed = hold.speed / (unit.scale || 1);
-      if (!hold) stepMotion(unit, u, step);
       let scale = 1, dissolve = 0, boost = 1;
       if (u.age < SPAWN_S) {
         const a = smooth(u.age / SPAWN_S);
         scale = 0.9 + 0.1 * a; dissolve = 1 - a; boost = 1 + 2.5 * (1 - a);
       }
-      type.evaluate(this.poser, u, hold ? (hold.at / 1000) % 3600 : t, unit.x, unit.y, unit.z, unit.yaw, scale * (unit.scale || 1));
+      unit.unposed += step;
+      if (fresh || this.clock >= unit.poseAt || this._startled(unit, u)) {
+        if (!hold) stepMotion(unit, u, Math.min(0.2, unit.unposed));
+        type.evaluate(this.poser, u, hold ? (hold.at / 1000) % 3600 : t, unit.x, unit.y, unit.z, unit.yaw, scale * (unit.scale || 1));
+        const every = this._poseEvery(unit);
+        // Units that came in together take turns.
+        unit.poseAt = every ? this.clock + every * (fresh ? 0.5 + unit.seed : 1) : 0;
+        unit.unposed = 0; unit.posedState = unit.state; unit.posedParts = unit.parts;
+        if (every) unit.kept = type.keep(this.poser, unit.kept, unit.x, unit.y, unit.z, unit.yaw);
+      } else type.carry(this.poser, unit.kept, unit.x, unit.y, unit.z, unit.yaw);
+      type.posed = unit; type.posedAt = this.frame;
       this.damage.resolve(unit, type);
       this._plates(unit, type, fresh);
       // The struck part lights up, the rest of the body only a little.
       const flash = u.hitTime < FLASH_S ? (1 - u.hitTime / FLASH_S) * (type.model.flash ?? 0.8) : 0, struck = unit.hitPart;
-      const scorch = (1 - unit.hp) * 0.34 + (isAscended(unit) ? ELITE_FLAG : 0), glow = boost * this.poser.all, burn = unit.burn;
-      const lod = dist > LOD_FROM ? dist * LOD_RATIO / (unit.scale || 1) : 0;
-      for (let i = 0; i < type.parts.length; i++) {
-        if (type.hidden[i] || unit.broken?.has(i) || type.parts[i].lodRadius < lod) continue;
-        type.push(i, type.world[i], flash && struck >= 0 && struck !== i ? flash * 0.35 : flash, glow * this.poser.g[i], dissolve,
-          burn ? scorch + burn[i] * 0.55 : scorch);
+      const soot = Math.max((1 - unit.hp) * 0.34, type.scorch), elite = isAscended(unit) ? ELITE_FLAG : 0, glow = boost * this.poser.all, burn = unit.burn;
+      const { field } = this, count = type.parts.length, at = field.open(count);
+      if (at >= 0) {
+        for (let i = 0; i < count; i++) {
+          if (type.hidden[i] || unit.broken?.has(i)) { field.none(at + i); continue; }
+          field.part(at + i, type.world[i].elements, flash && struck >= 0 && struck !== i ? flash * 0.35 : flash, glow * this.poser.g[i], dissolve,
+            elite + (burn ? soot + burn[i] * 0.55 : soot));
+        }
+        field.show(type, at, unit.x, unit.y + unit.def.height / 2, unit.z, type.cullRadius * (unit.scale || 1), dist - unit.def.radius, unit.scale || 1);
       }
       if (unit.marks) this.damage.draw(unit, type, step, dist, 0.85 + 0.25 * Math.sin(this.clock * 7 + unit.seed * 40), dissolve);
       this.runFrame(unit, type, u, step);
     }
     this.deaths.update(step, rt, t, camera);
-    let draws = this.damage.end();
-    for (const type of this.types.values()) if (type) draws += type.end();
+    const draws = this.damage.end() + this.field.end();
     if (this.tombstones.size) {
       const limit = this.clock - TOMBSTONE_MS / 1000;
       for (const [n, at] of this.tombstones) if (at < limit) this.tombstones.delete(n);
@@ -326,6 +353,20 @@ export class UnitView {
     stats.wrecks = this.wrecks.length; stats.scrap = this.scrap.length; stats.draws = draws;
     stats.bodies = this.deaths.rigid.awake.length; stats.marks = this.damage.count;
     return stats;
+  }
+
+  /** Seconds between two poses of a unit at its distance. */
+  _poseEvery(unit) {
+    const near = unit.dist * 2 / Math.max(1.6, unit.def.height);
+    let i = 0;
+    while (near > POSE_EVERY[i][0]) i++;
+    return POSE_EVERY[i][1] * byLoad(1, 1.5, 2.2, 3);
+  }
+
+  /** What happens to a unit shows at once, however far it is. */
+  _startled(unit, u) {
+    return unit.state !== unit.posedState || unit.parts !== unit.posedParts || u.stateTime < 0.2 || u.shotTime < 0.3 || u.hitTime < 0.3
+      || u.age < SPAWN_S || !!unit.tilt || !!unit.lean || !!unit.hits?.length;
   }
 
   /** Is a unit (or its corpse in the making) on screen? Keeps `visible` and `dist` of the record. */
@@ -438,8 +479,12 @@ export class UnitView {
     if (!type) return null;
     const i = typeof part === 'number' ? part : type.index.get(part);
     if (!(i >= 0 && i < type.parts.length)) return null;
-    const u = this._input(unit, this.now, 0);
-    type.evaluate(this.poser, u, (this.now / 1000) % 3600, unit.x, unit.y, unit.z, unit.yaw, unit.scale || 1);
+    // Usually asked for the unit that was just drawn: its pose is still there.
+    if (type.posed !== unit || type.posedAt !== this.frame) {
+      const u = this._input(unit, this.now, 0);
+      type.evaluate(this.poser, u, (this.now / 1000) % 3600, unit.x, unit.y, unit.z, unit.yaw, unit.scale || 1);
+      type.posed = unit; type.posedAt = this.frame;
+    }
     _v.set(point[0], point[1], point[2]).applyMatrix4(type.world[i]);
     out[0] = _v.x; out[1] = _v.y; out[2] = _v.z;
     return out;
@@ -465,7 +510,9 @@ export class UnitView {
     this.deaths.clear();
     this.tombstones.clear();
     this.latest = -Infinity;
-    for (const type of this.types.values()) { type?.begin(); type?.end(); }
+    this.field.clear();
+    this.field.begin(null);
+    this.field.end();
   }
 
   dispose() {
@@ -476,6 +523,7 @@ export class UnitView {
     for (const type of this.types.values()) type?.dispose();
     this.types.clear();
     this.damage.dispose();
+    this.field.dispose();
     this.material.dispose();
     this.group.parent?.remove(this.group);
   }

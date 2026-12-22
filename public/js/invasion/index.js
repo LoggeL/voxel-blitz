@@ -173,7 +173,8 @@ export function createInvasionClient(app) {
   root.name = 'invasion';
   (app.liveEffectsGroup ?? app.worldview?.scene)?.add(root);
   const units = new UnitView({ parent: root, groundAt, surfaceAt });
-  app.worldview?.dynamicShadows?.addCasterRoot(units.group);
+  units.field.shadows = app.worldview?.dynamicShadows ?? null;
+  units.field.shadows?.addCasterRoot(units.group);
   const listeners = new Set();
   const ctx = createContext(app, root, units, listeners);
   const modules = [];
@@ -237,7 +238,8 @@ export function createInvasionClient(app) {
         if (type && !warmed && app.renderer?.compileAsync && app.camera && ctx.scene) {
           warmed = true;
           // All types share one material: compiling it once covers them all.
-          void app.renderer.compileAsync(units.group, app.camera, ctx.scene).catch(() => {});
+          app.worldview.syncFarFog?.();
+          units.warm(app.renderer, ctx.scene, app.camera, app.post && !app.post.failed ? app.post.target : null);
         }
       }
       frame.dt = dt;

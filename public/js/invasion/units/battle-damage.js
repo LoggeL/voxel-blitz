@@ -11,6 +11,7 @@
  * and resolved after the unit was posed, so a hit costs no pose of its own.
  */
 import * as THREE from '../../vendor/three.module.js';
+import { byLoad } from '../../engine/load-level.js';
 import { merge } from './kit.js';
 
 export const BATTLE = Object.freeze({
@@ -64,6 +65,7 @@ float unitSoot( vec3 p, float k ) {
 
 const _m = new THREE.Matrix4(), _inverse = new THREE.Matrix4(), _p = new THREE.Vector3(), _n = new THREE.Vector3(), _k = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _roll = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1);
+const _look = new Float32Array(4);
 const _near = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 1 };
 
 /**
@@ -121,6 +123,7 @@ export class BattleDamage {
     this.fx.setUsage(THREE.DynamicDrawUsage);
     this.geometry.setAttribute('instanceFx', this.fx);
     this.count = this.mesh.count = 0;
+    this.changed = false;
     this.mesh.visible = false;
     group.add(this.mesh);
   }
@@ -226,10 +229,13 @@ export class BattleDamage {
   begin() { this.count = 0; }
 
   _push(matrix, mark, glow, dissolve, scorch) {
-    if (this.count >= BATTLE.capacity) return;
-    _m.multiplyMatrices(matrix, mark.matrix).toArray(this.mesh.instanceMatrix.array, this.count * 16);
-    const a = this.fx.array, o = this.count++ * 4;
-    a[o] = 0; a[o + 1] = glow; a[o + 2] = dissolve; a[o + 3] = scorch;
+    if (this.count >= byLoad(BATTLE.capacity, 240, 160, 100)) return;
+    const e = _m.multiplyMatrices(matrix, mark.matrix).elements, m = this.mesh.instanceMatrix.array, a = this.fx.array;
+    const at = this.count * 16, o = this.count++ * 4;
+    _look[1] = glow; _look[2] = dissolve; _look[3] = scorch;
+    // The holes in what lies still are the same as in the last frame, and then nothing is sent.
+    for (let j = 0; j < 16; j++) { const v = Math.fround(e[j]); if (m[at + j] !== v) { m[at + j] = v; this.changed = true; } }
+    for (let j = 0; j < 4; j++) if (a[o + j] !== _look[j]) { a[o + j] = _look[j]; this.changed = true; }
   }
 
   /** The holes of a unit drawn from type.world. `glow` 0 = cold. */
@@ -237,7 +243,7 @@ export class BattleDamage {
     for (const mark of unit.marks) {
       if (mark.heat > 0) mark.heat = Math.max(0, mark.heat - dt * 0.8);
       if (type.hidden[mark.i] || unit.broken?.has(mark.i)) continue;
-      if (dist > 8 && mark.size * (unit.scale || 1) < dist * BATTLE.minAngle) continue;
+      if (dist > 8 && mark.size * (unit.scale || 1) < dist * BATTLE.minAngle * byLoad(1, 1.3, 1.7, 2.2)) continue;
       this._push(type.world[mark.i], mark, glow * (0.75 + mark.heat * 1.5), dissolve, 0);
     }
   }
@@ -252,12 +258,13 @@ export class BattleDamage {
     mesh.count = count;
     mesh.visible = count > 0;
     if (!count) return 0;
-    mesh.instanceMatrix.clearUpdateRanges();
-    mesh.instanceMatrix.addUpdateRange(0, count * 16);
-    mesh.instanceMatrix.needsUpdate = true;
-    this.fx.clearUpdateRanges();
-    this.fx.addUpdateRange(0, count * 4);
-    this.fx.needsUpdate = true;
+    if (!this.changed) return 1;
+    this.changed = false;
+    for (const attribute of [mesh.instanceMatrix, this.fx]) {
+      const [pending] = attribute.updateRanges, floats = count * attribute.itemSize;
+      if (pending) pending.count = Math.max(pending.count, floats); else attribute.addUpdateRange(0, floats);
+      attribute.needsUpdate = true;
+    }
     return 1;
   }
 

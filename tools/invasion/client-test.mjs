@@ -132,8 +132,7 @@ view.ingest({ t: 1100, rows: [row(1, 'stilt', 2, 0, { state: UNIT_STATE.ATTACK }
 let stats = view.update(0.016, { serverTime: 1050, camera });
 assert.equal(stats.units, 2);
 assert.equal(stats.visible, 2);
-const allParts = UNIT_MODELS.stilt.build(kit).parts.length + UNIT_MODELS.acolyte.build(kit).parts.length;
-assert.ok(stats.draws <= allParts && stats.draws >= allParts - 8, 'at most one draw per part per type (poses may hide parts)');
+assert.equal(stats.draws, 2, 'one draw per type, however many parts');
 assert.ok(Math.abs(view.get(1).x - 1) < 0.07, 'position interpolates at the presented time');
 assert.equal(view.get(1).state, UNIT_STATE.MOVE, 'state flips only once its row is presented');
 view.update(0.016, { serverTime: 1100, camera });

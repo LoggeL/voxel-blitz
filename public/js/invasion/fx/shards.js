@@ -1,6 +1,6 @@
 /**
  * Torn plating of the Iron Choir: bent plates and struts that fly, bounce, slide and then stay on the field.
- * Two instanced draws. SHARD_CAP pieces; a new one takes the place of the oldest. A piece at rest costs nothing
+ * Two instanced draws. SHARD_CAP pieces, fewer under load; a new one takes the place of the oldest. A piece at rest costs nothing
  * but a rare look at the ground beneath it: a crater takes it along, a rubble heap lifts it.
  *
  *   shards.burst(x, y, z, { count, size, force, dx, dz, vx, vz, up, soot })
@@ -9,6 +9,7 @@
  *   shards.kick(x, y, z, radius, speed)
  */
 import * as THREE from '../../vendor/three.module.js';
+import { byLoad } from '../../engine/load-level.js';
 
 export const SHARD_CAP = 480;
 const SPLIT = 0.72;              // share of the pool that are plates, the rest struts
@@ -64,12 +65,13 @@ export class Shards {
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
       mesh.count = 0;
+      mesh.visible = false;
       mesh.frustumCulled = false;
       mesh.receiveShadow = true;
       mesh.userData.noShadow = true;
       mesh.name = i ? 'invasion-shard-struts' : 'invasion-shard-plates';
       parent.add(mesh);
-      return { mesh, capacity, items: [], next: 0, dirty: false };
+      return { mesh, capacity, items: [], next: 0, from: capacity, to: 0 };
     });
     this.moving = [];
     this.cursor = 0;
@@ -85,8 +87,8 @@ export class Shards {
   burst(x, y, z, { count = 6, size = 0.3, force = 1, dx = 0, dz = 0, vx = 0, vz = 0, up = 1, soot = 0.25 } = {}) {
     for (let i = 0; i < count; i++) {
       const set = this.sets[Math.random() < SPLIT ? 0 : 1], strut = set === this.sets[1];
-      const slot = set.next;
-      set.next = (set.next + 1) % set.capacity;
+      const room = Math.round(set.capacity * byLoad(1, 0.7, 0.45, 0.25)), slot = set.next < room ? set.next : 0;
+      set.next = slot + 1;
       let it = set.items[slot];
       if (!it) { it = { set, slot, moving: false }; set.items[slot] = it; }
       const a = Math.random() * Math.PI * 2, out = (1.5 + Math.random() * 5.5) * force, s = size * (0.35 + Math.random() * Math.random() * 1.15);
@@ -101,8 +103,10 @@ export class Shards {
       const color = COLORS[strut ? 3 + Math.floor(Math.random() * 3) : Math.floor(Math.random() * 4.4)], shade = 1 - soot * (0.4 + Math.random() * 0.8);
       const c = set.mesh.instanceColor.array, o = slot * 3;
       c[o] = color.r * shade; c[o + 1] = color.g * shade; c[o + 2] = color.b * shade;
+      set.mesh.instanceColor.addUpdateRange(o, 3);
       set.mesh.instanceColor.needsUpdate = true;
       set.mesh.count = set.items.length;
+      set.mesh.visible = true;
       if (!it.moving) { it.moving = true; this.moving.push(it); }
     }
   }
@@ -111,7 +115,8 @@ export class Shards {
     this.quaternion.setFromEuler(this.euler.set(it.rx, it.ry, it.rz));
     this.matrix.compose(this.position.set(it.x, it.y, it.z), this.quaternion, this.scale.set(it.sx, it.sy, it.sz));
     this.matrix.toArray(it.set.mesh.instanceMatrix.array, it.slot * 16);
-    it.set.dirty = true;
+    if (it.slot < it.set.from) it.set.from = it.slot;
+    if (it.slot >= it.set.to) it.set.to = it.slot + 1;
   }
 
   update(dt) {
@@ -149,7 +154,13 @@ export class Shards {
     }
     moving.length = keep;
     this._watch();
-    for (const set of this.sets) if (set.dirty) { set.dirty = false; set.mesh.instanceMatrix.needsUpdate = true; }
+    for (const set of this.sets) {
+      if (!set.to) continue;
+      const { instanceMatrix } = set.mesh;
+      instanceMatrix.addUpdateRange(set.from * 16, (set.to - set.from) * 16);
+      instanceMatrix.needsUpdate = true;
+      set.from = set.capacity; set.to = 0;
+    }
   }
 
   /** A few resting pieces a frame: is the ground still there? */
@@ -184,7 +195,7 @@ export class Shards {
   }
 
   clear() {
-    for (const set of this.sets) { set.items.length = 0; set.next = 0; set.mesh.count = 0; }
+    for (const set of this.sets) { set.items.length = 0; set.next = 0; set.mesh.count = 0; set.mesh.visible = false; }
     this.moving.length = 0;
   }
 

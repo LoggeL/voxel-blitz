@@ -12,7 +12,8 @@
  * A unit that just disappears ('fade') dissolves. An effect without a cause (power-down) plays the pose and drops.
  *
  * Wrecks are bodies of rigid.js. When a wreck's time is up its biggest parts become scrap, for light units too:
- * bodies that stay until SCRAP_CAP newer ones came, fall into craters and jump when a blast hits them.
+ * bodies that stay until SCRAP_CAP newer ones came, fall into craters and jump when a blast hits them. What lies
+ * still and has cooled is parked in the field (field.js) and costs neither work nor uploads.
  * What the player sees besides the parts is the sink's business (view.fx, fx/death-fx.js).
  */
 import * as THREE from '../../vendor/three.module.js';
@@ -21,6 +22,7 @@ import { UNIT_STATE, isAscended } from '../../../../shared/invasion/wire.js';
 import { RigidField, RIGID } from './rigid.js';
 import { BATTLE } from './battle-damage.js';
 import { stepMotion } from './motion.js';
+import { byLoad } from '../../engine/load-level.js';
 
 /** Added to the scorch channel of an ascended unit's instances (see createUnitMaterial). */
 export const ELITE_FLAG = 2;
@@ -50,11 +52,9 @@ export const DEATHS = Object.freeze({
   life: Object.freeze({ small: 16, big: 13, piece: 9 }),
   tail: 1.3,
 });
-/** Pieces of scrap on the field, and how many one unit leaves. */
+/** Pieces of scrap on the field. */
 export const SCRAP_CAP = 170;
-const SCRAP_KEEP = { light: 2, medium: 3, heavy: 4, siege: 5 }, SCRAP_BOSS = 8;
-const SCRAP_MIN_RADIUS = 0.17, SCRAP_MAX_RADIUS = 4.5, SCRAP_FAR = 180, SCRAP_LOD = 0.0055, SCRAP_GLOW = 0.04;
-const LOD_FROM = 40, LOD_RATIO = 0.0042;
+const SCRAP_FAR = 180, SCRAP_LOD = 0.0055, SCRAP_GLOW = 0.04;
 const COOL_S = 1.3;
 
 const smooth = x => { const t = x < 0 ? 0 : x > 1 ? 1 : x; return t * t * (3 - 2 * t); };
@@ -81,6 +81,8 @@ export class Deaths {
     this.dying = new Map();
     this.wrecks = [];
     this.scrap = [];
+    /** The scrap by the wreck it came from: those pieces are drawn together. */
+    this.heaps = [];
     this.bounces = 0;
     this.piece = null;       // how the parts of the next `only` wreck fly
     /** Set by an extra: unit => { life, step(unit, t, dt) } flies the dying unit about for `life` s before it breaks, or null. */
@@ -120,7 +122,7 @@ export class Deaths {
   _room() {
     let folding = 0;
     for (const wreck of this.wrecks) if (wreck.folding && wreck.age < 3) folding++;
-    return folding < DEATHS.ragdolls && this.rigid.awake.length < RIGID.active - 40;
+    return folding < byLoad(DEATHS.ragdolls, 12, 8, 5) && this.rigid.awake.length < RIGID.active - 40;
   }
 
   /** Start the death animation of a presented unit. False if it has to break apart at once. */
@@ -158,7 +160,7 @@ export class Deaths {
     if (this.dying.size) this._updateDying(dt, rt, t, camera);
     this.rigid.step(dt);
     this._updateWrecks(dt, camera);
-    if (this.scrap.length) this._updateScrap(camera);
+    if (this.heaps.length) this._updateScrap(camera);
   }
 
   /** Pose and draw the units playing their death; the finished ones become wrecks. */
@@ -203,14 +205,19 @@ export class Deaths {
       const u = view._input(unit, rt, unit.dist);
       stepMotion(unit, u, dt);
       type.evaluate(view.poser, u, t, unit.x, unit.y, unit.z, unit.yaw, unit.scale || 1);
+      type.posed = unit; type.posedAt = view.frame;
       if (stage) { die.next++; this._stage(unit, type, die.next, die.stages.length); }
       if (!seen) continue;
       const charred = fate.cause === 'fire' ? 1 : 0.55, k = smooth(die.t / die.life);
       const flash = u.hitTime < 0.16 ? (1 - u.hitTime / 0.16) * 0.75 : 0;
-      const scorch = 0.28 + (charred - 0.28) * k + (isAscended(unit) ? ELITE_FLAG : 0);
-      for (let i = 0; i < type.parts.length; i++) {
-        if (type.hidden[i] || unit.broken?.has(i)) continue;
-        type.push(i, type.world[i], flash, view.poser.all * view.poser.g[i], 0, scorch);
+      const scorch = Math.max(0.28 + (charred - 0.28) * k, type.scorch) + (isAscended(unit) ? ELITE_FLAG : 0);
+      const { field } = view, count = type.parts.length, at = field.open(count);
+      if (at >= 0) {
+        for (let i = 0; i < count; i++) {
+          if (type.hidden[i] || unit.broken?.has(i)) field.none(at + i);
+          else field.part(at + i, type.world[i].elements, flash, view.poser.all * view.poser.g[i], 0, scorch);
+        }
+        field.show(type, at, unit.x, unit.y + unit.def.height / 2, unit.z, type.cullRadius * (unit.scale || 1), unit.dist - unit.def.radius, unit.scale || 1);
       }
       if (unit.marks) view.damage.draw(unit, type, dt, unit.dist, 1.1);
       if (unit.def.boss && die.next > 0) this._blaze(unit, type, die, dt);
@@ -278,12 +285,12 @@ export class Deaths {
     for (let w = this.wrecks.length - 1, n = 0; w >= 0; w--) {
       const old = this.wrecks[w];
       bodies += old.parts.length;
-      if (++n > DEATHS.wrecks || bodies > DEATHS.bodies) old.life = Math.min(old.life, old.age + DEATHS.tail);
+      if (++n > byLoad(DEATHS.wrecks, 32, 22, 14) || bodies > byLoad(DEATHS.bodies, 420, 260, 160)) old.life = Math.min(old.life, old.age + DEATHS.tail);
     }
   }
 
   _fade(unit, type, list) {
-    this._add({ type, mode: 'fade', elite: isAscended(unit), x: unit.x, y: unit.y + unit.def.height / 2, z: unit.z, radius: unit.def.height + unit.def.radius * 2,
+    this._add({ type, mode: 'fade', elite: isAscended(unit), size: unit.scale || 1, block: -1, x: unit.x, y: unit.y + unit.def.height / 2, z: unit.z, radius: unit.def.height + unit.def.radius * 2,
       parts: list.map(i => ({ i, matrix: type.world[i].clone() })), age: 0, life: FADE_S });
   }
 
@@ -310,7 +317,7 @@ export class Deaths {
     }
     if (!parts.length) return;
     const wreck = { type, parts, mode: 'wreck', how, cause: fate.cause, elite, size, x: unit.x, y: unit.y + def.height / 2, z: unit.z,
-      radius: def.height + def.radius * 2 + 14, age: 0, folding: false, trail: null, trailAt: 0, burning: 0,
+      radius: def.height + def.radius * 2 + 14, age: 0, block: -1, folding: false, trail: null, trailAt: 0, burning: 0,
       life: piece ? DEATHS.life.piece : small ? DEATHS.life.small : DEATHS.life.big,
       // What it looks like when it has cooled down: a shot body keeps its colour, fire leaves charcoal.
       from: how === 'burst' || piece ? 0.2 : fate.cause === 'fire' ? 0.75 : 0.45,
@@ -320,7 +327,7 @@ export class Deaths {
     else if (how === 'crush') this._flatten(unit, wreck, fate);
     else if (how === 'ragdoll' || how === 'settle') this._fold(unit, wreck, byIndex, fate);
     else this._burst(unit, wreck, byIndex, fate, how === 'final');
-    this._choose(parts, def, piece, size);
+    this._choose(parts, piece);
     if (fate.cause === 'fire' && !piece) wreck.burning = small ? 5 : 9;
     this._add(wreck);
   }
@@ -417,17 +424,11 @@ export class Deaths {
     wreck.parts.forEach((b, i) => { if (b.flat) b.matrix.elements[13] = b.flat.elements[13]; });
   }
 
-  /** Which parts stay as scrap: always the same few of a type, so the field stays cheap to draw. */
-  _choose(parts, def, piece, size) {
-    const type = parts[0].type, keep = def.boss ? SCRAP_BOSS : SCRAP_KEEP[def.armor] ?? 2;
-    if (!type.scrap) {
-      type.scrap = new Set(type.bySize.filter(i => {
-        const r = type.parts[i].radius;
-        return !type.parts[i].ghost && r >= SCRAP_MIN_RADIUS && r <= SCRAP_MAX_RADIUS;
-      }).slice(0, keep + 2));
-    }
-    const list = parts.filter(b => type.scrap.has(b.i) && b.radius <= SCRAP_MAX_RADIUS * size).sort((a, b) => b.radius - a.radius);
-    for (const b of list.slice(0, piece ? 1 : keep)) b.scrap = true;
+  /** Which parts stay as scrap (UnitType.scrap). */
+  _choose(parts, piece) {
+    const { scrap, scrapKeep } = parts[0].type;
+    const list = parts.filter(b => scrap.has(b.i)).sort((a, b) => b.radius - a.radius);
+    for (const b of list.slice(0, piece ? 1 : scrapKeep)) b.scrap = true;
   }
 
   _updateWrecks(dt, camera) {
@@ -439,8 +440,11 @@ export class Deaths {
       const dist = view.sight(wreck.x, wreck.y, wreck.z, wreck.radius, camera);
       if (wreck.mode === 'fade') {
         if (dist < 0) continue;
-        const dissolve = wreck.age / wreck.life;
-        for (const p of wreck.parts) wreck.type.push(p.i, p.matrix, 0, 1, dissolve, wreck.elite ? ELITE_FLAG : 0);
+        const dissolve = wreck.age / wreck.life, { field } = view, count = wreck.type.parts.length, at = field.open(count);
+        if (at < 0) continue;
+        for (let i = 0; i < count; i++) field.none(at + i);
+        for (const p of wreck.parts) field.part(at + p.i, p.matrix.elements, 0, 1, dissolve, wreck.elite ? ELITE_FLAG : 0);
+        field.show(wreck.type, at, wreck.x, wreck.y, wreck.z, wreck.radius, dist, wreck.size);
         continue;
       }
       if (wreck.squash) {
@@ -449,21 +453,44 @@ export class Deaths {
       }
       this._smoke(wreck, dt, dist);
       if (dist < 0) continue;
-      const dissolve = Math.max(0, (wreck.age - (wreck.life - DEATHS.tail)) / DEATHS.tail);
-      const cooled = smooth(wreck.age / (wreck.cause === 'fire' ? 2.5 : 0.7));
-      const soot = wreck.from + (wreck.soot - wreck.from) * cooled;
-      // The core stutters and goes out.
-      const glow = Math.max(0.04, 1 - wreck.age / COOL_S) * (wreck.folding && wreck.age < COOL_S ? 0.55 + 0.45 * Math.sin(wreck.age * 47) * Math.sin(wreck.age * 19) : 1);
-      const flash = Math.max(0, 0.9 - wreck.age * 5) * wreck.flash;
-      const heat = Math.max(0, 1 - wreck.age / BATTLE.corpseSeconds), lod = dist > LOD_FROM ? dist * LOD_RATIO : 0;
-      for (const b of wreck.parts) {
-        if (b.size < lod && wreck.type.parts?.[b.i].lodRadius !== Infinity) continue;
-        b.soot = Math.min(1, soot + b.burn * 0.4);
-        const gone = b.scrap ? 0 : dissolve;
-        wreck.type.push(b.i, b.matrix, flash, glow * b.lit, gone, b.soot + (wreck.elite ? ELITE_FLAG : 0));
-        if (b.marks && dist < 60) view.damage.drawOn(b, heat * 1.2, gone);
+      // It lies still, has cooled down and does not dissolve yet: nothing to work out.
+      const parked = wreck.age > (wreck.cause === 'fire' ? 2.5 : COOL_S) && wreck.age < wreck.life - DEATHS.tail && !wreck.squash && this._still(wreck.parts);
+      const heat = Math.max(0, 1 - wreck.age / BATTLE.corpseSeconds);
+      if (!parked || wreck.block < 0) {
+        const dissolve = Math.max(0, (wreck.age - (wreck.life - DEATHS.tail)) / DEATHS.tail), { dark } = wreck;
+        const cooled = smooth(wreck.age / (wreck.cause === 'fire' ? 2.5 : 0.7));
+        const soot = Math.max(wreck.from + (wreck.soot - wreck.from) * cooled, dark ? dark.scorch : 0);
+        // The core stutters and goes out.
+        const glow = dark ? dark.glow : Math.max(0.04, 1 - wreck.age / COOL_S) * (wreck.folding && wreck.age < COOL_S ? 0.55 + 0.45 * Math.sin(wreck.age * 47) * Math.sin(wreck.age * 19) : 1);
+        const flash = dark ? 0 : Math.max(0, 0.9 - wreck.age * 5) * wreck.flash;
+        for (const b of wreck.parts) b.soot = Math.min(1, soot + b.burn * 0.4);
+        this._place(wreck, wreck.parts, parked, flash, glow, dissolve, wreck.elite ? ELITE_FLAG : 0);
       }
+      if (wreck.at >= 0) view.field.show(wreck.type, wreck.at, wreck.x, wreck.y, wreck.z, wreck.radius - 8, dist - 4, wreck.size);
+      if (dist < 60) for (const b of wreck.parts) if (b.marks) view.damage.drawOn(b, heat * 1.2, b.scrap ? 0 : Math.max(0, (wreck.age - (wreck.life - DEATHS.tail)) / DEATHS.tail));
     }
+  }
+
+  /** Do all of these bodies lie where they lay? */
+  _still(bodies) {
+    let still = true;
+    for (const b of bodies) {
+      if (!b.rest || b.shifted) still = false;
+      b.shifted = false;
+    }
+    return still;
+  }
+
+  /** Write bodies of one unit into the field: into a block that stays when they lie still, else for this frame. `it.at` is where. */
+  _place(it, bodies, parked, flash, glow, dissolve, flag) {
+    const { field } = this.view, count = it.type.parts.length;
+    if (parked && it.block < 0) it.block = field.park();
+    if (!parked && it.block >= 0) { field.release(it.block); it.block = -1; }
+    const at = it.at = it.block >= 0 ? field.at(it.block) : field.open(count);
+    if (at < 0) return;
+    for (let i = 0; i < count; i++) field.none(at + i);
+    for (const b of bodies) field.part(at + b.i, b.matrix.elements, flash, glow * b.lit, b.scrap ? 0 : dissolve, b.soot + flag);
+    if (it.block >= 0) field.parked(it.block, count);
   }
 
   /** Smoke behind flying parts, flames on a burning body. */
@@ -486,28 +513,59 @@ export class Deaths {
   /** A wreck is over: its scrap stays where it lies. */
   _settle(wreck) {
     if (wreck.mode !== 'wreck') return;
+    const parts = [];
     for (const b of wreck.parts) {
       if (!b.scrap) { this.rigid.remove(b); continue; }
       b.soot = (b.soot ?? wreck.soot) + (wreck.elite ? ELITE_FLAG : 0);
       b.marks = null;
+      parts.push(b);
       this.scrap.push(b);
     }
-    const extra = this.scrap.length - SCRAP_CAP;
+    if (parts.length) this.heaps.push({ type: wreck.type, parts, size: wreck.size, block: wreck.block, at: -1, fresh: true, x: 0, y: 0, z: 0, radius: 0, big: 0 });
+    else this.view.field.release(wreck.block);
+    const extra = this.scrap.length - byLoad(SCRAP_CAP, 120, 70, 40);
     if (extra > 0) for (const b of this.scrap.splice(0, extra)) this.rigid.remove(b);
   }
 
   _updateScrap(camera) {
     const { view } = this;
-    for (const b of this.scrap) {
-      const dist = view.sight(b.x, b.y, b.z, b.radius, camera);
-      if (dist < 0 || dist > SCRAP_FAR || b.size < dist * SCRAP_LOD) continue;
-      b.type.push(b.i, b.matrix, 0, SCRAP_GLOW * b.lit, 0, b.soot);
+    let kept = 0;
+    for (const heap of this.heaps) {
+      const { parts } = heap;
+      if (parts.some(b => b.gone)) {
+        heap.parts = parts.filter(b => !b.gone);
+        heap.fresh = true;
+        if (!heap.parts.length) { view.field.release(heap.block); continue; }
+      }
+      this.heaps[kept++] = heap;
+      const still = this._still(heap.parts);
+      if (heap.fresh || !still) this._bound(heap);
+      const dist = view.sight(heap.x, heap.y, heap.z, heap.radius, camera);
+      if (!still) heap.fresh = true;
+      if (dist < 0 || dist > SCRAP_FAR || heap.big < dist * SCRAP_LOD) continue;
+      if (heap.fresh || heap.block < 0) this._place(heap, heap.parts, still, 0, SCRAP_GLOW, 0, 0);
+      if (still) heap.fresh = false;
+      if (heap.at >= 0) view.field.show(heap.type, heap.at, heap.x, heap.y, heap.z, heap.radius, dist, heap.size, true);
+    }
+    this.heaps.length = kept;
+  }
+
+  /** The sphere around a heap's pieces, and its biggest one. */
+  _bound(heap) {
+    let x = 0, y = 0, z = 0;
+    const { parts } = heap;
+    for (const b of parts) { x += b.x; y += b.y; z += b.z; }
+    heap.x = x /= parts.length; heap.y = y /= parts.length; heap.z = z /= parts.length;
+    heap.radius = heap.big = 0;
+    for (const b of parts) {
+      heap.radius = Math.max(heap.radius, Math.hypot(b.x - x, b.y - y, b.z - z) + b.radius);
+      heap.big = Math.max(heap.big, b.size);
     }
   }
 
   clear() {
     this.dying.clear();
-    this.wrecks.length = this.scrap.length = 0;
+    this.wrecks.length = this.scrap.length = this.heaps.length = 0;
     this.rigid.clear();
   }
 }

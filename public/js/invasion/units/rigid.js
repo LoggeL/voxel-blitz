@@ -14,6 +14,7 @@
  *   rigid.kick(x, y, z, radius, speed)       a blast throws what lies there
  */
 import * as THREE from '../../vendor/three.module.js';
+import { byLoad } from '../../engine/load-level.js';
 
 export const RIGID = Object.freeze({
   gravity: 16,          // m/s2: heavier than life, light enough that a tower's plates look big
@@ -43,12 +44,13 @@ export class Body {
     this.im = 1; this.ii = 1;
     this.ground = NONE; this.sx = 0; this.sz = 0; this.px = 0; this.pz = 0;   // the plane under it, given at (px, pz)
     this.cellX = NaN; this.cellZ = NaN; this.gx = 0; this.gz = 0; this.nextLook = 0;
-    this.rest = false; this.still = 0; this.age = 0; this.touching = false;
+    this.rest = false; this.still = 0; this.age = 0; this.touching = false; this.held = false;
     this.hit = 0;                         // speed of this frame's hardest contact
     this.radius = 1;
     this.matrix = new THREE.Matrix4();
     this.flat = null;                     // crushed: a fixed matrix, only its height moves
     this.gone = false;
+    this.shifted = false;                 // moved in its sleep (_shift) and nobody drew it since
   }
 
   /** Impulse as a velocity change `v` (m/s) at a point relative to the centre. */
@@ -186,6 +188,9 @@ export class RigidField {
       // A partner that already sleeps is an anchor.
       const ima = a.rest ? 0 : a.im, imb = b.rest ? 0 : b.im, iia = a.rest ? 0 : a.ii, iib = b.rest ? 0 : b.ii;
       joints[keep++] = j;
+      // What hangs on a part that lies on the ground comes to rest with it.
+      if (a.rest || a.touching) b.held = true;
+      if (b.rest || b.touching) a.held = true;
       // Offsets of the pivot from both centres, in the world.
       let qx = a.qx, qy = a.qy, qz = a.qz, qw = a.qw;
       let tx = 2 * (qy * j.az - qz * j.ay), ty = 2 * (qz * j.ax - qx * j.az), tz = 2 * (qx * j.ay - qy * j.ax);
@@ -218,7 +223,7 @@ export class RigidField {
       b.wx -= dx * iib; b.wy -= dy * iib; b.wz -= dz * iib;
     }
     joints.length = keep;
-    for (let i = 0; i < ITERATIONS; i++) {
+    for (let i = byLoad(ITERATIONS, 4, 3, 3); i > 0; i--) {
       for (const j of joints) {
         const { a, b, ima, imb, iia, iib } = j;
         const x = b.vx + b.wy * j.rbz - b.wz * j.rby - a.vx - a.wy * j.raz + a.wz * j.ray + j.ex;
@@ -275,7 +280,7 @@ export class RigidField {
 
   _substep(h) {
     const g = RIGID.gravity * this.pull * h;
-    for (const b of this.awake) b.vy -= g;
+    for (const b of this.awake) { b.vy -= g; b.held = false; }
     if (this.joints.length) this._solveJoints(h);
     for (const b of this.awake) {
       this._contacts(b, h);
@@ -291,7 +296,7 @@ export class RigidField {
       const l = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz + nw * nw);
       b.qx = nx * l; b.qy = ny * l; b.qz = nz * l; b.qw = nw * l;
       this._ground(b);
-      const slow = b.touching && b.vx * b.vx + b.vy * b.vy + b.vz * b.vz < 0.12 && (b.wx * b.wx + b.wy * b.wy + b.wz * b.wz) * Math.min(1, b.radius * b.radius) < 0.2;
+      const slow = (b.touching || b.held) && b.vx * b.vx + b.vy * b.vy + b.vz * b.vz < 0.12 && (b.wx * b.wx + b.wy * b.wy + b.wz * b.wz) * Math.min(1, b.radius * b.radius) < 0.2;
       b.still = slow ? b.still + h : 0;
     }
   }
@@ -309,7 +314,7 @@ export class RigidField {
       for (const b of awake) {
         if (b.gone) continue;
         b.age += dt;
-        if (b.still > RIGID.sleepAfter || (b.touching && b.age > RIGID.tiredAfter) || b.age > RIGID.giveUpAfter) { this._sleep(b); continue; }
+        if (b.still > RIGID.sleepAfter || ((b.touching || b.held) && b.age > byLoad(RIGID.tiredAfter, 3, 2.2, 1.6)) || b.age > RIGID.giveUpAfter) { this._sleep(b); continue; }
         awake[keep++] = b;
         b.write();
         if (b.hit > 2.5 && this.onBounce) this.onBounce(b, b.hit);
@@ -347,6 +352,7 @@ export class RigidField {
     b.y += dy; b.ground += dy;
     if (b.flat) b.flat.elements[13] += dy;
     b.matrix.elements[13] += dy;
+    b.shifted = true;
   }
 
   /** A blast: up to `most` sleeping bodies inside the radius jump. Returns how many. */

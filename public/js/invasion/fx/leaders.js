@@ -16,6 +16,7 @@ export function create(ctx) {
   mesh.frustumCulled = false;
   mesh.userData.noShadow = true;
   mesh.count = 0;
+  mesh.visible = false;
   ctx.root?.add(mesh);
   const at = new THREE.Matrix4(), turn = new THREE.Quaternion(), tilt = new THREE.Euler(), pos = new THREE.Vector3(), size = new THREE.Vector3();
   let time = 0;
@@ -35,6 +36,7 @@ export function create(ctx) {
         mesh.setMatrixAt(n++, at.compose(pos, turn, size.setScalar(0.75 + unit.def.radius * 0.5)));
       }
       mesh.count = n;
+      mesh.visible = n > 0;
       if (n) mesh.instanceMatrix.needsUpdate = true;
     },
     onEvent(entry) {

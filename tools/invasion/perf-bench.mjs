@@ -94,6 +94,7 @@ const PROBE = `(() => {
           const n = name.startsWith('drawElements') ? a[1] : a[2], instances = name === 'drawElementsInstanced' ? a[4] : name === 'drawArraysInstanced' ? a[3] : 1;
           if (a[0] === 4) c.triangles += n / 3 * instances;
         } else if (name === 'bufferData') c.uploadKB += (typeof a[1] === 'number' ? 0 : a[1]?.byteLength ?? 0) / 1024;
+        else if (name === 'texSubImage2D' && ArrayBuffer.isView(a[8])) c.uploadKB += a[4] * a[5] * (a[7] === 5126 ? 16 : 4) / 1024;
         else if (name === 'bufferSubData') c.uploadKB += (a[4] ? a[4] * a[2].BYTES_PER_ELEMENT : a[2]?.byteLength ?? 0) / 1024;
         return native.apply(this, a);
       };

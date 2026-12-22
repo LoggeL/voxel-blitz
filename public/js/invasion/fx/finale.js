@@ -6,7 +6,7 @@
  *   ['finale', startMs, x, y, z, leadMs, spreadMs, reach, [n, atMs, ...]]   starts the run and the ring
  *   ['powerdown', n, code, x, y, z, yaw256]                                 one unit crumples (no blast, no flash)
  *
- * While the run lasts, evaluate() and push() of the view's unit types and the view's _wreck() are wrapped; all
+ * While the run lasts, evaluate() of the view's unit types and the view's _wreck() are wrapped; all
  * of them are restored after.
  */
 import * as THREE from '../../vendor/three.module.js';
@@ -84,20 +84,17 @@ export function create(ctx) {
 
   function wrap(type) {
     if (!type || wrapped.has(type)) return;
-    const { evaluate, push } = type;
-    wrapped.set(type, { evaluate, push });
+    const { evaluate } = type;
+    wrapped.set(type, evaluate);
     type.evaluate = function (poser, u, t, x, y, z, yaw, scale) {
       if (run?.dark.has(u.n)) {
         evaluate.call(this, poser, u, t, x, y, z, yaw, scale);
         poser.all *= DARK_GLOW;
-        this._finaleScorch = DARK_SCORCH;
+        this.scorch = DARK_SCORCH;
         return;
       }
       const at = run?.at.get(u.n);
-      if (at === undefined || run.e < 0) {
-        this._finaleScorch = 0;
-        return evaluate.call(this, poser, u, t, x, y, z, yaw, scale);
-      }
+      if (at === undefined || run.e < 0) return evaluate.call(this, poser, u, t, x, y, z, yaw, scale);
       const p = powerAt(run.e, at, u.seed * 97, look);
       const h = u.def.height, j = p.jitter * Math.min(0.3, 0.03 + h * 0.014), s = u.seed * 31;
       // `u` is the view's scratch record, refilled for every unit.
@@ -107,10 +104,7 @@ export function create(ctx) {
         x + (hash(p.beat, s + 1) - 0.5) * j, y - p.sag * h * 0.07, z + (hash(p.beat, s + 2) - 0.5) * j,
         yaw + (hash(p.beat, s + 3) - 0.5) * 0.14 * p.jitter, scale);
       poser.all *= p.power;
-      this._finaleScorch = p.scorch;
-    };
-    type.push = function (i, matrix, flash, glow, dissolve, scorch) {
-      push.call(this, i, matrix, flash, glow, dissolve, Math.max(scorch, this._finaleScorch || 0));
+      this.scorch = p.scorch;
     };
   }
 
@@ -130,11 +124,7 @@ export function create(ctx) {
   function end() {
     unhookWrecks?.();
     unhookWrecks = null;
-    for (const [type, original] of wrapped) {
-      type.evaluate = original.evaluate;
-      type.push = original.push;
-      delete type._finaleScorch;
-    }
+    for (const [type, evaluate] of wrapped) type.evaluate = evaluate;
     wrapped.clear();
     if (run?.ring) {
       run.ring.parent?.remove(run.ring);
@@ -146,11 +136,8 @@ export function create(ctx) {
 
   /** The view's wreck throws its parts apart with glowing cores; a powered-down one drops where it stands, dark. */
   function darken(wreck) {
-    const type = wreck.type;
     for (const p of wreck.parts) { p.vx *= 0.12; p.vz *= 0.12; p.vy = 0; p.wx *= 0.3; p.wy *= 0.3; p.wz *= 0.3; }
-    wreck.type = {
-      push: (i, matrix, _flash, _glow, dissolve, scorch) => type.push(i, matrix, 0, DARK_GLOW, dissolve, Math.max(scorch, DARK_SCORCH)),
-    };
+    wreck.dark = { glow: DARK_GLOW, scorch: DARK_SCORCH };
   }
 
   function powerdown([, n, code, x, y, z, yaw256]) {
