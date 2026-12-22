@@ -35,7 +35,7 @@ const clear = () => { F.clear(); for (const c of policy.pickups.list()) policy.p
 const list = type => units.list().filter(u => u.type === type && u.alive);
 const state = () => policy.extras.snapshot().x?.bestiary ?? {};
 
-eq(UNIT_IDS.slice(-3), ['tithe', 'rosary', 'mimic'], 'appended in the agreed order');
+eq(UNIT_IDS.slice(27, 30), ['tithe', 'rosary', 'mimic'], 'appended in the agreed order');
 F.assault();
 
 // ---- TITHE ----------------------------------------------------------------------------------------------------------
