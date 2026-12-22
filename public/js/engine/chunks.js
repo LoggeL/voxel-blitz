@@ -48,10 +48,11 @@ export const MAX_NEAR_EDIT_REBUILDS = 4;
 // so nearby destruction never stalls behind a single heavy Conquest chunk.
 const rebuildBudgetMs = () => byLoad(5, 4, 3, 2);
 const nearEditBudgetMs = () => byLoad(8, 8, 6, 5);
-// Steady fire dirties the same chunks every frame. The first edit shows at once;
-// after it a chunk gathers further ones this long, near the view and beyond it.
-const nearSettleMs = () => byLoad(30, 50, 80, 100);
-const farSettleMs = () => byLoad(150, 250, 400, 600);
+// Steady fire dirties the same chunks with every batch of edits, one each 50 ms.
+// The first edit shows at once; after it a chunk gathers further ones this long,
+// near the view and beyond it.
+const nearSettleMs = () => byLoad(60, 70, 80, 100);
+const farSettleMs = () => byLoad(200, 300, 400, 600);
 // While edits keep every frame busy, a streaming chunk still loads this often.
 const LOAD_EVERY_MS = 60;
 // The halo a rebuild samples (the chunk and one voxel around it), and the one

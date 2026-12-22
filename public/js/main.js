@@ -857,7 +857,8 @@ class Game {
       activateLive: () => { this.running = true; joinMark('running'); this.clock.start(); this.frameRate.reset(); this.resolution.reset(); renderAssetStatus(); },
       flushQueuedSnapshots: () => {
         if (welcome.gameMode === 'conquest') {
-          this.effects.impacts.breaks.enableFragments(graphics.tier);
+          const { breaks } = this.effects.impacts;
+          void breaks.enableFragments(graphics.tier).then(() => { if (isActive()) rt.linkLater(this, breaks.rigid?.mesh); });
           this.structureFx.resumeFalls(welcome.falling, this._pendingAuthoritativeSnapshots, net.latestSnapshots.at(-1)?.serverNow);
         }
         this.flushPendingAuthoritativeSnapshots();

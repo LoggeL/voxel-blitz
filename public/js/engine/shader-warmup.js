@@ -166,6 +166,20 @@ export async function warmShaders({
   return result;
 }
 
+/**
+ * Link the programs of something that joined the scene after warmShaders(), in
+ * the background and with the keys the live frame asks for: far fog bound, and
+ * the target the scene is drawn into (its output is part of the key).
+ */
+export function linkLater({ renderer, worldview, camera, post = null }, root) {
+  if (!root || !worldview?.scene || !camera || typeof renderer?.compileAsync !== 'function') return;
+  worldview.syncFarFog?.();
+  const bound = renderer.getRenderTarget();
+  renderer.setRenderTarget(post && !post.failed ? post.target : null);
+  try { renderer.compileAsync(root, camera, worldview.scene).catch(() => {}); }
+  finally { renderer.setRenderTarget(bound); }
+}
+
 function shaderReport(gl, shader, kind) {
   const log = (gl.getShaderInfoLog(shader) || '').trim();
   if (gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !log) return '';

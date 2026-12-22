@@ -8,7 +8,7 @@ export { MuzzleLights } from '../engine/muzzle-lights.js';
 export { CombatPostProcess, recommendedPostProcessPixelRatio, POST_PROCESS_PROFILE } from '../engine/combat-post-process.js';
 export { graphicsQuality, resolveGraphicsProfile, rendererCapabilities, isTouchDevice } from '../engine/graphics-quality.js';
 export { setVehicleGeometryProfile, vehicleGeometryProfile } from '../vehicles/voxel-model/geometry-profile.js';
-export { ShaderErrorMonitor, warmShaders, VEHICLE_WARMUP_MATERIALS, WORLD_WARMUP_MATERIALS } from '../engine/shader-warmup.js';
+export { ShaderErrorMonitor, warmShaders, linkLater, VEHICLE_WARMUP_MATERIALS, WORLD_WARMUP_MATERIALS } from '../engine/shader-warmup.js';
 export { WorldView, prewarmWorldView } from '../engine/worldview.js';
 export { ConquestAmbience } from '../engine/conquest-ambience.js';
 export { ConquestWeatherView } from '../engine/conquest-weather-view.js';
