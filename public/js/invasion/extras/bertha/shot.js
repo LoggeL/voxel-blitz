@@ -6,10 +6,10 @@ import { BERTHA, SHELLS, flightPoint } from '../../../../../shared/invasion/extr
 import { displaySettings } from '../../../ui/display-settings.js';
 import { clamp01, drape, merge, paint, patch, smooth } from '../../support/kit.js';
 
-/** Metres per second of the pressure front (server: IMPACT.front). */
+/** Metres per second of the pressure front (server: IMPACT.front). `lo` and `hi` of a pit are its reach to either side of the mark. */
 const FRONT = 58;
-const CLODS = 64, SCORCH_S = 45;
-const EARTH = [[0.15, 0.115, 0.08], [0.33, 0.275, 0.21]], ASH = [[0.075, 0.066, 0.058], [0.25, 0.235, 0.22]], PALE = [[0.46, 0.42, 0.36], [0.6, 0.56, 0.5]];
+const CLODS = 110, SCORCH_S = 45;
+const EARTH = [[0.15, 0.115, 0.08], [0.33, 0.275, 0.21]], DIRT = [[0.055, 0.034, 0.02], [0.125, 0.084, 0.052]], ASH = [[0.032, 0.024, 0.018], [0.105, 0.084, 0.066]], PALE = [[0.46, 0.42, 0.36], [0.6, 0.56, 0.5]], GROUND = [[0.2, 0.155, 0.11], [0.36, 0.3, 0.23]];
 const rand = (a, b) => a + (b - a) * Math.random();
 
 function glowTexture() {
@@ -124,7 +124,7 @@ export function createShot(ctx, gun) {
   function throwClods(x, y, z, count, { out, up, size, axis = null, lo = 0, hi = 0 }) {
     for (let i = 0; i < count; i++) {
       if (clods.length >= CLODS) clods.shift();
-      const a = Math.random() * Math.PI * 2, k = Math.sqrt(Math.random()), along = axis ? rand(lo, hi) : 0;
+      const a = Math.random() * Math.PI * 2, k = Math.sqrt(Math.random()), along = axis ? rand(-lo, hi) : 0;
       const s = size * rand(0.35, 1) ** 1.6;
       clods.push({ x: x + Math.cos(a) * 2 + (axis?.x ?? 0) * along, y: y + 1, z: z + Math.sin(a) * 2 + (axis?.z ?? 0) * along, base: y, vx: Math.cos(a) * out * k, vz: Math.sin(a) * out * k,
         vy: up * rand(0.55, 1), s, sx: rand(0.7, 1.3), sy: rand(0.6, 1), a: Math.random() * 6, b: Math.random() * 6, wa: rand(-5, 5), wb: rand(-5, 5), rest: 0 });
@@ -135,12 +135,12 @@ export function createShot(ctx, gun) {
   function skirt(x, y, z, reach, colors, puff = 3.3) {
     const step = 0.075;
     for (let i = 1; i * step * FRONT < reach; i++) later(i * step, () => {
-      const r = i * step * FRONT, n = Math.min(22, 9 + i * 2), fade = 1 - r / reach;
+      const r = i * step * FRONT, n = Math.min(34, 10 + i * 3), fade = 1 - r / reach;
       for (let j = 0; j < n; j++) {
         const a = (j + Math.random() * 0.8) / n * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
         const py = ctx.groundAt(px, y + 6, pz);
         if (Math.abs(py - y) > 9) continue;
-        emit('dust', px, py + 0.5, pz, { count: 1, scale: puff * (0.7 + 0.5 * fade), life: 1.3, alpha: 0.5 + 0.5 * fade, velocity: [Math.cos(a) * 11, 1.6, Math.sin(a) * 11], color0: colors[0], color1: colors[1] });
+        emit('dust', px, py + 0.5, pz, { count: 1, scale: puff * (1 + 0.6 * fade), life: 1.3, alpha: 0.2 + 0.42 * fade, velocity: [Math.cos(a) * 15, 1.1, Math.sin(a) * 15], color0: colors[0], color1: colors[1] });
       }
     });
   }
@@ -168,15 +168,20 @@ export function createShot(ctx, gun) {
     };
     // The rim collects more of it than the middle: nobody should be blind while they are shot at.
     const spread = () => { for (let i = 0; i < 8; i++) { const x = Math.random() * w, y = Math.random() * h, away = Math.hypot(x / w - 0.5, (y / h - 0.5) * 0.9) * 2; if (Math.random() < 0.08 + away * away) return [x, y]; } return [Math.random() * w, h]; };
-    for (let i = 0; i < 26; i++) { const [x, y] = spread(); blot(x, y, rand(30, 120) * px, rand(0.05, 0.16), '96,80,60'); }
-    for (let i = 0; i < 230; i++) { const [x, y] = spread(); blot(x, y, rand(0.8, 4.2) * px, rand(0.35, 0.85), Math.random() < 0.5 ? '44,35,26' : '92,76,56'); }
-    for (let i = 0; i < 9; i++) {
-      const [x, y] = spread(), r = rand(7, 17) * px;
-      g.fillStyle = `rgba(38,30,22,${rand(0.55, 0.85)})`;
+    for (let i = 0; i < 44; i++) { const [x, y] = spread(); blot(x, y, rand(30, 130) * px, rand(0.08, 0.24), Math.random() < 0.5 ? '70,56,41' : '104,86,64'); }
+    for (let i = 0; i < 300; i++) { const [x, y] = spread(); blot(x, y, rand(1, 6) * px, rand(0.4, 0.9), Math.random() < 0.6 ? '40,31,23' : '88,72,53'); }
+    // Wet clots: a ragged middle and what flew off it, all away from the centre of the view.
+    for (let i = 0; i < 13; i++) {
+      const [x, y] = spread(), r = rand(5, 15) * px, away = Math.atan2(y - h / 2, x - w / 2), tone = Math.random() < 0.5 ? '36,28,20' : '58,45,32';
+      g.fillStyle = `rgba(${tone},${rand(0.6, 0.88)})`;
       g.beginPath();
-      for (let k = 0; k <= 12; k++) { const a = k / 12 * Math.PI * 2, q = r * (k === 12 ? 1 : rand(0.65, 1.15)); if (k) g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); else g.moveTo(x + r, y); }
+      const seed = Math.random() * 9;
+      for (let k = 0; k <= 30; k++) {
+        const a = k / 30 * Math.PI * 2, q = r * (0.72 + 0.2 * Math.sin(a * 3 + seed) + 0.13 * Math.sin(a * 7 + seed * 2)) * (1 + 0.6 * Math.max(0, Math.cos(a - away)) ** 3);
+        if (k) g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); else g.moveTo(x + Math.cos(a) * q, y + Math.sin(a) * q);
+      }
       g.fill();
-      g.fillRect(x - r * 0.16, y, r * 0.32, r * rand(1.4, 3.4));
+      for (let k = 0; k < 8; k++) { const a = away + rand(-0.7, 0.7), q = r * rand(1.5, 3.8); blot(x + Math.cos(a) * q, y + Math.sin(a) * q, r * rand(0.08, 0.28), 0.85, tone); }
     }
   }
 
@@ -196,25 +201,34 @@ export function createShot(ctx, gun) {
       emit('fire', x, y + 2, z, { count: 60, scale: 15, speed: 6, spread: 1.45, life: 2.4, jitter: 6, near: true });
       emit('fire', x, y + 4, z, { count: 34, scale: 12, speed: 3, spread: 0.6, life: 3.4, jitter: 4, velocity: [0, 17, 0], near: true });
       emit('ember', x, y + 3, z, { count: 170, scale: 5, speed: 8, spread: 1.3, life: 2.4, jitter: 5 });
-      emit('debris', x, y + 1, z, { count: 170, scale: 4.5, speed: 4.4, spread: 1.05, life: 2.5, jitter: 6, color0: [0.13, 0.1, 0.075], color1: [0.12, 0.095, 0.07] });
+      emit('debris', x, y + 1, z, { count: 190, scale: 1.7, speed: 4.4, spread: 1.05, life: 2.5, jitter: 6, color0: [0.05, 0.034, 0.02], color1: [0.05, 0.034, 0.02] });
       ctx.fx?.sparks(x, y + 2, z, 60, { speed: 34, size: 2.4, life: 1 });
       // The wall of dirt that leaves first, then stem and cap of the mushroom.
-      for (let i = 0; i < 16; i++) {
-        const a = (i + Math.random()) / 16 * Math.PI * 2;
-        emit('smoke', x + Math.cos(a) * 5, y + 1, z + Math.sin(a) * 5, { count: 2, scale: 3.4, life: 1.15, velocity: [Math.cos(a) * 14, rand(12, 21), Math.sin(a) * 14], color0: EARTH[0], color1: EARTH[1], alpha: 1.2 });
+      for (let i = 0; i < 46; i++) {
+        const a = (i + Math.random()) / 46 * Math.PI * 2, steep = Math.random(), out = 6 + 17 * (1 - steep), up = 13 + 27 * steep;
+        emit('smoke', x + Math.cos(a) * 5, y + 1, z + Math.sin(a) * 5, { count: 1, scale: rand(3.6, 5.6), life: 1.35, velocity: [Math.cos(a) * out, up, Math.sin(a) * out], color0: DIRT[0], color1: DIRT[1], alpha: 1.42 });
       }
-      for (let i = 0; i < 7; i++) later(0.1 + i * 0.1, () => {
-        emit('smokeColumn', x, y + 2, z, { count: 7, scale: 1.7 + i * 0.12, life: 0.95, jitter: 4.5, velocity: [0, 5 + i * 3.1, 0], color0: EARTH[0], color1: EARTH[1], alpha: 1.35 });
+      for (let i = 0; i < 9; i++) later(0.08 + i * 0.09, () => {
+        emit('smokeColumn', x, y + 2, z, { count: 9, scale: 2.3 + i * 0.1, life: 0.95, jitter: 5.5, velocity: [0, 2.5 + i * 1.7, 0], color0: DIRT[0], color1: DIRT[1], alpha: 1.6 });
       });
-      later(0.35, () => {
-        for (let i = 0; i < 24; i++) {
-          const a = (i + Math.random() * 0.6) / 24 * Math.PI * 2, r = rand(2, 7);
-          emit('smokeColumn', x + Math.cos(a) * r, y + 9, z + Math.sin(a) * r, { count: 2, scale: 2.5, life: 1.05, velocity: [Math.cos(a) * 7.5, 21, Math.sin(a) * 7.5], color0: ASH[0], color1: EARTH[1], alpha: 1.35 });
+      // The cap: it rises as one body, rolls outward and drinks the last of the fire.
+      later(0.3, () => {
+        for (let i = 0; i < 52; i++) {
+          const a = i * 2.399, k = Math.sqrt((i + 0.5) / 52), out = 11 * k;
+          emit('smokeColumn', x + Math.cos(a) * 5 * k, y + 8 + rand(-2, 3) + 4 * (1 - k), z + Math.sin(a) * 5 * k, { count: 1, scale: rand(3, 4.1), life: 1.1, velocity: [Math.cos(a) * out, 16 + 3.5 * (1 - k * k), Math.sin(a) * out], color0: ASH[0], color1: DIRT[1], alpha: 1.6 });
         }
-        emit('fire', x, y + 14, z, { count: 26, scale: 11, speed: 3, spread: 2, life: 2.6, jitter: 5, velocity: [0, 13, 0] });
+        emit('fire', x, y + 14, z, { count: 34, scale: 13, speed: 3, spread: 2, life: 2.8, jitter: 6, velocity: [0, 12, 0] });
       });
-      skirt(x, y, z, 62, PALE);
-      later(0.12, () => throwClods(x, y, z, 46, { out: 19, up: 31, size: 0.95 }));
+      // What stays on the ground when the rest has gone up.
+      later(0.45, () => {
+        for (let i = 0; i < 34; i++) {
+          const a = i * 2.399, r = 3 + 15 * Math.sqrt(i / 34);
+          emit('smokeColumn', x + Math.cos(a) * r, y + 1, z + Math.sin(a) * r, { count: 1, scale: rand(1.8, 2.7), life: 1.2, velocity: [Math.cos(a) * 1.6, rand(-1.4, 0.8), Math.sin(a) * 1.6], color0: DIRT[0], color1: EARTH[1], alpha: 1.35 });
+        }
+      });
+      later(0.9, () => emit('fire', x, y + 21, z, { count: 20, scale: 12, speed: 3, spread: 2, life: 2.6, jitter: 7, velocity: [0, 12, 0] }));
+      skirt(x, y, z, 62, GROUND);
+      later(0.12, () => throwClods(x, y, z, 86, { out: 21, up: 32, size: 0.85 }));
       for (const s of [0, 0.22, 0.4]) later(s, () => ctx.units?.kick(x, y, z, 12 + s * FRONT, 21 - s * 24));
       later(1, () => { emit('smoke', x, y + 1, z, { count: 26, scale: 4.2, life: 1.9, jitter: 15, speed: 1, color0: EARTH[0], color1: PALE[0] }); });
       ctx.particles?.addEmitter?.({ kind: 'smokeColumn', pos: [x, y - 2, z], rate: 5, until: 16, params: { scale: 1.3, jitter: 5 } });
@@ -227,19 +241,19 @@ export function createShot(ctx, gun) {
       spot(flash, x, y + 1, z, 26, '#ffe6b0', 0.2);
       daylight(0.08, '#ffd9a0', 0.2);
       wave = { x, z, at: clock + 0.24, reach: 42, strength: 0.85 };
-      emit('dust', x, y + 0.5, z, { count: 26, scale: 3, speed: 5, spread: 1.4, color0: EARTH[0], color1: EARTH[1] });
+      emit('dust', x, y + 0.5, z, { count: 26, scale: 3, speed: 5, spread: 1.4, color0: DIRT[0], color1: DIRT[1] });
       // It goes in first. Then the ground lifts along the pit, from the middle outward, like a page being torn.
       const cells = 9;
       for (let i = 0; i < cells; i++) {
-        const k = i / (cells - 1) * 2 - 1, along = k < 0 ? -k * lo : k * hi, px = x + axis.x * along, pz = z + axis.z * along, end = 1 - Math.abs(k) * 0.35;
+        const k = i / (cells - 1) * 2 - 1, along = k * (k < 0 ? lo : hi), px = x + axis.x * along, pz = z + axis.z * along, end = 1 - Math.abs(k) * 0.35;
         later(0.24 + Math.abs(k) * 0.3, () => {
-          emit('smokeColumn', px, y + 0.5, pz, { count: 7, scale: 1.15, life: 0.5, jitter: 2.2, velocity: [0, 15 * end, 0], color0: EARTH[0], color1: EARTH[1], alpha: 1.5 });
-          emit('smoke', px, y + 0.5, pz, { count: 8, scale: 2.5, life: 1.1, jitter: 2, spread: 0.4, speed: 2, velocity: [0, 21 * end, 0], color0: EARTH[0], color1: EARTH[1], alpha: 1.4 });
-          emit('debris', px, y + 1, pz, { count: 24, scale: 5, speed: 2.4, spread: 0.45, life: 1.9, velocity: [0, 11 * end, 0], color0: [0.15, 0.115, 0.08], color1: [0.12, 0.09, 0.065] });
+          emit('smokeColumn', px, y + 0.5, pz, { count: 7, scale: 1.15, life: 0.5, jitter: 2.2, velocity: [0, 15 * end, 0], color0: DIRT[0], color1: DIRT[1], alpha: 1.5 });
+          emit('smoke', px, y + 0.5, pz, { count: 8, scale: 2.5, life: 1.1, jitter: 2, spread: 0.4, speed: 2, velocity: [0, 21 * end, 0], color0: DIRT[0], color1: DIRT[1], alpha: 1.4 });
+          emit('debris', px, y + 1, pz, { count: 24, scale: 1.8, speed: 2.4, spread: 0.45, life: 1.9, velocity: [0, 11 * end, 0], color0: [0.05, 0.034, 0.02], color1: [0.05, 0.034, 0.02] });
           ctx.units?.kick(px, y, pz, 7, 15);
         });
       }
-      later(0.3, () => { dome(0, x, y, z, 34, FRONT, '#e9d8b4', 0.45); throwClods(x, y, z, 52, { out: 9, up: 25, size: 1.15, axis, lo, hi }); });
+      later(0.3, () => { dome(0, x, y, z, 34, FRONT, '#e9d8b4', 0.45); throwClods(x, y, z, 80, { out: 9, up: 25, size: 1.15, axis, lo, hi }); });
       later(0.24, () => skirt(x, y, z, 34, EARTH, 2.8));
       later(1.3, () => { for (let i = -2; i <= 2; i++) emit('smoke', x + axis.x * i * 4, y + 1, z + axis.z * i * 4, { count: 5, scale: 2.8, life: 1.9, jitter: 4, color0: EARTH[0], color1: PALE[0] }); });
       later(0.24, () => felt(x, y, z, 70, { ring: 0.4, dust: 0.85 }));
@@ -269,7 +283,7 @@ export function createShot(ctx, gun) {
       gun.fire();
       const at = gun.muzzle();
       from[0] = at[0]; from[1] = at[1]; from[2] = at[2];
-      flight = { to, at: clock - (BERTHA.flightMs - ms) / 1000, life: BERTHA.flightMs / 1000, trail: 0, passed: false };
+      flight = { to, k: 1 - ms / BERTHA.flightMs, trail: 0, passed: false };
       dir.set(to[0] - from[0], 60, to[2] - from[2]).normalize();
       const [x, y, z] = from, d = eyeTo(x, y, z), far = ctx.far;
       if (ms > BERTHA.flightMs - 700) {
@@ -279,7 +293,11 @@ export function createShot(ctx, gun) {
         daylight(d < 700 ? 0.2 : 0.1, 'linear-gradient(#ffd9a0, #ffb35a)', 0.4);
         emit('fire', x, y, z, { count: 46, scale: 9, speed: 5, spread: 0.45, life: 1.4, jitter: 2, dir: [dir.x, dir.y, dir.z], velocity: [dir.x * 26, dir.y * 26, dir.z * 26] });
         for (const side of [-1, 1]) emit('smoke', x, y, z, { count: 14, scale: 4.4, life: 1.7, spread: 0.5, speed: 7, dir: [-dir.z * side, 0.1, dir.x * side], color0: [0.34, 0.33, 0.31], color1: [0.55, 0.54, 0.52] });
-        emit('smokeColumn', x, y, z, { count: 30, scale: 2.2, life: 0.8, jitter: 3, velocity: [dir.x * 19, dir.y * 19, dir.z * 19], color0: [0.3, 0.29, 0.27], color1: [0.56, 0.55, 0.53] });
+        // A long tongue of smoke down the line of fire, and a ring around the muzzle.
+        for (let i = 0; i < 34; i++) {
+          const v = 5 + 40 * (i / 34) ** 1.5, a = Math.random() * Math.PI * 2, r = 3 + 5 * Math.random();
+          emit('smokeColumn', x, y, z, { count: 1, scale: rand(1.7, 3.1), life: 0.9, jitter: 3, velocity: [dir.x * v - dir.z * Math.cos(a) * r, dir.y * v * 0.7 + Math.sin(a) * r, dir.z * v + dir.x * Math.cos(a) * r], color0: [0.24, 0.22, 0.2], color1: [0.5, 0.47, 0.44], alpha: 1.2 });
+        }
         // The blast sweeps the ridge under the barrel.
         for (let i = -3; i <= 3; i++) emit('dust', x - 14 + i * 7, y - 17, z + 3, { count: 5, scale: 5, speed: 3, spread: 1.3, life: 1.5, color0: PALE[0], color1: PALE[1] });
         // The ground knows before the air does.
@@ -290,13 +308,13 @@ export function createShot(ctx, gun) {
       // Where and when it is closest to these ears.
       const e = ctx.camera?.position;
       let best = Infinity, when = 0.6, point = null;
-      const now = (clock - flight.at) / flight.life;
+      const now = flight.k, whole = BERTHA.flightMs / 1000;
       if (e) for (let k = Math.max(0.12, now); k < 0.97; k += 0.03) {
         flightPoint(from, to, k, here);
         const gap = Math.hypot(here[0] - e.x, here[1] - e.y, here[2] - e.z);
         if (gap < best) { best = gap; when = k; point = [here[0], here[1], here[2]]; }
       }
-      if (point) say('berthaPass', point, { args: [Math.max(0.35, (when - now) * flight.life), Math.max(1.2, (1 - now) * flight.life - 0.1)], gain: 1.3, ref: 70, max: 700, cat: 'whistle', priority: 4, travel: false });
+      if (point) say('berthaPass', point, { args: [Math.max(0.35, (when - now) * whole), Math.max(1.2, (1 - now) * whole - 0.1)], gain: 1.3, ref: 70, max: 700, cat: 'whistle', priority: 4, travel: false });
       shell.visible = true;
       shell.userData.glow = SHELLS[index]?.color ?? '#ffb45a';
     },
@@ -329,15 +347,16 @@ export function createShot(ctx, gun) {
       lens.hidden = light.hidden = true;
     },
 
-    update(dt) {
+    /** `fly`: how far the shell is on its way (0 muzzle, 1 impact) by the server's clock, null without one. */
+    update(dt, fly = null) {
       clock += dt;
       if (due.length) {
         const ready = due.filter(d => d.at <= clock);
         if (ready.length) { due = due.filter(d => d.at > clock); for (const d of ready) d.fn(); }
       }
       if (flight) {
-        const k = (clock - flight.at) / flight.life;
-        if (k > 1.25) { flight = null; shell.visible = false; } else {
+        const k = flight.k = fly ?? 2;
+        if (k > 1.6) { flight = null; shell.visible = false; } else {
           const at = Math.min(1, k);
           flightPoint(from, flight.to, at, here); flightPoint(from, flight.to, Math.min(1, at + 0.01), next);
           shell.position.set(here[0], here[1], here[2]);
@@ -390,7 +409,7 @@ export function createShot(ctx, gun) {
               const floor = ctx.groundAt(c.x, c.y + 1.5, c.z);
               if (c.y <= floor + c.s * 0.3) {
                 c.y = floor + c.s * 0.3; c.rest = dt || 0.01;
-                if (c.s > 0.3) emit('dust', c.x, floor + 0.2, c.z, { count: 2, scale: 0.7 + c.s, speed: 1.2, color0: EARTH[0], color1: PALE[0] });
+                if (c.s > 0.3) emit('dust', c.x, floor + 0.2, c.z, { count: 2, scale: 0.9 + c.s, speed: 1.2, alpha: 0.6, color0: DIRT[1], color1: EARTH[1] });
               } else if (c.y < c.base - 24) { clods.splice(i, 1); continue; }
             }
           }

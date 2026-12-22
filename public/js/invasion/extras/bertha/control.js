@@ -19,7 +19,7 @@ const setText = (node, text) => { if (node.textContent !== text) node.textConten
 const setData = (node, key, value) => { if (node.dataset[key] !== value) node.dataset[key] = value; };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-/** The sight: two rings as the ground shows them (seen at an angle), cross hairs with mils, a slow graduated ring. */
+/** The sight: cross hairs with mils and a slow graduated ring. How far the shell reaches is painted on the ground (marks.js). */
 function reticle() {
   let ticks = '', mils = '';
   for (let i = 0; i < 72; i++) { const a = i / 72 * Math.PI * 2, r = i % 6 ? 466 : 456; ticks += `M${(Math.cos(a) * r).toFixed(1)} ${(Math.sin(a) * r).toFixed(1)}L${(Math.cos(a) * 474).toFixed(1)} ${(Math.sin(a) * 474).toFixed(1)}`; }
@@ -27,7 +27,6 @@ function reticle() {
   return `<svg viewBox="-500 -500 1000 1000" width="100%" height="100%" overflow="visible" fill="none" stroke="currentColor">
     <g stroke-width="2" opacity=".55"><path class="is-turning" d="${ticks}"/><circle r="480"/></g>
     <g stroke-width="2" opacity=".8"><path d="M-440 0H-34M34 0H440M0 -440V-34M0 34V440"/><path d="${mils}"/></g>
-    <ellipse data-ring="outer" stroke-width="3" stroke-dasharray="26 12"/><ellipse data-ring="core" stroke-width="2"/>
     <path stroke-width="4" d="M-22 -22l9 9M22 -22l-9 9M-22 22l9 -9M22 22l-9 -9"/><circle r="3" fill="currentColor"/></svg>`;
 }
 
@@ -39,7 +38,7 @@ function dots() {
     uniforms: { ratio: { value: 1 } }, transparent: true, depthTest: false, depthWrite: false,
     vertexShader: 'attribute vec2 look; uniform float ratio; varying float vOwn; void main() { vOwn = look.y; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); gl_PointSize = look.x * ratio; }',
     fragmentShader: `varying float vOwn; void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float d = vOwn > 0.5 ? length( p ) : abs( p.x ) + abs( p.y ); if ( d > 1.0 ) discard;
-      vec3 c = vOwn > 0.5 ? vec3( 0.3, 0.8, 1.0 ) : vec3( 1.0, 0.27, 0.2 ); gl_FragColor = vec4( mix( c, vec3( 0.02 ), smoothstep( 0.66, 0.78, d ) ), 0.92 ); }`,
+      vec3 c = vOwn > 0.5 ? vec3( 0.3, 0.8, 1.0 ) : vec3( 1.0, 0.27, 0.2 ); gl_FragColor = vec4( mix( c, vec3( 0.02 ), smoothstep( 0.7, 0.8, d ) ), 0.95 ); }`,
   });
   const points = new THREE.Points(geometry, material);
   points.frustumCulled = false; points.visible = false; points.renderOrder = 20; points.userData.noShadow = true;
@@ -55,7 +54,6 @@ export function createControl(ctx, hooks) {
   make('div', 'xbf-glass', root);
   const sight = make('div', 'xbf-reticle', root);
   sight.innerHTML = reticle();
-  const rings = { outer: sight.querySelector('[data-ring="outer"]'), core: sight.querySelector('[data-ring="core"]') };
   const time = make('div', 'xbf-time', root), timeValue = make('b', '', time);
   time.append('FLIGHT');
   const title = make('div', 'xbf-title', root);
@@ -247,12 +245,12 @@ export function createControl(ctx, hooks) {
     for (const u of ctx.units?.units.values() ?? []) {
       if (!u.present || u.die || !(u.hp > 0)) continue;
       if ((u.x - mark.x) ** 2 + (u.z - mark.z) ** 2 < reach) near++;
-      if (n < MARKERS) { p.setXYZ(n, u.x, u.y + (u.def?.height ?? 2) * 0.5, u.z); l.setXY(n++, u.def?.boss ? 22 : ['heavy', 'siege'].includes(u.def?.armor) ? 15 : 8, 0); }
+      if (n < MARKERS) { p.setXYZ(n, u.x, u.y + (u.def?.height ?? 2) * 0.5, u.z); l.setXY(n++, u.def?.boss ? 26 : ['heavy', 'siege'].includes(u.def?.armor) ? 19 : 12, 0); }
     }
     for (const m of ctx.players ?? []) {
       if (m.state !== 'alive' || !Number.isFinite(m.x)) continue;
       if ((m.x - mark.x) ** 2 + (m.z - mark.z) ** 2 < reach) mates++;
-      if (n < MARKERS) { p.setXYZ(n, m.x, m.y + 1, m.z); l.setXY(n++, String(m.id) === String(ctx.selfId) ? 14 : 10, 1); }
+      if (n < MARKERS) { p.setXYZ(n, m.x, m.y + 1, m.z); l.setXY(n++, String(m.id) === String(ctx.selfId) ? 16 : 12, 1); }
     }
     points.geometry.setDrawRange(0, n);
     p.needsUpdate = l.needsUpdate = true;
@@ -262,15 +260,12 @@ export function createControl(ctx, hooks) {
   }
 
   function dress(serverNow) {
-    const spec = SHELLS[shell], d = distance(), s = state()?.s ?? null, at = post();
-    const key = `${shell}|${state()?.n}|${window.innerWidth}x${window.innerHeight}`;
+    const spec = SHELLS[shell], s = state()?.s ?? null, at = post();
+    const key = `${shell}|${state()?.n}`;
     if (key !== drawn) {
       drawn = key;
       root.style.setProperty('--tone', spec.color);
       cards.forEach((card, i) => { setData(card.node, 'on', i === shell ? '1' : '0'); setData(card.node, 'locked', has(i) ? '0' : '1'); setText(card.note, has(i) ? SHELLS[i].note : SHELLS[i].unlock); });
-      // Metres on the ground to units of the drawing (1000 across the box).
-      const unit = window.innerHeight / (2 * d * Math.tan(FOV * Math.PI / 360)) * 1000 / Math.max(1, sight.clientWidth || Math.min(700, 0.74 * Math.min(window.innerWidth, window.innerHeight)));
-      for (const [ring, r] of [[rings.outer, spec.radius], [rings.core, spec.core]]) { ring.setAttribute('rx', (r * unit).toFixed(1)); ring.setAttribute('ry', (r * unit * HEIGHT).toFixed(1)); }
     }
     if (at) { const gun = stationOf(at); setText(range.value, `${Math.round(Math.hypot(mark.x - gun.x, mark.z - gun.z))} M`); }
     const hp = Math.round(ctx.self?.hp ?? 0);
@@ -304,12 +299,12 @@ export function createControl(ctx, hooks) {
     /** The shell came down: keep looking for a moment. */
     landed() { if (mode === 'watch') landedAt = clock; },
 
-    update(dt) {
+    update(dt, serverNow) {
       clock += dt;
       if (mode === 'idle') return;
       const a = own(), s = state()?.s ?? null, t = clock - since;
       if (mode === 'ask') {
-        if (a) enter(a); else if (t > 1.5) mode = 'idle';
+        if (a) enter(a); else if (t > 2.5) close();
         return;
       }
       if (mode === 'in') {
@@ -344,7 +339,7 @@ export function createControl(ctx, hooks) {
       }
       ground += (ctx.groundAt(mark.x, 88, mark.z) - ground) * Math.min(1, dt * (displaySettings().reducedMotion ? 2 : 5));
       markers();
-      dress(ctx.serverTime?.() ?? ctx.snapshot?.serverNow ?? 0);
+      dress(serverNow);
     },
     dispose() {
       close(true);

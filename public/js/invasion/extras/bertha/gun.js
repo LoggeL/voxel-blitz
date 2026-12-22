@@ -12,6 +12,8 @@ const TURN = 0.3, LIFT = 0.17;             // rad/s of the two drives
 const RECOIL = 5.2, ROLL = 3.2;            // metres of the barrel, and of the whole train
 const PACE = 24, GAIN = 5;                 // m/s along the track, and per second of it
 const CREW = 11;
+/** She is built 48 m long over the buffers and drawn larger: she has to be a street of steel from 180 m away. */
+const SCALE = 1.4;
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -146,17 +148,24 @@ function figure() {
   return merge(parts);
 }
 
+function lights() {
+  const parts = [], bulb = (x, y, z, hex, glow, r = 0.17) => parts.push(paint(new THREE.SphereGeometry(r, 8, 6).translate(x, y, z), hex, glow));
+  for (const z of [-3.62, 3.62]) { for (const x of [-23, -16, -9.4, 9.4, 16, 23]) bulb(x, 6.05, z, '#ffca7a', 3.2); for (const x of [-8.6, 0, 8.6]) bulb(x, 8, z * 0.97, '#ffca7a', 3.2); }
+  for (const z of [-1.1, 1.1]) { bulb(-56.4, 4.2, z, '#ff3a22', 3.4, 0.22); bulb(25.3, 4.4, z, '#ffe2a8', 3.6, 0.26); }
+  return merge(parts);
+}
+
 /** Rails, sleepers and the arches under them, from beyond the west edge to a little east of the first station. */
 function viaduct(x0, x1) {
   const parts = [], bay = 17, shape = new THREE.Shape();
   shape.moveTo(x0, 40).lineTo(x1, 40).lineTo(x1, -1.7 + BERTHA.track.y).lineTo(x0, -1.7 + BERTHA.track.y).lineTo(x0, 40);
   for (let x = x0 + 4; x + bay < x1; x += bay) shape.holes.push(new THREE.Path().moveTo(x, 41).lineTo(x, 55).quadraticCurveTo(x + 0.6, 62.5, x + (bay - 4) / 2, 62.5).quadraticCurveTo(x + bay - 4.6, 62.5, x + bay - 4, 55).lineTo(x + bay - 4, 41).lineTo(x, 41));
-  parts.push(paint(new THREE.ExtrudeGeometry(shape, { depth: 4.4, bevelEnabled: false, curveSegments: 6 }).translate(0, 0, -2.2), STONE));
+  parts.push(paint(new THREE.ExtrudeGeometry(shape, { depth: 6.4, bevelEnabled: false, curveSegments: 6 }).translate(0, 0, -3.2), STONE));
   const long = x1 - x0, mid = (x0 + x1) / 2, y = BERTHA.track.y;
-  parts.push(bar(long, 0.8, 5.6, mid, y - 1.35, 0, STONE_DARK, 0.2), bar(long, 0.5, 3.4, mid, y - 0.75, 0, '#4a443c', 0.15));
-  for (const z of [-0.95, 0.95]) parts.push(bar(long, 0.26, 0.2, mid, y - 0.13, z, '#7b6a5a', 0.04));
-  for (const z of [-2.65, 2.65]) parts.push(bar(long, 0.75, 0.3, mid, y - 0.65, z, STONE, 0.08));
-  for (let x = x0 + 0.8; x < x1; x += 1.7) parts.push(paint(new THREE.BoxGeometry(0.5, 0.24, 2.9).translate(x, y - 0.4, 0), WOOD));
+  parts.push(bar(long, 0.8, 8, mid, y - 1.35, 0, STONE_DARK, 0.2), bar(long, 0.5, 5, mid, y - 0.75, 0, '#4a443c', 0.15));
+  for (const z of [-1.3 * SCALE, 1.3 * SCALE]) parts.push(bar(long, 0.26, 0.26, mid, y - 0.13, z, '#7b6a5a', 0.04));
+  for (const z of [-3.85, 3.85]) parts.push(bar(long, 0.75, 0.3, mid, y - 0.65, z, STONE, 0.08));
+  for (let x = x0 + 0.8; x < x1; x += 1.7) parts.push(paint(new THREE.BoxGeometry(0.5, 0.24, 4.6).translate(x, y - 0.4, 0), WOOD));
   return merge(parts).translate(0, 0, BERTHA.track.z);
 }
 
@@ -186,7 +195,7 @@ export function createGun(ctx) {
   const posts = (ctx.mapMeta?.invasion?.lines ?? []).slice().sort((a, b) => a.n - b.n).map(line => line.post);
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.28 });
   const stone = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const track = new THREE.Mesh(viaduct(-110, stationOf(posts[0] ?? { x: 700 }).x + 75), stone);
+  const track = new THREE.Mesh(viaduct(-140, stationOf(posts[0] ?? { x: 700 }).x + 75), stone);
   const body = new THREE.Mesh(carriage(), material), stand = new THREE.Mesh(mount(), material), sleeve = new THREE.Mesh(cradle(), material), tube = new THREE.Mesh(barrel(), material);
   const plateMesh = nameplate();
   const crew = new THREE.InstancedMesh(figure(), material, CREW);
@@ -196,9 +205,13 @@ export function createGun(ctx) {
   turn.position.y = TRUNNION;
   train.add(body, turn, crew);
   if (plateMesh) train.add(plateMesh);
+  // Working lights along the gangways, a red one at the tail: her outline after sunset.
+  const lamps = new THREE.Mesh(lights(), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+  train.add(lamps);
+  train.scale.setScalar(SCALE);
   train.position.set(0, BERTHA.track.y, BERTHA.track.z);
   root.add(track, train);
-  for (const mesh of [track, body, stand, sleeve, tube, crew, plateMesh]) if (mesh) mesh.userData.noShadow = true;
+  for (const mesh of [track, body, stand, sleeve, tube, crew, lamps, plateMesh]) if (mesh) mesh.userData.noShadow = true;
   ctx.root.add(root);
 
   const muzzle = new THREE.Vector3(), aimed = new THREE.Matrix4(), figureAt = new THREE.Matrix4(), look = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
@@ -269,11 +282,12 @@ export function createGun(ctx) {
       const camera = ctx.camera?.position, far = camera ? Math.hypot(camera.x - x, camera.z - BERTHA.track.z) > 420 : false;
       crew.visible = !far;
       if (!far && clock - crewAt > 0.033) { crewAt = clock; drawCrew(!!mark || Math.abs(speed) > 0.4); }
-      if (Math.abs(speed) > 1 && clock > puffAt && onSteam) { puffAt = clock + 0.34; onSteam(train.position.x - 44.6, BERTHA.track.y + 7, BERTHA.track.z); }
+      if (Math.abs(speed) > 1 && clock > puffAt && onSteam) { puffAt = clock + 0.34; onSteam(train.position.x - 44.6 * SCALE, BERTHA.track.y + 7 * SCALE, BERTHA.track.z); }
     },
     dispose() {
       root.parent?.remove(root);
-      for (const mesh of [track, body, stand, sleeve, tube, crew, plateMesh]) mesh?.geometry.dispose();
+      for (const mesh of [track, body, stand, sleeve, tube, crew, lamps, plateMesh]) mesh?.geometry.dispose();
+      lamps.material.dispose();
       plateMesh?.material.map.dispose(); plateMesh?.material.dispose();
       crew.dispose?.();
       material.dispose(); stone.dispose();

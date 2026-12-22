@@ -44,11 +44,11 @@
 /* Phones: a chip as narrow as the hotbar column, the words give way to the bar. */
 .xb-gauge[data-touch="1"] { height: 34px; padding: 0 9px 0 7px; gap: 7px; font-size: 10px; }
 .xb-gauge[data-touch="1"] .xb-gauge-key { display: none; }
-.xb-gauge[data-narrow="1"] { height: 40px; flex-wrap: wrap; align-content: center; justify-content: space-between; gap: 4px 5px; padding: 0 7px; }
-.xb-gauge[data-narrow="1"] .xb-gauge-icon { width: 34px; }
+.xb-gauge[data-narrow="1"] { height: 30px; flex-wrap: wrap; align-content: center; justify-content: space-between; gap: 3px 5px; padding: 0 7px; }
+.xb-gauge[data-narrow="1"] .xb-gauge-icon { width: 30px; }
 .xb-gauge[data-narrow="1"] .xb-gauge-name { display: none; }
-.xb-gauge[data-narrow="1"] .xb-gauge-value { min-width: 0; font-size: 10px; letter-spacing: 0.02em; }
-.xb-gauge[data-narrow="1"] .xb-gauge-track { flex: 0 0 100%; height: 7px; gap: 1.5px; padding: 0; }
+.xb-gauge[data-narrow="1"] .xb-gauge-value { min-width: 0; font-size: 10px; line-height: 12px; letter-spacing: 0.02em; }
+.xb-gauge[data-narrow="1"] .xb-gauge-track { flex: 0 0 100%; height: 6px; gap: 1.5px; padding: 0; }
 .xb-gauge[data-narrow="1"] .xb-gauge-track > span:nth-child(3n) { display: none; }
 
 /* A soldier standing under it is told so. */
@@ -82,14 +82,15 @@
 @keyframes xbf-turn { to { transform: rotate(360deg); } }
 :root[data-reduced-motion="true"] .xbf-reticle .is-turning { animation: none; }
 .xbf-time {
-  position: absolute; left: calc(50% + 16px); top: calc(50% + 12px); color: var(--tone); line-height: 1; white-space: nowrap; text-shadow: 0 1px 4px #000;
-  font-size: 11px; font-weight: 700; letter-spacing: 0.14em;
+  position: absolute; left: calc(50% + 18px); top: calc(50% + 14px); padding: 6px 9px 6px; border-radius: 4px; background: rgba(5, 9, 13, 0.62); color: #fff; line-height: 1; white-space: nowrap;
+  font-size: 10px; font-weight: 700; letter-spacing: 0.14em;
 }
-.xbf-time b { display: block; margin-bottom: 3px; font-size: 26px; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+.xbf-time b { display: block; margin-bottom: 3px; color: var(--tone); font-size: 24px; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
 .xbf-title { position: absolute; left: 50%; top: max(20px, env(safe-area-inset-top)); transform: translateX(-50%); text-align: center; white-space: nowrap; text-shadow: 0 1px 4px #000; }
 .xbf-title b { display: block; font-size: 17px; letter-spacing: 0.34em; margin-right: -0.34em; }
 .xbf-title span { display: block; margin-top: 5px; color: var(--tone); font-size: 11px; font-weight: 700; letter-spacing: 0.22em; }
-.xbf-read { position: absolute; left: max(26px, env(safe-area-inset-left)); top: 50%; transform: translateY(-50%); display: grid; gap: 12px; }
+/* On the right: the radio card stays readable on the left. */
+.xbf-read { position: absolute; right: max(26px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); display: grid; gap: 12px; min-width: 96px; }
 .xbf-read div { border-left: 2px solid var(--tone); padding-left: 10px; font-size: 10px; font-weight: 700; letter-spacing: 0.18em; color: #a9bac6; }
 .xbf-read b { display: block; margin-top: 2px; font-size: 21px; letter-spacing: 0.02em; color: #fff; font-variant-numeric: tabular-nums; }
 .xbf-read div[data-alarm="1"] { border-color: var(--xb-red); color: #ff9d92; }
@@ -116,7 +117,7 @@
 .xbf-iris { position: fixed; inset: 0; background: #020507; opacity: 0; pointer-events: none; z-index: calc(var(--z-menu, 100) - 7); }
 
 /* Everything of the trench gives way while somebody looks through the glass. */
-body.xb-looking :is(.vb-touch-controls, .vb-conquest-hud, .invb, .xb-gauge, .inv-hud, .inv-pings, #ammo, #grenade-count, #weaponname, #grenade-readied, #medkit-inventory, #healthbar, #crosshair, #hitmarker) { visibility: hidden !important; }
+body.xb-looking :is(.vb-touch-controls, .vb-conquest-hud, .invb, .xb-gauge, .inv-hud, .inv-pings, .inv-outpost-markers, .vbi-tut, #career-badge, #ammo, #grenade-count, #weaponname, #grenade-readied, #medkit-inventory, #healthbar, #crosshair, #hitmarker) { visibility: hidden !important; }
 body.xb-looking :is(.vb-touch-controls, .invb, .xb-gauge) * { visibility: hidden !important; pointer-events: none !important; }
 
 .xbf[data-touch="1"] .xbf-hints { display: none; }
@@ -132,10 +133,11 @@ body.xb-looking :is(.vb-touch-controls, .invb, .xb-gauge) * { visibility: hidden
 @media (max-width: 1100px) { .xbf-shell { width: 178px; } .xbf-shell span { font-size: 8.5px; letter-spacing: 0.04em; } }
 @media (orientation: portrait) and (max-width: 640px) {
   .xbf-title b { font-size: 14px; }
-  .xbf-read { left: 50%; top: calc(max(20px, env(safe-area-inset-top)) + 58px); transform: translateX(-50%); display: flex; gap: 14px; }
+  .xbf-read { left: 50%; right: auto; top: calc(max(20px, env(safe-area-inset-top)) + 58px); transform: translateX(-50%); display: flex; gap: 14px; }
   .xbf-read b { font-size: 17px; }
   .xbf-read div { font-size: 9px; letter-spacing: 0.1em; white-space: nowrap; }
   .xbf-foot { left: 10px; right: 10px; transform: none; justify-items: stretch; }
+  body.xb-looking .inv-radio { bottom: 268px; }
   .xbf[data-touch="1"] .xbf-shells { flex-direction: column; gap: 6px; }
   .xbf[data-touch="1"] .xbf-shell { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
   .xbf[data-touch="1"] .xbf-shell span { margin: 0; }
@@ -143,7 +145,7 @@ body.xb-looking :is(.vb-touch-controls, .invb, .xb-gauge) * { visibility: hidden
 }
 @media (orientation: landscape) and (max-height: 560px) {
   .xbf-title { top: 10px; } .xbf-title b { font-size: 13px; }
-  .xbf-read { gap: 8px; left: max(16px, env(safe-area-inset-left)); top: 42%; } .xbf-read b { font-size: 17px; }
+  .xbf-read { gap: 8px; top: 42%; } .xbf-read b { font-size: 17px; }
   .xbf[data-touch="1"] .xbf-foot { left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right)); bottom: 12px; transform: none; display: flex; align-items: stretch; justify-content: space-between; }
   .xbf[data-touch="1"] .xbf-left { display: none; }
   .xbf[data-touch="1"] .xbf-shell { width: 128px; flex: none; min-height: 50px; }

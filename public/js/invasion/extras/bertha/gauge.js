@@ -22,20 +22,24 @@ export function createGauge(onOpen, touch) {
   for (const type of ['touchstart', 'touchend', 'mousedown', 'click']) root.addEventListener(type, event => event.stopPropagation());
   document.body.appendChild(root);
 
-  let measuredAt = -Infinity, place = '', filled = -1;
+  let measuredAt = -Infinity, place = '', filled = -1, narrow = false;
 
-  /** On the hotbar, as wide as it is; without one (another view is up) at the last place. */
+  /** On the hotbar, as wide as it is, and gone with it: seat, map and deploy screen have no room for it. */
   function measure(now) {
     if (now - measuredAt < 200) return;
     measuredAt = now;
     const bar = document.querySelector('.invb:not([hidden]) .invb-bar');
-    if (!bar) return;
-    const box = bar.getBoundingClientRect();
-    if (box.width < 40) return;
-    const narrow = box.width < 200, own = root.offsetHeight || 28;
+    const box = bar?.getBoundingClientRect(), there = box?.width >= 40;
+    if ((root.style.visibility === 'hidden') === there) root.style.visibility = there ? '' : 'hidden';
+    if (!there) return;
+    // A phone held sideways has the hotbar under the wave panel: a chip at the lower edge, right of the stick.
+    const aside = touch && box.width >= 200 && box.top < 140;
+    narrow = aside || box.width < 200;
+    const own = root.offsetHeight || 28;
     // On the ridge above it, or below when there is no room left at the top.
     const above = box.top - own - 6, below = above < 4;
-    const next = `${Math.round(box.left)}|${Math.round(below ? box.bottom + 6 : above)}|${Math.round(box.width)}`;
+    const next = aside ? `148|${Math.round(window.innerHeight - own - 14)}|150`
+      : `${Math.round(box.left)}|${Math.round(below ? box.bottom + 6 : above)}|${Math.round(box.width)}`;
     setData(root, 'narrow', narrow ? '1' : '0');
     if (next === place) return;
     place = next;
@@ -51,7 +55,7 @@ export function createGauge(onOpen, touch) {
       if (root.hidden) { root.hidden = false; measuredAt = -Infinity; }
       measure(now);
       setData(root, 'state', view.state);
-      setText(name, view.name); setText(value, view.value);
+      setText(name, view.name); setText(value, narrow ? view.short || view.value || view.name : view.value);
       setText(key, view.key ?? ''); if (key.hidden !== !view.key) key.hidden = !view.key;
       const n = Math.max(0, Math.min(1, view.charge / 100)) * SEGMENTS;
       if (Math.abs(n - filled) > 0.02) { filled = n; cells.forEach((cell, i) => { cell.style.transform = `scaleX(${Math.max(0, Math.min(1, n - i)).toFixed(2)})`; }); }

@@ -24,6 +24,8 @@ export function create(ctx) {
 
   const gun = createGun(ctx), marks = createMarks(ctx), shot = createShot(ctx, gun);
   let note = null, asked = -Infinity, warmed = false, clock = 0, padAt = -Infinity;
+  // The engine's clock, carried on between snapshots: it follows a server that runs late, which wall time does not.
+  let serverNow = 0, stamp = 0;
   let serial = 0, counted = 0, firedSerial = 0, hitSerial = 0, laidFor = 0, movedAt = -Infinity;
   const tell = (name, value, seconds = 2.4) => { note = { name, value, until: clock + seconds }; };
   const refused = reason => tell(REFUSALS[reason] ?? 'NOT NOW', '', 1.8);
@@ -64,7 +66,7 @@ export function create(ctx) {
       const flying = now >= s.s[5], left = Math.max(0, (flying ? s.s[6] : s.s[5]) - now) / 1000;
       return { charge: flying ? 100 * left / (BERTHA.flightMs / 1000) : 100, state: 'shot', name: flying ? 'IMPACT IN' : 'BERTHA FIRES IN', value: flying ? left.toFixed(1) : String(Math.max(1, Math.ceil(left))) };
     }
-    if (note && clock < note.until) return { charge: s.c, state: s.c >= 100 && !s.w ? 'ready' : 'charge', name: note.name, value: note.value };
+    if (note && clock < note.until) return { charge: s.c, state: s.c >= 100 && !s.w ? 'ready' : 'charge', name: note.name, value: note.value, short: note.name };
     note = null;
     if (s.a) return { charge: 100, state: 'busy', name: 'AT THE GLASS', value: nameOf(s.a[0]) };
     if (s.w) return { charge: 100, state: 'wait', name: 'GRAND BERTHA', value: 'NEXT WAVE' };
@@ -88,14 +90,14 @@ export function create(ctx) {
   return {
     update(dt) {
       const step = Math.min(0.25, Math.max(0, dt || 0));
-      clock += step;
+      clock += step; serverNow += step * 1000;
       if (!warmed && ctx.renderer?.compileAsync && ctx.scene && ctx.camera) {
         warmed = true;
         const group = new ctx.THREE.Group();
         shot.warm(group);
         void ctx.renderer.compileAsync(group, ctx.camera, ctx.scene).catch(() => {});
       }
-      const s = state(), now = ctx.serverTime?.() ?? ctx.snapshot?.serverNow ?? 0, row = s?.s ?? null;
+      const s = state(), now = serverNow, row = s?.s ?? null;
       if (row) follow(row, now);
       if (s && s.c >= 100 && input.padButtons?.held?.scoreboard) padAt = clock;
       const target = control.mark ?? (row ? { x: row[2], z: row[4], shell: row[1] } : s?.a ? { x: s.a[2], z: s.a[3], shell: s.a[1] } : null);
@@ -103,8 +105,8 @@ export function create(ctx) {
       gun.update(step, ctx.state?.front ?? 1, (x, y, z) => ctx.fx?.emit('smokeColumn', [x, y, z], { count: 2, scale: 0.9, life: 0.7 }));
       if (gun.moving && clock - movedAt > 2.7) { movedAt = clock; ctx.sound?.('berthaMove', [gun.x, BERTHA.track.y, BERTHA.track.z], { gain: 1, ref: 45, max: 420, cat: 'structure', priority: 1 }); }
       marks.update(step, target && { ...target, strength: row ? 1 : control.mark ? 0.8 : 0.42, progress: row ? 1 - Math.max(0, row[6] - now) / (BERTHA.countMs + BERTHA.flightMs) : 0 });
-      shot.update(step);
-      control.update(step);
+      shot.update(step, row ? 1 - (row[6] - now) / BERTHA.flightMs : null);
+      control.update(step, now);
       // Under the shell without knowing it is no way to go.
       const me = ctx.self?.state === 'alive' ? ctx.player?.pos : null;
       const under = !!row && !!me && !control.busy && Math.hypot(me.x - row[2], me.z - row[4]) < (SHELLS[row[1]]?.radius ?? 30);
@@ -131,6 +133,12 @@ export function create(ctx) {
       }
     },
     onState(match) {
+      const next = Number(ctx.snapshot?.serverNow);
+      if (Number.isFinite(next) && next !== stamp) {
+        stamp = next;
+        const gap = next - serverNow;
+        serverNow += Math.abs(gap) > 300 ? gap : gap * 0.15;
+      }
       if (match) return;
       marks.clear(); shot.clear(); control.close(true); gauge.hide();
     },
