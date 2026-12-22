@@ -28,7 +28,7 @@ Die Tabletts laufen durch die normalen Grenzen für lebende Einheiten; von ihren
 1. **Öfen**: Der Kern hinter den Türen ist offen, solange sie serviert (höchstens 26 % der HP je Fenster) und solange sie
    kniet (höchstens 30 %).
 2. **Beine**: 2400 HP je Bein. Bricht eines, rutscht sie, kniet 14 s, die Ofentüren springen auf und auf beiden Seiten
-   hängen Kabelleitern. Sind auf der Seite noch zwei Beine übrig, steht sie wieder auf, sonst bleibt sie unten.
+   hängen Kabelleitern (vorwärts dagegenlaufen genügt, sie reichen auch in Krater und ziehen einen in die Mitte). Sind auf der Seite noch zwei Beine übrig, steht sie wieder auf, sonst bleibt sie unten.
 3. **Aufs Dach**: über die Leitern, vom Dach eines Hauses, aus einem Fahrzeug, mit der Federplatte. Oben entweder eine
    Granate (oder Rakete) in die offene **Luke** oder 4 s am **Ventil** neben dem Kessel stehen. Die Luke ist offen, solange
    serviert oder gekniet wird, und dauerhaft, wenn sie abgeschossen ist (700 HP). Kein Tastendruck, nur hingehen.
@@ -82,4 +82,6 @@ Alle synthetisch (`public/js/invasion/audio/extras/strider.js`). Niemand hat sie
 
 - Die Balance ist ungespielt: wie oft Bots ein Bein brechen, ob 14 s zum Aufsteigen reichen.
 - Bots steigen nicht von selbst auf, sie schießen auf Beine, Geschütze und Öfen.
+- Kniet sie auf Mauern oder Gebäuden, kann eine Leiter verstellt sein; die auf der anderen Seite hängt immer auch.
+- Wer beim Mitfahren schießt, trifft auf bis zu 0,2 m versetzt, weil Server und Bild die Küche nicht im selben Moment sehen.
 - Beim Knien folgen die Trefferzonen der Unterschenkel dem Bild nur ungefähr.
