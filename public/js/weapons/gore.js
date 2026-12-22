@@ -1,7 +1,7 @@
 // Bounded blood mist, ballistic droplets, surface stains and chunks in the world.
 // Own wounds are screen-space HUD blood (ui/combat-hud.js), never particles at the eye.
 import * as THREE from '../vendor/three.module.js';
-import { freeOldestIndex, hideInstance } from './instancing.js';
+import { freeOldestIndex, hideInstance, uploadRange } from './instancing.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
 import { goreProfile } from './gore-profile.js';
 import { isSolidBlock } from '../../../shared/world/blocks.js';
@@ -231,8 +231,8 @@ export class GoreFX {
       );
     }
 
-    if (mistCount) this.goreMistMesh.instanceMatrix.needsUpdate = true;
-    if (dropletCount) this.goreDropletMesh.instanceMatrix.needsUpdate = true;
+    if (mistCount) uploadRange(this.goreMistMesh.instanceMatrix, this.goreMistMesh.count);
+    if (dropletCount) uploadRange(this.goreDropletMesh.instanceMatrix, this.goreDropletMesh.count);
   }
 
   _claimSlot(pool) {
@@ -255,7 +255,7 @@ export class GoreFX {
     pool.mesh.count = drawCount;
     pool.mesh.visible = drawCount > 0;
     pool.free = Math.min(pool.free, drawCount);
-    if (dirty) pool.mesh.instanceMatrix.needsUpdate = true;
+    if (dirty) uploadRange(pool.mesh.instanceMatrix, pool.mesh.count);
   }
 
   spawnBloodStain(x, y, z, nx, ny, nz, size) {
@@ -285,7 +285,7 @@ export class GoreFX {
       this._s.set(stain.size * 1.35, stain.size * 0.78, 1),
     );
     this.goreStainMesh.setMatrixAt(idx, this._m4);
-    this.goreStainMesh.instanceMatrix.needsUpdate = true;
+    uploadRange(this.goreStainMesh.instanceMatrix, this.goreStainMesh.count);
   }
 
   spawnChunks(x, y, z, profile) {
@@ -306,7 +306,7 @@ export class GoreFX {
       });
       this._drawChunk(p, index);
     }
-    if (profile.chunkCount) this.goreChunkMesh.instanceMatrix.needsUpdate = true;
+    if (profile.chunkCount) uploadRange(this.goreChunkMesh.instanceMatrix, this.goreChunkMesh.count);
   }
 
   _drawChunk(p, index) {
