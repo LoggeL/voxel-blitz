@@ -508,7 +508,8 @@ export class OrganicShapes {
     }
     const tile = kind.block ? resolveTile(kind.block, 2, wx, h, wz) : resolveTile(id, 2, wx, h, wz);
     this.pebbles(bucket, wx, h, wz, kind, tile, light, 0.06, 0.94, 0.06, 0.94);
-    for (let v = first; v < bucket.verts; v++) bucket.pos[v * 3 + 1] += lift(bucket.pos[v * 3], bucket.pos[v * 3 + 2]);
+    const pos = bucket.pos.array;
+    for (let v = first; v < bucket.verts; v++) pos[v * 3 + 1] += lift(pos[v * 3], pos[v * 3 + 2]);
   }
 
   debrisKind(shape) {

@@ -18,6 +18,7 @@ import {
 } from '../../../shared/world/blocks.js';
 import { createFluidMaterial } from './fluid-material.js';
 import { AdaptiveChunkRange } from './render-distance.js';
+import { byLoad } from './load-level.js';
 import { BreakEdges, BREAK_EDGES } from './break-edges.js';
 import { DAMAGE_GRID, damageStage, damageCells } from './block-damage-geometry.js';
 import { CUT, boundaryRects, erodedShape, pitchFace, shapePitch, shapeRects } from './shape-mesh.js';
@@ -44,8 +45,14 @@ export const MAX_NEAR_EDIT_REBUILDS = 4;
 // Streaming/organic chunks mesh slower: far edits and chunk streaming loads
 // stay within REBUILD_BUDGET_MS, while near-view edits get NEAR_EDIT_BUDGET_MS
 // so nearby destruction never stalls behind a single heavy Conquest chunk.
-const REBUILD_BUDGET_MS = 5;
-const NEAR_EDIT_BUDGET_MS = 8;
+const rebuildBudgetMs = () => byLoad(5, 4, 3, 2);
+const nearEditBudgetMs = () => byLoad(8, 8, 6, 5);
+// Steady fire dirties the same chunks every frame. The first edit shows at once;
+// after it a chunk gathers further ones this long, near the view and beyond it.
+const nearSettleMs = () => byLoad(30, 50, 80, 100);
+const farSettleMs = () => byLoad(150, 250, 400, 600);
+// While edits keep every frame busy, a streaming chunk still loads this often.
+const LOAD_EVERY_MS = 60;
 // The halo a rebuild samples (the chunk and one voxel around it), and the one
 // the organic pin asks about shapes in (two voxels).
 const STRIDE_X = CHUNK_X + 2, STRIDE_Z = CHUNK_Z + 2, HALO_LAYER = STRIDE_X * STRIDE_Z;
@@ -776,6 +783,9 @@ export class ChunkStore {
     // every chunk under a set of cells has been rebuilt since a change.
     this.hidden = new Map();
     this.serial = 0;
+    /** Counts chunks entering or leaving `chunks`: per-frame followers skip while it stands still. */
+    this.membership = 0;
+    this.loadedAt = -Infinity;   // last streaming load (update)
 
     // three hands every plain caster ONE depth material and copies each caster's
     // alphaTest into it. Alpha-tested leaves would bump its version at every
@@ -1037,7 +1047,7 @@ export class ChunkStore {
     rows.sort((a, b) => a.distance - b.distance || a.z - b.z || a.x - b.x);
     this.wanted = new Set(rows.map(row => this.chunkKey(row.x, row.z)));
     for (const [key, rec] of this.chunks) {
-      if (!this.wanted.has(key)) { this.disposeRecord(rec); this.chunks.delete(key); }
+      if (!this.wanted.has(key)) { this.disposeRecord(rec); this.chunks.delete(key); this.membership++; }
     }
     this.dirtyQueue = this.dirtyQueue.filter(key => this.chunks.has(key));
     this.queued = new Set(this.dirtyQueue);
@@ -1449,7 +1459,8 @@ export class ChunkStore {
       : Infinity;
     const started = editBudget || loadBudget ? performance.now() : 0;
     const elapsed = () => performance.now() - started;
-    const spent = () => elapsed() >= REBUILD_BUDGET_MS;
+    const budget = rebuildBudgetMs(), nearBudget = nearEditBudgetMs();
+    const spent = () => elapsed() >= budget;
     const view = this.streaming ? this.viewChunk : null;
     const isNear = (c, meta) => {
       if (!view) return false;
@@ -1474,11 +1485,13 @@ export class ChunkStore {
         return pa[0] - pb[0] || pa[1] - pb[1] || pa[2] - pb[2];
       });
     }
-    while (this.dirtyQueue.length > 0) {
-      const key = this.dirtyQueue[0];
+    const nearSettled = started - nearSettleMs(), farSettled = started - farSettleMs();
+    let at = 0;
+    while (at < this.dirtyQueue.length) {
+      const key = this.dirtyQueue[at];
       const c = this.chunks.get(key);
       if (c === undefined) {
-        this.dirtyQueue.shift();
+        this.dirtyQueue.splice(at, 1);
         this.queued.delete(key);
         this.dirtyMeta.delete(key);
         continue;
@@ -1486,18 +1499,26 @@ export class ChunkStore {
       const near = isNear(c, this.dirtyMeta.get(key));
       const limit = near ? nearMax : maxRebuilds;
       if (n >= limit) break;
-      if (editBudget && n > 0 && elapsed() >= (near ? NEAR_EDIT_BUDGET_MS : REBUILD_BUDGET_MS)) break;
-      this.dirtyQueue.shift();
+      if (view && c.editedAt > (near ? nearSettled : farSettled)) { at++; continue; }
+      // Its last rebuild tells what this one will take: a frame never starts what it cannot fit.
+      if (editBudget && n > 0 && elapsed() + c.buildMs > (near ? nearBudget : budget)) break;
+      this.dirtyQueue.splice(at, 1);
       this.queued.delete(key);
       this.dirtyMeta.delete(key);
       this.rebuildChunk(c.cx, c.cz, true);
+      if (view) c.editedAt = started;
       n++;
     }
-    // At least one a frame, so a stream of edits never stops the loading.
+    // One now and then even in busy frames, so a stream of edits never stops the loading.
     let loaded = 0;
-    while (this.loadQueue.length && n < maxRebuilds && !(loadBudget && loaded > 0 && spent())) {
+    const due = !loadBudget || !n || started - this.loadedAt >= LOAD_EVERY_MS;
+    while (due && this.loadQueue.length && n < maxRebuilds && !(loadBudget && loaded > 0 && spent())) {
       const row = this.loadQueue.shift();
-      if (!this.chunks.has(this.chunkKey(row.x, row.z))) { this.rebuildChunk(row.x, row.z, true); n++; loaded++; }
+      if (!this.chunks.has(this.chunkKey(row.x, row.z))) {
+        this.rebuildChunk(row.x, row.z, true);
+        this.loadedAt = started;
+        n++; loaded++;
+      }
     }
     // Detail-ring changes are cosmetic: one a frame, nearest first, and only in
     // a frame that rebuilt nothing else. A replay flush never drains them at once.
@@ -1562,6 +1583,7 @@ export class ChunkStore {
   dispose() {
     for (const rec of this.chunks.values()) this.disposeRecord(rec);
     this.chunks.clear();
+    this.membership++;
     this.breakEdges.clear();
     this.loadQueue.length = 0;
     this.wanted.clear();
@@ -1708,11 +1730,13 @@ export class ChunkStore {
   rebuildChunk(cx, cz, tracked = false) {
     const { sy: SY } = this.dimensions;
     if (cx < 0 || cz < 0 || cx >= this.width || cz >= this.depth) return;
+    const buildStarted = performance.now();
     const key = this.chunkKey(cx, cz);
     let rec = this.chunks.get(key);
     if (rec === undefined) {
-      rec = { cx, cz, meshes: [], serial: 0, hasRock: false };
+      rec = { cx, cz, meshes: [], serial: 0, hasRock: false, buildMs: 0, editedAt: -Infinity, leafLow: 0, leafHigh: -1 };
       this.chunks.set(key, rec);
+      this.membership++;
     } else {
       this.disposeRecord(rec);          // dispose-safe: old geometry freed first
     }
@@ -1778,7 +1802,7 @@ export class ChunkStore {
     if (lookup && this.organicTable) this.editReach = 2;
     const organic = this.organicShapes(solid, (x, y, z) => damageAt(x, y, z) !== null,
       shaped?.isShaped ?? null)?.beginChunk(x0, z0);
-    const details = organic && this.levelOf(cx, cz) === 3 ? { solid: newBucket(), leaf: newBucket({ cutout: true }) } : null;
+    const details = organic && this.levelOf(cx, cz) === 3 ? newBuckets(DEBRIS_BUCKETS) : null;
     if (fine) {
       fine.organic = organic;
       fine.bucketOf = (id) => this.bucketOf(buckets, id);
@@ -1803,7 +1827,7 @@ export class ChunkStore {
     const dressCells = this.dress && (!this.streaming || this.dressed.has(key)) ? [] : null;
     const dressable = dressCells !== null ? dressTable(this.mapId) : null;
     const rockTable = this.cliffRadius > this.shapeRadius ? this.organicTable : null;
-    let hasRock = false;
+    let hasRock = false, leafLow = last + 1, leafHigh = -1;
     for (let ly = first; ly <= last; ly++) {
       for (let lz = 0; lz < CHUNK_Z; lz++) {
         const wz = z0 + lz;
@@ -1811,6 +1835,10 @@ export class ChunkStore {
           const wx = x0 + lx;
           const id = gb(wx, ly, wz);
           if (id === AIR) continue;
+          if (crowns !== null && LEAF_IDS.has(id)) {
+            leafHigh = ly;
+            if (leafLow > ly) leafLow = ly;
+          }
           if (fractures) buckets.opaque.breakMask = fractures[lx + 16 * (lz + 16 * ly)];
           if (dressCells !== null && dressable[id]) dressCells.push(wx, ly, wz);
           const at = lx + 1 + strideX * (lz + 1 + strideZ * (ly + 1));
@@ -1833,9 +1861,8 @@ export class ChunkStore {
           // The top voxel of a smooth column: the surface covers it, so its
           // damage shows on the surface (darkened) instead of as chipped cells.
           const capped = ly === own;
-          const damaged = capped ? null : damageAt(wx, ly, wz);
-          if (damaged) {
-            emitDamagedBlock(bucket, wx, ly, wz, id, damaged, rectOf, resolveTile, gb, damageAt);
+          if (!capped && damageAt(wx, ly, wz)) {
+            emitDamagedBlock(bucket, wx, ly, wz, id, rectOf, resolveTile, gb, damageAt);
             continue;
           }
           const cut = crowns && ly > own ? trunkMask(gb, whole, this.mapId, wx, ly, wz) : 0;
@@ -1897,6 +1924,7 @@ export class ChunkStore {
     }
 
     rec.hasRock = hasRock;
+    rec.leafLow = leafLow; rec.leafHigh = leafHigh;
 
     // Render-only trim on plain built walls (dress-mesh.js), once the chunk has come within the trim ring. A cell that is
     // shaped, damaged or covered by a mesh piece keeps its own picture; the rules read one cell around a cell.
@@ -1965,6 +1993,7 @@ export class ChunkStore {
       this.addDebris(rec, details.solid, this.materials.opaque);
       this.addDebris(rec, details.leaf, this.materials.cutout);
     }
+    rec.buildMs = performance.now() - buildStarted;
   }
 }
 
@@ -1979,111 +2008,173 @@ function dressMode(mapId, mode) {
 /** Skirt UVs with the same per-block mirror as the whole face (ground-surface.js). */
 const skirtUv = (x, y, z, f, tile, u, t, out) => transformUv(u, t, faceUvTransform(x, y, z, f, tile), out);
 
-function newBucket(flags = {}) {
-  return { pos: [], nrm: [], col: [], uv: [], layer: [], aux: [], index: [], verts: 0, ...flags };
+/** A growing typed array: every rebuild fills the same memory again and leaves no garbage. */
+class Stream {
+  constructor(Type) {
+    this.array = new Type(1024);
+    this.length = 0;
+  }
+
+  /** Make room for `count` more values and take it; returns where they start. */
+  take(count) {
+    const from = this.length, to = this.length = from + count;
+    if (to > this.array.length) {
+      const grown = new this.array.constructor(Math.max(to, this.array.length * 2));
+      grown.set(this.array);
+      this.array = grown;
+    }
+    return from;
+  }
+
+  push(...values) {
+    const count = values.length;
+    let to = this.take(count);
+    const { array } = this;
+    for (let i = 0; i < count; i++) array[to++] = values[i];
+  }
+
+  slice(from = 0, to = this.length) { return this.array.slice(from, to); }
 }
 
-function newBuckets() {
+function newBucket(flags = {}) {
   return {
-    opaque: newBucket(), sheet: newBucket(), cutout: newBucket({ cutout: true }), glass: newBucket({ glass: true }),
-    water: newBucket({ atlasUv: true }), lava: newBucket({ atlasUv: true }),
+    pos: new Stream(Float32Array), nrm: new Stream(Float32Array), col: new Stream(Float32Array), uv: new Stream(Float32Array),
+    layer: new Stream(Float32Array), aux: new Stream(Uint8Array), index: new Stream(Uint32Array), verts: 0, breakMask: 0,
+    atlasUv: false, ...flags,
   };
 }
 
-function cellOccludes(gb, damageAt, x, y, z, faceBlockId) {
-  const wx = Math.floor(x / DAMAGE_GRID), wy = Math.floor(y / DAMAGE_GRID);
-  const wz = Math.floor(z / DAMAGE_GRID);
-  let id = gb(wx, wy, wz);
-  if (id === AIR) return 0;
-  // A shaped cell hides with the sub-voxel at the point, whatever its block id.
-  const shape = damageAt.grid?.(wx, wy, wz);
-  if (shape) {
-    const { res, cells } = shape;
-    const at = (v, w) => ((v - w * DAMAGE_GRID) * res / DAMAGE_GRID) | 0;
-    id = cells[at(x, wx) + res * (at(y, wy) + res * at(z, wz))];
-    if (!id) return 0;
-  }
-  if (faceBlockId !== undefined && isSeeThrough(id) && id !== faceBlockId) return 0;
-  const mask = shape ? null : damageAt(wx, wy, wz);
-  if (!mask) return 1;
-  return mask[(x - wx * DAMAGE_GRID) + DAMAGE_GRID
-    * ((y - wy * DAMAGE_GRID) + DAMAGE_GRID * (z - wz * DAMAGE_GRID))];
+function emptyBucket(bucket) {
+  const { pos, nrm, col, uv, layer, aux, index } = bucket;
+  pos.length = nrm.length = col.length = uv.length = layer.length = aux.length = index.length = 0;
+  bucket.verts = bucket.breakMask = 0;
+  return bucket;
 }
 
-function emitDamagedBlock(bucket, wx, wy, wz, id, mask, rectOf, resolveTile, gb, damageAt) {
-  for (let z = 0; z < DAMAGE_GRID; z++) {
-    for (let y = 0; y < DAMAGE_GRID; y++) {
-      for (let x = 0; x < DAMAGE_GRID; x++) {
-        if (!mask[x + DAMAGE_GRID * (y + DAMAGE_GRID * z)]) continue;
-        for (let f = 0; f < FACES.length; f++) {
-          const n = FACES[f].n;
-          if (cellOccludes(gb, damageAt, wx * DAMAGE_GRID + x + n[0],
-            wy * DAMAGE_GRID + y + n[1], wz * DAMAGE_GRID + z + n[2], id)) continue;
-          emitCellFace(bucket, wx, wy, wz, x, y, z, f, id, rectOf, resolveTile, gb, damageAt);
-        }
+// One set serves every mesh in turn: meshing never nests.
+const BUCKETS = {
+  opaque: newBucket(), sheet: newBucket(), cutout: newBucket({ cutout: true }), glass: newBucket({ glass: true }),
+  water: newBucket({ atlasUv: true }), lava: newBucket({ atlasUv: true }),
+};
+const DEBRIS_BUCKETS = { solid: newBucket(), leaf: newBucket({ cutout: true }) };
+
+function newBuckets(buckets = BUCKETS) {
+  for (const name in buckets) emptyBucket(buckets[name]);
+  return buckets;
+}
+
+// A chipped block and the quarter-cells around it, 6 x 6 x 6: bit 0 darkens
+// corners, bit 1 hides the faces of the block being meshed.
+const BITES = new Uint8Array(216);
+/** Per neighbour offset -1, 0, 1: [first index in BITES, cells, the neighbour's own first cell]. */
+const BITE_SPANS = [[0, 1, DAMAGE_GRID - 1], [1, DAMAGE_GRID, 0], [DAMAGE_GRID + 1, 1, 0]];
+const biteStride = ([x, y, z]) => x + 6 * y + 36 * z;
+/** Per face: the index of its first cell in the layer at 0, the strides along its frame and to the layer in front. */
+const BITE_FACES = FACES.map(({ n, u, v }) => ({
+  first: biteStride(n.map((side, i) => (side ? 1 : u[i] < 0 || v[i] < 0 ? DAMAGE_GRID : 1))),
+  layer: biteStride(n.map(Math.abs)), out: biteStride(n), u: biteStride(u), v: biteStride(v),
+}));
+/** Corner shading of the 16 quarter-cells of one layer: 0 hidden, else 1 | four 2-bit AO indices. */
+const BITE_CODES = new Uint16Array(DAMAGE_GRID * DAMAGE_GRID);
+
+/** Fill BITES around block (wx, wy, wz); with `f` only the slab face f opens onto. */
+function readBites(gb, damageAt, wx, wy, wz, id, f = -1) {
+  const n = f < 0 ? null : FACES[f].n;
+  for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    if (n && dx * n[0] + dy * n[1] + dz * n[2] !== 1) continue;
+    const other = gb(wx + dx, wy + dy, wz + dz);
+    // A shaped cell hides with the sub-voxel at the point, whatever its block id.
+    const shape = other === AIR ? null : damageAt.grid?.(wx + dx, wy + dy, wz + dz);
+    const mask = other === AIR || shape ? null : damageAt(wx + dx, wy + dy, wz + dz);
+    const bits = (material) => (material === AIR ? 0 : isSeeThrough(material) && material !== id ? 1 : 3);
+    const solid = shape ? 0 : bits(other);
+    const [x0, w, ox] = BITE_SPANS[dx + 1], [y0, h, oy] = BITE_SPANS[dy + 1], [z0, d, oz] = BITE_SPANS[dz + 1];
+    for (let z = 0; z < d; z++) for (let y = 0; y < h; y++) {
+      const row = x0 + 6 * (y0 + y) + 36 * (z0 + z);
+      for (let x = 0; x < w; x++) {
+        const cx = ox + x, cy = oy + y, cz = oz + z;
+        BITES[row + x] = shape
+          ? bits(shape.cells[(cx * shape.res / DAMAGE_GRID | 0) + shape.res * ((cy * shape.res / DAMAGE_GRID | 0) + shape.res * (cz * shape.res / DAMAGE_GRID | 0))])
+          : mask && !mask[cx + DAMAGE_GRID * (cy + DAMAGE_GRID * cz)] ? 0 : solid;
       }
     }
   }
 }
 
-function emitUncoveredFace(bucket, wx, wy, wz, f, id, rectOf, resolveTile, gb, damageAt) {
-  const fd = FACES[f];
-  for (let v = 0; v < DAMAGE_GRID; v++) {
-    for (let u = 0; u < DAMAGE_GRID; u++) {
-      // The tangent frame runs backwards on some faces. Choose the occupied
-      // quarter-cell on the inside of the face at each tangent coordinate.
-      const x = Math.min(DAMAGE_GRID - 1, fd.o[0] * DAMAGE_GRID + fd.u[0] * u + fd.v[0] * v
-        + Math.min(0, fd.u[0]) + Math.min(0, fd.v[0]));
-      const y = Math.min(DAMAGE_GRID - 1, fd.o[1] * DAMAGE_GRID + fd.u[1] * u + fd.v[1] * v
-        + Math.min(0, fd.u[1]) + Math.min(0, fd.v[1]));
-      const z = Math.min(DAMAGE_GRID - 1, fd.o[2] * DAMAGE_GRID + fd.u[2] * u + fd.v[2] * v
-        + Math.min(0, fd.u[2]) + Math.min(0, fd.v[2]));
-      if (cellOccludes(gb, damageAt, wx * DAMAGE_GRID + x + fd.n[0],
-        wy * DAMAGE_GRID + y + fd.n[1], wz * DAMAGE_GRID + z + fd.n[2], id)) continue;
-      emitCellFace(bucket, wx, wy, wz, x, y, z, f, id, rectOf, resolveTile, gb, damageAt);
-    }
+function emitDamagedBlock(bucket, wx, wy, wz, id, rectOf, resolveTile, gb, damageAt) {
+  readBites(gb, damageAt, wx, wy, wz, id);
+  for (let f = 0; f < 6; f++) {
+    for (let layer = 0; layer < DAMAGE_GRID; layer++) emitBites(bucket, wx, wy, wz, f, layer, id, false, rectOf, resolveTile);
   }
 }
 
-/** Quarter-block quad, with the original full-block texture scale and cut AO. */
-function emitCellFace(bucket, wx, wy, wz, x, y, z, f, id, tileRectFn, resolveTile, gb, damageAt) {
-  const fd = FACES[f];
-  const plane = (f < 2 ? x : f < 4 ? y : z) + Number((f & 1) === 0);
+/** The parts of a whole block's face that a chipped neighbour leaves open. */
+function emitUncoveredFace(bucket, wx, wy, wz, f, id, rectOf, resolveTile, gb, damageAt) {
+  readBites(gb, damageAt, wx, wy, wz, id, f);
+  emitBites(bucket, wx, wy, wz, f, f & 1 ? 0 : DAMAGE_GRID - 1, id, true, rectOf, resolveTile);
+}
+
+/**
+ * The open quarter-cells of one layer of face f, with the original full-block
+ * texture scale and cut AO. Neighbours whose corners all shade alike join into
+ * one rectangle: that is the same picture with fewer quads.
+ */
+function emitBites(bucket, wx, wy, wz, f, layer, id, whole, tileRectFn, resolveTile) {
+  const { first, layer: step, out, u: du, v: dv } = BITE_FACES[f];
+  const emissive = glowByte(id, f) > 0, origin = first + layer * step;
+  let any = false;
+  for (let b = 0; b < DAMAGE_GRID; b++) for (let a = 0; a < DAMAGE_GRID; a++) {
+    const i = origin + a * du + b * dv, front = i + out;
+    let code = 0;
+    if ((whole || BITES[i]) && !(BITES[front] & 2)) {
+      code = 1;
+      any = true;
+      if (!emissive) {
+        const u0 = BITES[front - du] & 1, u1 = BITES[front + du] & 1, v0 = BITES[front - dv] & 1, v1 = BITES[front + dv] & 1;
+        code |= aoIndex(u0, v0, BITES[front - du - dv] & 1) << 1 | aoIndex(u1, v0, BITES[front + du - dv] & 1) << 3
+          | aoIndex(u1, v1, BITES[front + du + dv] & 1) << 5 | aoIndex(u0, v1, BITES[front - du + dv] & 1) << 7;
+      }
+    }
+    BITE_CODES[a + DAMAGE_GRID * b] = code;
+  }
+  if (!any) return;
+  const plane = layer + Number((f & 1) === 0), isCut = plane > 0 && plane < DAMAGE_GRID;
+  const tile = resolveTile(isCut && id === GRASS ? DIRT : id, f, wx, wy, wz);
+  const rect = tileRectFn(tile), transform = faceUvTransform(wx, wy, wz, f, tile);
+  for (let b = 0; b < DAMAGE_GRID; b++) for (let a = 0; a < DAMAGE_GRID; a++) {
+    const code = BITE_CODES[a + DAMAGE_GRID * b];
+    if (!code) continue;
+    const corner = code >> 1 & 3;
+    let a1 = a + 1, b1 = b + 1;
+    if ((code >> 3 & 3) === corner && (code >> 5 & 3) === corner && code >> 7 === corner) {
+      while (a1 < DAMAGE_GRID && BITE_CODES[a1 + DAMAGE_GRID * b] === code) a1++;
+      grow: for (; b1 < DAMAGE_GRID; b1++) {
+        for (let k = a; k < a1; k++) if (BITE_CODES[k + DAMAGE_GRID * b1] !== code) break grow;
+      }
+      for (let j = b; j < b1; j++) for (let k = a; k < a1; k++) BITE_CODES[k + DAMAGE_GRID * j] = 0;
+    }
+    emitBiteRect(bucket, wx, wy, wz, f, plane, a, b, a1, b1, code, id, tile, rect, transform);
+  }
+}
+
+/** One rectangle of quarter-cells, (a0, b0) to (a1, b1) in the face's frame. */
+function emitBiteRect(bucket, wx, wy, wz, f, plane, a0, b0, a1, b1, code, id, tile, rect, transform) {
+  const fd = FACES[f], axis = f >> 1, base = bucket.verts;
   const isCut = plane > 0 && plane < DAMAGE_GRID;
-  const textureId = isCut && id === GRASS ? DIRT : id;
-  const tile = resolveTile(textureId, f, wx, wy, wz);
-  const rect = tileRectFn(tile);
-  const transform = faceUvTransform(wx, wy, wz, f, tile);
-  const base = bucket.verts;
   const grassTop = GRASS_TOPS.has(id) && f === 2 && !isCut;
-  const glow = glowByte(id, f);
-  const emissive = glow > 0;
+  const glow = glowByte(id, f), emissive = glow > 0;
   const shade = emissive ? 1 : FACE_SHADE[f] * (isCut ? 0.82 : 1)
     * (1 + (grassTop ? (posJitter(wx, wy, wz) - 50) * 0.0006 : 0));
-  const sx = wx * DAMAGE_GRID + x + fd.n[0], sy = wy * DAMAGE_GRID + y + fd.n[1];
-  const sz = wz * DAMAGE_GRID + z + fd.n[2];
-  const ux = fd.u[0], uy = fd.u[1], uz = fd.u[2];
-  const vx = fd.v[0], vy = fd.v[1], vz = fd.v[2];
   const ao = AO_SCRATCH;
-
-  for (let c = 0; c < CORNER_UV.length; c++) {
-    const cu = CORNER_UV[c][0], cv = CORNER_UV[c][1];
-    const su = cu ? 1 : -1, sv = cv ? 1 : -1;
-    const level = emissive ? 1 : aoLevel(
-      cellOccludes(gb, damageAt, sx + ux * su, sy + uy * su, sz + uz * su),
-      cellOccludes(gb, damageAt, sx + vx * sv, sy + vy * sv, sz + vz * sv),
-      cellOccludes(gb, damageAt, sx + ux * su + vx * sv, sy + uy * su + vy * sv, sz + uz * su + vz * sv));
-    ao[c] = level;
-    const localX = (x + fd.o[0] + cu * ux + cv * vx) / DAMAGE_GRID;
-    const localY = (y + fd.o[1] + cu * uy + cv * vy) / DAMAGE_GRID;
-    const localZ = (z + fd.o[2] + cu * uz + cv * vz) / DAMAGE_GRID;
-    const px = wx + localX, py = wy + localY, pz = wz + localZ;
+  for (let c = 0; c < 4; c++) {
+    const level = ao[c] = AO_LEVELS[3 - (code >> (1 + 2 * c) & 3)];
+    const u = (CORNER_UV[c][0] ? a1 : a0) / DAMAGE_GRID, v = (CORNER_UV[c][1] ? b1 : b0) / DAMAGE_GRID;
+    locate(fd, axis, plane / DAMAGE_GRID, u, v);
+    const px = wx + LOCAL[0], py = wy + LOCAL[1], pz = wz + LOCAL[2];
     bucket.pos.push(px, py, pz);
     bucket.nrm.push(fd.n[0], fd.n[1], fd.n[2]);
     const k = shade * level * (emissive ? 1 : 1 + macroTone(px, py, pz) * MACRO_AMPLITUDE);
     bucket.col.push(k * (grassTop ? 1.02 : 1), k, k * (grassTop ? 0.94 : 1));
-    const u = (localX - fd.o[0]) * ux + (localY - fd.o[1]) * uy + (localZ - fd.o[2]) * uz;
-    const v = (localX - fd.o[0]) * vx + (localY - fd.o[1]) * vy + (localZ - fd.o[2]) * vz;
     if (bucket.atlasUv) {
       bucket.uv.push(rect.u0 + (rect.u1 - rect.u0) * u, rect.v1 + (rect.v0 - rect.v1) * v);
     } else {
@@ -2569,15 +2660,15 @@ function emitRect(bucket, wx, wy, wz, f, rects, i, fine, tileRectFn, resolveTile
 
 function buildMesh(b, material) {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nrm, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+  g.setAttribute('position', new THREE.BufferAttribute(b.pos.slice(), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(b.nrm.slice(), 3));
+  g.setAttribute('color', new THREE.BufferAttribute(b.col.slice(), 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(b.uv.slice(), 2));
   if (!b.atlasUv) {
-    g.setAttribute('terrainLayer', new THREE.Float32BufferAttribute(b.layer, 1));
-    g.setAttribute('terrainAux', new THREE.Uint8BufferAttribute(b.aux, 4, true));
+    g.setAttribute('terrainLayer', new THREE.BufferAttribute(b.layer.slice(), 1));
+    g.setAttribute('terrainAux', new THREE.BufferAttribute(b.aux.slice(), 4, true));
   }
-  g.setIndex(new THREE.Uint32BufferAttribute(b.index, 1));
+  g.setIndex(new THREE.BufferAttribute(b.index.slice(), 1));
   g.computeBoundingSphere();   // meshes sit at origin using absolute world coords
   const mesh = new THREE.Mesh(g, material);
   mesh.matrixAutoUpdate = false;
