@@ -72,6 +72,7 @@ policy.extras.get = id => (id === 'overkill' ? { trick: (who, name) => tricks.pu
   ok(def.static && units.mobileCount === before, 'it does not hold a wave open');
   ok(u.y > ship.level + 50 && u.x > ship.post.x + 150, 'it starts in the clouds over the Forge');
   eq(units.bossSnapshot().name, 'EVENSONG', 'it has the boss bar');
+  eq(units.bossSnapshot().parts.map(part => [part.id, part.hp, part.alive]), ['gas', 'engines', 'lamps', 'rack', 'gondola'].map(id => [id, 1, true]), 'with one chip a kind of module');
   const post = ship.post;
   stand(post.x + 14, post.z - 6);
   let low = Infinity, spent = 0, ticks = 0;

@@ -187,7 +187,7 @@ export function createGround(parent, { getBlock, groundAt, sun }) {
       const u = shadowMat.uniforms, up = ship ? Math.max(0, ship.y - level) : 0;
       if (ship) {
         const h = up + 14;
-        u.uShip.value.set(ship.x + ox * h, ship.z + oz * h, ship.yaw, 0.46 * sunny * Math.max(0.25, 1 - up / 150));
+        u.uShip.value.set(ship.x + ox * h, ship.z + oz * h, ship.yaw, 0.58 * sunny * Math.max(0.25, 1 - up / 150));
         u.uSoft.value = 0.9 + up * 0.05;
       } else u.uShip.value.w = 0;
       if (strip) u.uStrip.value.set(strip.x, strip.z, strip.yaw, strip.k); else u.uStrip.value.w = -1;

@@ -320,7 +320,8 @@ export function create(ctx) {
         }
         if (strip.t > strip.life + 1.5) strip = null;
       }
-      const sunny = 0.35 + 0.65 * clamp01((ctx.worldview?.sun?.intensity ?? 2) / 2);
+      // Dusk or not, it is the warning of what hangs over you.
+      const sunny = 0.8 + 0.2 * clamp01((ctx.worldview?.sun?.intensity ?? 2) / 2);
       ground.update(dt, unit && unit.state !== UNIT_STATE.DYING ? unit : null, strip ? { x: strip.x, z: strip.z, yaw: strip.yaw, k: Math.min(1, strip.t / strip.life) } : null, level, sunny);
       if (unit) {
         if (!known) { known = true; music = 1; }

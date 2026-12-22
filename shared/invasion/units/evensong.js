@@ -5,7 +5,7 @@
  *   `span`       half its length, for what looks further than `radius` (support calls, culling)
  *   `overhead`   too high to threaten the ground it is over: deploy points stay open under it
  *   `ownWreck`   its module stages the death and leaves the wreck
- *   `bar`        it gets the boss bar without being a boss
+ *   `bar`        it gets the boss bar without being a boss, with these chips: [name, its zones]
  */
 import { CELL_EDGES, HULL, PARTS, hullRadius } from '../extras/airship.js';
 
@@ -40,7 +40,8 @@ export default Object.freeze({
   maxAlive: 1,
   supply: 450,
   boss: false,
-  bar: true,
+  bar: Object.freeze([['gas', CELL_EDGES.slice(1).map((_, i) => `cell${i + 1}`)], ['engines', PARTS.engines.map(e => e.id)], ['lamps', PARTS.lamps.map(l => l.id)],
+    ['rack', ['rack']], ['gondola', ['gondola']]]),
   static: true,
   overhead: true,
   ownWreck: true,
