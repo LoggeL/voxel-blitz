@@ -1,0 +1,78 @@
+/* What an Invasion match does to the shared HUD (docs/design/invasion/quiet-hud/quiet-a.jpg): the cards of Conquest lose
+   their boxes, and in an assault everything that is not needed to fight goes. `data-inv-phase` is state.phase
+   (public/js/invasion/hud/index.js). Desktop first; the phone rules are at the end and in invasion-phone.css. */
+
+/* ------------------------------------------------ gone while they attack */
+body[data-invasion] .vb-career-badge,
+body[data-inv-phase="assault"] .vb-conquest-hud :is(.cq-map-hint, .cq-squad) { visibility: hidden; }
+/* Nothing stands under the minimap here: it goes down into its corner. The driver of a tank has the health bar there. */
+html:not(.vb-touch-mode) .vb-conquest-hud[data-invasion="true"]:not([data-vehicle-view="driver"]) { --cq-floor: 24px !important; }
+
+/* ------------------------------------------------- weapon, grenades, health */
+html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) {
+  --cqc-width: 250px; --cqc-grenade-w: 62px; --cqc-card-h: 50px; --cqc-gap: 2px;
+}
+html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) :is(#hud #healthbar, #ammo, #grenade-count) {
+  background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; text-shadow: 0 1px 2px #000, 0 0 3px #000c, 0 0 10px #0009;
+}
+html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #ammo { padding: 0 6px 6px 0; }
+html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #ammo :is(#weaponname, #weapon-icon),
+html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #ammo::after,
+html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) :is(.vb-grenade-name, .vb-grenade-dots, .vb-grenade-pouch, .vb-grenade-key) { display: none; }
+html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #ammocount { font-size: 48px; text-shadow: inherit; }
+html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) :is(.vb-ammo-sep, #ammoreserve) { font-size: 22px; color: #dfe6ea; }
+html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #grenade-count {
+  grid-template-columns: 1fr auto; grid-template-rows: 1fr; align-content: end; align-items: end; column-gap: 4px; padding: 0 2px 6px;
+}
+html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) .vb-grenade-card-icon { grid-column: 1; grid-row: 1; justify-self: end; width: 24px; height: 24px; }
+html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) .vb-grenade-ammo { grid-column: 2; grid-row: 1; font-size: 18px; }
+/* Health is a line, like in the reference; the number stands beside it, the bandage only while one is hurt. */
+html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #hud #healthbar { grid-template-columns: minmax(0, 1fr) auto auto; min-height: 24px; padding: 0 2px; }
+html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #healthbar::before { display: none; }
+html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #healthbar .hp-track { grid-column: 1; height: 6px; background: #0b0f1599; box-shadow: 0 0 0 1px #0004; border-radius: 0; }
+html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #healthbar::after { content: attr(data-hp); grid-column: 2; font-size: 15px; }
+html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-medkit-inventory:not([hidden]) { grid-column: 3; }
+html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #healthbar[data-hp="100"] .vb-medkit-inventory { display: none; }
+
+/* Phones: the ammo card stays a button (tap: next weapon, hold: wheel), and the throw button counts the grenades. */
+.vb-touch-mode body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #grenade-count { display: none; }
+.vb-touch-mode body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #hud :is(#healthbar, #ammo) { background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; text-shadow: 0 1px 2px #000, 0 0 8px #000b; }
+.vb-touch-mode body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #ammo #weaponname,
+.vb-touch-mode body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #healthbar[data-hp="100"] .vb-medkit-inventory { display: none; }
+
+.vb-touch-mode body[data-inv-phase="assault"] .vb-touch-weapon::before { content: none; }
+
+/* --------------------------------------------- hotbar: icons, keys, supply */
+body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-bar { background: none; border: 0; box-shadow: none; padding: 0; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="0"] .invb-bar { --w: 440px; bottom: 16px; left: calc(50vw - var(--w) / 2); display: flex; align-items: flex-end; gap: 16px; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-head { gap: 0; padding: 0; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-head :is(svg, span), body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-head::before, body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-head::after { display: none; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="0"] .invb-head { min-width: 74px; justify-content: flex-end; padding-bottom: 18px; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-head b { font-size: 25px; text-shadow: 0 1px 2px #000, 0 0 10px #000b; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-rebuild { display: none; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-calls { flex: 1; gap: 2px; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="0"] .invb-calls { grid-template-columns: repeat(7, minmax(0, 1fr)) 24px; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-divider, body[data-inv-phase="assault"] .invb:not([data-mode="build"]) :is(.invb-name, .invb-cost, .invb-page-name, .invb-page b, .invb-blank) { display: none; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"]) :is(.invb-slot, .invb-page), body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-calls[data-page="1"] :is(.invb-slot, .invb-page):not([data-id="build"]) { border-color: transparent; background: none; box-shadow: none; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="0"] :is(.invb-slot, .invb-page) { min-height: 48px; padding: 0 2px 16px; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-icon { max-width: 34px; color: #f1f4f5; filter: drop-shadow(0 1px 2px #000); }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-slot:is([data-poor="1"], [data-cooling="1"]) .invb-icon { opacity: 0.32; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-slot[data-selected="1"] .invb-icon { color: var(--invb-cyan); }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-key { top: auto; bottom: 0; left: 50%; transform: translateX(-50%); min-width: 0; padding: 0; border: 0; background: none; font-size: 13px; line-height: 14px; color: #f1f4f5; text-shadow: 0 1px 2px #000, 0 0 6px #000; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-slot:is([data-poor="1"], [data-cooling="1"]) .invb-key { opacity: 0.45; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-cool { background: none; padding-bottom: 14px; font-size: 17px; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-pips { margin: auto 0 4px; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="1"] .invb-pips { margin: auto 0; }
+
+/* ------------------------------------------- GRAND BERTHA: a line that fills */
+body[data-inv-phase="assault"] .xb-gauge { height: 14px; padding: 0; justify-content: center; border: 0; background: none; box-shadow: none; animation: none; font-size: 15px; text-shadow: 0 1px 2px #000, 0 0 8px #000b; }
+body[data-inv-phase="assault"] .xb-gauge:is([data-state="charge"], [data-state="busy"]) { height: 3px; pointer-events: none; }
+body[data-inv-phase="assault"] .xb-gauge:is([data-state="charge"], [data-state="busy"]) :is(.xb-gauge-icon, .xb-gauge-name, .xb-gauge-value, .xb-gauge-key),
+body[data-inv-phase="assault"] .xb-gauge:not([data-state="charge"], [data-state="busy"]) :is(.xb-gauge-icon, .xb-gauge-track),
+body[data-inv-phase="assault"] .xb-gauge:is([data-state="wait"], [data-state="charge"][data-empty="1"]) { display: none !important; }
+body[data-inv-phase="assault"] .xb-gauge-track { flex: 1; height: 3px; gap: 0; padding: 0; background: #0b0f1580; }
+body[data-inv-phase="assault"] .xb-gauge-track > span { transform: none; border-radius: 0; background: none; box-shadow: none; }
+
+/* A band of four rows in the feed is still too many: only who of us goes down is written there (ui/combat-hud.js). */
+body[data-invasion] #killfeed .kf-row:nth-child(n + 4) { display: none; }
+body[data-invasion] #killfeed .kf-row { background: none; border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; text-shadow: 0 1px 2px #000, 0 0 8px #000a; }

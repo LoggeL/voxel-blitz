@@ -8,6 +8,7 @@ import { LINES, usableVariants, fillLine } from '../../public/js/invasion/radio/
 import { RadioQueue, TIMING } from '../../public/js/invasion/radio/queue.js';
 import { RadioTriggers, sightRange } from '../../public/js/invasion/radio/triggers.js';
 import { RadioCard, computeSlot } from '../../public/js/invasion/radio/card.js';
+import { Voice } from '../../public/js/invasion/voice.js';
 import { create } from '../../public/js/invasion/radio/index.js';
 import { SquadPings } from '../../public/js/invasion/radio/pings.js';
 import { commRoseModel } from '../../public/js/ui/conquest/comms-state.js';
@@ -267,20 +268,17 @@ assert.deepEqual(said(() => t.onState(state({ phase: 'defeat', wave: 9, front: 5
 const rect = (left, top, width, height) => ({ left, top, right: left + width, bottom: top + height, width, height });
 const boxOf = (slot, vh, height) => rect(slot.left, vh - slot.bottom - height, slot.width, height);
 const hits = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-{ // desktop 1280 x 720: above the minimap, the order chip and the squad lines, clear of banners and hotbar
-  const minimap = rect(22, 514, 184, 184), chip = rect(22, 452, 230, 48), lines = rect(22, 392, 300, 52);
-  const slot = computeSlot({ vw: 1280, vh: 720, height: 86, minimap, stack: [minimap, chip, lines] });
-  const box = boxOf(slot, 720, 86);
-  assert.equal(slot.left, 22);
-  for (const other of [minimap, chip, lines]) assert.ok(!hits(box, other), 'clear of the minimap stack');
-  assert.ok(box.bottom <= lines.top, 'above the whole stack');
-  assert.ok(box.top > 190, 'below the top banners');
-  assert.ok(box.right <= 340, 'left of the centred banner and hotbar');
+{ // desktop 1280 x 720: a subtitle, in the middle and on the hotbar, clear of minimap, crosshair and ammo
+  const minimap = rect(22, 512, 184, 184), hotbar = rect(420, 640, 440, 64), ammo = rect(1010, 610, 250, 90);
+  const box = boxOf(computeSlot({ vw: 1280, vh: 720, height: 52, blockers: [hotbar] }), 720, 52);
+  assert.equal(box.left + box.width / 2, 640, 'in the middle');
+  for (const other of [minimap, hotbar, ammo]) assert.ok(!hits(box, other), 'clear of the rest');
+  assert.ok(box.bottom <= hotbar.top && box.top > 720 * 0.6, 'on the hotbar, under the crosshair');
 }
 { // phone 390 x 844, minimap at the top, stick bottom left, thumb buttons bottom right
-  const minimap = rect(12, 124, 104, 104), stick = rect(12, 728, 96, 96);
+  const stick = rect(12, 728, 96, 96);
   const buttons = [rect(306, 752, 72, 72), rect(234, 620, 48, 48), rect(294, 620, 48, 48), rect(234, 680, 48, 48)];
-  const height = 112, slot = computeSlot({ vw: 390, vh: 844, touch: true, height, minimap, stack: [minimap], stick, blockers: buttons });
+  const height = 112, slot = computeSlot({ vw: 390, vh: 844, touch: true, height, stick, blockers: buttons });
   const box = boxOf(slot, 844, height);
   assert.ok(box.left >= 0 && box.right <= 390, 'fits a 390 px screen');
   assert.ok(slot.width >= 180, 'still wide enough to read');
@@ -288,7 +286,7 @@ const hits = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom 
   assert.ok(box.bottom <= stick.top, 'above the stick');
   for (const other of buttons) assert.ok(!hits(box, other), 'clear of the thumb buttons');
   const hotbar = rect(8, 640, 374, 72);
-  const raised = boxOf(computeSlot({ vw: 390, vh: 844, touch: true, height, minimap, stick, blockers: [hotbar] }), 844, height);
+  const raised = boxOf(computeSlot({ vw: 390, vh: 844, touch: true, height, stick, blockers: [hotbar] }), 844, height);
   assert.ok(raised.bottom <= hotbar.top, 'above a hotbar that spans the screen');
 }
 { // no HUD yet, and a very short window
@@ -296,6 +294,27 @@ const hits = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom 
     const box = boxOf(computeSlot({ vw, vh, touch, height: 90 }), vh, 90);
     assert.ok(box.left >= 0 && box.top >= 0 && box.right <= vw && box.bottom <= vh, `on screen at ${vw}x${vh}`);
   }
+}
+
+// ---- one voice: callouts and radio share the line ---------------------------------------------------
+{
+  const voice = new Voice(), item = (key, priority, rest = {}) => ({ key, title: key, ms: 3000, priority, ...rest });
+  const on = (now, reading) => voice.update(now, reading)?.key ?? null;
+  voice.say(item('a', 2), 0);
+  assert.equal(on(10, true), null, 'waits for the radio to finish');
+  assert.equal(on(20), 'a');
+  voice.say(item('b', 1), 30);
+  assert.equal(on(40), 'a', 'one at a time');
+  voice.say(item('breach:1', 6), 50);
+  assert.equal(on(60, true), 'breach:1', 'what is urgent cuts in');
+  assert.ok(voice.covers('breach:1:north', 100) && !voice.covers('boss.abbot', 100), 'the radio does not say it again');
+  assert.equal(on(3061), 'b', 'then the one that waited');
+  assert.equal(on(9000), null);
+  voice.say(item('c', 1), 9000);
+  assert.equal(on(15000), null, 'what waited out its moment is dropped');
+  voice.say(item('wave:3', 3), 15000); on(15001);
+  voice.say(item('clear:3', 3), 15100);
+  assert.equal(on(15101), 'clear:3', 'a new phase ends the callout of the last');
 }
 
 // ---- module and card with a DOM stub ----------------------------------------------------------------

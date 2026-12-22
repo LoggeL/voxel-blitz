@@ -46,11 +46,14 @@ joiners need goes into `snapshot()`, as small as possible. Contract version 17 a
   point lights after the start; pools instead of allocations per frame; at most ~12 draw calls while idle, none if absent.
 - Controller and touch reach every new action (see how `build/index.js` and `support/index.js` do it).
 
-## HUD places (reference: `docs/design/invasion/carnival-a-reference.jpg`, gauge from `carnival-c-reference.jpg`)
-- `litany`: slim chip right under the top panel. `overkill`: right edge at mid height, below the NEW CONTACT card.
-- `bertha`: slim segmented bar right above the hotbar. `encore`: banner area under the top panel, only between waves.
-- `relics`: a small card left of the weapon card. Everybody else: no permanent HUD, only markers and banners.
-- Phones: portrait 390x844 and landscape 844x390 must keep every action on the screen.
+## HUD places (reference: `docs/design/invasion/quiet-hud/`)
+
+- No boxes, and nothing permanent beyond this list: `overkill` letter and bar at the right edge, `bertha` a line that fills
+  above the hotbar (words when she is ready), `relics` in the place of the weapon card while one is carried, `litany`
+  under the strip between the waves, `encore` cards under the strip while the team votes.
+- Anything in words is a callout: `ctx.announce({ key, title, detail, tone, ms, priority, target })`. There is one line of
+  text for callouts and radio together, so use it only for what the radio does not say; add the pair to `SAME` in
+  `public/js/invasion/voice.js` when both must exist.
 
 ## Working rules
 - Stay in your worktree. Commit to your own branch as you go (`git add <paths>`, never `-A`: `node_modules` is a symlink);

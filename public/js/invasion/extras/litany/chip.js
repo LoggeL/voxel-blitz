@@ -1,7 +1,6 @@
 /**
- * The litany on the HUD: a slim chip right under the panel with the defense lines (hud/index.js), after
- * docs/design/invasion/carnival-a-reference.jpg. While the team prepares, and for the first seconds of the wave, the rule
- * stands under the name; then only the name stays. What it says comes from the state; index.js decides when.
+ * The litany on the HUD: a line under the strip with the defense lines (hud/index.js). While the team prepares, the rule of
+ * the wave to come stands under its name. What it says comes from the state; index.js decides when.
  */
 const STYLESHEET = '/styles/invasion-x-litany.css';
 const BELL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2a1.9 1.9 0 0 1 1.9 1.9v.5c2.8.8 4.5 3.2 4.5 6.4v3.3c0 1.3.6 2.3 1.9 3.2v1.3H3.7v-1.3c1.3-.9 1.9-1.9 1.9-3.2V11c0-3.2 1.7-5.6 4.5-6.4v-.5A1.9 1.9 0 0 1 12 2.2Z"/><path d="M9.4 20.3h5.2a2.6 2.6 0 0 1-5.2 0Z"/></svg>';
@@ -30,7 +29,7 @@ export class LitanyChip {
     this.rule = make('div', 'inv-litany-rule', root);
   }
 
-  /** Under the lines panel as soon as the HUD stands. */
+  /** Under the strip as soon as the HUD stands. */
   _place() {
     if (this.root.parentNode) return true;
     const lines = this.doc.querySelector?.('.inv-hud .inv-lines');

@@ -1,13 +1,14 @@
 /**
- * The relic card: left of the weapon card while one is carried. Name, charge, what the buttons do, and for a moment
- * how far the last machine flew. It finds its place by the weapon card and keeps off everything that can be tapped.
+ * The relic in the hands: it takes the place of the weapon card, which is away with the gun. Icon and charge; the name and
+ * what the buttons do for a few seconds, and for a moment how far the last machine flew. On phones it finds a place that
+ * keeps off everything that can be tapped.
  */
 import { RELIC_RULES } from '../../../../../shared/invasion/extras/relics.js';
 import { bindingLabel, hintDevice } from '../../../keybindings.js';
 
 const STYLESHEET = '/styles/invasion-x-relics.css';
 /** What the buttons do is shown this long, the second time with the same relic shorter; then the card is just a bar. */
-const TEACH_MS = [12000, 5000];
+const TEACH_MS = [9000, 3000];
 const PLACE_MS = 250, GAP = 10, PIPS = 20;
 const ICONS = Object.freeze({
   clapper: '<path d="M8 25 21 12"/><circle cx="24" cy="9" r="5.4"/><path d="M6 27.5a2.4 2.4 0 1 0-2.6 1.7"/>',
@@ -19,19 +20,20 @@ const ICONS = Object.freeze({
 const KEYS = Object.freeze({ touch: ['FIRE', 'AIM', '\u21c4'], pad: ['RT', 'LT', 'Y'], keyboard: ['LMB', 'RMB', null] });
 
 /** Everything that is tapped or read and may stand where the card wants to be. */
-const BLOCKERS = '.vb-touch-controls.is-active button, .vb-touch-controls.is-active .vb-touch-stick-base, [data-inv-hotbar], #healthbar, #grenade-count, .vb-conquest-hud .cq-minimap, .inv-top, .inv-ready, .vbi-tut, .inv-contact:not([hidden])';
+const BLOCKERS = '.vb-touch-controls.is-active button, .vb-touch-controls.is-active .vb-touch-stick-base, [data-inv-hotbar], #healthbar, #grenade-count, .vb-conquest-hud .cq-minimap, .inv-top, .inv-ready, .vbi-tut';
 
+const edges = r => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
 const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
 /**
- * Where the card goes, viewport px. Desktop: left of the weapon card, else above it. Phones have that card in the top
- * corner among everything else, so there it stands over the thumb buttons (`thumbs`: [upper, lower]) or beside them.
+ * Where the card goes, viewport px. Desktop: in the weapon card's place, on its lower right corner. Phones have that card in
+ * the top corner among everything else, so there it stands over the thumb buttons (`thumbs`: [upper, lower]) or beside them.
  */
 export function placeCard({ vw, vh, width, height, anchor, thumbs = null, blockers = [] }) {
   const at = (left, top) => ({ left: Math.round(Math.max(6, Math.min(vw - width - 6, left))), top: Math.round(Math.max(6, Math.min(vh - height - 6, top))) });
   // Held sideways the place beside them comes first: over the upper one stand the ammo card and the style badge.
   const spots = thumbs ? [[thumbs[0].right - width, thumbs[0].top - GAP - height], [thumbs[1].left - GAP - width, thumbs[1].bottom - height]].sort((a, b) => (vw > vh ? a[0] - b[0] : 0))
-    : anchor ? [[anchor.left - GAP - width, anchor.bottom - height], [anchor.left - GAP - width, anchor.top - GAP - height], [anchor.right - width, anchor.top - GAP - height]]
+    : anchor ? [[anchor.right - width, anchor.bottom - height]]
     : [[vw - width - 12, vh - height - 12]];
   const inWay = spot => blockers.filter(b => overlaps({ left: spot.left, top: spot.top, right: spot.left + width, bottom: spot.top + height }, b));
   for (const [left, top] of spots) { const spot = at(left, top); if (!inWay(spot).length) return spot; }
@@ -111,7 +113,8 @@ export class RelicCard {
       root.classList.toggle('is-far', now < this.noteUntil);
       this.note.textContent = note;
     }
-    if (this.keys.hidden !== now >= this.teachUntil) { this.keys.hidden = now >= this.teachUntil; this.placeAt = 0; }
+    const known = now >= this.teachUntil;
+    if (this.keys.hidden !== known) { this.keys.hidden = known; root.classList.toggle('is-known', known); this.placeAt = 0; }
     if (now >= this.placeAt) { this.placeAt = now + PLACE_MS; this._place(); }
   }
 
@@ -146,7 +149,9 @@ export class RelicCard {
     }
     const jump = this.device === 'touch' ? rectOf(this.doc.getElementById('touch-jump')) : null, crouch = jump && (rectOf(this.doc.getElementById('touch-crouch')) ?? jump);
     const thumbs = jump ? [jump, crouch] : null;
-    const spot = placeCard({ vw: win.innerWidth, vh: win.innerHeight, width: own.width, height: own.height, anchor: rectOf(this.doc.getElementById('ammo')), thumbs, blockers });
+    const ammo = rectOf(this.doc.getElementById('ammo')), pouch = rectOf(this.doc.getElementById('grenade-count'));
+    const anchor = ammo && { ...edges(ammo), right: Math.max(ammo.right, pouch?.right ?? 0) };
+    const spot = placeCard({ vw: win.innerWidth, vh: win.innerHeight, width: own.width, height: own.height, anchor, thumbs, blockers: thumbs ? blockers : [] });
     root.style.left = `${spot.left}px`;
     root.style.top = `${spot.top}px`;
   }

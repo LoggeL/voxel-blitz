@@ -1258,7 +1258,7 @@ const rectsHit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bot
  * (the use / exit prompt) that would hide their diamond.
  */
 export function spreadEdgeMarkers(models, { width, height, insets = {}, obstacles = [], box = FLAG_MARKER_BOX, quietBox = QUIET_MARKER_BOX, gap = EDGE_MARKER_GAP } = {}) {
-  if (!Array.isArray(models) || !(models.some(m => m.edge && !m.inside) || obstacles.some(o => o?.solid || o?.aside))) return models;
+  if (!Array.isArray(models) || !(models.some(m => m.edge && !m.inside) || obstacles.some(o => o?.solid))) return models;
   const { top = 72, bottom = 96, left = 40, right = 40 } = insets;
   const minX = left, maxX = width - right, minY = top, maxY = height - bottom;
   const pad = gap / 2;
@@ -1272,13 +1272,6 @@ export function spreadEdgeMarkers(models, { width, height, insets = {}, obstacle
     // Only a covered diamond moves; a prompt grazing the distance label leaves the marker on its point.
     const diamond = { left: m.x - DIAMOND_HALF, right: m.x + DIAMOND_HALF, top: m.y - DIAMOND_HALF, bottom: m.y + DIAMOND_HALF };
     for (const o of obstacles) if (o?.solid && rectsHit(diamond, o)) m.y = o.top - (m.quiet ? quietBox : box).bottom;
-    // A card at the side (`aside`) pushes a marker to its inner side, a centred one (phones) above itself.
-    for (const o of obstacles) {
-      if (!o?.aside || !rectsHit(rectAt(m, m.x, m.y), o)) continue;
-      const b = m.quiet ? quietBox : box;
-      if (o.left > width / 2) m.x = o.left - b.right - EDGE_ARROW_REACH;
-      else m.y = o.top - b.bottom - EDGE_ARROW_REACH;
-    }
   }
   // Marker rects carry half the gap each, so two neighbours keep `gap` px between them.
   const placed = out.filter(m => !m.edge && !m.inside).map(m => rectAt(m, m.x, m.y, pad));

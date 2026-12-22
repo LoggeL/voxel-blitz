@@ -28,7 +28,6 @@ const onlyAt = process.argv.indexOf('--only');
 const ONLY = onlyAt >= 0 ? process.argv[onlyAt + 1] : null;
 if (ONLY && !UNIT_IDS.includes(ONLY)) throw new Error(`unknown unit ${ONLY}`);
 assert.equal(UNIT_IDS.length, 32);
-for (const id of UNIT_IDS) assert.ok((await import('../../public/js/invasion/hud/enemies.js')).CONTACT_INFO[id]?.tip, `${id}: the NEW CONTACT card has a tip`);
 assert.deepEqual(Object.keys(UNIT_MODELS).sort(), [...UNIT_IDS].sort(), 'one model per unit def');
 const { material } = createUnitMaterial();
 const poser = new Poser();
@@ -404,19 +403,18 @@ assert.equal(app.liveEffectsGroup.children.length, 0, 'dispose removes the mode 
   const { weatherLook } = await import('../../public/js/engine/conquest-weather-view.js');
   const look = weatherLook({ skyTop: '#445566', skyHorizon: '#667788', fog: '#556677', skyLight: '#8899aa', groundLight: '#443322', sun: '#ffddaa', ambient: 0.8, sunlight: 1.5 });
   const weatherView = { looks: [look] };
-  const banners = [], emitted = [], shakes = [];
+  const emitted = [], shakes = [], embersAt = x => emitted.some(([kind, pos]) => kind === 'ember' && pos[0] === x);
   const field = new Map();
-  const bossCtx = { app: { weatherView }, units: { units: field }, announce: item => banners.push(item),
+  const bossCtx = { app: { weatherView }, units: { units: field },
     fx: { emit: (kind, pos) => emitted.push([kind, pos]), sparks() {}, shake: amount => shakes.push(amount) } };
   const intro = createBossIntro(bossCtx);
   const frame = { state: { phase: 'assault', wave: 6 }, camera };
   const run = seconds => { for (let i = 0; i < seconds * 20; i++) intro.update(0.05, frame); };
   const put = (n, id, x) => field.set(n, { n, def: unitDef(id), x, y: 10, z: 5, state: UNIT_STATE.MOVE, present: true });
   run(3);
-  assert.deepEqual([banners.length, emitted.length, shakes.length], [0, 0, 0], 'no boss, no entrance');
+  assert.deepEqual([emitted.length, shakes.length], [0, 0], 'no boss, no entrance');
   put(1, 'abbot', 40);
   run(1);
-  assert.deepEqual(banners.map(b => [b.title, b.detail, b.target]), [['ABBOT', 'SIEGE TANK', { x: 40, z: 5 }]], 'the callout names the boss');
   assert.ok(emitted.some(([kind, pos]) => kind === 'ember' && pos[0] === 40 && pos[2] === 5), 'embers rise at the spawn point');
   assert.ok(shakes.length && shakes.every(amount => amount > 0 && amount < 1), 'the ground shakes');
   assert.ok(weatherView.looks[0] !== look && weatherView.looks[0].sunlight < look.sunlight * 0.75, 'the light dims');
@@ -425,19 +423,19 @@ assert.equal(app.liveEffectsGroup.children.length, 0, 'dispose removes the mode 
   assert.equal(weatherView.looks[0], look, 'the light comes back');
   put(2, 'abbot', 60);
   run(1);
-  assert.equal(banners.length, 1, 'one entrance per type and match');
+  assert.ok(!embersAt(60), 'one entrance per type and match');
   put(3, 'cathedral', 80);
   run(1);
-  assert.equal(banners.at(-1).title, 'CATHEDRAL');
+  assert.ok(embersAt(80), 'the next type has its own');
   assert.notEqual(weatherView.looks[0], look);
   put(4, 'basilica', 90);
   run(1);
-  assert.equal(banners.at(-1).title, 'BASILICA');
+  assert.ok(embersAt(90));
   intro.dispose();
   assert.equal(weatherView.looks[0], look, 'dispose gives the look back');
-  const late = createBossIntro(bossCtx);
+  const late = createBossIntro(bossCtx), before = emitted.length;
   for (let i = 0; i < 80; i++) late.update(0.05, frame);
-  assert.equal(banners.length, 3, 'a boss already on the field at join gets no entrance');
+  assert.equal(emitted.length, before, 'a boss already on the field at join gets no entrance');
   late.dispose();
 }
 

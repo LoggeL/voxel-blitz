@@ -1,5 +1,5 @@
 /**
- * First-match coaching: a compact checklist that ticks off as the player does each thing. Detection
+ * First-match coaching: a checklist that ticks off as the player does each thing; the screen shows the step that is due. Detection
  * lives in tracker.js, wording in steps.js, DOM in view.js, persistence in store.js. `O` or the close
  * button hides it; dismissal and ticks are remembered, and it retires after the first finished match.
  * Hooks and ctx: see the MODULES note in ../index.js.
@@ -13,6 +13,8 @@ import { TutorialView } from './view.js';
 const TOGGLE_CODE = 'KeyO';
 /** How long the finished checklist stays on screen before it retires. */
 const COMPLETE_MS = 7000;
+/** In an assault a step is shown this long when it comes up; then it waits for the quiet between the waves. */
+const FIGHT_MS = 9000;
 const clock = () => performance.now();
 
 export function create(ctx) {
@@ -24,6 +26,7 @@ export function create(ctx) {
   let view = null, link = null, completeAt = null;
   // Asked for with the key after it had retired: stays until hidden again.
   let recalled = false;
+  let step = '', stepAt = 0;
   const wanted = () => !progress.dismissed && (!progress.retired || recalled);
 
   const tracker = new TutorialTracker({
@@ -126,6 +129,8 @@ export function create(ctx) {
         const next = frame.state?.lines?.find(line => line.n === tracker.front);
         if (next?.name) model.alert = `Line ${tracker.lostLine} is lost. Regroup at ${next.name}.`;
       }
+      if (step !== `${model.current}|${model.alert}`) { step = `${model.current}|${model.alert}`; stepAt = now; }
+      if (frame.state?.phase === 'assault' && now - stepAt > FIGHT_MS && !recalled && !view?.expanded) model.visible = false;
       ensureView().render(now, model);
     },
     dispose() {

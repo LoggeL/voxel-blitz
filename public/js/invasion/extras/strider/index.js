@@ -17,7 +17,7 @@ const POTS = 34, BAYS = 12, SETTLE_S = 1.1;
 export function create(ctx) {
   const { THREE } = ctx, ride = createRide(ctx), random = ctx.random ?? Math.random;
   const markers = createMarkers(), entries = [], point = { x: 0, y: 0, z: 0 };
-  let state = null, unit = null, player = null, projectiles = null, told = false, wasDown = false, valveT = 0, lastPose = null, burst = null;
+  let state = null, unit = null, player = null, projectiles = null, told = false, valveT = 0, lastPose = null, burst = null;
   const flying = [];
   let wreck = null;
 
@@ -139,11 +139,6 @@ export function create(ctx) {
     onEvent(item) {
       const [kind] = item;
       if (kind === 'x_strider_hatch') { ctx.sound?.('strider_clink', item.slice(1, 4), { gain: 1, ref: 14, max: 140, priority: 2 }); return; }
-      if (kind === 'x_strider_blow') {
-        const who = [...(ctx.players?.values?.() ?? ctx.players ?? [])].find(p => String(p.id) === String(item[2]))?.name;
-        announce('blow', 'BOILER GOING', `${who ? `${String(who).toUpperCase()} · ` : ''}${item[1] === 1 ? 'GRENADE IN THE SOUP' : 'VALVE IS OPEN'}`, 6);
-        return;
-      }
       if (kind === 'custom' && unit && item[1] === unit.n && item[3] === 'boil') {
         unit.data.boilAt = 0;
         if (ride.riding) announce('off', 'GET OFF THE ROOF', `${BOILER.burstMs / 1000} SECONDS`, 9, 3600);
@@ -171,17 +166,14 @@ export function create(ctx) {
         lastPose ??= {};
         lastPose.x = unit.x; lastPose.y = unit.y; lastPose.z = unit.z; lastPose.yaw = unit.yaw; lastPose.drop = unit.lean?.drop ?? 0;
         unit.data.valve = (state?.v ?? 0) / 100;
-        const down = lastPose.drop > BODY.drop * 0.85;
-        if (down && !wasDown && unit.data.boilAt === undefined) announce('down', 'REFECTORY IS DOWN', 'LADDERS ARE HANGING', 4);
-        wasDown = down;
-        if (ride.riding && !told) { told = true; announce('aboard', 'ABOARD', 'VALVE BY THE BOILER · GRENADE DOWN THE HATCH', 6, 4200); }
+        if (ride.riding && !told) { told = true; announce('aboard', 'ABOARD', 'TURN THE VALVE, OR DROP A GRENADE DOWN THE HATCH', 6, 4200); }
         if (state?.v > 0 && (valveT -= dt) <= 0) {
           valveT = 0.55;
           const p = onDeck(VALVE.x, VALVE.y + 1.6, VALVE.z);
           ctx.sound?.('strider_valve', [p.x, p.y, p.z], { gain: 0.8, ref: 9, max: 90 });
           ctx.fx?.emit?.('smoke', [p.x, p.y, p.z], { count: 3, scale: 0.8 });
         }
-      } else wasDown = false;
+      }
       if (flying.length) stepFlying(Math.min(0.05, dt));
       if (wreck) {
         if (wreck.t < SETTLE_S) {

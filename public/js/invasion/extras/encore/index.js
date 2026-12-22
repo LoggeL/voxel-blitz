@@ -150,7 +150,7 @@ export function create(ctx) {
     stepPad(now);
   }
 
-  // --- the doctrine in the heading of the top panel --------------------------
+  // --- the doctrine beside what comes next -----------------------------------
   function markDoctrine(state) {
     const heading = doc.querySelector('.inv-hud .inv-lines-title');
     if (heading) setData(heading, 'doctrine', DOCTRINES[encoreOf(state)?.doctrine]?.name ?? '');
@@ -215,7 +215,7 @@ export function create(ctx) {
           break;
         }
         case 'x_encore_go':
-          ctx.announce?.({ key: 'encore:go', tone: 'enemy', title: 'ENCORE', detail: `WAVE ${entry[1]} IS TUNING UP`, ms: 5200, priority: 6, stripes: true });
+          ctx.announce?.({ key: 'encore:go', tone: 'enemy', title: 'ENCORE', detail: `WAVE ${entry[1]} IS TUNING UP`, ms: 5200, priority: 6 });
           play('encoreGo', { gain: 0.7 });
           break;
         case 'x_encore_home': play('encoreHome', { delay: 1.6 }); break;
@@ -231,7 +231,7 @@ export function create(ctx) {
         case 'x_encore_scorch': {
           const [, x, y, z, ms] = entry;
           ctx.fx?.telegraph(x, y, z, SCORCH.spread + SCORCH.radius, ms, 'shell', 'encore:scorch');
-          ctx.announce?.({ key: 'encore:scorch', tone: 'warn', title: 'THE POST IS MINED', detail: 'GET WEST OF IT', target: { x, z }, ms: Math.max(3000, ms), priority: 7, stripes: true });
+          ctx.announce?.({ key: 'encore:scorch', tone: 'warn', title: 'THE POST IS MINED', detail: 'GET WEST OF IT', target: { x, z }, ms: Math.max(3000, ms), priority: 7 });
           ctx.sound?.('encoreFuse', [x, y + 1, z], { args: [ms / 1000], gain: 0.8, ref: 16, max: 160 });
           break;
         }

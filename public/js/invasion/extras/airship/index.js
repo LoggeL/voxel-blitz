@@ -174,7 +174,7 @@ export function create(ctx) {
   const handlers = {
     x_airship_come() {
       verse = 0; music = 0.3; known = true;
-      say(NAME, 'ORGAN AIRSHIP ABOVE THE FORGE', 'danger', { stripes: true, target: shipTarget() });
+      say(NAME, 'ORGAN AIRSHIP ABOVE THE FORGE', 'danger', {target: shipTarget() });
     },
     x_airship_out() { const u = ship(state()); if (u) loud('airshipPostlude', [u.x, u.y + 6, u.z], [], { gain: 0.8, rolloff: 0.7 }); music = 99; },
     x_airship_rack([, open]) {
@@ -207,7 +207,7 @@ export function create(ctx) {
     },
     x_airship_mark([, id]) {
       if (String(id) !== String(ctx.selfId)) return;
-      say('THE LIGHT HAS YOU', 'GUNS ARE LAID ON YOU · KEEP MOVING', 'danger', { stripes: true, priority: 6, ms: 3200 });
+      say('THE LIGHT HAS YOU', 'GUNS ARE LAID ON YOU · KEEP MOVING', 'danger', { priority: 6, ms: 3200 });
       ctx.sound?.('airshipMark', null, { gain: 0.6, priority: 5, cat: 'alert' });
     },
     x_airship_ropes([, list]) {
@@ -245,7 +245,7 @@ export function create(ctx) {
       if (u) loud('airshipDying', [u.x, u.y + 6, u.z], [ms / 1000], { gain: 1, ref: 70, rolloff: 0.6, priority: 4 });
       const me = self(), under = me && Math.hypot(me.x - x, me.z - z) < 48;
       say(`${NAME} IS COMING DOWN`, under ? 'CLEAR THE MARKED GROUND' : name ? `BROUGHT DOWN BY ${String(name).toUpperCase()}` : 'STAY OFF THE MARKED GROUND', 'danger',
-        { stripes: true, ms: 5200, priority: 6, target: { x, z } });
+        {ms: 5200, priority: 6, target: { x, z } });
     },
     x_airship_crash([, x, y, z, yaw, joint, ms]) {
       if (![x, y, z].every(Number.isFinite)) return;

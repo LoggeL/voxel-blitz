@@ -1,59 +1,28 @@
-/* Invasion commander radio: a subtitle card on the left above the minimap. Panel look of the HUD reference
-   docs/design/invasion/hud-a-reference.png. Position comes from radio/card.js. */
+/* The one line of text of an Invasion match (public/js/invasion/voice.js): callouts and the commander's radio, no box.
+   Reference: docs/design/invasion/quiet-hud/quiet-a.jpg. Position comes from radio/card.js. */
 .inv-radio {
-  --inv-radio-tone: #4cc3ff;
+  --tone: #eef3f6;
   position: fixed; z-index: calc(var(--z-menu, 100) - 10); pointer-events: none;
-  left: var(--inv-radio-left, max(22px, env(safe-area-inset-left)));
-  bottom: var(--inv-radio-bottom, 340px);
-  width: var(--inv-radio-width, 300px); max-width: calc(100vw - 24px); box-sizing: border-box;
-  display: grid; gap: 6px; padding: 8px 12px 9px 11px;
-  color: #eef3f6; font-family: var(--font-ui, system-ui, sans-serif);
-  background: linear-gradient(90deg, rgba(9, 15, 20, 0.9), rgba(9, 15, 20, 0.72));
-  border: 1px solid rgba(140, 166, 186, 0.28); border-left: 3px solid var(--inv-radio-tone);
-  border-radius: 5px; box-shadow: 0 4px 16px #0008, inset 0 1px 0 #ffffff0d;
-  opacity: 0; transform: translateX(-10px);
-  transition: opacity 180ms ease, transform 220ms ease;
+  left: var(--inv-radio-left, 12px); bottom: var(--inv-radio-bottom, 150px); width: var(--inv-radio-width, 300px);
+  max-width: calc(100vw - 24px); box-sizing: border-box; text-align: center; text-transform: uppercase; text-wrap: balance;
+  color: #f4f1e8; font: 700 21px/1.24 var(--font-ui, system-ui, sans-serif); letter-spacing: 0.045em;
+  text-shadow: 0 1px 2px #000, 0 0 3px #000, 0 0 12px #000b;
+  opacity: 0; transition: opacity 180ms ease;
 }
-.inv-radio[hidden] { display: none; }
-.inv-radio.is-in { opacity: 1; transform: none; }
-.inv-radio[data-tone="warn"] { --inv-radio-tone: #ffb020; }
-.inv-radio[data-tone="danger"] { --inv-radio-tone: #ff5b3d; }
-.inv-radio[data-tone="good"] { --inv-radio-tone: #7ef29a; }
-.inv-radio[data-tone="boss"] {
-  --inv-radio-tone: #ff8a3d;
-  box-shadow: 0 4px 16px #0008, 0 0 16px #ff6a1e4d, inset 0 1px 0 #ffffff0d;
-}
+.inv-radio[hidden], .inv-radio [hidden] { display: none; }
+.inv-radio.is-in { opacity: 1; }
+.inv-radio[data-tone="enemy"], .inv-radio[data-tone="boss"] { --tone: #ff8a3d; }
+.inv-radio[data-tone="danger"] { --tone: #ff5b3d; }
+.inv-radio[data-tone="warn"] { --tone: #ffb020; }
+.inv-radio[data-tone="own"] { --tone: #5ad2ff; }
+.inv-radio[data-tone="good"] { --tone: #7ef29a; }
+.inv-radio-lead { margin-right: 0.5em; color: var(--tone); }
+.inv-radio[data-kind="radio"] .inv-radio-lead { color: #7ef29a; font-size: 0.72em; letter-spacing: 0.12em; }
+.inv-radio .inv-arrow { display: inline-block; width: 0.95em; height: 0.95em; margin: 0 0.25em 0 0.5em; vertical-align: -0.1em; color: var(--tone); }
+.inv-radio .inv-arrow[hidden] { display: none; }
+.inv-radio-far { color: var(--tone); text-transform: none; font-variant-numeric: tabular-nums; }
 
-.inv-radio-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.inv-radio-call {
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 10px; line-height: 12px; font-weight: 800; letter-spacing: 2.2px; color: var(--inv-radio-tone);
-}
-.inv-radio-bars { flex: none; display: flex; align-items: flex-end; gap: 2px; height: 11px; }
-.inv-radio-bars i {
-  display: block; width: 3px; height: 100%; border-radius: 1px; background: var(--inv-radio-tone);
-  transform-origin: bottom; animation: inv-radio-bar 820ms ease-in-out infinite;
-}
-.inv-radio-bars i:nth-child(2) { animation-delay: -310ms; }
-.inv-radio-bars i:nth-child(3) { animation-delay: -590ms; }
-.inv-radio-bars i:nth-child(4) { animation-delay: -150ms; }
-.inv-radio-text {
-  margin: 0; font-size: 13.5px; line-height: 1.35; font-weight: 600; letter-spacing: 0.2px;
-  text-shadow: 0 1px 2px #000; overflow-wrap: break-word;
-}
-.inv-radio-time { display: block; height: 2px; border-radius: 1px; background: #ffffff10; overflow: hidden; }
-.inv-radio-time i {
-  display: block; height: 100%; background: var(--inv-radio-tone); opacity: 0.75; transform-origin: left;
-  animation: inv-radio-time var(--inv-radio-ms, 5s) linear forwards;
-}
-@keyframes inv-radio-bar { 0%, 100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); } }
-@keyframes inv-radio-time { to { transform: scaleX(0); } }
-
-.vb-touch-mode .inv-radio { gap: 4px; padding: 6px 9px 7px 8px; background: linear-gradient(90deg, rgba(9, 15, 20, 0.84), rgba(9, 15, 20, 0.64)); }
-.vb-touch-mode .inv-radio-head { gap: 5px; }
-.vb-touch-mode .inv-radio-call { font-size: 8.5px; line-height: 11px; letter-spacing: 1.2px; }
-.vb-touch-mode .inv-radio-bars { height: 9px; }
-.vb-touch-mode .inv-radio-text { font-size: 11.5px; line-height: 1.3; letter-spacing: 0; }
+.vb-touch-mode .inv-radio { font-size: 13px; line-height: 1.22; letter-spacing: 0.02em; }
 
 /* Full-screen surfaces own the view. */
 body:has(#scoreboard.is-open) .inv-radio,
@@ -63,8 +32,7 @@ body:has(.vb-conquest-hud[data-fpv="true"]) .inv-radio { visibility: hidden; }
 .vb-touch-mode body:has(.vb-conquest-hud:not([hidden]) .cq-rose:not([hidden])) :is(.invb, .inv-ready, .inv-pings) { visibility: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
-  .inv-radio { transform: none; transition: opacity 120ms ease; }
-  .inv-radio-bars i { animation: none; }
+  .inv-radio { transition: none; }
 }
 
 /* Orders to the allied squad (radio/pings.js): a chevron over the place they hold, brackets over the marked machine. */

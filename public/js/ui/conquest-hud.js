@@ -7,7 +7,7 @@
  */
 import { bindingLabel, isTypingTarget, matchesBinding } from '../keybindings.js';
 import {
-  bannerForEvent, hijackBanner, reconGadgetBanner, supplyCrateBanner, crateMarkerModels, captureRingModel, chutePromptModel, conquestTouchFields, declutterVehicleMarkers, flagChipModels, flagMarkerModels, hullZoneFlash, interactModel, isAircraftType,
+  bannerForEvent, hijackBanner, reconGadgetBanner, supplyCrateBanner, crateMarkerModels, captureRingModel, chutePromptModel, conquestTouchFields, declutterVehicleMarkers, flagChipModels, flagMarkerModels, hullZoneFlash, interactModel, invasionLineOf, isAircraftType,
   killerCard, kitUnlockBanner, kitUnlockState, lockerModel, mapItems, matchEndBanner, nextFreeSeatIndex, ownKitUnlocks, readConquest,
   restrictedModel, reticleModel, scoreEntry, seatedVehicle, spreadEdgeMarkers, squadListModel, tankHitCallout, ticketModel, unitMarkerModels,
   vehicleHitMark, vehiclePanelModel, weatherChipModel,
@@ -78,8 +78,8 @@ export function landscapeRails(safe = {}, mirrored = false) {
     right: (mirrored ? base.left : base.right) + Math.max(0, right - 12) };
 }
 /** Fixed HUD panels edge-clamped flag markers keep clear of (re-measured at most every OBSTACLE_MS). */
-const MARKER_OBSTACLES = ['.inv-lines', '.inv-ready', '.inv-boss', '.inv-banner', '.inv-post', '.inv-contact',
-  '.inv-radio.is-in', '.vbi-tut', '.invb-bar', '.invb-card', '.invb-touch-btn', '.cq-minimap', '.cq-squad', '.cq-order', '.cq-radio', '.cq-map-hint', '.cq-vehicle', '.cq-top', '.cq-weather', '.cq-view', '.cq-banner', '.cq-ring', '.cq-interact', '.cq-lock', '.cq-missile',
+const MARKER_OBSTACLES = ['.inv-lines', '.inv-ready', '.inv-boss', '.inv-front', '.inv-post',
+  '.inv-radio.is-in', '.inv-xok', '.inv-relic', '.vbi-tut', '.invb-bar', '.invb-card', '.invb-touch-btn', '.cq-minimap', '.cq-squad', '.cq-order', '.cq-radio', '.cq-map-hint', '.cq-vehicle', '.cq-top', '.cq-weather', '.cq-view', '.cq-banner', '.cq-ring', '.cq-interact', '.cq-lock', '.cq-missile',
   '.cq-restricted', '.cq-mortar', '.cq-flight-hint', '#healthbar', '#ammo', '#grenade-count', '#charge-meter', '#medkit-progress', '.vb-career-badge', '.vb-touch-button', '.vb-touch-stick-base'].join(', ');
 const OBSTACLE_MS = 400;
 /** The crosshair and its reticle labels (vehicle ammo, lock, pipper): clamped edge markers stay out of it. */
@@ -795,6 +795,8 @@ export class ConquestHud {
     const eventMarkers = projector ? declutterEventMarkers(mapEventMarkerModels(cq, { self, selfTeam, projector, insets, nowMs: now }), { width, height }) : [];
     // The ordered flag carries its tag (and its full size) into the spread.
     const flagModels = flagMarkerModels(cq, self, selfTeam, projector, insets, { compactEdges: phoneLandscape })
+      // Invasion: its strip has all five lines; only the one that is fought for (and one that is won back) is marked out there.
+      .filter(m => !cq?.invasion || m.contested || m.moving || invasionLineOf(cq, m.id)?.n === cq.invasion.front)
       .map(m => (order && m.id === order.flagId ? { ...m, order: order.stance, quiet: false } : m));
     const spread = projector ? spreadEdgeMarkers([...flagModels, ...eventMarkers.filter(m => m.kind === 'event')],
       { width, height, insets, obstacles: [...this._markerObstacles(width, height, touch), crosshairZone(width, height), ...this.reticles.reserved] }) : [];
@@ -892,8 +894,6 @@ export class ConquestHud {
       if (r && r.width > 0 && r.height > 0) rects.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom,
         button: node.classList?.contains('vb-touch-button') === true, vehicle: node.classList?.contains('cq-vehicle') === true,
         hint: node.classList?.contains('cq-flight-hint') === true,
-        // Invasion's new-contact card: a world-anchored flag marker under it steps aside.
-        aside: node.classList?.contains('inv-contact') === true,
         // The opaque use / exit prompt: even a world-anchored flag marker steps above it.
         solid: node.classList?.contains('cq-interact') === true });
     }

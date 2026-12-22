@@ -1,9 +1,9 @@
 /* The style meter of Invasion (docs/design/invasion/carnival-a-reference.jpg). Loaded by public/js/invasion/extras/overkill/. */
 .inv-xok, .inv-xok-glow { --hot: #7d868f; position: fixed; pointer-events: none; }
 .inv-xok {
-  --cut: 26px;
-  right: max(16px, env(safe-area-inset-right)); top: calc(34% + 150px); width: 246px; z-index: calc(var(--z-menu, 100) - 9);
-  color: #eef3f6; font-family: "Rajdhani", "Barlow Condensed", var(--font-ui, system-ui), sans-serif;
+  right: max(24px, env(safe-area-inset-right)); top: 40%; width: 200px; z-index: calc(var(--z-menu, 100) - 9);
+  color: #eef3f6; text-align: right; text-shadow: 0 1px 2px #000, 0 0 3px #000c, 0 0 10px #0009;
+  font-family: "Rajdhani", "Barlow Condensed", var(--font-ui, system-ui), sans-serif; font-weight: 700;
 }
 .inv-xok[hidden], .inv-xok [hidden] { display: none !important; }
 /* The letter heats up with the rank. */
@@ -13,95 +13,39 @@
 .inv-xok[data-rank="4"] { --hot: #ff5a22; }
 .inv-xok[data-rank="5"], .inv-xok:is([data-state="stops"], [data-state="tutti"]) { --hot: #ffd9a0; }
 
-.inv-xok-card {
-  position: relative; box-sizing: border-box; height: 64px; padding: 9px 12px 0 74px;
-  display: grid; grid-template-columns: 1fr auto; align-content: start; gap: 7px 8px;
-}
-/* The slanted plate: line and fill are two cut shapes, so the edge follows the cut. */
-.inv-xok-card::before, .inv-xok-card::after {
-  content: ''; position: absolute; inset: 0; z-index: -1;
-  clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%, 0 calc(100% - 20px));
-}
-.inv-xok-card::before { background: linear-gradient(100deg, var(--hot), rgba(160, 196, 222, 0.4) 46%); }
-.inv-xok-card::after { inset: 1px 1px 1px 1.5px; background: linear-gradient(180deg, #0a1019f0, #0a1019db); }
-
-.inv-xok-letter {
-  position: absolute; left: 14px; bottom: 5px; width: 56px; text-align: center;
-  font-size: 66px; line-height: 0.82; font-weight: 700; font-style: italic; letter-spacing: -5px; color: var(--hot);
-  text-shadow: 0 3px 0 #0009;
-}
-.inv-xok[data-rank="0"] .inv-xok-letter { opacity: 0.75; }
-.inv-xok[data-rank="3"] .inv-xok-letter { text-shadow: 0 3px 0 #0009, 0 0 14px #ff7a2e66; }
-.inv-xok[data-rank="4"] .inv-xok-letter { text-shadow: 0 3px 0 #0009, 0 0 18px #ff5a22a0; }
-.inv-xok[data-rank="5"] .inv-xok-letter {
-  font-size: 58px; letter-spacing: -8px; left: 9px; bottom: 8px; color: #fff3dd;
-  text-shadow: 0 0 5px #ffb020, 0 -4px 16px #ff7a2e, 0 -9px 26px #ff4b1f; animation: inv-xok-burn 420ms steps(3) infinite;
-}
-@keyframes inv-xok-burn {
-  0% { text-shadow: 0 0 5px #ffb020, 0 -4px 16px #ff7a2e, 0 -9px 26px #ff4b1f; }
-  50% { text-shadow: 0 0 7px #ffc04a, 1px -6px 18px #ff8a2e, -2px -13px 28px #ff4b1f; }
-  100% { text-shadow: 0 0 5px #ffb020, -1px -5px 15px #ff7a2e, 2px -11px 25px #ff4b1f; }
-}
-.inv-xok-word { grid-column: 1 / -1; font-size: 21px; line-height: 22px; font-weight: 700; font-style: italic; letter-spacing: 3px; white-space: nowrap; }
-.inv-xok:is([data-state="stops"], [data-state="tutti"]) .inv-xok-word { font-size: 18px; letter-spacing: 1.6px; color: #ffd9a0; }
-.inv-xok-bar { align-self: center; height: 9px; padding: 1.5px; border: 1px solid color-mix(in srgb, var(--hot) 70%, transparent); transform: skewX(-18deg); }
+/* The letter over its bar, the chain beside it. */
+.inv-xok-card { display: grid; grid-template-columns: 1fr 52px; align-items: end; gap: 5px 10px; }
+.inv-xok-letter { grid-column: 2; grid-row: 1; text-align: center; font-size: 56px; line-height: 0.8; font-style: italic; letter-spacing: -5px; color: var(--hot); }
+.inv-xok[data-rank="0"] .inv-xok-letter { opacity: 0.8; }
+.inv-xok[data-rank="5"] .inv-xok-letter { font-size: 48px; letter-spacing: -7px; }
+.inv-xok-bar { grid-column: 2; grid-row: 2; height: 3px; background: #0b0f1599; }
 .inv-xok-bar i { display: block; height: 100%; background: var(--hot); transform-origin: left; transition: transform 110ms linear; }
-.inv-xok-chain { min-width: 26px; text-align: right; font-size: 19px; line-height: 15px; font-weight: 700; font-style: italic; text-transform: none; color: var(--hot); }
-
-/* The last tricks. */
-.inv-xok-tricks { list-style: none; margin: 0; padding: 0 0 0 8px; }
-.inv-xok-tricks li {
-  display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 8px; padding: 4px 12px 4px 10px;
-  background: linear-gradient(90deg, #0a101900, #0a1019d0 26%, #0a1019d0); border-bottom: 1px solid rgba(160, 196, 222, 0.16);
-  font-size: 14px; line-height: 17px; font-weight: 700; letter-spacing: 1.8px; color: #b9c6d0; opacity: 0.55;
-}
-.inv-xok-tricks li span { white-space: nowrap; text-transform: none; }
-.inv-xok-tricks li b { color: #ff9a4a; letter-spacing: 0.6px; }
-.inv-xok-tricks li small { grid-column: 1 / -1; font-size: 11px; line-height: 13px; font-weight: 600; letter-spacing: 0.3px; color: #9fb0bd; }
-.inv-xok-tricks li small:empty { display: none; }
-.inv-xok-tricks li:first-child { font-size: 18px; line-height: 21px; color: #fff; opacity: 1; }
-.inv-xok-tricks li:not(:first-child) small { display: none; }
-.inv-xok-tricks li:nth-child(2) { opacity: 0.8; }
-
-/* ALL STOPS OUT: the card grows its own rank of pipes. */
-.inv-xok-pipes { position: absolute; right: 10px; bottom: calc(100% - 1px); height: 34px; width: 150px; display: flex; align-items: flex-end; justify-content: space-between; overflow: hidden; }
-.inv-xok-pipes i {
-  --h: calc(100% - 7px * max(var(--i) - 4, 4 - var(--i)));
-  width: 11px; height: var(--h); border-radius: 3px 3px 0 0; transform: translateY(105%); transition: transform 260ms cubic-bezier(.2, 1.4, .4, 1) calc(var(--i) * 26ms);
-  background: linear-gradient(90deg, #5a3410, #d99a45 38%, #ffdf9e 50%, #a5661f 72%, #40240b);
-  box-shadow: inset 0 -9px 0 -4px #2a1503;
-}
-.inv-xok:is([data-state="stops"], [data-state="tutti"]) .inv-xok-pipes i { transform: none; }
+.inv-xok-chain { grid-column: 1; grid-row: 1; font-size: 18px; line-height: 1; font-style: italic; text-transform: none; color: var(--hot); }
+.inv-xok-word { display: none; }
+.inv-xok:is([data-state="stops"], [data-state="tutti"]) .inv-xok-word { display: block; grid-column: 1 / -1; grid-row: 3; font-size: 15px; line-height: 1; letter-spacing: 1.4px; color: var(--hot); }
+.inv-xok-trick { margin-top: 7px; font-size: 15px; line-height: 1.1; letter-spacing: 1px; white-space: nowrap; }
+.inv-xok-trick b { margin-left: 7px; color: var(--hot); }
 
 /* The edges of the view glow; the middle stays clean. */
 .inv-xok-glow {
   inset: 0; z-index: calc(var(--z-hud, 40) - 2); opacity: 0; transition: opacity 260ms ease-out;
-  background: radial-gradient(ellipse 74% 74% at 50% 46%, transparent 72%, #ff7a2e47 93%, #ffb02080 100%);
+  background: radial-gradient(ellipse 74% 74% at 50% 46%, transparent 80%, #ff7a2e2e 95%, #ffb0204d 100%);
 }
 .inv-xok-glow:is([data-on="stops"], [data-on="tutti"]) { opacity: 1; }
 
 body:has(#scoreboard.is-open) .inv-xok, body:has(#scoreboard.is-touch-open) .inv-xok { visibility: hidden; }
 
-/* -------------------------------------------------------------- touch: letter and bar, the last trick for a moment */
-/* meter.js puts the card into the first free place of the right column. */
-.vb-touch-mode .inv-xok { --cut: 12px; top: 52%; right: max(12px, env(safe-area-inset-right)); width: 66px; }
-.vb-touch-mode .inv-xok-card { height: 42px; padding: 0; display: block; }
-.vb-touch-mode .inv-xok-card::before, .vb-touch-mode .inv-xok-card::after { clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%, 0 calc(100% - 10px)); }
-.vb-touch-mode .inv-xok-word { display: none; }
-.vb-touch-mode .inv-xok-letter { left: 5px; bottom: 11px; width: 32px; font-size: 35px; letter-spacing: -3px; }
-.vb-touch-mode .inv-xok[data-rank="5"] .inv-xok-letter { left: 4px; bottom: 12px; font-size: 29px; letter-spacing: -5px; }
-.vb-touch-mode .inv-xok-chain { position: absolute; right: 6px; top: 7px; min-width: 0; font-size: 13px; letter-spacing: -0.3px; }
-.vb-touch-mode .inv-xok-bar { position: absolute; left: 6px; right: 7px; bottom: 5px; height: 5px; padding: 1px; }
-.vb-touch-mode .inv-xok-pipes { width: 48px; height: 14px; right: 5px; }
-.vb-touch-mode .inv-xok-pipes i { --h: calc(100% - 3px * max(var(--i) - 4, 4 - var(--i))); width: 4px; border-radius: 2px 2px 0 0; }
-.vb-touch-mode .inv-xok-tricks { padding: 2px 0 0; }
-.vb-touch-mode .inv-xok[data-tight="true"] .inv-xok-tricks { display: none; }
-.vb-touch-mode .inv-xok-tricks li { display: block; padding: 2px 4px 2px 0; border: 0; text-align: right; background: linear-gradient(90deg, #0a101900, #0a1019c0 40%); }
-.vb-touch-mode .inv-xok-tricks li:first-child { font-size: 11px; line-height: 12px; letter-spacing: 0.4px; }
-.vb-touch-mode .inv-xok-tricks li span { display: block; white-space: normal; }
-.vb-touch-mode .inv-xok-tricks li:not(:first-child), .vb-touch-mode .inv-xok-tricks li small { display: none; }
+/* -------------------------------------------------------------- touch: meter.js puts it into the first free place of the right column */
+.vb-touch-mode .inv-xok { top: 52%; right: max(12px, env(safe-area-inset-right)); width: 66px; }
+.vb-touch-mode .inv-xok-card { height: 42px; grid-template-columns: 1fr 34px; align-content: center; gap: 4px 2px; }
+.vb-touch-mode .inv-xok-letter { font-size: 32px; letter-spacing: -3px; }
+.vb-touch-mode .inv-xok[data-rank="5"] .inv-xok-letter { font-size: 27px; letter-spacing: -4px; }
+.vb-touch-mode .inv-xok-chain { font-size: 12px; }
+.vb-touch-mode .inv-xok .inv-xok-word { display: none !important; }
+.vb-touch-mode .inv-xok-trick { margin-top: 2px; font-size: 11px; line-height: 12px; letter-spacing: 0.3px; white-space: normal; }
+.vb-touch-mode .inv-xok-trick b { margin-left: 3px; }
+.vb-touch-mode .inv-xok[data-tight="true"] .inv-xok-trick { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .inv-xok-letter { animation: none !important; }
-  .inv-xok-pipes i, .inv-xok-glow, .inv-xok-bar i { transition: none; }
+  .inv-xok-glow, .inv-xok-bar i { transition: none; }
 }

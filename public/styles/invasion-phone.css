@@ -1,102 +1,60 @@
-/* Invasion on a phone: every panel has one place, and nothing stands on the health bar, the ammo card, the hotbar or a
-   button. References: docs/design/invasion/phone-hud/landscape-a.jpg and portrait-a.jpg.
+/* Invasion on a phone: every part has one place, and nothing stands on the health bar, the ammo card, the hotbar or a
+   button. The same as on desktop (docs/design/invasion/quiet-hud/quiet-a.jpg), smaller; places from phone-hud/.
    Loaded by hud/index.js; the prefix `html.vb-touch-mode body[data-invasion]` outweighs the sheets of the single panels.
 
-   Both ways up   6 to 42  the defence strip in one row   |   45 to 62  the boss in one line
-   Sideways       top left READY and the pointers, top right NEW CONTACT, hotbar in one row under the strip, banners
-                  under that, radio at the lower edge between the thumbs (radio/card.js)
-   Upright        contact card between crosshair and radio, banner left of the hotbar column */
+   Both ways up   8 to 30  the strip in one row   |   36 to 50  the boss, or what comes next while the team builds
+   Sideways       top left READY and the pointer, hotbar in one row under the strip, the line of text at the lower edge
+                  between the thumbs (radio/card.js)
+   Upright        READY and the pointer under the minimap */
 
-html.vb-touch-mode body[data-invasion] .inv-lines {
-  position: absolute; top: 0; box-sizing: border-box; width: 320px; height: 36px; margin: 0; padding: 2px 8px 2px 4px;
-  display: grid; grid-template-columns: 176px 1fr; grid-template-rows: 16px 14px; align-content: center; column-gap: 8px;
-}
-html.vb-touch-mode body[data-invasion] .inv-lines-track { grid-row: 1 / 3; align-self: center; }
-html.vb-touch-mode body[data-invasion] .inv-diamond { margin: 1px 0 2px; }
-html.vb-touch-mode body[data-invasion] .inv-line-label { font-size: 7.5px; line-height: 8px; min-height: 8px; }
-html.vb-touch-mode body[data-invasion] .inv-lines-info,
-html.vb-touch-mode body[data-invasion] .inv-top:has(.inv-boss:not([hidden])) .inv-lines-info {
-  display: flex; align-items: center; justify-content: flex-start; flex-wrap: nowrap; min-width: 0; overflow: hidden;
-  gap: 3px; margin: 0; padding: 0; border: 0; font-size: 9.5px; line-height: 14px; letter-spacing: 0.3px; white-space: nowrap;
-}
-html.vb-touch-mode body[data-invasion] .inv-lines-info[data-phase="assault"] .inv-extra { display: none; }
-html.vb-touch-mode body[data-invasion] .inv-front {
-  display: flex; align-items: center; justify-content: flex-start; flex-wrap: nowrap; min-width: 0; overflow: hidden;
-  gap: 3px; margin: 0; padding: 0; border: 0; font-size: 8.5px; letter-spacing: 0.3px; white-space: nowrap;
-}
-html.vb-touch-mode body[data-invasion] .inv-front[hidden] { display: none; }
-html.vb-touch-mode body[data-invasion] :is(.inv-front-text, .inv-front-closed) { display: none; }
+.vb-touch-mode .inv-top { top: max(6px, env(safe-area-inset-top)); left: 0; right: 0; transform: none; width: auto; max-width: none; gap: 5px; }
+.vb-touch-mode .vb-conquest-hud[data-invasion="true"] .cq-minimap { top: calc(max(10px, env(safe-area-inset-top)) + 150px); }
 
-/* One line: the bar is the panel, its name and health stand on it, the parts are ticks along its lower edge. */
-html.vb-touch-mode body[data-invasion] .inv-boss {
-  position: absolute; top: 39px; box-sizing: border-box; width: 320px; height: 17px; margin: 0; padding: 0; gap: 0; border-radius: 4px; overflow: hidden;
-}
-html.vb-touch-mode body[data-invasion] .inv-boss[hidden] { display: none; }
-html.vb-touch-mode body[data-invasion] .inv-boss-icon { display: none; }
-html.vb-touch-mode body[data-invasion] .inv-boss-body { position: relative; display: block; width: 100%; height: 100%; }
-html.vb-touch-mode body[data-invasion] .inv-boss-row { position: absolute; inset: 0; display: block; }
-html.vb-touch-mode body[data-invasion] .inv-boss-bar { position: absolute; inset: 0; width: auto; height: auto; border: 0; border-radius: 0; }
-html.vb-touch-mode body[data-invasion] :is(.inv-boss-name, .inv-boss-hp, .inv-boss-cores, .inv-boss-phase) {
-  position: absolute; z-index: 1; top: 0; margin: 0; line-height: 14px; white-space: nowrap; color: #fff; text-shadow: 0 0 3px #000, 0 1px 2px #000, 0 0 1px #000;
-}
-html.vb-touch-mode body[data-invasion] .inv-boss-name { left: 7px; font-size: 11px; letter-spacing: 1.2px; }
-html.vb-touch-mode body[data-invasion] .inv-boss-kind { display: none; }
-html.vb-touch-mode body[data-invasion] .inv-boss-hp { right: 7px; font-size: 9.5px; }
-html.vb-touch-mode body[data-invasion] :is(.inv-boss-cores, .inv-boss-phase) { left: 96px; right: 88px; display: block; overflow: hidden; text-align: center; }
-html.vb-touch-mode body[data-invasion] .inv-boss-phase[hidden] { display: none; }
-html.vb-touch-mode body[data-invasion] .inv-core { display: none; font-size: 8.5px; line-height: 14px; letter-spacing: 0.4px; color: #ffe0ac; }
-html.vb-touch-mode body[data-invasion] .inv-core:first-child { display: block; overflow: hidden; text-overflow: ellipsis; }
-html.vb-touch-mode body[data-invasion] .inv-boss-phase b { display: block; font-size: 9px; line-height: 14px; letter-spacing: 0.5px; }
-html.vb-touch-mode body[data-invasion] .inv-boss-phase > span { display: none; }
-html.vb-touch-mode body[data-invasion] .inv-boss-parts { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; display: flex; gap: 2px; margin: 0; height: 3px; }
-html.vb-touch-mode body[data-invasion] .inv-part { flex: 1; min-width: 0; height: 3px; padding: 0; border: 0; border-radius: 0; background: #05080cb0; }
-html.vb-touch-mode body[data-invasion] .inv-part b { display: none; }
-html.vb-touch-mode body[data-invasion] .inv-part i { position: static; display: block; height: 3px; margin: 0; }
+html.vb-touch-mode body[data-invasion] .inv-lines { position: absolute; top: 2px; box-sizing: border-box; width: 320px; height: 24px; justify-content: center; gap: 14px; }
+html.vb-touch-mode body[data-invasion] .inv-lines-track { gap: 12px; }
+html.vb-touch-mode body[data-invasion] .inv-line { width: 10px; height: 18px; }
+html.vb-touch-mode body[data-invasion] .inv-line:is([data-front="true"], [data-state="contested"]) { width: 18px; }
+html.vb-touch-mode body[data-invasion] .inv-line:not(:last-child)::after { left: calc(100% + 2px); top: 8px; width: 8px; }
+html.vb-touch-mode body[data-invasion] .inv-diamond { width: 8px; height: 8px; border-width: 1.5px; }
+html.vb-touch-mode body[data-invasion] .inv-line:is([data-front="true"], [data-state="contested"]) .inv-diamond { width: 14px; height: 14px; }
+html.vb-touch-mode body[data-invasion] .inv-line .inv-diamond b { font-size: 11px; }
+html.vb-touch-mode body[data-invasion] .inv-lines-info { gap: 8px; font-size: 16px; letter-spacing: 0.6px; }
+html.vb-touch-mode body[data-invasion] .inv-extra { font-size: 11px; letter-spacing: 0.6px; }
 
-/* The rank chip and the flags behind the player: the strip and the minimap say it already. */
-html.vb-touch-mode body[data-invasion] .vb-career-badge,
+html.vb-touch-mode body[data-invasion] :is(.inv-boss, .inv-front) { position: absolute; top: 30px; box-sizing: border-box; width: 320px; height: 14px; justify-content: center; }
+html.vb-touch-mode body[data-invasion] .inv-boss { gap: 7px; }
+html.vb-touch-mode body[data-invasion] .inv-boss-name { font-size: 12px; letter-spacing: 0.8px; }
+html.vb-touch-mode body[data-invasion] .inv-boss-bar { width: 120px; height: 5px; }
+html.vb-touch-mode body[data-invasion] .inv-boss-word { font-size: 10px; letter-spacing: 0.4px; }
+html.vb-touch-mode body[data-invasion] .inv-boss-word::after { bottom: -3px; height: 1.5px; }
+html.vb-touch-mode body[data-invasion] .inv-front { flex-wrap: nowrap; gap: 7px; overflow: hidden; font-size: 11px; line-height: 14px; letter-spacing: 0.6px; }
+html.vb-touch-mode body[data-invasion] .inv-front:has(.inv-front-closed:not(:empty)) .inv-lines-title { display: none; }
+
+html.vb-touch-mode body[data-invasion] :is(.inv-ready, .inv-post) { position: absolute; left: max(12px, env(safe-area-inset-left)); top: 272px; }
+html.vb-touch-mode body[data-invasion] .inv-ready { flex-wrap: nowrap; gap: 4px 8px; max-width: 190px; }
+html.vb-touch-mode body[data-invasion] .inv-ready-btn { min-height: 34px; padding: 3px 14px; font-size: 14px; letter-spacing: 1.6px; }
+html.vb-touch-mode body[data-invasion] :is(.inv-ready-btn kbd, .inv-ready-who) { display: none; }
+html.vb-touch-mode body[data-invasion] .inv-ready-count { font-size: 12px; }
+html.vb-touch-mode body[data-invasion] .inv-post { flex-wrap: wrap; gap: 3px 7px; max-width: 190px; font-size: 12px; letter-spacing: 0.6px; }
+html.vb-touch-mode body[data-invasion] .inv-post .inv-arrow { width: 16px; height: 16px; }
+
+/* The flags behind the player: the strip and the minimap say it already. */
 html.vb-touch-mode body[data-invasion] .cq-flag-marker[data-edge="true"] { visibility: hidden; }
-html.vb-touch-mode body[data-invasion] .inv-outpost-marker[data-off="true"] .inv-outpost-text { display: none; }
-
-/* A banner says it for a few seconds; what would stand under it waits. */
-html.vb-touch-mode body[data-invasion] .inv-top:has(.inv-banner:not([hidden])) :is(.inv-left, .inv-retake, .inv-litany-rule) { visibility: hidden; }
 
 /* While the team votes the cards own the middle: the field manual waits, upright READY too. */
 html.vb-touch-mode body[data-invasion]:has(.inv-x-encore:not([hidden], [data-folded="true"])) .vbi-tut { visibility: hidden; }
 
 @media (orientation: portrait) {
-  html.vb-touch-mode body[data-invasion] :is(.inv-lines, .inv-boss) { left: calc(max(12px, env(safe-area-inset-left)) + 50px); width: min(320px, calc(100vw - 70px)); }
-  html.vb-touch-mode body[data-invasion] .inv-lines { grid-template-columns: 1fr minmax(0, 124px); }
-  html.vb-touch-mode body[data-invasion] .inv-banner { left: max(12px, env(safe-area-inset-left)); right: auto; max-width: calc(100vw - 138px); box-sizing: border-box; }
-  html.vb-touch-mode body[data-invasion] .inv-contact { top: calc(50% + 18px); bottom: auto; }
+  .vb-touch-mode .vb-conquest-hud[data-invasion="true"] .cq-ribbon { --cq-ribbon-top: calc(max(10px, env(safe-area-inset-top)) + 382px); }
+  html.vb-touch-mode body[data-invasion] :is(.inv-lines, .inv-boss, .inv-front) { left: calc(max(12px, env(safe-area-inset-left)) + 46px); width: min(320px, calc(100vw - 66px)); }
   html.vb-touch-mode body[data-invasion] .inv-top:has(.inv-x-encore:not([hidden], [data-folded="true"])) .inv-ready { visibility: hidden; }
   html.vb-touch-mode body[data-invasion] .inv-x-encore:not([data-folded="true"]) { top: 272px; }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
-  html.vb-touch-mode body[data-invasion] :is(.inv-lines, .inv-boss) { left: calc(50% - 160px); }
-  html.vb-touch-mode body[data-invasion] :is(.inv-ready, .inv-post, .inv-left) {
-    position: absolute; top: 2px; left: calc(max(12px, env(safe-area-inset-left)) + 50px); max-width: calc(50vw - 232px);
-  }
-  html.vb-touch-mode body[data-invasion] .inv-post:not(.inv-retake):not([hidden]) ~ .inv-left,
-  html.vb-touch-mode body[data-invasion] .inv-post.inv-retake { top: 116px; left: 50%; transform: translateX(-50%); max-width: 260px; }
-  html.vb-touch-mode body[data-invasion] .inv-ready { box-sizing: border-box; height: 44px; }
+  html.vb-touch-mode body[data-invasion] :is(.inv-lines, .inv-boss, .inv-front) { left: calc(50% - 160px); }
+  html.vb-touch-mode body[data-invasion] :is(.inv-ready, .inv-post) { top: 2px; left: calc(max(12px, env(safe-area-inset-left)) + 50px); max-width: calc(50vw - 232px); }
   html.vb-touch-mode body[data-invasion] .inv-ready-btn { min-height: 36px; }
-  html.vb-touch-mode body[data-invasion] .inv-banner {
-    position: absolute; top: 116px; left: 50%; transform: translateX(-50%); padding: 3px 10px; animation: none;
-  }
-  html.vb-touch-mode body[data-invasion] .inv-banner-main { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
-  html.vb-touch-mode body[data-invasion] .inv-stripes { height: 12px; }
-
-  html.vb-touch-mode body[data-invasion] .inv-contact {
-    top: 6px; right: max(10px, env(safe-area-inset-right)); left: calc(50vw + 170px); bottom: auto; width: auto; height: 54px; box-sizing: border-box; overflow: hidden;
-    display: grid; grid-template-columns: auto 1fr; grid-template-rows: 17px 1fr; align-items: baseline; gap: 0 8px; padding: 3px 8px 4px 9px; transform: none;
-  }
-  html.vb-touch-mode body[data-invasion] .inv-contact[hidden] { display: none; }
-  html.vb-touch-mode body[data-invasion] .inv-contact-eyebrow { display: none; }
-  html.vb-touch-mode body[data-invasion] .inv-contact-name { font-size: 14px; line-height: 17px; letter-spacing: 1.2px; }
-  html.vb-touch-mode body[data-invasion] .inv-contact-role { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8px; letter-spacing: 0.5px; }
-  html.vb-touch-mode body[data-invasion] .inv-contact-tip { grid-column: 1 / 3; margin: 0; font-size: 9px; line-height: 10px; letter-spacing: 0; }
 
   /* The hotbar in one row: supply, the order, then the slots. */
   html.vb-touch-mode body[data-invasion] .invb[data-touch="1"]:not([data-mode="build"]) .invb-bar {
@@ -112,12 +70,10 @@ html.vb-touch-mode body[data-invasion]:has(.inv-x-encore:not([hidden], [data-fol
 
   html.vb-touch-mode body[data-invasion] .inv-x-encore,
   html.vb-touch-mode body[data-invasion] .inv-x-encore[data-kind="encore"] { top: 118px; }
-  html.vb-touch-mode body[data-invasion] .inv-top:has(.inv-x-encore:not([hidden])) .inv-banner { display: none; }
 }
 
 /* A short, narrow phone: the ammo card reaches into the row of the hotbar. */
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 800px) {
   html.vb-touch-mode body[data-invasion] .invb[data-touch="1"]:not([data-mode="build"]) .invb-bar { top: calc(env(safe-area-inset-top, 0px) + 120px); }
-  html.vb-touch-mode body[data-invasion] :is(.inv-banner, .inv-x-encore, .inv-x-encore[data-kind="encore"]) { top: 172px; }
-  html.vb-touch-mode body[data-invasion] .inv-contact { top: 176px; left: auto; width: 200px; height: auto; }
+  html.vb-touch-mode body[data-invasion] :is(.inv-x-encore, .inv-x-encore[data-kind="encore"]) { top: 172px; }
 }

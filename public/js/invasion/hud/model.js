@@ -6,11 +6,10 @@ import { UNIT_DEFS } from '../../../../shared/invasion/units/index.js';
 import { UNIT_STATE, decodeUnit } from '../../../../shared/invasion/wire.js';
 import { askedForEncore, encoreOf, inEncore, waveTag } from '../../../../shared/invasion/extras/encore.js';
 import { isPosed } from '../../../../shared/invasion/extras/bestiary.js';
+import { litanyDef } from '../../../../shared/invasion/extras/litany.js';
 import { openSides, sideWord } from './front.js';
 
 const clamp01 = value => Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
-const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
-export const roman = n => ROMAN[Math.max(1, Math.min(ROMAN.length - 1, n | 0))];
 export const count = n => Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US');
 export const percent = f => `${Math.round(clamp01(f) * 100)}%`;
 
@@ -46,7 +45,7 @@ export function linesModel(state) {
   });
 }
 
-/** Second row of the lines panel. */
+/** The words and the number beside the diamonds: the wave with the hostiles left, or the time until it comes. */
 export function waveModel(state, nowMs) {
   const waves = state?.waves | 0, wave = state?.wave | 0;
   if (state?.phase === 'build') {
@@ -59,7 +58,7 @@ export function waveModel(state, nowMs) {
   if (state?.phase === 'victory') return { phase: 'victory', wave: `WAVE ${wave} / ${waves}`, extra: '', label: '', value: 'LINE HELD', urgent: false };
   if (state?.phase === 'defeat') return { phase: 'defeat', wave: `WAVE ${wave} / ${waves}`, extra: '', label: '', value: 'OVERRUN', urgent: false };
   const hostiles = (state?.hostiles?.alive | 0) + (state?.hostiles?.queued | 0);
-  return { phase: 'assault', wave: waveTag(state, wave), extra: `THREAT ${roman(state?.threat)}`, label: 'HOSTILES', value: count(hostiles), urgent: false };
+  return { phase: 'assault', wave: waveTag(state, wave), extra: '', label: 'HOSTILES', value: count(hostiles), urgent: false };
 }
 
 const rowsOf = players => (players instanceof Map ? [...players.values()] : Array.isArray(players) ? players : []);
@@ -206,75 +205,75 @@ export function stragglersModel(state, rows, eye) {
   return { label: `${left} LEFT`, targets };
 }
 
+/** The start of wave `n`: which way it comes from and what is special about it. One callout, whichever event has it first. */
+function waveCallout(state, n, planned, mapMeta) {
+  const sides = openSides(planned, (state?.closed ?? []).map(c => c.side));
+  const litany = state?.x?.litany;
+  const what = n > 12 ? (state?.wave === n ? state.waveName : state?.next?.name) || ''
+    : n === 12 ? 'THE CATHEDRAL IS COMING' : n === 6 ? 'AN ABBOT LEADS IT' : litany?.wave === n ? litanyDef(litany.id)?.name ?? '' : '';
+  return { key: `wave:${n}`, tone: 'enemy', title: `WAVE ${n}${n > 12 ? ' \u00b7 ENCORE' : ''}`,
+    detail: [sides.length ? `FROM ${sides.map(sideWord).join(' + ')}` : '', what].filter(Boolean).join(' \u00b7 '),
+    ms: 3800, priority: 3, target: sides.length === 1 ? entryOf(mapMeta, state, sides[0]) : null };
+}
+
 /**
- * Banner of one inv_fx entry, or null. `state` is the latest match.conquest.invasion.
- * `target` points the banner's arrow at a world position.
+ * The callouts of one inv_fx entry (../voice.js). `state` is the latest match.conquest.invasion, `target` points the
+ * arrow at a world position. What the radio tells just as fast has none: a new machine, a boss, the start of the match.
  */
 export function bannersFor(entry, state, mapMeta) {
   const [kind] = entry;
   if (kind === 'wave') {
     const [, n, phase] = entry;
-    if (phase === 'assault' && n > 12) {
-      const name = (state?.wave === n ? state.waveName : state?.next?.name) || '';
-      return [{ key: `wave:${n}`, tone: 'enemy', title: `WAVE ${n} \u00b7 ENCORE`, detail: name, ms: 4600, priority: 3 }];
-    }
-    if (phase === 'assault') {
-      const boss = n === 12 ? 'THE CATHEDRAL IS COMING' : n === 6 ? 'AN ABBOT LEADS THE COLUMN' : `THREAT ${roman(state?.threat || Math.ceil(n / 2))}`;
-      return [{ key: `wave:${n}`, tone: 'enemy', title: `WAVE ${n} INCOMING`, detail: boss, ms: 4200, priority: 3 }];
-    }
-    if (phase === 'build' && n > 1) return [{ key: `clear:${n - 1}`, tone: 'own', title: `WAVE ${n - 1} CLEARED`, detail: 'REPAIR AND REBUILD', ms: 3800, priority: 3 }];
-    if (phase === 'build') return [{ key: 'clear:0', tone: 'own', title: 'HOLD THE LINES', detail: `${state?.waves || 12} WAVES · BUILD YOUR DEFENSES`, ms: 4200, priority: 2 }];
+    if (phase === 'assault') return [waveCallout(state, n, state?.push?.sides ?? state?.next?.sides, mapMeta)];
+    if (phase === 'build' && n > 1) return [{ key: `clear:${n - 1}`, tone: 'own', title: `WAVE ${n - 1} CLEARED`, detail: 'REPAIR AND REBUILD', ms: 3200, priority: 3 }];
     return [];
   }
   // A server-worded callout (set pieces, server/modes/conquest/invasion/setpieces/index.js).
   if (kind === 'banner') {
-    const [, key, title, detail, tone, ms, x, z, stripes, priority] = entry;
-    return [{ key, tone, title, detail, ms, priority, stripes: !!stripes, target: Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null }];
+    const [, key, title, detail, tone, ms, x, z, , priority] = entry;
+    return [{ key, tone, title, detail, ms, priority, target: Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null }];
   }
-  // A push is called: where it will come in from (an arrow to the entry when there is just one).
+  // A push is called: where it will come in from (an arrow to the entry when there is just one). The first one is the wave.
   if (kind === 'push') {
     const [, index, of, planned] = entry;
+    if (index === 1) return [waveCallout(state, state?.wave ?? 0, planned, mapMeta)];
     const sides = openSides(planned, (state?.closed ?? []).map(c => c.side));
     if (!sides.length) return [];
-    return [{ key: `push:${state?.wave ?? 0}:${index}`, tone: 'enemy', title: `PUSH FROM ${sides.map(sideWord).join(' + ')}`,
-      detail: of > 1 ? `PUSH ${index} OF ${of}` : '', ms: 3400, priority: 3, target: sides.length === 1 ? entryOf(mapMeta, state, sides[0]) : null }];
+    return [{ key: `push:${state?.wave ?? 0}:${index}`, tone: 'enemy', title: index === of ? 'LAST PUSH' : 'NEXT PUSH',
+      detail: `FROM ${sides.map(sideWord).join(' + ')}`, ms: 3000, priority: 3, target: sides.length === 1 ? entryOf(mapMeta, state, sides[0]) : null }];
   }
   // A fabricator went down: its entry stays shut for the next waves (the last open one never does).
   if (kind === 'closure') {
     const [, line, side, waves, through] = entry;
     const key = `closure:${line}:${side}:${through}`;
     if (waves > 0) {
-      return [{ key, tone: 'own', title: 'FABRICATOR DOWN', detail: `${sideWord(side)} ENTRY CLOSED FOR ${waves} WAVES`, ms: 5200, priority: 5 }];
+      return [{ key, tone: 'own', title: 'FABRICATOR DOWN', detail: `${sideWord(side)} ENTRY CLOSED FOR ${waves} WAVES`, ms: 4600, priority: 5 }];
     }
     return [{ key, tone: 'warn', title: 'FABRICATOR DOWN', detail: 'THE LAST ENTRY STAYS OPEN', ms: 4200, priority: 5 }];
   }
   if (kind === 'breach') {
     const [, line, side, x, , z] = entry;
-    return [{ key: `breach:${line}:${side}`, tone: 'enemy', stripes: true, title: `BREACH · LINE ${line} ${sideWord(side)}`,
-      detail: '', ms: 4500, priority: 4, target: Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null }];
+    return [{ key: `breach:${line}:${side}`, tone: 'enemy', title: 'BREACH', detail: `LINE ${line} \u00b7 ${sideWord(side)}`,
+      ms: 4000, priority: 4, target: Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null }];
   }
   if (kind === 'supply' && entry[2] === 'retake') {
-    return [{ key: 'retake:pay', tone: 'own', title: 'GROUND TAKEN BACK', detail: `+${count(entry[1])} SUPPLY`, ms: 3600, priority: 4 }];
+    return [{ key: `retaken:${state?.wave ?? 0}`, tone: 'own', title: 'GROUND TAKEN BACK', detail: `+${count(entry[1])} SUPPLY`, ms: 3600, priority: 4 }];
   }
   if (kind === 'line') {
     const [, n, what] = entry;
     if (what !== 'lost') return [];
     const next = state?.lines?.find(l => l.n > n && l.state !== 'lost') ?? (n < 5 ? state?.lines?.find(l => l.n === n + 1) : null);
-    const out = [{ key: `lost:${n}`, tone: 'danger', stripes: true, title: `LINE ${n} LOST`, detail: next ? '' : 'THE KEEP HAS FALLEN', ms: 3400, priority: 6 }];
-    if (next) {
-      const post = postOf(mapMeta, next.n);
-      out.push({ key: `fall:${next.n}`, tone: 'warn', title: 'FALL BACK', detail: `LINE ${next.n} · ${next.name || ''}`, ms: 6500, priority: 5,
-        target: post ? { x: post.x, z: post.z } : null });
-    }
-    return out;
+    const post = next ? postOf(mapMeta, next.n) : null;
+    return [{ key: `lost:${n}`, tone: 'danger', title: `LINE ${n} LOST`, detail: next ? `FALL BACK TO LINE ${next.n}` : 'THE KEEP HAS FALLEN',
+      ms: next ? 7000 : 3400, priority: 6, target: post ? { x: post.x, z: post.z } : null }];
   }
   return [];
 }
 
-/** Banner for a line that was lost in `before` and is held in `after` (the counter-attack worked). */
+/** Callout for a line that was lost in `before` and is held in `after` (the counter-attack worked). */
 export function retakenBanner(before, after) {
   if (!before || !after || (after.front | 0) >= (before.front | 0)) return null;
   const line = after.lines?.find(l => l.n === after.front);
   if (!line || line.state === 'lost') return null;
-  return { key: `retaken:${line.n}:${after.wave}`, tone: 'own', title: `LINE ${line.n} RETAKEN`, detail: line.name || '', ms: 4200, priority: 5 };
+  return { key: `retaken:${after.wave}`, tone: 'own', title: `LINE ${line.n} RETAKEN`, detail: line.name || '', ms: 4200, priority: 5 };
 }

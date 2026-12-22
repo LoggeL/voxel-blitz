@@ -6,7 +6,7 @@ Maßgeblich für alle Zahlen sind `shared/invasion/rules.js`,
 `shared/invasion/build.js` und die Einheitenwerte in `shared/invasion/units/`.
 
 Referenzen: [Fraktion](design/invasion/faction-reference.png),
-[HUD (gewählt: A, Boss-Balken aus C)](design/invasion/hud-a-reference.png).
+[HUD](design/invasion/quiet-hud/README.md).
 
 ## So testest du es
 
@@ -340,9 +340,9 @@ bis zu drei VIGIL-Wachgeschützen (ab Welle 3 eines, ab 5 zwei, ab 8 drei; höch
   Kuppel kommen durch.
 - **Wrack**: die Ruine brennt bis zum Matchende weiter, mit Rauchsäule, schwachem
   Marker und grauem Quadrat am Rand der Minikarte. Stehende Fabriken sind dort orange.
-- Das HUD zeigt unter der Linienleiste N/O/S: der laufende (in der Bauphase der
-  erste) Push leuchtet, ein gesperrter Eingang ist durchgestrichen; derselbe
-  Zustand liegt als Markierung auf den Kompassbuchstaben der Minikarte.
+- In der Bauphase steht unter der Linienleiste, woher der erste Push kommt und
+  welcher Eingang zu ist; im Angriff sagt es die Ansage jedes Pushs. Dauerhaft
+  liegt derselbe Zustand auf den Kompassbuchstaben der Minikarte.
 - Tiefe Fabriken: Linie 3 und 4 (Fluss, Brückenau) liegen 225 bis 273 m Fußweg
   vom Posten entfernt, die anderen 180 bis 217 m.
 

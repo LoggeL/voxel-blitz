@@ -1,7 +1,7 @@
 /**
  * LITANY on the screen: what a wave's rule looks and sounds like (server: extras/litany/, table: shared/invasion/extras/litany.js).
  *
- *   chip.js    name and rule under the panel with the defense lines
+ *   chip.js    name and rule under the strip with the defense lines, before the wave
  *   looks.js   what it does to sky, light and ground
  *   bodies.js  how bodies turn, bow, fall over and deflate
  *   pieces.js  the bell, the banner, candles, pebbles, oil
@@ -18,8 +18,8 @@ import { POSES, acts, balloon, straighten } from './bodies.js';
 import { BELL, LINK, POLE, Pieces, Slicks, Stroke, balloonGeometry, bellGeometry, candleGeometry, clapperGeometry, clothGeometry, linkGeometry, pebbleGeometry, poleGeometry, waveCloth } from './pieces.js';
 
 const TAU = Math.PI * 2;
-/** Seconds the rule stays under the name once the wave runs, and a sung-out litany stays on the chip. */
-const RULE_S = 9, DONE_S = 5.5;
+/** Seconds a sung-out litany stays on the chip. */
+const DONE_S = 5.5;
 const CANDLES = 72, BALLOONS = 130, GLOWS = 260, PEBBLES = 120, LINKS = 26, BANNERS = 4;
 const PEBBLE_REACH = 24;
 const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -29,7 +29,7 @@ export function create(ctx) {
   const chip = new LitanyChip();
   const material = ctx.units?.material ?? null;
   const looks = {};
-  let state = null, id = null, wave = 0, time = 0, onFor = 0, done = null, chipKey = null, joined = true;
+  let state = null, id = null, wave = 0, time = 0, done = null, chipKey = null, joined = true;
   let glows = null, slicks = null, stroke = null;
   const pieces = {};
   const at = [0, 0, 0];
@@ -259,7 +259,6 @@ export function create(ctx) {
     if (next === id) return;
     if (id) { acting[id].stop?.(); straighten(ctx.units?.units.values() ?? []); }
     id = next;
-    onFor = 0;
     if (id) { acting[id].start?.(); running.add(id); }
     const veil = ctx.veil, look = LOOKS[id];
     if (veil) {
@@ -275,6 +274,7 @@ export function create(ctx) {
     const now = state?.x?.litany, def = now && litanyDef(now.id);
     if (!def || state.phase === 'victory' || state.phase === 'defeat') return null;
     if (!now.on) return { key: `next:${def.id}:${now.wave}`, tone: 'next', label: `WAVE ${now.wave}`, name: def.name, extra: '', rule: def.rule };
+    // The callout of the wave has named it (hud/model.js), and one sees it. Only the bell of THE HOUR is a number to know.
     let extra = '', word = '', hot = false;
     if (def.id === 'hour' && Number.isFinite(now.t) && Number.isFinite(frame.serverTime)) {
       const left = (now.t - frame.serverTime) / 1000;
@@ -283,7 +283,7 @@ export function create(ctx) {
       word = kneeling ? '' : 'BELL';
       extra = kneeling ? 'NOW' : String(Math.max(1, Math.ceil(left)));
     }
-    return { key: `on:${def.id}`, tone: 'on', label: 'LITANY', name: def.name, word, extra, hot, rule: onFor < RULE_S ? def.rule : '' };
+    return extra ? { key: `on:${def.id}`, tone: 'on', label: '', name: '', word, extra, hot, rule: '' } : null;
   }
 
   return {
@@ -300,7 +300,6 @@ export function create(ctx) {
     update(dt, frame) {
       const step = Math.min(0.1, Math.max(0, dt || 0));
       time = (time + step) % 3600;
-      onFor += step;
       if (done && (done.left -= step) <= 0) done = null;
       if (running.size) {
         living.length = 0;

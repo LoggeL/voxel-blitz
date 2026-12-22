@@ -195,18 +195,23 @@ body:has(#scoreboard.is-open) .vbi-tut-toast,
 .vb-touch-mode .vbi-tut-how { font-size: 10px; }
 .vb-touch-mode .vbi-tut-toast { display: none; }
 
-/* Portrait: under READY on the left (the minimap, MAP / SPOT / COMMS and the support column fill the rows above); on the right while building. A banner takes the slot for its few seconds. */
+/* Portrait: under READY on the left (the minimap, MAP / SPOT / COMMS and the support column fill the rows above); on the right while building. */
 @media (orientation: portrait) {
-  body:has(.inv-hud:not([hidden]) .inv-banner:not([hidden])) .vbi-tut:not(.is-expanded) { visibility: hidden; }
   .vb-touch-mode .vbi-tut { top: calc(max(10px, env(safe-area-inset-top)) + 318px); left: max(12px, env(safe-area-inset-left)); right: auto; width: min(196px, 52vw); }
   .vb-touch-mode .vbi-tut.is-expanded { z-index: 7; background: rgba(9, 16, 27, 0.92); }
   .vb-touch-mode body.invb-building .vbi-tut { top: calc(max(10px, env(safe-area-inset-top)) + 342px); left: auto; right: max(10px, env(safe-area-inset-right)); width: min(190px, 48vw); }
 }
-/* Short desktop windows keep only the open steps' titles and the current how-to. */
-@media (max-height: 640px) {
-  html:not(.vb-touch-mode) .vbi-tut-step[data-state="done"]:not(.is-just) { display: none; }
-  html:not(.vb-touch-mode) .vbi-tut-foot { display: none; }
-}
+/* Desktop: the step that is due and how it is done, no box (docs/design/invasion/quiet-hud/quiet-a.jpg). */
+html:not(.vb-touch-mode) .vbi-tut { top: max(22px, env(safe-area-inset-top)); width: 270px; padding: 0; background: none; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none; text-shadow: 0 1px 2px #000, 0 0 3px #000c, 0 0 10px #0009; }
+html:not(.vb-touch-mode) .vbi-tut :is(.vbi-tut-title, .vbi-tut-close, .vbi-tut-bar, .vbi-tut-mark),
+html:not(.vb-touch-mode) .vbi-tut-step:not([data-state="current"]) { display: none; }
+html:not(.vb-touch-mode) .vbi-tut-count { color: #c4d0d8; }
+html:not(.vb-touch-mode) .vbi-tut-step { display: block; padding: 0; border: 0; background: none; }
+html:not(.vb-touch-mode) .vbi-tut-text b { font-size: 17px; letter-spacing: 0.05em; }
+html:not(.vb-touch-mode) .vbi-tut-how { font-size: 13px; line-height: 1.3; color: #d3dce2; }
+html:not(.vb-touch-mode) .vbi-tut-step.is-alert b { color: var(--tut-amber); }
+html:not(.vb-touch-mode) .vbi-tut.is-complete .vbi-tut-now { display: block; font-size: 15px; font-weight: 700; }
+html:not(.vb-touch-mode) .vbi-tut-toast { top: max(22px, env(safe-area-inset-top)); padding: 0; background: none; border: 0; font-size: 13px; text-shadow: 0 1px 2px #000, 0 0 10px #000a; }
 
 @media (prefers-reduced-motion: reduce) {
   .vbi-tut-step, .vbi-tut-bar i { transition: none; }

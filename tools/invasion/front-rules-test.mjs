@@ -199,9 +199,10 @@ ok(op.sideOpen(5, 'center') && op.sideOpen(5, 'north'), 'and the one after it is
   eq(frontModel({ ...state, phase: 'victory' }), null, 'nothing after the match');
   eq(frontModel({ phase: 'build', next: { sides: [] }, closed: [] }), null, 'and nothing to say without sides');
   const [push] = bannersFor(['push', 1, 3, ['north', 'south'], 9000], state, mapMeta);
-  eq([push.title, push.detail], ['PUSH FROM NORTH + SOUTH', 'PUSH 1 OF 3'], 'the push banner names the sides');
+  eq([push.title, push.detail], [`WAVE ${state.wave}`, 'FROM NORTH + SOUTH'], 'the first push is the callout of the wave');
   const [single] = bannersFor(['push', 2, 3, ['south'], 9000], state, mapMeta);
-  ok(single.target && single.target.x > 0 && single.target.z > 200, 'one side points the arrow at its entry');
+  eq([single.title, single.detail], ['NEXT PUSH', 'FROM SOUTH'], 'then every push names its side');
+  ok(single.target && single.target.x > 0 && single.target.z > 200, 'and points the arrow at its entry');
   const [down] = bannersFor(['closure', 5, 'north', 2, 7], state, mapMeta);
   eq([down.title, down.detail], ['FABRICATOR DOWN', 'NORTH ENTRY CLOSED FOR 2 WAVES'], 'the closure banner');
   const [last] = bannersFor(['closure', 5, 'south', 0, 5], state, mapMeta);

@@ -26,7 +26,8 @@
  *   fx/destruction.js  large-scale destruction presentation
  *   build/index.js     build mode: ghost, placement, repair, sell
  *   support/index.js   support calls: targeting and `call` fx
- *   hud/index.js       wave / line / supply / boss HUD layer
+ *   hud/index.js       the strip (lines, wave, hostiles), boss line, READY and the pointer
+ *   voice.js, radio/   the one line of text: callouts and radio take turns in it
  *   audio.js           Invasion sound
  *   extras/<id>/       self-contained pieces of content, state in ctx.state.x.<id>
  *
@@ -56,6 +57,8 @@
  *   ctx.far            burst / tracer pools of fx/ambience.js on its own `clock` (kinds FLAK FLASH KILL PUFF, CHOIR SHELL)
  *   ctx.sound(name, pos, options)   one recipe of audio/synth.js or audio/extras/ at a point (pos null: in the head) (audio.js; null without audio)
  *   ctx.hud            the game HUD (app.hud)
+ *   ctx.announce(item) a callout on the one line of text: { key, title, detail, tone, ms, priority, target } (voice.js).
+ *                      Only for what the radio does not say already; from hud/index.js on
  *   ctx.player         LocalPlayer (physics, view, shotYaw / shotPitch, alive)
  *   ctx.input          Input: setBuildMode / consumePlaceRequest / consumeBuildRotate /
  *                      consumeBuildToggle / setUiCapture / getKeys / uiCaptured

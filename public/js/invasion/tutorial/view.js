@@ -1,5 +1,5 @@
-// The coaching checklist DOM. On desktop the whole list shows; in the touch layout it is a pill with
-// the current step that expands on tap (public/styles/invasion-tutorial.css).
+// The coaching checklist DOM. On desktop only the step that is due shows; in the touch layout it is a pill with
+// that step which opens the whole list on tap (public/styles/invasion-tutorial.css).
 import { bindingLabel } from '../../keybindings.js';
 import { STEPS } from './steps.js';
 

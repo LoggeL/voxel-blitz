@@ -2,7 +2,8 @@
  * The radio channel: a priority queue that plays one line at a time. Pure logic, time comes in as `now` (ms).
  *
  *   push(id, now, { vars, key, cooldown, priority, ttl, onDrop, exclusive }) -> accepted
- *   update(now) -> the line on air { serial, id, key, text, tone, duration, startedAt, until } | null
+ *   update(now, hold) -> the line on air { serial, id, key, text, tone, duration, startedAt, until } | null; `hold`: a callout
+ *     has the one line of text (voice.js), so the line on air ends and no other starts
  *   drop(predicate) removes waiting lines that went stale; reset() forgets everything (new match).
  *
  * `ally` lines (the soldiers around the player) never spend that budget; `call` is the callsign on the card.
@@ -111,9 +112,14 @@ export class RadioQueue {
     return fillLine(def.lines[pick], vars);
   }
 
-  update(now) {
+  update(now, hold = false) {
     const t = this.timing;
     this.drop(entry => now > entry.expires);
+    if (hold) {
+      this.current = null;
+      this.lastEnd = now;
+      return null;
+    }
     let best = null;
     for (const entry of this.waiting) {
       if (!best || entry.priority > best.priority || (entry.priority === best.priority && entry.order < best.order)) best = entry;

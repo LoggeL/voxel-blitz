@@ -1,0 +1,14 @@
+In-game screenshot of a first-person voxel shooter, 16:10, dusk battlefield of ploughed fields, trenches and small voxel trees under a violet and orange sky. Chunky voxel art with soft lighting. In the middle distance a huge six-legged walking church kitchen, a war machine of dark iron, brass organ pipes and glowing orange oven doors, has fallen to its knees; a few small iron robots with orange chest cores run in front of it. The player's hands hold a dark assault rifle at the lower right. The world fills the picture and is clearly the most important thing in it.
+
+The HUD is radically reduced. At least 85 percent of the screen shows nothing but the world. No boxes, no panels with borders, no stacked cards. Text sits directly on the world with a soft dark shadow. Condensed bold sans serif capitals. Colours: off-white text, cyan for our side, orange for the enemy, everything else at half opacity. Nothing at all in the central 60 percent of the picture except a small crosshair.
+
+Exactly these HUD elements and no others:
+1. Top centre, one single slim row about 30 pixels high: five small diamonds joined by a thin line, the first one filled cyan, then the text "WAVE 6/12", then an orange number "117".
+2. Directly below it one thin orange health line about 420 pixels wide and 5 pixels high, split into eight segments, three of them dark, with the small caption "REFECTORY" at its left end.
+3. Bottom left: a small round minimap, nothing around it.
+4. Bottom right: big ammo number "30" with a small "6", and under it one thin green health line. No frames.
+5. Bottom centre: a row of seven small monochrome white icons, each about 26 pixels, with a tiny key number under each, no text, no prices, two of them dimmed; to their left the green number "9246".
+6. In the lower third, centred, one single line of subtitle text: "IT IS ON ITS KNEES. CLIMB UP."
+7. At the right edge, halfway up, a single large tilted gold letter "A" with a short thin line under it.
+
+Crisp, legible, correctly spelled text. No watermark, no logo, no extra labels.

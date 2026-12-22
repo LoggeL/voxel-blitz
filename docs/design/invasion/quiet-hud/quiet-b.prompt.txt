@@ -1,0 +1,12 @@
+In-game screenshot of a first-person voxel shooter, 16:10, dusk battlefield of ploughed fields, trenches and small voxel trees under a violet and orange sky. Chunky voxel art with soft lighting. In the middle distance a huge six-legged walking church kitchen, a war machine of dark iron, brass organ pipes and glowing orange oven doors, has fallen to its knees; a few small iron robots with orange chest cores run in front of it. The player's hands hold a dark assault rifle at the lower right. The world fills the picture and is clearly the most important thing in it.
+
+The HUD is radically reduced. At least 85 percent of the screen shows nothing but the world. No boxes, no panels with borders, no stacked cards. Text sits directly on the world with a soft dark shadow. Condensed bold sans serif capitals. Colours: off-white text, cyan for our side, orange for the enemy, everything else at half opacity. Nothing at all in the central 60 percent of the picture except a small crosshair.
+
+Everything lives in the four corners, the top centre is empty. Exactly these HUD elements and no others:
+1. Top left corner, small, two rows of plain text: "WAVE 6/12   117" with the number in orange, and beneath it five tiny diamonds, the first filled cyan.
+2. Top right corner: one short line of text with a small icon: "REFECTORY" over a thin orange segmented health line about 260 pixels wide.
+3. Bottom left: a small round minimap; next to it one single line of text "IT IS ON ITS KNEES. CLIMB UP."
+4. Bottom right: big ammo number "30", a thin green health line, and above it a small tilted gold letter "A".
+5. Bottom centre: only a green number "9246" and seven tiny white icons without any text.
+
+Crisp, legible, correctly spelled text. No watermark, no logo, no extra labels.

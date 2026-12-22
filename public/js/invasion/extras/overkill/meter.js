@@ -1,20 +1,18 @@
 /**
- * The card of the style meter at the right edge: rank letter, word, bar, chain, the last tricks. Every value comes from
- * match.conquest.invasion.x.overkill and its events; this file only draws. Layout: docs/design/invasion/carnival-a-reference.jpg.
+ * The style meter at the right edge: the rank letter over its bar and, for a moment, the name of the last trick. Every value
+ * comes from match.conquest.invasion.x.overkill and its events; this file only draws. Layout: docs/design/invasion/quiet-hud/quiet-a.jpg.
  */
 import { RANKS, TRICKS, TOP_RANK, trickLabel } from '../../../../../shared/invasion/extras/overkill.js';
 
-const LINES = 3;
-const LINE_MS = 4200;
+const LINE_MS = 2200;
 const TOUCH_LINE_MS = 1700;
-const PIPES = 9;
 
 const calm = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 const touch = () => document.documentElement.classList.contains('vb-touch-mode');
 
 /** Touch layout: card height with its pipes above, the trick under it, and what it keeps clear of. */
 const SMALL = { width: 66, right: 12, above: 16, height: 42, line: 48 };
-const BLOCKERS = '.vb-touch-controls.is-active button, .vb-touch-controls.is-active .vb-touch-weapon, .invb-bar, .vbi-tut, .vb-career-badge, .inv-contact, .inv-relic, .inv-top > *';
+const BLOCKERS = '.vb-touch-controls.is-active button, .vb-touch-controls.is-active .vb-touch-weapon, .invb-bar, .vbi-tut, .vb-career-badge, .inv-relic, .inv-top > *';
 
 /**
  * The first free place in the right column of a phone, from the top: { top, tight }, or null when it is full.
@@ -50,23 +48,15 @@ export function createMeter() {
   const root = el('section', 'inv-xok');
   root.setAttribute('aria-label', 'Style meter');
   root.hidden = true;
-  const pipes = el('div', 'inv-xok-pipes', root);
-  pipes.setAttribute('aria-hidden', 'true');
-  for (let i = 0; i < PIPES; i++) el('i', '', pipes).style.setProperty('--i', String(i));
   const card = el('div', 'inv-xok-card', root);
   const letter = el('b', 'inv-xok-letter', card, RANKS[0].letter);
-  const word = el('span', 'inv-xok-word', card, RANKS[0].word);
+  const word = el('span', 'inv-xok-word', card);
   const bar = el('span', 'inv-xok-bar', card), fill = el('i', '', bar);
   const chain = el('span', 'inv-xok-chain', card);
-  const list = el('ol', 'inv-xok-tricks', root);
-  const lines = Array.from({ length: LINES }, () => {
-    const node = el('li', '', list);
-    node.hidden = true;
-    return { node, name: el('span', '', node), points: el('b', '', node), note: el('small', '', node), until: 0, trick: -1 };
-  });
+  const line = el('div', 'inv-xok-trick', root);
+  line.hidden = true;
+  const last = { name: el('span', '', line), points: el('b', '', line), until: 0, trick: -1, total: 0 };
   document.body.append(glow, root);
-  /** Tricks explained once: the note under a name shows the first time only. */
-  const told = new Set();
   let rank = 0, width = -1, shown = false, placeAt = 0, placed = false;
 
   const play = (node, frames, duration, easing = 'cubic-bezier(.2,1.5,.4,1)') => { if (!calm()) node.animate?.(frames, { duration, easing }); };
@@ -92,7 +82,7 @@ export function createMeter() {
     root,
     /** `data`: { rank, bar 0..100, chain, state '' | 'stops' | 'tutti' } or null for an empty meter. */
     draw(data, now, visible) {
-      const busy = lines.some(l => l.until > now), on = visible && (!!data || busy);
+      const on = visible && (!!data || last.until > now);
       if (on !== shown) { shown = on; root.hidden = !on; placeAt = 0; }
       setData(glow, 'on', visible && data?.state ? data.state : '');
       if (!on) return;
@@ -109,33 +99,27 @@ export function createMeter() {
         rank = r;
       }
       setData(root, 'state', state);
-      setText(word, state === 'tutti' ? 'TUTTI' : state === 'stops' ? 'ALL STOPS OUT' : RANKS[r].word);
+      // The letter is the rank; words are for the two moments that change the rules.
+      setText(word, state === 'tutti' ? 'TUTTI' : state === 'stops' ? 'ALL STOPS OUT' : '');
       const next = Math.max(0, Math.min(100, Math.round(data?.bar ?? 0)));
       if (next !== width) { width = next; fill.style.transform = `scaleX(${next / 100})`; }
       setText(chain, data?.chain > 1 ? `x${data.chain}` : '');
-      for (const l of lines) if (l.until <= now && !l.node.hidden) { l.node.hidden = true; l.trick = -1; }
+      if (last.until <= now && !line.hidden) { line.hidden = true; last.trick = -1; }
     },
-    /** A trick slams in on top of the list; the older ones move down and fade. */
-    trick(index, points, n, supply, now) {
-      const trick = TRICKS[index];
-      if (!trick) return;
-      const small = touch(), again = lines.find(l => l.trick === index && l.until > now && n > 0);
-      const line = again ?? lines.reduce((old, l) => (l.until < old.until ? l : old));
-      const total = again ? again.total + points : points;
-      Object.assign(line, { trick: index, until: now + (small ? TOUCH_LINE_MS : LINE_MS), total });
-      line.name.textContent = trickLabel(index, n);
-      line.points.textContent = `+${total}`;
-      const news = !told.has(index) && !small;
-      told.add(index);
-      line.note.textContent = [news ? trick.note : '', supply > 0 ? `+${Math.round(supply)}\u00a0supply` : ''].filter(Boolean).join(' ');
-      line.node.hidden = false;
-      list.prepend(line.node);
-      play(line.node, [{ transform: 'translateX(26px) scale(1.5) skewX(-14deg)', opacity: 0 }, { transform: 'translateX(-5px) scale(.97)', opacity: 1, offset: 0.5 }, { transform: 'none' }], 230, 'ease-out');
+    /** The last trick by name; the same one again adds up. */
+    trick(index, points, n, now) {
+      if (!TRICKS[index]) return;
+      const again = last.trick === index && last.until > now && n > 0;
+      Object.assign(last, { trick: index, until: now + (touch() ? TOUCH_LINE_MS : LINE_MS), total: again ? last.total + points : points });
+      last.name.textContent = trickLabel(index, n);
+      last.points.textContent = `+${last.total}`;
+      line.hidden = false;
+      play(line, [{ transform: 'translateX(18px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 160, 'ease-out');
       play(card, [{ transform: 'none' }, { transform: 'translateX(-4px)' }, { transform: 'none' }], 130, 'ease-out');
     },
     /** The bar runs hot in time with the shots of a soldier with all stops out. */
-    beat() { play(pipes, [{ filter: 'brightness(2.2)' }, { filter: 'none' }], 160, 'ease-out'); },
-    reset() { for (const l of lines) { l.until = 0; l.trick = -1; l.node.hidden = true; } rank = 0; },
+    beat() { play(bar, [{ filter: 'brightness(2.2)' }, { filter: 'none' }], 160, 'ease-out'); },
+    reset() { last.until = 0; last.trick = -1; line.hidden = true; rank = 0; },
     get top() { return rank === TOP_RANK; },
     dispose() { glow.remove(); root.remove(); },
   };

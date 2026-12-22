@@ -174,6 +174,9 @@ export class CombatHudController {
     // Titanfall attrition minions (ids `tfg<n>`): minion-on-minion kills stay out of the feed.
     if (TITANFALL_MINION_ID.test(String(ev.killer)) && TITANFALL_MINION_ID.test(String(ev.victim))) return;
 
+    // Invasion: machines fall by the hundred, and an own kill is counted under the crosshair. The feed is for the soldiers.
+    if (ev.vtype && globalThis.document?.body?.dataset?.invasion) return;
+
     const classes = ['kf-row'];
     if (ev.hs) classes.push('kf-hs');
     if (ev.ns) classes.push('kf-no-scope');

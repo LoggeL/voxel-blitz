@@ -55,6 +55,7 @@ export function createGauge(onOpen, touch) {
       if (root.hidden) { root.hidden = false; measuredAt = -Infinity; }
       measure(now);
       setData(root, 'state', view.state);
+      setData(root, 'empty', view.charge < 1 ? '1' : '0');
       setText(name, view.name); setText(value, narrow ? view.short || view.value || view.name : view.value);
       setText(key, view.key ?? ''); if (key.hidden !== !view.key) key.hidden = !view.key;
       const n = Math.max(0, Math.min(1, view.charge / 100)) * SEGMENTS;

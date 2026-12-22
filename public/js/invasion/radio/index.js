@@ -1,9 +1,10 @@
 /**
- * Commander radio: LONGWATCH ACTUAL comments on the match in short subtitles.
+ * Commander radio: LONGWATCH ACTUAL comments on the match in short subtitles. The line of text is shared with the
+ * callouts of the HUD and the extras (../voice.js): one of them speaks at a time, and never both about the same thing.
  *   lines.js     the script (variants, tone, priority per line id)
  *   queue.js     priority queue and rate limiting
  *   triggers.js  match state, inv_fx and first sightings -> lines
- *   card.js      the card on the left above the minimap
+ *   card.js      that line of text
  *   pings.js     markers of the orders the players gave the allied squad
  * The hook contract is documented at the top of ../index.js. `options` exists for tools/invasion/radio-test.mjs.
  */
@@ -38,7 +39,10 @@ export function create(ctx, { document: doc = globalThis.document, now = () => p
         const units = ctx.units?.units;
         if (units?.size) triggers.onUnits(units.values(), { camera: frame?.camera, self: frame?.self });
       }
-      card.render(queue.update(t), t);
+      const callout = ctx.voice?.update(t, !!queue.current) ?? null;
+      if (ctx.voice) queue.drop(entry => ctx.voice.covers(entry.key, t));
+      const line = queue.update(t, !!callout);
+      card.render(callout ?? line, t, frame);
       pings.update(ctx, frame);
     },
     onEvent(entry) {

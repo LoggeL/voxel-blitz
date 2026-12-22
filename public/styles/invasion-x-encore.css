@@ -61,8 +61,8 @@
 .inv-x-encore[data-folded="true"] .inv-x-encore-title { font-size: 13px; letter-spacing: 1.6px; color: var(--inv-cyan); }
 .inv-x-encore-pad { margin-top: 6px; text-align: center; font-size: 11px; font-weight: 700; letter-spacing: 1.6px; color: var(--inv-amber); }
 
-/* The doctrine in force stands behind the heading of the top panel. */
-.inv-lines-title[data-doctrine]:not([data-doctrine=""])::after { content: '\00b7  ' attr(data-doctrine); margin-left: 8px; color: var(--inv-amber); }
+/* The doctrine in force, beside what comes next while the team builds. */
+.inv-lines-title[data-doctrine]:not([data-doctrine=""])::after { content: attr(data-doctrine); color: var(--inv-amber); }
 /* Prices a doctrine has moved. */
 .invb-slot[data-deal="cheap"]:not([data-poor="1"]) .invb-cost { color: #7dffb0; }
 .invb-slot[data-deal="dear"]:not([data-poor="1"]) .invb-cost { color: #ffb020; }
@@ -85,13 +85,11 @@
 .vb-touch-mode .inv-x-encore-card[data-plain="true"] .inv-x-encore-name { font-size: 11px; }
 .vb-touch-mode .inv-x-encore-card[data-plain="true"] .inv-x-encore-up { font-size: 9px; }
 @media (orientation: portrait) {
-  /* A column between READY and the sticks, left of the build and call buttons. The banners and the contact card wait until the vote is through. */
+  /* A column between READY and the sticks, left of the build and call buttons. */
   .vb-touch-mode .inv-x-encore, .vb-touch-mode .inv-x-encore[data-kind="encore"] { position: absolute; top: 318px; left: 8px; width: min(264px, calc(100vw - 126px)); }
   .vb-touch-mode .inv-x-encore .inv-x-encore-cards, .vb-touch-mode .inv-x-encore[data-kind="encore"] .inv-x-encore-cards { grid-template-columns: 1fr; gap: 4px; }
   .vb-touch-mode .inv-x-encore-sub { visibility: hidden; }
   .vb-touch-mode .inv-x-encore[data-folded="true"] { top: 384px; width: max-content; max-width: 264px; }
-  .vb-touch-mode .inv-top:has(.inv-x-encore:not([hidden])) .inv-banner,
-  .vb-touch-mode .inv-hud:has(.inv-x-encore:not([hidden], [data-folded="true"])) .inv-contact { visibility: hidden; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
   /* Under the row of build and call buttons, between COMMS and MELEE. */
@@ -99,8 +97,6 @@
   .vb-touch-mode .inv-x-encore[data-folded="true"] { width: max-content; max-width: min(440px, calc(100vw - 404px)); }
   .vb-touch-mode .inv-x-encore-card { padding: 4px 6px 5px; }
   .vb-touch-mode .inv-x-encore-up, .vb-touch-mode .inv-x-encore-down { font-size: 9.5px; letter-spacing: 0.1px; }
-  .vb-touch-mode .inv-top:has(.inv-x-encore:not([hidden])) .inv-banner { display: none; }
-  .vb-touch-mode .inv-hud:has(.inv-x-encore:not([hidden])) .inv-contact { visibility: hidden; }
 }
 
 /* --------------------------------------------------------- final screen */

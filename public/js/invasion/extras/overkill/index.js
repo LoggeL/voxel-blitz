@@ -73,20 +73,18 @@ export function create(ctx) {
     },
 
     onEvent(entry) {
-      const [kind, a, b, c, d, e] = entry;
+      const [kind, a, b, c, d] = entry;
       if (kind === 'x_overkill_trick') {
         if (String(a) !== self() || !TRICKS[b]) return;
-        meter.trick(b, c, d, e, performance.now());
+        meter.trick(b, c, d, performance.now());
         sound('overkillTrick', [Math.min(5, Math.floor(TRICKS[b].points / 28))], 0.5);
       } else if (kind === 'x_overkill_stops') {
         const mine = String(a) === self();
         sound('overkillStops', [], mine ? 0.55 : 0.3);
         if (mine) ctx.fx?.shake(0.25);
-        else ctx.announce?.({ key: 'overkill:stops', tone: 'own', title: 'ALL STOPS OUT', detail: nameOf(a), ms: 2200, priority: 1 });
       } else if (kind === 'x_overkill_tutti') {
         sound('overkillTutti', [], 0.6);
         ctx.fx?.shake(0.35);
-        ctx.announce?.({ key: 'overkill:tutti', tone: 'own', title: 'TUTTI', detail: c > 0 ? `THE WHOLE LINE PLAYS · +${Math.round(c)} SUPPLY` : 'THE WHOLE LINE PLAYS', ms: 3200, priority: 3 });
       } else if (kind === 'x_overkill_wave' && TRICKS[b]) {
         sound('overkillWave', [], 0.4);
         ctx.announce?.({ key: 'overkill:wave', tone: 'own', title: trickLabel(b, c), detail: `TRICK OF THE WAVE · ${nameOf(d)}`, ms: 3400, priority: 2 });
