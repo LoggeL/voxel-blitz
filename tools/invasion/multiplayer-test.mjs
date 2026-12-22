@@ -403,8 +403,9 @@ async function main() {
   ok(true, 'with the starting supply of the three humans now in the room');
   ok(D.inv.ready.length === 0 && Object.values(D.inv.calls).every(row => row.readyAt === 0 && !row.active), 'nobody ready, no support calls or cooldowns left over');
   ok(D.vehicles.map(v => v.id).sort().join() === hulls, 'the same vehicles as in the first match');
-  await Promise.all([D, B2, E].map(c => c.until('an empty structure list', () => c.structures?.length === 0, 3000)));
-  ok(true, 'no structures, on any client');
+  // The standard belt goes up again at once (fieldworks.js), so the list itself need never be empty.
+  await Promise.all([D, B2, E].map(c => c.until('a structure list without old buildings', () => c.structures && !built(c).length, 3000)));
+  ok(true, 'nothing that was built in the first match, on any client');
   await B2.until('the walls to be taken out of the world', () => top.every(i => B2.blocks.get(i) === 0), 3000);
   ok(true, 'the old walls are gone from the voxels');
   await D.until('no units', () => D.units.length === 0, 3000);
