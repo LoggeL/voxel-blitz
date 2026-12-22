@@ -126,10 +126,13 @@ export class InvasionPolicy extends ConquestPolicy {
     this.difficultyRules = INVASION_DIFFICULTIES[this.difficulty];
     this.economy.incomeScale = this.difficultyRules.income;
   }
-  /** Factor on damage dealt by `source` (a unit, its body, or anything else). */
-  enemyDamageScale(source) {
-    return source?.team === CHOIR_TEAM && (source.unitBody || source.body?.unitBody) ? this.difficultyRules.damage : 1;
+  /** Factor on damage dealt by `source` (a unit, its body, or anything else), to the soldier `target` if it is one. */
+  enemyDamageScale(source, target = null) {
+    if (source?.team !== CHOIR_TEAM || !(source.unitBody || source.body?.unitBody)) return 1;
+    return this.difficultyRules.damage * (target ? this.extras?.get('relics')?.guard(target) ?? 1 : 1);
   }
+  /** A relic takes both hands (extras/relics): no gun, grenade or melee until it is gone or put down. */
+  canFire(player) { return !this.extras?.get('relics')?.carrying(player) && super.canFire(player); }
   /** The unit system, as the engine's damage paths see it (server/sim/context.js). */
   get choir() { return this.units; }
 

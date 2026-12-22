@@ -258,6 +258,11 @@ export class RadioTriggers {
         break;
       case 'x_strider_blow': this.say('boss.refectory.blow', { key: 'refectory.blow', cooldown: 10000 }); break;
       case 'reserves': this.say('reserves', { key: 'reserves', cooldown: 60000 }); break;
+      // Relics (extras/relics): out of a wreck always (not one that somebody put down at their feet), the rest now and then.
+      case 'x_relics_drop': if (Math.hypot(entry[3] - entry[6], entry[5] - entry[8]) > 1.2) this.say('relic.drop', { key: 'relic.drop', cooldown: 20000 }); break;
+      case 'x_relics_take': this.say('relic.taken', { key: 'relic.taken', cooldown: 90000 }); break;
+      case 'x_relics_far': if (entry[2] >= 32) this.say('relic.far', { key: 'relic.far', cooldown: 70000 }); break;
+      case 'x_relics_chord': this.say('relic.chord', { key: 'relic.chord', cooldown: 90000 }); break;
       case 'ally': this._ally(entry); break;
       // The style meter (extras/overkill/): somebody has all stops out, or the whole line has.
       case 'x_overkill_stops': this.say('overkill.stops', { key: 'overkill', cooldown: 150000 }); break;

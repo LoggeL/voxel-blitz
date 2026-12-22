@@ -194,6 +194,8 @@ export class Input {
     this._wheel = { acc: 0, lastAt: -Infinity };
     this._pendingSlot = null;  // direct Digit1..9/0 pick (0..9) or null
     this._lastWeaponReq = false;
+    this._handsTaken = this._handsDrop = this._handsTap = false; // setHandsTaken
+    this._hands = { fire: false, ads: false };
     this._buyMenuQueued = false;
     this._buyMenuHeld = false; // physical B latch suppresses repeat/re-entry
     // Bastion build mode: LMB places instead of firing, R rotates instead of
@@ -269,16 +271,41 @@ export class Input {
   /* ----------------------------------------------------------- held intents */
 
   /** LMB / RT / touch fire held; reads false while the weapon wheel or grenade pouch is open. */
-  get wantFireHeld() { return !this._selection.active && !this._pouchOpen && !this._buildMode && !this._uiCapture &&
+  get wantFireHeld() { return !this._handsTaken && this._fireHeld; }
+  get _fireHeld() { return !this._selection.active && !this._pouchOpen && !this._buildMode && !this._uiCapture &&
     (!this._vehicleSeatContext || this._vehicleSeatContext.canFire) &&
     (this._mouseFire || this._keyboardFire || this._touchFire || this._padFire); }
 
   /** RMB / F / LT / touch ADS held or latched; reads false while the weapon wheel or pouch is open. */
-  get wantAdsHeld() { return !this._selection.active && !this._pouchOpen && !this._uiCapture && (this._mouseAds || this._keyboardAds || this._adsLatched || this._touchAds || this._padAds); }
+  get wantAdsHeld() { return !this._handsTaken && this._adsHeld; }
+  get _adsHeld() { return !this._selection.active && !this._pouchOpen && !this._uiCapture && (this._mouseAds || this._keyboardAds || this._adsLatched || this._touchAds || this._padAds); }
   set wantAdsHeld(value) {
     this._mouseAds = !!value;
     if (!value) this._adsLatched = this._touchAds = false;
   }
+
+  /**
+   * Something carried in both hands instead of the gun (Invasion relics): while it is on, the gun reads fire and aim as
+   * idle, `hands` and consumeHandsTap() read them for that thing, and every way to change the weapon becomes
+   * consumeHandsDrop(), the wish to put it down. The mouse wheel does nothing: too easily turned in a swing.
+   */
+  setHandsTaken(on) {
+    if (this._handsTaken === !!on) return;
+    this._handsTaken = !!on;
+    this._handsDrop = this._handsTap = this._fireTapQueued = false;
+    this._switchQueue = 0;
+    this._pendingSlot = null;
+    this._lastWeaponReq = false;
+  }
+  get handsTaken() { return this._handsTaken; }
+  get hands() {
+    const taken = this._handsTaken && !this._buildMode;
+    this._hands.fire = taken && this._fireHeld;
+    this._hands.ads = taken && this._adsHeld;
+    return this._hands;
+  }
+  consumeHandsTap() { const q = this._handsTap || (this._handsTaken && this._fireTapQueued); this._handsTap = this._fireTapQueued = false; return q; }
+  consumeHandsDrop() { const q = this._handsDrop; this._handsDrop = false; return q; }
 
   /**
    * A HUD overlay that owns the aim while it is up (the Conquest comm rose and
@@ -637,6 +664,7 @@ export class Input {
   // Reserve the entire gesture up front, including events that arrive between
   // a key press and the next animation frame. A refusal clears the reservation.
   _requestWheel(source) {
+    if (this._handsTaken) { this._handsDrop = true; return; }
     if (this._buildMode || this._uiCapture || !this._selection.request(source)) return;
     this._wheel.acc = 0;
     this._wheel.lastAt = -Infinity;
@@ -1071,6 +1099,7 @@ export class Input {
   consumeFireTap() {
     const q = this._fireTapQueued;
     this._fireTapQueued = false;
+    if (this._handsTaken) { this._handsTap ||= q; return false; }
     return q && (!this._vehicleSeatContext || this._vehicleSeatContext.canFire);
   }
 
@@ -1082,6 +1111,7 @@ export class Input {
   consumeWeaponSwitch() {
     const q = this._switchQueue;
     this._switchQueue = 0;
+    if (this._handsTaken) { this._handsDrop ||= q !== 0; return 0; }
     return q;
   }
 
@@ -1093,6 +1123,7 @@ export class Input {
   consumeWeaponSlot() {
     const s = this._pendingSlot;
     this._pendingSlot = null;
+    if (this._handsTaken) { this._handsDrop ||= s !== null; return null; }
     return s;
   }
 
@@ -1100,6 +1131,7 @@ export class Input {
   consumeLastWeaponRequest() {
     const q = this._lastWeaponReq;
     this._lastWeaponReq = false;
+    if (this._handsTaken) { this._handsDrop ||= q; return false; }
     return q;
   }
 
@@ -1977,6 +2009,6 @@ export class Input {
     // scroll never switches weapons or types during a hold.
     if (this._pouchOpen) this._stepGrenadePouch(step);
     else if (this._grenadeHeld) this.stepGrenadePower(-step);
-    else this._switchQueue += step;
+    else if (!this._handsTaken) this._switchQueue += step;
   }
 }

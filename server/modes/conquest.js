@@ -66,7 +66,7 @@ export class ConquestPolicy extends TdmPolicy {
       vehicleFor: id => this.vehicleFor(id),
       flags: () => this.capture.flags,
       rules: this.rules,
-      damageTakenScale: (entity, weapon, attacker) => (this.roles?.damageTakenScale?.(entity, weapon) ?? 1) * (this.enemyDamageScale?.(attacker) ?? 1),
+      damageTakenScale: (entity, weapon, attacker) => (this.roles?.damageTakenScale?.(entity, weapon) ?? 1) * (this.enemyDamageScale?.(attacker, entity) ?? 1),
       onInfantryHit: (victim, attacker, weapon, amount) => this.roles?.onInfantryHit?.(victim, attacker, weapon, amount),
       onAward: (id, reason) => { if (reason !== 'ribbon') this.ribbons.onAward(id, reason); },
     });

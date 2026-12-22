@@ -11,6 +11,7 @@
  * MODULES
  * Each system lives in its own file and exports `create(ctx)`, which returns an object with any of
  *   update(dt, frame)        per rendered frame, after the units were posed
+ *   avatars(dt)              per rendered frame, after the roster posed the soldiers
  *   onEvent(entry)           one inv_fx entry: [kind, ...args] (kinds: see docs/pve-invasion-contract.md)
  *   onGameEvent(event)       every other gameplay event (hit, kill, die, ...), as main.js receives it
  *   onState(state, match)    after every snapshot; state = match.conquest.invasion, or null
@@ -249,6 +250,10 @@ export function createInvasionClient(app) {
     overrideCamera(camera, dt) {
       return !disposed && ctx.cameraOverride?.(camera, dt) === true;
     },
+    /** The roster has posed every soldier for this frame: whoever holds something else takes it up now (hook `avatars`). */
+    afterAvatars(dt) {
+      if (!disposed) for (const entry of modules) guard(entry, 'avatars', dt);
+    },
     aimTargets() {
       return disposed ? null : units.aimTargets();
     },
@@ -256,6 +261,10 @@ export function createInvasionClient(app) {
     contacts() {
       return disposed ? null : radarContacts(units.units.values(), contacts, modules.find(m => m.name === 'outposts')?.instance.sites?.());
     },
+    /** A module holds something in the player's hands (`handsFull` of its instance): the gun is away. */
+    get handsFull() { return !disposed && modules.some(entry => entry.instance.handsFull === true); },
+    /** What it holds takes AIM as one blow per press (`aimTaps` of the instance). */
+    get aimTaps() { return !disposed && modules.some(entry => entry.instance.aimTaps === true); },
     /** Diagnostics: `window.__vb.stats.invasion` (tools/invasion/capture-game.mjs). */
     debugState() {
       if (disposed) return null;

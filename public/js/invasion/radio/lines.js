@@ -36,6 +36,29 @@ export const LINES = Object.freeze({
     'I have no name for what the line is doing. Do it until it stops working.',
     'Headquarters asks if that noise is ours. I said yes.',
   ]),
+
+  // Relics (extras/relics): weapons out of dead machines.
+  'relic.drop': line('info', 54, 15000, [
+    'Something came off that wreck and it is still glowing. Pick it up before it goes out.',
+    'There is a light standing on the field. Whatever is under it is yours if you can lift it.',
+    'That machine left its best part behind. Bring gloves.',
+    'Salvage on the field. It is heavy, it is loud, it has about a minute left in it.',
+  ]),
+  'relic.taken': line('info', 46, 6000, [
+    'One of ours has picked it up. Give them room.',
+    'Relic is in friendly hands. Stand behind those hands.',
+    'Noted. I am moving the paperwork out of the way.',
+  ]),
+  'relic.far': line('info', 50, 6000, [
+    'I have one of their machines airborne. They do not fly. Carry on.',
+    'Observation post wants to know who threw that.',
+    'Range table does not go that far. Fine.',
+  ]),
+  'relic.chord': line('info', 48, 6000, [
+    'That was six out of six. I heard it from here.',
+    'In tune, too. Do it again.',
+  ]),
+
   'sight.leader': medium([
     'See the halo? That one gives the orders. Drop it and the rest lose their heads.',
     'The one with the halo leads that band. Kill it first.',

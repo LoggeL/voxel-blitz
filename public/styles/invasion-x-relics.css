@@ -1,0 +1,57 @@
+/* The relic card, left of the weapon card (docs/design/invasion/carnival-a-reference.jpg). Place: extras/relics/card.js. */
+.inv-relic {
+  position: fixed; z-index: calc(var(--z-menu, 100) - 11); pointer-events: none; box-sizing: border-box;
+  left: 0; top: 0; width: 216px; padding: 8px 11px 8px; display: grid; gap: 6px;
+  color: #eef3f6; font-family: var(--font-ui, system-ui, sans-serif);
+  background: linear-gradient(180deg, rgba(13, 22, 36, 0.86), rgba(13, 22, 36, 0.74));
+  border: 1px solid rgba(255, 178, 84, 0.62); border-radius: 6px;
+  box-shadow: 0 4px 16px #0008, 0 0 18px #ff8a1e2e, inset 0 1px 0 #ffffff12;
+}
+.inv-relic[hidden] { display: none; }
+.inv-relic.is-in { animation: inv-relic-in 320ms cubic-bezier(0.2, 1.4, 0.4, 1); }
+@keyframes inv-relic-in { from { opacity: 0; transform: translateY(14px) scale(0.94); } }
+.inv-relic-top { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.inv-relic-icon { flex: none; width: 30px; height: 30px; }
+.inv-relic-icon svg { width: 100%; height: 100%; fill: none; stroke: #ffb347; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.inv-relic-head { display: grid; gap: 1px; min-width: 0; }
+.inv-relic-head strong { font-size: 15px; line-height: 17px; font-weight: 800; letter-spacing: 1.3px; white-space: nowrap; }
+.inv-relic-note { min-height: 12px; font-size: 10.5px; line-height: 12px; font-weight: 700; letter-spacing: 1.3px; color: #ffb347; white-space: nowrap; }
+.inv-relic.is-far .inv-relic-note { color: #fff; animation: inv-relic-far 420ms ease-out; transform-origin: left; }
+@keyframes inv-relic-far { from { transform: scale(1.7); } }
+.inv-relic-bar {
+  position: relative; height: 7px; border-radius: 2px; background: #ffffff14; overflow: hidden;
+}
+.inv-relic-bar i {
+  position: absolute; inset: 0; transform-origin: left; transition: transform 160ms linear;
+  background: linear-gradient(90deg, #ff7a1e, #ffc35a);
+}
+.inv-relic-bar::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1.5px), rgba(13, 22, 36, 0.9) calc(10% - 1.5px) 10%); }
+.inv-relic.is-low { border-color: #ff5b3d; }
+.inv-relic.is-low .inv-relic-bar i { background: #ff5b3d; animation: inv-relic-low 520ms ease-in-out infinite alternate; }
+@keyframes inv-relic-low { to { opacity: 0.45; } }
+.inv-relic-keys { display: grid; gap: 3px; font-size: 10.5px; line-height: 14px; font-weight: 700; letter-spacing: 0.8px; color: #b9c6d2; }
+.inv-relic-keys[hidden] { display: none; }
+.inv-relic-keys span { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.inv-relic-keys kbd {
+  flex: none; min-width: 30px; box-sizing: border-box; padding: 0 5px; text-align: center; border-radius: 3px;
+  font: 800 9.5px/14px var(--font-ui, system-ui, sans-serif); letter-spacing: 0.4px; color: #0d1624; background: #ffb347;
+}
+.inv-relic-keys span:last-child { color: #8493a1; }
+.inv-relic-keys span:last-child kbd { background: #6d7d8c; }
+
+/* The gun is on the back: its card steps back while a relic is carried. */
+/* Not on phones: there it is also the button that puts the relic down. */
+html:not(.vb-touch-mode) body[data-inv-relic] #ammo, body[data-inv-relic] #grenade-count { opacity: 0.42 !important; }
+
+.vb-touch-mode .inv-relic { width: 132px; padding: 5px 8px 6px; gap: 4px; }
+.vb-touch-mode .inv-relic-icon { width: 20px; height: 20px; }
+.vb-touch-mode .inv-relic-top { gap: 6px; }
+.vb-touch-mode .inv-relic-head strong { font-size: 11.5px; line-height: 13px; letter-spacing: 0.6px; }
+.vb-touch-mode .inv-relic-note { min-height: 0; font-size: 9px; line-height: 10px; letter-spacing: 0.6px; }
+.vb-touch-mode .inv-relic-bar { height: 5px; }
+.vb-touch-mode .inv-relic-keys { font-size: 9px; line-height: 12px; gap: 2px; letter-spacing: 0.3px; }
+.vb-touch-mode .inv-relic-keys kbd { font-size: 8px; line-height: 12px; padding: 0 4px; }
+
+body:has(#scoreboard.is-open) .inv-relic,
+body:has(.vb-conquest-hud:not([hidden]) :is(.cq-deploy, .cq-bigmap):not([hidden])) .inv-relic { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .inv-relic, .inv-relic * { animation: none !important; } }
