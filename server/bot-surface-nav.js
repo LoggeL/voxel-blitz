@@ -39,18 +39,20 @@ const ROUTE_TTL_MS = 6000;
 // tick (a follower keeps its previous route meanwhile). The first search of a
 // tick always runs, so a burst of replans (match start, a squad order, a
 // crater across many routes) spreads over a few ticks instead of one.
-const SEARCH_BUDGET_NODES = 12000;
+const SEARCH_BUDGET_NODES = 4500;
 const REVERSE_PROBE_NODES = 2048;    // reverse flood from a goal in another component before the full A*
 const PARTIAL_SEARCH_NODES = 4096;   // A* budget toward a goal known to be unreachable
 const DETOUR_PROBE_NODES = 2048;     // flood proving a link a terrain change cut still has a way round
-const CHANGE_LOG = 32;               // applyChanges entries kept for route invalidation
+const CHANGE_LOG = 256;              // applyChanges entries kept for route invalidation
 const SLIVER_NODES = 4;              // fine grids: smaller regions are no snap target (see nodeAt)
 const UNREACHED_TARGET_SLACK = 8;    // m an unreachable (partial) route's target may move before a replan
 
 const NODE_NONE = -1;
 const F_WALK = 1, F_WATER = 2;
 
-function passable(block) { return !isSolidBlock(block) && !FLUID_BLOCKS.has(block); }
+/** Per block id: 1 where a body can be, neither solid nor a fluid. */
+const OPEN = Uint8Array.from({ length: 256 }, (_, id) => (!isSolidBlock(id) && !FLUID_BLOCKS.has(id) ? 1 : 0));
+const passable = block => OPEN[block] === 1;
 
 /** Surface navigation for a world, built once and cached; null for other maps. */
 export function surfaceNavigation(world) {
@@ -102,6 +104,7 @@ export class SurfaceNav {
     this.rsearch = 0;
     this.rqueue = new Int32Array(REVERSE_PROBE_NODES + 16);
     this.changes = [];          // [{ revision, cells: Set }] from applyChanges, newest last
+    this.queued = new Set();    // changed cells applyQueued() has yet to look at
     this.colScratch = [];
     // Node offset of each direction's neighbour cell (layer 0), for flood fills.
     this.dirOffsets = Int32Array.from(DIRS, ([dx, dz]) => (dz * this.gw + dx) * 2);
@@ -130,6 +133,7 @@ export class SurfaceNav {
    * per process): a new room or a fully restored map skips ~110 ms of work.
    */
   rebuild() {
+    this.queued.clear();
     const template = this.world.matchesTemplate?.() ? this.world.templateBlocks : null;
     if (!template) return this.build();
     const key = `${this.cell}:${this.maxStep}:${this.nodes}`;
@@ -331,38 +335,44 @@ export class SurfaceNav {
     return [(c % this.gw) * this.cell + half, ((c / this.gw) | 0) * this.cell + half];
   }
 
-  /** (Re)compute the edges of one cell's layers, both directions of every link. */
-  computeEdgesFrom(c, initial) {
+  /**
+   * (Re)compute the edges of one cell's layers, both directions of every link. Each pair of cells is walked once,
+   * from its lower index: in the full build, and where the other cell is one of `others`, by that cell's own turn.
+   */
+  computeEdgesFrom(c, initial, others = null) {
     const cx = c % this.gw, cz = (c / this.gw) | 0;
-    const [ax, az] = this.cellCenter(c);
     for (let d = 0; d < 8; d++) {
-      // During the full build each undirected pair is visited once (from the lower index).
-      const nxC = cx + DIRS[d][0], nzC = cz + DIRS[d][1];
-      if (nxC < 0 || nzC < 0 || nxC >= this.gw || nzC >= this.gd) {
+      const nx = cx + DIRS[d][0], nz = cz + DIRS[d][1];
+      if (nx < 0 || nz < 0 || nx >= this.gw || nz >= this.gd) {
         for (let l = 0; l < 2; l++) this.edges[c * 2 + l] &= ~(3 << (d * 2));
         continue;
       }
-      const n = nzC * this.gw + nxC;
-      if (initial && n < c) continue;
-      for (let l = 0; l < 2; l++) this.edges[c * 2 + l] &= ~(3 << (d * 2));
-      for (let l = 0; l < 2; l++) this.edges[n * 2 + l] &= ~(3 << (OPPOSITE[d] * 2));
-      if (d >= 4 && !this.diagonalOpen(cx, cz, nxC, nzC)) continue;
-      const [bx, bz] = this.cellCenter(n);
-      for (let la = 0; la < 2; la++) {
-        const a = c * 2 + la;
-        if (!this.flags[a]) continue;
-        for (let lb = 0; lb < 2; lb++) {
-          const b = n * 2 + lb;
-          if (!this.flags[b]) continue;
-          const ha = this.height[a], hb = this.height[b];
-          if (Math.abs(hb - ha) > MAX_DROP) continue;
-          const walk = this.walkLine(ax, az, ha, bx, bz);
-          if (!walk || Math.abs(walk.h - hb) > 1) continue;
-          // Forward: rises within the climb limit, drops within MAX_DROP.
-          if (walk.rise <= this.maxClimb && walk.drop <= MAX_DROP) this.edges[a] |= (1 << lb) << (d * 2);
-          // Reverse traverses the same voxels with rise and drop swapped.
-          if (walk.drop <= this.maxClimb && walk.rise <= MAX_DROP) this.edges[b] |= (1 << la) << (OPPOSITE[d] * 2);
-        }
+      const n = nz * this.gw + nx;
+      if (n > c) this.linkCells(c, cx, cz, n, nx, nz, d);
+      else if (!initial && !others?.has(n)) this.linkCells(n, nx, nz, c, cx, cz, OPPOSITE[d]);
+    }
+  }
+
+  /** The links between cell c and its neighbour n in direction d. */
+  linkCells(c, cx, cz, n, nx, nz, d) {
+    const edges = this.edges, flags = this.flags, out = d * 2, back = OPPOSITE[d] * 2, half = this.cell / 2;
+    for (let l = 0; l < 2; l++) { edges[c * 2 + l] &= ~(3 << out); edges[n * 2 + l] &= ~(3 << back); }
+    if (d >= 4 && !this.diagonalOpen(cx, cz, nx, nz)) return;
+    const ax = cx * this.cell + half, az = cz * this.cell + half, bx = nx * this.cell + half, bz = nz * this.cell + half;
+    for (let la = 0; la < 2; la++) {
+      const a = c * 2 + la;
+      if (!flags[a]) continue;
+      for (let lb = 0; lb < 2; lb++) {
+        const b = n * 2 + lb;
+        if (!flags[b]) continue;
+        const ha = this.height[a], hb = this.height[b];
+        if (Math.abs(hb - ha) > MAX_DROP) continue;
+        const walk = this.walkLine(ax, az, ha, bx, bz);
+        if (!walk || Math.abs(walk.h - hb) > 1) continue;
+        // Forward: rises within the climb limit, drops within MAX_DROP.
+        if (walk.rise <= this.maxClimb && walk.drop <= MAX_DROP) edges[a] |= (1 << lb) << out;
+        // Reverse traverses the same voxels with rise and drop swapped.
+        if (walk.drop <= this.maxClimb && walk.rise <= MAX_DROP) edges[b] |= (1 << la) << back;
       }
     }
   }
@@ -684,10 +694,13 @@ export class SurfaceNav {
    */
   routeIntact(route) {
     if (!route.cells || !route.reached) return false;
-    const pending = this.changes.filter(change => change.revision > route.revision);
-    if (pending.length !== this.revision - route.revision) return false;
-    for (const change of pending) for (const cell of change.cells) if (route.cells.has(cell)) return false;
-    return true;
+    let revision = this.revision;
+    for (let i = this.changes.length - 1; revision > route.revision; i--, revision--) {
+      const change = this.changes[i];
+      if (change?.revision !== revision) return false;
+      for (const cell of change.cells) if (route.cells.has(cell)) return false;
+    }
+    return revision === route.revision;
   }
 
   /** Whether a body can walk a straight line between two feet positions. */
@@ -811,11 +824,30 @@ export class SurfaceNav {
    * craters): the labels come out exactly as a full relabel would give them.
    */
   applyChanges(columns) {
-    if (!columns.size) return false;
-    const cells = new Set();
+    this.queueChanges(columns);
+    return this.applyQueued();
+  }
+
+  /** Note changed columns for applyQueued(); returns how many cells wait. */
+  queueChanges(columns) {
     for (const key of columns) {
       const x = key % this.sx, z = (key / this.sx) | 0;
-      cells.add(Math.floor(z / this.cell) * this.gw + Math.floor(x / this.cell));
+      this.queued.add(Math.floor(z / this.cell) * this.gw + Math.floor(x / this.cell));
+    }
+    return this.queued.size;
+  }
+
+  /** Bring up to `limit` queued cells up to date, the oldest first. */
+  applyQueued(limit = Infinity) {
+    if (!this.queued.size) return false;
+    let cells = this.queued;
+    if (cells.size <= limit) this.queued = new Set();
+    else {
+      cells = new Set();
+      for (const c of this.queued) {
+        if (cells.size >= limit) break;
+        cells.add(c); this.queued.delete(c);
+      }
     }
     const ring = this.around(cells);
     // computeEdgesFrom(c) rewrites c's links and its neighbours' links back
@@ -834,7 +866,7 @@ export class SurfaceNav {
         else first = Math.min(first, component[node]);
       }
     }
-    for (const c of ring) this.computeEdgesFrom(c, false);
+    for (const c of ring) this.computeEdgesFrom(c, false, ring);
     for (const node of gained) first = Math.min(first, this.labelAbove(node));
     first = this.firstMovedLabel(touched, before, first);
     // A detour can preserve a region while breaking its original tree link.
