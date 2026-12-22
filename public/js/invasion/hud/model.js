@@ -68,7 +68,7 @@ export function readyModel(state, players, selfId) {
   return { mine: ready.has(String(selfId)), count: Math.min(ready.size, needed), needed, humans };
 }
 
-const BOSS_TITLES = { CATHEDRAL: 'SIEGE TITAN', ABBOT: 'SIEGE TANK', BASILICA: 'MOBILE FORTRESS' };
+const BOSS_TITLES = { CATHEDRAL: 'SIEGE TITAN', ABBOT: 'SIEGE TANK', BASILICA: 'MOBILE FORTRESS', REFECTORY: 'WALKING KITCHEN' };
 
 /** 'kneeFL' -> 'KNEE FL', 'howitzer' -> 'HOWITZER': the part names of the boss panel come from the zone ids. */
 export const partLabel = id => String(id).replace(/([a-z])([A-Z])/g, '$1 $2').toUpperCase();
@@ -80,6 +80,7 @@ const PHASE_TEXT = Object.freeze({
   aim: ['LAYING THE CANNON', false], backblast: ['BACKBLAST · STAY CLEAR', false], vent: ['FURNACE OPEN', true],
   kneel: ['KNEELING', false], heart: ['HEART OPEN', true], slam: ['SLAM · STAY CLEAR', false], march: ['ON THE MARCH', false],
   gate: ['GATE OPENING', false], furnace: ['FURNACE OPEN', true],
+  ovens: ['OVENS OPEN', true], down: ['DOWN · CLIMB ABOARD', true], boiler: ['BOILER GOING · STAY CLEAR', false],
 });
 
 /**

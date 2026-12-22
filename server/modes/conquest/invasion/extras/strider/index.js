@@ -214,12 +214,17 @@ export function create(policy) {
       unit = deck = null;
     },
 
-    debug([what, arg]) {
+    /** kneel[_<l1..r3>], serve, blow, board (the player), board_bots (the allied soldiers) */
+    debug([what, arg], player) {
       if (!unit?.alive) return { ok: false, reason: 'arg' };
       const legs = unit.hpZones.filter(zone => zone.id.startsWith('leg') && !unit.api.partLost(unit, zone.id));
       if (what === 'kneel') { const leg = legs.find(zone => zone.id.toLowerCase() === `leg${arg}`) ?? legs[0]; if (leg) unit.api.hurtPart(unit, leg.id, Infinity); }
       else if (what === 'serve') unit.data.serveAt = 0;
       else if (what === 'blow') blow(0, null);
+      else if (what === 'board') {
+        const crew = arg === 'bots' ? [...engine.entities.values()].filter(p => p.bot && p.state === 'alive').slice(0, 3) : player ? [player] : [];
+        crew.forEach((p, i) => { p.deckRide = null; deckToWorld(STRIDER_DECK, currentDeck().pose, 2.4 - i * 2.2, DECK.y + 0.3, -1.6 - i * 0.9, world); Object.assign(p, world, { vx: 0, vy: 0, vz: 0, grounded: false }); });
+      }
       else return { ok: false, reason: 'arg' };
       return { ok: true };
     },

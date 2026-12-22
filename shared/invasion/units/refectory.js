@@ -49,6 +49,6 @@ export default Object.freeze({
     box('boiler', [-1.05, 11.95, 0.5], [1.05, 13.5, 2.05]),
     ...CHIMNEYS.map(([x, z]) => box('chimney', [x - 0.75, 11.95, z - 0.75], [x + 0.75, 18, z + 0.75])),
     // The thighs between hall and knees.
-    ...LEGS.map(({ side, hipZ }) => box('thigh', [side < 0 ? -8.1 : 4, 8.2, hipZ - 0.7], [side < 0 ? -4 : 8.1, 11.2, hipZ + 0.7])),
+    ...LEGS.map(({ side, hipZ }) => box('thigh', [side < 0 ? -8.1 : 4, 7, hipZ - 0.7], [side < 0 ? -4 : 8.1, 11, hipZ + 0.7])),
   ]),
 });

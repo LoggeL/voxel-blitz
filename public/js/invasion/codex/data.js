@@ -113,6 +113,12 @@ const COPY = {
     tip: "Strip its guns, then shoot into the furnace core whenever the gate drops.",
     zones: { gunL: 'Gun turret', gunR: 'Gun turret', howitzer: 'Howitzer', core: 'Factory core' },
   },
+  refectory: {
+    role: 'Walking kitchen',
+    blurb: 'A dining hall on six legs. Every few steps the ovens open and a tray of fresh machines comes down.',
+    tip: 'Shoot into the open ovens, break a leg to bring it down, or board the roof: a grenade in the hatch or four seconds at the valve blow the boiler.',
+    zones: { legL1: 'Leg', legL2: 'Leg', legL3: 'Leg', legR1: 'Leg', legR2: 'Leg', legR3: 'Leg', gunL: 'Broadside gun', gunR: 'Broadside gun', oven: 'Ovens', hatch: 'Roof hatch' },
+  },
   vigil: {
     role: "Field turret",
     blurb: "A gun the Choir bolts into ground it has taken.",

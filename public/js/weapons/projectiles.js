@@ -200,7 +200,9 @@ export class ProjectileFX {
     this._localSeq = 0;
     // Whole cells for rays, world points for physics and effects; both see shapes.
     this.cellSolid = withShapes((x, y, z) => isSolidBlock(this.getBlock(x, y, z)), this.getBlock);
-    this.isSolid = withShapes((x, y, z) => pointSolid(this.cellSolid, x, y, z), this.getBlock);
+    // `deckHolds(x, y, z)`: the roof of a walking REFECTORY catches what is thrown (invasion/extras/strider).
+    this.deckHolds = null;
+    this.isSolid = withShapes((x, y, z) => pointSolid(this.cellSolid, x, y, z) || this.deckHolds?.(x, y, z) === true, this.getBlock);
     this.raycast = (ox, oy, oz, dx, dy, dz, max) => raycastVoxels(this.cellSolid, ox, oy, oz, dx, dy, dz, max);
     // Instanced flash/ring/fireball/smoke/scorch batch; `blasts` is its live record list.
     this.explosions = new ExplosionFX(this.scene, this.isSolid);

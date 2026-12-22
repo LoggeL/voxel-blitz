@@ -22,7 +22,7 @@ export const BODY = Object.freeze({
 export const LEGS = Object.freeze([['legL1', -1, -6.4, -7.7], ['legL2', -1, 0.6, 0.8], ['legL3', -1, 7, 8.5],
   ['legR1', 1, -6.4, -7.7], ['legR2', 1, 0.6, 0.8], ['legR3', 1, 7, 8.5]]
   .map(([id, side, hipZ, footZ]) => Object.freeze({ id, side, hipZ, footZ })));
-export const HIP = Object.freeze({ x: 4.2, y: 8.6, upper: 6.8, lower: 10.5, footX: 9, spread: 1.3, ankle: 0.9 });
+export const HIP = Object.freeze({ x: 4.2, y: 7.5, upper: 6.8, lower: 10.5, footX: 9, spread: 3.6, ankle: 0.9 });
 
 export const DECK = Object.freeze({ y: 12, halfX: 5, halfZ: 9 });
 /** Cable ladders on both sides: they hang down while it kneels. */

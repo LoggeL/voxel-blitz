@@ -103,8 +103,9 @@ export function stepNearDeck(deck, body, io, dt) {
   let ride = body.ride;
   if (ride && ride.n !== deck.n) ride = leaveDeck(body);
   if (ride && (Math.abs(pos.x - ride.wx) > 1e-6 || Math.abs(pos.y - ride.wy) > 1e-6 || Math.abs(pos.z - ride.wz) > 1e-6)) {
-    // A correction or a blast moved the body meanwhile.
-    worldToDeck(space, last, pos.x, pos.y, pos.z, ride);
+    // A correction or a blast moved the body meanwhile; further away, it was put somewhere else.
+    if (Math.hypot(pos.x - ride.wx, pos.y - ride.wy, pos.z - ride.wz) > 5) ride = leaveDeck(body);
+    else worldToDeck(space, last, pos.x, pos.y, pos.z, ride);
   }
   if (!ride) {
     worldToDeck(space, last, pos.x, pos.y, pos.z, _l);

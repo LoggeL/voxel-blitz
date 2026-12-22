@@ -18,6 +18,7 @@ import abbot from './abbot.js';
 import organist from './organist.js';
 import cathedral from './cathedral.js';
 import basilica from './basilica.js';
+import refectory from './refectory.js';
 import vigil from './vigil.js';
 import mason from './mason.js';
 import candle from './candle.js';
@@ -30,7 +31,7 @@ import { withFootfall } from '../footfall.js';
 
 export const UNIT_MODELS = Object.freeze({
   mite, acolyte, scythe, moth, bellringer, warden, hound, cantor, deacon,
-  sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason, candle, zealot, templar, aegis, bulwark, pod,
+  sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason, candle, zealot, templar, aegis, bulwark, pod, refectory,
 });
 
 for (const model of Object.values(UNIT_MODELS)) withFootfall(model);

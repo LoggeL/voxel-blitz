@@ -897,16 +897,9 @@ export class LocalPlayer {
       }
       return jumped;
     }
-    const jumped = this._alive
-      ? this.physics.step(
-        dt,
-        this.wishDir,
-        moveSpeedFor(this.keys, this._movementAds),
-        this.keys.jump,
-        climbAxis,
-        this.view.yaw,
-      )
-      : false;
+    const move = [dt, this.wishDir, moveSpeedFor(this.keys, this._movementAds), this.keys.jump, climbAxis, this.view.yaw];
+    // `deckRide`: a deck that moves with soldiers on it takes the step (invasion/extras/strider/deck.js).
+    const jumped = !this._alive ? false : this.deckRide ? this.deckRide.step(this.physics, ...move) : this.physics.step(...move);
     this.currentSpeedXZ = Math.hypot(this.physics.vel.x, this.physics.vel.z);
     return jumped;
   }
@@ -1250,10 +1243,10 @@ export class LocalPlayer {
       // A predicted grab keeps the body on the back until the authority's mount arrives
       // (or the hold lapses and the next row corrects it).
     } else if ([me.x, me.y, me.z].every(Number.isFinite)) {
-      const pos = this.physics.pos;
-      const dx = me.x - pos.x;
-      const dy = me.y - pos.y;
-      const dz = me.z - pos.z;
+      const pos = this.physics.pos, at = this.deckRide?.authority(me) ?? me;
+      const dx = at.x - pos.x;
+      const dy = at.y - pos.y;
+      const dz = at.z - pos.z;
       const error = Math.hypot(dx, dy, dz);
       let cx = 0, cy = 0, cz = 0;
       let decay = RECONCILE_OFFSET_DECAY;
@@ -1271,7 +1264,7 @@ export class LocalPlayer {
         pos.y += cy;
         pos.z += cz;
         // Shaped terrain only: never leave the corrected body inside a tread or thin wall.
-        const freed = this.physics.unembed?.(me);
+        const freed = at === me ? this.physics.unembed?.(me) : null;
         if (freed) {
           cx += freed.x;
           cy += freed.y;

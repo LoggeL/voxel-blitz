@@ -255,6 +255,26 @@ export const LINES = Object.freeze({
     "That is no walker. That is a factory on tracks. Kill it before it builds an army.",
     "Basilica inbound. It builds as it rolls, so do not let it get comfortable.",
   ]),
+  'sight.refectory': line('boss', 90, 30000, [
+    "That is a kitchen. On legs. It serves infantry. Break the legs or shoot the ovens when they open.",
+    "Walking soup kitchen, middle of the field. Whatever comes out of those ovens is not lunch.",
+  ]),
+  'boss.refectory.serve': line('boss', 70, 60000, [
+    "Ovens are open. Shoot into them before the tray is down.",
+    "Dinner bell. That means the ovens are open. Aim for the fire.",
+  ]),
+  'boss.refectory.kneel': line('boss', 88, 20000, [
+    "It is down and the ladders are hanging. Somebody go up there. Not me.",
+    "Kitchen is on its knees. Climb up. Valve by the boiler, or a grenade down the hatch.",
+  ]),
+  'boss.refectory.blow': line('boss', 95, 8000, [
+    "The boiler is going. Five seconds. Get off that roof.",
+    "That whistle is not a good whistle. Jump.",
+  ]),
+  'boss.refectory.down': line('boss', 92, 15000, [
+    "Kitchen is closed. Nobody touch the soup.",
+    "It is down. There are ladles stuck in my wall.",
+  ]),
   'sight.vigil': medium([
     "They are digging in. Field turret ahead, take it down.",
     "Vigil turret is up. It will not move, so make it pay for that.",

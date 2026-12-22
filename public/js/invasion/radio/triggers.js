@@ -9,7 +9,7 @@ import { unitDef } from '../../../../shared/invasion/units/index.js';
 import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
 
-const BOSSES = new Set([INVASION_RULES.director.boss, INVASION_RULES.director.miniboss, 'basilica']);
+const BOSSES = new Set([INVASION_RULES.director.boss, INVASION_RULES.director.miniboss, 'basilica', 'refectory']);
 /** Health marks that are called out, highest first. */
 const HEALTH_MARKS = {
   abbot: [[0.5, 'boss.abbot.half'], [0.2, 'boss.abbot.low']],
@@ -234,6 +234,11 @@ export class RadioTriggers {
       case 'band': if (BAND_CALLS.has(entry[1])) this.say(`band.${entry[1]}`, { key: `band.${entry[1]}`, cooldown: 45000 }); break;
       // [barrage, pattern, side, x, z, shells]: what the shells are about to do, and the way out.
       case 'barrage': this.say(BARRAGES.has(entry[1]) ? `barrage.${entry[1]}` : 'barrage.creep', { key: 'barrage', cooldown: 16000, vars: { side: SIDES[entry[2]] ?? 'east' } }); break;
+      // The walking kitchen (extras/strider): down on its knees, the first tray, the boiler set off from its roof.
+      case 'custom': if (entry[3] === 'kneel' && unitDef(entry[2])?.id === 'refectory') this.say('boss.refectory.kneel', { key: 'refectory.kneel', cooldown: 25000 });
+        else if (entry[3] === 'serve' && entry[4] === 0) this.say('boss.refectory.serve', { key: 'refectory.serve', cooldown: 90000 });
+        break;
+      case 'x_strider_blow': this.say('boss.refectory.blow', { key: 'refectory.blow', cooldown: 10000 }); break;
       case 'reserves': this.say('reserves', { key: 'reserves', cooldown: 60000 }); break;
       case 'ally': this._ally(entry); break;
       default: break;

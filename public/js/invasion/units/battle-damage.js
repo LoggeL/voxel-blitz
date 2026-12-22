@@ -28,7 +28,7 @@ export const SHED = Object.freeze({
   cantor: ['tabard'], deacon: ['tails', 'tabard'], bellringer: ['foreL'], zealot: ['foreL'], templar: ['tabard'], mason: ['clamp'], vigil: ['doorR', 'vents'],
   stilt: ['banner', 'mast'], ark: ['bannerR', 'doorL', 'bannerL', 'doorR'], seraph: ['bannerL', 'bannerR'],
   plowshare: ['flapL', 'banner', 'flapR'], abbot: ['banners', 'coax'],
-  cathedral: ['bannerL', 'pipesR', 'bannerR', 'pipesL'], basilica: ['bannerR', 'bannerL', 'chains'],
+  cathedral: ['bannerL', 'pipesR', 'bannerR', 'pipesL'], basilica: ['bannerR', 'bannerL', 'chains'], refectory: ['doorR', 'bell'],
 });
 
 const BURN_EDGE = 'unitBurn * 2.5';

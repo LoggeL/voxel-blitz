@@ -400,8 +400,8 @@ export default {
   phase(u, api) {
     const d = u.data, now = api.now;
     if (d.mode === 'dying') return countdown('boiler', d.dieAt - BOILER.burstMs, d.dieAt, now);
-    if (d.serve?.phase === 'open') return windowPhase(windowOpen(d.serve.core, now) ? 'ovens' : 'gate', d.serve.core, now);
-    if (d.mode === 'kneel') return windowPhase('kneel', d.sprung, now);
+    if (d.serve?.phase === 'open') return windowPhase('ovens', d.serve.core, now);
+    if (d.mode === 'kneel') return windowPhase('down', d.sprung, now);
     return null;
   },
 
