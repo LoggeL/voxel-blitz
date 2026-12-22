@@ -9,7 +9,7 @@ import { emptyProfile, validateProfile, normalizeCareerProgress, applyCareerProg
 import { WEAPON_IDS } from '../shared/combatmath.js';
 import { setProfileAttachments, saveStoredAttachments, assertUnlockedAttachments } from './weapon-loadouts.js';
 import { validateAttachments } from '../shared/weapon-attachments.js';
-import { InvasionCareer, invasionOf } from './career-invasion.js';
+import { InvasionCareer, invasionOf, victoryBooked } from './career-invasion.js';
 
 const COOKIE = 'vb-career';
 /** Fun/FFA and chaos never enter 'post': their bot-mastery cap window is 10 minutes of match time. */
@@ -360,10 +360,12 @@ export class CareerService {
       }
     }
     if (invasion) this.invasion.step(client, snapshot, state.wave, { active, delta });
-    if (match.phase === 'post' && match.winner != null && !state.post) {
+    // An Invasion that goes on after its last wave is won already: it is paid now, and not again at its end.
+    const booked = victoryBooked(invasion);
+    if ((booked || (match.phase === 'post' && match.winner != null)) && !state.post) {
       if (state.participated >= 10000) {
         addReward(CAREER_REWARDS.match);
-        const won = match.winner === self.id || !!(side && match.winner === side);
+        const won = booked || match.winner === self.id || !!(side && match.winner === side);
         // An Invasion is an operation against the Choir: it counts in the Invasion record, not as a match or a win.
         if (invasion) this.invasion.finish(client, snapshot, won);
         else {
@@ -376,7 +378,7 @@ export class CareerService {
       }
       state.post = true;
       state.participated = 0;
-    } else if (match.phase !== 'post') {
+    } else if (match.phase !== 'post' && !booked) {
       // A rematch on the same engine starts a new match tally for the result screen.
       if (state.post) { state.matchXp = 0; state.matchSeq++; state.pushedXp = 0; }
       state.post = false;

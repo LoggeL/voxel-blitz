@@ -4,6 +4,7 @@
  */
 import { UNIT_DEFS } from '../../../../shared/invasion/units/index.js';
 import { UNIT_STATE, decodeUnit } from '../../../../shared/invasion/wire.js';
+import { askedForEncore, encoreOf, inEncore, waveTag } from '../../../../shared/invasion/extras/encore.js';
 import { openSides, sideWord } from './front.js';
 
 const clamp01 = value => Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
@@ -21,10 +22,13 @@ export function clock(ms) {
 export function linesModel(state) {
   const rows = Array.isArray(state?.lines) ? state.lines : [];
   const front = state?.front | 0;
+  // LAST STAND strikes the keep off the plan: nobody lost it.
+  const struck = encoreOf(state)?.doctrine === 'laststand' ? Math.max(...rows.map(line => line.n)) : 0;
   return [...rows].sort((a, b) => a.n - b.n).map(line => {
     const capture = clamp01(line.capture);
     const isFront = line.n === front;
     if (line.state === 'lost') {
+      if (line.n === struck && front < struck) return { n: line.n, name: line.name, state: 'lost', front: false, fill: 0, label: 'STRUCK OFF', short: 'OFF' };
       // `reclaim` is null while the line behind the front cannot be retaken at all: after this build phase's one retake.
       const open = line.n === front - 1 && state.reclaim !== null
         && (state.phase === 'build' || (state.phase === 'assault' && state.reclaim?.assault === true));
@@ -46,20 +50,22 @@ export function waveModel(state, nowMs) {
   const waves = state?.waves | 0, wave = state?.wave | 0;
   if (state?.phase === 'build') {
     const left = Number.isFinite(state.phaseEndsAt) && Number.isFinite(nowMs) ? Math.max(0, state.phaseEndsAt - nowMs) : null;
-    return { phase: 'build', wave: `WAVE ${Math.min(waves, wave + 1)} / ${waves}`, extra: 'BUILD',
+    if (askedForEncore(state)) return { phase: 'build', wave: `WAVE ${wave} / ${waves}`, extra: 'HELD', label: '', value: left === null ? '--:--' : clock(left), urgent: false };
+    return { phase: 'build', wave: waveTag(state, wave + 1), extra: 'BUILD',
       value: left === null ? '--:--' : clock(left), label: '', urgent: left !== null && left <= 10000 };
   }
+  if (state?.phase === 'victory' && inEncore(state)) return { phase: 'victory', wave: waveTag(state, wave), extra: '', label: '', value: 'HELD OUT', urgent: false };
   if (state?.phase === 'victory') return { phase: 'victory', wave: `WAVE ${wave} / ${waves}`, extra: '', label: '', value: 'LINE HELD', urgent: false };
   if (state?.phase === 'defeat') return { phase: 'defeat', wave: `WAVE ${wave} / ${waves}`, extra: '', label: '', value: 'OVERRUN', urgent: false };
   const hostiles = (state?.hostiles?.alive | 0) + (state?.hostiles?.queued | 0);
-  return { phase: 'assault', wave: `WAVE ${wave} / ${waves}`, extra: `THREAT ${roman(state?.threat)}`, label: 'HOSTILES', value: count(hostiles), urgent: false };
+  return { phase: 'assault', wave: waveTag(state, wave), extra: `THREAT ${roman(state?.threat)}`, label: 'HOSTILES', value: count(hostiles), urgent: false };
 }
 
 const rowsOf = players => (players instanceof Map ? [...players.values()] : Array.isArray(players) ? players : []);
 
 /** Who is ready in the build phase: the humans, by name. */
 export function readyModel(state, players, selfId) {
-  if (state?.phase !== 'build') return null;
+  if (state?.phase !== 'build' || askedForEncore(state)) return null;
   const ready = new Set((state.ready || []).map(String));
   const humans = rowsOf(players).filter(p => p && p.id != null && p.bot !== true && !p.npcRole && !String(p.id).startsWith('bot'))
     .map(p => ({ id: String(p.id), name: String(p.name || p.id), ready: ready.has(String(p.id)), self: String(p.id) === String(selfId) }))
@@ -205,6 +211,10 @@ export function bannersFor(entry, state, mapMeta) {
   const [kind] = entry;
   if (kind === 'wave') {
     const [, n, phase] = entry;
+    if (phase === 'assault' && n > 12) {
+      const name = (state?.wave === n ? state.waveName : state?.next?.name) || '';
+      return [{ key: `wave:${n}`, tone: 'enemy', title: `WAVE ${n} \u00b7 ENCORE`, detail: name, ms: 4600, priority: 3 }];
+    }
     if (phase === 'assault') {
       const boss = n === 12 ? 'THE CATHEDRAL IS COMING' : n === 6 ? 'AN ABBOT LEADS THE COLUMN' : `THREAT ${roman(state?.threat || Math.ceil(n / 2))}`;
       return [{ key: `wave:${n}`, tone: 'enemy', title: `WAVE ${n} INCOMING`, detail: boss, ms: 4200, priority: 3 }];

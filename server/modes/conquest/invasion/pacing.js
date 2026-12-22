@@ -23,6 +23,9 @@ export const PACING_RULES = Object.freeze({
   portion: 0.18,
 });
 
+/** What the encore makes of it at full pace (`pace` 1): shorter lulls, pushes that overlap more, less patience with a slow one. */
+export const ENCORE_PACE = Object.freeze({ lull: 0.5, clearShare: 0.15, patience: 0.65 });
+
 const clamp01 = v => Math.max(0, Math.min(1, v));
 
 export class Pacing {
@@ -30,9 +33,10 @@ export class Pacing {
 
   reset() { this.loss = 0; this.at = null; this.startWave(0, 0); }
 
-  /** `budget` is what the director may spend on the wave, in points. */
-  startWave(wave, budget) {
+  /** `budget` is what the director may spend on the wave, in points; `pace` 0..1 only in the encore. */
+  startWave(wave, budget, pace = 0) {
     this.wave = wave;
+    this.pace = pace;
     this.portion = budget * this.rules.portion;
     this.reserve = wave >= this.rules.reserveFrom ? budget * this.rules.reserveShare : 0;
   }
@@ -51,8 +55,10 @@ export class Pacing {
   }
 
   _between([calm, hard], stress) { return calm + (hard - calm) * clamp01(stress); }
-  clearShare(stress) { return this._between(this.rules.clearShare, stress); }
-  lullMs(stress) { return Math.round(this._between(this.rules.lullMs, stress)); }
+  clearShare(stress) { return this._between(this.rules.clearShare, stress) + ENCORE_PACE.clearShare * this.pace; }
+  lullMs(stress) { return Math.round(this._between(this.rules.lullMs, stress) * (1 - (1 - ENCORE_PACE.lull) * this.pace)); }
+  /** Factor on the time a push has to walk in before the next one is called. */
+  get patience() { return 1 - (1 - ENCORE_PACE.patience) * this.pace; }
 
   /** Points of reserves for the push that is about to start; they are taken out of the reserve. */
   draw(stress) {

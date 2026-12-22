@@ -193,9 +193,11 @@ export function createWarDamage(policy) {
     }
   }
 
-  function* wearJob(n, line) {
+  function* wearJob(wave, line) {
     const def = line.def, post = def.post, W = rules.wear;
-    const rand = mulberry32((0x3ea2b1 ^ Math.imul(n, 2654435761) ^ (line.n << 9)) >>> 0);
+    const rand = mulberry32((0x3ea2b1 ^ Math.imul(wave, 2654435761) ^ (line.n << 9)) >>> 0);
+    // The encore (extras/encore) digs no deeper than the last wave did.
+    const n = Math.min(12, wave);
     const size = engine.world.dimensions ?? policy.mapMeta?.dimensions ?? { sx: 1024, sz: 320 };
     let x0 = post.x + (post.radius ?? 12), x1 = x0 + 90, z0 = post.z - 60, z1 = post.z + 60;
     const rects = def.spawns ?? [];

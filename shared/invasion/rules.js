@@ -1,5 +1,6 @@
 // Invasion match constants (docs/pve-invasion.md), shared by the server rules
 // and the client presentation. Times in ms, distances in metres.
+import { encoreGrowth } from './extras/encore.js';
 
 export const INVASION_VARIANT = 'invasion';
 export const INVASION_MAP_ID = 'longwatch';
@@ -262,10 +263,10 @@ export function teamScale(humans, allies = 0, rules = INVASION_RULES) {
   return d.humanBase + d.perHuman * Math.max(1, humans) + d.perAlly * Math.min(d.maxAllies, Math.max(0, allies));
 }
 
-/** Points of wave `wave` for `humans` human players and `allies` allied bots; `factor` is the difficulty's `budget`. */
+/** Points of wave `wave` for `humans` human players and `allies` allied bots; `factor` is the difficulty's `budget`. Past the last wave the encore's growth counts. */
 export function waveBudget(wave, humans, allies = 0, rules = INVASION_RULES, factor = 1) {
   const points = rules.director.points;
-  return Math.round(points[Math.max(1, Math.min(points.length, wave)) - 1] * teamScale(humans, allies, rules) * factor);
+  return Math.round(points[Math.max(1, Math.min(points.length, wave)) - 1] * encoreGrowth(wave) * teamScale(humans, allies, rules) * factor);
 }
 
 /** Threat pips 1..6 of a wave. */

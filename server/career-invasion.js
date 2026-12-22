@@ -3,6 +3,7 @@
 import { CAREER_REWARDS, BOT_MASTERY_CAP_PER_MATCH, invasionUnitXp } from '../shared/career.js';
 import { WEAPON_IDS } from '../shared/combatmath.js';
 import { unitDef } from '../shared/invasion/units/index.js';
+import { encoreOf, recordKey } from '../shared/invasion/extras/encore.js';
 import { INVASION_COUNTERS } from './persistence/career-profile.js';
 
 /** Units die many times a second, so what they earn is saved in batches this far apart. */
@@ -12,6 +13,9 @@ const STRUCTURE_SCAN_MS = 1000;
 
 /** `match.conquest.invasion` of a tick's match state, or null in every other mode and variant. */
 export const invasionOf = match => (match?.mode === 'conquest' && match.conquest?.invasion) || null;
+
+/** The victory is booked although the match goes on: wave 12 is down and the team was asked for an encore. */
+export const victoryBooked = inv => encoreOf(inv)?.won === true;
 
 export class InvasionCareer {
   constructor() {
@@ -54,7 +58,9 @@ export class InvasionCareer {
     if (!def) return;
     const tally = this.tally(client, match), batch = this._batch(client, now);
     let xp = invasionUnitXp(def);
-    if (!def.boss) {
+    // The bosses of the encore count toward the cap like everybody else: no endless wave pays more than a new match.
+    const inv = invasionOf(match);
+    if (!def.boss || inv.wave > inv.waves) {
       xp = Math.min(xp, CAREER_REWARDS.invasionUnit.capPerMatch - tally.unitXp);
       tally.unitXp += xp;
     }
@@ -75,7 +81,9 @@ export class InvasionCareer {
     const match = snapshot.match, inv = invasionOf(match), now = snapshot.now;
     const tally = this.tally(client, match);
     if (active) tally.waveActive += delta;
-    const cleared = seen.phase === 'assault' && seen.wave === inv.wave && (inv.phase === 'build' || inv.phase === 'victory');
+    const cleared = seen.phase === 'assault' && seen.wave === inv.wave && (inv.phase === 'build'
+      // An encore ends as a victory too, but the wave it ended in was not survived.
+      || (inv.phase === 'victory' && !(inv.wave > inv.waves)));
     seen.wave = inv.wave;
     seen.phase = inv.phase;
     if (cleared) {
@@ -87,6 +95,8 @@ export class InvasionCareer {
         batch.xp += rule.xp;
         batch.stats.waves++;
         batch.stats.bestWave = Math.max(batch.stats.bestWave, inv.wave);
+        const key = recordKey(inv.difficulty, encoreOf(inv)?.team);
+        if (key) batch.stats.best = { ...batch.stats.best, [key]: Math.max(batch.stats.best?.[key] ?? 0, inv.wave) };
         batch.due = true;
       }
       tally.waveActive = 0;

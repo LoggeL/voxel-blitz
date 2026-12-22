@@ -113,6 +113,8 @@ export class InvasionPolicy extends ConquestPolicy {
     this.setpieces = createSetPieces(this);
     this.emplacements = createEmplacements(this);
     this.units.api.masonry = createMasonry(this);
+    /** The terms of the doctrine the team voted for (shared/invasion/extras/encore.js), or null. */
+    this.terms = null;
     this.extras = createExtras(this);
     this._resetInvasion();
   }
@@ -418,7 +420,10 @@ export class InvasionPolicy extends ConquestPolicy {
     if (this.phase !== 'live') return;
     const locked = this.finale.locked;
     if (!locked) this.lines.step(dt, this.waves.phase);
-    if (this.lines.overrun && !locked) { this.waves.finish('defeat'); this._finishMatch(CHOIR_TEAM); return; }
+    if (this.lines.overrun && !locked) {
+      if (!this.extras.any('onOverrun', this.waves.wave)) { this.waves.finish('defeat'); this._finishMatch(CHOIR_TEAM); }
+      return;
+    }
     this._syncDeployFlags(now);
     const seconds = dt / 1000;
     this.structures.tick(seconds);
@@ -436,6 +441,8 @@ export class InvasionPolicy extends ConquestPolicy {
     this.setpieces.tick(seconds);
     this.emplacements.tick();
     this.extras.call('tick', seconds);
+    // A vote may have ended the match (extras/encore).
+    if (this.phase !== 'live') return;
     this.upgrades.tick();
     this.roles.tick(now, dt);
     this.flagCaches.tick(now);

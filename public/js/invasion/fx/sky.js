@@ -17,6 +17,7 @@ import { blendLooks, weatherLook } from '../../engine/conquest-weather-view.js';
 import { CHARACTER_LIGHT, characterLightUniforms } from '../../engine/character-light.js';
 import { displaySettings } from '../../ui/display-settings.js';
 import { WEATHER_IDS } from '../../../../shared/conquest-weather.js';
+import { ENCORE, encoreOf, inEncore } from '../../../../shared/invasion/extras/encore.js';
 
 const clamp01 = v => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
 const smooth = (e0, e1, x) => { const t = clamp01((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
@@ -29,9 +30,11 @@ export function moodFor(state) {
   if (phase === 'defeat') return { weights: [0, 0, 0.25, 0, 0.75], night: 0.25, storm: 0 };
   // The director counts cleared waves while building, so a build phase sits between two waves.
   const at = phase === 'build' ? wave + 0.5 : wave;
-  const t = clamp01((at - 1) / 8);
+  // NIGHT SHIFT (extras/encore) starts where the other doctrines arrive at wave eight.
+  const t = clamp01(((encoreOf(state)?.doctrine === 'night' ? Math.max(at, 8.4) : at) - 1) / 8);
   const deep = smooth(0, 0.4, t), dark = smooth(0.4, 0.82, t);
-  const storm = at >= waves ? 1 : at >= waves - 0.5 ? 0.55 : 0;
+  // The encore is a clear night; the weather comes back with the bosses.
+  const storm = inEncore(state) ? (Math.ceil(at) % ENCORE.bossEvery === 0 ? (phase === 'build' ? 0.55 : 1) : 0) : at >= waves ? 1 : at >= waves - 0.5 ? 0.55 : 0;
   return { weights: [1 - deep, deep * (1 - dark), dark, 0, 0], night: smooth(0.3, 0.8, t), storm };
 }
 
@@ -696,7 +699,7 @@ export function create(ctx) {
       const state = frame.state;
       if (!state) return;
       // A rematch gets the strike that opens the last wave again.
-      if (state.phase === 'build' && !state.wave) bossStruck = false;
+      if (state.phase === 'build' && (!state.wave || inEncore(state))) bossStruck = false;
       const target = moodFor(state);
       const k = snapped ? 1 - Math.exp(-Math.min(dt, 0.25) / EASE_SECONDS) : 1;
       snapped = true;
@@ -740,7 +743,7 @@ export function create(ctx) {
     },
     onEvent(entry) {
       if (entry[0] !== 'wave') return;
-      if (entry[1] >= (ctx.state?.waves || 12) && entry[2] === 'assault' && !bossStruck) {
+      if (entry[1] >= (ctx.state?.waves || 12) && (entry[1] === 12 || entry[1] % ENCORE.bossEvery === 0) && entry[2] === 'assault' && !bossStruck) {
         bossStruck = true;
         strikeIn = 0;
       }

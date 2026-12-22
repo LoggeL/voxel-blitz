@@ -89,7 +89,7 @@ export function createFinale(policy) {
   policy.onUnitDead = (u, info) => {
     baseDead?.(u, info);
     if (info?.silent || run || pending || u.type !== INVASION_RULES.director.boss) return;
-    if (policy.phase !== 'live' || policy.waves.phase !== 'assault' || policy.waves.wave < INVASION_RULES.waves) return;
+    if (policy.phase !== 'live' || policy.waves.phase !== 'assault' || policy.waves.wave !== INVASION_RULES.waves) return;
     // The run starts on the next tick: whoever the last blast kills as well dies the ordinary way.
     pending = { x: u.x, y: u.y, z: u.z };
   };
@@ -99,7 +99,8 @@ export function createFinale(policy) {
     /** From the blow that fells the CATHEDRAL, through its collapse and the run: no line can fall. */
     get locked() {
       const waves = policy.waves;
-      if (waves.phase !== 'assault' || waves.wave < INVASION_RULES.waves) return false;
+      // In the encore she is one of many: her fall ends nothing.
+      if (waves.phase !== 'assault' || waves.wave !== INVASION_RULES.waves) return false;
       if (pending || run) return true;
       return units.list().some(u => u.type === INVASION_RULES.director.boss && u.data.mode === 'dying');
     },

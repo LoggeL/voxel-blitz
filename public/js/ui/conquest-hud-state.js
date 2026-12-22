@@ -28,6 +28,7 @@ import { MAP_EVENT_SUPPORT, mapEventPointKey, usableMapEventPoint } from '../../
 import { DEPOT_EVENT } from '../../../shared/map-events/depot.js';
 import { WEAPON_NAMES } from './hud-support.js';
 import { unitDisplayName } from '../invasion/unit-names.js';
+import { heldOut, waveTag } from '../../../shared/invasion/extras/encore.js';
 import { aaReticleModel } from './conquest/aa-hud.js';
 import { relativeTeam, squadName, teamDisplayName } from './conquest/scoring.js';
 import {
@@ -136,7 +137,7 @@ function invasionTopModel(inv, nowMs) {
   const side = (team, rel, name, tickets, bleed) => ({ team, rel, name, tickets, max: 1, fraction: 1,
     bleedMs: 0, bleeding: false, bleed, low: false });
   const building = inv.phase === 'build';
-  const wave = `WAVE ${building ? (inv.wave | 0) + 1 : inv.wave | 0} / ${inv.waves | 0}`;
+  const wave = waveTag(inv, building ? (inv.wave | 0) + 1 : inv.wave | 0);
   const timeLeftMs = building && Number.isFinite(inv.phaseEndsAt) && Number.isFinite(nowMs) ? Math.max(0, inv.phaseEndsAt - nowMs) : null;
   return {
     own: side('alpha', 'own', 'SUPPLY', Math.max(0, inv.supply | 0), building ? 'BUILD PHASE' : 'HOLD THE LINE'),
@@ -1715,6 +1716,8 @@ export function matchEndBanner(match, selfTeam) {
   if (winner == null) return { key: 'end:draw', tone: 'neutral', title: 'DRAW', detail: 'TICKETS AND FLAGS EVEN', priority: 9, outcome: 'draw' };
   const won = winner === selfTeam;
   const { breakthrough: bt, invasion } = decodeConquestMatch(match.conquest);
+  const encore = won ? heldOut(invasion) : null;
+  if (encore) return { key: `end:${winner}`, tone: 'own', title: encore.title, detail: encore.detail, priority: 9, outcome: 'victory' };
   const detail = invasion ? (won ? 'THE LINE HELD' : 'THE IRON CHOIR BROKE THROUGH')
     : !bt ? `${teamDisplayName(winner)} WINS` : winner === bt.attackers ? 'ATTACKERS BROKE THROUGH' : 'DEFENDERS HELD THE LINE';
   return { key: `end:${winner}`, tone: won ? 'own' : 'enemy', title: won ? 'VICTORY' : 'DEFEAT',

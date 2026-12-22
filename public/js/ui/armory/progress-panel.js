@@ -4,6 +4,7 @@ import {
 } from '../../../../shared/career.js';
 import { KITS } from '../../../../shared/conquest-contract.js';
 import { KIT_ABILITY_LABELS, KIT_MENU_ORDER, kitUnlockLevel } from '../../../../shared/conquest-kits.js';
+import { recordRows } from '../../../../shared/invasion/extras/encore.js';
 import { LEVEL_BRANCHES, badgeName, branchLanes, format, journey, levelTrack, tileState, weaponName } from './armory-model.js';
 import { classIcon, iconImage } from '../cosmetic-preview.js';
 import { art, bar, button, glyph, node } from './inspector.js';
@@ -167,6 +168,13 @@ export class ProgressPanel {
       row.dataset.stat = key;
       node('th', row, label).setAttribute('scope', 'row');
       node('td', row, format(record[key] || 0));
+    }
+    // The furthest wave per difficulty and team size (shared/invasion/extras/encore.js).
+    for (const best of recordRows(record.best)) {
+      const row = node('tr', body);
+      row.dataset.stat = `best-${best.key}`;
+      node('th', row, `Best wave, ${best.text.toLowerCase()}`).setAttribute('scope', 'row');
+      node('td', row, format(best.wave));
     }
     node('p', this.invasion, 'Invasion is co-op: its operations are counted here, not in MATCHES or WINS.', 'vb-armory-earn-note');
   }

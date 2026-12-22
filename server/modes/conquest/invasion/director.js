@@ -4,6 +4,7 @@
 import { UNIT_DEFS } from '../../../../shared/invasion/units/index.js';
 import { INVASION_RULES, WAVE_PLANS, eliteChance, teamScale, threatLevel, waveBudget } from '../../../../shared/invasion/rules.js';
 import { mulberry32 } from '../../../../shared/noise.js';
+import { encorePace } from '../../../../shared/invasion/extras/encore.js';
 import { OUTPOST_RULES } from './outposts.js';
 import { Pacing } from './pacing.js';
 
@@ -40,11 +41,12 @@ const showcaseCount = def => (def.cost <= 3 ? 6 : def.cost <= 8 ? 3 : 1);
 /**
  * The plan of one wave: `{ wave, name, character, fresh, pushes: [{ sides, units }] }`.
  * `units` is in arrival order. The same `rand` seed gives the same sides.
- * opts: { allies, budget: the difficulty's factor on the points and on the heavy counts }.
+ * opts: { allies, budget: the difficulty's factor on the points and on the heavy counts, spec: a plan to use
+ * instead of WAVE_PLANS (the encore's waves) }.
  */
-export function planWave(wave, humans, rand, { allies = 0, budget: factor = 1 } = {}) {
+export function planWave(wave, humans, rand, { allies = 0, budget: factor = 1, spec: written = null } = {}) {
   const rules = INVASION_RULES.director;
-  const plan = WAVE_PLANS[Math.max(1, Math.min(WAVE_PLANS.length, wave)) - 1];
+  const plan = written ?? WAVE_PLANS[Math.max(1, Math.min(WAVE_PLANS.length, wave)) - 1];
   const budget = waveBudget(wave, humans, allies, INVASION_RULES, factor);
   const mirror = rand() < 0.5;
   // Emplacements are not the director's to buy.
@@ -161,6 +163,11 @@ export class Director {
     this.stallAt = 0;
     this.stallWalls = 0;
     this.pods = [];
+    /** The wave after which the match is over, and who writes the waves past the twelfth (extras/encore). */
+    this.last = INVASION_RULES.waves;
+    this.source = null;
+    /** A build phase that waits for a decision of the team: no READY and no clock ends it. */
+    this.held = false;
     this.pacing.reset();
   }
 
@@ -174,12 +181,37 @@ export class Director {
   get threat() { return threatLevel(Math.max(1, this.wave + (this.phase === 'build' ? 1 : 0))); }
   get scale() { return teamScale(this.policy.humanCount(), this.policy.allyCount?.() ?? 0); }
 
+  /** The written plan of `wave`. */
+  _spec(wave) { return this.source?.(wave) ?? WAVE_PLANS[Math.max(1, Math.min(WAVE_PLANS.length, wave)) - 1]; }
+
   _plan(wave) {
     // Seeded per wave: the forecast of the build phase names the sides the assault will use.
     return planWave(wave, this.policy.humanCount(), mulberry32(this.seed + wave * 7919), {
-      allies: this.policy.allyCount?.() ?? 0, budget: this.policy.difficultyRules?.budget ?? 1,
+      allies: this.policy.allyCount?.() ?? 0, budget: this.policy.difficultyRules?.budget ?? 1, spec: this._spec(wave),
     });
   }
+
+  /** The field is quiet and nothing is planned until somebody calls resume() or finish(): the vote after the last wave. */
+  intermission(now, ms) {
+    this.phase = 'build';
+    this.phaseStartedAt = now;
+    this.phaseEndsAt = now + ms;
+    this.queue = [];
+    this.pods = [];
+    this.pushLeft = 0;
+    this.total = 0;
+    this.plan = null;
+    this.ready.clear();
+    this.held = true;
+  }
+
+  /** On with it: an ordinary build phase for the wave after this one. */
+  resume(now) {
+    this.held = false;
+    this._build(now, this._buildMs);
+  }
+
+  get _buildMs() { return Math.round(INVASION_RULES.buildMs * (this.policy.terms?.breaks ?? 1)); }
 
   _build(now, ms) {
     this.phase = 'build';
@@ -190,7 +222,7 @@ export class Director {
     this.pushLeft = 0;
     this.total = 0;
     this.holdUsed = 0;
-    this.plan = this.wave < INVASION_RULES.waves ? this._plan(this.wave + 1) : null;
+    this.plan = this.wave < this.last ? this._plan(this.wave + 1) : null;
     this.ready.clear();
     this.policy.lines?.onBuildStart?.();
     this.policy.fx.push(['wave', this.wave + 1, 'build']);
@@ -208,7 +240,7 @@ export class Director {
     this.total = this.queue.length;
     this.pods = [];
     this.pacing.startWave(this.wave, waveBudget(this.wave, this.policy.humanCount(), this.policy.allyCount?.() ?? 0,
-      INVASION_RULES, this.policy.difficultyRules?.budget ?? 1));
+      INVASION_RULES, this.policy.difficultyRules?.budget ?? 1), encorePace(this.wave));
     // Ahead of time, so the way from the back is mapped when the big one steps out.
     const back = this.policy.layout?.bossEntry;
     if (back && this.queue.some(type => this._fromTheBack(defOf(type)))) this._coverNav(back);
@@ -257,7 +289,7 @@ export class Director {
 
   /** Reserves worth `points` for a push the team has earned by holding too easily: more of what the push is made of. */
   _reinforce(push, points) {
-    const spec = WAVE_PLANS[this.wave - 1]?.pushes[this.pushIndex];
+    const spec = this._spec(this.wave)?.pushes[this.pushIndex];
     if (!(points > 0) || !spec) return;
     const units = this.policy.units, rand = () => units.rand();
     const mix = Object.entries(spec.mix).map(([id, weight]) => ({ def: defOf(id), weight }))
@@ -405,13 +437,14 @@ export class Director {
   }
 
   markReady(id) {
-    if (this.phase !== 'build') return false;
+    if (this.phase !== 'build' || this.held) return false;
     this.ready.add(String(id));
     return true;
   }
 
   /** Debug: end the current phase now. */
   skip(now) {
+    if (this.held) return false;
     if (this.phase === 'build') { this._assault(now); return true; }
     if (this.phase === 'assault') {
       this.queue = [];
@@ -425,10 +458,11 @@ export class Director {
 
   /** Debug: clear the field and start wave `n` at once. */
   jump(n, now) {
-    if (!(n >= 1 && n <= INVASION_RULES.waves) || this.phase === 'victory' || this.phase === 'defeat') return false;
+    if (!(n >= 1 && n <= this.last) || this.phase === 'victory' || this.phase === 'defeat') return false;
     for (const u of this.policy.units.list()) this.policy.units.kill(u, { silent: true });
     this.started = true;
     this.holdUntil = 0;
+    this.held = false;
     this.wave = n - 1;
     this._assault(now);
     return true;
@@ -436,6 +470,7 @@ export class Director {
 
   finish(phase) {
     this.phase = phase;
+    this.held = false;
     this.phaseEndsAt = null;
     this.queue = [];
     this.pods = [];
@@ -446,6 +481,7 @@ export class Director {
   step(now) {
     if (!this.started) { this.start(now); return null; }
     if (this.phase === 'build') {
+      if (this.held) return null;
       if (this.wave === 0 && !this.deployed) {
         // Loading and the deploy screen do not eat into the first build phase.
         this.deployed = this.policy.humanIds().some(id => this.policy.engine.entities.get(id)?.state === 'alive');
@@ -470,8 +506,8 @@ export class Director {
     if (this.pods.length || this.podUnits > 0) { this.activeAt = this.hitAt = now; return null; }
     if (units.mobileCount > 0) { this._unstall(now); return null; }
     this.lastWaveHeld = !this.lineLost;
-    if (this.wave >= INVASION_RULES.waves) return 'cleared';
-    this._build(now, INVASION_RULES.buildMs + (this.lineLost ? INVASION_RULES.build.lossMs : 0));
+    if (this.wave >= this.last) return 'cleared';
+    this._build(now, this._buildMs + (this.lineLost ? INVASION_RULES.build.lossMs : 0));
     return 'cleared';
   }
 
@@ -487,7 +523,7 @@ export class Director {
     const rules = INVASION_RULES.director, last = (this.plan?.pushes.length ?? 1) - 1;
     this.pushLeft = Math.min(this.pushLeft, this.queue.length);
     if (now < this.holdUntil || now < this.pushAt) return;
-    const overdue = now - this.pushAt >= rules.pushMaxMs;
+    const overdue = now - this.pushAt >= rules.pushMaxMs * this.pacing.patience;
     if (this.pushLeft > 0) {
       if (now >= this.nextGroupAt) this._releaseGroup(now);
       if (overdue && this.pushLeft > 0 && this.pushIndex < last && this.policy.units.mobileCount < this.aliveCap) this._startPush(this.pushIndex + 1, now);
@@ -653,7 +689,7 @@ export class Director {
     const boss = () => {
       const ids = plan.pushes.flatMap(p => p.units);
       return ids.find(id => defOf(id)?.boss)
-        ?? (plan.wave === INVASION_RULES.director.minibossWave ? INVASION_RULES.director.miniboss : null);
+        ?? (ids.includes(INVASION_RULES.director.miniboss) ? INVASION_RULES.director.miniboss : null);
     };
     return {
       waveName: plan?.name ?? null,
