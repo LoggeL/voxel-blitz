@@ -67,7 +67,7 @@ export const RELICS = Object.freeze({
   }),
   censer: relic({
     id: 'censer', key: 'relicCenser', name: 'THE COLLECTION', from: 'CENSER', a: 'THROW · LET GO', b: 'LET GO',
-    cost: 13, throwMs: 180, everyMs: 900, speed: 21, lift: 4.5, gravity: 15, flyMs: 1300, height: 2.7,
+    cost: 13, throwMs: 180, everyMs: 900, speed: 21, lift: 4.5, gravity: 15, flyMs: 1300, height: 3.6, crowd: 3, crowdRadius: 5,
     holdMs: 2700, radius: 10.5, held: 14, damage: 230, heavy: 110, part: 80, toss: 15,
   }),
 });

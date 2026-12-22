@@ -306,7 +306,13 @@ export function createFlight(ctx, forge) {
 
   return {
     tossed, toss, landed, toll, volley, pop, chord, saw, ping, endSaw, lob, well, crush, handsOf,
-    busy: () => tossed.size > 0 || rockets.length > 0 || bodies.count > 0 || [...saws.values()].some(s => s.on) || [...pots.values()].some(p => p.mode) || waves.some(w => w.rings[0].visible || w.t < 1.2),
+    /** Something is still in the air or on its way out. */
+    busy() {
+      if (tossed.size || rockets.length || bodies.count) return true;
+      for (const row of saws.values()) if (row.on) return true;
+      for (const row of pots.values()) if (row.mode) return true;
+      return waves.some(w => w.t <= 1.2 || w.rings[0].visible);
+    },
     /** Where the pot of a carrier is while it is out, else null. */
     tether(id) { const row = pots.get(id); return row?.mode ? row : null; },
     sawOf: id => { const row = saws.get(id); return row?.on ? row : null; },

@@ -12,7 +12,7 @@ export function createCenser(kit, toss) {
   function launch(c) {
     const p = c.player, a = kit.aim(p);
     const pot = { c, x: a.x + a.dx * 0.6, y: a.y, z: a.z + a.dz * 0.6, vx: a.dx * R.speed, vy: a.dy * R.speed + R.lift, vz: a.dz * R.speed,
-      until: kit.now + R.flyMs };
+      until: kit.now + R.flyMs, crowd: 0 };
     c.data.pot = pot;
     pots.push(pot);
     kit.push('lob', String(p.id), pot.x, pot.y, pot.z, pot.vx, pot.vy, pot.vz);
@@ -27,7 +27,13 @@ export function createCenser(kit, toss) {
       pot.x = x; pot.y = y; pot.z = z;
       for (const u of kit.around(x, z, 0.5)) if (y > u.y - 0.3 && y < u.y + u.def.height + 0.3) return open(pot);
     }
-    return kit.now >= pot.until ? open(pot) : true;
+    if (kit.now >= pot.until) return open(pot);
+    // It knows a crowd when it is over one: past the thickest of it, it stops by itself.
+    let n = 0;
+    for (const u of kit.around(pot.x, pot.z, R.crowdRadius)) if (kit.small(u) && Math.abs(u.y - pot.y) < 9) n++;
+    if (n < pot.crowd && pot.crowd >= R.crowd) return open(pot);
+    pot.crowd = Math.max(pot.crowd, n);
+    return true;
   }
 
   /** It stops where it is, as high over the ground as the air above allows. */
@@ -55,7 +61,7 @@ export function createCenser(kit, toss) {
       const slot = w.held.size;
       u.motion = {
         kind: 'relicwell', t: 0, landed, x0: u.x, y0: u.y, z0: u.z, r0: Math.max(0.5, Math.hypot(dx, dz)), a0: Math.atan2(dz, dx),
-        up: (slot * 0.618 % 1 - 0.55) * 2.6 - u.def.height * 0.5, rim: 1.1 + (slot % 4) * 0.45,
+        up: (slot * 0.618 % 1 - 0.5) * 3.2 - u.def.height * 0.5, rim: 1.1 + (slot % 4) * 0.45,
         step(unit, dt) {
           this.t += dt;
           if (w.shut) { release(w, unit, this); return false; }

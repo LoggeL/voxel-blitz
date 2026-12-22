@@ -29,7 +29,7 @@ aus vierzehn Maschinen, das sich dreht, sieht man über das ganze Feld.
   fliegen über die eigene Mauer.
 - **Säge**: 31 m/s, +14 % je sauberem Fang (bis 5), 7 Abpraller, sucht sich nach jedem Treffer das nächste Ziel in 15 m,
   nach 1,7 s kehrt sie um. Klein 150, groß 120 + 240 aufs Teil. Fangfenster 420 ms; ohne Fang 0,5 s Pause und Stufe weg.
-- **Topf**: fliegt höchstens 1,3 s, steht 2,7 s, 10,5 m, hält 14 Kleine, 230 beim Schließen (früher losgelassen weniger).
+- **Topf**: fliegt höchstens 1,3 s und bleibt von selbst stehen, sobald er über dem dicksten Haufen (ab 3) hinaus ist, steht 2,7 s, 10,5 m, hält 14 Kleine, 230 beim Schließen (früher losgelassen weniger).
 - **Nahkampfrelikte** (Klöppel, Säge): der Träger nimmt 30 % weniger Schaden vom Chor. Kein Schutz bei Orgel und Topf.
 - **Flüge**: über `unit.motion`, mit Prüfung gegen Wände und Boden; Landung immer auf gültigem Boden (`findFloor`), Schaden
   nach Fallgeschwindigkeit. Ab 25 m `overkill.trick(player, 'homerun')`, wenn es das Extra gibt.
