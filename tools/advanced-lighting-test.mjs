@@ -57,6 +57,14 @@ const check = (fn) => { fn(); checks++; };
     check(() => assert.ok(Math.abs(value - Math.round(value)) < 1e-6, 'centre snapped to whole texels'));
   }
 
+  // The map is redrawn on a cadence: a calm viewer's next frame keeps it, matrix and all; a jump redraws at once.
+  const { redraws } = shadows.stats, kept = sun.target.position.clone();
+  sun.shadow.needsUpdate = false;
+  follow(30.5, 20, 40.0);
+  check(() => assert.ok(sun.shadow.needsUpdate === false && sun.target.position.equals(kept), 'not due yet'));
+  follow(60.0, 20, 40.0);
+  check(() => assert.ok(sun.shadow.needsUpdate && shadows.stats.redraws === redraws + 1, 'a jump cannot wait'));
+
   // Casters: opaque meshes under a root cast; FX, sprites and fades never do.
   const root = new THREE.Group();
   const body = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial({ transparent: true }));
@@ -105,11 +113,12 @@ const check = (fn) => { fn(); checks++; };
     avatar.position.set(x, 0, 0);
     avatar.updateMatrixWorld(true);
     shadows2.sweepClock = Infinity;
+    shadows2.drawnAt = -Infinity;
     camera.position.set(0, 1.7, 0);
     camera.updateMatrixWorld();
     shadows2.follow(camera);
   };
-  sweepAt(SHADOW_PROFILE.coarseDistance + 6);
+  sweepAt(SHADOW_PROFILE.coarseDistance[0] + 6);
   check(() => assert.ok(casting().every(v => v === false), 'far avatars cast nothing'));
   sweepAt(6);
   check(() => assert.equal(chest.castShadow, true, 'near avatars cast again'));

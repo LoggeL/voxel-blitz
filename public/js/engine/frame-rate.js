@@ -24,17 +24,44 @@ export function explainFrameRate(stats) {
       ? `The selected ${targetFps} FPS cap is pacing rendering. Choose a higher cap or Display sync to allow more frames.`
       : `Rendering is at the selected ${targetFps} FPS target. Browser pacing may also match this rate; a higher setting cannot guarantee more frames.` };
   }
-  if (cpuRenderFrameMs >= callbackMs * 0.8) {
-    return { code: 'work', label: 'FRAME WORK LIKELY', detail: `Game updates and render submission take ${cpuRenderFrameMs.toFixed(1)} ms per rendered frame. That uses most of the observed frame interval. CPU work or graphics-driver stalls may contribute.` };
+  const frameMs = renderedFps > 0 ? 1000 / renderedFps : callbackMs, gpuMs = stats.gpuMs ?? null;
+  // Skipped callbacks of a frame cap cost script time too, so the frame's whole share counts.
+  const scriptMs = Math.max(cpuRenderFrameMs, stats.cpuMs * callbackFps / Math.max(renderedFps, 1e-3) || 0);
+  const script = `Game updates and render submission take ${scriptMs.toFixed(1)} of ${frameMs.toFixed(1)} ms per frame`;
+  const gpu = gpuMs == null ? '' : ` The graphics card needs ${gpuMs.toFixed(1)} ms.`;
+  if (stats.software) {
+    return { code: 'gpu', label: 'NO GRAPHICS CARD', detail: `${script}. The browser draws on the processor instead of the graphics card: switch on hardware acceleration in the browser settings and update the graphics driver.` };
   }
-  if (stats.callbackSamples >= 20 && callbackP95Ms <= callbackMs * 1.35) {
-    return { code: 'browser', label: 'BROWSER PACING', detail: `The browser currently provides about ${Math.round(callbackFps)} frame callbacks/s${targetFps ? ` for a ${targetFps} FPS target` : ''}. Rendering cannot exceed that cadence. Display sync, browser/OS power limits, or GPU load can cause this; monitor Hz is not detected.` };
+  if (scriptMs >= frameMs * 0.8 && !(gpuMs > scriptMs)) {
+    return { code: 'work', label: 'PROCESSOR LIMIT', detail: `${script}.${gpu} ${CPU_HELP}` };
   }
-  return { code: 'unknown', label: 'LIMIT UNCLEAR', detail: 'Frame callbacks are uneven. GPU load, other browser tasks, or OS scheduling may be involved. These timings cannot isolate the cause.' };
+  if (gpuMs >= frameMs * 0.75) {
+    return { code: 'gpu', label: 'GRAPHICS CARD LIMIT', detail: `${script}.${gpu} ${GPU_HELP}` };
+  }
+  // Clearly slow frames have a cause worth naming, even where the browser hides the GPU time: its own work (sending
+  // draw calls, layout, painting) grows with the script's, so half a slow frame in script means the processor.
+  const slow = frameMs > 1000 / Math.min(60, targetFps || 60) * 1.35;
+  if (slow && scriptMs >= frameMs * 0.45) {
+    return { code: 'work', label: 'PROCESSOR LIMIT LIKELY', detail: `${script}; the browser's own work comes on top.${gpu} ${CPU_HELP}` };
+  }
+  const even = stats.callbackSamples >= 20 && callbackP95Ms <= callbackMs * 1.35;
+  if (slow && gpuMs == null && !even) {
+    return { code: 'gpu', label: 'GRAPHICS CARD LIMIT LIKELY', detail: `${script}, so the rest is most likely the graphics card. ${GPU_HELP}` };
+  }
+  if (even) {
+    return { code: 'browser', label: 'BROWSER PACING', detail: `The browser currently provides about ${Math.round(callbackFps)} frame callbacks/s${targetFps ? ` for a ${targetFps} FPS target` : ''}. Rendering cannot exceed that cadence. Display sync, browser/OS power limits, or GPU load can cause this; monitor Hz is not detected.${gpu}` };
+  }
+  return { code: 'unknown', label: slow ? 'OTHER PROGRAMS OR BROWSER' : 'UNEVEN FRAMES', detail: `${script}.${gpu} Frame callbacks are uneven: other browser tabs, other programs or the operating system take turns with the game.` };
 }
+
+const CPU_HELP = 'PERFORMANCE MODE: MAX, a lower graphics quality and fewer other programs help.';
+const GPU_HELP = 'A lower graphics quality or a smaller window helps; a laptop needs its charger and its fast graphics card.';
 
 export class FrameRateController {
   constructor() { this.reset(); }
+
+  /** `software`: the browser has no GPU to draw with (graphics-quality.js softwareRendering). */
+  software = false;
 
   reset(value = fpsMode(), hidden = false) {
     this.mode = normalizeFpsMode(value);
@@ -75,7 +102,8 @@ export class FrameRateController {
     return (this.render = true);
   }
 
-  end(cpuMs, renderSubmitMs = 0) {
+  /** `gpuMs`: the GPU's time per frame where the browser tells it (gpu-timer.js). */
+  end(cpuMs, renderSubmitMs = 0, gpuMs = null) {
     if (!this.sampleFrame) return this.snapshot;
     this.cpuMs += Math.max(0, cpuMs);
     if (this.render) {
@@ -98,6 +126,8 @@ export class FrameRateController {
       cpuRenderFrameMs: this.renderedFrames ? this.cpuRenderMs / this.renderedFrames : 0,
       renderSubmitMs: this.renderedFrames ? this.renderSubmitMs / this.renderedFrames : 0,
       skippedFrames: this.skippedFrames,
+      gpuMs,
+      software: this.software,
     };
     this.snapshot.limit = explainFrameRate(this.snapshot);
     this.windowStart = this.lastAt;

@@ -13,6 +13,7 @@ import { applyReticle, applyLocalPresentation, resetLocalPresentation } from './
 import { bastionRepairAvailable } from '../../shared/bastion.js';
 import { FrameRateController } from './engine/frame-rate.js';
 import { AdaptiveResolution, dynamicResolution } from './engine/adaptive-resolution.js';
+import { LoadGovernor } from './engine/load-governor.js';
 import { WEAPON_IDS, HITSCAN_REACH } from '../../shared/combatmath.js';
 import { decodeConquestPlayer } from '../../shared/conquest-contract.js';
 import { TITANFALL_PLAYER_FLAGS } from '../../shared/titan-contract.js';
@@ -91,14 +92,19 @@ class Game {
     this.player = null;
     this.frameRate = new FrameRateController();
     this.resolution = new AdaptiveResolution();
+    /** Sets load.level from the measured frame; `snapshot` is what diagnostics report. */
+    this.loadGovernor = new LoadGovernor();
+    this.gpuTimer = null;
     this._renderScale = 1;
     this._lastRenderAt = 0;
-    this._lastCpuSeconds = 0;
+    this._cpuSeconds = 0;
     this._onFrameVisibility = () => {
       this.frameRate.reset(undefined, document.hidden);
       if (document.hidden) { sfx.stopCosmetics(); sfx.stopAnnouncer(); }
     };
     document.addEventListener('visibilitychange', this._onFrameVisibility);
+    this._onPageHide = () => this.recordPerformance();
+    window.addEventListener('pagehide', this._onPageHide);
     this.worldview = null;
     this.effects = null;
     this.rig = null;
@@ -391,7 +397,9 @@ class Game {
    */
   ensureGraphicsProfile(rt = this.rt) {
     const deviceMemory = Number(navigator.deviceMemory);
+    rt.readGpuName?.(this.renderer.getContext?.());
     const profile = rt.resolveGraphicsProfile(rt.graphicsQuality(), {
+      ...rt.deviceFacts?.(),
       ...rt.rendererCapabilities(this.renderer),
       touch: rt.isTouchDevice(),
       deviceMemory,
@@ -408,12 +416,12 @@ class Game {
     const memoryCap = rt.recommendedPostProcessPixelRatio(deviceMemory);
     this.post = new rt.CombatPostProcess(this.renderer, {
       enabled: !shaderDisabled,
-      maxPixelRatio: memoryCap < rt.POST_PROCESS_PROFILE.maxPixelRatio ? memoryCap : profile.renderScale,
+      maxPixelRatio: memoryCap < rt.POST_PROCESS_PROFILE.maxPixelRatio ? Math.min(memoryCap, profile.renderScale) : profile.renderScale,
       reducedMotion: displaySettings().reducedMotion,
       msaa: profile.msaa,
       hdr: profile.hdr,
       bloomLevels: profile.bloomLevels,
-      fxaa: profile.msaa === 0,
+      fxaa: profile.fxaa,
       ssao: profile.ssao,
     });
     this.resize();
@@ -458,6 +466,7 @@ class Game {
       this.camera = new rt.THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 400);
       this.camera.fov = this.session.baseFov;
       this.ensureGraphicsProfile(rt);
+      this.gpuTimer = rt.GpuTimer ? new rt.GpuTimer(this.renderer.getContext()) : null;
       this.clock = new rt.THREE.Clock();
       this.player = new rt.LocalPlayer({ input: this.input });
       this.player.setGameplayInputEnabled(this.session.gameplayInputEnabled);
@@ -854,7 +863,7 @@ class Game {
     if (!net.isOpen()) return this.session.handleDisconnect();
 
     complete({
-      activateLive: () => { this.running = true; joinMark('running'); this.clock.start(); this.frameRate.reset(); this.resolution.reset(); renderAssetStatus(); },
+      activateLive: () => { this.running = true; joinMark('running'); this.clock.start(); this.frameRate.reset(); this.resetPerformance(); renderAssetStatus(); },
       flushQueuedSnapshots: () => {
         if (welcome.gameMode === 'conquest') {
           this.effects.impacts.breaks.enableFragments(graphics.tier);
@@ -1521,7 +1530,7 @@ class Game {
     this._rafId = requestAnimationFrame(at => { this._rafId = 0; this.loop(generation, at); });
     const cpuStart = performance.now();
     const renderFrame = this.frameRate.begin(frameAt, document.hidden);
-    if (renderFrame) this.adaptResolution(frameAt);
+    if (renderFrame) this.adaptPerformance(frameAt);
     const frameDt = Math.min(0.25, this.clock.getDelta());
     const dt = Math.min(0.05, frameDt);
     const now = nowMs();
@@ -1997,6 +2006,7 @@ class Game {
     characterFrame.impacts = replaying ? this.killcam.impacts : this.effects?.impacts;
     this.worldview.presentCharacters?.(characterFrame);
     const renderStart = performance.now();
+    if (renderFrame) this.gpuTimer?.begin();
     if (renderFrame && replaying) {
       this._postFrame.smokeFields = this.killcam.sample.smokeFields;
       this._postFrame.smokeNow = this.killcam.sample.time;
@@ -2004,22 +2014,46 @@ class Game {
       this._postFrame.scopeActive = this.killcam.scopeActive;
       this.post.render(this.worldview.scene, this.killcam.camera, this._postFrame);
     } else if (renderFrame) this.post.render(this.worldview.scene, this.camera, this._postFrame);
+    if (renderFrame) this.gpuTimer?.end();
     const cpuEnd = performance.now();
-    const frameStats = this.frameRate.end(cpuEnd - cpuStart, renderFrame ? cpuEnd - renderStart : 0);
-    if (renderFrame) this._lastCpuSeconds = (cpuEnd - cpuStart) / 1000;
+    const frameStats = this.frameRate.end(cpuEnd - cpuStart, renderFrame ? cpuEnd - renderStart : 0, this.gpuTimer?.ms ?? null);
+    // Callbacks a frame cap skips still cost script time; the governor weighs all of it against the drawn frame.
+    this._cpuSeconds += (cpuEnd - cpuStart) / 1000;
     if (frameStats.ready) frameStats.renderScale = this._renderScale;
     this.hud.setTelemetry(frameDt, this.net?.networkStats, now, frameStats);
   }
 
-  /** Dynamic resolution. Runs before the frame draws, because resizing clears the canvas. */
-  adaptResolution(at) {
-    const seconds = (at - this._lastRenderAt) / 1000;
+  /** Load level and dynamic resolution. Runs before the frame draws, because resizing clears the canvas. */
+  adaptPerformance(at) {
+    const seconds = (at - this._lastRenderAt) / 1000, cpuSeconds = this._cpuSeconds;
     this._lastRenderAt = at;
+    this._cpuSeconds = 0;
+    const targetFps = this.frameRate.targetFps, gpuMs = this.gpuTimer?.ms ?? null;
+    const dynamic = dynamicResolution();
+    this.loadGovernor.update(seconds, { scriptSeconds: cpuSeconds, gpuMs, targetFps, resolution: dynamic ? this.resolution : null });
     // A failed post chain retries on every size change; leave it alone.
     if (this.post.failed) return;
-    if (!dynamicResolution()) this.resolution.reset();
-    else this.resolution.update(seconds, { cpuSeconds: this._lastCpuSeconds, targetFps: this.frameRate.targetFps });
+    if (!dynamic) this.resolution.reset();
+    else this.resolution.update(seconds, { cpuSeconds, gpuSeconds: gpuMs == null ? null : gpuMs / 1000, targetFps });
     if (this.resolution.scale !== this._renderScale) this.resize();
+  }
+
+  /** A new match: every measurement starts over. */
+  resetPerformance() {
+    this.frameRate.software = !!this.rt?.softwareRendering?.();
+    this.resolution.reset();
+    this.gpuTimer?.reset();
+    this.loadGovernor.reset({ floor: this.graphics?.loadFloor });
+    this._cpuSeconds = 0;
+  }
+
+  /** Tell AUTO how this match ran on its tier (gpu-class.js); on leaving it, and when the tab closes under it. */
+  recordPerformance() {
+    const { match } = this.loadGovernor;
+    if (!this.graphics || !(match.seconds > 0)) return;
+    this.rt?.recordMatch?.({ renderer: this.rt.readGpuName?.(), tier: this.graphics.name, seconds: match.seconds,
+      slowShare: match.bad / match.seconds, strainedShare: match.strained / match.seconds });
+    match.seconds = match.bad = match.strained = 0;
   }
 
   phaseError(phase, error) {
@@ -2044,6 +2078,8 @@ class Game {
     this.running = false;
     this.clock?.stop();
     this.frameRate.reset();
+    this.recordPerformance();
+    this.loadGovernor.reset();
     sfx.stopPainMoans();
     sfx.setWorld(null);
     this._pendingAuthoritativeSnapshots = [];
@@ -2142,6 +2178,7 @@ class Game {
     if (this._debugInterval) clearInterval(this._debugInterval);
     if (this._onDebugError) window.removeEventListener('error', this._onDebugError, true);
     document.removeEventListener('visibilitychange', this._onFrameVisibility);
+    window.removeEventListener('pagehide', this._onPageHide);
     this.player?.dispose();
     this.post?.dispose();
     this.post = null;
@@ -2179,6 +2216,7 @@ window.__vb = {
       running: game.running,
       assets: assets.status,
       frameRate: game.frameRate.snapshot,
+      load: game.loadGovernor.snapshot,
       hp: player?.hp ?? 100,
       feet: pos && [pos.x, pos.y, pos.z].every(Number.isFinite) ? { x: pos.x, y: pos.y, z: pos.z } : null,
       grounded: !!player?.physics?.grounded, chute: player?.physics?.chute ?? 0,
@@ -2413,6 +2451,11 @@ function renderAssetStatus() {
 export function installMatchRuntime(rt) {
   runtime = rt;
   applySnapshotBlocks = rt.applySnapshotBlocks;
+  // Knowing the GPU before the first match lets the settings name AUTO's pick, and warns before a slide show starts.
+  setTimeout(() => {
+    rt.probeGpuName();
+    if (rt.softwareRendering() && !game.running) game.hud.showJoinState(rt.SOFTWARE_RENDERING_WARNING, 'err');
+  }, 500);
 }
 
 export function preloadAudioSamples() {

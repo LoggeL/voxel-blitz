@@ -8,6 +8,7 @@
 // shader support can never prevent a match from being visible.
 
 import * as THREE from '../vendor/three.module.js';
+import { load } from './load-level.js';
 import { SMOKE_GLSL, smokeUniforms, updateSmokeUniforms } from './smoke-volume.js';
 
 export const POST_PROCESS_PROFILE = Object.freeze({
@@ -111,13 +112,8 @@ float hash21(vec2 point) {
   return fract(sin(dot(point, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
-float sceneExposure() {
-#ifdef USE_ADAPTATION
-  return exposure * texture2D(adaptedExposure, vec2(0.5)).r;
-#else
-  return exposure;
-#endif
-}
+// This frame's exposure, read once in main(): every scene tap shares it.
+float sceneExposure = 1.0;
 
 #ifdef USE_SSAO
 // This pixel's occlusion, read once in main(): the blurred buffer is far softer
@@ -140,29 +136,35 @@ vec3 sceneRaw(vec2 uv) {
 }
 
 vec3 sceneAt(vec2 uv) {
-  return rollOff(sceneRaw(uv) * sceneExposure());
+  return rollOff(sceneRaw(uv) * sceneExposure);
+}
+// Cheap stand-in for sceneAt() where taps are only compared or averaged: the roll-off barely bends below 1.
+vec3 sceneClipped(vec2 uv) {
+  return min(sceneRaw(uv) * sceneExposure, vec3(1.0));
 }
 
 #ifdef USE_FXAA
-// FXAA 3.11 style edge search on the tone-mapped image, for tiers without MSAA.
-float lumaAt(vec2 uv) { return dot(sqrt(sceneAt(uv)), vec3(0.299, 0.587, 0.114)); }
+// Mean of the four diagonal neighbours the edge search reads anyway; the sharpening below reuses it.
+vec3 neighbourMean = vec3(0.0);
+
+// FXAA 3.11 style edge search, for tiers without MSAA.
+float fxaaLuma(vec3 c) { return sqrt(max(dot(c, vec3(0.299, 0.587, 0.114)), 0.0)); }
 vec3 fxaa(vec2 uv, vec2 texel) {
-  float lM = lumaAt(uv);
-  float lNW = lumaAt(uv + vec2(-1.0, -1.0) * texel);
-  float lNE = lumaAt(uv + vec2(1.0, -1.0) * texel);
-  float lSW = lumaAt(uv + vec2(-1.0, 1.0) * texel);
-  float lSE = lumaAt(uv + vec2(1.0, 1.0) * texel);
+  vec3 cM = sceneRaw(uv) * sceneExposure, cNW = sceneClipped(uv + vec2(-1.0, -1.0) * texel), cNE = sceneClipped(uv + vec2(1.0, -1.0) * texel);
+  vec3 cSW = sceneClipped(uv + vec2(-1.0, 1.0) * texel), cSE = sceneClipped(uv + vec2(1.0, 1.0) * texel);
+  neighbourMean = (cNW + cNE + cSW + cSE) * 0.25;
+  float lM = fxaaLuma(min(cM, vec3(1.0))), lNW = fxaaLuma(cNW), lNE = fxaaLuma(cNE), lSW = fxaaLuma(cSW), lSE = fxaaLuma(cSE);
   float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
   float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
-  if (lMax - lMin < max(0.0312, lMax * 0.125)) return sceneAt(uv);
+  if (lMax - lMin < max(0.0312, lMax * 0.125)) return rollOff(cM);
   vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
   float reduce = max((lNW + lNE + lSW + lSE) * 0.03125, 1.0 / 128.0);
   float scale = 1.0 / (min(abs(dir.x), abs(dir.y)) + reduce);
   dir = clamp(dir * scale, vec2(-8.0), vec2(8.0)) * texel;
-  vec3 a = 0.5 * (sceneAt(uv + dir * (1.0 / 3.0 - 0.5)) + sceneAt(uv + dir * (2.0 / 3.0 - 0.5)));
-  vec3 b = a * 0.5 + 0.25 * (sceneAt(uv - dir * 0.5) + sceneAt(uv + dir * 0.5));
-  float lB = dot(sqrt(b), vec3(0.299, 0.587, 0.114));
-  return (lB < lMin || lB > lMax) ? a : b;
+  vec3 a = 0.5 * (sceneClipped(uv + dir * (1.0 / 3.0 - 0.5)) + sceneClipped(uv + dir * (2.0 / 3.0 - 0.5)));
+  vec3 b = a * 0.5 + 0.25 * (sceneClipped(uv - dir * 0.5) + sceneClipped(uv + dir * 0.5));
+  float lB = fxaaLuma(b);
+  return rollOff((lB < lMin || lB > lMax) ? a : b);
 }
 #endif
 
@@ -189,8 +191,13 @@ void main() {
   vignetteUv.x *= min(resolution.x / max(resolution.y, 1.0), 1.75) * 0.72;
   float edge = smoothstep(0.55, 1.34, length(vignetteUv));
 
+#ifdef USE_ADAPTATION
+  sceneExposure = exposure * texture2D(adaptedExposure, vec2(0.5)).r;
+#else
+  sceneExposure = exposure;
+#endif
 #ifdef USE_SSAO
-  pixelOcclusion = max(1.0 - texture2D(ssaoTexture, vUv).r - SSAO_FLOOR, 0.0) / (1.0 - SSAO_FLOOR) * ssaoStrength;
+  if (ssaoStrength > 0.0) pixelOcclusion = max(1.0 - texture2D(ssaoTexture, vUv).r - SSAO_FLOOR, 0.0) / (1.0 - SSAO_FLOOR) * ssaoStrength;
 #endif
 #ifdef USE_FXAA
   vec3 base = fxaa(vUv, texel);
@@ -199,8 +206,8 @@ void main() {
 #endif
 #ifdef USE_BLOOM
   // Bloom joins before the shoulder so bright cores roll off instead of clipping.
-  vec3 glow = texture2D(bloomTexture, vUv).rgb * bloomStrength * sceneExposure();
-  vec3 center = rollOff(sceneRaw(vUv) * sceneExposure() + glow);
+  vec3 glow = texture2D(bloomTexture, vUv).rgb * bloomStrength * sceneExposure;
+  vec3 center = rollOff(sceneRaw(vUv) * sceneExposure + glow);
 #ifdef USE_FXAA
   center = base + (center - sceneAt(vUv));
 #endif
@@ -208,13 +215,15 @@ void main() {
   vec3 center = base;
 #endif
 
-  vec3 crossBlur = (
-    sceneAt(vUv + vec2(texel.x, 0.0)) +
-    sceneAt(vUv - vec2(texel.x, 0.0)) +
-    sceneAt(vUv + vec2(0.0, texel.y)) +
-    sceneAt(vUv - vec2(0.0, texel.y))
+#ifndef USE_FXAA
+  vec3 neighbourMean = (
+    sceneClipped(vUv + vec2(texel.x, 0.0)) +
+    sceneClipped(vUv - vec2(texel.x, 0.0)) +
+    sceneClipped(vUv + vec2(0.0, texel.y)) +
+    sceneClipped(vUv - vec2(0.0, texel.y))
   ) * 0.25;
-  vec3 color = clamp(center + (base - crossBlur) * sharpen, 0.0, 1.0);
+#endif
+  vec3 color = clamp(center + (base - neighbourMean) * sharpen, 0.0, 1.0);
 
   float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
   color = mix(vec3(luminance), color, gradeSaturation - edge * (pain * 0.08 + panic * 0.10));
@@ -480,7 +489,7 @@ export function normalizePostProcessState(state = {}) {
 export function postProcessBufferSize(width, height, pixelRatio, maxPixelRatio) {
   const safeWidth = Math.max(1, Math.floor(Number(width) || 1));
   const safeHeight = Math.max(1, Math.floor(Number(height) || 1));
-  const ratio = Math.max(0.5, Math.min(
+  const ratio = Math.max(0.4, Math.min(
     Number(pixelRatio) || 1,
     Number(maxPixelRatio) || POST_PROCESS_PROFILE.maxPixelRatio,
   ));
@@ -561,6 +570,7 @@ export class CombatPostProcess {
     this.fxaa = !!fxaa && this.msaa === 0;
     this.ssao = !!ssao;
     this.frames = 0;
+    this._ssaoTime = 0;
     this.fallbacks = 0;
     this.lastError = '';
     // A thrown pass latches direct rendering (`failed`) until the buffer is
@@ -707,7 +717,15 @@ export class CombatPostProcess {
     return { raw, blurred, pass, blur };
   }
 
-  _renderSsao(camera) {
+  /** Ambient occlusion leaves at load level 2 and comes back below it, faded over about half a second. */
+  _renderSsao(camera, time) {
+    const strength = this.uniforms.ssaoStrength, goal = load.level >= 2 ? 0 : SSAO.strength;
+    if (strength.value !== goal) {
+      const step = Math.max(0, Math.min(0.1, time - this._ssaoTime)) * 2 * SSAO.strength;
+      strength.value = goal > strength.value ? Math.min(goal, strength.value + step) : Math.max(goal, strength.value - step);
+    }
+    this._ssaoTime = time;
+    if (strength.value === 0) return;
     const { raw, pass, blur, blurred } = this.occlusion;
     const u = pass.uniforms;
     u.cameraProjection.value.copy(camera.projectionMatrix);
@@ -894,7 +912,7 @@ export class CombatPostProcess {
     try {
       this.renderer.setRenderTarget(this.target);
       this.renderer.render(scene, camera);
-      if (this.occlusion) this._renderSsao(camera);
+      if (this.occlusion) this._renderSsao(camera, this.uniforms.time.value);
       if (this.adaptation) this._renderAdaptation(this.uniforms.time.value, state.adaptInstant);
       // The decorative glow follows the grade toggle; condition feedback does not.
       if (this.bloomMaterials) {

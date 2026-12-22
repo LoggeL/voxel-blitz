@@ -15,6 +15,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { mulberry32 } from '../../../shared/noise.js';
 import { displaySettings } from '../ui/display-settings.js';
+import { byLoad } from './load-level.js';
 import { FAR_FADE_START, FAR_FADE_END } from './fog-chunk.js';
 
 export const AMBIENCE_MIN_PARTICLES = 250;
@@ -308,6 +309,8 @@ export function buildMapAmbience(palette = {}, {
       clock += dt * (reducedMotion() ? 0.15 : 1);
       if (clock > 20000) clock -= 20000;
       time.value = clock;
+      // Any prefix of the field is as evenly spread as the whole. Mist veils targets, so its amount never moves.
+      if (!(preset.fixed > 0)) geometry.setDrawRange(0, Math.ceil(count * byLoad(1, 1, 0.6, 0.35)));
     },
     dispose() {
       points.removeFromParent();

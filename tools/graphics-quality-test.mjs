@@ -19,22 +19,24 @@ let checks = 0;
 const check = (fn) => { fn(); checks++; };
 
 // --- normalizeGraphicsQuality -------------------------------------------------
-check(() => assert.deepEqual(GRAPHICS_TIERS.map(t => t.value), ['auto', 'low', 'medium', 'high', 'ultra']));
+check(() => assert.deepEqual(GRAPHICS_TIERS.map(t => t.value), ['auto', 'minimum', 'low', 'medium', 'high', 'ultra']));
 for (const tier of GRAPHICS_TIERS) check(() => assert.equal(normalizeGraphicsQuality(tier.value), tier.value));
 for (const bad of [null, undefined, '', 'HIGH', 'epic', 3, {}]) {
   check(() => assert.equal(normalizeGraphicsQuality(bad), 'auto', `${String(bad)} falls back to auto`));
 }
 
+const RTX = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)';
 // --- autoGraphicsTier ------------------------------------------------------------
 check(() => assert.equal(autoGraphicsTier({ touch: true, deviceMemory: 16 }), 'low', 'touch -> low'));
-check(() => assert.equal(autoGraphicsTier({ touch: false, deviceMemory: 8 }), 'high', '8 GB -> high'));
+check(() => assert.equal(autoGraphicsTier({ deviceMemory: 8 }), 'medium', '8 GB say nothing about the GPU'));
+check(() => assert.equal(autoGraphicsTier({ deviceMemory: 8, renderer: RTX }), 'high'));
 check(() => assert.equal(autoGraphicsTier({ deviceMemory: 4 }), 'low', '4 GB -> low'));
 check(() => assert.equal(autoGraphicsTier({ deviceMemory: 6 }), 'medium'));
 check(() => assert.equal(autoGraphicsTier({}), 'medium', 'unknown memory (Safari, Firefox) -> medium'));
 check(() => assert.equal(autoGraphicsTier(), 'medium'));
 
 // --- resolveGraphicsProfile ------------------------------------------------------
-const desktop = { maxSamples: 4, halfFloat: true, maxAnisotropy: 16, deviceMemory: 8 };
+const desktop = { renderer: RTX, maxSamples: 4, halfFloat: true, maxAnisotropy: 16, deviceMemory: 8 };
 for (const tier of ['low', 'medium', 'high', 'ultra']) {
   const profile = resolveGraphicsProfile(tier, desktop);
   check(() => assert.equal(profile.tier, tier));
@@ -42,6 +44,9 @@ for (const tier of ['low', 'medium', 'high', 'ultra']) {
   check(() => assert.equal(profile.msaa, GRAPHICS_PROFILES[tier].msaa, `${tier} keeps its MSAA with 4 samples`));
   check(() => assert.ok(Object.isFrozen(profile)));
 }
+// MINIMUM is LOW to everything that asks for the tier.
+check(() => assert.equal(resolveGraphicsProfile('minimum', desktop).tier, 'low'));
+check(() => assert.equal(resolveGraphicsProfile('minimum', desktop).name, 'minimum'));
 check(() => assert.equal(resolveGraphicsProfile('auto', desktop).tier, 'high'));
 check(() => assert.equal(resolveGraphicsProfile('auto', desktop).preference, 'auto'));
 check(() => assert.equal(resolveGraphicsProfile('bogus', { ...desktop, touch: true }).tier, 'low'));
@@ -80,11 +85,11 @@ check(() => assert.deepEqual(rendererCapabilities({
   check(() => assert.equal(auto.badge, '→ LOW'));
   check(() => assert.match(auto.help, /AUTO picks LOW on this device/));
   check(() => assert.match(auto.help, /next map loads/));
-  const forced = graphicsSettingsSummary('ultra', { deviceMemory: 8 });
+  const forced = graphicsSettingsSummary('ultra', { deviceMemory: 8, renderer: RTX });
   check(() => assert.equal(forced.tier, 'ultra'));
   check(() => assert.equal(forced.autoTier, 'high'));
   check(() => assert.equal(forced.badge, ''));
-  check(() => assert.match(forced.help, /^AUTO picks HIGH on this device\. ULTRA: 4× MSAA/));
+  check(() => assert.match(forced.help, /^AUTO picks HIGH on this device \(NVIDIA GeForce RTX 3060\)\. ULTRA: 4× MSAA/));
   check(() => assert.match(describeGraphicsTier('low'), /^FXAA · no bloom/));
   check(() => assert.equal(describeGraphicsTier('nope'), ''));
   // What separates the tiers is named: HIGH adds the shadow map and SSAO, ULTRA sharpens both.
