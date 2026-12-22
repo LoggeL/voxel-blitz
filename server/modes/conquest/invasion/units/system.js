@@ -41,6 +41,7 @@ export class UnitSystem {
       solid: Object.assign((x, y, z) => this.engine.solidAt(x, y, z), { columns: () => this.engine.solidAt.columns?.() ?? null }),
       blockAt: (x, y, z) => this.engine.world.getBlock(x, y, z),
       structures: () => policy.structures ?? null,
+      cover: cls => this._walkedFrom(cls),
     });
     // Read the map's columns now, with the room, and not in the first wave.
     this.engine.solidAt?.columns?.();
@@ -52,6 +53,19 @@ export class UnitSystem {
 
   get now() { return this.engine.now; }
   get aliveCount() { return this.units.size; }
+  /** Where the front's flow field of a nav class is asked from: the ways in, and the units of that class. */
+  _walkedFrom(cls) {
+    const points = [], line = this.policy.lines?.frontLine?.()?.def, back = this.nav.entry;
+    for (const { x, z, w = 0, d = 0 } of line?.spawns ?? []) {
+      for (const i of [0, 0.5, 1]) for (const j of [0, 0.5, 1]) points.push({ x: x + w * i, z: z + d * j });
+    }
+    // Without a way in there is nothing to end at.
+    if (!points.length) return null;
+    if (back && (cls === 'giant' || cls === 'heavy')) points.push({ x: back.x + (back.w ?? 0) / 2, z: back.z + (back.d ?? 0) / 2 });
+    for (const u of this.units.values()) if (u.alive && u.def.nav === cls && !u.def.static) points.push(u);
+    return points;
+  }
+
   /** Units that belong to a wave: emplacements (`def.static`) neither hold a wave open nor fill its caps. */
   get mobileCount() {
     let n = 0;
