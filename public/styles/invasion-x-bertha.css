@@ -1,0 +1,153 @@
+/* GRAND BERTHA (public/js/invasion/extras/bertha/): charge gauge over the hotbar, fire control, dust on the lens. */
+.xb-gauge, .xbf {
+  --xb-panel: rgba(9, 15, 21, 0.8);
+  --xb-line: rgba(76, 196, 255, 0.42);
+  --xb-cyan: #4cc4ff;
+  --xb-amber: #ffa53a;
+  --xb-red: #ff5d4f;
+  color: #e8f0f6; font-family: var(--font-ui, system-ui, sans-serif);
+  -webkit-user-select: none; user-select: none;
+}
+.xb-gauge[hidden], .xbf[hidden], .xbf [hidden], .xb-lens[hidden], .xb-light[hidden], .xb-warn[hidden] { display: none !important; }
+
+/* ------------------------------------------------------------------ gauge */
+.xb-gauge {
+  --tone: var(--xb-cyan);
+  position: fixed; z-index: calc(var(--z-menu, 100) - 9); box-sizing: border-box; height: 28px; margin: 0; padding: 0 12px 0 9px;
+  display: flex; align-items: center; gap: 9px; text-align: left; font-size: 11px;
+  border: 1px solid var(--xb-line); border-radius: 6px;
+  background: linear-gradient(180deg, rgba(20, 38, 54, 0.88), rgba(8, 15, 22, 0.88));
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(190, 230, 255, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.4);
+  pointer-events: auto; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent;
+  transition: border-color 200ms, box-shadow 200ms;
+}
+.xb-gauge-icon { flex: none; width: 40px; color: var(--tone); line-height: 0; }
+.xb-gauge-icon svg { width: 100%; height: auto; }
+.xb-gauge-name { flex: none; font-weight: 700; letter-spacing: 0.16em; white-space: nowrap; }
+.xb-gauge-value { flex: none; min-width: 34px; color: var(--tone); font-weight: 700; letter-spacing: 0.06em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.xb-gauge-key {
+  flex: none; padding: 2px 5px; border-radius: 3px; border: 1px solid var(--tone); background: rgba(5, 9, 13, 0.72);
+  color: #fff; font: 700 10px/1.2 var(--font-ui, system-ui, sans-serif); letter-spacing: 0.04em;
+}
+.xb-gauge-track { flex: 1; min-width: 0; display: flex; gap: 3px; height: 12px; padding: 0 3px; }
+.xb-gauge-track > span { flex: 1; overflow: hidden; transform: skewX(-24deg); border-radius: 1.5px; background: rgba(120, 165, 195, 0.15); box-shadow: inset 0 0 0 1px rgba(120, 165, 195, 0.12); }
+.xb-gauge-track i { display: block; height: 100%; transform-origin: left; background: linear-gradient(180deg, color-mix(in srgb, var(--tone) 70%, #fff), var(--tone)); transition: transform 260ms ease-out; }
+.xb-gauge[data-state="ready"] { --tone: var(--xb-amber); border-color: var(--xb-amber); animation: xb-pulse 1.25s ease-in-out infinite; }
+.xb-gauge[data-state="busy"], .xb-gauge[data-state="wait"] { --tone: #d9b277; }
+.xb-gauge[data-state="shot"] { --tone: var(--xb-red); border-color: var(--xb-red); }
+@keyframes xb-pulse {
+  0%, 100% { box-shadow: 0 5px 16px rgba(0, 0, 0, 0.34), 0 0 0 0 rgba(255, 165, 58, 0); }
+  50% { box-shadow: 0 5px 16px rgba(0, 0, 0, 0.34), 0 0 18px 2px rgba(255, 165, 58, 0.55), inset 0 0 14px rgba(255, 165, 58, 0.22); }
+}
+:root[data-reduced-motion="true"] .xb-gauge { animation: none; }
+
+/* Phones: a chip as narrow as the hotbar column, the words give way to the bar. */
+.xb-gauge[data-touch="1"] { height: 34px; padding: 0 9px 0 7px; gap: 7px; font-size: 10px; }
+.xb-gauge[data-touch="1"] .xb-gauge-key { display: none; }
+.xb-gauge[data-narrow="1"] { height: 40px; flex-wrap: wrap; align-content: center; justify-content: space-between; gap: 4px 5px; padding: 0 7px; }
+.xb-gauge[data-narrow="1"] .xb-gauge-icon { width: 34px; }
+.xb-gauge[data-narrow="1"] .xb-gauge-name { display: none; }
+.xb-gauge[data-narrow="1"] .xb-gauge-value { min-width: 0; font-size: 10px; letter-spacing: 0.02em; }
+.xb-gauge[data-narrow="1"] .xb-gauge-track { flex: 0 0 100%; height: 7px; gap: 1.5px; padding: 0; }
+.xb-gauge[data-narrow="1"] .xb-gauge-track > span:nth-child(3n) { display: none; }
+
+/* A soldier standing under it is told so. */
+.xb-warn {
+  position: fixed; left: 50%; top: 32%; transform: translateX(-50%); z-index: calc(var(--z-menu, 100) - 9); pointer-events: none;
+  padding: 8px 18px; border-radius: 5px; border: 1px solid rgba(255, 93, 79, 0.7); background: rgba(48, 10, 8, 0.72); color: #ffd9d3; white-space: nowrap;
+  font: 700 14px/1.2 var(--font-ui, system-ui, sans-serif); letter-spacing: 0.16em; text-shadow: 0 0 10px rgba(255, 93, 79, 0.7);
+}
+@media (max-width: 560px) { .xb-warn { font-size: 11px; letter-spacing: 0.1em; } }
+
+/* ------------------------------------------------------------------ blast on the lens */
+.xb-lens { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: calc(var(--z-hud, 40) - 1); }
+.xb-light { position: fixed; inset: 0; pointer-events: none; z-index: calc(var(--z-hud, 40) - 1); mix-blend-mode: screen; opacity: 0; }
+
+/* ------------------------------------------------------------------ fire control */
+.xbf {
+  --tone: var(--xb-amber);
+  position: fixed; inset: 0; z-index: calc(var(--z-menu, 100) - 8); overflow: hidden; pointer-events: none; touch-action: none;
+}
+.xbf[data-touch="1"] { pointer-events: auto; }
+/* Ground glass: the valley in a round eyepiece. */
+.xbf-glass {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse at center, transparent 50%, rgba(4, 9, 13, 0.55) 66%, rgba(2, 5, 8, 0.95) 88%),
+    linear-gradient(rgba(118, 170, 190, 0.05) 1px, transparent 1px) 50% 50% / 100% 72px,
+    linear-gradient(90deg, rgba(118, 170, 190, 0.05) 1px, transparent 1px) 50% 50% / 72px 100%;
+}
+.xbf-reticle { position: absolute; left: 50%; top: 50%; width: min(74vmin, 700px); height: min(74vmin, 700px); transform: translate(-50%, -50%); overflow: visible; color: var(--tone); filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.8)); }
+.xbf-reticle .is-turning { transform-origin: 0 0; animation: xbf-turn 40s linear infinite; }
+@keyframes xbf-turn { to { transform: rotate(360deg); } }
+:root[data-reduced-motion="true"] .xbf-reticle .is-turning { animation: none; }
+.xbf-time {
+  position: absolute; left: calc(50% + 16px); top: calc(50% + 12px); color: var(--tone); line-height: 1; white-space: nowrap; text-shadow: 0 1px 4px #000;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.14em;
+}
+.xbf-time b { display: block; margin-bottom: 3px; font-size: 26px; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+.xbf-title { position: absolute; left: 50%; top: max(20px, env(safe-area-inset-top)); transform: translateX(-50%); text-align: center; white-space: nowrap; text-shadow: 0 1px 4px #000; }
+.xbf-title b { display: block; font-size: 17px; letter-spacing: 0.34em; margin-right: -0.34em; }
+.xbf-title span { display: block; margin-top: 5px; color: var(--tone); font-size: 11px; font-weight: 700; letter-spacing: 0.22em; }
+.xbf-read { position: absolute; left: max(26px, env(safe-area-inset-left)); top: 50%; transform: translateY(-50%); display: grid; gap: 12px; }
+.xbf-read div { border-left: 2px solid var(--tone); padding-left: 10px; font-size: 10px; font-weight: 700; letter-spacing: 0.18em; color: #a9bac6; }
+.xbf-read b { display: block; margin-top: 2px; font-size: 21px; letter-spacing: 0.02em; color: #fff; font-variant-numeric: tabular-nums; }
+.xbf-read div[data-alarm="1"] { border-color: var(--xb-red); color: #ff9d92; }
+.xbf-foot { position: absolute; left: 50%; bottom: max(22px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; justify-items: center; gap: 10px; }
+.xbf-shells { display: flex; gap: 8px; }
+.xbf-shell {
+  --own: var(--xb-amber);
+  position: relative; box-sizing: border-box; width: 206px; min-height: 56px; margin: 0; padding: 9px 10px 9px 32px; text-align: left; color: inherit; font: inherit;
+  border-radius: 6px; border: 1px solid rgba(150, 190, 220, 0.28); background: var(--xb-panel); pointer-events: auto; touch-action: none; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.xbf-shell kbd { position: absolute; left: 9px; top: 9px; padding: 1px 5px; border-radius: 3px; border: 1px solid rgba(200, 225, 245, 0.45); font: 700 10px/1.3 var(--font-ui, system-ui, sans-serif); color: #cfe2f0; }
+.xbf-shell b { display: block; font-size: 12px; letter-spacing: 0.1em; white-space: nowrap; }
+.xbf-shell span { display: block; margin-top: 5px; color: #a9bac6; font-size: 9.5px; font-weight: 600; letter-spacing: 0.08em; white-space: nowrap; }
+.xbf-shell[data-on="1"] { border-color: var(--own); box-shadow: inset 0 0 18px color-mix(in srgb, var(--own) 26%, transparent), 0 0 12px color-mix(in srgb, var(--own) 34%, transparent); }
+.xbf-shell[data-on="1"] b { color: var(--own); }
+.xbf-shell[data-locked="1"] { opacity: 0.62; }
+.xbf-hints { display: flex; gap: 16px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; text-shadow: 0 1px 3px #000; }
+.xbf-hints kbd { margin-right: 6px; padding: 2px 6px; border-radius: 3px; border: 1px solid rgba(200, 225, 245, 0.45); background: rgba(5, 9, 13, 0.72); font: inherit; letter-spacing: 0.04em; }
+.xbf-left { width: 100%; height: 2px; background: rgba(150, 190, 220, 0.2); }
+.xbf-left i { display: block; height: 100%; background: var(--tone); transform-origin: left; }
+.xbf-buttons { display: none; }
+.xbf-count { position: absolute; left: 50%; top: 24%; transform: translate(-50%, -50%); text-align: center; color: var(--xb-red); text-shadow: 0 2px 10px #000; font-size: 13px; font-weight: 700; letter-spacing: 0.3em; white-space: nowrap; }
+.xbf-count b { display: block; font-size: 62px; line-height: 1; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.xbf-iris { position: fixed; inset: 0; background: #020507; opacity: 0; pointer-events: none; z-index: calc(var(--z-menu, 100) - 7); }
+
+/* Everything of the trench gives way while somebody looks through the glass. */
+body.xb-looking :is(.vb-touch-controls, .vb-conquest-hud, .invb, .xb-gauge, .inv-hud, .inv-pings, #ammo, #grenade-count, #weaponname, #grenade-readied, #medkit-inventory, #healthbar, #crosshair, #hitmarker) { visibility: hidden !important; }
+body.xb-looking :is(.vb-touch-controls, .invb, .xb-gauge) * { visibility: hidden !important; pointer-events: none !important; }
+
+.xbf[data-touch="1"] .xbf-hints { display: none; }
+.xbf[data-touch="1"] .xbf-shell { width: auto; min-width: 0; flex: 1; min-height: 48px; padding: 7px 8px; }
+.xbf[data-touch="1"] .xbf-shell kbd { display: none; }
+.xbf[data-touch="1"] .xbf-buttons { display: flex; gap: 10px; pointer-events: none; }
+.xbf-btn {
+  min-width: 118px; min-height: 58px; border-radius: 10px; border: 1px solid rgba(150, 190, 220, 0.4); background: var(--xb-panel); color: #e8f0f6;
+  font: 700 14px/1 var(--font-ui, system-ui, sans-serif); letter-spacing: 0.18em; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent;
+}
+.xbf-btn.is-fire { min-width: 168px; border-color: var(--tone); color: #fff; background: color-mix(in srgb, var(--tone) 34%, rgba(9, 15, 21, 0.86)); }
+.xbf-btn:active { filter: brightness(1.35); }
+@media (max-width: 1100px) { .xbf-shell { width: 178px; } .xbf-shell span { font-size: 8.5px; letter-spacing: 0.04em; } }
+@media (orientation: portrait) and (max-width: 640px) {
+  .xbf-title b { font-size: 14px; }
+  .xbf-read { left: 50%; top: calc(max(20px, env(safe-area-inset-top)) + 58px); transform: translateX(-50%); display: flex; gap: 14px; }
+  .xbf-read b { font-size: 17px; }
+  .xbf-read div { font-size: 9px; letter-spacing: 0.1em; white-space: nowrap; }
+  .xbf-foot { left: 10px; right: 10px; transform: none; justify-items: stretch; }
+  .xbf[data-touch="1"] .xbf-shells { flex-direction: column; gap: 6px; }
+  .xbf[data-touch="1"] .xbf-shell { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
+  .xbf[data-touch="1"] .xbf-shell span { margin: 0; }
+  .xbf[data-touch="1"] .xbf-btn { flex: 1; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .xbf-title { top: 10px; } .xbf-title b { font-size: 13px; }
+  .xbf-read { gap: 8px; left: max(16px, env(safe-area-inset-left)); top: 42%; } .xbf-read b { font-size: 17px; }
+  .xbf[data-touch="1"] .xbf-foot { left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right)); bottom: 12px; transform: none; display: flex; align-items: stretch; justify-content: space-between; }
+  .xbf[data-touch="1"] .xbf-left { display: none; }
+  .xbf[data-touch="1"] .xbf-shell { width: 128px; flex: none; min-height: 50px; }
+  .xbf[data-touch="1"] .xbf-shell b { font-size: 9.5px; letter-spacing: 0.04em; } .xbf[data-touch="1"] .xbf-shell span { font-size: 7.5px; letter-spacing: 0; white-space: normal; }
+  .xbf[data-touch="1"] .xbf-btn { min-width: 92px; min-height: 50px; } .xbf[data-touch="1"] .xbf-btn.is-fire { min-width: 118px; }
+  .xbf-count { top: 30%; } .xbf-count b { font-size: 44px; }
+}

@@ -9,7 +9,7 @@
 // state    { c: percent, n: shells unlocked (bits), w: 1 while she waits for the next wave,
 //            a: [player id, shell, x, z] at the fire control,
 //            s: [serial, shell, x, y, z, fired at, impact at, player id | ''] from the order to the impact }
-// fx       ['x_bertha_ready', shells], ['x_bertha_shell', shell] a new kind of shell,
+// fx       ['x_bertha_ready', shells], ['x_bertha_shell', shell] a new kind of shell, ['x_bertha_lay', serial, shell] the order,
 //          ['x_bertha_hit', serial, shell, x, y, z, axis x, axis z, from, to]   (from, to: the ends of a pit)
 //          ['x_bertha_flung', [unit numbers]], ['x_bertha_turn', ms, [unit numbers]], ['x_bertha_toll', kills, parts, shell]
 import { BERTHA, SHELLS, SHOVEL_WAVE, clampMark, pitAxis, shellIndex } from '../../../../../../shared/invasion/extras/bertha.js';
@@ -79,6 +79,7 @@ export function create(policy) {
     charge = 0; called = false; firedWave = wave(); aim = null; alone = null;
     shot = { serial: ++serial, shell, by: by == null ? null : String(by), x: round1(m.x), y: policy.units.api.groundY(m.x, m.z), z: round1(m.z),
       firedAt: Math.round(now + BERTHA.countMs), hitAt: Math.round(now + BERTHA.countMs + BERTHA.flightMs) };
+    policy.fx.push(['x_bertha_lay', serial, shell]);
     return OK;
   }
 

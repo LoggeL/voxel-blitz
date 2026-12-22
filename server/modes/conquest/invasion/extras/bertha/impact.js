@@ -12,7 +12,7 @@ export const WEAPON = 'bertha_shell';
 export const IMPACT = Object.freeze({
   /** Metres per second of the front, and the most machines it takes in one tick. */
   front: 58, perTick: 9,
-  /** Damage to a machine in the core, and what is left of it at the rim, by shell (before the global combat scale). */
+  /** Damage to a machine in the core, and what is left of it at the rim, by shell (before the global combat scale; the bell has no rim). */
   damage: Object.freeze({ he: 7500, shovel: 6000, bell: 900 }), rim: 0.07,
   /** Bosses lose parts: how many in the core, and at most this share of their health. */
   boss: Object.freeze({ parts: 2, share: 0.16 }),
@@ -20,7 +20,7 @@ export const IMPACT = Object.freeze({
   fling: Object.freeze({ radius: 1.35, out: 17, up: 15, reach: 0.95, gravity: 22, stunMs: 1700 }),
   stunMs: 2600,
   /** Soldiers: worst damage, how far it hurts, how far it throws, and the health it always leaves. */
-  soldier: Object.freeze({ damage: 72, hurts: 17, throws: 25, out: 15, up: 9, leaves: 9 }),
+  soldier: Object.freeze({ damage: 72, hurts: 17, throws: 25, out: 21, up: 11, leaves: 9 }),
   hull: Object.freeze({ damage: 420, reach: 15 }),
   walls: Object.freeze({ he: [15, 2600], shovel: [8, 2600], bell: [5, 500] }),
 });
@@ -81,6 +81,8 @@ export function createImpact(policy, ground) {
     const near = k * thin;
     if (!(near > 0)) return;
     if (isBoss(u)) { boss(u, x, y, z, near, by); return; }
+    // The bell is meant to be heard: it kills only what it falls on.
+    if (shell.id === 'bell' && d > shell.core) return;
     const amount = IMPACT.damage[shell.id] * (IMPACT.rim + (1 - IMPACT.rim) * near ** 1.7);
     if (hurtUnit(ctx, u, amount, by, WEAPON, { point: [x, y, z], from: [x, y, z] })) { run.kills++; return; }
     if (shell.id === 'bell' || !u.alive) return;

@@ -234,6 +234,18 @@ export class RadioTriggers {
       case 'band': if (BAND_CALLS.has(entry[1])) this.say(`band.${entry[1]}`, { key: `band.${entry[1]}`, cooldown: 45000 }); break;
       // [barrage, pattern, side, x, z, shells]: what the shells are about to do, and the way out.
       case 'barrage': this.say(BARRAGES.has(entry[1]) ? `barrage.${entry[1]}` : 'barrage.creep', { key: 'barrage', cooldown: 16000, vars: { side: SIDES[entry[2]] ?? 'east' } }); break;
+      // Extra `bertha`: [.., shells], [.., shell], [.., serial, shell], [.., kills, parts, shell].
+      case 'x_bertha_ready': this.say('bertha.ready', { key: 'bertha.ready', cooldown: 30000 }); break;
+      case 'x_bertha_shell': this.say(entry[1] === 1 ? 'bertha.shell.shovel' : 'bertha.shell.bell', { key: `bertha.shell:${entry[1]}`, cooldown: 60000 }); break;
+      case 'x_bertha_lay':
+        this.queue.drop(e => e.key === 'bertha.ready');
+        this.say('bertha.fire', { key: 'bertha.fire', cooldown: 5000 });
+        break;
+      case 'x_bertha_toll': {
+        const n = entry[1] | 0;
+        this.say(n >= 10 ? 'bertha.toll.many' : n > 0 ? 'bertha.toll.some' : 'bertha.toll.none', { key: 'bertha.toll', cooldown: 5000, vars: n ? { n } : {} });
+        break;
+      }
       case 'reserves': this.say('reserves', { key: 'reserves', cooldown: 60000 }); break;
       case 'ally': this._ally(entry); break;
       default: break;

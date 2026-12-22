@@ -42,6 +42,39 @@ export const LINES = Object.freeze({
     'Their leader is down. Push them while they have no orders.',
     'Leader down. They are lost for a few seconds, hit them now.',
   ]),
+  // Extra `bertha`: the railway gun behind the lines.
+  'bertha.ready': line('info', 71, 15000, [
+    'GRAND BERTHA is loaded. One shell. Whoever has a target, step up to the glass.',
+    'The crew on the ridge reports ready. They ask that you pick something large.',
+    'Bertha is ready. Take your time, she has waited since morning.',
+    'Loaded and greased. Somebody with steady hands to the fire control.',
+  ]),
+  'bertha.shell.shovel': line('info', 57, 25000, [
+    'The crew found the SHOVEL shells. They dig a pit across the lane. Stand elsewhere.',
+    'SHOVEL shells are up on the ridge. For when you want a trench and have no weekend.',
+  ]),
+  'bertha.shell.bell': line('info', 60, 25000, [
+    'They pulled a bell shell out of that ABBOT. It fits Bertha. Nobody asks why.',
+    'New shell on the ridge, property of the Choirmaster. He gets it back point first.',
+  ]),
+  'bertha.fire': line('danger', 90, 2600, [
+    'Stand by for Bertha. Heads down, mouths open.',
+    'Bertha fires in three. Hold on to something that is not a colleague.',
+    'Shot is ordered. Helmets on, windows are no longer a concern.',
+  ]),
+  'bertha.toll.many': line('info', 68, 9000, [
+    '{n} machines. The crew on the ridge is shaking hands.',
+    '{n} of them, one shell. Somebody write that down before the sleeve cools.',
+    'Good effect. {n} machines, and the map needs correcting.',
+  ]),
+  'bertha.toll.some': line('info', 62, 9000, [
+    'Bertha got {n}. The crew says thank you for thinking of them.',
+    '{n} down. They are swabbing her out and asking for more next time.',
+  ]),
+  'bertha.toll.none': line('warn', 62, 9000, [
+    'Bertha hit the countryside. The countryside is gone.',
+    'No machines. The log will say field, hostile, one.',
+  ]),
   'barrage.creep': line('danger', 70, 2500, [
     'Shells out, {side} battery. They are walking them down the lane. Step out of it.',
     'Rolling barrage on the lane. Get off the road, not down it.',
