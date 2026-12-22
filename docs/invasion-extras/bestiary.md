@@ -25,8 +25,9 @@ Zahlen: `shared/invasion/units/<id>.js`, Verhalten `server/modes/conquest/invasi
 - Stirbt es, platzt es: der Rest plus 25 % Zinsen (höchstens 60) liegt am Boden. Kommt es heim, ist die Beute weg.
 - Gegenmittel: Pfeife ab, dann weicht es nicht mehr aus. Beine ab, dann humpelt es (x0,62). Deckel ab, dann verliert es
   bei jedem Schritt Münzen.
-- Keine neue Einnahmequelle: Münzen sind verschobener Nachschub. Neu sind nur die Zinsen, sie liegen unter dem, was ein
-  gewöhnlicher Gegner gleicher Kosten zahlt.
+- Münzen sind verschobener Nachschub, keine Einnahme. Neu sind nur die Zinsen und die 60 für den Abschuss: allein in Welle 5
+  zusammen 87, höchstens 120 (gewöhnliche Gegner zahlen etwa 8 je Kostenpunkt, hier also 80). Dafür kostet jedes entkommene
+  TITHE die ganze Beute.
 
 ## ROSARY
 - 6 Kugeln allein, +1 je weiterem Menschen, höchstens 9. Die vorderste denkt, die anderen laufen in ihrer Spur.
