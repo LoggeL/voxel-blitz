@@ -5,6 +5,7 @@ import { bindingLabel, subscribeKeybindings } from '../keybindings.js';
 import { ConnectionSettings } from './connection-settings.js';
 import { FrameRateSettings } from './frame-rate-settings.js';
 import { GraphicsSettings } from './graphics-settings.js';
+import { dynamicResolution } from '../engine/adaptive-resolution.js';
 import { el, loadPref, loadPrefNum, savePref } from './hud-support.js';
 import { modeLabelFor } from './menu-constants.js';
 import { mapOptionLabel } from './lobby-settings.js';
@@ -277,6 +278,11 @@ export class SettingsController {
 
     const current = el('div', 'vb-pause-nav-current', nav);
     current.textContent = 'SETTINGS';
+    const checkBtn = el('button', 'vb-btn vb-check-open-btn', nav, 'settings-system-check');
+    checkBtn.type = 'button';
+    checkBtn.setAttribute('aria-haspopup', 'dialog');
+    checkBtn.textContent = 'SYSTEM CHECK';
+    checkBtn.addEventListener('click', () => void this._openSystemCheck(checkBtn));
 
     const leaveBtn = el('button', 'vb-btn vb-leave-match-btn', nav, 'settings-leave-btn');
     leaveBtn.type = 'button';
@@ -468,6 +474,7 @@ export class SettingsController {
       resumeBtn,
       respawnBtn,
       leaveBtn,
+      checkBtn,
       adsModeRow: adsMode.row,
       adsModeSelect: adsMode.select,
       adsModeHint: adsMode.hint,
@@ -622,6 +629,8 @@ export class SettingsController {
     }
     this._syncDeviceRows();
     this._syncRespawn();
+    const checkNote = this._systemCheck?.systemCheckNote();
+    if (dom.checkBtn) dom.checkBtn.textContent = checkNote ? `SYSTEM CHECK · ${checkNote}` : 'SYSTEM CHECK';
 
     const summary = this.host.getMatchSummary?.() || {};
     const mode = modeLabelFor(summary.mode, summary.map) || 'LIVE MATCH';
@@ -632,6 +641,26 @@ export class SettingsController {
       const players = Math.max(0, Number(summary.players) || 0);
       dom.matchPlayers.textContent = `${players} PLAYER${players === 1 ? '' : 'S'}`;
     }
+  }
+
+  async _openSystemCheck(opener) {
+    const module = this._systemCheck ??= await import('./system-check.js');
+    module.openSystemCheck({
+      navigation: this.navigation,
+      opener,
+      match: {
+        check: this.connection.check,
+        getNet: () => this.connection.getNet(),
+        getContext: () => this.connection.getContext(),
+        resume: () => this.resume(),
+      },
+      onApply: () => {
+        this.graphics.update();
+        this.frameRate.update(null);
+        const dynamic = document.getElementById('settings-dynamic-resolution');
+        if (dynamic) dynamic.value = dynamicResolution() ? '1' : '0';
+      },
+    });
   }
 
   _respawnAvailable() {

@@ -1,0 +1,11 @@
+High-fidelity UI mockup screenshot of the main menu of a dark, gritty browser voxel shooter called VOXEL BLITZ, 3:2 landscape, crisp readable text, no device frame.
+Existing look that must be kept: near-black blue-grey metal panels (#0b1118) with thin 1px grey-blue borders and small 45 degree cut corners, one small amber corner notch top left, amber #ffb32d as the only accent, headline type is heavy condensed italic Impact in off-white, small labels are uppercase monospace, body text is plain Helvetica in light grey, primary buttons are amber gradient bars with dark italic Impact text, secondary buttons are dark steel with a thin border. Top bar: "VOXEL BLITZ" logo, tabs PLAY, ARMORY, ENEMY CODEX. Background art: dusk foundry with a voxel soldier, burning orange sky.
+The screen shows the new SYSTEM CHECK panel after a finished check. Calm and sparse, a lot of empty space, no charts, no gauges, no icons beyond tiny status dots. Exact content, nothing else:
+small label "SYSTEM CHECK"
+very large headline "YOUR PROCESSOR IS THE LIMIT"
+one sentence "In the worst ten seconds of your last match the game drew 10 FPS. The ping of 5000 ms comes from that too: the line answers in 30 ms."
+three numbered steps, each one line of text, the first and third with a small amber button at the right end: 1 "Set graphics to LOW." button "SET LOW"; 2 "Close other tabs, downloads and programs."; 3 "Cap the game at 30 FPS." button "CAP AT 30"
+five quiet rows of numbers, label left, value right, a coloured word (green ok, amber tight, red too slow): "Graphics  LOW 60+ · MEDIUM 48 · HIGH 21 FPS  tight", "Processor  14 FPS in a big wave  too slow", "Connection  ping 30 ms · 48 Mbit/s  ok", "Server  14% busy  ok", "Last match  22 FPS · worst 10  too slow"
+buttons "COPY REPORT" (amber), "RUN AGAIN" and "CLOSE" (steel)
+one line of small grey text "Nothing is sent. The report stays in this tab until you copy it."
+Layout: a full-screen page in the style of the game's room directory: a slim header band with the background art and the headline, below it two columns, the three steps as a wide list on the left, the five number rows in a narrow panel on the right, buttons at the bottom left.

@@ -28,6 +28,7 @@ import { Input } from './engine/input.js';
 import { HUD } from './ui/hud.js';
 import { bastionEventBanner } from './ui/bastion-hud.js';
 import { displaySettings } from './ui/display-settings.js';
+import { matchRecorder } from './diagnostics/match-recorder.js';
 import { DEPLOYABLE_ART, MAP_LABELS, weaponImagePath } from './ui/hud-support.js';
 import { mapAtmosphere } from './engine/map-atmosphere.js';
 import { GrenadePouchSessionController, WeaponWheelController } from './session/weapon-wheel-controller.js';
@@ -854,7 +855,7 @@ class Game {
     if (!net.isOpen()) return this.session.handleDisconnect();
 
     complete({
-      activateLive: () => { this.running = true; joinMark('running'); this.clock.start(); this.frameRate.reset(); this.resolution.reset(); renderAssetStatus(); },
+      activateLive: () => { this.running = true; joinMark('running'); this.clock.start(); this.frameRate.reset(); this.resolution.reset(); matchRecorder.begin(); renderAssetStatus(); },
       flushQueuedSnapshots: () => {
         if (welcome.gameMode === 'conquest') {
           this.effects.impacts.breaks.enableFragments(graphics.tier);
@@ -2006,7 +2007,10 @@ class Game {
     } else if (renderFrame) this.post.render(this.worldview.scene, this.camera, this._postFrame);
     const cpuEnd = performance.now();
     const frameStats = this.frameRate.end(cpuEnd - cpuStart, renderFrame ? cpuEnd - renderStart : 0);
-    if (renderFrame) this._lastCpuSeconds = (cpuEnd - cpuStart) / 1000;
+    if (renderFrame) {
+      this._lastCpuSeconds = (cpuEnd - cpuStart) / 1000;
+      matchRecorder.frame(frameAt, cpuEnd - cpuStart, this.net?.networkStats, this.frameRate.targetFps, this.loadGovernor?.snapshot);
+    }
     if (frameStats.ready) frameStats.renderScale = this._renderScale;
     this.hud.setTelemetry(frameDt, this.net?.networkStats, now, frameStats);
   }

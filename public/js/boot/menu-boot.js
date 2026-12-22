@@ -8,7 +8,7 @@ import { loadingScreen, formatBytes } from '../ui/loading-screen.js';
 import { AssetScheduler } from './asset-scheduler.js';
 import { loadCssChunk } from './asset-url.js';
 import { getBootstrap } from './bootstrap.js';
-import { buildTrainingCard, buildMenuShell, setMenuBackdrop } from '../ui/menu-chrome.js';
+import { buildSystemCheckEntry, buildTrainingCard, buildMenuShell, setMenuBackdrop } from '../ui/menu-chrome.js';
 import { MenuHistory } from '../ui/menu-history.js';
 import { addMenuIcon } from '../ui/menu-icons.js';
 import { musicVolume } from '../audio/music-volume.js';
@@ -119,6 +119,7 @@ export function startMenuBoot() {
   codexLink.setAttribute('aria-label', 'Enemy codex');
   el('span', 'vb-nav-wide', codexLink).textContent = 'ENEMY';
   el('span', '', codexLink).textContent = 'CODEX';
+  buildSystemCheckEntry(navigation, menuHistory);
 
   rail.insertBefore(navigation, rail.querySelector('.vb-music-control'));
   const accountNav = el('div', 'vb-main-account-nav', rail);

@@ -3,7 +3,7 @@
 //   1. Content-hashed static asset manifest (dist/assets/asset-manifest.<hash>.js)
 //   2. Split & minified CSS bundles with ?h=<10-hex> asset URL rewriting
 //   3. Immutable vendor chunks (Three.js, GLTFLoader, BufferGeometryUtils, qrcode)
-//   4. Standalone bundled Web Workers (frontier-meta-worker, voxel-light-worker)
+//   4. Standalone bundled Web Workers (frontier-meta-worker, voxel-light-worker, link-worker)
 //   5. Code-split ESM app bundle from public/js/boot.js
 //   6. Production dist/index.html with minimal critical preloads & bootstrap fetch
 //   7. Brotli quality 11 + gzip level 9 precompression + index.json (incremental)
@@ -407,13 +407,14 @@ function createSharedAliasPlugin() {
 }
 
 /**
- * Step 3b: Standalone bundled Web Workers (frontier-meta-worker, voxel-light-worker).
+ * Step 3b: Standalone bundled Web Workers (frontier-meta-worker, voxel-light-worker, link-worker).
  */
 async function buildWorkers() {
   const sharedPlugin = createSharedAliasPlugin();
   const specs = [
     { key: 'frontierMeta', name: 'frontier-meta-worker', entry: path.join(PUBLIC_DIR, 'js', 'engine', 'frontier-meta-worker.js') },
     { key: 'voxelLight', name: 'voxel-light-worker', entry: path.join(PUBLIC_DIR, 'js', 'engine', 'voxel-light-worker.js') },
+    { key: 'linkProbe', name: 'link-worker', entry: path.join(PUBLIC_DIR, 'js', 'diagnostics', 'link-worker.js') },
   ];
 
   const built = await Promise.all(specs.map(async (spec) => {
@@ -457,6 +458,7 @@ function createImportMetaUrlPlugin() {
   const WORKER_REWRITES = new Map([
     ['/js/engine/frontier-meta-worker.js', "(typeof globalThis!=='undefined'&&globalThis.__VB_WORKERS__&&globalThis.__VB_WORKERS__.frontierMeta)||'/js/engine/frontier-meta-worker.js'"],
     ['/js/engine/voxel-light-worker.js', "(typeof globalThis!=='undefined'&&globalThis.__VB_WORKERS__&&globalThis.__VB_WORKERS__.voxelLight)||'/js/engine/voxel-light-worker.js'"],
+    ['/js/diagnostics/link-worker.js', "(typeof globalThis!=='undefined'&&globalThis.__VB_WORKERS__&&globalThis.__VB_WORKERS__.linkProbe)||'/js/diagnostics/link-worker.js'"],
   ]);
 
   const NEW_URL_RE = /new\s+URL\(\s*(?:'(\.\.?\/[^']*)'|"(\.\.?\/[^"]*)"|`(\.\.?\/[^`]*)`)\s*,\s*import\.meta\.url\s*\)/g;

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import WebSocket from 'ws';
 import { ConnectionDiagnostics, connectionFindings, formatConnectionReport, summarize } from '../public/js/engine/connection-diagnostics.js';
-import { TickTiming } from '../server/diagnostics.js';
+import { ServerDiagnostics, TickTiming } from '../server/diagnostics.js';
 import { NetClient } from '../public/js/engine/netclient.js';
 import { ConnectionSettings } from '../public/js/ui/connection-settings.js';
 import { startServer, stopServer } from './lib/server-process.mjs';
@@ -242,6 +242,16 @@ try {
   });
   assert.equal(normal.server, null, 'extra telemetry stops with the check');
   assert.equal(check.start(net), true);
+  // The SYSTEM CHECK's probe: a tiny constant reply with the server's own load, and a hard limit for everybody together.
+  const ping = await fetch(`http://127.0.0.1:${port}/api/ping`);
+  const load = await ping.text();
+  assert.equal(ping.status, 200);
+  assert.ok(load.length < 60 && Number.isFinite(JSON.parse(load).busy), load);
+  const diagnostics = new ServerDiagnostics();
+  const statuses = [];
+  for (let i = 0; i < 600; i++) diagnostics.answerPing({ writeHead: status => statuses.push(status), end() {} });
+  diagnostics.dispose();
+  assert.ok(statuses[0] === 200 && statuses.at(-1) === 429, 'the probe is rate limited');
   net.close();
   assert.equal(check.report.reason, 'disconnected', 'a real NetClient close saves a partial report');
   assert.equal(check.running, false);

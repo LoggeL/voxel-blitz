@@ -73,6 +73,19 @@ export function buildTrainingCard(deployment) {
   return trainingButton;
 }
 
+/** SYSTEM CHECK in the main navigation, for the boot shell and the rebuilt menu. The panel loads on the first click. */
+export function buildSystemCheckEntry(navigation, menuHistory) {
+  const button = el('button', 'vb-main-nav-button vb-main-nav-check', navigation, 'system-check-open');
+  button.type = 'button';
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.setAttribute('aria-label', 'System check');
+  el('span', 'vb-nav-wide', button).textContent = 'SYSTEM';
+  el('span', '', button).textContent = 'CHECK';
+  button.addEventListener('click', () => {
+    void import('./system-check.js').then(({ openSystemCheck }) => openSystemCheck({ navigation: menuHistory, opener: button }));
+  });
+}
+
 function buildBrandRail(parent, { context = 'DEPLOYMENT', titleId = '' } = {}) {
   const rail = el('aside', 'vb-brand-rail', parent);
   rail.setAttribute('aria-label', 'Voxel Blitz');
@@ -87,7 +100,7 @@ function buildBrandRail(parent, { context = 'DEPLOYMENT', titleId = '' } = {}) {
 
 // Prefer inline <meta name="vb-build">, then bootstrap payload, then /api/version.
 let buildLabel = null;
-function fetchBuildLabel() {
+export function fetchBuildLabel() {
   if (buildLabel) return buildLabel;
   const inline = readInlineBuildInfo();
   if (typeof inline?.label === 'string') {

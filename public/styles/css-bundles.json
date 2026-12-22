@@ -42,6 +42,9 @@
       "styles/conquest-radar.css",
       "styles/chaos.css",
       "styles/ttt.css"
+    ],
+    "check": [
+      "styles/system-check.css"
     ]
   }
 }

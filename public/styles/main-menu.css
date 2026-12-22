@@ -42,6 +42,7 @@
 #menu .vb-menu-primary :is(#play-btn,#invasion-btn,.vb-browse-btn) { min-height: 74px; padding: 12px 28px 28px 46px; font: italic 500 clamp(24px,2.15vw,34px)/1 Impact,'Arial Black',sans-serif; letter-spacing: .025em; }
 #menu .vb-menu-primary #play-btn { color: #171109; border-color: #ffe298; background: linear-gradient(115deg,#ffd372,#ffac21 55%,#dc830f); box-shadow: inset 0 0 0 2px #ffedb24d; }
 #menu .vb-main-nav-codex { order: 1; gap: .45em; text-decoration: none; }
+#menu .vb-main-nav-check { order: 2; gap: .45em; }
 #menu .vb-menu-primary .vb-action-hint { position: absolute; bottom: 13px; left: 44px; right: 20px; margin: 0; text-align: center; font: 500 8px/1.2 Arial,sans-serif; letter-spacing: .04em; color: #c9d1d6; white-space: nowrap; pointer-events: none; }
 #menu .vb-menu-primary .vb-quick-box .vb-action-hint { color: #34220c; font-weight: 700; }
 #menu .vb-menu-primary :is(.vb-quick-box,.vb-create-box)::after { display: none; }
@@ -108,7 +109,7 @@
   #menu .vb-invasion-box .vb-action-icon { top: 13px; height: 30px; }
 }
 @media (max-width: 1050px) {
-  #menu .vb-main-nav-codex .vb-nav-wide { display: none; }
+  #menu :is(.vb-main-nav-codex, .vb-main-nav-check) .vb-nav-wide { display: none; }
 }
 @media (max-width: 1050px) and (min-width: 761px) {
   #menu .vb-brand-rail { gap: 16px; }
@@ -120,8 +121,8 @@
   #menu { background-position: 65% top; background-attachment: fixed; }
   #menu .vb-brand-rail { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; padding: 12px 16px; }
   #menu .vb-brand-lockup { font-size: 22px; }
-  #menu .vb-main-nav { grid-column: 1; grid-row: 2; gap: 18px; }
-  #menu .vb-main-nav-current, #menu .vb-main-nav-button { font-size: 10px; }
+  #menu .vb-main-nav { grid-column: 1; grid-row: 2; gap: 10px; }
+  #menu .vb-main-nav-current, #menu .vb-main-nav-button { padding: 0 2px; font-size: 10px; }
   #menu .vb-main-account-nav { grid-column: 2; grid-row: 1; }
   #menu .vb-main-account-nav .vb-main-nav-button { min-height: 32px; min-width: 72px; }
   #menu .vb-brand-rail > .vb-music-control { grid-column: 2; grid-row: 2; width: 116px; min-width: 116px; padding: 2px 0; font-size: 8px; }
@@ -142,7 +143,8 @@
 @media (prefers-reduced-motion: reduce) { #menu .vb-menu-primary .vb-btn { transition: none; } }
 @media (max-width: 360px) {
   #menu .vb-brand-rail { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
-  #menu .vb-main-nav { gap: 8px; }
+  #menu .vb-main-nav { gap: 7px; }
+  #menu :is(.vb-main-nav-current, .vb-main-nav-button) { letter-spacing: .02em; }
   #menu .vb-brand-rail > .vb-music-control { width: 100px; min-width: 100px; }
 }
 
