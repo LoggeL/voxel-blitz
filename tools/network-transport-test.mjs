@@ -99,8 +99,9 @@ try {
         const owner = [...OWNER_ONLY_FIELDS].filter(key => Object.hasOwn(row, key));
         // The extra input acknowledgement is sparse: it exists only while
         // QUARRY is carrying a real block. Its material is public either way.
+        // `ride` is there only for a soldier on a moving deck.
         const expected = row.id === selfId
-          ? [...OWNER_ONLY_FIELDS].filter(key => key !== 'quarryInputSeq' || row.quarryBlock)
+          ? [...OWNER_ONLY_FIELDS].filter(key => (key !== 'quarryInputSeq' || row.quarryBlock) && (key !== 'ride' || row.ride))
           : [];
         assert.deepEqual(owner, expected,
           `snapshot ${tick.now}: owner-only fields ride only the recipient's own row (${row.id})`);
