@@ -194,6 +194,7 @@ export class Director {
     this.ready.clear();
     this.policy.lines?.onBuildStart?.();
     this.policy.fx.push(['wave', this.wave + 1, 'build']);
+    this.policy.extras?.call('onWave', this.wave + 1, 'build');
   }
 
   _assault(now) {
@@ -216,6 +217,7 @@ export class Director {
     this.lastAlive = -1;
     this.activeAt = this.hitAt = now;
     this.policy.fx.push(['wave', this.wave, 'assault']);
+    this.policy.extras?.call('onWave', this.wave, 'assault');
     this.pushLeft = 0;
     this._startPush(0, now);
   }

@@ -27,6 +27,7 @@
  *   support/index.js   support calls: targeting and `call` fx
  *   hud/index.js       wave / line / supply / boss HUD layer
  *   audio.js           Invasion sound
+ *   extras/<id>/       self-contained pieces of content, state in ctx.state.x.<id>
  *
  * CTX (one object per match, shared by all modules; getters read the live game)
  *   ctx.app            the Game instance (escape hatch; prefer the fields below)
@@ -51,7 +52,7 @@
  *   ctx.cameraShake    CameraShake, may be null
  *   ctx.sfx            the shared audio engine (public/js/audio/sfx.js)
  *   ctx.far            burst / tracer pools of fx/ambience.js on its own `clock` (kinds FLAK FLASH KILL PUFF, CHOIR SHELL)
- *   ctx.sound(name, pos, options)   one recipe of audio/synth.js at a point (audio.js; null without audio)
+ *   ctx.sound(name, pos, options)   one recipe of audio/synth.js or audio/extras/ at a point (pos null: in the head) (audio.js; null without audio)
  *   ctx.hud            the game HUD (app.hud)
  *   ctx.player         LocalPlayer (physics, view, shotYaw / shotPitch, alive)
  *   ctx.input          Input: setBuildMode / consumePlaceRequest / consumeBuildRotate /
@@ -95,12 +96,13 @@ import * as unitDamage from './fx/unit-damage.js';
 import * as weakpoints from './fx/weakpoints.js';
 import * as forcefield from './fx/forcefield.js';
 import * as leaders from './fx/leaders.js';
+import { EXTRA_MODULES } from './extras/index.js';
 
 // The router is first: it installs ctx.fx for the others.
 const MODULES = [
   ['router', router], ['finale', finale], ['weakpoints', weakpoints], ['unit-damage', unitDamage], ['forcefield', forcefield], ['leaders', leaders], ['structures', structures], ['defences', defences], ['destruction', destruction],
   ['build', build], ['support', support], ['hud', hud], ['audio', audio],
-  ['wardamage', wardamage], ['outposts', outposts], ['droppods', droppods], ['battlefires', battlefires], ['sky', sky], ['boss-intro', bossIntro], ['ambience', ambience], ['incoming', incoming], ['pickups', pickups], ['titan-weight', titanWeight], ['radio', radio], ['tutorial', tutorial], ['report', report],
+  ['wardamage', wardamage], ['outposts', outposts], ['droppods', droppods], ['battlefires', battlefires], ['sky', sky], ['boss-intro', bossIntro], ['ambience', ambience], ['incoming', incoming], ['pickups', pickups], ['titan-weight', titanWeight], ...EXTRA_MODULES, ['radio', radio], ['tutorial', tutorial], ['report', report],
 ];
 
 function groundAt(x, y, z) {

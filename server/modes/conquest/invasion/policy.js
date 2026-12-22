@@ -11,6 +11,7 @@ import { createAllies } from './allies.js';
 import { createDestruction } from './destruction.js';
 import { createDropPods } from './droppods.js';
 import { createEmplacements } from './emplacements.js';
+import { createExtras } from './extras/index.js';
 import { createMasonry } from './masonry.js';
 import { createOutposts } from './outposts.js';
 import { createWarDamage } from './wardamage.js';
@@ -112,6 +113,7 @@ export class InvasionPolicy extends ConquestPolicy {
     this.setpieces = createSetPieces(this);
     this.emplacements = createEmplacements(this);
     this.units.api.masonry = createMasonry(this);
+    this.extras = createExtras(this);
     this._resetInvasion();
   }
 
@@ -169,6 +171,7 @@ export class InvasionPolicy extends ConquestPolicy {
     /** Name of a soldier who left while dead -> the respawn time they still owe (gateDeploy). */
     this._respawnOwed = new Map();
     this.lines.reset(this.layout);
+    this.extras?.call('reset');
   }
 
   /** The flags mirror the lines (markers, minimap, deploy screen, vehicle pads). */
@@ -432,6 +435,7 @@ export class InvasionPolicy extends ConquestPolicy {
     this.pickups.tick(seconds);
     this.setpieces.tick(seconds);
     this.emplacements.tick();
+    this.extras.call('tick', seconds);
     this.upgrades.tick();
     this.roles.tick(now, dt);
     this.flagCaches.tick(now);
@@ -444,10 +448,11 @@ export class InvasionPolicy extends ConquestPolicy {
   }
 
   _onWaveCleared() {
+    this.extras.call('onWaveCleared', this.waves.wave, this.waves.lastWaveHeld);
     const paid = this.economy.onWaveCleared(this.waves.wave, {
       scale: teamScale(this.humanCount(), this.allyCount()), held: this.waves.lastWaveHeld });
     this.fx.push(['supply', paid, 'wave']);
-    if (this.waves.wave >= INVASION_RULES.waves) {
+    if (this.waves.wave >= INVASION_RULES.waves && !this.extras.any('onVictory', this.waves.wave)) {
       this.waves.finish('victory');
       this._finishMatch(DEFENDER_TEAM);
     }
@@ -473,7 +478,10 @@ export class InvasionPolicy extends ConquestPolicy {
     // A deploy screen left to time out re-deploys at the front, not at the rear line chosen in an earlier life.
     const last = victim?.bot || victim?.unitBody ? null : this.deploy.state(String(victim?.id)).lastValid;
     if (last) last.spawn = 'hq';
-    if (!victim?.unitBody && victim?.id !== undefined && this.phase === 'live') this.waves.onSoldierLost(this.now);
+    if (!victim?.unitBody && victim?.id !== undefined && this.phase === 'live') {
+      this.waves.onSoldierLost(this.now);
+      this.extras.call('onSoldierDown', victim, killer, context);
+    }
     // Score, ribbons and revive bookkeeping know soldiers only.
     return super.onPlayerDeath(victim, killer?.unitBody ? null : killer, context);
   }
@@ -553,6 +561,7 @@ export class InvasionPolicy extends ConquestPolicy {
     if (this.phase !== 'live') return { ok: false, reason: 'phase' };
     if (action.type === 'debug') return this._debug(action, player);
     if (action.type === 'ready') return { ok: this.waves.markReady(player.id), reason: 'phase' };
+    if (action.type === 'x') return this.extras.onAction(player, action);
     if (player.state !== 'alive') return { ok: false, reason: 'dead' };
     switch (action.type) {
       case 'build': {
@@ -674,6 +683,8 @@ export class InvasionPolicy extends ConquestPolicy {
         if (!Number.isFinite(x) || !Number.isFinite(z)) return { ok: false, reason: 'arg' };
         return { ok: !!this.units.spawn(type, x, this.units.api.groundY(x, z), z, { force: true, elite: true }), reason: 'spawn' };
       }
+      // x:<extra>[_<arg>...]: that extra's own debug command (extras/index.js).
+      case 'x': return this.extras.debug(action.arg, player);
       case 'wave': return { ok: this.waves.jump(Math.trunc(n), now), reason: 'arg' };
       case 'skip': return { ok: this.waves.skip(now), reason: 'phase' };
       case 'spawn': {
@@ -736,6 +747,8 @@ export class InvasionPolicy extends ConquestPolicy {
         ...(rows ? { structures: rows } : {}),
         // What "rebuild all" would cost and put back: { cost, patches, rows: [[kind, x, y, z, facing]] }.
         ...(plans ? { rebuild: plans } : {}),
+        // State of the extras: x.<id> (extras/index.js).
+        ...this.extras.snapshot(),
       },
     };
   }

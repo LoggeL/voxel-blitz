@@ -125,6 +125,7 @@ export class UnitSystem {
     this._call(u, 'spawn', u, u.api);
     if (elite) callElite(this, u, 'spawn', u, u.api);
     this.squads.onSpawn(u);
+    this.policy.extras?.call('onUnitSpawn', u, opts);
     return u;
   }
 
@@ -252,6 +253,7 @@ export class UnitSystem {
       if (Number.isFinite(elite)) value = Math.max(0, elite);
       info.amount = value;
     }
+    if (this.policy.extras) info.amount = value = Math.max(0, this.policy.extras.fold('onUnitDamage', value, u, info));
     this.squads.onHurt(u, info, value);
     // Rides the hit event as `uf` (shared/invasion/hit-fx.js; client: invasion/fx/weakpoints.js).
     const unitFx = unitHitFx({ weak: !!zone?.weak, part: part >= 0, bullet: !explosive && cls !== 'fire', blocked, value, amount: hit.amount });
@@ -261,6 +263,7 @@ export class UnitSystem {
         u.parts |= 1 << part;
         if (info.attacker && !info.attacker.unitBody) u.data._credit = { attacker: info.attacker, weapon: info.weapon };
         this._call(u, 'onPartDestroyed', u, zone.id, u.api);
+        this.policy.extras?.call('onPartDestroyed', u, zone.id, info);
         if (zone.stagger > 0) this.api.stagger(u, zone.stagger);
         if (zone.slow > 0) this.api.speedMul(u, `part:${zone.id}`, zone.slow);
       }
@@ -307,6 +310,7 @@ export class UnitSystem {
       if (u.elite) callElite(this, u, 'death', u, u.api, u.lastHit);
     }
     this.policy.onUnitDead?.(u, { silent, killer, weapon });
+    this.policy.extras?.call('onUnitDead', u, { silent, killer, weapon });
     return true;
   }
 

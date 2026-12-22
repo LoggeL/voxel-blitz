@@ -17,7 +17,10 @@ import { UnitSounds } from './audio/units.js';
 import { ChoirDrone } from './audio/choir.js';
 import { Cues } from './audio/cues.js';
 import { WarSounds } from './audio/war.js';
-import * as recipes from './audio/synth.js';
+import * as synth from './audio/synth.js';
+import { EXTRA_SOUNDS } from './audio/extras/index.js';
+
+const recipes = { ...synth, ...EXTRA_SOUNDS };
 
 export function create(ctx) {
   const mixer = new Mixer({
@@ -28,7 +31,7 @@ export function create(ctx) {
   const choir = new ChoirDrone(mixer);
   const cues = new Cues(ctx, mixer);
   const war = new WarSounds(ctx, mixer);
-  /** One sound of audio/synth.js at `pos` for the fx modules: ctx.sound(name, [x, y, z], { args, gain, ref, max, priority, cat, delay }). */
+  /** One sound of audio/synth.js or audio/extras/ at `pos` for the fx modules: ctx.sound(name, [x, y, z], { args, gain, ref, max, priority, cat, delay }). */
   ctx.sound = (name, pos, { args = [], gain = 0.6, ref = 7, max = 90, priority = 0.8, cat = 'structure', ...rest } = {}) => (
     mixer.ready() && recipes[name] ? mixer.play(recipes[name](...args), { cat, pos, gain, ref, max, priority, travel: true, ...rest }) : null);
   return {

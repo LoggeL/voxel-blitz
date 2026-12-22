@@ -8,14 +8,16 @@
 //   inv:mod:<structureId>:<1|2>  mount a field module on a gun (tower-mods.js)
 //   inv:rebuild                 repair and rebuild the front line (build phase)
 //   inv:call:<callId>:<x>:<y>:<z>:<yaw256>
+//   inv:x:<extra>:<verb>[:<arg>...]   an action of one extra, at most five arguments (server/modes/conquest/invasion/extras/)
 //   inv:debug:<command>[:<arg>]
 
 const MAX_LENGTH = 96;
 const WORD = /^[a-z][a-z0-9_]{0,31}$/;
 const ID = /^[\w-]{1,48}$/;
+const ARG = /^[\w.-]{1,24}$/;
 const INT = /^-?\d{1,5}$/;
 
-export const INVASION_DEBUG_COMMANDS = Object.freeze(['rocket', 'wreck', 'wave', 'skip', 'spawn', 'supply', 'line', 'killall', 'tp', 'god', 'spawnat', 'elite', 'build', 'push', 'lose', 'pod', 'blow', 'stray', 'barrage']);
+export const INVASION_DEBUG_COMMANDS = Object.freeze(['rocket', 'wreck', 'wave', 'skip', 'spawn', 'supply', 'line', 'killall', 'tp', 'god', 'spawnat', 'elite', 'build', 'push', 'lose', 'pod', 'blow', 'stray', 'barrage', 'x']);
 
 const int = text => (INT.test(text) ? Number(text) : null);
 
@@ -45,9 +47,12 @@ export function parseInvasionAction(raw) {
       if ([x, y, z, yaw].some(n => n === null || n < 0) || yaw > 255) return null;
       return { type, id: rest[0], x, y, z, yaw };
     }
+    case 'x':
+      return rest.length >= 2 && rest.length <= 7 && WORD.test(rest[0]) && WORD.test(rest[1]) && rest.slice(2).every(arg => ARG.test(arg))
+        ? { type, id: rest[0], verb: rest[1], args: rest.slice(2) } : null;
     case 'debug': {
       if (rest.length < 1 || rest.length > 2 || !INVASION_DEBUG_COMMANDS.includes(rest[0])) return null;
-      if (rest.length === 2 && !/^[\w-]{1,32}$/.test(rest[1])) return null;
+      if (rest.length === 2 && !/^[\w-]{1,48}$/.test(rest[1])) return null;
       return { type, command: rest[0], arg: rest.length === 2 ? rest[1] : null };
     }
     default:
@@ -66,6 +71,7 @@ export function formatInvasionAction(action) {
     case 'sell': return `inv:sell:${action.id}`;
     case 'mod': return `inv:mod:${action.id}:${action.slot}`;
     case 'call': return `inv:call:${action.id}:${n(action.x)}:${n(action.y)}:${n(action.z)}:${n(action.yaw ?? 0) & 255}`;
+    case 'x': return `inv:x:${[action.id, action.verb, ...(action.args ?? [])].join(':')}`;
     case 'debug': return `inv:debug:${action.command}${action.arg != null && action.arg !== '' ? `:${action.arg}` : ''}`;
     default: return null;
   }
