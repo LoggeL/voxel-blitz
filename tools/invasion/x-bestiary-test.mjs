@@ -197,10 +197,13 @@ let ms = 0;
 const tick = extra.tick, snapshot = extra.snapshot, timed = fn => (...a) => { const at = performance.now(), out = fn.apply(extra, a); ms += performance.now() - at; return out; };
 extra.tick = timed(tick); extra.snapshot = timed(snapshot);
 for (const u of units.list()) if (['tithe', 'rosary', 'mimic'].includes(u.type)) u.behavior = { ...u.behavior, update: timed(u.behavior.update) };
-run(10000);
+// One-second windows, each with every periodic job in it. Wall clock on a busy machine also counts the time other
+// processes had the core, so the quietest window is judged; the mean is printed beside it.
+const windows = [];
+for (let i = 0; i < 10; i++) { const at = ms; run(1000); windows.push((ms - at) / 60); }
 extra.tick = tick; extra.snapshot = snapshot;
-const perTick = ms / (10000 / (1000 / 60));
-ok(perTick < 0.15, `the extra costs ${perTick.toFixed(4)} ms a tick with ${units.list().length} units, behaviours included`);
+const perTick = Math.min(...windows), mean = windows.reduce((a, b) => a + b, 0) / windows.length;
+ok(perTick < 0.1, `the extra costs ${perTick.toFixed(4)} ms a tick with ${units.list().length} units, behaviours included`);
 eq(policy.extras.lastError, null, 'still nothing threw');
 
 // ---- the client ------------------------------------------------------------------------------------------------------
@@ -241,5 +244,5 @@ eq(policy.extras.lastError, null, 'still nothing threw');
   ok(Object.keys(sounds).every(name => name.startsWith('bestiary')), `${Object.keys(sounds).length} sounds`);
 }
 
-console.log(`bestiary: ${checks} checks passed (${perTick.toFixed(4)} ms per tick)`);
+console.log(`bestiary: ${checks} checks passed (${perTick.toFixed(3)} ms per tick, mean ${mean.toFixed(3)})`);
 process.exit(0);

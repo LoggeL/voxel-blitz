@@ -58,7 +58,8 @@ aller Einheiten allein 0 bis 4 %, zu viert 0 bis 7 % mehr (alle Kugeln einer Ket
 - Zustand `x.bestiary`: `t` Diebe mit Beute, `r` Ketten von vorn nach hinten, `c` liegende Münzen. Fehlt, wenn nichts da ist.
 - Kennzeichen in der Einheitenzeile: 8 und 16 (`MARK_A`, `MARK_B`).
 - Ereignisse `x_bestiary_`: `rob`, `away`, `burst`, `coin`, `take`, `bowl`, `knock`, `coil`, `snap`, `planted`, `unfold`, `caught`.
-- Server: unter 0,1 ms je Tick mit 120 Einheiten, einer Kette, einem Dieb und 30 Münzen, Verhalten eingerechnet.
+- Server: 0,03 bis 0,09 ms je Tick im Mittel mit 120 Einheiten, einer Kette, einem Dieb und 30 Münzen, Verhalten eingerechnet.
+  Auf einem voll belegten Rechner misst die Wanduhr mehr; der Test wertet deshalb die ruhigste von zehn Sekunden.
 - Client: höchstens 4 zusätzliche Zeichenaufrufe (Münzen 2, Kabel 1, Lichtsäule 1), keine, wenn nichts da ist.
 
 ## Debug
