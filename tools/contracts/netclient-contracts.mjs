@@ -219,6 +219,8 @@ export async function runNetClientContracts(ok, installGlobals) {
         cancelMedkit: false,
         // Presentation age reported before any RTT sample: the default buffer.
         viewAge: 40,
+        // No tick read yet on this socket.
+        ack: 0,
         throwGrenade: true,
         grenadeCharge: 0.625,
         // Clamped to the last pouch slot (GRENADE_TYPE_IDS.length - 1).

@@ -4,8 +4,6 @@ const DEFAULT_TICK_RATE = 60;
 const ARRIVAL_HISTORY = 48;
 const PING_HISTORY = 60;
 const MAX_CLOCK_ADJUST_PER_TICK_MS = 2;
-/** The 60 Hz step the per-packet smoothing below was tuned for. */
-const STEP_MS = 1000 / DEFAULT_TICK_RATE;
 /** A room that runs slower than real time: this far behind the page clock for this many packets in a row. */
 const SLOW_ROOM_LAG_MS = 90;
 const SLOW_ROOM_PACKETS = 12;
@@ -146,7 +144,6 @@ export class NetworkTiming {
    * An overloaded room falls behind by more than 2 ms per packet, for good: the
    * page clock would run seconds ahead of the newest snapshot. A lag that lasts
    * lifts the limit; a single late packet does not.
-   * Rates are per 60 Hz step: a packet that covers three steps corrects three times.
    */
   mapServerTime(serverAtMs, arrivalAtMs) {
     if (!Number.isFinite(serverAtMs) || !Number.isFinite(arrivalAtMs)) return arrivalAtMs;
@@ -158,12 +155,11 @@ export class NetworkTiming {
       this._lagging = 0;
     } else {
       const error = sampledOffset - this._serverClockOffsetMs;
-      const steps = clamp((serverAtMs - this._lastServerTimeMs) / STEP_MS, 1, 6);
       this._lagging = error > SLOW_ROOM_LAG_MS ? this._lagging + 1 : 0;
       const correction = clamp(
-        error * 0.08 * steps,
-        -MAX_CLOCK_ADJUST_PER_TICK_MS * steps,
-        this._lagging >= SLOW_ROOM_PACKETS ? Infinity : MAX_CLOCK_ADJUST_PER_TICK_MS * steps,
+        error * 0.08,
+        -MAX_CLOCK_ADJUST_PER_TICK_MS,
+        this._lagging >= SLOW_ROOM_PACKETS ? Infinity : MAX_CLOCK_ADJUST_PER_TICK_MS,
       );
       this._serverClockOffsetMs += correction;
     }
