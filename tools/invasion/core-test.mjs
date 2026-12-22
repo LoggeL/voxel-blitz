@@ -327,6 +327,8 @@ let shooter;
   w.policy.waves.jump(INVASION_RULES.waves, w.game.now);
   w.policy.waves.queue = [];
   w.run(300);
+  w.policy.invasionAction(w.game.entities.get('v1'), { type: 'x', id: 'encore', verb: 'vote', args: ['home'] });
+  w.run(1700);
   eq([w.policy.phase, w.policy.matchWinner, w.policy.waves.phase], ['post', 'alpha', 'victory'], 'clearing wave 12 wins');
   const d = fixture();
   d.run(100);
