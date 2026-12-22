@@ -1085,7 +1085,7 @@ bodies, gore and everything else keep their delayed, ordered presentation.
 Each room serializes a tick snapshot once and hands the same string to every
 member, so broadcast cost grows with room size instead of its square. The
 server offers `permessage-deflate` with context takeover for frames above
-1 KB: consecutive snapshots repeat almost every byte, so a 16-player tick
+300 bytes: consecutive snapshots repeat almost every byte, so a 16-player tick
 shrinks from about 20 KB to roughly 1.3 KB on the wire (1.2 MB/s to under
 80 KB/s per member at 60 Hz). That headroom is what keeps home and mobile links from
 queueing snapshots behind each other, which players otherwise see as rising

@@ -35,9 +35,10 @@ const ON_DEMAND_BATTLEFIELDS = Object.freeze(['longwatch']);
 // Consecutive snapshots repeat almost every byte, so a per-connection deflate
 // context (window >= one full 20 kB snapshot) shrinks them 20-40x. Less data on
 // the wire keeps home and mobile uplinks free of queueing delay, which is what
-// players see as ping. Small frames (pings, lobby state) skip zlib entirely.
+// players see as ping. Diffs between ticks (snapshot.js) are often under 1 kB and
+// still shrink to a third. Small frames (pings) skip zlib entirely.
 const COMPRESSION = {
-  threshold: 1024,
+  threshold: 300,
   serverNoContextTakeover: false,
   clientNoContextTakeover: false,
   serverMaxWindowBits: 15,
@@ -122,13 +123,15 @@ async function main() {
   // text differs only in its own row, which keeps the owner-only fields
   // stripped from everyone else's (snapshot.js OWNER_ONLY_FIELDS).
   const payloadCache = new WeakMap();
+  const IN_FULL = {};
 
   function tickText(c, tick) {
     const before = c.tickDiffs ? c.lastTick ?? null : null;
     let variants = payloadCache.get(tick);
-    if (!variants) payloadCache.set(tick, variants = new Map());
-    let serialized = variants.get(before);
-    if (!serialized) variants.set(before, serialized = serializeTick(tick, before));
+    // Weak here too, or every tick would keep the one before it alive.
+    if (!variants) payloadCache.set(tick, variants = new WeakMap());
+    let serialized = variants.get(before ?? IN_FULL);
+    if (!serialized) variants.set(before ?? IN_FULL, serialized = serializeTick(tick, before));
     const text = tickTextFor(serialized, c.id);
     if (c.tickDiffs) c.lastTick = tick;
     return text;
